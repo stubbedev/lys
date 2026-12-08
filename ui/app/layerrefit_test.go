@@ -14,6 +14,8 @@ import (
 	"github.com/stubbedev/lys/lib/wlr"
 
 	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/internal/animclock"
+	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/layersurface"
 	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -327,5 +329,150 @@ func TestAnUndamagedDrawOfACenterBoxLayerAllocatesNothing(t *testing.T) {
 	ph.warm(nil, 4)
 	if n := testing.AllocsPerRun(50, func() { ph.frame() }); n != 0 {
 		t.Errorf("an undamaged draw of a CenterBox layer allocated %v objects, want none", n)
+	}
+}
+
+// transitionLayer is a layer surface sized to its content, anchored to
+// the bottom edge alone, over a clear background, whose content is a
+// stack interpolating its size between a 200x40 and a 260x200 page.
+type transitionLayer struct {
+	*paintHarness
+	ls    *layersurface.Surface
+	stack *widget.Stack
+	now   *time.Time
+}
+
+func newTransitionLayer(t *testing.T, background render.Color) *transitionLayer {
+	t.Helper()
+	now := time.Unix(1750000000, 0)
+	l := &transitionLayer{now: &now}
+	t.Cleanup(animclock.SetClock(func() time.Time { return *l.now }))
+	l.stack = widget.NewStack().Add("short", widget.NewSpacer(200, 40)).Add("tall", widget.NewSpacer(260, 200))
+	l.stack.SetHomogeneous(false)
+	l.stack.SetInterpolateSize(true)
+	l.stack.SetTransition(widget.StackCrossfade, 200*time.Millisecond)
+	root := widget.NewBox(widget.Column, 0, 0)
+	root.Append(l.stack, false)
+	l.paintHarness = newPaintHarness(root, 200, 40)
+	l.wnd.cfg.background = background
+	l.ls = socketLayer(t, 200, 40)
+	l.wnd.layer = &LayerWindow{app: &Application{sess: &wlsession.Session{}}, ls: l.ls, cfg: LayerConfig{OwnMotion: true}, fit: fitAxes{w: true, h: true}}
+	t.Cleanup(widget.Host(root, l.wnd.anim))
+	return l
+}
+
+// switchTo shows page and draws the transition to its end, the
+// compositor configuring each size asked for, and reports how many
+// sizes the surface asked for and how many frames it held for their
+// configures.
+func (l *transitionLayer) switchTo(t *testing.T, page string, each func()) (asked, held int) {
+	t.Helper()
+	l.stack.Show(page)
+	last := l.ls.Config()
+	frame := func() {
+		attaches, commits := l.surf.attaches, l.surf.commits
+		l.frame()
+		if c := l.ls.Config(); c.Width != last.Width || c.Height != last.Height {
+			asked++
+			last = c
+		}
+		if l.surf.attaches == attaches && l.surf.commits == commits+1 {
+			held++
+		}
+		l.wnd.host.(*fakeHost).resizeTo(int(last.Width), int(last.Height))
+	}
+	for frames := 0; l.wnd.anim.Active(); frames++ {
+		if frames == 60 {
+			t.Fatal("the transition did not land in 60 frames")
+		}
+		*l.now = l.now.Add(anim.FrameInterval)
+		l.wnd.anim.Tick(*l.now)
+		frame()
+		if each != nil {
+			each()
+		}
+	}
+	frame()
+	frame()
+	return asked, held
+}
+
+// A layer surface sized to its content follows a size transition in it
+// in steps, not frames: growing it asks for a popoverGrowStep beyond the
+// content when the content outgrows it, shrinking it holds, and either
+// way it takes the exact size once the transition lands. Held larger,
+// the content lies against the anchored edge and centred across, and
+// takes input there alone.
+func TestALayerFollowsASizeTransitionInSteps(t *testing.T) {
+	l := newTransitionLayer(t, 0)
+	l.warm(nil, 2)
+	for _, sw := range []struct {
+		page string
+		want [2]uint32
+	}{{"tall", [2]uint32{260, 200}}, {"short", [2]uint32{200, 40}}} {
+		asked, held := l.switchTo(t, sw.page, func() {
+			bw, bh := l.wnd.layoutSize()
+			whole := render.Rect{W: bw, H: bh}
+			area := l.wnd.layer.layoutRect(whole)
+			if area.Y+area.H != bh || area.X != (bw-area.W)/2 {
+				t.Fatalf("%s: the content lies at %v in a %dx%d surface, want against its bottom, centred", sw.page, area, bw, bh)
+			}
+			if region, ok := l.wnd.wantedInputRegion(); area != whole && (!ok || len(region) != 1 || region[0] != area) {
+				t.Fatalf("%s: held at %v the surface takes input on %v", sw.page, area, region)
+			}
+		})
+		if asked > 3 || held > 3 {
+			t.Errorf("to %s the surface asked for %d sizes and held %d frames for their configures, want at most 3 each", sw.page, asked, held)
+		}
+		if c := l.ls.Config(); [2]uint32{c.Width, c.Height} != sw.want {
+			t.Errorf("to %s the surface rests asking %dx%d, want %v", sw.page, c.Width, c.Height, sw.want)
+		}
+	}
+}
+
+// An opaque layer surface cannot show room around its content, so it
+// follows a size transition frame by frame.
+func TestAnOpaqueLayerFollowsASizeTransitionExactly(t *testing.T) {
+	l := newTransitionLayer(t, render.RGB(10, 20, 30))
+	l.warm(nil, 2)
+	if asked, _ := l.switchTo(t, "tall", nil); asked < 10 {
+		t.Errorf("the opaque surface asked for %d sizes through the transition, want each one it streamed", asked)
+	}
+}
+
+// An opaque layer surface drawing in shared memory follows a size
+// transition frame by frame in buckets of the session's arena, as one on
+// the GPU does: the sizes the buckets hold reuse its buffers, and its
+// end draws into exact ones again.
+func TestACPULayerInATransitionReusesBuffers(t *testing.T) {
+	l := newTransitionLayer(t, render.RGB(10, 20, 30))
+	sc := &fakeScaleWire{viewport: true}
+	l.wnd.sc = sc
+	made := 0
+	l.wnd.newBuffer = func(ext buffer.Extent) (*buffer.Buffer, error) {
+		made++
+		b, err := buffer.NewFileExtent(nil, ext, 1)
+		if err == nil {
+			l.bufs = append(l.bufs, b)
+		}
+		return b, err
+	}
+	l.wnd.pool = buffer.New(l.wnd.allocator(), buffer.SurfaceBuffers)
+	l.warm(nil, 2)
+	before := made
+	sizes := map[int]bool{}
+	asked, _ := l.switchTo(t, "tall", func() { sizes[l.wnd.lastH] = true })
+	if asked < 10 || len(sizes) < 10 {
+		t.Fatalf("the surface asked for %d sizes and took %d, want the transition streaming them", asked, len(sizes))
+	}
+	if n := made - before; n > 6 {
+		t.Errorf("%d sizes within one bucket allocated %d shared-memory buffers, want the bucketed rotation at the start and the exact one at the end", len(sizes), n)
+	}
+	front := l.wnd.pool.Front()
+	if front == nil || front.Cropped() || front.Height != 200 {
+		t.Errorf("at rest the surface shows %+v, want an exact 200 px tall buffer", front)
+	}
+	if got := sc.crops[len(sc.crops)-1]; got != [2]int{} {
+		t.Errorf("at rest the surface crops %v, want the whole buffer", got)
 	}
 }

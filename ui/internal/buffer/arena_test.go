@@ -424,3 +424,46 @@ func TestCopyRectAfterArenaGrowth(t *testing.T) {
 		t.Errorf("copied %d..%d, want the front's 9s through the grown mapping", dst.Data[0], dst.Data[len(dst.Data)-1])
 	}
 }
+
+// A shared-memory buffer in bucketed storage spans its storage, draws
+// its content at the origin, takes any content the storage holds in
+// place, and keeps the whole storage across the arena's growth.
+func TestABucketedShmBufferSpansItsStorage(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	a := NewArena(nil)
+	t.Cleanup(func() {
+		if err := a.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	ext := Bucketed(Size{W: 300, H: 100})
+	b, err := a.AcquireExtent(ext, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Width != 300 || b.Height != 100 || b.Storage != (Size{W: 512, H: 256}) || !b.Cropped() || b.Stride != render.Stride(512) || len(b.Data) != b.Stride*256 {
+		t.Fatalf("bucketed buffer %dx%d in %v, stride %d, %d bytes; want 300x100 in 512x256 spanning it", b.Width, b.Height, b.Storage, b.Stride, len(b.Data))
+	}
+	live := a.Live()
+	p := New(func() (*Buffer, error) { return a.AcquireExtent(Bucketed(Size{W: 300, H: 100}), 1) }, SurfaceBuffers)
+	got, err := p.Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Reshape(Size{W: 500, H: 250}) || got.Width != 500 || got.Height != 250 || a.Live() != live+1 {
+		t.Fatalf("a content the storage holds reshaped to %dx%d with %d live buffers, want 500x250 in place", got.Width, got.Height, a.Live()-live)
+	}
+	if p.Reshape(Size{W: 513, H: 250}) {
+		t.Error("a content past the storage reshaped in place")
+	}
+	if _, err := a.AcquireExtent(Exact(Size{W: 2048, H: 2048}), 1); err != nil {
+		t.Fatal(err)
+	}
+	got.refresh()
+	if len(got.Data) != got.Stride*256 {
+		t.Errorf("after the arena grew the buffer spans %d bytes, want its 512x256 storage", len(got.Data))
+	}
+	if _, err := a.AcquireExtent(Extent{Content: Size{W: 300, H: 100}, Storage: Size{W: 200, H: 100}}, 1); err == nil {
+		t.Error("content larger than its storage was allocated")
+	}
+}

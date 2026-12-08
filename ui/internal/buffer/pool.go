@@ -53,9 +53,9 @@ type Buffer struct {
 
 	// Width and Height are the content, in buffer pixels (output scale
 	// already applied): what a frame draws and the surface shows, at the
-	// buffer's origin. Storage is a dmabuf buffer's allocated extent,
-	// which may exceed them while its window resizes (Pool.Reshape); zero
-	// for shared memory, whose storage is its content.
+	// buffer's origin. Storage is the allocated extent, which may exceed
+	// them while its surface's size streams (Pool.Reshape); a shm
+	// buffer's Data and wl_buffer span all of it.
 	Width, Height int
 	Storage       Size
 	Stride        int
@@ -166,7 +166,7 @@ func (b *Buffer) refresh() {
 	if b.arena == nil || b.gen == b.arena.gen {
 		return
 	}
-	b.Data = b.arena.data[b.slot.offset : b.slot.offset+b.Stride*b.Height]
+	b.Data = b.arena.data[b.slot.offset : b.slot.offset+b.Stride*b.Storage.H]
 	b.gen = b.arena.gen
 }
 
@@ -180,6 +180,12 @@ func (b *Buffer) refresh() {
 // wl_shm pool proxy and hands out buffers with a nil WL.
 func NewFile(shm *wl.Shm, bufW, bufH, scale int) (*Buffer, error) {
 	return forShm(shm).Acquire(bufW, bufH, scale)
+}
+
+// NewFileExtent is NewFile of a buffer holding ext, in storage that may
+// exceed its content (Bucketed).
+func NewFileExtent(shm *wl.Shm, ext Extent, scale int) (*Buffer, error) {
+	return forShm(shm).AcquireExtent(ext, scale)
 }
 
 // Cancel gives up a buffer whose commit never went out: the compositor

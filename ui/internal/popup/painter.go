@@ -148,19 +148,19 @@ func (p *Popup) NewPainter(sess *wlsession.Session, gpu Renderer, frac120 uint32
 	return pc
 }
 
-// create allocates a buffer at the popup's current size: a GPU target
-// while the popup draws on the GPU, in storage rounded up to buckets
-// while its size streams (bucketing), shared memory otherwise.
+// create allocates a buffer at the popup's current size, in storage
+// rounded up to buckets while its size streams (bucketing): a GPU
+// target while the popup draws on the GPU, shared memory otherwise.
 func (pc *Painter) create() (*buffer.Buffer, error) {
 	s := scale.IntegerScale(pc.frac120)
-	if pc.gpu == nil {
-		c := pc.content()
-		return buffer.NewFile(pc.sess.Shm(), c.W, c.H, s)
-	}
+	ext := buffer.Exact(pc.content())
 	if pc.bucketing() {
-		return pc.gpu.NewBuffer(pc.sess, buffer.Bucketed(pc.content()), s)
+		ext = buffer.Bucketed(pc.content())
 	}
-	return pc.gpu.NewBuffer(pc.sess, buffer.Exact(pc.content()), s)
+	if pc.gpu == nil {
+		return buffer.NewFileExtent(pc.sess.Shm(), ext, s)
+	}
+	return pc.gpu.NewBuffer(pc.sess, ext, s)
 }
 
 // content is the popup's size in device pixels: what its buffers show.
@@ -170,10 +170,10 @@ func (pc *Painter) content() buffer.Size {
 }
 
 // SetStreaming tells the painter the popup's size moves from frame to
-// frame, as a size transition in its content moves it: on the GPU,
-// with a surface that shows a corner of its buffers, the buffers it
-// allocates then are rounded up to buckets, and a size their storage
-// holds reuses them in place (buffer.Pool.Reshape).
+// frame, as a size transition in its content moves it: with a surface
+// that shows a corner of its buffers, the buffers it allocates then are
+// rounded up to buckets, and a size their storage holds reuses them in
+// place (buffer.Pool.Reshape).
 func (pc *Painter) SetStreaming(on bool) { pc.streaming = on }
 
 // cropper is the surface's wp_viewport source half (scale.Controller).
@@ -183,7 +183,7 @@ type cropper interface {
 }
 
 func (pc *Painter) bucketing() bool {
-	return pc.streaming && pc.gpu != nil && pc.sc != nil && pc.sc.Crops()
+	return pc.streaming && pc.sc != nil && pc.sc.Crops()
 }
 
 // followSize readies the pool for the popup's size: buffers whose

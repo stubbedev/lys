@@ -131,8 +131,14 @@ const (
 // While animating, the gutter only grows: a shrinking gutter would move
 // the content inside the surface and repaint it whole on every frame of
 // a collapse, so it waits for the first refit after the animations
-// settle.
-func (l *LayerWindow) refit(root widget.Widget, animating bool) layerRefit {
+// settle. While a size transition in the content runs (holds, for a
+// surface whose clear background lets it show room around the content)
+// the content's size moves every frame: the surface keeps its size
+// while the content shrinks and grows in popoverGrowStep steps, the
+// content laid out at its own size inside it (layoutRect), and takes
+// the exact size once the transition lands, so the transition waits on
+// a configure per step, not per frame.
+func (l *LayerWindow) refit(root widget.Widget, animating, holds bool) layerRefit {
 	if !l.fit.any() || l.ls.Closed() {
 		return refitNone
 	}
@@ -142,6 +148,17 @@ func (l *LayerWindow) refit(root widget.Widget, animating bool) layerRefit {
 	if l.gutterHeld {
 		grow := intconv.Clamp[uint32](2 * (l.gutter - gutter))
 		nw, nh, gutter = nw+grow, nh+grow, l.gutter
+	}
+	l.fitted = [2]int{int(nw), int(nh)}
+	if holds && sc.Width != 0 && sc.Height != 0 && widget.SizeTransitioning(root) {
+		limit := fitBounds(l.cfg.Output, l.app.sess.Outputs())
+		g := intconv.Clamp[uint32](2 * gutter)
+		if l.fit.w {
+			nw = intconv.Clamp[uint32](stepGrowth(int(sc.Width), int(nw), int(intconv.Clamp[uint32](limit.W)+g)))
+		}
+		if l.fit.h {
+			nh = intconv.Clamp[uint32](stepGrowth(int(sc.Height), int(nh), int(intconv.Clamp[uint32](limit.H)+g)))
+		}
 	}
 	var moved layersurface.Sent
 	if gutter != l.gutter {
@@ -164,15 +181,39 @@ func (l *LayerWindow) refit(root widget.Widget, animating bool) layerRefit {
 	return refitNone
 }
 
+// layoutRect is where the content lies in a surface buf large: the
+// size asked for along content-sized axes, and inside a surface held
+// larger than the content (refit) the content's own size against the
+// edges the surface is anchored to, centred along an axis anchored to
+// neither, where a surface of its size would show it.
 func (l *LayerWindow) layoutRect(buf render.Rect) render.Rect {
 	c := l.ls.Config()
 	if l.fit.w && c.Width != 0 {
 		buf.W = int(c.Width)
+		buf.X, buf.W = anchoredSpan(buf.X, buf.W, l.fitted[0], c.Anchor&layersurface.AnchorLeft != 0, c.Anchor&layersurface.AnchorRight != 0)
 	}
 	if l.fit.h && c.Height != 0 {
 		buf.H = int(c.Height)
+		buf.Y, buf.H = anchoredSpan(buf.Y, buf.H, l.fitted[1], c.Anchor&layersurface.AnchorTop != 0, c.Anchor&layersurface.AnchorBottom != 0)
 	}
 	return buf
+}
+
+// anchoredSpan places an extent want long in the span at, size long:
+// the whole span when want fills it or is unknown (zero), else against
+// the start or end edge the surface is anchored to, centred with
+// neither.
+func anchoredSpan(at, size, want int, start, end bool) (int, int) {
+	if want <= 0 || want >= size {
+		return at, size
+	}
+	switch {
+	case start:
+		return at, want
+	case end:
+		return at + size - want, want
+	}
+	return at + (size-want)/2, want
 }
 
 // contentFit resolves the requested size against the content as

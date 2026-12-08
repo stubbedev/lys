@@ -149,9 +149,18 @@ func NewArena(shm *wl.Shm) *Arena {
 // slots carry whatever the last buffer at that offset drew, and the full
 // staleness is what forces the repaint that overwrites it.
 func (a *Arena) Acquire(bufW, bufH, scale int) (*Buffer, error) {
-	if bufW <= 0 || bufH <= 0 {
-		return nil, fmt.Errorf("buffer: invalid size %dx%d", bufW, bufH)
+	return a.AcquireExtent(Exact(Size{W: bufW, H: bufH}), scale)
+}
+
+// AcquireExtent is Acquire of a buffer holding ext: its wl_buffer and
+// its pixels span the storage, its frames draw the content at the
+// origin (Pool.Reshape gives it another content the storage holds).
+func (a *Arena) AcquireExtent(ext Extent, scale int) (*Buffer, error) {
+	c, st := ext.Content, ext.Storage
+	if c.W <= 0 || c.H <= 0 || st.W < c.W || st.H < c.H {
+		return nil, fmt.Errorf("buffer: invalid size %dx%d in %dx%d", c.W, c.H, st.W, st.H)
 	}
+	bufW, bufH := st.W, st.H
 	if scale < 1 {
 		return nil, fmt.Errorf("buffer: invalid scale %d", scale)
 	}
@@ -182,8 +191,8 @@ func (a *Arena) Acquire(bufW, bufH, scale int) (*Buffer, error) {
 	b := &Buffer{
 		WL:    wlBuf,
 		Data:  a.data[s.offset : s.offset+need],
-		Width: bufW, Height: bufH, Stride: stride, Scale: scale,
-		Stale: RegionOf(render.Rect{W: bufW, H: bufH}),
+		Width: c.W, Height: c.H, Storage: st, Stride: stride, Scale: scale,
+		Stale: RegionOf(render.Rect{W: c.W, H: c.H}),
 		arena: a,
 		slot:  s,
 		gen:   a.gen,

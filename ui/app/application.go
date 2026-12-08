@@ -1760,6 +1760,10 @@ type LayerWindow struct {
 	// an animation ran so its refits do not move the content inside the
 	// surface; the first refit once the animations settle shrinks it.
 	gutterHeld bool
+	// fitted is the surface size the content wants, gutter included,
+	// along its content-sized axes: the size asked for, unless a size
+	// transition in the content holds the surface larger (refit).
+	fitted [2]int
 }
 
 // Close closes the layer surface from the client side: the exit tween

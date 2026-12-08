@@ -594,18 +594,19 @@ func (w *hostWindow) wantedInputRegion() ([]render.Rect, bool) {
 	if want, ok := widget.InputRegionOf(w.styleRoot); ok {
 		return want, true
 	}
-	m := w.margin()
+	bw, bh := w.layoutSize()
+	whole := render.Rect{W: bw, H: bh}
+	m, area := w.margin(), whole
 	if w.layer != nil {
-		m = w.layer.gutter
-		if m == 0 {
+		m, area = w.layer.gutter, w.layer.layoutRect(whole)
+		if m == 0 && area == whole {
 			return nil, w.regionSet
 		}
 	}
-	if m == 0 {
+	if m == 0 && area == whole {
 		return nil, false
 	}
-	bw, bh := w.layoutSize()
-	w.marginRegion[0] = render.Rect{X: m, Y: m, W: bw - 2*m, H: bh - 2*m}
+	w.marginRegion[0] = render.UniformInsets(m).Shrink(area)
 	return w.marginRegion[:], true
 }
 
@@ -647,7 +648,7 @@ func (w *hostWindow) create(ext buffer.Extent) (*buffer.Buffer, error) {
 		}
 		return w.renderer.newBufferIn(w.sess, ext, w.scale, mods, rejected)
 	}
-	return buffer.NewFile(w.sess.Shm(), ext.Content.W, ext.Content.H, w.scale)
+	return buffer.NewFileExtent(w.sess.Shm(), ext, w.scale)
 }
 
 // content is the window's size in device pixels: what its buffers show.
@@ -657,8 +658,9 @@ func (w *hostWindow) content() buffer.Size {
 }
 
 // extent is what the window's next buffer holds: its content, in
-// storage rounded up to buckets while sizes stream on the GPU and the
-// surface can show a corner of a buffer (streaming).
+// storage rounded up to buckets while sizes stream and the surface can
+// show a corner of a buffer (streaming), on the GPU and in shared
+// memory alike.
 func (w *hostWindow) extent() buffer.Extent {
 	if w.bucketing() {
 		return buffer.Bucketed(w.content())
@@ -667,7 +669,7 @@ func (w *hostWindow) extent() buffer.Extent {
 }
 
 func (w *hostWindow) bucketing() bool {
-	return w.streaming() && w.renderer != nil && w.sc != nil && w.sc.Crops()
+	return w.streaming() && w.sc != nil && w.sc.Crops()
 }
 
 // streaming reports a size that changes from frame to frame: a resize
@@ -1122,7 +1124,7 @@ func (w *hostWindow) draw() bool {
 	refit, gutter := refitNone, 0
 	if w.layer != nil && w.styleRoot != nil {
 		gutter = w.layer.gutter
-		refit = w.layer.refit(w.styleRoot, w.anim.Active())
+		refit = w.layer.refit(w.styleRoot, w.anim.Active(), w.cfg.background.A() == 0)
 	}
 	// Resize before acquiring: Resize retires the free buffers at the
 	// new size and keeps the ones the compositor still holds until
@@ -1159,7 +1161,7 @@ func (w *hostWindow) draw() bool {
 	bufBounds := render.Rect{W: bw, H: bh}
 	if refit == refitMoved {
 		move := w.layer.gutter - gutter
-		w.arrange(render.Rect{W: layout.W - 2*move, H: layout.H - 2*move})
+		w.arrange(render.Rect{X: layout.X, Y: layout.Y, W: layout.W - 2*move, H: layout.H - 2*move})
 		w.moveGutter(layout, bufBounds, move)
 	} else {
 		w.arrange(layout)

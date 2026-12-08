@@ -145,3 +145,45 @@ func TestAStreamingPopupReusesItsBuffersWithinABucket(t *testing.T) {
 		t.Errorf("at rest the popup drew into %v of %dx%d, newly made %d, want a new exact buffer", b.Storage, b.Width, b.Height, buffers.made-made)
 	}
 }
+
+// A popup drawing in shared memory buckets its buffers as one on the
+// GPU does: while its size streams the steps within a bucket reuse the
+// arena's buffers, and at rest it draws into an exact one again.
+func TestAStreamingCPUPopupReusesItsBuffersWithinABucket(t *testing.T) {
+	p, _ := wireFreePopup(t, surfx.KindMenu)
+	p.w, p.h = 200, 100
+	pc := p.NewPainter(&wlsession.Session{}, nil, 0, widget.NewSpacer(200, 100), render.RGB(0, 0, 0))
+	pc.sc = &fakeCrop{}
+	seen := map[*buffer.Buffer]bool{}
+	frame := func() *buffer.Buffer {
+		t.Helper()
+		pc.followSize()
+		b, err := pc.pool.Acquire()
+		if err != nil {
+			t.Fatal(err)
+		}
+		pc.pool.Presented(b, &buffer.Region{})
+		b.Release()
+		seen[b] = true
+		return b
+	}
+	frame()
+	pc.SetStreaming(true)
+	frame()
+	frame()
+	clear(seen)
+	for i := range 20 {
+		p.w, p.h = int32(201+2*i), int32(101+i)
+		b := frame()
+		if !b.Cropped() || b.Width != int(p.w) || b.Height != int(p.h) || len(b.Data) < b.Stride*b.Storage.H {
+			t.Fatalf("step %d drew into %dx%d of %v (%d bytes), want %dx%d in a bucketed buffer spanning its storage", i, b.Width, b.Height, b.Storage, len(b.Data), p.w, p.h)
+		}
+	}
+	if n := len(seen); n > buffer.SurfaceBuffers {
+		t.Errorf("20 steps within a bucket drew into %d buffers, want the rotation's %d reused", n, buffer.SurfaceBuffers)
+	}
+	pc.SetStreaming(false)
+	if b := frame(); b.Cropped() || b.Width != 239 {
+		t.Errorf("at rest the popup drew into %v of %dx%d, want an exact buffer", b.Storage, b.Width, b.Height)
+	}
+}
