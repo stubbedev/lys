@@ -19,6 +19,7 @@ func kindOf(b []byte) Kind {
 	case len(b) >= 4 && string(b[:4]) == "PK\x03\x04",
 		len(b) >= 68 && (string(b[60:68]) == "BOOKMOBI" || string(b[60:68]) == "TEXtREAd"),
 		len(b) >= 4 && string(b[:4]) == "ITSF",
+		len(b) >= 8 && string(b[:8]) == "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1",
 		bytes.Contains(b, []byte("<FictionBook")):
 		return KindBook
 	}

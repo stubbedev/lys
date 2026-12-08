@@ -469,7 +469,7 @@ follows a section is the next section's type (`bodySections`), as
 
 ### Word 97–2003 documents
 
-`html/doc.go`, `html/html.go`: a Compound File Binary file
+`html/doc.go`, `html/html.go`, `doc/kind.go`: a Compound File Binary file
 (`lib/cfb`) holding a WordDocument stream opens as a Word 97–2003
 document (`KindDOC`; Word 95 and older, and encrypted documents, are
 refused as unsupported). Its File Information Block names the table
@@ -483,4 +483,10 @@ their own properties, headings by built-in style or outline level, runs
 in the properties that differ from their paragraph's style, tables
 gathered from cell and row marks with their widths and borders, fields
 showing their results, a HYPERLINK field a link, breaks, tabs and
-special hyphens.
+special hyphens. `doc.Open` takes a compound file for a book, so the
+html package reads it. `html/wordtest` writes .doc files for tests. Its
+first section's header and footer (PlcfHdd: default, even where the
+Dop lays out facing pages, first where the section has a title page)
+repeat on its pages at their distances, their PAGE and NUMPAGES fields
+counting the page, and its footnotes and endnotes follow its text, each
+found by its reference, a superscript link (`html/docstory.go`).

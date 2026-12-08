@@ -287,6 +287,7 @@ var types = []string{
 	"application/vnd.amazon.mobi8-ebook",
 	"application/x-fictionbook+xml",
 	"application/vnd.ms-htmlhelp",
+	"application/msword",
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 	"application/vnd.openxmlformats-officedocument.presentationml.presentation",
 	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

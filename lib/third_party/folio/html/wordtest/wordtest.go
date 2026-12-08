@@ -1,0 +1,317 @@
+// Package wordtest writes Word 97–2003 (.doc) documents for tests: the
+// File Information Block, a piece table, formatted disk pages of
+// character and paragraph runs, a stylesheet, a font table, a section,
+// footnotes and a header and footer, in a compound file.
+package wordtest
+
+import (
+	"encoding/binary"
+	"strings"
+	"unicode/utf16"
+
+	"github.com/stubbedev/lys/lib/cfb/cfbtest"
+	"github.com/stubbedev/lys/lib/intconv"
+)
+
+// The indexes of the FibRgFcLcb97 pairs (MS-DOC 2.5.6) the builder
+// writes.
+const (
+	fibStshf       = 1
+	fibPlcffndRef  = 2
+	fibPlcffndTxt  = 3
+	fibPlcfSed     = 6
+	fibPlcfHdd     = 11
+	fibPlcfBteChpx = 12
+	fibPlcfBtePapx = 13
+	fibSttbfFfn    = 15
+	fibClx         = 33
+)
+
+// Run is a run of a built Word document's text: its characters and the
+// character modifiers it carries.
+type Run struct {
+	Text   string
+	Grpprl []byte
+}
+
+// Para is a paragraph of a built Word document: its runs, ending with
+// its mark, its style and its paragraph modifiers; a compressed one is
+// written a byte a character in Windows-1252, its text Latin-1 or
+// Windows-1252 bytes.
+type Para struct {
+	Runs       []Run
+	Istd       uint16
+	Grpprl     []byte
+	Compressed bool
+}
+
+// Doc is a built Word document: its main text; its footnotes, each the
+// paragraphs a footnote reference (\x02) in the main text refers to in
+// turn; and its first section's default header and footer.
+type Doc struct {
+	Paras          []Para
+	Footnotes      [][]Para
+	Header, Footer []Para
+}
+
+// Sprm is a modifier: its code and operand.
+func Sprm(code uint16, operand ...byte) []byte {
+	return append(binary.LittleEndian.AppendUint16(nil, code), operand...)
+}
+
+// U16 is a little-endian 16-bit operand.
+func U16(v int) []byte { return binary.LittleEndian.AppendUint16(nil, intconv.Must[uint16](v)) }
+
+// u32 appends a little-endian 32-bit value.
+func u32(b []byte, v int) []byte { return binary.LittleEndian.AppendUint32(b, intconv.Must[uint32](v)) }
+
+// Grpprl joins modifiers into a grpprl.
+func Grpprl(parts ...[]byte) []byte {
+	var out []byte
+	for _, p := range parts {
+		out = append(out, p...)
+	}
+	return out
+}
+
+// Build writes d as a Word 97 document: its stories' text in pieces,
+// UTF-16 or compressed as each paragraph says, one formatted disk page
+// of character runs and one of paragraphs, a stylesheet of a Normal
+// paragraph style at 12 points in Arial and a heading 1 based on it,
+// bold at 16 points, a font table, one section of a 576 by 384 pixel
+// page with margins of 48, its footnotes and its header and footer.
+func Build(d Doc) []byte {
+	le := binary.LittleEndian
+	const textAt, chpxPage, papxPage, sepxAt = 1024, 6, 7, 4096
+	wd := make([]byte, 8192)
+	type span struct {
+		fc, end int
+		grpprl  []byte
+	}
+	type piece struct {
+		cp, end, fc int
+		compressed  bool
+	}
+	var chars, paras []span
+	var pieces []piece
+	fc, cp := textAt, 0
+	write := func(ps []Para) int {
+		from := cp
+		for _, p := range ps {
+			start := fc
+			for _, r := range p.Runs {
+				runAt := fc
+				var n int
+				if p.Compressed {
+					copy(wd[fc:], r.Text)
+					n = len(r.Text)
+					fc += n
+				} else {
+					units := utf16.Encode([]rune(r.Text))
+					for i, u := range units {
+						le.PutUint16(wd[fc+2*i:], u)
+					}
+					n = len(units)
+					fc += 2 * n
+				}
+				chars = append(chars, span{runAt, fc, r.Grpprl})
+				if k := len(pieces) - 1; k >= 0 && pieces[k].compressed == p.Compressed && pieces[k].end == cp &&
+					pieces[k].fc+(cp-pieces[k].cp)*map[bool]int{true: 1, false: 2}[p.Compressed] == runAt {
+					pieces[k].end += n
+				} else {
+					pieces = append(pieces, piece{cp, cp + n, runAt, p.Compressed})
+				}
+				cp += n
+			}
+			paras = append(paras, span{start, fc, append(U16(int(p.Istd)), p.Grpprl...)})
+		}
+		return cp - from
+	}
+	ccpText := write(d.Paras)
+	var noteAt []int
+	for _, n := range d.Footnotes {
+		noteAt = append(noteAt, cp-ccpText)
+		write(n)
+	}
+	ccpFtn := cp - ccpText
+	noteAt = append(noteAt, ccpFtn)
+	header := write(d.Header)
+	footer := write(d.Footer)
+	ccpHdd := header + footer
+
+	page := func(spans []span, para bool) []byte {
+		b := make([]byte, 512)
+		n := len(spans)
+		for i, s := range spans {
+			le.PutUint32(b[4*i:], intconv.Must[uint32](s.fc))
+			le.PutUint32(b[4*i+4:], intconv.Must[uint32](s.end))
+		}
+		b[511] = byte(n)
+		free := 510
+		for i, s := range spans {
+			if len(s.grpprl) == 0 && !para {
+				continue
+			}
+			if para {
+				body := s.grpprl
+				if len(body)%2 != 0 {
+					body = append(body, 0)
+				}
+				free = (free - 2 - len(body)) &^ 1
+				b[free], b[free+1] = 0, byte(len(body)/2)
+				copy(b[free+2:], body)
+				b[4*(n+1)+13*i] = byte(free / 2)
+				continue
+			}
+			free = (free - 1 - len(s.grpprl)) &^ 1
+			b[free] = byte(len(s.grpprl))
+			copy(b[free+1:], s.grpprl)
+			b[4*(n+1)+i] = byte(free / 2)
+		}
+		return b
+	}
+	copy(wd[chpxPage*512:], page(chars, false))
+	copy(wd[papxPage*512:], page(paras, true))
+
+	sepx := Grpprl(Sprm(0xB01F, U16(8640)...), Sprm(0xB020, U16(5760)...), Sprm(0xB021, U16(720)...),
+		Sprm(0xB022, U16(720)...), Sprm(0x9023, U16(720)...), Sprm(0x9024, U16(720)...),
+		Sprm(0xB017, U16(240)...), Sprm(0xB018, U16(240)...))
+	le.PutUint16(wd[sepxAt:], intconv.Must[uint16](len(sepx)))
+	copy(wd[sepxAt+2:], sepx)
+
+	var table []byte
+	pairs := make([]uint32, 2*93)
+	put := func(i int, b []byte) {
+		pairs[2*i], pairs[2*i+1] = intconv.Must[uint32](len(table)), intconv.Must[uint32](len(b))
+		table = append(table, b...)
+	}
+	var plcPcd []byte
+	for _, p := range pieces {
+		plcPcd = u32(plcPcd, p.cp)
+	}
+	plcPcd = u32(plcPcd, cp)
+	for _, p := range pieces {
+		f := p.fc
+		if p.compressed {
+			f = f*2 | 0x40000000
+		}
+		plcPcd = append(plcPcd, 0, 0)
+		plcPcd = u32(plcPcd, f)
+		plcPcd = append(plcPcd, 0, 0)
+	}
+	put(fibClx, append(u32([]byte{2}, len(plcPcd)), plcPcd...))
+	bte := func(pn int) []byte { return u32(u32(u32(nil, textAt), fc), pn) }
+	put(fibPlcfBteChpx, bte(chpxPage))
+	put(fibPlcfBtePapx, bte(papxPage))
+	style := func(name string, sti, kind, base int, chpx []byte) []byte {
+		std := Grpprl(U16(sti), U16(kind|base<<4), U16(2), make([]byte, 4), U16(len(name)))
+		for _, u := range utf16.Encode([]rune(name)) {
+			std = append(std, U16(int(u))...)
+		}
+		std = append(std, 0, 0)
+		for _, upx := range [][]byte{U16(0), chpx} {
+			if len(std)%2 != 0 {
+				std = append(std, 0)
+			}
+			std = append(append(std, U16(len(upx))...), upx...)
+		}
+		return append(U16(len(std)), std...)
+	}
+	stsh := Grpprl(U16(18), U16(2), U16(10), make([]byte, 14),
+		style("Normal", 0, 1, 0xFFF, Grpprl(Sprm(0x4A43, U16(24)...), Sprm(0x4A4F, U16(0)...))),
+		style("heading 1", 1, 1, 0, Grpprl(Sprm(0x0835, 1), Sprm(0x4A43, U16(32)...))))
+	put(fibStshf, stsh)
+	ffn := make([]byte, 40)
+	for _, u := range utf16.Encode([]rune("Arial")) {
+		ffn = append(ffn, U16(int(u))...)
+	}
+	ffn = append(ffn, 0, 0)
+	ffn[0] = byte(len(ffn) - 1)
+	put(fibSttbfFfn, Grpprl(U16(1), U16(0), ffn))
+	put(fibPlcfSed, Grpprl(u32(u32(nil, 0), cp), []byte{0, 0}, u32(nil, sepxAt), make([]byte, 6)))
+	if len(d.Footnotes) > 0 {
+		var refs []int
+		main := ""
+		for _, p := range d.Paras {
+			for _, r := range p.Runs {
+				main += r.Text
+			}
+		}
+		for i, r := range []rune(main) {
+			if r == 0x02 {
+				refs = append(refs, i)
+			}
+		}
+		ref := []byte{}
+		for _, r := range refs {
+			ref = u32(ref, r)
+		}
+		ref = u32(ref, ccpText)
+		for range refs {
+			ref = append(ref, 1, 0)
+		}
+		put(fibPlcffndRef, ref)
+		txt := []byte{}
+		for _, at := range noteAt {
+			txt = u32(txt, at)
+		}
+		put(fibPlcffndTxt, txt)
+	}
+	if ccpHdd > 0 {
+		cps := []int{0, 0, 0, 0, 0, 0, 0, 0, header, header, header + footer, header + footer, header + footer, header + footer}
+		hdd := []byte{}
+		for _, v := range cps {
+			hdd = u32(hdd, v)
+		}
+		put(fibPlcfHdd, hdd)
+	}
+
+	le.PutUint16(wd, 0xA5EC)
+	le.PutUint16(wd[2:], 0xC1)
+	le.PutUint16(wd[10:], 0x0200)
+	at := 32
+	le.PutUint16(wd[at:], 14)
+	at += 2 + 28
+	le.PutUint16(wd[at:], 22)
+	for i, v := range []int{3: ccpText, 4: ccpFtn, 5: ccpHdd} {
+		le.PutUint32(wd[at+2+4*i:], intconv.Must[uint32](v))
+	}
+	at += 2 + 88
+	le.PutUint16(wd[at:], 93)
+	at += 2
+	for i, v := range pairs {
+		le.PutUint32(wd[at+4*i:], v)
+	}
+	return cfbtest.Build([]cfbtest.File{{Path: "WordDocument", Data: wd}, {Path: "1Table", Data: table}}, 9)
+}
+
+// field is a complex field of instruction instr showing result.
+func field(instr, result string) string { return "\x13 " + instr + " \x14" + result + "\x15" }
+
+// Sample is a Word 97 document: a heading, a paragraph with a bold run,
+// a red run, a hyperlink field and a footnote reference, a centred
+// paragraph, a two-cell table row with red table borders, a last
+// paragraph compressed in Windows-1252 with curly quotes; its footnote;
+// a header numbering its pages through a PAGE field and a footer.
+func Sample() []byte {
+	cell := Sprm(0x2416, 1)
+	brc := []byte{8, 1, 6, 0}
+	rowEnd := Grpprl(Sprm(0x2416, 1), Sprm(0x2417, 1),
+		Sprm(0xD608, Grpprl(U16(8), []byte{2, 0, 0}, U16(2880), U16(5760))...),
+		Sprm(0xD605, append([]byte{24}, Grpprl(brc, brc, brc, brc, brc, brc)...)...))
+	return Build(Doc{
+		Paras: []Para{
+			{Istd: 1, Runs: []Run{{Text: "A Heading\r"}}},
+			{Runs: []Run{{Text: "Plain then "}, {Text: "bold", Grpprl: Sprm(0x0835, 1)}, {Text: " and "}, {Text: "red", Grpprl: Sprm(0x2A42, 6)},
+				{Text: " and " + field(`HYPERLINK "https://example.com/"`, "a link") + ".\x02\r"}}},
+			{Grpprl: Sprm(0x2461, 1), Runs: []Run{{Text: "Centred\r"}}},
+			{Grpprl: cell, Runs: []Run{{Text: "Cell one\x07"}}},
+			{Grpprl: cell, Runs: []Run{{Text: "Cell two\x07"}}},
+			{Grpprl: rowEnd, Runs: []Run{{Text: "\x07"}}},
+			{Compressed: true, Runs: []Run{{Text: "Quoted \x93words\x94\r"}}},
+		},
+		Footnotes: [][]Para{{{Runs: []Run{{Text: "\x02 A footnote.\r"}}}}},
+		Header:    []Para{{Runs: []Run{{Text: strings.Join([]string{"Page ", field("PAGE", "9"), "\r"}, "")}}}},
+		Footer:    []Para{{Runs: []Run{{Text: "The footer\r"}}}},
+	})
+}

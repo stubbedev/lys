@@ -33,7 +33,7 @@ func testDB(t *testing.T) *mime.Database {
 			"50:application/x-xz-compressed-tar:*.tar.xz\n50:application/x-lzma-compressed-tar:*.tar.lzma\n50:application/x-zstd-compressed-tar:*.tar.zst\n" +
 			"50:application/x-7z-compressed:*.7z\n50:application/x-xz:*.xz\n50:application/epub+zip:*.epub\n50:font/ttf:*.ttf\n50:font/woff:*.woff\n50:font/woff2:*.woff2\n" +
 			"50:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:*.xlsx\n50:application/gzip:*.gz\n" +
-			"50:application/vnd.openxmlformats-officedocument.presentationml.presentation:*.pptx\n",
+			"50:application/vnd.openxmlformats-officedocument.presentationml.presentation:*.pptx\n50:application/msword:*.doc\n",
 		"subclasses": "text/x-go text/plain\ntext/markdown text/plain\ntext/csv text/plain\ntext/tab-separated-values text/plain\napplication/json text/plain\n" +
 			"application/x-desktop text/plain\nimage/svg+xml application/xml\napplication/xml text/plain\napplication/epub+zip application/zip\n" +
 			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet application/zip\n" +

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/wordtest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -397,5 +398,25 @@ func TestADocumentSaysWhichPageShows(t *testing.T) {
 	w := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "links.xlsx"), dochelpertest.LinkedWorkbook(t)))
 	if w.v.pages.indicator.Visible() {
 		t.Error("a workbook shows a page indicator")
+	}
+}
+
+// A Word 97–2003 document shows as pages, its text read, its hyperlink
+// leading out and its footnote reference to its note, as a PDF's do.
+func TestAWordBinaryDocumentShowsAsPages(t *testing.T) {
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "sample.doc"), wordtest.Sample()))
+	p := f.v.pages
+	if p.doc.info.Layout != dochelper.Paged || p.Pages() != 1 {
+		t.Fatalf("the document lays out %d pages as %d, want one page", p.Pages(), p.doc.info.Layout)
+	}
+	first, ok := p.read[0]
+	if !ok {
+		t.Fatal("the page drew without its text")
+	}
+	if found := first.text.Find("A Heading"); len(found) != 1 {
+		t.Errorf("the page's text finds %d of its heading, want one", len(found))
+	}
+	if len(first.links) != 2 || first.links[0].URI != "https://example.com/" || first.links[1].Page != 0 {
+		t.Errorf("the page leads %+v, want out to its hyperlink and to its footnote on the page", first.links)
 	}
 }

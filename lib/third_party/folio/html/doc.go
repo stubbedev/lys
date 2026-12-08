@@ -38,11 +38,13 @@ const (
 
 // fib is what a document's File Information Block says: which table
 // stream it uses, where the structures it lists lie there, and how many
-// characters its main text has.
+// characters its main text, footnotes, headers, comments and endnotes
+// have, the stories its text runs through in that order.
 type fib struct {
-	table   string
-	ccpText int
-	fcLcb   []uint32
+	table                           string
+	ccpText, ccpFtn, ccpHdd, ccpAtn int
+	ccpEdn                          int
+	fcLcb                           []uint32
 }
 
 // readFIB reads the File Information Block at the start of the
@@ -75,7 +77,13 @@ func readFIB(wd []byte) (fib, error) {
 	if cslw < 4 || at+4*cslw+2 > len(wd) {
 		return fib{}, fmt.Errorf("%w: the FIB is cut short", ErrInvalid)
 	}
-	f.ccpText = int(le.Uint32(wd[at+4*3:]))
+	lw := func(i int) int {
+		if i >= cslw {
+			return 0
+		}
+		return int(min(le.Uint32(wd[at+4*i:]), docMaxChars))
+	}
+	f.ccpText, f.ccpFtn, f.ccpHdd, f.ccpAtn, f.ccpEdn = lw(3), lw(4), lw(5), lw(7), lw(8)
 	at += 4 * cslw
 	n := int(le.Uint16(wd[at:]))
 	at += 2
@@ -148,11 +156,13 @@ func readPieces(clx []byte) ([]docPiece, error) {
 	return out, nil
 }
 
-// docText is a stretch of a document's text: each character, and the
-// offset in the WordDocument stream its properties are found by.
+// docText is a stretch of a document's text: each character, the offset
+// in the WordDocument stream its properties are found by, and its
+// character position.
 type docText struct {
 	chars []rune
 	fcs   []int
+	cps   []int
 }
 
 // text reads the characters from cp to end of the pieces, a surrogate
@@ -161,21 +171,22 @@ func text(wd []byte, pieces []docPiece, cp, end int) docText {
 	var t docText
 	pending := rune(-1)
 	pendingAt := 0
-	put := func(r rune, at int) {
+	pendingCP := 0
+	put := func(r rune, at, cp int) {
 		if pending >= 0 {
 			if utf16.IsSurrogate(r) && r >= 0xDC00 {
-				t.chars, t.fcs = append(t.chars, utf16.DecodeRune(pending, r)), append(t.fcs, pendingAt)
+				t.chars, t.fcs, t.cps = append(t.chars, utf16.DecodeRune(pending, r)), append(t.fcs, pendingAt), append(t.cps, pendingCP)
 				pending = -1
 				return
 			}
-			t.chars, t.fcs = append(t.chars, utf8.RuneError), append(t.fcs, pendingAt)
+			t.chars, t.fcs, t.cps = append(t.chars, utf8.RuneError), append(t.fcs, pendingAt), append(t.cps, pendingCP)
 			pending = -1
 		}
 		if utf16.IsSurrogate(r) && r < 0xDC00 {
-			pending, pendingAt = r, at
+			pending, pendingAt, pendingCP = r, at, cp
 			return
 		}
-		t.chars, t.fcs = append(t.chars, r), append(t.fcs, at)
+		t.chars, t.fcs, t.cps = append(t.chars, r), append(t.fcs, at), append(t.cps, cp)
 	}
 	for _, p := range pieces {
 		from, to := max(cp, p.cp), min(end, p.end)
@@ -191,14 +202,14 @@ func text(wd []byte, pieces []docPiece, cp, end int) docText {
 				if b >= 0x80 && b < 0xa0 {
 					r = cp1252High[b-0x80]
 				}
-				put(r, at)
+				put(r, at, c)
 				continue
 			}
 			at := p.fc + 2*i
 			if at+2 > len(wd) {
 				break
 			}
-			put(rune(binary.LittleEndian.Uint16(wd[at:])), at)
+			put(rune(binary.LittleEndian.Uint16(wd[at:])), at, c)
 		}
 	}
 	return t
@@ -762,8 +773,19 @@ type wordBin struct {
 	fonts  []string
 	chpx   []docRun
 	papx   []docRun
-	body   strings.Builder
-	sheet  strings.Builder
+	// info, table and pieces are the document's FIB, table stream and
+	// piece table; running whether a header or footer is being written,
+	// whose page fields count its page; notes its footnotes and endnotes
+	// by the character position of their references, and note the one
+	// being written.
+	info    fib
+	table   []byte
+	pieces  []docPiece
+	running bool
+	notes   map[int]docNote
+	note    *docNote
+	body    *strings.Builder
+	sheet   strings.Builder
 }
 
 // styleChar is the character properties a style gives, with those of the
@@ -818,15 +840,21 @@ func openDOC(f *cfb.Reader) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	w := &wordBin{wd: wd, fonts: readFonts(info.span(table, fibSttbfFfn)), styles: readStyles(info.span(table, fibStshf))}
+	w := &wordBin{wd: wd, info: info, table: table, pieces: pieces, body: &strings.Builder{},
+		fonts: readFonts(info.span(table, fibSttbfFfn)), styles: readStyles(info.span(table, fibStshf))}
 	w.chpx = readRuns(wd, info.span(table, fibPlcfBteChpx), false)
 	w.papx = readRuns(wd, info.span(table, fibPlcfBtePapx), true)
+	w.readNotes()
 	w.writeSheet()
-	w.body.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n" + `<html xmlns="http://www.w3.org/1999/xhtml"><head>` +
-		`<link rel="stylesheet" type="text/css" href="` + docSheet + `"/><title>Document</title></head><body>`)
-	w.write(text(wd, pieces, 0, min(info.ccpText, len(wd), docMaxChars)))
+	w.body.WriteString(w.head())
+	w.write(w.story(0, info.ccpText))
+	w.writeNotes()
 	w.body.WriteString("</body></html>")
-	d := &Document{kind: KindDOC, natural: pageSetup(wd, info.span(table, fibPlcfSed))}
+	sect := readSection(wd, info.span(table, fibPlcfSed))
+	d := &Document{kind: KindDOC, natural: sect.page}
+	if m := w.runningMatter(sect); m != nil {
+		d.running = map[string]*runningMatter{docBody: m}
+	}
 	body, sheet := []byte(w.body.String()), []byte(w.sheet.String())
 	d.read = func(p string) ([]byte, error) {
 		switch p {
@@ -846,7 +874,8 @@ func openDOC(f *cfb.Reader) (*Document, error) {
 // style as a class with the styles it is based on.
 func (w *wordBin) writeSheet() {
 	w.sheet.WriteString("body{margin:0;-lys-tab-interval:48px 0px}\n" + docxParagraphs + "{margin:0;font-size:1em;font-weight:normal}\n" +
-		"table{border-collapse:collapse}\ntd{border:none;padding:0 7.2px;vertical-align:top}\n")
+		"table{border-collapse:collapse}\ntd{border:none;padding:0 7.2px;vertical-align:top}\n" +
+		".notes{margin-top:16px;border-top:1px solid #000000;padding-top:4px;font-size:smaller}\n")
 	for i := range w.styles {
 		if w.styles[i].name == "" {
 			continue
@@ -877,7 +906,7 @@ func (w *wordBin) paragraphs(t docText) []paragraph {
 		if r != '\r' && r != 0x07 {
 			continue
 		}
-		p := paragraph{text: docText{chars: t.chars[start : i+1], fcs: t.fcs[start : i+1]}}
+		p := paragraph{text: docText{chars: t.chars[start : i+1], fcs: t.fcs[start : i+1], cps: t.cps[start : i+1]}}
 		if run := runAt(w.papx, t.fcs[i]); run != nil {
 			p.istd = run.istd
 			p.pap = w.stylePara(run.istd, 0)
@@ -888,7 +917,7 @@ func (w *wordBin) paragraphs(t docText) []paragraph {
 		start = i + 1
 	}
 	if start < len(t.chars) {
-		out = append(out, paragraph{text: docText{chars: t.chars[start:], fcs: t.fcs[start:]}})
+		out = append(out, paragraph{text: docText{chars: t.chars[start:], fcs: t.fcs[start:], cps: t.cps[start:]}})
 	}
 	return out
 }
@@ -958,9 +987,9 @@ func (w *wordBin) paragraph(p paragraph) {
 	w.body.WriteString(open + styleAttr(p.own.css()) + ">")
 	base := w.styleChar(p.istd, 0)
 	type field struct {
-		instr  strings.Builder
-		result bool
-		link   bool
+		instr        strings.Builder
+		result, skip bool
+		link         bool
 	}
 	var fields []*field
 	var run strings.Builder
@@ -991,6 +1020,11 @@ func (w *wordBin) paragraph(p paragraph) {
 				f := fields[n-1]
 				f.result = true
 				code, args := fieldCode(f.instr.String())
+				if token, ok := countTokens[code]; ok && w.running {
+					flush()
+					w.body.WriteString(token)
+					f.skip = true
+				}
 				if code == "HYPERLINK" && len(args) > 0 {
 					flush()
 					href := args[0]
@@ -1018,6 +1052,9 @@ func (w *wordBin) paragraph(p paragraph) {
 			fields[n-1].instr.WriteRune(r)
 			continue
 		}
+		if n := len(fields); n > 0 && fields[n-1].skip {
+			continue
+		}
 		if c.hidden == 1 {
 			continue
 		}
@@ -1026,7 +1063,10 @@ func (w *wordBin) paragraph(p paragraph) {
 			runCSS = css
 		}
 		switch r {
-		case '\r', 0x07, 0x00, 0x01, 0x08, 0x02, 0x05:
+		case 0x02:
+			flush()
+			w.body.WriteString(w.noteMark(p.text.cps[i]))
+		case '\r', 0x07, 0x00, 0x01, 0x08, 0x05:
 		case 0x0B:
 			run.WriteString("<br/>")
 			wrote = true
@@ -1069,42 +1109,6 @@ func openCompound(r io.ReaderAt, size int64) (*Document, error) {
 		return openDOC(f)
 	}
 	return nil, fmt.Errorf("%w: a compound file holding no Word document", ErrUnsupported)
-}
-
-// pageSetup is the page the document's first section sets up: its size
-// and margins from its section properties (SEPX), Word's defaults (Letter,
-// margins of an inch and a quarter across and an inch down) for any it
-// leaves out.
-func pageSetup(wd, plcfSed []byte) LayoutOptions {
-	size := [2]int{12240, 15840}
-	margins := [4]int{1440, 1800, 1440, 1800}
-	if len(plcfSed) >= 8+12 {
-		fc := int(binary.LittleEndian.Uint32(plcfSed[8+2:]))
-		if fc > 0 && fc+2 <= len(wd) {
-			cb := int(binary.LittleEndian.Uint16(wd[fc:]))
-			if fc+2+cb <= len(wd) {
-				for _, s := range sprms(wd[fc+2 : fc+2+cb]) {
-					switch s.code {
-					case 0xB01F:
-						size[0] = s.i16() & 0xFFFF
-					case 0xB020:
-						size[1] = s.i16() & 0xFFFF
-					case 0x9023:
-						margins[0] = abs(s.i16())
-					case 0xB022:
-						margins[1] = s.i16() & 0xFFFF
-					case 0x9024:
-						margins[2] = abs(s.i16())
-					case 0xB021:
-						margins[3] = s.i16() & 0xFFFF
-					}
-				}
-			}
-		}
-	}
-	tw := func(v int) float32 { return float32(round2(float64(float64(v) / twipsPerPixel))) }
-	return LayoutOptions{Width: tw(size[0]), Height: tw(size[1]),
-		Margins: [4]float32{tw(margins[0]), tw(margins[1]), tw(margins[2]), tw(margins[3])}}
 }
 
 // cellCSS is the CSS of cell k of a row of n defined by defs: its width,
