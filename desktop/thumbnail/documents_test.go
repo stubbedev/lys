@@ -346,8 +346,8 @@ func TestTheThumbnailerLinksNoRenderer(t *testing.T) {
 }
 
 // A picture lys-docthumb alone decodes is thumbnailed by it and is no
-// raster decoded here; a raster image is still decoded here, and is not
-// confined.
+// raster decoded here, a PowerVR texture of no type by its name and
+// magic; a raster image is still decoded here, and is not confined.
 func TestAConfinedPictureIsThumbnailedByTheHelper(t *testing.T) {
 	db := mime.Load([]string{t.TempDir()})
 	th := New(Config{MIME: db})
@@ -356,5 +356,15 @@ func TestAConfinedPictureIsThumbnailedByTheHelper(t *testing.T) {
 	}
 	if IsConfined(db, "image/png") || !isRaster("plain.png") || !th.Makes("plain.png", "image/png") {
 		t.Error("a PNG is not decoded here as before")
+	}
+	pvr, other := filepath.Join(t.TempDir(), "brick.pvr"), filepath.Join(t.TempDir(), "other.pvr")
+	if err := os.WriteFile(pvr, []byte(dochelper.PVRMagic), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(other, []byte("not a texture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !th.Makes(pvr, mime.Unknown) || isRaster(pvr) || th.Makes(other, mime.Unknown) {
+		t.Error("an untyped PowerVR texture is not thumbnailed by the helper by its name and magic alone")
 	}
 }

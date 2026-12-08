@@ -277,6 +277,42 @@ func TestTheHelperReadsFilesByTypeBundleOrName(t *testing.T) {
 	}
 }
 
+// A PowerVR texture, typed only as bytes, is a picture the helper
+// decodes, and so the helper's, when its name and its first bytes say
+// so; one of another name, other bytes or another type, or one that
+// cannot be read, is not.
+func TestAnUntypedPowerVRTextureIsAPictureTheHelperDecodes(t *testing.T) {
+	dir := t.TempDir()
+	db := mime.Load([]string{dir})
+	write := func(name, data string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	texture, upper := write("brick.pvr", PVRMagic+"rest"), write("BRICK.PVR", PVRMagic)
+	for _, c := range []struct {
+		path, mimeType string
+		want           bool
+	}{
+		{texture, mime.Unknown, true},
+		{upper, mime.Unknown, true},
+		{texture, "image/png", false},
+		{write("old.pvr", "PVR!"), mime.Unknown, false},
+		{write("short.pvr", "PV"), mime.Unknown, false},
+		{write("brick.bin", PVRMagic), mime.Unknown, false},
+		{filepath.Join(dir, "missing.pvr"), mime.Unknown, false},
+	} {
+		if got := PictureFile(c.path, c.mimeType); got != c.want {
+			t.Errorf("PictureFile(%s, %s) = %v, want %v", filepath.Base(c.path), c.mimeType, got, c.want)
+		}
+		if got := ReadsFile(db, c.path, c.mimeType); got != c.want {
+			t.Errorf("ReadsFile(%s, %s) = %v, want %v", filepath.Base(c.path), c.mimeType, got, c.want)
+		}
+	}
+}
+
 // A directory named *.rtfd holding TXT.rtf, or an iWork document's
 // package holding its archive, is a bundle the helper reads; one without
 // them, one of another name, and a file of that name are not.

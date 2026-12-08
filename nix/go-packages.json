@@ -908,6 +908,7 @@
       "encoding/binary",
       "errors",
       "fmt",
+      "github.com/klauspost/compress/zstd",
       "golang.org/x/image/draw",
       "image",
       "image/color",
@@ -925,6 +926,7 @@
       "desktop/imagedecode/imagedecodetest"
     ],
     "testExternal": [
+      "encoding/hex",
       "os/exec",
       "path/filepath",
       "testing"
@@ -940,6 +942,7 @@
       "compress/zlib",
       "encoding/binary",
       "fmt",
+      "github.com/klauspost/compress/zstd",
       "image",
       "image/color",
       "image/jpeg",

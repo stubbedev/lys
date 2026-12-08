@@ -21,14 +21,9 @@ const (
 	ddsLuminance   = 0x20000
 )
 
-// ddsLevel is how a level of a format draws.
-type ddsLevel interface {
-	draw(data []byte, w, h int) (image.Image, error)
-}
-
 // dxgiFormats are the DXGI formats a DX10 header names that show, by
 // number.
-var dxgiFormats = map[uint32]ddsLevel{
+var dxgiFormats = map[uint32]levelFormat{
 	2:  floatTexels(4, 4),
 	6:  floatTexels(3, 4),
 	10: floatTexels(4, 2),
@@ -65,7 +60,7 @@ var dxgiFormats = map[uint32]ddsLevel{
 
 // fourCCFormats are the formats a legacy four-character code names: the
 // block formats, and Direct3D 9's numbered formats as their DXGI ones.
-var fourCCFormats = map[string]ddsLevel{
+var fourCCFormats = map[string]levelFormat{
 	"DXT1": formatBC1, "DXT2": formatBC2, "DXT3": formatBC2, "DXT4": formatBC3, "DXT5": formatBC3,
 	"ATI1": formatBC4, "BC4U": formatBC4, "BC4S": formatBC4S,
 	"ATI2": formatBC5, "BC5U": formatBC5, "BC5S": formatBC5S,
@@ -112,7 +107,7 @@ func decodeDDS(data []byte, maxPixels int) (image.Image, error) {
 	pf := data[76:108]
 	flags, fourCC, bits := le.Uint32(pf[4:]), string(pf[8:12]), int(le.Uint32(pf[12:]))
 	body := data[128:]
-	var level ddsLevel
+	var level levelFormat
 	switch {
 	case flags&ddsFourCC != 0 && fourCC == "DX10":
 		if len(data) < 148 {

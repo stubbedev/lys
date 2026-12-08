@@ -469,6 +469,40 @@ var openedElsewhere = []string{
 // property lists (.plist), binary or XML.
 var untyped = []string{".webarchive", ".webloc", ".plist"}
 
+// PVRMagic begins a PowerVR texture (version 3), a picture the helper
+// decodes that the MIME database has no type for.
+const PVRMagic = "PVR\x03"
+
+// untypedPictures are the pictures the helper decodes that the MIME
+// database has no type for, typing them as no more than bytes: each
+// one's extension and the bytes it begins with.
+var untypedPictures = []struct{ ext, magic string }{{".pvr", PVRMagic}}
+
+// PictureFile reports whether the file at path, of mimeType, is a
+// picture the helper decodes that the MIME database has no type for:
+// typed generically, its name and its first bytes say it is one. One
+// that cannot be read is none.
+func PictureFile(path, mimeType string) bool {
+	if !slices.Contains(generic, mimeType) {
+		return false
+	}
+	ext := strings.ToLower(filepath.Ext(path))
+	i := slices.IndexFunc(untypedPictures, func(p struct{ ext, magic string }) bool { return p.ext == ext })
+	if i < 0 {
+		return false
+	}
+	f, err := os.Open(path) //nolint:gosec // the file a reader asks about
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, len(untypedPictures[i].magic))
+	if _, err := io.ReadFull(f, head); err != nil {
+		return false
+	}
+	return string(head) == untypedPictures[i].magic
+}
+
 // generic are the types the MIME database gives a file it can say no
 // more of than that it holds bytes, XML or text.
 var generic = []string{mime.Unknown, "application/xml", "text/xml", "text/plain"}
@@ -484,7 +518,8 @@ const maxDesktopEntry = 64 << 10
 // at path of mimeType: one of a type Reads says, a package directory
 // that is a bundle the helper reads, a desktop entry of the Link type,
 // or a file the MIME database types generically whose name says it is
-// one the helper reads.
+// one the helper reads, or whose name and first bytes say it is a
+// picture it decodes (PictureFile).
 func ReadsFile(db *mime.Database, path, mimeType string) bool {
 	switch {
 	case Reads(db, mimeType):
@@ -494,7 +529,7 @@ func ReadsFile(db *mime.Database, path, mimeType string) bool {
 	case db.IsA(mimeType, desktopType):
 		return desktopLink(path)
 	case slices.Contains(generic, mimeType):
-		return slices.Contains(untyped, strings.ToLower(filepath.Ext(path)))
+		return slices.Contains(untyped, strings.ToLower(filepath.Ext(path))) || PictureFile(path, mimeType)
 	}
 	return false
 }

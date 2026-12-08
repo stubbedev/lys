@@ -70,7 +70,26 @@ var (
 	formatBC5S = rgtcBlocks(2, true)
 	formatBC6U = bc6Blocks(false)
 	formatBC6S = bc6Blocks(true)
+
+	formatETC2     = byteBlocks(8, func(b []byte, o *[16][4]uint8) { decodeETC2(b, false, o) })
+	formatETC2A1   = byteBlocks(8, func(b []byte, o *[16][4]uint8) { decodeETC2(b, true, o) })
+	formatETC2EAC  = byteBlocks(16, decodeETC2Alpha)
+	formatEACR11   = eacBlocks(1, false)
+	formatEACR11S  = eacBlocks(1, true)
+	formatEACRG11  = eacBlocks(2, false)
+	formatEACRG11S = eacBlocks(2, true)
 )
+
+// decodeETC2Alpha decodes an ETC2 block with EAC alpha: the alpha
+// block, then the colour block.
+func decodeETC2Alpha(b []byte, out *[16][4]uint8) {
+	decodeETC2(b[8:], false, out)
+	var alpha [16]float32
+	decodeEAC(b, false, false, &alpha)
+	for t := range 16 {
+		out[t][3] = unitByte(alpha[t])
+	}
+}
 
 // byteBlocks are blocks decoding to eight-bit RGBA.
 func byteBlocks(n int, decode func([]byte, *[16][4]uint8)) blockFormat {
@@ -86,15 +105,28 @@ func byteBlocks(n int, decode func([]byte, *[16][4]uint8)) blockFormat {
 }
 
 // rgtcBlocks are BC4 (one channel, shown grey) or BC5 (two, shown red
-// and green) blocks; a signed channel shows -1..1 as 0..1.
+// and green) blocks.
 func rgtcBlocks(channels int, signed bool) blockFormat {
+	return channelBlocks(channels, signed, func(b []byte, out *[16]float32) { decodeBC4(b, signed, out) })
+}
+
+// eacBlocks are EAC blocks of one 11-bit channel (shown grey) or two
+// (shown red and green).
+func eacBlocks(channels int, signed bool) blockFormat {
+	return channelBlocks(channels, signed, func(b []byte, out *[16]float32) { decodeEAC(b, true, signed, out) })
+}
+
+// channelBlocks are blocks of one or two channels, each eight bytes
+// decode decodes: one shown grey, two red and green; a signed channel
+// shows -1..1 as 0..1.
+func channelBlocks(channels int, signed bool, decode func([]byte, *[16]float32)) blockFormat {
 	return blockFormat{bytes: 8 * channels, decode: func(b []byte, out *[16][4]float32) {
 		var ch [2][16]float32
 		for k := range ch[:channels] {
-			decodeBC4(b[8*k:], signed, &ch[k])
+			decode(b[8*k:], &ch[k])
 			if signed {
 				for t, v := range ch[k] {
-					ch[k][t] = float32(v+1) / 2
+					ch[k][t] = float32(float32(v+1) / 2)
 				}
 			}
 		}
@@ -118,14 +150,14 @@ func bc6Blocks(signed bool) blockFormat {
 	}}
 }
 
-// blocksBytes is the bytes the blocks of a w x h level take.
-func (f blockFormat) blocksBytes(w, h int) int {
+// levelBytes is the bytes the blocks of a w x h level take.
+func (f blockFormat) levelBytes(w, h int) int {
 	return (w + 3) / 4 * ((h + 3) / 4) * f.bytes
 }
 
 // draw decodes a w x h level of blocks, row by row, from data.
 func (f blockFormat) draw(data []byte, w, h int) (image.Image, error) {
-	if n := f.blocksBytes(w, h); len(data) < n {
+	if n := f.levelBytes(w, h); len(data) < n {
 		return nil, fmt.Errorf("%w: %d bytes of blocks, want %d", ErrDamaged, len(data), n)
 	}
 	c := newCanvas(w, h, f.hdr)
@@ -145,6 +177,14 @@ func (f blockFormat) draw(data []byte, w, h int) (image.Image, error) {
 	return c.picture(), nil
 }
 
+// levelFormat is how a texture format's level draws, w x h texels from
+// data,
+// and the bytes a w x h level takes.
+type levelFormat interface {
+	draw(data []byte, w, h int) (image.Image, error)
+	levelBytes(w, h int) int
+}
+
 // texelFormat is a format of whole texels: its bytes, whether it holds
 // light, and a texel's RGBA (0..1, or light).
 type texelFormat struct {
@@ -153,9 +193,12 @@ type texelFormat struct {
 	texel func(b []byte) [4]float32
 }
 
+// levelBytes is the bytes a w x h level of packed rows takes.
+func (f texelFormat) levelBytes(w, h int) int { return w * h * f.bytes }
+
 // draw decodes a w x h level of texels, rows packed, from data.
 func (f texelFormat) draw(data []byte, w, h int) (image.Image, error) {
-	if n := w * h * f.bytes; len(data) < n {
+	if n := f.levelBytes(w, h); len(data) < n {
 		return nil, fmt.Errorf("%w: %d bytes of texels, want %d", ErrDamaged, len(data), n)
 	}
 	c := newCanvas(w, h, f.hdr)

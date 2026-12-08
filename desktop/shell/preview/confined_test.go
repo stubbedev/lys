@@ -204,3 +204,34 @@ func TestADirectDrawSurfaceShows(t *testing.T) {
 		t.Errorf("the surface shows as %v of %v, want its 40x24 picture", v.Renderer(), v.Shape().Size)
 	}
 }
+
+// A KTX 1 or 2 texture shows as a picture by its type, and a PowerVR
+// texture, which has no type, by its name and magic, each decoded by
+// lys-docthumb; a file named like a PowerVR texture that is none does
+// not show as a picture.
+func TestAKhronosOrPowerVRTextureShows(t *testing.T) {
+	h := newHarness(t)
+	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	dir := t.TempDir()
+	block := []byte{0x82, 0x41, 0x23, 0x4f, 0x9a, 0xbc, 0xde, 0xf0}
+	var blocks []byte
+	for range 10 * 6 {
+		blocks = append(blocks, block...)
+	}
+	for name, data := range map[string][]byte{
+		"wall.ktx":  imagedecodetest.KTX1(40, 24, 0, 0, 0x9274, nil, blocks),
+		"wall.ktx2": imagedecodetest.KTX2(40, 24, 147, imagedecodetest.KTX2Zstd, blocks),
+		"wall.pvr":  imagedecodetest.PVR(40, 24, 22, 0, nil, blocks),
+	} {
+		v := h.view(nil)
+		h.show(v, writeFile(t, filepath.Join(dir, name), data))
+		if v.Renderer() != Image || v.Shape().Size != image.Pt(40, 24) {
+			t.Errorf("%s shows as %v of %v, want its 40x24 picture", name, v.Renderer(), v.Shape().Size)
+		}
+	}
+	v := h.view(nil)
+	h.show(v, writeFile(t, filepath.Join(dir, "notes.pvr"), []byte("plain notes, not a texture")))
+	if v.Renderer() == Image {
+		t.Error("a file named like a PowerVR texture that is none shows as a picture")
+	}
+}

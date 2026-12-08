@@ -258,6 +258,9 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 	if err != nil {
 		return failed(info, Unreadable, err)
 	}
+	if dochelper.PictureFile(req.Path, info.Type) {
+		return loadConfined(ctx, src, req.Path, info)
+	}
 	if req.Pages && src.Documents != nil && dochelper.ReadsFile(src.MIME, req.Path, info.Type) {
 		return loadDocument(ctx, src, req, info)
 	}
