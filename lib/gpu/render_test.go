@@ -1122,6 +1122,59 @@ func TestRenderSnapshotOfASmallerLayerCopiesWhatItHolds(t *testing.T) {
 	})
 }
 
+// A layer kept from a larger frame composites onto a smaller one moved
+// by a translation, as on the CPU: what it draws comes from all of the
+// layer, past the smaller frame's edge too, as a window that shrank
+// fades out the frame it kept about its centre.
+func TestALayerKeptFromALargerFrameCompositesWhole(t *testing.T) {
+	d := openDevice(t)
+	const bigW, bigH, w, h = 64, 48, 32, 24
+	scene := func(cv *render.Canvas) {
+		cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
+		for i := range 8 {
+			cv.FillRect(render.Rect{X: 8 * i, Y: 6 * i, W: 8, H: 6}, render.RGBA(uint8(30*i), 200, uint8(240-30*i), 255))
+		}
+	}
+	whole := render.Rect{W: bigW, H: bigH}
+	shift := render.Translate(-(bigW-w)/2, -(bigH-h)/2)
+
+	rec := render.NewRecorder(bigW, bigH, 1, 1)
+	scene(rec)
+	kept := rec.Snapshot(nil, whole)
+	if err := d.Render(rec.Recording(), newTarget(t, d, bigW, bigH)); err != nil {
+		t.Fatal(err)
+	}
+	small := newTarget(t, d, w, h)
+	rec.ResetRecorder(w, h, 1, 1)
+	rec.Clear(rec.Rect(), render.RGBA(0, 0, 0, 255))
+	rec.Composite(kept, whole, shift, 1)
+	if err := d.Render(rec.Recording(), small); err != nil {
+		t.Fatal(err)
+	}
+	got := readTarget(t, small)
+
+	buf := make([]byte, render.Stride(bigW)*bigH)
+	big := render.New(buf, render.Stride(bigW), bigW, bigH)
+	scene(big)
+	cpuKept := big.Snapshot(nil, whole)
+	want := make([]byte, render.Stride(w)*h)
+	cpu := render.New(want, render.Stride(w), w, h)
+	cpu.Clear(cpu.Rect(), render.RGBA(0, 0, 0, 255))
+	cpu.Composite(cpuKept, whole, shift, 1)
+
+	for y := range h {
+		for x := range w {
+			c := render.ColorFromBytes(want[y*render.Stride(w)+x*4:])
+			if g, wc := got.RGBAAt(x, y), (color.RGBA{R: c.R(), G: c.G(), B: c.B(), A: c.A()}); g != wc {
+				t.Fatalf("(%d, %d): gpu %v, cpu %v", x, y, g, wc)
+			}
+		}
+	}
+	if c := render.ColorFromBytes(want[(h-1)*render.Stride(w)+(w-1)*4:]); c.G() != 200 {
+		t.Errorf("the smaller frame's far corner shows %v, want the kept layer's diagonal from past its edge", c)
+	}
+}
+
 // A page cross-fade draws in one pass, under the canvas's clip,
 // opacity and brightness, the pixels the CPU blends.
 func TestRenderCompositeCrossFadeMatchesTheCPUInOnePass(t *testing.T) {

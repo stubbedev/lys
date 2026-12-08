@@ -1464,10 +1464,11 @@ func (f *frame) CompositeProjective(s render.State, l *render.Layer, src render.
 }
 
 // composite is Composite and CompositeProjective: each covered pixel
-// inverse-maps into src and samples it bilinearly.
+// inverse-maps into src, which is the layer's and may lie past the
+// target's edge, and samples it bilinearly.
 func (f *frame) composite(s render.State, l *render.Layer, src render.Rect, m render.M3, alpha float64) {
 	ls := f.layer(l)
-	src = src.Intersect(f.bounds()).Intersect(f.reach(l))
+	src = src.Intersect(f.reach(l))
 	mp, ok := render.MappedOf(m)
 	a := s.Alpha * min(1, max(0, alpha))
 	if src.Empty() || !ok || alphaScale(a) == 0 {
