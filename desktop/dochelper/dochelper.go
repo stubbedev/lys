@@ -289,6 +289,7 @@ var types = []string{
 	"application/vnd.ms-htmlhelp",
 	"application/msword",
 	"application/vnd.ms-excel",
+	"application/vnd.ms-powerpoint",
 	"image/wmf",
 	"image/emf",
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",

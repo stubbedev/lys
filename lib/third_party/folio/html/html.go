@@ -64,6 +64,7 @@ const (
 	KindHTML
 	KindDOC
 	KindXLS
+	KindPPT
 )
 
 // String returns the name of the container.
@@ -91,6 +92,8 @@ func (k Kind) String() string {
 		return "DOC"
 	case KindXLS:
 		return "XLS"
+	case KindPPT:
+		return "PPT"
 	}
 	return "unknown"
 }

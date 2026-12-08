@@ -573,3 +573,22 @@ and .xls, are left out of its pages and outline, as Excel shows them.
 looks in no directory of the machine's unless `SearchSystemDirs` names
 some, so every package's drawings hold on every host without a
 `TestMain` of its own; the html package's is gone.
+
+### PowerPoint 97–2003 presentations
+
+`html/ppt.go`, `html/docart.go`, `html/doc.go`: a compound file holding
+a PowerPoint Document stream is read as a binary presentation
+(`openPPT`): its current edit's persist directory, over the earlier
+edits', leads to its document (slide size, fonts, default text
+properties, blip store, slide lists with their outline texts), its
+masters (colour scheme, text styles by text type, drawing) and its
+slides. Each slide is a page of its background, its master's shapes
+that fill no placeholder where it takes them, and its own shapes,
+drawn by the Office Art painter the .doc reader shares (`artPainter`;
+scheme colours resolved), each shape's text, its own or its outline's,
+in its master's level styles with its own paragraph and run properties
+over them: alignment, margins and indents, bullets, spacing, fonts,
+sizes, bold, italic, underline, colours. The document is `KindPPT`,
+its title from its summary information; an encrypted presentation is
+unsupported. The slides' stylesheet is shared with .pptx
+(`slidesSheet`).

@@ -1,6 +1,7 @@
 package preview
 
 import (
+	"image"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/metafile/metafiletest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/ppttest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/wordtest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/xlstest"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -377,6 +379,27 @@ func TestAPresentationShowsItsSlidesAsAStrip(t *testing.T) {
 	r := readingLook(t)
 	if r.v.pages.strip.bar.Visible() || len(r.v.pages.strip.thumbs) != 0 {
 		t.Error("a PDF shows a slide strip")
+	}
+}
+
+// A PowerPoint 97–2003 presentation shows as its slides, a thumbnail for
+// each, its text read.
+func TestAPowerPointBinaryPresentationShowsItsSlides(t *testing.T) {
+	deck := ppttest.Sample(pngData(t, image.NewGray(image.Rect(0, 0, 4, 4))))
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "review.ppt"), deck))
+	p := f.v.pages
+	if p.doc.info.Layout != dochelper.Slides || p.Pages() != 2 {
+		t.Fatalf("the presentation lays out %d pages as %d, want its two slides", p.Pages(), p.doc.info.Layout)
+	}
+	if len(p.strip.thumbs) != 2 {
+		t.Errorf("the presentation shows %d thumbnails, want two", len(p.strip.thumbs))
+	}
+	first, ok := p.read[0]
+	if !ok {
+		t.Fatal("the first slide drew without its text")
+	}
+	if found := first.text.Find("Quarterly Review"); len(found) != 1 {
+		t.Errorf("the first slide's text finds %d of its title, want one", len(found))
 	}
 }
 

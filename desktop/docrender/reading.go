@@ -58,7 +58,7 @@ func layoutOf(kind html.Kind) dochelper.Layout {
 	switch kind {
 	case html.KindXLSX, html.KindXLS:
 		return dochelper.Sheets
-	case html.KindPPTX:
+	case html.KindPPTX, html.KindPPT:
 		return dochelper.Slides
 	}
 	return dochelper.Paged

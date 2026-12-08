@@ -2492,6 +2492,7 @@
       "lib/metafile/metafiletest",
       "lib/testbuild",
       "lib/testhome",
+      "lib/third_party/folio/html/ppttest",
       "lib/third_party/folio/html/wordtest",
       "lib/third_party/folio/html/xlstest",
       "lib/waittest",
@@ -6231,6 +6232,7 @@
       "lib/cfb/cfbtest",
       "lib/golden",
       "lib/metafile/metafiletest",
+      "lib/third_party/folio/html/ppttest",
       "lib/third_party/folio/html/wordtest",
       "lib/third_party/folio/html/xlstest"
     ],
@@ -6245,6 +6247,17 @@
       "path/filepath",
       "regexp",
       "testing"
+    ]
+  },
+  "lib/third_party/folio/html/ppttest": {
+    "imports": [
+      "lib/cfb/cfbtest",
+      "lib/intconv"
+    ],
+    "external": [
+      "encoding/binary",
+      "slices",
+      "unicode/utf16"
     ]
   },
   "lib/third_party/folio/html/wordtest": {

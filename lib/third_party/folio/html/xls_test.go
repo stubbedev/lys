@@ -76,7 +76,7 @@ func TestAnExcelBinaryWorkbookFolioCannotReadSaysWhy(t *testing.T) {
 	}{
 		"encrypted": {xlstest.Build(xlstest.Book{Encrypted: true, Sheets: []xlstest.Sheet{{Name: "S"}}}), "encrypted"},
 		"Excel 5":   {cfbtest.Build([]cfbtest.File{{Path: "Book", Data: make([]byte, 64)}}, 9), "Excel 5"},
-		"neither":   {cfbtest.Build([]cfbtest.File{{Path: "Other", Data: make([]byte, 64)}}, 9), "no Word document or Excel workbook"},
+		"neither":   {cfbtest.Build([]cfbtest.File{{Path: "Other", Data: make([]byte, 64)}}, 9), "no Word document, Excel workbook or PowerPoint presentation"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Load(c.file)

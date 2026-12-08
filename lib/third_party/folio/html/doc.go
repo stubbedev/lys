@@ -1184,7 +1184,8 @@ func (w *wordBin) paragraph(p paragraph) {
 }
 
 // openCompound reads a Compound File Binary document by the streams it
-// holds: a Word 97–2003 document, or an Excel 97–2003 workbook; an
+// holds: a Word 97–2003 document, an Excel 97–2003 workbook or a
+// PowerPoint 97–2003 presentation; an
 // Excel 5 workbook (its Book stream) or anything else is not one folio
 // reads.
 func openCompound(r io.ReaderAt, size int64) (*Document, error) {
@@ -1198,10 +1199,13 @@ func openCompound(r io.ReaderAt, size int64) (*Document, error) {
 	if _, err := f.Stat("Workbook"); err == nil {
 		return openXLS(f)
 	}
+	if _, err := f.Stat("PowerPoint Document"); err == nil {
+		return openPPT(f)
+	}
 	if _, err := f.Stat("Book"); err == nil {
 		return nil, fmt.Errorf("%w: an Excel 5 workbook, older than Excel 97", ErrUnsupported)
 	}
-	return nil, fmt.Errorf("%w: a compound file holding no Word document or Excel workbook", ErrUnsupported)
+	return nil, fmt.Errorf("%w: a compound file holding no Word document, Excel workbook or PowerPoint presentation", ErrUnsupported)
 }
 
 // cellCSS is the CSS of cell k of a row of n defined by defs: its width,

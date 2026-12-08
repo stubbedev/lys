@@ -28,7 +28,10 @@ const (
 	escherFSPGR         = 0xF009
 	escherFSP           = 0xF00A
 	escherFOPT          = 0xF00B
+	escherClientTextbox = 0xF00D
 	escherChildAnchor   = 0xF00F
+	escherClientAnchor  = 0xF010
+	escherClientData    = 0xF011
 	escherSecondaryFOPT = 0xF121
 	escherTertiaryFOPT  = 0xF122
 )
@@ -76,12 +79,14 @@ const (
 // which draws neither fill nor line by default.
 const artPictureFrame = 75
 
-// The FSP flags folio reads: a group, a deleted shape, and its flips.
+// The FSP flags folio reads: a group, a deleted shape, its flips, and
+// a drawing's background.
 const (
-	artGroup   = 0x0001
-	artDeleted = 0x0008
-	artFlipH   = 0x0040
-	artFlipV   = 0x0080
+	artGroup      = 0x0001
+	artDeleted    = 0x0008
+	artFlipH      = 0x0040
+	artFlipV      = 0x0080
+	artBackground = 0x0400
 )
 
 // artPresets are the DrawingML preset geometries of the Office Art shape
@@ -120,15 +125,20 @@ type artProp struct {
 // artShape is an Office Art shape: its identifier, type and flags, its
 // properties, its place in its group's coordinates (left, top, right,
 // bottom), and for a group the coordinates it places its members in,
-// and its members.
+// and its members; and what its host application keeps with it: its
+// place on the page (client, left, top, right, bottom, when it has one)
+// and the records of its client data and its text box.
 type artShape struct {
-	id      uint32
-	kind    uint16
-	flags   uint32
-	props   map[uint16]artProp
-	frame   [4]float64
-	space   [4]float64
-	members []*artShape
+	id            uint32
+	kind          uint16
+	flags         uint32
+	props         map[uint16]artProp
+	frame         [4]float64
+	space         [4]float64
+	members       []*artShape
+	client        [4]float64
+	anchored      bool
+	data, textBox []byte
 }
 
 // prop is the value of property id, and whether the shape sets it.
@@ -218,14 +228,7 @@ func (w *wordBin) readArt() {
 	if len(records) == 0 || records[0].kind != escherDggContainer {
 		return
 	}
-	for _, r := range artRecords(records[0].body) {
-		if r.kind != escherBStore {
-			continue
-		}
-		for _, e := range artRecords(r.body) {
-			w.art.store = append(w.art.store, e.body)
-		}
-	}
+	w.art.store = readStore(records[0].body)
 	rest := content[8+len(records[0].body):]
 	for len(rest) > 9 {
 		label := rest[0]
@@ -238,13 +241,9 @@ func (w *wordBin) readArt() {
 			continue
 		}
 		shapes := map[uint32]*artShape{}
-		for _, r := range artRecords(drawing[0].body) {
-			if r.kind != escherSpgrContainer {
-				continue
-			}
-			for _, s := range readGroup(r.body, 0).members {
-				shapes[s.id] = s
-			}
+		members, _ := readDrawing(drawing[0].body)
+		for _, s := range members {
+			shapes[s.id] = s
 		}
 		w.art.drawings[label].shapes = shapes
 	}
@@ -254,6 +253,40 @@ func (w *wordBin) readArt() {
 	w.art.drawings[1].anchors = readAnchors(w.info.span(w.table, fibPlcSpaHdr))
 	w.art.drawings[0].boxes = readBoxes(w.info.span(w.table, fibPlcftxbxTxt), boxes)
 	w.art.drawings[1].boxes = readBoxes(w.info.span(w.table, fibPlcfHdrtxbxTxt), boxes+w.info.ccpTxbx)
+}
+
+// readStore reads the blip store of a drawing group's container
+// (OfficeArtDggContainer): its entries in turn.
+func readStore(dgg []byte) [][]byte {
+	var out [][]byte
+	for _, r := range artRecords(dgg) {
+		if r.kind != escherBStore {
+			continue
+		}
+		for _, e := range artRecords(r.body) {
+			out = append(out, e.body)
+		}
+	}
+	return out
+}
+
+// readDrawing reads a drawing's container (OfficeArtDgContainer): the
+// shapes of its top group in turn, and its background shape, nil for
+// none.
+func readDrawing(dg []byte) ([]*artShape, *artShape) {
+	var shapes []*artShape
+	var background *artShape
+	for _, r := range artRecords(dg) {
+		switch r.kind {
+		case escherSpgrContainer:
+			shapes = append(shapes, readGroup(r.body, 0).members...)
+		case escherSpContainer:
+			if s := readShape(r.body); s.flags&artBackground != 0 {
+				background = s
+			}
+		}
+	}
+	return shapes, background
 }
 
 // readAnchors reads a PlcfSpa: each anchor by its character position.
@@ -343,11 +376,39 @@ func readShape(b []byte) *artShape {
 			if len(r.body) >= 16 {
 				s.frame = rect(r.body)
 			}
+		case escherClientAnchor:
+			s.client, s.anchored = clientAnchor(r.body)
+		case escherClientData:
+			s.data = r.body
+		case escherClientTextbox:
+			s.textBox = r.body
 		case escherFOPT, escherSecondaryFOPT, escherTertiaryFOPT:
 			readProps(s.props, r.body, int(r.inst))
 		}
 	}
 	return s
+}
+
+// clientAnchor is the place a client anchor of a rectangle (top, left,
+// right, bottom) gives, in 16-bit or 32-bit coordinates, as left, top,
+// right, bottom; false for an anchor of neither size (a Word document's,
+// which places its shapes otherwise).
+func clientAnchor(b []byte) ([4]float64, bool) {
+	le := binary.LittleEndian
+	var v [4]float64
+	switch len(b) {
+	case 8:
+		for i := range v {
+			v[i] = float64(int16(le.Uint16(b[2*i:])))
+		}
+	case 16:
+		for i := range v {
+			v[i] = float64(int32(le.Uint32(b[4*i:])))
+		}
+	default:
+		return v, false
+	}
+	return [4]float64{v[1], v[0], v[2], v[3]}, true
 }
 
 // readProps reads n properties, their complex data after them in turn.
@@ -409,7 +470,7 @@ func (w *wordBin) floats(p paragraph) (markup, id string) {
 			continue
 		}
 		f := w.floating(a, s)
-		inner, text := w.drawShape(d, s, f.w, f.h, 0)
+		inner, text := w.painter(d).draw(s, f.w, f.h, 0)
 		if inner == "" {
 			continue
 		}
@@ -491,11 +552,35 @@ func artAlignment(v uint32) (alignment, bool) {
 	return alignStart, false
 }
 
-// drawShape is what shape s of drawing d draws in a box w by h: a
-// group's members each where the group's coordinates place it, or its
-// geometry filled and outlined, its picture, and its text box's
-// paragraphs; and whether it holds a text box.
-func (w *wordBin) drawShape(d *artDrawing, s *artShape, wd, ht float64, depth int) (string, bool) {
+// artPainter draws a document's Office Art shapes: it keeps the
+// pictures it draws by the names keep gives them, finds the blip store's
+// pictures through blip, resolves scheme colours from scheme (as
+// COLORREFs), and writes a shape's text box's paragraphs through text,
+// false for a shape of none.
+type artPainter struct {
+	keep   func(docPicture) string
+	blip   func(pib uint32) (docPicture, bool)
+	scheme []uint32
+	text   func(s *artShape) (string, bool)
+}
+
+// painter is the painter of a Word document's drawing d, its text boxes
+// the stories d gives its shapes.
+func (w *wordBin) painter(d *artDrawing) artPainter {
+	return artPainter{keep: w.keep, blip: w.art.blip, text: func(s *artShape) (string, bool) {
+		span, ok := d.boxes[s.id]
+		if !ok {
+			return "", false
+		}
+		return w.capture(func() { w.write(w.story(span[0], span[1])) }), true
+	}}
+}
+
+// draw is what shape s draws in a box w by h: a group's members each
+// where the group's coordinates place it, or its geometry filled and
+// outlined, its picture, and its text box's paragraphs, inset and
+// anchored as its properties say; and whether it holds a text box.
+func (p artPainter) draw(s *artShape, wd, ht float64, depth int) (string, bool) {
 	if depth > ooxmlMaxDepth || wd < 0 || ht < 0 || wd == 0 && ht == 0 || s.flag(artGroupStyle, 1, false) {
 		return "", false
 	}
@@ -509,7 +594,7 @@ func (w *wordBin) drawShape(d *artDrawing, s *artShape, wd, ht float64, depth in
 		for _, m := range s.members {
 			x, y, mw, mh := unturned(m, float64((m.frame[0]-s.space[0])*wd)/sw, float64((m.frame[1]-s.space[1])*ht)/sh,
 				float64((m.frame[2]-m.frame[0])*wd)/sw, float64((m.frame[3]-m.frame[1])*ht)/sh)
-			inner, own := w.drawShape(d, m, mw, mh, depth+1)
+			inner, own := p.draw(m, mw, mh, depth+1)
 			if inner == "" {
 				continue
 			}
@@ -520,18 +605,18 @@ func (w *wordBin) drawShape(d *artDrawing, s *artShape, wd, ht float64, depth in
 		return b.String(), text
 	}
 	box := "position:absolute;left:0;top:0;width:" + px(round2(wd)) + "px;height:" + px(round2(ht)) + "px"
-	if pic, ok := (ooxmlTheme{}).shapePicture(shapeProps(s), nil, wd, ht); ok {
-		b.WriteString(`<img src="` + w.keep(docPicture{data: []byte(pic.svg), kind: "image/svg+xml", name: ".svg"}) + `" style="position:absolute;left:` +
+	if pic, ok := (ooxmlTheme{}).shapePicture(shapeProps(s, p.scheme), nil, wd, ht); ok {
+		b.WriteString(`<img src="` + p.keep(docPicture{data: []byte(pic.svg), kind: "image/svg+xml", name: ".svg"}) + `" style="position:absolute;left:` +
 			px(round2(pic.dx)) + "px;top:" + px(round2(pic.dy)) + "px;width:" + px(round2(pic.bw)) + "px;height:" + px(round2(pic.bh)) + `px"/>`)
 	}
 	pib, ok := s.prop(artPib)
 	if !ok && s.value(artFillType, 0) == 3 {
 		pib, ok = s.prop(artFillBlip)
 	}
-	if pic, found := w.art.blip(pib); ok && found {
-		b.WriteString(`<img src="` + w.keep(pic) + `" style="` + box + `"/>`)
+	if pic, found := p.blip(pib); ok && found {
+		b.WriteString(`<img src="` + p.keep(pic) + `" style="` + box + `"/>`)
 	}
-	span, ok := d.boxes[s.id]
+	text, ok := p.text(s)
 	if !ok {
 		return b.String(), false
 	}
@@ -547,7 +632,6 @@ func (w *wordBin) drawShape(d *artDrawing, s *artShape, wd, ht float64, depth in
 		}
 		return ""
 	}, wd, ht)
-	text := w.capture(func() { w.write(w.story(span[0], span[1])) })
 	b.WriteString(`<table class="text-box"><tr><td style="` + esc(strings.Join(cell, ";")) + `">` + text + `</td></tr></table>`)
 	return b.String(), true
 }
@@ -574,9 +658,9 @@ func node(name string, attrs []string, kids ...*xnode) *xnode {
 // shapeProps are a shape's properties as DrawingML shape properties
 // (spPr): its turn and flips, its preset geometry or its freeform path,
 // its fill (white by default) and its line (black, ¾ point, by
-// default), each off as its booleans say; a picture frame draws neither
-// by default.
-func shapeProps(s *artShape) *xnode {
+// default), each off as its booleans say, a colour of the colour scheme
+// taken from scheme; a picture frame draws neither by default.
+func shapeProps(s *artShape, scheme []uint32) *xnode {
 	flags := []string{"rot", strconv.Itoa(int(math.Round(float64(rotation(s) * 60000))))}
 	if s.flags&artFlipH != 0 {
 		flags = append(flags, "flipH", "1")
@@ -598,7 +682,10 @@ func shapeProps(s *artShape) *xnode {
 	drawn := s.kind != artPictureFrame
 	color := func(id uint16, def uint32, opacity uint16) *xnode {
 		v := s.value(id, def)
-		if v>>24&0x19 != 0 {
+		switch {
+		case v>>24&0x08 != 0 && int(v&0xFF) < len(scheme):
+			v = scheme[v&0xFF]
+		case v>>24&0x19 != 0:
 			v = def
 		}
 		col := node("srgbClr", []string{"val", strings.ToUpper(strconv.FormatUint(uint64(0x1000000|v&0xFF<<16|v&0xFF00|v>>16&0xFF), 16)[1:])})

@@ -71,12 +71,7 @@ func openPPTX(o *ooxml) (*Document, error) {
 		return nil, fmt.Errorf("%w: the presentation has no slides", ErrInvalid)
 	}
 
-	c.sheet = []byte(fmt.Sprintf("body{margin:0;padding:0}\n"+
-		".slide{position:relative;width:%spx;height:%spx;overflow:hidden;"+
-		"page-break-after:always}\n"+
-		".shape{position:absolute}\n.shape p{margin:0}\n.shape img{display:block}\n"+
-		"table.text{border-collapse:collapse;border-spacing:0}\ntable.text td{border:none}\n"+
-		"a.shape-link{color:inherit;text-decoration:none}\n", px(c.w), px(c.h)))
+	c.sheet = slidesSheet(c.w, c.h)
 
 	d := &Document{kind: KindPPTX}
 	d.natural = LayoutOptions{Width: float32(c.w), Height: float32(c.h)}
@@ -106,6 +101,16 @@ func openPPTX(o *ooxml) (*Document, error) {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, p)
 	}
 	return d, nil
+}
+
+// slidesSheet is the stylesheet of a presentation's slides, w by h.
+func slidesSheet(w, h float64) []byte {
+	return []byte(fmt.Sprintf("body{margin:0;padding:0}\n"+
+		".slide{position:relative;width:%spx;height:%spx;overflow:hidden;"+
+		"page-break-after:always}\n"+
+		".shape{position:absolute}\n.shape p{margin:0}\n.shape img{display:block}\n"+
+		"table.text{border-collapse:collapse;border-spacing:0}\ntable.text td{border:none}\n"+
+		"a.shape-link{color:inherit;text-decoration:none}\n"+textBoxSheet, px(w), px(h)))
 }
 
 func slideName(i int) string { return fmt.Sprintf("slide%d.xhtml", i+1) }
