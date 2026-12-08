@@ -15,43 +15,46 @@ import (
 
 // The TIFF and DNG tags a DNG's raw image is developed by.
 const (
-	tagImageWidth          = 0x0100
-	tagImageLength         = 0x0101
-	tagBitsPerSample       = 0x0102
-	tagPhotometric         = 0x0106
-	tagSamplesPerPixel     = 0x0115
-	tagRowsPerStrip        = 0x0116
-	tagPlanarConfiguration = 0x011C
-	tagPredictor           = 0x013D
-	tagTileWidth           = 0x0142
-	tagTileLength          = 0x0143
-	tagTileOffsets         = 0x0144
-	tagTileByteCounts      = 0x0145
-	tagCFARepeatPatternDim = 0x828D
-	tagCFAPattern          = 0x828E
-	tagDNGVersion          = 0xC612
-	tagCFAPlaneColor       = 0xC616
-	tagLinearizationTable  = 0xC618
-	tagBlackLevelRepeatDim = 0xC619
-	tagBlackLevel          = 0xC61A
-	tagBlackLevelDeltaH    = 0xC61B
-	tagBlackLevelDeltaV    = 0xC61C
-	tagWhiteLevel          = 0xC61D
-	tagDefaultCropOrigin   = 0xC61F
-	tagDefaultCropSize     = 0xC620
-	tagColorMatrix1        = 0xC621
-	tagColorMatrix2        = 0xC622
-	tagCameraCalibration1  = 0xC623
-	tagCameraCalibration2  = 0xC624
-	tagAnalogBalance       = 0xC627
-	tagAsShotNeutral       = 0xC628
-	tagAsShotWhiteXY       = 0xC629
-	tagBaselineExposure    = 0xC62A
-	tagCalibrationIllum1   = 0xC65A
-	tagCalibrationIllum2   = 0xC65B
-	tagActiveArea          = 0xC68D
-	tagForwardMatrix1      = 0xC714
-	tagForwardMatrix2      = 0xC715
+	tagImageWidth             = 0x0100
+	tagImageLength            = 0x0101
+	tagBitsPerSample          = 0x0102
+	tagPhotometric            = 0x0106
+	tagSamplesPerPixel        = 0x0115
+	tagRowsPerStrip           = 0x0116
+	tagPlanarConfiguration    = 0x011C
+	tagPredictor              = 0x013D
+	tagTileWidth              = 0x0142
+	tagTileLength             = 0x0143
+	tagTileOffsets            = 0x0144
+	tagTileByteCounts         = 0x0145
+	tagCFARepeatPatternDim    = 0x828D
+	tagCFAPattern             = 0x828E
+	tagDNGVersion             = 0xC612
+	tagCFAPlaneColor          = 0xC616
+	tagLinearizationTable     = 0xC618
+	tagBlackLevelRepeatDim    = 0xC619
+	tagBlackLevel             = 0xC61A
+	tagBlackLevelDeltaH       = 0xC61B
+	tagBlackLevelDeltaV       = 0xC61C
+	tagWhiteLevel             = 0xC61D
+	tagDefaultCropOrigin      = 0xC61F
+	tagDefaultCropSize        = 0xC620
+	tagColorMatrix1           = 0xC621
+	tagColorMatrix2           = 0xC622
+	tagCameraCalibration1     = 0xC623
+	tagCameraCalibration2     = 0xC624
+	tagAnalogBalance          = 0xC627
+	tagAsShotNeutral          = 0xC628
+	tagAsShotWhiteXY          = 0xC629
+	tagBaselineExposure       = 0xC62A
+	tagCalibrationIllum1      = 0xC65A
+	tagCalibrationIllum2      = 0xC65B
+	tagActiveArea             = 0xC68D
+	tagForwardMatrix1         = 0xC714
+	tagForwardMatrix2         = 0xC715
+	tagProfileToneCurve       = 0xC6FC
+	tagBaselineExposureOffset = 0xC7A5
+	tagDefaultBlackRender     = 0xC7A6
 )
 
 // The photometric interpretations of a DNG's raw image: a colour filter
@@ -165,27 +168,55 @@ func (t rawTIFF) dngIFDs() (map[uint16]ifdEntry, []map[uint16]ifdEntry, error) {
 	return ifd0, subs, nil
 }
 
-// developDNG develops a DNG's raw image of at most maxPixels: the IFD
-// of the full-size image (NewSubfileType 0) of a colour filter array or
-// linear samples, in IFD0 or among its SubIFDs.
-func developDNG(t rawTIFF, maxPixels int) (image.Image, error) {
+// dngRawIFD is a DNG's IFD0 and the IFD of its full-size raw image
+// (NewSubfileType 0, of a colour filter array or linear samples), in
+// IFD0 or among its SubIFDs; errNotDNG for a raw file that is no DNG.
+func (t rawTIFF) dngRawIFD() (map[uint16]ifdEntry, map[uint16]ifdEntry, error) {
 	ifd0, subs, err := t.dngIFDs()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, ifd := range append([]map[uint16]ifdEntry{ifd0}, subs...) {
 		if kind, ok := t.first(ifd, tagNewSubfileType); ok && kind != 0 {
 			continue
 		}
 		if p, ok := t.first(ifd, tagPhotometric); ok && (p == photometricCFA || p == photometricLinear) {
-			raw, err := t.readRaw(ifd, maxPixels)
-			if err != nil {
-				return nil, err
-			}
-			return t.develop(ifd0, ifd, raw)
+			return ifd0, ifd, nil
 		}
 	}
-	return nil, fmt.Errorf("%w: a DNG of no raw image", ErrDamaged)
+	return nil, nil, fmt.Errorf("%w: a DNG of no raw image", ErrDamaged)
+}
+
+// fullSize is the size a raw IFD develops to: its default crop's, else
+// its active area's, else its own.
+func (t rawTIFF) fullSize(ifd map[uint16]ifdEntry) (image.Point, error) {
+	if size, err := t.numbers(ifd, tagDefaultCropSize); err != nil || len(size) == 2 {
+		if err != nil {
+			return image.Point{}, err
+		}
+		return image.Pt(int(size[0]), int(size[1])), nil
+	}
+	if area, err := t.numbers(ifd, tagActiveArea); err != nil || len(area) == 4 {
+		if err != nil {
+			return image.Point{}, err
+		}
+		return image.Pt(int(area[3]-area[1]), int(area[2]-area[0])), nil
+	}
+	w, okW := t.first(ifd, tagImageWidth)
+	h, okH := t.first(ifd, tagImageLength)
+	if !okW || !okH {
+		return image.Point{}, fmt.Errorf("%w: a raw image of no size", ErrDamaged)
+	}
+	return image.Pt(int(w), int(h)), nil
+}
+
+// developRaw develops a DNG's raw image of at most maxPixels.
+func (t rawTIFF) developRaw(ifd0, ifd map[uint16]ifdEntry, maxPixels int) (image.Image, error) {
+	raw, err := t.readRaw(ifd, maxPixels)
+	if err != nil {
+		return nil, err
+	}
+	return t.develop(ifd0, ifd, raw)
 }
 
 // dngRaw is a raw image's samples, row by row, spp a pixel.

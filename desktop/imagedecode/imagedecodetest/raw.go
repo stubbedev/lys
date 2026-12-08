@@ -47,8 +47,8 @@ type RawIFD struct {
 }
 
 // TIFFTag is a tag: its number, its TIFF type (3 SHORT, 4 LONG, 5
-// RATIONAL, 10 SRATIONAL, 1 BYTE, 7 UNDEFINED) and its values, a
-// rational's to a denominator of 10000.
+// RATIONAL, 10 SRATIONAL, 11 FLOAT, 1 BYTE, 7 UNDEFINED) and its
+// values, a rational's to a denominator of 10000.
 type TIFFTag struct {
 	Tag, Type uint16
 	Values    []float64
@@ -91,6 +91,8 @@ func (w *tiffWriter) encode(t TIFFTag) []byte {
 		case 10:
 			out = w.bo.AppendUint32(out, uint32(int32(math.Round(float64(v*10000))))) //nolint:gosec // a signed rational's bits
 			out = w.bo.AppendUint32(out, 10000)
+		case 11:
+			out = w.bo.AppendUint32(out, math.Float32bits(float32(v)))
 		}
 	}
 	return out

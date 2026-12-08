@@ -42,9 +42,10 @@ func IsFile(path string) (bool, error) {
 }
 
 // DecodeFile decodes the picture at path, of at most maxPixels pixels,
-// its failures told as the helper's (dochelper.ErrTooLarge,
-// ErrUnsupported, ErrDamaged).
-func DecodeFile(path string, maxPixels int) (*image.NRGBA, error) {
+// to fit a square of side (0 its full size, as DecodeToFit), its
+// failures told as the helper's (dochelper.ErrTooLarge, ErrUnsupported,
+// ErrDamaged).
+func DecodeFile(path string, maxPixels, side int) (*image.NRGBA, error) {
 	f, err := os.Open(path) //nolint:gosec // the input a helper's command line names
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", dochelper.Program, err)
@@ -57,7 +58,7 @@ func DecodeFile(path string, maxPixels int) (*image.NRGBA, error) {
 	if len(data) > maxPictureFile {
 		return nil, fmt.Errorf("%w: %s is more than %d bytes", dochelper.ErrTooLarge, path, maxPictureFile)
 	}
-	img, err := Decode(data, maxPixels)
+	img, err := DecodeToFit(data, maxPixels, side)
 	switch {
 	case errors.Is(err, ErrTooLarge):
 		return nil, fmt.Errorf("%w: %w", dochelper.ErrTooLarge, err)
@@ -78,7 +79,7 @@ func DecodeFile(path string, maxPixels int) (*image.NRGBA, error) {
 // written (dochelper.WritePixels). The helper caps its memory to
 // req.Memory first.
 func Answer(req dochelper.PictureRequest) error {
-	img, err := DecodeFile(req.Input, req.MaxPixels)
+	img, err := DecodeFile(req.Input, req.MaxPixels, 0)
 	if err != nil {
 		return err
 	}
@@ -90,9 +91,10 @@ func Answer(req dochelper.PictureRequest) error {
 }
 
 // Thumbnail answers a thumbnail request for a picture the package
-// decodes: the picture fitted into a req.Size square, as a PNG.
+// decodes: the picture, from the cheapest of its sizes that fills a
+// req.Size square, fitted into it, as a PNG.
 func Thumbnail(req dochelper.Request) error {
-	img, err := DecodeFile(req.Input, thumbnailPixels)
+	img, err := DecodeFile(req.Input, thumbnailPixels, req.Size)
 	if err != nil {
 		return err
 	}

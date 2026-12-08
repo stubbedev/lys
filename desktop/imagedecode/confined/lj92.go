@@ -180,8 +180,8 @@ func decodeLJ92(data []byte, maxSamples int) (lj92, error) {
 				compTable[c] = int(seg[2+2*c] >> 4 & 3)
 			}
 			predictor, pt := int(seg[1+2*out.comps]), int(seg[3+2*out.comps]&0xf)
-			if predictor < 1 || predictor > 7 {
-				return lj92{}, fmt.Errorf("%w: predictor %d", ErrDamaged, predictor)
+			if predictor < 1 || predictor > 7 || pt >= precision {
+				return lj92{}, fmt.Errorf("%w: predictor %d, point transform %d of %d bits", ErrDamaged, predictor, pt, precision)
 			}
 			if err := out.scan(data[at:], tables, compTable, precision, predictor, pt, restart); err != nil {
 				return lj92{}, err

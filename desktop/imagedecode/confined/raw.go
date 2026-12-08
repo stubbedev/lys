@@ -238,12 +238,14 @@ func (t rawTIFF) uintsOf(entries map[uint16]ifdEntry, tag uint16) ([]uint32, err
 	return t.uints(e)
 }
 
-// decodeTIFFRaw decodes a TIFF-structured raw file: a DNG developed
-// from its raw image (developDNG); a DNG of a raw image it does not
-// develop, or another camera's raw file, as the largest JPEG picture it
-// carries of its photo, as the camera rendered it (the full-size
-// preview most cameras embed), turned as its IFD0 says.
-func decodeTIFFRaw(data []byte, maxPixels int) (image.Image, error) {
+// decodeTIFFRaw decodes a TIFF-structured raw file to fit a square of
+// side (0 its full size): the largest JPEG picture it carries of its
+// photo, as the camera rendered it, turned as its IFD0 says, where it
+// is that large (a DNG's full size is its default crop's); else a DNG
+// developed from its raw image (developDNG), or its picture after all
+// where its raw image is of a form not developed. Another camera's raw
+// file shows its picture whatever its size.
+func decodeTIFFRaw(data []byte, maxPixels, side int) (image.Image, error) {
 	var t rawTIFF
 	for _, m := range tiffMagics {
 		if bytes.HasPrefix(data, []byte(m.magic)) {
@@ -253,29 +255,48 @@ func decodeTIFFRaw(data []byte, maxPixels int) (image.Image, error) {
 	if len(data) < 8 {
 		return nil, fmt.Errorf("%w: a raw file of %d bytes", ErrDamaged, len(data))
 	}
-	img, err := developDNG(t, maxPixels)
-	switch {
-	case err == nil:
-		return img, nil
-	case !errors.Is(err, errNotDNG) && !errors.Is(err, ErrUnsupported):
-		return nil, fmt.Errorf("reading the raw file: %w", err)
-	}
 	found, orientation, err := t.jpegs(t.bo.Uint32(data[4:]))
 	if err != nil {
 		return nil, err
 	}
-	if img, err = largestJPEG(found, maxPixels); err != nil {
+	preview := largestPreview(found, maxPixels)
+	ifd0, ifd, err := t.dngRawIFD()
+	switch {
+	case errors.Is(err, errNotDNG):
+	case err != nil:
+		return nil, fmt.Errorf("reading the DNG: %w", err)
+	default:
+		full, err := t.fullSize(ifd)
+		if err != nil {
+			return nil, err
+		}
+		if !preview.fits(full, side) {
+			img, err := t.developRaw(ifd0, ifd, maxPixels)
+			if !errors.Is(err, ErrUnsupported) {
+				return img, err
+			}
+		}
+	}
+	img, err := preview.decode(found)
+	if err != nil {
 		return nil, err
 	}
 	return oriented(img, orientation)
 }
 
-// largestJPEG decodes the picture of most pixels among spans that are
+// preview is the largest JPEG picture a raw file carries: its index
+// among the spans (-1 for none), its size, and whether a larger one is
+// past the pixels allowed.
+type preview struct {
+	index, w, h int
+	tooLarge    bool
+}
+
+// largestPreview finds the picture of most pixels among spans that are
 // JPEG pictures of a kind image/jpeg decodes (a raw file's lossless
 // JPEG sensor data is not one), within maxPixels.
-func largestJPEG(spans [][]byte, maxPixels int) (image.Image, error) {
-	best, area := -1, 0
-	tooLarge := false
+func largestPreview(spans [][]byte, maxPixels int) preview {
+	p := preview{index: -1}
 	for i, b := range spans {
 		if !bytes.HasPrefix(b, []byte{0xFF, 0xD8}) {
 			continue
@@ -285,21 +306,43 @@ func largestJPEG(spans [][]byte, maxPixels int) (image.Image, error) {
 			continue
 		}
 		if checkSize(cfg.Width, cfg.Height, maxPixels) != nil {
-			tooLarge = true
+			p.tooLarge = true
 			continue
 		}
-		if a := cfg.Width * cfg.Height; a > area {
-			best, area = i, a
+		if cfg.Width*cfg.Height > p.w*p.h {
+			p.index, p.w, p.h = i, cfg.Width, cfg.Height
 		}
 	}
+	return p
+}
+
+// fits reports whether the preview shows the photo to fit a square of
+// side (0: at the full size, either way round).
+func (p preview) fits(full image.Point, side int) bool {
 	switch {
-	case best >= 0:
-	case tooLarge:
-		return nil, fmt.Errorf("%w: every picture it carries is past %d pixels", ErrTooLarge, maxPixels)
+	case p.index < 0:
+		return false
+	case side > 0:
+		return max(p.w, p.h) >= side
+	}
+	return max(p.w, p.h) >= max(full.X, full.Y) && min(p.w, p.h) >= min(full.X, full.Y)
+}
+
+// largestJPEG decodes the largest preview among spans.
+func largestJPEG(spans [][]byte, maxPixels int) (image.Image, error) {
+	return largestPreview(spans, maxPixels).decode(spans)
+}
+
+// decode decodes the preview among spans.
+func (p preview) decode(spans [][]byte) (image.Image, error) {
+	switch {
+	case p.index >= 0:
+	case p.tooLarge:
+		return nil, fmt.Errorf("%w: every picture it carries is past the pixels allowed", ErrTooLarge)
 	default:
 		return nil, fmt.Errorf("%w: no JPEG picture of the photo in it", ErrNoPreview)
 	}
-	img, err := jpeg.Decode(bytes.NewReader(spans[best]))
+	img, err := jpeg.Decode(bytes.NewReader(spans[p.index]))
 	if err != nil {
 		return nil, fmt.Errorf("%w: its picture: %w", ErrDamaged, err)
 	}

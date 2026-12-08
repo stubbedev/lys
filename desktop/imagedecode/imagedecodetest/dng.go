@@ -2,6 +2,7 @@ package imagedecodetest
 
 import (
 	"bytes"
+	"slices"
 
 	"github.com/stubbedev/lys/lib/intconv"
 )
@@ -31,7 +32,10 @@ type DNGOptions struct {
 	Illuminant1, Illuminant2                   int
 	Neutral                                    []float64
 	BaselineExposure                           float64
-	Orientation                                uint16
+	// ToneCurve, where set, is its profile's tone curve: input and
+	// output pairs.
+	ToneCurve   []float64
+	Orientation uint16
 	// Preview is a JPEG preview in IFD0.
 	Preview []byte
 }
@@ -47,12 +51,12 @@ func DNG(o DNGOptions) []byte {
 	raw := &RawIFD{Tags: []TIFFTag{
 		tag(0x00FE, 4, 0),
 		tag(0x0100, 4, float64(o.W)), tag(0x0101, 4, float64(o.H)),
-		tag(0x0102, 3, float64(o.Bits)), tag(0x0106, 3, float64(photometric)),
+		tag(0x0102, 3, slices.Repeat([]float64{float64(o.Bits)}, spp)...), tag(0x0106, 3, float64(photometric)),
 		tag(0x0115, 3, float64(spp)), tag(0x011C, 3, 1),
-		tag(0xC61D, 4, o.White),
+		tag(0xC61D, 4, slices.Repeat([]float64{o.White}, spp)...),
 	}}
 	if o.Black != 0 {
-		raw.Tags = append(raw.Tags, tag(0xC61A, 5, o.Black))
+		raw.Tags = append(raw.Tags, tag(0xC61A, 5, slices.Repeat([]float64{o.Black}, spp)...))
 	}
 	if o.CFA != "" {
 		var cells []float64
@@ -118,6 +122,9 @@ func DNG(o DNGOptions) []byte {
 	}
 	if o.Neutral != nil {
 		ifd0.Tags = append(ifd0.Tags, tag(0xC628, 5, o.Neutral...))
+	}
+	if o.ToneCurve != nil {
+		ifd0.Tags = append(ifd0.Tags, tag(0xC6FC, 11, o.ToneCurve...))
 	}
 	if o.Illuminant1 != 0 {
 		ifd0.Tags = append(ifd0.Tags, tag(0xC65A, 3, float64(o.Illuminant1)))

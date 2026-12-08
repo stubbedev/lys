@@ -3,6 +3,8 @@ package confined_test
 import (
 	"bytes"
 	"errors"
+	"image"
+	"image/color"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,8 +36,28 @@ func TestAFileFailsAsTheHelpersErrorForWhyItFails(t *testing.T) {
 		if err := os.WriteFile(path, c.data, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := confined.DecodeFile(path, c.maxPixels); !errors.Is(err, c.want) {
+		if _, err := confined.DecodeFile(path, c.maxPixels, 0); !errors.Is(err, c.want) {
 			t.Errorf("%s = %v, want %v", c.name, err, c.want)
+		}
+	}
+}
+
+// The helper decodes a raw file to fit what it is asked for: a
+// thumbnail from the camera's preview where the preview fills it, the
+// full picture developed where the preview is smaller than the photo.
+func TestTheHelperDecodesARawFileToFitTheAsk(t *testing.T) {
+	o := shot(96, 64, "RGGB", imagedecodetest.DNGOptions{Preview: imagedecodetest.JPEG(48, 32, color.NRGBA{200, 40, 40, 255})})
+	path := filepath.Join(t.TempDir(), "shot.dng")
+	if err := os.WriteFile(path, imagedecodetest.DNG(o), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for side, want := range map[int]image.Point{40: image.Pt(48, 32), 0: image.Pt(96, 64)} {
+		img, err := confined.DecodeFile(path, 1<<20, side)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if img.Bounds().Size() != want {
+			t.Errorf("to fit %d, the raw file decodes to %v, want %v", side, img.Bounds().Size(), want)
 		}
 	}
 }

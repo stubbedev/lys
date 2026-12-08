@@ -7,8 +7,6 @@ import (
 	"math"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/third_party/gomath"
-
 	"github.com/stubbedev/lys/desktop/imagedecode/confined"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 )
@@ -33,14 +31,22 @@ func scene(x, y, w, h int) [3]float64 {
 	return [3]float64{0.05 + 0.6*float64(x)/float64(w), 0.1 + 0.5*float64(y)/float64(h), 0.4 - 0.3*float64(x+y)/float64(w+h)}
 }
 
-// sceneByte is a scene's light sRGB encoded.
-func sceneByte(v float64) uint8 {
-	v = min(max(v, 0), 1)
-	if v <= 0.0031308 {
-		return uint8(math.Round(float64(v * 12.92 * 255)))
-	}
-	return uint8(math.Round(float64((float64(1.055*gomath.Pow(v, 1/2.4)) - 0.055) * 255)))
+// sample is a pixel a developed DNG should hold.
+type sample struct {
+	x, y int
+	c    color.NRGBA
 }
+
+// The pixels the DNG SDK 1.7.1 (dng_validate -tif) renders a 96 x 64
+// shot of the scene to: by default (the ACR3 curve, the default
+// shadows, the baseline exposure of one stop), through the profile tone
+// curve toneCurve, and at a baseline exposure of -0.5 stops.
+var (
+	sdkDefault = []sample{{10, 10, color.NRGBA{136, 162, 215, 255}}, {48, 32, color.NRGBA{211, 211, 189, 255}}, {80, 50, color.NRGBA{240, 231, 161, 255}}, {20, 50, color.NRGBA{177, 232, 195, 255}}, {70, 15, color.NRGBA{237, 180, 186, 255}}}
+	sdkCurve   = []sample{{10, 10, color.NRGBA{15, 80, 147, 255}}, {48, 32, color.NRGBA{145, 145, 104, 255}}, {80, 50, color.NRGBA{206, 192, 45, 255}}, {20, 50, color.NRGBA{0, 192, 110, 255}}, {70, 15, color.NRGBA{185, 88, 101, 255}}}
+	sdkDarker  = []sample{{10, 10, color.NRGBA{58, 89, 139, 255}}, {48, 32, color.NRGBA{137, 137, 110, 255}}, {80, 50, color.NRGBA{173, 163, 79, 255}}, {20, 50, color.NRGBA{85, 164, 116, 255}}, {70, 15, color.NRGBA{164, 100, 108, 255}}}
+	toneCurve  = []float64{0, 0, 0.25, 0.15, 0.5, 0.55, 0.75, 0.85, 1, 1}
+)
 
 // shot is a DNG of the scene as the camera records it under D65: each
 // pixel's camera RGB (through a CFA of pattern, or all three where
@@ -80,9 +86,9 @@ func shot(w, h int, pattern string, o imagedecodetest.DNGOptions) imagedecodetes
 	return o
 }
 
-// developed checks a developed DNG against its scene, away from the
-// edges, each channel within tol.
-func developed(t *testing.T, name string, file []byte, w, h, tol int) image.Image {
+// developed checks a developed DNG of w x h against the DNG SDK's
+// render of it, each channel of each sample within tol.
+func developed(t *testing.T, name string, file []byte, w, h int, want []sample, tol int) image.Image {
 	t.Helper()
 	img, err := confined.Decode(file, 1<<20)
 	if err != nil {
@@ -91,25 +97,25 @@ func developed(t *testing.T, name string, file []byte, w, h, tol int) image.Imag
 	if b := img.Bounds(); b.Dx() != w || b.Dy() != h {
 		t.Fatalf("%s develops to %v, want %dx%d", name, b, w, h)
 	}
-	for y := 3; y < h-3; y++ {
-		for x := 3; x < w-3; x++ {
-			s := scene(x, y, w, h)
-			got := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
-			for i, v := range []uint8{got.R, got.G, got.B} {
-				if d := int(v) - int(sceneByte(s[i])); d > tol || d < -tol {
-					t.Fatalf("%s (%d, %d) is %v, want %d %d %d", name, x, y, got, sceneByte(s[0]), sceneByte(s[1]), sceneByte(s[2]))
-				}
+	for _, s := range want {
+		got := color.NRGBAModel.Convert(img.At(s.x, s.y)).(color.NRGBA)
+		for i, d := range []int{int(got.R) - int(s.c.R), int(got.G) - int(s.c.G), int(got.B) - int(s.c.B)} {
+			if d > tol || d < -tol {
+				t.Errorf("%s (%d, %d) channel %d is %v, want %v", name, s.x, s.y, i, got, s.c)
+				break
 			}
 		}
 	}
 	return img
 }
 
-// A DNG develops to the scene it recorded: its raw samples linearized,
-// demosaiced (a Bayer pattern of any phase, an X-Trans one) or linear
-// already, white balanced by its as-shot neutral, through its colour
-// matrix to sRGB, its baseline exposure applied; stored as it is (12
-// or 16 bits, strips or tiles) or as lossless JPEG.
+// A DNG develops as the DNG SDK renders it: its raw samples
+// linearized, demosaiced (a Bayer pattern of any phase, an X-Trans one)
+// or linear already, white balanced by its as-shot neutral, through its
+// colour matrix, its baseline exposure and the default shadows, the
+// ACR3 default tone curve (its profile's where it has one, a darker
+// exposure as the SDK darkens it), to sRGB; stored as it is (strips or
+// tiles) or as lossless JPEG.
 func TestADNGDevelopsToItsScene(t *testing.T) {
 	xtrans := "GGRGGBGGBGGRBRGRBGGGBGGRGGRGGBRBGBRG"
 	for _, c := range []struct {
@@ -118,15 +124,19 @@ func TestADNGDevelopsToItsScene(t *testing.T) {
 		o       imagedecodetest.DNGOptions
 		tol     int
 	}{
-		{"RGGB lossless", "RGGB", imagedecodetest.DNGOptions{Lossless: true}, 1},
-		{"BGGR in strips", "BGGR", imagedecodetest.DNGOptions{}, 1},
-		{"GRBG in tiles", "GRBG", imagedecodetest.DNGOptions{Tile: 16}, 1},
-		{"GBRG lossless tiles", "GBRG", imagedecodetest.DNGOptions{Tile: 32, Lossless: true}, 1},
-		{"X-Trans", xtrans, imagedecodetest.DNGOptions{}, 3},
-		{"linear", "", imagedecodetest.DNGOptions{}, 1},
+		{"RGGB lossless", "RGGB", imagedecodetest.DNGOptions{Lossless: true}, 2},
+		{"BGGR in strips", "BGGR", imagedecodetest.DNGOptions{}, 2},
+		{"GRBG in tiles", "GRBG", imagedecodetest.DNGOptions{Tile: 16}, 2},
+		{"GBRG lossless tiles", "GBRG", imagedecodetest.DNGOptions{Tile: 32, Lossless: true}, 2},
+		{"X-Trans", xtrans, imagedecodetest.DNGOptions{}, 4},
+		{"linear", "", imagedecodetest.DNGOptions{}, 2},
 	} {
-		developed(t, c.name, imagedecodetest.DNG(shot(64, 48, c.pattern, c.o)), 64, 48, c.tol)
+		developed(t, c.name, imagedecodetest.DNG(shot(96, 64, c.pattern, c.o)), 96, 64, sdkDefault, c.tol)
 	}
+	developed(t, "profile tone curve", imagedecodetest.DNG(shot(96, 64, "RGGB", imagedecodetest.DNGOptions{ToneCurve: toneCurve})), 96, 64, sdkCurve, 3)
+	darker := shot(96, 64, "RGGB", imagedecodetest.DNGOptions{})
+	darker.BaselineExposure = -0.5
+	developed(t, "darker", imagedecodetest.DNG(darker), 96, 64, sdkDarker, 2)
 }
 
 // A DNG's colour matrices are interpolated between their illuminants by
@@ -135,9 +145,9 @@ func TestADNGDevelopsToItsScene(t *testing.T) {
 // a forward matrix renders it too.
 func TestADNGsColourMatricesFollowTheWhite(t *testing.T) {
 	other := []float64{1.2, -0.5, 0.1, -0.2, 1.1, 0.1, 0, 0.1, 0.5}
-	developed(t, "two matrices", imagedecodetest.DNG(shot(64, 48, "RGGB", imagedecodetest.DNGOptions{
+	developed(t, "two matrices", imagedecodetest.DNG(shot(96, 64, "RGGB", imagedecodetest.DNGOptions{
 		ColorMatrix1: other, Illuminant1: 17, ColorMatrix2: cameraMatrix[:], Illuminant2: 21,
-	})), 64, 48, 1)
+	})), 96, 64, sdkDefault, 2)
 	m := cameraMatrix
 	cof := func(a, b, c, d int) float64 { return float64(m[a]*m[d]) - float64(m[b]*m[c]) }
 	inv := [9]float64{cof(4, 5, 7, 8), -cof(1, 2, 7, 8), cof(1, 2, 4, 5), -cof(3, 5, 6, 8), cof(0, 2, 6, 8), -cof(0, 2, 3, 5), cof(3, 4, 6, 7), -cof(0, 1, 6, 7), cof(0, 1, 3, 4)}
@@ -154,13 +164,13 @@ func TestADNGsColourMatricesFollowTheWhite(t *testing.T) {
 			forward = append(forward, float64(v*white[c]))
 		}
 	}
-	developed(t, "forward matrix", imagedecodetest.DNG(shot(64, 48, "RGGB", imagedecodetest.DNGOptions{ForwardMatrix1: forward})), 64, 48, 1)
+	developed(t, "forward matrix", imagedecodetest.DNG(shot(96, 64, "RGGB", imagedecodetest.DNGOptions{ForwardMatrix1: forward})), 96, 64, sdkDefault, 2)
 }
 
 // A DNG's linearization table, active area and default crop apply, and
 // its IFD0's orientation turns it.
 func TestADNGIsLinearizedCroppedAndTurned(t *testing.T) {
-	o := shot(64, 48, "RGGB", imagedecodetest.DNGOptions{})
+	o := shot(96, 64, "RGGB", imagedecodetest.DNGOptions{})
 	table := make([]float64, 4096)
 	for i := range table {
 		table[i] = float64(4095 - i)
@@ -169,7 +179,7 @@ func TestADNGIsLinearizedCroppedAndTurned(t *testing.T) {
 		o.Samples[i] = 4095 - v
 	}
 	o.Linearization = table
-	developed(t, "linearized", imagedecodetest.DNG(o), 64, 48, 1)
+	developed(t, "linearized", imagedecodetest.DNG(o), 96, 64, sdkDefault, 2)
 	wide := shot(68, 50, "RGGB", imagedecodetest.DNGOptions{ActiveArea: []float64{2, 2, 50, 66}, DefaultCrop: []float64{4, 2, 40, 30}})
 	img, err := confined.Decode(imagedecodetest.DNG(wide), 1<<20)
 	if err != nil {
@@ -189,17 +199,17 @@ func TestADNGIsLinearizedCroppedAndTurned(t *testing.T) {
 }
 
 // A DNG whose raw image is of a form it does not develop shows its
-// preview; one damaged fails; one past the pixels allowed is too
+// preview, however small; one damaged fails; one past the pixels allowed is too
 // large.
 func TestADNGItDoesNotDevelopShowsItsPreview(t *testing.T) {
-	o := shot(16, 16, "RGGB", imagedecodetest.DNGOptions{Preview: imagedecodetest.JPEG(24, 16, color.NRGBA{200, 40, 40, 255})})
+	o := shot(16, 16, "RGGB", imagedecodetest.DNGOptions{Preview: imagedecodetest.JPEG(8, 8, color.NRGBA{200, 40, 40, 255})})
 	o.Bits = 32
 	img, err := confined.Decode(imagedecodetest.DNG(o), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b := img.Bounds(); b.Dx() != 24 {
-		t.Errorf("a DNG of 32-bit samples shows %v, want its 24x16 preview", b)
+	if b := img.Bounds(); b.Dx() != 8 {
+		t.Errorf("a DNG of 32-bit samples shows %v, want its 8x8 preview", b)
 	}
 	o = shot(16, 16, "RGGB", imagedecodetest.DNGOptions{})
 	o.Black = 5000
@@ -229,4 +239,34 @@ func FuzzDNG(f *testing.F) {
 			t.Fatalf("a %v picture past the %d pixels allowed", b, 1<<16)
 		}
 	})
+}
+
+// A DNG carrying a preview of its full size (its default crop's, either
+// way round) shows the preview rather than developing its raw image; a
+// smaller preview is developed past at full size, but serves a picture
+// to fit a square it fills, as a thumbnail.
+func TestADNGShowsAPreviewOfItsFullSize(t *testing.T) {
+	red := color.NRGBA{200, 40, 40, 255}
+	for _, c := range []struct {
+		name        string
+		preview     image.Point
+		side        int
+		wantPreview bool
+	}{
+		{"a full-size preview", image.Pt(96, 64), 0, true},
+		{"a full-size preview turned", image.Pt(64, 96), 0, true},
+		{"a smaller preview", image.Pt(48, 32), 0, false},
+		{"a smaller preview for a thumbnail it fills", image.Pt(48, 32), 40, true},
+		{"a preview too small for the thumbnail", image.Pt(24, 16), 40, false},
+	} {
+		o := shot(96, 64, "RGGB", imagedecodetest.DNGOptions{Preview: imagedecodetest.JPEG(c.preview.X, c.preview.Y, red)})
+		img, err := confined.DecodeToFit(imagedecodetest.DNG(o), 1<<20, c.side)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		got := img.Bounds().Size() == c.preview
+		if got != c.wantPreview {
+			t.Errorf("%s: shows %v, the preview %v, want the preview %v", c.name, img.Bounds().Size(), got, c.wantPreview)
+		}
+	}
 }

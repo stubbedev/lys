@@ -24,12 +24,15 @@ var (
 	ErrDamaged     = errors.New("confined: the picture is damaged")
 )
 
-// decoder is a format: whether a file's head is one, and how it decodes
-// one of at most maxPixels.
+// decoder is a format: whether a file's head is one, how it decodes one
+// of at most maxPixels, and (a format that carries pictures of itself
+// at other sizes, as camera raw files do) how it decodes one to fit a
+// square of a side.
 type decoder struct {
 	name   string
 	is     func(head []byte) bool
 	decode func(data []byte, maxPixels int) (image.Image, error)
+	fitted func(data []byte, maxPixels, side int) (image.Image, error)
 }
 
 // prefix is a test for heads beginning with magic.
@@ -40,7 +43,7 @@ func prefix(magic string) func([]byte) bool {
 // decoders are the formats the package decodes.
 var decoders = []decoder{
 	{name: "psd", is: prefix("8BPS"), decode: decodePSD},
-	{name: "raw", is: isRawTIFF, decode: decodeTIFFRaw},
+	{name: "raw", is: isRawTIFF, decode: func(data []byte, maxPixels int) (image.Image, error) { return decodeTIFFRaw(data, maxPixels, 0) }, fitted: decodeTIFFRaw},
 	{name: "raf", is: prefix("FUJIFILMCCD-RAW"), decode: decodeRAF},
 	{name: "x3f", is: prefix("FOVb"), decode: decodeX3F},
 	{name: "cr3", is: func(head []byte) bool { return len(head) >= 12 && string(head[4:12]) == "ftypcrx " }, decode: decodeCR3},
@@ -67,13 +70,26 @@ func Is(head []byte) bool {
 	return ok
 }
 
-// Decode decodes the picture data holds, of at most maxPixels pixels.
+// Decode decodes the picture data holds, at its full size, of at most
+// maxPixels pixels.
 func Decode(data []byte, maxPixels int) (image.Image, error) {
+	return DecodeToFit(data, maxPixels, 0)
+}
+
+// DecodeToFit decodes the picture data holds, of at most maxPixels
+// pixels, to fit a square of side (0 its full size): a format carrying
+// pictures of itself at several sizes gives the cheapest one at least
+// that large.
+func DecodeToFit(data []byte, maxPixels, side int) (image.Image, error) {
 	d, ok := decoderOf(data)
 	if !ok {
 		return nil, ErrUnknown
 	}
-	img, err := d.decode(data, maxPixels)
+	decode := d.decode
+	if d.fitted != nil {
+		decode = func(data []byte, maxPixels int) (image.Image, error) { return d.fitted(data, maxPixels, side) }
+	}
+	img, err := decode(data, maxPixels)
 	if err != nil {
 		return nil, fmt.Errorf("confined: decoding a %s picture: %w", d.name, err)
 	}

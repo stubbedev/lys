@@ -55,16 +55,22 @@ func (m mat3) inverse() (mat3, bool) {
 // identity3 is the identity matrix.
 var identity3 = mat3{1, 0, 0, 0, 1, 0, 0, 0, 1}
 
-// xyzD50 is D50's white.
-var xyzD50 = [3]float64{0.96422, 1, 0.82521}
+// pcsWhite is the white of the profile connection space, D50, as the
+// DNG SDK places it.
+var pcsWhite = xyzOf(0.3457, 0.3585)
 
-// d50ToSRGB takes XYZ of a D50 white to linear sRGB (D65), Bradford
-// adapted.
-var d50ToSRGB = mat3{
-	3.1338561, -1.6168667, -0.4906146,
-	-0.9787684, 1.9161415, 0.0334540,
-	0.0719453, -0.2289914, 1.4052427,
+// toPCS is a colour space's matrix to XYZ scaled, as the DNG SDK scales
+// its rounded values, so its white lands on pcsWhite exactly.
+func toPCS(m mat3) mat3 {
+	w := m.apply([3]float64{1, 1, 1})
+	return diag([3]float64{pcsWhite[0] / w[0], pcsWhite[1] / w[1], pcsWhite[2] / w[2]}).mul(m)
 }
+
+// The DNG SDK's linear ProPhoto RGB and sRGB (D50 adapted) to XYZ.
+var (
+	proPhotoToPCS = toPCS(mat3{0.7977, 0.1352, 0.0313, 0.2880, 0.7119, 0.0001, 0.0000, 0.0000, 0.8249})
+	srgbToPCS     = toPCS(mat3{0.4361, 0.3851, 0.1431, 0.2225, 0.7169, 0.0606, 0.0139, 0.0971, 0.7141})
+)
 
 // bradford is the Bradford cone response matrix.
 var bradford = mat3{0.8951, 0.2664, -0.1614, -0.7502, 1.7135, 0.0367, 0.0389, -0.0685, 1.0296}
@@ -98,27 +104,134 @@ var illuminantTemperatures = map[uint32]float64{
 	15: 3525, 16: 3000, 17: 2856, 18: 4874, 19: 6774, 20: 5503, 21: 6504, 22: 7504, 23: 5003, 24: 3200,
 }
 
-// dngColour is how a DNG's camera RGB renders to sRGB: divided by the
-// neutral (white balanced) and clipped at 1, through a matrix to linear
-// sRGB, scaled by the baseline exposure, sRGB encoded.
+// dngColour is how a DNG's camera RGB renders to sRGB, as the DNG SDK
+// renders it by default: divided by the neutral (white balanced) and
+// clipped at 1, to linear ProPhoto RGB, through the exposure ramp (the
+// baseline exposure, and the default shadows' black), through the tone
+// curve keeping each pixel's hue, to linear sRGB, sRGB encoded.
 type dngColour struct {
-	grey     bool
-	neutral  [3]float64
-	toSRGB   mat3
-	exposure float64
+	grey         bool
+	neutral      [3]float64
+	toProPhoto   mat3
+	fromProPhoto mat3
+	ramp         exposureRamp
+	tone         []float32
 }
 
 // render is a pixel of linear camera RGB in sRGB bytes.
 func (c dngColour) render(v [3]float64) [3]uint8 {
 	if c.grey {
-		g := srgbByte(float64(v[0] * c.exposure))
+		g := srgbByte(toneAt(c.tone, c.ramp.at(v[0])))
 		return [3]uint8{g, g, g}
 	}
 	for k := range v {
 		v[k] = min(v[k]/c.neutral[k], 1)
 	}
-	out := c.toSRGB.apply(v)
-	return [3]uint8{srgbByte(float64(out[0] * c.exposure)), srgbByte(float64(out[1] * c.exposure)), srgbByte(float64(out[2] * c.exposure))}
+	p := c.toProPhoto.apply(v)
+	for k := range p {
+		p[k] = c.ramp.at(p[k])
+	}
+	out := c.fromProPhoto.apply(rgbTone(p, c.tone))
+	return [3]uint8{srgbByte(out[0]), srgbByte(out[1]), srgbByte(out[2])}
+}
+
+// exposureRamp is the DNG SDK's exposure ramp: the baseline exposure's
+// white brought to 1 and a black taken to 0 linearly, a quadratic toe
+// about the black, clipped at 1.
+type exposureRamp struct {
+	black, slope, radius, qscale float64
+}
+
+// newExposureRamp is the ramp of an exposure (in stops) and a black of
+// shadows thousandths.
+func newExposureRamp(exposure, shadows float64) exposureRamp {
+	white := 1 / gomath.Pow(2, max(exposure, 0))
+	black := min(float64(shadows*0.001), float64(0.99*white))
+	r := exposureRamp{black: black, slope: 1 / (white - black)}
+	r.radius = min(float64(0.5*black), float64(1.0/16)/r.slope)
+	if r.radius > 0 {
+		r.qscale = r.slope / float64(4*r.radius)
+	}
+	return r
+}
+
+func (r exposureRamp) at(x float64) float64 {
+	switch {
+	case x <= r.black-r.radius:
+		return 0
+	case x >= r.black+r.radius:
+		return min(float64((x-r.black)*r.slope), 1)
+	}
+	y := x - (r.black - r.radius)
+	return float64(float64(r.qscale*y) * y)
+}
+
+// toneSteps are the intervals a tone table samples 0..1 at.
+const toneSteps = 4096
+
+// toneTable samples a tone curve (after darkening for a negative
+// exposure, as the DNG SDK fakes one) at toneSteps intervals.
+func toneTable(curve func(float64) float64, exposure float64) []float32 {
+	slope := gomath.Pow(2, exposure)
+	a := float64(16.0 / 9 * (1 - slope))
+	b := slope - float64(0.5*a)
+	c := 1 - a - b
+	out := make([]float32, toneSteps+1)
+	for i := range out {
+		x := float64(float64(i) / toneSteps)
+		if exposure < 0 {
+			if x <= 0.25 {
+				x = float64(x * slope)
+			} else {
+				x = float64(float64(float64(a*x)+b)*x) + c
+			}
+		}
+		out[i] = float32(curve(x))
+	}
+	return out
+}
+
+// toneAt is a tone table at x, clipped to 0..1, interpolated linearly.
+func toneAt(t []float32, x float64) float64 {
+	y := float64(min(max(x, 0), 1) * toneSteps)
+	i := min(int(y), toneSteps-1)
+	f := y - float64(i)
+	return float64(float64(t[i])*(1-f)) + float64(float64(t[i+1])*f)
+}
+
+// rgbTone is a pixel through a tone curve keeping its hue, as the DNG
+// SDK's RefBaselineRGBTone does: its greatest and least channels through
+// the curve, the middle one where it lay between them.
+func rgbTone(p [3]float64, t []float32) [3]float64 {
+	for k := range p {
+		p[k] = min(max(p[k], 0), 1)
+	}
+	hi, lo := 0, 0
+	for k := 1; k < 3; k++ {
+		if p[k] > p[hi] {
+			hi = k
+		}
+		if p[k] < p[lo] {
+			lo = k
+		}
+	}
+	if p[hi] == p[lo] {
+		v := toneAt(t, p[hi])
+		return [3]float64{v, v, v}
+	}
+	mid := 3 - hi - lo
+	var out [3]float64
+	out[hi], out[lo] = toneAt(t, p[hi]), toneAt(t, p[lo])
+	out[mid] = out[lo] + float64((out[hi]-out[lo])*(p[mid]-p[lo]))/(p[hi]-p[lo])
+	return out
+}
+
+// acr3At is the ACR3 default curve at x, interpolated linearly.
+func acr3At(x float64) float64 {
+	y := float64(min(max(x, 0), 1) * float64(len(acr3Curve)-1))
+	i := min(int(y), len(acr3Curve)-2)
+	f := y - float64(i)
+	return float64(float64(acr3Curve[i])*(1-f)) + float64(float64(acr3Curve[i+1])*f)
 }
 
 // srgbSteps are the steps of linear light srgbByte encodes by.
@@ -148,7 +261,20 @@ func (t rawTIFF) dngColour(ifd0 map[uint16]ifdEntry, spp int) (dngColour, error)
 	if err != nil || len(exposure) != 1 {
 		return dngColour{}, fmt.Errorf("%w: a baseline exposure of %v", ErrDamaged, exposure)
 	}
-	out := dngColour{exposure: gomath.Pow(2, exposure[0])}
+	offset, err := t.numbers(ifd0, tagBaselineExposureOffset, 0)
+	if err != nil || len(offset) != 1 {
+		return dngColour{}, fmt.Errorf("%w: a baseline exposure offset of %v", ErrDamaged, offset)
+	}
+	shadows := 5.0
+	if black, ok := t.first(ifd0, tagDefaultBlackRender); ok && black == 1 {
+		shadows = 0
+	}
+	curve, err := t.toneCurve(ifd0)
+	if err != nil {
+		return dngColour{}, err
+	}
+	stops := exposure[0] + offset[0]
+	out := dngColour{ramp: newExposureRamp(stops, shadows), tone: toneTable(curve, stops)}
 	cm1, err := t.numbers(ifd0, tagColorMatrix1)
 	if err != nil {
 		return dngColour{}, err
@@ -214,7 +340,7 @@ func (t rawTIFF) dngColour(ifd0 map[uint16]ifdEntry, spp int) (dngColour, error)
 	if err != nil {
 		return dngColour{}, err
 	}
-	wx, wy, g := xyzD50[0]/(xyzD50[0]+1+xyzD50[2]), 1/(xyzD50[0]+1+xyzD50[2]), 1.0
+	wx, wy, g := 0.3457, 0.3585, 1.0
 	switch {
 	case len(neutral) == 3:
 		for range 30 {
@@ -264,11 +390,38 @@ func (t rawTIFF) dngColour(ifd0 map[uint16]ifdEntry, spp int) (dngColour, error)
 		if !ok {
 			return dngColour{}, fmt.Errorf("%w: a colour matrix of no inverse", ErrDamaged)
 		}
-		toXYZ = adaptTo(xyzOf(wx, wy), xyzD50).mul(inv)
+		toXYZ = adaptTo(xyzOf(wx, wy), pcsWhite).mul(inv)
 		toXYZ = toXYZ.scale(1 / toXYZ.apply(out.neutral)[1])
 	}
-	out.toSRGB = d50ToSRGB.mul(toXYZ).mul(diag(out.neutral))
+	fromPCS, _ := proPhotoToPCS.inverse()
+	srgbFromPCS, _ := srgbToPCS.inverse()
+	out.toProPhoto = fromPCS.mul(toXYZ).mul(diag(out.neutral))
+	out.fromProPhoto = srgbFromPCS.mul(proPhotoToPCS)
 	return out, nil
+}
+
+// toneCurve is the tone curve a DNG renders by: its profile's
+// (ProfileToneCurve, points of input and output joined by the DNG SDK's
+// spline), else the ACR3 default.
+func (t rawTIFF) toneCurve(ifd0 map[uint16]ifdEntry) (func(float64) float64, error) {
+	points, err := t.numbers(ifd0, tagProfileToneCurve)
+	if err != nil {
+		return nil, err
+	}
+	if points == nil {
+		return acr3At, nil
+	}
+	if len(points) < 4 || len(points)%2 != 0 {
+		return nil, fmt.Errorf("%w: a tone curve of %d values", ErrDamaged, len(points))
+	}
+	var xs, ys []float64
+	for i := 0; i < len(points); i += 2 {
+		if i > 0 && points[i] <= points[i-2] {
+			return nil, fmt.Errorf("%w: a tone curve's inputs not rising", ErrDamaged)
+		}
+		xs, ys = append(xs, points[i]), append(ys, points[i+1])
+	}
+	return newSpline(xs, ys).at, nil
 }
 
 // illuminantTemperature is the temperature of the light source a tag
