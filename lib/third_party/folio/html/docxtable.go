@@ -13,30 +13,41 @@ var wordBorderStyles = map[string]string{
 }
 
 // wordBorder is the CSS of a Word border element (w:top, w:insideH and
-// the like): its width (sz, in eighths of a point, at least a hairline),
-// kind and colour, black for auto; "none" for none or nil.
+// the like): its width, kind and colour, black for auto; "none" for
+// none or nil.
 func wordBorder(b *xnode) string {
-	v := b.at("val")
-	if b == nil || v == "" || v == "nil" || v == "none" {
+	w := wordBorderWidth(b)
+	if w == 0 {
 		return "none"
 	}
-	n, err := strconv.ParseFloat(b.at("sz"), 64)
-	if err != nil || n <= 0 {
-		n = 4
-	}
-	style, ok := wordBorderStyles[v]
+	style, ok := wordBorderStyles[b.at("val")]
 	if !ok {
 		style = "solid"
-	}
-	w := max(round2(float64(float64(float64(n/8)*4)/3)), 1)
-	if style == "double" {
-		w = max(w, 3)
 	}
 	col := ooxmlColor(b.at("color"))
 	if col == "" {
 		col = "#000000"
 	}
 	return px(w) + "px " + style + " " + col
+}
+
+// wordBorderWidth is how wide a Word border draws, in CSS pixels: its sz,
+// in eighths of a point, at least a hairline, and room for a double
+// line's two; 0 for none or nil.
+func wordBorderWidth(b *xnode) float64 {
+	v := b.at("val")
+	if b == nil || v == "" || v == "nil" || v == "none" {
+		return 0
+	}
+	n, err := strconv.ParseFloat(b.at("sz"), 64)
+	if err != nil || n <= 0 {
+		n = 4
+	}
+	w := max(round2(float64(float64(float64(n/8)*4)/3)), 1)
+	if wordBorderStyles[v] == "double" {
+		w = max(w, 3)
+	}
+	return w
 }
 
 // wordHighlights are the colours of Word's highlights.
@@ -203,6 +214,17 @@ func (c *docx) table(n *xnode, depth int) {
 	rows := n.all("tr")
 	grid := tableGrid(rows)
 	insideH, insideV := wordBorder(borders.child("insideH")), wordBorder(borders.child("insideV"))
+	styleID, _ := tblPr.val("tblStyle")
+	parts, look := c.tableParts(styleID), c.tableLook(tblPr)
+	cols, band := 0, 1
+	for _, row := range grid {
+		if n := len(row); n > 0 {
+			cols = max(cols, row[n-1].col+row[n-1].span)
+		}
+	}
+	if n, ok := c.tableProp(tblPr, "tblStyleRowBandSize").num("val"); ok && n > 1 {
+		band = int(n)
+	}
 	for r, tr := range rows {
 		var trStyle string
 		if h := tr.child("trPr").child("trHeight"); h != nil {
@@ -219,7 +241,13 @@ func (c *docx) table(n *xnode, depth int) {
 				continue
 			}
 			pr := cell.tc.child("tcPr")
-			cs := c.cellRules(pr, margins)
+			var cs []string
+			for _, kind := range look.kinds(r, len(rows), cell.col, cell.span, cols, band) {
+				if part := parts[kind]; part != nil {
+					cs = append(cs, c.partRules(part)...)
+				}
+			}
+			cs = append(cs, c.cellRules(pr, margins)...)
 			if r > 0 {
 				cs = append([]string{"border-top:" + insideH}, cs...)
 			}
@@ -276,6 +304,133 @@ func (c *docx) cellRules(pr, margins *xnode) []string {
 		out = append(out, "vertical-align:middle")
 	case "bottom":
 		out = append(out, "vertical-align:bottom")
+	}
+	return out
+}
+
+// tableParts are a table style's conditional formatting by type, a
+// style's own over that of the style it is based on; a style's own cell,
+// paragraph and run properties are its wholeTable part, which its own
+// wholeTable part, written after them, overrides.
+func (c *docx) tableParts(style string) map[string]*xnode {
+	var chain []docxStyle
+	for i := 0; style != "" && i < ooxmlMaxDepth; i++ {
+		s, ok := c.styles[style]
+		if !ok {
+			break
+		}
+		chain, style = append(chain, s), s.base
+	}
+	out := map[string]*xnode{}
+	for i := len(chain) - 1; i >= 0; i-- {
+		var whole []*xnode
+		for _, k := range []*xnode{chain[i].tcPr, chain[i].pPr, chain[i].rPr} {
+			if k != nil {
+				whole = append(whole, k)
+			}
+		}
+		if len(whole) > 0 {
+			out["wholeTable"] = &xnode{name: "tblStylePr", kids: whole}
+		}
+		for _, p := range chain[i].parts {
+			out[p.at("type")] = p
+		}
+	}
+	return out
+}
+
+// partRules is the CSS a part of a table style gives a cell: its cell
+// properties' shading and borders, and its paragraph and run
+// properties, which the cell's paragraphs inherit.
+func (c *docx) partRules(part *xnode) []string {
+	var out []string
+	tc := part.child("tcPr")
+	if v := shading(tc.child("shd")); v != "" {
+		out = append(out, "background-color:"+v)
+	}
+	borders := tc.child("tcBorders")
+	for _, side := range []string{"top", "right", "bottom", "left"} {
+		if b := tableSide(borders, side); b != nil {
+			out = append(out, "border-"+side+":"+wordBorder(b))
+		}
+	}
+	if v := c.rules(part.child("pPr"), part.child("rPr")); v != "" {
+		out = append(out, v)
+	}
+	return out
+}
+
+// tableLook is which of its style's conditional formatting a table
+// shows (w:tblLook): its first and last rows and columns, and banded
+// rows and columns.
+type tableLook struct {
+	firstRow, lastRow, firstCol, lastCol, hBand, vBand bool
+}
+
+// tableLook reads a table's look: its attributes, or the bits of its
+// legacy val; Word's default is the first row, the first column and
+// banded rows.
+func (c *docx) tableLook(tblPr *xnode) tableLook {
+	l := tblPr.child("tblLook")
+	if l == nil {
+		return tableLook{firstRow: true, firstCol: true, hBand: true}
+	}
+	bits, err := strconv.ParseUint(l.at("val"), 16, 16)
+	on := func(name string, bit uint64, invert bool) bool {
+		if v := l.at(name); v != "" {
+			return attrOn(v)
+		}
+		return err == nil && (bits&bit != 0) != invert
+	}
+	return tableLook{
+		firstRow: on("firstRow", 0x20, false), lastRow: on("lastRow", 0x40, false),
+		firstCol: on("firstColumn", 0x80, false), lastCol: on("lastColumn", 0x100, false),
+		hBand: !on("noHBand", 0x200, false), vBand: !on("noVBand", 0x400, false),
+	}
+}
+
+// kinds are the parts of a table style a cell takes, the least binding
+// first: the whole table, its column band, its row band, its first or
+// last column, its first or last row, its corner.
+func (l tableLook) kinds(row, rows, col, span, cols, band int) []string {
+	out := []string{"wholeTable"}
+	first, last := l.firstRow && row == 0, l.lastRow && row == rows-1
+	left, right := l.firstCol && col == 0, l.lastCol && col+span == cols
+	if l.vBand && !left && !right {
+		at := col
+		if l.firstCol {
+			at--
+		}
+		out = append(out, [2]string{"band1Vert", "band2Vert"}[at%2])
+	}
+	if l.hBand && !first && !last {
+		at := row
+		if l.firstRow {
+			at--
+		}
+		out = append(out, [2]string{"band1Horz", "band2Horz"}[at/band%2])
+	}
+	if left {
+		out = append(out, "firstCol")
+	}
+	if right {
+		out = append(out, "lastCol")
+	}
+	if first {
+		out = append(out, "firstRow")
+	}
+	if last {
+		out = append(out, "lastRow")
+	}
+	switch {
+	case first && left:
+		out = append(out, "nwCell")
+	case first && right:
+		out = append(out, "neCell")
+	case last && left:
+		out = append(out, "swCell")
+	case last && right:
+		out = append(out, "seCell")
 	}
 	return out
 }

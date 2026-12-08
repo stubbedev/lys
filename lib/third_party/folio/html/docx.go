@@ -22,8 +22,11 @@ type docxStyle struct {
 	outline int
 	pPr     *xnode
 	rPr     *xnode
-	// tblPr and tcPr are a table style's table and cell properties.
+	// tblPr and tcPr are a table style's table and cell properties, and
+	// parts its conditional formatting (w:tblStylePr) of rows, columns
+	// and corners.
 	tblPr, tcPr *xnode
+	parts       []*xnode
 }
 
 type docx struct {
@@ -64,8 +67,10 @@ type docx struct {
 	sections  []docxSection
 	bookmarks map[string]string
 	evenOdd   bool
-	// tabEvery is the interval between default tab stops (settings.xml).
-	tabEvery float64
+	// tabEvery is the interval between default tab stops (settings.xml),
+	// and background the colour of the document's pages, "" for none.
+	tabEvery   float64
+	background string
 	// sectProps are the properties of the body's sections, in order;
 	// page the page of the section being written, pins the drawings its
 	// part pins to its pages, pinned how many paragraphs the document
@@ -108,6 +113,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 		"table.text-box{border-collapse:collapse}\ntable.text-box td{border:none}\n" + mathSheet)
 	c.writeStyles()
 	c.readSettings()
+	c.background = ooxmlColor(root.child("background").at("color"))
 	c.bookmarks = scanBookmarks(body)
 	c.sectProps = sectionProps(body)
 	c.startPart()
@@ -247,7 +253,7 @@ func (c *docx) readStyles() {
 		if id == "" {
 			continue
 		}
-		v := docxStyle{kind: s.at("type"), pPr: s.child("pPr"), rPr: s.child("rPr"), tblPr: s.child("tblPr"), tcPr: s.child("tcPr")}
+		v := docxStyle{kind: s.at("type"), pPr: s.child("pPr"), rPr: s.child("rPr"), tblPr: s.child("tblPr"), tcPr: s.child("tcPr"), parts: s.all("tblStylePr")}
 		v.base, _ = s.val("basedOn")
 		if v.kind == "paragraph" && attrOn(s.at("default")) {
 			c.defaultStyle = id

@@ -160,7 +160,8 @@ func hasSwitch(args []string, sw string) bool {
 // section names none of it takes from the section before it (prev), as
 // Word carries headers on.
 func (c *docx) runningMatter(sect *xnode, prev *runningMatter, pins []pin) *runningMatter {
-	m := &runningMatter{path: docxBody, header: map[string]runningPart{}, footer: map[string]runningPart{}, evenOdd: c.evenOdd, pins: pins}
+	m := &runningMatter{path: docxBody, header: map[string]runningPart{}, footer: map[string]runningPart{}, evenOdd: c.evenOdd, pins: pins,
+		pages: c.pageDecoration(sect)}
 	if prev != nil {
 		maps.Copy(m.header, prev.header)
 		maps.Copy(m.footer, prev.footer)
@@ -201,7 +202,7 @@ func (c *docx) runningMatter(sect *xnode, prev *runningMatter, pins []pin) *runn
 		set[kind] = runningPart{markup: markup, pins: c.pins}
 	}
 	c.part, c.running, c.pins, c.page = part, false, nil, page
-	if len(m.header) == 0 && len(m.footer) == 0 && len(m.pins) == 0 {
+	if len(m.header) == 0 && len(m.footer) == 0 && len(m.pins) == 0 && len(m.pages) == 0 {
 		return nil
 	}
 	return m

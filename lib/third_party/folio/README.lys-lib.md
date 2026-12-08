@@ -409,3 +409,17 @@ element's background draws behind its text on each line
 than sit in it, and superscript and subscript come from the run's
 style alone, so they are not made smaller twice. An empty paragraph
 keeps its line.
+
+### Word pages take their background and borders; tables their style's parts
+
+`html/docxpage.go`, `html/docxtable.go`, `html/running.go`,
+`html/docxfield.go`, `html/docx.go`: the document's background colour
+(`w:background`) fills every page under everything, and a section's
+page borders (`w:pgBorders`) lie at their space from the page's edge or
+the text, on every page, the first or the rest, under or over the text
+(`pageDecoration`, drawn as a section's page-wide pins, `pageSet`). A
+table takes the conditional formatting of its style (`w:tblStylePr`)
+that its look (`w:tblLook`, attributes or legacy bits) shows: whole
+table, column and row bands (`tblStyleRowBandSize`), first and last
+columns and rows and corners, least binding first (`tableLook.kinds`),
+their shading, borders and text properties on its cells.

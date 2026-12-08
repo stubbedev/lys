@@ -60,8 +60,10 @@ type runningMatter struct {
 	// header and footer are the markup by kind: "default", "first",
 	// "even"; a kind not set takes the default.
 	header, footer map[string]runningPart
-	// pins are the drawings of the part's text pinned to its pages.
-	pins []pin
+	// pins are the drawings of the part's text pinned to its pages, and
+	// pages what its section draws on whole pages, its background and
+	// borders, on the pages of the set each says.
+	pins, pages []pin
 	// headerAt and footerAt are how far the header lies below the page's
 	// top edge and the footer above its bottom edge, in CSS pixels.
 	headerAt, footerAt float32
@@ -107,6 +109,27 @@ type runningPart struct {
 type pin struct {
 	fragment, markup string
 	behind, follow   bool
+	on               pageSet
+}
+
+// pageSet is which pages of a section a page-wide pin is drawn on.
+type pageSet uint8
+
+const (
+	everyPage pageSet = iota
+	firstPage
+	laterPages
+)
+
+// has reports page at (from zero) of a section in the set.
+func (s pageSet) has(at int) bool {
+	switch s {
+	case firstPage:
+		return at == 0
+	case laterPages:
+		return at > 0
+	}
+	return true
 }
 
 // pick is the header or footer of the kind of a set; a first or even
@@ -155,6 +178,18 @@ func (m *runningMatter) placed(p *Page, o LayoutOptions) []placedMatter {
 	column := raster.Matrix{A: pxPerPoint, D: pxPerPoint, E: float32(left * pxPerPoint), F: float32(top * pxPerPoint)}
 	header, footer := pick(m.header, kind), pick(m.footer, kind)
 	var out []placedMatter
+	for _, pn := range m.pages {
+		if !pn.on.has(c.at) {
+			continue
+		}
+		if root := m.laidPart(p.doc, pn.markup, o); root != nil {
+			layer := layerFront
+			if pn.behind {
+				layer = layerBehind
+			}
+			out = append(out, placedMatter{root: root, at: column, layer: layer})
+		}
+	}
 	if root := m.laidPart(p.doc, fill.Replace(header.markup), o); root != nil {
 		out = append(out, placedMatter{root: root, at: raster.Matrix{A: pxPerPoint, D: pxPerPoint, E: column.E, F: float32(m.headerAt * pxPerPoint)}, layer: layerHeader})
 	}
