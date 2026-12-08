@@ -239,14 +239,16 @@ func (c *rarOldCryptReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// rarOldCryptMethod is how the archive of version encrypts a file's
-// data before it has a salt: RAR 1.5's cipher, or RAR 2.0's, which 2.x
-// wrote until RAR 3.0's own replaced it.
+// rarOldCryptMethod is how a file of the unpack version encrypts its
+// data, as arcread.cpp chooses it: RAR 1.5's cipher, or RAR 2.0's,
+// which 2.x wrote until RAR 3.0's AES replaced it, version 26 coded
+// with 20's. False for a version of neither, whose files lys reads no
+// cipher of.
 func rarOldCryptMethod(version int) (rarOldCrypt, bool) {
 	switch version {
 	case rar4Version15:
 		return rarCrypt15, true
-	case rar4Version20:
+	case rar4Version20, rar4Version26:
 		return rarCrypt20, true
 	}
 	return 0, false

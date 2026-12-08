@@ -69,7 +69,7 @@ func (d *rarOldDecoder) next(packed io.Reader, size uint64, version int) {
 // start starts the file of size bytes packed holds, going on from the
 // file before it when solid.
 func (d *rarOldDecoder) start(solid bool, packed io.Reader, size uint64, version int) {
-	d.version = version
+	d.version = rarOldVersion(version)
 	d.bits = newRarBits(packed)
 	d.fileEnd = d.pos + size
 	d.written = d.pos
@@ -79,11 +79,20 @@ func (d *rarOldDecoder) start(solid bool, packed io.Reader, size uint64, version
 		d.oldDist = [4]uint64{^uint64(0), ^uint64(0), ^uint64(0), ^uint64(0)}
 		d.oldDistPtr, d.lastDist, d.lastLen = 0, ^uint64(0), 0
 	}
-	if version == rar4Version20 {
+	if d.version == rar4Version20 {
 		d.start20(solid)
 		return
 	}
 	d.start15(solid, size)
+}
+
+// rarOldVersion is the coder a file of version decodes with: version
+// 26 is RAR 2.0's, the last of that coder, which codes it as 20 does.
+func rarOldVersion(version int) int {
+	if version == rar4Version26 {
+		return rar4Version20
+	}
+	return version
 }
 
 func (d *rarOldDecoder) Read(p []byte) (int, error) {

@@ -249,8 +249,7 @@ func (f *rarFile) contents(packed io.Reader, dec rarStream) (*rarContents, rarSt
 		c.r = io.LimitReader(packed, int64(min(f.size, 1<<62)))
 		return c, dec, nil
 	}
-	if f.rar4 && f.version != rar4Version15 && f.version != rar4Version20 && f.version != rar4Version29 ||
-		!f.rar4 && f.version > 1 {
+	if f.rar4 && !rar4Coded(f.version) || !f.rar4 && f.version > 1 {
 		return nil, dec, fmt.Errorf("%w: RAR compression version %d", ErrUnsupported, f.version)
 	}
 	if f.dict > Window {
@@ -261,7 +260,7 @@ func (f *rarFile) contents(packed io.Reader, dec rarStream) (*rarContents, rarSt
 		return nil, dec, fmt.Errorf("%w: a solid file with nothing before it", ErrCorrupt)
 	case f.solid:
 		dec.next(packed, f.size, f.version)
-	case f.rar4 && (f.version == rar4Version15 || f.version == rar4Version20):
+	case f.rar4 && f.version < rar4Version29:
 		dec = newRarOldDecoder(packed, f.dict, f.size, f.version)
 	case f.rar4:
 		dec = newRar29Decoder(packed, f.dict, f.size)

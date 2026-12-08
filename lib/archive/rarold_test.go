@@ -142,8 +142,15 @@ func rarOf(t *testing.T, files ...rarFileHeader) []byte {
 			mainFlags |= rar4MainSolid
 		}
 	}
+	return rarOfMain(t, mainFlags, files...)
+}
+
+// rarOfMain is a RAR 1.5 to 4 archive of files whose main header says
+// flags besides the solid one the files themselves ask for.
+func rarOfMain(t *testing.T, flags uint16, files ...rarFileHeader) []byte {
+	t.Helper()
 	b := []byte(rar4Signature)
-	b = append(b, rarTestBlock(rar4HeadMain, mainFlags, make([]byte, 6))...)
+	b = append(b, rarTestBlock(rar4HeadMain, flags, make([]byte, 6))...)
 	for _, f := range files {
 		body := binary.LittleEndian.AppendUint32(nil, uint32(len(f.packed)))
 		body = binary.LittleEndian.AppendUint32(body, f.size)
@@ -639,7 +646,14 @@ func rar20Samples() []rar20AudioSample {
 // rarExtracted is what the file name of the archive data holds.
 func rarExtracted(t *testing.T, data []byte, name string) (string, error) {
 	t.Helper()
-	dir, err := extract(t, put(t, "test.rar", data), 1<<40, DefaultLimits)
+	return rarExtractedWith(t, data, "", name)
+}
+
+// rarExtractedWith is what the file name of the archive data holds,
+// read with password.
+func rarExtractedWith(t *testing.T, data []byte, password, name string) (string, error) {
+	t.Helper()
+	dir, err := extractWith(t, put(t, "test.rar", data), password)
 	got, readErr := os.ReadFile(filepath.Join(dir, name))
 	return string(got), errors.Join(err, readErr)
 }
@@ -712,9 +726,32 @@ func TestRar2sCompressionFailsAsItShould(t *testing.T) {
 	if _, err := rarExtracted(t, reaching, "words.txt"); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("a match before the file: %v, want ErrCorrupt", err)
 	}
-	unsupported := rarOf(t, rarSolidFile("words.txt", 26, 0x33, 0, packed, plain))
-	if _, err := rarExtracted(t, unsupported, "words.txt"); !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), "26") {
-		t.Errorf("version 26: %v, want ErrUnsupported naming 26", err)
+}
+
+// TestExtractReadsRar2sVersion26 reads a file that declares unpack
+// version 26, the last of RAR 2.0's coder, which decodes as 20 does.
+func TestExtractReadsRar2sVersion26(t *testing.T) {
+	ops := rar20Words()
+	plain := rarPlain(t, nil, ops)
+	got, err := rarExtracted(t, rarOf(t, rarSolidFile("words.txt", rar4Version26, 0x33, 0, rar20Packed(t, &rar20Packer{}, false, ops), plain)), "words.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(plain) {
+		t.Errorf("extracted %q, want %q", got, plain)
+	}
+}
+
+func TestRar2sVersion26FailsAsItShould(t *testing.T) {
+	ops := rar20Words()
+	plain := rarPlain(t, nil, ops)
+	data := rarOf(t, rarSolidFile("words.txt", rar4Version26, 0x33, 0, rar20Packed(t, &rar20Packer{}, false, ops), plain))
+	if _, err := rarExtracted(t, data[:len(data)-20], "words.txt"); !errors.Is(err, ErrCorrupt) {
+		t.Errorf("cut short: %v, want ErrCorrupt", err)
+	}
+	longer := rarOf(t, rarSolidFile("words.txt", rar4Version26, 0x33, 0, rar20Packed(t, &rar20Packer{}, false, ops), append(plain, []byte("more")...)))
+	if _, err := rarExtracted(t, longer, "words.txt"); !errors.Is(err, ErrCorrupt) {
+		t.Errorf("a size past its data: %v, want ErrCorrupt", err)
 	}
 }
 
@@ -1387,5 +1424,49 @@ func TestEncryptedRar1sAndRar2sFilesOpenWithTheirPasswordAlone(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestExtractReadsRar1sAndRar2sPasswordedArchives reads files of an
+// archive whose main header says they are passworded, each decrypted
+// with the cipher its unpack version implies rather than with AES.
+func TestExtractReadsRar1sAndRar2sPasswordedArchives(t *testing.T) {
+	plain := []byte("0123456789abcdef")
+	for name, c := range map[string]struct {
+		version byte
+		cipher  func([]byte, string) []byte
+	}{
+		"rar15": {rar4Version15, rar15Encrypted},
+		"rar20": {rar4Version20, rar20Encrypted},
+		"rar26": {rar4Version26, rar20Encrypted},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := rarSolidFile("words.txt", c.version, rar4Store, rar4Encrypted, c.cipher(plain, "secret"), plain)
+			got, err := rarExtractedWith(t, rarOfMain(t, rar4MainEncrypted, file), "secret", "words.txt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != string(plain) {
+				t.Errorf("extracted %q, want %q", got, plain)
+			}
+		})
+	}
+}
+
+// rar14Version is RAR 1.4's unpack version, whose cipher and
+// compression alike lys reads not.
+const rar14Version = 13
+
+func TestRar1sPasswordedArchivesFailAsTheyShould(t *testing.T) {
+	plain := []byte("0123456789abcdef")
+	rar14 := rarSolidFile("words.txt", rar14Version, rar4Store, rar4Encrypted, plain, plain)
+	if _, err := rarExtractedWith(t, rarOfMain(t, rar4MainEncrypted, rar14), "secret", "words.txt"); !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), "13") {
+		t.Errorf("unpack 13: %v, want ErrUnsupported naming 13", err)
+	}
+	rar20 := rarSolidFile("words.txt", rar4Version20, rar4Store, rar4Encrypted, rar20Encrypted(plain, "secret"), plain)
+	for password, want := range map[string]error{"": ErrEncrypted, "wrong": ErrPassword} {
+		if _, err := rarExtractedWith(t, rarOfMain(t, rar4MainEncrypted, rar20), password, "words.txt"); !errors.Is(err, want) {
+			t.Errorf("password %q: %v, want %v", password, err, want)
+		}
 	}
 }

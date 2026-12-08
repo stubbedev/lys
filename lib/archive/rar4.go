@@ -45,12 +45,24 @@ const (
 	rar4Store     = 0x30
 	rar4Version15 = 15
 	rar4Version20 = 20
+	rar4Version26 = 26
 	rar4Version29 = 29
 
 	rar4HostUnix = 3
 
 	rar4BaseHeader = 7
 )
+
+// rar4Coded is whether lys decodes the files of the unpack version:
+// RAR 1.5's and 2.0's own coders, of which 26 is the last, and RAR 3.0's,
+// which 3.x and 4.x kept.
+func rar4Coded(version int) bool {
+	switch version {
+	case rar4Version15, rar4Version20, rar4Version26, rar4Version29:
+		return true
+	}
+	return false
+}
 
 // rar4Volume reads the blocks of the RAR 4 volume vol, adding its files
 // as rarVolume does; true when another volume follows.
@@ -77,10 +89,10 @@ func rar4Volume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile, keys
 		switch typ {
 		case rar4HeadMain:
 			if flags&rar4MainEncrypted != 0 {
-				if keys.password == "" {
-					return false, fmt.Errorf("%w: the RAR headers are encrypted", ErrEncrypted)
+				var err error
+				if encrypted, err = rar4EncryptedHeaders(at, dataOff, keys); err != nil {
+					return false, err
 				}
-				encrypted = true
 			}
 			solid = flags&rar4MainSolid != 0
 		case rar4HeadEnd:
@@ -100,6 +112,21 @@ func rar4Volume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile, keys
 		}
 		off = dataOff + data
 	}
+}
+
+// rar4EncryptedHeaders is whether the blocks after the passworded main
+// header whose body ends at off are encrypted: RAR 3.0's flag encrypts
+// them with AES, and RAR 1.5's and 2.0's, which encrypt no header,
+// write them in the clear. A block that does not read in the clear is
+// RAR 3.0's, whose encrypted headers no password reads as ErrEncrypted.
+func rar4EncryptedHeaders(at io.ReaderAt, off int64, keys *rarKeys) (bool, error) {
+	if _, _, err := readRar4Header(at, off, false, keys); err == nil || errors.Is(err, io.EOF) {
+		return false, nil
+	}
+	if keys.password == "" {
+		return false, fmt.Errorf("%w: the RAR headers are encrypted", ErrEncrypted)
+	}
+	return true, nil
 }
 
 // readRar4Header reads the header at off and how many bytes it takes:
@@ -236,15 +263,15 @@ func parseRar4File(head []byte, flags uint16, keys *rarKeys) (rar4File, error) {
 	f.entry = e
 	if flags&rar4Encrypted != 0 && e.Kind != Dir {
 		var err error
-		switch {
-		case salt != nil:
-			f.crypt, err = keys.rar4(salt)
-		default:
-			method, ok := rarOldCryptMethod(f.version)
-			if !ok {
-				return rar4File{}, entryError(name, fmt.Errorf("%w: a RAR %d file encrypted without a salt", ErrUnsupported, f.version))
-			}
+		switch method, old := rarOldCryptMethod(f.version); {
+		case old:
 			f.oldCrypt, err = keys.rarOld(method)
+		case f.version >= rar4Version29 && salt != nil:
+			f.crypt, err = keys.rar4(salt)
+		case f.version >= rar4Version29:
+			return rar4File{}, entryError(name, fmt.Errorf("%w: a RAR %d file encrypted without a salt", ErrUnsupported, f.version))
+		default:
+			return rar4File{}, entryError(name, fmt.Errorf("%w: RAR compression version %d", ErrUnsupported, f.version))
 		}
 		switch {
 		case errors.Is(err, ErrEncrypted):
