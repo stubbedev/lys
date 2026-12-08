@@ -549,6 +549,8 @@ source-check:
         deps[$attr]=$(sort -u <<< "$list")
     done
     changed() { jq -r -n --argjson before "$1" --argjson after "$2" '[$before | keys[] | select($before[.] != $after[.])] | join(" ")'; }
+    # shellcheck disable=SC2016
+    layers=$(nix eval --json ".#packages.${system}" --apply 'ps: builtins.concatStringsSep " " (map (l: l.name) (builtins.concatMap (p: if p ? passthru && p.passthru ? goBuildCaches then p.passthru.goBuildCaches else [ ]) (builtins.attrValues ps)))')
     before=$(drvs)
     mapfile -d '' docs < <(git ls-files -z docs)
     for file in "${docs[@]}"; do printf '\n' >> "$file"; done
@@ -579,9 +581,19 @@ source-check:
                 if grep -qxF "$drv" <<< "$requisites"; then want+=("$attr"); break; fi
             done
         done
-        got=$(changed "$before" "$after")
+        all=" $(changed "$before" "$after") "
+        got=$(tr -s ' ' <<< "${all/ lys-go-build-caches / }")
+        got=${got# }
+        got=${got% }
         if [[ -z "$got" || "$got" != "${want[*]}" ]]; then
             printf 'source-check: touching %s changed [%s], want [%s]\n' "$file" "$got" "${want[*]}" >&2
+            failed=1
+        fi
+        # The caches package takes every layer the packages seed, so a package
+        # that seeds one changes it as well: it hashes no source of its own, and
+        # the comparison above leaves it out.
+        if [[ " $layers " == *" lys-go-build-cache-${package//\//-}-"* && "$all" != *" lys-go-build-caches "* ]]; then
+            printf 'source-check: touching %s left lys-go-build-caches unchanged, though it takes every layer a package seeds\n' "$file" >&2
             failed=1
         fi
     done
