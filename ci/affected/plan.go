@@ -862,10 +862,11 @@ func (cfg Config) shells(p Plan, names []string, r Runner) (Matrix, bool) {
 			add(j.Shells...)
 		}
 		affected := slices.Contains(names, name)
+		ships := r == packageRunner && slices.Contains(p.Packages, name)
 		if !runs && !affected {
 			continue
 		}
-		if affected && len(cfg.suites(c, r)) == 0 && !(r == packageRunner && slices.Contains(p.Packages, name)) {
+		if affected && len(cfg.suites(c, r)) == 0 && !ships {
 			continue
 		}
 		if c.devShell() {
