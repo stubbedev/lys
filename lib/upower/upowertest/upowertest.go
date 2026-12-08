@@ -44,7 +44,7 @@ func Battery(percentage float64, state upower.State) map[string]any {
 		"EnergyFullDesign": 57.0,
 		"EnergyRate":       8.12,
 		"TimeToEmpty":      int64(3 * 60 * 60),
-		"UpdateTime":      uint64(1796752129),
+		"UpdateTime":       uint64(1796752129),
 	}
 }
 
