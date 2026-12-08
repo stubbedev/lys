@@ -3670,6 +3670,24 @@
       "time"
     ]
   },
+  "lib/cfb": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "io",
+      "slices",
+      "strings",
+      "unicode/utf16"
+    ],
+    "testExternal": [
+      "bytes",
+      "testing"
+    ]
+  },
   "lib/clib": {
     "external": [
       "errors",
