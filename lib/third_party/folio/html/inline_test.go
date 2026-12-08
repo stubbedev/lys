@@ -2,6 +2,8 @@ package html
 
 import (
 	"image/color"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -82,5 +84,73 @@ func TestAClippingBoxKeepsWhatItHoldsWithin(t *testing.T) {
 	}
 	if n := page("visible").NumPages(); n < 2 {
 		t.Errorf("the box whose overflow is visible lays out %d pages, want its child's past it too", n)
+	}
+}
+
+// A background picture repeated across a box that starts part way into
+// a pixel draws its tiles meeting edge to edge: every row inside the box
+// is the picture's own colour, none lighter where two tiles meet. One
+// repeated only across stays where it is, half into the pixels at its
+// edges, and keeps its own height: the rows below it are the page's.
+func TestARepeatedBackgroundDrawsWithoutSeams(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "g.png"), []byte(pngOf(t, 4, 4, color.NRGBA{0, 255, 0, 255})), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := Load([]byte(`<html><body style="margin:0"><div style="margin-top:10.4px;margin-left:3.6px;width:40px;height:40px;background-image:url(g.png)"></div><div style="margin-top:9.6px;width:40px;height:40px;background-image:url(g.png);background-repeat:repeat-x;background-position:0 2.5px"></div></body></html>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.ReadBeside(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	img := pageImage(t, d, 0)
+	green, white := color.NRGBA{0, 255, 0, 255}, color.NRGBA{255, 255, 255, 255}
+	for y := 11; y < 50; y++ {
+		for x := 4; x < 43; x++ {
+			if c := img.NRGBAAt(x, y); c != green {
+				t.Fatalf("the background at %d, %d is %v, want the picture's green", x, y, c)
+			}
+		}
+	}
+	for x := range 40 {
+		for _, y := range []int{62, 66} {
+			if c := img.NRGBAAt(x, y); c == green || c == white {
+				t.Fatalf("the strip's edge at %d, %d, half into the pixel, draws %v, want it part green", x, y, c)
+			}
+		}
+		for y := 63; y < 66; y++ {
+			if c := img.NRGBAAt(x, y); c != green {
+				t.Fatalf("the strip at %d, %d is %v, want the picture's green", x, y, c)
+			}
+		}
+		for y := 67; y < 101; y++ {
+			if c := img.NRGBAAt(x, y); c != white {
+				t.Fatalf("below the strip, %d, %d is %v, want the page's white", x, y, c)
+			}
+		}
+	}
+}
+
+// A box of a set height with nothing in it and nothing to hold its top
+// margin keeps its whole height below that margin: what follows it
+// starts at the margin plus the height.
+func TestAnEmptyBoxOfSetHeightKeepsItBelowItsMargin(t *testing.T) {
+	d, err := Load([]byte(`<html><body style="margin:0"><div style="margin-top:10px;height:40px"></div><div style="height:10px;background:#f00"></div></body></html>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	img := pageImage(t, d, 0)
+	top := -1
+	for y := range img.Bounds().Dy() {
+		if c := img.NRGBAAt(20, y); c.R == 255 && c.G == 0 {
+			top = y
+			break
+		}
+	}
+	if top != 50 {
+		t.Fatalf("the box after starts at %d, want 50: the margin and the height before it", top)
 	}
 }

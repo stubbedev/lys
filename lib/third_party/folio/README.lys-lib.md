@@ -713,3 +713,13 @@ archive serves it at; text decoded in its encoding; links kept.
 `doc/eps.go`: a PostScript file is not drawn; an EPS file shows the
 preview it carries, a DOS EPS file's TIFF or Windows Metafile or an
 EPSI file's bitmap, and one carrying none is unsupported.
+
+### Repeated backgrounds meet edge to edge
+
+`html/draw.go`: tiles of a repeated background picture meet at device
+pixel boundaries, edges they share rounded to the nearest one and the
+outer edges moved outward into the box's clip, so no seam of partly
+covered pixels shows between them; a tile that does not repeat on an
+axis keeps its place there. `html/layout.go`: a box of a set height
+whose top margin was still collapsing when it was placed keeps its whole
+height below that margin.

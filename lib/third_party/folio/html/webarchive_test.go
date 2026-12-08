@@ -2,6 +2,7 @@ package html
 
 import (
 	"errors"
+	"image"
 	"image/color"
 	"strings"
 	"testing"
@@ -28,24 +29,25 @@ func TestAWebArchiveReadsAsItsSavedPage(t *testing.T) {
 		t.Errorf("the page reads %q, want Café and a link", plain)
 	}
 	img := pageImage(t, d, 0)
-	near := func(c [3]byte) int {
-		n := 0
-		for k := 0; k+3 < len(img.Pix); k += 4 {
-			ok := true
-			for i := range 3 {
-				if d := int(img.Pix[k+i]) - int(c[i]); d > 80 || d < -80 {
-					ok = false
+	for name, c := range map[string]color.NRGBA{"absolute": {255, 0, 0, 255}, "relative": {0, 0, 255, 255}, "stylesheet": {0, 255, 0, 255}} {
+		box := image.Rectangle{}
+		for y := range img.Bounds().Dy() {
+			for x := range img.Bounds().Dx() {
+				if img.NRGBAAt(x, y) == c {
+					box = box.Union(image.Rect(x, y, x+1, y+1))
 				}
 			}
-			if ok {
-				n++
-			}
 		}
-		return n
-	}
-	for name, c := range map[string][3]byte{"absolute": {255, 0, 0}, "relative": {0, 0, 255}, "stylesheet": {0, 255, 0}} {
-		if n := near(c); n < 40*40*9/10 {
-			t.Errorf("the picture named %s draws %d pixels, want 40 by 40", name, n)
+		if box.Dx() < 39 || box.Dx() > 40 || box.Dy() < 39 || box.Dy() > 40 {
+			t.Errorf("the picture named %s fills %v, want 40 by 40, less a part pixel at its edges", name, box)
+			continue
+		}
+		for y := box.Min.Y; y < box.Max.Y; y++ {
+			for x := box.Min.X; x < box.Max.X; x++ {
+				if got := img.NRGBAAt(x, y); got != c {
+					t.Errorf("the picture named %s draws %v at %d, %d, inside it, want %v", name, got, x, y, c)
+				}
+			}
 		}
 	}
 	p, _ := d.Page(0)

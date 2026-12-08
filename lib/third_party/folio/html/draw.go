@@ -541,11 +541,49 @@ func (p *painter) backdrop(b *box, r [4]radius, round bool) {
 		work = svg.NewBudget(p.dev)
 	}
 	for i := range ny {
+		y0, y1 := p.tileEdge(y, h, i, ny, false), p.tileEdge(y, h, i+1, ny, false)
 		for j := range nx {
-			p.visual(b.back, x+float32(float32(j)*w), y+float32(float32(i)*h), w, h, work)
+			x0, x1 := p.tileEdge(x, w, j, nx, true), p.tileEdge(x, w, j+1, nx, true)
+			p.visual(b.back, x0, y0, x1-x0, y1-y0, work)
 		}
 	}
 	p.dev.PopClip()
+}
+
+// tileEdge is where the k-th edge of n tiles of size step from at lies
+// (across, or down). Where tiles repeat, an edge two tiles share moves
+// to the device pixel boundary nearest it, so neither covers part of a
+// pixel the other covers the rest of, which would leave a seam the page
+// shows through; the outer edges move outward to one, into what the box
+// clips away. A tile that stands alone, or a page turned or skewed,
+// keeps its edges where they are.
+func (p *painter) tileEdge(at, step float32, k, n int, across bool) float32 {
+	v := at + float32(float32(k)*step)
+	m := p.ctm
+	if n < 2 || m.B != 0 || m.C != 0 {
+		return v
+	}
+	scale, shift := m.D, m.F
+	if across {
+		scale, shift = m.A, m.E
+	}
+	if scale == 0 {
+		return v
+	}
+	dev := float64(float32(v*scale) + shift)
+	first, last := k == 0, k == n
+	if scale < 0 {
+		first, last = last, first
+	}
+	switch {
+	case first:
+		dev = math.Floor(dev)
+	case last:
+		dev = math.Ceil(dev)
+	default:
+		dev = math.Round(dev)
+	}
+	return float32((float32(dev) - shift) / scale)
 }
 
 const maxTiles = 1 << 14
