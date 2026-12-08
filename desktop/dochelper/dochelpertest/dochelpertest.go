@@ -12,7 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/stubbedev/lys/lib/third_party/folio/html"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/docrender"
@@ -30,12 +31,16 @@ func RunIfServing() {
 	if filepath.Base(os.Args[0]) != dochelper.Program {
 		return
 	}
-	_, ok, err := dochelper.ParseServing(os.Args[1:])
+	s, ok, err := dochelper.ParseServing(os.Args[1:])
 	if !ok {
 		return
 	}
+	var o html.Options
 	if err == nil {
-		err = dochelper.Serve(os.Stdin, os.Stdout, docrender.NewReader(time.UTC))
+		o, err = docrender.Options(s.Zone, s.Languages)
+	}
+	if err == nil {
+		err = dochelper.Serve(os.Stdin, os.Stdout, docrender.NewReader(o))
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

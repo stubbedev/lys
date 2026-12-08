@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/tzdb"
 )
@@ -123,10 +124,10 @@ func TestTheHelpersZoneIsTheMachines(t *testing.T) {
 }
 
 // A request reads back as written, font directories in order, its time
-// zone by name, UTC where it named none, and an input or output that
-// looks like a flag stays a path.
+// zone by name, UTC where it named none, its languages in order, and an
+// input or output that looks like a flag stays a path.
 func TestARequestRoundTrips(t *testing.T) {
-	want := Request{Input: "-in.pdf", Output: "/tmp/out.png", Size: 256, Memory: 768 << 20, FontDirs: []string{"/usr/share/fonts", "/run/lys-fonts/1"}, Zone: copenhagen(t)}
+	want := Request{Input: "-in.pdf", Output: "/tmp/out.png", Size: 256, Memory: 768 << 20, FontDirs: []string{"/usr/share/fonts", "/run/lys-fonts/1"}, Zone: copenhagen(t), Languages: []i18n.LangID{i18n.MustLangID("de"), i18n.MustLangID("en-GB")}}
 	got, err := ParseRequest(want.Args())
 	if err != nil || got.Zone.String() != "Europe/Copenhagen" {
 		t.Fatalf("ParseRequest(%q) = %+v, %v, want %+v", want.Args(), got, err, want)
@@ -162,6 +163,7 @@ func TestABadRequestIsRefused(t *testing.T) {
 		"bad number": {"-size", "big", "-memory", "1", "-zone", "UTC", "--", "in", "out"},
 		"no zone":    {"-size", "1", "-memory", "1", "--", "in", "out"},
 		"bad zone":   {"-size", "1", "-memory", "1", "-zone", "Nowhere/Atlantis", "--", "in", "out"},
+		"bad lang":   {"-size", "1", "-memory", "1", "-zone", "UTC", "-lang", "not a language!", "--", "in", "out"},
 	} {
 		if _, err := ParseRequest(args); err == nil {
 			t.Errorf("%s: %q parsed", name, args)

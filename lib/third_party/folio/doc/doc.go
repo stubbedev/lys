@@ -1,6 +1,6 @@
 // Package doc opens a document without the caller knowing what it is.
 //
-//	d, err := doc.Open("file", time.Local)
+//	d, err := doc.Open("file", html.Plain)
 //	defer d.Close()
 //
 //	for i := range d.NumPages() {
@@ -171,9 +171,9 @@ func RegisterPictureDecoder(name, magic string, dec PictureDecoder) {
 // Open reads the named file, deciding from its contents what it is; a
 // directory is read as an iWork document's package or an RTFD bundle,
 // and a loose HTML file reads the parts it names beside it, from its
-// directory alone. The times it shows, such as a message's date, show
-// in zone.
-func Open(name string, zone *time.Location) (Document, error) {
+// directory alone. What it composes rather than reads, such as a
+// message's header labels and date, is as o says.
+func Open(name string, o html.Options) (Document, error) {
 	f, err := os.Open(name)
 	if err != nil {
 		return nil, err
@@ -187,7 +187,7 @@ func Open(name string, zone *time.Location) (Document, error) {
 		f.Close()
 		return openDir(name)
 	}
-	d, err := newReader(f, fi.Size(), f, zone)
+	d, err := newReader(f, fi.Size(), f, o)
 	if err != nil {
 		f.Close()
 		return nil, err
@@ -231,15 +231,16 @@ func NewStream(r io.Reader) (Document, error) {
 	return Load(b)
 }
 
-// NewReader reads a document of size bytes from r, the times it shows in
-// UTC.
+// NewReader reads a document of size bytes from r, with html.Plain
+// options.
 func NewReader(r io.ReaderAt, size int64) (Document, error) {
-	return newReader(r, size, nil, time.UTC)
+	return newReader(r, size, nil, html.Plain)
 }
 
 // newReader is NewReader with a file for the document to close, which the
-// caller closes itself when this fails, and the zone its times show in.
-func newReader(r io.ReaderAt, size int64, c io.Closer, zone *time.Location) (Document, error) {
+// caller closes itself when this fails, and the options of what it
+// composes.
+func newReader(r io.ReaderAt, size int64, c io.Closer, o html.Options) (Document, error) {
 	var head [1024]byte
 	n, err := r.ReadAt(head[:], 0)
 	if n == 0 && err != nil && !errors.Is(err, io.EOF) {
@@ -286,7 +287,7 @@ func newReader(r io.ReaderAt, size int64, c io.Closer, zone *time.Location) (Doc
 		}
 		return svgDoc{d, c}, nil
 	case KindBook:
-		d, err := html.NewReaderIn(r, size, zone)
+		d, err := html.NewReaderWith(r, size, o)
 		if err != nil {
 			return nil, err
 		}

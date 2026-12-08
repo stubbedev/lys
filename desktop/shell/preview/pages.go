@@ -66,6 +66,9 @@ type pages struct {
 	// for a document of more than one page that is no workbook or
 	// presentation.
 	indicator *widget.Label
+	// notice says what went wrong following a link, such as an
+	// attachment that could not be opened, until the document goes.
+	notice *widget.Label
 	// outer is the scroll's width in logical pixels, kept what of it
 	// the scroll keeps for itself (its bar's gutter) as its last layout
 	// gave it, and width the width pages show at, outer less kept, so a
@@ -108,12 +111,17 @@ func newPages(font render.Font, invoke, spawn func(func()), openURI func(string)
 	p.indicator = widget.NewLabel(font, widgets.TextPx(styling.Caption, 1), "", 0)
 	p.indicator.AddClass(css.Toolbar, "preview-page-indicator")
 	p.indicator.SetVisible(false)
+	p.notice = widget.NewLabel(font, widgets.TextPx(styling.Caption, 1), "", 0)
+	p.notice.AddClass(css.Toolbar, "preview-notice")
+	p.notice.SetWrap(true)
+	p.notice.SetVisible(false)
 	p.root = widget.NewOverlay()
 	p.root.Append(p.scroll)
 	p.root.AppendAligned(p.find.bar, widget.AlignEnd, widget.AlignStart)
 	p.root.AppendAligned(p.sheets.bar, widget.AlignStart, widget.AlignEnd)
 	p.root.AppendAligned(p.strip.bar, widget.AlignCenter, widget.AlignEnd)
 	p.root.AppendAligned(p.indicator, widget.AlignEnd, widget.AlignEnd)
+	p.root.AppendAligned(p.notice, widget.AlignCenter, widget.AlignStart)
 	p.clear()
 	return p
 }
@@ -174,11 +182,19 @@ func (p *pages) clear() {
 	p.sheets.show(dochelper.Info{}, nil)
 	p.strip.show(dochelper.Info{}, nil)
 	p.indicator.SetVisible(false)
+	p.notice.SetVisible(false)
 	if !replace {
 		return
 	}
 	p.column = widget.NewBox(widget.Column, pageGapPx, 0)
 	p.scroll.SetChild(p.column)
+}
+
+// say shows text over the pages, until the document goes or another
+// notice replaces it.
+func (p *pages) say(text string) {
+	p.notice.SetText(text)
+	p.notice.SetVisible(true)
 }
 
 // Pages is how many pages show, and Drawn whether page (from zero)

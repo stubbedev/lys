@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"image"
 	"math"
-	"time"
 
 	"github.com/stubbedev/lys/lib/iwa"
 	"github.com/stubbedev/lys/lib/third_party/folio/doc"
@@ -44,13 +43,13 @@ type Document struct {
 	path string
 }
 
-// Open opens the document at path, whatever its format, the times it
-// shows in zone: a file folio does not read is ErrUnsupported, one it
-// cannot make sense of ErrDamaged, and one that needs a password
-// ErrEncrypted.
-func Open(path string, zone *time.Location) (_ *Document, err error) {
+// Open opens the document at path, whatever its format, what it
+// composes rather than reads as o says (Options): a file folio does not
+// read is ErrUnsupported, one it cannot make sense of ErrDamaged, and
+// one that needs a password ErrEncrypted.
+func Open(path string, o html.Options) (_ *Document, err error) {
 	defer recovered(&err, "opening "+path)
-	d, err := doc.Open(path, zone)
+	d, err := doc.Open(path, o)
 	if err != nil {
 		return nil, classify("opening "+path, err)
 	}

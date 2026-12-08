@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/tzdb"
 )
@@ -176,14 +177,16 @@ const MaxSize = 4096
 // Request is one thumbnail: the first page of the document at Input,
 // fitted into a Size square and written to Output as a PNG, by a helper
 // holding at most Memory bytes as LimitMemory caps it, looking up the
-// fonts the document does not carry in FontDirs and showing its times
-// in Zone, UTC where it is nil.
+// fonts the document does not carry in FontDirs, showing its times in
+// Zone, UTC where it is nil, and saying what it composes in the first of
+// Languages it has a catalogue for.
 type Request struct {
 	Input, Output string
 	Size          int
 	Memory        int64
 	FontDirs      []string
 	Zone          *time.Location
+	Languages     []i18n.LangID
 }
 
 const (
@@ -191,13 +194,15 @@ const (
 	memoryFlag  = "memory"
 	fontDirFlag = "font-dir"
 	zoneFlag    = "zone"
+	langFlag    = "lang"
 )
 
 // Args is the helper's command line for r, after the program.
 func (r Request) Args() []string {
-	args := make([]string, 0, 8+2*len(r.FontDirs))
+	args := make([]string, 0, 8+2*len(r.FontDirs)+2*len(r.Languages))
 	args = append(args, "-"+sizeFlag, strconv.Itoa(r.Size), "-"+memoryFlag, strconv.FormatInt(r.Memory, 10), "-"+zoneFlag, r.Zone.String())
 	args = appendFontDirs(args, r.FontDirs)
+	args = appendLanguages(args, r.Languages)
 	return append(args, "--", r.Input, r.Output)
 }
 
@@ -210,6 +215,7 @@ func ParseRequest(args []string) (Request, error) {
 	fs.Int64Var(&r.Memory, memoryFlag, 0, "")
 	fontDirsFlag(fs, &r.FontDirs)
 	zoneFlagVar(fs, &r.Zone)
+	languagesFlag(fs, &r.Languages)
 	if err := fs.Parse(args); err != nil {
 		return Request{}, fmt.Errorf("%s: %w", Program, err)
 	}
@@ -238,6 +244,26 @@ func appendFontDirs(args, dirs []string) []string {
 		args = append(args, "-"+fontDirFlag, dir)
 	}
 	return args
+}
+
+// appendLanguages is args with a language flag for each of langs.
+func appendLanguages(args []string, langs []i18n.LangID) []string {
+	for _, l := range langs {
+		args = append(args, "-"+langFlag, l.String())
+	}
+	return args
+}
+
+// languagesFlag reads every language flag into langs, in order.
+func languagesFlag(fs *flag.FlagSet, langs *[]i18n.LangID) {
+	fs.Func(langFlag, "", func(s string) error {
+		l, err := i18n.ParseLangID(s)
+		if err != nil {
+			return fmt.Errorf("the language %q: %w", s, err)
+		}
+		*langs = append(*langs, l)
+		return nil
+	})
 }
 
 // zoneFlagVar reads the zone flag into zone, the time zone it names.
@@ -286,21 +312,23 @@ func fontDirsFlag(fs *flag.FlagSet, dirs *[]string) {
 const ServeCommand = "serve"
 
 // Serving is the helper serving one document, holding Memory, looking
-// up the fonts the document does not carry in FontDirs and showing its
-// times in Zone, UTC where it is nil.
+// up the fonts the document does not carry in FontDirs, showing its
+// times in Zone, UTC where it is nil, and saying what it composes in the
+// first of Languages it has a catalogue for.
 type Serving struct {
-	Memory   Memory
-	FontDirs []string
-	Zone     *time.Location
+	Memory    Memory
+	FontDirs  []string
+	Zone      *time.Location
+	Languages []i18n.LangID
 }
 
 const softMemoryFlag = "soft-memory"
 
 // Args is the helper's command line for s, after the program.
 func (s Serving) Args() []string {
-	args := make([]string, 0, 7+2*len(s.FontDirs))
+	args := make([]string, 0, 7+2*len(s.FontDirs)+2*len(s.Languages))
 	args = append(args, ServeCommand, "-"+memoryFlag, strconv.FormatInt(s.Memory.Hard, 10), "-"+softMemoryFlag, strconv.FormatInt(s.Memory.Soft, 10), "-"+zoneFlag, s.Zone.String())
-	return appendFontDirs(args, s.FontDirs)
+	return appendLanguages(appendFontDirs(args, s.FontDirs), s.Languages)
 }
 
 // ParseServing reads the command line Serving's Args wrote, and is
@@ -316,6 +344,7 @@ func ParseServing(args []string) (Serving, bool, error) {
 	fs.Int64Var(&s.Memory.Soft, softMemoryFlag, 0, "")
 	fontDirsFlag(fs, &s.FontDirs)
 	zoneFlagVar(fs, &s.Zone)
+	languagesFlag(fs, &s.Languages)
 	if err := fs.Parse(args[1:]); err != nil {
 		return Serving{}, true, fmt.Errorf("%s: %w", Program, err)
 	}

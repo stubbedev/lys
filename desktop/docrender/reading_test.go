@@ -10,9 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/third_party/folio/html"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 func lineText(l dochelper.Line) string {
@@ -176,7 +178,7 @@ func TestAReaderShowsTimesInItsZone(t *testing.T) {
 	if err := os.WriteFile(path, mailtest.Sample(nil), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r := NewReader(time.FixedZone("UTC+5", 5*60*60))
+	r := NewReader(html.Options{Zone: time.FixedZone("UTC+5", 5*60*60), Words: html.Plain.Words})
 	if _, err := r.Open(path); err != nil {
 		t.Fatal(err)
 	}
@@ -194,6 +196,45 @@ func TestAReaderShowsTimesInItsZone(t *testing.T) {
 	}
 }
 
+// A Reader with the Options of a language says what a document composes
+// in it: a message's header labels and date in German; of no language,
+// in English.
+func TestAReaderSpeaksItsLanguage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "menu.eml")
+	if err := os.WriteFile(path, mailtest.Sample(nil), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	german, err := Options(time.UTC, []i18n.LangID{i18n.MustLangID("de")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := NewReader(german)
+	if _, err := r.Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	text, err := r.Text(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var said strings.Builder
+	for _, l := range text.Lines {
+		said.WriteString(lineText(l) + "\n")
+	}
+	for _, want := range []string{"Von:", "Betreff:", "Datum: Montag, 02.03.2026 08:30", "menu.pdf (1,2 kB)"} {
+		if !strings.Contains(said.String(), want) {
+			t.Errorf("the message reads %q, want %q in it", said.String(), want)
+		}
+	}
+	if strings.Contains(said.String(), "From:") {
+		t.Errorf("the message reads %q, in English", said.String())
+	}
+	english, err := Options(time.UTC, nil)
+	if err != nil || english.Words.Field(html.FieldFrom) != "From:" {
+		t.Errorf("of no language, the sender is labelled %q, %v, want English", english.Words.Field(html.FieldFrom), err)
+	}
+}
+
 // A Reader's links lead to the files a document carries, which it hands
 // over by the link's path; a path naming none fails.
 func TestAReaderHandsOverAnAttachment(t *testing.T) {
@@ -201,7 +242,7 @@ func TestAReaderHandsOverAnAttachment(t *testing.T) {
 	if err := os.WriteFile(path, mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r := NewReader(time.UTC)
+	r := NewReader(html.Plain)
 	if _, err := r.Open(path); err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +268,7 @@ func TestAReaderHandsOverAnAttachment(t *testing.T) {
 // A Reader opens one document and says what it holds; a second one, or
 // one that is no document, it refuses.
 func TestAReaderOpensOneDocument(t *testing.T) {
-	r := NewReader(time.UTC)
+	r := NewReader(html.Plain)
 	info, err := r.Open(filepath.Join("testdata", "jbig2.pdf"))
 	if err != nil || info.Pages() != 3 {
 		t.Fatalf("opening jbig2.pdf = %+v, %v, want 3 pages", info, err)

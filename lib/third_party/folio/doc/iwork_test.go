@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/lib/iwa"
 	"github.com/stubbedev/lys/lib/iwa/iwatest"
+	"github.com/stubbedev/lys/lib/third_party/folio/html"
 )
 
 // writeFiles writes files under dir.
@@ -37,7 +37,7 @@ func TestAnIWorkDocumentShowsItsPreview(t *testing.T) {
 	writeFiles(t, dir, pages)
 	for name, open := range map[string]func() (Document, error){
 		"zip":     func() (Document, error) { return Load(iwatest.Zip(pages)) },
-		"package": func() (Document, error) { return Open(dir, time.UTC) },
+		"package": func() (Document, error) { return Open(dir, html.Plain) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			d, err := open()

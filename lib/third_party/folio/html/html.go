@@ -242,14 +242,17 @@ func Open(name string) (*Document, error) {
 	return d, nil
 }
 
-// NewReader reads a book from a reader, its times shown in UTC.
+// NewReader reads a book from a reader, with Plain options.
 func NewReader(r io.ReaderAt, size int64) (*Document, error) {
-	return NewReaderIn(r, size, time.UTC)
+	return NewReaderWith(r, size, Plain)
 }
 
-// NewReaderIn reads a book from a reader, the times it shows, such as a
-// message's date, in zone.
-func NewReaderIn(r io.ReaderAt, size int64, zone *time.Location) (*Document, error) {
+// NewReaderWith reads a book from a reader, what it composes rather than
+// reads, such as a message's header labels and date, as o says.
+func NewReaderWith(r io.ReaderAt, size int64, o Options) (*Document, error) {
+	if o.Zone == nil || o.Words == nil {
+		return nil, fmt.Errorf("html: options %+v without a zone or words", o)
+	}
 	var head [512]byte
 	n, _ := r.ReadAt(head[:], 0)
 	switch {
@@ -264,7 +267,7 @@ func NewReaderIn(r io.ReaderAt, size int64, zone *time.Location) (*Document, err
 	case isWebArchive(head[:n]):
 		return openWebArchive(r, size)
 	case IsMessage(head[:n]):
-		return openMail(r, size, zone)
+		return openMail(r, size, o)
 	case isRTF(head[:n]):
 		return openRTF(r, size)
 	case isFlatODF(head[:n]):

@@ -726,18 +726,20 @@ height below that margin.
 
 ### Messages
 
-`html/mail.go`, `html/html.go`, `doc/kind.go`, `doc/doc.go`: an
-Internet message (an `.eml` file, `IsMessage` reading its head) is
-`KindMail`: one page of its header (From, To and Cc as `mailto:` links,
-Subject, Date) decoded from its encoded words, over its body: the HTML
-alternative over the plain one, in its charset and transfer encoding,
-its style elements kept, its pictures named by Content-ID served from
-the message; plain text with its flowed lines joined and the links it
-writes out made links; pictures it carries otherwise drawn after it; and
-its attachments listed with their sizes. Its date shows in the time zone
-`html.NewReaderIn` and `doc.Open` are given (`NewReader` and `Load`
-show UTC). Nothing is fetched. Parts are bounded in number and depth; a
-part damaged in its encoding shows what of it decodes, a cut message the
+`html/mail.go`, `html/words.go`, `html/html.go`, `doc/kind.go`,
+`doc/doc.go`: an Internet message (an `.eml` file, `IsMessage` reading
+its head) is `KindMail`: one page of its header (From, To and Cc as
+`mailto:` links, Subject, Date) decoded from its encoded words, over its
+body: the HTML alternative over the plain one, in its charset and
+transfer encoding, its style elements kept, its pictures named by
+Content-ID served from the message; plain text with its flowed lines
+joined and the links it writes out made links; pictures it carries
+otherwise drawn after it; and its attachments listed with their sizes.
+Its labels, date and sizes are said by the `html.Options` (`Zone`,
+`Words`) `html.NewReaderWith` and `doc.Open` are given; `NewReader` and
+`Load` use `html.Plain` (UTC, the fields' own names, RFC 3339 dates).
+Nothing is fetched. Parts are bounded in number and depth; a part
+damaged in its encoding shows what of it decodes, a cut message the
 parts before the cut.
 
 ### Attachments

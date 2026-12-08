@@ -858,24 +858,28 @@ func (v *View) discard(c Content) {
 // openAttachment shows the file the document shown carries at path, as
 // client hands it over, in place of the document, which Escape goes
 // back to: written off the loop to a private directory of its own,
-// named as the document names it, and shown as that file is. What
-// cannot be handed over or written is logged, and the document stays;
-// so it does when the view moved on meanwhile.
+// named as the document names it, and shown as that file is. One that
+// cannot be handed over or written is logged and said over the
+// document, which stays; nothing is shown when the view moved on
+// meanwhile.
 func (v *View) openAttachment(client *dochelper.Client, path string) {
 	name, err := dochelper.AttachmentName(path)
 	if err != nil {
-		log.Printf("preview: %v", err)
+		v.attachmentFailed(path, err)
 		return
 	}
 	from := v.path
 	v.cfg.Spawn(func() {
 		a, err := writeAttachment(client, path, name)
 		v.cfg.Invoke(func() {
+			moved := v.path != from || v.renderer == Empty
 			if err != nil {
-				log.Printf("preview: showing the attachment %s of %s: %v", name, from, err)
+				if !moved {
+					v.attachmentFailed(name, err)
+				}
 				return
 			}
-			if v.path != from || v.renderer == Empty {
+			if moved {
 				v.cfg.Spawn(func() { removeAttachment(a) })
 				return
 			}
@@ -884,6 +888,13 @@ func (v *View) openAttachment(client *dochelper.Client, path string) {
 			v.load(a.file, nil, name)
 		})
 	})
+}
+
+// attachmentFailed logs why the attachment named name of the document
+// shown did not open, and says so over the document.
+func (v *View) attachmentFailed(name string, err error) {
+	log.Printf("preview: opening the attachment %s of %s: %v", name, v.path, err)
+	v.pages.say(i18n.T("preview-attachment-failed", i18n.Str("name", name)))
 }
 
 // writeAttachment writes the attachment at path, which client hands

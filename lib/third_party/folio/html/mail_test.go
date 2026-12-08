@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -61,7 +62,7 @@ func TestAMessageReadsAsItsPage(t *testing.T) {
 	defer srv.Close()
 	red := color.NRGBA{255, 0, 0, 255}
 	eml := bytes.Replace(mailtest.Sample([]byte(pngOf(t, 4, 4, red))), []byte("https://example.com/remote.png"), []byte(srv.URL+"/remote.png"), 1)
-	d, err := NewReaderIn(bytes.NewReader(eml), int64(len(eml)), time.FixedZone("UTC+5", 5*60*60))
+	d, err := NewReaderWith(bytes.NewReader(eml), int64(len(eml)), Options{Zone: time.FixedZone("UTC+5", 5*60*60), Words: Plain.Words})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +71,7 @@ func TestAMessageReadsAsItsPage(t *testing.T) {
 		t.Errorf("the message is %v titled %q by %q, want mail titled Café menu by André", d.Kind(), d.Metadata().Title, d.Metadata().Author)
 	}
 	plain, _ := pageText(t, d, 0)
-	for _, want := range []string{"From: André <andre@example.com>", "To: Bea <bea@example.com>, carl@example.com", "Subject: Café menu", "Date: Monday 2 March 2026 13:30", "Café", "the menu", "menu.pdf (1 KB)"} {
+	for _, want := range []string{"From: André <andre@example.com>", "To: Bea <bea@example.com>, carl@example.com", "Subject: Café menu", "Date: Monday 2026-03-02 13:30", "Café", "the menu", "menu.pdf (1 KB)"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("the page reads %q, want %q in it", plain, want)
 		}
@@ -169,8 +170,40 @@ func TestAMessagesDateShowsInUTCByDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if plain, _ := pageText(t, d, 0); !strings.Contains(plain, "Date: Monday 2 March 2026 08:30") {
+	if plain, _ := pageText(t, d, 0); !strings.Contains(plain, "Date: Monday 2026-03-02 08:30") {
 		t.Errorf("the page reads %q, want its date in UTC", plain)
+	}
+}
+
+// shoutingWords label and date in capitals, and size in bytes.
+type shoutingWords struct{}
+
+func (shoutingWords) Field(f Field) string { return strings.ToUpper(fields[f].name) + ":" }
+func (shoutingWords) DateTime(t time.Time) string {
+	return strings.ToUpper(t.Format("Mon Jan 2 15:04"))
+}
+func (shoutingWords) Size(n int) string { return strconv.Itoa(n) + " B" }
+
+// A message's page says what it composes in its reader's words: its
+// header fields' labels, its date and its attachments' sizes. A reader
+// given no zone or no words is refused.
+func TestAMessageSpeaksItsReadersWords(t *testing.T) {
+	eml := mailtest.Sample(nil)
+	d, err := NewReaderWith(bytes.NewReader(eml), int64(len(eml)), Options{Zone: time.UTC, Words: shoutingWords{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	plain, _ := pageText(t, d, 0)
+	for _, want := range []string{"FROM: André", "SUBJECT: Café menu", "DATE: MON MAR 2 08:30", "menu.pdf (1200 B)"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("the page reads %q, want %q in it", plain, want)
+		}
+	}
+	for _, o := range []Options{{Words: shoutingWords{}}, {Zone: time.UTC}} {
+		if _, err := NewReaderWith(bytes.NewReader(eml), int64(len(eml)), o); err == nil {
+			t.Errorf("options %+v were taken", o)
+		}
 	}
 }
 

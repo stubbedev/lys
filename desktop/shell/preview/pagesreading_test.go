@@ -684,6 +684,23 @@ func TestAMessageShowsItsPage(t *testing.T) {
 	}
 }
 
+// A message's page says what it composes in the desktop's language,
+// which the document helper is started with: its header labels in
+// German for a German desktop.
+func TestAMessageSpeaksTheDesktopsLanguage(t *testing.T) {
+	t.Setenv("LANGUAGE", "de")
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "menu.eml"), mailtest.Sample(nil)))
+	first, ok := f.v.pages.read[0]
+	if !ok {
+		t.Fatal("the page drew without its text")
+	}
+	for label, want := range map[string]int{"Von:": 1, "Betreff:": 1, "From:": 0} {
+		if found := first.text.Find(label); len(found) != want {
+			t.Errorf("the page's text finds %d of %q, want %d", len(found), label, want)
+		}
+	}
+}
+
 // A message's attachment opens in its place, followed from its link:
 // shown as its file is, under its name, with no Open button, as it
 // lives in a private directory of its own. Escape goes back to the
@@ -737,6 +754,39 @@ func TestAMessagesAttachmentOpensInItsPlace(t *testing.T) {
 	f.settle(t)
 	if _, err := os.Stat(at); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the attachment's directory %s outlived another file shown: %v", at, err)
+	}
+}
+
+// An attachment that cannot be opened (here as no directory can be made
+// for it) is said over the message, in the user's language, naming it;
+// the message stays, and the notice goes with it when another file
+// shows.
+func TestAnAttachmentThatDoesNotOpenIsSaid(t *testing.T) {
+	dir := t.TempDir()
+	eml := writeFile(t, filepath.Join(dir, "notes.eml"), mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes")))
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], eml)
+	t.Setenv("TMPDIR", filepath.Join(dir, "missing"))
+	first := f.v.pages.read[0]
+	i := slices.IndexFunc(first.links, func(l dochelper.Link) bool { return l.Attachment != "" })
+	if i < 0 {
+		t.Fatalf("the message links %+v, want its attachment", first.links)
+	}
+	if f.v.pages.notice.Visible() {
+		t.Fatal("a notice shows before anything failed")
+	}
+	f.v.pages.follow(first.links[i])
+	f.settle(t)
+	want := i18n.T("preview-attachment-failed", i18n.Str("name", "notes.txt"))
+	if f.v.Renderer() != Document || f.v.Path() != eml {
+		t.Fatalf("after the failed attachment the view shows %v of %s, want the message", f.v.Renderer(), f.v.Path())
+	}
+	if !f.v.pages.notice.Visible() || f.v.pages.notice.Text() != want {
+		t.Errorf("the notice shows %v reading %q, want %q", f.v.pages.notice.Visible(), f.v.pages.notice.Text(), want)
+	}
+	f.v.Show(writeFile(t, filepath.Join(dir, "other.eml"), mailtest.Attaching("other.txt", "text/plain", []byte("x"))))
+	f.settle(t)
+	if f.v.pages.notice.Visible() {
+		t.Error("the notice outlived its message")
 	}
 }
 

@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/testhome"
+
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // The pages of the fake document, by what asking for them does: Plain
@@ -419,11 +421,12 @@ func TestATileMustLieOnItsPage(t *testing.T) {
 	}
 }
 
-// A serving command line reads back as written, its time zone by name;
-// one without the command is no serving, and one with memory out of
-// order, or of no time zone or one the tz database lacks, is refused.
+// A serving command line reads back as written, its time zone by name
+// and its languages; one without the command is no serving, and one with
+// memory out of order, of no time zone or one the tz database lacks, or
+// of a language that is none, is refused.
 func TestAServingCommandLineRoundTrips(t *testing.T) {
-	want := Serving{Memory: ReadingMemory, FontDirs: []string{"/usr/share/fonts", "-odd"}, Zone: copenhagen(t)}
+	want := Serving{Memory: ReadingMemory, FontDirs: []string{"/usr/share/fonts", "-odd"}, Zone: copenhagen(t), Languages: []i18n.LangID{i18n.MustLangID("fr")}}
 	got, ok, err := ParseServing(want.Args())
 	if !ok || err != nil || got.Zone.String() != "Europe/Copenhagen" {
 		t.Fatalf("ParseServing(%q) = %+v, %v, %v", want.Args(), got, ok, err)
@@ -435,6 +438,7 @@ func TestAServingCommandLineRoundTrips(t *testing.T) {
 	for _, args := range [][]string{
 		{ServeCommand, "-memory", "2", "-soft-memory", "1"},
 		{ServeCommand, "-memory", "2", "-soft-memory", "1", "-zone", "Nowhere/Atlantis"},
+		{ServeCommand, "-memory", "2", "-soft-memory", "1", "-zone", "UTC", "-lang", "!!"},
 	} {
 		if _, ok, err := ParseServing(args); !ok || err == nil {
 			t.Errorf("%q = %v, %v, want refused", args, ok, err)

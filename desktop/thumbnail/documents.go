@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // DocumentMemory is the most memory lys-docthumb may hold making one
@@ -32,23 +33,25 @@ const outputName = "thumbnail.png"
 
 // docHelper is lys-docthumb, the one program package thumbnail runs:
 // the executable called dochelper.Program, the font directories it
-// looks up the fonts a document does not carry in, and the time zone it
-// shows a document's times in.
+// looks up the fonts a document does not carry in, the time zone it
+// shows a document's times in, and the languages it says what a
+// document composes in.
 type docHelper struct {
-	path     string
-	fontDirs []string
-	zone     *time.Location
+	path      string
+	fontDirs  []string
+	zone      *time.Location
+	languages []i18n.LangID
 }
 
 // newDocHelper is lys-docthumb at path, as dochelper.Locate finds it,
-// reading the system's font directories and showing times in its time
-// zone.
+// reading the system's font directories, showing times in its time
+// zone and saying what a document composes in the desktop's languages.
 func newDocHelper(path string) (docHelper, error) {
 	path, err := dochelper.Locate(path)
 	if err != nil {
 		return docHelper{}, err
 	}
-	return docHelper{path: path, fontDirs: dochelper.FontDirs(), zone: dochelper.Zone()}, nil
+	return docHelper{path: path, fontDirs: dochelper.FontDirs(), zone: dochelper.Zone(), languages: i18n.RequestedLanguages()}, nil
 }
 
 // runError is lys-docthumb's failure and the start of what it printed.
@@ -77,7 +80,7 @@ func (h docHelper) thumbnail(ctx context.Context, c *core, input string, size in
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	output := filepath.Join(dir, outputName)
-	req := dochelper.Request{Input: input, Output: output, Size: size, Memory: DocumentMemory, FontDirs: h.fontDirs, Zone: h.zone}
+	req := dochelper.Request{Input: input, Output: output, Size: size, Memory: DocumentMemory, FontDirs: h.fontDirs, Zone: h.zone, Languages: h.languages}
 	if err := h.run(ctx, req, c.runTimeout); err != nil {
 		return made{}, fmt.Errorf("%s on %s: %w", dochelper.Program, input, err)
 	}

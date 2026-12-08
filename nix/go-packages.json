@@ -349,6 +349,7 @@
   },
   "desktop/dochelper": {
     "imports": [
+      "desktop/i18n",
       "desktop/mime",
       "desktop/tzdb",
       "lib/intconv",
@@ -403,7 +404,8 @@
   "desktop/dochelper/dochelpertest": {
     "imports": [
       "desktop/dochelper",
-      "desktop/docrender"
+      "desktop/docrender",
+      "lib/third_party/folio/html"
     ],
     "external": [
       "archive/zip",
@@ -413,8 +415,7 @@
       "path/filepath",
       "strconv",
       "strings",
-      "testing",
-      "time"
+      "testing"
     ],
     "testImports": [
       "lib/testhome"
@@ -467,6 +468,8 @@
   "desktop/docrender": {
     "imports": [
       "desktop/dochelper",
+      "desktop/i18n",
+      "desktop/i18n/locales/shell",
       "lib/iwa",
       "lib/third_party/folio/doc",
       "lib/third_party/folio/font",
@@ -2860,6 +2863,7 @@
   "desktop/thumbnail": {
     "imports": [
       "desktop/dochelper",
+      "desktop/i18n",
       "desktop/imagedecode",
       "desktop/mime",
       "desktop/offheap",

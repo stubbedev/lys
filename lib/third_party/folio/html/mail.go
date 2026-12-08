@@ -17,7 +17,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	xhtml "golang.org/x/net/html"
@@ -147,8 +146,9 @@ type mailPart struct {
 // a list of its attachments, each a link to it (Attachment). Nothing is
 // fetched: a picture it names on the network does not draw. A part
 // damaged in its transfer encoding shows what of it decodes, and a
-// message cut short the parts before the cut. Its date shows in zone.
-func openMail(r io.ReaderAt, size int64, zone *time.Location) (*Document, error) {
+// message cut short the parts before the cut. Its labels and date are
+// o's.
+func openMail(r io.ReaderAt, size int64, o Options) (*Document, error) {
 	b, err := readAll(r, size)
 	if err != nil {
 		return nil, err
@@ -165,7 +165,7 @@ func openMail(r io.ReaderAt, size int64, zone *time.Location) (*Document, error)
 	if err := m.walk(textproto.MIMEHeader(msg.Header), body, 0, true); err != nil {
 		return nil, err
 	}
-	page, err := m.page(msg.Header, zone)
+	page, err := m.page(msg.Header, o)
 	if err != nil {
 		return nil, fmt.Errorf("%w: laying out the message: %w", ErrInvalid, err)
 	}
@@ -437,16 +437,13 @@ func unflowed(text string, delsp bool) string {
 	return b.String()
 }
 
-// mailFieldsShown are the header fields a message's page shows, in order.
-var mailFieldsShown = []string{"From", "To", "Cc", "Subject", "Date"}
-
 // mailBox is the style of the boxes around a message's header and its
 // attachments.
 const mailBox = "font-family:sans-serif;font-size:13px;line-height:1.4"
 
-// page is the markup of a message: its header, its date in zone, its
-// body's pieces, and its attachments.
-func (m *mailReader) page(h mail.Header, zone *time.Location) ([]byte, error) {
+// page is the markup of a message: its header, labelled and dated as o
+// says, its body's pieces, and its attachments.
+func (m *mailReader) page(h mail.Header, o Options) ([]byte, error) {
 	var b, body, styles strings.Builder
 	for _, p := range m.pieces {
 		switch p.kind {
@@ -471,18 +468,18 @@ func (m *mailReader) page(h mail.Header, zone *time.Location) ([]byte, error) {
 	b.WriteString("</title>")
 	b.WriteString(styles.String())
 	b.WriteString(`</head><body><div style="` + mailBox + `;border-bottom:1px solid #c8c8c8;padding-bottom:8px;margin-bottom:12px">`)
-	for _, field := range mailFieldsShown {
-		v := h.Get(field)
+	for _, f := range fields {
+		v := h.Get(f.name)
 		if v == "" {
 			continue
 		}
-		b.WriteString(`<div><b>` + field + `:</b> `)
-		switch field {
-		case "From", "To", "Cc":
+		b.WriteString(`<div><b>` + xhtml.EscapeString(o.Words.Field(f.field)) + `</b> `)
+		switch f.field {
+		case FieldFrom, FieldTo, FieldCc:
 			b.WriteString(addressMarkup(v))
-		case "Date":
+		case FieldDate:
 			if t, err := mail.ParseDate(v); err == nil {
-				b.WriteString(xhtml.EscapeString(t.In(zone).Format("Monday 2 January 2006 15:04")))
+				b.WriteString(xhtml.EscapeString(o.Words.DateTime(t.In(o.Zone))))
 			} else {
 				b.WriteString(xhtml.EscapeString(decodedField(v)))
 			}
@@ -496,7 +493,7 @@ func (m *mailReader) page(h mail.Header, zone *time.Location) ([]byte, error) {
 	if len(m.files) > 0 {
 		b.WriteString(`<div style="` + mailBox + `;border-top:1px solid #c8c8c8;padding-top:8px;margin-top:12px">`)
 		for _, f := range m.files {
-			b.WriteString(`<div><a href="` + xhtml.EscapeString(f.path) + `">` + xhtml.EscapeString(f.name) + "</a> (" + byteSize(f.size) + ")</div>")
+			b.WriteString(`<div><a href="` + xhtml.EscapeString(f.path) + `">` + xhtml.EscapeString(f.name) + "</a> (" + xhtml.EscapeString(o.Words.Size(f.size)) + ")</div>")
 		}
 		b.WriteString("</div>")
 	}
@@ -590,17 +587,6 @@ func linkedText(text string) string {
 	}
 	b.WriteString(xhtml.EscapeString(text[at:]))
 	return b.String()
-}
-
-// byteSize is a size in bytes as a person reads it, in decimal units.
-func byteSize(n int) string {
-	switch {
-	case n < 1000:
-		return strconv.Itoa(n) + " bytes"
-	case n < 1000*1000:
-		return strconv.Itoa((n+500)/1000) + " KB"
-	}
-	return strconv.FormatFloat(float64(float64(n)/1e6), 'f', 1, 64) + " MB"
 }
 
 // Attached reports whether path names a file the document carries, an
