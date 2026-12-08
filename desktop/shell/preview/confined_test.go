@@ -2,9 +2,11 @@ package preview
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/testbuild"
@@ -67,8 +69,16 @@ func TestAPhotoshopDocumentShowsAsAPictureTheHelperDecodes(t *testing.T) {
 
 // A picture the helper decodes is read into pixels off the Go heap: a
 // 1024 x 1024 Photoshop document, 4 MiB of pixels, loads allocating far
-// less than that on the heap, and its pixels are freed with it.
+// less than that on the heap, however large the fontconfig file the
+// helper's documents are drawn with, and its pixels are freed with it.
 func TestAPictureTheHelperDecodesLivesOffTheHeap(t *testing.T) {
+	var conf strings.Builder
+	conf.WriteString("<fontconfig>\n")
+	for i := range 4096 {
+		fmt.Fprintf(&conf, "<dir>/nonexistent/fonts/%d</dir>\n", i)
+	}
+	conf.WriteString("</fontconfig>\n")
+	t.Setenv("FONTCONFIG_FILE", writeFile(t, filepath.Join(t.TempDir(), "fonts.conf"), []byte(conf.String())))
 	h := newHarness(t)
 	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
 	psd := writeFile(t, filepath.Join(t.TempDir(), "big.psd"), imagedecodetest.PSD(imagedecodetest.Gradient(1024, 1024), imagedecodetest.PSDOptions{Mode: imagedecodetest.PSDRGB, Depth: 8, Compression: imagedecodetest.PSDRLE}))

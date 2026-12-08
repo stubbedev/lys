@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
@@ -29,12 +30,19 @@ const (
 const outputName = "thumbnail.png"
 
 // docHelper is lys-docthumb, the one program package thumbnail runs:
-// the executable called dochelper.Program, the font directories it
-// looks up the fonts a document does not carry in, the time zone it
-// shows a document's times in, and the languages it says what a
-// document composes in.
+// the executable called dochelper.Program, and what it draws a
+// document with, found the first time a document is drawn rather than
+// when a picture is decoded, which needs none of it.
 type docHelper struct {
-	path      string
+	path    string
+	drawing func() docDrawing
+}
+
+// docDrawing is what lys-docthumb draws a document with: the font
+// directories it looks up the fonts a document does not carry in, the
+// time zone it shows a document's times in, and the languages it says
+// what a document composes in.
+type docDrawing struct {
 	fontDirs  []string
 	zone      *time.Location
 	languages []i18n.LangID
@@ -48,7 +56,9 @@ func newDocHelper(path string) (docHelper, error) {
 	if err != nil {
 		return docHelper{}, err
 	}
-	return docHelper{path: path, fontDirs: dochelper.FontDirs(), zone: dochelper.Zone(), languages: i18n.RequestedLanguages()}, nil
+	return docHelper{path: path, drawing: sync.OnceValue(func() docDrawing {
+		return docDrawing{fontDirs: dochelper.FontDirs(), zone: dochelper.Zone(), languages: i18n.RequestedLanguages()}
+	})}, nil
 }
 
 // thumbnail runs lys-docthumb on input at size, as a child process with
@@ -65,7 +75,8 @@ func (h docHelper) thumbnail(ctx context.Context, c *core, input string, size in
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	output := filepath.Join(dir, outputName)
-	req := dochelper.Request{Input: input, Output: output, Size: size, Memory: DocumentMemory, FontDirs: h.fontDirs, Zone: h.zone, Languages: h.languages, Now: time.Now()}
+	d := h.drawing()
+	req := dochelper.Request{Input: input, Output: output, Size: size, Memory: DocumentMemory, FontDirs: d.fontDirs, Zone: d.zone, Languages: d.languages, Now: time.Now()}
 	if err := dochelper.Run(ctx, h.path, req.Args(), c.runTimeout); err != nil {
 		return made{}, fmt.Errorf("%s on %s: %w", dochelper.Program, input, err)
 	}
