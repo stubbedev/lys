@@ -18,8 +18,38 @@ const (
 	maxScanOpen  = 256
 )
 
-// systemDirs are where each system keeps its fonts.
+// searched, when set, replaces the directories the system keeps its
+// fonts in (SearchSystemDirs).
+var (
+	searchedMu sync.Mutex
+	searched   *[]string
+)
+
+// SearchSystemDirs makes the font search look in dirs instead of where
+// the system keeps its fonts, none for nil, so what a document draws
+// with does not depend on the machine: a test's goldens hold on every
+// host. It must be called before the first look-up.
+func SearchSystemDirs(dirs []string) {
+	searchedMu.Lock()
+	defer searchedMu.Unlock()
+	d := slices.Clone(dirs)
+	searched = &d
+}
+
+// systemDirs are where each system keeps its fonts, or the directories
+// SearchSystemDirs set.
 func systemDirs() []string {
+	searchedMu.Lock()
+	s := searched
+	searchedMu.Unlock()
+	if s != nil {
+		return *s
+	}
+	return defaultSystemDirs()
+}
+
+// defaultSystemDirs are where each system keeps its fonts.
+func defaultSystemDirs() []string {
 	var dirs []string
 	home, _ := os.UserHomeDir()
 	switch runtime.GOOS {

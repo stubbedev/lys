@@ -203,3 +203,11 @@ font and its style's font colour. The theme now keeps its format
 scheme. `html/box.go`: a picture set `display: block` lays out as a
 block, without the line's descent under it, which had pushed a shape at
 a slide's foot onto a page of its own.
+
+### The font search can leave the machine's fonts out
+
+`font/system.go`: `SearchSystemDirs` replaces the directories the font
+search looks in for the system's fonts (none for nil). The `html`
+package's tests call it with nil, so their goldens draw text in the
+bundled faces on every host: a CI runner with `/usr/share/fonts` drew
+the chart labels in DejaVu Sans and failed two goldens.

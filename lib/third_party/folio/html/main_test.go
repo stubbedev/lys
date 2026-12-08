@@ -1,30 +1,18 @@
 package html
 
 import (
-	"fmt"
 	"os"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/third_party/folio/font"
 )
 
-// TestMain points the system font search at an empty home before any
+// TestMain keeps the machine's fonts out of the font search before any
 // look-up, so text falls back to the bundled faces and a page draws the
-// same on every machine, as its golden needs.
+// same on every host, as its golden needs: a host with fonts where
+// folio looks for them (a CI runner's /usr/share/fonts) drew the charts'
+// labels in its own.
 func TestMain(m *testing.M) {
-	home, err := os.MkdirTemp("", "folio-html-test")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	for _, k := range []string{"HOME", "XDG_DATA_HOME"} {
-		if err := os.Setenv(k, home); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-	}
-	code := m.Run()
-	if err := os.RemoveAll(home); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		code = 1
-	}
-	os.Exit(code)
+	font.SearchSystemDirs(nil)
+	os.Exit(m.Run())
 }
