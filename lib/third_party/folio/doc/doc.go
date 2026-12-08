@@ -235,6 +235,16 @@ func newReader(r io.ReaderAt, size int64, c io.Closer) (Document, error) {
 	if metafile.Detect(head[:n]) != metafile.Unknown {
 		return openMetafile(r, size, c)
 	}
+	if isPostScript(head[:n]) {
+		d, err := openPostScript(r, size)
+		if err != nil {
+			return nil, err
+		}
+		if c != nil {
+			c.Close()
+		}
+		return d, nil
+	}
 	if bytes.HasPrefix(head[:n], []byte("PK\x03\x04")) {
 		if z, err := zip.NewReader(r, size); err == nil {
 			if p := zipParts(z); p.isIWork() {

@@ -354,10 +354,10 @@ type made struct {
 }
 
 // Makes reports whether th makes thumbnails of the file at path of
-// mimeType: a raster image, a document lys-docthumb draws (a type of its
-// or a subtype, by th's MIME database), a video.
+// mimeType: a raster image, a document lys-docthumb draws (as
+// dochelper.ReadsFile says, by th's MIME database), a video.
 func (th *Thumbnailer) Makes(path, mimeType string) bool {
-	return isRaster(path) || dochelper.Reads(th.core.mime, mimeType) || isVideo(mimeType)
+	return isRaster(path) || dochelper.ReadsFile(th.core.mime, path, mimeType) || isVideo(mimeType)
 }
 
 // make makes the file's thumbnail at size with lys's own decoders: a
@@ -368,7 +368,7 @@ func (c *core) make(ctx context.Context, path string, info os.FileInfo, mimeType
 	switch {
 	case isRaster(path):
 		return c.decodePicture(ctx, path, info, size)
-	case dochelper.Reads(c.mime, mimeType):
+	case dochelper.ReadsFile(c.mime, path, mimeType):
 		h, err := c.documents()
 		if err != nil {
 			return made{}, err

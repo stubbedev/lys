@@ -11,11 +11,13 @@ import (
 	"github.com/stubbedev/lys/lib/iwa/iwatest"
 	"github.com/stubbedev/lys/lib/metafile/metafiletest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/folio/doc/epstest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odptest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odstest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odttest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/ppttest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/rtftest"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/webarchivetest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/wordtest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/xlsbtest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/xlstest"
@@ -619,6 +621,49 @@ func TestAnIWorkDocumentShowsItsPreview(t *testing.T) {
 	}
 	if found := first.text.Find("An older page"); len(found) != 1 {
 		t.Errorf("the older document's preview finds %d of its text, want one", len(found))
+	}
+}
+
+// A Safari web archive, which the MIME database has no type for, shows
+// as its saved page by its name: its text read, its link leading out.
+func TestAWebArchiveShowsItsSavedPage(t *testing.T) {
+	pic := pngData(t, image.NewGray(image.Rect(0, 0, 4, 4)))
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "page.webarchive"), webarchivetest.Sample(pic, pic, pic)))
+	p := f.v.pages
+	if f.v.Renderer() != Document || p.Pages() != 1 {
+		t.Fatalf("the web archive shows as %v of %d pages, want its page", f.v.Renderer(), p.Pages())
+	}
+	first, ok := p.read[0]
+	if !ok {
+		t.Fatal("the page drew without its text")
+	}
+	if found := first.text.Find("Café"); len(found) != 1 {
+		t.Errorf("the page's text finds %d of its heading, want one", len(found))
+	}
+	out := false
+	for _, l := range first.links {
+		out = out || l.URI == "https://example.com/other"
+	}
+	if !out {
+		t.Errorf("the page leads %+v, want out to its link", first.links)
+	}
+}
+
+// An EPS file shows the preview it carries as its page; one carrying
+// none does not show as a document, PostScript not being drawn; and a
+// PostScript file, of no preview to carry, still reads as its text.
+func TestAnEPSFileShowsItsPreview(t *testing.T) {
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "figure.eps"), epstest.DOS(64, 32, color.NRGBA{255, 0, 0, 255}, nil)))
+	if f.v.Renderer() != Document || f.v.pages.Pages() != 1 {
+		t.Fatalf("the EPS file shows as %v of %d pages, want its preview's one", f.v.Renderer(), f.v.pages.Pages())
+	}
+	bare := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "bare.eps"), epstest.Plain()))
+	if bare.v.Renderer() == Document {
+		t.Error("an EPS file of no preview shows as a document")
+	}
+	ps := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "page.ps"), epstest.Plain()))
+	if ps.v.Renderer() != Text {
+		t.Errorf("a PostScript file shows as %v, want its text", ps.v.Renderer())
 	}
 }
 

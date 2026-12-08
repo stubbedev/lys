@@ -33,7 +33,7 @@ func testDB(t *testing.T) *mime.Database {
 			"50:application/x-xz-compressed-tar:*.tar.xz\n50:application/x-lzma-compressed-tar:*.tar.lzma\n50:application/x-zstd-compressed-tar:*.tar.zst\n" +
 			"50:application/x-7z-compressed:*.7z\n50:application/x-xz:*.xz\n50:application/epub+zip:*.epub\n50:font/ttf:*.ttf\n50:font/woff:*.woff\n50:font/woff2:*.woff2\n" +
 			"50:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:*.xlsx\n50:application/gzip:*.gz\n" +
-			"50:application/vnd.openxmlformats-officedocument.presentationml.presentation:*.pptx\n50:application/msword:*.doc\n50:application/vnd.ms-excel:*.xls\n50:application/vnd.ms-powerpoint:*.ppt\n50:application/rtf:*.rtf\n50:application/vnd.apple.pages:*.pages\n50:text/html:*.html\n50:application/vnd.oasis.opendocument.text:*.odt\n50:application/vnd.oasis.opendocument.presentation:*.odp\n50:application/vnd.oasis.opendocument.presentation-flat-xml:*.fodp\n50:application/vnd.oasis.opendocument.graphics:*.odg\n50:application/vnd.oasis.opendocument.spreadsheet:*.ods\n50:application/vnd.oasis.opendocument.spreadsheet-flat-xml:*.fods\n50:application/vnd.oasis.opendocument.spreadsheet-template:*.ots\n50:application/vnd.oasis.opendocument.text-flat-xml:*.fodt\n50:application/vnd.oasis.opendocument.text-template:*.ott\n50:application/vnd.ms-word.document.macroEnabled.12:*.docm\n" +
+			"50:application/vnd.openxmlformats-officedocument.presentationml.presentation:*.pptx\n50:application/msword:*.doc\n50:application/vnd.ms-excel:*.xls\n50:application/vnd.ms-powerpoint:*.ppt\n50:application/rtf:*.rtf\n50:image/x-eps:*.eps\n50:application/postscript:*.ps\n50:application/vnd.apple.pages:*.pages\n50:text/html:*.html\n50:application/vnd.oasis.opendocument.text:*.odt\n50:application/vnd.oasis.opendocument.presentation:*.odp\n50:application/vnd.oasis.opendocument.presentation-flat-xml:*.fodp\n50:application/vnd.oasis.opendocument.graphics:*.odg\n50:application/vnd.oasis.opendocument.spreadsheet:*.ods\n50:application/vnd.oasis.opendocument.spreadsheet-flat-xml:*.fods\n50:application/vnd.oasis.opendocument.spreadsheet-template:*.ots\n50:application/vnd.oasis.opendocument.text-flat-xml:*.fodt\n50:application/vnd.oasis.opendocument.text-template:*.ott\n50:application/vnd.ms-word.document.macroEnabled.12:*.docm\n" +
 			"50:application/vnd.openxmlformats-officedocument.wordprocessingml.document:*.docx\n50:application/vnd.openxmlformats-officedocument.wordprocessingml.template:*.dotx\n" +
 			"50:application/vnd.ms-excel.sheet.macroEnabled.12:*.xlsm\n50:application/vnd.openxmlformats-officedocument.spreadsheetml.template:*.xltx\n" +
 			"50:application/vnd.ms-excel.sheet.binary.macroEnabled.12:*.xlsb\n50:application/vnd.ms-powerpoint.presentation.macroEnabled.12:*.pptm\n" +
@@ -43,6 +43,8 @@ func testDB(t *testing.T) *mime.Database {
 			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet application/zip\n" +
 			"application/vnd.openxmlformats-officedocument.presentationml.presentation application/zip\n" +
 			"application/rtf text/plain\n" +
+			"image/x-eps application/postscript\n" +
+			"application/postscript text/plain\n" +
 			"application/vnd.apple.pages application/zip\n" +
 			"text/html text/plain\n" +
 			"application/vnd.oasis.opendocument.text application/zip\n" +

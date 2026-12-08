@@ -698,3 +698,18 @@ of its size; its `Index/Document.iwa` is first read whole through
 `lib/iwa` (Snappy chunks, the object stream), and one that does not read
 is damaged. Reading the document's own text and tables waits for real
 samples.
+
+### Web archives
+
+`html/webarchive.go`, `doc/kind.go`: a binary property list holding a
+`WebMainResource` is a Safari web archive (`KindWebArchive`, read with
+`lib/plist`): its page laid out from the archive alone, each address of
+a subresource it names (pictures, stylesheet links, style attributes
+and elements, and the stylesheets' own `url()`s) made the path the
+archive serves it at; text decoded in its encoding; links kept.
+
+### PostScript and EPS previews
+
+`doc/eps.go`: a PostScript file is not drawn; an EPS file shows the
+preview it carries, a DOS EPS file's TIFF or Windows Metafile or an
+EPSI file's bitmap, and one carrying none is unsupported.

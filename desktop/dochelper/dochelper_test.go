@@ -156,6 +156,38 @@ func TestTheHelperReadsDocumentsAndTheirSubtypes(t *testing.T) {
 	}
 }
 
+// A file of the helper's types is the helper's, a package directory
+// that is a bundle is, and a file the MIME database cannot type is when
+// its name is a web archive's; a file of another type, or an untyped
+// one of another name, is not.
+func TestTheHelperReadsFilesByTypeBundleOrName(t *testing.T) {
+	dir := t.TempDir()
+	db := mime.Load([]string{dir})
+	rtfd := filepath.Join(dir, "notes.rtfd")
+	if err := os.MkdirAll(rtfd, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rtfd, "TXT.rtf"), []byte(`{\rtf1 x}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		path, mimeType string
+		want           bool
+	}{
+		{"paper.pdf", "application/pdf", true},
+		{rtfd, mime.Directory, true},
+		{dir, mime.Directory, false},
+		{"page.webarchive", mime.Unknown, true},
+		{"PAGE.WEBARCHIVE", mime.Unknown, true},
+		{"blob.bin", mime.Unknown, false},
+		{"page.webarchive", "image/png", false},
+	} {
+		if got := ReadsFile(db, c.path, c.mimeType); got != c.want {
+			t.Errorf("ReadsFile(%s, %s) = %v, want %v", c.path, c.mimeType, got, c.want)
+		}
+	}
+}
+
 // A directory named *.rtfd holding TXT.rtf, or an iWork document's
 // package holding its archive, is a bundle the helper reads; one without
 // them, one of another name, and a file of that name are not.
@@ -173,7 +205,7 @@ func TestAnRTFDBundleIsTheHelpers(t *testing.T) {
 		}
 		return p
 	}
-	if !Bundle(mk("notes.rtfd", true)) || !Bundle(mk("UPPER.RTFD", true)) {
+	if !bundle(mk("notes.rtfd", true)) || !bundle(mk("UPPER.RTFD", true)) {
 		t.Error("an RTFD bundle is not the helper's")
 	}
 	pages := filepath.Join(dir, "letter.pages")
@@ -183,10 +215,10 @@ func TestAnRTFDBundleIsTheHelpers(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(pages, "Index", "Document.iwa"), []byte{0}, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !Bundle(pages) {
+	if !bundle(pages) {
 		t.Error("an iWork document's package is not the helper's")
 	}
-	if Bundle(mk("empty.numbers", false)) {
+	if bundle(mk("empty.numbers", false)) {
 		t.Error("a *.numbers directory of no archive or preview is the helper's")
 	}
 	file := filepath.Join(dir, "file.rtfd")
@@ -194,7 +226,7 @@ func TestAnRTFDBundleIsTheHelpers(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []string{mk("empty.rtfd", false), mk("notes.d", true), file} {
-		if Bundle(p) {
+		if bundle(p) {
 			t.Errorf("%s is the helper's bundle", p)
 		}
 	}

@@ -2495,11 +2495,13 @@
       "lib/metafile/metafiletest",
       "lib/testbuild",
       "lib/testhome",
+      "lib/third_party/folio/doc/epstest",
       "lib/third_party/folio/html/odptest",
       "lib/third_party/folio/html/odstest",
       "lib/third_party/folio/html/odttest",
       "lib/third_party/folio/html/ppttest",
       "lib/third_party/folio/html/rtftest",
+      "lib/third_party/folio/html/webarchivetest",
       "lib/third_party/folio/html/wordtest",
       "lib/third_party/folio/html/xlsbtest",
       "lib/third_party/folio/html/xlstest",
@@ -5297,6 +5299,40 @@
       "lib/testhome"
     ]
   },
+  "lib/plist": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "math",
+      "time",
+      "unicode/utf16"
+    ],
+    "testImports": [
+      "lib/plist/plisttest"
+    ],
+    "testExternal": [
+      "bytes",
+      "reflect",
+      "testing"
+    ]
+  },
+  "lib/plist/plisttest": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "encoding/binary",
+      "maps",
+      "math",
+      "slices",
+      "time",
+      "unicode/utf16"
+    ]
+  },
   "lib/polkit": {
     "imports": [
       "lib/dbusx",
@@ -6176,27 +6212,48 @@
     ],
     "external": [
       "archive/zip",
+      "bufio",
       "bytes",
       "encoding/base64",
+      "encoding/binary",
+      "encoding/hex",
       "errors",
       "fmt",
+      "golang.org/x/image/tiff",
       "image",
+      "image/color",
       "image/jpeg",
       "image/png",
       "io",
       "os",
       "path/filepath",
       "strconv",
+      "strings",
       "time",
       "unicode/utf8"
     ],
     "testImports": [
-      "lib/iwa/iwatest"
+      "lib/iwa/iwatest",
+      "lib/metafile/metafiletest",
+      "lib/third_party/folio/doc/epstest"
     ],
     "testExternal": [
-      "image/color",
-      "strings",
       "testing"
+    ]
+  },
+  "lib/third_party/folio/doc/epstest": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "bytes",
+      "encoding/binary",
+      "fmt",
+      "golang.org/x/image/tiff",
+      "image",
+      "image/color",
+      "image/draw",
+      "strings"
     ]
   },
   "lib/third_party/folio/font": {
@@ -6258,6 +6315,7 @@
     "imports": [
       "lib/cfb",
       "lib/metafile",
+      "lib/plist",
       "lib/third_party/folio/font",
       "lib/third_party/folio/gfx",
       "lib/third_party/folio/raster",
@@ -6287,6 +6345,7 @@
       "os",
       "path",
       "path/filepath",
+      "regexp",
       "slices",
       "sort",
       "strconv",
@@ -6301,11 +6360,13 @@
       "lib/cfb/cfbtest",
       "lib/golden",
       "lib/metafile/metafiletest",
+      "lib/plist/plisttest",
       "lib/third_party/folio/html/odptest",
       "lib/third_party/folio/html/odstest",
       "lib/third_party/folio/html/odttest",
       "lib/third_party/folio/html/ppttest",
       "lib/third_party/folio/html/rtftest",
+      "lib/third_party/folio/html/webarchivetest",
       "lib/third_party/folio/html/wordtest",
       "lib/third_party/folio/html/xlsbtest",
       "lib/third_party/folio/html/xlstest"
@@ -6318,7 +6379,6 @@
       "image/draw",
       "image/png",
       "io/fs",
-      "regexp",
       "testing"
     ]
   },
@@ -6359,6 +6419,11 @@
     "external": [
       "encoding/hex",
       "strings"
+    ]
+  },
+  "lib/third_party/folio/html/webarchivetest": {
+    "imports": [
+      "lib/plist/plisttest"
     ]
   },
   "lib/third_party/folio/html/wordtest": {

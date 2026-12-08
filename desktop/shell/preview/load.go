@@ -258,7 +258,7 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 	if err != nil {
 		return failed(info, Unreadable, err)
 	}
-	if req.Pages && src.Documents != nil && (isDocument(src.MIME, info.Type) || info.Dir && dochelper.Bundle(req.Path)) {
+	if req.Pages && src.Documents != nil && dochelper.ReadsFile(src.MIME, req.Path, info.Type) {
 		return loadDocument(ctx, src, req, info)
 	}
 	switch RendererFor(src.MIME, info.Type) {

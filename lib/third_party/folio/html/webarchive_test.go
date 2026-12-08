@@ -1,0 +1,89 @@
+package html
+
+import (
+	"errors"
+	"image/color"
+	"strings"
+	"testing"
+
+	"github.com/stubbedev/lys/lib/plist/plisttest"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/webarchivetest"
+)
+
+// A web archive reads as its saved page from the archive alone: its
+// title and its text in its encoding; its pictures, named by their
+// absolute address, relatively, or by its stylesheet's url(), drawn from
+// its subresources; its link keeping its address.
+func TestAWebArchiveReadsAsItsSavedPage(t *testing.T) {
+	px := func(c color.NRGBA) []byte { return []byte(pngOf(t, 4, 4, c)) }
+	d, err := Load(webarchivetest.Sample(px(color.NRGBA{255, 0, 0, 255}), px(color.NRGBA{0, 0, 255, 255}), px(color.NRGBA{0, 255, 0, 255})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Kind() != KindWebArchive || d.Metadata().Title != "Saved page" {
+		t.Errorf("the archive is %v titled %q, want a web archive titled Saved page", d.Kind(), d.Metadata().Title)
+	}
+	plain, _ := pageText(t, d, 0)
+	if !strings.Contains(plain, "Café") || !strings.Contains(plain, "a link") {
+		t.Errorf("the page reads %q, want Café and a link", plain)
+	}
+	img := pageImage(t, d, 0)
+	near := func(c [3]byte) int {
+		n := 0
+		for k := 0; k+3 < len(img.Pix); k += 4 {
+			ok := true
+			for i := range 3 {
+				if d := int(img.Pix[k+i]) - int(c[i]); d > 80 || d < -80 {
+					ok = false
+				}
+			}
+			if ok {
+				n++
+			}
+		}
+		return n
+	}
+	for name, c := range map[string][3]byte{"absolute": {255, 0, 0}, "relative": {0, 0, 255}, "stylesheet": {0, 255, 0}} {
+		if n := near(c); n < 40*40*9/10 {
+			t.Errorf("the picture named %s draws %d pixels, want 40 by 40", name, n)
+		}
+	}
+	p, _ := d.Page(0)
+	var links []string
+	for _, l := range p.Links() {
+		links = append(links, l.URI)
+	}
+	if strings.Join(links, " ") != "https://example.com/other" {
+		t.Errorf("the page links %q, want its link's address", links)
+	}
+}
+
+// A binary property list that is no web archive is unsupported, and a
+// damaged one invalid.
+func TestABinaryPropertyListThatIsNoWebArchiveFails(t *testing.T) {
+	if _, err := Load(plisttest.Binary(map[string]any{"Other": "x"})); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("a property list of no main resource opens with %v, want unsupported", err)
+	}
+	if _, err := Load([]byte("bplist00 cut")); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a damaged property list opens with %v, want invalid", err)
+	}
+}
+
+// A web archive, however damaged, opens or fails, and its page lays out
+// and draws.
+func FuzzWebArchive(f *testing.F) {
+	f.Add(webarchivetest.Sample([]byte{0x89, 'P', 'N', 'G'}, nil, nil))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		d, err := Load(data)
+		if err != nil {
+			return
+		}
+		for i := range min(d.NumPages(), 2) {
+			if p, err := d.Page(i); err == nil {
+				if _, err := p.ImageDPI(24); err != nil {
+					continue
+				}
+			}
+		}
+	})
+}

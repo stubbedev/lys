@@ -312,6 +312,7 @@ var types = []string{
 	"application/vnd.ms-excel",
 	"application/vnd.ms-powerpoint",
 	"image/wmf",
+	"image/x-eps",
 	"image/emf",
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.template",
@@ -335,13 +336,13 @@ var bundles = map[string][]string{
 // iworkMarks are the files an iWork document's package holds.
 var iworkMarks = []string{"Index/Document.iwa", "Index.zip", "QuickLook/Preview.pdf", "preview.jpg"}
 
-// Bundle reports whether the directory at path is a document the
+// bundle reports whether the directory at path is a document the
 // helper reads: an RTFD bundle, a directory named *.rtfd holding its
 // text as TXT.rtf, or an iWork document's package, a *.pages, *.numbers
 // or *.key directory holding its archive or a preview. The MIME database
 // types every directory as one, so a bundle is known by its name and
 // what it holds.
-func Bundle(path string) bool {
+func bundle(path string) bool {
 	marks := bundles[strings.ToLower(filepath.Ext(path))]
 	return slices.ContainsFunc(marks, func(mark string) bool {
 		st, err := os.Stat(filepath.Join(path, filepath.FromSlash(mark)))
@@ -352,6 +353,27 @@ func Bundle(path string) bool {
 // webTypes are the web pages the helper reads too, for previews and
 // thumbnails, which a web browser opens rather than a document viewer.
 var webTypes = []string{"text/html", "application/xhtml+xml"}
+
+// untyped are the extensions of the files the helper reads that the
+// MIME database has no type for, typing them as no more than bytes:
+// Safari's web archives.
+var untyped = []string{".webarchive"}
+
+// ReadsFile reports whether the helper reads, and thumbnails, the file
+// at path of mimeType: one of a type Reads says, a package directory
+// that is a bundle the helper reads, or a file the MIME database cannot
+// type whose name says it is one the helper reads.
+func ReadsFile(db *mime.Database, path, mimeType string) bool {
+	switch {
+	case Reads(db, mimeType):
+		return true
+	case mimeType == mime.Directory:
+		return bundle(path)
+	case mimeType == mime.Unknown:
+		return slices.Contains(untyped, strings.ToLower(filepath.Ext(path)))
+	}
+	return false
+}
 
 // Reads reports whether the helper reads, and thumbnails, files of
 // mimeType: one of its types or a web page, or, as db's lineage says, a
