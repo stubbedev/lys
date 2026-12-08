@@ -2494,6 +2494,7 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/third_party/folio/html/ppttest",
+      "lib/third_party/folio/html/rtftest",
       "lib/third_party/folio/html/wordtest",
       "lib/third_party/folio/html/xlsbtest",
       "lib/third_party/folio/html/xlstest",
@@ -6209,11 +6210,13 @@
       "crypto/sha1",
       "encoding/base64",
       "encoding/binary",
+      "encoding/hex",
       "encoding/xml",
       "errors",
       "fmt",
       "golang.org/x/net/html",
       "golang.org/x/net/html/atom",
+      "golang.org/x/text/encoding/htmlindex",
       "image",
       "io",
       "maps",
@@ -6236,6 +6239,7 @@
       "lib/golden",
       "lib/metafile/metafiletest",
       "lib/third_party/folio/html/ppttest",
+      "lib/third_party/folio/html/rtftest",
       "lib/third_party/folio/html/wordtest",
       "lib/third_party/folio/html/xlsbtest",
       "lib/third_party/folio/html/xlstest"
@@ -6262,6 +6266,12 @@
       "encoding/binary",
       "slices",
       "unicode/utf16"
+    ]
+  },
+  "lib/third_party/folio/html/rtftest": {
+    "external": [
+      "encoding/hex",
+      "strings"
     ]
   },
   "lib/third_party/folio/html/wordtest": {

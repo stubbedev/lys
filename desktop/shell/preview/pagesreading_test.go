@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/metafile/metafiletest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/ppttest"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/rtftest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/wordtest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/xlsbtest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/xlstest"
@@ -401,6 +402,35 @@ func TestAPowerPointBinaryPresentationShowsItsSlides(t *testing.T) {
 	}
 	if found := first.text.Find("Quarterly Review"); len(found) != 1 {
 		t.Errorf("the first slide's text finds %d of its title, want one", len(found))
+	}
+}
+
+// An RTF document, which is text to the MIME database, shows as its
+// pages rather than its source: its text read, its hyperlink leading
+// out.
+func TestAnRTFDocumentShowsAsPages(t *testing.T) {
+	doc := rtftest.Sample(pngData(t, image.NewGray(image.Rect(0, 0, 4, 4))))
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "notes.rtf"), []byte(doc)))
+	p := f.v.pages
+	if f.v.Renderer() != Document || p.doc.info.Layout != dochelper.Paged || p.Pages() != 1 {
+		t.Fatalf("the RTF shows as %v, %d pages as %d, want one page", f.v.Renderer(), p.Pages(), p.doc.info.Layout)
+	}
+	first, ok := p.read[0]
+	if !ok {
+		t.Fatal("the page drew without its text")
+	}
+	if found := first.text.Find("A Heading"); len(found) != 1 {
+		t.Errorf("the page's text finds %d of its heading, want one", len(found))
+	}
+	if found := first.text.Find(`\rtf1`); len(found) != 0 {
+		t.Error("the page reads the RTF source")
+	}
+	out := false
+	for _, l := range first.links {
+		out = out || l.URI == "https://example.com/"
+	}
+	if !out {
+		t.Errorf("the page leads %+v, want out to its hyperlink", first.links)
 	}
 }
 

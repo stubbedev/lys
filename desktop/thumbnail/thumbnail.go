@@ -353,11 +353,11 @@ type made struct {
 	held imagedecode.Decoded
 }
 
-// Makes reports whether lys makes thumbnails of the file at path of
-// mimeType, by the system's MIME database: a raster image, a document
-// lys-docthumb draws, a video.
-func Makes(path, mimeType string) bool {
-	return isRaster(path) || dochelper.Reads(mime.System(), mimeType) || isVideo(mimeType)
+// Makes reports whether th makes thumbnails of the file at path of
+// mimeType: a raster image, a document lys-docthumb draws (a type of its
+// or a subtype, by th's MIME database), a video.
+func (th *Thumbnailer) Makes(path, mimeType string) bool {
+	return isRaster(path) || dochelper.Reads(th.core.mime, mimeType) || isVideo(mimeType)
 }
 
 // make makes the file's thumbnail at size with lys's own decoders: a

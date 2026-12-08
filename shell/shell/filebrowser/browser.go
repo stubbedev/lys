@@ -1442,7 +1442,7 @@ func (c *Browser) entryIcon(e Entry, px int, set func(widget.Widget)) widget.Wid
 			return th.Square(ctx, e.Path, mimeType, px)
 		})
 	}
-	if c.d.Copies == nil || e.Size > remoteThumbMax || !thumbnail.Makes(e.Path, mimeType) {
+	if c.d.Copies == nil || e.Size > remoteThumbMax || !c.thumbnailer.Makes(e.Path, mimeType) {
 		return widget.NewThemeIcon(c.d.MIME.FileIcon(mimeType), px)
 	}
 	r := thumbnail.Remote{URI: vfs.URI(e.Path), Modified: e.Modified, Size: e.Size, Fetch: func(ctx context.Context) (string, error) {

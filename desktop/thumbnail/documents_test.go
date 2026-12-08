@@ -67,8 +67,9 @@ func TestDocumentsAreThumbnailedByTheHelper(t *testing.T) {
 
 // A subtype of a document type, as the MIME database's lineage says (a
 // macro-enabled Word document, a binary workbook, a Word 97 template),
-// is thumbnailed by lys-docthumb as its base type is; a type that is a
-// subtype of no document's is not, ErrNoDecoder.
+// is thumbnailed by lys-docthumb as its base type is, and the
+// thumbnailer says it makes it; a type that is a subtype of no
+// document's is not, ErrNoDecoder, nor said to be.
 func TestDocumentSubtypesAreThumbnailedByTheHelper(t *testing.T) {
 	dir := t.TempDir()
 	subclasses := "application/vnd.ms-word.document.macroEnabled.12 application/vnd.openxmlformats-officedocument.wordprocessingml.document\n" +
@@ -98,6 +99,9 @@ func TestDocumentSubtypesAreThumbnailedByTheHelper(t *testing.T) {
 	th := New(Config{DocumentHelper: thumbnailtest.Helper(t, thumbnailtest.Page), MIME: db})
 	if _, err := square(t, th, document(t, "thing.zz"), "application/x-not-a-document", 64); !errors.Is(err, ErrNoDecoder) {
 		t.Errorf("a subtype of no document's thumbnails with %v, want ErrNoDecoder", err)
+	}
+	if !th.Makes("letter.docm", "application/vnd.ms-word.document.macroEnabled.12") || th.Makes("thing.zz", "application/x-not-a-document") {
+		t.Error("the thumbnailer says it makes the subtype of no document's thumbnails, or not the macro-enabled document's")
 	}
 }
 

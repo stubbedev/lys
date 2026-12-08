@@ -602,3 +602,15 @@ SpreadsheetML parts the .xlsx reader lays out, held in memory over the
 archive under the binary parts' own names, its themes, drawings,
 pictures, core properties and relationships read as they are. The .xls
 and .xlsb readers write their worksheets through one `gridSheet`.
+
+### RTF documents
+
+`html/rtf.go`, `html/html.go`: a file opening `{\rtf` is an RTF
+document (`openRTF`, `KindRTF`): its groups' destinations (font and
+colour tables, information, fields, pictures, footnotes, headers and
+footers, bookmarks; `\*` destinations it does not know skipped) are
+read into a document of paragraphs and runs in their properties, text
+decoded in its fonts' code pages (`golang.org/x/text`'s HTML encoding
+index) or as `\u` Unicode, tables from their row definitions, fields'
+results with hyperlinks, PNG, JPEG, EMF, WMF and DIB pictures, footnotes
+at the foot of their page and headers and footers as running matter.

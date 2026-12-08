@@ -290,6 +290,7 @@ var types = []string{
 	"application/x-fictionbook+xml",
 	"application/vnd.ms-htmlhelp",
 	"application/msword",
+	"application/rtf",
 	"application/vnd.ms-excel",
 	"application/vnd.ms-powerpoint",
 	"image/wmf",
