@@ -346,6 +346,7 @@ func (l *layout) flow(b *box, x, avail float32) {
 	if v, ok := definiteHeight(s.MinHeight, savedCB); ok {
 		h = max(h, v)
 	}
+	b.stretch = max(h-content, 0)
 	if h > content {
 		l.apply()
 		l.spans = append(l.spans, lineSpan{top: top + content, bottom: top + h, force: l.next})

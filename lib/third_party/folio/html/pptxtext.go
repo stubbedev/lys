@@ -630,32 +630,7 @@ func (c *pptx) textBox(b *strings.Builder, part string, sp *xnode, k pptxCascade
 	if strings.TrimSpace(stripTags(text.String())) == "" {
 		return
 	}
-	inset := func(name string, def float64) float64 {
-		if v, err := strconv.ParseFloat(k.bodyAt(name), 64); err == nil {
-			return float64(v / emuPerPixel)
-		}
-		return float64(def / emuPerPixel)
-	}
-	l, tp, r, bt := inset("lIns", 91440), inset("tIns", 45720), inset("rIns", 91440), inset("bIns", 45720)
-	valign := "top"
-	switch k.bodyAt("anchor") {
-	case "ctr":
-		valign = "middle"
-	case "b":
-		valign = "bottom"
-	}
-	var cell []string
-	cell = append(cell, fmt.Sprintf("vertical-align:%s;padding:%spx %spx %spx %spx;height:%spx;width:%spx", valign,
-		px(round2(tp)), px(round2(r)), px(round2(bt)), px(round2(l)), px(round2(math.Max(f.h-tp-bt, 0))), px(round2(math.Max(f.w-l-r, 0)))))
-	switch k.bodyAt("vert") {
-	case "vert", "eaVert", "wordArtVert":
-		cell = append(cell, "writing-mode:vertical-rl")
-	case "vert270":
-		cell = append(cell, "writing-mode:vertical-rl;text-orientation:sideways")
-	}
-	if k.bodyAt("wrap") == "none" {
-		cell = append(cell, "white-space:nowrap")
-	}
+	cell := textCell(k.bodyAt, f.w, f.h)
 	if col, _ := c.th.drawingColor(sp.child("style").child("fontRef")); col != "" {
 		cell = append(cell, "color:"+col)
 	}
@@ -665,4 +640,36 @@ func (c *pptx) textBox(b *strings.Builder, part string, sp *xnode, k pptxCascade
 	}
 	fmt.Fprintf(b, `<div class="shape" style="left:%spx;top:%spx;width:%spx;height:%spx"><table class="text"><tr><td style="%s">%s</td></tr></table></div>`,
 		px(round2(f.x)), px(round2(f.y)), px(round2(f.w)), px(round2(f.h)), esc(strings.Join(cell, ";")), inner)
+}
+
+// textCell is the style of the table cell a w by h shape's text is laid
+// out in, by its body properties, which at reads: inset, anchored and
+// turned as they say, wrapped unless they say not to.
+func textCell(at func(string) string, w, h float64) []string {
+	inset := func(name string, def float64) float64 {
+		if v, err := strconv.ParseFloat(at(name), 64); err == nil {
+			return float64(v / emuPerPixel)
+		}
+		return float64(def / emuPerPixel)
+	}
+	l, tp, r, bt := inset("lIns", 91440), inset("tIns", 45720), inset("rIns", 91440), inset("bIns", 45720)
+	valign := "top"
+	switch at("anchor") {
+	case "ctr":
+		valign = "middle"
+	case "b":
+		valign = "bottom"
+	}
+	cell := []string{fmt.Sprintf("vertical-align:%s;padding:%spx %spx %spx %spx;height:%spx;width:%spx", valign,
+		px(round2(tp)), px(round2(r)), px(round2(bt)), px(round2(l)), px(round2(math.Max(h-tp-bt, 0))), px(round2(math.Max(w-l-r, 0))))}
+	switch at("vert") {
+	case "vert", "eaVert", "wordArtVert":
+		cell = append(cell, "writing-mode:vertical-rl")
+	case "vert270":
+		cell = append(cell, "writing-mode:vertical-rl;text-orientation:sideways")
+	}
+	if at("wrap") == "none" {
+		cell = append(cell, "white-space:nowrap")
+	}
+	return cell
 }

@@ -162,8 +162,8 @@ func TestAWordDocumentsAnchoredPicturesLieWhereAnchored(t *testing.T) {
 			}
 		}
 	}
-	if yx != 48+240 || yy < greenY+48+24 || float32(yy) > below+24 {
-		t.Errorf("the picture over its paragraph is at %d, %d, want 240 pixels into the column and 24 below its paragraph's top", yx, yy)
+	if yx != 48+240 || yy != greenY+48+24 {
+		t.Errorf("the picture over its paragraph is at %d, %d, want 240 pixels into the column and 24 below its paragraph's top, which the green picture ends at %d", yx, yy, greenY+48)
 	}
 	if c := at(first, 12, 12); c == cyan || c == blue {
 		t.Errorf("the first page's top left corner is %v, want neither the hidden picture nor the second page's", c)

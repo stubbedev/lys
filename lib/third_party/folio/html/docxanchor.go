@@ -5,9 +5,9 @@ import (
 	"strings"
 )
 
-// pinPrefix starts the id of the element marking where a pinned drawing
-// is anchored in the text; a Word bookmark's name cannot hold its '-'.
-const pinPrefix = "lys-pin-"
+// pinPrefix starts the id of a paragraph drawings are pinned to; a
+// Word bookmark's name cannot hold its '-'.
+const pinPrefix = "lys-para-"
 
 // sectionProps are the properties of the sections of a body, in order:
 // those the paragraphs that break a section carry, then the body's own.
@@ -101,7 +101,7 @@ func (a anchorArea) place(pos *xnode, size float64) float64 {
 	for _, k := range pos.children() {
 		switch k.name {
 		case "posOffset":
-			return a.start + signedEMU(k.text)
+			return a.start + emuSigned(strings.TrimSpace(k.text))
 		case "pctPosHOffset", "pctPosVOffset":
 			if n, err := strconv.ParseFloat(strings.TrimSpace(k.text), 64); err == nil {
 				return a.start + float64(float64(float64(a.end-a.start)*n)/100000)
@@ -119,22 +119,16 @@ func (a anchorArea) place(pos *xnode, size float64) float64 {
 	return a.start
 }
 
-// signedEMU is a length in EMU as CSS pixels, negative ones too.
-func signedEMU(v string) float64 {
-	n, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-	if err != nil {
-		return 0
-	}
-	return round2(float64(n / emuPerPixel))
-}
-
 // anchored writes a drawing anchored to its paragraph rather than set
 // in its line, where its anchor places it on the page of the section
 // being written, the text going round it as it wraps: beside it a float
 // moved to its place across the column, above and below it a block;
-// not at all, a drawing placed absolutely, against its paragraph where
-// the anchor is relative to the paragraph or line and in a header or
-// footer, else pinned to the page its paragraph lands on.
+// not at all, a drawing pinned to the page its paragraph lands on, where
+// it places it on the page or against the paragraph. A header's or
+// footer's is pinned to every page that shows it, or placed absolutely
+// against its paragraph, which it is not cut from by a page's end. A
+// drawing holding a text box is written before its paragraph, so one
+// placed against its paragraph there is placed in a box of no height.
 func (c *docx) anchored(a *xnode) string {
 	if attrOn(a.child("docPr").at("hidden")) {
 		return ""
@@ -161,30 +155,35 @@ func (c *docx) anchored(a *xnode) string {
 		if va.relative {
 			margin[0] = max(y, 0)
 		}
-		return c.picture(a, "float:"+side+";margin:"+px(margin[0])+"px "+px(margin[1])+"px "+px(margin[2])+"px "+px(margin[3])+"px")
+		return c.drawn(a, "float:"+side+";margin:"+px(margin[0])+"px "+px(margin[1])+"px "+px(margin[2])+"px "+px(margin[3])+"px")
 	case wrapTopBottom:
 		above := dist("distT")
 		if va.relative {
 			above = max(y, 0)
 		}
-		return c.picture(a, "display:block;margin:"+px(above)+"px 0 "+px(dist("distB"))+"px "+px(max(col, 0))+"px")
+		return c.drawn(a, "display:block;margin:"+px(above)+"px 0 "+px(dist("distB"))+"px "+px(max(col, 0))+"px")
 	}
-	if va.relative {
-		return c.picture(a, "position:absolute;left:"+px(col)+"px;top:"+px(y)+"px")
-	}
-	p := pin{markup: c.pinMarkup(a, col, y-float64(top)), behind: attrOn(a.at("behindDoc"))}
-	if c.running {
-		c.pins = append(c.pins, p)
+	behind := attrOn(a.at("behindDoc"))
+	switch {
+	case va.relative && c.running:
+		placed := c.drawn(a, "position:absolute;left:"+px(col)+"px;top:"+px(y)+"px")
+		if hasTextBox(a) {
+			return `<div style="position:relative;height:0">` + placed + `</div>`
+		}
+		return placed
+	case c.running:
+		c.pins = append(c.pins, pin{markup: c.pinMarkup(a, col, y-float64(top)), behind: behind})
+		return ""
+	case va.relative:
+		c.pins = append(c.pins, pin{fragment: c.paraID, markup: c.pinMarkup(a, col, y), behind: behind, follow: true})
 		return ""
 	}
-	c.pinned++
-	p.fragment = pinPrefix + strconv.Itoa(c.pinned)
-	c.pins = append(c.pins, p)
-	return `<span id="` + p.fragment + `"></span>`
+	c.pins = append(c.pins, pin{fragment: c.paraID, markup: c.pinMarkup(a, col, y-float64(top)), behind: behind})
+	return ""
 }
 
 // pinMarkup is the markup of a part holding a drawing alone, placed at
 // x, y from the top left corner of the page's column.
 func (c *docx) pinMarkup(a *xnode, x, y float64) string {
-	return c.head() + c.picture(a, "position:absolute;left:"+px(x)+"px;top:"+px(y)+"px") + "</body></html>"
+	return c.head() + c.drawn(a, "position:absolute;left:"+px(x)+"px;top:"+px(y)+"px") + "</body></html>"
 }

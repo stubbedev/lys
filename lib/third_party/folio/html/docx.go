@@ -2,6 +2,8 @@ package html
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -35,8 +37,10 @@ type docx struct {
 	styles map[string]docxStyle
 	// nums maps a numbering identifier onto the levels of the list it names.
 	nums map[string][]docxLevel
-	// dpPr and drPr are the properties every element starts from.
-	dpPr, drPr *xnode
+	// dpPr and drPr are the properties every element starts from, and
+	// defaultStyle the style of a paragraph that names none.
+	dpPr, drPr   *xnode
+	defaultStyle string
 
 	body  *strings.Builder
 	sheet strings.Builder
@@ -48,10 +52,11 @@ type docx struct {
 	notes map[string]*xnode
 	// inNote guards against a self-referencing note.
 	inNote bool
-	// charts are the charts the body draws, by the path it names them
-	// by, and theme the document's theme they are coloured by.
-	charts map[string][]byte
-	theme  ooxmlTheme
+	// drawings are the charts and shapes the body draws, as SVG by the
+	// path it names them by, and theme the document's theme they are
+	// coloured by.
+	drawings map[string][]byte
+	theme    ooxmlTheme
 	// part is the part being written (the document, a header, a
 	// footer), whose relationships its links and pictures name, and
 	// running whether it is a header or footer, which numbers its pages.
@@ -69,11 +74,14 @@ type docx struct {
 	evenOdd   bool
 	// sectProps are the properties of the body's sections, in order;
 	// page the page of the section being written, pins the drawings its
-	// part pins to its pages, and pinned how many the document pinned.
+	// part pins to its pages, pinned how many paragraphs the document
+	// pinned drawings to, and paraID the id of the paragraph being
+	// written that drawings are pinned to.
 	sectProps []*xnode
 	page      LayoutOptions
 	pins      []pin
 	pinned    int
+	paraID    string
 }
 
 // docxSection is one section of a document's body: the part it is
@@ -90,7 +98,8 @@ func openDOCX(o *ooxml) (*Document, error) {
 		return nil, err
 	}
 	c := &docx{o: o, styles: map[string]docxStyle{}, nums: map[string][]docxLevel{},
-		media: map[string]string{}, part: "word/document.xml", body: &strings.Builder{}}
+		media: map[string]string{}, part: "word/document.xml", body: &strings.Builder{}, drawings: map[string][]byte{}}
+	c.theme = o.readTheme(o.themePart("word/document.xml"))
 	c.readStyles()
 	c.readNumbering()
 	c.readNotes()
@@ -99,9 +108,10 @@ func openDOCX(o *ooxml) (*Document, error) {
 	if body == nil {
 		return nil, fmt.Errorf("%w: the document has no body", ErrInvalid)
 	}
-	c.sheet.WriteString("body{margin:0}\ntable{border-collapse:collapse}\n" +
+	c.sheet.WriteString("body{margin:0}\n" + docxParagraphs + "{margin:0;font-size:1em;font-weight:normal}\nul,ol{margin-top:0;margin-bottom:0}\ntable{border-collapse:collapse}\n" +
 		"td,th{border:1px solid #999;padding:2px 4px;vertical-align:top}\n" +
-		"a.ref{color:inherit;text-decoration:none}\n")
+		"a.ref{color:inherit;text-decoration:none}\n" +
+		"table.text-box{border-collapse:collapse}\ntable.text-box td{border:none}\n")
 	c.writeStyles()
 	c.evenOdd = c.evenAndOddHeaders()
 	c.bookmarks = scanBookmarks(body)
@@ -137,7 +147,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 		if p == docxSheet {
 			return sheet, nil
 		}
-		if b, ok := c.charts[p]; ok {
+		if b, ok := c.drawings[p]; ok {
 			return b, nil
 		}
 		if _, ok := c.media[p]; ok {
@@ -234,6 +244,9 @@ func (c *docx) readStyles() {
 		}
 		v := docxStyle{kind: s.at("type"), pPr: s.child("pPr"), rPr: s.child("rPr")}
 		v.base, _ = s.val("basedOn")
+		if v.kind == "paragraph" && attrOn(s.at("default")) {
+			c.defaultStyle = id
+		}
 		v.name, _ = s.val("name")
 		v.outline = -1
 		if p := v.pPr; p != nil {
@@ -310,19 +323,41 @@ func (c *docx) readNumbering() {
 
 // writeStyles turns the document's styles into the classes the markup names.
 func (c *docx) writeStyles() {
-	if c.dpPr != nil || c.drPr != nil {
-		if v := c.rules(c.dpPr, c.drPr); v != "" {
-			fmt.Fprintf(&c.sheet, "body{%s}\n", v)
+	if v := c.rules(nil, c.drPr); v != "" {
+		fmt.Fprintf(&c.sheet, "body{%s}\n", v)
+	}
+	if v := c.rules(c.dpPr, nil); v != "" {
+		fmt.Fprintf(&c.sheet, "%s{%s}\n", docxParagraphs, v)
+	}
+	for _, id := range slices.Sorted(maps.Keys(c.styles)) {
+		switch c.styles[id].kind {
+		case "paragraph", "character", "table":
+			if v := c.styleRules(id); v != "" {
+				fmt.Fprintf(&c.sheet, ".%s{%s}\n", cssClass(id), v)
+			}
 		}
 	}
-	for id, s := range c.styles {
-		if s.kind != "paragraph" && s.kind != "character" && s.kind != "table" {
-			continue
+}
+
+// docxParagraphs are the elements a Word paragraph is written as.
+const docxParagraphs = "p,li,h1,h2,h3,h4,h5,h6"
+
+// styleRules is the CSS a style comes to with the styles it is based
+// on, a style's own properties after those of its base.
+func (c *docx) styleRules(id string) string {
+	var chain []string
+	for i, s := 0, id; s != "" && i < ooxmlMaxDepth; i++ {
+		v, ok := c.styles[s]
+		if !ok {
+			break
 		}
-		if v := c.rules(s.pPr, s.rPr); v != "" {
-			fmt.Fprintf(&c.sheet, ".%s{%s}\n", cssClass(id), v)
+		if r := c.rules(v.pPr, v.rPr); r != "" {
+			chain = append(chain, r)
 		}
+		s = v.base
 	}
+	slices.Reverse(chain)
+	return strings.Join(chain, ";")
 }
 
 // rules is the CSS one pair of paragraph and run properties comes to.
@@ -494,8 +529,21 @@ func (c *docx) cellStyle(pr *xnode) string {
 
 // para writes one paragraph, opening and closing the lists it belongs to.
 func (c *docx) para(n *xnode, depth int) {
+	outerID := c.paraID
+	defer func() { c.paraID = outerID }()
+	c.paraID = ""
+	if !c.running && findChild(n, "anchor", 0) != nil {
+		c.pinned++
+		c.paraID = pinPrefix + strconv.Itoa(c.pinned)
+	}
+	for _, d := range textBoxes(n, 0) {
+		c.body.WriteString(c.textBoxDrawing(d))
+	}
 	pPr := n.child("pPr")
-	style, _ := pPr.val("pStyle")
+	style, ok := pPr.val("pStyle")
+	if !ok {
+		style = c.defaultStyle
+	}
 	level, list := c.listOf(pPr)
 	tag := c.tagOf(style)
 	if list {
@@ -514,6 +562,9 @@ func (c *docx) para(n *xnode, depth int) {
 	}
 	if rules != "" {
 		open += ` style="` + rules + `"`
+	}
+	if c.paraID != "" {
+		open += ` id="` + c.paraID + `"`
 	}
 	open += ">"
 	outer := c.paragraph
@@ -739,6 +790,7 @@ func (c *docx) run(r *xnode) {
 		body.Reset()
 	}
 	for _, k := range r.kids {
+		k = chosen(k)
 		switch k.name {
 		case "fldChar":
 			flush()
@@ -778,11 +830,13 @@ func (c *docx) run(r *xnode) {
 			body.WriteString(symbol(k.at("char")))
 		case "lastRenderedPageBreak":
 		case "drawing":
-			if a := k.child("anchor"); a != nil {
-				body.WriteString(c.anchored(a))
-				continue
+			switch {
+			case hasTextBox(k):
+			case k.child("anchor") != nil:
+				body.WriteString(c.anchored(k.child("anchor")))
+			default:
+				body.WriteString(c.drawn(k, ""))
 			}
-			body.WriteString(c.picture(k, ""))
 		case "pict", "object":
 			body.WriteString(c.picture(k, ""))
 		case "footnoteReference":
@@ -877,36 +931,24 @@ func (c *docx) picture(n *xnode, style string) string {
 	if ch := findChart(n, 0); ch != nil {
 		return c.chart(n, ch, style)
 	}
-	if style != "" {
-		style = ` style="` + style + `"`
-	}
 	id := findRel(n, 0)
 	path := c.o.target(c.part, id)
 	if path == "" || !c.o.has(path) {
 		return ""
 	}
 	c.media[path] = chmType(path)
-	return `<img src="` + esc(path) + `"` + extent(n, 0) + style + "/>"
+	return `<img src="` + esc(path) + `"` + extent(n, 0) + styleAttr(style) + "/>"
 }
 
 // chart writes the chart a drawing holds at the size it declares.
 func (c *docx) chart(n, ch *xnode, style string) string {
 	ext := findChild(n, "extent", 0)
 	w, h := emu(ext.at("cx")), emu(ext.at("cy"))
-	if c.charts == nil {
-		c.charts = map[string][]byte{}
-		c.theme = c.o.readTheme(c.o.themePart("word/document.xml"))
-	}
 	svg, ok := c.o.chartPart(c.part, ch, c.theme, int(w), int(h))
 	if !ok {
 		return ""
 	}
-	name := "chart" + strconv.Itoa(len(c.charts)+1) + ".svg"
-	c.charts[name] = svg
-	if style != "" {
-		style = ` style="` + style + `"`
-	}
-	return `<img src="` + name + `" width="` + px(w) + `" height="` + px(h) + `"` + style + `/>`
+	return `<img src="` + c.drawing("chart", svg) + `" width="` + px(w) + `" height="` + px(h) + `"` + styleAttr(style) + `/>`
 }
 
 // findChart is the chart element (c:chart, cx:chart) nested in a

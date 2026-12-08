@@ -146,6 +146,7 @@ func (l *layout) table(b *box, x, avail float32) {
 			if c.rows == 1 {
 				h = max(h, c.content)
 			}
+			c.content -= c.box.stretch
 		}
 		if want := rows[r].style.Height; !want.Auto() {
 			h = max(h, want.Resolve(0))

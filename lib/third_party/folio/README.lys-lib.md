@@ -321,3 +321,24 @@ drawn. Headers, footers and pins are one list of laid out matter per
 page (`Page.matter`), drawn, read and linked in their layers. `round2`
 rounds negative lengths to the nearest hundredth, as it does positive
 ones, not towards zero.
+
+### Word shapes and text boxes, styles that cascade, cells that centre
+
+`html/docxshape.go`, `html/docx.go`, `html/docxanchor.go`,
+`html/docxfield.go`, `html/running.go`, `html/pptxtext.go`,
+`html/layout.go`, `html/box.go`, `html/table.go`: a Word shape
+(`wps:wsp`) draws its geometry as a slide's shape does, and lays out the
+paragraphs of its text box in it as its body properties say
+(`textCell`, shared with slides); a markup compatibility choice in a
+run takes its first branch, so a shape is not lost to, nor doubled by,
+its VML fallback. A paragraph cannot hold a text box's paragraphs, so a
+drawing holding one goes before its paragraph. Drawings placed against
+the page or against their paragraph with no wrapping are pinned to the
+page their paragraph (given an id) lands on, so a page's end does not
+cut them from it. A Word paragraph starts without the margins HTML
+gives one and without a heading's size and weight, takes the document's
+default paragraph properties and its default paragraph style when it
+names none, and a style takes the properties of the styles it is based
+on; the sheet lists the styles in order. A table cell's vertical
+alignment centres its content, not the height it is given
+(`box.stretch`), so a slide's centred text box centres.

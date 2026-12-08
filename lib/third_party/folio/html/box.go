@@ -37,8 +37,9 @@ type box struct {
 	// natural is the width a table came out at; markerFace draws the marker.
 	natural    float32
 	markerFace face
-	// reach is the bottom of the subtree, past h when something in it is out of flow.
-	reach float32
+	// reach is the bottom of the subtree, past h when something in it is out of flow,
+	// and stretch how far a height of its own stretches the box past its content.
+	reach, stretch float32
 	// collapsed is a collapsed-border table's grid, edges its segments, and inset the border widths a cell lays out with.
 	collapsed   *grid
 	edges       []edgeLine

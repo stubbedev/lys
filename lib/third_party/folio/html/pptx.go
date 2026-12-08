@@ -505,6 +505,7 @@ func (c *pptx) frame(sp *xnode) pptxFrame {
 	return f
 }
 
+// emuSigned is a length in EMU as CSS pixels, negative ones too.
 func emuSigned(v string) float64 {
 	n, err := strconv.ParseFloat(v, 64)
 	if err != nil {

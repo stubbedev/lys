@@ -172,8 +172,8 @@ func (c *docx) runningMatter(sect *xnode, prev *runningMatter, pins []pin) *runn
 	if n, err := strconv.Atoi(sect.child("pgNumType").at("start")); err == nil && n > 0 {
 		m.startAt = n
 	}
-	body, part, page := c.body, c.part, c.page
-	c.page = sectionPage(c.pageBox(sect))
+	part, page := c.part, c.page
+	c.page, c.running = sectionPage(c.pageBox(sect)), true
 	for _, ref := range sect.children() {
 		set := m.header
 		switch ref.name {
@@ -192,14 +192,16 @@ func (c *docx) runningMatter(sect *xnode, prev *runningMatter, pins []pin) *runn
 		if kind == "" {
 			kind = "default"
 		}
-		c.body, c.part, c.running, c.fields, c.pins = &strings.Builder{}, path, true, nil, nil
-		c.body.WriteString(c.head())
-		c.block(root, 0)
-		c.closeLists(0)
-		c.body.WriteString("</body></html>")
-		set[kind] = runningPart{markup: c.body.String(), pins: c.pins}
+		c.part, c.pins = path, nil
+		markup := c.capture(func() {
+			c.body.WriteString(c.head())
+			c.block(root, 0)
+			c.closeLists(0)
+			c.body.WriteString("</body></html>")
+		})
+		set[kind] = runningPart{markup: markup, pins: c.pins}
 	}
-	c.body, c.part, c.running, c.fields, c.pins, c.page = body, part, false, nil, nil, page
+	c.part, c.running, c.pins, c.page = part, false, nil, page
 	if len(m.header) == 0 && len(m.footer) == 0 && len(m.pins) == 0 {
 		return nil
 	}

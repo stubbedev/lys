@@ -100,12 +100,13 @@ type runningPart struct {
 
 // pin is a drawing placed on the page rather than in the text: markup
 // laid out across the page's column, its drawing absolutely placed
-// against the column's top left corner. fragment is the element of the
-// part whose page the pin is drawn on, "" for one of a header or
+// against the column's top left corner, or, to follow, against where
+// the element fragment begins on the page. fragment is the element of
+// the part whose page the pin is drawn on, "" for one of a header or
 // footer, drawn with it; behind draws it under the page's text.
 type pin struct {
 	fragment, markup string
-	behind           bool
+	behind, follow   bool
 }
 
 // pick is the header or footer of the kind of a set; a first or even
@@ -158,13 +159,19 @@ func (m *runningMatter) placed(p *Page, o LayoutOptions) []placedMatter {
 		out = append(out, placedMatter{root: root, at: raster.Matrix{A: pxPerPoint, D: pxPerPoint, E: column.E, F: float32(m.headerAt * pxPerPoint)}, layer: layerHeader})
 	}
 	for _, pn := range slices.Concat(header.pins, footer.pins, m.pinned(p)) {
-		if root := m.laidPart(p.doc, pn.markup, o); root != nil {
-			layer := layerFront
-			if pn.behind {
-				layer = layerBehind
-			}
-			out = append(out, placedMatter{root: root, at: column, layer: layer})
+		root := m.laidPart(p.doc, pn.markup, o)
+		if root == nil {
+			continue
 		}
+		layer := layerFront
+		if pn.behind {
+			layer = layerBehind
+		}
+		at := column
+		if pn.follow {
+			at.F += float32((p.part.anchors[pn.fragment] - p.top) * pxPerPoint)
+		}
+		out = append(out, placedMatter{root: root, at: at, layer: layer})
 	}
 	if root := m.laidPart(p.doc, fill.Replace(footer.markup), o); root != nil {
 		y := o.Height - m.footerAt - root.h
