@@ -303,3 +303,21 @@ none; `w:pgNumType start` restarts the count (`countPages`), and
 to the section's part it is in. Headers and footers read with the
 page's text (`Page.Text`, and `StructuredText` through `Run`) and their
 links are the page's (`Page.Links`), where they are drawn.
+
+### A Word document's anchored drawings lie where they are anchored
+
+`html/docxanchor.go`, `html/docx.go`, `html/docxfield.go`,
+`html/running.go`, `html/page.go`, `html/link.go`, `html/ooxml.go`: a
+drawing a `wp:anchor` places is positioned against the area its
+`positionH` and `positionV` name on its section's page (offset, share or
+alignment), as its wrapping says: beside the text (`wrapSquare`,
+`wrapTight`, `wrapThrough`) a float on the side of the column it lies
+on, above and below it (`wrapTopAndBottom`) a block, and not at all
+(`wrapNone`) placed absolutely: against its paragraph where its vertical
+position is the paragraph's or line's, else pinned to the page its
+paragraph lands on (`pin`), under the text for `behindDoc`; from a
+header or footer, on every page that shows it. A hidden drawing is not
+drawn. Headers, footers and pins are one list of laid out matter per
+page (`Page.matter`), drawn, read and linked in their layers. `round2`
+rounds negative lengths to the nearest hundredth, as it does positive
+ones, not towards zero.

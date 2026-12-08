@@ -53,10 +53,8 @@ func (p *Page) Links() []Link {
 	}
 	o := p.options()
 	out := boxLinks(nil, p, root, p.pageMatrix(o), p.top, p.bottom)
-	if rm := p.doc.running[p.part.path]; rm != nil {
-		for _, pl := range rm.placed(p, o) {
-			out = boxLinks(out, p, pl.root, pl.at, 0, pl.root.h+1)
-		}
+	for _, pl := range p.matter(o) {
+		out = boxLinks(out, p, pl.root, pl.at, -unbounded, unbounded)
 	}
 	return out
 }

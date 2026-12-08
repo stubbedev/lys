@@ -60,7 +60,7 @@ func openXLSX(o *ooxml) (*Document, error) {
 	}
 	c := &xlsx{o: o, epoch: time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC),
 		pages: map[string][]byte{}, paths: map[string]string{}, names: map[string]string{}}
-	if pr := root.child("workbookPr"); pr != nil && (pr.at("date1904") == "1" || pr.at("date1904") == "true") {
+	if pr := root.child("workbookPr"); pr != nil && attrOn(pr.at("date1904")) {
 		c.epoch = time.Date(1904, 1, 1, 0, 0, 0, 0, time.UTC)
 	}
 	c.theme = o.readTheme(o.themePart("xl/workbook.xml"))

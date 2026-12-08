@@ -199,8 +199,7 @@ type dmlTurn struct {
 func turnOf(spPr *xnode) dmlTurn {
 	x := spPr.child("xfrm")
 	rot, _ := strconv.ParseFloat(x.at("rot"), 64)
-	on := func(v string) bool { return v == "1" || v == "true" }
-	return dmlTurn{rot: float64(rot / 60000), flipH: on(x.at("flipH")), flipV: on(x.at("flipV"))}
+	return dmlTurn{rot: float64(rot / 60000), flipH: attrOn(x.at("flipH")), flipV: attrOn(x.at("flipV"))}
 }
 
 // bounds is the box a w by h shape turned so covers, about the same

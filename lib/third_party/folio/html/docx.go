@@ -67,6 +67,13 @@ type docx struct {
 	sections  []docxSection
 	bookmarks map[string]string
 	evenOdd   bool
+	// sectProps are the properties of the body's sections, in order;
+	// page the page of the section being written, pins the drawings its
+	// part pins to its pages, and pinned how many the document pinned.
+	sectProps []*xnode
+	page      LayoutOptions
+	pins      []pin
+	pinned    int
 }
 
 // docxSection is one section of a document's body: the part it is
@@ -74,6 +81,7 @@ type docx struct {
 type docxSection struct {
 	path, markup string
 	sect         *xnode
+	pins         []pin
 }
 
 func openDOCX(o *ooxml) (*Document, error) {
@@ -97,6 +105,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 	c.writeStyles()
 	c.evenOdd = c.evenAndOddHeaders()
 	c.bookmarks = scanBookmarks(body)
+	c.sectProps = sectionProps(body)
 	c.startPart()
 	c.block(body, 0)
 	c.endSection(body.child("sectPr"))
@@ -112,7 +121,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 			d.natural = box
 		}
 		d.sections[sect.path] = box
-		if m := c.runningMatter(sect.sect, prev); m != nil {
+		if m := c.runningMatter(sect.sect, prev, sect.pins); m != nil {
 			d.running[sect.path] = m
 			prev = m
 		}
@@ -499,8 +508,12 @@ func (c *docx) para(n *xnode, depth int) {
 	if style != "" {
 		open += ` class="` + cssClass(style) + `"`
 	}
-	if v := c.rules(pPr, nil); v != "" {
-		open += ` style="` + v + `"`
+	rules := c.rules(pPr, nil)
+	if findChild(n, "anchor", 0) != nil {
+		rules = strings.TrimPrefix(rules+";position:relative", ";")
+	}
+	if rules != "" {
+		open += ` style="` + rules + `"`
 	}
 	open += ">"
 	outer := c.paragraph
@@ -764,8 +777,14 @@ func (c *docx) run(r *xnode) {
 		case "sym":
 			body.WriteString(symbol(k.at("char")))
 		case "lastRenderedPageBreak":
-		case "drawing", "pict", "object":
-			body.WriteString(c.picture(k, 0))
+		case "drawing":
+			if a := k.child("anchor"); a != nil {
+				body.WriteString(c.anchored(a))
+				continue
+			}
+			body.WriteString(c.picture(k, ""))
+		case "pict", "object":
+			body.WriteString(c.picture(k, ""))
 		case "footnoteReference":
 			notes = append(notes, [2]string{"footnote", k.at("id")})
 		case "endnoteReference":
@@ -854,9 +873,12 @@ func symbol(code string) string {
 
 // picture writes the image a drawing holds, or the chart, at the size
 // it declares.
-func (c *docx) picture(n *xnode, depth int) string {
+func (c *docx) picture(n *xnode, style string) string {
 	if ch := findChart(n, 0); ch != nil {
-		return c.chart(n, ch)
+		return c.chart(n, ch, style)
+	}
+	if style != "" {
+		style = ` style="` + style + `"`
 	}
 	id := findRel(n, 0)
 	path := c.o.target(c.part, id)
@@ -864,11 +886,11 @@ func (c *docx) picture(n *xnode, depth int) string {
 		return ""
 	}
 	c.media[path] = chmType(path)
-	return `<img src="` + esc(path) + `"` + extent(n, 0) + "/>"
+	return `<img src="` + esc(path) + `"` + extent(n, 0) + style + "/>"
 }
 
 // chart writes the chart a drawing holds at the size it declares.
-func (c *docx) chart(n, ch *xnode) string {
+func (c *docx) chart(n, ch *xnode, style string) string {
 	ext := findChild(n, "extent", 0)
 	w, h := emu(ext.at("cx")), emu(ext.at("cy"))
 	if c.charts == nil {
@@ -881,7 +903,10 @@ func (c *docx) chart(n, ch *xnode) string {
 	}
 	name := "chart" + strconv.Itoa(len(c.charts)+1) + ".svg"
 	c.charts[name] = svg
-	return `<img src="` + name + `" width="` + px(w) + `" height="` + px(h) + `"/>`
+	if style != "" {
+		style = ` style="` + style + `"`
+	}
+	return `<img src="` + name + `" width="` + px(w) + `" height="` + px(h) + `"` + style + `/>`
 }
 
 // findChart is the chart element (c:chart, cx:chart) nested in a

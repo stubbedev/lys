@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -166,6 +167,9 @@ func (n *xnode) all(name string) []*xnode {
 }
 
 // on reports whether a toggle is set.
+// attrOn reports an XML boolean attribute set.
+func attrOn(v string) bool { return v == "1" || v == "true" }
+
 func (n *xnode) on(name string) bool {
 	v, ok := n.val(name)
 	if !ok {
@@ -367,7 +371,7 @@ func px(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
-func round2(v float64) float64 { return float64(float64(int64(float64(v*100)+0.5)) / 100) }
+func round2(v float64) float64 { return float64(math.Round(float64(v*100)) / 100) }
 
 // ooxmlColor converts a six hex digit colour, "" for auto.
 func ooxmlColor(v string) string {

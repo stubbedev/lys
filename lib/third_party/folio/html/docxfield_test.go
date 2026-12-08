@@ -63,10 +63,10 @@ func TestAWordDocumentsPagesCarryTheirHeadersAndFields(t *testing.T) {
 	if m == nil || !m.titlePg || m.headerAt != 24 || m.footerAt != 24 {
 		t.Fatalf("the running matter reads %+v", m)
 	}
-	if h := m.header["default"]; !strings.Contains(h, "Report, page "+pageToken) || !strings.Contains(h, pagesToken) || strings.Contains(h, ">1<") {
+	if h := m.header["default"].markup; !strings.Contains(h, "Report, page "+pageToken) || !strings.Contains(h, pagesToken) || strings.Contains(h, ">1<") {
 		t.Errorf("the header holds %q, want the page and page count tokens in place of the cached results", h)
 	}
-	if f := m.footer["default"]; !strings.Contains(f, pageToken) || strings.Contains(f, ">9<") {
+	if f := m.footer["default"].markup; !strings.Contains(f, pageToken) || strings.Contains(f, ">9<") {
 		t.Errorf("the footer holds %q, want the page token in place of the simple field's result", f)
 	}
 	if got := m.kind(0, 1) + " " + m.kind(1, 2) + " " + m.kind(2, 3); got != "first default default" {
@@ -116,6 +116,7 @@ func TestFieldInstructionsRead(t *testing.T) {
 func FuzzWordDocument(f *testing.F) {
 	f.Add(fieldDoc(&testing.T{}))
 	f.Add(sectionDoc(&testing.T{}, true))
+	f.Add(anchorDoc(&testing.T{}))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := Load(data)
 		if err != nil {

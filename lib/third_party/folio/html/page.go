@@ -424,6 +424,16 @@ func (p *Page) Number() int { return p.num }
 // Path is the part of the spine the page came out of.
 func (p *Page) Path() string { return p.part.path }
 
+// matter is page p's headers, footers and pinned drawings, laid out
+// with o and placed, nil for a page of a part with none.
+func (p *Page) matter(o LayoutOptions) []placedMatter {
+	m := p.doc.running[p.part.path]
+	if m == nil {
+		return nil
+	}
+	return m.placed(p, o)
+}
+
 // options are the layout options page p was laid out with: its part's,
 // which a section's page setup may give it.
 func (p *Page) options() LayoutOptions { return p.part.opt }
@@ -453,12 +463,12 @@ func (p *Page) DeviceBounds(dpi float64) raster.Rect {
 func (p *Page) Run(dev gfx.Device, ctm raster.Matrix) error {
 	o := p.options()
 	m := raster.Concat(p.pageMatrix(o), ctm)
+	placed := p.matter(o)
+	errs := drawMatter(placed, true, dev, ctm)
 	r := &painter{dev: dev, ctm: m, top: p.top, bottom: p.bottom, vertical: p.part.vertical}
 	r.walk(p.doc.rootOf(p.part))
-	errs := r.errs
-	if m := p.doc.running[p.part.path]; m != nil {
-		errs = append(errs, m.draw(p, dev, ctm, o)...)
-	}
+	errs = append(errs, r.errs...)
+	errs = append(errs, drawMatter(placed, false, dev, ctm)...)
 	return errors.Join(errs...)
 }
 
@@ -572,22 +582,19 @@ func (p *Page) Image() (*image.RGBA, error) {
 
 // Text returns what the page says, a line of the text for each line box.
 func (p *Page) Text() (string, error) {
-	var placed []placedMatter
-	if m := p.doc.running[p.part.path]; m != nil {
-		placed = m.placed(p, p.options())
-	}
+	placed := p.matter(p.options())
 	t := &textCollector{}
 	for _, pl := range placed {
-		if pl.header {
-			t.top, t.bottom = 0, pl.root.h+1
+		if pl.layer.before() {
+			t.top, t.bottom = -unbounded, unbounded
 			t.walk(pl.root)
 		}
 	}
 	t.top, t.bottom = p.top, p.bottom
 	t.walk(p.doc.rootOf(p.part))
 	for _, pl := range placed {
-		if !pl.header {
-			t.top, t.bottom = 0, pl.root.h+1
+		if !pl.layer.before() {
+			t.top, t.bottom = -unbounded, unbounded
 			t.walk(pl.root)
 		}
 	}

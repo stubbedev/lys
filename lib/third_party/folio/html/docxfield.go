@@ -159,8 +159,8 @@ func hasSwitch(args []string, sw string) bool {
 // name, each as the markup of a part styled as the body is; a kind the
 // section names none of it takes from the section before it (prev), as
 // Word carries headers on.
-func (c *docx) runningMatter(sect *xnode, prev *runningMatter) *runningMatter {
-	m := &runningMatter{path: docxBody, header: map[string]string{}, footer: map[string]string{}, evenOdd: c.evenOdd}
+func (c *docx) runningMatter(sect *xnode, prev *runningMatter, pins []pin) *runningMatter {
+	m := &runningMatter{path: docxBody, header: map[string]runningPart{}, footer: map[string]runningPart{}, evenOdd: c.evenOdd, pins: pins}
 	if prev != nil {
 		maps.Copy(m.header, prev.header)
 		maps.Copy(m.footer, prev.footer)
@@ -172,7 +172,8 @@ func (c *docx) runningMatter(sect *xnode, prev *runningMatter) *runningMatter {
 	if n, err := strconv.Atoi(sect.child("pgNumType").at("start")); err == nil && n > 0 {
 		m.startAt = n
 	}
-	body, part := c.body, c.part
+	body, part, page := c.body, c.part, c.page
+	c.page = sectionPage(c.pageBox(sect))
 	for _, ref := range sect.children() {
 		set := m.header
 		switch ref.name {
@@ -191,15 +192,15 @@ func (c *docx) runningMatter(sect *xnode, prev *runningMatter) *runningMatter {
 		if kind == "" {
 			kind = "default"
 		}
-		c.body, c.part, c.running, c.fields = &strings.Builder{}, path, true, nil
+		c.body, c.part, c.running, c.fields, c.pins = &strings.Builder{}, path, true, nil, nil
 		c.body.WriteString(c.head())
 		c.block(root, 0)
 		c.closeLists(0)
 		c.body.WriteString("</body></html>")
-		set[kind] = c.body.String()
+		set[kind] = runningPart{markup: c.body.String(), pins: c.pins}
 	}
-	c.body, c.part, c.running, c.fields = body, part, false, nil
-	if len(m.header) == 0 && len(m.footer) == 0 {
+	c.body, c.part, c.running, c.fields, c.pins, c.page = body, part, false, nil, nil, page
+	if len(m.header) == 0 && len(m.footer) == 0 && len(m.pins) == 0 {
 		return nil
 	}
 	return m
@@ -219,10 +220,13 @@ func sectionPath(i int) string {
 	return "document-" + strconv.Itoa(i+1) + ".xhtml"
 }
 
-// startPart starts the part of the next section of the body.
+// startPart starts the part of the next section of the body, on the
+// page that section sets up.
 func (c *docx) startPart() {
 	c.body = &strings.Builder{}
 	c.body.WriteString(c.head())
+	c.pins = nil
+	c.page = sectionPage(c.pageBox(c.sectProps[min(len(c.sections), len(c.sectProps)-1)]))
 }
 
 // endSection ends the part of the section the properties sect end.
@@ -230,7 +234,7 @@ func (c *docx) endSection(sect *xnode) {
 	c.closeLists(0)
 	c.closeFieldLinks()
 	c.body.WriteString("</body></html>")
-	c.sections = append(c.sections, docxSection{path: sectionPath(len(c.sections)), markup: c.body.String(), sect: sect})
+	c.sections = append(c.sections, docxSection{path: sectionPath(len(c.sections)), markup: c.body.String(), sect: sect, pins: c.pins})
 }
 
 // anchor is the address of a bookmark: the part of the section it is

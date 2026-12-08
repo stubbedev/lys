@@ -1,6 +1,8 @@
 package html
 
 import (
+	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,7 +59,9 @@ type runningMatter struct {
 	path string
 	// header and footer are the markup by kind: "default", "first",
 	// "even"; a kind not set takes the default.
-	header, footer map[string]string
+	header, footer map[string]runningPart
+	// pins are the drawings of the part's text pinned to its pages.
+	pins []pin
 	// headerAt and footerAt are how far the header lies below the page's
 	// top edge and the footer above its bottom edge, in CSS pixels.
 	headerAt, footerAt float32
@@ -87,58 +91,117 @@ func (m *runningMatter) kind(at, number int) string {
 	return "default"
 }
 
-// pick is the markup of the kind of a set; a first or even page whose
-// kind the set lacks shows nothing, as in Word.
-func pick(set map[string]string, kind string) string {
+// runningPart is a header or footer: its markup, and the drawings it
+// pins to the page.
+type runningPart struct {
+	markup string
+	pins   []pin
+}
+
+// pin is a drawing placed on the page rather than in the text: markup
+// laid out across the page's column, its drawing absolutely placed
+// against the column's top left corner. fragment is the element of the
+// part whose page the pin is drawn on, "" for one of a header or
+// footer, drawn with it; behind draws it under the page's text.
+type pin struct {
+	fragment, markup string
+	behind           bool
+}
+
+// pick is the header or footer of the kind of a set; a first or even
+// page whose kind the set lacks shows nothing, as in Word.
+func pick(set map[string]runningPart, kind string) runningPart {
 	if v, ok := set[kind]; ok || kind != "default" {
 		return v
 	}
 	return set["default"]
 }
 
-// placedMatter is a header or footer laid out for a page, the matrix
-// that places its column on the page, in points, and which it is.
+// matterLayer is where laid out matter draws against a page's text.
+type matterLayer uint8
+
+const (
+	layerHeader matterLayer = iota
+	layerBehind
+	layerFront
+	layerFooter
+)
+
+// before reports a layer drawn, and read, before the page's text.
+func (l matterLayer) before() bool { return l == layerHeader || l == layerBehind }
+
+// placedMatter is a header, a footer or a pinned drawing laid out for a
+// page, the matrix that places its column on the page, in points, and
+// its layer.
 type placedMatter struct {
-	root   *box
-	at     raster.Matrix
-	header bool
+	root  *box
+	at    raster.Matrix
+	layer matterLayer
 }
 
-// placed lays out page p's header and footer, the page's number and
-// the page count filled in, and places them at their distances from
-// the page's edges.
+// unbounded are the top and bottom of a window that shows all of a
+// box tree, for matter never cut into pages.
+const unbounded = float32(math.MaxFloat32)
+
+// placed lays out page p's header, footer and pinned drawings, the
+// page's number and the page count filled in, the header and footer at
+// their distances from the page's edges, in the order they are read.
 func (m *runningMatter) placed(p *Page, o LayoutOptions) []placedMatter {
 	c := p.count
 	kind := m.kind(c.at, c.number)
 	fill := strings.NewReplacer(pageToken, strconv.Itoa(c.number), pagesToken, strconv.Itoa(len(p.doc.pages)), sectionPagesToken, strconv.Itoa(c.of))
-	left, _, _, _ := o.box()
+	left, top, _, _ := o.box()
+	column := raster.Matrix{A: pxPerPoint, D: pxPerPoint, E: float32(left * pxPerPoint), F: float32(top * pxPerPoint)}
+	header, footer := pick(m.header, kind), pick(m.footer, kind)
 	var out []placedMatter
-	for _, part := range []struct {
-		markup string
-		header bool
-	}{{pick(m.header, kind), true}, {pick(m.footer, kind), false}} {
-		if part.markup == "" {
-			continue
+	if root := m.laidPart(p.doc, fill.Replace(header.markup), o); root != nil {
+		out = append(out, placedMatter{root: root, at: raster.Matrix{A: pxPerPoint, D: pxPerPoint, E: column.E, F: float32(m.headerAt * pxPerPoint)}, layer: layerHeader})
+	}
+	for _, pn := range slices.Concat(header.pins, footer.pins, m.pinned(p)) {
+		if root := m.laidPart(p.doc, pn.markup, o); root != nil {
+			layer := layerFront
+			if pn.behind {
+				layer = layerBehind
+			}
+			out = append(out, placedMatter{root: root, at: column, layer: layer})
 		}
-		root := m.laid(p.doc, fill.Replace(part.markup), o)
-		if root == nil {
-			continue
-		}
-		y := m.headerAt
-		if !part.header {
-			y = o.Height - m.footerAt - root.h
-		}
-		out = append(out, placedMatter{root: root, at: raster.Matrix{A: pxPerPoint, D: pxPerPoint, E: float32(left * pxPerPoint), F: float32(y * pxPerPoint)}, header: part.header})
+	}
+	if root := m.laidPart(p.doc, fill.Replace(footer.markup), o); root != nil {
+		y := o.Height - m.footerAt - root.h
+		out = append(out, placedMatter{root: root, at: raster.Matrix{A: pxPerPoint, D: pxPerPoint, E: column.E, F: float32(y * pxPerPoint)}, layer: layerFooter})
 	}
 	return out
 }
 
-// draw draws page p's header and footer through dev, from page space in
-// points to the device by ctm.
-func (m *runningMatter) draw(p *Page, dev gfx.Device, ctm raster.Matrix, o LayoutOptions) []error {
+// pinned is the drawings of the part's text pinned to page p: those
+// whose element lands on it.
+func (m *runningMatter) pinned(p *Page) []pin {
+	var out []pin
+	for _, pn := range m.pins {
+		if y, ok := p.part.anchors[pn.fragment]; ok && y >= p.top && y < p.bottom {
+			out = append(out, pn)
+		}
+	}
+	return out
+}
+
+// laidPart is laid markup, nil for none.
+func (m *runningMatter) laidPart(d *Document, markup string, o LayoutOptions) *box {
+	if markup == "" {
+		return nil
+	}
+	return m.laid(d, markup, o)
+}
+
+// draw draws the matter of a layer placed on a page through dev, from
+// page space in points to the device by ctm.
+func drawMatter(placed []placedMatter, before bool, dev gfx.Device, ctm raster.Matrix) []error {
 	var errs []error
-	for _, pl := range m.placed(p, o) {
-		r := &painter{dev: dev, ctm: raster.Concat(pl.at, ctm), top: 0, bottom: pl.root.h + 1}
+	for _, pl := range placed {
+		if pl.layer.before() != before {
+			continue
+		}
+		r := &painter{dev: dev, ctm: raster.Concat(pl.at, ctm), top: -unbounded, bottom: unbounded}
 		r.walk(pl.root)
 		errs = append(errs, r.errs...)
 	}
