@@ -9,12 +9,12 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/ci/internal/justfile"
 )
 
 const (
@@ -22,8 +22,6 @@ const (
 	testRun      = "LYS_TEST_RUN"
 	testSkip     = "LYS_TEST_SKIP"
 )
-
-var recipeLine = regexp.MustCompile(`(?m)^@?([a-z][a-z0-9_-]*)([^\n]*?):(?:[ \t]|$)`)
 
 func checkTree(root string, cfg Config) error {
 	var errs []error
@@ -168,7 +166,7 @@ func checkGateRecipes(path, name string, c Component) []error {
 	if err != nil {
 		return []error{fmt.Errorf("%s runs gates, but its justfile does not read: %w", name, err)}
 	}
-	have := recipesOf(string(data))
+	have := justfile.Recipes(string(data))
 	var errs []error
 	for _, recipe := range want {
 		if !slices.Contains(have, recipe) {
@@ -176,16 +174,6 @@ func checkGateRecipes(path, name string, c Component) []error {
 		}
 	}
 	return errs
-}
-
-func recipesOf(justfile string) []string {
-	var recipes []string
-	for _, m := range recipeLine.FindAllStringSubmatch(justfile, -1) {
-		if rest := strings.TrimSpace(m[2]); !strings.HasPrefix(rest, ":=") && !strings.Contains(rest, " := ") {
-			recipes = append(recipes, m[1])
-		}
-	}
-	return recipes
 }
 
 func checkShardedRecipes(path, name string, c Component, shardedGates []string) []error {
@@ -199,7 +187,7 @@ func checkShardedRecipes(path, name string, c Component, shardedGates []string) 
 	}
 	var errs []error
 	for _, recipe := range shardedRecipes(c, shardedGates) {
-		body := recipeBody(string(data), recipe)
+		body := justfile.RecipeBody(string(data), recipe)
 		for _, v := range want {
 			if !strings.Contains(body, v) {
 				errs = append(errs, fmt.Errorf("%s/justfile's %s recipe does not read $%s, so %s's shards would not split it", name, recipe, v, name))
@@ -225,37 +213,6 @@ func shardedRecipes(c Component, shardedGates []string) []string {
 	return recipes
 }
 
-func recipeBody(justfile, recipe string) string {
-	var body strings.Builder
-	in := false
-	for line := range strings.Lines(justfile) {
-		if m := recipeLine.FindStringSubmatch(line); m != nil && !strings.HasPrefix(line, " ") {
-			in = m[1] == recipe
-			continue
-		}
-		if in && line != "\n" && !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
-			in = false
-		}
-		if in {
-			body.WriteString(line)
-		}
-	}
-	return body.String()
-}
-
-// interpolation is a just expression in a recipe line, one argument
-// wherever it stands.
-var interpolation = regexp.MustCompile(`\{\{[^}]*\}\}`)
-
-// distBuilder is how a packaging recipe a dist recipe builds Go
-// packages with takes them: after its output directory, and after an
-// environment file before that when it builds in one.
-type distBuilder struct{ env bool }
-
-// distBuilders are the packaging recipes that build Go packages:
-// go-build, and go-build-in, which takes an environment file first.
-var distBuilders = map[string]distBuilder{"go-build": {}, "go-build-in": {env: true}}
-
 // distInputs is, for each packaged component, what its dist recipe
 // builds from beyond package-inputs: each Go package it builds, as its
 // directory, and each environment file go-build-in builds in, as paths
@@ -272,11 +229,12 @@ func distInputs(root string, cfg Config) (map[string][]string, error) {
 			errs = append(errs, fmt.Errorf("%s is packaged, but its justfile does not read: %w", name, err))
 			continue
 		}
-		paths, err := distPaths(name, string(data))
+		dist, err := justfile.ReadDist(name, string(data))
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
+		paths := slices.Sorted(slices.Values(slices.Concat(dist.Envs, slashed(dist.Packages))))
 		for _, p := range paths {
 			if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(strings.TrimSuffix(p, "/")))); err != nil {
 				errs = append(errs, fmt.Errorf("%s/justfile's dist recipe builds from %s: %w", name, p, err))
@@ -287,63 +245,11 @@ func distInputs(root string, cfg Config) (map[string][]string, error) {
 	return inputs, errors.Join(errs...)
 }
 
-// distPaths is what the dist recipe of component name's justfile builds
-// from, sorted: the directory of each Go package a packaging builder
-// builds, with its slash, and each environment file it builds in.
-func distPaths(name, justfile string) ([]string, error) {
-	body := recipeBody(justfile, "dist")
-	if body == "" {
-		return nil, fmt.Errorf("%s is packaged, but %s/justfile has no dist recipe", name, name)
+// slashed are dirs, each with its slash.
+func slashed(dirs []string) []string {
+	out := make([]string, len(dirs))
+	for i, d := range dirs {
+		out[i] = d + "/"
 	}
-	var paths []string
-	packages := 0
-	for line := range strings.Lines(body) {
-		fields := strings.Fields(interpolation.ReplaceAllString(line, "interpolated"))
-		at := slices.IndexFunc(fields, func(f string) bool { _, ok := distBuilders[f]; return ok })
-		if at < 0 {
-			continue
-		}
-		builder := distBuilders[fields[at]]
-		args := fields[at+1:]
-		if builder.env {
-			if len(args) == 0 {
-				return nil, fmt.Errorf("%s/justfile's dist recipe runs %s with no environment file: %q", name, fields[at], strings.TrimSpace(line))
-			}
-			env, err := repositoryPath(name, args[0])
-			if err != nil {
-				return nil, err
-			}
-			paths = append(paths, env)
-			args = args[1:]
-		}
-		if len(args) < 2 {
-			return nil, fmt.Errorf("%s/justfile's dist recipe runs %s with no package: %q", name, fields[at], strings.TrimSpace(line))
-		}
-		for _, arg := range args[1:] {
-			dir, err := repositoryPath(name, arg)
-			if err != nil {
-				return nil, err
-			}
-			paths = append(paths, dir+"/")
-			packages++
-		}
-	}
-	if packages == 0 {
-		return nil, fmt.Errorf("%s is packaged, but %s/justfile's dist recipe builds no Go package through %s", name, name, strings.Join(slices.Sorted(maps.Keys(distBuilders)), " or "))
-	}
-	slices.Sort(paths)
-	return slices.Compact(paths), nil
-}
-
-// repositoryPath is arg, a path relative to component name's directory,
-// as a path under the repository.
-func repositoryPath(name, arg string) (string, error) {
-	if !strings.HasPrefix(arg, "./") && !strings.HasPrefix(arg, "../") {
-		return "", fmt.Errorf("%s/justfile's dist recipe builds %q, which is no path relative to %s/", name, arg, name)
-	}
-	p := path.Join(name, arg)
-	if p == ".." || strings.HasPrefix(p, "../") {
-		return "", fmt.Errorf("%s/justfile's dist recipe builds %q, which is outside the repository", name, arg)
-	}
-	return p, nil
+	return out
 }

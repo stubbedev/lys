@@ -3,8 +3,9 @@
 // expression its spec and Nix package take (packaging/licenses.spdx) and
 // its Debian copyright (packaging/debian/copyright, its copyright.in and
 // a paragraph for each third party its binaries link), and the
-// licences of the Nix packages the registry names. A component's binaries are the Go
-// packages its justfile builds through packaging/justfile's go-build.
+// licences of the Nix packages the registry names. A component's
+// binaries are the Go packages its dist recipe builds through
+// packaging/justfile's go-build (ci/internal/justfile).
 // With -check it fails where a written file is stale, where a linked
 // package outside this repository's own code has no licence, or where a
 // third_party directory or a licence file of the tree is not listed.
@@ -25,6 +26,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/stubbedev/lys/ci/internal/justfile"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/srcroot"
@@ -247,47 +250,27 @@ func bindings(dir string, files []string) ([]string, error) {
 	return out, nil
 }
 
-// goBuild is a line of a justfile building Go packages through
-// packaging/justfile: go-build's output directory and packages, or
-// go-build-in's environment, output directory and packages.
-var goBuild = regexp.MustCompile(`packaging/justfile.*\bgo-build(-in)?\s+(.*)$`)
-
-// built are the Go main packages a component's justfile builds into its
-// release archive, and the import paths of what else it ships: the
-// bundled icons, where it installs them.
+// built are the Go main packages a component's dist recipe builds into
+// its release archive (justfile.ReadDist), and the import paths of what
+// else it ships: the bundled icons, where it installs them.
 func built(root, module, component string) ([]string, []string, error) {
 	data, err := os.ReadFile(filepath.Join(root, component, "justfile")) //nolint:gosec // a component's justfile
 	if err != nil {
 		return nil, nil, err
 	}
-	var mains, extra []string
-	for line := range strings.SplitSeq(string(data), "\n") {
-		if strings.Contains(line, "go tool install-icons") {
-			extra = append(extra, module+"/desktop/resources")
-		}
-		m := goBuild.FindStringSubmatch(line)
-		if m == nil {
-			continue
-		}
-		args := strings.Fields(strings.ReplaceAll(strings.ReplaceAll(m[2], "{{ ", "{{"), " }}", "}}"))
-		skip := 1
-		if m[1] != "" {
-			skip = 2
-		}
-		if len(args) <= skip {
-			return nil, nil, fmt.Errorf("%s/justfile builds no package: %s", component, strings.TrimSpace(line))
-		}
-		for _, a := range args[skip:] {
-			if !strings.HasPrefix(a, "./") && !strings.HasPrefix(a, "../") {
-				return nil, nil, fmt.Errorf("%s/justfile builds %q, no relative package", component, a)
-			}
-			mains = append(mains, module+"/"+path.Join(component, a))
-		}
+	dist, err := justfile.ReadDist(component, string(data))
+	if err != nil {
+		return nil, nil, err
 	}
-	if len(mains) == 0 {
-		return nil, nil, fmt.Errorf("%s/justfile builds no Go package through packaging/justfile", component)
+	mains := make([]string, len(dist.Packages))
+	for i, p := range dist.Packages {
+		mains[i] = module + "/" + p
 	}
-	return mains, slices.Compact(extra), nil
+	var extra []string
+	if strings.Contains(justfile.RecipeBody(string(data), "dist"), "go tool install-icons") {
+		extra = append(extra, module+"/desktop/resources")
+	}
+	return mains, extra, nil
 }
 
 // use is a registry entry a package links, with where its module lies.

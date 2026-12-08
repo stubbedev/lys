@@ -1,6 +1,7 @@
 {
   "ci/affected": {
     "imports": [
+      "ci/internal/justfile",
       "lib/srcroot"
     ],
     "external": [
@@ -18,7 +19,6 @@
       "maps",
       "os",
       "os/exec",
-      "path",
       "path/filepath",
       "reflect",
       "regexp",
@@ -89,8 +89,23 @@
       "testing/fstest"
     ]
   },
+  "ci/internal/justfile": {
+    "external": [
+      "fmt",
+      "maps",
+      "path",
+      "regexp",
+      "slices",
+      "strings"
+    ],
+    "testExternal": [
+      "reflect",
+      "testing"
+    ]
+  },
   "ci/licenses": {
     "imports": [
+      "ci/internal/justfile",
       "lib/atomicfile",
       "lib/srcroot"
     ],

@@ -748,16 +748,6 @@ func TestAFlakeChangeAffectsEveryComponentOfTheRepository(t *testing.T) {
 	}
 }
 
-func TestTheRecipeBodyIsTheIndentedLinesUnderItsHeader(t *testing.T) {
-	justfile := "test:\n    go test ./...\n\n    echo done\n# race\nrace:\n    go test -race $X\nbuild:\n    go build\n"
-	if got, want := recipeBody(justfile, "race"), "    go test -race $X\n"; got != want {
-		t.Fatalf("race body %q, want %q", got, want)
-	}
-	if got, want := recipeBody(justfile, "test"), "    go test ./...\n\n    echo done\n"; got != want {
-		t.Fatalf("test body %q, want %q", got, want)
-	}
-}
-
 func TestEveryGateIsARecipeOfItsComponent(t *testing.T) {
 	root := writeTree(t, map[string]string{
 		"a/justfile": "lint:\n    golangci-lint run\ntest *args:\n    go test ./...\nrace:\n    go test -race ./...\n",
@@ -778,13 +768,6 @@ func TestEveryGateIsARecipeOfItsComponent(t *testing.T) {
 		`ci/components.json runs b's gate "race", which b/justfile has no recipe for`,
 		"d runs gates, but its justfile does not read",
 	})
-}
-
-func TestTheRecipeMatcherFindsRecipesAndSkipsAssignments(t *testing.T) {
-	justfile := "set shell := [\"bash\", \"-c\"]\ntest_dir := \"/tmp/a: b\"\ntest *args:\n    go test\nrace:\n    go test -race\n[private]\nwrite-baselines args=\"\":\ninitramfs-tools image=\"ubuntu:24.04\":\n"
-	if got, want := recipesOf(justfile), []string{"test", "race", "write-baselines", "initramfs-tools"}; !slices.Equal(got, want) {
-		t.Fatalf("recipes %v, want %v", got, want)
-	}
 }
 
 func TestAShardEntryIsAPackageOrSomeOfItsTestsByName(t *testing.T) {
@@ -1077,35 +1060,6 @@ func TestValidateRefusesAJobCoveringNoOtherComponent(t *testing.T) {
 		cfg.Components["ui"] = ui
 		if err := validate(cfg); err == nil || !strings.Contains(err.Error(), "covers") {
 			t.Errorf("covers %v validated: %v", covers, err)
-		}
-	}
-}
-
-func TestTheDistRecipeNamesWhatAComponentsPackagesAreBuiltFrom(t *testing.T) {
-	justfile := "build:\n    go build ./...\n\n# The release binaries.\ndist:\n" +
-		"    just --justfile ../packaging/justfile --working-directory \"{{ justfile_directory() }}\" go-build {{ dist }} ./cmd/lys-wm ../shell/cmd/xdg-open\n" +
-		"    just --justfile ../packaging/justfile --working-directory \"{{ justfile_directory() }}\" go-build-in ../desktop/dochelper/goenv.json dist ../desktop/cmd/lys-docthumb\n" +
-		"    go tool install-icons dist/icons\n" +
-		"archive:\n    just --justfile ../packaging/justfile go-build dist ./cmd/elsewhere\n"
-	got, err := distPaths("wm", justfile)
-	want := []string{"desktop/cmd/lys-docthumb/", "desktop/dochelper/goenv.json", "shell/cmd/xdg-open/", "wm/cmd/lys-wm/"}
-	if err != nil || !slices.Equal(got, want) {
-		t.Errorf("distPaths = %q, %v; want %q", got, err, want)
-	}
-}
-
-func TestADistRecipeThatBuildsNoPackageOrBuildsOutsideIsRefused(t *testing.T) {
-	for justfile, want := range map[string]string{
-		"build:\n    go build ./...\n":                             "has no dist recipe",
-		"dist:\n    go tool install-icons dist\n":                  "builds no Go package through go-build or go-build-in",
-		"dist:\n    just go-build dist\n":                          "runs go-build with no package",
-		"dist:\n    just go-build-in\n":                            "runs go-build-in with no environment file",
-		"dist:\n    just go-build dist cmd/x\n":                    `builds "cmd/x", which is no path relative to wm/`,
-		"dist:\n    just go-build dist ../../elsewhere/cmd/x\n":    "outside the repository",
-		"dist:\n    just go-build-in /etc/env.json dist ./cmd/x\n": `builds "/etc/env.json"`,
-	} {
-		if _, err := distPaths("wm", justfile); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("distPaths(%q) = %v, want an error saying %s", justfile, err, want)
 		}
 	}
 }
