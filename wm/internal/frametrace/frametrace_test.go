@@ -64,9 +64,21 @@ type rig struct {
 	signal map[int]time.Duration
 	last   int
 	errs   []error
+	mems   int
+	header Header
 }
 
 func newRig(t *testing.T, sync func(r *rig) Sync) *rig {
+	t.Helper()
+	return newTraceRig(t, Header{Backend: "headless", Renderer: "vulkan", Device: "test"}, sync)
+}
+
+func newAllocRig(t *testing.T, sync func(r *rig) Sync) *rig {
+	t.Helper()
+	return newTraceRig(t, Header{Backend: "headless", Renderer: "vulkan", Device: "test", Allocs: true}, sync)
+}
+
+func newTraceRig(t *testing.T, h Header, sync func(r *rig) Sync) *rig {
 	t.Helper()
 	runtime.LockOSThread()
 	t.Cleanup(runtime.UnlockOSThread)
@@ -75,7 +87,7 @@ func newRig(t *testing.T, sync func(r *rig) Sync) *rig {
 	if sync != nil {
 		s = sync(g)
 	}
-	r, err := Create(g.path, Header{Backend: "headless", Renderer: "vulkan", Device: "test"}, s, Clock{
+	r, err := Create(g.path, h, s, Clock{
 		Now: func() time.Duration { return g.now },
 		Signal: func(fd int) (time.Duration, bool, error) {
 			g.last = fd
@@ -85,6 +97,10 @@ func newRig(t *testing.T, sync func(r *rig) Sync) *rig {
 	}, func(err error) { g.errs = append(g.errs, err) })
 	if err != nil {
 		t.Fatal(err)
+	}
+	r.readMem = func(m *runtime.MemStats) {
+		g.mems++
+		runtime.ReadMemStats(m)
 	}
 	g.r = r
 	return g
@@ -107,6 +123,7 @@ func (g *rig) frames() []Frame {
 	if h.Renderer != "vulkan" {
 		g.t.Fatalf("header = %+v", h)
 	}
+	g.header = h
 	return frames
 }
 
@@ -411,7 +428,7 @@ func TestAFrameDoingNoFileIOReportsNone(t *testing.T) {
 }
 
 func TestAFrameAllocatingOnlyItsOwnBuffersReportsThem(t *testing.T) {
-	g := newRig(t, nil)
+	g := newAllocRig(t, nil)
 	var sink [][]byte
 	const held = 64
 	g.frame(func() {
@@ -426,6 +443,65 @@ func TestAFrameAllocatingOnlyItsOwnBuffersReportsThem(t *testing.T) {
 	}
 	if len(sink) != held {
 		t.Fatal("the buffers were dropped")
+	}
+}
+
+func TestATraceWithoutAllocationCountingNeverStopsTheWorld(t *testing.T) {
+	g := newRig(t, nil)
+	var sink [][]byte
+	for i := range 5 {
+		g.frame(func() { sink = append(sink, make([]byte, 1<<10)) })
+		g.flip(time.Duration(i+1) * refresh)
+	}
+	frames := g.frames()
+	if len(frames) != 5 {
+		t.Fatalf("%d frames, want 5", len(frames))
+	}
+	if g.mems != 0 {
+		t.Fatalf("a trace without allocation counting sampled the heap %d times for %d frames", g.mems, len(frames))
+	}
+	for _, f := range frames {
+		if f.Cost.Allocs != 0 {
+			t.Fatalf("a frame reports %d allocations a trace without allocation counting never measured", f.Cost.Allocs)
+		}
+	}
+	if len(sink) != 5 {
+		t.Fatal("the buffers were dropped")
+	}
+}
+
+func TestATraceWithAllocationCountingSamplesTheHeapAtBothEndsOfEveryFrame(t *testing.T) {
+	g := newAllocRig(t, nil)
+	for i := range 3 {
+		g.frame(func() {})
+		g.flip(time.Duration(i+1) * refresh)
+	}
+	frames := g.frames()
+	if len(frames) != 3 {
+		t.Fatalf("%d frames, want 3", len(frames))
+	}
+	if want := 2 * len(frames); g.mems != want {
+		t.Fatalf("%d heap samples for %d frames, want %d", g.mems, len(frames), want)
+	}
+}
+
+func TestATraceSaysWhetherItCarriesAllocationCounts(t *testing.T) {
+	without := newRig(t, nil)
+	without.frame(func() {})
+	without.flip(refresh)
+	without.frames()
+	if without.header.Allocs {
+		t.Fatal("a trace without allocation counting says it counts them")
+	}
+	if err := without.header.AllocationCounts(); !errors.Is(err, ErrNoAllocs) {
+		t.Fatalf("allocation counts of a trace without them = %v, want %v", err, ErrNoAllocs)
+	}
+	with := newAllocRig(t, nil)
+	with.frame(func() {})
+	with.flip(refresh)
+	with.frames()
+	if !with.header.Allocs || with.header.AllocationCounts() != nil {
+		t.Fatalf("a trace with allocation counting: header %+v, counts %v", with.header, with.header.AllocationCounts())
 	}
 }
 

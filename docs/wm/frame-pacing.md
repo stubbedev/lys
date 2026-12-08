@@ -94,7 +94,7 @@ reported in one run.
 | `submits_per_frame` | GPU submissions per composited frame (Vulkan queue submits), worst, no slack | Extra submissions per pass |
 | `thumb_draws_per_settle` | Overview thumbnails drawn per play | Redrawing undamaged thumbnails |
 | `damage_rects_per_frame` | Rects in the worst frame's damage or repaint region (cap 32) | Damage outgrowing its cap |
-| `allocs_per_frame` | Heap allocations in the costliest frame of a play, from the play where that is lowest | Allocation added to a per-play path |
+| `allocs_per_frame` | Heap allocations in the costliest frame of a play, from the play where that is lowest, out of a trace that counts them ([The trace](#the-trace)) | Allocation added to a per-play path |
 | `file_io_per_frame` | Median read/write syscalls per frame on the loop thread (`/proc/thread-self/io`; ioctls and socket calls are not counted) | File I/O every frame |
 | RSS growth (1024 KiB, fixed) | Smallest per-round rise in resident size after 2 warm-up rounds; needs at least 5 rounds. The compositor runs with glibc's `mmap_threshold` pinned at its 128 KiB default, so a software rasteriser's freed images go back to the system instead of growing malloc's heap for the first rounds | A leak that repeats with the animation |
 
@@ -117,8 +117,15 @@ running session.
   does no file I/O.
 - Frames are fenced with the sync files KMS waits on. Without them the frame
   is waited for between submit and present, reported as `gpu_source: wait`.
-- Allocation and I/O counts come from `runtime.ReadMemStats` and
-  `/proc/self/io` at both ends of each frame, outside the `cpu` column.
+- I/O counts come from `/proc/thread-self/io` at both ends of each frame,
+  outside the `cpu` column. They are always recorded.
+- Allocation counts are opt-in: `-frame-trace-allocs` asks for them, and the
+  header of the trace says with `allocs: true` that it carries them. A count
+  is exact only through `runtime.ReadMemStats`, which stops the world, so a
+  trace that asks for allocations pays two of those per frame and a trace
+  taken for latency pays none. `allocs_per_frame` is gated from a trace that
+  counts them, and `lys-wm-pace` passes the flag; a consumer that reads a
+  trace without them gets `frametrace.ErrNoAllocs` rather than a zero.
 - A frame's counts are what it did between its start and its end. What the
   compositor did between two frames (an action preparing an animation's
   thumbnails and backdrop, a commit's upload) is a line of its own with

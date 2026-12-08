@@ -138,6 +138,13 @@ func softwareRefusal(o options, h frametrace.Header) error {
 		"pass -allow-software for relative numbers only", h.Backend, h.Renderer, h.Device)
 }
 
+func allocsRefusal(path string, h frametrace.Header) error {
+	if err := h.AllocationCounts(); err != nil {
+		return fmt.Errorf("the frame trace %s: allocs_per_frame and the harness budgets need a compositor that records allocation counts with -frame-trace-allocs: %w", path, err)
+	}
+	return nil
+}
+
 type compositor struct {
 	cmd     *exec.Cmd
 	exited  chan error
@@ -190,7 +197,7 @@ func startCompositor(o options, binary, run string) (*compositor, error) {
 		return nil, fmt.Errorf("create the compositor log: %w", err)
 	}
 	defer func() { _ = logFile.Close() }()
-	args := []string{"-backend", o.backend, "-renderer", o.renderer, "-config", config, "-frame-trace", c.trace}
+	args := []string{"-backend", o.backend, "-renderer", o.renderer, "-config", config, "-frame-trace", c.trace, "-frame-trace-allocs"}
 	if o.backend == "headless" {
 		args = append(args, "-headless-swipes")
 		if !o.allowSoftware && o.renderer != "soft" {
@@ -393,7 +400,7 @@ func measure(o options, stdout io.Writer, getenv func(string) string) error {
 	}
 	h, err := readHeader(c.trace)
 	if err == nil {
-		err = softwareRefusal(o, h)
+		err = errors.Join(softwareRefusal(o, h), allocsRefusal(c.trace, h))
 	}
 	if err != nil {
 		_ = c.stop(true)
@@ -408,6 +415,9 @@ func measure(o options, stdout io.Writer, getenv func(string) string) error {
 	}
 	h, frames, err := readTrace(c.trace)
 	if err != nil {
+		return err
+	}
+	if err := allocsRefusal(c.trace, h); err != nil {
 		return err
 	}
 	r := buildReport(h, o.rounds, marks, growth, frames)

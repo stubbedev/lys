@@ -25,6 +25,16 @@ type Header struct {
 	Device   string `json:"device"`
 	Software bool   `json:"software"`
 	Vsync    bool   `json:"vsync"`
+	Allocs   bool   `json:"allocs"`
+}
+
+var ErrNoAllocs = errors.New("frametrace: the trace carries no allocation counts")
+
+func (h Header) AllocationCounts() error {
+	if h.Allocs {
+		return nil
+	}
+	return ErrNoAllocs
 }
 
 type Kind string
@@ -123,20 +133,22 @@ const (
 )
 
 type Recorder struct {
-	clock  Clock
-	sync   Sync
-	report func(error)
-	tracks map[string]*track
-	chunk  []Frame
-	full   chan []Frame
-	free   chan []Frame
-	done   chan error
-	file   *os.File
-	ioStat *os.File
-	ioTid  int
-	ioBuf  [ioStatSize]byte
-	mem    runtime.MemStats
-	stats  *runtimeStats
+	clock   Clock
+	sync    Sync
+	report  func(error)
+	tracks  map[string]*track
+	chunk   []Frame
+	full    chan []Frame
+	free    chan []Frame
+	done    chan error
+	file    *os.File
+	ioStat  *os.File
+	ioTid   int
+	ioBuf   [ioStatSize]byte
+	mem     runtime.MemStats
+	stats   *runtimeStats
+	allocs  bool
+	readMem func(*runtime.MemStats)
 	// ownWaits counts the GPU waits the recorder made itself, timing a
 	// frame where the renderer has no fence to hand, not yet taken out of
 	// a frame's cost.
@@ -157,6 +169,7 @@ func Create(path string, h Header, sync Sync, clock Clock, report func(error)) (
 	}
 	r := &Recorder{
 		clock: clock, sync: sync, report: report, file: f, tracks: map[string]*track{}, stats: newRuntimeStats(),
+		allocs: h.Allocs, readMem: runtime.ReadMemStats,
 		chunk: make([]Frame, 0, chunkFrames), full: make(chan []Frame, writerChunks), free: make(chan []Frame, writerChunks), done: make(chan error, 1),
 	}
 	go r.write()
@@ -188,19 +201,22 @@ func (r *Recorder) write() {
 }
 
 func (r *Recorder) usage(output string) (allocs, fileIO uint64) {
-	runtime.ReadMemStats(&r.mem)
+	if r.allocs {
+		r.readMem(&r.mem)
+		allocs = r.mem.Mallocs
+	}
 	if err := r.followThread(output); err != nil {
 		r.report(err)
 	}
 	if r.ioStat == nil {
-		return r.mem.Mallocs, 0
+		return allocs, 0
 	}
 	n, err := r.ioStat.ReadAt(r.ioBuf[:], 0)
 	if err != nil && !errors.Is(err, io.EOF) {
 		r.report(fmt.Errorf("frametrace: read the I/O counters for %s: %w", output, err))
-		return r.mem.Mallocs, 0
+		return allocs, 0
 	}
-	return r.mem.Mallocs, ioCalls(r.ioBuf[:n])
+	return allocs, ioCalls(r.ioBuf[:n])
 }
 
 func (r *Recorder) followThread(output string) error {
@@ -349,7 +365,9 @@ func (r *Recorder) End(output string, animating bool, cost Cost) {
 	t.frame.Animating = animating
 	t.frame.Sched, t.frame.GCPause = r.stats.read()
 	allocs, fileIO := r.usage(output)
-	cost.Allocs = allocs - t.allocs
+	if r.allocs {
+		cost.Allocs = allocs - t.allocs
+	}
 	if r.ioTid == t.ioTid {
 		cost.FileIO = fileIO - t.fileIO - ownIOReads
 	}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"maps"
 	"os"
@@ -59,6 +60,16 @@ func TestASoftwareRasteriserIsNotAGPU(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := softwareRefusal(options{}, frametrace.Header{Device: "Mesa Intel(R) Graphics (LNL)"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestATraceWithoutAllocationCountsIsRefused(t *testing.T) {
+	err := allocsRefusal("trace.jsonl", frametrace.Header{})
+	if err == nil || !strings.Contains(err.Error(), "-frame-trace-allocs") || !errors.Is(err, frametrace.ErrNoAllocs) {
+		t.Fatalf("refusal = %v", err)
+	}
+	if err := allocsRefusal("trace.jsonl", frametrace.Header{Allocs: true}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -165,6 +176,13 @@ func TestMeasuringASoftwareRendererEndToEnd(t *testing.T) {
 	still := r.Steps[6]
 	if still.Name != "glass-over-still" || still.Summary.Presented > 1 {
 		t.Fatalf("glass over nothing moving redrew: %+v", still.Summary)
+	}
+	allocated := uint64(0)
+	for i := range r.Steps {
+		allocated = max(allocated, r.Steps[i].Summary.Cost.Allocs.Worst)
+	}
+	if allocated == 0 {
+		t.Fatal("no step measured a heap allocation: the frame trace carries none")
 	}
 }
 

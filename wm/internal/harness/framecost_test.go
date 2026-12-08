@@ -58,7 +58,7 @@ func newCostScene(t *testing.T, start gpuStarter) *costScene {
 		cfg.Rules = []wm.Rule{{Match: wm.Match{Title: regexp.MustCompile("^" + costFloatTitle + "$")}, Mode: wm.RuleFloat, Size: wm.Px(costFloat.Dx(), costFloat.Dy())}}
 		withBinds(t, bindSpec{chord: "SUPER + mouse:272", action: "movewindow"}, bindSpec{chord: "SUPER + mouse:273", action: "resizewindow"})(cfg)
 		cfg.Hooks.OpenFrameTrace = func(path string, _ func() time.Duration) (*frametrace.Recorder, error) {
-			return frametrace.Create(path, frametrace.Header{Backend: "headless"}, nil, frametrace.Clock{Now: func() time.Duration { return time.Since(began) }}, cfg.Report)
+			return frametrace.Create(path, frametrace.Header{Backend: "headless", Allocs: true}, nil, frametrace.Clock{Now: func() time.Duration { return time.Since(began) }}, cfg.Report)
 		}
 	}, benchMode)
 	s.c = testclient.Connect(t, s.h.Socket())
@@ -122,9 +122,12 @@ func (s *costScene) measure(t *testing.T, name string, act func()) costRun {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	_, frames, err := frametrace.Read(f)
+	h, frames, err := frametrace.Read(f)
 	if err != nil {
 		t.Fatalf("read the frame trace of %s: %v", name, err)
+	}
+	if err := h.AllocationCounts(); err != nil {
+		t.Fatalf("the frame trace of %s cannot budget allocations: %v", name, err)
 	}
 	t.Cleanup(func() {
 		if t.Failed() {
@@ -353,6 +356,7 @@ func TestInteractionsComposeBoundedWork(t *testing.T) {
 			"overview close":  {frames: 30, repaint: output, allocs: 8},
 		}
 		repaints := map[string]uint64{}
+		var allocated uint64
 		for _, r := range costInteractions(t, s) {
 			b, ok := budgets[r.name]
 			if !ok {
@@ -371,6 +375,10 @@ func TestInteractionsComposeBoundedWork(t *testing.T) {
 			if got := costMedian(r, func(f frametrace.Frame) uint64 { return f.Cost.Allocs }); testbuild.AllocBudgetsHold && got > b.allocs {
 				t.Errorf("%s allocates %d times a frame at the median, budget %d", r.name, got, b.allocs)
 			}
+			allocated = max(allocated, costMax(r, func(f frametrace.Frame) uint64 { return f.Cost.Allocs }))
+		}
+		if allocated == 0 {
+			t.Error("no interaction measured a heap allocation: the frame trace carries none")
 		}
 		there, back := repaints["workspace there"], repaints["workspace back"]
 		if max(there, back) > costSwitchSkew*min(there, back) {

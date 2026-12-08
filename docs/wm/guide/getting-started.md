@@ -36,6 +36,7 @@ WAYLAND_DISPLAY=wayland-2 foot
 | `--default-config` | Print the built-in config and exit |
 | `--config-schema` | Print the config's JSON schema and exit |
 | `--frame-trace <file>` | Record every frame's timing as JSON lines; see [Frame pacing](../frame-pacing) |
+| `--frame-trace-allocs` | Also count each frame's allocations in the trace, which stops the world twice per frame |
 | `--cpu-profile <file>` | Write a Go CPU profile while running |
 
 lys-wm logs to stderr. `LYS_WM_DEBUG=wire` adds a Wayland message trace.

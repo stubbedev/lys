@@ -541,7 +541,7 @@ func startCPUProfile(path string) (func() error, error) {
 	}, nil
 }
 
-func openFrameTrace(path string, kind backendKind, renderer rendererKind, b backend.Backend, now func() time.Duration, report func(error)) (*frametrace.Recorder, error) {
+func openFrameTrace(path string, kind backendKind, renderer rendererKind, b backend.Backend, allocs bool, now func() time.Duration, report func(error)) (*frametrace.Recorder, error) {
 	if path == "" {
 		return nil, nil
 	}
@@ -550,7 +550,7 @@ func openFrameTrace(path string, kind backendKind, renderer rendererKind, b back
 	if !ok {
 		return nil, fmt.Errorf("frame trace: the %s renderer does not name its device", renderer)
 	}
-	h := frametrace.Header{Backend: kind.String(), Renderer: renderer.String(), Device: named.DeviceName(), Software: render.SoftwareDevice(named.DeviceName()), Vsync: kind == drmBackend}
+	h := frametrace.Header{Backend: kind.String(), Renderer: renderer.String(), Device: named.DeviceName(), Software: render.SoftwareDevice(named.DeviceName()), Vsync: kind == drmBackend, Allocs: allocs}
 	sync, _ := r.(frametrace.Sync)
 	return frametrace.Create(path, h, sync, frametrace.Clock{Now: now, Signal: kdrm.SyncFileSignalTime}, report)
 }
@@ -572,6 +572,7 @@ func run(args []string) (err error) {
 	rendererName := flags.String("renderer", "", "vulkan, lavapipe or soft (default: $LYS_WM_RENDERER, else vulkan for the drm and nested backends, soft for headless; drm takes vulkan or lavapipe (Vulkan on the CPU, into buffers the card allocates, for a card without a Vulkan driver), nested and headless take vulkan or soft)")
 	requested := flags.String("backend", "", "output and input backend: drm, nested or headless (default: nested when WAYLAND_DISPLAY is set, else drm)")
 	framesPath := flags.String("frame-trace", "", "record every frame's timing to this file as JSON lines; see https://stubbedev.github.io/lys/wm/frame-pacing")
+	frameAllocs := flags.Bool("frame-trace-allocs", false, "also record each frame's heap allocations in the frame trace, which stops the world twice per frame; see https://stubbedev.github.io/lys/wm/frame-pacing")
 	cpuProfile := flags.String("cpu-profile", "", "write a Go CPU profile to this file while lys-wm runs")
 	flags.Bool("holder", false, "run the compositor under a small process that holds the session, so that lys-wmctl upgrade can replace the compositor; see https://stubbedev.github.io/lys/wm/guide/upgrade")
 	handoverFD := flags.Int("handover-fd", -1, "take over a running session from the lys-wm that started this process and passed this descriptor")
@@ -692,10 +693,10 @@ func run(args []string) (err error) {
 	cfg.Hooks.SwitchVT, cfg.Hooks.Lid, s.configureInput = b.switchVT, b.lid, b.configureInput
 	cfg.LidClosedAtStart = b.lidClosed
 	cfg.Hooks.OpenFrameTrace = func(path string, now func() time.Duration) (*frametrace.Recorder, error) {
-		return openFrameTrace(path, kind, renderer, b, now, cfg.Report)
+		return openFrameTrace(path, kind, renderer, b, *frameAllocs, now, cfg.Report)
 	}
 	defer leave(func() error { return b.Close() })
-	frames, err := openFrameTrace(*framesPath, kind, renderer, b, l.Now, cfg.Report)
+	frames, err := openFrameTrace(*framesPath, kind, renderer, b, *frameAllocs, l.Now, cfg.Report)
 	if err != nil {
 		return err
 	}
