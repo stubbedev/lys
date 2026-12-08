@@ -29,9 +29,10 @@ Inside a shell, `just <component>::<recipe>` runs the same recipe:
 | `just vm-checks <name>...` | Run NixOS VM checks one after another on closures built first: the drivers, then each test alone. |
 | `just build-stage <component>... [vm]...` | A CI build job for this machine: every package and non-VM check of the components, and the named VM checks' closures, in one `nix build` that keeps going past a failure. Their dev shells are `just build-shells`' work. |
 | `just build-shells <component>...` | The CI job the Go, further and package jobs wait for: the components' dev shells on this machine. |
+| `just build-caches` | The CI job every other build job of a run waits for: every Go build cache layer the packages take, so a `go.mod` change pays the cold path once. `just cold-path-check`, part of `just repository-check`, holds that set to the one the packages' derivations take. |
 | `just packages <name>...` | Build flake packages: `just packages lys-wm`. |
 | `just affected [base]` | The components and CI jobs a change since `base` (default `origin/main`) touches. |
-| `just repository-check` | At the same time: a tidy `go.mod`, the CI helpers' tests and lint, `nix/go-packages.json` matching the tree, every flake output evaluating in nix-eval-jobs workers that share one 6 GiB budget, the `vms` lists of `ci/components.json` naming every VM check of the flake once, and each package hashing only its own sources (touching `docs/` changes no package, touching a Go package changes exactly its importers and what is built on them); prints each part's result and the wall clock. |
+| `just repository-check` | At the same time: a tidy `go.mod`, the CI helpers' tests and lint, `nix/go-packages.json` matching the tree, every flake output evaluating in nix-eval-jobs workers that share one 6 GiB budget, the `vms` lists of `ci/components.json` naming every VM check of the flake once, the caches job's layers matching the ones the packages take, and each package hashing only its own sources (touching `docs/` changes no package, touching a Go package changes exactly its importers and what is built on them); prints each part's result and the wall clock. |
 | `just go-packages` | Rewrite `nix/go-packages.json` after a change to the imports, the embedded files or the set of Go packages. |
 | `just update` | Update every Go dependency, then the vendor hash. |
 | `just vendor-hash` | Recompute the one `vendorHash` in `nix/go.nix` after a `go.mod` change. |
@@ -54,11 +55,11 @@ derivation compiled once per architecture and shared by every package that
 needs it, and holding only the entries it compiled:
 `lys-go-build-cache-std`, the whole standard library, a derivation of the Go
 toolchain alone; `lys-go-build-cache-modules`, every package of every module
-`go.mod` requires, a derivation of `go.mod` and `go.sum` alone, so a new
-import of a module lys already requires rebuilds nothing (keyed on the set of
-third-party packages lys imported, folio's first import of
-`golang.org/x/text/encoding/htmlindex` rebuilt it and every Go package of
-every lane cold, past the lane builds' 6 minutes); and one
+`go.mod` requires that the tree imports, a derivation of `go.mod` and
+`go.sum` alone, so a new import of a module lys already requires rebuilds
+nothing (keyed on the set of third-party packages lys imported, folio's first
+import of `golang.org/x/text/encoding/htmlindex` rebuilt it and every Go
+package of every lane cold, past the lane builds' 6 minutes); and one
 `lys-go-build-cache-<dir>` per lys package another package imports, which
 compiles that package alone from its own source and its dependencies'
 layers, so a change rebuilds its package's layer, the layers of the packages
@@ -72,7 +73,13 @@ build phase took 4 s on its layers on twelve x86_64 cores, where compiling its
 whether a lys package it builds on is stale, and fails naming the packages
 when one is, so a missing layer cannot turn into a silent recompile;
 `repository-go-build-cache-guard` builds lys-polkit without its layers and
-expects that failure. A package lists in `completions` the
+expects that failure. The modules layer asks the same of every external
+package the tree imports, so narrowing it to those cannot leave a lane
+compiling one cold either. `packages.lys-go-build-caches` is every layer the
+packages take, and the caches job of a run builds them all before the others
+start, so a `go.mod` change pays the cold path once there rather than in each
+lane build; `just cold-path-check` holds that set to the one the packages'
+derivations take, in both directions. A package lists in `completions` the
 binaries whose `completions <shell>` command prints their completions, today
 `lys-shell`; `lysGo.build` runs each built binary for bash, zsh and fish and
 installs the output as `share/bash-completion/completions/<name>`,
@@ -266,14 +273,22 @@ another lane's build:
    guest's `boot.loader.external` hook writes the toplevel it installs to
    the machine's `xchg` directory, and the run script boots that toplevel's
    kernel, initrd and `init`, as systemd-boot's entry would, under OVMF.
-2. **Shared build**, per architecture: every other component with Go suites
+2. **Caches**, per architecture: one job, `just build-caches`, builds every
+   Go build cache layer the packages take, which a `go.mod` change empties.
+   The dev shells, the shared build and the lanes wait for it, so that cold
+   path is paid once here instead of in each job that compiles Go, where it
+   ran past the six-minute build step (372 s and 366 s against 27-53 s warm,
+   run 47936369312). Its entries get nine minutes rather than six, from the
+   layers' measured cold path: 2m56s to 6m58s on eight cores depending on how
+   many build at once, against the 6 the other entries take.
+3. **Shared build**, per architecture: every other component with Go suites
    or `checks` there builds in one job, `just build-stage lib ui ...`, its
    packages and non-VM checks. Building a check is running it, so a component
    whose only work is Nix checks (`modules`, on x86_64) has no further job:
    one after a build stage that pushed only substitutes and could not build
    them. A component with none of these (`repository`, `packaging`)
    builds nothing. No job waits for it; the `ci` job does.
-3. **Dev shells**, per architecture: one job, `just build-shells lib ui ...`,
+4. **Dev shells**, per architecture: one job, `just build-shells lib ui ...`,
    builds the dev shells of the components with Go suites or packages there,
    which is all the Go jobs, the other further jobs and the package jobs use,
    so they start a minute or so after the plan instead of after the slowest
