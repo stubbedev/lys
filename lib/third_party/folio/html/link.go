@@ -51,19 +51,29 @@ func (p *Page) Links() []Link {
 	if root == nil {
 		return nil
 	}
-	o := p.doc.options()
-	m := p.pageMatrix(o)
-	var out []Link
+	o := p.options()
+	out := boxLinks(nil, p, root, p.pageMatrix(o), p.top, p.bottom)
+	if rm := p.doc.running[p.part.path]; rm != nil {
+		for _, pl := range rm.placed(p, o) {
+			out = boxLinks(out, p, pl.root, pl.at, 0, pl.root.h+1)
+		}
+	}
+	return out
+}
+
+// boxLinks appends to out the links of the box tree root between top
+// and bottom of its column, m mapping the column onto the page.
+func boxLinks(out []Link, p *Page, root *box, m raster.Matrix, top, bottom float32) []Link {
 	var walk func(b *box)
 	walk = func(b *box) {
-		if b.kind == imageBox && b.w > 0 && b.h > 0 && b.y < p.bottom && b.y+b.h > p.top {
+		if b.kind == imageBox && b.w > 0 && b.h > 0 && b.y < bottom && b.y+b.h > top {
 			if href := enclosingHref(b.node); href != "" {
 				out = appendLink(out, p, href, m.ApplyRect(raster.Rect{X0: b.x, Y0: b.y, X1: b.x + b.w, Y1: b.y + b.h}))
 			}
 		}
 		for i := range b.lines {
 			ln := &b.lines[i]
-			if ln.y >= p.bottom || ln.y+ln.h <= p.top {
+			if ln.y >= bottom || ln.y+ln.h <= top {
 				continue
 			}
 			for j := range ln.frags {

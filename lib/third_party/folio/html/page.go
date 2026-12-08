@@ -107,6 +107,7 @@ type Page struct {
 	// bottom is where the next page starts, not top plus the page height.
 	top, bottom float32
 	natural     gfx.Natural
+	count       pageCount
 }
 
 // Layout lays the book out onto pages of a size and returns how many it
@@ -117,18 +118,32 @@ type Page struct {
 func (d *Document) Layout(o *LayoutOptions) (int, error) {
 	opt := o.or(&d.natural)
 	d.pics.Bytes = d.ImageCacheBytes
-	_, _, cw, ch := opt.box()
-	if cw <= 0 || ch <= 0 {
+	if _, _, cw, ch := opt.box(); cw <= 0 || ch <= 0 {
 		return 0, fmt.Errorf("%w: page %gx%g leaves no room", ErrInvalid, opt.Width, opt.Height)
 	}
-	media := Media{Width: cw, Height: ch, FontSize: opt.FontSize}
 
 	var parts []*laidPart
 	var pages []*Page
 	var errs []error
+	natural := o == nil || o.Width <= 0 && o.Height <= 0 && o.Margin == 0 && o.Margins == ([4]float32{})
+	whole := opt
 	for _, it := range d.Spine() {
+		opt := whole
+		if sect, ok := d.sections[it.Path]; ok && natural {
+			opt = sect
+			if opt.Width <= 0 || opt.Height <= 0 {
+				opt.Width, opt.Height = whole.Width, whole.Height
+			}
+			opt.FontSize, opt.UserSheet = whole.FontSize, whole.UserSheet
+		}
+		_, _, cw, ch := opt.box()
+		if cw <= 0 || ch <= 0 {
+			errs = append(errs, fmt.Errorf("%w: page %gx%g of %s leaves no room", ErrInvalid, opt.Width, opt.Height, it.Path))
+			continue
+		}
+		media := Media{Width: cw, Height: ch, FontSize: opt.FontSize}
 		if !it.IsChapter() {
-			p, err := d.imagePart(it, cw, ch)
+			p, err := d.imagePart(it, opt, cw, ch)
 			if err != nil {
 				errs = append(errs, err)
 			}
@@ -153,8 +168,9 @@ func (d *Document) Layout(o *LayoutOptions) (int, error) {
 			pages = append(pages, &Page{doc: d, part: p, num: len(pages), top: top, bottom: max(bottom, top+1)})
 		}
 	}
+	countPages(pages, d.running)
 	d.layoutMu.Lock()
-	d.opt, d.parts, d.pages, d.laidOut = opt, parts, pages, true
+	d.parts, d.pages, d.laidOut = parts, pages, true
 	d.layoutMu.Unlock()
 	return len(pages), errors.Join(errs...)
 }
@@ -349,7 +365,7 @@ func writingOf(root *Node, st Styles) Writing {
 // imagePart makes a page of a spine item that is a picture rather than a
 // document, which is how a comic and a picture book are written, and of one
 // that is a drawing, which is how a pre-paginated book puts SVG in its spine.
-func (d *Document) imagePart(it Item, cw, ch float32) (*laidPart, error) {
+func (d *Document) imagePart(it Item, opt LayoutOptions, cw, ch float32) (*laidPart, error) {
 	if !strings.HasPrefix(it.Type, "image/") {
 		return nil, nil
 	}
@@ -376,7 +392,7 @@ func (d *Document) imagePart(it Item, cw, ch float32) (*laidPart, error) {
 		h: h, baseline: h,
 		frags: []frag{{x: float32((cw - w) / 2), w: w, h: h, vis: vis, style: root.style}},
 	}}
-	return &laidPart{path: it.Path, root: root, tops: []float32{0}, height: h}, nil
+	return &laidPart{path: it.Path, opt: opt, root: root, tops: []float32{0}, height: h}, nil
 }
 
 // NumPages is how many pages the last Layout made. A book that has not been
@@ -408,9 +424,13 @@ func (p *Page) Number() int { return p.num }
 // Path is the part of the spine the page came out of.
 func (p *Page) Path() string { return p.part.path }
 
+// options are the layout options page p was laid out with: its part's,
+// which a section's page setup may give it.
+func (p *Page) options() LayoutOptions { return p.part.opt }
+
 // Bounds returns the page in points.
 func (p *Page) Bounds() raster.Rect {
-	o := p.doc.options()
+	o := p.options()
 	return raster.Rect{X1: float32(o.Width * pxPerPoint), Y1: float32(o.Height * pxPerPoint)}
 }
 
@@ -429,21 +449,15 @@ func (p *Page) DeviceBounds(dpi float64) raster.Rect {
 	}
 }
 
-func (d *Document) options() LayoutOptions {
-	d.layoutMu.Lock()
-	defer d.layoutMu.Unlock()
-	return d.opt
-}
-
 // Run draws the page through a device, from page space in points to the device.
 func (p *Page) Run(dev gfx.Device, ctm raster.Matrix) error {
-	o := p.doc.options()
+	o := p.options()
 	m := raster.Concat(p.pageMatrix(o), ctm)
 	r := &painter{dev: dev, ctm: m, top: p.top, bottom: p.bottom, vertical: p.part.vertical}
 	r.walk(p.doc.rootOf(p.part))
 	errs := r.errs
-	if p.doc.running != nil {
-		errs = append(errs, p.doc.running.draw(p, dev, ctm, o)...)
+	if m := p.doc.running[p.part.path]; m != nil {
+		errs = append(errs, m.draw(p, dev, ctm, o)...)
 	}
 	return errors.Join(errs...)
 }
@@ -558,8 +572,25 @@ func (p *Page) Image() (*image.RGBA, error) {
 
 // Text returns what the page says, a line of the text for each line box.
 func (p *Page) Text() (string, error) {
-	t := &textCollector{top: p.top, bottom: p.bottom}
+	var placed []placedMatter
+	if m := p.doc.running[p.part.path]; m != nil {
+		placed = m.placed(p, p.options())
+	}
+	t := &textCollector{}
+	for _, pl := range placed {
+		if pl.header {
+			t.top, t.bottom = 0, pl.root.h+1
+			t.walk(pl.root)
+		}
+	}
+	t.top, t.bottom = p.top, p.bottom
 	t.walk(p.doc.rootOf(p.part))
+	for _, pl := range placed {
+		if !pl.header {
+			t.top, t.bottom = 0, pl.root.h+1
+			t.walk(pl.root)
+		}
+	}
 	return t.b.String(), errors.Join(t.errs...)
 }
 

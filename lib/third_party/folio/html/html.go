@@ -162,10 +162,12 @@ type Document struct {
 	filepos map[string][]int
 	// chmHome is the page a CHM opens at.
 	chmHome string
-	// natural is the page size the document asks for, and running the
-	// headers and footers it repeats on its pages, nil for none.
-	natural LayoutOptions
-	running *runningMatter
+	// natural is the page size the document asks for; sections, a part's
+	// own page setup where it has one (a Word section's); and running the
+	// headers and footers a part repeats on its pages, by part.
+	natural  LayoutOptions
+	sections map[string]LayoutOptions
+	running  map[string]*runningMatter
 
 	// fontMu guards the font programs the book carries, read once each, and their metrics.
 	fontMu  sync.Mutex
@@ -180,7 +182,6 @@ type Document struct {
 	// layoutMu guards what Layout produced; autoMu serializes an unsized layout.
 	layoutMu sync.Mutex
 	autoMu   sync.Mutex
-	opt      LayoutOptions
 	parts    []*laidPart
 	pages    []*Page
 	laidOut  bool

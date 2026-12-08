@@ -1,6 +1,8 @@
 package html
 
 import (
+	"maps"
+	"strconv"
 	"strings"
 )
 
@@ -41,7 +43,7 @@ func (c *docx) fieldSeparate() {
 	case "HYPERLINK":
 		href := ""
 		if anchor := fieldSwitch(args, `\l`); anchor != "" {
-			href = "#" + anchor
+			href = c.anchor(anchor)
 		} else if len(args) > 0 && !strings.HasPrefix(args[0], `\`) {
 			href = args[0]
 			if anchor := fieldSwitch(args, `\l`); anchor != "" {
@@ -54,20 +56,20 @@ func (c *docx) fieldSeparate() {
 		}
 	case "REF", "PAGEREF", "NOTEREF":
 		if len(args) > 0 && hasSwitch(args, `\h`) {
-			c.body.WriteString(`<a class="ref" href="#` + esc(args[0]) + `">`)
+			c.body.WriteString(`<a class="ref" href="` + esc(c.anchor(args[0])) + `">`)
 			f.linked = true
 		}
 	case "PAGE", "NUMPAGES", "SECTIONPAGES":
 		if c.running {
-			token := pageToken
-			if code != "PAGE" {
-				token = pagesToken
-			}
-			c.body.WriteString(token)
+			c.body.WriteString(countTokens[code])
 			f.replaced = true
 		}
 	}
 }
+
+// countTokens are the tokens of the fields running matter fills in
+// with a page's count, by field code.
+var countTokens = map[string]string{"PAGE": pageToken, "NUMPAGES": pagesToken, "SECTIONPAGES": sectionPagesToken}
 
 // fieldEnd closes the innermost field and the link it opened.
 func (c *docx) fieldEnd() {
@@ -154,13 +156,22 @@ func hasSwitch(args []string, sw string) bool {
 }
 
 // runningMatter writes the headers and footers a section's properties
-// name, each as the markup of a part styled as the body is.
-func (c *docx) runningMatter(sect *xnode) *runningMatter {
-	m := &runningMatter{path: docxBody, header: map[string]string{}, footer: map[string]string{}}
+// name, each as the markup of a part styled as the body is; a kind the
+// section names none of it takes from the section before it (prev), as
+// Word carries headers on.
+func (c *docx) runningMatter(sect *xnode, prev *runningMatter) *runningMatter {
+	m := &runningMatter{path: docxBody, header: map[string]string{}, footer: map[string]string{}, evenOdd: c.evenOdd}
+	if prev != nil {
+		maps.Copy(m.header, prev.header)
+		maps.Copy(m.footer, prev.footer)
+	}
 	if mar := sect.child("pgMar"); mar != nil {
 		m.headerAt, m.footerAt = twips(mar.at("header")), twips(mar.at("footer"))
 	}
 	m.titlePg = sect.child("titlePg") != nil && sect.child("titlePg").at("val") != "0"
+	if n, err := strconv.Atoi(sect.child("pgNumType").at("start")); err == nil && n > 0 {
+		m.startAt = n
+	}
 	body, part := c.body, c.part
 	for _, ref := range sect.children() {
 		set := m.header
@@ -181,8 +192,7 @@ func (c *docx) runningMatter(sect *xnode) *runningMatter {
 			kind = "default"
 		}
 		c.body, c.part, c.running, c.fields = &strings.Builder{}, path, true, nil
-		c.body.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n" + `<html xmlns="http://www.w3.org/1999/xhtml"><head>` +
-			`<link rel="stylesheet" type="text/css" href="` + docxSheet + `"/></head><body>`)
+		c.body.WriteString(c.head())
 		c.block(root, 0)
 		c.closeLists(0)
 		c.body.WriteString("</body></html>")
@@ -193,4 +203,95 @@ func (c *docx) runningMatter(sect *xnode) *runningMatter {
 		return nil
 	}
 	return m
+}
+
+// head is the markup a part of the document opens with.
+func (c *docx) head() string {
+	return `<?xml version="1.0" encoding="utf-8"?>` + "\n" + `<html xmlns="http://www.w3.org/1999/xhtml"><head>` +
+		`<link rel="stylesheet" type="text/css" href="` + docxSheet + `"/><title>` + esc(c.title()) + `</title></head><body>`
+}
+
+// sectionPath is the part the i'th section of the body is written as.
+func sectionPath(i int) string {
+	if i == 0 {
+		return docxBody
+	}
+	return "document-" + strconv.Itoa(i+1) + ".xhtml"
+}
+
+// startPart starts the part of the next section of the body.
+func (c *docx) startPart() {
+	c.body = &strings.Builder{}
+	c.body.WriteString(c.head())
+}
+
+// endSection ends the part of the section the properties sect end.
+func (c *docx) endSection(sect *xnode) {
+	c.closeLists(0)
+	c.closeFieldLinks()
+	c.body.WriteString("</body></html>")
+	c.sections = append(c.sections, docxSection{path: sectionPath(len(c.sections)), markup: c.body.String(), sect: sect})
+}
+
+// anchor is the address of a bookmark: the part of the section it is
+// in, and its name.
+func (c *docx) anchor(name string) string {
+	if path, ok := c.bookmarks[name]; ok {
+		return path + "#" + name
+	}
+	return "#" + name
+}
+
+// scanBookmarks finds the part each bookmark of a body is written in,
+// counting the sections its paragraphs end.
+func scanBookmarks(body *xnode) map[string]string {
+	out := map[string]string{}
+	section := 0
+	var walk func(n *xnode, depth int)
+	walk = func(n *xnode, depth int) {
+		if depth > ooxmlMaxDepth {
+			return
+		}
+		for _, k := range n.kids {
+			if k.name == "bookmarkStart" {
+				if name := k.at("name"); name != "" {
+					if _, ok := out[name]; !ok {
+						out[name] = sectionPath(section)
+					}
+				}
+			}
+			walk(k, depth+1)
+		}
+	}
+	for _, k := range body.kids {
+		walk(k, 0)
+		if breaksSection(k) != nil {
+			section++
+		}
+	}
+	return out
+}
+
+// evenAndOddHeaders reports the document's settings giving even pages
+// headers and footers of their own.
+func (c *docx) evenAndOddHeaders() bool {
+	root, err := c.o.part("word/settings.xml")
+	if err != nil {
+		return false
+	}
+	return root.on("evenAndOddHeaders")
+}
+
+// breaksSection is the properties of the section paragraph k of a body
+// ends on a page break, nil for a paragraph that ends none or ends a
+// continuous one, whose text runs on on the same page.
+func breaksSection(k *xnode) *xnode {
+	if k.name != "p" {
+		return nil
+	}
+	sect := k.child("pPr").child("sectPr")
+	if sect == nil || sect.child("type").at("val") == "continuous" {
+		return nil
+	}
+	return sect
 }

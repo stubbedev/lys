@@ -277,3 +277,15 @@ the document caches, and a field's instruction is never shown; simple
 fields (`fldSimple`) too. A page break (`w:br type="page"`) breaks the
 page, the paragraph carrying over it. Headers, footers and their
 pictures name the relationships of their own parts.
+
+A Word document's body is a part per section (a paragraph's `sectPr`
+ends one, the body's last ends the last), each laid out on the page
+its section sets up (`laidPart.opt`, read through `Page.options`), with
+the headers and footers it names, carrying on those of the section
+before for any kind it does not name. `w:evenAndOddHeaders` in
+`settings.xml` gives even pages their own, blank where a section has
+none; `w:pgNumType start` restarts the count (`countPages`), and
+`SECTIONPAGES` is the section's page count. A link to a bookmark leads
+to the section's part it is in. Headers and footers read with the
+page's text (`Page.Text`, and `StructuredText` through `Run`) and their
+links are the page's (`Page.Links`), where they are drawn.

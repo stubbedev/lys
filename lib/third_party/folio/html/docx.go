@@ -61,6 +61,19 @@ type docx struct {
 	// and paragraph the open and close tags of the paragraph it is in.
 	fields    []docxField
 	paragraph [2]string
+	// sections are the body's sections written so far, each a part of
+	// its own; bookmarks the part each bookmark is in, by name; evenOdd
+	// whether even pages take headers of their own (settings.xml).
+	sections  []docxSection
+	bookmarks map[string]string
+	evenOdd   bool
+}
+
+// docxSection is one section of a document's body: the part it is
+// written as, its markup, and the section properties that end it.
+type docxSection struct {
+	path, markup string
+	sect         *xnode
 }
 
 func openDOCX(o *ooxml) (*Document, error) {
@@ -82,24 +95,37 @@ func openDOCX(o *ooxml) (*Document, error) {
 		"td,th{border:1px solid #999;padding:2px 4px;vertical-align:top}\n" +
 		"a.ref{color:inherit;text-decoration:none}\n")
 	c.writeStyles()
-	c.body.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n" +
-		`<html xmlns="http://www.w3.org/1999/xhtml"><head>` +
-		`<link rel="stylesheet" type="text/css" href="` + docxSheet + `"/>` +
-		`<title>` + esc(c.title()) + `</title></head><body>`)
+	c.evenOdd = c.evenAndOddHeaders()
+	c.bookmarks = scanBookmarks(body)
+	c.startPart()
 	c.block(body, 0)
-	c.closeLists(0)
-	c.body.WriteString("</body></html>")
+	c.endSection(body.child("sectPr"))
 
-	d := &Document{kind: KindDOCX}
+	d := &Document{kind: KindDOCX, sections: map[string]LayoutOptions{}, running: map[string]*runningMatter{}}
 	d.meta = c.metadata()
-	d.natural = c.pageBox(body)
-	d.running = c.runningMatter(body.child("sectPr"))
-	html, sheet := []byte(c.body.String()), []byte(c.sheet.String())
+	parts := map[string][]byte{}
+	var prev *runningMatter
+	for i, sect := range c.sections {
+		parts[sect.path] = []byte(sect.markup)
+		box := c.pageBox(sect.sect)
+		if i == 0 {
+			d.natural = box
+		}
+		d.sections[sect.path] = box
+		if m := c.runningMatter(sect.sect, prev); m != nil {
+			d.running[sect.path] = m
+			prev = m
+		}
+		item := Item{Path: sect.path, Type: "application/xhtml+xml", Linear: true}
+		d.spine = append(d.spine, item)
+		d.manifest = append(d.manifest, item)
+	}
+	sheet := []byte(c.sheet.String())
 	d.read = func(p string) ([]byte, error) {
-		switch p {
-		case docxBody:
-			return html, nil
-		case docxSheet:
+		if b, ok := parts[p]; ok {
+			return b, nil
+		}
+		if p == docxSheet {
 			return sheet, nil
 		}
 		if b, ok := c.charts[p]; ok {
@@ -110,11 +136,8 @@ func openDOCX(o *ooxml) (*Document, error) {
 		}
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, p)
 	}
-	d.spine = []Item{{Path: docxBody, Type: "application/xhtml+xml", Linear: true}}
-	d.manifest = append([]Item{
-		{Path: docxBody, Type: "application/xhtml+xml", Linear: true},
-		{Path: docxSheet, Type: "text/css"},
-	}, c.mediaItems()...)
+	d.manifest = append(d.manifest, Item{Path: docxSheet, Type: "text/css"})
+	d.manifest = append(d.manifest, c.mediaItems()...)
 	return d, nil
 }
 
@@ -159,9 +182,8 @@ func (c *docx) metadata() Metadata {
 }
 
 // pageBox is the page the section asks for.
-func (c *docx) pageBox(body *xnode) LayoutOptions {
+func (c *docx) pageBox(sect *xnode) LayoutOptions {
 	var o LayoutOptions
-	sect := body.child("sectPr")
 	if sect == nil {
 		return o
 	}
@@ -390,6 +412,10 @@ func (c *docx) block(n *xnode, depth int) {
 		switch k.name {
 		case "p":
 			c.para(k, depth)
+			if sect := breaksSection(k); sect != nil && depth == 0 && !c.running {
+				c.endSection(sect)
+				c.startPart()
+			}
 		case "tbl":
 			c.closeLists(0)
 			c.table(k, depth)
@@ -631,7 +657,7 @@ func (c *docx) runs(n *xnode, depth int) {
 			href := c.o.external(c.part, k.rel("id"))
 			if href == "" {
 				if v := k.at("anchor"); v != "" {
-					href = "#" + v
+					href = c.anchor(v)
 				}
 			}
 			if href == "" {
