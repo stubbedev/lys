@@ -650,3 +650,14 @@ styles' levels say, tables with column widths and spans, frames with
 pictures (from the package, or base64 in a flat file) and text boxes,
 footnotes at the foot of their page and endnotes after the text, its
 master page's page layout and headers and footers, and its metadata.
+
+### OpenDocument spreadsheets
+
+`html/ods.go`, `html/odt.go`: an OpenDocument spreadsheet (packaged,
+template or flat) is made the SpreadsheetML parts the .xlsx reader lays
+out, as the binary workbooks are (`KindODS`): each table a worksheet
+through `gridSheet`, each cell the text its application wrote for it,
+numbers right-aligned, its cell style a cell format, columns' widths,
+rows' heights, hidden rows, columns and tables, spans and links, the
+repeated ends of the grid bounded. The ODF readers share their styles
+(`odfStyles`), parts and metadata.

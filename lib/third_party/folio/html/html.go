@@ -68,6 +68,7 @@ const (
 	KindXLSB
 	KindRTF
 	KindODT
+	KindODS
 )
 
 // String returns the name of the container.
@@ -103,6 +104,8 @@ func (k Kind) String() string {
 		return "RTF"
 	case KindODT:
 		return "ODT"
+	case KindODS:
+		return "ODS"
 	}
 	return "unknown"
 }
@@ -245,7 +248,7 @@ func NewReader(r io.ReaderAt, size int64) (*Document, error) {
 		if err != nil {
 			return nil, err
 		}
-		return openFlatODT(b)
+		return openFlatODF(b)
 	case isFB2(head[:n]):
 		b, err := readAll(r, size)
 		if err != nil {

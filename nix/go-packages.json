@@ -2493,6 +2493,7 @@
       "lib/metafile/metafiletest",
       "lib/testbuild",
       "lib/testhome",
+      "lib/third_party/folio/html/odstest",
       "lib/third_party/folio/html/odttest",
       "lib/third_party/folio/html/ppttest",
       "lib/third_party/folio/html/rtftest",
@@ -6245,6 +6246,7 @@
       "lib/cfb/cfbtest",
       "lib/golden",
       "lib/metafile/metafiletest",
+      "lib/third_party/folio/html/odstest",
       "lib/third_party/folio/html/odttest",
       "lib/third_party/folio/html/ppttest",
       "lib/third_party/folio/html/rtftest",
@@ -6262,6 +6264,12 @@
       "io/fs",
       "regexp",
       "testing"
+    ]
+  },
+  "lib/third_party/folio/html/odstest": {
+    "external": [
+      "archive/zip",
+      "bytes"
     ]
   },
   "lib/third_party/folio/html/odttest": {

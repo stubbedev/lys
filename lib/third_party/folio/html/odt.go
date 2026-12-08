@@ -25,14 +25,81 @@ type odfStyle struct {
 	list, masterPage string
 }
 
+// odfStyles are an OpenDocument's styles: by family and name, the
+// default ones by family, the CSS of those made CSS, its list styles,
+// its fonts' families by font name, and its page layouts.
+type odfStyles struct {
+	styles      map[string]*odfStyle
+	defs        map[string]*odfStyle
+	css         map[string]string
+	lists       map[string]*xnode
+	fonts       map[string]string
+	pageLayouts []*xnode
+}
+
+// readODFStyles reads the styles, automatic styles and font faces of
+// an OpenDocument's styles and content elements.
+func readODFStyles(roots ...*xnode) *odfStyles {
+	c := &odfStyles{styles: map[string]*odfStyle{}, defs: map[string]*odfStyle{}, css: map[string]string{}, lists: map[string]*xnode{},
+		fonts: map[string]string{}}
+	for _, root := range roots {
+		for _, k := range root.child("font-face-decls").all("font-face") {
+			if fam := strings.Trim(k.at("font-family"), `'"`); fam != "" {
+				c.fonts[k.at("name")] = fam
+			}
+		}
+		for _, sect := range []string{"styles", "automatic-styles"} {
+			c.readStyles(root.child(sect))
+		}
+	}
+	return c
+}
+
+// odfParts are a packaged OpenDocument's styles, content and meta
+// elements, missing styles and meta parts empty.
+func odfParts(o *ooxml) (styles, content, meta *xnode, err error) {
+	part := func(name string) (*xnode, error) {
+		b, err := o.read(name)
+		if err != nil {
+			return nil, err
+		}
+		return parseMixed(b)
+	}
+	if content, err = part("content.xml"); err != nil {
+		return nil, nil, nil, fmt.Errorf("%w: reading content.xml: %w", ErrInvalid, err)
+	}
+	if styles, err = part("styles.xml"); err != nil {
+		styles = &xnode{}
+	}
+	if meta, err = part("meta.xml"); err != nil {
+		meta = &xnode{}
+	}
+	return styles, content, meta, nil
+}
+
+// odfMeta is the title, author and description of a meta element.
+func odfMeta(m *xnode) Metadata {
+	var out Metadata
+	for _, k := range m.children() {
+		v := strings.TrimSpace(k.content())
+		switch k.name {
+		case "title":
+			out.Title = v
+		case "creator", "initial-creator":
+			if out.Author == "" || k.name == "creator" {
+				out.Author = v
+			}
+		case "description":
+			out.Description = v
+		}
+	}
+	return out
+}
+
 // odt is an OpenDocument text being read into the markup of a document.
 type odt struct {
+	*odfStyles
 	o       *ooxml
-	styles  map[string]*odfStyle
-	defs    map[string]*odfStyle
-	css     map[string]string
-	lists   map[string]*xnode
-	fonts   map[string]string
 	body    *strings.Builder
 	media   map[string]docPicture
 	running bool
@@ -45,8 +112,6 @@ type odt struct {
 	counters map[string][]int
 	levels   []odfLevel
 	meta     Metadata
-	// pageLayouts are the page layouts master pages name.
-	pageLayouts []*xnode
 }
 
 // odfLevel is a list being written: its list style and its level.
@@ -64,31 +129,17 @@ func isFlatODF(b []byte) bool {
 // openODT reads an OpenDocument text from its package: its styles, its
 // body, its master page's page and running matter, and its metadata.
 func openODT(o *ooxml) (*Document, error) {
-	part := func(name string) (*xnode, error) {
-		b, err := o.read(name)
-		if err != nil {
-			return nil, err
-		}
-		return parseMixed(b)
-	}
-	content, err := part("content.xml")
+	styles, content, meta, err := odfParts(o)
 	if err != nil {
-		return nil, fmt.Errorf("%w: reading content.xml: %w", ErrInvalid, err)
-	}
-	styles, err := part("styles.xml")
-	if err != nil {
-		styles = &xnode{}
-	}
-	meta, err := part("meta.xml")
-	if err != nil {
-		meta = &xnode{}
+		return nil, err
 	}
 	return readODT(o, styles, content, meta)
 }
 
-// openFlatODT reads a flat OpenDocument text (.fodt), whose pictures it
-// holds as base64.
-func openFlatODT(b []byte) (*Document, error) {
+// openFlatODF reads a flat OpenDocument (.fodt, .fods), its one
+// document element holding its styles, content and metadata, its
+// pictures as base64: a text or a spreadsheet, as its body says.
+func openFlatODF(b []byte) (*Document, error) {
 	root, err := parseMixed(b)
 	if err != nil {
 		return nil, err
@@ -96,7 +147,11 @@ func openFlatODT(b []byte) (*Document, error) {
 	if root.name != "document" {
 		return nil, fmt.Errorf("%w: the flat document's root is %s", ErrInvalid, root.name)
 	}
-	return readODT(&ooxml{mem: map[string][]byte{}}, root, root, root)
+	o := &ooxml{mem: map[string][]byte{}}
+	if root.child("body").child("spreadsheet") != nil {
+		return readODS(o, root, root, root)
+	}
+	return readODT(o, root, root, root)
 }
 
 // readODT reads an OpenDocument text from its styles, content and meta
@@ -106,19 +161,8 @@ func readODT(o *ooxml, styles, content, meta *xnode) (*Document, error) {
 	if body == nil {
 		return nil, fmt.Errorf("%w: the document has no text body", ErrInvalid)
 	}
-	c := &odt{o: o, styles: map[string]*odfStyle{}, defs: map[string]*odfStyle{}, css: map[string]string{}, lists: map[string]*xnode{},
-		fonts: map[string]string{}, body: &strings.Builder{}, media: map[string]docPicture{}, counters: map[string][]int{}}
-	for _, root := range []*xnode{styles, content} {
-		for _, k := range root.child("font-face-decls").all("font-face") {
-			if fam := strings.Trim(k.at("font-family"), `'"`); fam != "" {
-				c.fonts[k.at("name")] = fam
-			}
-		}
-		for _, sect := range []string{"styles", "automatic-styles"} {
-			c.readStyles(root.child(sect))
-		}
-	}
-	c.readMeta(meta.child("meta"))
+	c := &odt{odfStyles: readODFStyles(styles, content), o: o, body: &strings.Builder{}, media: map[string]docPicture{}, counters: map[string][]int{}}
+	c.meta = odfMeta(meta.child("meta"))
 	page, matter := c.masterPage(styles.child("master-styles"), body)
 	c.block(body, 0)
 	if len(c.ends) > 0 {
@@ -160,26 +204,9 @@ func (c *odt) head() string {
 		`<link rel="stylesheet" type="text/css" href="` + odtSheet + `"/><title>` + esc(c.meta.Title) + `</title></head><body>`
 }
 
-// readMeta reads the title, author and description.
-func (c *odt) readMeta(m *xnode) {
-	for _, k := range m.children() {
-		v := strings.TrimSpace(k.content())
-		switch k.name {
-		case "title":
-			c.meta.Title = v
-		case "creator", "initial-creator":
-			if c.meta.Author == "" || k.name == "creator" {
-				c.meta.Author = v
-			}
-		case "description":
-			c.meta.Description = v
-		}
-	}
-}
-
 // readStyles reads a styles element: its styles by family and name, its
 // default styles by family, and its list styles.
-func (c *odt) readStyles(n *xnode) {
+func (c *odfStyles) readStyles(n *xnode) {
 	for _, k := range n.children() {
 		switch k.name {
 		case "style":
@@ -207,7 +234,7 @@ func (c *odt) readStyles(n *xnode) {
 }
 
 // defaultCSS is the stylesheet rules of the default paragraph style.
-func (c *odt) defaultCSS() string {
+func (c *odfStyles) defaultCSS() string {
 	if s := c.defs["paragraph"]; s != nil {
 		if css := c.propsCSS(s.props); css != "" {
 			return "body{" + css + "}\n"
@@ -218,28 +245,36 @@ func (c *odt) defaultCSS() string {
 
 // styleCSS is the CSS of a style of family, with that of the styles it
 // is based on before its own, which win.
-func (c *odt) styleCSS(family, name string) string {
+func (c *odfStyles) styleCSS(family, name string) string {
 	key := family + ":" + name
 	if css, ok := c.css[key]; ok {
 		return css
 	}
-	c.css[key] = ""
-	var parts []string
-	for at, depth := c.styles[key], 0; at != nil && depth < ooxmlMaxDepth; at, depth = c.styles[family+":"+at.parent], depth+1 {
-		parts = append(parts, c.propsCSS(at.props))
-		if at.parent == "" {
-			break
-		}
-	}
-	slices.Reverse(parts)
-	css := strings.Trim(strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), ";"), ";")
+	css := c.propsCSS(c.chain(family, name))
 	c.css[key] = css
 	return css
 }
 
+// chain is the properties' elements of a style of family and the styles
+// it is based on, the furthest first, so a nearer one's win.
+func (c *odfStyles) chain(family, name string) []*xnode {
+	var styles []*odfStyle
+	for at, depth := c.styles[family+":"+name], 0; at != nil && depth < ooxmlMaxDepth; at, depth = c.styles[family+":"+at.parent], depth+1 {
+		styles = append(styles, at)
+		if at.parent == "" {
+			break
+		}
+	}
+	var out []*xnode
+	for _, st := range slices.Backward(styles) {
+		out = append(out, st.props...)
+	}
+	return out
+}
+
 // styleOf is a style of family by name, or the one it is based on that
 // sets what pick finds.
-func (c *odt) styleOf(family, name string, pick func(*odfStyle) string) string {
+func (c *odfStyles) styleOf(family, name string, pick func(*odfStyle) string) string {
 	for at, depth := c.styles[family+":"+name], 0; at != nil && depth < ooxmlMaxDepth; at, depth = c.styles[family+":"+at.parent], depth+1 {
 		if v := pick(at); v != "" {
 			return v
@@ -255,7 +290,7 @@ var odfBoxProps = []string{"border", "border-top", "border-bottom", "border-left
 
 // propsCSS is the CSS of properties' elements: those XSL-FO and CSS
 // share, as they are, and those of ODF's own made CSS.
-func (c *odt) propsCSS(props []*xnode) string {
+func (c *odfStyles) propsCSS(props []*xnode) string {
 	var css []string
 	for _, p := range props {
 		for _, a := range p.attr {

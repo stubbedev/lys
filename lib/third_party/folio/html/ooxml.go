@@ -352,6 +352,8 @@ func openZip(r io.ReaderAt, size int64) (*Document, error) {
 		return openXLSB(o)
 	case o.odfType() == "text":
 		return openODT(o)
+	case o.odfType() == "spreadsheet":
+		return openODS(o)
 	}
 	if !o.has("META-INF/container.xml") {
 		for _, f := range z.File {

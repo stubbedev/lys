@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/metafile/metafiletest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/odstest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odttest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/ppttest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/rtftest"
@@ -492,6 +493,40 @@ func TestAnOpenDocumentTextShowsAsPages(t *testing.T) {
 			}
 			if !out {
 				t.Errorf("the page leads %+v, want out to its hyperlink", first.links)
+			}
+		})
+	}
+}
+
+// An OpenDocument spreadsheet, packaged, as a template or flat, shows
+// as its sheets, a tab for each shown one, its cells read and its link
+// to its other sheet leading there.
+func TestAnOpenDocumentSpreadsheetShowsItsSheets(t *testing.T) {
+	for name, data := range map[string][]byte{"ledger.ods": odstest.Sample(), "ledger.ots": odstest.Sample(), "ledger.fods": odstest.Flat()} {
+		t.Run(name, func(t *testing.T) {
+			f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), name), data))
+			p := f.v.pages
+			if p.doc.info.Layout != dochelper.Sheets {
+				t.Fatalf("%s lays out as %d, want its sheets", name, p.doc.info.Layout)
+			}
+			if tabs := p.sheets.tabs; len(tabs) != 2 || tabs[0].AccessibleName() != "Data" || tabs[1].AccessibleName() != "Other" {
+				t.Fatalf("%s shows %d tabs, want Data and Other", name, len(tabs))
+			}
+			first, ok := p.read[0]
+			if !ok {
+				t.Fatal("the first sheet drew without its text")
+			}
+			if found := first.text.Find("Filled"); len(found) != 1 {
+				t.Errorf("the first sheet's text finds %d of a filled cell, want one", len(found))
+			}
+			var into []int
+			for _, l := range first.links {
+				if l.URI == "" {
+					into = append(into, l.Page)
+				}
+			}
+			if len(into) != 1 || into[0] != 1 {
+				t.Errorf("the first sheet links into pages %v, want the second sheet's", into)
 			}
 		})
 	}
