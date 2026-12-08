@@ -148,7 +148,7 @@ func TestABrokenKhronosOrPowerVRTextureFails(t *testing.T) {
 		"a KTX 1 of format 0x1234":     imagedecodetest.KTX1(5, 3, 0, 0, 0x1234, nil, nil),
 		"a Basis KTX 2":                imagedecodetest.KTX2(5, 3, 0, 1, nil),
 		"a KTX 2 of Vulkan format 999": imagedecodetest.KTX2(5, 3, 999, 0, nil),
-		"a PVRTC texture":              imagedecodetest.PVR(5, 3, 3, 0, nil, nil),
+		"a PVRTC-II texture":           imagedecodetest.PVR(5, 3, 5, 0, nil, nil),
 		"a PVR of signed bytes":        imagedecodetest.PVR(5, 3, imagedecodetest.PVRChannels("rgba", 8, 8, 8, 8), 1, nil, nil),
 	} {
 		if _, err := confined.Decode(file, 1<<20); !errors.Is(err, confined.ErrUnsupported) {
@@ -161,6 +161,7 @@ func TestABrokenKhronosOrPowerVRTextureFails(t *testing.T) {
 		"a KTX 2 of a level past it": imagedecodetest.KTX2(5, 3, 147, 0, nil),
 		"a PVR cut short":            pvr[:len(pvr)-1],
 		"a PVR header cut short":     pvr[:40],
+		"a PVRTC texture of 24x8":    imagedecodetest.PVR(24, 8, 3, 0, nil, make([]byte, 96)),
 	} {
 		if _, err := confined.Decode(file, 1<<20); !errors.Is(err, confined.ErrDamaged) {
 			t.Errorf("%s = %v, want ErrDamaged", name, err)

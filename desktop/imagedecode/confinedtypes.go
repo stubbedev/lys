@@ -38,6 +38,7 @@ var confined = []struct {
 	{"image/vnd.ms-dds", []string{"dds"}},
 	{"image/ktx", []string{"ktx"}},
 	{"image/ktx2", []string{"ktx2"}},
+	{"image/astc", []string{"astc"}},
 }
 
 // ConfinedTypes are the MIME types of the formats decoded only in

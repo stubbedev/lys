@@ -235,3 +235,33 @@ func TestAKhronosOrPowerVRTextureShows(t *testing.T) {
 		t.Error("a file named like a PowerVR texture that is none shows as a picture")
 	}
 }
+
+// An ASTC file shows as a picture, which lys-docthumb decodes, as do
+// ASTC and PVRTC textures in a PowerVR container.
+func TestAnASTCOrPVRTCTextureShows(t *testing.T) {
+	h := newHarness(t)
+	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	dir := t.TempDir()
+	void := []byte{0xfc, 0xfd, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x80, 0x00, 0x00, 0xff, 0xff}
+	var astc, pvrtc []byte
+	for range 10 * 6 {
+		astc = append(astc, void...)
+	}
+	for range 8 * 4 * 2 {
+		pvrtc = append(pvrtc, 0x1b, 0x1b, 0x1b, 0x1b, 0x00, 0xfc, 0x1f, 0x80)
+	}
+	for name, c := range map[string]struct {
+		data []byte
+		size image.Point
+	}{
+		"tile.astc":      {imagedecodetest.ASTC(4, 4, 40, 24, astc), image.Pt(40, 24)},
+		"tile-astc.pvr":  {imagedecodetest.PVR(40, 24, 27, 0, nil, astc), image.Pt(40, 24)},
+		"tile-pvrtc.pvr": {imagedecodetest.PVR(32, 16, 3, 0, nil, pvrtc), image.Pt(32, 16)},
+	} {
+		v := h.view(nil)
+		h.show(v, writeFile(t, filepath.Join(dir, name), c.data))
+		if v.Renderer() != Image || v.Shape().Size != c.size {
+			t.Errorf("%s shows as %v of %v, want its %v picture", name, v.Renderer(), v.Shape().Size, c.size)
+		}
+	}
+}

@@ -50,6 +50,7 @@ var decoders = []decoder{
 	{name: "dds", is: isDDS, decode: decodeDDS},
 	{name: "ktx", is: isKTX, decode: decodeKTX},
 	{name: "pvr", is: isPVR, decode: decodePVR},
+	{name: "astc", is: isASTC, decode: decodeASTCFile},
 	{name: "icns", is: isICNS, decode: decodeICNS},
 	{name: "ico", is: isICO, decode: decodeICO},
 }

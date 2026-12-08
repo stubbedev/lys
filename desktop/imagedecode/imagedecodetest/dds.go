@@ -68,5 +68,12 @@ func (b *BitBlock) Put(bits int, v int) *BitBlock {
 	return b
 }
 
+// PutAt writes the bits low bits of v from bit offset on, the next
+// write going on after them.
+func (b *BitBlock) PutAt(offset, bits, v int) *BitBlock {
+	b.at = offset
+	return b.Put(bits, v)
+}
+
 // Bytes is the block, its bits written so far.
 func (b *BitBlock) Bytes() []byte { return b.bytes }

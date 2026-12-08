@@ -22,12 +22,14 @@ import (
 // isPVR reports the head of a version 3 PowerVR texture.
 func isPVR(head []byte) bool { return bytes.HasPrefix(head, []byte(dochelper.PVRMagic)) }
 
-// pvrCompressed are the compressed formats by number that show.
-var pvrCompressed = map[uint32]levelFormat{
+// pvrCompressed are the compressed formats by number that show (and the
+// ASTC ones, 27 to 40, by footprint).
+var pvrCompressed = withASTC(map[uint32]levelFormat{
 	6: formatETC2, 7: formatBC1, 8: formatBC2, 9: formatBC2, 10: formatBC3, 11: formatBC3,
 	12: formatBC4, 13: formatBC5, 14: formatBC6U, 15: formatBC7,
 	22: formatETC2, 23: formatETC2EAC, 24: formatETC2A1, 25: formatEACR11, 26: formatEACRG11,
-}
+	0: pvrtcFormat{2}, 1: pvrtcFormat{2}, 2: pvrtcFormat{4}, 3: pvrtcFormat{4},
+}, astcRun{27, 1})
 
 // The channel types of a PowerVR texture's texels that show: unsigned
 // normalised bytes or shorts (or unsigned integers of those sizes, shown

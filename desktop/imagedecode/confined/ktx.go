@@ -29,8 +29,8 @@ func isKTX(head []byte) bool {
 }
 
 // glCompressed are the compressed OpenGL internal formats a KTX 1 file
-// names that show.
-var glCompressed = map[uint32]levelFormat{
+// names that show, ASTC's linear and sRGB by footprint.
+var glCompressed = withASTC(map[uint32]levelFormat{
 	0x83f0: formatBC1, 0x83f1: formatBC1, 0x8c4c: formatBC1, 0x8c4d: formatBC1,
 	0x83f2: formatBC2, 0x8c4e: formatBC2,
 	0x83f3: formatBC3, 0x8c4f: formatBC3,
@@ -40,7 +40,8 @@ var glCompressed = map[uint32]levelFormat{
 	0x9276: formatETC2A1, 0x9277: formatETC2A1,
 	0x9278: formatETC2EAC, 0x9279: formatETC2EAC,
 	0x9270: formatEACR11, 0x9271: formatEACR11S, 0x9272: formatEACRG11, 0x9273: formatEACRG11S,
-}
+	0x8c00: pvrtcFormat{4}, 0x8c01: pvrtcFormat{2}, 0x8c02: pvrtcFormat{4}, 0x8c03: pvrtcFormat{2},
+}, astcRun{0x93b0, 1}, astcRun{0x93d0, 1})
 
 // glTexel is an OpenGL format and type of whole texels.
 type glTexel struct{ format, typ uint32 }
@@ -69,8 +70,9 @@ var glTexels = func() map[glTexel]texelFormat {
 	return m
 }()
 
-// vkFormats are the Vulkan formats a KTX 2 file names that show.
-var vkFormats = map[uint32]levelFormat{
+// vkFormats are the Vulkan formats a KTX 2 file names that show, ASTC's
+// UNORM, SRGB and SFLOAT by footprint.
+var vkFormats = withASTC(map[uint32]levelFormat{
 	4:   masks(16, [4]uint32{0xf800, 0x7e0, 0x1f, 0}, false),
 	9:   unormTexels(1, 1, true),
 	16:  unormTexels(2, 1, false),
@@ -101,7 +103,8 @@ var vkFormats = map[uint32]levelFormat{
 	147: formatETC2, 148: formatETC2, 149: formatETC2A1, 150: formatETC2A1,
 	151: formatETC2EAC, 152: formatETC2EAC,
 	153: formatEACR11, 154: formatEACR11S, 155: formatEACRG11, 156: formatEACRG11S,
-}
+	1000054000: pvrtcFormat{2}, 1000054001: pvrtcFormat{4}, 1000054004: pvrtcFormat{2}, 1000054005: pvrtcFormat{4},
+}, astcRun{157, 2}, astcRun{158, 2}, astcRun{1000066000, 1})
 
 // paddedRows is a texel format whose rows each begin at a multiple of
 // four bytes, as KTX 1 lays them.

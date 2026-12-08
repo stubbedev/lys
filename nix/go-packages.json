@@ -917,6 +917,7 @@
       "image/png",
       "io",
       "math",
+      "math/bits",
       "os",
       "slices",
       "strconv",
