@@ -288,6 +288,7 @@ var types = []string{
 	"application/x-fictionbook+xml",
 	"application/vnd.ms-htmlhelp",
 	"application/msword",
+	"application/vnd.ms-excel",
 	"image/wmf",
 	"image/emf",
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",

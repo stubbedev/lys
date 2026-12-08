@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/metafile/metafiletest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/wordtest"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/xlstest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -422,6 +423,35 @@ func TestAWordBinaryDocumentShowsAsPages(t *testing.T) {
 	}
 	if found := first.text.Find("A footnote."); len(found) != 1 {
 		t.Errorf("the page's text finds %d of its footnote, want one, at its foot", len(found))
+	}
+}
+
+// An Excel 97–2003 workbook shows as its sheets, a tab for each, its
+// cells read and its link to its other sheet leading there.
+func TestAnExcelBinaryWorkbookShowsItsSheets(t *testing.T) {
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "ledger.xls"), xlstest.Sample()))
+	p := f.v.pages
+	if p.doc.info.Layout != dochelper.Sheets {
+		t.Fatalf("the workbook's layout is %d, want its sheets", p.doc.info.Layout)
+	}
+	if tabs := p.sheets.tabs; len(tabs) != 2 || tabs[0].AccessibleName() != "Data" || tabs[1].AccessibleName() != "Other" {
+		t.Fatalf("the workbook shows %d tabs, want Data and Other", len(tabs))
+	}
+	first, ok := p.read[0]
+	if !ok {
+		t.Fatal("the first sheet drew without its text")
+	}
+	if found := first.text.Find("cached text"); len(found) != 1 {
+		t.Errorf("the first sheet's text finds %d of a formula's cached text, want one", len(found))
+	}
+	var into []int
+	for _, l := range first.links {
+		if l.URI == "" {
+			into = append(into, l.Page)
+		}
+	}
+	if len(into) != 1 || into[0] != 1 {
+		t.Errorf("the first sheet links into pages %v, want the second sheet's", into)
 	}
 }
 

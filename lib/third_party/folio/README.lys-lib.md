@@ -539,3 +539,17 @@ renderer (`shapeProps` builds its shape properties), filled and
 outlined, turned and flipped; a picture frame its blip, from the blip
 store or the WordDocument stream; a text box its story's paragraphs
 (PlcftxbxTxt); a group its members in its coordinates.
+
+### Excel 97–2003 workbooks
+
+`html/xls.go`, `html/ooxml.go`, `html/doc.go`: a compound file holding
+a Workbook stream is read as a BIFF8 workbook (`openXLS`) and translated
+into the SpreadsheetML parts the .xlsx reader lays out, served from
+memory (`ooxml.mem`): its fonts, number formats, cell formats (fills,
+borders, alignment), palette and shared strings (continued across
+records, with their formatting runs) as a styles part and a shared
+strings part, and each worksheet's cells (numbers, RK values, strings,
+logicals, errors, formulas' cached results), rows, columns, gridlines,
+merged ranges and hyperlinks as a worksheet part. The document is
+`KindXLS`, its title from its summary information. An Excel 5 workbook
+and an encrypted one are unsupported.

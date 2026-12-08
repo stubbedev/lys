@@ -63,6 +63,7 @@ const (
 	KindFB2
 	KindHTML
 	KindDOC
+	KindXLS
 )
 
 // String returns the name of the container.
@@ -88,6 +89,8 @@ func (k Kind) String() string {
 		return "HTML"
 	case KindDOC:
 		return "DOC"
+	case KindXLS:
+		return "XLS"
 	}
 	return "unknown"
 }

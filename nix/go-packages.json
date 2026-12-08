@@ -2493,6 +2493,7 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/third_party/folio/html/wordtest",
+      "lib/third_party/folio/html/xlstest",
       "lib/waittest",
       "ui/anim"
     ],
@@ -6229,7 +6230,8 @@
       "lib/cfb/cfbtest",
       "lib/golden",
       "lib/metafile/metafiletest",
-      "lib/third_party/folio/html/wordtest"
+      "lib/third_party/folio/html/wordtest",
+      "lib/third_party/folio/html/xlstest"
     ],
     "testExternal": [
       "go/ast",
@@ -6254,6 +6256,17 @@
       "compress/zlib",
       "encoding/binary",
       "strings",
+      "unicode/utf16"
+    ]
+  },
+  "lib/third_party/folio/html/xlstest": {
+    "imports": [
+      "lib/cfb/cfbtest",
+      "lib/intconv"
+    ],
+    "external": [
+      "encoding/binary",
+      "math",
       "unicode/utf16"
     ]
   },

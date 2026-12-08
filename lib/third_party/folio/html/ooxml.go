@@ -191,9 +191,12 @@ func (n *xnode) num(name string) (float64, bool) {
 	return f, err == nil
 }
 
-// ooxml is the archive an office document is, holding the parts asked for.
+// ooxml is the archive an office document is, holding the parts asked
+// for: in a zip, or, for a document translated from a binary format,
+// made in memory (mem).
 type ooxml struct {
 	files map[string]*zip.File
+	mem   map[string][]byte
 	rels  map[string]map[string]string
 	ext   map[string]map[string]string
 	// kinds are the types of a part's relationships, by identifier.
@@ -205,9 +208,12 @@ type ooxml struct {
 // full reports whether n bytes reach the part or the document limit.
 func (o *ooxml) full(n int) bool { return n >= maxPartBytes || o.spent+n >= ooxmlMaxOutput }
 
-func (o *ooxml) has(name string) bool { return o.files[name] != nil }
+func (o *ooxml) has(name string) bool { return o.files[name] != nil || o.mem[name] != nil }
 
 func (o *ooxml) read(name string) ([]byte, error) {
+	if b, ok := o.mem[name]; ok {
+		return b, nil
+	}
 	f := o.files[name]
 	if f == nil {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, name)

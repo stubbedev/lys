@@ -187,3 +187,27 @@ func Build(files []File, shift int) []byte {
 // u16 and u32 are a count or an index the format holds in 16 or 32 bits.
 func u16(v int) uint16 { return intconv.Must[uint16](v) }
 func u32(v int) uint32 { return intconv.Must[uint32](v) }
+
+// Summary is a summary information property set (the stream
+// "\x05SummaryInformation") of a title in Windows-1252.
+func Summary(title string) []byte {
+	le := binary.LittleEndian
+	add := func(b []byte, v int) []byte { return le.AppendUint32(b, intconv.Must[uint32](v)) }
+	head := make([]byte, 48)
+	le.PutUint16(head, 0xFFFE)
+	le.PutUint32(head[24:], 1)
+	le.PutUint32(head[44:], 48)
+	value := []byte(title + "\x00")
+	for len(value)%4 != 0 {
+		value = append(value, 0)
+	}
+	props := add(add(nil, 2), 1252)
+	str := add(add(nil, 0x1E), len(title)+1)
+	str = append(str, value...)
+	set := add(add(nil, 0), 2)
+	set = add(add(set, 1), 8+16)
+	set = add(add(set, 2), 8+16+len(props))
+	set = append(append(set, props...), str...)
+	le.PutUint32(set, intconv.Must[uint32](len(set)))
+	return append(head, set...)
+}

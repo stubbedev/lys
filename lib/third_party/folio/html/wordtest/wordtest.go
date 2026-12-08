@@ -468,7 +468,7 @@ func Build(d Doc) []byte {
 	}
 	files := []cfbtest.File{{Path: "WordDocument", Data: wd}, {Path: "1Table", Data: table}}
 	if d.Title != "" {
-		files = append(files, cfbtest.File{Path: "\x05SummaryInformation", Data: summary(d.Title)})
+		files = append(files, cfbtest.File{Path: "\x05SummaryInformation", Data: cfbtest.Summary(d.Title)})
 	}
 	if len(dataStream) > 0 {
 		files = append(files, cfbtest.File{Path: "Data", Data: dataStream})
@@ -723,27 +723,4 @@ func xsts(names []string, sttb bool) []byte {
 		}
 	}
 	return out
-}
-
-// summary is a summary information property set of a title in
-// Windows-1252.
-func summary(title string) []byte {
-	le := binary.LittleEndian
-	head := make([]byte, 48)
-	le.PutUint16(head, 0xFFFE)
-	le.PutUint32(head[24:], 1)
-	le.PutUint32(head[44:], 48)
-	value := []byte(title + "\x00")
-	for len(value)%4 != 0 {
-		value = append(value, 0)
-	}
-	props := u32(u32(nil, 2), 1252)
-	str := u32(u32(nil, 0x1E), len(title)+1)
-	str = append(str, value...)
-	set := u32(u32(nil, 0), 2)
-	set = u32(u32(set, 1), 8+16)
-	set = u32(u32(set, 2), 8+16+len(props))
-	set = append(append(set, props...), str...)
-	le.PutUint32(set, intconv.Must[uint32](len(set)))
-	return append(head, set...)
 }
