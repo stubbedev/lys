@@ -887,9 +887,14 @@ type inlineCtx struct {
 	floats []pendingFloat
 	placed []*box
 	nowrap [][2]int
-	// space is a collapsible space owed before the next character; begun reports any text yet.
-	space bool
-	begun bool
+	// space is a collapsible space owed before the next character, in
+	// the style, face and link of the text it was seen in; begun reports
+	// any text yet.
+	space      bool
+	spaceStyle *Style
+	spaceFace  face
+	spaceLink  string
+	begun      bool
 	// levels is the bidi level of every byte, nil when all left to right; rtl the paragraph direction.
 	levels []byte
 	rtl    bool
@@ -938,8 +943,16 @@ func (c *inlineCtx) open(s *Style, f face, vis *visual) {
 		vis: vis, link: c.link})
 }
 
+// flushSpace writes the space owed, in the run of the text it was seen
+// in: a space between two elements is the one's whose text held it, not
+// the next one's, so an underline or a link begins at the next one's
+// first character.
 func (c *inlineCtx) flushSpace() {
 	if c.space {
+		link := c.link
+		c.link = c.spaceLink
+		c.open(c.spaceStyle, c.spaceFace, nil)
+		c.link = link
 		c.text.WriteByte(' ')
 		c.space = false
 	}
@@ -962,8 +975,8 @@ func (c *inlineCtx) addText(s string, st *Style) {
 	f := c.l.face(st)
 	first := -1
 	put := func(run string) {
-		c.open(st, f, nil)
 		c.flushSpace()
+		c.open(st, f, nil)
 		if first < 0 {
 			first = c.text.Len()
 		}
@@ -984,8 +997,8 @@ func (c *inlineCtx) addText(s string, st *Style) {
 			for k < len(s) && isSpaceByte(s[k]) {
 				k++
 			}
-			if k > j && c.begun {
-				c.space = true
+			if k > j && c.begun && !c.space {
+				c.space, c.spaceStyle, c.spaceFace, c.spaceLink = true, st, f, c.link
 			}
 			i = k
 		}

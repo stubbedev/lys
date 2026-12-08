@@ -17,10 +17,10 @@ func inkIn(t *testing.T, d *Document, i int) int {
 	return n
 }
 
-// A character the run's font has no glyph for, a Greek capital omega or
-// delta in Arial (whose bundled stand-in has no Greek), draws from a
-// face that has it, Symbol's, rather than not at all; a run of no
-// characters draws nothing.
+// A character the run's font has no glyph for, Greek, Cyrillic or
+// Hebrew in Arial (whose bundled stand-in has none of them), draws from
+// a face folio carries that has it, whatever the machine's fonts, rather
+// than not at all; a run of no characters draws nothing.
 func TestACharacterItsFontLacksDrawsFromAFaceThatHasIt(t *testing.T) {
 	page := func(text string) *Document {
 		d, err := Load([]byte(`<html><body><p style="font-family:Arial;font-size:64px">` + text + `</p></body></html>`))
@@ -32,7 +32,7 @@ func TestACharacterItsFontLacksDrawsFromAFaceThatHasIt(t *testing.T) {
 	if n := inkIn(t, page("&#160;"), 0); n != 0 {
 		t.Fatalf("a page of a space draws %d dark pixels, want none", n)
 	}
-	for _, text := range []string{"Ω", "Δ"} {
+	for _, text := range []string{"Ω", "Δ", "αβγ", "Привет", "שלום"} {
 		d := page(text)
 		if n := inkIn(t, d, 0); n < 100 {
 			t.Errorf("%q in Arial draws %d dark pixels, want its glyph", text, n)

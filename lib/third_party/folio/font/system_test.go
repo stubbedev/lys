@@ -30,3 +30,18 @@ func TestATestBinarySearchesNoneOfTheMachinesFonts(t *testing.T) {
 		t.Errorf("after SearchSystemDirs a test binary searches %q, want %q", got, want)
 	}
 }
+
+// A character of Greek, Cyrillic or Hebrew falls back, with none of the
+// machine's fonts searched, to a face folio carries that draws it; one
+// of a script no carried face covers (CJK) falls back to none.
+func TestScriptsTheStandardFontsLackFallBackToABundledFace(t *testing.T) {
+	for _, r := range []rune{'Я', 'ж', 'Ω', 'α', 'ά', 'א', 'ש'} {
+		f := Fallback(r, false, false)
+		if f == nil || f.GIDForRune(r) <= 0 {
+			t.Errorf("%U falls back to %v, want a bundled face that draws it", r, f)
+		}
+	}
+	if f := Fallback('一', false, false); f != nil {
+		t.Errorf("%U falls back to %s, want none", '一', f.Name)
+	}
+}

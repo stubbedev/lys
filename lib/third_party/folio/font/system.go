@@ -1,6 +1,8 @@
 package font
 
 import (
+	_ "embed"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -385,8 +387,41 @@ func findFallback(k script, r rune, bold, italic bool) *Font {
 			return f
 		}
 	}
+	for _, f := range bundledFaces() {
+		if f.GIDForRune(r) > 0 {
+			return f
+		}
+	}
 	if f := Standard("Symbol"); f != nil && f.GIDForRune(r) > 0 {
 		return f
 	}
 	return nil
 }
+
+// The faces folio carries for the scripts the fourteen standard fonts
+// do not draw, so that text in them draws whatever fonts the machine
+// has: Noto Sans Regular cut to Greek and Cyrillic, and Noto Sans
+// Hebrew Regular, both instanced from the variable Noto fonts at weight
+// 400 and width 100 (fontTools varLib.instancer; pyftsubset to U+0020,
+// U+00A0, U+0300–036F, U+0370–03FF, U+0400–052F, U+1C80–1C8F, U+1D2B,
+// U+1F00–1FFF, U+2DE0–2DFF and U+A640–A69F for the first). fallback/
+// OFL.txt is their licence, the SIL Open Font License 1.1.
+var (
+	//go:embed fallback/NotoSans-GreekCyrillic.ttf
+	notoGreekCyrillic []byte
+	//go:embed fallback/NotoSansHebrew-Regular.ttf
+	notoHebrew []byte
+)
+
+// bundledFaces are the faces folio carries, parsed once.
+var bundledFaces = sync.OnceValue(func() []*Font {
+	var out []*Font
+	for _, b := range [][]byte{notoGreekCyrillic, notoHebrew} {
+		f, err := Parse(b)
+		if err != nil {
+			panic(fmt.Sprintf("font: a bundled face does not parse: %v", err))
+		}
+		out = append(out, f)
+	}
+	return out
+})

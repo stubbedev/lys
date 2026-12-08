@@ -6150,6 +6150,7 @@
       "bytes",
       "compress/flate",
       "compress/zlib",
+      "embed",
       "encoding/binary",
       "errors",
       "fmt",
@@ -6164,6 +6165,10 @@
       "strings",
       "sync",
       "testing"
+    ],
+    "embeds": [
+      "lib/third_party/folio/font/fallback/NotoSans-GreekCyrillic.ttf",
+      "lib/third_party/folio/font/fallback/NotoSansHebrew-Regular.ttf"
     ]
   },
   "lib/third_party/folio/gfx": {

@@ -614,3 +614,18 @@ decoded in its fonts' code pages (`golang.org/x/text`'s HTML encoding
 index) or as `\u` Unicode, tables from their row definitions, fields'
 results with hyperlinks, PNG, JPEG, EMF, WMF and DIB pictures, footnotes
 at the foot of their page and headers and footers as running matter.
+
+### A space between elements keeps its own element's style
+
+`html/layout.go`: a collapsible space owed between two runs is written
+in the style, face and link of the text that held it, before the next
+run opens, so an underline, a highlight or a link starts at the next
+element's first character rather than at the space before it.
+
+### Faces for Greek, Cyrillic and Hebrew
+
+`font/system.go`, `font/fallback/`: folio carries Noto Sans cut to
+Greek and Cyrillic and Noto Sans Hebrew (both Regular, SIL Open Font
+License 1.1, `fallback/OFL.txt`), which the fallback reaches after the
+machine's fonts and before Symbol, so text in those scripts draws on a
+machine without fonts of its own.
