@@ -23,14 +23,23 @@ type xlsxGrid struct {
 func (g xlsxGrid) x(col int) int {
 	x := 0
 	for i := range min(col, xlsxMaxCols) {
-		switch {
-		case i >= len(g.l.colPx):
-			x += g.defCol
-		case !g.l.colHidden[i]:
-			x += g.l.colPx[i]
-		}
+		x += g.colWidth(i)
 	}
 	return x
+}
+
+// colWidth is the width of column col, none for a hidden one or one past
+// the widths the sheet gives.
+func (g xlsxGrid) colWidth(col int) int {
+	switch {
+	case col < 0:
+		return 0
+	case col >= len(g.l.colPx):
+		return g.defCol
+	case g.l.colHidden[col]:
+		return 0
+	}
+	return g.l.colPx[col]
 }
 
 // y is how far below the sheet's top edge row (from zero) starts.
@@ -44,6 +53,29 @@ func (g xlsxGrid) y(row int) int {
 
 // xlsxBox is where a drawing lies on a sheet's page, in pixels.
 type xlsxBox struct{ x, y, w, h int }
+
+// xlsxGridOf is where the cells of a sheet laid out as l, its rows in
+// order, lie on its page: each column's width from l, and every row's
+// height its own, a hidden one taking none.
+func xlsxGridOf(l xlsxSheetLayout, rows []xlsxRow) xlsxGrid {
+	px := make(map[int]int, len(rows))
+	for _, r := range rows {
+		switch {
+		case r.hidden:
+			px[r.at] = 0
+		case r.px > 0:
+			px[r.at] = r.px
+		default:
+			px[r.at] = l.rowPx
+		}
+	}
+	return xlsxGrid{l: l, defCol: l.defColPx, rowPx: func(at int) int {
+		if h, ok := px[at]; ok {
+			return h
+		}
+		return l.rowPx
+	}}
+}
 
 // anchorBox is where an anchor of a sheet's drawing puts what it holds:
 // between two cells, from one cell at a size, or at a place and size.

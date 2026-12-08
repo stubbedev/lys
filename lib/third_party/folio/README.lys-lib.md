@@ -841,3 +841,21 @@ it, by `lib/icc/lut`, which converts by a profile's perceptual A-to-B
 table (lut8, lut16, lutAtoB). So an RGB or grey space whose profile is
 a table converts by it rather than by its alternate space. A CMYK
 ICCBased space still converts as DeviceCMYK.
+
+### An Excel 97 workbook draws its pictures
+
+`html/xlsdrawing.go`, `html/xls.go`, `html/xlsxdrawing.go`: upstream
+drew no picture of a binary workbook. A sheet's Office Art drawing
+(MSODRAWING records, their continuations joined) now places each
+picture frame's blip from the workbook's store (MSODRAWINGGROUP, its
+FBSE entries) at the frame its client anchor gives (MS-XLS 2.5.13
+FAnchor): the cell each corner lies in and how far into it, in 1024ths
+of the column's width and 256ths of the row's height, measured on the
+page the sheet's own cells lie on (`xlsxGridOf`, shared with .xlsx's
+drawings). The blip is served as a media part in its own encoding
+(PNG, JPEG, TIFF, DIB, EMF or WMF) and the sheet names a drawing part
+whose pictures the .xlsx reader places, so a metafile draws through
+`lib/metafile` as any other document's does. A picture whose blip the
+workbook does not store, and one anchored off the sheet, place
+nothing; shapes, text boxes and charts of a binary workbook are later
+patches.

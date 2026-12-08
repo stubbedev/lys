@@ -13,6 +13,9 @@ import (
 const (
 	// relNS is the namespace a part names another part through.
 	relNS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+	// relsOpen is the root of a relationships part, which closes with
+	// "</Relationships>".
+	relsOpen = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
 	// emuPerPixel is the English metric units in one CSS pixel.
 	emuPerPixel = 9525
 	// twipsPerPixel is the twentieths of a point in one CSS pixel.

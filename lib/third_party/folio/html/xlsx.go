@@ -396,10 +396,7 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 		blanks.row(&b, at)
 	}
 	b.WriteString("</table>")
-	c.writeDrawings(&b, part, path, xlsxGrid{l: l, defCol: l.defColPx, rowPx: func(at int) int {
-		_, h := pixels(0, at, xlsxSpan{rows: 1})
-		return h
-	}})
+	c.writeDrawings(&b, part, path, xlsxGridOf(l, rows))
 	b.WriteString("</div>")
 	writeNotes(&b, notes)
 	b.WriteString("</body></html>")

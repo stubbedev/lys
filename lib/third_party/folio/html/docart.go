@@ -126,8 +126,9 @@ type artProp struct {
 // properties, its place in its group's coordinates (left, top, right,
 // bottom), and for a group the coordinates it places its members in,
 // and its members; and what its host application keeps with it: its
-// place on the page (client, left, top, right, bottom, when it has one)
-// and the records of its client data and its text box.
+// client anchor's record and the place that anchor gives it on the page
+// (client, left, top, right, bottom, when it has one), and the records
+// of its client data and its text box.
 type artShape struct {
 	id            uint32
 	kind          uint16
@@ -138,6 +139,7 @@ type artShape struct {
 	members       []*artShape
 	client        [4]float64
 	anchored      bool
+	anchor        []byte
 	data, textBox []byte
 }
 
@@ -377,6 +379,7 @@ func readShape(b []byte) *artShape {
 				s.frame = rect(r.body)
 			}
 		case escherClientAnchor:
+			s.anchor = r.body
 			s.client, s.anchored = clientAnchor(r.body)
 		case escherClientData:
 			s.data = r.body

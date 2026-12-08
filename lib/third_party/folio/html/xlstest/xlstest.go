@@ -7,6 +7,7 @@ package xlstest
 import (
 	"encoding/binary"
 	"math"
+	"slices"
 	"unicode/utf16"
 
 	"github.com/stubbedev/lys/lib/cfb/cfbtest"
@@ -69,15 +70,17 @@ type Sheet struct {
 // Book is a workbook: its fonts, number formats, cell formats and
 // palette (56 colours as 0xBBGGRR, none for the default); its shared
 // strings, the SST record holding at most MaxRecord bytes before a
-// CONTINUE goes on with it (Excel's 8224 for none); its sheets; whether
-// it counts dates from 1904; its title; and whether it says it is
-// encrypted (a FILEPASS record).
+// CONTINUE goes on with it (Excel's 8224 for none); its sheets; the
+// pictures its blip store keeps, each a PNG, a JPEG or a metafile file;
+// whether it counts dates from 1904; its title; and whether it says it
+// is encrypted (a FILEPASS record).
 type Book struct {
 	Fonts     []Font
 	Formats   []Format
 	XFs       []XF
 	Palette   []uint32
 	Strings   []String
+	Pictures  [][]byte
 	MaxRecord int
 	Sheets    []Sheet
 	Date1904  bool
@@ -87,39 +90,111 @@ type Book struct {
 
 // The record types the builder writes.
 const (
-	recFormula   = 0x0006
-	recEOF       = 0x000A
-	recDateMode  = 0x0022
-	recFilePass  = 0x002F
-	recFont      = 0x0031
-	recContinue  = 0x003C
-	recColInfo   = 0x007D
-	recSheet     = 0x0085
-	recPalette   = 0x0092
-	recMulRK     = 0x00BD
-	recMulBlank  = 0x00BE
-	recXF        = 0x00E0
-	recMerged    = 0x00E5
-	recSST       = 0x00FC
-	recLabelSST  = 0x00FD
-	recHLink     = 0x01B8
-	recBlank     = 0x0201
-	recNumber    = 0x0203
-	recLabel     = 0x0204
-	recBoolErr   = 0x0205
-	recString    = 0x0207
-	recRow       = 0x0208
-	recWindow2   = 0x023E
-	recRK        = 0x027E
-	recFormat    = 0x041E
-	recBOF       = 0x0809
-	recDefRowHt  = 0x0225
-	recDefColWdt = 0x0055
+	recFormula         = 0x0006
+	recEOF             = 0x000A
+	recDateMode        = 0x0022
+	recFilePass        = 0x002F
+	recFont            = 0x0031
+	recContinue        = 0x003C
+	recColInfo         = 0x007D
+	recSheet           = 0x0085
+	recPalette         = 0x0092
+	recMulRK           = 0x00BD
+	recMulBlank        = 0x00BE
+	recXF              = 0x00E0
+	recMerged          = 0x00E5
+	recSST             = 0x00FC
+	recLabelSST        = 0x00FD
+	recHLink           = 0x01B8
+	recBlank           = 0x0201
+	recNumber          = 0x0203
+	recLabel           = 0x0204
+	recBoolErr         = 0x0205
+	recString          = 0x0207
+	recRow             = 0x0208
+	recWindow2         = 0x023E
+	recRK              = 0x027E
+	recFormat          = 0x041E
+	recMSODrawing      = 0x00EC
+	recMSODrawingGroup = 0x00EB
+	recBOF             = 0x0809
+	recDefRowHt        = 0x0225
+	recDefColWdt       = 0x0055
+)
+
+// The Office Art records (MS-ODRAW 2.2) a workbook keeps its pictures in
+// and a sheet places them by.
+const (
+	artDggContainer  = 0xF000
+	artBStore        = 0xF001
+	artDgContainer   = 0xF002
+	artSpgrContainer = 0xF003
+	artSpContainer   = 0xF004
+	artFDGG          = 0xF006
+	artBSE           = 0xF007
+	artFDG           = 0xF008
+	artFSPGR         = 0xF009
+	artFSP           = 0xF00A
+	artFOPT          = 0xF00B
+	artClientAnchor  = 0xF010
+	artBlipEMF       = 0xF01A
+	artBlipWMF       = 0xF01B
+	artBlipPNG       = 0xF01E
+	artPictureFrame  = 75
 )
 
 // Record is a record of a type and data.
 func Record(kind int, data []byte) []byte {
 	return append(u16(u16(nil, kind), len(data)), data...)
+}
+
+// artRecord is an Office Art record: its version and instance, its type
+// and its data.
+func artRecord(verInst, kind int, data []byte) []byte {
+	return append(u32(u16(u16(nil, verInst), kind), len(data)), data...)
+}
+
+// drawingGroup is the Office Art drawing group of a workbook holding the
+// pictures pics in its blip store, each by the index from one a sheet's
+// drawing places it by; nil for a workbook of none.
+func drawingGroup(pics [][]byte) []byte {
+	if len(pics) == 0 {
+		return nil
+	}
+	var store []byte
+	for _, pic := range pics {
+		blip := blip(pic)
+		fbse := make([]byte, 36)
+		fbse[0], fbse[1], fbse[32] = 0xE0, 0xE0, 1
+		binary.LittleEndian.PutUint32(fbse[20:], intconv.Must[uint32](len(blip)))
+		store = append(store, artRecord(0x2, artBSE, append(fbse, blip...))...)
+	}
+	return artRecord(0x0F, artDggContainer, slices.Concat(
+		artRecord(0, artFDGG, make([]byte, 16)),
+		artRecord(0x0F|len(pics)<<4, artBStore, store),
+	))
+}
+
+// blip is the Office Art blip of a picture: a PNG, or an EMF or WMF
+// metafile kept whole, told by its own bytes.
+func blip(pic []byte) []byte {
+	switch {
+	case len(pic) > 44 && string(pic[40:44]) == " EMF":
+		return metafileBlip(artBlipEMF, 0x3D4, pic)
+	case len(pic) >= 4 && string(pic[:4]) == "\xD7\xCD\xC6\x9A":
+		return metafileBlip(artBlipWMF, 0x216, pic)
+	}
+	return artRecord(0x6E00, artBlipPNG, slices.Concat(make([]byte, 16), []byte{0xFF}, pic))
+}
+
+// metafileBlip is the blip of a metafile of the type kind: its
+// identifier, its OfficeArtMetafileHeader, then its data, uncompressed.
+func metafileBlip(kind, inst int, data []byte) []byte {
+	head := make([]byte, 34)
+	binary.LittleEndian.PutUint32(head, intconv.Must[uint32](len(data)))
+	binary.LittleEndian.PutUint32(head[28:], intconv.Must[uint32](len(data)))
+	head[32] = 0xFE
+	return artRecord(inst<<4, kind, slices.Concat(make([]byte, 16), head, data))
 }
 
 func u16(b []byte, v int) []byte { return binary.LittleEndian.AppendUint16(b, intconv.Must[uint16](v)) }
@@ -238,6 +313,43 @@ func Merged(ranges ...[4]int) []byte {
 		d = u16(u16(u16(u16(d, r[0]), r[1]), r[2]), r[3])
 	}
 	return Record(recMerged, d)
+}
+
+// Placed is a picture a sheet's drawing shows: the index, from one, of
+// its blip among the workbook's Pictures, and the frame its anchor
+// gives: the column and row each corner lies in, from zero, and how far
+// into it, in 1024ths of the column's width and 256ths of the row's
+// height.
+type Placed struct {
+	Blip   int
+	Anchor [8]int
+}
+
+// Drawing is the record of a sheet's Office Art: a picture frame for
+// each picture, where its anchor places it.
+func Drawing(placed ...Placed) []byte {
+	var shapes []byte
+	for i, p := range placed {
+		anchor := make([]byte, 16)
+		for j, v := range p.Anchor {
+			binary.LittleEndian.PutUint16(anchor[2*j:], intconv.Must[uint16](v))
+		}
+		props := binary.LittleEndian.AppendUint32(u16(nil, 0x0104), intconv.Must[uint32](p.Blip))
+		shapes = append(shapes, artRecord(0x0F, artSpContainer, slices.Concat(
+			artRecord(0x2|artPictureFrame<<4, artFSP, u32(u32(nil, 1025+i), 0)),
+			artRecord(0, artClientAnchor, anchor),
+			artRecord(0x3|1<<4, artFOPT, props),
+		))...)
+	}
+	group := artRecord(0x0F, artSpContainer, slices.Concat(
+		artRecord(0x1, artFSPGR, make([]byte, 16)),
+		artRecord(0xA, artFSP, u32(u32(nil, 1024), 0x0001)),
+	))
+	dg := artRecord(0, artDgContainer, slices.Concat(
+		artRecord(0, artFDG, make([]byte, 12)),
+		artRecord(0x0F, artSpgrContainer, append(group, shapes...)),
+	))
+	return Record(recMSODrawing, dg)
 }
 
 // URLLink is an HLINK record leading from the cell at row, col to url
@@ -369,6 +481,9 @@ func Build(b Book) []byte {
 		globals = append(globals, Record(recSheet, append(append(u32(nil, 0), state, 0), unicode(s.Name, false)...))...)
 	}
 	globals = append(globals, sst(b.Strings, b.MaxRecord)...)
+	if group := drawingGroup(b.Pictures); group != nil {
+		globals = append(globals, Record(recMSODrawingGroup, group)...)
+	}
 	globals = append(globals, Record(recEOF, nil)...)
 	stream := globals
 	for i, s := range b.Sheets {

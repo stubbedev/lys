@@ -169,7 +169,7 @@ func (c *ods) worksheet(t *xnode) (string, string) {
 	if rels.Len() == 0 {
 		return g.part(), ""
 	}
-	return g.part(), `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` + rels.String() + "</Relationships>"
+	return g.part(), relsOpen + rels.String() + "</Relationships>"
 }
 
 // odsLocation is a place in the spreadsheet an ODS link names

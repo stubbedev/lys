@@ -3,6 +3,7 @@ package html
 import (
 	"encoding/binary"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -43,6 +44,11 @@ const (
 	biffDefRow      = 0x0225
 	biffFormat      = 0x041E
 	biffBOF         = 0x0809
+	// biffMSODrawingGroup and biffMSODrawing carry a workbook's Office
+	// Art: the pictures its globals keep, and the drawings its sheets
+	// place them by.
+	biffMSODrawingGroup = 0x00EB
+	biffMSODrawing      = 0x00EC
 )
 
 // biffMaxRows and biffMaxCols are the grid a BIFF8 sheet can hold.
@@ -348,12 +354,14 @@ type biffSheet struct {
 }
 
 // biffBook is what a workbook's globals substream says: its sheets, its
-// shared strings as SpreadsheetML string items, and its styles part.
+// shared strings as SpreadsheetML string items, its styles part, and the
+// blips its drawing group keeps.
 type biffBook struct {
 	sheets   []biffSheet
 	shared   []string
 	date1904 bool
 	styles   string
+	store    [][]byte
 }
 
 // readBook reads a workbook's globals.
@@ -407,6 +415,7 @@ func readBook(wb []byte) (biffBook, error) {
 		}
 	}
 	book.styles = stylesPart(fonts, xfs, formats.String(), palette)
+	book.store = readXLSStore(records)
 	return book, nil
 }
 
@@ -556,8 +565,9 @@ func cellName(col, row int) string {
 }
 
 // worksheetPart reads a worksheet's substream into a worksheet part, and the
-// relationships its hyperlinks leave the workbook by.
-func worksheetPart(records []biffRecord) (string, string) {
+// relationships its hyperlinks leave the workbook by and the drawing it
+// places its pictures in, which art writes.
+func worksheetPart(records []biffRecord, art *xlsArt) (string, string) {
 	le := binary.LittleEndian
 	g := newGridSheet(biffMaxRows, biffMaxCols)
 	var rels strings.Builder
@@ -689,21 +699,30 @@ func worksheetPart(records []biffRecord) (string, string) {
 		g.format += ` defaultColWidth="` + strconv.FormatFloat(float64(float64(stdWidth)/256), 'f', -1, 64) + `"`
 	}
 	part := g.part()
+	if pixs := readXLSDrawing(records); len(pixs) > 0 {
+		if target := art.sheet(pixs, part); target != "" {
+			g.drawing = xlsDrawingID
+			part = g.part()
+			rels.WriteString(`<Relationship Id="` + xlsDrawingID + `" Type="` + relNS + `/drawing" Target="` + xmlAttr(target) + `"/>`)
+		}
+	}
 	if rels.Len() == 0 {
 		return part, ""
 	}
-	return part, `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` + rels.String() + "</Relationships>"
+	return part, relsOpen + rels.String() + "</Relationships>"
 }
 
 // gridSheet is a worksheet read from a binary workbook, written as the
 // SpreadsheetML part the workbook reader lays out: its cells by row, its
 // rows' heights and visibility, its columns, merged ranges, hyperlinks
-// (by relationship and location), whether it shows gridlines, and its default sizes (sheetFormatPr attributes);
+// (by relationship and location), whether it shows gridlines, its
+// drawing by relationship, and its default sizes (sheetFormatPr attributes);
 // rows and columns past its bounds are left out.
 type gridSheet struct {
 	rows                map[int][]biffCell
 	props               map[int]gridRow
 	cols, merges, links strings.Builder
+	drawing             string
 	grid                bool
 	format              string
 	maxRows, maxCols    int
@@ -828,6 +847,9 @@ func (g *gridSheet) part() string {
 	}
 	if g.links.Len() > 0 {
 		b.WriteString("<hyperlinks>" + g.links.String() + "</hyperlinks>")
+	}
+	if g.drawing != "" {
+		b.WriteString(`<drawing r:id="` + g.drawing + `"/>`)
 	}
 	b.WriteString("</worksheet>")
 	return b.String()
@@ -986,13 +1008,14 @@ func openXLS(f *cfb.Reader) (*Document, error) {
 		return nil, err
 	}
 	parts := map[string][]byte{"xl/styles.xml": []byte(book.styles)}
+	art := &xlsArt{store: book.store, media: map[uint32]string{}, parts: map[string][]byte{}}
 	var sheets, rels strings.Builder
 	for i, s := range book.sheets {
 		if !s.worksheet {
 			continue
 		}
 		n := strconv.Itoa(i + 1)
-		part, links := worksheetPart(biffRecords(wb, s.at))
+		part, links := worksheetPart(biffRecords(wb, s.at), art)
 		parts["xl/worksheets/sheet"+n+".xml"] = []byte(part)
 		if links != "" {
 			parts["xl/worksheets/_rels/sheet"+n+".xml.rels"] = []byte(links)
@@ -1000,6 +1023,8 @@ func openXLS(f *cfb.Reader) (*Document, error) {
 		sheets.WriteString(`<sheet name="` + xmlAttr(s.name) + `" state="` + s.state + `" r:id="s` + n + `"/>`)
 		rels.WriteString(`<Relationship Id="s` + n + `" Target="worksheets/sheet` + n + `.xml"/>`)
 	}
+	parts["xl/styles.xml"] = []byte(book.styles)
+	maps.Copy(parts, art.parts)
 	pr := ""
 	if book.date1904 {
 		pr = `<workbookPr date1904="1"/>`
