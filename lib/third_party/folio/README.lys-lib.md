@@ -228,3 +228,25 @@ draw as their box. A shape turns by its `rot` and flips about its
 centre, its picture widened to cover it; a group's children lie where
 its transform (`chOff`, `chExt` onto `off`, `ext`) puts them;
 connectors (`cxnSp`) draw, and a line's ends carry their arrowheads.
+
+### A slide's text takes its styles, bullets, spacing and links
+
+`html/pptxtext.go`, `html/pptx.go`, `html/link.go`: upstream took a
+placeholder's size, alignment and boldness from its layout and nothing
+more. A slide's text now cascades as PowerPoint's does: the paragraph
+and run, the shape's list style, its placeholder's on the layout and
+the master, the master's title, body or other text style, and the
+presentation's default text style, level by level. Paragraphs take
+their alignment, margins, hanging indents, line spacing and spacing
+before and after (shrunk by `normAutofit`), and their bullets:
+characters in their font, colour and size (symbol fonts' bullets drawn
+as pictures of what they show), or numbers in every autonumbering
+scheme, counted by level. Runs take their size (scaled by autofit),
+weight, slant, underline, strike-through, colour, theme font, baseline
+and capitals. A text box is inset, anchored (top, middle, bottom),
+written vertically and kept unwrapped as its body properties say.
+Clicks link: a run, a shape or a picture out of the presentation, to a
+slide of it, or to the first, last, next or previous slide; linked runs
+take the theme's hyperlink colour. A picture laid out as a block inside
+an anchor is a link of the page. Font families fall back to a sans-serif
+face, as Office substitutes.

@@ -124,6 +124,7 @@ func TestASlideDrawsItsThemedShapes(t *testing.T) {
 func FuzzPresentation(f *testing.F) {
 	f.Add(styledDeck(&testing.T{}))
 	f.Add(geometryDeck(&testing.T{}))
+	f.Add(textDeck(&testing.T{}))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := Load(data)
 		if err != nil {

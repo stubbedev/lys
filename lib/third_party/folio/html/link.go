@@ -30,8 +30,19 @@ func hrefOf(n *xhtml.Node) string {
 	return ""
 }
 
+// enclosingHref is the address of the anchor n lies in, "" for none.
+func enclosingHref(n *xhtml.Node) string {
+	for ; n != nil; n = n.Parent {
+		if href := hrefOf(n); href != "" {
+			return href
+		}
+	}
+	return ""
+}
+
 // Links returns the links on the page, one for every run of text an anchor
-// covers, in the order they are laid out.
+// covers and every picture laid out as a block in one, in the order they
+// are laid out.
 func (p *Page) Links() []Link {
 	if p.part == nil {
 		return nil
@@ -45,6 +56,11 @@ func (p *Page) Links() []Link {
 	var out []Link
 	var walk func(b *box)
 	walk = func(b *box) {
+		if b.kind == imageBox && b.w > 0 && b.h > 0 && b.y < p.bottom && b.y+b.h > p.top {
+			if href := enclosingHref(b.node); href != "" {
+				out = appendLink(out, p, href, m.ApplyRect(raster.Rect{X0: b.x, Y0: b.y, X1: b.x + b.w, Y1: b.y + b.h}))
+			}
+		}
 		for i := range b.lines {
 			ln := &b.lines[i]
 			if ln.y >= p.bottom || ln.y+ln.h <= p.top {

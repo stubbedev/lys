@@ -19,24 +19,19 @@ type pptxFrame struct {
 	ok         bool
 }
 
-// pptxPlace is the layout or master properties of one kind of placeholder.
-type pptxPlace struct {
-	frame pptxFrame
-	size  float64
-	align string
-	bold  bool
-}
-
 type pptx struct {
 	o *ooxml
 	// slides are the parts the presentation lists, in order.
 	slides []string
 	w, h   float64
-	// place is the inherited placeholder geometry, by layout part and kind.
-	place map[string]map[string]pptxPlace
-	media map[string]string
-	pages map[string][]byte
-	sheet []byte
+	// place is each layout's and master's placeholder shapes, by part
+	// and by kind and index; defaultText the presentation's default text
+	// style.
+	place       map[string]map[string]*xnode
+	defaultText *xnode
+	media       map[string]string
+	pages       map[string][]byte
+	sheet       []byte
 	// themes are the themes of the slide masters, by master part, and
 	// th the theme of the slide being written, its colour map applied.
 	themes map[string]ooxmlTheme
@@ -51,8 +46,9 @@ func openPPTX(o *ooxml) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &pptx{o: o, w: 960, h: 720, place: map[string]map[string]pptxPlace{},
+	c := &pptx{o: o, w: 960, h: 720, place: map[string]map[string]*xnode{},
 		media: map[string]string{}, pages: map[string][]byte{}}
+	c.defaultText = root.child("defaultTextStyle")
 	if sz := root.child("sldSz"); sz != nil {
 		if v := emu(sz.at("cx")); v > 0 {
 			c.w = v
@@ -78,7 +74,9 @@ func openPPTX(o *ooxml) (*Document, error) {
 	c.sheet = []byte(fmt.Sprintf("body{margin:0;padding:0}\n"+
 		".slide{position:relative;width:%spx;height:%spx;overflow:hidden;"+
 		"page-break-after:always}\n"+
-		".shape{position:absolute}\n.shape p{margin:0}\n.shape img{display:block}\n", px(c.w), px(c.h)))
+		".shape{position:absolute}\n.shape p{margin:0}\n.shape img{display:block}\n"+
+		"table.text{border-collapse:collapse;border-spacing:0}\ntable.text td{border:none}\n"+
+		"a.shape-link{color:inherit;text-decoration:none}\n", px(c.w), px(c.h)))
 
 	d := &Document{kind: KindPPTX}
 	d.natural = LayoutOptions{Width: float32(c.w), Height: float32(c.h)}
@@ -159,7 +157,7 @@ func (c *pptx) slide(part string) []byte {
 	c.th = c.themeOf(part)
 	b.WriteString(`<div class="slide"`)
 	if c.th.minor != "" {
-		b.WriteString(` style="font-family:` + esc(cssFamily(c.th.minor)) + `"`)
+		b.WriteString(` style="font-family:` + esc(c.th.family(c.th.minor)) + `"`)
 	}
 	b.WriteString(">")
 	root, err := c.o.part(part)
@@ -208,37 +206,20 @@ func (c *pptx) shapes(b *strings.Builder, tree *xnode, part string, depth int) {
 
 func (c *pptx) shape(b *strings.Builder, sp *xnode, part string) {
 	kind, idx := placeholder(sp)
-	from := c.inherited(part, kind, idx)
+	k := c.cascade(part, kind, idx)
 	f := c.frame(sp)
 	if !f.ok {
-		f = from.frame
+		f = k.frame
 	}
 	if !f.ok {
 		return
 	}
-	style := sp.child("style")
-	if pic, ok := c.th.shapePicture(sp.child("spPr"), style, f.w, f.h); ok {
+	if pic, ok := c.th.shapePicture(sp.child("spPr"), sp.child("style"), f.w, f.h); ok {
 		c.picture(b, pic, f)
 	}
-	body := sp.child("txBody")
-	if body == nil {
-		return
+	if body := sp.child("txBody"); body != nil {
+		c.textBox(b, part, sp, k.with(body), f)
 	}
-	var text strings.Builder
-	for _, p := range body.all("p") {
-		c.para(&text, p, from)
-	}
-	if strings.TrimSpace(stripTags(text.String())) == "" {
-		return
-	}
-	color := ""
-	if col, _ := c.th.drawingColor(style.child("fontRef")); col != "" {
-		color = ";color:" + col
-	}
-	fmt.Fprintf(b, `<div class="shape" style="left:%spx;top:%spx;width:%spx;height:%spx%s">`,
-		px(f.x), px(f.y), px(f.w), px(f.h), color)
-	b.WriteString(text.String())
-	b.WriteString("</div>")
 }
 
 // picture writes a shape's picture where it lies against the frame f.
@@ -362,9 +343,12 @@ func (c *pptx) pic(b *strings.Builder, sp *xnode, part string) {
 		return
 	}
 	c.media[path] = chmType(path)
-	fmt.Fprintf(b, `<div class="shape" style="left:%spx;top:%spx;width:%spx;height:%spx">`+
-		`<img src="%s" width="%s" height="%s"/></div>`,
-		px(f.x), px(f.y), px(f.w), px(f.h), esc(path), px(f.w), px(f.h))
+	img := fmt.Sprintf(`<img src="%s" width="%s" height="%s"/>`, esc(path), px(f.w), px(f.h))
+	if href := c.link(part, sp.child("nvPicPr").child("cNvPr").child("hlinkClick")); href != "" {
+		img = `<a href="` + esc(href) + `">` + img + "</a>"
+	}
+	fmt.Fprintf(b, `<div class="shape" style="left:%spx;top:%spx;width:%spx;height:%spx">%s</div>`,
+		px(f.x), px(f.y), px(f.w), px(f.h), img)
 }
 
 // graphic writes the table a graphic frame may hold.
@@ -392,8 +376,9 @@ func (c *pptx) graphic(b *strings.Builder, sp *xnode, part string) {
 		for _, tc := range tr.all("tc") {
 			b.WriteString(`<td style="border:1px solid #999;padding:2px 4px">`)
 			if body := tc.child("txBody"); body != nil {
+				t := c.newText(part, c.cascade(part, "", "").with(body))
 				for _, p := range body.all("p") {
-					c.para(b, p, pptxPlace{})
+					t.para(b, p)
 				}
 			}
 			b.WriteString("</td>")
@@ -426,96 +411,6 @@ func (c *pptx) themeOf(part string) ooxmlTheme {
 	return t
 }
 
-// para writes one paragraph of a text body, at the level it is nested to.
-func (c *pptx) para(b *strings.Builder, p *xnode, from pptxPlace) {
-	pPr := p.child("pPr")
-	var style []string
-	size, align, bold := from.size, from.align, from.bold
-	if pPr != nil {
-		if v := pPr.at("algn"); v != "" {
-			align = v
-		}
-		if n, err := strconv.ParseFloat(pPr.at("marL"), 64); err == nil && n > 0 {
-			style = append(style, "margin-left:"+px(round2(float64(n/emuPerPixel)))+"px")
-		}
-		if n, err := strconv.Atoi(pPr.at("lvl")); err == nil && n > 0 {
-			style = append(style, "margin-left:"+px(float64(n*24))+"px")
-		}
-	}
-	switch align {
-	case "ctr":
-		style = append(style, "text-align:center")
-	case "r":
-		style = append(style, "text-align:right")
-	case "just":
-		style = append(style, "text-align:justify")
-	}
-	if size > 0 {
-		style = append(style, "font-size:"+px(size)+"px")
-	}
-	if bold {
-		style = append(style, "font-weight:bold")
-	}
-	b.WriteString("<p")
-	if len(style) > 0 {
-		b.WriteString(` style="` + strings.Join(style, ";") + `"`)
-	}
-	b.WriteString(">")
-	empty := true
-	for _, r := range p.kids {
-		switch r.name {
-		case "r":
-			b.WriteString(c.runSpan(r))
-			empty = false
-		case "br":
-			b.WriteString("<br/>")
-		case "fld":
-			if t := r.child("t"); t != nil {
-				b.WriteString(esc(t.text))
-				empty = false
-			}
-		}
-	}
-	if empty {
-		b.WriteString("&#160;")
-	}
-	b.WriteString("</p>")
-}
-
-func (c *pptx) runSpan(r *xnode) string {
-	t := r.child("t")
-	if t == nil || t.text == "" {
-		return ""
-	}
-	var style []string
-	if pr := r.child("rPr"); pr != nil {
-		if n, err := strconv.ParseFloat(pr.at("sz"), 64); err == nil && n > 0 {
-			style = append(style, "font-size:"+px(round2(float64(n/pptxPoint)))+"px")
-		}
-		if pr.at("b") == "1" {
-			style = append(style, "font-weight:bold")
-		}
-		if pr.at("i") == "1" {
-			style = append(style, "font-style:italic")
-		}
-		if pr.at("u") != "" && pr.at("u") != "none" {
-			style = append(style, "text-decoration:underline")
-		}
-		if col, _ := c.th.drawingColor(pr.child("solidFill")); col != "" {
-			style = append(style, "color:"+col)
-		}
-		if f := pr.child("latin"); f != nil {
-			if v := c.th.font(f.at("typeface")); v != "" {
-				style = append(style, "font-family:"+cssFamily(v))
-			}
-		}
-	}
-	if len(style) == 0 {
-		return esc(t.text)
-	}
-	return `<span style="` + strings.Join(style, ";") + `">` + esc(t.text) + "</span>"
-}
-
 // placeholder is the kind and the index of the placeholder a shape fills.
 func placeholder(sp *xnode) (string, string) {
 	nv := sp.child("nvSpPr")
@@ -537,38 +432,6 @@ func placeholder(sp *xnode) (string, string) {
 	return kind, ph.at("idx")
 }
 
-func (c *pptx) inherited(part, kind, idx string) pptxPlace {
-	var out pptxPlace
-	if kind == "" {
-		return out
-	}
-	for i, at := 0, part; i < 3 && at != ""; i++ {
-		at = c.parentOf(at)
-		if at == "" {
-			break
-		}
-		m := c.layout(at)
-		v, ok := m[kind+"/"+idx]
-		if !ok {
-			v, ok = m[kind+"/"]
-		}
-		if !ok {
-			continue
-		}
-		if !out.frame.ok {
-			out.frame = v.frame
-		}
-		if out.size == 0 {
-			out.size = v.size
-		}
-		if out.align == "" {
-			out.align = v.align
-		}
-		out.bold = out.bold || v.bold
-	}
-	return out
-}
-
 // parentOf is the layout a slide is drawn on, or the master a layout is.
 func (c *pptx) parentOf(part string) string {
 	dir, base := splitPart(part)
@@ -583,51 +446,6 @@ func (c *pptx) parentOf(part string) string {
 		}
 	}
 	return ""
-}
-
-// layout reads the placeholders of one layout or master.
-func (c *pptx) layout(part string) map[string]pptxPlace {
-	if v, ok := c.place[part]; ok {
-		return v
-	}
-	m := map[string]pptxPlace{}
-	if root, err := c.o.part(part); err == nil {
-		if tree := shapeTree(root); tree != nil {
-			for _, sp := range tree.all("sp") {
-				kind, idx := placeholder(sp)
-				if kind == "" {
-					continue
-				}
-				v := pptxPlace{frame: frameOf(sp)}
-				if body := sp.child("txBody"); body != nil {
-					v.size, v.align, v.bold = defaultRun(body)
-				}
-				m[kind+"/"+idx] = v
-			}
-		}
-	}
-	c.place[part] = m
-	return m
-}
-
-// defaultRun is the type a placeholder sets for the text put into it.
-func defaultRun(body *xnode) (size float64, align string, bold bool) {
-	lst := body.child("lstStyle")
-	if lst == nil {
-		return 0, "", false
-	}
-	lvl := lst.child("lvl1pPr")
-	if lvl == nil {
-		return 0, "", false
-	}
-	align = lvl.at("algn")
-	if d := lvl.child("defRPr"); d != nil {
-		if n, err := strconv.ParseFloat(d.at("sz"), 64); err == nil && n > 0 {
-			size = round2(float64(n / pptxPoint))
-		}
-		bold = d.at("b") == "1"
-	}
-	return size, align, bold
 }
 
 // frameOf is the rectangle a shape declares, zero when it declares none.

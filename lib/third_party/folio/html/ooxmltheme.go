@@ -93,6 +93,13 @@ func (t ooxmlTheme) font(name string) string {
 	return name
 }
 
+// family is the CSS font family a font name stands for, the theme's
+// fonts resolved, a sans-serif face after it for a machine that lacks
+// it, as Office substitutes.
+func (t ooxmlTheme) family(name string) string {
+	return cssFamily(t.font(name)) + ", sans-serif"
+}
+
 // rgbOf is a #rrggbb colour's components from 0 to 1.
 func rgbOf(hex string) (r, g, b float64, ok bool) {
 	if len(hex) != 7 || hex[0] != '#' {
