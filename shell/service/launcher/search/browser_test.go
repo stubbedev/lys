@@ -232,34 +232,49 @@ func TestVisitRankGrowsWithVisitsAndIsCapped(t *testing.T) {
 	}
 }
 
-// The index rereads a profile only when its files changed.
+// TestIndexRereadsOnlyAChangedProfile pins that a profile's pages are read
+// again only when the stamps of its files changed: a file rewritten behind
+// stamps that did not move is not read, and one whose stamps moved is read
+// exactly once.
 func TestIndexRereadsOnlyAChangedProfile(t *testing.T) {
 	index, root := firefoxIndex(t)
 	dir, db := firefoxProfile(t, root, "p.default")
 	addPlace(t, db, 1, "https://one.example/", "One", 1)
+	path := filepath.Join(dir, "places.sqlite")
+	stamp := time.Date(2020, time.January, 2, 3, 4, 5, 0, time.UTC)
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
 	if got := urlsOf(index.read(context.Background()).visited); !slices.Equal(got, []string{"https://one.example/"}) {
 		t.Fatalf("first read = %q", got)
 	}
-	path := filepath.Join(dir, "places.sqlite")
+	reads := index.pagesReads.Load()
+
 	info, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	garbage := make([]byte, info.Size())
-	if err := os.WriteFile(path, garbage, 0o600); err != nil {
+	if err := os.WriteFile(path, make([]byte, info.Size()), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
 		t.Fatal(err)
 	}
 	if got := urlsOf(index.read(context.Background()).visited); !slices.Equal(got, []string{"https://one.example/"}) {
 		t.Errorf("an unchanged stamp was reread: %q", got)
 	}
-	if err := os.Chtimes(path, info.ModTime(), info.ModTime().Add(time.Minute)); err != nil {
+	if got := index.pagesReads.Load() - reads; got != 0 {
+		t.Errorf("a profile whose stamps did not move was read %d times, want none", got)
+	}
+
+	if err := os.Chtimes(path, stamp, stamp.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if got := urlsOf(index.read(context.Background()).visited); !slices.Equal(got, []string{"https://one.example/"}) {
 		t.Errorf("an unreadable profile lost its last reading: %q", got)
+	}
+	if got := index.pagesReads.Load() - reads; got != 1 {
+		t.Errorf("a profile whose stamps moved was read %d times, want 1", got)
 	}
 }
 
