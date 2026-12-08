@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/plist"
 	"github.com/stubbedev/lys/lib/plist/plisttest"
 )
 
@@ -65,4 +66,16 @@ func FuzzPropertyList(f *testing.F) {
 			_, _ = p.ImageDPI(24)
 		}
 	})
+}
+
+// A binary property list's XML keeps its dictionaries' order, as the
+// file holds it, not sorted.
+func TestAPropertyListKeepsItsKeysOrder(t *testing.T) {
+	d, err := Load(plisttest.Binary(plist.Dict{{Key: "Zebra", Value: int64(1)}, {Key: "Apple", Value: int64(2)}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	plain, _ := pageText(t, d, 0)
+	readsInOrder(t, plain, "<key>Zebra</key>", "<key>Apple</key>")
 }

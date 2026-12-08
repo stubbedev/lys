@@ -26,6 +26,27 @@ const (
 	maxVisits = 1 << 20
 )
 
+// Dict is a dictionary's entries in the order its file holds them; a
+// key a file repeats is kept each time.
+type Dict []Entry
+
+// Entry is a dictionary's key and its value.
+type Entry struct {
+	Key   string
+	Value any
+}
+
+// Get is the value of the dictionary's first entry of key, false for
+// none.
+func (d Dict) Get(key string) (any, bool) {
+	for _, e := range d {
+		if e.Key == key {
+			return e.Value, true
+		}
+	}
+	return nil, false
+}
+
 // UID is a keyed archiver's reference to an object.
 type UID uint64
 
@@ -34,7 +55,7 @@ var epoch = time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
 
 // Parse reads a binary property list's top object: nil, a bool, an
 // int64 (an unsigned 64-bit one as its bits), a float64, a time.Time, []byte, a
-// string, a UID, []any (arrays and sets) or map[string]any (whose keys
+// string, a UID, []any (arrays and sets) or a Dict (whose keys
 // must be strings).
 func Parse(b []byte) (any, error) {
 	if len(b) < 8+32 || string(b[:8]) != "bplist00" {
@@ -183,7 +204,7 @@ func (p *parser) object(i uint64, depth int) (any, error) {
 			}
 			return out, nil
 		}
-		out := make(map[string]any, n)
+		out := make(Dict, n)
 		for k := range n {
 			key, err := p.object(ref(k), depth+1)
 			if err != nil {
@@ -193,7 +214,8 @@ func (p *parser) object(i uint64, depth int) (any, error) {
 			if !ok {
 				return nil, fmt.Errorf("%w: object %d a dictionary of a key that is no string", ErrInvalid, i)
 			}
-			if out[name], err = p.object(ref(n+k), depth+1); err != nil {
+			out[k].Key = name
+			if out[k].Value, err = p.object(ref(n+k), depth+1); err != nil {
 				return nil, err
 			}
 		}

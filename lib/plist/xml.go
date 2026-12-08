@@ -29,7 +29,7 @@ func IsXML(head []byte) bool {
 
 // ParseXML reads an XML property list's top object, as Parse reads a
 // binary one's: nil for an empty plist element, a bool, an int64, a
-// float64, a time.Time, []byte, a string, []any or map[string]any. It
+// float64, a time.Time, []byte, a string, []any or a Dict. It
 // holds what it reads to the same depth and count as Parse.
 func ParseXML(b []byte) (any, error) {
 	p := &xmlParser{d: xml.NewDecoder(bytes.NewReader(b))}
@@ -143,9 +143,9 @@ func (p *xmlParser) value(name string, depth int) (any, error) {
 	return nil, fmt.Errorf("%w: a %s element", ErrInvalid, name)
 }
 
-// dict reads a dictionary's keys and values.
-func (p *xmlParser) dict(depth int) (map[string]any, error) {
-	out := map[string]any{}
+// dict reads a dictionary's keys and values, in order.
+func (p *xmlParser) dict(depth int) (Dict, error) {
+	out := Dict{}
 	for {
 		tok, err := p.d.Token()
 		if err != nil {
@@ -169,7 +169,7 @@ func (p *xmlParser) dict(depth int) (map[string]any, error) {
 			if end {
 				return nil, fmt.Errorf("%w: the key %q of no value", ErrInvalid, key)
 			}
-			out[key] = v
+			out = append(out, Entry{Key: key, Value: v})
 		}
 	}
 }

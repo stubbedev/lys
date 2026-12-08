@@ -28,9 +28,10 @@ func openPropertyList(r io.ReaderAt, size int64) (*Document, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	root, _ := v.(map[string]any)
+	root, _ := v.(plist.Dict)
+	_, archive := root.Get("WebMainResource")
 	switch {
-	case root["WebMainResource"] != nil:
+	case archive:
 		return openWebArchive(root)
 	case isWebloc(root):
 		return weblocLink(root)
@@ -51,7 +52,7 @@ func openXMLPropertyList(r io.ReaderAt, size int64) (*Document, error) {
 		return nil, err
 	}
 	if v, err := plist.ParseXML(b); err == nil {
-		if root, ok := v.(map[string]any); ok && isWebloc(root) {
+		if root, ok := v.(plist.Dict); ok && isWebloc(root) {
 			return weblocLink(root)
 		}
 	}
@@ -63,16 +64,14 @@ func openXMLPropertyList(r io.ReaderAt, size int64) (*Document, error) {
 
 // isWebloc reports a property list that is a link (.webloc): a
 // dictionary of its URL alone.
-func isWebloc(root map[string]any) bool {
-	_, ok := root["URL"]
-	return ok && len(root) == 1
-}
+func isWebloc(root plist.Dict) bool { return len(root) == 1 && root[0].Key == "URL" }
 
-// weblocLink is the link a .webloc file's dictionary holds at URL.
-func weblocLink(root map[string]any) (*Document, error) {
-	target, ok := root["URL"].(string)
+// weblocLink is the link a .webloc file's dictionary of its URL alone
+// holds.
+func weblocLink(root plist.Dict) (*Document, error) {
+	target, ok := root[0].Value.(string)
 	if !ok {
-		return nil, fmt.Errorf("%w: a link whose URL is %T", ErrInvalid, root["URL"])
+		return nil, fmt.Errorf("%w: a link whose URL is %T", ErrInvalid, root[0].Value)
 	}
 	return linkDocument("", target)
 }

@@ -10,6 +10,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/plist"
 )
 
 // UID is a keyed archiver's reference.
@@ -17,7 +18,8 @@ type UID uint64
 
 // Binary is v as a binary property list: nil, bool, int64, float64,
 // time.Time, []byte, string (ASCII, else UTF-16), UID, []any or
-// map[string]any (its keys in order), each object written once per
+// a plist.Dict (its entries in order) or map[string]any (its keys
+// sorted), each object written once per
 // place it appears, references a byte wide.
 func Binary(v any) []byte {
 	var objects [][]byte
@@ -29,6 +31,9 @@ func Binary(v any) []byte {
 		return binary.BigEndian.AppendUint32([]byte{marker | 0xF, 0x12}, intconv.Must[uint32](n))
 	}
 	add = func(v any) int {
+		if m, ok := v.(map[string]any); ok {
+			v = sorted(m)
+		}
 		at := len(objects)
 		objects = append(objects, nil)
 		var o []byte
@@ -65,14 +70,13 @@ func Binary(v any) []byte {
 			for _, k := range v {
 				o = append(o, intconv.Must[byte](add(k)))
 			}
-		case map[string]any:
-			keys := slices.Sorted(maps.Keys(v))
-			o = count(0xD0, len(keys))
-			for _, k := range keys {
-				o = append(o, intconv.Must[byte](add(k)))
+		case plist.Dict:
+			o = count(0xD0, len(v))
+			for _, e := range v {
+				o = append(o, intconv.Must[byte](add(e.Key)))
 			}
-			for _, k := range keys {
-				o = append(o, intconv.Must[byte](add(v[k])))
+			for _, e := range v {
+				o = append(o, intconv.Must[byte](add(e.Value)))
 			}
 		default:
 			panic("plisttest: no property list value")
@@ -94,4 +98,14 @@ func Binary(v any) []byte {
 	trailer = binary.BigEndian.AppendUint64(trailer, 0)
 	trailer = binary.BigEndian.AppendUint64(trailer, intconv.Must[uint64](table))
 	return append(out, trailer...)
+}
+
+// sorted is m as a dictionary of its keys in order.
+func sorted(m map[string]any) plist.Dict {
+	keys := slices.Sorted(maps.Keys(m))
+	d := make(plist.Dict, len(keys))
+	for i, k := range keys {
+		d[i] = plist.Entry{Key: k, Value: m[k]}
+	}
+	return d
 }

@@ -12,6 +12,8 @@ import (
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/text/encoding/htmlindex"
+
+	"github.com/stubbedev/lys/lib/plist"
 )
 
 // webArchiveDir is where a web archive's subresources are served.
@@ -27,15 +29,20 @@ type webResource struct {
 // resourceOf reads a web archive's resource dictionary; false for one of
 // no data.
 func resourceOf(v any) (webResource, bool) {
-	m, ok := v.(map[string]any)
+	m, ok := v.(plist.Dict)
 	if !ok {
 		return webResource{}, false
 	}
-	data, ok := m["WebResourceData"].([]byte)
+	raw, _ := m.Get("WebResourceData")
+	data, ok := raw.([]byte)
 	if !ok {
 		return webResource{}, false
 	}
-	str := func(key string) string { s, _ := m[key].(string); return s }
+	str := func(key string) string {
+		v, _ := m.Get(key)
+		s, _ := v.(string)
+		return s
+	}
 	return webResource{url: str("WebResourceURL"), mime: str("WebResourceMIMEType"), encoding: str("WebResourceTextEncodingName"), data: data}, true
 }
 
@@ -45,14 +52,16 @@ func resourceOf(v any) (webResource, bool) {
 // laid out from the archive alone, each address of a subresource it
 // names, in its markup and its stylesheets, made the path the archive
 // serves it at; nothing is fetched, and its links keep their addresses.
-func openWebArchive(root map[string]any) (*Document, error) {
-	main, ok := resourceOf(root["WebMainResource"])
+func openWebArchive(root plist.Dict) (*Document, error) {
+	mainRes, _ := root.Get("WebMainResource")
+	main, ok := resourceOf(mainRes)
 	if !ok {
 		return nil, fmt.Errorf("%w: a property list of no web archive's main resource", ErrUnsupported)
 	}
 	parts := map[string]webResource{}
 	paths := map[string]string{}
-	subs, _ := root["WebSubresources"].([]any)
+	subsRes, _ := root.Get("WebSubresources")
+	subs, _ := subsRes.([]any)
 	for _, s := range subs {
 		res, ok := resourceOf(s)
 		if !ok || res.url == "" {

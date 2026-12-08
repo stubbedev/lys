@@ -30,14 +30,15 @@ func TestABinaryPropertyListReadsAsItsValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, ok := v.(map[string]any)
+	m, ok := v.(plist.Dict)
 	if !ok {
 		t.Fatalf("the top object is %T, want a dictionary", v)
 	}
 	want := sample()
 	want["uid"] = plist.UID(3)
+	want["inner"] = plist.Dict{{Key: "deep", Value: "value"}}
 	for k, w := range want {
-		if got := m[k]; !reflect.DeepEqual(got, w) {
+		if got, _ := m.Get(k); !reflect.DeepEqual(got, w) {
 			if g, ok := got.(time.Time); ok && g.Equal(w.(time.Time)) {
 				continue
 			}
@@ -121,9 +122,16 @@ func TestAnXMLPropertyListReadsAsItsValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{
-		"URL": "https://example.com/a?b=1&c=2", "count": int64(-42), "big": int64(-1), "ratio": 0.5, "on": true, "off": false,
-		"when": time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC), "blob": []byte("hello"), "list": []any{"a", map[string]any{}},
+	want := plist.Dict{
+		{"URL", "https://example.com/a?b=1&c=2"},
+		{"count", int64(-42)},
+		{"big", int64(-1)},
+		{"ratio", 0.5},
+		{"on", true},
+		{"off", false},
+		{"when", time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC)},
+		{"blob", []byte("hello")},
+		{"list", []any{"a", plist.Dict{}}},
 	}
 	if !reflect.DeepEqual(v, want) {
 		t.Errorf("the list reads %#v, want %#v", v, want)
@@ -164,9 +172,11 @@ func FuzzParseXML(f *testing.F) {
 // Apple's tools write it: tab indented, keys in order, data in base64
 // lines, a UID as its CF$UID, reals by their shortest decimal.
 func TestAPropertyListWritesAsXMLThatReadsBack(t *testing.T) {
-	v := map[string]any{
-		"b": []any{"x<y & z", int64(-7), 0.25, true, false, []byte("hello"), time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC)},
-		"a": map[string]any{}, "c": []any{}, "uid": plist.UID(3),
+	v := plist.Dict{
+		{"a", plist.Dict{}},
+		{"b", []any{"x<y & z", int64(-7), 0.25, true, false, []byte("hello"), time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC)}},
+		{"c", []any{}},
+		{"uid", plist.UID(3)},
 	}
 	out, err := plist.MarshalXML(v, 1<<20)
 	if err != nil {
@@ -207,7 +217,7 @@ func TestAPropertyListWritesAsXMLThatReadsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v["uid"] = map[string]any{"CF$UID": int64(3)}
+	v[3].Value = plist.Dict{{"CF$UID", int64(3)}}
 	if !reflect.DeepEqual(back, v) {
 		t.Errorf("the XML reads back as %#v, want %#v", back, v)
 	}
@@ -223,14 +233,44 @@ func TestAPropertyListThatCannotWriteFails(t *testing.T) {
 	if _, err := plist.MarshalXML(big, 4096); !errors.Is(err, plist.ErrTooLarge) {
 		t.Errorf("a list past the bound = %v, want ErrTooLarge", err)
 	}
-	if _, err := plist.MarshalXML(map[string]any{"x": nil}, 4096); !errors.Is(err, plist.ErrInvalid) {
+	if _, err := plist.MarshalXML(plist.Dict{{"x", nil}}, 4096); !errors.Is(err, plist.ErrInvalid) {
 		t.Errorf("a null = %v, want ErrInvalid", err)
 	}
 	for _, bad := range []string{"a\x00b", "\x1b[0m", "caf\xe9", "\uFFFE"} {
-		for name, v := range map[string]any{"value": map[string]any{"x": bad}, "key": map[string]any{bad: "x"}} {
+		for name, v := range map[string]any{"value": plist.Dict{{"x", bad}}, "key": plist.Dict{{bad, "x"}}} {
 			if _, err := plist.MarshalXML(v, 4096); !errors.Is(err, plist.ErrInvalid) {
 				t.Errorf("a %s of %q = %v, want ErrInvalid", name, bad, err)
 			}
 		}
+	}
+}
+
+// A dictionary keeps its file's order, binary or XML, and is written in
+// it, not sorted; a key a file repeats is kept each time, the first
+// found by Get.
+func TestADictionaryKeepsItsFilesOrder(t *testing.T) {
+	d := plist.Dict{{"zebra", int64(1)}, {"apple", int64(2)}, {"mango", plist.Dict{{"z", true}, {"a", false}}}, {"apple", int64(3)}}
+	v, err := plist.Parse(plisttest.Binary(d))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(v, d) {
+		t.Errorf("the binary list reads %#v, want %#v", v, d)
+	}
+	if got, ok := v.(plist.Dict).Get("apple"); !ok || got != int64(2) {
+		t.Errorf("Get finds %v, %v, want the first apple, 2", got, ok)
+	}
+	out, err := plist.MarshalXML(v, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	at := func(key string) int { return strings.Index(s, "<key>"+key+"</key>") }
+	if at("zebra") > at("apple") || at("apple") > at("mango") || at("z") > at("a") {
+		t.Errorf("the XML is written out of order:\n%s", s)
+	}
+	back, err := plist.ParseXML(out)
+	if err != nil || !reflect.DeepEqual(back, d) {
+		t.Errorf("the XML reads back as %#v, %v, want %#v", back, err, d)
 	}
 }

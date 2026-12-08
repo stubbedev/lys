@@ -5,9 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"maps"
 	"math"
-	"slices"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -24,7 +22,7 @@ const xmlHeader = `<?xml version="1.0" encoding="UTF-8"?>
 
 // MarshalXML writes v, a value Parse or ParseXML reads, as an XML
 // property list as Apple's tools write one: tab indented, a
-// dictionary's keys in order (Go's maps keep none), data as base64 and a
+// dictionary's keys in its order, data as base64 and a
 // UID as the dictionary of its CF$UID. Its XML is held to limit bytes
 // (ErrTooLarge), as a binary list's objects referred to from many places
 // are written at each. A nil, which XML has no form for, and a string of
@@ -94,22 +92,22 @@ func xmlChar(r rune) bool {
 // value writes v depth tabs in.
 func (w *xmlWriter) value(v any, depth int) error {
 	switch v := v.(type) {
-	case map[string]any:
+	case Dict:
 		if len(v) == 0 {
 			return w.line(depth, "<dict/>")
 		}
 		if err := w.line(depth, "<dict>"); err != nil {
 			return err
 		}
-		for _, k := range slices.Sorted(maps.Keys(v)) {
-			key, err := escaped(k)
+		for _, e := range v {
+			key, err := escaped(e.Key)
 			if err != nil {
 				return err
 			}
 			if err := w.line(depth+1, "<key>"+key+"</key>"); err != nil {
 				return err
 			}
-			if err := w.value(v[k], depth+1); err != nil {
+			if err := w.value(e.Value, depth+1); err != nil {
 				return err
 			}
 		}
@@ -147,7 +145,7 @@ func (w *xmlWriter) value(v any, depth int) error {
 	case []byte:
 		return w.data(v, depth)
 	case UID:
-		return w.value(map[string]any{"CF$UID": int64(v)}, depth) //nolint:gosec // a UID's bits, as Apple writes them
+		return w.value(Dict{{Key: "CF$UID", Value: int64(v)}}, depth) //nolint:gosec // a UID's bits, as Apple writes them
 	case nil:
 		return fmt.Errorf("%w: a null, which XML has no form for", ErrInvalid)
 	}
