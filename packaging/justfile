@@ -140,7 +140,10 @@ store-check-test:
 
     echo "store-check-test: the store check passes clean archives and fails the others"
 
-# Build component's .deb, .rpm or both from its release archive.
+# Build component's .deb, .rpm or both from its release archive. The RPM's
+# licence is packaging/licenses.spdx and the Debian copyright
+# packaging/debian/copyright, both written by `go run ./ci/licenses` from
+# packaging/licenses.json and what the component's binaries link.
 [script("bash")]
 build component archive version format="":
     set -euo pipefail
@@ -150,10 +153,12 @@ build component archive version format="":
     maintainer='{{ maintainer }}'
     cd "../{{ component }}"
     sed_escape() { printf '%s' "$1" | sed 's/[&\\|]/\\&/g'; }
+    licenses="$(<packaging/licenses.spdx)"
     render() {
         sed -e "s|@VERSION@|$(sed_escape "${version}")|g" \
             -e "s|@DATE@|$(sed_escape "$3")|g" \
             -e "s|@MAINTAINER@|$(sed_escape "${maintainer}")|g" \
+            -e "s|@LICENSE@|$(sed_escape "${licenses}")|g" \
             "$1" >"$2"
     }
     deb() {

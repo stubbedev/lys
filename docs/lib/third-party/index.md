@@ -7,6 +7,7 @@
 | --- | --- | --- |
 | [godbus](/lib/third-party/godbus) | github.com/godbus/dbus/v5 | `dbusx`, `portaldialogs`, `dbustest` |
 | [gomath](/lib/third-party/gomath) | Go's `math` | Every lys component, for results that are the same on every architecture |
+| [librawcolor](/lib/third-party/librawcolor) | LibRaw's camera colour table (data only, CDDL-1.0) | `desktop/imagedecode/confined`, for camera raw files' colours |
 | [oksvg](/lib/third-party/oksvg) | github.com/srwiley/oksvg | `render`, for SVG icons and OT-SVG glyphs |
 | [rasterx](/lib/third-party/rasterx) | github.com/srwiley/rasterx | `render` and `oksvg`, for strokes, dashes and transforms |
 | [typesetting](/lib/third-party/typesetting) | github.com/go-text/typesetting | `render`, `text` and `gpu`, for fonts, shaping and bidirectional text |
@@ -33,6 +34,16 @@ face of the other.
 
 - **A copy records what it is.** Its `README.lys-lib.md` names the upstream
   version, commit and licence, and carries the upstream `LICENSE`.
+- **A copy's licence travels with every package that links it.**
+  `packaging/licenses.json` gives each copy's SPDX licence and the files
+  that hold its text, as it does for every Go module and embedded asset
+  the packages link. `go run ./ci/licenses` writes from it each
+  package's licence list (`packaging/licenses.spdx`, the RPM's
+  `License:`), its Debian `copyright` (from `copyright.in` and a paragraph
+  for each third party its binaries link) and the Nix licences of
+  lys-docthumb. A test of `ci/licenses` and one of `lib/third_party` fail
+  where a copy, a licence file or a linked module is missing from the
+  registry, or a written file is stale.
 - **Every patch is written down,** with the files it touches, the bug it fixes and
   why, in that README. A patch that is not a bug fix says it is a lys-lib
   integration choice.

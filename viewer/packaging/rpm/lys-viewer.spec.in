@@ -5,7 +5,7 @@ Name:           lys-viewer
 Version:        @VERSION@
 Release:        1%{?dist}
 Summary:        Picture and video viewer for the lys desktop
-License:        MIT
+License:        @LICENSE@
 URL:            https://github.com/stubbedev/lys/tree/main/viewer
 Source0:        https://github.com/stubbedev/lys/releases/download/v%{version}/lys-viewer-%{version}-%{_arch}-linux.tar.gz
 ExclusiveArch:  x86_64 aarch64

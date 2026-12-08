@@ -5,7 +5,7 @@ Name:           lys-files
 Version:        @VERSION@
 Release:        1%{?dist}
 Summary:        File manager for the lys desktop
-License:        MIT
+License:        @LICENSE@
 URL:            https://github.com/stubbedev/lys/tree/main/files
 Source0:        https://github.com/stubbedev/lys/releases/download/v%{version}/lys-files-%{version}-%{_arch}-linux.tar.gz
 ExclusiveArch:  x86_64 aarch64

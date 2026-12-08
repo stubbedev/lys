@@ -89,6 +89,30 @@
       "testing/fstest"
     ]
   },
+  "ci/licenses": {
+    "imports": [
+      "lib/atomicfile",
+      "lib/srcroot"
+    ],
+    "external": [
+      "bytes",
+      "encoding/json",
+      "errors",
+      "flag",
+      "fmt",
+      "maps",
+      "os",
+      "os/exec",
+      "path",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "desktop/appcli": {
     "imports": [
       "desktop/argpaths",
@@ -6170,6 +6194,16 @@
       "reflect",
       "strconv",
       "strings",
+      "testing"
+    ]
+  },
+  "lib/third_party": {
+    "testImports": [
+      "lib/srcroot"
+    ],
+    "testExternal": [
+      "bytes",
+      "os/exec",
       "testing"
     ]
   },

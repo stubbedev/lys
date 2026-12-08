@@ -92,7 +92,7 @@ race:
 # loginctl asks before it talks to the fake logind on a private bus; nothing of
 # the host's systemd is there. `just docker race` or `just docker check`.
 docker recipe="check" memory="10g":
-    @{{ quote(source_directory() / ".." / "scripts" / "container.sh") }} --gpu shell {{ quote(recipe) }} {{ quote(memory) }} -- --device /dev/kvm --tmpfs /run/systemd/system
+    @{{ quote(source_directory() / ".." / "scripts" / "container.sh") }} --gpu --forward LYS_TEST_RUN --forward LYS_TEST_SKIP --forward LYS_TEST_PACKAGES --forward LYS_TEST_ARGS shell {{ quote(recipe) }} {{ quote(memory) }} -- --device /dev/kvm --tmpfs /run/systemd/system
 
 # The shell on a live Hyprland in a NixOS VM (needs KVM): bars on every
 # output and hotplug, the Hyprland modules, launcher, popups, and the

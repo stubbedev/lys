@@ -32,7 +32,12 @@ in
     meta = {
       description = "The lys desktop's document helper, which renders documents in a process of its own";
       homepage = "https://github.com/stubbedev/lys/tree/main/desktop";
-      license = lib.licenses.mit;
+      license = map (id:
+        lib.getLicenseFromSpdxIdOr id {
+          spdxId = id;
+          fullName = id;
+          free = true;
+        }) (lib.splitString "\n" (lib.fileContents ./lys-docthumb.licenses));
       mainProgram = "lys-docthumb";
       platforms = lib.platforms.linux;
     };

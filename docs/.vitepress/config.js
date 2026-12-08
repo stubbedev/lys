@@ -236,6 +236,7 @@ const sections = [
           { text: 'Patch policy', link: '/third-party/' },
           { text: 'godbus', link: '/third-party/godbus' },
           { text: 'gomath', link: '/third-party/gomath' },
+          { text: 'librawcolor', link: '/third-party/librawcolor' },
           { text: 'oksvg', link: '/third-party/oksvg' },
           { text: 'rasterx', link: '/third-party/rasterx' },
           { text: 'typesetting', link: '/third-party/typesetting' },
