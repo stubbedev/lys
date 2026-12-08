@@ -421,12 +421,11 @@ func (c *odt) geometry(s *xnode, family, style string, f odfFrame) (string, [4]f
 			prst = v
 		}
 		if v, ok := strings.CutPrefix(geom.at("type"), "mso-spt"); ok {
-			if n, err := strconv.Atoi(v); err == nil {
-				if n < 0 || n > math.MaxUint16 {
-					return "", [4]float64{}, fmt.Errorf("%w: a shape preset of %q", ErrInvalid, geom.at("type"))
-				}
-				prst = artPresets[uint16(n)]
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 || n > math.MaxUint16 {
+				return "", [4]float64{}, fmt.Errorf("%w: a shape preset of %q", ErrInvalid, geom.at("type"))
 			}
+			prst = artPresets[uint16(n)]
 		}
 		if prst == "" {
 			if d := scaledPath(enhancedPath(geom.at("enhanced-path")), geom.at("viewBox"), w, h); d != "" {

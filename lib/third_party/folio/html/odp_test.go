@@ -132,7 +132,8 @@ func odpShape(t *testing.T, typ string) []byte {
 }
 
 // A custom shape of an Office Art type reads as the preset that type
-// numbers; one numbered past what a preset holds is invalid.
+// numbers; one numbered past what a preset holds, or not numbered at all,
+// is invalid.
 func TestAnOpenDocumentShapePresetReads(t *testing.T) {
 	d, err := Load(odpShape(t, "mso-spt3"))
 	if err != nil {
@@ -142,7 +143,7 @@ func TestAnOpenDocumentShapePresetReads(t *testing.T) {
 	if err != nil || !strings.Contains(string(svg), "<path") {
 		t.Errorf("the shape draws %q, %v, want the preset's path", svg, err)
 	}
-	for _, typ := range []string{"mso-spt65536", "mso-spt-1", "mso-spt4294967299"} {
+	for _, typ := range []string{"mso-spt65536", "mso-spt-1", "mso-spt4294967299", "mso-sptabc", "mso-spt"} {
 		if _, err := Load(odpShape(t, typ)); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s opens with %v, want invalid", typ, err)
 		}
