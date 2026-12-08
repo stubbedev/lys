@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // A DrawingML chart (c:chartSpace) is drawn from the values its parts
@@ -607,7 +609,7 @@ func (d *chartDraw) pie(p chartPlot) {
 			if p.labels.percent {
 				parts = append(parts, strconv.Itoa(int(math.Round(float64(v/total*100))))+"%")
 			}
-			d.text(cx+float64(lr*math.Sin(mid)), cy-float64(lr*math.Cos(mid))+4, strings.Join(parts, "\n"), "middle", chartFontPx, "#ffffff")
+			d.text(cx+float64(lr*gomath.Sin(mid)), cy-float64(lr*gomath.Cos(mid))+4, strings.Join(parts, "\n"), "middle", chartFontPx, "#ffffff")
 		}
 		at += sweep
 	}
@@ -617,7 +619,7 @@ func (d *chartDraw) pie(p chartPlot) {
 // to a1, clockwise from the top.
 func (d *chartDraw) slice(cx, cy, r, inner, a0, a1 float64, col string) {
 	pt := func(rad, a float64) string {
-		return f2(cx+float64(rad*math.Sin(a))) + " " + f2(cy-float64(rad*math.Cos(a)))
+		return f2(cx+float64(rad*gomath.Sin(a))) + " " + f2(cy-float64(rad*gomath.Cos(a)))
 	}
 	large := "0"
 	if a1-a0 > math.Pi {
@@ -859,7 +861,7 @@ func niceTicks(lo, hi float64) []float64 {
 		hi = lo + 1
 	}
 	raw := float64((hi - lo) / 5)
-	mag := math.Pow(10, math.Floor(math.Log10(raw)))
+	mag := gomath.Pow(10, math.Floor(gomath.Log10(raw)))
 	step := mag
 	for _, m := range []float64{1, 2, 5, 10} {
 		if raw <= float64(m*mag) {
@@ -885,14 +887,14 @@ func logTicks(lo, hi, base float64) []float64 {
 		lo = 1
 	}
 	hi = math.Max(hi, lo)
-	e0 := math.Floor(math.Log(lo)/math.Log(base) + 1e-9)
-	e1 := math.Ceil(math.Log(hi)/math.Log(base) - 1e-9)
+	e0 := math.Floor(gomath.Log(lo)/gomath.Log(base) + 1e-9)
+	e1 := math.Ceil(gomath.Log(hi)/gomath.Log(base) - 1e-9)
 	if e1 <= e0 {
 		e1 = e0 + 1
 	}
 	var out []float64
 	for e := e0; e <= e1 && len(out) < 64; e++ {
-		out = append(out, math.Pow(base, e))
+		out = append(out, gomath.Pow(base, e))
 	}
 	return out
 }
@@ -914,7 +916,7 @@ type chartAxes struct {
 func (a *chartAxes) valuePos(v float64) float64 {
 	f := (v - a.lo) / (a.hi - a.lo)
 	if a.logBase > 0 {
-		f = (math.Log(math.Max(v, a.lo)) - math.Log(a.lo)) / (math.Log(a.hi) - math.Log(a.lo))
+		f = (gomath.Log(math.Max(v, a.lo)) - gomath.Log(a.lo)) / (gomath.Log(a.hi) - gomath.Log(a.lo))
 	}
 	if a.horiz {
 		return a.x + float64(f*a.w)
@@ -1358,7 +1360,7 @@ func (d *chartDraw) radar(p chartPlot) {
 	}
 	at := func(i int, v float64) (float64, float64) {
 		a := float64(float64(float64(i)*2)*math.Pi) / float64(n)
-		return cx + float64(float64(r*v)/top*math.Sin(a)), cy - float64(float64(r*v)/top*math.Cos(a))
+		return cx + float64(float64(r*v)/top*gomath.Sin(a)), cy - float64(float64(r*v)/top*gomath.Cos(a))
 	}
 	for _, t := range ticks[1:] {
 		var ring []string
@@ -1501,8 +1503,8 @@ func (d *chartDraw) ofPie(p chartPlot) {
 	if p.n.child("ofPieType").at("val") == "bar" {
 		bw, bh := float64(r2*0.6), float64(2*r2)
 		top := cy - float64(bh/2)
-		d.b.WriteString(`<line x1="` + f2(cx+float64(r*math.Sin(math.Pi/2-float64(restAng/2)))) + `" y1="` + f2(cy-float64(r*math.Cos(math.Pi/2-float64(restAng/2)))) + `" x2="` + f2(x2-float64(bw/2)) + `" y2="` + f2(top) + `" stroke="#a6a6a6"/>`)
-		d.b.WriteString(`<line x1="` + f2(cx+float64(r*math.Sin(math.Pi/2+float64(restAng/2)))) + `" y1="` + f2(cy-float64(r*math.Cos(math.Pi/2+float64(restAng/2)))) + `" x2="` + f2(x2-float64(bw/2)) + `" y2="` + f2(top+bh) + `" stroke="#a6a6a6"/>`)
+		d.b.WriteString(`<line x1="` + f2(cx+float64(r*gomath.Sin(math.Pi/2-float64(restAng/2)))) + `" y1="` + f2(cy-float64(r*gomath.Cos(math.Pi/2-float64(restAng/2)))) + `" x2="` + f2(x2-float64(bw/2)) + `" y2="` + f2(top) + `" stroke="#a6a6a6"/>`)
+		d.b.WriteString(`<line x1="` + f2(cx+float64(r*gomath.Sin(math.Pi/2+float64(restAng/2)))) + `" y1="` + f2(cy-float64(r*gomath.Cos(math.Pi/2+float64(restAng/2)))) + `" x2="` + f2(x2-float64(bw/2)) + `" y2="` + f2(top+bh) + `" stroke="#a6a6a6"/>`)
 		y := top
 		for i, v := range s.vals {
 			if !(v > 0) || !split[i] {
@@ -1514,8 +1516,8 @@ func (d *chartDraw) ofPie(p chartPlot) {
 		}
 		return
 	}
-	d.b.WriteString(`<line x1="` + f2(cx+float64(r*math.Sin(math.Pi/2-float64(restAng/2)))) + `" y1="` + f2(cy-float64(r*math.Cos(math.Pi/2-float64(restAng/2)))) + `" x2="` + f2(x2) + `" y2="` + f2(cy-r2) + `" stroke="#a6a6a6"/>`)
-	d.b.WriteString(`<line x1="` + f2(cx+float64(r*math.Sin(math.Pi/2+float64(restAng/2)))) + `" y1="` + f2(cy-float64(r*math.Cos(math.Pi/2+float64(restAng/2)))) + `" x2="` + f2(x2) + `" y2="` + f2(cy+r2) + `" stroke="#a6a6a6"/>`)
+	d.b.WriteString(`<line x1="` + f2(cx+float64(r*gomath.Sin(math.Pi/2-float64(restAng/2)))) + `" y1="` + f2(cy-float64(r*gomath.Cos(math.Pi/2-float64(restAng/2)))) + `" x2="` + f2(x2) + `" y2="` + f2(cy-r2) + `" stroke="#a6a6a6"/>`)
+	d.b.WriteString(`<line x1="` + f2(cx+float64(r*gomath.Sin(math.Pi/2+float64(restAng/2)))) + `" y1="` + f2(cy-float64(r*gomath.Cos(math.Pi/2+float64(restAng/2)))) + `" x2="` + f2(x2) + `" y2="` + f2(cy+r2) + `" stroke="#a6a6a6"/>`)
 	a2 := -math.Pi / 2
 	for i, v := range s.vals {
 		if !(v > 0) || !split[i] {

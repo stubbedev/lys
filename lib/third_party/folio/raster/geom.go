@@ -7,7 +7,11 @@
 // three methods: how many components, and how to get to and from RGB.
 package raster
 
-import "math"
+import (
+	"math"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
+)
 
 // Point is a position in whatever space the surrounding code is working in.
 type Point struct{ X, Y float32 }
@@ -124,7 +128,7 @@ func Rotate(deg float64) Matrix {
 	case d == 270:
 		return Matrix{0, -1, 1, 0, 0, 0}
 	default:
-		s, c := math.Sincos(float64(float64(deg*math.Pi) / 180))
+		s, c := gomath.Sincos(float64(float64(deg*math.Pi) / 180))
 		return Matrix{float32(c), float32(s), float32(-s), float32(c), 0, 0}
 	}
 }

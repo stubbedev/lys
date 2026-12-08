@@ -4,6 +4,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // xlsxIndexed is SpreadsheetML's default indexed palette (ECMA-376
@@ -362,7 +364,7 @@ func (c *xlsx) gradient(g *xnode) xlsxFill {
 // to right, 90 top to bottom.
 func xlsxDirection(deg float64) (x1, y1, x2, y2 float64) {
 	rad := float64(float64(deg*math.Pi) / 180)
-	c, s := math.Cos(rad), math.Sin(rad)
+	c, s := gomath.Cos(rad), gomath.Sin(rad)
 	m := math.Max(math.Abs(c), math.Abs(s))
 	c, s = c/m, s/m
 	return float64((1 - c) / 2), float64((1 - s) / 2), float64((1 + c) / 2), float64((1 + s) / 2)

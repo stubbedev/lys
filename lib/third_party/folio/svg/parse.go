@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // scanner reads the small grammars an SVG attribute is written in: a list of
@@ -276,7 +277,7 @@ func transform(s string) raster.Matrix {
 }
 
 func tan32(deg float32) float32 {
-	return float32(math.Tan(float64(float64(float64(deg)*math.Pi) / 180)))
+	return float32(gomath.Tan(float64(float64(float64(deg)*math.Pi) / 180)))
 }
 
 // atOrigin turns a transform about the point transform-origin names rather

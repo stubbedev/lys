@@ -1,6 +1,6 @@
 package gfx
 
-import "math"
+import "github.com/stubbedev/lys/lib/third_party/gomath"
 
 // ICC is what an embedded profile says about the numbers of a color space:
 // the curve each channel is encoded with, and the matrix that takes the
@@ -284,7 +284,7 @@ func pow32(v, e float32) float32 {
 	if v <= 0 {
 		return 0
 	}
-	return float32(math.Pow(float64(v), float64(e)))
+	return float32(gomath.Pow(float64(v), float64(e)))
 }
 
 func srgbToLinear(v float32) float32 {

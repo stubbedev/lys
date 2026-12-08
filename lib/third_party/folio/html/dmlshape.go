@@ -4,6 +4,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // DrawingML shapes, shared by the formats that draw them: a shape's
@@ -205,7 +207,7 @@ func turnOf(spPr *xnode) dmlTurn {
 // centre: its offset from the shape's box and its size.
 func (t dmlTurn) bounds(w, h float64) (dx, dy, bw, bh float64) {
 	r := float64(float64(t.rot*math.Pi) / 180)
-	c, s := math.Abs(math.Cos(r)), math.Abs(math.Sin(r))
+	c, s := math.Abs(gomath.Cos(r)), math.Abs(gomath.Sin(r))
 	bw, bh = float64(w*c)+float64(h*s), float64(w*s)+float64(h*c)
 	return float64((w - bw) / 2), float64((h - bh) / 2), bw, bh
 }

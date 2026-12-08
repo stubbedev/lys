@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // A number format code (ECMA-376 18.8.31) is parsed into its sections,
@@ -477,7 +479,7 @@ func generalNumber(n float64) string {
 		if digits := len(strings.TrimLeft(strings.ReplaceAll(strings.TrimPrefix(s, "-"), ".", ""), "0")); digits > 10 {
 			s = strconv.FormatFloat(n, 'g', prec, 64)
 			if strings.ContainsAny(s, "eE") {
-				s = strconv.FormatFloat(n, 'f', max(prec-int(math.Floor(math.Log10(a)))-1, 0), 64)
+				s = strconv.FormatFloat(n, 'f', max(prec-int(math.Floor(gomath.Log10(a)))-1, 0), 64)
 			}
 		}
 		if strings.Contains(s, ".") {
@@ -531,13 +533,13 @@ func (s numSection) numeric(v float64) string {
 	e := 0
 	if exp >= 0 && v != 0 {
 		step := max(len(intPart), 1)
-		e = int(math.Floor(math.Log10(v)))
+		e = int(math.Floor(gomath.Log10(v)))
 		if step > 1 {
 			e = int(math.Floor(float64(e)/float64(step))) * step
 		} else {
 			e -= len(intPart) - 1
 		}
-		v /= math.Pow(10, float64(e))
+		v /= gomath.Pow(10, float64(e))
 	}
 	rounded := strconv.FormatFloat(v, 'f', len(fracPart), 64)
 	ip, fp, _ := strings.Cut(rounded, ".")
@@ -636,7 +638,7 @@ func (s numSection) fraction(v float64, at int, digits []string) string {
 		den = d
 		num = int(math.Round(float64(v * float64(d))))
 	} else {
-		num, den = bestFraction(v, int(math.Pow(10, float64(len(denPat))))-1)
+		num, den = bestFraction(v, int(gomath.Pow(10, float64(len(denPat))))-1)
 	}
 	if den > 0 && num == den {
 		whole++
@@ -699,7 +701,7 @@ func (s numSection) date8(v float64, epoch time.Time) string {
 			sub = t.n
 		}
 	}
-	scale := math.Pow(10, float64(sub))
+	scale := gomath.Pow(10, float64(sub))
 	units := math.Round(float64(v * float64(86400*scale)))
 	days := math.Floor(units / float64(86400*scale))
 	secs := float64(units - float64(days*float64(86400*scale)))

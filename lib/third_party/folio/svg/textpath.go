@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // pathWalk is a path flattened to segments with the distance along it at each.
@@ -61,7 +62,7 @@ func (f *pathMeasure) Close() {
 
 func (w *pathWalk) add(p0, p1 raster.Point) {
 	dx, dy := float64(p1.X-p0.X), float64(p1.Y-p0.Y)
-	n := float32(math.Hypot(dx, dy))
+	n := float32(gomath.Hypot(dx, dy))
 	if n <= 0 {
 		return
 	}
@@ -87,7 +88,7 @@ func (w *pathWalk) at(s float32) (raster.Point, float32, bool) {
 	t := (s - g.at) / g.span
 	dx, dy := g.p1.X-g.p0.X, g.p1.Y-g.p0.Y
 	return raster.Point{X: g.p0.X + float32(t*dx), Y: g.p0.Y + float32(t*dy)},
-		float32(math.Atan2(float64(dy), float64(dx))), true
+		float32(gomath.Atan2(float64(dy), float64(dx))), true
 }
 
 // textPath lays a run of characters along the path it names, SVG 1.1 10.13.
@@ -152,8 +153,8 @@ func onPath(g []glyph) []glyph {
 		if !ok {
 			continue
 		}
-		cos := float32(math.Cos(float64(ang)))
-		sin := float32(math.Sin(float64(ang)))
+		cos := float32(gomath.Cos(float64(ang)))
+		sin := float32(gomath.Sin(float64(ang)))
 		off := one.y
 		one.x = p.X - float32(float32(cos*one.adv)/2) - float32(sin*off)
 		one.y = p.Y - float32(float32(sin*one.adv)/2) + float32(cos*off)

@@ -6085,7 +6085,8 @@
   "lib/third_party/folio/gfx": {
     "imports": [
       "lib/third_party/folio/font",
-      "lib/third_party/folio/raster"
+      "lib/third_party/folio/raster",
+      "lib/third_party/gomath"
     ],
     "external": [
       "bytes",
@@ -6112,7 +6113,8 @@
       "lib/third_party/folio/font",
       "lib/third_party/folio/gfx",
       "lib/third_party/folio/raster",
-      "lib/third_party/folio/svg"
+      "lib/third_party/folio/svg",
+      "lib/third_party/gomath"
     ],
     "external": [
       "archive/zip",
@@ -6147,9 +6149,14 @@
       "lib/golden"
     ],
     "testExternal": [
+      "go/ast",
+      "go/parser",
+      "go/token",
       "image/color",
       "image/draw",
       "image/png",
+      "io/fs",
+      "path/filepath",
       "regexp",
       "testing"
     ]
@@ -6159,7 +6166,8 @@
       "lib/third_party/folio/font",
       "lib/third_party/folio/gfx",
       "lib/third_party/folio/raster",
-      "lib/third_party/folio/syntax"
+      "lib/third_party/folio/syntax",
+      "lib/third_party/gomath"
     ],
     "external": [
       "bufio",
@@ -6189,6 +6197,9 @@
     ]
   },
   "lib/third_party/folio/raster": {
+    "imports": [
+      "lib/third_party/gomath"
+    ],
     "external": [
       "encoding/binary",
       "math",
@@ -6200,7 +6211,8 @@
     "imports": [
       "lib/third_party/folio/font",
       "lib/third_party/folio/gfx",
-      "lib/third_party/folio/raster"
+      "lib/third_party/folio/raster",
+      "lib/third_party/gomath"
     ],
     "external": [
       "bytes",

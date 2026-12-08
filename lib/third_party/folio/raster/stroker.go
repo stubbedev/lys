@@ -1,6 +1,10 @@
 package raster
 
-import "math"
+import (
+	"math"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
+)
 
 const (
 	strokeTheta     = 1.0 / 1000
@@ -233,7 +237,7 @@ func (s *stroker) dot(v vertexDist, closed bool) {
 		da := s.arcStep()
 		s.first = true
 		for a := float32(0); a < 2*math.Pi; a += da {
-			sin, cos := math.Sincos(float64(a))
+			sin, cos := gomath.Sincos(float64(a))
 			x := float32(float64(v.x) + float64(float64(w)*cos))
 			y := float32(float64(v.y) + float64(float64(w)*sin))
 			if s.first {
@@ -259,7 +263,7 @@ func (s *stroker) arcStep() float32 {
 	if w <= 0 {
 		return strokeTheta
 	}
-	da := float32(math.Acos(float64(w/(w+s.arcTol))) * 2)
+	da := float32(gomath.Acos(float64(w/(w+s.arcTol))) * 2)
 	if !(da > strokeTheta) {
 		da = strokeTheta
 	}
@@ -267,8 +271,8 @@ func (s *stroker) arcStep() float32 {
 }
 
 func (s *stroker) arc(x, y, dx1, dy1, dx2, dy2 float32) {
-	a1 := float32(math.Atan2(float64(dy1), float64(dx1)))
-	a2 := float32(math.Atan2(float64(dy2), float64(dx2)))
+	a1 := float32(gomath.Atan2(float64(dy1), float64(dx1)))
+	a2 := float32(gomath.Atan2(float64(dy2), float64(dx2)))
 	da := a1 - a2
 	ccw := da > 0 && da < math.Pi
 	w := s.width
@@ -281,7 +285,7 @@ func (s *stroker) arc(x, y, dx1, dy1, dx2, dy2 float32) {
 		}
 		a2 -= float32(da / 4)
 		for a1 += da; a1 < a2; a1 += da {
-			sin, cos := math.Sincos(float64(a1))
+			sin, cos := gomath.Sincos(float64(a1))
 			s.add(float32(float64(x)+float64(float64(w)*cos)), float32(float64(y)+float64(float64(w)*sin)))
 		}
 	} else {
@@ -290,7 +294,7 @@ func (s *stroker) arc(x, y, dx1, dy1, dx2, dy2 float32) {
 		}
 		a2 += float32(da / 4)
 		for a1 -= da; a1 > a2; a1 -= da {
-			sin, cos := math.Sincos(float64(a1))
+			sin, cos := gomath.Sincos(float64(a1))
 			s.add(float32(float64(x)+float64(float64(w)*cos)), float32(float64(y)+float64(float64(w)*sin)))
 		}
 	}
@@ -344,13 +348,13 @@ func (s *stroker) cap2(v0, v1 vertexDist, length float32, c Cap) {
 		s.add(v0.x+dx1-dx2, v0.y-dy1-dy2)
 		return
 	}
-	a1 := float32(math.Atan2(float64(dy1), float64(-dx1)))
+	a1 := float32(gomath.Atan2(float64(dy1), float64(-dx1)))
 	a2 := a1 + math.Pi
 	da := s.arcStep()
 	s.add(v0.x-dx1, v0.y+dy1)
 	a2 -= float32(da / 4)
 	for a1 += da; a1 < a2; a1 += da {
-		sin, cos := math.Sincos(float64(a1))
+		sin, cos := gomath.Sincos(float64(a1))
 		s.add(float32(float64(v0.x)+float64(float64(w)*cos)), float32(float64(v0.y)+float64(float64(w)*sin)))
 	}
 	s.add(v0.x+dx1, v0.y-dy1)

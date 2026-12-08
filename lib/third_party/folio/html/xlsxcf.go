@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // xlsxMaxRuleCells bounds the cells a sheet's conditional formats are
@@ -622,7 +624,7 @@ func init() {
 			q = `<circle cx="8" cy="8" r="6.5" fill="C"/>`
 		default:
 			a := float64(float64(float64(n)*math.Pi) / 2)
-			x, y := 8+float64(6.5*math.Sin(a)), 8-float64(6.5*math.Cos(a))
+			x, y := 8+float64(6.5*gomath.Sin(a)), 8-float64(6.5*gomath.Cos(a))
 			large := "0"
 			if n > 2 {
 				large = "1"

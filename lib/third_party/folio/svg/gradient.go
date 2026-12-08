@@ -1,11 +1,11 @@
 package svg
 
 import (
-	"math"
 	"strings"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/gfx"
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // stop is one entry of a gradient's ramp: where it sits between the two ends,
@@ -158,9 +158,9 @@ func (g *gradient) axisRange(box raster.Rect) (lo, hi float32) {
 		// at all when the center is inside it.
 		nx := min(max(g.c1.X, box.X0), box.X1)
 		ny := min(max(g.c1.Y, box.Y0), box.Y1)
-		lo = float32(math.Hypot(float64(nx-g.c1.X), float64(ny-g.c1.Y))) / g.r1
+		lo = float32(gomath.Hypot(float64(nx-g.c1.X), float64(ny-g.c1.Y))) / g.r1
 		for _, p := range corners {
-			t := float32(math.Hypot(float64(p.X-g.c1.X), float64(p.Y-g.c1.Y))) / g.r1
+			t := float32(gomath.Hypot(float64(p.X-g.c1.X), float64(p.Y-g.c1.Y))) / g.r1
 			hi = max(hi, t)
 		}
 		return lo, hi

@@ -4,6 +4,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // DrawingML geometry: a custom geometry's guides and paths evaluated
@@ -84,17 +86,17 @@ func (e *geomEnv) eval(fmla string) float64 {
 	case "abs":
 		return math.Abs(x)
 	case "at2":
-		return float64(float64(float64(math.Atan2(y, x)*180)/math.Pi) * 60000)
+		return float64(float64(float64(gomath.Atan2(y, x)*180)/math.Pi) * 60000)
 	case "cat2":
-		return float64(x * math.Cos(math.Atan2(z, y)))
+		return float64(x * gomath.Cos(gomath.Atan2(z, y)))
 	case "sat2":
-		return float64(x * math.Sin(math.Atan2(z, y)))
+		return float64(x * gomath.Sin(gomath.Atan2(z, y)))
 	case "cos":
-		return float64(x * math.Cos(angle(y)))
+		return float64(x * gomath.Cos(angle(y)))
 	case "sin":
-		return float64(x * math.Sin(angle(y)))
+		return float64(x * gomath.Sin(angle(y)))
 	case "tan":
-		return float64(x * math.Tan(angle(y)))
+		return float64(x * gomath.Tan(angle(y)))
 	case "max":
 		return math.Max(x, y)
 	case "min":
@@ -190,8 +192,8 @@ func arcTo(cx, cy, wr, hr, st, sw float64) (string, float64, float64) {
 	pa := func(a float64) (float64, float64) {
 		t := angle(a)
 		// the point at angle t of the ellipse, as DrawingML defines it
-		k := math.Atan2(float64(wr*math.Sin(t)), float64(hr*math.Cos(t)))
-		return float64(wr * math.Cos(k)), float64(hr * math.Sin(k))
+		k := gomath.Atan2(float64(wr*gomath.Sin(t)), float64(hr*gomath.Cos(t)))
+		return float64(wr * gomath.Cos(k)), float64(hr * gomath.Sin(k))
 	}
 	sx, sy := pa(st)
 	ox, oy := cx-sx, cy-sy
@@ -242,7 +244,7 @@ func presetPaths(prst string, adj map[string]float64, w, h float64) []geomPath {
 		var pts []float64
 		for i := range n {
 			t := rot + float64(float64(float64(i)*2)*math.Pi)/float64(n)
-			pts = append(pts, float64(w/2)+float64(float64(w/2)*math.Sin(t)), float64(h/2)-float64(float64(h/2)*math.Cos(t)))
+			pts = append(pts, float64(w/2)+float64(float64(w/2)*gomath.Sin(t)), float64(h/2)-float64(float64(h/2)*gomath.Cos(t)))
 		}
 		return poly(pts...)
 	}
@@ -254,7 +256,7 @@ func presetPaths(prst string, adj map[string]float64, w, h float64) []geomPath {
 				r = inner
 			}
 			t := float64(float64(i)*math.Pi) / float64(n)
-			pts = append(pts, float64(w/2)+float64(float64(float64(w/2)*r)*math.Sin(t)), float64(h/2)-float64(float64(float64(h/2)*r)*math.Cos(t)))
+			pts = append(pts, float64(w/2)+float64(float64(float64(w/2)*r)*gomath.Sin(t)), float64(h/2)-float64(float64(float64(h/2)*r)*gomath.Cos(t)))
 		}
 		return poly(pts...)
 	}
@@ -492,8 +494,8 @@ func presetPaths(prst string, adj map[string]float64, w, h float64) []geomPath {
 // ellipse inscribed in a w by h box, as DrawingML measures it.
 func ellipsePoint(w, h, a float64) (float64, float64) {
 	t := angle(a)
-	k := math.Atan2(float64(float64(w/2)*math.Sin(t)), float64(float64(h/2)*math.Cos(t)))
-	return float64(w/2) + float64(float64(w/2)*math.Cos(k)), float64(h/2) + float64(float64(h/2)*math.Sin(k))
+	k := gomath.Atan2(float64(float64(w/2)*gomath.Sin(t)), float64(float64(h/2)*gomath.Cos(t)))
+	return float64(w/2) + float64(float64(w/2)*gomath.Cos(k)), float64(h/2) + float64(float64(h/2)*gomath.Sin(k))
 }
 
 // roundRectPath is a w by h rectangle whose corners, from the top left

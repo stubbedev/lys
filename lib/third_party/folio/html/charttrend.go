@@ -4,6 +4,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // chartTrend is a series' trendline: its kind, a polynomial's order or
@@ -53,17 +55,17 @@ func (t chartTrend) fit(xs, ys []float64) func(float64) float64 {
 			if y <= 0 {
 				return nil
 			}
-			y = math.Log(y)
+			y = gomath.Log(y)
 		case "log":
 			if x <= 0 {
 				return nil
 			}
-			x = math.Log(x)
+			x = gomath.Log(x)
 		case "power":
 			if x <= 0 || y <= 0 {
 				return nil
 			}
-			x, y = math.Log(x), math.Log(y)
+			x, y = gomath.Log(x), gomath.Log(y)
 		}
 		px, py = append(px, x), append(py, y)
 	}
@@ -84,11 +86,11 @@ func (t chartTrend) fit(xs, ys []float64) func(float64) float64 {
 	}
 	switch t.kind {
 	case "exp":
-		return func(x float64) float64 { return math.Exp(poly(x)) }
+		return func(x float64) float64 { return gomath.Exp(poly(x)) }
 	case "log":
-		return func(x float64) float64 { return poly(math.Log(x)) }
+		return func(x float64) float64 { return poly(gomath.Log(x)) }
 	case "power":
-		return func(x float64) float64 { return math.Exp(poly(math.Log(x))) }
+		return func(x float64) float64 { return gomath.Exp(poly(gomath.Log(x))) }
 	}
 	return poly
 }

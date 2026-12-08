@@ -1,6 +1,10 @@
 package raster
 
-import "math"
+import (
+	"math"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
+)
 
 // blurBox is 3*sqrt(2*pi)/4 of SVG 1.1 15.17 and blurExact the deviation from which boxes replace the kernel.
 const (
@@ -68,7 +72,7 @@ func gaussKernel(sigma float32) []float32 {
 	k := make([]float32, 2*r+1)
 	sum := 0.0
 	for i := -r; i <= r; i++ {
-		v := math.Exp(-float64(i*i) / (float64(float64(2*s) * s)))
+		v := gomath.Exp(-float64(i*i) / (float64(float64(2*s) * s)))
 		k[i+r] = float32(v)
 		sum += v
 	}

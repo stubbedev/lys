@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // light is what one of the three light elements resolves to, in samples.
@@ -111,9 +112,9 @@ func lightPixmap(dst, src *raster.Pixmap, l *light, scale float32, col [3]float3
 		az := float64(float64(float64(l.azimuth)*math.Pi) / 180)
 		el := float64(float64(float64(l.elevation)*math.Pi) / 180)
 		dir = vec3{
-			float32(math.Cos(az) * math.Cos(el)),
-			float32(math.Sin(az) * math.Cos(el)),
-			float32(math.Sin(el)),
+			float32(gomath.Cos(az) * gomath.Cos(el)),
+			float32(gomath.Sin(az) * gomath.Cos(el)),
+			float32(gomath.Sin(el)),
 		}
 	}
 	for y := range h {
@@ -162,7 +163,7 @@ func lightFactor(fx, fy float32, nx, ny int32, dir vec3, scale, kd, ks, exp floa
 		k = n.dot(half) / n.length() / hl
 	}
 	if exp != 1 {
-		k = float32(math.Pow(float64(k), float64(exp)))
+		k = float32(gomath.Pow(float64(k), float64(exp)))
 	}
 	return float32(ks * k)
 }
@@ -177,10 +178,10 @@ func lightColor(l *light, col [3]float32, dir vec3) [3]float32 {
 	if d <= 0 {
 		return [3]float32{}
 	}
-	if l.limited && float64(d) < math.Cos(float64(float64(float64(l.cone)*math.Pi)/180)) {
+	if l.limited && float64(d) < gomath.Cos(float64(float64(float64(l.cone)*math.Pi)/180)) {
 		return [3]float32{}
 	}
-	f := float32(math.Pow(float64(d), float64(l.exponent)))
+	f := float32(gomath.Pow(float64(d), float64(l.exponent)))
 	return [3]float32{float32(col[0] * f), float32(col[1] * f), float32(col[2] * f)}
 }
 

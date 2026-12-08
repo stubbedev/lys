@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/folio/gfx"
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // fresult is one primitive's result, under the name it gave it.
@@ -535,14 +536,14 @@ func init() {
 		if c <= 0.04045 {
 			lin = float64(c / 12.92)
 		} else {
-			lin = math.Pow(float64((c+0.055)/1.055), 2.4)
+			lin = gomath.Pow(float64((c+0.055)/1.055), 2.4)
 		}
 		linearOf[i] = uint8(math.Floor(float64(lin*255) + 0.5))
 		var srgb float64
 		if c <= 0.0031308 {
 			srgb = float64(c * 12.92)
 		} else {
-			srgb = float64(1.055*math.Pow(c, 1/2.4)) - 0.055
+			srgb = float64(1.055*gomath.Pow(c, 1/2.4)) - 0.055
 		}
 		srgbOf[i] = uint8(math.Floor(float64(srgb*255) + 0.5))
 	}
@@ -717,8 +718,8 @@ func saturateMatrix(s float32) [20]float32 {
 }
 
 func hueMatrix(rad float64) [20]float32 {
-	c := float32(math.Cos(rad))
-	s := float32(math.Sin(rad))
+	c := float32(gomath.Cos(rad))
+	s := float32(gomath.Sin(rad))
 	return [20]float32{
 		0.213 + float32(0.787*c) - float32(0.213*s), 0.715 - float32(0.715*c) - float32(0.715*s), 0.072 - float32(0.072*c) + float32(0.928*s), 0, 0,
 		0.213 - float32(0.213*c) + float32(0.143*s), 0.715 + float32(0.285*c) + float32(0.140*s), 0.072 - float32(0.072*c) - float32(0.283*s), 0, 0,
@@ -804,7 +805,7 @@ func transferTable(c *node) *[256]uint8 {
 		amp, exp := number(c.attr["amplitude"], 1), number(c.attr["exponent"], 1)
 		off := number(c.attr["offset"], 0)
 		f = func(x float32) float32 {
-			return float32(amp*float32(math.Pow(float64(x), float64(exp)))) + off
+			return float32(amp*float32(gomath.Pow(float64(x), float64(exp)))) + off
 		}
 	default:
 		return nil

@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // The gaps that end a word and a line, and the drift that ends a line, as
@@ -514,7 +515,7 @@ func apply(m raster.Matrix, x, y float32) raster.Point {
 }
 
 func normalize(p raster.Point) raster.Point {
-	n := float32(math.Hypot(float64(p.X), float64(p.Y)))
+	n := float32(gomath.Hypot(float64(p.X), float64(p.Y)))
 	if n == 0 {
 		return raster.Point{X: 1}
 	}
@@ -534,7 +535,7 @@ func minAdv(a, b TextChar, size float32) float32 {
 
 func advOf(c TextChar) float32 {
 	dx, dy := c.Quad.LR.X-c.Quad.LL.X, c.Quad.LR.Y-c.Quad.LL.Y
-	return float32(math.Hypot(float64(dx), float64(dy)))
+	return float32(gomath.Hypot(float64(dx), float64(dy)))
 }
 
 func near(a, b raster.Point, tol float32) bool {

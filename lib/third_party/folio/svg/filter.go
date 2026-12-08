@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/folio/gfx"
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // maxFilterArea bounds the samples one filter region may allocate.
@@ -275,8 +276,8 @@ func (r *runner) flen(f *node, name string, ref float32, st state, def float32) 
 
 // scaleOf returns the stretch a matrix applies to each axis.
 func scaleOf(m raster.Matrix) (float32, float32) {
-	return float32(math.Hypot(float64(m.A), float64(m.B))),
-		float32(math.Hypot(float64(m.C), float64(m.D)))
+	return float32(gomath.Hypot(float64(m.A), float64(m.B))),
+		float32(gomath.Hypot(float64(m.C), float64(m.D)))
 }
 
 // filterFuncs expands the shorthand of Filter Effects 1 4.1 into primitives in sRGB.

@@ -37,6 +37,20 @@ prevents the fusion. `no-fused` holds the copy to none, as it does the
 rest of lys. The conversions were made mechanically over the typed
 syntax tree and change no result on amd64.
 
+### No architecture-dependent math
+
+Every package: `Sin`, `Cos`, `Sincos`, `Tan`, `Atan`, `Atan2`, `Asin`,
+`Acos`, `Exp`, `Exp2`, `Log`, `Log2`, `Log10`, `Pow`, `Cbrt`, `Hypot`,
+`Erf` and `Erfc` are called from `third_party/gomath`, not `math`.
+`math`'s portable code is fused on arm64, and some of it is assembly on
+amd64, so its results differ between the two: an SVG arc, flattened
+through `math.Cos` and `math.Sin`, moved 106 pixels of a sunburst
+chart's golden on arm64. `gomath` gives the same bits everywhere. Its
+results equal `math`'s on amd64 but for `Exp`, `Pow` and `Erfc` (blurs,
+lighting, ICC curves, PDF functions), by the last bits. `.golangci.yml`
+leaves `third_party/` out of its forbidigo rule, so
+`html/portable_test.go` holds the copy to it.
+
 ### A workbook's hyperlinks are links
 
 `html/xlsx.go`, `html/xlsxlink.go`: upstream wrote a cell's value and

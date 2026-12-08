@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // markers draws marker-start, marker-mid and marker-end at the vertices of a path.
@@ -189,7 +190,7 @@ func markerAngle(m *node, v vertex, r *runner) float32 {
 		if dir.X == 0 && dir.Y == 0 {
 			return 0
 		}
-		a := float32(float64(math.Atan2(float64(dir.Y), float64(dir.X))*180) / math.Pi)
+		a := float32(float64(gomath.Atan2(float64(dir.Y), float64(dir.X))*180) / math.Pi)
 		if o == "auto-start-reverse" && !v.hasIn {
 			a += 180
 		}
@@ -202,7 +203,7 @@ func markerAngle(m *node, v vertex, r *runner) float32 {
 }
 
 func norm(p raster.Point) raster.Point {
-	l := float32(math.Hypot(float64(p.X), float64(p.Y)))
+	l := float32(gomath.Hypot(float64(p.X), float64(p.Y)))
 	if l == 0 {
 		return p
 	}

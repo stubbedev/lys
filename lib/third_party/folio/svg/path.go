@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // pathData reads the d attribute, SVG 1.1 8.3. A command may be followed by
@@ -207,7 +208,7 @@ func arcTo(p *raster.Path, from raster.Point, rx, ry, rot float32, large, sweep 
 		return
 	}
 	phi := float64(float64(float64(rot)*math.Pi) / 180)
-	cosp, sinp := math.Cos(phi), math.Sin(phi)
+	cosp, sinp := gomath.Cos(phi), gomath.Sin(phi)
 
 	// F.6.5.1, the endpoint halfway between the two in the ellipse's own frame.
 	dx, dy := float64(float64(from.X-to.X)/2), float64(float64(from.Y-to.Y)/2)
@@ -253,12 +254,12 @@ func arcTo(p *raster.Path, from raster.Point, rx, ry, rot float32, large, sweep 
 	}
 	step := delta / float64(n)
 	// The control points of one segment, F.6a, where 4/3 tan(t/4) comes from.
-	k := float64(4.0 / 3.0 * math.Tan(float64(step/4)))
+	k := float64(4.0 / 3.0 * gomath.Tan(float64(step/4)))
 	for i := 0; i < n; i++ {
 		a0 := theta + float64(float64(i)*step)
 		a1 := a0 + step
-		c0, s0 := math.Cos(a0), math.Sin(a0)
-		c1, s1 := math.Cos(a1), math.Sin(a1)
+		c0, s0 := gomath.Cos(a0), gomath.Sin(a0)
+		c1, s1 := gomath.Cos(a1), gomath.Sin(a1)
 		p0x, p0y := ellipse(cx, cy, rxf, ryf, cosp, sinp, c0, s0)
 		p1x, p1y := ellipse(cx, cy, rxf, ryf, cosp, sinp, c1, s1)
 		d0x, d0y := tangent(rxf, ryf, cosp, sinp, c0, s0)
@@ -283,11 +284,11 @@ func tangent(rx, ry, cosp, sinp, cos, sin float64) (x, y float64) {
 // angleTo is the signed angle from one vector to another.
 func angleTo(ux, uy, vx, vy float64) float64 {
 	dot := float64(ux*vx) + float64(uy*vy)
-	l := float64(math.Hypot(ux, uy) * math.Hypot(vx, vy))
+	l := float64(gomath.Hypot(ux, uy) * gomath.Hypot(vx, vy))
 	if l == 0 {
 		return 0
 	}
-	a := math.Acos(math.Min(math.Max(dot/l, -1), 1))
+	a := gomath.Acos(math.Min(math.Max(dot/l, -1), 1))
 	if float64(ux*vy)-float64(uy*vx) < 0 {
 		return -a
 	}

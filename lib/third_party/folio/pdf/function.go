@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/syntax"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // Function is a PDF function, ISO 32000-1 7.10: sampled, exponential,
@@ -378,7 +379,7 @@ func (f *Function) evalExponential(out []float64, in []float64) []float64 {
 		if x < 0 && f.exp != math.Trunc(f.exp) {
 			p = 0
 		} else {
-			p = math.Pow(x, f.exp)
+			p = gomath.Pow(x, f.exp)
 		}
 	}
 	for i := range f.c0 {
@@ -794,7 +795,7 @@ func psApply(op psOpcode, s *psStack) {
 		}
 	case psAtan:
 		den, num := s.pop(), s.pop()
-		deg := float64(float64(math.Atan2(num.num(), den.num())*180) / math.Pi)
+		deg := float64(float64(gomath.Atan2(num.num(), den.num())*180) / math.Pi)
 		if deg < 0 {
 			deg += 360
 		}
@@ -808,30 +809,30 @@ func psApply(op psOpcode, s *psStack) {
 	case psTruncate:
 		s.pushReal(math.Trunc(s.pop().num()))
 	case psCos:
-		s.pushReal(math.Cos(float64(float64(s.pop().num()*math.Pi) / 180)))
+		s.pushReal(gomath.Cos(float64(float64(s.pop().num()*math.Pi) / 180)))
 	case psSin:
-		s.pushReal(math.Sin(float64(float64(s.pop().num()*math.Pi) / 180)))
+		s.pushReal(gomath.Sin(float64(float64(s.pop().num()*math.Pi) / 180)))
 	case psCvi:
 		s.pushInt(s.pop().int())
 	case psCvr:
 		s.pushReal(s.pop().num())
 	case psExp:
 		b, a := s.pop(), s.pop()
-		s.pushReal(math.Pow(a.num(), b.num()))
+		s.pushReal(gomath.Pow(a.num(), b.num()))
 	case psLn:
 		v := s.pop().num()
 		if v <= 0 {
 			s.pushReal(0)
 			return
 		}
-		s.pushReal(math.Log(v))
+		s.pushReal(gomath.Log(v))
 	case psLog:
 		v := s.pop().num()
 		if v <= 0 {
 			s.pushReal(0)
 			return
 		}
-		s.pushReal(math.Log10(v))
+		s.pushReal(gomath.Log10(v))
 	case psSqrt:
 		v := s.pop().num()
 		if v < 0 {

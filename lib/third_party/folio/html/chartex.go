@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // The chart types Office 2016 added (cx:chartSpace) keep their data in
@@ -373,7 +375,7 @@ func histogramBins(s chartexSeries) ([]string, []float64) {
 		width = (end - start) / float64(min(n, 256))
 	} else {
 		_, sd, n := meanDev(vals)
-		width = float64(3.5*sd) / math.Cbrt(float64(n))
+		width = float64(3.5*sd) / gomath.Cbrt(float64(n))
 	}
 	if !(width > 0) {
 		width = 1
@@ -762,7 +764,7 @@ func (d *chartDraw) sunburst(s chartexSeries) {
 			d.slice(cx, cy, inner+ring, inner, at, at+sweep, c)
 			if mid := at + float64(sweep/2); float64(sweep*(inner+float64(ring/2))) > textWidth(k.name)+4 {
 				r := inner + float64(ring/2)
-				d.text(cx+float64(r*math.Sin(mid)), cy-float64(r*math.Cos(mid))+4, k.name, "middle", chartFontPx, "#ffffff")
+				d.text(cx+float64(r*gomath.Sin(mid)), cy-float64(r*gomath.Cos(mid))+4, k.name, "middle", chartFontPx, "#ffffff")
 			}
 			draw(k, level+1, at, c)
 			at += sweep

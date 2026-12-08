@@ -1,6 +1,6 @@
 package gfx
 
-import "math"
+import "github.com/stubbedev/lys/lib/third_party/gomath"
 
 // RGB converts a color in this space to RGB, each component in 0 to 1.
 func (cs *ColorSpace) RGB(c []float32) (r, g, b float32) {
@@ -391,5 +391,5 @@ func pow(v, e float64) float64 {
 	if e == 1 {
 		return v
 	}
-	return math.Pow(v, e)
+	return gomath.Pow(v, e)
 }
