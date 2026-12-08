@@ -3,6 +3,9 @@ package html
 import (
 	"errors"
 	"image/color"
+	"maps"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -114,9 +117,9 @@ func TestAnOpenDocumentDrawingReads(t *testing.T) {
 }
 
 // odpShape is a flat presentation of one green custom shape whose
-// enhanced-geometry type is typ, so that the shape's geometry alone is what
-// a test reads.
-func odpShape(t *testing.T, typ string) []byte {
+// enhanced-geometry carries the attributes geom, so that the shape's
+// geometry alone is what a test reads.
+func odpShape(t *testing.T, geom string) []byte {
 	t.Helper()
 	return zipOf(t, map[string]string{
 		"mimetype": "application/vnd.oasis.opendocument.presentation",
@@ -126,16 +129,17 @@ func odpShape(t *testing.T, typ string) []byte {
 			`<style:style style:name="green" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#00ff00" draw:stroke="none"/></style:style>` +
 			`</office:automatic-styles><office:body><office:presentation><draw:page draw:name="p1">` +
 			`<draw:custom-shape draw:style-name="green" svg:x="1in" svg:y="1in" svg:width="1in" svg:height="1in">` +
-			`<draw:enhanced-geometry draw:type="` + typ + `"/></draw:custom-shape>` +
+			`<draw:enhanced-geometry ` + geom + `/></draw:custom-shape>` +
 			`</draw:page></office:presentation></office:body></office:document-content>`,
 	})
 }
 
 // A custom shape of an Office Art type reads as the preset that type
-// numbers; one numbered past what a preset holds, or not numbered at all,
-// is invalid.
+// numbers; one of a type or an ooxml- name no preset is written for, and
+// one numbered past what a preset holds or not numbered at all, is
+// invalid.
 func TestAnOpenDocumentShapePresetReads(t *testing.T) {
-	d, err := Load(odpShape(t, "mso-spt3"))
+	d, err := Load(odpShape(t, `draw:type="mso-spt3"`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,9 +147,52 @@ func TestAnOpenDocumentShapePresetReads(t *testing.T) {
 	if err != nil || !strings.Contains(string(svg), "<path") {
 		t.Errorf("the shape draws %q, %v, want the preset's path", svg, err)
 	}
-	for _, typ := range []string{"mso-spt65536", "mso-spt-1", "mso-spt4294967299", "mso-sptabc", "mso-spt"} {
-		if _, err := Load(odpShape(t, typ)); !errors.Is(err, ErrInvalid) {
+	for _, typ := range []string{"mso-spt65536", "mso-spt-1", "mso-spt4294967299", "mso-sptabc", "mso-spt", "no-such-shape", "ooxml-noSuchPreset", "non-primitive"} {
+		if _, err := Load(odpShape(t, `draw:type="`+typ+`"`)); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s opens with %v, want invalid", typ, err)
+		}
+	}
+}
+
+// Every preset the fork draws draws its path: the types odfShapeTypes
+// names, and the ooxml- names and Office Art types its presets go by.
+func TestAnOpenDocumentShapePresetDraws(t *testing.T) {
+	types := slices.Sorted(maps.Keys(odfShapeTypes))
+	for _, prst := range slices.Sorted(maps.Values(odfShapeTypes)) {
+		types = append(types, "ooxml-"+prst)
+	}
+	for n, prst := range artPresets {
+		types = append(types, "ooxml-"+prst, "mso-spt"+strconv.Itoa(int(n)))
+	}
+	for _, typ := range types {
+		d, err := Load(odpShape(t, `draw:type="`+typ+`"`))
+		if err != nil {
+			t.Error(typ, err)
+			continue
+		}
+		if svg, err := d.Read("media/shape1.svg"); err != nil || !strings.Contains(string(svg), "<path") {
+			t.Errorf("%s draws %q, %v, want a path", typ, svg, err)
+		}
+	}
+}
+
+// A custom shape of no preset the fork draws draws the path its own file
+// writes for it, never a box of another shape's.
+func TestAnOpenDocumentShapeOfNoPresetDrawsItsPath(t *testing.T) {
+	box, err := Load(odpShape(t, `draw:type="rectangle"`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	boxSVG, _ := box.Read("media/shape1.svg")
+	for _, typ := range []string{"non-primitive", "no-such-shape", "ooxml-noSuchPreset"} {
+		d, err := Load(odpShape(t, `draw:type="`+typ+`" draw:enhanced-path="M 0 0 L 1 0 L 0.5 1 Z"`))
+		if err != nil {
+			t.Error(typ, err)
+			continue
+		}
+		svg, err := d.Read("media/shape1.svg")
+		if err != nil || !strings.Contains(string(svg), "<path") || string(svg) == string(boxSVG) {
+			t.Errorf("%s draws %q, %v, want the path its file writes", typ, svg, err)
 		}
 	}
 }

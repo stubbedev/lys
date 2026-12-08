@@ -362,6 +362,18 @@ func (c *odt) keepSVG(svg string) string {
 	return name
 }
 
+// presetDrawn is whether the fork draws preset geometry prst itself:
+// presetPaths writes no case for a preset it does not, and draws it as
+// its box, which rect draws by design. A preset's paths scale with its
+// box, so a unit one answers for them all.
+func presetDrawn(prst string) bool {
+	switch prst {
+	case "rect", "flowChartProcess":
+		return true
+	}
+	return !slices.Equal(presetPaths(prst, nil, 1, 1), presetPaths("rect", nil, 1, 1))
+}
+
 // geometry is the SVG of a shape's geometry in its frame, filled and
 // outlined as its style (and those it is based on, and the default
 // graphic style) says, turned about its centre as its transform says,
@@ -427,14 +439,15 @@ func (c *odt) geometry(s *xnode, family, style string, f odfFrame) (string, [4]f
 			}
 			prst = artPresets[uint16(n)]
 		}
-		if prst == "" {
-			if d := scaledPath(enhancedPath(geom.at("enhanced-path")), geom.at("viewBox"), w, h); d != "" {
-				paths = []geomPath{{d: d, filled: true, stroke: true}}
-				break
-			}
-			prst = "rect"
+		if presetDrawn(prst) {
+			paths = presetPaths(prst, nil, w, h)
+			break
 		}
-		paths = presetPaths(prst, nil, w, h)
+		if d := scaledPath(enhancedPath(geom.at("enhanced-path")), geom.at("viewBox"), w, h); d != "" {
+			paths = []geomPath{{d: d, filled: true, stroke: true}}
+			break
+		}
+		return "", [4]float64{}, fmt.Errorf("%w: a shape preset of %q", ErrInvalid, geom.at("type"))
 	}
 	if len(paths) == 0 {
 		return "", [4]float64{}, nil
