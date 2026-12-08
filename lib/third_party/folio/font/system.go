@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"testing"
 )
 
 // The bounds a scan of the system fonts works inside.
@@ -37,13 +38,18 @@ func SearchSystemDirs(dirs []string) {
 }
 
 // systemDirs are where each system keeps its fonts, or the directories
-// SearchSystemDirs set.
+// SearchSystemDirs set; none in a test binary that set none, so what a
+// test draws does not depend on the fonts of the machine it runs on and
+// no test package can forget to keep them out.
 func systemDirs() []string {
 	searchedMu.Lock()
 	s := searched
 	searchedMu.Unlock()
 	if s != nil {
 		return *s
+	}
+	if testing.Testing() {
+		return nil
 	}
 	return defaultSystemDirs()
 }

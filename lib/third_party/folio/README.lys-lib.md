@@ -566,3 +566,10 @@ Omega so draws a Greek capital omega in a run whose font lacks it.
 
 `html/xlsxlink.go`: a workbook's hidden and very hidden sheets, .xlsx
 and .xls, are left out of its pages and outline, as Excel shows them.
+
+### Test binaries search none of the machine's fonts
+
+`font/system.go`: in a test binary (`testing.Testing`) the font search
+looks in no directory of the machine's unless `SearchSystemDirs` names
+some, so every package's drawings hold on every host without a
+`TestMain` of its own; the html package's is gone.

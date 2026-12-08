@@ -6157,9 +6157,7 @@
       "sort",
       "strconv",
       "strings",
-      "sync"
-    ],
-    "testExternal": [
+      "sync",
       "testing"
     ]
   },
