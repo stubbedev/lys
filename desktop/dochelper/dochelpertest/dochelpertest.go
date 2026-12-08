@@ -17,12 +17,13 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/docrender"
+	"github.com/stubbedev/lys/desktop/imagedecode/confined"
 )
 
-// RunIfServing serves documents and exits when the test binary was
-// started as lys-docthumb's serving command (Installed's); TestMain
-// calls it first. Any other start returns at once. It does not hold
-// itself to the serving memory: a test binary is built with the Green
+// RunIfServing serves documents, or answers a picture request, and exits
+// when the test binary was started as lys-docthumb's serving or picture
+// command (Installed's); TestMain calls it first. Any other start
+// returns at once. It does not hold itself to the serving memory: a test binary is built with the Green
 // Tea collector, in which dochelper's Memory.Limit fails with
 // ErrGreenTea, so that a document past that memory is told as
 // ErrTooLarge only by lys-docthumb's own tests, which build it as it
@@ -30,6 +31,15 @@ import (
 func RunIfServing() {
 	if filepath.Base(os.Args[0]) != dochelper.Program {
 		return
+	}
+	if req, ok, err := dochelper.ParsePicture(os.Args[1:]); ok {
+		if err == nil {
+			err = confined.Answer(req)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		os.Exit(dochelper.ExitCode(err))
 	}
 	s, ok, err := dochelper.ParseServing(os.Args[1:])
 	if !ok {

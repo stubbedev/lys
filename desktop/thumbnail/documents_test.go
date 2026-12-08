@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -149,8 +150,9 @@ func TestOnlyLysDocthumbIsRun(t *testing.T) {
 	}
 }
 
-// The package starts no process but in docHelper.run, and there only
-// lys-docthumb at the path newDocHelper checked, as dochelper starts it.
+// The package starts no process but lys-docthumb at the path
+// newDocHelper checked, through dochelper's runners: for a thumbnail, and
+// for a picture it alone decodes.
 func TestNothingButTheHelperIsExecuted(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -160,6 +162,7 @@ func TestNothingButTheHelperIsExecuted(t *testing.T) {
 		"exec.Command": true, "exec.CommandContext": true, "os.StartProcess": true,
 		"syscall.Exec": true, "syscall.ForkExec": true, "syscall.StartProcess": true,
 		"unix.Exec": true, "unix.ForkExec": true, "dochelper.Command": true,
+		"dochelper.Run": true, "dochelper.DecodePicture": true,
 	}
 	var calls []string
 	fset := token.NewFileSet()
@@ -191,7 +194,11 @@ func TestNothingButTheHelperIsExecuted(t *testing.T) {
 				}
 				recv := ""
 				if fn.Recv != nil && len(fn.Recv.List) == 1 {
-					if id, ok := fn.Recv.List[0].Type.(*ast.Ident); ok {
+					typ := fn.Recv.List[0].Type
+					if star, ok := typ.(*ast.StarExpr); ok {
+						typ = star.X
+					}
+					if id, ok := typ.(*ast.Ident); ok {
 						recv = id.Name
 					}
 				}
@@ -208,7 +215,10 @@ func TestNothingButTheHelperIsExecuted(t *testing.T) {
 			})
 		}
 	}
-	if want := "docHelper.run: dochelper.Command(h.path)"; len(calls) != 1 || calls[0] != want {
+	want := []string{"docHelper.thumbnail: dochelper.Run(h.path)", "Thumbnailer.Picture: dochelper.DecodePicture(h.path)"}
+	slices.Sort(calls)
+	slices.Sort(want)
+	if !slices.Equal(calls, want) {
 		t.Errorf("the package starts processes at %q, want only %q", calls, want)
 	}
 }
@@ -332,5 +342,19 @@ func TestTheThumbnailerLinksNoRenderer(t *testing.T) {
 	}
 	if links, err := dochelper.LinksRenderer(exe); err != nil || links {
 		t.Errorf("package thumbnail links the renderer %v, %v", links, err)
+	}
+}
+
+// A picture lys-docthumb alone decodes is thumbnailed by it and is no
+// raster decoded here; a raster image is still decoded here, and is not
+// confined.
+func TestAConfinedPictureIsThumbnailedByTheHelper(t *testing.T) {
+	db := mime.Load([]string{t.TempDir()})
+	th := New(Config{MIME: db})
+	if !th.Makes("art.psd", "image/vnd.adobe.photoshop") || !IsConfined(db, "image/vnd.adobe.photoshop") || isRaster("art.psd") {
+		t.Error("a Photoshop document is not thumbnailed by the helper alone")
+	}
+	if IsConfined(db, "image/png") || !isRaster("plain.png") || !th.Makes("plain.png", "image/png") {
+		t.Error("a PNG is not decoded here as before")
 	}
 }

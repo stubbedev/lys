@@ -1,8 +1,10 @@
-// Command lys-docthumb writes the first page of a document as a PNG
+// Command lys-docthumb writes the first page of a document, or a picture
+// of a format decoded only here (imagedecode/confined), as a PNG
 // thumbnail, for the thumbnailer that runs it as a child process of its
-// own, or, run with dochelper.ServeCommand, serves one document to a
-// reader over the protocol of dochelper on its standard input and
-// output. It parses untrusted input with folio, so it caps its own
+// own; run with dochelper.ServeCommand, serves one document to a reader
+// over the protocol of dochelper on its standard input and output; and
+// run with dochelper.PictureCommand, writes such a picture's pixels for
+// a viewer. It parses untrusted input with folio, so it caps its own
 // memory before it opens the file and leaves its deadlines to the
 // program running it, which kills its process group whole. Its command
 // lines, protocol, memory caps and exit statuses are dochelper's.
@@ -19,18 +21,31 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/docrender"
+	"github.com/stubbedev/lys/desktop/imagedecode/confined"
 )
 
 func main() { os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }
 
-// run serves the document or makes the thumbnail args ask for and is
-// the status to exit with, having said on stderr what went wrong. A
-// page drawn in part is still a thumbnail, and what was left out of it
-// is said too.
+// run serves the document, decodes the picture or makes the thumbnail
+// args ask for and is the status to exit with, having said on stderr
+// what went wrong. A page drawn in part is still a thumbnail, and what
+// was left out of it is said too.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if s, ok, err := dochelper.ParseServing(args); ok {
 		if err == nil {
 			err = serve(s, stdin, stdout)
+		}
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+		}
+		return dochelper.ExitCode(err)
+	}
+	if req, ok, err := dochelper.ParsePicture(args); ok {
+		if err == nil {
+			err = dochelper.LimitMemory(req.Memory)
+		}
+		if err == nil {
+			err = confined.Answer(req)
 		}
 		if err != nil {
 			_, _ = fmt.Fprintln(stderr, err)
@@ -62,6 +77,12 @@ func makeThumbnail(args []string) (left, err error) {
 		return nil, err
 	}
 	o.Now = req.Now
+	if picture, err := confined.IsFile(req.Input); err != nil || picture {
+		if err != nil {
+			return nil, err
+		}
+		return nil, confined.Thumbnail(req)
+	}
 	doc, err := docrender.Open(req.Input, o)
 	if err != nil {
 		return nil, err

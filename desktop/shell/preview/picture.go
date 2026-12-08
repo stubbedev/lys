@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	uidoc "github.com/stubbedev/lys/ui/document"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/imagedecode"
 )
 
@@ -145,6 +146,28 @@ func loadPicture(ctx context.Context, p *Pictures, path string, fit image.Point,
 		return c
 	}
 	return p.hold(ctx, info, path, need, orient, full)
+}
+
+// loadConfined is the picture at path of a type decoded only in
+// lys-docthumb (thumbnail.IsConfined), as src's thumbnailer has the
+// helper decode it, of at most as many pixels as the budget holds, then
+// held within the budget. Without a thumbnailer, or a helper, it does not
+// decode.
+func loadConfined(ctx context.Context, src Sources, path string, info Info) Content {
+	if src.Thumbnails == nil {
+		return failed(info, Undecodable, fmt.Errorf("preview: %s is decoded by %s, which nothing runs here", path, dochelper.Program))
+	}
+	maxPixels := int(min(src.Pictures.budget.Total(), dochelper.MaxPictureBytes) / 4)
+	img, err := src.Thumbnails.Picture(ctx, path, maxPixels)
+	switch {
+	case errors.Is(err, dochelper.ErrTooLarge):
+		return failed(info, TooLarge, err)
+	case err != nil:
+		return failed(info, Undecodable, err)
+	}
+	return src.Pictures.hold(ctx, info, path, int64(len(img.Pix)), func() exif.Orientation { return exif.TopLeft }, func() (imagedecode.Decoded, error) {
+		return imagedecode.Decoded{Image: img}, nil
+	})
 }
 
 // holdStandIn shows the picture at path first as a quick downscaled

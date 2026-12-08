@@ -355,20 +355,45 @@ type made struct {
 
 // Makes reports whether th makes thumbnails of the file at path of
 // mimeType: a raster image, a document lys-docthumb draws (as
-// dochelper.ReadsFile says, by th's MIME database), a video.
+// dochelper.ReadsFile says, by th's MIME database) or a picture it
+// decodes (imagedecode.ConfinedTypes), a video.
 func (th *Thumbnailer) Makes(path, mimeType string) bool {
-	return isRaster(path) || dochelper.ReadsFile(th.core.mime, path, mimeType) || isVideo(mimeType)
+	return isRaster(path) || th.core.byHelper(path, mimeType) || isVideo(mimeType)
+}
+
+// byHelper reports whether lys-docthumb makes the thumbnail of the file
+// at path of mimeType: a document it draws, or a picture it alone
+// decodes.
+func (c *core) byHelper(path, mimeType string) bool {
+	return dochelper.ReadsFile(c.mime, path, mimeType) || IsConfined(c.mime, mimeType)
+}
+
+// IsConfined reports whether files of mimeType, by db's lineage, are
+// pictures decoded only in lys-docthumb (imagedecode.ConfinedTypes).
+func IsConfined(db *mime.Database, mimeType string) bool {
+	return slices.ContainsFunc(imagedecode.ConfinedTypes(), func(t string) bool { return db.IsA(mimeType, t) })
+}
+
+// Picture is the picture at path, of a type decoded only in lys-docthumb
+// (IsConfined), as it decodes it, of at most maxPixels pixels: run within
+// th's run timeout. Without the helper it is ErrNoHelper.
+func (th *Thumbnailer) Picture(ctx context.Context, path string, maxPixels int) (*image.NRGBA, error) {
+	h, err := th.core.documents()
+	if err != nil {
+		return nil, err
+	}
+	return dochelper.DecodePicture(ctx, h.path, path, maxPixels, th.core.runTimeout)
 }
 
 // make makes the file's thumbnail at size with lys's own decoders: a
 // raster image decoded in process, a document of a type lys-docthumb
-// thumbnails drawn by it, a video's frame decoded in process. Any other
-// file is ErrNoDecoder.
+// thumbnails or a picture it alone decodes, made by it, a video's frame
+// decoded in process. Any other file is ErrNoDecoder.
 func (c *core) make(ctx context.Context, path string, info os.FileInfo, mimeType string, size int) (made, error) {
 	switch {
 	case isRaster(path):
 		return c.decodePicture(ctx, path, info, size)
-	case dochelper.ReadsFile(c.mime, path, mimeType):
+	case c.byHelper(path, mimeType):
 		h, err := c.documents()
 		if err != nil {
 			return made{}, err

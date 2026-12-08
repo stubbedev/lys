@@ -162,7 +162,8 @@
   "desktop/cmd/lys-docthumb": {
     "imports": [
       "desktop/dochelper",
-      "desktop/docrender"
+      "desktop/docrender",
+      "desktop/imagedecode/confined"
     ],
     "external": [
       "bufio",
@@ -174,6 +175,7 @@
       "os"
     ],
     "testImports": [
+      "desktop/imagedecode/imagedecodetest",
       "desktop/thumbnail",
       "lib/buildtest",
       "lib/testhome"
@@ -181,6 +183,7 @@
     "testExternal": [
       "bytes",
       "context",
+      "image/color",
       "os/exec",
       "path/filepath",
       "testing",
@@ -407,6 +410,7 @@
     "imports": [
       "desktop/dochelper",
       "desktop/docrender",
+      "desktop/imagedecode/confined",
       "lib/third_party/folio/html"
     ],
     "external": [
@@ -887,12 +891,50 @@
       "testing"
     ]
   },
-  "desktop/imagedecode/imagedecodetest": {
+  "desktop/imagedecode/confined": {
+    "imports": [
+      "desktop/dochelper",
+      "lib/intconv",
+      "lib/third_party/gomath"
+    ],
     "external": [
       "bytes",
+      "compress/zlib",
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "golang.org/x/image/draw",
+      "image",
+      "image/color",
+      "image/draw",
+      "image/png",
+      "io",
+      "math",
+      "os"
+    ],
+    "testImports": [
+      "desktop/imagedecode/imagedecodetest"
+    ],
+    "testExternal": [
+      "os/exec",
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
+  "desktop/imagedecode/imagedecodetest": {
+    "imports": [
+      "lib/intconv",
+      "lib/third_party/gomath"
+    ],
+    "external": [
+      "bytes",
+      "compress/zlib",
       "encoding/binary",
       "image",
+      "image/color",
       "image/jpeg",
+      "math",
       "testing"
     ]
   },
@@ -2899,7 +2941,6 @@
       "image/png",
       "log",
       "os",
-      "os/exec",
       "path/filepath",
       "slices",
       "strconv",

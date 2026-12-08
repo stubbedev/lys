@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"image/png"
 	"os"
 	"os/exec"
@@ -17,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/testhome"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 )
 
@@ -250,5 +252,48 @@ func TestAServedTilePastTheHelpersMemoryIsTooLarge(t *testing.T) {
 	}
 	if _, err := c.Render(dochelper.Tile{Scale: 1, Rect: image.Rect(0, 0, 64, 64)}); err != nil {
 		t.Errorf("the tile after: %v", err)
+	}
+}
+
+// The helper as it ships decodes a Photoshop document's pixels for a
+// viewer, within its memory, a document past the pixels asked for being
+// too large and a damaged one damaged; the thumbnailer has it make the
+// document's thumbnail and its picture.
+func TestTheHelperDecodesAPhotoshopDocument(t *testing.T) {
+	dir := t.TempDir()
+	img := imagedecodetest.Gradient(120, 40)
+	psd := filepath.Join(dir, "art.psd")
+	if err := os.WriteFile(psd, imagedecodetest.PSD(img, imagedecodetest.PSDOptions{Mode: imagedecodetest.PSDRGB, Depth: 16, Compression: imagedecodetest.PSDRLE}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	damaged := filepath.Join(dir, "damaged.psd")
+	if err := os.WriteFile(damaged, []byte("8BPS\x00\x01 nothing"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	pix, err := dochelper.DecodePicture(ctx, helperPath, psd, 1<<20, dochelper.RequestTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pix.Bounds().Size() != image.Pt(120, 40) || pix.NRGBAAt(119, 39) != (color.NRGBA{255, 255, 255, 255}) {
+		t.Errorf("the pixels are %v with %v at the corner", pix.Bounds().Size(), pix.NRGBAAt(119, 39))
+	}
+	if _, err := dochelper.DecodePicture(ctx, helperPath, psd, 120*40-1, dochelper.RequestTimeout); !errors.Is(err, dochelper.ErrTooLarge) {
+		t.Errorf("a document past the pixels asked for = %v, want ErrTooLarge", err)
+	}
+	if _, err := dochelper.DecodePicture(ctx, helperPath, damaged, 1<<20, dochelper.RequestTimeout); !errors.Is(err, dochelper.ErrDamaged) {
+		t.Errorf("a damaged document = %v, want ErrDamaged", err)
+	}
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	th := thumbnail.New(thumbnail.Config{DocumentHelper: helperPath})
+	thumb, err := th.Image(ctx, psd, "image/vnd.adobe.photoshop", 64)
+	if err != nil {
+		t.Fatalf("the thumbnail: %v", err)
+	}
+	if got := thumb.Bounds().Size(); got.X != 64 || got.Y >= 64 {
+		t.Errorf("the thumbnail of a wide document in a 64 px box is %v", got)
+	}
+	if got, err := th.Picture(ctx, psd, 1<<20); err != nil || got.Bounds().Size() != image.Pt(120, 40) {
+		t.Errorf("the thumbnailer's picture is %v, %v", got.Bounds(), err)
 	}
 }

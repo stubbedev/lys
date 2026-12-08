@@ -81,8 +81,9 @@ func (r Renderer) String() string {
 	return "renderer(" + strconv.Itoa(int(r)) + ")"
 }
 
-// pictureTypes are the image types imagedecode decodes.
-var pictureTypes = imagedecode.Types()
+// pictureTypes are the image types imagedecode decodes, in process or,
+// for the confined ones, in lys-docthumb.
+var pictureTypes = slices.Concat(imagedecode.Types(), imagedecode.ConfinedTypes())
 
 // PictureTypes are the image types a view shows as a picture, each
 // with the subtypes the MIME database classes under it.

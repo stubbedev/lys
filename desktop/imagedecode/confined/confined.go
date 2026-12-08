@@ -1,0 +1,77 @@
+// Package confined decodes the picture formats lys decodes only in
+// lys-docthumb, the helper that reads untrusted files in a process of
+// its own, capped in memory and time (imagedecode.ConfinedTypes): never
+// link it into a long-running process. Each decoder is pure Go, reads
+// only within the bytes it is given, and allocates no more pixels than
+// it is allowed.
+package confined
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"image"
+)
+
+// ErrUnknown is bytes of no format the package decodes, ErrTooLarge a
+// picture of more pixels than allowed, and ErrDamaged one whose bytes do
+// not hold what they say.
+var (
+	ErrUnknown  = errors.New("confined: no picture format it decodes")
+	ErrTooLarge = errors.New("confined: the picture has more pixels than allowed")
+	ErrDamaged  = errors.New("confined: the picture is damaged")
+)
+
+// decoder is a format: how its files begin, and how it decodes one of
+// at most maxPixels.
+type decoder struct {
+	name   string
+	magic  []byte
+	decode func(data []byte, maxPixels int) (image.Image, error)
+}
+
+// decoders are the formats the package decodes.
+var decoders = []decoder{
+	{name: "psd", magic: []byte("8BPS"), decode: decodePSD},
+}
+
+// Is reports whether head begins a picture of a format the package
+// decodes.
+func Is(head []byte) bool {
+	_, ok := decoderOf(head)
+	return ok
+}
+
+// Decode decodes the picture data holds, of at most maxPixels pixels.
+func Decode(data []byte, maxPixels int) (image.Image, error) {
+	d, ok := decoderOf(data)
+	if !ok {
+		return nil, ErrUnknown
+	}
+	img, err := d.decode(data, maxPixels)
+	if err != nil {
+		return nil, fmt.Errorf("confined: decoding a %s picture: %w", d.name, err)
+	}
+	return img, nil
+}
+
+// decoderOf is the format head begins.
+func decoderOf(head []byte) (decoder, bool) {
+	for _, d := range decoders {
+		if bytes.HasPrefix(head, d.magic) {
+			return d, true
+		}
+	}
+	return decoder{}, false
+}
+
+// checkSize refuses a picture of no area, or of more than maxPixels.
+func checkSize(w, h, maxPixels int) error {
+	if w <= 0 || h <= 0 {
+		return fmt.Errorf("%w: a picture of %dx%d", ErrDamaged, w, h)
+	}
+	if w > maxPixels/h {
+		return fmt.Errorf("%w: %dx%d, past %d pixels", ErrTooLarge, w, h, maxPixels)
+	}
+	return nil
+}

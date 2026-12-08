@@ -1,0 +1,184 @@
+package dochelper
+
+import (
+	"bufio"
+	"context"
+	"encoding/binary"
+	"errors"
+	"flag"
+	"fmt"
+	"image"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// PictureCommand is the first argument of a helper decoding one picture
+// of a format decoded only in the helper (imagedecode.ConfinedTypes).
+const PictureCommand = "picture"
+
+// PictureMemory is what a helper decoding one picture may hold: its
+// pixels, at most MaxPictureBytes of them, and the planes they are made
+// from.
+const PictureMemory = 2 << 30
+
+// MaxPictureBytes bounds the decoded pixels a picture request may ask
+// for, four bytes a pixel.
+const MaxPictureBytes = 1 << 30
+
+// PictureRequest is one picture: the file at Input decoded, of at most
+// MaxPixels pixels, written to Output as its pixels (WritePixels) by a
+// helper holding at most Memory bytes.
+type PictureRequest struct {
+	Input, Output string
+	MaxPixels     int
+	Memory        int64
+}
+
+const maxPixelsFlag = "max-pixels"
+
+// Args is the helper's command line for r, after the program.
+func (r PictureRequest) Args() []string {
+	return []string{PictureCommand, "-" + maxPixelsFlag, strconv.Itoa(r.MaxPixels), "-" + memoryFlag, strconv.FormatInt(r.Memory, 10), "--", r.Input, r.Output}
+}
+
+// ParsePicture reads the command line PictureRequest's Args wrote, and
+// is false for one that does not start with PictureCommand.
+func ParsePicture(args []string) (PictureRequest, bool, error) {
+	if len(args) == 0 || args[0] != PictureCommand {
+		return PictureRequest{}, false, nil
+	}
+	var r PictureRequest
+	fs := flag.NewFlagSet(Program+" "+PictureCommand, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.IntVar(&r.MaxPixels, maxPixelsFlag, 0, "")
+	fs.Int64Var(&r.Memory, memoryFlag, 0, "")
+	if err := fs.Parse(args[1:]); err != nil {
+		return PictureRequest{}, true, fmt.Errorf("%s %s: %w", Program, PictureCommand, err)
+	}
+	switch {
+	case fs.NArg() != 2 || fs.Arg(0) == "" || fs.Arg(1) == "":
+		return PictureRequest{}, true, fmt.Errorf("%s %s: want an input and an output, got %q", Program, PictureCommand, fs.Args())
+	case r.MaxPixels < 1 || r.MaxPixels > MaxPictureBytes/4:
+		return PictureRequest{}, true, fmt.Errorf("%s %s: %d pixels is not within 1 to %d", Program, PictureCommand, r.MaxPixels, MaxPictureBytes/4)
+	case r.Memory <= 0:
+		return PictureRequest{}, true, fmt.Errorf("%s %s: memory %d is not positive", Program, PictureCommand, r.Memory)
+	}
+	r.Input, r.Output = fs.Arg(0), fs.Arg(1)
+	return r, true, nil
+}
+
+// pixelsMagic begins a file of pixels WritePixels writes.
+const pixelsMagic = "lyspix\x00\x01"
+
+// WritePixels writes img to w as a file of pixels: pixelsMagic, its
+// width and height as big-endian uint32s, then its non-premultiplied
+// RGBA rows.
+func WritePixels(w io.Writer, img *image.NRGBA) error {
+	b := img.Bounds()
+	head := make([]byte, 0, len(pixelsMagic)+8)
+	head = append(head, pixelsMagic...)
+	head = binary.BigEndian.AppendUint32(head, uint32(b.Dx())) //nolint:gosec // a picture's side, within MaxPixels
+	head = binary.BigEndian.AppendUint32(head, uint32(b.Dy())) //nolint:gosec // as above
+	bw := bufio.NewWriter(w)
+	if _, err := bw.Write(head); err != nil {
+		return fmt.Errorf("%s: writing pixels: %w", Program, err)
+	}
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		i := img.PixOffset(b.Min.X, y)
+		if _, err := bw.Write(img.Pix[i : i+4*b.Dx()]); err != nil {
+			return fmt.Errorf("%s: writing pixels: %w", Program, err)
+		}
+	}
+	if err := bw.Flush(); err != nil {
+		return fmt.Errorf("%s: writing pixels: %w", Program, err)
+	}
+	return nil
+}
+
+// ReadPixels reads a file of pixels WritePixels wrote, of at most
+// maxPixels pixels and exactly as many bytes as its size says.
+func ReadPixels(path string, maxPixels int) (*image.NRGBA, error) {
+	f, err := os.Open(path) //nolint:gosec // the output the helper was asked to write
+	if err != nil {
+		return nil, fmt.Errorf("%s: reading pixels: %w", Program, err)
+	}
+	defer f.Close()
+	head := make([]byte, len(pixelsMagic)+8)
+	if _, err := io.ReadFull(f, head); err != nil || string(head[:len(pixelsMagic)]) != pixelsMagic {
+		return nil, fmt.Errorf("%s: %s is no file of pixels: %w", Program, path, errors.Join(errProtocol, err))
+	}
+	w, h := int(binary.BigEndian.Uint32(head[len(pixelsMagic):])), int(binary.BigEndian.Uint32(head[len(pixelsMagic)+4:]))
+	if w < 1 || h < 1 || w > maxPixels/h {
+		return nil, fmt.Errorf("%w: %s holds %dx%d pixels, past %d", errProtocol, path, w, h, maxPixels)
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	if _, err := io.ReadFull(f, img.Pix); err != nil {
+		return nil, fmt.Errorf("%w: %s cut short: %w", errProtocol, path, err)
+	}
+	if n, _ := f.Read(make([]byte, 1)); n != 0 {
+		return nil, fmt.Errorf("%w: %s holds more than its %dx%d pixels", errProtocol, path, w, h)
+	}
+	return img, nil
+}
+
+// RunError is the helper's failure and the start of what it printed.
+type RunError struct {
+	Err    error
+	Output []byte
+}
+
+func (e *RunError) Error() string {
+	return fmt.Sprintf("%v: %s", e.Err, strings.TrimSpace(string(e.Output)))
+}
+
+func (e *RunError) Unwrap() error { return e.Err }
+
+// Run runs the helper at path with args, started as Command starts it,
+// until it exits, timeout passes or ctx ends; a failure is a *RunError
+// wrapped in the error its exit status tells, where it tells one.
+func Run(ctx context.Context, path string, args []string, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	out := &Head{Limit: OutputBytes}
+	cmd := Command(ctx, path, args)
+	cmd.Stdout, cmd.Stderr = out, out
+	err := cmd.Run()
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		err = fmt.Errorf("%w (%w)", err, ctx.Err())
+	}
+	failed := &RunError{Err: err, Output: out.Bytes()}
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+		if told := ExitError(exit.ExitCode(), out.Bytes()); told != nil {
+			return fmt.Errorf("%w: %w", told, failed)
+		}
+	}
+	return failed
+}
+
+// DecodePicture has the helper at path decode the picture at input, of
+// at most maxPixels pixels, within timeout, writing its pixels to a
+// private directory of its own, removed after they are read.
+func DecodePicture(ctx context.Context, path, input string, maxPixels int, timeout time.Duration) (*image.NRGBA, error) {
+	dir, err := os.MkdirTemp("", Program+"-")
+	if err != nil {
+		return nil, fmt.Errorf("%s on %s: %w", Program, input, err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	req := PictureRequest{Input: input, Output: filepath.Join(dir, "pixels"), MaxPixels: maxPixels, Memory: PictureMemory}
+	if err := Run(ctx, path, req.Args(), timeout); err != nil {
+		return nil, fmt.Errorf("%s on %s: %w", Program, input, err)
+	}
+	img, err := ReadPixels(req.Output, maxPixels)
+	if err != nil {
+		return nil, fmt.Errorf("%s on %s: %w", Program, input, err)
+	}
+	return img, nil
+}

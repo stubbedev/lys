@@ -1,8 +1,9 @@
 // Package dochelper is the contract between lys and lys-docthumb, the
 // program that renders documents in a process of its own so that no
 // long-running lys process parses them: where it is installed and how
-// it is started, its command lines (one thumbnail, or serving one open
-// document over the framed protocol of protocol.go), the memory cap it
+// it is started, its command lines (one thumbnail, one picture's pixels
+// (picture.go), or serving one open document over the framed protocol
+// of protocol.go), the memory cap it
 // holds itself to, the exit statuses its failures are told by, and the
 // document types it reads. It links no renderer.
 package dochelper
