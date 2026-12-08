@@ -156,9 +156,9 @@ func TestTheHelperReadsDocumentsAndTheirSubtypes(t *testing.T) {
 	}
 }
 
-// A directory named *.rtfd holding TXT.rtf is a bundle the helper
-// reads; one without it, one of another name, and a file of that name
-// are not.
+// A directory named *.rtfd holding TXT.rtf, or an iWork document's
+// package holding its archive, is a bundle the helper reads; one without
+// them, one of another name, and a file of that name are not.
 func TestAnRTFDBundleIsTheHelpers(t *testing.T) {
 	dir := t.TempDir()
 	mk := func(name string, text bool) string {
@@ -175,6 +175,19 @@ func TestAnRTFDBundleIsTheHelpers(t *testing.T) {
 	}
 	if !Bundle(mk("notes.rtfd", true)) || !Bundle(mk("UPPER.RTFD", true)) {
 		t.Error("an RTFD bundle is not the helper's")
+	}
+	pages := filepath.Join(dir, "letter.pages")
+	if err := os.MkdirAll(filepath.Join(pages, "Index"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pages, "Index", "Document.iwa"), []byte{0}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !Bundle(pages) {
+		t.Error("an iWork document's package is not the helper's")
+	}
+	if Bundle(mk("empty.numbers", false)) {
+		t.Error("a *.numbers directory of no archive or preview is the helper's")
 	}
 	file := filepath.Join(dir, "file.rtfd")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {

@@ -294,6 +294,9 @@ var types = []string{
 	"application/vnd.ms-htmlhelp",
 	"application/msword",
 	"application/rtf",
+	"application/vnd.apple.keynote",
+	"application/vnd.apple.numbers",
+	"application/vnd.apple.pages",
 	"application/vnd.oasis.opendocument.graphics",
 	"application/vnd.oasis.opendocument.graphics-flat-xml",
 	"application/vnd.oasis.opendocument.graphics-template",
@@ -319,16 +322,31 @@ var types = []string{
 	"application/vnd.openxmlformats-officedocument.spreadsheetml.template",
 }
 
+// bundles are the package directories the helper reads, by the
+// extension their name ends in, and the files one of which marks one:
+// RTFD's text, and an iWork document's archive or previews.
+var bundles = map[string][]string{
+	".rtfd":    {"TXT.rtf"},
+	".pages":   iworkMarks,
+	".numbers": iworkMarks,
+	".key":     iworkMarks,
+}
+
+// iworkMarks are the files an iWork document's package holds.
+var iworkMarks = []string{"Index/Document.iwa", "Index.zip", "QuickLook/Preview.pdf", "preview.jpg"}
+
 // Bundle reports whether the directory at path is a document the
 // helper reads: an RTFD bundle, a directory named *.rtfd holding its
-// text as TXT.rtf. The MIME database types every directory as one, so
-// a bundle is known by its name and what it holds.
+// text as TXT.rtf, or an iWork document's package, a *.pages, *.numbers
+// or *.key directory holding its archive or a preview. The MIME database
+// types every directory as one, so a bundle is known by its name and
+// what it holds.
 func Bundle(path string) bool {
-	if !strings.EqualFold(filepath.Ext(path), ".rtfd") {
-		return false
-	}
-	st, err := os.Stat(filepath.Join(path, "TXT.rtf"))
-	return err == nil && st.Mode().IsRegular()
+	marks := bundles[strings.ToLower(filepath.Ext(path))]
+	return slices.ContainsFunc(marks, func(mark string) bool {
+		st, err := os.Stat(filepath.Join(path, filepath.FromSlash(mark)))
+		return err == nil && st.Mode().IsRegular()
+	})
 }
 
 // webTypes are the web pages the helper reads too, for previews and

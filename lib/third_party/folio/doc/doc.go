@@ -17,6 +17,7 @@
 package doc
 
 import (
+	"archive/zip"
 	"bytes"
 	"errors"
 	"fmt"
@@ -157,8 +158,9 @@ func RegisterPictureDecoder(name, magic string, dec PictureDecoder) {
 }
 
 // Open reads the named file, deciding from its contents what it is; a
-// directory is read as an RTFD bundle, and a loose HTML file reads the
-// parts it names beside it, from its directory alone.
+// directory is read as an iWork document's package or an RTFD bundle,
+// and a loose HTML file reads the parts it names beside it, from its
+// directory alone.
 func Open(name string) (Document, error) {
 	f, err := os.Open(name)
 	if err != nil {
@@ -171,11 +173,7 @@ func Open(name string) (Document, error) {
 	}
 	if fi.IsDir() {
 		f.Close()
-		d, err := html.OpenRTFD(name)
-		if err != nil {
-			return nil, err
-		}
-		return bookDoc{d, nil}, nil
+		return openDir(name)
 	}
 	d, err := newReader(f, fi.Size(), f)
 	if err != nil {
@@ -189,6 +187,24 @@ func Open(name string) (Document, error) {
 		}
 	}
 	return d, nil
+}
+
+// openDir opens a package directory: an iWork document's, else an RTFD
+// bundle.
+func openDir(name string) (Document, error) {
+	root, err := os.OpenRoot(name)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if p := rootParts(root); p.isIWork() {
+		return openIWork(p)
+	}
+	d, err := html.OpenRTFD(name)
+	if err != nil {
+		return nil, err
+	}
+	return bookDoc{d, nil}, nil
 }
 
 // Load reads a document from a buffer.
@@ -218,6 +234,20 @@ func newReader(r io.ReaderAt, size int64, c io.Closer) (Document, error) {
 	}
 	if metafile.Detect(head[:n]) != metafile.Unknown {
 		return openMetafile(r, size, c)
+	}
+	if bytes.HasPrefix(head[:n], []byte("PK\x03\x04")) {
+		if z, err := zip.NewReader(r, size); err == nil {
+			if p := zipParts(z); p.isIWork() {
+				d, err := openIWork(p)
+				if err != nil {
+					return nil, err
+				}
+				if c != nil {
+					c.Close()
+				}
+				return d, nil
+			}
+		}
 	}
 	switch kindOf(head[:n]) {
 	case KindPDF:

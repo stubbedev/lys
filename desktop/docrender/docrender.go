@@ -14,6 +14,7 @@ import (
 	"image"
 	"math"
 
+	"github.com/stubbedev/lys/lib/iwa"
 	"github.com/stubbedev/lys/lib/third_party/folio/doc"
 	"github.com/stubbedev/lys/lib/third_party/folio/font"
 	"github.com/stubbedev/lys/lib/third_party/folio/html"
@@ -146,6 +147,8 @@ var failures = []struct {
 	{pdf.ErrInvalid, dochelper.ErrDamaged},
 	{html.ErrInvalid, dochelper.ErrDamaged},
 	{svg.ErrInvalid, dochelper.ErrDamaged},
+	{iwa.ErrInvalid, dochelper.ErrDamaged},
+	{iwa.ErrTooLarge, dochelper.ErrTooLarge},
 	{doc.ErrUnsupported, dochelper.ErrUnsupported},
 	{pdf.ErrUnsupported, dochelper.ErrUnsupported},
 	{html.ErrUnsupported, dochelper.ErrUnsupported},

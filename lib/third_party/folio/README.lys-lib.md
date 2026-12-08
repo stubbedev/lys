@@ -687,3 +687,14 @@ slide makes no page of its own.
 file read the pictures and stylesheets it names relatively from its own
 directory, through an `os.Root` of it; `doc.Open` of an HTML file does
 so. Nothing is fetched from the network.
+
+### iWork documents show their preview
+
+`doc/iwork.go`, `doc/doc.go`: a zip or a package directory holding an
+iWork document (Pages, Numbers, Keynote) opens as the preview it
+carries: the full `QuickLook/Preview.pdf` of older versions as a PDF,
+else `preview.jpg` (or `QuickLook/Thumbnail.jpg`) as a one-page drawing
+of its size; its `Index/Document.iwa` is first read whole through
+`lib/iwa` (Snappy chunks, the object stream), and one that does not read
+is damaged. Reading the document's own text and tables waits for real
+samples.

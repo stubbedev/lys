@@ -464,6 +464,7 @@
   "desktop/docrender": {
     "imports": [
       "desktop/dochelper",
+      "lib/iwa",
       "lib/third_party/folio/doc",
       "lib/third_party/folio/font",
       "lib/third_party/folio/gfx",
@@ -2490,6 +2491,7 @@
       "desktop/thumbnail/thumbnailtest",
       "lib/golden",
       "lib/inter",
+      "lib/iwa/iwatest",
       "lib/metafile/metafiletest",
       "lib/testbuild",
       "lib/testhome",
@@ -4607,6 +4609,43 @@
       "testing"
     ]
   },
+  "lib/iwa": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt"
+    ],
+    "testImports": [
+      "lib/iwa/iwatest"
+    ],
+    "testExternal": [
+      "bytes",
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
+  "lib/iwa/iwatest": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "archive/zip",
+      "bytes",
+      "encoding/binary",
+      "fmt",
+      "image",
+      "image/color",
+      "image/draw",
+      "image/jpeg",
+      "maps",
+      "slices",
+      "strconv"
+    ]
+  },
   "lib/keymapfd": {
     "external": [
       "errors",
@@ -6127,6 +6166,7 @@
   },
   "lib/third_party/folio/doc": {
     "imports": [
+      "lib/iwa",
       "lib/metafile",
       "lib/third_party/folio/gfx",
       "lib/third_party/folio/html",
@@ -6135,15 +6175,28 @@
       "lib/third_party/folio/svg"
     ],
     "external": [
+      "archive/zip",
       "bytes",
+      "encoding/base64",
       "errors",
       "fmt",
       "image",
+      "image/jpeg",
+      "image/png",
       "io",
       "os",
       "path/filepath",
+      "strconv",
       "time",
       "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/iwa/iwatest"
+    ],
+    "testExternal": [
+      "image/color",
+      "strings",
+      "testing"
     ]
   },
   "lib/third_party/folio/font": {

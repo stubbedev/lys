@@ -2,11 +2,13 @@ package preview
 
 import (
 	"image"
+	"image/color"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/iwa/iwatest"
 	"github.com/stubbedev/lys/lib/metafile/metafiletest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odptest"
@@ -587,6 +589,36 @@ func TestAnHTMLFileShowsAsPages(t *testing.T) {
 	}
 	if !out {
 		t.Errorf("the page leads %+v, want out to its link", first.links)
+	}
+}
+
+// An iWork document, a zip or a package directory, shows as the preview
+// it carries: its first page's picture, or an older one's Preview.pdf
+// with its text read.
+func TestAnIWorkDocumentShowsItsPreview(t *testing.T) {
+	pages := iwatest.Pages(64, 48, color.NRGBA{255, 0, 0, 255})
+	bundle := filepath.Join(t.TempDir(), "letter.pages")
+	for name, data := range pages {
+		writeFile(t, filepath.Join(bundle, filepath.FromSlash(name)), data)
+	}
+	for name, path := range map[string]string{
+		"zip":     writeFile(t, filepath.Join(t.TempDir(), "letter.pages"), iwatest.Zip(pages)),
+		"package": bundle,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], path)
+			if f.v.Renderer() != Document || f.v.pages.Pages() != 1 {
+				t.Fatalf("the iWork document shows as %v of %d pages, want its preview's one", f.v.Renderer(), f.v.pages.Pages())
+			}
+		})
+	}
+	old := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "old.pages"), iwatest.Zip(iwatest.OldPages("An older page"))))
+	first, ok := old.v.pages.read[0]
+	if old.v.Renderer() != Document || !ok {
+		t.Fatalf("the older iWork document shows as %v, its text read %v", old.v.Renderer(), ok)
+	}
+	if found := first.text.Find("An older page"); len(found) != 1 {
+		t.Errorf("the older document's preview finds %d of its text, want one", len(found))
 	}
 }
 
