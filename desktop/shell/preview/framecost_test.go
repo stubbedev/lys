@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"image/color"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	lysinter "github.com/stubbedev/lys/lib/inter"
 	"github.com/stubbedev/lys/lib/render"
@@ -612,5 +614,118 @@ func TestQuicklookShowsASpecimenAtTheViewsCost(t *testing.T) {
 		if s, ok := b.(uidoc.Sample); ok && !seen[s.Text.Text()] {
 			t.Errorf("paged to its end, the specimen's line %q never showed", s.Text.Text())
 		}
+	}
+}
+
+// solidPicture is a 300x200 PNG of one color.
+func solidPicture(t *testing.T, c color.NRGBA) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, 300, 200))
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = c.R, c.G, c.B, c.A
+	}
+	return pngData(t, img)
+}
+
+// middle is the color the window shows at the middle of w.
+func (f *frameLook) middle(t *testing.T, w interface{ Bounds() render.Rect }) color.RGBA {
+	t.Helper()
+	b := w.Bounds()
+	at := render.Rect{X: b.X + b.W/2, Y: b.Y + b.H/2, W: 1, H: 1}
+	img := f.d.Shown(t, at)
+	return img.RGBAAt(img.Bounds().Min.X, img.Bounds().Min.Y)
+}
+
+// Stepping from one picture to the next holds the first while the next
+// loads, no frame showing the next one's icon, then dissolves it into
+// the next: the frames of the fade mix the two, and the fade ends on
+// the next alone. A load that lands before the frame that keeps what
+// showed waits for it, and dissolves in too.
+func TestQuicklookDissolvesFromOnePictureIntoTheNext(t *testing.T) {
+	for _, mode := range treetest.ReportModes() {
+		t.Run(mode.String(), func(t *testing.T) {
+			dir := t.TempDir()
+			red := writeFile(t, filepath.Join(dir, "red.png"), solidPicture(t, color.NRGBA{R: 220, A: 255}))
+			blue := writeFile(t, filepath.Join(dir, "blue.png"), solidPicture(t, color.NRGBA{B: 220, A: 255}))
+			f := newFrameLook(t, mode, treetest.ReportSizes[1], red)
+			if got := f.middle(t, f.v.picture); got.R != 220 || got.B != 0 {
+				t.Fatalf("red.png shows %v at its middle", got)
+			}
+			f.v.Show(blue)
+			f.d.Frame(t)
+			if got := f.middle(t, f.v.picture); got.R != 220 || got.B != 0 || len(treetest.All[*widget.Icon](f.v.visual)) != 0 {
+				t.Errorf("while blue.png loads the window shows %v, want red.png held and no icon", got)
+			}
+			f.idle()
+			if f.v.Renderer() != Image || !f.v.fade.Fading() {
+				t.Fatalf("blue.png shows as %v, fading %v; want a picture dissolving in", f.v.Renderer(), f.v.fade.Fading())
+			}
+			mixed := false
+			for range 2 * int(crossfade/(time.Second/120)) {
+				f.d.Frame(t)
+				got := f.middle(t, f.v.picture)
+				mixed = mixed || got.R > 0 && got.B > 0
+				if !f.v.fade.Fading() {
+					break
+				}
+			}
+			if !mixed {
+				t.Error("no frame of the fade mixed red.png and blue.png")
+			}
+			f.settle(t)
+			if got := f.middle(t, f.v.picture); got.R != 0 || got.B != 220 || f.v.fade.Fading() {
+				t.Errorf("after the fade the window shows %v, fading %v; want blue.png alone", got, f.v.fade.Fading())
+			}
+
+			f.v.Show(red)
+			f.idle()
+			if f.v.Renderer() != Loading {
+				t.Fatalf("red.png landed before a frame kept blue.png showing: it shows as %v", f.v.Renderer())
+			}
+			f.d.Frame(t)
+			f.d.Frame(t)
+			if f.v.Renderer() != Image || !f.v.fade.Fading() {
+				t.Errorf("red.png landed fast shows as %v, fading %v; want it dissolving in once blue.png was kept", f.v.Renderer(), f.v.fade.Fading())
+			}
+			f.settle(t)
+			if got := f.middle(t, f.v.picture); got.R != 220 || got.B != 0 {
+				t.Errorf("after the second fade the window shows %v, want red.png alone", got)
+			}
+		})
+	}
+}
+
+// A load that takes past holding gives way to the next file's icon, and
+// what showed lets its pixels go; a view showing nothing shows a file's
+// icon while it first loads.
+func TestQuicklookShowsTheIconOfAFileStillLoadingOnceHoldingRunsOut(t *testing.T) {
+	dir := t.TempDir()
+	red := writeFile(t, filepath.Join(dir, "red.png"), solidPicture(t, color.NRGBA{R: 220, A: 255}))
+	note := writeFile(t, filepath.Join(dir, "note.txt"), []byte("note"))
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], red)
+	f.v.Show(note)
+	frames := int(holding / (time.Second / 120))
+	for range frames - 2 {
+		f.d.Frame(t)
+	}
+	if n := len(treetest.All[*widget.Icon](f.v.visual)); n != 0 || f.h.src.Pictures.Held() == 0 {
+		t.Fatalf("before holding ran out the view shows %d icons, its picture holding %d bytes; want red.png held", n, f.h.src.Pictures.Held())
+	}
+	f.d.Settle(t, 4)
+	if n := len(treetest.All[*widget.Icon](f.v.visual)); n != 1 || len(treetest.All[*widget.ImageView](f.v.visual)) != 0 {
+		t.Errorf("once holding ran out the view shows %d icons and its picture, want note.txt's icon alone", n)
+	}
+	if held := f.h.src.Pictures.Held(); held != 0 {
+		t.Errorf("once holding ran out red.png holds %d bytes", held)
+	}
+	f.idle()
+	if f.v.Renderer() != Text {
+		t.Errorf("note.txt shows as %v, want text", f.v.Renderer())
+	}
+
+	f.v.Close()
+	f.v.Show(red)
+	if n := len(treetest.All[*widget.Icon](f.v.visual)); n != 1 {
+		t.Errorf("a closed view loading red.png shows %d icons, want its icon", n)
 	}
 }

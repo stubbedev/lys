@@ -8,10 +8,12 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	uidoc "github.com/stubbedev/lys/ui/document"
 	"github.com/stubbedev/lys/ui/media"
@@ -32,6 +34,14 @@ const (
 	folderIcon = "ld-folder-symbolic"
 	openIcon   = "ld-external-link-symbolic"
 	openIconPx = 16
+)
+
+// holding is how long what a view shows stays while the next file
+// loads, before the next file's icon shows in its place, and crossfade
+// how long what shows takes to dissolve into what loaded.
+const (
+	holding   = 250 * time.Millisecond
+	crossfade = 150 * time.Millisecond
 )
 
 // Config is how a View shows files and what its host does for it.
@@ -91,15 +101,19 @@ type Config struct {
 // View shows one file at a time, as its renderer says: its picture, its
 // video, its text, its folder's count or its thumbnail over its name
 // and a detail line (under a title strip, bare), else its icon, or a
-// message saying why it cannot be shown. It loads off the loop, at most one load per loop pass
-// however often the file shown changes, and lets go of everything the
-// last file held (its pixels, its video's decoding) as soon as another
-// shows or it closes. Its widgets are built once.
+// message saying why it cannot be shown. It loads off the loop, at most
+// one load per loop pass however often the file shown changes. What
+// shows stays while the next file loads, for up to holding, then gives
+// way to the next file's icon, and dissolves into what loaded over
+// crossfade; everything the last file held (its pixels, its video's
+// decoding) goes once the next lands or its icon shows, or the view
+// closes. Its widgets are built once.
 type View struct {
 	cfg     Config
 	root    *widget.Box
 	title   *widget.Box
 	visual  *widget.Box
+	fade    *widget.Crossfade
 	name    *widget.Label
 	info    *widget.Label
 	message *widget.Label
@@ -118,11 +132,15 @@ type View struct {
 	path     string
 	memory   *Memory
 	renderer Renderer
-	shown    Content
-	cancel   context.CancelFunc
-	queued   bool
-	stream   *media.Stream
-	unsub    func()
+	// shown is what the view shows, of the file at shownPath, and held
+	// runs out while it stays as the next file loads.
+	shown     Content
+	shownPath string
+	held      anim.Timer
+	cancel    context.CancelFunc
+	queued    bool
+	stream    *media.Stream
+	unsub     func()
 	// attached are the attachments shown one from another, the last the
 	// one showing, each over what it came from.
 	attached []attachment
@@ -142,6 +160,7 @@ func New(cfg Config) *View {
 	v := &View{cfg: cfg, markdown: newMarkdown(cfg.Font), specimen: newSpecimen(cfg.Font)}
 	v.visual = widget.NewBox(widget.Column, th.Spacing, 0)
 	v.visual.AddClass("preview-visual")
+	v.fade = widget.NewCrossfade(v.visual)
 	v.name = widget.NewLabel(cfg.Font, widgets.TextPx(styling.Body, 1), cfg.Placeholder, 0)
 	v.name.AddClass("preview-name")
 	v.message = widget.NewLabel(cfg.Font, small, "", 0)
@@ -162,6 +181,7 @@ func New(cfg Config) *View {
 	}
 	v.root.AddClass(cfg.Class)
 	widget.LinkBelow(v.root)
+	v.held.Bind(v.root, v.showLoading)
 	return v
 }
 
@@ -202,9 +222,9 @@ func (v *View) stack(small float64) {
 	v.info.SetAlignment(render.AlignCenter)
 	v.info.SetWrap(true)
 	if v.cfg.Fill {
-		v.root.Append(v.visual, true)
+		v.root.Append(v.fade, true)
 	} else {
-		v.root.Append(widgets.Center(v.visual), false)
+		v.root.Append(widgets.Center(v.fade), false)
 	}
 	v.root.Append(v.name, false)
 	v.root.Append(v.info, false)
@@ -239,10 +259,10 @@ func (v *View) frameBare() {
 	v.title = strip
 	v.root.Append(strip, false)
 	if v.cfg.Fill {
-		v.root.Append(v.visual, true)
+		v.root.Append(v.fade, true)
 		return
 	}
-	v.root.Append(widgets.Center(v.visual), true)
+	v.root.Append(widgets.Center(v.fade), true)
 }
 
 // openButton is the Open button showing face, hidden until a file
@@ -334,9 +354,10 @@ func (v *View) PageDrawn(page int) bool { return v.pages.Drawn(page) }
 // no video plays.
 func (v *View) Stream() *media.Stream { return v.stream }
 
-// Show shows the file at path: its name and the icon its name suggests
-// at once, its contents once a load the loop starts on its next pass
-// lands. The file already shown or loading stays as it is.
+// Show shows the file at path: its name at once, its contents once a
+// load the loop starts on its next pass lands. What shows meanwhile is
+// what showed, held, or the icon its name suggests. The file already
+// shown or loading stays as it is.
 func (v *View) Show(path string) {
 	if v.memory == nil && path == v.path && v.renderer != Empty {
 		return
@@ -346,22 +367,30 @@ func (v *View) Show(path string) {
 }
 
 // ShowPicture shows the picture m holds as Show shows a picture file:
-// its name, its line hidden for none, and the picture icon at once, the
-// picture once a load the loop starts on its next pass lands. It has no
-// file to open. Each call loads m afresh.
+// its name, its line hidden for none, at once, the picture once a load
+// the loop starts on its next pass lands. It has no file to open. Each
+// call loads m afresh.
 func (v *View) ShowPicture(m Memory) {
 	v.leaveAttachments()
 	v.load("", &m, m.Name)
 }
 
-// load starts showing the file at path or the picture m holds, by name.
+// load starts showing the file at path or the picture m holds, by name:
+// what shows stays while it loads, held, and the icon its name suggests
+// shows when nothing does.
 func (v *View) load(path string, m *Memory, name string) {
-	v.drop()
+	v.cancelLoad()
+	hold := v.held.Pending() || v.renderer != Empty && v.renderer != Loading
 	v.path, v.memory, v.renderer = path, m, Loading
 	v.name.SetText(name)
 	v.name.SetVisible(name != "")
-	v.setDetail("")
-	v.showIcon(v.cfg.MIME.FileIcon(v.guessedType()))
+	switch {
+	case !hold:
+		v.showLoading()
+	case !v.held.Pending():
+		v.held.Restart(holding)
+		v.fade.Keep()
+	}
 	if v.open != nil {
 		v.open.SetVisible(m == nil && len(v.attached) == 0)
 	}
@@ -395,11 +424,25 @@ func (v *View) request() Request {
 	return Request{Path: v.path, Memory: v.memory, Fit: image.Pt(2*v.cfg.Image.X, 2*v.cfg.Image.Y), Pages: v.cfg.Pages}
 }
 
-// Close shows nothing: the load running gives up, and what the file
-// held goes, its video's decoding with it.
+// showLoading shows the icon of the file loading in place of what
+// showed, which goes.
+func (v *View) showLoading() {
+	v.held.Stop()
+	v.release()
+	v.setDetail("")
+	v.showIcon(v.cfg.MIME.FileIcon(v.guessedType()))
+	v.fade.Keep()
+}
+
+// Close shows nothing: the load running gives up, what the file held
+// goes, its video's decoding with it, and the next file shown fades
+// from nothing shown before.
 func (v *View) Close() {
 	v.leaveAttachments()
-	v.drop()
+	v.held.Stop()
+	v.cancelLoad()
+	v.release()
+	v.fade.Reset()
 	v.path, v.memory, v.renderer = "", nil, Empty
 	v.name.SetText(v.cfg.Placeholder)
 	v.name.SetVisible(true)
@@ -524,22 +567,37 @@ func (v *View) start() {
 	})
 }
 
-// land shows a load that ended, unless the view moved on, when what it
-// loaded goes at once.
+// land shows a load that ended once the frame it dissolves from is
+// kept, unless the view moved on, when what it loaded goes.
 func (v *View) land(ctx context.Context, req Request, c Content) {
-	if ctx.Err() != nil || v.request() != req || v.renderer != Loading {
-		v.discard(c)
+	if !v.awaits(ctx, req) {
+		v.discard(c, req.Path)
 		return
 	}
-	v.cancel()
-	v.cancel = nil
-	v.apply(c)
+	v.fade.WhenKept(func() {
+		if !v.awaits(ctx, req) {
+			v.discard(c, req.Path)
+			return
+		}
+		v.cancel()
+		v.cancel = nil
+		v.apply(c)
+	})
 }
 
-// apply shows c, the loaded content of the file shown.
+// awaits reports the view still waiting for the load ctx runs of req.
+func (v *View) awaits(ctx context.Context, req Request) bool {
+	return ctx.Err() == nil && v.request() == req && v.renderer == Loading
+}
+
+// apply shows c, the loaded content of the file shown, in place of
+// what showed, held or its icon, which dissolves into it.
 func (v *View) apply(c Content) {
+	v.held.Stop()
+	v.release()
+	v.fade.Fade(crossfade)
 	name := v.shownName()
-	v.renderer, v.shown = c.renderer, c
+	v.renderer, v.shown, v.shownPath = c.renderer, c, v.path
 	switch c.renderer {
 	case Image, Thumbnail:
 		if r := c.picture.refine; r != nil {
@@ -615,7 +673,7 @@ func (v *View) playVideo(c Content, name string) {
 	v.setDetail(detail(name, c))
 	stream := v.stream
 	v.unsub = stream.Subscribe(func() {
-		if err := stream.Err(); err != nil && v.stream == stream {
+		if err := stream.Err(); err != nil && v.stream == stream && v.renderer == Video {
 			v.stopVideo()
 			v.renderer = Failed
 			v.fail(Unsupported, err)
@@ -801,12 +859,16 @@ func (v *View) refine(r *refinement) {
 	})
 }
 
-// drop gives up the load running and lets go of what was shown.
-func (v *View) drop() {
+// cancelLoad gives up the load running.
+func (v *View) cancelLoad() {
 	if v.cancel != nil {
 		v.cancel()
 		v.cancel = nil
 	}
+}
+
+// release lets go of what was shown.
+func (v *View) release() {
 	v.stopVideo()
 	if v.shown.picture.img != nil {
 		v.picture.SetImage(nil, exif.TopLeft)
@@ -815,8 +877,8 @@ func (v *View) drop() {
 	v.markdown.SetDocument(nil)
 	v.specimen.SetDocument(nil)
 	v.table = nil
-	v.discard(v.shown)
-	v.shown = Content{}
+	v.discard(v.shown, v.shownPath)
+	v.shown, v.shownPath = Content{}, ""
 }
 
 // stopVideo closes the video showing, which stops its decoding.
@@ -831,12 +893,12 @@ func (v *View) stopVideo() {
 	v.stream = nil
 }
 
-// discard lets go of what c holds: an unshown video and a document's
-// helper at once (the helper off the loop, as a page it draws may hold
-// it), pixels once no frame recorded until now draws them.
-func (v *View) discard(c Content) {
+// discard lets go of what c, loaded of the file at path, holds: an
+// unshown video and a document's helper at once (the helper off the
+// loop, as a page it draws may hold it), pixels once no frame recorded
+// until now draws them.
+func (v *View) discard(c Content, path string) {
 	if client := c.document.client; client != nil {
-		path := v.path
 		v.cfg.Spawn(func() {
 			if err := client.Close(); err != nil {
 				log.Printf("preview: closing %s: %v", path, err)

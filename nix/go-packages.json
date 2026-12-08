@@ -2610,6 +2610,7 @@
       "lib/render",
       "lib/woff2",
       "lib/xkb",
+      "ui/anim",
       "ui/app",
       "ui/document",
       "ui/media",
@@ -2677,8 +2678,7 @@
       "lib/third_party/folio/html/wordtest",
       "lib/third_party/folio/html/xlsbtest",
       "lib/third_party/folio/html/xlstest",
-      "lib/waittest",
-      "ui/anim"
+      "lib/waittest"
     ],
     "testExternal": [
       "archive/tar",
