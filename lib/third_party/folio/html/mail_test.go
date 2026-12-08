@@ -175,14 +175,25 @@ func TestAMessagesDateShowsInUTCByDefault(t *testing.T) {
 	}
 }
 
-// shoutingWords label and date in capitals, and size in bytes.
+// shoutingWords label and date in capitals, size in bytes, and a
+// repeating event by its frequency's number.
 type shoutingWords struct{}
 
-func (shoutingWords) Field(f Field) string { return strings.ToUpper(fields[f].name) + ":" }
+func (shoutingWords) Label(l Label) string { return strings.ToUpper(labelNames[l]) + ":" }
+
 func (shoutingWords) DateTime(t time.Time) string {
 	return strings.ToUpper(t.Format("Mon Jan 2 15:04"))
 }
+
+func (shoutingWords) Date(t time.Time) string { return strings.ToUpper(t.Format("Mon Jan 2")) }
+
+func (shoutingWords) Time(t time.Time) string { return t.Format("15.04") }
+
 func (shoutingWords) Size(n int) string { return strconv.Itoa(n) + " B" }
+
+func (shoutingWords) Repeats(r Recurrence, _ *time.Location) string {
+	return "REPEATS " + strconv.Itoa(int(r.Every))
+}
 
 // A message's page says what it composes in its reader's words: its
 // header fields' labels, its date and its attachments' sizes. A reader

@@ -484,6 +484,7 @@
       "fmt",
       "image",
       "math",
+      "strings",
       "time"
     ],
     "testImports": [
@@ -494,7 +495,6 @@
       "os",
       "path/filepath",
       "reflect",
-      "strings",
       "testing"
     ]
   },
@@ -2506,6 +2506,7 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/third_party/folio/doc/epstest",
+      "lib/third_party/folio/html/icstest",
       "lib/third_party/folio/html/mailtest",
       "lib/third_party/folio/html/odptest",
       "lib/third_party/folio/html/odstest",
@@ -6379,6 +6380,7 @@
       "lib/golden",
       "lib/metafile/metafiletest",
       "lib/plist/plisttest",
+      "lib/third_party/folio/html/icstest",
       "lib/third_party/folio/html/mailtest",
       "lib/third_party/folio/html/odptest",
       "lib/third_party/folio/html/odstest",
@@ -6402,6 +6404,11 @@
       "net/http/httptest",
       "sync/atomic",
       "testing"
+    ]
+  },
+  "lib/third_party/folio/html/icstest": {
+    "external": [
+      "strings"
     ]
   },
   "lib/third_party/folio/html/mailtest": {

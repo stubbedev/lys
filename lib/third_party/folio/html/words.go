@@ -15,45 +15,99 @@ type Options struct {
 
 // Words say what a document composes, in its reader's language.
 type Words interface {
-	// Field is the label of a message's header field, such as "From:".
-	Field(f Field) string
+	// Label is the label of a line of a message's header or an event,
+	// such as "From:".
+	Label(l Label) string
 	// DateTime is a moment, in the zone it is in, with its weekday.
 	DateTime(t time.Time) string
+	// Date is a day, with its weekday.
+	Date(t time.Time) string
+	// Time is a moment's hour and minute, in the zone it is in.
+	Time(t time.Time) string
 	// Size is a file's size, of n bytes.
 	Size(n int) string
+	// Repeats is how an event repeats, in the zone its times show in.
+	Repeats(r Recurrence, zone *time.Location) string
 }
 
-// Field is a header field of a message a page shows.
-type Field int
+// Label is a line of a message's header or of an event a page shows.
+type Label int
 
-// The header fields a message's page shows, in the order it shows them.
+// The lines of a message's header, in the order its page shows them,
+// then an event's.
 const (
-	FieldFrom Field = iota
-	FieldTo
-	FieldCc
-	FieldSubject
-	FieldDate
+	LabelFrom Label = iota
+	LabelTo
+	LabelCc
+	LabelSubject
+	LabelDate
+	LabelWhen
+	LabelLocation
+	LabelRepeats
+	LabelOrganizer
+	LabelAttendees
 )
 
-// fields are the header fields a message's page shows, in order, by the
-// names the message's header gives them.
-var fields = [...]struct {
-	field Field
-	name  string
-}{{FieldFrom, "From"}, {FieldTo, "To"}, {FieldCc, "Cc"}, {FieldSubject, "Subject"}, {FieldDate, "Date"}}
+// labelNames are each label's line by the name the file gives it: a
+// message's header field, an event's property.
+var labelNames = [...]string{
+	LabelFrom: "From", LabelTo: "To", LabelCc: "Cc", LabelSubject: "Subject", LabelDate: "Date",
+	LabelWhen: "DTSTART", LabelLocation: "LOCATION", LabelRepeats: "RRULE", LabelOrganizer: "ORGANIZER", LabelAttendees: "ATTENDEE",
+}
+
+// mailLabels are the lines of a message's header its page shows, in
+// order.
+var mailLabels = [...]Label{LabelFrom, LabelTo, LabelCc, LabelSubject, LabelDate}
+
+// Frequency is how often an event repeats, before its interval.
+type Frequency int
+
+// The frequencies an event repeats at, and RepeatsCustom for a rule
+// Recurrence says no more of than that it repeats.
+const (
+	RepeatsCustom Frequency = iota
+	RepeatsDaily
+	RepeatsWeekly
+	RepeatsMonthly
+	RepeatsYearly
+)
+
+// Recurrence is how an event repeats, as its rule (RRULE) says: every
+// Interval days, weeks, months or years (Every), on Weekdays of the
+// week, or, monthly, on the Nth (-1 the last) of its one weekday or on
+// day MonthDay; Count times, or until Until, a day where UntilDay. Rule
+// is the rule as written.
+type Recurrence struct {
+	Rule     string
+	Every    Frequency
+	Interval int
+	Weekdays []time.Weekday
+	Nth      int
+	MonthDay int
+	Count    int
+	Until    time.Time
+	UntilDay bool
+}
 
 // Plain are the options of a reader of no language: times in UTC, a
-// header field labelled by its own name, a moment as RFC 3339 has it to
-// the minute, with its weekday, and a size in decimal units.
+// line labelled by the name the file gives it, a moment as RFC 3339 has
+// it to the minute, with its weekday, a size in decimal units, and a
+// repeating event's rule as written.
 var Plain = Options{Zone: time.UTC, Words: plainWords{}}
 
 type plainWords struct{}
 
-func (plainWords) Field(f Field) string { return fields[f].name + ":" }
+func (plainWords) Label(l Label) string { return labelNames[l] + ":" }
 
 func (plainWords) DateTime(t time.Time) string { return t.Format("Monday 2006-01-02 15:04") }
 
+func (plainWords) Date(t time.Time) string { return t.Format("Monday 2006-01-02") }
+
+func (plainWords) Time(t time.Time) string { return t.Format("15:04") }
+
 func (plainWords) Size(n int) string { return byteSize(n) }
+
+func (plainWords) Repeats(r Recurrence, _ *time.Location) string { return r.Rule }
 
 // byteSize is a size in bytes as a person reads it, in decimal units.
 func byteSize(n int) string {

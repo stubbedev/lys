@@ -221,7 +221,7 @@ func TestAReaderSpeaksItsLanguage(t *testing.T) {
 	for _, l := range text.Lines {
 		said.WriteString(lineText(l) + "\n")
 	}
-	for _, want := range []string{"Von:", "Betreff:", "Datum: Montag, 02.03.2026 08:30", "menu.pdf (1,2 kB)"} {
+	for _, want := range []string{"Von:", "Betreff:", "Datum: Montag, 02.03.2026, 08:30", "menu.pdf (1,2 kB)"} {
 		if !strings.Contains(said.String(), want) {
 			t.Errorf("the message reads %q, want %q in it", said.String(), want)
 		}
@@ -230,8 +230,8 @@ func TestAReaderSpeaksItsLanguage(t *testing.T) {
 		t.Errorf("the message reads %q, in English", said.String())
 	}
 	english, err := Options(time.UTC, nil)
-	if err != nil || english.Words.Field(html.FieldFrom) != "From:" {
-		t.Errorf("of no language, the sender is labelled %q, %v, want English", english.Words.Field(html.FieldFrom), err)
+	if err != nil || english.Words.Label(html.LabelFrom) != "From:" {
+		t.Errorf("of no language, the sender is labelled %q, %v, want English", english.Words.Label(html.LabelFrom), err)
 	}
 }
 

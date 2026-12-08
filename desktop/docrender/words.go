@@ -2,6 +2,7 @@ package docrender
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/html"
@@ -21,26 +22,101 @@ func Options(zone *time.Location, langs []i18n.LangID) (html.Options, error) {
 	return html.Options{Zone: zone, Words: words{l}}, nil
 }
 
-// words are folio's words in a loader's language.
+// words are folio's words in a loader's language. The isolation marks
+// the loader sets around what it puts into a message are left out: a
+// page lays its text out as it is, and its text is searched as written.
 type words struct{ l *i18n.Loader }
 
-// fieldMessages are the messages labelling a message's header fields.
-var fieldMessages = map[html.Field]string{
-	html.FieldFrom:    "preview-mail-from",
-	html.FieldTo:      "preview-mail-to",
-	html.FieldCc:      "preview-mail-cc",
-	html.FieldSubject: "preview-mail-subject",
-	html.FieldDate:    "preview-mail-date",
+// say is the message id with args, without isolation marks.
+func (w words) say(id string, args ...i18n.Arg) string {
+	return isolation.Replace(w.l.Get(id, args...))
 }
 
-func (w words) Field(f html.Field) string {
-	id, ok := fieldMessages[f]
+var isolation = strings.NewReplacer("\u2068", "", "\u2069", "")
+
+// labelMessages are the messages labelling a message's header lines and
+// an event's.
+var labelMessages = map[html.Label]string{
+	html.LabelFrom:      "preview-mail-from",
+	html.LabelTo:        "preview-mail-to",
+	html.LabelCc:        "preview-mail-cc",
+	html.LabelSubject:   "preview-mail-subject",
+	html.LabelDate:      "preview-mail-date",
+	html.LabelWhen:      "preview-event-when",
+	html.LabelLocation:  "preview-event-location",
+	html.LabelRepeats:   "preview-event-repeats",
+	html.LabelOrganizer: "preview-event-organizer",
+	html.LabelAttendees: "preview-event-attendees",
+}
+
+func (w words) Label(l html.Label) string {
+	id, ok := labelMessages[l]
 	if !ok {
-		panic(fmt.Sprintf("docrender: header field %d has no message", f))
+		panic(fmt.Sprintf("docrender: label %d has no message", l))
 	}
-	return w.l.Get(id)
+	return w.say(id)
 }
 
-func (w words) DateTime(t time.Time) string { return w.l.WeekdayDate(t) + " " + w.l.Time(t) }
+func (w words) DateTime(t time.Time) string { return w.l.WeekdayDateTime(t) }
+
+func (w words) Date(t time.Time) string { return w.l.WeekdayDate(t) }
+
+func (w words) Time(t time.Time) string { return w.l.Time(t) }
 
 func (w words) Size(n int) string { return w.l.DecimalByteSize(uint64(max(n, 0))) }
+
+// everyMessages are the messages of each frequency an event repeats at.
+var everyMessages = map[html.Frequency]string{
+	html.RepeatsDaily:   "preview-repeat-daily",
+	html.RepeatsWeekly:  "preview-repeat-weekly",
+	html.RepeatsMonthly: "preview-repeat-monthly",
+	html.RepeatsYearly:  "preview-repeat-yearly",
+}
+
+// nthKeys are the keys of preview-repeat-on-nth for the first to the
+// fifth weekday of a month, and the last.
+var nthKeys = map[int]string{1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth", -1: "last"}
+
+// aWeek are a day of each weekday, Sunday first.
+var aWeek = time.Date(2026, time.January, 4, 12, 0, 0, 0, time.UTC)
+
+func (w words) weekday(d time.Weekday) string { return w.l.Weekday(aWeek.AddDate(0, 0, int(d))) }
+
+// Repeats says how an event repeats: every so many days, weeks, months
+// or years, on which weekdays or which day of the month, how many times
+// or until when, its last day in zone; a rule it cannot say is a custom
+// schedule.
+func (w words) Repeats(r html.Recurrence, zone *time.Location) string {
+	id, ok := everyMessages[r.Every]
+	if !ok {
+		return w.say("preview-repeat-custom")
+	}
+	parts := []string{w.say(id, i18n.Int("interval", int64(r.Interval)))}
+	switch {
+	case len(r.Weekdays) > 0 && r.Nth != 0:
+		key, ok := nthKeys[r.Nth]
+		if !ok {
+			return w.say("preview-repeat-custom")
+		}
+		parts = append(parts, w.say("preview-repeat-on-nth", i18n.Str("nth", key), i18n.Str("weekday", w.weekday(r.Weekdays[0]))))
+	case len(r.Weekdays) > 0:
+		days := make([]string, len(r.Weekdays))
+		for i, d := range r.Weekdays {
+			days[i] = w.weekday(d)
+		}
+		parts = append(parts, w.say("preview-repeat-on-days", i18n.Str("days", strings.Join(days, ", "))))
+	case r.MonthDay > 0:
+		parts = append(parts, w.say("preview-repeat-on-day", i18n.Int("day", int64(r.MonthDay))))
+	}
+	switch {
+	case r.Count > 0:
+		parts = append(parts, w.say("preview-repeat-times", i18n.Int("count", int64(r.Count))))
+	case !r.Until.IsZero():
+		until := r.Until
+		if !r.UntilDay {
+			until = until.In(zone)
+		}
+		parts = append(parts, w.say("preview-repeat-until", i18n.Str("date", w.l.Date(until))))
+	}
+	return strings.Join(parts, " ")
+}

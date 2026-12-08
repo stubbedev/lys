@@ -46,3 +46,40 @@ preview-mail-to = Para:
 preview-mail-cc = Cc:
 preview-mail-subject = Assunto:
 preview-mail-date = Data:
+preview-event-when = Quando:
+preview-event-location = Local:
+preview-event-repeats = Repetição:
+preview-event-organizer = Organizador:
+preview-event-attendees = Participantes:
+preview-repeat-daily = { $interval ->
+    [one] Todos os dias
+   *[other] A cada { $interval } dias
+}
+preview-repeat-weekly = { $interval ->
+    [one] Todas as semanas
+   *[other] A cada { $interval } semanas
+}
+preview-repeat-monthly = { $interval ->
+    [one] Todos os meses
+   *[other] A cada { $interval } meses
+}
+preview-repeat-yearly = { $interval ->
+    [one] Todos os anos
+   *[other] A cada { $interval } anos
+}
+preview-repeat-on-days = em { $days }
+preview-repeat-on-day = no dia { $day }
+preview-repeat-on-nth = { $nth ->
+    [first] na primeira { $weekday }
+    [second] na segunda { $weekday }
+    [third] na terceira { $weekday }
+    [fourth] na quarta { $weekday }
+    [fifth] na quinta { $weekday }
+   *[last] na última { $weekday }
+}
+preview-repeat-times = { $count ->
+    [one] uma vez
+   *[other] { $count } vezes
+}
+preview-repeat-until = até { $date }
+preview-repeat-custom = Segundo um calendário personalizado

@@ -468,16 +468,16 @@ func (m *mailReader) page(h mail.Header, o Options) ([]byte, error) {
 	b.WriteString("</title>")
 	b.WriteString(styles.String())
 	b.WriteString(`</head><body><div style="` + mailBox + `;border-bottom:1px solid #c8c8c8;padding-bottom:8px;margin-bottom:12px">`)
-	for _, f := range fields {
-		v := h.Get(f.name)
+	for _, l := range mailLabels {
+		v := h.Get(labelNames[l])
 		if v == "" {
 			continue
 		}
-		b.WriteString(`<div><b>` + xhtml.EscapeString(o.Words.Field(f.field)) + `</b> `)
-		switch f.field {
-		case FieldFrom, FieldTo, FieldCc:
+		b.WriteString(`<div><b>` + xhtml.EscapeString(o.Words.Label(l)) + `</b> `)
+		switch l {
+		case LabelFrom, LabelTo, LabelCc:
 			b.WriteString(addressMarkup(v))
-		case FieldDate:
+		case LabelDate:
 			if t, err := mail.ParseDate(v); err == nil {
 				b.WriteString(xhtml.EscapeString(o.Words.DateTime(t.In(o.Zone))))
 			} else {

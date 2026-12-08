@@ -429,8 +429,9 @@ func bundle(path string) bool {
 
 // openedElsewhere are the types the helper reads too, for previews and
 // thumbnails, that another application opens rather than a document
-// viewer: web pages a web browser, messages a mail client.
-var openedElsewhere = []string{"text/html", "application/xhtml+xml", "message/rfc822"}
+// viewer: web pages a web browser, messages a mail client, calendars a
+// calendar.
+var openedElsewhere = []string{"text/html", "application/xhtml+xml", "message/rfc822", "text/calendar"}
 
 // untyped are the extensions of the files the helper reads that the
 // MIME database has no type for, typing them as no more than bytes:
@@ -454,8 +455,9 @@ func ReadsFile(db *mime.Database, path, mimeType string) bool {
 }
 
 // Reads reports whether the helper reads, and thumbnails, files of
-// mimeType: one of its types, a web page or a message, or, as db's lineage says, a
-// subtype of one (a macro-enabled workbook, a Word template).
+// mimeType: one of its types, a web page, a message or a calendar, or,
+// as db's lineage says, a subtype of one (a macro-enabled workbook, a
+// Word template).
 func Reads(db *mime.Database, mimeType string) bool {
 	is := func(t string) bool { return db.IsA(mimeType, t) }
 	return slices.ContainsFunc(types, is) || slices.ContainsFunc(openedElsewhere, is)

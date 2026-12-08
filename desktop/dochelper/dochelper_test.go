@@ -173,9 +173,10 @@ func TestABadRequestIsRefused(t *testing.T) {
 
 // PDFs, books and office documents are the helper's, and so is each
 // subtype of one the database's lineage names (a macro-enabled
-// document, a Word template, a binary workbook); web pages and messages
-// are too, but not among the types a document viewer opens; images,
-// plain text and a type that is no document's subtype are not.
+// document, a Word template, a binary workbook); web pages, messages
+// and calendars are too, but not among the types a document viewer
+// opens; images, plain text and a type that is no document's subtype
+// are not.
 func TestTheHelperReadsDocumentsAndTheirSubtypes(t *testing.T) {
 	dir := t.TempDir()
 	subclasses := "application/vnd.ms-word.document.macroEnabled.12 application/vnd.openxmlformats-officedocument.wordprocessingml.document\n" +
@@ -202,12 +203,12 @@ func TestTheHelperReadsDocumentsAndTheirSubtypes(t *testing.T) {
 			t.Errorf("%s is the helper's", mimeType)
 		}
 	}
-	for _, elsewhere := range []string{"text/html", "application/xhtml+xml", "message/rfc822"} {
+	for _, elsewhere := range []string{"text/html", "application/xhtml+xml", "message/rfc822", "text/calendar"} {
 		if !Reads(db, elsewhere) {
-			t.Errorf("the web page or message type %s is not the helper's", elsewhere)
+			t.Errorf("the web page, message or calendar type %s is not the helper's", elsewhere)
 		}
 		if slices.Contains(Types(), elsewhere) {
-			t.Errorf("the web page or message type %s is among the types a document viewer opens", elsewhere)
+			t.Errorf("the web page, message or calendar type %s is among the types a document viewer opens", elsewhere)
 		}
 	}
 }

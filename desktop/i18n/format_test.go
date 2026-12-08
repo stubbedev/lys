@@ -340,6 +340,27 @@ func TestWeekdayDateJoinsTheWeekdayAsTheLocalesPatternDoes(t *testing.T) {
 	}
 }
 
+func TestWeekdayDateTimeJoinsTheTimeAsDateTimeDoes(t *testing.T) {
+	at := time.Date(2026, 11, 7, 17, 6, 0, 0, time.UTC)
+	for _, c := range []struct{ locale, want string }{
+		{"en-US", "Saturday, Nov 7, 2026, 5:06\u202fPM"},
+		{"de", "Samstag, 07.11.2026, 17:06"},
+		{"es", "sábado, 7 de nov de 2026, 17:06"},
+		{"fr", "samedi 7 nov. 2026 17:06"},
+		{"it", "sabato 7 nov 2026, 17:06"},
+		{"nl", "zaterdag 7 nov 2026, 17:06"},
+		{"pt", "sábado, 07/11/2026, 17:06"},
+	} {
+		if got := shellLoader(t, c.locale).WeekdayDateTime(at); got != c.want {
+			t.Errorf("%s WeekdayDateTime(%v) = %q, want %q", c.locale, at, got, c.want)
+		}
+	}
+	at9 := time.Date(2026, 11, 7, 23, 30, 0, 0, time.UTC).In(time.FixedZone("UTC+9", 9*60*60))
+	if got := shellLoader(t, "de").WeekdayDateTime(at9); got != "Sonntag, 08.11.2026, 08:30" {
+		t.Errorf("WeekdayDateTime in UTC+9 = %q, want the zone's own day and hour", got)
+	}
+}
+
 func TestWeekdayDateNamesEveryWeekdayApartAndKeepsTheTimesDay(t *testing.T) {
 	for _, locale := range parseLangs(t, shipped) {
 		l := shellLoader(t, locale.String())

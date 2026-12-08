@@ -338,6 +338,15 @@ func (l *Loader) Date(t time.Time) string { return l.formats().medium.format(t) 
 // "sábado, 7 de nov de 2026" in es, "samedi 7 nov. 2026" in fr.
 func (l *Loader) WeekdayDate(t time.Time) string { return l.formats().weekdayDate.format(t) }
 
+// WeekdayDateTime is t's WeekdayDate and its Time, in t's location,
+// joined as the locale's DateTime joins a date and a time: "Saturday,
+// Nov 7, 2026, 5:06 AM" in en-US, "Samstag, 07.11.2026, 05:06" in de,
+// "samedi 7 nov. 2026 05:06" in fr.
+func (l *Loader) WeekdayDateTime(t time.Time) string {
+	f := l.formats()
+	return f.weekdayDate.format(t) + f.dateTimeSeparator + f.time(t)
+}
+
 // Weekday is the full name of t's weekday in t's location, as the
 // locale's WeekdayDate names it: "Saturday" in en-US, "Samstag" in de,
 // "sábado" in es.

@@ -73,6 +73,7 @@ const (
 	KindODG
 	KindWebArchive
 	KindMail
+	KindCalendar
 )
 
 // String returns the name of the container.
@@ -118,6 +119,8 @@ func (k Kind) String() string {
 		return "web archive"
 	case KindMail:
 		return "mail"
+	case KindCalendar:
+		return "calendar"
 	}
 	return "unknown"
 }
@@ -268,6 +271,8 @@ func NewReaderWith(r io.ReaderAt, size int64, o Options) (*Document, error) {
 		return openWebArchive(r, size)
 	case IsMessage(head[:n]):
 		return openMail(r, size, o)
+	case isCalendar(head[:n]):
+		return openCalendar(r, size, o)
 	case isRTF(head[:n]):
 		return openRTF(r, size)
 	case isFlatODF(head[:n]):

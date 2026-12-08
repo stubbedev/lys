@@ -46,3 +46,40 @@ preview-mail-to = Aan:
 preview-mail-cc = Cc:
 preview-mail-subject = Onderwerp:
 preview-mail-date = Datum:
+preview-event-when = Wanneer:
+preview-event-location = Locatie:
+preview-event-repeats = Herhaling:
+preview-event-organizer = Organisator:
+preview-event-attendees = Deelnemers:
+preview-repeat-daily = { $interval ->
+    [one] Elke dag
+   *[other] Elke { $interval } dagen
+}
+preview-repeat-weekly = { $interval ->
+    [one] Elke week
+   *[other] Elke { $interval } weken
+}
+preview-repeat-monthly = { $interval ->
+    [one] Elke maand
+   *[other] Elke { $interval } maanden
+}
+preview-repeat-yearly = { $interval ->
+    [one] Elk jaar
+   *[other] Elke { $interval } jaar
+}
+preview-repeat-on-days = op { $days }
+preview-repeat-on-day = op dag { $day }
+preview-repeat-on-nth = { $nth ->
+    [first] op de eerste { $weekday }
+    [second] op de tweede { $weekday }
+    [third] op de derde { $weekday }
+    [fourth] op de vierde { $weekday }
+    [fifth] op de vijfde { $weekday }
+   *[last] op de laatste { $weekday }
+}
+preview-repeat-times = { $count ->
+    [one] één keer
+   *[other] { $count } keer
+}
+preview-repeat-until = tot { $date }
+preview-repeat-custom = Volgens een aangepast schema

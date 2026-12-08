@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/metafile/metafiletest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/folio/doc/epstest"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/icstest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odptest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odstest"
@@ -698,6 +699,32 @@ func TestAMessageSpeaksTheDesktopsLanguage(t *testing.T) {
 		if found := first.text.Find(label); len(found) != want {
 			t.Errorf("the page's text finds %d of %q, want %d", len(found), label, want)
 		}
+	}
+}
+
+// A calendar shows as its page of events, in the desktop's language:
+// each event's summary, when it is, how it repeats, its people's links.
+func TestACalendarShowsItsEvents(t *testing.T) {
+	t.Setenv("LANGUAGE", "de")
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "work.ics"), icstest.Sample()))
+	if f.v.Renderer() != Document || f.v.pages.Pages() != 1 {
+		t.Fatalf("the calendar shows as %v of %d pages, want its page", f.v.Renderer(), f.v.pages.Pages())
+	}
+	first, ok := f.v.pages.read[0]
+	if !ok {
+		t.Fatal("the page drew without its text")
+	}
+	for _, want := range []string{"Team meeting", "Wann:", "Alle 2 Wochen am Montag, Mittwoch", "Holiday"} {
+		if found := first.text.Find(want); len(found) == 0 {
+			t.Errorf("the page's text finds no %q", want)
+		}
+	}
+	out := map[string]bool{}
+	for _, l := range first.links {
+		out[l.URI] = true
+	}
+	if !out["mailto:ann@example.com"] || !out["https://example.com/agenda"] {
+		t.Errorf("the page leads %+v, want out to its organizer and its agenda", first.links)
 	}
 }
 

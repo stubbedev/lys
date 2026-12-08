@@ -750,3 +750,18 @@ characters, `#` or `?`, bounded) and listed as links to them.
 `html.Document.Attached` and `Attachment`, and `doc.Document.Attachment`
 with `Link.Attachment`, hand a carried file over by such a link's path;
 a PDF and a drawing carry none (`doc.ErrNoAttachment`).
+
+### Calendars
+
+`html/ics.go`, `html/words.go`: an iCalendar file (`.ics`) is
+`KindCalendar`: one page of its events by when they start, each its
+summary, when it is in the reader's zone (a day or a run of days; a
+moment in UTC, in a zone of the tz database its TZID names, or in a zone
+the calendar defines in a VTIMEZONE, yearly rules of the nth weekday of
+a month; a floating time, or one of a zone neither knows, in the
+reader's zone, never the process's own), where, how it repeats (an RRULE
+read into `html.Recurrence`, said by the reader's `Words`, a rule it
+cannot say a custom schedule), its organizer and attendees as `mailto:`
+links, its description with its escapes undone and its links made links,
+and its URL. Components are bounded in number and depth. Mail's header
+labels went from `Field` to the shared `Label`.
