@@ -622,10 +622,10 @@ func TestTheLastReadingShowsAtOnceThenTheFreshOne(t *testing.T) {
 
 // iconedProfile has one visited page with its icon saved, and its icon
 // database still to be written to.
-func iconedProfile(t *testing.T) (index *BrowserIndex, dir string, db, icons *sql.DB, iconFile string) {
+func iconedProfile(t *testing.T) (index *BrowserIndex, db, icons *sql.DB, iconFile string) {
 	t.Helper()
 	index, root := firefoxIndex(t)
-	dir, db = firefoxProfile(t, root, "p.default")
+	dir, db := firefoxProfile(t, root, "p.default")
 	addPlace(t, db, 1, "https://one.example/", "One", 1)
 	addPlace(t, db, 2, "https://unknown.example/", "Icon later", 1)
 	icons = openFixture(t, filepath.Join(dir, "favicons.sqlite"), firefoxFaviconSchema)
@@ -634,11 +634,11 @@ func iconedProfile(t *testing.T) (index *BrowserIndex, dir string, db, icons *sq
 	if iconFile == "" {
 		t.Fatal("no icon saved")
 	}
-	return index, dir, db, icons, iconFile
+	return index, db, icons, iconFile
 }
 
 func TestAVisitToAKnownSiteLeavesTheIconsAlone(t *testing.T) {
-	index, _, db, _, iconFile := iconedProfile(t)
+	index, db, _, iconFile := iconedProfile(t)
 	if err := os.Remove(iconFile); err != nil {
 		t.Fatal(err)
 	}
@@ -653,7 +653,7 @@ func TestAVisitToAKnownSiteLeavesTheIconsAlone(t *testing.T) {
 }
 
 func TestAVisitToANewSiteLooksForItsIcon(t *testing.T) {
-	index, _, db, icons, _ := iconedProfile(t)
+	index, db, icons, _ := iconedProfile(t)
 	addPageIcon(t, icons, 2, "https://new.example/", 32, testPNG(t, 32))
 	index.read(context.Background())
 	addPlace(t, db, 3, "https://new.example/", "New", 1)
@@ -662,26 +662,30 @@ func TestAVisitToANewSiteLooksForItsIcon(t *testing.T) {
 	}
 }
 
+// TestANewIconLeavesTheHistoryAlone pins that a profile's icons are read
+// on their own: a new icon reads no history, and a new visit does.
 func TestANewIconLeavesTheHistoryAlone(t *testing.T) {
-	index, dir, _, icons, _ := iconedProfile(t)
-	path := filepath.Join(dir, "places.sqlite")
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, make([]byte, info.Size()), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
-		t.Fatal(err)
-	}
+	index, db, icons, _ := iconedProfile(t)
+	reads := index.pagesReads.Load()
 	addPageIcon(t, icons, 2, "https://unknown.example/", 32, testPNG(t, 32))
 	pages := index.read(context.Background())
 	if _, ok := pages.icons["unknown.example"]; !ok {
 		t.Error("the new icon was not read")
 	}
+	if got := index.pagesReads.Load() - reads; got != 0 {
+		t.Errorf("the new icon read the history %d times, want none", got)
+	}
 	if len(pages.visited) != 2 {
 		t.Errorf("the unchanged history was lost: %+v", pages.visited)
+	}
+
+	// Negative: a visit writes the history, and the reading reads it.
+	addPlace(t, db, 3, "https://three.example/", "Three", 1)
+	if got := index.read(context.Background()).visited; len(got) != 3 {
+		t.Errorf("the new visit was not read: %+v", got)
+	}
+	if got := index.pagesReads.Load() - reads; got != 1 {
+		t.Errorf("the history was read %d times through one visit, want 1", got)
 	}
 }
 

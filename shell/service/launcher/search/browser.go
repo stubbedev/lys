@@ -119,6 +119,9 @@ type BrowserIndex struct {
 	roots []browserRoot
 	// iconDir is where favicons are kept.
 	iconDir string
+	// pagesReads counts the page databases read, for the tests that pin a
+	// reading rereads only what changed.
+	pagesReads atomic.Int64
 
 	mu       sync.Mutex
 	profiles map[string]*browserProfile
@@ -299,6 +302,7 @@ func (b *BrowserIndex) refreshProfile(ctx context.Context, kind browserKind, dir
 	}
 	updated := false
 	if old == nil || !sameStamps(old.pageStamps, pageStamps) {
+		b.pagesReads.Add(1)
 		read := readChromium
 		if kind == browserFirefox {
 			read = readFirefox
