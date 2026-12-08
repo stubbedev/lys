@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
@@ -137,7 +138,7 @@ func TestPassDrawsThroughAColorTransformLikeApply(t *testing.T) {
 	img := readTarget(t, tg)
 	want := wantColor(sdrToPQ.Apply(premul(in)))
 	for _, x := range []int{0, 2, 4} {
-		if got := img.RGBAAt(x, 1); !within(got, want, 1) {
+		if got := img.RGBAAt(x, 1); !gputest.Within(got, want, 1) {
 			t.Errorf("x=%d %v, want %v", x, got, want)
 		}
 	}
@@ -180,10 +181,10 @@ func TestAFloatTargetKeepsLightAboveOne(t *testing.T) {
 		p.DrawTexture(tx, FRect{W: 4, H: 2}.Source(), image.Rect(0, 0, 4, 2), TransformNormal, 1, Mask{})
 	})
 	img := readTarget(t, out)
-	if got := img.RGBAAt(0, 0); !within(got, color.RGBA{255, 255, 255, 255}, 1) {
+	if got := img.RGBAAt(0, 0); !gputest.Within(got, color.RGBA{255, 255, 255, 255}, 1) {
 		t.Errorf("4.0 through a quarter is %v, want white", got)
 	}
-	if got := img.RGBAAt(2, 0); !within(got, color.RGBA{128, 128, 128, 255}, 1) {
+	if got := img.RGBAAt(2, 0); !gputest.Within(got, color.RGBA{128, 128, 128, 255}, 1) {
 		t.Errorf("half coverage of 4.0 over black, through a quarter, is %v, want 50%%", got)
 	}
 }
@@ -209,7 +210,7 @@ func TestColorSlotsSurviveManyTransforms(t *testing.T) {
 			continue
 		}
 		want := toByte(k)
-		if got := readTarget(t, tg).RGBAAt(0, 0); !within(got, color.RGBA{want, want, want, 255}, 1) {
+		if got := readTarget(t, tg).RGBAAt(0, 0); !gputest.Within(got, color.RGBA{want, want, want, 255}, 1) {
 			t.Fatalf("transform %d drew %v, want %d", i, got, want)
 		}
 	}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
@@ -198,13 +199,13 @@ func TestNV12ConvertsUnderEveryMatrixAndRange(t *testing.T) {
 	for _, m := range []YCbCrMatrix{BT601, BT709, BT2020} {
 		for _, r := range []YCbCrRange{LimitedRange, FullRange} {
 			got := drawYUV(t, d, yuvPlanes{format: fourcc.NV12, w: 8, h: 8}.buffer(t, y, u, v), &YCbCr{Matrix: m, Range: r})
-			if want := expectRGB(y, u, v, 8, m, r); !within(got, want, 2) {
+			if want := expectRGB(y, u, v, 8, m, r); !gputest.Within(got, want, 2) {
 				t.Errorf("matrix %d range %d: %v, want %v", m, r, got, want)
 			}
 		}
 	}
 	got := drawYUV(t, d, yuvPlanes{format: fourcc.NV12, w: 8, h: 8}.buffer(t, y, u, v), nil)
-	if want := expectRGB(y, u, v, 8, BT601, LimitedRange); !within(got, want, 2) {
+	if want := expectRGB(y, u, v, 8, BT601, LimitedRange); !gputest.Within(got, want, 2) {
 		t.Errorf("the default encoding drew %v, want BT.601 limited %v", got, want)
 	}
 }
@@ -247,7 +248,7 @@ func everyLayoutConverts(t *testing.T, planes bool) {
 			scale := uint16(1) << (bits - 8)
 			y, u, v := 120*scale, 90*scale, 200*scale
 			got := drawYUV(t, d, yuvPlanes{format: f, w: 8, h: 8}.buffer(t, y, u, v), &YCbCr{Matrix: BT709})
-			if want := expectRGB(float64(y), float64(u), float64(v), bits, BT709, LimitedRange); !within(got, want, 2) {
+			if want := expectRGB(float64(y), float64(u), float64(v), bits, BT709, LimitedRange); !gputest.Within(got, want, 2) {
 				t.Errorf("%v, want %v", got, want)
 			}
 		})
@@ -279,7 +280,7 @@ func TestP010Converts(t *testing.T) {
 	const y, u, v = 600, 300, 800
 	for _, r := range []YCbCrRange{LimitedRange, FullRange} {
 		got := drawYUV(t, d, yuvPlanes{format: fourcc.P010, w: 8, h: 8}.buffer(t, y, u, v), &YCbCr{Matrix: BT2020, Range: r})
-		if want := expectRGB(y, u, v, 10, BT2020, r); !within(got, want, 2) {
+		if want := expectRGB(y, u, v, 10, BT2020, r); !gputest.Within(got, want, 2) {
 			t.Errorf("range %d: %v, want %v", r, got, want)
 		}
 	}
@@ -297,7 +298,7 @@ func TestYUVDisjointPlanes(t *testing.T) {
 			scale := uint16(1) << (bits - 8)
 			y, u, v := 81*scale, 90*scale, 240*scale
 			got := drawYUV(t, d, yuvPlanes{format: f, w: 8, h: 8, disjoint: true}.buffer(t, y, u, v), &YCbCr{Matrix: BT709})
-			if want := expectRGB(float64(y), float64(u), float64(v), bits, BT709, LimitedRange); !within(got, want, 2) {
+			if want := expectRGB(float64(y), float64(u), float64(v), bits, BT709, LimitedRange); !gputest.Within(got, want, 2) {
 				t.Errorf("disjoint %s: %v, want %v", f, got, want)
 			}
 		})
@@ -372,7 +373,7 @@ func TestPacked444ConvertsWhereTheDriverOffersIt(t *testing.T) {
 			for _, r := range []YCbCrRange{LimitedRange, FullRange} {
 				for _, m := range []YCbCrMatrix{BT601, BT709, BT2020} {
 					got := drawYUV(t, d, dmabuf.Buffer{Width: 8, Height: 8, Format: f, Modifier: fourcc.Linear, Planes: []dmabuf.Plane{{FD: mem.FD, Stride: linearStride}}}, &YCbCr{Matrix: m, Range: r})
-					if want := expectRGB(y*scale, u*scale, v*scale, bits, m, r); !within(got, want, 3) {
+					if want := expectRGB(y*scale, u*scale, v*scale, bits, m, r); !gputest.Within(got, want, 3) {
 						t.Errorf("matrix %d range %d: %v, want %v", m, r, got, want)
 					}
 				}
@@ -401,7 +402,7 @@ func TestPacked444KeepsItsAlphaOrIgnoresPadding(t *testing.T) {
 			p.DrawTexture(tx, FRect{W: 8, H: 8}.Source(), image.Rect(0, 0, 8, 8), TransformNormal, 1, Mask{})
 		})
 		got := readTarget(t, tg).RGBAAt(4, 4)
-		if !within(color.RGBA{A: got.A}, color.RGBA{A: want}, 2) {
+		if !gputest.Within(color.RGBA{A: got.A}, color.RGBA{A: want}, 2) {
 			t.Errorf("%s drew alpha %#x, want %#x", f, got.A, want)
 		}
 	}

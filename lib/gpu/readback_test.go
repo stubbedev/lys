@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
@@ -249,7 +250,7 @@ func TestAFrameReadsBackAsItDraws(t *testing.T) {
 	if half.Rect != image.Rect(0, 0, w/2, h/2) {
 		t.Errorf("the frame read back at half its size is %v", half.Rect)
 	}
-	if got, want := meanColour(half), meanColour(drawn); !within(got, want, 8) {
+	if got, want := meanColour(half), meanColour(drawn); !gputest.Within(got, want, 8) {
 		t.Errorf("the half-size frame's mean colour is %v, the drawn frame's %v", got, want)
 	}
 	if _, err := f.ReadRGBA(image.Point{}); err == nil || !strings.Contains(err.Error(), "0x0") {

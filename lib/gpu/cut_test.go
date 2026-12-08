@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -154,7 +155,7 @@ func TestPassCutsFillsTexturesAndGlassByAlpha(t *testing.T) {
 	}
 	for y, cols := range want {
 		for x, w := range cols {
-			if got := img.RGBAAt(x, y); !within(got, w, 1) {
+			if got := img.RGBAAt(x, y); !gputest.Within(got, w, 1) {
 				t.Errorf("row %d, pixel %d: %v, want %v", y, x, got, w)
 			}
 		}

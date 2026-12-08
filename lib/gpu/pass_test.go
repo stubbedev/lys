@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/third_party/vk"
@@ -53,11 +54,6 @@ func readTarget(t *testing.T, tg *Target) *image.RGBA {
 		t.Fatal(err)
 	}
 	return img
-}
-
-func within(a, b color.RGBA, tol int) bool {
-	d := func(x, y uint8) bool { return int(x)-int(y) <= tol && int(y)-int(x) <= tol }
-	return d(a.R, b.R) && d(a.G, b.G) && d(a.B, b.B) && d(a.A, b.A)
 }
 
 func TestPassDrawsThroughEveryTransform(t *testing.T) {
@@ -115,7 +111,7 @@ func TestPassSamplesAFractionalSourceBilinearly(t *testing.T) {
 	runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
 		p.DrawTexture(tx, FRect{X: 0.5, W: 1, H: 1}.Source(), image.Rect(0, 0, 1, 1), TransformNormal, 1, Mask{})
 	})
-	if got := readTarget(t, tg).RGBAAt(0, 0); !within(got, color.RGBA{128, 128, 128, 255}, 1) {
+	if got := readTarget(t, tg).RGBAAt(0, 0); !gputest.Within(got, color.RGBA{128, 128, 128, 255}, 1) {
 		t.Errorf("the fractional source sampled %v, want midway grey", got)
 	}
 }
@@ -134,7 +130,7 @@ func TestPassBlendsAtAlpha(t *testing.T) {
 		p.DrawTexture(tx, FRect{W: 1, H: 1}.Source(), image.Rect(1, 0, 2, 1), TransformNormal, 1, Mask{})
 	})
 	img := readTarget(t, tg)
-	if got := img.RGBAAt(0, 0); !within(got, color.RGBA{128, 0, 127, 255}, 1) {
+	if got := img.RGBAAt(0, 0); !gputest.Within(got, color.RGBA{128, 0, 127, 255}, 1) {
 		t.Errorf("half-alpha opaque red over blue is %v", got)
 	}
 	if got := img.RGBAAt(1, 0); got != (color.RGBA{255, 0, 0, 255}) {
@@ -167,7 +163,7 @@ func TestPassChangesOnlyTheDamage(t *testing.T) {
 			if pt.In(a) || pt.In(b) {
 				want = inside
 			}
-			if got := img.RGBAAt(x, y); !within(got, want, 1) {
+			if got := img.RGBAAt(x, y); !gputest.Within(got, want, 1) {
 				t.Fatalf("pixel %d,%d is %v, want %v", x, y, got, want)
 			}
 		}
@@ -430,7 +426,7 @@ func TestOpaqueDrawsRunWithBlendingOffAndTranslucentOnesBlend(t *testing.T) {
 	}
 	img := readTarget(t, tg)
 	for x, want := range []color.RGBA{{255, 0, 0, 255}, {0, 255, 0, 255}, {128, 0, 127, 255}, {0, 128, 127, 255}} {
-		if got := img.RGBAAt(x, 0); !within(got, want, 1) {
+		if got := img.RGBAAt(x, 0); !gputest.Within(got, want, 1) {
 			t.Errorf("pixel %d is %v, want %v", x, got, want)
 		}
 	}
@@ -495,7 +491,7 @@ func TestAKawaseLevelOverwritesItsTargetWithoutClearOrLoad(t *testing.T) {
 		img := readTarget(t, level)
 		for y := range 4 {
 			for x := range 4 {
-				if got := img.RGBAAt(x, y); !within(got, blue, 1) {
+				if got := img.RGBAAt(x, y); !gputest.Within(got, blue, 1) {
 					t.Fatalf("a Kawase level %s: pixel %d,%d is %v, want %v", c.name, x, y, got, blue)
 				}
 			}
@@ -564,7 +560,7 @@ func TestAPassUnderPartialDamageDrawsNothingAFullOpaqueFillHides(t *testing.T) {
 		at   image.Point
 		want color.RGBA
 	}{{image.Pt(1, 1), color.RGBA{0, 127, 128, 255}}, {image.Pt(4, 4), green}, {image.Pt(12, 12), red}} {
-		if got := img.RGBAAt(c.at.X, c.at.Y); !within(got, c.want, 1) {
+		if got := img.RGBAAt(c.at.X, c.at.Y); !gputest.Within(got, c.want, 1) {
 			t.Errorf("pixel %v is %v, want %v", c.at, got, c.want)
 		}
 	}

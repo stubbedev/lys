@@ -4,6 +4,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -20,7 +21,7 @@ func TestALayersSurfaceHoldsItsRegion(t *testing.T) {
 	red, blue := render.RGBA(220, 40, 50, 255), render.RGBA(30, 90, 220, 180)
 	keptBy := map[bool]*render.Layer{}
 	regions := []render.Rect{{X: 50, Y: 40, W: 60, H: 30}, {X: 50, Y: 40, W: 60, H: 30}, {X: 90, Y: 70, W: 80, H: 50}}
-	parityWithin(t, d, axisSampleDiff, w, h, 1, 1, len(regions), func(cv *render.Canvas, frame int) {
+	parityWithin(t, d, gputest.AxisSampleDiff, w, h, 1, 1, len(regions), func(cv *render.Canvas, frame int) {
 		recorded := cv.Recording() != nil
 		region := regions[frame]
 		cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))

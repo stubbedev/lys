@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/media/demux"
 )
 
@@ -118,7 +119,7 @@ func TestDrawFrameSamplesItsSource(t *testing.T) {
 	want, got := readTarget(t, full), readTarget(t, crop)
 	for y := range part.Dy() {
 		for x := range part.Dx() {
-			if a, b := got.RGBAAt(x, y), want.RGBAAt(part.Min.X+x, part.Min.Y+y); !within(a, b, 1) {
+			if a, b := got.RGBAAt(x, y), want.RGBAAt(part.Min.X+x, part.Min.Y+y); !gputest.Within(a, b, 1) {
 				t.Fatalf("pixel %d,%d of the region is %v, the picture's at %d,%d is %v", x, y, a, part.Min.X+x, part.Min.Y+y, b)
 			}
 		}

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
@@ -748,7 +749,7 @@ func TestAFrameOfPassesIsOneSubmission(t *testing.T) {
 			t.Errorf("FrameDone after the frame finished: %v, %v", ok, err)
 		}
 	}
-	if got := readTarget(t, chain[len(chain)-1]).RGBAAt(1, 1); !within(got, want, 1) {
+	if got := readTarget(t, chain[len(chain)-1]).RGBAAt(1, 1); !gputest.Within(got, want, 1) {
 		t.Errorf("the last pass of the chain drew %v, want %v", got, want)
 	}
 }

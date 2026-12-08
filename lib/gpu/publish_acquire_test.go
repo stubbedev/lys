@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -118,7 +119,7 @@ func TestARefillWaitsForTheReaderBeforeIt(t *testing.T) {
 		}
 		img := readTarget(t, read)
 		for _, at := range []image.Point{{0, 0}, {w / 2, h / 2}, {w - 1, h - 1}} {
-			if got := img.RGBAAt(at.X, at.Y); !within(got, frame, 2) {
+			if got := img.RGBAAt(at.X, at.Y); !gputest.Within(got, frame, 2) {
 				t.Errorf("round %d: the reader saw %v at %v, want the frame it was handed, %v", i, got, at, frame)
 				break
 			}

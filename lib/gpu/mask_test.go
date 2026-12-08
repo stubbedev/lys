@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -84,7 +85,7 @@ func TestPassMasksFillsAndTexturesLikeTheCoverage(t *testing.T) {
 				blendc := func(src, dst uint8) uint8 { return uint8(int(src) + (int(dst)*inv+127)/255) }
 				want = color.RGBA{blendc(s.R, want.R), blendc(s.G, want.G), blendc(s.B, want.B), blendc(s.A, want.A)}
 			}
-			if got := img.RGBAAt(x, y); !within(got, want, 1) {
+			if got := img.RGBAAt(x, y); !gputest.Within(got, want, 1) {
 				if bad < 10 {
 					t.Errorf("(%d,%d): %v, want %v", x, y, got, want)
 				}
@@ -153,7 +154,7 @@ func TestPassFillsGradientsLikeGradientAt(t *testing.T) {
 			if image.Pt(x, y).In(ring.Keep.Rect) {
 				want = premultiply(GradientAt(from, to, stops, cx, cy), 0.75*ring.Coverage(cx, cy))
 			}
-			if got := img.RGBAAt(x, y); !within(got, want, 2) {
+			if got := img.RGBAAt(x, y); !gputest.Within(got, want, 2) {
 				if bad < 10 {
 					t.Errorf("(%d,%d): %v, want %v", x, y, got, want)
 				}
@@ -195,7 +196,7 @@ func TestPassFillsGooLikeGooCoverage(t *testing.T) {
 			if x >= 21 && x < 25 && k > 0 {
 				bridged = true
 			}
-			if got, want := img.RGBAAt(x, y), premultiply(col, k); !within(got, want, 1) {
+			if got, want := img.RGBAAt(x, y), premultiply(col, k); !gputest.Within(got, want, 1) {
 				t.Fatalf("(%d,%d): %v, want %v", x, y, got, want)
 			}
 		}
@@ -230,7 +231,7 @@ func TestPassMergesASecondRectangleIntoAMask(t *testing.T) {
 			if x >= 21 && x < 25 && k > 0 {
 				bridged = true
 			}
-			if got, want := img.RGBAAt(x, y), premultiply(col, k); !within(got, want, 1) {
+			if got, want := img.RGBAAt(x, y), premultiply(col, k); !gputest.Within(got, want, 1) {
 				t.Fatalf("(%d,%d): %v, want %v", x, y, got, want)
 			}
 		}

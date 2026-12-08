@@ -4317,6 +4317,7 @@
     "external": [
       "errors",
       "fmt",
+      "image/color",
       "os",
       "path/filepath",
       "slices",

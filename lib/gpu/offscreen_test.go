@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -48,7 +49,7 @@ func TestAnOffscreenTargetIsSampledByALaterPass(t *testing.T) {
 			x    int
 			want color.RGBA
 		}{{0, left}, {3, right}, {4, half(left)}, {7, half(right)}} {
-			if got := img.RGBAAt(c.x, 1); !within(got, c.want, 1) {
+			if got := img.RGBAAt(c.x, 1); !gputest.Within(got, c.want, 1) {
 				t.Errorf("pixel %d is %v, want %v", c.x, got, c.want)
 			}
 		}
@@ -142,7 +143,7 @@ func TestKawasePassesMatchKawaseAt(t *testing.T) {
 				u, v := (float32(x)+0.5)/float32(step.size.X), (float32(y)+0.5)/float32(step.size.Y)
 				c := KawaseAt(sample, step.up, u, v, hx, hy)
 				exp := color.RGBA{uint8(c[2] + 0.5), uint8(c[1] + 0.5), uint8(c[0] + 0.5), uint8(c[3] + 0.5)}
-				if g := got.RGBAAt(x, y); !within(g, exp, 3) {
+				if g := got.RGBAAt(x, y); !gputest.Within(g, exp, 3) {
 					t.Fatalf("pass %d (%v up %v) pixel %d,%d: %v, want %v", i, step.size, step.up, x, y, g, exp)
 				}
 			}
@@ -211,7 +212,7 @@ func TestDrawGlassMatchesGo(t *testing.T) {
 					a := c.g.Adjust([4]float32{s[2], s[1], s[0], s[3]})
 					k := 0.75 * m.Coverage(float32(x)+0.5, float32(y)+0.5)
 					exp := color.RGBA{uint8(a[0]*k + 0.5), uint8(a[1]*k + 0.5), uint8(a[2]*k + 0.5), uint8(a[3]*k + 0.5)}
-					if g := got.RGBAAt(x, y); !within(g, exp, 3) {
+					if g := got.RGBAAt(x, y); !gputest.Within(g, exp, 3) {
 						t.Fatalf("pixel %d,%d: %v, want %v", x, y, g, exp)
 					}
 				}
@@ -288,10 +289,10 @@ func TestDrawGlassGoesThroughTheColorTransform(t *testing.T) {
 	ct := ColorTransform{Matrix: [9]float32{1, 0, 0, 0, 1, 0, 0, 0, 1}, Scale: 0.5}
 	want := draw(nil)
 	got := draw(&ct)
-	if !within(want, color.RGBA{0x40, 0x80, 0xc0, 0xff}, 1) {
+	if !gputest.Within(want, color.RGBA{0x40, 0x80, 0xc0, 0xff}, 1) {
 		t.Fatalf("without a transform: %v", want)
 	}
-	if !within(got, color.RGBA{0x20, 0x40, 0x60, 0xff}, 2) {
+	if !gputest.Within(got, color.RGBA{0x20, 0x40, 0x60, 0xff}, 2) {
 		t.Fatalf("through a transform scaling by a half: %v", got)
 	}
 }

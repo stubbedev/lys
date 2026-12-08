@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -44,7 +45,7 @@ func TestAFragmentShaderDrawsATextureThroughItself(t *testing.T) {
 	img := readTarget(t, dst)
 	for _, x := range []int{0, 7} {
 		want := color.RGBA{0xbf, uint8((float32(x) + 0.5) / 8 * 255), 0x80, 0xff}
-		if got := img.RGBAAt(x, 3); !within(got, want, 2) {
+		if got := img.RGBAAt(x, 3); !gputest.Within(got, want, 2) {
 			t.Errorf("pixel %d,3: %v, want %v: the shader's colour over the target's alpha", x, got, want)
 		}
 	}

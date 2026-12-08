@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -66,12 +67,6 @@ func parity(t *testing.T, d *Device, w, h, num, denom int, frames int, paint fun
 	parityWithin(t, d, 0, w, h, num, denom, frames, paint)
 }
 
-// axisSampleDiff is how far a channel of a layer composited through a
-// map that scales and moves without turning may land from the GPU's:
-// the CPU blends such a sample in fixed point, within 1 per channel of
-// the float32 bilinear sample the GPU takes for every map.
-const axisSampleDiff = 1
-
 // parityWithin is parity allowing each premultiplied channel to differ
 // by up to tol.
 func parityWithin(t *testing.T, d *Device, tol int, w, h, num, denom int, frames int, paint func(cv *render.Canvas, frame int)) {
@@ -96,7 +91,7 @@ func parityWithin(t *testing.T, d *Device, tol int, w, h, num, denom int, frames
 			for x := range w {
 				c := render.ColorFromBytes(buf[y*render.Stride(w)+x*4:])
 				want := color.RGBA{R: c.R(), G: c.G(), B: c.B(), A: c.A()}
-				if g := got.RGBAAt(x, y); !within(g, want, tol) {
+				if g := got.RGBAAt(x, y); !gputest.Within(g, want, tol) {
 					if bad == 0 {
 						first = fmt.Sprintf("(%d, %d): gpu %v cpu %v", x, y, g, want)
 					}
@@ -1175,7 +1170,7 @@ func TestRenderImageMappedMatchesTheCPUAndUploadsOnce(t *testing.T) {
 	}
 	still := render.NewStillImage(rgba)
 	sub := still.SubImage(image.Rect(8, 6, 40, 30))
-	parityWithin(t, d, axisSampleDiff, 160, 120, 3, 2, 3, func(cv *render.Canvas, frame int) {
+	parityWithin(t, d, gputest.AxisSampleDiff, 160, 120, 3, 2, 3, func(cv *render.Canvas, frame int) {
 		cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 		z := []float64{1, 1.37, 0.71}[frame]
 		cv.DrawImageMapped(still, render.Rect{W: 48, H: 36}, render.Translate(10.5, 6).Mul(render.Scale(z, z)))

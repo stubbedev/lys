@@ -1,6 +1,7 @@
 package gputest
 
 import (
+	"image/color"
 	"os"
 	"strings"
 	"testing"
@@ -95,4 +96,20 @@ func TestHostModeOpensADeviceOffTheCPU(t *testing.T) {
 		}
 	}
 	t.Errorf("host mode opened %s, not a GPU among %v", d.Name(), devices)
+}
+
+// Within holds two colors whose channels each differ by up to the
+// tolerance, and not two where one channel differs by more.
+func TestWithinBoundsEachChannel(t *testing.T) {
+	a := color.RGBA{R: 75, G: 38, B: 0, A: 96}
+	if !Within(a, color.RGBA{R: 76, G: 37, B: 1, A: 95}, AxisSampleDiff) {
+		t.Errorf("colors 1 apart in every channel are not within %d", AxisSampleDiff)
+	}
+	for i := range 4 {
+		b := [4]uint8{a.R, a.G, a.B, a.A}
+		b[i] += AxisSampleDiff + 1
+		if Within(a, color.RGBA{R: b[0], G: b[1], B: b[2], A: b[3]}, AxisSampleDiff) {
+			t.Errorf("colors %d apart in channel %d are within %d", AxisSampleDiff+1, i, AxisSampleDiff)
+		}
+	}
 }

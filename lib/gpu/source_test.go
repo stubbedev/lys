@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
+	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -45,7 +46,7 @@ func differences(a, b *image.RGBA, tol int) []image.Point {
 	var out []image.Point
 	for y := a.Rect.Min.Y; y < a.Rect.Max.Y; y++ {
 		for x := a.Rect.Min.X; x < a.Rect.Max.X; x++ {
-			if !within(a.RGBAAt(x, y), b.RGBAAt(x, y), tol) {
+			if !gputest.Within(a.RGBAAt(x, y), b.RGBAAt(x, y), tol) {
 				out = append(out, image.Pt(x, y))
 			}
 		}
