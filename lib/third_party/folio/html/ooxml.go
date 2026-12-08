@@ -313,6 +313,21 @@ func cleanPart(p string) string {
 	return strings.Join(out, "/")
 }
 
+// odfType is the kind of OpenDocument the package's mimetype names
+// (text, spreadsheet, presentation, graphics), its template the same;
+// "" for a package of no such mimetype.
+func (o *ooxml) odfType() string {
+	b, err := o.read("mimetype")
+	if err != nil {
+		return ""
+	}
+	kind, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "application/vnd.oasis.opendocument.")
+	if !ok {
+		return ""
+	}
+	return strings.TrimSuffix(kind, "-template")
+}
+
 // openZip decides which of the four containers a zip is and opens it.
 func openZip(r io.ReaderAt, size int64) (*Document, error) {
 	z, err := zip.NewReader(r, size)
@@ -335,6 +350,8 @@ func openZip(r io.ReaderAt, size int64) (*Document, error) {
 		return openXLSX(o)
 	case o.has("xl/workbook.bin"):
 		return openXLSB(o)
+	case o.odfType() == "text":
+		return openODT(o)
 	}
 	if !o.has("META-INF/container.xml") {
 		for _, f := range z.File {

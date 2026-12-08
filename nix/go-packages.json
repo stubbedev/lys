@@ -2493,6 +2493,7 @@
       "lib/metafile/metafiletest",
       "lib/testbuild",
       "lib/testhome",
+      "lib/third_party/folio/html/odttest",
       "lib/third_party/folio/html/ppttest",
       "lib/third_party/folio/html/rtftest",
       "lib/third_party/folio/html/wordtest",
@@ -6244,6 +6245,7 @@
       "lib/cfb/cfbtest",
       "lib/golden",
       "lib/metafile/metafiletest",
+      "lib/third_party/folio/html/odttest",
       "lib/third_party/folio/html/ppttest",
       "lib/third_party/folio/html/rtftest",
       "lib/third_party/folio/html/wordtest",
@@ -6260,6 +6262,14 @@
       "io/fs",
       "regexp",
       "testing"
+    ]
+  },
+  "lib/third_party/folio/html/odttest": {
+    "external": [
+      "archive/zip",
+      "bytes",
+      "encoding/base64",
+      "strings"
     ]
   },
   "lib/third_party/folio/html/ppttest": {

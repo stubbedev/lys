@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/metafile/metafiletest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/odttest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/ppttest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/rtftest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/wordtest"
@@ -463,6 +464,36 @@ func TestAnRTFDBundleShowsAsPages(t *testing.T) {
 	}
 	if g := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], fake); g.v.Renderer() != Folder {
 		t.Errorf("a directory named like a bundle without its text shows as %v, want a folder", g.v.Renderer())
+	}
+}
+
+// An OpenDocument text, packaged, as a template or flat, shows as its
+// pages rather than an archive's listing or its XML: its text read, its
+// hyperlink leading out.
+func TestAnOpenDocumentTextShowsAsPages(t *testing.T) {
+	pic := pngData(t, image.NewGray(image.Rect(0, 0, 4, 4)))
+	for name, data := range map[string][]byte{"notes.odt": odttest.Sample(pic), "notes.ott": odttest.Sample(pic), "notes.fodt": odttest.Flat(pic)} {
+		t.Run(name, func(t *testing.T) {
+			f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), name), data))
+			p := f.v.pages
+			if f.v.Renderer() != Document || p.Pages() != 1 {
+				t.Fatalf("%s shows as %v of %d pages, want one page", name, f.v.Renderer(), p.Pages())
+			}
+			first, ok := p.read[0]
+			if !ok {
+				t.Fatal("the page drew without its text")
+			}
+			if found := first.text.Find("A Heading"); len(found) != 1 {
+				t.Errorf("the page's text finds %d of its heading, want one", len(found))
+			}
+			out := false
+			for _, l := range first.links {
+				out = out || l.URI == "https://example.com/"
+			}
+			if !out {
+				t.Errorf("the page leads %+v, want out to its hyperlink", first.links)
+			}
+		})
 	}
 }
 

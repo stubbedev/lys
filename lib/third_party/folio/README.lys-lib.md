@@ -637,3 +637,16 @@ directory holding its text as `TXT.rtf`, its `\NeXTGraphic` attachments
 read through an `os.Root` of the bundle, so none outside it, and drawn at
 their size, the attachment character after each dropped. `doc.Open` of a
 directory opens it so.
+
+### OpenDocument texts
+
+`html/odt.go`, `html/ooxml.go`, `html/html.go`: a package whose
+`mimetype` is an OpenDocument text or text template, and a flat
+`office:document`, are read into a document (`KindODT`): its styles by
+family, each made CSS with those it is based on (the XSL-FO properties
+CSS shares as they are, ODF's own translated), paragraphs, headings,
+spans, links, bookmarks, lists numbered and bulleted as their list
+styles' levels say, tables with column widths and spans, frames with
+pictures (from the package, or base64 in a flat file) and text boxes,
+footnotes at the foot of their page and endnotes after the text, its
+master page's page layout and headers and footers, and its metadata.
