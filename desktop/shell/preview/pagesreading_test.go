@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/plist/plisttest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/folio/doc/epstest"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/certtest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/icstest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odptest"
@@ -780,6 +781,47 @@ func TestALinkFileShowsItsTarget(t *testing.T) {
 	app := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(dir, "editor.desktop"), []byte("[Desktop Entry]\nType=Application\nName=Editor\nExec=editor\n")))
 	if app.v.Renderer() != Text {
 		t.Errorf("an application's desktop entry shows as %v, want its text", app.v.Renderer())
+	}
+}
+
+// A desktop link is named in the desktop's language, which the document
+// helper is started with.
+func TestADesktopLinkIsNamedInTheDesktopsLanguage(t *testing.T) {
+	t.Setenv("LANGUAGE", "de")
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "site.desktop"),
+		[]byte("[Desktop Entry]\nType=Link\nName=The site\nName[de]=Die Seite\nURL=https://example.com/a\n")))
+	first, ok := f.v.pages.read[0]
+	if f.v.Renderer() != Document || !ok {
+		t.Fatalf("the link shows as %v, want its page", f.v.Renderer())
+	}
+	if len(first.text.Find("Die Seite")) != 1 || len(first.text.Find("The site")) != 0 {
+		t.Error("the link is not named in German")
+	}
+}
+
+// A certificate file shows as a page of its certificates, labelled in
+// the desktop's language; a PKCS #12 file's part protected by a password
+// is said so, and nothing of its key is shown.
+func TestACertificateShowsItsDetails(t *testing.T) {
+	t.Setenv("LANGUAGE", "de")
+	ca, leaf, _ := certtest.Chain()
+	dir := t.TempDir()
+	for name, data := range map[string][]byte{"site.crt": leaf, "bundle.p12": certtest.PKCS12(leaf, ca)} {
+		f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(dir, name), data))
+		first, ok := f.v.pages.read[0]
+		if f.v.Renderer() != Document || !ok {
+			t.Errorf("%s shows as %v, want its page", name, f.v.Renderer())
+			continue
+		}
+		want := []string{"example.com", "Aussteller:", "SHA-256-Fingerabdruck:"}
+		if name == "bundle.p12" {
+			want = append(want, "Durch ein Passwort geschützt", "Privater Schlüssel")
+		}
+		for _, w := range want {
+			if len(first.text.Find(w)) == 0 {
+				t.Errorf("%s's text finds no %q", name, w)
+			}
+		}
 	}
 }
 

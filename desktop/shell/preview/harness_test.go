@@ -37,7 +37,7 @@ func testDB(t *testing.T) *mime.Database {
 			"50:application/vnd.openxmlformats-officedocument.wordprocessingml.document:*.docx\n50:application/vnd.openxmlformats-officedocument.wordprocessingml.template:*.dotx\n" +
 			"50:application/vnd.ms-excel.sheet.macroEnabled.12:*.xlsm\n50:application/vnd.openxmlformats-officedocument.spreadsheetml.template:*.xltx\n" +
 			"50:application/vnd.ms-excel.sheet.binary.macroEnabled.12:*.xlsb\n50:application/vnd.ms-powerpoint.presentation.macroEnabled.12:*.pptm\n" +
-			"50:application/vnd.openxmlformats-officedocument.presentationml.slideshow:*.ppsx\n50:application/vnd.openxmlformats-officedocument.presentationml.template:*.potx\n50:image/emf:*.emf\n50:image/wmf:*.wmf\n50:message/rfc822:*.eml\n50:text/calendar:*.ics\n50:text/vcard:*.vcf\n50:application/x-mswinurl:*.url\n",
+			"50:application/vnd.openxmlformats-officedocument.presentationml.slideshow:*.ppsx\n50:application/vnd.openxmlformats-officedocument.presentationml.template:*.potx\n50:image/emf:*.emf\n50:image/wmf:*.wmf\n50:message/rfc822:*.eml\n50:text/calendar:*.ics\n50:text/vcard:*.vcf\n50:application/x-mswinurl:*.url\n50:application/pkix-cert:*.crt\n50:application/pkcs12:*.p12\n",
 		"subclasses": "text/x-go text/plain\ntext/markdown text/plain\ntext/csv text/plain\ntext/tab-separated-values text/plain\napplication/json text/plain\n" +
 			"application/x-desktop text/plain\nimage/svg+xml application/xml\napplication/xml text/plain\napplication/epub+zip application/zip\n" +
 			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet application/zip\n" +

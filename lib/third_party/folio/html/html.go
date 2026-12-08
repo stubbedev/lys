@@ -77,6 +77,7 @@ const (
 	KindCalendar
 	KindContacts
 	KindLink
+	KindCertificate
 )
 
 // String returns the name of the container.
@@ -128,6 +129,8 @@ func (k Kind) String() string {
 		return "contacts"
 	case KindLink:
 		return "link"
+	case KindCertificate:
+		return "certificate"
 	}
 	return "unknown"
 }
@@ -279,7 +282,9 @@ func NewReaderWith(r io.ReaderAt, size int64, o Options) (*Document, error) {
 	case plist.IsXML(head[:n]):
 		return openXMLPropertyList(r, size)
 	case isLinkFile(head[:n]):
-		return openLinkFile(r, size)
+		return openLinkFile(r, size, o)
+	case IsCertificate(head[:n]):
+		return openCertificates(r, size, o)
 	case IsMessage(head[:n]):
 		return openMail(r, size, o)
 	case isCalendar(head[:n]):

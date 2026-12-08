@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/plist/plisttest"
 )
@@ -79,4 +80,25 @@ func FuzzLinkFile(f *testing.F) {
 			_, _ = p.ImageDPI(24)
 		}
 	})
+}
+
+// A desktop link is named in the reader's language, among its localized
+// names, and by its plain name where none is the reader's.
+func TestADesktopLinkIsNamedInTheReadersLanguage(t *testing.T) {
+	read := func(entry string) string {
+		t.Helper()
+		b := []byte(entry)
+		d, err := NewReaderWith(newByteReader(b), int64(len(b)), Options{Zone: time.UTC, Words: shoutingWords{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer d.Close()
+		return d.Metadata().Title
+	}
+	if got := read("[Desktop Entry]\nType=Link\nName=Site\nName[en]=The site\nName[de]=Die Seite\nURL=https://example.com\n"); got != "The site" {
+		t.Errorf("the link is named %q, want its English name", got)
+	}
+	if got := read("[Desktop Entry]\nType=Link\nName=Site\nName[de]=Die Seite\nURL=https://example.com\n"); got != "Site" {
+		t.Errorf("the link is named %q, want its plain name", got)
+	}
 }

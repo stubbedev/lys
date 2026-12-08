@@ -431,8 +431,13 @@ func bundle(path string) bool {
 // openedElsewhere are the types the helper reads too, for previews and
 // thumbnails, that another application opens rather than a document
 // viewer: web pages and Internet shortcuts a web browser, messages a
-// mail client, calendars a calendar, contacts an address book.
-var openedElsewhere = []string{"text/html", "application/xhtml+xml", "application/x-mswinurl", "message/rfc822", "text/calendar", "text/vcard"}
+// mail client, calendars a calendar, contacts an address book,
+// certificates and keys a certificate viewer.
+var openedElsewhere = []string{
+	"text/html", "application/xhtml+xml", "application/x-mswinurl", "message/rfc822", "text/calendar", "text/vcard",
+	"application/pkix-cert", "application/x-x509-ca-cert", "application/x-pkcs7-certificates", "application/pkcs7-mime",
+	"application/pkcs12", "application/pkcs10", "application/pkcs8", "application/pkcs8-encrypted",
+}
 
 // untyped are the extensions of the files the helper reads that the
 // MIME database has no type for, typing them as no more than bytes, XML
@@ -491,8 +496,9 @@ func desktopLink(path string) bool {
 
 // Reads reports whether the helper reads, and thumbnails, files of
 // mimeType: one of its types, a web page, an Internet shortcut, a
-// message, a calendar or contacts, or, as db's lineage says, a subtype
-// of one (a macro-enabled workbook, a Word template).
+// message, a calendar, contacts, or certificates and keys, or, as db's
+// lineage says, a subtype of one (a macro-enabled workbook, a Word
+// template).
 func Reads(db *mime.Database, mimeType string) bool {
 	is := func(t string) bool { return db.IsA(mimeType, t) }
 	return slices.ContainsFunc(types, is) || slices.ContainsFunc(openedElsewhere, is)

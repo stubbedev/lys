@@ -785,6 +785,20 @@ and labels said by the reader's `Words`.
 one, over its target as a link: a `.webloc` in a binary or an XML
 property list (a binary one of a `WebMainResource` is still a web
 archive), a Windows Internet shortcut (`[InternetShortcut]`, `URL=`) and
-a desktop entry of `Type=Link` (`URL=`, named by `Name=`). Another
+a desktop entry of `Type=Link` (`URL=`, named by its `Name[locale]` for
+the reader's language, chosen by `Words.Localized`, else `Name=`). Another
 desktop entry, and an XML property list of no `URL`, read as text. A
 link to no absolute URL is invalid.
+
+### Certificates
+
+`html/cert.go`, `doc/kind.go`: a file of certificates and keys
+(`IsCertificate`: PEM, or a DER sequence) is `KindCertificate`: PEM
+blocks, DER certificates, a PKCS #7 bundle's certificates and a PKCS #12
+file's unencrypted ones (`encoding/asn1`, `crypto/x509`). One page of
+each certificate's subject, issuer, serial number, version, signature
+algorithm, validity in the reader's zone, public key, key usages,
+alternative names, whether it is an authority, and its SHA-256 and SHA-1
+fingerprints, labelled by the reader's `Words`; a private key and a
+request named only, nothing of a key shown; a PKCS #12 part encrypted
+with a password said so, never opened.

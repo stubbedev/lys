@@ -19,13 +19,18 @@ func Options(zone *time.Location, langs []i18n.LangID) (html.Options, error) {
 	if err != nil {
 		return html.Options{}, fmt.Errorf("docrender: the languages %v: %w", langs, err)
 	}
-	return html.Options{Zone: zone, Words: words{l}}, nil
+	return html.Options{Zone: zone, Words: words{l: l, langs: langs}}, nil
 }
 
-// words are folio's words in a loader's language. The isolation marks
-// the loader sets around what it puts into a message are left out: a
-// page lays its text out as it is, and its text is searched as written.
-type words struct{ l *i18n.Loader }
+// words are folio's words in a loader's language, and the reader's
+// languages, as asked for, a file's localized values are chosen by. The
+// isolation marks the loader sets around what it puts into a message are
+// left out: a page lays its text out as it is, and its text is searched
+// as written.
+type words struct {
+	l     *i18n.Loader
+	langs []i18n.LangID
+}
 
 // say is the message id with args, without isolation marks.
 func (w words) say(id string, args ...i18n.Arg) string {
@@ -35,25 +40,45 @@ func (w words) say(id string, args ...i18n.Arg) string {
 var isolation = strings.NewReplacer("\u2068", "", "\u2069", "")
 
 // labelMessages are the messages labelling a message's header lines, an
-// event's and a contact's.
+// event's, a contact's and a certificate's, and naming what a
+// certificate file holds besides certificates.
 var labelMessages = map[html.Label]string{
-	html.LabelFrom:      "preview-mail-from",
-	html.LabelTo:        "preview-mail-to",
-	html.LabelCc:        "preview-mail-cc",
-	html.LabelSubject:   "preview-mail-subject",
-	html.LabelDate:      "preview-mail-date",
-	html.LabelWhen:      "preview-event-when",
-	html.LabelLocation:  "preview-event-location",
-	html.LabelRepeats:   "preview-event-repeats",
-	html.LabelOrganizer: "preview-event-organizer",
-	html.LabelAttendees: "preview-event-attendees",
-	html.LabelPhone:     "preview-contact-phone",
-	html.LabelMobile:    "preview-contact-mobile",
-	html.LabelFax:       "preview-contact-fax",
-	html.LabelEmail:     "preview-contact-email",
-	html.LabelAddress:   "preview-contact-address",
-	html.LabelWebsite:   "preview-contact-website",
-	html.LabelBirthday:  "preview-contact-birthday",
+	html.LabelFrom:        "preview-mail-from",
+	html.LabelTo:          "preview-mail-to",
+	html.LabelCc:          "preview-mail-cc",
+	html.LabelSubject:     "preview-mail-subject",
+	html.LabelDate:        "preview-mail-date",
+	html.LabelWhen:        "preview-event-when",
+	html.LabelLocation:    "preview-event-location",
+	html.LabelRepeats:     "preview-event-repeats",
+	html.LabelOrganizer:   "preview-event-organizer",
+	html.LabelAttendees:   "preview-event-attendees",
+	html.LabelPhone:       "preview-contact-phone",
+	html.LabelMobile:      "preview-contact-mobile",
+	html.LabelFax:         "preview-contact-fax",
+	html.LabelEmail:       "preview-contact-email",
+	html.LabelAddress:     "preview-contact-address",
+	html.LabelWebsite:     "preview-contact-website",
+	html.LabelBirthday:    "preview-contact-birthday",
+	html.LabelSubjectName: "preview-cert-subject",
+	html.LabelIssuerName:  "preview-cert-issuer",
+	html.LabelSerial:      "preview-cert-serial",
+	html.LabelVersion:     "preview-cert-version",
+	html.LabelSignature:   "preview-cert-signature",
+	html.LabelNotBefore:   "preview-cert-not-before",
+	html.LabelNotAfter:    "preview-cert-not-after",
+	html.LabelPublicKey:   "preview-cert-public-key",
+	html.LabelKeyUsage:    "preview-cert-key-usage",
+	html.LabelExtKeyUsage: "preview-cert-ext-key-usage",
+	html.LabelAltNames:    "preview-cert-alt-names",
+	html.LabelAuthority:   "preview-cert-authority",
+	html.LabelSHA256:      "preview-cert-sha256",
+	html.LabelSHA1:        "preview-cert-sha1",
+	html.LabelPrivateKey:  "preview-cert-private-key",
+	html.LabelRequest:     "preview-cert-request",
+	html.LabelProtected:   "preview-cert-protected",
+	html.LabelYes:         "preview-yes",
+	html.LabelNo:          "preview-no",
 }
 
 // placeMessages are the messages saying whose a contact's line is.
@@ -142,4 +167,30 @@ func (w words) Repeats(r html.Recurrence, zone *time.Location) string {
 		parts = append(parts, w.say("preview-repeat-until", i18n.Str("date", w.l.Date(until))))
 	}
 	return strings.Join(parts, " ")
+}
+
+// Localized is the variant of a value for the first of the reader's
+// languages it has one for, as a desktop entry's locales name them:
+// language and region (de_DE) before the language alone (de).
+func (w words) Localized(plain string, variants map[string]string) string {
+	for _, id := range w.langs {
+		for _, locale := range locales(id) {
+			if v, ok := variants[locale]; ok {
+				return v
+			}
+		}
+	}
+	return plain
+}
+
+// locales are the locales a desktop entry may name a language by, most
+// specific first: its language and region, then its language.
+func locales(id i18n.LangID) []string {
+	lang := id.Language()
+	for _, sub := range strings.Split(id.String(), "-")[1:] {
+		if len(sub) == 2 && strings.ToUpper(sub) == sub || len(sub) == 3 && strings.Trim(sub, "0123456789") == "" {
+			return []string{lang + "_" + sub, lang}
+		}
+	}
+	return []string{lang}
 }

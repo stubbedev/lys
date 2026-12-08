@@ -32,6 +32,10 @@ type Words interface {
 	Repeats(r Recurrence, zone *time.Location) string
 	// Place is whose a contact's phone, address or other line is.
 	Place(p Place) string
+	// Localized is the variant of a value for the reader's language,
+	// among variants by the locale their file names them by (de_DE,
+	// de), or plain for none of them.
+	Localized(plain string, variants map[string]string) string
 }
 
 // Place is whose a line of a contact is: a home's or a work's.
@@ -43,11 +47,12 @@ const (
 	PlaceWork
 )
 
-// Label is a line of a message's header or of an event a page shows.
+// Label is a line of a message's header, an event, a contact or a
+// certificate a page shows, or, bare, a thing or a value one names.
 type Label int
 
 // The lines of a message's header, in the order its page shows them,
-// then an event's, then a contact's.
+// then an event's, a contact's and a certificate's, then the bare ones.
 const (
 	LabelFrom Label = iota
 	LabelTo
@@ -66,6 +71,25 @@ const (
 	LabelAddress
 	LabelWebsite
 	LabelBirthday
+	LabelSubjectName
+	LabelIssuerName
+	LabelSerial
+	LabelVersion
+	LabelSignature
+	LabelNotBefore
+	LabelNotAfter
+	LabelPublicKey
+	LabelKeyUsage
+	LabelExtKeyUsage
+	LabelAltNames
+	LabelAuthority
+	LabelSHA256
+	LabelSHA1
+	LabelPrivateKey
+	LabelRequest
+	LabelProtected
+	LabelYes
+	LabelNo
 )
 
 // labelNames are each label's line by the name the file gives it: a
@@ -74,7 +98,16 @@ var labelNames = [...]string{
 	LabelFrom: "From", LabelTo: "To", LabelCc: "Cc", LabelSubject: "Subject", LabelDate: "Date",
 	LabelWhen: "DTSTART", LabelLocation: "LOCATION", LabelRepeats: "RRULE", LabelOrganizer: "ORGANIZER", LabelAttendees: "ATTENDEE",
 	LabelPhone: "TEL", LabelMobile: "TEL CELL", LabelFax: "TEL FAX", LabelEmail: "EMAIL", LabelAddress: "ADR", LabelWebsite: "URL", LabelBirthday: "BDAY",
+	LabelSubjectName: "Subject", LabelIssuerName: "Issuer", LabelSerial: "Serial Number", LabelVersion: "Version", LabelSignature: "Signature Algorithm",
+	LabelNotBefore: "Not Before", LabelNotAfter: "Not After", LabelPublicKey: "Subject Public Key Info", LabelKeyUsage: "Key Usage",
+	LabelExtKeyUsage: "Extended Key Usage", LabelAltNames: "Subject Alternative Name", LabelAuthority: "CA", LabelSHA256: "SHA-256",
+	LabelSHA1: "SHA-1", LabelPrivateKey: "PRIVATE KEY", LabelRequest: "CERTIFICATE REQUEST", LabelProtected: "ENCRYPTED",
+	LabelYes: "TRUE", LabelNo: "FALSE",
 }
+
+// bareLabels are the labels that name a thing or a value, said without
+// the colon of a line's label.
+var bareLabels = map[Label]bool{LabelPrivateKey: true, LabelRequest: true, LabelProtected: true, LabelYes: true, LabelNo: true}
 
 // placeNames are each place by the TYPE a vCard gives it.
 var placeNames = [...]string{PlaceHome: "HOME", PlaceWork: "WORK"}
@@ -116,12 +149,18 @@ type Recurrence struct {
 // Plain are the options of a reader of no language: times in UTC, a
 // line labelled by the name the file gives it, a moment as RFC 3339 has
 // it to the minute, with its weekday, a size in decimal units, a
-// repeating event's rule as written, and a contact's place by its TYPE.
+// repeating event's rule as written, a contact's place by its TYPE, and
+// a localized value's plain variant.
 var Plain = Options{Zone: time.UTC, Words: plainWords{}}
 
 type plainWords struct{}
 
-func (plainWords) Label(l Label) string { return labelNames[l] + ":" }
+func (plainWords) Label(l Label) string {
+	if bareLabels[l] {
+		return labelNames[l]
+	}
+	return labelNames[l] + ":"
+}
 
 func (plainWords) DateTime(t time.Time) string { return t.Format("Monday 2006-01-02 15:04") }
 
@@ -132,6 +171,8 @@ func (plainWords) Time(t time.Time) string { return t.Format("15:04") }
 func (plainWords) Day(t time.Time) string { return t.Format("2006-01-02") }
 
 func (plainWords) Place(p Place) string { return placeNames[p] }
+
+func (plainWords) Localized(plain string, _ map[string]string) string { return plain }
 
 func (plainWords) Size(n int) string { return byteSize(n) }
 

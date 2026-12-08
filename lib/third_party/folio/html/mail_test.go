@@ -2,6 +2,7 @@ package html
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"image"
 	"image/color"
@@ -194,6 +195,10 @@ func (shoutingWords) Size(n int) string { return strconv.Itoa(n) + " B" }
 func (shoutingWords) Day(t time.Time) string { return strings.ToUpper(t.Format("Jan 2 2006")) }
 
 func (shoutingWords) Place(p Place) string { return strings.ToLower(placeNames[p]) }
+
+func (shoutingWords) Localized(plain string, variants map[string]string) string {
+	return cmp.Or(variants["en"], plain)
+}
 
 func (shoutingWords) Repeats(r Recurrence, _ *time.Location) string {
 	return "REPEATS " + strconv.Itoa(int(r.Every))

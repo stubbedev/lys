@@ -24,7 +24,8 @@ func kindOf(b []byte) Kind {
 		len(b) >= 8 && string(b[:8]) == "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1",
 		len(b) >= 8 && string(b[:8]) == "bplist00",
 		bytes.Contains(b, []byte("<FictionBook")),
-		html.IsMessage(b):
+		html.IsMessage(b),
+		html.IsCertificate(b):
 		return KindBook
 	}
 	if bytes.EqualFold(rootElement(b), []byte("svg")) {

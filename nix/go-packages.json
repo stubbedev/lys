@@ -2508,6 +2508,7 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/third_party/folio/doc/epstest",
+      "lib/third_party/folio/html/certtest",
       "lib/third_party/folio/html/icstest",
       "lib/third_party/folio/html/mailtest",
       "lib/third_party/folio/html/odptest",
@@ -6350,10 +6351,17 @@
       "bytes",
       "cmp",
       "compress/zlib",
+      "crypto/ecdsa",
+      "crypto/ed25519",
+      "crypto/rsa",
       "crypto/sha1",
+      "crypto/sha256",
+      "crypto/x509",
+      "encoding/asn1",
       "encoding/base64",
       "encoding/binary",
       "encoding/hex",
+      "encoding/pem",
       "encoding/xml",
       "errors",
       "fmt",
@@ -6389,6 +6397,7 @@
       "lib/golden",
       "lib/metafile/metafiletest",
       "lib/plist/plisttest",
+      "lib/third_party/folio/html/certtest",
       "lib/third_party/folio/html/icstest",
       "lib/third_party/folio/html/mailtest",
       "lib/third_party/folio/html/odptest",
@@ -6414,6 +6423,18 @@
       "net/http/httptest",
       "sync/atomic",
       "testing"
+    ]
+  },
+  "lib/third_party/folio/html/certtest": {
+    "external": [
+      "crypto/ed25519",
+      "crypto/x509",
+      "crypto/x509/pkix",
+      "encoding/asn1",
+      "encoding/pem",
+      "math/big",
+      "net",
+      "time"
     ]
   },
   "lib/third_party/folio/html/icstest": {

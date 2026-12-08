@@ -96,7 +96,7 @@ func isLinkFile(head []byte) bool {
 }
 
 // iniKeys are the keys and values of an INI file's section named
-// section, by their keys in capitals, the first of a key kept.
+// section, by their keys as written, the first of a key kept.
 func iniKeys(b []byte, section string) map[string]string {
 	keys := map[string]string{}
 	in := false
@@ -110,7 +110,7 @@ func iniKeys(b []byte, section string) map[string]string {
 			in = strings.EqualFold(strings.TrimSuffix(line[1:], "]"), section)
 		case in:
 			if k, v, ok := strings.Cut(line, "="); ok {
-				k = strings.ToUpper(strings.TrimSpace(k))
+				k = strings.TrimSpace(k)
 				if _, had := keys[k]; !had {
 					keys[k] = strings.TrimSpace(v)
 				}
@@ -122,8 +122,9 @@ func iniKeys(b []byte, section string) map[string]string {
 
 // openLinkFile reads an INI file that may be a link: an Internet
 // shortcut to its URL, or a desktop entry of the Link type to its URL,
-// named by its Name; any other desktop entry, being text, as its text.
-func openLinkFile(r io.ReaderAt, size int64) (*Document, error) {
+// named by its Name in the reader's language (o); any other desktop
+// entry, being text, as its text.
+func openLinkFile(r io.ReaderAt, size int64, o Options) (*Document, error) {
 	b, err := readAll(r, size)
 	if err != nil {
 		return nil, err
@@ -132,10 +133,16 @@ func openLinkFile(r io.ReaderAt, size int64) (*Document, error) {
 		return linkDocument("", iniKeys(b, internetShortcut)["URL"])
 	}
 	entry := iniKeys(b, desktopEntry)
-	if entry["TYPE"] != "Link" {
+	if entry["Type"] != "Link" {
 		return openText(r, size)
 	}
-	return linkDocument(entry["NAME"], entry["URL"])
+	names := map[string]string{}
+	for k, v := range entry {
+		if locale, ok := strings.CutPrefix(k, "Name["); ok && strings.HasSuffix(locale, "]") {
+			names[strings.TrimSuffix(locale, "]")] = v
+		}
+	}
+	return linkDocument(o.Words.Localized(entry["Name"], names), entry["URL"])
 }
 
 // linkDocument is a link file's page: its name, where it has one, over
