@@ -1398,6 +1398,9 @@ func (a *Application) routeKey(keycode uint32, mods wlsession.Mods) {
 // application-wide one. The hook chain must hang off the FOCUSED
 // window - consulting only the app-level hook silently dropped every
 // Config.OnKey a client passed to Run, so Escape-to-close never fired.
+// A press that moved the focus on its own - an activation handing the
+// keyboard to the field it opened - ends the held key's repeat
+// (settlePress).
 func (a *Application) deliverKey(tr keyTranslator, keycode uint32, mods wlsession.Mods) {
 	for _, w := range a.windows {
 		w.input.flushMotion()
@@ -1410,6 +1413,8 @@ func (a *Application) deliverKey(tr keyTranslator, keycode uint32, mods wlsessio
 		return
 	}
 	if op := a.keyPopover(); op != nil {
+		settle := a.settlePress(op.router)
+		defer settle()
 		a.deliverPopoverKey(tr, op, keycode, mods)
 		return
 	}
@@ -1438,7 +1443,26 @@ func (a *Application) deliverKey(tr keyTranslator, keycode uint32, mods wlsessio
 	if captureKey(tr, target.cfg.keyCapture, keycode, mods) {
 		return
 	}
+	settle := a.settlePress(target.router)
+	defer settle()
 	routeKey(tr, target.router, keycode, mods, a.keyClip, a.accels, extra)
+}
+
+// settlePress reports the check to run after a press is routed through
+// router: a press that moved the focus without traversal moved it into
+// a widget of its own doing - a field whose activation handed it the
+// keyboard - and its repeat does not carry in there. The key must come
+// up and be pressed again, so a held Enter activates a login form's
+// username once instead of submitting the password its activation
+// focused (#830). Tab moves the focus by the app's own binding and
+// keeps repeating, so a held Tab still walks the fields.
+func (a *Application) settlePress(router *widget.Router) func() {
+	moves, steps := router.FocusMark()
+	return func() {
+		if m, s := router.FocusMark(); m != moves && s == steps {
+			a.rep.stop()
+		}
+	}
 }
 
 // recordKey hands a press to the focused widget of router while it

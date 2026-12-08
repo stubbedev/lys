@@ -114,6 +114,38 @@ func TestFocusChangedHook(t *testing.T) {
 	}
 }
 
+// The focus marks tell a caller's own traversal from the focus a
+// widget's action moved: SetFocus marks a move, Tab marks a move and
+// a step, and a focus that stays put marks nothing.
+func TestFocusMark(t *testing.T) {
+	a := newFocusTarget()
+	b := newFocusTarget()
+	root := NewBox(Column, 4, 0)
+	root.Append(a, false)
+	root.Append(b, false)
+	r := &Router{Root: root}
+	mark := func(t *testing.T, wantMoves, wantSteps uint64) {
+		t.Helper()
+		if moves, steps := r.FocusMark(); moves != wantMoves || steps != wantSteps {
+			t.Errorf("marks = %d moves, %d steps, want %d and %d", moves, steps, wantMoves, wantSteps)
+		}
+	}
+
+	mark(t, 0, 0)
+	r.SetFocus(a)
+	mark(t, 1, 0)
+	r.SetFocus(a)
+	mark(t, 1, 0)
+	r.FocusNext()
+	mark(t, 2, 1)
+	r.SetFocus(b)
+	mark(t, 2, 1)
+	r.FocusPrev()
+	mark(t, 3, 2)
+	r.SetFocus(nil)
+	mark(t, 4, 2)
+}
+
 func equalBools(a, b []bool) bool {
 	if len(a) != len(b) {
 		return false

@@ -571,6 +571,9 @@ type Router struct {
 	Root Widget
 
 	hover, pressed, focus Widget
+	// marks counts the focus moves this router made: every one, and
+	// the Tab traversals among them (FocusMark).
+	marks struct{ moves, steps uint64 }
 	// chained is the widget whose ancestry holds :hover: the hovered
 	// widget, or over the surface's empty space the root.
 	chained  Widget
@@ -725,7 +728,7 @@ func (r *Router) Press(button uint32, p Point, mods Mods) {
 	}
 	if n := nodeOf(hit); n == nil || !n.noFocusOnClick() {
 		setFocusStyle(r.focus, hit, false)
-		r.focus = hit
+		r.focusLanded(hit, false)
 	}
 	r.pressed, r.pressAt, r.intercepted = hit, p, false
 	r.dragging = hit != nil
@@ -935,7 +938,7 @@ func (r *Router) Forget(w Widget) {
 			visible = n.focusVisible
 		}
 		setFocusStyle(r.focus, nil, false)
-		r.focus = r.focusAfter(w)
+		r.focusLanded(r.focusAfter(w), false)
 		setFocusStyle(nil, r.focus, visible)
 	}
 	if inSubtree(r.dragTarget, w) {
@@ -1269,7 +1272,7 @@ func (r *Router) SetFocusLike(w, from Widget) error {
 func (r *Router) setFocus(w Widget, visible bool) error {
 	if w == nil {
 		setFocusStyle(r.focus, nil, false)
-		r.focus = nil
+		r.focusLanded(nil, false)
 		return nil
 	}
 	if !isFocusable(w) {
@@ -1279,9 +1282,32 @@ func (r *Router) setFocus(w Widget, visible bool) error {
 		return fmt.Errorf("widget: focus %T: %w", w, ErrNotInTree)
 	}
 	setFocusStyle(r.focus, w, visible)
-	r.focus = w
+	r.focusLanded(w, false)
 	return nil
 }
+
+// focusLanded makes w the focused widget and marks the move, a step
+// when Tab traversal made it: the router is the one writer of r.focus,
+// so the marks stay in step with the focus by construction, and a
+// caller can tell the traversal it made itself from the focus a
+// widget's action moved on its own (FocusMark).
+func (r *Router) focusLanded(w Widget, step bool) {
+	if w != r.focus {
+		r.marks.moves++
+		if step {
+			r.marks.steps++
+		}
+	}
+	r.focus = w
+}
+
+// FocusMark reports how far this router's focus has moved: moves
+// counts the focus changes, steps those Tab traversal (FocusNext,
+// FocusPrev) made. Read before and after dispatching one key, the two
+// tell the caller's own traversal from a focus the key's action
+// moved, such as an activation that hands the keyboard to the widget
+// it opened.
+func (r *Router) FocusMark() (moves, steps uint64) { return r.marks.moves, r.marks.steps }
 
 // inTree reports whether w is root or sits below it in paint order.
 func inTree(root, w Widget) bool {
@@ -1313,7 +1339,7 @@ func (r *Router) focusStep(dir int) {
 		return
 	}
 	setFocusStyle(r.focus, next, true)
-	r.focus = next
+	r.focusLanded(next, true)
 	// Keyboard focus scrolls into view (GtkViewport scroll-to-focus).
 	RevealRect(r.focus, boundsOf(r.focus))
 }
@@ -1471,7 +1497,7 @@ func (r *Router) dropUnfocusable() {
 	}
 	next := r.focusAfter(r.focus)
 	setFocusStyle(r.focus, next, true)
-	r.focus = next
+	r.focusLanded(next, false)
 }
 
 // focusAfter returns the first focusable widget after skip
