@@ -1,8 +1,10 @@
 package preview
 
 import (
+	"errors"
 	"image"
 	"image/color"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -679,6 +681,62 @@ func TestAMessageShowsItsPage(t *testing.T) {
 	note := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "note.txt"), []byte("Notes: buy milk\nFrom: me\n\nHi\n")))
 	if note.v.Renderer() != Text {
 		t.Errorf("a note shows as %v, want its text", note.v.Renderer())
+	}
+}
+
+// A message's attachment opens in its place, followed from its link:
+// shown as its file is, under its name, with no Open button, as it
+// lives in a private directory of its own. Escape goes back to the
+// message and removes the directory; so does the host showing another
+// file.
+func TestAMessagesAttachmentOpensInItsPlace(t *testing.T) {
+	dir := t.TempDir()
+	eml := writeFile(t, filepath.Join(dir, "notes.eml"), mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes")))
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], eml, func(c *Config) { c.Open = func(string) {} })
+	follow := func() string {
+		t.Helper()
+		first, ok := f.v.pages.read[0]
+		if !ok {
+			t.Fatal("the message drew without its links")
+		}
+		for _, l := range first.links {
+			if l.Attachment != "" {
+				if label := f.v.pages.linkLabel(l); label != "notes.txt" {
+					t.Errorf("the attachment's link says %q, want notes.txt", label)
+				}
+				f.v.pages.follow(l)
+				f.settle(t)
+				return filepath.Dir(f.v.Path())
+			}
+		}
+		t.Fatalf("the message links %+v, want its attachment", first.links)
+		return ""
+	}
+	at := follow()
+	if f.v.Renderer() != Text || f.v.Name() != "notes.txt" || filepath.Base(f.v.Path()) != "notes.txt" {
+		t.Fatalf("the attachment shows as %v named %q at %s, want notes.txt's text", f.v.Renderer(), f.v.Name(), f.v.Path())
+	}
+	if data, err := os.ReadFile(f.v.Path()); err != nil || string(data) != "Attached notes" {
+		t.Errorf("the attachment's file holds %q, %v", data, err)
+	}
+	if f.v.open.Visible() {
+		t.Error("an attachment shows the Open button")
+	}
+	if !f.v.Key(xkb.KeyEscape) {
+		t.Fatal("Escape did nothing on the attachment")
+	}
+	f.settle(t)
+	if f.v.Renderer() != Document || f.v.Path() != eml || !f.v.open.Visible() {
+		t.Errorf("after Escape the view shows %v of %s, want the message", f.v.Renderer(), f.v.Path())
+	}
+	if _, err := os.Stat(at); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the attachment's directory %s is still there: %v", at, err)
+	}
+	at = follow()
+	f.v.Show(writeFile(t, filepath.Join(dir, "other.txt"), []byte("other")))
+	f.settle(t)
+	if _, err := os.Stat(at); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the attachment's directory %s outlived another file shown: %v", at, err)
 	}
 }
 

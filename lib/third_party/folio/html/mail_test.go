@@ -7,10 +7,12 @@ import (
 	"image/color"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 )
@@ -100,6 +102,63 @@ func TestAMessageReadsAsItsPage(t *testing.T) {
 	}
 	if blue == 0 {
 		t.Error("the heading draws in no blue, want its style element's colour")
+	}
+}
+
+// A message's attachment is a link to the file it carries, which the
+// document hands over by that link's path, named as the message names
+// it; a part of the message that is no attachment, such as its page or a
+// picture it names, is not handed over.
+func TestAMessagesAttachmentIsALinkToIt(t *testing.T) {
+	d, err := Load(mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	p, err := d.Page(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var to string
+	for _, l := range p.Links() {
+		if l.URI == "" && l.Path != "" {
+			to = l.Path
+		}
+	}
+	if path.Base(to) != "notes.txt" || !d.Attached(to) {
+		t.Fatalf("the page links %+v, want one to notes.txt", p.Links())
+	}
+	if data, err := d.Attachment(to); err != nil || string(data) != "Attached notes" {
+		t.Errorf("the attachment holds %q, %v, want its notes", data, err)
+	}
+	for _, other := range []string{htmlPath, "mail/9/notes.txt", ""} {
+		if _, err := d.Attachment(other); !errors.Is(err, ErrNotFound) || d.Attached(other) {
+			t.Errorf("%q is handed over as an attachment: %v", other, err)
+		}
+	}
+}
+
+// An attachment's name becomes a file's: its separators, control
+// characters and the characters that end a link's path replaced, a name
+// of dots alone or none named "attachment", a long one cut to the bound
+// with its extension kept.
+func TestAnAttachmentsNameIsAFilesName(t *testing.T) {
+	long := strings.Repeat("é", maxFileName) + ".pdf"
+	for name, want := range map[string]string{
+		"notes.txt":         "notes.txt",
+		"../../etc/passwd":  ".._.._etc_passwd",
+		`a\b#c?d` + "\x01e": "a_b_c_d_e",
+		"..":                "attachment",
+		"  ":                "attachment",
+		"bad\xffbyte.txt":   "bad_byte.txt",
+	} {
+		if got := fileName(name); got != want {
+			t.Errorf("fileName(%q) = %q, want %q", name, got, want)
+		}
+	}
+	got := fileName(long)
+	if len(got) > maxFileName || !strings.HasSuffix(got, ".pdf") || !utf8.ValidString(got) {
+		t.Errorf("fileName of %d bytes = %d bytes %q, want at most %d ending .pdf", len(long), len(got), got, maxFileName)
 	}
 }
 

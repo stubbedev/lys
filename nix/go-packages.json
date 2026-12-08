@@ -375,6 +375,7 @@
       "math",
       "os",
       "os/exec",
+      "path",
       "path/filepath",
       "runtime/debug",
       "slices",
@@ -6242,7 +6243,8 @@
     "testImports": [
       "lib/iwa/iwatest",
       "lib/metafile/metafiletest",
-      "lib/third_party/folio/doc/epstest"
+      "lib/third_party/folio/doc/epstest",
+      "lib/third_party/folio/html/mailtest"
     ],
     "testExternal": [
       "testing"
@@ -13957,6 +13959,7 @@
       "lib/capture",
       "lib/gputest",
       "lib/testhome",
+      "lib/third_party/folio/html/mailtest",
       "lib/vinput",
       "lib/waittest",
       "shell/shell/filebrowser/browsertest"

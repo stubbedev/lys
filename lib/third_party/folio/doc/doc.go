@@ -38,6 +38,9 @@ import (
 // ErrUnsupported is a file none of the three packages reads.
 var ErrUnsupported = errors.New("doc: unsupported document")
 
+// ErrNoAttachment is a path that names no file a document carries.
+var ErrNoAttachment = errors.New("doc: no such attachment")
+
 // Kind is what a file turned out to be.
 type Kind int
 
@@ -77,8 +80,12 @@ type Link struct {
 	// URI is where a link out of the document points, and "" for one inside it.
 	URI string
 	// Page is the page a link inside the document leads to, counting from
-	// zero, and -1 for one out of it or one that leads nowhere.
+	// zero, and -1 for one out of it, to an attachment, or one that leads
+	// nowhere.
 	Page int
+	// Attachment is the path of the file the document carries a link
+	// leads to (Document.Attachment), and "" for any other link.
+	Attachment string
 }
 
 // Outline is one entry of a document's table of contents.
@@ -109,6 +116,10 @@ type Document interface {
 	// Outline is the table of contents as the tree it is. A book that carries
 	// none gets one built from its headings, and a drawing has none.
 	Outline() []Outline
+	// Attachment is the file the document carries at path, which a link
+	// to it names (Link.Attachment); ErrNoAttachment for a path that names
+	// none.
+	Attachment(path string) ([]byte, error)
 	// Close releases the document. It must not be called while a page renders.
 	Close() error
 }

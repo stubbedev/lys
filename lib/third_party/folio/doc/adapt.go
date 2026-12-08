@@ -2,6 +2,7 @@ package doc
 
 import (
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/html"
@@ -40,6 +41,13 @@ func (d pdfDoc) Metadata() Metadata {
 }
 
 func (d pdfDoc) Outline() []Outline { return pdfOutline(d.d.Outline()) }
+
+func (d pdfDoc) Attachment(path string) ([]byte, error) { return noAttachment(path) }
+
+// noAttachment is the answer of a document that carries no files.
+func noAttachment(path string) ([]byte, error) {
+	return nil, fmt.Errorf("%w: %s", ErrNoAttachment, path)
+}
 
 func pdfOutline(src []pdf.Outline) []Outline {
 	if len(src) == 0 {
@@ -87,6 +95,14 @@ func (d bookDoc) Metadata() Metadata {
 
 func (d bookDoc) Outline() []Outline { return bookOutline(d.d, d.d.Outline()) }
 
+func (d bookDoc) Attachment(path string) ([]byte, error) {
+	b, err := d.d.Attachment(path)
+	if errors.Is(err, html.ErrNotFound) {
+		return nil, fmt.Errorf("%w: %w", ErrNoAttachment, err)
+	}
+	return b, err
+}
+
 func bookOutline(d *html.Document, src []html.Outline) []Outline {
 	if len(src) == 0 {
 		return nil
@@ -116,7 +132,11 @@ func (p bookPage) Links() []Link {
 	out := make([]Link, len(src))
 	for i, l := range src {
 		out[i] = Link{Rect: l.Rect, URI: l.URI, Page: -1}
-		if l.URI == "" && l.Path != "" {
+		switch {
+		case l.URI != "" || l.Path == "":
+		case p.doc.Attached(l.Path):
+			out[i].Attachment = l.Path
+		default:
 			out[i].Page = p.doc.PageOf(l.Path, l.Fragment)
 		}
 	}
@@ -135,6 +155,8 @@ func (d svgDoc) Close() error       { return closeBoth(d.d.Close(), d.c) }
 func (d svgDoc) Metadata() Metadata { return Metadata{Title: d.d.Metadata().Title} }
 
 func (d svgDoc) Outline() []Outline { return nil }
+
+func (d svgDoc) Attachment(path string) ([]byte, error) { return noAttachment(path) }
 
 func (d svgDoc) Page(i int) (Page, error) {
 	p, err := d.d.Page(i)

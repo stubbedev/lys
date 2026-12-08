@@ -47,19 +47,21 @@ type pageRead struct {
 // let go once it scrolls far away, one page drawing at a time. A page
 // drawn has its text and links read with it: a drag over it selects
 // its text, which the window copies as any selection, a click on a
-// link follows it (to its page, or out of the document through
-// openURI), and a search finds and marks words on every page.
+// link follows it (to its page, out of the document through openURI,
+// or to a file it carries through openAttachment), and a search finds
+// and marks words on every page.
 type pages struct {
-	invoke, spawn func(func())
-	openURI       func(uri string)
-	root          *widget.Overlay
-	scroll        *widget.Scroll
-	column        *widget.Box
-	slots         []*pageSlot
-	doc           document
-	find          *finder
-	sheets        *sheetTabs
-	strip         *slideStrip
+	invoke, spawn  func(func())
+	openURI        func(uri string)
+	openAttachment func(client *dochelper.Client, path string)
+	root           *widget.Overlay
+	scroll         *widget.Scroll
+	column         *widget.Box
+	slots          []*pageSlot
+	doc            document
+	find           *finder
+	sheets         *sheetTabs
+	strip          *slideStrip
 	// indicator says which page of how many the viewport's middle shows,
 	// for a document of more than one page that is no workbook or
 	// presentation.
@@ -93,8 +95,8 @@ type pages struct {
 	pressed   int
 }
 
-func newPages(font render.Font, invoke, spawn func(func()), openURI func(string)) *pages {
-	p := &pages{invoke: invoke, spawn: spawn, openURI: openURI}
+func newPages(font render.Font, invoke, spawn func(func()), openURI func(string), openAttachment func(*dochelper.Client, string)) *pages {
+	p := &pages{invoke: invoke, spawn: spawn, openURI: openURI, openAttachment: openAttachment}
 	p.scroll = widget.NewScroll(nil)
 	p.scroll.AddClass("preview-pages")
 	p.scroll.ShowBars, p.scroll.VerticalOnly = true, true
@@ -312,8 +314,8 @@ func readPageText(client *dochelper.Client, page int) pagetext.Page {
 }
 
 // readPageLinks reads page's links through client, those out of the
-// document only when out, none when they cannot be read, which is
-// logged.
+// document only when out (those to its pages and the files it carries
+// always), none when they cannot be read, which is logged.
 func readPageLinks(client *dochelper.Client, page int, out bool) []dochelper.Link {
 	links, err := client.Links(page)
 	if err != nil {
@@ -324,7 +326,7 @@ func readPageLinks(client *dochelper.Client, page int, out bool) []dochelper.Lin
 	}
 	kept := links[:0]
 	for _, l := range links {
-		if l.Page >= 0 {
+		if l.URI == "" {
 			kept = append(kept, l)
 		}
 	}
@@ -450,13 +452,17 @@ func (p *pages) showAt(page int, y float64) {
 	p.scroll.SetOffset(0, at)
 }
 
-// follow goes where l leads: to its page, or out of the document.
+// follow goes where l leads: to its page, to the file the document
+// carries, or out of the document.
 func (p *pages) follow(l dochelper.Link) {
-	if l.Page >= 0 {
+	switch {
+	case l.Page >= 0:
 		p.showAt(l.Page, 0)
-		return
+	case l.Attachment != "":
+		p.openAttachment(p.doc.client, l.Attachment)
+	default:
+		p.openURI(l.URI)
 	}
-	p.openURI(l.URI)
 }
 
 // press starts a gesture on page at the logical point at, the page
@@ -522,8 +528,16 @@ func (p *pages) marks(page int) pagetext.Marks {
 	return m
 }
 
-// linkLabel is what a link says it leads to: its URI, or the page.
+// linkLabel is what a link says it leads to: its URI, the file the
+// document carries, or the page.
 func (p *pages) linkLabel(l dochelper.Link) string {
+	if l.Attachment != "" {
+		name, err := dochelper.AttachmentName(l.Attachment)
+		if err != nil {
+			return l.Attachment
+		}
+		return name
+	}
 	if l.Page < 0 {
 		return l.URI
 	}

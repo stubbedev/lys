@@ -191,6 +191,8 @@ type Document struct {
 	types     map[string]string
 	sheetMu   sync.Mutex
 	sheets    map[string]*Stylesheet
+	// attached are the paths of the files the document carries.
+	attached map[string]bool
 	// filepos are the byte offsets of each part a MOBI names places by.
 	filepos map[string][]int
 	// chmHome is the page a CHM opens at.

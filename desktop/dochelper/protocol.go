@@ -10,7 +10,10 @@ import (
 	"image"
 	"io"
 	"math"
+	"path"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -20,8 +23,8 @@ import (
 // counting what follows), a kind byte and the kind's body. A request is
 // answered by a frame of its own kind or by kindFailed. Bodies are JSON
 // but for a rendered tile's (its width, height and note length as
-// big-endian uint32s, the note, then its RGBA rows) and a failure's
-// (its exit status, then its message).
+// big-endian uint32s, the note, then its RGBA rows), an attachment's
+// (its bytes) and a failure's (its exit status, then its message).
 type kind uint8
 
 const (
@@ -29,6 +32,7 @@ const (
 	kindRender
 	kindText
 	kindLinks
+	kindAttachment
 	kindClose
 	kindFailed
 )
@@ -43,6 +47,8 @@ func (k kind) String() string {
 		return "text"
 	case kindLinks:
 		return "links"
+	case kindAttachment:
+		return "attachment"
 	case kindClose:
 		return "close"
 	case kindFailed:
@@ -60,6 +66,10 @@ const (
 	maxNote     = 4 << 10
 	maxFrame    = 1 + tileHeader + maxNote + 4*MaxSize*MaxSize
 )
+
+// MaxAttachment is the most bytes of an attachment the helper hands
+// over, as much as a frame holds.
+const MaxAttachment = maxFrame - 1
 
 // The limits a document's description is held to: its pages, a page's
 // side in points, how deep and how long its outline runs, and the
@@ -241,23 +251,54 @@ func (t Text) validate() error {
 }
 
 // Link is an area of a page that leads somewhere: to Page (from zero)
-// of the document, -1 for one leading out of it to URI.
+// of the document, or, Page -1, out of it to URI or to the file the
+// document carries at Attachment (Client.Attachment), the one of them
+// not "".
 type Link struct {
-	Box  Box
-	Page int
-	URI  string
+	Box        Box
+	Page       int
+	URI        string
+	Attachment string `json:",omitempty"`
 }
 
 func validateLinks(links []Link, pages int) error {
 	for _, l := range links {
-		if !l.Box.finite() || l.Page < -1 || l.Page >= pages || (l.Page == -1) == (l.URI == "") {
+		targets := 0
+		for _, set := range []bool{l.Page != -1, l.URI != "", l.Attachment != ""} {
+			if set {
+				targets++
+			}
+		}
+		if !l.Box.finite() || l.Page < -1 || l.Page >= pages || targets != 1 {
 			return fmt.Errorf("%w: link %+v of a %d page document", errProtocol, l, pages)
+		}
+		if l.Attachment != "" {
+			if _, err := AttachmentName(l.Attachment); err != nil {
+				return fmt.Errorf("%w: link %+v: %w", errProtocol, l, err)
+			}
 		}
 	}
 	return nil
 }
 
+// maxAttachmentPath bounds the bytes of an attachment's path.
+const maxAttachmentPath = 1 << 10
+
+// AttachmentName is the file name of the attachment at path, the last
+// element of a clean relative path of slash-separated names: what a
+// file of it is called. A path that is not one, or that is longer than
+// maxAttachmentPath bytes, is refused.
+func AttachmentName(attachment string) (string, error) {
+	if len(attachment) > maxAttachmentPath || !utf8.ValidString(attachment) || path.Clean(attachment) != attachment ||
+		attachment == "." || !filepath.IsLocal(attachment) || strings.ContainsAny(attachment, "\\\x00") {
+		return "", fmt.Errorf("%s: %q is no attachment's path", Program, attachment)
+	}
+	return path.Base(attachment), nil
+}
+
 type openRequest struct{ Path string }
+
+type attachmentRequest struct{ Path string }
 
 type pageRequest struct{ Page int }
 

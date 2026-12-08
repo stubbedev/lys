@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
@@ -249,5 +250,50 @@ func TestQuicklookFindsInADocument(t *testing.T) {
 	w.key(xkb.KeyEscape, 0)
 	if h.q.Shown() || h.closed != 1 {
 		t.Error("Escape with no search open left Quick Look open")
+	}
+}
+
+// A click on a message's attachment in Quick Look shows the attachment
+// in its place, the window titled with its name; Escape goes back to
+// the message, titled with its name again, and only a second Escape
+// closes Quick Look.
+func TestQuicklookOpensAMessagesAttachment(t *testing.T) {
+	h := documentHarness(t)
+	eml := h.write("notes.eml", mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes")))
+	w := h.open(eml)
+	d := drawn(t, w, treetest.DrawRaster)
+	h.settle(d)
+	c := dochelper.NewClient(dochelper.Starter(dochelpertest.Installed(t), dochelper.Serving{Memory: dochelper.ReadingMemory}), eml, dochelper.RequestTimeout)
+	defer c.Close()
+	info, err := c.Info()
+	if err != nil {
+		t.Fatal(err)
+	}
+	links, err := c.Links(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(links, func(l dochelper.Link) bool { return l.Attachment != "" })
+	if i < 0 {
+		t.Fatalf("the message links %+v, want its attachment", links)
+	}
+	slot := treetest.WithClass(w.cfg.Root, "preview-page")[0].(widget.Boundser)
+	b, box, size := slot.Bounds(), links[i].Box, info.Sizes[0]
+	at := widget.Point{X: b.X + int((box.X0+box.X1)/2*float64(b.W)/size.W), Y: b.Y + int((box.Y0+box.Y1)/2*float64(b.H)/size.H)}
+	w.router.Move(at)
+	w.router.Press(widget.BTNLeft, at, 0)
+	w.router.Release(widget.BTNLeft, at)
+	h.settle(d)
+	if v := h.q.View(); v.Renderer() != preview.Text || w.title != "notes.txt" {
+		t.Fatalf("the attachment shows as %v in a window titled %q, want notes.txt's text", v.Renderer(), w.title)
+	}
+	w.key(xkb.KeyEscape, 0)
+	h.settle(d)
+	if !h.q.Shown() || h.q.View().Path() != eml || w.title != "notes.eml" {
+		t.Fatalf("Escape on the attachment left Quick Look shown %v on %s titled %q, want the message", h.q.Shown(), h.q.View().Path(), w.title)
+	}
+	w.key(xkb.KeyEscape, 0)
+	if h.q.Shown() {
+		t.Error("Escape on the message left Quick Look open")
 	}
 }

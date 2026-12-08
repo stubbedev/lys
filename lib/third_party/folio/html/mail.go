@@ -12,11 +12,13 @@ import (
 	"mime/quotedprintable"
 	"net/mail"
 	"net/textproto"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -110,10 +112,11 @@ type mailPiece struct {
 	path, cid string
 }
 
-// mailFile is an attachment: its name and its size.
+// mailFile is an attachment: its name, its size, and the path it is
+// served at.
 type mailFile struct {
-	name string
-	size int
+	name, path string
+	size       int
 }
 
 // mailServed is a part a message's page names: its media type and bytes.
@@ -141,10 +144,10 @@ type mailPart struct {
 // Subject, Date) decoded over its body, the HTML body chosen over the
 // plain one where it has both, its pictures named by Content-ID served
 // from the message, the pictures it carries otherwise drawn after it, and
-// a list of its attachments. Nothing is fetched: a picture it names on
-// the network does not draw. A part damaged in its transfer encoding
-// shows what of it decodes, and a message cut short the parts before the
-// cut. Its date shows in zone.
+// a list of its attachments, each a link to it (Attachment). Nothing is
+// fetched: a picture it names on the network does not draw. A part
+// damaged in its transfer encoding shows what of it decodes, and a
+// message cut short the parts before the cut. Its date shows in zone.
 func openMail(r io.ReaderAt, size int64, zone *time.Location) (*Document, error) {
 	b, err := readAll(r, size)
 	if err != nil {
@@ -167,7 +170,10 @@ func openMail(r io.ReaderAt, size int64, zone *time.Location) (*Document, error)
 		return nil, fmt.Errorf("%w: laying out the message: %w", ErrInvalid, err)
 	}
 	item := Item{Path: htmlPath, Type: "text/html", Linear: true}
-	d := &Document{kind: KindMail, spine: []Item{item}, manifest: []Item{item}}
+	d := &Document{kind: KindMail, spine: []Item{item}, manifest: []Item{item}, attached: map[string]bool{}}
+	for _, f := range m.files {
+		d.attached[f.path] = true
+	}
 	for _, p := range slices.Sorted(maps.Keys(m.served)) {
 		d.manifest = append(d.manifest, Item{Path: p, Type: m.served[p].mime})
 	}
@@ -205,8 +211,7 @@ func (m *mailReader) walk(h textproto.MIMEHeader, body []byte, depth int, shows 
 	}
 	cid := contentID(h.Get("Content-ID"))
 	if cid != "" {
-		p := mailDir + strconv.Itoa(len(m.served)+1) + extensionOf(media)
-		m.served[p], m.cids["cid:"+cid] = mailServed{mime: media, data: data}, p
+		m.cids["cid:"+cid] = m.serve(media, data, "")
 	}
 	if !shows {
 		return nil
@@ -226,25 +231,72 @@ func (m *mailReader) walk(h textproto.MIMEHeader, body []byte, depth int, shows 
 	case strings.HasPrefix(media, "image/") && extensionOf(media) != "" && !attached:
 		p := m.cids["cid:"+cid]
 		if p == "" {
-			p = mailDir + strconv.Itoa(len(m.served)+1) + extensionOf(media)
-			m.served[p] = mailServed{mime: media, data: data}
+			p = m.serve(media, data, "")
 		}
 		m.pieces = append(m.pieces, mailPiece{kind: mailPicture, path: p, cid: cid})
 		if name != "" {
-			m.files = append(m.files, mailFile{name: name, size: len(data)})
+			m.attach(media, data, name)
 		}
 	default:
 		if name == "" && media == "message/rfc822" {
+			name = "message.eml"
 			if inner, err := mail.ReadMessage(bytes.NewReader(data)); err == nil {
-				name = decodedField(inner.Header.Get("Subject")) + ".eml"
+				name = cmp.Or(decodedField(inner.Header.Get("Subject")), "message") + ".eml"
 			}
 		}
-		if name == "" {
-			name = media
-		}
-		m.files = append(m.files, mailFile{name: name, size: len(data)})
+		m.attach(media, data, cmp.Or(name, "attachment"+extensionOf(media)))
 	}
 	return nil
+}
+
+// serve serves a part's data at a path of its own, by its number and
+// the extension of its type, or under name in a directory of its
+// number.
+func (m *mailReader) serve(media string, data []byte, name string) string {
+	p := mailDir + strconv.Itoa(len(m.served)+1)
+	if name == "" {
+		p += extensionOf(media)
+	} else {
+		p += "/" + fileName(name)
+	}
+	m.served[p] = mailServed{mime: media, data: data}
+	return p
+}
+
+// attach lists a part as an attachment, served under its name.
+func (m *mailReader) attach(media string, data []byte, name string) {
+	m.files = append(m.files, mailFile{name: name, path: m.serve(media, data, name), size: len(data)})
+}
+
+// maxFileName bounds the bytes of an attachment's file name.
+const maxFileName = 200
+
+// fileName is an attachment's name made one a file can have and a link
+// can name: no separators, control characters, or the characters that
+// end a link's path; neither empty, "." nor ".."; at most maxFileName
+// bytes, its extension kept.
+func fileName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if r < ' ' || r == 0x7f || strings.ContainsRune(`/\#?`, r) || r == utf8.RuneError {
+			return '_'
+		}
+		return r
+	}, strings.TrimSpace(name))
+	if strings.Trim(name, ".") == "" {
+		name = "attachment"
+	}
+	if len(name) > maxFileName {
+		ext := path.Ext(name)
+		if len(ext) > maxFileName/4 {
+			ext = ""
+		}
+		cut := maxFileName - len(ext)
+		for cut > 0 && !utf8.RuneStart(name[cut]) {
+			cut--
+		}
+		name = name[:cut] + ext
+	}
+	return name
 }
 
 // multipart reads a multipart body: of alternatives the one that shows
@@ -444,7 +496,7 @@ func (m *mailReader) page(h mail.Header, zone *time.Location) ([]byte, error) {
 	if len(m.files) > 0 {
 		b.WriteString(`<div style="` + mailBox + `;border-top:1px solid #c8c8c8;padding-top:8px;margin-top:12px">`)
 		for _, f := range m.files {
-			b.WriteString("<div>" + xhtml.EscapeString(f.name) + " (" + byteSize(f.size) + ")</div>")
+			b.WriteString(`<div><a href="` + xhtml.EscapeString(f.path) + `">` + xhtml.EscapeString(f.name) + "</a> (" + byteSize(f.size) + ")</div>")
 		}
 		b.WriteString("</div>")
 	}
@@ -549,4 +601,17 @@ func byteSize(n int) string {
 		return strconv.Itoa((n+500)/1000) + " KB"
 	}
 	return strconv.FormatFloat(float64(float64(n)/1e6), 'f', 1, 64) + " MB"
+}
+
+// Attached reports whether path names a file the document carries, an
+// attachment of a message, which a link to it leads to (Attachment).
+func (d *Document) Attached(path string) bool { return d.attached[path] }
+
+// Attachment is the file the document carries at path, an attachment
+// of a message; ErrNotFound for a path that names none.
+func (d *Document) Attachment(path string) ([]byte, error) {
+	if !d.attached[path] {
+		return nil, fmt.Errorf("%w: no attachment at %s", ErrNotFound, path)
+	}
+	return d.Read(path)
 }

@@ -220,6 +220,20 @@ func (c *Client) Links(page int) ([]Link, error) {
 	return links, err
 }
 
+// Attachment is the file the document carries at path, which a Link
+// names, of at most MaxAttachment bytes.
+func (c *Client) Attachment(path string) ([]byte, error) {
+	if _, err := AttachmentName(path); err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.ensure(); err != nil {
+		return nil, err
+	}
+	return c.request(kindAttachment, attachmentRequest{Path: path})
+}
+
 // pageRequest asks about page with a request of kind k, decoding the
 // reply into v and checking it with validate.
 func (c *Client) pageRequest(k kind, page int, v any, validate func() error) error {

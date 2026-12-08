@@ -62,6 +62,34 @@ func Sample(pic []byte) []byte {
 	return []byte(strings.Join(lines, "\r\n"))
 }
 
+// Attaching is a message from Bea, "Notes" its subject, whose plain body
+// reads "See the attachment." and which carries data, of type media,
+// as an attachment named name.
+func Attaching(name, media string, data []byte) []byte {
+	lines := []string{
+		"Message-ID: <2@example.com>",
+		"From: Bea <bea@example.com>",
+		"Subject: Notes",
+		"Date: Tue, 3 Mar 2026 10:00:00 +0000",
+		"MIME-Version: 1.0",
+		`Content-Type: multipart/mixed; boundary="mixed"`,
+		"",
+		"--mixed",
+		"Content-Type: text/plain; charset=utf-8",
+		"",
+		"See the attachment.",
+		"--mixed",
+		"Content-Type: " + media,
+		`Content-Disposition: attachment; filename="` + name + `"`,
+		"Content-Transfer-Encoding: base64",
+		"",
+		wrapped(base64.StdEncoding.EncodeToString(data)),
+		"--mixed--",
+		"",
+	}
+	return []byte(strings.Join(lines, "\r\n"))
+}
+
 // wrapped is base64 in lines of 76 characters.
 func wrapped(s string) string {
 	var lines []string

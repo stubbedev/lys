@@ -739,3 +739,12 @@ its attachments listed with their sizes. Its date shows in the time zone
 show UTC). Nothing is fetched. Parts are bounded in number and depth; a
 part damaged in its encoding shows what of it decodes, a cut message the
 parts before the cut.
+
+### Attachments
+
+`html/mail.go`, `doc/doc.go`, `doc/adapt.go`: a message's attachments
+are served under their names (made file names: no separators, control
+characters, `#` or `?`, bounded) and listed as links to them.
+`html.Document.Attached` and `Attachment`, and `doc.Document.Attachment`
+with `Link.Attachment`, hand a carried file over by such a link's path;
+a PDF and a drawing carry none (`doc.ErrNoAttachment`).

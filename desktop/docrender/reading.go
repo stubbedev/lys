@@ -173,9 +173,9 @@ func (d *Document) Text(i int) (_ dochelper.Text, err error) {
 	return text, nil
 }
 
-// Links are where page i leads: to a page of the document or out of it
-// to a URI; a link leading nowhere, or covering no area a box can say,
-// is left out.
+// Links are where page i leads: to a page of the document, out of it
+// to a URI, or to a file it carries; a link leading nowhere, or
+// covering no area a box can say, is left out.
 func (d *Document) Links(i int) (_ []dochelper.Link, err error) {
 	what := fmt.Sprintf("reading the links of page %d of %s", i+1, d.path)
 	defer recovered(&err, what)
@@ -192,11 +192,25 @@ func (d *Document) Links(i int) (_ []dochelper.Link, err error) {
 		case !ok:
 		case l.URI != "":
 			links = append(links, dochelper.Link{Box: bx, Page: -1, URI: l.URI})
+		case l.Attachment != "":
+			links = append(links, dochelper.Link{Box: bx, Page: -1, Attachment: l.Attachment})
 		case l.Page >= 0 && l.Page < n:
 			links = append(links, dochelper.Link{Box: bx, Page: l.Page})
 		}
 	}
 	return links, nil
+}
+
+// Attachment is the file the document carries at path, which a link of
+// it names.
+func (d *Document) Attachment(path string) (_ []byte, err error) {
+	what := "reading the attachment " + path + " of " + d.path
+	defer recovered(&err, what)
+	b, err := d.d.Attachment(path)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	return b, nil
 }
 
 // Reader reads one document for a serving helper: the dochelper.Handler
@@ -236,6 +250,9 @@ func (r *Reader) Text(page int) (dochelper.Text, error) { return r.d.Text(page) 
 
 // Links are where a page leads.
 func (r *Reader) Links(page int) ([]dochelper.Link, error) { return r.d.Links(page) }
+
+// Attachment is the file the document carries at path.
+func (r *Reader) Attachment(path string) ([]byte, error) { return r.d.Attachment(path) }
 
 // Close closes the document.
 func (r *Reader) Close() error {

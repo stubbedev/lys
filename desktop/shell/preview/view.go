@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"log"
+	"os"
 	"path/filepath"
 
 	"github.com/stubbedev/lys/lib/exif"
@@ -122,6 +123,16 @@ type View struct {
 	queued   bool
 	stream   *media.Stream
 	unsub    func()
+	// attached are the attachments shown one from another, the last the
+	// one showing, each over what it came from.
+	attached []attachment
+}
+
+// attachment is a file a document carries that the view shows: the
+// path of what it came from, and the file and the private directory it
+// was written to for its showing, gone once it is left.
+type attachment struct {
+	from, dir, file string
 }
 
 // New builds a view showing nothing.
@@ -143,7 +154,7 @@ func New(cfg Config) *View {
 	v.picture.AddClass("preview-picture")
 	v.video = widget.NewVideo(cfg.Font, small, nil)
 	v.video.SetAutoplay(cfg.Autoplay)
-	v.pages = newPages(cfg.Font, cfg.Invoke, cfg.Spawn, cfg.OpenURI)
+	v.pages = newPages(cfg.Font, cfg.Invoke, cfg.Spawn, cfg.OpenURI, v.openAttachment)
 	if cfg.Bare {
 		v.frameBare()
 	} else {
@@ -330,6 +341,7 @@ func (v *View) Show(path string) {
 	if v.memory == nil && path == v.path && v.renderer != Empty {
 		return
 	}
+	v.leaveAttachments()
 	v.load(path, nil, filepath.Base(path))
 }
 
@@ -338,6 +350,7 @@ func (v *View) Show(path string) {
 // picture once a load the loop starts on its next pass lands. It has no
 // file to open. Each call loads m afresh.
 func (v *View) ShowPicture(m Memory) {
+	v.leaveAttachments()
 	v.load("", &m, m.Name)
 }
 
@@ -350,7 +363,7 @@ func (v *View) load(path string, m *Memory, name string) {
 	v.setDetail("")
 	v.showIcon(v.cfg.MIME.FileIcon(v.guessedType()))
 	if v.open != nil {
-		v.open.SetVisible(m == nil)
+		v.open.SetVisible(m == nil && len(v.attached) == 0)
 	}
 	if v.queued {
 		return
@@ -385,6 +398,7 @@ func (v *View) request() Request {
 // Close shows nothing: the load running gives up, and what the file
 // held goes, its video's decoding with it.
 func (v *View) Close() {
+	v.leaveAttachments()
 	v.drop()
 	v.path, v.memory, v.renderer = "", nil, Empty
 	v.name.SetText(v.cfg.Placeholder)
@@ -399,9 +413,11 @@ func (v *View) Close() {
 // Key handles a key pressed without modifiers while the view shows a
 // file: Escape ends a search in a document's pages, while one shows,
 // and every other key types into its field, while it holds the
-// keyboard; Space and Escape close the view when the host handles
-// that, and Page Up and Page Down page the text, document, table or
-// specimen shown. It reports whether it handled the key.
+// keyboard; Escape goes back from an attachment a document carries to
+// the document, while one shows; Space and Escape close the view when
+// the host handles that, and Page Up and Page Down page the text,
+// document, table or specimen shown. It reports whether it handled the
+// key.
 func (v *View) Key(sym xkb.Keysym) bool {
 	if v.renderer == Empty {
 		return false
@@ -410,6 +426,10 @@ func (v *View) Key(sym xkb.Keysym) bool {
 		return true
 	}
 	if v.Typing() {
+		return true
+	}
+	if sym == xkb.KeyEscape && len(v.attached) > 0 {
+		v.back()
 		return true
 	}
 	switch sym {
@@ -833,4 +853,86 @@ func (v *View) discard(c Content) {
 			render.Retire(free)
 		}
 	}
+}
+
+// openAttachment shows the file the document shown carries at path, as
+// client hands it over, in place of the document, which Escape goes
+// back to: written off the loop to a private directory of its own,
+// named as the document names it, and shown as that file is. What
+// cannot be handed over or written is logged, and the document stays;
+// so it does when the view moved on meanwhile.
+func (v *View) openAttachment(client *dochelper.Client, path string) {
+	name, err := dochelper.AttachmentName(path)
+	if err != nil {
+		log.Printf("preview: %v", err)
+		return
+	}
+	from := v.path
+	v.cfg.Spawn(func() {
+		a, err := writeAttachment(client, path, name)
+		v.cfg.Invoke(func() {
+			if err != nil {
+				log.Printf("preview: showing the attachment %s of %s: %v", name, from, err)
+				return
+			}
+			if v.path != from || v.renderer == Empty {
+				v.cfg.Spawn(func() { removeAttachment(a) })
+				return
+			}
+			a.from = from
+			v.attached = append(v.attached, a)
+			v.load(a.file, nil, name)
+		})
+	})
+}
+
+// writeAttachment writes the attachment at path, which client hands
+// over, as name in a private directory of its own.
+func writeAttachment(client *dochelper.Client, path, name string) (attachment, error) {
+	data, err := client.Attachment(path)
+	if err != nil {
+		return attachment{}, err
+	}
+	dir, err := os.MkdirTemp("", "lys-attachment-")
+	if err != nil {
+		return attachment{}, fmt.Errorf("making its directory: %w", err)
+	}
+	a := attachment{dir: dir, file: filepath.Join(dir, name)}
+	if err := os.WriteFile(a.file, data, 0o600); err != nil {
+		removeAttachment(a)
+		return attachment{}, fmt.Errorf("writing it: %w", err)
+	}
+	return a, nil
+}
+
+// removeAttachment removes the directory an attachment was written to,
+// logging what cannot be removed.
+func removeAttachment(a attachment) {
+	if err := os.RemoveAll(a.dir); err != nil {
+		log.Printf("preview: removing the attachment at %s: %v", a.dir, err)
+	}
+}
+
+// back leaves the attachment showing for what it came from, removing
+// its file.
+func (v *View) back() {
+	a := v.attached[len(v.attached)-1]
+	v.attached = v.attached[:len(v.attached)-1]
+	v.load(a.from, nil, filepath.Base(a.from))
+	v.cfg.Spawn(func() { removeAttachment(a) })
+}
+
+// leaveAttachments forgets the attachments shown, removing their files,
+// as the view moves on to something else.
+func (v *View) leaveAttachments() {
+	if len(v.attached) == 0 {
+		return
+	}
+	left := v.attached
+	v.attached = nil
+	v.cfg.Spawn(func() {
+		for _, a := range left {
+			removeAttachment(a)
+		}
+	})
 }

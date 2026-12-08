@@ -6,8 +6,10 @@
 // every item it steps to takes a window of its own shape around the
 // window's centre. Space and Escape close it, the arrows step through
 // its host's items, Ctrl+F finds in a document's pages, whose links
-// open out of it through its host, and its title strip drags it. The file browser, the
-// launcher, the notifications and the screenshot thumbnail show it.
+// open out of it through its host, or open a file the document carries
+// in its place, which Escape goes back from, and its title strip drags
+// it. The file browser, the launcher, the notifications and the
+// screenshot thumbnail show it.
 package quicklook
 
 import (
@@ -270,6 +272,9 @@ func New(d Deps) *QuickLook {
 		OnClose: q.Close, OpenURI: d.Windows.OpenURI,
 		OnRender: func(preview.Renderer) {
 			if c := q.cur; c != nil {
+				if c.win != nil {
+					c.win.SetTitle(q.title())
+				}
 				q.settle(c)
 			}
 		},
@@ -495,7 +500,8 @@ func (q *QuickLook) mapWindow(c *opening, content image.Point) {
 
 // key is what a key pressed in the window does: Ctrl+F finds in a
 // document's pages, Ctrl+G and F3 step to the next match and with
-// Shift to the one before, Space and Escape close it, and the arrows
+// Shift to the one before, Escape goes back from a file a document
+// carries to the document, Space and Escape close it, and the arrows
 // step through the host's items.
 func (q *QuickLook) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	if q.findKey(r, sym, mods) {

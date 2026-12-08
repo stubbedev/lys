@@ -194,6 +194,36 @@ func TestAReaderShowsTimesInItsZone(t *testing.T) {
 	}
 }
 
+// A Reader's links lead to the files a document carries, which it hands
+// over by the link's path; a path naming none fails.
+func TestAReaderHandsOverAnAttachment(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notes.eml")
+	if err := os.WriteFile(path, mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := NewReader(time.UTC)
+	if _, err := r.Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	links, err := r.Links(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var to string
+	for _, l := range links {
+		if l.Attachment != "" {
+			to = l.Attachment
+		}
+	}
+	if data, err := r.Attachment(to); err != nil || string(data) != "Attached notes" {
+		t.Fatalf("the attachment at %q of %+v holds %q, %v", to, links, data, err)
+	}
+	if _, err := r.Attachment("mail/9/other.txt"); err == nil {
+		t.Error("a path naming no attachment was handed over")
+	}
+}
+
 // A Reader opens one document and says what it holds; a second one, or
 // one that is no document, it refuses.
 func TestAReaderOpensOneDocument(t *testing.T) {
