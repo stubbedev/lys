@@ -64,7 +64,7 @@ in
     meta = {
       description = "The lys desktop's viewer for pictures, videos and documents";
       homepage = "https://github.com/stubbedev/lys/tree/main/viewer";
-      license = lib.licenses.mit;
+      license = import ../../packaging/licenses.nix lib ../packaging/licenses.spdx;
       mainProgram = "lys-viewer";
       platforms = lib.platforms.linux;
     };

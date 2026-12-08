@@ -38,12 +38,16 @@ face of the other.
   `packaging/licenses.json` gives each copy's SPDX licence and the files
   that hold its text, as it does for every Go module and embedded asset
   the packages link. `go run ./ci/licenses` writes from it each
-  package's licence list (`packaging/licenses.spdx`, the RPM's
-  `License:`), its Debian `copyright` (from `copyright.in` and a paragraph
-  for each third party its binaries link) and the Nix licences of
-  lys-docthumb. A test of `ci/licenses` and one of `lib/third_party` fail
-  where a copy, a licence file or a linked module is missing from the
-  registry, or a written file is stale.
+  package's licence list (`packaging/licenses.spdx`: the RPM's
+  `License:`, and the Nix package's `meta.license` through
+  `packaging/licenses.nix`), its Debian `copyright` (from `copyright.in`
+  and a paragraph for each third party its binaries link, the Wayland
+  protocol XML their bindings come from included) and the licences of
+  the Nix packages no RPM ships (`<package>.spdx` beside them). The
+  `packaging / licences` CI job, a test of `ci/licenses` and one of
+  `lib/third_party` fail where a copy, a licence file, a protocol or a
+  linked module is missing from the registry, or a written file is
+  stale.
 - **Every patch is written down,** with the files it touches, the bug it fixes and
   why, in that README. A patch that is not a bug fix says it is a lys-lib
   integration choice.

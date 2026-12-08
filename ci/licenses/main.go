@@ -13,6 +13,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"flag"
 	"fmt"
@@ -82,16 +83,31 @@ type entry struct {
 	Texts     []string `json:"texts"`
 	URL       string   `json:"url"`
 	Copyright string   `json:"copyright"`
+	xml       string
 }
 
 // registry is packaging/licenses.json: entries by Go import path
-// prefix, "std" Go's own; and the files a Nix package reads its
-// licences from, an SPDX identifier a line, with the Go packages it
-// builds.
+// prefix, "std" Go's own; the Nix packages of no component's RPM, whose
+// licences are written beside them (lys-docthumb.nix's to
+// lys-docthumb.spdx) from the Go packages they build; and the Wayland
+// protocols bindings are generated from.
 type registry struct {
-	Licenses map[string]entry    `json:"licenses"`
-	Nix      map[string][]string `json:"nix"`
+	Licenses  map[string]entry `json:"licenses"`
+	Nix       []string         `json:"nix"`
+	Protocols protocols        `json:"protocols"`
 }
+
+// protocols are the Wayland protocol XML bindings are generated from:
+// their directory, and the licence of each whose own is not the
+// default.
+type protocols struct {
+	Dir     string            `json:"dir"`
+	Default string            `json:"default"`
+	SPDX    map[string]string `json:"spdx"`
+}
+
+// protocolKey is the registry key of a protocol's XML.
+func protocolKey(name string) string { return "protocol " + name }
 
 // ownLicense is the licence of this repository's own code.
 const ownLicense = "MIT"
@@ -105,6 +121,9 @@ func plan(root, module string) (map[string][]byte, error) {
 	var reg registry
 	if err := json.Unmarshal(data, &reg); err != nil {
 		return nil, fmt.Errorf("packaging/licenses.json: %w", err)
+	}
+	if err := reg.addProtocols(root); err != nil {
+		return nil, err
 	}
 	if err := checkTree(root, module, reg); err != nil {
 		return nil, err
@@ -135,16 +154,95 @@ func plan(root, module string) (map[string][]byte, error) {
 		}
 		out[path.Join(component, "packaging", "debian", "copyright")] = copyright
 	}
-	for _, file := range sortedKeys(reg.Nix) {
-		mains := make([]string, len(reg.Nix[file]))
-		for i, p := range reg.Nix[file] {
-			mains[i] = module + "/" + path.Clean(p)
+	for _, file := range reg.Nix {
+		mains, err := nixSubPackages(root, module, file)
+		if err != nil {
+			return nil, err
 		}
 		used, err := linked(root, module, reg, mains, nil)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
-		out[file] = []byte(strings.Join(identifiers(reg, used), "\n") + "\n")
+		out[strings.TrimSuffix(file, ".nix")+".spdx"] = []byte(expression(reg, used) + "\n")
+	}
+	return out, nil
+}
+
+// subPackages is a Nix package's subPackages list.
+var subPackages = regexp.MustCompile(`subPackages\s*=\s*\[([^\]]*)\]`)
+
+// nixSubPackages are the Go packages the Nix package file builds, its
+// subPackages.
+func nixSubPackages(root, module, file string) ([]string, error) {
+	data, err := os.ReadFile(filepath.Join(root, file)) //nolint:gosec // a Nix file of the tree the registry names
+	if err != nil {
+		return nil, err
+	}
+	m := subPackages.FindSubmatch(data)
+	if m == nil {
+		return nil, fmt.Errorf("%s names no subPackages", file)
+	}
+	var out []string
+	for _, q := range regexp.MustCompile(`"([^"]+)"`).FindAllSubmatch(m[1], -1) {
+		out = append(out, module+"/"+string(q[1]))
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%s builds no subPackages", file)
+	}
+	return out, nil
+}
+
+// addProtocols adds an entry for each protocol XML of the protocols'
+// directory: its licence the registry's for it or the default, its
+// text its <copyright> element.
+func (reg *registry) addProtocols(root string) error {
+	if reg.Protocols.Dir == "" {
+		return nil
+	}
+	files, err := filepath.Glob(filepath.Join(root, reg.Protocols.Dir, "*.xml"))
+	if err != nil {
+		return err
+	}
+	for name := range reg.Protocols.SPDX {
+		if !slices.Contains(files, filepath.Join(root, reg.Protocols.Dir, name)) {
+			return fmt.Errorf("packaging/licenses.json names the protocol %s, which %s does not hold", name, reg.Protocols.Dir)
+		}
+	}
+	for _, f := range files {
+		name := filepath.Base(f)
+		spdx, ok := reg.Protocols.SPDX[name]
+		if !ok {
+			spdx = reg.Protocols.Default
+		}
+		reg.Licenses[protocolKey(name)] = entry{SPDX: spdx, xml: path.Join(reg.Protocols.Dir, name)}
+	}
+	return nil
+}
+
+// generatedFrom finds the protocol XML a generated binding names in its
+// first lines.
+var generatedFrom = regexp.MustCompile(`protocols/([A-Za-z0-9._-]+\.xml)`)
+
+// bindings are the protocol XML the Go files of a package's directory
+// were generated from.
+func bindings(dir string, files []string) ([]string, error) {
+	var out []string
+	for _, f := range files {
+		file, err := os.Open(filepath.Join(dir, f)) //nolint:gosec // a source file of the tree
+		if err != nil {
+			return nil, err
+		}
+		head := make([]byte, 512)
+		n, _ := file.Read(head)
+		if err := file.Close(); err != nil {
+			return nil, err
+		}
+		if !bytes.Contains(head[:n], []byte("generated")) {
+			continue
+		}
+		if m := generatedFrom.FindSubmatch(head[:n]); m != nil {
+			out = append(out, string(m[1]))
+		}
 	}
 	return out, nil
 }
@@ -199,7 +297,7 @@ type use struct {
 
 // linked are the registry entries mains and extra link, by key.
 func linked(root, module string, reg registry, mains, extra []string) (map[string]use, error) {
-	list := exec.Command("go", append([]string{"list", "-deps", "-f", "{{.ImportPath}}\t{{.Standard}}\t{{with .Module}}{{.Path}}\t{{.Dir}}{{end}}"}, mains...)...) //nolint:gosec // the packages this repository builds
+	list := exec.Command("go", append([]string{"list", "-deps", "-f", "{{.ImportPath}}\t{{.Standard}}\t{{.Dir}}\t{{join .GoFiles \" \"}}\t{{with .Module}}{{.Path}}\t{{.Dir}}{{end}}"}, mains...)...) //nolint:gosec // the packages this repository builds
 	list.Dir = root
 	var stderr bytes.Buffer
 	list.Stderr = &stderr
@@ -210,24 +308,40 @@ func linked(root, module string, reg registry, mains, extra []string) (map[strin
 	used := map[string]use{}
 	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
 		f := strings.Split(line, "\t")
-		if len(f) < 2 {
+		if len(f) < 4 {
 			continue
 		}
+		pkg, dir, goFiles := f[0], f[2], strings.Fields(f[3])
 		if f[1] == "true" {
 			used["std"] = use{"std", root}
 			continue
 		}
-		if len(f) < 4 {
-			return nil, fmt.Errorf("%s is in no module", f[0])
+		if len(f) < 6 {
+			return nil, fmt.Errorf("%s is in no module", pkg)
 		}
-		key, ok := keyOf(reg, f[0])
+		mod, modDir := f[4], f[5]
+		key, ok := keyOf(reg, pkg)
 		switch {
-		case ok && f[2] == module:
+		case ok && mod == module:
 			used[key] = use{key, root}
 		case ok:
-			used[key] = use{key, f[3]}
-		case f[2] != module:
-			return nil, fmt.Errorf("the package %s of the module %s has no licence in packaging/licenses.json", f[0], f[2])
+			used[key] = use{key, modDir}
+		case mod != module:
+			return nil, fmt.Errorf("the package %s of the module %s has no licence in packaging/licenses.json", pkg, mod)
+		}
+		if mod != module {
+			continue
+		}
+		xmls, err := bindings(dir, goFiles)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range xmls {
+			k := protocolKey(x)
+			if _, ok := reg.Licenses[k]; !ok {
+				return nil, fmt.Errorf("%s is generated from %s, which packaging/licenses.json's protocols do not hold", pkg, x)
+			}
+			used[k] = use{k, root}
 		}
 	}
 	for _, e := range extra {
@@ -269,22 +383,6 @@ func expression(reg registry, used map[string]use) string {
 	return strings.Join(append([]string{ownLicense}, sortedKeys(terms)...), " AND ")
 }
 
-// identifiers are the SPDX licence identifiers of this repository's own
-// licence and every licence used, each alternative of an OR named, own
-// first, the rest sorted: the list a Nix package's meta.license takes.
-func identifiers(reg registry, used map[string]use) []string {
-	ids := map[string]bool{}
-	for key := range used {
-		for _, f := range strings.FieldsFunc(reg.Licenses[key].SPDX, func(r rune) bool { return r == ' ' || r == '(' || r == ')' }) {
-			if f != "AND" && f != "OR" {
-				ids[f] = true
-			}
-		}
-	}
-	delete(ids, ownLicense)
-	return append([]string{ownLicense}, sortedKeys(ids)...)
-}
-
 // copyrightLine is a line of a licence text that states a copyright.
 var copyrightLine = regexp.MustCompile(`(?i)(copyright|©)\s*((\(c\)|©)\s*\S|\d)`)
 
@@ -311,10 +409,19 @@ func debianCopyright(head []byte, reg registry, used map[string]use) ([]byte, er
 		if e.URL != "" {
 			fmt.Fprintf(&body, " The full text is at %s\n", e.URL)
 		}
-		for i, t := range e.Texts {
+		texts := e.Texts
+		if e.xml != "" {
+			texts = []string{e.xml}
+		}
+		for i, t := range texts {
 			data, err := os.ReadFile(filepath.Join(u.dir, t)) //nolint:gosec // a licence file the registry names
 			if err != nil {
 				return nil, fmt.Errorf("the licence text of %s: %w", key, err)
+			}
+			if e.xml != "" {
+				if data, err = xmlCopyright(data); err != nil {
+					return nil, fmt.Errorf("%s: %w", e.xml, err)
+				}
 			}
 			if i > 0 {
 				body.WriteString(" .\n")
@@ -358,6 +465,9 @@ func debianCopyright(head []byte, reg registry, used map[string]use) ([]byte, er
 		files := make([]string, len(p.keys))
 		for i, k := range p.keys {
 			files[i] = k + "/*"
+			if e := reg.Licenses[k]; e.xml != "" {
+				files[i] = e.xml
+			}
 		}
 		fmt.Fprintf(&b, "\nFiles: %s\nCopyright: %s\n", strings.Join(files, "\n "), strings.Join(p.holders, "\n "))
 		if slices.Contains(p.keys, "std") {
@@ -366,6 +476,34 @@ func debianCopyright(head []byte, reg registry, used map[string]use) ([]byte, er
 		fmt.Fprintf(&b, "License: %s\n%s", debianExpression(p.spdx), p.body)
 	}
 	return b.Bytes(), nil
+}
+
+// xmlCopyright is a Wayland protocol's <copyright> element's text, its
+// lines' common indentation taken off.
+func xmlCopyright(data []byte) ([]byte, error) {
+	var doc struct {
+		Copyright string `xml:"copyright"`
+	}
+	if err := xml.Unmarshal(data, &doc); err != nil {
+		return nil, err
+	}
+	lines := strings.Split(strings.Trim(doc.Copyright, "\n"), "\n")
+	indent := -1
+	for _, l := range lines {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		n := len(l) - len(strings.TrimLeft(l, " \t"))
+		if indent < 0 || n < indent {
+			indent = n
+		}
+	}
+	for i, l := range lines {
+		if len(l) >= indent && indent > 0 {
+			lines[i] = l[indent:]
+		}
+	}
+	return []byte(strings.Join(lines, "\n")), nil
 }
 
 // debianExpression is an SPDX expression as a Debian copyright file

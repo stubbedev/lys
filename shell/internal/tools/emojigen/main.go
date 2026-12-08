@@ -1,179 +1,251 @@
-// Command emojigen extracts GTK's emoji tables for the launcher's emoji
-// mode. GTK compiles them into libgtk-4 as the GResource entries
-// /org/gtk/libgtk/emoji/<lang>.data (GVariant a(aussasasu), per
-// gtkemojichooser.c); lys-shell loads no GTK, so it embeds them.
+// Command emojigen writes the launcher's emoji table from Unicode's own
+// data: the emoji and their groups from emoji-test.txt (Unicode Emoji),
+// their names and keywords from CLDR's English annotations, both under
+// the Unicode License v3. The table has the shape GTK's emoji chooser
+// reads, a(aussasasu): per emoji its code points (where a skin tone
+// goes, U+1F3FB), its English name twice, its keywords twice, and its
+// group.
 //
-//	go run ./internal/tools/emojigen /path/to/libgtk-4.so.1 service/launcher/modes/emojidata
+//	go run ./internal/tools/emojigen <emoji-test.txt> <cldr>/common service/launcher/modes/emojidata
 //
-// Each table is written gzip-compressed as <lang>.data.gz.
+// It writes en.data.gz there.
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
-	"compress/zlib"
-	"debug/elf"
-	"encoding/binary"
+	"encoding/xml"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/intconv"
 
 	"github.com/stubbedev/lys/shell/internal/gvariant"
 )
 
-const prefix = "/org/gtk/libgtk/emoji/"
-
 func main() {
-	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: emojigen <libgtk-4.so> <out-dir>")
+	if len(os.Args) != 4 {
+		fmt.Fprintln(os.Stderr, "usage: emojigen <emoji-test.txt> <cldr>/common <out-dir>")
 		os.Exit(2)
 	}
-	if err := run(os.Args[1], os.Args[2]); err != nil {
+	if err := run(os.Args[1], os.Args[2], os.Args[3]); err != nil {
 		fmt.Fprintln(os.Stderr, "emojigen:", err)
 		os.Exit(1)
 	}
 }
 
-func run(lib, out string) error {
-	f, err := elf.Open(lib)
+func run(test, cldr, out string) error {
+	emojis, err := readTest(test)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = f.Close() }()
-	sec := f.Section(".gresource.gtk")
-	if sec == nil {
-		return errors.New("no .gresource.gtk section")
+	names := map[string]annotation{}
+	for _, f := range []string{"annotations/en.xml", "annotationsDerived/en.xml"} {
+		if err := readAnnotations(filepath.Join(cldr, f), names); err != nil {
+			return err
+		}
 	}
-	data, err := sec.Data()
-	if err != nil {
-		return err
-	}
-	entries, err := gvdbEntries(data)
+	data, err := table(emojis, names)
 	if err != nil {
 		return err
 	}
 	if err := os.MkdirAll(out, 0o755); err != nil { //nolint:gosec // a source directory
 		return err
 	}
-	n := 0
-	for name, value := range entries {
-		lang, ok := strings.CutPrefix(name, prefix)
-		if !ok || !strings.HasSuffix(lang, ".data") {
+	return writeGzip(filepath.Join(out, "en.data.gz"), data)
+}
+
+// emoji is a fully-qualified emoji of emoji-test.txt: its code points,
+// its name there, and its group's index.
+type emoji struct {
+	codes []uint32
+	name  string
+	group uint32
+}
+
+// The skin tone modifiers, U+1F3FB to U+1F3FF, the lightest of which
+// marks where a tone goes; and the variation selector.
+const (
+	lightTone         = 0x1f3fb
+	darkTone          = 0x1f3ff
+	variationSelector = 0xfe0f
+)
+
+// componentGroup is emoji-test.txt's group of skin tones and hair
+// styles, parts of other emoji rather than emoji to pick.
+const componentGroup = "Component"
+
+// readTest reads emoji-test.txt's fully-qualified emoji in order, each
+// with its group's index among the groups in the file's order.
+func readTest(path string) ([]emoji, error) {
+	f, err := os.Open(path) //nolint:gosec // the source the command line names
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var out []emoji
+	group, groupName := -1, ""
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := sc.Text()
+		if name, ok := strings.CutPrefix(line, "# group: "); ok {
+			group++
+			groupName = strings.TrimSpace(name)
 			continue
 		}
-		table, err := resourceBytes(value)
-		if err != nil {
-			return fmt.Errorf("%s: %w", name, err)
+		fields, comment, ok := strings.Cut(line, "#")
+		codes, status, ok2 := strings.Cut(fields, ";")
+		if !ok || !ok2 || strings.TrimSpace(status) != "fully-qualified" || groupName == componentGroup {
+			continue
 		}
-		if err := writeGzip(filepath.Join(out, lang+".gz"), table); err != nil {
-			return err
+		var e emoji
+		for c := range strings.FieldsSeq(codes) {
+			v, err := strconv.ParseUint(c, 16, 32)
+			if err != nil {
+				return nil, fmt.Errorf("%s: a code point %q: %w", path, c, err)
+			}
+			e.codes = append(e.codes, uint32(v))
 		}
-		n++
+		parts := strings.Fields(comment)
+		if len(parts) < 3 {
+			return nil, fmt.Errorf("%s: no name in %q", path, line)
+		}
+		e.name = strings.Join(parts[2:], " ")
+		e.group = intconv.Must[uint32](group)
+		out = append(out, e)
 	}
-	if n == 0 {
-		return errors.New("no emoji tables in the resource")
+	return out, sc.Err()
+}
+
+// annotation is CLDR's English for an emoji: its name and keywords.
+type annotation struct {
+	name     string
+	keywords []string
+}
+
+// readAnnotations adds a CLDR annotations file's emoji to into, keyed
+// by the emoji without variation selectors.
+func readAnnotations(path string, into map[string]annotation) error {
+	data, err := os.ReadFile(path) //nolint:gosec // the source the command line names
+	if err != nil {
+		return err
 	}
-	fmt.Printf("wrote %d emoji tables\n", n)
+	var doc struct {
+		Annotations []struct {
+			CP   string `xml:"cp,attr"`
+			Type string `xml:"type,attr"`
+			Text string `xml:",chardata"`
+		} `xml:"annotations>annotation"`
+	}
+	if err := xml.Unmarshal(data, &doc); err != nil { //nolint:gosec // CLDR's own annotations, read by a generator
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	for _, a := range doc.Annotations {
+		key := strings.ReplaceAll(a.CP, string(rune(variationSelector)), "")
+		got := into[key]
+		if a.Type == "tts" {
+			got.name = strings.TrimSpace(a.Text)
+		} else {
+			for k := range strings.SplitSeq(a.Text, "|") {
+				if k = strings.TrimSpace(k); k != "" && !slices.Contains(got.keywords, k) {
+					got.keywords = append(got.keywords, k)
+				}
+			}
+		}
+		into[key] = got
+	}
 	return nil
 }
 
-// gvdbEntries walks a GVDB file's root hash table (gvdb-format.h) into
-// full key -> serialized value (a 'v' item's bytes).
-func gvdbEntries(b []byte) (map[string][]byte, error) {
-	if len(b) < 24 || string(b[:8]) != "GVariant" {
-		return nil, errors.New("not a GVDB file")
-	}
-	le := binary.LittleEndian
-	rootStart, rootEnd := int(le.Uint32(b[16:])), int(le.Uint32(b[20:]))
-	if rootEnd > len(b) || rootStart+8 > rootEnd {
-		return nil, errors.New("bad root pointer")
-	}
-	root := b[rootStart:rootEnd]
-	nBloom := int(le.Uint32(root[0:]) & (1<<27 - 1))
-	nBuckets := int(le.Uint32(root[4:]))
-	itemsAt := 8 + 4*nBloom + 4*nBuckets
-	if itemsAt > len(root) {
-		return nil, errors.New("bad hash header")
-	}
-	type item struct {
-		parent uint32
-		key    string
-		typ    byte
-		start  int
-		end    int
-	}
-	var items []item
-	for off := itemsAt; off+24 <= len(root); off += 24 {
-		it := root[off:]
-		keyStart, keySize := int(le.Uint32(it[8:])), int(le.Uint16(it[12:]))
-		if keyStart+keySize > len(b) {
-			return nil, errors.New("bad key pointer")
+// key is an emoji's code points as a string, without variation
+// selectors or skin tones.
+func key(codes []uint32) string {
+	var b strings.Builder
+	for _, c := range codes {
+		if c != variationSelector && (c < lightTone || c > darkTone) {
+			b.WriteRune(intconv.Must[rune](c))
 		}
-		items = append(items, item{
-			parent: le.Uint32(it[4:]),
-			key:    string(b[keyStart : keyStart+keySize]),
-			typ:    it[14],
-			start:  int(le.Uint32(it[16:])),
-			end:    int(le.Uint32(it[20:])),
-		})
 	}
-	full := func(i int) string {
-		var parts []string
-		for range items {
-			parts = append([]string{items[i].key}, parts...)
-			p := items[i].parent
-			if p == 0xffffffff || int(p) >= len(items) {
-				break
-			}
-			i = int(p)
-		}
-		return strings.Join(parts, "")
-	}
-	out := map[string][]byte{}
-	for i, it := range items {
-		if it.typ != 'v' || it.end > len(b) || it.start > it.end {
-			continue
-		}
-		out[full(i)] = b[it.start:it.end]
-	}
-	return out, nil
+	return b.String()
 }
 
-// resourceBytes decodes a GResource entry: a variant holding (uuay) -
-// size, flags, data - with flag 1 marking zlib compression.
-func resourceBytes(serialized []byte) ([]byte, error) {
-	v, err := gvariant.New("v", serialized)
-	if err != nil {
-		return nil, err
+// toned reports whether codes carry a skin tone, and whether every tone
+// they carry is the lightest.
+func toned(codes []uint32) (has, light bool) {
+	light = true
+	for _, c := range codes {
+		if c >= lightTone && c <= darkTone {
+			has = true
+			light = light && c == lightTone
+		}
 	}
-	entry, err := v.Variant()
-	if err != nil {
-		return nil, err
+	return has, has && light
+}
+
+// table is the emoji table: every emoji of no skin tone in order, as
+// the code points of its lightest-toned form where it has one (a tone's
+// place marked), else its own; its CLDR name (emoji-test.txt's where
+// CLDR has none) and its CLDR keywords, the name's words among them.
+func table(emojis []emoji, names map[string]annotation) ([]byte, error) {
+	lightest := map[string][]uint32{}
+	for _, e := range emojis {
+		if has, light := toned(e.codes); has && light {
+			if _, ok := lightest[key(e.codes)]; !ok {
+				lightest[key(e.codes)] = e.codes
+			}
+		}
 	}
-	if entry.Type != "(uuay)" {
-		return nil, fmt.Errorf("entry type %s, want (uuay)", entry.Type)
+	var rows []any
+	for _, e := range emojis {
+		if has, _ := toned(e.codes); has {
+			continue
+		}
+		k := key(e.codes)
+		codes := e.codes
+		if l, ok := lightest[k]; ok {
+			codes = l
+		}
+		a := names[k]
+		name := a.name
+		if name == "" {
+			name = e.name
+		}
+		keywords := slices.Clone(a.keywords)
+		for _, w := range strings.FieldsFunc(strings.ToLower(name), func(r rune) bool { return r == ' ' || r == ':' || r == ',' }) {
+			if !slices.Contains(keywords, w) {
+				keywords = append(keywords, w)
+			}
+		}
+		slices.Sort(keywords)
+		row := gvariant.Tuple{toAny(codes), name, name, strsAny(keywords), strsAny(keywords), e.group}
+		rows = append(rows, row)
 	}
-	fields, err := entry.Fields()
-	if err != nil {
-		return nil, err
+	if len(rows) == 0 {
+		return nil, errors.New("no emoji")
 	}
-	flags, err := fields[1].Uint32()
-	if err != nil {
-		return nil, err
+	return gvariant.Encode("a(aussasasu)", rows)
+}
+
+func toAny(codes []uint32) []any {
+	out := make([]any, len(codes))
+	for i, c := range codes {
+		out[i] = c
 	}
-	data := fields[2].Data
-	if flags&1 == 0 {
-		// Uncompressed data carries a trailing nul GResource adds.
-		return bytes.TrimSuffix(data, []byte{0}), nil
+	return out
+}
+
+func strsAny(s []string) []any {
+	out := make([]any, len(s))
+	for i, v := range s {
+		out[i] = v
 	}
-	r, err := zlib.NewReader(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	return io.ReadAll(r)
+	return out
 }
 
 func writeGzip(path string, data []byte) error {

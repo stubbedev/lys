@@ -62,7 +62,7 @@
       meta = {
         description = "The lys desktop's boot splash";
         homepage = "https://github.com/stubbedev/lys/tree/main/splash";
-        license = lib.licenses.mit;
+        license = import ../../packaging/licenses.nix lib ./package.spdx;
         mainProgram = "lys-splash";
         platforms = lib.platforms.unix;
       };

@@ -97,6 +97,7 @@
     "external": [
       "bytes",
       "encoding/json",
+      "encoding/xml",
       "errors",
       "flag",
       "fmt",
@@ -11534,20 +11535,25 @@
   },
   "shell/internal/tools/emojigen": {
     "imports": [
+      "lib/intconv",
       "shell/internal/gvariant"
     ],
     "external": [
+      "bufio",
       "bytes",
       "compress/gzip",
-      "compress/zlib",
-      "debug/elf",
-      "encoding/binary",
+      "encoding/xml",
       "errors",
       "fmt",
-      "io",
       "os",
       "path/filepath",
+      "slices",
+      "strconv",
       "strings"
+    ],
+    "testExternal": [
+      "reflect",
+      "testing"
     ]
   },
   "shell/internal/tools/unicodegen": {

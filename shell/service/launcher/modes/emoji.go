@@ -19,12 +19,12 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
-// emojiData holds GTK's emoji tables, extracted from libgtk-4 by
-// internal/tools/emojigen from the GResource entries
-// (/org/gtk/libgtk/emoji/<lang>.data); libgtk-4 itself carries only
-// the English table. The GVariant shape is a(aussasasu): per emoji the
-// codepoints (0 stands for a variation selector or skin tone), the
-// English name, the localized name, the English keywords, the
+// emojiData holds the emoji tables internal/tools/emojigen writes from
+// Unicode's emoji-test.txt and CLDR's annotations (the Unicode License
+// v3, ../UNICODE-LICENSE): English only. The GVariant shape is GTK's
+// emoji chooser's, a(aussasasu): per emoji the codepoints (U+1F3FB
+// where a skin tone goes; 0, in GTK's tables, a variation selector),
+// the English name, the localized name, the English keywords, the
 // localized keywords, and the group.
 //
 //go:embed emojidata/*.data.gz
@@ -103,10 +103,11 @@ func applyTone(template string, t SkinTone) string {
 	return b.String()
 }
 
-// templateFromCodes assembles the glyph from GTK's code points. GTK marks
-// where a skin tone goes with U+1F3FB, kept here as the placeholder, and a
-// variation selector with 0, which becomes U+FE0F so the emoji renders as
-// emoji rather than monochrome text. Values that are not characters (a
+// templateFromCodes assembles the glyph from the table's code points,
+// which mark where a skin tone goes with U+1F3FB, kept here as the
+// placeholder, and may mark a variation selector with 0, as GTK's do,
+// which becomes U+FE0F so the emoji renders as emoji rather than
+// monochrome text. Values that are not characters (a
 // surrogate, past U+10FFFF) are dropped.
 func templateFromCodes(codes []uint32) string {
 	var b strings.Builder
@@ -123,7 +124,7 @@ func templateFromCodes(codes []uint32) string {
 	return b.String()
 }
 
-// GlyphFromCodes is the glyph GTK's code points make, with no skin tone.
+// GlyphFromCodes is the glyph a table's code points make, with no skin tone.
 func GlyphFromCodes(codes []uint32) string { return applyTone(templateFromCodes(codes), ToneNone) }
 
 // rowToEmoji turns one table row into an Emoji. Both languages' names

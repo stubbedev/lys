@@ -41,7 +41,7 @@
       meta = {
         description = "the lys desktop's display manager, greeter and lock screen";
         homepage = "https://github.com/stubbedev/lys/tree/main/login";
-        license = lib.licenses.mit;
+        license = import ../../packaging/licenses.nix lib ../packaging/licenses.spdx;
         mainProgram = "lys-login";
         platforms = lib.platforms.linux;
       };

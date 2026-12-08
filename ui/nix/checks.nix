@@ -22,7 +22,7 @@
       meta = {
         description = "lys-ui's demos and the headless suite's clients, for development";
         homepage = "https://github.com/stubbedev/lys/tree/main/ui";
-        license = lib.licenses.mit;
+        license = import ../../packaging/licenses.nix lib ./checks.spdx;
         platforms = lib.platforms.linux;
       };
     };

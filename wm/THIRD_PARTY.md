@@ -1,5 +1,10 @@
 # Third-party material
 
+Where the third-party material lys-wm carries comes from. The licence of
+each, with its full text, is in the package's copyright file, which
+`go run ./ci/licenses` writes from `packaging/licenses.json` and what the
+binaries link.
+
 ## Protocol XML
 
 lys-lib's `protocols` package holds the protocol descriptions, at the versions
@@ -57,40 +62,11 @@ listed here with its original copyright notice and licence.
 
 | lys-wm | Ported from | Licence |
 | --- | --- | --- |
-| `internal/shell/positioner.go` (`Positioner.Place`: flip when it shows more of the popup, slide, resize) | Hyprland [`CXDGPositionerRules::getPosition`](https://github.com/hyprwm/Hyprland/blob/1bd31aaa579a40680ce876e1547e371b60c45522/src/protocols/XDGShell.cpp) | BSD-3-Clause, below |
-| `internal/compositor/arrange.go` (`arrangeLayers`: layer-shell placement and exclusive zones) | Hyprland [`IHyprRenderer::arrangeLayerArray` and `applyExclusive`](https://github.com/hyprwm/Hyprland/blob/1bd31aaa579a40680ce876e1547e371b60c45522/src/render/Renderer.cpp) | BSD-3-Clause, below |
-| `internal/xwayland/dnd.go` (`xdndTarget`: the `XdndProxy` window used only when it names itself) | Hyprland [`CX11DataDevice::getProxyWindow`](https://github.com/hyprwm/Hyprland/blob/f389f008228d51fa48bdd69a4c9e2b91f24bb2da/src/xwayland/Dnd.cpp) | BSD-3-Clause, below |
+| `internal/shell/positioner.go` (`Positioner.Place`: flip when it shows more of the popup, slide, resize) | Hyprland [`CXDGPositionerRules::getPosition`](https://github.com/hyprwm/Hyprland/blob/1bd31aaa579a40680ce876e1547e371b60c45522/src/protocols/XDGShell.cpp) | BSD-3-Clause, `internal/LICENSE.Hyprland` |
+| `internal/compositor/arrange.go` (`arrangeLayers`: layer-shell placement and exclusive zones) | Hyprland [`IHyprRenderer::arrangeLayerArray` and `applyExclusive`](https://github.com/hyprwm/Hyprland/blob/1bd31aaa579a40680ce876e1547e371b60c45522/src/render/Renderer.cpp) | BSD-3-Clause, `internal/LICENSE.Hyprland` |
+| `internal/xwayland/dnd.go` (`xdndTarget`: the `XdndProxy` window used only when it names itself) | Hyprland [`CX11DataDevice::getProxyWindow`](https://github.com/hyprwm/Hyprland/blob/f389f008228d51fa48bdd69a4c9e2b91f24bb2da/src/xwayland/Dnd.cpp) | BSD-3-Clause, `internal/LICENSE.Hyprland` |
 
 ### Hyprland
 
-```
-BSD 3-Clause License
-
-Copyright (c) 2022-2026, vaxerski
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-1. Redistributions of source code must retain the above copyright notice, this
-   list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright notice,
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holder nor the names of its
-   contributors may be used to endorse or promote products derived from
-   this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
+Hyprland's licence, BSD-3-Clause, is kept verbatim in
+`internal/LICENSE.Hyprland`.

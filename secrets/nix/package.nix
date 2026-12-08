@@ -36,7 +36,7 @@
       meta = {
         description = "the lys desktop's freedesktop Secret Service";
         homepage = "https://github.com/stubbedev/lys/tree/main/secrets";
-        license = lib.licenses.mit;
+        license = import ../../packaging/licenses.nix lib ../packaging/licenses.spdx;
         mainProgram = "lys-secrets";
         platforms = lib.platforms.linux;
       };

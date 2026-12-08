@@ -31,7 +31,7 @@ lysGo.build {
   meta = {
     description = "The lys desktop's polkit authentication agent";
     homepage = "https://github.com/stubbedev/lys/tree/main/polkit";
-    license = lib.licenses.mit;
+    license = import ../../packaging/licenses.nix lib ./lys-polkit.spdx;
     mainProgram = "lys-polkit";
     platforms = lib.platforms.linux;
   };

@@ -42,7 +42,7 @@
         meta = {
           description = "A pure-Go tiling Wayland compositor";
           homepage = "https://github.com/stubbedev/lys/tree/main/wm";
-          license = lib.licenses.mit;
+          license = import ../../packaging/licenses.nix lib ../packaging/licenses.spdx;
           mainProgram = "lys-wm";
           platforms = lib.platforms.unix;
         };

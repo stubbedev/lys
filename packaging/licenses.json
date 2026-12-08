@@ -1,6 +1,18 @@
 {
   "comment": "Every licence a package carries, by the Go import path prefix of what it links (the longest prefix wins): the SPDX expression and the files, relative to the module's root, that hold its text and notices. Code of this repository no prefix names is MIT, the component's own LICENSE. Go itself is \"std\", its text that of gomath, Go's own. ci/licenses reads this, and writes each package's licence list and Debian copyright from it.",
-  "nix": {"desktop/nix/lys-docthumb.licenses": ["desktop/cmd/lys-docthumb"]},
+  "nix": ["desktop/nix/lys-docthumb.nix", "polkit/nix/lys-polkit.nix", "splash/nix/package.nix", "ui/nix/checks.nix"],
+  "protocols": {
+    "dir": "lib/protocols",
+    "default": "MIT",
+    "spdx": {
+      "server-decoration.xml": "LGPL-2.1-or-later",
+      "hyprland-ctm-control-v1.xml": "BSD-3-Clause",
+      "hyprland-focus-grab-v1.xml": "BSD-3-Clause",
+      "hyprland-global-shortcuts-v1.xml": "BSD-3-Clause",
+      "hyprland-surface-v1.xml": "BSD-3-Clause",
+      "hyprland-toplevel-export-v1.xml": "BSD-3-Clause"
+    }
+  },
   "licenses": {
     "std": {"spdx": "BSD-3-Clause", "texts": ["lib/third_party/gomath/LICENSE"]},
 
@@ -63,6 +75,10 @@
     "github.com/stubbedev/lys/shell/third_party/fourier": {"spdx": "BSD-3-Clause", "texts": ["shell/third_party/fourier/LICENSE"]},
     "github.com/stubbedev/lys/wm/third_party/xgb": {"spdx": "BSD-3-Clause", "texts": ["wm/third_party/xgb/LICENSE"]},
 
+    "github.com/stubbedev/lys/wm/internal/shell": {"spdx": "BSD-3-Clause", "texts": ["wm/internal/LICENSE.Hyprland"]},
+    "github.com/stubbedev/lys/wm/internal/compositor": {"spdx": "BSD-3-Clause", "texts": ["wm/internal/LICENSE.Hyprland"]},
+    "github.com/stubbedev/lys/wm/internal/xwayland": {"spdx": "BSD-3-Clause", "texts": ["wm/internal/LICENSE.Hyprland"]},
+
     "github.com/stubbedev/lys/desktop/resources": {"spdx": "ISC AND CC0-1.0", "texts": ["desktop/resources/icons/LUCIDE-LICENSE", "desktop/resources/icons/SIMPLE-ICONS-LICENSE"]},
     "github.com/stubbedev/lys/lib/icons": {"spdx": "ISC", "texts": ["lib/icons/lucide/LICENSE"]},
     "github.com/stubbedev/lys/lib/inter": {"spdx": "OFL-1.1", "texts": ["lib/inter/LICENSE-Inter.txt"]},
@@ -72,7 +88,7 @@
     "github.com/stubbedev/lys/lib/render/internal/autofit": {"spdx": "FTL", "texts": ["lib/render/internal/autofit/LICENSE"], "copyright": "1996-2025 David Turner, Robert Wilhelm, and Werner Lemberg"},
     "github.com/stubbedev/lys/desktop/service/bitwarden/generator": {"spdx": "CC-BY-3.0-US", "texts": ["desktop/service/bitwarden/generator/eff_large_wordlist.NOTICE"], "copyright": "2016 Electronic Frontier Foundation"},
     "github.com/stubbedev/lys/settings/internal/land": {"spdx": "LicenseRef-Natural-Earth-Public-Domain", "texts": ["settings/internal/land/source/LICENSE.md"], "copyright": "Natural Earth, dedicated to the public domain"},
-    "github.com/stubbedev/lys/shell/service/launcher/charnames": {"spdx": "Unicode-3.0", "url": "https://www.unicode.org/license.txt", "copyright": "1991-2025 Unicode, Inc."},
-    "github.com/stubbedev/lys/shell/service/launcher/modes": {"spdx": "Unicode-3.0", "url": "https://www.unicode.org/license.txt", "copyright": "1991-2025 Unicode, Inc."}
+    "github.com/stubbedev/lys/shell/service/launcher/charnames": {"spdx": "Unicode-3.0", "texts": ["shell/service/launcher/UNICODE-LICENSE"]},
+    "github.com/stubbedev/lys/shell/service/launcher/modes": {"spdx": "Unicode-3.0", "texts": ["shell/service/launcher/UNICODE-LICENSE"]}
   }
 }

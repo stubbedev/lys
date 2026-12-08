@@ -28,10 +28,10 @@ func TestHandSerializedValues(t *testing.T) {
 
 func TestTheEmojiRowShapeRoundTrips(t *testing.T) {
 	rows := []any{
-		tuple{[]any{uint32(0x1f37a)}, "beer mug", "chope de bière", []any{"beer"}, []any{"bière", "boire"}, uint32(3)},
-		tuple{[]any{uint32(0x2764), uint32(0)}, "red heart", "", []any{}, []any{}, uint32(1)},
+		Tuple{[]any{uint32(0x1f37a)}, "beer mug", "chope de bière", []any{"beer"}, []any{"bière", "boire"}, uint32(3)},
+		Tuple{[]any{uint32(0x2764), uint32(0)}, "red heart", "", []any{}, []any{}, uint32(1)},
 	}
-	data := encode("a(aussasasu)", rows)
+	data := mustEncode(t, "a(aussasasu)", rows)
 	v, err := New("a(aussasasu)", data)
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +68,7 @@ func TestALargeArrayUsesWideOffsets(t *testing.T) {
 	for range 200 {
 		many = append(many, strings.Repeat("x", 10))
 	}
-	v, _ := New("as", encode("as", many))
+	v, _ := New("as", mustEncode(t, "as", many))
 	got, err := v.Strs()
 	if err != nil || len(got) != 200 || got[199] != strings.Repeat("x", 10) {
 		t.Errorf("200 strings = %d %v", len(got), err)
@@ -76,7 +76,7 @@ func TestALargeArrayUsesWideOffsets(t *testing.T) {
 }
 
 func TestVariantUnwraps(t *testing.T) {
-	inner := encode("(su)", tuple{"x", uint32(1)})
+	inner := mustEncode(t, "(su)", Tuple{"x", uint32(1)})
 	v, _ := New("v", append(append(inner, 0), "(su)"...))
 	child, err := v.Variant()
 	if err != nil || child.Type != "(su)" {
@@ -100,4 +100,13 @@ func TestMalformedDataIsAnError(t *testing.T) {
 	if _, err := odd.Uint32s(); err == nil {
 		t.Error("a ragged au must be refused")
 	}
+}
+
+func mustEncode(t *testing.T, typ string, v any) []byte {
+	t.Helper()
+	b, err := Encode(typ, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

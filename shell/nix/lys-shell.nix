@@ -101,7 +101,7 @@ lysGo.build {
   meta = {
     description = "Wayland desktop shell";
     homepage = "https://github.com/stubbedev/lys/tree/main/shell";
-    license = lib.licenses.mit;
+    license = import ../../packaging/licenses.nix lib ../packaging/licenses.spdx;
     mainProgram = "lys-shell";
     platforms = lib.platforms.linux;
   };

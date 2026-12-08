@@ -13,7 +13,16 @@
         }
       ]
     },
-    "packaging": {},
+    "packaging": {
+      "jobs": [
+        {
+          "name": "licences",
+          "runners": ["x86_64"],
+          "run": "nix develop .#lib -c go run ./ci/licenses -check",
+          "covers": ["desktop", "files", "lib", "login", "polkit", "power", "secrets", "settings", "shell", "splash", "ui", "viewer", "wm"]
+        }
+      ]
+    },
     "lib": {
       "paths": ["docs/lib/xkb.md"],
       "gates": ["fmt-check", "vet", "lint", "no-fused", "test", "build"],
