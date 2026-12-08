@@ -406,9 +406,6 @@ func arrowOf(sym uint32) (wm.Direction, bool) {
 }
 
 func (c *Compositor) repeatOverview(code uint32, d wm.Direction) error {
-	if c.seatConfig.RepeatRate == 0 {
-		return nil
-	}
 	return c.repeatKey(code, func() {
 		var err error
 		if c.overviewHolds() {

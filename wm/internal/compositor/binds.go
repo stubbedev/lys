@@ -21,6 +21,19 @@ type repeating struct {
 	fire func()
 }
 
+type repeatRate int32
+
+func newRepeatRate(rate int32) (repeatRate, bool) {
+	if rate <= 0 {
+		return 0, false
+	}
+	return repeatRate(rate), true
+}
+
+func (r repeatRate) interval() time.Duration {
+	return max(time.Second/time.Duration(r), time.Nanosecond)
+}
+
 func (r *repeat) stop() error {
 	r.held = nil
 	return r.timer.Disarm()
@@ -157,7 +170,7 @@ func (c *Compositor) bindKey(code uint32, pressed bool, at time.Duration) (bool,
 		trigger = binds.Key{Code: code}
 	}
 	c.fire(b, i, at, trigger, wm.FocusKeyboard)
-	if !b.Flags.Repeating || c.seatConfig.RepeatRate == 0 {
+	if !b.Flags.Repeating {
 		return consume, nil
 	}
 	return consume, c.repeatKey(code, func() { c.run(b.Action, nil, wm.FocusKeyboard) })
@@ -209,6 +222,9 @@ func (c *Compositor) BindLookups() uint64 {
 }
 
 func (c *Compositor) repeatKey(code uint32, fire func()) error {
+	if _, repeats := newRepeatRate(c.seatConfig.RepeatRate); !repeats {
+		return nil
+	}
 	c.repeat.held = &repeating{code, fire}
 	return c.repeat.timer.ArmAfterRead(time.Duration(c.seatConfig.RepeatDelay) * time.Millisecond)
 }
@@ -218,9 +234,13 @@ func (c *Compositor) repeatFired() error {
 	if h == nil {
 		return nil
 	}
+	rate, repeats := newRepeatRate(c.seatConfig.RepeatRate)
+	if !repeats {
+		return c.repeat.stop()
+	}
 	h.fire()
 	if c.repeat.held != h {
 		return nil
 	}
-	return c.repeat.timer.ArmAfterRead(time.Second / time.Duration(c.seatConfig.RepeatRate))
+	return c.repeat.timer.ArmAfterRead(rate.interval())
 }
