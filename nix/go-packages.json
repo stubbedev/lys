@@ -846,6 +846,7 @@
       "desktop/offheap",
       "desktop/third_party/jpeg",
       "lib/avif",
+      "lib/bmff",
       "lib/exif",
       "lib/icc",
       "lib/intconv",
@@ -901,6 +902,7 @@
     "imports": [
       "desktop/dochelper",
       "desktop/imagedecode",
+      "lib/bmff",
       "lib/exif",
       "lib/icc",
       "lib/icc/lut",
@@ -953,13 +955,15 @@
   "desktop/imagedecode/helped": {
     "imports": [
       "desktop/dochelper",
-      "desktop/imagedecode"
+      "desktop/imagedecode",
+      "lib/exif"
     ],
     "external": [
       "context",
       "errors",
       "fmt",
       "image",
+      "image/draw",
       "log",
       "os"
     ],
@@ -3701,6 +3705,20 @@
       "runtime",
       "runtime/metrics",
       "strings",
+      "testing"
+    ]
+  },
+  "lib/bmff": {
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -16653,7 +16671,6 @@
       "desktop/dochelper/pagetext",
       "desktop/fileops",
       "desktop/i18n",
-      "desktop/imagedecode",
       "desktop/imagedecode/helped",
       "desktop/mime",
       "desktop/opener",
@@ -16679,7 +16696,6 @@
       "errors",
       "fmt",
       "image",
-      "image/draw",
       "log",
       "math",
       "os",

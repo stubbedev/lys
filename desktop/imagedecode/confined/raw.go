@@ -9,6 +9,7 @@ import (
 	"image/draw"
 	"image/jpeg"
 
+	"github.com/stubbedev/lys/lib/bmff"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/intconv"
 )
@@ -421,64 +422,31 @@ func decodeX3F(data []byte, maxPixels int) (image.Image, error) {
 // preview UUID box, the movie and its tracks' sample tables.
 var cr3PreviewUUID = []byte{0xea, 0xf4, 0x2b, 0x5e, 0x1c, 0x98, 0x4b, 0x88, 0xb9, 0xfb, 0xb7, 0xdc, 0x40, 0x6e, 0x4d, 0x16}
 
-// bmffBox is a box: its type and contents.
-type bmffBox struct {
-	kind string
-	body []byte
-}
-
-// boxes are the boxes b holds, in order, bounded by its bytes.
-func boxes(b []byte) []bmffBox {
-	var out []bmffBox
-	for len(b) >= 8 && len(out) < maxIFDEntries {
-		size := uint64(binary.BigEndian.Uint32(b))
-		head := uint64(8)
-		if size == 1 {
-			if len(b) < 16 {
-				break
-			}
-			size, head = binary.BigEndian.Uint64(b[8:]), 16
-		}
-		if size == 0 {
-			size = uint64(len(b))
-		}
-		if size < head || size > uint64(len(b)) {
-			break
-		}
-		out = append(out, bmffBox{kind: string(b[4:8]), body: b[head:size]})
-		b = b[size:]
-	}
-	return out
-}
-
-// child is the first box of kind among bs, false for none.
-func child(bs []bmffBox, kind string) (bmffBox, bool) {
-	for _, b := range bs {
-		if b.kind == kind {
-			return b, true
-		}
-	}
-	return bmffBox{}, false
+// boxesRead are the boxes b holds up to a damaged one: a CR3 file's
+// pictures are looked for among the boxes that read.
+func boxesRead(b []byte) []bmff.Box {
+	bs, _ := bmff.Boxes(b)
+	return bs
 }
 
 // decodeCR3 decodes a Canon CR3 file's largest JPEG picture: its first
 // track's sample, the full-size JPEG Canon stores, or the preview (PRVW)
 // in its preview UUID box.
 func decodeCR3(data []byte, maxPixels int) (image.Image, error) {
-	top := boxes(data)
+	top := boxesRead(data)
 	var found [][]byte
 	for _, b := range top {
-		if b.kind == "uuid" && len(b.body) >= 16 && bytes.Equal(b.body[:16], cr3PreviewUUID) && len(b.body) > 24 {
-			if prvw, ok := child(boxes(b.body[24:]), "PRVW"); ok && len(prvw.body) > 12 {
-				n := uint64(binary.BigEndian.Uint32(prvw.body[8:]))
-				if 12+n <= uint64(len(prvw.body)) {
-					found = append(found, prvw.body[12:12+n])
+		if b.Type == "uuid" && len(b.Body) >= 16 && bytes.Equal(b.Body[:16], cr3PreviewUUID) && len(b.Body) > 24 {
+			if prvw, ok := bmff.Child(boxesRead(b.Body[24:]), "PRVW"); ok && len(prvw.Body) > 12 {
+				n := uint64(binary.BigEndian.Uint32(prvw.Body[8:]))
+				if 12+n <= uint64(len(prvw.Body)) {
+					found = append(found, prvw.Body[12:12+n])
 				}
 			}
 		}
 	}
-	if moov, ok := child(top, "moov"); ok {
-		if trak, ok := child(boxes(moov.body), "trak"); ok {
+	if moov, ok := bmff.Child(top, "moov"); ok {
+		if trak, ok := bmff.Child(boxesRead(moov.Body), "trak"); ok {
 			if b, ok := firstSample(data, trak); ok {
 				found = append(found, b)
 			}
@@ -489,32 +457,32 @@ func decodeCR3(data []byte, maxPixels int) (image.Image, error) {
 
 // firstSample is a track's first sample: where its chunk offset (stco
 // or co64) puts it, as long as its sample size (stsz) says.
-func firstSample(data []byte, trak bmffBox) ([]byte, bool) {
+func firstSample(data []byte, trak bmff.Box) ([]byte, bool) {
 	path := []string{"mdia", "minf", "stbl"}
-	bs := boxes(trak.body)
+	bs := boxesRead(trak.Body)
 	for _, kind := range path {
-		b, ok := child(bs, kind)
+		b, ok := bmff.Child(bs, kind)
 		if !ok {
 			return nil, false
 		}
-		bs = boxes(b.body)
+		bs = boxesRead(b.Body)
 	}
-	stsz, ok := child(bs, "stsz")
-	if !ok || len(stsz.body) < 12 {
+	stsz, ok := bmff.Child(bs, "stsz")
+	if !ok || len(stsz.Body) < 12 {
 		return nil, false
 	}
-	size := uint64(binary.BigEndian.Uint32(stsz.body[4:]))
+	size := uint64(binary.BigEndian.Uint32(stsz.Body[4:]))
 	if size == 0 {
-		if len(stsz.body) < 16 {
+		if len(stsz.Body) < 16 {
 			return nil, false
 		}
-		size = uint64(binary.BigEndian.Uint32(stsz.body[12:]))
+		size = uint64(binary.BigEndian.Uint32(stsz.Body[12:]))
 	}
 	var off uint64
-	if stco, ok := child(bs, "stco"); ok && len(stco.body) >= 12 {
-		off = uint64(binary.BigEndian.Uint32(stco.body[8:]))
-	} else if co64, ok := child(bs, "co64"); ok && len(co64.body) >= 16 {
-		off = binary.BigEndian.Uint64(co64.body[8:])
+	if stco, ok := bmff.Child(bs, "stco"); ok && len(stco.Body) >= 12 {
+		off = uint64(binary.BigEndian.Uint32(stco.Body[8:]))
+	} else if co64, ok := bmff.Child(bs, "co64"); ok && len(co64.Body) >= 16 {
+		off = binary.BigEndian.Uint64(co64.Body[8:])
 	} else {
 		return nil, false
 	}

@@ -3,7 +3,6 @@ package viewer
 import (
 	"bytes"
 	"errors"
-	"image"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,7 +16,6 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
@@ -322,24 +320,6 @@ func TestCopyingAPictureOffersItTurnedAsItShows(t *testing.T) {
 	h.drain()
 	if len(h.copied) != 1 || len(h.toasts) != 2 {
 		t.Errorf("copying a video copied %d and said %v", len(h.copied)-1, h.toasts[2:])
-	}
-}
-
-func TestTurningAPictureForTheClipboard(t *testing.T) {
-	img := image.NewRGBA(image.Rect(0, 0, 6, 3))
-	img.Pix[0] = 255
-	turned, err := asShown(img, exif.RightTop)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b := turned.Bounds(); b.Dx() != 3 || b.Dy() != 6 {
-		t.Fatalf("turned a quarter the 6x3 picture is %v", b)
-	}
-	if r, _, _, _ := turned.At(2, 0).RGBA(); r == 0 {
-		t.Error("turned a quarter clockwise, the top left pixel is not at the top right")
-	}
-	if same, err := asShown(img, exif.TopLeft); err != nil || same != image.Image(img) {
-		t.Errorf("a picture stored as shown was redrawn: %v", err)
 	}
 }
 

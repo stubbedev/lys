@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/icc/icctest"
 	"github.com/stubbedev/lys/lib/icc/lut"
 
@@ -82,5 +83,53 @@ func TestPicturesThatNeedTheHelperDecodeThroughIt(t *testing.T) {
 	missing := func(string) (string, error) { return "", os.ErrNotExist }
 	if _, err := open(missing, path); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("without the helper the picture is %v, want it not found", err)
+	}
+}
+
+// Every picture comes turned as its EXIF orientation shows it, from a
+// file or from bytes, decoded here or through the helper; one stored
+// as it shows is not redrawn.
+func TestPicturesComeTurnedAsTheyShow(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(0, 0, 32, 16))
+	for i := 0; i < len(src.Pix); i += 4 {
+		src.Pix[i], src.Pix[i+1], src.Pix[i+2], src.Pix[i+3] = 200, 30, 30, 255
+	}
+	for x := range 8 {
+		for y := range 8 {
+			src.SetNRGBA(x, y, color.NRGBA{20, 200, 20, 255})
+		}
+	}
+	table := icctest.Table{Inputs: 3, Grid: 2, Entries: 2, Points: func(in []float64) [3]float64 { return [3]float64{in[1], 0.5, 0.5} }}
+	profile := icctest.Profile("RGB ", "Lab ", icctest.Tag{Sig: "A2B0", Body: table.Lut16()})
+	plain := imagedecodetest.OrientedJPEG(t, src, 6)
+	tagged := imagedecodetest.AfterSOI(plain, imagedecodetest.ICCSegments(profile, 1000)...)
+	installed := dochelpertest.Installed(t)
+	helper := func(string) (string, error) { return installed, nil }
+	dir := t.TempDir()
+	for name, data := range map[string][]byte{"here": plain, "through the helper": tagged} {
+		path := filepath.Join(dir, name+".jpg")
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for how, decode := range map[string]func() (image.Image, error){
+			"Open":   func() (image.Image, error) { return open(helper, path) },
+			"Decode": func() (image.Image, error) { return decode(helper, data) },
+		} {
+			img, err := decode()
+			if err != nil {
+				t.Fatalf("%s %s: %v", name, how, err)
+			}
+			b := img.Bounds()
+			if b.Dx() != 16 || b.Dy() != 32 {
+				t.Fatalf("%s %s: %v, want 16x32, turned a quarter", name, how, b)
+			}
+			if c, _ := color.NRGBAModel.Convert(img.At(b.Max.X-3, b.Min.Y+3)).(color.NRGBA); c.G < 100 {
+				t.Errorf("%s %s: the stored top left corner is not at the top right: %v", name, how, c)
+			}
+		}
+	}
+	stored := image.NewRGBA(image.Rect(0, 0, 6, 3))
+	if same, err := shown(stored, exif.TopLeft); err != nil || same != image.Image(stored) {
+		t.Errorf("a picture stored as it shows was redrawn: %v", err)
 	}
 }

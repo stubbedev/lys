@@ -7,7 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"slices"
+
+	"github.com/stubbedev/lys/lib/bmff"
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 // ErrNoProfile is a picture that embeds no colour profile.
@@ -350,46 +354,6 @@ func isHEIF(head []byte) bool {
 	return false
 }
 
-// box is an ISO base media box: its type and its body.
-type box struct {
-	typ  string
-	body []byte
-}
-
-// boxes are the boxes b holds one after another.
-func boxes(b []byte) ([]box, error) {
-	var out []box
-	for len(b) >= 8 {
-		size, typ := uint64(binary.BigEndian.Uint32(b)), string(b[4:8])
-		head := uint64(8)
-		switch size {
-		case 0:
-			size = uint64(len(b))
-		case 1:
-			if len(b) < 16 {
-				return nil, fmt.Errorf("%w: a %q box cut short", ErrNoProfile, typ)
-			}
-			size, head = binary.BigEndian.Uint64(b[8:]), 16
-		}
-		if size < head || size > uint64(len(b)) {
-			return nil, fmt.Errorf("%w: a %q box of %d bytes in %d", ErrNoProfile, typ, size, len(b))
-		}
-		out = append(out, box{typ, b[head:size]})
-		b = b[size:]
-	}
-	return out, nil
-}
-
-// child is the first box of typ among bs.
-func child(bs []box, typ string) (box, bool) {
-	for _, b := range bs {
-		if b.typ == typ {
-			return b, true
-		}
-	}
-	return box{}, false
-}
-
 // heifProfile is the ICC profile (colr of type prof or rICC) of an AVIF
 // or HEIF file's primary item: its meta box's pitm names the item, its
 // ipma the properties of ipco the item has.
@@ -400,59 +364,59 @@ func heifProfile(h *headReader) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		size, head := int64(binary.BigEndian.Uint32(b)), int64(8)
-		if size == 1 {
-			size, head = int64(binary.BigEndian.Uint64(b[8:])), 16 //nolint:gosec // bounded below
+		typ, head, size, err := bmff.Header(b)
+		if err != nil {
+			return nil, fmt.Errorf("%w: a top-level box at %d: %w", ErrNoProfile, off, err)
 		}
-		if size < head {
-			return nil, fmt.Errorf("%w: a top-level box of %d bytes", ErrNoProfile, size)
+		if size == 0 || size > math.MaxInt64 {
+			return nil, fmt.Errorf("%w: a top-level %q box of %d bytes before any meta box", ErrNoProfile, typ, size)
 		}
-		if string(b[4:8]) == "meta" {
-			if meta, err = h.at(off+head, int(min(size-head, maxProfileBytes+1))); err != nil {
+		if typ == "meta" {
+			if meta, err = h.at(off+intconv.Must[int64](head), int(min(size-head, maxProfileBytes+1))); err != nil {
 				return nil, err
 			}
 		}
-		off += size
+		off += intconv.Must[int64](size)
 	}
 	if len(meta) < 4 {
 		return nil, ErrNoProfile
 	}
-	items, err := boxes(meta[4:])
+	items, err := bmff.Boxes(meta[4:])
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrNoProfile, err)
 	}
-	pitm, ok := child(items, "pitm")
-	if !ok || len(pitm.body) < 6 {
+	pitm, ok := bmff.Child(items, "pitm")
+	if !ok || len(pitm.Body) < 6 {
 		return nil, fmt.Errorf("%w: no primary item", ErrNoProfile)
 	}
-	primary := uint32(binary.BigEndian.Uint16(pitm.body[4:]))
-	if pitm.body[0] != 0 {
-		if len(pitm.body) < 8 {
+	primary := uint32(binary.BigEndian.Uint16(pitm.Body[4:]))
+	if pitm.Body[0] != 0 {
+		if len(pitm.Body) < 8 {
 			return nil, fmt.Errorf("%w: a pitm cut short", ErrNoProfile)
 		}
-		primary = binary.BigEndian.Uint32(pitm.body[4:])
+		primary = binary.BigEndian.Uint32(pitm.Body[4:])
 	}
-	iprp, ok := child(items, "iprp")
+	iprp, ok := bmff.Child(items, "iprp")
 	if !ok {
 		return nil, ErrNoProfile
 	}
-	props, err := boxes(iprp.body)
+	props, err := bmff.Boxes(iprp.Body)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrNoProfile, err)
 	}
-	ipco, ok := child(props, "ipco")
+	ipco, ok := bmff.Child(props, "ipco")
 	if !ok {
 		return nil, ErrNoProfile
 	}
-	properties, err := boxes(ipco.body)
+	properties, err := bmff.Boxes(ipco.Body)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrNoProfile, err)
 	}
 	for _, ipma := range props {
-		if ipma.typ != "ipma" {
+		if ipma.Type != "ipma" {
 			continue
 		}
-		indices, err := itemProperties(ipma.body, primary)
+		indices, err := itemProperties(ipma.Body, primary)
 		if err != nil {
 			return nil, err
 		}
@@ -461,8 +425,8 @@ func heifProfile(h *headReader) ([]byte, error) {
 				continue
 			}
 			p := properties[i-1]
-			if p.typ == "colr" && len(p.body) > 4 && (string(p.body[:4]) == "prof" || string(p.body[:4]) == "rICC") {
-				return p.body[4:], nil
+			if p.Type == "colr" && len(p.Body) > 4 && (string(p.Body[:4]) == "prof" || string(p.Body[:4]) == "rICC") {
+				return p.Body[4:], nil
 			}
 		}
 	}
