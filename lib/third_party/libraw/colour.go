@@ -1,10 +1,12 @@
-// Package librawcolor is the camera colour table of LibRaw 0.22.3
-// (src/tables/colordata.cpp), as data: for each camera model, the
-// matrix taking XYZ to its sensor's colours (from Adobe DNG Converter
-// unless LibRaw notes otherwise) and the black and white levels it
-// overrides. The table is LibRaw LLC's, taken under the CDDL 1.0
-// (LICENSE); gen.go writes colordata.go from LibRaw's source.
-package librawcolor
+// Package libraw is LibRaw 0.22.3's camera data, as data: its colour
+// table (src/tables/colordata.cpp: for each camera model, the matrix
+// taking XYZ to its sensor's colours, from Adobe DNG Converter unless
+// LibRaw notes otherwise, and the black and white levels it overrides),
+// which gen.go writes into colordata.go, and the visible area of each
+// camera's raw image, transcribed into crops.go from
+// src/metadata/identify.cpp. It is LibRaw LLC's, taken under the CDDL
+// 1.0 (LICENSE); no LibRaw code is carried.
+package libraw
 
 import "strings"
 

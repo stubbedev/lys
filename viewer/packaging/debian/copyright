@@ -2389,7 +2389,7 @@ License: BSD-2-Clause
  NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-Files: github.com/stubbedev/lys/lib/third_party/librawcolor/*
+Files: github.com/stubbedev/lys/lib/third_party/libraw/*
 Copyright: 2008-2025 LibRaw LLC
 License: CDDL-1.0
  COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0

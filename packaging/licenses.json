@@ -62,7 +62,7 @@
     "github.com/stubbedev/lys/lib/third_party/folio/font": {"spdx": "Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND MIT AND Unicode-3.0 AND OFL-1.1", "texts": ["lib/third_party/folio/LICENSE", "lib/third_party/folio/NOTICE", "lib/third_party/folio/font/fallback/OFL.txt"]},
     "github.com/stubbedev/lys/lib/third_party/godbus": {"spdx": "BSD-2-Clause", "texts": ["lib/third_party/godbus/LICENSE"]},
     "github.com/stubbedev/lys/lib/third_party/gomath": {"spdx": "BSD-3-Clause", "texts": ["lib/third_party/gomath/LICENSE"]},
-    "github.com/stubbedev/lys/lib/third_party/librawcolor": {"spdx": "CDDL-1.0", "texts": ["lib/third_party/librawcolor/LICENSE"], "copyright": "2008-2025 LibRaw LLC"},
+    "github.com/stubbedev/lys/lib/third_party/libraw": {"spdx": "CDDL-1.0", "texts": ["lib/third_party/libraw/LICENSE"], "copyright": "2008-2025 LibRaw LLC"},
     "github.com/stubbedev/lys/lib/third_party/oksvg": {"spdx": "BSD-3-Clause", "texts": ["lib/third_party/oksvg/LICENSE"]},
     "github.com/stubbedev/lys/lib/third_party/rasterx": {"spdx": "BSD-3-Clause", "texts": ["lib/third_party/rasterx/LICENSE"]},
     "github.com/stubbedev/lys/lib/third_party/typesetting": {"spdx": "Unlicense OR BSD-3-Clause", "texts": ["lib/third_party/typesetting/LICENSE"], "copyright": "2021 The go-text authors"},

@@ -1,4 +1,4 @@
-# LibRaw 0.22.3's camera colour table, as Go data
+# LibRaw 0.22.3's camera data, as Go data
 
 `colordata.go` is the table of `src/tables/colordata.cpp` (the one
 `LibRaw::adobe_coeff` reads) of LibRaw 0.22.3, tag `0.22.3`, commit
@@ -8,9 +8,20 @@ prefix, black and white level overrides, and XYZ-to-camera matrix.
 Entries LibRaw's default build leaves out (`#ifdef USE_6BY9RPI`) and
 entries LibRaw comments out are left out.
 
-Only data is carried, no LibRaw code: `Lookup` is lys's own, finding an
-entry as LibRaw documents its table is read (the first of the maker
-whose prefix begins the model, case aside).
+`crops.go` is the visible area of each camera's raw image that
+`src/metadata/identify.cpp` of the same commit gives, transcribed by
+hand into data in its order: the columns and rows it trims or the size
+it sets by maker, model and raw size, and the black level it sets with
+them. Its models told apart by their maker notes' camera id
+(`SonyID_ILCE_1` and the like) are listed by the EXIF model LibRaw maps
+those ids to. So far the Sony cameras' crops are transcribed (the
+section `makeIs(LIBRAW_CAMERAMAKER_Sony)` of `identify_finetune_dcr`);
+each other maker's join with lys's support for its raw images. LibRaw
+sets no Sony white level per model beyond its colour table's.
+
+Only data is carried, no LibRaw code: `Lookup` and `CropOf` are lys's
+own, finding an entry as LibRaw reads its table and tests its cameras
+(the first that matches, in order).
 
 ## Licence
 

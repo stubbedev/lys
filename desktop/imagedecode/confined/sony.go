@@ -6,7 +6,7 @@ import (
 	"image"
 	"math"
 
-	"github.com/stubbedev/lys/lib/third_party/librawcolor"
+	"github.com/stubbedev/lys/lib/third_party/libraw"
 )
 
 // The tags of a Sony ARW file read to develop its raw image: its tone
@@ -57,7 +57,31 @@ func (t rawTIFF) sonySource(ifd0 map[uint16]ifdEntry, subs []map[uint16]ifdEntry
 	return sonySource{t: t, ifd0: ifd0, ifd: ifd, model: t.text(ifd0, tagModel)}, nil
 }
 
-func (s sonySource) size() (image.Point, error) { return s.t.fullSize(s.ifd) }
+// size is the raw image's visible size: LibRaw's crop of the camera's
+// raw image of its size where it has one (libraw.CropOf), else its
+// default crop's, else its own.
+func (s sonySource) size() (image.Point, error) {
+	if c, ok := s.crop(); ok {
+		return c.Size(), nil
+	}
+	return s.t.fullSize(s.ifd)
+}
+
+// crop is LibRaw's visible area of the raw image, false where it gives
+// none.
+func (s sonySource) crop() (image.Rectangle, bool) {
+	w, okW := s.t.first(s.ifd, tagImageWidth)
+	h, okH := s.t.first(s.ifd, tagImageLength)
+	if !okW || !okH {
+		return image.Rectangle{}, false
+	}
+	c, ok := libraw.CropOf("Sony", s.model, int(w), int(h))
+	if !ok {
+		return image.Rectangle{}, false
+	}
+	vw, vh := c.Size(int(w), int(h))
+	return image.Rect(0, 0, vw, vh), true
+}
 
 // develop develops the raw image: its samples read as stored, its black
 // level (the encrypted block's, else the colour table's or Sony's
@@ -67,7 +91,7 @@ func (s sonySource) size() (image.Point, error) { return s.t.fullSize(s.ifd) }
 // default crop, turned as IFD0 says. A camera the table does not list
 // is ErrUnsupported.
 func (s sonySource) develop(maxPixels int) (image.Image, error) {
-	cam, ok := librawcolor.Lookup("Sony", s.model)
+	cam, ok := libraw.Lookup("Sony", s.model)
 	if !ok || cam.Colours() != 3 {
 		return nil, fmt.Errorf("%w: no colour matrix for the Sony %q", ErrUnsupported, s.model)
 	}
@@ -103,7 +127,9 @@ func (s sonySource) develop(maxPixels int) (image.Image, error) {
 	if r.colour, err = spec.colour(); err != nil {
 		return nil, err
 	}
-	if r.crop, err = s.t.defaultCrop(s.ifd, plane.w, plane.h); err != nil {
+	if c, ok := s.crop(); ok {
+		r.crop = c
+	} else if r.crop, err = s.t.defaultCrop(s.ifd, plane.w, plane.h); err != nil {
 		return nil, err
 	}
 	return render(plane, r)
@@ -377,11 +403,12 @@ type rawLevels struct {
 }
 
 // levels are the raw image's levels: the colour table's black where it
-// gives a positive one, else the SR2 block's (0x7310 in RGGB order,
+// gives a positive one, else LibRaw's for the camera's raw image of its
+// size where it sets one, else the SR2 block's (0x7310 in RGGB order,
 // 0x7300 in RGBG), else Sony's 512 for cRAW and 128 at 12 bits scaled to
 // the bits for others, where the sensor is wider than 3888 pixels; the
 // table's white, else the SR2 block's (0x787F), else full scale.
-func (s sonySource) levels(raw dngRaw, sr2 sr2Block, cam librawcolor.Camera) rawLevels {
+func (s sonySource) levels(raw dngRaw, sr2 sr2Block, cam libraw.Camera) rawLevels {
 	var l rawLevels
 	bits, _ := s.t.first(s.ifd, tagBitsPerSample)
 	compression, _ := s.t.first(s.ifd, tagCompression)
@@ -389,9 +416,13 @@ func (s sonySource) levels(raw dngRaw, sr2 sr2Block, cam librawcolor.Camera) raw
 	if !cRAW && bits < 12 {
 		bits = 14
 	}
+	crop, cropped := libraw.CropOf("Sony", s.model, raw.w, raw.h)
 	switch v, w := sr2[tagSR2BlackRGGB], sr2[tagSR2Black]; {
 	case cam.Black > 0:
 		b := float64(cam.Black)
+		l.black = [4]float64{b, b, b, b}
+	case cropped && crop.SetsBlack:
+		b := float64(crop.Black)
 		l.black = [4]float64{b, b, b, b}
 	case len(v) == 4:
 		l.black = [4]float64{float64(v[0]), float64(v[1]), float64(v[2]), float64(v[3])}

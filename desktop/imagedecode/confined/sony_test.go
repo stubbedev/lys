@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/logtest"
-	"github.com/stubbedev/lys/lib/third_party/librawcolor"
+	"github.com/stubbedev/lys/lib/third_party/libraw"
 
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 )
@@ -168,9 +168,9 @@ func TestAnARWOfAnotherSizeThanItsStorageIsRefused(t *testing.T) {
 	}
 }
 
-func cameraOf(t *testing.T, model string) librawcolor.Camera {
+func cameraOf(t *testing.T, model string) libraw.Camera {
 	t.Helper()
-	c, ok := librawcolor.Lookup("Sony", model)
+	c, ok := libraw.Lookup("Sony", model)
 	if !ok {
 		t.Fatalf("no Sony %s in the colour table", model)
 	}
@@ -192,4 +192,47 @@ func FuzzARW(f *testing.F) {
 			t.Fatalf("a %v picture past the %d pixels allowed", b, 1<<16)
 		}
 	})
+}
+
+// A camera's raw image of a size LibRaw crops shows as LibRaw shows it
+// (raw-identify: a 6048-pixel ILCE-7M3 as 6024 wide), its size before it
+// develops too; one of a 4600-pixel raw image has no black level.
+func TestAnARWCropsAsLibRawCropsIt(t *testing.T) {
+	o := arwOptions(imagedecodetest.ARWUncompressed)
+	o.W, o.H, o.Black = 6048, 4, nil
+	o.Samples = arwPattern(o.W, o.H, 16384)
+	src, err := rawTIFF{b: imagedecodetest.ARW(o), bo: binary.LittleEndian}.rawSource()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if size, err := src.size(); err != nil || size != image.Pt(6024, 4) {
+		t.Errorf("the raw image is %v, %v; want 6024x4", size, err)
+	}
+	img, err := src.develop(1 << 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if size := img.Bounds().Size(); size != image.Pt(6024, 4) {
+		t.Errorf("it develops to %v, want 6024x4", size)
+	}
+	o.W, o.Model = 4600, "DSLR-A290"
+	o.Samples = arwPattern(o.W, o.H, 16384)
+	s := mustSony(t, imagedecodetest.ARW(o))
+	cam, _ := libraw.Lookup("Sony", "DSLR-A290")
+	if l := s.levels(dngRaw{w: 4600, h: 4}, sr2Block{}, cam); l.black != [4]float64{} {
+		t.Errorf("a 4600-pixel raw image's black is %v, want none", l.black)
+	}
+}
+
+func mustSony(t *testing.T, data []byte) sonySource {
+	t.Helper()
+	src, err := rawTIFF{b: data, bo: binary.LittleEndian}.rawSource()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, ok := src.(sonySource)
+	if !ok {
+		t.Fatalf("the raw source is a %T", src)
+	}
+	return s
 }

@@ -116,6 +116,7 @@
       "errors",
       "flag",
       "fmt",
+      "io/fs",
       "maps",
       "os",
       "os/exec",
@@ -952,7 +953,7 @@
       "lib/third_party/folio/jpx",
       "lib/third_party/folio/syntax",
       "lib/third_party/gomath",
-      "lib/third_party/librawcolor"
+      "lib/third_party/libraw"
     ],
     "external": [
       "bufio",
@@ -6993,7 +6994,7 @@
       "testing"
     ]
   },
-  "lib/third_party/librawcolor": {
+  "lib/third_party/libraw": {
     "external": [
       "bufio",
       "bytes",

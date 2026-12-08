@@ -18,6 +18,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -524,6 +525,9 @@ func checkTree(root, module string, reg registry) error {
 	dirs := map[string]bool{}
 	for p := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
 		if p == "" || strings.Contains("/"+p, "/testdata/") || strings.HasPrefix(p, "docs/") {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(root, p)); errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		parts := strings.Split(p, "/")

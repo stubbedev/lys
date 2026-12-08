@@ -1,4 +1,4 @@
-package librawcolor
+package libraw
 
 import (
 	"testing"
