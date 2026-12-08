@@ -393,3 +393,19 @@ padding and borders of nested blocks, so a block's content no longer
 wraps in the width measured for it. The font fallback ends at the
 bundled Symbol font, so Greek letters and mathematical symbols draw
 where the machine has no font with them.
+
+### Word tables, borders and shading
+
+`html/docxtable.go`, `html/docx.go`, `html/draw.go`: a Word table no
+longer draws a grey border round every cell. It takes its own and its
+table style's properties (`tableProp`): its borders, the inside ones
+between its cells and a cell's own over them, its cell margins, width,
+alignment and indent; its rows' heights; each cell's shading, width,
+vertical alignment, span across and, merged (`w:vMerge`), span down
+(`tableGrid`). A paragraph draws its borders (`w:pBdr`) and shading, a
+run its shading and its highlight in Word's colours. An inline
+element's background draws behind its text on each line
+(`painter.line`); a run's emphasis elements wrap its styled span rather
+than sit in it, and superscript and subscript come from the run's
+style alone, so they are not made smaller twice. An empty paragraph
+keeps its line.

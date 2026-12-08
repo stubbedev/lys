@@ -22,6 +22,8 @@ type docxStyle struct {
 	outline int
 	pPr     *xnode
 	rPr     *xnode
+	// tblPr and tcPr are a table style's table and cell properties.
+	tblPr, tcPr *xnode
 }
 
 type docx struct {
@@ -101,7 +103,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 		return nil, fmt.Errorf("%w: the document has no body", ErrInvalid)
 	}
 	c.sheet.WriteString("body{margin:0}\n" + docxParagraphs + "{margin:0;font-size:1em;font-weight:normal}\ntable{border-collapse:collapse}\n" +
-		"td,th{border:1px solid #999;padding:2px 4px;vertical-align:top}\n" +
+		"td,th{border:none;padding:0 7.2px;vertical-align:top}\n" +
 		"a.ref{color:inherit;text-decoration:none}\n" +
 		"table.text-box{border-collapse:collapse}\ntable.text-box td{border:none}\n" + mathSheet)
 	c.writeStyles()
@@ -245,7 +247,7 @@ func (c *docx) readStyles() {
 		if id == "" {
 			continue
 		}
-		v := docxStyle{kind: s.at("type"), pPr: s.child("pPr"), rPr: s.child("rPr")}
+		v := docxStyle{kind: s.at("type"), pPr: s.child("pPr"), rPr: s.child("rPr"), tblPr: s.child("tblPr"), tcPr: s.child("tcPr")}
 		v.base, _ = s.val("basedOn")
 		if v.kind == "paragraph" && attrOn(s.at("default")) {
 			c.defaultStyle = id
@@ -352,6 +354,10 @@ func (c *docx) rules(pPr, rPr *xnode) string {
 				}
 			}
 		}
+		if v := shading(pPr.child("shd")); v != "" {
+			out = append(out, "background-color:"+v)
+		}
+		out = append(out, paragraphBorders(pPr.child("pBdr"))...)
 		if i := pPr.child("ind"); i != nil {
 			if v, ok := indentAt(i, "left", "start"); ok {
 				out = append(out, "margin-left:"+px(v)+"px")
@@ -385,7 +391,11 @@ func (c *docx) rules(pPr, rPr *xnode) string {
 				out = append(out, "color:"+col)
 			}
 		}
-		if v, ok := rPr.val("highlight"); ok && v != "none" {
+		if v, ok := rPr.val("highlight"); ok {
+			if col, ok := wordHighlights[v]; ok {
+				out = append(out, "background-color:"+col)
+			}
+		} else if v := shading(rPr.child("shd")); v != "" {
 			out = append(out, "background-color:"+v)
 		}
 		if n, ok := rPr.num("sz"); ok && n > 0 {
@@ -440,61 +450,6 @@ func (c *docx) block(n *xnode, depth int) {
 	}
 }
 
-func (c *docx) table(n *xnode, depth int) {
-	c.body.WriteString("<table")
-	if v, ok := n.child("tblPr").val("tblStyle"); ok {
-		c.body.WriteString(` class="` + cssClass(v) + `"`)
-	}
-	c.body.WriteString(">")
-	for _, r := range n.all("tr") {
-		c.body.WriteString("<tr>")
-		for _, cell := range r.all("tc") {
-			if c.o.full(c.body.Len()) {
-				break
-			}
-			pr := cell.child("tcPr")
-			c.body.WriteString("<td")
-			if span, ok := pr.val("gridSpan"); ok && span != "1" {
-				c.body.WriteString(` colspan="` + esc(span) + `"`)
-			}
-			if v := c.cellStyle(pr); v != "" {
-				c.body.WriteString(` style="` + v + `"`)
-			}
-			c.body.WriteString(">")
-			c.block(cell, depth+1)
-			c.body.WriteString("</td>")
-		}
-		c.body.WriteString("</tr>")
-	}
-	c.body.WriteString("</table>")
-}
-
-func (c *docx) cellStyle(pr *xnode) string {
-	if pr == nil {
-		return ""
-	}
-	var out []string
-	if s := pr.child("shd"); s != nil {
-		if v := ooxmlColor(s.at("fill")); v != "" {
-			out = append(out, "background-color:"+v)
-		}
-	}
-	if w := pr.child("tcW"); w != nil && w.at("type") == "dxa" {
-		if v := twips(w.at("w")); v > 0 {
-			out = append(out, "width:"+px(float64(v))+"px")
-		}
-	}
-	if v, ok := pr.val("vAlign"); ok {
-		switch v {
-		case "center":
-			out = append(out, "vertical-align:middle")
-		case "bottom":
-			out = append(out, "vertical-align:bottom")
-		}
-	}
-	return strings.Join(out, ";")
-}
-
 // para writes one paragraph, opening and closing the lists it belongs to.
 func (c *docx) para(n *xnode, depth int) {
 	outerID := c.paraID
@@ -535,7 +490,11 @@ func (c *docx) para(n *xnode, depth int) {
 	outer := c.paragraph
 	c.paragraph = [2]string{open, "</" + tag + ">"}
 	c.body.WriteString(open + marker)
+	empty := c.body.Len()
 	c.runs(n, depth)
+	if c.body.Len() == empty {
+		c.body.WriteString("<br/>")
+	}
 	c.closeFieldLinks()
 	c.body.WriteString(c.paragraph[1])
 	c.paragraph = outer
@@ -641,20 +600,17 @@ func (c *docx) run(r *xnode) {
 	rPr := r.child("rPr")
 	style, _ := rPr.val("rStyle")
 	open, shut := "", ""
-	if style != "" || c.rules(nil, rPr) != "" {
-		open = "<span"
-		if style != "" {
-			open += ` class="` + cssClass(style) + `"`
-		}
-		if v := c.rules(nil, rPr); v != "" {
-			open += ` style="` + v + `"`
-		}
-		open += ">"
-		shut = "</span>"
-	}
 	for _, e := range c.emphasis(rPr, style) {
 		open += "<" + e + ">"
 		shut = "</" + e + ">" + shut
+	}
+	if rules := c.rules(nil, rPr); style != "" || rules != "" {
+		open += "<span"
+		if style != "" {
+			open += ` class="` + cssClass(style) + `"`
+		}
+		open += styleAttr(rules) + ">"
+		shut = "</span>" + shut
 	}
 	var body strings.Builder
 	var notes [][2]string
@@ -755,14 +711,6 @@ func (c *docx) emphasis(rPr *xnode, style string) []string {
 	}
 	if rPr.on("strike") || rPr.on("dstrike") {
 		out = append(out, "s")
-	}
-	if v, ok := rPr.val("vertAlign"); ok {
-		switch v {
-		case "superscript":
-			out = append(out, "sup")
-		case "subscript":
-			out = append(out, "sub")
-		}
 	}
 	return out
 }

@@ -49,7 +49,7 @@ func (p *painter) walk(b *box) {
 		}
 	}
 	for i := range b.lines {
-		p.line(&b.lines[i])
+		p.line(&b.lines[i], b.style)
 	}
 	for _, k := range b.kids {
 		p.walk(k)
@@ -72,12 +72,21 @@ func firstLine(b *box) *lineBox {
 	return nil
 }
 
-func (p *painter) line(ln *lineBox) {
+// line draws a line of a block: the backgrounds of the inline elements
+// on it but the block's own, which its box draws, then its text and
+// pictures.
+func (p *painter) line(ln *lineBox, block *Style) {
 	if ln.y >= p.bottom || ln.y+ln.h <= p.top {
 		return
 	}
 	base := ln.y + ln.baseline
 	mid := ln.y + float32(ln.h/2)
+	for i := range ln.frags {
+		f := &ln.frags[i]
+		if bg := f.style.Background; bg.A > 0 && f.style != block && f.sub == nil && f.vis == nil {
+			p.rect(f.x, ln.y, f.w, ln.h, bg)
+		}
+	}
 	for i := range ln.frags {
 		f := &ln.frags[i]
 		if f.vis != nil {
