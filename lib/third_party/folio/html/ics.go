@@ -1,7 +1,6 @@
 package html
 
 import (
-	"bytes"
 	"cmp"
 	"fmt"
 	"io"
@@ -13,166 +12,21 @@ import (
 	xhtml "golang.org/x/net/html"
 )
 
-// icsDepth bounds how deep a calendar's components nest, and
-// icsComponents how many it holds.
-const (
-	icsDepth      = 8
-	icsComponents = 1 << 14
-)
-
 // isCalendar reports the head of an iCalendar file (RFC 5545), an .ics
 // file: its first line begins its calendar.
-func isCalendar(b []byte) bool {
-	b = bytes.TrimLeft(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")), " \t\r\n")
-	return len(b) >= 15 && bytes.EqualFold(b[:15], []byte("BEGIN:VCALENDAR"))
-}
+func isCalendar(b []byte) bool { return beginsWith(b, "VCALENDAR") }
 
-// icsLine is a content line of a calendar: its name, in capitals, its
-// parameters, by their names in capitals, and its value.
-type icsLine struct {
-	name   string
-	params map[string]string
-	value  string
-}
-
-// icsComponent is a component of a calendar: its name, in capitals, its
-// lines and the components in it.
-type icsComponent struct {
-	name  string
-	lines []icsLine
-	kids  []*icsComponent
-}
-
-// prop is the component's first line named name, false for none.
-func (c *icsComponent) prop(name string) (icsLine, bool) {
-	for _, l := range c.lines {
-		if l.name == name {
-			return l, true
-		}
+// parseCalendar reads a calendar: its VCALENDAR component.
+func parseCalendar(b []byte) (*dirComponent, error) {
+	root, err := parseDirectory(b)
+	if err != nil {
+		return nil, err
 	}
-	return icsLine{}, false
-}
-
-// text is the text value of the component's first line named name, its
-// escapes undone, "" for none.
-func (c *icsComponent) text(name string) string {
-	l, _ := c.prop(name)
-	return icsText(l.value)
-}
-
-// parseCalendar reads a calendar's components: its lines unfolded,
-// each component closed by its END, or by the END of one around it, or
-// by the end of the file. A line that is no content line is skipped.
-func parseCalendar(b []byte) (*icsComponent, error) {
-	root := &icsComponent{}
-	stack := []*icsComponent{root}
-	count := 0
-	for _, raw := range icsUnfolded(b) {
-		l, ok := icsParseLine(raw)
-		if !ok {
-			continue
-		}
-		top := stack[len(stack)-1]
-		switch l.name {
-		case "BEGIN":
-			count++
-			if count > icsComponents || len(stack) > icsDepth {
-				return nil, fmt.Errorf("%w: a calendar of more than %d components, or nested deeper than %d", ErrUnsupported, icsComponents, icsDepth)
-			}
-			c := &icsComponent{name: strings.ToUpper(l.value)}
-			top.kids = append(top.kids, c)
-			stack = append(stack, c)
-		case "END":
-			name := strings.ToUpper(l.value)
-			if i := slices.IndexFunc(stack[1:], func(c *icsComponent) bool { return c.name == name }); i >= 0 {
-				stack = stack[:i+1]
-			}
-		default:
-			top.lines = append(top.lines, l)
-		}
-	}
-	cal := slices.IndexFunc(root.kids, func(c *icsComponent) bool { return c.name == "VCALENDAR" })
+	cal := slices.IndexFunc(root.kids, func(c *dirComponent) bool { return c.name == "VCALENDAR" })
 	if cal < 0 {
 		return nil, fmt.Errorf("%w: no calendar in an iCalendar file", ErrInvalid)
 	}
 	return root.kids[cal], nil
-}
-
-// icsUnfolded are a calendar's logical lines: a line beginning with a
-// space or a tab continues the one before it.
-func icsUnfolded(b []byte) []string {
-	var lines []string
-	for raw := range strings.Lines(string(b)) {
-		raw = strings.TrimRight(raw, "\r\n")
-		if raw != "" && (raw[0] == ' ' || raw[0] == '\t') && len(lines) > 0 {
-			lines[len(lines)-1] += raw[1:]
-			continue
-		}
-		lines = append(lines, raw)
-	}
-	return lines
-}
-
-// icsParseLine reads a content line, name;param=value;...:value, a
-// parameter's value quoted where it holds a colon, semicolon or comma;
-// false for a line that is none.
-func icsParseLine(s string) (icsLine, bool) {
-	end := strings.IndexAny(s, ";:")
-	if end <= 0 {
-		return icsLine{}, false
-	}
-	l := icsLine{name: strings.ToUpper(s[:end]), params: map[string]string{}}
-	for s = s[end:]; s != "" && s[0] == ';'; {
-		s = s[1:]
-		eq := strings.IndexByte(s, '=')
-		if eq <= 0 {
-			return icsLine{}, false
-		}
-		key := strings.ToUpper(s[:eq])
-		s = s[eq+1:]
-		var val string
-		if s != "" && s[0] == '"' {
-			q := strings.IndexByte(s[1:], '"')
-			if q < 0 {
-				return icsLine{}, false
-			}
-			val, s = s[1:q+1], s[q+2:]
-		} else {
-			stop := strings.IndexAny(s, ";:")
-			if stop < 0 {
-				return icsLine{}, false
-			}
-			val, s = s[:stop], s[stop:]
-		}
-		l.params[key] = val
-	}
-	if s == "" || s[0] != ':' {
-		return icsLine{}, false
-	}
-	l.value = s[1:]
-	return l, true
-}
-
-// icsText is a text value with its escapes (\n, \N, \, \; \\) undone.
-func icsText(v string) string {
-	if !strings.Contains(v, `\`) {
-		return v
-	}
-	var b strings.Builder
-	for i := 0; i < len(v); i++ {
-		if v[i] != '\\' || i+1 == len(v) {
-			b.WriteByte(v[i])
-			continue
-		}
-		i++
-		switch v[i] {
-		case 'n', 'N':
-			b.WriteByte('\n')
-		default:
-			b.WriteByte(v[i])
-		}
-	}
-	return b.String()
 }
 
 // icsZone turns a calendar's local times into moments: a zone of the tz
@@ -249,7 +103,7 @@ func (z definedZone) at(local time.Time) time.Time {
 
 // definedZones are the zones a calendar defines, by their TZID; a
 // definition that does not read is left out.
-func definedZones(cal *icsComponent) map[string]icsZone {
+func definedZones(cal *dirComponent) map[string]icsZone {
 	zones := map[string]icsZone{}
 	for _, c := range cal.kids {
 		if c.name != "VTIMEZONE" {
@@ -273,7 +127,7 @@ func definedZones(cal *icsComponent) map[string]icsZone {
 
 // readObservance reads a zone's observance: its DTSTART, its offsets,
 // and the yearly rule it recurs by, false where they do not read.
-func readObservance(c *icsComponent) (observance, bool) {
+func readObservance(c *dirComponent) (observance, bool) {
 	start, ok := c.prop("DTSTART")
 	if !ok {
 		return observance{}, false
@@ -389,7 +243,7 @@ type icsMoment struct {
 // defines it; or a floating time, in the reader's zone, which is also
 // where a time of a zone neither knows is taken to be. False for a value
 // that is no time.
-func (c calendar) moment(l icsLine) (icsMoment, bool) {
+func (c calendar) moment(l dirLine) (icsMoment, bool) {
 	v := l.value
 	utc := strings.HasSuffix(v, "Z")
 	local, day, ok := icsLocal(strings.TrimSuffix(v, "Z"))
@@ -489,7 +343,7 @@ func (c calendar) recurrence(rule string) Recurrence {
 				return custom()
 			}
 		case "UNTIL":
-			m, ok := c.moment(icsLine{value: v})
+			m, ok := c.moment(dirLine{value: v})
 			if !ok {
 				return custom()
 			}
@@ -536,12 +390,12 @@ type event struct {
 	start, end                          icsMoment
 	hasStart, hasEnd                    bool
 	repeat                              *Recurrence
-	organizer                           *icsLine
-	attendees                           []icsLine
+	organizer                           *dirLine
+	attendees                           []dirLine
 }
 
 // readEvent reads a calendar's event.
-func (c calendar) readEvent(e *icsComponent) event {
+func (c calendar) readEvent(e *dirComponent) event {
 	ev := event{summary: e.text("SUMMARY"), location: e.text("LOCATION"), description: e.text("DESCRIPTION"), url: e.text("URL")}
 	if l, ok := e.prop("DTSTART"); ok {
 		ev.start, ev.hasStart = c.moment(l)
@@ -679,7 +533,7 @@ func when(ev event, o Options) string {
 // personMarkup is an organizer or attendee: their name (CN), or their
 // address, a link to it where it is a mailto: address, the scheme in
 // any case.
-func personMarkup(l icsLine) string {
+func personMarkup(l dirLine) string {
 	const scheme = "mailto:"
 	address := strings.TrimSpace(l.value)
 	mail := len(address) >= len(scheme) && strings.EqualFold(address[:len(scheme)], scheme)

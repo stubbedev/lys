@@ -753,7 +753,7 @@ a PDF and a drawing carry none (`doc.ErrNoAttachment`).
 
 ### Calendars
 
-`html/ics.go`, `html/words.go`: an iCalendar file (`.ics`) is
+`html/ics.go`, `html/directory.go`, `html/words.go`: an iCalendar file (`.ics`) is
 `KindCalendar`: one page of its events by when they start, each its
 summary, when it is in the reader's zone (a day or a run of days; a
 moment in UTC, in a zone of the tz database its TZID names, or in a zone
@@ -765,3 +765,15 @@ cannot say a custom schedule), its organizer and attendees as `mailto:`
 links, its description with its escapes undone and its links made links,
 and its URL. Components are bounded in number and depth. Mail's header
 labels went from `Field` to the shared `Label`.
+
+### Contacts
+
+`html/vcf.go`, `html/directory.go`: a vCard file (`.vcf`; vCard 2.1, 3.0
+and 4.0, which share the iCalendar syntax read by `directory.go`, with
+vCard 2.1's bare parameters and quoted-printable soft line breaks) is
+`KindContacts`: one page of its cards in order, each its photo carried in
+the line or a `data:` URI (PNG, JPEG or GIF; one named on the network is
+not fetched), its name (FN, or its N's parts), title and organisation,
+its phones, email addresses and websites as `tel:`, `mailto:` and web
+links, its addresses, birthday and note, each line's place (home, work)
+and labels said by the reader's `Words`.

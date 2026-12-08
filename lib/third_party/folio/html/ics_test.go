@@ -113,7 +113,7 @@ func TestARulesRecurrenceIsWhatItSays(t *testing.T) {
 func TestATimeOfAnUnknownZoneIsTheReaders(t *testing.T) {
 	reader := time.FixedZone("UTC+3", 3*60*60)
 	c := calendar{zones: map[string]icsZone{}, reader: reader}
-	for _, l := range []icsLine{
+	for _, l := range []dirLine{
 		{params: map[string]string{"TZID": "Nowhere/Atlantis"}, value: "20260302T093000"},
 		{params: map[string]string{"TZID": "Local"}, value: "20260302T093000"},
 		{params: map[string]string{}, value: "20260302T093000"},
@@ -124,7 +124,7 @@ func TestATimeOfAnUnknownZoneIsTheReaders(t *testing.T) {
 			t.Errorf("%+v is %v, %v, want 06:30 UTC", l, m, ok)
 		}
 	}
-	if _, ok := c.moment(icsLine{value: "tomorrow"}); ok {
+	if _, ok := c.moment(dirLine{value: "tomorrow"}); ok {
 		t.Error("a value that is no time read as one")
 	}
 }
@@ -134,7 +134,7 @@ func TestABrokenCalendarDoesNotRead(t *testing.T) {
 	if _, err := parseCalendar([]byte("BEGIN:VCARD\r\nEND:VCARD\r\n")); !errors.Is(err, ErrInvalid) {
 		t.Errorf("a file of no calendar = %v, want ErrInvalid", err)
 	}
-	deep := strings.Repeat("BEGIN:X\r\n", icsDepth+1)
+	deep := strings.Repeat("BEGIN:X\r\n", dirDepth+1)
 	if _, err := Load([]byte("BEGIN:VCALENDAR\r\n" + deep)); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("a calendar nested past the bound = %v, want ErrUnsupported", err)
 	}
@@ -148,13 +148,13 @@ func TestABrokenCalendarDoesNotRead(t *testing.T) {
 // another address, or of bytes that are no text, is their name alone.
 func TestAnEventsPeopleAreLinksToThem(t *testing.T) {
 	for _, c := range []struct {
-		l    icsLine
+		l    dirLine
 		want string
 	}{
-		{icsLine{params: map[string]string{"CN": "Ann"}, value: "MAILTO:ann@example.com"}, `<a href="mailto:ann@example.com">Ann</a>`},
-		{icsLine{params: map[string]string{}, value: "mailto:bea@example.com"}, `<a href="mailto:bea@example.com">bea@example.com</a>`},
-		{icsLine{params: map[string]string{"CN": "Carl"}, value: "urn:uuid:1"}, "Carl"},
-		{icsLine{params: map[string]string{}, value: "\xff"}, "\xff"},
+		{dirLine{params: map[string]string{"CN": "Ann"}, value: "MAILTO:ann@example.com"}, `<a href="mailto:ann@example.com">Ann</a>`},
+		{dirLine{params: map[string]string{}, value: "mailto:bea@example.com"}, `<a href="mailto:bea@example.com">bea@example.com</a>`},
+		{dirLine{params: map[string]string{"CN": "Carl"}, value: "urn:uuid:1"}, "Carl"},
+		{dirLine{params: map[string]string{}, value: "\xff"}, "\xff"},
 	} {
 		if got := personMarkup(c.l); got != c.want {
 			t.Errorf("%+v is %q, want %q", c.l, got, c.want)

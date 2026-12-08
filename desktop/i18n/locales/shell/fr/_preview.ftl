@@ -83,3 +83,12 @@ preview-repeat-times = { $count ->
 }
 preview-repeat-until = jusqu’au { $date }
 preview-repeat-custom = Selon un calendrier personnalisé
+preview-contact-phone = Téléphone :
+preview-contact-mobile = Mobile :
+preview-contact-fax = Fax :
+preview-contact-email = E-mail :
+preview-contact-address = Adresse :
+preview-contact-website = Site web :
+preview-contact-birthday = Anniversaire :
+preview-place-home = domicile
+preview-place-work = travail

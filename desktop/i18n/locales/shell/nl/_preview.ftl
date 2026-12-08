@@ -83,3 +83,12 @@ preview-repeat-times = { $count ->
 }
 preview-repeat-until = tot { $date }
 preview-repeat-custom = Volgens een aangepast schema
+preview-contact-phone = Telefoon:
+preview-contact-mobile = Mobiel:
+preview-contact-fax = Fax:
+preview-contact-email = E-mail:
+preview-contact-address = Adres:
+preview-contact-website = Website:
+preview-contact-birthday = Verjaardag:
+preview-place-home = thuis
+preview-place-work = werk

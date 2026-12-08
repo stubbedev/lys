@@ -2513,6 +2513,7 @@
       "lib/third_party/folio/html/odttest",
       "lib/third_party/folio/html/ppttest",
       "lib/third_party/folio/html/rtftest",
+      "lib/third_party/folio/html/vcftest",
       "lib/third_party/folio/html/webarchivetest",
       "lib/third_party/folio/html/wordtest",
       "lib/third_party/folio/html/xlsbtest",
@@ -6387,6 +6388,7 @@
       "lib/third_party/folio/html/odttest",
       "lib/third_party/folio/html/ppttest",
       "lib/third_party/folio/html/rtftest",
+      "lib/third_party/folio/html/vcftest",
       "lib/third_party/folio/html/webarchivetest",
       "lib/third_party/folio/html/wordtest",
       "lib/third_party/folio/html/xlsbtest",
@@ -6453,6 +6455,12 @@
   "lib/third_party/folio/html/rtftest": {
     "external": [
       "encoding/hex",
+      "strings"
+    ]
+  },
+  "lib/third_party/folio/html/vcftest": {
+    "external": [
+      "encoding/base64",
       "strings"
     ]
   },

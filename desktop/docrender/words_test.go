@@ -48,4 +48,8 @@ func TestARecurrenceIsSaidInTheReadersLanguage(t *testing.T) {
 	if got := say("fr").Label(html.LabelAttendees); got != "Participants :" {
 		t.Errorf("fr labels the attendees %q", got)
 	}
+	nl := say("nl")
+	if got := nl.Label(html.LabelMobile) + " " + nl.Place(html.PlaceWork) + " " + nl.Day(time.Date(1990, 3, 2, 0, 0, 0, 0, time.UTC)); got != "Mobiel: werk 2 mrt 1990" {
+		t.Errorf("nl says a contact's mobile, work and birthday as %q", got)
+	}
 }

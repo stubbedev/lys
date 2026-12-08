@@ -34,8 +34,8 @@ func (w words) say(id string, args ...i18n.Arg) string {
 
 var isolation = strings.NewReplacer("\u2068", "", "\u2069", "")
 
-// labelMessages are the messages labelling a message's header lines and
-// an event's.
+// labelMessages are the messages labelling a message's header lines, an
+// event's and a contact's.
 var labelMessages = map[html.Label]string{
 	html.LabelFrom:      "preview-mail-from",
 	html.LabelTo:        "preview-mail-to",
@@ -47,7 +47,30 @@ var labelMessages = map[html.Label]string{
 	html.LabelRepeats:   "preview-event-repeats",
 	html.LabelOrganizer: "preview-event-organizer",
 	html.LabelAttendees: "preview-event-attendees",
+	html.LabelPhone:     "preview-contact-phone",
+	html.LabelMobile:    "preview-contact-mobile",
+	html.LabelFax:       "preview-contact-fax",
+	html.LabelEmail:     "preview-contact-email",
+	html.LabelAddress:   "preview-contact-address",
+	html.LabelWebsite:   "preview-contact-website",
+	html.LabelBirthday:  "preview-contact-birthday",
 }
+
+// placeMessages are the messages saying whose a contact's line is.
+var placeMessages = map[html.Place]string{
+	html.PlaceHome: "preview-place-home",
+	html.PlaceWork: "preview-place-work",
+}
+
+func (w words) Place(p html.Place) string {
+	id, ok := placeMessages[p]
+	if !ok {
+		panic(fmt.Sprintf("docrender: place %d has no message", p))
+	}
+	return w.say(id)
+}
+
+func (w words) Day(t time.Time) string { return w.l.Date(t) }
 
 func (w words) Label(l html.Label) string {
 	id, ok := labelMessages[l]

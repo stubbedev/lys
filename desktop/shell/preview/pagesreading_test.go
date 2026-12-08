@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/folio/html/odttest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/ppttest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/rtftest"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/vcftest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/webarchivetest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/wordtest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/xlsbtest"
@@ -725,6 +726,33 @@ func TestACalendarShowsItsEvents(t *testing.T) {
 	}
 	if !out["mailto:ann@example.com"] || !out["https://example.com/agenda"] {
 		t.Errorf("the page leads %+v, want out to its organizer and its agenda", first.links)
+	}
+}
+
+// A vCard file shows as its page of cards, in the desktop's language:
+// each card's name, its lines labelled, its phone a tel: link.
+func TestAVCardFileShowsItsCards(t *testing.T) {
+	t.Setenv("LANGUAGE", "de")
+	pic := pngData(t, image.NewGray(image.Rect(0, 0, 8, 8)))
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "people.vcf"), vcftest.Sample(pic)))
+	if f.v.Renderer() != Document || f.v.pages.Pages() != 1 {
+		t.Fatalf("the cards show as %v of %d pages, want their page", f.v.Renderer(), f.v.pages.Pages())
+	}
+	first, ok := f.v.pages.read[0]
+	if !ok {
+		t.Fatal("the page drew without its text")
+	}
+	for _, want := range []string{"Ann Andersen", "Telefon:", "geschäftlich", "Jürgen Müller"} {
+		if found := first.text.Find(want); len(found) == 0 {
+			t.Errorf("the page's text finds no %q", want)
+		}
+	}
+	out := map[string]bool{}
+	for _, l := range first.links {
+		out[l.URI] = true
+	}
+	if !out["tel:+4512345678"] || !out["mailto:ann@example.com"] {
+		t.Errorf("the page leads %+v, want out to Ann's phone and email", first.links)
 	}
 }
 

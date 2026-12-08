@@ -22,19 +22,32 @@ type Words interface {
 	DateTime(t time.Time) string
 	// Date is a day, with its weekday.
 	Date(t time.Time) string
+	// Day is a day, without its weekday, such as a birthday.
+	Day(t time.Time) string
 	// Time is a moment's hour and minute, in the zone it is in.
 	Time(t time.Time) string
 	// Size is a file's size, of n bytes.
 	Size(n int) string
 	// Repeats is how an event repeats, in the zone its times show in.
 	Repeats(r Recurrence, zone *time.Location) string
+	// Place is whose a contact's phone, address or other line is.
+	Place(p Place) string
 }
+
+// Place is whose a line of a contact is: a home's or a work's.
+type Place int
+
+// The places a contact's line is of.
+const (
+	PlaceHome Place = iota
+	PlaceWork
+)
 
 // Label is a line of a message's header or of an event a page shows.
 type Label int
 
 // The lines of a message's header, in the order its page shows them,
-// then an event's.
+// then an event's, then a contact's.
 const (
 	LabelFrom Label = iota
 	LabelTo
@@ -46,6 +59,13 @@ const (
 	LabelRepeats
 	LabelOrganizer
 	LabelAttendees
+	LabelPhone
+	LabelMobile
+	LabelFax
+	LabelEmail
+	LabelAddress
+	LabelWebsite
+	LabelBirthday
 )
 
 // labelNames are each label's line by the name the file gives it: a
@@ -53,7 +73,11 @@ const (
 var labelNames = [...]string{
 	LabelFrom: "From", LabelTo: "To", LabelCc: "Cc", LabelSubject: "Subject", LabelDate: "Date",
 	LabelWhen: "DTSTART", LabelLocation: "LOCATION", LabelRepeats: "RRULE", LabelOrganizer: "ORGANIZER", LabelAttendees: "ATTENDEE",
+	LabelPhone: "TEL", LabelMobile: "TEL CELL", LabelFax: "TEL FAX", LabelEmail: "EMAIL", LabelAddress: "ADR", LabelWebsite: "URL", LabelBirthday: "BDAY",
 }
+
+// placeNames are each place by the TYPE a vCard gives it.
+var placeNames = [...]string{PlaceHome: "HOME", PlaceWork: "WORK"}
 
 // mailLabels are the lines of a message's header its page shows, in
 // order.
@@ -91,8 +115,8 @@ type Recurrence struct {
 
 // Plain are the options of a reader of no language: times in UTC, a
 // line labelled by the name the file gives it, a moment as RFC 3339 has
-// it to the minute, with its weekday, a size in decimal units, and a
-// repeating event's rule as written.
+// it to the minute, with its weekday, a size in decimal units, a
+// repeating event's rule as written, and a contact's place by its TYPE.
 var Plain = Options{Zone: time.UTC, Words: plainWords{}}
 
 type plainWords struct{}
@@ -104,6 +128,10 @@ func (plainWords) DateTime(t time.Time) string { return t.Format("Monday 2006-01
 func (plainWords) Date(t time.Time) string { return t.Format("Monday 2006-01-02") }
 
 func (plainWords) Time(t time.Time) string { return t.Format("15:04") }
+
+func (plainWords) Day(t time.Time) string { return t.Format("2006-01-02") }
+
+func (plainWords) Place(p Place) string { return placeNames[p] }
 
 func (plainWords) Size(n int) string { return byteSize(n) }
 
