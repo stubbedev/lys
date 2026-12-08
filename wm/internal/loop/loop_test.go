@@ -934,3 +934,94 @@ func TestWorkPostedBeforeAFrameComposesSeesTheFrameQueued(t *testing.T) {
 		t.Errorf("posted work saw composing %v, and after the frame %v; want it queued then, and gone after", queued, l.Composing())
 	}
 }
+
+// A bind repeat armed on the press waits on a read of the fds the loop
+// waited on that began at or after its deadline: a dispatch that stalls
+// past that deadline without reading the input fd leaves a release
+// queued behind it, and the repeat that came due must not fire.
+func TestABindRepeatWaitsForAReadPastItsDeadline(t *testing.T) {
+	l, clock := newManual(t, 0)
+	input, releases := pipe(t)
+	stall, stalled := pipe(t)
+	const delay = 400 * time.Millisecond
+	repeats, released := 0, 0
+	repeat, err := l.AddTimer(func() error {
+		repeats++
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repeat.ArmAfterRead(delay); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.AddFD(stall, Readable, func(Events) error {
+		var buf [8]byte
+		if _, err := unix.Read(stall, buf[:]); err != nil {
+			return err
+		}
+		clock.Set(10 * delay)
+		_, err := unix.Write(releases, []byte("x"))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.AddFD(input, Readable, func(Events) error {
+		var buf [8]byte
+		if _, err := unix.Read(input, buf[:]); err != nil {
+			return err
+		}
+		released++
+		l.Stop()
+		return repeat.Disarm()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := unix.Write(stalled, []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	run(t, l)
+	if repeats != 0 || released != 1 {
+		t.Fatalf("the bind repeated %d times and read %d releases from the input fd, want none and one", repeats, released)
+	}
+}
+
+// A bind held while every read lands at its deadline repeats at the
+// seat's rate: the delay first, then one period apart.
+func TestAHeldBindRepeatsAtTheRate(t *testing.T) {
+	l, clock := newManual(t, 0)
+	const delay, period, repeats = 400 * time.Millisecond, 50 * time.Millisecond, 5
+	var at []time.Duration
+	var timer *Timer
+	timer, err := l.AddTimer(func() error {
+		at = append(at, clock.Now())
+		if len(at) == repeats {
+			l.Stop()
+			return nil
+		}
+		return timer.ArmAfterRead(period)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := timer.ArmAfterRead(delay); err != nil {
+		t.Fatal(err)
+	}
+	clock.WhenDry(func() {
+		next, ok := clock.NextTimer()
+		if !ok {
+			t.Error("the loop ran dry with the repeat armed")
+			l.Stop()
+			return
+		}
+		clock.Set(next)
+	})
+	run(t, l)
+	want := make([]time.Duration, repeats)
+	for i := range want {
+		want[i] = delay + time.Duration(i)*period
+	}
+	if !slices.Equal(at, want) {
+		t.Fatalf("the held bind repeated at %v, want %v", at, want)
+	}
+}

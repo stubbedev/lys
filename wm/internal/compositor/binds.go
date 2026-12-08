@@ -210,7 +210,7 @@ func (c *Compositor) BindLookups() uint64 {
 
 func (c *Compositor) repeatKey(code uint32, fire func()) error {
 	c.repeat.held = &repeating{code, fire}
-	return c.repeat.timer.Arm(time.Duration(c.seatConfig.RepeatDelay) * time.Millisecond)
+	return c.repeat.timer.ArmAfterRead(time.Duration(c.seatConfig.RepeatDelay) * time.Millisecond)
 }
 
 func (c *Compositor) repeatFired() error {
@@ -222,5 +222,5 @@ func (c *Compositor) repeatFired() error {
 	if c.repeat.held != h {
 		return nil
 	}
-	return c.repeat.timer.Arm(time.Second / time.Duration(c.seatConfig.RepeatRate))
+	return c.repeat.timer.ArmAfterRead(time.Second / time.Duration(c.seatConfig.RepeatRate))
 }

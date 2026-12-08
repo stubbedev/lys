@@ -69,6 +69,7 @@ type Loop struct {
 	seq      uint64
 	noPwait2 bool
 	busy     time.Duration
+	read     time.Duration
 
 	mailboxFD int
 	mu        sync.Mutex
@@ -249,13 +250,14 @@ func (s *Source) Remove() error {
 }
 
 type Timer struct {
-	loop    *Loop
-	handler func() error
-	at      time.Duration
-	seq     uint64
-	armed   bool
-	frame   bool
-	removed bool
+	loop      *Loop
+	handler   func() error
+	at        time.Duration
+	seq       uint64
+	armed     bool
+	frame     bool
+	afterRead bool
+	removed   bool
 }
 
 func (l *Loop) AddTimer(handler func() error) (*Timer, error) {
@@ -268,20 +270,27 @@ func (l *Loop) AddTimer(handler func() error) (*Timer, error) {
 }
 
 func (t *Timer) Arm(d time.Duration) error {
-	return t.arm(d, false)
+	return t.arm(d, false, false)
 }
 
 func (t *Timer) ArmFrame(d time.Duration) error {
-	return t.arm(d, true)
+	return t.arm(d, true, false)
 }
 
-func (t *Timer) arm(d time.Duration, frame bool) error {
+// ArmAfterRead arms t to fire only once a read of the fds the loop waited on
+// began at or after its deadline, so what a stalled dispatch left queued on
+// another fd lands first.
+func (t *Timer) ArmAfterRead(d time.Duration) error {
+	return t.arm(d, false, true)
+}
+
+func (t *Timer) arm(d time.Duration, frame, afterRead bool) error {
 	if t.removed {
 		return ErrClosed
 	}
 	l := t.loop
 	l.seq++
-	t.at, t.seq, t.armed, t.frame = l.deadline(d), l.seq, true, frame
+	t.at, t.seq, t.armed, t.frame, t.afterRead = l.deadline(d), l.seq, true, frame, afterRead
 	return nil
 }
 
@@ -324,7 +333,7 @@ func (l *Loop) fireTimers() (bool, error) {
 	now := l.Now()
 	l.due = l.due[:0]
 	for _, t := range l.timers {
-		if t.armed && t.at <= now {
+		if t.armed && t.at <= now && (!t.afterRead || l.read >= t.at) {
 			l.due = append(l.due, t)
 		}
 	}
@@ -614,6 +623,7 @@ func (l *Loop) pollManual() (int, error) {
 }
 
 func (l *Loop) dispatch() error {
+	l.read = l.Now()
 	for len(l.pending) > 0 && !l.stopped {
 		ev := &l.pending[0]
 		l.pending = l.pending[1:]
