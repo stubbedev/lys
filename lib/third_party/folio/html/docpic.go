@@ -1,7 +1,10 @@
 package html
 
 import (
+	"bytes"
+	"compress/zlib"
 	"encoding/binary"
+	"io"
 	"strconv"
 )
 
@@ -10,6 +13,8 @@ import (
 const (
 	escherFBSE      = 0xF007
 	escherBlipFirst = 0xF018
+	escherEMF       = 0xF01A
+	escherWMF       = 0xF01B
 	escherBlipLast  = 0xF117
 	escherJPEG      = 0xF01D
 	escherPNG       = 0xF01E
@@ -28,8 +33,8 @@ type docPicture struct {
 
 // readPicture reads the inline picture at offset at of the Data stream
 // (PICFAndOfficeArtData, MS-DOC 2.9.192): its size from its PICF, its
-// image from the first bitmap blip of its Office Art records; false for
-// a picture of none folio draws (a metafile).
+// picture from the first blip of its Office Art records; false for
+// a picture of none folio draws.
 func readPicture(data []byte, at int) (docPicture, bool) {
 	le := binary.LittleEndian
 	if at < 0 || at+68 > len(data) {
@@ -58,7 +63,7 @@ func readPicture(data []byte, at int) (docPicture, bool) {
 }
 
 // findBlip walks Office Art records from p in b, into containers and
-// past a blip store entry's header, to the first bitmap blip.
+// past a blip store entry's header, to the first blip.
 func findBlip(b []byte, p, depth int) (docPicture, bool) {
 	le := binary.LittleEndian
 	for p+8 <= len(b) && depth <= ooxmlMaxDepth {
@@ -83,18 +88,23 @@ func findBlip(b []byte, p, depth int) (docPicture, bool) {
 	return docPicture{}, false
 }
 
-// blipPicture is the image a bitmap blip holds, after its one or two
-// identifiers and its tag byte: a PNG, a JPEG, a TIFF, or a device
-// independent bitmap made a BMP file; false for a metafile.
+// blipPicture is the picture a blip holds, after its one or two
+// identifiers: a metafile (EMF or WMF), or after a tag byte a PNG, a
+// JPEG, a TIFF, or a device independent bitmap made a BMP file.
 func blipPicture(kind, inst uint16, b []byte) (docPicture, bool) {
 	uids := 1
 	switch {
+	case kind == escherEMF && inst == 0x3D5, kind == escherWMF && inst == 0x217:
+		uids = 2
 	case kind == escherJPEG && (inst == 0x46B || inst == 0x6E3),
 		kind == escherPNG && inst == 0x6E1,
 		kind == escherDIB && inst == 0x7A9,
 		kind == escherTIFF && inst == 0x6E5,
 		kind == escherJPEGCMYK && (inst == 0x6E3 || inst == 0x46B):
 		uids = 2
+	}
+	if kind == escherEMF || kind == escherWMF {
+		return metafileBlip(kind, b[min(16*uids, len(b)):])
 	}
 	at := 16*uids + 1
 	if at > len(b) {
@@ -126,6 +136,36 @@ func blipPicture(kind, inst uint16, b []byte) (docPicture, bool) {
 		return docPicture{data: append(file, img...), kind: "image/bmp", name: ".bmp"}, true
 	}
 	return docPicture{}, false
+}
+
+// maxMetafile bounds a metafile blip inflated.
+const maxMetafile = 1 << 26
+
+// metafileBlip is the metafile a metafile blip holds after its
+// identifiers: its OfficeArtMetafileHeader, then its data, deflated
+// (compression 0) or not (0xFE).
+func metafileBlip(kind uint16, b []byte) (docPicture, bool) {
+	if len(b) < 34 {
+		return docPicture{}, false
+	}
+	size := int(binary.LittleEndian.Uint32(b))
+	data := b[34:]
+	if b[32] == 0 {
+		z, err := zlib.NewReader(bytes.NewReader(data))
+		if err != nil {
+			return docPicture{}, false
+		}
+		defer z.Close()
+		inflated, err := io.ReadAll(io.LimitReader(z, int64(min(size, maxMetafile))))
+		if err != nil || len(inflated) == 0 {
+			return docPicture{}, false
+		}
+		data = inflated
+	}
+	if kind == escherEMF {
+		return docPicture{data: data, kind: "image/emf", name: ".emf"}, true
+	}
+	return docPicture{data: data, kind: "image/wmf", name: ".wmf"}, true
 }
 
 // picture is the markup of the inline picture at offset at of the Data

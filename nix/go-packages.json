@@ -5024,6 +5024,43 @@
       "testing"
     ]
   },
+  "lib/metafile": {
+    "imports": [
+      "lib/third_party/gomath"
+    ],
+    "external": [
+      "bytes",
+      "encoding/base64",
+      "errors",
+      "fmt",
+      "image",
+      "image/color",
+      "image/png",
+      "math",
+      "strconv",
+      "strings",
+      "unicode/utf16"
+    ],
+    "testImports": [
+      "lib/golden",
+      "lib/metafile/metafiletest",
+      "lib/third_party/folio/svg"
+    ],
+    "testExternal": [
+      "encoding/binary",
+      "image/draw",
+      "testing"
+    ]
+  },
+  "lib/metafile/metafiletest": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "encoding/binary",
+      "unicode/utf16"
+    ]
+  },
   "lib/motion": {
     "imports": [
       "lib/third_party/gomath"
@@ -6144,6 +6181,7 @@
   "lib/third_party/folio/html": {
     "imports": [
       "lib/cfb",
+      "lib/metafile",
       "lib/third_party/folio/font",
       "lib/third_party/folio/gfx",
       "lib/third_party/folio/raster",
@@ -6183,6 +6221,7 @@
     "testImports": [
       "lib/cfb/cfbtest",
       "lib/golden",
+      "lib/metafile/metafiletest",
       "lib/third_party/folio/html/wordtest"
     ],
     "testExternal": [
@@ -6204,6 +6243,8 @@
       "lib/intconv"
     ],
     "external": [
+      "bytes",
+      "compress/zlib",
       "encoding/binary",
       "strings",
       "unicode/utf16"

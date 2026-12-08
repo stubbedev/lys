@@ -504,6 +504,13 @@ bookmarks) highlighted and in balloons in a pane the page is widened
 by (`balloonPin` and `reviewerColor`, shared with .docx). Its title and
 author come from its summary information (`readSummary`).
 
+### Metafile pictures draw
+
+`html/image.go`, `html/docpic.go`: a picture that is a Windows Metafile
+or an Enhanced Metafile, in any document, draws as the SVG
+`lib/metafile` plays it as. A .doc's EMF and WMF blips (their
+OfficeArtMetafileHeader, deflated or not) are kept as such pictures.
+
 ### Footnotes at the foot of their page
 
 `html/running.go`, `html/page.go`, `html/docxnotes.go`, `html/docx.go`,

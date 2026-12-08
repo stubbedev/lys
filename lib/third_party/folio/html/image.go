@@ -10,6 +10,7 @@ import (
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"github.com/stubbedev/lys/lib/metafile"
 	"github.com/stubbedev/lys/lib/third_party/folio/gfx"
 	"github.com/stubbedev/lys/lib/third_party/folio/svg"
 )
@@ -131,6 +132,13 @@ func (l *layout) pictureAt(p string) *visual {
 // is SVG and a raster picture otherwise. A drawing reaches the pictures it
 // names through the book it came out of.
 func (d *Document) visualOf(p string, raw []byte, pw, ph float32) (*visual, error) {
+	if metafile.Detect(raw) != metafile.Unknown {
+		drawing, err := metafile.SVG(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		raw = drawing
+	}
 	if isSVG(p, raw) {
 		doc, err := svg.LoadWith(raw, &svg.LoadOptions{
 			Open:  func(name string) ([]byte, error) { return d.Read(Resolve(p, name)) },

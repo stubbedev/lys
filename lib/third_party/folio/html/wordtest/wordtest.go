@@ -5,6 +5,8 @@
 package wordtest
 
 import (
+	"bytes"
+	"compress/zlib"
 	"encoding/binary"
 	"strings"
 	"unicode/utf16"
@@ -96,10 +98,11 @@ type Level struct {
 	SymbolFont    bool
 }
 
-// Picture is a PNG picture and the size it shows at, in twips.
+// Picture is a picture, a PNG or else a WMF or EMF metafile written
+// deflated, and the size it shows at, in twips.
 type Picture struct {
-	PNG  []byte
-	W, H int
+	PNG, Metafile []byte
+	W, H          int
 }
 
 // Sprm is a modifier: its code and operand.
@@ -409,6 +412,22 @@ func picture(p Picture) []byte {
 		return append(u32(append(U16(verInst), U16(kind)...), len(body)), body...)
 	}
 	blip := record(0x6E00, 0xF01E, Grpprl(make([]byte, 16), []byte{0xFF}, p.PNG))
+	if p.Metafile != nil {
+		kind, inst := 0xF01B, 0x2160
+		if len(p.Metafile) > 44 && string(p.Metafile[40:44]) == " EMF" {
+			kind, inst = 0xF01A, 0x3D40
+		}
+		var z bytes.Buffer
+		w := zlib.NewWriter(&z)
+		if _, err := w.Write(p.Metafile); err != nil {
+			panic(err)
+		}
+		if err := w.Close(); err != nil {
+			panic(err)
+		}
+		header := Grpprl(u32(nil, len(p.Metafile)), make([]byte, 16), make([]byte, 8), u32(nil, z.Len()), []byte{0, 0xFE})
+		blip = record(inst, kind, Grpprl(make([]byte, 16), header, z.Bytes()))
+	}
 	fbse := record(0x0062, 0xF007, Grpprl(make([]byte, 36), blip))
 	art := Grpprl(record(0x000F, 0xF004, nil), fbse)
 	picf := make([]byte, 68)
