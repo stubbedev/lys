@@ -3,6 +3,7 @@ package widget
 import (
 	"errors"
 	"fmt"
+	"image/color"
 	"os"
 	"sync"
 	"testing"
@@ -23,8 +24,11 @@ var goldenDevice = sync.OnceValues(func() (*gpu.Device, error) {
 })
 
 // checkGoldenGPU renders the recorded golden on the GPU and fails on
-// any pixel differing from want, the CPU's: the GPU's shaders run the
-// CPU's integer and float32 arithmetic step for step.
+// any pixel differing from want, the CPU's, by more than
+// gputest.AxisSampleDiff in a channel: the GPU's shaders run the CPU's
+// integer and float32 arithmetic step for step, but for the samples of
+// a layer or picture the CPU composites through a map that scales and
+// moves.
 func checkGoldenGPU(t *testing.T, name string, l *render.List, want []byte, w, h int) {
 	t.Helper()
 	d, err := goldenDevice()
@@ -53,21 +57,16 @@ func checkGoldenGPU(t *testing.T, name string, l *render.List, want []byte, w, h
 	for y := range h {
 		for x := range w {
 			c := render.ColorFromBytes(want[y*stride+x*4:])
-			g := got.RGBAAt(x, y)
-			cpu := [4]int{int(c.R()), int(c.G()), int(c.B()), int(c.A())}
-			gp := [4]int{int(g.R), int(g.G), int(g.B), int(g.A)}
-			for i := range cpu {
-				if cpu[i] != gp[i] {
-					if bad == 0 {
-						first = fmt.Sprintf("(%d, %d): gpu %v cpu %v", x, y, gp, cpu)
-					}
-					bad++
-					break
+			cpu, gp := color.RGBA{R: c.R(), G: c.G(), B: c.B(), A: c.A()}, got.RGBAAt(x, y)
+			if !gputest.Within(gp, cpu, gputest.AxisSampleDiff) {
+				if bad == 0 {
+					first = fmt.Sprintf("(%d, %d): gpu %v cpu %v", x, y, gp, cpu)
 				}
+				bad++
 			}
 		}
 	}
 	if bad > 0 {
-		t.Errorf("%s: the GPU's pixels differ from the CPU's at %d pixels, first %s", name, bad, first)
+		t.Errorf("%s: the GPU's pixels differ from the CPU's by more than %d at %d pixels, first %s", name, gputest.AxisSampleDiff, bad, first)
 	}
 }

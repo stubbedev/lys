@@ -63,7 +63,8 @@ func openGPU(t *testing.T) *gpu.Device {
 }
 
 // A popup on the GPU renderer draws its frames there (#319), mid-reveal ones
-// (the morph composite) included, with the pixels the CPU paints.
+// (the morph composite) included, with the pixels the CPU paints, the
+// scaled composite's within gputest.AxisSampleDiff.
 func TestPopupFramesDrawOnTheGPU(t *testing.T) {
 	dev := openGPU(t)
 	const w, h = 64, 24
@@ -89,7 +90,7 @@ func TestPopupFramesDrawOnTheGPU(t *testing.T) {
 		for y := range h {
 			for x := range w {
 				c := render.ColorFromBytes(cpu.Data[y*cpu.Stride+x*4:])
-				if want := (color.RGBA{R: c.R(), G: c.G(), B: c.B(), A: c.A()}); got.RGBAAt(x, y) != want {
+				if want := (color.RGBA{R: c.R(), G: c.G(), B: c.B(), A: c.A()}); !gputest.Within(got.RGBAAt(x, y), want, gputest.AxisSampleDiff) {
 					t.Fatalf("reveal %v at (%d, %d): GPU %v, CPU %v", reveal, x, y, got.RGBAAt(x, y), want)
 				}
 			}
