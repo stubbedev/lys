@@ -26,6 +26,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       components: ${{ steps.plan.outputs.components }}
+      caches: ${{ steps.plan.outputs.caches }}
       shells: ${{ steps.plan.outputs.shells }}
       builds: ${{ steps.plan.outputs.builds }}
       jobs: ${{ steps.plan.outputs.jobs }}
@@ -111,8 +112,18 @@ jobs:
         run: |
           printf 'Components: %s\n\nPackages: %s\n\nPushes to the binary cache: %s\n' "$COMPONENTS" "$PACKAGES" "$PUSH_CACHE" >> "$GITHUB_STEP_SUMMARY"
 
-  shells:
+  caches:
     needs: plan
+    if: needs.plan.outputs.caches != '[]'
+    uses: ./.github/workflows/build.yml
+    with:
+      matrix: ${{ needs.plan.outputs.caches }}
+      push-cache: ${{ needs.plan.outputs.push-cache == 'true' }}
+    secrets:
+      XILO_TOKEN: ${{ secrets.XILO_TOKEN }}
+
+  shells:
+    needs: [plan, caches]
     if: needs.plan.outputs.shells != '[]'
     uses: ./.github/workflows/build.yml
     with:
@@ -122,7 +133,7 @@ jobs:
       XILO_TOKEN: ${{ secrets.XILO_TOKEN }}
 
   build:
-    needs: plan
+    needs: [plan, caches]
     if: needs.plan.outputs.builds != '[]'
     uses: ./.github/workflows/build.yml
     with:
@@ -133,7 +144,7 @@ jobs:
 
   lane:
     name: ${{ matrix.name }}
-    needs: plan
+    needs: [plan, caches]
     if: needs.plan.outputs.lanes != '[]'
     strategy:
       fail-fast: false
@@ -174,7 +185,7 @@ jobs:
       save-caches: ${{ needs.plan.outputs.save-caches == 'true' }}
 
   ci:
-    needs: [plan, shells, build, lane, job, package]
+    needs: [plan, caches, shells, build, lane, job, package]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10

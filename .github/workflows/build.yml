@@ -53,5 +53,5 @@ jobs:
           push: "true"
           push-timeout-minutes: 3
       - name: The entry's Nix outputs
-        timeout-minutes: 6
+        timeout-minutes: ${{ matrix.timeout || 6 }}
         run: ${{ matrix.run }}

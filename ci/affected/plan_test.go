@@ -249,6 +249,22 @@ func TestTheDevShellsBuildPerRunnerForItsGoSuitesAndPackages(t *testing.T) {
 	}
 }
 
+// The Go build caches build before anything on a runner that compiles Go
+// starts, and not on one where the plan only runs VM jobs.
+func TestTheGoBuildCachesBuildPerRunnerThatCompilesGo(t *testing.T) {
+	p := plan(testConfig, []string{"lib", "ui", "wm"}, everything)
+	want := []Matrix{
+		{ID: "caches-x86-64", Name: "Go build caches (x86_64)", Runner: "ubuntu-latest", Run: "just build-caches", Timeout: 9},
+		{ID: "caches-aarch64", Name: "Go build caches (aarch64)", Runner: "ubuntu-24.04-arm", Run: "just build-caches", Timeout: 9},
+	}
+	if !slices.Equal(p.Caches, want) {
+		t.Fatalf("caches\n%+v\nwant\n%+v", p.Caches, want)
+	}
+	if p := plan(testConfig, []string{"polkit"}, everything); len(p.Caches) != 0 {
+		t.Fatalf("polkit has no gate, job or VM check, yet the plan builds the Go build caches %+v", p.Caches)
+	}
+}
+
 func TestARunnerInGateRunnersRunsOnlyThoseGates(t *testing.T) {
 	cfg := Config{
 		Components:  map[string]Component{"a": {Gates: []string{"lint", "test"}}, "b": {Gates: []string{"lint"}}},

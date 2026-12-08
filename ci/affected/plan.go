@@ -133,6 +133,9 @@ type Matrix struct {
 	KVM             bool   `json:"kvm"`
 	UserNS          bool   `json:"userns"`
 	GoCacheFallback string `json:"go-cache-fallback,omitempty"`
+	// Timeout is the minutes the entry's build may take, past the build
+	// stage's own for the entries that fit it.
+	Timeout int `json:"timeout,omitempty"`
 }
 
 type Lane struct {
@@ -143,6 +146,7 @@ type Lane struct {
 
 type Plan struct {
 	Components []string `json:"components"`
+	Caches     []Matrix `json:"caches"`
 	Shells     []Matrix `json:"shells"`
 	Builds     []Matrix `json:"builds"`
 	Jobs       []Matrix `json:"jobs"`
@@ -781,7 +785,7 @@ func (cfg Config) packaged(name string, changed []string) bool {
 }
 
 func plan(cfg Config, names, changed []string) Plan {
-	p := Plan{Components: names, Shells: []Matrix{}, Builds: []Matrix{}, Jobs: []Matrix{}, Lanes: []Lane{}, Packages: []string{}}
+	p := Plan{Components: names, Caches: []Matrix{}, Shells: []Matrix{}, Builds: []Matrix{}, Jobs: []Matrix{}, Lanes: []Lane{}, Packages: []string{}}
 	for _, name := range names {
 		c := cfg.Components[name]
 		if cfg.packaged(name, changed) {
@@ -812,8 +816,28 @@ func plan(cfg Config, names, changed []string) Plan {
 		if s, ok := cfg.shells(p, names, r); ok {
 			p.Shells = append(p.Shells, s)
 		}
+		if c, ok := caches(p, r); ok {
+			p.Caches = append(p.Caches, c)
+		}
 	}
 	return p
+}
+
+// caches is the stage that builds the Go build caches r's jobs compile
+// against, before any of them starts: a change to go.mod empties them, and
+// the lane builds cannot pay that cold path each. It runs wherever the plan
+// compiles Go, which is every job but the VM ones, and takes longer than
+// another build entry: its cold path measured 2m56s to 6m58s locally on eight
+// cores, against the six minutes every other entry gets.
+func caches(p Plan, r Runner) (Matrix, bool) {
+	on := func(m Matrix) bool { return m.Runner == runnerLabels[r] }
+	if !slices.ContainsFunc(p.Jobs, on) && !slices.ContainsFunc(p.Shells, on) && !slices.ContainsFunc(p.Builds, on) &&
+		!slices.ContainsFunc(p.Lanes, func(l Lane) bool { return on(l.Build) }) {
+		return Matrix{}, false
+	}
+	m := matrix("caches", "Go build caches", r, "just build-caches")
+	m.Timeout = 9
+	return m, true
 }
 
 func lane(name string, c Component) (Lane, bool) {

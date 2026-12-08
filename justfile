@@ -112,6 +112,25 @@ build-shells +components:
         if missing != [ ] then throw \"build-shells: \${toString missing} have no dev shell on {{ arch() }}-linux\"
         else { devShells = lib.getAttrs named shells; }"
 
+# The CI job the build and lane builds wait for, on this machine's system: the
+# module cache and every Go build cache layer the packages seed, in one nix
+# build, so a commit that changes go.mod pays the cold path once here and every
+# build on its outputs only links. The layers are the ones the packages'
+# derivations take, `just cold-path-check` holds the two to each other. They are
+# many and small, one derivation per imported package, and their cold path is
+# Nix overhead rather than compiling: 718 of them rebuilt in 11m13s at four
+# jobs on eight cores, in 6m58s at sixteen jobs on all eight, and in 2m56s at
+# sixteen jobs of one core each. The caches job therefore runs more of them at
+# once than it has cores, where a lane build's few packages want the opposite.
+[script("bash")]
+build-caches:
+    set -euo pipefail
+    NIX_CONFIG="max-jobs = 16"$'\n'"cores = 1" just build-jobs "flake: let
+        system = \"{{ arch() }}-linux\";
+      in {
+        packages = { lys-go-build-caches = flake.outputs.packages.\${system}.lys-go-build-caches; };
+      }"
+
 # Build every derivation a nix-eval-jobs selection of the flake picks, in one
 # nix build that keeps going past a failure, then realise every selected dev
 # shell's environment at once, the way `nix develop` and `just gates` load it.
@@ -397,7 +416,8 @@ affected base="origin/main":
 # process start and runtime PATH addition in ci/exec-allowlist.json, every
 # package, dev shell and check evaluating on both systems in nix-eval-jobs'
 # workers within one memory budget, the NixOS
-# modules evaluating, the VM jobs covering every VM check, and each package
+# modules evaluating, the VM jobs covering every VM check, every Go build
+# cache layer a package takes being one the caches job builds, and each package
 # hashing only its own sources. Prints each part's result and the wall clock.
 [script("bash")]
 repository-check:
@@ -417,6 +437,8 @@ repository-check:
     parts[$!]=vm-coverage
     nix develop .#lib -c just source-check > "${dir}/sources" 2>&1 &
     parts[$!]=sources
+    just cold-path-check > "${dir}/cold-path" 2>&1 &
+    parts[$!]=cold-path
     failed=0
     while (( ${#parts[@]} )); do
         status=0
@@ -453,6 +475,49 @@ vm-coverage:
         printf '%s\n' "$problems" >&2
         exit 1
     fi
+
+# Fail unless the Go build cache layers of the caches stage, `just build-caches`,
+# are exactly the ones the packages' derivations take, and the module cache is in
+# their closure: a commit that changes go.mod pays the cold path once, in the
+# caches job, and a layer the packages take while the stage does not build it
+# tells that a lane build would compile it cold instead.
+[private]
+[script("bash")]
+cold-path-check:
+    set -euo pipefail
+    system=$(nix eval --impure --raw --expr builtins.currentSystem)
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
+    caches=$(nix eval --raw ".#packages.${system}.lys-go-build-caches.drvPath")
+    requisites=$(nix-store -qR "$caches")
+    nix-store -q --references "$caches" | grep 'lys-go-build-cache-.*\.drv$' | sort -u > "$dir/staged"
+    # shellcheck disable=SC2016
+    nix eval --json ".#packages.${system}" --apply 'ps: builtins.listToAttrs (map (name: { inherit name; value = ps.${name}.drvPath; }) (builtins.filter (name: (ps.${name} ? passthru) && (ps.${name}.passthru ? goBuildCaches)) (builtins.attrNames ps)))' > "$dir/packages"
+    : > "$dir/taken"
+    while read -r drv; do
+        nix-store -q --references "$drv" | grep 'lys-go-build-cache-.*\.drv$' >> "$dir/taken" || true
+    done < <(jq -r '.[]' "$dir/packages")
+    sort -u -o "$dir/taken" "$dir/taken"
+    failed=0
+    while read -r layer; do
+        if ! grep -qxF "$layer" "$dir/staged"; then
+            echo "cold-path-check: ${layer##*/} is a layer a package's build takes and the caches stage does not build, so a lane build compiles it cold" >&2
+            failed=1
+        fi
+    done < "$dir/taken"
+    while read -r layer; do
+        if ! grep -qxF "$layer" "$dir/taken"; then
+            echo "cold-path-check: ${layer##*/} is a layer the caches stage builds and no package's build takes, so the cold path pays for it" >&2
+            failed=1
+        fi
+    done < "$dir/staged"
+    for required in lys-go-module-cache lys-go-modules; do
+        if ! grep -q -- "-$required\(-\|\.drv$\)" <<< "$requisites"; then
+            echo "cold-path-check: the caches stage does not build $required, which every layer reads" >&2
+            failed=1
+        fi
+    done
+    (( failed == 0 ))
 
 # Fail unless every package's derivation hashes only what it builds from, in a
 # copy of the tree: touching every file under docs/ changes no package, and
