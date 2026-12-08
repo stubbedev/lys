@@ -128,14 +128,24 @@ func (t rawTIFF) numbers(entries map[uint16]ifdEntry, tag uint16, def ...float64
 	return t.floats(e)
 }
 
-// dngIFDs are a DNG's IFD0 and the IFDs its SubIFDs lead to.
+// dngIFDs are a DNG's IFD0 and the IFDs its SubIFDs lead to;
+// errNotDNG for another raw file.
 func (t rawTIFF) dngIFDs() (map[uint16]ifdEntry, []map[uint16]ifdEntry, error) {
-	ifd0, _, err := t.ifd(t.bo.Uint32(t.b[4:]))
+	ifd0, subs, err := t.ifdTree()
 	if err != nil {
 		return nil, nil, err
 	}
 	if _, ok := ifd0[tagDNGVersion]; !ok {
 		return nil, nil, errNotDNG
+	}
+	return ifd0, subs, nil
+}
+
+// ifdTree is a raw file's IFD0 and the IFDs its SubIFDs lead to.
+func (t rawTIFF) ifdTree() (map[uint16]ifdEntry, []map[uint16]ifdEntry, error) {
+	ifd0, _, err := t.ifd(t.bo.Uint32(t.b[4:]))
+	if err != nil {
+		return nil, nil, err
 	}
 	var subs []map[uint16]ifdEntry
 	queue := []uint32{}
@@ -176,15 +186,24 @@ func (t rawTIFF) dngRawIFD() (map[uint16]ifdEntry, map[uint16]ifdEntry, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if ifd, ok := t.rawIFD(ifd0, subs); ok {
+		return ifd0, ifd, nil
+	}
+	return nil, nil, fmt.Errorf("%w: a DNG of no raw image", ErrDamaged)
+}
+
+// rawIFD is the IFD of a raw file's full-size raw image: NewSubfileType
+// 0, of a colour filter array or linear samples, IFD0 or a SubIFD.
+func (t rawTIFF) rawIFD(ifd0 map[uint16]ifdEntry, subs []map[uint16]ifdEntry) (map[uint16]ifdEntry, bool) {
 	for _, ifd := range append([]map[uint16]ifdEntry{ifd0}, subs...) {
 		if kind, ok := t.first(ifd, tagNewSubfileType); ok && kind != 0 {
 			continue
 		}
 		if p, ok := t.first(ifd, tagPhotometric); ok && (p == photometricCFA || p == photometricLinear) {
-			return ifd0, ifd, nil
+			return ifd, true
 		}
 	}
-	return nil, nil, fmt.Errorf("%w: a DNG of no raw image", ErrDamaged)
+	return nil, false
 }
 
 // fullSize is the size a raw IFD develops to: its default crop's, else
@@ -399,35 +418,56 @@ func packedBits(b []byte, offset, n int) uint16 {
 
 // develop renders raw as its DNG tags say: linearized, its black level
 // taken off and scaled to its white level, cropped to its active area,
-// demosaiced, white balanced, through the camera's colour matrices to
-// linear sRGB, its baseline exposure applied, cropped to its default
-// crop, sRGB encoded, turned as IFD0 says.
+// then as render renders it, by the DNG's colour, CFA pattern (none for
+// linear samples), default crop and IFD0's orientation.
 func (t rawTIFF) develop(ifd0, ifd map[uint16]ifdEntry, raw dngRaw) (image.Image, error) {
 	plane, err := t.linearize(ifd, raw)
 	if err != nil {
 		return nil, err
 	}
-	colour, err := t.dngColour(ifd0, raw.spp)
-	if err != nil {
+	r := rendering{orientation: orientationOf(t, ifd0)}
+	if r.colour, err = t.dngColour(ifd0, raw.spp); err != nil {
 		return nil, err
 	}
-	var rgb rgbPlane
-	if raw.spp == 1 {
-		if p, ok := t.first(ifd, tagPhotometric); ok && p == photometricLinear {
-			rgb = greyPlane(plane)
-		} else {
-			cfa, err := t.cfaPattern(ifd)
-			if err != nil {
-				return nil, err
-			}
-			rgb = demosaic(plane, cfa)
+	if p, ok := t.first(ifd, tagPhotometric); raw.spp == 1 && (!ok || p != photometricLinear) {
+		c, err := t.cfaPattern(ifd)
+		if err != nil {
+			return nil, err
 		}
-	} else {
+		r.cfa = &c
+	}
+	if r.crop, err = t.defaultCrop(ifd, plane.w, plane.h); err != nil {
+		return nil, err
+	}
+	return render(plane, r)
+}
+
+// rendering is how a raw image's linear samples show: through its
+// colour filter array's pattern (nil for samples of every colour, or
+// one grey), cropped, rendered by its colour, turned as its
+// orientation says.
+type rendering struct {
+	cfa         *cfa
+	crop        image.Rectangle
+	colour      dngColour
+	orientation exif.Orientation
+}
+
+// render is plane as r shows it: demosaiced (or its grey or RGB
+// samples as they are), cropped, each pixel rendered to sRGB, turned.
+func render(plane samplePlane, r rendering) (image.Image, error) {
+	var rgb rgbPlane
+	switch {
+	case r.cfa != nil:
+		rgb = demosaic(plane, *r.cfa)
+	case plane.spp == 1:
+		rgb = greyPlane(plane)
+	default:
 		rgb = rgbPlane{w: plane.w, h: plane.h, v: plane.v}
 	}
-	crop, err := t.defaultCrop(ifd, rgb.w, rgb.h)
-	if err != nil {
-		return nil, err
+	crop := r.crop
+	if !crop.In(image.Rect(0, 0, rgb.w, rgb.h)) || crop.Empty() {
+		return nil, fmt.Errorf("%w: a crop %v of a %dx%d image", ErrDamaged, crop, rgb.w, rgb.h)
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, crop.Dx(), crop.Dy()))
 	parallel.Each(crop.Dy(), func() func(int) {
@@ -435,14 +475,13 @@ func (t rawTIFF) develop(ifd0, ifd map[uint16]ifdEntry, raw dngRaw) (image.Image
 			y := crop.Min.Y + row
 			for x := crop.Min.X; x < crop.Max.X; x++ {
 				i := 3 * (y*rgb.w + x)
-				out := colour.render([3]float64{float64(rgb.v[i]), float64(rgb.v[i+1]), float64(rgb.v[i+2])})
+				out := r.colour.render([3]float64{float64(rgb.v[i]), float64(rgb.v[i+1]), float64(rgb.v[i+2])})
 				o := 4 * (row*crop.Dx() + x - crop.Min.X)
 				img.Pix[o], img.Pix[o+1], img.Pix[o+2], img.Pix[o+3] = out[0], out[1], out[2], 255
 			}
 		}
 	})
-	orientation := orientationOf(t, ifd0)
-	return oriented(img, orientation)
+	return oriented(img, r.orientation)
 }
 
 // samplePlane is a raw image's samples as 0..1, cropped to its active

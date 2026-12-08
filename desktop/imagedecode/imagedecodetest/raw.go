@@ -34,7 +34,8 @@ func LosslessJPEG() []byte {
 // RawIFD is an IFD of a TIFF-structured raw file: its orientation and
 // compression (0 for no tag), a JPEG interchange format picture, a
 // single strip, Panasonic's JpgFromRaw, strips or tiles (Segments,
-// their tags Tiled says), other tags, its SubIFDs, and the IFD after
+// their tags Tiled says), other tags, its SubIFDs, IFDs other tags
+// point to, data whose bytes depend on where it lies, and the IFD after
 // it.
 type RawIFD struct {
 	Orientation, Compression uint16
@@ -43,7 +44,22 @@ type RawIFD struct {
 	Tiled                    bool
 	Tags                     []TIFFTag
 	Sub                      []*RawIFD
+	Pointers                 []IFDPointer
+	Placed                   []PlacedData
 	Next                     *RawIFD
+}
+
+// IFDPointer is a tag (a LONG) holding the offset of an IFD.
+type IFDPointer struct {
+	Tag uint16
+	IFD *RawIFD
+}
+
+// PlacedData is data an IFD's tags say the place and length of (LONGs),
+// made by Data from the offset it is written at.
+type PlacedData struct {
+	OffsetTag, LengthTag uint16
+	Data                 func(off uint32) []byte
 }
 
 // TIFFTag is a tag: its number, its TIFF type (3 SHORT, 4 LONG, 5
@@ -79,7 +95,7 @@ func (w *tiffWriter) encode(t TIFFTag) []byte {
 	var out []byte
 	for _, v := range t.Values {
 		switch t.Type {
-		case 1, 7:
+		case 1, 2, 7:
 			out = append(out, intconv.Must[byte](int(v)))
 		case 3:
 			out = w.bo.AppendUint16(out, intconv.Must[uint16](int(v)))
@@ -128,6 +144,15 @@ func (w *tiffWriter) ifd(d *RawIFD) uint32 {
 	}
 	if d.RW2 != nil {
 		tags = append(tags, TIFFTag{0x002E, 7, nil})
+	}
+	for _, p := range d.Pointers {
+		tags = append(tags, TIFFTag{p.Tag, 4, []float64{float64(w.ifd(p.IFD))}})
+	}
+	for _, p := range d.Placed {
+		off := intconv.Must[uint32](w.b.Len())
+		data := p.Data(off)
+		w.blob(data)
+		tags = append(tags, TIFFTag{p.OffsetTag, 4, []float64{float64(off)}}, TIFFTag{p.LengthTag, 4, []float64{float64(len(data))}})
 	}
 	if len(d.Sub) > 0 {
 		var offs []float64

@@ -910,7 +910,8 @@
       "lib/parallel",
       "lib/third_party/folio/jpx",
       "lib/third_party/folio/syntax",
-      "lib/third_party/gomath"
+      "lib/third_party/gomath",
+      "lib/third_party/librawcolor"
     ],
     "external": [
       "bufio",
@@ -6938,6 +6939,26 @@
       "crypto/sha256",
       "encoding/binary",
       "fmt",
+      "testing"
+    ]
+  },
+  "lib/third_party/librawcolor": {
+    "external": [
+      "bufio",
+      "bytes",
+      "flag",
+      "fmt",
+      "go/format",
+      "log",
+      "os",
+      "regexp",
+      "strconv",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
       "testing"
     ]
   },

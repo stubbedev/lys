@@ -1,0 +1,36 @@
+# LibRaw 0.22.3's camera colour table, as Go data
+
+`colordata.go` is the table of `src/tables/colordata.cpp` (the one
+`LibRaw::adobe_coeff` reads) of LibRaw 0.22.3, tag `0.22.3`, commit
+cf02d66eb5c19d4e46df7aee0582e47a4918509a of
+https://github.com/LibRaw/LibRaw: 808 cameras, each its maker, model
+prefix, black and white level overrides, and XYZ-to-camera matrix.
+Entries LibRaw's default build leaves out (`#ifdef USE_6BY9RPI`) and
+entries LibRaw comments out are left out.
+
+Only data is carried, no LibRaw code: `Lookup` is lys's own, finding an
+entry as LibRaw documents its table is read (the first of the maker
+whose prefix begins the model, case aside).
+
+## Licence
+
+LibRaw is dual-licensed, LGPL 2.1 or CDDL 1.0, at the user's choice.
+This table is taken under the **CDDL 1.0** (`LICENSE`, LibRaw's
+`LICENSE.CDDL`): its terms are per file, so the table stays CDDL in
+`colordata.go` and its source stays available here, and binaries linking
+it statically need nothing more. The table is Copyright (C) 2008-2025
+LibRaw LLC; most of its matrices come from Adobe DNG Converter, as
+LibRaw notes.
+
+## Regenerating
+
+From a checkout of LibRaw at the version above:
+
+```sh
+go run gen.go -colordata <LibRaw>/src/tables/colordata.cpp \
+  -version 0.22.3 -commit cf02d66eb5c19d4e46df7aee0582e47a4918509a
+```
+
+`gen.go` writes the version and commit into `colordata.go`'s header. To
+move to a newer LibRaw, regenerate from its tag with its version and
+commit, and update them here.

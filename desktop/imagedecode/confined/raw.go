@@ -8,6 +8,8 @@ import (
 	"image"
 	"image/draw"
 	"image/jpeg"
+	"log"
+	"strings"
 
 	"github.com/stubbedev/lys/lib/bmff"
 	"github.com/stubbedev/lys/lib/exif"
@@ -17,6 +19,8 @@ import (
 // TIFF tags a raw file's pictures are found by.
 const (
 	tagNewSubfileType = 0x00FE
+	tagMake           = 0x010F
+	tagModel          = 0x0110
 	tagCompression    = 0x0103
 	tagStripOffsets   = 0x0111
 	tagOrientation    = 0x0112
@@ -242,10 +246,11 @@ func (t rawTIFF) uintsOf(entries map[uint16]ifdEntry, tag uint16) ([]uint32, err
 // decodeTIFFRaw decodes a TIFF-structured raw file to fit a square of
 // side (0 its full size): the largest JPEG picture it carries of its
 // photo, as the camera rendered it, turned as its IFD0 says, where it
-// is that large (a DNG's full size is its default crop's); else a DNG
-// developed from its raw image (developDNG), or its picture after all
-// where its raw image is of a form not developed. Another camera's raw
-// file shows its picture whatever its size.
+// is that large (a raw image's full size is its default crop's); else
+// its raw image developed (rawSource), where it is one lys develops. A
+// raw image of a form or a camera it does not develop leaves the
+// picture to show, and says why in the log; another camera's raw file
+// shows its picture whatever its size.
 func decodeTIFFRaw(data []byte, maxPixels, side int) (image.Image, error) {
 	var t rawTIFF
 	for _, m := range tiffMagics {
@@ -261,21 +266,25 @@ func decodeTIFFRaw(data []byte, maxPixels, side int) (image.Image, error) {
 		return nil, err
 	}
 	preview := largestPreview(found, maxPixels)
-	ifd0, ifd, err := t.dngRawIFD()
+	src, err := t.rawSource()
 	switch {
-	case errors.Is(err, errNotDNG):
+	case errors.Is(err, errNoRawSource):
 	case err != nil:
-		return nil, fmt.Errorf("reading the DNG: %w", err)
+		return nil, err
 	default:
-		full, err := t.fullSize(ifd)
+		full, err := src.size()
 		if err != nil {
 			return nil, err
 		}
 		if !preview.fits(full, side) {
-			img, err := t.developRaw(ifd0, ifd, maxPixels)
+			img, err := src.develop(maxPixels)
 			if !errors.Is(err, ErrUnsupported) {
 				return img, err
 			}
+			if preview.index < 0 {
+				return nil, err
+			}
+			log.Printf("its raw image is not developed, its preview shows: %v", err)
 		}
 	}
 	img, err := preview.decode(found)
@@ -283,6 +292,61 @@ func decodeTIFFRaw(data []byte, maxPixels, side int) (image.Image, error) {
 		return nil, err
 	}
 	return oriented(img, orientation)
+}
+
+// errNoRawSource is a raw file of no raw image lys develops: one of a
+// camera maker it does not read.
+var errNoRawSource = errors.New("confined: a raw file of no raw image developed")
+
+// rawSource is a raw file's full-size raw image, as it develops.
+type rawSource interface {
+	size() (image.Point, error)
+	develop(maxPixels int) (image.Image, error)
+}
+
+// rawSource is the raw image of a DNG or of a camera maker's raw format
+// lys reads (Sony's ARW); errNoRawSource for another.
+func (t rawTIFF) rawSource() (rawSource, error) {
+	ifd0, ifd, err := t.dngRawIFD()
+	switch {
+	case err == nil:
+		return dngSource{t, ifd0, ifd}, nil
+	case !errors.Is(err, errNotDNG):
+		return nil, fmt.Errorf("reading the DNG: %w", err)
+	}
+	ifd0, subs, err := t.ifdTree()
+	if err != nil {
+		return nil, err
+	}
+	if strings.EqualFold(strings.TrimSpace(t.text(ifd0, tagMake)), "SONY") {
+		return t.sonySource(ifd0, subs)
+	}
+	return nil, errNoRawSource
+}
+
+// text is an ASCII tag's text, its NULs dropped; "" for none.
+func (t rawTIFF) text(ifd map[uint16]ifdEntry, tag uint16) string {
+	e, ok := ifd[tag]
+	if !ok || e.typ != 2 {
+		return ""
+	}
+	b, err := t.bytesOf(e)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimRight(string(b), "\x00 ")
+}
+
+// dngSource is a DNG's raw image: IFD0 and the raw image's IFD.
+type dngSource struct {
+	t         rawTIFF
+	ifd0, ifd map[uint16]ifdEntry
+}
+
+func (d dngSource) size() (image.Point, error) { return d.t.fullSize(d.ifd) }
+
+func (d dngSource) develop(maxPixels int) (image.Image, error) {
+	return d.t.developRaw(d.ifd0, d.ifd, maxPixels)
 }
 
 // preview is the largest JPEG picture a raw file carries: its index

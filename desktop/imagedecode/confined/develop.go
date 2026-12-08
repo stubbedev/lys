@@ -251,11 +251,8 @@ func srgbByte(v float64) uint8 {
 	return srgbTable()[int(min(max(float64(v*(srgbSteps-1)), 0), srgbSteps-1)+0.5)]
 }
 
-// dngColour reads how a DNG renders (DNG specification, chapter 6): its
-// colour matrices (and forward matrices, camera calibrations and analog
-// balance) interpolated between their two illuminants by the white's
-// temperature, the white found from the as-shot neutral (or white xy),
-// camera RGB taken to XYZ of D50 and on to linear sRGB.
+// dngColour reads how a DNG renders (DNG specification, chapter 6): the
+// colourSpec its tags give.
 func (t rawTIFF) dngColour(ifd0 map[uint16]ifdEntry, spp int) (dngColour, error) {
 	exposure, err := t.numbers(ifd0, tagBaselineExposure, 0)
 	if err != nil || len(exposure) != 1 {
@@ -265,23 +262,20 @@ func (t rawTIFF) dngColour(ifd0 map[uint16]ifdEntry, spp int) (dngColour, error)
 	if err != nil || len(offset) != 1 {
 		return dngColour{}, fmt.Errorf("%w: a baseline exposure offset of %v", ErrDamaged, offset)
 	}
-	shadows := 5.0
+	s := colourSpec{stops: exposure[0] + offset[0], shadows: 5}
 	if black, ok := t.first(ifd0, tagDefaultBlackRender); ok && black == 1 {
-		shadows = 0
+		s.shadows = 0
 	}
-	curve, err := t.toneCurve(ifd0)
-	if err != nil {
+	if s.curve, err = t.toneCurve(ifd0); err != nil {
 		return dngColour{}, err
 	}
-	stops := exposure[0] + offset[0]
-	out := dngColour{ramp: newExposureRamp(stops, shadows), tone: toneTable(curve, stops)}
 	cm1, err := t.numbers(ifd0, tagColorMatrix1)
 	if err != nil {
 		return dngColour{}, err
 	}
 	if spp == 1 && len(cm1) != 9 {
-		out.grey = true
-		return out, nil
+		s.grey = true
+		return s.colour()
 	}
 	matrix := func(tag uint16, def mat3) (mat3, error) {
 		v, err := t.numbers(ifd0, tag)
@@ -296,28 +290,66 @@ func (t rawTIFF) dngColour(ifd0 map[uint16]ifdEntry, spp int) (dngColour, error)
 		}
 		return mat3{}, fmt.Errorf("%w: a matrix of %d values for three colours", ErrUnsupported, len(v))
 	}
-	var cm, cc, fm [2]mat3
 	tags := [2][3]uint16{{tagColorMatrix1, tagCameraCalibration1, tagForwardMatrix1}, {tagColorMatrix2, tagCameraCalibration2, tagForwardMatrix2}}
 	for i, tg := range tags {
-		if cm[i], err = matrix(tg[0], mat3{}); err != nil {
+		if s.cm[i], err = matrix(tg[0], mat3{}); err != nil {
 			return dngColour{}, err
 		}
-		if cc[i], err = matrix(tg[1], identity3); err != nil {
+		if s.cc[i], err = matrix(tg[1], identity3); err != nil {
 			return dngColour{}, err
 		}
-		if fm[i], err = matrix(tg[2], mat3{}); err != nil {
+		if s.fm[i], err = matrix(tg[2], mat3{}); err != nil {
 			return dngColour{}, err
 		}
 	}
-	if cm[0] == (mat3{}) {
-		return dngColour{}, fmt.Errorf("%w: no colour matrix", ErrDamaged)
-	}
-	two := cm[1] != (mat3{})
 	ab, err := t.numbers(ifd0, tagAnalogBalance, 1, 1, 1)
 	if err != nil || len(ab) != 3 {
 		return dngColour{}, fmt.Errorf("%w: an analog balance of %v", ErrDamaged, ab)
 	}
-	t1, t2 := illuminantTemperature(t, ifd0, tagCalibrationIllum1), illuminantTemperature(t, ifd0, tagCalibrationIllum2)
+	s.ab = [3]float64(ab)
+	s.temps = [2]float64{illuminantTemperature(t, ifd0, tagCalibrationIllum1), illuminantTemperature(t, ifd0, tagCalibrationIllum2)}
+	if s.neutral, err = t.numbers(ifd0, tagAsShotNeutral); err != nil {
+		return dngColour{}, err
+	}
+	if s.whiteXY, err = t.numbers(ifd0, tagAsShotWhiteXY); err != nil {
+		return dngColour{}, err
+	}
+	return s.colour()
+}
+
+// colourSpec is what a camera's colour rendering is made of, as a DNG
+// gives it: the exposure in stops, the shadows' black, the tone curve,
+// one sample a pixel (grey) or else the colour matrices, camera
+// calibrations and forward matrices of its two illuminants (each's
+// temperature), the analog balance, and the white as shot, a neutral
+// (nil none) or else an xy (nil D50).
+type colourSpec struct {
+	stops, shadows float64
+	curve          func(float64) float64
+	grey           bool
+	cm, cc, fm     [2]mat3
+	temps          [2]float64
+	ab             [3]float64
+	neutral        []float64
+	whiteXY        []float64
+}
+
+// colour is the rendering the spec makes, as the DNG SDK makes it: the
+// colour matrices (and forward matrices, camera calibrations and analog
+// balance) interpolated between their two illuminants by the white's
+// temperature, the white found from the neutral (or white xy), camera
+// RGB taken to XYZ of D50 and on to linear sRGB.
+func (s colourSpec) colour() (dngColour, error) {
+	out := dngColour{grey: s.grey, ramp: newExposureRamp(s.stops, s.shadows), tone: toneTable(s.curve, s.stops)}
+	if s.grey {
+		return out, nil
+	}
+	cm, cc, fm := s.cm, s.cc, s.fm
+	if cm[0] == (mat3{}) {
+		return dngColour{}, fmt.Errorf("%w: no colour matrix", ErrDamaged)
+	}
+	two := cm[1] != (mat3{})
+	t1, t2 := s.temps[0], s.temps[1]
 	weight := func(temp float64) float64 {
 		if !two || t1 <= 0 || t2 <= 0 || t1 == t2 {
 			return 1
@@ -335,11 +367,8 @@ func (t rawTIFF) dngColour(ifd0 map[uint16]ifdEntry, spp int) (dngColour, error)
 		}
 		return out
 	}
-	toCamera := func(g float64) mat3 { return diag([3]float64(ab)).mul(mix(cc, g)).mul(mix(cm, g)) }
-	neutral, err := t.numbers(ifd0, tagAsShotNeutral)
-	if err != nil {
-		return dngColour{}, err
-	}
+	toCamera := func(g float64) mat3 { return diag(s.ab).mul(mix(cc, g)).mul(mix(cm, g)) }
+	neutral := s.neutral
 	wx, wy, g := 0.3457, 0.3585, 1.0
 	switch {
 	case len(neutral) == 3:
@@ -356,12 +385,8 @@ func (t rawTIFF) dngColour(ifd0 map[uint16]ifdEntry, spp int) (dngColour, error)
 			wx, wy = nx, ny
 		}
 	case neutral == nil:
-		xy, err := t.numbers(ifd0, tagAsShotWhiteXY)
-		if err != nil {
-			return dngColour{}, err
-		}
-		if len(xy) == 2 {
-			wx, wy = xy[0], xy[1]
+		if len(s.whiteXY) == 2 {
+			wx, wy = s.whiteXY[0], s.whiteXY[1]
 		}
 		g = weight(cctOf(wx, wy))
 		n := toCamera(g).apply(xyzOf(wx, wy))
@@ -378,7 +403,7 @@ func (t rawTIFF) dngColour(ifd0 map[uint16]ifdEntry, spp int) (dngColour, error)
 	out.neutral = [3]float64(neutral)
 	var toXYZ mat3
 	if f := mix(fm, g); f != (mat3{}) {
-		abcc := diag([3]float64(ab)).mul(mix(cc, g))
+		abcc := diag(s.ab).mul(mix(cc, g))
 		inv, ok := abcc.inverse()
 		if !ok {
 			return dngColour{}, fmt.Errorf("%w: a camera calibration of no inverse", ErrDamaged)
