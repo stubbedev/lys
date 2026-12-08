@@ -24,8 +24,8 @@ func checkSize(w, h int) error {
 	return nil
 }
 
-// farbfeld: "farbfeld", be32 width, be32 height, then RGBA as be16.
-
+// decodeFarbfeldConfig reads a farbfeld image's size: "farbfeld", then
+// its width and height as big-endian 32-bit numbers.
 func decodeFarbfeldConfig(r io.Reader) (image.Config, error) {
 	var hdr [16]byte
 	if _, err := io.ReadFull(r, hdr[:]); err != nil {
@@ -41,6 +41,8 @@ func decodeFarbfeldConfig(r io.Reader) (image.Config, error) {
 	return image.Config{ColorModel: color.NRGBA64Model, Width: w, Height: h}, nil
 }
 
+// decodeFarbfeld decodes a farbfeld image: after its size, its pixels'
+// RGBA as big-endian 16-bit numbers, the layout of an NRGBA64's Pix.
 func decodeFarbfeld(r io.Reader) (image.Image, error) {
 	cfg, err := decodeFarbfeldConfig(r)
 	if err != nil {
@@ -50,16 +52,20 @@ func decodeFarbfeld(r io.Reader) (image.Image, error) {
 	if _, err := io.ReadFull(r, img.Pix); err != nil {
 		return nil, fmt.Errorf("imagedecode: farbfeld pixels: %w", err)
 	}
-	// NRGBA64's Pix is big-endian 16-bit RGBA: farbfeld's exact layout.
 	return img, nil
 }
 
-// PNM: P1/P4 bitmap, P2/P5 graymap, P3/P6 pixmap; ASCII or binary.
-
+// pnmHeader is a PNM image's header: its magic digit ('1' to '6': a
+// bitmap, graymap or pixmap, in ASCII for 1 to 3 or binary for 4 to
+// 6), its size and its greatest value.
 type pnmHeader struct {
-	magic      byte // '1'..'6'
+	magic      byte
 	w, h, maxv int
 }
+
+// bitmapShade is a PBM bit (rows of P4 packed most significant bit
+// first) as a shade: 1 black, 0 white.
+func bitmapShade(v int) uint8 { return intconv.Clamp[uint8](255 * (1 - min(v, 1))) }
 
 // pnmToken reads the next whitespace-separated header token, skipping
 // '#' comments.
@@ -159,16 +165,12 @@ func decodePNM(r io.Reader) (image.Image, error) {
 	scale := func(v int) uint8 { return intconv.Clamp[uint8](min(v, h.maxv) * 255 / h.maxv) }
 	for y := range h.h {
 		if h.magic == '4' {
-			// Packed bitmap rows, MSB first; 1 is black.
 			row := make([]byte, (h.w+7)/8)
 			if _, err := io.ReadFull(br, row); err != nil {
 				return nil, err
 			}
 			for x := range h.w {
-				v := uint8(255)
-				if row[x/8]&(0x80>>(x%8)) != 0 {
-					v = 0
-				}
+				v := bitmapShade(int(row[x/8] >> (7 - x%8) & 1))
 				img.SetNRGBA(x, y, color.NRGBA{R: v, G: v, B: v, A: 255})
 			}
 			continue
@@ -181,7 +183,7 @@ func decodePNM(r io.Reader) (image.Image, error) {
 					return nil, fmt.Errorf("imagedecode: PNM pixels: %w", err)
 				}
 				if h.magic == '1' {
-					rgb[c] = intconv.Clamp[uint8](255 * (1 - min(v, 1))) // 1 is black
+					rgb[c] = bitmapShade(v)
 				} else {
 					rgb[c] = scale(v)
 				}
@@ -195,8 +197,8 @@ func decodePNM(r io.Reader) (image.Image, error) {
 	return img, nil
 }
 
-// TGA: uncompressed and RLE true-color (24/32 bit) and grayscale (8 bit).
-
+// tgaHead is a TGA image's header, of the kinds read: uncompressed or
+// RLE true colour (24 or 32 bits) or greyscale (8 bits).
 type tgaHead struct {
 	idLen, w, h, px int
 	desc            byte

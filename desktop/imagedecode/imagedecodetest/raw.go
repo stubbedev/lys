@@ -6,6 +6,8 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"math"
+	"slices"
 
 	"github.com/stubbedev/lys/lib/intconv"
 )
@@ -31,13 +33,25 @@ func LosslessJPEG() []byte {
 
 // RawIFD is an IFD of a TIFF-structured raw file: its orientation and
 // compression (0 for no tag), a JPEG interchange format picture, a
-// single strip, Panasonic's JpgFromRaw, its SubIFDs, and the IFD after
+// single strip, Panasonic's JpgFromRaw, strips or tiles (Segments,
+// their tags Tiled says), other tags, its SubIFDs, and the IFD after
 // it.
 type RawIFD struct {
 	Orientation, Compression uint16
 	JPEG, Strip, RW2         []byte
+	Segments                 [][]byte
+	Tiled                    bool
+	Tags                     []TIFFTag
 	Sub                      []*RawIFD
 	Next                     *RawIFD
+}
+
+// TIFFTag is a tag: its number, its TIFF type (3 SHORT, 4 LONG, 5
+// RATIONAL, 10 SRATIONAL, 1 BYTE, 7 UNDEFINED) and its values, a
+// rational's to a denominator of 10000.
+type TIFFTag struct {
+	Tag, Type uint16
+	Values    []float64
 }
 
 // tiffWriter lays a TIFF file out: data first, each IFD after the IFDs
@@ -60,63 +74,97 @@ func (w *tiffWriter) blob(data []byte) uint32 {
 	return off
 }
 
+// encode is a tag's values as bytes.
+func (w *tiffWriter) encode(t TIFFTag) []byte {
+	var out []byte
+	for _, v := range t.Values {
+		switch t.Type {
+		case 1, 7:
+			out = append(out, intconv.Must[byte](int(v)))
+		case 3:
+			out = w.bo.AppendUint16(out, intconv.Must[uint16](int(v)))
+		case 4:
+			out = w.bo.AppendUint32(out, intconv.Must[uint32](int(v)))
+		case 5:
+			out = w.bo.AppendUint32(out, intconv.Must[uint32](int(math.Round(float64(v*10000)))))
+			out = w.bo.AppendUint32(out, 10000)
+		case 10:
+			out = w.bo.AppendUint32(out, uint32(int32(math.Round(float64(v*10000))))) //nolint:gosec // a signed rational's bits
+			out = w.bo.AppendUint32(out, 10000)
+		}
+	}
+	return out
+}
+
 // ifd writes d and what it points to, and is its offset.
 func (w *tiffWriter) ifd(d *RawIFD) uint32 {
-	type entry struct {
-		tag, typ uint16
-		count    uint32
-		value    uint32
-	}
-	var es []entry
-	short := func(tag, v uint16) { es = append(es, entry{tag, 3, 1, uint32(v)}) }
-	long := func(tag uint16, v uint32) { es = append(es, entry{tag, 4, 1, v}) }
+	tags := append([]TIFFTag{}, d.Tags...)
 	if d.Orientation != 0 {
-		short(0x0112, d.Orientation)
+		tags = append(tags, TIFFTag{0x0112, 3, []float64{float64(d.Orientation)}})
 	}
 	if d.Compression != 0 {
-		short(0x0103, d.Compression)
+		tags = append(tags, TIFFTag{0x0103, 3, []float64{float64(d.Compression)}})
 	}
 	if d.JPEG != nil {
-		long(0x0201, w.blob(d.JPEG))
-		long(0x0202, intconv.Must[uint32](len(d.JPEG)))
+		tags = append(tags, TIFFTag{0x0201, 4, []float64{float64(w.blob(d.JPEG))}}, TIFFTag{0x0202, 4, []float64{float64(len(d.JPEG))}})
 	}
+	segments := d.Segments
 	if d.Strip != nil {
-		long(0x0111, w.blob(d.Strip))
-		long(0x0117, intconv.Must[uint32](len(d.Strip)))
+		segments = [][]byte{d.Strip}
+	}
+	if segments != nil {
+		var offs, counts []float64
+		for _, s := range segments {
+			offs = append(offs, float64(w.blob(s)))
+			counts = append(counts, float64(len(s)))
+		}
+		offTag, countTag := uint16(0x0111), uint16(0x0117)
+		if d.Tiled {
+			offTag, countTag = 0x0144, 0x0145
+		}
+		tags = append(tags, TIFFTag{offTag, 4, offs}, TIFFTag{countTag, 4, counts})
 	}
 	if d.RW2 != nil {
-		es = append(es, entry{0x002E, 7, intconv.Must[uint32](len(d.RW2)), w.blob(d.RW2)})
+		tags = append(tags, TIFFTag{0x002E, 7, nil})
 	}
 	if len(d.Sub) > 0 {
-		offs := make([]byte, 0, 4*len(d.Sub))
+		var offs []float64
 		for _, s := range d.Sub {
-			offs = w.bo.AppendUint32(offs, w.ifd(s))
+			offs = append(offs, float64(w.ifd(s)))
 		}
-		if len(d.Sub) == 1 {
-			long(0x014A, w.bo.Uint32(offs))
-		} else {
-			es = append(es, entry{0x014A, 4, intconv.Must[uint32](len(d.Sub)), w.blob(offs)})
-		}
+		tags = append(tags, TIFFTag{0x014A, 4, offs})
 	}
 	var next uint32
 	if d.Next != nil {
 		next = w.ifd(d.Next)
 	}
+	slices.SortStableFunc(tags, func(a, b TIFFTag) int { return int(a.Tag) - int(b.Tag) })
+	type entry struct {
+		tag, typ uint16
+		count    uint32
+		data     []byte
+	}
+	entries := make([]entry, 0, len(tags))
+	for _, t := range tags {
+		data, count := w.encode(t), len(t.Values)
+		if t.Tag == 0x002E && d.RW2 != nil {
+			data, count = d.RW2, len(d.RW2)
+		}
+		entries = append(entries, entry{t.Tag, t.Type, intconv.Must[uint32](count), data})
+	}
+	for i, e := range entries {
+		if len(e.data) > 4 {
+			entries[i].data = w.bo.AppendUint32(nil, w.blob(e.data))
+		}
+	}
 	off := intconv.Must[uint32](w.b.Len())
-	head := w.bo.AppendUint16(nil, intconv.Must[uint16](len(es)))
-	w.b.Write(head)
-	for _, e := range es {
-		var raw []byte
-		raw = w.bo.AppendUint16(raw, e.tag)
+	w.b.Write(w.bo.AppendUint16(nil, intconv.Must[uint16](len(entries))))
+	for _, e := range entries {
+		raw := w.bo.AppendUint16(nil, e.tag)
 		raw = w.bo.AppendUint16(raw, e.typ)
 		raw = w.bo.AppendUint32(raw, e.count)
-		if e.typ == 3 && e.count == 1 {
-			raw = w.bo.AppendUint16(raw, intconv.Must[uint16](e.value))
-			raw = append(raw, 0, 0)
-		} else {
-			raw = w.bo.AppendUint32(raw, e.value)
-		}
-		w.b.Write(raw)
+		raw = append(raw, e.data...)
+		w.b.Write(append(raw, make([]byte, 12-len(raw))...))
 	}
 	w.b.Write(w.bo.AppendUint32(nil, next))
 	return off

@@ -12,6 +12,10 @@ import (
 	"github.com/stubbedev/memory-go"
 )
 
+// An AVIF picture libheif wrote decodes from a file and from bytes, its
+// MIME type and extension among the formats', and sizes before it
+// decodes as the image it decodes to.
+//
 // The AVIF fixtures besides halves.avif: animated.avif is lib/avif's
 // (lib/avif/testdata/README.md), three 32x24 frames of 100, 300 and 200
 // ms with alpha, played three times; thumbnailed.avif is a 2048x1024
@@ -20,10 +24,6 @@ import (
 //
 //	magick -size 2048x1024 gradient:red-blue -depth 8 PNG24:big.png
 //	heif-enc --avif -q 30 -t 256 -o thumbnailed.avif big.png
-
-// An AVIF picture libheif wrote decodes from a file and from bytes, its
-// MIME type and extension among the formats', and sizes before it
-// decodes as the image it decodes to.
 func TestAVIFPicturesDecode(t *testing.T) {
 	data, err := os.ReadFile(fixture(t, "halves.avif"))
 	if err != nil {

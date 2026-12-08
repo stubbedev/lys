@@ -897,6 +897,7 @@
       "desktop/dochelper",
       "lib/exif",
       "lib/intconv",
+      "lib/parallel",
       "lib/third_party/folio/jpx",
       "lib/third_party/folio/syntax",
       "lib/third_party/gomath"
@@ -951,6 +952,7 @@
       "image/jpeg",
       "image/png",
       "math",
+      "slices",
       "sort",
       "strings",
       "testing"

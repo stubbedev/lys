@@ -238,13 +238,11 @@ func (t rawTIFF) uintsOf(entries map[uint16]ifdEntry, tag uint16) ([]uint32, err
 	return t.uints(e)
 }
 
-// decodeTIFFRaw decodes a TIFF-structured raw file's largest JPEG
-// picture, turned as its IFD0 says.
-//
-// A camera raw file is shown by the largest JPEG picture it carries of
-// its photo, as the camera rendered it: the full-size preview most
-// cameras embed. Developing the sensor's own data (demosaicing, white
-// balance, the camera's colour matrix) is not done here.
+// decodeTIFFRaw decodes a TIFF-structured raw file: a DNG developed
+// from its raw image (developDNG); a DNG of a raw image it does not
+// develop, or another camera's raw file, as the largest JPEG picture it
+// carries of its photo, as the camera rendered it (the full-size
+// preview most cameras embed), turned as its IFD0 says.
 func decodeTIFFRaw(data []byte, maxPixels int) (image.Image, error) {
 	var t rawTIFF
 	for _, m := range tiffMagics {
@@ -255,12 +253,18 @@ func decodeTIFFRaw(data []byte, maxPixels int) (image.Image, error) {
 	if len(data) < 8 {
 		return nil, fmt.Errorf("%w: a raw file of %d bytes", ErrDamaged, len(data))
 	}
+	img, err := developDNG(t, maxPixels)
+	switch {
+	case err == nil:
+		return img, nil
+	case !errors.Is(err, errNotDNG) && !errors.Is(err, ErrUnsupported):
+		return nil, fmt.Errorf("reading the raw file: %w", err)
+	}
 	found, orientation, err := t.jpegs(t.bo.Uint32(data[4:]))
 	if err != nil {
 		return nil, err
 	}
-	img, err := largestJPEG(found, maxPixels)
-	if err != nil {
+	if img, err = largestJPEG(found, maxPixels); err != nil {
 		return nil, err
 	}
 	return oriented(img, orientation)

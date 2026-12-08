@@ -297,3 +297,24 @@ func TestASmallFormatPictureShows(t *testing.T) {
 		}
 	}
 }
+
+// A DNG shows its raw image developed, at its full size, rather than
+// the smaller preview it carries.
+func TestADNGShowsItsDevelopedPicture(t *testing.T) {
+	h := newHarness(t)
+	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	samples := make([]uint16, 40*24)
+	for i := range samples {
+		samples[i] = uint16(256 + i%40*50)
+	}
+	dng := imagedecodetest.DNG(imagedecodetest.DNGOptions{
+		W: 40, H: 24, Bits: 12, Samples: samples, CFA: "RGGB", Black: 256, White: 4095, Lossless: true,
+		ColorMatrix1: []float64{0.9, -0.3, -0.1, -0.4, 1.3, 0.1, -0.1, 0.2, 0.6}, Illuminant1: 21, Neutral: []float64{0.5, 1, 0.7},
+		Preview: imagedecodetest.JPEG(20, 12, color.NRGBA{200, 40, 40, 255}),
+	})
+	v := h.view(nil)
+	h.show(v, writeFile(t, filepath.Join(t.TempDir(), "shot.dng"), dng))
+	if v.Renderer() != Image || v.Shape().Size != image.Pt(40, 24) {
+		t.Errorf("the DNG shows as %v of %v, want its developed 40x24 picture", v.Renderer(), v.Shape().Size)
+	}
+}
