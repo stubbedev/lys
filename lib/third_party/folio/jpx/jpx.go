@@ -1,4 +1,7 @@
-package pdf
+// Package jpx decodes JPEG 2000 codestreams, ITU-T T.800, bare or in a
+// JP2 or JPX file, ported from pdf.js with OpenJPEG read for the rest:
+// the decoder PDF's JPXDecode filter and lys's JPEG 2000 pictures share.
+package jpx
 
 import (
 	"fmt"
@@ -6,8 +9,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/folio/syntax"
 )
-
-// JPEG 2000 decoding, ITU-T T.800, ported from pdf.js with OpenJPEG read for the rest.
 
 type jpxComponent struct {
 	precision      int
@@ -152,11 +153,11 @@ type jpxContext struct {
 // maxJPXBlocks bounds the code blocks one tile may be divided into.
 const maxJPXBlocks = 1 << 20
 
-// jpxImage is one decoded codestream, interleaved samples one byte a component.
-type jpxImage struct {
-	width, height int
-	comps         int
-	pix           []byte
+// Image is one decoded codestream: Width x Height pixels of Components
+// interleaved samples, one byte each.
+type Image struct {
+	Width, Height, Components int
+	Pix                       []byte
 }
 
 func jpxCeilDiv(a, b int) int {
@@ -531,12 +532,12 @@ func jpxComponentDims(c *jpxComponent, siz *jpxSIZ) {
 func jpxTileGrids(ctx *jpxContext) error {
 	siz := &ctx.siz
 	if siz.xtsiz <= 0 || siz.ytsiz <= 0 {
-		return fmt.Errorf("%w: JPX tile is %dx%d", ErrInvalid, siz.xtsiz, siz.ytsiz)
+		return fmt.Errorf("%w: JPX tile is %dx%d", syntax.ErrInvalid, siz.xtsiz, siz.ytsiz)
 	}
 	nx := jpxCeilDiv(siz.xsiz-siz.xtosiz, siz.xtsiz)
 	ny := jpxCeilDiv(siz.ysiz-siz.ytosiz, siz.ytsiz)
 	if nx <= 0 || ny <= 0 || nx > 65535 || ny > 65535 || nx*ny > 65535 || nx*ny*len(ctx.components) > 1<<20 {
-		return fmt.Errorf("%w: JPX has %dx%d tiles of %d components", ErrInvalid, nx, ny, len(ctx.components))
+		return fmt.Errorf("%w: JPX has %dx%d tiles of %d components", syntax.ErrInvalid, nx, ny, len(ctx.components))
 	}
 	for q := 0; q < ny; q++ {
 		for p := 0; p < nx; p++ {
@@ -656,7 +657,7 @@ func jpxBuildPackets(ctx *jpxContext, tile *jpxTile) error {
 	for _, comp := range tile.components {
 		levels := comp.cod.levels
 		if levels < 0 || levels > 32 {
-			return fmt.Errorf("%w: JPX has %d decomposition levels", ErrInvalid, levels)
+			return fmt.Errorf("%w: JPX has %d decomposition levels", syntax.ErrInvalid, levels)
 		}
 		comp.resolutions = nil
 		comp.subbands = nil
@@ -707,7 +708,7 @@ func jpxBuildPackets(ctx *jpxContext, tile *jpxTile) error {
 			}
 			res.index()
 			if blocks > maxJPXBlocks {
-				return fmt.Errorf("%w: JPX tile has more than %d code blocks", ErrInvalid, maxJPXBlocks)
+				return fmt.Errorf("%w: JPX tile has more than %d code blocks", syntax.ErrInvalid, maxJPXBlocks)
 			}
 		}
 	}
@@ -735,7 +736,7 @@ func jpxBuildPackets(ctx *jpxContext, tile *jpxTile) error {
 	case 4:
 		tile.packets = &jpxCPRL{tile: tile, layers: layers, comps: comps, scale: jpxPrecinctScale(tile)}
 	default:
-		return fmt.Errorf("%w: JPX progression order %d", ErrUnsupported, tile.cod.progression)
+		return fmt.Errorf("%w: JPX progression order %d", syntax.ErrUnsupported, tile.cod.progression)
 	}
 	return nil
 }
@@ -920,7 +921,7 @@ func jpxParsePackets(ctx *jpxContext, tile *jpxTile, data []byte) error {
 			for r.readBits(1) != 0 {
 				cb.lblock++
 				if cb.lblock > 32 {
-					return fmt.Errorf("%w: JPX code block length runs away", ErrInvalid)
+					return fmt.Errorf("%w: JPX code block length runs away", syntax.ErrInvalid)
 				}
 			}
 			start := cb.passes
@@ -1405,40 +1406,48 @@ func jpxIrreversibleFilter(x []float32, offset, length int) {
 
 const jpxPad = 4
 
-// jpxIterate is F.3.3 to F.3.5, one level of the inverse wavelet.
+// jpxLowPad is where a line's first low-pass sample lies in the buffer
+// it is filtered in: even, and past the extension a line beginning at
+// an odd coordinate, one high-pass sample later, needs before it.
+const jpxLowPad = jpxPad + 2
+
+// jpxIterate is F.3.3 to F.3.5, one level of the inverse wavelet, of a
+// resolution level beginning at (u0, v0): a line beginning at an odd
+// coordinate begins with a high-pass sample.
 func jpxIterate(ll, band jpxBand, u0, v0 int, reversible bool) jpxBand {
 	filter := jpxIrreversibleFilter
 	if reversible {
 		filter = jpxReversibleFilter
 	}
 	w, h, items := band.w, band.h, band.items
+	px, py := u0&1, v0&1
 	for i, k := 0, 0; i < ll.h; i++ {
-		l := i * 2 * w
+		l := (2*i+py)*w + px
 		for j := 0; j < ll.w; j, k, l = j+1, k+1, l+2 {
-			if l < len(items) {
+			if l < len(items) && k < len(ll.items) {
 				items[l] = ll.items[k]
 			}
 		}
 	}
 
 	if w < 2 {
-		if w == 1 && u0&1 != 0 {
+		if w == 1 && px != 0 {
 			for k := 0; k < len(items); k += w {
 				items[k] = float32(items[k] * (0.5))
 			}
 		}
 	} else {
-		buf := make([]float32, w+2*jpxPad)
+		buf := make([]float32, w+2*jpxLowPad+2)
 		for v, k := 0, 0; v < h; v, k = v+1, k+w {
-			copy(buf[jpxPad:], items[k:k+w])
-			jpxExtend(buf, jpxPad, w)
-			filter(buf, jpxPad, w)
-			copy(items[k:k+w], buf[jpxPad:jpxPad+w])
+			copy(buf[jpxLowPad+px:], items[k:k+w])
+			jpxExtend(buf, jpxLowPad+px, w)
+			filter(buf, jpxLowPad, w+px)
+			copy(items[k:k+w], buf[jpxLowPad+px:jpxLowPad+px+w])
 		}
 	}
 
 	if h < 2 {
-		if h == 1 && v0&1 != 0 {
+		if h == 1 && py != 0 {
 			for u := 0; u < w; u++ {
 				items[u] = float32(items[u] * (0.5))
 			}
@@ -1448,17 +1457,19 @@ func jpxIterate(ll, band jpxBand, u0, v0 int, reversible bool) jpxBand {
 		if reversible {
 			filterRows = jpxReversibleFilterRows
 		}
-		pad := make([]float32, 2*jpxPad*w)
-		rows := make([][]float32, h+2*jpxPad)
-		for v := 0; v < h; v++ {
-			rows[jpxPad+v] = items[v*w : v*w+w]
+		n := h + 2*jpxLowPad + 2
+		pad := make([]float32, (n-h)*w)
+		rows := make([][]float32, n)
+		for v, p := 0, 0; v < n; v++ {
+			if src := v - jpxLowPad - py; src >= 0 && src < h {
+				rows[v] = items[src*w : src*w+w]
+				continue
+			}
+			rows[v] = pad[p*w : p*w+w]
+			p++
 		}
-		for k := 0; k < jpxPad; k++ {
-			rows[k] = pad[k*w : k*w+w]
-			rows[jpxPad+h+k] = pad[(jpxPad+k)*w : (jpxPad+k)*w+w]
-		}
-		jpxExtendRows(rows, jpxPad, h)
-		filterRows(rows, jpxPad, h)
+		jpxExtendRows(rows, jpxLowPad+py, h)
+		filterRows(rows, jpxLowPad, h+py)
 	}
 	return jpxBand{w, h, items}
 }
@@ -1472,13 +1483,15 @@ func jpxCopyCoefficients(coeff []float32, levelW int, sb *jpxSubband, delta floa
 	if width <= 0 {
 		return
 	}
-	right, bottom := 0, 0
+	right := sb.resolution.trx0 & 1
 	if sb.kind[0] == 'H' {
-		right = 1
+		right ^= 1
 	}
+	bottom := sb.resolution.try0 & 1
 	if sb.kind[1] == 'H' {
-		bottom = levelW
+		bottom ^= 1
 	}
+	bottom *= levelW
 	interleave := sb.kind != "LL"
 
 	for _, cb := range sb.codeblocks {
@@ -1582,8 +1595,8 @@ func jpxTransformTile(ctx *jpxContext, tile *jpxTile, c int) jpxBand {
 	for i := 0; i <= cod.levels && i < len(comp.resolutions); i++ {
 		res := comp.resolutions[i]
 		w, h := res.trx1-res.trx0, res.try1-res.try0
-		if w < 0 || h < 0 || w > maxImagePixels || h > maxImagePixels ||
-			int64(w)*int64(h) > maxImagePixels {
+		if w < 0 || h < 0 || int64(w) > ctx.limit || int64(h) > ctx.limit ||
+			int64(w)*int64(h) > ctx.limit {
 			return jpxBand{}
 		}
 		coeff := make([]float32, w*h)
@@ -1619,7 +1632,7 @@ func jpxTransformTile(ctx *jpxContext, tile *jpxTile, c int) jpxBand {
 	}
 	ll := bands[0]
 	for i := 1; i < len(bands); i++ {
-		ll = jpxIterate(ll, bands[i], comp.tcx0, comp.tcy0, reversible)
+		ll = jpxIterate(ll, bands[i], comp.resolutions[i].trx0, comp.resolutions[i].try0, reversible)
 	}
 	return ll
 }
@@ -1647,7 +1660,7 @@ func jpxReadCodingStyle(data []byte, j, end int, base *jpxCOD, component bool) (
 		head = 10
 	}
 	if j < 0 || j+head > end || end > len(data) {
-		return nil, fmt.Errorf("%w: JPX coding style is truncated", ErrInvalid)
+		return nil, fmt.Errorf("%w: JPX coding style is truncated", syntax.ErrInvalid)
 	}
 	if !component {
 		scod := data[j]
@@ -1689,7 +1702,7 @@ func jpxReadCodingStyle(data []byte, j, end int, base *jpxCOD, component bool) (
 // A.6.4 and A.6.5, the quantization style of QCD or QCC.
 func jpxReadQuant(data []byte, j, end int) (*jpxQuant, error) {
 	if j < 0 || j >= end || end > len(data) {
-		return nil, fmt.Errorf("%w: JPX quantization is truncated", ErrInvalid)
+		return nil, fmt.Errorf("%w: JPX quantization is truncated", syntax.ErrInvalid)
 	}
 	q := &jpxQuant{}
 	sqcd := data[j]
@@ -1703,7 +1716,7 @@ func jpxReadQuant(data []byte, j, end int) (*jpxQuant, error) {
 	case 2:
 		size, q.scalarExpounded = 16, true
 	default:
-		return nil, fmt.Errorf("%w: JPX quantization style %d", ErrInvalid, sqcd&0x1f)
+		return nil, fmt.Errorf("%w: JPX quantization style %d", syntax.ErrInvalid, sqcd&0x1f)
 	}
 	q.noQuantization = size == 8
 	q.guardBits = int(sqcd >> 5)
@@ -1740,7 +1753,7 @@ func jpxParseCodestream(data []byte, start, end int, limit int64) (*jpxContext, 
 		case 0xff51: // SIZ
 			length = jpxU16(data, pos)
 			if pos+38 > end {
-				return nil, fmt.Errorf("%w: JPX size marker is truncated", ErrInvalid)
+				return nil, fmt.Errorf("%w: JPX size marker is truncated", syntax.ErrInvalid)
 			}
 			siz := jpxSIZ{
 				xsiz: jpxU32(data, pos+4), ysiz: jpxU32(data, pos+8),
@@ -1750,17 +1763,17 @@ func jpxParseCodestream(data []byte, start, end int, limit int64) (*jpxContext, 
 				csiz: jpxU16(data, pos+36),
 			}
 			if siz.csiz <= 0 || siz.csiz > 256 {
-				return nil, fmt.Errorf("%w: JPX has %d components", ErrInvalid, siz.csiz)
+				return nil, fmt.Errorf("%w: JPX has %d components", syntax.ErrInvalid, siz.csiz)
 			}
 			if siz.xsiz <= siz.xosiz || siz.ysiz <= siz.yosiz ||
 				int64(siz.xsiz-siz.xosiz) > ctx.limit || int64(siz.ysiz-siz.yosiz) > ctx.limit ||
 				int64(siz.xsiz-siz.xosiz)*int64(siz.ysiz-siz.yosiz) > ctx.limit {
-				return nil, fmt.Errorf("%w: JPX is %dx%d", ErrInvalid, siz.xsiz-siz.xosiz, siz.ysiz-siz.yosiz)
+				return nil, fmt.Errorf("%w: JPX is %dx%d", syntax.ErrInvalid, siz.xsiz-siz.xosiz, siz.ysiz-siz.yosiz)
 			}
 			j := pos + 38
 			for i := 0; i < siz.csiz; i++ {
 				if j+3 > end {
-					return nil, fmt.Errorf("%w: JPX size marker is truncated", ErrInvalid)
+					return nil, fmt.Errorf("%w: JPX size marker is truncated", syntax.ErrInvalid)
 				}
 				c := &jpxComponent{
 					precision: jpxByte(data, j)&0x7f + 1,
@@ -1769,7 +1782,7 @@ func jpxParseCodestream(data []byte, start, end int, limit int64) (*jpxContext, 
 					yr:        jpxByte(data, j+2),
 				}
 				if c.xr <= 0 || c.yr <= 0 {
-					return nil, fmt.Errorf("%w: JPX component subsamples by %dx%d", ErrInvalid, c.xr, c.yr)
+					return nil, fmt.Errorf("%w: JPX component subsamples by %dx%d", syntax.ErrInvalid, c.xr, c.yr)
 				}
 				j += 3
 				jpxComponentDims(c, &siz)
@@ -1878,15 +1891,15 @@ func jpxParseCodestream(data []byte, start, end int, limit int64) (*jpxContext, 
 		case 0xff93: // SOD
 			part := ctx.current
 			if part == nil {
-				return ctx, fmt.Errorf("%w: JPX has data before a tile", ErrInvalid)
+				return ctx, fmt.Errorf("%w: JPX has data before a tile", syntax.ErrInvalid)
 			}
 			if part.index < 0 || part.index >= len(ctx.tiles) {
-				return ctx, fmt.Errorf("%w: JPX names tile %d", ErrInvalid, part.index)
+				return ctx, fmt.Errorf("%w: JPX names tile %d", syntax.ErrInvalid, part.index)
 			}
 			tile := ctx.tiles[part.index]
 			if part.partIndex == 0 {
 				if tile.packets != nil {
-					return ctx, fmt.Errorf("%w: JPX tile %d starts twice", ErrInvalid, part.index)
+					return ctx, fmt.Errorf("%w: JPX tile %d starts twice", syntax.ErrInvalid, part.index)
 				}
 				if err := jpxInitTile(ctx, tile, part); err != nil {
 					return ctx, err
@@ -1897,7 +1910,7 @@ func jpxParseCodestream(data []byte, start, end int, limit int64) (*jpxContext, 
 				}
 			}
 			if tile.packets == nil {
-				return ctx, fmt.Errorf("%w: JPX tile %d has no header", ErrInvalid, part.index)
+				return ctx, fmt.Errorf("%w: JPX tile %d has no header", syntax.ErrInvalid, part.index)
 			}
 			if err := jpxParsePackets(ctx, tile, data[pos:max(pos, part.dataEnd)]); err != nil {
 				return ctx, err
@@ -1905,24 +1918,24 @@ func jpxParseCodestream(data []byte, start, end int, limit int64) (*jpxContext, 
 			length = max(0, part.dataEnd-pos)
 		default:
 			if code < 0xff00 {
-				return ctx, fmt.Errorf("%w: JPX codestream is out of step at %d", ErrInvalid, pos-2)
+				return ctx, fmt.Errorf("%w: JPX codestream is out of step at %d", syntax.ErrInvalid, pos-2)
 			}
 			length = jpxU16(data, pos)
 			if length < 2 {
-				return ctx, fmt.Errorf("%w: JPX marker %04x has length %d", ErrInvalid, code, length)
+				return ctx, fmt.Errorf("%w: JPX marker %04x has length %d", syntax.ErrInvalid, code, length)
 			}
 		}
 		pos += length
 	}
 	if ctx.components == nil {
-		return nil, fmt.Errorf("%w: JPX has no size marker", ErrInvalid)
+		return nil, fmt.Errorf("%w: JPX has no size marker", syntax.ErrInvalid)
 	}
 	return ctx, nil
 }
 
 func jpxInitTile(ctx *jpxContext, tile *jpxTile, part *jpxTilePart) error {
 	if part.cod == nil || part.qcd == nil {
-		return fmt.Errorf("%w: JPX tile has no coding style", ErrInvalid)
+		return fmt.Errorf("%w: JPX tile has no coding style", syntax.ErrInvalid)
 	}
 	for c, comp := range tile.components {
 		comp.quant = part.qcd
@@ -1939,17 +1952,17 @@ func jpxInitTile(ctx *jpxContext, tile *jpxTile, part *jpxTilePart) error {
 }
 
 // jpxAssemble inverts the wavelet and the G.2 component transform into eight bit samples.
-func jpxAssemble(ctx *jpxContext) (*jpxImage, error) {
+func jpxAssemble(ctx *jpxContext) (*Image, error) {
 	siz := &ctx.siz
 	w, h, n := siz.xsiz-siz.xosiz, siz.ysiz-siz.yosiz, siz.csiz
 	if w <= 0 || h <= 0 || int64(w) > ctx.limit || int64(h) > ctx.limit ||
 		int64(w)*int64(h)*int64(n) > ctx.limit {
-		return nil, fmt.Errorf("%w: JPX is %dx%d with %d components", ErrInvalid, w, h, n)
+		return nil, fmt.Errorf("%w: JPX is %dx%d with %d components", syntax.ErrInvalid, w, h, n)
 	}
 	if !slices.ContainsFunc(ctx.tiles, func(t *jpxTile) bool { return t.cod != nil }) {
-		return nil, fmt.Errorf("%w: JPX has no tile to decode", ErrInvalid)
+		return nil, fmt.Errorf("%w: JPX has no tile to decode", syntax.ErrInvalid)
 	}
-	img := &jpxImage{width: w, height: h, comps: n, pix: make([]byte, w*h*n)}
+	img := &Image{Width: w, Height: h, Components: n, Pix: make([]byte, w*h*n)}
 
 	bands := make([]jpxBand, n)
 	for _, tile := range ctx.tiles {
@@ -1993,7 +2006,7 @@ func jpxInverseMCT(bands []jpxBand, reversible bool) {
 	}
 }
 
-func jpxWriteComponent(img *jpxImage, ctx *jpxContext, tile *jpxTile, c int, band jpxBand) {
+func jpxWriteComponent(img *Image, ctx *jpxContext, tile *jpxTile, c int, band jpxBand) {
 	if band.items == nil || band.w <= 0 {
 		return
 	}
@@ -2012,7 +2025,7 @@ func jpxWriteComponent(img *jpxImage, ctx *jpxContext, tile *jpxTile, c int, ban
 
 	for y := tile.ty0; y < tile.ty1; y++ {
 		oy := y - siz.yosiz
-		if oy < 0 || oy >= img.height {
+		if oy < 0 || oy >= img.Height {
 			continue
 		}
 		sy := y/comp.yr - tc.tcy0
@@ -2020,26 +2033,26 @@ func jpxWriteComponent(img *jpxImage, ctx *jpxContext, tile *jpxTile, c int, ban
 			continue
 		}
 		row := band.items[sy*band.w:]
-		out := img.pix[oy*img.width*img.comps+c:]
+		out := img.Pix[oy*img.Width*img.Components+c:]
 		if comp.xr == 1 {
 			x0 := max(tile.tx0, siz.xosiz, tc.tcx0)
-			x1 := min(tile.tx1, siz.xosiz+img.width, tc.tcx0+band.w)
+			x1 := min(tile.tx1, siz.xosiz+img.Width, tc.tcx0+band.w)
 			if x0 < x1 {
-				jpxWriteRow(out[(x0-siz.xosiz)*img.comps:], img.comps,
+				jpxWriteRow(out[(x0-siz.xosiz)*img.Components:], img.Components,
 					row[x0-tc.tcx0:x1-tc.tcx0], half, shift)
 			}
 			continue
 		}
 		for x := tile.tx0; x < tile.tx1; x++ {
 			ox := x - siz.xosiz
-			if ox < 0 || ox >= img.width {
+			if ox < 0 || ox >= img.Width {
 				continue
 			}
 			sx := x/comp.xr - tc.tcx0
 			if sx < 0 || sx >= band.w {
 				continue
 			}
-			out[ox*img.comps] = jpxSample(row[sx], half, shift)
+			out[ox*img.Components] = jpxSample(row[sx], half, shift)
 		}
 	}
 }
@@ -2077,8 +2090,9 @@ func jpxClamp(v int) uint8 {
 	return uint8(min(max(v, 0), 255))
 }
 
-// jpxComponents reports how many components a codestream carries, from its size marker.
-func jpxComponents(data []byte) int {
+// Components reports how many components a codestream carries, from
+// its size marker.
+func Components(data []byte) int {
 	for i := 0; i+42 <= len(data); i++ {
 		if data[i] == 0xff && data[i+1] == 0x4f && data[i+2] == 0xff && data[i+3] == 0x51 {
 			return jpxU16(data, i+40)
@@ -2087,15 +2101,13 @@ func jpxComponents(data []byte) int {
 	return 0
 }
 
-// jpxDecode reads a bare or JP2 wrapped codestream into interleaved eight bit samples.
-func jpxDecode(data []byte, indexed bool) (*jpxImage, error) {
-	return jpxDecodeLimit(data, indexed, maxImagePixels)
-}
-
-// jpxDecodeLimit is jpxDecode refusing an image of more than limit samples.
-func jpxDecodeLimit(data []byte, indexed bool, limit int64) (*jpxImage, error) {
+// Decode reads a bare or JP2 wrapped codestream into interleaved eight
+// bit samples, refusing an image of more than limit samples; indexed
+// keeps the samples at the precision the codestream carries, for a
+// palette to look them up.
+func Decode(data []byte, indexed bool, limit int64) (*Image, error) {
 	if len(data) < 4 {
-		return nil, fmt.Errorf("%w: JPX stream is %d bytes", ErrInvalid, len(data))
+		return nil, fmt.Errorf("%w: JPX stream is %d bytes", syntax.ErrInvalid, len(data))
 	}
 	if jpxU16(data, 0) == 0xff4f {
 		ctx, err := jpxParseCodestream(data, 0, len(data), limit)
@@ -2123,7 +2135,7 @@ func jpxDecodeLimit(data []byte, indexed bool, limit int64) (*jpxImage, error) {
 			box = int64(len(data) - pos + header)
 		}
 		if box < int64(header) {
-			return nil, fmt.Errorf("%w: JP2 box is %d bytes", ErrInvalid, box)
+			return nil, fmt.Errorf("%w: JP2 box is %d bytes", syntax.ErrInvalid, box)
 		}
 		size := int(box) - header
 		if kind == 0x6a703268 { // jp2h
@@ -2145,7 +2157,7 @@ func jpxDecodeLimit(data []byte, indexed bool, limit int64) (*jpxImage, error) {
 		if perr != nil {
 			return nil, perr
 		}
-		return nil, fmt.Errorf("%w: JP2 has no codestream", ErrInvalid)
+		return nil, fmt.Errorf("%w: JP2 has no codestream", syntax.ErrInvalid)
 	}
 	ctx.indexed = indexed
 	return jpxAssemble(ctx)

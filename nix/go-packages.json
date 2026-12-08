@@ -897,6 +897,8 @@
       "desktop/dochelper",
       "lib/exif",
       "lib/intconv",
+      "lib/third_party/folio/jpx",
+      "lib/third_party/folio/syntax",
       "lib/third_party/gomath"
     ],
     "external": [
@@ -6592,10 +6594,20 @@
       "unicode/utf16"
     ]
   },
+  "lib/third_party/folio/jpx": {
+    "imports": [
+      "lib/third_party/folio/syntax"
+    ],
+    "external": [
+      "fmt",
+      "slices"
+    ]
+  },
   "lib/third_party/folio/pdf": {
     "imports": [
       "lib/third_party/folio/font",
       "lib/third_party/folio/gfx",
+      "lib/third_party/folio/jpx",
       "lib/third_party/folio/raster",
       "lib/third_party/folio/syntax",
       "lib/third_party/gomath"

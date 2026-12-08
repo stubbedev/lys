@@ -178,7 +178,7 @@ func decodeICNS(data []byte, maxPixels int) (image.Image, error) {
 		return nil, fmt.Errorf("%w: an icon file of %d bytes", ErrDamaged, len(data))
 	}
 	elems := map[string][]byte{}
-	var pngs [][]byte
+	var pictures [][]byte
 	end := min(uint64(be.Uint32(data[4:])), uint64(len(data)))
 	for at := uint64(8); at+8 <= end && len(elems) < maxIFDEntries; {
 		kind, size := string(data[at:at+4]), uint64(be.Uint32(data[at+4:]))
@@ -187,23 +187,27 @@ func decodeICNS(data []byte, maxPixels int) (image.Image, error) {
 		}
 		body := data[at+8 : at+size]
 		elems[kind] = body
-		if bytes.HasPrefix(body, []byte("\x89PNG")) {
-			pngs = append(pngs, body)
+		if bytes.HasPrefix(body, []byte("\x89PNG")) || isJP2(body) {
+			pictures = append(pictures, body)
 		}
 		at += size
 	}
 	var best image.Image
 	area := 0
-	for _, b := range pngs {
-		cfg, err := png.DecodeConfig(bytes.NewReader(b))
-		if err != nil || cfg.Width*cfg.Height <= area || checkSize(cfg.Width, cfg.Height, maxPixels) != nil {
+	for _, b := range pictures {
+		w, h, err := icnsPictureSize(b)
+		if err != nil || w*h <= area || checkSize(w, h, maxPixels) != nil {
 			continue
 		}
-		img, err := decodePNG(b, maxPixels)
+		decode := decodePNG
+		if isJP2(b) {
+			decode = decodeJP2
+		}
+		img, err := decode(b, maxPixels)
 		if err != nil {
 			continue
 		}
-		best, area = img, cfg.Width*cfg.Height
+		best, area = img, w*h
 	}
 	for kind, spec := range icnsRGB {
 		body, ok := elems[kind]
@@ -220,6 +224,21 @@ func decodeICNS(data []byte, maxPixels int) (image.Image, error) {
 		return nil, fmt.Errorf("%w: no picture it decodes", ErrDamaged)
 	}
 	return best, nil
+}
+
+// icnsPictureSize is the size of an element holding a PNG or a JPEG
+// 2000 picture.
+func icnsPictureSize(b []byte) (int, int, error) {
+	if !isJP2(b) {
+		cfg, err := png.DecodeConfig(bytes.NewReader(b))
+		return cfg.Width, cfg.Height, err
+	}
+	cs, _, err := jp2Boxes(b)
+	if err != nil {
+		return 0, 0, err
+	}
+	w, h, _, err := j2kSize(cs)
+	return w, h, err
 }
 
 // icnsRLE decodes an RLE-packed RGB element of side x side pixels: its

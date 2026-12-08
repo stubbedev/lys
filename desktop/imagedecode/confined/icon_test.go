@@ -62,9 +62,9 @@ func TestAWindowsIconShowsItsLargestPicture(t *testing.T) {
 	}
 }
 
-// An Apple icon file shows its largest picture, a PNG element or an
-// RLE-packed RGB one with its mask, past a JPEG 2000 element it does
-// not decode.
+// An Apple icon file shows its largest picture, a PNG, JPEG 2000 or
+// RLE-packed RGB element (with its mask), past an element that does
+// not hold the picture it begins.
 func TestAnAppleIconShowsItsLargestPicture(t *testing.T) {
 	img := imagedecodetest.Gradient(128, 128)
 	rgb, mask := imagedecodetest.ICNSRLE(img)
@@ -87,6 +87,15 @@ func TestAnAppleIconShowsItsLargestPicture(t *testing.T) {
 		t.Fatal(err)
 	}
 	samePixels(t, "ic08", got, png256, true, 0)
+	jp2 := imagedecodetest.Gradient(300, 300)
+	got, err = confined.Decode(imagedecodetest.ICNS(
+		imagedecodetest.ICNSElement{Type: "ic08", Data: imagedecodetest.PNG(png256)},
+		imagedecodetest.ICNSElement{Type: "ic10", Data: imagedecodetest.JP2(300, 300, planes(jp2, 4, 8), imagedecodetest.JP2Options{Colour: 16, Levels: 3, Channels: []imagedecodetest.JP2Channel{{Type: 0, Assoc: 1}, {Type: 0, Assoc: 2}, {Type: 0, Assoc: 3}, {Type: 1, Assoc: 0}}})},
+	), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	samePixels(t, "ic10", got, jp2, true, 0)
 }
 
 // An icon past the pixels allowed, or whose directory or elements lead

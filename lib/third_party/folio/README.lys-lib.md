@@ -5,8 +5,10 @@ LICENSE; NOTICE names the work it carries from PDF.js, PDFium,
 tiny-skia and OpenJPEG), its non-test sources and assembly, carried as
 packages of the lys module and imported as
 `github.com/stubbedev/lys/lib/third_party/folio/...`: `doc`, `font`,
-`gfx`, `html`, `pdf`, `raster`, `svg` and `syntax`, every package
-`desktop/docrender` imports directly or through those.
+`gfx`, `html`, `jpx`, `pdf`, `raster`, `svg` and `syntax`, every
+package `desktop/docrender` imports directly or through those, and
+`jpx`, which `desktop/imagedecode/confined` decodes JPEG 2000
+pictures with.
 
 It parses untrusted documents, so only `lys-docthumb` links it, in the
 sandboxed, memory-capped helper `desktop/dochelper` runs;
@@ -821,3 +823,11 @@ is, even where it is damaged), its tags and declarations highlighted. A
 inherited); a tab in preformatted text (`pre`, `pre-wrap`) goes to the
 next multiple of that many spaces, where `-lys-tab-interval` sets no
 interval, rather than drawing as a character.
+
+### The JPEG 2000 decoder is its own package
+
+`jpx/jpx.go`, moved from `pdf/jpx.go`: `jpx.Decode(data, indexed,
+limit)` and `jpx.Components`, with `jpx.Image`, are what `pdf`'s
+JPXDecode filter calls, so lys-docthumb decodes JPEG 2000 pictures
+(.jp2, .jpx, .j2k) with the same decoder. A resolution level is bounded
+by the limit the caller gives rather than the PDF reader's own.

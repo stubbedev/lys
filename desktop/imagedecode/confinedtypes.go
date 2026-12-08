@@ -32,6 +32,9 @@ var confined = []struct {
 	{"image/x-icns", []string{"icns"}},
 	{"image/x-exr", []string{"exr"}},
 	{"image/vnd.radiance", []string{"hdr", "pic"}},
+	{"image/jp2", []string{"jp2", "jpg2"}},
+	{"image/jpx", []string{"jpx", "jpf"}},
+	{"image/x-jp2-codestream", []string{"j2k", "j2c", "jpc"}},
 }
 
 // ConfinedTypes are the MIME types of the formats decoded only in

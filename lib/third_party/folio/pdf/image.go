@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/gfx"
+	"github.com/stubbedev/lys/lib/third_party/folio/jpx"
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
 	"github.com/stubbedev/lys/lib/third_party/folio/syntax"
 )
@@ -1243,10 +1244,10 @@ func decodeFiltered(filter Name, data []byte, parms Dict, i *Image) (filtered, e
 	case filter == "DCTDecode" || filter == "DCT":
 		pix, w, h, n, err = jpegSamples(data)
 	case filter == "JPXDecode":
-		var img *jpxImage
-		img, err = jpxDecode(data, i.CS != nil && i.CS.Kind == KindIndexed)
+		var img *jpx.Image
+		img, err = jpx.Decode(data, i.CS != nil && i.CS.Kind == KindIndexed, maxImagePixels)
 		if err == nil {
-			pix, w, h, n = img.pix, img.width, img.height, img.comps
+			pix, w, h, n = img.Pix, img.Width, img.Height, img.Components
 			pix, n, out.alpha, out.cs = i.adoptJPX(pix, w, h, n)
 		}
 	default:
@@ -1533,7 +1534,7 @@ func (i *Image) codestreamColorSpace() *ColorSpace {
 	if err != nil || filter != "JPXDecode" {
 		return nil
 	}
-	n := jpxComponents(data)
+	n := jpx.Components(data)
 	if (n == 2 || n == 4) && i.smaskInData() != 0 {
 		n--
 	}

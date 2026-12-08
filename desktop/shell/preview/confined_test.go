@@ -160,3 +160,30 @@ func TestAHighDynamicRangePictureShows(t *testing.T) {
 		}
 	}
 }
+
+// A JPEG 2000 file and a bare codestream show as pictures, which
+// lys-docthumb decodes.
+func TestAJPEG2000PictureShows(t *testing.T) {
+	h := newHarness(t)
+	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	dir := t.TempDir()
+	img := imagedecodetest.Gradient(40, 24)
+	comps := make([][]int, 3)
+	for k := range comps {
+		comps[k] = make([]int, 40*24)
+		for i := range comps[k] {
+			comps[k][i] = int(img.Pix[4*i+k])
+		}
+	}
+	for name, data := range map[string][]byte{
+		"scan.jp2":  imagedecodetest.JP2(40, 24, comps, imagedecodetest.JP2Options{Colour: 16, Levels: 2, RCT: true}),
+		"frame.jpx": imagedecodetest.JP2(40, 24, comps, imagedecodetest.JP2Options{Colour: 16, Brand: "jpx "}),
+		"tile.j2k":  imagedecodetest.JP2(40, 24, comps, imagedecodetest.JP2Options{Codestream: true, Levels: 1}),
+	} {
+		v := h.view(nil)
+		h.show(v, writeFile(t, filepath.Join(dir, name), data))
+		if v.Renderer() != Image || v.Shape().Size != image.Pt(40, 24) {
+			t.Errorf("%s shows as %v of %v, want its 40x24 picture", name, v.Renderer(), v.Shape().Size)
+		}
+	}
+}

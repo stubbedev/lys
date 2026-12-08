@@ -184,7 +184,7 @@ func X3F(pictures ...[]byte) []byte {
 	return b.Bytes()
 }
 
-// box is an ISO base media box of kind holding body.
+// box is an ISO base media box, or a JP2 box, of kind holding body.
 func box(kind string, body ...[]byte) []byte {
 	n := 8
 	for _, p := range body {
