@@ -14,6 +14,27 @@ func advertisedRepeat(rate, delayMs uint32) repeatInfo {
 
 func unadvertisedRepeat() (rate, delayMs uint32, advertised bool) { return 0, 0, false }
 
+// fakeKeymap answers the per-key repeat flag, counting the keys it was
+// asked about.
+type fakeKeymap struct {
+	repeat map[uint32]bool
+	asked  []uint32
+}
+
+func (f *fakeKeymap) repeats(code uint32) bool {
+	f.asked = append(f.asked, code)
+	return f.repeat[code]
+}
+
+// everyKeyRepeats is a keymap that repeats every key.
+func everyKeyRepeats(uint32) bool { return true }
+
+// newTestRepeater builds a repeater over a keymap that repeats every
+// key, for the tests whose keymap is not what they check.
+func newTestRepeater(info repeatInfo, sync func(func()) error) *keyRepeater {
+	return newKeyRepeater(info, everyKeyRepeats, sync)
+}
+
 // answeredAtOnce is a compositor that answers a display sync before
 // the request returns, with no event queued ahead of the answer.
 func answeredAtOnce(fn func()) error {
@@ -58,7 +79,7 @@ func (d *deferredSync) answer() {
 
 func TestKeyRepeater(t *testing.T) {
 	t.Run("no repeat before the initial delay", func(t *testing.T) {
-		r := newKeyRepeater(advertisedRepeat(20, 400), answeredAtOnce)
+		r := newTestRepeater(advertisedRepeat(20, 400), answeredAtOnce)
 		r.press(30, wlsession.ModShift)
 		if _, _, ok := tickRepeat(t, r); ok {
 			t.Error("tick fired before the delay elapsed")
@@ -66,7 +87,7 @@ func TestKeyRepeater(t *testing.T) {
 	})
 
 	t.Run("one repeat after the delay, then at the rate", func(t *testing.T) {
-		r := newKeyRepeater(advertisedRepeat(20, 400), answeredAtOnce)
+		r := newTestRepeater(advertisedRepeat(20, 400), answeredAtOnce)
 		r.press(30, 0)
 		makeDue(r)
 		code, _, ok := tickRepeat(t, r)
@@ -83,7 +104,7 @@ func TestKeyRepeater(t *testing.T) {
 	})
 
 	t.Run("release stops repeats", func(t *testing.T) {
-		r := newKeyRepeater(advertisedRepeat(20, 400), answeredAtOnce)
+		r := newTestRepeater(advertisedRepeat(20, 400), answeredAtOnce)
 		r.press(30, 0)
 		r.release(30)
 		makeDue(r)
@@ -93,7 +114,7 @@ func TestKeyRepeater(t *testing.T) {
 	})
 
 	t.Run("a different key release does not stop the held key", func(t *testing.T) {
-		r := newKeyRepeater(advertisedRepeat(20, 400), answeredAtOnce)
+		r := newTestRepeater(advertisedRepeat(20, 400), answeredAtOnce)
 		r.press(30, 0)
 		r.release(31)
 		makeDue(r)
@@ -103,7 +124,7 @@ func TestKeyRepeater(t *testing.T) {
 	})
 
 	t.Run("a new press re-arms the delay", func(t *testing.T) {
-		r := newKeyRepeater(advertisedRepeat(20, 400), answeredAtOnce)
+		r := newTestRepeater(advertisedRepeat(20, 400), answeredAtOnce)
 		r.press(30, 0)
 		makeDue(r)
 		r.press(30, 0)
@@ -113,7 +134,7 @@ func TestKeyRepeater(t *testing.T) {
 	})
 
 	t.Run("a seat that advertises no repeat gets the fallback", func(t *testing.T) {
-		r := newKeyRepeater(unadvertisedRepeat, answeredAtOnce)
+		r := newTestRepeater(unadvertisedRepeat, answeredAtOnce)
 		r.press(30, 0)
 		want := [2]time.Duration{time.Second / fallbackRepeatRate, fallbackRepeatDelayMs * time.Millisecond}
 		if got := [2]time.Duration{r.period, r.delay}; got != want {
@@ -125,7 +146,7 @@ func TestKeyRepeater(t *testing.T) {
 	})
 
 	t.Run("an advertised rate of 0 turns repeat off", func(t *testing.T) {
-		r := newKeyRepeater(advertisedRepeat(0, 400), answeredAtOnce)
+		r := newTestRepeater(advertisedRepeat(0, 400), answeredAtOnce)
 		r.press(30, 0)
 		if _, ok := r.nextDeadline(); ok {
 			t.Error("a key held under a repeat rate of 0 schedules a repeat")
@@ -138,7 +159,7 @@ func TestKeyRepeater(t *testing.T) {
 
 	t.Run("each press reads the repeat the compositor gives now", func(t *testing.T) {
 		rate, delay, advertised := uint32(0), uint32(0), false
-		r := newKeyRepeater(func() (uint32, uint32, bool) { return rate, delay, advertised }, answeredAtOnce)
+		r := newTestRepeater(func() (uint32, uint32, bool) { return rate, delay, advertised }, answeredAtOnce)
 		r.press(30, 0)
 		r.release(30)
 		rate, delay, advertised = 50, 300, true
@@ -157,7 +178,7 @@ func TestKeyRepeater(t *testing.T) {
 
 	t.Run("late handling keeps the configured rate", func(t *testing.T) {
 		clock := time.Unix(1000, 0)
-		r := newKeyRepeater(advertisedRepeat(20, 400), answeredAtOnce)
+		r := newTestRepeater(advertisedRepeat(20, 400), answeredAtOnce)
 		r.now = func() time.Time { return clock }
 		start := clock
 		r.press(30, 0)
@@ -177,7 +198,7 @@ func TestKeyRepeater(t *testing.T) {
 
 	t.Run("repeats that fell behind are skipped, not burst", func(t *testing.T) {
 		clock := time.Unix(1000, 0)
-		r := newKeyRepeater(advertisedRepeat(20, 400), answeredAtOnce)
+		r := newTestRepeater(advertisedRepeat(20, 400), answeredAtOnce)
 		r.now = func() time.Time { return clock }
 		start := clock
 		r.press(30, 0)
@@ -196,7 +217,7 @@ func TestKeyRepeater(t *testing.T) {
 
 	t.Run("a due repeat waits for the compositor to answer", func(t *testing.T) {
 		var c deferredSync
-		r := newKeyRepeater(advertisedRepeat(20, 400), c.sync)
+		r := newTestRepeater(advertisedRepeat(20, 400), c.sync)
 		r.press(30, 0)
 		makeDue(r)
 		for range 3 {
@@ -221,7 +242,7 @@ func TestKeyRepeater(t *testing.T) {
 
 	t.Run("a release the compositor sent before its answer lifts the key", func(t *testing.T) {
 		var c deferredSync
-		r := newKeyRepeater(advertisedRepeat(20, 400), c.sync)
+		r := newTestRepeater(advertisedRepeat(20, 400), c.sync)
 		r.press(30, 0)
 		makeDue(r)
 		tickRepeat(t, r)
@@ -237,7 +258,7 @@ func TestKeyRepeater(t *testing.T) {
 
 	t.Run("an answer for an earlier hold confirms nothing", func(t *testing.T) {
 		var c deferredSync
-		r := newKeyRepeater(advertisedRepeat(20, 400), c.sync)
+		r := newTestRepeater(advertisedRepeat(20, 400), c.sync)
 		r.press(30, 0)
 		makeDue(r)
 		tickRepeat(t, r)
@@ -260,7 +281,7 @@ func TestKeyRepeater(t *testing.T) {
 	t.Run("a sync that cannot be sent fails the tick and is asked again", func(t *testing.T) {
 		gone := errors.New("the connection is gone")
 		fail := true
-		r := newKeyRepeater(advertisedRepeat(20, 400), func(fn func()) error {
+		r := newTestRepeater(advertisedRepeat(20, 400), func(fn func()) error {
 			if fail {
 				return gone
 			}
@@ -278,8 +299,44 @@ func TestKeyRepeater(t *testing.T) {
 		}
 	})
 
+	t.Run("a key the keymap says never repeats arms no repeat", func(t *testing.T) {
+		km := &fakeKeymap{repeat: map[uint32]bool{30: true}}
+		var c deferredSync
+		r := newKeyRepeater(advertisedRepeat(20, 400), km.repeats, c.sync)
+		r.press(50, wlsession.ModShift)
+		if got := km.asked; len(got) != 1 || got[0] != 50 {
+			t.Fatalf("keymap asked about %v, want the pressed key 50", got)
+		}
+		if _, ok := r.nextDeadline(); ok {
+			t.Error("a key the keymap does not repeat schedules a repeat")
+		}
+		makeDue(r)
+		if _, _, ok := tickRepeat(t, r); ok {
+			t.Error("a key the keymap does not repeat repeated")
+		}
+		if c.sent != 0 {
+			t.Errorf("%d syncs sent for a key that does not repeat, want 0", c.sent)
+		}
+	})
+
+	t.Run("a key the keymap repeats still repeats", func(t *testing.T) {
+		km := &fakeKeymap{repeat: map[uint32]bool{30: true}}
+		var c deferredSync
+		r := newKeyRepeater(advertisedRepeat(20, 400), km.repeats, c.sync)
+		r.press(30, 0)
+		if got := km.asked; len(got) != 1 || got[0] != 30 {
+			t.Fatalf("keymap asked about %v, want the pressed key 30", got)
+		}
+		makeDue(r)
+		tickRepeat(t, r)
+		c.answer()
+		if code, _, ok := tickRepeat(t, r); !ok || code != 30 {
+			t.Errorf("tick = %d, %v for a key the keymap repeats, want 30, true", code, ok)
+		}
+	})
+
 	t.Run("repeats carry the mods held at press time", func(t *testing.T) {
-		r := newKeyRepeater(advertisedRepeat(20, 400), answeredAtOnce)
+		r := newTestRepeater(advertisedRepeat(20, 400), answeredAtOnce)
 		r.press(30, wlsession.ModCtrl)
 		makeDue(r)
 		_, mods, ok := tickRepeat(t, r)

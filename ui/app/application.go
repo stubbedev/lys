@@ -242,7 +242,7 @@ func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 		sess:         sess,
 		accels:       newAccelTable(),
 		primary:      &primarySelection{},
-		rep:          newKeyRepeater(sess.RepeatInfo, sess.AfterSync),
+		rep:          newKeyRepeater(sess.RepeatInfo, sess.KeyRepeats, sess.AfterSync),
 		ime:          newIMEController(sess),
 		wake:         sess.WakeAfter,
 		arm:          sess.SetDeadline,

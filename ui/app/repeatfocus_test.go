@@ -48,7 +48,7 @@ func TestHeldKeyStopsRepeatingWhenFocusMoves(t *testing.T) {
 }
 
 func TestKeyRepeaterStop(t *testing.T) {
-	r := newKeyRepeater(advertisedRepeat(20, 400), answeredAtOnce)
+	r := newTestRepeater(advertisedRepeat(20, 400), answeredAtOnce)
 	r.press(30, 0)
 	r.stop()
 	makeDue(r)

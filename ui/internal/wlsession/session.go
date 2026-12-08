@@ -1451,6 +1451,13 @@ func (s *Session) KeySym(code uint32) xkb.Keysym {
 	return s.xkbState.KeyGetOneSym(xkb.Keycode(code + 8))
 }
 
+// KeyRepeats reports whether holding the key repeats, as the
+// compositor's keymap says; false when no keymap arrived or it names no
+// such key. Modifiers do not repeat.
+func (s *Session) KeyRepeats(code uint32) bool {
+	return s.xkbKeymap != nil && s.xkbKeymap.KeyRepeats(xkb.Keycode(code+8))
+}
+
 // Mods returns the currently held modifiers (shift, ctrl, alt,
 // super); locks such as Caps and Num Lock are not held keys.
 func (s *Session) Mods() Mods {

@@ -811,6 +811,10 @@ func actionForSym(sym xkb.Keysym) (widget.KeyAction, bool) {
 // repeat_info gave it, the way Session.RepeatInfo does.
 type repeatInfo func() (rate, delayMs uint32, advertised bool)
 
+// keyRepeats reports whether the keymap says holding the key repeats,
+// the way Session.KeyRepeats does.
+type keyRepeats func(code uint32) bool
+
 // The repeat a seat that advertises none gets.
 const (
 	fallbackRepeatRate    = 20
@@ -827,7 +831,8 @@ const (
 // answers only once it runs again: the client never types on its own
 // clock while the compositor cannot say the key came up.
 type keyRepeater struct {
-	info repeatInfo
+	info    repeatInfo
+	repeats keyRepeats
 	// sync runs its func once the compositor has answered a display
 	// sync sent now (Session.AfterSync).
 	sync          func(func()) error
@@ -855,25 +860,26 @@ type heldKey struct {
 }
 
 // newKeyRepeater builds a repeater that reads the compositor's repeat
-// info at every press, so a repeat_info sent after the application
-// started, or after a compositor reload, applies to the next key held,
-// and that confirms each repeat through sync.
-func newKeyRepeater(info repeatInfo, sync func(func()) error) *keyRepeater {
-	r := &keyRepeater{info: info, sync: sync, now: time.Now}
+// info and its keymap at every press, so a repeat_info sent after the
+// application started, or after a compositor reload, applies to the
+// next key held, and that confirms each repeat through sync.
+func newKeyRepeater(info repeatInfo, repeats keyRepeats, sync func(func()) error) *keyRepeater {
+	r := &keyRepeater{info: info, repeats: repeats, sync: sync, now: time.Now}
 	r.answer = r.answered
 	return r
 }
 
 // press records the key now held; a new press replaces and re-arms the
-// previous one, matching physical repeat behavior. Under a repeat rate
-// of 0, the compositor turning repeat off, nothing is held.
+// previous one, matching physical repeat behavior. Nothing is held under
+// a repeat rate of 0, the compositor turning repeat off, or for a key the
+// keymap says never repeats, which is every modifier.
 func (r *keyRepeater) press(code uint32, mods wlsession.Mods) {
 	r.letGo()
 	rate, delayMs, advertised := r.info()
 	if !advertised {
 		rate, delayMs = fallbackRepeatRate, fallbackRepeatDelayMs
 	}
-	if rate == 0 {
+	if rate == 0 || !r.repeats(code) {
 		return
 	}
 	r.period = time.Second / time.Duration(rate)
