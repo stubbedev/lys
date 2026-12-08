@@ -270,12 +270,35 @@ func (t rawTIFF) readRaw(ifd map[uint16]ifdEntry, maxPixels int) (dngRaw, error)
 	default:
 		return dngRaw{}, fmt.Errorf("%w: compression %d", ErrUnsupported, compression)
 	}
+	segs, segW, segH, err := t.segments(ifd, w, h)
+	if err != nil {
+		return dngRaw{}, err
+	}
+	raw := dngRaw{w: w, h: h, spp: spp, samples: make([]uint16, w*h*spp)}
+	for i, seg := range segs {
+		if err := t.segment(&raw, seg.data, compression, bits, seg.x0, seg.y0, segW, segH); err != nil {
+			return dngRaw{}, fmt.Errorf("segment %d: %w", i, err)
+		}
+	}
+	return raw, nil
+}
+
+// tiffSegment is one strip or tile of an IFD's picture: its bytes, and
+// where its top left pixel lies.
+type tiffSegment struct {
+	data   []byte
+	x0, y0 int
+}
+
+// segments are the strips or tiles of the w x h picture ifd describes,
+// across then down, and the size of each.
+func (t rawTIFF) segments(ifd map[uint16]ifdEntry, w, h int) ([]tiffSegment, int, int, error) {
 	segW, segH := w, h
 	var offsetsTag, countsTag uint16 = tagStripOffsets, tagStripCounts
 	if tw, ok := t.first(ifd, tagTileWidth); ok {
 		th, ok := t.first(ifd, tagTileLength)
 		if !ok || tw == 0 || th == 0 {
-			return dngRaw{}, fmt.Errorf("%w: tiles of %dx%d", ErrDamaged, tw, th)
+			return nil, 0, 0, fmt.Errorf("%w: tiles of %dx%d", ErrDamaged, tw, th)
 		}
 		segW, segH, offsetsTag, countsTag = int(tw), int(th), tagTileOffsets, tagTileByteCounts
 	} else if rps, ok := t.first(ifd, tagRowsPerStrip); ok && rps > 0 {
@@ -283,28 +306,25 @@ func (t rawTIFF) readRaw(ifd map[uint16]ifdEntry, maxPixels int) (dngRaw, error)
 	}
 	offsets, err := t.uintsOf(ifd, offsetsTag)
 	if err != nil {
-		return dngRaw{}, err
+		return nil, 0, 0, err
 	}
 	counts, err := t.uintsOf(ifd, countsTag)
 	if err != nil {
-		return dngRaw{}, err
+		return nil, 0, 0, err
 	}
 	across, down := (w+segW-1)/segW, (h+segH-1)/segH
 	if len(offsets) != across*down || len(counts) != len(offsets) {
-		return dngRaw{}, fmt.Errorf("%w: %d segments, want %dx%d", ErrDamaged, len(offsets), across, down)
+		return nil, 0, 0, fmt.Errorf("%w: %d segments, want %dx%d", ErrDamaged, len(offsets), across, down)
 	}
-	raw := dngRaw{w: w, h: h, spp: spp, samples: make([]uint16, w*h*spp)}
+	segs := make([]tiffSegment, len(offsets))
 	for i, off := range offsets {
 		data, ok := t.span(off, counts[i])
 		if !ok {
-			return dngRaw{}, fmt.Errorf("%w: segment %d past the file", ErrDamaged, i)
+			return nil, 0, 0, fmt.Errorf("%w: segment %d past the file", ErrDamaged, i)
 		}
-		x0, y0 := i%across*segW, i/across*segH
-		if err := t.segment(&raw, data, compression, bits, x0, y0, segW, segH); err != nil {
-			return dngRaw{}, fmt.Errorf("segment %d: %w", i, err)
-		}
+		segs[i] = tiffSegment{data, i % across * segW, i / across * segH}
 	}
-	return raw, nil
+	return segs, segW, segH, nil
 }
 
 // segment decodes one strip or tile of segW x segH pixels into raw at

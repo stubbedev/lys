@@ -373,8 +373,8 @@ func TestAConfinedPictureIsThumbnailedByTheHelper(t *testing.T) {
 }
 
 // A raster image whose colour profile only lys-docthumb converts by (a
-// profile of tables) is no picture decoded here; one of a matrix
-// profile, or none, is.
+// profile of tables), or a CMYK TIFF, is no picture decoded here; one
+// of a matrix profile is.
 func TestARasterImageOfATableProfileIsDecodedByTheHelper(t *testing.T) {
 	dir := t.TempDir()
 	pic := image.NewNRGBA(image.Rect(0, 0, 4, 4))
@@ -387,9 +387,14 @@ func TestARasterImageOfATableProfileIsDecodedByTheHelper(t *testing.T) {
 	}{
 		{"table.png", icctest.Profile("RGB ", "Lab ", icctest.Tag{Sig: "A2B0", Body: table.Lut16()}), false},
 		{"matrix.png", icctest.Profile("RGB ", "XYZ ", icctest.Shaper(c[0], c[1], c[2], icctest.Gamma(1.8))...), true},
+		{"cmyk.tif", nil, false},
 	} {
 		path := filepath.Join(dir, f.name)
-		if err := os.WriteFile(path, imagedecodetest.PNGWithICC(pic, f.profile), 0o600); err != nil {
+		data := imagedecodetest.PNGWithICC(pic, f.profile)
+		if f.profile == nil {
+			data = imagedecodetest.CMYKTIFF(image.NewCMYK(pic.Rect), imagedecodetest.CMYKTIFFOptions{Compression: 1})
+		}
+		if err := os.WriteFile(path, data, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if decodesInProcess(path) != f.here {

@@ -45,6 +45,8 @@ func TestOnlyTheHelperLinksTheConfinedDecoders(t *testing.T) {
 		"github.com/stubbedev/lys/desktop/shell/preview",
 		"github.com/stubbedev/lys/desktop/thumbnail",
 		"github.com/stubbedev/lys/desktop/imagedecode",
+		"github.com/stubbedev/lys/desktop/imagedecode/helped",
+		"github.com/stubbedev/lys/settings/cmd/lys-settings",
 		"github.com/stubbedev/lys/shell/cmd/lys-shell",
 		"github.com/stubbedev/lys/viewer/cmd/lys-viewer",
 		"github.com/stubbedev/lys/files/cmd/lys-files",

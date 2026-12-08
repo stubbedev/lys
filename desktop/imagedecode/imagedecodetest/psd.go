@@ -34,6 +34,9 @@ const (
 type PSDOptions struct {
 	Mode, Depth, Compression int
 	Big, Alpha               bool
+	// Profile, where set, is the ICC profile its image resources hold,
+	// after a resource of an odd name and size.
+	Profile []byte
 }
 
 // PSD is a Photoshop document whose merged picture is img: in RGB its
@@ -73,7 +76,18 @@ func PSD(img *image.NRGBA, o PSDOptions) []byte {
 	} else {
 		out.Write(be.AppendUint32(nil, 0))
 	}
-	out.Write(be.AppendUint32(nil, 0))
+	var resources []byte
+	if o.Profile != nil {
+		resources = append([]byte("8BIM\x04\x00\x02ab\x00"), 0, 0, 0, 3, 1, 2, 3, 0)
+		resources = append(resources, "8BIM\x04\x0f\x00\x00"...)
+		resources = be.AppendUint32(resources, intconv.Must[uint32](len(o.Profile)))
+		resources = append(resources, o.Profile...)
+		if len(o.Profile)%2 == 1 {
+			resources = append(resources, 0)
+		}
+	}
+	out.Write(be.AppendUint32(nil, intconv.Must[uint32](len(resources))))
+	out.Write(resources)
 	size := 4
 	if o.Big {
 		size = 8

@@ -10,7 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
-	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
@@ -548,7 +548,7 @@ func (h *Dialogs) headerBytes(data []byte) widget.Widget {
 	if len(data) == 0 {
 		return nil
 	}
-	decoded, err := imagedecode.Decode(data)
+	decoded, err := helped.Decode(data)
 	if err != nil {
 		icon := widget.NewSVGIcon(data, headerPx)
 		icon.AddClass("portal-dialog-image")

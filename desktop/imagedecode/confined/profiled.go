@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/draw"
+	"log"
 
 	"github.com/stubbedev/lys/lib/icc"
 	"github.com/stubbedev/lys/lib/icc/lut"
@@ -14,58 +15,97 @@ import (
 	"github.com/stubbedev/lys/desktop/imagedecode"
 )
 
-// isProfiled reports the head of a picture of a format decoded in
-// process that the helper decodes to convert by its colour profile
-// (imagedecode.ConvertsConfined): a JPEG, PNG or WebP by its magic, and
-// a TIFF, whose magic camera raw files share, by its profile.
-func isProfiled(head []byte) bool {
-	switch {
-	case bytes.HasPrefix(head, []byte{0xff, 0xd8, 0xff}),
-		bytes.HasPrefix(head, []byte("\x89PNG\r\n\x1a\n")),
-		len(head) >= 12 && string(head[:4]) == "RIFF" && string(head[8:12]) == "WEBP":
+// isProfiled reports a picture of a format decoded in process that the
+// helper decodes (imagedecode.ErrNeedsHelper): one of a format that can
+// embed a colour profile by its magic, and a TIFF, whose magic camera
+// raw files share, by imagedecode.NeedsHelper.
+func isProfiled(data []byte) bool {
+	if imagedecode.ProfiledFormat(data) {
 		return true
-	case bytes.HasPrefix(head, []byte("II*\x00")), bytes.HasPrefix(head, []byte("MM\x00*")):
-		return imagedecode.ConvertsConfined(bytes.NewReader(head))
+	}
+	if _, ok := tiffOf(data); ok {
+		return imagedecode.NeedsHelper(bytes.NewReader(data))
 	}
 	return false
 }
 
-// decodeProfiled decodes a picture of a format decoded in process, as
-// imagedecode.Decode does, converted to sRGB by the colour profile it
-// embeds: one package icc converts by as imagedecode converts by it,
-// one of tables, CMYK or Lab by package lut.
+// decodeProfiled decodes a picture of a format decoded in process, or a
+// CMYK TIFF (decodeCMYKTIFF), converted to sRGB by the colour profile it
+// embeds (convertByProfile).
 func decodeProfiled(data []byte, maxPixels int) (image.Image, error) {
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	img, profile, err := decodeStored(data, maxPixels)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrDamaged, err)
-	}
-	if err := checkSize(cfg.Width, cfg.Height, maxPixels); err != nil {
 		return nil, err
 	}
-	var t *lut.Transform
-	if profile, err := imagedecode.EmbeddedProfile(bytes.NewReader(data)); err == nil {
-		if _, err := icc.Parse(profile); err != nil {
-			if t, err = lut.Parse(profile); err != nil {
-				return nil, fmt.Errorf("%w: its colour profile: %w", profileError(err), err)
-			}
-		}
-	}
-	img, err := imagedecode.Decode(data)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrDamaged, err)
-	}
-	if t == nil {
-		return img, nil
-	}
-	return convertByTable(img, t)
+	return convertByProfile(img, profile), nil
 }
 
-// profileError is the package's error for a profile lut refuses.
-func profileError(err error) error {
-	if errors.Is(err, lut.ErrUnsupported) {
-		return ErrUnsupported
+// decodeStored is a picture decodeProfiled decodes, its colours as
+// stored, and the colour profile it embeds.
+func decodeStored(data []byte, maxPixels int) (image.Image, []byte, error) {
+	if isSeparatedTIFF(data) {
+		img, err := decodeCMYKTIFF(data, maxPixels)
+		if err != nil {
+			return nil, nil, err
+		}
+		profile, err := imagedecode.EmbeddedProfile(bytes.NewReader(data))
+		if err != nil && !errors.Is(err, imagedecode.ErrNoProfile) {
+			return nil, nil, fmt.Errorf("%w: %w", ErrDamaged, err)
+		}
+		return img, profile, nil
 	}
-	return ErrDamaged
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", ErrDamaged, err)
+	}
+	if err := checkSize(cfg.Width, cfg.Height, maxPixels); err != nil {
+		return nil, nil, err
+	}
+	img, profile, err := imagedecode.DecodeStored(data)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", ErrDamaged, err)
+	}
+	return img, profile, nil
+}
+
+// convertByProfile is img converted to sRGB by profile (nil none): by
+// its perceptual table, or its matrix and curves (package lut). A
+// profile that does not convert (damaged, of a kind lut does not
+// convert by, of another device than the picture's) leaves the picture
+// as stored, its pixels whole, and is logged.
+func convertByProfile(img image.Image, profile []byte) image.Image {
+	if profile == nil {
+		return img
+	}
+	if p, err := icc.Parse(profile); err == nil && p.Identity() {
+		return img
+	}
+	t, err := lut.Parse(profile)
+	if err == nil {
+		var converted image.Image
+		if converted, err = convertByTable(img, t); err == nil {
+			return converted
+		}
+	}
+	log.Printf("the picture shows uncorrected, as its colour profile does not convert: %v", err)
+	return img
+}
+
+// convertCMYK is a CMYK picture converted to sRGB by profile
+// (convertByProfile), with the opacity of shown, the picture as it
+// shows without the profile, which it is where the profile does not
+// convert.
+func convertCMYK(cmyk *image.CMYK, profile []byte, shown *image.NRGBA) image.Image {
+	converted := convertByProfile(cmyk, profile)
+	if converted == image.Image(cmyk) {
+		return shown
+	}
+	out := image.NewNRGBA(shown.Rect)
+	draw.Draw(out, out.Rect, converted, converted.Bounds().Min, draw.Src)
+	for i := 3; i < len(out.Pix); i += 4 {
+		out.Pix[i] = shown.Pix[i]
+	}
+	return out
 }
 
 // convertByTable is img converted to sRGB by t: a CMYK picture by a

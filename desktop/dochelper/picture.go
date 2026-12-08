@@ -2,6 +2,7 @@ package dochelper
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -163,6 +165,13 @@ func (e *RunError) Unwrap() error { return e.Err }
 // until it exits, timeout passes or ctx ends; a failure is a *RunError
 // wrapped in the error its exit status tells, where it tells one.
 func Run(ctx context.Context, path string, args []string, timeout time.Duration) error {
+	_, err := run(ctx, path, args, timeout)
+	return err
+}
+
+// run is Run, and the start of what the helper printed when it
+// succeeds.
+func run(ctx context.Context, path string, args []string, timeout time.Duration) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	out := &Head{Limit: OutputBytes}
@@ -170,7 +179,7 @@ func Run(ctx context.Context, path string, args []string, timeout time.Duration)
 	cmd.Stdout, cmd.Stderr = out, out
 	err := cmd.Run()
 	if err == nil {
-		return nil
+		return out.Bytes(), nil
 	}
 	if ctx.Err() != nil {
 		err = fmt.Errorf("%w (%w)", err, ctx.Err())
@@ -178,17 +187,18 @@ func Run(ctx context.Context, path string, args []string, timeout time.Duration)
 	failed := &RunError{Err: err, Output: out.Bytes()}
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		if told := ExitError(exit.ExitCode(), out.Bytes()); told != nil {
-			return fmt.Errorf("%w: %w", told, failed)
+			return nil, fmt.Errorf("%w: %w", told, failed)
 		}
 	}
-	return failed
+	return nil, failed
 }
 
 // DecodePicture has the helper at path decode the picture at input, of
 // at most maxPixels pixels, within timeout, writing its pixels to a
 // private directory of its own, removed after they are read into the
-// raster alloc makes (ReadPixels). A raster made before a failure is the
-// caller's to free.
+// raster alloc makes (ReadPixels). What the helper says of a picture it
+// decoded (a colour profile it shows the picture without) is logged. A
+// raster made before a failure is the caller's to free.
 func DecodePicture(ctx context.Context, path, input string, maxPixels int, timeout time.Duration, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
 	dir, err := os.MkdirTemp("", Program+"-")
 	if err != nil {
@@ -196,8 +206,12 @@ func DecodePicture(ctx context.Context, path, input string, maxPixels int, timeo
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	req := PictureRequest{Input: input, Output: filepath.Join(dir, "pixels"), MaxPixels: maxPixels, Memory: PictureMemory}
-	if err := Run(ctx, path, req.Args(), timeout); err != nil {
+	said, err := run(ctx, path, req.Args(), timeout)
+	if err != nil {
 		return nil, fmt.Errorf("%s on %s: %w", Program, input, err)
+	}
+	if said = bytes.TrimSpace(said); len(said) > 0 {
+		log.Printf("%s on %s: %s", Program, input, said)
 	}
 	img, err := ReadPixels(req.Output, maxPixels, alloc)
 	if err != nil {

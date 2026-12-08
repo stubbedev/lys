@@ -12,6 +12,7 @@ import (
 	xdraw "golang.org/x/image/draw"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/imagedecode"
 )
 
 // maxPictureFile bounds the bytes of a picture the helper reads whole.
@@ -46,6 +47,16 @@ func IsFile(path string) (bool, error) {
 // failures told as the helper's (dochelper.ErrTooLarge, ErrUnsupported,
 // ErrDamaged).
 func DecodeFile(path string, maxPixels, side int) (*image.NRGBA, error) {
+	data, err := readPicture(path)
+	if err != nil {
+		return nil, err
+	}
+	return decodeData(data, maxPixels, side)
+}
+
+// readPicture is the bytes of the picture file at path, within
+// maxPictureFile.
+func readPicture(path string) ([]byte, error) {
 	f, err := os.Open(path) //nolint:gosec // the input a helper's command line names
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", dochelper.Program, err)
@@ -58,6 +69,11 @@ func DecodeFile(path string, maxPixels, side int) (*image.NRGBA, error) {
 	if len(data) > maxPictureFile {
 		return nil, fmt.Errorf("%w: %s is more than %d bytes", dochelper.ErrTooLarge, path, maxPictureFile)
 	}
+	return data, nil
+}
+
+// decodeData is DecodeFile of a picture's bytes.
+func decodeData(data []byte, maxPixels, side int) (*image.NRGBA, error) {
 	img, err := DecodeToFit(data, maxPixels, side)
 	switch {
 	case errors.Is(err, ErrTooLarge):
@@ -92,11 +108,23 @@ func Answer(req dochelper.PictureRequest) error {
 
 // Thumbnail answers a thumbnail request for a picture the package
 // decodes: the picture, from the cheapest of its sizes that fills a
-// req.Size square, fitted into it, as a PNG.
+// req.Size square, turned as its EXIF orientation shows it where it is
+// of a format decoded in process (a raw file's comes turned), fitted
+// into the square, as a PNG.
 func Thumbnail(req dochelper.Request) error {
-	img, err := DecodeFile(req.Input, thumbnailPixels, req.Size)
+	data, err := readPicture(req.Input)
 	if err != nil {
 		return err
+	}
+	decoded, err := decodeData(data, thumbnailPixels, req.Size)
+	if err != nil {
+		return err
+	}
+	img := image.Image(decoded)
+	if isProfiled(data) {
+		if img, err = oriented(decoded, imagedecode.OrientationOf(data, req.Input)); err != nil {
+			return fmt.Errorf("%w: turning %s as it shows: %w", dochelper.ErrDamaged, req.Input, err)
+		}
 	}
 	b := img.Bounds()
 	scale := min(float64(req.Size)/float64(b.Dx()), float64(req.Size)/float64(b.Dy()), 1)

@@ -259,7 +259,7 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 		return failed(info, Unreadable, err)
 	}
 	if dochelper.PictureFile(req.Path, info.Type) {
-		return loadConfined(ctx, src, req.Path, info)
+		return loadConfined(ctx, src, req.Path, info, exif.TopLeft)
 	}
 	if req.Pages && src.Documents != nil && dochelper.ReadsFile(src.MIME, req.Path, info.Type) {
 		return loadDocument(ctx, src, req, info)
@@ -272,11 +272,17 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 		}
 		return Content{info: info, renderer: Folder, folder: stats}
 	case Image:
-		if thumbnail.IsConfined(src.MIME, info.Type) || imagedecode.ConvertsConfinedFile(req.Path) {
-			return loadConfined(ctx, src, req.Path, info)
+		if thumbnail.IsConfined(src.MIME, info.Type) {
+			return loadConfined(ctx, src, req.Path, info, exif.TopLeft)
+		}
+		if imagedecode.NeedsHelperFile(req.Path) {
+			return loadConfined(ctx, src, req.Path, info, imagedecode.Orientation(req.Path))
 		}
 		if !src.MIME.IsA(info.Type, svgType) {
-			return loadPicture(ctx, src.Pictures, req.Path, req.Fit, info)
+			if c := loadPicture(ctx, src.Pictures, req.Path, req.Fit, info); !errors.Is(c.err, imagedecode.ErrNeedsHelper) {
+				return c
+			}
+			return loadConfined(ctx, src, req.Path, info, imagedecode.Orientation(req.Path))
 		}
 		if c, ok := loadSVG(ctx, src.Pictures, req, info); ok {
 			return c

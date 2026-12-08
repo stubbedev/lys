@@ -8,7 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
 	"github.com/stubbedev/lys/desktop/styling/material"
 	"github.com/stubbedev/lys/lib/render"
@@ -59,7 +59,7 @@ func readSourceOffer(w config.WallpaperConfig, theming string) sourceOffer {
 	if path == "" {
 		return offer
 	}
-	img, err := imagedecode.Open(path)
+	img, err := helped.Open(path)
 	if err != nil {
 		offer.err = err
 		return offer

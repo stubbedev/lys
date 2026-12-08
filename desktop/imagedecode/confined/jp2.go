@@ -48,11 +48,12 @@ type jp2Mapping struct {
 }
 
 // jp2Header is what a JP2 file's header says of its codestream: its
-// colour space (an enumerated one, or 0 for an ICC profile; -1 where
-// it names none), its palette, the channels the palette makes, and how
+// colour space (an enumerated one, or 0 for an ICC profile, icc; -1
+// where it names none), its palette, the channels the palette makes, and how
 // each channel is shown.
 type jp2Header struct {
 	colour   int
+	icc      []byte
 	palette  [][]uint8
 	mappings []jp2Mapping
 	channels map[int]jp2Channel
@@ -166,7 +167,7 @@ func readJP2Header(data []byte) (jp2Header, error) {
 				}
 				hd.colour = int(be.Uint32(body[3:]))
 			case 2, 3:
-				hd.colour = 0
+				hd.colour, hd.icc = 0, body[3:]
 			default:
 				return jp2Header{}, fmt.Errorf("%w: colour specification method %d", ErrUnsupported, body[0])
 			}
@@ -274,6 +275,10 @@ func (hd jp2Header) picture(img *jpx.Image) (image.Image, error) {
 		return nil, err
 	}
 	out := image.NewNRGBA(image.Rect(0, 0, img.Width, img.Height))
+	var cmyk *image.CMYK
+	if hd.icc != nil && len(colours) == 4 {
+		cmyk = image.NewCMYK(out.Rect)
+	}
 	var c [4]uint8
 	for p := range img.Width * img.Height {
 		sample := func(ch int) (uint8, error) {
@@ -303,8 +308,17 @@ func (hd jp2Header) picture(img *jpx.Image) (image.Image, error) {
 				c[k] = uint8(min(255, int(c[k])*255/int(a)))
 			}
 		}
+		if cmyk != nil {
+			copy(cmyk.Pix[4*p:], c[:])
+		}
 		r, g, b := hd.rgb(c, len(colours))
 		copy(out.Pix[4*p:], []uint8{r, g, b, a})
+	}
+	switch {
+	case cmyk != nil:
+		return convertCMYK(cmyk, hd.icc, out), nil
+	case hd.icc != nil:
+		return convertByProfile(out, hd.icc), nil
 	}
 	return out, nil
 }

@@ -6,12 +6,13 @@ import (
 	"image/draw"
 
 	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/ui/transfer"
 )
 
 func pictureContent(path string) (transfer.Content, error) {
-	img, err := imagedecode.Open(path)
+	img, err := helped.Open(path)
 	if err != nil {
 		return transfer.Content{}, fmt.Errorf("decode %s: %w", path, err)
 	}

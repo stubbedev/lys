@@ -17,6 +17,7 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"log"
 	"os"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
@@ -24,7 +25,10 @@ import (
 	"github.com/stubbedev/lys/desktop/imagedecode/confined"
 )
 
-func main() { os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }
+func main() {
+	log.SetFlags(0)
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
 
 // run serves the document, decodes the picture or makes the thumbnail
 // args ask for and is the status to exit with, having said on stderr

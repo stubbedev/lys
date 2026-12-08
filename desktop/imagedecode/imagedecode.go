@@ -11,6 +11,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"  // GIF decoder
@@ -96,7 +97,7 @@ type format struct {
 	names       []string
 	mimeType    string
 	exts        []string
-	decode      func(io.Reader) (image.Image, error)
+	decode      func(io.Reader) (image.Image, []byte, error)
 	workBytes   int64
 	fixedBytes  int64
 	threadBytes int64
@@ -125,14 +126,16 @@ var formats = []format{
 	{names: []string{"farbfeld"}, mimeType: "image/x-farbfeld", exts: []string{"ff", "farbfeld"}},
 	{
 		names: []string{"heic"}, mimeType: "image/heif", exts: []string{"heic", "heif", "hif"}, workBytes: 10, fixedBytes: heicFixedBytes,
-		decode: func(r io.Reader) (image.Image, error) {
-			return heic.Decode(r, heic.Options{AutoRotate: true, Threads: parallel.Background()})
+		decode: func(r io.Reader) (image.Image, []byte, error) {
+			img, err := heic.Decode(r, heic.Options{AutoRotate: true, Threads: parallel.Background()})
+			return img, nil, err
 		},
 	},
 	{
 		names: []string{"jxl"}, mimeType: "image/jxl", exts: []string{"jxl"}, workBytes: 38, threadBytes: jxlThreadBytes,
-		decode: func(r io.Reader) (image.Image, error) {
-			return jxl.Decode(r, jxl.Options{Level: 10, Threads: parallel.Background()})
+		decode: func(r io.Reader) (image.Image, []byte, error) {
+			img, colour, err := jxl.DecodeColor(r, jxl.Options{Level: 10, Threads: parallel.Background()})
+			return img, colour.ICCP, err
 		},
 	},
 	{names: []string{formatAVIF}, mimeType: typeAVIF, exts: []string{"avif"}},
@@ -167,39 +170,84 @@ func formatNamed(name string) (format, error) {
 	return format{}, fmt.Errorf("imagedecode: the format %q is not one lys decodes", name)
 }
 
-// decodeImage decodes the image rs holds from its start, through its
-// format's own decoder where it has one.
-func decodeImage(rs io.ReadSeeker) (image.Image, error) {
+// decodeStored decodes the image rs holds from its start, through its
+// format's own decoder where it has one, its colours as stored, and the
+// profile its codestream carries: a JPEG XL picture's, nil for others,
+// whose containers name theirs (EmbeddedProfile).
+func decodeStored(rs io.ReadSeeker) (image.Image, []byte, error) {
 	br := bufio.NewReader(rs)
 	if isAVIF(br) {
-		return decodeAVIF(br)
+		img, err := decodeAVIF(br)
+		return img, nil, err
 	}
 	_, name, err := image.DecodeConfig(br)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	f, err := formatNamed(name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if _, err := rs.Seek(0, io.SeekStart); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if f.decode != nil {
 		return f.decode(bufio.NewReader(rs))
 	}
 	img, _, err := image.Decode(bufio.NewReader(rs))
-	return img, err
+	return img, nil, err
 }
 
-// Decode decodes image bytes, sniffed as Open sniffs a file.
-// It is converted to sRGB by the colour profile it embeds, where
-// package icc converts by it (ConvertsConfined says where not).
+// decodeImage decodes the image rs holds from its start, ra reading
+// the same bytes, converted to sRGB by its colour profile (convert):
+// ErrNeedsHelper for one only lys-docthumb converts by, known before
+// its pixels decode but for a JPEG XL picture's. name names the picture
+// where a damaged profile is logged.
+func decodeImage(rs io.ReadSeeker, ra io.ReaderAt, name string) (image.Image, error) {
+	conv, err := converterBefore(ra, name)
+	if err != nil {
+		return nil, err
+	}
+	img, profile, err := decodeStored(rs)
+	if err != nil {
+		return nil, err
+	}
+	if profile != nil {
+		if conv, err = converterFor(profile, name); err != nil {
+			return nil, err
+		}
+	}
+	d, err := convert(nil, Decoded{Image: img}, conv)
+	return d.Image, err
+}
+
+// DecodeStored decodes image bytes, sniffed as Decode sniffs them, its
+// colours as stored, and the colour profile it embeds (nil for none),
+// for lys-docthumb to convert by what Decode leaves to it
+// (ErrNeedsHelper).
+func DecodeStored(data []byte) (image.Image, []byte, error) {
+	profile, err := EmbeddedProfile(bytes.NewReader(data))
+	if err != nil && !errors.Is(err, ErrNoProfile) {
+		return nil, nil, err
+	}
+	img, inCodestream, err := decodeStored(bytes.NewReader(data))
+	if err != nil {
+		return nil, nil, err
+	}
+	if inCodestream != nil {
+		profile = inCodestream
+	}
+	return img, profile, nil
+}
+
+// Decode decodes image bytes, sniffed as Open sniffs a file, converted
+// to sRGB by the colour profile it embeds: ErrNeedsHelper for one only
+// lys-docthumb converts by.
 func Decode(data []byte) (image.Image, error) {
-	img, err := decodeImage(bytes.NewReader(data))
-	if err == nil {
-		d, err := withProfile(nil, Decoded{Image: img}, bytes.NewReader(data))
-		return d.Image, err
+	r := bytes.NewReader(data)
+	img, err := decodeImage(r, r, fmt.Sprintf("a picture of %d bytes", len(data)))
+	if err == nil || errors.Is(err, ErrNeedsHelper) {
+		return img, err
 	}
 	if tga, tgaErr := decodeTGA(bytes.NewReader(data)); tgaErr == nil {
 		return tga, nil
@@ -209,8 +257,8 @@ func Decode(data []byte) (image.Image, error) {
 
 // Open decodes the image file at path. The format is sniffed from the
 // content, except TGA, which has no magic and is tried last. It is
-// converted to sRGB by the colour profile it embeds, where package icc
-// converts by it (ConvertsConfinedFile says where not).
+// converted to sRGB by the colour profile it embeds: ErrNeedsHelper for
+// one only lys-docthumb converts by.
 func Open(path string) (image.Image, error) {
 	return OpenContext(context.Background(), path)
 }
@@ -230,13 +278,12 @@ func OpenContext(ctx context.Context, path string) (image.Image, error) {
 // its start, as OpenContext does.
 func decodeFile(ctx context.Context, f *os.File, path string) (image.Image, error) {
 	r := ctxReader{ctx, f}
-	img, err := decodeImage(r)
-	if err == nil {
-		d, err := withProfile(nil, Decoded{Image: img}, f)
-		if err != nil {
-			return nil, fmt.Errorf("converting %s by its colour profile: %w", path, err)
-		}
-		return d.Image, nil
+	img, err := decodeImage(r, f, path)
+	switch {
+	case err == nil:
+		return img, nil
+	case errors.Is(err, ErrNeedsHelper):
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, fmt.Errorf("decoding %s: %w", path, ctxErr)

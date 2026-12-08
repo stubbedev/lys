@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"hash/crc32"
 	"image"
+	"image/gif"
 	"slices"
 
 	"github.com/stubbedev/lys/lib/intconv"
@@ -186,4 +187,132 @@ func category(v int) (int, int) {
 		v += 1<<cat - 1
 	}
 	return cat, v
+}
+
+// GIFWithICC is a GIF of img whose ICCRGBG1 application extension
+// carries profile, in sub-blocks of at most 255 bytes, after its global
+// colour table.
+func GIFWithICC(img *image.Paletted, profile []byte) []byte {
+	var b bytes.Buffer
+	if err := gif.Encode(&b, img, nil); err != nil {
+		panic(err)
+	}
+	data := b.Bytes()
+	head := 13
+	if data[10]&0x80 != 0 {
+		head += 3 << (data[10]&7 + 1)
+	}
+	ext := append([]byte{0x21, 0xff, 11}, "ICCRGBG1012"...)
+	for part := range slices.Chunk(profile, 255) {
+		ext = append(ext, intconv.Must[byte](len(part)))
+		ext = append(ext, part...)
+	}
+	ext = append(ext, 0)
+	return slices.Concat(data[:head], ext, data[head:])
+}
+
+// CMYKTIFFOptions say how CMYKTIFF stores its picture: the compression
+// (1 none, 8 Deflate, 32773 PackBits), horizontal differencing, 16 bits
+// a sample, rows a strip (0 one strip), and the profile it embeds (nil
+// none).
+type CMYKTIFFOptions struct {
+	Compression  int
+	Differencing bool
+	Wide         bool
+	RowsPerStrip int
+	Profile      []byte
+}
+
+// CMYKTIFF is a separated (CMYK) TIFF of img, little-endian, stored as
+// o says.
+func CMYKTIFF(img *image.CMYK, o CMYKTIFFOptions) []byte {
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	rows := o.RowsPerStrip
+	if rows == 0 {
+		rows = h
+	}
+	bytesPer := 1
+	if o.Wide {
+		bytesPer = 2
+	}
+	var strips [][]byte
+	for y0 := 0; y0 < h; y0 += rows {
+		var raw []byte
+		for y := y0; y < min(y0+rows, h); y++ {
+			row := make([]byte, 4*w*bytesPer)
+			for i := range 4 * w {
+				v := img.Pix[y*img.Stride+i]
+				if o.Wide {
+					binary.LittleEndian.PutUint16(row[2*i:], uint16(v)<<8|uint16(v))
+				} else {
+					row[i] = v
+				}
+			}
+			if o.Differencing {
+				difference(row, bytesPer)
+			}
+			raw = append(raw, row...)
+		}
+		strips = append(strips, compressStrip(raw, o.Compression))
+	}
+	bits := float64(8 * bytesPer)
+	tags := []TIFFTag{
+		{0x0100, 4, []float64{float64(w)}},
+		{0x0101, 4, []float64{float64(h)}},
+		{0x0102, 3, []float64{bits, bits, bits, bits}},
+		{0x0103, 3, []float64{float64(o.Compression)}},
+		{0x0106, 3, []float64{5}},
+		{0x0115, 3, []float64{4}},
+		{0x0116, 4, []float64{float64(rows)}},
+	}
+	if o.Differencing {
+		tags = append(tags, TIFFTag{0x013D, 3, []float64{2}})
+	}
+	if o.Profile != nil {
+		icc := make([]float64, len(o.Profile))
+		for i, v := range o.Profile {
+			icc[i] = float64(v)
+		}
+		tags = append(tags, TIFFTag{34675, 7, icc})
+	}
+	return TIFFRaw("II*\x00", &RawIFD{Segments: strips, Tags: tags})
+}
+
+// difference is a CMYK row's horizontal differencing: each sample less
+// the one a pixel before it.
+func difference(row []byte, bytesPer int) {
+	if bytesPer == 1 {
+		for i := len(row) - 1; i >= 4; i-- {
+			row[i] -= row[i-4]
+		}
+		return
+	}
+	for i := len(row) - 2; i >= 8; i -= 2 {
+		binary.LittleEndian.PutUint16(row[i:], binary.LittleEndian.Uint16(row[i:])-binary.LittleEndian.Uint16(row[i-8:]))
+	}
+}
+
+// compressStrip is raw as a strip of compression.
+func compressStrip(raw []byte, compression int) []byte {
+	switch compression {
+	case 8:
+		var z bytes.Buffer
+		zw := zlib.NewWriter(&z)
+		if _, err := zw.Write(raw); err != nil {
+			panic(err)
+		}
+		if err := zw.Close(); err != nil {
+			panic(err)
+		}
+		return z.Bytes()
+	case 32773:
+		var out []byte
+		for part := range slices.Chunk(raw, 128) {
+			out = append(out, intconv.Must[byte](len(part)-1))
+			out = append(out, part...)
+		}
+		return out
+	}
+	return raw
 }

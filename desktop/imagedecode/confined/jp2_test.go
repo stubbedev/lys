@@ -149,6 +149,7 @@ func FuzzJP2(f *testing.F) {
 		f.Add(imagedecodetest.JP2(9, 7, planes(img, 3+i%2, 8), o))
 	}
 	f.Add(imagedecodetest.JP2(9, 7, planes(img, 1, 8), imagedecodetest.JP2Options{Colour: 16, Palette: [][]byte{{1, 2, 3}, {4, 5, 6}}}))
+	f.Add(imagedecodetest.JP2(9, 7, planes(img, 4, 8), imagedecodetest.JP2Options{Profile: cmykProfile()}))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		img, err := confined.Decode(data, 1<<16)
 		if err != nil {

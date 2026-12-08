@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/icc/icctest"
+	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/testbuild"
 
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
@@ -358,5 +359,53 @@ func TestAPictureOfATableProfileShowsAsTheHelperConvertsIt(t *testing.T) {
 	h.show(bare, matrixPNG)
 	if bare.Renderer() != Image {
 		t.Errorf("with no helper a picture of a matrix profile shows as %v, want it converted here", bare.Renderer())
+	}
+}
+
+// A picture in memory of a profile of tables, and a CMYK TIFF file, show
+// as the helper decodes them, a JPEG of a table turned as its EXIF
+// orientation shows it; a picture of a damaged profile shows as stored
+// here, and the log names the file.
+func TestPicturesOnlyTheHelperShowsShowThroughIt(t *testing.T) {
+	h := newHarness(t)
+	dir := t.TempDir()
+	in := color.NRGBA{51, 128, 204, 255}
+	pic := image.NewNRGBA(image.Rect(0, 0, 8, 4))
+	for i := 0; i < len(pic.Pix); i += 4 {
+		pic.Pix[i], pic.Pix[i+1], pic.Pix[i+2], pic.Pix[i+3] = in.R, in.G, in.B, in.A
+	}
+	table := icctest.Table{Inputs: 3, Grid: 2, Entries: 2, Points: func(in []float64) [3]float64 { return [3]float64{in[1], 0.5, 0.5} }}
+	tableProfile := icctest.Profile("RGB ", "Lab ", icctest.Tag{Sig: "A2B0", Body: table.Lut16()})
+	tablePNG := imagedecodetest.PNGWithICC(pic, tableProfile)
+	cmyk := image.NewCMYK(image.Rect(0, 0, 4, 4))
+	cmykTIFF := writeFile(t, filepath.Join(dir, "cmyk.tif"), imagedecodetest.CMYKTIFF(cmyk, imagedecodetest.CMYKTIFFOptions{Compression: 1}))
+	turned := writeFile(t, filepath.Join(dir, "turned.jpg"), imagedecodetest.AfterSOI(imagedecodetest.OrientedJPEG(t, pic, 6), imagedecodetest.ICCSegments(tableProfile, 1000)...))
+	c := icctest.SRGBColorants
+	damaged := writeFile(t, filepath.Join(dir, "damaged.png"), imagedecodetest.PNGWithICC(pic, icctest.Profile("RGB ", "XYZ ", icctest.Shaper(c[0], c[1], c[2], icctest.Gamma(1.8))...)[:200]))
+	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	v := h.view(func(c *Config) { c.Open = func(string) {} })
+	v.ShowPicture(Memory{Name: "copied", Read: func() ([]byte, error) { return tablePNG, nil }})
+	h.until("the picture in memory", func() bool { return v.Renderer() != Loading })
+	if got := color.NRGBAModel.Convert(v.shown.picture.img.At(1, 1)).(color.NRGBA); v.Renderer() != Image || got.G < 112 || got.G > 128 {
+		t.Errorf("a picture in memory of a table shows as %v, %v, want the grey its table makes", v.Renderer(), got)
+	}
+	h.show(v, cmykTIFF)
+	if v.Renderer() != Image {
+		t.Fatalf("a CMYK TIFF shows as %v: %v", v.Renderer(), v.shown.err)
+	}
+	if got := color.NRGBAModel.Convert(v.shown.picture.img.At(1, 1)).(color.NRGBA); v.Renderer() != Image || got != (color.NRGBA{255, 255, 255, 255}) {
+		t.Errorf("a CMYK TIFF of no ink shows as %v, %v, want white", v.Renderer(), got)
+	}
+	h.show(v, turned)
+	if v.Renderer() != Image || v.Shape().Size != image.Pt(4, 8) {
+		t.Errorf("a turned JPEG of a table shows as %v of %v, want 4x8", v.Renderer(), v.Shape().Size)
+	}
+	logged := logtest.Capture(t)
+	h.show(v, damaged)
+	if got := color.NRGBAModel.Convert(v.shown.picture.img.At(1, 1)).(color.NRGBA); v.Renderer() != Image || got != in {
+		t.Errorf("a picture of a damaged profile shows as %v, %v, want %v as stored", v.Renderer(), got, in)
+	}
+	if said := logged.String(); !strings.Contains(said, damaged) || !strings.Contains(said, "colour profile is damaged") {
+		t.Errorf("the log says %q, want the damaged profile of %s", said, damaged)
 	}
 }

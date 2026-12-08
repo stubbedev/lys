@@ -33,6 +33,9 @@ type JP2Options struct {
 	// Channels, where set, are the channel definitions: each channel's
 	// type (0 colour, 1 opacity) and association.
 	Channels []JP2Channel
+	// Profile, where set, is the ICC profile the colour specification
+	// gives (method 2), in place of Colour.
+	Profile []byte
 }
 
 // JP2Channel is a channel definition: its type and the colour it is
@@ -61,7 +64,10 @@ func JP2(w, h int, components [][]int, o JP2Options) []byte {
 	ihdr = binary.BigEndian.AppendUint16(ihdr, intconv.Must[uint16](len(components)))
 	ihdr = append(ihdr, intconv.Must[byte](o.Precision-1), 7, 0, 0)
 	colr := []byte{2, 0, 0, 0, 0, 0, 0}
-	if o.Colour != 0 {
+	switch {
+	case o.Profile != nil:
+		colr = append([]byte{2, 0, 0}, o.Profile...)
+	case o.Colour != 0:
 		colr = binary.BigEndian.AppendUint32([]byte{1, 0, 0}, intconv.Must[uint32](o.Colour))
 	}
 	header := [][]byte{box("ihdr", ihdr), box("colr", colr)}

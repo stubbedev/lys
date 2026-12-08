@@ -149,11 +149,12 @@ func loadPicture(ctx context.Context, p *Pictures, path string, fit image.Point,
 }
 
 // loadConfined is the picture at path of a type decoded only in
-// lys-docthumb (thumbnail.IsConfined), as src's thumbnailer has the
-// helper decode it, of at most as many pixels as the budget holds: read
+// lys-docthumb (thumbnail.IsConfined), or one it alone converts
+// (imagedecode.ErrNeedsHelper), as src's thumbnailer has the helper
+// decode it, shown as orient says (a confined type comes as it shows), of at most as many pixels as the budget holds: read
 // into a raster off the Go heap once the budget holds its bytes. Without
 // a thumbnailer, or a helper, it does not decode.
-func loadConfined(ctx context.Context, src Sources, path string, info Info) Content {
+func loadConfined(ctx context.Context, src Sources, path string, info Info, orient exif.Orientation) Content {
 	if src.Thumbnails == nil {
 		return failed(info, Undecodable, fmt.Errorf("preview: %s is decoded by %s, which nothing runs here", path, dochelper.Program))
 	}
@@ -189,7 +190,8 @@ func loadConfined(ctx context.Context, src Sources, path string, info Info) Cont
 		free()
 		return failed(info, Undecodable, err)
 	}
-	return Content{info: info, renderer: Image, picture: picture{img: img, orient: exif.TopLeft, size: img.Bounds().Size(), free: free}}
+	w, h := orient.Size(img.Rect.Dx(), img.Rect.Dy())
+	return Content{info: info, renderer: Image, picture: picture{img: img, orient: orient, size: image.Pt(w, h), free: free}}
 }
 
 // holdStandIn shows the picture at path first as a quick downscaled
@@ -234,6 +236,9 @@ func loadMemory(ctx context.Context, src Sources, m Memory) Content {
 		return failed(Info{Type: anyPicture}, Unreadable, fmt.Errorf("preview: reading the picture %q: %w", m.Name, err))
 	}
 	info := Info{Type: anyPicture, Size: int64(len(data))}
+	if imagedecode.NeedsHelper(bytes.NewReader(data)) {
+		return loadDataConfined(ctx, src, m.Name, data, info)
+	}
 	mimeType, need, err := imagedecode.MeasureData(data)
 	if err != nil {
 		return failed(info, Undecodable, fmt.Errorf("preview: the picture %q: %w", m.Name, err))
@@ -249,10 +254,36 @@ func loadMemory(ctx context.Context, src Sources, m Memory) Content {
 			return decodeAnimation(data)
 		})
 	}
-	return src.Pictures.hold(ctx, info, m.Name, need, orient, func() (imagedecode.Decoded, error) {
+	c := src.Pictures.hold(ctx, info, m.Name, need, orient, func() (imagedecode.Decoded, error) {
 		img, err := imagedecode.Decode(data)
 		return imagedecode.Decoded{Image: img}, err
 	})
+	if errors.Is(c.err, imagedecode.ErrNeedsHelper) {
+		return loadDataConfined(ctx, src, m.Name, data, info)
+	}
+	return c
+}
+
+// loadDataConfined is the picture data, named name, holds as
+// loadConfined has the helper decode it, from a private file it is
+// written to for the run.
+func loadDataConfined(ctx context.Context, src Sources, name string, data []byte, info Info) Content {
+	f, err := os.CreateTemp("", "lys-preview-")
+	if err != nil {
+		return failed(info, Unreadable, fmt.Errorf("preview: a file for the helper to decode a picture from: %w", err))
+	}
+	defer func() {
+		if err := os.Remove(f.Name()); err != nil {
+			log.Printf("preview: removing %s: %v", f.Name(), err)
+		}
+	}()
+	if _, err := f.Write(data); err != nil {
+		return failed(info, Unreadable, errors.Join(fmt.Errorf("preview: writing %s for the helper: %w", f.Name(), err), f.Close()))
+	}
+	if err := f.Close(); err != nil {
+		return failed(info, Unreadable, fmt.Errorf("preview: writing %s for the helper: %w", f.Name(), err))
+	}
+	return loadConfined(ctx, src, f.Name(), info, imagedecode.OrientationOf(data, name))
 }
 
 // fileAnimationBytes is what decoding every frame of the animation at

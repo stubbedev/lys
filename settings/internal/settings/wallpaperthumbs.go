@@ -5,7 +5,7 @@ import (
 	"log"
 	"math"
 
-	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	xdraw "golang.org/x/image/draw"
@@ -25,7 +25,7 @@ type wallpaperThumb struct {
 func (th wallpaperThumb) loaded() bool { return th.img != nil || th.err != nil }
 
 func decodeThumb(path string) wallpaperThumb {
-	img, err := imagedecode.Open(path)
+	img, err := helped.Open(path)
 	if err != nil {
 		return wallpaperThumb{err: err}
 	}

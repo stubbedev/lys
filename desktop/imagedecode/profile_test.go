@@ -6,10 +6,13 @@ import (
 	"image"
 	"image/color"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/gen2brain/h265/heic"
 	"github.com/stubbedev/lys/lib/icc"
 	"github.com/stubbedev/lys/lib/icc/icctest"
+	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/memory-go"
 
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
@@ -101,60 +104,137 @@ func TestPicturesWithoutAWholeProfileHaveNone(t *testing.T) {
 	}
 }
 
+// profiledFormats write a picture of one colour in each format decoded
+// in process that embeds a profile, with profile (nil none).
+var profiledFormats = []struct {
+	name  string
+	write func(t *testing.T, c color.NRGBA, profile []byte) []byte
+}{
+	{"PNG", func(_ *testing.T, c color.NRGBA, profile []byte) []byte {
+		if profile == nil {
+			return imagedecodetest.PNG(flat(8, 8, c))
+		}
+		return imagedecodetest.PNGWithICC(flat(8, 8, c), profile)
+	}},
+	{"TIFF", func(_ *testing.T, c color.NRGBA, profile []byte) []byte {
+		return imagedecodetest.TIFFWithICC(flat(8, 8, c), profile)
+	}},
+	{"GIF", func(_ *testing.T, c color.NRGBA, profile []byte) []byte {
+		img := image.NewPaletted(image.Rect(0, 0, 8, 8), color.Palette{c, color.NRGBA{0, 0, 0, 255}})
+		return imagedecodetest.GIFWithICC(img, profile)
+	}},
+	{"JPEG", func(_ *testing.T, c color.NRGBA, profile []byte) []byte {
+		jpg := imagedecodetest.JPEG(16, 16, c)
+		if profile == nil {
+			return jpg
+		}
+		return imagedecodetest.AfterSOI(jpg, imagedecodetest.ICCSegments(profile, 1000)...)
+	}},
+	{"HEIF", func(t *testing.T, c color.NRGBA, profile []byte) []byte {
+		var b bytes.Buffer
+		if err := heic.Encode(&b, flat(16, 16, c), heic.EncodeOptions{Quality: 90, ICC: profile}); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}},
+}
+
 // A picture's colours convert by a matrix profile it embeds, in every
-// decode in process; an sRGB profile leaves them, and a profile of
-// tables is left to the helper (ConvertsConfined).
-func TestPicturesConvertByTheirMatrixProfile(t *testing.T) {
+// format decoded in process that embeds one and every decode of it;
+// an sRGB profile leaves them; a profile of tables is ErrNeedsHelper,
+// known before its pixels decode (NeedsHelper); and a damaged profile
+// leaves the picture as stored, its pixels whole, and is logged with
+// the file.
+func TestPicturesConvertByTheirProfile(t *testing.T) {
 	in := color.NRGBA{51, 128, 204, 255}
 	adobe, err := icc.Parse(adobeProfile())
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, g, b := adobe.Converter().RGB(in.R, in.G, in.B)
-	converted := color.NRGBA{r, g, b, 255}
-	if converted == in {
-		t.Fatal("Adobe RGB leaves the colour where it is: the test proves nothing")
-	}
-	for _, c := range []struct {
-		name    string
-		profile []byte
-		want    color.NRGBA
-		routed  bool
-	}{
-		{"Adobe RGB", adobeProfile(), converted, false},
-		{"sRGB", srgbProfile(), in, false},
-		{"a table", tableProfile(), in, true},
-		{"a damaged profile", adobeProfile()[:200], in, true},
-	} {
-		for _, f := range []struct {
-			format string
-			data   []byte
+	conv := adobe.Converter()
+	logged := logtest.Capture(t)
+	for _, f := range profiledFormats {
+		stored, err := Decode(f.write(t, in, nil))
+		if err != nil {
+			t.Fatalf("%s: %v", f.name, err)
+		}
+		plain := rgba(stored, 1, 1)
+		converted := plain
+		converted.R, converted.G, converted.B = conv.RGB(plain.R, plain.G, plain.B)
+		if converted == plain {
+			t.Fatalf("%s: Adobe RGB leaves the colour where it is: the test proves nothing", f.name)
+		}
+		for _, c := range []struct {
+			name    string
+			profile []byte
+			want    color.NRGBA
+			helper  bool
+			damaged bool
 		}{
-			{"PNG", imagedecodetest.PNGWithICC(flat(4, 4, in), c.profile)},
-			{"TIFF", imagedecodetest.TIFFWithICC(flat(4, 4, in), c.profile)},
+			{"Adobe RGB", adobeProfile(), converted, false, false},
+			{"sRGB", srgbProfile(), plain, false, false},
+			{"a table", tableProfile(), color.NRGBA{}, true, false},
+			{"a damaged profile", adobeProfile()[:200], plain, false, true},
 		} {
-			if got := ConvertsConfined(bytes.NewReader(f.data)); got != c.routed {
-				t.Errorf("%s %s: ConvertsConfined is %v, want %v", c.name, f.format, got, c.routed)
+			data := f.write(t, in, c.profile)
+			if got := NeedsHelper(bytes.NewReader(data)); got != c.helper {
+				t.Errorf("%s %s: NeedsHelper is %v, want %v", f.name, c.name, got, c.helper)
 			}
-			img, err := Decode(f.data)
-			if err != nil {
-				t.Fatalf("%s %s: %v", c.name, f.format, err)
+			path := write(t, "picture", data)
+			logged.Reset()
+			for _, d := range []struct {
+				how    string
+				decode func() (image.Image, error)
+			}{
+				{"Decode", func() (image.Image, error) { return Decode(data) }},
+				{"Open", func() (image.Image, error) { return Open(path) }},
+			} {
+				img, err := d.decode()
+				if c.helper {
+					if !errors.Is(err, ErrNeedsHelper) {
+						t.Errorf("%s %s: %s is %v, want ErrNeedsHelper", f.name, c.name, d.how, err)
+					}
+					continue
+				}
+				if err != nil {
+					t.Fatalf("%s %s: %s: %v", f.name, c.name, d.how, err)
+				}
+				if got := rgba(img, 1, 1); got != c.want {
+					t.Errorf("%s %s: %s is %v, want %v", f.name, c.name, d.how, got, c.want)
+				}
 			}
-			if got := rgba(img, 1, 1); got != c.want {
-				t.Errorf("%s %s: Decode is %v, want %v", c.name, f.format, got, c.want)
-			}
-			path := write(t, "picture", f.data)
-			if ConvertsConfinedFile(path) != c.routed {
-				t.Errorf("%s %s: ConvertsConfinedFile is %v, want %v", c.name, f.format, !c.routed, c.routed)
-			}
-			img, err = Open(path)
-			if err != nil {
-				t.Fatalf("%s %s: %v", c.name, f.format, err)
-			}
-			if got := rgba(img, 1, 1); got != c.want {
-				t.Errorf("%s %s: Open is %v, want %v", c.name, f.format, got, c.want)
+			if said := logged.String(); c.damaged != strings.Contains(said, path+" shows uncorrected, as its colour profile is damaged") {
+				t.Errorf("%s %s: the log says %q", f.name, c.name, said)
 			}
 		}
+	}
+}
+
+// A CMYK TIFF, which only lys-docthumb decodes, is ErrNeedsHelper.
+func TestACMYKTIFFNeedsTheHelper(t *testing.T) {
+	cmyk := image.NewCMYK(image.Rect(0, 0, 4, 4))
+	data := imagedecodetest.CMYKTIFF(cmyk, imagedecodetest.CMYKTIFFOptions{Compression: 1})
+	if !NeedsHelper(bytes.NewReader(data)) {
+		t.Error("a CMYK TIFF does not need the helper")
+	}
+	if _, err := Decode(data); !errors.Is(err, ErrNeedsHelper) {
+		t.Errorf("Decode is %v, want ErrNeedsHelper", err)
+	}
+	if _, err := Open(write(t, "cmyk.tif", data)); !errors.Is(err, ErrNeedsHelper) {
+		t.Errorf("Open is %v, want ErrNeedsHelper", err)
+	}
+}
+
+// DecodeStored decodes a picture as stored, with the profile it embeds,
+// that the helper converts by.
+func TestDecodeStoredKeepsTheProfile(t *testing.T) {
+	in := color.NRGBA{51, 128, 204, 255}
+	img, profile, err := DecodeStored(imagedecodetest.PNGWithICC(flat(4, 4, in), tableProfile()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(profile, tableProfile()) || rgba(img, 1, 1) != in {
+		t.Errorf("DecodeStored is %v with a profile of %d bytes, want %v with the table", rgba(img, 1, 1), len(profile), in)
 	}
 }
 
@@ -203,4 +283,27 @@ func TestJPEGsOffTheHeapConvertByTheirProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantNothingHeld(t, &mem)
+}
+
+func FuzzEmbeddedProfile(f *testing.F) {
+	in := color.NRGBA{1, 2, 3, 255}
+	for _, w := range profiledFormats {
+		if w.name != "HEIF" {
+			f.Add(w.write(nil, in, adobeProfile()[:300]))
+		}
+	}
+	var b bytes.Buffer
+	if err := heic.Encode(&b, flat(8, 8, in), heic.EncodeOptions{Quality: 50, ICC: adobeProfile()}); err != nil {
+		f.Fatal(err)
+	}
+	f.Add(b.Bytes())
+	f.Add(imagedecodetest.WebP(imagedecodetest.WebPChunk("VP8X", make([]byte, 10)), imagedecodetest.WebPChunk("ICCP", adobeProfile()[:300])))
+	f.Add(imagedecodetest.CMYKTIFF(image.NewCMYK(image.Rect(0, 0, 2, 2)), imagedecodetest.CMYKTIFFOptions{Compression: 1}))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		profile, err := EmbeddedProfile(bytes.NewReader(data))
+		if err == nil && len(profile) > maxProfileBytes {
+			t.Fatalf("a profile of %d bytes, past %d", len(profile), maxProfileBytes)
+		}
+		NeedsHelper(bytes.NewReader(data))
+	})
 }

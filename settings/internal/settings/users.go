@@ -19,7 +19,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/pam"
@@ -516,7 +516,7 @@ func (f pictureFile) picture() (image.Image, error) { return f.img, nil }
 // the crop dialog, set as the avatar on apply.
 func (p *usersPanel) cropFile(path string) {
 	async(p.k, func() pictureFile {
-		img, err := imagedecode.Open(path)
+		img, err := helped.Open(path)
 		if err != nil {
 			return pictureFile{path: path, err: err}
 		}

@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -484,7 +484,7 @@ func iconImage(notification Vardict) (image.Image, error) {
 
 // decodeIcon decodes PNG, JPEG or SVG bytes, scaled to fit maxIconSize.
 func decodeIcon(data []byte) (image.Image, error) {
-	if img, err := imagedecode.Decode(data); err == nil {
+	if img, err := helped.Decode(data); err == nil {
 		return fitIcon(img), nil
 	}
 	icon, err := render.LoadSVG(data, svgIconSize, svgIconSize)

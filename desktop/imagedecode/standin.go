@@ -40,7 +40,7 @@ func OpenStandIn(mem *memory.Shared, path string, box image.Point) (Scaled, bool
 	defer f.Close()
 	br := bufio.NewReaderSize(f, decodeReadSize)
 	if head, _ := br.Peek(avifSniffBytes); avif.Is(head) {
-		return avifStandIn(br, path, box)
+		return avifStandIn(f, br, path, box)
 	}
 	if !isJPEG(br) {
 		return Scaled{}, false, nil
@@ -83,7 +83,7 @@ func OpenAtLeast(ctx context.Context, mem *memory.Shared, path string, side int)
 
 // decodeJPEGScaled decodes the JPEG br buffers from f, into mem, at the
 // scale-down shift picks for its size, converted by the colour profile
-// file embeds (withProfile); false when shift picks none.
+// file embeds (converterBefore); false when shift picks none.
 func decodeJPEGScaled(mem *memory.Shared, f io.ReadSeeker, file io.ReaderAt, br *bufio.Reader, path string, shift func(image.Point) (uint, bool)) (Scaled, bool, error) {
 	cfg, err := stdjpeg.DecodeConfig(br)
 	if err != nil {
@@ -94,6 +94,10 @@ func decodeJPEGScaled(mem *memory.Shared, f io.ReadSeeker, file io.ReaderAt, br 
 	if !ok {
 		return Scaled{}, false, nil
 	}
+	conv, err := converterBefore(file, path)
+	if err != nil {
+		return Scaled{}, false, fmt.Errorf("%s: %w", path, err)
+	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return Scaled{}, false, fmt.Errorf("decoding %s: %w", path, err)
 	}
@@ -102,7 +106,7 @@ func decodeJPEGScaled(mem *memory.Shared, f io.ReadSeeker, file io.ReaderAt, br 
 	if err != nil {
 		return Scaled{}, false, fmt.Errorf("decoding %s at 1/%d: %w", path, 1<<by, err)
 	}
-	d, err := withProfile(mem, Decoded{Image: img, mem: mem, pix: pix}, file)
+	d, err := convert(mem, Decoded{Image: img, mem: mem, pix: pix}, conv)
 	if err != nil {
 		return Scaled{}, false, fmt.Errorf("converting %s by its colour profile: %w", path, err)
 	}
@@ -123,10 +127,15 @@ func atLeastShift(size image.Point, side int) uint {
 	return shift
 }
 
-// avifStandIn is the thumbnail item of the AVIF picture br reads, when
-// it is at least a quarter as wide as the picture shows fitted into box
-// and the picture is past standInMinPixels.
-func avifStandIn(br *bufio.Reader, path string, box image.Point) (Scaled, bool, error) {
+// avifStandIn is the thumbnail item of the AVIF picture br reads from
+// file, when it is at least a quarter as wide as the picture shows
+// fitted into box and the picture is past standInMinPixels, converted
+// by the picture's colour profile.
+func avifStandIn(file io.ReaderAt, br *bufio.Reader, path string, box image.Point) (Scaled, bool, error) {
+	conv, err := converterBefore(file, path)
+	if err != nil {
+		return Scaled{}, false, fmt.Errorf("%s: %w", path, err)
+	}
 	data, err := io.ReadAll(br)
 	if err != nil {
 		return Scaled{}, false, fmt.Errorf("reading %s: %w", path, err)
@@ -147,7 +156,11 @@ func avifStandIn(br *bufio.Reader, path string, box image.Point) (Scaled, bool, 
 	if !ok || float64(4*thumb.Bounds().Dx()) < shown {
 		return Scaled{}, false, nil
 	}
-	return Scaled{Image: thumb, Size: size}, true, nil
+	d, err := convert(nil, Decoded{Image: thumb}, conv)
+	if err != nil {
+		return Scaled{}, false, fmt.Errorf("converting the thumbnail of %s by its colour profile: %w", path, err)
+	}
+	return Scaled{d, size}, true, nil
 }
 
 // fitWidth is how wide a picture of size shows fitted into box, never

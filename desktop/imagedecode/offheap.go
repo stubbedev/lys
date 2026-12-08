@@ -91,11 +91,15 @@ func OpenOffHeapOriented(mem *memory.Shared, path string) (Decoded, error) {
 func decodeOffHeap(mem *memory.Shared, f *os.File, path string) (Decoded, error) {
 	br := bufio.NewReaderSize(f, decodeReadSize)
 	if isJPEG(br) {
+		conv, err := converterBefore(f, path)
+		if err != nil {
+			return Decoded{}, fmt.Errorf("%s: %w", path, err)
+		}
 		img, pix, err := jpeg.Decode(br, mem)
 		if err != nil {
 			return Decoded{}, fmt.Errorf("decoding %s: %w", path, err)
 		}
-		d, err := withProfile(mem, Decoded{Image: img, mem: mem, pix: pix}, f)
+		d, err := convert(mem, Decoded{Image: img, mem: mem, pix: pix}, conv)
 		if err != nil {
 			return Decoded{}, fmt.Errorf("converting %s by its colour profile: %w", path, err)
 		}

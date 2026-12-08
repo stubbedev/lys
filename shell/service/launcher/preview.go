@@ -8,7 +8,7 @@ import (
 	"image"
 	"unicode/utf8"
 
-	"github.com/stubbedev/lys/desktop/imagedecode"
+	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 )
 
 // ErrNoPreview is a row with nothing to load: facts alone, text that is
@@ -71,7 +71,7 @@ func LoadPreview(ctx context.Context, p Preview) (PreviewContent, error) {
 			}
 			return PreviewContent{Text: text}, nil
 		}
-		img, err := imagedecode.Decode(data)
+		img, err := helped.Decode(data)
 		if err != nil {
 			return PreviewContent{}, fmt.Errorf("preview: decode: %w", err)
 		}

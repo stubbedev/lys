@@ -7,6 +7,8 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/icc/icctest"
+
 	"github.com/stubbedev/lys/desktop/imagedecode/confined"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 )
@@ -159,6 +161,7 @@ func FuzzPSD(f *testing.F) {
 		{Mode: imagedecodetest.PSDCMYK, Depth: 16, Compression: imagedecodetest.PSDPredicted, Big: true},
 		{Mode: imagedecodetest.PSDIndexed, Depth: 8, Compression: imagedecodetest.PSDZIP},
 		{Mode: imagedecodetest.PSDBitmap, Depth: 1, Compression: imagedecodetest.PSDRaw},
+		{Mode: imagedecodetest.PSDCMYK, Depth: 8, Compression: imagedecodetest.PSDRaw, Profile: icctest.Profile("CMYK", "Lab ", icctest.Tag{Sig: "A2B0", Body: icctest.Table{Inputs: 4, Grid: 2, Entries: 2, Points: func(in []float64) [3]float64 { return [3]float64{in[0], 0.5, 0.5} }}.Lut8()})},
 	} {
 		f.Add(imagedecodetest.PSD(img, o))
 	}

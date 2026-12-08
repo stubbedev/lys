@@ -98,7 +98,12 @@ func decodePSD(data []byte, maxPixels int) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.section(4); err != nil {
+	resources, err := s.section(4)
+	if err != nil {
+		return nil, err
+	}
+	profile, err := psdProfile(resources)
+	if err != nil {
 		return nil, err
 	}
 	layerSize := 4
@@ -121,7 +126,66 @@ func decodePSD(data []byte, maxPixels int) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	return composite(h, planes, colours, used > colours, modeData)
+	shown, err := composite(h, planes, colours, used > colours, modeData)
+	if err != nil || profile == nil {
+		return shown, err
+	}
+	switch h.mode {
+	case psdCMYK:
+		cmyk := image.NewCMYK(shown.Rect)
+		for i := range h.width * h.height {
+			for c := range 4 {
+				cmyk.Pix[4*i+c] = 255 - sample(planes[c], i, h.depth)
+			}
+		}
+		return convertCMYK(cmyk, profile, shown), nil
+	case psdRGB, psdGrayscale, psdIndexed:
+		return convertByProfile(shown, profile), nil
+	}
+	return shown, nil
+}
+
+// psdICCProfile is the image resource that holds a document's ICC
+// profile.
+const psdICCProfile = 0x040F
+
+// psdProfile is the ICC profile a document's image resources hold, nil
+// for none: each resource 8BIM, its id, its Pascal name padded to even,
+// and its size and data, padded to even.
+func psdProfile(resources []byte) ([]byte, error) {
+	s := &span{b: resources}
+	for s.off < len(resources) {
+		head, err := s.take(7)
+		if err != nil {
+			return nil, err
+		}
+		if string(head[:4]) != "8BIM" {
+			return nil, fmt.Errorf("%w: an image resource signed %q", ErrDamaged, head[:4])
+		}
+		id := binary.BigEndian.Uint16(head[4:])
+		name := int(head[6])
+		if _, err := s.take(intconv.Must[uint64](name + (name+1)%2)); err != nil {
+			return nil, err
+		}
+		size, err := s.take(4)
+		if err != nil {
+			return nil, err
+		}
+		n := uint64(binary.BigEndian.Uint32(size))
+		data, err := s.take(n)
+		if err != nil {
+			return nil, err
+		}
+		if n%2 == 1 && s.off < len(resources) {
+			if _, err := s.take(1); err != nil {
+				return nil, err
+			}
+		}
+		if id == psdICCProfile {
+			return data, nil
+		}
+	}
+	return nil, nil
 }
 
 // readPSDHeader reads a document's header: version 1 (PSD) or 2 (PSB),
@@ -365,7 +429,7 @@ func linearToSRGB(v float64) uint8 {
 
 // composite is the merged picture its planes hold, in sRGB with its
 // transparency (alpha) where it has one.
-func composite(h psdHeader, planes [][]byte, colours int, alpha bool, modeData []byte) (image.Image, error) {
+func composite(h psdHeader, planes [][]byte, colours int, alpha bool, modeData []byte) (*image.NRGBA, error) {
 	img := image.NewNRGBA(image.Rect(0, 0, h.width, h.height))
 	var palette []byte
 	if h.mode == psdIndexed {
