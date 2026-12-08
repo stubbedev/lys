@@ -553,3 +553,16 @@ logicals, errors, formulas' cached results), rows, columns, gridlines,
 merged ranges and hyperlinks as a worksheet part. The document is
 `KindXLS`, its title from its summary information. An Excel 5 workbook
 and an encrypted one are unsupported.
+
+### A glyph by every name it goes by
+
+`font/font.go`: a named (Type 1 or CFF) font finds a character's glyph
+by every name the Adobe Glyph List gives the character, not by one
+alone, and the List's double-mapped names (Omega, Delta, mu and the
+rest, `aglDoubleMapped`) stand for both their characters. Symbol's
+Omega so draws a Greek capital omega in a run whose font lacks it.
+
+### Hidden sheets
+
+`html/xlsxlink.go`: a workbook's hidden and very hidden sheets, .xlsx
+and .xls, are left out of its pages and outline, as Excel shows them.

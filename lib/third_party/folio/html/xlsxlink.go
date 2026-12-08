@@ -16,12 +16,16 @@ type xlsxSheetRef struct {
 }
 
 // readSheets lists the workbook's sheets, at most xlsxMaxSheet, and
-// learns their pages by name and the names the workbook defines.
+// learns their pages by name and the names the workbook defines; a
+// hidden sheet, which Excel does not show, is left out.
 func (c *xlsx) readSheets(root *xnode) []xlsxSheetRef {
 	var refs []xlsxSheetRef
 	for i, s := range root.child("sheets").all("sheet") {
 		if i >= xlsxMaxSheet {
 			break
+		}
+		if st := s.at("state"); st == "hidden" || st == "veryHidden" {
+			continue
 		}
 		part := c.o.target("xl/workbook.xml", s.rel("id"))
 		if part == "" || !c.o.has(part) {

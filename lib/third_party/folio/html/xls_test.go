@@ -105,3 +105,54 @@ func FuzzExcelBinaryWorkbook(f *testing.F) {
 		}
 	})
 }
+
+// A workbook's hidden and very hidden sheets, which Excel does not show,
+// are left out of its pages and its outline, a .xlsx's and a .xls's
+// alike; its shown sheets keep their pages and their links.
+func TestAWorkbooksHiddenSheetsAreLeftOut(t *testing.T) {
+	const ws = `Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"`
+	cell := func(text string) string {
+		return `<worksheet ` + xlsxMain + `><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>` + text + `</t></is></c></row></sheetData></worksheet>`
+	}
+	xlsx := zipOf(t, map[string]string{
+		"[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
+		"xl/workbook.xml": `<workbook ` + xlsxMain + `><sheets><sheet name="Shown" sheetId="1" r:id="rId1"/>` +
+			`<sheet name="Hidden" sheetId="2" state="hidden" r:id="rId2"/><sheet name="Gone" sheetId="3" state="veryHidden" r:id="rId3"/>` +
+			`<sheet name="Last" sheetId="4" r:id="rId4"/></sheets></workbook>`,
+		"xl/_rels/workbook.xml.rels": `<Relationships ` + relsNS + `><Relationship Id="rId1" ` + ws + ` Target="worksheets/sheet1.xml"/>` +
+			`<Relationship Id="rId2" ` + ws + ` Target="worksheets/sheet2.xml"/><Relationship Id="rId3" ` + ws + ` Target="worksheets/sheet3.xml"/>` +
+			`<Relationship Id="rId4" ` + ws + ` Target="worksheets/sheet4.xml"/></Relationships>`,
+		"xl/worksheets/sheet1.xml": cell("Shown sheet"),
+		"xl/worksheets/sheet2.xml": cell("Hidden sheet"),
+		"xl/worksheets/sheet3.xml": cell("Very hidden sheet"),
+		"xl/worksheets/sheet4.xml": cell("Last sheet"),
+	})
+	for name, c := range map[string]struct {
+		file  []byte
+		names string
+	}{
+		"xlsx": {xlsx, "Shown,Last"},
+		"xls":  {xlstest.Sample(), "Data,Other"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, err := Load(c.file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var names []string
+			for _, o := range d.Outline() {
+				names = append(names, o.Title)
+			}
+			if strings.Join(names, ",") != c.names || len(d.Spine()) != 2 {
+				t.Errorf("the workbook shows sheets %q in %d pages, want %s", names, len(d.Spine()), c.names)
+			}
+			text, err := d.Text()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(text, "Hidden sheet") || strings.Contains(text, "Very hidden sheet") {
+				t.Errorf("the workbook reads %q, with a hidden sheet's cell", text)
+			}
+		})
+	}
+}

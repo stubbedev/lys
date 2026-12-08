@@ -5,6 +5,8 @@ package font
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
@@ -246,8 +248,10 @@ func (f *Font) gidForRune(r rune) int {
 		return f.sfnt.lookupUnicode(r)
 	}
 	if f.Kind == KindCFF || f.Kind == KindType1 {
-		if n, ok := runeToName[r]; ok {
-			return f.GIDForName(n)
+		for _, n := range runeToNames[r] {
+			if g := f.GIDForName(n); g > 0 {
+				return g
+			}
 		}
 	}
 	return -1
@@ -303,18 +307,50 @@ func (f *Font) HasCmap() bool {
 	return f.sfnt != nil && len(f.sfnt.cmapTables) > 0
 }
 
-// runeToName is the Adobe Glyph List read backwards.
-var runeToName = func() map[rune]string {
-	m := make(map[rune]string, len(glyphList))
+// aglDoubleMapped are the glyph names the Adobe Glyph List maps to two
+// characters, each with the one glyphList, which holds a name once, does
+// not give it: a font's "Omega" draws both the ohm sign and the Greek
+// capital omega.
+var aglDoubleMapped = map[string]rune{
+	"Delta":          '\u0394',
+	"Omega":          '\u03a9',
+	"Tcommaaccent":   '\u021a',
+	"fraction":       '\u2215',
+	"hyphen":         '\u00ad',
+	"macron":         '\u02c9',
+	"mu":             '\u03bc',
+	"periodcentered": '\u2219',
+	"space":          '\u00a0',
+	"tcommaaccent":   '\u021b',
+}
+
+// runeToNames is the Adobe Glyph List read backwards: every name a
+// character goes by, the shortest first, then in order.
+var runeToNames = func() map[rune][]string {
+	m := make(map[rune][]string, len(glyphList))
+	add := func(r rune, name string) {
+		if !slices.Contains(m[r], name) {
+			m[r] = append(m[r], name)
+		}
+	}
 	for name, s := range glyphList {
-		r := []rune(s)
-		if len(r) != 1 {
-			continue
+		if r := []rune(s); len(r) == 1 {
+			add(r[0], name)
 		}
-		old, seen := m[r[0]]
-		if !seen || len(name) < len(old) || (len(name) == len(old) && name < old) {
-			m[r[0]] = name
+	}
+	for name, r := range aglDoubleMapped {
+		add(r, name)
+		if s := []rune(glyphList[name]); len(s) == 1 {
+			add(s[0], name)
 		}
+	}
+	for _, names := range m {
+		slices.SortFunc(names, func(a, b string) int {
+			if len(a) != len(b) {
+				return len(a) - len(b)
+			}
+			return strings.Compare(a, b)
+		})
 	}
 	return m
 }()

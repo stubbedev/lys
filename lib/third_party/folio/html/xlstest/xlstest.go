@@ -472,7 +472,7 @@ func palette() []uint32 {
 // with a link out of the workbook and one to the other sheet, a hidden
 // row, and a merged range of two by two; its palette black but for red
 // at 10, blue at 12 and orange at 13. Other: one cell, without
-// gridlines.
+// gridlines. Secret: one cell, hidden.
 func Sample() []byte {
 	return Build(Book{
 		Title: "Ledger",
@@ -531,6 +531,7 @@ func Sample() []byte {
 				Merged([4]int{6, 7, 0, 1}),
 			}},
 			{Name: "Other", Records: [][]byte{Window2(false), Label(0, 0, 0, "Second sheet")}},
+			{Name: "Secret", Hidden: true, Records: [][]byte{Label(0, 0, 0, "Hidden sheet")}},
 		},
 	})
 }

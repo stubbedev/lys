@@ -6158,6 +6158,9 @@
       "strconv",
       "strings",
       "sync"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "lib/third_party/folio/gfx": {
