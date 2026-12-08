@@ -45,9 +45,9 @@ type countingBuffers struct {
 	made int
 }
 
-func (c *countingBuffers) NewBuffer(_ *wlsession.Session, w, h, _ int) (*buffer.Buffer, error) {
+func (c *countingBuffers) NewBuffer(_ *wlsession.Session, ext buffer.Extent, _ int) (*buffer.Buffer, error) {
 	c.made++
-	return &buffer.Buffer{Width: w, Height: h}, nil
+	return &buffer.Buffer{Width: ext.Content.W, Height: ext.Content.H, Storage: ext.Storage}, nil
 }
 
 func TestAGPUPopupAllocatesItsFirstBufferBeforeItsConfigure(t *testing.T) {
@@ -77,7 +77,7 @@ type refusingBuffers struct{ gpuFrames }
 
 var errNoBuffer = errors.New("no buffer for you")
 
-func (*refusingBuffers) NewBuffer(*wlsession.Session, int, int, int) (*buffer.Buffer, error) {
+func (*refusingBuffers) NewBuffer(*wlsession.Session, buffer.Extent, int) (*buffer.Buffer, error) {
 	return nil, errNoBuffer
 }
 
@@ -87,5 +87,61 @@ func TestAPopupWhoseFirstBufferFailedEndsAtItsFirstPass(t *testing.T) {
 	pc := p.NewPainter(&wlsession.Session{}, &refusingBuffers{}, 0, widget.NewSpacer(40, 20), render.RGB(0, 0, 0))
 	if live, err := pc.Pass(time.Now()); live || !errors.Is(err, errNoBuffer) {
 		t.Errorf("the first pass = %v, %v; want the popup ended by the buffer's failure", live, err)
+	}
+}
+
+// fakeCrop is a surface that can show a corner of its buffers.
+type fakeCrop struct{ crops [][2]int }
+
+func (*fakeCrop) Crops() bool { return true }
+func (f *fakeCrop) Crop(w, h int) error {
+	f.crops = append(f.crops, [2]int{w, h})
+	return nil
+}
+
+// A GPU popup whose size streams, as a size transition in its content
+// moves it, allocates its buffers rounded up to buckets and takes every
+// size they hold in place; its end allocates exact ones again.
+func TestAStreamingPopupReusesItsBuffersWithinABucket(t *testing.T) {
+	p, _ := wireFreePopup(t, surfx.KindMenu)
+	p.w, p.h = 200, 100
+	buffers := &countingBuffers{}
+	pc := p.NewPainter(&wlsession.Session{}, buffers, 0, widget.NewSpacer(200, 100), render.RGB(0, 0, 0))
+	pc.sc = &fakeCrop{}
+	frame := func() *buffer.Buffer {
+		t.Helper()
+		pc.followSize()
+		b, err := pc.pool.Acquire()
+		if err != nil {
+			t.Fatal(err)
+		}
+		pc.pool.Presented(b, &buffer.Region{})
+		b.Release()
+		return b
+	}
+	frame()
+	pc.SetStreaming(true)
+	frame()
+	frame()
+	made := buffers.made
+	for i := range 20 {
+		p.w, p.h = int32(201+2*i), int32(101+i)
+		b := frame()
+		if !b.Cropped() || b.Width != int(p.w) || b.Height != int(p.h) {
+			t.Fatalf("step %d drew into %dx%d of %v, want %dx%d in a bucketed buffer", i, b.Width, b.Height, b.Storage, p.w, p.h)
+		}
+	}
+	if n := buffers.made - made; n != 0 {
+		t.Errorf("20 steps within a bucket allocated %d buffers, want none", n)
+	}
+	p.w = 300
+	frame()
+	if n := buffers.made - made; n == 0 {
+		t.Error("a step past the bucket allocated nothing")
+	}
+	made = buffers.made
+	pc.SetStreaming(false)
+	if b := frame(); b.Cropped() || buffers.made == made {
+		t.Errorf("at rest the popup drew into %v of %dx%d, newly made %d, want a new exact buffer", b.Storage, b.Width, b.Height, buffers.made-made)
 	}
 }

@@ -59,6 +59,13 @@ type Stack struct {
 	// through a switch (GTK's interpolate-size).
 	heterogeneous bool
 	interpolate   bool
+	// held is a switch that started while an interpolating one ran:
+	// it tweens from from, the request the stack had then, along each
+	// axis (Row, Column), rather than from the page it left. innerW is
+	// the width the pages were last arranged at.
+	held   bool
+	from   [2]Sizes
+	innerW int
 }
 
 // NewStack returns an empty stack.
@@ -269,6 +276,10 @@ func (s *Stack) Show(name string) {
 	if _, ok := s.kids[name]; !ok || name == s.visible {
 		return
 	}
+	held := s.sizeMoving()
+	if held {
+		s.from = [2]Sizes{s.visibleRequest(Row, Unknown), s.visibleRequest(Column, s.innerW)}
+	}
 	if s.cancel != nil {
 		s.cancel()
 		s.cancel = nil
@@ -281,21 +292,28 @@ func (s *Stack) Show(name string) {
 		s.InvalidateLayout()
 	}
 	if s.transition == StackNone || s.duration == 0 || prev == "" {
-		s.prev = ""
+		s.prev, s.held = "", false
 		return
 	}
-	s.prev, s.progress, s.fadeKnown = prev, 0, false
+	s.prev, s.progress, s.fadeKnown, s.held = prev, 0, false, held
 	s.cancel = anim.Play(s, anim.Animate(s.duration, func(t float64) {
 		s.progress = t
 		if t >= 1 {
-			s.prev, s.cancel = "", nil
+			s.prev, s.cancel, s.held = "", nil, false
 		}
 		s.invalidateSwitch()
 		if s.heterogeneous && s.interpolate {
+			noteSizeStep(s)
 			s.InvalidateLayout()
 		}
 	}).Easing(anim.EaseOutCubic))
 }
+
+// sizeMoving reports an interpolating switch under way: the stack's
+// size tweens between its pages' (sizeMover).
+func (s *Stack) sizeMoving() bool { return s.prev != "" && s.heterogeneous && s.interpolate }
+
+func (s *Stack) moverNode() *node { return &s.node }
 
 // invalidateSwitch owes what a step of the switch changes: where a
 // cross-fade's pages differ, once its first frame found them, else the
@@ -354,6 +372,8 @@ func (s *Stack) Measure(axis Axis, forSize int) Sizes {
 func (s *Stack) Arrange(r render.Rect) {
 	border, inner := boxRects(boxOf(s.style(s), render.Insets{}), r)
 	s.ArrangeRoot(border)
+	s.innerW = inner.W
+	s.innerW = inner.W
 	for _, name := range s.order {
 		arrangeChild(s.kids[name], inner)
 		setParents(s, s.kids[name])
@@ -1387,14 +1407,18 @@ func (s *Scroll) ClickAt(p Point) {
 	}
 }
 
-// visibleRequest is the visible page's request, tweened from the page
-// leaving while an interpolating switch runs.
+// visibleRequest is the visible page's request, tweened while an
+// interpolating switch runs from the page leaving, or from where a
+// switch it cut short had the size.
 func (s *Stack) visibleRequest(axis Axis, forSize int) Sizes {
 	to := s.pageRequest(s.visible, axis, forSize)
 	if s.prev == "" || !s.interpolate {
 		return to
 	}
 	from := s.pageRequest(s.prev, axis, forSize)
+	if s.held {
+		from = s.from[axis]
+	}
 	return Sizes{Min: s.lerp(from.Min, to.Min), Nat: s.lerp(from.Nat, to.Nat)}
 }
 

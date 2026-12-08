@@ -111,7 +111,7 @@ func (m *Morph) BackdropRegion() []render.Rect {
 	if m.visual == anim.VisualFade || m.reveal == 1 {
 		return rest
 	}
-	content := m.shownContent()
+	content := m.ShownContent()
 	clip, s, fx, fy := m.motionAt(content)
 	ox := float64(content.X) + float64(fx*float64(content.W))
 	oy := float64(content.Y) + float64(fy*float64(content.H))
@@ -203,10 +203,11 @@ func (m *Morph) content() render.Rect {
 	return render.UniformInsets(m.inset).Shrink(m.bounds)
 }
 
-// shownContent is the content rect the backing is drawn for: the
-// child's own report when it has one (a surface root whose content is
-// mid layout motion), else the content rect.
-func (m *Morph) shownContent() render.Rect {
+// ShownContent is the content rect the backing is drawn for, and a
+// surface takes input on: the child's own report when it has one (a
+// surface root whose content is mid layout motion, or smaller than the
+// surface holding it), else the content rect.
+func (m *Morph) ShownContent() render.Rect {
 	if s, ok := m.child.(interface{ ShownRect() render.Rect }); ok {
 		return s.ShownRect()
 	}
@@ -222,7 +223,7 @@ func (m *Morph) paintsOnlyChild() bool { return m.plate == nil && m.atRest() }
 // paintAtRest paints the backing and the child, unanimated.
 func (m *Morph) paintAtRest(cv *render.Canvas) {
 	if m.plate != nil {
-		m.plate(cv, m.shownContent())
+		m.plate(cv, m.ShownContent())
 	}
 	PaintChild(cv, m.child)
 }
@@ -288,7 +289,7 @@ func (m *Morph) Paint(cv *render.Canvas) {
 	}
 	l := cv.Layer(layer, dev)
 	m.layer = l
-	content := m.shownContent()
+	content := m.ShownContent()
 	clip, s, fx, fy := m.motionAt(content)
 	if clip == content {
 		m.paintAtRest(l.Canvas())

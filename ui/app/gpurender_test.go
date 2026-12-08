@@ -183,7 +183,7 @@ func TestRefusedImportFallsBackToCPU(t *testing.T) {
 	if r.Failed() {
 		t.Error("required GPU: a refused import sent the windows to the CPU")
 	}
-	if _, err := r.NewBuffer(nil, 4, 4, 1); !errors.Is(err, refusal) {
+	if _, err := r.NewBuffer(nil, buffer.Exact(buffer.Size{W: 4, H: 4}), 1); !errors.Is(err, refusal) {
 		t.Errorf("required GPU: the next buffer gave %v, want the refusal", err)
 	}
 }

@@ -59,6 +59,17 @@ type fakePopPainter struct {
 	// what it was handed.
 	canFade bool
 	fades   []float64
+	// streamed is how many passes were told the size streams, streaming
+	// what the last one was told.
+	streamed  int
+	streaming bool
+}
+
+func (f *fakePopPainter) SetStreaming(on bool) {
+	f.streaming = on
+	if on {
+		f.streamed++
+	}
 }
 
 func (f *fakePopPainter) Collect() bool {
@@ -171,8 +182,9 @@ func TestPopoverKeysReachAFocusedEntry(t *testing.T) {
 		t.Fatalf("unfocused entry got %q", entry.Text())
 	}
 	// Click to focus, then type and edit.
-	op.router.Press(widget.BTNLeft, widget.Point{X: 5, Y: 5}, 0)
-	op.router.Release(widget.BTNLeft, widget.Point{X: 5, Y: 5})
+	at := widget.Point{X: entry.Bounds().X + 5, Y: entry.Bounds().Y + 5}
+	op.router.Press(widget.BTNLeft, at, 0)
+	op.router.Release(widget.BTNLeft, at)
 	a.deliverPopoverKey(tr, op, 30, 0)
 	a.deliverPopoverKey(tr, op, 48, 0)
 	a.deliverPopoverKey(tr, op, 14, 0)
@@ -619,5 +631,105 @@ func TestAPopoversBlurShrinksWithItsZoomingCard(t *testing.T) {
 	}
 	if got := area(); got <= 0 || got >= 100*60*3/4 {
 		t.Errorf("zooming out the popover blurs %d px, want a shrinking part of its 6000", got)
+	}
+}
+
+// A popover whose content's size transitions keeps up with it in steps,
+// not frames: growing, the surface asks for a popoverGrowStep beyond the
+// content when the content outgrows it, shrinking it holds, and either
+// way it takes the content's exact size once the transition lands. The
+// card follows the transition frame by frame, placed where a surface of
+// its own size would show it, and each frame arranges a widget once.
+func TestAPopoverFollowsASizeTransitionInSteps(t *testing.T) {
+	now := time.Unix(1750000000, 0)
+	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
+	var clock anim.Clock
+	stack := widget.NewStack().Add("short", widget.NewSpacer(200, 80)).Add("tall", widget.NewSpacer(320, 300))
+	stack.SetHomogeneous(false)
+	stack.SetInterpolateSize(true)
+	stack.SetTransition(widget.StackCrossfade, 200*time.Millisecond)
+	card := widget.NewBox(widget.Column, 0, 0)
+	card.SetLayoutMotion(widget.LayoutMotionSmooth)
+	card.Append(stack, false)
+	op, surf, painter, _ := newLoopPopover(card)
+	t.Cleanup(widget.Host(card, &clock))
+	surf.w, surf.h = 204, 84
+	a := &Application{openPopovers: []*openPopover{op}}
+	a.popovers.openOrReplace(op.host, op.popover)
+	buf := make([]byte, render.Stride(600)*600)
+	cv := render.New(buf, render.Stride(600), 600, 600)
+	widgets := widget.CountWidgets(card)
+	frame := func() {
+		t.Helper()
+		if err := a.drivePopovers(time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		op.keyRoot.Arrange(render.Rect{X: 2, Y: 2, W: surf.w - 4, H: surf.h - 4})
+		widget.AttachAnimations(&clock)
+		widget.CollectDamage(op.keyRoot)
+		op.keyRoot.Paint(cv)
+	}
+	frame()
+	frame()
+	for _, sw := range []struct {
+		page    string
+		resizes int
+		rest    [2]int
+	}{{"tall", 3, [2]int{324, 304}}, {"short", 1, [2]int{204, 84}}} {
+		surf.resizes = nil
+		stack.Show(sw.page)
+		frame()
+		frames := 0
+		for ; clock.Active() && frames < 60; frames++ {
+			now = now.Add(anim.FrameInterval)
+			clock.Tick(now)
+			arranged := widget.ArrangeCount(card)
+			frame()
+			if n := widget.ArrangeCount(card) - arranged; n > widgets {
+				t.Errorf("%s, frame %d: %d arranges of %d widgets", sw.page, frames, n, widgets)
+			}
+			shown, laid := widget.ShownRect(card), card.Bounds()
+			if shown != laid {
+				t.Fatalf("%s, frame %d: the card shows at %v, laid out at %v", sw.page, frames, shown, laid)
+			}
+			area := render.Rect{X: 2, Y: 2, W: surf.w - 4, H: surf.h - 4}
+			if want := anchorIn(area, widget.Size{W: laid.W, H: laid.H}, GravityBottom, PopoverCentered); laid != want {
+				t.Fatalf("%s, frame %d: the card lies at %v in a %v surface, want %v", sw.page, frames, laid, area, want)
+			}
+		}
+		if len(surf.resizes) > sw.resizes || len(surf.resizes) == 0 {
+			t.Errorf("to %s the surface resized %d times in %d frames: %v, want at most %d", sw.page, len(surf.resizes), frames, surf.resizes, sw.resizes)
+		}
+		if got := [2]int{surf.w, surf.h}; got != sw.rest {
+			t.Errorf("to %s the surface rests at %v, want the content's %v", sw.page, got, sw.rest)
+		}
+		if painter.streamed < frames/2 || painter.streaming {
+			t.Errorf("to %s the painter heard of a streaming size on %d of %d frames, streaming %v at rest; want it through the transition, and not at rest", sw.page, painter.streamed, frames, painter.streaming)
+		}
+		painter.streamed = 0
+	}
+}
+
+func TestAnchorInPlacesContentWhereItsOwnSizeWould(t *testing.T) {
+	area := render.Rect{X: 2, Y: 2, W: 100, H: 60}
+	size := widget.Size{W: 40, H: 20}
+	for _, c := range []struct {
+		side  Gravity
+		align PopoverAlign
+		want  render.Rect
+	}{
+		{GravityBottom, PopoverCentered, render.Rect{X: 32, Y: 2, W: 40, H: 20}},
+		{GravityBottom, PopoverStart, render.Rect{X: 2, Y: 2, W: 40, H: 20}},
+		{GravityBottom, PopoverEnd, render.Rect{X: 62, Y: 2, W: 40, H: 20}},
+		{GravityTop, PopoverCentered, render.Rect{X: 32, Y: 42, W: 40, H: 20}},
+		{GravityRight, PopoverCentered, render.Rect{X: 2, Y: 22, W: 40, H: 20}},
+		{GravityLeft, PopoverEnd, render.Rect{X: 62, Y: 42, W: 40, H: 20}},
+	} {
+		if got := anchorIn(area, size, c.side, c.align); got != c.want {
+			t.Errorf("side %d align %d: %v, want %v", c.side, c.align, got, c.want)
+		}
+	}
+	if got := anchorIn(area, widget.Size{W: 100, H: 60}, GravityTop, PopoverEnd); got != area {
+		t.Errorf("content filling the surface lies at %v, want %v", got, area)
 	}
 }

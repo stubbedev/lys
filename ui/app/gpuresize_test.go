@@ -9,9 +9,12 @@ import (
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 
+	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/window"
+	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -267,5 +270,55 @@ func TestADragsFramesMatchAWholeRepaint(t *testing.T) {
 				t.Fatalf("(%d,%d) after the drag = %v, a whole repaint %v", x, y, got.RGBAAt(x, y), want.RGBAAt(x, y))
 			}
 		}
+	}
+}
+
+// A layer surface sized to its content follows a size transition in
+// the content in buckets on the GPU, as a resize drag does: every size
+// the transition streams that the buckets hold reuses the buffers, and
+// its end allocates exact ones.
+func TestALayerInATransitionReusesBuffers(t *testing.T) {
+	now := time.Unix(1750000000, 0)
+	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
+	stack := widget.NewStack().Add("short", widget.NewSpacer(200, 40)).Add("tall", widget.NewSpacer(200, 200))
+	stack.SetHomogeneous(false)
+	stack.SetInterpolateSize(true)
+	stack.SetTransition(widget.StackCrossfade, 200*time.Millisecond)
+	root := widget.NewBox(widget.Column, 0, 0)
+	root.Append(stack, false)
+	r := newDragRigOf(t, root, 200, 40)
+	ls := socketLayer(t, 200, 40)
+	r.wnd.layer = &LayerWindow{app: &Application{sess: &wlsession.Session{}}, ls: ls, cfg: LayerConfig{OwnMotion: true}, fit: fitAxes{w: true, h: true}}
+	t.Cleanup(widget.Host(root, r.wnd.anim))
+	frame := func() {
+		r.frame()
+		c := ls.Config()
+		r.host.resizeTo(int(c.Width), int(c.Height))
+		r.wnd.syncSize()
+		r.frame()
+	}
+	frame()
+	frame()
+	made := len(r.targets)
+	stack.Show("tall")
+	sizes := map[int]bool{}
+	for steps := 0; r.wnd.anim.Active(); steps++ {
+		if steps == 60 {
+			t.Fatal("the transition did not land in 60 frames")
+		}
+		now = now.Add(anim.FrameInterval)
+		r.wnd.anim.Tick(now)
+		frame()
+		sizes[r.wnd.lastH] = true
+	}
+	frame()
+	if len(sizes) < 10 {
+		t.Fatalf("the surface took %d sizes, want the transition streaming them", len(sizes))
+	}
+	if n := len(r.targets) - made; n > 4 {
+		t.Errorf("%d sizes within one bucket allocated %d targets, want the bucketed pair at the start and the exact ones at the end", len(sizes), n)
+	}
+	if front := r.wnd.pool.Front(); front == nil || front.Cropped() || front.Height != 200 {
+		t.Errorf("at rest the surface shows %+v, want an exact 200 px tall buffer", front)
 	}
 }

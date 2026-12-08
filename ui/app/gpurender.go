@@ -413,10 +413,10 @@ func (a *Application) reagreeRenderer() error {
 	return nil
 }
 
-// NewBuffer is a dmabuf buffer of r for a bufW x bufH surface, with a timeline
-// of its own where the compositor takes explicit synchronization.
-func (r *gpuRenderer) NewBuffer(sess *wlsession.Session, bufW, bufH, scale int) (*buffer.Buffer, error) {
-	return r.newBufferIn(sess, buffer.Exact(buffer.Size{W: bufW, H: bufH}), scale, nil, r.refuse)
+// NewBuffer is a dmabuf buffer of r holding ext, with a timeline of its
+// own where the compositor takes explicit synchronization.
+func (r *gpuRenderer) NewBuffer(sess *wlsession.Session, ext buffer.Extent, scale int) (*buffer.Buffer, error) {
+	return r.newBufferIn(sess, ext, scale, nil, r.refuse)
 }
 
 func (r *gpuRenderer) newBufferIn(sess *wlsession.Session, ext buffer.Extent, scale int, mods []fourcc.Modifier, rejected func(error)) (*buffer.Buffer, error) {

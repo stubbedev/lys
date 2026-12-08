@@ -102,8 +102,14 @@ type Revealer struct {
 	// collapse sizes a slide's slot by its progress (SetCollapse);
 	// full is the child's natural size along the slide at the last
 	// Arrange.
-	collapse     bool
-	full         Size
+	collapse bool
+	full     Size
+	// slot is a collapsing slide's slot as a fraction of the child's
+	// extent: eased out over each transition from where the one before
+	// left it, so a reveal and a hide alike move from their first frame.
+	// motion is where the transform transitions show the child, eased
+	// along motionCurve over each transition the same way.
+	slot, motion float64
 	surfaceAlpha bool
 	drawnOpaque  bool
 	fadeFrom     float64
@@ -241,12 +247,15 @@ func (r *Revealer) startTransition() {
 		r.setProgress(from)
 	}
 	r.shown.shown = r.frame()
+	slotFrom, motionFrom, curve := r.slot, r.motion, motionCurve(r.shownTransition())
 	r.cancel = anim.Play(r, anim.Animate(r.duration, func(t float64) {
 		if t >= 1 {
 			r.cancel = nil
 			r.land(target)
 			return
 		}
+		r.slot = slotFrom + float64((target-slotFrom)*anim.EaseOutCubic(t))
+		r.motion = motionFrom + float64((target-motionFrom)*curve(t))
 		r.setProgress(from + float64((target-from)*t))
 	}).Easing(anim.Linear))
 }
@@ -319,6 +328,12 @@ func (r *Revealer) Collapse() bool { return r.collapse }
 // collapses reports whether the slot follows the progress.
 func (r *Revealer) collapses() bool { return r.collapse && r.slides() }
 
+// sizeMoving reports a collapsing slide under way: the slot's size
+// follows its progress (sizeMover).
+func (r *Revealer) sizeMoving() bool { return r.cancel != nil && r.collapses() }
+
+func (r *Revealer) moverNode() *node { return &r.node }
+
 // vertical reports a slide along y.
 func (r *Revealer) vertical() bool {
 	return r.shownTransition() == RevealSlideUp || r.shownTransition() == RevealSlideDown
@@ -346,6 +361,7 @@ func (r *Revealer) Finish() {
 
 // land settles the progress at a transition's end and reports it.
 func (r *Revealer) land(target float64) {
+	r.slot, r.motion = target, target
 	r.setProgress(target)
 	if r.onDone != nil {
 		r.onDone(target == 1)
@@ -366,6 +382,7 @@ func (r *Revealer) setProgress(p float64) {
 		return
 	}
 	if r.collapses() {
+		noteSizeStep(r)
 		r.InvalidateLayout()
 	}
 	r.Invalidate()
@@ -412,7 +429,7 @@ func (r *Revealer) BackdropRegion() []render.Rect {
 	if r.collapses() {
 		return clipRegion(rest, r.bounds)
 	}
-	m, _, clip := r.transform(r.bounds, r.progress)
+	m, _, clip := r.transform(r.bounds)
 	shown := m.MapRegion(rest)
 	if clip {
 		return clipRegion(shown, r.bounds)
@@ -452,8 +469,10 @@ func (r *Revealer) Measure(axis Axis, forSize int) Sizes {
 	return r.measureStore(axis, forSize, FixedSizes(r.collapsedExtent(measureChild(r, r.child, axis, forSize).Nat)))
 }
 
+// collapsedExtent is a collapsing slide's slot along the slide for a
+// child nat long.
 func (r *Revealer) collapsedExtent(nat int) int {
-	return int(roundHalfUp(float64(float64(nat) * anim.EaseInOutCubic(r.progress))))
+	return int(roundHalfUp(float64(float64(nat) * r.slot)))
 }
 
 type revealFrame struct {
@@ -477,7 +496,7 @@ func (r *Revealer) frame() revealFrame {
 		if num <= 0 {
 			num = denom
 		}
-		m, _, _ := r.transform(render.MapRect(r.bounds, num, denom), r.progress)
+		m, _, _ := r.transform(render.MapRect(r.bounds, num, denom))
 		return revealFrame{slide: m}
 	}
 	return revealFrame{progress: r.progress}
@@ -621,7 +640,7 @@ func (r *Revealer) Paint(cv *render.Canvas) {
 	}
 	dev := cv.MapRect(r.bounds)
 	region := cv.MapRect(r.paintRegion())
-	m, alpha, clip := r.transform(dev, p)
+	m, alpha, clip := r.transform(dev)
 	if r.surfaceAlpha {
 		alpha = 1
 	}
@@ -682,7 +701,7 @@ func (r *Revealer) ink() render.Rect {
 	if r.progress >= 1 {
 		return r.bounds
 	}
-	m, _, _ := r.transform(r.bounds, r.progress)
+	m, _, _ := r.transform(r.bounds)
 	return m.MapBounds(r.paintRegion())
 }
 
@@ -716,18 +735,28 @@ func (r *Revealer) motionReach() render.Rect {
 }
 
 // transform is the map, opacity and slot clip that draw the child of
-// rect b at progress p (the WayleRevealer snapshot: slides translate
-// within a clip, the rest transform about a pivot while fading).
-func (r *Revealer) transform(b render.Rect, p float64) (m render.Affine, alpha float64, clip bool) {
-	return transitionTransform(r.shownTransition(), r.edge, b, p)
+// rect b now (the WayleRevealer snapshot: slides translate within a
+// clip, the rest transform about a pivot while fading): the opacity at
+// the progress, the motion where it eased to.
+func (r *Revealer) transform(b render.Rect) (m render.Affine, alpha float64, clip bool) {
+	return transitionTransform(r.shownTransition(), r.edge, b, r.progress, r.motion)
 }
 
-// transitionTransform is transform for one transition, drawn from edge
-// for a genie.
-func transitionTransform(tr RevealTransition, edge Edge, b render.Rect, p float64) (m render.Affine, alpha float64, clip bool) {
+// motionCurve is the curve a transition's motion eases along over
+// time, from where the transition before left it.
+func motionCurve(tr RevealTransition) anim.Easing {
+	if tr == RevealBounce {
+		return easeOutBackUnclamped
+	}
+	return anim.EaseInOutCubic
+}
+
+// transitionTransform is transform for one transition at progress p
+// (its opacity) and motion e (motionCurve's), drawn from edge for a
+// genie.
+func transitionTransform(tr RevealTransition, edge Edge, b render.Rect, p, e float64) (m render.Affine, alpha float64, clip bool) {
 	x, y, w, h := float64(b.X), float64(b.Y), float64(b.W), float64(b.H)
 	cx, cy := x+float64(w/2), y+float64(h/2)
-	e := anim.EaseInOutCubic(p)
 	switch tr {
 	case RevealSlideUp, RevealSlideDown, RevealSlideLeft, RevealSlideRight:
 		d := 1 - e
@@ -745,7 +774,7 @@ func transitionTransform(tr RevealTransition, edge Edge, b render.Rect, p float6
 		// Whole pixels keep the sliding content crisp.
 		return render.Translate(roundHalfUp(dx), roundHalfUp(dy)), 1, true
 	case RevealBounce:
-		s := easeOutBackUnclamped(p)
+		s := max(e, 0.001)
 		return render.Scale(s, s).About(cx, cy), p, false
 	case RevealZoom:
 		return render.Scale(e, e).About(cx, cy), p, false
@@ -798,7 +827,8 @@ func transitionReach(tr RevealTransition, edge Edge, b, region render.Rect) rend
 	}
 	reach := region
 	for i := range outsetSamples + 1 {
-		m, _, _ := transitionTransform(tr, edge, b, float64(i)/outsetSamples)
+		p := float64(i) / outsetSamples
+		m, _, _ := transitionTransform(tr, edge, b, p, motionCurve(tr)(p))
 		reach = reach.Union(m.MapBounds(region))
 	}
 	return reach

@@ -103,6 +103,9 @@ type Popup struct {
 	sideH int32
 	// catchAll takes input on the whole surface, its gutter included.
 	catchAll bool
+	// inputRect is the input region last set: the content's shown rect,
+	// the whole surface while it catches all.
+	inputRect render.Rect
 }
 
 // sideCheck is where a shrunk popup's side check stands.
@@ -268,22 +271,37 @@ func New(sess *wlsession.Session, clock *anim.Clock, cfg Config) (*Popup, error)
 	return p, nil
 }
 
-// sealGutter limits input to the content inside the shadow gutter, or
-// opens the whole surface to it while it catches all.
+// sealGutter limits input to the content inside the shadow gutter of a
+// w by h surface, or opens the whole surface to it while it catches all.
 func (p *Popup) sealGutter(w, h int) {
-	gutter := p.gutter
-	switch {
-	case p.catchAll:
-		gutter = 0
-	case gutter <= 0:
+	g := max(0, p.gutter)
+	p.sealInput(render.Rect{X: g, Y: g, W: max(0, w-2*g), H: max(0, h-2*g)}, w, h)
+}
+
+// sealInput limits input to shown, the content's shown rect in a w by h
+// surface, or opens the whole surface while it catches all: a surface
+// held larger than its content takes no input around it, which reaches
+// what is beneath. A dismissed popup keeps its sealed, empty region, and
+// a region the surface has already goes out again never. p.mu is held.
+func (p *Popup) sealInput(shown render.Rect, w, h int) {
+	if p.catchAll {
+		shown = render.Rect{W: w, H: h}
+	}
+	if p.Dismissed() || shown == p.inputRect {
 		return
 	}
-	if region, err := p.sess.Compositor().CreateRegion(); err == nil {
-		g := intconv.Clamp[int32](gutter)
-		_ = region.Add(g, g, max(0, intconv.Clamp[int32](w)-2*g), max(0, intconv.Clamp[int32](h)-2*g))
-		_ = p.WLSurface.SetInputRegion(region)
-		_ = region.Destroy()
+	p.inputRect = shown
+	if p.WLSurface == nil || p.sess == nil {
+		return
 	}
+	region, err := p.sess.Compositor().CreateRegion()
+	if err != nil {
+		debug.Log("input", "popup input region: %v", err)
+		return
+	}
+	_ = region.Add(intconv.Clamp[int32](shown.X), intconv.Clamp[int32](shown.Y), intconv.Clamp[int32](shown.W), intconv.Clamp[int32](shown.H))
+	_ = p.WLSurface.SetInputRegion(region)
+	_ = region.Destroy()
 }
 
 // setGeometry makes the content inside the gutter of a w by h surface

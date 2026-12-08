@@ -127,9 +127,9 @@ type hostWindow struct {
 	// wire-free tests substitute fake buffers and rescale keeps using the
 	// substitute.
 	newBuffer func(buffer.Extent) (*buffer.Buffer, error)
-	// cropping is set while the pool may hold buffers a resize drag
-	// allocated rounded up (buffer.Bucketed), which the drag's end
-	// replaces with exact ones.
+	// cropping is set while the pool may hold buffers streaming sizes
+	// allocated rounded up (buffer.Bucketed), which their end replaces
+	// with exact ones.
 	cropping bool
 	// frac120 is the device scale as a 120-based fraction (120 is 1x,
 	// 150 is 1.25, 240 is 2): buffers are ceil(logical * frac120/120)
@@ -657,8 +657,8 @@ func (w *hostWindow) content() buffer.Size {
 }
 
 // extent is what the window's next buffer holds: its content, in
-// storage rounded up to buckets while a resize drag streams sizes on the
-// GPU and the surface can show a corner of a buffer.
+// storage rounded up to buckets while sizes stream on the GPU and the
+// surface can show a corner of a buffer (streaming).
 func (w *hostWindow) extent() buffer.Extent {
 	if w.bucketing() {
 		return buffer.Bucketed(w.content())
@@ -667,8 +667,17 @@ func (w *hostWindow) extent() buffer.Extent {
 }
 
 func (w *hostWindow) bucketing() bool {
-	s, ok := w.host.(stateReporter)
-	return ok && s.State().Resizing && w.renderer != nil && w.sc != nil && w.sc.Crops()
+	return w.streaming() && w.renderer != nil && w.sc != nil && w.sc.Crops()
+}
+
+// streaming reports a size that changes from frame to frame: a resize
+// drag, or a layer surface sized to its content while a size transition
+// in the content runs (widget.SizeTransitioning).
+func (w *hostWindow) streaming() bool {
+	if s, ok := w.host.(stateReporter); ok && s.State().Resizing {
+		return true
+	}
+	return w.layer != nil && w.layer.fit.any() && w.styleRoot != nil && widget.SizeTransitioning(w.styleRoot)
 }
 
 func (w *hostWindow) watchFeedback() {

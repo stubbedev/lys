@@ -12,6 +12,7 @@ package widget
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/ui/anim"
@@ -28,7 +29,10 @@ type nodeTransition struct {
 	groups          []*trGroup
 	live            int
 	steps           []anim.Step
-	cancel          anim.Cancel
+	// cancel stops the running transitions, nil once they all landed;
+	// layout is whether one of them carries a longhand that lays out.
+	cancel anim.Cancel
+	layout bool
 }
 
 // trGroup is the longhands one transition entry carries, and the
@@ -37,12 +41,27 @@ type trGroup struct {
 	timing style.TransitionTiming
 	props  style.PropSet
 	layout bool
+	// landed is the tween having reached its end.
+	landed bool
 	apply  func(e float64)
 	ease   anim.Easing
 }
 
-// transitioning reports whether the last restyle started a transition.
+// transitioning reports whether a transition the last restyle started
+// is still running.
 func (n *node) transitioning() bool { return n.tr != nil && n.tr.cancel != nil }
+
+// cssSizeMover is a node as the sizeMover of its CSS transitions.
+type cssSizeMover node
+
+// sizeMoving reports a running transition of a longhand that lays out:
+// the node's measured size moves with it.
+func (m *cssSizeMover) sizeMoving() bool {
+	n := (*node)(m)
+	return n.transitioning() && n.tr.layout
+}
+
+func (m *cssSizeMover) moverNode() *node { return (*node)(m) }
 
 // transitionStart is where a restyle to v keeps the values old holds
 // for a transition to start from: old itself, unless it is the node's
@@ -111,10 +130,12 @@ func (n *node) startTransitions(start, end *style.Values) {
 	}
 	tr.to = *end
 	tr.steps = tr.steps[:0]
+	tr.layout = false
 	for _, g := range tr.groups[:tr.live] {
 		g.props.Each(func(p style.Prop) { style.CopyLonghand(&tr.shown, end, p) })
 		g.apply(g.initial())
 		tr.steps = append(tr.steps, g.step())
+		tr.layout = tr.layout || g.layout
 	}
 	tr.cancel = anim.Play(n, anim.Parallel(tr.steps...))
 }
@@ -132,7 +153,7 @@ func (tr *nodeTransition) group(n *node, tt style.TransitionTiming) *trGroup {
 	}
 	g := tr.groups[tr.live]
 	tr.live++
-	g.timing, g.props, g.layout = tt, style.PropSet{}, false
+	g.timing, g.props, g.layout, g.landed = tt, style.PropSet{}, false, false
 	return g
 }
 
@@ -150,9 +171,12 @@ func newTrGroup(n *node) *trGroup {
 
 // applyTransition writes g's longhands at eased progress e into the
 // cache and invalidates the node when any of them moved since the
-// frame before.
+// frame before; the last group to land ends the transitions.
 func (n *node) applyTransition(g *trGroup, e float64) {
 	tr := n.tr
+	if g.landed && !slices.ContainsFunc(tr.groups[:tr.live], func(o *trGroup) bool { return !o.landed }) {
+		tr.cancel = nil
+	}
 	moved := false
 	g.props.Each(func(p style.Prop) {
 		style.Interpolate(n.cs, &tr.from, &tr.to, p, e)
@@ -164,6 +188,7 @@ func (n *node) applyTransition(g *trGroup, e float64) {
 	switch {
 	case !moved:
 	case g.layout:
+		noteSizeStep((*cssSizeMover)(n))
 		n.InvalidateLayout()
 	default:
 		n.repaint()
@@ -195,8 +220,10 @@ func (g *trGroup) step() anim.Step {
 }
 
 // eased maps the tween's raw progress, which starts past the skipped
-// part, through the timing function over the whole duration.
+// part, through the timing function over the whole duration, and
+// records whether the tween landed.
 func (g *trGroup) eased(raw float64) float64 {
+	g.landed = raw >= 1
 	dur := g.duration()
 	if dur <= 0 {
 		return 1

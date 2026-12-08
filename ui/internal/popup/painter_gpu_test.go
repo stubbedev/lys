@@ -24,7 +24,7 @@ type gpuFrames struct {
 	failed     bool
 }
 
-func (g *gpuFrames) NewBuffer(*wlsession.Session, int, int, int) (*buffer.Buffer, error) {
+func (g *gpuFrames) NewBuffer(*wlsession.Session, buffer.Extent, int) (*buffer.Buffer, error) {
 	return nil, errors.New("not used")
 }
 

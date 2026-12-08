@@ -154,10 +154,10 @@ func (g *popoverGrip) dragging() uint32 {
 // last drag held.
 func (g *popoverGrip) align(rect render.Rect, size widget.Size) render.Rect {
 	out := render.Rect{X: rect.X, Y: rect.Y, W: size.W, H: size.H}
-	if g != nil && g.endX {
+	if g.endX {
 		out.X = rect.X + rect.W - size.W
 	}
-	if g != nil && g.endY {
+	if g.endY {
 		out.Y = rect.Y + rect.H - size.H
 	}
 	return out
@@ -262,7 +262,7 @@ func (g *popoverGrip) DragMove(p widget.Point) {
 	if l, ok := g.op.keyRoot.content.(interface{ InvalidateLayout() }); ok {
 		l.InvalidateLayout()
 	}
-	g.op.fitContent(g.outputs())
+	g.op.fitContent(g.outputs(), widget.SizeTransitioning(g.op.keyRoot.content))
 	g.op.pop.MarkFrame()
 }
 
@@ -278,7 +278,7 @@ func (g *popoverGrip) PressEnd() {
 	}
 	g.op.popover.Root().resizing = false
 	g.op.pop.CatchAll(false)
-	g.op.fitContent(g.outputs())
+	g.op.fitContent(g.outputs(), widget.SizeTransitioning(g.op.keyRoot.content))
 	g.op.pop.MarkFrame()
 	if g.resize.Resized != nil {
 		g.resize.Resized(g.op.contentSize(g.outputs()))

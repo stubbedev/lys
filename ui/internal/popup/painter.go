@@ -5,6 +5,7 @@ package popup
 
 import (
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"time"
 
@@ -33,7 +34,7 @@ import (
 // false, after which Failed holds and the popup draws on the CPU; an
 // error ends the popup.
 type Renderer interface {
-	NewBuffer(sess *wlsession.Session, bufW, bufH, scale int) (*buffer.Buffer, error)
+	NewBuffer(sess *wlsession.Session, ext buffer.Extent, scale int) (*buffer.Buffer, error)
 	Frame(b *buffer.Buffer, num int, carry []gpu.Carry, paint func(cv *render.Canvas)) (buffer.FrameOutcome, error)
 	Failed() bool
 }
@@ -58,8 +59,15 @@ type Painter struct {
 	visual  widget.Widget // the morph wrapper around the content, plate included
 	// w, h is the size the pool's buffers have, so a resize retires
 	// them.
-	w, h    int
-	warmErr error
+	w, h int
+	// sc shows a corner of the buffers; nil without a viewport.
+	sc cropper
+	// streaming is the owner's word that the popup's size moves from
+	// frame to frame (SetStreaming); cropping is set while the pool may
+	// hold buffers it allocated rounded up (buffer.Bucketed), which its
+	// end replaces with exact ones.
+	streaming, cropping bool
+	warmErr             error
 	// damage is what the visual owes the next frame.
 	damage repaint.Region
 
@@ -121,6 +129,9 @@ func (p *Popup) NewPainter(sess *wlsession.Session, gpu Renderer, frac120 uint32
 
 		contentFade: 1,
 	}
+	if p.sc != nil {
+		pc.sc = p.sc
+	}
 	pc.pool = buffer.New(pc.create, buffer.SurfaceBuffers)
 	pc.pacing.Follow(sess, pc.surf)
 	reveal, visual := p.fx.Visual()
@@ -138,14 +149,73 @@ func (p *Popup) NewPainter(sess *wlsession.Session, gpu Renderer, frac120 uint32
 }
 
 // create allocates a buffer at the popup's current size: a GPU target
-// while the popup draws on the GPU, shared memory otherwise.
+// while the popup draws on the GPU, in storage rounded up to buckets
+// while its size streams (bucketing), shared memory otherwise.
 func (pc *Painter) create() (*buffer.Buffer, error) {
-	w, h := pc.p.Size()
-	dw, dh, s := scale.DeviceSize(w, pc.frac120), scale.DeviceSize(h, pc.frac120), scale.IntegerScale(pc.frac120)
-	if pc.gpu != nil {
-		return pc.gpu.NewBuffer(pc.sess, dw, dh, s)
+	s := scale.IntegerScale(pc.frac120)
+	if pc.gpu == nil {
+		c := pc.content()
+		return buffer.NewFile(pc.sess.Shm(), c.W, c.H, s)
 	}
-	return buffer.NewFile(pc.sess.Shm(), dw, dh, s)
+	if pc.bucketing() {
+		return pc.gpu.NewBuffer(pc.sess, buffer.Bucketed(pc.content()), s)
+	}
+	return pc.gpu.NewBuffer(pc.sess, buffer.Exact(pc.content()), s)
+}
+
+// content is the popup's size in device pixels: what its buffers show.
+func (pc *Painter) content() buffer.Size {
+	w, h := pc.p.Size()
+	return buffer.Size{W: scale.DeviceSize(w, pc.frac120), H: scale.DeviceSize(h, pc.frac120)}
+}
+
+// SetStreaming tells the painter the popup's size moves from frame to
+// frame, as a size transition in its content moves it: on the GPU,
+// with a surface that shows a corner of its buffers, the buffers it
+// allocates then are rounded up to buckets, and a size their storage
+// holds reuses them in place (buffer.Pool.Reshape).
+func (pc *Painter) SetStreaming(on bool) { pc.streaming = on }
+
+// cropper is the surface's wp_viewport source half (scale.Controller).
+type cropper interface {
+	Crops() bool
+	Crop(w, h int) error
+}
+
+func (pc *Painter) bucketing() bool {
+	return pc.streaming && pc.gpu != nil && pc.sc != nil && pc.sc.Crops()
+}
+
+// followSize readies the pool for the popup's size: buffers whose
+// storage holds it take it in place while its size streams, else the
+// old ones retire as they come back. A new size owes the whole surface.
+func (pc *Painter) followSize() {
+	w, h := pc.p.Size()
+	bucketing := pc.bucketing()
+	if w == pc.w && h == pc.h && bucketing == pc.cropping {
+		return
+	}
+	if bucketing != pc.cropping || !bucketing || !pc.pool.Reshape(pc.content()) {
+		pc.pool.Resize(pc.create, buffer.DropContent)
+	}
+	pc.w, pc.h, pc.cropping = w, h, bucketing
+	pc.damage.Full(render.Rect{W: w, H: h})
+}
+
+// crop shows the content's corner of a bucketed buffer, the whole of
+// an exact one. p.mu is held.
+func (pc *Painter) crop(b *buffer.Buffer) error {
+	if pc.sc == nil || !pc.sc.Crops() {
+		return nil
+	}
+	w, h := 0, 0
+	if b.Cropped() {
+		w, h = b.Width, b.Height
+	}
+	if err := pc.sc.Crop(w, h); err != nil {
+		return fmt.Errorf("popup: show the %dx%d corner of the buffer: %w", b.Width, b.Height, err)
+	}
+	return nil
 }
 
 // dropGPU turns the popup to the CPU after a GPU frame failed: the pool
@@ -227,13 +297,7 @@ func (pc *Painter) Pass(now time.Time) (bool, error) {
 	if pc.gpu != nil && pc.gpu.Failed() {
 		pc.dropGPU()
 	}
-	if w, h := pc.p.Size(); w != pc.w || h != pc.h {
-		// The popup was re-placed at a new size: buffers of the old one
-		// retire as they come back.
-		pc.pool.Resize(pc.create, buffer.DropContent)
-		pc.w, pc.h = w, h
-		pc.damage.Full(render.Rect{W: w, H: h})
-	}
+	pc.followSize()
 	pc.p.enterIfDue()
 	committed, live, err := pc.frame()
 	if !committed || err != nil {
@@ -260,7 +324,7 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 	}
 	w, h := p.Size()
 	_ = p.sc.Apply(pc.frac120, w, h)
-	widget.ArrangeOwn(pc.visual, render.Rect{W: w, H: h})
+	pc.arrange(w, h)
 	pc.syncSurface()
 	bounds := render.Rect{W: w, H: h}
 	pc.collect(bounds)
@@ -302,6 +366,9 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 	}
 
 	if err := pc.surf.Attach(b.WL, 0, 0); err != nil {
+		return false, false, err
+	}
+	if err := pc.crop(b); err != nil {
 		return false, false, err
 	}
 	if err := pc.sync.Points(pc.sess.SyncobjManager(), pc.surf, b); err != nil {
@@ -349,6 +416,13 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 		debug.Log("frame", "popup %d committed %dx%d: %d region(s), %d px in %v", pc.surf.Id(), b.Width, b.Height, len(regions), painted, time.Since(start))
 	}
 	return true, true, nil
+}
+
+// arrange lays the visual out over a w by h surface and limits the
+// surface's input to the content as it shows. p.mu is held.
+func (pc *Painter) arrange(w, h int) {
+	widget.ArrangeOwn(pc.visual, render.Rect{W: w, H: h})
+	pc.p.sealInput(pc.p.anim.morph.ShownContent(), w, h)
 }
 
 func (pc *Painter) presented(b *buffer.Buffer, changed *buffer.Region, outcome buffer.FrameOutcome) error {

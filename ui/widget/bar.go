@@ -636,7 +636,7 @@ func (b *Bar) BackdropRegion() []render.Rect {
 	if !r.shows() {
 		return nil
 	}
-	m, _, _ := r.transform(r.bounds, r.progress)
+	m, _, _ := r.transform(r.bounds)
 	shown := m.MapBounds(ShownRect(b)).Intersect(r.bounds)
 	if shown.Empty() {
 		return nil

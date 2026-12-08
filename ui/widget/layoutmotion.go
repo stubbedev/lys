@@ -54,6 +54,10 @@ type layoutMotionState struct {
 	// widget along where it stands in its parent, and only a move
 	// within the parent springs.
 	target, cur render.Rect
+	// following is the motion tracking a size transition inside the
+	// widget: the rect follows it frame by frame rather than spring
+	// after it.
+	following bool
 }
 
 // motionOrigin is the point n's parent lays it out from: the parent's
@@ -106,7 +110,10 @@ func (n *node) effLayoutMotion(w Widget) LayoutMotion {
 // whether it is mid-flight: a new laid-out rect retargets the spring
 // from where the widget is shown, a first paint inside an already
 // shown parent starts from no height, and a widget without a motion
-// drops any it had.
+// drops any it had. A rect moved by a size transition inside the widget
+// (SizeTransitioning), through to the step it lands on, is taken at
+// once: the transition is the motion, and a spring retargeted at each
+// of its steps would trail it and land long after it.
 func (n *node) moving(w Widget) bool {
 	walk := damageWalks.Load()
 	inserted := n.shownWalk == 0 && n.parentShownBefore(walk)
@@ -127,7 +134,8 @@ func (n *node) moving(w Widget) bool {
 		}
 		n.setMotion(&layoutMotionState{target: start, cur: start})
 		mo := n.motion()
-		mo.spring = anim.NewSpring(n, motionSpring(m), rectComps(start), func(pos []float64) {
+		comps := rectComps(start)
+		mo.spring = anim.NewSpring(n, motionSpring(m), comps[:], func(pos []float64) {
 			next := compsRect(pos)
 			n.InvalidateRect(n.toOrigin(mo.cur.Union(next)))
 			shapeGen.Add(1)
@@ -138,8 +146,15 @@ func (n *node) moving(w Widget) bool {
 	mo := n.motion()
 	if b != mo.target {
 		mo.target = b
-		mo.spring.SetParams(motionSpring(m))
-		mo.spring.SetTarget(rectComps(b)...)
+		comps := rectComps(b)
+		following := SizeTransitioning(w)
+		if following || mo.following {
+			mo.spring.Snap(comps[:]...)
+		} else {
+			mo.spring.SetParams(motionSpring(m))
+			mo.spring.SetTarget(comps[:]...)
+		}
+		mo.following = following
 	}
 	return mo.cur != b
 }
@@ -179,11 +194,12 @@ func (n *node) paintMoving(cv *render.Canvas, w Widget) {
 }
 
 // ShownRect is the rect w is shown at: its laid-out bounds, or
-// mid-motion the rect its layout motion paints it at. A surface's
-// backing (a popup's plate and shadow) follows it, so the visible box
-// springs with the content.
+// mid-motion the rect its layout motion paints it at, which a motion
+// following a size transition takes at once. A surface's backing (a
+// popup's plate and shadow) follows it, so the visible box springs with
+// the content.
 func ShownRect(w Widget) render.Rect {
-	if n := nodeOf(w); n != nil && n.motion() != nil {
+	if n := nodeOf(w); n != nil && n.motion() != nil && !n.follows() {
 		return n.toOrigin(n.motion().cur)
 	}
 	if b, ok := w.(Boundser); ok {
@@ -192,14 +208,19 @@ func ShownRect(w Widget) render.Rect {
 	return render.Rect{}
 }
 
+// follows reports a layout motion following a size transition, whose
+// rect is the layout's.
+func (n *node) follows() bool { mo := n.motion(); return mo != nil && mo.following }
+
 // LayoutShownSize is the size w is shown at and whether it animates
 // its layout: mid-motion the size its spring paints it at, else its
 // laid-out size. A surface sized from its content (a popover
 // shrinking) keeps its size until that is the content's new size, so
-// the content springs down inside it before the surface follows.
+// the content springs down inside it before the surface follows. A
+// motion following a size transition animates nothing of its own.
 func LayoutShownSize(w Widget) (Size, bool) {
 	n := nodeOf(w)
-	if n == nil || n.effLayoutMotion(w) == LayoutMotionNone {
+	if n == nil || n.effLayoutMotion(w) == LayoutMotionNone || n.follows() {
 		return Size{}, false
 	}
 	r := ShownRect(w)
@@ -207,8 +228,8 @@ func LayoutShownSize(w Widget) (Size, bool) {
 }
 
 // rectComps and compsRect convert a rect to and from spring components.
-func rectComps(r render.Rect) []float64 {
-	return []float64{float64(r.X), float64(r.Y), float64(r.W), float64(r.H)}
+func rectComps(r render.Rect) [4]float64 {
+	return [4]float64{float64(r.X), float64(r.Y), float64(r.W), float64(r.H)}
 }
 
 func compsRect(c []float64) render.Rect {

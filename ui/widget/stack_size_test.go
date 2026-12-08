@@ -148,3 +148,44 @@ func TestAStackSizedToItsPageMeasuresAHiddenPageAhead(t *testing.T) {
 		t.Errorf("the hidden page's change sized the stack to %d px across, want the narrow page's 100", got)
 	}
 }
+
+// A switch that cuts an interpolating one short tweens from the size
+// the stack had then, never from the full size of the page it left,
+// and moves only toward the new page.
+func TestAStackSwitchCutShortTweensFromItsInBetweenSize(t *testing.T) {
+	c := pinAnimClock(t)
+	s := sizedStack()
+	c.host(t, s)
+	s.SetHomogeneous(false)
+	s.SetInterpolateSize(true)
+	s.SetTransition(StackCrossfade, 200*time.Millisecond)
+	relayoutStack(s)
+	s.Show("tall")
+	c.step()
+	c.step()
+	mid := relayoutStack(s)
+	if mid <= 50 || mid >= 150 {
+		t.Fatalf("mid-switch = %d, want between the pages", mid)
+	}
+	s.Show("short")
+	last := relayoutStack(s)
+	if last != mid {
+		t.Errorf("the cut-short switch jumped from %d to %d", mid, last)
+	}
+	for c.step() {
+		h := relayoutStack(s)
+		if h > last || h < 50 {
+			t.Fatalf("on the way back the stack went %d -> %d, want it shrinking toward 50", last, h)
+		}
+		last = h
+	}
+	if last != 50 {
+		t.Errorf("the switch landed at %d, want the short page's 50", last)
+	}
+}
+
+func relayoutStack(s *Stack) int {
+	h := measureH(s)
+	s.Arrange(render.Rect{W: 100, H: h})
+	return h
+}

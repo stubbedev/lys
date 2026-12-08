@@ -55,6 +55,7 @@ func TestATransformKeepsTheChildsPaintOutsideItsBounds(t *testing.T) {
 	r.SetTransition(RevealZoom)
 	SizeWithin(r, Size{W: 80, H: 60})
 	r.Arrange(render.Rect{X: 20, Y: 20, W: 40, H: 20})
+	r.motion = 0.5
 	r.setProgress(0.5)
 	if got := lit(paintReveal(r), render.Rect{X: 27, Y: 28, W: 2, H: 4}); got == 0 {
 		t.Fatal("mid-zoom the child painted outside its bounds was dropped")
@@ -342,8 +343,8 @@ func TestRevealerCollapsingSlideGrowsWithItsProgress(t *testing.T) {
 	r.SetRevealed(true)
 	advance(c, 50*time.Millisecond)
 	sz := relayout(r)
-	if sz.W != 40 || sz.H < 6 || sz.H > 14 {
-		t.Fatalf("mid-slide measures %v, want about half the child's 20px height", sz)
+	if sz.W != 40 || sz.H < 15 || sz.H > 19 {
+		t.Fatalf("half way through the slide it measures %v, want the eased-out slot most of the child's 20px height", sz)
 	}
 	// The child rests at the slot's start, full size, so it records
 	// once; entering from above, its bottom rides the slot's bottom in
@@ -862,7 +863,7 @@ func TestRevealerLiftLeavesEnlargingWhileItFades(t *testing.T) {
 	b := r.bounds
 	lastScale, lastAlpha := 0.0, 2.0
 	for p := 1.0; p >= 0; p -= 0.05 {
-		m, alpha, clip := r.transform(b, p)
+		m, alpha, clip := transitionTransform(RevealLift, r.edge, b, p, motionCurve(RevealLift)(p))
 		got := m.MapBounds(b)
 		scale := float64(got.W) / float64(b.W)
 		if clip || scale < lastScale || alpha > lastAlpha {
@@ -870,10 +871,10 @@ func TestRevealerLiftLeavesEnlargingWhileItFades(t *testing.T) {
 		}
 		lastScale, lastAlpha = scale, alpha
 	}
-	if m, alpha, _ := r.transform(b, 0); m.MapBounds(b) != (render.Rect{X: 18, Y: 19, W: 44, H: 22}) || alpha != 0 {
+	if m, alpha, _ := transitionTransform(RevealLift, r.edge, b, 0, 0); m.MapBounds(b) != (render.Rect{X: 18, Y: 19, W: 44, H: 22}) || alpha != 0 {
 		t.Errorf("hidden: %v at alpha %v, want LiftScale about the center, transparent", m.MapBounds(b), alpha)
 	}
-	if m, alpha, _ := r.transform(b, 1); m.MapBounds(b) != b || alpha != 1 {
+	if m, alpha, _ := transitionTransform(RevealLift, r.edge, b, 1, 1); m.MapBounds(b) != b || alpha != 1 {
 		t.Errorf("at rest: %v at alpha %v", m.MapBounds(b), alpha)
 	}
 
@@ -999,7 +1000,7 @@ func TestRevealerBlurShapeFollowsItsTransition(t *testing.T) {
 				t.Errorf("halfway out the blur shape spans %+v (%v), not where the frame draws the child", b, region)
 			}
 			if tc.tr == RevealRotate || tc.tr == RevealSwingDown {
-				m, _, _ := r.transform(r.bounds, r.progress)
+				m, _, _ := r.transform(r.bounds)
 				if covers := m.MapBounds(slot); b.Intersect(covers) != b {
 					t.Errorf("the turned blur shape %+v leaves what the child covers, %+v", b, covers)
 				}

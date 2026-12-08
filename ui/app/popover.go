@@ -433,6 +433,11 @@ type popoverKeyRoot struct {
 	contentRect render.Rect
 	// grip is a resizable popover's edge handle; nil for one that is not.
 	grip *popoverGrip
+	// side is the side of its anchor the surface opened on, as the last
+	// pass read it, and align the popover's Align: a surface larger than
+	// the content shows it where a surface of its own size would.
+	side  Gravity
+	align PopoverAlign
 }
 
 // Measure measures the content as its container would, so the
@@ -443,14 +448,49 @@ func (r *popoverKeyRoot) Measure(axis widget.Axis, forSize int) widget.Sizes {
 }
 
 // Arrange lays the content out at its measured size inside the
-// surface: the same rect while they agree, and while a shrinking
-// popover holds its larger surface (fitContent), the smaller one the
-// content springs down to, against the edges a resize holds.
+// surface: the same rect while they agree, and while the popover holds
+// a surface larger than the content (fitContent), the smaller rect
+// placed as anchorIn places it, or against the edges a resize holds.
 func (r *popoverKeyRoot) Arrange(rect render.Rect) {
 	r.bounds = rect
 	nat := widget.SizeWithinAsChild(r.content, widget.Size{W: rect.W, H: rect.H})
-	r.contentRect = r.grip.align(rect, widget.Size{W: min(rect.W, nat.W), H: min(rect.H, nat.H)})
+	size := widget.Size{W: min(rect.W, nat.W), H: min(rect.H, nat.H)}
+	if r.grip != nil {
+		r.contentRect = r.grip.align(rect, size)
+	} else {
+		r.contentRect = anchorIn(rect, size, r.side, r.align)
+	}
 	widget.ArrangeAsChild(r.content, r.contentRect)
+}
+
+// anchorIn places content of size in rect, a popover surface's content
+// area, where the compositor would place a surface of the content's own
+// size: against the anchor on the side the popover opened, and along
+// the anchor as align lines it up.
+func anchorIn(rect render.Rect, size widget.Size, side Gravity, align PopoverAlign) render.Rect {
+	along := func(span, extent int) int {
+		switch align {
+		case PopoverStart:
+			return 0
+		case PopoverEnd:
+			return span - extent
+		}
+		return (span - extent) / 2
+	}
+	out := render.Rect{X: rect.X, Y: rect.Y, W: size.W, H: size.H}
+	switch side {
+	case GravityTop:
+		out.X += along(rect.W, size.W)
+		out.Y += rect.H - size.H
+	case GravityLeft:
+		out.X += rect.W - size.W
+		out.Y += along(rect.H, size.H)
+	case GravityRight:
+		out.Y += along(rect.H, size.H)
+	default:
+		out.X += along(rect.W, size.W)
+	}
+	return out
 }
 
 func (r *popoverKeyRoot) Paint(cv *render.Canvas) { widget.PaintChild(cv, r.content) }
@@ -620,6 +660,8 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 		content:   cfg.Content,
 		maxW:      cfg.MaxWidth,
 		maxH:      cfg.MaxHeight,
+		side:      cfg.Gravity,
+		align:     cfg.Align,
 		fireAccel: func(sym xkb.Keysym, mods wlsession.Mods) bool {
 			// App-wide bindings only: the popup holds the keyboard, so
 			// there is no focused widget whose bindings could own the
@@ -880,6 +922,9 @@ type popSurface interface {
 // popPainter is the frame pipeline half (a *popup.Painter).
 type popPainter interface {
 	Collect() bool
+	// SetStreaming says whether the surface's size moves from frame to
+	// frame.
+	SetStreaming(on bool)
 	Pass(now time.Time) (bool, error)
 	Deadline() (time.Time, bool)
 	TakeFrame() (ms uint32, arrived, pending bool)
@@ -1047,8 +1092,11 @@ func (a *Application) drivePopovers(now time.Time) error {
 				a.reportPopup(err)
 			}
 		}
+		op.keyRoot.side = op.pop.Side()
+		transitioning := widget.SizeTransitioning(op.keyRoot.content)
+		op.painter.SetStreaming(transitioning)
 		if op.painter.Collect() {
-			op.fitContent(a.outputs())
+			op.fitContent(a.outputs(), transitioning)
 			op.pop.MarkFrame()
 		}
 		if !a.stalled && !op.holdsFirstFrame(now) {
@@ -1071,8 +1119,14 @@ func (a *Application) drivePopovers(now time.Time) error {
 // Growing, the surface grows at once and the content springs into it;
 // shrinking, the surface keeps its size while the content's layout
 // motion carries it down, and takes the final size, one reposition,
-// when the motion lands.
-func (op *openPopover) fitContent(outputs []*wlsession.Output) {
+// when the motion lands. While a size transition inside the content
+// runs (transitioning, widget.SizeTransitioning) its size moves every
+// frame: the
+// surface holds while it shrinks and grows in popoverGrowStep steps
+// (stepGrowth), and takes the exact size once it lands, so the
+// transition costs a configure per step, not per frame, and on the GPU
+// its steps reuse the buffers (popup.Painter.SetStreaming).
+func (op *openPopover) fitContent(outputs []*wlsession.Output, transitioning bool) {
 	if op.pop.Dismissed() {
 		return
 	}
@@ -1081,12 +1135,29 @@ func (op *openPopover) fitContent(outputs []*wlsession.Output) {
 	sw, sh := dragSlack(op.keyRoot.grip.dragging())
 	w, h := size.W+2*g+sw, size.H+2*g+sh
 	rw, rh := op.pop.RequestedSize()
-	if shown, ok := widget.LayoutShownSize(popoverCard(op.keyRoot.content)); ok && shown != size {
+	if transitioning {
+		ceil := popoverCeiling(outputs, op.keyRoot.maxW, op.keyRoot.maxH)
+		w, h = stepGrowth(rw, w, ceil.W+2*g+sw), stepGrowth(rh, h, ceil.H+2*g+sh)
+	} else if shown, ok := widget.LayoutShownSize(popoverCard(op.keyRoot.content)); ok && shown != size {
 		w, h = max(w, rw), max(h, rh)
 	}
 	if rw != w || rh != h {
 		op.pop.Resize(w, h)
 	}
+}
+
+// popoverGrowStep is how far past a transitioning content's size, in
+// logical pixels, its popover's surface grows at a time.
+const popoverGrowStep = 128
+
+// stepGrowth is one extent of a popover's surface, cur now, for content
+// wanting want while a size transition runs: cur while want fits in it,
+// else want and a popoverGrowStep more, within limit.
+func stepGrowth(cur, want, limit int) int {
+	if want <= cur {
+		return cur
+	}
+	return max(want, min(want+popoverGrowStep, limit))
 }
 
 // contentSize is the size the popover's content takes within its
