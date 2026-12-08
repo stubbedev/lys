@@ -412,7 +412,8 @@ func readBook(wb []byte) (biffBook, error) {
 
 // readSST reads the shared string table (SST, MS-XLS 2.4.265) and its
 // continuations: each string as a SpreadsheetML string item, its
-// formatting runs in the fonts they name.
+// formatting runs in the fonts they name (BIFF counting past a font 4
+// it never has).
 func readSST(r biffRecord, fonts []string) []string {
 	if len(r.data) < 8 {
 		return nil
@@ -429,13 +430,19 @@ func readSST(r biffRecord, fonts []string) []string {
 		if !ok {
 			break
 		}
+		for i := range runs {
+			if runs[i][1] >= 4 {
+				runs[i][1]--
+			}
+		}
 		out = append(out, stringItem(text, runs, fonts))
 	}
 	return out
 }
 
 // stringItem is a string as a SpreadsheetML string item: its text, or
-// its runs, each in the font its formatting run names.
+// its runs, each in the font of fonts its formatting run names (a
+// character index and an index into fonts).
 func stringItem(text string, runs [][2]int, fonts []string) string {
 	if len(runs) == 0 {
 		return `<si><t xml:space="preserve">` + xmlText(text) + "</t></si>"
@@ -460,13 +467,9 @@ func stringItem(text string, runs [][2]int, fonts []string) string {
 		if i+1 < len(runs) {
 			end = runs[i+1][0]
 		}
-		font := r[1]
-		if font >= 4 {
-			font--
-		}
 		f := ""
-		if font >= 0 && font < len(fonts) {
-			f = fonts[font]
+		if r[1] >= 0 && r[1] < len(fonts) {
+			f = fonts[r[1]]
 		}
 		cut(r[0], end, f)
 	}
@@ -556,24 +559,12 @@ func cellName(col, row int) string {
 // relationships its hyperlinks leave the workbook by.
 func worksheetPart(records []biffRecord) (string, string) {
 	le := binary.LittleEndian
-	rows := map[int][]biffCell{}
-	type rowProps struct {
-		height        int
-		hidden, sized bool
-	}
-	props := map[int]rowProps{}
-	var cols, merges, links, rels strings.Builder
-	grid := true
-	format := ""
+	g := newGridSheet(biffMaxRows, biffMaxCols)
+	var rels strings.Builder
 	defWidth, stdWidth := -1, -1
 	formula := -1
 	formulaRow := 0
-	put := func(row int, c biffCell) {
-		if row < 0 || row >= biffMaxRows || c.col < 0 || c.col >= biffMaxCols {
-			return
-		}
-		rows[row] = append(rows[row], c)
-	}
+	put := g.put
 	for _, r := range records {
 		d := r.data
 		cell := func() (int, int, int, bool) {
@@ -645,26 +636,16 @@ func worksheetPart(records []biffRecord) (string, string) {
 				continue
 			}
 			text, _ := shortString(d, true)
-			if cells := rows[formulaRow]; len(cells) > 0 && cells[len(cells)-1].col == formula {
-				cells[len(cells)-1].value = `<v xml:space="preserve">` + xmlText(text) + "</v>"
-			}
+			g.lastValue(formulaRow, formula, `<v xml:space="preserve">`+xmlText(text)+"</v>")
 			formula = -1
 		case biffRow:
 			if len(d) >= 16 {
 				flags := d[12]
-				props[int(le.Uint16(d))] = rowProps{height: int(le.Uint16(d[6:]) & 0x7FFF), hidden: flags&0x20 != 0, sized: flags&0x40 != 0}
+				g.row(int(le.Uint16(d)), gridRow{twips: int(le.Uint16(d[6:]) & 0x7FFF), hidden: flags&0x20 != 0, sized: flags&0x40 != 0})
 			}
 		case biffColInfo:
 			if len(d) >= 10 {
-				first, last := int(le.Uint16(d)), min(int(le.Uint16(d[2:])), biffMaxCols-1)
-				if first <= last {
-					cols.WriteString(`<col min="` + strconv.Itoa(first+1) + `" max="` + strconv.Itoa(last+1) + `" width="` +
-						strconv.FormatFloat(float64(float64(le.Uint16(d[4:]))/256), 'f', -1, 64) + `"`)
-					if le.Uint16(d[8:])&1 != 0 {
-						cols.WriteString(` hidden="1"`)
-					}
-					cols.WriteString("/>")
-				}
+				g.col(int(le.Uint16(d)), int(le.Uint16(d[2:])), int(le.Uint16(d[4:])), le.Uint16(d[8:])&1 != 0)
 			}
 		case biffDefColWidth:
 			if len(d) >= 2 {
@@ -676,11 +657,11 @@ func worksheetPart(records []biffRecord) (string, string) {
 			}
 		case biffDefRow:
 			if len(d) >= 4 {
-				format += ` defaultRowHeight="` + strconv.FormatFloat(float64(float64(le.Uint16(d[2:]))/20), 'f', -1, 64) + `"`
+				g.defaultRow(int(le.Uint16(d[2:])))
 			}
 		case biffWindow2:
 			if len(d) >= 2 {
-				grid = le.Uint16(d)&0x02 != 0
+				g.grid = le.Uint16(d)&0x02 != 0
 			}
 		case biffMerged:
 			if len(d) < 2 {
@@ -688,59 +669,149 @@ func worksheetPart(records []biffRecord) (string, string) {
 			}
 			for i := range min(int(le.Uint16(d)), (len(d)-2)/8) {
 				e := d[2+8*i:]
-				merges.WriteString(`<mergeCell ref="` + cellName(int(le.Uint16(e[4:])), int(le.Uint16(e))) + ":" +
-					cellName(int(le.Uint16(e[6:])), int(le.Uint16(e[2:]))) + `"/>`)
+				g.merge(int(le.Uint16(e)), int(le.Uint16(e[2:])), int(le.Uint16(e[4:])), int(le.Uint16(e[6:])))
 			}
 		case biffHLink:
 			if link, ok := readLink(slices.Concat(append([][]byte{d}, r.more...)...)); ok {
-				links.WriteString(`<hyperlink ref="` + cellName(link.col, link.row) + `"`)
+				id := ""
 				if link.url != "" {
-					id := "rId" + strconv.Itoa(strings.Count(rels.String(), "<Relationship ")+1)
+					id = "rId" + strconv.Itoa(strings.Count(rels.String(), "<Relationship ")+1)
 					rels.WriteString(`<Relationship Id="` + id + `" Type="` + relNS + `/hyperlink" Target="` + xmlAttr(link.url) + `" TargetMode="External"/>`)
-					links.WriteString(` r:id="` + id + `"`)
 				}
-				if link.location != "" {
-					links.WriteString(` location="` + xmlAttr(link.location) + `"`)
-				}
-				links.WriteString("/>")
+				g.link(link.row, link.col, id, link.location)
 			}
 		}
 	}
 	if defWidth >= 0 {
-		format += ` baseColWidth="` + strconv.Itoa(defWidth) + `"`
+		g.format += ` baseColWidth="` + strconv.Itoa(defWidth) + `"`
 	}
 	if stdWidth >= 0 {
-		format += ` defaultColWidth="` + strconv.FormatFloat(float64(float64(stdWidth)/256), 'f', -1, 64) + `"`
+		g.format += ` defaultColWidth="` + strconv.FormatFloat(float64(float64(stdWidth)/256), 'f', -1, 64) + `"`
 	}
+	part := g.part()
+	if rels.Len() == 0 {
+		return part, ""
+	}
+	return part, `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` + rels.String() + "</Relationships>"
+}
+
+// gridSheet is a worksheet read from a binary workbook, written as the
+// SpreadsheetML part the workbook reader lays out: its cells by row, its
+// rows' heights and visibility, its columns, merged ranges, hyperlinks
+// (by relationship and location), whether it shows gridlines, and its default sizes (sheetFormatPr attributes);
+// rows and columns past its bounds are left out.
+type gridSheet struct {
+	rows                map[int][]biffCell
+	props               map[int]gridRow
+	cols, merges, links strings.Builder
+	grid                bool
+	format              string
+	maxRows, maxCols    int
+}
+
+// gridRow is a row's height in twips, and whether it is hidden or of a
+// height set by hand.
+type gridRow struct {
+	twips         int
+	hidden, sized bool
+}
+
+// newGridSheet is an empty worksheet of at most rows by cols cells.
+func newGridSheet(rows, cols int) *gridSheet {
+	return &gridSheet{rows: map[int][]biffCell{}, props: map[int]gridRow{}, grid: true, maxRows: rows, maxCols: cols}
+}
+
+// put sets a cell of a row.
+func (g *gridSheet) put(row int, c biffCell) {
+	if row < 0 || row >= g.maxRows || c.col < 0 || c.col >= g.maxCols {
+		return
+	}
+	g.rows[row] = append(g.rows[row], c)
+}
+
+// lastValue sets the value of the cell last put in row, if it is in col.
+func (g *gridSheet) lastValue(row, col int, value string) {
+	if cells := g.rows[row]; len(cells) > 0 && cells[len(cells)-1].col == col {
+		cells[len(cells)-1].value = value
+	}
+}
+
+// row sets a row's properties.
+func (g *gridSheet) row(row int, p gridRow) {
+	if row >= 0 && row < g.maxRows {
+		g.props[row] = p
+	}
+}
+
+// col sets columns first to last a width in 256ths of a character, and
+// hidden.
+func (g *gridSheet) col(first, last, width int, hidden bool) {
+	last = min(last, g.maxCols-1)
+	if first < 0 || first > last {
+		return
+	}
+	g.cols.WriteString(`<col min="` + strconv.Itoa(first+1) + `" max="` + strconv.Itoa(last+1) + `" width="` +
+		strconv.FormatFloat(float64(float64(width)/256), 'f', -1, 64) + `"`)
+	if hidden {
+		g.cols.WriteString(` hidden="1"`)
+	}
+	g.cols.WriteString("/>")
+}
+
+// defaultRow sets the height in twips a row takes by default.
+func (g *gridSheet) defaultRow(twips int) {
+	g.format += ` defaultRowHeight="` + strconv.FormatFloat(float64(float64(twips)/20), 'f', -1, 64) + `"`
+}
+
+// merge merges the range of rows r0 to r1 and columns c0 to c1.
+func (g *gridSheet) merge(r0, r1, c0, c1 int) {
+	g.merges.WriteString(`<mergeCell ref="` + cellName(c0, r0) + ":" + cellName(c1, r1) + `"/>`)
+}
+
+// link links the cell at row, col out through relationship id and to
+// location, each where it is not "".
+func (g *gridSheet) link(row, col int, id, location string) {
+	g.links.WriteString(`<hyperlink ref="` + cellName(col, row) + `"`)
+	if id != "" {
+		g.links.WriteString(` r:id="` + xmlAttr(id) + `"`)
+	}
+	if location != "" {
+		g.links.WriteString(` location="` + xmlAttr(location) + `"`)
+	}
+	g.links.WriteString("/>")
+}
+
+// part is the worksheet part.
+func (g *gridSheet) part() string {
 	var b strings.Builder
-	b.WriteString(`<worksheet xmlns:r="` + relNS + `"><sheetViews><sheetView showGridLines="` + map[bool]string{true: "1", false: "0"}[grid] + `"/></sheetViews>`)
-	b.WriteString("<sheetFormatPr" + format + "/>")
-	if cols.Len() > 0 {
-		b.WriteString("<cols>" + cols.String() + "</cols>")
+	b.WriteString(`<worksheet xmlns:r="` + relNS + `"><sheetViews><sheetView showGridLines="` + map[bool]string{true: "1", false: "0"}[g.grid] + `"/></sheetViews>`)
+	b.WriteString("<sheetFormatPr" + g.format + "/>")
+	if g.cols.Len() > 0 {
+		b.WriteString("<cols>" + g.cols.String() + "</cols>")
 	}
 	b.WriteString("<sheetData>")
-	at := make([]int, 0, len(rows)+len(props))
-	for row := range rows {
+	at := make([]int, 0, len(g.rows)+len(g.props))
+	for row := range g.rows {
 		at = append(at, row)
 	}
-	for row, p := range props {
-		if _, ok := rows[row]; !ok && (p.hidden || p.sized) {
+	for row, p := range g.props {
+		if _, ok := g.rows[row]; !ok && (p.hidden || p.sized) {
 			at = append(at, row)
 		}
 	}
 	slices.Sort(at)
 	for _, row := range at {
 		b.WriteString(`<row r="` + strconv.Itoa(row+1) + `"`)
-		if p, ok := props[row]; ok {
+		if p, ok := g.props[row]; ok {
 			if p.sized || p.hidden {
-				b.WriteString(` ht="` + strconv.FormatFloat(float64(float64(p.height)/20), 'f', -1, 64) + `" customHeight="1"`)
+				b.WriteString(` ht="` + strconv.FormatFloat(float64(float64(p.twips)/20), 'f', -1, 64) + `" customHeight="1"`)
 			}
 			if p.hidden {
 				b.WriteString(` hidden="1"`)
 			}
 		}
 		b.WriteString(">")
-		cells := rows[row]
+		cells := g.rows[row]
 		slices.SortStableFunc(cells, func(x, y biffCell) int { return x.col - y.col })
 		for _, c := range cells {
 			b.WriteString(`<c r="` + cellName(c.col, row) + `" s="` + strconv.Itoa(c.xf) + `"`)
@@ -752,17 +823,14 @@ func worksheetPart(records []biffRecord) (string, string) {
 		b.WriteString("</row>")
 	}
 	b.WriteString("</sheetData>")
-	if merges.Len() > 0 {
-		b.WriteString("<mergeCells>" + merges.String() + "</mergeCells>")
+	if g.merges.Len() > 0 {
+		b.WriteString("<mergeCells>" + g.merges.String() + "</mergeCells>")
 	}
-	if links.Len() > 0 {
-		b.WriteString("<hyperlinks>" + links.String() + "</hyperlinks>")
+	if g.links.Len() > 0 {
+		b.WriteString("<hyperlinks>" + g.links.String() + "</hyperlinks>")
 	}
 	b.WriteString("</worksheet>")
-	if rels.Len() == 0 {
-		return b.String(), ""
-	}
-	return b.String(), `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` + rels.String() + "</Relationships>"
+	return b.String()
 }
 
 // boolErr is a cell of a logical value or an error code.

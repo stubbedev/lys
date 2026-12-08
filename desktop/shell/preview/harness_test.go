@@ -33,11 +33,19 @@ func testDB(t *testing.T) *mime.Database {
 			"50:application/x-xz-compressed-tar:*.tar.xz\n50:application/x-lzma-compressed-tar:*.tar.lzma\n50:application/x-zstd-compressed-tar:*.tar.zst\n" +
 			"50:application/x-7z-compressed:*.7z\n50:application/x-xz:*.xz\n50:application/epub+zip:*.epub\n50:font/ttf:*.ttf\n50:font/woff:*.woff\n50:font/woff2:*.woff2\n" +
 			"50:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:*.xlsx\n50:application/gzip:*.gz\n" +
-			"50:application/vnd.openxmlformats-officedocument.presentationml.presentation:*.pptx\n50:application/msword:*.doc\n50:application/vnd.ms-excel:*.xls\n50:application/vnd.ms-powerpoint:*.ppt\n50:image/emf:*.emf\n50:image/wmf:*.wmf\n",
+			"50:application/vnd.openxmlformats-officedocument.presentationml.presentation:*.pptx\n50:application/msword:*.doc\n50:application/vnd.ms-excel:*.xls\n50:application/vnd.ms-powerpoint:*.ppt\n50:application/vnd.ms-word.document.macroEnabled.12:*.docm\n" +
+			"50:application/vnd.openxmlformats-officedocument.wordprocessingml.document:*.docx\n50:application/vnd.openxmlformats-officedocument.wordprocessingml.template:*.dotx\n" +
+			"50:application/vnd.ms-excel.sheet.macroEnabled.12:*.xlsm\n50:application/vnd.openxmlformats-officedocument.spreadsheetml.template:*.xltx\n" +
+			"50:application/vnd.ms-excel.sheet.binary.macroEnabled.12:*.xlsb\n50:application/vnd.ms-powerpoint.presentation.macroEnabled.12:*.pptm\n" +
+			"50:application/vnd.openxmlformats-officedocument.presentationml.slideshow:*.ppsx\n50:application/vnd.openxmlformats-officedocument.presentationml.template:*.potx\n50:image/emf:*.emf\n50:image/wmf:*.wmf\n",
 		"subclasses": "text/x-go text/plain\ntext/markdown text/plain\ntext/csv text/plain\ntext/tab-separated-values text/plain\napplication/json text/plain\n" +
 			"application/x-desktop text/plain\nimage/svg+xml application/xml\napplication/xml text/plain\napplication/epub+zip application/zip\n" +
 			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet application/zip\n" +
-			"application/vnd.openxmlformats-officedocument.presentationml.presentation application/zip\n",
+			"application/vnd.openxmlformats-officedocument.presentationml.presentation application/zip\n" +
+			"application/vnd.ms-word.document.macroEnabled.12 application/vnd.openxmlformats-officedocument.wordprocessingml.document\n" +
+			"application/vnd.ms-excel.sheet.macroEnabled.12 application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\n" +
+			"application/vnd.ms-excel.sheet.binary.macroEnabled.12 application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\n" +
+			"application/vnd.ms-powerpoint.presentation.macroEnabled.12 application/vnd.openxmlformats-officedocument.presentationml.presentation\n",
 		"image/png.xml": `<?xml version="1.0"?><mime-type xmlns="http://www.freedesktop.org/standards/shared-mime-info" type="image/png"><comment>PNG image</comment></mime-type>`,
 	}
 	for name, body := range files {

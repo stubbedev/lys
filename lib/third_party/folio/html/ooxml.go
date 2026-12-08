@@ -333,6 +333,8 @@ func openZip(r io.ReaderAt, size int64) (*Document, error) {
 		return openPPTX(o)
 	case o.has("xl/workbook.xml"):
 		return openXLSX(o)
+	case o.has("xl/workbook.bin"):
+		return openXLSB(o)
 	}
 	if !o.has("META-INF/container.xml") {
 		for _, f := range z.File {

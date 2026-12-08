@@ -2494,6 +2494,7 @@
       "lib/testhome",
       "lib/third_party/folio/html/ppttest",
       "lib/third_party/folio/html/wordtest",
+      "lib/third_party/folio/html/xlsbtest",
       "lib/third_party/folio/html/xlstest",
       "lib/waittest",
       "ui/anim"
@@ -6234,6 +6235,7 @@
       "lib/metafile/metafiletest",
       "lib/third_party/folio/html/ppttest",
       "lib/third_party/folio/html/wordtest",
+      "lib/third_party/folio/html/xlsbtest",
       "lib/third_party/folio/html/xlstest"
     ],
     "testExternal": [
@@ -6270,6 +6272,19 @@
       "compress/zlib",
       "encoding/binary",
       "strings",
+      "unicode/utf16"
+    ]
+  },
+  "lib/third_party/folio/html/xlsbtest": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "archive/zip",
+      "bytes",
+      "encoding/binary",
+      "math",
+      "strconv",
       "unicode/utf16"
     ]
   },

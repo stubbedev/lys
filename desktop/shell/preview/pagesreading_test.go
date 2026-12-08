@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/ppttest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/wordtest"
+	"github.com/stubbedev/lys/lib/third_party/folio/html/xlsbtest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/xlstest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
@@ -400,6 +401,66 @@ func TestAPowerPointBinaryPresentationShowsItsSlides(t *testing.T) {
 	}
 	if found := first.text.Find("Quarterly Review"); len(found) != 1 {
 		t.Errorf("the first slide's text finds %d of its title, want one", len(found))
+	}
+}
+
+// A page that runs past the viewport only at the width it takes
+// without the scrollbar's gutter (the letter's, 600 by 900, at the
+// report size) settles at one width, rather than growing and shrinking
+// with the gutter frame after frame.
+func TestAPageTooTallOnlyWithoutTheGutterSettles(t *testing.T) {
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "letter.docx"), dochelpertest.Letter(t)))
+	p := f.v.pages
+	width := p.column.Bounds().W
+	for range 3 {
+		if st := f.d.Frame(t); st.Painted != 0 {
+			t.Fatalf("the settled page painted %d device pixels again", st.Painted)
+		}
+		if w := p.column.Bounds().W; w != width {
+			t.Fatalf("the settled page went from %d wide to %d", width, w)
+		}
+	}
+}
+
+// The macro-enabled, template and slideshow variants of Word, Excel and
+// PowerPoint's formats, and Excel's binary workbook, show as their base
+// types do: a document as pages, a workbook as sheets, a presentation as
+// slides, each with its text read.
+func TestOfficeVariantsShowAsTheirBaseTypes(t *testing.T) {
+	letter, book, deck := dochelpertest.Letter(t), dochelpertest.LinkedWorkbook(t), dochelpertest.Deck(t, 2)
+	for _, c := range []struct {
+		name   string
+		data   []byte
+		layout dochelper.Layout
+		text   string
+	}{
+		{"letter.docx", letter, dochelper.Paged, "A letter"},
+		{"letter.docm", letter, dochelper.Paged, "A letter"},
+		{"letter.dotx", letter, dochelper.Paged, "A letter"},
+		{"book.xlsm", book, dochelper.Sheets, "Plain text"},
+		{"book.xltx", book, dochelper.Sheets, "Plain text"},
+		{"ledger.xlsb", xlsbtest.Sample(), dochelper.Sheets, "cached"},
+		{"deck.pptm", deck, dochelper.Slides, ""},
+		{"deck.ppsx", deck, dochelper.Slides, ""},
+		{"deck.potx", deck, dochelper.Slides, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), c.name), c.data))
+			p := f.v.pages
+			if p.Pages() == 0 || p.doc.info.Layout != c.layout {
+				t.Fatalf("%s lays out %d pages as %d, want %d", c.name, p.Pages(), p.doc.info.Layout, c.layout)
+			}
+			if c.text == "" {
+				return
+			}
+			first, ok := p.read[0]
+			if !ok {
+				t.Fatalf("%s drew without its text", c.name)
+			}
+			if found := first.text.Find(c.text); len(found) != 1 {
+				t.Errorf("%s's text finds %d of %q, want one", c.name, len(found), c.text)
+			}
+		})
 	}
 }
 

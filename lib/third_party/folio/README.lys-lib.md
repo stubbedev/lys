@@ -592,3 +592,13 @@ sizes, bold, italic, underline, colours. The document is `KindPPT`,
 its title from its summary information; an encrypted presentation is
 unsupported. The slides' stylesheet is shared with .pptx
 (`slidesSheet`).
+
+### Excel binary workbooks
+
+`html/xlsb.go`, `html/xls.go`, `html/ooxml.go`: a zip holding
+`xl/workbook.bin` is an Excel binary workbook (`openXLSB`, `KindXLSB`):
+its BIFF12 workbook, styles, shared strings and worksheets are made the
+SpreadsheetML parts the .xlsx reader lays out, held in memory over the
+archive under the binary parts' own names, its themes, drawings,
+pictures, core properties and relationships read as they are. The .xls
+and .xlsb readers write their worksheets through one `gridSheet`.

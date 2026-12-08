@@ -209,14 +209,14 @@ func (p *pages) near() (first, last int) {
 }
 
 // refresh lays the pages out again at the width the scroll's viewport
-// gives them when its gutter changed, lets go of the pages far from the
+// gives them when its gutter came, or went where they fit without it, lets go of the pages far from the
 // viewport (what was read off them too, but for the selection's and the
 // search's) and draws the first near one not drawn yet.
 func (p *pages) refresh() {
 	if len(p.slots) == 0 || p.scroll.Bounds().H == 0 {
 		return
 	}
-	if kept := max(0, p.scroll.Bounds().W-p.column.Bounds().W); kept != p.kept {
+	if kept := max(0, p.scroll.Bounds().W-p.column.Bounds().W); kept > p.kept || kept < p.kept && !p.overflows(max(1, p.outer-kept)) {
 		p.kept = kept
 		p.fit(p.box)
 	}
@@ -332,9 +332,22 @@ func readPageLinks(client *dochelper.Client, page int, out bool) []dochelper.Lin
 }
 
 // height is the height in logical pixels page shows at, its slot's.
-func (p *pages) height(page int) int {
-	size := p.doc.info.Sizes[page]
-	return max(1, int(math.Round(float64(float64(p.width)*size.H)/size.W)))
+func (p *pages) height(page int) int { return pageHeight(p.doc.info.Sizes[page], p.width) }
+
+// pageHeight is the height of a page of size laid out width wide.
+func pageHeight(size dochelper.Size, width int) int {
+	return max(1, int(math.Round(float64(float64(width)*size.H)/size.W)))
+}
+
+// overflows reports pages laid out width wide running past the scroll's
+// viewport: widened to it as a gutter goes, they would bring the gutter
+// back, so they keep the width it left them.
+func (p *pages) overflows(width int) bool {
+	total := (len(p.slots) - 1) * pageGapPx
+	for _, size := range p.doc.info.Sizes {
+		total += pageHeight(size, width)
+	}
+	return total > p.scroll.AxisRange(widget.Column).Page
 }
 
 // top is how far below the column's top page starts, in logical

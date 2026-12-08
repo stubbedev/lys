@@ -99,6 +99,30 @@ func LinkedWorkbook(t *testing.T) []byte {
 	return b.Bytes()
 }
 
+// Letter is a DOCX document of one paragraph, "A letter".
+func Letter(t *testing.T) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	w := zip.NewWriter(&b)
+	for _, p := range []struct{ name, body string }{
+		{"[Content_Types].xml", `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`},
+		{"word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>` +
+			`<w:p><w:r><w:t>A letter</w:t></w:r></w:p></w:body></w:document>`},
+	} {
+		f, err := w.Create(p.name)
+		if err == nil {
+			_, err = f.Write([]byte(p.body))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
 // Deck is a PPTX presentation of slides 4:3 slides, the n'th filled
 // with the n'th of a few clear colours: the presentation Quick Look's
 // slide strip tests open.
