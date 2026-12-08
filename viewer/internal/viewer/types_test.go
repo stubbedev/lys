@@ -40,7 +40,7 @@ func TestTheViewerClaimsEveryPictureTypeTheVideoOfEveryContainerAndEveryDocument
 		}
 	}
 	for _, mimeType := range types {
-		if !strings.HasPrefix(mimeType, "image/") && !strings.HasPrefix(mimeType, "video/") && !dochelper.Thumbnails(mimeType) {
+		if !strings.HasPrefix(mimeType, "image/") && !strings.HasPrefix(mimeType, "video/") && !slices.Contains(dochelper.Types(), mimeType) {
 			t.Errorf("the viewer claims %s, neither a picture, a video nor a document", mimeType)
 		}
 	}
