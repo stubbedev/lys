@@ -39,6 +39,7 @@ type rarKeys struct {
 	password string
 	keys5    map[string]rar5Key
 	keys4    map[[rar4SaltSize]byte]rar4Key
+	keysOld  map[rarOldCrypt]*rarOldKey
 }
 
 type rar5Key struct{ key, macKey, check []byte }

@@ -71,8 +71,9 @@ type rarFile struct {
 	rar4    bool
 	// crypt decrypts the file's data, nil for plain data; locked
 	// says it is encrypted and no password was given.
-	crypt  *rarCrypt
-	locked bool
+	crypt    *rarCrypt
+	oldCrypt *rarOldKey
+	locked   bool
 	// blake2 is the BLAKE2sp hash RAR 5 checks the file with in place
 	// of CRC32, nil for none.
 	blake2   []byte
@@ -241,11 +242,15 @@ func (f *rarFile) contents(packed io.Reader, dec rarStream) (*rarContents, rarSt
 			return nil, dec, err
 		}
 	}
+	if f.oldCrypt != nil {
+		packed = f.oldCrypt.reader(packed)
+	}
 	if f.method == 0 {
 		c.r = io.LimitReader(packed, int64(min(f.size, 1<<62)))
 		return c, dec, nil
 	}
-	if f.rar4 && f.version != rar4Version29 || !f.rar4 && f.version > 1 {
+	if f.rar4 && f.version != rar4Version15 && f.version != rar4Version20 && f.version != rar4Version29 ||
+		!f.rar4 && f.version > 1 {
 		return nil, dec, fmt.Errorf("%w: RAR compression version %d", ErrUnsupported, f.version)
 	}
 	if f.dict > Window {
@@ -256,6 +261,8 @@ func (f *rarFile) contents(packed io.Reader, dec rarStream) (*rarContents, rarSt
 		return nil, dec, fmt.Errorf("%w: a solid file with nothing before it", ErrCorrupt)
 	case f.solid:
 		dec.next(packed, f.size, f.version)
+	case f.rar4 && (f.version == rar4Version15 || f.version == rar4Version20):
+		dec = newRarOldDecoder(packed, f.dict, f.size, f.version)
 	case f.rar4:
 		dec = newRar29Decoder(packed, f.dict, f.size)
 	default:
@@ -314,7 +321,7 @@ func (c *rarContents) Read(p []byte) (int, error) {
 // fail is err about the file, ErrPassword for a decrypted one, whose
 // wrong password reads as garbage.
 func (c *rarContents) fail(err error) error {
-	if c.f.crypt != nil && (errors.Is(err, ErrCorrupt) || errors.Is(err, ErrUnsupported)) {
+	if (c.f.crypt != nil || c.f.oldCrypt != nil) && (errors.Is(err, ErrCorrupt) || errors.Is(err, ErrUnsupported)) {
 		err = fmt.Errorf("%w: %w", ErrPassword, err)
 	}
 	return entryError(c.f.entry.Name, err)

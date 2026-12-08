@@ -29,6 +29,7 @@ const (
 	rar4LongBlock = 0x8000
 
 	rar4MainEncrypted = 0x0080
+	rar4MainSolid     = 0x0008
 
 	rar4SplitAfter = 0x02
 	rar4Encrypted  = 0x04
@@ -42,6 +43,8 @@ const (
 	rar4EndMore = 0x0001
 
 	rar4Store     = 0x30
+	rar4Version15 = 15
+	rar4Version20 = 20
 	rar4Version29 = 29
 
 	rar4HostUnix = 3
@@ -53,7 +56,7 @@ const (
 // as rarVolume does; true when another volume follows.
 func rar4Volume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile, keys *rarKeys) (bool, error) {
 	off := int64(len(rar4Signature))
-	encrypted := false
+	encrypted, solid := false, false
 	for {
 		head, headLen, err := readRar4Header(at, off, encrypted, keys)
 		if errors.Is(err, io.EOF) {
@@ -79,12 +82,16 @@ func rar4Volume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile, keys
 				}
 				encrypted = true
 			}
+			solid = flags&rar4MainSolid != 0
 		case rar4HeadEnd:
 			return flags&rar4EndMore != 0, nil
 		case rar4HeadFile:
 			f, err := parseRar4File(head, flags, keys)
 			if err != nil {
 				return false, err
+			}
+			if f.file.version < rar4Version20 {
+				f.file.solid = (len(*files) > 0 || *open != nil) && solid
 			}
 			data = int64(f.packed) //nolint:gosec // 64 bits from two halves of 32
 			if err := addRarFile(files, open, f.file, rarSection{vol: vol, off: dataOff, n: data}, flags&rar4SplitAfter != 0); err != nil {
@@ -228,17 +235,23 @@ func parseRar4File(head []byte, flags uint16, keys *rarKeys) (rar4File, error) {
 	}
 	f.entry = e
 	if flags&rar4Encrypted != 0 && e.Kind != Dir {
-		if salt == nil {
-			return rar4File{}, entryError(name, fmt.Errorf("%w: RAR 2 encryption", ErrUnsupported))
+		var err error
+		switch {
+		case salt != nil:
+			f.crypt, err = keys.rar4(salt)
+		default:
+			method, ok := rarOldCryptMethod(f.version)
+			if !ok {
+				return rar4File{}, entryError(name, fmt.Errorf("%w: a RAR %d file encrypted without a salt", ErrUnsupported, f.version))
+			}
+			f.oldCrypt, err = keys.rarOld(method)
 		}
-		c, err := keys.rar4(salt)
 		switch {
 		case errors.Is(err, ErrEncrypted):
 			f.locked = true
 		case err != nil:
 			return rar4File{}, err
 		}
-		f.crypt = c
 	}
 	return rar4File{file: f, packed: packed}, nil
 }

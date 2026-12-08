@@ -83,12 +83,13 @@ func (h *rarHuff) decode(b *rarBits) (uint16, error) {
 }
 
 // rarBits reads bits most significant first, zeros past the end of
-// the input, counting how many were taken.
+// the input, counting how many were taken and how many bytes it read.
 type rarBits struct {
 	in   io.ByteReader
 	buf  uint64
 	n    uint
 	pos  uint64
+	read int
 	end  bool
 	over uint
 }
@@ -100,6 +101,8 @@ func (b *rarBits) fill() {
 			b.end = true
 			b.over += 8
 			c = 0
+		} else {
+			b.read++
 		}
 		b.buf |= uint64(c) << (56 - b.n)
 		b.n += 8
@@ -134,6 +137,15 @@ func (b *rarBits) take(n uint) uint32 {
 
 // overrun reports whether more bits were taken than the input held.
 func (b *rarBits) overrun() bool { return b.end && b.over > b.n }
+
+// remaining reports how many bytes of the input are read and not yet
+// taken, reading the input a buffer's worth on when it can.
+func (b *rarBits) remaining() int {
+	if b.n <= 56 {
+		b.fill()
+	}
+	return b.read - int((b.pos+7)/8) //nolint:gosec // what was read bounds it
+}
 
 func newRarBits(r io.Reader) rarBits {
 	br, ok := r.(io.ByteReader)
