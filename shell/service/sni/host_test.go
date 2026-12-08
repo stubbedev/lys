@@ -308,17 +308,17 @@ func TestHostRecoversOrphanedItems(t *testing.T) {
 	}
 }
 
-type probeCounter struct{ n atomic.Int32 }
+type readCounter struct{ n atomic.Int32 }
 
-func (p *probeCounter) Get(string, string) (dbus.Variant, *dbus.Error) {
-	p.n.Add(1)
-	return dbus.Variant{}, dbus.MakeFailedError(errors.New("not a tray item"))
+func (c *readCounter) GetAll(string) (map[string]dbus.Variant, *dbus.Error) {
+	c.n.Add(1)
+	return nil, dbus.MakeFailedError(errors.New("not a tray item"))
 }
 
 func TestHostScansForOrphanedItemsOnce(t *testing.T) {
 	bus := dbustest.Start(t)
-	probes := &probeCounter{}
-	if err := bus.Conn(t).Export(probes, "/StatusNotifierItem", dbusx.PropertiesInterface); err != nil {
+	reads := &readCounter{}
+	if err := bus.Conn(t).Export(reads, "/StatusNotifierItem", dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
 	host, err := NewHostOn(bus.Conn(t), NewStore())
@@ -327,8 +327,8 @@ func TestHostScansForOrphanedItemsOnce(t *testing.T) {
 	}
 	defer host.Close()
 	waittest.For(t, host.Synced(), "the end of the orphan scan")
-	if n := probes.n.Load(); n != 1 {
-		t.Errorf("a connection serving no item was probed %d times, want once", n)
+	if n := reads.n.Load(); n != 1 {
+		t.Errorf("a connection serving no item was read %d times, want once", n)
 	}
 }
 

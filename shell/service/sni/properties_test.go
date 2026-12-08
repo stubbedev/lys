@@ -70,6 +70,17 @@ type countedItem struct {
 	store *Store
 }
 
+func countedItemProps() *countedProps {
+	return &countedProps{reads: map[string]int{}, props: map[string]dbus.Variant{
+		"Id":         dbus.MakeVariant("counted"),
+		"Title":      dbus.MakeVariant("first title"),
+		"Status":     dbus.MakeVariant("Active"),
+		"IconName":   dbus.MakeVariant("first-icon"),
+		"IconPixmap": dbus.MakeVariant(pixmapOf(64)),
+		"ToolTip":    dbus.MakeVariant(tooltip("tip 0")),
+	}}
+}
+
 func startCountedItem(t *testing.T) *countedItem {
 	t.Helper()
 	bus := dbustest.Start(t)
@@ -81,14 +92,7 @@ func startCountedItem(t *testing.T) *countedItem {
 	t.Cleanup(func() { _ = host.Close() })
 	t.Cleanup(host.WantPixmapSize(64))
 	conn := bus.Conn(t)
-	props := &countedProps{reads: map[string]int{}, props: map[string]dbus.Variant{
-		"Id":         dbus.MakeVariant("counted"),
-		"Title":      dbus.MakeVariant("first title"),
-		"Status":     dbus.MakeVariant("Active"),
-		"IconName":   dbus.MakeVariant("first-icon"),
-		"IconPixmap": dbus.MakeVariant(pixmapOf(64)),
-		"ToolTip":    dbus.MakeVariant(tooltip("tip 0")),
-	}}
+	props := countedItemProps()
 	if err := conn.Export(props, "/StatusNotifierItem", dbusx.PropertiesInterface); err != nil {
 		t.Fatal(err)
 	}
@@ -137,6 +141,52 @@ func TestTextSignalsReadOnlyTheirProperty(t *testing.T) {
 	if items[0].ID != "counted" || len(items[0].IconPixmap) != 1 || items[0].IconName != "first-icon" {
 		t.Errorf("a text signal lost the properties it did not read: %+v", items[0])
 	}
+}
+
+// gatedProps answers like countedProps, once the test opens gate, and
+// says on asked that a read of the item reached it.
+type gatedProps struct {
+	*countedProps
+	asked chan struct{}
+	gate  chan struct{}
+}
+
+func (g gatedProps) Get(iface, name string) (dbus.Variant, *dbus.Error) {
+	g.asked <- struct{}{}
+	<-g.gate
+	return g.countedProps.Get(iface, name)
+}
+
+func (g gatedProps) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
+	g.asked <- struct{}{}
+	<-g.gate
+	return g.countedProps.GetAll(iface)
+}
+
+// An item that registers while the orphan scan reads it is read once:
+// the scan's answer is the item's snapshot, and its registration adds no
+// read to it.
+func TestARegistrationDuringTheScanReadsTheItemNoSecondTime(t *testing.T) {
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	gated := gatedProps{countedProps: countedItemProps(), asked: make(chan struct{}, 8), gate: make(chan struct{})}
+	if err := conn.Export(gated, "/StatusNotifierItem", dbusx.PropertiesInterface); err != nil {
+		t.Fatal(err)
+	}
+	store := NewStore()
+	host, err := NewHostOn(bus.Conn(t), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = host.Close() })
+	waittest.For(t, gated.asked, "the orphan scan's read of the item")
+	if err := conn.Object(WatcherName, WatcherPath).Call(WatcherIface+".RegisterStatusNotifierItem", 0, "/StatusNotifierItem").Err; err != nil {
+		t.Fatal(err)
+	}
+	close(gated.gate)
+	waitItems(t, store, func(i []Item) bool { return len(i) == 1 && i[0].ID == "counted" })
+	it := &countedItem{conn: conn, props: gated.countedProps, store: store}
+	it.requireReads(t, map[string]int{"Id": 1, "Title": 1, "Status": 1, "IconName": 1, "IconPixmap": 1, "ToolTip": 1})
 }
 
 func TestAnIconSignalRereadsTheIconAlone(t *testing.T) {

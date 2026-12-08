@@ -125,19 +125,48 @@ func changedProperties(c dbusx.ChangedProperties) properties {
 	return ps.named(c.Invalidated...)
 }
 
-func readItem(ctx context.Context, conn *dbus.Conn, bus, path string, sizes []int) (it *Item, answered dbus.Sequence, err error) {
+func readItem(ctx context.Context, conn *dbus.Conn, bus, path string, sizes []int) (*Item, dbus.Sequence, error) {
+	props, answered, err := readAll(ctx, conn, bus, path)
+	if err != nil {
+		return nil, dbus.NoSequence, err
+	}
+	return itemFrom(bus, path, props, sizes), answered, nil
+}
+
+// readServedItem reads the item at path whole, as the orphan scan reads
+// a name nothing has heard of: no more than an item answers its Id, and
+// an object that answers none serves no item at all.
+func readServedItem(ctx context.Context, conn *dbus.Conn, bus, path string, sizes []int) (*Item, dbus.Sequence, error) {
+	props, answered, err := readAll(ctx, conn, bus, path)
+	if err != nil {
+		return nil, dbus.NoSequence, err
+	}
+	if _, served := props[itemProperties[propertyID].name]; !served {
+		return nil, dbus.NoSequence, fmt.Errorf("%s at %s serves no %s", bus, path, ItemIface)
+	}
+	return itemFrom(bus, path, props, sizes), answered, nil
+}
+
+// readAll reads every property the object at path holds of the item
+// interface.
+func readAll(ctx context.Context, conn *dbus.Conn, bus, path string) (map[string]dbus.Variant, dbus.Sequence, error) {
 	call := conn.Object(bus, dbus.ObjectPath(path)).CallWithContext(ctx, dbusx.PropertiesInterface+".GetAll", 0, ItemIface)
 	var props map[string]dbus.Variant
 	if err := call.Store(&props); err != nil {
 		return nil, dbus.NoSequence, fmt.Errorf("%s.GetAll: %w", dbusx.PropertiesInterface, err)
 	}
-	it = &Item{Bus: bus, Path: path}
+	return props, call.ResponseSequence, nil
+}
+
+// itemFrom is the item props describe.
+func itemFrom(bus, path string, props map[string]dbus.Variant, sizes []int) *Item {
+	it := &Item{Bus: bus, Path: path}
 	for name, v := range props {
 		if p, ok := propertyNamed(name); ok {
 			itemProperties[p].set(it, v.Value(), sizes)
 		}
 	}
-	return it, call.ResponseSequence, nil
+	return it
 }
 
 func readProperties(ctx context.Context, conn *dbus.Conn, base Item, want properties, sizes []int) (it *Item, answered dbus.Sequence, err error) {

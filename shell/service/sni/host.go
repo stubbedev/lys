@@ -27,6 +27,8 @@ const (
 
 // Discovery cadences.
 var (
+	// probeTimeout is how long a name on the bus has to answer the
+	// orphan scan's read of it.
 	probeTimeout = 500 * time.Millisecond
 	// menuDebounce coalesces a burst of DBusMenu change signals into
 	// one refetch.
@@ -81,9 +83,11 @@ type Host struct {
 	events   chan func()
 	// tracks hands the signal loop the items to read from the goroutines
 	// that find them, and results what was read of each: items are
-	// tracked and forgotten on the signal loop alone.
-	tracks  chan string
-	results chan reading
+	// tracked and forgotten on the signal loop alone. discovers hands it
+	// the names the orphan scan has not heard of.
+	tracks    chan string
+	discovers chan discovery
+	results   chan reading
 	// reads are the reads under way, by item key, owners maps each
 	// tracked item's key to its connection's unique name, so a lost
 	// name resolves to the items it brought, and follows are the watches
@@ -145,6 +149,7 @@ func idleHost(conn *dbus.Conn, store *Store, timeout time.Duration, failed func(
 		vanished:    make(chan nameLoss),
 		events:      make(chan func()),
 		tracks:      make(chan string),
+		discovers:   make(chan discovery),
 		results:     make(chan reading),
 		reads:       make(map[string]*read),
 		owners:      make(map[string]string),
@@ -281,7 +286,9 @@ func (h *Host) run() {
 		case loss := <-h.vanished:
 			h.nameLost(loss)
 		case reg := <-h.tracks:
-			h.track(reg, everyProperty)
+			h.registered(reg)
+		case d := <-h.discovers:
+			h.discover(d)
 		case res := <-h.results:
 			h.finish(res)
 		case <-h.retrack:
@@ -375,7 +382,7 @@ func (h *Host) externalRoutes() []dbusx.Route {
 				}
 				switch name {
 				case WatcherIface + ".StatusNotifierItemRegistered":
-					h.track(reg, everyProperty)
+					h.registered(reg)
 				case WatcherIface + ".StatusNotifierItemUnregistered":
 					bus, path := ParseAddress(reg)
 					h.forget(bus, path)
@@ -525,11 +532,13 @@ func (h *Host) resync() {
 	}
 }
 
-// orphanScan probes every other unique name once for a
+// orphanScan reads every other unique name once for a
 // StatusNotifierItem and registers the ones that answer: items that
 // registered with a watcher that has since gone away (a shell restart)
 // do not re-register on their own, while items that start later
-// register with this watcher, or re-register as its name appears.
+// register with this watcher, or re-register as its name appears. The
+// scan is over once every name it listed has answered or is read
+// already.
 func (h *Host) orphanScan() {
 	var names []string
 	if err := h.conn.BusObject().CallWithContext(h.ctx, "org.freedesktop.DBus.ListNames", 0).Store(&names); err != nil {
@@ -539,32 +548,84 @@ func (h *Host) orphanScan() {
 		return
 	}
 	own := h.conn.Names()[0]
+	var scanned []chan struct{}
 	for _, name := range names {
 		if !strings.HasPrefix(name, ":") || name == own || h.watcher.registered(name) {
 			continue
 		}
-		if h.probe(name) {
-			h.watcher.register(name)
+		scanned = append(scanned, h.requestDiscovery(name))
+	}
+	for _, done := range scanned {
+		select {
+		case <-done:
+		case <-h.ctx.Done():
+			return
 		}
 	}
 }
 
-// probe reports whether name serves a StatusNotifierItem at the
-// default path (its Id reads within the probe timeout).
-func (h *Host) probe(name string) bool {
-	ctx, cancel := context.WithTimeout(h.ctx, probeTimeout)
-	defer cancel()
-	var v dbus.Variant
-	return h.conn.Object(name, "/StatusNotifierItem").CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, ItemIface, "Id").Store(&v) == nil
+// discovery is a name on the bus the orphan scan has not heard of, and
+// done closes once the host's look at it is over.
+type discovery struct {
+	name string
+	done chan struct{}
+}
+
+// requestDiscovery has the signal loop look at a name the orphan scan
+// has not heard of, from any other goroutine, and returns the channel
+// its look closes.
+func (h *Host) requestDiscovery(name string) chan struct{} {
+	d := discovery{name: name, done: make(chan struct{})}
+	select {
+	case h.discovers <- d:
+	case <-h.ctx.Done():
+		close(d.done)
+	}
+	return d.done
+}
+
+// discover reads the name at the default path for an item, into the
+// store and the watcher both when it answers: a name the host already
+// reads or tracks is no orphan, and its look is over at once, so a
+// registration racing the scan shares the read the scan started rather
+// than adding one to the item.
+func (h *Host) discover(d discovery) {
+	bus, path := ParseAddress(d.name)
+	key := bus + path
+	if r := h.reads[key]; r != nil {
+		r.done = append(r.done, d.done)
+		return
+	}
+	if _, tracked := h.owners[key]; tracked {
+		close(d.done)
+		return
+	}
+	h.start(&read{reg: d.name, want: everyProperty, timeout: probeTimeout, discovery: true, done: []chan struct{}{d.done}})
 }
 
 // read is one read of an item under way. again are the properties to
 // read once more, asked for meanwhile: what this read brings may
 // predate that.
 // lost are the names that lost their owner meanwhile.
+// discovery marks the read the orphan scan started of a name nothing
+// has heard of, which no item has to answer, and done are what waits
+// for the read to end.
 type read struct {
-	again properties
-	lost  []nameLoss
+	reg       string
+	want      properties
+	timeout   time.Duration
+	discovery bool
+	again     properties
+	lost      []nameLoss
+	done      []chan struct{}
+}
+
+// settle closes what waits for the read to end.
+func (r *read) settle() {
+	for _, done := range r.done {
+		close(done)
+	}
+	r.done = nil
 }
 
 // lostSince reports whether one of names lost its owner after the
@@ -598,33 +659,56 @@ func (h *Host) requestTrack(reg string) {
 	}
 }
 
-// track starts reading the wanted properties of one item, off the
-// signal loop, which finish hears from; an item not stored yet is read
-// whole. An item has one read under way at most: asked for again
-// meanwhile, it is read once more when that one ends, for every
-// property asked for since. The read of an
-// item whose signals nothing follows yet follows them first, so no
-// change after its answer goes unheard.
+// track starts reading the wanted properties of one item.
 func (h *Host) track(reg string, want properties) {
+	h.start(&read{reg: reg, want: want, timeout: h.timeout})
+}
+
+// registered reads an item a watcher has registered, unless the host
+// reads or tracks it already: what a read under way brings, and what
+// the signals of a tracked item keep current, is not read a second
+// time.
+func (h *Host) registered(reg string) {
 	bus, path := ParseAddress(reg)
-	if r, reading := h.reads[bus+path]; reading {
-		r.again |= want
+	key := bus + path
+	if _, reading := h.reads[key]; reading {
 		return
 	}
-	r := &read{}
-	h.reads[bus+path] = r
+	if _, tracked := h.owners[key]; tracked {
+		return
+	}
+	h.track(reg, everyProperty)
+}
+
+// start starts the read of one item, off the signal loop, which finish
+// hears from; an item not stored yet is read whole. An item has one
+// read under way at most: asked for again meanwhile, it is read once
+// more when that one ends, for every property asked for since. The
+// read of an item whose signals nothing follows yet follows them
+// first, so no change after its answer goes unheard.
+func (h *Host) start(r *read) {
+	bus, path := ParseAddress(r.reg)
+	key := bus + path
+	if under, reading := h.reads[key]; reading {
+		if !r.discovery {
+			under.again |= r.want
+		}
+		under.done = append(under.done, r.done...)
+		return
+	}
+	h.reads[key] = r
 	sizes := h.wantedPixmapSizes()
-	follow := h.follows[bus+path] == nil
-	base, known := h.store.Get(bus + path)
+	follow := h.follows[key] == nil
+	base, known := h.store.Get(key)
 	if !known {
-		base, want = Item{Bus: bus, Path: path}, everyProperty
+		base, r.want = Item{Bus: bus, Path: path}, everyProperty
 	}
 	h.work.Go(func() {
-		res := h.read(base, want, sizes, follow)
-		res.of = r
+		res := h.read(r, base, sizes, follow)
 		select {
 		case h.results <- res:
 		case <-h.ctx.Done():
+			r.settle()
 			if res.follow == nil {
 				return
 			}
@@ -635,23 +719,29 @@ func (h *Host) track(reg string, want properties) {
 	})
 }
 
-// read follows the item's signals when follow says so, and fetches the
-// wanted properties of the item over base and the owner of its bus name, which have the timeout to answer.
-func (h *Host) read(base Item, want properties, sizes []int, follow bool) reading {
+// read follows the item's signals when follow says so, and fetches what
+// the read asks for of the item over base and the owner of its bus name,
+// which have the read's timeout to answer.
+func (h *Host) read(r *read, base Item, sizes []int, follow bool) reading {
 	bus, path := base.Bus, base.Path
-	res := reading{bus: bus, path: path, owner: bus}
+	res := reading{of: r, bus: bus, path: path, owner: bus}
 	if follow {
 		if res.follow, res.err = h.followItem(bus, path); res.err != nil {
 			return res
 		}
 	}
-	ctx, cancel := h.answer()
+	ctx, cancel := context.WithTimeout(h.ctx, r.timeout)
 	defer cancel()
-	if res.item, res.answered, res.err = readProperties(ctx, h.conn, base, want, sizes); res.err == nil && !strings.HasPrefix(bus, ":") {
+	if r.discovery {
+		res.item, res.answered, res.err = readServedItem(ctx, h.conn, bus, path, sizes)
+	} else {
+		res.item, res.answered, res.err = readProperties(ctx, h.conn, base, r.want, sizes)
+	}
+	if res.err == nil && !strings.HasPrefix(bus, ":") {
 		res.owner, res.err = dbusx.NameOwner(ctx, h.conn, bus)
 	}
 	if res.err != nil {
-		res.err = fmt.Errorf("read item %s%s within %s: %w", bus, path, h.timeout, res.err)
+		res.err = fmt.Errorf("read item %s%s within %s: %w", bus, path, r.timeout, res.err)
 	}
 	return res
 }
@@ -660,12 +750,15 @@ func (h *Host) read(base Item, want properties, sizes []int, follow bool) readin
 // owner, unless the item was forgotten while it was read, or its bus
 // name or its owner left the bus after it answered: that loss is
 // handled, and nothing would forget the item again. A read that failed
-// is reported and leaves the item as it was. An item left untracked,
-// and not to be read again, is no longer followed.
+// is reported and leaves the item as it was, save for the orphan
+// scan's, which no name has to answer. An item the scan found joins the
+// watcher's list. An item left untracked, and not to be read again, is
+// no longer followed.
 func (h *Host) finish(res reading) {
 	key := res.bus + res.path
 	if h.reads[key] != res.of {
 		h.unfollow(res.follow)
+		res.of.settle()
 		return
 	}
 	delete(h.reads, key)
@@ -674,19 +767,24 @@ func (h *Host) finish(res reading) {
 	}
 	switch {
 	case res.err != nil:
-		h.failed(res.err)
+		if !res.of.discovery {
+			h.failed(res.err)
+		}
 	case !res.of.lostSince(res.answered, res.bus, res.owner):
 		h.owners[key] = res.owner
 		h.store.Put(res.item)
+		if res.of.discovery && h.watcher != nil {
+			h.watcher.found(res.of.reg)
+		}
 	}
 	if res.of.again != 0 {
 		h.track(key, res.of.again)
-		return
 	}
 	if _, tracked := h.owners[key]; !tracked {
 		h.unfollow(h.follows[key])
 		delete(h.follows, key)
 	}
+	res.of.settle()
 }
 
 // forget drops one item, the follow of its signals, and what a read of
@@ -852,6 +950,21 @@ func (w *watcher) register(service string) {
 	w.mu.Unlock()
 	w.announce("StatusNotifierItemRegistered", service)
 	w.host.requestTrack(service)
+}
+
+// found records the item the orphan scan read, announcing it: the scan
+// is a registration as much as the item's own, and the two leave one
+// entry between them.
+func (w *watcher) found(service string) {
+	bus, path := ParseAddress(service)
+	w.mu.Lock()
+	if w.knowsLocked(bus, path) {
+		w.mu.Unlock()
+		return
+	}
+	w.items = append(w.items, service)
+	w.mu.Unlock()
+	w.announce("StatusNotifierItemRegistered", service)
 }
 
 func (w *watcher) knowsLocked(bus, path string) bool {
