@@ -1064,6 +1064,47 @@ func TestValidateRefusesAJobCoveringNoOtherComponent(t *testing.T) {
 	}
 }
 
+// A component without a Go gate has no dev shell of its own, so a job of its
+// that runs in another component's names that one, and the plan builds it
+// there rather than asking for a shell the flake does not have.
+func TestAJobOfAComponentWithoutADevShellBuildsTheShellsItNames(t *testing.T) {
+	cfg := testConfig
+	cfg.Components = maps.Clone(testComponents)
+	cfg.Components["packaging"] = Component{Jobs: []Job{{
+		Name:    "licences",
+		Runners: []Runner{X86_64},
+		Run:     "nix develop .#lib -c go run ./ci/licenses -check",
+		Covers:  []string{"wm"},
+		Shells:  []string{"lib"},
+	}}}
+	if err := validate(cfg); err != nil {
+		t.Fatalf("validate refused a job running in another component's dev shell: %v", err)
+	}
+	p := plan(cfg, []string{"wm"}, everything)
+	if !slices.ContainsFunc(p.Shells, func(m Matrix) bool { return m.Run == "just build-shells lib wm" }) {
+		t.Errorf("shells %+v, want lib's built for packaging's job and wm's own", p.Shells)
+	}
+	for _, m := range p.Shells {
+		if slices.Contains(strings.Fields(m.Run), "packaging") {
+			t.Errorf("shells %+v, want no shell packaging has not", p.Shells)
+		}
+	}
+}
+
+func TestValidateRefusesAJobShellNoComponentHas(t *testing.T) {
+	for _, shell := range []string{"nowhere", "packaging"} {
+		cfg := testConfig
+		cfg.Components = maps.Clone(testComponents)
+		cfg.Components["packaging"] = Component{}
+		ui := cfg.Components["ui"]
+		ui.Jobs = []Job{{Name: "GPU", Runners: []Runner{X86_64}, Run: "just in ui gpu", Shells: []string{shell}}}
+		cfg.Components["ui"] = ui
+		if err := validate(cfg); err == nil || !strings.Contains(err.Error(), "dev shell") {
+			t.Errorf("shell %q validated: %v", shell, err)
+		}
+	}
+}
+
 func TestDistInputsReadEveryPackagedComponentsJustfileAndCheckThePathsExist(t *testing.T) {
 	root := writeTree(t, map[string]string{
 		"a/justfile":      "dist:\n    just go-build dist ./cmd/a ../b/cmd/tool\n",

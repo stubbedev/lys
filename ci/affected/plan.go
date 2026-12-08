@@ -45,6 +45,16 @@ type Job struct {
 	// Covers names the other components whose tests the job runs, so a
 	// change affecting any of them runs it too.
 	Covers []string `json:"covers"`
+	// Shells names the components whose dev shells the job runs in, past
+	// its own component's, the one it runs in whenever it has one.
+	Shells []string `json:"shells"`
+}
+
+// devShell reports whether the component has a dev shell of its own: it has
+// one exactly when it runs a Go gate, which `just in` runs in that shell, or
+// ships a package, which `just packages` builds in it.
+func (c Component) devShell() bool {
+	return len(c.Gates) > 0 || c.Package
 }
 
 // runsFor reports whether the job of component name runs for a change
@@ -322,6 +332,15 @@ func validate(cfg Config) error {
 			for _, covered := range j.Covers {
 				if _, ok := cfg.Components[covered]; !ok || covered == name {
 					errs = append(errs, fmt.Errorf("%s / %s covers %q, which is no other component", name, j.Name, covered))
+				}
+			}
+			for _, shell := range j.Shells {
+				shelled, ok := cfg.Components[shell]
+				switch {
+				case !ok:
+					errs = append(errs, fmt.Errorf("%s / %s runs in %q's dev shell, which is no component", name, j.Name, shell))
+				case !shelled.devShell():
+					errs = append(errs, fmt.Errorf("%s / %s runs in %q's dev shell, but %s runs no Go gate and so has none", name, j.Name, shell, shell))
 				}
 			}
 			if j.AfterBuild && len(j.Covers) > 0 {
@@ -825,21 +844,38 @@ func (cfg Config) shells(p Plan, names []string, r Runner) (Matrix, bool) {
 		return Matrix{}, false
 	}
 	var shells []string
-	for _, name := range cfg.jobComponents(names) {
-		c := cfg.Components[name]
-		if !slices.Contains(names, name) {
-			if slices.ContainsFunc(c.Jobs, func(j Job) bool { return slices.Contains(j.Runners, r) }) {
+	add := func(more ...string) {
+		for _, name := range more {
+			if !slices.Contains(shells, name) {
 				shells = append(shells, name)
 			}
+		}
+	}
+	for _, name := range cfg.jobComponents(names) {
+		c := cfg.Components[name]
+		runs := false
+		for _, j := range c.Jobs {
+			if !slices.Contains(j.Runners, r) || !j.runsFor(name, names) {
+				continue
+			}
+			runs = true
+			add(j.Shells...)
+		}
+		affected := slices.Contains(names, name)
+		if !runs && !affected {
 			continue
 		}
-		if len(cfg.suites(c, r)) > 0 || slices.Contains(p.Packages, name) && r == packageRunner {
-			shells = append(shells, name)
+		if affected && len(cfg.suites(c, r)) == 0 && !(r == packageRunner && slices.Contains(p.Packages, name)) {
+			continue
+		}
+		if c.devShell() {
+			add(name)
 		}
 	}
 	if len(shells) == 0 {
 		return Matrix{}, false
 	}
+	slices.Sort(shells)
 	return matrix("shells "+strings.Join(shells, " "), "dev shells", r, "just build-shells "+strings.Join(shells, " ")), true
 }
 

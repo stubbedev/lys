@@ -9,7 +9,8 @@
         {
           "name": "tidy, flake and CI planner",
           "runners": ["x86_64"],
-          "run": "just repository-check"
+          "run": "just repository-check",
+          "shells": ["lib"]
         }
       ]
     },
@@ -19,6 +20,7 @@
           "name": "licences",
           "runners": ["x86_64"],
           "run": "nix develop .#lib -c go run ./ci/licenses -check",
+          "shells": ["lib"],
           "covers": ["desktop", "files", "lib", "login", "polkit", "power", "secrets", "settings", "shell", "splash", "ui", "viewer", "wm"]
         }
       ]
