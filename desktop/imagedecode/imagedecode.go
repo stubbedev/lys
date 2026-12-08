@@ -193,10 +193,13 @@ func decodeImage(rs io.ReadSeeker) (image.Image, error) {
 }
 
 // Decode decodes image bytes, sniffed as Open sniffs a file.
+// It is converted to sRGB by the colour profile it embeds, where
+// package icc converts by it (ConvertsConfined says where not).
 func Decode(data []byte) (image.Image, error) {
 	img, err := decodeImage(bytes.NewReader(data))
 	if err == nil {
-		return img, nil
+		d, err := withProfile(nil, Decoded{Image: img}, bytes.NewReader(data))
+		return d.Image, err
 	}
 	if tga, tgaErr := decodeTGA(bytes.NewReader(data)); tgaErr == nil {
 		return tga, nil
@@ -205,7 +208,9 @@ func Decode(data []byte) (image.Image, error) {
 }
 
 // Open decodes the image file at path. The format is sniffed from the
-// content, except TGA, which has no magic and is tried last.
+// content, except TGA, which has no magic and is tried last. It is
+// converted to sRGB by the colour profile it embeds, where package icc
+// converts by it (ConvertsConfinedFile says where not).
 func Open(path string) (image.Image, error) {
 	return OpenContext(context.Background(), path)
 }
@@ -227,7 +232,11 @@ func decodeFile(ctx context.Context, f *os.File, path string) (image.Image, erro
 	r := ctxReader{ctx, f}
 	img, err := decodeImage(r)
 	if err == nil {
-		return img, nil
+		d, err := withProfile(nil, Decoded{Image: img}, f)
+		if err != nil {
+			return nil, fmt.Errorf("converting %s by its colour profile: %w", path, err)
+		}
+		return d.Image, nil
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, fmt.Errorf("decoding %s: %w", path, ctxErr)

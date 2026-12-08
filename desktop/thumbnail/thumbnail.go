@@ -184,7 +184,7 @@ func (th *Thumbnailer) Fit(ctx context.Context, path, mimeType string, w, h int)
 	err := th.withWorker(ctx, func() error {
 		var src source
 		var err error
-		if isRaster(path) {
+		if decodesInProcess(path) {
 			var info os.FileInfo
 			var pic made
 			if info, err = os.Stat(path); err == nil {
@@ -388,13 +388,15 @@ func (th *Thumbnailer) Picture(ctx context.Context, path string, maxPixels int, 
 
 // make makes the file's thumbnail at size with lys's own decoders: a
 // raster image decoded in process, a document of a type lys-docthumb
-// thumbnails or a picture it alone decodes, made by it, a video's frame
-// decoded in process. Any other file is ErrNoDecoder.
+// thumbnails or a picture it alone decodes, or a raster image whose
+// colour profile only it converts by (imagedecode.ConvertsConfined),
+// made by it, a video's frame decoded in process. Any other file is
+// ErrNoDecoder.
 func (c *core) make(ctx context.Context, path string, info os.FileInfo, mimeType string, size int) (made, error) {
 	switch {
-	case isRaster(path):
+	case decodesInProcess(path):
 		return c.decodePicture(ctx, path, info, size)
-	case c.byHelper(path, mimeType):
+	case isRaster(path) || c.byHelper(path, mimeType):
 		h, err := c.documents()
 		if err != nil {
 			return made{}, err
@@ -404,6 +406,13 @@ func (c *core) make(ctx context.Context, path string, info os.FileInfo, mimeType
 		return c.videoFrame(ctx, path, size)
 	}
 	return made{}, ErrNoDecoder
+}
+
+// decodesInProcess reports whether the file at path is a raster image
+// decoded in process: one whose colour profile, if any, package icc
+// converts by.
+func decodesInProcess(path string) bool {
+	return isRaster(path) && !imagedecode.ConvertsConfinedFile(path)
 }
 
 // decodePicture decodes a raster image within the byte budget, no

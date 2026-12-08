@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"image"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,10 +16,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/icc/icctest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
 )
@@ -366,5 +369,31 @@ func TestAConfinedPictureIsThumbnailedByTheHelper(t *testing.T) {
 	}
 	if !th.Makes(pvr, mime.Unknown) || isRaster(pvr) || th.Makes(other, mime.Unknown) {
 		t.Error("an untyped PowerVR texture is not thumbnailed by the helper by its name and magic alone")
+	}
+}
+
+// A raster image whose colour profile only lys-docthumb converts by (a
+// profile of tables) is no picture decoded here; one of a matrix
+// profile, or none, is.
+func TestARasterImageOfATableProfileIsDecodedByTheHelper(t *testing.T) {
+	dir := t.TempDir()
+	pic := image.NewNRGBA(image.Rect(0, 0, 4, 4))
+	c := icctest.SRGBColorants
+	table := icctest.Table{Inputs: 3, Grid: 2, Entries: 2, Points: func(in []float64) [3]float64 { return [3]float64{in[1], 0.5, 0.5} }}
+	for _, f := range []struct {
+		name    string
+		profile []byte
+		here    bool
+	}{
+		{"table.png", icctest.Profile("RGB ", "Lab ", icctest.Tag{Sig: "A2B0", Body: table.Lut16()}), false},
+		{"matrix.png", icctest.Profile("RGB ", "XYZ ", icctest.Shaper(c[0], c[1], c[2], icctest.Gamma(1.8))...), true},
+	} {
+		path := filepath.Join(dir, f.name)
+		if err := os.WriteFile(path, imagedecodetest.PNGWithICC(pic, f.profile), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if decodesInProcess(path) != f.here {
+			t.Errorf("%s decodes in process: %v, want %v", f.name, !f.here, f.here)
+		}
 	}
 }

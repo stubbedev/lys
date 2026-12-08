@@ -49,7 +49,7 @@ amd64, so its results differ between the two: an SVG arc, flattened
 through `math.Cos` and `math.Sin`, moved 106 pixels of a sunburst
 chart's golden on arm64. `gomath` gives the same bits everywhere. Its
 results equal `math`'s on amd64 but for `Exp`, `Pow` and `Erfc` (blurs,
-lighting, ICC curves, PDF functions), by the last bits. `.golangci.yml`
+lighting, PDF functions), by the last bits. `.golangci.yml`
 leaves `third_party/` out of its forbidigo rule, so
 `html/portable_test.go` holds the copy to it.
 
@@ -831,3 +831,13 @@ limit)` and `jpx.Components`, with `jpx.Image`, are what `pdf`'s
 JPXDecode filter calls, so lys-docthumb decodes JPEG 2000 pictures
 (.jp2, .jpx, .j2k) with the same decoder. A resolution level is bounded
 by the limit the caller gives rather than the PDF reader's own.
+
+### ICC profiles convert through lys's icc packages
+
+`gfx/icc.go`: upstream's own matrix/TRC reader is gone. An ICCBased
+space's profile is read by `lib/icc` (RGB and grey matrix/TRC
+profiles, the parser lys also runs in process) and, where that refuses
+it, by `lib/icc/lut`, which converts by a profile's perceptual A-to-B
+table (lut8, lut16, lutAtoB). So an RGB or grey space whose profile is
+a table converts by it rather than by its alternate space. A CMYK
+ICCBased space still converts as DeviceCMYK.

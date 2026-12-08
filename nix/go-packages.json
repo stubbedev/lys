@@ -846,6 +846,7 @@
       "desktop/third_party/jpeg",
       "lib/avif",
       "lib/exif",
+      "lib/icc",
       "lib/intconv",
       "lib/parallel",
       "lib/render"
@@ -853,6 +854,7 @@
     "external": [
       "bufio",
       "bytes",
+      "compress/zlib",
       "context",
       "encoding/binary",
       "errors",
@@ -880,6 +882,7 @@
     ],
     "testImports": [
       "desktop/imagedecode/imagedecodetest",
+      "lib/icc/icctest",
       "lib/testbuild"
     ],
     "testExternal": [
@@ -895,7 +898,10 @@
   "desktop/imagedecode/confined": {
     "imports": [
       "desktop/dochelper",
+      "desktop/imagedecode",
       "lib/exif",
+      "lib/icc",
+      "lib/icc/lut",
       "lib/intconv",
       "lib/parallel",
       "lib/third_party/folio/jpx",
@@ -928,7 +934,8 @@
       "sync"
     ],
     "testImports": [
-      "desktop/imagedecode/imagedecodetest"
+      "desktop/imagedecode/imagedecodetest",
+      "lib/icc/icctest"
     ],
     "testExternal": [
       "encoding/hex",
@@ -948,6 +955,7 @@
       "encoding/binary",
       "fmt",
       "github.com/klauspost/compress/zstd",
+      "hash/crc32",
       "image",
       "image/color",
       "image/jpeg",
@@ -2568,6 +2576,7 @@
       "desktop/shell/treetest",
       "desktop/thumbnail/thumbnailtest",
       "lib/golden",
+      "lib/icc/icctest",
       "lib/inter",
       "lib/iwa/iwatest",
       "lib/metafile/metafiletest",
@@ -2970,7 +2979,9 @@
       "time"
     ],
     "testImports": [
+      "desktop/imagedecode/imagedecodetest",
       "desktop/thumbnail/thumbnailtest",
+      "lib/icc/icctest",
       "lib/logtest",
       "lib/testbuild",
       "lib/testhome",
@@ -4428,6 +4439,72 @@
     "testExternal": [
       "testing",
       "testing/fstest"
+    ]
+  },
+  "lib/icc": {
+    "imports": [
+      "lib/icc/internal/iccfile"
+    ],
+    "external": [
+      "fmt"
+    ],
+    "testImports": [
+      "lib/icc/icctest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "encoding/binary",
+      "errors",
+      "math",
+      "testing"
+    ]
+  },
+  "lib/icc/icctest": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "encoding/binary",
+      "math",
+      "slices"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/icc/internal/iccfile": {
+    "imports": [
+      "lib/third_party/gomath"
+    ],
+    "external": [
+      "fmt",
+      "sync"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/icc/lut": {
+    "imports": [
+      "lib/icc/internal/iccfile"
+    ],
+    "external": [
+      "fmt"
+    ],
+    "testImports": [
+      "lib/icc/icctest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "errors",
+      "math",
+      "testing"
     ]
   },
   "lib/icons": {
@@ -6379,6 +6456,8 @@
   },
   "lib/third_party/folio/gfx": {
     "imports": [
+      "lib/icc",
+      "lib/icc/lut",
       "lib/third_party/folio/font",
       "lib/third_party/folio/raster",
       "lib/third_party/gomath"
@@ -6401,6 +6480,12 @@
       "strings",
       "sync",
       "unicode"
+    ],
+    "testImports": [
+      "lib/icc/icctest"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "lib/third_party/folio/html": {

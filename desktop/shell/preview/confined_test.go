@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/icc/icctest"
 	"github.com/stubbedev/lys/lib/testbuild"
 
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
@@ -316,5 +317,46 @@ func TestADNGShowsItsDevelopedPicture(t *testing.T) {
 	h.show(v, writeFile(t, filepath.Join(t.TempDir(), "shot.dng"), dng))
 	if v.Renderer() != Image || v.Shape().Size != image.Pt(40, 24) {
 		t.Errorf("the DNG shows as %v of %v, want its developed 40x24 picture", v.Renderer(), v.Shape().Size)
+	}
+}
+
+// A picture whose colour profile is of tables shows converted by
+// lys-docthumb, which alone parses such a profile, and without a helper
+// does not decode; one of a matrix profile converts here.
+func TestAPictureOfATableProfileShowsAsTheHelperConvertsIt(t *testing.T) {
+	h := newHarness(t)
+	dir := t.TempDir()
+	in := color.NRGBA{51, 128, 204, 255}
+	pic := image.NewNRGBA(image.Rect(0, 0, 4, 4))
+	for i := 0; i < len(pic.Pix); i += 4 {
+		pic.Pix[i], pic.Pix[i+1], pic.Pix[i+2], pic.Pix[i+3] = in.R, in.G, in.B, in.A
+	}
+	table := icctest.Table{Inputs: 3, Grid: 2, Entries: 2, Points: func(in []float64) [3]float64 { return [3]float64{in[1], 0.5, 0.5} }}
+	tablePNG := writeFile(t, filepath.Join(dir, "table.png"), imagedecodetest.PNGWithICC(pic, icctest.Profile("RGB ", "Lab ", icctest.Tag{Sig: "A2B0", Body: table.Lut16()})))
+	c := icctest.SRGBColorants
+	matrixPNG := writeFile(t, filepath.Join(dir, "matrix.png"), imagedecodetest.PNGWithICC(pic, icctest.Profile("RGB ", "XYZ ", icctest.Shaper(c[0], c[1], c[2], icctest.Gamma(1.8))...)))
+	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	v := h.view(nil)
+	h.show(v, tablePNG)
+	if v.Renderer() != Image {
+		t.Fatalf("the picture shows as %v", v.Renderer())
+	}
+	if got := color.NRGBAModel.Convert(v.shown.picture.img.At(1, 1)).(color.NRGBA); max(got.R, got.G, got.B)-min(got.R, got.G, got.B) > 3 || got.G < 112 || got.G > 128 {
+		t.Errorf("a picture whose table makes its green the lightness shows %v, want a grey of about L 50", got)
+	}
+	h.show(v, matrixPNG)
+	if got := color.NRGBAModel.Convert(v.shown.picture.img.At(1, 1)).(color.NRGBA); v.Renderer() != Image || got == in {
+		t.Errorf("a picture of a gamma 1.8 profile shows as %v, %v, want it converted", v.Renderer(), got)
+	}
+	v.Close()
+	h.src.Thumbnails = nil
+	bare := h.view(nil)
+	h.show(bare, tablePNG)
+	if bare.Renderer() != Failed || bare.shown.failure != Undecodable {
+		t.Errorf("with no helper the picture shows as %v (%v), want it undecodable", bare.Renderer(), bare.shown.failure)
+	}
+	h.show(bare, matrixPNG)
+	if bare.Renderer() != Image {
+		t.Errorf("with no helper a picture of a matrix profile shows as %v, want it converted here", bare.Renderer())
 	}
 }

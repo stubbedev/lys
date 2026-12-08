@@ -45,7 +45,7 @@ func OpenStandIn(mem *memory.Shared, path string, box image.Point) (Scaled, bool
 	if !isJPEG(br) {
 		return Scaled{}, false, nil
 	}
-	return decodeJPEGScaled(mem, f, br, path, func(size image.Point) (uint, bool) {
+	return decodeJPEGScaled(mem, f, f, br, path, func(size image.Point) (uint, bool) {
 		shift := standInShift(size, box)
 		return shift, shift != 0
 	})
@@ -66,7 +66,7 @@ func OpenAtLeast(ctx context.Context, mem *memory.Shared, path string, side int)
 	defer f.Close()
 	br := bufio.NewReaderSize(ctxReader{ctx, f}, decodeReadSize)
 	if isJPEG(br) {
-		scaled, _, err := decodeJPEGScaled(mem, ctxReader{ctx, f}, br, path, func(size image.Point) (uint, bool) {
+		scaled, _, err := decodeJPEGScaled(mem, ctxReader{ctx, f}, f, br, path, func(size image.Point) (uint, bool) {
 			return atLeastShift(size, side), true
 		})
 		return scaled, err
@@ -82,8 +82,9 @@ func OpenAtLeast(ctx context.Context, mem *memory.Shared, path string, side int)
 }
 
 // decodeJPEGScaled decodes the JPEG br buffers from f, into mem, at the
-// scale-down shift picks for its size; false when shift picks none.
-func decodeJPEGScaled(mem *memory.Shared, f io.ReadSeeker, br *bufio.Reader, path string, shift func(image.Point) (uint, bool)) (Scaled, bool, error) {
+// scale-down shift picks for its size, converted by the colour profile
+// file embeds (withProfile); false when shift picks none.
+func decodeJPEGScaled(mem *memory.Shared, f io.ReadSeeker, file io.ReaderAt, br *bufio.Reader, path string, shift func(image.Point) (uint, bool)) (Scaled, bool, error) {
 	cfg, err := stdjpeg.DecodeConfig(br)
 	if err != nil {
 		return Scaled{}, false, fmt.Errorf("reading the size of %s: %w", path, err)
@@ -101,7 +102,11 @@ func decodeJPEGScaled(mem *memory.Shared, f io.ReadSeeker, br *bufio.Reader, pat
 	if err != nil {
 		return Scaled{}, false, fmt.Errorf("decoding %s at 1/%d: %w", path, 1<<by, err)
 	}
-	return Scaled{Decoded{Image: img, mem: mem, pix: pix}, size}, true, nil
+	d, err := withProfile(mem, Decoded{Image: img, mem: mem, pix: pix}, file)
+	if err != nil {
+		return Scaled{}, false, fmt.Errorf("converting %s by its colour profile: %w", path, err)
+	}
+	return Scaled{d, size}, true, nil
 }
 
 // atLeastShift is the largest scale-down, 0 to jpeg.MaxShift, that

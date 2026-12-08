@@ -8,8 +8,9 @@ import (
 	"testing"
 )
 
-// confinedPath is this package's import path.
-const confinedPath = "github.com/stubbedev/lys/desktop/imagedecode/confined"
+// confinedPaths are the packages only the helper links: this one, and
+// the colour transform of profile tables.
+var confinedPaths = []string{"github.com/stubbedev/lys/desktop/imagedecode/confined", "github.com/stubbedev/lys/lib/icc/lut"}
 
 // deps are the packages pkg links.
 func deps(t *testing.T, pkg string) []string {
@@ -28,12 +29,17 @@ func deps(t *testing.T, pkg string) []string {
 	return strings.Fields(string(out))
 }
 
-// Only lys-docthumb links the confined decoders: the preview, the
+// Only lys-docthumb links the confined decoders and the colour
+// transform of profile tables (lib/icc/lut): the preview, the
 // thumbnailer and the programs that show pictures do not, so no
-// long-running process parses these formats.
+// long-running process parses these formats, or a profile past a matrix
+// and curves.
 func TestOnlyTheHelperLinksTheConfinedDecoders(t *testing.T) {
-	if !slices.Contains(deps(t, "github.com/stubbedev/lys/desktop/cmd/lys-docthumb"), confinedPath) {
-		t.Error("lys-docthumb does not link the confined decoders: the check below proves nothing")
+	helper := deps(t, "github.com/stubbedev/lys/desktop/cmd/lys-docthumb")
+	for _, confined := range confinedPaths {
+		if !slices.Contains(helper, confined) {
+			t.Errorf("lys-docthumb does not link %s: the check below proves nothing", confined)
+		}
 	}
 	for _, pkg := range []string{
 		"github.com/stubbedev/lys/desktop/shell/preview",
@@ -43,8 +49,11 @@ func TestOnlyTheHelperLinksTheConfinedDecoders(t *testing.T) {
 		"github.com/stubbedev/lys/viewer/cmd/lys-viewer",
 		"github.com/stubbedev/lys/files/cmd/lys-files",
 	} {
-		if slices.Contains(deps(t, pkg), confinedPath) {
-			t.Errorf("%s links the confined decoders", pkg)
+		linked := deps(t, pkg)
+		for _, confined := range confinedPaths {
+			if slices.Contains(linked, confined) {
+				t.Errorf("%s links %s", pkg, confined)
+			}
 		}
 	}
 }

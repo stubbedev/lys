@@ -42,6 +42,7 @@ func prefix(magic string) func([]byte) bool {
 
 // decoders are the formats the package decodes.
 var decoders = []decoder{
+	{name: "profiled", is: isProfiled, decode: decodeProfiled},
 	{name: "psd", is: prefix("8BPS"), decode: decodePSD},
 	{name: "raw", is: isRawTIFF, decode: func(data []byte, maxPixels int) (image.Image, error) { return decodeTIFFRaw(data, maxPixels, 0) }, fitted: decodeTIFFRaw},
 	{name: "raf", is: prefix("FUJIFILMCCD-RAW"), decode: decodeRAF},

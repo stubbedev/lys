@@ -272,7 +272,7 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 		}
 		return Content{info: info, renderer: Folder, folder: stats}
 	case Image:
-		if thumbnail.IsConfined(src.MIME, info.Type) {
+		if thumbnail.IsConfined(src.MIME, info.Type) || imagedecode.ConvertsConfinedFile(req.Path) {
 			return loadConfined(ctx, src, req.Path, info)
 		}
 		if !src.MIME.IsA(info.Type, svgType) {

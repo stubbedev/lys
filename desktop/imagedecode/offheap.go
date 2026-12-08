@@ -95,7 +95,11 @@ func decodeOffHeap(mem *memory.Shared, f *os.File, path string) (Decoded, error)
 		if err != nil {
 			return Decoded{}, fmt.Errorf("decoding %s: %w", path, err)
 		}
-		return Decoded{Image: img, mem: mem, pix: pix}, nil
+		d, err := withProfile(mem, Decoded{Image: img, mem: mem, pix: pix}, f)
+		if err != nil {
+			return Decoded{}, fmt.Errorf("converting %s by its colour profile: %w", path, err)
+		}
+		return d, nil
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return Decoded{}, fmt.Errorf("decoding %s: %w", path, err)
