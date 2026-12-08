@@ -139,7 +139,7 @@ func (st screenStreams) startCapture(target sharepicker.Target, cur castCursor, 
 		fps: effectiveFPS(fps, info.RefreshMHz), transform: uint32(info.Transform),
 	}
 	ext := &extSource{stream: shm}
-	gpu, err := st.startGPU(target, cur, ext)
+	gpu, err := st.startGPU(target, cur, ext, sharedFill(shm, cur))
 	if errors.Is(err, errNoDmabuf) {
 		warnf("screencast: %s streams through shared memory: %v", targetName(target), err)
 		return startProducer(g, ext, cur.pointer, shm.Done(), func() { _ = shm.Close() })
@@ -152,6 +152,18 @@ func (st screenStreams) startCapture(target sharepicker.Target, cur castCursor, 
 		gpu.close()
 		_ = shm.Close()
 	})
+}
+
+// sharedFill is target's shared capture as the frames a stream whose own
+// capture is refused or revoked uploads: the pointer is painted on the CPU
+// for a stream that embeds it over frames no compositor painted it in, which
+// is the case for a capture another stream of the target opened without it.
+func sharedFill(shm *capture.Stream, cur castCursor) sharedFiller {
+	var ptr capture.Pointer
+	if cur.paint && cur.pointer != nil && !shm.CursorPainted() {
+		ptr = cur.pointer.cursor
+	}
+	return capture.NewSharedFill(shm, ptr)
 }
 
 // openTargetStream opens the shared-memory capture of target.
@@ -467,14 +479,15 @@ func (g gpuStream) close() {
 }
 
 // startGPU readies target's zero-copy source on a capture connection of
-// its own, beside shm, the source of its shared-memory consumers. Any
-// failure is errNoDmabuf: the caller streams shm alone.
-func (st screenStreams) startGPU(target sharepicker.Target, cur castCursor, shm shmSource) (gpuStream, error) {
+// its own, beside shm, the source of its shared-memory consumers, and shared,
+// the capture the stream's buffers are filled from when it cannot copy the
+// target itself. Any failure is errNoDmabuf: the caller streams shm alone.
+func (st screenStreams) startGPU(target sharepicker.Target, cur castCursor, shm shmSource, shared sharedFiller) (gpuStream, error) {
 	c, err := capture.Connect()
 	if err != nil {
 		return gpuStream{}, fmt.Errorf("%w: %w", errNoDmabuf, err)
 	}
-	g, err := st.openGPU(c, target, cur.paint, shm)
+	g, err := st.openGPU(c, target, cur.paint, shm, shared)
 	if err == nil {
 		return g, nil
 	}
@@ -485,7 +498,7 @@ func (st screenStreams) startGPU(target sharepicker.Target, cur castCursor, shm 
 	return gpuStream{}, fmt.Errorf("%w: %w", errNoDmabuf, err)
 }
 
-func (st screenStreams) openGPU(c *capture.Client, target sharepicker.Target, cursor bool, shm shmSource) (gpuStream, error) {
+func (st screenStreams) openGPU(c *capture.Client, target sharepicker.Target, cursor bool, shm shmSource, shared sharedFiller) (gpuStream, error) {
 	open, probe, err := dmabufOpener(c, target, cursor)
 	if err != nil {
 		return gpuStream{}, err
@@ -503,6 +516,7 @@ func (st screenStreams) openGPU(c *capture.Client, target sharepicker.Target, cu
 		dev.Close()
 		return gpuStream{}, err
 	}
+	src.shared = shared
 	return gpuStream{src: src, dev: dev, c: c}, nil
 }
 

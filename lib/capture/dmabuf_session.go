@@ -13,6 +13,12 @@ import (
 // streams over. Its constraints hold until the source resizes, which
 // Capture reports as ErrReconfigured.
 //
+// The session holds the source's zero-copy claim, one per (socket, source)
+// in the process: a stream of the source that needs the shared capture
+// revokes it, which ends the session, and one opened while the source's
+// capture is shared is refused (ErrSourceClaimed). Either way the stream
+// fills its buffers from the shared capture (SharedFill).
+//
 // The session runs on its Client. While Capture waits for the source to
 // change, the Client's other calls proceed, so a stream can import and
 // destroy buffers around a still window; only one wait runs on a Client
@@ -21,20 +27,32 @@ import (
 type DmabufSession struct {
 	client *Client
 	cs     *copySession
+	// key is the source's claim, which the session holds exclusively.
+	key claimKey
 	// formats are the dmabuf layouts of the constraints generation
 	// formatsGen names.
 	formats    []DmabufFormat
 	formatsGen uint64
 	// openGen is the constraints generation the session opened with.
 	openGen uint64
+	// quit ends a waiting Capture: Close sets it, and so does the revoke a
+	// shared capture of the source makes. closing and revoked say why, and
+	// ended is whether the compositor-side session is gone.
+	quit    atomic.Bool
 	closing atomic.Bool
+	revoked atomic.Bool
+	ended   atomic.Bool
 }
 
 // OpenDmabufSession opens a capture session on src, painting the
 // cursor when cursor is set, and waits for its buffer constraints.
 // ErrUnsupported means the compositor lacks the session's protocols or
-// offers this source no dmabuf layout with an explicit modifier, and
-// ErrSessionStopped that the source went away first.
+// offers this source no dmabuf layout with an explicit modifier,
+// ErrSessionStopped that the source went away first, and ErrSourceClaimed
+// that another capture of the source holds its claim: a wlroots compositor
+// serves a source with one session, which a joined one gets no frame from,
+// so the stream fills its buffers from the shared capture instead
+// (SharedFill).
 //
 // A window takes one session at a time: while the session is open,
 // CaptureToplevel and another OpenDmabufSession on the same window and
@@ -43,21 +61,36 @@ type DmabufSession struct {
 // next changes. A session on the window from another Client or process
 // cannot be detected here and has that wait.
 func (c *Client) OpenDmabufSession(src Source, cursor bool) (*DmabufSession, error) {
+	key, err := claimKeyOf(c.socket, src)
+	if err != nil {
+		return nil, err
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.dmabuf == nil {
 		return nil, fmt.Errorf("%w: %s", ErrUnsupported, ifaceDmabuf)
 	}
+	// The claim is taken before the session opens: a session a shared capture
+	// of the source would revoke leaves the source waiting for nothing.
+	if err := claims.exclusive(key); err != nil {
+		return nil, err
+	}
 	cs, err := c.openSession(src, cursor, Screencast)
 	if err != nil {
+		claims.abandon(key)
 		return nil, err
 	}
 	formats, err := cs.state.current.dmabufFormats()
 	if err != nil {
+		claims.abandon(key)
 		return nil, errors.Join(err, cs.destroy())
 	}
 	gen := cs.state.generation
-	return &DmabufSession{client: c, cs: cs, formats: formats, formatsGen: gen, openGen: gen}, nil
+	s := &DmabufSession{client: c, cs: cs, key: key, formats: formats, formatsGen: gen, openGen: gen}
+	if !claims.hold(key, s) {
+		return nil, errors.Join(fmt.Errorf("%w: %s", ErrSourceClaimed, key), cs.destroy())
+	}
+	return s, nil
 }
 
 // Formats are the dmabuf layouts the session currently takes, in the
@@ -93,9 +126,12 @@ func (s *DmabufSession) currentFormats() ([]DmabufFormat, error) {
 	return formats, nil
 }
 
-// usable fails once the session or its Client closed, or the session
-// ended.
+// usable fails once the session or its Client closed, the session ended, or
+// a shared capture of the source revoked the session's claim.
 func (s *DmabufSession) usable() error {
+	if s.revoked.Load() {
+		return fmt.Errorf("%w: %s", ErrRevoked, s.key)
+	}
 	if s.closing.Load() {
 		return fmt.Errorf("%w: the dmabuf session is closed", ErrClosed)
 	}
@@ -138,7 +174,7 @@ func (s *DmabufSession) Capture(buf *DmabufBuffer) (FrameInfo, error) {
 		return FrameInfo{}, fmt.Errorf("capture: dmabuf %dx%d: %w", buf.Attrs.Width, buf.Attrs.Height, err)
 	}
 	fs := &frameState{}
-	if err := s.cs.captureFrame(frameWait{client: s.client, yield: true, quit: &s.closing}, buf.wl, size[0], size[1], fs); err != nil {
+	if err := s.cs.captureFrame(frameWait{client: s.client, yield: true, quit: &s.quit}, buf.wl, size[0], size[1], fs); err != nil {
 		return FrameInfo{}, err
 	}
 	if !fs.finished() && !s.cs.state.stopped {
@@ -197,9 +233,33 @@ func (s *DmabufSession) checkFit(buf *DmabufBuffer) error {
 // Close ends the session, waking a Capture waiting for the source to
 // change, and releases the compositor-side session and source. The
 // imported buffers stay the caller's to destroy. Closing twice is a
-// no-op.
+// no-op, and so is closing a session a shared capture of the source
+// revoked.
 func (s *DmabufSession) Close() error {
 	if s.closing.Swap(true) {
+		return nil
+	}
+	defer claims.releaseExclusive(s.key, s)
+	return s.end()
+}
+
+// revoke ends the session because another stream of the source opened the
+// shared capture, which a wlroots compositor gives a still source's frame
+// only to the one session it is alone on: Capture reports ErrRevoked from
+// then on, and the stream fills its buffers from the shared capture
+// (SharedFill).
+func (s *DmabufSession) revoke() error {
+	if s.revoked.Swap(true) {
+		return nil
+	}
+	return s.end()
+}
+
+// end destroys the compositor-side session once, waking a Capture that waits
+// for the source to change.
+func (s *DmabufSession) end() error {
+	s.quit.Store(true)
+	if s.ended.Swap(true) {
 		return nil
 	}
 	var wake error

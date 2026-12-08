@@ -302,7 +302,11 @@ type Buffer struct {
 	// sampled is the view the encoder reads the buffer through, made
 	// on its first frame.
 	sampled vk.ImageView
-	closed  bool
+	// layout is the image's layout now: Undefined until an Upload or a
+	// ReadPixels leaves it General, the one a consumer outside the device
+	// takes it in.
+	layout vk.ImageLayout
+	closed bool
 }
 
 // checkBufferFormat refuses a format no Buffer comes in: any but

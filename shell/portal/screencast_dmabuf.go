@@ -3,6 +3,8 @@ package portal
 import (
 	"errors"
 	"fmt"
+	"image"
+	"slices"
 	"sync"
 	"time"
 
@@ -37,6 +39,9 @@ type gpuAllocator interface {
 // gpuAllocation is one allocated buffer; its plane fds are open until Close.
 type gpuAllocation interface {
 	Dmabuf() dmabuf.Buffer
+	// Upload copies a frame's rects, rows stride bytes apart, into the
+	// buffer: what fills it from the CPU when no copy into it reaches it.
+	Upload(rects []image.Rectangle, stride int, pix []byte) error
 	Close()
 }
 
@@ -108,17 +113,33 @@ func (a *vulkanAllocator) Close() {
 	a.dev.Close()
 }
 
-// vulkanAllocation is a gpu.Target or gpu.Buffer, used under its
-// device's lock.
+// deviceAllocation is a gpu.Target or gpu.Buffer, the two things a device
+// allocates and a stream uploads into.
+type deviceAllocation interface {
+	Dmabuf() dmabuf.Buffer
+	Upload(rects []image.Rectangle, stride int, pix []byte) error
+	Close()
+}
+
+// vulkanAllocation is a deviceAllocation used under its device's lock.
 type vulkanAllocation struct {
 	a *vulkanAllocator
-	b gpuAllocation
+	b deviceAllocation
 }
 
 func (v *vulkanAllocation) Dmabuf() dmabuf.Buffer {
 	v.a.mu.Lock()
 	defer v.a.mu.Unlock()
 	return v.b.Dmabuf()
+}
+
+func (v *vulkanAllocation) Upload(rects []image.Rectangle, stride int, pix []byte) error {
+	v.a.mu.Lock()
+	defer v.a.mu.Unlock()
+	if err := v.b.Upload(rects, stride, pix); err != nil {
+		return fmt.Errorf("screencast: upload into a %s allocation on %s: %w", v.b.Dmabuf().Format, v.a.node, err)
+	}
+	return nil
 }
 
 func (v *vulkanAllocation) Close() {
@@ -292,10 +313,27 @@ type shmSource interface {
 // gpuSource is a pipewire.DmabufSource over a target's capture; a
 // consumer that takes only shared memory is fed by the shm source, whose
 // size it then reports.
+// sharedFiller is a target's shared capture as the frames a stream uploads:
+// the damage each of its buffers needs, and the pixels to fill it with
+// (capture.SharedFill).
+type sharedFiller interface {
+	Fill(dst []byte) ([]capture.Rect, bool)
+	Info() capture.StreamInfo
+}
+
+// errNoFrame reports an upload with nothing new to fill a buffer with: the
+// target has not changed since the last one.
+var errNoFrame = errors.New("screencast: no new frame")
+
 type gpuSource struct {
-	shm      shmSource
-	dev      gpuAllocator
-	cap      gpuCapturer
+	shm shmSource
+	dev gpuAllocator
+	cap gpuCapturer
+	// shared is the target's shared capture, for a stream that cannot copy
+	// the target itself, and fill is it from the moment that is known: nil
+	// while the stream copies zero-copy.
+	shared   sharedFiller
+	fill     sharedFiller
 	format   fourcc.Format
 	video    pipewire.VideoFormat
 	modifier fourcc.Modifier
@@ -337,6 +375,9 @@ type streamBuffer struct {
 	*gpuBuffer
 	src           *gpuSource
 	width, height uint32
+	// staging is the frame an upload copies out of the source's shared
+	// capture into the buffer, made when the first one is uploaded.
+	staging []byte
 }
 
 // Release frees the buffer, or, while a copy runs into it, has the copy
@@ -443,9 +484,17 @@ func (s *gpuSource) Size() (width, height, stride uint32) {
 func (s *gpuSource) AllocDmabuf() (pipewire.Dmabuf, error) {
 	s.mu.Lock()
 	if !s.gpu {
-		if err := s.cap.Open(); err != nil {
-			s.mu.Unlock()
-			return nil, err
+		if s.fill == nil {
+			err := s.cap.Open()
+			if err != nil && !errors.Is(err, capture.ErrSourceClaimed) {
+				s.mu.Unlock()
+				return nil, err
+			}
+			if errors.Is(err, capture.ErrSourceClaimed) {
+				// Another stream of the target holds its capture: the
+				// buffers are filled from that capture instead.
+				s.useFill()
+			}
 		}
 		s.gpu = true
 		s.resize()
@@ -514,10 +563,23 @@ func (s *gpuSource) Restart() {
 		return
 	}
 	s.copied = false
+	if s.fill != nil {
+		// The uploads read the target's shared capture, which no buffer of
+		// them holds: nothing to reopen.
+		s.resize()
+		return
+	}
 	if err := s.cap.Close(); err != nil {
 		warnf("screencast: close the capture to restart it: %v", err)
 	}
-	if err := s.cap.Open(); err != nil {
+	err := s.cap.Open()
+	if errors.Is(err, capture.ErrSourceClaimed) {
+		// Another stream of the target took its capture meanwhile: the new
+		// buffers are filled from that capture.
+		s.useFill()
+		return
+	}
+	if err != nil {
 		warnf("screencast: restart the capture: %v", err)
 		s.watch.end()
 		return
@@ -566,6 +628,76 @@ func (s *gpuSource) capture(b *streamBuffer) (capture.FrameInfo, error) {
 	}
 }
 
+// copy fills b from the target: through the stream's own capture, or, once
+// that is refused or revoked — another stream of the target takes its one
+// capture session — by uploading the target's shared frames into it.
+func (s *gpuSource) copy(b *streamBuffer) (capture.FrameInfo, error) {
+	s.mu.Lock()
+	fill := s.fill
+	s.mu.Unlock()
+	if fill == nil {
+		info, err := s.capture(b)
+		if !errors.Is(err, capture.ErrRevoked) && !errors.Is(err, capture.ErrSourceClaimed) {
+			return info, err
+		}
+		s.mu.Lock()
+		s.useFill()
+		fill = s.fill
+		s.mu.Unlock()
+		if fill == nil {
+			return capture.FrameInfo{}, errors.Join(err, fmt.Errorf("%w: no shared capture to fill the stream's buffers from", errNoDmabuf))
+		}
+	}
+	return s.upload(b, fill)
+}
+
+// upload fills b from the target's shared capture: the rects of the newest
+// frame that changed since b was last filled, copied out of the capture and
+// uploaded into the buffer.
+func (s *gpuSource) upload(b *streamBuffer, fill sharedFiller) (capture.FrameInfo, error) {
+	s.mu.Lock()
+	width, height := s.width, s.height
+	s.mu.Unlock()
+	stride := int(width) * 4
+	if len(b.staging) < stride*int(height) {
+		b.staging = make([]byte, stride*int(height))
+	}
+	if b.width != width || b.height != height {
+		return capture.FrameInfo{}, fmt.Errorf("%w: a %dx%d buffer for a %dx%d target", capture.ErrReconfigured, b.width, b.height, width, height)
+	}
+	filled, ok := fill.Fill(b.staging[:stride*int(height)])
+	if !ok {
+		return capture.FrameInfo{}, errNoFrame
+	}
+	rects := make([]image.Rectangle, len(filled))
+	for i, r := range filled {
+		rects[i] = image.Rect(r.X, r.Y, r.X+r.Width, r.Y+r.Height)
+	}
+	if err := b.alloc.Upload(rects, stride, b.staging); err != nil {
+		return capture.FrameInfo{}, err
+	}
+	return capture.FrameInfo{Damage: slices.Clone(filled)}, nil
+}
+
+// useFill makes the target's shared capture the source of the stream's
+// frames, once the stream's own capture is gone, and ends the stream when the
+// target has none. s.mu is held.
+func (s *gpuSource) useFill() {
+	if s.fill != nil {
+		return
+	}
+	if s.shared == nil {
+		warnf("screencast: the stream's capture of the target is gone, and its shared capture with it")
+		s.watch.end()
+		return
+	}
+	s.fill = s.shared
+	s.resize()
+	if err := s.cap.Close(); err != nil {
+		warnf("screencast: close the stream's capture for the shared one: %v", err)
+	}
+}
+
 // copyInto runs one copy into b and files its outcome.
 func (s *gpuSource) copyInto(b *streamBuffer) {
 	defer s.copies.Done()
@@ -574,7 +706,7 @@ func (s *gpuSource) copyInto(b *streamBuffer) {
 			s.wake()
 		}
 	}()
-	info, err := s.capture(b)
+	info, err := s.copy(b)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.inflight = nil
@@ -590,6 +722,9 @@ func (s *gpuSource) copyInto(b *streamBuffer) {
 			s.failing = false
 		}
 		s.ready[b] = rects(info.Damage)
+	case errors.Is(err, errNoFrame):
+		// The target has not changed since this buffer was filled: what it
+		// holds stands, and the next Fill starts the copy that waits.
 	case errors.Is(err, capture.ErrClosed):
 	case errors.Is(err, capture.ErrSessionStopped):
 		s.watch.end()
@@ -603,10 +738,22 @@ func (s *gpuSource) copyInto(b *streamBuffer) {
 	}
 }
 
-// resize takes the session's buffer size; a session whose constraints
-// take no dmabuf of the stream's format ends the stream, as nothing can
-// be copied into it any more.
+// resize takes the frames' size: the shared capture's while the buffers are
+// uploaded, else the session's, whose constraints taking no dmabuf of the
+// stream's format end the stream, as nothing can be filled any more.
 func (s *gpuSource) resize() {
+	if fill := s.fill; fill != nil {
+		info := fill.Info()
+		width, errW := intconv.Exact[uint32](info.Width)
+		height, errH := intconv.Exact[uint32](info.Height)
+		if err := errors.Join(errW, errH); err != nil {
+			warnf("screencast: the shared capture of a %dx%d target: %v", info.Width, info.Height, err)
+			s.watch.end()
+			return
+		}
+		s.width, s.height = width, height
+		return
+	}
 	formats, err := s.cap.Formats()
 	if err == nil {
 		for _, f := range formats {

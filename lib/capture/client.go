@@ -68,6 +68,9 @@ var ErrToplevelBusy = errors.New("capture: the window already has a capture sess
 type Client struct {
 	mu sync.Mutex
 
+	// socket is the compositor socket the connection is on: what the
+	// captures it opens are claimed under, per (socket, source).
+	socket  string
 	display *wl.Display
 	ctx     *wl.Context
 	reg     *wl.Registry
@@ -123,11 +126,16 @@ func Connect() (*Client, error) {
 // is, a name inside XDG_RUNTIME_DIR, or "" for WAYLAND_DISPLAY, as
 // libwayland resolves them.
 func ConnectTo(socket string) (*Client, error) {
+	path, err := wl.SocketPath(socket)
+	if err != nil {
+		return nil, fmt.Errorf("capture: connect: %w", err)
+	}
 	display, err := wl.Connect(socket)
 	if err != nil {
 		return nil, fmt.Errorf("capture: connect: %w", err)
 	}
 	c := &Client{
+		socket:           path,
 		display:          display,
 		ctx:              display.Context(),
 		dmabufProbe:      make(map[probeTarget]dmabufProbe),

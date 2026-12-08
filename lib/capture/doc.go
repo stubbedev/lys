@@ -16,6 +16,14 @@
 // Frame.Image for the 8-bit and 10-bit packed formats compositors hand
 // out.
 //
+// A source's capture is one per process: a wlroots compositor renders a
+// window's source only when the window changes, so a session joining another
+// on the same source gets no frame from a still one. The zero-copy session a
+// window or an output stream opens is therefore a claim of its own
+// (OpenDmabufSession), and a stream that needs the shared capture revokes it
+// (ErrRevoked); a stream whose claim another holds fills its buffers from the
+// shared capture instead (ErrSourceClaimed, SharedFill).
+//
 // Protocols are feature-detected: Connect succeeds on any compositor,
 // the Has* methods report what is offered, and a capture path whose
 // protocol is missing fails with ErrUnsupported naming it.

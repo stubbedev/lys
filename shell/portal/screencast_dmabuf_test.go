@@ -2,6 +2,7 @@ package portal
 
 import (
 	"errors"
+	"image"
 	"slices"
 	"strings"
 	"syscall"
@@ -12,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/dmabufprobe"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/pipewire"
+	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/sys/unix"
 )
 
@@ -46,7 +48,7 @@ func (f *fakeDevice) NewBuffer(w, h int, format fourcc.Format, mods []fourcc.Mod
 	if f.echo {
 		modifier = mods[0]
 	}
-	t := &fakeAllocation{dmabuf.Buffer{Width: w, Height: h, Format: format, Modifier: modifier}}
+	t := &fakeAllocation{b: dmabuf.Buffer{Width: w, Height: h, Format: format, Modifier: modifier}}
 	for range max(f.planes, 1) {
 		fd, err := unix.MemfdCreate("fake-target", unix.MFD_CLOEXEC)
 		if err != nil {
@@ -69,9 +71,34 @@ func (f *fakeDevice) Close() {}
 
 var linearOnly = []fourcc.Modifier{fourcc.Linear}
 
-type fakeAllocation struct{ b dmabuf.Buffer }
+type fakeAllocation struct {
+	b dmabuf.Buffer
+	// uploaded are the rects uploaded into it, with the stride they came
+	// with and the first pixel of each.
+	uploaded []uploadedRect
+	// uploadErr refuses an upload.
+	uploadErr error
+}
+
+// uploadedRect is one rect an upload copied into an allocation.
+type uploadedRect struct {
+	rect   image.Rectangle
+	stride int
+	pixel  [4]byte
+}
 
 func (t *fakeAllocation) Dmabuf() dmabuf.Buffer { return t.b }
+
+func (t *fakeAllocation) Upload(rects []image.Rectangle, stride int, pix []byte) error {
+	if t.uploadErr != nil {
+		return t.uploadErr
+	}
+	for _, r := range rects {
+		at := r.Min.Y*stride + r.Min.X*4
+		t.uploaded = append(t.uploaded, uploadedRect{rect: r, stride: stride, pixel: [4]byte(pix[at : at+4])})
+	}
+	return nil
+}
 
 func (t *fakeAllocation) Close() {
 	for _, p := range t.b.Planes {
@@ -252,5 +279,170 @@ func TestVideoFormatMapsThePackedLayouts(t *testing.T) {
 		if got := videoFormat(f); got != want {
 			t.Errorf("videoFormat(%v) = %v, want %v", f, got, want)
 		}
+	}
+}
+
+// fakeFill is a target's shared capture as a stream uploads its frames: one
+// frame's rects, and the pixels it fills.
+type fakeFill struct {
+	info  capture.StreamInfo
+	rects []capture.Rect
+	pixel [4]byte
+	// empty makes every fill report no new frame.
+	empty bool
+	fills int
+}
+
+func (f *fakeFill) Info() capture.StreamInfo { return f.info }
+
+func (f *fakeFill) Fill(dst []byte) ([]capture.Rect, bool) {
+	if f.empty {
+		return nil, false
+	}
+	f.fills++
+	for at := 0; at+4 <= len(dst); at += 4 {
+		copy(dst[at:at+4], f.pixel[:])
+	}
+	return f.rects, true
+}
+
+// shmFill is the shared capture of the streams' 64x32 target in the tests
+// here, filling one frame of one rect with a known pixel.
+func shmFill() *fakeFill {
+	return &fakeFill{
+		info:  capture.StreamInfo{Width: 64, Height: 32, Stride: 256, Format: capture.FormatXRGB8888},
+		rects: []capture.Rect{{X: 4, Y: 6, Width: 8, Height: 2}},
+		pixel: [4]byte{0x11, 0x22, 0x33, 0xff},
+	}
+}
+
+// copyEnded is a wake channel for the copies a source runs, and the function
+// they call.
+func copyEnded() (<-chan struct{}, func()) {
+	woken := make(chan struct{}, 8)
+	return woken, func() { woken <- struct{}{} }
+}
+
+// A target another stream holds the capture of takes the stream's GPU buffers
+// all the same, filled from the target's shared capture: a wlroots compositor
+// gives a still target's frame to one session only, so the second stream does
+// not open one.
+func TestAClaimedTargetIsFilledFromTheSharedCapture(t *testing.T) {
+	dev, sess := &fakeDevice{}, newFakeSession()
+	sess.openErr = capture.ErrSourceClaimed
+	src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	fill := shmFill()
+	src.shared = fill
+	woken, wake := copyEnded()
+	src.NotifyFrames(wake)
+
+	buf, err := src.AllocDmabuf()
+	if err != nil {
+		t.Fatalf("a target another stream captures took no buffer: %v", err)
+	}
+	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	if sess.opened != 0 {
+		t.Errorf("the claimed stream opened a capture of its own %d times", sess.opened)
+	}
+	if _, ok := src.FillDmabuf(buf); ok {
+		t.Fatal("a buffer went out before its upload landed")
+	}
+	waittest.For(t, woken, "the upload into the stream's first buffer")
+	if fill.fills != 1 {
+		t.Fatalf("the shared capture filled %d buffers, want 1", fill.fills)
+	}
+	want := image.Rect(4, 6, 12, 8)
+	if len(alloc.uploaded) != 1 || alloc.uploaded[0].rect != want || alloc.uploaded[0].stride != 256 {
+		t.Fatalf("uploaded %+v, want %v at the frames' stride", alloc.uploaded, want)
+	}
+	if alloc.uploaded[0].pixel != [4]byte{0x11, 0x22, 0x33, 0xff} {
+		t.Errorf("uploaded the pixel %x, want the shared frame's", alloc.uploaded[0].pixel)
+	}
+	damage, ok := src.FillDmabuf(buf)
+	if !ok || len(damage) != 1 || damage[0] != (pipewire.Rect{X: 4, Y: 6, Width: 8, Height: 2}) {
+		t.Fatalf("the uploaded buffer's frame = %v, %v; want the shared frame's damage", damage, ok)
+	}
+
+	t.Run("a capture that fails another way is no upload", func(t *testing.T) {
+		sess := newFakeSession()
+		sess.openErr = capture.ErrUnsupported
+		src, err := newGPUSource(shm64x32(), &fakeDevice{}, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer src.Close()
+		src.shared = shmFill()
+		if _, err := src.AllocDmabuf(); !errors.Is(err, capture.ErrUnsupported) {
+			t.Fatalf("AllocDmabuf = %v, want the capture's own error", err)
+		}
+	})
+
+	t.Run("a still capture fills no buffer", func(t *testing.T) {
+		fill := shmFill()
+		fill.empty = true
+		dev, sess := &fakeDevice{}, newFakeSession()
+		sess.openErr = capture.ErrSourceClaimed
+		src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer src.Close()
+		src.shared = fill
+		woken, wake := copyEnded()
+		src.NotifyFrames(wake)
+		buf, err := src.AllocDmabuf()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := src.FillDmabuf(buf); ok {
+			t.Fatal("a buffer went out with no frame")
+		}
+		waittest.For(t, woken, "the copy of a still target")
+		if _, ok := src.FillDmabuf(buf); ok {
+			t.Fatal("a buffer of a still target went out")
+		}
+	})
+}
+
+// A stream whose claim a second stream of the target revokes fills its next
+// buffer from the target's shared capture.
+func TestARevokedTargetIsFilledFromTheSharedCapture(t *testing.T) {
+	dev, sess := &fakeDevice{}, newFakeSession()
+	src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	fill := shmFill()
+	src.shared = fill
+	woken, wake := copyEnded()
+	src.NotifyFrames(wake)
+
+	buf, err := src.AllocDmabuf()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := src.FillDmabuf(buf); ok {
+		t.Fatal("a buffer went out before its copy landed")
+	}
+	// The window changes into another stream's capture: this one's session is
+	// revoked while its copy waits.
+	waittest.For(t, sess.started, "the stream's copy")
+	sess.results <- capture.ErrRevoked
+	waittest.For(t, woken, "the frame the revocation left")
+	if fill.fills != 1 {
+		t.Fatalf("the shared capture filled %d buffers after the revoke, want 1", fill.fills)
+	}
+	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	if len(alloc.uploaded) != 1 {
+		t.Fatalf("uploaded %d rects after the revoke, want the shared frame's", len(alloc.uploaded))
+	}
+	damage, ok := src.FillDmabuf(buf)
+	if !ok || len(damage) != 1 || damage[0] != (pipewire.Rect{X: 4, Y: 6, Width: 8, Height: 2}) {
+		t.Fatalf("the revoked stream's frame = %v, %v; want the shared frame's damage", damage, ok)
 	}
 }
