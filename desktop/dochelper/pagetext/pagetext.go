@@ -251,9 +251,9 @@ func (m Marks) Each(p Page, accent render.Color, fn func(dochelper.Box, render.C
 	}
 }
 
-// Paint paints m over p onto cv, at mapping a page point to the
+// Draw paints m over p onto cv, at mapping a page point to the
 // logical point it shows at.
-func (m Marks) Paint(cv *render.Canvas, p Page, accent render.Color, at func(x, y float64) (float64, float64)) {
+func (m Marks) Draw(cv *render.Canvas, p Page, accent render.Color, at func(x, y float64) (float64, float64)) {
 	if len(m.Matches) == 0 && m.Selection.Empty() {
 		return
 	}

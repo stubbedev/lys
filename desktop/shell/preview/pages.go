@@ -501,7 +501,7 @@ func (s *pageSlot) Paint(cv *render.Canvas) {
 	prev := cv.PushClip(s.Bounds())
 	widget.PaintChild(cv, s.image)
 	if r, ok := s.p.read[s.page]; ok {
-		s.p.marks(s.page).Paint(cv, r.text, widget.Current().Accent, s.viewAt)
+		s.p.marks(s.page).Draw(cv, r.text, widget.Current().Accent, s.viewAt)
 	}
 	cv.PopClip(prev)
 }

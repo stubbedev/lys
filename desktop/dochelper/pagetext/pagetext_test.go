@@ -129,7 +129,7 @@ func TestMarksPaintWhereThePageShows(t *testing.T) {
 	const w, h = 40, 20
 	data := make([]byte, render.Stride(w)*h)
 	cv := render.NewScaled(data, render.Stride(w), w, h, 2, 1)
-	Marks{Current: -1, Selection: Span{1, 2}}.Paint(cv, p, render.RGBA(0, 0, 255, 255), func(x, y float64) (float64, float64) { return x/2 + 5, y / 2 })
+	Marks{Current: -1, Selection: Span{1, 2}}.Draw(cv, p, render.RGBA(0, 0, 255, 255), func(x, y float64) (float64, float64) { return x/2 + 5, y / 2 })
 	painted := func(x, y int) bool { return data[y*render.Stride(w)+4*x+3] != 0 }
 	if !painted(25, 5) || !painted(29, 9) {
 		t.Error("the selected character's box, halved, shifted 5 to the right and doubled to device pixels, is not painted")

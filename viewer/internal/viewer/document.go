@@ -715,7 +715,7 @@ func (d *document) marks() pagetext.Marks {
 }
 
 func (d *document) paintMarks(cv *render.Canvas) {
-	d.marks().Paint(cv, d.text, widget.Current().Accent, d.viewAt)
+	d.marks().Draw(cv, d.text, widget.Current().Accent, d.viewAt)
 }
 
 type pageArea struct {
