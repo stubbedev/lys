@@ -13,11 +13,6 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 )
 
-// A camera raw file is shown by the largest JPEG picture it carries of
-// its photo, as the camera rendered it: the full-size preview most
-// cameras embed. Developing the sensor's own data (demosaicing, white
-// balance, the camera's colour matrix) is not done here.
-
 // TIFF tags a raw file's pictures are found by.
 const (
 	tagNewSubfileType = 0x00FE
@@ -245,6 +240,11 @@ func (t rawTIFF) uintsOf(entries map[uint16]ifdEntry, tag uint16) ([]uint32, err
 
 // decodeTIFFRaw decodes a TIFF-structured raw file's largest JPEG
 // picture, turned as its IFD0 says.
+//
+// A camera raw file is shown by the largest JPEG picture it carries of
+// its photo, as the camera rendered it: the full-size preview most
+// cameras embed. Developing the sensor's own data (demosaicing, white
+// balance, the camera's colour matrix) is not done here.
 func decodeTIFFRaw(data []byte, maxPixels int) (image.Image, error) {
 	var t rawTIFF
 	for _, m := range tiffMagics {

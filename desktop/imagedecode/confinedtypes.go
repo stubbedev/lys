@@ -39,6 +39,12 @@ var confined = []struct {
 	{"image/ktx", []string{"ktx"}},
 	{"image/ktx2", []string{"ktx2"}},
 	{"image/astc", []string{"astc"}},
+	{"image/qoi", []string{"qoi"}},
+	{"image/x-sgi", []string{"sgi"}},
+	{"image/x-rgb", []string{"rgb"}},
+	{"image/vnd.zbrush.pcx", []string{"pcx"}},
+	{"image/x-xpixmap", []string{"xpm"}},
+	{"image/x-xbitmap", []string{"xbm"}},
 }
 
 // ConfinedTypes are the MIME types of the formats decoded only in

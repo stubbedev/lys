@@ -13,12 +13,6 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 )
 
-// A PowerVR texture, version 3: a 52-byte header, its metadata, then
-// its surfaces, the largest level's first surface, face and slice
-// first. Its pixel format is a compressed one by number (where the
-// format's top 32 bits are zero), or up to four named channels of the
-// bits its top bytes give.
-
 // isPVR reports the head of a version 3 PowerVR texture.
 func isPVR(head []byte) bool { return bytes.HasPrefix(head, []byte(dochelper.PVRMagic)) }
 
@@ -43,6 +37,12 @@ const (
 )
 
 // decodePVR decodes a version 3 PowerVR texture of at most maxPixels.
+//
+// A PowerVR texture, version 3: a 52-byte header, its metadata, then
+// its surfaces, the largest level's first surface, face and slice
+// first. Its pixel format is a compressed one by number (where the
+// format's top 32 bits are zero), or up to four named channels of the
+// bits its top bytes give.
 func decodePVR(data []byte, maxPixels int) (image.Image, error) {
 	le := binary.LittleEndian
 	if len(data) < 52 {

@@ -2,11 +2,6 @@ package confined
 
 import "encoding/binary"
 
-// ETC1, ETC2 and EAC (the Khronos Data Format Specification's chapters
-// of those names): 4 x 4 texel blocks of eight bytes, their texel
-// indices column by column. An ETC1 block decodes as the ETC2 block it
-// also is.
-
 // etc1Modifiers are the intensity modifiers of the individual and
 // differential modes, by table; a punch-through block that is not
 // opaque has 0 for the first two and the third transparent.
@@ -58,6 +53,11 @@ func clamp255(v int) uint8 { return uint8(min(max(v, 0), 255)) }
 // punch says) into 16 texels of RGBA: the individual and differential
 // modes of ETC1, and the T, H and planar modes a differential block's
 // overflowing red, green or blue select.
+//
+// ETC1, ETC2 and EAC (the Khronos Data Format Specification's chapters
+// of those names): 4 x 4 texel blocks of eight bytes, their texel
+// indices column by column. An ETC1 block decodes as the ETC2 block it
+// also is.
 func decodeETC2(b []byte, punch bool, out *[16][4]uint8) {
 	diff := b[3]&2 != 0
 	opaque := !punch || diff

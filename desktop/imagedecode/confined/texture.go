@@ -8,8 +8,6 @@ import (
 	"slices"
 )
 
-// A texture's top level is a picture of texels: of bytes or of light.
-
 // canvas is the picture a texture is drawn into: eight bits a channel,
 // or, for a format of light (half or full floats, BC6H), linear light
 // tone mapped when done.

@@ -919,9 +919,11 @@
       "math",
       "math/bits",
       "os",
+      "regexp",
       "slices",
       "strconv",
-      "strings"
+      "strings",
+      "sync"
     ],
     "testImports": [
       "desktop/imagedecode/imagedecodetest"
@@ -950,6 +952,7 @@
       "image/png",
       "math",
       "sort",
+      "strings",
       "testing"
     ]
   },

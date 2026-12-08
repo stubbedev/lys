@@ -21,6 +21,10 @@ const maxPictureFile = 1 << 30
 // thumbnail.
 const thumbnailPixels = 1 << 26
 
+// headBytes is how much of a file IsFile reads to tell its format: an X
+// bitmap's width define lies in its first lines.
+const headBytes = 256
+
 // IsFile reports whether the file at path begins a picture of a format
 // the package decodes.
 func IsFile(path string) (bool, error) {
@@ -29,7 +33,7 @@ func IsFile(path string) (bool, error) {
 		return false, fmt.Errorf("%s: %w", dochelper.Program, err)
 	}
 	defer f.Close()
-	head := make([]byte, 16)
+	head := make([]byte, headBytes)
 	n, err := io.ReadFull(f, head)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
 		return false, fmt.Errorf("%s: reading %s: %w", dochelper.Program, path, err)

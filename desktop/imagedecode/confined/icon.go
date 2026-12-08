@@ -9,9 +9,6 @@ import (
 	"image/png"
 )
 
-// An icon file holds one picture at several sizes; it shows as its
-// largest.
-
 // isICO reports the head of a Windows icon (type 1) or cursor (type 2).
 func isICO(head []byte) bool {
 	return len(head) >= 6 && head[0] == 0 && head[1] == 0 && head[2] < 3 && head[2] > 0 && head[3] == 0 &&
@@ -21,6 +18,9 @@ func isICO(head []byte) bool {
 // decodeICO decodes a Windows icon or cursor's largest picture, the one
 // of most pixels, then most bits a pixel: a PNG, or a device-independent
 // bitmap with its transparency mask.
+//
+// An icon file holds one picture at several sizes; it shows as its
+// largest.
 func decodeICO(data []byte, maxPixels int) (image.Image, error) {
 	n := int(binary.LittleEndian.Uint16(data[4:]))
 	if 6+16*n > len(data) {

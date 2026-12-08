@@ -7,10 +7,6 @@ import (
 	"math"
 )
 
-// A DirectDraw Surface: "DDS ", a 124-byte header, a DX10 header where
-// its pixel format's four-character code says DX10, then its surfaces,
-// the first face's (or slice's) largest level first.
-
 // The DDS pixel format's flags.
 const (
 	ddsAlphaPixels = 0x1
@@ -95,6 +91,10 @@ func isDDS(head []byte) bool { return len(head) >= 4 && string(head[:4]) == "DDS
 
 // decodeDDS decodes a DirectDraw Surface's largest level of its first
 // face (a cube map's +X, a volume's or array's first slice).
+//
+// A DirectDraw Surface: "DDS ", a 124-byte header, a DX10 header where
+// its pixel format's four-character code says DX10, then its surfaces,
+// the first face's (or slice's) largest level first.
 func decodeDDS(data []byte, maxPixels int) (image.Image, error) {
 	le := binary.LittleEndian
 	if len(data) < 128 || le.Uint32(data[4:]) != 124 {

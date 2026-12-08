@@ -265,3 +265,35 @@ func TestAnASTCOrPVRTCTextureShows(t *testing.T) {
 		}
 	}
 }
+
+// The small picture formats show as pictures, which lys-docthumb
+// decodes: QOI, SGI, PCX, X pixmaps and X bitmaps.
+func TestASmallFormatPictureShows(t *testing.T) {
+	h := newHarness(t)
+	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	dir := t.TempDir()
+	img := imagedecodetest.Gradient(40, 24)
+	plane := make([]uint16, 40*24)
+	for i := range plane {
+		plane[i] = uint16(img.Pix[4*i])
+	}
+	row := strings.Repeat("a", 40)
+	rows := make([]string, 24)
+	for i := range rows {
+		rows[i] = row
+	}
+	for name, data := range map[string][]byte{
+		"photo.qoi": imagedecodetest.QOI(img),
+		"photo.sgi": imagedecodetest.SGI(40, 24, 1, true, plane, plane, plane),
+		"photo.rgb": imagedecodetest.SGI(40, 24, 1, false, plane),
+		"photo.pcx": imagedecodetest.PCX(40, 24, 8, 3, func(x, y, p int) int { return int(img.Pix[4*(y*40+x)+p]) }, nil, nil),
+		"icon.xpm":  imagedecodetest.XPM([][2]string{{"a", "c #336699"}}, rows...),
+		"icon.xbm":  imagedecodetest.XBM(40, 24, false, func(x, y int) bool { return x == y }),
+	} {
+		v := h.view(nil)
+		h.show(v, writeFile(t, filepath.Join(dir, name), data))
+		if v.Renderer() != Image || v.Shape().Size != image.Pt(40, 24) {
+			t.Errorf("%s shows as %v of %v, want its 40x24 picture", name, v.Renderer(), v.Shape().Size)
+		}
+	}
+}

@@ -9,14 +9,14 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 )
 
+// astcFormat is ASTC of a block footprint.
+//
 // ASTC (the Khronos Data Format Specification's ASTC chapter): blocks of
 // 128 bits for a footprint of up to 12 x 12 texels, decoded in the HDR
 // profile, which holds the LDR one: a block whose endpoints are HDR
 // makes the picture light, tone mapped; else its texels are bytes, as
 // the decode_unorm8 mode gives them. A block the profile does not allow
 // is magenta.
-
-// astcFormat is ASTC of a block footprint.
 type astcFormat struct{ bw, bh int }
 
 func (f astcFormat) levelBytes(w, h int) int {

@@ -1,11 +1,11 @@
 package confined
 
+// bitsAt is n bits of block from bit offset on, the first bit lowest.
+//
 // BPTC: BC7 blocks of eight-bit RGBA and BC6H blocks of half-float RGB
 // (the Khronos Data Format Specification's BPTC chapter, with Direct3D
 // 11's names), each 16 bytes of a 4 x 4 texel block read as a little
 // endian bit stream.
-
-// bitsAt is n bits of block from bit offset on, the first bit lowest.
 func bitsAt(block []byte, offset, n int) int {
 	v := 0
 	for i := range n {

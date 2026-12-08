@@ -6,14 +6,14 @@ import (
 	"image"
 )
 
+// pvrtcFormat is PVRTC of two or four bits a pixel.
+//
 // PVRTC (version 1), at two or four bits a pixel: 64-bit words, each a
 // block of 8 x 4 or 4 x 4 pixels, laid out in Morton order over a
 // texture whose sides are powers of two. A pixel blends two colours,
 // each bilinearly upscaled from the four words around it, by its
 // modulation. The arithmetic is Imagination's reference decoder's
 // (PVRTDecompress), whose results it gives exactly.
-
-// pvrtcFormat is PVRTC of two or four bits a pixel.
 type pvrtcFormat struct{ bpp int }
 
 // trueSize is the size a texture's words cover: at least 16 (two bits)

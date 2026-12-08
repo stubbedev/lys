@@ -2,9 +2,6 @@ package confined
 
 import "encoding/binary"
 
-// BC1 to BC5 (S3TC and RGTC; DXT1 to DXT5, ATI1 and ATI2): 4 x 4 texel
-// blocks of eight or 16 bytes.
-
 // expand565 is a 5:6:5 colour as eight bits a component.
 func expand565(c uint16) [3]int {
 	r, g, b := int(c>>11), int(c>>5&0x3f), int(c&0x1f)
@@ -16,6 +13,9 @@ func expand565(c uint16) [3]int {
 // the first endpoint is not the greater, and opaque is false) halfway
 // between and transparent black. A BC2 or BC3 colour block is always
 // of four colours, opaque.
+//
+// BC1 to BC5 (S3TC and RGTC; DXT1 to DXT5, ATI1 and ATI2): 4 x 4 texel
+// blocks of eight or 16 bytes.
 func decodeBC1(block []byte, opaque bool, out *[16][4]uint8) {
 	c0, c1 := binary.LittleEndian.Uint16(block), binary.LittleEndian.Uint16(block[2:])
 	e0, e1 := expand565(c0), expand565(c1)

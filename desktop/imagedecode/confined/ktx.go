@@ -12,11 +12,6 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 )
 
-// Khronos textures: KTX 1 (OpenGL's formats, rows padded to four bytes)
-// and KTX 2 (Vulkan's, rows packed, levels perhaps supercompressed with
-// zstd or zlib). Each shows its largest level's first face, slice and
-// layer.
-
 // The identifiers KTX 1 and 2 files begin with.
 var (
 	ktx1Head = []byte("\xabKTX 11\xbb\r\n\x1a\n")
@@ -125,6 +120,11 @@ func (f paddedRows) draw(data []byte, w, h int) (image.Image, error) {
 }
 
 // decodeKTX decodes a KTX 1 or 2 file of at most maxPixels.
+//
+// Khronos textures: KTX 1 (OpenGL's formats, rows padded to four bytes)
+// and KTX 2 (Vulkan's, rows packed, levels perhaps supercompressed with
+// zstd or zlib). Each shows its largest level's first face, slice and
+// layer.
 func decodeKTX(data []byte, maxPixels int) (image.Image, error) {
 	if bytes.HasPrefix(data, ktx2Head) {
 		return decodeKTX2(data, maxPixels)

@@ -13,6 +13,8 @@ import (
 
 	"golang.org/x/image/bmp"
 	"golang.org/x/image/tiff"
+
+	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
 )
 
 func write(t *testing.T, name string, data []byte) string {
@@ -150,6 +152,22 @@ func TestOpenTGA(t *testing.T) {
 	}
 	if _, err := Open(write(t, "c.tga", tgaHeader(1, 8, 0, 2, 2))); err == nil {
 		t.Error("color-mapped TGA decoded")
+	}
+}
+
+// A multi-picture file (.mpo), JPEGs one after another, shows its
+// first picture, as a JPEG reader reads it.
+func TestOpenMPOShowsItsFirstPicture(t *testing.T) {
+	mpo := append(imagedecodetest.JPEG(24, 16, color.NRGBA{200, 40, 40, 255}), imagedecodetest.JPEG(8, 8, color.NRGBA{40, 40, 200, 255})...)
+	img, err := Open(write(t, "stereo.mpo", mpo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := img.Bounds(); b.Dx() != 24 || b.Dy() != 16 {
+		t.Errorf("the multi-picture file shows a %v picture, want its first, 24x16", b)
+	}
+	if c := rgba(img, 3, 3); c.R < 150 || c.B > 100 {
+		t.Errorf("the multi-picture file shows %v, want its first picture's red", c)
 	}
 }
 

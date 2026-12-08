@@ -51,6 +51,11 @@ var decoders = []decoder{
 	{name: "ktx", is: isKTX, decode: decodeKTX},
 	{name: "pvr", is: isPVR, decode: decodePVR},
 	{name: "astc", is: isASTC, decode: decodeASTCFile},
+	{name: "qoi", is: isQOI, decode: decodeQOI},
+	{name: "sgi", is: isSGI, decode: decodeSGI},
+	{name: "pcx", is: isPCX, decode: decodePCX},
+	{name: "xpm", is: isXPM, decode: decodeXPM},
+	{name: "xbm", is: isXBM, decode: decodeXBM},
 	{name: "icns", is: isICNS, decode: decodeICNS},
 	{name: "ico", is: isICO, decode: decodeICO},
 }
