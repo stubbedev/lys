@@ -196,7 +196,6 @@ func (c *docx) runningMatter(sect *xnode, prev *runningMatter, pins []pin) *runn
 		markup := c.capture(func() {
 			c.body.WriteString(c.head())
 			c.block(root, 0)
-			c.closeLists(0)
 			c.body.WriteString("</body></html>")
 		})
 		set[kind] = runningPart{markup: markup, pins: c.pins}
@@ -233,7 +232,6 @@ func (c *docx) startPart() {
 
 // endSection ends the part of the section the properties sect end.
 func (c *docx) endSection(sect *xnode) {
-	c.closeLists(0)
 	c.closeFieldLinks()
 	c.body.WriteString("</body></html>")
 	c.sections = append(c.sections, docxSection{path: sectionPath(len(c.sections)), markup: c.body.String(), sect: sect, pins: c.pins})

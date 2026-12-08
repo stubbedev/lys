@@ -342,3 +342,20 @@ names none, and a style takes the properties of the styles it is based
 on; the sheet lists the styles in order. A table cell's vertical
 alignment centres its content, not the height it is given
 (`box.stretch`), so a slide's centred text box centres.
+
+### Word lists number as Word numbers them
+
+`html/docxlist.go`, `html/docx.go`, `html/docxshape.go`,
+`html/docxfield.go`, `html/page.go`: a Word list paragraph is no longer
+an HTML list item but a paragraph starting with its number or bullet,
+hung in the indent its level gives (`listMarker`). The numbering part
+is read whole (`readWordLists`): each level's format, level text
+(`%1.%2)`), start, `lvlRestart`, suffix, alignment, legal numbering and
+its paragraph and run properties; a list's level and start overrides.
+Lists on one abstract list share its count, a lower level starting
+again after a higher one is used; a paragraph takes its numbering from
+its style when it has none of its own, and `numId` 0 takes it away.
+Symbol font bullets show as the characters they look like
+(`wordSymbols`). Paragraph indents read `start`, `end`, `hanging` and
+negative values (`indentAt`). `Page.Text` reads an inline block where
+it stands in its line instead of after the line.

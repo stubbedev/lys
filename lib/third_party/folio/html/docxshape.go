@@ -64,10 +64,7 @@ func (c *docx) wordShape(n, sp *xnode, style string) string {
 	tag := "span"
 	if box := sp.child("txbx").child("txbxContent"); box != nil {
 		tag = "div"
-		text := c.capture(func() {
-			c.block(box, 1)
-			c.closeLists(0)
-		})
+		text := c.capture(func() { c.block(box, 1) })
 		cell := textCell(sp.child("bodyPr").at, w, h)
 		if col, _ := c.theme.drawingColor(sp.child("style").child("fontRef")); col != "" {
 			cell = append(cell, "color:"+col)
@@ -81,14 +78,14 @@ func (c *docx) wordShape(n, sp *xnode, style string) string {
 		b.String() + "</" + tag + ">"
 }
 
-// capture is what write writes, written apart from the paragraph, the
-// fields and the lists open where the writing is.
+// capture is what write writes, written apart from the paragraph and
+// the fields open where the writing is.
 func (c *docx) capture(write func()) string {
-	body, paragraph, fields, lists := c.body, c.paragraph, c.fields, c.lists
-	c.body, c.paragraph, c.fields, c.lists = &strings.Builder{}, [2]string{}, nil, nil
+	body, paragraph, fields := c.body, c.paragraph, c.fields
+	c.body, c.paragraph, c.fields = &strings.Builder{}, [2]string{}, nil
 	write()
 	out := c.body.String()
-	c.body, c.paragraph, c.fields, c.lists = body, paragraph, fields, lists
+	c.body, c.paragraph, c.fields = body, paragraph, fields
 	return out
 }
 

@@ -608,6 +608,22 @@ type textCollector struct {
 	top, bottom float32
 }
 
+// inlineBlock reads an inline block in its line: its words, apart
+// from what follows them on the line when more does.
+func (t *textCollector) inlineBlock(b *box, more bool) {
+	in := &textCollector{top: -unbounded, bottom: unbounded}
+	in.walk(b)
+	t.errs = append(t.errs, in.errs...)
+	words := strings.Fields(in.b.String())
+	if len(words) == 0 {
+		return
+	}
+	t.b.WriteString(strings.Join(words, " "))
+	if more {
+		t.b.WriteByte(' ')
+	}
+}
+
 func (t *textCollector) walk(b *box) {
 	if b == nil || (b.reach > b.y && (b.y >= t.bottom || b.reach <= t.top)) {
 		return
@@ -637,6 +653,9 @@ func (t *textCollector) walk(b *box) {
 			for j := range ln.frags {
 				f := &ln.frags[j]
 				t.b.WriteString(f.text)
+				if f.sub != nil {
+					t.inlineBlock(f.sub, j+1 < len(ln.frags))
+				}
 				// A drawing carries text of its own, which is all a page
 				// whose spine item is one has to say.
 				if f.vis != nil && f.vis.art != nil {
@@ -652,9 +671,10 @@ func (t *textCollector) walk(b *box) {
 			}
 		}
 		// The rest of the children are the inline boxes the lines were made of,
-		// and say nothing the lines do not, bar the ones laid out on their own.
+		// and say nothing the lines do not, bar the floated and placed ones,
+		// laid out on their own; an inline block is read in its line.
 		for _, k := range b.kids {
-			if k.ownFlow() {
+			if k.floated() || k.placed() {
 				t.walk(k)
 			}
 		}

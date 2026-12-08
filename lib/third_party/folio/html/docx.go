@@ -14,8 +14,6 @@ const (
 	docxSheet = "document.css"
 )
 
-const docxMaxLists = 1 << 12
-
 // docxStyle is one style: its base and its paragraph and run properties.
 type docxStyle struct {
 	kind    string
@@ -26,17 +24,11 @@ type docxStyle struct {
 	rPr     *xnode
 }
 
-// docxLevel is one level of a list, and how it is numbered.
-type docxLevel struct {
-	format string
-	start  int
-}
-
 type docx struct {
 	o      *ooxml
 	styles map[string]docxStyle
-	// nums maps a numbering identifier onto the levels of the list it names.
-	nums map[string][]docxLevel
+	// lists are the document's numbering, and where each list's count is.
+	lists wordLists
 	// dpPr and drPr are the properties every element starts from, and
 	// defaultStyle the style of a paragraph that names none.
 	dpPr, drPr   *xnode
@@ -44,8 +36,6 @@ type docx struct {
 
 	body  *strings.Builder
 	sheet strings.Builder
-	// lists is the stack of list elements open at the moment, by level.
-	lists []int
 	// media is the pictures the body refers to, by the path it names them by.
 	media map[string]string
 	// notes are the footnotes and endnotes the body refers to, by identifier.
@@ -97,18 +87,18 @@ func openDOCX(o *ooxml) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &docx{o: o, styles: map[string]docxStyle{}, nums: map[string][]docxLevel{},
+	c := &docx{o: o, styles: map[string]docxStyle{},
 		media: map[string]string{}, part: "word/document.xml", body: &strings.Builder{}, drawings: map[string][]byte{}}
 	c.theme = o.readTheme(o.themePart("word/document.xml"))
 	c.readStyles()
-	c.readNumbering()
+	c.lists = readWordLists(o)
 	c.readNotes()
 
 	body := root.child("body")
 	if body == nil {
 		return nil, fmt.Errorf("%w: the document has no body", ErrInvalid)
 	}
-	c.sheet.WriteString("body{margin:0}\n" + docxParagraphs + "{margin:0;font-size:1em;font-weight:normal}\nul,ol{margin-top:0;margin-bottom:0}\ntable{border-collapse:collapse}\n" +
+	c.sheet.WriteString("body{margin:0}\n" + docxParagraphs + "{margin:0;font-size:1em;font-weight:normal}\ntable{border-collapse:collapse}\n" +
 		"td,th{border:1px solid #999;padding:2px 4px;vertical-align:top}\n" +
 		"a.ref{color:inherit;text-decoration:none}\n" +
 		"table.text-box{border-collapse:collapse}\ntable.text-box td{border:none}\n")
@@ -216,6 +206,17 @@ func (c *docx) pageBox(sect *xnode) LayoutOptions {
 	return o
 }
 
+// indentAt is an indent of ind, under the first of names it has, in CSS
+// pixels, negative ones too.
+func indentAt(ind *xnode, names ...string) (float64, bool) {
+	for _, name := range names {
+		if n, err := strconv.ParseFloat(ind.at(name), 64); err == nil {
+			return round2(float64(n / twipsPerPixel)), true
+		}
+	}
+	return 0, false
+}
+
 func twips(v string) float32 {
 	n, err := strconv.ParseFloat(v, 64)
 	if err != nil || n <= 0 {
@@ -283,44 +284,6 @@ func (c *docx) readNotes() {
 	}
 }
 
-func (c *docx) readNumbering() {
-	root, err := c.o.part("word/numbering.xml")
-	if err != nil {
-		return
-	}
-	abstract := map[string][]docxLevel{}
-	for _, a := range root.all("abstractNum") {
-		id := a.at("abstractNumId")
-		var levels []docxLevel
-		for _, l := range a.all("lvl") {
-			at, _ := strconv.Atoi(l.at("ilvl"))
-			for len(levels) <= at && len(levels) < 16 {
-				levels = append(levels, docxLevel{format: "bullet", start: 1})
-			}
-			if at >= len(levels) {
-				continue
-			}
-			v := docxLevel{format: "bullet", start: 1}
-			if f, ok := l.val("numFmt"); ok {
-				v.format = f
-			}
-			if n, ok := l.num("start"); ok {
-				v.start = int(n)
-			}
-			levels[at] = v
-		}
-		abstract[id] = levels
-	}
-	for _, n := range root.all("num") {
-		id := n.at("numId")
-		if a, ok := n.val("abstractNumId"); ok {
-			if levels, ok := abstract[a]; ok && len(c.nums) < docxMaxLists {
-				c.nums[id] = levels
-			}
-		}
-	}
-}
-
 // writeStyles turns the document's styles into the classes the markup names.
 func (c *docx) writeStyles() {
 	if v := c.rules(nil, c.drPr); v != "" {
@@ -340,7 +303,7 @@ func (c *docx) writeStyles() {
 }
 
 // docxParagraphs are the elements a Word paragraph is written as.
-const docxParagraphs = "p,li,h1,h2,h3,h4,h5,h6"
+const docxParagraphs = "p,h1,h2,h3,h4,h5,h6"
 
 // styleRules is the CSS a style comes to with the styles it is based
 // on, a style's own properties after those of its base.
@@ -388,11 +351,16 @@ func (c *docx) rules(pPr, rPr *xnode) string {
 			}
 		}
 		if i := pPr.child("ind"); i != nil {
-			if v := twips(i.at("left")); v > 0 {
-				out = append(out, "margin-left:"+px(float64(v))+"px")
+			if v, ok := indentAt(i, "left", "start"); ok {
+				out = append(out, "margin-left:"+px(v)+"px")
 			}
-			if v := twips(i.at("firstLine")); v > 0 {
-				out = append(out, "text-indent:"+px(float64(v))+"px")
+			if v, ok := indentAt(i, "right", "end"); ok {
+				out = append(out, "margin-right:"+px(v)+"px")
+			}
+			if v, ok := indentAt(i, "hanging"); ok {
+				out = append(out, "text-indent:"+px(-v)+"px")
+			} else if v, ok := indentAt(i, "firstLine"); ok {
+				out = append(out, "text-indent:"+px(v)+"px")
 			}
 		}
 	}
@@ -461,7 +429,6 @@ func (c *docx) block(n *xnode, depth int) {
 				c.startPart()
 			}
 		case "tbl":
-			c.closeLists(0)
 			c.table(k, depth)
 		case "sdt":
 			if v := k.child("sdtContent"); v != nil {
@@ -493,7 +460,6 @@ func (c *docx) table(n *xnode, depth int) {
 			}
 			c.body.WriteString(">")
 			c.block(cell, depth+1)
-			c.closeLists(0)
 			c.body.WriteString("</td>")
 		}
 		c.body.WriteString("</tr>")
@@ -544,19 +510,13 @@ func (c *docx) para(n *xnode, depth int) {
 	if !ok {
 		style = c.defaultStyle
 	}
-	level, list := c.listOf(pPr)
 	tag := c.tagOf(style)
-	if list {
-		c.openLists(level, c.nums[numID(pPr)])
-		tag = "li"
-	} else {
-		c.closeLists(0)
-	}
 	open := "<" + tag
 	if style != "" {
 		open += ` class="` + cssClass(style) + `"`
 	}
-	rules := c.rules(pPr, nil)
+	marker, listRules := c.listMarker(pPr, style)
+	rules := strings.Trim(listRules+";"+c.rules(pPr, nil), ";")
 	if findChild(n, "anchor", 0) != nil {
 		rules = strings.TrimPrefix(rules+";position:relative", ";")
 	}
@@ -569,7 +529,7 @@ func (c *docx) para(n *xnode, depth int) {
 	open += ">"
 	outer := c.paragraph
 	c.paragraph = [2]string{open, "</" + tag + ">"}
-	c.body.WriteString(open)
+	c.body.WriteString(open + marker)
 	c.runs(n, depth)
 	c.closeFieldLinks()
 	c.body.WriteString(c.paragraph[1])
@@ -585,100 +545,6 @@ func (c *docx) pageBreak() string {
 	}
 	c.closeFieldLinks()
 	return c.paragraph[1] + `<div style="page-break-after:always"></div>` + c.paragraph[0]
-}
-
-func numID(pPr *xnode) string {
-	if pPr == nil {
-		return ""
-	}
-	if p := pPr.child("numPr"); p != nil {
-		v, _ := p.val("numId")
-		return v
-	}
-	return ""
-}
-
-// listOf is which level of a list a paragraph sits at, and whether at all.
-func (c *docx) listOf(pPr *xnode) (int, bool) {
-	if pPr == nil {
-		return 0, false
-	}
-	p := pPr.child("numPr")
-	if p == nil {
-		return 0, false
-	}
-	id, ok := p.val("numId")
-	if !ok || id == "0" {
-		return 0, false
-	}
-	if _, known := c.nums[id]; !known {
-		return 0, false
-	}
-	level := 0
-	if n, ok := p.num("ilvl"); ok {
-		level = int(n)
-	}
-	if level < 0 || level > 8 {
-		level = 0
-	}
-	return level, true
-}
-
-func (c *docx) openLists(level int, levels []docxLevel) {
-	c.closeLists(level + 1)
-	for len(c.lists) <= level {
-		at := len(c.lists)
-		tag, start := "ul", 0
-		if at < len(levels) && levels[at].format != "bullet" && levels[at].format != "none" {
-			tag = "ol"
-			start = levels[at].start
-		}
-		c.body.WriteString("<" + tag)
-		if tag == "ol" {
-			if s := listStyle(levels[at].format); s != "" {
-				c.body.WriteString(` style="list-style-type:` + s + `"`)
-			}
-			if start > 1 {
-				c.body.WriteString(` start="` + strconv.Itoa(start) + `"`)
-			}
-		}
-		c.body.WriteString(">")
-		c.lists = append(c.lists, boolToTag(tag))
-	}
-}
-
-func (c *docx) closeLists(to int) {
-	for len(c.lists) > to {
-		tag := "ul"
-		if c.lists[len(c.lists)-1] == 1 {
-			tag = "ol"
-		}
-		c.body.WriteString("</" + tag + ">")
-		c.lists = c.lists[:len(c.lists)-1]
-	}
-}
-
-func boolToTag(tag string) int {
-	if tag == "ol" {
-		return 1
-	}
-	return 0
-}
-
-func listStyle(format string) string {
-	switch format {
-	case "decimal":
-		return "decimal"
-	case "lowerLetter":
-		return "lower-alpha"
-	case "upperLetter":
-		return "upper-alpha"
-	case "lowerRoman":
-		return "lower-roman"
-	case "upperRoman":
-		return "upper-roman"
-	}
-	return ""
 }
 
 // tagOf is the element a paragraph style is written as.
