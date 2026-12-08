@@ -30,6 +30,8 @@ var confined = []struct {
 	{"image/vnd.microsoft.icon", []string{"ico"}},
 	{"image/x-win-bitmap", []string{"cur"}},
 	{"image/x-icns", []string{"icns"}},
+	{"image/x-exr", []string{"exr"}},
+	{"image/vnd.radiance", []string{"hdr", "pic"}},
 }
 
 // ConfinedTypes are the MIME types of the formats decoded only in

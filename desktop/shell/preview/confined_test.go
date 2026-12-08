@@ -127,3 +127,26 @@ func TestAnIconShowsItsLargestPicture(t *testing.T) {
 		}
 	}
 }
+
+// An OpenEXR and a Radiance picture show as pictures, tone mapped by
+// lys-docthumb.
+func TestAHighDynamicRangePictureShows(t *testing.T) {
+	h := newHarness(t)
+	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	dir := t.TempDir()
+	light := make([]imagedecodetest.HDRPixel, 40*24)
+	for i := range light {
+		v := float32(i%40) / 4
+		light[i] = imagedecodetest.HDRPixel{R: v, G: v / 2, B: 1, A: 1}
+	}
+	for name, data := range map[string][]byte{
+		"render.exr": imagedecodetest.EXR(40, 24, light, true, false, imagedecodetest.EXRPIZ),
+		"sky.hdr":    imagedecodetest.Radiance(40, 24, light, true),
+	} {
+		v := h.view(nil)
+		h.show(v, writeFile(t, filepath.Join(dir, name), data))
+		if v.Renderer() != Image || v.Shape().Size != image.Pt(40, 24) {
+			t.Errorf("%s shows as %v of %v, want its 40x24 picture", name, v.Renderer(), v.Shape().Size)
+		}
+	}
+}

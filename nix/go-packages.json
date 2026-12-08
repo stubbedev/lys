@@ -900,6 +900,7 @@
       "lib/third_party/gomath"
     ],
     "external": [
+      "bufio",
       "bytes",
       "compress/zlib",
       "encoding/binary",
@@ -913,15 +914,17 @@
       "image/png",
       "io",
       "math",
-      "os"
+      "os",
+      "strconv",
+      "strings"
     ],
     "testImports": [
       "desktop/imagedecode/imagedecodetest"
     ],
     "testExternal": [
       "os/exec",
+      "path/filepath",
       "slices",
-      "strings",
       "testing"
     ]
   },
@@ -934,11 +937,13 @@
       "bytes",
       "compress/zlib",
       "encoding/binary",
+      "fmt",
       "image",
       "image/color",
       "image/jpeg",
       "image/png",
       "math",
+      "sort",
       "testing"
     ]
   },

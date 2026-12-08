@@ -13,13 +13,15 @@ import (
 	"image"
 )
 
-// ErrUnknown is bytes of no format the package decodes, ErrTooLarge a
-// picture of more pixels than allowed, and ErrDamaged one whose bytes do
-// not hold what they say.
+// ErrUnknown is bytes of no format the package decodes, ErrUnsupported
+// a picture of a form of its format the package does not decode,
+// ErrTooLarge a picture of more pixels than allowed, and ErrDamaged one
+// whose bytes do not hold what they say.
 var (
-	ErrUnknown  = errors.New("confined: no picture format it decodes")
-	ErrTooLarge = errors.New("confined: the picture has more pixels than allowed")
-	ErrDamaged  = errors.New("confined: the picture is damaged")
+	ErrUnknown     = errors.New("confined: no picture format it decodes")
+	ErrUnsupported = errors.New("confined: a form of the picture format it does not decode")
+	ErrTooLarge    = errors.New("confined: the picture has more pixels than allowed")
+	ErrDamaged     = errors.New("confined: the picture is damaged")
 )
 
 // decoder is a format: whether a file's head is one, and how it decodes
@@ -42,6 +44,8 @@ var decoders = []decoder{
 	{name: "raf", is: prefix("FUJIFILMCCD-RAW"), decode: decodeRAF},
 	{name: "x3f", is: prefix("FOVb"), decode: decodeX3F},
 	{name: "cr3", is: func(head []byte) bool { return len(head) >= 12 && string(head[4:12]) == "ftypcrx " }, decode: decodeCR3},
+	{name: "exr", is: prefix("\x76\x2f\x31\x01"), decode: decodeEXR},
+	{name: "radiance", is: isRadiance, decode: decodeRadiance},
 	{name: "icns", is: isICNS, decode: decodeICNS},
 	{name: "ico", is: isICO, decode: decodeICO},
 }

@@ -344,14 +344,7 @@ func coverage(plane []byte, i, depth int) uint8 {
 	if depth != 32 {
 		return sample(plane, i, depth)
 	}
-	f := float64(math.Float32frombits(binary.BigEndian.Uint32(plane[4*i:])))
-	switch {
-	case !(f > 0):
-		return 0
-	case f >= 1:
-		return 255
-	}
-	return uint8(math.Round(float64(f * 255)))
+	return coverageOf(float64(math.Float32frombits(binary.BigEndian.Uint32(plane[4*i:]))))
 }
 
 // linearToSRGB is a linear sample, as 32-bit documents hold, encoded as
