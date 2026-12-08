@@ -68,6 +68,9 @@ func RuneForName(name string) rune {
 // character for one that is none: past the last character, or in the
 // surrogate block, which encodes nothing.
 func runeOrNone(v uint64) rune {
+	if v > utf8.MaxRune {
+		return 0
+	}
 	if r := rune(v); utf8.ValidRune(r) {
 		return r
 	}
