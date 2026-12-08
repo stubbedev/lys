@@ -53,11 +53,34 @@ linters:
         # name, so godoc and the lys-shell-facing API stay complete.
         - name: exported
   exclusions:
-    # Upstream code carried close to verbatim (LYS_SHELL-PATCHES.md).
-    paths:
-      - third_party/fourier/
     generated: lax
     rules:
+      # Upstream code carried close to verbatim (LYS_SHELL-PATCHES.md) keeps
+      # the style it came with, so every linter but forbidigo passes it over.
+      # forbidigo holds it to lys's rule: no function of math whose result
+      # depends on the architecture, gomath's instead (#833). A fork that
+      # draws with math's Sin draws differently on arm64.
+      - path: third_party/
+        linters:
+          - bodyclose
+          - copyloopvar
+          - errcheck
+          - errorlint
+          - gosec
+          - govet
+          - ineffassign
+          - intrange
+          - misspell
+          - modernize
+          - nolintlint
+          - perfsprint
+          - revive
+          - staticcheck
+          - unconvert
+          - unparam
+          - unused
+          - usestdlibvars
+          - whitespace
       - path: _test\.go
         linters:
           - forbidigo
@@ -81,12 +104,6 @@ linters:
         linters:
           - gosec
         text: "G115: integer overflow conversion int(64)? -> uint64$"
-      # The standard library's JPEG decoder narrows bit-stream words and
-      # fixed-point DCT values whose range its arithmetic bounds.
-      - path: ^third_party/jpeg/
-        linters:
-          - gosec
-        text: "G115: integer overflow conversion"
 
 issues:
   max-issues-per-linter: 0

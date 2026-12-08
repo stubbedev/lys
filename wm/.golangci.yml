@@ -48,10 +48,33 @@ linters:
           disabled: true
   exclusions:
     generated: lax
-    # Upstream code carried verbatim (third_party/xgb, THIRD_PARTY.md).
-    paths:
-      - third_party/
     rules:
+      # Upstream code carried verbatim (third_party/xgb, THIRD_PARTY.md) keeps
+      # the style it came with, so every linter but forbidigo passes it over.
+      # forbidigo holds it to lys's rule: no function of math whose result
+      # depends on the architecture, gomath's instead (#833). A fork that
+      # draws with math's Sin draws differently on arm64.
+      - path: third_party/
+        linters:
+          - bodyclose
+          - copyloopvar
+          - errcheck
+          - errorlint
+          - gosec
+          - govet
+          - ineffassign
+          - intrange
+          - misspell
+          - modernize
+          - nolintlint
+          - perfsprint
+          - revive
+          - staticcheck
+          - unconvert
+          - unparam
+          - unused
+          - usestdlibvars
+          - whitespace
       - path: _test\.go
         linters:
           - forbidigo
