@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/cfb/cfbtest"
 	"github.com/stubbedev/lys/lib/iwa/iwatest"
 	"github.com/stubbedev/lys/lib/metafile/metafiletest"
 	"github.com/stubbedev/lys/lib/plist/plisttest"
@@ -1087,6 +1088,37 @@ func TestAnExcelBinaryWorkbookShowsItsSheets(t *testing.T) {
 	}
 	if len(into) != 1 || into[0] != 1 {
 		t.Errorf("the first sheet links into pages %v, want the second sheet's", into)
+	}
+}
+
+// A Word, Excel or PowerPoint file of the legacy binary formats that
+// does not read as one shows its icon, never a wrong page, saying why: a
+// truncated document is damaged, and a compound file holding no Word
+// document, workbook or presentation unsupported.
+func TestALegacyOfficeFileThatDoesNotReadSaysWhy(t *testing.T) {
+	dir := t.TempDir()
+	deck := ppttest.Sample(pngData(t, image.NewGray(image.Rect(0, 0, 4, 4))))
+	for _, c := range []struct {
+		name, want string
+		data       []byte
+	}{
+		{"paper.doc", i18n.T("preview-document-damaged"), wordtest.Sample()[:700]},
+		{"ledger.xls", i18n.T("preview-document-damaged"), xlstest.Sample()[:700]},
+		{"deck.ppt", i18n.T("preview-document-damaged"), deck[:700]},
+		{"notes.doc", i18n.T("preview-document-unsupported"), cfbtest.Build([]cfbtest.File{{Path: "ObjectPool/Contents", Data: []byte("an embedded object")}}, 9)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(dir, c.name), c.data))
+			if f.v.Renderer() != Icon {
+				t.Fatalf("%s shows as %v, want its icon", c.name, f.v.Renderer())
+			}
+			if said := f.v.message.Text(); said != c.want {
+				t.Errorf("%s says %q, want %q", c.name, said, c.want)
+			}
+			if icons := treetest.All[*widget.Icon](f.v.visual); len(icons) != 1 {
+				t.Errorf("%s says why under %d icons, want one", c.name, len(icons))
+			}
+		})
 	}
 }
 
