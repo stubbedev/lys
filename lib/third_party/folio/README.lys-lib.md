@@ -435,3 +435,16 @@ VML drawing (`w:pict`) draws its rectangle, rounded rectangle, ellipse
 or shape at the size its style gives, filled and outlined as its
 attributes say, its picture and its text box (`vml`); one holding a
 text box goes before its paragraph, as a DrawingML one does.
+
+### A Word document shows its review
+
+`html/docxreview.go`, `html/docx.go`, `html/running.go`: tracked
+changes show as Word shows them with all markup: inserted text
+underlined and deleted text (`w:delText`) struck through in their
+author's colour, moved text so in green, a change bar in the left
+margin beside each changed paragraph. Comments (`word/comments.xml`)
+highlight their ranges in their author's tint, and each shows in a
+balloon, its author and its paragraphs, in a pane the page is laid out
+wider by (`commentPane`), beside the words it is on, pinned to them
+(`pin.stack` keeps balloons on a page from overlapping, by a pin's
+reach rather than its in-flow height).

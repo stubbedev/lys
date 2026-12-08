@@ -67,6 +67,8 @@ type docx struct {
 	sections  []docxSection
 	bookmarks map[string]string
 	evenOdd   bool
+	// review is what its review marks need.
+	review review
 	// tabEvery is the interval between default tab stops (settings.xml),
 	// and background the colour of the document's pages, "" for none.
 	tabEvery   float64
@@ -102,6 +104,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 	c.readStyles()
 	c.lists = readWordLists(o)
 	c.readNotes()
+	c.readComments()
 
 	body := root.child("body")
 	if body == nil {
@@ -110,7 +113,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 	c.sheet.WriteString("body{margin:0}\n" + docxParagraphs + "{margin:0;font-size:1em;font-weight:normal}\ntable{border-collapse:collapse}\n" +
 		"td,th{border:none;padding:0 7.2px;vertical-align:top}\n" +
 		"a.ref{color:inherit;text-decoration:none}\n" +
-		"table.text-box{border-collapse:collapse}\ntable.text-box td{border:none}\n" + mathSheet)
+		"table.text-box{border-collapse:collapse}\ntable.text-box td{border:none}\n" + mathSheet + reviewSheet)
 	c.writeStyles()
 	c.readSettings()
 	c.background = ooxmlColor(root.child("background").at("color"))
@@ -212,6 +215,10 @@ func (c *docx) pageBox(sect *xnode) LayoutOptions {
 	}
 	if m := sect.child("pgMar"); m != nil {
 		o.Margins = [4]float32{twips(m.at("top")), twips(m.at("right")), twips(m.at("bottom")), twips(m.at("left"))}
+	}
+	if len(c.review.comments) > 0 && o.Width > 0 {
+		o.Width += commentPane
+		o.Margins[1] += commentPane
 	}
 	return o
 }
@@ -495,6 +502,10 @@ func (c *docx) para(n *xnode, depth int) {
 	open += ">"
 	outer := c.paragraph
 	c.paragraph = [2]string{open, "</" + tag + ">"}
+	bar := !c.running && changed(n, 0)
+	if bar {
+		c.body.WriteString(changeBar[0])
+	}
 	c.body.WriteString(open + marker)
 	empty := c.body.Len()
 	c.runs(n, depth)
@@ -503,6 +514,9 @@ func (c *docx) para(n *xnode, depth int) {
 	}
 	c.closeFieldLinks()
 	c.body.WriteString(c.paragraph[1])
+	if bar {
+		c.body.WriteString(changeBar[1])
+	}
 	c.paragraph = outer
 }
 
@@ -571,8 +585,14 @@ func (c *docx) runs(n *xnode, depth int) {
 			if v := k.at("name"); v != "" && v != "_GoBack" {
 				c.body.WriteString(`<a id="` + esc(v) + `"></a>`)
 			}
-		case "smartTag", "ins", "moveTo", "customXml", "dir", "bdo", "sdt", "sdtContent":
+		case "smartTag", "customXml", "dir", "bdo", "sdt", "sdtContent":
 			c.runs(k, depth+1)
+		case "ins", "del", "moveTo", "moveFrom":
+			c.revision(k, depth)
+		case "commentRangeStart":
+			c.commentStart(k.at("id"))
+		case "commentRangeEnd":
+			c.commentEnd(k.at("id"))
 		case "oMath":
 			c.body.WriteString(c.mathZone(k))
 		case "oMathPara":
@@ -610,10 +630,18 @@ func (c *docx) run(r *xnode) {
 		open += "<" + e + ">"
 		shut = "</" + e + ">" + shut
 	}
-	if rules := c.rules(nil, rPr); style != "" || rules != "" {
+	rules := c.rules(nil, rPr)
+	mark, anchor := c.commentMark()
+	if mark != "" {
+		rules = strings.Trim(rules+";"+mark, ";")
+	}
+	if style != "" || rules != "" || anchor != "" {
 		open += "<span"
 		if style != "" {
 			open += ` class="` + cssClass(style) + `"`
+		}
+		if anchor != "" {
+			open += ` id="` + anchor + `"`
 		}
 		open += styleAttr(rules) + ">"
 		shut = "</span>" + shut
@@ -645,7 +673,14 @@ func (c *docx) run(r *xnode) {
 			}
 		case "t":
 			body.WriteString(esc(k.text))
-		case "delText", "rPr":
+		case "delText":
+			if c.review.deleting > 0 {
+				body.WriteString(esc(k.text))
+			}
+		case "commentReference":
+			flush()
+			c.body.WriteString(c.commentReference(k.at("id")))
+		case "rPr":
 		case "tab":
 			body.WriteString("&#9;")
 		case "br":

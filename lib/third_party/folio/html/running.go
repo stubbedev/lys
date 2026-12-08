@@ -105,11 +105,13 @@ type runningPart struct {
 // against the column's top left corner, or, to follow, against where
 // the element fragment begins on the page. fragment is the element of
 // the part whose page the pin is drawn on, "" for one of a header or
-// footer, drawn with it; behind draws it under the page's text.
+// footer, drawn with it; behind draws it under the page's text, and a
+// pin to stack lies below the stacking pin before it on the page where
+// they would overlap.
 type pin struct {
-	fragment, markup string
-	behind, follow   bool
-	on               pageSet
+	fragment, markup      string
+	behind, follow, stack bool
+	on                    pageSet
 }
 
 // pageSet is which pages of a section a page-wide pin is drawn on.
@@ -193,6 +195,7 @@ func (m *runningMatter) placed(p *Page, o LayoutOptions) []placedMatter {
 	if root := m.laidPart(p.doc, fill.Replace(header.markup), o); root != nil {
 		out = append(out, placedMatter{root: root, at: raster.Matrix{A: pxPerPoint, D: pxPerPoint, E: column.E, F: float32(m.headerAt * pxPerPoint)}, layer: layerHeader})
 	}
+	stacked := float32(math.Inf(-1))
 	for _, pn := range slices.Concat(header.pins, footer.pins, m.pinned(p)) {
 		root := m.laidPart(p.doc, pn.markup, o)
 		if root == nil {
@@ -204,7 +207,12 @@ func (m *runningMatter) placed(p *Page, o LayoutOptions) []placedMatter {
 		}
 		at := column
 		if pn.follow {
-			at.F += float32((p.part.anchors[pn.fragment] - p.top) * pxPerPoint)
+			y := p.part.anchors[pn.fragment] - p.top
+			if pn.stack {
+				y = max(y, stacked)
+				stacked = y + max(root.h, root.reach-root.y) + stackGap
+			}
+			at.F += float32(y * pxPerPoint)
 		}
 		out = append(out, placedMatter{root: root, at: at, layer: layer})
 	}
@@ -214,6 +222,9 @@ func (m *runningMatter) placed(p *Page, o LayoutOptions) []placedMatter {
 	}
 	return out
 }
+
+// stackGap is the room between stacked pins, in CSS pixels.
+const stackGap = 4
 
 // pinned is the drawings of the part's text pinned to page p: those
 // whose element lands on it.
