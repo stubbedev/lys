@@ -42,6 +42,14 @@ const (
 	emrExtTextOutW         = 84
 	emrPolyBezier16        = 85
 	emrPolylineTo16        = 89
+
+	emrExcludeClipRect         = 29
+	emrIntersectClipRect       = 30
+	emrPolyDraw                = 56
+	emrExtSelectClipRgn        = 75
+	emrStretchDIBits           = 81
+	emrCreateDIBPatternBrushPt = 94
+	emrSmallTextOut            = 108
 )
 
 // wmfRecord is a WMF record of function fn with 16-bit parameters and
@@ -177,4 +185,102 @@ func EMF() []byte {
 	add(emfRecord(emrExtTextOutW, body))
 	add(emfRecord(emrEOF, i32s(0, 0, 20)))
 	return append(hdr, recs...)
+}
+
+// dibOf is a bitmap w by h of bits a pixel, compression, a palette and
+// its pixel data as given.
+func dibOf(w, h, bits, compression int, palette [][3]byte, data []byte) []byte {
+	head := make([]byte, 40)
+	binary.LittleEndian.PutUint32(head, 40)
+	copy(head[4:], i32s(w, h))
+	binary.LittleEndian.PutUint16(head[12:], 1)
+	binary.LittleEndian.PutUint16(head[14:], intconv.Must[uint16](bits))
+	binary.LittleEndian.PutUint32(head[16:], intconv.Must[uint32](compression))
+	binary.LittleEndian.PutUint32(head[32:], intconv.Must[uint32](len(palette)))
+	for _, c := range palette {
+		head = append(head, c[2], c[1], c[0], 0)
+	}
+	return append(head, data...)
+}
+
+// stretchDIBits is an EMR_STRETCHDIBITS drawing dib into x, y, w by h.
+func stretchDIBits(x, y, w, h int, dib []byte) []byte {
+	const fixed = 72
+	info := int(binary.LittleEndian.Uint32(dib))
+	colors := int(binary.LittleEndian.Uint32(dib[32:]))
+	head := info + 4*colors
+	body := i32s(0, 0, 0, 0, x, y, 0, 0, w, h, 8+fixed, head, 8+fixed+head, len(dib)-head, 0, 0x00CC0020, w, h)
+	return emfRecord(emrStretchDIBits, append(body, dib...))
+}
+
+// Features is an EMF of 400 by 200 device units on a 100 by 50 mm frame
+// of what clips, patterns and bitmaps draw: in its top row a red fill
+// clipped to its first square, a blue fill with a hole excluded from it,
+// a black cross-hatched fill on white and a fill of a red and green
+// bitmap pattern; in its bottom row an RLE8 bitmap of blue, a 16-bit
+// bitmap of red, a PolyDraw triangle closed and filled green, an arc
+// drawn clockwise, "Tiny" in a SmallTextOut and spaced text.
+func Features() []byte {
+	header := make([]byte, 100)
+	copy(header[8:], i32s(0, 0, 399, 199, 0, 0, 10000, 5000))
+	binary.LittleEndian.PutUint32(header[40:], 0x464D4520)
+	copy(header[72:], i32s(1600, 800, 400, 200))
+	var recs []byte
+	add := func(r []byte) { recs = append(recs, r...) }
+	brush := func(id, style int, r, g, b byte, hatch int) []byte {
+		return emfRecord(emrCreateBrushIndirect, append(i32s(id, style), append(colorRefBytes(r, g, b), i32s(hatch)...)...))
+	}
+	reset := emfRecord(emrExtSelectClipRgn, i32s(0, 5))
+	add(emfRecord(emrSelectObject, i32s(0x80000008)))
+	add(brush(1, 0, 255, 0, 0, 0))
+	add(emfRecord(emrSelectObject, i32s(1)))
+	add(emfRecord(emrIntersectClipRect, i32s(0, 0, 100, 100)))
+	add(emfRecord(emrRectangle, i32s(0, 0, 400, 200)))
+	add(reset)
+	add(brush(2, 0, 0, 0, 255, 0))
+	add(emfRecord(emrSelectObject, i32s(2)))
+	add(emfRecord(emrExcludeClipRect, i32s(130, 30, 170, 70)))
+	add(emfRecord(emrRectangle, i32s(100, 0, 200, 100)))
+	add(reset)
+	add(brush(3, 2, 0, 0, 0, 4))
+	add(emfRecord(emrSelectObject, i32s(3)))
+	add(emfRecord(emrRectangle, i32s(200, 0, 300, 100)))
+	pattern := dibOf(2, 2, 24, 0, nil, []byte{0, 0, 255, 0, 255, 0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0})
+	body := i32s(4, 0, 8+24, 40, 8+24+40, len(pattern)-40)
+	add(emfRecord(emrCreateDIBPatternBrushPt, append(body, pattern...)))
+	add(emfRecord(emrSelectObject, i32s(4)))
+	add(emfRecord(emrRectangle, i32s(300, 0, 400, 100)))
+	rle := dibOf(4, 2, 8, 1, [][3]byte{{0, 0, 255}}, []byte{4, 0, 0, 0, 4, 0, 0, 1})
+	add(stretchDIBits(0, 100, 100, 100, rle))
+	red16 := dibOf(2, 1, 16, 0, nil, []byte{0x00, 0x7C, 0x00, 0x7C})
+	add(stretchDIBits(100, 100, 100, 100, red16))
+	add(brush(5, 0, 0, 128, 0, 0))
+	add(emfRecord(emrSelectObject, i32s(5)))
+	add(emfRecord(emrBeginPath, nil))
+	draw := append(i32s(0, 0, 0, 0, 3), i32s(210, 190, 290, 190, 250, 110)...)
+	add(emfRecord(emrPolyDraw, append(draw, 6, 2, 3, 0)))
+	add(emfRecord(emrEndPath, nil))
+	add(emfRecord(emrFillPath, i32s(0, 0, 0, 0)))
+	add(emfRecord(emrSetTextColor, colorRefBytes(0, 0, 0)))
+	tiny := Grpprl(i32s(300, 110, 4, 0x300, 1), i32s(0, 0), []byte("Tiny"))
+	add(emfRecord(emrSmallTextOut, tiny))
+	text := utf16.Encode([]rune("Wide"))
+	spaced := append(i32s(0, 0, 0, 0, 1), i32s(0, 0)...)
+	spaced = append(spaced, i32s(300, 150, len(text), 76, 0, 0, 0, 0, 0, 84)...)
+	for _, u := range text {
+		spaced = binary.LittleEndian.AppendUint16(spaced, u)
+	}
+	spaced = append(spaced, i32s(20, 20, 20, 20)...)
+	add(emfRecord(emrExtTextOutW, spaced))
+	add(emfRecord(emrEOF, i32s(0, 0, 20)))
+	return append(emfRecord(emrHeader, header[8:]), recs...)
+}
+
+// Grpprl joins parts.
+func Grpprl(parts ...[]byte) []byte {
+	var out []byte
+	for _, p := range parts {
+		out = append(out, p...)
+	}
+	return out
 }

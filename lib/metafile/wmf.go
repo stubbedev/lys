@@ -8,43 +8,45 @@ import (
 
 // The WMF records drawn (MS-WMF 2.1.1.1).
 const (
-	wmfEOF              = 0x0000
-	wmfSaveDC           = 0x001E
-	wmfSetBkMode        = 0x0102
-	wmfSetPolyFillMode  = 0x0106
-	wmfRestoreDC        = 0x0127
-	wmfSelectObject     = 0x012D
-	wmfSetTextAlign     = 0x012E
-	wmfDeleteObject     = 0x01F0
-	wmfSetBkColor       = 0x0201
-	wmfSetTextColor     = 0x0209
-	wmfSetWindowOrg     = 0x020B
-	wmfSetWindowExt     = 0x020C
-	wmfSetViewportOrg   = 0x020D
-	wmfSetViewportExt   = 0x020E
-	wmfLineTo           = 0x0213
-	wmfMoveTo           = 0x0214
-	wmfCreatePen        = 0x02FA
-	wmfCreateFont       = 0x02FB
-	wmfCreateBrush      = 0x02FC
-	wmfPolygon          = 0x0324
-	wmfPolyline         = 0x0325
-	wmfEllipse          = 0x0418
-	wmfRectangle        = 0x041B
-	wmfTextOut          = 0x0521
-	wmfPolyPolygon      = 0x0538
-	wmfRoundRect        = 0x061C
-	wmfArc              = 0x0817
-	wmfPie              = 0x081A
-	wmfChord            = 0x0830
-	wmfDIBBitBlt        = 0x0940
-	wmfExtTextOut       = 0x0A32
-	wmfDIBStretchBlt    = 0x0B41
-	wmfStretchDIB       = 0x0F43
-	wmfCreatePalette    = 0x00F7
-	wmfCreatePattern    = 0x01F9
-	wmfCreateRegion     = 0x06FF
-	wmfDIBCreatePattern = 0x0142
+	wmfEOF               = 0x0000
+	wmfSaveDC            = 0x001E
+	wmfSetBkMode         = 0x0102
+	wmfSetPolyFillMode   = 0x0106
+	wmfRestoreDC         = 0x0127
+	wmfSelectObject      = 0x012D
+	wmfSetTextAlign      = 0x012E
+	wmfDeleteObject      = 0x01F0
+	wmfSetBkColor        = 0x0201
+	wmfSetTextColor      = 0x0209
+	wmfSetWindowOrg      = 0x020B
+	wmfSetWindowExt      = 0x020C
+	wmfSetViewportOrg    = 0x020D
+	wmfSetViewportExt    = 0x020E
+	wmfLineTo            = 0x0213
+	wmfMoveTo            = 0x0214
+	wmfCreatePen         = 0x02FA
+	wmfCreateFont        = 0x02FB
+	wmfCreateBrush       = 0x02FC
+	wmfPolygon           = 0x0324
+	wmfPolyline          = 0x0325
+	wmfEllipse           = 0x0418
+	wmfRectangle         = 0x041B
+	wmfTextOut           = 0x0521
+	wmfPolyPolygon       = 0x0538
+	wmfRoundRect         = 0x061C
+	wmfArc               = 0x0817
+	wmfPie               = 0x081A
+	wmfChord             = 0x0830
+	wmfDIBBitBlt         = 0x0940
+	wmfExtTextOut        = 0x0A32
+	wmfDIBStretchBlt     = 0x0B41
+	wmfStretchDIB        = 0x0F43
+	wmfCreatePalette     = 0x00F7
+	wmfCreatePattern     = 0x01F9
+	wmfCreateRegion      = 0x06FF
+	wmfDIBCreatePattern  = 0x0142
+	wmfExcludeClipRect   = 0x0415
+	wmfIntersectClipRect = 0x0416
 )
 
 // playWMF plays a WMF: its placeable header's bounds and resolution, when
@@ -52,6 +54,7 @@ const (
 func playWMF(b []byte) ([]byte, error) {
 	p := newPlayer()
 	p.logical = true
+	p.view = [4]float64{-1 << 20, -1 << 20, 1 << 21, 1 << 21}
 	at := 0
 	var view [4]float64
 	w, h := 0.0, 0.0
@@ -61,6 +64,7 @@ func playWMF(b []byte) ([]byte, error) {
 			inch = 1440
 		}
 		view = [4]float64{l, t, r - l, bt - t}
+		p.view = view
 		w, h = math.Abs(float64((r-l)/inch*96)), math.Abs(float64((bt-t)/inch*96))
 		at = 22
 	}
@@ -146,11 +150,20 @@ func (p *player) wmfRecord(fn uint16, r []byte) {
 	case wmfCreateBrush:
 		if len(r) >= 6 {
 			o := &object{kind: objBrush, brush: brush{color: colorRef(r[2:])}}
-			if le16(r) == 1 {
+			switch le16(r) {
+			case 1:
 				o.brush.color = ""
+			case 2:
+				o.brush = p.hatchBrush(int(arg(3)), o.brush.color)
 			}
 			p.put(-1, o)
 		}
+	case wmfDIBCreatePattern:
+		if len(r) >= 4 {
+			p.put(-1, &object{kind: objBrush, brush: p.bitmapBrush(r[4:])})
+		}
+	case wmfIntersectClipRect, wmfExcludeClipRect:
+		p.clipRect(arg(3), arg(2), arg(1), arg(0), fn == wmfExcludeClipRect)
 	case wmfCreateFont:
 		if len(r) >= 18 {
 			f := font{height: s16(r), escapement: s16(r[4:]), weight: int(le16(r[8:])), italic: r[10] != 0, under: r[11] != 0, strike: r[12] != 0}
@@ -161,7 +174,7 @@ func (p *player) wmfRecord(fn uint16, r []byte) {
 			f.face = string(face)
 			p.put(-1, &object{kind: objFont, font: f})
 		}
-	case wmfCreatePalette, wmfCreatePattern, wmfCreateRegion, wmfDIBCreatePattern:
+	case wmfCreatePalette, wmfCreatePattern, wmfCreateRegion:
 		p.put(-1, &object{kind: objOther})
 	case wmfSelectObject:
 		p.sel(int(arg(0)))

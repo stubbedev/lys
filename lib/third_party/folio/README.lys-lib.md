@@ -509,7 +509,8 @@ author come from its summary information (`readSummary`).
 `html/image.go`, `html/docpic.go`: a picture that is a Windows Metafile
 or an Enhanced Metafile, in any document, draws as the SVG
 `lib/metafile` plays it as. A .doc's EMF and WMF blips (their
-OfficeArtMetafileHeader, deflated or not) are kept as such pictures.
+OfficeArtMetafileHeader, deflated or not) are kept as such pictures. `doc.Open` opens a standalone metafile as that drawing
+(`doc/doc.go`, `openMetafile`).
 
 ### Footnotes at the foot of their page
 

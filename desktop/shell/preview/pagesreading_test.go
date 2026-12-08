@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/metafile/metafiletest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/wordtest"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -421,5 +422,25 @@ func TestAWordBinaryDocumentShowsAsPages(t *testing.T) {
 	}
 	if found := first.text.Find("A footnote."); len(found) != 1 {
 		t.Errorf("the page's text finds %d of its footnote, want one, at its foot", len(found))
+	}
+}
+
+// A metafile, EMF or WMF, shows as one page drawn from its records, its
+// text read.
+func TestAMetafileShowsAsAPage(t *testing.T) {
+	for name, data := range map[string][]byte{"drawing.emf": metafiletest.EMF(), "drawing.wmf": metafiletest.WMF()} {
+		f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), name), data))
+		p := f.v.pages
+		if p.Pages() != 1 {
+			t.Fatalf("%s lays out %d pages, want one", name, p.Pages())
+		}
+		first, ok := p.read[0]
+		if !ok {
+			t.Fatalf("%s drew without its text", name)
+		}
+		word := map[string]string{"drawing.emf": "World", "drawing.wmf": "Hello"}[name]
+		if found := first.text.Find(word); len(found) != 1 {
+			t.Errorf("%s's text finds %d of %q, want one", name, len(found), word)
+		}
 	}
 }

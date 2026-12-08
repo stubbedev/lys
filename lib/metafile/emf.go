@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"unicode/utf16"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
 // The EMF records drawn (MS-EMF 2.1.1).
@@ -62,6 +64,20 @@ const (
 	emrPolyPolyline16       = 90
 	emrPolyPolygon16        = 91
 	emrExtCreatePen         = 95
+
+	emrExcludeClipRect         = 29
+	emrIntersectClipRect       = 30
+	emrAngleArc                = 41
+	emrArcTo                   = 55
+	emrPolyDraw                = 56
+	emrSetArcDirection         = 57
+	emrSelectClipPath          = 67
+	emrExtSelectClipRgn        = 75
+	emrExtTextOutA             = 83
+	emrPolyDraw16              = 92
+	emrCreateMonoBrush         = 93
+	emrCreateDIBPatternBrushPt = 94
+	emrSmallTextOut            = 108
 )
 
 // playEMF plays an EMF: its header's bounds, in device units, are the
@@ -82,6 +98,7 @@ func playEMF(b []byte) ([]byte, error) {
 	if w == 0 || h == 0 {
 		w, h = view[2], view[3]
 	}
+	p.view = view
 	for at, n := 0, 0; at+8 <= len(b) && n < maxRecords; n++ {
 		if p.out.Len()+p.path.Len() > maxOutput {
 			return nil, fmt.Errorf("%w: past %d bytes of SVG", ErrTooLarge, maxOutput)
@@ -233,8 +250,11 @@ func (p *player) emfRecord(kind uint32, r []byte) {
 	case emrCreateBrushIndirect:
 		if len(r) >= 16 {
 			o := &object{kind: objBrush, brush: brush{color: colorRef(r[8:])}}
-			if u32(1) == 1 {
+			switch u32(1) {
+			case 1:
 				o.brush.color = ""
+			case 2:
+				o.brush = p.hatchBrush(int(u32(3)), o.brush.color)
 			}
 			p.put(int(u32(0)), o)
 		}
@@ -316,23 +336,122 @@ func (p *player) emfRecord(kind uint32, r []byte) {
 		}
 	case emrFillPath, emrStrokeAndFillPath, emrStrokePath:
 		if p.path.Len() > 0 {
-			p.out.WriteString(`<path d="` + p.path.String() + `" ` + p.paint(kind != emrStrokePath, kind != emrFillPath) + "/>")
+			p.emit(`<path d="` + p.path.String() + `" ` + p.paint(kind != emrStrokePath, kind != emrFillPath) + "/>")
 		}
 		p.path.Reset()
-	case emrExtTextOutW:
+	case emrExtTextOutW, emrExtTextOutA:
 		if len(r) < 68 {
 			return
 		}
 		x, y := i32(7), i32(8)
-		n, off := int(u32(9)), int(u32(10))-8
-		if n <= 0 || off < 0 || off+2*n > len(r) {
+		n, off, offDx := int(u32(9)), int(u32(10))-8, int(u32(16))-8
+		wide := kind == emrExtTextOutW
+		size := n
+		if wide {
+			size = 2 * n
+		}
+		if n <= 0 || off < 0 || off+size > len(r) {
 			return
 		}
-		units := make([]uint16, n)
-		for i := range units {
-			units[i] = le16(r[off+2*i:])
+		text := string(fromCP1252(r[off : off+n]))
+		if wide {
+			units := make([]uint16, n)
+			for i := range units {
+				units[i] = le16(r[off+2*i:])
+			}
+			text = string(utf16.Decode(units))
 		}
-		p.textOut(x, y, string(utf16.Decode(units)))
+		var dx []float64
+		if offDx > 0 && offDx+4*n <= len(r) && len([]rune(text)) == n {
+			for i := range n {
+				dx = append(dx, s32(r[offDx+4*i:]))
+			}
+		}
+		p.textAt(x, y, text, dx)
+	case emrSmallTextOut:
+		if len(r) < 28 {
+			return
+		}
+		x, y, n, opts := i32(0), i32(1), int(u32(2)), u32(3)
+		at := 28
+		if opts&0x100 == 0 {
+			at += 16
+		}
+		if n <= 0 {
+			return
+		}
+		if opts&0x200 != 0 {
+			if at+n <= len(r) {
+				p.textOut(x, y, string(fromCP1252(r[at:at+n])))
+			}
+			return
+		}
+		if at+2*n <= len(r) {
+			units := make([]uint16, n)
+			for i := range units {
+				units[i] = le16(r[at+2*i:])
+			}
+			p.textOut(x, y, string(utf16.Decode(units)))
+		}
+	case emrIntersectClipRect, emrExcludeClipRect:
+		p.clipRect(i32(0), i32(1), i32(2), i32(3), kind == emrExcludeClipRect)
+	case emrSelectClipPath:
+		if p.path.Len() > 0 {
+			p.clipTo(p.path.String(), int(i32(0)))
+			p.path.Reset()
+		}
+	case emrExtSelectClipRgn:
+		size, mode := int(u32(0)), int(u32(1))
+		if size < 32 || 8+size > len(r) {
+			if mode == rgnCopy {
+				p.dc.clip = nil
+			}
+			return
+		}
+		rgn := r[8 : 8+size]
+		count := int(le32(rgn[8:]))
+		var rects [][]point
+		for i := 0; i < count && 32+16*i+16 <= len(rgn); i++ {
+			q := rgn[32+16*i:]
+			l, t, rr, b := s32(q), s32(q[4:]), s32(q[8:]), s32(q[12:])
+			rects = append(rects, []point{{l, t}, {rr, t}, {rr, b}, {l, b}})
+		}
+		p.clipTo(pathData(rects, true), mode)
+	case emrSetArcDirection:
+		p.dc.clockwise = i32(0) == 2
+	case emrArcTo:
+		start := point{i32(4), i32(5)}
+		p.arcTo(i32(0), i32(1), i32(2), i32(3), start, point{i32(6), i32(7)})
+	case emrAngleArc:
+		cx, cy, radius := i32(0), i32(1), float64(u32(2))
+		a0, sweep := float64(math.Float32frombits(u32(3))), float64(math.Float32frombits(u32(4)))
+		start := point{cx + float64(radius*gomath.Cos(float64(float64(a0*math.Pi)/180))), cy - float64(radius*gomath.Sin(float64(float64(a0*math.Pi)/180)))}
+		end := point{cx + float64(radius*gomath.Cos(float64(float64((a0+sweep)*math.Pi)/180))), cy - float64(radius*gomath.Sin(float64(float64((a0+sweep)*math.Pi)/180)))}
+		was := p.dc.clockwise
+		p.dc.clockwise = sweep < 0
+		p.arcTo(cx-radius, cy-radius, cx+radius, cy+radius, start, end)
+		p.dc.clockwise = was
+	case emrPolyDraw, emrPolyDraw16:
+		n := int(u32(4))
+		ps := emfPoints(r[min(20, len(r)):], n, kind == emrPolyDraw)
+		size := 4
+		if kind == emrPolyDraw {
+			size = 8
+		}
+		types := 20 + size*n
+		if ps == nil || types+n > len(r) {
+			return
+		}
+		p.polyDraw(ps, r[types:types+n])
+	case emrCreateDIBPatternBrushPt, emrCreateMonoBrush:
+		if len(r) >= 24 {
+			off, size := int(u32(2))-8, int(u32(3))
+			bits, bitsSize := int(u32(4))-8, int(u32(5))
+			if off >= 0 && off+size <= len(r) && bits >= 0 && bits+bitsSize <= len(r) {
+				b := p.bitmapBrush(append(append([]byte{}, r[off:off+size]...), r[bits:bits+bitsSize]...))
+				p.put(int(u32(0)), &object{kind: objBrush, brush: b})
+			}
+		}
 	case emrStretchDIBits:
 		if len(r) >= 72 {
 			off, size := int(u32(10))-8, int(u32(11))
@@ -375,4 +494,55 @@ func (p *player) lineTo(ps []point) {
 func xform(r []byte) matrix {
 	f := func(i int) float64 { return float64(math.Float32frombits(le32(r[4*i:]))) }
 	return matrix{a: f(0), b: f(1), c: f(2), d: f(3), e: f(4), f: f(5)}
+}
+
+// arcTo draws a line from the current position to the start of an arc
+// and the arc, and leaves the current position at its end.
+func (p *player) arcTo(l, t, r, b float64, start, end point) {
+	if pts := p.arcPoints(l, t, r, b, start, end, false); len(pts) > 0 {
+		p.lineTo(pts)
+	}
+}
+
+// polyDraw draws points by their types (PT_*): moves, lines and Bézier
+// curves, figures closed where a point says.
+func (p *player) polyDraw(ps []point, types []byte) {
+	var subs [][]point
+	var cur []point
+	start := p.dc.cur
+	for i := 0; i < len(ps); i++ {
+		switch types[i] &^ 1 {
+		case 6:
+			if len(cur) > 1 {
+				subs = append(subs, cur)
+			}
+			cur = []point{ps[i]}
+		case 2:
+			if len(cur) == 0 {
+				cur = []point{start}
+			}
+			cur = append(cur, ps[i])
+		case 4:
+			if i+2 >= len(ps) {
+				i = len(ps)
+				continue
+			}
+			if len(cur) == 0 {
+				cur = []point{start}
+			}
+			cur = append(cur, beziers(cur[len(cur)-1], ps[i:i+3])[1:]...)
+			i += 2
+		}
+		if types[min(i, len(types)-1)]&1 != 0 && len(cur) > 0 {
+			cur = append(cur, cur[0])
+		}
+	}
+	if len(cur) > 1 {
+		subs = append(subs, cur)
+	}
+	if len(subs) > 0 {
+		last := subs[len(subs)-1]
+		p.poly(subs, false)
+		p.dc.cur = last[len(last)-1]
+	}
 }

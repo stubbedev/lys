@@ -2489,6 +2489,7 @@
       "desktop/thumbnail/thumbnailtest",
       "lib/golden",
       "lib/inter",
+      "lib/metafile/metafiletest",
       "lib/testbuild",
       "lib/testhome",
       "lib/third_party/folio/html/wordtest",
@@ -5026,6 +5027,7 @@
   },
   "lib/metafile": {
     "imports": [
+      "lib/intconv",
       "lib/third_party/gomath"
     ],
     "external": [
@@ -5037,6 +5039,8 @@
       "image/color",
       "image/png",
       "math",
+      "math/bits",
+      "slices",
       "strconv",
       "strings",
       "unicode/utf16"
@@ -6113,6 +6117,7 @@
   },
   "lib/third_party/folio/doc": {
     "imports": [
+      "lib/metafile",
       "lib/third_party/folio/gfx",
       "lib/third_party/folio/html",
       "lib/third_party/folio/pdf",
@@ -6122,6 +6127,7 @@
     "external": [
       "bytes",
       "errors",
+      "fmt",
       "image",
       "io",
       "os",

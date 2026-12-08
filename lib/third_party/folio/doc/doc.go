@@ -19,11 +19,13 @@ package doc
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"io"
 	"os"
 	"time"
 
+	"github.com/stubbedev/lys/lib/metafile"
 	"github.com/stubbedev/lys/lib/third_party/folio/gfx"
 	"github.com/stubbedev/lys/lib/third_party/folio/html"
 	"github.com/stubbedev/lys/lib/third_party/folio/pdf"
@@ -197,6 +199,9 @@ func newReader(r io.ReaderAt, size int64, c io.Closer) (Document, error) {
 	if n == 0 && err != nil && !errors.Is(err, io.EOF) {
 		return nil, err
 	}
+	if metafile.Detect(head[:n]) != metafile.Unknown {
+		return openMetafile(r, size, c)
+	}
 	switch kindOf(head[:n]) {
 	case KindPDF:
 		d, err := pdf.NewReader(r, size)
@@ -223,3 +228,27 @@ func newReader(r io.ReaderAt, size int64, c io.Closer) (Document, error) {
 // Detect reports what the head of a file says it is, and KindUnknown for none
 // of the three. A kilobyte is enough of it.
 func Detect(head []byte) Kind { return kindOf(head) }
+
+// maxMetafile bounds a metafile read to be drawn.
+const maxMetafile = 1 << 26
+
+// openMetafile opens a Windows Metafile or Enhanced Metafile as the
+// drawing lib/metafile plays it as.
+func openMetafile(r io.ReaderAt, size int64, c io.Closer) (Document, error) {
+	if size > maxMetafile {
+		return nil, fmt.Errorf("%w: a metafile of %d bytes, over %d", ErrUnsupported, size, maxMetafile)
+	}
+	b := make([]byte, size)
+	if _, err := r.ReadAt(b, 0); err != nil && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("reading the metafile: %w", err)
+	}
+	drawing, err := metafile.SVG(b)
+	if err != nil {
+		return nil, err
+	}
+	d, err := svg.Load(drawing)
+	if err != nil {
+		return nil, fmt.Errorf("drawing the metafile: %w", err)
+	}
+	return svgDoc{d, c}, nil
+}

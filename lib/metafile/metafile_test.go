@@ -103,6 +103,64 @@ func TestAnEMFDrawsAsSVG(t *testing.T) {
 	golden.Check(t, "testdata", "emf", img, golden.Tolerance{})
 }
 
+// Clips, patterns, compressed and 16-bit bitmaps, PolyDraw paths and
+// text in its two rarer forms draw: a fill clipped to a square and one
+// with a hole excluded, a cross hatch, a bitmap pattern, an RLE8 and a
+// 16-bit bitmap, a closed green triangle, and the texts.
+func TestAnEMFsClipsPatternsAndBitmapsDraw(t *testing.T) {
+	data, err := SVG(metafiletest.Features())
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := render(t, data)
+	scale := float64(img.Bounds().Dx()) / 400
+	at := func(x, y float64) color.NRGBA { return img.NRGBAAt(int(x*scale), int(y*scale)) }
+	red, blue, white, green := color.NRGBA{255, 0, 0, 255}, color.NRGBA{0, 0, 255, 255}, color.NRGBA{255, 255, 255, 255}, color.NRGBA{0, 128, 0, 255}
+	for _, c := range []struct {
+		x, y float64
+		want color.NRGBA
+		what string
+	}{
+		{50, 50, red, "the clipped fill inside its clip"},
+		{150, 150, red, "the 16-bit bitmap"},
+		{120, 10, blue, "the fill with a hole, outside the hole"},
+		{150, 50, white, "the hole excluded from the fill"},
+		{50, 150, blue, "the RLE8 bitmap"},
+		{250, 170, green, "the PolyDraw triangle"},
+	} {
+		if got := at(c.x, c.y); got != c.want {
+			t.Errorf("%s is %v at %g, %g, want %v", c.what, got, c.x, c.y, c.want)
+		}
+	}
+	if got := at(100+50, 100-5); got == red {
+		t.Error("the red fill clipped to the first square shows past it")
+	}
+	count := func(x0, x1 float64, pred func(color.NRGBA) bool) int {
+		n := 0
+		for y := 5.0; y < 95; y++ {
+			for x := x0; x < x1; x++ {
+				if pred(at(x, y)) {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	dark := count(205, 295, func(c color.NRGBA) bool { return c.R < 64 && c.G < 64 && c.B < 64 })
+	if dark < 400 || dark > 5000 {
+		t.Errorf("the cross hatch has %d dark points of 8100, want its lines on white", dark)
+	}
+	reds := count(305, 395, func(c color.NRGBA) bool { return c.R > 150 && c.G < 120 })
+	greens := count(305, 395, func(c color.NRGBA) bool { return c.G > 150 && c.R < 120 })
+	if reds < 1000 || greens < 1000 {
+		t.Errorf("the bitmap pattern has %d red and %d green points, want it tiled with both", reds, greens)
+	}
+	if !strings.Contains(string(data), ">Tiny</text>") || !strings.Contains(string(data), `x="300 320 340 360"`) {
+		t.Errorf("the SVG lacks the small text or the spaced text's positions:\n%s", data)
+	}
+	golden.Check(t, "testdata", "emf-features", img, golden.Tolerance{})
+}
+
 // What is neither kind of metafile, or is cut short, is refused.
 func TestNotAMetafileIsRefused(t *testing.T) {
 	for name, data := range map[string][]byte{
@@ -154,6 +212,7 @@ func TestADamagedBitmapOrTextIsNotDrawn(t *testing.T) {
 func FuzzSVG(f *testing.F) {
 	f.Add(metafiletest.WMF())
 	f.Add(metafiletest.EMF())
+	f.Add(metafiletest.Features())
 	f.Fuzz(func(t *testing.T, data []byte) {
 		out, err := SVG(data)
 		if err != nil {

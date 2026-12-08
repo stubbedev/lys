@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -129,8 +130,9 @@ type pen struct {
 	color string
 }
 
-// brush is a brush object: its colour, "" for a null brush.
-type brush struct{ color string }
+// brush is a brush object: its colour, "" for a null brush, or the
+// pattern it paints with, a hatch or a bitmap.
+type brush struct{ color, pattern string }
 
 // font is a font object.
 type font struct {
@@ -169,6 +171,10 @@ type dc struct {
 	align                        int
 	fill                         string
 	cur                          point
+	// clip is the clip paths the drawing is intersected with, outermost
+	// first; clockwise draws arcs clockwise.
+	clip      []string
+	clockwise bool
 }
 
 // The map modes (MM_*).
@@ -194,6 +200,14 @@ type player struct {
 	out     strings.Builder
 	path    strings.Builder
 	inPath  bool
+	// defs are the clip paths and patterns drawn with, ids how many have
+	// been named, and open the clip groups open in out, outermost first.
+	defs strings.Builder
+	ids  int
+	open []string
+	// view is the drawing's extent in output units, against which a clip
+	// excludes.
+	view [4]float64
 }
 
 func newPlayer() *player {
@@ -251,7 +265,10 @@ func num(v float64) string {
 // none for either where filled or stroked is false.
 func (p *player) paint(filled, stroked bool) string {
 	fill := "none"
-	if filled && p.dc.brush.color != "" {
+	switch {
+	case filled && p.dc.brush.pattern != "":
+		fill = "url(#" + p.dc.brush.pattern + ")"
+	case filled && p.dc.brush.color != "":
 		fill = p.dc.brush.color
 	}
 	var b strings.Builder
@@ -311,7 +328,7 @@ func (p *player) poly(subpaths [][]point, closed bool) {
 		p.path.WriteString(d)
 		return
 	}
-	p.out.WriteString(`<path d="` + d + `" ` + p.paint(closed, true) + "/>")
+	p.emit(`<path d="` + d + `" ` + p.paint(closed, true) + "/>")
 }
 
 // rect draws a rectangle of logical corners, its corners rounded by rx
@@ -333,7 +350,7 @@ func (p *player) rect(l, t, r, b, rx, ry float64) {
 	if rx > 0 || ry > 0 {
 		round = ` rx="` + num(float64(math.Abs(float64(rx*m.a))/2)) + `" ry="` + num(float64(math.Abs(float64(ry*m.d))/2)) + `"`
 	}
-	p.out.WriteString(`<rect x="` + num(x) + `" y="` + num(y) + `" width="` + num(w) + `" height="` + num(h) + `"` + round + " " + p.paint(true, true) + "/>")
+	p.emit(`<rect x="` + num(x) + `" y="` + num(y) + `" width="` + num(w) + `" height="` + num(h) + `"` + round + " " + p.paint(true, true) + "/>")
 }
 
 // ellipse draws the ellipse in a logical rectangle.
@@ -343,39 +360,62 @@ func (p *player) ellipse(l, t, r, b float64) {
 }
 
 // arc draws an arc of the ellipse in a logical rectangle from the radial
-// at start to the radial at end, counterclockwise as GDI draws it: as an
-// open arc (a), a pie closed to the centre (p), a chord closed across
+// at start to the radial at end, in the device context's direction: as
+// an open arc (a), a pie closed to the centre (p), a chord closed across
 // (c), or a whole ellipse (e).
 func (p *player) arc(l, t, r, b float64, start, end point, kind byte) {
-	cx, cy := float64((l+r)/2), float64((t+b)/2)
-	rx, ry := float64(math.Abs(r-l)/2), float64(math.Abs(b-t)/2)
-	if rx == 0 || ry == 0 {
+	ps := p.arcPoints(l, t, r, b, start, end, kind == 'e')
+	if len(ps) == 0 {
 		return
 	}
-	at := func(q point) float64 { return gomath.Atan2(float64((q.y-cy)/ry), float64((q.x-cx)/rx)) }
-	a0, a1 := at(start), at(end)
-	sweep := a0 - a1
-	for sweep <= 0 {
-		sweep += 2 * math.Pi
-	}
-	if kind == 'e' {
-		sweep = 2 * math.Pi
-	}
-	steps := max(int(math.Ceil(float64(sweep/(math.Pi/16)))), 2)
-	var ps []point
 	if kind == 'p' {
-		ps = append(ps, point{cx, cy})
-	}
-	for i := range steps + 1 {
-		a := a0 - float64(float64(sweep*float64(i))/float64(steps))
-		ps = append(ps, point{cx + float64(rx*gomath.Cos(a)), cy + float64(ry*gomath.Sin(a))})
+		ps = append([]point{{float64((l + r) / 2), float64((t + b) / 2)}}, ps...)
 	}
 	p.poly([][]point{ps}, kind != 'a')
 }
 
-// text draws a string at a logical point in the current font, colour and
+// arcPoints flattens an arc of the ellipse in a logical rectangle from
+// the radial at start to the radial at end, counterclockwise as GDI
+// draws by default or clockwise where the device context says, the whole
+// ellipse for whole; nil for an empty rectangle.
+func (p *player) arcPoints(l, t, r, b float64, start, end point, whole bool) []point {
+	cx, cy := float64((l+r)/2), float64((t+b)/2)
+	rx, ry := float64(math.Abs(r-l)/2), float64(math.Abs(b-t)/2)
+	if rx == 0 || ry == 0 {
+		return nil
+	}
+	at := func(q point) float64 { return gomath.Atan2(float64((q.y-cy)/ry), float64((q.x-cx)/rx)) }
+	a0, a1 := at(start), at(end)
+	sweep := a0 - a1
+	if p.dc.clockwise {
+		sweep = a1 - a0
+	}
+	for sweep <= 0 {
+		sweep += 2 * math.Pi
+	}
+	if whole {
+		sweep = 2 * math.Pi
+	}
+	dir := -1.0
+	if p.dc.clockwise {
+		dir = 1
+	}
+	steps := max(int(math.Ceil(float64(sweep/(math.Pi/16)))), 2)
+	ps := make([]point, 0, steps+1)
+	for i := range steps + 1 {
+		a := a0 + float64(dir*float64(float64(sweep*float64(i))/float64(steps)))
+		ps = append(ps, point{cx + float64(rx*gomath.Cos(a)), cy + float64(ry*gomath.Sin(a))})
+	}
+	return ps
+}
+
+// textOut draws a string at a logical point in the current font, colour and
 // alignment, its background opaque when the mode says.
-func (p *player) textOut(x, y float64, s string) {
+func (p *player) textOut(x, y float64, s string) { p.textAt(x, y, s, nil) }
+
+// textAt is textOut with each character dx logical units after the one
+// before, where dx is given and the text starts at its point.
+func (p *player) textAt(x, y float64, s string, dx []float64) {
 	if s == "" {
 		return
 	}
@@ -407,7 +447,17 @@ func (p *player) textOut(x, y float64, s string) {
 		anchor = "end"
 	}
 	var b strings.Builder
-	b.WriteString(`<text x="` + num(at.x) + `" y="` + num(at.y) + `" font-family="` + escAttr(f.face) + `" font-size="` + num(size) + `" fill="` + p.dc.text + `" text-anchor="` + anchor + `" xml:space="preserve"`)
+	xs := num(at.x)
+	if len(dx) > 0 && p.dc.align&6 == 0 && f.escapement == 0 && p.dc.align&1 == 0 {
+		var list []string
+		pos := x
+		for _, d := range dx {
+			list = append(list, num(m.apply(point{pos, y}).x))
+			pos += d
+		}
+		xs = strings.Join(list, " ")
+	}
+	b.WriteString(`<text x="` + xs + `" y="` + num(at.y) + `" font-family="` + escAttr(f.face) + `" font-size="` + num(size) + `" fill="` + p.dc.text + `" text-anchor="` + anchor + `" xml:space="preserve"`)
 	if f.weight >= 600 {
 		b.WriteString(` font-weight="bold"`)
 	}
@@ -426,7 +476,7 @@ func (p *player) textOut(x, y float64, s string) {
 		b.WriteString(` transform="rotate(` + num(float64(-f.escapement/10)) + " " + num(at.x) + " " + num(at.y) + `)"`)
 	}
 	b.WriteString(">" + escText(s) + "</text>")
-	p.out.WriteString(b.String())
+	p.emit(b.String())
 }
 
 // escAttr and escText escape a value for an attribute and for text.
@@ -526,7 +576,11 @@ func (p *player) document(w, h float64, view [4]float64) []byte {
 	var b strings.Builder
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + num(w) + `" height="` + num(h) + `" viewBox="` +
 		num(view[0]) + " " + num(view[1]) + " " + num(view[2]) + " " + num(view[3]) + `" preserveAspectRatio="none">`)
+	if p.defs.Len() > 0 {
+		b.WriteString("<defs>" + p.defs.String() + "</defs>")
+	}
 	b.WriteString(p.out.String())
+	b.WriteString(strings.Repeat("</g>", len(p.open)))
 	b.WriteString("</svg>")
 	return []byte(b.String())
 }
@@ -537,4 +591,106 @@ func (p *player) save() {
 	if len(p.saved) < maxSaved {
 		p.saved = append(p.saved, p.dc)
 	}
+}
+
+// emit writes a drawing element in the clip the device context has,
+// closing and opening clip groups to match it.
+func (p *player) emit(s string) {
+	k := 0
+	for k < len(p.open) && k < len(p.dc.clip) && p.open[k] == p.dc.clip[k] {
+		k++
+	}
+	p.out.WriteString(strings.Repeat("</g>", len(p.open)-k))
+	p.open = p.open[:k]
+	for _, id := range p.dc.clip[k:] {
+		p.out.WriteString(`<g clip-path="url(#` + id + `)">`)
+		p.open = append(p.open, id)
+	}
+	p.out.WriteString(s)
+}
+
+// id is a fresh id for a definition, prefixed by kind.
+func (p *player) id(kind string) string {
+	p.ids++
+	return kind + strconv.Itoa(p.ids)
+}
+
+// The ways a clip combines with the clip there is (RGN_*).
+const (
+	rgnAnd  = 1
+	rgnOr   = 2
+	rgnXor  = 3
+	rgnDiff = 4
+	rgnCopy = 5
+)
+
+// clipTo combines the clip with the area SVG path data d covers, in
+// output units: intersected with it (and), excluded from it (diff), or
+// replaced by it (copy, and or and xor, which an intersection of clips
+// cannot draw).
+func (p *player) clipTo(d string, mode int) {
+	rule := "nonzero"
+	if mode == rgnDiff {
+		v := p.view
+		d = "M" + num(v[0]) + " " + num(v[1]) + "h" + num(v[2]) + "v" + num(v[3]) + "h" + num(-v[2]) + "Z" + d
+		rule = "evenodd"
+	}
+	id := p.id("c")
+	p.defs.WriteString(`<clipPath id="` + id + `" clipPathUnits="userSpaceOnUse"><path d="` + d + `" clip-rule="` + rule + `"/></clipPath>`)
+	switch mode {
+	case rgnAnd, rgnDiff:
+		p.dc.clip = append(slices.Clone(p.dc.clip), id)
+	default:
+		p.dc.clip = []string{id}
+	}
+}
+
+// clipRect intersects the clip with, or excludes from it, a logical
+// rectangle.
+func (p *player) clipRect(l, t, r, b float64, exclude bool) {
+	corners := []point{p.pt(l, t), p.pt(r, t), p.pt(r, b), p.pt(l, b)}
+	mode := rgnAnd
+	if exclude {
+		mode = rgnDiff
+	}
+	p.clipTo(pathData([][]point{corners}, true), mode)
+}
+
+// hatches are the lines of each hatch style (HS_*) in an 8 by 8 cell.
+var hatches = []string{
+	"M0 4H8", "M4 0V8", "M0 0L8 8", "M0 8L8 0", "M0 4H8M4 0V8", "M0 0L8 8M0 8L8 0",
+}
+
+// hatchBrush is a brush of hatch style hatch in col, the cells' ground
+// the background colour where the background is opaque.
+func (p *player) hatchBrush(hatch int, col string) brush {
+	if hatch < 0 || hatch >= len(hatches) {
+		return brush{color: col}
+	}
+	id := p.id("p")
+	ground := ""
+	if p.dc.bkOpaque {
+		ground = `<rect width="8" height="8" fill="` + p.dc.bk + `"/>`
+	}
+	p.defs.WriteString(`<pattern id="` + id + `" patternUnits="userSpaceOnUse" width="8" height="8">` + ground +
+		`<path d="` + hatches[hatch] + `" stroke="` + col + `" stroke-width="1" fill="none"/></pattern>`)
+	return brush{color: col, pattern: id}
+}
+
+// bitmapBrush is a brush that tiles a bitmap, its pixels one output unit
+// each; a solid black brush for a bitmap that does not decode.
+func (p *player) bitmapBrush(dib []byte) brush {
+	img, ok := decodeDIB(dib)
+	if !ok {
+		return brush{color: "#000000"}
+	}
+	href, ok := pngHref(img)
+	if !ok {
+		return brush{color: "#000000"}
+	}
+	b := img.Bounds()
+	id := p.id("p")
+	p.defs.WriteString(`<pattern id="` + id + `" patternUnits="userSpaceOnUse" width="` + strconv.Itoa(b.Dx()) + `" height="` + strconv.Itoa(b.Dy()) +
+		`"><image width="` + strconv.Itoa(b.Dx()) + `" height="` + strconv.Itoa(b.Dy()) + `" href="` + href + `"/></pattern>`)
+	return brush{color: "#000000", pattern: id}
 }
