@@ -49,24 +49,30 @@ its install steps read, all repository paths. `lysGo.build` in `nix/go.nix`
 assembles it from `nix/go-packages.json`, which `ci/gopackages` writes from
 the tracked Go files, so a commit rebuilds only the packages, and the VM images
 on them, whose sources it touched. A package's version is the hash of that
-source. A package's build starts from the Go build caches of the code outside
-lys, each compiled once per architecture and shared by every package:
+source. A package's build starts from Go build cache layers, each a
+derivation compiled once per architecture and shared by every package that
+needs it, and holding only the entries it compiled:
 `lys-go-build-cache-std`, the whole standard library, a derivation of the Go
-toolchain alone, and `lys-go-build-cache-modules`, every third-party package a
-lys package imports (the `external` and `testExternal` imports
-`nix/go-packages.json` records) with its dependencies, a derivation of
-`go.mod`, `go.sum` and that list, built on the standard library's. Each holds
-only the entries it compiled, and a package's build links them into its
-`GOCACHE`, the modules' only when it imports a third-party package, so no
-package outside lys is compiled twice: with one cache per distinct import set
-there were twelve, three of them compiling folio and four modernc.org/libc,
-which took 97 s on twelve x86_64 cores against 15 s and 18 s for the two
-layers. A change to lys's code rebuilds neither; the modules' cache, and with
-it every package that imports a third-party package, rebuilds when `go.mod`,
-`go.sum` or the set of third-party packages lys imports changes, and the
-standard library's only with the toolchain. A cold build compiles only lys's
-own packages on top of them: lys-shell's build phase takes 30 s against 63 s
-without, with the same binaries. A package lists in `completions` the
+toolchain alone; `lys-go-build-cache-modules`, every package of every module
+`go.mod` requires, a derivation of `go.mod` and `go.sum` alone, so a new
+import of a module lys already requires rebuilds nothing (keyed on the set of
+third-party packages lys imported, folio's first import of
+`golang.org/x/text/encoding/htmlindex` rebuilt it and every Go package of
+every lane cold, past the lane builds' 6 minutes); and one
+`lys-go-build-cache-<dir>` per lys package another package imports, which
+compiles that package alone from its own source and its dependencies'
+layers, so a change rebuilds its package's layer, the layers of the packages
+that import it and the programs on them, and nothing else. Every build after
+the standard library's reads the modules from `lys-go-module-cache`, the
+modules `go.mod` requires extracted once from the `vendorHash` download, read
+only. A program's build links the layers of its packages into its `GOCACHE`
+and compiles only its `main` packages and tests before it links: lys-shell's
+build phase took 4 s on its layers on twelve x86_64 cores, where compiling its
+380 packages itself had taken 3 to 4 minutes on four CI cores. Every layer and program first asks `go list`
+whether a lys package it builds on is stale, and fails naming the packages
+when one is, so a missing layer cannot turn into a silent recompile;
+`repository-go-build-cache-guard` builds lys-polkit without its layers and
+expects that failure. A package lists in `completions` the
 binaries whose `completions <shell>` command prints their completions, today
 `lys-shell`; `lysGo.build` runs each built binary for bash, zsh and fish and
 installs the output as `share/bash-completion/completions/<name>`,

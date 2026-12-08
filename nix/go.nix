@@ -28,6 +28,22 @@
     inherit root;
     fileset = lib.fileset.unions [../go.mod ../go.sum];
   };
+  goMod = lib.splitString "\n" (builtins.readFile ../go.mod);
+  modulePath = lib.head (lib.concatMap (line: lib.toList (builtins.match "module ([^ ]+)" line)) goMod);
+  requiredModules =
+    (lib.foldl' (state: line: let
+        required = builtins.match "${lib.optionalString (!state.inBlock) "require "}[[:space:]]*([^ ]+) v[^ ]+( // indirect)?" line;
+      in
+        if state.inBlock && line == ")"
+        then state // {inBlock = false;}
+        else if !state.inBlock && line == "require ("
+        then state // {inBlock = true;}
+        else state // {paths = state.paths ++ lib.optional (required != null) (lib.head required);}) {
+        inBlock = false;
+        paths = [];
+      }
+      goMod)
+    .paths;
 
   goPackages = lib.importJSON ./go-packages.json;
   goPackageDirs = lib.attrNames goPackages;
@@ -91,26 +107,21 @@
       ));
     };
 
+  libraries = lib.genAttrs (lib.unique (lib.concatMap (entry: entry.imports or [] ++ entry.testImports or []) (lib.attrValues goPackages))) (dir:
+    lib.fileset.toSource {
+      inherit root;
+      fileset = lib.fileset.intersection tracked (lib.fileset.unions (
+        goFiles false dir ++ map inRoot ((goPackage dir dir).embeds or [])
+      ));
+    });
+  isLibrary = dir: libraries ? ${dir};
+  importPath = dir: "${modulePath}/${dir}";
+
   componentsImporting = target:
     lib.unique (map (dir: lib.head (lib.splitString "/" dir)) (lib.filter (
         dir: lib.elem target (importClosure dir ([dir] ++ (goPackage dir dir).testImports or []))
       )
       goPackageDirs));
-
-  isStandard = path: !lib.hasInfix "." (lib.head (lib.splitString "/" path));
-  entryImports = entry: (entry.external or []) ++ (entry.testExternal or []);
-  moduleImports = lib.sort lib.lessThan (lib.unique (
-    lib.filter (path: !isStandard path) (lib.concatMap entryImports (lib.attrValues goPackages))
-  ));
-  externalModuleImports = {
-    name,
-    built,
-    tests,
-  }:
-    lib.sort lib.lessThan (lib.unique (lib.filter (path: !isStandard path) (
-      lib.concatMap (dir: (goPackage name dir).external or []) built
-      ++ lib.concatMap (dir: (goPackage name dir).testExternal or []) tests
-    )));
 in {
   perSystem = {
     inputs',
@@ -150,44 +161,69 @@ in {
       proxyVendor = true;
       env.CGO_ENABLED = "0";
     };
-    modules =
+    goModules =
+      (buildGoModule (goEnv
+        // {
+          pname = "lys-go-modules";
+          version = "0";
+          src = modulesSource;
+          vendorHash = "sha256-GbdxfD5kw/LF++5s/SDJhNFprqVVE69XUAdzqwnxH58=";
+          overrideModAttrs = _: {name = "lys-go-modules";};
+        }))
+      .goModules;
+    moduleCache = pkgs.runCommand "lys-go-module-cache" {nativeBuildInputs = [go];} ''
+      export HOME="$TMPDIR" GOMODCACHE="$out" GOPROXY=file://${goModules} GOSUMDB=off GOTOOLCHAIN=local
+      mkdir module
+      cd module
+      cp ${modulesSource}/go.mod ${modulesSource}/go.sum .
+      go mod download ${lib.escapeShellArgs requiredModules}
+      find "$out/cache/download" -name '*.zip' -delete
+    '';
+    buildConfig =
       goEnv
       // {
-        vendorHash = "sha256-GbdxfD5kw/LF++5s/SDJhNFprqVVE69XUAdzqwnxH58=";
-        overrideModAttrs = _: {
-          name = "lys-go-modules";
-          src = modulesSource;
-        };
+        vendorHash = null;
+        src = modulesSource;
       };
     seedBuildCache = layers:
       ''
         mkdir -p "$GOCACHE"
       ''
-      + lib.concatMapStrings (layer: ''
-        cp -rs --no-preserve=mode ${layer}/. "$GOCACHE"
-      '')
-      layers
+      + lib.optionalString (layers != []) ''
+        export GOMODCACHE=${moduleCache} GOPROXY=off
+        cp -rs --no-preserve=mode --remove-destination ${lib.concatMapStringsSep " " (layer: "${layer}/.") layers} "$GOCACHE"
+      ''
       + ''
         date +%s > "$GOCACHE/trim.txt"
       '';
+    requireCached = dirs:
+      lib.optionalString (dirs != []) ''
+        stale=$(go list -e -f '{{if and (not .Error) .Stale}}{{.ImportPath}}: {{.StaleReason}}{{end}}' ${lib.escapeShellArgs (map importPath dirs)})
+        if [[ -n "$stale" ]]; then
+          echo "lysGo: the Go build cache layers miss these lys packages, which this build would compile again:" >&2
+          echo "$stale" >&2
+          exit 1
+        fi
+      '';
     buildCacheLayer = {
       name,
-      version,
       config,
       packages,
-      seeds,
+      configure,
     }:
       (buildGoModule (config
         // {
           pname = "lys-go-build-cache-${name}";
-          inherit version;
+          inherit (go) version;
           importPaths = lib.concatLines packages;
           passAsFile = ["importPaths"];
-          postConfigure = seedBuildCache seeds;
+          postConfigure = configure;
           buildPhase = ''
             runHook preBuild
             mapfile -t buildable < <(xargs go list -e -f '{{if and (not .Error) (not .DepsErrors) .GoFiles}}{{.ImportPath}}{{end}}' < "$importPathsPath")
-            go build -p "$NIX_BUILD_CORES" "''${buildable[@]}"
+            if (( ''${#buildable[@]} > 0 )); then
+              go build -p "$NIX_BUILD_CORES" "''${buildable[@]}"
+            fi
             runHook postBuild
           '';
           installPhase = ''
@@ -202,15 +238,11 @@ in {
           dontFixup = true;
         }))
       .overrideAttrs {disallowedReferences = [];};
-    buildCaches = {
-      env,
-      modulePackages,
-    }: let
+    buildCaches = env: let
       extra = lib.removeAttrs env (lib.attrNames goEnv.env);
       suffix = lib.concatMapStrings (name: "-${lib.toLower extra.${name}}") (lib.attrNames extra);
       std = buildCacheLayer {
         name = "std${suffix}";
-        inherit (go) version;
         config =
           goEnv
           // {
@@ -223,27 +255,40 @@ in {
             '';
           };
         packages = ["std"];
-        seeds = [];
+        configure = seedBuildCache [];
       };
-    in {
-      inherit std;
-      modules = buildCacheLayer {
+      thirdParty = buildCacheLayer {
         name = "modules${suffix}";
-        version = lib.substring 0 8 (builtins.hashString "sha256" (lib.concatLines modulePackages));
-        config =
-          modules
-          // {
-            inherit env;
-            src = modulesSource;
-          };
-        packages = modulePackages;
-        seeds = [std];
+        config = buildConfig // {inherit env;};
+        packages = map (path: "${path}/...") requiredModules;
+        configure = seedBuildCache [std];
       };
+      lysPackages = lib.mapAttrs (dir: _: let
+        dependencies = lib.remove dir (importClosure dir [dir]);
+      in
+        buildCacheLayer {
+          name = "${lib.replaceStrings ["/"] ["-"] dir}${suffix}";
+          config =
+            buildConfig
+            // {
+              inherit env;
+              postUnpack = ''
+                cp -r --no-preserve=mode ${lib.concatMapStringsSep " " (dir: "${libraries.${dir}}/.") ([dir] ++ dependencies)} "$sourceRoot"
+              '';
+            };
+          packages = [(importPath dir)];
+          configure = configure dependencies;
+        })
+      libraries;
+      layered = seeded: cached: seedBuildCache ([std thirdParty] ++ map (dir: lysPackages.${dir}) seeded) + requireCached cached;
+      configure = dirs: let
+        cached = lib.filter isLibrary dirs;
+      in
+        layered cached cached;
+    in {
+      inherit layered configure;
     };
-    sharedCaches = buildCaches {
-      inherit (goEnv) env;
-      modulePackages = moduleImports;
-    };
+    sharedCaches = buildCaches goEnv.env;
     installCompletions = lib.concatMapStrings (bin: ''
       completions="$(mktemp -d)"
       for shell in bash zsh fish; do
@@ -257,6 +302,37 @@ in {
     '');
   in {
     packages.dist-go = distGo;
+    checks.repository-go-build-cache-guard = let
+      name = "lys-go-build-cache-unlayered";
+      unlayered = pkgs.testers.testBuildFailure (buildGoModule (finalAttrs: let
+        built = closure {
+          inherit name;
+          packages = finalAttrs.subPackages;
+          tests = [];
+        };
+      in
+        buildConfig
+        // {
+          pname = name;
+          inherit (go) version;
+          subPackages = ["polkit/cmd/lys-polkit"];
+          src = source {
+            inherit name built;
+            tests = [];
+            resources = [];
+          };
+          postConfigure = sharedCaches.layered [] (lib.filter isLibrary built);
+          doCheck = false;
+        }));
+    in
+      pkgs.runCommand "repository-go-build-cache-guard" {} ''
+        grep -qF 'lysGo: the Go build cache layers miss these lys packages' ${unlayered}/testBuildFailure.log || {
+          echo "a build without its lys packages' cache layers failed for another reason:" >&2
+          cat ${unlayered}/testBuildFailure.log >&2
+          exit 1
+        }
+        touch "$out"
+      '';
     _module.args = {
       inherit go buildGoModule;
       testFontsConf = pkgs.makeFontsConf {
@@ -279,20 +355,12 @@ in {
               };
               built = closure targets;
               env = goEnv.env // (args.env or {});
-              externals = externalModuleImports {
-                inherit built;
-                inherit (targets) name tests;
-              };
               caches =
                 if env == goEnv.env
                 then sharedCaches
-                else
-                  buildCaches {
-                    inherit env;
-                    modulePackages = externals;
-                  };
+                else buildCaches env;
             in
-              modules
+              buildConfig
               // {
                 goPackages = [];
                 goTests = [];
@@ -310,7 +378,8 @@ in {
                   inherit (finalAttrs) resources;
                 };
                 inherit env;
-                postConfigure = seedBuildCache ([caches.std] ++ lib.optional (externals != []) caches.modules);
+                postConfigure = caches.configure built;
+                passthru = (args.passthru or {}) // {inherit goModules;};
                 version = "0-unstable-${lib.substring 0 8 (builtins.unsafeDiscardStringContext (baseNameOf finalAttrs.src))}";
                 ldflags = (args.ldflags or []) ++ ["-X github.com/stubbedev/lys/lib/buildinfo.version=${finalAttrs.version}"];
               });
