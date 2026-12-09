@@ -253,12 +253,8 @@ type fakePortal struct {
 	mu    sync.Mutex
 	asked []string
 	// errs are what answering a request failed with, kept for the test to
-	// report: the answering goroutine outlives the call, so it must not
-	// touch *testing.T while the test finishes without it.
+	// report rather than reported from the connection's own goroutine.
 	errs []error
-	// answered is what the goroutine answering a request runs in, so the
-	// test can wait for it before the session bus closes under it.
-	answered sync.WaitGroup
 }
 
 func startFakePortal(t *testing.T, code uint32, leave bool) *fakePortal {
@@ -271,7 +267,6 @@ func startFakePortal(t *testing.T, code uint32, leave bool) *fakePortal {
 		t.Fatalf("own %s: %v %v", portalrequest.Name, reply, err)
 	}
 	t.Cleanup(func() {
-		p.answered.Wait()
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		for _, err := range p.errs {
@@ -281,23 +276,25 @@ func startFakePortal(t *testing.T, code uint32, leave bool) *fakePortal {
 	return p
 }
 
+// OpenURI answers in the call itself rather than from a goroutine: a
+// goroutine answering it outlives the call, and the connection's is not waited
+// for when the test's bus closes, so a request still being answered raced the
+// test's own end (run 48285308029).
 func (p *fakePortal) OpenURI(sender dbus.Sender, parent, uri string, opts map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
 	token, _ := opts["handle_token"].Value().(string)
 	handle := dbus.ObjectPath("/org/freedesktop/portal/desktop/request/" + strings.NewReplacer(":", "", ".", "_").Replace(string(sender)) + "/" + token)
 	p.mu.Lock()
 	p.asked = append(p.asked, parent+"|"+uri)
 	p.mu.Unlock()
-	p.answered.Go(func() {
-		if p.leave {
-			if _, err := p.conn.ReleaseName(portalrequest.Name); err != nil {
-				p.failed(err)
-			}
-			return
-		}
-		if err := p.conn.Emit(handle, portalrequest.Interface+".Response", p.code, map[string]dbus.Variant{}); err != nil {
+	if p.leave {
+		if _, err := p.conn.ReleaseName(portalrequest.Name); err != nil {
 			p.failed(err)
 		}
-	})
+		return handle, nil
+	}
+	if err := p.conn.Emit(handle, portalrequest.Interface+".Response", p.code, map[string]dbus.Variant{}); err != nil {
+		p.failed(err)
+	}
 	return handle, nil
 }
 
