@@ -137,14 +137,37 @@
     done
   '';
 
+  # The desktop behind the lock is a solid colour of its own, so that the lock
+  # screen - which draws the user's own backdrop, a different one - is a frame
+  # the eye and a screendump can tell apart from it. Without that the two ends
+  # of the lock's dissolve look alike and its fade is invisible (#846).
+  desktopColour = "#204060";
+  sessionAgentWithBackdrop = pkgs.writeShellScript "lys-login-vm-lock-agent-backdrop" ''
+    ${pkgs.swaybg}/bin/swaybg -c '${desktopColour}' &
+    exec ${sessionAgent}
+  '';
+
 in {
   name = "lock";
   sessions.${user} = vm.lysWmSession {
     name = "lock";
-    agent = sessionAgent;
+    agent = sessionAgentWithBackdrop;
     config.input.keyboard = {
       layout = "de,us";
       options = "grp:caps_toggle";
+    };
+    # Long enough that a screendump lands part-way through both of the lock's
+    # edges, and linear so that a frame between them is unmistakably between.
+    config.animations = {
+      enabled = true;
+      events.fade_in = {
+        curve = "linear";
+        duration = 1200;
+      };
+      events.fade_out = {
+        curve = "linear";
+        duration = 1200;
+      };
     };
   };
   specialisation = "fingerprint";
@@ -188,12 +211,47 @@ in {
     def scan(result):
         machine.succeed(f"busctl call net.reactivated.Fprint /net/reactivated/Fprint/Device/0 dev.stubbe.FakeFprint Scan s {result}")
 
-    def lock_session():
+    def start_lock():
         machine.succeed("rm -f /tmp/lys-login/lock.out /tmp/lys-login/lock.err /tmp/lys-login/lock.rc")
         machine.succeed("touch /tmp/lys-login/lock-now")
+
+    def locked():
         machine.wait_until_succeeds("grep -qx locked /tmp/lys-login/lock.out", timeout=60)
         await_lock_log("lock: session locked", "lock")
         await_fprintd(["claim ${user}", "start any"], "the lock's verification")
+
+    def differing(a, b, step=8):
+        """Fraction of a's sampled pixels that b does not repeat."""
+        picked = [(x, y) for y in range(0, a.height, step) for x in range(0, a.width, step)]
+        return sum(a.pixel(x, y) != b.pixel(x, y) for x, y in picked) / len(picked)
+
+    def dissolve(what, trigger, settled, timeout=30):
+        """Dump frames across an edge and insist one of them is neither end."""
+        slug = "".join(c if c.isalnum() else "-" for c in what)
+        before = Screendump(machine, f"lock-{slug}-before")
+        trigger()
+        end, frames = time.monotonic() + timeout, []
+        while True:
+            frames.append(Screendump(machine, f"lock-{slug}-{len(frames)}"))
+            if settled():
+                break
+            if time.monotonic() >= end:
+                raise Exception(f"{what}: the screen never settled, {len(frames)} screendumps after it began")
+            time.sleep(0.05)
+        after = frames[-1]
+        ends = differing(before, after)
+        if ends < 0.5:
+            raise Exception(f"{what}: the frame before it and the one it settles on differ over only {ends:.0%} of the screen, so no check of the fade between them could mean anything")
+        between = [i for i, f in enumerate(frames[:-1]) if differing(f, before) > 0.2 and differing(f, after) > 0.2]
+        if not between:
+            raise Exception(f"{what}: nothing of {len(frames)} screendumps is between the frame before it and the one it settles on, so it cuts")
+        print(f"{what}: {len(frames)} screendumps, {len(between)} of them between the two frames")
+
+    def locked_yet():
+        return machine.execute("grep -q 'lock: session locked' /tmp/lys-login/lock.err 2>/dev/null")[0] == 0
+
+    def unlocked():
+        return machine.execute("test -e /tmp/lys-login/lock.rc")[0] == 0
 
     def await_unlocked(what):
         machine.wait_until_succeeds("test -e /tmp/lys-login/lock.rc", timeout=60)
@@ -209,7 +267,8 @@ in {
     machine.wait_until_succeeds("test -e /tmp/lys-login/session-ready", timeout=90)
     machine.wait_until_succeeds("su ${user} -c 'XDG_RUNTIME_DIR=/run/user/$(id -u) busctl --user status org.mpris.MediaPlayer2.fake'", timeout=30)
 
-    lock_session()
+    dissolve("the lock's arrival", start_lock, locked_yet)
+    locked()
     machine.screenshot("lock-01-locked")
     await_lock_log('lock: now playing from "org.mpris.MediaPlayer2.fake"', "the player")
     await_lock_log('lock: keyboard layout "German"', "the first layout")
@@ -224,13 +283,14 @@ in {
     machine.fail("test -e /tmp/lys-login/lock.rc")
     machine.screenshot("lock-03-no-match")
 
-    scan("verify-match")
+    dissolve("the unlock", lambda: scan("verify-match"), unlocked)
     await_unlocked("the fingerprint match")
     await_fprintd(["scan verify-match", "stop", "release"], "the match's stop and release")
     if "lock: authentication succeeded" in lock_log():
         raise Exception("the match ran a password conversation:\n" + lock_log())
 
-    lock_session()
+    dissolve("the second lock", start_lock, locked_yet)
+    locked()
     machine.send_chars("${password}\n")
     await_unlocked("the password")
     if "lock: authentication succeeded" not in lock_log():
