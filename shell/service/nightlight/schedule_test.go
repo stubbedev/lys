@@ -207,13 +207,13 @@ func TestScheduleHasNoJumpsAtAnyLongitude(t *testing.T) {
 
 func TestEasedHoldsTheEndpoints(t *testing.T) {
 	night := mustSetting(t, 5000, 100)
-	if got := night.eased(0); !got.IsIdentity() {
+	if got := night.Eased(0); !got.IsIdentity() {
 		t.Errorf("eased(0) = %+v, want the identity", got)
 	}
-	if got := night.eased(1); got != night {
+	if got := night.Eased(1); got != night {
 		t.Errorf("eased(1) = %+v, want %+v", got, night)
 	}
-	if got := night.eased(0.01); got.IsIdentity() || got == night {
+	if got := night.Eased(0.01); got.IsIdentity() || got == night {
 		t.Errorf("eased(0.01) = %+v, want neither endpoint", got)
 	}
 }

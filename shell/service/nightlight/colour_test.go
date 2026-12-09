@@ -68,7 +68,7 @@ func TestNeutralTemperatureIsTheIdentity(t *testing.T) {
 // An eased strength reads back rounded; the fraction is only for the
 // colour.
 func TestEasedStrengthReadsWhole(t *testing.T) {
-	s := mustSetting(t, 3000, 81).eased(0.5)
+	s := mustSetting(t, 3000, 81).Eased(0.5)
 	if s.Temp() != 4125 || s.Gamma() != 91 {
 		t.Errorf("eased = %dK %d%%, want 4125K 91%%", s.Temp(), s.Gamma())
 	}
@@ -132,12 +132,12 @@ func TestAnEaseCrossesTheFitsSeamWithoutAStep(t *testing.T) {
 	const steps = 900
 	for _, temp := range []int{MinTemp, 3000, 6500, 6599, 6601, 6700, 7500, 10000, MaxTemp} {
 		night := mustSetting(t, temp, 100)
-		prev := night.eased(0).scale()
+		prev := night.Eased(0).scale()
 		if prev != ([3]float64{1, 1, 1}) {
 			t.Errorf("%dK: the ease starts at %v, want the identity", temp, prev)
 		}
 		for i := 1; i <= steps; i++ {
-			now := night.eased(float64(i) / steps).scale()
+			now := night.Eased(float64(i) / steps).scale()
 			for ch := range now {
 				if d := math.Abs(now[ch] - prev[ch]); d > visible {
 					t.Fatalf("%dK step %d: channel %d jumped by %v", temp, i, ch, d)
@@ -148,7 +148,7 @@ func TestAnEaseCrossesTheFitsSeamWithoutAStep(t *testing.T) {
 			}
 			prev = now
 		}
-		if got := night.eased(1); got != night {
+		if got := night.Eased(1); got != night {
 			t.Errorf("%dK: the ease ends at %+v, want %+v", temp, got, night)
 		}
 	}
@@ -174,14 +174,14 @@ func TestASettledStrengthKeepsTheFitsEndValues(t *testing.T) {
 // configured at the identity never asks for a filter.
 func TestAnEaseToTheIdentityStaysTheIdentity(t *testing.T) {
 	for _, fraction := range []float64{0, 0.001, 0.25, 0.5, 0.75, 0.999, 1} {
-		if got := identity.eased(fraction); !got.IsIdentity() {
+		if got := identity.Eased(fraction); !got.IsIdentity() {
 			t.Errorf("identity eased by %v = %+v", fraction, got)
 		}
 	}
-	if mustSetting(t, 5000, 100).eased(0.5).IsIdentity() {
+	if mustSetting(t, 5000, 100).Eased(0.5).IsIdentity() {
 		t.Error("a strength partway through an ease reads as the identity")
 	}
-	if got := mustSetting(t, NeutralTemp, 80).eased(0.5).scale(); got != [3]float64{0.9, 0.9, 0.9} {
+	if got := mustSetting(t, NeutralTemp, 80).Eased(0.5).scale(); got != [3]float64{0.9, 0.9, 0.9} {
 		t.Errorf("a gamma-only ease = %v, want 90%% on every channel", got)
 	}
 }

@@ -130,6 +130,19 @@ unprivileged and the session's own user reads what it leaves. The session
 cannot remove it and does not try; the next login replaces it, and the 30 s
 rule is what keeps a later session from taking it for its own.
 
+The greeter shows the night light its config schedules
+(`modules.nightlight` with `auto-schedule`, the keys lys-shell reads): it
+follows the same schedule with the same strength, through the same compositor
+protocol, and has no toggle, so a config without a schedule tints nothing. The
+tint comes in over the greeter's own fade, since the splash under it is not
+tinted. When the greeter makes way its compositor leaves the tint on the
+outputs, the session's compositor keeps it through the frame it takes over,
+and the session's night light then sets what it wants
+([A colour transform across a hand-over](/wm/architecture#drm-backend)); with
+the same config on both sides nothing changes colour at a login. The lock
+screen is a surface of the session, under the session's night light like
+everything else on its outputs.
+
 The daemon binds the console again once any plane on a held card shows another
 framebuffer than the greeter left, which only a DRM master can commit; when the
 session ends; when the daemon stops; or 30 s after the login, whichever comes

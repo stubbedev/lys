@@ -41,10 +41,10 @@ func TestTheGreetersFrameIsReadFromADirectoryTheSessionCannotWrite(t *testing.T)
 	started := time.Now()
 	path := writtenGreeterFrame(t, started)
 	dir := filepath.Dir(path)
-	if err := os.Chmod(dir, 0o555); err != nil { //nolint:gosec // the greeter's directory as the session's user sees it
+	if err := os.Chmod(dir, 0o555); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) }) //nolint:gosec // so the test's directory can be removed
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 	var said []error
 	f := greeterFrame(path, started, func(err error) { said = append(said, err) })
 	if f == nil || len(f.Outputs) != 1 || f.Outputs[0].Name != "eDP-1" {

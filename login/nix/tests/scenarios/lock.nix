@@ -318,6 +318,7 @@ in {
     # claims no reader, until it is told to; then it is the lock.
     machine.succeed("rm -f /tmp/lys-login/lock.out /tmp/lys-login/lock.err /tmp/lys-login/lock.rc")
     machine.succeed("touch /tmp/lys-login/standby-now")
+    machine.wait_until_succeeds("test -e /tmp/lys-login/lock.err", timeout=60)
     await_lock_log("lock: standing by", "the standby")
     seen = fprintd()
     time.sleep(3)
@@ -335,6 +336,7 @@ in {
     machine.succeed("rm -f /tmp/lys-login/lock.out /tmp/lys-login/lock.err /tmp/lys-login/lock.rc")
     machine.succeed("touch /tmp/lys-login/standby-ends")
     await_unlocked("the standby nobody asked to lock")
+    machine.wait_until_succeeds("test -e /tmp/lys-login/lock.err", timeout=60)
     if "lock: session locked" in lock_log():
         raise Exception("a standby whose stdin ended locked the session:\n" + lock_log())
   '';

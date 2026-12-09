@@ -33,7 +33,7 @@ func TargetAt(now time.Time, d Daylight, transition nightschedule.Transition, ni
 		target.Setting = night
 	default:
 		day := float64(easedPast(now, st.rise, length) * (1 - easedPast(now, st.set, length)))
-		target.Setting = night.eased(1 - day)
+		target.Setting = night.Eased(1 - day)
 		target.Easing = inTransition(now, st.rise, length) || inTransition(now, st.set, length)
 	}
 	return target
