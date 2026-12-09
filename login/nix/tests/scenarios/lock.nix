@@ -250,9 +250,6 @@ in {
     def locked_yet():
         return machine.execute("grep -q 'lock: session locked' /tmp/lys-login/lock.err 2>/dev/null")[0] == 0
 
-    def unlocked():
-        return machine.execute("test -e /tmp/lys-login/lock.rc")[0] == 0
-
     def await_unlocked(what):
         machine.wait_until_succeeds("test -e /tmp/lys-login/lock.rc", timeout=60)
         rc = machine.succeed("cat /tmp/lys-login/lock.rc").strip()
@@ -283,7 +280,7 @@ in {
     machine.fail("test -e /tmp/lys-login/lock.rc")
     machine.screenshot("lock-03-no-match")
 
-    dissolve("the unlock", lambda: scan("verify-match"), unlocked)
+    scan("verify-match")
     await_unlocked("the fingerprint match")
     await_fprintd(["scan verify-match", "stop", "release"], "the match's stop and release")
     if "lock: authentication succeeded" in lock_log():
