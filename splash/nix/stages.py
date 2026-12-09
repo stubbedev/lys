@@ -339,8 +339,11 @@ def in_order(m, *steps):
 
 
 login_steps = [
-    ("the splash answered its deactivate", r'msg="recorded the last frame for whoever takes the screen over"', None),
+    # The splash's leave fade runs beside the greeter's PAM open (#711), so the
+    # two are not ordered against each other: what holds is that the fade began
+    # before the PAM open and that both answered before the compositor started.
     ("the greeter's PAM session is active", r"dm: the greeter: PAM opened logind session \S+, now active", 15),
+    ("the splash answered its deactivate", r'msg="recorded the last frame for whoever takes the screen over"', None),
     ("the greeter's compositor started", r"dm: the greeter: started ", 5),
     ("the greeter's first frame is on screen", r"dm: quit the splash: the greeter's first frame is on screen", None),
     ("the daemon stops the greeter", r"dm: stop the greeter: alice logged in", None),
@@ -352,6 +355,25 @@ login_steps = [
 ]
 
 
+def splash_left_beside_the_pam(m):
+    """The leave fade starts before the greeter's PAM open and is waited for only
+    afterwards: both halves of what #711 moved out of the unit's ExecStartPre."""
+    entries = journal(m)
+    pam = when(entries, None, r"dm: the greeter: PAM opened its session after (\d+)ms")
+    left = when(entries, None, r"dm: the greeter: the splash left the screen after (\d+)ms")
+    started = when(entries, None, r"dm: the greeter: started ")
+    took = next(
+        int(re.search(r"after (\d+)ms", msg).group(1))
+        for _, _, msg in entries
+        if re.search(r"the splash left the screen after (\d+)ms", msg)
+    ) * 1000
+    assert left < started, "the greeter's compositor started before the splash was waited for"
+    assert left - took < pam, (
+        f"the leave fade began at {left - took}us, after the PAM open answered at {pam}us: it ran serially, not beside it"
+    )
+    print(f"the splash's leave fade began {(pam - (left - took)) / 1000:.1f} ms before the greeter's PAM answered")
+
+
 def login_breakdown(m):
     entries = journal(m)
     times = [(what, when(entries, None, pattern), bound) for what, pattern, bound in login_steps]
@@ -360,6 +382,7 @@ def login_breakdown(m):
         print(f"{after}: {took * 1000:.1f} ms after {before.removeprefix('the ')}")
         assert t0 <= t1, f"{after} at {t1}us came before {before} at {t0}us"
         assert bound is None or took < bound, f"{after} {took:.3f}s after {before.removeprefix('the ')}, over {bound}s"
+    splash_left_beside_the_pam(m)
 
 
 def failure_logs(m, logs):

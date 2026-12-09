@@ -427,6 +427,29 @@ func TestLookupIn(t *testing.T) {
 	}
 }
 
+func TestTheGreeterWorkerTakesTheScreenFromTheSplash(t *testing.T) {
+	o := testOptions()
+	o.GreeterUser, o.RuntimeDir, o.Compositor = "lys-greeter", "/run/lys-login", []string{"lys-wm"}
+	o.Splash = "/usr/bin/lys-splash"
+	got := o.greeterWorkerArgs("/run/lys-login/greeter.sock", "/run/lys-login/kiosk.yaml", o.VT)
+	want := []string{
+		"worker", "greeter", "--splash", "/usr/bin/lys-splash", "--service", "lys-login", "--vt", "7", "--user", "lys-greeter",
+		"--env", auth.GreetdSockEnv + "=/run/lys-login/greeter.sock", "--env", RuntimeDirEnv + "=/run/lys-login", "--",
+		"lys-wm", "--config", "/run/lys-login/kiosk.yaml",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("greeter worker args = %q, want %q", got, want)
+	}
+}
+
+func TestWithoutASplashTheGreeterWorkerNamesNone(t *testing.T) {
+	o := testOptions()
+	o.GreeterUser, o.RuntimeDir, o.Compositor = "lys-greeter", "/run/lys-login", []string{"lys-wm"}
+	if got := o.greeterWorkerArgs("/run/lys-login/greeter.sock", "/run/lys-login/kiosk.yaml", o.VT); slices.Contains(got, "--splash") {
+		t.Errorf("greeter worker args = %q, want no --splash: the machine has none", got)
+	}
+}
+
 func TestGreeterKnowsTheRuntimeDir(t *testing.T) {
 	o := testOptions()
 	o.GreeterUser, o.RuntimeDir, o.Compositor = "lys-greeter", "/run/lys-login", []string{"lys-wm"}

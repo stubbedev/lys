@@ -388,6 +388,9 @@ func (o Options) greeterWorkerArgs(sock, kioskConfig string, vt int) []string {
 		WorkerMode, string(GreeterWorker), "--service", o.Service, "--vt", strconv.Itoa(vt), "--user", o.GreeterUser,
 		"--env", auth.GreetdSockEnv + "=" + sock, "--env", RuntimeDirEnv + "=" + o.RuntimeDir, "--",
 	}
+	if o.Splash != "" {
+		args = slices.Insert(args, 2, "--splash", o.Splash)
+	}
 	return append(append(args, o.Compositor...), "--config", kioskConfig)
 }
 

@@ -419,7 +419,6 @@ func parseDaemonArgs(args []string) (dm.Options, int) {
 	greeterUser := fs.String("greeter-user", "lys-greeter", "account the greeter runs as")
 	compositor := fs.String("compositor", "lys-wm", "the greeter's compositor")
 	runtimeDir := fs.String("runtime-dir", dmsocket.DefaultRuntimeDir, "directory for the greeter's socket and the display manager's")
-	splash := fs.String("splash", "", "lys-splash, quit with --retain-splash once the greeter's first frame is presented")
 	autologinUser := fs.String("autologin", "", "log this user in once per boot, before the first greeter")
 	autologinSession := fs.String("autologin-session", "", "the session id the autologin starts, else the last session or the first offered")
 	if err := fs.Parse(args); err != nil {
@@ -449,7 +448,7 @@ func parseDaemonArgs(args []string) (dm.Options, int) {
 		Compositor: []string{*compositor}, Greeter: greet, RuntimeDir: *runtimeDir,
 		CursorDir: cursorrecord.Dir,
 		Keyboard:  keyboard.System,
-		Splash:    *splash, Args: args, Autologin: autologin,
+		Splash:    wo.Splash, Args: args, Autologin: autologin,
 	}, 0
 }
 
@@ -555,6 +554,7 @@ func worker(args []string) int {
 	fs.StringVar(&wo.RuntimeDir, "runtime-dir", dmsocket.DefaultRuntimeDir, "directory for the lock a session holds while it runs")
 	fs.BoolVar(&wo.Autologin, "autologin", false, "log the user in with the autologin PAM service, which asks nothing")
 	fs.StringVar(&wo.FingerprintService, "fingerprint-service", "", "verify a fingerprint with fprintd alongside the password, and log a match in through this PAM service")
+	fs.StringVar(&wo.Splash, "splash", "", "lys-splash, which the greeter takes the screen from")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}

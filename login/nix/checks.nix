@@ -87,7 +87,10 @@
             lib.elem "lys-splash-quit.service" u.conflicts
             && lib.elem "lys-splash-quit.service" u.onFailure
             && lib.all (s: lib.elem s u.after) ["lys-splash-start.service" "lys-splash-quit.service"]
-            && (u.serviceConfig.ExecStartPre or null) == "-${lib.getExe splash} deactivate"
+            # The leave fade is the greeter worker's, run beside the PAM open and
+            # waited for before the compositor starts, not a step in front of the
+            # daemon (#711).
+            && !(u.serviceConfig ? ExecStartPre)
             && lib.hasInfix (builtins.unsafeDiscardStringContext "--splash ${lib.getExe splash} ") (builtins.unsafeDiscardStringContext u.serviceConfig.ExecStart);
           touchesSplash = u:
             lib.any (s: lib.hasInfix "lys-splash" (builtins.unsafeDiscardStringContext s)) (u.conflicts ++ u.after ++ u.onFailure ++ [u.serviceConfig.ExecStart (u.serviceConfig.ExecStartPre or "")]);

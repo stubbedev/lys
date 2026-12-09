@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"os"
 	"os/exec"
@@ -52,9 +53,45 @@ type WorkerOptions struct {
 	// Self is the lys-login program the workers and the greeter run.
 	Self string
 	// RuntimeDir holds the lock a session worker keeps while its session runs.
-	RuntimeDir         string
+	RuntimeDir string
+	// Splash is lys-splash, which the greeter's worker takes the screen
+	// from; empty means there is no splash to leave it.
+	Splash             string
 	Autologin          bool
 	FingerprintService string
+}
+
+// leaveSplash starts the splash's leave fade and returns what waits for its
+// answer. The fade costs about 0.3 s and the greeter's PAM open needs none of
+// it, so the caller runs the two at once and waits before it draws: see
+// RunGreeter. No splash, or one that refuses, is logged and leaves the screen
+// to the compositor, which is what a machine without a splash does anyway.
+func (o WorkerOptions) leaveSplash() func() error {
+	if o.Splash == "" {
+		return func() error { return nil }
+	}
+	started := time.Now()
+	exited := make(chan error, 1)
+	go func() {
+		out, err := exec.Command(o.Splash, "deactivate").CombinedOutput() //nolint:gosec // the splash the daemon was started with
+		switch {
+		case err == nil, errors.Is(err, fs.ErrNotExist), errors.Is(err, exec.ErrNotFound):
+			exited <- nil
+		case len(out) > 0:
+			exited <- fmt.Errorf("%s deactivate: %w: %s", o.Splash, err, strings.TrimSpace(string(out)))
+		default:
+			exited <- fmt.Errorf("%s deactivate: %w", o.Splash, err)
+		}
+	}()
+	return func() error {
+		err := <-exited
+		if err != nil {
+			log.Printf("dm: the greeter: the splash did not leave the screen: %v", err)
+			return nil
+		}
+		log.Printf("dm: the greeter: the splash left the screen after %dms", time.Since(started).Milliseconds())
+		return nil
+	}
 }
 
 // greeterSessionType is the type of the session the greeter's compositor
@@ -248,6 +285,10 @@ func (o WorkerOptions) startAs(what string, a account, argv, env []string) (*exe
 // the compositor exits or the daemon stops the worker (SIGTERM). It
 // must run on the process's main thread, as auth.Login says.
 func RunGreeter(o WorkerOptions, greeterUser string, compositor, extraEnv []string) error {
+	// The splash leaves the screen while this opens: its fade is slow and
+	// nothing about the greeter depends on it until the compositor starts.
+	left := o.leaveSplash()
+	started := time.Now()
 	a, err := lookupAccount(greeterUser)
 	if err != nil {
 		return err
@@ -271,6 +312,12 @@ func RunGreeter(o WorkerOptions, greeterUser string, compositor, extraEnv []stri
 	})
 	if err != nil {
 		return fmt.Errorf("greeter session: %w", err)
+	}
+	log.Printf("dm: the greeter: PAM opened its session after %dms", time.Since(started).Milliseconds())
+	// The splash must be off the screen before the compositor draws on it,
+	// and no earlier: the greeter's frame replaced it either way.
+	if err := left(); err != nil {
+		return err
 	}
 	cmd, err := o.startAs("the greeter", a, compositor, a.environ(pamEnv, extraEnv))
 	if err != nil {

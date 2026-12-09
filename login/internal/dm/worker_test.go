@@ -207,3 +207,57 @@ func TestTheOpenedSessionIsTheOnePAMNames(t *testing.T) {
 		t.Errorf("openedSession without XDG_SESSION_ID = %q, %v; want an error naming it", got, err)
 	}
 }
+
+// The splash's leave fade is slow and the greeter's PAM open needs none of it,
+// so the worker starts the fade and returns a wait for its answer: this pins
+// that the wait is the fade's, and that nothing else is waited for twice.
+func TestTheGreeterWorkerStartsTheSplashLeavingAndWaitsForIt(t *testing.T) {
+	dir := t.TempDir()
+	answered := filepath.Join(dir, "answered")
+	splash := filepath.Join(dir, "lys-splash")
+	script := "#!/bin/sh\necho \"$@\" > " + filepath.Join(dir, "args") + "\nsleep 0.2\ntouch " + answered + "\n"
+	if err := os.WriteFile(splash, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	o := WorkerOptions{Splash: splash}
+	left := o.leaveSplash()
+	// The fade runs while the caller does its own work.
+	if _, err := os.Stat(answered); err == nil {
+		t.Fatal("the splash was already gone when leaveSplash returned: the fade did not run beside the caller")
+	}
+	if err := left(); err != nil {
+		t.Fatalf("waiting for the splash = %v", err)
+	}
+	if _, err := os.Stat(answered); err != nil {
+		t.Fatalf("the wait returned before the splash answered: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "args")); err != nil || strings.TrimSpace(string(got)) != "deactivate" {
+		t.Errorf("the splash ran with %q, %v; want deactivate", got, err)
+	}
+}
+
+func TestAGreeterWorkerWithoutASplashWaitsForNothing(t *testing.T) {
+	if err := (WorkerOptions{}).leaveSplash()(); err != nil {
+		t.Errorf("leaving no splash = %v, want nothing", err)
+	}
+}
+
+// A machine whose splash is gone from the disk still logs in: the compositor
+// draws what the splash would have.
+func TestASplashThatIsNotThereLeavesTheScreenAnyway(t *testing.T) {
+	o := WorkerOptions{Splash: filepath.Join(t.TempDir(), "lys-splash")}
+	if err := o.leaveSplash()(); err != nil {
+		t.Errorf("leaving a splash that is not there = %v, want it logged and left", err)
+	}
+}
+
+func TestASplashThatRefusesIsLoggedAndLeft(t *testing.T) {
+	dir := t.TempDir()
+	splash := filepath.Join(dir, "lys-splash")
+	if err := os.WriteFile(splash, []byte("#!/bin/sh\necho 'no daemon' >&2\nexit 3\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := (WorkerOptions{Splash: splash}).leaveSplash()(); err != nil {
+		t.Errorf("leaving a refusing splash = %v, want the login to go on", err)
+	}
+}

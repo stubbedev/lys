@@ -549,7 +549,6 @@ in {
         serviceConfig =
           packagedService
           // {
-            ExecStartPre = lib.mkIf (cfg.greeter.splashPackage != null) "-${lib.getExe' cfg.greeter.splashPackage "lys-splash"} deactivate";
             ExecStart = lib.escapeShellArgs ([(lib.getExe' cfg.package "lys-login") "daemon"] ++ daemonArgs);
             ExecReload = upgradeScript;
           };
