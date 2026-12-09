@@ -26,7 +26,9 @@
     systemd.services.lys-login-vm-persist = {
       description = "put the login screen's persisted state back on the erased root";
       wantedBy = ["multi-user.target"];
-      before = ["greetd.service"];
+      # The changes the root oneshot moves into the greeter's state directory
+      # have to land in it once it is the persisted one, not before.
+      before = ["greetd.service" "lys-login-migrate-greeter.service"];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -113,6 +115,34 @@
   applyAction = "dev.stubbe.lys.login.apply-config";
 
   scenarios = [
+    {
+      name = "migrate";
+      module = {};
+      script = _: ''
+        machine.wait_for_unit("greetd.service")
+        machine.succeed("systemctl is-active --quiet lys-login-migrate-greeter.service")
+
+        # /etc is generated on NixOS: plant the file the way the upgrade
+        # scenario does, which makes the directory it goes in too.
+        machine.succeed("printf 'styling:\\n  theme: kept\\n' > /tmp/lys-login/former.yaml")
+        machine.succeed("install -D -m 0644 /tmp/lys-login/former.yaml /etc/lys-shell/runtime.yaml")
+        machine.succeed("systemctl restart lys-login-migrate-greeter.service")
+        moved = machine.succeed("cat /var/lib/lys-login/greeter/runtime.yaml")
+        if "theme: kept" not in moved:
+            raise Exception(f"the oneshot did not move the login screen's changes: {moved}")
+        machine.fail("test -e /etc/lys-shell/runtime.yaml")
+
+        machine.succeed("systemctl restart lys-login-migrate-greeter.service")
+        again = machine.succeed("cat /var/lib/lys-login/greeter/runtime.yaml")
+        if again != moved:
+            raise Exception(f"a second run changed the login screen's changes:\n{again}")
+
+        refused = machine.fail("su -s /bin/sh spare -c 'lys-login migrate-greeter' 2>&1")
+        if "only root" not in refused:
+            raise Exception(f"a user ran migrate-greeter: {refused}")
+        greeter_never_failed(machine)
+      '';
+    }
     {
       name = "lavapipe";
       module = user "pia";

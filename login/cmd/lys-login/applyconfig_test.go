@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,13 +32,9 @@ func TestApplyConfigUsage(t *testing.T) {
 		{"--runtime from a user", []string{"--runtime", "/var/lib/x/runtime.yaml", staged}, 2, "--runtime is root's"},
 		{"no login keys", []string{staged}, 1, "no recognised login screen keys"},
 	} {
-		cmd := exec.Command(os.Args[0], append([]string{"apply-config"}, c.args...)...)
-		cmd.Env = append(os.Environ(), "LYS_LOGIN_TEST_MAIN=1")
-		var stderr strings.Builder
-		cmd.Stderr = &stderr
-		_ = cmd.Run()
-		if code := cmd.ProcessState.ExitCode(); code != c.code || !strings.Contains(stderr.String(), c.want) {
-			t.Errorf("%s: exit %d, stderr %q; want %d and %q", c.name, code, stderr.String(), c.code, c.want)
+		out, code := runLysLogin(t, "apply-config", c.args...)
+		if code != c.code || !strings.Contains(out, c.want) {
+			t.Errorf("%s: exit %d, stderr %q; want %d and %q", c.name, code, out, c.code, c.want)
 		}
 	}
 }

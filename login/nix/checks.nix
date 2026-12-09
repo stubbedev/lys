@@ -221,6 +221,21 @@
             ${lib.optionalString (!greetd.security.polkit.enable || !greetd.security.polkit.enablePkexecWrapper) ''echo "greetd runs without the pkexec wrapper lys-settings applies a login screen change with" >&2; exit 1''}
             touch "$out"
           '';
+        # greetd starts no root lys-login process, and its greeter cannot write
+        # the runtime file or unlink an old one in /etc: a root oneshot moves
+        # the login screen's changes before greetd reads them.
+        greetd-migrate-greeter = let
+          unit = (greetdSystem {}).systemd.services.lys-login-migrate-greeter;
+          daemon = (daemonSystem {}).systemd.services;
+        in
+          pkgs.runCommand "lys-login-greetd-migrate-greeter" {} ''
+            ${lib.optionalString (unit.serviceConfig.Type != "oneshot") ''echo "the greetd migration is not a oneshot" >&2; exit 1''}
+            ${lib.optionalString (!lib.elem "greetd.service" unit.wantedBy) ''echo "nothing starts the greetd migration" >&2; exit 1''}
+            ${lib.optionalString (!lib.elem "greetd.service" unit.before) ''echo "greetd starts its greeter before the login screen's changes are moved" >&2; exit 1''}
+            ${lib.optionalString (!lib.hasInfix "lys-login migrate-greeter --config /etc/lys-shell/config.yaml --runtime /var/lib/lys-login/greeter/runtime.yaml" (builtins.unsafeDiscardStringContext unit.serviceConfig.ExecStart)) ''echo "greetd does not move the login screen's changes with lys-login migrate-greeter: ${unit.serviceConfig.ExecStart}" >&2; exit 1''}
+            ${lib.optionalString (daemon ? lys-login-migrate-greeter) ''echo "the lys-login display manager starts the migrate-greeter oneshot, though its daemon migrates at start" >&2; exit 1''}
+            touch "$out"
+          '';
         # The package wraps the binary with the libraries it dlopens, libpam
         # above all.
         package = pkgs.runCommand "lys-login-package" {} ''

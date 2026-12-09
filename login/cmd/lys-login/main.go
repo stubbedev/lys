@@ -10,6 +10,7 @@
 //	                 --compositor PATH [--runtime-dir DIR] [--splash PATH]
 //	                 [-- <greet args...>]
 //	lys-login apply-config [--config PATH] [--runtime PATH] <STAGED.yaml>
+//	lys-login migrate-greeter [--config PATH] [--runtime PATH]
 //	lys-login record-cursor
 //	lys-login check-pam SERVICE
 //	lys-login switch-user
@@ -28,7 +29,9 @@
 // a user logs in to (its workers are `lys-login worker`, started by it).
 // apply-config changes the login screen: run by the user logged in
 // through daemon it hands the change to the daemon, run as root it
-// writes it itself. record-cursor hands the cursor of the session it
+// writes it itself. migrate-greeter, run as root before greetd starts,
+// moves the changes lys-login kept beside the greeter's system config to
+// its runtime file. record-cursor hands the cursor of the session it
 // runs in (XCURSOR_THEME, XCURSOR_SIZE) to daemon, which keeps it for
 // the next greeter. switch-user, run in a session started through daemon,
 // locks the sessions and shows a greeter on a free VT for another user,
@@ -71,7 +74,7 @@ import (
 	"github.com/stubbedev/lys/login/internal/lock"
 )
 
-const usage = "usage: lys-login greet [options] [-- <session argv...>] | lys-login kiosk [--compositor PATH] [-- <greet args...>] | lys-login lock | lys-login daemon [options] [-- <greet args...>] | lys-login apply-config [--config PATH] [--runtime PATH] <STAGED.yaml> | lys-login record-cursor | lys-login check-pam SERVICE | lys-login switch-user | lys-login upgrade [-- <daemon args...>]"
+const usage = "usage: lys-login greet [options] [-- <session argv...>] | lys-login kiosk [--compositor PATH] [-- <greet args...>] | lys-login lock | lys-login daemon [options] [-- <greet args...>] | lys-login apply-config [--config PATH] [--runtime PATH] <STAGED.yaml> | lys-login migrate-greeter [--config PATH] [--runtime PATH] | lys-login record-cursor | lys-login check-pam SERVICE | lys-login switch-user | lys-login upgrade [-- <daemon args...>]"
 
 // vaultUnlockMode is the mode the lock screen runs lys-login in to
 // unlock the vault with the session.
@@ -111,6 +114,8 @@ func main() {
 		os.Exit(vaultUnlock(args))
 	case "apply-config":
 		os.Exit(applyConfig(args))
+	case "migrate-greeter":
+		os.Exit(migrateGreeter(args))
 	case "record-cursor":
 		os.Exit(recordCursor(args))
 	case "check-pam":
@@ -299,14 +304,55 @@ func writeConfig(c greeterconfig.Change, configPath, runtimePath string) (string
 	if err != nil {
 		return "", err
 	}
-	moved, err := greeterconfig.Migrate(configPath, runtimePath)
-	if err != nil {
+	if _, err := migrateGreeterRuntime(configPath, runtimePath, "lys-login apply-config"); err != nil {
 		return "", err
 	}
-	if moved {
-		fmt.Fprintf(os.Stderr, "lys-login apply-config: moved the login screen's changes from beside %s to %s\n", configPath, runtimePath)
-	}
 	return greeterconfig.Write(checked, runtimePath)
+}
+
+// migrateGreeterRuntime moves the login screen's changes lys-login kept beside
+// the greeter's system config, with the background image it wrote there, to
+// runtimePath, saying so as who when there were some, and reports whether it
+// moved any. apply-config runs it before it writes; migrate-greeter runs it as
+// root before the greeter starts, under greetd, which starts no daemon to do it.
+func migrateGreeterRuntime(configPath, runtimePath, who string) (bool, error) {
+	moved, err := greeterconfig.Migrate(configPath, runtimePath)
+	if err != nil {
+		return false, err
+	}
+	if moved {
+		fmt.Fprintf(os.Stderr, "%s: moved the login screen's changes from beside %s to %s\n", who, configPath, runtimePath)
+	}
+	return moved, nil
+}
+
+// migrateGreeter is `lys-login migrate-greeter [--config PATH] [--runtime
+// PATH]`: run as root, it moves the login screen's changes lys-login kept
+// beside the greeter's system config to the greeter's runtime file, with the
+// background image it wrote there. A second run, or a system that kept none
+// there, moves nothing and succeeds: the root oneshot a greetd system starts
+// before greetd runs it at every boot, which no unprivileged greeter can do
+// for itself.
+func migrateGreeter(args []string) int {
+	fs := flag.NewFlagSet("lys-login migrate-greeter", flag.ContinueOnError)
+	configPath := fs.String("config", config.GreeterConfigPath, "the greeter's system config, beside which lys-login kept its changes before")
+	runtimePath := fs.String("runtime", config.GreeterRuntimePath, "the greeter's runtime file the changes go to")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "usage: lys-login migrate-greeter [--config PATH] [--runtime PATH]")
+		return 2
+	}
+	if os.Geteuid() != 0 {
+		fmt.Fprintln(os.Stderr, "lys-login migrate-greeter: only root moves the login screen's changes out of the system config's directory; a user's change goes to the display manager")
+		return 2
+	}
+	if _, err := migrateGreeterRuntime(*configPath, *runtimePath, "lys-login migrate-greeter"); err != nil {
+		fmt.Fprintln(os.Stderr, "lys-login migrate-greeter:", err)
+		return 1
+	}
+	return 0
 }
 
 // recordCursor is `lys-login record-cursor`: run in a session the

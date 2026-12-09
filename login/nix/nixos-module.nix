@@ -11,6 +11,11 @@ self: {
   # Directory the greeter remembers the last-selected session in. Must be
   # writable by the greeter's user; the tmpfiles rules below create it.
   greeterStateDir = "/var/lib/lys-greeter";
+
+  # The greeter's config, and the runtime file the login screen's changes go
+  # to: what `lys-login apply-config` writes and root's oneshot moves them to.
+  greeterConfigPath = "/etc/lys-shell/config.yaml";
+  greeterRuntimePath = "/var/lib/lys-login/greeter/runtime.yaml";
   greeterState = user: {
     directory = greeterStateDir;
     inherit user;
@@ -117,7 +122,7 @@ self: {
   greetArgs =
     [
       "--config"
-      "/etc/lys-shell/config.yaml"
+      greeterConfigPath
       "--state"
       "${greeterStateDir}/last-session"
     ]
@@ -430,16 +435,40 @@ in {
         settings.default_session.command = lib.mkDefault greeterCommand;
       };
 
+      # greetd starts no root lys-login process, and the kiosk, as `greeter`,
+      # can write neither /var/lib/lys-login/greeter nor /etc/lys-shell: a
+      # root oneshot moves the login screen's changes lys-login kept beside the
+      # system config (`/etc/lys-shell/runtime.yaml`) to the greeter's runtime
+      # file before greetd starts the greeter that reads them.
+      systemd.services.lys-login-migrate-greeter = {
+        description = "move the login screen's changes to the greeter's runtime file";
+        wantedBy = ["greetd.service"];
+        before = ["greetd.service"];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = lib.escapeShellArgs [
+            (lib.getExe' cfg.package "lys-login")
+            "migrate-greeter"
+            "--config"
+            greeterConfigPath
+            "--runtime"
+            greeterRuntimePath
+          ];
+        };
+      };
+
       # Persist the last-selected session. Owned by the greetd user (`greeter`)
       # so the greeter can write it; 0700 since only that user needs it.
       systemd.tmpfiles.rules = [(greeterStateRule "greeter")];
       programs.lys.persistence = [
         (greeterState "greeter")
         # The login screen's changes, which root applies with
-        # `lys-login apply-config`: greetd runs no display manager for
-        # lys-settings to hand them to, so they are the only writer's state
-        # and a root erased at boot keeps them with this entry.
-        {directory = "/var/lib/lys-login/greeter";}
+        # `lys-login apply-config` and root's migrate-greeter oneshot moves
+        # there: greetd runs no display manager for lys-settings to hand them
+        # to, so they are the only writer's state and a root erased at boot
+        # keeps them with this entry.
+        {directory = builtins.dirOf greeterRuntimePath;}
       ];
       # lys-settings applies a change as root through pkexec here, which asks
       # polkit for the display manager's action
