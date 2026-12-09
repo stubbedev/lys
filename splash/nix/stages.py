@@ -1,5 +1,7 @@
 import json
 
+from PIL import ImageStat
+
 gate_marker = "greeter-gate: the greeter may start"
 
 modeset = re.compile(r"Set \[MODE:|Link \[CONNECTOR:|mode changed|active changed|enable changed|connectors changed|requires full modeset")
@@ -43,14 +45,6 @@ def placed_logo(m, size):
 
 def inside(box, outer):
     return outer[0] <= box[0] and outer[1] <= box[1] and box[2] <= outer[2] and box[3] <= outer[3]
-
-
-def logo_area(box):
-    return (box[2] - box[0]) * (box[3] - box[1])
-
-
-def jumps(a, b):
-    return sum(ImageChops.difference(a, b).convert("L").histogram()[97:])
 
 
 greeter_logs = "journalctl -b --no-pager -o short-monotonic -u 'lys-splash*' -u splash -u lys-login -u greeter-gate -u user@998; journalctl -b --no-pager -o short-monotonic _UID=998 | tail -50"
@@ -102,6 +96,29 @@ def assert_fades(shown, a, b, what):
     return len(shown) - start, len(between)
 
 
+def worst(crop, other):
+    return max(high for _, high in ImageStat.Stat(ImageChops.difference(crop, other)).extrema)
+
+
+def fade_of(crop, a, b):
+    if differences(a, b) is None:
+        return 1.0, worst(crop, a)
+    t, _ = blend_of(ImageStat.Stat(crop).mean, ImageStat.Stat(a).mean, ImageStat.Stat(b).mean)
+    return t, worst(crop, Image.blend(a, b, min(1.0, max(0.0, t))))
+
+
+def assert_faded(frames, box, first, what):
+    a, b = frames[first].crop(box), frames[-1].crop(box)
+    assert_same(b, frames[-2].crop(box), f"the greeter's last two dumps in {box}, the frame it settles on")
+    reached = 0.0
+    for i in range(first, len(frames)):
+        t, off = fade_of(frames[i].crop(box), a, b)
+        assert off <= 3 and -0.02 <= t <= 1.02, f"dump {i} of {len(frames)} is no fade from {what} in {box} to the greeter's frame: {off} levels off at {t:.2f} of the way, the greeter's first frame does not hold the splash's logo there"
+        assert t >= reached - 0.02, f"dump {i} of {len(frames)} is {t:.2f} of the way from {what} to the greeter's frame in {box}, back from {reached:.2f}"
+        reached = max(reached, t)
+    assert reached >= 0.98, f"the frames end {reached:.2f} of the way from {what} in {box} to the greeter's"
+
+
 def await_gate(m):
     m.wait_for_unit("lys-splash-read-write.service", timeout=seconds(90))
     m.wait_until_succeeds("systemctl show -P ActiveState greeter-gate | grep -qx activating", timeout=seconds(60))
@@ -114,6 +131,9 @@ def no_quit_unit(m, when):
 
 
 still_marker = 'msg="the picture holds still"'
+
+
+faded_in_marker = "greeter: the form faded in over the splash's frame"
 
 
 def markers(m, source, marker):
@@ -153,6 +173,10 @@ def hand_over(m):
         if quit_at is None and len(paths) % 10 == 0 and m.execute(f"kill -0 {pid}")[0] != 0:
             quit_at = len(paths)
         assert time.monotonic() < deadline, f"the splash still runs 180s after lys-login was let start, {len(paths)} dumps in"
+    await_markers(m, "-t lys-login", faded_in_marker)
+    for _ in range(5):
+        paths.append(dump(m, len(paths)))
+        time.sleep(0.04)
 
     screen_records(scanned_out(m), splash.size, "the splash's hand-over")
     frames = [load(p) for p in paths]
@@ -171,9 +195,7 @@ def hand_over(m):
     picture = frames[last[0]]
     picture.save(m.out_dir / "splash-last.png")
     assert_same(picture.crop(logo), splash.crop(logo), f"the logo in {logo} as the splash left it against the splash before it left")
-    for i in range(last[0] + 1, len(frames)):
-        jumped = jumps(frames[i - 1].crop(logo), frames[i].crop(logo))
-        assert jumped <= logo_area(logo) // 50, f"between dumps {i - 1} and {i}, {jumped} pixels of the logo's box {logo} jump: the greeter's first frame does not hold the splash's logo there"
+    assert_faded(frames, logo, last[0], "the splash's logo")
     frames[-1].save(m.out_dir / "greeter-last.png")
     print(f"{len(frames)} dumps: the splash until dump {left}, its logo alone in {logo} from dump {last[0]}, the greeter fading in over it after")
 
