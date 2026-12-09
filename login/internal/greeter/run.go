@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/outputsize"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
+	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/logind"
@@ -133,6 +134,8 @@ func Run(init Init) error {
 		forget:          a.ForgetImage,
 		loadAvatar:      imagedecode.Open,
 		outputScale:     func() int { return lockview.MaxScale(sess.Outputs()) },
+		frameOutputs:    func() []splashframe.Output { return handOverOutputs(sess.Outputs()) },
+		saveFrame:       splashframe.SaveGreeterFrame,
 		nextLayout:      layouts.Switcher("greeter"),
 		labelLayouts:    layouts.LabeledOnSystem,
 		splash:          loadSplashFrame,
@@ -157,14 +160,12 @@ func Run(init Init) error {
 	defer covers.end()
 	s.start()
 	err = covers.startAfter(win.WhenPresented, s.markPresented, func() func() {
-		cover := func(layer func(*app.Output, render.Font, *widget.Stylesheet) app.LayerConfig) func(*app.Output) {
-			return func(out *app.Output) {
-				if _, err := a.NewLayer(layer(out, font, sheet)); err != nil {
-					log.Printf("greeter: cover output %s: %v", out.Name, err)
-				}
+		cover := func(out *app.Output) {
+			if _, err := a.NewLayer(s.handOverCoverOn(out, font, sheet)); err != nil {
+				log.Printf("greeter: cover output %s: %v", out.Name, err)
 			}
 		}
-		return coverOutputs(sess.LayerShell() != nil, sess.Outputs(), sess.WatchOutputs, cover(s.handOverCoverOn), cover(s.coverOn))
+		return coverOutputs(sess.LayerShell() != nil, sess.Outputs(), sess.WatchOutputs, cover)
 	})
 	if err != nil {
 		return fmt.Errorf("greeter: wait for the first frame: %w", err)
@@ -209,15 +210,18 @@ func (c *covering) end() {
 	}
 }
 
-func coverOutputs(layerShell bool, outputs []*app.Output, watch func(added, removed func(*app.Output)) func(), first, added func(*app.Output)) (stop func()) {
+// coverOutputs covers every output the compositor lists, and every one it
+// reports later, with the hand-over cover: each takes the splash's held frame
+// over on its own output and joins the dissolve under way if it has begun.
+func coverOutputs(layerShell bool, outputs []*app.Output, watch func(added, removed func(*app.Output)) func(), cover func(*app.Output)) (stop func()) {
 	if !layerShell {
 		log.Printf("greeter: the compositor has no layer shell, so only the greeter's window covers its outputs")
 		return func() {}
 	}
 	for _, out := range outputs {
-		first(out)
+		cover(out)
 	}
-	return watch(added, nil)
+	return watch(cover, nil)
 }
 
 func homeOutput(outputs []*app.Output) *app.Output {

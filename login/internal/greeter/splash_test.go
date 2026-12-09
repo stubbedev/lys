@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -244,13 +245,87 @@ func TestWithoutASplashTheGreeterStartsAsBefore(t *testing.T) {
 	}
 }
 
-func TestAFrameTheSplashDidNotDrawShowsItsBackgroundAlone(t *testing.T) {
-	f := lysFrame(image.Pt(1920, 1080), 1)
+func TestAFrameOfASizeTheSplashNeverDrewShowsTheNearestPictureScaled(t *testing.T) {
+	drawn := image.Pt(1920, 1080)
+	f := lysFrame(drawn, 1)
 	f.frame.Background = render.RGB(0x10, 0x20, 0x30)
 	r := splashRig(t, nil, f)
+	size := image.Pt(960, 540)
+	first := painted(r, size)
+	got := ink(first, size, f.frame.Background)
+	if got.Empty() {
+		t.Fatal("a frame of a size the splash never drew shows the background alone: a cut while the other outputs dissolve")
+	}
+	// Half the frame the splash drew, so the logo keeps its share of it.
+	logo := splashframe.LysLogo(drawn, 1)
+	want := image.Rect(logo.Min.X/2, logo.Min.Y/2, logo.Max.X/2, logo.Max.Y/2)
+	if !got.In(want.Inset(-2)) {
+		t.Errorf("the logo's ink lies at %v, want inside %v, the splash's logo box on the frame it drew, halved", got, want)
+	}
+}
+
+func TestAnOutputTheRecordLacksTakesTheSplashsNearestPicture(t *testing.T) {
+	tall, wide := image.Pt(1600, 1200), image.Pt(1920, 1080)
+	f := splashFrame{frame: splashframe.LastFrame{
+		Background: render.RGB(0, 0, 0),
+		Logo:       splashframe.LogoLys,
+		LogoColor:  splashLogoColor,
+		Outputs: []splashframe.Output{
+			{Name: "DP-1", Size: tall, Scale: 2},
+			{Name: "DP-2", Size: wide, Scale: 1},
+		},
+	}}
+	for _, tc := range []struct {
+		size  image.Point
+		scale int
+	}{{tall, 2}, {wide, 1}} {
+		r := buildRig(t, nil, &rig{outputs: []image.Point{tc.size}, timeout: make(chan time.Time), scale: 1, splash: &f, output: "HDMI-A-1"})
+		if !bytes.Equal(painted(r, tc.size), lysPicture(t, tc.size, tc.scale)) {
+			t.Errorf("on an output of %v the first frame is not the splash's nearest picture, its scale %d one", tc.size, tc.scale)
+		}
+	}
+}
+
+func TestAnOutputWhoseSizeTheSplashChangedShowsItsNearestPictureScaled(t *testing.T) {
+	size := image.Pt(1600, 1200)
+	r := splashRig(t, nil, twoOutputFrame(size))
+	first := painted(r, image.Pt(800, 600))
+	if ink(first, image.Pt(800, 600), render.RGB(0, 0, 0)).Empty() {
+		t.Fatal("an output resized since the splash drew it shows the background alone")
+	}
+}
+
+func TestATakeOverWithNothingToDrawIsTheSplashsBackgroundWithoutAFlash(t *testing.T) {
+	bg := render.RGB(0x10, 0x20, 0x30)
 	size := image.Pt(800, 600)
-	if box := ink(painted(r, size), size, f.frame.Background); !box.Empty() {
-		t.Errorf("a frame of a size the splash never drew shows %v besides its background", box)
+	for name, ruin := range map[string]func(*takeOver){
+		"a logo it never rasterized": func(tk *takeOver) { tk.logos = map[int]*render.Icon{} },
+		"no output recorded":         func(tk *takeOver) { tk.frame.Outputs = nil },
+	} {
+		logs := logtest.Capture(t)
+		f := lysFrame(size, 1)
+		f.frame.Background = bg
+		r := splashRig(t, nil, f)
+		ruin(r.s.splash)
+		if box := ink(painted(r, size), size, bg); !box.Empty() {
+			t.Errorf("%s: the fallback shows %v besides the splash's background", name, box)
+		}
+		if !strings.Contains(logs.String(), "the splash's background without its logo") {
+			t.Errorf("%s: the log %q does not name the fallback", name, logs.String())
+		}
+	}
+}
+
+func TestAWindowThatDoesNotKnowItsOutputFallsBackToTheSplashsBackground(t *testing.T) {
+	size := image.Pt(1600, 1200)
+	logs := logtest.Capture(t)
+	r := splashRig(t, nil, twoOutputFrame(size))
+	r.output = ""
+	if box := ink(painted(r, size), size, render.RGB(0, 0, 0)); !box.Empty() {
+		t.Errorf("with no output to take over the frame shows %v besides the splash's background", box)
+	}
+	if !strings.Contains(logs.String(), "does not know the output") {
+		t.Errorf("the log %q does not say the output is unknown", logs.String())
 	}
 }
 
@@ -295,23 +370,6 @@ func TestSameSizeOutputsAtDifferentScalesEachGetTheirOwnPicture(t *testing.T) {
 	}
 }
 
-func TestAnOutputTheRecordLacksShowsTheBackgroundAndSaysWhich(t *testing.T) {
-	size := image.Pt(1600, 1200)
-	for _, tc := range []struct {
-		output, logged string
-	}{{"HDMI-A-1", "HDMI-A-1"}, {"", "does not know the output"}} {
-		logs := logtest.Capture(t)
-		r := splashRig(t, nil, twoOutputFrame(size))
-		r.output = tc.output
-		if box := ink(painted(r, size), size, render.RGB(0, 0, 0)); !box.Empty() {
-			t.Errorf("on %q the frame shows %v besides the splash's background", tc.output, box)
-		}
-		if !strings.Contains(logs.String(), tc.logged) {
-			t.Errorf("on %q the log %q does not say %q", tc.output, logs.String(), tc.logged)
-		}
-	}
-}
-
 func TestTheWindowsOutputSettlingRedrawsThePicture(t *testing.T) {
 	size := image.Pt(1600, 1200)
 	logs := logtest.Capture(t)
@@ -336,10 +394,12 @@ func TestTheWindowsOutputSettlingRedrawsThePicture(t *testing.T) {
 	}
 }
 
-func TestEveryCoverTakesOverItsOutputsSplashPictureAndFadesIn(t *testing.T) {
+func TestEveryCoverTakesOverItsOutputsSplashPictureAndFadesInWithTheForm(t *testing.T) {
 	size := image.Pt(1600, 1200)
 	r := splashRig(t, nil, twoOutputFrame(size))
 	face := treetest.Font(t)
+	var roots []widget.Widget
+	var fades []*widget.Revealer
 	for _, tc := range []struct {
 		output string
 		scale  int
@@ -357,30 +417,94 @@ func TestEveryCoverTakesOverItsOutputsSplashPictureAndFadesIn(t *testing.T) {
 			t.Fatalf("%s: the cover never starts its fade", tc.output)
 		}
 		cfg.OnPresented()
-		fades := treetest.All[*widget.Revealer](cfg.Root)
-		if len(fades) == 0 || !fades[0].Revealed() || fades[0].Progress() == 1 {
-			t.Fatalf("%s: the cover did not start fading in once presented", tc.output)
+		f := treetest.All[*widget.Revealer](cfg.Root)
+		if len(f) == 0 {
+			t.Fatalf("%s: the cover has no fade", tc.output)
 		}
-		fades[0].Finish()
-		after := paintedRoot(cfg.Root, size)
-		plain := paintedRoot(r.s.coverOn(out, face, nil).Root, size)
-		if !bytes.Equal(after, plain) {
-			t.Errorf("%s: once faded in, the cover differs from a plain cover", tc.output)
+		if f[0].Revealed() {
+			t.Fatalf("%s: the cover faded in before the greeter's form did, so the outputs dissolve one after another", tc.output)
 		}
+		roots, fades = append(roots, cfg.Root), append(fades, f[0])
+	}
+	r.s.markPresented()
+	for i, fade := range fades {
+		if !fade.Revealed() || fade.Progress() != r.s.over.fade.Progress() {
+			t.Errorf("cover %d: revealed %v at %v, the form at %v; every cover starts its dissolve with the form", i, fade.Revealed(), fade.Progress(), r.s.over.fade.Progress())
+		}
+	}
+	fades[0].Finish()
+	after := paintedRoot(roots[0], size)
+	plain := paintedRoot(r.s.coverOn(&app.Output{Name: "DP-1"}, face, nil).Root, size)
+	if !bytes.Equal(after, plain) {
+		t.Error("once faded in, the cover differs from a plain cover")
 	}
 }
 
-func TestReducedMotionCutsEveryCover(t *testing.T) {
+func TestAnOutputThatAppearsLaterJoinsTheDissolveUnderWay(t *testing.T) {
+	size := image.Pt(1600, 1200)
+	r := splashRig(t, nil, twoOutputFrame(size))
+	clock := &anim.Clock{}
+	defer widget.Host(r.s.root, clock)()
+	r.s.start()
+	r.s.markPresented()
+	painted(r, size)
+	widget.AttachAnimations(clock)
+	d := time.Duration(config.Defaults().Animations.DurationFor(config.AnimLock, false)) * time.Millisecond
+	if d <= 0 {
+		t.Fatalf("the default lock fade lasts %v", d)
+	}
+	clock.Tick(time.Now().Add(d / 2))
+	lead := r.s.over.fade.Progress()
+	if lead < 0.3 || lead > 0.8 {
+		t.Fatalf("half way through the dissolve the form shows at %v", lead)
+	}
+	cfg := r.s.handOverCoverOn(&app.Output{Name: "DP-3"}, treetest.Font(t), nil)
+	cfg.OnPresented()
+	f := treetest.All[*widget.Revealer](cfg.Root)
+	if len(f) == 0 {
+		t.Fatal("the late cover has no fade")
+	}
+	if got := f[0].Progress(); got != lead {
+		t.Errorf("an output that appears mid-dissolve starts at %v, the others at %v", got, lead)
+	}
+	defer widget.Host(cfg.Root, clock)()
+	paintedRoot(cfg.Root, size)
+	widget.AttachAnimations(clock)
+	clock.Tick(time.Now().Add(d))
+	if got, others := f[0].Progress(), r.s.over.fade.Progress(); got != 1 || others != 1 {
+		t.Errorf("the late output is at %v when the others are at %v: they must land together", got, others)
+	}
+	// An output that appears once the dissolve has landed shows the cover
+	// alone: there is no picture left to fade from.
+	late := r.s.splash.over(widget.NewBox(widget.Column, 0, 0), config.Defaults().Animations, func() string { return "DP-4" })
+	late.present()
+	if !late.fade.Revealed() || late.fade.Progress() != 1 || late.area.Visible() {
+		t.Errorf("an output plugged in after the dissolve shows the splash's picture, revealed %v at %v", late.fade.Revealed(), late.fade.Progress())
+	}
+}
+
+func TestReducedMotionCutsEveryCoverWithTheForm(t *testing.T) {
 	size := image.Pt(1600, 1200)
 	f := twoOutputFrame(size)
 	f.frame.ReducedMotion = true
 	r := splashRig(t, nil, f)
+	var fades []*widget.Revealer
 	for _, name := range []string{"DP-1", "DP-2"} {
 		cfg := r.s.handOverCoverOn(&app.Output{Name: name}, treetest.Font(t), nil)
 		cfg.OnPresented()
-		fades := treetest.All[*widget.Revealer](cfg.Root)
-		if len(fades) == 0 || fades[0].Progress() != 1 {
-			t.Errorf("%s: with reduced motion the cover fades", name)
+		fade := treetest.All[*widget.Revealer](cfg.Root)
+		if len(fade) == 0 {
+			t.Fatalf("%s: the cover has no fade", name)
+		}
+		if fade[0].Revealed() {
+			t.Errorf("%s: with reduced motion the cover cut before the greeter's form did", name)
+		}
+		fades = append(fades, fade[0])
+	}
+	r.s.markPresented()
+	for i, fade := range fades {
+		if fade.Progress() != 1 {
+			t.Errorf("cover %d: with reduced motion the cover fades: progress %v", i, fade.Progress())
 		}
 	}
 }

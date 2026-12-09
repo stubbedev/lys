@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
@@ -103,6 +104,15 @@ type rig struct {
 	splash         *splashFrame
 	// output is the connector the greeter's window is on.
 	output string
+	// frame are the outputs the hand-over frame records; nil derives them
+	// from outputs and scale, named Virtual-1, Virtual-2, ...
+	frame []splashframe.Output
+	// saveFrame, when set, records the hand-over frame in place of the
+	// default write.
+	saveFrame func(string, splashframe.GreeterFrame) error
+	// framePath is the path the hand-over frame was recorded at, and
+	// frameDir the directory the default write put it in.
+	framePath, frameDir string
 }
 
 func newRig(t *testing.T, edit func(*Init)) *rig {
@@ -241,6 +251,26 @@ func buildRig(t *testing.T, edit func(*Init), r *rig) *rig {
 			return *r.splash, nil
 		},
 		windowOutput: func() string { return r.output },
+		frameOutputs: func() []splashframe.Output {
+			if r.frame != nil {
+				return r.frame
+			}
+			out := make([]splashframe.Output, len(r.outputs))
+			for i, size := range r.outputs {
+				out[i] = splashframe.Output{Name: fmt.Sprintf("Virtual-%d", i+1), Size: size, Scale: r.scale}
+			}
+			return out
+		},
+		saveFrame: func(path string, f splashframe.GreeterFrame) error {
+			if r.saveFrame != nil {
+				return r.saveFrame(path, f)
+			}
+			r.framePath = path
+			if r.frameDir == "" {
+				r.frameDir = t.TempDir()
+			}
+			return splashframe.SaveGreeterFrame(filepath.Join(r.frameDir, "greeter-frame.json"), f)
+		},
 	})
 	t.Cleanup(r.s.saving.Wait)
 	return r
@@ -762,16 +792,15 @@ func TestCoverOutputsEveryOutputAndLaterOnes(t *testing.T) {
 	var covered []*app.Output
 	var added func(*app.Output)
 	stopped := false
-	var later []*app.Output
 	stop := coverOutputs(true, []*app.Output{a, b}, func(add, _ func(*app.Output)) func() {
 		added = add
 		return func() { stopped = true }
-	}, func(o *app.Output) { covered = append(covered, o) }, func(o *app.Output) { later = append(later, o) })
-	if !slices.Equal(covered, []*app.Output{a, b}) || len(later) != 0 {
-		t.Fatalf("covered %d outputs of the 2 there, %d as plugged in later", len(covered), len(later))
+	}, func(o *app.Output) { covered = append(covered, o) })
+	if !slices.Equal(covered, []*app.Output{a, b}) {
+		t.Fatalf("covered %d outputs, want the 2 there", len(covered))
 	}
 	added(c)
-	if !slices.Equal(covered, []*app.Output{a, b}) || !slices.Equal(later, []*app.Output{c}) {
+	if !slices.Equal(covered, []*app.Output{a, b, c}) {
 		t.Fatal("an output plugged in later is not covered as one")
 	}
 	stop()
@@ -785,7 +814,7 @@ func TestCoverOutputsWithoutALayerShellLeavesThemToTheWindow(t *testing.T) {
 	stop := coverOutputs(false, []*app.Output{{}}, func(_, _ func(*app.Output)) func() {
 		t.Error("watching outputs nothing can cover")
 		return func() {}
-	}, func(*app.Output) { covered++ }, func(*app.Output) { covered++ })
+	}, func(*app.Output) { covered++ })
 	stop()
 	if covered != 0 {
 		t.Errorf("covered %d outputs with no layer shell", covered)
@@ -985,6 +1014,12 @@ func TestEveryCoverSharesTheOneBackdrop(t *testing.T) {
 	}
 }
 
+// The wait for the first frame is not about the covers' pixels any more - each
+// draws the splash's held frame for its own output - but about the splash's
+// end: lys-wm takes the first client content on the window's output as the end
+// of the splash (d24b8d0c1), so a cover committed before the window presents
+// leaves that output showing the compositor's background until the window
+// catches up.
 func TestCoversWaitForTheGreetersFirstFrame(t *testing.T) {
 	var present func()
 	var presented, started, stopped int
@@ -997,7 +1032,7 @@ func TestCoversWaitForTheGreetersFirstFrame(t *testing.T) {
 		t.Fatal(err)
 	}
 	if started != 0 {
-		t.Fatal("the covers drew before the greeter's first frame, over what the splash left")
+		t.Fatal("the covers committed before the greeter's first frame, which lys-wm takes as the end of the splash on the window's output")
 	}
 	present()
 	if presented != 1 || started != 1 {

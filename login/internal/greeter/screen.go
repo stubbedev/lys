@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/lockview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/render"
@@ -89,7 +90,13 @@ type deps struct {
 	loadAvatar func(path string) (image.Image, error)
 	offLoop    func(func())
 	// outputScale is the largest buffer scale of the outputs the greeter shows on.
-	outputScale  func() int
+	outputScale func() int
+	// frameOutputs are the outputs the frame the greeter hands to the
+	// session's compositor records, in the compositor's order.
+	frameOutputs func() []splashframe.Output
+	// saveFrame records the frame the greeter hands to the session's
+	// compositor, at the path it is read from.
+	saveFrame    func(path string, f splashframe.GreeterFrame) error
 	nextLayout   func(steps int)
 	labelLayouts func(names []string) ([]layouts.Layout, error)
 	a11y         a11yDeps
@@ -118,6 +125,10 @@ type screen struct {
 	// greeter ends; nil draws the color. Its pixels live in mem.
 	bg  *lockview.Backdrop
 	mem memory.Shared
+	// font and sheet build the cover the greeter's hand-over frame paints
+	// again: the same cover its window and its layer surfaces show.
+	font  render.Font
+	sheet *widget.Stylesheet
 
 	mu       sync.Mutex // guards selected: greetd reads it off the loop
 	selected int
@@ -138,6 +149,7 @@ type screen struct {
 	announced bool
 	splash    *takeOver
 	over      *handOver
+	dissolve  *splashDissolve
 
 	clock *loginscreen.ClockTicker
 
@@ -158,7 +170,7 @@ type userButton struct {
 // mode, with the user list, the session picker and the power buttons;
 // font shapes the text and sheet styles the window.
 func newScreen(init Init, font render.Font, sheet *widget.Stylesheet, d deps) *screen {
-	s := &screen{init: init, d: d}
+	s := &screen{init: init, d: d, font: font, sheet: sheet}
 	s.reader = loginscreen.NewFingerprintReader(s.showReader)
 	g := init.Config.Login
 	textPx := widgets.TextPx(styling.Body, 1)
@@ -207,6 +219,7 @@ func newScreen(init Init, font render.Font, sheet *widget.Stylesheet, d deps) *s
 	if s.splash = takeOverSplash(d.splash); s.splash != nil {
 		s.over = s.splash.over(surface.Root, init.Config.Animations, d.windowOutput)
 		s.root = s.over.root
+		s.dissolve = s.splash.dissolve
 	}
 	s.prompt.Username.SetVisible(s.picked == nil)
 	s.prompt.Username.OnActivate = func(string) {
@@ -251,10 +264,10 @@ func (s *screen) markPresented() {
 	s.announceReady()
 }
 
-// fadeIn starts the form's fade over the splash's picture and gives the
-// first field the keyboard.
+// fadeIn starts the form's fade over the splash's picture, with every
+// cover's fade in the same moment, and gives the first field the keyboard.
 func (s *screen) fadeIn() {
-	s.over.start()
+	s.dissolve.start(s.over)
 	if s.d.focused() == nil && s.first != nil {
 		s.d.focus(s.first)
 	}
@@ -600,15 +613,46 @@ func (s *screen) handOver() {
 		log.Printf("greeter: the loop did not answer within %v; starting the session without remembering the login", handOverWait)
 	}
 	shown := make(chan struct{})
-	s.d.invoke(func() { s.leave(func() { close(shown) }) })
+	dissolve := s.handOverDissolves()
+	pictures := make(chan []splashframe.GreeterOutput, 1)
+	s.d.invoke(func() {
+		s.leave(func() {
+			// This is the frame the screen holds until the session's
+			// compositor takes it over: paint it while it is still the
+			// greeter's, and record it before the session starts.
+			if dissolve {
+				pictures <- s.handOverPictures()
+			}
+			close(shown)
+		})
+	})
 	if expired {
 		return
 	}
 	select {
 	case <-shown:
+		if dissolve {
+			if err := s.recordHandOver(<-pictures); err != nil {
+				log.Printf("%v", err)
+			}
+		}
 	case <-deadline:
 		log.Printf("greeter: the frame without the login prompt was not presented within %v; starting the session over whatever is on screen", handOverWait)
 	}
+}
+
+// handOverDissolves reports whether the session takes the screen over with a
+// dissolve rather than a cut: the surface the login screen leaves on
+// (config.AnimLock), 0 when animations are off or the splash's theme asks for
+// reduced motion. A cut needs no frame.
+func (s *screen) handOverDissolves() bool {
+	if s.init.Config.Animations.Reduced() {
+		return false
+	}
+	if s.splash != nil {
+		return s.splash.fadeDuration(s.init.Config.Animations) > 0
+	}
+	return s.init.Config.Animations.DurationFor(config.AnimLock, false) > 0
 }
 
 func (s *screen) leave(done func()) {
@@ -642,7 +686,7 @@ func (s *screen) handOverCoverOn(out *app.Output, font render.Font, sheet *widge
 		return cfg
 	}
 	h := s.splash.over(cfg.Root, s.init.Config.Animations, func() string { return out.Name })
-	cfg.Root, cfg.OnPresented = h.root, h.start
+	cfg.Root, cfg.OnPresented = h.root, h.present
 	return cfg
 }
 
@@ -655,6 +699,12 @@ func (s *screen) coverOn(out *app.Output, font render.Font, sheet *widget.Styles
 		Namespace:  "lys-greeter-cover",
 		Background: render.RGB(0, 0, 0),
 		OwnMotion:  true,
-		Root:       lockview.Cover(lockview.Spec{Config: s.init.Config.Login, Font: font, Sheet: sheet, Backdrop: s.bg}),
+		Root:       s.cover(font, sheet),
 	}
+}
+
+// cover is what fills an output under the greeter's window: the background of
+// the login screen, which every surface of the greeter shows.
+func (s *screen) cover(font render.Font, sheet *widget.Stylesheet) widget.Widget {
+	return lockview.Cover(lockview.Spec{Config: s.init.Config.Login, Font: font, Sheet: sheet, Backdrop: s.bg})
 }
