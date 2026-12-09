@@ -245,12 +245,12 @@ func (f *rarFile) contents(packed io.Reader, dec rarStream) (*rarContents, rarSt
 	if f.oldCrypt != nil {
 		packed = f.oldCrypt.reader(packed)
 	}
+	if f.rar4 && !rar4Coded(f.version) || !f.rar4 && f.version > 1 {
+		return nil, dec, fmt.Errorf("%w: RAR compression version %d", ErrUnsupported, f.version)
+	}
 	if f.method == 0 {
 		c.r = io.LimitReader(packed, int64(min(f.size, 1<<62)))
 		return c, dec, nil
-	}
-	if f.rar4 && !rar4Coded(f.version) || !f.rar4 && f.version > 1 {
-		return nil, dec, fmt.Errorf("%w: RAR compression version %d", ErrUnsupported, f.version)
 	}
 	if f.dict > Window {
 		return nil, dec, fmt.Errorf("%w: a RAR dictionary of %d bytes, past the %d allowed", ErrUnsupported, f.dict, Window)

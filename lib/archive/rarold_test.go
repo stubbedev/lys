@@ -2,6 +2,8 @@ package archive
 
 import (
 	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -142,12 +144,13 @@ func rarOf(t *testing.T, files ...rarFileHeader) []byte {
 			mainFlags |= rar4MainSolid
 		}
 	}
-	return rarOfMain(t, mainFlags, files...)
+	return rarOfMain(t, mainFlags, rarClear, files...)
 }
 
 // rarOfMain is a RAR 1.5 to 4 archive of files whose main header says
-// flags besides the solid one the files themselves ask for.
-func rarOfMain(t *testing.T, flags uint16, files ...rarFileHeader) []byte {
+// flags besides the solid one the files themselves ask for, write
+// writing each header block as the archive writes it.
+func rarOfMain(t *testing.T, flags uint16, write func([]byte) []byte, files ...rarFileHeader) []byte {
 	t.Helper()
 	b := []byte(rar4Signature)
 	b = append(b, rarTestBlock(rar4HeadMain, flags, make([]byte, 6))...)
@@ -161,10 +164,40 @@ func rarOfMain(t *testing.T, flags uint16, files ...rarFileHeader) []byte {
 		body = binary.LittleEndian.AppendUint16(body, uint16(len(f.name)))
 		body = binary.LittleEndian.AppendUint32(body, 0o644)
 		body = append(body, f.name...)
-		b = append(b, rarTestBlock(rar4HeadFile, f.flags, body)...)
+		b = append(b, write(rarTestBlock(rar4HeadFile, f.flags, body))...)
 		b = append(b, f.packed...)
 	}
-	return append(b, rarTestBlock(rar4HeadEnd, 0, nil)...)
+	return append(b, write(rarTestBlock(rar4HeadEnd, 0, nil))...)
+}
+
+// rarClear is a header block as an archive that encrypts none writes
+// it.
+func rarClear(block []byte) []byte { return block }
+
+// rarFirstBlock is where the first block after the main header of a
+// test archive starts.
+const rarFirstBlock = len(rar4Signature) + 13
+
+// rar3HeaderBlocks writes the header blocks as RAR 3.0 writes them
+// behind a passworded main header: a salt, then the block padded to
+// whole AES blocks and encrypted under the key the password and salt
+// make.
+func rar3HeaderBlocks(t *testing.T, password string) func([]byte) []byte {
+	t.Helper()
+	n := 0
+	return func(block []byte) []byte {
+		salt := binary.LittleEndian.AppendUint64(nil, uint64(n))
+		n++
+		crypted := make([]byte, (len(block)+aes.BlockSize-1)/aes.BlockSize*aes.BlockSize)
+		copy(crypted, block)
+		key := rar4KDF(password, salt)
+		c, err := aes.NewCipher(key.key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cipher.NewCBCEncrypter(c, key.iv).CryptBlocks(crypted, crypted)
+		return append(salt, crypted...)
+	}
 }
 
 // rarSolidFile is a file of a test archive whose packed data is packed
@@ -1427,9 +1460,10 @@ func TestEncryptedRar1sAndRar2sFilesOpenWithTheirPasswordAlone(t *testing.T) {
 	}
 }
 
-// TestExtractReadsRar1sAndRar2sPasswordedArchives reads files of an
-// archive whose main header says they are passworded, each decrypted
-// with the cipher its unpack version implies rather than with AES.
+// TestExtractReadsRar1sAndRar2sPasswordedArchives reads files of a
+// passworded pre-3.0 archive, each decrypted with the cipher its unpack
+// version implies rather than with AES; its headers, which RAR 1.5 and
+// 2.x encrypt none of, stay in the clear.
 func TestExtractReadsRar1sAndRar2sPasswordedArchives(t *testing.T) {
 	plain := []byte("0123456789abcdef")
 	for name, c := range map[string]struct {
@@ -1442,30 +1476,116 @@ func TestExtractReadsRar1sAndRar2sPasswordedArchives(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := rarSolidFile("words.txt", c.version, rar4Store, rar4Encrypted, c.cipher(plain, "secret"), plain)
-			got, err := rarExtractedWith(t, rarOfMain(t, rar4MainEncrypted, file), "secret", "words.txt")
+			data := rarOf(t, file)
+			got, err := rarExtractedWith(t, data, "secret", "words.txt")
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got != string(plain) {
 				t.Errorf("extracted %q, want %q", got, plain)
 			}
+			for password, want := range map[string]error{"": ErrEncrypted, "wrong": ErrPassword} {
+				if _, err := rarExtractedWith(t, data, password, "words.txt"); !errors.Is(err, want) {
+					t.Errorf("password %q: %v, want %v", password, err, want)
+				}
+			}
 		})
 	}
 }
 
-// rar14Version is RAR 1.4's unpack version, whose cipher and
-// compression alike lys reads not.
-const rar14Version = 13
+// TestExtractReadsRar3sPasswordedArchives reads a RAR 3.0 archive whose
+// main header says its headers are encrypted: each header block is a
+// salt and AES ciphertext, decrypted with the archive's password alone.
+func TestExtractReadsRar3sPasswordedArchives(t *testing.T) {
+	plain := []byte("0123456789abcdef")
+	data := rarOfMain(t, rar4MainEncrypted, rar3HeaderBlocks(t, "secret"),
+		rarSolidFile("words.txt", rar4Version29, rar4Store, 0, plain, plain))
+	got, err := rarExtractedWith(t, data, "secret", "words.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(plain) {
+		t.Errorf("extracted %q, want %q", got, plain)
+	}
+	for password, want := range map[string]error{"": ErrEncrypted, "wrong": ErrPassword} {
+		if _, err := rarExtractedWith(t, data, password, "words.txt"); !errors.Is(err, want) {
+			t.Errorf("password %q: %v, want %v", password, err, want)
+		}
+	}
+}
 
+// TestRar3sPasswordedHeadersAreNotReadInTheClear reads a passworded
+// archive whose first header block would read as a header in the clear
+// as an archive whose headers are encrypted: from RAR 3.0 on the flag
+// means AES, so a block that reads in the clear is a wrong password's.
+func TestRar3sPasswordedHeadersAreNotReadInTheClear(t *testing.T) {
+	plain := []byte("0123456789abcdef")
+	data := rarOfMain(t, rar4MainEncrypted, rarClear,
+		rarSolidFile("words.txt", rar4Version20, rar4Store, 0, plain, plain))
+	if _, err := rarExtractedWith(t, data, "secret", "words.txt"); !errors.Is(err, ErrPassword) {
+		t.Errorf("with a password: %v, want ErrPassword", err)
+	}
+	if _, err := rarExtractedWith(t, data, "", "words.txt"); !errors.Is(err, ErrEncrypted) {
+		t.Errorf("without one: %v, want ErrEncrypted", err)
+	}
+}
+
+// TestRar1sDamagedHeaderBlocksFailAsCorrupt reads an archive whose
+// first header block is damaged: RAR 1.5's and 2.x's headers are in the
+// clear, so the damage is a corrupt archive's, never an encrypted one's.
+func TestRar1sDamagedHeaderBlocksFailAsCorrupt(t *testing.T) {
+	plain := []byte("0123456789abcdef")
+	data := rarOf(t, rarSolidFile("words.txt", rar4Version20, rar4Store, rar4Encrypted, rar20Encrypted(plain, "secret"), plain))
+	for _, at := range []int{rarFirstBlock + 3, rarFirstBlock + 10, rarFirstBlock + 20} {
+		damaged := bytes.Clone(data)
+		damaged[at] ^= 0xff
+		for _, password := range []string{"", "secret"} {
+			if _, err := rarExtractedWith(t, damaged, password, "words.txt"); !errors.Is(err, ErrCorrupt) {
+				t.Errorf("a header block damaged at %d, password %q: %v, want ErrCorrupt", at, password, err)
+			}
+		}
+	}
+}
+
+// TestRar3sDamagedHeaderBlocksFailAsCorrupt reads a passworded archive
+// whose first header block is cut short: its salt, which is read before
+// the password is, and its AES blocks' lengths, which show past it.
+func TestRar3sDamagedHeaderBlocksFailAsCorrupt(t *testing.T) {
+	plain := []byte("0123456789abcdef")
+	data := rarOfMain(t, rar4MainEncrypted, rar3HeaderBlocks(t, "secret"),
+		rarSolidFile("words.txt", rar4Version29, rar4Store, 0, plain, plain))
+	for _, cut := range []int{rarFirstBlock + 4, rarFirstBlock + rar4SaltSize + 8, rarFirstBlock + rar4SaltSize + aes.BlockSize + 3} {
+		if _, err := rarExtractedWith(t, data[:cut], "secret", "words.txt"); !errors.Is(err, ErrCorrupt) {
+			t.Errorf("a header block cut at %d: %v, want ErrCorrupt", cut-rarFirstBlock, err)
+		}
+	}
+	if _, err := rarExtractedWith(t, data[:rarFirstBlock+4], "", "words.txt"); !errors.Is(err, ErrCorrupt) {
+		t.Errorf("a salt cut short without a password: %v, want ErrCorrupt", err)
+	}
+}
+
+// TestRar1sPasswordedArchivesFailAsTheyShould reads the archives of
+// RAR 1.3's and 1.4's format, which lys reads no cipher of: a
+// passworded file names its cipher, and a file of another method the
+// unpack version, stored or packed.
 func TestRar1sPasswordedArchivesFailAsTheyShould(t *testing.T) {
 	plain := []byte("0123456789abcdef")
-	rar14 := rarSolidFile("words.txt", rar14Version, rar4Store, rar4Encrypted, plain, plain)
-	if _, err := rarExtractedWith(t, rarOfMain(t, rar4MainEncrypted, rar14), "secret", "words.txt"); !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), "13") {
-		t.Errorf("unpack 13: %v, want ErrUnsupported naming 13", err)
+	for name, method := range map[string]byte{
+		"stored": rar4Store,
+		"packed": 0x33,
+	} {
+		file := rarSolidFile("words.txt", rar4Version13, method, rar4Encrypted, plain, plain)
+		if _, err := rarExtractedWith(t, rarOf(t, file), "secret", "words.txt"); !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), "cipher") {
+			t.Errorf("a passworded %s file: %v, want ErrUnsupported naming its cipher", name, err)
+		}
+		file.flags = 0
+		if _, err := rarExtracted(t, rarOf(t, file), "words.txt"); !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), "13") {
+			t.Errorf("a %s file: %v, want ErrUnsupported naming 13", name, err)
+		}
 	}
 	rar20 := rarSolidFile("words.txt", rar4Version20, rar4Store, rar4Encrypted, rar20Encrypted(plain, "secret"), plain)
 	for password, want := range map[string]error{"": ErrEncrypted, "wrong": ErrPassword} {
-		if _, err := rarExtractedWith(t, rarOfMain(t, rar4MainEncrypted, rar20), password, "words.txt"); !errors.Is(err, want) {
+		if _, err := rarExtractedWith(t, rarOf(t, rar20), password, "words.txt"); !errors.Is(err, want) {
 			t.Errorf("password %q: %v, want %v", password, err, want)
 		}
 	}
