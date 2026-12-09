@@ -2475,6 +2475,7 @@
     ],
     "testExternal": [
       "fmt",
+      "slices",
       "testing"
     ]
   },
@@ -8131,6 +8132,7 @@
       "errors",
       "flag",
       "fmt",
+      "io",
       "log",
       "os",
       "os/signal",
@@ -8150,7 +8152,6 @@
       "bytes",
       "go.yaml.in/yaml/v3",
       "golang.org/x/sys/unix",
-      "io",
       "os/exec",
       "strings",
       "sync",
@@ -8395,6 +8396,7 @@
   "login/internal/greeter": {
     "imports": [
       "desktop/config",
+      "desktop/geo",
       "desktop/i18n",
       "desktop/imagedecode",
       "desktop/logging",
@@ -8408,6 +8410,7 @@
       "desktop/splashframe",
       "desktop/styling",
       "desktop/tokens",
+      "desktop/tzdb",
       "desktop/useraccount",
       "lib/atomicfile",
       "lib/logind",
@@ -8422,6 +8425,7 @@
       "login/internal/fprint",
       "login/internal/layouts",
       "login/internal/screen",
+      "shell/service/nightlight",
       "ui/app",
       "ui/gtksettings",
       "ui/widget",
@@ -8595,6 +8599,7 @@
       "ui/widget"
     ],
     "external": [
+      "bufio",
       "bytes",
       "context",
       "errors",
@@ -16898,11 +16903,15 @@
       "wm/internal/protocol/client/wlrscreencopy",
       "wm/internal/protocol/client/xdgshell",
       "wm/internal/testclient",
-      "wm/internal/testenv"
+      "wm/internal/testenv",
+      "wm/third_party/xgb",
+      "wm/third_party/xgb/xproto"
     ],
     "testExternal": [
       "encoding/binary",
       "math",
+      "net",
+      "regexp",
       "testing"
     ]
   },
@@ -17761,6 +17770,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/splashframe",
       "lib/capture",
       "lib/fdtest",
       "lib/fourcc",
