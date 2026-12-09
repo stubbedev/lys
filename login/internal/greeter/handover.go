@@ -57,7 +57,7 @@ func (s *screen) framePicture(out splashframe.Output) image.Image {
 	cv := render.NewScaled(data, render.Stride(out.Size.X), out.Size.X, out.Size.Y, out.Scale, 1)
 	cover := s.cover(s.font, s.sheet)
 	widget.SizeWithin(cover, widget.Size{W: size.X, H: size.Y})
-	cover.Arrange(render.Rect{W: size.X, H: size.Y})
+	widget.ArrangeOwn(cover, render.Rect{W: size.X, H: size.Y})
 	widget.PaintRoot(cv, cover)
 	if s.d.windowOutput() == out.Name {
 		widget.PaintRoot(cv, s.root)
