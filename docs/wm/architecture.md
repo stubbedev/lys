@@ -562,6 +562,16 @@ renderer is pixel-compared against the software renderer by
   cut. Windows and layer surfaces that map while the taken-over frame
   holds or fades skip their own entrance, so the fade is a blend of the two
   frames alone, and the pointer stays hidden until the first pointer event.
+- **A colour transform across a hand-over**: a compositor that is leaving
+  (`Compositor.Leave`, before its clients are closed) no longer returns an
+  output to the identity when the client that set its matrix goes, so the
+  night light the greeter showed is still on the CRTC when the session's
+  lys-wm takes its frame over. That lys-wm commits no colour property until a
+  client sets one, so the tint holds through the inherited frame and the fade,
+  and the session's own night light replaces it with the matrix it wants, the
+  identity included. An output nobody has set a matrix on
+  `Config.InheritColorGrace` (5 s) after its inherited frame gave way is
+  cleared, so a session without a night light does not keep the greeter's.
 - **The lock's two edges**: a session lock keeps the desktop on screen, with
   input already taken, until every lit output has a lock surface with a
   buffer or `Config.LockGrace` (1 s) has passed, then dissolves the lock in

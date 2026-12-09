@@ -280,8 +280,16 @@ func (c *Compositor) crtcColor(o *output.Output, b backend.Output, isHDR bool, c
 	return errors.Join(errs...)
 }
 
+func (c *Compositor) Leave() {
+	c.leaving = true
+}
+
 func (c *Compositor) ApplyColorMatrix(o *output.Output, m backend.Matrix) error {
+	if c.leaving {
+		return nil
+	}
 	b := o.Backend()
+	c.colorClaimed[b] = true
 	if m == backend.Identity {
 		delete(c.ctms, b)
 	} else {

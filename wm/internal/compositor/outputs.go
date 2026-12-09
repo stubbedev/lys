@@ -492,6 +492,7 @@ func (c *Compositor) disable(o *output.Output) error {
 	}
 	delete(c.scenes, o)
 	delete(c.capabilities, b)
+	delete(c.colorClaimed, b)
 	delete(c.hdr, b)
 	if c.colorManager != nil {
 		c.colorManager.OutputRemoved(o)

@@ -3,10 +3,12 @@ package harness
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
+	"github.com/stubbedev/lys/wm/internal/loop"
 	chc "github.com/stubbedev/lys/wm/internal/protocol/client/hyprlandctmcontrol"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/wire"
@@ -128,4 +130,89 @@ func TestANegativeCTMEntryIsAProtocolError(t *testing.T) {
 	c, m, _ := ctmControl(t, h)
 	setCTM(t, c, m, 0, backend.Matrix{1, 0, 0, 0, -1, 0, 0, 0, 1})
 	c.ExpectProtocolError(uint32(chc.HyprlandCtmControlManagerV1ErrorInvalidMatrix))
+}
+
+var greetersTint = backend.Matrix{1, 0, 0, 0, 0.8, 0, 0, 0, 0.6}
+
+func startOverATintedFrame(t *testing.T, grace time.Duration) *Harness {
+	t.Helper()
+	open := func(l *loop.Loop, report func(error)) (*headless.Backend, error) {
+		b := headless.New(l, report)
+		b.InheritFrames()
+		return b, nil
+	}
+	return start(t, setup{open: open, traced: true, configure: func(cfg *compositor.Config) {
+		cfg.InheritColorGrace = grace
+	}, beforeRun: func(b *headless.Backend, _ *compositor.Compositor) error {
+		o := b.Outputs()[0]
+		o.EnableColorTransform()
+		return o.SetColorTransform(greetersTint)
+	}}, small)
+}
+
+func takeOverTheTintedFrame(t *testing.T, h *Harness) {
+	t.Helper()
+	c := testclient.Connect(t, h.Socket())
+	c.Window("desk", quadrants).AwaitMapped("the window that covers the output to map")
+	h.Eventually("the frame that replaces the inherited one", func(b *headless.Backend, _ *compositor.Compositor) bool {
+		return b.Outputs()[0].Takeover() != nil
+	})
+}
+
+func TestAnInheritedColourTransformStaysForTheClientThatClaimsIt(t *testing.T) {
+	t.Parallel()
+	grace := time.Minute
+	h := startOverATintedFrame(t, grace)
+	h.Freeze()
+	h.Eventually("the tint the greeter left, while its frame is held", outputCTMs(greetersTint))
+	takeOverTheTintedFrame(t, h)
+	h.Advance(grace / 2)
+	h.Eventually("the tint the greeter left, before any client claims the output", outputCTMs(greetersTint))
+	c, m, _ := ctmControl(t, h)
+	night := backend.Matrix{1, 0, 0, 0, 0.75, 0, 0, 0, 0.5}
+	setCTM(t, c, m, 0, night)
+	if err := errors.Join(m.Commit(), c.Display.Roundtrip()); err != nil {
+		t.Fatal(err)
+	}
+	h.Eventually("the claiming client's matrix", outputCTMs(night))
+	h.Advance(2 * grace)
+	h.Eventually("the claiming client's matrix past the grace", outputCTMs(night))
+}
+
+func TestAnInheritedColourTransformNobodyClaimsIsCleared(t *testing.T) {
+	t.Parallel()
+	grace := time.Minute
+	h := startOverATintedFrame(t, grace)
+	h.Freeze()
+	takeOverTheTintedFrame(t, h)
+	h.Advance(grace / 2)
+	h.Eventually("the tint the greeter left, within the grace", outputCTMs(greetersTint))
+	h.Advance(grace)
+	h.Eventually("no tint once nobody claimed it", outputCTMs(backend.Identity))
+}
+
+func TestAClientLettingGoWhileTheCompositorLeavesKeepsItsColourTransform(t *testing.T) {
+	t.Parallel()
+	h := Start(t, small)
+	enableCTMs(h)
+	c, m, _ := ctmControl(t, h)
+	night := backend.Matrix{1, 0, 0, 0, 0.75, 0, 0, 0, 0.5}
+	setCTM(t, c, m, 0, night)
+	if err := errors.Join(m.Commit(), c.Display.Roundtrip()); err != nil {
+		t.Fatal(err)
+	}
+	h.Eventually("the client's matrix", outputCTMs(night))
+	h.Do(func(_ *headless.Backend, comp *compositor.Compositor) error {
+		comp.Leave()
+		return nil
+	})
+	if err := errors.Join(m.Destroy(), c.Display.Roundtrip()); err != nil {
+		t.Fatal(err)
+	}
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		if got := b.Outputs()[0].ColorTransform(); got != night {
+			t.Errorf("a compositor on its way out cleared the output to %v, not the %v the next one takes over", got, night)
+		}
+		return nil
+	})
 }

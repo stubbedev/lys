@@ -40,6 +40,8 @@ const DefaultInheritGrace = time.Second
 
 const DefaultInheritSettle = 150 * time.Millisecond
 
+const DefaultInheritColorGrace = 5 * time.Second
+
 type inheritHold struct {
 	timeout, grace, settle *loop.Timer
 	picture                render.Texture
@@ -322,6 +324,25 @@ func (c *Compositor) inheritTimedOut(o *output.Output) error {
 	return c.inheritReleased(o)
 }
 
+func (c *Compositor) awaitColorClaim(o *output.Output) error {
+	var t *loop.Timer
+	t, err := c.inheritTimer(o, c.inheritColorGrace, func() error {
+		return errors.Join(t.Remove(), c.dropUnclaimedColor(o))
+	})
+	return err
+}
+
+func (c *Compositor) dropUnclaimedColor(o *output.Output) error {
+	b := o.Backend()
+	if !c.outputLive(o) || c.colorClaimed[b] || c.hdr[b] != nil {
+		return nil
+	}
+	if err := c.applySDRMatrix(b); err != nil {
+		return fmt.Errorf("compositor: clear the colour transform %s inherited: %w", b.Name(), err)
+	}
+	return nil
+}
+
 func (c *Compositor) endInherited(o *output.Output) error {
 	h, ok := c.inherited[o]
 	if !ok {
@@ -332,6 +353,9 @@ func (c *Compositor) endInherited(o *output.Output) error {
 		c.splash = nil
 	}
 	errs := []error{h.dropPicture()}
+	if h.picture == nil && !c.leaving && c.adopting == nil {
+		errs = append(errs, c.awaitColorClaim(o))
+	}
 	for _, t := range []*loop.Timer{h.timeout, h.grace, h.settle} {
 		if t != nil {
 			errs = append(errs, t.Remove())

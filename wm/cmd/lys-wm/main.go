@@ -723,6 +723,7 @@ func run(args []string) (err error) {
 		if s.comp == nil {
 			return display.Close()
 		}
+		s.comp.Leave()
 		return errors.Join(display.Close(), s.comp.Close())
 	})
 	if b.native != nil {

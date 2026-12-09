@@ -94,6 +94,7 @@ type Config struct {
 	InheritTimeout    time.Duration
 	InheritGrace      time.Duration
 	InheritSettle     time.Duration
+	InheritColorGrace time.Duration
 	LockGrace         time.Duration
 	HoldBound         time.Duration
 	HiddenFrame       time.Duration
@@ -171,28 +172,29 @@ func DefaultSettings() wm.Settings {
 
 func PlainConfig(keymap *xkb.Keymap, font *gtext.Typeface, report func(error)) Config {
 	return Config{
-		Seat:           seat.Config{Keymap: keymap, RepeatRate: seat.DefaultRepeatRate, RepeatDelay: seat.DefaultRepeatDelay},
-		Cursor:         CursorConfig{Size: DefaultCursorSize},
-		WM:             PlainSettings(),
-		Swallow:        Swallow{Proc: procFS},
-		Report:         report,
-		ExecOutput:     ExecOutput{Stdout: os.Stdout, Stderr: os.Stderr},
-		Decor:          PlainDecor(),
-		Font:           font,
-		Icons:          icontheme.New("", nil),
-		InheritTimeout: DefaultInheritTimeout,
-		InheritGrace:   DefaultInheritGrace,
-		InheritSettle:  DefaultInheritSettle,
-		LockGrace:      DefaultLockGrace,
-		HoldBound:      DefaultHoldBound,
-		HiddenFrame:    DefaultHiddenFrame,
-		SleepGrace:     DefaultSleepGrace,
-		PowerSaverRate: DefaultPowerSaverRate,
-		HDRHold:        DefaultHDRHold,
-		Gestures:       DefaultGestures(),
-		HotCorners:     DefaultHotCorners(),
-		Overview:       DefaultOverviewStyle(),
-		Switcher:       DefaultSwitcherStyle(),
+		Seat:              seat.Config{Keymap: keymap, RepeatRate: seat.DefaultRepeatRate, RepeatDelay: seat.DefaultRepeatDelay},
+		Cursor:            CursorConfig{Size: DefaultCursorSize},
+		WM:                PlainSettings(),
+		Swallow:           Swallow{Proc: procFS},
+		Report:            report,
+		ExecOutput:        ExecOutput{Stdout: os.Stdout, Stderr: os.Stderr},
+		Decor:             PlainDecor(),
+		Font:              font,
+		Icons:             icontheme.New("", nil),
+		InheritTimeout:    DefaultInheritTimeout,
+		InheritGrace:      DefaultInheritGrace,
+		InheritSettle:     DefaultInheritSettle,
+		InheritColorGrace: DefaultInheritColorGrace,
+		LockGrace:         DefaultLockGrace,
+		HoldBound:         DefaultHoldBound,
+		HiddenFrame:       DefaultHiddenFrame,
+		SleepGrace:        DefaultSleepGrace,
+		PowerSaverRate:    DefaultPowerSaverRate,
+		HDRHold:           DefaultHDRHold,
+		Gestures:          DefaultGestures(),
+		HotCorners:        DefaultHotCorners(),
+		Overview:          DefaultOverviewStyle(),
+		Switcher:          DefaultSwitcherStyle(),
 	}
 }
 
@@ -304,6 +306,9 @@ type Compositor struct {
 	inheritTimeout     time.Duration
 	inheritGrace       time.Duration
 	inheritSettle      time.Duration
+	inheritColorGrace  time.Duration
+	colorClaimed       map[backend.Output]bool
+	leaving            bool
 	inheritCover       region.Set
 	outputResources    []*sw.WlOutput
 	tabBars            []wm.TabBar
@@ -539,6 +544,9 @@ func validate(cfg Config) (binds.Map, error) {
 	if cfg.InheritSettle <= 0 {
 		return binds.Map{}, fmt.Errorf("compositor: inherited frame settle %v is not positive", cfg.InheritSettle)
 	}
+	if cfg.InheritColorGrace <= 0 {
+		return binds.Map{}, fmt.Errorf("compositor: inherited colour grace %v is not positive", cfg.InheritColorGrace)
+	}
 	if cfg.LockGrace <= 0 {
 		return binds.Map{}, fmt.Errorf("compositor: the grace a lock has for its picture %v is not positive", cfg.LockGrace)
 	}
@@ -574,7 +582,7 @@ func (c *Compositor) adopt(cfg Config, m binds.Map) {
 	c.primaryOutput = cfg.PrimaryOutput
 	c.colorManagement = cfg.ColorManagement
 	c.clientHotkeys = cfg.ClientHotkeys
-	c.tearing, c.icons, c.inheritTimeout, c.inheritGrace, c.inheritSettle, c.lockGrace, c.holdBound = cfg.Tearing, cfg.Icons, cfg.InheritTimeout, cfg.InheritGrace, cfg.InheritSettle, cfg.LockGrace, cfg.HoldBound
+	c.tearing, c.icons, c.inheritTimeout, c.inheritGrace, c.inheritSettle, c.inheritColorGrace, c.lockGrace, c.holdBound = cfg.Tearing, cfg.Icons, cfg.InheritTimeout, cfg.InheritGrace, cfg.InheritSettle, cfg.InheritColorGrace, cfg.LockGrace, cfg.HoldBound
 	c.animations, c.layerRules, c.workspaceRules = cfg.Animations, cfg.LayerRules, cfg.WorkspaceRules
 	c.swallow = cfg.Swallow
 	c.syncWorkspaceRules()
@@ -623,6 +631,7 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 		dropped:        map[backend.Output]int{},
 		inherited:      map[*output.Output]*inheritHold{},
 		inheritFades:   map[*output.Output]*inheritedFade{},
+		colorClaimed:   map[backend.Output]bool{},
 		loop:           l,
 		clock:          l.Now,
 		display:        display,
@@ -889,6 +898,7 @@ func (c *Compositor) explicitSync(l *loop.Loop, display *server.Display) error {
 }
 
 func (c *Compositor) Close() error {
+	c.leaving = true
 	for _, sc := range c.scenes {
 		sc.stale = true
 	}
