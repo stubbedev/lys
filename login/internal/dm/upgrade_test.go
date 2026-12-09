@@ -143,6 +143,7 @@ func fakeOptions(dir, runtime string) Options {
 		GreeterUser: fakeGreeterUser,
 		Compositor:  []string{"sh"},
 		RuntimeDir:  runtime,
+		HandOverDir: filepath.Join(runtime, "handover"),
 		Greeter:     greeter.Options{ConfigPath: filepath.Join(dir, "etc", "config.yaml"), RuntimePath: filepath.Join(dir, "lys-login", "greeter", "runtime.yaml"), StatePath: filepath.Join(dir, "last-session")},
 		CursorDir:   filepath.Join(dir, "cursor"),
 		Args:        []string{"fake"},
@@ -1335,6 +1336,7 @@ func stoppedDaemonStops(t *testing.T, dir string) []int {
 
 func stoppedDaemon(t *testing.T, dir string, ready func() error) ([]int, error) {
 	t.Helper()
+	useFakeGreeterAccount(t)
 	var stopped []int
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -1348,7 +1350,7 @@ func stoppedDaemon(t *testing.T, dir string, ready func() error) ([]int, error) 
 		fbcon:    &framebufferConsole{},
 		stop:     func(worker int) error { stopped = append(stopped, worker); return nil },
 	}
-	o := Options{RuntimeDir: dir, Greeter: greeter.Options{ConfigPath: filepath.Join(dir, "config.yaml"), RuntimePath: filepath.Join(dir, "greeter", "runtime.yaml")}}
+	o := Options{RuntimeDir: dir, GreeterUser: fakeGreeterUser, HandOverDir: filepath.Join(dir, "handover"), Greeter: greeter.Options{ConfigPath: filepath.Join(dir, "config.yaml"), RuntimePath: filepath.Join(dir, "greeter", "runtime.yaml")}}
 	err := runDaemon(ctx, o, c, rootOnly, nil, ready)
 	return stopped, err
 }
@@ -1376,8 +1378,36 @@ func TestADaemonReportsReadyOnceEverySocketListens(t *testing.T) {
 	}
 }
 
-func TestADaemonThatCannotReportReadyFails(t *testing.T) {
-	unreachable := errors.New("the supervisor is gone")
+// The greeter runs unprivileged and the frame it hands to the session is
+// written where the session's own user reads it, so the daemon makes that
+// directory and gives it to the greeter: without it no hand-over frame is
+// ever recorded and the session cuts.
+func TestTheDaemonMakesTheHandOverDirectoryForTheGreeter(t *testing.T) {
+	dir := sockdir.Dir(t)
+	handOver := filepath.Join(dir, "handover")
+	if _, err := stoppedDaemon(t, dir, alreadyReady); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(handOver)
+	if err != nil {
+		t.Fatalf("the daemon made no %s: %v", handOver, err)
+	}
+	if !info.IsDir() {
+		t.Fatalf("%s is no directory", handOver)
+	}
+	if got := info.Mode().Perm(); got != 0o755 {
+		t.Errorf("%s is %04o, want 0755: the greeter writes in it and the session reads it", handOver, got)
+	}
+	if want := os.Getuid(); want != 0 {
+		return
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || int(st.Uid) != os.Getuid() {
+		t.Errorf("%s is not the test account's", handOver)
+	}
+}
+
+func TestADaemonThatCannotReportReadyFails(t *testing.T) {	unreachable := errors.New("the supervisor is gone")
 	_, err := stoppedDaemon(t, sockdir.Dir(t), func() error { return unreachable })
 	if !errors.Is(err, unreachable) {
 		t.Errorf("the daemon ended with %v, want the failed report", err)

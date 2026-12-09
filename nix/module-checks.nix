@@ -69,6 +69,15 @@
       then throw "desktop/config/login.go declares no GreeterRuntimePath"
       else lib.head found;
     entry = config: directory: lib.findFirst (entry: entry.directory == directory) null config.programs.lys.persistence;
+    # The directory the greeter records the frame it hands to the session in,
+    # as the Go side names it, so the module and the code cannot drift.
+    greeterFrame = let
+      declared = map (builtins.match ''const GreeterFramePath = "([^"]+)"'') (lib.splitString "\n" (builtins.readFile ../desktop/splashframe/greeterframe.go));
+      found = lib.findFirst (m: m != null) null declared;
+    in
+      if found == null
+      then throw "desktop/splashframe/greeterframe.go declares no GreeterFramePath"
+      else builtins.dirOf (lib.head found);
     expect = what: ok: lib.optionalString (!ok) "echo ${lib.escapeShellArg what} >&2; exit 1\n";
     lysDisplayManager = stateful "lys-login";
     greetd = stateful "greetd";
@@ -156,6 +165,7 @@
           mode = "0755";
         })
       + expect "lys-shell's VPN profile record is not persisted 0700" ((entry lysDisplayManager "/var/lib/lys-shell/vpn-profiles").mode or null == "0700")
+      + expect "greetd makes no ${greeterFrame} for the greeter to record the frame it hands a session in, owned by greeter 0755 so the session's user reads it" (lib.any (rule: rule == "d ${greeterFrame} 0755 greeter greeter -") greetd.systemd.tmpfiles.rules)
       + ''
         persisted=${pkgs.writeText "persistence.json" (builtins.toJSON lysDisplayManager.programs.lys.persistence)}
         units=${lysDisplayManager.environment.etc."systemd/system".source}

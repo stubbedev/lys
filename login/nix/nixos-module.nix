@@ -26,6 +26,11 @@ self: {
     state = greeterState user;
   in "d ${state.directory} ${state.mode} ${state.user} ${state.group} -";
 
+  # The directory the greeter records the frame it hands to the session in,
+  # which the session's compositor reads: the greeter writes, any user reads.
+  handOverDir = "/run/lys-login/handover";
+  handOverRule = user: "d ${handOverDir} 0755 ${user} ${user} -";
+
   packagedService =
     lib.filterAttrs (key: _: !(lib.hasPrefix "Exec" key) && key != "Environment")
     (lib.listToAttrs (map (line: let
@@ -460,7 +465,15 @@ in {
 
       # Persist the last-selected session. Owned by the greetd user (`greeter`)
       # so the greeter can write it; 0700 since only that user needs it.
-      systemd.tmpfiles.rules = [(greeterStateRule "greeter")];
+      #
+      # The hand-over frame is the other way round: greetd runs no lys-login
+      # daemon, so nothing else makes the directory the greeter records the
+      # frame in, and the session's own user reads it - hence 0755, owned by
+      # the greeter.
+      systemd.tmpfiles.rules = [
+        (greeterStateRule "greeter")
+        (handOverRule "greeter")
+      ];
       programs.lys.persistence = [
         (greeterState "greeter")
         # The login screen's changes, which root applies with

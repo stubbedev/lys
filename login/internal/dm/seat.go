@@ -70,6 +70,9 @@ func runDaemon(ctx context.Context, o Options, c console, may func(uint32) bool,
 	if err := os.MkdirAll(o.RuntimeDir, 0o755); err != nil { //nolint:gosec // the greeter user reaches its socket through it
 		return fmt.Errorf("dm: create %s: %w", o.RuntimeDir, err)
 	}
+	if err := o.handOverDir(); err != nil {
+		return err
+	}
 	d := &seat{
 		ctx: ctx, o: o, c: c, owners: newSessionOwners(),
 		warnings: newWarningLogger(os.Stderr, os.Getenv(journalStreamEnv)),

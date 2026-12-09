@@ -2866,11 +2866,13 @@
       "fmt",
       "golang.org/x/image/bmp",
       "image",
+      "image/png",
       "io/fs",
       "os",
       "path/filepath",
       "strconv",
-      "strings"
+      "strings",
+      "time"
     ],
     "embeds": [
       "desktop/splashframe/lys.svg"
@@ -8294,6 +8296,7 @@
   "login/internal/dm": {
     "imports": [
       "desktop/config",
+      "desktop/splashframe",
       "lib/dbusx",
       "lib/drm",
       "lib/logind",
@@ -8433,6 +8436,7 @@
       "image",
       "io/fs",
       "log",
+      "math",
       "os",
       "os/exec",
       "path",
@@ -8454,12 +8458,12 @@
       "lib/logtest",
       "lib/testbuild",
       "lib/testhome",
-      "lib/waittest"
+      "lib/waittest",
+      "ui/anim"
     ],
     "testExternal": [
       "bytes",
       "image/color",
-      "math",
       "reflect",
       "sync/atomic",
       "testing"
@@ -16815,6 +16819,7 @@
   "wm/cmd/lys-wm": {
     "imports": [
       "desktop/gcpolicy",
+      "desktop/splashframe",
       "lib/appearance",
       "lib/dbusx",
       "lib/drm",
@@ -17304,6 +17309,7 @@
   },
   "wm/internal/compositor": {
     "imports": [
+      "desktop/splashframe",
       "lib/atomicfile",
       "lib/dmabuf",
       "lib/drm",

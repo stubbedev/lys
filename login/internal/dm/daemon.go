@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/vtconsole"
 	"golang.org/x/sys/unix"
 
@@ -44,7 +45,11 @@ type Options struct {
 	RuntimeDir string
 	// CursorDir holds the cursor records the sessions hand over.
 	CursorDir string
-	Keyboard  keyboard.Sources
+	// HandOverDir is where the greeter records the frame a session takes its
+	// screen over with; empty means the path the session's compositor reads
+	// ([splashframe.GreeterFramePath]).
+	HandOverDir string
+	Keyboard    keyboard.Sources
 	Autologin *Autologin
 	Splash    string
 	Args      []string
@@ -90,6 +95,28 @@ var StopSignals = []os.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP}
 // listen, before the first greeter or session starts.
 func Run(ctx context.Context, o Options, ready func() error) error {
 	return runDaemon(ctx, o, systemConsole(), rootOnly, nil, ready)
+}
+
+// handOverDir creates the directory the greeter records the frame it hands
+// to the session in, writable by the greeter's user and readable by the
+// session's, which is that frame's whole readership. The greeter cannot make
+// it: it runs unprivileged under a runtime directory root owns.
+func (o Options) handOverDir() error {
+	dir := o.HandOverDir
+	if dir == "" {
+		dir = filepath.Dir(splashframe.GreeterFramePath)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // the session's user reads the frame in it
+		return fmt.Errorf("dm: create %s: %w", dir, err)
+	}
+	a, err := lookupAccount(o.GreeterUser)
+	if err != nil {
+		return fmt.Errorf("dm: %s, which records the frame a session takes over: %w", dir, err)
+	}
+	if err := os.Chown(dir, int(a.uid), int(a.gid)); err != nil {
+		return fmt.Errorf("dm: give %s to %s, which records the frame a session takes over: %w", dir, o.GreeterUser, err)
+	}
+	return nil
 }
 
 // migrateGreeterRuntime moves the login screen's changes from beside the

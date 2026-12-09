@@ -18,8 +18,10 @@ import (
 
 // GreeterFramePath is where the greeter records the frame it hands to the
 // session's compositor, with one picture of that frame per output beside
-// it in the same directory.
-const GreeterFramePath = "/run/lys-login/greeter-frame.json"
+// it in the same directory. The directory is the greeter user's and world
+// readable: the greeter runs unprivileged and the session's own user reads
+// what it leaves.
+const GreeterFramePath = "/run/lys-login/handover/greeter-frame.json"
 
 // HandOverMargin is how long before a session's start the greeter's frame
 // may have been written and still be that session's. The greeter records
