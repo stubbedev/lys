@@ -212,7 +212,9 @@ func (c *Compositor) render(o *output.Output) error {
 	pass.FillRect(bounds, Background)
 	shown := sc.shown[:0]
 	var err error
-	c.startLockFade()
+	if err := c.startLockFade(); err != nil {
+		return err
+	}
 	locked, lockAlpha := c.shell.Locked(), c.lockOpacity(c.frameTime)
 	if !locked || lockAlpha < 1 {
 		if shown, err = c.drawDesktop(pass, o, shown); err != nil {
@@ -220,7 +222,7 @@ func (c *Compositor) render(o *output.Output) error {
 		}
 	}
 	if locked {
-		shown = c.drawLocked(pass, o, c.lockSurfaceOn(o), c.lockColour(), bounds, shown, lockAlpha)
+		shown = c.drawLock(pass, o, bounds, shown, lockAlpha)
 	} else {
 		if err := c.drawConfigNotice(pass, o); err != nil {
 			return err

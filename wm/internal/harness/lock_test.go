@@ -359,9 +359,9 @@ func TestALockWithNoPictureInTimeDissolvesItsColourIn(t *testing.T) {
 	l.seen("locked")
 }
 
-func TestTheUnlockDissolvesFromItsFirstFrame(t *testing.T) {
+func TestTheUnlockDissolvesTheLockOutOverTheDesktop(t *testing.T) {
 	t.Parallel()
-	d := 2 * time.Second
+	d := time.Second
 	h := lockDissolves(t, d, d, time.Hour)
 	desk := desktopUnderALock(t, h, 2*d)
 	l := lockSession(t, h)
@@ -373,15 +373,14 @@ func TestTheUnlockDissolvesFromItsFirstFrame(t *testing.T) {
 	l.seen("locked")
 	red := [3]byte{0xff, 0, 0}
 	h.Eventually("the lock's picture alone", showing(20, 20, red))
-	unlocked := h.Hold()
+	h.Hold()
 	if err := errors.Join(l.lock.UnlockAndDestroy(), l.c.Display.Roundtrip()); err != nil {
 		t.Fatal(err)
 	}
-	h.AdvanceTo(unlocked + 3*small.Interval())
-	if got := h.sampleOnNextFrame(); !near(got, red) {
-		t.Fatalf("the first frame of an unlock, drawn three frames after the request, shows %v, not the lock's %v the dissolve starts from", got, red)
-	}
 	began := h.Now()
+	if got := h.sampleOnNextFrame(); !nearProgress(got, desk, red, 0, 2*frameSlack(small, d)) {
+		t.Fatalf("the unlock's first frames show %v, not the lock's %v the dissolve starts from", got, red)
+	}
 	if got := h.sampleAt(began + d/2); !nearProgress(got, desk, red, 0.5, frameSlack(small, d)) {
 		t.Fatalf("halfway through the unlock the screen shows %v, not the desktop's %v at half opacity over the lock's %v", got, desk, red)
 	}

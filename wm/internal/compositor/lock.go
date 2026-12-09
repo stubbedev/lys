@@ -142,7 +142,7 @@ func (c *Compositor) fadeLock() error {
 	}
 	c.lockShown = locked
 	if locked {
-		return errors.Join(c.dropLockSnapshots(), c.awaitLockPictures())
+		return c.awaitLockPictures()
 	}
 	if len(c.lockSnapshots) == 0 {
 		c.lockFade.Jump(0)
@@ -154,12 +154,16 @@ func (c *Compositor) fadeLock() error {
 }
 
 func (c *Compositor) awaitLockPictures() error {
+	from := c.lockOpacity(c.clock())
+	if c.lockBegins {
+		from = 1
+	}
+	c.lockBegins = false
 	if c.lockFadeCurve(true) == anim.Instant || !c.anyOutputLit() {
 		c.lockFade.Jump(1)
-		c.lockBegins = false
-		return nil
+		return c.dropLockSnapshots()
 	}
-	c.lockFade.Jump(0)
+	c.lockFade.Jump(from)
 	t, err := c.loop.AddTimer(c.lockGraceEnded)
 	if err != nil {
 		return fmt.Errorf("compositor: time the grace a lock has for its picture: %w", err)
@@ -214,9 +218,9 @@ func (c *Compositor) beginLockFade() {
 	c.lockBegins, c.lockAsked = true, c.clock()
 }
 
-func (c *Compositor) startLockFade() {
+func (c *Compositor) startLockFade() error {
 	if !c.lockBegins {
-		return
+		return nil
 	}
 	c.lockBegins = false
 	locked := c.shell.Locked()
@@ -225,6 +229,18 @@ func (c *Compositor) startLockFade() {
 		target = 1
 	}
 	c.lockFade.Set(target, dissolveStart(c.lockAsked, c.frameTime), c.lockFadeCurve(locked))
+	if locked {
+		return c.dropLockSnapshots()
+	}
+	return nil
+}
+
+func (c *Compositor) drawLock(pass *frame, o *output.Output, bounds image.Rectangle, shown []*surface.Surface, alpha float64) []*surface.Surface {
+	if c.lockWait != nil {
+		c.drawLockSnapshot(pass, o, bounds, alpha)
+		return shown
+	}
+	return c.drawLocked(pass, o, c.lockSurfaceOn(o), c.lockColour(), bounds, shown, alpha)
 }
 
 func (c *Compositor) LockReleasing() error {
