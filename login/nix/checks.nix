@@ -52,7 +52,11 @@
         args = {inherit pkgs lib self vm;};
         greeter = import ./tests/greeter.nix args;
       in {
-        vms-greeter = greeter "greeter" ["login" "handover" "accessibility" "x11_session" "keyboard_german" "keyboard_switching" "keyring" "no_keyring"];
+        vms-greeter = greeter "greeter" ["login" "handover" "accessibility"];
+        # The keyboard and keyring scenarios are their own check: they share
+        # nothing with the login screen's, and a single boot for all eight made
+        # this VM the longest job in CI (#105).
+        vms-keyboard = greeter "keyboard" ["x11_session" "keyboard_german" "keyboard_switching" "keyring" "no_keyring"];
         vms-sessions = greeter "sessions" ["lock" "rekey" "switch" "upgrade"];
         vms-greetd = import ./tests/greetd.nix args;
         vms-autologin = import ./tests/autologin.nix args;

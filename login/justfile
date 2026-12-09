@@ -49,11 +49,16 @@ fmt:
     golangci-lint fmt
 
 # The greeter under the lys-login daemon in one NixOS VM (needs KVM): a login
-# with a wrong and a right password, the accessibility menu, an X11 session,
-# German and switched keyboard layouts, and the login keyring with and without
-# gnome-keyring. Screenshots in ./result.
+# with a wrong and a right password, the hand-over to the session, and the
+# accessibility menu. Screenshots in ./result.
 vms-greeter:
     nix build -L .#checks.{{ arch() }}-{{ os() }}.login-vms-greeter
+
+# The login screen's input and secrets in one NixOS VM (needs KVM): an X11
+# session, German and switched keyboard layouts, and the login keyring with and
+# without gnome-keyring. Screenshots in ./result.
+vms-keyboard:
+    nix build -L .#checks.{{ arch() }}-{{ os() }}.login-vms-keyboard
 
 # Sessions under the lys-login daemon in one NixOS VM (needs KVM): the lock
 # screen's status row and fingerprint, re-keying the login collection, fast

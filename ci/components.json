@@ -851,6 +851,7 @@
       "race": true,
       "vms": [
         ["login-vms-greeter"],
+        ["login-vms-keyboard"],
         ["login-vms-sessions"],
         ["login-vms-greetd"],
         ["login-vms-autologin"]
