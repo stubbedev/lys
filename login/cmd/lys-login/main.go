@@ -410,6 +410,7 @@ func workerFlags(fs *flag.FlagSet) *dm.WorkerOptions {
 	o := &dm.WorkerOptions{}
 	fs.StringVar(&o.Service, "service", "lys-login", "PAM service")
 	fs.IntVar(&o.VT, "vt", 1, "virtual terminal")
+	fs.StringVar(&o.Splash, "splash", "", "lys-splash, which the greeter takes the screen from")
 	return o
 }
 
@@ -554,7 +555,6 @@ func worker(args []string) int {
 	fs.StringVar(&wo.RuntimeDir, "runtime-dir", dmsocket.DefaultRuntimeDir, "directory for the lock a session holds while it runs")
 	fs.BoolVar(&wo.Autologin, "autologin", false, "log the user in with the autologin PAM service, which asks nothing")
 	fs.StringVar(&wo.FingerprintService, "fingerprint-service", "", "verify a fingerprint with fprintd alongside the password, and log a match in through this PAM service")
-	fs.StringVar(&wo.Splash, "splash", "", "lys-splash, which the greeter takes the screen from")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
