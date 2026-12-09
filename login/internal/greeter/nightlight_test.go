@@ -8,7 +8,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/geo"
-
 	"github.com/stubbedev/lys/shell/service/nightlight"
 )
 
