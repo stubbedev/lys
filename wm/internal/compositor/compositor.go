@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/drm"
 	lgpu "github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/icontheme"
@@ -98,6 +99,10 @@ type Config struct {
 	PowerSaverRate    int
 	HDRHold           time.Duration
 	HoldOpening       bool
+	// Splash is the greeter's frame, which the first frames on each output
+	// it matches draw as their base while the desktop dissolves in over it;
+	// nil when the greeter left none.
+	Splash            *splashframe.GreeterFrame
 	Animations        anim.Table
 	LayerRules        []wm.LayerRule
 	WorkspaceRules    []WorkspaceRule
@@ -293,6 +298,10 @@ type Compositor struct {
 	dropped            map[backend.Output]int
 	inherited          map[*output.Output]*inheritHold
 	inheritFades       map[*output.Output]*inheritedFade
+	splash             *splashframe.GreeterFrame
+	splashCurve        anim.Curve
+	splashFades        map[*output.Output]*splashFade
+	splashSaid         bool
 	inheritTimeout     time.Duration
 	inheritGrace       time.Duration
 	inheritCover       region.Set
@@ -376,6 +385,7 @@ type Compositor struct {
 	lockFade           anim.Tween[float64]
 	lockShown          bool
 	lockSnapshots      map[*output.Output]*snapshot
+	lockCover          map[*output.Output]*snapshot
 	idle               *idle.Manager
 	extLists           []*extList
 	wlrManagers        []*wlrManager
@@ -604,6 +614,7 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 		dropped:        map[backend.Output]int{},
 		inherited:      map[*output.Output]*inheritHold{},
 		inheritFades:   map[*output.Output]*inheritedFade{},
+		splashFades:    map[*output.Output]*splashFade{},
 		loop:           l,
 		clock:          l.Now,
 		display:        display,
@@ -614,6 +625,7 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 		lockFade:       anim.NewTween(0.0, anim.Lerp),
 		presence:       cursorPresence{grow: anim.NewMotion(1)},
 		lockSnapshots:  map[*output.Output]*snapshot{},
+		lockCover:      map[*output.Output]*snapshot{},
 		captures:       map[*output.Output][]*capture{},
 		reads:          map[*asyncRead]struct{}{},
 		scannedOut:     map[*dmabuf.Buffer]*scannedOut{},
@@ -634,6 +646,7 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 	c.hostRepeat, _ = b.(repeatInfoer)
 	c.adoptHostRepeat(&cfg)
 	c.adopt(cfg, m)
+	c.prepareSplash(cfg.Splash)
 	if err := c.setup(l, display, b, cfg); err != nil {
 		return nil, errors.Join(fmt.Errorf("compositor: %w", err), c.Close())
 	}
@@ -872,7 +885,7 @@ func (c *Compositor) Close() error {
 	for _, sc := range c.scenes {
 		sc.stale = true
 	}
-	errs := []error{c.landInFlight(), c.stopDebugRecorders(), c.closeVirtualOutputs(), c.dropOverview(), c.endReads(), c.dropDecor(), c.dropAllClosing(), c.dropLockSnapshots(), c.dropBlurs(), c.dropShaders()}
+	errs := []error{c.landInFlight(), c.stopDebugRecorders(), c.closeVirtualOutputs(), c.dropOverview(), c.endReads(), c.dropDecor(), c.dropAllClosing(), c.dropLockSnapshots(), c.dropSplashFades(), c.dropBlurs(), c.dropShaders()}
 	for _, sc := range c.scenes {
 		errs = append(errs, sc.dropImage())
 	}

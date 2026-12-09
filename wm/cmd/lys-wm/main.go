@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/gcpolicy"
+	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/dbusx"
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/inter"
@@ -656,6 +657,9 @@ func run(args []string) (err error) {
 	cfg.Hooks.ParseProp = config.ParseProp
 	cfg.Hooks.Spawner = spawner
 	cfg.Hooks.Notify = notify
+	if incoming == nil {
+		cfg.Splash = takeGreeterFrame(splashframe.GreeterFramePath, started, cfg.Report)
+	}
 	for _, kv := range first.env {
 		if err := os.Setenv(kv[0], kv[1]); err != nil {
 			return fmt.Errorf("set %s from the config: %w", kv[0], err)
