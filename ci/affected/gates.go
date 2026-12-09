@@ -44,7 +44,9 @@ func (u gateUnit) String() string {
 // gateUnits is every process the gates recipe starts on r for specs. A
 // target without a part on a component with shards runs as every part
 // of it, as CI's Go jobs split it, so a local run of a component tests
-// no package in one process that CI tests in several.
+// no package in one process that CI tests in several. The suites a
+// target runs are the ones cfg.suites gives r, so a runner no job runs a
+// race suite on runs no race unit either.
 func (cfg Config) gateUnits(specs []Target, r Runner) ([]gateUnit, error) {
 	var units []gateUnit
 	seen := map[string]bool{}
@@ -53,12 +55,15 @@ func (cfg Config) gateUnits(specs []Target, r Runner) ([]gateUnit, error) {
 		if !ok {
 			return nil, fmt.Errorf("%s is no component of ci/components.json", spec.Component)
 		}
-		n := max(cfg.parts(c, GoGates, r), cfg.parts(c, Race, r))
+		n := 0
+		for _, s := range cfg.suites(c, r) {
+			n = max(n, cfg.parts(c, s, r))
+		}
 		if spec.Part > 0 && len(c.Shards) == 0 {
 			return nil, fmt.Errorf("%s is no part of %s, which has no shards", spec, spec.Component)
 		}
 		if spec.Part > n {
-			return nil, fmt.Errorf("%s is no part of %s, which has parts 1 to %d on %s", spec, spec.Component, n, r)
+			return nil, fmt.Errorf("%s is no part of %s, which has %s on %s", spec, spec.Component, partsOf(n), r)
 		}
 		suites := []Suite{GoGates, Race}
 		if spec.Suite != "" {
@@ -97,10 +102,13 @@ func (cfg Config) gateUnits(specs []Target, r Runner) ([]gateUnit, error) {
 }
 
 // partRecipes is the recipes of c's suite s that part runs on r, part 0
-// being the whole suite.
+// being the whole suite: none of a suite r does not run.
 func (cfg Config) partRecipes(c Component, s Suite, r Runner, part int) []string {
+	if !slices.Contains(cfg.suites(c, r), s) {
+		return nil
+	}
 	if s == Race {
-		if c.Race && part <= cfg.parts(c, Race, r) {
+		if part <= cfg.parts(c, Race, r) {
 			return []string{"race"}
 		}
 		return nil

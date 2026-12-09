@@ -192,15 +192,18 @@ eval-jobs select *flags:
 # allow, and print the wall clock: `just gates`, `just gates wm shell`. A
 # target `<component>:gates` runs only its Go gates and `<component>:race` only
 # its race suite, as CI's Go jobs pick them. On a system `gate-runners` in
-# ci/components.json names, only the gates it lists there run. A component with `shards` in
-# ci/components.json splits its race suite and the gates `sharded-gates` names
-# into one part per shard and a part for every other package; `wm/2` runs only
-# the second part's packages of those, and the part after the shards, `wm/4`
-# for wm's three shards, runs the rest of them and every other gate but the
-# ones `static-gates` names, which run in a last part of their own, `wm/5`, so
-# they run beside the tests rather than after them: `just gates wm/2:race
+# ci/components.json names, only the gates it lists there run, and only the
+# suites its CI jobs run: aarch64 has no race suite, so `just gates wm` there
+# plans no race unit, as CI's aarch64 jobs run none. A component with `shards`
+# in ci/components.json splits its race suite and the gates `sharded-gates`
+# names into one part per shard and a part for every other package; `wm/2` runs
+# only the second part's packages of those, and the part after the shards,
+# `wm/5` for wm's four shards, runs the rest of them and every other gate but
+# the ones `static-gates` names, which run in a last part of their own, `wm/6`,
+# so they run beside the tests rather than after them: `just gates wm/2:race
 # wm:gates`. A target without a part runs as every part of it, `wm` as `wm/1`
-# to `wm/5`, so a suite CI splits never runs in one process locally; ci/affected
+# to `wm/6`, and as `wm/1` to `wm/5` on aarch64, which runs none of the static
+# ones, so a suite CI splits never runs in one process locally; ci/affected
 # `-gates`, built in the first target component's dev shell, plans the
 # processes from ci/components.json. A shard entry that names tests of a package
 # splits that one package: its part runs only those tests, with `go test -run`,

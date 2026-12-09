@@ -259,8 +259,10 @@ func (cfg Config) static(gate string) bool {
 	return slices.Contains(cfg.StaticGates, gate)
 }
 
+// parts is the parts of c's suite s on r: a component without shards has
+// none, and so has a suite r does not run there.
 func (cfg Config) parts(c Component, s Suite, r Runner) int {
-	if len(c.Shards) == 0 {
+	if len(c.Shards) == 0 || !slices.Contains(cfg.suites(c, r), s) {
 		return 0
 	}
 	if s == GoGates && slices.ContainsFunc(cfg.gates(c, r), cfg.static) {

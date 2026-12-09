@@ -202,6 +202,96 @@ func TestAComponentWithoutShardsRunsEachRecipeWhole(t *testing.T) {
 	}
 }
 
+// TestARunnerWithoutARaceSuitePlansNoRaceUnit holds the suites a runner
+// gates from to cfg.suites': x86_64 runs a component's race suite,
+// aarch64 none, so aarch64 plans the gates it runs there and no race
+// unit at all.
+func TestARunnerWithoutARaceSuitePlansNoRaceUnit(t *testing.T) {
+	withRace := []string{"b vet whole - -", "b test whole - -", "b race whole - -"}
+	if got := gateLines(t, X86_64, "b"); !slices.Equal(got, withRace) {
+		t.Errorf("b on x86_64, which runs its race suite, runs\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(withRace, "\n"))
+	}
+	withoutRace := []string{"b test whole - -"}
+	if got := gateLines(t, AArch64, "b"); !slices.Equal(got, withoutRace) {
+		t.Errorf("b on aarch64, which runs no race suite, runs\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(withoutRace, "\n"))
+	}
+	parts := []string{
+		"a/1 test packages - ./x",
+		"a/1 test run ^(TestA|TestB)$ ./h",
+		"a/2 test run ^(TestC)$ ./h",
+		"a/3 test rest - ./h ./x",
+		"a/3 test skip ^(TestA|TestB|TestC)$ ./h",
+		"a/3 build whole - -",
+	}
+	if got := gateLines(t, AArch64, "a"); !slices.Equal(got, parts) {
+		t.Errorf("a on aarch64 runs\n%s\nwant its parts without the race units x86_64 adds\n%s", strings.Join(got, "\n"), strings.Join(parts, "\n"))
+	}
+	if units, err := gatesConfig.gateUnits([]Target{target("b:race")}, AArch64); err == nil {
+		t.Errorf("b:race on aarch64 planned %v, though aarch64 runs no race suite", units)
+	}
+}
+
+// TestARunnerPlansTheSuitesItRuns reads ci/components.json: a component
+// with a race suite plans a race unit in every part of it on x86_64, and
+// none on aarch64, where it plans every part of the gates it runs.
+func TestARunnerPlansTheSuitesItRuns(t *testing.T) {
+	cfg, err := load(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raced, sharded := 0, 0
+	for _, name := range slices.Sorted(maps.Keys(cfg.Components)) {
+		c := cfg.Components[name]
+		if len(cfg.suites(c, X86_64)) == 0 || len(cfg.suites(c, AArch64)) == 0 {
+			continue
+		}
+		if c.Race {
+			raced++
+			units, err := cfg.gateUnits([]Target{{Component: name}}, X86_64)
+			if err != nil {
+				t.Fatalf("%s on x86_64: %v", name, err)
+			}
+			want := cfg.running(c, Race, X86_64)
+			if len(want) == 0 {
+				want = []int{0}
+			}
+			if got := unitParts(units, "race"); !slices.Equal(got, want) {
+				t.Errorf("%s runs its race suite in parts %v on x86_64, want %v", name, got, want)
+			}
+		}
+		units, err := cfg.gateUnits([]Target{{Component: name}}, AArch64)
+		if err != nil {
+			t.Fatalf("%s on aarch64: %v", name, err)
+		}
+		if got := unitParts(units, "race"); len(got) > 0 {
+			t.Errorf("aarch64 runs no race suite, yet %s runs one in parts %v there", name, got)
+		}
+		if len(c.Shards) == 0 {
+			continue
+		}
+		sharded++
+		if got, want := unitParts(units, ""), cfg.running(c, GoGates, AArch64); !slices.Equal(got, want) {
+			t.Errorf("%s runs the parts %v of the gates aarch64 runs, want %v", name, got, want)
+		}
+	}
+	if raced < 2 || sharded < 2 {
+		t.Fatalf("ci/components.json has %d components with a race suite and %d with shards, want every one of them planned here", raced, sharded)
+	}
+}
+
+// unitParts are the parts of units that run recipe, every part when it is
+// empty, and none of the units that run another one.
+func unitParts(units []gateUnit, recipe string) []int {
+	var parts []int
+	for _, u := range units {
+		if recipe == "" || u.recipe == recipe {
+			parts = append(parts, u.target.Part)
+		}
+	}
+	slices.Sort(parts)
+	return slices.Compact(parts)
+}
+
 func TestGateTargetsThatRunNothingOrTwiceAreRefused(t *testing.T) {
 	for _, tc := range []struct {
 		specs []string
