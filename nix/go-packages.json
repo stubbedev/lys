@@ -2655,6 +2655,7 @@
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
       "desktop/thumbnail/thumbnailtest",
+      "lib/cfb/cfbtest",
       "lib/golden",
       "lib/icc/icctest",
       "lib/inter",
@@ -6791,6 +6792,7 @@
     "external": [
       "encoding/binary",
       "math",
+      "slices",
       "unicode/utf16"
     ]
   },

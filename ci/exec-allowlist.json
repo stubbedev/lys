@@ -26,6 +26,8 @@
     {"package": "settings/internal/settings", "function": "installedParts", "program": "lys-shell", "class": "own", "reason": "Shows the shell pages only when lys-shell is installed."},
     {"package": "settings/internal/settings", "function": "treemanInstalled", "program": "treeman", "class": "integration", "reason": "Shows the treeman page only when treeman, which the treeman module integrates with, is installed."},
     {"package": "settings/internal/settings", "function": "runCommand", "program": "dynamic", "class": "own", "reason": "Runs lys-shell and lys-login check-pam for the pages' try buttons and the PAM service check."},
+    {"package": "settings/internal/settings", "function": "greeterPrivilegedArgv", "program": "lys-login", "class": "own", "reason": "Finds lys-login, which root runs to apply a login screen change where no display manager serves its socket, as under greetd."},
+    {"package": "settings/internal/settings", "function": "greeterPrivilegedArgv", "program": "pkexec", "class": "integration", "reason": "Asks pkexec for root to run lys-login apply-config under the polkit action the display manager asks for too; the change is the user's and only root may write the login screen's file."},
     {"package": "settings/internal/wmconfig", "function": "Installed", "program": "lys-wm", "class": "own", "reason": "Checks that lys-wm is installed before validating its config."},
     {"package": "settings/internal/wmconfig", "function": "Exec", "program": "dynamic", "class": "own", "reason": "Runs lys-wm and lys-wmctl to validate and reload the wm config."},
     {"package": "shell/cmd/lys-shell", "function": "panelStart", "program": "dynamic", "class": "own", "reason": "lys-shell panel start runs lys-shell shell."},
