@@ -28,6 +28,13 @@ import (
 // capture instead (SharedFill). A stream that wants the source zero-copy
 // after that uploads too, since the shared capture holds the source; see
 // ErrSourceClaimed.
+//
+// wlr-screencopy takes no claim, and needs none: a zwlr_screencopy_frame_v1 is
+// one frame request on the requesting client's own connection, and the first
+// copy of one is a plain copy the compositor serves at once, whatever else
+// captures the output. So a second ScreencopySession of an output or a region
+// is legitimate, and its first frame does not wait for the source to change
+// (TestHeadlessTwoScreencopySessionsOfOneRegion).
 
 // ErrSourceClaimed reports a stream that cannot take the source's zero-copy
 // claim: another stream holds it, or the source's capture is shared, which a

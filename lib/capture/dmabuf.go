@@ -256,7 +256,9 @@ func (c *Client) OpenRegionDmabufCapture(o Output, region image.Rectangle, curso
 // or of the region of it when one is set. Its frames after the first are
 // copied with copy_with_damage (screencopy v2+), which waits until the
 // output changes and reports what did; on screencopy v1 every frame is
-// copied at once.
+// copied at once. It holds no claim of the source (see claims.go): a session
+// of its own is one frame request per frame, whose first copy lands at once,
+// so a second stream of the output or the region may open one too.
 type ScreencopySession struct {
 	client *Client
 	output Output

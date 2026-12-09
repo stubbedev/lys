@@ -8,9 +8,16 @@ import "slices"
 // source's shared, shared-memory capture instead, on the CPU: a wlroots
 // compositor gives a still source's frame to the one session it is alone on,
 // so every stream of a shared source reads that session's frames.
+//
+// The pointer is each consumer's: one session paints at most the pointer its
+// first stream asked for, so no capture's frames carry it for two streams that
+// asked for different ones. A stream that shows the pointer over its frames
+// blends its own into them, from the same frames every consumer of the source
+// reads (Stream.Paint, SharedFill).
 
-// Pointer is the pointer a SharedFill paints over the frames it fills buffers
-// with: a Cursor, over the source the frames are of.
+// Pointer is the pointer a stream paints over the frames it fills its buffers
+// with: a Cursor, over the source the frames are of, or one that places it in
+// the frames of a region.
 type Pointer interface {
 	State() CursorState
 	ReadImage(shape uint64, dst []byte, maxWidth, maxHeight int) (width, height int, ok bool)
@@ -23,23 +30,20 @@ type Pointer interface {
 // uploads into the buffer it belongs to.
 type SharedFill struct {
 	stream *Stream
-	// pointer is painted over the frames, nil for a stream that carries the
-	// pointer beside them or hides it.
-	pointer Pointer
+	// painter paints the pointer this stream asked for, nil for a stream that
+	// carries the pointer beside the frames or hides it.
+	painter *pointerPainter
 	frame   StreamFrame
-	// blended is the rect of each buffer the pointer is painted at, by its
-	// address: the pixels under the pointer when it moved away are stale too.
-	blended map[*byte]Rect
-	// image is the pointer's image, read again when its shape changes.
-	image                   []byte
-	shape                   uint64
-	imageWidth, imageHeight int
 }
 
 // NewSharedFill is a fill of the buffers of a stream of stream's source,
 // painting ptr over the frames when it is not nil.
 func NewSharedFill(stream *Stream, ptr Pointer) *SharedFill {
-	return &SharedFill{stream: stream, pointer: ptr, blended: map[*byte]Rect{}}
+	f := &SharedFill{stream: stream}
+	if ptr != nil {
+		f.painter = newPointerPainter(ptr)
+	}
+	return f
 }
 
 // Info is the layout of the frames it fills buffers with.
@@ -63,55 +67,41 @@ func (f *SharedFill) Start() { f.stream.startCapture() }
 // The pointer, where the stream paints it, is blended into dst with it, and
 // the rects it covers are among the rects reported.
 func (f *SharedFill) Fill(dst []byte) ([]Rect, bool) {
-	sc := f.stream.streamCapture
-	sc.memMu.RLock()
-	defer sc.memMu.RUnlock()
-	sc.pubMu.Lock()
-	defer sc.pubMu.Unlock()
-	if sc.unmapped || !sc.latestLocked(&f.frame) {
-		return nil, false
-	}
-	fr := &f.frame
-	if fr.buf == nil || len(dst) < fr.Stride*fr.Height || fr.Width <= 0 || fr.Height <= 0 {
-		return nil, false
-	}
-	whole := Rect{X: 0, Y: 0, Width: fr.Width, Height: fr.Height}
-	key := &dst[0]
-	// The capture tracks what each buffer of it is stale by, keyed by the
-	// buffer's address: a fill's own buffers are its share of that.
-	stale, all := sc.reads.stale(key, sc.readGen)
-	stale = slices.Clone(stale)
-	sc.reads.current(key, sc.readGen)
-	var rects []Rect
-	if all || fr.yInvert {
-		fr.buf.readInto(dst, fr.yInvert)
-		rects = append(rects, whole)
-		all = true
-	} else {
-		fr.buf.readRects(dst, stale)
-		rects = append(rects, clipRects(stale, whole)...)
-	}
-	rects = append(rects, f.paintPointer(dst, fr, key, rects, all)...)
-	return rects, true
+	rects, _, ok := f.stream.fill(dst, &f.frame, f.painter)
+	return rects, ok
 }
 
-// paintPointer copies the pixels the pointer covers — the place it holds now,
-// and the one it left since the buffer was last filled — over the frame's and
-// blends its image into them, reporting the rects that need uploading: those
+// pointerPainter paints one consumer's pointer over the frames it fills its
+// buffers with: the image it last read, and the rect of each of the
+// consumer's buffers the pointer is painted at, by the buffer's address — the
+// pixels under the pointer when it moved away are stale too.
+type pointerPainter struct {
+	ptr     Pointer
+	blended map[*byte]Rect
+	// image is the pointer's image, read again when its shape changes.
+	image                   []byte
+	shape                   uint64
+	imageWidth, imageHeight int
+}
+
+// newPointerPainter paints ptr over the frames of one consumer.
+func newPointerPainter(ptr Pointer) *pointerPainter {
+	return &pointerPainter{ptr: ptr, blended: map[*byte]Rect{}}
+}
+
+// paint copies the pixels the pointer covers — the place it holds now, and the
+// one it left since the buffer was last filled — over the frame's and blends
+// its image into them, reporting the rects that changed for the buffer: those
 // the caller has not copied yet, so that the whole of each is in dst.
-func (f *SharedFill) paintPointer(dst []byte, fr *StreamFrame, key *byte, rects []Rect, all bool) []Rect {
-	last, had := f.blended[key]
-	delete(f.blended, key)
+func (p *pointerPainter) paint(dst []byte, fr *StreamFrame, key *byte, rects []Rect, all bool) []Rect {
+	last, had := p.blended[key]
+	delete(p.blended, key)
 	var out []Rect
 	if had && !all && !covered(rects, last) {
 		fr.buf.readRects(dst, []Rect{last})
 		out = append(out, last)
 	}
-	if f.pointer == nil {
-		return out
-	}
-	state := f.pointer.State()
-	at, ok := f.pointerRect(state, fr)
+	at, ok := p.pointerRect(fr)
 	if !ok {
 		return out
 	}
@@ -119,31 +109,33 @@ func (f *SharedFill) paintPointer(dst []byte, fr *StreamFrame, key *byte, rects 
 		fr.buf.readRects(dst, []Rect{at})
 		out = append(out, at)
 	}
-	blendPointer(dst, fr.Stride, fr.buf.format, at, f.image, f.imageWidth*state.Format.BytesPerPixel(), state)
-	f.blended[key] = at
+	state := p.ptr.State()
+	blendPointer(dst, fr.Stride, fr.buf.format, at, p.image, p.imageWidth*state.Format.BytesPerPixel(), state)
+	p.blended[key] = at
 	return out
 }
 
 // pointerRect is where the pointer's image goes in the frames, and whether
-// the stream paints it there at all: inside the source, in a layout
+// the consumer paints it there at all: inside the source, in a layout
 // blendPointer takes, with an image whose shape the state still numbers. The
-// image is read into f.image when that shape is new.
-func (f *SharedFill) pointerRect(state CursorState, fr *StreamFrame) (Rect, bool) {
+// image is read into p.image when that shape is new.
+func (p *pointerPainter) pointerRect(fr *StreamFrame) (Rect, bool) {
+	state := p.ptr.State()
 	if !state.Inside || state.Shape == 0 || !blendable(fr.buf.format) || !blendable(state.Format) {
 		return Rect{}, false
 	}
-	if state.Shape != f.shape {
-		if cap(f.image) < state.Stride*state.Height {
-			f.image = make([]byte, state.Stride*state.Height)
+	if state.Shape != p.shape {
+		if cap(p.image) < state.Stride*state.Height {
+			p.image = make([]byte, state.Stride*state.Height)
 		}
-		f.image = f.image[:cap(f.image)]
-		w, h, ok := f.pointer.ReadImage(state.Shape, f.image, fr.Width, fr.Height)
+		p.image = p.image[:cap(p.image)]
+		w, h, ok := p.ptr.ReadImage(state.Shape, p.image, fr.Width, fr.Height)
 		if !ok {
 			return Rect{}, false
 		}
-		f.shape, f.imageWidth, f.imageHeight = state.Shape, w, h
+		p.shape, p.imageWidth, p.imageHeight = state.Shape, w, h
 	}
-	at := Rect{X: state.X - state.HotspotX, Y: state.Y - state.HotspotY, Width: f.imageWidth, Height: f.imageHeight}
+	at := Rect{X: state.X - state.HotspotX, Y: state.Y - state.HotspotY, Width: p.imageWidth, Height: p.imageHeight}
 	at = clipRect(at, fr.Width, fr.Height)
 	return at, !at.empty()
 }

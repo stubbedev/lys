@@ -84,6 +84,10 @@ func (f *StreamFrame) Frame() (*Frame, error) {
 type Stream struct {
 	*streamCapture
 	closed atomic.Bool
+	// painter paints the pointer this stream asked for over the frames it
+	// reads (Paint), nil for a stream that carries the pointer beside its
+	// frames or hides it.
+	painter *pointerPainter
 }
 
 // streamCapture is the capture the Streams of one source share; refs
@@ -299,8 +303,20 @@ func (s *streamCapture) allocRing() error {
 
 // CursorPainted is whether the capture's frames carry the pointer: the first
 // Stream of the source asked for it. A stream that paints the pointer itself
-// (SharedFill) does so only over frames a capture without it sends.
+// (Paint) does so only over frames a capture without it sends.
 func (s *Stream) CursorPainted() bool { return s.cursor }
+
+// Paint has the stream paint ptr over the frames it reads, in the buffer it
+// reads them into: the pointer is the stream's, so the streams of one source
+// each show the pointer they asked for over the one capture they share, which
+// paints at most the pointer its first stream asked for. nil paints none.
+func (s *Stream) Paint(ptr Pointer) {
+	if ptr == nil {
+		s.painter = nil
+		return
+	}
+	s.painter = newPointerPainter(ptr)
+}
 
 // Info is the frames' geometry now.
 func (s *streamCapture) Info() StreamInfo {
@@ -339,29 +355,55 @@ func (s *streamCapture) Latest(dst *StreamFrame) bool {
 	return s.latestLocked(dst)
 }
 
-// Read copies the most recent published frame upright, in Stride-byte
-// rows, into dst and describes it in f as Latest does. Into a dst whose
-// first byte a Read filled before, it copies only what changed since;
-// a frame of a new size, a dst it never filled and one it forgot
-// (ForgetBuffers) get the whole frame. It returns the bytes copied, and
-// false before the first frame, once the stream is closed, or when dst
-// is too short for the frame. The first call starts the capture.
-func (s *streamCapture) Read(dst []byte, f *StreamFrame) (int, bool) {
+// Read copies the most recent published frame upright, in Stride-byte rows,
+// into dst and describes it in f as Latest does, painting the stream's pointer
+// over it (Paint). Into a dst whose first byte a Read filled before, it copies
+// only what changed since; a frame of a new size, a dst it never filled and
+// one it forgot (ForgetBuffers) get the whole frame. It returns the bytes
+// copied, and false before the first frame, once the stream is closed, or
+// when dst is too short for the frame. The first call starts the capture.
+func (s *Stream) Read(dst []byte, f *StreamFrame) (int, bool) {
 	s.startCapture()
+	_, n, ok := s.fill(dst, f, s.painter)
+	return n, ok
+}
+
+// fill copies into dst what changed for it since it was last filled — the
+// frames published since, and the pointer's places, past and present, painted
+// over them when p is not nil — describing the frame in f, whose Damage gains
+// the rects the pointer changed. It reports the rects it wrote and the bytes
+// it copied.
+func (s *streamCapture) fill(dst []byte, f *StreamFrame, p *pointerPainter) ([]Rect, int, bool) {
 	s.memMu.RLock()
 	defer s.memMu.RUnlock()
 	s.pubMu.Lock()
 	defer s.pubMu.Unlock()
-	if s.unmapped || !s.latestLocked(f) || len(dst) < f.Stride*f.Height {
-		return 0, false
+	if s.unmapped || !s.latestLocked(f) || f.buf == nil || f.Width <= 0 || f.Height <= 0 || len(dst) < f.Stride*f.Height {
+		return nil, 0, false
 	}
+	whole := Rect{X: 0, Y: 0, Width: f.Width, Height: f.Height}
 	key := &dst[0]
-	rects, whole := s.reads.stale(key, s.readGen)
+	// The capture tracks what each buffer of it is stale by, keyed by the
+	// buffer's address: a fill's own buffers are its share of that.
+	stale, all := s.reads.stale(key, s.readGen)
+	stale = slices.Clone(stale)
 	s.reads.current(key, s.readGen)
-	if whole || f.yInvert {
-		return f.buf.readInto(dst, f.yInvert), true
+	var rects []Rect
+	var n int
+	if all || f.yInvert {
+		n = f.buf.readInto(dst, f.yInvert)
+		rects = append(rects, whole)
+		all = true
+	} else {
+		n = f.buf.readRects(dst, stale)
+		rects = append(rects, clipRects(stale, whole)...)
 	}
-	return f.buf.readRects(dst, rects), true
+	if p != nil {
+		painted := p.paint(dst, f, key, rects, all)
+		f.Damage = append(f.Damage, painted...)
+		rects = append(rects, painted...)
+	}
+	return rects, n, true
 }
 
 // ForgetBuffers has every buffer's next Read copy the whole frame, those
