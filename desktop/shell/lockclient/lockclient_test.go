@@ -1,12 +1,14 @@
 package lockclient
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -40,6 +42,17 @@ func TestMain(m *testing.M) {
 	case "crash":
 		fmt.Println(LockedLine)
 		os.Exit(2)
+	case "standby":
+		sc := bufio.NewScanner(os.Stdin)
+		for sc.Scan() {
+			if sc.Text() == StandbyLockLine {
+				fmt.Println(LockedLine)
+				os.Exit(0)
+			}
+		}
+		os.Exit(0)
+	case "standby-dies":
+		os.Exit(2)
 	}
 	os.Exit(99)
 }
@@ -47,13 +60,14 @@ func TestMain(m *testing.M) {
 func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
 
 type rig struct {
-	c      *Client
-	starts atomic.Int32
-	locked atomic.Int32
-	ended  chan error
-	mu     sync.Mutex
-	plan   []string
-	hint   bool
+	c        *Client
+	starts   atomic.Int32
+	standbys atomic.Int32
+	locked   atomic.Int32
+	ended    chan error
+	mu       sync.Mutex
+	plan     []string
+	hint     bool
 }
 
 // newRig plays the lock processes plan names, one per start.
@@ -80,6 +94,9 @@ func (r *rig) start(cmd *exec.Cmd) (io.Reader, error) {
 	r.plan = r.plan[1:]
 	r.mu.Unlock()
 	r.starts.Add(1)
+	if slices.Contains(cmd.Args, StandbyFlag) {
+		r.standbys.Add(1)
+	}
 	cmd.Args = []string{os.Args[0], "-test.run=^$"}
 	cmd.Env = append(os.Environ(), "FAKE_LOCK="+mode)
 	out, err := cmd.StdoutPipe()
@@ -264,4 +281,73 @@ func TestLogindLockSignalStartsTheLock(t *testing.T) {
 		return false
 	}, "logind's Lock signal to start the lock process")
 	r.settle(t)
+}
+
+func (r *rig) waits() bool {
+	r.c.mu.Lock()
+	defer r.c.mu.Unlock()
+	return r.c.waiting != nil
+}
+
+// A standby that waits is the lock process of the next lock: nothing is
+// started for it, and the next standby is started once it ends.
+func TestALockGoesThroughTheStandbyThatWaitsAndTheNextOneIsStarted(t *testing.T) {
+	r := newRig(t, true, "standby", "standby")
+	t.Cleanup(r.c.cool)
+	r.c.Warm()
+	r.c.Warm()
+	if n := r.starts.Load(); n != 1 || r.standbys.Load() != 1 || !r.waits() {
+		t.Fatalf("warming twice started %d processes, %d of them standbys, want one standby that waits", n, r.standbys.Load())
+	}
+	if n := r.locked.Load(); n != 0 {
+		t.Fatalf("a standby that was told nothing locked %d times", n)
+	}
+	r.c.Lock()
+	waittest.Until(t, func() bool { return r.locked.Load() == 1 }, "the standby to lock")
+	waittest.Until(t, func() bool { return r.starts.Load() == 2 && r.waits() && !r.running() }, "the next standby to wait once the lock ended")
+	if n := r.standbys.Load(); n != 2 {
+		t.Errorf("%d of the 2 processes were standbys, want no lock process started beside them", n)
+	}
+}
+
+// A standby made under another config is not asked to lock: it is ended
+// and a lock process started under the config in force.
+func TestAStandbyMadeUnderAnotherConfigIsNotAskedToLock(t *testing.T) {
+	r := newRig(t, true, "standby", "unlock", "standby")
+	t.Cleanup(r.c.cool)
+	var stamp atomic.Int32
+	r.c.stamp = func() any { return stamp.Load() }
+	r.c.Warm()
+	stamp.Add(1)
+	r.c.Lock()
+	waittest.Until(t, func() bool { return r.locked.Load() == 1 }, "the lock process to lock")
+	waittest.Until(t, func() bool { return r.starts.Load() == 3 && r.waits() }, "a standby under the new config to wait")
+	if n := r.standbys.Load(); n != 2 {
+		t.Errorf("%d standbys among the 3 processes, want the stale one, a lock process and a fresh one", n)
+	}
+}
+
+// A standby that dies waiting is started again, within the budget a lock
+// process that keeps dying has, and never counts as an unlock.
+func TestAStandbyThatDiesIsReplacedWithinTheBudget(t *testing.T) {
+	r := newRig(t, true, "standby-dies", "standby-dies", "standby-dies", "standby-dies", "standby-dies", "standby-dies")
+	var unlocks atomic.Int32
+	r.c.onUnlocked = func() { unlocks.Add(1) }
+	r.c.Warm()
+	waittest.Until(t, func() bool { return r.starts.Load() == 1+maxRespawns && !r.waits() }, "the standbys to stop being replaced")
+	time.Sleep(quietWindow)
+	if n := r.starts.Load(); n != 1+maxRespawns {
+		t.Errorf("%d standbys for one that always dies, want 1 + %d replacements", n, maxRespawns)
+	}
+	if n := unlocks.Load(); n != 0 {
+		t.Errorf("a standby dying counted as %d unlocks", n)
+	}
+}
+
+func TestADisabledLockKeepsNoStandby(t *testing.T) {
+	r := newRig(t, false, "standby")
+	r.c.Warm()
+	if n := r.starts.Load(); n != 0 {
+		t.Errorf("a disabled lock started %d standbys", n)
+	}
 }

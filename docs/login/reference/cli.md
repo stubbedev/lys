@@ -72,10 +72,11 @@ program it now runs.
 ## lys-login lock
 
 ```text
-lys-login lock
+lys-login lock [--standby]
 ```
 
-No arguments. Output and exit codes:
+Locks the session; with `--standby`, prepares the lock and waits for the line
+`lock` on its stdin before it does. Output, exit codes and the standby:
 [The lock screen](/login/guide/lock-screen#interface-with-lys-shell).
 
 ## lys-login apply-config
