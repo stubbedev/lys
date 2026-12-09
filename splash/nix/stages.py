@@ -362,11 +362,12 @@ def splash_left_beside_the_pam(m):
     pam = when(entries, None, r"dm: the greeter: PAM opened its session after (\d+)ms")
     left = when(entries, None, r"dm: the greeter: the splash left the screen after (\d+)ms")
     started = when(entries, None, r"dm: the greeter: started ")
-    took = next(
-        int(re.search(r"after (\d+)ms", msg).group(1))
-        for _, _, msg in entries
-        if re.search(r"the splash left the screen after (\d+)ms", msg)
-    ) * 1000
+    took = 0
+    for _, _, msg in entries:
+        found = re.search(r"the splash left the screen after (\d+)ms", msg)
+        if found:
+            took = int(found.group(1)) * 1000
+            break
     assert left < started, "the greeter's compositor started before the splash was waited for"
     assert left - took < pam, (
         f"the leave fade began at {left - took}us, after the PAM open answered at {pam}us: it ran serially, not beside it"
