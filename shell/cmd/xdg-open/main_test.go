@@ -247,12 +247,15 @@ func TestAnAppThatFailsToStartIsAFailedActionNotAMissingFile(t *testing.T) {
 // answers every request with code, or leaves the bus instead when
 // leave is set.
 type fakePortal struct {
-	t     *testing.T
 	conn  *dbus.Conn
 	code  uint32
 	leave bool
 	mu    sync.Mutex
 	asked []string
+	// errs are what answering a request failed with, kept for the test to
+	// report: the answering goroutine outlives the call, so it must not
+	// touch *testing.T while the test finishes without it.
+	errs []error
 	// answered is what the goroutine answering a request runs in, so the
 	// test can wait for it before the session bus closes under it.
 	answered sync.WaitGroup
@@ -260,14 +263,21 @@ type fakePortal struct {
 
 func startFakePortal(t *testing.T, code uint32, leave bool) *fakePortal {
 	t.Helper()
-	p := &fakePortal{t: t, conn: dbustest.SessionConn(t), code: code, leave: leave}
+	p := &fakePortal{conn: dbustest.SessionConn(t), code: code, leave: leave}
 	if err := p.conn.Export(p, portalrequest.Path, "org.freedesktop.portal.OpenURI"); err != nil {
 		t.Fatal(err)
 	}
 	if reply, err := p.conn.RequestName(portalrequest.Name, 0); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
 		t.Fatalf("own %s: %v %v", portalrequest.Name, reply, err)
 	}
-	t.Cleanup(p.answered.Wait)
+	t.Cleanup(func() {
+		p.answered.Wait()
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		for _, err := range p.errs {
+			t.Error(err)
+		}
+	})
 	return p
 }
 
@@ -280,15 +290,21 @@ func (p *fakePortal) OpenURI(sender dbus.Sender, parent, uri string, opts map[st
 	p.answered.Go(func() {
 		if p.leave {
 			if _, err := p.conn.ReleaseName(portalrequest.Name); err != nil {
-				p.t.Error(err)
+				p.failed(err)
 			}
 			return
 		}
 		if err := p.conn.Emit(handle, portalrequest.Interface+".Response", p.code, map[string]dbus.Variant{}); err != nil {
-			p.t.Error(err)
+			p.failed(err)
 		}
 	})
 	return handle, nil
+}
+
+func (p *fakePortal) failed(err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.errs = append(p.errs, err)
 }
 
 func TestThePortalIsAskedAndItsVerdictIsTheStatus(t *testing.T) {
