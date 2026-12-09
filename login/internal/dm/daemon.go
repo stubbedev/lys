@@ -50,9 +50,9 @@ type Options struct {
 	// ([splashframe.GreeterFramePath]).
 	HandOverDir string
 	Keyboard    keyboard.Sources
-	Autologin *Autologin
-	Splash    string
-	Args      []string
+	Autologin   *Autologin
+	Splash      string
+	Args        []string
 }
 
 type Autologin struct {

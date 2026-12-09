@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -125,7 +126,7 @@ func nearest(outputs []splashframe.Output, size image.Point) splashframe.Output 
 	best, near := splashframe.Output{}, math.Inf(1)
 	area := float64(size.X) * float64(size.Y)
 	for _, o := range outputs {
-		d := math.Abs(math.Log(float64(o.Size.X) * float64(o.Size.Y) / area))
+		d := math.Abs(gomath.Log(float64(o.Size.X) * float64(o.Size.Y) / area))
 		if d < near {
 			best, near = o, d
 		}

@@ -1407,7 +1407,8 @@ func TestTheDaemonMakesTheHandOverDirectoryForTheGreeter(t *testing.T) {
 	}
 }
 
-func TestADaemonThatCannotReportReadyFails(t *testing.T) {	unreachable := errors.New("the supervisor is gone")
+func TestADaemonThatCannotReportReadyFails(t *testing.T) {
+	unreachable := errors.New("the supervisor is gone")
 	_, err := stoppedDaemon(t, sockdir.Dir(t), func() error { return unreachable })
 	if !errors.Is(err, unreachable) {
 		t.Errorf("the daemon ended with %v, want the failed report", err)
