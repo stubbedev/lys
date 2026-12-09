@@ -82,17 +82,18 @@ a cover) fades in over it for the lock screen's enter duration
 (`animations.lock`), and the picture underneath is dropped when the fade ends.
 With `reduced-motion` in the splash's theme, or `animations.enabled: false`,
 every surface replaces the picture in one cut. A cover for an output plugged in
-later starts without the picture.
+later, or one whose size the splash never drew, shows the splash's nearest
+picture scaled and joins the dissolve already under way at the progress the
+others are at, so no output cuts while another dissolves.
 
 Without a record (no lys-splash, or a greeter started again after a session)
 the greeter starts as before. A record it cannot read, a firmware logo no
-longer in the BGRT table, an output the record does not name, or a frame of a
-size other than the one the splash drew on that output is logged (`greeter:
-starting without the splash's last frame` or `greeter: the first frame is the
-splash's background without its logo`, naming the output); the greeter then
-starts without the picture or shows the splash's background alone under the
-fade. The greeter logs where it put the logo (`greeter: the first frame on
-<output> takes over the splash's: the logo at ...`).
+longer in the BGRT table, or a record with nothing drawable in it is logged
+(`greeter: starting without the splash's last frame` or `greeter: the first
+frame is the splash's background without its logo`, naming the output); the
+greeter then starts without the picture or shows the splash's background alone
+under the fade. The greeter logs where it put the logo (`greeter: the first
+frame on <output> takes over the splash's: the logo at ...`).
 
 ## From the greeter to the session
 
@@ -106,6 +107,24 @@ draws nothing, and the frame the greeter's lys-wm leaves on screen stays until
 the session's compositor replaces it. lys-wm takes that frame over without a
 modeset and fades from it to the desktop
 ([Inheriting a splash](/wm/architecture#drm-backend)).
+
+Before it makes way the greeter records the screen it leaves in
+`/run/lys-login/handover/greeter-frame.json`, through the same
+`desktop/splashframe` package the splash uses: its whole screen per output as a
+PNG beside the record, and when it wrote it. Only the greeter's own frame is
+unlike the splash's - a splash frame is a colour and a logo a reader can draw
+again, a greeter's is its screen, so it carries the picture. The session's
+compositor reads it once and removes it, and draws it as the base of its first
+frames while the desktop dissolves in over it, so the two compositors dissolve
+into each other without sharing one. A record is this login's when it was
+written no more than 30 s before the session started: the greeter writes before
+it gives up the seat, so every real frame precedes the compositor it is for. A
+missing, stale, wrong-sized or unreadable record, or animations off, gives the
+desktop on the first frame with one log line at most - the hand-over never
+delays a login.
+
+The frame's directory is the greeter user's, 0755: the greeter runs
+unprivileged and the session's own user reads what it leaves.
 
 The daemon binds the console again once any plane on a held card shows another
 framebuffer than the greeter left, which only a DRM master can commit; when the
