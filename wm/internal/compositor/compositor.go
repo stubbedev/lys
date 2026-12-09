@@ -93,6 +93,7 @@ type Config struct {
 	PowerSaverAtStart bool
 	InheritTimeout    time.Duration
 	InheritGrace      time.Duration
+	LockGrace         time.Duration
 	HoldBound         time.Duration
 	HiddenFrame       time.Duration
 	SleepGrace        time.Duration
@@ -183,6 +184,7 @@ func PlainConfig(keymap *xkb.Keymap, font *gtext.Typeface, report func(error)) C
 		Icons:          icontheme.New("", nil),
 		InheritTimeout: DefaultInheritTimeout,
 		InheritGrace:   DefaultInheritGrace,
+		LockGrace:      DefaultLockGrace,
 		HoldBound:      DefaultHoldBound,
 		HiddenFrame:    DefaultHiddenFrame,
 		SleepGrace:     DefaultSleepGrace,
@@ -385,7 +387,10 @@ type Compositor struct {
 	lockFade           anim.Tween[float64]
 	lockShown          bool
 	lockSnapshots      map[*output.Output]*snapshot
-	lockCover          map[*output.Output]*snapshot
+	lockWait           *loop.Timer
+	lockGrace          time.Duration
+	lockBegins         bool
+	lockAsked          time.Duration
 	idle               *idle.Manager
 	extLists           []*extList
 	wlrManagers        []*wlrManager
@@ -533,6 +538,9 @@ func validate(cfg Config) (binds.Map, error) {
 	if cfg.InheritGrace <= 0 {
 		return binds.Map{}, fmt.Errorf("compositor: inherited frame grace %v is not positive", cfg.InheritGrace)
 	}
+	if cfg.LockGrace <= 0 {
+		return binds.Map{}, fmt.Errorf("compositor: the grace a lock has for its picture %v is not positive", cfg.LockGrace)
+	}
 	for _, b := range [2]render.Border{cfg.Decor.ActiveBorder, cfg.Decor.InactiveBorder} {
 		if len(b.Colors()) == 0 {
 			return binds.Map{}, errors.New("compositor: a border without a colour; use SolidBorder or GradientBorder")
@@ -565,7 +573,7 @@ func (c *Compositor) adopt(cfg Config, m binds.Map) {
 	c.primaryOutput = cfg.PrimaryOutput
 	c.colorManagement = cfg.ColorManagement
 	c.clientHotkeys = cfg.ClientHotkeys
-	c.tearing, c.icons, c.inheritTimeout, c.inheritGrace, c.holdBound = cfg.Tearing, cfg.Icons, cfg.InheritTimeout, cfg.InheritGrace, cfg.HoldBound
+	c.tearing, c.icons, c.inheritTimeout, c.inheritGrace, c.lockGrace, c.holdBound = cfg.Tearing, cfg.Icons, cfg.InheritTimeout, cfg.InheritGrace, cfg.LockGrace, cfg.HoldBound
 	c.animations, c.layerRules, c.workspaceRules = cfg.Animations, cfg.LayerRules, cfg.WorkspaceRules
 	c.swallow = cfg.Swallow
 	c.syncWorkspaceRules()
@@ -625,7 +633,6 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 		lockFade:       anim.NewTween(0.0, anim.Lerp),
 		presence:       cursorPresence{grow: anim.NewMotion(1)},
 		lockSnapshots:  map[*output.Output]*snapshot{},
-		lockCover:      map[*output.Output]*snapshot{},
 		captures:       map[*output.Output][]*capture{},
 		reads:          map[*asyncRead]struct{}{},
 		scannedOut:     map[*dmabuf.Buffer]*scannedOut{},
@@ -885,7 +892,7 @@ func (c *Compositor) Close() error {
 	for _, sc := range c.scenes {
 		sc.stale = true
 	}
-	errs := []error{c.landInFlight(), c.stopDebugRecorders(), c.closeVirtualOutputs(), c.dropOverview(), c.endReads(), c.dropDecor(), c.dropAllClosing(), c.dropLockSnapshots(), c.dropSplashFades(), c.dropBlurs(), c.dropShaders()}
+	errs := []error{c.landInFlight(), c.stopDebugRecorders(), c.closeVirtualOutputs(), c.dropOverview(), c.endReads(), c.dropDecor(), c.dropAllClosing(), c.dropLockSnapshots(), c.endLockWait(), c.dropSplashFades(), c.dropBlurs(), c.dropShaders()}
 	for _, sc := range c.scenes {
 		errs = append(errs, sc.dropImage())
 	}

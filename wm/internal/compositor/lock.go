@@ -15,6 +15,8 @@ import (
 	"github.com/stubbedev/lys/wm/internal/surface"
 )
 
+const DefaultLockGrace = time.Second
+
 var (
 	LockedColour    = render.Color(0xff000000)
 	AbandonedColour = render.Color(0xff600000)
@@ -85,7 +87,13 @@ func (c *Compositor) lockColour() render.Color {
 }
 
 func (c *Compositor) drawLocked(pass *frame, o *output.Output, s *shell.LockSurface, colour render.Color, bounds image.Rectangle, shown []*surface.Surface, alpha float64) []*surface.Surface {
-	from := c.drawLockBase(pass, c.lockCover[o], colour, bounds, s != nil, alpha)
+	if alpha <= 0 {
+		return shown
+	}
+	from := len(pass.ops)
+	if s == nil || alpha >= 1 {
+		pass.FillRect(bounds, colour)
+	}
 	if s != nil {
 		shown = c.drawTree(pass, o, s.Surface(), flat(o.Position()), shown)
 	}
@@ -93,17 +101,6 @@ func (c *Compositor) drawLocked(pass *frame, o *output.Output, s *shell.LockSurf
 		pass.fade(from, float32(alpha))
 	}
 	return shown
-}
-
-func (c *Compositor) drawLockBase(pass *frame, cover *snapshot, colour render.Color, bounds image.Rectangle, content bool, alpha float64) int {
-	if cover != nil && alpha < 1 {
-		pass.DrawTexture(cover.texture(), cover.src(), bounds, render.Normal, 1)
-	}
-	from := len(pass.ops)
-	if !content || alpha >= 1 {
-		pass.FillRect(bounds, colour)
-	}
-	return from
 }
 
 func (c *Compositor) lockBlanked(o *output.Output) error {
@@ -137,59 +134,97 @@ func (c *Compositor) fadeLock() error {
 	locked := c.shell.Locked()
 	if locked && !c.shell.LockAlive() {
 		c.lockFade.Jump(1)
+		c.lockBegins = false
+		return c.endLockWait()
 	}
 	if locked == c.lockShown {
-		return nil
+		return c.lockPictured()
 	}
 	c.lockShown = locked
-	now := c.clock()
 	if locked {
-		curve := c.lockFadeCurve(true)
-		c.lockFade.Set(1, now, curve)
-		if curve == anim.Instant {
-			return c.dropLockSnapshots()
-		}
-		return errors.Join(c.dropLockSnapshots(), c.coverForLock())
-	}
-	if err := c.dropLockCover(); err != nil {
-		return err
+		return errors.Join(c.dropLockSnapshots(), c.awaitLockPictures())
 	}
 	if len(c.lockSnapshots) == 0 {
 		c.lockFade.Jump(0)
+		c.lockBegins = false
+		return c.endLockWait()
+	}
+	c.beginLockFade()
+	return c.endLockWait()
+}
+
+func (c *Compositor) awaitLockPictures() error {
+	if c.lockFadeCurve(true) == anim.Instant || !c.anyOutputLit() {
+		c.lockFade.Jump(1)
+		c.lockBegins = false
 		return nil
 	}
-	c.lockFade.Set(0, now, c.lockFadeCurve(false))
-	return nil
+	c.lockFade.Jump(0)
+	t, err := c.loop.AddTimer(c.lockGraceEnded)
+	if err != nil {
+		return fmt.Errorf("compositor: time the grace a lock has for its picture: %w", err)
+	}
+	if err := t.Arm(c.lockGrace); err != nil {
+		return errors.Join(fmt.Errorf("compositor: time the grace a lock has for its picture: %w", err), t.Remove())
+	}
+	c.lockWait = t
+	return c.lockPictured()
 }
 
-func (c *Compositor) coverForLock() error {
-	if err := c.dropLockCover(); err != nil {
-		return err
+func (c *Compositor) anyOutputLit() bool {
+	return slices.ContainsFunc(c.outputs, func(o *output.Output) bool {
+		return c.outputLive(o) && o.Backend().State().Lit()
+	})
+}
+
+func (c *Compositor) lockPictured() error {
+	if c.lockWait == nil {
+		return nil
 	}
 	for _, o := range c.outputs {
-		if !c.outputLive(o) {
-			continue
+		if c.outputLive(o) && o.Backend().State().Lit() && c.lockSurfaceOn(o) == nil {
+			return nil
 		}
-		bounds := image.Rectangle{Max: o.PixelSize()}
-		var f frame
-		f.FillRect(bounds, Background)
-		if _, err := c.drawDesktop(&f, o, nil); err != nil {
-			return fmt.Errorf("compositor: snapshot what the lock covers on %s: %w", o.Backend().Name(), err)
-		}
-		f.ops = withoutUnresolvedBlurs(f.ops)
-		s, err := c.renderOffscreen(o, &f, bounds)
-		if err != nil {
-			return err
-		}
-		if s != nil {
-			c.lockCover[o] = s
-		}
+	}
+	c.beginLockFade()
+	return c.endLockWait()
+}
+
+func (c *Compositor) lockGraceEnded() error {
+	if c.lockWait == nil {
+		return nil
+	}
+	c.beginLockFade()
+	return errors.Join(c.endLockWait(), c.scheduleAll())
+}
+
+func (c *Compositor) endLockWait() error {
+	t := c.lockWait
+	if t == nil {
+		return nil
+	}
+	c.lockWait = nil
+	if err := t.Remove(); err != nil {
+		return fmt.Errorf("compositor: end the grace a lock has for its picture: %w", err)
 	}
 	return nil
 }
 
-func withoutUnresolvedBlurs(ops []drawOp) []drawOp {
-	return slices.DeleteFunc(ops, func(op drawOp) bool { return op.pending != 0 })
+func (c *Compositor) beginLockFade() {
+	c.lockBegins, c.lockAsked = true, c.clock()
+}
+
+func (c *Compositor) startLockFade() {
+	if !c.lockBegins {
+		return
+	}
+	c.lockBegins = false
+	locked := c.shell.Locked()
+	target := 0.0
+	if locked {
+		target = 1
+	}
+	c.lockFade.Set(target, dissolveStart(c.lockAsked, c.frameTime), c.lockFadeCurve(locked))
 }
 
 func (c *Compositor) LockReleasing() error {
@@ -222,7 +257,7 @@ func (c *Compositor) lockOpacity(now time.Duration) float64 {
 }
 
 func (c *Compositor) lockFading(now time.Duration) bool {
-	return !c.lockFade.Done(now)
+	return c.lockBegins || !c.lockFade.Done(now)
 }
 
 func (c *Compositor) drawLockSnapshot(pass *frame, o *output.Output, bounds image.Rectangle, alpha float64) {
@@ -234,45 +269,25 @@ func (c *Compositor) drawLockSnapshot(pass *frame, o *output.Output, bounds imag
 }
 
 func (c *Compositor) settleLockFade(now time.Duration) error {
-	switch {
-	case c.lockFading(now):
-		return nil
-	case c.shell.Locked():
-		return c.dropLockCover()
-	case len(c.lockSnapshots) == 0:
+	if c.shell.Locked() || len(c.lockSnapshots) == 0 || c.lockFading(now) {
 		return nil
 	}
 	return c.dropLockSnapshots()
 }
 
 func (c *Compositor) dropLockSnapshotOn(o *output.Output) error {
-	var errs []error
-	for _, shots := range [2]map[*output.Output]*snapshot{c.lockCover, c.lockSnapshots} {
-		s, ok := shots[o]
-		if !ok {
-			continue
-		}
-		delete(shots, o)
-		errs = append(errs, c.releaseTarget(s.target))
+	s, ok := c.lockSnapshots[o]
+	if !ok {
+		return nil
 	}
-	return errors.Join(errs...)
-}
-
-func (c *Compositor) dropLockCover() error {
-	var errs []error
-	for o := range c.lockCover {
-		errs = append(errs, c.dropLockSnapshotOn(o))
-	}
-	return errors.Join(errs...)
+	delete(c.lockSnapshots, o)
+	return c.releaseTarget(s.target)
 }
 
 func (c *Compositor) dropLockSnapshots() error {
 	var errs []error
 	for o := range c.lockSnapshots {
 		errs = append(errs, c.dropLockSnapshotOn(o))
-	}
-	if err := c.dropLockCover(); err != nil {
-		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }

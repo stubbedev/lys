@@ -212,6 +212,7 @@ func (c *Compositor) render(o *output.Output) error {
 	pass.FillRect(bounds, Background)
 	shown := sc.shown[:0]
 	var err error
+	c.startLockFade()
 	locked, lockAlpha := c.shell.Locked(), c.lockOpacity(c.frameTime)
 	if !locked || lockAlpha < 1 {
 		if shown, err = c.drawDesktop(pass, o, shown); err != nil {
