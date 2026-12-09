@@ -100,11 +100,27 @@ def worst(crop, other):
     return max(high for _, high in ImageStat.Stat(ImageChops.difference(crop, other)).extrema)
 
 
+# off_share is how much of a box a frame drawn as a blend of two others leaves
+# off: the share of its pixels further than off_levels from the blend, and the
+# furthest any pixel is. A fade is drawn with an 8-bit opacity and through the
+# GPU's linear space, which leaves a few levels of rounding on a coarse frame;
+# a frame that is not the blend at all leaves most of the box tens of levels
+# off, which is what the hand-over defects look like (74 and 253 levels).
+off_levels = 8
+off_share = 0.01
+
+
+def off_of(crop, blend):
+    diff = ImageChops.difference(crop, blend).convert("L")
+    histogram = diff.histogram()
+    return sum(histogram[off_levels + 1:]) / max(1, sum(histogram)), max(high for _, high in ImageStat.Stat(diff).extrema)
+
+
 def fade_of(crop, a, b):
     if differences(a, b) is None:
-        return 1.0, worst(crop, a)
+        return 1.0, off_of(crop, a)
     t, _ = blend_of(ImageStat.Stat(crop).mean, ImageStat.Stat(a).mean, ImageStat.Stat(b).mean)
-    return t, worst(crop, Image.blend(a, b, min(1.0, max(0.0, t))))
+    return t, off_of(crop, Image.blend(a, b, min(1.0, max(0.0, t))))
 
 
 def assert_faded(frames, box, first, what):
@@ -112,8 +128,8 @@ def assert_faded(frames, box, first, what):
     assert_same(b, frames[-2].crop(box), f"the greeter's last two dumps in {box}, the frame it settles on")
     reached = 0.0
     for i in range(first, len(frames)):
-        t, off = fade_of(frames[i].crop(box), a, b)
-        assert off <= 3 and -0.02 <= t <= 1.02, f"dump {i} of {len(frames)} is no fade from {what} in {box} to the greeter's frame: {off} levels off at {t:.2f} of the way, the greeter's first frame does not hold the splash's logo there"
+        t, (share, worst_level) = fade_of(frames[i].crop(box), a, b)
+        assert share <= off_share and -0.02 <= t <= 1.02, f"dump {i} of {len(frames)} is no fade from {what} in {box} to the greeter's frame: {share:.1%} of it is more than {off_levels} levels off ({worst_level} at worst) at {t:.2f} of the way, the greeter's first frame does not hold the splash's logo there"
         assert t >= reached - 0.02, f"dump {i} of {len(frames)} is {t:.2f} of the way from {what} to the greeter's frame in {box}, back from {reached:.2f}"
         reached = max(reached, t)
     assert reached >= 0.98, f"the frames end {reached:.2f} of the way from {what} in {box} to the greeter's"
