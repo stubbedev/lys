@@ -133,7 +133,9 @@ in {
                   "find /var/lib/lys-login/greeter -mindepth 1 -delete 2>/dev/null || true",
               )
               toplevel = "/run/booted-system" if specialisation is None else f"/run/booted-system/specialisation/{specialisation}"
-              machine.succeed(f"[ \"$(readlink -f /run/current-system)\" = \"$(readlink -f {toplevel})\" ] || {toplevel}/bin/switch-to-configuration test")
+              # The switch's own reasons go to stderr, which a failed command
+              # does not report: keep them beside the failure.
+              machine.succeed(f"[ \"$(readlink -f /run/current-system)\" = \"$(readlink -f {toplevel})\" ] || {toplevel}/bin/switch-to-configuration test 2>&1")
               machine.succeed(
                   "systemctl stop ${displayManager} systemd-localed",
                   "journalctl --sync",

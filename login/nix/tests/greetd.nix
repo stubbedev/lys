@@ -10,11 +10,13 @@
 
   # An erased root: the login screen's state starts empty at every boot, and
   # only the directories programs.lys.persistence lists come back, bound from
-  # /persist, the way impermanence restores them.
+  # /persist, the way impermanence restores them. A VM test's `fileSystems` are
+  # virtualisation's: the tmpfs goes in virtualisation.fileSystems, which is
+  # what the machine mounts.
   erasedRoot = {config, lib, ...}: let
     entries = builtins.filter (e: lib.hasPrefix "/var/lib/" e.directory) config.programs.lys.persistence;
   in {
-    fileSystems."/var/lib/lys-login" = {
+    virtualisation.fileSystems."/var/lib/lys-login" = {
       device = "tmpfs";
       fsType = "tmpfs";
       neededForBoot = true;
@@ -31,7 +33,7 @@
       };
       script = lib.concatMapStrings (e: ''
         mkdir -p "/persist${e.directory}" "${e.directory}"
-        mount --bind "/persist${e.directory}" "${e.directory}"
+        ${pkgs.util-linux}/bin/mount --bind "/persist${e.directory}" "${e.directory}"
         chown ${e.user}:${e.group} "${e.directory}"
         chmod ${e.mode} "${e.directory}"
       '') entries;
@@ -61,9 +63,15 @@
     '';
   };
 
+  # Only the running machine's own boot: a cursor in /run does not survive the
+  # power cycle the persist scenario does, so a query that falls back to the
+  # whole journal would read the previous boot's shutdown, where greetd logs
+  # 'greeter exited without creating a session' for the greeter it ends, as a
+  # restart. The boot scope cannot be lost that way and covers this boot from
+  # its first entry, so nothing early can slip past it either.
   helpers = ''
     def logs_of(machine):
-        return machine.succeed("scenario-journal -u greetd -t lys-greeter -o cat --no-pager")
+        return machine.succeed("scenario-journal -b -u greetd -t lys-greeter -o cat --no-pager")
 
     def no_xkb_errors(machine):
         logged = machine.succeed("scenario-journal -t lys-greeter -o cat --no-pager | grep 'XKB-' || true")
@@ -71,7 +79,7 @@
             raise Exception(f"the greeter on {machine.name} lacks keyboard or locale data:\n{logged}")
 
     def greeter_never_failed(machine):
-        failed = machine.succeed("scenario-journal -u greetd -o cat --no-pager | grep 'greeter exited without creating a session' || true")
+        failed = machine.succeed("scenario-journal -b -u greetd -o cat --no-pager | grep 'greeter exited without creating a session' || true")
         if failed:
             raise Exception(f"greetd started its greeter again on {machine.name}:\n" + logs_of(machine))
 
@@ -218,7 +226,7 @@
         if "show-clock: false" not in applied:
             raise Exception(f"root's change is not in the login screen's changes:\n{applied}")
 
-        machine.succeed("printf 'login:\\n  background-color: \\"#ff0000\\"\\n' > /tmp/lys-login/settings.yaml")
+        machine.succeed("printf 'login:\\n  background-color: \"#ff0000\"\\n' > /tmp/lys-login/settings.yaml")
         machine.succeed("chmod 0644 /tmp/lys-login/settings.yaml")
         out = machine.succeed(
             "su paula -c 'pkexec --disable-internal-agent lys-login apply-config /tmp/lys-login/settings.yaml' 2>&1"
@@ -227,7 +235,11 @@
         if "#ff0000" not in applied:
             raise Exception(f"the change lys-settings applies as root is not there ({out}):\n{applied}")
 
-        machine.reboot()
+        # The driver starts QEMU without allow_reboot, so `reboot()` only
+        # disconnects: powering off and starting the same disk image again is
+        # the boot the erased root has to survive.
+        machine.shutdown()
+        machine.start()
         machine.wait_for_unit("multi-user.target")
         machine.wait_for_unit("greetd.service")
         machine.wait_until_succeeds("pgrep -u greeter lys-wm", timeout=180)
