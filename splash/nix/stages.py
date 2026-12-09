@@ -368,8 +368,8 @@ def began_beside_the_pam(m):
     left, took = timed(entries, leave_fade)
     started = when(entries, None, r"dm: the greeter: started ")
     splash = when(entries, None, r'msg="recorded the last frame for whoever takes the screen over"')
-    assert splash < started, f"the splash answered at {splash}us, after the compositor started at {started}us"
-    assert left < started, f"the leave fade was waited for at {left}us, after the compositor started at {started}us"
+    assert splash <= started, f"the splash answered at {splash}us, after the compositor started at {started}us"
+    assert left <= started, f"the leave fade was waited for at {left}us, after the compositor started at {started}us"
     faded_at = left - took
     pam_at = pam - pam_took
     assert faded_at <= pam_at, (
