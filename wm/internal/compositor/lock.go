@@ -239,13 +239,15 @@ func (c *Compositor) settleLockFade(now time.Duration) error {
 		return nil
 	case c.shell.Locked():
 		return c.dropLockCover()
+	case len(c.lockSnapshots) == 0:
+		return nil
 	}
 	return c.dropLockSnapshots()
 }
 
 func (c *Compositor) dropLockSnapshotOn(o *output.Output) error {
 	var errs []error
-	for _, shots := range []map[*output.Output]*snapshot{c.lockCover, c.lockSnapshots} {
+	for _, shots := range [2]map[*output.Output]*snapshot{c.lockCover, c.lockSnapshots} {
 		s, ok := shots[o]
 		if !ok {
 			continue
@@ -269,5 +271,8 @@ func (c *Compositor) dropLockSnapshots() error {
 	for o := range c.lockSnapshots {
 		errs = append(errs, c.dropLockSnapshotOn(o))
 	}
-	return errors.Join(append(errs, c.dropLockCover())...)
+	if err := c.dropLockCover(); err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }
