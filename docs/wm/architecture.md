@@ -534,22 +534,42 @@ renderer is pixel-compared against the software renderer by
   is mounted, as lys-splash turns its frame, so the splash, the greeter and the
   desktop draw at one size. An output rule's `transform` overrides it.
 - **Inheriting a splash**: an output keeps the CRTC and primary plane already
-  lit in its chosen mode. Nothing commits to it until a client surface has
-  content on it, or `Config.InheritTimeout` (30 s) passes; that first frame
-  swaps only the framebuffer, without `ALLOW_MODESET`. The inherited
+  lit in its chosen mode. Nothing commits to it until the desktop is
+  assembled: client surfaces cover the output and no frame has been asked for
+  on it for `Config.InheritSettle` (150 ms), so a shell still mapping its bar,
+  decoding its wallpaper or starting its modules does all of that under the
+  inherited frame, and the fade is between two still pictures. Content that
+  never covers the output, or never settles, holds it no longer than
+  `Config.InheritGrace` (1 s) after the first of it drew, and an output no
+  client draws on gives way after `Config.InheritTimeout` (30 s). That first
+  frame swaps only the framebuffer, without `ALLOW_MODESET`. The inherited
   framebuffer (the splash's, or the greeter's lys-wm's at a login) is read
   with `GETFB2`, exported as a dmabuf, imported by the renderer or, when it
   cannot import it (a dumb buffer on a display-only card such as vkms),
   copied through a mapping when it is linear 32-bit RGB, and drawn over the
   first frames at an opacity falling from 1 to 0 on the `fade_in` animation,
-  so the first frame on screen is the inherited one and the desktop fades in
-  from it. The framebuffer holds the panel's pixels, so it is drawn under the
-  inverse of the output's transform and lands on the panel unturned. With
-  `fade_in` off (the greeter's kiosk turns animations off) the first frame
-  replaces it in one cut; a frame that cannot be read is reported and cut.
-  Windows and layer surfaces that map while the inherited frame holds or
-  fades skip their own entrance, so the fade is a blend of the two frames
-  alone, and the pointer stays hidden until the first pointer event.
+  which starts on the first frame that reaches the screen, so that frame is
+  the inherited one and the desktop fades in from it. The framebuffer holds
+  the panel's pixels, so it is drawn under the inverse of the output's
+  transform and lands on the panel unturned. An output that does not show the
+  greeter's framebuffer (it was lit in another mode), or whose framebuffer
+  cannot be read, takes the picture the greeter recorded for it instead
+  ([From the greeter to the session](/login/reference/architecture#from-the-greeter-to-the-session)):
+  it draws that picture over its frames while it waits, and fades from it the
+  same way. With `fade_in` off (the greeter's kiosk turns animations off)
+  nothing waits for the desktop to settle and the first frame that covers the
+  output replaces it in one cut; a frame that cannot be read is reported and
+  cut. Windows and layer surfaces that map while the taken-over frame
+  holds or fades skip their own entrance, so the fade is a blend of the two
+  frames alone, and the pointer stays hidden until the first pointer event.
+- **The lock's two edges**: a session lock keeps the desktop on screen, with
+  input already taken, until every lit output has a lock surface with a
+  buffer or `Config.LockGrace` (1 s) has passed, then dissolves the lock in
+  over the live desktop on `fade_in`; `locked` is sent when it is opaque. An
+  unlock dissolves a snapshot of the lock out over the desktop on `fade_out`.
+  Both start on the frame that first draws them, or at the request when no
+  frame comes within 100 ms (an output asleep). With the animation off, or
+  with no output lit, the lock covers at once.
 
 ### Cursor
 

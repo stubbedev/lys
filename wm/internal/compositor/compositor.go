@@ -93,6 +93,7 @@ type Config struct {
 	PowerSaverAtStart bool
 	InheritTimeout    time.Duration
 	InheritGrace      time.Duration
+	InheritSettle     time.Duration
 	LockGrace         time.Duration
 	HoldBound         time.Duration
 	HiddenFrame       time.Duration
@@ -100,21 +101,18 @@ type Config struct {
 	PowerSaverRate    int
 	HDRHold           time.Duration
 	HoldOpening       bool
-	// Splash is the greeter's frame, which the first frames on each output
-	// it matches draw as their base while the desktop dissolves in over it;
-	// nil when the greeter left none.
-	Splash         *splashframe.GreeterFrame
-	Animations     anim.Table
-	LayerRules     []wm.LayerRule
-	WorkspaceRules []WorkspaceRule
-	Gestures       Gestures
-	HotCorners     HotCorners
-	Overview       OverviewStyle
-	Switcher       SwitcherStyle
-	Slower         map[render.Speed]Effects
-	ClientHotkeys  bool
-	CursorBehavior CursorBehavior
-	DeviceOutputs  map[string]wm.OutputMatch
+	Splash            func() *splashframe.GreeterFrame
+	Animations        anim.Table
+	LayerRules        []wm.LayerRule
+	WorkspaceRules    []WorkspaceRule
+	Gestures          Gestures
+	HotCorners        HotCorners
+	Overview          OverviewStyle
+	Switcher          SwitcherStyle
+	Slower            map[render.Speed]Effects
+	ClientHotkeys     bool
+	CursorBehavior    CursorBehavior
+	DeviceOutputs     map[string]wm.OutputMatch
 }
 
 type ExecOutput struct {
@@ -184,6 +182,7 @@ func PlainConfig(keymap *xkb.Keymap, font *gtext.Typeface, report func(error)) C
 		Icons:          icontheme.New("", nil),
 		InheritTimeout: DefaultInheritTimeout,
 		InheritGrace:   DefaultInheritGrace,
+		InheritSettle:  DefaultInheritSettle,
 		LockGrace:      DefaultLockGrace,
 		HoldBound:      DefaultHoldBound,
 		HiddenFrame:    DefaultHiddenFrame,
@@ -300,12 +299,11 @@ type Compositor struct {
 	dropped            map[backend.Output]int
 	inherited          map[*output.Output]*inheritHold
 	inheritFades       map[*output.Output]*inheritedFade
-	splash             *splashframe.GreeterFrame
-	splashCurve        anim.Curve
-	splashFades        map[*output.Output]*splashFade
+	splash             func() *splashframe.GreeterFrame
 	splashSaid         bool
 	inheritTimeout     time.Duration
 	inheritGrace       time.Duration
+	inheritSettle      time.Duration
 	inheritCover       region.Set
 	outputResources    []*sw.WlOutput
 	tabBars            []wm.TabBar
@@ -538,6 +536,9 @@ func validate(cfg Config) (binds.Map, error) {
 	if cfg.InheritGrace <= 0 {
 		return binds.Map{}, fmt.Errorf("compositor: inherited frame grace %v is not positive", cfg.InheritGrace)
 	}
+	if cfg.InheritSettle <= 0 {
+		return binds.Map{}, fmt.Errorf("compositor: inherited frame settle %v is not positive", cfg.InheritSettle)
+	}
 	if cfg.LockGrace <= 0 {
 		return binds.Map{}, fmt.Errorf("compositor: the grace a lock has for its picture %v is not positive", cfg.LockGrace)
 	}
@@ -573,7 +574,7 @@ func (c *Compositor) adopt(cfg Config, m binds.Map) {
 	c.primaryOutput = cfg.PrimaryOutput
 	c.colorManagement = cfg.ColorManagement
 	c.clientHotkeys = cfg.ClientHotkeys
-	c.tearing, c.icons, c.inheritTimeout, c.inheritGrace, c.lockGrace, c.holdBound = cfg.Tearing, cfg.Icons, cfg.InheritTimeout, cfg.InheritGrace, cfg.LockGrace, cfg.HoldBound
+	c.tearing, c.icons, c.inheritTimeout, c.inheritGrace, c.inheritSettle, c.lockGrace, c.holdBound = cfg.Tearing, cfg.Icons, cfg.InheritTimeout, cfg.InheritGrace, cfg.InheritSettle, cfg.LockGrace, cfg.HoldBound
 	c.animations, c.layerRules, c.workspaceRules = cfg.Animations, cfg.LayerRules, cfg.WorkspaceRules
 	c.swallow = cfg.Swallow
 	c.syncWorkspaceRules()
@@ -622,7 +623,6 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 		dropped:        map[backend.Output]int{},
 		inherited:      map[*output.Output]*inheritHold{},
 		inheritFades:   map[*output.Output]*inheritedFade{},
-		splashFades:    map[*output.Output]*splashFade{},
 		loop:           l,
 		clock:          l.Now,
 		display:        display,
@@ -892,7 +892,7 @@ func (c *Compositor) Close() error {
 	for _, sc := range c.scenes {
 		sc.stale = true
 	}
-	errs := []error{c.landInFlight(), c.stopDebugRecorders(), c.closeVirtualOutputs(), c.dropOverview(), c.endReads(), c.dropDecor(), c.dropAllClosing(), c.dropLockSnapshots(), c.endLockWait(), c.dropSplashFades(), c.dropBlurs(), c.dropShaders()}
+	errs := []error{c.landInFlight(), c.stopDebugRecorders(), c.closeVirtualOutputs(), c.dropOverview(), c.endReads(), c.dropDecor(), c.dropAllClosing(), c.dropLockSnapshots(), c.endLockWait(), c.dropBlurs(), c.dropShaders()}
 	for _, sc := range c.scenes {
 		errs = append(errs, sc.dropImage())
 	}

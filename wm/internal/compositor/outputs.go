@@ -437,7 +437,6 @@ func (c *Compositor) enable(b backend.Output, rule OutputRule) error {
 	if err := c.keepInherited(o); err != nil {
 		return err
 	}
-	c.splashOn(o)
 	c.addCursorPlane(o)
 	c.preloadCursorsLater(c.themeCursorPx(o))
 	if err := c.relayout(); err != nil {
@@ -500,7 +499,7 @@ func (c *Compositor) disable(o *output.Output) error {
 	delete(c.switches, o)
 	delete(c.scratchSlideOf, o)
 	delete(c.peeks, o)
-	errs = append(errs, c.endInherited(o), c.dropInheritedFade(o), c.dropSplashFade(o), c.dropLabels(o), c.overviewOutputGone(o), c.switcherOutputGone(o), c.dropClosingOn(o), c.dropLockSnapshotOn(o), c.power.Removed(o), c.gamma.Removed(o))
+	errs = append(errs, c.endInherited(o), c.dropInheritedFade(o), c.dropLabels(o), c.overviewOutputGone(o), c.switcherOutputGone(o), c.dropClosingOn(o), c.dropLockSnapshotOn(o), c.power.Removed(o), c.gamma.Removed(o))
 	c.ctm.Removed(o)
 	for _, e := range c.entered.list {
 		if slices.Contains(e.outputs, o) {

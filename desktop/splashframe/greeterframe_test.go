@@ -130,8 +130,11 @@ func TestAGreeterFrameFromAnEarlierLoginIsRejected(t *testing.T) {
 	}
 }
 
-func TestTheSessionTakingTheFrameRemovesIt(t *testing.T) {
+func TestTheSessionReadsAFrameItCannotRemove(t *testing.T) {
 	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root removes from a read-only directory")
+	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "greeter-frame.json")
 	if err := SaveGreeterFrame(path, greeterFrameOf(t,
@@ -140,31 +143,27 @@ func TestTheSessionTakingTheFrameRemovesIt(t *testing.T) {
 	)); err != nil {
 		t.Fatal(err)
 	}
-	got, err := TakeGreeterFrame(path, handedOver().Add(time.Second))
-	if err != nil || len(got.Outputs) != 2 {
-		t.Fatalf("TakeGreeterFrame = %+v, %v; want both outputs", got, err)
-	}
-	left, err := filepath.Glob(filepath.Join(dir, "greeter-frame*"))
-	if err != nil {
+	if err := os.Chmod(dir, 0o555); err != nil { //nolint:gosec // the greeter's directory as the session's user sees it
 		t.Fatal(err)
 	}
-	if len(left) != 0 {
-		t.Errorf("%v is still there after the session took the frame", left)
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) }) //nolint:gosec // so the test's directory can be removed
+	for range 2 {
+		got, err := LoadGreeterFrame(path, handedOver().Add(time.Second))
+		if err != nil || len(got.Outputs) != 2 {
+			t.Fatalf("LoadGreeterFrame = %+v, %v; want both outputs from a directory the reader cannot write", got, err)
+		}
 	}
 }
 
-func TestAFrameThatIsNotThisLoginsIsLeftForTheNext(t *testing.T) {
+func TestAFrameThatIsNotThisLoginsIsRefused(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "greeter-frame.json")
 	if err := SaveGreeterFrame(path, greeterFrameOf(t, greeterOutput("DP-1", image.Pt(4, 3), 1, red))); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := TakeGreeterFrame(path, handedOver().Add(HandOverMargin+time.Second)); err == nil {
-		t.Fatal("an earlier login's frame was taken")
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Errorf("the refused record %s is gone: %v", path, err)
+	if _, err := LoadGreeterFrame(path, handedOver().Add(HandOverMargin+time.Second)); err == nil {
+		t.Fatal("an earlier login's frame was read as this one's")
 	}
 }
 

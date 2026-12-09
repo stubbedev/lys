@@ -20,13 +20,16 @@ import (
 )
 
 type inheritedFade struct {
-	frame *gpu.Buffer
-	tex   render.Texture
-	curve anim.Curve
-	alpha anim.Tween[float64]
+	frame     *gpu.Buffer
+	tex       render.Texture
+	transform render.Transform
+	curve     anim.Curve
+	alpha     anim.Tween[float64]
+	begun     bool
 }
 
 func (f *inheritedFade) start(now time.Duration) {
+	f.begun = true
 	f.alpha.Jump(1)
 	f.alpha.Set(0, now, f.curve)
 }
@@ -35,8 +38,11 @@ const DefaultInheritTimeout = 30 * time.Second
 
 const DefaultInheritGrace = time.Second
 
+const DefaultInheritSettle = 150 * time.Millisecond
+
 type inheritHold struct {
-	timeout, grace *loop.Timer
+	timeout, grace, settle *loop.Timer
+	picture                render.Texture
 }
 
 func showsInherited(o *output.Output) bool {
@@ -52,19 +58,40 @@ func (c *Compositor) holeRule(o *output.Output) holeRule {
 }
 
 func (c *Compositor) keepInherited(o *output.Output) error {
+	h := &inheritHold{}
 	if !showsInherited(o) {
-		return nil
+		if h.picture = c.greeterTexture(o); h.picture == nil {
+			return nil
+		}
 	}
-	t, err := c.loop.AddTimer(func() error { return c.inheritTimedOut(o) })
+	t, err := c.inheritTimer(o, c.inheritTimeout, func() error { return c.inheritTimedOut(o) })
 	if err != nil {
-		return fmt.Errorf("compositor: time the frame %s inherited: %w", o.Backend().Name(), err)
+		return errors.Join(err, h.dropPicture())
 	}
-	if err := t.Arm(c.inheritTimeout); err != nil {
-		return errors.Join(fmt.Errorf("compositor: time the frame %s inherited: %w", o.Backend().Name(), err), t.Remove())
-	}
-	c.inherited[o] = &inheritHold{timeout: t}
+	h.timeout = t
+	c.inherited[o] = h
 	c.presence.unmoved = true
 	return nil
+}
+
+func (c *Compositor) inheritTimer(o *output.Output, d time.Duration, fired func() error) (*loop.Timer, error) {
+	t, err := c.loop.AddTimer(fired)
+	if err != nil {
+		return nil, fmt.Errorf("compositor: time the frame %s took over: %w", o.Backend().Name(), err)
+	}
+	if err := t.Arm(d); err != nil {
+		return nil, errors.Join(fmt.Errorf("compositor: time the frame %s took over: %w", o.Backend().Name(), err), t.Remove())
+	}
+	return t, nil
+}
+
+func (h *inheritHold) dropPicture() error {
+	tex := h.picture
+	if tex == nil {
+		return nil
+	}
+	h.picture = nil
+	return tex.Destroy()
 }
 
 func (c *Compositor) holdsInherited(o *output.Output, content, covered bool) (bool, error) {
@@ -72,36 +99,67 @@ func (c *Compositor) holdsInherited(o *output.Output, content, covered bool) (bo
 	if !ok {
 		return false, nil
 	}
-	if showsInherited(o) && (!content || !covered) {
-		if content && h.grace == nil {
-			return true, c.startInheritGrace(o, h)
-		}
-		return true, nil
+	if h.picture == nil && !showsInherited(o) {
+		return false, c.endInherited(o)
 	}
-	c.fadeFromInherited(o, c.frameTime)
-	return false, c.endInherited(o)
-}
-
-func (c *Compositor) startInheritGrace(o *output.Output, h *inheritHold) error {
-	t, err := c.loop.AddTimer(func() error { return c.inheritGraceEnded(o) })
+	settled, err := c.awaitDesktop(o, h, content, covered)
 	if err != nil {
-		return fmt.Errorf("compositor: time the grace over the frame %s inherited: %w", o.Backend().Name(), err)
+		return false, err
 	}
-	if err := t.Arm(c.inheritGrace); err != nil {
-		return errors.Join(fmt.Errorf("compositor: time the grace over the frame %s inherited: %w", o.Backend().Name(), err), t.Remove())
+	if settled {
+		return false, c.endInherited(o)
 	}
-	h.grace = t
-	err = h.timeout.Remove()
-	h.timeout = nil
-	return err
+	return h.picture == nil, nil
 }
 
-func (c *Compositor) inheritGraceEnded(o *output.Output) error {
+func (c *Compositor) awaitDesktop(o *output.Output, h *inheritHold, content, covered bool) (settled bool, err error) {
+	if !content {
+		return false, nil
+	}
+	if h.grace == nil {
+		if h.grace, err = c.inheritTimer(o, c.inheritGrace, func() error { return c.inheritReleased(o) }); err != nil {
+			return false, err
+		}
+		err = h.timeout.Remove()
+		h.timeout = nil
+		if err != nil {
+			return false, err
+		}
+	}
+	switch {
+	case !covered:
+		return false, nil
+	case c.animations.Curve(anim.FadeIn) == anim.Instant:
+		return true, nil
+	case h.settle == nil:
+		h.settle, err = c.inheritTimer(o, c.inheritSettle, func() error { return c.inheritReleased(o) })
+		return false, err
+	}
+	if err := h.settle.Arm(c.inheritSettle); err != nil {
+		return false, fmt.Errorf("compositor: time the frame %s took over: %w", o.Backend().Name(), err)
+	}
+	return false, nil
+}
+
+func (c *Compositor) inheritReleased(o *output.Output) error {
 	if _, ok := c.inherited[o]; !ok {
 		return nil
 	}
-	c.fadeFromInherited(o, c.clock())
+	c.fadeFromInherited(o)
 	return errors.Join(c.endInherited(o), c.schedule(o))
+}
+
+func (c *Compositor) drawInheritedHold(pass *frame, o *output.Output, bounds image.Rectangle) {
+	h := c.inherited[o]
+	if h == nil || h.picture == nil {
+		return
+	}
+	pass.DrawTexture(h.picture, pictureSource(h.picture), bounds, render.Normal, 1)
+}
+
+func pictureSource(tex render.Texture) render.Source {
+	size := tex.Size()
+	return render.FRect{W: float64(size.X), H: float64(size.Y)}.Source()
 }
 
 func (c *Compositor) inheritCovered(pass *frame, o *output.Output, bounds image.Rectangle) bool {
@@ -121,25 +179,44 @@ func (f *frame) clientsCover(bounds image.Rectangle, covered *region.Set) bool {
 	return covered.Covers(bounds)
 }
 
-func (c *Compositor) fadeFromInherited(o *output.Output, now time.Duration) {
+func (c *Compositor) fadeFromInherited(o *output.Output) {
+	h := c.inherited[o]
 	curve := c.animations.Curve(anim.FadeIn)
-	in, ok := o.Backend().(backend.Inheriting)
-	if !ok || !in.Inherited() || curve == anim.Instant {
+	if h == nil || curve == anim.Instant {
 		return
+	}
+	f := &inheritedFade{curve: curve, alpha: anim.NewTween(1.0, anim.Lerp)}
+	if h.picture == nil {
+		if f.frame, f.tex = c.inheritedPicture(o); f.tex == nil {
+			f.tex = c.greeterTexture(o)
+		} else {
+			f.transform = o.Transform().Invert()
+		}
+	} else {
+		f.tex, h.picture = h.picture, nil
+	}
+	if f.tex == nil {
+		return
+	}
+	c.inheritFades[o] = f
+}
+
+func (c *Compositor) inheritedPicture(o *output.Output) (*gpu.Buffer, render.Texture) {
+	in, ok := o.Backend().(backend.Inheriting)
+	if !ok || !in.Inherited() {
+		return nil, nil
 	}
 	frame, err := in.InheritedFrame()
 	if err != nil {
-		c.report(fmt.Errorf("compositor: %w; lys-wm cuts from the frame %s inherited instead of fading from it", err, o.Backend().Name()))
-		return
+		c.report(fmt.Errorf("compositor: %w; lys-wm does not fade from the frame %s inherited itself", err, o.Backend().Name()))
+		return nil, nil
 	}
 	tex, err := c.inheritedTexture(frame.DMABUF)
 	if err != nil {
-		c.report(errors.Join(fmt.Errorf("compositor: read the frame %s inherited: %w; lys-wm cuts from it instead of fading", o.Backend().Name(), err), frame.Close()))
-		return
+		c.report(errors.Join(fmt.Errorf("compositor: read the frame %s inherited: %w; lys-wm does not fade from it itself", o.Backend().Name(), err), frame.Close()))
+		return nil, nil
 	}
-	f := &inheritedFade{frame: frame, tex: tex, curve: curve, alpha: anim.NewTween(1.0, anim.Lerp)}
-	f.start(now)
-	c.inheritFades[o] = f
+	return frame, tex
 }
 
 func (c *Compositor) inheritedTexture(frame gpu.DMABUF) (render.Texture, error) {
@@ -199,24 +276,23 @@ func (c *Compositor) drawInheritedFade(pass *frame, o *output.Output, bounds ima
 	if f == nil {
 		return
 	}
-	if showsInherited(o) {
+	if !f.begun || showsInherited(o) {
 		f.start(c.frameTime)
 	}
 	alpha := min(max(f.alpha.At(c.frameTime), 0), 1)
 	if alpha <= 0 {
 		return
 	}
-	size := f.tex.Size()
-	pass.DrawTexture(f.tex, render.FRect{W: float64(size.X), H: float64(size.Y)}.Source(), bounds, o.Transform().Invert(), float32(alpha))
+	pass.DrawTexture(f.tex, pictureSource(f.tex), bounds, f.transform, float32(alpha))
 }
 
 func (c *Compositor) inheritFading(o *output.Output, now time.Duration) bool {
 	f := c.inheritFades[o]
-	return f != nil && !f.alpha.Done(now)
+	return f != nil && (!f.begun || !f.alpha.Done(now))
 }
 
 func (c *Compositor) settleInheritedFade(o *output.Output, now time.Duration) error {
-	if f := c.inheritFades[o]; f == nil || !f.alpha.Done(now) {
+	if f := c.inheritFades[o]; f == nil || c.inheritFading(o, now) {
 		return nil
 	}
 	return c.dropInheritedFade(o)
@@ -228,8 +304,12 @@ func (c *Compositor) dropInheritedFade(o *output.Output) error {
 		return nil
 	}
 	delete(c.inheritFades, o)
-	if err := errors.Join(f.tex.Destroy(), f.frame.Close()); err != nil {
-		return fmt.Errorf("compositor: release the frame %s inherited: %w", o.Backend().Name(), err)
+	errs := []error{f.tex.Destroy()}
+	if f.frame != nil {
+		errs = append(errs, f.frame.Close())
+	}
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("compositor: release the frame %s took over: %w", o.Backend().Name(), err)
 	}
 	return nil
 }
@@ -238,9 +318,8 @@ func (c *Compositor) inheritTimedOut(o *output.Output) error {
 	if _, ok := c.inherited[o]; !ok {
 		return nil
 	}
-	c.report(fmt.Errorf("compositor: no client drew on %s within %v, so lys-wm draws over the frame it inherited", o.Backend().Name(), c.inheritTimeout))
-	c.fadeFromInherited(o, c.clock())
-	return errors.Join(c.endInherited(o), c.schedule(o))
+	c.report(fmt.Errorf("compositor: no client drew on %s within %v, so lys-wm draws over the frame it took over", o.Backend().Name(), c.inheritTimeout))
+	return c.inheritReleased(o)
 }
 
 func (c *Compositor) endInherited(o *output.Output) error {
@@ -249,8 +328,11 @@ func (c *Compositor) endInherited(o *output.Output) error {
 		return nil
 	}
 	delete(c.inherited, o)
-	var errs []error
-	for _, t := range []*loop.Timer{h.timeout, h.grace} {
+	if len(c.inherited) == 0 {
+		c.splash = nil
+	}
+	errs := []error{h.dropPicture()}
+	for _, t := range []*loop.Timer{h.timeout, h.grace, h.settle} {
 		if t != nil {
 			errs = append(errs, t.Remove())
 		}
