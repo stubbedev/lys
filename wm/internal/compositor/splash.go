@@ -54,7 +54,7 @@ func (c *Compositor) splashOn(o *output.Output) {
 	p, ok := greeterPicture(f, name)
 	switch {
 	case !ok:
-		c.missedSplash(fmt.Sprintf("%s (the greeter drew nothing on it)", name))
+		c.missedSplash(name + " (the greeter drew nothing on it)")
 		return
 	case p.Size != o.PixelSize():
 		c.missedSplash(fmt.Sprintf("%s (the greeter drew %dx%d there, the output is %dx%d)", name, p.Size.X, p.Size.Y, o.PixelSize().X, o.PixelSize().Y))

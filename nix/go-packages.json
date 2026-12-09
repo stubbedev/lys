@@ -8413,6 +8413,7 @@
       "lib/logind",
       "lib/render",
       "lib/third_party/godbus",
+      "lib/third_party/gomath",
       "lib/wallclock",
       "lib/xdg",
       "lib/xkb",

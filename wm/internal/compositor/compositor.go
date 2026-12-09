@@ -102,18 +102,18 @@ type Config struct {
 	// Splash is the greeter's frame, which the first frames on each output
 	// it matches draw as their base while the desktop dissolves in over it;
 	// nil when the greeter left none.
-	Splash            *splashframe.GreeterFrame
-	Animations        anim.Table
-	LayerRules        []wm.LayerRule
-	WorkspaceRules    []WorkspaceRule
-	Gestures          Gestures
-	HotCorners        HotCorners
-	Overview          OverviewStyle
-	Switcher          SwitcherStyle
-	Slower            map[render.Speed]Effects
-	ClientHotkeys     bool
-	CursorBehavior    CursorBehavior
-	DeviceOutputs     map[string]wm.OutputMatch
+	Splash         *splashframe.GreeterFrame
+	Animations     anim.Table
+	LayerRules     []wm.LayerRule
+	WorkspaceRules []WorkspaceRule
+	Gestures       Gestures
+	HotCorners     HotCorners
+	Overview       OverviewStyle
+	Switcher       SwitcherStyle
+	Slower         map[render.Speed]Effects
+	ClientHotkeys  bool
+	CursorBehavior CursorBehavior
+	DeviceOutputs  map[string]wm.OutputMatch
 }
 
 type ExecOutput struct {
