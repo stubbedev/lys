@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"syscall"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/testhome"
@@ -61,9 +60,7 @@ func parentOfABlockedChild() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	c := helper(helperBlock)
-	c.DeathSignal = syscall.SIGTERM
-	p, err := s.Spawn(c)
+	p, err := s.Spawn(helper(helperBlock))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

@@ -224,29 +224,25 @@ func waitExit(t *testing.T, pidfd int, what string) {
 	}
 }
 
-func TestClosingTheSpawnerEndsItAndTheChildrenThatAskedForADeathSignal(t *testing.T) {
+func TestClosingTheSpawnerLeavesTheChildrenItStartedRunning(t *testing.T) {
 	s, err := Start()
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := helper(helperBlock)
-	c.DeathSignal = syscall.SIGTERM
-	p, err := s.Spawn(c)
+	p, err := s.Spawn(helper(helperBlock))
 	if err != nil {
 		t.Fatal(err)
 	}
-	child, err := unix.PidfdOpen(p.Pid, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer unix.Close(child)
+	child := pidfdOf(t, p.Pid)
+	spawner := pidfdOf(t, s.process.Pid)
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	waitExit(t, child, "the child that asked for SIGTERM when its spawner dies")
+	waitExit(t, spawner, "the closed spawner")
+	requireUnsignalled(t, p.Pid, child, "the child of the closed spawner")
 }
 
-func TestTheSpawnerAndTheChildrenThatAskedForADeathSignalEndWithTheirParent(t *testing.T) {
+func TestTheSpawnerEndsWithItsParentAndTheChildrenItStartedOutliveBoth(t *testing.T) {
 	cmd := exec.Command(os.Args[0])
 	cmd.Env = append(os.Environ(), helperEnv+"="+helperParent)
 	cmd.Stderr = os.Stderr
@@ -267,16 +263,7 @@ func TestTheSpawnerAndTheChildrenThatAskedForADeathSignalEndWithTheirParent(t *t
 		_ = cmd.Process.Kill()
 		t.Fatalf("parse %q: %v (%v)", line, err, cmd.Wait())
 	}
-	var pidfds []int
-	for _, pid := range []int{spawner, child} {
-		fd, err := unix.PidfdOpen(pid, 0)
-		if err != nil {
-			_ = cmd.Process.Kill()
-			t.Fatalf("pidfd for %d: %v (%v)", pid, err, cmd.Wait())
-		}
-		defer unix.Close(fd)
-		pidfds = append(pidfds, fd)
-	}
+	spawnerFD, childFD := pidfdOf(t, spawner), pidfdOf(t, child)
 	if comm, err := os.ReadFile(fmt.Sprintf("/proc/%d/comm", spawner)); err != nil || strings.TrimSpace(string(comm)) != spawnerName {
 		t.Errorf("the spawner is named %q (%v), want %q", comm, err, spawnerName)
 	}
@@ -286,8 +273,76 @@ func TestTheSpawnerAndTheChildrenThatAskedForADeathSignalEndWithTheirParent(t *t
 	if err := cmd.Wait(); err == nil {
 		t.Fatal("the killed parent exited cleanly")
 	}
-	waitExit(t, pidfds[0], "the spawner of the killed parent")
-	waitExit(t, pidfds[1], "the child that asked for SIGTERM when its spawner dies")
+	waitExit(t, spawnerFD, "the spawner of the killed parent")
+	requireUnsignalled(t, child, childFD, "the child of the killed parent's spawner")
+}
+
+func pidfdOf(t *testing.T, pid int) int {
+	t.Helper()
+	fd, err := unix.PidfdOpen(pid, 0)
+	if err != nil {
+		t.Fatalf("pidfd for %d: %v", pid, err)
+	}
+	t.Cleanup(func() {
+		if err := unix.PidfdSendSignal(fd, unix.SIGKILL, nil, 0); err != nil && !errors.Is(err, unix.ESRCH) {
+			t.Errorf("kill pid %d: %v", pid, err)
+		}
+		_ = unix.Close(fd)
+	})
+	return fd
+}
+
+func requireUnsignalled(t *testing.T, pid, pidfd int, what string) {
+	t.Helper()
+	if n, err := unix.Poll([]unix.PollFd{{Fd: int32(pidfd), Events: unix.POLLIN}}, 0); err != nil || n != 0 {
+		t.Fatalf("%s exited (%v)", what, err)
+	}
+	status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.SplitSeq(string(status), "\n") {
+		name, value, _ := strings.Cut(line, ":")
+		switch name {
+		case "State":
+			if strings.HasPrefix(strings.TrimSpace(value), "Z") {
+				t.Fatalf("%s is a zombie", what)
+			}
+		case "SigPnd", "ShdPnd":
+			if strings.Trim(strings.TrimSpace(value), "0") != "" {
+				t.Fatalf("%s has signals pending: %s %s", what, name, strings.TrimSpace(value))
+			}
+		}
+	}
+}
+
+func TestAnAdoptedProcessIsSignalledAndWaitedForThroughItsPidfd(t *testing.T) {
+	s := started(t)
+	spawned, err := s.Spawn(helper(helperBlock))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fd, err := spawned.DupPidFD()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Adopt(spawned.Pid, fd)
+	if err := p.Signal(syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Wait(); !errors.Is(err, ErrNotChild) {
+		t.Fatalf("the adopted process ended with %v, want ErrNotChild", err)
+	}
+	if err := p.Signal(syscall.SIGKILL); !errors.Is(err, os.ErrProcessDone) {
+		t.Fatalf("a signal after the wait returned %v, want os.ErrProcessDone", err)
+	}
+	if _, err := p.DupPidFD(); !errors.Is(err, os.ErrProcessDone) {
+		t.Fatalf("the pidfd of a waited process duplicated with %v, want os.ErrProcessDone", err)
+	}
+	var exit *ExitError
+	if err := spawned.Wait(); !errors.As(err, &exit) || exit.Status.Signal() != syscall.SIGKILL {
+		t.Fatalf("its spawner saw %v, want it killed by SIGKILL", err)
+	}
 }
 
 func TestASignalToAChildThatHasExitedButIsNotWaitedForSaysItIsDone(t *testing.T) {

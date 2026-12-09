@@ -24,14 +24,13 @@ import (
 const closeLimit = 5 * time.Second
 
 type Command struct {
-	Path        string
-	Args        []string
-	Env         []string
-	Stdout      io.Writer
-	Stderr      io.Writer
-	ExtraFiles  []*os.File
-	Setsid      bool
-	DeathSignal syscall.Signal
+	Path       string
+	Args       []string
+	Env        []string
+	Stdout     io.Writer
+	Stderr     io.Writer
+	ExtraFiles []*os.File
+	Setsid     bool
 }
 
 type Spawner struct {
@@ -197,7 +196,7 @@ func (s *Spawner) Spawn(c Command) (*Process, error) {
 	for _, f := range c.ExtraFiles {
 		fds = append(fds, int(f.Fd()))
 	}
-	sent := s.send(p, request{Path: c.Path, Args: c.Args, Env: c.Env, Setsid: c.Setsid, DeathSignal: c.DeathSignal}, fds)
+	sent := s.send(p, request{Path: c.Path, Args: c.Args, Env: c.Env, Setsid: c.Setsid}, fds)
 	out.sent()
 	errOut.sent()
 	if sent == nil {
@@ -294,6 +293,41 @@ func (p *Process) Wait() error {
 		}
 	}
 	return err
+}
+
+var ErrNotChild = errors.New("exit status unknown, as another lys-wm process started it")
+
+func Adopt(pid, pidfd int) *Process {
+	p := &Process{Pid: pid, running: true, exit: make(chan error, 1), pidfd: pidfd}
+	go func() { p.exit <- awaitExit(pid, pidfd) }()
+	return p
+}
+
+func awaitExit(pid, pidfd int) error {
+	fds := []unix.PollFd{{Fd: int32(pidfd), Events: unix.POLLIN}} //nolint:gosec // fds fit an int32
+	for {
+		_, err := unix.Poll(fds, -1)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("spawn: poll the pidfd of pid %d: %w", pid, err)
+		}
+		return ErrNotChild
+	}
+}
+
+func (p *Process) DupPidFD() (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.pidfd < 0 {
+		return -1, fmt.Errorf("spawn: the pidfd of pid %d: %w", p.Pid, os.ErrProcessDone)
+	}
+	fd, err := unix.FcntlInt(uintptr(p.pidfd), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return -1, fmt.Errorf("spawn: duplicate the pidfd of pid %d: %w", p.Pid, err)
+	}
+	return fd, nil
 }
 
 func (p *Process) Signal(sig syscall.Signal) error {

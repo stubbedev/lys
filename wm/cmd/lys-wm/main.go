@@ -848,7 +848,7 @@ func run(args []string) (err error) {
 			}
 		}
 	} else {
-		a := &adopted{a: incoming, loop: l, comp: s.comp, srv: srv, holder: hold, binary: os.Args[0], committed: &committed, stop: func(cause error) {
+		a := &adopted{a: incoming, loop: l, comp: s.comp, xw: xw, srv: srv, holder: hold, binary: os.Args[0], committed: &committed, stop: func(cause error) {
 			fmt.Fprintln(os.Stderr, "lys-wm:", cause)
 			os.Exit(1)
 		}}

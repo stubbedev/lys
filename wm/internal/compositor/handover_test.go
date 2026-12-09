@@ -86,7 +86,7 @@ func (r *rig) handOverChecking(adopted func(next *rig, st *HandoverState)) *rig 
 		}
 		r.comp.Park()
 		var st *HandoverState
-		if st, err = r.comp.HandoverState(fds, func(*server.Client) bool { return false }); err == nil {
+		if st, _, err = r.comp.HandoverState(fds, func(*server.Client) bool { return false }); err == nil {
 			err = handover.Send(pair[0], st, fds)
 		}
 	})

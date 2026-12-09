@@ -55,7 +55,7 @@ type handoverState struct {
 	Compositor *compositor.HandoverState
 	IPC        int
 	Reply      int
-	X          *xwayland.SocketState
+	X          *xwayland.HandoverState
 	Watchers   []int
 	Stderr     int
 }
@@ -134,16 +134,23 @@ func (u *upgrader) blockers(x11 string) error {
 	return nil
 }
 
-func (u *upgrader) stopIdleX11(then func(x11 string) error) error {
+func (u *upgrader) prepareX11(then func(x11 string) error) error {
 	if u.dropX11 || u.xw == nil {
 		return then("")
 	}
-	return u.xw.StopIdle(func(clients []xwayland.Client, err error) error {
-		return then(x11Refusal(clients, err, processName))
+	return u.xw.PrepareHandover(func(blocking []xwayland.Client, err error) error {
+		return then(x11Refusal(blocking, err))
 	})
 }
 
-func x11Refusal(clients []xwayland.Client, err error, process func(int32) string) string {
+func (u *upgrader) releaseX11() error {
+	if u.xw == nil {
+		return nil
+	}
+	return u.xw.HandoverFailed()
+}
+
+func x11Refusal(clients []xwayland.Client, err error) string {
 	const flag = "repeat with --drop-x11, which ends Xwayland and every X11 client"
 	if err != nil {
 		return err.Error() + "; repeat in a moment, or " + flag
@@ -153,7 +160,7 @@ func x11Refusal(clients []xwayland.Client, err error, process func(int32) string
 	}
 	names := make([]string, len(clients))
 	for i, c := range clients {
-		names[i] = describeX11(c, process)
+		names[i] = describeX11(c)
 	}
 	what := "the X11 client " + names[0] + " is connected and cannot be kept; quit it"
 	if len(names) > 1 {
@@ -162,16 +169,10 @@ func x11Refusal(clients []xwayland.Client, err error, process func(int32) string
 	return what + " and repeat, or " + flag
 }
 
-func describeX11(c xwayland.Client, process func(int32) string) string {
+func describeX11(c xwayland.Client) string {
 	pid := "of unknown pid"
 	if c.Pid > 0 {
 		pid = "of pid " + strconv.Itoa(int(c.Pid))
-	}
-	if !c.Window {
-		if c.Pid <= 0 {
-			return pid + " without a window"
-		}
-		return process(c.Pid) + " without a window"
 	}
 	name := c.Class.Class
 	if name == "" {
@@ -189,21 +190,8 @@ func describeX11(c xwayland.Client, process func(int32) string) string {
 	return name + " with a window"
 }
 
-func processName(pid int32) string {
-	comm, err := os.ReadFile("/proc/" + strconv.Itoa(int(pid)) + "/comm")
-	if err != nil {
-		return fmt.Sprintf("of pid %d (%v)", pid, err)
-	}
-	name := strings.TrimSpace(string(comm))
-	exe, err := os.Readlink("/proc/" + strconv.Itoa(int(pid)) + "/exe")
-	if err != nil {
-		return fmt.Sprintf("%s (pid %d, executable unknown: %v)", name, pid, err)
-	}
-	return fmt.Sprintf("%s (pid %d, %s)", name, pid, exe)
-}
-
 func (u *upgrader) skipClient(c *server.Client) bool {
-	return u.xw != nil && u.xw.IsClient(c)
+	return u.xw != nil && u.xw.LeftBehind(c)
 }
 
 func (u *upgrader) start(req ipc.UpgradeRequest, conn *os.File, done func(ipc.UpgradeResult, error)) {
@@ -236,7 +224,7 @@ func (u *upgrader) start(req ipc.UpgradeRequest, conn *os.File, done func(ipc.Up
 	u.running, u.dropX11 = true, req.DropX11
 	finish := func(err error) {
 		u.running = false
-		done(ipc.UpgradeResult{}, err)
+		done(ipc.UpgradeResult{}, errors.Join(err, u.releaseX11()))
 	}
 	go func() {
 		info, err := preflight(u.spawner, binary, u.path, u.runtime)
@@ -248,7 +236,7 @@ func (u *upgrader) start(req ipc.UpgradeRequest, conn *os.File, done func(ipc.Up
 				finish(err)
 				return nil
 			}
-			return u.stopIdleX11(func(x11 string) error {
+			return u.prepareX11(func(x11 string) error {
 				if err := u.blockers(x11); err != nil {
 					finish(err)
 					return nil
@@ -385,10 +373,10 @@ func quiet(comp quiescent, devices []displayDevice) (string, error) {
 }
 
 func (u *upgrader) state(conn *os.File, t *handover.FDs) (*handoverState, error) {
-	if !u.dropX11 && u.xw != nil && u.xw.Pid() != 0 {
-		return nil, errors.New("refused, nothing changed: an X11 client started Xwayland again while the upgrade was under way; repeat to have it named")
+	if !u.dropX11 && u.xw != nil && u.xw.Unprepared() {
+		return nil, fmt.Errorf("%w: an X11 client started Xwayland again while the upgrade was under way; repeat to have it named", errRefused)
 	}
-	cs, err := u.comp.HandoverState(t, u.skipClient)
+	cs, kept, err := u.comp.HandoverState(t, u.skipClient)
 	if err != nil {
 		return nil, err
 	}
@@ -408,7 +396,10 @@ func (u *upgrader) state(conn *os.File, t *handover.FDs) (*handoverState, error)
 		return nil, err
 	}
 	if u.xw != nil {
-		x := u.xw.Sockets(t)
+		x, err := u.xw.HandoverState(t, kept)
+		if err != nil {
+			return nil, err
+		}
 		st.X = &x
 	}
 	watchers, err := u.srv.WatcherFiles()
@@ -667,6 +658,7 @@ type adopted struct {
 	a         *adoption
 	loop      *loop.Loop
 	comp      *compositor.Compositor
+	xw        *xwayland.Server
 	srv       *ipc.Server
 	holder    *session.Holder
 	release   func() error
@@ -764,6 +756,9 @@ func (a *adopted) handshake() {
 func (a *adopted) commit() error {
 	*a.committed = true
 	a.comp.Display().TakeOver()
+	if a.xw != nil {
+		a.xw.TakeOver()
+	}
 	if err := a.release(); err != nil {
 		return fmt.Errorf("release the clients: %w", err)
 	}

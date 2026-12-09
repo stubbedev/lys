@@ -121,7 +121,7 @@ func launch(req request, files []*os.File) (*os.Process, error) {
 	p, err := os.StartProcess(req.Path, req.Args, &os.ProcAttr{
 		Env:   env,
 		Files: files,
-		Sys:   &syscall.SysProcAttr{Setsid: req.Setsid, Pdeathsig: req.DeathSignal},
+		Sys:   &syscall.SysProcAttr{Setsid: req.Setsid},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("start %s: %w", req.Path, err)

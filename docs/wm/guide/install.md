@@ -36,9 +36,9 @@ The module also turns off PipeWire's X11 bell
 (`services.pipewire.extraConfig.pipewire."90-lys-no-x11-bell"`, setting
 `module.x11.bell = false`). With the bell on, PipeWire connects to the X
 display at login, which starts Xwayland in every session and keeps it running
-for good, so no automatic upgrade could end it. Set
+for good, even where no X11 program ever runs. Set
 `services.pipewire.extraConfig.pipewire."90-lys-no-x11-bell" = { };` to keep
-the bell; the upgrade then names PipeWire as the client that refuses it.
+the bell; Xwayland then moves with the session on every upgrade.
 
 Set `programs.foot.enable = false` to leave out `foot`. lys-shell, which the
 portal config prefers, is not included. GPU drivers come from

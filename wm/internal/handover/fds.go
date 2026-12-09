@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	Format      = 2
+	Format      = 3
 	maxFDsAMsg  = 200
 	maxFrame    = 1 << 30
 	frameHeader = 8

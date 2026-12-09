@@ -143,6 +143,7 @@ type Window struct {
 	shown    bool
 	applied  State
 	managed  bool
+	remap    bool
 	ping     uint32
 	timer    *loop.Timer
 	hung     bool
@@ -564,7 +565,28 @@ func (m *wm) unmapped(id xproto.Window) error {
 	if w.managed {
 		m.changeAtoms(id, m.atoms[atomWMState], m.atoms[atomWMState], []xproto.Atom{0, 0})
 	}
-	return m.hide(w)
+	err := m.hide(w)
+	if !w.remap {
+		return err
+	}
+	w.remap = false
+	if w.override {
+		xproto.MapWindow(m.x, id)
+		return err
+	}
+	return errors.Join(err, m.mapRequested(id, w.raw))
+}
+
+func (m *wm) remapping(id xproto.Window) error {
+	m.window(id).remap = true
+	return nil
+}
+
+func (m *wm) busy() error {
+	if len(m.incoming) > 0 || len(m.outgoing) > 0 || m.reading > 0 {
+		return errors.New("xwayland: a selection transfer between X11 and Wayland is under way")
+	}
+	return nil
 }
 
 func (m *wm) configured(id xproto.Window, rect image.Rectangle) error {
