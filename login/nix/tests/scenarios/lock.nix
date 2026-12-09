@@ -225,7 +225,7 @@ in {
         picked = [(x, y) for y in range(0, a.height, step) for x in range(0, a.width, step)]
         return sum(a.pixel(x, y) != b.pixel(x, y) for x, y in picked) / len(picked)
 
-    def dissolve(what, trigger, settled, timeout=30):
+    def dissolve(what, trigger, settled, after=0, timeout=60):
         """Dump frames across an edge and insist one of them is neither end."""
         slug = "".join(c if c.isalnum() else "-" for c in what)
         before = Screendump(machine, f"lock-{slug}-before")
@@ -238,17 +238,25 @@ in {
             if time.monotonic() >= end:
                 raise Exception(f"{what}: the screen never settled, {len(frames)} screendumps after it began")
             time.sleep(0.05)
-        after = frames[-1]
-        ends = differing(before, after)
+        # The edge can begin after what the settle check waits for: the lock's
+        # own process exits before the compositor draws the frame it fades out,
+        # so keep dumping past it or the fade is never in the sequence at all.
+        for _ in range(after):
+            frames.append(Screendump(machine, f"lock-{slug}-{len(frames)}"))
+        after_frame = frames[-1]
+        ends = differing(before, after_frame)
         if ends < 0.5:
             raise Exception(f"{what}: the frame before it and the one it settles on differ over only {ends:.0%} of the screen, so no check of the fade between them could mean anything")
-        between = [i for i, f in enumerate(frames[:-1]) if differing(f, before) > 0.2 and differing(f, after) > 0.2]
+        between = [i for i, f in enumerate(frames[:-1]) if differing(f, before) > 0.2 and differing(f, after_frame) > 0.2]
         if not between:
             raise Exception(f"{what}: nothing of {len(frames)} screendumps is between the frame before it and the one it settles on, so it cuts")
         print(f"{what}: {len(frames)} screendumps, {len(between)} of them between the two frames")
 
     def locked_yet():
         return machine.execute("grep -q 'lock: session locked' /tmp/lys-login/lock.err 2>/dev/null")[0] == 0
+
+    def unlocked():
+        return machine.execute("test -e /tmp/lys-login/lock.rc")[0] == 0
 
     def await_unlocked(what):
         machine.wait_until_succeeds("test -e /tmp/lys-login/lock.rc", timeout=60)
@@ -280,7 +288,7 @@ in {
     machine.fail("test -e /tmp/lys-login/lock.rc")
     machine.screenshot("lock-03-no-match")
 
-    scan("verify-match")
+    dissolve("the unlock", lambda: scan("verify-match"), unlocked, after=10)
     await_unlocked("the fingerprint match")
     await_fprintd(["scan verify-match", "stop", "release"], "the match's stop and release")
     if "lock: authentication succeeded" in lock_log():
