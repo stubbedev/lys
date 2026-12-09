@@ -66,6 +66,23 @@ func (r *spyRenderer) NewBlankTexture(f render.Format, size image.Point) (render
 	return spy, nil
 }
 
+func (r *spyRenderer) Begin(target render.Target, damage render.Region, carry ...render.Carry) (render.Pass, error) {
+	p, err := r.Renderer.Begin(target, damage, carry...)
+	if err != nil {
+		return nil, err
+	}
+	return spyPass{p}, nil
+}
+
+type spyPass struct{ render.Pass }
+
+func (p spyPass) DrawTexture(t render.Texture, src render.Source, dst image.Rectangle, transform render.Transform, alpha float32, m render.Mask) {
+	if spy, ok := t.(*spyTexture); ok {
+		t = spy.Texture
+	}
+	p.Pass.DrawTexture(t, src, dst, transform, alpha, m)
+}
+
 type fakeBackend struct{ r *spyRenderer }
 
 func (b fakeBackend) Start(backend.Handler) error { return nil }

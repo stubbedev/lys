@@ -565,6 +565,60 @@ func (b *Buffer) destroyed() error {
 	return errors.Join(append(errs, closeAll(b.dmabuf))...)
 }
 
+func (b *Buffer) emitAs(st *server.Stream, id wire.ObjectID) error {
+	manager, err := st.Global(sld.ZwpLinuxDmabufV1Interface)
+	if err != nil {
+		return err
+	}
+	params := st.Temp()
+	e, err := st.Request(manager, sld.ZwpLinuxDmabufV1Interface, "create_params")
+	if err != nil {
+		return err
+	}
+	e.Object(params)
+	if err := e.End(); err != nil {
+		return err
+	}
+	hi, lo := wire.Halves(uint64(b.dmabuf.Modifier))
+	for i, p := range b.dmabuf.Planes {
+		e, err := st.Request(params, sld.ZwpLinuxBufferParamsV1Interface, "add")
+		if err != nil {
+			return err
+		}
+		e.FD(p.FD)
+		e.Uint(uint32(i))
+		e.Uint(p.Offset)
+		e.Uint(p.Stride)
+		e.Uint(hi)
+		e.Uint(lo)
+		if err := e.End(); err != nil {
+			return err
+		}
+	}
+	e, err = st.Request(params, sld.ZwpLinuxBufferParamsV1Interface, "create_immed")
+	if err != nil {
+		return err
+	}
+	e.Object(id)
+	e.Int(int32(b.dmabuf.Size.X)) //nolint:gosec // these came from int32 arguments
+	e.Int(int32(b.dmabuf.Size.Y)) //nolint:gosec // these came from int32 arguments
+	e.Uint(uint32(b.dmabuf.Format))
+	e.Uint(0)
+	if err := e.End(); err != nil {
+		return err
+	}
+	e, err = st.Request(params, sld.ZwpLinuxBufferParamsV1Interface, "destroy")
+	if err != nil {
+		return err
+	}
+	return e.End()
+}
+
+func (b *Buffer) Rebuild(st *server.Stream) (wire.ObjectID, error) {
+	id := st.Temp()
+	return id, b.emitAs(st, id)
+}
+
 func (m *Manager) emit(c *server.Client, st *server.Stream) error {
 	for _, r := range c.Objects() {
 		res, ok := r.(*sw.WlBuffer)
@@ -575,52 +629,7 @@ func (m *Manager) emit(c *server.Client, st *server.Stream) error {
 		if !ok {
 			continue
 		}
-		manager, err := st.Global(sld.ZwpLinuxDmabufV1Interface)
-		if err != nil {
-			return err
-		}
-		params := st.Temp()
-		e, err := st.Request(manager, sld.ZwpLinuxDmabufV1Interface, "create_params")
-		if err != nil {
-			return err
-		}
-		e.Object(params)
-		if err := e.End(); err != nil {
-			return err
-		}
-		hi, lo := wire.Halves(uint64(b.dmabuf.Modifier))
-		for i, p := range b.dmabuf.Planes {
-			e, err := st.Request(params, sld.ZwpLinuxBufferParamsV1Interface, "add")
-			if err != nil {
-				return err
-			}
-			e.FD(p.FD)
-			e.Uint(uint32(i))
-			e.Uint(p.Offset)
-			e.Uint(p.Stride)
-			e.Uint(hi)
-			e.Uint(lo)
-			if err := e.End(); err != nil {
-				return err
-			}
-		}
-		e, err = st.Request(params, sld.ZwpLinuxBufferParamsV1Interface, "create_immed")
-		if err != nil {
-			return err
-		}
-		e.Object(res.Base().ID())
-		e.Int(int32(b.dmabuf.Size.X)) //nolint:gosec // these came from int32 arguments
-		e.Int(int32(b.dmabuf.Size.Y)) //nolint:gosec // these came from int32 arguments
-		e.Uint(uint32(b.dmabuf.Format))
-		e.Uint(0)
-		if err := e.End(); err != nil {
-			return err
-		}
-		e, err = st.Request(params, sld.ZwpLinuxBufferParamsV1Interface, "destroy")
-		if err != nil {
-			return err
-		}
-		if err := e.End(); err != nil {
+		if err := b.emitAs(st, res.Base().ID()); err != nil {
 			return err
 		}
 		st.Emitted(res)

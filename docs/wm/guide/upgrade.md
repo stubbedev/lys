@@ -113,8 +113,6 @@ Each reason is reported and nothing changes:
 - A client exports or imports a window across clients (xdg-foreign, as portal
   file choosers do while open), holds a sandbox listener or runs inside a
   sandbox (security-context), or uses `wl_shell`.
-- A client holds a surface whose buffer it destroyed (rare; retrying a moment
-  later usually works).
 - A surface commit is still pending after 5 seconds, e.g. on a GPU fence that
   never signals.
 - An X11 client with a window, mapped or hidden, is connected. The refusal

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
@@ -429,4 +430,63 @@ func TestAnUpgradeRebuildsAShownSurfaceOfACompositorBoundBeforeDamageBuffer(t *t
 	if version != 3 || size != image.Pt(4, 4) {
 		t.Fatalf("the next compositor rebuilt a wl_surface of version %d and size %v, want version 3 and size 4x4", version, size)
 	}
+}
+
+func TestAnUpgradeRebuildsASurfaceShowingABufferItsClientDestroyedOnceItWasReleased(t *testing.T) {
+	dir := testenv.SocketDir(t)
+	old := boot(t, func(l *loop.Loop, opts server.Options) (*server.Display, error) {
+		opts.RuntimeDir = dir
+		return server.New(l, opts)
+	}, func(_ *loop.Loop, s *spyRenderer) backend.Backend { return fakeBackend{s} }, func(*Config) {})
+	old.on(func() { old.comp.display.KeepHandoverJournal() })
+	old.connect()
+	compositor, err := cw.NewWlCompositor(old.client, 4)
+	must(t, err, old.registry.Bind(old.globals["wl_compositor"], compositor))
+	const side, stride = 4, 4 * 4
+	mem, pool := old.pool(2 * side * stride)
+	want := make([]byte, side*stride)
+	for i := range side * side {
+		copy(want[i*4:], []byte{byte(i * 15), byte(255 - i*15), byte(i * 7), 0xff})
+	}
+	copy(mem, want)
+	released := &releases{}
+	shown, err := pool.CreateBuffer(released, 0, side, side, stride, cw.WlShmFormatArgb8888)
+	must(t, err)
+	s, err := compositor.CreateSurface(struct{ cw.WlSurfaceHandler }{})
+	must(t, err, s.Attach(shown, 0, 0), s.DamageBuffer(0, 0, side, side), s.Commit())
+	waittest.Until(t, func() bool { old.roundtrip(); return released.n > 0 }, "the shown buffer released")
+	must(t, shown.Destroy(), pool.Destroy())
+	clear(mem)
+	old.roundtrip()
+	old.on(func() {
+		if why := old.comp.display.Unkeepable(func(*server.Client) bool { return false }); len(why) != 0 {
+			t.Errorf("a surface showing a released buffer its client destroyed refuses the upgrade: %+v", why)
+		}
+	})
+
+	next := old.handOver()
+	old.roundtrip()
+	var got []byte
+	var buffers int
+	next.on(func() {
+		for _, o := range next.comp.display.Clients()[0].Objects() {
+			switch res := o.(type) {
+			case *sw.WlSurface:
+				rebuilt, err := surface.From(res)
+				must(t, err)
+				got, _, err = next.comp.ShownPixels(rebuilt)
+				must(t, err)
+			case *sw.WlBuffer:
+				buffers++
+			}
+		}
+	})
+	if !slices.Equal(got, want) || buffers != 0 {
+		t.Fatalf("the next compositor shows %v with %d wl_buffers, want the destroyed buffer's %v and no wl_buffer", got, buffers, want)
+	}
+
+	_, again := old.pool(side * stride)
+	fresh, err := again.CreateBuffer(&releases{}, 0, side, side, stride, cw.WlShmFormatArgb8888)
+	must(t, err, s.Attach(fresh, 0, 0), s.DamageBuffer(0, 0, side, side), s.Commit())
+	old.roundtrip()
 }

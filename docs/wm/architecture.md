@@ -938,7 +938,14 @@ none of this runs. [Upgrade](./guide/upgrade) is the user guide.
   `server/journal.go` keeps them by `server/policy.go`;
   `server/testdata/handover-policy.txt` classifies every request of every
   protocol and a test fails on an unclassified one. Surfaces and buffers are
-  written from their state (`surface/handover.go`).
+  written from their state (`surface/handover.go`). A surface may show a
+  buffer its client destroyed, as Xwayland's cursor does after every change.
+  While the compositor still holds the buffer its memory is the buffer's, and
+  the handover makes it again under a temporary id from the same pool or
+  planes; once released, the memory may hold anything, so the compositor
+  reads the surface's texture back into a memfd and makes an shm buffer of
+  that. Either is attached and its temporary id dropped after the replay,
+  which leaves the buffer destroyed again.
 - **Server ids stay in sequence**: libwayland takes a server-allocated id
   only as the next one it has not seen, or one its client freed. The
   objects the replay needs only for itself take ids counted down from the top

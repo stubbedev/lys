@@ -430,27 +430,57 @@ func (b *Buffer) guard(data []byte, f func(data []byte, stride int) error) (err 
 	return f(data, b.stride)
 }
 
+func (p *pool) emitAs(st *server.Stream, id wire.ObjectID) error {
+	shm, err := st.Global(sw.WlShmInterface)
+	if err != nil {
+		return err
+	}
+	e, err := st.Request(shm, sw.WlShmInterface, "create_pool")
+	if err != nil {
+		return err
+	}
+	e.Object(id)
+	e.FD(p.fd)
+	e.Int(int32(len(p.mapping))) //nolint:gosec // a pool's size came from an int32 argument
+	return e.End()
+}
+
+func (b *Buffer) emitAs(st *server.Stream, pool, id wire.ObjectID) error {
+	wf := sw.WlShmFormatArgb8888
+	if w, ok := wireFormats[b.format]; ok {
+		wf = w
+	}
+	e, err := st.Request(pool, sw.WlShmPoolInterface, "create_buffer")
+	if err != nil {
+		return err
+	}
+	e.Object(id)
+	e.Int(int32(b.offset)) //nolint:gosec // these came from int32 arguments
+	e.Int(int32(b.size.X)) //nolint:gosec // these came from int32 arguments
+	e.Int(int32(b.size.Y)) //nolint:gosec // these came from int32 arguments
+	e.Int(int32(b.stride)) //nolint:gosec // these came from int32 arguments
+	e.Uint(uint32(wf))
+	return e.End()
+}
+
+func (b *Buffer) Rebuild(st *server.Stream) (wire.ObjectID, error) {
+	pool, id := st.Temp(), st.Temp()
+	if err := b.pool.emitAs(st, pool); err != nil {
+		return 0, err
+	}
+	return id, b.emitAs(st, pool, id)
+}
+
 func (m *Manager) emit(c *server.Client, st *server.Stream) error {
 	pools := map[*pool]wire.ObjectID{}
 	emitPool := func(p *pool, id wire.ObjectID) (wire.ObjectID, error) {
 		if got, ok := pools[p]; ok {
 			return got, nil
 		}
-		shm, err := st.Global(sw.WlShmInterface)
-		if err != nil {
-			return 0, err
-		}
 		if id == 0 {
 			id = st.Temp()
 		}
-		e, err := st.Request(shm, sw.WlShmInterface, "create_pool")
-		if err != nil {
-			return 0, err
-		}
-		e.Object(id)
-		e.FD(p.fd)
-		e.Int(int32(len(p.mapping))) //nolint:gosec // a pool's size came from an int32 argument
-		if err := e.End(); err != nil {
+		if err := p.emitAs(st, id); err != nil {
 			return 0, err
 		}
 		pools[p] = id
@@ -477,25 +507,11 @@ func (m *Manager) emit(c *server.Client, st *server.Stream) error {
 		if !ok {
 			continue
 		}
-		id, err := emitPool(b.pool, 0)
+		pool, err := emitPool(b.pool, 0)
 		if err != nil {
 			return err
 		}
-		wf := sw.WlShmFormatArgb8888
-		if w, ok := wireFormats[b.format]; ok {
-			wf = w
-		}
-		e, err := st.Request(id, sw.WlShmPoolInterface, "create_buffer")
-		if err != nil {
-			return err
-		}
-		e.Object(res.Base().ID())
-		e.Int(int32(b.offset)) //nolint:gosec // these came from int32 arguments
-		e.Int(int32(b.size.X)) //nolint:gosec // these came from int32 arguments
-		e.Int(int32(b.size.Y)) //nolint:gosec // these came from int32 arguments
-		e.Int(int32(b.stride)) //nolint:gosec // these came from int32 arguments
-		e.Uint(uint32(wf))
-		if err := e.End(); err != nil {
+		if err := b.emitAs(st, pool, res.Base().ID()); err != nil {
 			return err
 		}
 		st.Emitted(res)
