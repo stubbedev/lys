@@ -394,6 +394,7 @@ func (s *streamCapture) fill(dst []byte, f *StreamFrame, p *pointerPainter) ([]R
 		n = f.buf.readInto(dst, f.yInvert)
 		rects = append(rects, whole)
 		all = true
+		f.Damage = append(f.Damage[:0], whole)
 	} else {
 		n = f.buf.readRects(dst, stale)
 		rects = append(rects, clipRects(stale, whole)...)
