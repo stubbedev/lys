@@ -9,12 +9,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -342,6 +344,35 @@ func TestAStandbyThatDiesIsReplacedWithinTheBudget(t *testing.T) {
 	if n := unlocks.Load(); n != 0 {
 		t.Errorf("a standby dying counted as %d unlocks", n)
 	}
+}
+
+func TestAStoppedClientStartsNoStandby(t *testing.T) {
+	r := newRig(t, true, "standby")
+	r.c.cool()
+	r.c.Warm()
+	if n := r.starts.Load(); n != 0 || r.waits() {
+		t.Errorf("warming a stopped client started %d standbys", n)
+	}
+}
+
+func TestStartKeepsNoStandbyUntilItsCallerWarms(t *testing.T) {
+	bin := t.TempDir()
+	calls := filepath.Join(bin, "calls")
+	fdtest.WriteExecutable(t, filepath.Join(bin, "lys-login"), []byte("#!/bin/sh\necho \"$*\" >> "+strconv.Quote(calls)+"\nexec cat\n"))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cfg := config.Defaults()
+	cfg.Login.Lock.LockOnStart = false
+	c, stop := Start(nil, func() *config.Config { return cfg }, func() {}, func() {})
+	t.Cleanup(stop)
+	time.Sleep(quietWindow)
+	if got, err := os.ReadFile(calls); err == nil {
+		t.Fatalf("Start ran lys-login before its caller warmed: %q", got)
+	}
+	c.Warm()
+	waittest.Until(t, func() bool {
+		got, _ := os.ReadFile(calls)
+		return string(got) == "lock "+StandbyFlag+"\n"
+	}, "the standby once warmed")
 }
 
 func TestADisabledLockKeepsNoStandby(t *testing.T) {

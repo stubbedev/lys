@@ -271,7 +271,7 @@ func TestShellUnderTestNeverReachesTheHostsLogind(t *testing.T) {
 	if calls := host.Methods(); len(calls) != 0 {
 		t.Errorf("the shell called the host's logind: %v", calls)
 	}
-	if calls, err := os.ReadFile(loginCalls); err == nil && strings.Contains(string(calls), "lock") {
+	if calls, err := os.ReadFile(loginCalls); err == nil && slices.Contains(strings.Split(string(calls), "\n"), "lock") {
 		t.Errorf("the shell started the lock screen: %s", calls)
 	}
 	awaitBarOverAWallpaper(t, s)

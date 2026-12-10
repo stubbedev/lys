@@ -88,7 +88,9 @@ type Client struct {
 	mu      sync.Mutex
 	running bool
 	// warm: Warm was asked for, so a standby is kept waiting from then on.
-	warm     bool
+	warm bool
+	// cooled: the client stopped, and Warm starts nothing any more.
+	cooled   bool
 	waiting  *standby
 	respawns []time.Time
 }
@@ -147,13 +149,18 @@ func (c *Client) Lock() {
 }
 
 // Warm starts a standby, so that the next Lock costs no start, unless one
-// waits, a lock process runs or locking is disabled in the config.
+// waits, a lock process runs, locking is disabled in the config or the
+// client stopped. Start leaves it to its caller, which warms once its own
+// start is done: the standby makes a whole lock screen.
 func (c *Client) Warm() {
 	if !c.enabled() {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.cooled {
+		return
+	}
 	c.warm = true
 	c.warmLocked()
 }
@@ -207,7 +214,7 @@ func (c *Client) askStandbyLocked() bool {
 func (c *Client) cool() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.warm = false
+	c.warm, c.cooled = false, true
 	if sb := c.waiting; sb != nil {
 		c.waiting = nil
 		_ = sb.in.Close()
@@ -360,7 +367,6 @@ func Start(system *dbus.Conn, current func() *config.Config, onLocked, onUnlocke
 		if current().Login.Lock.LockOnStart && claimLockOnStart(xdg.OS) {
 			c.Lock()
 		}
-		c.Warm()
 		if system == nil {
 			log.Print("lock: logind unavailable: no system bus")
 			return

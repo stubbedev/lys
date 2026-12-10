@@ -766,7 +766,20 @@ func (s *shellStart) mount() {
 		}
 		rt.ctx.Dropdowns.detachHost(output.Name)
 	}))
-	s.starting.await(startupParts(bars.connectors(), s.ctx.Tray != nil), visibility.SetStarted)
+	// The lock triggers (logind, lock-on-start, and `lys-shell lock`
+	// through Shell1) start `lys-login lock`, the login screen in its
+	// lock mode, as a process of its own.
+	locker, stopLock := lockclient.Start(s.system, current.Load, func() {
+		polls.setLocked(true)
+		if current.Load().Bitwarden.LockWithSession {
+			baseCtx.Bitwarden.lockVault()
+		}
+	}, func() { polls.setLocked(false) })
+	s.down.add(stopLock)
+	s.starting.await(startupParts(bars.connectors(), s.ctx.Tray != nil), func() {
+		visibility.SetStarted()
+		s.ctx.Go(locker.Warm)
+	})
 	s.down.add(docks.followOutputs(sess, func(connector string) (config.DockConfig, bool) {
 		return dockFor(current.Load(), connector)
 	}, func(*app.Output) {}))
@@ -890,16 +903,6 @@ func (s *shellStart) mount() {
 		}
 		osdSrv.Watch(osdCtx, baseCtx.Pulse, baseCtx.Brightness, layouts, tracks, lockKeySource())
 	})
-	// The lock triggers (logind, lock-on-start, and `lys-shell lock`
-	// through Shell1) start `lys-login lock`, the login screen in its
-	// lock mode, as a process of its own.
-	locker, stopLock := lockclient.Start(s.system, current.Load, func() {
-		polls.setLocked(true)
-		if current.Load().Bitwarden.LockWithSession {
-			baseCtx.Bitwarden.lockVault()
-		}
-	}, func() { polls.setLocked(false) })
-	s.down.add(stopLock)
 	s.down.addAsync(func() func() {
 		return serveShellIPC(s.session, application, visibility, shellipc.Hooks{
 			Lock: func() bool {
