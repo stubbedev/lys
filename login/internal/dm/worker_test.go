@@ -220,7 +220,11 @@ func TestTheGreeterWorkerStartsTheSplashLeavingAndWaitsForIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := WorkerOptions{Splash: splash}
-	left := o.leaveSplash()
+	before := time.Now()
+	began, left := o.leaveSplash()
+	if began.Before(before) || began.After(time.Now()) {
+		t.Errorf("the fade began at %v, want the moment leaveSplash started it", began)
+	}
 	// The fade runs while the caller does its own work.
 	if _, err := os.Stat(answered); err == nil {
 		t.Fatal("the splash was already gone when leaveSplash returned: the fade did not run beside the caller")
@@ -237,7 +241,11 @@ func TestTheGreeterWorkerStartsTheSplashLeavingAndWaitsForIt(t *testing.T) {
 }
 
 func TestAGreeterWorkerWithoutASplashWaitsForNothing(t *testing.T) {
-	if err := (WorkerOptions{}).leaveSplash()(); err != nil {
+	began, left := (WorkerOptions{}).leaveSplash()
+	if !began.IsZero() {
+		t.Errorf("with no splash a fade began at %v, want none", began)
+	}
+	if err := left(); err != nil {
 		t.Errorf("leaving no splash = %v, want nothing", err)
 	}
 }
@@ -246,7 +254,8 @@ func TestAGreeterWorkerWithoutASplashWaitsForNothing(t *testing.T) {
 // draws what the splash would have.
 func TestASplashThatIsNotThereLeavesTheScreenAnyway(t *testing.T) {
 	o := WorkerOptions{Splash: filepath.Join(t.TempDir(), "lys-splash")}
-	if err := o.leaveSplash()(); err != nil {
+	_, left := o.leaveSplash()
+	if err := left(); err != nil {
 		t.Errorf("leaving a splash that is not there = %v, want it logged and left", err)
 	}
 }
@@ -257,7 +266,8 @@ func TestASplashThatRefusesIsLoggedAndLeft(t *testing.T) {
 	if err := os.WriteFile(splash, []byte("#!/bin/sh\necho 'no daemon' >&2\nexit 3\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := (WorkerOptions{Splash: splash}).leaveSplash()(); err != nil {
+	_, left := (WorkerOptions{Splash: splash}).leaveSplash()
+	if err := left(); err != nil {
 		t.Errorf("leaving a refusing splash = %v, want the login to go on", err)
 	}
 }

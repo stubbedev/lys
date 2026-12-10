@@ -61,14 +61,14 @@ type WorkerOptions struct {
 	FingerprintService string
 }
 
-// leaveSplash starts the splash's leave fade and returns what waits for its
-// answer. The fade costs about 0.3 s and the greeter's PAM open needs none of
+// leaveSplash starts the splash's leave fade and returns when it began, the
+// zero time when there is no splash, and what waits for its answer. The fade costs about 0.3 s and the greeter's PAM open needs none of
 // it, so the caller runs the two at once and waits before it draws: see
 // RunGreeter. No splash, or one that refuses, is logged and leaves the screen
 // to the compositor, which is what a machine without a splash does anyway.
-func (o WorkerOptions) leaveSplash() func() error {
+func (o WorkerOptions) leaveSplash() (time.Time, func() error) {
 	if o.Splash == "" {
-		return func() error { return nil }
+		return time.Time{}, func() error { return nil }
 	}
 	started := time.Now()
 	exited := make(chan error, 1)
@@ -83,7 +83,7 @@ func (o WorkerOptions) leaveSplash() func() error {
 			exited <- fmt.Errorf("%s deactivate: %w", o.Splash, err)
 		}
 	}()
-	return func() error {
+	return started, func() error {
 		err := <-exited
 		if err != nil {
 			log.Printf("dm: the greeter: the splash did not leave the screen: %v", err)
@@ -311,8 +311,11 @@ func (o WorkerOptions) startAs(what string, a account, argv, env []string) (*exe
 func RunGreeter(o WorkerOptions, greeterUser string, compositor, extraEnv []string) error {
 	// The splash leaves the screen while this opens: its fade is slow and
 	// nothing about the greeter depends on it until the compositor starts.
-	left := o.leaveSplash()
+	fadeBegan, left := o.leaveSplash()
 	started := time.Now()
+	if !fadeBegan.IsZero() {
+		log.Printf("dm: the greeter: its PAM open began %dus after the splash's leave fade", started.Sub(fadeBegan).Microseconds())
+	}
 	a, err := lookupAccount(greeterUser)
 	if err != nil {
 		return err

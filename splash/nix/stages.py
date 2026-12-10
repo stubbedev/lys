@@ -353,29 +353,35 @@ login_steps = [
 # Both the greeter's worker and the splash log how long their own step took, so
 # the two are placed by when they began, not by when they were answered.
 leave_fade = r"dm: the greeter: the splash left the screen after (\d+)ms"
-PAM_OPEN = r"dm: the greeter: PAM opened its session after (\d+)ms"
+PAM_AFTER_FADE = r"dm: the greeter: its PAM open began (-?\d+)us after the splash's leave fade"
 
 
 def began_beside_the_pam(m):
     """The splash's leave fade begins before the greeter's PAM open and is only
     waited for after it: both halves of what #711 moved out of ExecStartPre.
 
-    They interleave rather than nest (the PAM open takes seconds here and the
-    fade a third of one), so the check is on when the fade began.
+    The worker logs how long after the fade's start the PAM open began, on
+    one monotonic clock: two journal lines' arrival times minus their whole
+    milliseconds cannot order starts a few microseconds apart.
     """
     entries = journal(m)
-    pam, pam_took = timed(entries, PAM_OPEN)
-    left, took = timed(entries, leave_fade)
     started = when(entries, None, r"dm: the greeter: started ")
     splash = when(entries, None, r'msg="recorded the last frame for whoever takes the screen over"')
     assert splash <= started, f"the splash answered at {splash}us, after the compositor started at {started}us"
+    left, took = timed(entries, leave_fade)
     assert left <= started, f"the leave fade was waited for at {left}us, after the compositor started at {started}us"
-    faded_at = left - took
-    pam_at = pam - pam_took
-    assert faded_at <= pam_at, (
-        f"the leave fade began at {faded_at}us, after the PAM open began at {pam_at}us: it ran after it, not beside it"
-    )
-    print(f"the leave fade began {(pam_at - faded_at) / 1000:.1f} ms before the greeter's PAM open, and took {took / 1000:.1f} ms")
+    gap = gap_after_fade(entries)
+    assert gap >= 0, f"the greeter's PAM open began {-gap}us before the splash's leave fade: the fade ran after it, not beside it"
+    print(f"the leave fade began {gap / 1000:.3f} ms before the greeter's PAM open, and was waited for {took / 1000:.1f} ms after it began")
+
+
+def gap_after_fade(entries):
+    """The microseconds the greeter's PAM open began after the leave fade."""
+    for _, _, msg in entries:
+        found = re.search(PAM_AFTER_FADE, msg)
+        if found:
+            return int(found.group(1))
+    raise AssertionError(f"the journal has no {PAM_AFTER_FADE!r}")
 
 
 def timed(entries, pattern):
