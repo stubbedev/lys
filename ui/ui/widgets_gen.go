@@ -1960,6 +1960,12 @@ func (b *ChipBoxBuilder) OnMoved(fn func(src *widget.ChipBox, from int, to int))
 	return b
 }
 
+// Accepts sets the widget's Accepts field.
+func (b *ChipBoxBuilder) Accepts(fn func(c *widget.Chip) bool) *ChipBoxBuilder {
+	b.do(func(_ *Scope, w *widget.ChipBox) { w.Accepts = fn })
+	return b
+}
+
 // ChoiceChipBuilder builds a widget.ChoiceChip.
 type ChoiceChipBuilder struct {
 	base[*widget.ChoiceChip, *ChoiceChipBuilder]
