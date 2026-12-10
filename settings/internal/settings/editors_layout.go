@@ -250,6 +250,8 @@ func (c *layoutEditor) fillHeader(i int) {
 	extends.SetAccessibleName(t.Get("settings-layout-extends-label"))
 	show := widget.NewSwitch(l.Show)
 	show.AddClass("layout-show-toggle")
+	show.SetAccessibleName(t.Get("settings-layout-show-label"))
+	show.SetTooltip(t.Get("settings-layout-show-label"))
 	show.OnChanged = func(on bool) {
 		if c.layouts[i].Show != on {
 			c.layouts[i].Show = on

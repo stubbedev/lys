@@ -21,6 +21,7 @@ settings-layout-add-module = Aggiungi modulo
 settings-layout-add-group = Aggiungi gruppo
 settings-layout-monitor-label = Schermo
 settings-layout-extends-label = Parti da
+settings-layout-show-label = Mostra barra
 settings-layout-extends-none = Niente
 settings-layout-monitor-away = { $name } (non collegato)
 settings-layout-extends-missing = { $name } (nessun layout con questo nome)

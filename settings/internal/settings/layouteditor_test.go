@@ -72,3 +72,19 @@ func TestTheBarLayoutsGroupsAreHeadedCards(t *testing.T) {
 		t.Errorf("the status group's corner is %v, its side %v: it is rounded like a pill", corner, side)
 	}
 }
+
+// The layout's Show switch stood between Start from and the remove
+// button with nothing saying what it showed, to a screen reader or under
+// the pointer. It is named, and its tooltip reads its name.
+func TestTheBarLayoutsShowSwitchIsNamed(t *testing.T) {
+	win := laidOutPage(t, "", "bar", sweepW)
+	c := treetest.First[*layoutEditor](t, win.page)
+	want := locale.T().Get("settings-layout-show-label")
+	switches := treetest.All[*widget.Switch](c.header)
+	if len(switches) != 1 {
+		t.Fatalf("the layout header holds %d switches", len(switches))
+	}
+	if show := switches[0]; show.AccessibleName() != want || show.TooltipText() != want {
+		t.Errorf("the Show switch is named %q, its tooltip %q; want %q", show.AccessibleName(), show.TooltipText(), want)
+	}
+}

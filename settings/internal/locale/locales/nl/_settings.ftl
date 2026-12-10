@@ -18,6 +18,7 @@ settings-layout-add-module = Module toevoegen
 settings-layout-add-group = Groep toevoegen
 settings-layout-monitor-label = Beeldscherm
 settings-layout-extends-label = Uitgaan van
+settings-layout-show-label = Balk tonen
 settings-layout-extends-none = Niets
 settings-layout-monitor-away = { $name } (niet aangesloten)
 settings-layout-extends-missing = { $name } (bestaat niet)

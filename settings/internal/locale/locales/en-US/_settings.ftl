@@ -21,6 +21,7 @@ settings-layout-add-module = Add module
 settings-layout-add-group = Add group
 settings-layout-monitor-label = Display
 settings-layout-extends-label = Start from
+settings-layout-show-label = Show bar
 settings-layout-extends-none = Nothing
 settings-layout-monitor-away = { $name } (not connected)
 settings-layout-extends-missing = { $name } (no such layout)
