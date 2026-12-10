@@ -167,3 +167,31 @@ func placeholderWidth(s *widget.SpinButton) int {
 	s.SetWidthChars(n, n)
 	return s.Measure(widget.Row, widget.Unknown).Nat
 }
+
+// Window Layout's Outer gap spin was 158px beside the page's 122px
+// spins: the spins inside the gap editor joined none of the page's
+// widths. Every spin of the page, the gap editor's for all sides and
+// per side among them, is one width.
+func TestTheGapEditorsSpinsTakeThePagesWidth(t *testing.T) {
+	win := laidOutPage(t, "", "wm-windows", sweepW)
+	for _, f := range win.page.advanced {
+		f.setOpen(true)
+	}
+	gaps := treetest.All[*sidesEditor](win.page)
+	if len(gaps) != 1 {
+		t.Fatalf("the page shows %d gap editors", len(gaps))
+	}
+	for _, split := range []bool{false, true} {
+		gaps[0].show(!split)
+		layOut(win, sweepW)
+		widths := map[int][]string{}
+		for _, s := range pageSpins(win.page) {
+			if shown(s) {
+				widths[s.Bounds().W] = append(widths[s.Bounds().W], s.AccessibleName())
+			}
+		}
+		if len(widths) != 1 {
+			t.Errorf("sides split %v: the page's spins are %v wide, want one width", split, widths)
+		}
+	}
+}

@@ -45,6 +45,7 @@ func newSidesEditor(k *kit, s slot, one bool) *sidesEditor {
 		sb.SetTooltip(name)
 		sb.SetAccessibleName(name)
 		sb.OnCleared = s.unset
+		k.joinSpin(sb)
 		return sb
 	}
 	for i := range c.spins {
