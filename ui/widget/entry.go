@@ -1535,6 +1535,19 @@ func (e *Entry) InsertRune(r rune) {
 	e.hist.recordTyping(e.since(before), r)
 }
 
+// ConsumeEscape implements EscapeConsumer: Esc closes the open
+// completion list, else runs OnEscape, and a disabled entry takes none.
+func (e *Entry) ConsumeEscape() bool {
+	if !IsEnabled(e) {
+		return false
+	}
+	if e.completionOpen() {
+		e.closeCompletion()
+		return true
+	}
+	return e.OnEscape != nil && e.OnEscape()
+}
+
 // KeyAction implements KeyActionHandler for editing keys. Shift-extended
 // motion grows the selection from its anchor; ctrl turns arrows and
 // backspace/delete word-wise, alt+backspace aliasing ctrl+backspace.
@@ -1559,10 +1572,8 @@ func (e *Entry) KeyAction(a KeyAction, mods Mods) {
 	if e.completionKeys(a, mods) {
 		return
 	}
-	if a == KeyDismiss && !e.completionOpen() && e.OnEscape != nil {
-		if e.OnEscape() {
-			return
-		}
+	if a == KeyDismiss && e.ConsumeEscape() {
+		return
 	}
 	shift := mods&ModShift != 0
 	ctrl := mods&ModCtrl != 0

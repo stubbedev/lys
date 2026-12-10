@@ -1192,7 +1192,9 @@ func (a *Application) keyboardFocus() *wl.Surface {
 }
 
 // deliverPopoverKey routes one press inside a popover. Esc dismisses
-// whatever has focus (GTK's popover rule). With a focused widget — an
+// unless the focused widget takes it first (an EscapeConsumer: a search
+// field clearing its query, an entry closing its completion list). With
+// a focused widget — an
 // Entry the user clicked — the press takes the windows' full key path
 // (editing, clipboard, focus traversal, text); without one, the
 // actions and raw keys go to the popover root, which forwards them to
@@ -1203,6 +1205,9 @@ func (a *Application) deliverPopoverKey(tr keyTranslator, op *openPopover, keyco
 	act, isAction := widget.KeyActionForSym(sym)
 	debug.Log("input", "popover key code=%d sym=%v action=%v focused=%T", keycode, sym, isAction, op.router.Focused())
 	if isAction && act == widget.KeyDismiss {
+		if c, ok := op.router.Focused().(widget.EscapeConsumer); ok && c.ConsumeEscape() {
+			return
+		}
 		op.keyRoot.onDismiss()
 		return
 	}

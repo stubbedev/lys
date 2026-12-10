@@ -515,6 +515,13 @@ type KeyActionHandler interface {
 	KeyAction(a KeyAction, mods Mods)
 }
 
+// EscapeConsumer is a focused widget that may take Esc for itself
+// before the surface holding it closes on Esc (a popover): a search
+// field clearing its query. ConsumeEscape reports whether it did.
+type EscapeConsumer interface {
+	ConsumeEscape() bool
+}
+
 // RawKeyHandler sees the key presses the action translation does not
 // cover — letters and other keysyms that carry no KeyAction — while
 // its tree holds the keyboard (a popup menu under a grab, say).

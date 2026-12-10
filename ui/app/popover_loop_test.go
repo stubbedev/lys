@@ -200,6 +200,34 @@ func TestPopoverKeysReachAFocusedEntry(t *testing.T) {
 	}
 }
 
+// A focused search field in a popover takes Esc while it holds a query,
+// clearing it; Esc on the empty field dismisses as before.
+func TestPopoverEscClearsAFocusedSearchFirst(t *testing.T) {
+	face, err := render.LoadFont(goregular.TTF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	search := widget.NewSearchEntry(face, 13, "")
+	op, _, _, _ := newLoopPopover(search)
+	dismissed := 0
+	op.keyRoot.onDismiss = func() { dismissed++ }
+	op.keyRoot.Arrange(render.Rect{W: 200, H: 30})
+	if err := op.router.SetFocus(search); err != nil {
+		t.Fatal(err)
+	}
+	search.SetText("feat")
+	tr := &fakeTranslator{syms: map[uint32]xkb.Keysym{1: xkb.KeyEscape}}
+	a := &Application{accels: newAccelTable()}
+	a.deliverPopoverKey(tr, op, 1, 0)
+	if search.Text() != "" || dismissed != 0 {
+		t.Fatalf("Esc on a query: text %q, dismissed %d, want it cleared and the popover open", search.Text(), dismissed)
+	}
+	a.deliverPopoverKey(tr, op, 1, 0)
+	if dismissed != 1 {
+		t.Errorf("Esc on the empty search: dismissed %d, want 1", dismissed)
+	}
+}
+
 func TestKeyPopoverIsTheNewestLiveOne(t *testing.T) {
 	older, oldSurf, _, _ := newLoopPopover(widget.NewSpacer(1, 1))
 	newer, newSurf, _, _ := newLoopPopover(widget.NewSpacer(1, 1))
