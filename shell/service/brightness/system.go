@@ -19,6 +19,15 @@ import (
 // DRM has settled and the monitor's I²C bus answers the probe.
 const hotplugSettle = 500 * time.Millisecond
 
+// ddcRewriteInterval and ddcRewriteWindow pace the writes of a DDC
+// level the monitor did not apply: a monitor waking from standby
+// acknowledges and drops writes, or leaves the bus while its link
+// trains, for seconds after its output powers on.
+const (
+	ddcRewriteInterval = 500 * time.Millisecond
+	ddcRewriteWindow   = 20 * time.Second
+)
+
 // subsystems are the devices whose events re-scan DDC.
 var subsystems = []string{"drm"}
 
@@ -46,6 +55,9 @@ type System struct {
 	stop   chan struct{}
 	done   sync.WaitGroup
 	settle time.Duration
+
+	rewriteInterval time.Duration
+	rewriteWindow   time.Duration
 }
 
 // NewSystem starts the source on the backlights of class. external
@@ -62,6 +74,9 @@ func NewSystem(class backlight.Class, bus *dbus.Conn, external bool) *System {
 		requested: map[string]uint32{},
 		stop:      make(chan struct{}),
 		settle:    hotplugSettle,
+
+		rewriteInterval: ddcRewriteInterval,
+		rewriteWindow:   ddcRewriteWindow,
 	}
 	s.start()
 	s.SetExternal(external)
@@ -252,11 +267,41 @@ func (s *System) queueDDC(m *ddcManager, name string, value uint32) {
 				return
 			}
 			s.mu.Unlock()
-			if err := m.setRaw(name, target); err != nil {
-				log.Printf("%v", err)
-			}
+			s.writeDDC(m, name, target)
 		}
 	})
+}
+
+// writeDDC writes target until the monitor confirms it, a newer target
+// replaces it, the monitors stop being driven, or the rewrite window
+// passes, when the last failure is logged.
+func (s *System) writeDDC(m *ddcManager, name string, target uint32) {
+	giveUp := time.Now().Add(s.rewriteWindow)
+	for {
+		err := m.setRaw(name, target)
+		if err == nil || s.superseded(m, name) {
+			return
+		}
+		if !time.Now().Before(giveUp) {
+			log.Printf("%v; gave up after %s", err, s.rewriteWindow)
+			return
+		}
+		select {
+		case <-time.After(s.rewriteInterval):
+		case <-s.stop:
+			return
+		}
+	}
+}
+
+func (s *System) superseded(m *ddcManager, name string) bool {
+	if s.ddc.Load() != m {
+		return true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, newer := s.pending[name]
+	return newer
 }
 
 // Subscribe registers for change ticks until ctx ends, stop or Close.

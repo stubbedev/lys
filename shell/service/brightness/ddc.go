@@ -217,6 +217,29 @@ func (h *ddcHandle) setVCP(code byte, value uint16) (err error) {
 	return err
 }
 
+// errDDCUnconfirmed is a Set VCP Feature the display did not apply.
+// Set has no reply, so only reading the feature back tells a display
+// that is asleep or still waking, and drops the write, from one that
+// took it.
+var errDDCUnconfirmed = errors.New("the monitor did not apply the DDC/CI write")
+
+// setConfirmed writes one feature and reads it back, each with retries.
+// The level it returns is what the display reads back, valid when err
+// is nil or errDDCUnconfirmed.
+func (h *ddcHandle) setConfirmed(code byte, value uint16) (uint16, error) {
+	if err := withRetry(h.sleep, func() error { return h.setVCP(code, value) }); err != nil {
+		return 0, err
+	}
+	var read vcpValue
+	if err := withRetry(h.sleep, func() (err error) { read, err = h.getVCP(code); return err }); err != nil {
+		return 0, fmt.Errorf("read the written level back: %w", err)
+	}
+	if read.current != value {
+		return read.current, fmt.Errorf("%w: wrote %d, reads back %d", errDDCUnconfirmed, value, read.current)
+	}
+	return read.current, nil
+}
+
 // withRetry runs a transaction up to ddcAttempts times, pausing
 // between tries, and returns the last error on exhaustion.
 func withRetry(sleep func(time.Duration), transaction func() error) error {
@@ -404,8 +427,9 @@ func (m *ddcManager) devices() []Device {
 // managed monitor.
 var ErrDDCUnavailable = errors.New("brightness: DDC monitor unavailable")
 
-// setRaw writes a raw luminance, clamped to the monitor's maximum,
-// with retries, and caches the level on success. Blocking.
+// setRaw writes a raw luminance, clamped to the monitor's maximum, and
+// confirms it by reading it back, with retries; the level read back is
+// cached. Blocking.
 func (m *ddcManager) setRaw(name string, value uint32) error {
 	d, ok := m.display(name)
 	if !ok {
@@ -413,18 +437,23 @@ func (m *ddcManager) setRaw(name string, value uint32) error {
 	}
 	level := intconv.Clamp[uint16](min(value, d.max))
 	d.io.Lock()
-	var err error
+	var (
+		read uint16
+		err  error
+	)
 	if d.closed {
 		err = ErrDDCUnavailable
 	} else {
-		err = withRetry(d.handle.sleep, func() error { return d.handle.setVCP(vcpLuminance, level) })
+		read, err = d.handle.setConfirmed(vcpLuminance, level)
 	}
 	d.io.Unlock()
-	if err != nil {
-		return fmt.Errorf("brightness: DDC write to %s: %w", name, err)
+	if err == nil || errors.Is(err, errDDCUnconfirmed) {
+		m.mu.Lock()
+		d.current = uint32(read)
+		m.mu.Unlock()
 	}
-	m.mu.Lock()
-	d.current = uint32(level)
-	m.mu.Unlock()
+	if err != nil {
+		return fmt.Errorf("brightness: DDC write of %d to %s: %w", level, name, err)
+	}
 	return nil
 }

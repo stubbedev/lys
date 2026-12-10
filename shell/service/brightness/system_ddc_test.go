@@ -3,6 +3,7 @@ package brightness
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/service/backlight/backlighttest"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -71,6 +72,7 @@ func TestFailedDDCWriteFallsBackToTheMonitorsLevel(t *testing.T) {
 	monitor := &fakeMonitor{current: 40, max: 100, failWrites: 1 << 20}
 	fake.plug(t, 2, monitor)
 	sys := newTestSystem(t, class, true)
+	sys.rewriteWindow = 0
 	waittest.Until(t, func() bool { return len(ddcNames(t, sys)) == 1 }, "the initial DDC scan")
 	if err := sys.Set(context.Background(), "ddci2c-2", 90); err != nil {
 		t.Fatal(err)
@@ -81,5 +83,93 @@ func TestFailedDDCWriteFallsBackToTheMonitorsLevel(t *testing.T) {
 	}, "the failed write to settle")
 	if d, _ := ddcLevel(t, sys, "ddci2c-2"); d.Connector != "" {
 		t.Errorf("an unwired bus lights %q", d.Connector)
+	}
+}
+
+func writerSettled(sys *System, name string) bool {
+	sys.mu.Lock()
+	defer sys.mu.Unlock()
+	_, running := sys.requested[name]
+	return !running
+}
+
+func TestADDCLevelAWakingMonitorDropsIsWrittenAgainUntilItApplies(t *testing.T) {
+	class := backlighttest.Fake(t, nil)
+	fake := newFakeI2C(t)
+	monitor := &fakeMonitor{current: 24, max: 100}
+	fake.plug(t, 2, monitor)
+	sys := newTestSystem(t, class, true)
+	waittest.Until(t, func() bool { return len(ddcNames(t, sys)) == 1 }, "the initial DDC scan")
+	monitor.mu.Lock()
+	monitor.asleep = true
+	monitor.mu.Unlock()
+
+	if err := sys.Set(context.Background(), "ddci2c-2", 80); err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool { return len(monitor.written()) >= 3 }, "the dropped write to be written again")
+	if writerSettled(sys, "ddci2c-2") {
+		t.Fatal("the writer settled on a level the monitor never applied")
+	}
+	monitor.wake()
+	waittest.Until(t, func() bool { return writerSettled(sys, "ddci2c-2") }, "the writer to settle")
+	if got := monitor.level(); got != 80 {
+		t.Errorf("monitor level = %d, want the restored 80", got)
+	}
+	if d, _ := ddcLevel(t, sys, "ddci2c-2"); d.Brightness != 80 {
+		t.Errorf("reported level = %d, want 80", d.Brightness)
+	}
+}
+
+func TestADDCLevelTheMonitorNeverAppliesIsGivenUpOnAtItsReadLevel(t *testing.T) {
+	class := backlighttest.Fake(t, nil)
+	fake := newFakeI2C(t)
+	monitor := &fakeMonitor{current: 24, max: 100, asleep: true}
+	fake.plug(t, 2, monitor)
+	sys := newTestSystem(t, class, true)
+	sys.rewriteWindow = 20 * time.Millisecond
+	waittest.Until(t, func() bool { return len(ddcNames(t, sys)) == 1 }, "the initial DDC scan")
+
+	if err := sys.Set(context.Background(), "ddci2c-2", 80); err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool { return writerSettled(sys, "ddci2c-2") }, "the writer to give up")
+	if d, _ := ddcLevel(t, sys, "ddci2c-2"); d.Brightness != 24 {
+		t.Errorf("reported level = %d, want the 24 the monitor reads", d.Brightness)
+	}
+	writes := len(monitor.written())
+	time.Sleep(quietWindow)
+	if more := len(monitor.written()) - writes; more != 0 {
+		t.Errorf("%d writes after the writer gave up", more)
+	}
+}
+
+func TestANewerDDCLevelReplacesOneStillBeingWrittenAgain(t *testing.T) {
+	class := backlighttest.Fake(t, nil)
+	fake := newFakeI2C(t)
+	monitor := &fakeMonitor{current: 24, max: 100, asleep: true}
+	fake.plug(t, 2, monitor)
+	sys := newTestSystem(t, class, true)
+	waittest.Until(t, func() bool { return len(ddcNames(t, sys)) == 1 }, "the initial DDC scan")
+
+	if err := sys.Set(context.Background(), "ddci2c-2", 80); err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool { return len(monitor.written()) >= 2 }, "the dropped write to be written again")
+	if err := sys.Set(context.Background(), "ddci2c-2", 50); err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool { w := monitor.written(); return w[len(w)-1] == 50 }, "the newer level")
+	since := len(monitor.written())
+	waittest.Until(t, func() bool { return len(monitor.written()) >= since+3 }, "the newer level to be written again")
+	for _, v := range monitor.written()[since:] {
+		if v != 50 {
+			t.Fatalf("writes after the newer level = %v, want only 50", monitor.written()[since:])
+		}
+	}
+	monitor.wake()
+	waittest.Until(t, func() bool { return writerSettled(sys, "ddci2c-2") }, "the writer to settle")
+	if got := monitor.level(); got != 50 {
+		t.Errorf("monitor level = %d, want the newer 50", got)
 	}
 }

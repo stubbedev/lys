@@ -29,6 +29,7 @@ func newTestSystemWithEvents(t *testing.T, class backlight.Class, external bool)
 	t.Cleanup(func() { listenUevents = orig })
 	sys := NewSystem(class, nil, external)
 	sys.settle = 0
+	sys.rewriteInterval = time.Millisecond
 	t.Cleanup(func() { _ = sys.Close() })
 	return sys, udev
 }

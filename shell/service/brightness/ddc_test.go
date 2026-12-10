@@ -23,6 +23,9 @@ type fakeMonitor struct {
 	writes  []uint16
 	closes  int // how many opened connections were closed
 	hold    chan struct{}
+	// asleep acknowledges Set VCP writes and drops them, as a monitor
+	// waking from standby does.
+	asleep bool
 }
 
 var errNAK = errors.New("i2c: NAK")
@@ -55,8 +58,10 @@ func (m *fakeMonitor) Write(p []byte) (int, error) {
 			return 0, errNAK
 		}
 		value := uint16(payload[2])<<8 | uint16(payload[3])
-		m.current = value
 		m.writes = append(m.writes, value)
+		if !m.asleep {
+			m.current = value
+		}
 	}
 	return len(p), nil
 }
@@ -77,6 +82,18 @@ func (m *fakeMonitor) Close() error {
 	defer m.mu.Unlock()
 	m.closes++
 	return nil
+}
+
+func (m *fakeMonitor) level() uint16 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.current
+}
+
+func (m *fakeMonitor) wake() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.asleep = false
 }
 
 func (m *fakeMonitor) written() []uint16 {
@@ -358,6 +375,27 @@ func TestSetRawClampsAndRetries(t *testing.T) {
 	}
 	if d := m.devices()[0]; d.Brightness != 80 {
 		t.Errorf("a failed write changed the cached level to %d", d.Brightness)
+	}
+}
+
+func TestSetRawFailsAWriteTheMonitorDropsAndCachesWhatItReads(t *testing.T) {
+	fake := newFakeI2C(t)
+	monitor := &fakeMonitor{current: 30, max: 100, asleep: true}
+	fake.plug(t, 1, monitor)
+	m := newDDCManager()
+	m.refresh()
+	if err := m.setRaw("ddci2c-1", 90); !errors.Is(err, errDDCUnconfirmed) {
+		t.Fatalf("a dropped write = %v, want errDDCUnconfirmed", err)
+	}
+	if d := m.devices()[0]; d.Brightness != 30 {
+		t.Errorf("cached level after a dropped write = %d, want the 30 the monitor reads", d.Brightness)
+	}
+	monitor.wake()
+	if err := m.setRaw("ddci2c-1", 90); err != nil {
+		t.Fatalf("a write the monitor applies: %v", err)
+	}
+	if d := m.devices()[0]; d.Brightness != 90 {
+		t.Errorf("cached level after an applied write = %d, want 90", d.Brightness)
 	}
 }
 
