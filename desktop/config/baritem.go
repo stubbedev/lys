@@ -118,7 +118,7 @@ func (b BarItem) MarshalConfig() any {
 }
 
 const (
-	barItemDoc   = "One entry in a bar layout section (`left`, `center`, or `right`).\n\nThree shapes are accepted, all interchangeable in the same list:\n\n- A plain module name: `clock`\n- A module with a CSS class for per-instance styling: `{module: clock, class: primary}`\n- A named group that wraps several modules in a shared container, addressable by CSS ID\n\nThe status modules — `brightness`, `battery`, `audio`, `microphone`, `bluetooth`, `network` and `notifications` — that a section puts next to each other form one status group by default, sharing its box, its background and the module spacing between its members, under the CSS ID `status` (`status-2` when the layout already names a group `status`). The layout still writes them as the separate module names it holds; a status module set apart from the others keeps its own spacing.\n\n## Examples\n\n```yaml\nbar:\n  layout:\n    - monitor: \"*\"\n\n      # Plain module\n      left: [dashboard]\n\n      # Mix of plain and classed modules on the same side\n      center:\n        - clock\n        - {module: clock, class: secondary}\n\n      # Named group (renders inside a GTK container with CSS ID `#status`)\n      right:\n        - {name: status, modules: [battery, network, audio]}\n\n    # Status modules side by side form one status group by default\n    # (the CSS ID `status`, or `status-2` when the name is taken)\n    - monitor: DP-2\n      right: [brightness, battery, audio]\n\n    # Groups can hold classed modules too\n    - monitor: DP-3\n      left:\n        - name: clocks\n          modules:\n            - {module: clock, class: local}\n            - {module: world-clock, class: remote}\n```"
+	barItemDoc   = "One entry in a bar layout section (`left`, `center`, or `right`).\n\nThree shapes are accepted, all interchangeable in the same list:\n\n- A plain module name: `clock`\n- A module with a CSS class for per-instance styling: `{module: clock, class: primary}`\n- A named group that wraps several modules in a shared container, addressable by CSS ID\n\nOnly a group shares one box, one background and the module spacing between its members; every module a section lists on its own keeps its own box, spaced from its neighbours by the group spacing, whatever kind it is. The default layout holds the status modules — `brightness`, `battery`, `audio`, `microphone`, `bluetooth`, `network` and `notifications` — in a group named `status`.\n\n## Examples\n\n```yaml\nbar:\n  layout:\n    - monitor: \"*\"\n\n      # Plain module\n      left: [dashboard]\n\n      # Mix of plain and classed modules on the same side\n      center:\n        - clock\n        - {module: clock, class: secondary}\n\n      # Named group (renders inside a GTK container with CSS ID `#status`)\n      right:\n        - {name: status, modules: [battery, network, audio]}\n\n    # Modules listed on their own keep their own boxes, status modules too\n    - monitor: DP-2\n      right: [brightness, battery, audio]\n\n    # Groups can hold classed modules too\n    - monitor: DP-3\n      left:\n        - name: clocks\n          modules:\n            - {module: clock, class: local}\n            - {module: world-clock, class: remote}\n```"
 	moduleRefDoc = "Reference to a module, optionally with a custom CSS class.\n\n## Examples\n\n```yaml\n# Plain module (just the name)\nleft: [clock]\n\n# Module with custom CSS class\nleft:\n  - {module: clock, class: primary-clock}\n```"
 )
 
@@ -226,10 +226,7 @@ var BuiltinModules = []BarModule{
 }
 
 // StatusModules are the modules the bar shows as status icons: one
-// icon, its value on hover, its dropdown on click. Next to each other
-// in one layout section they form one status group; a status module
-// set apart from them (alone, beside another module, in a group of its
-// own) keeps its own spacing.
+// icon, its value on hover, its dropdown on click.
 var StatusModules = []BarModule{
 	ModuleBrightness, ModuleBattery, ModuleAudio, ModuleMicrophone,
 	ModuleBluetooth, ModuleNetwork, ModuleNotifications,
@@ -237,6 +234,10 @@ var StatusModules = []BarModule{
 
 // IsStatus reports whether the bar shows the module as a status icon.
 func (m BarModule) IsStatus() bool { return slices.Contains(StatusModules, m) }
+
+// StatusGroupName is the name of the group of status modules the default
+// layout holds and the layout editor gathers.
+const StatusGroupName = "status"
 
 // renamedModules maps a module's former layout name to its current one;
 // a layout naming the old one still loads, with a warning.

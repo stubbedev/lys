@@ -18,3 +18,9 @@ chip.layout-group {
   border-radius: var(--rounding-element);
   background-color: var(--bg-surface);
 }
+
+.layout-group-members {
+  min-height: calc(2rem * var(--global-scale));
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--rounding-element);
+}

@@ -226,3 +226,116 @@ func TestChipDismissWithoutANameOrActionPanics(t *testing.T) {
 		})
 	}
 }
+
+// nestedChipBox is a box holding a group chip whose content is a box of
+// the members' chips, beside a loose chip.
+func nestedChipBox(t *testing.T) (outer, inner *ChipBox, group *Chip) {
+	t.Helper()
+	outer = newChipBox(t, "loose")
+	inner = newChipBox(t, "a", "b")
+	group = NewChip(goldenFace(t), "group")
+	group.SetLeading(NewSpacer(12, 12))
+	group.SetContent(inner)
+	outer.Append(group)
+	arrangeTree(t, outer, 600, 200)
+	return outer, inner, group
+}
+
+// A press on a chip in a box nested in a chip is that chip's own, so it
+// drags rather than its group; a press on the nested box's own area is
+// the box's, where a drop lands among the members.
+func TestAChipNestedInAChipIsItsOwnDragHandle(t *testing.T) {
+	outer, inner, group := nestedChipBox(t)
+	a := inner.ChipAt(0).Bounds()
+	if hit := outer.HitTest(Point{X: a.X + a.W/2, Y: a.Y + a.H/2}); hit != Widget(inner.ChipAt(0)) {
+		t.Errorf("a press on a member went to %T, want the member", hit)
+	}
+	in := inner.Bounds()
+	if hit := outer.HitTest(Point{X: in.X + in.W - 1, Y: in.Y + in.H - 1}); hit == Widget(group) || !inSubtree(hit, inner) {
+		t.Errorf("a press on the members' box went to %T, want the box", hit)
+	}
+	lead := group.leading.(Boundser).Bounds()
+	if hit := outer.HitTest(Point{X: lead.X + lead.W/2, Y: lead.Y + lead.H/2}); hit != Widget(group) {
+		t.Errorf("a press on the group outside its members went to %T, want the group", hit)
+	}
+}
+
+// A member dragged out of its group lands in the outer box, and a chip
+// dragged in joins the members; each box reports its move.
+func TestChipsMoveInAndOutOfANestedBox(t *testing.T) {
+	outer, inner, _ := nestedChipBox(t)
+	var heard []string
+	outer.OnMoved = func(src *ChipBox, from, to int) {
+		heard = append(heard, "outer")
+		if src != inner || from != 1 || to != 0 {
+			t.Errorf("out: moved from %d of %p to %d, want 1 of the members to 0", from, src, to)
+		}
+	}
+	inner.OnMoved = func(src *ChipBox, from, to int) {
+		heard = append(heard, "inner")
+		if src != outer || from != 0 || to != 0 {
+			t.Errorf("in: moved from %d of %p to %d, want 0 of the outer box to 0", from, src, to)
+		}
+	}
+	dragChip(t, inner.ChipAt(1), outer, leftOf(outer.ChipAt(0)))
+	if got := chipTexts(outer); len(got) != 3 || got[0] != "b" || len(chipTexts(inner)) != 1 {
+		t.Fatalf("after the drag out the outer box holds %v, the members %v", got, chipTexts(inner))
+	}
+	arrangeTree(t, outer, 600, 200)
+	dragChip(t, outer.ChipAt(0), inner, leftOf(inner.ChipAt(0)))
+	if got := chipTexts(inner); len(got) != 2 || got[0] != "b" || len(chipTexts(outer)) != 2 {
+		t.Errorf("after the drag in the members are %v, the outer box %v", got, chipTexts(outer))
+	}
+	if len(heard) != 2 || heard[0] != "outer" || heard[1] != "inner" {
+		t.Errorf("the boxes heard %v", heard)
+	}
+}
+
+// A chip never lands in a box inside itself, and a box whose Accepts
+// refuses a chip neither takes its hover nor its drop.
+func TestAChipBoxRefusesWhatItCannotHold(t *testing.T) {
+	outer, inner, group := nestedChipBox(t)
+	moved := 0
+	inner.OnMoved = func(*ChipBox, int, int) { moved++ }
+	dc := group.DragContent()
+	data, err := dc.Bytes(chipMime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := leftOf(inner.ChipAt(0))
+	if inner.DragEnter(dc.Mimes, p) != "" {
+		t.Error("the members' box took its own group")
+	}
+	inner.Drop(chipMime, data, p)
+	dc.OnDone(0)
+	if moved != 0 || outer.IndexOf(group) != 1 {
+		t.Errorf("the group dropped into itself moved %d times, at %d of the outer box", moved, outer.IndexOf(group))
+	}
+
+	inner.Accepts = func(c *Chip) bool { return c.Text() != "loose" }
+	dc = outer.ChipAt(0).DragContent()
+	if data, err = dc.Bytes(chipMime); err != nil {
+		t.Fatal(err)
+	}
+	if inner.DragEnter(dc.Mimes, p) != "" {
+		t.Error("the members' box took a chip its Accepts refuses")
+	}
+	inner.Drop(chipMime, data, p)
+	dc.OnDone(0)
+	if moved != 0 || len(chipTexts(inner)) != 2 || chipTexts(outer)[0] != "loose" {
+		t.Errorf("a refused chip moved: members %v, outer %v", chipTexts(inner), chipTexts(outer))
+	}
+	inner.Accepts = func(c *Chip) bool { return c.Text() == "loose" }
+	dc = outer.ChipAt(0).DragContent()
+	if inner.DragEnter(dc.Mimes, p) != chipMime {
+		t.Error("the members' box refused a chip its Accepts allows")
+	}
+	inner.DragLeave()
+	dc.OnDone(0)
+}
+
+// leftOf is a point on the left half of c, where a drop lands before it.
+func leftOf(c *Chip) Point {
+	r := c.Bounds()
+	return Point{X: r.X + 1, Y: r.Y + r.H/2}
+}

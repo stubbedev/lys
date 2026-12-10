@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -102,9 +103,14 @@ func TestAudioDefaultsTargetTheSpeakerAndMicrophoneDefaultsTheMicrophone(t *test
 
 func TestTheDefaultLayoutPutsTheMicrophoneRightAfterTheSpeaker(t *testing.T) {
 	right := DefaultBarLayout().Right
-	at := slices.Index(right, BarItem{Module: ModuleAudio})
-	if at < 0 || at+1 >= len(right) || right[at+1] != (BarItem{Module: ModuleMicrophone}) {
-		t.Errorf("the default layout's right section %+v, want microphone right after audio", right)
+	group := slices.IndexFunc(right, func(item BarItem) bool { return item.IsGroup() && item.Group.Name == StatusGroupName })
+	if group < 0 {
+		t.Fatalf("the default layout's right section %+v holds no status group", right)
+	}
+	members := right[group].Group.Modules
+	at := slices.Index(members, BarItem{Module: ModuleAudio})
+	if at < 0 || at+1 >= len(members) || members[at+1] != (BarItem{Module: ModuleMicrophone}) {
+		t.Errorf("the default status group %+v, want microphone right after audio", members)
 	}
 }
 
@@ -180,7 +186,7 @@ func TestRemovedModulesInALayoutNameTheirReplacement(t *testing.T) {
 			if len(diags) != 1 || diags[0].Field("Error") != want {
 				t.Errorf("%s %s: diagnostics %+v from %v, want %q", shape, name, diags, err, want)
 			}
-			if len(cfg.Bar.Layout) != 1 || !slices.Equal(cfg.Bar.Layout[0].Right, DefaultBarLayout().Right) {
+			if len(cfg.Bar.Layout) != 1 || !reflect.DeepEqual(cfg.Bar.Layout[0].Right, DefaultBarLayout().Right) {
 				t.Errorf("%s %s: a refused layout = %+v, want the default", shape, name, cfg.Bar.Layout)
 			}
 		}

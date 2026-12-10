@@ -63,3 +63,45 @@ func TestTheStatusModulesAreTheBarsStatusIcons(t *testing.T) {
 		}
 	}
 }
+
+// The default layout states its status group: the status modules it
+// shows right sit in one group named status, and none of them outside it.
+func TestTheDefaultLayoutNamesItsStatusGroup(t *testing.T) {
+	right := DefaultBarLayout().Right
+	var groups []*BarGroup
+	at := -1
+	for i, item := range right {
+		if item.IsGroup() {
+			groups = append(groups, item.Group)
+			at = i
+			continue
+		}
+		if item.Module.IsStatus() {
+			t.Errorf("the default layout lists %s outside the status group", item.Module)
+		}
+	}
+	if len(groups) != 1 || groups[0].Name != StatusGroupName {
+		t.Fatalf("the default right section holds the groups %+v, want the one status group", groups)
+	}
+	for _, m := range groups[0].Modules {
+		if !m.Module.IsStatus() {
+			t.Errorf("the default status group holds %s, which is no status module", m.Module)
+		}
+	}
+	if DefaultBarLayout().Right[at].Group == groups[0] {
+		t.Error("two default layouts share one status group")
+	}
+}
+
+// Status modules a layout lists side by side load as the separate items
+// it lists: no group forms of them.
+func TestAdjacentStatusModulesLoadAsTheItemsTheLayoutLists(t *testing.T) {
+	cfg, err := LoadFile(writeConfig(t, "bar:\n  layout:\n    - right: [battery, network, audio]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []BarItem{{Module: ModuleBattery}, {Module: ModuleNetwork}, {Module: ModuleAudio}}
+	if got := cfg.Bar.Layout[0].Right; !slices.Equal(got, want) {
+		t.Errorf("right = %+v, want %+v", got, want)
+	}
+}

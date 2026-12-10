@@ -178,7 +178,7 @@ Three shapes are accepted, all interchangeable in the same list:
 - A module with a CSS class for per-instance styling: `{module: clock, class: primary}`
 - A named group that wraps several modules in a shared container, addressable by CSS ID
 
-The status modules — `brightness`, `battery`, `audio`, `microphone`, `bluetooth`, `network` and `notifications` — that a section puts next to each other form one status group by default, sharing its box, its background and the module spacing between its members, under the CSS ID `status` (`status-2` when the layout already names a group `status`). The layout still writes them as the separate module names it holds; a status module set apart from the others keeps its own spacing.
+Only a group shares one box, one background and the module spacing between its members; every module a section lists on its own keeps its own box, spaced from its neighbours by the group spacing, whatever kind it is. The default layout holds the status modules — `brightness`, `battery`, `audio`, `microphone`, `bluetooth`, `network` and `notifications` — in a group named `status`.
 
 ### Examples
 
@@ -199,8 +199,7 @@ bar:
       right:
         - {name: status, modules: [battery, network, audio]}
 
-    # Status modules side by side form one status group by default
-    # (the CSS ID `status`, or `status-2` when the name is taken)
+    # Modules listed on their own keep their own boxes, status modules too
     - monitor: DP-2
       right: [brightness, battery, audio]
 
@@ -248,8 +247,7 @@ bar:
             - {module: clock, class: local}
             - {module: world-clock, class: remote}
 
-    # Status modules side by side form one status group by default, under
-    # the CSS ID `status`, or `status-2` when the name is taken
+    # Modules listed on their own keep their own boxes, status modules too
     - monitor: DP-4
       right: [brightness, battery, audio]
 
@@ -267,7 +265,7 @@ bar:
       show: false
 ```
 
-The status modules that a section puts next to each other form one status group by default, with the module spacing between its members. The layout still writes them as the separate module names it holds, a group the layout names keeps its name and members, and a status module set apart from the others keeps its own spacing.
+Only a group the layout names shares one box and the module spacing between its members; every module a section lists on its own keeps its own box, spaced from its neighbours by the group spacing.
 
 | Field | Description |
 |---|---|

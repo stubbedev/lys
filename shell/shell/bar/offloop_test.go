@@ -548,7 +548,7 @@ func TestMountingAFullLayoutCompletesWhileEverySourceHolds(t *testing.T) {
 	})
 	box := apptest.Answer(t, "the layout mounted with every source held", mounted)
 	apptest.Until(t, a, "a source is being read off the loop", func() bool { return h.calls.Load() > 0 })
-	if got, want := len(box.Children()), len(barview.StatusGroupItems(items)); got != want {
+	if got, want := len(box.Children()), len(items); got != want {
 		t.Errorf("mounted %d layout boxes, want %d", got, want)
 	}
 }

@@ -24,6 +24,15 @@ func statusGroupBar(t *testing.T, cfg *config.Config, right ...config.BarItem) *
 	return bar
 }
 
+// statusGroup is the layout item of the status group of modules.
+func statusGroup(modules ...config.BarModule) config.BarItem {
+	members := make([]config.BarItem, len(modules))
+	for i, m := range modules {
+		members[i] = config.BarItem{Module: m}
+	}
+	return config.BarItem{Group: &config.BarGroup{Name: config.StatusGroupName, Modules: members}}
+}
+
 // statusGroupBox is the status group box bar holds.
 func statusGroupBox(t *testing.T, bar *widget.Bar) *widget.Box {
 	t.Helper()
@@ -55,7 +64,7 @@ func TestTheStatusGroupIsOneBoxOfBackgroundAndPadding(t *testing.T) {
 	cfg.Bar.ButtonGroupPadding = config.Px(padding)
 	cfg.Bar.ModuleSpacing, cfg.Bar.GroupSpacing = config.Px(spacing), config.Px(10)
 	cfg.Bar.ButtonGroupBackground, cfg.Bar.ButtonGroupOpacity = mustToken(config.TokenRed), 100
-	bar := statusGroupBar(t, cfg, config.BarItem{Module: config.ModuleBattery}, config.BarItem{Module: config.ModuleNetwork})
+	bar := statusGroupBar(t, cfg, statusGroup(config.ModuleBattery, config.ModuleNetwork))
 	data, _, _ := paintBarRoot(bar, 1000)
 	box := statusGroupBox(t, bar).Bounds()
 	members := moduleBounds(statusGroupBox(t, bar))
@@ -128,7 +137,7 @@ func TestTheDefaultStatusGroupPaintsNoSlabOnTheGlass(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Bar.ModuleSpacing, cfg.Bar.GroupSpacing = config.Px(spacing), config.Px(10)
 	cfg.Bar.ButtonGroupBackground = mustToken(config.TokenRed)
-	items := []config.BarItem{{Module: config.ModuleBattery}, {Module: config.ModuleNetwork}}
+	items := []config.BarItem{statusGroup(config.ModuleBattery, config.ModuleNetwork)}
 	gapAndBeside := func(cfg *config.Config) (gap, beside render.Color) {
 		bar := statusGroupBar(t, cfg, items...)
 		data, _, _ := paintBarRoot(bar, 1000)

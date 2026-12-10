@@ -289,8 +289,8 @@ func TestABarLayoutsRemovalsAreUndoneInPlace(t *testing.T) {
 		t.Fatalf("the default layout's left zone holds %d items", len(*zone()))
 	}
 	box := func() *widget.ChipBox {
-		for b, at := range c.zones {
-			if at == (zoneRef{0, zoneLeft}) {
+		for b, v := range c.zones {
+			if v.at == (zoneRef{0, zoneLeft}) {
 				return b
 			}
 		}
@@ -324,7 +324,7 @@ func TestABarLayoutsRemovalsAreUndoneInPlace(t *testing.T) {
 	c.commit()
 	c.showCard()
 	withGroup := stored()
-	c.removeGroupModule(chip(len(*zone())-1), 0)
+	c.removeItem(c.members[chip(len(*zone())-1)].ChipAt(0))
 	if g := (*zone())[len(*zone())-1].Group; len(g.Modules) != 1 {
 		t.Fatalf("removing the group's module left %v", g.Modules)
 	}

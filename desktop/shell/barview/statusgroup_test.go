@@ -1,7 +1,6 @@
 package barview
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -33,7 +32,7 @@ func statusBar(t *testing.T, cfg *config.Config, alone ...config.BarModule) *wid
 	for i, m := range statusModules {
 		members[i] = config.BarItem{Module: m}
 	}
-	right = append(right, config.BarItem{Group: &config.BarGroup{Name: "status", Modules: members}})
+	right = append(right, config.BarItem{Group: &config.BarGroup{Name: config.StatusGroupName, Modules: members}})
 	layout := config.BarLayout{Monitor: "*", Show: true, Left: []config.BarItem{{Module: config.ModuleClock}}, Right: right}
 	return SampleBar(cfg, treetest.Font(t), layout, compositor.Niri)
 }
@@ -178,55 +177,14 @@ func statusLayout(t *testing.T, cfg *config.Config, right ...config.BarItem) *wi
 	return SampleBar(cfg, treetest.Font(t), layout, compositor.Niri)
 }
 
-// Status modules a section puts next to each other form one status
-// group by default, named for CSS: one box holding them, the module
-// spacing between its members, and the group spacing to its
-// neighbours.
-func TestAdjacentStatusModulesFormOneStatusGroup(t *testing.T) {
-	cfg := config.Defaults()
-	cfg.Bar.GroupSpacing, cfg.Bar.ModuleSpacing = config.Px(17), config.Px(3)
-	bar := statusLayout(t, cfg,
-		config.BarItem{Module: config.ModulePower},
-		config.BarItem{Module: config.ModuleBattery},
-		config.BarItem{Module: config.ModuleNetwork},
-		config.BarItem{Module: config.ModuleNotifications},
-		config.BarItem{Module: config.ModuleClock},
-	)
-	layOut(bar)
-	items := bar.End().Children()
-	if len(items) != 3 {
-		t.Fatalf("the right zone holds %d items, want the power module, the status group and the clock", len(items))
-	}
-	group := group(t, bar)
-	if group.ID() != StatusGroupName {
-		t.Errorf("the group's id is %q, want %q for CSS", group.ID(), StatusGroupName)
-	}
-	if members := len(group.Children()); members != 3 {
-		t.Fatalf("the group holds %d members, want the battery, the network and the notifications", members)
-	}
-	for i, gap := range gaps(memberBounds(t, bar)) {
-		if gap != 3 {
-			t.Errorf("members %d and %d sit %dpx apart, want the 3px module spacing", i, i+1, gap)
-		}
-	}
-	outer := make([]render.Rect, len(items))
-	for i, item := range items {
-		outer[i] = item.(widget.Boundser).Bounds()
-	}
-	for i, gap := range gaps(outer) {
-		if gap != 17 {
-			t.Errorf("items %d and %d sit %dpx apart, want the 17px group spacing", i, i+1, gap)
-		}
-	}
-}
-
-// A status module set apart keeps its own spacing: one beside a module
-// of another kind forms no group, and neither does one alone in its
-// section.
-func TestAStatusModuleSetApartKeepsItsOwnSpacing(t *testing.T) {
+// Status modules a section lists side by side form no group: each sits
+// in its own item box, the group spacing between it and its neighbours,
+// as any module on its own does.
+func TestAdjacentStatusModulesFormNoGroupOfTheirOwn(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Bar.GroupSpacing, cfg.Bar.ModuleSpacing = config.Px(17), config.Px(3)
 	for name, right := range map[string][]config.BarItem{
+		"side by side":          {{Module: config.ModulePower}, {Module: config.ModuleBattery}, {Module: config.ModuleNetwork}, {Module: config.ModuleNotifications}, {Module: config.ModuleClock}},
 		"beside another module": {{Module: config.ModuleBattery}, {Module: config.ModuleClock}, {Module: config.ModuleNetwork}},
 		"alone in its section":  {{Module: config.ModuleBattery}},
 	} {
@@ -235,11 +193,12 @@ func TestAStatusModuleSetApartKeepsItsOwnSpacing(t *testing.T) {
 		if groups := treetest.WithClass(bar, "bar-group"); len(groups) != 0 {
 			t.Errorf("%s: the bar holds %d groups, want none", name, len(groups))
 		}
-		if items := len(bar.End().Children()); items != len(right) {
-			t.Errorf("%s: the right zone holds %d items, want its %d modules on their own", name, items, len(right))
+		items := bar.End().Children()
+		if len(items) != len(right) {
+			t.Errorf("%s: the right zone holds %d items, want its %d modules on their own", name, len(items), len(right))
 		}
-		bounds := make([]render.Rect, len(right))
-		for i, item := range bar.End().Children() {
+		bounds := make([]render.Rect, len(items))
+		for i, item := range items {
 			bounds[i] = item.(widget.Boundser).Bounds()
 		}
 		for i, gap := range gaps(bounds) {
@@ -250,60 +209,26 @@ func TestAStatusModuleSetApartKeepsItsOwnSpacing(t *testing.T) {
 	}
 }
 
-// A group the layout names stays what it is, members and name, and the
-// status group formed beside it takes the next free name.
-func TestANamedGroupKeepsItselfAndTheStatusGroupTakesAnotherName(t *testing.T) {
+// A group the layout names is what the bar shows, its name and its
+// members, and the status modules listed beside it stay on their own.
+func TestANamedGroupIsTheOnlyGroupTheBarShows(t *testing.T) {
 	cfg := config.Defaults()
 	bar := statusLayout(t, cfg,
-		config.BarItem{Group: &config.BarGroup{Name: StatusGroupName, Modules: []config.BarItem{{Module: config.ModuleClock}}}},
+		config.BarItem{Group: &config.BarGroup{Name: config.StatusGroupName, Modules: []config.BarItem{{Module: config.ModuleClock}}}},
 		config.BarItem{Module: config.ModuleBattery},
 		config.BarItem{Module: config.ModuleNetwork},
 	)
 	layOut(bar)
 	groups := treetest.WithClass(bar, "bar-group")
-	if len(groups) != 2 {
-		t.Fatalf("the bar holds %d groups, want the named one and the status group", len(groups))
+	if len(groups) != 1 {
+		t.Fatalf("the bar holds %d groups, want the named one alone", len(groups))
 	}
-	named, formed := groups[0].(*widget.Box), groups[1].(*widget.Box)
-	if named.ID() != StatusGroupName || len(named.Children()) != 1 {
-		t.Errorf("the named group is %q of %d modules, want %q of the clock alone", named.ID(), len(named.Children()), StatusGroupName)
+	if named := groups[0].(*widget.Box); named.ID() != config.StatusGroupName || len(named.Children()) != 1 {
+		t.Errorf("the named group is %q of %d modules, want %q of the clock alone", named.ID(), len(named.Children()), config.StatusGroupName)
 	}
-	if formed.ID() != StatusGroupName+"-2" || len(formed.Children()) != 2 {
-		t.Errorf("the status group beside it is %q of %d modules, want %q of the battery and the network", formed.ID(), len(formed.Children()), StatusGroupName+"-2")
+	if items := len(bar.End().Children()); items != 3 {
+		t.Errorf("the right zone holds %d items, want the group, the battery and the network", items)
 	}
-}
-
-// StatusGroupItems spans each run of adjacent status modules with one
-// group and leaves every other item as the layout wrote it.
-func TestStatusGroupItems(t *testing.T) {
-	battery, network := config.BarItem{Module: config.ModuleBattery}, config.BarItem{Module: config.ModuleNetwork}
-	clock := config.BarItem{Module: config.ModuleClock}
-	classed := config.BarItem{Module: config.ModuleAudio, Class: "mine"}
-	named := config.BarItem{Group: &config.BarGroup{Name: "status", Modules: []config.BarItem{clock}}}
-	for _, tc := range []struct {
-		name string
-		in   []config.BarItem
-		want []config.BarItem
-	}{
-		{"none", []config.BarItem{clock}, []config.BarItem{clock}},
-		{"a run of two", []config.BarItem{battery, network}, []config.BarItem{{Group: &config.BarGroup{Name: StatusGroupName, Modules: []config.BarItem{battery, network}}}}},
-		{"a classed member stays in its run", []config.BarItem{battery, classed}, []config.BarItem{{Group: &config.BarGroup{Name: StatusGroupName, Modules: []config.BarItem{battery, classed}}}}},
-		{"another module splits the run", []config.BarItem{battery, clock, network}, []config.BarItem{battery, clock, network}},
-		{"a named group splits the run", []config.BarItem{battery, named, network}, []config.BarItem{battery, named, network}},
-		{"a borrowed name is skipped", []config.BarItem{named, battery, network}, []config.BarItem{named, {Group: &config.BarGroup{Name: StatusGroupName + "-2", Modules: []config.BarItem{battery, network}}}}},
-	} {
-		if got := StatusGroupItems(tc.in); !slices.EqualFunc(got, tc.want, sameBarItems) {
-			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
-		}
-	}
-}
-
-// sameBarItems reports equal items, groups by name and members.
-func sameBarItems(a, b config.BarItem) bool {
-	if a.IsGroup() != b.IsGroup() || a.Module != b.Module || a.Class != b.Class {
-		return false
-	}
-	return a.Group == nil || a.Group.Name == b.Group.Name && slices.EqualFunc(a.Group.Modules, b.Group.Modules, sameBarItems)
 }
 
 // hoverDriver hosts a status bar in a frame driver and routes the

@@ -125,13 +125,24 @@ func (c *Chip) syncDismissName() {
 }
 
 // HitTest keeps the dismiss button's and the content's controls their
-// presses; anywhere else is the chip's own, its drag handle.
+// presses, and a ChipBox in the content its chips and its drop area;
+// anywhere else is the chip's own, its drag handle.
 func (c *Chip) HitTest(p Point) Widget {
 	hit := c.composite.HitTest(p)
-	if hit == nil || interactiveWithin(hit, c) {
+	if hit == nil || interactiveWithin(hit, c) || chipBoxWithin(hit, c) {
 		return hit
 	}
 	return c
+}
+
+// chipBoxWithin reports whether w sits in a ChipBox below stop.
+func chipBoxWithin(w, stop Widget) bool {
+	for ; w != nil && w != stop; w = parentOf(w) {
+		if _, ok := w.(*ChipBox); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // DragContent implements DragSource: a chip in a ChipBox offers its
@@ -183,6 +194,9 @@ type ChipBox struct {
 	// OnMoved hears a chip moved from index from of box src (the box
 	// itself for a reorder) to index to of this box.
 	OnMoved func(src *ChipBox, from, to int)
+	// Accepts, when set, decides whether a chip may land here: a chip
+	// it refuses is not taken, neither hovering nor dropped.
+	Accepts func(c *Chip) bool
 }
 
 // NewChipBox returns an empty chip box.
@@ -258,9 +272,10 @@ func (b *ChipBox) IndexOf(c *Chip) int {
 	return slices.Index(b.Chips(), c)
 }
 
-// DragEnter implements DragEnterer: this process's chips are taken.
+// DragEnter implements DragEnterer: this process's chips are taken, as
+// takes allows.
 func (b *ChipBox) DragEnter(mimes []string, p Point) string {
-	if !slices.Contains(mimes, chipMime) || chipDrag.chip == nil {
+	if !slices.Contains(mimes, chipMime) || !b.takes(chipDrag.chip) {
 		return ""
 	}
 	b.DragHover(p)
@@ -283,14 +298,21 @@ func (b *ChipBox) DragLeave() {
 	b.Invalidate()
 }
 
+// takes reports whether c, the chip in flight, may land here: never in
+// a box inside c itself, and only where Accepts allows.
+func (b *ChipBox) takes(c *Chip) bool {
+	return c != nil && !inSubtree(b, c) && (b.Accepts == nil || b.Accepts(c))
+}
+
 // Drop implements Dropper: the chip in flight moves to the indicated
-// place. A payload that is not the chip in flight's is ignored, and a
-// chip dropped back where it was neither moves nor reports a move.
+// place. A payload that is not the chip in flight's, or a chip takes
+// refuses, is ignored, and a chip dropped back where it was neither
+// moves nor reports a move.
 func (b *ChipBox) Drop(_ string, data []byte, p Point) {
 	to := b.dropPosition(p)
 	b.DragLeave()
 	c := chipDrag.chip
-	if c == nil || c.box == nil || string(data) != strconv.FormatUint(chipDrag.nonce, 10) {
+	if !b.takes(c) || c.box == nil || string(data) != strconv.FormatUint(chipDrag.nonce, 10) {
 		return
 	}
 	chipDrag.chip = nil
