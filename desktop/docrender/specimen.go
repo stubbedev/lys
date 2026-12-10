@@ -217,7 +217,7 @@ func (p *pageLayout) add(face *render.Typeface, px float64, text string, colour 
 		shaped := face.Shape(line, px)
 		r := specimenRow{face: face, px: px, text: line, colour: colour, ascent: reach(shaped.Ascent(), px), descent: reach(shaped.Descent(), px)}
 		r.baseline = p.y + r.ascent
-		p.y = r.baseline + r.descent + rowGap*px
+		p.y = r.baseline + r.descent + float64(rowGap*px)
 		p.rows = append(p.rows, r)
 	}
 }
