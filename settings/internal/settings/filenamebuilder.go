@@ -9,7 +9,6 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/ui/widget"
-	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
@@ -152,8 +151,7 @@ func newFilenameEditor(k *kit, s, dir slot, custom *labelBuilder) *filenameEdito
 		key string
 		w   widget.Widget
 	}{{"settings-filename-prefix", e.prefix}, {"settings-filename-date", e.date}, {"settings-filename-time", e.clock}, {"settings-filename-counter", e.counter}} {
-		label := grid.labels.Add(k.label(t.Get(part.key), cardFormClasses.label, css.Caption))
-		e.simple.Append(grid.row(label, part.w, true), false)
+		e.simple.Append(grid.row(grid.label(t.Get(part.key), cardFormClasses.label), part.w, true), false)
 	}
 	e.problem = k.errorText("")
 	e.problem.SetVisible(false)
