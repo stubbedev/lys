@@ -61,7 +61,7 @@ func (f *netHiddenForm) show() {
 	f.showError("")
 	f.syncPassword()
 	f.SetVisible(true)
-	f.v.focus(f.name)
+	f.v.takeKeys(f.name)
 }
 
 func (f *netHiddenForm) syncPassword() {

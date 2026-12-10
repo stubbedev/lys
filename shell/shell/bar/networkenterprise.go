@@ -193,7 +193,7 @@ func (f *netEnterpriseForm) show(target eapTarget, errMessage string) {
 	f.browseFailed.SetVisible(false)
 	f.syncMethod()
 	f.SetVisible(true)
-	f.v.focus(f.identity)
+	f.v.takeKeys(f.identity)
 }
 
 func (f *netEnterpriseForm) syncMethod() {

@@ -1,6 +1,7 @@
 package bar
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -180,6 +181,34 @@ func TestPopoverHookFocusesOnAttachAndLogsARefusal(t *testing.T) {
 	hook.focus(entry)
 	if got := buf.String(); !strings.Contains(got, "cannot focus") || !strings.Contains(got, widget.ErrNotInTree.Error()) {
 		t.Errorf("a refused focus logged %q, want its reason", got)
+	}
+}
+
+// A focus asked while the popover it went to is closed waits for the
+// next one, so a form shown while the dropdown is shut still takes the
+// keyboard as it reopens; nil drops a waiting focus.
+func TestPopoverHookKeepsAFocusForTheNextPopover(t *testing.T) {
+	entry := widget.NewBox(widget.Column, 0, 0)
+	var hook popoverHook
+	hook.attachPopover(&fakePopover{refuse: fmt.Errorf("gone: %w", app.ErrClosed)})
+	buf := logtest.Capture(t)
+	hook.focus(entry)
+	if got := buf.String(); got != "" {
+		t.Errorf("a focus kept for the next popover logged %q", got)
+	}
+	next := &fakePopover{}
+	hook.attachPopover(next)
+	if next.focused != entry {
+		t.Errorf("the next popover opened focused on %v, want the kept focus", next.focused)
+	}
+
+	hook.attachPopover(&fakePopover{refuse: app.ErrClosed})
+	hook.focus(entry)
+	hook.focus(nil)
+	last := &fakePopover{focused: entry}
+	hook.attachPopover(last)
+	if last.focused != entry {
+		t.Errorf("a dropped focus still moved the next popover's focus to %v", last.focused)
 	}
 }
 

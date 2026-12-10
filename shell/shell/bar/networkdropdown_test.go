@@ -506,6 +506,74 @@ func TestNetworkSecretForm(t *testing.T) {
 	}
 }
 
+// A form's first box holds the keyboard while the form shows; answered,
+// cancelled or withdrawn, the NM prompt hands it to the form still
+// showing or, with none, back to the focused window. A form left showing
+// takes it again as the dropdown reopens.
+func TestNetworkFormsHoldTheKeyboardWhileTheyShow(t *testing.T) {
+	agent := &fakeAgent{}
+	wifi := &fakeWifiCtl{aps: []network.AccessPoint{netAP("home", 80, network.SecurityWPA2, "/ap/1")}}
+	v, _, pop := newNetTestView(t, network.Snapshot{WifiEnabled: true, HasWifi: true}, netDeps{agent: agent, wifiCtl: wifi})
+	if pop.focused != nil || v.dropdownFocus() != nil {
+		t.Fatalf("with no form the dropdown focuses %T and opens on %T, want nothing", pop.focused, v.dropdownFocus())
+	}
+	ask := func(uuid string) *widget.Entry {
+		agent.setRequest(&secrets.Request{UUID: uuid, Name: "Work VPN", Fields: []secrets.Field{{Key: "password", Secret: true}}})
+		settleNetReads(t, v)
+		return onHeadlessLoop(func() *widget.Entry { return v.secret.entries[0].entry })
+	}
+
+	entry := ask("u1")
+	if pop.focused != entry || v.dropdownFocus() != entry {
+		t.Errorf("the prompt focuses %T and reopens on %T, want its first box", pop.focused, v.dropdownFocus())
+	}
+	doOnLoopOf(v.ctx, func() { v.secret.cancel() })
+	if pop.focused != nil || v.dropdownFocus() != nil {
+		t.Errorf("the cancelled prompt left the focus on %T", pop.focused)
+	}
+
+	ask("u2")
+	agent.setRequest(nil)
+	settleNetReads(t, v)
+	if pop.focused != nil {
+		t.Errorf("the withdrawn prompt left the focus on %T", pop.focused)
+	}
+
+	doOnLoopOf(v.ctx, func() { v.selectNetwork("home") })
+	password := v.password.secret.entry
+	if pop.focused != password {
+		t.Fatalf("the password form focuses %T, want its box", pop.focused)
+	}
+	entry = ask("u3")
+	if pop.focused != entry {
+		t.Errorf("the prompt arriving over the password form focuses %T, want its own box", pop.focused)
+	}
+	doOnLoopOf(v.ctx, func() {
+		entry.SetText("pw")
+		v.secret.submit()
+	})
+	if pop.focused != password {
+		t.Errorf("the answered prompt hands the keyboard to %T, want the password form still showing", pop.focused)
+	}
+	settleNetReads(t, v)
+	if pop.focused != password {
+		t.Errorf("a read with the password form still showing moved the focus to %T", pop.focused)
+	}
+	doOnLoopOf(v.ctx, func() { v.password.cancel() })
+	if pop.focused != nil {
+		t.Errorf("the cancelled password form left the focus on %T", pop.focused)
+	}
+
+	doOnLoopOf(v.ctx, v.vpnAdd)
+	if pop.focused != v.vpnForm.name {
+		t.Errorf("the VPN editor focuses %T, want its name box", pop.focused)
+	}
+	doOnLoopOf(v.ctx, func() { v.vpnForm.cancel() })
+	if pop.focused != nil {
+		t.Errorf("the cancelled VPN editor left the focus on %T", pop.focused)
+	}
+}
+
 // The wifi rows are lys-ui's activatable Items:
 // a click anywhere in the row selects it. A saved row's hover reveals
 // the forget button, which keeps its own click and does not select the

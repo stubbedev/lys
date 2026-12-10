@@ -89,6 +89,9 @@ type networkView struct {
 	signIn       eapTarget
 	pendingSSID  string
 	progress     netProgress
+	// typing is the box of a showing form that holds the keyboard
+	// (takeKeys, settleKeys), nil with none.
+	typing widget.Widget
 
 	netDeps
 
@@ -338,7 +341,58 @@ func (v *networkView) rebuildList() {
 	v.hiddenCard.SetEnabled(v.state != netConnecting)
 	v.noNetworks.SetVisible(wifiAvail && len(v.cache) == 0)
 	v.noAdapter.SetVisible(!wifiAvail)
+	v.settleKeys()
 }
+
+// formInputs are the first boxes of the forms showing, NetworkManager's
+// prompt first: the boxes that take the keyboard.
+func (v *networkView) formInputs() []widget.Widget {
+	var inputs []widget.Widget
+	if v.secret.Visible() && len(v.secret.entries) > 0 {
+		inputs = append(inputs, v.secret.entries[0].entry)
+	}
+	switch {
+	case v.body.Visible() == netPageEdit:
+		inputs = append(inputs, v.vpnForm.name)
+	case v.password.Visible():
+		inputs = append(inputs, v.password.secret.entry)
+	case v.enterprise.Visible():
+		inputs = append(inputs, v.enterprise.identity)
+	case v.hidden.Visible():
+		inputs = append(inputs, v.hidden.name)
+	}
+	return inputs
+}
+
+// takeKeys focuses input, the first box of a form just shown: the
+// dropdown takes the keyboard from the focused window wherever the
+// pointer is, so typing reaches the form at once.
+func (v *networkView) takeKeys(input widget.Widget) {
+	v.typing = input
+	v.focus(input)
+}
+
+// settleKeys follows the forms going: while the form holding the
+// keyboard shows it keeps it; once it goes, the keyboard moves to the
+// box of a form still showing, or back to the focused window with none.
+func (v *networkView) settleKeys() {
+	inputs := v.formInputs()
+	if v.typing != nil && slices.Contains(inputs, v.typing) {
+		return
+	}
+	var next widget.Widget
+	if len(inputs) > 0 {
+		next = inputs[0]
+	}
+	if next == v.typing {
+		return
+	}
+	v.takeKeys(next)
+}
+
+// dropdownFocus implements dropdownFocuser: a form left showing when the
+// dropdown closed takes the keyboard again as it reopens.
+func (v *networkView) dropdownFocus() widget.Widget { return v.typing }
 
 // row is a network on lys-ui's Item: the signal icon as the media,
 // the name over the security, and on a saved network the forget
@@ -901,7 +955,7 @@ func (f *netPasswordForm) show(ap apSnapshot, errMessage string) {
 	f.secret.reset()
 	f.showError(errMessage)
 	f.SetVisible(true)
-	f.v.focus(f.secret.entry)
+	f.v.takeKeys(f.secret.entry)
 }
 
 func (f *netPasswordForm) showError(message string) {
@@ -988,13 +1042,18 @@ func secretFieldLabel(field secrets.Field) string {
 }
 
 // apply mirrors the agent's pending prompt: a new request rebuilds the
-// fields and takes the keyboard; none hides the form.
+// fields and takes the keyboard; none hides the form, which, answered,
+// cancelled or withdrawn, gives the keyboard back.
 func (f *netSecretForm) apply(req secrets.Request, asking bool) {
 	if !asking {
+		shown := f.showing != ""
 		f.showing = ""
 		f.entries = nil
 		f.fields.Clear()
 		f.SetVisible(false)
+		if shown {
+			f.v.settleKeys()
+		}
 		return
 	}
 	key := req.UUID + "\x00" + req.Setting + "\x00" + req.Message
@@ -1021,7 +1080,7 @@ func (f *netSecretForm) apply(req secrets.Request, asking bool) {
 	}
 	f.SetVisible(true)
 	if len(f.entries) > 0 {
-		f.v.focus(f.entries[0].entry)
+		f.v.takeKeys(f.entries[0].entry)
 	}
 }
 

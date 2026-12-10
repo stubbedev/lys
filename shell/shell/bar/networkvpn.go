@@ -334,10 +334,11 @@ func (f *netVPNForm) open(uuid, name, kind string, values map[string]string) {
 	f.rebuild(values)
 }
 
-// showNew opens the form empty, the name box focused.
+// showNew opens the form empty; its page shows with the name box
+// holding the keyboard (showPage).
 func (f *netVPNForm) showNew() {
 	f.open("", "", "", nil)
-	f.v.focus(f.name)
+	f.v.showPage(netPageEdit)
 }
 
 // showEdit opens the form prefilled from what is stored.
@@ -645,10 +646,7 @@ func (v *networkView) vpnName(uuid string) string {
 }
 
 // vpnAdd opens the editor empty.
-func (v *networkView) vpnAdd() {
-	v.vpnForm.showNew()
-	v.body.Show(netPageEdit)
-}
+func (v *networkView) vpnAdd() { v.vpnForm.showNew() }
 
 // vpnEdit reads the saved profile (not what the row shows) and opens
 // the editor on it. A profile that cannot be read stays closed: an
@@ -669,7 +667,7 @@ func (v *networkView) vpnEdit(uuid string) {
 				return
 			}
 			v.vpnForm.showEdit(uuid, name, network.KindOf(dict), network.ReadProfileValues(dict))
-			v.body.Show(netPageEdit)
+			v.showPage(netPageEdit)
 		})
 	}()
 }
@@ -682,7 +680,7 @@ func (v *networkView) vpnSave(uuid, kind, name string, values map[string]string)
 	if vpn == nil {
 		return
 	}
-	v.body.Show(netPageBrowse)
+	v.showPage(netPageBrowse)
 	go func() {
 		var err error
 		if uuid == "" {
@@ -700,7 +698,7 @@ func (v *networkView) vpnDelete(uuid string) {
 	if vpn == nil {
 		return
 	}
-	v.body.Show(netPageBrowse)
+	v.showPage(netPageBrowse)
 	title := i18n.T("dropdown-network-vpn-error-delete", i18n.Str("name", v.vpnName(uuid)))
 	go func() { v.vpnWritten(vpn.Remove(context.Background(), uuid), title) }()
 }
@@ -713,8 +711,15 @@ func (v *networkView) vpnWritten(err error, title string) {
 	}
 	v.ctx.Invoke(func() {
 		v.vpnForm.fail(title, err)
-		v.body.Show(netPageEdit)
+		v.showPage(netPageEdit)
 	})
 }
 
-func (v *networkView) vpnCloseForm() { v.body.Show(netPageBrowse) }
+func (v *networkView) vpnCloseForm() { v.showPage(netPageBrowse) }
+
+// showPage shows the body's page name, the keyboard following the
+// editor in and out (settleKeys).
+func (v *networkView) showPage(name string) {
+	v.body.Show(name)
+	v.settleKeys()
+}

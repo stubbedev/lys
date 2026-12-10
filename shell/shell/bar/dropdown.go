@@ -110,9 +110,9 @@ type popoverHandle interface {
 type dropdownAttacher interface{ attachPopover(h popoverHandle) }
 
 // popoverHook is the dropdownAttacher half content embeds. popdown is a
-// no-op until a popover is open; a focus asked for while the content is
-// still being built (a form shown before the popover exists) is kept and
-// applied once it attaches.
+// no-op until a popover is open; a focus asked for while no popover is
+// open (a form shown before the popover exists, or after it closed) is
+// kept and applied once the next one attaches.
 type popoverHook struct {
 	h       popoverHandle
 	pending widget.Widget
@@ -134,13 +134,18 @@ func (p *popoverHook) popdown() {
 }
 
 // focus moves keyboard focus to w inside the hosting popover, or once
-// it opens; a refusal is logged.
+// one opens: an input takes the keyboard with it, nil gives it back
+// (app.Popover.SetFocus); any other refusal is logged.
 func (p *popoverHook) focus(w widget.Widget) {
 	if p.h == nil {
 		p.pending = w
 		return
 	}
-	if err := p.h.SetFocus(w); err != nil {
+	err := p.h.SetFocus(w)
+	switch {
+	case errors.Is(err, app.ErrClosed):
+		p.pending = w
+	case err != nil:
 		log.Printf("bar: dropdown: cannot focus %T: %v", w, err)
 	}
 }
