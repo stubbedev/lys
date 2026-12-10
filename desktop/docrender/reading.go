@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/i18n"
 )
 
 // matrixed is what every kind of folio page maps its own space onto a
@@ -213,27 +214,52 @@ func (d *Document) Attachment(path string) (_ []byte, err error) {
 	return b, nil
 }
 
-// Reader reads one document for a serving helper: the dochelper.Handler
-// lys-docthumb serves with.
-type Reader struct {
-	o html.Options
-	d *Document
+// opened is what a Reader serves the pages of: a document, or a font
+// file's specimen.
+type opened interface {
+	Info() (dochelper.Info, error)
+	RenderTile(t dochelper.Tile) (*image.RGBA, error)
+	Text(page int) (dochelper.Text, error)
+	Links(page int) ([]dochelper.Link, error)
+	Attachment(path string) ([]byte, error)
+	Close() error
 }
 
-// NewReader is a Reader opening documents with o (Options).
-func NewReader(o html.Options) *Reader { return &Reader{o: o} }
+var (
+	_ opened = (*Document)(nil)
+	_ opened = (*specimen)(nil)
+)
+
+// Reader reads one document for a serving helper: the dochelper.Handler
+// lys-docthumb serves with. A font file it opens as its specimen, every
+// other file as a document.
+type Reader struct {
+	o    html.Options
+	w    words
+	path string
+	d    opened
+}
+
+// NewReader is a Reader composing what a document does not hold, and a
+// font's specimen, in the first of langs the shell's catalogues have,
+// English without one, with its times in zone.
+func NewReader(zone *time.Location, langs []i18n.LangID) (*Reader, error) {
+	w, err := wordsOf(langs)
+	if err != nil {
+		return nil, err
+	}
+	return &Reader{o: html.Options{Zone: zone, Words: w}, w: w}, nil
+}
 
 var _ dochelper.Handler = (*Reader)(nil)
 
-// Open opens the document at path, read at the moment now, and is what
-// it holds.
+// Open opens the file at path, read at the moment now, and is what it
+// holds.
 func (r *Reader) Open(path string, now time.Time) (dochelper.Info, error) {
 	if r.d != nil {
-		return dochelper.Info{}, fmt.Errorf("docrender: opening %s with %s open", path, r.d.path)
+		return dochelper.Info{}, fmt.Errorf("docrender: opening %s with %s open", path, r.path)
 	}
-	o := r.o
-	o.Now = now
-	d, err := Open(path, o)
+	d, err := r.open(path, now)
 	if err != nil {
 		return dochelper.Info{}, err
 	}
@@ -241,8 +267,23 @@ func (r *Reader) Open(path string, now time.Time) (dochelper.Info, error) {
 	if err != nil {
 		return dochelper.Info{}, errors.Join(err, d.Close())
 	}
-	r.d = d
+	r.path, r.d = path, d
 	return info, nil
+}
+
+// open opens the file at path, read at the moment now: a font file as
+// its specimen, any other as a document.
+func (r *Reader) open(path string, now time.Time) (opened, error) {
+	font, err := isFontFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if font {
+		return openSpecimen(path, r.w)
+	}
+	o := r.o
+	o.Now = now
+	return Open(path, o)
 }
 
 // Render draws tile t.
@@ -263,6 +304,6 @@ func (r *Reader) Close() error {
 		return nil
 	}
 	d := r.d
-	r.d = nil
+	r.path, r.d = "", nil
 	return d.Close()
 }

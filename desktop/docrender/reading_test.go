@@ -174,6 +174,16 @@ func TestATileIsThatPartOfThePage(t *testing.T) {
 	}
 }
 
+// newReader is a Reader in zone speaking the first of langs it can.
+func newReader(t *testing.T, zone *time.Location, langs []i18n.LangID) *Reader {
+	t.Helper()
+	r, err := NewReader(zone, langs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
 // A Reader shows a document's times in its time zone: a message sent
 // at 09:30 +0100 reads 13:30 to a reader five hours east of UTC.
 func TestAReaderShowsTimesInItsZone(t *testing.T) {
@@ -181,7 +191,7 @@ func TestAReaderShowsTimesInItsZone(t *testing.T) {
 	if err := os.WriteFile(path, mailtest.Sample(nil), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r := NewReader(html.Options{Zone: time.FixedZone("UTC+5", 5*60*60), Words: html.Plain.Words})
+	r := newReader(t, time.FixedZone("UTC+5", 5*60*60), nil)
 	if _, err := r.Open(path, reading); err != nil {
 		t.Fatal(err)
 	}
@@ -194,8 +204,8 @@ func TestAReaderShowsTimesInItsZone(t *testing.T) {
 	for _, l := range text.Lines {
 		said.WriteString(lineText(l) + "\n")
 	}
-	if !strings.Contains(said.String(), "13:30") || strings.Contains(said.String(), "09:30") {
-		t.Errorf("the message reads %q, want its date at 13:30", said.String())
+	if !strings.Contains(said.String(), " 1:30 PM") || strings.Contains(said.String(), "9:30 AM") {
+		t.Errorf("the message reads %q, want its date at 1:30 PM", said.String())
 	}
 }
 
@@ -207,11 +217,7 @@ func TestAReaderSpeaksItsLanguage(t *testing.T) {
 	if err := os.WriteFile(path, mailtest.Sample(nil), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	german, err := Options(time.UTC, []i18n.LangID{i18n.MustLangID("de")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := NewReader(german)
+	r := newReader(t, time.UTC, []i18n.LangID{i18n.MustLangID("de")})
 	if _, err := r.Open(path, reading); err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +251,7 @@ func TestAReaderHandsOverAnAttachment(t *testing.T) {
 	if err := os.WriteFile(path, mailtest.Attaching("notes.txt", "text/plain", []byte("Attached notes")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r := NewReader(html.Plain)
+	r := newReader(t, time.UTC, nil)
 	if _, err := r.Open(path, reading); err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +277,7 @@ func TestAReaderHandsOverAnAttachment(t *testing.T) {
 // A Reader opens one document and says what it holds; a second one, or
 // one that is no document, it refuses.
 func TestAReaderOpensOneDocument(t *testing.T) {
-	r := NewReader(html.Plain)
+	r := newReader(t, time.UTC, nil)
 	info, err := r.Open(filepath.Join("testdata", "jbig2.pdf"), reading)
 	if err != nil || info.Pages() != 3 {
 		t.Fatalf("opening jbig2.pdf = %+v, %v, want 3 pages", info, err)

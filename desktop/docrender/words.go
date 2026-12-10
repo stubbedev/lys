@@ -18,15 +18,25 @@ import (
 // shell's catalogues have, English without one, with its times in zone;
 // the moment it is read at (html.Options.Now) is the caller's to set.
 func Options(zone *time.Location, langs []i18n.LangID) (html.Options, error) {
+	w, err := wordsOf(langs)
+	if err != nil {
+		return html.Options{}, err
+	}
+	return html.Options{Zone: zone, Words: w}, nil
+}
+
+// wordsOf are the words of the first of langs the shell's catalogues
+// have, English without one.
+func wordsOf(langs []i18n.LangID) (words, error) {
 	l, err := i18n.Select(i18n.NewAssets(shelllocales.FS), langs)
 	if err != nil {
-		return html.Options{}, fmt.Errorf("docrender: the languages %v: %w", langs, err)
+		return words{}, fmt.Errorf("docrender: the languages %v: %w", langs, err)
 	}
 	names := make([]string, len(langs))
 	for i, id := range langs {
 		names[i] = strings.ReplaceAll(id.String(), "-", "_")
 	}
-	return html.Options{Zone: zone, Words: words{l: l, locales: libi18n.LocalesOf(names)}}, nil
+	return words{l: l, locales: libi18n.LocalesOf(names)}, nil
 }
 
 // words are folio's words in a loader's language, and the locales of the

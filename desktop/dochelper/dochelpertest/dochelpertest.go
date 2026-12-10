@@ -13,8 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/lib/third_party/folio/html"
-
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/docrender"
 	"github.com/stubbedev/lys/desktop/imagedecode/confined"
@@ -45,12 +43,12 @@ func RunIfServing() {
 	if !ok {
 		return
 	}
-	var o html.Options
+	var r *docrender.Reader
 	if err == nil {
-		o, err = docrender.Options(s.Zone, s.Languages)
+		r, err = docrender.NewReader(s.Zone, s.Languages)
 	}
 	if err == nil {
-		err = dochelper.Serve(os.Stdin, os.Stdout, docrender.NewReader(o))
+		err = dochelper.Serve(os.Stdin, os.Stdout, r)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

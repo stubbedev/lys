@@ -2,7 +2,9 @@
 // EPUB, MOBI and AZW3, FB2, CHM, DOCX, PPTX, XLSX, HTML and plain text,
 // and SVG: a page fitted into a box or a tile of it at a scale, what
 // the document says of itself (page sizes, labels, outline), and a
-// page's text with the box of every character and its links. It parses untrusted input with no deadline of its own, so only
+// page's text with the box of every character and its links. A font
+// file (TTF, OTF, a collection, WOFF, WOFF2) it reads as its specimen's
+// pages. It parses untrusted input with no deadline of its own, so only
 // lys-docthumb links it, in a sandboxed process lys kills when it runs
 // too long or past its memory; no long-running lys process imports it.
 // Its failures are dochelper's errors.
@@ -21,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/folio/pdf"
 	"github.com/stubbedev/lys/lib/third_party/folio/raster"
 	"github.com/stubbedev/lys/lib/third_party/folio/svg"
+	"github.com/stubbedev/lys/lib/woff2"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 )
@@ -154,6 +157,8 @@ var failures = []struct {
 	{pdf.ErrUnsupported, dochelper.ErrUnsupported},
 	{html.ErrUnsupported, dochelper.ErrUnsupported},
 	{svg.ErrUnsupported, dochelper.ErrUnsupported},
+	{woff2.ErrMalformed, dochelper.ErrDamaged},
+	{woff2.ErrUnsupported, dochelper.ErrUnsupported},
 }
 
 // classify is err from doing what, as the dochelper error it is when it

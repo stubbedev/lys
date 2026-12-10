@@ -236,6 +236,59 @@ func TestTheHelperServesADocument(t *testing.T) {
 	}
 }
 
+// Served a font file, the helper as it ships lays out its specimen, a
+// page for each style of a collection, draws its tiles and reads their
+// text; a damaged font fails as damaged, and the helper serves on.
+func TestTheHelperServesAFontsSpecimen(t *testing.T) {
+	quicksand, err := filepath.Abs(filepath.Join("..", "..", "..", "lib", "render", "testdata", "Quicksand-VF.ttf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := dochelper.NewClient(dochelper.Starter(helperPath, dochelper.Serving{Memory: dochelper.ReadingMemory}), quicksand, dochelper.RequestTimeout)
+	t.Cleanup(func() { _ = c.Close() })
+	info, err := c.Info()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Pages() != 5 || len(info.Outline) != 5 || info.Outline[4].Title != "Quicksand Bold" {
+		t.Fatalf("Quicksand holds %+v, want a page for each of its five named styles", info)
+	}
+	tile := dochelper.Tile{Page: 4, Scale: 1, Rect: image.Rectangle{Max: info.Sizes[4].At(1)}}
+	img, err := c.Render(tile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inked := 0
+	for i := 0; i < len(img.Pix); i += 4 {
+		if img.Pix[i] < 128 {
+			inked++
+		}
+	}
+	if img.Rect.Size() != tile.Rect.Size() || img.Pix[0] != 255 || inked == 0 {
+		t.Errorf("the page is %v starting %v with %d inked pixels, want %v on white with ink", img.Rect, img.Pix[:4], inked, tile.Rect.Size())
+	}
+	if text, err := c.Text(4); err != nil || len(text.Lines) == 0 || string(lineRunes(text.Lines[0])) != "Quicksand Bold" {
+		t.Errorf("the last page says %+v, %v", text, err)
+	}
+	damaged := filepath.Join(t.TempDir(), "damaged.ttf")
+	if err := os.WriteFile(damaged, []byte("\x00\x01\x00\x00 and nothing a font holds"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bad := dochelper.NewClient(dochelper.Starter(helperPath, dochelper.Serving{Memory: dochelper.ReadingMemory}), damaged, dochelper.RequestTimeout)
+	t.Cleanup(func() { _ = bad.Close() })
+	if _, err := bad.Info(); !errors.Is(err, dochelper.ErrDamaged) {
+		t.Errorf("opening a damaged font = %v, want ErrDamaged", err)
+	}
+}
+
+func lineRunes(l dochelper.Line) []rune {
+	rs := make([]rune, len(l.Chars))
+	for i, c := range l.Chars {
+		rs[i] = c.Rune
+	}
+	return rs
+}
+
 // A tile past the served helper's memory fails with ErrTooLarge, and
 // the helper started again draws the next.
 func TestAServedTilePastTheHelpersMemoryIsTooLarge(t *testing.T) {

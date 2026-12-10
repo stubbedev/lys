@@ -1,13 +1,14 @@
 // Command lys-docthumb writes the first page of a document, or a picture
 // of a format decoded only here (imagedecode/confined), as a PNG
 // thumbnail, for the thumbnailer that runs it as a child process of its
-// own; run with dochelper.ServeCommand, serves one document to a reader
-// over the protocol of dochelper on its standard input and output; and
-// run with dochelper.PictureCommand, writes such a picture's pixels for
-// a viewer. It parses untrusted input with folio, so it caps its own
-// memory before it opens the file and leaves its deadlines to the
-// program running it, which kills its process group whole. Its command
-// lines, protocol, memory caps and exit statuses are dochelper's.
+// own; run with dochelper.ServeCommand, serves one document, or a font
+// file's specimen, to a reader over the protocol of dochelper on its
+// standard input and output; and run with dochelper.PictureCommand,
+// writes such a picture's pixels for a viewer. It parses untrusted input
+// with folio and lys's font parser, so it caps its own memory before it
+// opens the file and leaves its deadlines to the program running it,
+// which kills its process group whole. Its command lines, protocol,
+// memory caps and exit statuses are dochelper's.
 package main
 
 import (
@@ -111,11 +112,11 @@ func serve(s dochelper.Serving, stdin io.Reader, stdout io.Writer) error {
 		return err
 	}
 	docrender.AddFontDirs(s.FontDirs)
-	o, err := docrender.Options(s.Zone, s.Languages)
+	r, err := docrender.NewReader(s.Zone, s.Languages)
 	if err != nil {
 		return err
 	}
-	return dochelper.Serve(stdin, stdout, docrender.NewReader(o))
+	return dochelper.Serve(stdin, stdout, r)
 }
 
 // writePNG writes img to path as a PNG.

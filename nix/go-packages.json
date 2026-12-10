@@ -453,8 +453,7 @@
     "imports": [
       "desktop/dochelper",
       "desktop/docrender",
-      "desktop/imagedecode/confined",
-      "lib/third_party/folio/html"
+      "desktop/imagedecode/confined"
     ],
     "external": [
       "archive/zip",
@@ -521,29 +520,37 @@
       "desktop/i18n",
       "desktop/i18n/locales/shell",
       "lib/i18n",
+      "lib/inter",
       "lib/iwa",
+      "lib/render",
       "lib/third_party/folio/doc",
       "lib/third_party/folio/font",
       "lib/third_party/folio/gfx",
       "lib/third_party/folio/html",
       "lib/third_party/folio/pdf",
       "lib/third_party/folio/raster",
-      "lib/third_party/folio/svg"
+      "lib/third_party/folio/svg",
+      "lib/woff2"
     ],
     "external": [
+      "bytes",
       "errors",
       "fmt",
       "image",
+      "io",
       "math",
+      "os",
+      "slices",
       "strings",
       "time"
     ],
     "testImports": [
+      "lib/render/fonttest",
       "lib/third_party/folio/html/mailtest"
     ],
     "testExternal": [
+      "encoding/binary",
       "image/png",
-      "os",
       "path/filepath",
       "reflect",
       "testing"
