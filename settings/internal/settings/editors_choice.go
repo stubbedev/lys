@@ -389,6 +389,13 @@ func newChoiceEditor(k *kit, s slot, spec choiceSpec) *choiceEditor {
 // combobox takes the column's width beside the unknown badge.
 func (c *choiceEditor) columnField() {}
 
+// unknownToTitle hands the unknown badge to place, out of the editor's
+// own line: a row sets it on its title line, where it leaves the
+// combobox and the row's description their width.
+func (c *choiceEditor) unknownToTitle(place func(widget.Widget)) {
+	moveUnknown(c.Box, c.unknown, place)
+}
+
 func (c *choiceEditor) dirtyBadge() *widget.Badge { return c.entry.badge }
 
 func (c *choiceEditor) setItems(items []choice) {

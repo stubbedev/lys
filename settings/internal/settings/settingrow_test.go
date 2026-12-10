@@ -497,3 +497,44 @@ func uncappedHeight(d *widget.Label) int {
 	defer d.SetMaxLines(capped)
 	return d.Measure(widget.Column, d.Bounds().W).Nat
 }
+
+// PAM Service and Screen Reader set their "not found" badge in the
+// control column, beside the field, and squeezed the row's description
+// to make room. A row's unknown badge stands on its title line, after
+// the title, out of the control.
+func TestARowsUnknownBadgeStandsOnItsTitleLine(t *testing.T) {
+	win := laidOutPage(t, "login:\n  lock:\n    pam-service: nosuch\n  greeter:\n    screen-reader: orca\n", "lock", windowWidth)
+	for _, f := range win.page.advanced {
+		f.setOpen(true)
+	}
+	layOut(win, windowWidth)
+	unknown := locale.T().Get("settings-choice-unknown")
+	checked := 0
+	for _, r := range win.page.rows {
+		if r.path != "login.lock.pam-service" && r.path != "login.greeter.screen-reader" {
+			continue
+		}
+		var title *widget.Label
+		for _, l := range treetest.All[*widget.Label](r) {
+			if l.Text() == r.Title() {
+				title = l
+			}
+		}
+		for _, b := range treetest.All[*widget.Badge](r) {
+			if b.Text() != unknown || !shown(b) {
+				continue
+			}
+			checked++
+			bb, tb, cb := b.Bounds(), title.Bounds(), boundsOf(r.ctl)
+			if treetest.Contains(r.ctl, b) || bb.X+bb.W > cb.X {
+				t.Errorf("%s: the badge at %v stands in the control at %v", r.path, bb, cb)
+			}
+			if bb.X < tb.X+tb.W || bb.Y > tb.Y+tb.H || bb.Y+bb.H < tb.Y {
+				t.Errorf("%s: the badge at %v is not on the title line at %v", r.path, bb, tb)
+			}
+		}
+	}
+	if checked != 2 {
+		t.Fatalf("%d of the two rows show their unknown badge", checked)
+	}
+}

@@ -321,9 +321,10 @@ func (r *settingRow) withControl(ctl widget.Widget) *settingRow {
 
 // placeControl places ctl as the row's control at fit, the actions a
 // control that has its own takes on the row's title line ahead of it,
-// and the detail a control that has one shows under the row's text. A
-// control that can hand its lower part to a row (underRow) keeps the
-// rest at its own width on the control edge, the part under the text.
+// its unknown badge on the title line after the title, and the detail a
+// control that has one shows under the row's text. A control that can
+// hand its lower part to a row (underRow) keeps the rest at its own
+// width on the control edge, the part under the text.
 func (r *settingRow) placeControl(ctl widget.Widget, fit widget.ItemControlFit) {
 	r.placeActions(ctl)
 	r.setControl(ctl, fit)
@@ -344,6 +345,9 @@ func (r *settingRow) setControl(ctl widget.Widget, fit widget.ItemControlFit) {
 		if w, split := u.underRow(); split {
 			under, fit = w, widget.ItemControlNatural
 		}
+	}
+	if u, ok := ctl.(interface{ unknownToTitle(func(widget.Widget)) }); ok {
+		u.unknownToTitle(r.AddTitleSuffix)
 	}
 	r.SetControl(ctl, fit)
 	if d, ok := ctl.(interface{ detail() widget.Widget }); ok {

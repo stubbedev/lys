@@ -273,6 +273,13 @@ func newChoiceControl(k *kit, s slot, c closedChoice) *choiceControl {
 	return cc
 }
 
+// unknownToTitle hands the unknown badge to place, out of the control's
+// own line: a row sets it on its title line, where it leaves the pick
+// and the row's description their width.
+func (c *choiceControl) unknownToTitle(place func(widget.Widget)) {
+	moveUnknown(c.Box, c.unknown, place)
+}
+
 // SetAccessibleName names the pick.
 func (c *choiceControl) SetAccessibleName(name string) { c.pick.SetAccessibleName(name) }
 
@@ -361,6 +368,13 @@ func (c *choiceControl) choose(i int) {
 	if kept {
 		c.refresh()
 	}
+}
+
+// moveUnknown takes the unknown badge out of the control box from and
+// hands it to place.
+func moveUnknown(from *widget.Box, badge *widget.Badge, place func(widget.Widget)) {
+	from.Remove(badge)
+	place(badge)
 }
 
 // unknownBadge is the warning badge that marks a stored value no choice
