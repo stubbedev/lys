@@ -32,6 +32,9 @@ type question struct {
 	unreadable   <-chan error
 	watch        *dbusx.Watch
 	stopWatching context.CancelFunc
+	// settled is the daemon having said the notification was answered
+	// or closed.
+	settled bool
 }
 
 // Ask posts a notification with buttons and waits for the user: the
@@ -48,6 +51,26 @@ func (s *Sender) Ask(ctx context.Context, appName, summary, body, appIcon string
 		return "", false, err
 	}
 	return q.answer(ctx)
+}
+
+// AskWhile is Ask for a question that stands only while ctx does: when
+// ctx ends before the user answered, the notification is withdrawn, so
+// no button outlives what it would have answered.
+func (s *Sender) AskWhile(ctx context.Context, appName, summary, body, appIcon string, actions []Action, timeout time.Duration) (key string, ok bool, err error) {
+	q, err := s.ask(ctx, appName, summary, body, appIcon, actions, timeout)
+	if err != nil {
+		return "", false, err
+	}
+	key, ok, err = q.answer(ctx)
+	if err != nil || q.settled || ctx.Err() == nil {
+		return key, ok, err
+	}
+	withdrawing, cancel := context.WithTimeout(context.Background(), sendTimeout)
+	defer cancel()
+	if err := fdnotify.Close(withdrawing, s.conn, q.id); err != nil {
+		return "", false, fmt.Errorf("desktopnotify: withdraw %q: %w", summary, err)
+	}
+	return "", false, nil
 }
 
 // AskOnce is Ask on a session bus connection of its own, for a caller
@@ -125,6 +148,7 @@ func (q *question) answer(ctx context.Context) (key string, ok bool, err error) 
 			if o.id != q.id || o.said < q.posted {
 				continue
 			}
+			q.settled = true
 			return o.key, o.pressed, nil
 		}
 	}

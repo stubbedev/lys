@@ -31,6 +31,20 @@ type askDaemon struct {
 	actions []string
 	hints   map[string]dbus.Variant
 	timeout int32
+	closed  []uint32
+}
+
+func (d *askDaemon) CloseNotification(id uint32) *dbus.Error {
+	d.mu.Lock()
+	d.closed = append(d.closed, id)
+	d.mu.Unlock()
+	return nil
+}
+
+func (d *askDaemon) closes() []uint32 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.closed)
 }
 
 func (d *askDaemon) Notify(_ string, _ uint32, _, _, _ string, actions []string, hints map[string]dbus.Variant, timeout int32) (uint32, *dbus.Error) {
@@ -134,6 +148,52 @@ func TestAskGivesUpWithTheContext(t *testing.T) {
 	if _, ok, err := NewSender(bus.Conn(t)).Ask(ctx, "lys-shell", "s", "b", "", yesNoActions, time.Minute); ok || err != nil {
 		t.Fatalf("Ask = %v %v, want no answer on timeout", ok, err)
 	}
+}
+
+// Ask leaves a notification it stopped waiting on up; AskWhile
+// withdraws it, but only one the user has not answered or closed.
+func TestAskWhileWithdrawsTheQuestionWithItsContext(t *testing.T) {
+	t.Run("Ask leaves it up", func(t *testing.T) {
+		bus, d := startAskDaemon(t)
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		if _, ok, err := NewSender(bus.Conn(t)).Ask(ctx, "lys-shell", "s", "b", "", yesNoActions, time.Minute); ok || err != nil {
+			t.Fatalf("Ask = %v %v, want no answer", ok, err)
+		}
+		if got := d.closes(); len(got) != 0 {
+			t.Errorf("Ask withdrew %v", got)
+		}
+	})
+	t.Run("AskWhile withdraws it", func(t *testing.T) {
+		bus, d := startAskDaemon(t)
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		if _, ok, err := NewSender(bus.Conn(t)).AskWhile(ctx, "lys-shell", "s", "b", "", yesNoActions, time.Minute); ok || err != nil {
+			t.Fatalf("AskWhile = %v %v, want no answer", ok, err)
+		}
+		if got := d.closes(); !slices.Equal(got, []uint32{9}) {
+			t.Errorf("AskWhile withdrew %v, want its notification 9", got)
+		}
+	})
+	t.Run("AskWhile answered", func(t *testing.T) {
+		bus, d := startAskDaemon(t, []any{"ActionInvoked", uint32(9), "allow"})
+		key, ok, err := NewSender(bus.Conn(t)).AskWhile(context.Background(), "lys-shell", "s", "b", "", yesNoActions, time.Minute)
+		if err != nil || !ok || key != "allow" {
+			t.Fatalf("AskWhile = %q %v %v, want allow", key, ok, err)
+		}
+		if got := d.closes(); len(got) != 0 {
+			t.Errorf("an answered AskWhile withdrew %v", got)
+		}
+	})
+	t.Run("AskWhile closed by the user", func(t *testing.T) {
+		bus, d := startAskDaemon(t, []any{"NotificationClosed", uint32(9), uint32(2)})
+		if _, ok, err := NewSender(bus.Conn(t)).AskWhile(context.Background(), "lys-shell", "s", "b", "", yesNoActions, time.Minute); ok || err != nil {
+			t.Fatalf("AskWhile = %v %v, want no answer", ok, err)
+		}
+		if got := d.closes(); len(got) != 0 {
+			t.Errorf("a closed AskWhile withdrew %v", got)
+		}
+	})
 }
 
 func TestAskWithoutADaemonErrors(t *testing.T) {
