@@ -212,7 +212,7 @@ func TestInputAfterTheDimUndoesItAndWhatFollowed(t *testing.T) {
 	}
 	r.dimWatch(t).resume()
 	waittest.For(t, r.changes, "the input")
-	if want := []string{"dim", "lock", "screen-off", "undim", "screen-on"}; !slices.Equal(r.a.calls, want) {
+	if want := []string{"dim", "lock", "screen-off", "screen-on", "undim"}; !slices.Equal(r.a.calls, want) {
 		t.Errorf("ran %v, want %v", r.a.calls, want)
 	}
 	if st := r.s.Status(); len(st.Reached) != 0 {

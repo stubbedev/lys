@@ -179,11 +179,57 @@ func TestStagesRunWhenIdleAndUndoOnResume(t *testing.T) {
 	for _, fw := range live {
 		fw.resume()
 	}
-	if want := []string{"undim", "screen-on"}; !slices.Equal(a.calls, want) {
-		t.Fatalf("resume undid %v, want %v", a.calls, want)
+	if want := []string{"screen-on", "undim"}; !slices.Equal(a.calls, want) {
+		t.Fatalf("resume undid %v, want %v: the outputs on before the backlights restore", a.calls, want)
 	}
 	if next, ok := s.Status().Next(); !ok || next.Stage != idlepolicy.Dim {
 		t.Errorf("after resume the next stage is %v %v, want dim", next, ok)
+	}
+}
+
+func TestAResumeUndoesItsStageAndTheLaterOnesLastFirst(t *testing.T) {
+	w, a := &fakeWatcher{}, &fakeActions{}
+	s := New(w, a)
+	if err := s.Configure(testPolicy(t), true, idlepolicy.AC); err != nil {
+		t.Fatal(err)
+	}
+	dim, lock, screenOff := w.live()[0], w.live()[1], w.live()[2]
+	dim.idle()
+	lock.idle()
+	screenOff.idle()
+	a.calls = nil
+
+	dim.resume()
+	if want := []string{"screen-on", "undim"}; !slices.Equal(a.calls, want) {
+		t.Fatalf("the dim's resume undid %v, want %v", a.calls, want)
+	}
+	lock.resume()
+	screenOff.resume()
+	if want := []string{"screen-on", "undim"}; !slices.Equal(a.calls, want) {
+		t.Errorf("the later stages' own resumes undid them again: %v", a.calls)
+	}
+	if st := s.Status(); len(st.Reached) != 0 {
+		t.Errorf("reached after resume: %v", st.Reached)
+	}
+}
+
+func TestAResumeLeavesTheEarlierStagesItFollows(t *testing.T) {
+	w, a := &fakeWatcher{}, &fakeActions{}
+	s := New(w, a)
+	if err := s.Configure(testPolicy(t), true, idlepolicy.AC); err != nil {
+		t.Fatal(err)
+	}
+	dim, screenOff := w.live()[0], w.live()[2]
+	dim.idle()
+	screenOff.idle()
+	a.calls = nil
+
+	screenOff.resume()
+	if want := []string{"screen-on"}; !slices.Equal(a.calls, want) {
+		t.Fatalf("the screen-off's resume undid %v, want %v", a.calls, want)
+	}
+	if st := s.Status(); !slices.Equal(st.Reached, []idlepolicy.Stage{idlepolicy.Dim}) {
+		t.Errorf("reached = %v, want the dim still", st.Reached)
 	}
 }
 

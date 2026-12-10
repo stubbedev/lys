@@ -321,16 +321,12 @@ func (s *Service) resumed(gen uint64, stage idlepolicy.Stage) {
 		s.mu.Unlock()
 		return
 	}
-	undone := []idlepolicy.Stage{stage}
 	if stage == idlepolicy.Dim && s.policy.Attending(s.source) {
 		s.forgetDimLocked()
-		for _, f := range s.policy.Followers(s.source, false) {
-			undone = append(undone, f.Stage)
-		}
 	}
-	s.reached = slices.DeleteFunc(s.reached, func(r idlepolicy.Stage) bool { return slices.Contains(undone, r) })
+	s.reached = slices.DeleteFunc(s.reached, func(r idlepolicy.Stage) bool { return r >= stage })
 	var err error
-	for _, u := range undone {
+	for _, u := range slices.Backward(idlepolicy.Stages[stage:]) {
 		err = errors.Join(err, s.restoreLocked(u))
 	}
 	if s.noCamera && s.policy.Attention != idlepolicy.AttentionOff {
