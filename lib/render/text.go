@@ -202,7 +202,27 @@ func LoadFont(data []byte) (*Typeface, error) {
 	if err != nil {
 		return nil, fmt.Errorf("render: parse font: %w", err)
 	}
-	return &Typeface{face: face, upem: float64(face.Upem()), hints: &hinter{}}, nil
+	return newTypeface(face), nil
+}
+
+// LoadFonts parses the first limit faces of font data holding one font
+// (TTF, OTF) or a collection of them (TTC, OTC), and says how many
+// faces the data holds. The data must stay valid and unchanged for as
+// long as the typefaces are used, as for LoadFont.
+func LoadFonts(data []byte, limit int) ([]*Typeface, int, error) {
+	lds, err := ot.NewLoaders(ot.NewMapped(data))
+	if err != nil {
+		return nil, 0, fmt.Errorf("render: parse font: %w", err)
+	}
+	faces := make([]*Typeface, min(limit, len(lds)))
+	for i := range faces {
+		f, err := font.NewFont(lds[i])
+		if err != nil {
+			return nil, 0, fmt.Errorf("render: parse face %d of %d: %w", i, len(lds), err)
+		}
+		faces[i] = newTypeface(font.NewFace(f))
+	}
+	return faces, len(lds), nil
 }
 
 // NewTypeface wraps an already-resolved face, as returned by a font
@@ -211,7 +231,11 @@ func NewTypeface(face *font.Face) (*Typeface, error) {
 	if face == nil {
 		return nil, errors.New("render: nil face")
 	}
-	return &Typeface{face: face, upem: float64(face.Upem()), hints: &hinter{}}, nil
+	return newTypeface(face), nil
+}
+
+func newTypeface(face *font.Face) *Typeface {
+	return &Typeface{face: face, upem: float64(face.Upem()), hints: &hinter{}}
 }
 
 // Family returns the resolved face's family name.
@@ -221,6 +245,10 @@ func (t *Typeface) Family() string {
 	}
 	return t.familyName
 }
+
+// Style returns the face's style name ("Bold Italic"), the one that
+// goes with Family.
+func (t *Typeface) Style() string { return t.face.StyleName() }
 
 // Describe returns the face's font description: family, style, weight,
 // and stretch. Callers compare it to pin which variant a request

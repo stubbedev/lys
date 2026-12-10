@@ -2666,6 +2666,7 @@
       "lib/logtest",
       "lib/metafile/metafiletest",
       "lib/plist/plisttest",
+      "lib/render/fonttest",
       "lib/testbuild",
       "lib/testhome",
       "lib/third_party/folio/doc/epstest",
@@ -5966,6 +5967,7 @@
       "lib/clib",
       "lib/golden",
       "lib/inter",
+      "lib/render/fonttest",
       "lib/testbuild",
       "lib/third_party/typesetting/fontscan",
       "lib/waittest"
@@ -5982,6 +5984,15 @@
       "path/filepath",
       "reflect",
       "testing"
+    ]
+  },
+  "lib/render/fonttest": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "encoding/binary",
+      "fmt"
     ]
   },
   "lib/render/internal/autofit": {

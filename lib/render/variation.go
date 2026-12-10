@@ -115,6 +115,30 @@ func (t *Typeface) WithVariations(vs ...Variation) *Typeface {
 	return v
 }
 
+// NamedInstance is one of a variable face's named instances: its style
+// name ("SemiBold"), empty when the font does not name it, and the
+// settings of its every axis, which WithVariations makes its face of.
+type NamedInstance struct {
+	Name       string
+	Variations []Variation
+}
+
+// NamedInstances returns the variable face's first limit named
+// instances in the order the font lists them; none for a face that is
+// not variable.
+func (t *Typeface) NamedInstances(limit int) []NamedInstance {
+	named := t.face.NamedInstances(limit)
+	out := make([]NamedInstance, len(named))
+	for i, n := range named {
+		vs := make([]Variation, len(n.Variations))
+		for a, v := range n.Variations {
+			vs[a] = Variation{Tag: v.Tag.String(), Value: v.Value}
+		}
+		out[i] = NamedInstance{Name: n.Name, Variations: vs}
+	}
+	return out
+}
+
 // Weighted is the face at CSS weight w along its wght axis - a
 // variable family's real weight rather than its default instance; a
 // face without the axis returns itself.
