@@ -261,3 +261,40 @@ func TestASplashThatRefusesIsLoggedAndLeft(t *testing.T) {
 		t.Errorf("leaving a refusing splash = %v, want the login to go on", err)
 	}
 }
+
+// The session's PAM open waits for the daemon's open, which comes only once
+// the greeter's PAM session is closed; a cancel in its place ends the login,
+// and anything else is a daemon this worker does not understand.
+func TestASessionOpensOnlyWhenTheDaemonSaysSo(t *testing.T) {
+	requests := func(in ...incoming) <-chan incoming {
+		ch := make(chan incoming, len(in))
+		for _, i := range in {
+			ch <- i
+		}
+		close(ch)
+		return ch
+	}
+	if open, err := awaitOpen(requests(incoming{req: request{Op: opOpen}})); !open || err != nil {
+		t.Errorf("after open = %v, %v; want it to open", open, err)
+	}
+	if open, err := awaitOpen(requests(incoming{req: request{Op: opCancel}})); open || err != nil {
+		t.Errorf("after cancel = %v, %v; want the login ended, no error", open, err)
+	}
+	if open, err := awaitOpen(requests()); open || !errors.Is(err, errClosed) {
+		t.Errorf("after the daemon went away = %v, %v; want %v", open, err, errClosed)
+	}
+	if open, err := awaitOpen(requests(incoming{req: request{Op: opStart, Cmd: []string{"niri"}}})); open || err == nil || !strings.Contains(err.Error(), `"start"`) {
+		t.Errorf("after a second start = %v, %v; want an error naming it", open, err)
+	}
+}
+
+func TestASessionThatCannotBePreparedSaysWhy(t *testing.T) {
+	useUserDB(t, userdbtest.Serve(t, userdbtest.DB{Users: []userdb.User{{Name: "carol", UID: 70001, GID: 70001, Home: "/home/carol"}}}))
+	o := WorkerOptions{VT: 7}
+	if _, err := o.prepareSession("the session of carol", "carol", []string{"LANG=C"}); err == nil || !strings.Contains(err.Error(), "XDG_SESSION_TYPE") {
+		t.Errorf("preparing a session of no type = %v, want an error naming XDG_SESSION_TYPE", err)
+	}
+	if _, err := o.prepareSession("the session of mallory", "mallory", []string{"XDG_SESSION_TYPE=wayland"}); err == nil || !strings.Contains(err.Error(), "mallory") {
+		t.Errorf("preparing the session of an unknown user = %v, want an error naming them", err)
+	}
+}

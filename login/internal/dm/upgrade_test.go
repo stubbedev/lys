@@ -40,6 +40,9 @@ const (
 	fakePanicEnv       = "LYS_FAKE_PANIC_RESUME"
 	fakeRootOnlyEnv    = "LYS_FAKE_ROOT_ONLY"
 	fakeGreeterFailEnv = "LYS_FAKE_GREETER_FAILS"
+	fakeGreeterSlowEnv = "LYS_FAKE_GREETER_CLOSES_AFTER_START"
+	fakeLoginOrder     = "login-order"
+	fakeGreeterClosed  = "greeter-closed"
 	fakeUserDBEnv      = "LYS_FAKE_USERDB"
 	fakeGreeterUser    = "lys-fake-greeter"
 	fakeDaemonMode     = "fake-daemon"
@@ -235,7 +238,26 @@ func fakeGreeterWorker() int {
 	case <-stop:
 	case <-orphaned:
 	}
+	if os.Getenv(fakeGreeterSlowEnv) != "" {
+		awaitLine(fakeLoginOrder, opStart, 10*time.Second)
+		appendLine(fakeLoginOrder, fakeGreeterClosed)
+	}
 	return 0
+}
+
+// awaitLine returns once the fake's file name holds the line want, or after
+// within, which stops a daemon that never sends it from hanging the test.
+func awaitLine(name, want string, within time.Duration) {
+	path := filepath.Join(os.Getenv(fakeDirEnv), name)
+	for deadline := time.Now().Add(within); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		data, err := os.ReadFile(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			panic(err)
+		}
+		if slices.Contains(strings.Split(string(data), "\n"), want) {
+			return
+		}
+	}
 }
 
 func parentGone() <-chan struct{} {
@@ -273,9 +295,14 @@ func fakeLongSessionWorker() int {
 	if err := ch.send(event{Kind: evAuthenticated}); err != nil {
 		return 1
 	}
-	if err := ch.recv(&req); err != nil || req.Op != opStart {
+	if err := ch.recv(&req); err != nil || req.Op != opStart || len(req.Cmd) == 0 {
 		return 0
 	}
+	appendLine(fakeLoginOrder, opStart)
+	if !recvOpen(ch, &req) {
+		return 0
+	}
+	appendLine(fakeLoginOrder, opOpen)
 	signals := make(chan os.Signal, 2)
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGUSR1)
 	appendLine("workers", fmt.Sprintf("%d %s", os.Getpid(), os.Getenv(fakeGenerationEnv)))
@@ -383,7 +410,7 @@ func (d *fakeDM) remove() {
 }
 
 func (d *fakeDM) dump() {
-	for _, name := range []string{"daemon.log", "greeters", "workers", "card-opens"} {
+	for _, name := range []string{"daemon.log", "greeters", "workers", "card-opens", fakeLoginOrder} {
 		data, err := os.ReadFile(filepath.Join(d.dir, name))
 		d.t.Logf("--- %s (%v)\n%s", name, err, tail(data))
 	}
@@ -675,6 +702,22 @@ func nextBuild(t *testing.T, env ...string) string {
 		t.Fatal(err)
 	}
 	return wrapper(t, strings.Join(env, " ")+" exec "+self+` "$@"`)
+}
+
+// A login's session is readied while the greeter stops, and its PAM session
+// opens only once the greeter's worker has closed the greeter's and exited:
+// two logind sessions never hold the VT, nor two compositors its devices. The
+// fake greeter closes only once the session's start has reached its worker, so
+// a daemon that readied the session after the greeter left fails here as
+// surely as one that opened it before.
+func TestTheSessionIsReadiedWhileTheGreeterStopsAndOpensAfterIt(t *testing.T) {
+	d := startFakeDM(t, fakeGreeterSlowEnv+"=1")
+	d.awaitGreeter(1)
+	d.login()
+	want := []string{opStart, fakeGreeterClosed, opOpen}
+	if got := d.lines(fakeLoginOrder); !slices.Equal(got, want) {
+		t.Errorf("the login went %q, want %q: readied beside the greeter's stop, opened after it", got, want)
+	}
 }
 
 func TestAnUpgradeKeepsTheSessionAndTracksIt(t *testing.T) {

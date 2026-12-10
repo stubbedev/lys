@@ -57,7 +57,7 @@ func fakeSessionWorker() int {
 			return 0
 		}
 		_ = ch.send(event{Kind: evAuthenticated})
-		if err := ch.recv(&req); err != nil || req.Op != opStart {
+		if !recvStartThenOpen(ch, &req) {
 			return 0
 		}
 		_ = ch.send(event{Kind: evStarted, UID: 1000, SessionID: "7"})
@@ -86,7 +86,7 @@ func fakeSessionWorker() int {
 				break
 			}
 		}
-		if req.Op != opStart {
+		if req.Op != opStart || !recvOpen(ch, &req) {
 			return 0
 		}
 		_ = ch.send(event{Kind: evStarted, UID: 1001})
@@ -113,12 +113,26 @@ func fakeSessionWorker() int {
 		return 0
 	}
 	_ = ch.send(event{Kind: evAuthenticated})
-	if err := ch.recv(&req); err != nil || req.Op != opStart {
+	if !recvStartThenOpen(ch, &req) {
 		return 0
 	}
 	_ = ch.send(event{Kind: evStarted, UID: 1000})
 	_ = ch.send(event{Kind: evEnded, Text: "exited"})
 	return 0
+}
+
+// recvStartThenOpen is a fake session worker's side of starting its session:
+// the daemon names the session first and frees the seat for it after, never
+// the other way around.
+func recvStartThenOpen(ch *channel, req *request) bool {
+	if err := ch.recv(req); err != nil || req.Op != opStart || len(req.Cmd) == 0 {
+		return false
+	}
+	return recvOpen(ch, req)
+}
+
+func recvOpen(ch *channel, req *request) bool {
+	return ch.recv(req) == nil && req.Op == opOpen
 }
 
 const fakeSessionRecordEnv = "LYS_LOGIN_FAKE_SESSION_RECORD"
@@ -182,7 +196,7 @@ func finishLogin(t *testing.T, login *pendingLogin) []uint32 {
 			t.Errorf("reap the worker: %v", err)
 		}
 	}()
-	if err := login.w.ch.send(request{Op: opStart, Cmd: login.cmd, Env: login.env}); err != nil {
+	if err := login.w.ch.send(request{Op: opOpen}); err != nil {
 		t.Fatal(err)
 	}
 	var started []uint32
@@ -673,8 +687,8 @@ func TestAGreeterThatStartsTheSessionKeepsTheLogin(t *testing.T) {
 	if started := finishLogin(t, login); !slices.Equal(started, []uint32{1000}) {
 		t.Errorf("started = %v, want the session's uid once", started)
 	}
-	if got := ended(); !slices.Equal(got, []string{opStart}) {
-		t.Errorf("the worker's last request %q, want the start", got)
+	if got := ended(); !slices.Equal(got, []string{opOpen}) {
+		t.Errorf("the worker's last request %q, want the open that follows the start", got)
 	}
 }
 

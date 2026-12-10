@@ -432,9 +432,12 @@ func (d *seat) activate(s *session) {
 	log.Printf("dm: switched to the session of %s on VT %d", s.user, s.vt)
 }
 
+// start has l's worker, which was told to prepare its session, open it now:
+// no greeter holds the seat any more, its PAM session closed before its
+// worker exited.
 func (d *seat) start(l *pendingLogin, vt int, held io.Closer) bool {
 	d.c.hideText(vt)
-	if err := l.w.ch.send(request{Op: opStart, Cmd: l.cmd, Env: l.env}); err != nil {
+	if err := l.w.ch.send(request{Op: opOpen}); err != nil {
 		log.Printf("dm: session: %v", errors.Join(err, l.w.wait()))
 		letGo(held, vt)
 		d.c.fbcon.restore("the session did not start")
@@ -637,6 +640,11 @@ func (d *seat) autologin() bool {
 		return false
 	}
 	if err := awaitAuthenticated(w); err != nil {
+		log.Printf("dm: autologin of %s: %v; the greeter shows instead", a.User, err)
+		w.cancel()
+		return false
+	}
+	if err := w.prepare(a.Session.Cmd, a.Session.Env); err != nil {
 		log.Printf("dm: autologin of %s: %v; the greeter shows instead", a.User, err)
 		w.cancel()
 		return false

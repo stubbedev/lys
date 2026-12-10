@@ -222,25 +222,39 @@ func awaitActive(ctx context.Context, m logind.Manager, activations *logind.Acti
 	return fmt.Errorf("%w: it is %s", notActive, state)
 }
 
+// activeWatch is logind followed for the session PAM is about to open
+// becoming active. It is up before PAM opens the session, as logind may
+// announce it before pam_systemd returns, and it needs nothing of the seat,
+// so a session's worker sets it up while the greeter still holds the seat.
+type activeWatch struct {
+	conn        io.Closer
+	m           logind.Manager
+	activations *logind.Activations
+}
+
+func watchActive() (*activeWatch, error) {
+	ctx := context.Background()
+	conn, err := logind.Dial(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("watch logind for the session to become active: %w", err)
+	}
+	m := logind.NewManager(conn)
+	activations, err := m.WatchActivations(ctx)
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("watch logind for the session to become active: %w", err), conn.Close())
+	}
+	return &activeWatch{conn: conn, m: m, activations: activations}, nil
+}
+
+func (w *activeWatch) Close() error { return w.conn.Close() }
+
 // openActive opens a PAM session with open, on the VT the daemon
 // switched to, and returns its environment and logind session once
 // logind has made the session the active one of its seat: the seat's
 // devices, which a compositor opens at once, are granted to the active
-// session alone. The watch for that is up before PAM opens the session,
-// as logind may announce it before pam_systemd returns. what names the
-// session in the log line that marks it active.
-func openActive(what string, open func() ([]string, error)) ([]string, logind.SessionID, error) {
-	ctx := context.Background()
-	conn, err := logind.Dial(ctx)
-	if err != nil {
-		return nil, "", fmt.Errorf("watch logind for the session to become active: %w", err)
-	}
-	defer func() { _ = conn.Close() }()
-	m := logind.NewManager(conn)
-	activations, err := m.WatchActivations(ctx)
-	if err != nil {
-		return nil, "", fmt.Errorf("watch logind for the session to become active: %w", err)
-	}
+// session alone. what names the session in the log line that marks it
+// active.
+func (w *activeWatch) openActive(what string, open func() ([]string, error)) ([]string, logind.SessionID, error) {
 	pamEnv, err := open()
 	if err != nil {
 		return nil, "", err
@@ -249,11 +263,21 @@ func openActive(what string, open func() ([]string, error)) ([]string, logind.Se
 	if err != nil {
 		return nil, "", err
 	}
-	if err := awaitActive(ctx, m, activations, id, activeWait); err != nil {
+	if err := awaitActive(context.Background(), w.m, w.activations, id, activeWait); err != nil {
 		return nil, "", err
 	}
 	log.Printf("dm: %s: PAM opened logind session %s, now active", what, id)
 	return pamEnv, id, nil
+}
+
+// openActive is activeWatch.openActive with the watch set up right before.
+func openActive(what string, open func() ([]string, error)) ([]string, logind.SessionID, error) {
+	w, err := watchActive()
+	if err != nil {
+		return nil, "", err
+	}
+	defer func() { _ = w.Close() }()
+	return w.openActive(what, open)
 }
 
 // startAs starts argv as a, in the active session openActive opened for
@@ -298,11 +322,12 @@ func RunGreeter(o WorkerOptions, greeterUser string, compositor, extraEnv []stri
 		return err
 	}
 	defer func() {
+		closing := time.Now()
 		if err := login.Close(); err != nil {
 			log.Printf("dm: greeter: %v", err)
 			return
 		}
-		log.Printf("dm: the greeter: PAM closed its session")
+		log.Printf("dm: the greeter: PAM closed its session after %dms", time.Since(closing).Milliseconds())
 	}()
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
@@ -337,10 +362,11 @@ func RunGreeter(o WorkerOptions, greeterUser string, compositor, extraEnv []stri
 // without what runs in it, then the rest of its process group; SIGKILL
 // after the grace. what names it in the log.
 func stopGroup(what string, cmd *exec.Cmd, exited <-chan error) error {
+	stopping := time.Now()
 	_ = cmd.Process.Signal(syscall.SIGTERM)
 	select {
 	case err := <-exited:
-		log.Printf("dm: the compositor of %s stopped: %v", what, err)
+		log.Printf("dm: the compositor of %s stopped after %dms: %v", what, time.Since(stopping).Milliseconds(), err)
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
 		return nil
 	case <-time.After(stopGrace):
@@ -524,6 +550,55 @@ func askThrough(ch *channel, requests <-chan incoming) auth.AskUntil {
 	}
 }
 
+// preparedSession is what a login's session needs before PAM opens it, none
+// of which needs the seat: the account it runs as, the environment
+// pam_systemd registers it with, and the watch for logind making it active.
+type preparedSession struct {
+	account account
+	env     []string
+	watch   *activeWatch
+}
+
+// prepareSession readies user's session, whose start request carries
+// startEnv, while the greeter still holds the seat and its PAM session is
+// open. what names the session in the log line that marks it ready.
+func (o WorkerOptions) prepareSession(what, user string, startEnv []string) (preparedSession, error) {
+	began := time.Now()
+	a, err := lookupAccount(user)
+	if err != nil {
+		return preparedSession{}, err
+	}
+	env, err := o.loginEnv(startEnv)
+	if err != nil {
+		return preparedSession{}, err
+	}
+	watch, err := watchActive()
+	if err != nil {
+		return preparedSession{}, err
+	}
+	log.Printf("dm: %s: ready to open after %dms", what, time.Since(began).Milliseconds())
+	return preparedSession{account: a, env: env, watch: watch}, nil
+}
+
+// awaitOpen waits for the daemon to free the seat for the session: true once
+// it may open, false when the login is cancelled instead. The session's PAM
+// open waits for it, and a preparation that failed is reported only after it,
+// so the daemon hears every outcome where it reads the session's events.
+func awaitOpen(requests <-chan incoming) (bool, error) {
+	in, ok := <-requests
+	switch {
+	case !ok:
+		return false, errClosed
+	case in.err != nil:
+		return false, in.err
+	case in.req.Op == opOpen:
+		return true, nil
+	case in.req.Op == opCancel:
+		return false, nil
+	}
+	return false, fmt.Errorf("dm: a session worker's request after start is %q, want open or cancel", in.req.Op)
+}
+
 func awaitStart(requests <-chan incoming) (request, error) {
 	for in := range requests {
 		if in.err != nil {
@@ -537,9 +612,11 @@ func awaitStart(requests <-chan incoming) (request, error) {
 }
 
 // RunSession is one login's worker, serving the daemon over rw: it
-// authenticates the user the daemon names, relaying PAM's prompts, and
-// once told to start, opens the session, runs the command as the user
-// until it exits, and closes the session. It must run on the process's
+// authenticates the user the daemon names, relaying PAM's prompts; once
+// told to start, readies all of the session that needs no seat; once told
+// to open, which the daemon does only after the greeter's PAM session has
+// closed, opens the session, runs the command as the user until it exits,
+// and closes the session. It must run on the process's
 // main thread, as auth.Login says.
 func RunSession(o WorkerOptions, rw io.ReadWriter) error {
 	ch := newChannel(rw)
@@ -579,22 +656,27 @@ func RunSession(o WorkerOptions, rw io.ReadWriter) error {
 	if req.Op != opStart || len(req.Cmd) == 0 {
 		return nil
 	}
-	a, err := lookupAccount(login.User())
-	if err != nil {
-		return ch.send(event{Kind: evFailed, Text: err.Error()})
+	what := "the session of " + login.User()
+	p, unready := o.prepareSession(what, login.User(), req.Env)
+	if unready == nil {
+		defer func() { _ = p.watch.Close() }()
 	}
-	sessionEnv, err := o.loginEnv(req.Env)
-	if err != nil {
-		return ch.send(event{Kind: evFailed, Text: err.Error()})
+	if open, err := awaitOpen(requests); err != nil || !open {
+		return err
+	}
+	if unready != nil {
+		return ch.send(event{Kind: evFailed, Text: unready.Error()})
 	}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 	defer signal.Stop(stop)
-	what := "the session of " + login.User()
-	pamEnv, sessionID, err := openActive(what, func() ([]string, error) { return login.OpenSession(sessionEnv) })
+	opening := time.Now()
+	pamEnv, sessionID, err := p.watch.openActive(what, func() ([]string, error) { return login.OpenSession(p.env) })
 	if err != nil {
 		return ch.send(event{Kind: evFailed, Text: err.Error()})
 	}
+	log.Printf("dm: %s: PAM opened its session after %dms", what, time.Since(opening).Milliseconds())
+	a := p.account
 	env := a.environ(pamEnv, req.Env)
 	argv := append([]string{"/bin/sh", "-c", profileScript, "sh"}, req.Cmd...)
 	held, err := holdSessionLock(o.RuntimeDir, o.VT)

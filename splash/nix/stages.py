@@ -387,6 +387,46 @@ def timed(entries, pattern):
     raise AssertionError(f"the journal has no {pattern!r}")
 
 
+# The session's worker readies all it can without the seat (its account, its
+# environment, the watch on logind) while the greeter stops, and logs how long
+# that took; the steps of the greeter's stop log theirs.
+SESSION_READY = r"dm: the session of alice: ready to open after (\d+)ms"
+greeter_stop_steps = [
+    ("the greeter's compositor stopped", r"dm: the compositor of the greeter stopped after (\d+)ms"),
+    ("the greeter's PAM session closed", r"dm: the greeter: PAM closed its session after (\d+)ms"),
+    ("the greeter's worker exited", r"dm: the greeter's worker exited (\d+)ms after it was stopped"),
+    ("the session's PAM session opened", r"dm: the session of alice: PAM opened its session after (\d+)ms"),
+]
+
+
+def readied_beside_the_greeters_stop(m):
+    """The session's preparation runs while the greeter stops (#711), and its PAM
+    session still opens only after the greeter's has closed.
+
+    The second half is the ordering that must hold: opened earlier, two logind
+    sessions would hold the VT at once while the greeter's compositor still
+    held the seat's devices.
+    """
+    entries = journal(m)
+    for what, pattern in greeter_stop_steps:
+        _, took = timed(entries, pattern)
+        print(f"{what}: took {took / 1000:.1f} ms")
+    ready, ready_took = timed(entries, SESSION_READY)
+    closed = when(entries, None, r"dm: the greeter: PAM closed its session")
+    exited = when(entries, None, r"dm: the greeter's worker exited")
+    opened = when(entries, None, r"pam_unix\(lys-login:session\): session opened for user alice")
+    began = ready - ready_took
+    assert began <= closed, (
+        f"the session's preparation began at {began}us, after the greeter's PAM session closed at {closed}us: "
+        "it ran after the greeter's stop, not beside it"
+    )
+    assert closed < opened and exited < opened, (
+        f"the session's PAM opened at {opened}us, before the greeter's PAM session closed at {closed}us "
+        f"or its worker exited at {exited}us: two logind sessions held the VT at once"
+    )
+    print(f"the session was readied in {ready_took / 1000:.1f} ms, beginning {(closed - began) / 1000:.1f} ms before the greeter's PAM session closed")
+
+
 def login_breakdown(m):
     entries = journal(m)
     times = [(what, when(entries, None, pattern), bound) for what, pattern, bound in login_steps]
@@ -396,6 +436,7 @@ def login_breakdown(m):
         assert t0 <= t1, f"{after} at {t1}us came before {before} at {t0}us"
         assert bound is None or took < bound, f"{after} {took:.3f}s after {before.removeprefix('the ')}, over {bound}s"
     began_beside_the_pam(m)
+    readied_beside_the_greeters_stop(m)
 
 
 def failure_logs(m, logs):

@@ -281,7 +281,8 @@ func greeterLoginMethod(g config.LoginGreeterConfig) loginMethod {
 	return passwordLogin
 }
 
-// pendingLogin is an authenticated login waiting for its session.
+// pendingLogin is an authenticated login waiting for its session, which its
+// worker, if it has one, is already preparing.
 type pendingLogin struct {
 	w        *worker
 	user     string
@@ -367,9 +368,13 @@ func (o Options) greet(ctx context.Context, vt int, upgrades <-chan *pendingUpgr
 		handOff()
 	}
 	log.Printf("dm: stop the greeter: %s", g.why(err))
+	stopping := time.Now()
 	_ = gw.Process.Signal(syscall.SIGTERM)
+	// The login's session is being readied meanwhile, but its PAM session
+	// opens only after this: the greeter's logind session holds the seat and
+	// the VT, and its compositor the devices, until its worker has ended it.
 	<-exited
-	log.Printf("dm: the greeter's worker exited")
+	log.Printf("dm: the greeter's worker exited %dms after it was stopped", time.Since(stopping).Milliseconds())
 	if g == (greeted{}) && err == nil {
 		err = &greeterExit{err: exitErr, output: tail.last()}
 	}
@@ -614,12 +619,24 @@ func (o Options) serveGreeter(conn net.Conn, r greeterRequests, underWay func(bo
 					}
 					continue
 				}
-				if err := auth.WriteGreetdSuccess(conn); err != nil {
-					return nil, err
-				}
 				var w *worker
 				if l != nil {
+					if err := l.w.prepare(req.Cmd, req.Env); err != nil {
+						l.cancel()
+						l, state = nil, endedLogin
+						mark(false)
+						if err := auth.WriteGreetdError(conn, false, err.Error()); err != nil {
+							return nil, err
+						}
+						continue
+					}
 					w, l = l.w, nil
+				}
+				if err := auth.WriteGreetdSuccess(conn); err != nil {
+					if w != nil {
+						w.cancel()
+					}
+					return nil, err
 				}
 				return &pendingLogin{w: w, user: user, existing: existing, cmd: req.Cmd, env: req.Env}, nil
 			}
@@ -853,6 +870,16 @@ func (o Options) sessionWorkerArgs(vt int, method loginMethod) ([]string, error)
 		return append(args, "--service", o.Service), nil
 	}
 	return nil, fmt.Errorf("unknown login method %d", method)
+}
+
+// prepare names the session an authenticated worker is to start, cmd run
+// with env, and has it ready all of the session that needs no seat. Its PAM
+// session opens only on open, once the greeter's is closed: see seat.start.
+func (w *worker) prepare(cmd, env []string) error {
+	if err := w.ch.send(request{Op: opStart, Cmd: cmd, Env: env}); err != nil {
+		return fmt.Errorf("prepare the session of worker %d: %w", w.proc.Pid, err)
+	}
+	return nil
 }
 
 // cancel ends a worker that has not started a session.

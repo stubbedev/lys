@@ -44,11 +44,15 @@ type request struct {
 	Env []string `json:"env,omitempty"`
 }
 
-// The request ops.
+// The request ops. A login's session takes two: start names it, and the
+// worker readies all of it that needs no seat while the greeter still holds
+// the seat; open follows once the greeter's PAM session is closed, and only
+// then does the worker open the session's.
 const (
 	opAuth   = "auth"
 	opAnswer = "answer"
 	opStart  = "start"
+	opOpen   = "open"
 	opCancel = "cancel"
 )
 
