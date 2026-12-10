@@ -27,21 +27,61 @@ var specimenSizes = [...]float64{48, 32, 24, 16, 12}
 // line, at specimenLinePx.
 var specimenLines = [...]string{"ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "0123456789 .,:;!?&@#%()[]{}"}
 
-const specimenLinePx = 20
+// specimenLinePx is the size of a specimen's lines, specimenStylePx
+// that of a style's sample line where a font holds several styles.
+const (
+	specimenLinePx  = 20
+	specimenStylePx = 32
+)
 
-// specimenBlocks is a font's specimen: its family's name in font at px,
-// the desktop language's sample line at sizes, then lines, all set in
-// face, as blocks of a document, which lays out only those near the
-// view.
-func specimenBlocks(font render.Font, px float64, face *render.Typeface, sizes []float64, lines []string) []uidoc.Block {
-	blocks := make([]uidoc.Block, 0, 1+len(sizes)+len(lines))
-	blocks = append(blocks, uidoc.Sample{Face: font, Px: px, Dim: true, Text: uidoc.Inline{{Text: face.Family()}}})
+// fontSpecimen is what a font's specimen shows: its styles, and whether
+// the file holds more than those (more).
+type fontSpecimen struct {
+	styles []fontStyle
+	more   bool
+}
+
+// fontStyle is one style of a font, a face or a named instance, and its
+// family and style name.
+type fontStyle struct {
+	name string
+	face *render.Typeface
+}
+
+// specimenBlocks is a font's specimen as blocks of a document, which
+// lays out only those near the view. A font of one style shows its
+// family's name in font at px, the desktop language's sample line at
+// specimenSizes, then specimenLines, all set in the face. A font of
+// several shows each style's name in font at px, the sample line at
+// specimenStylePx and specimenLines, set in that style, and says so
+// when it leaves styles out.
+func specimenBlocks(font render.Font, px float64, spec fontSpecimen) []uidoc.Block {
 	sample := i18n.T("preview-font-sample")
-	for _, size := range sizes {
-		blocks = append(blocks, uidoc.Sample{Face: face, Px: size, Text: uidoc.Inline{{Text: sample}}})
+	lines := func(blocks []uidoc.Block, face *render.Typeface) []uidoc.Block {
+		for _, line := range specimenLines {
+			blocks = append(blocks, uidoc.Sample{Face: face, Px: specimenLinePx, Text: uidoc.Inline{{Text: line}}})
+		}
+		return blocks
 	}
-	for _, line := range lines {
-		blocks = append(blocks, uidoc.Sample{Face: face, Px: specimenLinePx, Text: uidoc.Inline{{Text: line}}})
+	heading := func(text string) uidoc.Block {
+		return uidoc.Sample{Face: font, Px: px, Dim: true, Text: uidoc.Inline{{Text: text}}}
+	}
+	if len(spec.styles) == 1 && !spec.more {
+		face := spec.styles[0].face
+		blocks := make([]uidoc.Block, 0, 1+len(specimenSizes)+len(specimenLines))
+		blocks = append(blocks, heading(face.Family()))
+		for _, size := range specimenSizes {
+			blocks = append(blocks, uidoc.Sample{Face: face, Px: size, Text: uidoc.Inline{{Text: sample}}})
+		}
+		return lines(blocks, face)
+	}
+	blocks := make([]uidoc.Block, 0, len(spec.styles)*(2+len(specimenLines))+1)
+	for _, s := range spec.styles {
+		blocks = append(blocks, heading(s.name), uidoc.Sample{Face: s.face, Px: specimenStylePx, Text: uidoc.Inline{{Text: sample}}})
+		blocks = lines(blocks, s.face)
+	}
+	if spec.more {
+		blocks = append(blocks, heading(i18n.T("preview-font-styles-more", i18n.Str("shown", i18n.Shell().Integer(int64(len(spec.styles)))))))
 	}
 	return blocks
 }

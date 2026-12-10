@@ -100,8 +100,9 @@ const (
 	jsonType     = "application/json"
 )
 
-// fontTypes are the font formats a specimen shows.
-var fontTypes = []string{"font/ttf", "font/otf", "font/woff", "font/woff2"}
+// fontTypes are the font formats a specimen shows: single fonts, and
+// TrueType and OpenType collections.
+var fontTypes = []string{"font/ttf", "font/otf", "font/woff", "font/woff2", "font/collection"}
 
 // RendererFor is the renderer a file of mimeType is shown with first:
 // Image for a picture imagedecode decodes and for an SVG drawing, Video

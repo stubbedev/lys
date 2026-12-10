@@ -627,7 +627,7 @@ func (v *View) apply(c Content) {
 		v.table = newTable(v.cfg.Font, smallPx(), c.table, expand)
 		v.fit(v.table, v.cfg.Text)
 	case Font:
-		v.showDocument(v.specimen, uidoc.Build(specimenBlocks(v.cfg.Font, widgets.TextPx(styling.Body, 1), c.font, specimenSizes[:], specimenLines[:])))
+		v.showDocument(v.specimen, uidoc.Build(specimenBlocks(v.cfg.Font, widgets.TextPx(styling.Body, 1), c.font)))
 	case Folder:
 		v.showIcon(folderIcon)
 	case Icon:

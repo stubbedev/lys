@@ -19,6 +19,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 	lysinter "github.com/stubbedev/lys/lib/inter"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/render/fonttest"
 	uidoc "github.com/stubbedev/lys/ui/document"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/ulikunitz/xz"
@@ -38,7 +39,7 @@ func TestTheRicherTypesHaveTheirRenderers(t *testing.T) {
 		"image/svg+xml": Image, "image/heif": Image, "image/jxl": Image, "image/avif": Image, "text/markdown": Markdown, "text/csv": Table, "text/tab-separated-values": Table,
 		"application/zip": Archive, "application/x-tar": Archive, "application/x-compressed-tar": Archive,
 		"application/x-bzip2-compressed-tar": Archive, "application/x-xz-compressed-tar": Archive, "application/x-lzma-compressed-tar": Archive,
-		"application/x-zstd-compressed-tar": Archive, "application/x-7z-compressed": Archive, "font/ttf": Font, "font/woff": Font, "font/woff2": Font,
+		"application/x-zstd-compressed-tar": Archive, "application/x-7z-compressed": Archive, "font/ttf": Font, "font/woff": Font, "font/woff2": Font, "font/collection": Font,
 		"application/json": Text, "application/x-desktop": Text,
 		"application/x-xz": Archive, "application/gzip": Archive, "application/vnd.rar": Archive, "application/x-cpio": Archive,
 		"application/epub+zip": Thumbnail, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": Thumbnail,
@@ -480,6 +481,139 @@ func TestAFontShowsItsSpecimen(t *testing.T) {
 		if v.Renderer() != Icon || v.specimen.Document() != nil {
 			t.Errorf("a %s that is no font shows as %v", name, v.Renderer())
 		}
+	}
+}
+
+// renderFont reads a font of lib/render's test fonts.
+func renderFont(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "lib", "render", "testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// specimenStyle is one style a specimen shows: its heading, and the
+// family and axis settings of the face its sample line is set in.
+type specimenStyle struct {
+	heading, family string
+	variations      []render.Variation
+}
+
+// specimenStyles is the styles v's specimen shows, its closing line
+// when it says some are left out, and the headings the view lays out
+// paged through to its end.
+func specimenStyles(t *testing.T, v *View) ([]specimenStyle, string, map[string][]*widget.RichLabel) {
+	t.Helper()
+	var styles []specimenStyle
+	closing := ""
+	blocks := v.specimen.Document().Blocks()
+	sample := i18n.T("preview-font-sample")
+	for i, b := range blocks {
+		s, ok := b.(uidoc.Sample)
+		if !ok || !s.Dim {
+			continue
+		}
+		if i+1 == len(blocks) {
+			closing = s.Text.Text()
+			continue
+		}
+		next, ok := blocks[i+1].(uidoc.Sample)
+		face, isFace := next.Face.(*render.Typeface)
+		if !ok || !isFace || next.Text.Text() != sample || next.Px != specimenStylePx {
+			t.Fatalf("the style %q is not followed by its sample line at %vpx", s.Text.Text(), specimenStylePx)
+		}
+		styles = append(styles, specimenStyle{s.Text.Text(), face.Family(), face.Variations()})
+	}
+	return styles, closing, pagedLabels(t, v)
+}
+
+func sameStyles(a, b []specimenStyle) bool {
+	return slices.EqualFunc(a, b, func(x, y specimenStyle) bool {
+		return x.heading == y.heading && x.family == y.family && slices.Equal(x.variations, y.variations)
+	})
+}
+
+// A font collection shows every face it holds, each under its family
+// and style and set in itself, and a variable font each of its named
+// instances, set at its coordinates; a collection whose face lies past
+// its end, or that holds no font, shows its icon.
+func TestAFontShowsEachOfItsStyles(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	quicksand := renderFont(t, "Quicksand-VF.ttf")
+	ttc, err := fonttest.Collection(lysinter.Regular, renderFont(t, "Cantarell-Regular.ttf"), quicksand)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var instances []specimenStyle
+	for i, name := range []string{"Light", "Regular", "Medium", "SemiBold", "Bold"} {
+		instances = append(instances, specimenStyle{"Quicksand " + name, "Quicksand", []render.Variation{{Tag: "wght", Value: float32(300 + 100*i)}}})
+	}
+	for name, tc := range map[string]struct {
+		data []byte
+		want []specimenStyle
+	}{
+		"Quicksand.ttf": {quicksand, instances},
+		"Fonts.ttc":     {ttc, append([]specimenStyle{{"Inter Regular", "Inter", nil}, {"Cantarell Regular", "Cantarell", nil}}, instances...)},
+	} {
+		showIn(t, h, v, name, tc.data)
+		if v.Renderer() != Font {
+			t.Fatalf("%s shows as %v", name, v.Renderer())
+		}
+		got, closing, labels := specimenStyles(t, v)
+		if !sameStyles(got, tc.want) || closing != "" {
+			t.Errorf("%s shows the styles %+v, closing %q; want %+v", name, got, closing, tc.want)
+		}
+		if n := len(v.specimen.Document().Blocks()); n != len(tc.want)*(2+len(specimenLines)) {
+			t.Errorf("%s's specimen has %d lines for %d styles", name, n, len(tc.want))
+		}
+		for _, s := range tc.want {
+			if len(labels[s.heading]) != 1 {
+				t.Errorf("%s shows the heading %q %d times paged through", name, s.heading, len(labels[s.heading]))
+			}
+		}
+	}
+	damaged := slices.Clone(ttc)
+	binary.BigEndian.PutUint32(damaged[12:], uint32(len(ttc)))
+	for name, data := range map[string][]byte{"damaged.ttc": damaged, "empty.ttc": []byte("ttcf\x00\x01\x00\x00\x00\x00\x00\x00")} {
+		showIn(t, h, v, name, data)
+		if v.Renderer() != Icon || v.specimen.Document() != nil {
+			t.Errorf("%s shows as %v", name, v.Renderer())
+		}
+	}
+}
+
+// manyStyles is a collection of more than FontStyles styles: copies of
+// Quicksand, each of five named instances.
+func manyStyles(t *testing.T) []byte {
+	t.Helper()
+	quicksand := renderFont(t, "Quicksand-VF.ttf")
+	copies := make([][]byte, FontStyles/5+1)
+	for i := range copies {
+		copies[i] = quicksand
+	}
+	ttc, err := fonttest.Collection(copies...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ttc
+}
+
+// A font holding more than FontStyles styles shows the first
+// FontStyles and says the rest are left out.
+func TestAFontShowsItsFirstStylesAlone(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	showIn(t, h, v, "Many.ttc", manyStyles(t))
+	if v.Renderer() != Font {
+		t.Fatalf("Many.ttc shows as %v", v.Renderer())
+	}
+	got, closing, _ := specimenStyles(t, v)
+	want := i18n.T("preview-font-styles-more", i18n.Str("shown", i18n.Shell().Integer(FontStyles)))
+	if len(got) != FontStyles || closing != want {
+		t.Errorf("Many.ttc shows %d styles closing %q; want %d closing %q", len(got), closing, FontStyles, want)
 	}
 }
 

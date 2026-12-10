@@ -617,6 +617,23 @@ func TestQuicklookShowsASpecimenAtTheViewsCost(t *testing.T) {
 	}
 }
 
+// TestQuicklookShowsACollectionsSpecimenAtTheViewsCost is the gate for
+// a font of many styles: its first frame lays out the lines the view
+// reaches, not the FontStyles styles' every line. It counts work, never
+// time.
+func TestQuicklookShowsACollectionsSpecimenAtTheViewsCost(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	showIn(t, h, v, "Many.ttc", manyStyles(t))
+	if v.Renderer() != Font {
+		t.Fatalf("a collection shows as %v", v.Renderer())
+	}
+	rows, laid := v.specimen.Document().Rows(), v.specimen.Laid()
+	if rows != FontStyles*(2+len(specimenLines))+1 || laid == 0 || laid*10 >= rows {
+		t.Fatalf("the specimen's first frame laid out %d of its %d lines, want those the view reaches", laid, rows)
+	}
+}
+
 // solidPicture is a 300x200 PNG of one color.
 func solidPicture(t *testing.T, c color.NRGBA) []byte {
 	t.Helper()

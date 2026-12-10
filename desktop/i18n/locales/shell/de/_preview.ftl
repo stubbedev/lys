@@ -23,6 +23,7 @@ preview-archive-name = Name
 preview-archive-size = Größe
 preview-archive-modified = Geändert
 preview-font-sample = Victor jagt zwölf Boxkämpfer quer über den großen Sylter Deich
+preview-font-styles-more = Nur die ersten { $shown } Schnitte dieser Schrift werden angezeigt.
 preview-table-rows = { $count ->
     [one] { $shown } Zeile
    *[other] { $shown } Zeilen

@@ -23,6 +23,7 @@ preview-archive-name = Nome
 preview-archive-size = Tamanho
 preview-archive-modified = Modificado
 preview-font-sample = Luís argüia à Júlia que «brações, fé, chá, óxido, pôr, zângão» eram palavras do português
+preview-font-styles-more = Apenas os primeiros { $shown } estilos desta fonte são mostrados.
 preview-table-rows = { $count ->
     [one] { $shown } linha
    *[other] { $shown } linhas

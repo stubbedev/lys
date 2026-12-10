@@ -23,6 +23,7 @@ preview-archive-name = Name
 preview-archive-size = Size
 preview-archive-modified = Modified
 preview-font-sample = The quick brown fox jumps over the lazy dog
+preview-font-styles-more = Only the first { $shown } styles of this font are shown.
 preview-table-rows = { $count ->
     [one] { $shown } row
    *[other] { $shown } rows

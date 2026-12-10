@@ -23,6 +23,7 @@ preview-archive-name = Nome
 preview-archive-size = Dimensione
 preview-archive-modified = Modificato
 preview-font-sample = Quel fez sghembo copre davanti
+preview-font-styles-more = Vengono mostrati solo i primi { $shown } stili di questo font.
 preview-table-rows = { $count ->
     [one] { $shown } riga
    *[other] { $shown } righe

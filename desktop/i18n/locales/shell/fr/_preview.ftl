@@ -23,6 +23,7 @@ preview-archive-name = Nom
 preview-archive-size = Taille
 preview-archive-modified = Modifié
 preview-font-sample = Portez ce vieux whisky au juge blond qui fume
+preview-font-styles-more = Seuls les { $shown } premiers styles de cette police sont affichés.
 preview-table-rows = { $count ->
     [one] { $shown } ligne
    *[other] { $shown } lignes

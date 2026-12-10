@@ -17,7 +17,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/exif"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/media"
 	"github.com/stubbedev/memory-go"
 
@@ -138,7 +137,7 @@ type Content struct {
 	text     textHead
 	markdown mdHead
 	table    table
-	font     *render.Typeface
+	font     fontSpecimen
 	video    media.Source
 	folder   folderStats
 	document document

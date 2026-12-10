@@ -23,6 +23,7 @@ preview-archive-name = Nombre
 preview-archive-size = Tamaño
 preview-archive-modified = Modificado
 preview-font-sample = El veloz murciélago hindú comía feliz cardillo y kiwi
+preview-font-styles-more = Solo se muestran los primeros { $shown } estilos de esta fuente.
 preview-table-rows = { $count ->
     [one] { $shown } fila
    *[other] { $shown } filas

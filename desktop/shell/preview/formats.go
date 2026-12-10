@@ -29,11 +29,13 @@ import (
 )
 
 // What the richer renderers read: an SVG drawing of at most
-// icons.FileLimit bytes, a font of at most FontBytes, a table's first
-// tableColumns columns, and an archive's first ArchiveEntries entries
-// within its first ArchiveBytes bytes.
+// icons.FileLimit bytes, a font of at most FontBytes and its first
+// FontStyles styles, a table's first tableColumns columns, and an
+// archive's first ArchiveEntries entries within its first ArchiveBytes
+// bytes.
 const (
 	FontBytes      = 32 << 20
+	FontStyles     = 64
 	ArchiveEntries = 10_000
 	ArchiveBytes   = 1 << 30
 	tableColumns   = 64
@@ -219,7 +221,9 @@ func formatJSON(text string) (string, bool) {
 }
 
 // loadFont reads the font at path for its specimen, a WOFF2 font
-// unpacked; false when it is past FontBytes or does not parse.
+// unpacked: every style it holds, the faces of a collection and the
+// named instances of a variable font, up to FontStyles of them. False
+// when it is past FontBytes or does not parse.
 func loadFont(path string, info Info) (Content, bool) {
 	if info.Size > FontBytes {
 		return Content{}, false
@@ -233,11 +237,32 @@ func loadFont(path string, info Info) (Content, bool) {
 			return Content{}, false
 		}
 	}
-	face, err := render.LoadFont(data)
+	faces, total, err := render.LoadFonts(data, FontStyles)
 	if err != nil {
 		return Content{}, false
 	}
-	return Content{info: info, renderer: Font, font: face}, true
+	return Content{info: info, renderer: Font, font: fontStyles(faces, total)}, true
+}
+
+// fontStyles is the specimen of faces, the first of the total a font
+// file holds: each face, else each of its named instances, named by its
+// family and style, the first FontStyles of them.
+func fontStyles(faces []*render.Typeface, total int) fontSpecimen {
+	spec := fontSpecimen{more: total > len(faces)}
+	for _, face := range faces {
+		named := face.NamedInstances(FontStyles - len(spec.styles) + 1)
+		if len(named) == 0 {
+			named = []render.NamedInstance{{Name: face.Style()}}
+		}
+		for _, n := range named {
+			if len(spec.styles) == FontStyles {
+				spec.more = true
+				return spec
+			}
+			spec.styles = append(spec.styles, fontStyle{name: strings.TrimSpace(face.Family() + " " + n.Name), face: face.WithVariations(n.Variations...)})
+		}
+	}
+	return spec
 }
 
 // loadArchive lists the archive at path: its first ArchiveEntries

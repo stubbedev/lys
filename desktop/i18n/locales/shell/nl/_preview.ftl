@@ -23,6 +23,7 @@ preview-archive-name = Naam
 preview-archive-size = Grootte
 preview-archive-modified = Gewijzigd
 preview-font-sample = Pa’s wijze lynx bezag vroom het fikse aquaduct
+preview-font-styles-more = Alleen de eerste { $shown } stijlen van dit lettertype worden getoond.
 preview-table-rows = { $count ->
     [one] { $shown } rij
    *[other] { $shown } rijen
