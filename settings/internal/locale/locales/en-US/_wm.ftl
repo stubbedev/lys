@@ -59,6 +59,7 @@ wm-layer-lys-shell-notification-popup = Notification popups
 wm-layer-lys-shell-osd = Volume and brightness display
 wm-layer-lys-shell-power-menu = Power menu
 wm-layer-lys-shell-portal-dialog = Portal dialogs
+wm-layer-lys-shell-network-prompt = Network sign-in
 wm-layer-lys-shell-file-chooser = File chooser
 wm-layer-lys-shell-print = Print dialog
 wm-layer-lys-shell-share-picker = Screen share picker

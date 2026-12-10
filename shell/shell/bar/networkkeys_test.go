@@ -24,6 +24,7 @@ const netKeysOutput = "NET-1"
 // whose pointer rests over that window, away from the dropdown.
 type netKeys struct {
 	a      *app.Application
+	ctx    ModuleContext
 	reg    *dropdownRegistry
 	anchor *widget.Box
 	window *app.Window
@@ -47,6 +48,7 @@ func openNetKeys(t *testing.T) *netKeys {
 	ctx.Network = &fakeNetworkSource{snap: network.Snapshot{WifiEnabled: true, HasWifi: true}, ticks: make(chan struct{}, 2)}
 	n := &netKeys{
 		a:     a,
+		ctx:   ctx,
 		agent: &fakeAgent{},
 		wifi:  &fakeWifiCtl{aps: []network.AccessPoint{netAP("home", 80, network.SecurityWPA2, "/ap/1")}},
 	}

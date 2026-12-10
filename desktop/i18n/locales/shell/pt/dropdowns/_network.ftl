@@ -48,6 +48,8 @@ dropdown-network-vpn-failed = A ligação falhou
 
 dropdown-network-secret-title = Autenticação necessária
 dropdown-network-secret-submit = Submeter
+dropdown-network-notify-body = { $name } precisa de credenciais para se ligar
+dropdown-network-notify-answer = Introduzir credenciais
 dropdown-network-secret-password = Palavra-passe
 dropdown-network-secret-username = Nome de utilizador
 dropdown-network-secret-pin = PIN

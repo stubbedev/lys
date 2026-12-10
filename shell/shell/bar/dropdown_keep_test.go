@@ -47,7 +47,7 @@ func TestARemountKeepsTheDropdownsWhoseInputsStayed(t *testing.T) {
 	r, q := prebuildingRegistry(t, clockOnly())
 	r.attachHost("DP-1", fakeHost{}, widget.Size{W: 1600, H: 1000})
 	r.barPresented()
-	r.setDashboardAnchor("DP-1", widget.NewBox(widget.Column, 0, 0))
+	r.setAnchor("dashboard", "DP-1", widget.NewBox(widget.Column, 0, 0))
 	q.drain()
 	calendar := r.instances["calendar"]
 	if calendar == nil {
@@ -58,8 +58,8 @@ func TestARemountKeepsTheDropdownsWhoseInputsStayed(t *testing.T) {
 	bars := r.ctx
 	bars.gen = newMountGen()
 	r.remount(bars)
-	if len(r.hosts) != 0 || len(r.dashboardAnchors) != 0 {
-		t.Errorf("the old bars' %d hosts and %d dashboard anchors stayed", len(r.hosts), len(r.dashboardAnchors))
+	if len(r.hosts) != 0 || len(r.anchors) != 0 {
+		t.Errorf("the old bars' %d hosts and the anchors of %d modules stayed", len(r.hosts), len(r.anchors))
 	}
 	if r.ctx.gen != instances {
 		t.Error("the dropdowns took the bars' generation")

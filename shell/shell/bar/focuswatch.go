@@ -86,3 +86,13 @@ func anyFullscreen(toplevels []app.Toplevel) bool {
 	}
 	return false
 }
+
+// fullscreenFocused reports whether a fullscreen window holds the focus.
+func fullscreenFocused(toplevels []app.Toplevel) bool {
+	for _, t := range toplevels {
+		if t.Activated() && t.Fullscreen() {
+			return true
+		}
+	}
+	return false
+}

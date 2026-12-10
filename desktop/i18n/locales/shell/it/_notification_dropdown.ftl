@@ -28,6 +28,7 @@ notification-dropdown-time-hours-ago = { $hours } h fa
 notification-source-screenshot = Schermate
 notification-source-recorder = Registratore dello schermo
 notification-source-bluetooth = Bluetooth
+notification-source-network = Rete
 notification-source-mail = Posta
 notification-source-system = Sistema
 notification-dropdown-item-dismiss = Ignora

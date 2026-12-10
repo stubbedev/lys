@@ -25,7 +25,7 @@ func TestDashboardToggleHoldsTheKeyboard(t *testing.T) {
 	onWindow := func() bool { return rig.a.Session().KeyboardFocus() == window.HostSurface() }
 	apptest.Until(t, rig.a, "the toplevel holds the keyboard", onWindow)
 	apptest.On(rig.a, func() bool {
-		rig.reg.setDashboardAnchor(dashboardRigOutput, rig.anchor)
+		rig.reg.setAnchor("dashboard", dashboardRigOutput, rig.anchor)
 		return true
 	})
 	toggle := func() {
@@ -105,7 +105,7 @@ func TestDropdownToggleChoosesTheConnector(t *testing.T) {
 		t.Errorf("no module on the one named: %v", err)
 	}
 	apptest.On(rig.a, func() bool {
-		rig.reg.setDashboardAnchor(dashboardRigOutput, rig.anchor)
+		rig.reg.setAnchor("dashboard", dashboardRigOutput, rig.anchor)
 		return true
 	})
 	if err := apptest.On(rig.a, func() error { return rig.reg.toggleDashboard("DP-9", dashboardRigOutput) }); err == nil {
@@ -131,17 +131,40 @@ func TestDashboardModuleRegistersItsButton(t *testing.T) {
 	if err := mountInto(row, ctx, "clock"); err != nil {
 		t.Fatal(err)
 	}
-	if len(ctx.Dropdowns.dashboardAnchors) != 0 {
+	if len(ctx.Dropdowns.anchors["dashboard"]) != 0 {
 		t.Error("the clock registered as the dashboard's anchor")
 	}
 	if err := mountInto(row, ctx, "dashboard"); err != nil {
 		t.Fatal(err)
 	}
-	anchor, ok := ctx.Dropdowns.dashboardAnchors["DP-1"].(*barButton)
+	anchor, ok := ctx.Dropdowns.anchors["dashboard"]["DP-1"].(*barButton)
 	if !ok {
-		t.Fatalf("the anchor is %T, want the module's button", ctx.Dropdowns.dashboardAnchors["DP-1"])
+		t.Fatalf("the anchor is %T, want the module's button", ctx.Dropdowns.anchors["dashboard"]["DP-1"])
 	}
 	if findByClass(row, "dashboard") == nil || anchor.BarButton == nil {
 		t.Error("the anchor is not the dashboard's button")
+	}
+}
+
+// A bar refilled or closed takes its module buttons with it: a request
+// for the network dropdown finds no anchor on its output any more,
+// while another output's stays.
+func TestABarsAnchorsGoWithIt(t *testing.T) {
+	cfg := config.Defaults()
+	ctx := styledContext(t, cfg)
+	full := computeStyle(cfg, styling.Default())
+	r := newDropdownRegistry(nil, cfg, ctx.Font, &full, ctx)
+	r.setAnchor("network", "DP-1", widget.NewBox(widget.Row, 0, 0))
+	r.setAnchor("network", "DP-2", widget.NewBox(widget.Row, 0, 0))
+	if connector, _, ok := r.anchor("network", "", "DP-2"); !ok || connector != "DP-2" {
+		t.Errorf("the focused output's module anchors at %q %v, want DP-2", connector, ok)
+	}
+	r.forgetAnchors("DP-2")
+	if connector, _, ok := r.anchor("network", "", "DP-2"); !ok || connector != "DP-1" {
+		t.Errorf("with DP-2's bar gone the module anchors at %q %v, want DP-1", connector, ok)
+	}
+	r.forgetAnchors("DP-1")
+	if connector, _, ok := r.anchor("network", "", ""); ok {
+		t.Errorf("with no bar the module still anchors at %q", connector)
 	}
 }

@@ -48,6 +48,8 @@ dropdown-network-vpn-failed = Verbinden mislukt
 
 dropdown-network-secret-title = Authenticatie vereist
 dropdown-network-secret-submit = Versturen
+dropdown-network-notify-body = { $name } heeft inloggegevens nodig om te verbinden
+dropdown-network-notify-answer = Inloggegevens invoeren
 dropdown-network-secret-password = Wachtwoord
 dropdown-network-secret-username = Gebruikersnaam
 dropdown-network-secret-pin = Pincode

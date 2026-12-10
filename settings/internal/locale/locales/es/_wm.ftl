@@ -59,6 +59,7 @@ wm-layer-lys-shell-notification-popup = Notificaciones emergentes
 wm-layer-lys-shell-osd = Indicador de volumen y brillo
 wm-layer-lys-shell-power-menu = Menú de apagado
 wm-layer-lys-shell-portal-dialog = Diálogos del portal
+wm-layer-lys-shell-network-prompt = Inicio de sesión de red
 wm-layer-lys-shell-file-chooser = Selector de archivos
 wm-layer-lys-shell-print = Diálogo de impresión
 wm-layer-lys-shell-share-picker = Selector para compartir pantalla

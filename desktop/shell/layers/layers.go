@@ -29,6 +29,7 @@ const (
 	OSD                 Surface       = "lys-shell-osd"
 	PowerMenu           Surface       = "lys-shell-power-menu"
 	PortalDialog        Surface       = "lys-shell-portal-dialog"
+	NetworkPrompt       Surface       = "lys-shell-network-prompt"
 	FileChooser         Surface       = "lys-shell-file-chooser"
 	Print               Surface       = "lys-shell-print"
 	SharePicker         Surface       = "lys-shell-share-picker"
@@ -41,7 +42,7 @@ const (
 
 // All are the surfaces lys-shell maps, the panels first.
 var All = []Kind{
-	Bar, Dock, Wallpaper, Launcher, NotificationPopup, OSD, PowerMenu, PortalDialog, FileChooser, Print,
+	Bar, Dock, Wallpaper, Launcher, NotificationPopup, OSD, PowerMenu, PortalDialog, NetworkPrompt, FileChooser, Print,
 	SharePicker, ScreenshotReading, ScreenshotThumbnail, ColorPicker, RegionOverlay, WindowPick,
 }
 

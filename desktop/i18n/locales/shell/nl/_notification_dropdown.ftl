@@ -25,6 +25,7 @@ notification-dropdown-time-hours-ago = { $hours } u geleden
 notification-source-screenshot = Schermafdrukken
 notification-source-recorder = Schermrecorder
 notification-source-bluetooth = Bluetooth
+notification-source-network = Netwerk
 notification-source-mail = E-mail
 notification-source-system = Systeem
 notification-dropdown-item-dismiss = Sluiten

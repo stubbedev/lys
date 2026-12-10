@@ -60,6 +60,8 @@ dropdown-network-vpn-failed = Verbindung fehlgeschlagen
 
 dropdown-network-secret-title = Authentifizierung erforderlich
 dropdown-network-secret-submit = Senden
+dropdown-network-notify-body = { $name } benötigt Anmeldedaten zum Verbinden
+dropdown-network-notify-answer = Anmeldedaten eingeben
 dropdown-network-secret-password = Passwort
 dropdown-network-secret-username = Benutzername
 dropdown-network-secret-pin = PIN

@@ -194,7 +194,7 @@ func newNetworkView(ctx ModuleContext, deps netDeps) *networkView {
 	v.headerIcon = icon
 
 	v.active = newNetActive(v)
-	v.secret = newNetSecretForm(v)
+	v.secret = newNetSecretForm(font, px, deps.agent, v)
 	v.saveOffer = newNetSaveOffer(v)
 
 	// The content wraps the active connections, the secret form, and
@@ -982,14 +982,25 @@ func (f *netPasswordForm) cancel() {
 // netSecretForm: NetworkManager's pending credential
 // prompt (a VPN password, a 2FA code), answered through the agent: the
 // connection as the form card's subject, the challenge, and a field per
-// asked secret.
+// asked secret. The network dropdown and the standalone prompt
+// (netPromptSurface) each show one, the keys moving as its host says.
 type netSecretForm struct {
 	*formCard
-	v       *networkView
+	font    render.Font
+	px      float64
+	agent   secretAgent
+	keys    formKeys
 	message *widget.Label
 	fields  *widget.Box
 	entries []netSecretField
 	showing string
+}
+
+// formKeys is what a form's host does with the keyboard: take moves it
+// to a box just shown, settle follows the form going.
+type formKeys interface {
+	takeKeys(input widget.Widget)
+	settleKeys()
 }
 
 type netSecretField struct {
@@ -997,11 +1008,11 @@ type netSecretField struct {
 	entry *widget.Entry
 }
 
-func newNetSecretForm(v *networkView) *netSecretForm {
-	f := &netSecretForm{v: v}
-	f.formCard = newFormCard(v.font, v.px, config.IconChoice{Name: "ld-lock-symbolic"}, i18n.T("dropdown-network-cancel"), f.cancel, "network-password-card", "network-secret-card")
+func newNetSecretForm(font render.Font, px float64, agent secretAgent, keys formKeys) *netSecretForm {
+	f := &netSecretForm{font: font, px: px, agent: agent, keys: keys}
+	f.formCard = newFormCard(font, px, config.IconChoice{Name: "ld-lock-symbolic"}, i18n.T("dropdown-network-cancel"), f.cancel, "network-password-card", "network-secret-card")
 	f.head.SetDescription(i18n.T("dropdown-network-secret-title"))
-	f.message = widget.NewLabel(v.font, v.px, "", 0)
+	f.message = widget.NewLabel(font, px, "", 0)
 	f.message.AddClass("network-secret-message", css.DimLabel)
 	f.message.SetWrap(true)
 	// The challenge must not drive the popover's width.
@@ -1010,11 +1021,17 @@ func newNetSecretForm(v *networkView) *netSecretForm {
 	f.fields = widget.NewBox(widget.Column, widget.Current().Spacing, 0)
 	f.body.Append(f.fields, false)
 	f.body.Append(formActions(
-		v.outlineText(i18n.T("dropdown-network-cancel"), "network-password-cancel", f.cancel),
-		v.primaryText(i18n.T("dropdown-network-secret-submit"), "network-password-connect", f.submit),
+		dropdownButton(widget.NewLabel(font, px, i18n.T("dropdown-network-cancel"), 0), f.cancel, "network-password-cancel", css.Outline),
+		dropdownButton(widget.NewLabel(font, px, i18n.T("dropdown-network-secret-submit"), 0), f.submit, "network-password-connect", css.SuggestedAction),
 	), false)
 	f.SetVisible(false)
 	return f
+}
+
+// secretRequestKey names one prompt NetworkManager put up: a new key is
+// a new prompt, so its fields are built afresh.
+func secretRequestKey(req secrets.Request) string {
+	return req.UUID + "\x00" + req.Setting + "\x00" + req.Message
 }
 
 // secretFieldLabel is the dropdown's own wording for the
@@ -1052,11 +1069,11 @@ func (f *netSecretForm) apply(req secrets.Request, asking bool) {
 		f.fields.Clear()
 		f.SetVisible(false)
 		if shown {
-			f.v.settleKeys()
+			f.keys.settleKeys()
 		}
 		return
 	}
-	key := req.UUID + "\x00" + req.Setting + "\x00" + req.Message
+	key := secretRequestKey(req)
 	if key == f.showing {
 		return
 	}
@@ -1069,39 +1086,36 @@ func (f *netSecretForm) apply(req secrets.Request, asking bool) {
 	for _, field := range req.Fields {
 		var entry *widget.Entry
 		if field.Secret {
-			entry = newSecretEntry(f.v.font, f.v.px).entry
+			entry = newSecretEntry(f.font, f.px).entry
 		} else {
-			entry = widget.NewEntry(f.v.font, f.v.px, 0)
+			entry = widget.NewEntry(f.font, f.px, 0)
 		}
 		entry.AddClass("network-password-input")
-		f.fields.Append(widget.NewField(f.v.font, secretFieldLabel(field), entry), false)
+		f.fields.Append(widget.NewField(f.font, secretFieldLabel(field), entry), false)
 		entry.OnActivate = func(string) { f.submit() }
 		f.entries = append(f.entries, netSecretField{key: field.Key, entry: entry})
 	}
 	f.SetVisible(true)
 	if len(f.entries) > 0 {
-		f.v.takeKeys(f.entries[0].entry)
+		f.keys.takeKeys(f.entries[0].entry)
 	}
 }
 
 func (f *netSecretForm) submit() {
-	agent := f.agent()
-	if agent == nil {
+	if f.agent == nil {
 		return
 	}
 	values := make(map[string]string, len(f.entries))
 	for _, e := range f.entries {
 		values[e.key] = e.entry.Text()
 	}
-	agent.Submit(values)
+	f.agent.Submit(values)
 	f.apply(secrets.Request{}, false)
 }
 
 func (f *netSecretForm) cancel() {
-	if agent := f.agent(); agent != nil {
-		agent.Cancel()
+	if f.agent != nil {
+		f.agent.Cancel()
 	}
 	f.apply(secrets.Request{}, false)
 }
-
-func (f *netSecretForm) agent() secretAgent { return f.v.agent }

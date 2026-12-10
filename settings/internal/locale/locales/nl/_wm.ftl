@@ -57,6 +57,7 @@ wm-layer-lys-shell-notification-popup = Meldingspop-ups
 wm-layer-lys-shell-osd = Volume- en helderheidsweergave
 wm-layer-lys-shell-power-menu = Energiemenu
 wm-layer-lys-shell-portal-dialog = Portaaldialogen
+wm-layer-lys-shell-network-prompt = Netwerkaanmelding
 wm-layer-lys-shell-file-chooser = Bestandskiezer
 wm-layer-lys-shell-print = Afdrukdialoog
 wm-layer-lys-shell-share-picker = Kiezer voor scherm delen

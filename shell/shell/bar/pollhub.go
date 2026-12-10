@@ -78,6 +78,10 @@ func (h *pollHub) setLocked(on bool) {
 	h.resumed()
 }
 
+// sessionLocked reports the session locked by the lock this shell
+// started.
+func (h *pollHub) sessionLocked() bool { return h.locked.Load() }
+
 func (h *pollHub) setLowPower(on bool) { h.lowPower.Store(on) }
 
 // pace is how long a refresh held back by p waits for an interval of

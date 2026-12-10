@@ -41,8 +41,10 @@ type dropdownRegistry struct {
 	// the scroll, a half-filled form) and its service subscriptions
 	// persist across open and close. A change to what they are built
 	// from releases them (reconfigure).
-	instances        map[string]widget.Widget
-	dashboardAnchors map[string]widget.Widget
+	instances map[string]widget.Widget
+	// anchors are the bars' module buttons, by module and connector:
+	// what a dropdown opened by a shortcut or a request anchors to.
+	anchors map[string]map[string]widget.Widget
 	// revealHolds keep each connector's auto-hiding bar revealed while one
 	// of its dropdowns is open.
 	revealHolds map[string]func() (release func())
@@ -205,8 +207,8 @@ func newDropdownRegistry(application *app.Application, cfg *config.Config, font 
 		openName:    make(map[string]string),
 		mon:         make(map[string]widget.Size),
 
-		instances:        make(map[string]widget.Widget),
-		dashboardAnchors: make(map[string]widget.Widget),
+		instances: make(map[string]widget.Widget),
+		anchors:   make(map[string]map[string]widget.Widget),
 	}
 	base.Style, base.Dropdowns, base.gen = style, r, base.gen.next()
 	r.ctx = base
@@ -239,28 +241,56 @@ func (r *dropdownRegistry) barPresented() {
 	r.prebuild()
 }
 
-func (r *dropdownRegistry) setDashboardAnchor(connector string, anchor widget.Widget) {
+// setAnchor records module's button in the bar on connector.
+func (r *dropdownRegistry) setAnchor(module, connector string, anchor widget.Widget) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.dashboardAnchors[connector] = anchor
+	if r.anchors[module] == nil {
+		r.anchors[module] = make(map[string]widget.Widget)
+	}
+	r.anchors[module][connector] = anchor
 }
 
-func (r *dropdownRegistry) toggleDashboard(connector, preferred string) error {
+// forgetAnchors drops the module buttons of connector's bar, which is
+// closing or refilling.
+func (r *dropdownRegistry) forgetAnchors(connector string) {
 	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.forgetAnchorsLocked(connector)
+}
+
+// forgetAnchorsLocked is forgetAnchors with r.mu held.
+func (r *dropdownRegistry) forgetAnchorsLocked(connector string) {
+	for _, byConnector := range r.anchors {
+		delete(byConnector, connector)
+	}
+}
+
+// anchor is module's button in the bar on connector, or with connector
+// "" in the bar on preferred, else on the first connector by name;
+// false when no bar there shows the module.
+func (r *dropdownRegistry) anchor(module, connector, preferred string) (string, widget.Widget, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	byConnector := r.anchors[module]
 	target := connector
 	if target == "" {
 		target = preferred
-		if _, ok := r.dashboardAnchors[target]; !ok {
+		if _, ok := byConnector[target]; !ok {
 			target = ""
-			for name := range r.dashboardAnchors {
+			for name := range byConnector {
 				if target == "" || name < target {
 					target = name
 				}
 			}
 		}
 	}
-	anchor, ok := r.dashboardAnchors[target]
-	r.mu.Unlock()
+	anchor, ok := byConnector[target]
+	return target, anchor, ok
+}
+
+func (r *dropdownRegistry) toggleDashboard(connector, preferred string) error {
+	target, anchor, ok := r.anchor("dashboard", connector, preferred)
 	if !ok {
 		if connector != "" {
 			return fmt.Errorf("no dashboard module in the bar on %s", connector)
@@ -333,7 +363,7 @@ func (r *dropdownRegistry) remount(ctx ModuleContext) {
 	r.mu.Lock()
 	clear(r.hosts)
 	clear(r.mon)
-	clear(r.dashboardAnchors)
+	clear(r.anchors)
 	r.mu.Unlock()
 	r.reconfigure(ctx)
 }
@@ -483,7 +513,7 @@ func (r *dropdownRegistry) detachHost(connector string) {
 	delete(r.openPop, connector)
 	delete(r.openName, connector)
 	delete(r.mon, connector)
-	delete(r.dashboardAnchors, connector)
+	r.forgetAnchorsLocked(connector)
 	r.mu.Unlock()
 }
 
@@ -506,12 +536,22 @@ const (
 	openedByAnchor openedBy = iota
 	// openedByKeys is a shortcut or a command: the keyboard.
 	openedByKeys
+	// openedByRequest is a service asking the user through the content
+	// (NetworkManager's secret prompt): only the content's own input
+	// takes the keyboard.
+	openedByRequest
 )
 
 // fromKeyboard reports whether the user drives the dropdown from the
 // keyboard.
 func (by openedBy) fromKeyboard(anchor widget.Widget) bool {
-	return by == openedByKeys || widget.FocusVisible(anchor)
+	switch by {
+	case openedByKeys:
+		return true
+	case openedByRequest:
+		return false
+	}
+	return widget.FocusVisible(anchor)
 }
 
 // open shows one dropdown anchored to the module's root widget on the
@@ -519,6 +559,13 @@ func (by openedBy) fromKeyboard(anchor widget.Widget) bool {
 // another while one is up dismisses it and opens the new, so the bar
 // never shows two.
 func (r *dropdownRegistry) open(connector, name string, anchor widget.Widget, by openedBy) error {
+	_, err := r.popup(connector, name, anchor, by)
+	return err
+}
+
+// popup is open, returning the popover it opened: nil when it toggled
+// the dropdown shut.
+func (r *dropdownRegistry) popup(connector, name string, anchor widget.Widget, by openedBy) (*app.Popover, error) {
 	r.mu.Lock()
 	host := r.hosts[connector]
 	mon := r.mon[connector]
@@ -531,21 +578,21 @@ func (r *dropdownRegistry) open(connector, name string, anchor widget.Widget, by
 		r.mu.Unlock()
 		prev.Dismiss()
 		if same {
-			return nil
+			return nil, nil
 		}
 		r.mu.Lock()
 	}
 	build, ok := r.builders[name]
 	r.mu.Unlock()
 	if !ok {
-		return fmt.Errorf("dropdown %q is not registered", name)
+		return nil, fmt.Errorf("dropdown %q is not registered", name)
 	}
 	if host == nil || r.app == nil {
-		return fmt.Errorf("dropdown %q has no host yet", name)
+		return nil, fmt.Errorf("dropdown %q has no host yet", name)
 	}
 	bound, ok := anchor.(widget.Boundser)
 	if !ok {
-		return fmt.Errorf("dropdown %q anchor cannot be measured", name)
+		return nil, fmt.Errorf("dropdown %q anchor cannot be measured", name)
 	}
 	// The instance is shown in one popover at a time: open on another
 	// output, it moves here.
@@ -562,7 +609,7 @@ func (r *dropdownRegistry) open(connector, name string, anchor widget.Widget, by
 	r.mu.Unlock()
 	content := r.instance(name, build)
 	if content == nil {
-		return fmt.Errorf("dropdown %q has no content", name)
+		return nil, fmt.Errorf("dropdown %q has no content", name)
 	}
 	// The panel is clamped to the monitor at every popup.
 	panel, sized := content.(*panelBox)
@@ -592,7 +639,7 @@ func (r *dropdownRegistry) open(connector, name string, anchor widget.Widget, by
 		if cfg.OnClosed != nil {
 			cfg.OnClosed()
 		}
-		return err
+		return nil, err
 	}
 	attachContent(content, pop)
 	openContent(content)
@@ -600,7 +647,54 @@ func (r *dropdownRegistry) open(connector, name string, anchor widget.Widget, by
 	r.openPop[connector] = pop
 	r.openName[connector] = name
 	r.mu.Unlock()
-	return nil
+	return pop, nil
+}
+
+// shown reports whether dropdown name is open on any output.
+func (r *dropdownRegistry) shown(name string) bool { //nolint:unparam // named as open and anchor name a dropdown
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for connector, shown := range r.openName {
+		if pop := r.openPop[connector]; shown == name && pop != nil && !pop.Closed() {
+			return true
+		}
+	}
+	return false
+}
+
+// holds reports whether pop is still the popover open on its output:
+// not closed, nor replaced by opening a dropdown again.
+func (r *dropdownRegistry) holds(pop *app.Popover) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, open := r.connectorOf(pop)
+	return open && !pop.Closed()
+}
+
+// dismiss closes pop while the registry holds it: one the user closed,
+// or replaced by opening a dropdown again, stays as the user left it.
+func (r *dropdownRegistry) dismiss(pop *app.Popover) {
+	r.mu.Lock()
+	connector, open := r.connectorOf(pop)
+	if open {
+		delete(r.openPop, connector)
+		delete(r.openName, connector)
+	}
+	r.mu.Unlock()
+	if open && !pop.Closed() {
+		pop.Dismiss()
+	}
+}
+
+// connectorOf is the output the registry holds pop open on, false for
+// none; r.mu is held.
+func (r *dropdownRegistry) connectorOf(pop *app.Popover) (string, bool) {
+	for connector, p := range r.openPop {
+		if p == pop {
+			return connector, true
+		}
+	}
+	return "", false
 }
 
 // holdDropdown marks anchor while content's dropdown is open (with

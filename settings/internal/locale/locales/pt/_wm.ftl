@@ -57,6 +57,7 @@ wm-layer-lys-shell-notification-popup = Pop-ups de notificação
 wm-layer-lys-shell-osd = Indicador de volume e brilho
 wm-layer-lys-shell-power-menu = Menu de energia
 wm-layer-lys-shell-portal-dialog = Diálogos do portal
+wm-layer-lys-shell-network-prompt = Início de sessão de rede
 wm-layer-lys-shell-file-chooser = Seletor de ficheiros
 wm-layer-lys-shell-print = Diálogo de impressão
 wm-layer-lys-shell-share-picker = Seletor de partilha de ecrã

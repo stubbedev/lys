@@ -731,6 +731,18 @@ func (s *shellStart) mount() {
 	rt.ctx = baseCtx
 	rt.mount(application, cfg)
 	rt.ctx.Dropdowns.whenBuilt(func() { s.starting.done(startupDropdowns) })
+	prompts := &netPrompts{
+		reg: rt.ctx.Dropdowns, ctx: func() ModuleContext { return rt.ctx },
+		locked: polls.sessionLocked, focused: focused,
+		fullscreen: func() bool {
+			return application.ToplevelsAvailable() && fullscreenFocused(application.Toplevels())
+		},
+		invoke: application.Invoke, life: s.ctx.Life(),
+	}
+	if s.session != nil {
+		prompts.notifier = desktopnotify.NewSender(s.session)
+	}
+	prompts.follow(rt.ctx.Networking)
 	// Notification popups render on one monitor, bar or not.
 	var popupHost *popups.Popups
 	if s.notifSvc != nil {
@@ -776,7 +788,10 @@ func (s *shellStart) mount() {
 		if current.Load().Bitwarden.LockWithSession {
 			baseCtx.Bitwarden.lockVault()
 		}
-	}, func() { polls.setLocked(false) })
+	}, func() {
+		polls.setLocked(false)
+		application.Invoke(prompts.unlocked)
+	})
 	s.down.add(stopLock)
 	s.starting.await(startupParts(bars.connectors(), s.ctx.Tray != nil), func() {
 		visibility.SetStarted()
@@ -803,6 +818,7 @@ func (s *shellStart) mount() {
 		if apply != nil {
 			apply(&rt.ctx)
 			rt.ctx.Dropdowns.release()
+			prompts.follow(rt.ctx.Networking)
 		}
 		restyle(current.Load())
 	}
@@ -997,8 +1013,12 @@ func buildRoot(ctx ModuleContext, layout config.BarLayout, connector string) *wi
 	return bar
 }
 
-// fillBar refills bar from layout (barview.Fill).
+// fillBar refills bar from layout (barview.Fill), its module buttons
+// replacing the old ones as the connector's anchors.
 func fillBar(bar *widget.Bar, ctx ModuleContext, layout config.BarLayout) {
+	if ctx.Dropdowns != nil {
+		ctx.Dropdowns.forgetAnchors(ctx.Connector)
+	}
 	barview.Fill(bar, ctx.Config, layout, moduleAppender(ctx))
 }
 
@@ -1178,6 +1198,7 @@ func (w *barWindow) Close() {
 		w.stopGeom()
 	}
 	w.host.rt.ctx.Dropdowns.setRevealHold(w.output.Name, nil)
+	w.host.rt.ctx.Dropdowns.forgetAnchors(w.output.Name)
 	if w.host.holder != nil {
 		w.host.holder.remove(w.layer)
 	}
