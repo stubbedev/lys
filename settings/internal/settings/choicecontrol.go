@@ -280,6 +280,16 @@ func (c *choiceControl) unknownToTitle(place func(widget.Widget)) {
 	moveUnknown(c.Box, c.unknown, place)
 }
 
+// filling stretches the control's dropdown over the width it is given,
+// so the entries of a list, one under another, start and end at one x
+// whatever each one shows.
+func (c *choiceControl) filling() *choiceControl {
+	c.pick.fill = true
+	c.pick.SetHExpand(true)
+	c.SetHAlign(widget.AlignFill)
+	return c
+}
+
 // SetAccessibleName names the pick.
 func (c *choiceControl) SetAccessibleName(name string) { c.pick.SetAccessibleName(name) }
 

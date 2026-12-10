@@ -352,7 +352,7 @@ func enumListSpec(elem config.FieldMeta) listSpec {
 		item: func(k *kit, v any, changed func()) listItem {
 			s, _ := v.(string)
 			value := &s
-			return enumItem{newChoiceControl(k, stringSlot(value, changed), enumChoice(elem)), value}
+			return enumItem{newChoiceControl(k, stringSlot(value, changed), enumChoice(elem)).filling(), value}
 		},
 	}
 }

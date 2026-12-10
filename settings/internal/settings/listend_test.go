@@ -108,3 +108,29 @@ func TestACardListSaysWhenItIsEmpty(t *testing.T) {
 		t.Errorf("with %d cards the empty line shows %v", len(c.cards), c.end.empty.Visible())
 	}
 }
+
+// Window Layout's title bar Buttons started their dropdowns at 499,
+// 476 and 472, each as wide as the button it shows. The entries of a
+// list of choices start and end at one x.
+func TestAListOfChoicesLinesItsEntriesUp(t *testing.T) {
+	win := laidOutPage(t, "", "wm-windows", windowWidth)
+	for _, r := range win.page.rows {
+		l, ok := r.ctl.(*listEditor)
+		if r.path != "titlebars.buttons" || !ok {
+			continue
+		}
+		if len(l.items) < 2 {
+			t.Fatalf("the title bar buttons list %d entries", len(l.items))
+		}
+		starts, ends := map[int]bool{}, map[int]bool{}
+		for _, it := range l.items {
+			b := boundsOf(it.(enumItem).pick)
+			starts[b.X], ends[b.X+b.W] = true, true
+		}
+		if len(starts) != 1 || len(ends) != 1 {
+			t.Errorf("the entries start at %v and end at %v, want one x each", starts, ends)
+		}
+		return
+	}
+	t.Fatal("the page shows no title bar buttons list")
+}
