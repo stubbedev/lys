@@ -248,7 +248,8 @@ var kelvin = withEditor(func(k *kit, s slot, _ config.FieldMeta) control { retur
 
 // kelvinEditor is the night light's temperature: a slider tinted as the
 // filter tints white, and a button showing the slider's temperature on
-// the screen for nightlight.PreviewLength.
+// the screen for nightlight.PreviewLength, on its row's title line so
+// the slider's track ends where its page's other sliders' do.
 type kelvinEditor struct {
 	*widget.Box
 	k       *kit
@@ -267,13 +268,12 @@ func newKelvinEditor(k *kit, s slot) *kelvinEditor {
 	e.button = k.roleButton(roleSecondary, e.label, e.preview)
 	e.button.SetTooltip(t.Get("settings-nightlight-preview-tooltip", i18n.Int("seconds", int64(nightlight.PreviewLength/time.Second))))
 	e.problem = k.inlineState()
-	line := gapBox(widget.Row)
-	line.Append(e.slider, true)
-	line.AppendAligned(e.button, false, widget.AlignCenter)
-	e.Append(line, false)
+	e.Append(e.slider, false)
 	e.Append(e.problem, false)
 	return e
 }
+
+func (e *kelvinEditor) rowActions() []widget.Widget { return []widget.Widget{e.button} }
 
 func (e *kelvinEditor) refresh() { e.slider.refresh() }
 

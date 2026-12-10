@@ -74,10 +74,11 @@ func TestAPagesNumberFieldsStandInOneColumn(t *testing.T) {
 // Window Effects' slider tracks started at 865, 921, 874, 883 and 948
 // from card to card, and Bar's at 883 and 921: a slider read by a label
 // sized its reading to its card's widest, one read by a field to the
-// field. Every slider a page shows in a row ends its track, and starts
-// its reading, at one x.
+// field. Displays' Night Light Temperature ended its track 98px short,
+// its Preview button beside it on the slider's line. Every slider a
+// page shows in a row ends its track, and starts its reading, at one x.
 func TestAPagesSliderTracksEndAtOneX(t *testing.T) {
-	for _, id := range []string{"wm-effects", barPageID, "motion", "wm-windows", "dock"} {
+	for _, id := range []string{"wm-effects", barPageID, "motion", "wm-windows", "dock", displaysID} {
 		win := laidOutPage(t, "", id, sweepW)
 		ends := map[int][]string{}
 		for _, r := range win.page.rows {
