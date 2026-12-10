@@ -130,7 +130,7 @@ func monitorOutput(name string, cursor bool, frames int, pattern string) error {
 	log.Printf("lys-ui-capture: streaming %dx%d", info.Width, info.Height)
 	n := 0
 	var latest capture.StreamFrame
-	var last uint64
+	var last frameMark
 	seen := false
 	tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()
@@ -139,10 +139,15 @@ func monitorOutput(name string, cursor bool, frames int, pattern string) error {
 		case <-stream.Done():
 			return stream.Err()
 		case <-tick.C:
-			if !stream.Latest(&latest) || (seen && latest.Seq == last) {
+			moves := stream.PointerMoves()
+			if !stream.Latest(&latest) {
 				continue
 			}
-			last, seen = latest.Seq, true
+			mark := frameMark{seq: latest.Seq, moves: moves}
+			if seen && mark == last {
+				continue
+			}
+			last, seen = mark, true
 			frame, err := latest.Frame()
 			if err != nil {
 				return err
@@ -156,6 +161,13 @@ func monitorOutput(name string, cursor bool, frames int, pattern string) error {
 			}
 		}
 	}
+}
+
+// frameMark is what a monitored frame shows: the capture's frame, and the
+// changes of the pointer painted over it, which a still output's frames show
+// as well. A frame whose mark is the last one written shows nothing new.
+type frameMark struct {
+	seq, moves uint64
 }
 
 func writePNG(frame *capture.Frame, path string) error {

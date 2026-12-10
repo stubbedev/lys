@@ -50,18 +50,20 @@ type Cursor struct {
 // connector name. ErrUnsupported means the compositor offers no cursor
 // sessions or the seat has no pointer.
 func OpenOutputCursor(outputName string) (*Cursor, error) {
-	return openCursor(func(c *Client) (Source, error) { return outputNamed(c, outputName) })
+	return openCursorOn("", func(c *Client) (Source, error) { return outputNamed(c, outputName) })
 }
 
 // OpenToplevelCursor follows the pointer over the window with the given
 // ext-foreign-toplevel identifier. ErrUnsupported means the compositor
 // offers no cursor sessions on windows or the seat has no pointer.
 func OpenToplevelCursor(identifier string) (*Cursor, error) {
-	return openCursor(func(c *Client) (Source, error) { return toplevelIdentified(c, identifier) })
+	return openCursorOn("", func(c *Client) (Source, error) { return toplevelIdentified(c, identifier) })
 }
 
-func openCursor(find func(*Client) (Source, error)) (*Cursor, error) {
-	client, err := Connect()
+// openCursorOn follows the pointer over the source find names on the
+// compositor at socket, as ConnectTo resolves it.
+func openCursorOn(socket string, find func(*Client) (Source, error)) (*Cursor, error) {
+	client, err := ConnectTo(socket)
 	if err != nil {
 		return nil, err
 	}

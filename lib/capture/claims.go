@@ -51,9 +51,8 @@ var ErrRevoked = errors.New("capture: the source's dmabuf claim was revoked")
 
 // claimKey names the capture of a source on a compositor socket: what the
 // process claims once, whatever the streams of it ask for. The cursor is not
-// part of it: a source's capture is one, and a stream that paints the pointer
-// paints it in its own frames (a wlroots scene source ignores with_cursors,
-// so a capture without it loses nothing it had).
+// part of it: a source's capture is one and carries no pointer, and a stream
+// that shows the pointer paints it in its own copy of the frames (Stream).
 type claimKey struct {
 	socket string
 	kind   streamKind
@@ -74,7 +73,7 @@ func (k claimKey) String() string {
 	return fmt.Sprintf("output %q", k.name)
 }
 
-// claimKey is k's key: the source without the cursor a stream paints.
+// claimKey is s's key.
 func (s streamSource) claimKey() claimKey {
 	return claimKey{socket: s.socket, kind: s.kind, name: s.name, region: s.region}
 }

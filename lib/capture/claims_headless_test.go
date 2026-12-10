@@ -77,12 +77,6 @@ func TestHeadlessOneWindowOneCapture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.CursorPainted() {
-		t.Error("the first stream asked for no pointer, and the capture paints one")
-	}
-	if second.CursorPainted() != first.CursorPainted() {
-		t.Error("the second stream opened a capture of its own: the pointer mode keyed the window apart")
-	}
 	info := first.Info()
 	if info.Width <= 0 || info.Height <= 0 {
 		t.Fatalf("the window's capture is %+v", info)

@@ -99,7 +99,7 @@ func TestASharedFillCopiesTheWholeFrameThenItsDamage(t *testing.T) {
 	frames := newTestFrames(width, height, FormatARGB8888)
 	frames.paint(0x10, 0x10, 0x10)
 	frames.publish()
-	fill := NewSharedFill(&Stream{streamCapture: frames.sc}, nil)
+	fill := newSharedFill(&Stream{streamCapture: frames.sc}, nil)
 	dst := make([]byte, stride*height)
 
 	rects, ok := fill.Fill(dst)
@@ -143,7 +143,7 @@ func TestASharedFillBlendsThePointer(t *testing.T) {
 	frames.paint(0, 0, 0)
 	frames.publish()
 	ptr := halfRedPointer(4, 4)
-	fill := NewSharedFill(&Stream{streamCapture: frames.sc}, ptr)
+	fill := newSharedFill(&Stream{streamCapture: frames.sc}, ptr)
 	dst := make([]byte, stride*height)
 
 	rects, ok := fill.Fill(dst)
@@ -186,7 +186,7 @@ func TestASharedFillWithoutAPointerPaintsNone(t *testing.T) {
 	frames := newTestFrames(width, height, FormatARGB8888)
 	frames.paint(0x40, 0x40, 0x40)
 	frames.publish()
-	fill := NewSharedFill(&Stream{streamCapture: frames.sc}, nil)
+	fill := newSharedFill(&Stream{streamCapture: frames.sc}, nil)
 	dst := make([]byte, stride*height)
 	rects, ok := fill.Fill(dst)
 	if !ok || len(rects) != 1 {
@@ -206,7 +206,7 @@ func TestASharedFillThePointerCannotPaintCopiesTheFrame(t *testing.T) {
 	}
 	frames.publish()
 	ptr := halfRedPointer(1, 1)
-	fill := NewSharedFill(&Stream{streamCapture: frames.sc}, ptr)
+	fill := newSharedFill(&Stream{streamCapture: frames.sc}, ptr)
 	dst := make([]byte, pixel*width*height)
 	rects, ok := fill.Fill(dst)
 	if !ok || len(rects) != 1 || rects[0] != (Rect{Width: width, Height: height}) {

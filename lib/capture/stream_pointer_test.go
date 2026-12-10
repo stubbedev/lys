@@ -26,7 +26,7 @@ func TestTwoStreamsOfOneCapturePaintTheirOwnPointer(t *testing.T) {
 	ptr := halfRedPointer(4, 4)
 	at := Rect{X: 4, Y: 4, Width: 2, Height: 2}
 	painted, plain := testStream(frames), testStream(frames)
-	painted.Paint(ptr)
+	painted.paint(ptr)
 	a, b := make([]byte, stride*height), make([]byte, stride*height)
 	var fa, fb StreamFrame
 
@@ -66,7 +66,7 @@ func TestTwoStreamsOfOneCapturePaintTheirOwnPointer(t *testing.T) {
 	// Painting none again takes the pointer out of what the stream's next
 	// frame changes: a stream that paints no pointer has no pixels to send
 	// for its move.
-	painted.Paint(nil)
+	painted.paint(nil)
 	ptr.state.X, ptr.state.Y = 4, 4
 	if _, ok := painted.Read(a, &fa); !ok {
 		t.Fatal("the stream read nothing after it stopped painting")
@@ -74,4 +74,57 @@ func TestTwoStreamsOfOneCapturePaintTheirOwnPointer(t *testing.T) {
 	if len(fa.Damage) != 0 {
 		t.Errorf("a stream that paints no pointer changed %v for the pointer's move", fa.Damage)
 	}
+}
+
+// A frame a stream copies out on its own carries the pointer the stream
+// paints, blended into the copy: the capture's buffer, which the source's
+// other streams read, keeps the frame alone, and so does the copy of a
+// stream that paints none.
+func TestAStreamsFrameCarriesItsOwnPointer(t *testing.T) {
+	const width, height = 8, 8
+	const stride = width * 4
+	frames := newTestFrames(width, height, FormatARGB8888)
+	frames.paint(0, 0, 0)
+	frames.publish()
+	painted, plain := testStream(frames), testStream(frames)
+	painted.paint(halfRedPointer(4, 4))
+
+	var fa, fb StreamFrame
+	if !painted.Latest(&fa) || !plain.Latest(&fb) {
+		t.Fatal("a stream of a published frame has none")
+	}
+	a, err := fa.Frame()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := fb.Frame()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPixel(t, a.Data, stride, FormatARGB8888, 4, 4, 0x80, 0, 0)
+	wantPixel(t, a.Data, stride, FormatARGB8888, 0, 0, 0, 0, 0)
+	wantPixel(t, b.Data, stride, FormatARGB8888, 4, 4, 0, 0, 0)
+	wantPixel(t, frames.sc.ring[0].data, stride, FormatARGB8888, 4, 4, 0, 0, 0)
+}
+
+// A fill of buffers from a stream's frames shows what the stream shows: the
+// pointer the stream paints, and none for a stream that paints none.
+func TestASharedFillPaintsItsStreamsPointer(t *testing.T) {
+	const width, height = 8, 8
+	const stride = width * 4
+	frames := newTestFrames(width, height, FormatARGB8888)
+	frames.paint(0, 0, 0)
+	frames.publish()
+	painted, plain := testStream(frames), testStream(frames)
+	painted.paint(halfRedPointer(4, 4))
+
+	a, b := make([]byte, stride*height), make([]byte, stride*height)
+	if _, ok := NewSharedFill(painted).Fill(a); !ok {
+		t.Fatal("the painted stream's fill had no frame")
+	}
+	if _, ok := NewSharedFill(plain).Fill(b); !ok {
+		t.Fatal("the plain stream's fill had no frame")
+	}
+	wantPixel(t, a, stride, FormatARGB8888, 4, 4, 0x80, 0, 0)
+	wantPixel(t, b, stride, FormatARGB8888, 4, 4, 0, 0, 0)
 }

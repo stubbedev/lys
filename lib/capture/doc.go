@@ -22,7 +22,8 @@
 // window or an output stream opens is therefore a claim of its own
 // (OpenDmabufSession), and a stream that needs the shared capture revokes it
 // (ErrRevoked); a stream whose claim another holds fills its buffers from the
-// shared capture instead (ErrSourceClaimed, SharedFill).
+// shared capture instead (ErrSourceClaimed, SharedFill). The shared capture
+// carries no pointer: a stream that shows it paints its own over the frames.
 //
 // Protocols are feature-detected: Connect succeeds on any compositor,
 // the Has* methods report what is offered, and a capture path whose

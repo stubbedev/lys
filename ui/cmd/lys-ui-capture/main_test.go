@@ -39,3 +39,19 @@ func TestWritePNGOntoADirectoryFailsNamingIt(t *testing.T) {
 		t.Errorf("the directory became %v, %v", info, err)
 	}
 }
+
+// A monitored frame is new when the capture took one, and when the pointer
+// painted over a still output moved; the same frame under the same pointer is
+// not.
+func TestAFrameMarkChangesWithTheFrameOrThePointer(t *testing.T) {
+	last := frameMark{seq: 4, moves: 7}
+	if (frameMark{seq: 4, moves: 7}) != last {
+		t.Fatal("the same frame under the same pointer reads as new")
+	}
+	if (frameMark{seq: 5, moves: 7}) == last {
+		t.Fatal("a new frame reads as the last one")
+	}
+	if (frameMark{seq: 4, moves: 8}) == last {
+		t.Fatal("a pointer move over a still output reads as the last frame")
+	}
+}

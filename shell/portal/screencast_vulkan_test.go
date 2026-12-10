@@ -316,7 +316,7 @@ func TestWindowSessionCopiesIntoTheStreamsBuffers(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = shm.Close() })
 	open := sessionOpener(c, tl, false)
-	offered, err := preferredDmabufFormat(open, sharedFill(shm, castCursor{}))
+	offered, err := preferredDmabufFormat(open, capture.NewSharedFill(shm))
 	if err != nil {
 		t.Fatal(err)
 	}

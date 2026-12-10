@@ -35,5 +35,5 @@ func (c *Client) CaptureDynamic(opts Options) (*Frame, error) {
 // ErrUnsupported means the compositor offers no dynamic source or cursor
 // sessions, or the seat has no pointer.
 func OpenDynamicCursor() (*Cursor, error) {
-	return openCursor(func(*Client) (Source, error) { return Dynamic{}, nil })
+	return openCursorOn("", func(*Client) (Source, error) { return Dynamic{}, nil })
 }

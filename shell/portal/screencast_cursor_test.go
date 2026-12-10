@@ -57,7 +57,7 @@ func newCursorRig(t *testing.T) *cursorRig {
 		w: uint32(o.Width), h: uint32(o.Height),
 	}
 	r.move(r.w/2, r.h/2)
-	p.Cursor(16, color.RGBA{R: 0xff, A: 0xff})
+	p.Cursor(16, pointerColor)
 	return r
 }
 
@@ -299,9 +299,10 @@ func TestTheMetadataCursorModeSendsMovesWithoutCapturingFrames(t *testing.T) {
 	}
 }
 
-// The embedded mode paints the pointer: each move is one captured frame,
-// and no buffer carries a cursor meta.
-func TestTheEmbeddedCursorModeCapturesAFramePerMove(t *testing.T) {
+// The embedded mode paints the pointer over the output's capture, which
+// carries none: each move sends a frame, no buffer carries a cursor meta,
+// and the still output under the moving pointer captures nothing.
+func TestTheEmbeddedCursorModeSendsAFramePerMoveWithoutCapturing(t *testing.T) {
 	r := newCursorRig(t)
 	v := r.stream(cursorEmbedded)
 	noCursor := func(b pwtest.Buffer) {
@@ -311,19 +312,15 @@ func TestTheEmbeddedCursorModeCapturesAFramePerMove(t *testing.T) {
 	}
 	v.until("the first frame", func(b pwtest.Buffer) bool { return b.Size > 0 }, noCursor)
 	v.settle(noCursor)
-	const moves = 100
-	frames := uint64(0)
+	const moves = 20
 	for i := range moves {
-		x, y := at(i)
-		r.move(x, y)
+		before := v.ext.stream.PointerMoves()
+		r.move(at(i))
+		waittest.Until(t, func() bool { return v.ext.stream.PointerMoves() > before }, fmt.Sprintf("move %d followed", i))
 		v.until("a frame of the moved pointer", func(b pwtest.Buffer) bool { return b.Size > 0 }, noCursor)
-		waittest.Until(t, func() bool {
-			frames += v.captured()
-			return frames > uint64(i)
-		}, fmt.Sprintf("move %d to capture a frame", i))
 	}
-	if frames != moves {
-		t.Fatalf("%d moves captured %d frames", moves, frames)
+	if n := v.captured(); n != 0 {
+		t.Fatalf("%d moves of a pointer painted over a still output captured %d frames", moves, n)
 	}
 }
 
@@ -407,41 +404,83 @@ func TestARegionOfAStillOutputCapturesOnlyWhatChanges(t *testing.T) {
 	}
 }
 
-// Each buffer an output's stream fills holds the frame it was filled with,
-// though a fill copies only what changed since that buffer's last: moves
-// of a painted-in pointer, filled into two buffers in turn, leave each
-// holding what the frame holds.
-func TestAStreamsBuffersHoldTheirFrameThoughOnlyChangesAreCopied(t *testing.T) {
+// Each buffer an output's stream fills holds the frame it was filled with and
+// the pointer the stream paints over it, though a fill copies only what
+// changed since that buffer's last: moves of the pointer, filled into two
+// buffers in turn, leave each holding the frame with the pointer where it
+// is. A stream of the same output that hides the pointer shows the output
+// alone where the other shows the pointer.
+func TestAStreamsBuffersHoldTheirFrameAndItsOwnPointer(t *testing.T) {
 	r := newCursorRig(t)
 	s, err := capture.OpenOutputStream(r.target.Name, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
+	hidden, err := capture.OpenOutputStream(r.target.Name, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = hidden.Close() })
 	src := &extSource{stream: s}
 	_, height, stride := src.Size()
 	bufs := [2][]byte{make([]byte, stride*height), make([]byte, stride*height)}
-	var seen uint64
-	for i := range 8 {
-		if i > 0 {
-			r.move(at(i))
-			waittest.Until(t, func() bool {
-				var f capture.StreamFrame
-				return s.Latest(&f) && f.Seq > seen
-			}, fmt.Sprintf("move %d captured", i))
+	const moves = 8
+	// lys-wm shows the still layer over its background once it mapped it: the
+	// places the pointer moves to show the layer before any move is checked.
+	waittest.Until(t, func() bool {
+		var f capture.StreamFrame
+		if !hidden.Latest(&f) {
+			return false
 		}
+		frame := latestFrame(t, hidden)
+		for i := range moves {
+			if x, y := at(i); pixelAt(t, frame, x, y) != stillColor {
+				return false
+			}
+		}
+		return true
+	}, "the still output under the pointer's places")
+	for i := range moves {
+		x, y := at(i)
+		r.move(x, y)
 		dst := bufs[i%2]
 		waittest.Until(t, func() bool {
-			_, ok := src.Fill(dst)
-			return ok
-		}, fmt.Sprintf("fill %d", i))
-		seen = src.frame.Seq
-		want, err := src.frame.Frame()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(dst, want.Data) {
-			t.Fatalf("fill %d, of frame %d, holds other pixels than the frame", i, seen)
+			src.Fill(dst)
+			want := latestFrame(t, s)
+			return pixelAt(t, want, x, y) == pointerColor && bytes.Equal(dst, want.Data)
+		}, fmt.Sprintf("fill %d to hold the frame with the pointer at %d,%d", i, x, y))
+		if got := pixelAt(t, latestFrame(t, hidden), x, y); got != stillColor {
+			t.Fatalf("the stream that hides the pointer shows %v under it at %d,%d, want the output's %v", got, x, y, stillColor)
 		}
 	}
+}
+
+// pointerColor is the color of the rig's pointer image.
+var pointerColor = color.RGBA{R: 0xff, A: 0xff}
+
+// latestFrame is s's latest frame, copied out with the pointer s paints.
+func latestFrame(t *testing.T, s *capture.Stream) *capture.Frame {
+	t.Helper()
+	var f capture.StreamFrame
+	if !s.Latest(&f) {
+		t.Fatal("the stream published no frame")
+	}
+	frame, err := f.Frame()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return frame
+}
+
+// pixelAt is the color of frame's pixel at x, y, made opaque.
+func pixelAt(t *testing.T, frame *capture.Frame, x, y uint32) color.RGBA {
+	t.Helper()
+	img, err := frame.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := img.RGBAAt(int(x), int(y))
+	c.A = 0xff
+	return c
 }

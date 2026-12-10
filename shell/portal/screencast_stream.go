@@ -139,7 +139,7 @@ func (st screenStreams) startCapture(target sharepicker.Target, cur castCursor, 
 		fps: effectiveFPS(fps, info.RefreshMHz), transform: uint32(info.Transform),
 	}
 	ext := &extSource{stream: shm}
-	gpu, err := st.startGPU(target, cur, ext, sharedFill(shm, cur))
+	gpu, err := st.startGPU(target, cur, ext, capture.NewSharedFill(shm))
 	if errors.Is(err, errNoDmabuf) {
 		warnf("screencast: %s streams through shared memory: %v", targetName(target), err)
 		return startProducer(g, ext, cur.pointer, shm.Done(), func() { _ = shm.Close() })
@@ -154,19 +154,10 @@ func (st screenStreams) startCapture(target sharepicker.Target, cur castCursor, 
 	})
 }
 
-// sharedFill is target's shared capture as the frames a stream whose own
-// capture is refused or revoked uploads: the pointer is painted on the CPU
-// for a stream that embeds it over frames no compositor painted it in, which
-// is the case for a capture another stream of the target opened without it.
-func sharedFill(shm *capture.Stream, cur castCursor) sharedFiller {
-	var ptr capture.Pointer
-	if cur.paint && cur.pointer != nil && !shm.CursorPainted() {
-		ptr = cur.pointer.cursor
-	}
-	return capture.NewSharedFill(shm, ptr)
-}
-
-// openTargetStream opens the shared-memory capture of target.
+// openTargetStream opens the shared-memory capture of target, whose frames
+// show the pointer when cursor is set: painted by the stream itself over the
+// target's shared capture, which carries none, or by the compositor into a
+// region's own.
 func openTargetStream(target sharepicker.Target, cursor bool) (*capture.Stream, error) {
 	switch target.Kind {
 	case sharepicker.TargetWindow:
@@ -267,16 +258,19 @@ func videoFormat(f capture.Format) pipewire.VideoFormat {
 }
 
 // extSource hands the producer the capture.Stream's newest frame, once
-// each, and again after stillRefresh while the source stays still,
-// copying into each buffer only what changed since it last filled it. Its
+// each, again when the pointer the stream paints over it moves, and again
+// after stillRefresh while the source stays still, copying into each
+// buffer only what changed since it last filled it. Its
 // frames follow the source's size: Size reports the stream's layout, the
 // producer renegotiates to it, and a frame of another layout is skipped.
 type extSource struct {
 	stream *capture.Stream
 	frame  capture.StreamFrame
 	seq    uint64
-	sent   bool
-	at     time.Time
+	// moves is the stream's PointerMoves when it last sent a frame.
+	moves uint64
+	sent  bool
+	at    time.Time
 	// width, height and stride are the layout Size reported last, the
 	// one the producer's buffers have.
 	width, height, stride int
@@ -306,17 +300,18 @@ func (e *extSource) Fill(dst []byte) ([]pipewire.Rect, bool) {
 		return nil, false
 	}
 	now := time.Now()
-	if e.sent && f.Seq == e.seq && now.Sub(e.at) < stillRefresh {
+	moves := e.stream.PointerMoves()
+	if e.sent && f.Seq == e.seq && moves == e.moves && now.Sub(e.at) < stillRefresh {
 		return nil, false
 	}
 	if _, ok := e.stream.Read(dst, f); !ok || f.Width != e.width || f.Height != e.height || f.Stride != e.stride {
 		return nil, false
 	}
 	var damage []pipewire.Rect
-	if e.sent && f.Seq == e.seq+1 {
+	if e.sent && f.Seq == e.seq+1 && moves == e.moves {
 		damage = rects(f.Damage)
 	}
-	e.seq, e.sent, e.at = f.Seq, true, now
+	e.seq, e.moves, e.sent, e.at = f.Seq, moves, true, now
 	return damage, true
 }
 

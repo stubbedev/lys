@@ -191,18 +191,20 @@ func TestASharedCaptureNamesTheDmabufFormatsOfItsSession(t *testing.T) {
 	}
 }
 
-func TestAClaimKeyIsTheSourceWithoutItsCursor(t *testing.T) {
-	with := streamSource{socket: "/run/wayland-lys-test", kind: streamToplevel, name: "id", cursor: true}
-	without := streamSource{socket: "/run/wayland-lys-test", kind: streamToplevel, name: "id"}
-	if with.claimKey() != without.claimKey() {
-		t.Fatalf("the cursor keyed the capture apart: %v, %v", with.claimKey(), without.claimKey())
+// A source's claim key is the source on its compositor, and nothing a stream
+// asks of the pointer: the capture carries none, and each stream paints its
+// own.
+func TestAClaimKeyIsTheSourceOnItsCompositor(t *testing.T) {
+	window := streamSource{socket: "/run/wayland-lys-test", kind: streamToplevel, name: "id"}
+	if again := (streamSource{socket: "/run/wayland-lys-test", kind: streamToplevel, name: "id"}); window.claimKey() != again.claimKey() {
+		t.Fatalf("one window keyed apart: %v, %v", window.claimKey(), again.claimKey())
 	}
 	other := streamSource{socket: "/run/wayland-other", kind: streamToplevel, name: "id"}
-	if with.claimKey() == other.claimKey() {
+	if window.claimKey() == other.claimKey() {
 		t.Fatal("two compositors' windows share one key")
 	}
 	region := streamSource{socket: "/run/wayland-lys-test", kind: streamRegion, name: "id"}
-	if with.claimKey() == region.claimKey() {
+	if window.claimKey() == region.claimKey() {
 		t.Fatal("a window and a region of the output of its name share one key")
 	}
 }

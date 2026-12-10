@@ -47,9 +47,13 @@ type StreamFrame struct {
 	stream  *streamCapture
 	buf     *shmBuffer
 	yInvert bool
+	// pointer is the pointer the Stream that described the frame paints
+	// over it, nil for one that paints none.
+	pointer framePointer
 }
 
-// Frame copies the pixels out into a standalone Frame.
+// Frame copies the pixels out into a standalone Frame, with the pointer
+// the Stream that described it paints blended in.
 func (f *StreamFrame) Frame() (*Frame, error) {
 	f.stream.memMu.RLock()
 	defer f.stream.memMu.RUnlock()
@@ -60,34 +64,48 @@ func (f *StreamFrame) Frame() (*Frame, error) {
 	out.YInvert = f.yInvert
 	out.Transform = f.Transform
 	out.Damage = slices.Clone(f.Damage)
+	if f.pointer != nil {
+		newPointerPainter(f.pointer).paintFrame(out, f)
+	}
 	return out, nil
 }
 
 // Stream is a consumer's handle on the continuous capture of one source.
-// The Streams of a source open in a process share one capture whatever
-// they ask of the pointer — the capture is the compositor's one session
-// on a source, which a still window's frame goes to alone — and it
-// runs on its own connection and goroutine from the first Latest on,
-// before which it holds nothing open on the source: an output, a window
-// or the cast target through an ext-image-copy-capture session, or an
-// output or a region of one through wlr-screencopy where that is the
-// protocol that can. Either way a frame's capture completes only when
-// the source changed, so a static screen costs no copies at all, and a
-// Stream that joins a running capture starts from its latest frame: a
-// wlroots compositor (sway) gives a session that joins another on the
-// same window no frame until the window changes, which is what one
-// capture per source avoids. A source that resizes gets a ring of its
-// new size, which Info then reports. Consumers poll Latest and copy the
-// newest frame out. Err says why the capture ended
-// on its own: ErrSessionStopped, ErrFailed after repeated refusals, or a
-// dispatch failure.
+// The Streams of a source captured through an ext-image-copy-capture
+// session — a window, the cast target, an output where the compositor
+// offers it — share one capture in a process whatever they ask of the
+// pointer: the capture is the compositor's one session on the source,
+// which a still window's frame goes to alone, and it carries no pointer.
+// A Stream that shows the pointer follows it through a cursor session of
+// its own and paints it over the frames it reads (Read, Frame,
+// SharedFill), so that each Stream shows the pointer it asked for. An
+// output or a region of one captured through wlr-screencopy, whose frames
+// are one request each and need no claim, is its Stream's own capture,
+// with the pointer painted by the compositor when the Stream asked for
+// it. The capture runs on its own connection and goroutine from the first
+// Latest on, before which it holds nothing open on the source. Either way
+// a frame's capture completes only when the source changed, so a static
+// screen costs no copies at all, and a Stream that joins a running capture
+// starts from its latest frame: a wlroots compositor (sway) gives a session
+// that joins another on the same window no frame until the window changes,
+// which is what one capture per source avoids. A source that resizes gets
+// a ring of its new size, which Info then reports. Consumers poll Latest
+// and copy the newest frame out, and copy it again when the pointer they
+// paint moves (PointerMoves). Err says why the capture ended on its own:
+// ErrSessionStopped, ErrFailed after repeated refusals, or a dispatch
+// failure.
 type Stream struct {
 	*streamCapture
 	closed atomic.Bool
-	// painter paints the pointer this stream asked for over the frames it
-	// reads (Paint), nil for a stream that carries the pointer beside its
-	// frames or hides it.
+	// cursor follows the pointer the stream paints over a shared capture's
+	// frames, nil for a stream that paints none; the stream closes it.
+	cursor *Cursor
+	// pointer is the pointer the stream paints, and painter paints it over
+	// the frames Read copies; both nil for a stream that paints none.
+	pointer framePointer
 	painter *pointerPainter
+	// moves counts the changes of the pointer the stream paints.
+	moves atomic.Uint64
 }
 
 // streamCapture is the capture the Streams of one source share; refs
@@ -95,11 +113,9 @@ type Stream struct {
 type streamCapture struct {
 	captureLoop
 	source streamSource
-	// key is the source's claim, which the Streams of it join under, and
-	// cursor whether its frames carry the pointer the first Stream of it
-	// asked for.
+	// key is the source's claim, which the Streams of it join under when
+	// the frames are shared.
 	key    claimKey
-	cursor bool
 	frames streamFrames
 	start  sync.Once
 	// claiming is whether the loop a first Latest or Read starts is the
@@ -145,6 +161,11 @@ type streamFrames interface {
 	// layout is the shm buffer the source's frames take now.
 	layout() (shmParams, error)
 	destroy() error
+	// shared is whether the frames are the source's one session, which the
+	// source's Streams share and which claims the source: an
+	// ext-image-copy-capture session. A screencopy stream's frames are a
+	// request each, which needs no claim, and are their Stream's own.
+	shared() bool
 }
 
 // streamSource is what a capture captures, on which compositor socket:
@@ -154,7 +175,6 @@ type streamSource struct {
 	kind   streamKind
 	name   string
 	region image.Rectangle
-	cursor bool
 }
 
 type streamKind uint8
@@ -167,10 +187,10 @@ const (
 )
 
 // OpenOutputStream starts continuous capture of the output with the
-// given connector name, painting the cursor when cursor is set: through
+// given connector name, showing the pointer when cursor is set: through
 // ext-image-copy where the compositor offers it, else wlr-screencopy.
 func OpenOutputStream(outputName string, cursor bool) (*Stream, error) {
-	return openStream(streamSource{kind: streamOutput, name: outputName, cursor: cursor}, func(c *Client) (streamFrames, StreamInfo, error) {
+	return openStream(streamSource{kind: streamOutput, name: outputName}, cursor, func(c *Client) (streamFrames, StreamInfo, error) {
 		o, err := outputNamed(c, outputName)
 		if err != nil {
 			return nil, StreamInfo{}, err
@@ -180,18 +200,19 @@ func OpenOutputStream(outputName string, cursor bool) (*Stream, error) {
 			f, err := c.screencopyFrames(o, nil, cursor)
 			return f, info, err
 		}
-		f, err := c.sessionFrames(o, cursor)
+		f, err := c.sessionFrames(o)
 		return f, info, err
 	})
 }
 
 // OpenRegionStream starts continuous capture of a region of the output,
-// in its logical coordinates, through wlr-screencopy.
+// in its logical coordinates, through wlr-screencopy, the compositor
+// painting the pointer when cursor is set.
 func OpenRegionStream(outputName string, region image.Rectangle, cursor bool) (*Stream, error) {
 	if region.Empty() {
 		return nil, fmt.Errorf("capture: empty region %v", region)
 	}
-	return openStream(streamSource{kind: streamRegion, name: outputName, region: region, cursor: cursor}, func(c *Client) (streamFrames, StreamInfo, error) {
+	return openStream(streamSource{kind: streamRegion, name: outputName, region: region}, cursor, func(c *Client) (streamFrames, StreamInfo, error) {
 		o, err := outputNamed(c, outputName)
 		if err != nil {
 			return nil, StreamInfo{}, err
@@ -202,37 +223,57 @@ func OpenRegionStream(outputName string, region image.Rectangle, cursor bool) (*
 }
 
 // OpenToplevelStream starts continuous capture of the window with the
-// given ext-foreign-toplevel identifier.
+// given ext-foreign-toplevel identifier, showing the pointer when cursor
+// is set.
 func OpenToplevelStream(identifier string, cursor bool) (*Stream, error) {
-	return openStream(streamSource{kind: streamToplevel, name: identifier, cursor: cursor}, func(c *Client) (streamFrames, StreamInfo, error) {
+	return openStream(streamSource{kind: streamToplevel, name: identifier}, cursor, func(c *Client) (streamFrames, StreamInfo, error) {
 		t, err := toplevelIdentified(c, identifier)
 		if err != nil {
 			return nil, StreamInfo{}, err
 		}
-		f, err := c.sessionFrames(t, cursor)
+		f, err := c.sessionFrames(t)
 		return f, StreamInfo{}, err
 	})
 }
 
 // OpenDynamicStream starts continuous capture of the compositor's cast
-// target, following it to whatever it points at.
+// target, following it to whatever it points at, and showing the pointer
+// when cursor is set.
 func OpenDynamicStream(cursor bool) (*Stream, error) {
-	return openStream(streamSource{kind: streamDynamic, cursor: cursor}, func(c *Client) (streamFrames, StreamInfo, error) {
-		f, err := c.sessionFrames(Dynamic{}, cursor)
+	return openStream(streamSource{kind: streamDynamic}, cursor, func(c *Client) (streamFrames, StreamInfo, error) {
+		f, err := c.sessionFrames(Dynamic{})
 		return f, StreamInfo{}, err
 	})
 }
 
 // openStream is a Stream on the running shared capture of src on the
 // compositor WAYLAND_DISPLAY names, or on a new one, which opens the source's
-// frames with open on a connection of its own. It returns once Info is known;
-// nothing is captured until the first Latest.
-func openStream(src streamSource, open func(*Client) (streamFrames, StreamInfo, error)) (*Stream, error) {
+// frames with open on a connection of its own; a Stream that shows the
+// pointer (cursor) over a shared capture follows it itself. It returns once
+// Info is known; nothing is captured until the first Latest.
+func openStream(src streamSource, cursor bool, open func(*Client) (streamFrames, StreamInfo, error)) (*Stream, error) {
 	socket, err := wl.SocketPath("")
 	if err != nil {
 		return nil, fmt.Errorf("capture: connect: %w", err)
 	}
 	src.socket = socket
+	s, err := joinOrOpen(src, open)
+	if err != nil {
+		return nil, err
+	}
+	if !cursor || !s.frames.shared() {
+		return s, nil
+	}
+	if err := s.followPointer(); err != nil {
+		return nil, errors.Join(err, s.Close())
+	}
+	return s, nil
+}
+
+// joinOrOpen is a Stream on the running shared capture of src, or on a new
+// capture: the source's shared one when its frames are a session, else the
+// Stream's own.
+func joinOrOpen(src streamSource, open func(*Client) (streamFrames, StreamInfo, error)) (*Stream, error) {
 	key := src.claimKey()
 	if s := claims.join(key); s != nil {
 		return s, nil
@@ -241,6 +282,9 @@ func openStream(src streamSource, open func(*Client) (streamFrames, StreamInfo, 
 	if err != nil {
 		return nil, err
 	}
+	if !sc.frames.shared() {
+		return &Stream{streamCapture: sc}, nil
+	}
 	s := claims.adopt(key, sc)
 	if s.streamCapture != sc {
 		// Another stream opened the source's capture meanwhile: this one is
@@ -248,6 +292,40 @@ func openStream(src streamSource, open func(*Client) (streamFrames, StreamInfo, 
 		_ = sc.close()
 	}
 	return s, nil
+}
+
+// followPointer has the stream paint the pointer over the shared capture's
+// frames, which carry none, following it through a cursor session on the
+// source. A source the compositor reports no pointer over — the seat has no
+// pointer, or the source takes no cursor session (a wlroots window source) —
+// has none to paint, as a compositor painting the pointer into the frames
+// would paint none there either.
+func (s *Stream) followPointer() error {
+	k, err := openCursorOn(s.source.socket, s.source.cursorSource)
+	if errors.Is(err, ErrUnsupported) || errors.Is(err, ErrSessionStopped) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("capture: follow the pointer over %s: %w", s.key, err)
+	}
+	s.cursor = k
+	k.OnChange(func() { s.moves.Add(1) })
+	s.paint(k)
+	return nil
+}
+
+// cursorSource is the source a cursor session follows the pointer over: the
+// one the capture captures.
+func (src streamSource) cursorSource(c *Client) (Source, error) {
+	switch src.kind {
+	case streamOutput:
+		return outputNamed(c, src.name)
+	case streamToplevel:
+		return toplevelIdentified(c, src.name)
+	case streamDynamic:
+		return Dynamic{}, nil
+	}
+	return nil, fmt.Errorf("%w: a cursor session over %s", ErrUnsupported, src.claimKey())
 }
 
 // newStreamCapture connects, opens the source's frames with open, and
@@ -261,7 +339,7 @@ func newStreamCapture(src streamSource, open func(*Client) (streamFrames, Stream
 	if err != nil {
 		return nil, errors.Join(err, client.Close())
 	}
-	s := &streamCapture{captureLoop: newCaptureLoop(client), source: src, key: src.claimKey(), cursor: src.cursor, frames: frames, info: info, latest: -1, slots: make([]streamSlot, streamRing)}
+	s := &streamCapture{captureLoop: newCaptureLoop(client), source: src, key: src.claimKey(), frames: frames, info: info, latest: -1, slots: make([]streamSlot, streamRing)}
 	if err := s.allocRing(); err != nil {
 		s.unmap()
 		return nil, errors.Join(err, frames.destroy(), client.Close())
@@ -301,22 +379,24 @@ func (s *streamCapture) allocRing() error {
 	return nil
 }
 
-// CursorPainted is whether the capture's frames carry the pointer: the first
-// Stream of the source asked for it. A stream that paints the pointer itself
-// (Paint) does so only over frames a capture without it sends.
-func (s *Stream) CursorPainted() bool { return s.cursor }
-
-// Paint has the stream paint ptr over the frames it reads, in the buffer it
+// paint has the stream paint ptr over the frames it reads, in the buffer it
 // reads them into: the pointer is the stream's, so the streams of one source
 // each show the pointer they asked for over the one capture they share, which
-// paints at most the pointer its first stream asked for. nil paints none.
-func (s *Stream) Paint(ptr Pointer) {
+// carries none. nil paints none.
+func (s *Stream) paint(ptr framePointer) {
+	s.pointer = ptr
 	if ptr == nil {
 		s.painter = nil
 		return
 	}
 	s.painter = newPointerPainter(ptr)
 }
+
+// PointerMoves counts the changes of the pointer the stream paints, its place
+// or its image: frames read before a change hold the pointer as it was, and a
+// consumer that sent them sends them again. It stays 0 for a stream that
+// paints none.
+func (s *Stream) PointerMoves() uint64 { return s.moves.Load() }
 
 // Info is the frames' geometry now.
 func (s *streamCapture) Info() StreamInfo {
@@ -348,16 +428,20 @@ func (s *streamCapture) DmabufFormats() ([]DmabufFormat, error) {
 // Latest copies the most recent published frame into dst, reusing its
 // Damage's storage, and reports false before the first. The first call
 // starts the capture.
-func (s *streamCapture) Latest(dst *StreamFrame) bool {
+func (s *Stream) Latest(dst *StreamFrame) bool {
 	s.startCapture()
 	s.pubMu.Lock()
 	defer s.pubMu.Unlock()
-	return s.latestLocked(dst)
+	if !s.latestLocked(dst) {
+		return false
+	}
+	dst.pointer = s.pointer
+	return true
 }
 
 // Read copies the most recent published frame upright, in Stride-byte rows,
 // into dst and describes it in f as Latest does, painting the stream's pointer
-// over it (Paint). Into a dst whose first byte a Read filled before, it copies
+// over it. Into a dst whose first byte a Read filled before, it copies
 // only what changed since; a frame of a new size, a dst it never filled and
 // one it forgot (ForgetBuffers) get the whole frame. It returns the bytes
 // copied, and false before the first frame, once the stream is closed, or
@@ -365,6 +449,7 @@ func (s *streamCapture) Latest(dst *StreamFrame) bool {
 func (s *Stream) Read(dst []byte, f *StreamFrame) (int, bool) {
 	s.startCapture()
 	_, n, ok := s.fill(dst, f, s.painter)
+	f.pointer = s.pointer
 	return n, ok
 }
 
@@ -444,10 +529,14 @@ func (s *Stream) Close() error {
 	if s.closed.Swap(true) {
 		return nil
 	}
-	if !claims.release(s.streamCapture) {
-		return nil
+	var err error
+	if s.cursor != nil {
+		err = s.cursor.Close()
 	}
-	return s.close()
+	if s.frames.shared() && !claims.release(s.streamCapture) {
+		return err
+	}
+	return errors.Join(err, s.close())
 }
 
 func (s *streamCapture) close() error {
@@ -477,7 +566,7 @@ func (s *streamCapture) run() {
 	// a still source sends only to a session alone on it: a stream that holds
 	// the source zero-copy gives the claim up first, and fills its buffers
 	// from this capture instead.
-	if s.claiming.Load() {
+	if s.claiming.Load() && s.frames.shared() {
 		if revoked := claims.claimShared(s.key); revoked != nil {
 			if err := revoked.revoke(); err != nil {
 				s.fail(fmt.Errorf("capture: revoke the zero-copy session of %s: %w", s.key, err))
@@ -541,9 +630,8 @@ func (s *streamCapture) publish(slot int, seq uint64, yInvert bool) {
 // session at a time on wlroots compositors) and cost the compositor its
 // damage tracking for nothing.
 type sessionStream struct {
-	c      *Client
-	src    Source
-	cursor bool
+	c   *Client
+	src Source
 	// first is the layout the negotiating session took, and known the
 	// latest constraints a session of the source named, which the dmabuf
 	// layouts of the source come from; cs is the capturing session, nil
@@ -554,10 +642,13 @@ type sessionStream struct {
 	cs    *copySession
 }
 
-func (c *Client) sessionFrames(src Source, cursor bool) (*sessionStream, error) {
+// sessionFrames are src's frames through a session that paints no pointer:
+// the session is the source's one, which its Streams share whatever each asks
+// of the pointer.
+func (c *Client) sessionFrames(src Source) (*sessionStream, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	cs, err := c.openSession(src, cursor, Screencast)
+	cs, err := c.openSession(src, false, Screencast)
 	if err != nil {
 		return nil, err
 	}
@@ -566,7 +657,7 @@ func (c *Client) sessionFrames(src Source, cursor bool) (*sessionStream, error) 
 	if err := errors.Join(err, cs.destroy()); err != nil {
 		return nil, err
 	}
-	return &sessionStream{c: c, src: src, cursor: cursor, first: first, known: known}, nil
+	return &sessionStream{c: c, src: src, first: first, known: known}, nil
 }
 
 func sessionLayout(k constraints) (shmParams, error) {
@@ -580,7 +671,7 @@ func sessionLayout(k constraints) (shmParams, error) {
 func (f *sessionStream) open() error {
 	f.c.mu.Lock()
 	defer f.c.mu.Unlock()
-	cs, err := f.c.openSession(f.src, f.cursor, Screencast)
+	cs, err := f.c.openSession(f.src, false, Screencast)
 	if err != nil {
 		return err
 	}
@@ -639,6 +730,8 @@ func (f *sessionStream) destroy() error {
 	}
 	return f.cs.destroy()
 }
+
+func (*sessionStream) shared() bool { return true }
 
 // screencopyStream is streamFrames over wlr-screencopy, of an output or
 // the region of it when one is set: one frame request per frame, the
@@ -703,3 +796,5 @@ func (f *screencopyStream) next(wait frameWait, buf *shmBuffer, fs *frameState) 
 func (f *screencopyStream) layout() (shmParams, error) { return f.params, nil }
 
 func (*screencopyStream) destroy() error { return nil }
+
+func (*screencopyStream) shared() bool { return false }

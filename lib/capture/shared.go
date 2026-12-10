@@ -9,16 +9,14 @@ import "slices"
 // compositor gives a still source's frame to the one session it is alone on,
 // so every stream of a shared source reads that session's frames.
 //
-// The pointer is each consumer's: one session paints at most the pointer its
-// first stream asked for, so no capture's frames carry it for two streams that
-// asked for different ones. A stream that shows the pointer over its frames
-// blends its own into them, from the same frames every consumer of the source
-// reads (Stream.Paint, SharedFill).
+// The pointer is each consumer's: the shared capture carries none, so that
+// two streams that asked for different ones read the same frames, and a
+// stream that shows the pointer over its frames blends its own into them
+// (Stream.Read, StreamFrame.Frame, SharedFill).
 
-// Pointer is the pointer a stream paints over the frames it fills its buffers
-// with: a Cursor, over the source the frames are of, or one that places it in
-// the frames of a region.
-type Pointer interface {
+// framePointer is the pointer a stream paints over the frames it fills its
+// buffers with: a Cursor over the source the frames are of.
+type framePointer interface {
 	State() CursorState
 	ReadImage(shape uint64, dst []byte, maxWidth, maxHeight int) (width, height int, ok bool)
 }
@@ -30,15 +28,22 @@ type Pointer interface {
 // uploads into the buffer it belongs to.
 type SharedFill struct {
 	stream *Stream
-	// painter paints the pointer this stream asked for, nil for a stream that
+	// painter paints the pointer the stream paints, nil for a stream that
 	// carries the pointer beside the frames or hides it.
 	painter *pointerPainter
 	frame   StreamFrame
 }
 
-// NewSharedFill is a fill of the buffers of a stream of stream's source,
-// painting ptr over the frames when it is not nil.
-func NewSharedFill(stream *Stream, ptr Pointer) *SharedFill {
+// NewSharedFill is a fill of buffers from stream's frames, painting the
+// pointer stream paints over them: the buffers are another consumer's of the
+// same stream, so they show what the stream shows.
+func NewSharedFill(stream *Stream) *SharedFill {
+	return newSharedFill(stream, stream.pointer)
+}
+
+// newSharedFill is a fill of buffers from stream's frames, painting ptr over
+// them when it is not nil.
+func newSharedFill(stream *Stream, ptr framePointer) *SharedFill {
 	f := &SharedFill{stream: stream}
 	if ptr != nil {
 		f.painter = newPointerPainter(ptr)
@@ -76,7 +81,7 @@ func (f *SharedFill) Fill(dst []byte) ([]Rect, bool) {
 // consumer's buffers the pointer is painted at, by the buffer's address — the
 // pixels under the pointer when it moved away are stale too.
 type pointerPainter struct {
-	ptr     Pointer
+	ptr     framePointer
 	blended map[*byte]Rect
 	// image is the pointer's image, read again when its shape changes.
 	image                   []byte
@@ -85,7 +90,7 @@ type pointerPainter struct {
 }
 
 // newPointerPainter paints ptr over the frames of one consumer.
-func newPointerPainter(ptr Pointer) *pointerPainter {
+func newPointerPainter(ptr framePointer) *pointerPainter {
 	return &pointerPainter{ptr: ptr, blended: map[*byte]Rect{}}
 }
 
@@ -113,6 +118,21 @@ func (p *pointerPainter) paint(dst []byte, fr *StreamFrame, key *byte, rects []R
 	blendPointer(dst, fr.Stride, fr.buf.format, at, p.image, p.imageWidth*state.Format.BytesPerPixel(), state)
 	p.blended[key] = at
 	return out
+}
+
+// paintFrame blends the pointer into out, the pixels of fr copied out on
+// their own: all of the frame is out's, so nothing under the pointer needs
+// copying first.
+func (p *pointerPainter) paintFrame(out *Frame, fr *StreamFrame) {
+	if fr.yInvert {
+		return
+	}
+	at, ok := p.pointerRect(fr)
+	if !ok {
+		return
+	}
+	state := p.ptr.State()
+	blendPointer(out.Data, out.Stride, fr.buf.format, at, p.image, p.imageWidth*state.Format.BytesPerPixel(), state)
 }
 
 // pointerRect is where the pointer's image goes in the frames, and whether
