@@ -42,6 +42,8 @@ func captureTilesRow() rowSpec {
 	})
 }
 
+// captureTiles are the capture indicators, a card per device of one
+// size whatever it holds, each control under its caption.
 type captureTiles struct {
 	*widget.Box
 	icons  []*iconEditor
@@ -55,6 +57,7 @@ func newCaptureTiles(k *kit) *captureTiles {
 	c := &captureTiles{Box: gapBox(widget.Column), hideAt: k.store.slot(hideWhenIdle)}
 	c.AddClass("capture-tiles")
 	row := widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyStart)
+	size := widget.NewSizeGroup(widget.SizeGroupBoth)
 	for i, tile := range microphoneCaptureTiles {
 		card := gapBox(widget.Column)
 		card.SetPadding(cardInsets())
@@ -70,9 +73,9 @@ func newCaptureTiles(k *kit) *captureTiles {
 		if i == 0 {
 			c.hide = newChoicePick(k, []string{t.Get("settings-capture-mic-always"), t.Get("settings-capture-mic-recording")}, 0)
 			c.hide.OnSelect = func(at int) { _ = c.hideAt.set(at == 1) }
-			card.Append(c.hide, false)
+			card.Append(k.captioned(t.Get("settings-capture-mic-shown"), c.hide), false)
 		}
-		row.Append(card)
+		row.Append(size.Add(card))
 	}
 	c.Append(row, false)
 	label, _ := config.I18nKey(captureColor)

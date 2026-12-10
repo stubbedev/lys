@@ -3,6 +3,10 @@ package settings
 import (
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+
+	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 func TestTheMicrophoneCaptureIndicatorsAreOneRowOfTiles(t *testing.T) {
@@ -59,5 +63,29 @@ func TestTheAudioPageLeavesTheCaptureIndicatorsToTheMicrophonePage(t *testing.T)
 	}
 	if !slices.ContainsFunc(mic.sections, func(s sectionSpec) bool { return s.title == "settings-section-capture" }) {
 		t.Errorf("the microphone page has no capture section")
+	}
+}
+
+// The Indicators cards were each as wide as what they held (166, 90 and
+// 84px), and Microphone's dropdown stood under no caption. The cards are
+// one size, and every control in them is captioned.
+func TestTheCaptureIndicatorsAreCardsOfOneSizeWithCaptionedControls(t *testing.T) {
+	win := laidOutPage(t, "", "microphone", windowWidth)
+	tiles := treetest.All[*captureTiles](win.page)
+	if len(tiles) != 1 {
+		t.Fatalf("the page shows %d capture rows", len(tiles))
+	}
+	sizes := map[[2]int]bool{}
+	cards := treetest.WithClass(tiles[0], "capture-tile")
+	for _, c := range cards {
+		b := boundsOf(c)
+		sizes[[2]int{b.W, b.H}] = true
+	}
+	if len(cards) != len(microphoneCaptureTiles) || len(sizes) != 1 {
+		t.Errorf("%d cards of sizes %v, want %d of one size", len(cards), sizes, len(microphoneCaptureTiles))
+	}
+	caption := treetest.LabelReading(t, tiles[0], locale.T().Get("settings-capture-mic-shown")).Bounds()
+	if hide := tiles[0].hide.Bounds(); caption.Y >= hide.Y || caption.X != hide.X {
+		t.Errorf("the caption at %v does not head the dropdown at %v", caption, hide)
 	}
 }

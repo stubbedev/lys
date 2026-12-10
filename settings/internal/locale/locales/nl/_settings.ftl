@@ -445,6 +445,7 @@ settings-capture-screen = Scherm
 settings-capture-live = Actief
 settings-capture-muted = Gedempt
 settings-capture-in-use = In gebruik
+settings-capture-mic-shown = Tonen
 settings-capture-mic-always = Altijd tonen
 settings-capture-mic-recording = Alleen tijdens opnemen
 settings-section-video = Video

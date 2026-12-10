@@ -445,6 +445,7 @@ settings-capture-screen = Ecrã
 settings-capture-live = Ativo
 settings-capture-muted = Silenciado
 settings-capture-in-use = Em uso
+settings-capture-mic-shown = Mostrar
 settings-capture-mic-always = Mostrar sempre
 settings-capture-mic-recording = Só durante a gravação
 settings-section-video = Vídeo
