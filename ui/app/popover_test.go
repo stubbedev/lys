@@ -168,6 +168,85 @@ func TestPopoverKeyboardFollowsDismissal(t *testing.T) {
 	if got := popoverKeyboard(PopoverConfig{Dismissal: PopoverSticky}); got != KeyboardOnDemand {
 		t.Errorf("no-autohide popover holds %v, want on demand", got)
 	}
+	if got := popoverKeyboard(PopoverConfig{Dismissal: PopoverSticky, Focus: widget.NewBox(widget.Row, 0, 0)}); got != KeyboardExclusive {
+		t.Errorf("no-autohide popover with a Focus widget holds %v, want exclusive: lys-wm focuses an on-demand layer only at a click", got)
+	}
+}
+
+// Focus a program moves inside a popover settles its keyboard: an input
+// takes the keys, no focus gives them back to what the popover holds at
+// rest, and any other widget leaves them, so a keyboard walk keeps them.
+func TestFocusKeysFollowTheFocusedWidget(t *testing.T) {
+	face, err := render.LoadFont(goregular.TTF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := widget.NewEntry(face, 14, render.RGB(0, 0, 0))
+	for _, rest := range []KeyboardMode{KeyboardNone, KeyboardOnDemand} {
+		if mode, ok := focusKeys(entry, rest); !ok || mode != KeyboardExclusive {
+			t.Errorf("focus on an entry (rest %v) holds %v, %v, want exclusive", rest, mode, ok)
+		}
+		if mode, ok := focusKeys(nil, rest); !ok || mode != rest {
+			t.Errorf("no focus (rest %v) holds %v, %v, want the rest mode", rest, mode, ok)
+		}
+		button := widget.NewButton(widget.NewLabel(face, 14, "ok", render.RGB(0, 0, 0)), 4, 4)
+		if mode, ok := focusKeys(button, rest); ok {
+			t.Errorf("focus on a button (rest %v) changes the keyboard to %v, want it left alone", rest, mode)
+		}
+	}
+}
+
+// SetFocus settles the chain's keyboard after the focus moved, and only
+// then; a passive popover refuses an input, which would take the keys.
+func TestSetFocusSettlesTheKeyboard(t *testing.T) {
+	face, err := render.LoadFont(goregular.TTF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := widget.NewEntry(face, 14, render.RGB(0, 0, 0))
+	refused := errors.New("refused")
+	var focused, settled []widget.Widget
+	var refuse error
+	p := &Popover{
+		focus: func(w widget.Widget) error {
+			if refuse != nil {
+				return refuse
+			}
+			focused = append(focused, w)
+			return nil
+		},
+		settleKeys: func(w widget.Widget) { settled = append(settled, w) },
+	}
+	if err := p.SetFocus(entry); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SetFocus(nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(settled) != 2 || settled[0] != entry || settled[1] != nil {
+		t.Fatalf("settled the keyboard for %v, want the entry, then no focus", settled)
+	}
+	refuse = refused
+	if err := p.SetFocus(entry); !errors.Is(err, refused) {
+		t.Errorf("a refused focus returned %v", err)
+	}
+	if len(settled) != 2 {
+		t.Error("a refused focus settled the keyboard")
+	}
+
+	refuse = nil
+	passive := &Popover{passive: true, focus: p.focus, settleKeys: p.settleKeys}
+	focused, settled = nil, nil
+	if err := passive.SetFocus(entry); err == nil {
+		t.Error("a passive popover took an input's focus")
+	}
+	if len(focused) != 0 || len(settled) != 0 {
+		t.Errorf("a passive popover refusing an input still focused %v and settled %v", focused, settled)
+	}
+	box := widget.NewBox(widget.Row, 0, 0)
+	if err := passive.SetFocus(box); err != nil || len(focused) != 1 {
+		t.Errorf("a passive popover refused a non-input: %v", err)
+	}
 }
 
 func TestPressOnTheHostDismissesAnAutohidePopover(t *testing.T) {

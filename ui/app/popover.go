@@ -153,18 +153,37 @@ func (d PopoverDismissal) autohides() bool { return d == PopoverGrabs || d == Po
 
 // popoverKeyboard is the keyboard mode a bar-style host holds as a root
 // popover opens: exclusive when the popover must have the keys from the
-// start (a grab's Esc and menus, a Focus widget), on demand when sticky,
-// and none for a click-away popover: a compositor may focus an on-demand
-// layer the moment it asks (sway does), so that one asks at the press.
-// A passive popover never holds it.
+// start (a grab's Esc and menus, a Focus widget, sticky or not: an
+// on-demand layer gets the keys only at a click into it on lys-wm), on
+// demand when sticky, and none for a click-away popover: a compositor
+// may focus an on-demand layer the moment it asks (sway does), so that
+// one asks at the press. A passive popover never holds it.
 func popoverKeyboard(cfg PopoverConfig) KeyboardMode {
 	switch {
+	case cfg.Dismissal == PopoverPassive:
+		return KeyboardNone
+	case cfg.Focus != nil, cfg.Dismissal == PopoverGrabs:
+		return KeyboardExclusive
 	case cfg.Dismissal == PopoverSticky:
 		return KeyboardOnDemand
-	case cfg.Dismissal == PopoverPassive, cfg.Dismissal == PopoverClickAway && cfg.Focus == nil:
-		return KeyboardNone
 	}
-	return KeyboardExclusive
+	return KeyboardNone
+}
+
+// focusKeys is the keyboard a popover holds after SetFocus moved its
+// focus to focused, and whether it changes: an input holds the keys, so
+// a form shown in it takes typing wherever the pointer is; no focus
+// gives them back to rest, the mode the popover holds with nothing to
+// type into; any other widget leaves them as they are, so focus moved
+// along a keyboard walk keeps the keys.
+func focusKeys(focused widget.Widget, rest KeyboardMode) (KeyboardMode, bool) {
+	switch {
+	case widget.Editable(focused):
+		return KeyboardExclusive, true
+	case focused == nil:
+		return rest, true
+	}
+	return 0, false
 }
 
 // clickAwayKeys is the keyboard a click-away popover holds after a
@@ -222,6 +241,12 @@ type Popover struct {
 	exiting  bool
 	away     *clickAway
 	takeKeys func(focused widget.Widget)
+	// settleKeys settles the chain's keyboard after SetFocus (focusKeys);
+	// nil where the host's keyboard is not the popover's to hold (loop
+	// only).
+	settleKeys func(focused widget.Widget)
+	// passive is a passive chain, which never takes the keyboard.
+	passive bool
 	// resizing is a resize drag under way in the chain, which holds its
 	// auto-hide off (root only, loop only).
 	resizing bool
@@ -280,14 +305,27 @@ func (p *Popover) dropChild(child *Popover) {
 }
 
 // SetFocus moves keyboard focus to w inside the open popover - a form
-// that appears in it takes typing at once (GTK's grab_focus). It fails
-// as widget.Router.SetFocus does, and with ErrClosed once the popover
-// is gone; nil clears focus. Loop goroutine only.
+// that appears in it takes typing at once (GTK's grab_focus), its layer
+// holding the keys from the focused window wherever the pointer is.
+// Nil clears focus and gives the keys back to what the popover holds
+// with nothing focused; any other widget leaves the keyboard as it is.
+// It fails as widget.Router.SetFocus does, with ErrClosed once the
+// popover is gone, and for an input in a passive popover, which never
+// takes the keyboard. Loop goroutine only.
 func (p *Popover) SetFocus(w widget.Widget) error {
 	if p == nil || p.focus == nil || p.Closed() {
 		return fmt.Errorf("app: focus %T: %w", w, ErrClosed)
 	}
-	return p.focus(w)
+	if p.passive && widget.Editable(w) {
+		return fmt.Errorf("app: focus %T: a passive popover never takes the keyboard", w)
+	}
+	if err := p.focus(w); err != nil {
+		return err
+	}
+	if p.settleKeys != nil {
+		p.settleKeys(w)
+	}
+	return nil
 }
 
 // Dismiss closes the popover programmatically, through its Exit if it
@@ -654,7 +692,11 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 	if parent != nil {
 		noGrab = parent.noGrab
 	}
-	p := &Popover{host: host, parent: parent, autohide: cfg.Dismissal.autohides(), noGrab: noGrab}
+	passive := cfg.Dismissal == PopoverPassive
+	if parent != nil {
+		passive = parent.passive
+	}
+	p := &Popover{host: host, parent: parent, autohide: cfg.Dismissal.autohides(), noGrab: noGrab, passive: passive}
 	keyRoot := &popoverKeyRoot{
 		onDismiss: p.Dismiss,
 		content:   cfg.Content,
@@ -712,6 +754,12 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 		}
 		hold(popoverKeyboard(cfg))
 		restoreKeys = sync.OnceFunc(func() { hold(KeyboardNone) })
+		rest := popoverKeyboard(PopoverConfig{Dismissal: cfg.Dismissal})
+		p.settleKeys = func(focused widget.Widget) {
+			if mode, ok := focusKeys(focused, rest); ok && p.taking() {
+				hold(mode)
+			}
+		}
 		if cfg.Dismissal == PopoverClickAway {
 			p.takeKeys = func(focused widget.Widget) {
 				if !p.taking() {
@@ -722,7 +770,7 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 		}
 	}
 	if parent != nil {
-		p.takeKeys = parent.takeKeys
+		p.takeKeys, p.settleKeys = parent.takeKeys, parent.settleKeys
 	}
 	// A tagged widget in the content that last showed on a placed
 	// surface morphs out of it; that morph carries the opening, so the
