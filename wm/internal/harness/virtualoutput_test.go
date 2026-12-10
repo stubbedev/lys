@@ -162,7 +162,7 @@ func TestOnlyVirtualOutputsAreRemovedAndNamesStayUnique(t *testing.T) {
 		t.Fatal("a second output took the name tablet")
 	}
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
-		if _, err := c.HandoverState(nil, nil); err == nil || !strings.Contains(err.Error(), "virtual output tablet cannot move to another binary") {
+		if _, _, err := c.HandoverState(nil, nil); err == nil || !strings.Contains(err.Error(), "virtual output tablet cannot move to another binary") {
 			t.Errorf("an upgrade with a virtual output: %v", err)
 		}
 		return nil
@@ -324,7 +324,7 @@ func TestTheConfigKeepsVirtualOutputsAcrossReloads(t *testing.T) {
 	}
 	h.createOutput(ipc.Request{Name: "extra", Mode: &virtualMode})
 	h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
-		if _, err := c.HandoverState(nil, nil); err == nil || !strings.Contains(err.Error(), "virtual output extra cannot move") {
+		if _, _, err := c.HandoverState(nil, nil); err == nil || !strings.Contains(err.Error(), "virtual output extra cannot move") {
 			t.Errorf("an upgrade with a virtual output made by createoutput: %v", err)
 		}
 		return nil

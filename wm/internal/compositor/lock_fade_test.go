@@ -1,12 +1,10 @@
 package compositor
 
 import (
-	"image"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/wm/internal/anim"
-	"github.com/stubbedev/lys/wm/internal/render/soft"
 )
 
 func lockAnimations(t *testing.T, in, out time.Duration) anim.Table {
@@ -89,50 +87,5 @@ func TestWithAnimationsOffTheLockAndTheUnlockAreInstant(t *testing.T) {
 	}
 	if c.lockFading(0) {
 		t.Fatal("the lock fades out with animations off")
-	}
-}
-
-func lockCoverShot(t *testing.T, size image.Point) *snapshot {
-	t.Helper()
-	target, err := soft.New().NewTextureTarget(size)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = target.Destroy() })
-	return &snapshot{target: target, size: size}
-}
-
-func TestALockWithNoContentDissolvesOverTheSnapshotItCovers(t *testing.T) {
-	cover := lockCoverShot(t, image.Pt(8, 8))
-	bounds := image.Rectangle{Max: image.Pt(8, 8)}
-	c := &Compositor{}
-	for _, alpha := range []float64{0, 0.5} {
-		var f frame
-		from := c.drawLockBase(&f, cover, LockedColour, bounds, false, alpha)
-		if len(f.ops) != 2 || f.ops[0].tex != cover.texture() || f.ops[0].alpha != 1 {
-			t.Fatalf("at opacity %v a lock with no content draws %+v, not the snapshot it covers", alpha, f.ops)
-		}
-		if from != 1 || !f.ops[1].fill || f.ops[1].color != LockedColour {
-			t.Fatalf("at opacity %v the lock colour starts at op %d: %+v", alpha, from, f.ops[1])
-		}
-	}
-	var f frame
-	from := c.drawLockBase(&f, cover, LockedColour, bounds, false, 1)
-	if from != 0 || len(f.ops) != 1 || !f.ops[0].fill || !f.ops[0].opaque {
-		t.Fatalf("a settled lock with no content draws %+v, not the lock colour", f.ops)
-	}
-}
-
-func TestALockWithContentKeepsItsSnapshotUnderTheContentUntilItIsOpaque(t *testing.T) {
-	cover := lockCoverShot(t, image.Pt(8, 8))
-	bounds := image.Rectangle{Max: image.Pt(8, 8)}
-	c := &Compositor{}
-	var f frame
-	if from := c.drawLockBase(&f, cover, LockedColour, bounds, true, 0.5); len(f.ops) != 1 || from != 1 || f.ops[0].tex != cover.texture() {
-		t.Fatalf("a lock dissolving in over its snapshot draws %+v", f.ops)
-	}
-	f = frame{}
-	if from := c.drawLockBase(&f, cover, LockedColour, bounds, true, 1); len(f.ops) != 1 || from != 0 || !f.ops[0].fill || !f.ops[0].opaque {
-		t.Fatalf("an opaque lock draws %+v under its content", f.ops)
 	}
 }

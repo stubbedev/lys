@@ -20,7 +20,9 @@ import (
 // session's compositor, with one picture of that frame per output beside
 // it in the same directory. The directory is the greeter user's and world
 // readable: the greeter runs unprivileged and the session's own user reads
-// what it leaves.
+// what it leaves but cannot remove it, so a record stays until the next
+// login replaces it and [HandOverMargin] is what keeps a later session from
+// taking it for its own.
 const GreeterFramePath = "/run/lys-login/handover/greeter-frame.json"
 
 // HandOverMargin is how long before a session's start the greeter's frame
@@ -269,27 +271,4 @@ func loadPicture(dir string, o greeterRecordOutput) (image.Image, error) {
 		return nil, fmt.Errorf("%s's picture is %dx%d, the record says %dx%d", o.Name, size.X, size.Y, o.Size.X, o.Size.Y)
 	}
 	return img, nil
-}
-
-// TakeGreeterFrame is [LoadGreeterFrame] for the compositor that takes the
-// frame over: the record and its pictures are removed once read, so a later
-// login cannot find them. A frame that does not load is left where it is, and
-// one that cannot be removed is reported with the frame still returned.
-func TakeGreeterFrame(path string, started time.Time) (GreeterFrame, error) {
-	f, err := LoadGreeterFrame(path, started)
-	if err != nil {
-		return GreeterFrame{}, err
-	}
-	dir := filepath.Dir(path)
-	names := []string{path}
-	for i := range f.Outputs {
-		names = append(names, filepath.Join(dir, pictureName(i)))
-	}
-	var errs []error
-	for _, name := range names {
-		if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			errs = append(errs, fmt.Errorf("splashframe: remove %s: %w", name, err))
-		}
-	}
-	return f, errors.Join(errs...)
 }

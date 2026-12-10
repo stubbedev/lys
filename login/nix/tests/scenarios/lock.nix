@@ -133,6 +133,17 @@
         lys-login lock > /tmp/lys-login/lock.out 2> /tmp/lys-login/lock.err
         echo $? > /tmp/lys-login/lock.rc
       fi
+      if [ -e /tmp/lys-login/standby-now ]; then
+        rm -f /tmp/lys-login/standby-now
+        : > /tmp/lys-login/standby.in
+        lys-login lock --standby < <(tail -f /tmp/lys-login/standby.in) > /tmp/lys-login/lock.out 2> /tmp/lys-login/lock.err
+        echo $? > /tmp/lys-login/lock.rc
+      fi
+      if [ -e /tmp/lys-login/standby-ends ]; then
+        rm -f /tmp/lys-login/standby-ends
+        lys-login lock --standby < /dev/null > /tmp/lys-login/lock.out 2> /tmp/lys-login/lock.err
+        echo $? > /tmp/lys-login/lock.rc
+      fi
       sleep 0.1
     done
   '';
@@ -302,5 +313,31 @@ in {
         raise Exception("the password did not unlock:\n" + lock_log())
     await_fprintd(["stop", "release"], "the password unlock stopping the reader")
     print(lock_log())
+
+    # A standby has everything a lock needs made and locks nothing, and
+    # claims no reader, until it is told to; then it is the lock.
+    machine.succeed("rm -f /tmp/lys-login/lock.out /tmp/lys-login/lock.err /tmp/lys-login/lock.rc")
+    machine.succeed("touch /tmp/lys-login/standby-now")
+    machine.wait_until_succeeds("test -e /tmp/lys-login/lock.err", timeout=60)
+    await_lock_log("lock: standing by", "the standby")
+    seen = fprintd()
+    time.sleep(3)
+    if "lock: session locked" in lock_log() or machine.succeed("cat /tmp/lys-login/lock.out").strip():
+        raise Exception("a standby locked before it was told to:\n" + lock_log())
+    if fprintd() != seen:
+        raise Exception(f"a standby used the fingerprint reader: {fprintd()[len(seen):]}")
+    machine.succeed("echo lock >> /tmp/lys-login/standby.in")
+    locked()
+    machine.send_chars("${password}\n")
+    await_unlocked("the password after a standby's lock")
+    print(lock_log())
+
+    # A standby whose shell goes away ends without having locked.
+    machine.succeed("rm -f /tmp/lys-login/lock.out /tmp/lys-login/lock.err /tmp/lys-login/lock.rc")
+    machine.succeed("touch /tmp/lys-login/standby-ends")
+    await_unlocked("the standby nobody asked to lock")
+    machine.wait_until_succeeds("test -e /tmp/lys-login/lock.err", timeout=60)
+    if "lock: session locked" in lock_log():
+        raise Exception("a standby whose stdin ended locked the session:\n" + lock_log())
   '';
 }

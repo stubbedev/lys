@@ -65,10 +65,10 @@ func (s Setting) Gamma() int { return int(math.Round(s.gamma)) }
 // the filter can let go of the protocol instead of applying it.
 func (s Setting) IsIdentity() bool { return s == identity }
 
-// eased is the strength the fraction of the way from the identity to s:
+// Eased is the strength the fraction of the way from the identity to s:
 // the temperature in mired, where equal distances are equal perceptual
 // steps, and the gamma linearly.
-func (s Setting) eased(fraction float64) Setting {
+func (s Setting) Eased(fraction float64) Setting {
 	switch {
 	case fraction <= 0:
 		return identity

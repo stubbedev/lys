@@ -70,8 +70,22 @@ from a pipe.
 
 ## Interface with lys-shell
 
-`lys-login lock` takes no arguments. lys-desktop's `shell/lockclient` is the other
+`lys-login lock` locks at once. lys-desktop's `shell/lockclient` is the other
 side; `cmd/lys-login/lock_test.go` tests the contract against the binary.
+
+A lock that has to start its process first shows nothing for as long as that
+takes, so lys-shell keeps one waiting: `lys-login lock --standby` connects to
+the compositor, loads its fonts and theme and makes its background, logs
+`lock: standing by`, and then waits on its stdin. The line `lock` there locks
+the session, and from then on it is a lock like any other; its stdin is read
+no more, so the shell that started it may restart. A stdin that ends before
+that line ends the standby with exit 0 and nothing locked. A standby takes
+neither the one-lock-per-session guard nor the fingerprint reader until it is
+told to lock. lys-shell starts the next one when a lock ends, starts one again
+(three times a minute at most) when one dies waiting, and does not use one
+made under a config that has changed since: that lock starts a process the
+old way, and the standby after it is made under the new config. A background
+made for outputs that have changed since is made again at the lock.
 
 | Signal | Meaning |
 | --- | --- |

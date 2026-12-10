@@ -79,11 +79,12 @@ did not take over and why, until `dismissconfignotice` hides it.
 Fix the reason and run `systemctl --user restart lys-wm-upgrade`, or log out
 and in, to move to the new lys-wm.
 
-The unit never passes `--drop-x11`. A connected X11 client refuses the
+The unit never passes `--drop-x11`. An X11 client with a window refuses the
 automatic upgrade, and the refusal names it. Quit it and run
 `systemctl --user restart lys-wm-upgrade`, or run
-`lys-wmctl upgrade --drop-x11 <the package>/bin/lys-wm` to end it. Xwayland
-with no client connected never refuses it: see below.
+`lys-wmctl upgrade --drop-x11 <the package>/bin/lys-wm` to end it. X11
+clients without a window, such as a Wayland browser or shell whose Vulkan
+driver opened `DISPLAY`, move with the session: see below.
 
 ## What clients see
 
@@ -112,24 +113,23 @@ Each reason is reported and nothing changes:
 - A client exports or imports a window across clients (xdg-foreign, as portal
   file choosers do while open), holds a sandbox listener or runs inside a
   sandbox (security-context), or uses `wl_shell`.
-- A client holds a surface whose buffer it destroyed (rare; retrying a moment
-  later usually works).
 - A surface commit is still pending after 5 seconds, e.g. on a GPU fence that
   never signals.
-- An X11 client is connected, with a window, mapped or hidden, or without
-  one. The refusal names each: one with a window by its `WM_CLASS` (or title)
-  and pid, one without by its process name, pid and executable, such as
-  `pipewire (pid 1234, /nix/store/…/bin/pipewire) without a window`. Quit
-  them, or pass `--drop-x11`, which ends Xwayland and every X11 client; the
-  next X11 client starts a new one on the same `DISPLAY`. PipeWire connects
-  only while its X11 bell module is on, which lys's NixOS and home-manager
-  modules turn off ([Install](./install#nixos)).
+- An X11 client with a window, mapped or hidden, is connected. The refusal
+  names each by its `WM_CLASS` (or title) and pid. Quit them, or pass
+  `--drop-x11`, which ends Xwayland and every X11 client; the next X11 client
+  starts a new one on the same `DISPLAY`.
+- A selection transfer between X11 and Wayland is under way; repeat a moment
+  later.
 - Xwayland is still starting, so its X11 clients are not known yet; repeat a
   moment later.
 - An X11 client connected while the upgrade was under way, after Xwayland
   was stopped for it; repeat to have it named.
 
-Xwayland itself never refuses an upgrade when no X11 client is connected: the
-upgrade stops it first, and the next X11 client starts a new one. lys-wm also
-stops Xwayland on its own 10 to 20 seconds after the last X11 client went, so
-an X11 program that has quit leaves nothing behind.
+Xwayland itself never refuses an upgrade. With no X11 client connected the
+upgrade stops it first, and the next X11 client starts a new one. With only
+clients that hold no window, the same Xwayland and its clients move to the new
+lys-wm, which becomes its window manager; a window an X11 client maps while
+the session moves is managed by the new lys-wm. lys-wm also stops Xwayland on
+its own 10 to 20 seconds after the last X11 client went, so an X11 program that
+has quit leaves nothing behind.

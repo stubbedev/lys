@@ -31,6 +31,8 @@ import (
 
 const Env = "LYS_WM_XWAYLAND"
 
+const dialLimit = 5 * time.Second
+
 var defaultXwayland = "Xwayland"
 
 func Path(getenv func(string) string) string {
@@ -67,21 +69,24 @@ type Server struct {
 }
 
 type process struct {
-	child    *spawn.Process
-	client   *server.Client
-	wm       *wm
-	notify   int
-	ready    *loop.Source
-	line     []byte
-	up       bool
-	idle     bool
-	checks   int
-	grabs    int
-	stopping bool
-	exited   bool
-	gone     bool
-	stopped  []func() error
-	failed   error
+	child     *spawn.Process
+	client    *server.Client
+	restored  int
+	kept      bool
+	inherited bool
+	wm        *wm
+	notify    int
+	ready     *loop.Source
+	line      []byte
+	up        bool
+	idle      bool
+	checks    int
+	grabs     int
+	stopping  bool
+	exited    bool
+	gone      bool
+	stopped   []func() error
+	failed    error
 }
 
 func (o Options) resolved() (Options, error) {
@@ -109,6 +114,9 @@ func Listen(l *loop.Loop, d *server.Display, opts Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := s.arm(); err != nil {
+		return nil, errors.Join(err, s.Close())
+	}
 	if len(skipped) > 0 {
 		opts.Report(fmt.Errorf("xwayland: took %s, passing over displays a dead X server left behind: %w", s.Display(), errors.Join(skipped...)))
 	}
@@ -123,9 +131,6 @@ func serve(l *loop.Loop, d *server.Display, opts Options, socks *sockets) (*Serv
 	}
 	if s.idle, err = l.AddTimer(s.check); err != nil {
 		return nil, errors.Join(err, s.shell.close(), socks.close())
-	}
-	if err := s.arm(); err != nil {
-		return nil, errors.Join(err, s.Close())
 	}
 	return s, nil
 }
@@ -152,9 +157,9 @@ func (s *Server) Idle() (checks int, idle bool) {
 	return s.proc.checks, s.proc.idle
 }
 
-func (s *Server) StopIdle(done func([]Client, error) error) error {
+func (s *Server) PrepareHandover(done func(blocking []Client, err error) error) error {
 	if e := s.ending; e != nil {
-		e.stopped = append(e.stopped, func() error { return s.StopIdle(done) })
+		e.stopped = append(e.stopped, func() error { return s.PrepareHandover(done) })
 		return nil
 	}
 	p := s.proc
@@ -166,27 +171,52 @@ func (s *Server) StopIdle(done func([]Client, error) error) error {
 	}
 	s.query(p, true, func(clients []Client, err error) error {
 		if s.proc != p || p.stopping {
-			return s.StopIdle(done)
+			return s.PrepareHandover(done)
 		}
 		if err == nil && len(clients) == 0 {
 			if err := s.stop(p); err != nil {
 				return errors.Join(err, done(nil, err))
 			}
-			return s.StopIdle(done)
+			return s.PrepareHandover(done)
 		}
-		return errors.Join(s.ungrab(p), done(clients, err))
+		if err == nil {
+			err = p.wm.busy()
+		}
+		blocking := slices.DeleteFunc(clients, func(c Client) bool { return !c.Window })
+		if err != nil || len(blocking) > 0 {
+			return errors.Join(s.ungrab(p), done(blocking, err))
+		}
+		p.kept = true
+		return errors.Join(s.idle.Disarm(), done(nil, nil))
 	})
 	return nil
 }
 
+func (s *Server) HandoverFailed() error {
+	p := s.proc
+	if p == nil || !p.kept {
+		return nil
+	}
+	p.kept = false
+	return errors.Join(s.ungrab(p), s.idle.Arm(s.opts.IdleGrace))
+}
+
+func (s *Server) Unprepared() bool {
+	return s.proc != nil && !s.proc.kept
+}
+
+func (s *Server) LeftBehind(c *server.Client) bool {
+	return s.IsClient(c) && !s.proc.kept
+}
+
 func (s *Server) check() error {
 	p := s.proc
-	if p == nil || p.wm == nil || p.stopping {
+	if p == nil || p.wm == nil || p.stopping || p.kept {
 		return nil
 	}
 	decisive := p.idle
 	s.query(p, decisive, func(clients []Client, err error) error {
-		if s.proc != p || p.stopping {
+		if s.proc != p || p.stopping || p.kept {
 			return nil
 		}
 		p.checks++
@@ -242,7 +272,7 @@ func (s *Server) ungrab(p *process) error {
 }
 
 func (s *Server) stop(p *process) error {
-	display, ok := p.client.Get(1)
+	display, ok := s.clientOf(p).Get(1)
 	if !ok {
 		return fmt.Errorf("xwayland: the Wayland client of Xwayland on %s (pid %d) has no wl_display", s.Display(), p.child.Pid)
 	}
@@ -273,7 +303,16 @@ func (s *Server) stopped(p *process) error {
 }
 
 func (s *Server) IsClient(c *server.Client) bool {
-	return s.proc != nil && s.proc.client == c
+	return s.proc != nil && s.clientOf(s.proc) == c
+}
+
+func (s *Server) clientOf(p *process) *server.Client {
+	if p.client == nil && p.restored >= 0 {
+		if restored := s.display.RestoredClients(); p.restored < len(restored) {
+			p.client = restored[p.restored]
+		}
+	}
+	return p.client
 }
 
 func (s *Server) arm() error {
@@ -383,10 +422,9 @@ func (s *Server) start() error {
 			name, _, _ := strings.Cut(kv, "=")
 			return name == "WAYLAND_DISPLAY" || name == "WAYLAND_SOCKET" || name == "DISPLAY"
 		}), "WAYLAND_SOCKET=7"),
-		Stdout:      s.opts.Log,
-		Stderr:      s.opts.Log,
-		ExtraFiles:  files,
-		DeathSignal: syscall.SIGTERM,
+		Stdout:     s.opts.Log,
+		Stderr:     s.opts.Log,
+		ExtraFiles: files,
 	})
 	for _, f := range files {
 		_ = f.Close()
@@ -395,18 +433,14 @@ func (s *Server) start() error {
 	if err != nil {
 		return fail(err)
 	}
-	p := &process{child: child, notify: notify[0]}
-	s.proc = p
-	go func() {
-		err := child.Wait()
-		s.loop.Hand("the exit of Xwayland", func() error { return s.exited(p, err) })
-	}()
+	p := &process{child: child, notify: notify[0], restored: -1}
+	s.watchExit(p)
 	wmFile := os.NewFile(uintptr(wm[0]), "xwayland-wm")
 	conn, err := net.FileConn(wmFile)
 	if err = errors.Join(err, wmFile.Close()); err != nil {
 		return errors.Join(fmt.Errorf("the window manager socket: %w", err), unix.Close(wayland[0]), s.kill(p))
 	}
-	go s.manage(p, conn)
+	go s.manage(p, conn, false)
 	if p.client, err = s.display.AddClient(wayland[0]); err != nil {
 		return errors.Join(err, unix.Close(wayland[0]), s.kill(p))
 	}
@@ -414,6 +448,37 @@ func (s *Server) start() error {
 		return errors.Join(err, s.kill(p))
 	}
 	return nil
+}
+
+func (s *Server) watchExit(p *process) {
+	s.proc = p
+	go func() {
+		err := p.child.Wait()
+		s.loop.Hand("the exit of Xwayland", func() error { return s.exited(p, err) })
+	}()
+}
+
+func (s *Server) TakeOver() {
+	p := s.proc
+	if p == nil || !p.inherited {
+		return
+	}
+	p.inherited = false
+	go s.takeOver(p)
+}
+
+func (s *Server) takeOver(p *process) {
+	conn, err := net.DialTimeout("unix", s.socks.path, dialLimit)
+	if err != nil {
+		s.loop.Hand("a failed connection to the Xwayland taken over", func() error {
+			if s.proc != p {
+				return nil
+			}
+			return s.killFor(p, fmt.Errorf("its window manager could not connect to %s: %w", s.socks.path, err))
+		})
+		return
+	}
+	s.manage(p, conn, true)
 }
 
 func (s *Server) notified(p *process) error {
@@ -504,7 +569,7 @@ func (s *Server) exited(p *process, status error) error {
 	return errors.Join(append(errs, s.arm())...)
 }
 
-func (s *Server) manage(p *process, conn net.Conn) {
+func (s *Server) manage(p *process, conn net.Conn, adopting bool) {
 	c, err := claim(conn)
 	if err != nil {
 		_ = conn.Close()
@@ -532,7 +597,7 @@ func (s *Server) manage(p *process, conn net.Conn) {
 		}
 		m := &wm{
 			x: c.x, root: c.root, sel: c.sel, proxy: c.proxy, atoms: c.atoms, ids: c.ids, windows: map[xproto.Window]*Window{}, shell: s.shell,
-			listener: s.opts.Listener, loop: s.loop, client: p.client, outgoing: map[outKey]*outgoing{},
+			listener: s.opts.Listener, loop: s.loop, client: s.clientOf(p), outgoing: map[outKey]*outgoing{},
 			report: s.report, transfer: s.opts.TransferTimeout,
 		}
 		var err error
@@ -554,6 +619,17 @@ func (s *Server) manage(p *process, conn net.Conn) {
 		}
 		return errors.Join(errs...)
 	})
+	if adopting {
+		if err := c.adoptWindows(); err != nil {
+			s.loop.Hand("a failed take-over of Xwayland's windows", func() error {
+				if s.proc != p {
+					return nil
+				}
+				return s.killFor(p, err)
+			})
+			return
+		}
+	}
 	c.run()
 	s.loop.Hand("the end of the X connection", func() error {
 		if s.proc != p || s.closed {
@@ -604,7 +680,10 @@ func (s *Server) Close() error {
 	s.closed = true
 	errs := []error{s.disarm(), s.idle.Remove()}
 	if p := s.proc; p != nil {
-		errs = append(errs, s.kill(p), s.stopNotify(p), p.release())
+		if !p.inherited {
+			errs = append(errs, s.kill(p))
+		}
+		errs = append(errs, s.stopNotify(p), p.release())
 		s.proc = nil
 	}
 	return errors.Join(append(errs, s.shell.close(), s.socks.close())...)

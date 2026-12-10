@@ -1,6 +1,7 @@
 package lock
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -39,8 +41,9 @@ import (
 // Errors Run ends with, which `lys-login lock` maps to lockclient's exit
 // codes.
 var (
-	ErrHeld    = errors.New("lock: another lys-login holds the session locked")
-	ErrRefused = errors.New("lock: the session was not locked")
+	ErrHeld         = errors.New("lock: another lys-login holds the session locked")
+	ErrRefused      = errors.New("lock: the session was not locked")
+	ErrStandbyEnded = errors.New("lock: the standby ended before a lock was asked for")
 )
 
 // Run is `lys-login lock`: it locks the session with the login screen in
@@ -48,16 +51,27 @@ var (
 // Unlock. It writes lockclient.LockedLine to stdout when the compositor confirms
 // the lock. One lys-login per session holds the lock: a second Run
 // returns ErrHeld.
-func Run(cfg *config.Config, stdout io.Writer, vaultHelper []string) error {
+//
+// With standby, `lys-login lock --standby`, it makes everything a lock
+// needs first, its connection, fonts, theme and background, and locks only
+// when standby yields lockclient.StandbyLockLine, so the lock that follows
+// costs no start. A standby that ends before that line returns
+// ErrStandbyEnded without having locked; once the line came, standby is
+// read no more, so the shell that held it may go away.
+func Run(cfg *config.Config, stdout io.Writer, standby io.Reader, vaultHelper []string) error {
 	vu := newVaultUnlock(cfg.Bitwarden.UnlockWithSession, vaultHelper)
 	defer vu.wait()
 	verified := auth.NewVerified(vu.start)
 	defer verified.Wait()
-	release, err := holdSession(xdg.OS)
-	if err != nil {
-		return err
+	release := func() {}
+	defer func() { release() }()
+	if standby == nil {
+		held, err := holdSession(xdg.OS)
+		if err != nil {
+			return err
+		}
+		release = held
 	}
-	defer release()
 	app.SetLogger(logging.Library())
 	sess, err := app.Connect()
 	if err != nil {
@@ -69,7 +83,8 @@ func Run(cfg *config.Config, stdout io.Writer, vaultHelper []string) error {
 		log.Printf("lock: every lock makes the background anew: %v", err)
 	}
 	var backdropMem memory.Shared
-	prepared := backdrops.Start(&backdropMem, cfg.Login, cfg.Wallpaper.Wallpaper, outputsize.Devices(sess.Outputs()))
+	preparedFor := outputsize.Devices(sess.Outputs())
+	prepared := backdrops.Start(&backdropMem, cfg.Login, cfg.Wallpaper.Wallpaper, preparedFor)
 	defer func() {
 		if err := prepared.Discard(); err != nil {
 			log.Printf("lock: freeing the background never shown: %v", err)
@@ -152,21 +167,73 @@ func Run(cfg *config.Config, stdout io.Writer, vaultHelper []string) error {
 	}()
 	ld.follow(func(e logind.Event) {
 		if _, ok := e.(logind.Unlocked); ok {
-			a.Invoke(s.ForceUnlock)
+			a.Invoke(func() {
+				if s.Locked() {
+					s.ForceUnlock()
+				}
+			})
 		}
 	})
+	lock := func() error {
+		if err := s.Lock(); err != nil {
+			return fmt.Errorf("%w: %w", ErrRefused, err)
+		}
+		return nil
+	}
 	// The lock is requested before the loop runs: Run returns at once
 	// while there is neither a window nor a lock to drive.
-	if err := s.Lock(); err != nil {
-		return fmt.Errorf("%w: %w", ErrRefused, err)
+	var asked error
+	if standby == nil {
+		if err := lock(); err != nil {
+			return err
+		}
+	} else {
+		asked = ErrStandbyEnded
+		idle := a.Hold()
+		log.Print("lock: standing by")
+		go func() {
+			told := awaitStandbyLock(standby)
+			a.Invoke(func() {
+				defer idle()
+				if !told {
+					return
+				}
+				if release, asked = holdSession(xdg.OS); asked != nil {
+					release = func() {}
+					return
+				}
+				if !slices.Equal(preparedFor, outputsize.Devices(sess.Outputs())) {
+					if err := s.d.Prepared.Discard(); err != nil {
+						log.Printf("lock: freeing the background made for other outputs: %v", err)
+					}
+					s.d.Prepared = nil
+				}
+				asked = lock()
+			})
+		}()
 	}
 	if err := a.Run(); err != nil && !errors.Is(err, app.ErrClosed) {
 		return fmt.Errorf("lock: %w", err)
+	}
+	if asked != nil {
+		return asked
 	}
 	if !s.unlocked {
 		return ErrRefused
 	}
 	return nil
+}
+
+// awaitStandbyLock reads standby until the line that asks for the lock,
+// and reports whether it came before standby ended.
+func awaitStandbyLock(standby io.Reader) bool {
+	sc := bufio.NewScanner(standby)
+	for sc.Scan() {
+		if sc.Text() == lockclient.StandbyLockLine {
+			return true
+		}
+	}
+	return false
 }
 
 // sessionAccount is the account the lock asks for. A lock must lock even

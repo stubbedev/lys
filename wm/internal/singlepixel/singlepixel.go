@@ -61,8 +61,34 @@ func (b *Buffer) Unlock() error {
 	return nil
 }
 
+func (b *Buffer) Held() bool {
+	return true
+}
+
 func (b *Buffer) Release() error {
 	return b.resource.SendRelease()
+}
+
+func (b *Buffer) emitAs(st *server.Stream, id wire.ObjectID) error {
+	manager, err := st.Global(sspb.WpSinglePixelBufferManagerV1Interface)
+	if err != nil {
+		return err
+	}
+	e, err := st.Request(manager, sspb.WpSinglePixelBufferManagerV1Interface, "create_u32_rgba_buffer")
+	if err != nil {
+		return err
+	}
+	e.Object(id)
+	e.Uint(uint32(b.pixel[2]) * 0x01010101)
+	e.Uint(uint32(b.pixel[1]) * 0x01010101)
+	e.Uint(uint32(b.pixel[0]) * 0x01010101)
+	e.Uint(uint32(b.pixel[3]) * 0x01010101)
+	return e.End()
+}
+
+func (b *Buffer) Rebuild(st *server.Stream) (wire.ObjectID, error) {
+	id := st.Temp()
+	return id, b.emitAs(st, id)
 }
 
 func emit(c *server.Client, st *server.Stream) error {
@@ -75,20 +101,7 @@ func emit(c *server.Client, st *server.Stream) error {
 		if !ok {
 			continue
 		}
-		manager, err := st.Global(sspb.WpSinglePixelBufferManagerV1Interface)
-		if err != nil {
-			return err
-		}
-		e, err := st.Request(manager, sspb.WpSinglePixelBufferManagerV1Interface, "create_u32_rgba_buffer")
-		if err != nil {
-			return err
-		}
-		e.Object(res.Base().ID())
-		e.Uint(uint32(b.pixel[2]) * 0x01010101)
-		e.Uint(uint32(b.pixel[1]) * 0x01010101)
-		e.Uint(uint32(b.pixel[0]) * 0x01010101)
-		e.Uint(uint32(b.pixel[3]) * 0x01010101)
-		if err := e.End(); err != nil {
+		if err := b.emitAs(st, res.Base().ID()); err != nil {
 			return err
 		}
 		st.Emitted(res)

@@ -290,6 +290,57 @@ func (c *xconn) own() error {
 	return nil
 }
 
+func (c *xconn) adoptWindows() error {
+	x := c.x
+	xproto.GrabServer(x)
+	defer xproto.UngrabServer(x)
+	tree, err := xproto.QueryTree(x, c.root).Reply()
+	if err != nil {
+		return fmt.Errorf("list the windows Xwayland has: %w", err)
+	}
+	var foreign []xproto.Window
+	for _, w := range tree.Children {
+		if c.ids.foreign(w) {
+			foreign = append(foreign, w)
+		}
+	}
+	attrs := make([]xproto.GetWindowAttributesCookie, len(foreign))
+	geoms := make([]xproto.GetGeometryCookie, len(foreign))
+	for i, w := range foreign {
+		attrs[i] = xproto.GetWindowAttributes(x, w)
+		geoms[i] = xproto.GetGeometry(x, xproto.Drawable(w))
+	}
+	for i, w := range foreign {
+		a, aerr := attrs[i].Reply()
+		g, gerr := geoms[i].Reply()
+		if err := errors.Join(aerr, gerr); err != nil {
+			return fmt.Errorf("read window %#x: %w", w, err)
+		}
+		xproto.ChangeWindowAttributes(x, w, xproto.CwEventMask, []uint32{xproto.EventMaskPropertyChange})
+		raw, ok := c.props(w)
+		if !ok {
+			return fmt.Errorf("read the properties of window %#x", w)
+		}
+		rect, override := rectOf(g.X, g.Y, g.Width, g.Height), a.OverrideRedirect
+		c.post(func(m *wm) error { return m.created(w, rect, override, raw) })
+		if a.MapState != xproto.MapStateUnmapped {
+			c.post(func(m *wm) error { return m.remapping(w) })
+			xproto.UnmapWindow(x, w)
+		}
+	}
+	for _, name := range []atom{atomClipboard, atomPrimary} {
+		r, err := xproto.GetSelectionOwner(x, c.atoms[name]).Reply()
+		if err != nil {
+			return fmt.Errorf("read the owner of %v: %w", name, err)
+		}
+		if c.ids.foreign(r.Owner) {
+			selection, owner := c.atoms[name], r.Owner
+			c.post(func(m *wm) error { return m.selectionOwned(selection, owner, xproto.TimeCurrentTime) })
+		}
+	}
+	return nil
+}
+
 func rectOf(x, y int16, w, h uint16) image.Rectangle {
 	return image.Rect(int(x), int(y), int(x)+int(w), int(y)+int(h))
 }

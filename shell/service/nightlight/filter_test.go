@@ -214,7 +214,7 @@ func TestAnEaseReachesTheDisplayOnEitherProtocol(t *testing.T) {
 			f, _ := openFilter(t)
 			for _, night := range []Setting{mustSetting(t, 3000, 80), mustSetting(t, 10000, 100)} {
 				for _, fraction := range []float64{1.0 / 900, 0.25, 0.5, 0.75, 1} {
-					s := night.eased(fraction)
+					s := night.Eased(fraction)
 					if err := f.Apply(s); err != nil {
 						t.Fatal(err)
 					}
@@ -234,7 +234,7 @@ func easedPair(t *testing.T, night Setting) (a, b Setting) {
 	t.Helper()
 	const steps = 4000
 	for i := 1; i < steps; i++ {
-		a, b = night.eased(float64(i)/steps), night.eased(float64(i+1)/steps)
+		a, b = night.Eased(float64(i)/steps), night.Eased(float64(i+1)/steps)
 		if a != b && encodeMatrix(a.Matrix()) == encodeMatrix(b.Matrix()) {
 			return a, b
 		}
@@ -425,7 +425,7 @@ func TestEaseCommitCounts(t *testing.T) {
 		distinct := 0
 		var last encodedMatrix
 		for i := 0; i <= steps; i++ {
-			e := encodeMatrix(night.eased(float64(i) / steps).Matrix())
+			e := encodeMatrix(night.Eased(float64(i) / steps).Matrix())
 			if i == 0 || e != last {
 				distinct++
 			}

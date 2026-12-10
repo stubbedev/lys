@@ -99,13 +99,13 @@ func (c *Compositor) owedOnPlane() string {
 	return slices.Min(owed)
 }
 
-func (c *Compositor) HandoverState(t *handover.FDs, skip func(*server.Client) bool) (*HandoverState, error) {
+func (c *Compositor) HandoverState(t *handover.FDs, skip func(*server.Client) bool) (*HandoverState, map[*server.Client]int, error) {
 	if err := c.refuseVirtualHandover(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	st, kept, err := c.display.Snapshot(t, skip)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	layout := c.wm
 	out := &HandoverState{Display: st, Seat: c.seat.HandoverState(), NextWindow: c.nextWindow, Cursor: c.cursor.pixel()}
@@ -118,20 +118,20 @@ func (c *Compositor) HandoverState(t *handover.FDs, skip func(*server.Client) bo
 		x, ok := w.top.(xdgToplevel)
 		if !ok {
 			if layout, err = layout.UnmapWindow(w.id); err != nil {
-				return nil, fmt.Errorf("compositor: leave out the X11 window %d: %w", w.id, err)
+				return nil, nil, fmt.Errorf("compositor: leave out the X11 window %d: %w", w.id, err)
 			}
 			continue
 		}
 		i, ok := kept[x.Surface().Client()]
 		if !ok {
-			return nil, fmt.Errorf("compositor: window %d belongs to a client that is not kept", w.id)
+			return nil, nil, fmt.Errorf("compositor: window %d belongs to a client that is not kept", w.id)
 		}
 		out.Windows = append(out.Windows, windowPlan{Client: i, Toplevel: x.ID(), ID: w.id, Urgent: w.urgent, Floated: w.floated})
 	}
 	if out.WM, err = layout.Save(); err != nil {
-		return nil, fmt.Errorf("compositor: save the layout: %w", err)
+		return nil, nil, fmt.Errorf("compositor: save the layout: %w", err)
 	}
-	return out, nil
+	return out, kept, nil
 }
 
 func (c *Compositor) AdoptHandover(st *HandoverState, t *handover.FDs) (func() error, error) {

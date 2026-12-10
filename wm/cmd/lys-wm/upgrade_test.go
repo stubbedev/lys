@@ -65,6 +65,17 @@ func startProcess(t *testing.T, binary, config string, extra ...string) *running
 
 func startBare(t *testing.T, binary, config string, extra ...string) *running {
 	t.Helper()
+	return launch(t, binary, noXwayland+config, extra...)
+}
+
+func startWithXwayland(t *testing.T, binary, config string) *running {
+	t.Helper()
+	testenv.Require(t, xwayland.Path(os.Getenv))
+	return launch(t, binary, config, "--holder")
+}
+
+func launch(t *testing.T, binary, config string, extra ...string) *running {
+	t.Helper()
 	testenv.XKBCompiler(t)
 	dir := testenv.SocketDir(t)
 	runtime := filepath.Join(dir, "runtime")
@@ -72,7 +83,7 @@ func startBare(t *testing.T, binary, config string, extra ...string) *running {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "config.yaml")
-	if err := os.WriteFile(path, []byte(noXwayland+config), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	logs, err := os.Create(filepath.Join(t.TempDir(), "log"))
@@ -1211,46 +1222,26 @@ func TestAFailedUpgradeShowsOnScreenOnlyWhenAskedUntilTheSessionRunsTheBinary(t 
 	waittest.Until(t, shows(top, false), "the notice to go once the session runs the binary asked for")
 }
 
-func TestAnXwaylandWithoutClientsIsDroppedAndOneWithClientsRefusesNamingEachWindowedOrNot(t *testing.T) {
-	process := func(pid int32) string { return fmt.Sprintf("pipewire (pid %d, /bin/pipewire)", pid) }
-	if why := x11Refusal(nil, nil, process); why != "" {
-		t.Fatalf("no X11 client: refusal %q, want none", why)
+func TestAnXwaylandRefusesTheUpgradeNamingEachClientWithAWindow(t *testing.T) {
+	if why := x11Refusal(nil, nil); why != "" {
+		t.Fatalf("no X11 client with a window: refusal %q, want none", why)
 	}
 	starting := errors.New("xwayland: Xwayland on :0 (pid 9) is starting, so the X11 clients it serves are not known yet")
-	if why := x11Refusal(nil, starting, process); !strings.HasPrefix(why, starting.Error()) || !strings.Contains(why, "--drop-x11") {
+	if why := x11Refusal(nil, starting); !strings.HasPrefix(why, starting.Error()) || !strings.Contains(why, "--drop-x11") {
 		t.Fatalf("a starting Xwayland: refusal %q, want one that says why and offers --drop-x11", why)
 	}
-	bell := []xwayland.Client{{Pid: 1234}}
-	if why := x11Refusal(bell, nil, process); !strings.HasPrefix(why, "the X11 client pipewire (pid 1234, /bin/pipewire) without a window is connected and cannot be kept; quit it") || !strings.Contains(why, "--drop-x11") {
-		t.Fatalf("a windowless client: refusal %q, want it named by its process", why)
+	one := []xwayland.Client{{Pid: 42, Window: true, Class: xwayland.Class{Instance: "xterm", Class: "XTerm"}}}
+	if why := x11Refusal(one, nil); !strings.HasPrefix(why, "the X11 client XTerm (pid 42) with a window is connected and cannot be kept; quit it") || !strings.Contains(why, "--drop-x11") {
+		t.Fatalf("one client with a window: refusal %q, want it named", why)
 	}
 	all := []xwayland.Client{
 		{Pid: 42, Window: true, Class: xwayland.Class{Instance: "xterm", Class: "XTerm"}},
 		{Window: true, Title: "editor"},
 		{Pid: 7, Window: true},
-		{},
-		{Pid: 1234},
+		{Window: true},
 	}
-	want := `the X11 clients XTerm (pid 42) with a window, "editor" with a window, of pid 7 with an unnamed window, of unknown pid without a window, pipewire (pid 1234, /bin/pipewire) without a window are connected and cannot be kept; quit them and repeat, or repeat with --drop-x11`
-	if why := x11Refusal(all, nil, process); !strings.HasPrefix(why, want) {
+	want := `the X11 clients XTerm (pid 42) with a window, "editor" with a window, of pid 7 with an unnamed window, of unknown pid with an unnamed window are connected and cannot be kept; quit them and repeat, or repeat with --drop-x11`
+	if why := x11Refusal(all, nil); !strings.HasPrefix(why, want) {
 		t.Fatalf("every kind of client: refusal %q, want %q", why, want)
-	}
-}
-
-func TestAWindowlessClientIsNamedByItsProcess(t *testing.T) {
-	self := int32(os.Getpid())
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	comm, err := os.ReadFile("/proc/self/comm")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := processName(self), fmt.Sprintf("%s (pid %d, %s)", strings.TrimSpace(string(comm)), self, exe); got != want {
-		t.Fatalf("this process is named %q, want %q", got, want)
-	}
-	if got := processName(-1); !strings.HasPrefix(got, "of pid -1 (open /proc/-1/comm: ") {
-		t.Fatalf("a process that does not exist is named %q, want its pid and why it is not known", got)
 	}
 }

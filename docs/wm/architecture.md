@@ -534,22 +534,52 @@ renderer is pixel-compared against the software renderer by
   is mounted, as lys-splash turns its frame, so the splash, the greeter and the
   desktop draw at one size. An output rule's `transform` overrides it.
 - **Inheriting a splash**: an output keeps the CRTC and primary plane already
-  lit in its chosen mode. Nothing commits to it until a client surface has
-  content on it, or `Config.InheritTimeout` (30 s) passes; that first frame
-  swaps only the framebuffer, without `ALLOW_MODESET`. The inherited
+  lit in its chosen mode. Nothing commits to it until the desktop is
+  assembled: client surfaces cover the output and no frame has been asked for
+  on it for `Config.InheritSettle` (150 ms), so a shell still mapping its bar,
+  decoding its wallpaper or starting its modules does all of that under the
+  inherited frame, and the fade is between two still pictures. Content that
+  never covers the output, or never settles, holds it no longer than
+  `Config.InheritGrace` (1 s) after the first of it drew, and an output no
+  client draws on gives way after `Config.InheritTimeout` (30 s). That first
+  frame swaps only the framebuffer, without `ALLOW_MODESET`. The inherited
   framebuffer (the splash's, or the greeter's lys-wm's at a login) is read
   with `GETFB2`, exported as a dmabuf, imported by the renderer or, when it
   cannot import it (a dumb buffer on a display-only card such as vkms),
   copied through a mapping when it is linear 32-bit RGB, and drawn over the
   first frames at an opacity falling from 1 to 0 on the `fade_in` animation,
-  so the first frame on screen is the inherited one and the desktop fades in
-  from it. The framebuffer holds the panel's pixels, so it is drawn under the
-  inverse of the output's transform and lands on the panel unturned. With
-  `fade_in` off (the greeter's kiosk turns animations off) the first frame
-  replaces it in one cut; a frame that cannot be read is reported and cut.
-  Windows and layer surfaces that map while the inherited frame holds or
-  fades skip their own entrance, so the fade is a blend of the two frames
-  alone, and the pointer stays hidden until the first pointer event.
+  which starts on the first frame that reaches the screen, so that frame is
+  the inherited one and the desktop fades in from it. The framebuffer holds
+  the panel's pixels, so it is drawn under the inverse of the output's
+  transform and lands on the panel unturned. An output that does not show the
+  greeter's framebuffer (it was lit in another mode), or whose framebuffer
+  cannot be read, takes the picture the greeter recorded for it instead
+  ([From the greeter to the session](/login/reference/architecture#from-the-greeter-to-the-session)):
+  it draws that picture over its frames while it waits, and fades from it the
+  same way. With `fade_in` off (the greeter's kiosk turns animations off)
+  nothing waits for the desktop to settle and the first frame that covers the
+  output replaces it in one cut; a frame that cannot be read is reported and
+  cut. Windows and layer surfaces that map while the taken-over frame
+  holds or fades skip their own entrance, so the fade is a blend of the two
+  frames alone, and the pointer stays hidden until the first pointer event.
+- **A colour transform across a hand-over**: a compositor that is leaving
+  (`Compositor.Leave`, before its clients are closed) no longer returns an
+  output to the identity when the client that set its matrix goes, so the
+  night light the greeter showed is still on the CRTC when the session's
+  lys-wm takes its frame over. That lys-wm commits no colour property until a
+  client sets one, so the tint holds through the inherited frame and the fade,
+  and the session's own night light replaces it with the matrix it wants, the
+  identity included. An output nobody has set a matrix on
+  `Config.InheritColorGrace` (5 s) after its inherited frame gave way is
+  cleared, so a session without a night light does not keep the greeter's.
+- **The lock's two edges**: a session lock keeps the desktop on screen, with
+  input already taken, until every lit output has a lock surface with a
+  buffer or `Config.LockGrace` (1 s) has passed, then dissolves the lock in
+  over the live desktop on `fade_in`; `locked` is sent when it is opaque. An
+  unlock dissolves a snapshot of the lock out over the desktop on `fade_out`.
+  Both start on the frame that first draws them, or at the request when no
+  frame comes within 100 ms (an output asleep). With the animation off, or
+  with no output lit, the lock covers at once.
 
 ### Cursor
 
@@ -813,9 +843,10 @@ commit to it fails with `EBUSY` (#436).
   Xwayland. X-Resource has no events, so lys-wm polls only while Xwayland
   runs. A client's windows are those whose ids carry its resource-id base,
   which names it by `WM_CLASS` where the upgrade refuses.
-- The window manager is an X client (`jezek/xgb`) on the `-wm` socket. X
-  requests block while Xwayland makes Wayland roundtrips to lys-wm, so it runs
-  on its own goroutine and reaches state only through the loop.
+- The window manager is an X client (`jezek/xgb`) on the `-wm` socket, or, on
+  an Xwayland taken over in an upgrade, on its display socket. X requests
+  block while Xwayland makes Wayland roundtrips to lys-wm, so it runs on its
+  own goroutine and reaches state only through the loop.
 - `xwayland_shell_v1` is visible only to Xwayland and maps each window's
   `WL_SURFACE_SERIAL` to its `wl_surface`.
 
@@ -937,7 +968,14 @@ none of this runs. [Upgrade](./guide/upgrade) is the user guide.
   `server/journal.go` keeps them by `server/policy.go`;
   `server/testdata/handover-policy.txt` classifies every request of every
   protocol and a test fails on an unclassified one. Surfaces and buffers are
-  written from their state (`surface/handover.go`).
+  written from their state (`surface/handover.go`). A surface may show a
+  buffer its client destroyed, as Xwayland's cursor does after every change.
+  While the compositor still holds the buffer its memory is the buffer's, and
+  the handover makes it again under a temporary id from the same pool or
+  planes; once released, the memory may hold anything, so the compositor
+  reads the surface's texture back into a memfd and makes an shm buffer of
+  that. Either is attached and its temporary id dropped after the replay,
+  which leaves the buffer destroyed again.
 - **Server ids stay in sequence**: libwayland takes a server-allocated id
   only as the next one it has not seen, or one its client freed. The
   objects the replay needs only for itself take ids counted down from the top
@@ -958,12 +996,28 @@ none of this runs. [Upgrade](./guide/upgrade) is the user guide.
 - What cannot be rebuilt is retired with an event any compositor may send
   (popup dismissed, head closed, source cancelled, capture failed). What cannot
   be retired refuses the upgrade up front, naming client and reason: a session
-  lock, a sandbox listener, an exported window, a connected X11 client unless
-  `--drop-x11`. An Xwayland no client is connected to is stopped before the
-  session quiesces, the same way the idle check stops it, and only its
-  listening sockets move to the new process. When the session is written out
-  lys-wm checks again: an X client that connected meanwhile started a new
-  Xwayland, and the upgrade is refused rather than lose it.
+  lock, a sandbox listener, an exported window, an X11 client with a window or
+  a selection transfer between X11 and Wayland unless `--drop-x11`. An
+  Xwayland no client is connected to is stopped before the session quiesces,
+  the same way the idle check stops it, and only its listening sockets move to
+  the new process. When the session is written out lys-wm checks again: an X
+  client that connected meanwhile started a new Xwayland, and the upgrade is
+  refused rather than lose it.
+- **Xwayland moves when its clients hold no window**: the check that finds
+  them takes a server grab and keeps it, so no X client acts until the old
+  process exits; a failed upgrade releases it. Xwayland's Wayland client is
+  kept like any other, and its pid and a pidfd move with the listening
+  sockets. Xwayland is spawned without a parent-death signal, so it outlives
+  the old process and its spawner, and it still exits when its Wayland
+  connection closes. The new process signals and watches it through the
+  pidfd, leaves it alone if the takeover fails before the commit, and after
+  the commit connects to its display as the new window manager: Xwayland
+  hands that role to whichever client redirects the root. The claim waits
+  behind the old grab. A window an X client maps between the old window
+  manager leaving and the new one claiming lost its `WL_SURFACE_SERIAL`, which
+  Xwayland sends only to a window manager, so the new one lists the root's
+  windows under its own grab, adopts each, and unmaps and maps again those
+  already mapped, which makes Xwayland send a new serial.
 - **Following the system**: the display manager session starts with
   `--holder`, and the NixOS and home-manager modules add
   `lys-wm-upgrade.service` to `lys-wm-session.target`. It runs

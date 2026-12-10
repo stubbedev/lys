@@ -39,6 +39,7 @@ const displaySession logind.SessionID = "1"
 
 type lockProcess struct {
 	cmd    *exec.Cmd
+	stdin  io.WriteCloser
 	stdout *bufio.Reader
 	stderr syncBuffer
 }
@@ -73,6 +74,9 @@ func startLock(t *testing.T, args ...string) *lockProcess {
 		t.Fatal(err)
 	}
 	p.stdout = bufio.NewReader(out)
+	if p.stdin, err = cmd.StdinPipe(); err != nil {
+		t.Fatal(err)
+	}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -158,24 +162,86 @@ func TestLockReportsTheLockHoldsTheSessionAndExitsOnUnlock(t *testing.T) {
 		t.Fatal("the first lock exited while the session stayed locked")
 	}
 
-	stop := make(chan struct{})
+	defer unlockUntil(t, fake)()
+	if code := first.exit(t); code != 0 {
+		t.Errorf("after logind's Unlock = exit %d, want 0", code)
+	}
+}
+
+// unlockUntil sends logind's Unlock again and again until the returned
+// stop, since a signal sent before the lock follows logind is lost.
+func unlockUntil(t *testing.T, fake *logindtest.Logind) (stop func()) {
+	t.Helper()
+	ask := make(chan struct{})
 	stopped := make(chan struct{})
-	defer func() {
-		close(stop)
-		<-stopped
-	}()
 	go func() {
 		defer close(stopped)
 		for {
 			fake.Unlock(t, displaySession)
 			select {
-			case <-stop:
+			case <-ask:
 				return
 			case <-time.After(200 * time.Millisecond):
 			}
 		}
 	}()
-	if code := first.exit(t); code != 0 {
+	return func() {
+		close(ask)
+		<-stopped
+	}
+}
+
+// A standby makes the lock and waits: it locks nothing, and logind's
+// Unlock does not end it, until the line that asks for the lock comes on
+// its stdin. From then on it is the lock: it reports the lock and exits 0
+// on the unlock, with its stdin closed behind it.
+func TestAStandbyLocksOnlyWhenItIsToldTo(t *testing.T) {
+	swaytest.Start(t)
+	fake := logindtest.StartUnit(t, logindtest.Config{Display: displaySession})
+	p := startLock(t, lockclient.StandbyFlag)
+	waittest.UntilSlow(t, func() bool { return strings.Contains(p.stderr.String(), "lock: standing by") }, "the standby to be ready")
+	stop := unlockUntil(t, fake)
+	time.Sleep(time.Second)
+	stop()
+	if p.cmd.ProcessState != nil || strings.Contains(p.stderr.String(), "session locked") {
+		t.Fatalf("a standby that was told nothing locked, or ended on logind's Unlock:\n%s", p.stderr.String())
+	}
+	other := startLock(t)
+	other.lockedLine(t)
+	stop = unlockUntil(t, fake)
+	if code := other.exit(t); code != 0 {
+		t.Fatalf("a lock beside a standby = exit %d, want 0: a standby holds no session", code)
+	}
+	stop()
+	if _, err := io.WriteString(p.stdin, lockclient.StandbyLockLine+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	p.lockedLine(t)
+	if err := p.stdin.Close(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	if p.cmd.ProcessState != nil {
+		t.Fatal("the lock ended when the shell that asked for it closed its stdin")
+	}
+	defer unlockUntil(t, fake)()
+	if code := p.exit(t); code != 0 {
 		t.Errorf("after logind's Unlock = exit %d, want 0", code)
+	}
+}
+
+// A standby whose stdin ends before it was told to lock ends unlocked,
+// with exit 0 and no locked line.
+func TestAStandbyNobodyAsksToLockEndsUnlocked(t *testing.T) {
+	swaytest.Start(t)
+	logindtest.StartUnit(t, logindtest.Config{Display: displaySession})
+	p := startLock(t, lockclient.StandbyFlag)
+	waittest.UntilSlow(t, func() bool { return strings.Contains(p.stderr.String(), "lock: standing by") }, "the standby to be ready")
+	if err := p.stdin.Close(); err != nil {
+		t.Fatal(err)
+	}
+	line, _ := p.stdout.ReadString('\n')
+	if code := p.exit(t); code != 0 || line != "" {
+		t.Errorf("exit = %d with %q on stdout, want 0 and nothing", code, line)
 	}
 }

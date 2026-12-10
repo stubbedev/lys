@@ -54,6 +54,10 @@ func (b *Backing) Unlock() error {
 	return b.settle()
 }
 
+func (b *Backing) Held() bool {
+	return b.locks > 0
+}
+
 func (b *Backing) orphan() error {
 	b.orphaned = true
 	return b.settle()

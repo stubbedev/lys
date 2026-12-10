@@ -178,10 +178,16 @@ try:
     machine.sleep(25)
     assert machine.succeed("pgrep -u alice -x Xwayland").strip() == xwayland, "Xwayland stopped while a client without a window was connected"
     machine.succeed(f"kill -0 {bell}")
-    status, output = machine.execute(wmctl("upgrade /tmp/lys-wm-third") + " 2>&1")
-    print(output)
-    assert status == 4 and f"refused, nothing changed: the X11 client xprop (pid {bell}, " in output and "/bin/xprop) without a window is connected and cannot be kept" in output, output
+    wayland_only = windows()
+    print(machine.succeed(wmctl("upgrade /tmp/lys-wm-third") + " 2>&1"))
+    machine.succeed("pgrep -x lys-wm-third")
+    check_kept(wayland_only, "the upgrade that kept Xwayland for a client without a window")
+    assert machine.succeed("pgrep -u alice -x Xwayland").strip() == xwayland, "Xwayland did not move with the session"
     machine.succeed(f"kill -0 {bell}")
+    machine.succeed(as_alice(f"lys-wmctl dispatch exec {params['xterm']}"))
+    machine.wait_until_succeeds(wmctl("windows") + " | jq -e 'map(select(.app_id | test(\"XTerm|xterm\"))) | length == 1'", timeout=90)
+    machine.succeed("pkill -u alice xterm")
+    machine.wait_until_succeeds(wmctl("windows") + " | jq -e 'map(select(.app_id | test(\"XTerm|xterm\"))) | length == 0'", timeout=30)
     machine.succeed(f"kill {bell}")
     machine.wait_until_fails("pgrep -u alice -x Xwayland", timeout=45)
 
@@ -190,8 +196,8 @@ try:
     machine.wait_until_fails("pgrep -u alice -x xprop", timeout=30)
     machine.succeed("pgrep -u alice -x Xwayland")
     wayland_only = windows()
-    print(machine.succeed(wmctl("upgrade /tmp/lys-wm-third") + " 2>&1"))
-    machine.succeed("pgrep -x lys-wm-third")
+    print(machine.succeed(wmctl("upgrade /tmp/lys-wm-next") + " 2>&1"))
+    machine.succeed("pgrep -x lys-wm-next")
     machine.fail("pgrep -u alice -x Xwayland")
     check_kept(wayland_only, "the upgrade that dropped an Xwayland no client was connected to")
 

@@ -24,12 +24,11 @@ const (
 )
 
 type request struct {
-	ID          uint64         `json:"id"`
-	Path        string         `json:"path"`
-	Args        []string       `json:"args"`
-	Env         []string       `json:"env"`
-	Setsid      bool           `json:"setsid,omitempty"`
-	DeathSignal syscall.Signal `json:"death_signal,omitempty"`
+	ID     uint64   `json:"id"`
+	Path   string   `json:"path"`
+	Args   []string `json:"args"`
+	Env    []string `json:"env"`
+	Setsid bool     `json:"setsid,omitempty"`
 }
 
 type event struct {

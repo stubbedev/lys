@@ -5,7 +5,7 @@
 //	                [--env KEY=VAL]... [--system-account NAME]...
 //	                [--hand-over] [-- <session argv...>]
 //	lys-login kiosk [--compositor PATH] [-- <greet args...>]
-//	lys-login lock
+//	lys-login lock [--standby]
 //	lys-login daemon --vt N --service NAME --greeter-user NAME
 //	                 --compositor PATH [--runtime-dir DIR] [--splash PATH]
 //	                 [-- <greet args...>]
@@ -49,6 +49,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -74,7 +75,7 @@ import (
 	"github.com/stubbedev/lys/login/internal/lock"
 )
 
-const usage = "usage: lys-login greet [options] [-- <session argv...>] | lys-login kiosk [--compositor PATH] [-- <greet args...>] | lys-login lock | lys-login daemon [options] [-- <greet args...>] | lys-login apply-config [--config PATH] [--runtime PATH] <STAGED.yaml> | lys-login migrate-greeter [--config PATH] [--runtime PATH] | lys-login record-cursor | lys-login check-pam SERVICE | lys-login switch-user | lys-login upgrade [-- <daemon args...>]"
+const usage = "usage: lys-login greet [options] [-- <session argv...>] | lys-login kiosk [--compositor PATH] [-- <greet args...>] | lys-login lock [--standby] | lys-login daemon [options] [-- <greet args...>] | lys-login apply-config [--config PATH] [--runtime PATH] <STAGED.yaml> | lys-login migrate-greeter [--config PATH] [--runtime PATH] | lys-login record-cursor | lys-login check-pam SERVICE | lys-login switch-user | lys-login upgrade [-- <daemon args...>]"
 
 // vaultUnlockMode is the mode the lock screen runs lys-login in to
 // unlock the vault with the session.
@@ -206,7 +207,11 @@ func kioskMode(args []string) int {
 }
 
 func lockSession(args []string) int {
-	if len(args) != 0 {
+	var standby io.Reader
+	switch {
+	case len(args) == 1 && args[0] == lockclient.StandbyFlag:
+		standby = os.Stdin
+	case len(args) != 0:
 		fmt.Fprintf(os.Stderr, "lys-login lock: unexpected argument %q\n", args[0])
 		return 2
 	}
@@ -226,8 +231,8 @@ func lockSession(args []string) int {
 	} else {
 		vaultHelper = []string{exe, vaultUnlockMode}
 	}
-	switch err := lock.Run(cfg, os.Stdout, vaultHelper); {
-	case err == nil:
+	switch err := lock.Run(cfg, os.Stdout, standby, vaultHelper); {
+	case err == nil, errors.Is(err, lock.ErrStandbyEnded):
 		return 0
 	case errors.Is(err, lock.ErrHeld):
 		log.Print(err)

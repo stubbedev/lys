@@ -113,18 +113,35 @@ Before it makes way the greeter records the screen it leaves in
 `desktop/splashframe` package the splash uses: its whole screen per output as a
 PNG beside the record, and when it wrote it. Only the greeter's own frame is
 unlike the splash's - a splash frame is a colour and a logo a reader can draw
-again, a greeter's is its screen, so it carries the picture. The session's
-compositor reads it once and removes it, and draws it as the base of its first
-frames while the desktop dissolves in over it, so the two compositors dissolve
-into each other without sharing one. A record is this login's when it was
-written no more than 30 s before the session started: the greeter writes before
-it gives up the seat, so every real frame precedes the compositor it is for. A
-missing, stale, wrong-sized or unreadable record, or animations off, gives the
-desktop on the first frame with one log line at most - the hand-over never
-delays a login.
+again, a greeter's is its screen, so it carries the picture. The record is the
+fallback for an output that lost the greeter's framebuffer: the session's
+compositor reads it only when such an output comes up, or when the inherited
+framebuffer cannot be read, and holds and dissolves from the picture as it
+would have from the framebuffer. An output that still shows the greeter's own
+framebuffer never reads it. A record is this login's when it was written no
+more than 30 s before the session started: the greeter writes before it gives
+up the seat, so every real frame precedes the compositor it is for. A missing,
+stale, wrong-sized or unreadable record gives the desktop on the first frame
+with one log line at most, and with animations off no record is read - the
+hand-over never delays a login.
 
 The frame's directory is the greeter user's, 0755: the greeter runs
-unprivileged and the session's own user reads what it leaves.
+unprivileged and the session's own user reads what it leaves. The session
+cannot remove it and does not try; the next login replaces it, and the 30 s
+rule is what keeps a later session from taking it for its own.
+
+The greeter shows the night light its config schedules
+(`modules.nightlight` with `auto-schedule`, the keys lys-shell reads): it
+follows the same schedule with the same strength, through the same compositor
+protocol, and has no toggle, so a config without a schedule tints nothing. The
+tint comes in over the greeter's own fade, since the splash under it is not
+tinted. When the greeter makes way its compositor leaves the tint on the
+outputs, the session's compositor keeps it through the frame it takes over,
+and the session's night light then sets what it wants
+([A colour transform across a hand-over](/wm/architecture#drm-backend)); with
+the same config on both sides nothing changes colour at a login. The lock
+screen is a surface of the session, under the session's night light like
+everything else on its outputs.
 
 The daemon binds the console again once any plane on a held card shows another
 framebuffer than the greeter left, which only a DRM master can commit; when the

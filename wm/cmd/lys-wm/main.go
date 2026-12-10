@@ -658,7 +658,9 @@ func run(args []string) (err error) {
 	cfg.Hooks.Spawner = spawner
 	cfg.Hooks.Notify = notify
 	if incoming == nil {
-		cfg.Splash = takeGreeterFrame(splashframe.GreeterFramePath, started, cfg.Report)
+		cfg.Splash = func() *splashframe.GreeterFrame {
+			return greeterFrame(splashframe.GreeterFramePath, started, cfg.Report)
+		}
 	}
 	for _, kv := range first.env {
 		if err := os.Setenv(kv[0], kv[1]); err != nil {
@@ -721,6 +723,7 @@ func run(args []string) (err error) {
 		if s.comp == nil {
 			return display.Close()
 		}
+		s.comp.Leave()
 		return errors.Join(display.Close(), s.comp.Close())
 	})
 	if b.native != nil {
@@ -848,7 +851,7 @@ func run(args []string) (err error) {
 			}
 		}
 	} else {
-		a := &adopted{a: incoming, loop: l, comp: s.comp, srv: srv, holder: hold, binary: os.Args[0], committed: &committed, stop: func(cause error) {
+		a := &adopted{a: incoming, loop: l, comp: s.comp, xw: xw, srv: srv, holder: hold, binary: os.Args[0], committed: &committed, stop: func(cause error) {
 			fmt.Fprintln(os.Stderr, "lys-wm:", cause)
 			os.Exit(1)
 		}}

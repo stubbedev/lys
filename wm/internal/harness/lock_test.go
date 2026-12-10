@@ -5,7 +5,9 @@ import (
 	"image"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/binds"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -246,4 +248,143 @@ func TestTouchesFollowAFingerOnTheLockScreen(t *testing.T) {
 	l.c.DispatchUntil("the finger's motion on the lock surface", func() bool {
 		return slices.Contains(l.in.Log, "touch_motion 1 80,50")
 	})
+}
+
+func lockDissolves(t *testing.T, in, out, grace time.Duration) *Harness {
+	t.Helper()
+	off, on := false, true
+	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{
+		anim.Global:  {Enabled: &off},
+		anim.FadeIn:  {Enabled: &on, Shape: anim.Linear, Duration: &in},
+		anim.FadeOut: {Enabled: &on, Shape: anim.Linear, Duration: &out},
+	})
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	return StartWith(t, func(cfg *compositor.Config) {
+		cfg.Animations = table
+		cfg.LockGrace = grace
+	}, small)
+}
+
+func desktopUnderALock(t *testing.T, h *Harness, settle time.Duration) [3]byte {
+	t.Helper()
+	c := testclient.Connect(t, h.Socket())
+	c.Window("desk", testclient.Fill(0, 0xff, 0)).AwaitMapped("the desktop's window to map")
+	h.Eventually("the desktop's window fading in", func(b *headless.Backend, _ *compositor.Compositor) bool {
+		return pixel(snapshot(b.Outputs()[0]), 20, 20)[1] != compositor.Background.G()
+	})
+	h.Advance(settle)
+	green := [3]byte{0, 0xff, 0}
+	h.Eventually("the desktop's window on screen", showing(20, 20, green))
+	return green
+}
+
+func (h *Harness) sampleOnNextFrame() [3]byte {
+	h.t.Helper()
+	before := framesOn(h, 0)
+	h.stepHeldTo(func(b *headless.Backend, _ *compositor.Compositor) bool { return b.Outputs()[0].Frames() > before })
+	return pixel(h.Snapshot(0), 20, 20)
+}
+
+func (h *Harness) sampleAt(at time.Duration) [3]byte {
+	h.t.Helper()
+	h.AdvanceTo(at)
+	h.frameNow()
+	return pixel(h.Snapshot(0), 20, 20)
+}
+
+func TestTheLockDissolvesInOnceItHasAPictureNotBefore(t *testing.T) {
+	t.Parallel()
+	d := 10 * time.Second
+	h := lockDissolves(t, d, d, time.Hour)
+	desk := desktopUnderALock(t, h, 2*d)
+	requested := h.Hold()
+	l := lockSession(t, h)
+	if err := l.c.Display.Roundtrip(); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.sampleAt(requested + d/2); got != desk {
+		t.Fatalf("half a fade after the lock was requested, with no lock surface yet, the screen shows %v, not the desktop %v it still covers nothing of", got, desk)
+	}
+	if slices.Contains(l.log, "locked") {
+		t.Fatal("the lock was confirmed while the desktop was still on screen")
+	}
+	l.cover(image.Pt(160, 100), 0, 0, 0xff)
+	if err := l.c.Display.Roundtrip(); err != nil {
+		t.Fatal(err)
+	}
+	red := [3]byte{0xff, 0, 0}
+	if got := h.sampleOnNextFrame(); !near(got, desk) {
+		t.Fatalf("the first frame with the lock's picture shows %v, not the desktop %v the dissolve starts from", got, desk)
+	}
+	began := h.Now()
+	for _, p := range []float64{0.25, 0.5, 0.75} {
+		got := h.sampleAt(began + time.Duration(p*float64(d)))
+		if !nearProgress(got, red, desk, p, frameSlack(small, d)) {
+			t.Fatalf("%v into the dissolve the screen shows %v, not the lock's %v at that opacity over the desktop's %v", p, got, red, desk)
+		}
+	}
+	if got := h.sampleAt(began + d + small.Interval()); got != red {
+		t.Fatalf("after the dissolve the screen shows %v, not the lock's %v", got, red)
+	}
+	l.seen("locked")
+}
+
+func TestALockWithNoPictureInTimeDissolvesItsColourIn(t *testing.T) {
+	t.Parallel()
+	d, grace := 10*time.Second, time.Minute
+	h := lockDissolves(t, d, d, grace)
+	desk := desktopUnderALock(t, h, 2*d)
+	requested := h.Hold()
+	l := lockSession(t, h)
+	if err := l.c.Display.Roundtrip(); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.sampleAt(requested + grace/2); got != desk {
+		t.Fatalf("within the grace a lock has for its picture the screen shows %v, not the desktop %v", got, desk)
+	}
+	h.AdvanceTo(requested + grace)
+	if got := h.sampleOnNextFrame(); !near(got, desk) {
+		t.Fatalf("the first frame after the grace shows %v, not the desktop %v the dissolve starts from", got, desk)
+	}
+	began := h.Now()
+	locked := [3]byte{compositor.LockedColour.R(), compositor.LockedColour.G(), compositor.LockedColour.B()}
+	if got := h.sampleAt(began + d/2); !nearProgress(got, locked, desk, 0.5, frameSlack(small, d)) {
+		t.Fatalf("halfway through the dissolve the screen shows %v, not the lock colour %v at half opacity over the desktop's %v", got, locked, desk)
+	}
+	if got := h.sampleAt(began + d + small.Interval()); got != locked {
+		t.Fatalf("after the dissolve the screen shows %v, not the lock colour %v", got, locked)
+	}
+	l.seen("locked")
+}
+
+func TestTheUnlockDissolvesTheLockOutOverTheDesktop(t *testing.T) {
+	t.Parallel()
+	d := time.Second
+	h := lockDissolves(t, d, d, time.Hour)
+	desk := desktopUnderALock(t, h, 2*d)
+	l := lockSession(t, h)
+	l.cover(image.Pt(160, 100), 0, 0, 0xff)
+	if err := l.c.Display.Roundtrip(); err != nil {
+		t.Fatal(err)
+	}
+	h.Advance(2 * d)
+	l.seen("locked")
+	red := [3]byte{0xff, 0, 0}
+	h.Eventually("the lock's picture alone", showing(20, 20, red))
+	h.Hold()
+	if err := errors.Join(l.lock.UnlockAndDestroy(), l.c.Display.Roundtrip()); err != nil {
+		t.Fatal(err)
+	}
+	began := h.Now()
+	if got := h.sampleOnNextFrame(); !nearProgress(got, desk, red, 0, 2*frameSlack(small, d)) {
+		t.Fatalf("the unlock's first frames show %v, not the lock's %v the dissolve starts from", got, red)
+	}
+	if got := h.sampleAt(began + d/2); !nearProgress(got, desk, red, 0.5, frameSlack(small, d)) {
+		t.Fatalf("halfway through the unlock the screen shows %v, not the desktop's %v at half opacity over the lock's %v", got, desk, red)
+	}
+	if got := h.sampleAt(began + d + small.Interval()); got != desk {
+		t.Fatalf("after the unlock the screen shows %v, not the desktop's %v", got, desk)
+	}
 }

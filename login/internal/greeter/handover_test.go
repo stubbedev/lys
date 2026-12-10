@@ -4,7 +4,6 @@ import (
 	"errors"
 	"image"
 	"image/color"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -206,24 +205,5 @@ func TestHandOverOutputsAreTheOnesWithANameAndAMode(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("output %d = %+v, want %+v", i, got[i], want[i])
 		}
-	}
-}
-
-func TestTheHandOverFrameIsGoneOnceTheSessionHasTakenIt(t *testing.T) {
-	r := handOverRig(t, nil, &rig{outputs: []image.Point{{1920, 1080}}, scale: 1})
-	r.s.handOver()
-	path := filepath.Join(r.frameDir, "greeter-frame.json")
-	if _, err := splashframe.TakeGreeterFrame(path, r.s.d.now()); err != nil {
-		t.Fatal(err)
-	}
-	left, err := filepath.Glob(filepath.Join(r.frameDir, "greeter-frame*"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(left) != 0 {
-		t.Errorf("%v is still there after the session took the frame", left)
-	}
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the record is still there: %v", err)
 	}
 }

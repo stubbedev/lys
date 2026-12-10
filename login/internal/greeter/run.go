@@ -51,6 +51,9 @@ func Run(init Init) error {
 		return fmt.Errorf("greeter: connect: %w", err)
 	}
 	defer sess.Close()
+	tinting, stopTint := context.WithCancel(context.Background())
+	defer stopTint()
+	go liveNightTint(init.Config.Nightlight, time.Duration(init.Config.Animations.DurationFor(config.AnimLock, false))*time.Millisecond).run(tinting)
 	backdrops, err := lockview.SystemBackdrops()
 	if err != nil {
 		log.Printf("greeter: every start makes the background anew: %v", err)

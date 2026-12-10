@@ -5,6 +5,11 @@
 // shell links no lock screen code; the lock outlives a shell restart in a
 // scope of its own, and a lock process that dies with the session still
 // locked is started again.
+//
+// A lock that had to start its process first showed nothing for as long as
+// that took, so the client keeps one waiting: `lys-login lock --standby`
+// has its connection, fonts, theme and background made and locks when told
+// to. Each lock uses one up and the next is started when it ends.
 package lockclient
 
 import (
@@ -41,6 +46,14 @@ const (
 	ExitRefused = 4
 )
 
+// The standby contract: `lys-login lock --standby` makes everything a lock
+// needs and waits on its stdin; StandbyLockLine there locks, and the end of
+// its stdin before that line ends it unlocked.
+const (
+	StandbyFlag     = "--standby"
+	StandbyLockLine = "lock"
+)
+
 // The respawn budget: a lock process that keeps dying is started again
 // at most maxRespawns times in respawnWindow, so a broken install cannot
 // spin.
@@ -68,9 +81,25 @@ type Client struct {
 	start func(cmd *exec.Cmd) (io.Reader, error)
 	now   func() time.Time
 
-	mu       sync.Mutex
-	running  bool
+	// stamp names the config in force, so that a standby made under an
+	// earlier one is not asked to lock; nil for a config that never changes.
+	stamp func() any
+
+	mu      sync.Mutex
+	running bool
+	// warm: Warm was asked for, so a standby is kept waiting from then on.
+	warm     bool
+	waiting  *standby
 	respawns []time.Time
+}
+
+// standby is a lock process that has made everything a lock needs and
+// waits to be told to lock.
+type standby struct {
+	in    io.WriteCloser
+	stamp any
+	// asked: the standby was told to lock, and is the lock process now.
+	asked bool
 }
 
 // New is a client for the lys-login on the PATH, which lys-login's own
@@ -97,8 +126,10 @@ func startScoped(cmd *exec.Cmd) (io.Reader, error) {
 	return out, nil
 }
 
-// Lock starts a lock process unless one this client started runs, or
-// locking is disabled in the config.
+// Lock locks through the standby that waits for it, or starts a lock
+// process when none waits or the config changed since it was made. It does
+// nothing while a lock process this client started runs, or when locking
+// is disabled in the config.
 func (c *Client) Lock() {
 	if !c.enabled() {
 		log.Printf("lock: disabled in config; ignoring lock request")
@@ -109,7 +140,78 @@ func (c *Client) Lock() {
 	if c.running {
 		return
 	}
+	if c.askStandbyLocked() {
+		return
+	}
 	c.spawnLocked()
+}
+
+// Warm starts a standby, so that the next Lock costs no start, unless one
+// waits, a lock process runs or locking is disabled in the config.
+func (c *Client) Warm() {
+	if !c.enabled() {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.warm = true
+	c.warmLocked()
+}
+
+func (c *Client) warmLocked() {
+	if !c.warm || c.running || c.waiting != nil {
+		return
+	}
+	cmd := exec.Command(c.program, "lock", StandbyFlag) //nolint:gosec // lys-login, resolved beside the shell
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		log.Printf("lock: no standby, so the next lock starts cold: %v", err)
+		return
+	}
+	out, err := c.start(cmd)
+	if err != nil {
+		log.Printf("lock: cannot start %s lock %s, so the next lock starts cold: %v", c.program, StandbyFlag, err)
+		return
+	}
+	sb := &standby{in: in}
+	if c.stamp != nil {
+		sb.stamp = c.stamp()
+	}
+	c.waiting = sb
+	go c.follow(cmd, out, sb)
+}
+
+// askStandbyLocked tells the waiting standby to lock and reports whether
+// it is the lock process now. One made under another config, or one that
+// cannot be told, is ended by closing its stdin.
+func (c *Client) askStandbyLocked() bool {
+	sb := c.waiting
+	if sb == nil {
+		return false
+	}
+	c.waiting = nil
+	if c.stamp != nil && c.stamp() != sb.stamp {
+		_ = sb.in.Close()
+		return false
+	}
+	if _, err := io.WriteString(sb.in, StandbyLockLine+"\n"); err != nil {
+		log.Printf("lock: the standby cannot be told to lock, starting a lock process instead: %v", err)
+		_ = sb.in.Close()
+		return false
+	}
+	sb.asked, c.running = true, true
+	return true
+}
+
+// cool ends the standby that waits, for a client that is stopping.
+func (c *Client) cool() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.warm = false
+	if sb := c.waiting; sb != nil {
+		c.waiting = nil
+		_ = sb.in.Close()
+	}
 }
 
 func (c *Client) spawnLocked() {
@@ -120,12 +222,13 @@ func (c *Client) spawnLocked() {
 		return
 	}
 	c.running = true
-	go c.follow(cmd, out)
+	go c.follow(cmd, out, nil)
 }
 
 // follow reads the lock process's stdout until it exits, then decides on
-// a respawn.
-func (c *Client) follow(cmd *exec.Cmd, out io.Reader) {
+// a respawn. sb is the standby the process started as, nil for one that
+// locked at once.
+func (c *Client) follow(cmd *exec.Cmd, out io.Reader, sb *standby) {
 	sc := bufio.NewScanner(out)
 	for sc.Scan() {
 		if sc.Text() == LockedLine && c.onLocked != nil {
@@ -133,6 +236,9 @@ func (c *Client) follow(cmd *exec.Cmd, out io.Reader) {
 		}
 	}
 	err := cmd.Wait()
+	if sb != nil && c.standbyEnded(sb, err) {
+		return
+	}
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
@@ -154,6 +260,7 @@ func (c *Client) follow(cmd *exec.Cmd, out io.Reader) {
 	c.running = false
 	if !locked {
 		c.unlocked()
+		c.warmLocked()
 		return
 	}
 	if !c.mayRespawn() {
@@ -165,11 +272,32 @@ func (c *Client) follow(cmd *exec.Cmd, out io.Reader) {
 	c.spawnLocked()
 }
 
+// standbyEnded handles the exit of a standby that was never told to lock
+// and reports whether sb was one. A standby this client did not end itself
+// is started again within the respawn budget.
+func (c *Client) standbyEnded(sb *standby, err error) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if sb.asked {
+		return false
+	}
+	if c.waiting != sb {
+		return true
+	}
+	c.waiting = nil
+	log.Printf("lock: the standby ended before a lock was asked for: %v", err)
+	if c.mayRespawn() {
+		c.warmLocked()
+	}
+	return true
+}
+
 func (c *Client) ended() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.running = false
 	c.unlocked()
+	c.warmLocked()
 }
 
 func (c *Client) unlocked() {
@@ -222,11 +350,17 @@ func Start(system *dbus.Conn, current func() *config.Config, onLocked, onUnlocke
 		return s.LockedHint(context.Background())
 	})
 	c.onUnlocked = onUnlocked
-	life, stop := context.WithCancel(context.Background())
+	c.stamp = func() any { return current() }
+	life, cancel := context.WithCancel(context.Background())
+	stop := func() {
+		cancel()
+		c.cool()
+	}
 	go func() {
 		if current().Login.Lock.LockOnStart && claimLockOnStart(xdg.OS) {
 			c.Lock()
 		}
+		c.Warm()
 		if system == nil {
 			log.Print("lock: logind unavailable: no system bus")
 			return

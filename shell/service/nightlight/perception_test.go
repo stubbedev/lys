@@ -122,7 +122,7 @@ func largestEaseStep(night Setting, shown shownColour, codes []int, sends int) (
 	for _, code := range codes {
 		prev := labOf(shown(identity, code))
 		for i := 1; i <= sends; i++ {
-			lab := labOf(shown(night.eased(float64(i)/float64(sends)), code))
+			lab := labOf(shown(night.Eased(float64(i)/float64(sends)), code))
 			if d := deltaE2000(prev, lab); d > worst {
 				worst, at = d, fmt.Sprintf("grey %d, send %d", code, i)
 			}

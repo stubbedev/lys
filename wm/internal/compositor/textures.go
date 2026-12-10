@@ -471,3 +471,30 @@ func (c *Compositor) destroyTexture(t render.Texture) error {
 func (c *Compositor) alphaOf(s *surface.Surface) float32 {
 	return c.alpha.Alpha(s) * c.hyprSurfaces.Opacity(s)
 }
+
+func (c *Compositor) ShownPixels(s *surface.Surface) (pix []byte, stride int, err error) {
+	t, ok := c.textures[s]
+	if !ok || t.texture() == nil {
+		return nil, 0, fmt.Errorf("compositor: wl_surface@%d shows no texture to read", s.Resource().Base().ID())
+	}
+	tex := t.texture()
+	size := tex.Size()
+	target, err := c.renderer.NewTarget(size)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer func() { err = errors.Join(err, target.Destroy()) }()
+	bounds := image.Rectangle{Max: size}
+	p, err := c.renderer.Begin(target, render.Region{bounds})
+	if err != nil {
+		return nil, 0, err
+	}
+	p.Clear(render.Color(0))
+	p.DrawTexture(tex, render.FRect{W: float64(size.X), H: float64(size.Y)}.Source(), bounds, render.Normal, 1, render.Mask{})
+	if err := p.End(); err != nil {
+		return nil, 0, err
+	}
+	stride = size.X * 4
+	pix = make([]byte, stride*size.Y)
+	return pix, stride, target.Read(pix, stride)
+}

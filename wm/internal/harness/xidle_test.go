@@ -63,34 +63,39 @@ func (h *Harness) xCheck() xIdleState {
 	return st
 }
 
-type xStopped struct {
-	clients []xwayland.Client
-	err     error
+type xPrepared struct {
+	blocking []xwayland.Client
+	err      error
+	kept     bool
 }
 
-func (h *Harness) xStopIdle() xStopped {
+func (h *Harness) xPrepare() xPrepared {
 	h.t.Helper()
-	answered := make(chan xStopped, 1)
+	answered := make(chan xPrepared, 1)
 	h.Do(func(*headless.Backend, *compositor.Compositor) error {
-		return h.xwayland.StopIdle(func(clients []xwayland.Client, err error) error {
-			answered <- xStopped{clients, err}
-			return nil
+		return h.xwayland.PrepareHandover(func(blocking []xwayland.Client, err error) error {
+			kept := err == nil && len(blocking) == 0 && h.xwayland.Pid() != 0
+			answered <- xPrepared{blocking, err, kept}
+			if !kept {
+				return nil
+			}
+			return h.xwayland.HandoverFailed()
 		})
 	})
-	return waittest.For(h.t, answered, "Xwayland stopped or the X clients that keep it named")
+	return waittest.For(h.t, answered, "Xwayland stopped, kept for the handover, or the X clients that refuse it named")
 }
 
-func (h *Harness) xClients(what string) []xwayland.Client {
+func (h *Harness) xHandover(what string) xPrepared {
 	h.t.Helper()
-	var got xStopped
+	var got xPrepared
 	waittest.Until(h.t, func() bool {
-		got = h.xStopIdle()
+		got = h.xPrepare()
 		return got.err == nil || !strings.Contains(got.err.Error(), "is starting")
 	}, what)
 	if got.err != nil {
 		h.t.Fatalf("%s: %v", what, got.err)
 	}
-	return got.clients
+	return got
 }
 
 func (c *xclient) hidden(class string, pid uint32) xproto.Window {
@@ -125,9 +130,8 @@ func TestAWindowlessXClientKeepsXwaylandUntilItLeavesThenXwaylandStopsAfterItsGr
 	t.Parallel()
 	h := startXwaylandIdle(t)
 	bell := xDial(t, h)
-	self := int32(os.Getpid())
-	if got, want := h.xClients("the windowless client named"), []xwayland.Client{{Pid: self}}; !slices.Equal(got, want) {
-		t.Fatalf("Xwayland serves %+v, want %+v", got, want)
+	if got := h.xHandover("Xwayland kept for its windowless client"); !got.kept || len(got.blocking) != 0 {
+		t.Fatalf("a handover with only a windowless client connected: %+v, want Xwayland kept and no client refusing it", got)
 	}
 	pid := h.xIdle().pid
 	for i := range xIdleChecks {
@@ -166,19 +170,22 @@ func TestAWindowlessXClientKeepsXwaylandUntilItLeavesThenXwaylandStopsAfterItsGr
 	again.destroy(win)
 }
 
-func TestStoppingAnIdleXwaylandNamesEveryClientThatKeepsItAndStopsItOnceNoneIsLeft(t *testing.T) {
+func TestAHandoverNamesOnlyTheXClientsWithAWindowKeepsXwaylandForWindowlessOnesAndStopsItOnceNoneIsLeft(t *testing.T) {
 	t.Parallel()
 	h := startXwaylandIdle(t)
 	hiding := xDial(t, h)
 	hiding.hidden("Hidden", 4242)
 	bell := xDial(t, h)
 	self := int32(os.Getpid())
-	want := []xwayland.Client{{Pid: self, Window: true, Class: xwayland.Class{Instance: "Hidden", Class: "Hidden"}}, {Pid: self}}
-	var got []xwayland.Client
+	want := []xwayland.Client{{Pid: self, Window: true, Class: xwayland.Class{Instance: "Hidden", Class: "Hidden"}}}
+	var got xPrepared
 	waittest.Until(t, func() bool {
-		got = h.xClients("the clients named")
-		return slices.Equal(got, want)
-	}, "the client with an unmapped window and the windowless one named")
+		got = h.xHandover("the clients named")
+		return slices.Equal(got.blocking, want)
+	}, "the client with an unmapped window named, and the windowless one not")
+	if got.kept {
+		t.Fatalf("a handover with a windowed X client kept Xwayland: %+v", got)
+	}
 	pid := h.xIdle().pid
 	if st := h.xIdle(); st.pid != pid || pid == 0 {
 		t.Fatalf("Xwayland pid %d after naming its clients, want %d still running", st.pid, pid)
@@ -186,22 +193,29 @@ func TestStoppingAnIdleXwaylandNamesEveryClientThatKeepsItAndStopsItOnceNoneIsLe
 
 	hiding.x.Close()
 	waittest.Until(t, func() bool {
-		got = h.xClients("the clients left named")
-		return slices.Equal(got, want[1:])
-	}, "only the windowless client named once the other left")
+		got = h.xHandover("the windowless client left")
+		return got.kept
+	}, "Xwayland kept for the handover once only the windowless client was left")
+	if len(got.blocking) != 0 {
+		t.Fatalf("a windowless client refuses the handover: %+v", got)
+	}
 	if st := h.xIdle(); st.pid != pid {
 		t.Fatalf("Xwayland pid %d with a windowless client left, want %d", st.pid, pid)
+	}
+	if st := h.xCheck(); st.pid != pid || st.idle {
+		t.Fatalf("the idle check after a failed handover: Xwayland pid %d idle %v, want pid %d serving its client", st.pid, st.idle, pid)
 	}
 
 	bell.x.Close()
 	waittest.Until(t, func() bool {
-		return len(h.xClients("no client left")) == 0
+		got = h.xHandover("no client left")
+		return !got.kept && len(got.blocking) == 0
 	}, "Xwayland stopped once no client was left")
 	if st := h.xIdle(); st.pid != 0 {
 		t.Fatalf("Xwayland pid %d after it was stopped, want none", st.pid)
 	}
-	if got := h.xClients("a stopped Xwayland"); len(got) != 0 {
-		t.Fatalf("a stopped Xwayland names %+v", got)
+	if got := h.xHandover("a stopped Xwayland"); got.kept || len(got.blocking) != 0 {
+		t.Fatalf("a stopped Xwayland: %+v", got)
 	}
 
 	xDial(t, h)

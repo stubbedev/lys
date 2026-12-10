@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/splashframe"
 	"github.com/stubbedev/lys/lib/udmabuf"
 
 	"github.com/stubbedev/lys/wm/internal/anim"
@@ -126,6 +127,7 @@ func testTheFirstFrameOverAnInheritedOneFadesFromIt(t *testing.T, start func(*te
 	c := testclient.Connect(t, h.Socket())
 	w := c.Window("greeter", quadrants)
 	w.AwaitMapped("the window to map")
+	h.Advance(2 * compositor.DefaultInheritSettle)
 	h.stepHeldTo(func(b *headless.Backend, _ *compositor.Compositor) bool {
 		return b.Outputs()[0].Takeover() != nil
 	})
@@ -214,7 +216,8 @@ func barOver(t *testing.T, c *testclient.Client) {
 // wallpaper: fading the inherited frame out then shows the bar on the
 // black background for a moment, the black frame between the greeter
 // and the session (#348). The inherited frame stays until clients cover
-// the output, and gives way the moment an opaque wallpaper does.
+// the output, and gives way once an opaque wallpaper does and the
+// desktop has stopped drawing.
 func TestAnInheritedFrameStaysUntilClientsCoverTheOutput(t *testing.T) {
 	t.Parallel()
 	h := StartInherited(t, func(*compositor.Config) {}, small)
@@ -237,6 +240,7 @@ func TestAnInheritedFrameStaysUntilClientsCoverTheOutput(t *testing.T) {
 	if err := errors.Join(region.Add(0, 0, 1<<16, 1<<16), wallpaper.Surface.SetOpaqueRegion(region), wallpaper.Redraw()); err != nil {
 		t.Fatal(err)
 	}
+	h.Advance(2 * compositor.DefaultInheritSettle)
 	h.Eventually("the frame that replaces the inherited one once the wallpaper covers the output", func(b *headless.Backend, _ *compositor.Compositor) bool {
 		return b.Outputs()[0].Takeover() != nil
 	})
@@ -268,4 +272,150 @@ func TestAnInheritedFrameGivesWayAGraceAfterClientsDrew(t *testing.T) {
 	if got := r.take(); len(got) != 0 {
 		t.Fatalf("the grace ending reported %q", got)
 	}
+}
+
+func TestAnInheritedFrameStaysUntilTheDesktopHasSettled(t *testing.T) {
+	t.Parallel()
+	settle, d := time.Minute, time.Second
+	off, on := false, true
+	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.FadeIn: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	h := StartInherited(t, func(cfg *compositor.Config) {
+		cfg.Animations = table
+		cfg.InheritSettle = settle
+		cfg.InheritGrace = time.Hour
+	}, small)
+	h.Freeze()
+	c := testclient.Connect(t, h.Socket())
+	c.Window("desk", quadrants).AwaitMapped("the window that covers the output to map")
+	idleFrames(h, 3)
+	h.Advance(settle / 2)
+	if presents, inherited := takeover(h); presents != 0 || !inherited {
+		t.Fatalf("lys-wm presented %d frames over the inherited one halfway through the %v the desktop has to settle (still inherited: %v)", presents, settle, inherited)
+	}
+	idleFrames(h, 3)
+	h.Advance(settle / 2)
+	if presents, inherited := takeover(h); presents != 0 || !inherited {
+		t.Fatalf("lys-wm presented %d frames over the inherited one %v after the desktop last drew (still inherited: %v)", presents, settle/2, inherited)
+	}
+	h.Advance(settle)
+	h.Eventually("the frame that replaces the inherited one once the desktop is still", func(b *headless.Backend, _ *compositor.Compositor) bool {
+		return b.Outputs()[0].Takeover() != nil
+	})
+}
+
+var greeterBlue = [3]byte{0x20, 0x60, 0xd0}
+
+func greeterFrameOn(name string, size image.Point) *splashframe.GreeterFrame {
+	img := image.NewRGBA(image.Rectangle{Max: size})
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = greeterBlue[0], greeterBlue[1], greeterBlue[2], 0xff
+	}
+	return &splashframe.GreeterFrame{Written: time.Now(), Outputs: []splashframe.GreeterOutput{{Name: name, Size: size, Scale: 1, Picture: img}}}
+}
+
+func startOverGreetersPicture(t *testing.T, d, settle time.Duration, frame *splashframe.GreeterFrame, r *reports) (*Harness, *int) {
+	t.Helper()
+	off, on := false, true
+	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.FadeIn: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	reads := new(int)
+	return StartWith(t, func(cfg *compositor.Config) {
+		cfg.Animations = table
+		cfg.InheritSettle = settle
+		cfg.InheritGrace = time.Hour
+		cfg.Report = r.report
+		cfg.Splash = func() *splashframe.GreeterFrame {
+			*reads++
+			return frame
+		}
+	}, small), reads
+}
+
+func TestAnOutputWithoutTheGreetersFramebufferHoldsItsPictureAndDissolvesFromIt(t *testing.T) {
+	t.Parallel()
+	d, settle := 10*time.Second, time.Minute
+	r := &reports{}
+	h, _ := startOverGreetersPicture(t, d, settle, greeterFrameOn("HEADLESS-1", small.Size), r)
+	started := h.Hold()
+	if got := h.sampleAt(started + small.Interval()); got != greeterBlue {
+		t.Fatalf("the first frame of a session the greeter left a picture for shows %v, not the greeter's %v", got, greeterBlue)
+	}
+	c := testclient.Connect(t, h.Socket())
+	c.Window("desk", testclient.Fill(0, 0xff, 0)).AwaitMapped("the window that covers the output to map")
+	covered := h.Now()
+	if got := h.sampleAt(covered + settle/2); got != greeterBlue {
+		t.Fatalf("with the desktop drawn but not yet still the screen shows %v, not the greeter's %v", got, greeterBlue)
+	}
+	h.AdvanceTo(covered + settle/2 + settle)
+	if got := h.sampleOnNextFrame(); !near(got, greeterBlue) {
+		t.Fatalf("the first frame of the dissolve shows %v, not the greeter's %v it starts from", got, greeterBlue)
+	}
+	began := h.Now()
+	green := [3]byte{0, 0xff, 0}
+	for _, p := range []float64{0.25, 0.5, 0.75} {
+		if got := h.sampleAt(began + time.Duration(p*float64(d))); !nearProgress(got, green, greeterBlue, p, frameSlack(small, d)) {
+			t.Fatalf("%v into the dissolve the screen shows %v, not the desktop's %v at that opacity over the greeter's %v", p, got, green, greeterBlue)
+		}
+	}
+	if got := h.sampleAt(began + d + small.Interval()); got != green {
+		t.Fatalf("after the dissolve the screen shows %v, not the desktop's %v", got, green)
+	}
+	if got := r.take(); len(got) != 0 {
+		t.Fatalf("the hand-over reported %q", got)
+	}
+}
+
+func TestAGreetersPictureOfAnotherSizeLeavesTheDesktopOnTheFirstFrame(t *testing.T) {
+	t.Parallel()
+	r := &reports{}
+	h, _ := startOverGreetersPicture(t, 10*time.Second, time.Minute, greeterFrameOn("HEADLESS-1", image.Pt(32, 24)), r)
+	started := h.Hold()
+	bg := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
+	if got := h.sampleAt(started + small.Interval()); got != bg {
+		t.Fatalf("the first frame shows %v, not the desktop's %v", got, bg)
+	}
+	if got := r.take(); len(got) != 1 || !strings.Contains(got[0].Error(), "does not cover") || !strings.Contains(got[0].Error(), "32x24") {
+		t.Fatalf("the session said %q, not one line saying the frame does not cover the output", got)
+	}
+}
+
+func TestAnOutputThatInheritedTheGreetersFramebufferNeverReadsItsPicture(t *testing.T) {
+	t.Parallel()
+	reads := new(int)
+	h := StartInherited(t, func(cfg *compositor.Config) {
+		cfg.Splash = func() *splashframe.GreeterFrame {
+			*reads++
+			return greeterFrameOn("HEADLESS-1", small.Size)
+		}
+	}, small)
+	c := testclient.Connect(t, h.Socket())
+	c.Window("desk", quadrants).AwaitMapped("the window that covers the output to map")
+	h.Eventually("the frame that replaces the inherited one", func(b *headless.Backend, _ *compositor.Compositor) bool {
+		return b.Outputs()[0].Takeover() != nil
+	})
+	h.Do(func(*headless.Backend, *compositor.Compositor) error {
+		if *reads != 0 {
+			t.Errorf("the greeter's picture was read %d times on an output that showed the greeter's own framebuffer", *reads)
+		}
+		return nil
+	})
+}
+
+func TestWithAnimationsOffAnInheritedFrameGivesWayTheMomentClientsCoverTheOutput(t *testing.T) {
+	t.Parallel()
+	h := StartInherited(t, func(cfg *compositor.Config) {
+		cfg.InheritSettle = time.Hour
+		cfg.InheritGrace = time.Hour
+	}, small)
+	h.Freeze()
+	c := testclient.Connect(t, h.Socket())
+	c.Window("desk", quadrants).AwaitMapped("the window that covers the output to map")
+	h.Eventually("the frame that replaces the inherited one with nothing to dissolve", func(b *headless.Backend, _ *compositor.Compositor) bool {
+		return b.Outputs()[0].Takeover() != nil
+	})
 }
