@@ -136,7 +136,7 @@ func applyTheme(s store, th config.ThemeEntry) error {
 // themePreset is the row of theme preset cards.
 func themePreset() rowSpec {
 	return rowSpec{
-		path: "styling.palette_base_theme", key: "settings-theme-preset", action: true, fullWidth: true,
+		path: "styling.palette_base_theme", key: "settings-theme-preset", action: true,
 		editor: func(k *kit, _ slot, _ config.FieldMeta) control { return themeCards(k) },
 	}
 }

@@ -16,7 +16,6 @@ var windowTitleShows = []struct{ format, key, icon string }{
 
 var windowTitleShow = func(r *rowSpec) {
 	r.key = "settings-window-title-show"
-	r.fullWidth = true
 	r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
 		values := make([]string, len(windowTitleShows))
 		labels := make([]string, len(windowTitleShows))

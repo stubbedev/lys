@@ -72,6 +72,11 @@ func newCards(k *kit, s slot, values, labels []string, pictures map[string]pictu
 	return c
 }
 
+// stacked takes the row's width under its text (controlFit), wherever a
+// row holds the cards: they flow across the card, not in the control
+// column.
+func (c *choiceCards) stacked() {}
+
 // perLine is the cards a line of width holds, balanced so that no line
 // holds a single card while another holds several (balancedColumns).
 func (c *choiceCards) perLine(width int) int {
@@ -246,7 +251,6 @@ func cardLabelLines(face render.Font, label string, w int, px float64) []string 
 
 func pictureChoice(pictures map[string]picture) rowOpt {
 	return func(r *rowSpec) {
-		r.fullWidth = true
 		r.editor = func(k *kit, s slot, meta config.FieldMeta) control {
 			for _, v := range meta.Variants {
 				if _, ok := pictures[v]; !ok {

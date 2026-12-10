@@ -178,3 +178,34 @@ func TestWithoutTheDisplayConnectionThePickerShowsTheOutputNames(t *testing.T) {
 		t.Errorf("the fallback shows %v", got)
 	}
 }
+
+// Fill, Fit, Center and Stretch ran across the card under Scaling but
+// sat end-aligned in the control column of a display's own Fit row.
+// Picture cards take the width under their row's text wherever a row
+// holds them.
+func TestADisplaysFitCardsSpanTheCardAsScalingsDo(t *testing.T) {
+	fakeHeads(t, []displays.Head{head("DP-1", 0)}, nil)
+	win := laidOutPage(t, "wallpaper:\n  monitors:\n    - {name: DP-1, wallpaper: /walls/own.png}\n", "wallpaper", sweepW)
+	var spans []render.Rect
+	for _, c := range treetest.All[*choiceCards](win.page) {
+		if shown(c) && len(c.cards) == len(fitPictures) {
+			spans = append(spans, c.Bounds())
+		}
+	}
+	if len(spans) != 2 {
+		t.Fatalf("the page shows %d rows of fit cards, want Scaling's and the display's", len(spans))
+	}
+	for _, r := range win.page.rows {
+		if r.path != "wallpaper.fit-mode" {
+			continue
+		}
+		title := treetest.LabelReading(t, r, r.Title()).Bounds()
+		for _, span := range spans {
+			if span.X != title.X || span.W != spans[0].W {
+				t.Errorf("fit cards span %v, Scaling's title starts at x %d and its cards span %v", span, title.X, spans[0])
+			}
+		}
+		return
+	}
+	t.Fatal("the page shows no Scaling row")
+}

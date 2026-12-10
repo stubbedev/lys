@@ -40,7 +40,7 @@ func speedTimes(factor float64) []int64 {
 // while they hold times no speed gives.
 func speedRow() rowSpec {
 	return rowSpec{
-		path: speedDurations[0], key: "settings-animations-speed", action: true, fullWidth: true,
+		path: speedDurations[0], key: "settings-animations-speed", action: true,
 		editor: func(k *kit, _ slot, _ config.FieldMeta) control {
 			values, labels := make([]string, len(animationSpeeds)), make([]string, len(animationSpeeds))
 			pictures := map[string]picture{}
