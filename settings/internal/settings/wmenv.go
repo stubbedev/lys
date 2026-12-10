@@ -1,7 +1,9 @@
 package settings
 
 import (
+	"cmp"
 	"slices"
+	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/ui/widget"
@@ -85,13 +87,23 @@ func newEnvItem(k *kit, pair [2]string, changed func()) *envItem {
 	e.names = newChoiceEditor(k, name, choiceSpec{list: knownVariableChoices, free: true})
 	e.names.entry.SetPlaceholder(t.Get("wm-env-name-placeholder"))
 	e.problem = k.errorText(t.Get("wm-env-name-invalid"))
+	e.names.combo.Entry().SetWidthText(widestKnownVariable())
 	line := gapBox(widget.Row)
-	line.Append(e.names, true)
+	line.Append(e.names, false)
 	line.Append(e.entry, true)
 	e.Append(line, false)
 	e.Append(e.problem, false)
 	e.showProblem()
 	return e
+}
+
+// widestKnownVariable is the known variable name with the most
+// characters: the text a name field is sized to, so every known name
+// reads whole and the values beside the names start at one x.
+func widestKnownVariable() string {
+	return slices.MaxFunc(knownVariables, func(a, b knownVariable) int {
+		return cmp.Compare(utf8.RuneCountInString(a.name), utf8.RuneCountInString(b.name))
+	}).name
 }
 
 func knownVariableIndex(name string) int {

@@ -1,8 +1,10 @@
 package settings
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/ui/widget"
@@ -64,4 +66,49 @@ func TestAVariableNameThatCannotBeOneIsShownAndNotStored(t *testing.T) {
 	if got := w.value("env"); !reflect.DeepEqual(got, map[string]any{"MY_VAR2": "x"}) || row.problem.Visible() {
 		t.Fatalf("a valid name stored %v, problem %v", got, row.problem.Visible())
 	}
+}
+
+// The environment split each row half and half between name and value,
+// so ELECTRON_OZONE_PLATFORM_HINT panned in its field beside a value of
+// four letters. Every known name reads whole in its field, and the
+// values beside the names start at one x.
+func TestEveryKnownVariableNameReadsWholeBesideItsValue(t *testing.T) {
+	var env strings.Builder
+	env.WriteString("env:\n")
+	for _, v := range knownVariables {
+		fmt.Fprintf(&env, "  %s: %q\n", v.name, v.value)
+	}
+	k, w, _, _ := wmKit(t, env.String())
+	c := envEditor(t, k, w)
+	box := widget.NewBox(widget.Column, 0, 0)
+	box.Append(widget.NewItemGroup(k.row("Environment", "").withControl(c)), false)
+	styledLayOut(k, box, windowWidth)
+	valueAt := map[int]bool{}
+	for _, it := range c.items {
+		e := it.(*envItem)
+		field := e.names.combo.Entry()
+		if need, got := huggingWidth(field), field.Bounds().W; got < need {
+			t.Errorf("%s needs %dpx, its field is %dpx", e.name, need, got)
+		}
+		valueAt[e.entry.Bounds().X] = true
+	}
+	if len(c.items) != len(knownVariables) || len(valueAt) != 1 {
+		t.Errorf("%d rows' values start at %v, want one x", len(c.items), valueAt)
+	}
+}
+
+// huggingWidth is the width e asks for to show its text whole, its own
+// sizing given back after.
+func huggingWidth(e *widget.Entry) int {
+	least, most := e.WidthChars()
+	text, sample := e.TextWidth(), e.WidthText()
+	defer func() {
+		e.SetWidthChars(least, most)
+		e.SetTextWidth(text)
+		e.SetWidthText(sample)
+	}()
+	e.SetWidthChars(0, 0)
+	e.SetTextWidth(0)
+	e.SetWidthText("")
+	return e.Measure(widget.Row, widget.Unknown).Nat
 }
