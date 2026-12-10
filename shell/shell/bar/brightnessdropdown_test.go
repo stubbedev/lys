@@ -1,6 +1,7 @@
 package bar
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -55,7 +56,7 @@ func TestABrightnessSliderWriteIsBoundedByTheOffLoopTimeout(t *testing.T) {
 	}}
 	ctx.Brightness = source
 	v := openView(t, ctx, brightnessDropdown).(*brightnessView)
-	v.write("intel_backlight", 30)()
+	v.write(source.devices, 30)()
 	deadlines := source.recordedDeadlines()
 	if len(deadlines) != 1 || deadlines[0] <= 0 || deadlines[0] > offLoopTimeout {
 		t.Errorf("the write ran with %v left, want one write with a deadline within %v", deadlines, offLoopTimeout)
@@ -116,32 +117,25 @@ func TestFriendlyDeviceName(t *testing.T) {
 	}
 }
 
-func TestDeviceSubtitleOnlyWithSeveralDevices(t *testing.T) {
-	if sub, ok := deviceSubtitle("intel_backlight", brightness.TypeFirmware, false); ok || sub != "" {
-		t.Errorf("single device subtitle = %q, %v; want none", sub, ok)
+func TestDisplaysNameNamesEachKindOnceInOrder(t *testing.T) {
+	internal := i18n.T("dropdown-brightness-device-internal")
+	external := i18n.T("dropdown-brightness-device-external")
+	if got := displaysName([]brightness.Device{{Name: "intel_backlight", Type: brightness.TypeFirmware}}); got != internal {
+		t.Errorf("one panel = %q, want %q", got, internal)
 	}
-	if sub, ok := deviceSubtitle("intel_backlight", brightness.TypeFirmware, true); !ok || sub != "intel_backlight · firmware" {
-		t.Errorf("multi subtitle = %q, %v", sub, ok)
-	}
-	for kind, want := range map[brightness.Type]string{
-		brightness.TypeRaw: "raw", brightness.TypePlatform: "platform",
-		brightness.TypeFirmware: "firmware", brightness.TypeDDC: "external",
-	} {
-		if got := backlightTypeLabel(kind); got != want {
-			t.Errorf("backlightTypeLabel(%v) = %q, want %q", kind, got, want)
-		}
+	got := displaysName([]brightness.Device{
+		{Name: "intel_backlight", Type: brightness.TypeFirmware},
+		{Name: "ddci2c-12", Type: brightness.TypeDDC},
+		{Name: "ddci2c-14", Type: brightness.TypeDDC},
+	})
+	if want := internal + " · " + external; got != want {
+		t.Errorf("a panel and two monitors = %q, want %q", got, want)
 	}
 }
 
 // brightnessCards is the device cards in the list, in order.
 func brightnessCards(v *brightnessView) []widget.Widget {
 	return treetest.WithClass(v.list, "brightness-device")
-}
-
-// brightnessItemMeta reports whether a device card carries the
-// subtitle line.
-func brightnessItemMeta(card widget.Widget) bool {
-	return itemText(card, "description") != ""
 }
 
 func TestBrightnessDropdownEmptyWithoutDevices(t *testing.T) {
@@ -152,47 +146,49 @@ func TestBrightnessDropdownEmptyWithoutDevices(t *testing.T) {
 	}
 	ctx.Brightness = &fakeBrightnessSource{}
 	v = openView(t, ctx, brightnessDropdown).(*brightnessView)
-	if v.body.Visible() != "empty" || len(brightnessCards(v)) != 0 {
-		t.Errorf("no devices: page %q, %d items", v.body.Visible(), len(brightnessCards(v)))
+	if v.body.Visible() != "empty" {
+		t.Errorf("no devices: page %q, want empty", v.body.Visible())
 	}
 }
 
-func TestBrightnessDropdownItemsSubtitlesAndCommit(t *testing.T) {
+func TestTheBrightnessDropdownSetsEveryDisplayToOneLevel(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	source := &fakeBrightnessSource{devices: []brightness.Device{
-		{Name: "intel_backlight", Type: brightness.TypeFirmware, Brightness: 50, Max: 100},
+		{Name: "intel_backlight", Type: brightness.TypeFirmware, Brightness: 60, Max: 100},
+		{Name: "ddci2c-12", Type: brightness.TypeDDC, Brightness: 20, Max: 100},
 	}}
 	ctx.Brightness = source
 	v := openView(t, ctx, brightnessDropdown).(*brightnessView)
 	if v.body.Visible() != "devices" || len(brightnessCards(v)) != 1 {
-		t.Fatalf("page %q with %d items, want one device", v.body.Visible(), len(brightnessCards(v)))
+		t.Fatalf("page %q with %d rows, want one row for both displays", v.body.Visible(), len(brightnessCards(v)))
 	}
-	if brightnessItemMeta(brightnessCards(v)[0]) {
-		t.Error("a lone device shows a subtitle")
+	if got := onHeadlessLoop(v.slider.Value); got != 40 {
+		t.Errorf("slider = %v, want the mean 40", got)
 	}
-	slider := v.sliders["intel_backlight"]
-	if slider.Value() != 50 {
-		t.Errorf("slider = %v, want 50", slider.Value())
-	}
-	doOnLoopOf(ctx, func() { slider.Knob.SetValue(70) })
-	waitHeadless(t, "the commit write", func() bool { return len(source.recorded()) == 1 })
-	if got := source.recorded()[0]; got != (brightnessSet{"intel_backlight", 70}) {
-		t.Errorf("set = %+v", got)
-	}
-
-	source.setDevices([]brightness.Device{
-		{Name: "intel_backlight", Type: brightness.TypeFirmware, Brightness: 50, Max: 100},
-		{Name: "ddcci5", Type: brightness.TypeDDC, Brightness: 10, Max: 100},
-	})
-	devices := v.read(t.Context())
-	doOnLoopOf(ctx, func() { v.apply(devices) })
-	if cards := brightnessCards(v); len(cards) != 2 || !brightnessItemMeta(cards[0]) {
-		t.Error("two devices: want two items with subtitles")
+	doOnLoopOf(ctx, func() { v.slider.Knob.SetValue(70) })
+	waitHeadless(t, "both writes", func() bool { return len(source.recorded()) == 2 })
+	want := []brightnessSet{{"intel_backlight", 70}, {"ddci2c-12", 70}}
+	if got := source.recorded(); !slices.Equal(got, want) {
+		t.Errorf("sets = %+v, want %+v", got, want)
 	}
 }
 
-// A level change moves the existing slider (no rebuild); a changed
-// device set rebuilds; the follow loop stops on close.
+func TestTheBrightnessDropdownWritesNothingUntilTheSliderMoves(t *testing.T) {
+	ctx := newTestContext(t, config.Defaults())
+	source := &fakeBrightnessSource{devices: []brightness.Device{
+		{Name: "intel_backlight", Type: brightness.TypeFirmware, Brightness: 60, Max: 100},
+		{Name: "ddci2c-12", Type: brightness.TypeDDC, Brightness: 20, Max: 100},
+	}}
+	ctx.Brightness = source
+	openView(t, ctx, brightnessDropdown)
+	time.Sleep(quietWindow)
+	if got := source.recorded(); len(got) != 0 {
+		t.Errorf("opening the dropdown evened the displays out: %+v", got)
+	}
+}
+
+// A level change moves the slider; no device shows the empty state;
+// the follow loop stops on close.
 func TestBrightnessDropdownFollowsLevels(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	source := &fakeBrightnessSource{
@@ -201,14 +197,11 @@ func TestBrightnessDropdownFollowsLevels(t *testing.T) {
 	}
 	ctx.Brightness = source
 	v := openView(t, ctx, brightnessDropdown).(*brightnessView)
-	slider := onHeadlessLoop(func() *widgets.DebouncedSlider { return v.sliders["intel_backlight"] })
+	slider := onHeadlessLoop(func() *widgets.DebouncedSlider { return v.slider })
 
 	source.setDevices([]brightness.Device{{Name: "intel_backlight", Brightness: 80, Max: 100}})
 	source.ticks <- struct{}{}
 	waitHeadless(t, "the level update", func() bool { return slider.Value() == 80 })
-	if onHeadlessLoop(func() *widgets.DebouncedSlider { return v.sliders["intel_backlight"] }) != slider {
-		t.Error("a level change rebuilt the slider")
-	}
 	if len(source.recorded()) != 0 {
 		t.Error("a backend level change wrote the device back")
 	}
@@ -256,7 +249,7 @@ func TestBrightnessSliderHoldsWhileItsWriteRuns(t *testing.T) {
 	source := &fakeBrightnessSource{devices: []brightness.Device{{Name: "ddcci5", Type: brightness.TypeDDC, Brightness: 50, Max: 100}}, gate: gate}
 	ctx.Brightness = source
 	v := openView(t, ctx, brightnessDropdown).(*brightnessView)
-	slider := v.sliders["ddcci5"]
+	slider := v.slider
 	onHeadlessLoop(func() bool { slider.Knob.SetValue(70); return true })
 	waitHeadless(t, "the write to start", func() bool { return len(source.recorded()) == 1 })
 	onHeadlessLoop(func() bool { v.apply(v.read(t.Context())); return true })

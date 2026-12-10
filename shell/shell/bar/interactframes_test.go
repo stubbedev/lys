@@ -61,10 +61,7 @@ var sliderDropdowns = []struct {
 	{"brightness", brightnessDropdown, func(_ *testing.T, ctx *ModuleContext) {
 		ctx.Brightness = &fakeBrightnessSource{devices: []brightness.Device{{Name: "intel_backlight", Type: brightness.TypeFirmware, Brightness: 4000, Max: 10000}}, ticks: make(chan struct{})}
 	}, func(f *frameDropdown) sliderKnob {
-		if s := f.view.(*brightnessView).sliders["intel_backlight"]; s != nil {
-			return s.Knob
-		}
-		return nil
+		return f.view.(*brightnessView).slider.Knob
 	}, 40},
 }
 

@@ -51,33 +51,23 @@ func prettifyIdentifier(raw string) string {
 	return strings.Join(words, " ")
 }
 
-// backlightTypeLabel is backlight_type_label.
-func backlightTypeLabel(kind brightness.Type) string {
-	switch kind {
-	case brightness.TypeDDC:
-		return "external"
-	case brightness.TypePlatform:
-		return "platform"
-	case brightness.TypeFirmware:
-		return "firmware"
+// displaysName names the devices one slider drives: their friendly
+// names, each once, in device order.
+func displaysName(devices []brightness.Device) string {
+	names := make([]string, 0, len(devices))
+	for _, d := range devices {
+		if name := friendlyDeviceName(d.Name, d.Type); !slices.Contains(names, name) {
+			names = append(names, name)
+		}
 	}
-	return "raw"
-}
-
-// deviceSubtitle is device_subtitle: "name · type", only when several
-// devices are listed.
-func deviceSubtitle(name string, kind brightness.Type, multi bool) (string, bool) {
-	if !multi {
-		return "", false
-	}
-	return name + " · " + backlightTypeLabel(kind), true
+	return strings.Join(names, " · ")
 }
 
 // brightnessView is the brightness dropdown: a header, automatic
-// brightness's card while it runs, then a slider card per backlight or
-// the empty state, and the night light's card. The device list rebuilds
-// only when the set of devices changes; a level change moves the slider
-// in place (sync_single_device), which the slider ignores mid-drag.
+// brightness's card while it runs, then one slider setting every
+// backlight and external monitor to the same level, or the empty
+// state, and the night light's card. A level change moves the slider in
+// place, which the slider ignores mid-drag.
 type brightnessView struct {
 	ctx  ModuleContext
 	font render.Font
@@ -88,16 +78,13 @@ type brightnessView struct {
 	night   *nightlightCard
 	body    *widget.Stack
 	list    *widget.ItemGroup
+	item    *widget.Item
+	slider  *widgets.DebouncedSlider
 	devices []brightness.Device
-	sliders map[string]*widgets.DebouncedSlider
 
 	*openFollow
 	reads *refresher[[]brightness.Device]
 }
-
-// templateEmptyState is the EmptyState widget template, the shared
-// one in dropdown_template.go: the description comes back so the
-// caller can tune it.
 
 func brightnessDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
@@ -110,6 +97,7 @@ func brightnessDropdown(ctx ModuleContext) widget.Widget {
 	card, list := itemCard()
 	card.AddClass("brightness-devices")
 	v.list = list
+	v.list.Append(v.displays())
 	empty := widgets.EmptyState(font, px, brightnessDeviceIcon,
 		i18n.T("dropdown-brightness-empty-title"), i18n.T("dropdown-brightness-empty-description"))
 	empty.AddClass("brightness-empty")
@@ -146,63 +134,47 @@ func (v *brightnessView) read(ctx context.Context) []brightness.Device {
 	return devices
 }
 
-// apply shows a device snapshot: a rebuild when the names or types
-// changed (sync_devices), otherwise the levels pushed into the sliders.
+// apply shows a device snapshot: the names of the displays the slider
+// drives over it at their mean level, or the empty state without one.
 func (v *brightnessView) apply(devices []brightness.Device) {
-	same := slices.EqualFunc(devices, v.devices, func(a, b brightness.Device) bool {
-		return a.Name == b.Name && a.Type == b.Type
-	})
 	v.devices = devices
-	if same && v.sliders != nil {
-		for _, d := range devices {
-			v.sliders[d.Name].Set(d.Percentage())
-		}
-		return
-	}
-	v.list.Clear()
-	v.sliders = make(map[string]*widgets.DebouncedSlider, len(devices))
-	if len(devices) == 0 {
+	level, ok := brightness.AveragePercentage(devices)
+	if !ok {
 		v.body.Show("empty")
 		return
 	}
-	multi := len(devices) > 1
-	for _, d := range devices {
-		v.list.Append(v.item(d, multi))
-	}
+	v.item.SetTitle(displaysName(devices))
+	v.slider.Set(level)
 	v.body.Show("devices")
 }
 
-// item is BrightnessDeviceItem: the device as lys-ui's Item (the icon,
-// the name over the optional subtitle) over the labeled slider
-// committing to it.
-func (v *brightnessView) item(d brightness.Device, multi bool) widget.Widget {
+// displays is the one row: the displays' names over the labeled slider
+// setting every one of them.
+func (v *brightnessView) displays() widget.Widget {
 	card := widget.NewBox(widget.Column, 0, 0)
 	card.AddClass("brightness-device")
-	sub, _ := deviceSubtitle(d.Name, d.Type, multi)
-	head := widget.NewItem(v.font, friendlyDeviceName(d.Name, d.Type), sub)
-	head.SetSmall(true)
-	head.SetEllipsize(true)
-	head.SetMedia(widget.NewThemeIcon(brightnessDeviceIcon, itemIconPx), false)
-	card.Append(head, false)
+	v.item = widget.NewItem(v.font, "", "")
+	v.item.SetSmall(true)
+	v.item.SetEllipsize(true)
+	v.item.SetMedia(widget.NewThemeIcon(brightnessDeviceIcon, itemIconPx), false)
+	card.Append(v.item, false)
 
-	slider := widgets.NewDebouncedSlider(d.Percentage(), v.font, v.px, 0, v.ctx.Invoke, v.ctx.Clock)
-	slider.ValueLabel().AddClass("brightness-slider-value", css.Numeric)
-	name := d.Name
-	slider.Write = func(pct float64) func() { return v.write(name, pct) }
-	v.sliders[name] = slider
+	v.slider = widgets.NewDebouncedSlider(0, v.font, v.px, 0, v.ctx.Invoke, v.ctx.Clock)
+	v.slider.ValueLabel().AddClass("brightness-slider-value", css.Numeric)
+	v.slider.Write = func(pct float64) func() { return v.write(v.devices, pct) }
 	body := itemBody()
-	body.Append(slider, false)
+	body.Append(v.slider, false)
 	card.Append(body, false)
 	return card
 }
 
-// write is commit_brightness: the device write the slider runs off
-// the loop, one at a time.
-func (v *brightnessView) write(name string, pct float64) func() {
+// write sets every one of devices to pct off the loop, one write at a
+// time.
+func (v *brightnessView) write(devices []brightness.Device, pct float64) func() {
 	src := v.ctx.Brightness
 	return func() {
-		if err := boundedWrite(v.ctx, func(c context.Context) error { return src.Set(c, name, pct) }); err != nil {
-			log.Printf("brightness: set %s: %v", name, err)
+		if err := boundedWrite(v.ctx, func(c context.Context) error { return setBacklights(c, src, devices, pct) }); err != nil {
+			log.Printf("brightness: %v", err)
 		}
 	}
 }
