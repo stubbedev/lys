@@ -793,13 +793,15 @@ func (it *Item) a11yName() string { return it.Title() }
 // title.
 func (it *Item) a11yDescription() string { return it.Description() }
 
-// HitTest resolves an activatable item to itself, but for its action
-// buttons; a plain item hits its parts.
+// HitTest resolves an activatable item to itself, but for the parts of
+// its actions that take the click themselves, such as a button; a
+// decorative action, such as an icon, activates the item. A plain item
+// hits its parts.
 func (it *Item) HitTest(p Point) Widget {
 	if it.activate == nil {
 		return it.composite.HitTest(p)
 	}
-	if hit := HitChild(it.actions, p); hit != nil && hit != Widget(it.actions) {
+	if hit := HitChild(it.actions, p); hit != nil && takesClick(hit, p) {
 		return hit
 	}
 	if it.control != nil && it.column == nil {
@@ -824,8 +826,8 @@ func (it *Item) KeyAction(a KeyAction, _ Mods) {
 	}
 }
 
-// AddAction appends w (a button) to the actions, which sit after the
-// text and before the control.
+// AddAction appends w, a button or a decorative part such as an icon,
+// to the actions, which sit after the text and before the control.
 func (it *Item) AddAction(w Widget) {
 	it.actions.InsertAligned(it.leading, w, false, AlignCenter)
 	it.leading++

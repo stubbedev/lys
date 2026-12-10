@@ -133,6 +133,44 @@ func TestItemLive(t *testing.T) {
 	}
 }
 
+// A click on an activatable item's decorative action, such as a
+// chevron icon, activates the item, while a click on an action button
+// runs the button alone; a plain item's actions keep their own hits.
+func TestAnItemsDecorativeActionActivatesIt(t *testing.T) {
+	face := goldenFace(t)
+	it := NewItem(face, "Output", "")
+	activations, clicks := 0, 0
+	it.SetOnActivate(func() { activations++ })
+	button := NewButton(NewLabel(face, 14, "Mute", 0), 0, 0)
+	button.OnClick = func() { clicks++ }
+	chevron := NewThemeIcon("ld-chevron-right-symbolic", 16)
+	it.AddAction(button)
+	it.AddAction(chevron)
+	arrangeTree(t, it, 400, 80)
+	if b := chevron.Bounds(); b.W == 0 || b.H == 0 {
+		t.Fatalf("the chevron has no area: %+v", b)
+	}
+	r := &Router{Root: it}
+
+	clickAt(r, chevron)
+	if activations != 1 || clicks != 0 {
+		t.Errorf("a click on the chevron: activations %d, button clicks %d, want the item alone", activations, clicks)
+	}
+	clickAt(r, button)
+	if clicks != 1 || activations != 1 {
+		t.Errorf("a click on the button: button clicks %d, activations %d, want the button alone", clicks, activations)
+	}
+
+	plain := NewItem(face, "Output", "")
+	icon := NewThemeIcon("ld-chevron-right-symbolic", 16)
+	plain.AddAction(icon)
+	arrangeTree(t, plain, 400, 80)
+	ib := icon.Bounds()
+	if hit := plain.HitTest(Point{X: ib.X + ib.W/2, Y: ib.Y + ib.H/2}); hit != Widget(icon) {
+		t.Errorf("a plain item's icon action hits %T, want the icon", hit)
+	}
+}
+
 // Removing an item from a group drops the separator beside it, wherever
 // the item sits, and Clear empties it.
 func TestItemGroupRemove(t *testing.T) {

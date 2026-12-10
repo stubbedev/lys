@@ -1540,13 +1540,32 @@ type Boundser interface {
 // it is a Clicker that takes it, else to the nearest SetOnClickWithin
 // hook above it.
 func click(hit Widget, p Point) {
-	if c, ok := hit.(Clicker); ok && takesClickAt(hit, p) {
+	c, within := clickTarget(hit, p)
+	if c != nil {
 		c.ClickAt(p)
 		return
 	}
-	if fn := clickWithinOf(hit); fn != nil {
-		fn()
+	if within != nil {
+		within()
 	}
+}
+
+// clickTarget is what a release that hits w at p clicks: w itself when
+// it is a Clicker that takes the click, else the nearest
+// SetOnClickWithin hook above it; both nil when the click reaches
+// nothing.
+func clickTarget(w Widget, p Point) (Clicker, func()) {
+	if c, ok := w.(Clicker); ok && takesClickAt(w, p) {
+		return c, nil
+	}
+	return nil, clickWithinOf(w)
+}
+
+// takesClick reports whether a release that hits w at p clicks
+// something.
+func takesClick(w Widget, p Point) bool {
+	c, within := clickTarget(w, p)
+	return c != nil || within != nil
 }
 
 func takesClickAt(w Widget, p Point) bool {
