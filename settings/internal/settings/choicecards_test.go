@@ -201,3 +201,32 @@ func TestACardPaintsWithinItsBounds(t *testing.T) {
 		t.Error("a repaint clear of the card painted it")
 	}
 }
+
+// Media's Icon Type centred a one-line name on its card, half a line
+// below the first line of its neighbour's two-line name. The names of a
+// row of cards start on one line.
+func TestARowOfCardsStartsItsNamesOnOneLine(t *testing.T) {
+	win := laidOutPage(t, "", "media", sweepW)
+	checked := 0
+	for _, c := range treetest.All[*choiceCards](win.page) {
+		tops, lines := map[int][]string{}, map[int]bool{}
+		for _, card := range c.cards {
+			if card.Bounds().Empty() {
+				continue
+			}
+			ls := card.labelLines()
+			lines[len(ls)] = true
+			tops[ls[0].box.Y-card.Bounds().Y] = append(tops[ls[0].box.Y-card.Bounds().Y], card.label)
+		}
+		if !lines[1] || !lines[2] {
+			continue
+		}
+		checked++
+		if len(tops) != 1 {
+			t.Errorf("the names of one row of cards start at %v below their cards' tops", tops)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("the media page shows no row of cards with one-line and two-line names")
+	}
+}

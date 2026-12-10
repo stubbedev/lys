@@ -130,7 +130,7 @@ func (k *kit) cardLineH() int {
 // choiceCardH is a card's height: its picture, two lines of name, and
 // half the picture's inset below them, clear of the selection ring.
 func (k *kit) choiceCardH() int {
-	return choicePicH + 2*k.cardLineH() + choiceCardGap/2
+	return choicePicH + cardNameLines*k.cardLineH() + choiceCardGap/2
 }
 
 func (c *choiceCard) picRect() render.Rect {
@@ -153,13 +153,17 @@ type cardLine struct {
 	box  render.Rect
 }
 
+// cardNameLines is how many lines a card's name is set on at most.
+const cardNameLines = 2
+
 // labelLines are the card's name set in labelRect: one line or two,
-// each a full line's height, centred down the rect together.
+// each a full line's height, starting where a two-line name starts, so
+// the first lines of a row of cards share one baseline.
 func (c *choiceCard) labelLines() []cardLine {
 	text := c.labelRect()
 	lines := cardLabelLines(c.k.face, c.label, text.W, c.k.textPx())
 	lh := c.k.cardLineH()
-	y := text.Y + (text.H-lh*len(lines))/2
+	y := text.Y + (text.H-lh*cardNameLines)/2
 	out := make([]cardLine, len(lines))
 	for i, line := range lines {
 		out[i] = cardLine{text: line, box: render.Rect{X: text.X, Y: y, W: text.W, H: lh}}
