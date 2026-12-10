@@ -2,7 +2,9 @@ package bar
 
 import (
 	"context"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -38,24 +40,104 @@ func treemanVariant(b treeman.Bucket) string {
 	return "success"
 }
 
-// treemanView is the treeman dropdown: the repo list (bucket summary
-// chips over accordion repo cards of worktree rows) and a worktree's
-// detail page; the header's back button returns to the list.
+// treemanShown is a status as a query shows it: the repos with a
+// matching worktree, each with only its matches, and the per-bucket
+// counts of what shows.
+type treemanShown struct {
+	repos  []treemanRepoShown
+	counts [treeman.BucketFailed + 1]uint32
+}
+
+// treemanRepoShown is one repo's card as a query shows it: its matching
+// worktrees and the count its badge carries.
+type treemanRepoShown struct {
+	repo      treeman.Repo
+	worktrees []treeman.Worktree
+	total     uint32
+}
+
+// treemanQuery is the search text as a query: trimmed and lowercased,
+// "" for none.
+func treemanQuery(text string) string { return strings.ToLower(strings.TrimSpace(text)) }
+
+// treemanFilter is what query shows of s: without a query every repo,
+// worktree and count as the daemon reported them; with one, the
+// worktrees whose repository, branch or path contains it (case
+// insensitive), the repos holding one, and the counts tallied over them.
+func treemanFilter(s *treeman.Status, query string) treemanShown {
+	var shown treemanShown
+	if s == nil {
+		return shown
+	}
+	if query == "" {
+		shown.counts = [...]uint32{s.Stable, s.Up, s.Down, s.Failed}
+		for _, repo := range s.Repos {
+			shown.repos = append(shown.repos, treemanRepoShown{repo: repo, worktrees: repo.Worktrees, total: repo.Total})
+		}
+		return shown
+	}
+	for _, repo := range s.Repos {
+		repoMatches := strings.Contains(strings.ToLower(repo.Repo), query)
+		r := treemanRepoShown{repo: repo}
+		for _, wt := range repo.Worktrees {
+			if repoMatches || strings.Contains(strings.ToLower(wt.Branch), query) || strings.Contains(strings.ToLower(wt.Path), query) {
+				r.worktrees = append(r.worktrees, wt)
+				r.total++
+				shown.counts[treeman.ParseBucket(wt.Bucket)]++
+			}
+		}
+		if r.total > 0 {
+			shown.repos = append(shown.repos, r)
+		}
+	}
+	return shown
+}
+
+// first is the first shown worktree that has a path, the one Enter in
+// the search opens.
+func (s treemanShown) first() (string, bool) {
+	for _, r := range s.repos {
+		for _, wt := range r.worktrees {
+			if wt.Path != "" {
+				return wt.Path, true
+			}
+		}
+	}
+	return "", false
+}
+
+// Pages of the list page's stack.
+const (
+	treemanListNone    = "none"
+	treemanListNoMatch = "no-match"
+	treemanListRepos   = "repos"
+)
+
+// treemanView is the treeman dropdown: the repo list (a search field
+// over bucket summary chips over accordion repo cards of worktree rows)
+// and a worktree's detail page; the header's back button returns to
+// the list.
 type treemanView struct {
 	ctx  ModuleContext
 	font render.Font
 	px   float64
 
 	*widget.Box
-	title   *widget.Item
-	back    *widget.Button
-	pages   *widget.Stack
-	list    *widget.Box
-	details *widget.Box
+	title    *widget.Item
+	back     *widget.Button
+	search   *widget.SearchEntry
+	pages    *widget.Stack
+	listPage *widget.Stack
+	list     *widget.Box
+	summary  *widget.Box
+	repos    *widget.Box
+	details  *widget.Box
 
 	status    *treeman.Status
+	query     string
 	detail    string
 	collapsed map[string]bool
+	cards     map[string]*treemanCard
 
 	*openFollow
 	reads *refresher[*treeman.Status]
@@ -63,7 +145,7 @@ type treemanView struct {
 
 func treemanDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
-	v := &treemanView{ctx: ctx, font: font, px: px, collapsed: map[string]bool{}}
+	v := &treemanView{ctx: ctx, font: font, px: px, collapsed: map[string]bool{}, cards: map[string]*treemanCard{}}
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.reads = newRefresher(ctx, v.life, v.read, v.apply)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
@@ -74,16 +156,29 @@ func treemanDropdown(ctx ModuleContext) widget.Widget {
 	v.Append(header, false)
 
 	th := widget.Current()
+	v.search = dropdownSearch(font, px, i18n.T("dropdown-treeman-search"), v.filter)
+	v.search.OnActivate = v.openFirstMatch
+	v.search.AddClass("treeman-search")
+	v.summary = widget.NewBox(widget.Row, 2*th.Spacing, 0)
+	v.summary.AddClass("treeman-summary")
+	v.repos = widget.NewBox(widget.Column, 2*th.Spacing, 0)
 	v.list = widget.NewBox(widget.Column, 2*th.Spacing, 0)
 	v.list.AddClass("treeman-list")
+	v.list.Append(v.summary, false)
+	v.list.Append(v.repos, false)
+	v.listPage = pageStack()
+	v.listPage.Add(treemanListNone, widgets.EmptyState(font, px, ctx.Config.Treeman.IconName, i18n.T("dropdown-treeman-empty-title"), i18n.T("dropdown-treeman-empty-desc")))
+	v.listPage.Add(treemanListNoMatch, widgets.EmptyState(font, px, ctx.Config.Treeman.IconName, i18n.T("dropdown-treeman-no-match-title"), ""))
+	v.listPage.Add(treemanListRepos, v.list)
 	v.details = widget.NewBox(widget.Column, 2*th.Spacing, 0)
 	v.details.AddClass("treeman-list", "treeman-detail")
 	v.pages = pageStack()
 	pageSlide(v.pages, ctx.Config)
-	v.pages.Add("list", v.list)
+	v.pages.Add("list", v.listPage)
 	v.pages.Add("detail", v.details)
 	scroll := dropdownScroll(v.pages, "treeman-scroll")
 	content := dropdownContent()
+	content.Append(v.search, false)
 	content.Append(scroll, true)
 	v.Append(content, true)
 
@@ -106,6 +201,34 @@ func (v *treemanView) apply(s *treeman.Status) {
 	v.syncPage()
 }
 
+// filter follows the search's settled text: the list shows what the
+// query matches.
+func (v *treemanView) filter(text string) {
+	v.query = treemanQuery(text)
+	v.renderList()
+}
+
+// openFirstMatch is Enter in the search: with a query, the first
+// matching worktree's details.
+func (v *treemanView) openFirstMatch(text string) {
+	q := treemanQuery(text)
+	if q == "" {
+		return
+	}
+	if path, ok := treemanFilter(v.status, q).first(); ok {
+		v.openDetail(path)
+	}
+}
+
+// dropdownFocus implements dropdownFocuser: the search takes the
+// keyboard on the list page; the detail page has no input.
+func (v *treemanView) dropdownFocus() widget.Widget {
+	if v.pages.Visible() == "list" {
+		return v.search
+	}
+	return nil
+}
+
 // openDetail is OpenDetail and Back ("" is the list).
 func (v *treemanView) openDetail(path string) {
 	v.detail = path
@@ -119,6 +242,7 @@ func (v *treemanView) syncPage() {
 		if repo, wt, ok := v.status.FindWorktree(v.detail); ok {
 			v.title.SetTitle(wt.Branch)
 			v.back.SetVisible(true)
+			v.search.SetVisible(false)
 			v.renderDetail(repo, wt)
 			v.pages.Show("detail")
 			return
@@ -127,6 +251,7 @@ func (v *treemanView) syncPage() {
 	v.detail = ""
 	v.title.SetTitle(i18n.T("dropdown-treeman-title"))
 	v.back.SetVisible(false)
+	v.search.SetVisible(true)
 	v.pages.Show("list")
 }
 
@@ -166,82 +291,156 @@ func (v *treemanView) worktreeItem(wt treeman.Worktree) *widget.Item {
 	return it
 }
 
+// renderList shows what the query matches of the status: the
+// summary over the matching repos' cards, each card and row kept from
+// the last render while its repo and worktree are unchanged.
 func (v *treemanView) renderList() {
-	v.list.Clear()
 	if v.status == nil || len(v.status.Repos) == 0 {
-		v.list.Append(widgets.EmptyState(v.font, v.px, v.ctx.Config.Treeman.IconName, i18n.T("dropdown-treeman-empty-title"), i18n.T("dropdown-treeman-empty-desc")), false)
+		v.syncCards(nil)
+		v.listPage.Show(treemanListNone)
 		return
 	}
-	v.list.Append(v.summary(), false)
-	for _, repo := range v.status.Repos {
-		v.list.Append(v.repoCard(repo), false)
+	shown := treemanFilter(v.status, v.query)
+	v.syncCards(v.status.Repos)
+	if len(shown.repos) == 0 {
+		v.listPage.Show(treemanListNoMatch)
+		return
+	}
+	v.renderSummary(shown.counts)
+	visible := make(map[string]bool, len(shown.repos))
+	for _, r := range shown.repos {
+		visible[r.repo.Repo] = true
+		v.cards[r.repo.Repo].sync(v, r)
+	}
+	for name, c := range v.cards {
+		c.SetVisible(visible[name])
+	}
+	v.listPage.Show(treemanListRepos)
+}
+
+// syncCards makes repos' cards the list's, in their order: a repo
+// keeps its card, a new one gets one, a gone one's card goes.
+func (v *treemanView) syncCards(repos []treeman.Repo) {
+	want := make([]widget.Widget, 0, len(repos))
+	keep := make(map[string]*treemanCard, len(repos))
+	for _, repo := range repos {
+		c, ok := v.cards[repo.Repo]
+		if !ok {
+			c = v.newCard(repo.Repo)
+		}
+		keep[repo.Repo] = c
+		want = append(want, c)
+	}
+	v.cards = keep
+	if slices.Equal(v.repos.Children(), want) {
+		return
+	}
+	v.repos.Clear()
+	for _, w := range want {
+		v.repos.Append(w, false)
 	}
 }
 
-// summary is the per-bucket chip row; empty buckets are left out.
-func (v *treemanView) summary() widget.Widget {
+// renderSummary is the per-bucket chip row; empty buckets are left out.
+func (v *treemanView) renderSummary(counts [treeman.BucketFailed + 1]uint32) {
 	th := widget.Current()
-	row := widget.NewBox(widget.Row, 2*th.Spacing, 0)
-	row.AddClass("treeman-summary")
-	s := v.status
-	for _, c := range []struct {
-		n uint32
-		b treeman.Bucket
-	}{{s.Stable, treeman.BucketStable}, {s.Up, treeman.BucketUp}, {s.Down, treeman.BucketDown}, {s.Failed, treeman.BucketFailed}} {
-		if c.n == 0 {
+	v.summary.Clear()
+	for b, n := range counts {
+		if n == 0 {
 			continue
 		}
+		bucket := treeman.Bucket(b)
 		chip := widget.NewBox(widget.Row, th.Spacing/2, 0)
 		chip.AddClass("treeman-stat")
-		chip.AppendAligned(statusDot(treemanVariant(c.b)), false, widget.AlignCenter)
-		label := widget.NewLabel(v.font, v.px, strconv.FormatUint(uint64(c.n), 10)+" "+treemanBucketLabel(c.b), 0)
+		chip.AppendAligned(statusDot(treemanVariant(bucket)), false, widget.AlignCenter)
+		label := widget.NewLabel(v.font, v.px, strconv.FormatUint(uint64(n), 10)+" "+treemanBucketLabel(bucket), 0)
 		label.AddClass("treeman-stat-label", css.Caption, css.DimLabel)
 		chip.AppendAligned(label, false, widget.AlignCenter)
-		row.Append(chip, false)
+		v.summary.Append(chip, false)
 	}
-	return row
 }
 
-// repoCard: lys-ui's card whose header Item (the chevron,
-// the repo, its worktree count) folds the worktree rows into a
-// slide-down revealer, the fold kept across status refreshes.
-func (v *treemanView) repoCard(repo treeman.Repo) widget.Widget {
-	card := widget.NewBox(widget.Column, 0, 0)
-	card.AddClass(css.Card, "treeman-repo")
-	rows := widget.NewItemGroup()
-	for _, wt := range repo.Worktrees {
-		rows.Append(v.worktreeRow(wt))
-	}
-	expanded := !v.collapsed[repo.Repo]
-	// The accordion: a revealer sliding the rows in and out.
-	fold := widget.NewRevealer(rows)
-	fold.SetTransition(widget.RevealSlideDown)
-	fold.SetCollapse(true)
-	fold.SetRevealed(expanded)
-	// A fresh card shows its fold as it stands; only a click slides it.
-	fold.Finish()
+// treemanCard is a repo's card: lys-ui's card whose header Item (the
+// chevron, the repo, its worktree count) folds the worktree rows into
+// a slide-down revealer. Its rows are kept per worktree, so a refresh
+// rebuilds only the worktrees that changed.
+type treemanCard struct {
+	*widget.Box
+	chevron *widget.Icon
+	count   *widget.Badge
+	fold    *widget.Revealer
+	group   *widget.ItemGroup
+	rows    map[treeman.Worktree]widget.Widget
+}
 
-	head := widget.NewItem(v.font, repo.Repo, "")
+// newCard builds name's card, folded as the fold was left. A click on
+// the header slides the fold and, without a query, is kept across
+// refreshes; while a query holds every matching card open, a click
+// leaves the kept fold alone.
+func (v *treemanView) newCard(name string) *treemanCard {
+	c := &treemanCard{Box: widget.NewBox(widget.Column, 0, 0), group: widget.NewItemGroup(), rows: map[treeman.Worktree]widget.Widget{}}
+	c.AddClass(css.Card, "treeman-repo")
+	expanded := !v.collapsed[name]
+	c.fold = widget.NewRevealer(c.group)
+	c.fold.SetTransition(widget.RevealSlideDown)
+	c.fold.SetCollapse(true)
+	head := widget.NewItem(v.font, name, "")
 	head.SetSmall(true)
 	head.SetEllipsize(true)
 	head.AddClass("treeman-repo-header")
-	chevron := widget.NewThemeIcon(treemanChevron(expanded), itemIconPx)
-	head.SetMedia(chevron, true)
-	head.AddAction(v.badge(strconv.FormatUint(uint64(repo.Total), 10), ""))
-	name := repo.Repo
+	c.chevron = widget.NewThemeIcon(treemanChevron(expanded), itemIconPx)
+	head.SetMedia(c.chevron, true)
+	c.count = v.badge("", "")
+	head.AddAction(c.count)
 	head.SetOnActivate(func() {
-		open := !fold.Revealed()
-		fold.SetRevealed(open)
-		chevron.SetThemeName(treemanChevron(open))
+		open := !c.fold.Revealed()
+		c.setOpen(open)
+		if v.query != "" {
+			return
+		}
 		if open {
 			delete(v.collapsed, name)
 		} else {
 			v.collapsed[name] = true
 		}
 	})
-	card.Append(head, false)
-	card.Append(fold, false)
-	return card
+	c.setOpen(expanded)
+	// A fresh card shows its fold as it stands; only a click slides it.
+	c.fold.Finish()
+	c.Append(head, false)
+	c.Append(c.fold, false)
+	return c
+}
+
+// setOpen folds or unfolds the card's rows.
+func (c *treemanCard) setOpen(open bool) {
+	c.fold.SetRevealed(open)
+	c.chevron.SetThemeName(treemanChevron(open))
+}
+
+// sync shows r on the card: its count, its matching rows, a row built
+// only for a worktree it has not shown as it stands, and its fold
+// open while a query holds, else as it was left, without a slide.
+func (c *treemanCard) sync(v *treemanView, r treemanRepoShown) {
+	rows := make(map[treeman.Worktree]widget.Widget, len(r.repo.Worktrees))
+	for _, wt := range r.repo.Worktrees {
+		row, ok := c.rows[wt]
+		if !ok {
+			row = v.worktreeRow(wt)
+		}
+		rows[wt] = row
+	}
+	c.rows = rows
+	items := make([]widget.Widget, len(r.worktrees))
+	for i, wt := range r.worktrees {
+		items[i] = rows[wt]
+	}
+	c.group.SetItems(items...)
+	c.count.SetText(strconv.FormatUint(uint64(r.total), 10))
+	if open := v.query != "" || !v.collapsed[r.repo.Repo]; open != c.fold.Revealed() {
+		c.setOpen(open)
+		c.fold.Finish()
+	}
 }
 
 func treemanChevron(expanded bool) string {

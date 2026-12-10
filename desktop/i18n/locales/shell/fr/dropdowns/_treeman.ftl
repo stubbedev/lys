@@ -1,6 +1,7 @@
 ### Menu Treeman
 
 dropdown-treeman-title = Treeman
+dropdown-treeman-search = Rechercher des arbres de travail
 
 ## Lignes d'arbre de travail
 dropdown-treeman-main = principal
@@ -27,6 +28,7 @@ dropdown-treeman-bucket-failed = échec
 ## État vide
 dropdown-treeman-empty-title = Aucun arbre de travail
 dropdown-treeman-empty-desc = Aucun arbre de travail géré par treeman n'est enregistré, ou le démon treeman n'est pas en cours d'exécution.
+dropdown-treeman-no-match-title = Aucun arbre de travail ne correspond
 
 ## Détail de l'arbre de travail
 dropdown-treeman-back = Retour

@@ -480,6 +480,15 @@ const (
 	hoverTransition  = 150 * time.Millisecond
 )
 
+// dropdownSearch is a dropdown's search field: lys-ui's SearchEntry,
+// changed hearing the settled query; Esc clears a query before it
+// closes the dropdown.
+func dropdownSearch(font render.Font, px float64, placeholder string, changed func(query string)) *widget.SearchEntry {
+	s := widget.NewSearchEntry(font, px, placeholder)
+	s.OnSearchChanged = changed
+	return s
+}
+
 // pageStack is a stack of a dropdown's pages or states, as tall as its
 // visible one (GTK's vhomogeneous off): a short page never takes a
 // taller hidden page's height, which would leave the card's foot

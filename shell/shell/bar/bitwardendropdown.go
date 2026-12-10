@@ -501,8 +501,7 @@ func (v *bitwardenView) buildUnlock() widget.Widget {
 
 func (v *bitwardenView) buildVault() widget.Widget {
 	page := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
-	v.search = widget.NewSearchEntry(v.font, v.px, i18n.T("dropdown-bitwarden-search"))
-	v.search.OnSearchChanged = func(string) { v.rebuildList() }
+	v.search = dropdownSearch(v.font, v.px, i18n.T("dropdown-bitwarden-search"), func(string) { v.rebuildList() })
 	page.Append(v.search, false)
 	totpCard, totpGroup := itemCard()
 	v.totpRow = widget.NewItem(v.font, "", "")

@@ -2,6 +2,7 @@ package bar
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -43,16 +44,17 @@ func TestTreemanBucketHelpers(t *testing.T) {
 func TestTreemanDropdownEmpty(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	v := openView(t, ctx, treemanDropdown).(*treemanView)
-	if len(v.list.Children()) != 1 || v.back.Visible() {
-		t.Errorf("no service: %d children, back shown %v", len(v.list.Children()), v.back.Visible())
+	if v.listPage.Visible() != treemanListNone || v.back.Visible() {
+		t.Errorf("no service: list shows %q, back shown %v", v.listPage.Visible(), v.back.Visible())
 	}
 	ctx.Treeman = &fakeTreeman{status: &treeman.Status{}}
 	v = openView(t, ctx, treemanDropdown).(*treemanView)
-	if _, ok := v.list.Children()[0].(*widget.StatusPage); !ok || len(v.list.Children()) != 1 {
-		t.Error("no repos: want only the empty state")
+	empty, ok := v.listPage.Page(treemanListNone).(*widget.StatusPage)
+	if !ok || v.listPage.Visible() != treemanListNone {
+		t.Fatalf("no repos: list shows %q, want only the empty state", v.listPage.Visible())
 	}
 	// The empty state wraps its description; the title stays one line.
-	for _, l := range treetest.All[*widget.Label](v.list) {
+	for _, l := range treetest.All[*widget.Label](empty) {
 		switch {
 		case l.HasClass("description") && !l.Wrap():
 			t.Error("the empty description does not wrap")
@@ -97,10 +99,19 @@ func TestTreemanDropdownListAndCollapse(t *testing.T) {
 	if h := onLoopOf(ctx, func() int { fold.Finish(); return fold.Measure(widget.Column, 300).Nat }); h != 0 {
 		t.Errorf("a folded card keeps %d of its rows' %d px of height", h, open)
 	}
-	// The fold survives a status refresh.
+	// The fold survives a status refresh, which keeps the card and
+	// rebuilds only the worktree that changed.
+	rows := treetest.WithClass(card, "treeman-wt")
+	next := treemanFixture()
+	next.Repos[0].Worktrees[1].State = "preparing"
+	next.Repos[0].Worktrees[1].Bucket = "up"
+	src.setStatus(next)
 	src.ticks <- struct{}{}
-	waitHeadless(t, "the refresh", func() bool { return treetest.WithClass(v.list, "treeman-repo")[0] != card })
-	if treetest.First[*widget.Revealer](t, treetest.WithClass(v.list, "treeman-repo")[0]).Revealed() {
+	waitHeadless(t, "the refresh", func() bool { return treetest.WithClass(card, "treeman-wt")[1] != rows[1] })
+	if treetest.WithClass(v.list, "treeman-repo")[0] != card || treetest.WithClass(card, "treeman-wt")[0] != rows[0] {
+		t.Error("a refresh rebuilt a card or row that did not change")
+	}
+	if fold.Revealed() {
 		t.Error("a refresh reopened the folded card")
 	}
 
@@ -327,5 +338,203 @@ func TestTreemanPrepareButtonFinalizesAFailedWorktree(t *testing.T) {
 		if got := src.ran()[before]; got != tc.ran {
 			t.Errorf("%s: prepare ran %q, want %q", tc.path, got, tc.ran)
 		}
+	}
+}
+
+// The filter matches a query against the repository, the branch and the
+// path, case-insensitively, and counts only what it shows; no query
+// shows the status as the daemon reported it.
+func TestTreemanFilter(t *testing.T) {
+	s := treemanFixture()
+	type shownRepo struct {
+		repo     string
+		branches []string
+		total    uint32
+	}
+	summarize := func(shown treemanShown) []shownRepo {
+		var out []shownRepo
+		for _, r := range shown.repos {
+			var branches []string
+			for _, wt := range r.worktrees {
+				branches = append(branches, wt.Branch)
+			}
+			out = append(out, shownRepo{r.repo.Repo, branches, r.total})
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name, query string
+		repos       []shownRepo
+		counts      [treeman.BucketFailed + 1]uint32
+	}{
+		{"none", "", []shownRepo{{"lys-shell", []string{"master", "feat"}, 2}, {"lys-ui", []string{"main"}, 1}}, [...]uint32{2, 0, 0, 1}},
+		{"branch", "feat", []shownRepo{{"lys-shell", []string{"feat"}, 1}}, [...]uint32{0, 0, 0, 1}},
+		{"branch alone", "master", []shownRepo{{"lys-shell", []string{"master"}, 1}}, [...]uint32{1, 0, 0, 0}},
+		{"repo, any case", treemanQuery(" LYS-UI "), []shownRepo{{"lys-ui", []string{"main"}, 1}}, [...]uint32{1, 0, 0, 0}},
+		{"path", "w/lys", []shownRepo{{"lys-shell", []string{"master"}, 1}, {"lys-ui", []string{"main"}, 1}}, [...]uint32{2, 0, 0, 0}},
+		{"nothing", "nope", nil, [treeman.BucketFailed + 1]uint32{}},
+	} {
+		shown := treemanFilter(s, tc.query)
+		if got := summarize(shown); !reflect.DeepEqual(got, tc.repos) {
+			t.Errorf("%s: shows %+v, want %+v", tc.name, got, tc.repos)
+		}
+		if shown.counts != tc.counts {
+			t.Errorf("%s: counts %v, want %v", tc.name, shown.counts, tc.counts)
+		}
+	}
+	if shown := treemanFilter(nil, "feat"); shown.repos != nil || shown.counts != [treeman.BucketFailed + 1]uint32{} {
+		t.Errorf("no status shows %+v", shown)
+	}
+}
+
+// searchTreeman types query into the search and lets it settle.
+func searchTreeman(ctx ModuleContext, v *treemanView, query string) {
+	doOnLoopOf(ctx, func() {
+		v.search.SetText(query)
+		v.search.OnSearchChanged(v.search.Text())
+	})
+}
+
+// shownCards are the repo cards the list shows.
+func shownCards(v *treemanView) []widget.Widget {
+	var out []widget.Widget
+	for _, c := range treetest.WithClass(v.list, "treeman-repo") {
+		if c.(*treemanCard).Visible() {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func rowBranches(card widget.Widget) []string {
+	var out []string
+	for _, r := range treetest.WithClass(card, "treeman-wt") {
+		out = append(out, r.(*revealItem).Title())
+	}
+	return out
+}
+
+// A query leaves only the matching rows and their cards, open whatever
+// their fold, and counts only them; a status refresh keeps it, and
+// clearing it brings back the whole list with its folds as they were.
+func TestTreemanSearchFiltersTheList(t *testing.T) {
+	src := &fakeTreeman{status: treemanFixture(), ticks: make(chan struct{}, 1)}
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Treeman = src
+	v := openView(t, ctx, treemanDropdown).(*treemanView)
+	shell := v.cards["lys-shell"]
+	head := treetest.WithClass(shell, "treeman-repo-header")[0].(*widget.Item)
+	doOnLoopOf(ctx, func() { head.ClickAt(widget.Point{}) })
+	if shell.fold.Revealed() {
+		t.Fatal("the header did not fold the card")
+	}
+
+	searchTreeman(ctx, v, "FEAT")
+	cards := shownCards(v)
+	if len(cards) != 1 || cards[0] != shell || !slices.Equal(rowBranches(shell), []string{"feat"}) {
+		t.Fatalf("query feat shows %d cards, lys-shell rows %q, want lys-shell with feat alone", len(cards), rowBranches(shell))
+	}
+	if !shell.fold.Revealed() || shell.count.Text() != "1" {
+		t.Errorf("a matching card: open %v count %q, want open with 1", shell.fold.Revealed(), shell.count.Text())
+	}
+	if chips := treetest.WithClass(v.list, "treeman-stat"); len(chips) != 1 {
+		t.Errorf("summary chips = %d, want the failed one alone", len(chips))
+	}
+
+	feat := treetest.WithClass(shell, "treeman-wt")[0]
+	next := treemanFixture()
+	next.Repos[1].Worktrees[0].State = "preparing"
+	src.setStatus(next)
+	src.ticks <- struct{}{}
+	waitHeadless(t, "the refresh", func() bool { return v.status == next })
+	if v.search.Text() != "FEAT" || len(shownCards(v)) != 1 || treetest.WithClass(shell, "treeman-wt")[0] != feat {
+		t.Errorf("a refresh while filtering: query %q, %d cards, row kept %v", v.search.Text(), len(shownCards(v)), treetest.WithClass(shell, "treeman-wt")[0] == feat)
+	}
+
+	searchTreeman(ctx, v, "")
+	if n := len(shownCards(v)); n != 2 || !slices.Equal(rowBranches(shell), []string{"master", "feat"}) {
+		t.Errorf("cleared: %d cards, lys-shell rows %q, want both cards and every row", n, rowBranches(shell))
+	}
+	if shell.fold.Revealed() || !v.cards["lys-ui"].fold.Revealed() {
+		t.Error("clearing the query lost the folds as they were")
+	}
+	if chips := treetest.WithClass(v.list, "treeman-stat"); len(chips) != 2 {
+		t.Errorf("summary chips = %d, want ready and failed", len(chips))
+	}
+}
+
+// A query that matches nothing shows its own empty state, not an empty
+// list; the no-worktrees state stays for a status with none.
+func TestTreemanSearchWithoutMatches(t *testing.T) {
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Treeman = &fakeTreeman{status: treemanFixture()}
+	v := openView(t, ctx, treemanDropdown).(*treemanView)
+	searchTreeman(ctx, v, "nope")
+	if v.listPage.Visible() != treemanListNoMatch {
+		t.Fatalf("no match: the list shows %q", v.listPage.Visible())
+	}
+	var title string
+	for _, l := range treetest.All[*widget.Label](v.listPage.Page(treemanListNoMatch)) {
+		if l.HasClass("title") {
+			title = l.Text()
+		}
+	}
+	if title != i18n.T("dropdown-treeman-no-match-title") {
+		t.Errorf("no-match title = %q", title)
+	}
+	searchTreeman(ctx, v, "feat")
+	if v.listPage.Visible() != treemanListRepos {
+		t.Errorf("a match: the list shows %q", v.listPage.Visible())
+	}
+}
+
+// Opened from the keyboard, the dropdown focuses its search; the
+// detail page has none and opens on no input.
+func TestTreemanSearchTakesTheKeyboardOnTheListOnly(t *testing.T) {
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Treeman = &fakeTreeman{status: treemanFixture()}
+	v := openView(t, ctx, treemanDropdown).(*treemanView)
+	if got := onLoopOf(ctx, func() widget.Widget { return dropdownFocus(v, true) }); got != v.search || !v.search.Visible() {
+		t.Errorf("from the keyboard the list focuses %T, search shown %v", got, v.search.Visible())
+	}
+	doOnLoopOf(ctx, func() { v.openDetail("/w/feat") })
+	if v.search.Visible() || v.dropdownFocus() != nil {
+		t.Errorf("the detail page: search shown %v, focus %T", v.search.Visible(), v.dropdownFocus())
+	}
+	doOnLoopOf(ctx, func() { v.openDetail("") })
+	if !v.search.Visible() || v.dropdownFocus() != v.search {
+		t.Error("back on the list the search is not shown and focused")
+	}
+}
+
+// Esc clears a query, and only an empty search lets the dropdown close.
+func TestTreemanSearchEscapeClearsFirst(t *testing.T) {
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Treeman = &fakeTreeman{status: treemanFixture()}
+	v := openView(t, ctx, treemanDropdown).(*treemanView)
+	searchTreeman(ctx, v, "feat")
+	if !onLoopOf(ctx, v.search.ConsumeEscape) || v.search.Text() != "" {
+		t.Fatalf("Esc on a query: text %q, want it taken and cleared", v.search.Text())
+	}
+	if onLoopOf(ctx, v.search.ConsumeEscape) {
+		t.Error("Esc on the empty search was taken, want it to close the dropdown")
+	}
+}
+
+// Enter in the search opens the first match; without a query or a
+// match it stays on the list.
+func TestTreemanSearchEnterOpensTheFirstMatch(t *testing.T) {
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Treeman = &fakeTreeman{status: treemanFixture()}
+	v := openView(t, ctx, treemanDropdown).(*treemanView)
+	for _, q := range []string{"", "nope"} {
+		doOnLoopOf(ctx, func() { v.search.SetText(q); v.search.OnActivate(q) })
+		if v.pages.Visible() != "list" {
+			t.Errorf("Enter on %q opened %q", q, v.pages.Visible())
+		}
+	}
+	doOnLoopOf(ctx, func() { v.search.SetText("feat"); v.search.OnActivate("feat") })
+	if v.pages.Visible() != "detail" || v.detail != "/w/feat" {
+		t.Errorf("Enter on feat opened %q for %q, want feat's details", v.pages.Visible(), v.detail)
 	}
 }

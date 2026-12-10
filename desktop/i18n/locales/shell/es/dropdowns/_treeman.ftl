@@ -1,6 +1,7 @@
 ### Treeman Dropdown
 
 dropdown-treeman-title = Treeman
+dropdown-treeman-search = Buscar árboles de trabajo
 
 ## Worktree rows
 dropdown-treeman-main = main
@@ -27,6 +28,7 @@ dropdown-treeman-bucket-failed = fallido
 ## Empty state
 dropdown-treeman-empty-title = No hay árboles de trabajo
 dropdown-treeman-empty-desc = No hay árboles de trabajo gestionados por treeman registrados, o el servicio de treeman no se está ejecutando.
+dropdown-treeman-no-match-title = Ningún árbol de trabajo coincide
 
 ## Worktree detail page
 dropdown-treeman-back = Atrás

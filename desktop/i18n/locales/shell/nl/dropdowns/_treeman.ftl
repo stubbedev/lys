@@ -1,4 +1,5 @@
 dropdown-treeman-title = Treeman
+dropdown-treeman-search = Worktrees zoeken
 
 dropdown-treeman-main = main
 
@@ -20,6 +21,7 @@ dropdown-treeman-bucket-failed = mislukt
 
 dropdown-treeman-empty-title = Geen worktrees
 dropdown-treeman-empty-desc = Er zijn geen door treeman beheerde worktrees geregistreerd, of de treeman-daemon draait niet.
+dropdown-treeman-no-match-title = Geen worktrees komen overeen
 
 dropdown-treeman-back = Terug
 dropdown-treeman-detail-repo = Repository

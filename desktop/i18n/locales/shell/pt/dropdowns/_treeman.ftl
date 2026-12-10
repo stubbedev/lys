@@ -1,4 +1,5 @@
 dropdown-treeman-title = Treeman
+dropdown-treeman-search = Pesquisar árvores de trabalho
 
 dropdown-treeman-main = main
 
@@ -20,6 +21,7 @@ dropdown-treeman-bucket-failed = falhou
 
 dropdown-treeman-empty-title = Sem árvores de trabalho
 dropdown-treeman-empty-desc = Não há árvores de trabalho geridas pelo treeman registadas, ou o serviço treeman não está em execução.
+dropdown-treeman-no-match-title = Nenhuma árvore de trabalho corresponde
 
 dropdown-treeman-back = Voltar
 dropdown-treeman-detail-repo = Repositório
