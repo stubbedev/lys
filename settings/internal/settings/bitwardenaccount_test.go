@@ -3,11 +3,11 @@ package settings
 import (
 	"context"
 	"errors"
-	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/vaultlogin"
 	"github.com/stubbedev/lys/secrets/vault"
 
