@@ -2469,6 +2469,7 @@
     ],
     "testImports": [
       "lib/dbustest",
+      "lib/fdtest",
       "lib/logind/logindtest",
       "lib/testhome",
       "lib/waittest"
@@ -2476,6 +2477,7 @@
     "testExternal": [
       "fmt",
       "slices",
+      "strconv",
       "testing"
     ]
   },
