@@ -133,8 +133,11 @@ func (v *secretsVault) close() error { return v.conn.Close() }
 // being asked or cannot be reached, or the vault's last failure.
 type vaultAccount struct {
 	*widget.Box
-	k       *kit
-	notice  *cardState
+	k      *kit
+	notice *cardState
+	// account is the card's row holding the account, hidden whole, its
+	// inset and separator with it, until lys-secrets answered.
+	account *insetRow
 	body    *widget.Box
 	ctl     vaultControl
 	stop    context.CancelFunc
@@ -169,7 +172,8 @@ func newVaultAccount(k *kit) widget.Widget {
 	a.body.Append(actions, false)
 	a.body.Append(a.form, false)
 	a.body.Append(a.problem, false)
-	a.Append(widget.NewItemGroup(a.notice, newInsetRow(a.body)), false)
+	a.account = newInsetRow(a.body)
+	a.Append(widget.NewItemGroup(a.notice, a.account), false)
 	a.show(vault.Status{}, false)
 	type opened struct {
 		ctl vaultControl
@@ -244,7 +248,7 @@ func (a *vaultAccount) reload() {
 // known is false until lys-secrets answered.
 func (a *vaultAccount) show(st vault.Status, known bool) {
 	t := locale.T()
-	a.body.SetVisible(known)
+	a.account.SetVisible(known)
 	if known {
 		a.state.SetText(vaultWords(st))
 	}

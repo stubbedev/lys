@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"slices"
 	"testing"
 
@@ -157,8 +158,22 @@ func TestWithoutLysSecretsTheAccountCardSaysSoAndOffersNothing(t *testing.T) {
 	a := newVaultAccount(k).(*vaultAccount)
 	t.Cleanup(a.close)
 	want := locale.T().Get("settings-vault-unavailable")
-	if a.notice.kind != stateUnavailable || a.notice.Title() != want || a.notice.detail.Text() != "no lys-secrets in the tests" || a.body.Visible() {
-		t.Errorf("without lys-secrets: %v %q over %q, the account shown %v", a.notice.kind, a.notice.Title(), a.notice.detail.Text(), a.body.Visible())
+	if a.notice.kind != stateUnavailable || a.notice.Title() != want || a.notice.detail.Text() != "no lys-secrets in the tests" || a.account.Visible() {
+		t.Errorf("without lys-secrets: %v %q over %q, the account shown %v", a.notice.kind, a.notice.Title(), a.notice.detail.Text(), a.account.Visible())
+	}
+}
+
+// Without lys-secrets the account card ended in an empty row: its
+// content hid, but the inset row around it, and the separator over it,
+// stayed. The card shows no row under its notice.
+func TestWithoutLysSecretsTheAccountCardEndsAtItsNotice(t *testing.T) {
+	win := laidOutPage(t, "", "bitwarden", windowWidth)
+	a := treetest.First[*vaultAccount](t, win.page)
+	notice := a.notice.Bounds()
+	for _, row := range treetest.All[*insetRow](a) {
+		if b := row.Bounds(); shownIn(win.page, row) && b.H > 0 {
+			t.Errorf("a row %dpx tall stands under the notice ending at y %d", b.H, notice.Y+notice.H)
+		}
 	}
 }
 
