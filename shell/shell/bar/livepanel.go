@@ -81,6 +81,7 @@ type panelReadings struct {
 	sink         pulse.Device
 	sinkOK       bool
 	outputs      []pulse.OutputDevice
+	inputs       []pulse.InputDevice
 	source       pulse.Device
 	sourceOK     bool
 	brightness   []brightness.Device
@@ -132,13 +133,12 @@ func (p *livePanel) read() panelReadings {
 	if p.reads&readSink != 0 && p.ctx.Pulse != nil {
 		out, err := p.ctx.Pulse.DefaultSink(ctx)
 		r.sink, r.sinkOK = out.Device, err == nil
-		r.outputs = slices.DeleteFunc(p.ctx.Pulse.OutputDevices(), func(d pulse.OutputDevice) bool {
-			return !d.Pickable(r.sinkOK && d.Key == r.sink.Key)
-		})
+		r.outputs = pickableOutputs(p.ctx.Pulse.OutputDevices(), r.sink.Key, r.sinkOK)
 	}
 	if p.reads&readSource != 0 && p.ctx.Pulse != nil {
 		in, err := p.ctx.Pulse.DefaultSource(ctx)
 		r.source, r.sourceOK = in.Device, err == nil && !in.IsMonitor()
+		r.inputs = pickableInputs(p.ctx.Pulse.InputDevices(), r.source.Key, r.sourceOK)
 	}
 	if p.reads&readBrightness != 0 && p.ctx.Brightness != nil {
 		if r.brightness, err = p.ctx.Brightness.Devices(ctx); err != nil {

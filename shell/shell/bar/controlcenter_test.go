@@ -20,15 +20,23 @@ import (
 )
 
 // listedPulse is a fakePulseSource that also lists its devices and
-// streams, as the audio page reads them: dev the one output and input,
-// no streams.
+// streams, as the audio page reads them: dev the one output and input
+// unless reading the defaults fails, then none, and no streams.
 type listedPulse struct{ *fakePulseSource }
 
 func (f listedPulse) OutputDevices() []pulse.OutputDevice {
+	if f.err != nil {
+		return nil
+	}
 	return []pulse.OutputDevice{{Device: f.dev}}
 }
 
-func (f listedPulse) InputDevices() []pulse.InputDevice { return []pulse.InputDevice{{Device: f.dev}} }
+func (f listedPulse) InputDevices() []pulse.InputDevice {
+	if f.err != nil {
+		return nil
+	}
+	return []pulse.InputDevice{{Device: f.dev}}
+}
 
 func (listedPulse) PlaybackStreams() []pulse.AudioStream { return nil }
 
@@ -383,9 +391,9 @@ func laidOutControlCenter(t *testing.T, w int) *controlCenterView {
 
 // The control center's sections share one inset: a slider section's
 // title starts in the column its row's glyph is drawn in, every
-// slider's track starts at the same x, a tile's glyph sits in the
-// middle of its circle, and a tile's body reaches the tile's edges, so
-// its hover and its clicks do.
+// slider's track starts at the same x, a section's chevron takes the
+// clicks on it, a tile's glyph sits in the middle of its circle, and a
+// tile's body reaches the tile's edges, so its hover and its clicks do.
 func TestTheControlCenterLinesItsSectionsUp(t *testing.T) {
 	v := laidOutControlCenter(t, 360)
 	onHeadlessLoop(func() bool {
@@ -405,6 +413,10 @@ func TestTheControlCenterLinesItsSectionsUp(t *testing.T) {
 			}
 			if n := len(treetest.All[*widget.Icon](findByClass(card, "control-section-title"))); n != 1 {
 				t.Errorf("%s: the title row holds %d icons, want only its chevron", section, n)
+			}
+			opener := findByClass(findByClass(card, "control-section-title"), "control-section-open")
+			if at := boundsOf(opener); v.HitTest(widget.Point{X: midX(at), Y: midY(at)}) != opener {
+				t.Errorf("%s: a click on the chevron lands on %T, not on the chevron's button", section, v.HitTest(widget.Point{X: midX(at), Y: midY(at)}))
 			}
 			tracks = append(tracks, boundsOf(findByClass(row, "dashboard-slider")).X)
 		}

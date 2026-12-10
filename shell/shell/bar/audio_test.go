@@ -40,10 +40,13 @@ type fakePulseSource struct {
 	err       error
 	ticks     chan struct{}
 	outputs   []pulse.OutputDevice
+	inputs    []pulse.InputDevice
 	defaulted chan pulse.DeviceKey
 }
 
 func (f *fakePulseSource) OutputDevices() []pulse.OutputDevice { return slices.Clone(f.outputs) }
+
+func (f *fakePulseSource) InputDevices() []pulse.InputDevice { return slices.Clone(f.inputs) }
 
 func (f *fakePulseSource) SetDefault(_ context.Context, key pulse.DeviceKey) error {
 	f.defaulted <- key

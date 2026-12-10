@@ -424,19 +424,24 @@ func (v *controlCenterView) tile(sw *panelSwitch, failed *widget.Alert, d *contr
 }
 
 // sliderCard is a slider section's card: its title, naming the device
-// it acts on, opens the section's page, over what the caller adds.
-func (v *controlCenterView) sliderCard(title string, d *controlCenterDetail, prepare func()) (*widget.Box, *widget.Item) {
-	card := dashboardCard()
+// it acts on, beside the chevron button named label, over row; the
+// title and the button both open the section's page, after prepare.
+func (v *controlCenterView) sliderCard(title, label string, d *controlCenterDetail, prepare func(), row *widget.Box) (*widget.Box, *widget.Item) {
+	open := func(from widget.Widget) {
+		prepare()
+		v.open(d, from)
+	}
 	item := widget.NewItem(v.font, title, "")
 	item.SetSmall(true)
 	item.SetEllipsize(true)
 	item.AddClass("control-section-title")
-	item.AddAction(widget.NewThemeIcon("ld-chevron-right-symbolic", itemIconPx))
-	item.SetOnActivate(func() {
-		prepare()
-		v.open(d, item)
-	})
+	item.SetOnActivate(func() { open(item) })
+	var opener *widget.Button
+	opener = ghostIconButton("ld-chevron-right-symbolic", itemIconPx, label, func() { open(opener) }, "control-section-open")
+	item.AddAction(opener)
+	card := dashboardCard()
 	card.Append(item, false)
+	card.Append(row, false)
 	return card, item
 }
 
@@ -451,25 +456,24 @@ func (v *controlCenterView) audioPage() (*audioView, *controlCenterDetail) {
 }
 
 // volume is the sound (output) or microphone (input) section: the
-// default device's mute and level, its title opening the audio
-// dropdown's picker for kind. The microphone section shows only while
-// an input is there.
+// default device's mute and level, its title and its chevron opening
+// the audio dropdown's picker for kind. The microphone section shows
+// while an input is there to pick, a default one or not.
 func (v *controlCenterView) volume(kind audioKind) *widget.Box {
 	audio, d := v.audioPage()
 	title, none := i18n.T("dropdown-control-center-sound"), i18n.T("dropdown-dashboard-no-device")
 	if kind == audioInput {
 		title, none = i18n.T("dropdown-control-center-microphone"), ""
 	}
-	card, item := v.sliderCard(title, d, func() { audio.showPage(kind.page()) })
 	failed, written := v.volumeFailed()
 	control := v.volumeControl(kind, written)
-	card.Append(control.row, false)
+	card, item := v.sliderCard(title, kind.pickerTitle(), d, func() { audio.showPage(kind.page()) }, control.row)
 	card.Append(failed, false)
 	v.refreshers = append(v.refreshers, func(r panelReadings) {
 		dev, ok := r.sink, r.sinkOK
 		if kind == audioInput {
 			dev, ok = r.source, r.sourceOK
-			card.SetVisible(ok)
+			card.SetVisible(ok || len(r.inputs) > 0)
 		}
 		control.show(dev, ok)
 		if !ok {
@@ -482,12 +486,10 @@ func (v *controlCenterView) volume(kind audioKind) *widget.Box {
 }
 
 // brightness is the display section, shown while a backlight is there:
-// one slider over every backlight, at their mean level, its title
-// opening the brightness dropdown.
+// one slider over every backlight, at their mean level, its title and
+// its chevron opening the brightness dropdown.
 func (v *controlCenterView) brightness() *widget.Box {
 	d := v.detail("brightness", brightnessDropdown(v.ctx))
-	card, item := v.sliderCard(i18n.T("dropdown-control-center-display"), d, func() {})
-	card.SetVisible(false)
 	failed := writeAlert(v.font, "brightness-failed")
 	var devices []brightness.Device
 	slider := widgets.NewDebouncedSlider(0, v.font, v.px, 0, v.ctx.Invoke, v.ctx.Clock)
@@ -512,7 +514,8 @@ func (v *controlCenterView) brightness() *widget.Box {
 	row.AddClass("dashboard-slider-row")
 	row.AppendAligned(glyph, false, widget.AlignCenter)
 	row.Append(slider, true)
-	card.Append(row, false)
+	card, item := v.sliderCard(i18n.T("dropdown-control-center-display"), i18n.T("dropdown-brightness-title"), d, func() {}, row)
+	card.SetVisible(false)
 	card.Append(failed, false)
 	v.refreshers = append(v.refreshers, func(r panelReadings) {
 		level, ok := brightness.AveragePercentage(r.brightness)

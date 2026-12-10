@@ -189,6 +189,15 @@ func (k audioKind) page() string {
 	return "output"
 }
 
+// pickerTitle names the audio dropdown's page picking kind's default
+// device, and every button opening it.
+func (k audioKind) pickerTitle() string {
+	if k == audioInput {
+		return i18n.T("dropdown-audio-input-devices")
+	}
+	return i18n.T("dropdown-audio-output-devices")
+}
+
 // glyph is kind's mute button icon at level.
 func (k audioKind) glyph(level float64, muted bool) string {
 	if k == audioInput {
@@ -251,32 +260,42 @@ func inputEntry(d pulse.Device) audioDevice {
 // readAudioState snapshots src.
 func readAudioState(ctx context.Context, src pulse.Source) audioState {
 	var s audioState
-	if d, err := src.DefaultSink(ctx); err == nil {
-		e := outputEntry(d.Device)
+	out, err := src.DefaultSink(ctx)
+	hasOut := err == nil
+	if hasOut {
+		e := outputEntry(out.Device)
 		s.defaultOut = &e
 	}
-	if d, err := src.DefaultSource(ctx); err == nil && !d.IsMonitor() {
-		e := inputEntry(d.Device)
+	in, err := src.DefaultSource(ctx)
+	hasIn := err == nil && !in.IsMonitor()
+	if hasIn {
+		e := inputEntry(in.Device)
 		s.defaultIn = &e
 	}
-	for _, d := range src.OutputDevices() {
-		if pickable(d.Device, s.defaultOut) {
-			s.outputs = append(s.outputs, outputEntry(d.Device))
-		}
+	for _, d := range pickableOutputs(src.OutputDevices(), out.Key, hasOut) {
+		s.outputs = append(s.outputs, outputEntry(d.Device))
 	}
-	for _, d := range src.InputDevices() {
-		if !d.IsMonitor() && pickable(d.Device, s.defaultIn) {
-			s.inputs = append(s.inputs, inputEntry(d.Device))
-		}
+	for _, d := range pickableInputs(src.InputDevices(), in.Key, hasIn) {
+		s.inputs = append(s.inputs, inputEntry(d.Device))
 	}
 	s.streams = src.PlaybackStreams()
 	return s
 }
 
-// pickable is whether the picker offers d, whose selected device is
-// def.
-func pickable(d pulse.Device, def *audioDevice) bool {
-	return d.Pickable(def != nil && def.key == d.Key)
+// pickableOutputs are the outputs of all the output picker offers, the
+// default sink def among them while hasDefault.
+func pickableOutputs(all []pulse.OutputDevice, def pulse.DeviceKey, hasDefault bool) []pulse.OutputDevice {
+	return slices.DeleteFunc(all, func(d pulse.OutputDevice) bool {
+		return !d.Pickable(hasDefault && d.Key == def)
+	})
+}
+
+// pickableInputs are the inputs of all the input picker offers, no
+// monitor among them, the default source def while hasDefault.
+func pickableInputs(all []pulse.InputDevice, def pulse.DeviceKey, hasDefault bool) []pulse.InputDevice {
+	return slices.DeleteFunc(all, func(d pulse.InputDevice) bool {
+		return d.IsMonitor() || !d.Pickable(hasDefault && d.Key == def)
+	})
 }
 
 // audioView is the audio dropdown: the main page (what captures the
@@ -327,8 +346,8 @@ func newAudioView(ctx ModuleContext) *audioView {
 	v.main.Add("devices", content)
 	v.main.Add("empty", widgets.EmptyState(font, px, "ld-volume-x-symbolic", i18n.T("dropdown-audio-no-devices-title"), i18n.T("dropdown-audio-no-devices-description")))
 
-	v.pickers[audioOutput] = newDevicePicker(v, audioOutput, i18n.T("dropdown-audio-output-devices"))
-	v.pickers[audioInput] = newDevicePicker(v, audioInput, i18n.T("dropdown-audio-input-devices"))
+	v.pickers[audioOutput] = newDevicePicker(v, audioOutput)
+	v.pickers[audioInput] = newDevicePicker(v, audioInput)
 	v.pages = pageStack()
 	pageSlide(v.pages, ctx.Config)
 	v.capture = newCaptureSection(ctx, font, px, func() { v.reads.request() })
@@ -416,8 +435,9 @@ func (v *audioView) follow(life context.Context) {
 }
 
 // volumeSection is the default device as an Item (its
-// icon, its name over the kind, the row opening the picker, the mute
-// button) over its labeled slider, or the no-device row.
+// icon, its name over the kind, the row and its chevron button opening
+// the picker, the mute button) over its labeled slider, or the
+// no-device row.
 type volumeSection struct {
 	*widget.Box
 	view *audioView
@@ -445,11 +465,12 @@ func newVolumeSection(v *audioView, kind audioKind) *volumeSection {
 	s.item.SetEllipsize(true)
 	s.icon = widget.NewThemeIcon("", itemIconPx)
 	s.item.SetMedia(s.icon, false)
-	s.item.SetOnActivate(func() { v.showPage(kind.page()) })
+	openPicker := func() { v.showPage(kind.page()) }
+	s.item.SetOnActivate(openPicker)
 	s.muteIcon = widget.NewThemeIcon("", itemIconPx)
 	s.mute = iconButton(s.muteIcon, audioMuteLabel(false), s.toggleMute, "audio-mute-btn", css.Ghost, css.Icon, css.Small)
 	s.item.AddAction(s.mute)
-	s.item.AddAction(widget.NewThemeIcon("ld-chevron-right-symbolic", itemIconPx))
+	s.item.AddAction(ghostIconButton("ld-chevron-right-symbolic", itemIconPx, kind.pickerTitle(), openPicker, "audio-picker-open"))
 	s.Append(s.item, false)
 
 	s.slider = widgets.NewDebouncedSlider(0, v.font, v.px, 0, v.ctx.Invoke, v.ctx.Clock)
@@ -737,7 +758,7 @@ type devicePicker struct {
 	hasActive bool
 }
 
-func newDevicePicker(v *audioView, kind audioKind, title string) *devicePicker {
+func newDevicePicker(v *audioView, kind audioKind) *devicePicker {
 	th := widget.Current()
 	p := &devicePicker{view: v, kind: kind, Box: widget.NewBox(widget.Column, 2*th.Spacing, 0)}
 	header := widget.NewBox(widget.Row, th.Spacing, 0)
@@ -745,7 +766,7 @@ func newDevicePicker(v *audioView, kind audioKind, title string) *devicePicker {
 	back := widget.NewThemeIcon("ld-arrow-left-symbolic", int(v.px))
 	backBtn := iconButton(back, i18n.T("dropdown-audio-back"), func() { v.showPage("main") }, "picker-back", css.Ghost, css.Icon, css.Small)
 	header.AppendAligned(backBtn, false, widget.AlignCenter)
-	titleLabel := widget.NewLabel(v.font, v.px, title, 0)
+	titleLabel := widget.NewLabel(v.font, v.px, kind.pickerTitle(), 0)
 	titleLabel.AddClass("picker-title", css.Heading)
 	header.AppendAligned(titleLabel, false, widget.AlignCenter)
 	p.Append(header, false)

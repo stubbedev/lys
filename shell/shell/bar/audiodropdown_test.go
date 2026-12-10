@@ -558,6 +558,48 @@ func TestAudioSectionIsAnItem(t *testing.T) {
 	}
 }
 
+// A volume section's chevron is a button named for its kind's picker:
+// a click on it lands on it, not on a glyph that takes no click, and
+// opens that picker.
+func TestAudioSectionChevronOpensItsPicker(t *testing.T) {
+	restore := widget.SetAnimationsInstant(true)
+	t.Cleanup(restore)
+	_, svc := audioFixture(t)
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Pulse = svc
+	v := openView(t, ctx, audioDropdown).(*audioView)
+	waitHeadless(t, "both sections show their device", func() bool { return v.output.item.Visible() && v.input.item.Visible() })
+	doOnLoopOf(ctx, func() {
+		sz := widget.SizeWithin(v, availSize(420, 700))
+		v.Arrange(render.Rect{W: sz.W, H: 700})
+	})
+	openers := map[audioKind]*widget.Button{}
+	for _, s := range []*volumeSection{v.output, v.input} {
+		opener, ok := onHeadlessLoop(func() widget.Widget { return findByClass(s.item, "audio-picker-open") }).(*widget.Button)
+		if !ok {
+			t.Fatalf("the %s section has no chevron button", s.kind.page())
+		}
+		openers[s.kind] = opener
+		if label := onHeadlessLoop(opener.TooltipText); label != s.kind.pickerTitle() {
+			t.Errorf("the %s chevron is named %q, want %q", s.kind.page(), label, s.kind.pickerTitle())
+		}
+		hit := onHeadlessLoop(func() widget.Widget {
+			at := boundsOf(opener)
+			return v.HitTest(widget.Point{X: midX(at), Y: midY(at)})
+		})
+		if hit != widget.Widget(opener) {
+			t.Errorf("a click on the %s chevron lands on %T, not on its button", s.kind.page(), hit)
+		}
+	}
+	for _, kind := range []audioKind{audioOutput, audioInput} {
+		click(openers[kind])
+		if page := onHeadlessLoop(v.pages.Visible); page != kind.page() {
+			t.Errorf("the %s chevron opened page %q", kind.page(), page)
+		}
+		doOnLoopOf(ctx, func() { v.showPage("main") })
+	}
+}
+
 // A refused audio write says why over the pages, naming what was being
 // done, and the next write that goes through hides it.
 func TestAudioRefusedWriteShowsWhy(t *testing.T) {
