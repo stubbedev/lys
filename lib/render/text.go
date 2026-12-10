@@ -117,6 +117,8 @@ type Typeface struct {
 	metricsRead bool
 
 	hints *hinter
+
+	cache *fontCaches
 }
 
 // FaceMetrics is a face's font-relative metrics expressed as ratios
@@ -158,12 +160,9 @@ func (t *Typeface) Metrics() FaceMetrics {
 // the two entries never contend.
 func (t *Typeface) Tabular() *Typeface {
 	if t.tabular == nil {
-		c := *t
-		c.features = []shaping.FontFeature{{Tag: ot.MustNewTag("tnum"), Value: 1}}
-		c.shaper = shaping.HarfbuzzShaper{}
-		c.tabular, c.oblique = nil, nil
-		c.strikePpem, c.strikeRead, c.bitmaps = 0, false, nil
-		t.tabular = &c
+		t.tabular = t.twin(func(c *Typeface) {
+			c.features = []shaping.FontFeature{{Tag: ot.MustNewTag("tnum"), Value: 1}}
+		})
 	}
 	return t.tabular
 }
@@ -181,14 +180,22 @@ func (t *Typeface) Oblique() *Typeface {
 		return t
 	}
 	if t.oblique == nil {
-		c := *t
-		c.slant = syntheticSlant
-		c.shaper = shaping.HarfbuzzShaper{}
-		c.tabular, c.oblique = nil, nil
-		c.strikePpem, c.strikeRead, c.bitmaps = 0, false, nil
-		t.oblique = &c
+		t.oblique = t.twin(func(c *Typeface) { c.slant = syntheticSlant })
 	}
 	return t.oblique
+}
+
+// twin is a variant of t, which derive sets apart: the same face with
+// its own shaper, memoized variants and lazy caches, and its own
+// identity in the process-wide caches.
+func (t *Typeface) twin(derive func(c *Typeface)) *Typeface {
+	c := *t
+	c.shaper = shaping.HarfbuzzShaper{}
+	c.tabular, c.oblique, c.featured = nil, nil, nil
+	c.strikePpem, c.strikeRead, c.bitmaps = 0, false, nil
+	derive(&c)
+	c.cache = newFontCaches(&c)
+	return &c
 }
 
 // Slanted reports whether the face is a synthetic oblique.
@@ -235,8 +242,12 @@ func NewTypeface(face *font.Face) (*Typeface, error) {
 }
 
 func newTypeface(face *font.Face) *Typeface {
-	return &Typeface{face: face, upem: float64(face.Upem()), hints: &hinter{}}
+	t := &Typeface{face: face, upem: float64(face.Upem()), hints: &hinter{}}
+	t.cache = newFontCaches(t)
+	return t
 }
+
+func (t *Typeface) caches() *fontCaches { return t.cache }
 
 // Family returns the resolved face's family name.
 func (t *Typeface) Family() string {
@@ -1232,6 +1243,8 @@ type Chain struct {
 	// by kind, so a style pass asking again gets the same chain - the
 	// identity the shaping cache and restyle comparisons key on.
 	variants map[string]*Chain
+
+	cache *fontCaches
 }
 
 // Metrics reports the primary face's metrics; the CSS font-relative
@@ -1249,8 +1262,12 @@ func NewChain(primary *Typeface, fallback ...*Typeface) *Chain {
 	if primary == nil {
 		panic("render.NewChain: nil primary")
 	}
-	return &Chain{primary: primary, extra: fallback, picks: map[rune]*Typeface{}}
+	c := &Chain{primary: primary, extra: fallback, picks: map[rune]*Typeface{}}
+	c.cache = newFontCaches(c)
+	return c
 }
+
+func (c *Chain) caches() *fontCaches { return c.cache }
 
 // WithResolver installs a store-backed face picker for runes neither the
 // primary nor the fallback list covers, and returns the chain. It runs on a
@@ -1307,6 +1324,7 @@ func (c *Chain) variant(key string, derive func(n *Chain)) *Chain {
 	n := *c
 	n.picks = map[rune]*Typeface{}
 	n.variants = nil
+	n.cache = newFontCaches(&n)
 	derive(&n)
 	if c.fallback != nil {
 		n.fallback = newFallbackFaces(c.resolve, c.listener)

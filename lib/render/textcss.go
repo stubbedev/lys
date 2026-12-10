@@ -33,15 +33,12 @@ func (t *Typeface) WithFeatureSpec(spec string) *Typeface {
 	if !ok {
 		return t
 	}
-	c := *t
-	c.features = feats
-	c.shaper = shaping.HarfbuzzShaper{}
-	c.tabular, c.featured = nil, nil
+	c := t.twin(func(c *Typeface) { c.features = feats })
 	if t.featured == nil {
 		t.featured = map[string]*Typeface{}
 	}
-	t.featured[spec] = &c
-	return &c
+	t.featured[spec] = c
+	return c
 }
 
 // parseFeatureSpec reads the canonical feature list `tag=v;tag=v`:

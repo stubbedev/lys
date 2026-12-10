@@ -110,7 +110,8 @@ func (t *Typeface) WithVariations(vs ...Variation) *Typeface {
 		axes[i] = font.Variation{Tag: ot.MustNewTag(v.Tag), Value: v.Value}
 	}
 	f.SetVariations(axes)
-	v := &Typeface{face: f, upem: base.upem, features: t.features, base: base, vars: kept, inst: inst, hints: &hinter{}}
+	v := newTypeface(f)
+	v.features, v.base, v.vars, v.inst = t.features, base, kept, inst
 	inst.byKey[key] = v
 	return v
 }

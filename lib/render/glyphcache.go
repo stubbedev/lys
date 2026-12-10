@@ -34,7 +34,7 @@ import (
 // itself a function of the face and glyph - so the bitmap cache keys on
 // those three.
 type glyphKey struct {
-	face  *Typeface
+	face  cacheID
 	scale float64
 	gid   font.GID
 	fx    uint8
@@ -42,7 +42,7 @@ type glyphKey struct {
 }
 
 type bitmapKey struct {
-	face *Typeface
+	face cacheID
 	gid  font.GID
 	w, h int
 }
@@ -180,7 +180,7 @@ func bucketOffset(b uint8) float64 { return float64(b) / subpixelBuckets }
 // empty outlines per draw.
 func cachedOutlineRaster(t *Typeface, gid font.GID, scale, penX, penY float64) (*GlyphMask, bool) {
 	key := glyphKey{
-		face:  t,
+		face:  t.cache.id,
 		scale: scale,
 		gid:   gid,
 		fx:    penBucket(penX),
@@ -340,7 +340,7 @@ func (sc *glyphScratch) raster(origin devicePoint, trace func(pathBuilder)) glyp
 // the scaled result: the PNG-sized source is decoded for the scale and
 // dropped.
 func cachedBitmapStrike(t *Typeface, gid font.GID, w, h int, mono bool) (GlyphRaster, bool) {
-	r := bitmapStrikes.Fetch(bitmapKey{face: t, gid: gid, w: w, h: h}, func() (GlyphRaster, int) {
+	r := bitmapStrikes.Fetch(bitmapKey{face: t.cache.id, gid: gid, w: w, h: h}, func() (GlyphRaster, int) {
 		src := bitmapPixels(t.face, gid)
 		if src == nil {
 			return GlyphRaster{}, negativeEntryCost

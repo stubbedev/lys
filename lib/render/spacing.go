@@ -14,6 +14,7 @@ type spaceable interface {
 	Font
 	shapeUncached(s string, px float64, d text.Direction, sp Spacing) *ShapedText
 	heard(s *ShapedText) *ShapedText
+	caches() *fontCaches
 }
 
 type spaced struct {
@@ -45,6 +46,15 @@ func SpacingOf(f Font) (Font, Spacing) {
 	}
 	return f, Spacing{}
 }
+
+// fontKey is f's identity in the shaping caches' keys: its font's and
+// its spacing.
+type fontKey struct {
+	id cacheID
+	sp Spacing
+}
+
+func (f spaced) key() fontKey { return fontKey{id: f.font.caches().id, sp: f.sp} }
 
 func (f spaced) Metrics() FaceMetrics { return f.font.Metrics() }
 

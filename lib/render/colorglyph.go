@@ -39,7 +39,7 @@ type colorSource struct {
 // colorKey pins one rendered color glyph; fg is zero for a glyph that
 // never paints the text color.
 type colorKey struct {
-	face   *Typeface
+	face   cacheID
 	gid    font.GID
 	scale  float64
 	fx, fy uint8
@@ -87,7 +87,7 @@ func colorRasterOf(t *Typeface, gid font.GID, scale, penX, penY float64, col Col
 		col = 0
 	}
 	fx, fy := penX-math.Floor(penX), penY-math.Floor(penY)
-	key := colorKey{face: t, gid: gid, scale: scale, fx: subpixelBucket(fx), fy: subpixelBucket(fy), fg: col}
+	key := colorKey{face: t.cache.id, gid: gid, scale: scale, fx: subpixelBucket(fx), fy: subpixelBucket(fy), fg: col}
 	return colorGlyphs.Fetch(key, func() (*colorRaster, int) {
 		var img *image.RGBA
 		var ox, oy int

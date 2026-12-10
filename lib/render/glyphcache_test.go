@@ -338,7 +338,7 @@ func TestAColdGlyphRasterAllocatesOnlyItsMask(t *testing.T) {
 	if !ok {
 		t.Fatal("g has no outline")
 	}
-	key := glyphKey{face: tf, scale: scale, gid: gid}
+	key := glyphKey{face: tf.cache.id, scale: scale, gid: gid}
 	cached := testing.AllocsPerRun(50, func() {
 		glyphs.DropAll()
 		glyphs.Put(key, g, len(g.mask))

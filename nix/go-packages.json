@@ -5957,7 +5957,8 @@
       "sync/atomic",
       "time",
       "unicode/utf8",
-      "unsafe"
+      "unsafe",
+      "weak"
     ],
     "embeds": [
       "lib/render/testdata/Cantarell-Regular.ttf",
