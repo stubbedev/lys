@@ -192,6 +192,62 @@ func TestLinksOutOfADocumentAreInertWithoutAnOpener(t *testing.T) {
 	}
 }
 
+// A document whose pages are pictures with no text layer, docrender's
+// jbig2.pdf, still draws its pages, but it has nothing to select or
+// follow: a drag across a page selects nothing, the pointer stays the
+// plain one, a click opens nothing and a search finds nothing.
+func TestADocumentWithNoTextLayerSelectsAndFindsNothing(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "docrender", "testdata", "jbig2.pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "scan.pdf"), data))
+	v, p := f.v, f.v.pages
+	if !p.Drawn(0) {
+		t.Fatal("the scanned page did not draw")
+	}
+	r, ok := p.read[0]
+	if !ok {
+		t.Fatal("the scanned page drew without its text read")
+	}
+	if r.text.Len() != 0 || len(r.links) != 0 {
+		t.Fatalf("the scanned page reads %d characters and %d links, want none", r.text.Len(), len(r.links))
+	}
+	b := p.slots[0].Bounds()
+	from, to := widget.Point{X: b.X + b.W/4, Y: b.Y + b.H/4}, widget.Point{X: b.X + 3*b.W/4, Y: b.Y + 3*b.H/4}
+	ptr := f.pointer()
+	ptr.Move(from)
+	if c := p.slots[0].CursorName(); c != "" {
+		t.Errorf("over the scanned page the cursor is %q", c)
+	}
+	ptr.Press(widget.BTNLeft, from, 0)
+	ptr.Move(to)
+	ptr.Release(widget.BTNLeft, to)
+	sel, ok := ptr.Focused().(widget.SelectedTexter)
+	if !ok {
+		t.Fatalf("the press focused %T, which has no selection to copy", ptr.Focused())
+	}
+	if got, ok := sel.SelectedText(); ok || got != "" {
+		t.Errorf("a drag across the scanned page selected %q", got)
+	}
+	if f.marked(0) != 0 {
+		t.Errorf("a drag across the scanned page marks %d boxes", f.marked(0))
+	}
+	click(ptr, from)
+	if len(f.opened) != 0 {
+		t.Errorf("a click on the scanned page opened %q", f.opened)
+	}
+	if _, ok := v.Find().(*widget.Entry); !ok {
+		t.Fatal("the scanned document shows no find bar")
+	}
+	p.find.entry.SetText("report")
+	v.FindNext(1)
+	f.settle(t)
+	if p.find.status.Text() != i18n.T("preview-find-none") || p.find.page != -1 {
+		t.Errorf("a search of the scanned document says %q and shows page %d", p.find.status.Text(), p.find.page+1)
+	}
+}
+
 // Find marks the query on the pages read and steps through its matches
 // round the document, the helper reading the pages it has not; a query
 // nowhere in it says so, and Escape ends the search before it closes
