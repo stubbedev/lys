@@ -2850,6 +2850,7 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "maps",
       "os",
       "slices",
       "testing"

@@ -33,6 +33,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/dockview"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/lockclient"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -187,6 +188,7 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 	opts := []app.Option{app.WithOpener(opener.Opener(opener.Shared().Wait, term))}
 	if session != nil {
 		opts = append(opts, app.WithSessionBus(session))
+		spawn.MoveScopesOn(session)
 	}
 	application := app.NewApplication(sess, opts...)
 	// lys-ui's Run serves the tree on the accessibility bus while the

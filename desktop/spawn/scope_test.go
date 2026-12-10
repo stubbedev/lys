@@ -3,6 +3,7 @@ package spawn
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -217,6 +218,52 @@ func TestScopeMoverReconnectsAfterTheBusCloses(t *testing.T) {
 	}
 	if mover.conn == first {
 		t.Error("the closed connection was kept")
+	}
+}
+
+func TestScopeMoverAsksOnTheConnectionItIsGiven(t *testing.T) {
+	m := &fakeManager{scopes: map[string]map[string]dbus.Variant{}}
+	onBus(t, m)
+	given := dbustest.SessionConn(t)
+	mover := &scopeMover{timeout: 5 * time.Second}
+	mover.use(given)
+	for _, name := range []string{"first", "second"} {
+		if err := mover.move(os.Getpid(), name, AppSlice); err != nil {
+			t.Fatalf("move %s: %v", name, err)
+		}
+	}
+	m.mu.Lock()
+	senders := slices.Collect(maps.Keys(m.senders))
+	m.mu.Unlock()
+	if want := []dbus.Sender{dbus.Sender(given.Names()[0])}; !slices.Equal(senders, want) {
+		t.Errorf("the scopes were asked for by %v, want only the given connection %v", senders, want)
+	}
+	if mover.conn != given || mover.ownConn {
+		t.Error("the mover opened a connection of its own beside the given one")
+	}
+}
+
+func TestScopeMoverOpensItsOwnConnectionOnceTheGivenOneCloses(t *testing.T) {
+	m := &fakeManager{scopes: map[string]map[string]dbus.Variant{}}
+	onBus(t, m)
+	given := dbustest.SessionConn(t)
+	mover := &scopeMover{timeout: 5 * time.Second}
+	mover.use(given)
+	_ = given.Close()
+	if err := mover.move(os.Getpid(), "after", AppSlice); err != nil {
+		t.Fatalf("move after the given connection closed: %v", err)
+	}
+	own := mover.conn
+	if own == given || !mover.ownConn || !own.Connected() {
+		t.Fatal("the mover kept the closed connection instead of opening its own")
+	}
+	next := dbustest.SessionConn(t)
+	mover.use(next)
+	if own.Connected() {
+		t.Error("the mover's own connection stayed open once another was given")
+	}
+	if !next.Connected() || mover.conn != next {
+		t.Error("the mover does not ask on the connection given last")
 	}
 }
 

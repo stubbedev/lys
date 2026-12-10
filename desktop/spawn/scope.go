@@ -80,12 +80,28 @@ func Scoped(cmd *exec.Cmd, name string, slice Slice) error {
 // started them, so they are in scopes of their own before it ends.
 func Settle() { scopes.moves.Wait() }
 
+// MoveScopesOn has the scope moves of the commands this process starts
+// from now on ask on conn, a session bus connection the process already
+// holds, instead of on a connection of their own. Should conn close, the
+// next move opens one.
+func MoveScopesOn(conn *dbus.Conn) { scopes.use(conn) }
+
 type scopeMover struct {
 	timeout time.Duration
 	moves   sync.WaitGroup
 
-	mu   sync.Mutex
-	conn *dbus.Conn
+	mu      sync.Mutex
+	conn    *dbus.Conn
+	ownConn bool
+}
+
+func (s *scopeMover) use(conn *dbus.Conn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ownConn {
+		_ = s.conn.Close()
+	}
+	s.conn, s.ownConn = conn, false
 }
 
 func (s *scopeMover) move(pid int, name string, slice Slice) error {
@@ -119,7 +135,7 @@ func (s *scopeMover) session(ctx context.Context) (*dbus.Conn, error) {
 		closeConn()
 		return nil, fmt.Errorf("session bus: %w", errors.Join(err, ctx.Err()))
 	}
-	s.conn = conn
+	s.conn, s.ownConn = conn, true
 	return conn, nil
 }
 
