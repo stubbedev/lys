@@ -921,7 +921,7 @@
               "TestAPageBuiltAheadIsBuiltOutBeforeItShows",
               "TestAPagesSliderTracksEndAtOneX",
               "TestAWheelStepOverALivePreviewCostsWhatOneOverItsSpaceDoes",
-              "TestAnIdleWarningMovesNoChip",
+              "TestAnIdleWarningMovesNoDropdown",
               "TestEveryDropdownShowsItsValueWholeAndAChoiceIsAsWideAsIt",
               "TestEveryShellControlWritesOnlyWhatLysShellAccepts",
               "TestEveryShellRowSaysARefusedWriteInTheAppsWords",
