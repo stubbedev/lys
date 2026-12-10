@@ -114,3 +114,22 @@ func TestTheCategoryTilesShareTheLinesWidth(t *testing.T) {
 		}
 	}
 }
+
+// Removable Drives' key went in between Categories' and its description
+// in every catalogue, so Removable Drives read what the categories do
+// and Categories read nothing. In every language the app speaks,
+// Categories is described and Removable Drives does not take its words.
+func TestTheDefaultAppsSectionsReadTheirOwnDescriptions(t *testing.T) {
+	for _, lang := range []string{"en-US", "de", "es", "fr", "it", "nl", "pt"} {
+		t.Run(lang, func(t *testing.T) {
+			inLanguage(t, lang)
+			categories := description("settings-section-default-categories")
+			if categories == "" {
+				t.Fatal("the Categories section has no description")
+			}
+			if drives := description("settings-section-removable-drives"); drives == categories {
+				t.Errorf("Removable Drives reads the categories' description %q", drives)
+			}
+		})
+	}
+}
