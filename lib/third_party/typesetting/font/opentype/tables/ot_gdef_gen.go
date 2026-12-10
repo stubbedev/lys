@@ -56,6 +56,8 @@ func ParseAttachList(src []byte) (AttachList, int, error) {
 				return item, 0, fmt.Errorf("reading AttachList: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.Coverage = Coverage1{}
 		}
 	}
 	{
@@ -461,6 +463,8 @@ func ParseLigCaretList(src []byte) (LigCaretList, int, error) {
 				return item, 0, fmt.Errorf("reading LigCaretList: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.Coverage = Coverage1{}
 		}
 	}
 	{
@@ -552,6 +556,7 @@ func ParseMarkGlyphSets(src []byte) (MarkGlyphSets, int, error) {
 			offset := int(binary.BigEndian.Uint32(src[4+i*4:]))
 			// ignore null offsets
 			if offset == 0 {
+				item.Coverages[i] = Coverage1{}
 				continue
 			}
 

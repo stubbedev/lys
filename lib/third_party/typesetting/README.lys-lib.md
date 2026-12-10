@@ -405,3 +405,57 @@ format 1), which FreeType reads, lost its whole bitmap table. Both formats now
 share `parseFixedSizeImage`: an image format with metrics in its data is read
 with them, one without takes the index's. `font/lys_bitmap_test.go` holds the
 tests, over constructed EBLC and EBDT tables.
+
+### fvar's named instances are read at their record size, and exported
+
+Not upstream yet (lys#820).
+
+`font/opentype/tables/xvar_src.go`: `Fvar` passed its axis count where
+`parseInstances` takes the size of an instance record, so a one-axis
+font's instances were read one byte apart and every coordinate past the
+first instance was garbage, and the optional PostScript name ID was read
+from the next record when a record has none. Each record is now read
+within its declared `instanceSize`, and a size too small for the record's
+coordinates fails the table, as HarfBuzz's sanitizer rejects it.
+`font/font.go` keeps the records, and `font/lys_instances.go` adds
+`Font.NamedInstances` (each instance's subfamily name and coordinates,
+for Quick Look's specimen of a variable font) and `Font.StyleName` (the
+subfamily that goes with `Describe`'s family). Pinned by
+`font/opentype/tables/lys_fvar_test.go`, over constructed fvar tables,
+and `font/lys_instances_test.go` (Quicksand VF's five instances by name
+and weight; Cantarell Regular has none).
+
+### Hostile layout and metrics tables fail instead of panicking or stalling
+
+Not upstream yet (lys#820). Found by `render`'s `FuzzLoadFonts`, every
+one a font Quick Look's specimen parses.
+
+- `font/cmap.go`: a format 4 segment whose range offset points before
+  `glyphIdArray` sliced at a negative index (a panic); it now fails the
+  subtable. Pinned by `font/lys_cmap4_test.go`.
+- `font/font.go`, `loadHVtmx`: an `hhea` or `vhea` with more long
+  metrics than the font has glyphs asked for a negative number of side
+  bearings (a panic); the long metrics are now capped at the glyph count,
+  as HarfBuzz caps them, and a header with none for its glyphs leaves the
+  direction without metrics, where `Advance` indexed the empty array.
+  Pinned by `font/lys_hmtx_test.go`.
+- `font/opentype/tables/ot_gdef_src.go`: a GDEF mark glyph sets or item
+  variation store offset past the table sliced out of range (a panic); it
+  now fails the table. Pinned by `font/opentype/tables/lys_gdef_test.go`.
+- `font/opentype/tables/ot_layout_src.go`: scripts and language systems
+  may share and overlap, so a 14 KB GSUB script list naming one
+  1000-feature language system a million times decoded a billion feature
+  indices (a fuzzed font held the loader for over a minute). A script
+  list now decodes at most eight entries per byte, at least 16384, as
+  HarfBuzz's sanitizer budgets its operations; none of the 1059 faces
+  fontconfig listed on a development machine reaches it.
+  Pinned by `font/opentype/tables/lys_scriptlist_test.go`.
+- `font/opentype/tables/ot_gsub_gen.go`, `ot_gpos_gen.go`,
+  `ot_gdef_gen.go`: a null coverage offset in a GSUB, GPOS or GDEF
+  subtable left a nil `Coverage`, and a null class definition offset in a
+  GSUB or GPOS subtable a nil `ClassDef`, which sanitizing and shaping
+  called (a panic). They now read as HarfBuzz's Null tables: a coverage
+  of no glyphs and a class definition that classes none. GDEF's own glyph
+  and mark attachment class definitions stay nil when absent, as the
+  shaper asks whether the font has them. Pinned by
+  `font/opentype/tables/lys_nulloffset_test.go`.

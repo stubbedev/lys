@@ -28,6 +28,9 @@ func (gdef *GDEF) parseMarkGlyphSetsDef(src []byte) error {
 		return fmt.Errorf("EOF: expected length: %d, got %d", headerSize+2, L)
 	}
 	offset := binary.BigEndian.Uint16(src[headerSize:])
+	if int(offset) > len(src) {
+		return fmt.Errorf("mark glyph sets at %d are past the %d-byte table", offset, len(src))
+	}
 	if offset != 0 {
 		var err error
 		gdef.MarkGlyphSetsDef, _, err = ParseMarkGlyphSets(src[offset:])
@@ -47,6 +50,9 @@ func (gdef *GDEF) parseItemVarStore(src []byte) (int, error) {
 		return 0, fmt.Errorf("EOF: expected length: %d, got %d", headerSize+4, L)
 	}
 	offset := binary.BigEndian.Uint32(src[headerSize:])
+	if uint64(offset) > uint64(len(src)) {
+		return 0, fmt.Errorf("item variation store at %d is past the %d-byte table", offset, len(src))
+	}
 	if offset != 0 {
 		var err error
 		gdef.ItemVarStore, _, err = ParseItemVarStore(src[offset:])

@@ -62,6 +62,8 @@ func ParseAlternateSubs(src []byte) (AlternateSubs, int, error) {
 				return item, 0, fmt.Errorf("reading AlternateSubs: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.Coverage = Coverage1{}
 		}
 	}
 	{
@@ -137,6 +139,8 @@ func ParseChainedContextualSubs1(src []byte) (ChainedContextualSubs1, int, error
 				return item, 0, fmt.Errorf("reading ChainedContextualSubs1: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.coverage = Coverage1{}
 		}
 	}
 	{
@@ -198,6 +202,8 @@ func ParseChainedContextualSubs2(src []byte) (ChainedContextualSubs2, int, error
 				return item, 0, fmt.Errorf("reading ChainedContextualSubs2: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.coverage = Coverage1{}
 		}
 	}
 	{
@@ -215,6 +221,8 @@ func ParseChainedContextualSubs2(src []byte) (ChainedContextualSubs2, int, error
 				return item, 0, fmt.Errorf("reading ChainedContextualSubs2: %s", err)
 			}
 			offsetBacktrackClassDef += read
+		} else {
+			item.BacktrackClassDef = ClassDef1{}
 		}
 	}
 	{
@@ -232,6 +240,8 @@ func ParseChainedContextualSubs2(src []byte) (ChainedContextualSubs2, int, error
 				return item, 0, fmt.Errorf("reading ChainedContextualSubs2: %s", err)
 			}
 			offsetInputClassDef += read
+		} else {
+			item.InputClassDef = ClassDef1{}
 		}
 	}
 	{
@@ -249,6 +259,8 @@ func ParseChainedContextualSubs2(src []byte) (ChainedContextualSubs2, int, error
 				return item, 0, fmt.Errorf("reading ChainedContextualSubs2: %s", err)
 			}
 			offsetLookaheadClassDef += read
+		} else {
+			item.LookaheadClassDef = ClassDef1{}
 		}
 	}
 	{
@@ -302,6 +314,7 @@ func ParseChainedContextualSubs3(src []byte) (ChainedContextualSubs3, int, error
 			offset := int(binary.BigEndian.Uint16(src[4+i*2:]))
 			// ignore null offsets
 			if offset == 0 {
+				item.BacktrackCoverages[i] = Coverage1{}
 				continue
 			}
 
@@ -334,6 +347,7 @@ func ParseChainedContextualSubs3(src []byte) (ChainedContextualSubs3, int, error
 			offset := int(binary.BigEndian.Uint16(src[n+i*2:]))
 			// ignore null offsets
 			if offset == 0 {
+				item.InputCoverages[i] = Coverage1{}
 				continue
 			}
 
@@ -366,6 +380,7 @@ func ParseChainedContextualSubs3(src []byte) (ChainedContextualSubs3, int, error
 			offset := int(binary.BigEndian.Uint16(src[n+i*2:]))
 			// ignore null offsets
 			if offset == 0 {
+				item.LookaheadCoverages[i] = Coverage1{}
 				continue
 			}
 
@@ -474,6 +489,8 @@ func ParseContextualSubs1(src []byte) (ContextualSubs1, int, error) {
 				return item, 0, fmt.Errorf("reading ContextualSubs1: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.coverage = Coverage1{}
 		}
 	}
 	{
@@ -533,6 +550,8 @@ func ParseContextualSubs2(src []byte) (ContextualSubs2, int, error) {
 				return item, 0, fmt.Errorf("reading ContextualSubs2: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.coverage = Coverage1{}
 		}
 	}
 	{
@@ -550,6 +569,8 @@ func ParseContextualSubs2(src []byte) (ContextualSubs2, int, error) {
 				return item, 0, fmt.Errorf("reading ContextualSubs2: %s", err)
 			}
 			offsetClassDef += read
+		} else {
+			item.ClassDef = ClassDef1{}
 		}
 	}
 	{
@@ -605,6 +626,7 @@ func ParseContextualSubs3(src []byte) (ContextualSubs3, int, error) {
 			offset := int(binary.BigEndian.Uint16(src[6+i*2:]))
 			// ignore null offsets
 			if offset == 0 {
+				item.Coverages[i] = Coverage1{}
 				continue
 			}
 
@@ -776,6 +798,8 @@ func ParseLigatureSubs(src []byte) (LigatureSubs, int, error) {
 				return item, 0, fmt.Errorf("reading LigatureSubs: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.Coverage = Coverage1{}
 		}
 	}
 	{
@@ -834,6 +858,8 @@ func ParseMultipleSubs(src []byte) (MultipleSubs, int, error) {
 				return item, 0, fmt.Errorf("reading MultipleSubs: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.Coverage = Coverage1{}
 		}
 	}
 	{
@@ -892,6 +918,8 @@ func ParseReverseChainSingleSubs(src []byte) (ReverseChainSingleSubs, int, error
 				return item, 0, fmt.Errorf("reading ReverseChainSingleSubs: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.coverage = Coverage1{}
 		}
 	}
 	{
@@ -905,6 +933,7 @@ func ParseReverseChainSingleSubs(src []byte) (ReverseChainSingleSubs, int, error
 			offset := int(binary.BigEndian.Uint16(src[6+i*2:]))
 			// ignore null offsets
 			if offset == 0 {
+				item.BacktrackCoverages[i] = Coverage1{}
 				continue
 			}
 
@@ -937,6 +966,7 @@ func ParseReverseChainSingleSubs(src []byte) (ReverseChainSingleSubs, int, error
 			offset := int(binary.BigEndian.Uint16(src[n+i*2:]))
 			// ignore null offsets
 			if offset == 0 {
+				item.LookaheadCoverages[i] = Coverage1{}
 				continue
 			}
 
@@ -1067,6 +1097,8 @@ func ParseSingleSubstData1(src []byte) (SingleSubstData1, int, error) {
 				return item, 0, fmt.Errorf("reading SingleSubstData1: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.Coverage = Coverage1{}
 		}
 	}
 	return item, n, nil
@@ -1099,6 +1131,8 @@ func ParseSingleSubstData2(src []byte) (SingleSubstData2, int, error) {
 				return item, 0, fmt.Errorf("reading SingleSubstData2: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.Coverage = Coverage1{}
 		}
 	}
 	{

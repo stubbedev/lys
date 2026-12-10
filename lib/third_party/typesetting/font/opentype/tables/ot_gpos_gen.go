@@ -194,6 +194,8 @@ func ParseChainedContextualPos1(src []byte) (ChainedContextualPos1, int, error) 
 				return item, 0, fmt.Errorf("reading ChainedContextualPos1: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.coverage = Coverage1{}
 		}
 	}
 	{
@@ -255,6 +257,8 @@ func ParseChainedContextualPos2(src []byte) (ChainedContextualPos2, int, error) 
 				return item, 0, fmt.Errorf("reading ChainedContextualPos2: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.coverage = Coverage1{}
 		}
 	}
 	{
@@ -272,6 +276,8 @@ func ParseChainedContextualPos2(src []byte) (ChainedContextualPos2, int, error) 
 				return item, 0, fmt.Errorf("reading ChainedContextualPos2: %s", err)
 			}
 			offsetBacktrackClassDef += read
+		} else {
+			item.BacktrackClassDef = ClassDef1{}
 		}
 	}
 	{
@@ -289,6 +295,8 @@ func ParseChainedContextualPos2(src []byte) (ChainedContextualPos2, int, error) 
 				return item, 0, fmt.Errorf("reading ChainedContextualPos2: %s", err)
 			}
 			offsetInputClassDef += read
+		} else {
+			item.InputClassDef = ClassDef1{}
 		}
 	}
 	{
@@ -306,6 +314,8 @@ func ParseChainedContextualPos2(src []byte) (ChainedContextualPos2, int, error) 
 				return item, 0, fmt.Errorf("reading ChainedContextualPos2: %s", err)
 			}
 			offsetLookaheadClassDef += read
+		} else {
+			item.LookaheadClassDef = ClassDef1{}
 		}
 	}
 	{
@@ -359,6 +369,7 @@ func ParseChainedContextualPos3(src []byte) (ChainedContextualPos3, int, error) 
 			offset := int(binary.BigEndian.Uint16(src[4+i*2:]))
 			// ignore null offsets
 			if offset == 0 {
+				item.BacktrackCoverages[i] = Coverage1{}
 				continue
 			}
 
@@ -391,6 +402,7 @@ func ParseChainedContextualPos3(src []byte) (ChainedContextualPos3, int, error) 
 			offset := int(binary.BigEndian.Uint16(src[n+i*2:]))
 			// ignore null offsets
 			if offset == 0 {
+				item.InputCoverages[i] = Coverage1{}
 				continue
 			}
 
@@ -423,6 +435,7 @@ func ParseChainedContextualPos3(src []byte) (ChainedContextualPos3, int, error) 
 			offset := int(binary.BigEndian.Uint16(src[n+i*2:]))
 			// ignore null offsets
 			if offset == 0 {
+				item.LookaheadCoverages[i] = Coverage1{}
 				continue
 			}
 
@@ -648,6 +661,8 @@ func ParseContextualPos1(src []byte) (ContextualPos1, int, error) {
 				return item, 0, fmt.Errorf("reading ContextualPos1: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.coverage = Coverage1{}
 		}
 	}
 	{
@@ -707,6 +722,8 @@ func ParseContextualPos2(src []byte) (ContextualPos2, int, error) {
 				return item, 0, fmt.Errorf("reading ContextualPos2: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.coverage = Coverage1{}
 		}
 	}
 	{
@@ -724,6 +741,8 @@ func ParseContextualPos2(src []byte) (ContextualPos2, int, error) {
 				return item, 0, fmt.Errorf("reading ContextualPos2: %s", err)
 			}
 			offsetClassDef += read
+		} else {
+			item.ClassDef = ClassDef1{}
 		}
 	}
 	{
@@ -779,6 +798,7 @@ func ParseContextualPos3(src []byte) (ContextualPos3, int, error) {
 			offset := int(binary.BigEndian.Uint16(src[6+i*2:]))
 			// ignore null offsets
 			if offset == 0 {
+				item.Coverages[i] = Coverage1{}
 				continue
 			}
 
@@ -865,6 +885,8 @@ func ParseCursivePos(src []byte) (CursivePos, int, error) {
 				return item, 0, fmt.Errorf("reading CursivePos: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.coverage = Coverage1{}
 		}
 	}
 	{
@@ -1107,6 +1129,8 @@ func ParseMarkBasePos(src []byte) (MarkBasePos, int, error) {
 				return item, 0, fmt.Errorf("reading MarkBasePos: %s", err)
 			}
 			offsetMarkCoverage += read
+		} else {
+			item.markCoverage = Coverage1{}
 		}
 	}
 	{
@@ -1124,6 +1148,8 @@ func ParseMarkBasePos(src []byte) (MarkBasePos, int, error) {
 				return item, 0, fmt.Errorf("reading MarkBasePos: %s", err)
 			}
 			offsetBaseCoverage += read
+		} else {
+			item.BaseCoverage = Coverage1{}
 		}
 	}
 	{
@@ -1187,6 +1213,8 @@ func ParseMarkLigPos(src []byte) (MarkLigPos, int, error) {
 				return item, 0, fmt.Errorf("reading MarkLigPos: %s", err)
 			}
 			offsetMarkCoverage += read
+		} else {
+			item.MarkCoverage = Coverage1{}
 		}
 	}
 	{
@@ -1204,6 +1232,8 @@ func ParseMarkLigPos(src []byte) (MarkLigPos, int, error) {
 				return item, 0, fmt.Errorf("reading MarkLigPos: %s", err)
 			}
 			offsetLigatureCoverage += read
+		} else {
+			item.LigatureCoverage = Coverage1{}
 		}
 	}
 	{
@@ -1267,6 +1297,8 @@ func ParseMarkMarkPos(src []byte) (MarkMarkPos, int, error) {
 				return item, 0, fmt.Errorf("reading MarkMarkPos: %s", err)
 			}
 			offsetMark1Coverage += read
+		} else {
+			item.Mark1Coverage = Coverage1{}
 		}
 	}
 	{
@@ -1284,6 +1316,8 @@ func ParseMarkMarkPos(src []byte) (MarkMarkPos, int, error) {
 				return item, 0, fmt.Errorf("reading MarkMarkPos: %s", err)
 			}
 			offsetMark2Coverage += read
+		} else {
+			item.Mark2Coverage = Coverage1{}
 		}
 	}
 	{
@@ -1389,6 +1423,8 @@ func ParsePairPosData1(src []byte) (PairPosData1, int, error) {
 				return item, 0, fmt.Errorf("reading PairPosData1: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.coverage = Coverage1{}
 		}
 	}
 	{
@@ -1452,6 +1488,8 @@ func ParsePairPosData2(src []byte) (PairPosData2, int, error) {
 				return item, 0, fmt.Errorf("reading PairPosData2: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.coverage = Coverage1{}
 		}
 	}
 	{
@@ -1469,6 +1507,8 @@ func ParsePairPosData2(src []byte) (PairPosData2, int, error) {
 				return item, 0, fmt.Errorf("reading PairPosData2: %s", err)
 			}
 			offsetClassDef1 += read
+		} else {
+			item.ClassDef1 = ClassDef1{}
 		}
 	}
 	{
@@ -1486,6 +1526,8 @@ func ParsePairPosData2(src []byte) (PairPosData2, int, error) {
 				return item, 0, fmt.Errorf("reading PairPosData2: %s", err)
 			}
 			offsetClassDef2 += read
+		} else {
+			item.ClassDef2 = ClassDef1{}
 		}
 	}
 	{
@@ -1662,6 +1704,8 @@ func ParseSinglePosData1(src []byte) (SinglePosData1, int, error) {
 				return item, 0, fmt.Errorf("reading SinglePosData1: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.coverage = Coverage1{}
 		}
 	}
 	{
@@ -1702,6 +1746,8 @@ func ParseSinglePosData2(src []byte) (SinglePosData2, int, error) {
 				return item, 0, fmt.Errorf("reading SinglePosData2: %s", err)
 			}
 			offsetCoverage += read
+		} else {
+			item.coverage = Coverage1{}
 		}
 	}
 	{

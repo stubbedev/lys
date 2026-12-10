@@ -57,12 +57,44 @@ type ScriptList struct {
 	Scripts []Script          `isOpaque:""`
 }
 
+// scriptListBudget is how many language systems and feature indices a
+// script list of n bytes may decode: eight per byte, at least 16384, as
+// HarfBuzz's sanitizer allows. Scripts and language systems may share
+// and overlap, so a list of a few kilobytes can name one large array
+// millions of times.
+func scriptListBudget(n int) int { return max(16384, 8*n) }
+
+// scriptCost is how many language systems and feature indices the
+// script at the start of src decodes, counted no further than past
+// budget. What lies past src is not counted: ParseScript rejects it.
+func scriptCost(src []byte, budget int) int {
+	if len(src) < 4 {
+		return 0
+	}
+	langSysCount := int(binary.BigEndian.Uint16(src[2:]))
+	cost := 1 + langSysCount
+	features := func(offset int) {
+		if offset != 0 && offset+6 <= len(src) {
+			cost += int(binary.BigEndian.Uint16(src[offset+4:]))
+		}
+	}
+	features(int(binary.BigEndian.Uint16(src)))
+	for i := 0; i < langSysCount && cost <= budget && 4+6*i+6 <= len(src); i++ {
+		features(int(binary.BigEndian.Uint16(src[4+6*i+4:])))
+	}
+	return cost
+}
+
 func (sl *ScriptList) parseScripts(src []byte) error {
 	sl.Scripts = make([]Script, len(sl.Records))
+	budget := scriptListBudget(len(src))
 	for i, rec := range sl.Records {
 		var err error
 		if L := len(src); L < int(rec.Offset) {
 			return fmt.Errorf("EOF: expected length: %d, got %d", rec.Offset, L)
+		}
+		if budget -= scriptCost(src[rec.Offset:], budget); budget < 0 {
+			return fmt.Errorf("script %d of %d decodes past the list's budget of %d entries", i, len(sl.Records), scriptListBudget(len(src)))
 		}
 		sl.Scripts[i], _, err = ParseScript(src[rec.Offset:])
 		if err != nil {

@@ -5,6 +5,7 @@ package font
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"sort"
 
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font/opentype/tables"
@@ -271,6 +272,9 @@ func newCmap4(cm tables.CmapSubtable4) (cmap4, error) {
 			// we resolve the indexes
 			entry.indexes = make([]tables.GlyphID, entry.end-entry.start+1)
 			indexStart := idRangeOffset/2 + i - segCount
+			if indexStart < 0 {
+				return nil, fmt.Errorf("invalid cmap subtable format 4: segment %d's range offset %d lies before the glyphs array", i, idRangeOffset)
+			}
 			if len(cm.GlyphIDArray) < 2*(indexStart+len(entry.indexes)) {
 				return nil, errors.New("invalid cmap subtable format 4 glyphs array length")
 			}

@@ -176,6 +176,8 @@ type Font struct {
 	mvar mvar
 	gvar gvar
 
+	instances []tables.InstanceRecord
+
 	// Advanced layout tables.
 
 	GDEF tables.GDEF // An absent table has a nil GlyphClassDef
@@ -247,6 +249,7 @@ func NewFont(ld *ot.Loader) (*Font, error) {
 	raw, _ = ld.RawTable(ot.Tag('f'<<24 | 'v'<<16 | 'a'<<8 | 'r'))
 	fvar, _, _ := tables.ParseFvar(raw)
 	out.fvar = newFvar(fvar)
+	out.instances = fvar.Instances
 
 	raw, _ = ld.RawTable(ot.Tag('a'<<24 | 'v'<<16 | 'a'<<8 | 'r'))
 	out.avar, _, _ = tables.ParseAvar(raw)
@@ -554,7 +557,11 @@ func loadHVtmx(hheaRaw, htmxRaw []byte, numGlyphs int) (*tables.Hhea, tables.Hmt
 		return nil, tables.Hmtx{}, err
 	}
 
-	hmtx, _, err := tables.ParseHmtx(htmxRaw, int(hhea.NumOfLongMetrics), numGlyphs-int(hhea.NumOfLongMetrics))
+	if hhea.NumOfLongMetrics == 0 && numGlyphs > 0 {
+		return nil, tables.Hmtx{}, errors.New("metrics header lists no long metrics for its glyphs")
+	}
+	longMetrics := min(int(hhea.NumOfLongMetrics), numGlyphs)
+	hmtx, _, err := tables.ParseHmtx(htmxRaw, longMetrics, numGlyphs-longMetrics)
 	if err != nil {
 		return nil, tables.Hmtx{}, err
 	}
