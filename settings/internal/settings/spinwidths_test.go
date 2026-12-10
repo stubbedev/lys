@@ -2,6 +2,7 @@ package settings
 
 import (
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -119,4 +120,49 @@ func TestARebuiltCardsSpinsKeepThePagesWidth(t *testing.T) {
 	if len(widths) != 1 {
 		t.Errorf("the Thresholds page's spins are %v wide after a rebuild, want one width", widths)
 	}
+}
+
+// Every unset optional spin read "Inherite(": the page's spin width,
+// capped for value ranges, cut its placeholder. An unset spin on every
+// page that shows one reads its placeholder whole.
+func TestAnUnsetSpinReadsItsPlaceholderWhole(t *testing.T) {
+	for _, id := range []string{"thresholds", "motion", "wm-pointer", barPageID} {
+		win := laidOutPage(t, "", id, sweepW)
+		for _, f := range win.page.advanced {
+			f.setOpen(true)
+		}
+		layOut(win, sweepW)
+		unset := 0
+		for _, s := range pageSpins(win.page) {
+			if !shown(s) || !s.Empty() || s.Placeholder() == "" {
+				continue
+			}
+			unset++
+			if need, got := placeholderWidth(s), s.Bounds().W; got < need {
+				t.Errorf("%s: an unset spin reading %q is %dpx wide, its placeholder needs %dpx", id, s.Placeholder(), got, need)
+			}
+		}
+		if unset == 0 {
+			t.Errorf("%s shows no unset spin", id)
+		}
+	}
+}
+
+// pageSpins are the spin buttons under root, bare or a field's own.
+func pageSpins(root widget.Widget) []*widget.SpinButton {
+	spins := treetest.All[*widget.SpinButton](root)
+	for _, f := range treetest.All[spinControl](root) {
+		spins = append(spins, f.spinButton())
+	}
+	return spins
+}
+
+// placeholderWidth is the width s asks for fitted to its placeholder,
+// its own width given back after.
+func placeholderWidth(s *widget.SpinButton) int {
+	least, most := s.WidthChars()
+	defer s.SetWidthChars(least, most)
+	n := utf8.RuneCountInString(s.Placeholder())
+	s.SetWidthChars(n, n)
+	return s.Measure(widget.Row, widget.Unknown).Nat
 }

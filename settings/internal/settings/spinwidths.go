@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"unicode/utf8"
+
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -26,7 +28,8 @@ type spinWidths struct {
 
 // spinWidestChars caps the width a value range gives a spin, so one
 // field of an unbounded range does not widen every spin of its page; a
-// longer value pans in its field.
+// longer value pans in its field. An optional spin's placeholder, what
+// it reads while it holds no value, is never capped: it shows whole.
 const spinWidestChars = 6
 
 func newSpinWidths() *spinWidths {
@@ -44,7 +47,7 @@ func (g *spinWidths) addSpin(s *widget.SpinButton) {
 		return
 	}
 	least, _ := s.WidthChars()
-	g.own[s] = min(least, spinWidestChars)
+	g.own[s] = max(min(least, spinWidestChars), utf8.RuneCountInString(s.Placeholder()))
 	g.spins = append(g.spins, s)
 	g.chars = max(g.chars, g.own[s])
 	for _, o := range g.spins {
