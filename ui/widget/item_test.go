@@ -171,6 +171,23 @@ func TestAnItemsDecorativeActionActivatesIt(t *testing.T) {
 	}
 }
 
+// An activatable item's action that takes a press and its drag but no
+// click, as a slider does, hears its press, and the item does not
+// activate.
+func TestAnItemsPressableActionKeepsItsPress(t *testing.T) {
+	face := goldenFace(t)
+	it := NewItem(face, "Volume", "")
+	activations := 0
+	it.SetOnActivate(func() { activations++ })
+	knob := &pressCounter{sz: Size{W: 40, H: 16}}
+	it.AddAction(knob)
+	arrangeTree(t, it, 400, 80)
+	clickAt(&Router{Root: it}, knob)
+	if knob.presses != 1 || activations != 0 {
+		t.Errorf("a click on the pressable action: presses %d, activations %d, want the action alone", knob.presses, activations)
+	}
+}
+
 // Removing an item from a group drops the separator beside it, wherever
 // the item sits, and Clear empties it.
 func TestItemGroupRemove(t *testing.T) {

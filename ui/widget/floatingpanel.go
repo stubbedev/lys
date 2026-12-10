@@ -329,7 +329,7 @@ func (h *panelHandle) Children() []Widget { return h.AppendChildren(nil) }
 func (h *panelHandle) AppendChildren(buf []Widget) []Widget { return append(buf, h.child) }
 
 func (h *panelHandle) HitTest(p Point) Widget {
-	if hit := HitChild(h.child, p); hit != nil && interactiveWithin(hit, h) {
+	if hit := HitChild(h.child, p); hit != nil && interactiveWithin(hit, h, p) {
 		return hit
 	}
 	return h.HitLeaf(h, p)

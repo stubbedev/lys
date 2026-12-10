@@ -129,7 +129,7 @@ func (c *Chip) syncDismissName() {
 // anywhere else is the chip's own, its drag handle.
 func (c *Chip) HitTest(p Point) Widget {
 	hit := c.composite.HitTest(p)
-	if hit == nil || interactiveWithin(hit, c) || chipBoxWithin(hit, c) {
+	if hit == nil || interactiveWithin(hit, c, p) || chipBoxWithin(hit, c) {
 		return hit
 	}
 	return c

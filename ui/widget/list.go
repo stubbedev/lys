@@ -1166,6 +1166,10 @@ func (r *listRow) Paint(cv *render.Canvas) {
 // HitTest returns the proxy while p is inside its band.
 func (r *listRow) HitTest(p Point) Widget { return r.HitLeaf(r, p) }
 
+// claimPointer offers a press on the row to the list's hooks: the row
+// is the list's own part, not a control of its own.
+func (r *listRow) claimPointer(e PointerEvent) bool { return r.list.claimPointer(e) }
+
 // ClickAt applies the list's click selection, then the row's own.
 func (r *listRow) ClickAt(p Point) { r.list.rowClick(r, p) }
 

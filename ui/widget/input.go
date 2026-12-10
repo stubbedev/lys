@@ -68,7 +68,8 @@ type Clicker interface {
 
 // ClickDecliner is a Clicker that takes only some of its clicks: one it
 // declines goes on to the nearest SetOnClickWithin hook above it, as if
-// it were no Clicker there.
+// it were no Clicker there. Where it declines it takes no press or drag
+// either, so a selectable container around it keeps the press.
 type ClickDecliner interface {
 	TakesClickAt(p Point) bool
 }
@@ -161,35 +162,42 @@ type TooltipAnchorer interface {
 	TooltipAnchor() render.Rect
 }
 
-// IsInteractive reports whether w or any ancestor consumes presses:
-// buttons, sliders, toggles, text inputs, and scroll areas. Hit tests
-// return the deepest widget, often a plain label inside a control, so
-// apps checking "was this chrome?" must walk up. Parents are recorded
-// during Arrange, so call it on an arranged tree. Enabled state does
-// not change the answer: a disabled button is still interactive — it
-// consumes the press and swallows it — never chrome.
-func IsInteractive(w Widget) bool { return interactiveWithin(w, nil) }
+// IsInteractive reports whether a press that hits w at p is taken by w
+// or an ancestor: buttons, sliders, toggles, text inputs, scroll areas,
+// and any widget the router hands a press, a drag or a click to. Hit
+// tests return the deepest widget, often a plain label inside a
+// control, so apps checking "was this chrome?" must walk up. Parents
+// are recorded during Arrange, so call it on an arranged tree. Enabled
+// state does not change the answer: a disabled button is still
+// interactive — it consumes the press and swallows it — never chrome.
+func IsInteractive(w Widget, p Point) bool { return interactiveWithin(w, nil, p) }
 
 // interactiveWithin is IsInteractive's walk stopped at stop (exclusive):
-// whether a press at w is consumed by a control at or below stop - a
+// whether a press at p on w is taken by a widget at or below stop - a
 // selectable container's item asks it to leave controls inside the
-// item their clicks.
-func interactiveWithin(w, stop Widget) bool {
+// item their input.
+func interactiveWithin(w, stop Widget, p Point) bool {
 	for ; w != nil && w != stop; w = parentOf(w) {
-		if isControl(w) {
+		if takesPointer(w, p) {
 			return true
 		}
 	}
 	return false
 }
 
-// isControl reports whether w itself consumes presses.
-func isControl(w Widget) bool {
-	switch w.(type) {
-	case *Button, *Slider, *Switch, *CheckButton, *Entry, *TextArea, *Scroll, *Dropdown, *List:
-		return true
+// takesPointer reports whether w itself takes a press at p, by the
+// rules Press, Move and Release route one with: it hears the press
+// (PressSetter, PressAter), the drag that follows (DragMover,
+// DragSource) or the click (a Clicker, or a SetOnClickWithin hook). A
+// ClickDecliner that declines p takes none of them there.
+func takesPointer(w Widget, p Point) bool {
+	if takesClickAt(w, p) {
+		switch w.(type) {
+		case Clicker, PressSetter, PressAter, DragMover, DragSource:
+			return true
+		}
 	}
-	return false
+	return ownClickWithin(w) != nil
 }
 
 // IsEnabled reports whether w accepts input: its own flag AND every
@@ -1568,13 +1576,6 @@ func clickTarget(w Widget, p Point) (Clicker, func()) {
 	return nil, clickWithinOf(w)
 }
 
-// takesClick reports whether a release that hits w at p clicks
-// something.
-func takesClick(w Widget, p Point) bool {
-	c, within := clickTarget(w, p)
-	return c != nil || within != nil
-}
-
 func takesClickAt(w Widget, p Point) bool {
 	d, ok := w.(ClickDecliner)
 	return !ok || d.TakesClickAt(p)
@@ -1591,16 +1592,24 @@ func clickWithinOf(w Widget) func() {
 				return nil
 			}
 		}
-		if cw, ok := at.(interface{ clickWithin() func() }); ok {
-			if fn := cw.clickWithin(); fn != nil {
-				if !IsEnabled(at) {
-					return nil
-				}
-				return fn
+		if fn := ownClickWithin(at); fn != nil {
+			if !IsEnabled(at) {
+				return nil
 			}
+			return fn
 		}
 	}
 	return nil
+}
+
+// ownClickWithin is the SetOnClickWithin hook w itself registered, nil
+// when it has none.
+func ownClickWithin(w Widget) func() {
+	cw, ok := w.(interface{ clickWithin() func() })
+	if !ok {
+		return nil
+	}
+	return cw.clickWithin()
 }
 
 // FocusVisible reports whether w holds a focus that should show

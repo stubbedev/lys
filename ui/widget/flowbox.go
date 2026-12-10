@@ -531,7 +531,7 @@ func (c *FlowBoxChild) Paint(cv *render.Canvas) {
 // HitTest resolves through the child; in a selectable box the wrapper
 // takes every press but those a control inside the child consumes.
 func (c *FlowBoxChild) HitTest(p Point) Widget {
-	if hit := HitChild(c.child, p); hit != nil && (c.box == nil || c.box.mode == SelectionNone || interactiveWithin(hit, c)) {
+	if hit := HitChild(c.child, p); hit != nil && (c.box == nil || c.box.mode == SelectionNone || interactiveWithin(hit, c, p)) {
 		return hit
 	}
 	return c.HitLeaf(c, p)

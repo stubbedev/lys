@@ -794,14 +794,14 @@ func (it *Item) a11yName() string { return it.Title() }
 func (it *Item) a11yDescription() string { return it.Description() }
 
 // HitTest resolves an activatable item to itself, but for the parts of
-// its actions that take the click themselves, such as a button; a
-// decorative action, such as an icon, activates the item. A plain item
+// its actions that take the pointer themselves, such as a button or a
+// slider; a decorative action, such as an icon, activates the item. A plain item
 // hits its parts.
 func (it *Item) HitTest(p Point) Widget {
 	if it.activate == nil {
 		return it.composite.HitTest(p)
 	}
-	if hit := HitChild(it.actions, p); hit != nil && takesClick(hit, p) {
+	if hit := HitChild(it.actions, p); hit != nil && interactiveWithin(hit, it, p) {
 		return hit
 	}
 	if it.control != nil && it.column == nil {

@@ -90,9 +90,9 @@ func TestDisabledButtonSwallowsInput(t *testing.T) {
 	})
 
 	t.Run("disabled does not mean chrome", func(t *testing.T) {
-		b, _, _, _ := newButton()
+		b, _, p, _ := newButton()
 		b.SetEnabled(false)
-		if !IsInteractive(b) {
+		if !IsInteractive(b, p) {
 			t.Error("a disabled button stopped classifying as interactive")
 		}
 	})

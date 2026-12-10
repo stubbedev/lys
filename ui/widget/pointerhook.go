@@ -67,7 +67,7 @@ func claimPointer(hit Widget, e PointerEvent) bool {
 		if c, ok := w.(pointerClaimer); ok && c.claimPointer(e) {
 			return true
 		}
-		if isControl(w) {
+		if takesPointer(w, e.At) {
 			return false
 		}
 	}

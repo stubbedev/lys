@@ -586,7 +586,7 @@ func (r *ListBoxRow) Paint(cv *render.Canvas) {
 // HitTest returns the child or header widget under p when it can
 // handle the hit, or the row itself.
 func (r *ListBoxRow) HitTest(p Point) Widget {
-	if hit := HitChild(r.child, p); hit != nil && (r.box == nil || r.box.mode == SelectionNone || !r.selectable || interactiveWithin(hit, r)) {
+	if hit := HitChild(r.child, p); hit != nil && (r.box == nil || r.box.mode == SelectionNone || !r.selectable || interactiveWithin(hit, r, p)) {
 		return hit
 	}
 	if r.headH > 0 {

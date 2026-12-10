@@ -55,12 +55,13 @@ func TestShowcaseControlsReceivePresses(t *testing.T) {
 			{"text area", show.area},
 			{"scroll", show.scrolled},
 		} {
-			over := show.root.HitTest(center(c.w))
+			p := center(c.w)
+			over := show.root.HitTest(p)
 			if over == nil {
-				t.Errorf("%s: hit test at %v missed the tree entirely", c.name, center(c.w))
+				t.Errorf("%s: hit test at %v missed the tree entirely", c.name, p)
 				continue
 			}
-			if !widget.IsInteractive(over) {
+			if !widget.IsInteractive(over, p) {
 				t.Errorf("%s: hit %T is not interactive; a press would move the window", c.name, over)
 			}
 		}
@@ -92,7 +93,7 @@ func TestShowcaseControlsReceivePresses(t *testing.T) {
 	t.Run("wheel over the list scrolls it", func(t *testing.T) {
 		before, _ := show.scrolled.Offset()
 		p := center(show.scrolled)
-		if over := show.root.HitTest(p); !widget.IsInteractive(over) {
+		if over := show.root.HitTest(p); !widget.IsInteractive(over, p) {
 			t.Fatalf("list content hit %T is not interactive", over)
 		}
 		router.Move(p)
