@@ -730,3 +730,26 @@ func TestRemovingALoginItemAsksBeforeDeletingItsFile(t *testing.T) {
 	pickers.respond(responseConfirm)
 	noFile(t, file)
 }
+
+// Login Items said its apps list was empty in a card state, a large
+// icon over a line, with Add app on a row of its own, while its commands
+// list said so in a list's end. An empty apps list ends as every list
+// does: its empty line, then its end leading with Add app.
+func TestAnEmptyLoginAppsListEndsAsEveryListDoes(t *testing.T) {
+	empty := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", empty)
+	t.Setenv("XDG_CONFIG_DIRS", filepath.Join(empty, "none"))
+	win := laidOutPage(t, "", loginItemsID, windowWidth)
+	l := treetest.First[*loginItems](t, win.page)
+	if shown(l.appsState) {
+		t.Errorf("the empty apps list shows a card state reading %q", shownTexts(l.appsState))
+	}
+	note := treetest.LabelReading(t, l.apps, locale.T().Get("settings-login-apps-none"))
+	if !shown(note) || !note.HasClass("list-empty") {
+		t.Errorf("the empty apps list's line is shown %v, a list's empty line %v", shown(note), note.HasClass("list-empty"))
+	}
+	ends := treetest.WithClass(l.apps, "list-end")
+	if len(ends) != 1 || !isListAdd(ends[0].(*widget.Box).Children()[0]) || boundsOf(ends[0]).Y <= note.Bounds().Y {
+		t.Errorf("the apps list has %d ends, want one under its empty line leading with Add app", len(ends))
+	}
+}

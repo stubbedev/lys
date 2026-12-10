@@ -337,12 +337,16 @@ func withUserManager[T any](fn func(context.Context, userManager) (T, error)) (T
 
 type loginItems struct {
 	*widget.Box
-	k             *kit
-	dirs          autostartDirs
-	desktops      []string
-	apps          *widget.ItemGroup
-	appsState     *cardState
+	k         *kit
+	dirs      autostartDirs
+	desktops  []string
+	apps      *widget.ItemGroup
+	appsState *cardState
+	// add is the apps card's last row: the list's end, saying the list
+	// is empty while it is, and Add app. Nil where the autostart
+	// directories cannot be named.
 	add           *insetRow
+	end           listEnd
 	services      *widget.ItemGroup
 	servicesState *cardState
 	filter        *widget.SearchEntry
@@ -379,9 +383,9 @@ func (l *loginItems) openApps() {
 		return
 	}
 	l.dirs = dirs
-	var add *widget.Button
-	add = l.k.listAddButton("settings-login-apps-add", func() { l.pickApp(add) })
-	l.add = newInsetAction(add)
+	end := gapBox(widget.Column)
+	l.end = l.k.listEnd(end, "settings-login-apps-none", "settings-login-apps-add", func() { l.pickApp(l.end.add) })
+	l.add = newInsetAction(end)
 	l.loadApps()
 }
 
@@ -412,8 +416,6 @@ func (l *loginItems) showApps(r autostartListing) {
 	switch {
 	case r.err != nil:
 		l.appsState.Unavailable("ld-power-symbolic", t.Get("settings-login-apps-unreadable"), r.err)
-	case len(r.entries) == 0:
-		l.appsState.Empty("ld-power-symbolic", t.Get("settings-login-apps-none"))
 	default:
 		l.appsState.Clear()
 		for _, e := range r.entries {
@@ -421,6 +423,7 @@ func (l *loginItems) showApps(r autostartListing) {
 		}
 	}
 	if l.add != nil {
+		l.end.empty.SetVisible(r.err == nil && len(r.entries) == 0)
 		l.apps.Append(l.add)
 	}
 }
