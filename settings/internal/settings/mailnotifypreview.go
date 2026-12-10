@@ -1,8 +1,6 @@
 package settings
 
 import (
-	"time"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/jinja"
@@ -10,8 +8,6 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
-
-	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
 const (
@@ -19,20 +15,20 @@ const (
 	mailBodyPath    = "modules.mail.notify-body"
 )
 
-// mailNotificationPreview is lys-shell's notification card as a new
+// mailNotificationPreview is lys-shell's notification popup as a new
 // message's notification shows it, its wording filled with the
-// placeholders' samples.
+// placeholders' samples, on the screen the Notifications page previews
+// its popup on; with mail notifications off, that screen says so as an
+// off surface's does.
 func mailNotificationPreview(k *kit) widget.Widget {
 	return newLivePreview(k, "settings-mail-notification-preview", drawMailNotification)
 }
 
 func drawMailNotification(k *kit, cfg *config.Config, font render.Font) widget.Widget {
 	if !cfg.Mail.Notify {
-		return k.note(locale.T().Get("settings-mail-notification-preview-off"), "settings-preview-state")
+		return offScreen(k, notificationPreviewScreenH, "settings-mail-notification-preview-off")
 	}
-	box := widget.NewBox(widget.Column, 0, widget.Current().Padding)
-	box.AppendAligned(notifyview.Preview(cfg, font, time.Time{}, mailNotificationContent(cfg.Mail), k.invoke), false, widget.AlignCenter)
-	return box
+	return notificationOnScreen(k, cfg, font, mailNotificationContent(cfg.Mail))
 }
 
 // mailNotificationContent is the notification lys-shell's mail service

@@ -1,13 +1,13 @@
 package settings
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -72,18 +72,29 @@ func TestTheMailNotificationWearsTheFirstAccountsIcon(t *testing.T) {
 	}
 }
 
-// With notifications off, the preview's line reads from the page's
-// label column, where the section's description starts, not centred
-// over the card.
-func TestMailNotificationsOffReadFromTheLabelColumn(t *testing.T) {
-	win := laidOutPage(t, "modules:\n  mail:\n    notify: false\n", "mail", 1000)
-	want := locale.T().Get("settings-mail-notification-preview-off")
-	off := treetest.LabelReading(t, win.page, want)
-	if off.Alignment() != render.AlignStart {
-		t.Errorf("%q is aligned %v, want the start", want, off.Alignment())
+// With mail notifications off, the preview collapsed to a dim line that
+// read as a third line of the section's description. It stays the
+// screen the popup shows on, as tall, saying on a plate that the
+// notifications are off, as the Notifications page's off popup does.
+func TestMailNotificationsOffShowTheOffScreen(t *testing.T) {
+	heights := map[bool]int{}
+	for _, on := range []bool{true, false} {
+		win := laidOutPage(t, fmt.Sprintf("modules:\n  mail:\n    notify: %v\n", on), "mail", 1000)
+		preview := mailPreview(t, win.page)
+		screens := treetest.All[*widget.DrawingArea](preview)
+		if len(screens) == 0 {
+			t.Fatalf("notify %v: the preview draws no screen", on)
+		}
+		heights[on] = screens[0].Bounds().H
+		if on {
+			continue
+		}
+		off := treetest.LabelReading(t, preview, locale.T().Get("settings-mail-notification-preview-off"))
+		if sb, ob := screens[0].Bounds(), off.Bounds(); ob.Y < sb.Y || ob.Y+ob.H > sb.Y+sb.H {
+			t.Errorf("the off line at %v is not on the screen at %v", ob, sb)
+		}
 	}
-	desc := treetest.LabelReading(t, win.page, description("settings-section-mail-notifications"))
-	if off.Bounds().X != desc.Bounds().X {
-		t.Errorf("%q starts at x %d, the section's description at %d", want, off.Bounds().X, desc.Bounds().X)
+	if heights[true] != heights[false] {
+		t.Errorf("the screen is %dpx tall with notifications on, %dpx off", heights[true], heights[false])
 	}
 }
