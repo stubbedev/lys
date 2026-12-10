@@ -115,3 +115,39 @@ func TestThePlacementReadsAsASectionTitle(t *testing.T) {
 		t.Errorf("%q reads in %#08x, a section title in %#08x", status.Text(), uint32(sc), uint32(tc))
 	}
 }
+
+// A bar item page's Add to Bar, and the way to the Bar page that takes
+// its place, ended on the card's outer edge, 18px past every control of
+// the cards under it. They end on the page's control edge.
+func TestABarItemPagesPlacementEndsOnTheControlEdge(t *testing.T) {
+	win := styledWindowOf(testKit(t, "bar:\n  layout:\n    - monitor: \"*\"\n      right: [clock]\n"))
+	checked := 0
+	for _, spec := range barItemPages() {
+		win.show(spec.id)
+		layOut(win, windowWidth)
+		heads := treetest.All[*barItemHead](win.page)
+		if len(heads) != 1 {
+			continue
+		}
+		edge := -1
+		for _, r := range win.page.rows {
+			if shown(r) {
+				b := boundsOf(r.ctl)
+				edge = b.X + b.W
+				break
+			}
+		}
+		for _, b := range []*widget.Button{heads[0].placement.add, heads[0].placement.arrange} {
+			if b == nil || !shown(b) {
+				continue
+			}
+			checked++
+			if end := b.Bounds().X + b.Bounds().W; end != edge {
+				t.Errorf("%s: %q ends at x %d, the page's controls at %d", spec.id, treetest.Labels(b), end, edge)
+			}
+		}
+	}
+	if checked < 2 {
+		t.Fatalf("only %d bar item pages show a placement button", checked)
+	}
+}

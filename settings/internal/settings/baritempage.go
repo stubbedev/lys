@@ -46,7 +46,7 @@ func barItemPage(module config.BarModule, page pageSpec, parts barItemParts) pag
 		preview = func(k *kit) previewWidget { return barItemPreview(k, only(module)) }
 	}
 	page.lead = func(k *kit) widget.Widget {
-		head := newBarItemHead(k, only(module), preview(k))
+		head := newBarItemHead(k, only(module), preview(k)).onPage()
 		if parts.note == nil {
 			return head
 		}
