@@ -3,7 +3,9 @@ package harness
 import (
 	"image"
 	"testing"
+	"time"
 
+	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -107,4 +109,64 @@ func TestPowerControlFailsWhenItsOutputGoes(t *testing.T) {
 	_, ev := powerFor(t, c)
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error { return b.RemoveOutput(b.Outputs()[0]) })
 	c.DispatchUntil("the power object failed", func() bool { return ev.failed })
+}
+
+func fadingPower(t *testing.T, out time.Duration) func(*compositor.Config) {
+	return func(cfg *compositor.Config) {
+		on := true
+		table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{
+			anim.FadeOut: {Enabled: &on, Shape: anim.Linear, Duration: &out},
+		})
+		if len(errs) != 0 {
+			t.Fatal(errs)
+		}
+		cfg.Animations = table
+	}
+}
+
+func TestAPowerClientSeesOffAtOnceAndTheOutputDarkensAfterItsFade(t *testing.T) {
+	t.Parallel()
+	h := StartWith(t, fadingPower(t, 200*time.Millisecond), small)
+	c := testclient.Connect(t, h.Socket())
+	p, ev := powerFor(t, c)
+	if err := p.SetMode(cwop.ZwlrOutputPowerV1ModeOff); err != nil {
+		t.Fatal(err)
+	}
+	c.DispatchUntil("off", func() bool { return len(ev.modes) == 2 })
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		if b.Outputs()[0].State().Power != backend.PoweredOn {
+			t.Error("the output went dark before it faded to black")
+		}
+		return nil
+	})
+	h.Eventually("the output to go dark after its fade", func(b *headless.Backend, _ *compositor.Compositor) bool {
+		return b.Outputs()[0].State().Power == backend.PoweredOff
+	})
+	c.Sync()
+	if len(ev.modes) != 2 || ev.modes[1] != cwop.ZwlrOutputPowerV1ModeOff {
+		t.Errorf("modes %v, want on then one off", ev.modes)
+	}
+}
+
+func TestPowerOnDuringTheFadeToOffKeepsTheOutputLit(t *testing.T) {
+	t.Parallel()
+	h := StartWith(t, fadingPower(t, time.Minute), small)
+	c := testclient.Connect(t, h.Socket())
+	p, ev := powerFor(t, c)
+	if err := p.SetMode(cwop.ZwlrOutputPowerV1ModeOff); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SetMode(cwop.ZwlrOutputPowerV1ModeOn); err != nil {
+		t.Fatal(err)
+	}
+	c.DispatchUntil("off, then on", func() bool { return len(ev.modes) == 3 })
+	if ev.modes[1] != cwop.ZwlrOutputPowerV1ModeOff || ev.modes[2] != cwop.ZwlrOutputPowerV1ModeOn {
+		t.Errorf("modes %v, want on, off, on", ev.modes)
+	}
+	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
+		if b.Outputs()[0].State().Power != backend.PoweredOn {
+			t.Error("an output turned back on during its fade to black went dark")
+		}
+		return nil
+	})
 }

@@ -302,6 +302,7 @@ type Compositor struct {
 	inherited          map[*output.Output]*inheritHold
 	inheritFades       map[*output.Output]*inheritedFade
 	splash             func() *splashframe.GreeterFrame
+	powerFades         map[*output.Output]*powerFade
 	splashSaid         bool
 	inheritTimeout     time.Duration
 	inheritGrace       time.Duration
@@ -632,6 +633,7 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 		inherited:      map[*output.Output]*inheritHold{},
 		inheritFades:   map[*output.Output]*inheritedFade{},
 		colorClaimed:   map[backend.Output]bool{},
+		powerFades:     map[*output.Output]*powerFade{},
 		loop:           l,
 		clock:          l.Now,
 		display:        display,
@@ -928,6 +930,9 @@ func (c *Compositor) Close() error {
 	}
 	for o := range c.inheritFades {
 		errs = append(errs, c.dropInheritedFade(o))
+	}
+	for o := range c.powerFades {
+		errs = append(errs, c.dropPowerFade(o))
 	}
 	for _, t := range c.timers {
 		errs = append(errs, t.Remove())

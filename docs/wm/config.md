@@ -497,8 +497,8 @@ An event's unset key comes from its parent, else its default motion below. A
 | `windows_minimize` | `windows` | Minimizing and restoring | `genie` (toward the taskbar's rectangle, else the nearest edge), `fade` | cross-fade |
 | `overview` | `global` | The [overview](#overview) opening, closing and rearranging | | still |
 | `fade` | `global` | Every fade | | fade |
-| `fade_in` | `fade` | A window or the session lock fading in, and the first frames over a frame lys-wm inherited from a splash or the greeter | | fade |
-| `fade_out` | `fade` | A window or the session lock fading out | | fade |
+| `fade_in` | `fade` | A window or the session lock fading in, the first frames over a frame lys-wm inherited from a splash or the greeter, and an output fading in from black when it powers on | | fade |
+| `fade_out` | `fade` | A window or the session lock fading out, and an output fading to black before it powers off | | fade |
 | `fade_switch` | `fade` | Active/inactive opacity change | | fade |
 | `fade_dim` | `fade` | `dim_inactive` coming and going | | fade |
 | `fade_shadow` | `fade` | Shadow `color`/`color_inactive` change | | fade |

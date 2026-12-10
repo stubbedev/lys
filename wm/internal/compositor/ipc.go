@@ -65,7 +65,7 @@ func (c *Compositor) Snapshot() ipc.Snapshot {
 			Mode:         wmipc.Mode{Width: mode.Size.X, Height: mode.Size.Y, RefreshMHz: mode.RefreshMHz},
 			Workspace:    active,
 			Focused:      b.Name() == focusedOutput,
-			Powered:      b.State().Lit(),
+			Powered:      c.Powered(o),
 			Shader:       shader,
 			ShaderError:  shaderError,
 			HDR:          b.State().HDR.Active,

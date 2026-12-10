@@ -275,6 +275,13 @@ func (c *Compositor) addCursorPlane(o *output.Output) {
 
 func (c *Compositor) placeCursor(o *output.Output) (bool, error) {
 	hw, ok := c.hwCursors[o]
+	if _, fading := c.powerFades[o]; fading {
+		c.cursorShown = c.cursorShown[:0]
+		if !ok {
+			return true, nil
+		}
+		return true, hw.hide()
+	}
 	if !ok {
 		return false, nil
 	}

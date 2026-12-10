@@ -224,7 +224,7 @@ func (c *Compositor) FinishAdoption() error {
 		return err
 	}
 	for _, name := range a.off {
-		if err := c.dpms(wm.DPMSAction{Mode: wm.SwitchOff, Output: name}); err != nil {
+		if err := c.keepOff(name); err != nil {
 			return err
 		}
 	}

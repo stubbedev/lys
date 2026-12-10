@@ -114,6 +114,7 @@ func (c *Compositor) frame(o *output.Output) error {
 	if err := c.settleInheritedFade(o, c.frameTime); err != nil {
 		return err
 	}
+	c.settlePowerFade(o, c.frameTime)
 	if err := c.settleWobbles(); err != nil {
 		return err
 	}
@@ -231,6 +232,7 @@ func (c *Compositor) render(o *output.Output) error {
 	}
 	c.drawInheritedHold(pass, o, bounds)
 	c.drawInheritedFade(pass, o, bounds)
+	c.drawPowerFade(pass, o, bounds)
 	pass.cursorFrom = len(pass.ops)
 	placed, err := c.placeCursor(o)
 	if err != nil {
