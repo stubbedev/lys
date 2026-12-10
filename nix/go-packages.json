@@ -400,8 +400,7 @@
       "desktop/mime",
       "desktop/tzdb",
       "lib/intconv",
-      "lib/third_party/typesetting/fontscan",
-      "lib/woff2"
+      "lib/third_party/typesetting/fontscan"
     ],
     "external": [
       "bufio",

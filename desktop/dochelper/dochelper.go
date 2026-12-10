@@ -23,8 +23,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stubbedev/lys/lib/woff2"
-
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
@@ -508,7 +506,7 @@ func PictureFile(path, mimeType string) bool {
 // fontMagics are what a font file begins with: a TrueType font, an
 // OpenType font, Apple's TrueType and PostScript fonts, a collection, a
 // WOFF and a WOFF2 font.
-var fontMagics = [...]string{"\x00\x01\x00\x00", "OTTO", "true", "typ1", "ttcf", "wOFF", woff2.Signature}
+var fontMagics = [...]string{"\x00\x01\x00\x00", "OTTO", "true", "typ1", "ttcf", "wOFF", "wOF2"}
 
 // FontFile reports whether the file at path begins as a font file does,
 // which the helper serves as its specimen rather than as a document.
