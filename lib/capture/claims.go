@@ -3,7 +3,6 @@ package capture
 import (
 	"errors"
 	"fmt"
-	"image"
 	"sync"
 )
 
@@ -53,12 +52,7 @@ var ErrRevoked = errors.New("capture: the source's dmabuf claim was revoked")
 // process claims once, whatever the streams of it ask for. The cursor is not
 // part of it: a source's capture is one and carries no pointer, and a stream
 // that shows the pointer paints it in its own copy of the frames (Stream).
-type claimKey struct {
-	socket string
-	kind   streamKind
-	name   string
-	region image.Rectangle
-}
+type claimKey streamSource
 
 // String names the source in a message.
 func (k claimKey) String() string {
@@ -75,7 +69,7 @@ func (k claimKey) String() string {
 
 // claimKey is s's key.
 func (s streamSource) claimKey() claimKey {
-	return claimKey{socket: s.socket, kind: s.kind, name: s.name, region: s.region}
+	return claimKey(s)
 }
 
 // claimKeyOf is the key of src, the one its shared capture opens under: the
