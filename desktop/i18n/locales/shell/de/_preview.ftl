@@ -24,6 +24,11 @@ preview-archive-size = Größe
 preview-archive-modified = Geändert
 preview-font-sample = Victor jagt zwölf Boxkämpfer quer über den großen Sylter Deich
 preview-font-styles-more = Nur die ersten { $shown } Schnitte dieser Schrift werden angezeigt.
+preview-font-damaged = Die Schrift ist beschädigt und kann nicht angezeigt werden.
+preview-font-too-large = Die Schrift ist zu groß zum Anzeigen.
+preview-font-timeout = Das Anzeigen der Schrift hat zu lange gedauert.
+preview-font-unsupported = Diese Art von Schrift kann nicht angezeigt werden.
+preview-font-failed = Die Schrift konnte nicht angezeigt werden.
 preview-table-rows = { $count ->
     [one] { $shown } Zeile
    *[other] { $shown } Zeilen

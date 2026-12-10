@@ -24,6 +24,11 @@ preview-archive-size = Dimensione
 preview-archive-modified = Modificato
 preview-font-sample = Quel fez sghembo copre davanti
 preview-font-styles-more = Vengono mostrati solo i primi { $shown } stili di questo font.
+preview-font-damaged = Il font è danneggiato e non può essere mostrato.
+preview-font-too-large = Il font è troppo grande per essere mostrato.
+preview-font-timeout = Il font ha impiegato troppo tempo per essere mostrato.
+preview-font-unsupported = Questo tipo di font non può essere mostrato.
+preview-font-failed = Non è stato possibile mostrare il font.
 preview-table-rows = { $count ->
     [one] { $shown } riga
    *[other] { $shown } righe

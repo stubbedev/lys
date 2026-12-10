@@ -59,10 +59,11 @@ func (p *Pictures) Held() int64 { return p.budget.Held() }
 // Sources are what loading reads files through: the MIME database
 // that types them, the thumbnailer that makes a document's thumbnail
 // (nil makes none, so such a file shows its icon), the pictures'
-// budget, and what opens a document whole for a request for its pages
-// (nil opens none, so a document shows its thumbnail), and what makes a
-// file or folder on a network location readable (nil reads none, so
-// such a file is Unreadable).
+// budget, what opens a document whole for a request for its pages and
+// a font for its specimen, in the helper (nil opens none, so a document
+// shows its thumbnail and a font its icon), and what makes a file or
+// folder on a network location readable (nil reads none, so such a
+// file is Unreadable).
 type Sources struct {
 	MIME       *mime.Database
 	Thumbnails *thumbnail.Thumbnailer
@@ -137,7 +138,6 @@ type Content struct {
 	text     textHead
 	markdown mdHead
 	table    table
-	font     fontSpecimen
 	video    media.Source
 	folder   folderStats
 	document document
@@ -227,16 +227,17 @@ func failed(info Info, f Failure, err error) Content {
 // holds; a picture decodes whole within the budget, an SVG drawing
 // drawn to fill the request's box; a video opens its demuxer; text
 // reads its first TextBytes, Markdown laid out, a CSV or TSV table read
-// into rows and JSON indented; an archive lists its entries; a font
-// parses for its specimen. A drawing or table that does not read shows
-// as its text. A video without a picture, text that does not read as
-// text, a font or archive that does not read, and every other type show
-// their thumbnail fitted into the request's box, else their icon. A picture
-// held in memory decodes as a picture file does. A document asked for
-// its pages opens through the helper, falling back to its thumbnail,
-// else its icon, with why. A file on a network location loads as its
-// fetched copy, and one that cannot be fetched is Unreadable; a folder
-// there shows what its listing found.
+// into rows and JSON indented; an archive lists its entries. A drawing
+// or table that does not read shows as its text. A video without a
+// picture, text that does not read as text, an archive that does not
+// read, a font file that does not begin as one, and every other type
+// show their thumbnail fitted into the request's box, else their icon.
+// A picture held in memory decodes as a picture file does. A document
+// asked for its pages, and a font for its specimen, opens through the
+// helper, which parses it, falling back to its thumbnail, else its
+// icon, with why. A file on a network location loads as its fetched
+// copy, and one that cannot be fetched is Unreadable; a folder there
+// shows what its listing found.
 func Load(ctx context.Context, src Sources, req Request) Content {
 	if req.Memory != nil {
 		return loadMemory(ctx, src, *req.Memory)
@@ -261,7 +262,7 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 		return loadConfined(ctx, src, req.Path, info, exif.TopLeft)
 	}
 	if req.Pages && src.Documents != nil && dochelper.ReadsFile(src.MIME, req.Path, info.Type) {
-		return loadDocument(ctx, src, req, info)
+		return loadPages(ctx, src, req, info, Document)
 	}
 	switch RendererFor(src.MIME, info.Type) {
 	case Folder:
@@ -303,8 +304,8 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 	case Archive:
 		return loadArchive(ctx, req.Path, info)
 	case Font:
-		if c, ok := loadFont(req.Path, info); ok {
-			return c
+		if src.Documents != nil && dochelper.FontFile(req.Path) {
+			return loadPages(ctx, src, req, info, Font)
 		}
 	case Text:
 		return loadTextOr(ctx, src, req, info)
@@ -335,14 +336,15 @@ func fetch(ctx context.Context, src Sources, loc string) (Fetched, error) {
 
 func isDocument(db *mime.Database, mimeType string) bool { return dochelper.Reads(db, mimeType) }
 
-// loadDocument opens the document at path through the helper and reads
-// what it says of itself. One that does not open shows its thumbnail,
-// else its icon, saying why; the helper it started is closed.
-func loadDocument(ctx context.Context, src Sources, req Request, info Info) Content {
+// loadPages opens the document at path, or the font whose specimen it
+// shows, through the helper, showing its pages as r, and reads what it
+// says of itself. One that does not open shows its thumbnail, else its
+// icon, saying why; the helper it started is closed.
+func loadPages(ctx context.Context, src Sources, req Request, info Info, r Renderer) Content {
 	client := src.Documents(req.Path)
 	pages, err := client.Info()
 	if err == nil && ctx.Err() == nil {
-		return Content{info: info, renderer: Document, document: document{client: client, info: pages}}
+		return Content{info: info, renderer: r, document: document{client: client, info: pages}}
 	}
 	if cerr := client.Close(); cerr != nil {
 		log.Printf("preview: closing %s: %v", req.Path, cerr)

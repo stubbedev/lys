@@ -23,6 +23,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/woff2"
+
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
@@ -501,6 +503,27 @@ func PictureFile(path, mimeType string) bool {
 		return false
 	}
 	return string(head) == untypedPictures[i].magic
+}
+
+// fontMagics are what a font file begins with: a TrueType font, an
+// OpenType font, Apple's TrueType and PostScript fonts, a collection, a
+// WOFF and a WOFF2 font.
+var fontMagics = [...]string{"\x00\x01\x00\x00", "OTTO", "true", "typ1", "ttcf", "wOFF", woff2.Signature}
+
+// FontFile reports whether the file at path begins as a font file does,
+// which the helper serves as its specimen rather than as a document.
+// One that cannot be read is none.
+func FontFile(path string) bool {
+	f, err := os.Open(path) //nolint:gosec // the file a reader asks about
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var head [4]byte
+	if _, err := io.ReadFull(f, head[:]); err != nil {
+		return false
+	}
+	return slices.Contains(fontMagics[:], string(head[:]))
 }
 
 // generic are the types the MIME database gives a file it can say no

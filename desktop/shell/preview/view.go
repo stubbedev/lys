@@ -119,11 +119,11 @@ type View struct {
 	message *widget.Label
 	open    *widget.Button
 	code    *widgets.CodeView
-	// markdown shows Markdown and specimen a font's specimen, each a
-	// document the view lays out a row of at a time, and table a table's
-	// or an archive's rows, a list that lays out the rows near the view.
+	// markdown shows Markdown, a document the view lays out a row of at
+	// a time, and table a table's or an archive's rows, a list that lays
+	// out the rows near the view; pages shows a document's pages and a
+	// font's specimen, as the helper draws them.
 	markdown *uidoc.View
-	specimen *uidoc.View
 	table    *widget.ColumnView[[]string]
 	picture  *widget.ImageView
 	video    *widget.Video
@@ -157,7 +157,7 @@ type attachment struct {
 func New(cfg Config) *View {
 	th := widget.Current()
 	small := smallPx()
-	v := &View{cfg: cfg, markdown: newMarkdown(cfg.Font), specimen: newSpecimen(cfg.Font)}
+	v := &View{cfg: cfg, markdown: newMarkdown(cfg.Font)}
 	v.visual = widget.NewBox(widget.Column, th.Spacing, 0)
 	v.visual.AddClass("preview-visual")
 	v.fade = widget.NewCrossfade(v.visual)
@@ -195,14 +195,6 @@ func newMarkdown(font render.Font) *uidoc.View {
 	md.SetCodeScheme(scheme.Widget(), scheme.Read)
 	md.SetCodeClass(widgets.CodeLineClass)
 	return md
-}
-
-// newSpecimen is the view a font's specimen shows in: each line in the
-// face and size it names, the whole scrolling as a document does.
-func newSpecimen(font render.Font) *uidoc.View {
-	specimen := uidoc.New(font, specimenLinePx, "preview-font")
-	specimen.Scroll().AddClass("preview-font")
-	return specimen
 }
 
 // smallPx is the size of the detail line, the message, code and a
@@ -459,8 +451,8 @@ func (v *View) Close() {
 // keyboard; Escape goes back from an attachment a document carries to
 // the document, while one shows; Space and Escape close the view when
 // the host handles that, and Page Up and Page Down page the text,
-// document, table or specimen shown. It reports whether it handled the
-// key.
+// Markdown, document or specimen shown. It reports whether it handled
+// the key.
 func (v *View) Key(sym xkb.Keysym) bool {
 	if v.renderer == Empty {
 		return false
@@ -495,7 +487,7 @@ func (v *View) Key(sym xkb.Keysym) bool {
 // for the host to give the keyboard; nil while no document's pages
 // show.
 func (v *View) Find() widget.Widget {
-	if v.renderer != Document {
+	if !v.paged() {
 		return nil
 	}
 	if e := v.pages.find.open(); e != nil {
@@ -508,8 +500,11 @@ func (v *View) Find() widget.Widget {
 // before it for a negative one, round the document, and reports
 // whether there was a search to step through.
 func (v *View) FindNext(dir int) bool {
-	return v.renderer == Document && v.pages.find.next(dir)
+	return v.paged() && v.pages.find.next(dir)
 }
+
+// paged reports pages showing: a document's, or a font's specimen.
+func (v *View) paged() bool { return v.renderer == Document || v.renderer == Font }
 
 // Typing reports the find bar showing with its field holding the
 // keyboard.
@@ -517,10 +512,14 @@ func (v *View) Typing() bool { return v.pages.find.typing > 0 && v.pages.find.ba
 
 // Page scrolls what shows a page down for a positive delta, up for a
 // negative one, and reports whether it moved: false for nothing that
-// scrolls, a zero delta, and at the end it heads for. A Markdown file
-// and a specimen are documents, whose rows it pages through; a text file
-// pages the code view it shows in.
+// scrolls, a zero delta, and at the end it heads for. A document's
+// pages and a font's specimen scroll a screen at a time, a Markdown
+// file pages through its rows, and a text file pages the code view it
+// shows in.
 func (v *View) Page(delta int) bool {
+	if v.paged() {
+		return v.pages.page(delta)
+	}
 	if doc := v.document(); doc != nil {
 		switch {
 		case delta < 0:
@@ -544,8 +543,6 @@ func (v *View) document() *uidoc.View {
 	switch v.renderer {
 	case Markdown:
 		return v.markdown
-	case Font:
-		return v.specimen
 	}
 	return nil
 }
@@ -626,13 +623,11 @@ func (v *View) apply(c Content) {
 		}
 		v.table = newTable(v.cfg.Font, smallPx(), c.table, expand)
 		v.fit(v.table, v.cfg.Text)
-	case Font:
-		v.showDocument(v.specimen, uidoc.Build(specimenBlocks(v.cfg.Font, widgets.TextPx(styling.Body, 1), c.font)))
 	case Folder:
 		v.showIcon(folderIcon)
 	case Icon:
 		v.showIcon(v.iconOf(c.info))
-	case Document:
+	case Document, Font:
 		v.pages.show(c.document, v.cfg.Image)
 		v.fit(v.pages.root, v.pagesSize())
 	case Failed:
@@ -642,7 +637,7 @@ func (v *View) apply(c Content) {
 	}
 	if c.docErr != nil {
 		log.Print(c.docErr)
-		v.message.SetText(documentMessage(c.docErr))
+		v.message.SetText(pagesMessage(c.docErr, RendererFor(v.cfg.MIME, c.info.Type) == Font))
 		v.visual.Append(v.message, false)
 	}
 	v.setDetail(detail(name, c))
@@ -718,10 +713,20 @@ func message(f Failure) string {
 	panic(fmt.Sprintf("preview: failure %d has no message", f))
 }
 
-// documentMessage is what a view says of a document whose pages do
-// not show, for err.
-func documentMessage(err error) string {
-	for _, f := range []struct {
+// failureMessages are what a view says of a file whose pages do not
+// show: the message for each error the helper fails with, and the one
+// for any other.
+type failureMessages struct {
+	by []struct {
+		err error
+		id  string
+	}
+	failed string
+}
+
+// documentMessages are said of a document, fontMessages of a font.
+var (
+	documentMessages = failureMessages{by: []struct {
 		err error
 		id  string
 	}{
@@ -730,12 +735,31 @@ func documentMessage(err error) string {
 		{dochelper.ErrTooLarge, "preview-document-too-large"},
 		{dochelper.ErrTimeout, "preview-document-timeout"},
 		{dochelper.ErrUnsupported, "preview-document-unsupported"},
-	} {
-		if errors.Is(err, f.err) {
-			return i18n.T(f.id)
+	}, failed: "preview-document-failed"}
+	fontMessages = failureMessages{by: []struct {
+		err error
+		id  string
+	}{
+		{dochelper.ErrDamaged, "preview-font-damaged"},
+		{dochelper.ErrTooLarge, "preview-font-too-large"},
+		{dochelper.ErrTimeout, "preview-font-timeout"},
+		{dochelper.ErrUnsupported, "preview-font-unsupported"},
+	}, failed: "preview-font-failed"}
+)
+
+// pagesMessage is what a view says of a document whose pages, or a font
+// whose specimen, do not show, for err.
+func pagesMessage(err error, font bool) string {
+	said := documentMessages
+	if font {
+		said = fontMessages
+	}
+	for _, m := range said.by {
+		if errors.Is(err, m.err) {
+			return i18n.T(m.id)
 		}
 	}
-	return i18n.T("preview-document-failed")
+	return i18n.T(said.failed)
 }
 
 func (v *View) iconOf(info Info) string {
@@ -773,26 +797,23 @@ func (v *View) Fit(img, text image.Point) {
 		v.fitPicture()
 	case Video:
 		v.fitVideo()
-	case Text, Markdown, Table, Archive, Font:
+	case Text, Markdown, Table, Archive:
 		v.markdown.SetNaturalWidth(v.cfg.Text.X)
-		v.specimen.SetNaturalWidth(v.cfg.Text.X)
 		v.fit(v.textual(), v.cfg.Text)
-	case Document:
+	case Document, Font:
 		v.pages.fit(v.cfg.Image)
 		v.fit(v.pages.root, v.pagesSize())
 	}
 }
 
 // textual is what fills the Text box under the renderer shown: the
-// code, the Markdown, the table or the specimen.
+// code, the Markdown or the table.
 func (v *View) textual() widget.Widget {
 	switch v.renderer {
 	case Markdown:
 		return v.markdown.Widget()
 	case Table, Archive:
 		return v.table
-	case Font:
-		return v.specimen.Widget()
 	}
 	return v.code
 }
@@ -875,7 +896,6 @@ func (v *View) release() {
 	}
 	v.pages.clear()
 	v.markdown.SetDocument(nil)
-	v.specimen.SetDocument(nil)
 	v.table = nil
 	v.discard(v.shown, v.shownPath)
 	v.shown, v.shownPath = Content{}, ""

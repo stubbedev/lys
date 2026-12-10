@@ -24,6 +24,10 @@ const (
 	pagesAhead = 1
 )
 
+// pageOverlapPx is how much of the screen a Page Up or Page Down keeps
+// in view.
+const pageOverlapPx = 32
+
 // paper is what a page shows until it is drawn.
 var paper = render.RGBA(255, 255, 255, 255)
 
@@ -188,6 +192,26 @@ func (p *pages) clear() {
 	}
 	p.column = widget.NewBox(widget.Column, pageGapPx, 0)
 	p.scroll.SetChild(p.column)
+}
+
+// page scrolls the pages a viewport's height, but pageOverlapPx, down
+// for a positive delta and up for a negative one, and reports whether
+// they moved: not for a zero delta, nor at the end it heads for.
+func (p *pages) page(delta int) bool {
+	r := p.scroll.AxisRange(widget.Column)
+	step := max(1, r.Page-pageOverlapPx)
+	to := r.Offset
+	switch {
+	case delta > 0:
+		to = min(r.Offset+step, r.Max())
+	case delta < 0:
+		to = max(r.Offset-step, 0)
+	}
+	if to == r.Offset {
+		return false
+	}
+	p.scroll.SetAxisOffset(widget.Column, to)
+	return true
 }
 
 // say shows text over the pages, until the document goes or another

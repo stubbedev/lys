@@ -15,16 +15,19 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/klauspost/compress/zstd"
 	lysinter "github.com/stubbedev/lys/lib/inter"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/render/fonttest"
 	uidoc "github.com/stubbedev/lys/ui/document"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/ulikunitz/xz"
 	"github.com/ulikunitz/xz/lzma"
 
+	"github.com/stubbedev/lys/desktop/dochelper"
+	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
+	"github.com/stubbedev/lys/desktop/docrender"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 )
@@ -432,55 +435,60 @@ func woffOf(t *testing.T, sfnt []byte) []byte {
 	return slices.Concat(head, dir, tables.Bytes())
 }
 
-// A font shows its specimen, set in the font itself (Inter, where the
-// view's text is in Go) under its family's name, as a TTF, a WOFF and a
-// WOFF2; a file that is no font shows its icon.
-func TestAFontShowsItsSpecimen(t *testing.T) {
+// fontHarness is a harness whose fonts the test binary, installed as
+// lys-docthumb, lays out and draws.
+func fontHarness(t *testing.T) *harness {
+	t.Helper()
 	h := newHarness(t)
+	h.src.Documents = dochelper.Opener(dochelpertest.Installed(t))
+	return h
+}
+
+// showFont shows the font data as a file called name in v, and has the
+// view draw its first page; a font that does not show draws none.
+func showFont(t *testing.T, h *harness, v *View, name string, data []byte) {
+	t.Helper()
+	showIn(t, h, v, name, data)
+	if v.Renderer() != Font {
+		return
+	}
+	h.until("the first page of "+name+" drawn", func() bool {
+		lay(v.Root())
+		return v.PageDrawn(0)
+	})
+}
+
+// A font shows its specimen as the helper lays it out and draws it, as
+// a TTF, a WOFF and a WOFF2: one page, the shell parsing none of it. A
+// file called a font that does not begin as one shows its icon without
+// the helper reading it, and one that begins as a font and is none its
+// icon, saying the font is damaged. Without the helper a font shows
+// its icon.
+func TestAFontShowsItsSpecimen(t *testing.T) {
+	h := fontHarness(t)
 	v := h.view(nil)
-	inter, err := render.LoadFont(lysinter.Regular)
-	if err != nil {
-		t.Fatal(err)
-	}
-	width := func(face render.Font, text string, px float64) int {
-		return widget.NewLabel(face, px, text, 0).Measure(widget.Row, widget.Unknown).Nat
-	}
 	packed, err := os.ReadFile(filepath.Join("..", "..", "..", "lib", "woff2", "testdata", "inter.woff2"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for name, data := range map[string][]byte{"Inter.ttf": lysinter.Regular, "Inter.woff": woffOf(t, lysinter.Regular), "Inter.woff2": packed} {
-		showIn(t, h, v, name, data)
-		if v.Renderer() != Font {
-			t.Errorf("%s shows as %v", name, v.Renderer())
-			continue
-		}
-		if got := len(v.specimen.Document().Blocks()); got != 1+len(specimenSizes)+len(specimenLines) {
-			t.Fatalf("%s's specimen has %d lines", name, got)
-		}
-		labels := pagedLabels(t, v)
-		sample := i18n.T("preview-font-sample")
-		if len(labels["Inter"]) != 1 || len(labels[sample]) != len(specimenSizes) {
-			t.Fatalf("%s's specimen shows %q as %d lines and its name as %d", name, sample, len(labels[sample]), len(labels["Inter"]))
-		}
-		line := specimenLines[1]
-		if len(labels[line]) != 1 {
-			t.Fatalf("%s shows %q as %d lines", name, line, len(labels[line]))
-		}
-		got := labels[line][0].Measure(widget.Row, widget.Unknown).Nat
-		if got != width(inter, line, specimenLinePx) || got == width(treetest.Font(t), line, specimenLinePx) {
-			t.Errorf("%s sets %q %d wide, want Inter's %d", name, line, got, width(inter, line, specimenLinePx))
-		}
-		large, small := labels[sample][0].Bounds().H, labels[sample][len(specimenSizes)-1].Bounds().H
-		if large <= small {
-			t.Errorf("%s's sample line is %d tall at its largest and %d at its smallest", name, large, small)
+		showFont(t, h, v, name, data)
+		if v.Renderer() != Font || v.Pages() != 1 || !v.PageDrawn(0) {
+			t.Errorf("%s shows as %v of %d pages, drawn %v, want its one specimen page drawn", name, v.Renderer(), v.Pages(), v.PageDrawn(0))
 		}
 	}
-	for name, data := range map[string]string{"fake.ttf": "not a font at all", "fake.woff2": "wOF2 not a font either, though it starts like one"} {
-		showIn(t, h, v, name, []byte(data))
-		if v.Renderer() != Icon || v.specimen.Document() != nil {
-			t.Errorf("a %s that is no font shows as %v", name, v.Renderer())
-		}
+	showFont(t, h, v, "fake.ttf", []byte("not a font at all"))
+	if v.Renderer() != Icon || v.Pages() != 0 || v.message.Text() != "" {
+		t.Errorf("a fake.ttf that does not begin as a font shows as %v saying %q", v.Renderer(), v.message.Text())
+	}
+	showFont(t, h, v, "fake.woff2", []byte("wOF2 not a font either, though it starts like one"))
+	if want := i18n.T("preview-font-damaged"); v.Renderer() != Icon || v.Pages() != 0 || v.message.Text() != want {
+		t.Errorf("a fake.woff2 shows as %v saying %q, want its icon saying %q", v.Renderer(), v.message.Text(), want)
+	}
+	h.src.Documents = nil
+	showFont(t, h, v, "Inter.ttf", lysinter.Regular)
+	if v.Renderer() != Icon {
+		t.Errorf("without the helper a font shows as %v, want its icon", v.Renderer())
 	}
 }
 
@@ -494,103 +502,62 @@ func renderFont(t *testing.T, name string) []byte {
 	return data
 }
 
-// specimenStyle is one style a specimen shows: its heading, and the
-// family and axis settings of the face its sample line is set in.
-type specimenStyle struct {
-	heading, family string
-	variations      []render.Variation
-}
-
-// specimenStyles is the styles v's specimen shows, its closing line
-// when it says some are left out, and the headings the view lays out
-// paged through to its end.
-func specimenStyles(t *testing.T, v *View) ([]specimenStyle, string, map[string][]*widget.RichLabel) {
-	t.Helper()
-	var styles []specimenStyle
-	closing := ""
-	blocks := v.specimen.Document().Blocks()
-	sample := i18n.T("preview-font-sample")
-	for i, b := range blocks {
-		s, ok := b.(uidoc.Sample)
-		if !ok || !s.Dim {
-			continue
-		}
-		if i+1 == len(blocks) {
-			closing = s.Text.Text()
-			continue
-		}
-		next, ok := blocks[i+1].(uidoc.Sample)
-		face, isFace := next.Face.(*render.Typeface)
-		if !ok || !isFace || next.Text.Text() != sample || next.Px != specimenStylePx {
-			t.Fatalf("the style %q is not followed by its sample line at %vpx", s.Text.Text(), specimenStylePx)
-		}
-		styles = append(styles, specimenStyle{s.Text.Text(), face.Family(), face.Variations()})
-	}
-	return styles, closing, pagedLabels(t, v)
-}
-
-func sameStyles(a, b []specimenStyle) bool {
-	return slices.EqualFunc(a, b, func(x, y specimenStyle) bool {
-		return x.heading == y.heading && x.family == y.family && slices.Equal(x.variations, y.variations)
-	})
-}
-
-// A font collection shows every face it holds, each under its family
-// and style and set in itself, and a variable font each of its named
-// instances, set at its coordinates; a collection whose face lies past
-// its end, or that holds no font, shows its icon.
+// A font collection shows a page for every face it holds, and a
+// variable font one for each of its named instances, its outline
+// naming each style's page; a collection whose face lies past its end,
+// or that holds no font, shows its icon saying the font is damaged.
 func TestAFontShowsEachOfItsStyles(t *testing.T) {
-	h := newHarness(t)
+	h := fontHarness(t)
 	v := h.view(nil)
 	quicksand := renderFont(t, "Quicksand-VF.ttf")
 	ttc, err := fonttest.Collection(lysinter.Regular, renderFont(t, "Cantarell-Regular.ttf"), quicksand)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var instances []specimenStyle
-	for i, name := range []string{"Light", "Regular", "Medium", "SemiBold", "Bold"} {
-		instances = append(instances, specimenStyle{"Quicksand " + name, "Quicksand", []render.Variation{{Tag: "wght", Value: float32(300 + 100*i)}}})
+	var instances []string
+	for _, name := range []string{"Light", "Regular", "Medium", "SemiBold", "Bold"} {
+		instances = append(instances, "Quicksand "+name)
 	}
 	for name, tc := range map[string]struct {
 		data []byte
-		want []specimenStyle
+		want []string
 	}{
 		"Quicksand.ttf": {quicksand, instances},
-		"Fonts.ttc":     {ttc, append([]specimenStyle{{"Inter Regular", "Inter", nil}, {"Cantarell Regular", "Cantarell", nil}}, instances...)},
+		"Fonts.ttc":     {ttc, append([]string{"Inter Regular", "Cantarell Regular"}, instances...)},
 	} {
-		showIn(t, h, v, name, tc.data)
+		showFont(t, h, v, name, tc.data)
 		if v.Renderer() != Font {
 			t.Fatalf("%s shows as %v", name, v.Renderer())
 		}
-		got, closing, labels := specimenStyles(t, v)
-		if !sameStyles(got, tc.want) || closing != "" {
-			t.Errorf("%s shows the styles %+v, closing %q; want %+v", name, got, closing, tc.want)
-		}
-		if n := len(v.specimen.Document().Blocks()); n != len(tc.want)*(2+len(specimenLines)) {
-			t.Errorf("%s's specimen has %d lines for %d styles", name, n, len(tc.want))
-		}
-		for _, s := range tc.want {
-			if len(labels[s.heading]) != 1 {
-				t.Errorf("%s shows the heading %q %d times paged through", name, s.heading, len(labels[s.heading]))
+		info := v.shown.document.info
+		var titles []string
+		for i, o := range info.Outline {
+			titles = append(titles, o.Title)
+			if o.Page != i {
+				t.Errorf("%s's style %q leads to page %d, want %d", name, o.Title, o.Page+1, i+1)
 			}
+		}
+		if v.Pages() != len(tc.want) || !slices.Equal(titles, tc.want) {
+			t.Errorf("%s shows %d pages of the styles %q, want %q", name, v.Pages(), titles, tc.want)
 		}
 	}
 	damaged := slices.Clone(ttc)
 	binary.BigEndian.PutUint32(damaged[12:], uint32(len(ttc)))
+	want := i18n.T("preview-font-damaged")
 	for name, data := range map[string][]byte{"damaged.ttc": damaged, "empty.ttc": []byte("ttcf\x00\x01\x00\x00\x00\x00\x00\x00")} {
-		showIn(t, h, v, name, data)
-		if v.Renderer() != Icon || v.specimen.Document() != nil {
-			t.Errorf("%s shows as %v", name, v.Renderer())
+		showFont(t, h, v, name, data)
+		if v.Renderer() != Icon || v.Pages() != 0 || v.message.Text() != want {
+			t.Errorf("%s shows as %v saying %q, want its icon saying %q", name, v.Renderer(), v.message.Text(), want)
 		}
 	}
 }
 
-// manyStyles is a collection of more than FontStyles styles: copies of
-// Quicksand, each of five named instances.
+// manyStyles is a collection of more than docrender.FontStyles styles:
+// copies of Quicksand, each of five named instances.
 func manyStyles(t *testing.T) []byte {
 	t.Helper()
 	quicksand := renderFont(t, "Quicksand-VF.ttf")
-	copies := make([][]byte, FontStyles/5+1)
+	copies := make([][]byte, docrender.FontStyles/5+1)
 	for i := range copies {
 		copies[i] = quicksand
 	}
@@ -601,19 +568,64 @@ func manyStyles(t *testing.T) []byte {
 	return ttc
 }
 
-// A font holding more than FontStyles styles shows the first
-// FontStyles and says the rest are left out.
+// A font holding more than docrender.FontStyles styles shows the first
+// docrender.FontStyles, which Page Down and Page Up scroll through a
+// screen at a time, neither moving past its end.
 func TestAFontShowsItsFirstStylesAlone(t *testing.T) {
-	h := newHarness(t)
+	h := fontHarness(t)
 	v := h.view(nil)
-	showIn(t, h, v, "Many.ttc", manyStyles(t))
-	if v.Renderer() != Font {
-		t.Fatalf("Many.ttc shows as %v", v.Renderer())
+	showFont(t, h, v, "Many.ttc", manyStyles(t))
+	if v.Renderer() != Font || v.Pages() != docrender.FontStyles {
+		t.Fatalf("Many.ttc shows as %v of %d pages, want %d", v.Renderer(), v.Pages(), docrender.FontStyles)
 	}
-	got, closing, _ := specimenStyles(t, v)
-	want := i18n.T("preview-font-styles-more", i18n.Str("shown", i18n.Shell().Integer(FontStyles)))
-	if len(got) != FontStyles || closing != want {
-		t.Errorf("Many.ttc shows %d styles closing %q; want %d closing %q", len(got), closing, FontStyles, want)
+	offset := func() int { return v.pages.scroll.AxisRange(widget.Column).Offset }
+	if v.Page(-1) || offset() != 0 {
+		t.Errorf("Page Up at the top moved the specimen to %d", offset())
+	}
+	if !v.Page(1) {
+		t.Fatal("Page Down did not move the specimen")
+	}
+	lay(v.Root())
+	r := v.pages.scroll.AxisRange(widget.Column)
+	if r.Offset != r.Page-pageOverlapPx {
+		t.Errorf("Page Down moved the specimen to %d, want a screen of %d but %d", r.Offset, r.Page, pageOverlapPx)
+	}
+	if !v.Page(1) || !v.Page(-1) || !v.Page(-1) {
+		t.Error("Page Down and Page Up did not move the specimen back")
+	}
+	lay(v.Root())
+	if offset() != 0 {
+		t.Errorf("paged back, the specimen lies at %d", offset())
+	}
+}
+
+// A font whose parser crashes the helper, or hangs it, shows its icon
+// saying the font could not be shown, or took too long, while this
+// process, which parses none of it, goes on: the next font shows its
+// specimen through a helper started again.
+func TestAFontThatCrashesOrHangsTheParserShowsItsIcon(t *testing.T) {
+	for _, tc := range []struct {
+		fault   dochelpertest.Fault
+		timeout time.Duration
+		say     string
+	}{
+		{dochelpertest.Crash, dochelper.RequestTimeout, "preview-font-failed"},
+		{dochelpertest.Hang, time.Second, "preview-font-timeout"},
+	} {
+		h := fontHarness(t)
+		faulty := dochelper.Starter(dochelpertest.Faulty(t, tc.fault), dochelper.Serving{Memory: dochelper.ReadingMemory, Zone: time.UTC})
+		sound := h.src.Documents
+		h.src.Documents = func(path string) *dochelper.Client { return dochelper.NewClient(faulty, path, tc.timeout) }
+		v := h.view(nil)
+		showFont(t, h, v, "Hostile.ttf", lysinter.Regular)
+		if want := i18n.T(tc.say); v.Renderer() != Icon || v.Pages() != 0 || v.message.Text() != want {
+			t.Errorf("a font whose parser meets %s shows as %v saying %q, want its icon saying %q", tc.fault, v.Renderer(), v.message.Text(), want)
+		}
+		h.src.Documents = sound
+		showFont(t, h, v, "Inter.ttf", lysinter.Regular)
+		if v.Renderer() != Font || !v.PageDrawn(0) {
+			t.Errorf("after a parser meeting %s the next font shows as %v, drawn %v", tc.fault, v.Renderer(), v.PageDrawn(0))
+		}
 	}
 }
 
@@ -630,37 +642,4 @@ func TestASoundFilePlays(t *testing.T) {
 		t.Errorf("tone.mp3 shows as %v", v.Renderer())
 	}
 	v.Close()
-}
-
-// pagedLabels are the specimen's lines the view shows, paged to its end:
-// every label it showed of a line the specimen holds, by the line's text.
-func pagedLabels(t *testing.T, v *View) map[string][]*widget.RichLabel {
-	t.Helper()
-	specimen := map[string]bool{}
-	for _, b := range v.specimen.Document().Blocks() {
-		if s, ok := b.(uidoc.Sample); ok {
-			specimen[s.Text.Text()] = true
-		}
-	}
-	out := map[string][]*widget.RichLabel{}
-	collect := func() {
-		for _, l := range treetest.All[*widget.RichLabel](v.specimen.Widget()) {
-			shown := false
-			for _, had := range out[l.Text()] {
-				shown = shown || had == l
-			}
-			if specimen[l.Text()] && !shown {
-				out[l.Text()] = append(out[l.Text()], l)
-			}
-		}
-	}
-	collect()
-	for range 20 {
-		if !v.specimen.PageDown() {
-			break
-		}
-		lay(v.Root())
-		collect()
-	}
-	return out
 }

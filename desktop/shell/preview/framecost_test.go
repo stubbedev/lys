@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
+	"github.com/stubbedev/lys/desktop/docrender"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -160,7 +161,7 @@ func (f *frameLook) settle(t *testing.T) {
 func (f *frameLook) scroller(t *testing.T) *widget.Scroll {
 	t.Helper()
 	switch f.v.Renderer() {
-	case Document:
+	case Document, Font:
 		return f.v.pages.scroll
 	case Markdown:
 		return f.v.markdown.Scroll()
@@ -581,56 +582,45 @@ func TestQuicklookScrollsThroughALongTable(t *testing.T) {
 }
 
 // TestQuicklookShowsASpecimenAtTheViewsCost is the gate for a font's
-// specimen in Quick Look's text box: its first frame lays out the lines
-// the view and its margin reach, not every line the specimen holds, and
-// paged to its end it has shown every one. It counts work, never time.
+// specimen in Quick Look: its one page, which the helper lays out and
+// draws, draws at its slot's width in device pixels, so it shows one
+// pixel for one. It counts work, never time.
 func TestQuicklookShowsASpecimenAtTheViewsCost(t *testing.T) {
-	h := newHarness(t)
-	v := h.view(nil)
-	showIn(t, h, v, "Inter.ttf", lysinter.Regular)
-	if v.Renderer() != Font {
-		t.Fatalf("a font shows as %v", v.Renderer())
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "Inter.ttf"), lysinter.Regular))
+	if f.v.Renderer() != Font || f.v.Pages() != 1 || !f.v.PageDrawn(0) {
+		t.Fatalf("a font shows as %v of %d pages, drawn %v, want its one page drawn", f.v.Renderer(), f.v.Pages(), f.v.PageDrawn(0))
 	}
-	rows, laid := v.specimen.Document().Rows(), v.specimen.Laid()
-	if rows != 1+len(specimenSizes)+len(specimenLines) || laid == 0 || laid >= rows {
-		t.Fatalf("the specimen's first frame laid out %d of its %d lines, want those the view reaches", laid, rows)
-	}
-	seen := map[string]bool{}
-	mark := func() {
-		for _, l := range treetest.All[*widget.RichLabel](v.specimen.Widget()) {
-			seen[l.Text()] = true
-		}
-	}
-	mark()
-	for range rows {
-		mark()
-		if !v.specimen.PageDown() {
-			break
-		}
-		lay(v.Root())
-	}
-	mark()
-	for _, b := range v.specimen.Document().Blocks() {
-		if s, ok := b.(uidoc.Sample); ok && !seen[s.Text.Text()] {
-			t.Errorf("paged to its end, the specimen's line %q never showed", s.Text.Text())
-		}
+	p := f.v.pages
+	num, denom := widget.DeviceScaleOf(p.scroll)
+	if box, got := render.MapRect(p.slots[0].Bounds(), num, denom), p.tile(0).Rect.Size(); got.X != box.W || got.Y > box.H {
+		t.Errorf("the specimen draws at %v, want its slot's %dx%d device px", got, box.W, box.H)
 	}
 }
 
 // TestQuicklookShowsACollectionsSpecimenAtTheViewsCost is the gate for
-// a font of many styles: its first frame lays out the lines the view
-// reaches, not the FontStyles styles' every line. It counts work, never
-// time.
+// a font of many styles: the helper draws the pages of the styles near
+// the view, not every one of its FontStyles, and scrolling through
+// them no frame allocates a page's raster. It counts work, never time.
 func TestQuicklookShowsACollectionsSpecimenAtTheViewsCost(t *testing.T) {
-	h := newHarness(t)
-	v := h.view(nil)
-	showIn(t, h, v, "Many.ttc", manyStyles(t))
-	if v.Renderer() != Font {
-		t.Fatalf("a collection shows as %v", v.Renderer())
+	f := newFrameLook(t, treetest.DrawRaster, treetest.ReportSizes[1], writeFile(t, filepath.Join(t.TempDir(), "Many.ttc"), manyStyles(t)))
+	if f.v.Renderer() != Font || f.v.Pages() != docrender.FontStyles {
+		t.Fatalf("a collection shows as %v of %d pages, want %d", f.v.Renderer(), f.v.Pages(), docrender.FontStyles)
 	}
-	rows, laid := v.specimen.Document().Rows(), v.specimen.Laid()
-	if rows != FontStyles*(2+len(specimenLines))+1 || laid == 0 || laid*10 >= rows {
-		t.Fatalf("the specimen's first frame laid out %d of its %d lines, want those the view reaches", laid, rows)
+	f.checkDrawnNear(t, "opened")
+	drawn := 0
+	for i := range f.v.Pages() {
+		if f.v.PageDrawn(i) {
+			drawn++
+		}
+	}
+	if drawn == 0 || drawn*4 >= docrender.FontStyles {
+		t.Fatalf("the specimen's first frames drew %d of its %d pages, want those near the view", drawn, docrender.FontStyles)
+	}
+	s := f.scrolling(t, "touchpad 7.3 px", 200, 1, touchpadStep)
+	f.settle(t)
+	f.checkDrawnNear(t, "scrolled")
+	if got := treetest.Max(s, func(fr treetest.FrameStat) uint64 { return fr.Bytes }); testbuild.AllocBudgetsHold && got > 1<<20 {
+		t.Errorf("a scrolling frame allocates up to %d bytes, budget 1 MiB: no page's raster", got)
 	}
 }
 

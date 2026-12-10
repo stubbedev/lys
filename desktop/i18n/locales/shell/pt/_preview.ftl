@@ -24,6 +24,11 @@ preview-archive-size = Tamanho
 preview-archive-modified = Modificado
 preview-font-sample = Luís argüia à Júlia que «brações, fé, chá, óxido, pôr, zângão» eram palavras do português
 preview-font-styles-more = Apenas os primeiros { $shown } estilos desta fonte são mostrados.
+preview-font-damaged = A fonte está danificada e não pode ser mostrada.
+preview-font-too-large = A fonte é demasiado grande para ser mostrada.
+preview-font-timeout = A fonte demorou demasiado a ser mostrada.
+preview-font-unsupported = Este tipo de fonte não pode ser mostrado.
+preview-font-failed = Não foi possível mostrar a fonte.
 preview-table-rows = { $count ->
     [one] { $shown } linha
    *[other] { $shown } linhas

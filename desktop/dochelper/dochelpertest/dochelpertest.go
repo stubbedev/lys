@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/docrender"
@@ -48,7 +49,7 @@ func RunIfServing() {
 		r, err = docrender.NewReader(s.Zone, s.Languages)
 	}
 	if err == nil {
-		err = dochelper.Serve(os.Stdin, os.Stdout, r)
+		err = dochelper.Serve(os.Stdin, os.Stdout, faultOf(os.Args[0]).handler(r))
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -69,6 +70,69 @@ func Installed(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+// Fault is how the parser of a Faulty helper fails on every file it
+// opens, as a hostile file can make a real one fail: it crashes the
+// helper with a fault the runtime cannot recover from, or it never
+// returns.
+type Fault string
+
+// The faults.
+const (
+	Crash Fault = "crash"
+	Hang  Fault = "hang"
+)
+
+// Faulty is the test binary installed as a lys-docthumb whose parser
+// meets fault opening any file, in a fresh directory named for it.
+func Faulty(t *testing.T, fault Fault) string {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), string(fault))
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, dochelper.Program)
+	if err := os.Symlink(exe, path); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// faultOf is the fault of the helper started as program, "" for a
+// sound one.
+func faultOf(program string) Fault {
+	switch f := Fault(filepath.Base(filepath.Dir(program))); f {
+	case Crash, Hang:
+		return f
+	}
+	return ""
+}
+
+// handler is h, opening files as f says.
+func (f Fault) handler(h dochelper.Handler) dochelper.Handler {
+	if f == "" {
+		return h
+	}
+	return faulty{Handler: h, fault: f}
+}
+
+// faulty is a handler whose Open meets its fault.
+type faulty struct {
+	dochelper.Handler
+	fault Fault
+}
+
+func (f faulty) Open(path string, _ time.Time) (dochelper.Info, error) {
+	if f.fault == Crash {
+		go func() { panic("dochelpertest: the parser crashed on " + path) }()
+	}
+	time.Sleep(time.Hour)
+	return dochelper.Info{}, fmt.Errorf("dochelpertest: the parser came back from %s", path)
 }
 
 // LinkedWorkbook is an XLSX workbook of two sheets, Links and "Sheet

@@ -274,11 +274,7 @@ func (r *Reader) Open(path string, now time.Time) (dochelper.Info, error) {
 // open opens the file at path, read at the moment now: a font file as
 // its specimen, any other as a document.
 func (r *Reader) open(path string, now time.Time) (opened, error) {
-	font, err := isFontFile(path)
-	if err != nil {
-		return nil, err
-	}
-	if font {
+	if dochelper.FontFile(path) {
 		return openSpecimen(path, r.w)
 	}
 	o := r.o

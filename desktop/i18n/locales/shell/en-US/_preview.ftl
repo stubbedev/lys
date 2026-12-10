@@ -24,6 +24,11 @@ preview-archive-size = Size
 preview-archive-modified = Modified
 preview-font-sample = The quick brown fox jumps over the lazy dog
 preview-font-styles-more = Only the first { $shown } styles of this font are shown.
+preview-font-damaged = The font is damaged and cannot be shown.
+preview-font-too-large = The font is too large to show.
+preview-font-timeout = The font took too long to show.
+preview-font-unsupported = This kind of font cannot be shown.
+preview-font-failed = The font could not be shown.
 preview-table-rows = { $count ->
     [one] { $shown } row
    *[other] { $shown } rows

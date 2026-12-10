@@ -21,7 +21,6 @@ import (
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/woff2"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/imagedecode"
@@ -29,13 +28,10 @@ import (
 )
 
 // What the richer renderers read: an SVG drawing of at most
-// icons.FileLimit bytes, a font of at most FontBytes and its first
-// FontStyles styles, a table's first tableColumns columns, and an
+// icons.FileLimit bytes, a table's first tableColumns columns, and an
 // archive's first ArchiveEntries entries within its first ArchiveBytes
 // bytes.
 const (
-	FontBytes      = 32 << 20
-	FontStyles     = 64
 	ArchiveEntries = 10_000
 	ArchiveBytes   = 1 << 30
 	tableColumns   = 64
@@ -218,51 +214,6 @@ func formatJSON(text string) (string, bool) {
 		return "", false
 	}
 	return b.String(), true
-}
-
-// loadFont reads the font at path for its specimen, a WOFF2 font
-// unpacked: every style it holds, the faces of a collection and the
-// named instances of a variable font, up to FontStyles of them. False
-// when it is past FontBytes or does not parse.
-func loadFont(path string, info Info) (Content, bool) {
-	if info.Size > FontBytes {
-		return Content{}, false
-	}
-	data, err := os.ReadFile(path) //nolint:gosec // the font being previewed
-	if err != nil {
-		return failed(info, Unreadable, fmt.Errorf("preview: reading %s: %w", path, err)), true
-	}
-	if bytes.HasPrefix(data, []byte(woff2.Signature)) {
-		if data, err = woff2.Decode(data); err != nil {
-			return Content{}, false
-		}
-	}
-	faces, total, err := render.LoadFonts(data, FontStyles)
-	if err != nil {
-		return Content{}, false
-	}
-	return Content{info: info, renderer: Font, font: fontStyles(faces, total)}, true
-}
-
-// fontStyles is the specimen of faces, the first of the total a font
-// file holds: each face, else each of its named instances, named by its
-// family and style, the first FontStyles of them.
-func fontStyles(faces []*render.Typeface, total int) fontSpecimen {
-	spec := fontSpecimen{more: total > len(faces)}
-	for _, face := range faces {
-		named := face.NamedInstances(FontStyles - len(spec.styles) + 1)
-		if len(named) == 0 {
-			named = []render.NamedInstance{{Name: face.Style()}}
-		}
-		for _, n := range named {
-			if len(spec.styles) == FontStyles {
-				spec.more = true
-				return spec
-			}
-			spec.styles = append(spec.styles, fontStyle{name: strings.TrimSpace(face.Family() + " " + n.Name), face: face.WithVariations(n.Variations...)})
-		}
-	}
-	return spec
 }
 
 // loadArchive lists the archive at path: its first ArchiveEntries

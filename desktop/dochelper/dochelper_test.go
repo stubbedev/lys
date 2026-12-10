@@ -374,3 +374,38 @@ func TestARequestIsRefusedForWhatItLacksInOrder(t *testing.T) {
 		}
 	}
 }
+
+// A file that begins as a TrueType or OpenType font, a collection, a
+// WOFF or a WOFF2 font is a font file, whatever it is called; one that
+// begins otherwise, is shorter than a font's tag or cannot be read is
+// not.
+func TestAFontFileIsKnownByHowItBegins(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, data string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	for _, c := range []struct {
+		path string
+		want bool
+	}{
+		{write("a.ttf", "\x00\x01\x00\x00rest"), true},
+		{write("a.otf", "OTTOrest"), true},
+		{write("a.dfont", "truerest"), true},
+		{write("a.bin", "typ1rest"), true},
+		{write("a.ttc", "ttcfrest"), true},
+		{write("a.woff", "wOFFrest"), true},
+		{write("a.woff2", "wOF2rest"), true},
+		{write("b.ttf", "not a font"), false},
+		{write("c.ttf", "OTT"), false},
+		{write("d.ttf", ""), false},
+		{filepath.Join(dir, "missing.ttf"), false},
+	} {
+		if got := FontFile(c.path); got != c.want {
+			t.Errorf("FontFile(%s) = %v, want %v", filepath.Base(c.path), got, c.want)
+		}
+	}
+}

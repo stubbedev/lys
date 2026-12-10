@@ -24,6 +24,11 @@ preview-archive-size = Taille
 preview-archive-modified = Modifié
 preview-font-sample = Portez ce vieux whisky au juge blond qui fume
 preview-font-styles-more = Seuls les { $shown } premiers styles de cette police sont affichés.
+preview-font-damaged = La police est endommagée et ne peut pas être affichée.
+preview-font-too-large = La police est trop grande pour être affichée.
+preview-font-timeout = L’affichage de la police a pris trop de temps.
+preview-font-unsupported = Ce type de police ne peut pas être affiché.
+preview-font-failed = La police n’a pas pu être affichée.
 preview-table-rows = { $count ->
     [one] { $shown } ligne
    *[other] { $shown } lignes

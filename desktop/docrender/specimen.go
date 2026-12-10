@@ -2,13 +2,11 @@ package docrender
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"image"
 	"io"
 	"math"
 	"os"
-	"slices"
 	"strings"
 
 	lysinter "github.com/stubbedev/lys/lib/inter"
@@ -25,11 +23,6 @@ const (
 	FontBytes  = 32 << 20
 	FontStyles = 64
 )
-
-// fontMagics are what a font file begins with: a TrueType font, an
-// OpenType font, Apple's TrueType and PostScript fonts, a collection, a
-// WOFF and a WOFF2 font.
-var fontMagics = [...]string{"\x00\x01\x00\x00", "OTTO", "true", "typ1", "ttcf", "wOFF", woff2.Signature}
 
 // What a specimen page is made of, in points: its width and margin, the
 // size its headings are set at, the sizes its sample line shows at for
@@ -61,24 +54,6 @@ var (
 // maxRise is how many times its size a row reaches above or below its
 // baseline at most.
 const maxRise = 4
-
-// isFontFile reports whether the file at path begins as a font file
-// does.
-func isFontFile(path string) (bool, error) {
-	f, err := os.Open(path) //nolint:gosec // the file the helper was asked to open
-	if err != nil {
-		return false, fmt.Errorf("docrender: opening %s: %w", path, err)
-	}
-	defer f.Close()
-	var head [4]byte
-	if _, err := io.ReadFull(f, head[:]); err != nil {
-		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-			return false, nil
-		}
-		return false, fmt.Errorf("docrender: reading %s: %w", path, err)
-	}
-	return slices.Contains(fontMagics[:], string(head[:])), nil
-}
 
 // specimen is a font file's specimen, a page of it for each of the
 // file's styles, or one page for a font of a single style, laid out at
