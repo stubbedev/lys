@@ -1590,3 +1590,37 @@ func TestRar1sPasswordedArchivesFailAsTheyShould(t *testing.T) {
 		}
 	}
 }
+
+// TestRar1sFilesBehindRar3sPasswordedHeadersNameTheirVersion reads a
+// RAR 1.3 or 1.4 file behind a main header whose flag encrypts the
+// headers with AES, in the order unrar meets them: the header blocks
+// need the password before the file's version can be read, and once
+// they decrypt the file names its version or its cipher, never the
+// headers' encryption.
+func TestRar1sFilesBehindRar3sPasswordedHeadersNameTheirVersion(t *testing.T) {
+	plain := []byte("0123456789abcdef")
+	for name, c := range map[string]struct {
+		method byte
+		flags  uint16
+		names  string
+	}{
+		"stored":            {rar4Store, 0, "13"},
+		"packed":            {0x33, 0, "13"},
+		"passworded stored": {rar4Store, rar4Encrypted, "cipher"},
+		"passworded packed": {0x33, rar4Encrypted, "cipher"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := rarOfMain(t, rar4MainEncrypted, rar3HeaderBlocks(t, "secret"),
+				rarSolidFile("words.txt", rar4Version13, c.method, c.flags, plain, plain))
+			_, err := rarExtractedWith(t, data, "secret", "words.txt")
+			if !errors.Is(err, ErrUnsupported) || errors.Is(err, ErrEncrypted) || errors.Is(err, ErrPassword) || !strings.Contains(err.Error(), c.names) {
+				t.Errorf("with its password: %v, want ErrUnsupported naming %s", err, c.names)
+			}
+			for password, want := range map[string]error{"": ErrEncrypted, "wrong": ErrPassword} {
+				if _, err := rarExtractedWith(t, data, password, "words.txt"); !errors.Is(err, want) {
+					t.Errorf("password %q: %v, want %v", password, err, want)
+				}
+			}
+		})
+	}
+}
