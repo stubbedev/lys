@@ -148,7 +148,7 @@ func semanticEditor(k *kit, s slot, path string, meta config.FieldMeta) (control
 	case "BitwardenServer":
 		return newChoiceEditor(k, s, choiceSpec{list: fixed(bitwardenServers...), free: true}), true
 	case "IdleTimeout":
-		return newIdleChips(k, s), true
+		return newIdleTimes(k, s), true
 	case wmColorFormat:
 		return wmColorEditor(k, s, meta.Optional), true
 	case wmFontFormat:

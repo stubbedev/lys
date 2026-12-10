@@ -233,24 +233,45 @@ type presetPicker[T presetValue] struct {
 }
 
 func newPresetPicker[T presetValue](k *kit, s slot, meta config.FieldMeta, unit customUnit, presets []preset[T]) *presetPicker[T] {
-	t := locale.T()
+	p := &presetPicker[T]{ChoiceChips: newChipGroup(k, widget.ChooseOne, presetLabels(presets)), slot: s, presets: presets}
+	p.OnChanged = func(i int, _ bool) { p.pick(i) }
+	p.custom, p.typed = customNumber(k, s, meta, unit, presets)
+	p.SetTrailing(p.typed)
+	p.refresh()
+	return p
+}
+
+// presetLabels are the presets' labels followed by Custom….
+func presetLabels[T presetValue](presets []preset[T]) []string {
 	labels := make([]string, len(presets)+1)
 	for i, pr := range presets {
 		labels[i] = pr.label()
 	}
-	labels[len(presets)] = t.Get("settings-duration-custom")
-	p := &presetPicker[T]{ChoiceChips: newChipGroup(k, widget.ChooseOne, labels), slot: s, presets: presets}
-	p.OnChanged = func(i int, _ bool) { p.pick(i) }
+	labels[len(presets)] = locale.T().Get("settings-duration-custom")
+	return labels
+}
+
+// customNumber is the number input of a field's Custom… choice, with
+// the unit as its trailing addon: from the field's least value, the
+// unit's least where no preset is zero, to its greatest.
+func customNumber[T presetValue](k *kit, s slot, meta config.FieldMeta, unit customUnit, presets []preset[T]) (*number, *widget.InputGroup) {
 	lo := meta.Min / unit.per
 	if !slices.ContainsFunc(presets, func(pr preset[T]) bool { return pr.value == 0 }) {
 		lo = max(lo, unit.least)
 	}
-	p.custom = newNumber(k, scaledSlot[T](unit, s), lo, meta.Max/unit.per, 1, unit.digits)
-	p.custom.SetAccessibleName(t.Get("settings-duration-custom"))
-	p.typed = k.inUnit(p.custom, unit.unit)
-	p.SetTrailing(p.typed)
-	p.refresh()
-	return p
+	n := newNumber(k, scaledSlot[T](unit, s), lo, meta.Max/unit.per, 1, unit.digits)
+	n.SetAccessibleName(locale.T().Get("settings-duration-custom"))
+	return n, k.inUnit(n, unit.unit)
+}
+
+// presetAt is the index of the preset holding stored, -1 for a value
+// no preset holds.
+func presetAt[T presetValue](presets []preset[T], stored any) int {
+	v, ok := stored.(T)
+	if !ok {
+		return -1
+	}
+	return slices.IndexFunc(presets, func(pr preset[T]) bool { return pr.value == v })
 }
 
 func (p *presetPicker[T]) pick(i int) {
@@ -266,10 +287,7 @@ func (p *presetPicker[T]) pick(i int) {
 func (p *presetPicker[T]) refresh() {
 	stored := p.slot.get()
 	p.choosing = p.choosing && stored == p.chosenAt
-	at := -1
-	if v, ok := stored.(T); ok {
-		at = slices.IndexFunc(p.presets, func(pr preset[T]) bool { return pr.value == v })
-	}
+	at := presetAt(p.presets, stored)
 	custom := p.choosing || at < 0
 	if custom {
 		at = len(p.presets)
@@ -285,4 +303,96 @@ func (p *presetPicker[T]) active() int {
 		return -1
 	}
 	return checked[0]
+}
+
+// presetDropdown is a field's presets as one dropdown ending in Custom…,
+// for a field standing in a column of others: as wide as its presets
+// ask whatever it shows, so every dropdown over the same presets is one
+// width. A value no preset holds is listed in words before Custom… and
+// shown; Custom… opens the number input, its unit as the trailing addon,
+// in a popover from the dropdown, so the line it stands on keeps its
+// shape whatever its value.
+type presetDropdown[T presetValue] struct {
+	*widget.Box
+	k       *kit
+	slot    slot
+	meta    config.FieldMeta
+	unit    customUnit
+	presets []preset[T]
+	words   func(T) string
+	pick    *choicePick
+	width   int
+}
+
+func newPresetDropdown[T presetValue](k *kit, s slot, meta config.FieldMeta, unit customUnit, presets []preset[T], words func(T) string) *presetDropdown[T] {
+	d := &presetDropdown[T]{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s, meta: meta, unit: unit, presets: presets, words: words}
+	d.pick = newDropdownPick(k, presetLabels(presets), 0)
+	d.pick.fill = true
+	d.width = d.pick.drop.Measure(widget.Row, widget.Unknown).Nat
+	d.pick.OnSelect = d.picked
+	d.Append(d.pick, true)
+	d.refresh()
+	return d
+}
+
+// Measure asks across for the width of the presets and Custom…, never
+// for a value's words, which end in an ellipsis where they run longer.
+func (d *presetDropdown[T]) Measure(axis widget.Axis, forSize int) widget.Sizes {
+	if axis == widget.Row {
+		return widget.FixedSizes(d.width)
+	}
+	return d.Box.Measure(axis, forSize)
+}
+
+// SetAccessibleName names the dropdown.
+func (d *presetDropdown[T]) SetAccessibleName(name string) { d.pick.SetAccessibleName(name) }
+
+// customIndex is Custom…'s index among the labels shown.
+func (d *presetDropdown[T]) customIndex() int { return len(d.pick.labels) - 1 }
+
+func (d *presetDropdown[T]) picked(i int) {
+	switch {
+	case i < len(d.presets):
+		_ = d.slot.set(d.presets[i].value)
+	case i == d.customIndex():
+		d.openCustom()
+	}
+	d.refresh()
+}
+
+// openCustom opens the number input from the dropdown, at the stored
+// value; each step it takes is written and shown in the dropdown.
+func (d *presetDropdown[T]) openCustom() {
+	if d.k.pickers == nil {
+		return
+	}
+	n, typed := customNumber(d.k, d.slot, d.meta, d.unit, d.presets)
+	write := n.OnValueChanged
+	n.OnValueChanged = func(v float64) {
+		write(v)
+		d.refresh()
+	}
+	root, contents := pickerFrame("custom-value-popover")
+	contents.Append(typed, false)
+	d.k.pickers.popover(d.pick, root, n)
+}
+
+// refresh lists the stored value in words where no preset holds it and
+// shows it; a value that cannot be read shows Custom….
+func (d *presetDropdown[T]) refresh() {
+	stored := d.slot.get()
+	labels := presetLabels(d.presets)
+	at := presetAt(d.presets, stored)
+	if v, ok := stored.(T); ok && at < 0 {
+		at = len(d.presets)
+		labels = slices.Insert(labels, at, d.words(v))
+	}
+	if at < 0 {
+		at = len(labels) - 1
+	}
+	if !slices.Equal(labels, d.pick.labels) {
+		d.pick.setLabels(labels, at)
+		return
+	}
+	d.pick.show(at)
 }

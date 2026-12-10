@@ -82,3 +82,15 @@ func TestTemporaryDirectoriesAreOnATmpfs(t *testing.T) {
 		t.Fatalf("%s: statfs %v, type %#x, want a tmpfs", dir, err, fs.Type)
 	}
 }
+
+// inLanguage has the app speak lang until t ends.
+func inLanguage(t *testing.T, lang string) {
+	t.Helper()
+	tr, err := i18n.Select(locale.Assets(), []i18n.LangID{i18n.MustLangID(lang)})
+	if err != nil {
+		t.Fatalf("select %s: %v", lang, err)
+	}
+	spoken := locale.T
+	locale.T = func() *i18n.Loader { return tr }
+	t.Cleanup(func() { locale.T = spoken })
+}

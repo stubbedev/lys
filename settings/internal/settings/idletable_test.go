@@ -2,6 +2,7 @@ package settings
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -44,49 +46,89 @@ func TestTheIdleTableHasACellPerStageAndSource(t *testing.T) {
 		t.Fatalf("%d cells for %d times", len(g.cells), len(paths))
 	}
 	labels := treetest.Labels(g)
-	for _, want := range []string{idleOnAC.name(), idleOnBattery.name(), idleDim.name(), idleSuspend.name(), locale.T().Get("settings-duration-never")} {
+	for _, want := range []string{idleOnAC.name(), idleOnBattery.name(), idleDim.name(), idleSuspend.name()} {
 		if !slices.Contains(labels, want) {
 			t.Errorf("the table lacks %q: %q", want, labels)
 		}
 	}
+	presets := make([]string, len(idleChoices))
+	for i, c := range idleChoices {
+		presets[i] = c.label()
+	}
+	if presets[len(presets)-1] != locale.T().Get("settings-duration-never") {
+		t.Fatalf("the idle presets end in %q, not Never", presets[len(presets)-1])
+	}
+	for _, c := range g.cells {
+		items := c.times.pick.Items()
+		if !slices.Equal(items[:len(presets)], presets) || items[len(items)-1] != locale.T().Get("settings-duration-custom") {
+			t.Errorf("%s %s offers %q, want the presets, Never and Custom…", c.stage, c.source, items)
+		}
+	}
 }
 
-func TestAnIdleChipWritesItsDuration(t *testing.T) {
+func TestAnIdleDropdownWritesItsDuration(t *testing.T) {
 	k := testKit(t, "")
 	g := idleTableOf(t, k)
-	lock := g.cell(t, idleLock, idleOnBattery).chips
-	pressChip(lock.ChoiceChips, len(idleChoices)-1)
+	lock := g.cell(t, idleLock, idleOnBattery).times
+	pickChoice(lock.pick, len(idleChoices)-1)
 	if v := k.store.value("idle.lock.battery"); v != "never" {
 		t.Errorf("choosing Never on battery stored %v", v)
 	}
-	pressChip(lock.ChoiceChips, 0)
-	if v := k.store.value("idle.lock.battery"); v != "1m" {
-		t.Errorf("choosing 1 minute on battery stored %v", v)
+	pickChoice(lock.pick, 0)
+	if v := k.store.value("idle.lock.battery"); v != "1m" || lock.pick.Selected() != 0 {
+		t.Errorf("choosing 1 minute on battery stored %v and shows %d", v, lock.pick.Selected())
 	}
-	pressChip(g.cell(t, idleSuspend, idleOnAC).chips.ChoiceChips, 6)
+	pickChoice(g.cell(t, idleSuspend, idleOnAC).times.pick, 6)
 	if v := k.store.value("idle.suspend.ac"); v != "1h" {
 		t.Errorf("choosing 1 hour plugged in stored %v", v)
 	}
 	if v := k.store.value("idle.lock.ac"); v != "5m" {
-		t.Errorf("another cell's chip changed the lock plugged in to %v", v)
+		t.Errorf("another cell's dropdown changed the lock plugged in to %v", v)
 	}
 }
 
-func TestAnIdleTimeOffTheChipsIsCustomMinutes(t *testing.T) {
+// A time no preset holds is listed in words before Custom… and shown;
+// Custom… opens the minutes in a popover from the dropdown, each step
+// written and shown in it, and the dropdown still shows the stored time
+// rather than Custom…. Without a popover host Custom… opens nothing and
+// writes nothing.
+func TestAnIdleTimeOffThePresetsIsListedInWordsAndEditedInMinutes(t *testing.T) {
 	k := testKit(t, "idle:\n  lock:\n    ac: 90s\n")
-	c := idleTableOf(t, k).cell(t, idleLock, idleOnAC).chips
-	if c.active() != len(idleChoices) || !c.typed.Visible() {
-		t.Fatalf("90s shows chip %d, custom shown %v", c.active(), c.typed.Visible())
+	d := idleTableOf(t, k).cell(t, idleLock, idleOnAC).times
+	words := durationWords(90 * time.Second)
+	if items := d.pick.Items(); d.pick.Selected() != len(idleChoices) || items[len(idleChoices)] != words {
+		t.Fatalf("90s shows %d of %q, want %q after the presets", d.pick.Selected(), items, words)
 	}
-	if got := c.custom.Value(); got != 1.5 {
-		t.Errorf("90s reads %v minutes", got)
+	pickChoice(d.pick, d.customIndex())
+	if v := k.store.value("idle.lock.ac"); v != "1m30s" || d.pick.Selected() != len(idleChoices) {
+		t.Errorf("Custom… without a popover host stored %v and shows %d", v, d.pick.Selected())
 	}
-	c.custom.OnValueChanged(7)
-	if v := k.store.value("idle.lock.ac"); v != "7m" {
-		t.Errorf("typing 7 minutes stored %v", v)
+	f := &fakePickers{}
+	k.pickers = f
+	pickChoice(d.pick, d.customIndex())
+	if f.anchor != d.pick {
+		t.Fatalf("Custom… opened its popover from %T, want the dropdown", f.anchor)
 	}
-	if lo, _ := c.custom.Range(); lo <= 0 {
+	n, ok := f.focus.(*number)
+	if !ok || len(treetest.All[*number](f.content)) != 1 {
+		t.Fatalf("the popover takes the keys in %T, want its one number", f.focus)
+	}
+	if got := n.Value(); got != 1.5 || d.pick.Selected() != len(idleChoices) {
+		t.Errorf("the popover opened at %v minutes, the dropdown showing %d", got, d.pick.Selected())
+	}
+	if lo, _ := n.Range(); lo <= 0 {
 		t.Errorf("a custom time can be %v minutes, which is no idle time", lo)
+	}
+	n.OnValueChanged(7)
+	if v := k.store.value("idle.lock.ac"); v != "7m" {
+		t.Errorf("stepping to 7 minutes stored %v", v)
+	}
+	if got := d.pick.Items()[d.pick.Selected()]; got != durationWords(7*time.Minute) {
+		t.Errorf("after 7 minutes the dropdown shows %q", got)
+	}
+	n.OnValueChanged(5)
+	if got, items := d.pick.Selected(), d.pick.Items(); got != 2 || len(items) != len(idleChoices)+1 {
+		t.Errorf("stepping onto 5 minutes shows %d of %q, want the preset and no time in words", got, items)
 	}
 }
 
@@ -101,14 +143,14 @@ func TestAnIdleTimeIsRefusedOutsideMinutes(t *testing.T) {
 	}
 }
 
-func TestAnIdleTimeFieldAnywhereIsChips(t *testing.T) {
+func TestAnIdleTimeFieldAnywhereIsAPresetDropdown(t *testing.T) {
 	k := testKit(t, "")
 	meta, ok := config.Field("idle.screen-off.battery")
 	if !ok {
 		t.Fatal("no idle.screen-off.battery field")
 	}
 	c, ok := semanticEditor(k, k.store.slot("idle.screen-off.battery"), "idle.screen-off.battery", meta)
-	if _, chips := c.(*presetPicker[float64]); !ok || !chips {
+	if _, dropdown := c.(*presetDropdown[float64]); !ok || !dropdown {
 		t.Fatalf("an idle time is edited by %T", c)
 	}
 }
@@ -140,10 +182,9 @@ func TestTheIdleTableWarnsWhenALaterStageComesFirst(t *testing.T) {
 }
 
 // The warning that a stage never comes widened its column to the
-// sentence's width, so the battery column moved and its chips wrapped
-// differently. A warning wraps inside the column the chips set, and
-// moves no chip.
-func TestAnIdleWarningMovesNoChip(t *testing.T) {
+// sentence's width, so the battery column moved. A warning wraps inside
+// the column the dropdowns set, and moves no dropdown.
+func TestAnIdleWarningMovesNoDropdown(t *testing.T) {
 	for name, c := range map[string]struct {
 		quiet, warned string
 		warns         int
@@ -152,14 +193,14 @@ func TestAnIdleWarningMovesNoChip(t *testing.T) {
 		"plugged in": {"idle:\n  dim:\n    ac: 5m\n", "idle:\n  dim:\n    ac: 15m\n", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
-			q, w := idleCellsOn(t, c.quiet), idleCellsOn(t, c.warned)
+			q, w := idleCellsOn(t, c.quiet, windowWidth), idleCellsOn(t, c.warned, windowWidth)
 			shown := 0
 			for i := range q {
 				if w[i].state.Visible() {
 					shown++
 				}
-				if qb, wb := q[i].chips.Bounds(), w[i].chips.Bounds(); qb.X != wb.X || qb.W != wb.W || qb.H != wb.H {
-					t.Errorf("%s %s: chips at %+v quiet, %+v beside a warning", q[i].stage, q[i].source, qb, wb)
+				if qb, wb := q[i].times.Bounds(), w[i].times.Bounds(); qb.X != wb.X || qb.W != wb.W || qb.H != wb.H {
+					t.Errorf("%s %s: dropdown at %+v quiet, %+v beside a warning", q[i].stage, q[i].source, qb, wb)
 				}
 			}
 			if shown != c.warns {
@@ -169,50 +210,195 @@ func TestAnIdleWarningMovesNoChip(t *testing.T) {
 	}
 }
 
-// A custom time in one source's column, its minutes under the chips,
-// widened that column and narrowed the other, so its chips wrapped
-// three to a line where the other's wrapped two. Every source's column
-// is as wide as the others, whichever cells hold a custom time.
-func TestACustomIdleTimeMovesNoColumn(t *testing.T) {
-	base := idleCellsOn(t, "idle:\n  dim:\n    ac: 5m\n  lock:\n    battery: 5m\n")
-	for name, yaml := range map[string]string{
-		"plugged in": "idle:\n  dim:\n    ac: 4m\n  lock:\n    battery: 5m\n",
-		"on battery": "idle:\n  dim:\n    ac: 5m\n  lock:\n    battery: 3m\n",
-	} {
-		for i, c := range idleCellsOn(t, yaml) {
-			if b, own := base[i].chips.Bounds(), c.chips.Bounds(); b.X != own.X || b.W != own.W {
-				t.Errorf("custom %s: %s %s chips at x %d, %dpx wide; %d, %dpx with every time a chip", name, c.stage, c.source, own.X, own.W, b.X, b.W)
+// Each stage's chips started right after its name, so the columns
+// started at another x on every stage, their headings over none of
+// them. Every stage's dropdown of one source starts and ends at one x,
+// its heading starts there, and every stage's name ends before the
+// first column, at the default window's width and at a wide one.
+func TestTheIdleTablesColumnsShareOneEdgeUnderTheirHeadings(t *testing.T) {
+	for _, width := range []int{windowWidth, 1600} {
+		win := laidOutPage(t, "", "idle", width)
+		g := idleTableIn(t, win)
+		if g.folded {
+			t.Fatalf("at %dpx the idle table is stacked", width)
+		}
+		wantIdleColumns(t, g, fmt.Sprintf("at %dpx", width))
+		for c, col := range g.columns {
+			at := g.cellsOf(idleSources[c])[0].times.Bounds().X
+			if h := boundsOf(col.heading); h.X != at {
+				t.Errorf("at %dpx the %s heading starts at x %d, its dropdowns at %d", width, idleSources[c], h.X, at)
 			}
 		}
 	}
 }
 
-// idleCellsOn is the idle page's cells laid out over yaml.
-func idleCellsOn(t *testing.T, yaml string) []*idleCell {
+// Choosing Custom… on one stage, and stepping its minutes off the
+// presets, moves no stage's name or dropdown, its own included.
+func TestACustomIdleTimeMovesNoRow(t *testing.T) {
+	win := laidOutPage(t, "", "idle", windowWidth)
+	f := &fakePickers{}
+	win.k.pickers = f
+	g := idleTableIn(t, win)
+	before := idleBounds(g)
+	dim := g.cell(t, idleDim, idleOnAC).times
+	pickChoice(dim.pick, dim.customIndex())
+	n, ok := f.focus.(*number)
+	if !ok {
+		t.Fatalf("Custom… opened %T", f.focus)
+	}
+	n.OnValueChanged(4.5)
+	if v := win.k.store.value("idle.dim.ac"); v != "4m30s" {
+		t.Fatalf("4.5 minutes stored %v", v)
+	}
+	layOut(win, windowWidth)
+	for name, b := range idleBounds(g) {
+		if b != before[name] {
+			t.Errorf("a custom dim plugged in moved %s from %+v to %+v", name, before[name], b)
+		}
+	}
+}
+
+// A stage's name in German or French, longer than the column the
+// dropdowns leave it, wraps or ends in an ellipsis inside that column:
+// its dropdowns start at the x of every other stage's.
+func TestALongStageNameStaysInItsColumn(t *testing.T) {
+	for _, lang := range []string{"de", "fr"} {
+		t.Run(lang, func(t *testing.T) {
+			inLanguage(t, lang)
+			cut := false
+			for _, width := range []int{windowWidth, narrowWindowWidth} {
+				win := laidOutPage(t, "", "idle", width)
+				g := idleTableIn(t, win)
+				if g.folded {
+					t.Fatalf("at %dpx the idle table is stacked", width)
+				}
+				wantIdleColumns(t, g, fmt.Sprintf("%s at %dpx", lang, width))
+				for _, r := range g.rows {
+					cut = cut || boundsOf(r.head).W < widget.MeasureAsChild(r.head, widget.Row, widget.Unknown).Nat
+				}
+			}
+			if !cut {
+				t.Error("no stage's name runs longer than its column, so none is shown to stay in it")
+			}
+		})
+	}
+}
+
+// A table narrower than its names and columns stacks each stage's
+// dropdowns under its name, each captioned by its source, and nothing
+// it shows overlaps anything else.
+func TestANarrowIdleTableStacksItsColumnsWithoutOverlap(t *testing.T) {
+	win := laidOutPage(t, "", "idle", windowWidth)
+	g := idleTableIn(t, win)
+	standing, _ := g.sizes()
+	layOutAt(g, standing.Min-1)
+	if !g.folded {
+		t.Fatalf("%dpx wide, under the %dpx its columns need, the table stands", standing.Min-1, standing.Min)
+	}
+	var shown []widget.Widget
+	for _, r := range g.rows {
+		shown = append(shown, r.head)
+		for _, tile := range r.tiles {
+			if !shownPart(tile.caption) {
+				t.Errorf("a stacked dropdown has no caption naming its source")
+			}
+			shown = append(shown, tile.caption, tile.cell)
+		}
+	}
+	table := g.Bounds()
+	for i, a := range shown {
+		ab := boundsOf(a)
+		if ab.W == 0 || ab.Union(table) != table {
+			t.Errorf("%T at %+v is not shown inside the table at %+v", a, ab, table)
+		}
+		for _, b := range shown[i+1:] {
+			if in := ab.Intersect(boundsOf(b)); !in.Empty() {
+				t.Errorf("%T at %+v overlaps %T at %+v", a, ab, b, boundsOf(b))
+			}
+		}
+	}
+}
+
+// wantIdleColumns fails unless every stage's dropdown of one source
+// starts at one x and is one width, and every stage's name ends before
+// the first column.
+func wantIdleColumns(t *testing.T, g *idleTable, where string) {
 	t.Helper()
-	cells := treetest.All[*idleCell](laidOutPage(t, yaml, "idle", windowWidth).page)
+	first := g.cellsOf(idleSources[0])[0].times.Bounds().X
+	for _, source := range idleSources {
+		cells := g.cellsOf(source)
+		want := cells[0].times.Bounds()
+		for _, c := range cells[1:] {
+			if b := c.times.Bounds(); b.X != want.X || b.W != want.W {
+				t.Errorf("%s the %s dropdown of %s spans x %d+%d, %s's %d+%d", where, source, c.stage, b.X, b.W, cells[0].stage, want.X, want.W)
+			}
+		}
+	}
+	for i, r := range g.rows {
+		if b := boundsOf(r.head); b.X+b.W > first {
+			t.Errorf("%s the name of %s ends at x %d, past the first column at %d", where, idleStages[i], b.X+b.W, first)
+		}
+	}
+}
+
+// idleTableIn is the idle times table on win's page.
+func idleTableIn(t *testing.T, win *window) *idleTable {
+	t.Helper()
+	tables := treetest.All[*idleTable](win.page)
+	if len(tables) != 1 {
+		t.Fatalf("the page shows %d idle tables", len(tables))
+	}
+	return tables[0]
+}
+
+// cellsOf are the table's cells of source, stage by stage.
+func (g *idleTable) cellsOf(source idleSource) []*idleCell {
+	var out []*idleCell
+	for _, c := range g.cells {
+		if c.source == source {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// idleBounds are the bounds of every stage's name and dropdowns.
+func idleBounds(g *idleTable) map[string]render.Rect {
+	out := map[string]render.Rect{}
+	for i, r := range g.rows {
+		out[string(idleStages[i])] = boundsOf(r.head)
+	}
+	for _, c := range g.cells {
+		out[string(c.stage)+" "+string(c.source)] = c.times.Bounds()
+	}
+	return out
+}
+
+// A custom time in one source's column widened that column and
+// narrowed the other. Every source's column is as wide as the others,
+// whichever cells hold a custom time.
+func TestACustomIdleTimeMovesNoColumn(t *testing.T) {
+	base := idleCellsOn(t, "idle:\n  dim:\n    ac: 5m\n  lock:\n    battery: 5m\n", windowWidth)
+	for name, yaml := range map[string]string{
+		"plugged in": "idle:\n  dim:\n    ac: 4m\n  lock:\n    battery: 5m\n",
+		"on battery": "idle:\n  dim:\n    ac: 5m\n  lock:\n    battery: 3m\n",
+	} {
+		for i, c := range idleCellsOn(t, yaml, windowWidth) {
+			if b, own := base[i].times.Bounds(), c.times.Bounds(); b != own {
+				t.Errorf("custom %s: %s %s dropdown at %+v; %+v with every time a preset", name, c.stage, c.source, own, b)
+			}
+		}
+	}
+}
+
+// idleCellsOn is the idle page's cells laid out over yaml, width wide.
+func idleCellsOn(t *testing.T, yaml string, width int) []*idleCell {
+	t.Helper()
+	cells := treetest.All[*idleCell](laidOutPage(t, yaml, "idle", width).page)
 	if len(cells) != len(idleStages)*len(idleSources) {
 		t.Fatalf("%d idle cells over %q", len(cells), yaml)
 	}
 	return cells
-}
-
-// One stage's chips followed the last stage's at the pitch of the chips
-// inside a stage, so the stages ran together. The gap between stages is
-// wider than the chips' own.
-func TestIdleStagesArePartedWiderThanTheirChips(t *testing.T) {
-	win := laidOutPage(t, "", "idle", windowWidth)
-	cells := treetest.All[*idleCell](win.page)
-	pitch := widget.Current().Spacing
-	for i, c := range cells {
-		if c.stage == idleKeyboard {
-			continue
-		}
-		above := cells[i-len(idleSources)].Bounds()
-		if gap := c.Bounds().Y - (above.Y + above.H); gap <= pitch {
-			t.Errorf("%s %s sits %dpx under the stage above, the chips inside one %dpx apart", c.stage, c.source, gap, pitch)
-		}
-	}
 }
 
 func TestTheBatteryColumnLeavesWithoutABattery(t *testing.T) {
