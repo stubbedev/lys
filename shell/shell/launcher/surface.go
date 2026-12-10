@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/preview"
@@ -115,6 +116,9 @@ type Deps struct {
 	// ShowItem shows a file in the file manager (engine.ShowItem; a test
 	// seam).
 	ShowItem func(ctx context.Context, path string) error
+	// Documents opens a font for its preview's specimen in the document
+	// helper (dochelper.Opener); nil shows a font's icon.
+	Documents func(path string) *dochelper.Client
 }
 
 // pendingSelection is where the next match list puts the selection.
@@ -239,9 +243,10 @@ func New(d Deps) *Surface {
 }
 
 // previewSources are what a session's file previews load through: the
-// surface's thumbnailer and pictures.
+// surface's thumbnailer and pictures, and the helper a font's specimen
+// is laid out in.
 func (s *Surface) previewSources() preview.Sources {
-	return preview.Sources{MIME: mime.System(), Thumbnails: s.thumbs, Pictures: s.pictures}
+	return preview.Sources{MIME: mime.System(), Thumbnails: s.thumbs, Pictures: s.pictures, Documents: s.d.Documents}
 }
 
 // Open implements launcheripc.Handler: the session moves onto the loop.

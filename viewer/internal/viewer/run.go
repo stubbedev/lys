@@ -63,13 +63,14 @@ func Run(paths []string) error {
 	application, theme, typeface := started.App, started.Theme, started.Face
 	face := app.FontFallback(typeface)
 	db := mime.System()
-	sources := preview.Sources{MIME: db, Thumbnails: thumbnail.New(thumbnail.Config{}), Pictures: preview.NewPictures(preview.PictureBudget)}
+	documents := dochelper.Opener("")
+	sources := preview.Sources{MIME: db, Thumbnails: thumbnail.New(thumbnail.Config{}), Pictures: preview.NewPictures(preview.PictureBudget), Documents: documents}
 	h := &host{app: application, db: db, apps: opener.Shared(), face: face}
 	defer h.work.Wait()
 	v := New(Config{
 		Font: face, MIME: db, Bin: bin, Host: h,
 		Load:      func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, sources, req) },
-		Documents: dochelper.Opener(""),
+		Documents: documents,
 	})
 	defer v.Close()
 	theme.Attach(v.Root())

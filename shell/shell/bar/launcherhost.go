@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/settingspage"
@@ -60,6 +61,7 @@ func startLauncher(application *app.Application, outputs func() []*app.Output, c
 			return w, nil
 		},
 		Font:          font,
+		Documents:     dochelper.Opener(""),
 		Variants:      app.FontVariantsOf(font),
 		Sheet:         theme.Sheet,
 		SheetPriority: apptheme.Priority,
