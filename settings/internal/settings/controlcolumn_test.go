@@ -88,3 +88,34 @@ func TestATrailingGlyphButtonEndsOnTheControlEdge(t *testing.T) {
 		t.Fatal("the Thresholds page shows no trailing trash button")
 	}
 }
+
+// A full-width row's reload button (Disks to Show, Running Items) stood
+// 44px short of the control edge: the row's hidden reset button kept
+// its slot after it. The actions a control puts on its row's title line
+// end where the control does, the reset button ahead of them.
+func TestARowsOwnActionsEndOnTheControlEdge(t *testing.T) {
+	for _, id := range []string{"storage", "systray"} {
+		t.Run(id, func(t *testing.T) {
+			win := laidOutPage(t, "", id, windowWidth)
+			checked := 0
+			for _, r := range win.page.rows {
+				a, ok := r.ctl.(interface{ rowActions() []widget.Widget })
+				if !ok || !shown(r) {
+					continue
+				}
+				actions := a.rowActions()
+				last, ctl := boundsOf(actions[len(actions)-1]), boundsOf(r.ctl)
+				if last.X+last.W != ctl.X+ctl.W {
+					t.Errorf("%s: its last action ends at x %d, its control at %d", r.path, last.X+last.W, ctl.X+ctl.W)
+				}
+				if reset := r.reset.Bounds(); reset.X >= last.X {
+					t.Errorf("%s: the reset button at x %d stands after the control's actions at %d", r.path, reset.X, last.X)
+				}
+				checked++
+			}
+			if checked == 0 {
+				t.Fatal("the page shows no row with actions of its control's")
+			}
+		})
+	}
+}

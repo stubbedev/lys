@@ -602,7 +602,8 @@ func (b reportingBackend) slot(path string) slot {
 }
 
 // newSettingRow is the row for spec around ctl, its reset button ahead
-// of the control so showing it never moves the control.
+// of the control and of the control's own actions, so showing it never
+// moves the control and its actions end on the control edge.
 func newSettingRow(k *kit, be backend, spec rowSpec, ctl control) *fieldRow {
 	r := &fieldRow{settingRow: k.keyRow(spec.labelKey()), k: k, be: be, path: spec.path, ctl: ctl, action: spec.action}
 	r.badge = k.badge("")
@@ -617,12 +618,12 @@ func newSettingRow(k *kit, be backend, spec rowSpec, ctl control) *fieldRow {
 		r.showProblem(rowProblem{})
 		be.reset(spec.path)
 	})
-	r.placeActions(ctl)
 	if h, ok := ctl.(interface{ holdReset(*widget.Button) }); ok {
 		h.holdReset(r.reset.Button)
 	} else {
 		r.AddAction(r.reset.Button)
 	}
+	r.placeActions(ctl)
 	fit := controlFit(ctl)
 	if spec.fullWidth {
 		fit = widget.ItemControlWide
