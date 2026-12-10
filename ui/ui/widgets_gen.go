@@ -2593,6 +2593,18 @@ func (b *ComboEntryBuilder) WidthChars(minChars int, maxChars int) *ComboEntryBu
 	return b
 }
 
+// WidthText calls (*widget.ComboEntry).SetWidthText.
+func (b *ComboEntryBuilder) WidthText(sample string) *ComboEntryBuilder {
+	b.do(func(s *Scope, w *widget.ComboEntry) { w.SetWidthText(sample) })
+	return b
+}
+
+// WatchWidthText re-applies SetWidthText with get's value after every update.
+func (b *ComboEntryBuilder) WatchWidthText(get func() string) *ComboEntryBuilder {
+	b.watch(func(w *widget.ComboEntry) { w.SetWidthText(get()) })
+	return b
+}
+
 // OnSelected sets the widget's OnSelected field.
 func (b *ComboEntryBuilder) OnSelected(fn func(item string)) *ComboEntryBuilder {
 	b.do(func(_ *Scope, w *widget.ComboEntry) { w.OnSelected = fn })
@@ -3644,6 +3656,18 @@ func (b *EditableLabelBuilder) WidthChars(minChars int, maxChars int) *EditableL
 	return b
 }
 
+// WidthText calls (*widget.EditableLabel).SetWidthText.
+func (b *EditableLabelBuilder) WidthText(sample string) *EditableLabelBuilder {
+	b.do(func(s *Scope, w *widget.EditableLabel) { w.SetWidthText(sample) })
+	return b
+}
+
+// WatchWidthText re-applies SetWidthText with get's value after every update.
+func (b *EditableLabelBuilder) WatchWidthText(get func() string) *EditableLabelBuilder {
+	b.watch(func(w *widget.EditableLabel) { w.SetWidthText(get()) })
+	return b
+}
+
 // OnChanged sets the widget's OnChanged field.
 func (b *EditableLabelBuilder) OnChanged(fn func(text string)) *EditableLabelBuilder {
 	b.do(func(_ *Scope, w *widget.EditableLabel) { w.OnChanged = fn })
@@ -3866,6 +3890,18 @@ func (b *EntryBuilder) TrailingIcon(name string, px float64, onClick func()) *En
 // WidthChars calls (*widget.Entry).SetWidthChars.
 func (b *EntryBuilder) WidthChars(minChars int, maxChars int) *EntryBuilder {
 	b.do(func(s *Scope, w *widget.Entry) { w.SetWidthChars(minChars, maxChars) })
+	return b
+}
+
+// WidthText calls (*widget.Entry).SetWidthText.
+func (b *EntryBuilder) WidthText(sample string) *EntryBuilder {
+	b.do(func(s *Scope, w *widget.Entry) { w.SetWidthText(sample) })
+	return b
+}
+
+// WatchWidthText re-applies SetWidthText with get's value after every update.
+func (b *EntryBuilder) WatchWidthText(get func() string) *EntryBuilder {
+	b.watch(func(w *widget.Entry) { w.SetWidthText(get()) })
 	return b
 }
 
@@ -7630,6 +7666,18 @@ func (b *SearchEntryBuilder) WidthChars(minChars int, maxChars int) *SearchEntry
 	return b
 }
 
+// WidthText calls (*widget.SearchEntry).SetWidthText.
+func (b *SearchEntryBuilder) WidthText(sample string) *SearchEntryBuilder {
+	b.do(func(s *Scope, w *widget.SearchEntry) { w.SetWidthText(sample) })
+	return b
+}
+
+// WatchWidthText re-applies SetWidthText with get's value after every update.
+func (b *SearchEntryBuilder) WatchWidthText(get func() string) *SearchEntryBuilder {
+	b.watch(func(w *widget.SearchEntry) { w.SetWidthText(get()) })
+	return b
+}
+
 // OnSearchChanged sets the widget's OnSearchChanged field.
 func (b *SearchEntryBuilder) OnSearchChanged(fn func(text string)) *SearchEntryBuilder {
 	b.do(func(_ *Scope, w *widget.SearchEntry) { w.OnSearchChanged = fn })
@@ -8402,6 +8450,18 @@ func (b *SpinButtonBuilder) TrailingIcon(name string, px float64, onClick func()
 // WidthChars calls (*widget.SpinButton).SetWidthChars.
 func (b *SpinButtonBuilder) WidthChars(minChars int, maxChars int) *SpinButtonBuilder {
 	b.do(func(s *Scope, w *widget.SpinButton) { w.SetWidthChars(minChars, maxChars) })
+	return b
+}
+
+// WidthText calls (*widget.SpinButton).SetWidthText.
+func (b *SpinButtonBuilder) WidthText(sample string) *SpinButtonBuilder {
+	b.do(func(s *Scope, w *widget.SpinButton) { w.SetWidthText(sample) })
+	return b
+}
+
+// WatchWidthText re-applies SetWidthText with get's value after every update.
+func (b *SpinButtonBuilder) WatchWidthText(get func() string) *SpinButtonBuilder {
+	b.watch(func(w *widget.SpinButton) { w.SetWidthText(get()) })
 	return b
 }
 

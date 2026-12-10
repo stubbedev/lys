@@ -77,6 +77,9 @@ type Entry struct {
 	// textWidth fixes the text area's natural width (SetTextWidth);
 	// zero hugs the content.
 	textWidth int
+	// widthText fixes the text area's natural width at what this text
+	// takes in the field's font (SetWidthText); "" leaves it unset.
+	widthText string
 
 	// text is GtkText's node under the field (`entry > text`).
 	text entryText
@@ -1092,6 +1095,21 @@ func (e *Entry) SetTextWidth(px int) {
 // TextWidth reports SetTextWidth.
 func (e *Entry) TextWidth() int { return e.textWidth }
 
+// SetWidthText fixes the text area's natural width at the width sample
+// takes in the field's own font, with the room a caret after it keeps:
+// sample shows whole, longer text pans inside the field as it does at
+// SetTextWidth's width. It wins over SetTextWidth; "" (the default)
+// leaves SetTextWidth's sizing.
+func (e *Entry) SetWidthText(sample string) {
+	if e.widthText != sample {
+		e.widthText = sample
+		e.InvalidateLayout()
+	}
+}
+
+// WidthText reports SetWidthText.
+func (e *Entry) WidthText() string { return e.widthText }
+
 // SetWidthChars sizes the field in characters, GtkEntry's width-chars
 // and max-width-chars: the text never narrows below minChars, and
 // naturally takes maxChars (GTKTextWidth while maxChars is 0), at
@@ -1133,10 +1151,10 @@ func (e *Entry) charsText() (natural, floor int, ok bool) {
 
 // Measure wants the text advance (or the placeholder's) plus padding; an
 // empty field keeps its padding so the box stays visible. Composing
-// text counts toward the wanted width. SetTextWidth fixes the text's
-// share instead. MaxWidth caps the wanted width — a 500-character
-// paste then stops widening the layout at the cap and pans inside it
-// instead. The field needs only its insets and the width-chars floor
+// text counts toward the wanted width. SetWidthText or SetTextWidth
+// fixes the text's share instead. MaxWidth caps the wanted width — a
+// 500-character paste then stops widening the layout at the cap and
+// pans inside it instead. The field needs only its insets and the width-chars floor
 // (GtkText's minimum without width-chars is no text at all), the text
 // panning inside what it gets. The stylesheet's min-* floors hold on
 // both, and its margin sits outside the field, as in every CSS box. The
@@ -1163,6 +1181,8 @@ func (e *Entry) Measure(axis Axis, forSize int) Sizes {
 	switch {
 	case byChars:
 		w += chars
+	case e.widthText != "":
+		w += int(e.font().Shape(e.widthText, e.fontPx()).Advance()+0.5) + caretPad
 	case e.textWidth > 0:
 		w += e.textWidth
 	case text != "":

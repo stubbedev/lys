@@ -349,3 +349,37 @@ func TestEntryTextWidthIsFixed(t *testing.T) {
 		t.Errorf("a negative width stored %d, want 0", e.TextWidth())
 	}
 }
+
+// A field sized by SetWidthText shows its sample whole at its natural
+// width, empty or holding a shorter text, and a longer text pans
+// instead of widening it; it wins over SetTextWidth.
+func TestEntryWidthTextShowsItsSampleWhole(t *testing.T) {
+	face := entryFace(t)
+	con := Size{W: 5000, H: 100}
+	const sample = "ELECTRON_OZONE_PLATFORM_HINT"
+	hugging := NewEntry(face, 14, render.RGB(255, 255, 255))
+	hugging.SetText(sample)
+	want := SizeWithin(hugging, con).W
+	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	e.SetTextWidth(GTKTextWidth)
+	e.SetWidthText(sample)
+	if e.WidthText() != sample {
+		t.Errorf("WidthText = %q", e.WidthText())
+	}
+	for _, text := range []string{"", "EDITOR", strings.Repeat("M", 200)} {
+		e.SetText(text)
+		if got := SizeWithin(e, con).W; got != want {
+			t.Errorf("holding %.12q the field is %dpx, its sample takes %dpx", text, got, want)
+		}
+	}
+	e.SetText(sample)
+	e.Arrange(render.Rect{W: want, H: SizeWithin(e, con).H})
+	e.MoveEnd()
+	if e.scrollX != 0 {
+		t.Errorf("the sample pans %dpx in a field of its width", e.scrollX)
+	}
+	e.SetWidthText("")
+	if got := SizeWithin(e, con).W; got != GTKTextWidth+e.textInsets().Left+e.textInsets().Right {
+		t.Errorf("without a sample the field is %dpx, want SetTextWidth's", got)
+	}
+}
