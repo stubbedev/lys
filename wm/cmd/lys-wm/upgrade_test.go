@@ -123,7 +123,7 @@ func launch(t *testing.T, binary, config string, extra ...string) *running {
 
 func (s *running) reap() {
 	s.t.Helper()
-	var left []survivor
+	var left []sessionProcess
 	reaped := false
 	defer func() {
 		if reaped {
@@ -136,7 +136,7 @@ func (s *running) reap() {
 	}()
 	var err error
 	waittest.Until(s.t, func() bool {
-		left, err = s.survivors()
+		left, err = s.processes()
 		return err != nil || len(left) == 0
 	}, "the processes of the session to exit")
 	reaped = true
@@ -145,19 +145,20 @@ func (s *running) reap() {
 	}
 }
 
-type survivor struct {
-	pid     int
-	group   int
-	exe     string
-	cmdline string
+type sessionProcess struct {
+	pid    int
+	parent int
+	group  int
+	exe    string
+	args   []string
 }
 
-func (s *running) survivors() ([]survivor, error) {
+func (s *running) processes() ([]sessionProcess, error) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
 		return nil, fmt.Errorf("list the processes: %w", err)
 	}
-	var out []survivor
+	var out []sessionProcess
 	for _, e := range entries {
 		pid, err := strconv.Atoi(e.Name())
 		if err != nil {
@@ -181,6 +182,10 @@ func (s *running) survivors() ([]survivor, error) {
 		if fields[0] == "Z" {
 			continue
 		}
+		parent, err := strconv.Atoi(fields[1])
+		if err != nil {
+			return nil, fmt.Errorf("process %d has the parent %q: %w", pid, fields[1], err)
+		}
 		group, err := strconv.Atoi(fields[2])
 		if err != nil {
 			return nil, fmt.Errorf("process %d has the group %q: %w", pid, fields[2], err)
@@ -196,7 +201,7 @@ func (s *running) survivors() ([]survivor, error) {
 		if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, unix.ESRCH) {
 			return nil, fmt.Errorf("read the command line of process %d: %w", pid, err)
 		}
-		out = append(out, survivor{pid: pid, group: group, exe: exe, cmdline: strings.ReplaceAll(string(cmdline), "\x00", " ")})
+		out = append(out, sessionProcess{pid: pid, parent: parent, group: group, exe: exe, args: strings.Split(strings.TrimSuffix(string(cmdline), "\x00"), "\x00")})
 	}
 	return out, nil
 }
@@ -449,7 +454,7 @@ func (s *running) end() {
 	if _, err := os.Stat(s.socket); !errors.Is(err, os.ErrNotExist) {
 		s.t.Fatalf("the IPC socket outlived the session: %v", err)
 	}
-	left, err := s.survivors()
+	left, err := s.processes()
 	if err != nil {
 		s.t.Fatal(err)
 	}

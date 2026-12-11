@@ -1,10 +1,12 @@
 package main
 
 import (
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -107,32 +109,27 @@ func (c *xsession) roundtrip() {
 	}
 }
 
-func xwaylandPid(t *testing.T, display string) int {
-	t.Helper()
-	entries, err := os.ReadDir("/proc")
+func (s *running) xwaylandPid(display string) int {
+	s.t.Helper()
+	procs, err := s.processes()
 	if err != nil {
-		t.Fatal(err)
+		s.t.Fatal(err)
+	}
+	parents := map[int]int{}
+	for _, p := range procs {
+		if filepath.Base(p.exe) == "Xwayland" && len(p.args) > 1 && p.args[1] == ":"+display {
+			parents[p.pid] = p.parent
+		}
 	}
 	found := 0
-	for _, e := range entries {
-		pid, err := strconv.Atoi(e.Name())
-		if err != nil {
+	for _, pid := range slices.Sorted(maps.Keys(parents)) {
+		if _, forked := parents[parents[pid]]; forked {
 			continue
 		}
-		exe, err := os.Readlink(filepathProcExe(pid))
-		if err != nil || filepath.Base(exe) != "Xwayland" {
-			continue
+		if found != 0 {
+			s.t.Fatalf("Xwayland runs twice on :%s, as pids %d and %d", display, found, pid)
 		}
-		cmdline, err := os.ReadFile("/proc/" + e.Name() + "/cmdline")
-		if err != nil {
-			continue
-		}
-		if args := strings.Split(string(cmdline), "\x00"); len(args) > 1 && args[1] == ":"+display {
-			if found != 0 {
-				t.Fatalf("Xwayland runs twice on :%s, as pids %d and %d", display, found, pid)
-			}
-			found = pid
-		}
+		found = pid
 	}
 	return found
 }
@@ -155,7 +152,7 @@ func TestUpgradeKeepsXwaylandAndItsWindowlessClients(t *testing.T) {
 	x := s.xDial()
 	x.managed()
 	display := s.xDisplay()
-	pid := xwaylandPid(t, display)
+	pid := s.xwaylandPid(display)
 	if pid == 0 {
 		t.Fatalf("no Xwayland runs on :%s", display)
 	}
@@ -174,7 +171,7 @@ func TestUpgradeKeepsXwaylandAndItsWindowlessClients(t *testing.T) {
 		t.Fatalf("the upgrade kept %d Wayland clients, want Xwayland's", result.Clients)
 	}
 	x.roundtrip()
-	if got := xwaylandPid(t, display); got != pid {
+	if got := s.xwaylandPid(display); got != pid {
 		t.Fatalf("Xwayland runs as pid %d after the upgrade, want %d kept", got, pid)
 	}
 	x.send("after", "mapped after the upgrade", true)
@@ -187,7 +184,7 @@ func TestAnXClientWithAWindowRefusesTheUpgradeAloneAndXwaylandMovesOnceItLeaves(
 	bell := s.xDial()
 	bell.managed()
 	display := s.xDisplay()
-	pid := xwaylandPid(t, display)
+	pid := s.xwaylandPid(display)
 	hiding := s.xDial()
 	hiding.send("Hidden", "hidden", false)
 	hiding.roundtrip()
@@ -215,7 +212,7 @@ func TestAnXClientWithAWindowRefusesTheUpgradeAloneAndXwaylandMovesOnceItLeaves(
 	if err != nil {
 		t.Fatalf("upgrade: %v\n%s", err, s.log())
 	}
-	if got := xwaylandPid(t, display); got != pid {
+	if got := s.xwaylandPid(display); got != pid {
 		t.Fatalf("Xwayland runs as pid %d after the upgrade, want %d kept", got, pid)
 	}
 	moving.send("moved", "mapped after the second upgrade", true)
