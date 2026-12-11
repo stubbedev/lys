@@ -94,27 +94,69 @@ func (sc shapeCache[K]) fetch(c *fontCaches, key K, fill func() *ShapedText) *Sh
 	return s
 }
 
-// dropFont drops c's entries of the font id.
-func dropFont[K keyedByFont, V any](c *lru.Cache[K, V], id cacheID) {
-	var gone []K
+// fontSet is a set of fonts by their identity in the caches.
+type fontSet = map[cacheID]struct{}
+
+// dropFonts drops c's entries of the fonts gone.
+func dropFonts[K keyedByFont, V any](c *lru.Cache[K, V], gone fontSet) {
+	var drop []K
 	c.Each(func(k K, _ V) {
-		if k.fontID() == id {
-			gone = append(gone, k)
+		if _, ok := gone[k.fontID()]; ok {
+			drop = append(drop, k)
 		}
 	})
-	for _, k := range gone {
+	for _, k := range drop {
 		c.Remove(k)
 	}
 }
 
-// forgetFont drops a collected font's entries from every cache.
+// forgotten is the collected fonts whose entries are still in the
+// caches, and sweeping is held by the sweep dropping them.
+var (
+	forgotten struct {
+		sync.Mutex
+		fonts fontSet
+	}
+	sweeping sync.Mutex
+)
+
+// forgetFont is a collected font's cleanup. The runtime runs the
+// cleanups of the whole process on as few as one goroutine, and
+// dropping a font's entries scans every cache under its lock, so the
+// cleanup only queues the font: the first font of a burst starts a
+// sweep on a goroutine of its own, which drops the entries of every
+// font queued by the time it runs in one scan of each cache.
 func forgetFont(id cacheID) {
-	dropFont(shapes.Cache, id)
-	dropFont(runeShapes.Cache, id)
-	forgetRuneLines(id)
-	dropFont(glyphs, id)
-	dropFont(bitmapStrikes, id)
-	dropFont(colorGlyphs, id)
+	forgotten.Lock()
+	first := len(forgotten.fonts) == 0
+	if first {
+		forgotten.fonts = fontSet{}
+	}
+	forgotten.fonts[id] = struct{}{}
+	forgotten.Unlock()
+	if first {
+		go sweepForgotten()
+	}
+}
+
+// sweepForgotten drops the entries of every font queued so far from
+// every cache, once any sweep already running is done.
+func sweepForgotten() {
+	sweeping.Lock()
+	defer sweeping.Unlock()
+	forgotten.Lock()
+	gone := forgotten.fonts
+	forgotten.fonts = nil
+	forgotten.Unlock()
+	if len(gone) == 0 {
+		return
+	}
+	dropFonts(shapes.Cache, gone)
+	dropFonts(runeShapes.Cache, gone)
+	forgetRuneLines(gone)
+	dropFonts(glyphs, gone)
+	dropFonts(bitmapStrikes, gone)
+	dropFonts(colorGlyphs, gone)
 }
 
 func (k shapeKey) fontID() cacheID  { return k.font.id }

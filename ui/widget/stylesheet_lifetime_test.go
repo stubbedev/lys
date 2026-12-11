@@ -3,10 +3,17 @@ package widget
 import (
 	"runtime"
 	"slices"
+	"strconv"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/render"
 )
 
-const lifetimeGCs = 20
+const (
+	lifetimeGCs    = 20
+	collectedFonts = 200
+	cachedLines    = 10000
+)
 
 func nthSheet() *Stylesheet {
 	return NewStylesheet(".lifetime-probe box:nth-child(2) { min-width: 10px; }", StylePriorityApplication)
@@ -36,6 +43,22 @@ func dropStyledTree(s *Stylesheet) {
 	styledTree(s)
 }
 
+//go:noinline
+func dropStyledTreeWithFonts(t *testing.T, s *Stylesheet) {
+	kept := testFace(t)
+	for i := range cachedLines {
+		kept.Shape("a line of a font in use "+strconv.Itoa(i), 14)
+	}
+	t.Cleanup(func() { runtime.KeepAlive(kept) })
+	fonts := make([]*render.Typeface, collectedFonts)
+	for i := range fonts {
+		fonts[i] = testFace(t)
+		fonts[i].Shape("a font collected with the tree "+strconv.Itoa(i), 14)
+	}
+	dropStyledTree(s)
+	runtime.KeepAlive(fonts)
+}
+
 func collectUntil(gone func() bool) int {
 	for i := range lifetimeGCs {
 		if gone() {
@@ -59,6 +82,15 @@ func TestADroppedTreeTakesItsStylesheetOutOfTheCascade(t *testing.T) {
 	}
 	if probeSensed() {
 		t.Fatal("the dropped tree's selectors still make the cascade restyle what they read")
+	}
+}
+
+func TestADroppedTreeLeavesTheCascadeWhileFontsCollectedWithItAreForgotten(t *testing.T) {
+	s := nthSheet()
+	dropStyledTreeWithFonts(t, s)
+	collectUntil(func() bool { return !sheetInCascade(s) })
+	if sheetInCascade(s) {
+		t.Fatalf("after %d collections the stylesheet of a tree dropped with %d fonts is still in the cascade", lifetimeGCs, collectedFonts)
 	}
 }
 

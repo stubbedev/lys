@@ -180,13 +180,14 @@ func cachedShapeRunes(font spaced, px float64, rs []rune, d text.Direction, fill
 	return sh
 }
 
-// forgetRuneLines empties the rune line table's entries of the font id.
-func forgetRuneLines(id cacheID) {
+// forgetRuneLines empties the rune line table's entries of the fonts
+// gone.
+func forgetRuneLines(gone fontSet) {
 	runeLineMu.Lock()
 	defer runeLineMu.Unlock()
 	for s := range runeLines {
 		for w := range runeLines[s] {
-			if runeLines[s][w].font.id == id {
+			if _, ok := gone[runeLines[s][w].font.id]; ok {
 				runeLines[s][w] = runeLineEntry{}
 			}
 		}

@@ -5,10 +5,13 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"weak"
 
 	"golang.org/x/image/font/gofont/goregular"
+
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 // adHocPadding is what each ad-hoc font file carries past its tables:
@@ -159,6 +162,7 @@ func TestForgettingAFontDropsOnlyItsEntries(t *testing.T) {
 		tf.ShapeRunes([]rune("Sphinx"), 18)
 	}
 	forgetFont(gone.cache.id)
+	sweepForgotten()
 	for _, c := range []struct {
 		name        string
 		gone, stays int
@@ -175,6 +179,36 @@ func TestForgettingAFontDropsOnlyItsEntries(t *testing.T) {
 		if c.stays == 0 {
 			t.Errorf("the other font lost its %s", c.name)
 		}
+	}
+	dropShapes()
+}
+
+// A collected font's cleanup never waits on a cache: the runtime runs
+// every cleanup of the process on as few as one goroutine, and one
+// held up holds up all the others. Its entries still leave the caches.
+func TestACollectedFontsCleanupNeverWaitsOnTheCaches(t *testing.T) {
+	dropShapes()
+	gone := loadFixtureFont(t, "color/twemoji_smiley-glyf_colr_1.ttf")
+	gone.ShapeRunes([]rune("Sphinx"), 18)
+	if runeLinesOf(gone) == 0 {
+		t.Fatal("the font left the rune line table empty")
+	}
+	forgot := make(chan struct{})
+	runeLineMu.Lock()
+	go func() {
+		forgetFont(gone.cache.id)
+		close(forgot)
+	}()
+	release := sync.OnceFunc(runeLineMu.Unlock)
+	t.Cleanup(func() {
+		release()
+		<-forgot
+	})
+	waittest.For(t, forgot, "a collected font's cleanup while another goroutine holds a cache")
+	release()
+	sweepForgotten()
+	if n := runeLinesOf(gone); n != 0 {
+		t.Errorf("the collected font keeps %d rune lines", n)
 	}
 	dropShapes()
 }
