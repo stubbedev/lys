@@ -125,6 +125,7 @@ func FuzzPresentation(f *testing.F) {
 	f.Add(styledDeck(&testing.T{}))
 	f.Add(geometryDeck(&testing.T{}))
 	f.Add(textDeck(&testing.T{}))
+	f.Add(notesDeck(&testing.T{}, "../notesSlides/notesSlide1.xml", notesSlide(`<a:r><a:t>Notes</a:t></a:r>`)))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := Load(data)
 		if err != nil {

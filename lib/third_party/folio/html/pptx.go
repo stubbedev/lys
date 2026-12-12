@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -11,6 +12,18 @@ const (
 	pptxMaxSlide = 1 << 12
 	// pptxPoint is the hundredths of a point in one CSS pixel.
 	pptxPoint = 75
+	// pptxNoteFont and pptxNotePad are the slide's width over the
+	// size of its speaker notes' text and over their padding, as a
+	// notes page sets 12-point notes under a ten-inch slide;
+	// pptxNoteLine is their line height in ems.
+	pptxNoteFont = 60
+	pptxNotePad  = 40
+	pptxNoteLine = 1.3
+	// pptxNoteChar is a generous width of a character of notes in ems,
+	// so their box holds their lines; pptxMaxNoteLines is the most
+	// lines it holds.
+	pptxNoteChar     = 0.6
+	pptxMaxNoteLines = 1 << 10
 )
 
 // pptxFrame is the position and size of a shape on the slide.
@@ -73,12 +86,16 @@ func openPPTX(o *ooxml) (*Document, error) {
 
 	c.sheet = slidesSheet(c.w, c.h)
 
-	d := &Document{kind: KindPPTX}
+	d := &Document{kind: KindPPTX, sections: map[string]LayoutOptions{}}
 	d.natural = LayoutOptions{Width: float32(c.w), Height: float32(c.h)}
 	d.meta = c.metadata()
 	for i, part := range c.slides {
 		name := slideName(i)
-		c.pages[name] = c.slide(part)
+		notes := c.notes(part)
+		c.pages[name] = c.slide(part, notes)
+		if notes != nil {
+			d.sections[name] = LayoutOptions{Width: float32(c.w), Height: float32(c.h + c.notesHeight(notes))}
+		}
 		item := Item{Path: name, Type: "application/xhtml+xml", Linear: true}
 		d.spine = append(d.spine, item)
 		d.manifest = append(d.manifest, item)
@@ -110,7 +127,126 @@ func slidesSheet(w, h float64) []byte {
 		"page-break-after:always}\n"+
 		".shape{position:absolute}\n.shape p{margin:0}\n.shape img{display:block}\n"+
 		"table.text{border-collapse:collapse;border-spacing:0}\ntable.text td{border:none}\n"+
-		"a.shape-link{color:inherit;text-decoration:none}\n"+textBoxSheet, px(w), px(h)))
+		"a.shape-link{color:inherit;text-decoration:none}\n"+
+		".notes{padding:%spx;border-top:1px solid #bfbfbf;background:#ffffff;color:#262626;"+
+		"font-size:%spx;line-height:%s}\n.notes p{margin:0}\n"+textBoxSheet,
+		px(w), px(h), px(notePad(w)), px(noteFont(w)), px(pptxNoteLine)))
+}
+
+// notes are the paragraphs of the speaker notes of the slide at part,
+// the text of its notes slide's body placeholders, nil for a slide with
+// none; a line break starts a paragraph.
+func (c *pptx) notes(part string) []string {
+	targets := c.o.targetsOfType(part, "/notesSlide")
+	if len(targets) == 0 {
+		return nil
+	}
+	root, err := c.o.part(targets[0])
+	if err != nil {
+		return nil
+	}
+	tree := shapeTree(root)
+	if tree == nil {
+		return nil
+	}
+	var paras []string
+	for _, sp := range tree.all("sp") {
+		if kind, _ := placeholder(sp); kind != "body" || sp.child("txBody") == nil {
+			continue
+		}
+		for _, p := range sp.child("txBody").all("p") {
+			var b strings.Builder
+			for _, k := range p.kids {
+				switch k.name {
+				case "r", "fld":
+					if t := k.child("t"); t != nil {
+						b.WriteString(t.text)
+					}
+				case "br":
+					paras = append(paras, b.String())
+					b.Reset()
+				}
+			}
+			paras = append(paras, b.String())
+		}
+	}
+	for len(paras) > 0 && strings.TrimSpace(paras[len(paras)-1]) == "" {
+		paras = paras[:len(paras)-1]
+	}
+	if len(paras) == 0 {
+		return nil
+	}
+	return c.fitNotes(paras)
+}
+
+// fitNotes is as much of paras as the notes' box holds: the lines,
+// wrapped as paraLines wraps them, that fit in pptxMaxNoteLines, the
+// paragraph that crosses the last cut there.
+func (c *pptx) fitNotes(paras []string) []string {
+	lines := 0
+	for i, p := range paras {
+		n := c.paraLines(p)
+		if lines+n <= pptxMaxNoteLines {
+			lines += n
+			continue
+		}
+		kept := paras[:i:i]
+		if room := pptxMaxNoteLines - lines; room > 0 {
+			kept = append(kept, string([]rune(p)[:room*c.lineChars()]))
+		}
+		return kept
+	}
+	return paras
+}
+
+// lineChars is how many characters a line of the notes' box holds.
+func (c *pptx) lineChars() int {
+	return max(1, int((c.w-float64(2*notePad(c.w)))/float64(noteFont(c.w)*pptxNoteChar)))
+}
+
+// noteFont and notePad are the size of the text of speaker notes under
+// a slide w wide, and the padding around them, in pixels.
+func noteFont(w float64) float64 { return round2(float64(w / pptxNoteFont)) }
+
+func notePad(w float64) float64 { return round2(float64(w / pptxNotePad)) }
+
+// paraLines is how many lines of the notes' box paragraph p fills,
+// wrapped at the characters a line holds, a line at least.
+func (c *pptx) paraLines(p string) int {
+	perLine := c.lineChars()
+	return max(1, (utf8.RuneCountInString(p)+perLine-1)/perLine)
+}
+
+// noteLines is how many lines of the notes' box paras fill.
+func (c *pptx) noteLines(paras []string) int {
+	lines := 0
+	for _, p := range paras {
+		lines += c.paraLines(p)
+	}
+	return lines
+}
+
+// noteText is the height of the text of the notes' box in pixels.
+func (c *pptx) noteText(paras []string) float64 {
+	return float64(float64(c.noteLines(paras)) * round2(float64(noteFont(c.w)*pptxNoteLine)))
+}
+
+// notesHeight is the height of the notes' box under the slide: its
+// lines, padding and rule.
+func (c *pptx) notesHeight(paras []string) float64 {
+	return c.noteText(paras) + float64(2*notePad(c.w)) + 1
+}
+
+// writeNotes writes the notes' box, as tall as its lines.
+func (c *pptx) writeNotes(b *strings.Builder, paras []string) {
+	b.WriteString(`<div class="notes" style="height:` + px(c.noteText(paras)) + `px">`)
+	for _, p := range paras {
+		if strings.TrimSpace(p) == "" {
+			p = "\u00a0"
+		}
+		b.WriteString("<p>" + esc(p) + "</p>")
+	}
+	b.WriteString("</div>")
 }
 
 func slideName(i int) string { return fmt.Sprintf("slide%d.xhtml", i+1) }
@@ -152,8 +288,9 @@ func (c *pptx) titleOf(part string, i int) string {
 	return "Slide " + strconv.Itoa(i+1)
 }
 
-// slide writes one slide as a page of boxes placed where the shape tree says.
-func (c *pptx) slide(part string) []byte {
+// slide writes one slide as a page of boxes placed where the shape tree
+// says, its speaker notes, if it has any, under it.
+func (c *pptx) slide(part string, notes []string) []byte {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n" +
 		`<html xmlns="http://www.w3.org/1999/xhtml"><head>` +
@@ -161,8 +298,15 @@ func (c *pptx) slide(part string) []byte {
 		`</head><body>`)
 	c.th = c.themeOf(part)
 	b.WriteString(`<div class="slide"`)
+	var style []string
 	if c.th.minor != "" {
-		b.WriteString(` style="font-family:` + esc(c.th.family(c.th.minor)) + `"`)
+		style = append(style, "font-family:"+esc(c.th.family(c.th.minor)))
+	}
+	if notes != nil {
+		style = append(style, "page-break-after:auto")
+	}
+	if len(style) > 0 {
+		b.WriteString(` style="` + strings.Join(style, ";") + `"`)
 	}
 	b.WriteString(">")
 	root, err := c.o.part(part)
@@ -174,7 +318,11 @@ func (c *pptx) slide(part string) []byte {
 			c.shapes(&b, tree, part, 0)
 		}
 	}
-	b.WriteString("</div></body></html>")
+	b.WriteString("</div>")
+	if notes != nil {
+		c.writeNotes(&b, notes)
+	}
+	b.WriteString("</body></html>")
 	c.o.spent += b.Len()
 	return []byte(b.String())
 }
