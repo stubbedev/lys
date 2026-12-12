@@ -98,9 +98,9 @@ func newWebEngineEditor(k *kit, name, url slot) *webEngineEditor {
 // the page's other choices.
 func (e *webEngineEditor) fit() widget.ItemControlFit { return widget.ItemControlColumn }
 
-// detail is a custom engine's name, address and test, under the row's
-// text.
-func (e *webEngineEditor) detail() widget.Widget { return e.custom }
+// below is a custom engine's name, address and test, under the row's
+// line.
+func (e *webEngineEditor) below() widget.Widget { return e.custom }
 
 func (e *webEngineEditor) known() int {
 	cur := webEngine{e.name.text(), e.url.text()}

@@ -492,8 +492,8 @@ func TestAFingerprintSwitchIsHeldBackUntilAFingerCanUnlock(t *testing.T) {
 			if widget.IsEnabled(c.toggle) != tc.enabled {
 				t.Errorf("the switch is enabled %v, want %v", widget.IsEnabled(c.toggle), tc.enabled)
 			}
-			if c.enrol.Visible() != tc.enrol {
-				t.Fatalf("the way to enrol a finger is shown %v, want %v", c.enrol.Visible(), tc.enrol)
+			if c.under.Visible() != tc.enrol {
+				t.Fatalf("the way to enrol a finger is shown %v, want %v", c.under.Visible(), tc.enrol)
 			}
 			if tc.enrol {
 				c.enrol.OnClick()

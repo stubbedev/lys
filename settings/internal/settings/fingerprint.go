@@ -455,19 +455,20 @@ type fingerprintReading struct {
 
 type fingerprintSwitch struct {
 	*toggle
-	below   *widget.Box
-	status  *inlineState
+	status *inlineState
+	// enrol is the way to enrol a finger, nil while no page enrols one,
+	// and under what holds it.
 	enrol   *widget.Button
+	under   *widget.Box
 	reading fingerprintReading
 	known   bool
 }
 
 func newFingerprintSwitch(k *kit, s slot) *fingerprintSwitch {
-	c := &fingerprintSwitch{toggle: newToggle(k, s), below: gapBox(widget.Column), status: k.inlineState()}
-	c.below.Append(c.status, false)
+	c := &fingerprintSwitch{toggle: newToggle(k, s), status: k.inlineState(), under: gapBox(widget.Column)}
 	if enrol, ok := k.pageButton(locale.T().Get("settings-fingerprint-enrol"), usersID); ok {
 		c.enrol = enrol
-		c.below.AppendAligned(c.enrol, false, widget.AlignStart)
+		c.under.AppendAligned(enrol, false, widget.AlignStart)
 	}
 	async(k, func() fingerprintReading {
 		n, err := fingersEnrolled(k)
@@ -480,19 +481,20 @@ func newFingerprintSwitch(k *kit, s slot) *fingerprintSwitch {
 	return c
 }
 
-// detail is what holds the switch back and the way to enrol a finger,
-// under the row's text, so neither squeezes the description beside the
-// switch.
-func (c *fingerprintSwitch) detail() widget.Widget { return c.below }
+// detail is what holds the switch back, under the row's text, so it
+// never squeezes the description beside the switch.
+func (c *fingerprintSwitch) detail() widget.Widget { return c.status }
+
+// below is the way to enrol a finger, under the row's line, set off from
+// its text as a control is.
+func (c *fingerprintSwitch) below() widget.Widget { return c.under }
 
 func (c *fingerprintSwitch) ready() bool { return c.reading.err == nil && c.reading.fingers > 0 }
 
 func (c *fingerprintSwitch) fit() {
 	t := locale.T()
 	r := c.reading
-	if c.enrol != nil {
-		c.enrol.SetVisible(c.known && r.err == nil && r.fingers == 0)
-	}
+	c.under.SetVisible(c.enrol != nil && c.known && r.err == nil && r.fingers == 0)
 	if !c.known {
 		c.status.Clear()
 		return
