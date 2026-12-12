@@ -818,12 +818,7 @@ func (l *Label) textRequest(axis Axis, forSize int) Sizes {
 // ellipsizing the final row when a mode is set: the shared body of
 // Measure and Paint, so the label reports and draws the same rows.
 func (l *Label) wrapped(width float64) []string {
-	face, px := l.effStyle()
-	v := l.style(l)
-	k := wrapKey{
-		face: face, text: l.shown(), px: px, width: width, wrap: l.wrapOf(v), pretty: l.pretty, flow: l.flow, opts: l.wrapOpts(v),
-		ell: l.ellOf(v), maxLines: l.maxLinesOf(v), indent: l.indentOf(v),
-	}
+	k := l.wrapKeyAt(width)
 	switch {
 	case l.rows[0].lines != nil && l.rows[0].key == k:
 	case l.rows[1].lines != nil && l.rows[1].key == k:
@@ -832,6 +827,27 @@ func (l *Label) wrapped(width float64) []string {
 		l.rows[1], l.rows[0] = l.rows[0], wrapMemo{key: k, lines: wrapRows(k)}
 	}
 	return l.rows[0].lines
+}
+
+// wrapKeyAt is the key of the label's rows at width under its cascade.
+func (l *Label) wrapKeyAt(width float64) wrapKey {
+	face, px := l.effStyle()
+	v := l.style(l)
+	return wrapKey{
+		face: face, text: l.shown(), px: px, width: width, wrap: l.wrapOf(v), pretty: l.pretty, flow: l.flow, opts: l.wrapOpts(v),
+		ell: l.ellOf(v), maxLines: l.maxLinesOf(v), indent: l.indentOf(v),
+	}
+}
+
+// rowsAt is how many rows the whole text wraps into at width, its first
+// rows running around a float as flow says, with no row cap.
+func (l *Label) rowsAt(width int, flow labelFlow) int {
+	k := l.wrapKeyAt(float64(width))
+	k.flow, k.maxLines, k.ell = flow, 0, EllipsizeNone
+	if flow.cut <= 0 || flow.rows <= 0 {
+		k.flow = labelFlow{}
+	}
+	return len(wrapRows(k))
 }
 
 func wrapRows(k wrapKey) []string {

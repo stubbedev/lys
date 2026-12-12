@@ -339,3 +339,43 @@ func leftOf(c *Chip) Point {
 	r := c.Bounds()
 	return Point{X: r.X + 1, Y: r.Y + r.H/2}
 }
+
+// A chip with parts appended below its line, a group card holding its
+// members, centres its dismiss on that line, at the chip's end, not on
+// the whole chip,
+// and the parts below stay its drag handle and their own controls; a
+// chip with nothing below keeps its dismiss centred on its text.
+func TestAChipsDismissStandsOnItsLineAboveWhatIsBelow(t *testing.T) {
+	face := goldenFace(t)
+	head := NewSpacer(120, 32)
+	c := NewChip(face, "sys")
+	c.SetContent(head)
+	members := newChipBox(t, "CPU", "RAM")
+	c.AppendBelow(members)
+	c.AppendBelow(NewSpacer(80, 24))
+	c.SetDismiss(entfernen, func() {})
+	arrangeTree(t, c, 300, 200)
+	hb, db, mb := head.Bounds(), c.dismiss.Bounds(), members.Bounds()
+	if got, want := db.Y+db.H/2, hb.Y+hb.H/2; abs(got-want) > 1 {
+		t.Errorf("the dismiss %v centres at y %d, its line %v at %d", db, got, hb, want)
+	}
+	if db.X+db.W != mb.X+mb.W || hb.X+hb.W < db.X-c.row.Spacing()-1 {
+		t.Errorf("the line %v and its dismiss %v do not run to the chip's end %d", hb, db, mb.X+mb.W)
+	}
+	if mb.Y < hb.Y+hb.H || mb.Y < db.Y+db.H {
+		t.Errorf("the members %v do not stand under the line %v and the dismiss %v", mb, hb, db)
+	}
+	if hit := c.HitTest(Point{X: db.X + db.W/2, Y: db.Y + db.H/2}); hit != Widget(c.dismiss) {
+		t.Errorf("the dismiss's press went to %T", hit)
+	}
+	if hit := c.HitTest(Point{X: mb.X + mb.W - 2, Y: mb.Y + mb.H - 2}); !chipBoxWithin(hit, c) {
+		t.Errorf("a press on the members went to %T, want their box", hit)
+	}
+
+	plain := NewChip(face, "clock")
+	plain.SetDismiss(entfernen, func() {})
+	arrangeTree(t, plain, 200, 40)
+	if lb, pb := plain.label.Bounds(), plain.dismiss.Bounds(); abs(pb.Y+pb.H/2-(lb.Y+lb.H/2)) > 1 {
+		t.Errorf("a plain chip's dismiss %v is off its text %v", pb, lb)
+	}
+}

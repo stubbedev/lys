@@ -538,3 +538,28 @@ func TestARowsUnknownBadgeStandsOnItsTitleLine(t *testing.T) {
 		t.Fatalf("%d of the two rows show their unknown badge", checked)
 	}
 }
+
+// On Launcher, Width's Scale or Pixels, slider and spin took about
+// 330px beside the row's text and squeezed its description into a
+// narrow column: 3 rows at 1400px, 6 at 900px. The control wraps under
+// the text instead, which keeps the description to the rows its whole
+// line needs.
+func TestASizeSlidersRowLeavesItsDescriptionItsLine(t *testing.T) {
+	for _, w := range []int{windowWidth, sweepW} {
+		win := laidOutPage(t, "", "launcher", w)
+		i := slices.IndexFunc(win.page.rows, func(r *fieldRow) bool { return r.path == "launcher.width" })
+		if i < 0 {
+			t.Fatal("the launcher page shows no Width row")
+		}
+		r := win.page.rows[i]
+		label := treetest.LabelReading(t, r, r.Description())
+		desc, ctl := label.Bounds(), boundsOf(r.ctl)
+		line := label.Measure(widget.Column, 1<<20).Nat
+		if rows := desc.H / line; rows > 2 {
+			t.Errorf("at %dpx the description %v takes %d rows beside the control %v", w, desc, rows, ctl)
+		}
+		if ctl.Y < desc.Y+desc.H {
+			t.Errorf("at %dpx the control %v stands beside the description %v", w, ctl, desc)
+		}
+	}
+}

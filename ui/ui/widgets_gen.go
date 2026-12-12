@@ -1900,6 +1900,12 @@ func (b *ChipBuilder) Font(face render.Font, sizePx float64) *ChipBuilder {
 	return b
 }
 
+// AppendBelow calls (*widget.Chip).AppendBelow.
+func (b *ChipBuilder) AppendBelow(child Node) *ChipBuilder {
+	b.do(func(s *Scope, w *widget.Chip) { w.AppendBelow(build(s, child)) })
+	return b
+}
+
 // Content calls (*widget.Chip).SetContent.
 func (b *ChipBuilder) Content(child Node) *ChipBuilder {
 	b.do(func(s *Scope, w *widget.Chip) { w.SetContent(build(s, child)) })
@@ -5579,6 +5585,12 @@ func (b *ItemBuilder) Font(face render.Font, sizePx float64) *ItemBuilder {
 // AddAction calls (*widget.Item).AddAction.
 func (b *ItemBuilder) AddAction(child Node) *ItemBuilder {
 	b.do(func(s *Scope, w *widget.Item) { w.AddAction(build(s, child)) })
+	return b
+}
+
+// AddBelow calls (*widget.Item).AddBelow.
+func (b *ItemBuilder) AddBelow(child Node) *ItemBuilder {
+	b.do(func(s *Scope, w *widget.Item) { w.AddBelow(build(s, child)) })
 	return b
 }
 

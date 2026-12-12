@@ -88,3 +88,21 @@ func TestTheBarLayoutsShowSwitchIsNamed(t *testing.T) {
 		t.Errorf("the Show switch is named %q, its tooltip %q; want %q", show.AccessibleName(), show.TooltipText(), want)
 	}
 }
+
+// A group card's dismiss stood centred on the whole card, beside its
+// members, under its name. It stands on the card's title line, centred
+// on the name entry, at the card's end.
+func TestABarLayoutGroupsDismissStandsOnItsTitleLine(t *testing.T) {
+	win := laidOutPage(t, "bar:\n  layout:\n    - monitor: '*'\n      right: [{name: status, modules: [battery, bluetooth, network, audio, notifications]}]\n", "bar", sweepW)
+	c := treetest.First[*layoutEditor](t, win.page)
+	group := treetest.WithClass(c, layoutGroupClass)[0].(*widget.Chip)
+	name := treetest.First[*widget.Entry](t, group).Bounds()
+	dismiss := treetest.Button(t, group, chipRemoveName(locale.T())("status")).Bounds()
+	members := boundsOf(treetest.WithClass(group, "layout-group-members")[0])
+	if got, want := dismiss.Y+dismiss.H/2, name.Y+name.H/2; got < want-1 || got > want+1 {
+		t.Errorf("the dismiss %v centres at y %d, the name entry %v at %d", dismiss, got, name, want)
+	}
+	if dismiss.X+dismiss.W != members.X+members.W {
+		t.Errorf("the dismiss %v ends at x %d, the card's members %v at %d", dismiss, dismiss.X+dismiss.W, members, members.X+members.W)
+	}
+}

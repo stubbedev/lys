@@ -111,7 +111,9 @@ const (
 // details once they start below them, take the line's width from the
 // text's start, under the actions column. Actions that do not fit
 // beside the text's minimum, even at their own, wrap under the text,
-// from its start, so the title is never cut beside them.
+// from its start, so the title is never cut beside them; actions that
+// would cost the description more than a row beside them stand under
+// it at the line's end, so it is never squeezed into a narrow column.
 type itemLine struct {
 	node
 	it *Item
@@ -175,7 +177,8 @@ func (l *itemLine) lay(w int) itemLineBoxes {
 		b.media = render.Rect{W: mw, H: mediaH}
 		x = mw + itemLineGap
 	}
-	aw, under := l.actionsWidth(w - x)
+	aw, place := l.actionsWidth(w - x)
+	under := place != actionsBeside
 	actH := 0
 	if aw > 0 {
 		actH = measureChild(l, it.actions, Column, aw).Nat
@@ -227,6 +230,9 @@ func (l *itemLine) lay(w int) itemLineBoxes {
 	if under {
 		y += itemGap
 		b.actions = render.Rect{X: x, Y: y, W: aw, H: actH}
+		if place == actionsUnderAtEnd {
+			b.actions.X = w - aw
+		}
 		y += actH
 	}
 	b.h = max(y, actBottom, b.media.Y+mediaH)
@@ -253,26 +259,61 @@ func (l *itemLine) titleHeight(w, lineH int) int {
 	return min(lineH, measureChild(line, l.it.title, Column, max(room, 0)).Nat)
 }
 
+// actionsPlace is where an item's actions stand on its line.
+type actionsPlace uint8
+
+const (
+	// actionsBeside sets them beside the text, at the line's end.
+	actionsBeside actionsPlace = iota
+	// actionsUnder wraps them under the text, from its start.
+	actionsUnder
+	// actionsUnderAtEnd sets them under the text, at the line's end.
+	actionsUnderAtEnd
+)
+
 // actionsWidth is the width the actions take out of avail, the room
-// after the media, and whether they wrap under the text: beside it,
-// their natural width, given up down to their minimum where the text's
-// minimum, the whole title, and the gap would not fit beside it, as a
-// box shrinks its children; under it, where even their minimum would
-// cut the text, their natural width up to avail, never below their
-// minimum; 0 without shown actions.
-func (l *itemLine) actionsWidth(avail int) (int, bool) {
+// after the media, and where they stand: beside the text, their natural
+// width, given up down to their minimum where the text's minimum, the
+// whole title, and the gap would not fit beside it, as a box shrinks
+// its children; under it from its start, where even their minimum
+// would cut the text, their natural width up to avail, never below
+// their minimum; under it at the line's end, their natural width, where
+// beside it they would squeeze the description (squeezes), so they keep
+// the control edge the actions of the items beside it end on; 0 without
+// shown actions.
+func (l *itemLine) actionsWidth(avail int) (int, actionsPlace) {
 	if !IsVisible(l.it.actions) {
-		return 0, false
+		return 0, actionsBeside
 	}
 	s := measureChild(l, l.it.actions, Row, Unknown)
 	if s.Nat <= 0 {
-		return 0, false
+		return 0, actionsBeside
 	}
-	beside := avail - itemLineGap - max(l.textSizes().Min, l.titleWhole())
+	text := l.textSizes()
+	beside := avail - itemLineGap - max(text.Min, l.titleWhole())
 	if s.Min > beside {
-		return max(s.Min, min(s.Nat, avail)), true
+		return max(s.Min, min(s.Nat, avail)), actionsUnder
 	}
-	return min(s.Nat, beside), false
+	if l.squeezes(s.Nat, avail, text) {
+		return s.Nat, actionsUnderAtEnd
+	}
+	return min(s.Nat, beside), actionsBeside
+}
+
+// squeezes reports whether actions nat wide beside the text, in avail,
+// would cost the description more than one row: whether, running
+// around them as the layout runs it, it wraps into more than one row
+// more than on the whole line.
+func (l *itemLine) squeezes(nat, avail int, text Sizes) bool {
+	room := avail - itemLineGap - nat
+	desc := l.it.desc
+	if !IsVisible(desc) || room >= text.Nat || room <= 0 {
+		return false
+	}
+	lh := max(desc.lineBox(desc.style(desc)), 1)
+	actH := measureChild(l, l.it.actions, Column, nat).Nat
+	around := labelFlow{cut: avail - room, rows: (actH + lh - 1) / lh}
+	return desc.rowsAt(avail, around) > desc.rowsAt(avail, labelFlow{})+1
 }
 
 // titleWhole is the narrowest width the title's line keeps beside the
@@ -497,6 +538,11 @@ func (it *Item) AddTitleSuffix(w Widget) {
 // outside the head the media and the actions centre on.
 func (it *Item) AddDetail(w Widget) { it.details.Append(w, false) }
 
+// AddBelow adds w (a picker that goes with a column control, a grid)
+// under the item's line and its wide control, the row's full width,
+// set off from the text as a wide control is.
+func (it *Item) AddBelow(w Widget) { it.stack.Append(w, false) }
+
 // SetControl places the row's control by fit, after the actions and
 // before the trailing actions; nil removes it. A column control joins
 // the column of the ItemGroup the item is in, and the readings inside
@@ -524,7 +570,7 @@ func (it *Item) SetControl(w Widget, fit ItemControlFit) {
 	switch fit {
 	case ItemControlWide:
 		it.control = w
-		it.stack.Append(w, false)
+		it.stack.InsertAt(1, w, false)
 		return
 	case ItemControlColumn:
 		it.column = &itemSlot{item: it, kind: slotColumn}

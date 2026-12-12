@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 // cyclingOptionsRow is the wallpaper page's Cycling Options row.
@@ -62,7 +63,39 @@ func TestTheWallpapersPathSitsInTheControlColumnLikeCyclingsPath(t *testing.T) {
 		t.Errorf("the image's path spans %d..%d, cycling's %d..%d", image.X, image.X+image.W, cycling.X, cycling.X+cycling.W)
 	}
 	g := treetest.First[*wallpaperGrid](t, win.page)
-	if below := g.below.Bounds(); below.Y < image.Y+image.H || below.X >= image.X {
+	if below := g.under.Bounds(); below.Y < image.Y+image.H || below.X >= image.X {
 		t.Errorf("the picker grid sits at %v beside the path at %v, want it under the row's text", below, image)
+	}
+}
+
+// The picker grid stood 6px under its row's description, where the
+// Scaling row's picture cards, a wide control, stand 10px under
+// theirs. The grid stands as far under its row's text as a wide
+// control does.
+func TestTheWallpaperGridStandsUnderItsTextAsAWideControlDoes(t *testing.T) {
+	win := laidOutPage(t, "", "wallpaper", windowWidth)
+	under := func(path string, w widget.Widget) int {
+		for _, r := range win.page.rows {
+			if r.path == path {
+				desc := treetest.LabelReading(t, r, r.Description()).Bounds()
+				return boundsOf(w).Y - (desc.Y + desc.H)
+			}
+		}
+		t.Fatalf("the page shows no %s row", path)
+		return 0
+	}
+	grid := treetest.First[*wallpaperGrid](t, win.page)
+	var cards *choiceCards
+	for _, c := range treetest.All[*choiceCards](win.page) {
+		if shown(c) && len(c.cards) == len(fitPictures) {
+			cards = c
+			break
+		}
+	}
+	if cards == nil {
+		t.Fatal("the page shows no Scaling cards")
+	}
+	if g, c := under("wallpaper.wallpaper", grid.under), under("wallpaper.fit-mode", cards); g != c {
+		t.Errorf("the grid stands %dpx under its row's description, Scaling's cards %dpx", g, c)
 	}
 }

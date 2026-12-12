@@ -353,6 +353,9 @@ func (r *settingRow) setControl(ctl widget.Widget, fit widget.ItemControlFit) {
 	if d, ok := ctl.(interface{ detail() widget.Widget }); ok {
 		r.AddDetail(d.detail())
 	}
+	if b, ok := ctl.(interface{ below() widget.Widget }); ok {
+		r.AddBelow(b.below())
+	}
 	if under != nil {
 		r.AddDetail(under)
 	}

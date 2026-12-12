@@ -52,7 +52,7 @@ type wallpaperGrid struct {
 	k        *kit
 	slot     slot
 	path     *fileEditor
-	below    *widget.Box
+	under    *widget.Box
 	grid     *widget.FlowBox
 	note     *widget.Label
 	problem  *inlineState
@@ -74,17 +74,17 @@ func newWallpaperGrid(k *kit, s slot) *wallpaperGrid {
 	g.note = k.note("")
 	g.problem = k.inlineState()
 	g.Append(g.path, false)
-	g.below = gapBox(widget.Column)
-	g.below.Append(g.grid, false)
-	g.below.Append(g.note, false)
-	g.below.Append(g.problem, false)
+	g.under = gapBox(widget.Column)
+	g.under.Append(g.grid, false)
+	g.under.Append(g.note, false)
+	g.under.Append(g.problem, false)
 	g.refresh()
 	return g
 }
 
 func (g *wallpaperGrid) fit() widget.ItemControlFit { return g.path.fit() }
 
-func (g *wallpaperGrid) detail() widget.Widget { return g.below }
+func (g *wallpaperGrid) below() widget.Widget { return g.under }
 
 func (*wallpaperGrid) quietHidden() {}
 

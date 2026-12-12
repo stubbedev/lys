@@ -17,14 +17,18 @@ const chipMime = "application/x-lys-ui-chip"
 // chipDismissPx is the side of a chip's dismiss button's cross.
 const chipDismissPx = 12
 
-// Chip is a badge-shaped control: an optional leading widget, its text
-// (or any content in its place, an entry for a renamable chip), and,
-// while a dismiss is set, a dismiss button that is keyboard reachable.
-// It styles as the chip element, the dismissible class while it has
-// the button. In a ChipBox it drags by its body.
+// Chip is a badge-shaped control: a line of an optional leading widget,
+// its text (or any content in its place, an entry for a renamable chip)
+// and, while a dismiss is set, a dismiss button that is keyboard
+// reachable, then anything appended below that line (a group's
+// members). It styles as the chip element, the dismissible class while
+// it has the button. In a ChipBox it drags by its body.
 type Chip struct {
 	composite
-	row         *Box
+	row *Box
+	// stack holds the line over what is appended below it, nil until
+	// something is.
+	stack       *Box
 	label       *Label
 	leading     Widget
 	content     Widget
@@ -82,13 +86,33 @@ func (c *Chip) SetContent(w Widget) {
 	if w == nil {
 		w = c.label
 	}
+	c.row.Remove(c.content)
+	c.content = w
+	c.placeContent()
+}
+
+// placeContent puts the content after the leading widget, filling the
+// line once something stands below it, so the dismiss ends the line
+// at the chip's end.
+func (c *Chip) placeContent() {
 	at := 0
 	if c.leading != nil {
 		at = 1
 	}
-	c.row.Remove(c.content)
-	c.content = w
-	c.row.InsertAligned(at, w, false, AlignCenter)
+	c.row.InsertAligned(at, c.content, c.stack != nil, AlignCenter)
+}
+
+// AppendBelow adds w under the chip's line, so the dismiss stays
+// centred on the line, at its end, rather than on the whole chip.
+func (c *Chip) AppendBelow(w Widget) {
+	if c.stack == nil {
+		c.stack = NewBox(Column, Current().Spacing/2, 0)
+		c.stack.Append(c.row, false)
+		c.setRoot(c.stack)
+		c.row.Remove(c.content)
+		c.placeContent()
+	}
+	c.stack.Append(w, false)
 }
 
 // SetDismiss shows the dismiss button, which runs fn. name gives the

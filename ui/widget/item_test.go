@@ -779,3 +779,88 @@ func TestAnEllipsizedTitleKeepsItsBadgeBesideIt(t *testing.T) {
 }
 
 const itemWrapSidebar = 460
+
+// A control that would cost a description more than one row beside
+// it, against the whole line, stands under the text at the line's end,
+// at its natural width, rather than squeeze the description into a
+// narrow column; with the room for both, and beside a description it
+// costs one row at most, it stays beside the text at the line's end.
+func TestAnItemWrapsAControlThatWouldSqueezeItsDescription(t *testing.T) {
+	face := testFace(t)
+	const controlW = 330
+	lay := func(description string, width int) (*Item, *Spacer) {
+		it := NewItem(face, "Width", description)
+		control := NewSpacer(controlW, 36)
+		it.SetControl(control, ItemControlNatural)
+		layOutItems(it, width)
+		return it, control
+	}
+	rows := func(it *Item) (around, whole int) {
+		w := it.line.Bounds().W
+		return it.desc.rowsAt(w, labelFlow{cut: controlW + itemLineGap, rows: 2}), it.desc.rowsAt(w, labelFlow{})
+	}
+	besideControl := func(it *Item, c render.Rect) bool {
+		line := it.line.Bounds()
+		return c.X+c.W == line.X+line.W && c.Y < it.desc.Bounds().Y+it.desc.Bounds().H
+	}
+
+	const oneLine = "Applies to every window that asks for it and to the ones that never do"
+	const narrow = 560
+	it, control := lay(oneLine, narrow)
+	if b, w := rows(it); b <= w+1 {
+		t.Fatalf("the description takes %d rows beside the control and %d on the line: the case under test needs it squeezed", b, w)
+	}
+	desc, c, line := it.desc.Bounds(), control.Bounds(), it.line.Bounds()
+	if c.Y < desc.Y+desc.H || c.W != controlW || c.X+c.W != line.X+line.W {
+		t.Errorf("the control %v does not stand under the description %v at the line's end %d", c, desc, line.X+line.W)
+	}
+
+	it, control = lay(oneLine, 1000)
+	if !besideControl(it, control.Bounds()) {
+		t.Errorf("with room for both the control %v does not stand beside the description %v at the line's end", control.Bounds(), it.desc.Bounds())
+	}
+
+	const oneRowMore = "Thickness of the separator line in pixels"
+	it, control = lay(oneRowMore, narrow)
+	if b, w := rows(it); b != w+1 {
+		t.Fatalf("the short description takes %d rows beside the control and %d on the line: the case under test needs one more", b, w)
+	}
+	if !besideControl(it, control.Bounds()) {
+		t.Errorf("beside a description it costs one row the control %v wrapped off the line's end", control.Bounds())
+	}
+}
+
+// A part added below an item stands as far under its line as a wide
+// control does, under the wide control when there is one, while a
+// detail stays the text's gap under the description.
+func TestAnItemsBelowPartSitsAsAWideControlDoes(t *testing.T) {
+	face := testFace(t)
+	wide := NewItem(face, "Wallpaper", "The picture behind the windows")
+	wideControl := NewSpacer(200, 40)
+	wide.SetControl(wideControl, ItemControlWide)
+	below := NewItem(face, "Wallpaper", "The picture behind the windows")
+	below.SetControl(NewSpacer(150, 20), ItemControlColumn)
+	part := NewSpacer(200, 40)
+	below.AddBelow(part)
+	detail := NewSpacer(200, 40)
+	below.AddDetail(detail)
+	layOutItems(NewItemGroup(wide, below), 600)
+
+	under := func(it *Item, w Widget) int {
+		line := it.line.Bounds()
+		return w.(Boundser).Bounds().Y - (line.Y + line.H)
+	}
+	if got, want := under(below, part), under(wide, wideControl); got != want || want != itemGap {
+		t.Errorf("the part below stands %dpx under its line, a wide control %dpx, want both %d", got, want, itemGap)
+	}
+	if d, desc := detail.Bounds(), below.desc.Bounds(); d.Y-(desc.Y+desc.H) != itemTextGap {
+		t.Errorf("the detail %v stands %dpx under the description %v, want %d", d, d.Y-(desc.Y+desc.H), desc, itemTextGap)
+	}
+
+	later := NewSpacer(200, 30)
+	below.SetControl(later, ItemControlWide)
+	layOutItems(below, 600)
+	if under(below, later) != itemGap || part.Bounds().Y != later.Bounds().Y+later.Bounds().H+itemGap {
+		t.Errorf("a wide control set after the part below stands at %v, the part at %v, want the control first", later.Bounds(), part.Bounds())
+	}
+}

@@ -432,11 +432,10 @@ func (c *layoutEditor) chip(item config.BarItem) *widget.Chip {
 	c.members[chip] = members
 	ungroup := c.k.textButton(roleQuiet, locale.T().Get("settings-layout-ungroup"), func() { c.ungroup(g) })
 	ungroup.AddClass("layout-ungroup")
-	content := widget.NewBox(widget.Column, widget.Current().Spacing/2, 0)
-	content.AppendAligned(c.groupTitle(chip, g), false, widget.AlignFill)
-	content.AppendAligned(members, false, widget.AlignFill)
-	content.AppendAligned(ungroup, false, widget.AlignStart)
-	chip.SetContent(content)
+	ungroup.SetHAlign(widget.AlignStart)
+	chip.SetContent(c.groupTitle(chip, g))
+	chip.AppendBelow(members)
+	chip.AppendBelow(ungroup)
 	chip.SetDismiss(chipRemoveName(locale.T()), func() { c.removeItem(chip) })
 	return chip
 }
