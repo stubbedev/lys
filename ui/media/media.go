@@ -5,11 +5,13 @@
 // a Stream and widget.MediaControls drives it.
 //
 // Built-in sources: animated images (NewAnimation), YUV4MPEG2 (NewY4M),
-// both decoded on the CPU, and MP4, Matroska/WebM, Ogg, FLAC and MP3
-// files (OpenFile), demuxed in process, their H.264, H.265, AV1 and VP9
-// video decoded through Vulkan Video on the GPU the windows draw with
-// and their AAC, Opus, Vorbis, FLAC and MP3 sound in Go. A file of sound alone
-// shows its cover art, or a neutral placeholder, while it plays. Sound
+// both decoded on the CPU, and MP4, Matroska/WebM, Ogg, FLAC, MP3, WAV,
+// AIFF and CAF files (OpenFile), demuxed in process, their H.264, H.265,
+// AV1 and VP9 video decoded through Vulkan Video on the GPU the windows
+// draw with and their AAC, Opus, Vorbis, FLAC, MP3 and uncompressed
+// sound in Go. A file of sound alone shows its cover art, or a neutral
+// placeholder, while it plays, and names its title, artist and album
+// in its Info. Sound
 // plays through the PulseAudio native protocol, which PulseAudio and
 // pipewire-pulse serve.
 //
@@ -48,6 +50,9 @@ type Info struct {
 	Width, Height int
 	// Duration is the length; zero when the source cannot know it.
 	Duration time.Duration
+	// Tags are the title, artist and album a file of sound alone
+	// names; empty for any other source.
+	Tags demux.Tags
 }
 
 // Source is a video a Stream plays: a FrameSource, decoded on the CPU,

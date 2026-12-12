@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/media/aac"
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/media/flac"
+	"github.com/stubbedev/lys/lib/media/lpcm"
 	"github.com/stubbedev/lys/lib/media/mp3"
 	"github.com/stubbedev/lys/lib/media/opus"
 	"github.com/stubbedev/lys/lib/media/vorbis"
@@ -30,7 +31,7 @@ const (
 )
 
 // audioCodec decodes one track's packets to interleaved 16-bit PCM:
-// the aac, opus, vorbis, flac and mp3 decoders all are one.
+// the aac, opus, vorbis, flac, mp3 and lpcm decoders all are one.
 type audioCodec interface {
 	Decode(dst []int16, packet []byte) ([]int16, error)
 	Reset()
@@ -51,7 +52,7 @@ type soundCodec struct {
 var errNoSoundDecoder = errors.New("no decoder for the codec")
 
 // openSoundCodec opens the decoder of track, an AAC, Opus, Vorbis,
-// FLAC or MP3 track.
+// FLAC, MP3 or PCM track.
 func openSoundCodec(track demux.Track) (soundCodec, error) {
 	switch track.Codec {
 	case demux.AAC:
@@ -113,6 +114,13 @@ func openSoundCodec(track demux.Track) (soundCodec, error) {
 			format:  AudioFormat{Rate: d.SampleRate(), Layout: layout},
 			preRoll: samplesAt(mp3SeekPreRoll, d.SampleRate()) - track.SeekPreRoll,
 		}, err
+	case demux.PCM:
+		d, err := lpcm.NewDecoder(track.Sample, track.Channels)
+		if err != nil {
+			return soundCodec{}, err
+		}
+		layout, err := waveLayout(d.Channels())
+		return soundCodec{codec: d, format: AudioFormat{Rate: track.SampleRate, Layout: layout}}, err
 	}
 	return soundCodec{}, errNoSoundDecoder
 }
@@ -179,8 +187,8 @@ func aacLayout(channels int) (native.ChannelMap, error) {
 	return l, nil
 }
 
-// waveLayout is the speakers of a FLAC or MP3 stream's channels, in
-// the WAVE order they code them in.
+// waveLayout is the speakers of a FLAC, MP3 or PCM stream's channels,
+// in the WAVE order they code them in.
 func waveLayout(channels int) (native.ChannelMap, error) {
 	if channels < 1 || channels >= len(waveLayouts) {
 		return nil, fmt.Errorf("no speaker layout for %d channels in WAVE order", channels)

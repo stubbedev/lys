@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/anim"
@@ -112,6 +113,10 @@ func (s *Stream) Size() (w, h int) { return s.info.Width, s.info.Height }
 
 // Duration returns the length, zero when unknown.
 func (s *Stream) Duration() time.Duration { return s.info.Duration }
+
+// Tags are the title, artist and album the source names: a file of
+// sound alone's.
+func (s *Stream) Tags() demux.Tags { return s.info.Tags }
 
 // Seekable reports whether Seek works.
 func (s *Stream) Seekable() bool { return s.seeker != nil }

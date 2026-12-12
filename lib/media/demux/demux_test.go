@@ -268,7 +268,7 @@ func TestUnsupportedNamesCodecAndFile(t *testing.T) {
 }
 
 func TestRejectsOtherFormats(t *testing.T) {
-	for _, b := range [][]byte{nil, []byte("RIFF\x00\x00\x00\x00WAVEfmt "), bytes.Repeat([]byte{0}, 64)} {
+	for _, b := range [][]byte{nil, []byte("RIFF\x00\x00\x00\x00AVI LIST"), []byte("FORM\x00\x00\x00\x008SVXVHDR"), bytes.Repeat([]byte{0}, 64)} {
 		if _, err := Open(bytes.NewReader(b), int64(len(b)), "x"); !errors.Is(err, ErrUnknownFormat) {
 			t.Errorf("% x: error %v, want ErrUnknownFormat", b, err)
 		}

@@ -20,6 +20,9 @@ var containerTypes = map[demux.Format][]string{
 	demux.Ogg:        nil,
 	demux.NativeFLAC: nil,
 	demux.MPEGAudio:  nil,
+	demux.WAV:        nil,
+	demux.AIFF:       nil,
+	demux.CAF:        nil,
 }
 
 func MimeTypes() []string {

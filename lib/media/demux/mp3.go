@@ -46,7 +46,7 @@ type mp3File struct {
 	// names.
 	delay int64
 	index []int64
-	cover cover
+	meta  metadata
 }
 
 // isMP3 reports a file that starts with an ID3v2 tag, or with a frame
@@ -87,7 +87,7 @@ func openMP3(src *source) (*mp3File, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := m.cover.offerID3(tag); err != nil {
+		if err := m.meta.offerID3(tag); err != nil {
 			return nil, fmt.Errorf("offset %d: %w", off, err)
 		}
 		off += n
@@ -129,10 +129,12 @@ func (m *mp3File) time(samples int64) time.Duration {
 	return ticksToTime(samples, uint64(m.header.SampleRate)) //nolint:gosec // a header's rate is positive
 }
 
-// trimEnd ends the stream before an ID3v1 tag and an APEv2 tag.
+// trimEnd ends the stream before an ID3v1 tag, whose tags it takes,
+// and an APEv2 tag.
 func (m *mp3File) trimEnd() error {
-	if tail, err := m.src.view(m.end-id3v1Size, 3); err == nil && string(tail) == "TAG" {
+	if tail, err := m.src.view(m.end-id3v1Size, id3v1Size); err == nil && string(tail[:3]) == "TAG" {
 		m.end -= id3v1Size
+		m.meta.offerID3v1(tail)
 	}
 	footer, err := m.src.view(m.end-apeFooterSize, apeFooterSize)
 	if err != nil || string(footer[:8]) != "APETAGEX" {
@@ -289,4 +291,4 @@ func (m *mp3File) seek(_ int, at time.Duration, _ []bool) (time.Duration, error)
 	return m.time(k*spf - m.delay), nil
 }
 
-func (m *mp3File) coverArt() []byte { return m.cover.data }
+func (m *mp3File) metadata() *metadata { return &m.meta }

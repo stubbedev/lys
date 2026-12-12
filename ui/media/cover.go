@@ -8,6 +8,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -20,7 +21,8 @@ const (
 )
 
 // soundFile is a file with sound and no video. Its picture is the cover
-// the file embeds, else a placeholder, shown for the whole of the sound.
+// the file embeds, else a placeholder, shown for the whole of the sound,
+// and its Info carries the tags the file names.
 type soundFile struct {
 	sound   *sound
 	picture render.StillImage
@@ -28,7 +30,7 @@ type soundFile struct {
 	shown   bool
 }
 
-func newSoundFile(path string, snd *sound, duration time.Duration, coverArt []byte) (*soundFile, error) {
+func newSoundFile(path string, snd *sound, duration time.Duration, coverArt []byte, tags demux.Tags) (*soundFile, error) {
 	if duration <= 0 {
 		return nil, fmt.Errorf("media: %s: a file of sound alone that does not say how long it is", path)
 	}
@@ -37,7 +39,7 @@ func newSoundFile(path string, snd *sound, duration time.Duration, coverArt []by
 		return nil, fmt.Errorf("media: the cover of %s: %w", path, err)
 	}
 	b := picture.Rect
-	return &soundFile{sound: snd, picture: picture, info: Info{Width: b.Dx(), Height: b.Dy(), Duration: duration}}, nil
+	return &soundFile{sound: snd, picture: picture, info: Info{Width: b.Dx(), Height: b.Dy(), Duration: duration, Tags: tags}}, nil
 }
 
 // decodeCover decodes a file's cover art, the placeholder when it has

@@ -60,7 +60,7 @@ type mp4File struct {
 	trs      []*mp4Track
 	infos    []Track
 	movieDur time.Duration
-	cover    cover
+	meta     metadata
 }
 
 // box is an ISO BMFF box: its type and payload.
@@ -526,8 +526,18 @@ func trimQuickTimeEnd(b []byte) []byte {
 	return b
 }
 
-// parseMeta takes the cover of a metadata box: the first image of its
-// item list's covr item. ISO BMFF makes meta a full box, QuickTime a
+// ilstTags are the item list's items naming each tag.
+var ilstTags = [...]struct {
+	item string
+	tag  tag
+}{{"\xa9nam", tagTitle}, {"\xa9ART", tagArtist}, {"\xa9alb", tagAlbum}}
+
+// ilstUTF8 is the type of a data box holding UTF-8 text.
+const ilstUTF8 = 1
+
+// parseMeta takes the cover and the tags of a metadata box: the first
+// image of its item list's covr item and the UTF-8 text of its title,
+// artist and album items. ISO BMFF makes meta a full box, QuickTime a
 // plain one, its first child the hdlr.
 func (m *mp4File) parseMeta(b []byte) error {
 	if len(b) < 8 || string(b[4:8]) != "hdlr" {
@@ -540,23 +550,41 @@ func (m *mp4File) parseMeta(b []byte) error {
 	if err != nil {
 		return fmt.Errorf("meta: %w", err)
 	}
-	covr, err := child(ilst, "covr")
+	err = eachBox(ilst, func(item box) error {
+		return eachBox(item.payload, func(x box) error {
+			if x.typ != "data" {
+				return nil
+			}
+			if len(x.payload) < 8 {
+				return fmt.Errorf("%q data of %d bytes: %w", item.typ, len(x.payload), ErrMalformed)
+			}
+			m.offerItem(item.typ, binary.BigEndian.Uint32(x.payload), x.payload[8:])
+			return nil
+		})
+	})
 	if err != nil {
 		return fmt.Errorf("meta: ilst: %w", err)
 	}
-	return eachBox(covr, func(x box) error {
-		if x.typ != "data" {
-			return nil
-		}
-		if len(x.payload) < 8 {
-			return fmt.Errorf("meta: covr data of %d bytes: %w", len(x.payload), ErrMalformed)
-		}
-		m.cover.offer(x.payload[8:], false)
-		return nil
-	})
+	return nil
 }
 
-func (m *mp4File) coverArt() []byte { return m.cover.data }
+// offerItem takes the value of one data box of an item list's item.
+func (m *mp4File) offerItem(item string, typ uint32, value []byte) {
+	if item == "covr" {
+		m.meta.offerPicture(value, false)
+		return
+	}
+	if typ != ilstUTF8 {
+		return
+	}
+	for _, t := range ilstTags {
+		if t.item == item {
+			m.meta.offerTag(t.tag, validUTF8(value))
+		}
+	}
+}
+
+func (m *mp4File) metadata() *metadata { return &m.meta }
 
 const opusRate = 48000
 

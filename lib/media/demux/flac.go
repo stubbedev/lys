@@ -34,7 +34,7 @@ type flacFile struct {
 	// limit bounds a frame's size: a verbatim frame of the stream's
 	// largest block, its headers and padding.
 	limit int64
-	cover cover
+	meta  metadata
 	// scratch holds the frames a seek or the end's search reads.
 	scratch []byte
 }
@@ -65,8 +65,16 @@ func openFLAC(src *source) (*flacFile, error) {
 			if err != nil {
 				return nil, err
 			}
-			if err := f.cover.offerFLAC(b); err != nil {
+			if err := f.meta.offerFLAC(b); err != nil {
 				return nil, fmt.Errorf("PICTURE at offset %d: %w", off, err)
+			}
+		case h.Type == flacstream.BlockVorbisComment:
+			b, err := src.load(body, int64(h.Size), fmt.Sprintf("VORBIS_COMMENT at offset %d", off))
+			if err != nil {
+				return nil, err
+			}
+			if err := f.meta.offerComments(b); err != nil {
+				return nil, fmt.Errorf("VORBIS_COMMENT at offset %d: %w", off, err)
 			}
 		}
 		off = body + int64(h.Size)
@@ -80,8 +88,9 @@ func openFLAC(src *source) (*flacFile, error) {
 	}
 	f.stream, f.first, f.pos = info, off, off
 	f.limit = flacstream.MaxHeaderSize + flacstream.FooterSize + int64(info.Channels)*(int64(info.MaxBlockSize)*int64(info.BitsPerSample+1)/8+int64(info.BitsPerSample)+2)
-	if tail, err := src.view(src.size-id3v1Size, 3); err == nil && string(tail) == "TAG" && src.size-id3v1Size >= off {
+	if tail, err := src.view(src.size-id3v1Size, id3v1Size); err == nil && string(tail[:3]) == "TAG" && src.size-id3v1Size >= off {
 		f.end = src.size - id3v1Size
+		f.meta.offerID3v1(tail)
 	}
 	total := info.TotalSamples
 	if total == 0 {
@@ -284,4 +293,4 @@ func (f *flacFile) seek(_ int, at time.Duration, _ []bool) (time.Duration, error
 	return f.time(f.firstSample(h)), nil
 }
 
-func (f *flacFile) coverArt() []byte { return f.cover.data }
+func (f *flacFile) metadata() *metadata { return &f.meta }

@@ -13,19 +13,21 @@ import (
 )
 
 // soundCodecs are the audio codecs OpenFile decodes.
-var soundCodecs = []demux.Codec{demux.AAC, demux.Opus, demux.Vorbis, demux.FLAC, demux.MP3}
+var soundCodecs = []demux.Codec{demux.AAC, demux.Opus, demux.Vorbis, demux.FLAC, demux.MP3, demux.PCM}
 
 // y4mMagic opens a YUV4MPEG2 stream.
 const y4mMagic = "YUV4MPEG2 "
 
 // OpenFile opens a media file: a YUV4MPEG2 stream, known by its magic,
 // read seekable as NewY4M reads one, else a file demuxed in process:
-// MP4, Matroska/WebM, Ogg, native FLAC or MPEG audio (MP3). Its first
-// video track decodes on the GPU of the Video showing it (a
-// TextureSource), and its first sound track in AAC-LC, Opus, Vorbis,
-// FLAC or MP3 decodes in Go, so the source is Audible exactly when the
-// file has sound. A file of sound alone plays with its cover art for a
-// picture, a neutral placeholder when it embeds none. A sound track in
+// MP4, Matroska/WebM, Ogg, native FLAC, MPEG audio (MP3), WAV, AIFF or
+// CAF. Its first video track decodes on the GPU of the Video showing it
+// (a TextureSource), and its first sound track in AAC-LC, Opus, Vorbis,
+// FLAC, MP3 or uncompressed PCM, μ-law or A-law decodes in Go, so the
+// source is Audible exactly when the file has sound. A file of sound
+// alone plays with its cover art for a picture, a neutral placeholder
+// when it embeds none, its Info carrying the tags it names. A sound
+// track in
 // any other codec is a demux.UnsupportedCodecError, and a file with
 // neither video nor sound, or with a cover that does not decode, is an
 // error too; a video codec the device does not decode fails when the
@@ -107,7 +109,7 @@ func newFile(path string, f *demux.File) (Source, error) {
 		if duration == 0 {
 			duration = tracks[ai].Duration
 		}
-		return newSoundFile(path, snd, duration, f.Cover())
+		return newSoundFile(path, snd, duration, f.Cover(), f.Tags())
 	}
 	if err := f.Select(vi); err != nil {
 		return nil, fmt.Errorf("media: %w", err)

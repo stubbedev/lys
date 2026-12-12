@@ -205,7 +205,7 @@ type mkvFile struct {
 	trs          []*mkvTrack
 	infos        []Track
 	firstCluster int64
-	cover        cover
+	meta         metadata
 
 	cur       mkvCursor
 	blk       mkvBlock
@@ -379,14 +379,14 @@ func (m *mkvFile) readAttachments(e element) error {
 			return fmt.Errorf("attached file at offset %d: %w", f.off, err)
 		}
 		front := slices.ContainsFunc(coverNames[:], func(n string) bool { return strings.EqualFold(n, name) })
-		if !strings.HasPrefix(mime, "image/") || data.size <= 0 || !m.cover.wants(front) {
+		if !strings.HasPrefix(mime, "image/") || data.size <= 0 || !m.meta.wantsPicture(front) {
 			return nil
 		}
 		b, err := m.src.load(data.data, data.size, fmt.Sprintf("attached file %q", name))
 		if err != nil {
 			return err
 		}
-		m.cover.offer(b, front)
+		m.meta.offerPicture(b, front)
 		return nil
 	})
 }
@@ -419,7 +419,7 @@ func (m *mkvFile) text(e element) (string, error) {
 	return string(bytes.TrimRight(b, "\x00")), nil
 }
 
-func (m *mkvFile) coverArt() []byte { return m.cover.data }
+func (m *mkvFile) metadata() *metadata { return &m.meta }
 
 func parseSeekHead(b []byte, segData int64, seeks map[matroska.ID]int64) error {
 	return eachElement(b, func(id matroska.ID, p []byte) error {

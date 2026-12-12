@@ -1,0 +1,152 @@
+package media
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/lib/media/demux"
+	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
+	"github.com/stubbedev/lys/lib/media/lpcm"
+	"github.com/stubbedev/lys/lib/pulse/native"
+	"github.com/stubbedev/lys/lib/testbuild"
+)
+
+// writeSound writes data to a file named name in a directory of the
+// test's.
+func writeSound(t *testing.T, name string, data []byte, err error) string {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func openSoundAt(t *testing.T, path string) Source {
+	t.Helper()
+	src, err := OpenFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := src.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return src
+}
+
+// A WAV, AIFF or CAF file of the tone, in any coding, plays as a file of
+// sound alone: the placeholder for its picture, its 8 kHz mono sound on
+// time from wherever it starts, and its tags in its Info.
+func TestUncompressedSoundFilesPlay(t *testing.T) {
+	tags := demux.Tags{Title: "Tone", Artist: "Generator", Album: "Fixtures"}
+	tone := demuxtest.Sound{Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone(), Tags: tags, ID3: true}
+	for _, c := range []struct {
+		name   string
+		coding lpcm.Format
+		build  func(demuxtest.Sound) ([]byte, error)
+	}{
+		{"tone.wav", lpcm.S16LE, demuxtest.WAV},
+		{"tone.wav", lpcm.F32LE, demuxtest.WAV},
+		{"tone.wav", lpcm.ULaw, demuxtest.WAV},
+		{"tone.aiff", lpcm.S24BE, demuxtest.AIFF},
+		{"tone.aifc", lpcm.ALaw, demuxtest.AIFF},
+		{"tone.caf", lpcm.F64LE, demuxtest.CAF},
+		{"tone.caf", lpcm.S32BE, demuxtest.CAF},
+	} {
+		t.Run(fmt.Sprintf("%s/%v", c.name, c.coding), func(t *testing.T) {
+			s := tone
+			s.Coding = c.coding
+			data, err := c.build(s)
+			src := openSoundAt(t, writeSound(t, c.name, data, err))
+			a, ok := src.(Audible)
+			if !ok {
+				t.Fatal("the sound file is silent")
+			}
+			if f := a.AudioFormat(); f.Rate != demuxtest.ToneRate || len(f.Layout) != 1 || f.Layout[0] != native.ChannelMono {
+				t.Errorf("audio format %+v, want 8 kHz mono", f)
+			}
+			info := src.Info()
+			if info.Duration != fixtureDuration || info.Width != placeholderSide || info.Tags != tags {
+				t.Errorf("info %+v, want the second under the placeholder, tagged %+v", info, tags)
+			}
+			if _, ok := src.(StillSource); !ok {
+				t.Error("the picture is not a still")
+			}
+			checkSoundTime(t, a, 2*time.Second/demuxtest.ToneRate)
+		})
+	}
+}
+
+// A stereo file plays its frames to the front pair, left first.
+func TestUncompressedStereoPlaysLeftThenRight(t *testing.T) {
+	samples := make([]float64, 2*800)
+	for i := range samples {
+		samples[i] = 0.25 * float64(1-2*(i%2))
+	}
+	data, err := demuxtest.WAV(demuxtest.Sound{Coding: lpcm.S16LE, Rate: 8000, Channels: 2, Samples: samples})
+	a := openSoundAt(t, writeSound(t, "stereo.wav", data, err)).(Audible)
+	if f := a.AudioFormat(); len(f.Layout) != 2 || f.Layout[0] != native.ChannelFrontLeft || f.Layout[1] != native.ChannelFrontRight {
+		t.Errorf("layout %v, want the front pair", f.Layout)
+	}
+	pcm := readPCM(t, a, 0)
+	if len(pcm) != len(samples) || pcm[0] != 8192 || pcm[1] != -8192 {
+		t.Errorf("%d samples starting %v, want %d alternating 8192 and -8192", len(pcm), pcm[:2], len(samples))
+	}
+}
+
+// A file whose coding no decoder reads fails to open naming the codec
+// and the file, and one cut short fails as malformed, naming the file.
+func TestUncompressedSoundThatCannotPlayFails(t *testing.T) {
+	caf, err := demuxtest.CAF(demuxtest.Sound{Coding: lpcm.S16BE, Rate: 8000, Channels: 1, Samples: demuxtest.Tone()[:64]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy(caf[8+12+8:], "alac")
+	path := writeSound(t, "alac.caf", caf, nil)
+	_, err = OpenFile(path)
+	var unsupported *demux.UnsupportedCodecError
+	if !errors.As(err, &unsupported) || unsupported.Codec != "alac" || unsupported.File != path {
+		t.Errorf("ALAC in CAF: %v, want the codec unsupported", err)
+	}
+	wav, err := demuxtest.WAV(demuxtest.Sound{Coding: lpcm.S16LE, Rate: 8000, Channels: 1, Samples: demuxtest.Tone()})
+	path = writeSound(t, "cut.wav", wav[:len(wav)/2], err)
+	if _, err := OpenFile(path); !errors.Is(err, demux.ErrMalformed) || !strings.Contains(err.Error(), path) {
+		t.Errorf("a WAV file cut in half: %v, want ErrMalformed naming it", err)
+	}
+}
+
+// Steady playback of uncompressed sound allocates nothing.
+func TestSteadyUncompressedSoundAllocatesNothing(t *testing.T) {
+	if !testbuild.AllocBudgetsHold {
+		t.Skip("allocation budgets do not hold in this build")
+	}
+	data, err := demuxtest.AIFF(demuxtest.Sound{Coding: lpcm.S24BE, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone()})
+	a := openSoundAt(t, writeSound(t, "tone.aiff", data, err)).(Audible)
+	pcm, err := a.OpenAudio(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pcm.Close()
+	buf := make([]byte, a.AudioFormat().Rate/audioChunksPerSec*a.AudioFormat().frameBytes())
+	if _, err := io.ReadFull(pcm, buf); err != nil {
+		t.Fatal(err)
+	}
+	if allocs := testing.AllocsPerRun(20, func() {
+		if _, err := io.ReadFull(pcm, buf); err != nil {
+			t.Fatal(err)
+		}
+	}); allocs != 0 {
+		t.Errorf("%v allocations per 10 ms of sound, want none", allocs)
+	}
+}

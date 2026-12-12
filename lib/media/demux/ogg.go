@@ -86,7 +86,7 @@ type oggFile struct {
 	queue   []oggPacket
 	arena   []byte
 	index   []oggPage
-	cover   cover
+	meta    metadata
 	// page is the page read last: its header fields and segments.
 	flags   byte
 	granule int64
@@ -273,16 +273,16 @@ func (o *oggFile) header(s *oggStream, p []byte) error {
 	var err error
 	switch {
 	case s.codec == oggVorbis && len(s.headers) == 2:
-		err = o.cover.offerComments(trimPrefix(p, "\x03vorbis"))
+		err = o.meta.offerComments(trimPrefix(p, "\x03vorbis"))
 	case s.codec == oggOpus && len(s.headers) == 2:
-		err = o.cover.offerComments(trimPrefix(p, "OpusTags"))
+		err = o.meta.offerComments(trimPrefix(p, "OpusTags"))
 	case s.codec == oggFLAC && len(s.headers) > 1:
 		err = flacstream.EachBlock(p, func(typ int, body []byte) error {
 			switch typ {
 			case flacstream.BlockPicture:
-				return o.cover.offerFLAC(body)
+				return o.meta.offerFLAC(body)
 			case flacstream.BlockVorbisComment:
-				return o.cover.offerComments(body)
+				return o.meta.offerComments(body)
 			}
 			return nil
 		})
@@ -651,4 +651,4 @@ func (o *oggFile) previousPage(s *oggStream, i int) int {
 	return -1
 }
 
-func (o *oggFile) coverArt() []byte { return o.cover.data }
+func (o *oggFile) metadata() *metadata { return &o.meta }

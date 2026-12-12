@@ -16,9 +16,25 @@ const (
 	id3v24Hidden    = 0x000c
 	id3v23Hidden    = 0x00c0
 	id3v23Group     = 0x0020
+	id3TextLatin1   = 0
 	id3TextUTF16BOM = 1
 	id3TextUTF16BE  = 2
+	id3TextUTF8     = 3
 )
+
+// id3TextTag is the tag a text frame names, in versions 2.3 and 2.4
+// and in 2.2; ok is false for any other frame.
+func id3TextTag(id string) (t tag, ok bool) {
+	switch id {
+	case "TIT2", "TT2":
+		return tagTitle, true
+	case "TPE1", "TP1":
+		return tagArtist, true
+	case "TALB", "TAL":
+		return tagAlbum, true
+	}
+	return 0, false
+}
 
 // id3Size is the length of the ID3v2 tag at b's start, its header and
 // footer included; ok is false where none starts.
@@ -47,18 +63,22 @@ func undoUnsync(b []byte) []byte {
 	return bytes.ReplaceAll(b, []byte{0xff, 0}, []byte{0xff})
 }
 
-// offerID3 takes the pictures of an ID3v2 tag, tag holding it whole:
-// APIC frames of versions 2.3 and 2.4, PIC frames of 2.2.
-func (c *cover) offerID3(tag []byte) error {
+// offerID3 takes the pictures and tags of an ID3v2 tag, b holding it
+// whole: APIC frames of versions 2.3 and 2.4, PIC frames of 2.2, and
+// the title, artist and album text frames of each.
+func (m *metadata) offerID3(b []byte) error {
 	malformed := func(why string) error {
-		return fmt.Errorf("ID3v2 tag of %d bytes: %s: %w", len(tag), why, ErrMalformed)
+		return fmt.Errorf("ID3v2 tag of %d bytes: %s: %w", len(b), why, ErrMalformed)
 	}
-	version, flags := tag[3], tag[5]
-	end := id3HeaderSize + int(syncsafe(tag[6:10]))
-	if end > len(tag) {
+	if len(b) < id3HeaderSize || string(b[:3]) != "ID3" {
+		return malformed("no ID3v2 header")
+	}
+	version, flags := b[3], b[5]
+	end := id3HeaderSize + int(syncsafe(b[6:10]))
+	if end > len(b) {
 		return malformed("size past its bytes")
 	}
-	body := tag[id3HeaderSize:end]
+	body := b[id3HeaderSize:end]
 	if flags&id3Unsync != 0 && version < 4 {
 		body = undoUnsync(body)
 	}
@@ -98,18 +118,56 @@ func (c *cover) offerID3(tag []byte) error {
 		}
 		data := body[headSize : headSize+size]
 		body = body[headSize+size:]
-		if id != "APIC" && id != "PIC" {
+		t, text := id3TextTag(id)
+		if !text && id != "APIC" && id != "PIC" {
 			continue
 		}
 		data, ok := id3FrameData(version, frameFlags, data)
 		if !ok {
 			continue
 		}
-		if err := c.offerID3Picture(version, data); err != nil {
+		if text {
+			m.offerTag(t, id3Text(data))
+			continue
+		}
+		if err := m.offerID3Picture(version, data); err != nil {
 			return fmt.Errorf("ID3v2 %s frame: %w", id, err)
 		}
 	}
 	return nil
+}
+
+// id3Text is the first string of a text frame's data in the encoding
+// its first byte names; an empty frame or an unknown encoding is no
+// text.
+func id3Text(b []byte) string {
+	if len(b) == 0 {
+		return ""
+	}
+	encoding, s := b[0], b[1:]
+	switch encoding {
+	case id3TextLatin1:
+		if i := bytes.IndexByte(s, 0); i >= 0 {
+			s = s[:i]
+		}
+		return latin1(s)
+	case id3TextUTF8:
+		if i := bytes.IndexByte(s, 0); i >= 0 {
+			s = s[:i]
+		}
+		return validUTF8(s)
+	case id3TextUTF16BE:
+		return utf16Text(s, binary.BigEndian)
+	case id3TextUTF16BOM:
+		switch {
+		case len(s) >= 2 && s[0] == 0xff && s[1] == 0xfe:
+			return utf16Text(s[2:], binary.LittleEndian)
+		case len(s) >= 2 && s[0] == 0xfe && s[1] == 0xff:
+			return utf16Text(s[2:], binary.BigEndian)
+		}
+		return utf16Text(s, binary.BigEndian)
+	}
+	return ""
 }
 
 // id3FrameData is a frame's data as its flags leave it; ok is false for
@@ -141,7 +199,7 @@ func id3FrameData(version byte, flags uint16, data []byte) ([]byte, bool) {
 }
 
 // offerID3Picture takes the image of an APIC or PIC frame's data.
-func (c *cover) offerID3Picture(version byte, b []byte) error {
+func (m *metadata) offerID3Picture(version byte, b []byte) error {
 	if len(b) < 2 {
 		return fmt.Errorf("%d bytes: %w", len(b), ErrMalformed)
 	}
@@ -183,7 +241,7 @@ func (c *cover) offerID3Picture(version byte, b []byte) error {
 		return fmt.Errorf("unterminated description: %w", ErrMalformed)
 	}
 	if mime != pictureLink {
-		c.offer(b[end:], kind == pictureFrontCover)
+		m.offerPicture(b[end:], kind == pictureFrontCover)
 	}
 	return nil
 }
