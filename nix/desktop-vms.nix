@@ -33,12 +33,16 @@
         };
     x86 = lib.optionals pkgs.stdenv.hostPlatform.isx86_64;
     secondOutput = "/sys/class/drm/card1-Virtual-2";
-    screencast = import ../wm/nix/screencast-scenario.nix {
-      inherit pkgs;
-      lysShell = self.nixosModules.lys-shell;
-      portal = "lys-shell";
-      seconds = 10;
-    };
+    inherit
+      (import ../wm/nix/screencast-scenario.nix {
+        inherit pkgs;
+        lysShell = self.nixosModules.lys-shell;
+        portal = "lys-shell";
+        seconds = 10;
+        parts.shares = ["captures" "xwayland" "firefox" "chromium" "electron"];
+      })
+      shares
+      ;
     session = name: scenarios:
       import ../wm/nix/session-vm.nix {
         inherit pkgs name scenarios;
@@ -79,13 +83,15 @@
       // lib.optionalAttrs pkgs.stdenv.hostPlatform.isx86_64 {
         lys-desktop-vms-session = session "lys-desktop-vms-session" [
           (import ../shell/tests/lys-wm-vm.nix {inherit pkgs self;})
+        ];
+        lys-desktop-vms-idle = session "lys-desktop-vms-idle" [
           (import ./idle-vm.nix {inherit pkgs self;})
         ];
         lys-desktop-vms-screencast = session "lys-desktop-vms-screencast" [
-          (screencast
+          (shares
             // {
               machineConfig = {
-                imports = [screencast.machineConfig];
+                imports = [shares.machineConfig];
                 systemd.services.second-output-off = {
                   requiredBy = ["greetd.service"];
                   before = ["greetd.service"];

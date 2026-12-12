@@ -796,12 +796,13 @@
         }
       ],
       "vms": [
-        ["wm-vms-share"],
         ["wm-vms-gpus"],
-        ["wm-vms-desktop"],
+        ["wm-vms-share"],
+        ["wm-vms-share-browsers"],
         ["wm-vms-desktop-maintenance"],
         ["wm-vms-vkms"],
         ["wm-vms-apps"],
+        ["wm-vms-desktop"],
         ["wm-vms-go-tests"]
       ]
     },
@@ -990,7 +991,7 @@
     },
     "desktop-vms": {
       "depends": ["lib", "polkit", "power", "secrets", "settings", "shell"],
-      "vms": [["desktop-vms-session"], ["desktop-vms-screencast"], ["desktop-vms-system"]]
+      "vms": [["desktop-vms-screencast"], ["desktop-vms-session"], ["desktop-vms-idle"], ["desktop-vms-system"]]
     },
     "modules": {
       "paths": ["nix/keyed.nix", "nix/persistence.nix", "nix/modules.nix", "nix/module-checks.nix"],
@@ -1007,30 +1008,30 @@
   "package-inputs": ["go.mod", "go.sum", "packaging/", ".github/workflows/package.yml", "{component}/packaging/", "{component}/resources/", "{component}/justfile", "{component}/LICENSE"],
   "go-jobs": {
     "x86_64": [
-      ["ui:race"],
-      ["settings/1:race"],
-      ["wm/2:race"],
-      ["desktop:race"],
       ["lib:race"],
-      ["lib:gates", "files"],
+      ["ui:race"],
       ["wm/1:race", "wm/4:race"],
-      ["shell/1:race", "shell/3:race"],
-      ["shell/2:race"],
-      ["ui/2:gates", "ui/3:gates"],
-      ["secrets", "settings:gates"],
-      ["settings/3:race", "ui/1:gates", "login:gates"],
+      ["wm/3:race", "wm/5:race"],
+      ["desktop:race"],
       ["settings/2:race", "wm:gates"],
       ["settings/4:race", "settings/5:race", "splash", "polkit"],
+      ["secrets", "settings:gates"],
+      ["settings/1:race"],
+      ["shell/2:race"],
+      ["settings/3:race", "ui/1:gates", "login:gates"],
+      ["wm/2:race"],
+      ["ui/2:gates", "ui/3:gates"],
       ["viewer", "login:race", "power"],
+      ["shell/1:race", "shell/3:race"],
       ["shell:gates"],
-      ["wm/3:race", "wm/5:race"],
+      ["lib:gates", "files"],
       ["desktop:gates"]
     ],
     "aarch64": [
-      ["shell"],
-      ["ui"],
       ["lib", "wm", "polkit", "splash"],
-      ["settings", "login", "secrets", "power", "desktop", "viewer", "files"]
+      ["ui"],
+      ["settings", "login", "secrets", "power", "desktop", "viewer", "files"],
+      ["shell"]
     ]
   }
 }

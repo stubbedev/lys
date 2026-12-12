@@ -399,45 +399,42 @@ def share(app, label, confirms):
     machine.wait_until_fails(f"kill -0 {shown['pid']}", timeout=60)
 
 
-if params["portal"] != "wlr":
-    machine.succeed(as_alice(f"{params['background']} select-sources {params['method_calls']} org.freedesktop.impl.portal.ScreenCast SelectSources"))
-    machine.succeed(as_alice(f"{params['background']} pick-window {params['method_calls']} {PICKER_SERVICE} PickWindow"))
-    machine.wait_until_succeeds("[ $(pgrep -c -u alice -x dbus-monitor) -eq 2 ]", timeout=30)
-    machine.wait_until_succeeds(as_alice(f"busctl --user list --no-legend | grep -q {PICKER_SERVICE}"), timeout=CHOOSER_APPEARS_S)
-launch("animation")
-machine.wait_until_succeeds(as_alice("lys-wmctl windows") + " | jq -e 'length == 1'", timeout=30)
-machine.sleep(3)
-[animation] = windows()
-rect = animation["rect"]
-POINTER_REST = (rect["x"] + rect["width"] // 2, rect["y"] + rect["height"] * 3 // 4)
-move_pointer(*POINTER_REST)
-around = {"x": POINTER_REST[0] - CURSOR_BOX, "y": POINTER_REST[1] - CURSOR_BOX, "width": 2 * CURSOR_BOX, "height": 2 * CURSOR_BOX}
+def captures():
+    rect = animation["rect"]
+    pointer_rest = (rect["x"] + rect["width"] // 2, rect["y"] + rect["height"] * 3 // 4)
+    move_pointer(*pointer_rest)
+    around = {"x": pointer_rest[0] - CURSOR_BOX, "y": pointer_rest[1] - CURSOR_BOX, "width": 2 * CURSOR_BOX, "height": 2 * CURSOR_BOX}
+    capture("monitor-hidden", "monitor", "hidden", MONITOR)
+    capture("monitor-embedded", "monitor", "embedded", MONITOR)
+    check_cursor("monitor-hidden", "monitor-embedded", around, *pointer_rest)
+    if params["portal"] != "wlr":
+        capture("monitor-metadata", "monitor", "metadata", MONITOR, pointer=pointer_rest)
+        check_unpainted("monitor-hidden", "monitor-metadata", around)
+    capture("window-hidden", "window", "hidden", WINDOW)
+    capture("window-embedded", "window", "embedded", WINDOW)
+    check_cursor("window-hidden", "window-embedded", {**around, "x": around["x"] - rect["x"], "y": around["y"] - rect["y"]}, pointer_rest[0] - rect["x"], pointer_rest[1] - rect["y"])
+    if params["portal"] == "wlr":
+        capture_with_wayland_pending()
+        capture_virtual(animation["id"])
 
-capture("monitor-hidden", "monitor", "hidden", MONITOR)
-capture("monitor-embedded", "monitor", "embedded", MONITOR)
-check_cursor("monitor-hidden", "monitor-embedded", around, *POINTER_REST)
-if params["portal"] != "wlr":
-    capture("monitor-metadata", "monitor", "metadata", MONITOR, pointer=POINTER_REST)
-    check_unpainted("monitor-hidden", "monitor-metadata", around)
-capture("window-hidden", "window", "hidden", WINDOW)
-capture("window-embedded", "window", "embedded", WINDOW)
-check_cursor("window-hidden", "window-embedded", {**around, "x": around["x"] - rect["x"], "y": around["y"] - rect["y"]}, POINTER_REST[0] - rect["x"], POINTER_REST[1] - rect["y"])
 
-if params["portal"] == "wlr":
-    capture_with_wayland_pending()
-    capture_virtual(animation["id"])
+def xwayland():
+    machine.fail("pgrep -u alice -x Xwayland")
+    launch("xterm")
+    machine.wait_until_succeeds(as_alice("lys-wmctl windows") + " | jq -e 'any(.[]; .app_id | test(\"xterm\"; \"i\"))'", timeout=60)
+    [xterm] = [w for w in windows() if "xterm" in w["app_id"].lower()]
+    machine.succeed(f"kill {xterm['pid']}")
+    machine.wait_until_fails("pgrep -u alice -x Xwayland", timeout=60)
 
-machine.fail("pgrep -u alice -x Xwayland")
-launch("xterm")
-machine.wait_until_succeeds(as_alice("lys-wmctl windows") + " | jq -e 'any(.[]; .app_id | test(\"xterm\"; \"i\"))'", timeout=60)
-[xterm] = [w for w in windows() if "xterm" in w["app_id"].lower()]
-machine.succeed(f"kill {xterm['pid']}")
-machine.wait_until_fails("pgrep -u alice -x Xwayland", timeout=60)
 
-machine.succeed(as_alice(f"mkdir -p /tmp/firefox && cp {params['firefox_prefs']} /tmp/firefox/user.js"))
-for app, confirms in [("firefox", False), ("chromium", True), ("electron", False)]:
+def shares(app, confirms):
     for label in [MONITOR, WINDOW]:
         share(app, label, confirms)
+
+
+def firefox():
+    machine.succeed(as_alice(f"mkdir -p /tmp/firefox && cp {params['firefox_prefs']} /tmp/firefox/user.js"))
+    shares("firefox", False)
 
 
 TAB_STRIP_Y = 22
@@ -508,5 +505,23 @@ def tear_off_and_redock():
     print(f"Chromium tore its second tab off into window {torn[0]['id']}, which followed the pointer through {len(places)} places, and docked it back")
 
 
-if params["portal"] == "wlr":
-    tear_off_and_redock()
+STEPS = {
+    "captures": captures,
+    "xwayland": xwayland,
+    "firefox": firefox,
+    "chromium": lambda: shares("chromium", True),
+    "electron": lambda: shares("electron", False),
+    "tabs": tear_off_and_redock,
+}
+
+if params["portal"] != "wlr":
+    machine.succeed(as_alice(f"{params['background']} select-sources {params['method_calls']} org.freedesktop.impl.portal.ScreenCast SelectSources"))
+    machine.succeed(as_alice(f"{params['background']} pick-window {params['method_calls']} {PICKER_SERVICE} PickWindow"))
+    machine.wait_until_succeeds("[ $(pgrep -c -u alice -x dbus-monitor) -eq 2 ]", timeout=30)
+    machine.wait_until_succeeds(as_alice(f"busctl --user list --no-legend | grep -q {PICKER_SERVICE}"), timeout=CHOOSER_APPEARS_S)
+launch("animation")
+machine.wait_until_succeeds(as_alice("lys-wmctl windows") + " | jq -e 'length == 1'", timeout=30)
+machine.sleep(3)
+[animation] = windows()
+for step in params["steps"]:
+    STEPS[step]()

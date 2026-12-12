@@ -173,11 +173,11 @@ func TestTheGoPackageIndexLeavesTheRestOfItsDirectoryShared(t *testing.T) {
 func TestAGoJobRunsItsAffectedTargetsAndOffTheRaceRunnerOnlyTheirGoGates(t *testing.T) {
 	p := plan(testConfig, []string{"lib", "ui"}, everything)
 	want := []Matrix{
+		{ID: "ui-gpu-x86-64", Name: "ui / GPU (x86_64)", Runner: "ubuntu-latest", Run: "just in ui gpu"},
+		{ID: "go-lib-ui-aarch64", Name: "Go lib:gates ui:gates (aarch64)", Runner: "ubuntu-24.04-arm", Run: "just gates lib:gates ui:gates", UserNS: true},
 		{ID: "go-ui-3-x86-64", Name: "Go ui/3 (x86_64)", Runner: "ubuntu-latest", Run: "just gates ui/3", UserNS: true},
 		{ID: "go-ui-1-ui-2-lib-race-x86-64", Name: "Go ui/1 ui/2 lib:race (x86_64)", Runner: "ubuntu-latest", Run: "just gates ui/1 ui/2 lib:race", UserNS: true},
 		{ID: "go-lib-gates-x86-64", Name: "Go lib:gates (x86_64)", Runner: "ubuntu-latest", Run: "just gates lib:gates", UserNS: true},
-		{ID: "ui-gpu-x86-64", Name: "ui / GPU (x86_64)", Runner: "ubuntu-latest", Run: "just in ui gpu"},
-		{ID: "go-lib-ui-aarch64", Name: "Go lib:gates ui:gates (aarch64)", Runner: "ubuntu-24.04-arm", Run: "just gates lib:gates ui:gates", UserNS: true},
 	}
 	if !slices.Equal(p.Jobs, want) {
 		t.Fatalf("jobs\n%+v\nwant\n%+v", p.Jobs, want)
@@ -187,12 +187,43 @@ func TestAGoJobRunsItsAffectedTargetsAndOffTheRaceRunnerOnlyTheirGoGates(t *test
 func TestAGoJobKeepsItsIDAndCacheWhenOnlyPartOfItIsAffected(t *testing.T) {
 	p := plan(testConfig, []string{"lib"}, everything)
 	want := []Matrix{
+		{ID: "go-lib-ui-aarch64", Name: "Go lib:gates (aarch64)", Runner: "ubuntu-24.04-arm", Run: "just gates lib:gates", UserNS: true},
 		{ID: "go-ui-1-ui-2-lib-race-x86-64", Name: "Go lib:race (x86_64)", Runner: "ubuntu-latest", Run: "just gates lib:race", UserNS: true},
 		{ID: "go-lib-gates-x86-64", Name: "Go lib:gates (x86_64)", Runner: "ubuntu-latest", Run: "just gates lib:gates", UserNS: true},
-		{ID: "go-lib-ui-aarch64", Name: "Go lib:gates (aarch64)", Runner: "ubuntu-24.04-arm", Run: "just gates lib:gates", UserNS: true},
 	}
 	if !slices.Equal(p.Jobs, want) {
 		t.Fatalf("jobs\n%+v\nwant\n%+v", p.Jobs, want)
+	}
+}
+
+func TestTheJobStageListsComponentJobsThenAArch64sGoJobsThenX86_64s(t *testing.T) {
+	cfg := testConfig
+	cfg.Components = maps.Clone(testComponents)
+	lib := cfg.Components["lib"]
+	lib.Jobs = []Job{{Name: "GPU", Runners: []Runner{AArch64, X86_64}, Run: "just in lib gpu"}}
+	cfg.Components["lib"] = lib
+	var got []string
+	for _, m := range plan(cfg, []string{"lib", "repository", "ui"}, everything).Jobs {
+		got = append(got, m.Name)
+	}
+	want := []string{
+		"lib / GPU (x86_64)",
+		"repository / tidy (x86_64)",
+		"ui / GPU (x86_64)",
+		"lib / GPU (aarch64)",
+		"Go lib:gates ui:gates (aarch64)",
+		"Go ui/3 (x86_64)",
+		"Go ui/1 ui/2 lib:race (x86_64)",
+		"Go lib:gates (x86_64)",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("jobs in the order\n%q\nwant\n%q", got, want)
+	}
+}
+
+func TestTheGoJobsOfEveryRunnerAreListedOnce(t *testing.T) {
+	if got, want := slices.Sorted(slices.Values(goJobRunners)), slices.Sorted(slices.Values(runners)); !slices.Equal(got, want) {
+		t.Fatalf("the plan lists the Go jobs of %v, want each of %v once", goJobRunners, runners)
 	}
 }
 
@@ -554,13 +585,13 @@ func TestTheStaticGatesOfAComponentWithShardsRunInAPartOfTheirOwn(t *testing.T) 
 		runs = append(runs, m.Name+": "+m.Run)
 	}
 	want := []string{
+		"Go a/1:gates a/2:gates (aarch64): just gates a/1:gates a/2:gates",
+		"Go a/3:gates (aarch64): just gates a/3:gates",
+		"Go b:gates c:gates (aarch64): just gates b:gates c:gates",
 		"Go a/1 a/2 (x86_64): just gates a/1 a/2",
 		"Go a/3 (x86_64): just gates a/3",
 		"Go b/1 b/2 (x86_64): just gates b/1 b/2",
 		"Go c (x86_64): just gates c",
-		"Go a/1:gates a/2:gates (aarch64): just gates a/1:gates a/2:gates",
-		"Go a/3:gates (aarch64): just gates a/3:gates",
-		"Go b:gates c:gates (aarch64): just gates b:gates c:gates",
 	}
 	if !slices.Equal(runs, want) {
 		t.Fatalf("jobs\n%s\nwant\n%s", strings.Join(runs, "\n"), strings.Join(want, "\n"))

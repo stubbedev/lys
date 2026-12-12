@@ -22,6 +22,8 @@ const (
 
 var runners = []Runner{X86_64, AArch64}
 
+var goJobRunners = []Runner{AArch64, X86_64}
+
 var runnerLabels = map[Runner]string{X86_64: "ubuntu-latest", AArch64: "ubuntu-24.04-arm"}
 
 const (
@@ -798,16 +800,18 @@ func plan(cfg Config, names, changed []string) Plan {
 		}
 	}
 	for _, r := range runners {
-		for _, job := range cfg.GoJobs[r] {
-			if m, ok := goJob(job, names, r); ok {
-				p.Jobs = append(p.Jobs, m)
-			}
-		}
 		for _, name := range cfg.jobComponents(names) {
 			for _, j := range cfg.Components[name].Jobs {
 				if !j.AfterBuild && slices.Contains(j.Runners, r) && j.runsFor(name, names) {
 					p.Jobs = append(p.Jobs, componentJob(name, j, r))
 				}
+			}
+		}
+	}
+	for _, r := range goJobRunners {
+		for _, job := range cfg.GoJobs[r] {
+			if m, ok := goJob(job, names, r); ok {
+				p.Jobs = append(p.Jobs, m)
 			}
 		}
 	}

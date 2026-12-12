@@ -18,6 +18,15 @@
         memorySize = 4096;
         inherit scenarios;
       };
+    screencast = import ./screencast-scenario.nix {
+      inherit pkgs;
+      portal = "wlr";
+      seconds = 10;
+      parts = {
+        captures = ["captures" "xwayland" "tabs"];
+        browsers = ["firefox" "chromium" "electron"];
+      };
+    };
     unfree = import inputs.nixpkgs {
       inherit system;
       config.allowUnfreePredicate = p: builtins.elem (pkgs.lib.getName p) ["intellij-idea" "steam" "steam-unwrapped"];
@@ -79,11 +88,10 @@
       ];
       vms-share = desktop "share" [
         (import ./xdnd.nix pkgs)
-        (import ./screencast-scenario.nix {
-          inherit pkgs;
-          portal = "wlr";
-          seconds = 10;
-        })
+        screencast.captures
+      ];
+      vms-share-browsers = desktop "share-browsers" [
+        screencast.browsers
       ];
       vms-gpus = vms {
         name = "lys-wm-vms-gpus";

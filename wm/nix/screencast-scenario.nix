@@ -3,7 +3,9 @@
   lysShell ? null,
   portal,
   seconds,
+  parts,
 }: let
+  inherit (pkgs) lib;
   firefoxPrefs = pkgs.writeText "user.js" ''
     user_pref("media.navigator.permission.disabled", true);
     user_pref("browser.aboutwelcome.enabled", false);
@@ -85,6 +87,17 @@
     };
   };
   chosen = portals.${portal};
+  stepLaunchers =
+    {
+      captures = ["flower"];
+      xwayland = ["xterm"];
+      firefox = ["firefox"];
+      chromium = ["chromium"];
+      electron = ["electron"];
+    }
+    // lib.optionalAttrs (portal == "wlr") {tabs = ["tabs"];};
+  everyStep = lib.attrNames stepLaunchers;
+  partSteps = lib.concatLists (lib.attrValues parts);
   launchers = builtins.mapAttrs launch {
     animation = "${pkgs.weston}/bin/weston-presentation-shm";
     flower = "${pkgs.weston}/bin/weston-flower";
@@ -94,29 +107,34 @@
     electron = "${pkgs.electron}/bin/electron --ozone-platform=wayland ${electronApp} ${toString seconds}";
     xterm = "${pkgs.xterm}/bin/xterm";
   };
-in {
-  inherit (chosen) name backgroundOnly home;
-  lysWMConfig = ''
-    rules:
-      - {title: ^presentation-shm:, tile: true}
-      - {title: ^Flower$, float: true}
-      - {app_id: ^firefox$, suppress: [maximize]}
-  '';
-  machineConfig = {
-    imports = [chosen.machineConfig];
-    services.pipewire.enable = true;
-    environment.systemPackages = [python frames pkgs.wayland-utils pkgs.iproute2];
-  };
-  params = {
-    screencast = "${python}/bin/python3 ${./screencast.py}";
-    firefox_prefs = "${firefoxPrefs}";
-    portal_log = chosen.log;
-    chooser_ran = chosen.chooserRan;
-    max_gap_ms = 2000;
-    background = "${background}";
-    method_calls = "${methodCalls}";
-    page_source = "${./screencast.html}";
-    inherit launchers portal seconds;
-  };
-  scripts = [./screencast-test.py];
-}
+in
+  assert lib.assertMsg (lib.sort lib.lessThan partSteps == lib.sort lib.lessThan everyStep) "screencast on ${portal}: the parts ${builtins.toJSON parts} must run each of ${toString everyStep} once";
+    lib.mapAttrs (part: steps: {
+      inherit (chosen) backgroundOnly home;
+      name = "${chosen.name}-${part}";
+      lysWMConfig = ''
+        rules:
+          - {title: ^presentation-shm:, tile: true}
+          - {title: ^Flower$, float: true}
+          - {app_id: ^firefox$, suppress: [maximize]}
+      '';
+      machineConfig = {
+        imports = [chosen.machineConfig];
+        services.pipewire.enable = true;
+        environment.systemPackages = [python frames pkgs.wayland-utils pkgs.iproute2];
+      };
+      params = {
+        screencast = "${python}/bin/python3 ${./screencast.py}";
+        firefox_prefs = "${firefoxPrefs}";
+        portal_log = chosen.log;
+        chooser_ran = chosen.chooserRan;
+        max_gap_ms = 2000;
+        background = "${background}";
+        method_calls = "${methodCalls}";
+        page_source = "${./screencast.html}";
+        launchers = lib.getAttrs (["animation"] ++ lib.concatMap (step: stepLaunchers.${step}) steps) launchers;
+        inherit portal seconds steps;
+      };
+      scripts = [./screencast-test.py];
+    })
+    parts

@@ -98,13 +98,13 @@ the `modules` checks import each twice, enable the whole desktop and hold
 `programs.lys.persistence` to the state directories of the units it installs.
 Components' VM scenarios that run on the same machine are subtests of one
 NixOS test, one boot for all of them: `nix/desktop-vms.nix` gathers them into
-`desktop-vms-session` (lys-shell on lys-wm, then the idle wakeup gate, each
-in a fresh session of the same boot), `desktop-vms-screencast` (a screen
-shared through lys-shell's portal) and
+`desktop-vms-session` (lys-shell on lys-wm), `desktop-vms-idle` (the idle
+wakeup gate), `desktop-vms-screencast` (a screen shared through lys-shell's
+portal) and
 `desktop-vms-system` (KMS, lys-users, lys-secrets activation, lys-power
 freezing a user's unit on battery, lys-polkit,
 then the clock steps and suspend of `shell/internal/clockwatch`). The session
-VM, the screencast VM and the system VM are a CI job each, since the lane's
+VM, the idle VM, the screencast VM and the system VM are a CI job each, since the lane's
 longest job is its critical path: the screencast and system VMs in one job
 took 6.6 minutes after the 2.9-minute build (193 s and 105 s of test script
 after a minute of closure download), and apart about 4.5 and 3 minutes.
@@ -229,9 +229,12 @@ which had not finished 389 s after the 91 s `go build`. The parts of settings' r
 `settings/4` about 225 s each, `settings/5` about 90 s) have a job each, or
 share it with work that is light beside them.
 
-`go-jobs` lists each runner's jobs longest first, and the plan lists every
-runner's Go jobs before its further jobs and x86_64's before aarch64's, so the
-longest work takes the first runners. The account takes jobs in the order they
+`go-jobs` lists each runner's jobs longest first, and the plan lists the
+component jobs first, then aarch64's Go jobs, then x86_64's, so the longest
+work starts in the first wave of the sixteen-job cap: in run 48955172353 the
+repository job (393 s), aarch64's lib, wm, polkit and splash gates (378 s) and
+its ui gates (311 s) fell into the second wave behind x86_64's Go jobs and
+ended the stage at 13.3 minutes with any number of runners. The account takes jobs in the order they
 queue, and the Go jobs queue together once the dev shells are built, before
 the slower lane builds finish: in run 45974767264 wm's VM jobs were ready at
 2.7 minutes but started at 7.0 to 7.7, behind the Go jobs, and ended the run at
