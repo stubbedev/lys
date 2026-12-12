@@ -22,10 +22,12 @@ description: >-
   its compiled packages to the next run; only a run on the default branch
   saves, as the plan's save-caches says. Every run saves under a key of its
   own, so the next run starts from this one's cache rather than from the first
-  of the day, and saves only the entries this job used: the restore dates every
-  build and lint cache entry two hours back, Go and golangci-lint date an entry
-  they use to now when it is over an hour old, and the save drops what is still
-  older than 90 minutes. Go reuses a test result only while nothing it depends
+  of the day, and after Go work that passed saves only the entries this job
+  used: the restore dates every build and lint cache entry two hours back, Go
+  and golangci-lint date an entry they use to now when it is over an hour old,
+  and the save drops what is still older than 90 minutes. Go work that failed
+  or timed out saves every entry, since it may not have reached the ones it
+  would have used, and a job that used none saves nothing. Go reuses a test result only while nothing it depends
   on changed; the weekly scheduled run reruns everything. Go compiles every
   package without DWARF (GOFLAGS=-gcflags=all=-dwarf=false): nothing a job
   runs reads it, the stack traces tests print come from the symbol table,

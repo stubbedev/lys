@@ -81,3 +81,4 @@ jobs:
           path: ${{ steps.setup.outputs.go-cache-path }}
           marked: ${{ steps.setup.outputs.go-cache-marked }}
           key: ${{ steps.setup.outputs.go-cache-key }}
+          completed: ${{ steps.command.outcome == 'success' }}
