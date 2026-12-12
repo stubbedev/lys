@@ -501,8 +501,8 @@ first runners. The jobs on the builds:
      Nix store, the archives for the distributions' loader, and the measured
      `dist` and `archive` step takes 15 to 75 seconds of a two to four
      minute job. Every `dist` compiles through `packaging::go-build`, with
-     the flake's `dist-go`: go.dev's release of the Go version the dev
-     shells pin, not nixpkgs' Go, whose standard library reads
+     the flake's `dist-go`: flakes.nix's `go-dist`, go.dev's release of
+     the Go version the dev shells pin, not nixpkgs' Go, whose standard library reads
      `/etc/services` and `/etc/protocols` from a `/nix/store` path instead
      of `/etc` and whose linker names a `/nix/store` loader. After the
      archive, the `.deb` and the `.rpm` are built, `packaging::store-check`
