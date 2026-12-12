@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/wm/internal/wire"
+	"github.com/stubbedev/lys/wm/internal/xdamage"
 	"github.com/stubbedev/lys/wm/internal/xres"
 	"github.com/stubbedev/lys/wm/internal/xsync"
 	"github.com/stubbedev/lys/wm/third_party/xgb"
@@ -92,6 +93,13 @@ const (
 	atomXdndActionMove
 	atomXdndActionAsk
 	atomMotifWMHints
+	atomNetSystemTrayS0
+	atomNetSystemTrayOpcode
+	atomNetSystemTrayOrientation
+	atomNetSystemTrayVisual
+	atomManager
+	atomXembed
+	atomXembedInfo
 	atomCount
 )
 
@@ -162,6 +170,13 @@ var atomNames = [atomCount]string{
 	atomXdndActionMove:              "XdndActionMove",
 	atomXdndActionAsk:               "XdndActionAsk",
 	atomMotifWMHints:                "_MOTIF_WM_HINTS",
+	atomNetSystemTrayS0:             "_NET_SYSTEM_TRAY_S0",
+	atomNetSystemTrayOpcode:         "_NET_SYSTEM_TRAY_OPCODE",
+	atomNetSystemTrayOrientation:    "_NET_SYSTEM_TRAY_ORIENTATION",
+	atomNetSystemTrayVisual:         "_NET_SYSTEM_TRAY_VISUAL",
+	atomManager:                     "MANAGER",
+	atomXembed:                      "_XEMBED",
+	atomXembedInfo:                  "_XEMBED_INFO",
 }
 
 func (a atom) String() string {
@@ -175,7 +190,7 @@ var supported = []atom{
 }
 
 var watched = []atom{
-	atomWMClass, atomWMName, atomNetWMName, atomWMHints, atomWMNormalHints, atomWMTransientFor, atomNetWMWindowType, atomNetWMState, atomWMProtocols, atomNetWMPID, atomNetWMSyncRequestCounter, atomMotifWMHints,
+	atomWMClass, atomWMName, atomNetWMName, atomWMHints, atomWMNormalHints, atomWMTransientFor, atomNetWMWindowType, atomNetWMState, atomWMProtocols, atomNetWMPID, atomNetWMSyncRequestCounter, atomMotifWMHints, atomXembedInfo,
 }
 
 func intern(x *xgb.Conn, names []string) ([]xproto.Atom, error) {
@@ -201,25 +216,28 @@ type xconn struct {
 	check  xproto.Window
 	sel    xproto.Window
 	proxy  xproto.Window
+	tray   xproto.Window
+	pixels pixelFormats
+	visual xproto.Visualid
 	ids    idSpace
 	post   func(func(*wm) error)
 	report func(error)
 }
 
-func claim(conn net.Conn) (*xconn, error) {
+func claim(conn net.Conn, tray bool) (*xconn, error) {
 	x, err := xgb.NewConnNet(conn)
 	if err != nil {
 		return nil, fmt.Errorf("connect as the window manager: %w", err)
 	}
 	c := &xconn{x: x}
-	if err := c.own(); err != nil {
+	if err := c.own(tray); err != nil {
 		x.Close()
 		return nil, err
 	}
 	return c, nil
 }
 
-func (c *xconn) own() error {
+func (c *xconn) own(tray bool) error {
 	x := c.x
 	if err := composite.Init(x); err != nil {
 		return fmt.Errorf("the Composite extension: %w", err)
@@ -238,7 +256,7 @@ func (c *xconn) own() error {
 	}
 	setup := xproto.Setup(x)
 	screen := setup.DefaultScreen(x)
-	c.root = screen.Root
+	c.root, c.visual = screen.Root, screen.RootVisual
 	c.ids = idSpace{base: setup.ResourceIdBase, mask: setup.ResourceIdMask}
 	var err error
 	interned, err := intern(x, atomNames[:])
@@ -280,14 +298,44 @@ func (c *xconn) own() error {
 		xproto.CreateWindowChecked(x, 0, c.proxy, c.root, 0, 0, proxySize, proxySize, 0, xproto.WindowClassInputOnly, screen.RootVisual, xproto.CwOverrideRedirect, []uint32{1}),
 		xproto.ChangePropertyChecked(x, xproto.PropModeReplace, c.proxy, c.atoms[atomXdndAware], xproto.AtomAtom, 32, 1, binary.LittleEndian.AppendUint32(nil, xdndVersion)),
 	}
+	if err := checkAll(checks); err != nil {
+		return fmt.Errorf("become the window manager: %w", err)
+	}
+	if !tray {
+		return nil
+	}
+	return c.ownTray(setup, screen, owner)
+}
+
+func (c *xconn) ownTray(setup *xproto.SetupInfo, screen *xproto.ScreenInfo, owner uint32) error {
+	x := c.x
+	if err := xdamage.Init(x); err != nil {
+		return err
+	}
+	c.pixels = newPixelFormats(setup, screen)
+	var err error
+	if c.tray, err = xproto.NewWindowId(x); err != nil {
+		return fmt.Errorf("allocate the system tray's window: %w", err)
+	}
+	checks := []interface{ Check() error }{
+		xproto.CreateWindowChecked(x, 0, c.tray, c.root, -100, -100, 1, 1, 0, xproto.WindowClassInputOnly, screen.RootVisual, 0, nil),
+		xproto.ChangePropertyChecked(x, xproto.PropModeReplace, c.tray, c.atoms[atomNetSystemTrayOrientation], xproto.AtomCardinal, 32, 1, binary.LittleEndian.AppendUint32(nil, trayOrientationHorz)),
+		xproto.ChangePropertyChecked(x, xproto.PropModeReplace, c.tray, c.atoms[atomNetSystemTrayVisual], xproto.AtomVisualid, 32, 1, binary.LittleEndian.AppendUint32(nil, uint32(trayVisual(screen)))),
+		xfixes.SelectSelectionInputChecked(x, c.tray, c.atoms[atomNetSystemTrayS0], owner),
+	}
+	if err := checkAll(checks); err != nil {
+		return fmt.Errorf("become the system tray: %w", err)
+	}
+	claimTray(x, c.root, c.tray, &c.atoms)
+	return nil
+}
+
+func checkAll(checks []interface{ Check() error }) error {
 	errs := make([]error, 0, len(checks))
 	for _, ck := range checks {
 		errs = append(errs, ck.Check())
 	}
-	if err := errors.Join(errs...); err != nil {
-		return fmt.Errorf("become the window manager: %w", err)
-	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func (c *xconn) adoptWindows() error {
@@ -365,7 +413,7 @@ const opcodeSetInputFocus = 42
 
 func goneError(err xgb.Error) bool {
 	switch e := err.(type) {
-	case xproto.WindowError, xsync.Error:
+	case xproto.WindowError, xsync.Error, xdamage.Error:
 		return true
 	case xproto.MatchError:
 		return e.MajorOpcode == opcodeSetInputFocus
@@ -378,13 +426,17 @@ func (c *xconn) handle(ev xgb.Event) {
 	case xsync.AlarmNotify:
 		c.post(func(m *wm) error { return m.alarmed(e) })
 	case xproto.CreateNotifyEvent:
-		xproto.ChangeWindowAttributes(c.x, e.Window, xproto.CwEventMask, []uint32{xproto.EventMaskPropertyChange})
 		rect := rectOf(e.X, e.Y, e.Width, e.Height)
 		var raw rawProps
 		if c.ids.foreign(e.Window) {
+			xproto.ChangeWindowAttributes(c.x, e.Window, xproto.CwEventMask, []uint32{xproto.EventMaskPropertyChange})
 			raw, _ = c.props(e.Window)
 		}
 		c.post(func(m *wm) error { return m.created(e.Window, rect, e.OverrideRedirect, raw) })
+	case xproto.ReparentNotifyEvent:
+		c.post(func(m *wm) error { return m.trayReparented(e.Window, e.Parent) })
+	case xdamage.Notify:
+		c.painted(e)
 	case xproto.DestroyNotifyEvent:
 		c.post(func(m *wm) error { return m.destroyed(e.Window) })
 	case xproto.MapRequestEvent:
@@ -530,6 +582,10 @@ func (c *xconn) message(e xproto.ClientMessageEvent) {
 		if xproto.Atom(d[0]) == c.atoms[atomNetWMPing] {
 			c.post(func(m *wm) error { return m.pong(xproto.Window(d[2]), d[1]) })
 		}
+	case c.atoms[atomNetSystemTrayOpcode]:
+		if c.tray != 0 && d[1] == trayRequestDock {
+			c.readDock(xproto.Window(d[2]))
+		}
 	case c.atoms[atomNetRequestFrameExtents]:
 		c.post(func(m *wm) error {
 			m.frameless(e.Window)
@@ -657,6 +713,13 @@ func parseProps(values rawProps) (props, error) {
 		hints, err := cardinals(v, atomMotifWMHints, 3)
 		if err == nil && hints[0]&motifDecorations != 0 && hints[2] == 0 {
 			p.undecorated = true
+		}
+		errs = append(errs, err)
+	}
+	if v, ok := values[atomXembedInfo]; ok {
+		info, err := cardinals(v, atomXembedInfo, 2)
+		if err == nil {
+			p.embedHidden = info[1]&xembedMapped == 0
 		}
 		errs = append(errs, err)
 	}

@@ -16922,6 +16922,7 @@
       "wm/internal/session",
       "wm/internal/spawn",
       "wm/internal/systemd",
+      "wm/internal/traysni",
       "wm/internal/wlclient",
       "wm/internal/wm",
       "wm/internal/xkb",
@@ -19711,6 +19712,46 @@
       "sync/atomic"
     ]
   },
+  "wm/internal/traysni": {
+    "imports": [
+      "lib/dbusx",
+      "lib/third_party/godbus",
+      "wm/internal/xwayland"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/testhome",
+      "lib/waittest",
+      "wm/internal/backend",
+      "wm/internal/backend/headless",
+      "wm/internal/compositor",
+      "wm/internal/loop",
+      "wm/internal/server",
+      "wm/internal/spawn",
+      "wm/internal/testenv",
+      "wm/third_party/xgb",
+      "wm/third_party/xgb/xproto"
+    ],
+    "testExternal": [
+      "bytes",
+      "encoding/binary",
+      "image",
+      "image/color",
+      "net",
+      "os",
+      "path/filepath",
+      "slices",
+      "testing"
+    ]
+  },
   "wm/internal/wire": {
     "external": [
       "bytes",
@@ -19811,6 +19852,20 @@
       "testing"
     ]
   },
+  "wm/internal/xdamage": {
+    "imports": [
+      "wm/third_party/xgb",
+      "wm/third_party/xgb/xproto"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "image"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "wm/internal/xkb": {
     "imports": [
       "lib/memfd",
@@ -19878,6 +19933,7 @@
       "wm/internal/spawn",
       "wm/internal/surface",
       "wm/internal/wire",
+      "wm/internal/xdamage",
       "wm/internal/xres",
       "wm/internal/xsync",
       "wm/third_party/xgb",
@@ -19896,6 +19952,7 @@
       "io",
       "log",
       "maps",
+      "math/bits",
       "net",
       "os",
       "os/exec",
@@ -19916,6 +19973,8 @@
       "wm/internal/wlclient"
     ],
     "testExternal": [
+      "image/color",
+      "sync",
       "testing"
     ]
   },

@@ -1,0 +1,363 @@
+package xwayland
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"image"
+	"maps"
+	"slices"
+
+	"github.com/stubbedev/lys/wm/internal/xdamage"
+	"github.com/stubbedev/lys/wm/third_party/xgb"
+	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
+)
+
+const trayIconSize = 32
+
+const (
+	trayRequestDock      = 0
+	trayOrientationHorz  = 0
+	xembedEmbeddedNotify = 0
+	xembedVersion        = 0
+	xembedMapped         = 1 << 0
+)
+
+type TrayButton uint8
+
+const (
+	TrayButtonLeft TrayButton = iota + 1
+	TrayButtonMiddle
+	TrayButtonRight
+	TrayScrollUp
+	TrayScrollDown
+	TrayScrollLeft
+	TrayScrollRight
+)
+
+func (b TrayButton) mask() uint16 {
+	if b > TrayScrollDown {
+		return 0
+	}
+	return xproto.ButtonMask1 << (b - TrayButtonLeft)
+}
+
+type TrayIcon struct {
+	ID, Title string
+	Image     *image.NRGBA
+}
+
+type Tray interface {
+	Dock(icon TrayIcon, press func(TrayButton)) TrayItem
+}
+
+type TrayItem interface {
+	Update(icon TrayIcon)
+	Close()
+}
+
+type tray struct {
+	host  Tray
+	owner xproto.Window
+	owned bool
+	icons map[xproto.Window]*trayIcon
+}
+
+type iconLook struct {
+	depth  byte
+	visual xproto.Visualid
+}
+
+type trayIcon struct {
+	container xproto.Window
+	colormap  xproto.Colormap
+	damage    xdamage.Damage
+	embedded  bool
+	viewable  bool
+	ownUnmaps int
+	image     *image.NRGBA
+	item      TrayItem
+}
+
+type undocking uint8
+
+const (
+	iconDestroyed undocking = iota
+	iconMovedAway
+	iconReturned
+)
+
+func newTray(host Tray, owner xproto.Window) *tray {
+	if host == nil {
+		return nil
+	}
+	return &tray{host: host, owner: owner, owned: true, icons: map[xproto.Window]*trayIcon{}}
+}
+
+func trayVisual(screen *xproto.ScreenInfo) xproto.Visualid {
+	for _, d := range screen.AllowedDepths {
+		if d.Depth != 32 {
+			continue
+		}
+		for _, v := range d.Visuals {
+			if v.Class == xproto.VisualClassTrueColor {
+				return v.VisualId
+			}
+		}
+	}
+	return screen.RootVisual
+}
+
+func managerMessage(root, owner xproto.Window, a *atoms) xproto.ClientMessageEvent {
+	return xproto.ClientMessageEvent{
+		Format: 32, Window: root, Type: a[atomManager],
+		Data: xproto.ClientMessageDataUnionData32New([]uint32{xproto.TimeCurrentTime, uint32(a[atomNetSystemTrayS0]), uint32(owner), 0, 0}),
+	}
+}
+
+func claimTray(x *xgb.Conn, root, owner xproto.Window, a *atoms) {
+	xproto.SetSelectionOwner(x, owner, a[atomNetSystemTrayS0], xproto.TimeCurrentTime)
+	ev := managerMessage(root, owner, a)
+	xproto.SendEvent(x, false, root, xproto.EventMaskStructureNotify, string(ev.Bytes()))
+}
+
+func (m *wm) dockedIcon(id xproto.Window) *trayIcon {
+	if m.tray == nil {
+		return nil
+	}
+	return m.tray.icons[id]
+}
+
+func (c *xconn) readDock(icon xproto.Window) {
+	attrs, geom := xproto.GetWindowAttributes(c.x, icon), xproto.GetGeometry(c.x, xproto.Drawable(icon))
+	a, aerr := attrs.Reply()
+	g, gerr := geom.Reply()
+	if err := errors.Join(aerr, gerr); err != nil {
+		if !hiddenOrGone(err) {
+			c.report(fmt.Errorf("xwayland: read the visual of tray icon %#x: %w", icon, err))
+		}
+		return
+	}
+	look := iconLook{depth: g.Depth, visual: a.Visual}
+	c.post(func(m *wm) error { return m.dockRequested(icon, look) })
+}
+
+func (m *wm) dockRequested(id xproto.Window, look iconLook) error {
+	t := m.tray
+	if t == nil || !t.owned || t.icons[id] != nil {
+		return nil
+	}
+	w, ok := m.windows[id]
+	if !ok || !m.ids.foreign(id) || w.override {
+		m.report(fmt.Errorf("xwayland: refuse to dock window %#x in the system tray: it is no client's top-level window", id))
+		return nil
+	}
+	container, err := m.x.NewId()
+	if err != nil {
+		return fmt.Errorf("xwayland: allocate the tray container of window %#x: %w", id, err)
+	}
+	damage, err := m.x.NewId()
+	if err != nil {
+		return fmt.Errorf("xwayland: allocate the damage object of tray icon %#x: %w", id, err)
+	}
+	ti := &trayIcon{container: xproto.Window(container), damage: xdamage.Damage(damage)}
+	var (
+		depth  byte
+		visual xproto.Visualid
+		mask   uint32 = xproto.CwBackPixel | xproto.CwOverrideRedirect | xproto.CwEventMask
+		values        = []uint32{0, 1, xproto.EventMaskSubstructureNotify}
+	)
+	if look.visual != m.rootVisual {
+		colormap, err := m.x.NewId()
+		if err != nil {
+			return fmt.Errorf("xwayland: allocate the colormap of tray icon %#x: %w", id, err)
+		}
+		ti.colormap = xproto.Colormap(colormap)
+		depth, visual = look.depth, look.visual
+		mask = xproto.CwBackPixel | xproto.CwBorderPixel | xproto.CwOverrideRedirect | xproto.CwEventMask | xproto.CwColormap
+		values = []uint32{0, 0, 1, xproto.EventMaskSubstructureNotify, colormap}
+	}
+	if err := m.hide(w); err != nil {
+		return err
+	}
+	w.docked, w.managed, w.remap = true, false, false
+	t.icons[id] = ti
+	m.window(ti.container).docked = true
+	x := m.x
+	if ti.colormap != 0 {
+		xproto.CreateColormap(x, xproto.ColormapAllocNone, ti.colormap, m.root, visual)
+	}
+	xproto.CreateWindow(x, depth, ti.container, m.root, 0, 0, trayIconSize, trayIconSize, 0, xproto.WindowClassInputOutput, visual, mask, values)
+	xproto.ChangeSaveSet(x, xproto.SetModeInsert, id)
+	xproto.ReparentWindow(x, id, ti.container, 0, 0)
+	xproto.ConfigureWindow(x, id, xproto.ConfigWindowWidth|xproto.ConfigWindowHeight, []uint32{trayIconSize, trayIconSize})
+	xdamage.Create(x, ti.damage, xproto.Drawable(id), xdamage.ReportNonEmpty)
+	if !w.props.embedHidden {
+		xproto.MapWindow(x, id)
+	}
+	xproto.MapWindow(x, ti.container)
+	xproto.ConfigureWindow(x, ti.container, xproto.ConfigWindowStackMode, []uint32{xproto.StackModeBelow})
+	ev := xproto.ClientMessageEvent{
+		Format: 32, Window: id, Type: m.atoms[atomXembed],
+		Data: xproto.ClientMessageDataUnionData32New([]uint32{xproto.TimeCurrentTime, xembedEmbeddedNotify, 0, uint32(ti.container), xembedVersion}),
+	}
+	xproto.SendEvent(x, false, id, xproto.EventMaskNoEvent, string(ev.Bytes()))
+	return nil
+}
+
+func (m *wm) trayReparented(id, parent xproto.Window) error {
+	ti := m.dockedIcon(id)
+	switch {
+	case ti == nil:
+		return nil
+	case parent == ti.container:
+		ti.embedded = true
+		return nil
+	}
+	m.undock(id, ti, iconMovedAway)
+	return nil
+}
+
+func (m *wm) trayUnmapped(id xproto.Window, ti *trayIcon) {
+	if !ti.embedded {
+		return
+	}
+	ti.viewable = false
+	if ti.ownUnmaps > 0 {
+		ti.ownUnmaps--
+		return
+	}
+	m.undock(id, ti, iconReturned)
+}
+
+func (m *wm) trayMapped(w *Window, ti *trayIcon) {
+	ti.viewable = true
+	m.trayVisibility(w, ti)
+}
+
+func (m *wm) trayVisibility(w *Window, ti *trayIcon) bool {
+	switch {
+	case w.props.embedHidden && ti.viewable:
+		ti.ownUnmaps++
+		xproto.UnmapWindow(m.x, w.id)
+		m.withdraw(ti)
+		return true
+	case !w.props.embedHidden && ti.embedded && !ti.viewable:
+		xproto.MapWindow(m.x, w.id)
+		return true
+	}
+	return false
+}
+
+func (m *wm) trayChanged(w *Window, ti *trayIcon) {
+	if !m.trayVisibility(w, ti) && ti.item != nil {
+		ti.item.Update(m.trayIconOf(w, ti.image))
+	}
+}
+
+func (m *wm) withdraw(ti *trayIcon) {
+	if ti.item == nil {
+		return
+	}
+	ti.item.Close()
+	ti.item = nil
+}
+
+func (m *wm) trayPainted(id xproto.Window, img *image.NRGBA) error {
+	ti := m.dockedIcon(id)
+	if ti == nil {
+		return nil
+	}
+	ti.image = img
+	w := m.windows[id]
+	if w == nil || w.props.embedHidden {
+		return nil
+	}
+	icon := m.trayIconOf(w, img)
+	if ti.item != nil {
+		ti.item.Update(icon)
+		return nil
+	}
+	ti.item = m.tray.host.Dock(icon, func(b TrayButton) {
+		m.post(func(m *wm) error { return m.trayPressed(id, b) })
+	})
+	return nil
+}
+
+func (m *wm) trayIconOf(w *Window, img *image.NRGBA) TrayIcon {
+	c := w.props.class
+	id := cmp.Or(c.Instance, c.Class, fmt.Sprintf("xembed-%#x", uint32(w.id)))
+	return TrayIcon{ID: id, Title: cmp.Or(w.props.title, c.Class, id), Image: img}
+}
+
+func (m *wm) trayPressed(id xproto.Window, b TrayButton) error {
+	if b < TrayButtonLeft || b > TrayScrollRight {
+		m.report(fmt.Errorf("xwayland: tray icon %#x pressed with button %d, which X has no meaning for", id, b))
+		return nil
+	}
+	ti, w := m.dockedIcon(id), m.windows[id]
+	if ti == nil || w == nil || !ti.viewable {
+		return nil
+	}
+	at := w.rect.Size().Div(2)
+	press := xproto.ButtonPressEvent{
+		Detail: xproto.Button(b), Root: m.root, Event: id,
+		RootX: int16(at.X), RootY: int16(at.Y), EventX: int16(at.X), EventY: int16(at.Y), SameScreen: true, //nolint:gosec // tray icons are a few pixels
+	}
+	release := xproto.ButtonReleaseEvent(press)
+	release.State = b.mask()
+	xproto.SendEvent(m.x, false, id, xproto.EventMaskButtonPress, string(press.Bytes()))
+	xproto.SendEvent(m.x, false, id, xproto.EventMaskButtonRelease, string(release.Bytes()))
+	return nil
+}
+
+func (m *wm) undock(id xproto.Window, ti *trayIcon, how undocking) {
+	delete(m.tray.icons, id)
+	if w := m.windows[id]; w != nil {
+		w.docked = false
+	}
+	m.withdraw(ti)
+	if how != iconDestroyed {
+		xdamage.Destroy(m.x, ti.damage)
+		xproto.ChangeSaveSet(m.x, xproto.SetModeDelete, id)
+	}
+	if how == iconReturned {
+		xproto.UnmapWindow(m.x, id)
+		xproto.ReparentWindow(m.x, id, m.root, 0, 0)
+	}
+	xproto.DestroyWindow(m.x, ti.container)
+	if ti.colormap != 0 {
+		xproto.FreeColormap(m.x, ti.colormap)
+	}
+}
+
+func (m *wm) undockAll() {
+	for _, id := range slices.Sorted(maps.Keys(m.tray.icons)) {
+		m.undock(id, m.tray.icons[id], iconReturned)
+	}
+}
+
+func (m *wm) trayOwned(owner xproto.Window) error {
+	t := m.tray
+	switch {
+	case owner == t.owner:
+		return nil
+	case owner != 0:
+		t.owned = false
+		m.undockAll()
+		return nil
+	}
+	t.owned = true
+	claimTray(m.x, m.root, t.owner, &m.atoms)
+	return nil
+}
+
+func (m *wm) closeTray() {
+	if m.tray == nil {
+		return
+	}
+	for _, id := range slices.Sorted(maps.Keys(m.tray.icons)) {
+		m.withdraw(m.tray.icons[id])
+	}
+	clear(m.tray.icons)
+}

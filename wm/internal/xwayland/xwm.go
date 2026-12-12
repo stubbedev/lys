@@ -126,6 +126,7 @@ type props struct {
 	protocols   []xproto.Atom
 	pid         uint32
 	undecorated bool
+	embedHidden bool
 
 	syncCounter xsync.Counter
 }
@@ -147,6 +148,7 @@ type Window struct {
 	ping     uint32
 	timer    *loop.Timer
 	hung     bool
+	docked   bool
 
 	alarm        xsync.Alarm
 	alarmCounter xsync.Counter
@@ -157,6 +159,7 @@ type Window struct {
 type wm struct {
 	x          *xgb.Conn
 	root       xproto.Window
+	rootVisual xproto.Visualid
 	sel        xproto.Window
 	atoms      atoms
 	ids        idSpace
@@ -167,6 +170,8 @@ type wm struct {
 	stamps     uint32
 	client     *server.Client
 	report     func(error)
+	post       func(func(*wm) error)
+	tray       *tray
 	transfer   time.Duration
 	stall      *loop.Timer
 	reap       *loop.Timer
@@ -513,6 +518,9 @@ func (m *wm) created(id xproto.Window, rect image.Rectangle, override bool, raw 
 
 func (m *wm) destroyed(id xproto.Window) error {
 	m.dropOutgoingTo(id)
+	if ti := m.dockedIcon(id); ti != nil {
+		m.undock(id, ti, iconDestroyed)
+	}
 	w, ok := m.windows[id]
 	if !ok {
 		return nil
@@ -553,6 +561,10 @@ func (m *wm) mapped(id xproto.Window, raw rawProps, override bool) error {
 	if override {
 		m.setProps(w, raw)
 	}
+	if ti := m.dockedIcon(id); ti != nil {
+		m.trayMapped(w, ti)
+		return nil
+	}
 	return m.show(w)
 }
 
@@ -562,6 +574,10 @@ func (m *wm) unmapped(id xproto.Window) error {
 		return nil
 	}
 	w.mapped = false
+	if ti := m.dockedIcon(id); ti != nil {
+		m.trayUnmapped(id, ti)
+		return nil
+	}
 	if w.managed {
 		m.changeAtoms(id, m.atoms[atomWMState], m.atoms[atomWMState], []xproto.Atom{0, 0})
 	}
@@ -639,6 +655,10 @@ func (m *wm) propertyChanged(id xproto.Window, a atom, value []byte) error {
 		w.raw[a] = value
 	}
 	m.setProps(w, w.raw)
+	if ti := m.dockedIcon(id); ti != nil {
+		m.trayChanged(w, ti)
+		return nil
+	}
 	if !w.shown {
 		return nil
 	}
@@ -769,7 +789,7 @@ func (m *wm) activeRequested(id xproto.Window) error {
 }
 
 func (m *wm) show(w *Window) error {
-	if w.shown || !w.mapped || w.surface == nil {
+	if w.shown || w.docked || !w.mapped || w.surface == nil {
 		return nil
 	}
 	w.shown = true
@@ -816,6 +836,7 @@ func (m *wm) close() error {
 		w.timer = nil
 	}
 	clear(m.windows)
+	m.closeTray()
 	for _, sel := range m.selections {
 		if sel.x == nil {
 			continue

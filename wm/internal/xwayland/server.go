@@ -53,6 +53,7 @@ type Options struct {
 	TransferTimeout time.Duration
 	IdleGrace       time.Duration
 	Spawner         *spawn.Spawner
+	Tray            Tray
 }
 
 type Server struct {
@@ -574,7 +575,7 @@ func (s *Server) exited(p *process, status error) error {
 }
 
 func (s *Server) manage(p *process, conn net.Conn, adopting bool) {
-	c, err := claim(conn)
+	c, err := claim(conn, s.opts.Tray != nil)
 	if err != nil {
 		_ = conn.Close()
 		s.loop.Hand("a failed X window manager claim", func() error {
@@ -600,9 +601,9 @@ func (s *Server) manage(p *process, conn net.Conn, adopting bool) {
 			return nil
 		}
 		m := &wm{
-			x: c.x, root: c.root, sel: c.sel, proxy: c.proxy, atoms: c.atoms, ids: c.ids, windows: map[xproto.Window]*Window{}, shell: s.shell,
+			x: c.x, root: c.root, rootVisual: c.visual, sel: c.sel, proxy: c.proxy, atoms: c.atoms, ids: c.ids, windows: map[xproto.Window]*Window{}, shell: s.shell,
 			listener: s.opts.Listener, loop: s.loop, client: s.clientOf(p), outgoing: map[outKey]*outgoing{},
-			report: s.report, transfer: s.opts.TransferTimeout,
+			report: s.report, post: c.post, tray: newTray(s.opts.Tray, c.tray), transfer: s.opts.TransferTimeout,
 		}
 		var err error
 		if m.stall, err = s.loop.AddTimer(m.stalled); err != nil {

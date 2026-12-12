@@ -856,13 +856,20 @@ overlap in X space. An X window is drawn and hit at the scale of the output
 nearest its corner, so its buffer lands pixel for pixel; floating X windows are
 limited by `WM_NORMAL_HINTS` converted to logical pixels.
 
-Bridges, both ways:
+Bridges:
 
 - `CLIPBOARD` and `PRIMARY` (`text/plain;charset=utf-8` is `UTF8_STRING`,
   `text/plain` is `TEXT`), INCR in 64 KiB chunks, 30 s transfer timeout.
 - Drag and drop through Xdnd. An X drag reaches Wayland windows through an
   input-only `XdndAware` proxy window mapped over the root while the surface
   under the pointer is not an X one.
+- The XEmbed system tray. lys-wm owns `_NET_SYSTEM_TRAY_S0` and embeds each
+  docked icon in a hidden container of the icon's own visual, never shown as
+  a window. `internal/traysni` presents each icon as a StatusNotifierItem on
+  its own session-bus connection, so the bar shows it and its activations and
+  scrolls come back as X buttons 1 to 7. Its pixels come from DAMAGE and
+  GetImage. Another tray manager taking the selection gets the icons until it
+  leaves.
 
 ## IPC
 

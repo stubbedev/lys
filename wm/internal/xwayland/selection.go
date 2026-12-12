@@ -184,6 +184,9 @@ func (m *wm) selectionOf(atom xproto.Atom) *selection {
 }
 
 func (m *wm) selectionOwned(atom xproto.Atom, owner xproto.Window, at xproto.Timestamp) error {
+	if m.tray != nil && atom == m.atoms[atomNetSystemTrayS0] {
+		return m.trayOwned(owner)
+	}
 	if atom == m.dndSel.atom {
 		return m.xDragOwned(owner)
 	}
