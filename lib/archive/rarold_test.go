@@ -2,6 +2,7 @@ package archive
 
 import (
 	"bytes"
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"encoding/binary"
@@ -15,10 +16,11 @@ import (
 	"testing"
 )
 
-// RAR 1.5's and 2.0's archives, which no current packer writes and
-// none of the fixtures came from: the tests build them here, from the
-// formats' own description, so every case is a stream written by this
-// file rather than a binary carried beside it.
+// RAR 1.5's and 2.0's archives, which no current packer writes: the
+// tests build streams here, from the formats' own description, to reach
+// every code, and read the archives real RAR 1.5 and 2.x wrote that
+// testdata/README.md names, so a misreading the packer here shares
+// with the reader still fails.
 
 // bitWriter writes bits most significant first, as RAR's coders read
 // them.
@@ -596,7 +598,7 @@ func (s *rar20AudioState) audio(delta, channelDelta int) (byte, int) {
 		case at == 0:
 		case up && *k < 16:
 			*k = *k + 1
-		case !up && *k > -16:
+		case !up && *k >= -16:
 			*k = *k - 1
 		}
 	}
@@ -1622,5 +1624,126 @@ func TestRar1sFilesBehindRar3sPasswordedHeadersNameTheirVersion(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestRar2sAudioWeightsFallToSeventeenBelow codes a channel whose
+// prediction errs least, again and again, with the weight of the last
+// difference lowered: RAR 2.0 lowers a weight while it is at least -16,
+// so it reaches -17, and the samples after it are what that weight
+// predicts.
+func TestRar2sAudioWeightsFallToSeventeenBelow(t *testing.T) {
+	var samples []rar20AudioSample
+	for i := range 1280 {
+		samples = append(samples, rar20AudioSample{delta: []int{30, 122}[i%2]})
+	}
+	var state rar20AudioState
+	delta := 0
+	for _, s := range samples {
+		_, delta = state.audio(s.delta, delta)
+	}
+	if state.k[0] != -17 {
+		t.Fatalf("the samples leave the first weight at %d, want -17", state.k[0])
+	}
+	plain := rar20AudioPlain(t, 1, samples)
+	got, err := rarExtracted(t, rarOf(t, rarSolidFile("audio.raw", rar4Version20, 0x33, 0, rar20AudioPacked(t, 1, samples), plain)), "audio.raw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(plain) {
+		t.Errorf("extracted %d bytes that do not match, want %d", len(got), len(plain))
+	}
+}
+
+// The files SharpCompress packed into its RAR 1.5 and 2.0 fixtures, as
+// its tests hold them: an executable, a JPEG and a text of CRLF lines.
+const (
+	sharpExeSum  = "8557928804f57ecc340b3bb38b095a3607474ec8deb0076f316fcfe02b562106"
+	sharpJpegSum = "b251c7501fb0f55dd4a92feabe0a6f5733bc40a02679498155fae9b30138fc53"
+	sharpTextSum = "4d581d93d369f6e1c9b295ff38d82dabd577f927dfaf0c35818c015c85e322d9"
+)
+
+// sharpTree is the tree of SharpCompress's RAR 2.0 fixtures.
+var sharpTree = map[string]string{
+	"exe": "dir -rwxr-xr-x", "exe/test.exe": "-rw-r--r-- " + sharpExeSum,
+	"jpg": "dir -rwxr-xr-x", "jpg/test.jpg": "-rw-r--r-- " + sharpJpegSum,
+	"тест.txt": "-rw-r--r-- " + sharpTextSum,
+}
+
+func TestExtractReadsArchivesRar15And2xWrote(t *testing.T) {
+	cases := map[string]map[string]string{
+		"rar15-sharpcompress.rar": {
+			"EXE": "dir -rwxr-xr-x", "EXE/TEST.EXE": "-rw-r--r-- " + sharpExeSum,
+			"JPG": "dir -rwxr-xr-x", "JPG/TEST.JPG": "-rw-r--r-- " + sharpJpegSum,
+			"TECT.TXT": "-rw-r--r-- " + sharpTextSum,
+		},
+		"rar15-comment-rarfile.rar":   {"FILE1.TXT": "-rw-r--r-- foooo\r\n", "FILE2.TXT": "-rw-r--r-- baaaar\r\n"},
+		"rar20-sharpcompress.rar":     sharpTree,
+		"rar20-vol-sharpcompress.rar": sharpTree,
+		"rar20-vol-sharpcompress.r03": sharpTree,
+		"rar20-unix-rarfile.rar":      {"file.txt": "-rw-rw-r-- foo\n"},
+	}
+	for name, want := range cases {
+		t.Run(name, func(t *testing.T) {
+			sameTree(t, summed(t, extractAll(t, filepath.Join("testdata", name))), want)
+		})
+	}
+}
+
+func TestExtractDecryptsWhatRar2xEncrypted(t *testing.T) {
+	path := filepath.Join("testdata", "rar20-enc-rarfile.rar")
+	dir, err := extractWith(t, path, "password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sameTree(t, treeOf(t, dir), map[string]string{"FILE1.TXT": "-rw-r--r-- file1\r\n", "FILE2.TXT": "-rw-r--r-- file2\r\n"})
+	for password, want := range map[string]error{"": ErrEncrypted, "wrong": ErrPassword} {
+		if _, err := extractWith(t, path, password); !errors.Is(err, want) {
+			t.Errorf("password %q: %v, want %v", password, err, want)
+		}
+	}
+}
+
+// TestArchivesRar15And2xWroteFailAsTheyShould damages the fixtures where
+// their CRCs cover them: a file's packed data, a file header's name
+// before its comment, a main header's fields before its comment and a
+// Unix owner subblock's data; and takes the last volume away.
+func TestArchivesRar15And2xWroteFailAsTheyShould(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		at   int
+	}{
+		{"rar15-sharpcompress.rar", 99 + 9000},
+		{"rar20-sharpcompress.rar", 134 + 9000},
+		{"rar15-comment-rarfile.rar", 85},
+		{"rar20-enc-rarfile.rar", 15},
+		{"rar20-unix-rarfile.rar", 97},
+	} {
+		data, err := os.ReadFile(filepath.Join("testdata", c.name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := extractWith(t, put(t, c.name, flip(data, c.at)), "password"); !errors.Is(err, ErrCorrupt) {
+			t.Errorf("%s damaged at %d: %v, want ErrCorrupt", c.name, c.at, err)
+		}
+	}
+	dir := t.TempDir()
+	for _, n := range []string{"rar", "r00", "r01", "r02", "r03", "r04"} {
+		data, err := os.ReadFile(filepath.Join("testdata", "rar20-vol-sharpcompress."+n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "rar20-vol-sharpcompress."+n), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := Open(filepath.Join(dir, "rar20-vol-sharpcompress.rar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = a.Close() }()
+	err = Extract(context.Background(), a, t.TempDir(), Options{Limits: DefaultLimits, Free: 1 << 40})
+	if !errors.Is(err, ErrMissingVolume) || !strings.Contains(err.Error(), "rar20-vol-sharpcompress.r05") {
+		t.Errorf("a missing volume: %v, want ErrMissingVolume naming rar20-vol-sharpcompress.r05", err)
 	}
 }

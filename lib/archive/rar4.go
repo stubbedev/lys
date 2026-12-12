@@ -23,16 +23,20 @@ const (
 	rar4HeadMarker  = 0x72
 	rar4HeadMain    = 0x73
 	rar4HeadFile    = 0x74
+	rar4HeadOldSub  = 0x77
 	rar4HeadService = 0x7a
 	rar4HeadEnd     = 0x7b
 
 	rar4LongBlock = 0x8000
 
-	rar4MainEncrypted = 0x0080
-	rar4MainSolid     = 0x0008
+	rar4MainComment    = 0x0002
+	rar4MainEncrypted  = 0x0080
+	rar4MainSolid      = 0x0008
+	rar4MainEncryptVer = 0x0200
 
 	rar4SplitAfter = 0x02
 	rar4Encrypted  = 0x04
+	rar4Comment    = 0x08
 	rar4Solid      = 0x10
 	rar4DirMask    = 0xe0
 	rar4Large      = 0x100
@@ -52,6 +56,13 @@ const (
 	rar4HostUnix = 3
 
 	rar4BaseHeader = 7
+	rar4MainHeader = 13
+	rar4FileHeader = 32
+	rar4LargeSizes = 8
+	rar4SubHeader  = 13
+
+	rar4OldSubUnixOwner = 0x101
+	rar4OldSubMac       = 0x102
 )
 
 // rar4Coded is whether lys decodes the files of the unpack version:
@@ -66,14 +77,16 @@ func rar4Coded(version int) bool {
 }
 
 // rar4Volume reads the blocks of the RAR 4 volume vol, adding its files
-// as rarVolume does; true when another volume follows.
+// as rarVolume does; true when another volume follows: as the end block
+// says, or, in a volume of RAR 1.5 or 2.x, which end with none, when a
+// file continues past it.
 func rar4Volume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile, keys *rarKeys) (bool, error) {
 	off := int64(len(rar4Signature))
-	encrypted, solid := false, false
+	encrypted, solid, volume := false, false, false
 	for {
 		head, headLen, err := readRar4Header(at, off, encrypted, keys)
 		if errors.Is(err, io.EOF) {
-			return false, nil
+			return volume && *open != nil, nil
 		}
 		if err != nil {
 			return false, err
@@ -91,6 +104,7 @@ func rar4Volume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile, keys
 		case rar4HeadMain:
 			encrypted = flags&rar4MainEncrypted != 0
 			solid = flags&rar4MainSolid != 0
+			volume = flags&rarMainVolume != 0
 		case rar4HeadEnd:
 			return flags&rar4EndMore != 0, nil
 		case rar4HeadFile:
@@ -164,14 +178,57 @@ func readRar4Header(at io.ReaderAt, off int64, encrypted bool, keys *rarKeys) ([
 	if int64(len(head)) < size {
 		return nil, 0, passwordIf(crypt != nil, corrupt(fmt.Errorf("a RAR header: %w", unexpectedEOF(err))))
 	}
-	if uint16(crc32.ChecksumIEEE(head[2:])) != binary.LittleEndian.Uint16(head) { //nolint:gosec // the CRC's low half
-		return nil, 0, passwordIf(crypt != nil, fmt.Errorf("%w: a RAR header's checksum does not match", ErrCorrupt))
-	}
 	length := size
 	if crypt != nil {
 		length = (size + aes.BlockSize - 1) / aes.BlockSize * aes.BlockSize
 	}
+	checked, data, err := rar4Checked(head)
+	if err != nil {
+		return nil, 0, passwordIf(crypt != nil, err)
+	}
+	sum := crc32.NewIEEE()
+	_, _ = sum.Write(head[2:checked])
+	if n, err := io.Copy(sum, io.NewSectionReader(at, off+length, data)); n < data {
+		return nil, 0, corrupt(fmt.Errorf("the data of a RAR subblock: %w", unexpectedEOF(err)))
+	}
+	if uint16(sum.Sum32()) != binary.LittleEndian.Uint16(head) { //nolint:gosec // the CRC's low half
+		return nil, 0, passwordIf(crypt != nil, fmt.Errorf("%w: a RAR header's checksum does not match", ErrCorrupt))
+	}
 	return head, off - start + length, nil
+}
+
+// rar4Checked is how many bytes of the header head its CRC covers, and
+// how many of the data after it: all of the header but the comment RAR
+// 1.5 and 2.x embed after a main or file header's fields, and also the
+// data of RAR 2.x's Unix owner and Mac subblocks, which have no CRC of
+// their own.
+func rar4Checked(head []byte) (int, int64, error) {
+	typ, flags := head[2], binary.LittleEndian.Uint16(head[3:])
+	checked, data := len(head), int64(0)
+	switch {
+	case typ == rar4HeadMain && flags&rar4MainComment != 0:
+		checked = rar4MainHeader
+		if flags&rar4MainEncryptVer != 0 {
+			checked++
+		}
+	case typ == rar4HeadFile && flags&rar4Comment != 0 && len(head) >= rar4FileHeader:
+		checked = rar4FileHeader + int(binary.LittleEndian.Uint16(head[26:]))
+		if flags&rar4Large != 0 {
+			checked += rar4LargeSizes
+		}
+		if flags&rar4Salt != 0 {
+			checked += rar4SaltSize
+		}
+	case typ == rar4HeadOldSub && flags&rar4LongBlock != 0 && len(head) >= rar4SubHeader:
+		switch binary.LittleEndian.Uint16(head[11:]) {
+		case rar4OldSubUnixOwner, rar4OldSubMac:
+			data = int64(binary.LittleEndian.Uint32(head[7:]))
+		}
+	}
+	if checked > len(head) {
+		return 0, 0, fmt.Errorf("%w: a RAR header of %d bytes, its fields %d", ErrCorrupt, len(head), checked)
+	}
+	return checked, data, nil
 }
 
 // passwordIf is err, as ErrPassword when what failed was decrypted.

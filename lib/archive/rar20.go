@@ -106,6 +106,7 @@ func (d *rarOldDecoder) symbol20() error {
 	case n == 269:
 		return d.readTables20()
 	case n == 256:
+		d.remember(d.lastDist, d.lastLen)
 		return d.copy(d.lastLen, d.lastDist)
 	case n < 261:
 		dist := d.oldDist[(d.oldDistPtr-(int(n)-256))&3]
@@ -281,7 +282,7 @@ func (d *rarOldDecoder) decodeAudio(delta int) byte {
 	switch {
 	case up && *k < 16:
 		*k++
-	case !up && *k > -16:
+	case !up && *k >= -16:
 		*k--
 	}
 	return byte(ch) //nolint:gosec // the byte the sample keeps
