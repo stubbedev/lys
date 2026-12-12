@@ -1009,11 +1009,13 @@
     "x86_64": [
       ["ui:race"],
       ["settings/1:race"],
-      ["shell/2:race", "wm/2:race"],
+      ["wm/2:race"],
+      ["desktop:race"],
       ["lib:race"],
       ["lib:gates", "files"],
       ["wm/1:race", "wm/4:race"],
       ["shell/1:race", "shell/3:race"],
+      ["shell/2:race"],
       ["ui/2:gates", "ui/3:gates"],
       ["secrets", "settings:gates"],
       ["settings/3:race", "ui/1:gates", "login:gates"],
@@ -1022,7 +1024,7 @@
       ["viewer", "login:race", "power"],
       ["shell:gates"],
       ["wm/3:race", "wm/5:race"],
-      ["desktop"]
+      ["desktop:gates"]
     ],
     "aarch64": [
       ["shell"],

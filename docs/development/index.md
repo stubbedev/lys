@@ -24,7 +24,7 @@ Inside a shell, `just <component>::<recipe>` runs the same recipe:
 
 | Recipe | Effect |
 | --- | --- |
-| `just gates [target]...` | Every Go gate and race suite of the targets (default every component) in parallel, each recipe in its own process in its component's dev shell, as many at once as cores and memory allow, over one Go build cache; prints each result, the failures' logs and the wall clock. A target is a component or one part of a component with `shards` (`wm/2`), with `:gates` for its Go gates alone or `:race` for its race suite alone, as CI's Go jobs name them: `just gates wm/3:race lib`. A component with `shards` named whole (`settings`, `wm:race`) runs as every part `ci/components.json` splits it into, planned by `ci/affected -gates` from the same definitions CI's jobs use, so no race suite runs as one package past Go's ten-minute package timeout. A component with `shards` has a last part for its static gates, the ones `static-gates` names (`ui/3` for ui's one shard). A part that splits a package by test name runs that package in a process of its own beside the part's other packages. The test packages two or more parts of one recipe share compile once before any part starts, so parallel parts only link and run them instead of each compiling them at the same time. A target whose justfile `just --fmt --check` refuses fails before anything runs. |
+| `just gates [target]...` | Every Go gate and race suite of the targets (default every component) in parallel, each recipe in its own process in its component's dev shell, as many at once as cores and memory allow, over one Go build cache; prints each result, the failures' logs and the wall clock. A target is a component or one part of a component with `shards` (`wm/2`), with `:gates` for its Go gates alone or `:race` for its race suite alone, as CI's Go jobs name them: `just gates wm/3:race lib`. A component with `shards` named whole (`settings`, `wm:race`) runs as every part `ci/components.json` splits it into, planned by `ci/affected -gates` from the same definitions CI's jobs use, so no race suite runs as one package past Go's ten-minute package timeout. A component with `shards` has a last part for its static gates, the ones `static-gates` names (`ui/3` for ui's one shard). A part that splits a package by test name runs that package in a process of its own beside the part's other packages. The test packages two or more parts of one recipe share compile once before any part starts, so parallel parts only link and run them instead of each compiling them at the same time. A target whose justfile `just --fmt --check` refuses fails before anything runs, and so does a tree whose Go imports `nix/go-packages.json` no longer matches (`just go-packages` rewrites it). |
 | `just checks <name>...` | Build Nix checks for this machine, named `<component>-<check>`: `just checks login-vms-greeter wm-module`. |
 | `just vm-checks <name>...` | Run NixOS VM checks one after another on closures built first: the drivers, then each test alone. |
 | `just build-stage <component>... [vm]...` | A CI build job for this machine: every package and non-VM check of the components, and the named VM checks' closures, in one `nix build` that keeps going past a failure. Their dev shells are `just build-shells`' work. |
@@ -215,9 +215,17 @@ once, so a job whose recipes are each a few minutes long ends with its longest
 one: lib's race suite (510 s) and its gates (test 377 s, lint 204 s) in one
 job took 9.7 minutes, the last job of run 44897398937, so they run apart, the
 race suite beside power and login's race suite. wm's race parts (76 to 114 s
-each on four local cores, `wm/5` 37 s) share jobs in pairs or with shell's,
-except `wm/3`, which has a job of its own. shell's three race parts take about
-two minutes each, and the parts of settings' race suite (`settings/1` to
+each on four local cores, `wm/5` 37 s) share jobs in pairs, except `wm/2`,
+which has a job of its own. shell's three race parts take about two minutes
+each, and `shell/2` has a job of its own too: together, `shell/2:race
+wm/2:race` took 34 to 133 s to get ready and 186 to 277 s for wm/2's harness
+tests warm, but cold, in the second attempt of run 48945984978, the `go build`
+of both components took 189 s and four race processes on four cores left the
+harness tests unfinished at the 8 minutes; apart, each job compiles one
+component and runs two race processes. desktop's race suite (202 to 300 s
+warm) and its gates run apart for the same reason: in that attempt, cold,
+`vet`, `lint` and `no-fused` took 58, 152 and 196 s beside the race suite,
+which had not finished 389 s after the 91 s `go build`. The parts of settings' race suite (`settings/1` to
 `settings/4` about 225 s each, `settings/5` about 90 s) have a job each, or
 share it with work that is light beside them.
 
@@ -299,7 +307,12 @@ another lane's build:
    `nix print-dev-env` each, and names each failure with its log: one after
    another, they took 60 s of the job's 76 s build step in run 45974767264
    though every one was in the binary cache already, and every Go and
-   further job waits for this job.
+   further job waits for this job. They and the package jobs start only
+   once it passed, or when the plan has no dev shell to build: in the first
+   attempt of run 48945984978 the caches job failed, so this job was
+   skipped, and the Go and package jobs, which had only required that it
+   did not fail, started with `max-jobs = 0` and failed evaluating the dev
+   shells no job had built.
 
 A build job builds only the jobs nix-eval-jobs does not find in a binary cache (`--check-cache-status`), so outputs an earlier run already pushed, VM disk images included, are neither built nor downloaded again. Every build job of a run of the repository's own commits pushes each store
 path to the binary cache (`xilos.dev`, through `XILO_TOKEN`) as the build
@@ -414,10 +427,17 @@ first runners. The jobs on the builds:
      always has the rest of the ten, where the job's own timeout had
      cancelled it mid-save and left every cold run after the DWARF change
      (run 47410000725) to start cold again, so the next run starts from this run's compiled packages,
-     lint results and test results, not from the first run of the day's. It
-     saves only the build and lint cache entries it used
-     (`.github/actions/go-cache-save`), so a cache holds one job's working set
-     rather than every entry of the last five days: the repository's caches
+     lint results and test results, not from the first run of the day's. When
+     its command passed, it saves only the build and lint cache entries it
+     used (`.github/actions/go-cache-save`), so a cache holds one job's
+     working set rather than every entry of the last five days. A command
+     that failed or timed out may not have reached the packages it would
+     have used, so the job saves every entry, and one that used no entry
+     saves and deletes nothing: in the first attempt of run 48945984978 every
+     Go job failed evaluating its dev shell before compiling anything, and
+     each dropped every restored entry as unused, saved the empty cache and
+     deleted its warm one, so the second attempt compiled cold and Go desktop
+     and Go shell/2:race wm/2:race ran past their 8 minutes. The trim matters: the repository's caches
      had grown past the 10 GB GitHub keeps, one job's to 1.9 GB that took 90 s
      to restore, and the eviction left Go lib to start cold in run
      44897398937, without one cached test result. The command runs in a
