@@ -16933,6 +16933,7 @@
     ],
     "testExternal": [
       "encoding/binary",
+      "maps",
       "math",
       "net",
       "regexp",
