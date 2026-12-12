@@ -225,6 +225,13 @@ func shapedCost(s *ShapedText) int {
 func dropRuneLines() {
 	runeLineMu.Lock()
 	defer runeLineMu.Unlock()
+	for s := range runeLines {
+		for _, e := range runeLines[s] {
+			if e.stamp != 0 {
+				unpin(e.font.id, e.val)
+			}
+		}
+	}
 	runeLines = [runeLineSets][runeLineWays]runeLineEntry{}
 	runeShapes.DropAll()
 }

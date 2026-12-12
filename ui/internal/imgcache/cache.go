@@ -200,9 +200,7 @@ func (c *Cache) removeWhere(doomed func(entryKey) bool) {
 		}
 	})
 	for _, k := range keys {
-		if e, ok := c.entries.Remove(k); ok {
-			c.release(e)
-		}
+		c.entries.Remove(k)
 	}
 }
 

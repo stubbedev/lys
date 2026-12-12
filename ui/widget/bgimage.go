@@ -122,8 +122,7 @@ func applyCSSImageReload(r cssImageReload) bool {
 		style.Warn(fmt.Sprintf("url(%s): %v", path, r.err))
 	}
 	if r.img.file.path == "" {
-		_, removed := cssImages.imgs.Remove(path)
-		return removed
+		return cssImages.imgs.Remove(path)
 	}
 	if _, cached := cssImages.imgs.Get(path); !cached {
 		return false

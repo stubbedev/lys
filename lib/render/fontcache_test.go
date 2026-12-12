@@ -151,6 +151,37 @@ func TestAnEvictedLineIsLetGo(t *testing.T) {
 	dropShapes()
 }
 
+// A line dropped from the caches, all at once or one font's entries at
+// a time, is no longer pinned by its font: a font held forever, as the
+// system font is, holds none of the lines the caches let go.
+func TestADroppedLineIsLetGo(t *testing.T) {
+	dropShapes()
+	tf := testTypeface(t)
+	lines := []weak.Pointer[ShapedText]{
+		weak.Make(tf.Shape("a line the caches drop", 14)),
+		weak.Make(tf.ShapeRune('Q', 14)),
+		weak.Make(tf.ShapeRunes([]rune("a rune line the caches drop"), 14)),
+	}
+	dropShapes()
+	runtime.GC()
+	for i, l := range lines {
+		if l.Value() != nil {
+			t.Errorf("line %d stays pinned by its font after the caches dropped it", i)
+		}
+	}
+	tf.Shape("a line one font's entries drop", 14)
+	tf.ShapeRune('R', 14)
+	dropFonts(shapes.Cache, fontSet{tf.cache.id: {}})
+	dropFonts(runeShapes.Cache, fontSet{tf.cache.id: {}})
+	tf.cache.mu.Lock()
+	pinned := len(tf.cache.pinned)
+	tf.cache.mu.Unlock()
+	if pinned != 0 {
+		t.Errorf("the font pins %d lines after its entries were dropped, want none", pinned)
+	}
+	runtime.KeepAlive(tf)
+}
+
 // A collected font's entries leave every cache, and no other font's do.
 func TestForgettingAFontDropsOnlyItsEntries(t *testing.T) {
 	dropShapes()

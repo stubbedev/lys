@@ -45,9 +45,10 @@ func New[K comparable, V any](budget int) *Cache[K, V] {
 	return &Cache[K, V]{budget: budget}
 }
 
-// NewEvicting is New that hands evicted each entry the budget pushes
-// out, under the cache's lock, for a caller keeping an index of what
-// the cache holds; DropAll hands it none.
+// NewEvicting is New that hands evicted every entry that leaves the
+// cache, whether the budget pushes it out, Remove takes it or DropAll
+// empties the cache, under the cache's lock: for a caller keeping an
+// index of what the cache holds, or releasing what its entries own.
 func NewEvicting[K comparable, V any](budget int, evicted func(K, V)) *Cache[K, V] {
 	return &Cache[K, V]{budget: budget, evicted: evicted}
 }
@@ -126,16 +127,19 @@ func (c *Cache[K, V]) putLocked(key K, val V, cost int) {
 		c.live += cost
 	}
 	for c.live > c.budget && c.oldest != c.newest {
-		old := c.oldest
-		e := old.Value()
-		c.unlink(old)
-		delete(c.entries, e.key)
-		c.live -= e.cost
-		if c.evicted != nil {
-			c.evicted(e.key, e.val)
-		}
-		c.pool.Put(old)
+		c.dropLocked(c.oldest)
 	}
+}
+
+func (c *Cache[K, V]) dropLocked(it heapslab.Item[entry[K, V]]) {
+	e := it.Value()
+	c.unlink(it)
+	delete(c.entries, e.key)
+	c.live -= e.cost
+	if c.evicted != nil {
+		c.evicted(e.key, e.val)
+	}
+	c.pool.Put(it)
 }
 
 func (c *Cache[K, V]) unlink(it heapslab.Item[entry[K, V]]) {
@@ -164,23 +168,17 @@ func (c *Cache[K, V]) pushNewest(it heapslab.Item[entry[K, V]]) {
 	c.newest = it
 }
 
-// Remove drops key's entry and returns its value, false when there was
-// none; the evicted hook is not called, as nothing was pushed out.
-func (c *Cache[K, V]) Remove(key K) (V, bool) {
+// Remove drops key's entry, handing it to the evicted hook, and
+// reports whether there was one.
+func (c *Cache[K, V]) Remove(key K) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	it, ok := c.entries[key]
 	if !ok {
-		var zero V
-		return zero, false
+		return false
 	}
-	e := it.Value()
-	val := e.val
-	c.unlink(it)
-	delete(c.entries, key)
-	c.live -= e.cost
-	c.pool.Put(it)
-	return val, true
+	c.dropLocked(it)
+	return true
 }
 
 // Each calls fn with every entry, newest first, under the cache's
@@ -209,12 +207,18 @@ func (c *Cache[K, V]) Len() int {
 	return len(c.entries)
 }
 
-// DropAll empties the cache, handing evicted nothing: a caller that
-// owns what it holds takes it (Each) first. Tests use it to pin
-// miss-path costs and to keep caches fixture-local.
+// DropAll empties the cache, handing every entry to the evicted hook,
+// oldest first. Tests use it to pin miss-path costs and to keep caches
+// fixture-local.
 func (c *Cache[K, V]) DropAll() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.evicted != nil {
+		for it := c.oldest; !it.IsNil(); it = it.Value().newer {
+			e := it.Value()
+			c.evicted(e.key, e.val)
+		}
+	}
 	if c.pool != nil {
 		c.pool.Free()
 	}

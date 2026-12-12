@@ -79,31 +79,57 @@ func TestEvictingHearsEachEntryTheBudgetPushesOut(t *testing.T) {
 	for k := range 4 {
 		c.Put(k, k*10, 1)
 	}
-	if len(heard) != 2 || heard[0] != 0 || heard[1] != 1 {
+	if !slices.Equal(heard, []int{0, 1}) {
 		t.Fatalf("heard %v evicted, want the two coldest, 0 then 1", heard)
 	}
+}
+
+func TestEvictingHearsEveryEntryDropAllEmpties(t *testing.T) {
+	var heard []int
+	c := NewEvicting(100, func(k, v int) {
+		if v != k*10 {
+			t.Errorf("dropped %d with %d, want its own value", k, v)
+		}
+		heard = append(heard, k)
+	})
 	c.DropAll()
-	if len(heard) != 2 {
-		t.Errorf("DropAll handed %v to the eviction hook, want nothing", heard[2:])
+	if len(heard) != 0 {
+		t.Fatalf("dropping an empty cache heard %v", heard)
+	}
+	for k := range 3 {
+		c.Put(k, k*10, 1)
+	}
+	c.Get(0)
+	c.DropAll()
+	if want := []int{1, 2, 0}; !slices.Equal(heard, want) {
+		t.Errorf("DropAll heard %v, want every entry oldest first, %v", heard, want)
+	}
+	if c.Len() != 0 || c.Cost() != 0 {
+		t.Errorf("DropAll left %d entries costing %d", c.Len(), c.Cost())
+	}
+	c.Put(3, 30, 1)
+	c.DropAll()
+	if want := []int{1, 2, 0, 3}; !slices.Equal(heard, want) {
+		t.Errorf("a dropped cache refilled and dropped again heard %v, want %v", heard, want)
 	}
 }
 
 func TestRemoveDropsOneEntryAndItsCost(t *testing.T) {
 	var evicted []int
 	c := NewEvicting[int, int](100, func(k, _ int) { evicted = append(evicted, k) })
-	if _, ok := c.Remove(1); ok {
+	if c.Remove(1) {
 		t.Error("an empty cache removed an entry")
 	}
 	c.Put(1, 1, 40)
 	c.Put(2, 2, 40)
 	c.Put(3, 3, 20)
-	if v, ok := c.Remove(2); !ok || v != 2 {
-		t.Fatalf("removing a cached entry gave %d, %v", v, ok)
+	if !c.Remove(2) {
+		t.Fatal("a cached entry was not removed")
 	}
 	if c.Cost() != 60 {
 		t.Errorf("cost %d after the removal, want 60", c.Cost())
 	}
-	if _, ok := c.Remove(2); ok {
+	if c.Remove(2) {
 		t.Error("an entry was removed twice")
 	}
 	if _, ok := c.Get(2); ok {
@@ -115,8 +141,8 @@ func TestRemoveDropsOneEntryAndItsCost(t *testing.T) {
 			t.Errorf("entry %d was evicted though the removal freed its room", k)
 		}
 	}
-	if len(evicted) != 0 {
-		t.Errorf("evicted %v, want none: a removal is no eviction", evicted)
+	if !slices.Equal(evicted, []int{2}) {
+		t.Errorf("the hook heard %v, want the removed entry 2 alone", evicted)
 	}
 	var newestFirst []int
 	c.Each(func(k, _ int) { newestFirst = append(newestFirst, k) })

@@ -231,7 +231,6 @@ func (c *Cache) OnReset(fn func()) (unsubscribe func()) {
 // returns the reset listeners for the caller to run once unlocked.
 func (c *Cache) resetLocked() []func() {
 	c.entries.DropAll()
-	clear(c.scales)
 	clear(c.fallbacks)
 	c.index = nil
 	c.namespaceIndex = nil

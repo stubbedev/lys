@@ -67,15 +67,9 @@ func (ts *thumbSet) takeEvicted() []thumbnail.Raster {
 // holds, keeping none.
 func (ts *thumbSet) release() []thumbnail.Raster {
 	ts.cancel()
-	rasters := ts.takeEvicted()
-	ts.found.Each(func(_ thumbKey, r *thumbnail.Raster) {
-		if r != nil {
-			rasters = append(rasters, *r)
-		}
-	})
 	ts.found.DropAll()
 	ts.waiting, ts.queue = map[thumbKey]*thumbJob{}, nil
-	return rasters
+	return ts.takeEvicted()
 }
 
 // forgetThumbs frees thumbnails nothing draws any more: the renderer
