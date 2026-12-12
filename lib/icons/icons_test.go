@@ -915,6 +915,26 @@ func TestPeekNearestOffersOnlyTheScalesStillCached(t *testing.T) {
 	}
 }
 
+func TestReinsertingACachedRasterKeepsOneScaleIndexed(t *testing.T) {
+	oldCap := maxEntries
+	maxEntries = 2
+	defer func() { maxEntries = oldCap }()
+	c := New("")
+	fillRasters(c, []string{"go"}, 120)
+	first := c.mustEntry(t, "go", 120)
+	fillRasters(c, []string{"go"}, 120)
+	if got := c.scales[nameSize{"go", 16}]; !slices.Equal(got, []uint32{120}) {
+		t.Fatalf("the scale index holds %v for go at 16 after a re-insert, want 120 once", got)
+	}
+	if again := c.mustEntry(t, "go", 120); again != first {
+		t.Error("a re-insert replaced the cached raster, want the first one kept")
+	}
+	fillRasters(c, []string{"other", "third"}, 120)
+	if got, ok := c.scales[nameSize{"go", 16}]; ok {
+		t.Errorf("with go evicted the scale index still holds %v for it", got)
+	}
+}
+
 func (c *Cache) mustEntry(t *testing.T, name string, frac uint32) *cacheEntry {
 	t.Helper()
 	r, ok := c.Peek(name, 16, frac)

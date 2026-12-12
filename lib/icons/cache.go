@@ -373,20 +373,24 @@ func (c *Cache) ensure(key cacheKey) *cacheEntry {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.gen.Load() == gen {
+		return c.insertLocked(key, e)
+	}
 	if prior, ok := c.entries.Get(key); ok {
 		return prior
-	}
-	if c.gen.Load() == gen {
-		c.insertLocked(key, e)
 	}
 	return e
 }
 
-// insertLocked remembers an entry, the least recently used going past
-// the bound.
-func (c *Cache) insertLocked(key cacheKey, e *cacheEntry) {
-	c.scales[key.nameSize] = append(c.scales[key.nameSize], key.frac)
-	c.entries.Put(key, e, 1)
+// insertLocked remembers e for key unless key is cached already, the
+// least recently used going past the bound, and returns the entry the
+// cache holds for key: the first of two racing decodes is kept.
+func (c *Cache) insertLocked(key cacheKey, e *cacheEntry) *cacheEntry {
+	kept, added := c.entries.Add(key, e, 1)
+	if added {
+		c.scales[key.nameSize] = append(c.scales[key.nameSize], key.frac)
+	}
+	return kept
 }
 
 func (c *Cache) forgetScaleLocked(key cacheKey) {
