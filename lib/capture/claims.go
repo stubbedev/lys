@@ -147,7 +147,7 @@ func (r *claimRegistry) join(key claimKey) *Stream {
 		return nil
 	}
 	c.refs++
-	return &Stream{streamCapture: c.capture}
+	return newStream(c.capture)
 }
 
 // adopt makes sc the shared capture of key, which its Streams then share. A
@@ -159,10 +159,10 @@ func (r *claimRegistry) adopt(key claimKey, sc *streamCapture) *Stream {
 	c := r.record(key)
 	if c.capture != nil && !c.capture.ended() {
 		c.refs++
-		return &Stream{streamCapture: c.capture}
+		return newStream(c.capture)
 	}
 	c.capture, c.refs = sc, 1
-	return &Stream{streamCapture: sc}
+	return newStream(sc)
 }
 
 // release drops one Stream of sc, reporting whether it was the last: the

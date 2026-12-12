@@ -132,3 +132,34 @@ func TestHeadlessCursorCopiesEachNewImage(t *testing.T) {
 		}
 	}
 }
+
+// sway follows the pointer over an output, but has no pointer to offer over a
+// window: wlroots' window capture source neither paints the pointer into its
+// frames nor gives a cursor session one, so the cursor session over a window
+// stops at once. A window share on sway shows no pointer whatever path fills
+// its buffers: there is none to paint, nor to draw on the GPU.
+func TestHeadlessSwayOffersNoPointerOverAWindow(t *testing.T) {
+	wltest.Require(t)
+	pointer, err := vinput.Dial("", vinput.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pointer.Close)
+	const appID = "dev.stubbe.lys.ui.cursortest"
+	p := wltest.NewPainter(t)
+	p.Window(appID, "pointer window", 200, 120, fillGreen)
+	p.Run()
+	c := captureClient(t)
+	target := findToplevel(t, c, appID)
+	if k, err := capture.OpenToplevelCursor(target.Identifier); !errors.Is(err, capture.ErrSessionStopped) {
+		if err == nil {
+			_ = k.Close()
+		}
+		t.Fatalf("a cursor session over a window on sway opened with %v, want ErrSessionStopped", err)
+	}
+	k, err := capture.OpenOutputCursor(c.Outputs()[0].Name)
+	if err != nil {
+		t.Fatalf("the cursor session over the output: %v", err)
+	}
+	_ = k.Close()
+}

@@ -1,6 +1,9 @@
 package capture
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // The pointer is each consumer's: the streams of one source read one capture's
 // frames, and a stream that shows the pointer blends its own into its copy of
@@ -127,4 +130,82 @@ func TestASharedFillPaintsItsStreamsPointer(t *testing.T) {
 	}
 	wantPixel(t, a, stride, FormatARGB8888, 4, 4, 0x80, 0, 0)
 	wantPixel(t, b, stride, FormatARGB8888, 4, 4, 0, 0, 0)
+}
+
+// A stream that shows the pointer follows it only once a consumer reads its
+// frames, and one it cannot follow ends the stream with the reason: no frame
+// read, Done closed, Err saying why. A stream that shows none reads its
+// frames without following anything.
+func TestAStreamFollowsItsPointerWhenItsFramesAreRead(t *testing.T) {
+	const width, height = 4, 4
+	frames := newTestFrames(width, height, FormatARGB8888)
+	frames.paint(0, 0, 0)
+	frames.publish()
+	frames.sc.start.Do(func() {})
+	frames.sc.source = streamSource{socket: t.TempDir() + "/no-compositor", kind: streamOutput, name: "HEADLESS-1"}
+
+	plain := newStream(frames.sc)
+	var f StreamFrame
+	if !plain.Latest(&f) || plain.cursor != nil {
+		t.Fatalf("a stream that shows no pointer read no frame, or followed a pointer: %v", plain.cursor)
+	}
+
+	painted := newStream(frames.sc)
+	painted.showPointer = true
+	select {
+	case <-painted.Done():
+		t.Fatal("a stream ended before anything read its frames")
+	default:
+	}
+	if painted.Err() != nil {
+		t.Fatalf("an unread stream reports %v", painted.Err())
+	}
+	if painted.Latest(&f) {
+		t.Fatal("a stream read a frame without the pointer it shows")
+	}
+	select {
+	case <-painted.Done():
+	default:
+		t.Fatal("a stream whose pointer cannot be followed did not end")
+	}
+	if err := painted.Err(); err == nil || !strings.Contains(err.Error(), "follow the pointer") {
+		t.Fatalf("the stream ended with %v, want the pointer it could not follow", err)
+	}
+	dst := make([]byte, width*height*4)
+	if _, ok := painted.Read(dst, &f); ok {
+		t.Fatal("an ended stream read a frame")
+	}
+	if _, ok := NewSharedFill(painted).Fill(dst); ok {
+		t.Fatal("an ended stream filled a buffer")
+	}
+	select {
+	case <-plain.Done():
+		t.Fatal("the pointer one stream could not follow ended another stream of the capture")
+	default:
+	}
+}
+
+// A consumer that asked is told of each frame the capture publishes, and of
+// nothing once its stream left the capture; a stream of another capture is
+// not told of this one's frames.
+func TestAStreamsConsumerIsToldOfEachFrame(t *testing.T) {
+	frames, other := newTestFrames(4, 4, FormatARGB8888), newTestFrames(4, 4, FormatARGB8888)
+	told, elsewhere := newStream(frames.sc), newStream(other.sc)
+	var n, m int
+	NewSharedFill(told).Notify(func() { n++ })
+	NewSharedFill(elsewhere).Notify(func() { m++ })
+	for i := range 3 {
+		frames.publish()
+		if n != i+1 {
+			t.Fatalf("%d frames told %d times", i+1, n)
+		}
+	}
+	if m != 0 {
+		t.Fatalf("a stream of another capture was told %d times of this one's frames", m)
+	}
+	told.unwatch()
+	frames.publish()
+	if n != 3 {
+		t.Fatalf("a stream that left the capture was told of its frame: %d", n)
+	}
 }

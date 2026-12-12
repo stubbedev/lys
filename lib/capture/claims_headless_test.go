@@ -2,6 +2,7 @@ package capture_test
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/capture"
@@ -65,8 +66,19 @@ func TestHeadlessOneWindowOneCapture(t *testing.T) {
 	}
 	target := findToplevel(t, c, appID)
 
-	// sway tiles the window to the output: its frames are whatever size the
-	// session takes, which both streams read.
+	// sway tiles the window to the output: the streams open once it has, so
+	// that the window is still under them.
+	out := c.Outputs()[0]
+	wltest.Eventually(t, "the window tiled to the output", func() error {
+		f, err := c.CaptureToplevel(target, capture.Options{})
+		if err != nil {
+			return err
+		}
+		if f.Width != int(out.Width) || f.Height != int(out.Height) {
+			return fmt.Errorf("the window is %dx%d, the output %dx%d", f.Width, f.Height, out.Width, out.Height)
+		}
+		return nil
+	})
 	first, err := capture.OpenToplevelStream(target.Identifier, false)
 	if err != nil {
 		t.Fatal(err)

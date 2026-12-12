@@ -36,19 +36,10 @@ type SharedFill struct {
 
 // NewSharedFill is a fill of buffers from stream's frames, painting the
 // pointer stream paints over them: the buffers are another consumer's of the
-// same stream, so they show what the stream shows.
+// same stream, so they show what the stream shows. The stream follows that
+// pointer from the first buffer filled on.
 func NewSharedFill(stream *Stream) *SharedFill {
-	return newSharedFill(stream, stream.pointer)
-}
-
-// newSharedFill is a fill of buffers from stream's frames, painting ptr over
-// them when it is not nil.
-func newSharedFill(stream *Stream, ptr framePointer) *SharedFill {
-	f := &SharedFill{stream: stream}
-	if ptr != nil {
-		f.painter = newPointerPainter(ptr)
-	}
-	return f
+	return &SharedFill{stream: stream}
 }
 
 // Info is the layout of the frames it fills buffers with.
@@ -64,14 +55,30 @@ func (f *SharedFill) DmabufFormats() ([]DmabufFormat, error) { return f.stream.D
 // first buffer with.
 func (f *SharedFill) Start() { f.stream.startCapture() }
 
+// Notify has wake called whenever a Fill may find something new: the capture
+// published a frame, or the pointer the stream paints changed. wake runs on
+// the capture's or the pointer's goroutine and must not block; it replaces
+// the stream's earlier one.
+func (f *SharedFill) Notify(wake func()) { f.stream.wake.Store(&wake) }
+
 // Fill copies into dst — buf's memory, height rows of stride bytes in the
 // capture's format — what changed since buf was last filled, and reports the
 // rects it wrote, the whole frame as one rect for a buffer it never filled
 // and for a frame that arrives bottom-up. It returns false before the first
-// frame, once the stream is closed, and when dst is too short for the frame.
+// frame, once the stream is closed or ended, and when dst is too short for
+// the frame.
 // The pointer, where the stream paints it, is blended into dst with it, and
 // the rects it covers are among the rects reported.
 func (f *SharedFill) Fill(dst []byte) ([]Rect, bool) {
+	if !f.stream.usePointer() {
+		return nil, false
+	}
+	switch ptr := f.stream.pointer; {
+	case ptr == nil:
+		f.painter = nil
+	case f.painter == nil || f.painter.ptr != ptr:
+		f.painter = newPointerPainter(ptr)
+	}
 	rects, _, ok := f.stream.fill(dst, &f.frame, f.painter)
 	return rects, ok
 }

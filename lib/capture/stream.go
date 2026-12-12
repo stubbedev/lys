@@ -77,8 +77,9 @@ func (f *StreamFrame) Frame() (*Frame, error) {
 // pointer: the capture is the compositor's one session on the source,
 // which a still window's frame goes to alone, and it carries no pointer.
 // A Stream that shows the pointer follows it through a cursor session of
-// its own and paints it over the frames it reads (Read, Frame,
-// SharedFill), so that each Stream shows the pointer it asked for. An
+// its own, opened with the first frame it reads, and paints it over the
+// frames it reads (Read, Frame, SharedFill), so that each Stream shows the
+// pointer it asked for and one whose frames nobody reads follows nothing. An
 // output or a region of one captured through wlr-screencopy, whose frames
 // are one request each and need no claim, is its Stream's own capture,
 // with the pointer painted by the compositor when the Stream asked for
@@ -91,12 +92,25 @@ func (f *StreamFrame) Frame() (*Frame, error) {
 // which is what one capture per source avoids. A source that resizes gets
 // a ring of its new size, which Info then reports. Consumers poll Latest
 // and copy the newest frame out, and copy it again when the pointer they
-// paint moves (PointerMoves). Err says why the capture ended on its own:
-// ErrSessionStopped, ErrFailed after repeated refusals, or a dispatch
-// failure.
+// paint moves (PointerMoves). Err says why the Stream ended on its own:
+// ErrSessionStopped, ErrFailed after repeated refusals, a dispatch failure,
+// or a pointer it could not follow.
 type Stream struct {
 	*streamCapture
 	closed atomic.Bool
+	// showPointer is whether the stream paints the pointer over a shared
+	// capture's frames, following it from the first frame it reads on: follow
+	// opens cursor then, and err is why that failed.
+	showPointer bool
+	follow      sync.Once
+	err         error
+	// ended closes once the stream ended: Close, its capture's end, or a
+	// pointer it could not follow.
+	ended   chan struct{}
+	endOnce sync.Once
+	// wake is told of each new frame and pointer change, nil until a
+	// consumer asks (SharedFill.Notify).
+	wake atomic.Pointer[func()]
 	// cursor follows the pointer the stream paints over a shared capture's
 	// frames, nil for a stream that paints none; the stream closes it.
 	cursor *Cursor
@@ -142,6 +156,14 @@ type streamCapture struct {
 	// them under a consumer's copy.
 	memMu    sync.RWMutex
 	unmapped bool
+
+	// watchMu guards streams, the Streams of the capture, and over, set
+	// once its loop ended; wakes is the capture goroutine's scratch for the
+	// consumers a published frame wakes.
+	watchMu sync.Mutex
+	streams map[*Stream]struct{}
+	over    bool
+	wakes   []func()
 }
 
 type streamSlot struct {
@@ -249,8 +271,9 @@ func OpenDynamicStream(cursor bool) (*Stream, error) {
 // openStream is a Stream on the running shared capture of src on the
 // compositor WAYLAND_DISPLAY names, or on a new one, which opens the source's
 // frames with open on a connection of its own; a Stream that shows the
-// pointer (cursor) over a shared capture follows it itself. It returns once
-// Info is known; nothing is captured until the first Latest.
+// pointer (cursor) over a shared capture follows it itself from its first
+// read frame. It returns once Info is known; nothing is captured, and no
+// pointer followed, until the first Latest.
 func openStream(src streamSource, cursor bool, open func(*Client) (streamFrames, StreamInfo, error)) (*Stream, error) {
 	socket, err := wl.SocketPath("")
 	if err != nil {
@@ -261,12 +284,7 @@ func openStream(src streamSource, cursor bool, open func(*Client) (streamFrames,
 	if err != nil {
 		return nil, err
 	}
-	if !cursor || !s.frames.shared() {
-		return s, nil
-	}
-	if err := s.followPointer(); err != nil {
-		return nil, errors.Join(err, s.Close())
-	}
+	s.showPointer = cursor && s.frames.shared()
 	return s, nil
 }
 
@@ -283,7 +301,7 @@ func joinOrOpen(src streamSource, open func(*Client) (streamFrames, StreamInfo, 
 		return nil, err
 	}
 	if !sc.frames.shared() {
-		return &Stream{streamCapture: sc}, nil
+		return newStream(sc), nil
 	}
 	s := claims.adopt(key, sc)
 	if s.streamCapture != sc {
@@ -292,6 +310,66 @@ func joinOrOpen(src streamSource, open func(*Client) (streamFrames, StreamInfo, 
 		_ = sc.close()
 	}
 	return s, nil
+}
+
+// newStream is a Stream of sc, which ends it with its loop.
+func newStream(sc *streamCapture) *Stream {
+	s := &Stream{streamCapture: sc, ended: make(chan struct{})}
+	sc.watchMu.Lock()
+	defer sc.watchMu.Unlock()
+	if sc.over {
+		s.end()
+		return s
+	}
+	if sc.streams == nil {
+		sc.streams = make(map[*Stream]struct{})
+	}
+	sc.streams[s] = struct{}{}
+	return s
+}
+
+// end closes the stream's Done, once.
+func (s *Stream) end() { s.endOnce.Do(func() { close(s.ended) }) }
+
+// Done is closed once the Stream ended: on Close, or on its own, which Err
+// then says why.
+func (s *Stream) Done() <-chan struct{} { return s.ended }
+
+// Err is why the Stream ended on its own: its capture ended, or the pointer it
+// paints could not be followed. nil while it runs and after Close.
+func (s *Stream) Err() error {
+	select {
+	case <-s.ended:
+	default:
+		return nil
+	}
+	if s.err != nil {
+		return s.err
+	}
+	return s.streamCapture.Err()
+}
+
+// usePointer has the stream follow the pointer it paints, the first time a
+// consumer reads its frames, and reports false once that failed: the stream
+// has ended.
+func (s *Stream) usePointer() bool {
+	s.follow.Do(func() {
+		if !s.showPointer {
+			return
+		}
+		if err := s.followPointer(); err != nil {
+			s.err = err
+			s.end()
+		}
+	})
+	return s.err == nil
+}
+
+// notify tells the consumer that asked of a change of the stream's frames.
+func (s *Stream) notify() {
+	if wake := s.wake.Load(); wake != nil {
+		(*wake)()
+	}
 }
 
 // followPointer has the stream paint the pointer over the shared capture's
@@ -309,7 +387,10 @@ func (s *Stream) followPointer() error {
 		return fmt.Errorf("capture: follow the pointer over %s: %w", s.key, err)
 	}
 	s.cursor = k
-	k.OnChange(func() { s.moves.Add(1) })
+	k.OnChange(func() {
+		s.moves.Add(1)
+		s.notify()
+	})
 	s.paint(k)
 	return nil
 }
@@ -430,6 +511,9 @@ func (s *streamCapture) DmabufFormats() ([]DmabufFormat, error) {
 // starts the capture.
 func (s *Stream) Latest(dst *StreamFrame) bool {
 	s.startCapture()
+	if !s.usePointer() {
+		return false
+	}
 	s.pubMu.Lock()
 	defer s.pubMu.Unlock()
 	if !s.latestLocked(dst) {
@@ -444,10 +528,14 @@ func (s *Stream) Latest(dst *StreamFrame) bool {
 // over it. Into a dst whose first byte a Read filled before, it copies
 // only what changed since; a frame of a new size, a dst it never filled and
 // one it forgot (ForgetBuffers) get the whole frame. It returns the bytes
-// copied, and false before the first frame, once the stream is closed, or
-// when dst is too short for the frame. The first call starts the capture.
+// copied, and false before the first frame, once the stream is closed or
+// ended, or when dst is too short for the frame. The first call starts the
+// capture.
 func (s *Stream) Read(dst []byte, f *StreamFrame) (int, bool) {
 	s.startCapture()
+	if !s.usePointer() {
+		return 0, false
+	}
 	_, n, ok := s.fill(dst, f, s.painter)
 	f.pointer = s.pointer
 	return n, ok
@@ -529,6 +617,9 @@ func (s *Stream) Close() error {
 	if s.closed.Swap(true) {
 		return nil
 	}
+	s.follow.Do(func() {})
+	s.unwatch()
+	s.end()
 	var err error
 	if s.cursor != nil {
 		err = s.cursor.Close()
@@ -537,6 +628,41 @@ func (s *Stream) Close() error {
 		return err
 	}
 	return errors.Join(err, s.close())
+}
+
+// unwatch drops the stream from its capture's.
+func (s *Stream) unwatch() {
+	s.watchMu.Lock()
+	defer s.watchMu.Unlock()
+	delete(s.streams, s)
+}
+
+// endStreams ends every Stream of the capture, whose loop ended.
+func (s *streamCapture) endStreams() {
+	s.watchMu.Lock()
+	defer s.watchMu.Unlock()
+	s.over = true
+	for st := range s.streams {
+		st.end()
+	}
+}
+
+// notifyStreams tells the consumers of the capture's Streams that asked of a
+// new frame, outside watchMu: a consumer's wake may take locks of its own
+// that it holds while it asks. It runs on the capture goroutine.
+func (s *streamCapture) notifyStreams() {
+	s.watchMu.Lock()
+	for st := range s.streams {
+		if wake := st.wake.Load(); wake != nil {
+			s.wakes = append(s.wakes, *wake)
+		}
+	}
+	s.watchMu.Unlock()
+	for _, wake := range s.wakes {
+		wake()
+	}
+	clear(s.wakes)
+	s.wakes = s.wakes[:0]
 }
 
 func (s *streamCapture) close() error {
@@ -560,6 +686,7 @@ func (s *streamCapture) unmap() {
 // run is the capture loop: round-robin a ring slot, capture one frame
 // into it, publish it when ready, until the source goes away or Close.
 func (s *streamCapture) run() {
+	defer s.endStreams()
 	defer close(s.done)
 	defer func() { _ = s.frames.destroy() }()
 	// The capture is the source's one session from its first frame on, which
@@ -621,6 +748,7 @@ func (s *streamCapture) publish(slot int, seq uint64, yInvert bool) {
 	s.latest = slot
 	s.reads.changed(s.slots[slot].events.info.Damage)
 	s.pubMu.Unlock()
+	s.notifyStreams()
 }
 
 // sessionStream is streamFrames over an ext-image-copy session on src.

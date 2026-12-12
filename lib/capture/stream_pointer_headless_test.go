@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/vinput"
@@ -69,13 +70,14 @@ func TestHeadlessEachStreamOfAnOutputFollowsItsOwnPointer(t *testing.T) {
 	if painted.streamCapture != hidden.streamCapture {
 		t.Fatal("the streams of one output that asked for different pointers opened a capture each")
 	}
+	firstFrame(t, painted, "the output's first frame")
+	firstFrame(t, hidden, "the output's first frame, read by the stream that hides the pointer")
 	if painted.cursor == nil {
 		t.Fatal("the stream that shows the pointer follows none over a seat that has one")
 	}
 	if hidden.cursor != nil || hidden.painter != nil {
 		t.Fatal("the stream that hides the pointer follows it")
 	}
-	firstFrame(t, painted, "the output's first frame")
 	for i := range 5 {
 		before := painted.PointerMoves()
 		x, y := uint32(40+i*9), uint32(30+i*7)
@@ -99,6 +101,69 @@ func TestHeadlessEachStreamOfAnOutputFollowsItsOwnPointer(t *testing.T) {
 	case <-hidden.Done():
 		t.Fatalf("closing the stream that shows the pointer ended the shared capture: %v", hidden.Err())
 	default:
+	}
+}
+
+// A stream that shows the pointer follows it only from the first frame a
+// consumer reads: one whose frames nobody reads — the shared-memory side of a
+// share whose consumer took zero-copy GPU buffers — opens no cursor session and
+// counts no move. From the first fill of a buffer on, each move is counted and
+// told to the consumer filling buffers, which sends a frame for it.
+func TestHeadlessAStreamFollowsThePointerFromItsFirstReadFrame(t *testing.T) {
+	wltest.Require(t)
+	pointer, err := vinput.Dial("", vinput.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pointer.Close)
+	out := headlessOutput(t)
+	w, h := uint32(out.Width), uint32(out.Height)
+	move := func(x, y uint32) {
+		t.Helper()
+		if err := errors.Join(pointer.MotionAbsolute(x, y, w, h), pointer.Roundtrip()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	move(w/2, h/2)
+	s, err := OpenOutputStream(out.Name, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	if !s.frames.shared() {
+		t.Fatal("the compositor captures the output through screencopy, not a session the streams share")
+	}
+	for i := range 5 {
+		move(uint32(30+i*11), uint32(40+i*7))
+	}
+	if s.cursor != nil || s.PointerMoves() != 0 {
+		t.Fatalf("a stream nobody read followed the pointer: cursor %v, %d moves", s.cursor, s.PointerMoves())
+	}
+
+	fill := NewSharedFill(s)
+	var told atomic.Int64
+	fill.Notify(func() { told.Add(1) })
+	fill.Start()
+	info := s.Info()
+	dst := make([]byte, info.Stride*info.Height)
+	wltest.Eventually(t, "the first buffer filled", func() error {
+		if _, ok := fill.Fill(dst); !ok {
+			return errors.New("no frame yet")
+		}
+		return nil
+	})
+	if s.cursor == nil {
+		t.Fatal("the stream follows no pointer once a buffer is filled from it")
+	}
+	for i := range 5 {
+		moves, before := s.PointerMoves(), told.Load()
+		move(uint32(60+i*9), uint32(50+i*5))
+		wltest.Eventually(t, fmt.Sprintf("move %d counted and told", i), func() error {
+			if s.PointerMoves() <= moves || told.Load() <= before {
+				return fmt.Errorf("%d moves, was %d; told %d times, was %d", s.PointerMoves(), moves, told.Load(), before)
+			}
+			return nil
+		})
 	}
 }
 
