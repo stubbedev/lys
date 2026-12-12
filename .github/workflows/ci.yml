@@ -161,7 +161,7 @@ jobs:
 
   job:
     needs: [plan, shells]
-    if: ${{ !cancelled() && needs.plan.outputs.jobs != '[]' && needs.shells.result != 'failure' }}
+    if: ${{ !cancelled() && needs.plan.outputs.jobs != '[]' && (needs.shells.result == 'success' || needs.plan.outputs.shells == '[]') }}
     uses: ./.github/workflows/run.yml
     with:
       matrix: ${{ needs.plan.outputs.jobs }}
@@ -171,7 +171,7 @@ jobs:
 
   package:
     needs: [plan, shells]
-    if: ${{ !cancelled() && needs.plan.outputs.packages != '[]' && needs.shells.result != 'failure' }}
+    if: ${{ !cancelled() && needs.plan.outputs.packages != '[]' && (needs.shells.result == 'success' || needs.plan.outputs.shells == '[]') }}
     strategy:
       fail-fast: false
       matrix:
