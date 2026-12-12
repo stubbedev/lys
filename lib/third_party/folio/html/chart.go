@@ -225,10 +225,10 @@ func (c *chart) readCategoryAxis(area *xnode) {
 func readAxis(v *xnode) chartAxis {
 	a := chartAxis{format: v.child("numFmt").at("formatCode"), gridlines: v.child("majorGridlines") != nil, deleted: on(v.child("delete")),
 		onEdges: v.child("crossBetween").at("val") == "midCat"}
-	if f, err := strconv.ParseFloat(v.child("scaling").child("min").at("val"), 64); err == nil {
+	if f, ok := chartNumber(v.child("scaling").child("min").at("val")); ok {
 		a.min = &f
 	}
-	if f, err := strconv.ParseFloat(v.child("scaling").child("max").at("val"), 64); err == nil {
+	if f, ok := chartNumber(v.child("scaling").child("max").at("val")); ok {
 		a.max = &f
 	}
 	if b, err := strconv.ParseFloat(v.child("scaling").child("logBase").at("val"), 64); err == nil && b >= 2 && b <= 1000 {
@@ -362,18 +362,37 @@ func cachedNumbers(cache *xnode) []float64 {
 	}
 	out := make([]float64, len(texts))
 	for i, t := range texts {
-		v, err := strconv.ParseFloat(strings.TrimSpace(t), 64)
-		if err != nil {
-			v = math.NaN()
-		}
-		out[i] = v
+		out[i] = chartValue(t)
 	}
 	return out
 }
 
+// chartMaxValue bounds the magnitude of a value a chart draws, far past
+// any a chart plots, within which its axes' arithmetic stays finite.
+const chartMaxValue = 1e300
+
+// chartNumber is the number s writes, false for none and for one past
+// chartMaxValue, an infinity or NaN among them.
+func chartNumber(s string) (float64, bool) {
+	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	return v, err == nil && math.Abs(v) <= chartMaxValue
+}
+
+// chartValue is the value a point writes, NaN for none (chartNumber).
+func chartValue(s string) float64 {
+	if v, ok := chartNumber(s); ok {
+		return v
+	}
+	return math.NaN()
+}
+
 // chartSVG draws the chart part root, coloured by theme, w by h pixels.
 func chartSVG(root *xnode, theme ooxmlTheme, w, h int) string {
-	c := readChart(root, theme)
+	return readChart(root, theme).svg(w, h)
+}
+
+// svg draws the chart w by h pixels.
+func (c chart) svg(w, h int) string {
 	d := &chartDraw{c: c, w: float64(w), h: float64(h)}
 	d.b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(h) +
 		`" viewBox="0 0 ` + strconv.Itoa(w) + " " + strconv.Itoa(h) + `" font-family="Calibri, sans-serif" font-size="` + strconv.Itoa(chartFontPx) + `">`)
@@ -857,6 +876,7 @@ func plotRange(p chartPlot) (lo, hi float64) {
 // niceTicks are the value axis's ticks from below lo to above hi in
 // steps of 1, 2 or 5 times a power of ten, about five of them.
 func niceTicks(lo, hi float64) []float64 {
+	lo, hi = clampValue(lo), clampValue(hi)
 	if hi <= lo {
 		hi = lo + 1
 	}
@@ -878,6 +898,14 @@ func niceTicks(lo, hi float64) []float64 {
 		out = append(out, out[len(out)-1]+step)
 	}
 	return out
+}
+
+// clampValue is v within chartMaxValue, 0 for NaN.
+func clampValue(v float64) float64 {
+	if math.IsNaN(v) {
+		return 0
+	}
+	return math.Max(-chartMaxValue, math.Min(v, chartMaxValue))
 }
 
 // logTicks are a logarithmic axis's ticks: the powers of base from at

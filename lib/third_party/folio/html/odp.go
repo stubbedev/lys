@@ -302,8 +302,8 @@ func (c *odt) shape(b *strings.Builder, s *xnode, depth int) error {
 	text := s
 	if s.name == "frame" {
 		switch {
-		case s.child("image") != nil:
-			if src := c.picture(s.child("image")); src != "" {
+		case s.child("image") != nil || s.child("object") != nil:
+			if src := c.framePicture(s, f.w, f.h); src != "" {
 				inner.WriteString(`<img src="` + esc(src) + `" style="position:absolute;left:0;top:0;width:` + px(round2(f.w)) + "px;height:" + px(round2(f.h)) + `px"/>`)
 			}
 			text = nil
@@ -357,9 +357,7 @@ func attrIn(n *xnode, space, local string) string {
 
 // keepSVG keeps a shape's picture, and is the name it is served by.
 func (c *odt) keepSVG(svg string) string {
-	name := "media/shape" + strconv.Itoa(len(c.media)+1) + ".svg"
-	c.media[name] = docPicture{data: []byte(svg), kind: "image/svg+xml", name: name}
-	return name
+	return c.keep(docPicture{data: []byte(svg), kind: "image/svg+xml", name: "media/shape" + strconv.Itoa(len(c.media)+1) + ".svg"})
 }
 
 // presetDrawn is whether the fork draws preset geometry prst itself:

@@ -2,6 +2,7 @@ package html
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -33,20 +34,33 @@ func openODS(o *ooxml) (*Document, error) {
 // fills and borders those take.
 type ods struct {
 	*odfStyles
+	o                                  *ooxml
 	xfs                                map[string]int
 	fontXML, fillXML, borderXML, xfXML []string
+	// media are the pictures the sheets' drawings show, by the file of
+	// the package each is, for the pictures a file holds to be kept once.
+	media map[string]string
+}
+
+// odsFrame is a frame a sheet places: one its shapes place at its place
+// on the sheet (row -1), or one a cell holds, placed from the cell's
+// corner.
+type odsFrame struct {
+	f        *xnode
+	row, col int
 }
 
 // readODS reads an OpenDocument spreadsheet from its styles, content and
 // meta elements: each table a worksheet of its cells' shown text, in
 // their cell styles, with its columns' widths, rows' heights, hidden
-// rows, columns and sheets, merged cells and links.
+// rows, columns and sheets, merged cells, links, and the pictures and
+// charts its frames show.
 func readODS(o *ooxml, styles, content, meta *xnode) (*Document, error) {
 	sheet := content.child("body").child("spreadsheet")
 	if sheet == nil {
 		return nil, fmt.Errorf("%w: the document has no spreadsheet body", ErrInvalid)
 	}
-	c := &ods{odfStyles: readODFStyles(styles, content), xfs: map[string]int{}}
+	c := &ods{odfStyles: readODFStyles(styles, content), o: o, xfs: map[string]int{}, media: map[string]string{}}
 	c.xf("", false)
 	if o.mem == nil {
 		o.mem = map[string][]byte{}
@@ -57,7 +71,7 @@ func readODS(o *ooxml, styles, content, meta *xnode) (*Document, error) {
 			break
 		}
 		n := strconv.Itoa(i + 1)
-		part, links := c.worksheet(t)
+		part, links := c.worksheet(t, n)
 		o.mem["xl/worksheets/odsheet"+n+".xml"] = []byte(part)
 		if links != "" {
 			o.mem["xl/worksheets/_rels/odsheet"+n+".xml.rels"] = []byte(links)
@@ -94,9 +108,9 @@ func repeat(n *xnode, attr string, limit int) int {
 	return min(max(v, 1), limit)
 }
 
-// worksheet is a table's worksheet part and the relationships its links
-// leave the workbook by.
-func (c *ods) worksheet(t *xnode) (string, string) {
+// worksheet is the n'th table's worksheet part and the relationships
+// its links leave the workbook by and its drawing is found by.
+func (c *ods) worksheet(t *xnode, n string) (string, string) {
 	g := newGridSheet(xlsxMaxRows, xlsxMaxCols)
 	var rels strings.Builder
 	col := 0
@@ -131,16 +145,23 @@ func (c *ods) worksheet(t *xnode) (string, string) {
 			rows = append(rows, k.all("table-row")...)
 		}
 	}
+	var frames []odsFrame
+	for _, f := range t.child("shapes").all("frame") {
+		frames = append(frames, odsFrame{f: f, row: -1})
+	}
 	row, written := 0, 0
 	for _, r := range rows {
 		if row >= xlsxMaxRows || written >= odsMaxCells {
 			break
 		}
-		n := repeat(r, "number-rows-repeated", odsMaxRepeat)
+		repeated := repeat(r, "number-rows-repeated", odsMaxRepeat)
 		height := cssPixels(c.prop("table-row", r.at("style-name"), "row-height"))
 		hidden := r.at("visibility") == "collapse" || r.at("visibility") == "filter"
-		cells := c.rowCells(r, defaults)
-		for range n {
+		cells, held := c.rowCells(r, defaults)
+		for _, f := range held {
+			frames = append(frames, odsFrame{f: f.f, row: row, col: f.col})
+		}
+		for range repeated {
 			if written += len(cells); written > odsMaxCells {
 				break
 			}
@@ -166,10 +187,75 @@ func (c *ods) worksheet(t *xnode) (string, string) {
 			row++
 		}
 	}
+	if drawing := c.drawing(n, frames); drawing != "" {
+		id := "rId" + strconv.Itoa(strings.Count(rels.String(), "<Relationship ")+1)
+		rels.WriteString(`<Relationship Id="` + id + `" Type="` + relNS + `/drawing" Target="` + drawing + `"/>`)
+	}
 	if rels.Len() == 0 {
 		return g.part(), ""
 	}
 	return g.part(), relsOpen + rels.String() + "</Relationships>"
+}
+
+// drawing writes the drawing part of the n'th sheet, placing the
+// pictures its frames show (odfFramePicture), and is its path from the
+// sheet's; "" for a sheet whose frames show none.
+func (c *ods) drawing(n string, frames []odsFrame) string {
+	var anchors, rels strings.Builder
+	for i, fr := range frames {
+		if i >= xlsxMaxDrawings {
+			break
+		}
+		w, h := cssPixels(fr.f.at("width")), cssPixels(fr.f.at("height"))
+		pic, ok := odfFramePicture(c.o, fr.f, w, h)
+		if !ok || w < 1 || h < 1 {
+			continue
+		}
+		media := c.keep(pic)
+		id := "rId" + strconv.Itoa(i+1)
+		rels.WriteString(`<Relationship Id="` + id + `" Type="` + relNS + `/image" Target="../media/` + media + `"/>`)
+		emu := func(v float64) string { return strconv.FormatInt(int64(math.Round(v))*emuPerPixel, 10) }
+		ext := `<ext cx="` + emu(w) + `" cy="` + emu(h) + `"/>`
+		body := `<pic><nvPicPr><cNvPr name="` + xmlAttr(fr.f.at("name")) + `"/></nvPicPr><blipFill><blip r:embed="` + id + `"/></blipFill></pic>`
+		x, y := cssPixels(fr.f.at("x")), cssPixels(fr.f.at("y"))
+		if fr.row < 0 {
+			anchors.WriteString(`<absoluteAnchor><pos x="` + emu(x) + `" y="` + emu(y) + `"/>` + ext + body + `</absoluteAnchor>`)
+			continue
+		}
+		anchors.WriteString(`<oneCellAnchor><from><col>` + strconv.Itoa(fr.col) + `</col><colOff>` + emu(x) + `</colOff><row>` + strconv.Itoa(fr.row) +
+			`</row><rowOff>` + emu(y) + `</rowOff></from>` + ext + body + `</oneCellAnchor>`)
+	}
+	if anchors.Len() == 0 {
+		return ""
+	}
+	part := "odsdrawing" + n + ".xml"
+	c.o.mem["xl/drawings/"+part] = []byte(`<wsDr xmlns:r="` + relNS + `">` + anchors.String() + `</wsDr>`)
+	c.o.mem["xl/drawings/_rels/"+part+".rels"] = []byte(relsOpen + rels.String() + "</Relationships>")
+	return "../drawings/" + part
+}
+
+// keep keeps a picture a drawing shows among the workbook's media, and
+// is its name there: a file of the package once however many frames
+// show it.
+func (c *ods) keep(pic docPicture) string {
+	if name, ok := c.media[pic.name]; ok && pic.name != "" {
+		return name
+	}
+	name := "odsframe" + strconv.Itoa(len(c.o.mem)) + odsPictureExt(pic.kind)
+	c.o.mem["xl/media/"+name] = pic.data
+	if pic.name != "" {
+		c.media[pic.name] = name
+	}
+	return name
+}
+
+// odsPictureExt is the extension a picture of media type kind is served
+// by, which tells an SVG drawing; "" for any other.
+func odsPictureExt(kind string) string {
+	if kind == "image/svg+xml" {
+		return ".svg"
+	}
+	return ""
 }
 
 // odsLocation is a place in the spreadsheet an ODS link names
@@ -192,13 +278,18 @@ type odsCell struct {
 
 // rowCells are a row's cells that show anything: their shown text in
 // their style, or their style alone; repeated cells as many times, at
-// most odsMaxRepeat, a cell of no text and the default style none.
-func (c *ods) rowCells(r *xnode, defaults []string) []odsCell {
+// most odsMaxRepeat, a cell of no text and the default style none; and
+// the frames its cells hold, by column (row unset).
+func (c *ods) rowCells(r *xnode, defaults []string) ([]odsCell, []odsFrame) {
 	var out []odsCell
+	var frames []odsFrame
 	col := 0
 	for _, k := range r.kids {
 		if k.name != "table-cell" && k.name != "covered-table-cell" {
 			continue
+		}
+		for _, f := range k.all("frame") {
+			frames = append(frames, odsFrame{f: f, col: col})
 		}
 		n := repeat(k, "number-columns-repeated", odsMaxRepeat)
 		if k.name == "covered-table-cell" || col >= xlsxMaxCols {
@@ -227,7 +318,7 @@ func (c *ods) rowCells(r *xnode, defaults []string) []odsCell {
 		}
 		col += n
 	}
-	return out
+	return out, frames
 }
 
 // cellText is the text a cell shows, its paragraphs a line each, and the
@@ -268,19 +359,6 @@ func cellText(cell *xnode) (string, string) {
 		lines = append(lines, b.String())
 	}
 	return strings.Join(lines, "\n"), href
-}
-
-// prop is a property of a style of family, or of the styles it is
-// based on, "" for none.
-func (c *ods) prop(family, name, attr string) string {
-	return c.styleOf(family, name, func(s *odfStyle) string {
-		for _, p := range s.props {
-			if v := p.at(attr); v != "" {
-				return v
-			}
-		}
-		return ""
-	})
 }
 
 // xf is the cell format of a cell style, right-aligned where the cell is

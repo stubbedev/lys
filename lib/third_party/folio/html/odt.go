@@ -2,7 +2,6 @@ package html
 
 import (
 	"bytes"
-	"encoding/base64"
 	"fmt"
 	"maps"
 	"slices"
@@ -613,8 +612,8 @@ func (c *odt) frame(f *xnode, depth int) {
 	if h > 0 && f.child("text-box") == nil {
 		size += "height:" + px(round2(h)) + "px;"
 	}
-	if img := f.child("image"); img != nil {
-		src := c.picture(img)
+	if f.child("image") != nil || f.child("object") != nil {
+		src := c.framePicture(f, w, h)
 		if src == "" {
 			return
 		}
@@ -629,28 +628,27 @@ func (c *odt) frame(f *xnode, depth int) {
 	}
 }
 
-// picture is the path a frame's image is served by: its file in the
-// package, or its base64 data in a flat file; "" for none.
-func (c *odt) picture(img *xnode) string {
-	if data := img.child("binary-data"); data != nil {
-		b, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(data.content()), ""))
-		if err != nil {
-			return ""
+// framePicture is the path the picture a frame shows w by h pixels is
+// served by (odfFramePicture); "" for none.
+func (c *odt) framePicture(f *xnode, w, h float64) string {
+	pic, ok := odfFramePicture(c.o, f, w, h)
+	if !ok {
+		return ""
+	}
+	return c.keep(pic)
+}
+
+// keep keeps a picture, and is the path it is served by: its file's in
+// the package, else one of its own.
+func (c *odt) keep(pic docPicture) string {
+	if pic.name == "" {
+		pic.name = "media/image" + strconv.Itoa(len(c.media)+1)
+		if pic.kind == "image/svg+xml" {
+			pic.name += ".svg"
 		}
-		name := "media/image" + strconv.Itoa(len(c.media)+1)
-		c.media[name] = docPicture{data: b, kind: sniffPicture(b), name: name}
-		return name
 	}
-	href := strings.TrimPrefix(img.at("href"), "./")
-	if href == "" || strings.Contains(href, "://") {
-		return ""
-	}
-	b, err := c.o.read(href)
-	if err != nil {
-		return ""
-	}
-	c.media[href] = docPicture{data: b, kind: chmType(href), name: href}
-	return href
+	c.media[pic.name] = pic
+	return pic.name
 }
 
 // sniffPicture is the media type of a picture by its bytes.

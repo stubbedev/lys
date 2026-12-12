@@ -83,11 +83,7 @@ func chartexNumbers(lvl *xnode) []float64 {
 	texts := chartexTexts(lvl)
 	out := make([]float64, len(texts))
 	for i, t := range texts {
-		v, err := strconv.ParseFloat(strings.TrimSpace(t), 64)
-		if err != nil {
-			v = math.NaN()
-		}
-		out[i] = v
+		out[i] = chartValue(t)
 	}
 	return out
 }
