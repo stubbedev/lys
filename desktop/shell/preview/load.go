@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/exif"
+	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/ui/media"
 	"github.com/stubbedev/memory-go"
 
@@ -372,19 +373,23 @@ func stat(db *mime.Database, path string) (Info, error) {
 	return info, nil
 }
 
-// loadVideo opens the video at path: a YUV4MPEG2 stream decoded on the
-// CPU, or an MP4 or Matroska file demuxed for the GPU to decode. An
-// audio file without a picture is not one (false); a video lys cannot
-// open is Unsupported.
+// loadVideo opens the video or sound at path: a YUV4MPEG2 stream
+// decoded on the CPU, or a file demuxed for the GPU to decode its video
+// and Go its sound. A video lys cannot open is Unsupported; a sound file
+// in a container lys reads that is damaged or in a codec it does not
+// decode is Undecodable, and one in any other container is not one
+// (false).
 func loadVideo(path string, info Info) (Content, bool) {
 	src, err := media.OpenFile(path)
-	if err == nil {
+	switch {
+	case err == nil:
 		return Content{info: info, renderer: Video, video: src}, true
-	}
-	if !strings.HasPrefix(info.Type, "video/") {
+	case strings.HasPrefix(info.Type, "video/"):
+		return failed(info, Unsupported, err), true
+	case errors.Is(err, demux.ErrUnknownFormat):
 		return Content{}, false
 	}
-	return failed(info, Unsupported, err), true
+	return failed(info, Undecodable, err), true
 }
 
 // loadText reads the first TextBytes of path as text, a whole JSON

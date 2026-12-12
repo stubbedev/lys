@@ -8,6 +8,7 @@ import (
 	"compress/zlib"
 	"encoding/binary"
 	"fmt"
+	"image"
 	"io"
 	"os"
 	"path/filepath"
@@ -19,6 +20,9 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 	lysinter "github.com/stubbedev/lys/lib/inter"
+	"github.com/stubbedev/lys/lib/media/demux"
+	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
+	"github.com/stubbedev/lys/lib/media/lpcm"
 	"github.com/stubbedev/lys/lib/render/fonttest"
 	uidoc "github.com/stubbedev/lys/ui/document"
 	"github.com/stubbedev/lys/ui/widget"
@@ -641,5 +645,67 @@ func TestASoundFilePlays(t *testing.T) {
 	if v.Renderer() != Video || v.Stream() == nil || len(treetest.All[*widget.Video](v.Root())) != 1 {
 		t.Errorf("tone.mp3 shows as %v", v.Renderer())
 	}
+	if slices.Contains(treetest.All[*widget.Label](v.Root()), v.message) {
+		t.Errorf("tone.mp3, which names nothing, shows %q under its player", v.message.Text())
+	}
 	v.Close()
+}
+
+// soundFile is a file of the media fixtures' tone, coded as coding in
+// the container build writes, naming tags.
+func soundFile(t *testing.T, build func(demuxtest.Sound) ([]byte, error), coding lpcm.Format, tags demux.Tags) []byte {
+	t.Helper()
+	data, err := build(demuxtest.Sound{Coding: coding, Rate: demuxtest.ToneRate, Channels: 1, Samples: demuxtest.Tone(), Tags: tags})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// A WAV, AIFF or CAF file plays, its title, artist and album, those it
+// names, a line each under its player, and still there once the view
+// fits it into another box.
+func TestASoundFileShowsWhatItNames(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	for _, c := range []struct {
+		name  string
+		data  []byte
+		lines string
+	}{
+		{"tone.wav", soundFile(t, demuxtest.WAV, lpcm.S16LE, demux.Tags{Title: "Tone", Artist: "Generator", Album: "Fixtures"}), "Tone\nGenerator\nFixtures"},
+		{"tone.aiff", soundFile(t, demuxtest.AIFF, lpcm.S24BE, demux.Tags{Title: "Tone", Artist: "Generator"}), "Tone\nGenerator"},
+		{"tone.caf", soundFile(t, demuxtest.CAF, lpcm.F32LE, demux.Tags{Album: "Fixtures"}), "Fixtures"},
+	} {
+		showIn(t, h, v, c.name, c.data)
+		if v.Renderer() != Video || v.Stream() == nil || len(treetest.All[*widget.Video](v.Root())) != 1 {
+			t.Fatalf("%s shows as %v", c.name, v.Renderer())
+		}
+		shown := func() bool { return slices.Contains(treetest.All[*widget.Label](v.Root()), v.message) }
+		if !shown() || v.message.Text() != c.lines {
+			t.Errorf("%s shows %q under its player (shown %v), want %q", c.name, v.message.Text(), shown(), c.lines)
+		}
+		v.Fit(image.Pt(200, 150), image.Pt(300, 200))
+		lay(v.Root())
+		if !shown() {
+			t.Errorf("%s fitted into another box lost its tags", c.name)
+		}
+	}
+	v.Close()
+}
+
+// A sound file in a container lys reads that is damaged, or whose codec
+// it does not decode, shows its icon saying it cannot be read.
+func TestADamagedSoundFileShowsItsIcon(t *testing.T) {
+	h := newHarness(t)
+	v := h.view(nil)
+	wav := soundFile(t, demuxtest.WAV, lpcm.S16LE, demux.Tags{})
+	alac := soundFile(t, demuxtest.CAF, lpcm.S16BE, demux.Tags{})
+	copy(alac[bytes.Index(alac, []byte("lpcm")):], "alac")
+	for name, data := range map[string][]byte{"cut.wav": wav[:len(wav)/2], "alac.caf": alac} {
+		showIn(t, h, v, name, data)
+		if want := i18n.T("preview-failed-undecodable"); v.Renderer() != Failed || v.shown.failure != Undecodable || v.message.Text() != want {
+			t.Errorf("%s shows as %v (%v) saying %q, want its icon saying %q", name, v.Renderer(), v.shown.failure, v.message.Text(), want)
+		}
+	}
 }

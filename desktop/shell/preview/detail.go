@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/media/demux"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 )
@@ -111,4 +112,16 @@ func joinDetail(parts ...string) string {
 		b.WriteString(p)
 	}
 	return b.String()
+}
+
+// tagLines are the title, artist and album a sound file names, a line
+// each, leaving out those it does not.
+func tagLines(t demux.Tags) string {
+	lines := make([]string, 0, 3)
+	for _, s := range [...]string{t.Title, t.Artist, t.Album} {
+		if s != "" {
+			lines = append(lines, s)
+		}
+	}
+	return strings.Join(lines, "\n")
 }

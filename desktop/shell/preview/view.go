@@ -832,10 +832,15 @@ func (v *View) fitPicture() {
 	v.fit(v.picture, thumbnail.FitSize(image.Rect(0, 0, w, h), v.cfg.Image.X, v.cfg.Image.Y))
 }
 
-// fitVideo fits the video playing into the Image box.
+// fitVideo fits the video playing into the Image box, the tags of a
+// sound file under it.
 func (v *View) fitVideo() {
 	w, h := v.stream.Size()
 	v.fit(v.video, thumbnail.FitSize(image.Rect(0, 0, w, h), v.cfg.Image.X, v.cfg.Image.Y))
+	if tags := tagLines(v.stream.Tags()); tags != "" {
+		v.message.SetText(tags)
+		v.visual.Append(v.message, false)
+	}
 }
 
 // fit shows w, a picture, video or text, size big, or over the whole
