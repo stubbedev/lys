@@ -746,6 +746,12 @@ func (a *adopted) handshake() {
 		abort(fmt.Errorf("keep the session's stderr: %w", err))
 		return
 	}
+	if a.xw != nil {
+		if err := a.xw.OwnDisplay(); err != nil {
+			abort(err)
+			return
+		}
+	}
 	if err := handover.Send(a.a.fd, stateAck, nil); err != nil {
 		abort(err)
 		return

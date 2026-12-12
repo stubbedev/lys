@@ -84,6 +84,83 @@ func TestDisplaysSkipLiveLocksAndReclaimStaleOnes(t *testing.T) {
 	}
 }
 
+func connectUnix(name string) error {
+	fd, err := unix.Socket(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	return errors.Join(unix.Connect(fd, &unix.SockaddrUnix{Name: name}), unix.Close(fd))
+}
+
+func TestASecondClaimLeavesALiveDisplayWhoseLockNamesADeadOwner(t *testing.T) {
+	dir := testenv.SocketDir(t)
+	live, _, err := bindDisplay(dir, 0, os.Remove)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := live.close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := os.Remove(live.lockPath); err != nil {
+		t.Fatal(err)
+	}
+	writeLock(t, dir, live.n, deadPid(t), 0o444)
+	second, skipped, err := bindDisplay(dir, 0, os.Remove)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := second.close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if second.n == live.n || len(skipped) != 0 {
+		t.Fatalf("the second claim took :%d skipping %v, want a display past the live :%d", second.n, skipped, live.n)
+	}
+	for _, name := range []string{live.path, "@" + live.path} {
+		if err := connectUnix(name); err != nil {
+			t.Errorf("the live display's %s after a second claim: %v", name, err)
+		}
+	}
+}
+
+func TestOwningADisplayPutsThisProcessInItsLock(t *testing.T) {
+	dir := testenv.SocketDir(t)
+	s, _, err := bindDisplay(dir, 0, os.Remove)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := os.Remove(s.lockPath); err != nil {
+		t.Fatal(err)
+	}
+	writeLock(t, dir, s.n, deadPid(t), 0o444)
+	if err := s.own(); err != nil {
+		t.Fatal(err)
+	}
+	if state, err := lockHolder(s.lockPath, os.ReadFile); err != nil || state != lockLive {
+		t.Fatalf("the owned lock reads as %v, %v, want live", state, err)
+	}
+	if data, err := os.ReadFile(s.lockPath); err != nil || string(data) != fmt.Sprintf("%10d\n", os.Getpid()) {
+		t.Fatalf("lock %q, %v, want this process's pid", data, err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), filepath.Base(s.lockPath)+"-") {
+			t.Fatalf("%s outlived owning the lock", e.Name())
+		}
+	}
+}
+
 func writeLock(t *testing.T, dir string, n, pid int, mode os.FileMode) string {
 	t.Helper()
 	lock := filepath.Join(dir, fmt.Sprintf(".X%d-lock", n))

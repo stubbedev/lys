@@ -61,14 +61,8 @@ func claimDisplay(n int, lock, path string, remove func(string) error) (*sockets
 	if err != nil || !taken {
 		return nil, err
 	}
-	if err := removeStale(path, remove); err != nil {
-		if released := remove(lock); released != nil {
-			return nil, fmt.Errorf("xwayland: release %s after %s: %w", lock, err.Error(), released)
-		}
-		return nil, err
-	}
 	s := &sockets{n: n, lockPath: lock, path: path, fds: [2]int{-1, -1}}
-	if err := s.listen(); err != nil {
+	if err := s.listen(remove); err != nil {
 		return nil, errors.Join(err, s.close())
 	}
 	return s, nil
@@ -120,15 +114,23 @@ func takeLock(lock string, read func(string) ([]byte, error), remove func(string
 	return false, nil
 }
 
-func createLock(lock string) error {
+func writeLockTemp(lock string) (string, error) {
 	f, err := os.CreateTemp(filepath.Dir(lock), filepath.Base(lock)+"-*")
 	if err != nil {
-		return fmt.Errorf("xwayland: create a lock to link to %s: %w", lock, err)
+		return "", fmt.Errorf("xwayland: create a lock to put at %s: %w", lock, err)
 	}
 	tmp := f.Name()
 	_, err = fmt.Fprintf(f, "%10d\n", os.Getpid())
 	if err = errors.Join(err, f.Chmod(0o444), f.Close()); err != nil {
-		return errors.Join(fmt.Errorf("xwayland: write %s for %s: %w", tmp, lock, err), os.Remove(tmp))
+		return "", errors.Join(fmt.Errorf("xwayland: write %s for %s: %w", tmp, lock, err), os.Remove(tmp))
+	}
+	return tmp, nil
+}
+
+func createLock(lock string) error {
+	tmp, err := writeLockTemp(lock)
+	if err != nil {
+		return err
 	}
 	linked := os.Link(tmp, lock)
 	if err := os.Remove(tmp); err != nil {
@@ -168,24 +170,49 @@ func lockHolder(lock string, read func(string) ([]byte, error)) (lockState, erro
 	return lockLive, nil
 }
 
-func (s *sockets) listen() error {
-	for i, name := range []string{"@" + s.path, s.path} {
-		fd, err := unix.Socket(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
-		if err != nil {
-			return fmt.Errorf("xwayland: socket for %s: %w", name, err)
-		}
-		s.fds[i] = fd
-		if err := unix.Bind(fd, &unix.SockaddrUnix{Name: name}); err != nil {
-			return fmt.Errorf("xwayland: bind %s: %w", name, err)
-		}
-		if err := unix.Listen(fd, 1); err != nil {
-			return fmt.Errorf("xwayland: listen on %s: %w", name, err)
-		}
+func (s *sockets) own() error {
+	tmp, err := writeLockTemp(s.lockPath)
+	if err != nil {
+		return fmt.Errorf("xwayland: own display :%d: %w", s.n, err)
+	}
+	if err := os.Rename(tmp, s.lockPath); err != nil {
+		return errors.Join(fmt.Errorf("xwayland: own display :%d: put %s at %s: %w", s.n, tmp, s.lockPath, err), os.Remove(tmp))
 	}
 	return nil
 }
 
+func (s *sockets) listen(remove func(string) error) error {
+	abstract, err := listenUnix("@" + s.path)
+	if err != nil {
+		return err
+	}
+	s.fds[0] = abstract
+	if err := removeStale(s.path, remove); err != nil {
+		return err
+	}
+	s.fds[1], err = listenUnix(s.path)
+	return err
+}
+
+func listenUnix(name string) (int, error) {
+	fd, err := unix.Socket(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return -1, fmt.Errorf("xwayland: socket for %s: %w", name, err)
+	}
+	if err := unix.Bind(fd, &unix.SockaddrUnix{Name: name}); err != nil {
+		return -1, errors.Join(fmt.Errorf("xwayland: bind %s: %w", name, err), unix.Close(fd))
+	}
+	if err := unix.Listen(fd, 1); err != nil {
+		return -1, errors.Join(fmt.Errorf("xwayland: listen on %s: %w", name, err), unix.Close(fd))
+	}
+	return fd, nil
+}
+
 func (s *sockets) close() error {
+	paths := []string{s.lockPath}
+	if s.fds[1] >= 0 {
+		paths = []string{s.path, s.lockPath}
+	}
 	var errs []error
 	for i, fd := range s.fds {
 		if fd >= 0 {
@@ -193,7 +220,7 @@ func (s *sockets) close() error {
 			s.fds[i] = -1
 		}
 	}
-	for _, p := range []string{s.path, s.lockPath} {
+	for _, p := range paths {
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 			errs = append(errs, err)
 		}

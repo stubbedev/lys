@@ -458,6 +458,10 @@ func (s *Server) watchExit(p *process) {
 	}()
 }
 
+func (s *Server) OwnDisplay() error {
+	return s.socks.own()
+}
+
 func (s *Server) TakeOver() {
 	p := s.proc
 	if p == nil || !p.inherited {
