@@ -78,25 +78,13 @@ func WebPChunk(fourcc string, data []byte) []byte {
 // TIFFWithICC is an uncompressed eight-bit RGB TIFF of img whose
 // InterColorProfile tag embeds profile.
 func TIFFWithICC(img *image.NRGBA, profile []byte) []byte {
-	b := img.Bounds()
-	strip := make([]byte, 0, 3*b.Dx()*b.Dy())
-	for i := 0; i < len(img.Pix); i += 4 {
-		strip = append(strip, img.Pix[i:i+3]...)
-	}
 	icc := make([]float64, len(profile))
 	for i, v := range profile {
 		icc[i] = float64(v)
 	}
-	return TIFFRaw("II*\x00", &RawIFD{Strip: strip, Tags: []TIFFTag{
-		{0x0100, 4, []float64{float64(b.Dx())}},
-		{0x0101, 4, []float64{float64(b.Dy())}},
-		{0x0102, 3, []float64{8, 8, 8}},
-		{0x0103, 3, []float64{1}},
-		{0x0106, 3, []float64{2}},
-		{0x0115, 3, []float64{3}},
-		{0x0116, 4, []float64{float64(b.Dy())}},
-		{34675, 7, icc},
-	}})
+	d := RGBIFD(img, false, nil)
+	d.Tags = append(d.Tags, TIFFTag{34675, 7, icc})
+	return TIFFRaw("II*\x00", d)
 }
 
 // dcLuminance is the JPEG standard's luminance DC Huffman table: how many

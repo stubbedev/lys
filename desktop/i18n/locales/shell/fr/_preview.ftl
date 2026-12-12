@@ -45,6 +45,7 @@ preview-find-none = Introuvable
 preview-find-match = { $match } sur { $matches }
 preview-link-page = Page { $page }
 preview-page-of = { $page } sur { $pages }
+preview-pages-damaged = Les pages suivantes sont endommagées et ne peuvent pas être affichées.
 preview-slides = Diapositives
 preview-attachment-failed = Impossible d’ouvrir la pièce jointe « { $name } ».
 preview-mail-from = De :

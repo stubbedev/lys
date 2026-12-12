@@ -45,6 +45,7 @@ preview-find-none = Niet gevonden
 preview-find-match = { $match } van { $matches }
 preview-link-page = Pagina { $page }
 preview-page-of = { $page } van { $pages }
+preview-pages-damaged = De pagina's hierna zijn beschadigd en kunnen niet worden getoond.
 preview-slides = Dia's
 preview-attachment-failed = Kan de bijlage ‘{ $name }’ niet openen.
 preview-mail-from = Van:

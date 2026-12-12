@@ -128,6 +128,9 @@ type View struct {
 	picture  *widget.ImageView
 	video    *widget.Video
 	pages    *pages
+	// pageIndicator says which page of a picture of several pages shows,
+	// under it.
+	pageIndicator *widget.Label
 
 	path     string
 	memory   *Memory
@@ -144,6 +147,11 @@ type View struct {
 	// attached are the attachments shown one from another, the last the
 	// one showing, each over what it came from.
 	attached []attachment
+
+	// page is the page (from zero) of the picture shown that shows or
+	// loads, and picturePages how many pages its file holds, 0 for
+	// anything but a picture of several.
+	page, picturePages int
 }
 
 // attachment is a file a document carries that the view shows: the
@@ -174,6 +182,7 @@ func New(cfg Config) *View {
 	v.video = widget.NewVideo(cfg.Font, small, nil)
 	v.video.SetAutoplay(cfg.Autoplay)
 	v.pages = newPages(cfg.Font, cfg.Invoke, cfg.Spawn, cfg.OpenURI, v.openAttachment)
+	v.pageIndicator = newPageIndicator(cfg.Font)
 	if cfg.Bare {
 		v.frameBare()
 	} else {
@@ -367,11 +376,15 @@ func (v *View) ShowPicture(m Memory) {
 	v.load("", &m, m.Name)
 }
 
-// load starts showing the file at path or the picture m holds, by name:
-// what shows stays while it loads, held, and the icon its name suggests
-// shows when nothing does.
+// load starts showing the file at path or the picture m holds, by name,
+// from its first page unless it is what shows: what shows stays while
+// it loads, held, and the icon its name suggests shows when nothing
+// does.
 func (v *View) load(path string, m *Memory, name string) {
 	v.cancelLoad()
+	if path != v.path || m != v.memory {
+		v.page, v.picturePages = 0, 0
+	}
 	hold := v.held.Pending() || v.renderer != Empty && v.renderer != Loading
 	v.path, v.memory, v.renderer = path, m, Loading
 	v.name.SetText(name)
@@ -413,7 +426,7 @@ func (v *View) guessedType() string {
 
 // request is what loading what the view shows asks for.
 func (v *View) request() Request {
-	return Request{Path: v.path, Memory: v.memory, Fit: image.Pt(2*v.cfg.Image.X, 2*v.cfg.Image.Y), Pages: v.cfg.Pages}
+	return Request{Path: v.path, Memory: v.memory, Fit: image.Pt(2*v.cfg.Image.X, 2*v.cfg.Image.Y), Pages: v.cfg.Pages, Page: v.page}
 }
 
 // showLoading shows the icon of the file loading in place of what
@@ -436,6 +449,7 @@ func (v *View) Close() {
 	v.release()
 	v.fade.Reset()
 	v.path, v.memory, v.renderer = "", nil, Empty
+	v.page, v.picturePages = 0, 0
 	v.name.SetText(v.cfg.Placeholder)
 	v.name.SetVisible(true)
 	v.setDetail("")
@@ -451,8 +465,8 @@ func (v *View) Close() {
 // keyboard; Escape goes back from an attachment a document carries to
 // the document, while one shows; Space and Escape close the view when
 // the host handles that, and Page Up and Page Down page the text,
-// Markdown, document or specimen shown. It reports whether it handled
-// the key.
+// Markdown, document or specimen shown, or turn the pages of a picture
+// of several. It reports whether it handled the key.
 func (v *View) Key(sym xkb.Keysym) bool {
 	if v.renderer == Empty {
 		return false
@@ -514,11 +528,15 @@ func (v *View) Typing() bool { return v.pages.find.typing > 0 && v.pages.find.ba
 // negative one, and reports whether it moved: false for nothing that
 // scrolls, a zero delta, and at the end it heads for. A document's
 // pages and a font's specimen scroll a screen at a time, a Markdown
-// file pages through its rows, and a text file pages the code view it
-// shows in.
+// file pages through its rows, a text file pages the code view it
+// shows in, and a picture of several pages, a TIFF's or an MPO's, shows
+// its next or previous page.
 func (v *View) Page(delta int) bool {
 	if v.paged() {
 		return v.pages.page(delta)
+	}
+	if v.picturePages > 1 {
+		return v.turnPage(delta)
 	}
 	if doc := v.document(); doc != nil {
 		switch {
@@ -536,6 +554,20 @@ func (v *View) Page(delta int) bool {
 		return v.code.PageUp()
 	}
 	return v.code.PageDown()
+}
+
+// turnPage loads the page delta pages on from the one of the picture
+// shown, and reports whether there was one: not for a zero delta, nor
+// before its first page or past its last. What shows stays while it
+// loads, as when the next file loads.
+func (v *View) turnPage(delta int) bool {
+	to := min(max(v.page+delta, 0), v.picturePages-1)
+	if to == v.page {
+		return false
+	}
+	v.page = to
+	v.load(v.path, v.memory, v.name.Text())
+	return true
 }
 
 // document is the document view what shows scrolls in, nil for none.
@@ -595,6 +627,10 @@ func (v *View) apply(c Content) {
 	v.fade.Fade(crossfade)
 	name := v.shownName()
 	v.renderer, v.shown, v.shownPath = c.renderer, c, v.path
+	v.picturePages = c.pages
+	if c.pagesErr != nil {
+		log.Print(c.pagesErr)
+	}
 	switch c.renderer {
 	case Image, Thumbnail:
 		if r := c.picture.refine; r != nil {
@@ -632,6 +668,7 @@ func (v *View) apply(c Content) {
 		v.fit(v.pages.root, v.pagesSize())
 	case Failed:
 		v.fail(c.failure, c.err)
+		v.notePages()
 	default:
 		panic(fmt.Sprintf("preview: a load landed as %v", c.renderer))
 	}
@@ -830,6 +867,20 @@ func (v *View) fitPicture() {
 	}
 	w, h := v.shown.picture.orient.Size(size.X, size.Y)
 	v.fit(v.picture, thumbnail.FitSize(image.Rect(0, 0, w, h), v.cfg.Image.X, v.cfg.Image.Y))
+	v.notePages()
+}
+
+// notePages says under a picture of several pages which of them shows,
+// and under a picture shown why the pages past those counted do not.
+func (v *View) notePages() {
+	if v.picturePages > 1 {
+		v.pageIndicator.SetText(pageOf(i18n.Shell().Integer(int64(v.page+1)), v.picturePages))
+		v.visual.Append(v.pageIndicator, false)
+	}
+	if v.shown.pagesErr != nil && v.renderer == Image {
+		v.message.SetText(i18n.T("preview-pages-damaged"))
+		v.visual.Append(v.message, false)
+	}
 }
 
 // fitVideo fits the video playing into the Image box, the tags of a

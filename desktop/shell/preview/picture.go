@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io"
 	"log"
 	"net/url"
 	"os"
@@ -228,46 +229,56 @@ func (p *Pictures) holdStandIn(ctx context.Context, info Info, name string, need
 	return Content{info: info, renderer: Image, picture: picture{img: stand.Image, orient: o, size: image.Pt(w, h), free: free, refine: r}}, true
 }
 
-// loadMemory decodes the picture m holds as loadPicture decodes a file,
-// its type the format its bytes are in.
-func loadMemory(ctx context.Context, src Sources, m Memory) Content {
+// loadMemory decodes page of the picture m holds as loadPictureFile
+// decodes a file's, its type the format its bytes are in.
+func loadMemory(ctx context.Context, src Sources, m Memory, page int) Content {
 	data, err := m.Read()
 	if err != nil {
 		return failed(Info{Type: anyPicture}, Unreadable, fmt.Errorf("preview: reading the picture %q: %w", m.Name, err))
 	}
 	info := Info{Type: anyPicture, Size: int64(len(data))}
+	r := bytes.NewReader(data)
+	if page > 0 {
+		return counted(loadPage(ctx, src, m.Name, r, info.Size, info, page), m.Name, r, info.Size)
+	}
+	return counted(loadWholeMemory(ctx, src, m.Name, data, info), m.Name, r, info.Size)
+}
+
+// loadWholeMemory decodes the picture data holds, named name, whole, as
+// loadPicture decodes a file.
+func loadWholeMemory(ctx context.Context, src Sources, name string, data []byte, info Info) Content {
+	orient := func() exif.Orientation { return imagedecode.OrientationOf(data, name) }
 	if imagedecode.NeedsHelper(bytes.NewReader(data)) {
-		return loadDataConfined(ctx, src, m.Name, data, info)
+		return loadWrittenConfined(ctx, src, bytes.NewReader(data), info, orient())
 	}
 	mimeType, need, err := imagedecode.MeasureData(data)
 	if err != nil {
-		return failed(info, Undecodable, fmt.Errorf("preview: the picture %q: %w", m.Name, err))
+		return failed(info, Undecodable, fmt.Errorf("preview: the picture %q: %w", name, err))
 	}
 	info.Type, info.Description = mimeType, src.MIME.Comment(mimeType)
-	orient := func() exif.Orientation { return imagedecode.OrientationOf(data, m.Name) }
 	animation, animated, err := imagedecode.AnimationBytes(bytes.NewReader(data))
 	if err != nil {
-		return failed(info, Undecodable, fmt.Errorf("preview: the picture %q: %w", m.Name, err))
+		return failed(info, Undecodable, fmt.Errorf("preview: the picture %q: %w", name, err))
 	}
 	if animated {
-		return src.Pictures.hold(ctx, info, m.Name, animation, orient, func() (imagedecode.Decoded, error) {
+		return src.Pictures.hold(ctx, info, name, animation, orient, func() (imagedecode.Decoded, error) {
 			return decodeAnimation(data)
 		})
 	}
-	c := src.Pictures.hold(ctx, info, m.Name, need, orient, func() (imagedecode.Decoded, error) {
+	c := src.Pictures.hold(ctx, info, name, need, orient, func() (imagedecode.Decoded, error) {
 		img, err := imagedecode.Decode(data)
 		return imagedecode.Decoded{Image: img}, err
 	})
 	if errors.Is(c.err, imagedecode.ErrNeedsHelper) {
-		return loadDataConfined(ctx, src, m.Name, data, info)
+		return loadWrittenConfined(ctx, src, bytes.NewReader(data), info, orient())
 	}
 	return c
 }
 
-// loadDataConfined is the picture data, named name, holds as
-// loadConfined has the helper decode it, from a private file it is
-// written to for the run.
-func loadDataConfined(ctx context.Context, src Sources, name string, data []byte, info Info) Content {
+// loadWrittenConfined is the picture picture writes as loadConfined has
+// the helper decode it, from a private file it is written to for the
+// run, shown as orient says.
+func loadWrittenConfined(ctx context.Context, src Sources, picture io.WriterTo, info Info, orient exif.Orientation) Content {
 	f, err := os.CreateTemp("", "lys-preview-")
 	if err != nil {
 		return failed(info, Unreadable, fmt.Errorf("preview: a file for the helper to decode a picture from: %w", err))
@@ -277,13 +288,13 @@ func loadDataConfined(ctx context.Context, src Sources, name string, data []byte
 			log.Printf("preview: removing %s: %v", f.Name(), err)
 		}
 	}()
-	if _, err := f.Write(data); err != nil {
+	if _, err := picture.WriteTo(f); err != nil {
 		return failed(info, Unreadable, errors.Join(fmt.Errorf("preview: writing %s for the helper: %w", f.Name(), err), f.Close()))
 	}
 	if err := f.Close(); err != nil {
 		return failed(info, Unreadable, fmt.Errorf("preview: writing %s for the helper: %w", f.Name(), err))
 	}
-	return loadConfined(ctx, src, f.Name(), info, imagedecode.OrientationOf(data, name))
+	return loadConfined(ctx, src, f.Name(), info, orient)
 }
 
 // fileAnimationBytes is what decoding every frame of the animation at

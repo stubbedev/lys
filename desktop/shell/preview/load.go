@@ -78,13 +78,16 @@ type Sources struct {
 var errNoRemote = errors.New("preview: no network location is reached")
 
 // Request is a file to load, or a picture held in memory (Memory, when
-// Path is ""), the box in pixels a thumbnail is made to fit, and
-// whether a document loads its pages rather than its thumbnail.
+// Path is ""), the box in pixels a thumbnail is made to fit, whether a
+// document loads its pages rather than its thumbnail, and which page
+// (from zero) of a picture of several pages, a TIFF's or an MPO's,
+// loads.
 type Request struct {
 	Path   string
 	Memory *Memory
 	Fit    image.Point
 	Pages  bool
+	Page   int
 }
 
 // Fetched is a file or a folder on a network location made readable:
@@ -129,9 +132,12 @@ const (
 )
 
 // Content is a loaded preview of one file: its Info and what it shows
-// as, by its renderer (an archive's item count and size in folder), and
-// for a document shown as its thumbnail or icon, why its pages are not
-// (docErr). A view frees what it holds once nothing shows it (discard).
+// as, by its renderer (an archive's item count and size in folder), for
+// a document shown as its thumbnail or icon, why its pages are not
+// (docErr), and for a picture, the pages its file holds (pages, 0 for a
+// file whose pages are not counted) and why those past them do not
+// show (pagesErr). A view frees what it holds once nothing shows it
+// (discard).
 type Content struct {
 	info     Info
 	renderer Renderer
@@ -145,6 +151,8 @@ type Content struct {
 	failure  Failure
 	err      error
 	docErr   error
+	pages    int
+	pagesErr error
 }
 
 // Renderer is what the content shows as.
@@ -241,7 +249,7 @@ func failed(info Info, f Failure, err error) Content {
 // shows what its listing found.
 func Load(ctx context.Context, src Sources, req Request) Content {
 	if req.Memory != nil {
-		return loadMemory(ctx, src, *req.Memory)
+		return loadMemory(ctx, src, *req.Memory, req.Page)
 	}
 	if vfs.IsRemote(req.Path) {
 		got, err := fetch(ctx, src, req.Path)
@@ -276,14 +284,8 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 		if thumbnail.IsConfined(src.MIME, info.Type) {
 			return loadConfined(ctx, src, req.Path, info, exif.TopLeft)
 		}
-		if imagedecode.NeedsHelperFile(req.Path) {
-			return loadConfined(ctx, src, req.Path, info, imagedecode.Orientation(req.Path))
-		}
 		if !src.MIME.IsA(info.Type, svgType) {
-			if c := loadPicture(ctx, src.Pictures, req.Path, req.Fit, info); !errors.Is(c.err, imagedecode.ErrNeedsHelper) {
-				return c
-			}
-			return loadConfined(ctx, src, req.Path, info, imagedecode.Orientation(req.Path))
+			return loadPictureFile(ctx, src, req, info)
 		}
 		if c, ok := loadSVG(ctx, src.Pictures, req, info); ok {
 			return c

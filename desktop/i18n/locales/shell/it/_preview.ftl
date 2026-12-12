@@ -45,6 +45,7 @@ preview-find-none = Non trovato
 preview-find-match = { $match } di { $matches }
 preview-link-page = Pagina { $page }
 preview-page-of = { $page } di { $pages }
+preview-pages-damaged = Le pagine successive sono danneggiate e non possono essere mostrate.
 preview-slides = Diapositive
 preview-attachment-failed = Impossibile aprire l’allegato «{ $name }».
 preview-mail-from = Da:

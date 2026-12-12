@@ -112,8 +112,7 @@ func newPages(font render.Font, invoke, spawn func(func()), openURI func(string)
 	p.sheets = newSheetTabs(font)
 	p.strip = newSlideStrip()
 	p.strip.bar.WatchRange(p.refresh)
-	p.indicator = widget.NewLabel(font, widgets.TextPx(styling.Caption, 1), "", 0)
-	p.indicator.AddClass(css.Toolbar, "preview-page-indicator")
+	p.indicator = newPageIndicator(font)
 	p.indicator.SetVisible(false)
 	p.notice = widget.NewLabel(font, widgets.TextPx(styling.Caption, 1), "", 0)
 	p.notice.AddClass(css.Toolbar, "preview-notice")
@@ -128,6 +127,19 @@ func newPages(font render.Font, invoke, spawn func(func()), openURI func(string)
 	p.root.AppendAligned(p.notice, widget.AlignCenter, widget.AlignStart)
 	p.clear()
 	return p
+}
+
+// newPageIndicator is the label saying which page of how many shows.
+func newPageIndicator(font render.Font) *widget.Label {
+	l := widget.NewLabel(font, widgets.TextPx(styling.Caption, 1), "", 0)
+	l.AddClass(css.Toolbar, "preview-page-indicator")
+	return l
+}
+
+// pageOf is what a page indicator says of the page labelled label of
+// pages.
+func pageOf(label string, pages int) string {
+	return i18n.T("preview-page-of", i18n.Str("page", label), i18n.Int("pages", int64(pages)))
 }
 
 // show shows d's pages fitted into box: as wide as the box lets the
@@ -266,7 +278,7 @@ func (p *pages) refresh() {
 	p.sheets.mark(middle)
 	p.strip.mark(middle)
 	if p.indicator.Visible() {
-		if text := i18n.T("preview-page-of", i18n.Str("page", p.doc.info.Label(middle)), i18n.Int("pages", int64(len(p.slots)))); text != p.indicator.Text() {
+		if text := pageOf(p.doc.info.Label(middle), len(p.slots)); text != p.indicator.Text() {
 			p.indicator.SetText(text)
 		}
 	}
