@@ -227,7 +227,14 @@ warm) and its gates run apart for the same reason: in that attempt, cold,
 `vet`, `lint` and `no-fused` took 58, 152 and 196 s beside the race suite,
 which had not finished 389 s after the 91 s `go build`. The parts of settings' race suite (`settings/1` to
 `settings/4` about 225 s each, `settings/5` about 90 s) have a job each, or
-share it with work that is light beside them.
+share it with work that is light beside them. A change under `lib/` recompiles
+almost every component, and in run 49030149119 three jobs overran the 8
+minutes that way: `shell:gates` (582 s, 122 s warm), `ui/2:gates ui/3:gates`
+(541 s, 187 s warm) and `settings/3:race ui/1:gates login:gates` (530 s, 216 s
+warm), with `ui/3`'s `lint` alone at 347 s and `ui/2`'s `test-lysdebug` at
+351 s. So a component's static-gates part has a job apart from its other
+gates (`shell/3:gates` and `shell/4:gates`, `ui/2:gates` and `ui/3:gates`),
+and `settings/3:race` runs apart from `ui/1:gates login:gates`.
 
 `go-jobs` lists each runner's jobs longest first, and the plan lists the
 component jobs first, then aarch64's Go jobs, then x86_64's, so the longest
