@@ -217,7 +217,9 @@ eval-jobs select *flags:
 # are compiled once, before any part starts, so the parts only link and run:
 # four parts compiling the same packages at once took 17.5 GB, past what a
 # runner has, and the runner died. Before
-# any of it, each target component's justfile must pass `just --fmt --check`.
+# any of it, each target component's justfile must pass `just --fmt --check`,
+# and nix/go-packages.json must match the tree's Go imports, which
+# `just go-packages` writes, so a change to them fails here rather than in CI.
 [script("bash")]
 gates *targets:
     set -euo pipefail
@@ -249,6 +251,17 @@ gates *targets:
             exit 1
         fi
     done
+    # shellcheck source=/dev/null
+    if ! (
+        set +euo pipefail
+        source "${envs[${components[0]}]}"
+        set -euo pipefail
+        go run ./ci/gopackages -check nix/go-packages.json
+    ) > "${dir}/gopackages.log" 2>&1; then
+        echo "gates: nix/go-packages.json does not match the tree; just go-packages rewrites it:" >&2
+        cat "${dir}/gopackages.log" >&2
+        exit 1
+    fi
     # shellcheck source=/dev/null
     if ! (
         set +euo pipefail
