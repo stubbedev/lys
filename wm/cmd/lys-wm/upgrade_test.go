@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -31,7 +32,9 @@ import (
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	cwlr "github.com/stubbedev/lys/wm/internal/protocol/client/wlrlayershell"
 	cxdg "github.com/stubbedev/lys/wm/internal/protocol/client/xdgshell"
+	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/session"
+	"github.com/stubbedev/lys/wm/internal/spawn"
 	"github.com/stubbedev/lys/wm/internal/testclient"
 	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/internal/xwayland"
@@ -1026,6 +1029,107 @@ func TestAFailedHandoverResumesOnlyOnceTheHolderReportsTheExit(t *testing.T) {
 	end.exit()
 	if len(resumed) != 1 || resumed[0] == nil || !strings.Contains(resumed[0].Error(), "fake-lys-wm did not take over") {
 		t.Fatalf("resumed with %v, want once with why fake-lys-wm did not take over", resumed)
+	}
+}
+
+type absentXListener struct{ xwayland.Listener }
+
+func TestAFailedAckPutsTheSurvivingLysWMBackInTheXDisplayLock(t *testing.T) {
+	l, err := loop.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	d, err := server.New(l, server.Options{RuntimeDir: testenv.SocketDir(t), Report: func(err error) { t.Error(err) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := d.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	spawner, err := spawn.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := spawner.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	dir := testenv.SocketDir(t)
+	xw, err := xwayland.Listen(l, d, xwayland.Options{Binary: shellPath(t), Dir: dir, Log: io.Discard, Report: func(err error) { t.Error(err) }, Listener: absentXListener{}, TransferTimeout: time.Second, IdleGrace: xwayland.IdleGrace, Spawner: spawner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := xw.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	lock := filepath.Join(dir, ".X"+strings.TrimPrefix(xw.Display(), ":")+"-lock")
+	lockOf := func(pid int) string { return fmt.Sprintf("%10d\n", pid) }
+
+	child := exec.Command(shellPath(t), "-c", "read line")
+	stdin, err := child.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stdin.Close()
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adopter := make(chan error, 1)
+	go func() {
+		defer func() { _ = unix.Close(pair[1]) }()
+		var commit string
+		if _, err := handover.Receive(pair[1], &handoverState{}); err != nil {
+			adopter <- fmt.Errorf("receive the state: %w", err)
+			return
+		}
+		if err := handover.Send(pair[1], stateReady, nil); err != nil {
+			adopter <- fmt.Errorf("send ready: %w", err)
+			return
+		}
+		if _, err := handover.Receive(pair[1], &commit); err != nil || commit != stateCommit {
+			adopter <- fmt.Errorf("receive the commit: %q, %w", commit, err)
+			return
+		}
+		tmp := lock + "-adopter"
+		if err := os.WriteFile(tmp, []byte(lockOf(child.Process.Pid)), 0o444); err != nil {
+			adopter <- err
+			return
+		}
+		adopter <- os.Rename(tmp, lock)
+	}()
+
+	var resumed []error
+	u := &upgrader{loop: l, xw: xw}
+	end := u.handoverEnd(func(err error) { resumed = append(resumed, err) })
+	logs := &tail{closed: make(chan struct{})}
+	close(logs.closed)
+	u.drive(child.Process.Pid, &handoverPeer{fd: pair[0]}, end, &handoverState{}, &handover.FDs{}, logs, "fake-lys-wm")
+	if err := <-adopter; err != nil {
+		t.Fatalf("the fake new lys-wm: %v", err)
+	}
+	if err := child.Wait(); err == nil {
+		t.Fatal("the failed handover left the new process running")
+	}
+	looptest.RunUntil(t, l, "the failed handover to reach the loop", func() bool { return end.failed })
+	if data, err := os.ReadFile(lock); err != nil || string(data) != lockOf(child.Process.Pid) {
+		t.Fatalf("before the holder reported the exit the lock reads %q, %v, want the new lys-wm's pid left alone", data, err)
+	}
+	end.exit()
+	if len(resumed) != 1 || resumed[0] == nil || !strings.Contains(resumed[0].Error(), "fake-lys-wm did not take over") {
+		t.Fatalf("resumed with %v, want once with why fake-lys-wm did not take over", resumed)
+	}
+	if data, err := os.ReadFile(lock); err != nil || string(data) != lockOf(os.Getpid()) {
+		t.Fatalf("after the failed handover the X display lock reads %q, %v, want this lys-wm's pid %d", data, err, os.Getpid())
 	}
 }
 

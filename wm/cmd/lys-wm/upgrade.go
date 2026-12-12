@@ -486,7 +486,7 @@ func (u *upgrader) spawn(binary string, conn *os.File, resume func(error)) {
 		return
 	}
 	peer := &handoverPeer{fd: pair[0]}
-	end := &handoverEnd{resume: resume}
+	end := u.handoverEnd(resume)
 	u.spawned = true
 	pid, err := u.holder.Spawn(binary, u.args, pair[1], stderrPipe[1], func() {
 		peer.shutdown()
@@ -499,6 +499,17 @@ func (u *upgrader) spawn(binary string, conn *os.File, resume func(error)) {
 		return
 	}
 	go u.drive(pid, peer, end, st, t, logs, binary)
+}
+
+func (u *upgrader) handoverEnd(resume func(error)) *handoverEnd {
+	return &handoverEnd{resume: func(cause error) { resume(errors.Join(cause, u.reclaimX11())) }}
+}
+
+func (u *upgrader) reclaimX11() error {
+	if u.xw == nil {
+		return nil
+	}
+	return u.xw.OwnDisplay()
 }
 
 type handoverEnd struct {
