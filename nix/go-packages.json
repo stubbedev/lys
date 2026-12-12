@@ -19862,6 +19862,9 @@
       "fmt",
       "image"
     ],
+    "testImports": [
+      "lib/testhome"
+    ],
     "testExternal": [
       "testing"
     ]
