@@ -1278,6 +1278,7 @@ settings-bar-preview = Voorbeeld van de balk
 settings-bar-preview-none = De balkindeling toont geen balk op alle beeldschermen
 settings-bar-item-preview = Voorbeeld van de knop
 settings-bar-states-unread = Het voorbeeld toont voorbeeldtoestanden
+settings-bar-states-submap = Submap
 settings-keybind-mode-default = Standaard
 settings-preview-failed = Geen voorbeeld
 settings-osd-preview = Voorbeeld van de OSD

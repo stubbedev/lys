@@ -1289,6 +1289,7 @@ settings-bar-preview = Vista previa de la barra
 settings-bar-preview-none = El diseño de la barra no muestra ninguna barra en todos los monitores
 settings-bar-item-preview = Vista previa del botón
 settings-bar-states-unread = La vista previa muestra estados de ejemplo
+settings-bar-states-submap = Submapa
 settings-keybind-mode-default = Predeterminado
 settings-preview-failed = Sin vista previa
 settings-osd-preview = Vista previa del OSD

@@ -1291,6 +1291,7 @@ settings-bar-preview = Aperçu de la barre
 settings-bar-preview-none = La disposition de la barre n’affiche aucune barre sur tous les écrans
 settings-bar-item-preview = Aperçu du bouton
 settings-bar-states-unread = L’aperçu montre des états d’exemple
+settings-bar-states-submap = Sous-mode
 settings-keybind-mode-default = Par défaut
 settings-preview-failed = Pas d’aperçu
 settings-osd-preview = Aperçu de l’OSD

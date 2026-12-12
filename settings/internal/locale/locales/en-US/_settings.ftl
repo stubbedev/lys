@@ -1288,6 +1288,7 @@ settings-bar-preview = Bar preview
 settings-bar-preview-none = The bar layout shows no bar on every monitor
 settings-bar-item-preview = Button preview
 settings-bar-states-unread = The preview shows sample states
+settings-bar-states-submap = Submap
 settings-keybind-mode-default = Default
 settings-preview-failed = No preview
 settings-osd-preview = OSD preview

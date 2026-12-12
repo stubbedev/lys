@@ -8,7 +8,9 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
@@ -92,7 +94,7 @@ func TestALayoutOutsideTheXKBRegistryIsSaidNotGuessed(t *testing.T) {
 	if !p.problem.Visible() || len(p.states) != 1 || p.problem.Text() != locale.T().Get("settings-bar-states-unread") || !strings.Contains(p.problem.detail.Text(), "zz") || p.problem.detail.Visible() {
 		t.Errorf("an unknown layout gave states %v and problem shown %v reading %q over %q, want the one known layout and the problem said", chipNames(p), p.problem.Visible(), p.problem.Text(), p.problem.detail.Text())
 	}
-	if p.chips.Visible() {
+	if p.picker.Visible() {
 		t.Error("a single state offers chips to pick it")
 	}
 }
@@ -101,10 +103,33 @@ func TestWithoutLysWMThePreviewKeepsItsSamples(t *testing.T) {
 	k := testKit(t, "")
 	k.parts.wm = false
 	p := steppedOf(t, k, "keybind-mode")
-	if len(p.states) != 0 || p.chips.Visible() || p.problem.Visible() {
-		t.Errorf("without lys-wm the preview offers %v, chips shown %v, problem shown %v", chipNames(p), p.chips.Visible(), p.problem.Visible())
+	if len(p.states) != 0 || p.picker.Visible() || p.problem.Visible() {
+		t.Errorf("without lys-wm the preview offers %v, chips shown %v, problem shown %v", chipNames(p), p.picker.Visible(), p.problem.Visible())
 	}
 	if previewLabel(t, p) == "" {
 		t.Error("without lys-wm the preview shows no sample label")
+	}
+}
+
+// The chips picking a preview's state stood under no caption, where
+// every other group of chips under a bar item's preview has one. They
+// stand under a caption naming what they pick: a submap for
+// keybind-mode, a keyboard layout for keyboard-input.
+func TestASteppedPreviewsChipsStandUnderTheirCaption(t *testing.T) {
+	for _, c := range []struct{ page, config, caption string }{
+		{"keybind-mode", "submaps:\n  resize:\n    - {chord: Escape, action: kill}\n", "settings-bar-states-submap"},
+		{"keyboard-input", "input:\n  keyboard:\n    layout: us,de\n", "settings-region-layout"},
+	} {
+		k, _, _, _ := wmKit(t, c.config)
+		p := steppedOf(t, k, c.page)
+		p.Arrange(render.Rect{W: windowWidth, H: widget.SizeWithin(p, widget.Size{W: windowWidth, H: windowHeight}).H})
+		label := treetest.LabelReading(t, p, locale.T().Get(c.caption))
+		caption, chips := label.Bounds(), p.chips.Bounds()
+		if !p.picker.Visible() || !treetest.Contains(p.picker, p.chips) || !label.HasClass(css.Caption) {
+			t.Errorf("%s: the chips stand in no caption tile", c.page)
+		}
+		if caption.Y+caption.H > chips.Y || caption.X != chips.X {
+			t.Errorf("%s: the caption at %v does not head the chips at %v", c.page, caption, chips)
+		}
 	}
 }

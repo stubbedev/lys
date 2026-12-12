@@ -1288,6 +1288,7 @@ settings-bar-preview = Leistenvorschau
 settings-bar-preview-none = Das Leistenlayout zeigt keine Leiste auf allen Bildschirmen
 settings-bar-item-preview = Schaltflächenvorschau
 settings-bar-states-unread = Die Vorschau zeigt Beispielzustände
+settings-bar-states-submap = Untermodus
 settings-keybind-mode-default = Standard
 settings-preview-failed = Keine Vorschau
 settings-osd-preview = OSD-Vorschau

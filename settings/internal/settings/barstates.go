@@ -24,8 +24,9 @@ type barState struct {
 type barStates func(k *kit, cfg *config.Config) ([]barState, error)
 
 // steppedPreview is a module's bar item preview in one of its real
-// states: a chip per state picks the one shown, and a press on the
-// module's own chip shows the next, as the bar steps through them.
+// states: a chip per state, under a caption naming what they are,
+// picks the one shown, and a press on the module's own chip shows the
+// next, as the bar steps through them.
 type steppedPreview struct {
 	*widget.Box
 	k       *kit
@@ -35,24 +36,26 @@ type steppedPreview struct {
 	at      int
 	shown   *livePreview
 	chips   *widget.ChoiceChips
+	picker  *widget.Box
 	problem *inlineState
 }
 
 // steppingThrough is a module's preview stepping through the states
-// read gives.
-func steppingThrough(module config.BarModule, read barStates) func(k *kit) previewWidget {
-	return func(k *kit) previewWidget { return newSteppedPreview(k, module, read) }
+// read gives, its chips captioned by the message captionKey.
+func steppingThrough(module config.BarModule, read barStates, captionKey string) func(k *kit) previewWidget {
+	return func(k *kit) previewWidget { return newSteppedPreview(k, module, read, captionKey) }
 }
 
-func newSteppedPreview(k *kit, module config.BarModule, read barStates) *steppedPreview {
+func newSteppedPreview(k *kit, module config.BarModule, read barStates, captionKey string) *steppedPreview {
 	p := &steppedPreview{Box: gapBox(widget.Column), k: k, module: module, read: read}
 	p.chips = newChipGroup(k, widget.ChooseOne, nil)
 	p.chips.OnChanged = func(i int, _ bool) { p.show(i) }
+	p.picker = k.captioned(locale.T().Get(captionKey), p.chips)
 	p.problem = k.inlineState()
 	p.readStates()
 	p.shown = newLivePreview(k, "settings-bar-item-preview", p.draw)
 	p.Append(p.shown, false)
-	p.Append(p.chips, false)
+	p.Append(p.picker, false)
 	p.Append(p.problem, false)
 	return p
 }
@@ -81,7 +84,7 @@ func (p *steppedPreview) readStates() {
 		names[i] = s.name
 	}
 	setChips(p.k, p.chips, names)
-	p.chips.SetVisible(len(states) > 1)
+	p.picker.SetVisible(len(states) > 1)
 	p.mark()
 }
 

@@ -343,7 +343,7 @@ func idleInhibitPage(*config.Config) pageSpec {
 func keybindModePage(*config.Config) pageSpec {
 	const m = "modules.keybind-mode"
 	return barItemPage(config.ModuleKeybindMode, pageSpec{id: "keybind-mode", navKey: "settings-nav-keybind-mode", icon: "ld-layers-symbolic", header: "settings-page-keybind-mode"}, barItemParts{
-		preview:  steppingThrough(config.ModuleKeybindMode, submapStates),
+		preview:  steppingThrough(config.ModuleKeybindMode, submapStates, "settings-bar-states-submap"),
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format"), field(m + ".auto-hide")}}},
 		icons:    iconPerState(m + ".icon-name"),
 	})
@@ -353,7 +353,7 @@ func keybindModePage(*config.Config) pageSpec {
 func keyboardInputPage(*config.Config) pageSpec {
 	const m = "modules.keyboard-input"
 	return barItemPage(config.ModuleKeyboardInput, pageSpec{id: "keyboard-input", navKey: "settings-nav-keyboard-input", icon: "ld-keyboard-symbolic", header: "settings-page-keyboard-input"}, barItemParts{
-		preview:  steppingThrough(config.ModuleKeyboardInput, layoutStates),
+		preview:  steppingThrough(config.ModuleKeyboardInput, layoutStates, "settings-region-layout"),
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{field(m + ".format"), field(m+".layout-alias-map", layoutAliasRow)}}},
 		icons:    iconPerState(m + ".icon-name"),
 	})
