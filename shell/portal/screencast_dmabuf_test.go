@@ -6,8 +6,11 @@ import (
 	"image"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dmabuf"
@@ -298,6 +301,32 @@ type fakeFill struct {
 	formats []capture.DmabufFormat
 	asked   int
 	starts  int
+	// frame numbers the frames change has published; filled is the frame
+	// each buffer was last filled with, by its memory, which a fill of a
+	// frame it holds already reports nothing for. wake is the stream's, told
+	// of each change.
+	mu     sync.Mutex
+	frame  int
+	filled map[*byte]int
+	wake   func()
+}
+
+// change publishes a new frame, or moves the pointer the stream paints over
+// them, and tells the stream.
+func (f *fakeFill) change() {
+	f.mu.Lock()
+	f.frame++
+	wake := f.wake
+	f.mu.Unlock()
+	if wake != nil {
+		wake()
+	}
+}
+
+func (f *fakeFill) Notify(wake func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.wake = wake
 }
 
 func (f *fakeFill) Info() capture.StreamInfo { return f.info }
@@ -313,10 +342,19 @@ func (f *fakeFill) DmabufFormats() ([]capture.DmabufFormat, error) {
 func (f *fakeFill) Start() { f.starts++ }
 
 func (f *fakeFill) Fill(dst []byte) ([]capture.Rect, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.empty {
 		return nil, false
 	}
 	f.fills++
+	if f.filled == nil {
+		f.filled = map[*byte]int{}
+	}
+	if at, ok := f.filled[&dst[0]]; ok && at == f.frame {
+		return []capture.Rect{}, true
+	}
+	f.filled[&dst[0]] = f.frame
 	for at := 0; at+4 <= len(dst); at += 4 {
 		copy(dst[at:at+4], f.pixel[:])
 	}
@@ -476,29 +514,30 @@ func TestAClaimedTargetIsFilledFromTheSharedCapture(t *testing.T) {
 		}
 	})
 
-	t.Run("a still capture fills no buffer", func(t *testing.T) {
+	t.Run("a capture with no frame yet fills no buffer until its first", func(t *testing.T) {
 		fill := shmFill()
 		fill.empty = true
-		dev, sess := &fakeDevice{}, newFakeSession()
-		sess.openErr = capture.ErrSourceClaimed
-		src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer src.Close()
-		src.shared = fill
-		woken, wake := copyEnded()
-		src.NotifyFrames(wake)
+		src, woken := claimedSource(t, fill)
+		src.refresh = time.Hour
 		buf, err := src.AllocDmabuf()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, ok := src.FillDmabuf(buf); ok {
-			t.Fatal("a buffer went out with no frame")
+		defer buf.Release()
+		for i := range 10 {
+			if cycle(t, src, buf) {
+				t.Fatalf("cycle %d sent a buffer with no frame", i)
+			}
 		}
-		waittest.For(t, woken, "the copy of a still target")
-		if _, ok := src.FillDmabuf(buf); ok {
-			t.Fatal("a buffer of a still target went out")
+		if n := woken.Load(); n != 0 {
+			t.Fatalf("a capture with no frame woke the producer %d times", n)
+		}
+		fill.mu.Lock()
+		fill.empty = false
+		fill.mu.Unlock()
+		fill.change()
+		if cycle(t, src, buf) || !cycle(t, src, buf) {
+			t.Fatal("the capture's first frame did not go out")
 		}
 	})
 }
@@ -539,5 +578,162 @@ func TestARevokedTargetIsFilledFromTheSharedCapture(t *testing.T) {
 	damage, ok := src.FillDmabuf(buf)
 	if !ok || len(damage) != 1 || damage[0] != (pipewire.Rect{X: 4, Y: 6, Width: 8, Height: 2}) {
 		t.Fatalf("the revoked stream's frame = %v, %v; want the shared frame's damage", damage, ok)
+	}
+}
+
+// claimedSource is a GPU stream of a target another stream holds the capture
+// of, filled from fill, with the producer's wakes counted.
+func claimedSource(t *testing.T, fill *fakeFill) (*gpuSource, *atomic.Int64) {
+	t.Helper()
+	sess := newFakeSession()
+	sess.openErr = capture.ErrSourceClaimed
+	src, err := newGPUSource(shm64x32(), &fakeDevice{}, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(src.Close)
+	src.shared = fill
+	var woken atomic.Int64
+	src.NotifyFrames(func() { woken.Add(1) })
+	return src, &woken
+}
+
+// cycle is one producer cycle on buf: the buffer goes out if a frame is ready
+// in it, else a copy into it starts, which the cycle waits to be filed.
+func cycle(t *testing.T, src *gpuSource, buf pipewire.Dmabuf) bool {
+	t.Helper()
+	if _, ok := src.FillDmabuf(buf); ok {
+		return true
+	}
+	waittest.Until(t, func() bool {
+		src.mu.Lock()
+		defer src.mu.Unlock()
+		return src.inflight == nil
+	}, "the copy to be filed")
+	return false
+}
+
+// A GPU stream filled from a still target's shared capture sends nothing over
+// any number of producer cycles and does not wake the producer: no upload,
+// not even an empty one. A change — a frame, or a move of the pointer the
+// stream paints — wakes it once, and the next cycles send exactly one frame,
+// with the change's damage, before the stream is quiet again.
+func TestAStillSharedTargetSendsNothingUntilItChanges(t *testing.T) {
+	fill := shmFill()
+	src, woken := claimedSource(t, fill)
+	src.refresh = time.Hour
+	buf, err := src.AllocDmabuf()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(buf.Release)
+	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	sent := func(cycles int) int {
+		n := 0
+		for range cycles {
+			if cycle(t, src, buf) {
+				n++
+			}
+		}
+		return n
+	}
+	if n := sent(2); n != 1 {
+		t.Fatalf("the first frame went out %d times in two cycles, want once", n)
+	}
+	const still = 100
+	wakes, uploads := woken.Load(), len(alloc.uploaded)
+	if n := sent(still); n != 0 {
+		t.Fatalf("%d cycles of a still target sent %d buffers", still, n)
+	}
+	if woken.Load() != wakes || len(alloc.uploaded) != uploads {
+		t.Fatalf("%d cycles of a still target woke the producer %d times and uploaded %d rects", still, woken.Load()-wakes, len(alloc.uploaded)-uploads)
+	}
+	for i := range 3 {
+		fill.change()
+		if got := woken.Load() - wakes; got != 1 {
+			t.Fatalf("change %d woke the producer %d times, want once", i, got)
+		}
+		if _, ok := src.FillDmabuf(buf); ok {
+			t.Fatalf("change %d sent a buffer before a copy filled it", i)
+		}
+		waittest.Until(t, func() bool { return woken.Load()-wakes == 2 }, fmt.Sprintf("the upload of change %d", i))
+		damage, ok := src.FillDmabuf(buf)
+		if !ok || len(damage) != 1 || damage[0] != (pipewire.Rect{X: 4, Y: 6, Width: 8, Height: 2}) {
+			t.Fatalf("change %d went out as %v, %v; want its damage", i, damage, ok)
+		}
+		wakes = woken.Load()
+		if n := sent(still); n != 0 {
+			t.Fatalf("change %d went out %d more times over %d still cycles", i, n, still)
+		}
+		if woken.Load() != wakes {
+			t.Fatalf("change %d woke the producer %d more times over %d still cycles", i, woken.Load()-wakes, still)
+		}
+	}
+}
+
+// A buffer the consumer has the target's newest frame in another buffer of is
+// not sent again: one change goes out once, in whichever buffer is filled
+// first, though the others are behind it.
+func TestAChangeGoesOutInOneBuffer(t *testing.T) {
+	fill := shmFill()
+	src, _ := claimedSource(t, fill)
+	src.refresh = time.Hour
+	var bufs []pipewire.Dmabuf
+	for range 3 {
+		b, err := src.AllocDmabuf()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(b.Release)
+		bufs = append(bufs, b)
+	}
+	for round := range 3 {
+		sent := 0
+		for range 4 {
+			for _, b := range bufs {
+				if cycle(t, src, b) {
+					sent++
+				}
+			}
+		}
+		if sent != 1 {
+			t.Fatalf("round %d: one frame went out in %d buffers", round, sent)
+		}
+		fill.change()
+	}
+}
+
+// A target still for the refresh sends the frame its buffer holds once
+// again, as damage of the whole frame, and then waits for the next refresh;
+// the stream keeps a still share moving for consumers that stall without
+// frames.
+func TestAStillSharedTargetSendsItsFrameAgainAtTheRefresh(t *testing.T) {
+	fill := shmFill()
+	src, woken := claimedSource(t, fill)
+	src.refresh = 5 * time.Millisecond
+	buf, err := src.AllocDmabuf()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(buf.Release)
+	if cycle(t, src, buf) || !cycle(t, src, buf) {
+		t.Fatal("the first frame did not go out with the second cycle")
+	}
+	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	uploads := len(alloc.uploaded)
+	for i := range 3 {
+		wakes := woken.Load()
+		if cycle(t, src, buf) {
+			t.Fatalf("refresh %d: a still frame went out before the refresh", i)
+		}
+		waittest.Until(t, func() bool { return woken.Load() > wakes }, fmt.Sprintf("refresh %d", i))
+		cycle(t, src, buf)
+		damage, ok := src.FillDmabuf(buf)
+		if !ok || len(damage) != 0 {
+			t.Fatalf("refresh %d went out as %v, %v; want the whole frame again", i, damage, ok)
+		}
+	}
+	if len(alloc.uploaded) != uploads {
+		t.Fatalf("the refreshes uploaded %d rects into a buffer that holds the frame", len(alloc.uploaded)-uploads)
 	}
 }

@@ -324,6 +324,9 @@ type sharedFiller interface {
 	// Start has the capture take the target, so that its frames are there to
 	// fill a buffer with.
 	Start()
+	// Notify has wake called, without blocking, whenever a Fill may find
+	// something new: a frame, or a move of the pointer it paints.
+	Notify(wake func())
 }
 
 // errNoFrame reports an upload with nothing new to fill a buffer with: the
@@ -363,6 +366,17 @@ type gpuSource struct {
 	// wakes the copy for that.
 	refresh    time.Duration
 	refreshing bool
+	// changes counts what the shared capture told of — frames, moves of the
+	// pointer it paints — and the consumer's buffers dropped; copyChanges is
+	// the count the running copy started at, and sentChanges the one the
+	// last upload that went out did, when sent. An upload sends only what
+	// the consumer has not had: else it waits for the next change, or for
+	// refreshTimer to set refreshDue, which sends the still frame again;
+	// copyDue is whether the running copy started with it set.
+	changes, copyChanges, sentChanges uint64
+	sent                              bool
+	refreshDue, copyDue               bool
+	refreshTimer                      *time.Timer
 	// inflight is the buffer a copy is running into; ready are the
 	// buffers whose copy landed, with its damage; orphaned are buffers
 	// the producer released while their copy ran, freed when it ends.
@@ -553,6 +567,7 @@ func (s *gpuSource) startCopy(b *streamBuffer) {
 	}
 	s.inflight = b
 	s.copied = true
+	s.copyChanges, s.copyDue = s.changes, s.refreshDue
 	s.copies.Add(1)
 	go s.copyInto(b)
 }
@@ -567,6 +582,7 @@ func (s *gpuSource) Restart() {
 	s.shm.Restart()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.changes++
 	if !s.gpu || !s.copied || s.closed {
 		return
 	}
@@ -655,11 +671,17 @@ func (s *gpuSource) copy(b *streamBuffer) (capture.FrameInfo, error) {
 
 // upload fills b from the target's shared capture: the rects of the newest
 // frame that changed since b was last filled, copied out of the capture and
-// uploaded into the buffer.
+// uploaded into the buffer. Nothing the consumer has not had is errNoFrame,
+// and b is left to catch up with the next change, unless the refresh is due.
 func (s *gpuSource) upload(b *streamBuffer, fill sharedFiller) (capture.FrameInfo, error) {
 	s.mu.Lock()
 	width, height := s.width, s.height
+	news := !s.sent || s.copyChanges != s.sentChanges
+	due := s.copyDue
 	s.mu.Unlock()
+	if !news && !due {
+		return capture.FrameInfo{}, errNoFrame
+	}
 	stride := int(width) * 4
 	if len(b.staging) < stride*int(height) {
 		b.staging = make([]byte, stride*int(height))
@@ -671,6 +693,9 @@ func (s *gpuSource) upload(b *streamBuffer, fill sharedFiller) (capture.FrameInf
 	if !ok {
 		return capture.FrameInfo{}, errNoFrame
 	}
+	if len(filled) == 0 && !due {
+		return capture.FrameInfo{}, errNoFrame
+	}
 	rects := make([]image.Rectangle, len(filled))
 	for i, r := range filled {
 		rects[i] = image.Rect(r.X, r.Y, r.X+r.Width, r.Y+r.Height)
@@ -679,6 +704,56 @@ func (s *gpuSource) upload(b *streamBuffer, fill sharedFiller) (capture.FrameInf
 		return capture.FrameInfo{}, err
 	}
 	return capture.FrameInfo{Damage: slices.Clone(filled)}, nil
+}
+
+// fillChanged has the producer fill again: the shared capture told of a new
+// frame or a move of the pointer the stream paints over it.
+func (s *gpuSource) fillChanged() {
+	s.mu.Lock()
+	s.changes++
+	wake := s.wake
+	closed := s.closed
+	s.mu.Unlock()
+	if wake != nil && !closed {
+		wake()
+	}
+}
+
+// refreshStill has the next upload send the still frame again.
+func (s *gpuSource) refreshStill() {
+	s.mu.Lock()
+	s.refreshTimer = nil
+	s.refreshDue = true
+	wake := s.wake
+	closed := s.closed
+	s.mu.Unlock()
+	if wake != nil && !closed {
+		wake()
+	}
+}
+
+// awaitChange files an upload that found nothing new: it reports whether to
+// wake the producer at once, as the shared capture told of something new or
+// the refresh came due while it ran, and otherwise has the refresh send the
+// still frame again unless something new comes first. s.mu is held.
+func (s *gpuSource) awaitChange() bool {
+	if s.changes != s.copyChanges || s.refreshDue && !s.copyDue {
+		return true
+	}
+	if s.refreshTimer == nil {
+		s.refreshTimer = time.AfterFunc(s.refresh, s.refreshStill)
+	}
+	return false
+}
+
+// stopRefresh drops the refresh of a still frame: a frame went out. s.mu is
+// held.
+func (s *gpuSource) stopRefresh() {
+	if s.refreshTimer != nil {
+		s.refreshTimer.Stop()
+		s.refreshTimer = nil
+	}
+	s.refreshDue = false
 }
 
 // useFill makes the target's shared capture the source of the stream's
@@ -695,21 +770,27 @@ func (s *gpuSource) useFill() {
 		return
 	}
 	s.fill = s.shared
+	s.sent = false
 	s.resize()
 	if err := s.cap.Close(); err != nil {
 		warnf("screencast: close the stream's capture for the shared one: %v", err)
 	}
+	s.fill.Notify(s.fillChanged)
 	s.fill.Start()
 }
 
-// copyInto runs one copy into b and files its outcome.
+// copyInto runs one copy into b, files its outcome, and wakes the producer
+// unless the copy found nothing new to send.
 func (s *gpuSource) copyInto(b *streamBuffer) {
 	defer s.copies.Done()
-	defer func() {
-		if s.wake != nil {
-			s.wake()
-		}
-	}()
+	if s.fileCopy(b) && s.wake != nil {
+		s.wake()
+	}
+}
+
+// fileCopy runs one copy into b and files its outcome, reporting whether the
+// producer has a fill to make: a frame to send, or a copy to start again.
+func (s *gpuSource) fileCopy(b *streamBuffer) bool {
 	info, err := s.copy(b)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -717,7 +798,7 @@ func (s *gpuSource) copyInto(b *streamBuffer) {
 	if s.orphaned[b] {
 		delete(s.orphaned, b)
 		b.gpuBuffer.Release()
-		return
+		return true
 	}
 	switch {
 	case err == nil:
@@ -725,10 +806,14 @@ func (s *gpuSource) copyInto(b *streamBuffer) {
 			warnf("screencast: capture recovered")
 			s.failing = false
 		}
+		s.stopRefresh()
+		s.sent, s.sentChanges = true, s.copyChanges
 		s.ready[b] = rects(info.Damage)
 	case errors.Is(err, errNoFrame):
 		// The target has not changed since this buffer was filled: what it
-		// holds stands, and the next Fill starts the copy that waits.
+		// holds stands, and the shared capture's next change or the refresh
+		// wakes the producer for the copy that sends it.
+		return s.awaitChange()
 	case errors.Is(err, capture.ErrClosed):
 	case errors.Is(err, capture.ErrSessionStopped):
 		s.watch.end()
@@ -740,6 +825,7 @@ func (s *gpuSource) copyInto(b *streamBuffer) {
 			s.failing = true
 		}
 	}
+	return true
 }
 
 // resize takes the frames' size: the shared capture's while the buffers are
@@ -784,6 +870,7 @@ func (s *gpuSource) resize() {
 func (s *gpuSource) Close() {
 	s.mu.Lock()
 	s.closed = true
+	s.stopRefresh()
 	s.mu.Unlock()
 	if err := s.cap.Close(); err != nil {
 		warnf("screencast: close the capture: %v", err)
