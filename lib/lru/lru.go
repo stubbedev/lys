@@ -45,10 +45,11 @@ func New[K comparable, V any](budget int) *Cache[K, V] {
 	return &Cache[K, V]{budget: budget}
 }
 
-// NewEvicting is New that hands evicted every entry that leaves the
-// cache, whether the budget pushes it out, Remove takes it or DropAll
-// empties the cache, under the cache's lock: for a caller keeping an
-// index of what the cache holds, or releasing what its entries own.
+// NewEvicting is New that hands evicted every value that leaves the
+// cache, whether the budget pushes it out, Remove takes it, DropAll
+// empties the cache or Put replaces it, under the cache's lock: for a
+// caller keeping an index of what the cache holds, or releasing what
+// its entries own.
 func NewEvicting[K comparable, V any](budget int, evicted func(K, V)) *Cache[K, V] {
 	return &Cache[K, V]{budget: budget, evicted: evicted}
 }
@@ -96,7 +97,8 @@ func (c *Cache[K, V]) Add(key K, val V, cost int) (kept V, added bool) {
 	return val, true
 }
 
-// Put inserts or refreshes an entry and evicts least-recently-used
+// Put inserts an entry, or replaces a cached key's value and hands the
+// value it replaces to the evicted hook, and evicts least-recently-used
 // entries while the total cost exceeds the budget. The new entry always
 // survives: a cache that evicts what it was just asked for is useless.
 func (c *Cache[K, V]) Put(key K, val V, cost int) {
@@ -110,8 +112,12 @@ func (c *Cache[K, V]) putLocked(key K, val V, cost int) {
 		c.unlink(it)
 		c.pushNewest(it)
 		e := it.Value()
+		replaced := e.val
 		c.live += cost - e.cost
 		e.val, e.cost = val, cost
+		if c.evicted != nil {
+			c.evicted(key, replaced)
+		}
 	} else {
 		if c.entries == nil {
 			pool, err := heapslab.NewPool[entry[K, V]](chunk)

@@ -173,3 +173,25 @@ func TestAddKeepsTheFirstOfTwoValues(t *testing.T) {
 		t.Errorf("cost %d, want the one entry's 10", c.Cost())
 	}
 }
+
+func TestPutOnACachedKeyHandsTheReplacedValueToTheHook(t *testing.T) {
+	type heard struct{ k, v int }
+	var evicted []heard
+	c := NewEvicting(100, func(k, v int) { evicted = append(evicted, heard{k, v}) })
+	c.Put(1, 10, 30)
+	c.Put(2, 20, 30)
+	c.Put(1, 11, 50)
+	if want := []heard{{1, 10}}; !slices.Equal(evicted, want) {
+		t.Fatalf("replacing 1 heard %v, want its old value %v", evicted, want)
+	}
+	if v, ok := c.Get(1); !ok || v != 11 {
+		t.Errorf("1 holds %d, %v after the replacement, want 11", v, ok)
+	}
+	if c.Len() != 2 || c.Cost() != 80 {
+		t.Errorf("the cache holds %d entries costing %d, want 2 costing 80", c.Len(), c.Cost())
+	}
+	c.DropAll()
+	if want := []heard{{1, 10}, {2, 20}, {1, 11}}; !slices.Equal(evicted, want) {
+		t.Errorf("dropping the cache heard %v, want the current values after the replaced one, %v", evicted, want)
+	}
+}
