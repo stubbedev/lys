@@ -2618,6 +2618,7 @@
       "lib/exif",
       "lib/icons",
       "lib/intconv",
+      "lib/media/demux",
       "lib/render",
       "lib/xkb",
       "ui/anim",
@@ -2672,6 +2673,8 @@
       "lib/inter",
       "lib/iwa/iwatest",
       "lib/logtest",
+      "lib/media/demux/demuxtest",
+      "lib/media/lpcm",
       "lib/metafile/metafiletest",
       "lib/plist/plisttest",
       "lib/render/fonttest",
@@ -5072,7 +5075,8 @@
       "lib/media/internal/mp4audio",
       "lib/media/internal/mpa",
       "lib/media/internal/ogg",
-      "lib/media/internal/opustoc"
+      "lib/media/internal/opustoc",
+      "lib/media/lpcm"
     ],
     "external": [
       "bytes",
@@ -5088,9 +5092,12 @@
       "slices",
       "sort",
       "strings",
-      "time"
+      "time",
+      "unicode/utf16",
+      "unicode/utf8"
     ],
     "testImports": [
+      "lib/media/demux/demuxtest",
       "lib/media/mux",
       "lib/testbuild"
     ],
@@ -5102,6 +5109,20 @@
       "path/filepath",
       "strconv",
       "testing"
+    ]
+  },
+  "lib/media/demux/demuxtest": {
+    "imports": [
+      "lib/intconv",
+      "lib/media/demux",
+      "lib/media/lpcm",
+      "lib/third_party/gomath"
+    ],
+    "external": [
+      "encoding/binary",
+      "fmt",
+      "math",
+      "math/bits"
     ]
   },
   "lib/media/flac": {
@@ -5186,6 +5207,24 @@
     ],
     "testExternal": [
       "math",
+      "testing"
+    ]
+  },
+  "lib/media/lpcm": {
+    "imports": [
+      "lib/media/internal/pcm"
+    ],
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "math"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -16521,6 +16560,7 @@
       "lib/media/aac",
       "lib/media/demux",
       "lib/media/flac",
+      "lib/media/lpcm",
       "lib/media/mp3",
       "lib/media/opus",
       "lib/media/vorbis",
@@ -16556,6 +16596,7 @@
     ],
     "testImports": [
       "lib/gputest",
+      "lib/media/demux/demuxtest",
       "lib/pulse/pulsetest",
       "lib/testbuild",
       "lib/testhome",
