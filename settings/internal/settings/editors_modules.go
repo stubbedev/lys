@@ -8,7 +8,7 @@ import (
 )
 
 // The module pages' own card lists (the tray overrides, the calendars,
-// the mail accounts).
+// the mail accounts, the toast presets).
 
 // trayOverrideList edits the tray overrides: a card per override, its item
 // name or pattern in the header, the icon picked and the color chosen; a
@@ -111,4 +111,27 @@ var passphrasePresetList = cardRow(cardSpec{
 	},
 	blank: presetBlank(config.DefaultsBitwardenPassphrasePreset()),
 	keep:  presetNamed,
+})
+
+// toastPresetList is toast_preset_list: a card per preset with its id
+// in the header (a duplicate one flagged), the label and the icon; a
+// preset without an id is not stored, an empty label or icon is none.
+var toastPresetList = cardRow(cardSpec{
+	unique:   "id",
+	identity: &cardField{key: "id", label: "settings-toast-preset-id", fill: true, editor: func(k *kit, s slot) control { return newLiveText(k, s, "id") }},
+	fields: []cardField{
+		{key: "label", label: "settings-toast-preset-label", editor: func(k *kit, s slot) control { return newLiveText(k, s, "label") }},
+		{key: "icon", label: "settings-toast-preset-icon", editor: func(k *kit, s slot) control { return newIconEditor(k, s) }},
+		{label: "settings-toast-preset-try", item: func(k *kit, field func(key string) slot) control { return newPresetTry(k, field("id")) }},
+	},
+	blank: func() map[string]any { return map[string]any{"id": ""} },
+	keep:  func(m map[string]any) bool { id, _ := m["id"].(string); return id != "" },
+	clean: func(m map[string]any) map[string]any {
+		for _, key := range []string{"label", "icon"} {
+			if s, _ := m[key].(string); s == "" {
+				delete(m, key)
+			}
+		}
+		return m
+	},
 })
