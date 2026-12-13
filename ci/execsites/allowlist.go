@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -16,14 +17,19 @@ const (
 	classReplace     class = "replace"
 )
 
+var classes = []class{classIntegration, classOwn, classReplace}
+
 func (c *class) UnmarshalText(text []byte) error {
-	switch v := class(text); v {
-	case classIntegration, classOwn, classReplace:
-		*c = v
-		return nil
-	default:
-		return fmt.Errorf("class %q is none of %s, %s, %s", text, classIntegration, classOwn, classReplace)
+	v := class(text)
+	if !slices.Contains(classes, v) {
+		names := make([]string, len(classes))
+		for i, known := range classes {
+			names[i] = string(known)
+		}
+		return fmt.Errorf("class %q is none of %s", text, strings.Join(names, ", "))
 	}
+	*c = v
+	return nil
 }
 
 type goKey struct {
