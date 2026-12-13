@@ -22,21 +22,25 @@ const detailSeparator = " · "
 // size, and when it was modified. What is not known is left out: a file
 // that does not stat says its kind alone, and a picture held in memory
 // has no time.
-func detail(name string, c Content) string {
+func detail(name string, c Content) string { return presentationOf(c.renderer).detail(name, c) }
+
+// folderDetail is a folder's kind, item count, size and modification.
+func folderDetail(_ string, c Content) string {
+	return joinDetail(i18n.T("preview-kind-folder"), folderItems(c.folder), folderBytes(c.folder), Modified(c.info.Modified))
+}
+
+// plainDetail, tableDetail and archiveDetail are a file's line, a
+// table's with its rows and an archive's with its items.
+func plainDetail(name string, c Content) string   { return fileDetail(name, c, "") }
+func tableDetail(name string, c Content) string   { return fileDetail(name, c, tableRows(c.table)) }
+func archiveDetail(name string, c Content) string { return fileDetail(name, c, folderItems(c.folder)) }
+
+// fileDetail is a file's kind, items, pixel size, size and modification.
+func fileDetail(name string, c Content, items string) string {
 	info := c.info
-	if c.renderer == Folder {
-		return joinDetail(i18n.T("preview-kind-folder"), folderItems(c.folder), folderBytes(c.folder), Modified(info.Modified))
-	}
 	kind := kindOf(name, info)
 	if info.Modified.IsZero() && info.Size == 0 {
 		return kind
-	}
-	items := ""
-	switch c.renderer {
-	case Archive:
-		items = folderItems(c.folder)
-	case Table:
-		items = tableRows(c.table)
 	}
 	return joinDetail(kind, items, pixelSize(c.picture.size), ByteSize(info.Size), Modified(info.Modified))
 }

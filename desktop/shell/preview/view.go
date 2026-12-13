@@ -317,20 +317,7 @@ func (v *View) Framed(content image.Point) image.Point {
 
 // Shape is what the view shows and how large: Loading while it loads.
 func (v *View) Shape() Shape {
-	s := Shape{Renderer: v.renderer}
-	switch v.renderer {
-	case Image, Thumbnail:
-		size := v.shown.picture.img.Bounds().Size()
-		if r := v.shown.picture.refine; r != nil {
-			size = r.stored
-		}
-		w, h := v.shown.picture.orient.Size(size.X, size.Y)
-		s.Size = image.Pt(w, h)
-	case Video:
-		w, h := v.stream.Size()
-		s.Size = image.Pt(w, h)
-	}
-	return s
+	return Shape{Renderer: v.renderer, Size: presentationOf(v.renderer).size(v)}
 }
 
 // Path is the file shown or loading, "" for none and for a picture
@@ -529,7 +516,7 @@ func (v *View) FindNext(dir int) bool {
 }
 
 // paged reports pages showing: a document's, or a font's specimen.
-func (v *View) paged() bool { return v.renderer == Document || v.renderer == Font }
+func (v *View) paged() bool { return presentationOf(v.renderer).paged }
 
 // Typing reports the find bar showing with its field holding the
 // keyboard.
@@ -543,28 +530,16 @@ func (v *View) Typing() bool { return v.pages.find.typing > 0 && v.pages.find.ba
 // shows in, and a picture of several pages, a TIFF's or an MPO's, shows
 // its next or previous page.
 func (v *View) Page(delta int) bool {
-	if v.paged() {
+	p := presentationOf(v.renderer)
+	switch {
+	case p.paged:
 		return v.pages.page(delta)
-	}
-	if v.picturePages > 1 {
+	case v.picturePages > 1:
 		return v.turnPage(delta)
-	}
-	if doc := v.document(); doc != nil {
-		switch {
-		case delta < 0:
-			return doc.PageUp()
-		case delta > 0:
-			return doc.PageDown()
-		}
+	case p.page == nil:
 		return false
 	}
-	if delta == 0 || v.renderer != Text {
-		return false
-	}
-	if delta < 0 {
-		return v.code.PageUp()
-	}
-	return v.code.PageDown()
+	return p.page(v, delta)
 }
 
 // turnPage loads the page delta pages on from the one of the picture
@@ -579,15 +554,6 @@ func (v *View) turnPage(delta int) bool {
 	v.page = to
 	v.load(v.path, v.memory, v.name.Text())
 	return true
-}
-
-// document is the document view what shows scrolls in, nil for none.
-func (v *View) document() *uidoc.View {
-	switch v.renderer {
-	case Markdown:
-		return v.markdown
-	}
-	return nil
 }
 
 // start loads the file the view last asked for, off the loop, unless
@@ -642,49 +608,8 @@ func (v *View) apply(c Content) {
 	if c.pagesErr != nil {
 		log.Print(c.pagesErr)
 	}
-	switch c.renderer {
-	case Image, Thumbnail:
-		if r := c.picture.refine; r != nil {
-			v.picture.SetStandIn(c.picture.img, r.stored, c.picture.orient)
-			v.refine(r)
-		} else {
-			v.picture.SetImage(c.picture.img, c.picture.orient)
-		}
-		if c.model != nil {
-			v.startRotation(c)
-		}
-		v.fitPicture()
-	case Video:
-		v.playVideo(c, name)
-		v.rendered()
+	if !presentationOf(c.renderer).land(v, c, name) {
 		return
-	case Text:
-		if v.code.Text() != c.text.body || v.code.Name() != name {
-			v.code.SetText(c.text.body, name)
-		}
-		v.code.SetMore(cutNote(c.text.more))
-		v.fit(v.code, v.cfg.Text)
-	case Markdown:
-		v.showDocument(v.markdown, c.markdown.doc)
-	case Table, Archive:
-		expand := -1
-		if c.renderer == Archive {
-			expand = 0
-		}
-		v.table = newTable(v.cfg.Font, smallPx(), c.table, expand)
-		v.fit(v.table, v.cfg.Text)
-	case Folder:
-		v.showIcon(folderIcon)
-	case Icon:
-		v.showIcon(v.iconOf(c.info))
-	case Document, Font:
-		v.pages.show(c.document, v.cfg.Image)
-		v.fit(v.pages.root, v.pagesSize())
-	case Failed:
-		v.fail(c.failure, c.err)
-		v.notePages()
-	default:
-		panic(fmt.Sprintf("preview: a load landed as %v", c.renderer))
 	}
 	if c.docErr != nil {
 		log.Print(c.docErr)
@@ -859,32 +784,7 @@ func (v *View) Fit(img, text image.Point) {
 		return
 	}
 	v.cfg.Image, v.cfg.Text = img, text
-	switch v.renderer {
-	case Loading:
-		v.load(v.path, v.memory, v.name.Text())
-	case Image, Thumbnail:
-		v.fitPicture()
-	case Video:
-		v.fitVideo()
-	case Text, Markdown, Table, Archive:
-		v.markdown.SetNaturalWidth(v.cfg.Text.X)
-		v.fit(v.textual(), v.cfg.Text)
-	case Document, Font:
-		v.pages.fit(v.cfg.Image)
-		v.fit(v.pages.root, v.pagesSize())
-	}
-}
-
-// textual is what fills the Text box under the renderer shown: the
-// code, the Markdown or the table.
-func (v *View) textual() widget.Widget {
-	switch v.renderer {
-	case Markdown:
-		return v.markdown.Widget()
-	case Table, Archive:
-		return v.table
-	}
-	return v.code
+	presentationOf(v.renderer).refit(v)
 }
 
 // pagesSize is the size a document's pages show in: as wide as they

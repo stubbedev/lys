@@ -50,35 +50,8 @@ const (
 )
 
 func (r Renderer) String() string {
-	switch r {
-	case Empty:
-		return "empty"
-	case Loading:
-		return "loading"
-	case Image:
-		return "image"
-	case Video:
-		return "video"
-	case Text:
-		return "text"
-	case Folder:
-		return "folder"
-	case Document:
-		return "document"
-	case Markdown:
-		return "markdown"
-	case Table:
-		return "table"
-	case Archive:
-		return "archive"
-	case Font:
-		return "font"
-	case Thumbnail:
-		return "thumbnail"
-	case Icon:
-		return "icon"
-	case Failed:
-		return "failed"
+	if name := presentationOf(r).name; name != "" {
+		return name
 	}
 	return "renderer(" + strconv.Itoa(int(r)) + ")"
 }

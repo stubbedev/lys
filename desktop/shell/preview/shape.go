@@ -7,7 +7,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/imagedecode"
 	"github.com/stubbedev/lys/desktop/mime"
-	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/desktop/vfs"
 )
 
@@ -69,16 +68,5 @@ func headerSize(path string) (image.Point, bool) {
 // unknown size). Zero and true is what has no size of its own: a
 // file's icon, a folder, a message.
 func (s Shape) Fitted(box image.Point, page int) (image.Point, bool) {
-	switch s.Renderer {
-	case Loading:
-		return image.Point{}, false
-	case Image, Thumbnail, Video:
-		if s.Size.X <= 0 || s.Size.Y <= 0 {
-			return image.Point{}, false
-		}
-		return thumbnail.FitSize(image.Rectangle{Max: s.Size}, box.X, box.Y), true
-	case Text, Markdown, Table, Archive, Font, Document:
-		return image.Pt(min(box.X, page), box.Y), true
-	}
-	return image.Point{}, true
+	return presentationOf(s.Renderer).fitted(s.Size, box, page)
 }

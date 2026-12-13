@@ -282,46 +282,64 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 	if req.Pages && src.Documents != nil && dochelper.ReadsFile(src.MIME, req.Path, info.Type) {
 		return loadPages(ctx, src, req, info, Document)
 	}
-	switch RendererFor(src.MIME, info.Type) {
-	case Folder:
-		stats, err := walkFolder(ctx, req.Path, folderWalkEntries)
-		if err != nil {
-			return failed(info, Unreadable, err)
-		}
-		return Content{info: info, renderer: Folder, folder: stats}
-	case Image:
-		if thumbnail.IsConfined(src.MIME, info.Type) {
-			return loadConfined(ctx, src, req.Path, info, exif.TopLeft)
-		}
-		if !src.MIME.IsA(info.Type, svgType) {
-			return loadPictureFile(ctx, src, req, info)
-		}
-		if c, ok := loadSVG(ctx, src.Pictures, req, info); ok {
-			return c
-		}
-		return loadTextOr(ctx, src, req, info)
-	case Video:
-		if c, ok := loadVideo(req.Path, info); ok {
-			return c
-		}
-	case Markdown:
-		if c, ok := loadMarkdown(ctx, src, req.Path, info); ok {
-			return c
-		}
-	case Table:
-		if c, ok := loadTable(src.MIME, req.Path, info); ok {
-			return c
-		}
-		return loadTextOr(ctx, src, req, info)
-	case Archive:
-		return loadArchive(ctx, req.Path, info)
-	case Font:
-		if src.Documents != nil && dochelper.FontFile(req.Path) {
-			return loadPages(ctx, src, req, info, Font)
-		}
-	case Text:
-		return loadTextOr(ctx, src, req, info)
+	return presentationOf(RendererFor(src.MIME, info.Type)).load(ctx, src, req, info)
+}
+
+func loadFolder(ctx context.Context, _ Sources, req Request, info Info) Content {
+	stats, err := walkFolder(ctx, req.Path, folderWalkEntries)
+	if err != nil {
+		return failed(info, Unreadable, err)
 	}
+	return Content{info: info, renderer: Folder, folder: stats}
+}
+
+func loadImage(ctx context.Context, src Sources, req Request, info Info) Content {
+	if thumbnail.IsConfined(src.MIME, info.Type) {
+		return loadConfined(ctx, src, req.Path, info, exif.TopLeft)
+	}
+	if !src.MIME.IsA(info.Type, svgType) {
+		return loadPictureFile(ctx, src, req, info)
+	}
+	if c, ok := loadSVG(ctx, src.Pictures, req, info); ok {
+		return c
+	}
+	return loadTextOr(ctx, src, req, info)
+}
+
+func loadVideoOr(ctx context.Context, src Sources, req Request, info Info) Content {
+	if c, ok := loadVideo(req.Path, info); ok {
+		return c
+	}
+	return loadOwnThumbnail(ctx, src, req, info)
+}
+
+func loadMarkdownOr(ctx context.Context, src Sources, req Request, info Info) Content {
+	if c, ok := loadMarkdown(ctx, src, req.Path, info); ok {
+		return c
+	}
+	return loadOwnThumbnail(ctx, src, req, info)
+}
+
+func loadTableOr(ctx context.Context, src Sources, req Request, info Info) Content {
+	if c, ok := loadTable(src.MIME, req.Path, info); ok {
+		return c
+	}
+	return loadTextOr(ctx, src, req, info)
+}
+
+func loadArchiveOf(ctx context.Context, _ Sources, req Request, info Info) Content {
+	return loadArchive(ctx, req.Path, info)
+}
+
+func loadFontOr(ctx context.Context, src Sources, req Request, info Info) Content {
+	if src.Documents != nil && dochelper.FontFile(req.Path) {
+		return loadPages(ctx, src, req, info, Font)
+	}
+	return loadOwnThumbnail(ctx, src, req, info)
+}
+
+// loadOwnThumbnail is the file's thumbnail, else its icon.
+func loadOwnThumbnail(ctx context.Context, src Sources, req Request, info Info) Content {
 	return loadThumbnail(ctx, src.Thumbnails, req, info)
 }
 
