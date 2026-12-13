@@ -81,19 +81,6 @@ func (sub *Subsurface) detach() {
 	sub.parent = nil
 }
 
-func (s *Surface) isAncestorOf(other *Surface) bool {
-	for p := other; p != nil; {
-		if p == s {
-			return true
-		}
-		if p.sub == nil {
-			return false
-		}
-		p = p.sub.parent
-	}
-	return false
-}
-
 type subcompositorRequests struct{}
 
 func (subcompositorRequests) Destroy(*sw.WlSubcompositor) error {
@@ -109,7 +96,7 @@ func (subcompositorRequests) GetSubsurface(obj *sw.WlSubcompositor, res *sw.WlSu
 	if err != nil {
 		return nil, err
 	}
-	if s.isAncestorOf(p) {
+	if p.Within(s) {
 		return nil, obj.ProtocolError(sw.WlSubcompositorErrorBadParent, "wl_surface@%d cannot be a subsurface of itself or its descendant wl_surface@%d", surface.Base().ID(), parent.Base().ID())
 	}
 	sub := &Subsurface{resource: res, surface: s, parent: p, sync: true}
