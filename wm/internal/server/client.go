@@ -214,14 +214,19 @@ func (c *Client) Remove(id wire.ObjectID) error {
 	if !ok {
 		return fmt.Errorf("server: remove unknown object %d", id)
 	}
-	r.Base().MarkRemoved()
-	errs := c.runHooks(id)
-	delete(c.objects, id)
-	c.journal.removed(id)
+	errs := c.forget(id, r)
 	if !id.ServerSide() && !c.gone {
 		errs = append(errs, c.wlDisplay.SendDeleteID(uint32(id)))
 	}
 	return errors.Join(errs...)
+}
+
+func (c *Client) forget(id wire.ObjectID, r wire.Resource) []error {
+	r.Base().MarkRemoved()
+	errs := c.runHooks(id)
+	delete(c.objects, id)
+	c.journal.removed(id)
+	return errs
 }
 
 func (c *Client) NewID() (wire.ObjectID, error) {

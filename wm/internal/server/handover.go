@@ -571,22 +571,16 @@ func (d *Display) Restore(st *State, t *handover.FDs) (func() error, error) {
 			}
 		}
 		d.parked = false
-		for _, c := range clients {
-			if c.gone {
-				continue
-			}
+		live := slices.DeleteFunc(slices.Clone(clients), func(c *Client) bool { return c.gone })
+		for _, c := range live {
 			for _, name := range removed {
 				for _, r := range c.registries {
 					errs = append(errs, r.SendGlobalRemove(name))
 				}
 			}
-			for _, g := range extra {
-				if g.visible(c) {
-					for _, r := range c.registries {
-						errs = append(errs, r.SendGlobal(g.name, g.iface.Name, g.version))
-					}
-				}
-			}
+		}
+		for _, g := range extra {
+			errs = append(errs, g.announce(live, g.sendTo)...)
 		}
 		for _, c := range clients {
 			if !c.gone {
@@ -605,11 +599,7 @@ func (c *Client) dropTemps(floor wire.ObjectID) error {
 	var errs []error
 	for _, id := range slices.Sorted(maps.Keys(c.objects)) {
 		if id > floor {
-			r := c.objects[id]
-			r.Base().MarkRemoved()
-			errs = append(errs, c.runHooks(id)...)
-			delete(c.objects, id)
-			c.journal.removed(id)
+			errs = append(errs, c.forget(id, c.objects[id])...)
 		}
 	}
 	return c.settle("drop the handover's temporary objects of", errs)

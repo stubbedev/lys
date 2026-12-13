@@ -315,15 +315,25 @@ func (d *Display) AddGlobalFor(iface *wire.Interface, version uint32, visible fu
 	visible = d.visibility(iface, visible)
 	g := &Global{display: d, name: d.nextGlobal, iface: iface, version: version, bind: bind, visible: visible}
 	d.globals = append(d.globals, g)
-	for _, c := range d.clients {
-		if !visible(c) {
+	_ = g.announce(d.clients, g.sendTo)
+	return g, nil
+}
+
+func (g *Global) sendTo(r *sw.WlRegistry) error {
+	return r.SendGlobal(g.name, g.iface.Name, g.version)
+}
+
+func (g *Global) announce(clients []*Client, send func(*sw.WlRegistry) error) []error {
+	var errs []error
+	for _, c := range clients {
+		if !g.visible(c) {
 			continue
 		}
 		for _, r := range c.registries {
-			_ = r.SendGlobal(g.name, iface.Name, version)
+			errs = append(errs, send(r))
 		}
 	}
-	return g, nil
+	return errs
 }
 
 func (g *Global) Name() uint32 {
@@ -336,14 +346,7 @@ func (g *Global) Remove() error {
 	}
 	g.removed = true
 	d := g.display
-	for _, c := range d.clients {
-		if !g.visible(c) {
-			continue
-		}
-		for _, r := range c.registries {
-			_ = r.SendGlobalRemove(g.name)
-		}
-	}
+	_ = g.announce(d.clients, func(r *sw.WlRegistry) error { return r.SendGlobalRemove(g.name) })
 	var timer *loop.Timer
 	timer, err := d.loop.AddTimer(func() error {
 		if i := slices.Index(d.globals, g); i >= 0 {
