@@ -11,10 +11,10 @@ import (
 	"github.com/stubbedev/lys/login/internal/keyboard/keyboardtest"
 )
 
-func sources(t *testing.T, xorg, vconsole string) keyboard.Sources {
+func sources(t *testing.T, localed func() (xkb.Names, error), xorg, vconsole string) keyboard.Sources {
 	t.Helper()
 	dir := t.TempDir()
-	s := keyboard.Sources{Xorg: filepath.Join(dir, "00-keyboard.conf"), Vconsole: filepath.Join(dir, "vconsole.conf")}
+	s := keyboard.Sources{Localed: localed, Xorg: filepath.Join(dir, "00-keyboard.conf"), Vconsole: filepath.Join(dir, "vconsole.conf")}
 	for path, text := range map[string]string{s.Xorg: xorg, s.Vconsole: vconsole} {
 		if text == "" {
 			continue
@@ -32,8 +32,7 @@ func noLocaledFailure(t *testing.T) func(error) {
 
 func TestLocaledWinsOverTheFiles(t *testing.T) {
 	want := xkb.Names{Model: "pc105", Layout: "de,us", Variant: "nodeadkeys,", Options: "grp:alt_shift_toggle"}
-	keyboardtest.ServeLocale1(t, want)
-	r, err := sources(t, `Option "XkbLayout" "fr"`, "XKBLAYOUT=gb\n").Read(noLocaledFailure(t))
+	r, err := sources(t, keyboardtest.Localed(want), `Option "XkbLayout" "fr"`, "XKBLAYOUT=gb\n").Read(noLocaledFailure(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,18 +42,16 @@ func TestLocaledWinsOverTheFiles(t *testing.T) {
 }
 
 func TestAnEmptyLocaledAnswerIsTheSystemsAnswer(t *testing.T) {
-	keyboardtest.ServeLocale1(t, xkb.Names{})
-	r, err := sources(t, `Option "XkbLayout" "fr"`, "").Read(noLocaledFailure(t))
+	r, err := sources(t, keyboardtest.Localed(xkb.Names{}), `Option "XkbLayout" "fr"`, "").Read(noLocaledFailure(t))
 	if err != nil || r.Names != (xkb.Names{}) {
 		t.Errorf("read %+v, %v; want no layout, as localed says", r.Names, err)
 	}
 }
 
 func TestWithoutLocaledTheXorgFileComesFirst(t *testing.T) {
-	keyboardtest.NoSystemBus(t)
 	xorg := "# written by systemd-localed\nSection \"InputClass\"\n        Identifier \"system-keyboard\"\n        MatchIsKeyboard \"on\"\n        Option \"XkbLayout\" \"de,us\"\n        Option \"XkbModel\" \"pc105\"\n        Option \"XkbVariant\" \"nodeadkeys,\"\n        Option \"XkbOptions\" \"grp:alt_shift_toggle\"\nEndSection\n"
 	var failed []error
-	r, err := sources(t, xorg, "XKBLAYOUT=gb\n").Read(func(err error) { failed = append(failed, err) })
+	r, err := sources(t, keyboardtest.NoLocaled, xorg, "XKBLAYOUT=gb\n").Read(func(err error) { failed = append(failed, err) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,8 +64,7 @@ func TestWithoutLocaledTheXorgFileComesFirst(t *testing.T) {
 }
 
 func TestWithoutLocaledOrXorgFileVconsoleConfCounts(t *testing.T) {
-	keyboardtest.NoSystemBus(t)
-	r, err := sources(t, "", "KEYMAP=de\nXKBLAYOUT=\"de\"\nXKBVARIANT='nodeadkeys'\n# XKBOPTIONS=ctrl:nocaps\n").Read(func(error) {})
+	r, err := sources(t, keyboardtest.NoLocaled, "", "KEYMAP=de\nXKBLAYOUT=\"de\"\nXKBVARIANT='nodeadkeys'\n# XKBOPTIONS=ctrl:nocaps\n").Read(func(error) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,10 +74,24 @@ func TestWithoutLocaledOrXorgFileVconsoleConfCounts(t *testing.T) {
 }
 
 func TestNothingConfiguredReadsNoLayout(t *testing.T) {
-	keyboardtest.NoSystemBus(t)
-	r, err := sources(t, "", "KEYMAP=us\n").Read(func(error) {})
+	r, err := sources(t, keyboardtest.NoLocaled, "", "KEYMAP=us\n").Read(func(error) {})
 	if err != nil || r.Names != (xkb.Names{}) {
 		t.Errorf("read %+v, %v; want nothing", r.Names, err)
+	}
+}
+
+func TestFromLocaledReadsLocale1sNames(t *testing.T) {
+	want := xkb.Names{Model: "pc105", Layout: "de,us", Variant: "nodeadkeys,", Options: "grp:alt_shift_toggle"}
+	keyboardtest.ServeLocale1(t, want)
+	if got, err := keyboard.FromLocaled(); err != nil || got != want {
+		t.Errorf("FromLocaled = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+func TestFromLocaledWithoutASystemBusFails(t *testing.T) {
+	keyboardtest.NoSystemBus(t)
+	if got, err := keyboard.FromLocaled(); err == nil {
+		t.Errorf("FromLocaled without a bus = %+v", got)
 	}
 }
 

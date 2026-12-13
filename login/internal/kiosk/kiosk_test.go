@@ -130,10 +130,10 @@ func greeterKiosk(t *testing.T, s Sources) kioskKeyboard {
 	return cfg
 }
 
-func keyboardSources(t *testing.T, xorg string) Sources {
+func keyboardSources(t *testing.T, localed func() (xkb.Names, error), xorg string) Sources {
 	t.Helper()
 	dir := t.TempDir()
-	s := Sources{Keyboard: keyboard.Sources{Xorg: filepath.Join(dir, "00-keyboard.conf"), Vconsole: filepath.Join(dir, "vconsole.conf")}}
+	s := Sources{Keyboard: keyboard.Sources{Localed: localed, Xorg: filepath.Join(dir, "00-keyboard.conf"), Vconsole: filepath.Join(dir, "vconsole.conf")}}
 	if xorg != "" {
 		if err := os.WriteFile(s.Keyboard.Xorg, []byte(xorg), 0o600); err != nil {
 			t.Fatal(err)
@@ -144,8 +144,7 @@ func keyboardSources(t *testing.T, xorg string) Sources {
 
 func TestTheKioskTypesWithLocaledsLayout(t *testing.T) {
 	keyboardtest.XKBData(t)
-	keyboardtest.ServeLocale1(t, xkb.Names{Model: "pc105", Layout: "de,us", Variant: "nodeadkeys,", Options: "grp:alt_shift_toggle"})
-	cfg := greeterKiosk(t, keyboardSources(t, `Option "XkbLayout" "fr"`))
+	cfg := greeterKiosk(t, keyboardSources(t, keyboardtest.Localed(xkb.Names{Model: "pc105", Layout: "de,us", Variant: "nodeadkeys,", Options: "grp:alt_shift_toggle"}), `Option "XkbLayout" "fr"`))
 	want := map[string]string{"model": "pc105", "layout": "de,us", "variant": "nodeadkeys,", "options": "grp:alt_shift_toggle"}
 	if !reflect.DeepEqual(cfg.Input.Keyboard, want) {
 		t.Errorf("input.keyboard = %v, want %v", cfg.Input.Keyboard, want)
@@ -159,8 +158,7 @@ func TestTheKioskTypesWithLocaledsLayout(t *testing.T) {
 
 func TestWithoutLocaledTheKioskTypesWithTheXorgFilesLayout(t *testing.T) {
 	keyboardtest.XKBData(t)
-	keyboardtest.NoSystemBus(t)
-	cfg := greeterKiosk(t, keyboardSources(t, "Section \"InputClass\"\n  Option \"XkbLayout\" \"fr\"\nEndSection\n"))
+	cfg := greeterKiosk(t, keyboardSources(t, keyboardtest.NoLocaled, "Section \"InputClass\"\n  Option \"XkbLayout\" \"fr\"\nEndSection\n"))
 	if want := map[string]string{"layout": "fr"}; !reflect.DeepEqual(cfg.Input.Keyboard, want) {
 		t.Errorf("input.keyboard = %v, want %v", cfg.Input.Keyboard, want)
 	}
@@ -168,9 +166,8 @@ func TestWithoutLocaledTheKioskTypesWithTheXorgFilesLayout(t *testing.T) {
 
 func TestALayoutLysWMCannotCompileLeavesTheKioskOnItsDefault(t *testing.T) {
 	keyboardtest.XKBData(t)
-	keyboardtest.ServeLocale1(t, xkb.Names{Layout: "no-such-layout"})
 	logged := logtest.Capture(t)
-	cfg := greeterKiosk(t, keyboardSources(t, ""))
+	cfg := greeterKiosk(t, keyboardSources(t, keyboardtest.Localed(xkb.Names{Layout: "no-such-layout"}), ""))
 	if cfg.Input.Keyboard != nil {
 		t.Errorf("input.keyboard = %v, want none, so lys-wm still starts", cfg.Input.Keyboard)
 	}

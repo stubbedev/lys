@@ -27,10 +27,11 @@ const (
 )
 
 type Sources struct {
+	Localed        func() (xkb.Names, error)
 	Xorg, Vconsole string
 }
 
-var System = Sources{Xorg: XorgConf, Vconsole: VconsoleConf}
+var System = Sources{Localed: FromLocaled, Xorg: XorgConf, Vconsole: VconsoleConf}
 
 type Reading struct {
 	Names xkb.Names
@@ -38,7 +39,7 @@ type Reading struct {
 }
 
 func (s Sources) Read(localedFailed func(error)) (Reading, error) {
-	names, err := fromLocaled()
+	names, err := s.Localed()
 	if err == nil {
 		return Reading{Names: names, From: locale1Name}, nil
 	}
@@ -63,7 +64,7 @@ func (s Sources) Read(localedFailed func(error)) (Reading, error) {
 	return r, nil
 }
 
-func fromLocaled() (xkb.Names, error) {
+func FromLocaled() (xkb.Names, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), busTimeout)
 	defer cancel()
 	conn, err := dbusx.DialSystem(ctx, busTimeout)
@@ -162,9 +163,14 @@ func field(names *xkb.Names, key string) *string {
 func Check(names xkb.Names) error {
 	for _, f := range []struct {
 		key, value string
-		list       bool
-	}{{"model", names.Model, false}, {"layout", names.Layout, true}, {"variant", names.Variant, true}, {"options", names.Options, true}} {
-		if err := checkItems(f.key, f.value, f.list); err != nil {
+		items      []string
+	}{
+		{"model", names.Model, []string{names.Model}},
+		{"layout", names.Layout, strings.Split(names.Layout, ",")},
+		{"variant", names.Variant, strings.Split(names.Variant, ",")},
+		{"options", names.Options, strings.Split(names.Options, ",")},
+	} {
+		if err := checkItems(f.key, f.value, f.items); err != nil {
 			return err
 		}
 	}
@@ -177,13 +183,9 @@ func Check(names xkb.Names) error {
 	return nil
 }
 
-func checkItems(key, value string, list bool) error {
+func checkItems(key, value string, items []string) error {
 	if value == "" {
 		return nil
-	}
-	items := []string{value}
-	if list {
-		items = strings.Split(value, ",")
 	}
 	for _, item := range items {
 		if strings.ContainsFunc(item, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '"' || r == '\\' }) || (item == "" && key != "variant") {

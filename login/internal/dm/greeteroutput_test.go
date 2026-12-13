@@ -8,8 +8,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/sockdir"
-
-	"github.com/stubbedev/lys/login/internal/keyboard/keyboardtest"
 )
 
 func TestTheOutputTailForwardsWholeLinesAndKeepsTheLast(t *testing.T) {
@@ -57,7 +55,6 @@ func TestTheOutputTailBoundsALineWithoutAnEnd(t *testing.T) {
 }
 
 func TestAGreeterThatEndsCarriesItsLastOutput(t *testing.T) {
-	keyboardtest.NoSystemBus(t)
 	dir := t.TempDir()
 	t.Setenv(fakeDirEnv, dir)
 	t.Setenv(fakeGreeterFailEnv, "1")

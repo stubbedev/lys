@@ -30,6 +30,8 @@ import (
 	"github.com/stubbedev/lys/login/internal/auth"
 	"github.com/stubbedev/lys/login/internal/cursorrecord"
 	"github.com/stubbedev/lys/login/internal/greeter"
+	"github.com/stubbedev/lys/login/internal/keyboard"
+	"github.com/stubbedev/lys/login/internal/keyboard/keyboardtest"
 )
 
 const (
@@ -150,6 +152,7 @@ func fakeOptions(dir, runtime string) Options {
 		HandOverDir: filepath.Join(runtime, "handover"),
 		Greeter:     greeter.Options{ConfigPath: filepath.Join(dir, "etc", "config.yaml"), RuntimePath: filepath.Join(dir, "lys-login", "greeter", "runtime.yaml"), StatePath: filepath.Join(dir, "last-session")},
 		CursorDir:   filepath.Join(dir, "cursor"),
+		Keyboard:    keyboard.Sources{Localed: keyboardtest.NoLocaled},
 		Args:        []string{"fake"},
 	}
 }

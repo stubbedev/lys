@@ -1,6 +1,7 @@
 package keyboardtest
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -36,6 +37,14 @@ func ServeLocale1(t *testing.T, names xkb.Names) {
 	if _, err := conn.RequestName("org.freedesktop.locale1", dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func Localed(names xkb.Names) func() (xkb.Names, error) {
+	return func() (xkb.Names, error) { return names, nil }
+}
+
+func NoLocaled() (xkb.Names, error) {
+	return xkb.Names{}, errors.New("keyboardtest: localed is not running")
 }
 
 func NoSystemBus(t *testing.T) {
