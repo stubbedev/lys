@@ -190,22 +190,31 @@ type Token struct {
 // PasswordLogin exchanges the master password hash for tokens. A second
 // factor or a new device's emailed code, when the server asks, comes as
 // TwoFactorRequiredError or ErrNewDeviceVerification; retry with it.
-func (c *Client) PasswordLogin(ctx context.Context, email, passwordHash string, tf *vault.TwoFactor, newDeviceOTP string, now time.Time) (Token, error) {
+func (c *Client) PasswordLogin(ctx context.Context, l PasswordLogin, now time.Time) (Token, error) {
 	form := c.tokenForm()
 	form.Set("grant_type", "password")
-	form.Set("username", email)
-	form.Set("password", passwordHash)
+	form.Set("username", l.Email)
+	form.Set("password", l.Hash)
 	form.Set("scope", tokenScope)
 	form.Set("client_id", clientID)
-	if tf != nil {
+	if tf := l.TwoFactor; tf != nil {
 		form.Set("twoFactorToken", tf.Code)
 		form.Set("twoFactorProvider", strconv.Itoa(int(tf.Provider)))
 		form.Set("twoFactorRemember", "0")
 	}
-	if newDeviceOTP != "" {
-		form.Set("newDeviceOtp", newDeviceOTP)
+	if l.NewDeviceOTP != "" {
+		form.Set("newDeviceOtp", l.NewDeviceOTP)
 	}
-	return c.token(ctx, "login", form, base64.RawURLEncoding.EncodeToString([]byte(email)), now)
+	return c.token(ctx, "login", form, base64.RawURLEncoding.EncodeToString([]byte(l.Email)), now)
+}
+
+// PasswordLogin is what a login with the master password sends: the
+// email, the master password's server hash, and the second factor or the
+// new device's emailed code when the server asked for one.
+type PasswordLogin struct {
+	Email, Hash  string
+	TwoFactor    *vault.TwoFactor
+	NewDeviceOTP string
 }
 
 // APIKeyLogin logs in with the account's personal API key: no second
@@ -371,7 +380,7 @@ func (c *Client) SendLoginEmail(ctx context.Context, email, passwordHash string)
 // collections and ciphers.
 func (c *Client) Sync(ctx context.Context, accessToken string) (SyncResponse, error) {
 	var s SyncResponse
-	if err := c.api(ctx, "sync", http.MethodGet, "/sync?excludeDomains=true", accessToken, nil, &s); err != nil {
+	if err := c.api(ctx, apiCall{op: "sync", method: http.MethodGet, path: "/sync?excludeDomains=true"}, accessToken, &s); err != nil {
 		return SyncResponse{}, err
 	}
 	return s, nil
@@ -379,7 +388,7 @@ func (c *Client) Sync(ctx context.Context, accessToken string) (SyncResponse, er
 
 func (c *Client) CreateCipher(ctx context.Context, accessToken string, req cipherRequest) (SyncCipher, error) {
 	var created SyncCipher
-	if err := c.api(ctx, "create a login", http.MethodPost, "/ciphers", accessToken, req, &created); err != nil {
+	if err := c.api(ctx, apiCall{op: "create a login", method: http.MethodPost, path: "/ciphers", in: req}, accessToken, &created); err != nil {
 		return SyncCipher{}, err
 	}
 	if created.ID == "" {
@@ -390,7 +399,7 @@ func (c *Client) CreateCipher(ctx context.Context, accessToken string, req ciphe
 
 func (c *Client) CreateSend(ctx context.Context, accessToken string, req sendRequest) (SyncSend, error) {
 	var created SyncSend
-	if err := c.api(ctx, "create a Send", http.MethodPost, "/sends", accessToken, req, &created); err != nil {
+	if err := c.api(ctx, apiCall{op: "create a Send", method: http.MethodPost, path: "/sends", in: req}, accessToken, &created); err != nil {
 		return SyncSend{}, err
 	}
 	if created.ID == "" || created.AccessID == "" {
@@ -400,7 +409,7 @@ func (c *Client) CreateSend(ctx context.Context, accessToken string, req sendReq
 }
 
 func (c *Client) DeleteSend(ctx context.Context, accessToken string, id vault.SendID) error {
-	return c.api(ctx, "delete a Send", http.MethodDelete, "/sends/"+url.PathEscape(string(id)), accessToken, nil, nil)
+	return c.api(ctx, apiCall{op: "delete a Send", method: http.MethodDelete, path: "/sends/" + url.PathEscape(string(id))}, accessToken, nil)
 }
 
 func (c *Client) sendURL(accessID string, material []byte) (string, error) {
@@ -410,20 +419,28 @@ func (c *Client) sendURL(accessID string, material []byte) (string, error) {
 	return c.server.Send + accessID + "/" + base64.RawURLEncoding.EncodeToString(material), nil
 }
 
-func (c *Client) api(ctx context.Context, op, method, path, accessToken string, in, out any) error {
+// apiCall is one call of the API: what it does, for errors, its method and
+// path, and the body it sends as JSON, nil for none.
+type apiCall struct {
+	op, method, path string
+	in               any
+}
+
+func (c *Client) api(ctx context.Context, call apiCall, accessToken string, out any) error {
+	op := call.op
 	var body io.Reader
-	if in != nil {
-		raw, err := json.Marshal(in)
+	if call.in != nil {
+		raw, err := json.Marshal(call.in)
 		if err != nil {
 			return fmt.Errorf("bitwarden: %s request: %w", op, err)
 		}
 		body = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.server.API+path, body)
+	req, err := http.NewRequestWithContext(ctx, call.method, c.server.API+call.path, body)
 	if err != nil {
 		return fmt.Errorf("bitwarden: %s request: %w", op, err)
 	}
-	if in != nil {
+	if call.in != nil {
 		req.Header.Set(headerContentType, jsonContentType)
 	}
 	req.Header.Set(headerAuth, "Bearer "+accessToken)

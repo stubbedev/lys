@@ -117,7 +117,7 @@ func TestPasswordLogin(t *testing.T) {
 	f := newFakeServer(t, map[string]http.HandlerFunc{
 		"/identity/connect/token": reply(200, `{"access_token":"at","refresh_token":"rt","expires_in":3600,"token_type":"Bearer","Key":"2.k","PrivateKey":"2.p"}`),
 	})
-	tok, err := testClient(f).PasswordLogin(context.Background(), "a@b.c", "hash", &vault.TwoFactor{Provider: vault.TwoFactorAuthenticator, Code: "123456"}, "", testNow)
+	tok, err := testClient(f).PasswordLogin(context.Background(), PasswordLogin{Email: "a@b.c", Hash: "hash", TwoFactor: &vault.TwoFactor{Provider: vault.TwoFactorAuthenticator, Code: "123456"}}, testNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,12 +164,12 @@ func TestLoginChallenges(t *testing.T) {
 		{`not json`, 502, func(err error) bool { return err != nil }},
 	} {
 		f := newFakeServer(t, map[string]http.HandlerFunc{"/identity/connect/token": reply(c.status, c.body)})
-		if _, err := testClient(f).PasswordLogin(context.Background(), "a@b.c", "h", nil, "", testNow); !c.check(err) {
+		if _, err := testClient(f).PasswordLogin(context.Background(), PasswordLogin{Email: "a@b.c", Hash: "h"}, testNow); !c.check(err) {
 			t.Errorf("%d %s = %v", c.status, c.body, err)
 		}
 	}
 	f := newFakeServer(t, map[string]http.HandlerFunc{"/identity/connect/token": reply(200, `{"token_type":"Bearer"}`)})
-	if _, err := testClient(f).PasswordLogin(context.Background(), "a@b.c", "h", nil, "", testNow); err == nil {
+	if _, err := testClient(f).PasswordLogin(context.Background(), PasswordLogin{Email: "a@b.c", Hash: "h"}, testNow); err == nil {
 		t.Error("a 200 without an access token logged in")
 	}
 }
@@ -177,7 +177,7 @@ func TestLoginChallenges(t *testing.T) {
 // A new device's emailed code rides the retry.
 func TestNewDeviceCodeIsSent(t *testing.T) {
 	f := newFakeServer(t, map[string]http.HandlerFunc{"/identity/connect/token": reply(200, `{"access_token":"at","expires_in":1}`)})
-	if _, err := testClient(f).PasswordLogin(context.Background(), "a@b.c", "h", nil, "998877", testNow); err != nil {
+	if _, err := testClient(f).PasswordLogin(context.Background(), PasswordLogin{Email: "a@b.c", Hash: "h", NewDeviceOTP: "998877"}, testNow); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.forms[0].Get("newDeviceOtp"); got != "998877" {
@@ -380,7 +380,7 @@ func TestEveryRequestNamesTheClientVersion(t *testing.T) {
 	if _, err := c.Prelogin(t.Context(), "a@b.c"); err != nil {
 		t.Errorf("prelogin = %v", err)
 	}
-	if _, err := c.PasswordLogin(t.Context(), "a@b.c", "h", nil, "", testNow); err != nil {
+	if _, err := c.PasswordLogin(t.Context(), PasswordLogin{Email: "a@b.c", Hash: "h"}, testNow); err != nil {
 		t.Errorf("login = %v", err)
 	}
 	if err := c.Revoke(t.Context(), "rt", clientID); err != nil {

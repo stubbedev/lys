@@ -327,7 +327,7 @@ func (s *Service) Login(ctx context.Context, req vault.LoginRequest) error {
 	if err != nil {
 		return s.fail(err)
 	}
-	tok, err := c.PasswordLogin(ctx, req.Email, hash, req.TwoFactor, req.NewDeviceOTP, s.now())
+	tok, err := c.PasswordLogin(ctx, PasswordLogin{Email: req.Email, Hash: hash, TwoFactor: req.TwoFactor, NewDeviceOTP: req.NewDeviceOTP}, s.now())
 	if err != nil {
 		return s.fail(err)
 	}
