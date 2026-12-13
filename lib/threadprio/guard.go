@@ -41,7 +41,8 @@ type demotion struct {
 type guardOps struct {
 	switches func() (uint64, error)
 	cpu      func() (time.Duration, error)
-	arm      func(on bool) error
+	arm      func() error
+	disarm   func() error
 	demote   func() error
 	doing    func() string
 	raise    func() error
@@ -73,7 +74,7 @@ func (g *rtGuard) watchLocked() error {
 	if err != nil {
 		return err
 	}
-	if err := g.ops.arm(true); err != nil {
+	if err := g.ops.arm(); err != nil {
 		return err
 	}
 	g.state, g.quiet, g.since = guardWatching, n, at
@@ -95,11 +96,13 @@ func (g *rtGuard) stop() {
 func (g *rtGuard) check() (d *demotion, stop bool, err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	//exhaustive:enforce
 	switch g.state {
 	case guardStopped:
 		return nil, true, nil
 	case guardOff:
 		return nil, false, nil
+	case guardWatching:
 	}
 	n, err := g.ops.switches()
 	if err != nil {
@@ -121,7 +124,7 @@ func (g *rtGuard) check() (d *demotion, stop bool, err error) {
 		return nil, true, fmt.Errorf("%s ran %v at SCHED_RR without blocking and could not leave it: %w", g.name, at-g.since, err)
 	}
 	g.state = guardOff
-	return &demotion{ran: at - g.since, wait: g.wait, doing: doing}, false, g.ops.arm(false)
+	return &demotion{ran: at - g.since, wait: g.wait, doing: doing}, false, g.ops.disarm()
 }
 
 func (g *rtGuard) blind(err error) error {
@@ -160,34 +163,39 @@ func (g *rtGuard) yield() {
 		return
 	}
 	g.state = guardOff
-	if err := g.ops.arm(false); err != nil {
+	if err := g.ops.disarm(); err != nil {
 		g.ops.say(err.Error())
 	}
-	g.ops.hand("regaining SCHED_RR for "+string(g.name)+" after a compile", func() error { return g.retake(false) })
+	g.ops.hand("regaining SCHED_RR for "+string(g.name)+" after a compile", func() error {
+		g.retake()
+		return nil
+	})
 }
 
 func (g *rtGuard) regain() error {
-	return g.retake(true)
-}
-
-func (g *rtGuard) retake(say bool) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.state != guardOff {
-		return nil
-	}
-	if err := g.ops.raise(); err != nil {
-		g.ops.say(fmt.Sprintf("%s keeps normal priority, as SCHED_RR was refused again: %v", g.name, err))
-		return nil
-	}
-	if err := g.watchLocked(); err != nil {
-		g.ops.say(errors.Join(fmt.Errorf("%s keeps normal priority, as its guard could not watch it again: %w", g.name, err), g.ops.demote()).Error())
-		return nil
-	}
-	if say {
+	if g.retake() {
 		g.ops.say(fmt.Sprintf("%s runs at SCHED_RR again", g.name))
 	}
 	return nil
+}
+
+// retake raises the thread back to SCHED_RR and watches it again,
+// reporting whether it did; a refusal is said, never returned.
+func (g *rtGuard) retake() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.state != guardOff {
+		return false
+	}
+	if err := g.ops.raise(); err != nil {
+		g.ops.say(fmt.Sprintf("%s keeps normal priority, as SCHED_RR was refused again: %v", g.name, err))
+		return false
+	}
+	if err := g.watchLocked(); err != nil {
+		g.ops.say(errors.Join(fmt.Errorf("%s keeps normal priority, as its guard could not watch it again: %w", g.name, err), g.ops.demote()).Error())
+		return false
+	}
+	return true
 }
 
 func startRTGuard(name Thread, tid int, budget time.Duration, raise func() error, guardRaise func(guard int) error, hand Hand, say Say) (stop func(), yield func(), err error) {
@@ -214,6 +222,7 @@ func startRTGuard(name Thread, tid int, budget time.Duration, raise func() error
 			switches: w.switches,
 			cpu:      func() (time.Duration, error) { return cpuTime(threadCPUClock(tid)) },
 			arm:      w.arm,
+			disarm:   w.disarm,
 			demote:   func() error { return sched.SetPolicyKeepingNice(tid, unix.SCHED_NORMAL) },
 			doing:    func() string { return threadDoing(tid) },
 			raise:    raise,
@@ -343,13 +352,17 @@ func (w *cpuWatch) Close() error {
 	return errors.Join(errs...)
 }
 
-func (w *cpuWatch) arm(on bool) error {
-	var spec unix.ItimerSpec
-	if on {
-		spec = unix.ItimerSpec{Interval: w.every, Value: w.every}
-	}
+// arm starts the timer firing every w.every.
+func (w *cpuWatch) arm() error {
+	return w.setTimer(unix.ItimerSpec{Interval: w.every, Value: w.every})
+}
+
+// disarm stops the timer.
+func (w *cpuWatch) disarm() error { return w.setTimer(unix.ItimerSpec{}) }
+
+func (w *cpuWatch) setTimer(spec unix.ItimerSpec) error {
 	if _, _, errno := unix.Syscall6(unix.SYS_TIMER_SETTIME, uintptr(w.timer), 0, uintptr(unsafe.Pointer(&spec)), 0, 0, 0); errno != 0 { //nolint:gosec // the kernel reads spec during the call
-		return fmt.Errorf("timer_settime %d armed %v: %w", w.timer, on, errno)
+		return fmt.Errorf("timer_settime %d to %+v: %w", w.timer, spec, errno)
 	}
 	return nil
 }

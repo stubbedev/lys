@@ -35,8 +35,12 @@ func (s *scriptedThread) guard() *rtGuard {
 	return &rtGuard{name: "the scripted thread", budget: scriptedBudget, wait: rtRegainFirstWait, ops: guardOps{
 		switches: func() (uint64, error) { return s.switches, s.unseen },
 		cpu:      func() (time.Duration, error) { return s.cpu, nil },
-		arm: func(on bool) error {
-			s.events = append(s.events, fmt.Sprintf("arm %v", on))
+		arm: func() error {
+			s.events = append(s.events, "arm")
+			return nil
+		},
+		disarm: func() error {
+			s.events = append(s.events, "disarm")
 			return nil
 		},
 		demote: func() error {
@@ -137,7 +141,7 @@ func TestTheGuardDemotesAThreadThatRanABudgetWithoutBlockingAndTheThreadRegainsI
 	g.step()
 	s.run(scriptedBudget, false)
 	g.step()
-	if want := []string{"demote", "arm false", "pause 1s", "hand"}; !slices.Equal(s.without("say "), want) {
+	if want := []string{"demote", "disarm", "pause 1s", "hand"}; !slices.Equal(s.without("say "), want) {
 		t.Fatalf("events %q, want %q", s.events, want)
 	}
 	said := s.events[2]
@@ -153,7 +157,7 @@ func TestTheGuardDemotesAThreadThatRanABudgetWithoutBlockingAndTheThreadRegainsI
 	s.events = s.events[:0]
 	before := s.switches
 	s.regainHanded()
-	if want := []string{"raise", "arm true", "say the scripted thread runs at SCHED_RR again"}; !slices.Equal(s.events, want) {
+	if want := []string{"raise", "arm", "say the scripted thread runs at SCHED_RR again"}; !slices.Equal(s.events, want) {
 		t.Fatalf("the regain did %q, want %q", s.events, want)
 	}
 	if s.switches == before {
@@ -280,10 +284,10 @@ func waitForCPU(clock int32, status string, spent time.Duration) error {
 		if err != nil {
 			return err
 		}
-		if err := w.arm(true); err != nil {
+		if err := w.arm(); err != nil {
 			return errors.Join(err, w.Close())
 		}
-		return errors.Join(w.wait(), w.arm(false), w.Close())
+		return errors.Join(w.wait(), w.disarm(), w.Close())
 	})
 }
 
@@ -303,7 +307,7 @@ func countSwitchChanges(clock int32, status string, checks int) watchedSwitches 
 		if err != nil {
 			return watchedSwitches{err: err}
 		}
-		if got.err = w.arm(true); got.err != nil {
+		if got.err = w.arm(); got.err != nil {
 			return got
 		}
 		for got.changed+got.same < checks {
@@ -329,7 +333,7 @@ func countSwitchChanges(clock int32, status string, checks int) watchedSwitches 
 				since = at
 			}
 		}
-		got.err = w.arm(false)
+		got.err = w.disarm()
 		return got
 	})
 }
@@ -477,12 +481,12 @@ func TestACompileLeavesSCHED_RROnceAndTheThreadRetakesItQuietlyFromItsLoop(t *te
 	if !g.step() {
 		t.Fatal("the guard stopped watching a compiling thread")
 	}
-	if want := []string{"demote", "arm false", "hand"}; !slices.Equal(s.events, want) {
+	if want := []string{"demote", "disarm", "hand"}; !slices.Equal(s.events, want) {
 		t.Fatalf("two compiles and a long run in one turn of the loop did %q, want %q", s.events, want)
 	}
 	s.events = s.events[:0]
 	s.regainHanded()
-	if want := []string{"raise", "arm true"}; !slices.Equal(s.events, want) {
+	if want := []string{"raise", "arm"}; !slices.Equal(s.events, want) {
 		t.Fatalf("the retake did %q, want %q and nothing said", s.events, want)
 	}
 	s.events = s.events[:0]
