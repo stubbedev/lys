@@ -298,15 +298,11 @@ func (c *Compositor) drawClosing(pass *frame, o *output.Output, at level) {
 			c.drawGenie(pass, o, cl.genie, cl.snapshot.texture(), cl.snapshot.size, 0)
 			continue
 		}
-		a := fadeStep(cl.fade.At(c.frameTime))
 		if !cl.bud.Empty() {
 			now := cl.motion.At(c.frameTime)
 			c.drawBud(pass, o, cl.bud, now, travelled(cl.motion.Source(), now, cl.motion.Target()))
 		}
-		box := deviceRect(o, cl.motion.At(c.frameTime))
-		rims := c.drawFrost(pass, o, cl, box, a)
-		pass.DrawTexture(cl.snapshot.texture(), cl.snapshot.src(), box, render.Normal, a)
-		c.drawFrostRims(pass, o, cl, rims, box, a)
+		c.drawShot(pass, o, cl)
 	}
 }
 

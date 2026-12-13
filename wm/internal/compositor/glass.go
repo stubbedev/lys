@@ -266,21 +266,19 @@ func (c *Compositor) appendTreeRegions(rects []image.Rectangle, o *output.Output
 	return rects
 }
 
-func (c *Compositor) drawFrost(pass *frame, o *output.Output, cl *closing, at image.Rectangle, a float32) int {
+func (c *Compositor) drawShot(pass *frame, o *output.Output, cl *closing) {
+	a := fadeStep(cl.fade.At(c.frameTime))
+	at := deviceRect(o, cl.motion.At(c.frameTime))
 	f := cl.frost
 	mark := len(pass.rims)
-	if f == nil {
-		return mark
+	if f != nil {
+		from := len(pass.ops)
+		c.drawBlur(pass, o, glassDraw{surface: f.surface, shape: f.shape, extent: f.extent, mask: f.mask, alpha: f.alpha, look: &f.look, mica: f.mica})
+		pass.remap(from, f.box, at)
+		pass.fade(from, a)
 	}
-	from := len(pass.ops)
-	c.drawBlur(pass, o, glassDraw{surface: f.surface, shape: f.shape, extent: f.extent, mask: f.mask, alpha: f.alpha, look: &f.look, mica: f.mica})
-	pass.remap(from, f.box, at)
-	pass.fade(from, a)
-	return mark
-}
-
-func (c *Compositor) drawFrostRims(pass *frame, o *output.Output, cl *closing, mark int, at image.Rectangle, a float32) {
-	if cl.frost == nil || mark == len(pass.rims) {
+	pass.DrawTexture(cl.snapshot.texture(), cl.snapshot.src(), at, render.Normal, a)
+	if f == nil || mark == len(pass.rims) {
 		return
 	}
 	from := len(pass.ops)
@@ -288,6 +286,6 @@ func (c *Compositor) drawFrostRims(pass *frame, o *output.Output, cl *closing, m
 		c.report(fmt.Errorf("compositor: the rim of a closing window: %w", err))
 		return
 	}
-	pass.remap(from, cl.frost.box, at)
+	pass.remap(from, f.box, at)
 	pass.fade(from, a)
 }
