@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/waittest"
@@ -155,4 +156,39 @@ func TestEveryPromptKindHasItsName(t *testing.T) {
 			t.Errorf("kind %d is named %q, want %q", uint8(kind), got, want)
 		}
 	}
+}
+
+type recordedEvents []string
+
+func (r *recordedEvents) Prompted(p Prompt) { *r = append(*r, "prompted "+p.Text) }
+
+func (r *recordedEvents) Succeeded() { *r = append(*r, "succeeded") }
+
+func (r *recordedEvents) Failed(reason string, refusal Refusal) {
+	*r = append(*r, fmt.Sprintf("failed %s %d", reason, refusal))
+}
+
+func TestEachEventReachesTheReactionToItsKind(t *testing.T) {
+	var got recordedEvents
+	for _, ev := range []Event{
+		{Kind: EventPrompt, Prompt: Prompt{Kind: PromptSecret, Text: "Password:"}},
+		{Kind: EventSuccess},
+		{Kind: EventFailure, Reason: "no", Refusal: RefusalExpired},
+	} {
+		ev.Deliver(&got)
+	}
+	want := []string{"prompted Password:", "succeeded", fmt.Sprintf("failed no %d", RefusalExpired)}
+	if !slices.Equal(got, want) {
+		t.Errorf("delivered %q, want %q", got, want)
+	}
+}
+
+func TestAnEventOfNoKindIsNotDelivered(t *testing.T) {
+	var got recordedEvents
+	defer func() {
+		if recover() == nil || len(got) != 0 {
+			t.Errorf("an event of no kind was delivered as %q", got)
+		}
+	}()
+	Event{Kind: EventFailure + 1}.Deliver(&got)
 }

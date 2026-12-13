@@ -456,37 +456,36 @@ func (s *screen) startConversation(username string, password *string) {
 	s.auth = s.d.spawn(conv, username, func(ev auth.Event) {
 		s.d.invoke(func() {
 			if gen == s.authGen {
-				s.onEvent(ev)
+				ev.Deliver(s)
 			}
 		})
 	})
 }
 
-func (s *screen) onEvent(ev auth.Event) {
-	switch ev.Kind {
-	case auth.EventPrompt:
-		s.onPrompt(ev.Prompt)
-	case auth.EventSuccess:
-		log.Printf("greeter: authentication succeeded; the session is starting")
-		s.setForm(false)
-		if !s.init.HandOver {
-			s.d.quit()
-		}
-	case auth.EventFailure:
-		log.Printf("greeter: authentication failed: %s", ev.Reason)
-		refused, again := s.user, s.prompted
-		s.dropAuth()
-		s.prompt.SetMessage(cmp.Or(s.moduleError, loginscreen.RefusalText(ev.Refusal)))
-		s.moduleError = ""
-		s.show()
-		// Keep the username, clear the password; the next submit starts
-		// a fresh conversation (greetd cancelled this one).
-		s.setForm(true)
-		s.prompt.Entry.SetText("")
-		s.d.focus(s.prompt.Entry)
-		if again {
-			s.startConversation(refused, nil)
-		}
+func (s *screen) Prompted(p auth.Prompt) { s.onPrompt(p) }
+
+func (s *screen) Succeeded() {
+	log.Printf("greeter: authentication succeeded; the session is starting")
+	s.setForm(false)
+	if !s.init.HandOver {
+		s.d.quit()
+	}
+}
+
+func (s *screen) Failed(reason string, refusal auth.Refusal) {
+	log.Printf("greeter: authentication failed: %s", reason)
+	refused, again := s.user, s.prompted
+	s.dropAuth()
+	s.prompt.SetMessage(cmp.Or(s.moduleError, loginscreen.RefusalText(refusal)))
+	s.moduleError = ""
+	s.show()
+	// Keep the username, clear the password; the next submit starts
+	// a fresh conversation (greetd cancelled this one).
+	s.setForm(true)
+	s.prompt.Entry.SetText("")
+	s.d.focus(s.prompt.Entry)
+	if again {
+		s.startConversation(refused, nil)
 	}
 }
 

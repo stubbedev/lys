@@ -556,22 +556,23 @@ func (s *Screen) startConversation(first string) {
 	s.auth = s.d.Auth(s.cfg.Lock.PamService, func(ev auth.Event) {
 		s.d.Loop.Invoke(func() {
 			if gen == s.authGen {
-				s.onAuthEvent(ev)
+				ev.Deliver((*authEvents)(s))
 			}
 		})
 	})
 }
 
-func (s *Screen) onAuthEvent(ev auth.Event) {
-	switch ev.Kind {
-	case auth.EventPrompt:
-		s.onPrompt(ev.Prompt)
-	case auth.EventSuccess:
-		log.Printf("lock: authentication succeeded")
-		s.release()
-	case auth.EventFailure:
-		s.onFailure(ev)
-	}
+type authEvents Screen
+
+func (e *authEvents) Prompted(p auth.Prompt) { (*Screen)(e).onPrompt(p) }
+
+func (e *authEvents) Succeeded() {
+	log.Printf("lock: authentication succeeded")
+	(*Screen)(e).release()
+}
+
+func (e *authEvents) Failed(reason string, refusal auth.Refusal) {
+	(*Screen)(e).onFailure(reason, refusal)
 }
 
 // onPrompt answers input prompts from the stashed value when there is
@@ -601,15 +602,15 @@ func (s *Screen) onPrompt(p auth.Prompt) {
 
 // onFailure counts the attempt and re-arms the entry unless the cap is
 // reached.
-func (s *Screen) onFailure(ev auth.Event) {
+func (s *Screen) onFailure(reason string, refusal auth.Refusal) {
 	s.resetAuth()
 	s.countFailure()
-	log.Printf("lock: authentication failed (attempts %d): %s", s.attempts, ev.Reason)
+	log.Printf("lock: authentication failed (attempts %d): %s", s.attempts, reason)
 	if s.exhausted() {
 		s.stopFingerprint()
 	}
 	s.setInput(!s.exhausted())
-	s.setMessage(s.failureText(ev.Refusal))
+	s.setMessage(s.failureText(refusal))
 	s.moduleError = ""
 	s.clearEntries()
 	if !s.exhausted() {

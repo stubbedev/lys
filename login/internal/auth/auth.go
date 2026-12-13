@@ -12,6 +12,7 @@ package auth
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"sync"
@@ -103,6 +104,25 @@ type Event struct {
 	Reason string
 	// Refusal is set for EventFailure when PAM refused the login.
 	Refusal Refusal
+}
+
+type EventHandler interface {
+	Prompted(Prompt)
+	Succeeded()
+	Failed(reason string, refusal Refusal)
+}
+
+func (e Event) Deliver(h EventHandler) {
+	switch e.Kind {
+	case EventPrompt:
+		h.Prompted(e.Prompt)
+	case EventSuccess:
+		h.Succeeded()
+	case EventFailure:
+		h.Failed(e.Reason, e.Refusal)
+	default:
+		panic(fmt.Sprintf("auth: deliver an event of unknown kind %d", e.Kind))
+	}
 }
 
 // Ask is how a backend reaches the user. For prompts that want input
