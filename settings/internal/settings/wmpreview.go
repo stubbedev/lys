@@ -347,7 +347,7 @@ func paintWindow(cv *render.Canvas, l windowLook, f windowFocus, frame, screen r
 	width := previewPixels(l.borderWidth)
 	inner := render.UniformInsets(width).Shrink(frame)
 	innerRadii := render.UniformCorners(max(0, radius-width))
-	behind, region := backdrop(cv, l, inner, innerRadii, screen, l.opacity[f] < 1)
+	behind, region := backdrop(cv, l, f, render.FilterShape{Box: inner, Radii: innerRadii}, screen)
 	if l.shadow.enabled {
 		dw := int(float64(frame.W) * (1 - l.shadow.scale) / 2)
 		dh := int(float64(frame.H) * (1 - l.shadow.scale) / 2)
@@ -403,30 +403,30 @@ func paintBorder(cv *render.Canvas, frame render.Rect, radii render.Corners, b b
 // backdrop is what lies behind the window's rounded inner edge, blurred
 // as lys-wm blurs behind a translucent window, and the device region it
 // covers; nil when the window shows nothing of the screen.
-func backdrop(cv *render.Canvas, l windowLook, inner render.Rect, radii render.Corners, screen render.Rect, translucent bool) (*render.Layer, render.Rect) {
-	blurred := l.blur.enabled && translucent
+func backdrop(cv *render.Canvas, l windowLook, f windowFocus, inner render.FilterShape, screen render.Rect) (*render.Layer, render.Rect) {
+	blurred := l.blur.enabled && l.opacity[f] < 1
 	reach := 0
 	if blurred {
 		reach = previewPixels(l.blur.reach)
 	}
-	region := cv.MapRect(render.UniformInsets(reach).Grow(inner)).Intersect(cv.MapRect(screen)).Intersect(cv.Rect())
+	region := cv.MapRect(render.UniformInsets(reach).Grow(inner.Box)).Intersect(cv.MapRect(screen)).Intersect(cv.Rect())
 	if region.Empty() {
 		return nil, region
 	}
 	layer := cv.ScratchSnapshot(region)
 	if blurred {
-		var f render.Filters
-		f.Append(render.FilterOp{Kind: render.FilterBlur, Amount: float64(reach)})
-		f.Append(render.FilterOp{Kind: render.FilterSaturate, Amount: l.blur.saturation})
-		f.Append(render.FilterOp{Kind: render.FilterBrightness, Amount: l.blur.brightness})
-		f.Append(render.FilterOp{Kind: render.FilterContrast, Amount: l.blur.contrast})
-		render.ApplyFilters(layer, region, &f, render.FilterShape{Box: inner, Radii: radii})
+		var filters render.Filters
+		filters.Append(render.FilterOp{Kind: render.FilterBlur, Amount: float64(reach)})
+		filters.Append(render.FilterOp{Kind: render.FilterSaturate, Amount: l.blur.saturation})
+		filters.Append(render.FilterOp{Kind: render.FilterBrightness, Amount: l.blur.brightness})
+		filters.Append(render.FilterOp{Kind: render.FilterContrast, Amount: l.blur.contrast})
+		render.ApplyFilters(layer, region, &filters, inner)
 		if l.blur.tinted {
-			layer.Canvas().FillRect(inner, l.blur.tint)
+			layer.Canvas().FillRect(inner.Box, l.blur.tint)
 		}
 	}
 	p := &render.Path{}
-	render.RoundedRectPath(p, inner, radii)
+	render.RoundedRectPath(p, inner.Box, inner.Radii)
 	layer.ApplyPathMask(p, region)
 	return layer, region
 }

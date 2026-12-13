@@ -61,7 +61,10 @@ func (v vector) plus(o vector) vector             { return vector{v.x + o.x, v.y
 func (v vector) scaled(t float64) vector          { return vector{float64(v.x * t), float64(v.y * t)} }
 func (v vector) along(d vector, t float64) vector { return v.plus(d.scaled(t)) }
 
-func arrow(cv *render.Canvas, from, to vector, width float64, col render.Color) {
+// arrow is an arrow from from to to on the screen s, its stroke as wide
+// as s calls for, in the text color.
+func arrow(cv *render.Canvas, s render.Rect, from, to vector) {
+	width := strokeWidth(s)
 	length := math.Hypot(to.x-from.x, to.y-from.y)
 	if length == 0 {
 		return
@@ -80,7 +83,7 @@ func arrow(cv *render.Canvas, from, to vector, width float64, col render.Color) 
 		p.LineTo(pt.x, pt.y)
 	}
 	p.Close()
-	cv.FillPath(p, col)
+	cv.FillPath(p, widget.Current().Text)
 }
 
 func fingerDot(cv *render.Canvas, c vector, d int) {
@@ -99,7 +102,7 @@ func drawArrows(cv *render.Canvas, s render.Rect, arrows []vector) {
 	side := float64(min(s.W, s.H))
 	reach, inner := float64(side*0.42), float64(side*0.12)
 	for _, a := range arrows {
-		arrow(cv, c.along(a, inner), c.along(a, reach), strokeWidth(s), widget.Current().Text)
+		arrow(cv, s, c.along(a, inner), c.along(a, reach))
 	}
 }
 
@@ -124,7 +127,7 @@ func drawEdgeSwipe(cv *render.Canvas, s render.Rect, edge string) {
 	at := centre(s).plus(vector{float64(-in.x * half.x), float64(-in.y * half.y)})
 	d := max(4, s.H/7)
 	from := at.along(in, float64(d))
-	arrow(cv, from, at.along(in, float64(float64(min(s.W, s.H))*0.6)), strokeWidth(s), widget.Current().Text)
+	arrow(cv, s, from, at.along(in, float64(float64(min(s.W, s.H))*0.6)))
 	fingerDot(cv, from, d)
 }
 
