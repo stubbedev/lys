@@ -96,8 +96,17 @@ func (r row) quoted() bool {
 }
 
 // rowContent is what a row shows: text, a code block, a rule, a table
-// row or a picture.
-type rowContent interface{ rowContent() }
+// row or a picture. It estimates its height from its runes at content
+// width cw before it is laid out, lays its widgets out into l across cw
+// from x0, paints what it shows besides its widgets across area, and
+// gives the text it contributes to a copy with the rune span each of
+// its selectable parts shows.
+type rowContent interface {
+	estimate(m metrics, runes int, cw float64) int
+	layout(p *page, l *layout, quoted bool, x0, cw int)
+	paint(cv *render.Canvas, area render.Rect, th *widget.Theme, l *layout)
+	selection() (string, []span)
+}
 
 // textRow is a row of running text: a paragraph's (or a piece of one),
 // a heading's at its level, or the note's.
@@ -106,18 +115,19 @@ type textRow struct {
 	kind textKind
 }
 
-// textKind is what a text row is.
-type textKind interface{ textKind() }
+// textKind is what a text row is: the size it sets at against the
+// body's, and the classes and accessible role it gives a label, class
+// the page's.
+type textKind interface {
+	scale() float64
+	style(l *widget.RichLabel, class string)
+}
 
-type paragraphText struct{}
+type paragraphText struct{ bodySize }
 
 type headingText struct{ level int }
 
-type noteText struct{}
-
-func (paragraphText) textKind() {}
-func (headingText) textKind()   {}
-func (noteText) textKind()      {}
+type noteText struct{ bodySize }
 
 // codeRow is a code block.
 type codeRow struct {
@@ -160,13 +170,6 @@ type sampleRow struct {
 	px   float64
 	dim  bool
 }
-
-func (textRow) rowContent()    {}
-func (codeRow) rowContent()    {}
-func (ruleRow) rowContent()    {}
-func (tableRow) rowContent()   {}
-func (pictureRow) rowContent() {}
-func (sampleRow) rowContent()  {}
 
 // flattener lays blocks out flat into a document's rows.
 type flattener struct {

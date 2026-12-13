@@ -250,12 +250,11 @@ func (m metrics) gap(r row) int {
 	return 0
 }
 
-// scaleOf is the size a text row sets at against the body's.
-func scaleOf(kind textKind) float64 {
-	if h, ok := kind.(headingText); ok {
-		return headingScale[h.level-1]
-	}
-	return 1
+// textHeight is how tall runes of text set at scale against the body's
+// size stand when they wrap at width.
+func (m metrics) textHeight(runes int, width, scale float64) int {
+	lines := max(1, int(math.Ceil(float64(runes)*m.charW*scale/max(width, 1))))
+	return lines * int(math.Round(float64(m.lineH)*scale))
 }
 
 // estimate is row r's height at content width w before it is laid out:
@@ -263,37 +262,37 @@ func scaleOf(kind textKind) float64 {
 // size, text's from its runes at the mean character width, a table
 // row's from its fullest cell in its narrowest column.
 func (m metrics) estimate(r row, w int) int {
-	cw := float64(max(1, w-m.left(r)))
-	lines := func(runes int, width, scale float64) int {
-		return max(1, int(math.Ceil(float64(runes)*m.charW*scale/max(width, 1))))
+	return m.gap(r) + r.content.estimate(m, r.runes, float64(max(1, w-m.left(r))))
+}
+
+func (c textRow) estimate(m metrics, runes int, cw float64) int {
+	return m.textHeight(runes, cw, c.kind.scale())
+}
+
+func (c codeRow) estimate(m metrics, _ int, _ float64) int {
+	return m.codeFirst + (c.text.Lines()-1)*m.codeLine
+}
+
+func (ruleRow) estimate(m metrics, _ int, _ float64) int { return m.lineH }
+
+func (c pictureRow) estimate(m metrics, runes int, cw float64) int {
+	if c.image != nil {
+		return pictureHeight(c.size, cw)
 	}
-	h := 0
-	switch c := r.content.(type) {
-	case textRow:
-		scale := scaleOf(c.kind)
-		h = lines(r.runes, cw, scale) * int(math.Round(float64(m.lineH)*scale))
-	case codeRow:
-		h = m.codeFirst + (c.text.Lines()-1)*m.codeLine
-	case ruleRow:
-		h = m.lineH
-	case pictureRow:
-		if c.image != nil {
-			h = pictureHeight(c.size, cw)
-			break
-		}
-		h = lines(r.runes, cw, 1) * m.lineH
-	case sampleRow:
-		scale := sampleScale(m.bodyPx, c.px)
-		h = lines(r.runes, cw, scale) * int(math.Round(float64(m.lineH)*scale))
-	case tableRow:
-		narrowest := 1.0
-		for _, s := range c.columns.shares {
-			narrowest = min(narrowest, s)
-		}
-		pad := 2 * m.cellPad
-		h = lines(r.runes, float64(max(1, int(narrowest*cw)-pad)), 1)*m.lineH + pad
+	return m.textHeight(runes, cw, 1)
+}
+
+func (c sampleRow) estimate(m metrics, runes int, cw float64) int {
+	return m.textHeight(runes, cw, sampleScale(m.bodyPx, c.px))
+}
+
+func (c tableRow) estimate(m metrics, runes int, cw float64) int {
+	narrowest := 1.0
+	for _, s := range c.columns.shares {
+		narrowest = min(narrowest, s)
 	}
-	return m.gap(r) + h
+	pad := 2 * m.cellPad
+	return m.textHeight(runes, float64(max(1, int(narrowest*cw)-pad)), 1) + pad
 }
 
 // pictureHeight is how tall a picture of size shows at width, its
@@ -507,38 +506,7 @@ func (p *page) layoutRow(i int) {
 	x0 := m.left(r)
 	cw := max(1, p.width-x0)
 	l := &layout{fresh: true}
-	_, spans := rowSelection(r)
-	switch c := r.content.(type) {
-	case textRow:
-		lab := p.label(c.runs, c.kind, r.quoted())
-		l.height = lab.Measure(widget.Column, cw).Nat
-		l.parts = append(l.parts, part{w: lab, at: render.Rect{X: x0, W: cw, H: l.height}})
-		l.a11y = append(l.a11y, lab)
-		l.selectable(lab, spans)
-	case codeRow:
-		l.code = widget.NewCodeLines(p.font, p.px, c.text)
-		l.code.SetScheme(p.scheme)
-		l.code.SetSelectionController(p)
-		l.plate = p.plate(l.code)
-		l.height = l.plate.Measure(widget.Column, cw).Nat
-		l.parts = append(l.parts, part{w: l.plate, at: render.Rect{X: x0, W: cw, H: l.height}})
-		l.a11y = append(l.a11y, l.code)
-		l.selectable(l.code, spans)
-	case ruleRow:
-		l.height = m.lineH
-	case pictureRow:
-		p.layoutPicture(l, c, x0, cw)
-		l.selectableFirst(spans)
-	case sampleRow:
-		lab := p.labelIn(c.face, c.px, c.runs, sampleText{dim: c.dim}, false)
-		l.height = lab.Measure(widget.Column, cw).Nat
-		l.parts = append(l.parts, part{w: lab, at: render.Rect{X: x0, W: cw, H: l.height}})
-		l.a11y = append(l.a11y, lab)
-		l.selectable(lab, spans)
-	case tableRow:
-		p.layoutCells(l, c, x0, cw)
-		l.selectCells(spans)
-	}
+	r.content.layout(p, l, r.quoted(), x0, cw)
 	if r.marker != "" {
 		mk := p.label([]widget.MarkupRun{{Text: r.marker}}, markerText{}, false)
 		mw := mk.Measure(widget.Row, widget.Unknown).Nat
@@ -554,36 +522,41 @@ func (p *page) layoutRow(i int) {
 	p.applySelection(i, l)
 }
 
-// selectable gives the layout w as the part showing the first span of
-// the row's text.
-func (l *layout) selectable(w widget.Widget, spans []span) {
-	if len(spans) == 0 {
-		return
-	}
-	l.sel = append(l.sel, selPart{w: w, span: spans[0]})
+// addLabel gives the layout lab across cw from x0 as its one part,
+// showing span of the row's text.
+func (l *layout) addLabel(lab *widget.RichLabel, x0, cw int, sp span) {
+	l.height = lab.Measure(widget.Column, cw).Nat
+	l.parts = append(l.parts, part{w: lab, at: render.Rect{X: x0, W: cw, H: l.height}})
+	l.a11y = append(l.a11y, lab)
+	l.sel = append(l.sel, selPart{w: lab, span: sp})
 }
 
-// selectableFirst gives the layout its first part, a picture's
-// description when the picture could not load.
-func (l *layout) selectableFirst(spans []span) {
-	if len(l.parts) == 0 || len(spans) == 0 {
-		return
-	}
-	l.sel = append(l.sel, selPart{w: l.parts[0].w, span: spans[0]})
+func (c textRow) layout(p *page, l *layout, quoted bool, x0, cw int) {
+	l.addLabel(p.label(c.runs, c.kind, quoted), x0, cw, wholeSpan(runsText(c.runs)))
 }
 
-// selectCells gives the layout its table cells, the parts its cells laid
-// out, in reading order.
-func (l *layout) selectCells(spans []span) {
-	n := min(len(spans), len(l.parts))
-	for i := range n {
-		l.sel = append(l.sel, selPart{w: l.parts[i].w, span: spans[i]})
-	}
+func (c sampleRow) layout(p *page, l *layout, _ bool, x0, cw int) {
+	l.addLabel(p.labelIn(c.face, c.px, c.runs, sampleText{dim: c.dim}, false), x0, cw, wholeSpan(runsText(c.runs)))
 }
 
-// layoutCells lays a table row's cells out across cw from x0, each
-// column its share of the width, the last the rest.
-func (p *page) layoutCells(l *layout, c tableRow, x0, cw int) {
+func (c codeRow) layout(p *page, l *layout, _ bool, x0, cw int) {
+	l.code = widget.NewCodeLines(p.font, p.px, c.text)
+	l.code.SetScheme(p.scheme)
+	l.code.SetSelectionController(p)
+	l.plate = p.plate(l.code)
+	l.height = l.plate.Measure(widget.Column, cw).Nat
+	l.parts = append(l.parts, part{w: l.plate, at: render.Rect{X: x0, W: cw, H: l.height}})
+	l.a11y = append(l.a11y, l.code)
+	l.sel = append(l.sel, selPart{w: l.code, span: wholeSpan(c.text.DisplayText())})
+}
+
+func (ruleRow) layout(p *page, l *layout, _ bool, _, _ int) { l.height = p.m.lineH }
+
+// layout lays a table row's cells out across cw from x0, each column
+// its share of the width, the last the rest, each cell a part a
+// selection addresses.
+func (c tableRow) layout(p *page, l *layout, _ bool, x0, cw int) {
+	_, spans := c.selection()
 	pad := p.m.cellPad
 	x := x0
 	for k, cell := range c.cells {
@@ -597,21 +570,20 @@ func (p *page) layoutCells(l *layout, c tableRow, x0, cw int) {
 		h := lab.Measure(widget.Column, w).Nat
 		l.parts = append(l.parts, part{w: lab, at: render.Rect{X: x + pad, Y: pad, W: w, H: h}})
 		l.a11y = append(l.a11y, lab)
+		l.sel = append(l.sel, selPart{w: lab, span: spans[k]})
 		l.height = max(l.height, h+2*pad)
 		x += colW
 	}
 	l.height = max(l.height, p.m.lineH+2*pad)
 }
 
-// layoutPicture lays a picture out across cw from x0: its pixels at the
-// width with their aspect ratio, named to assistive technology by its
-// description, or its description alone when it could not be loaded.
-func (p *page) layoutPicture(l *layout, c pictureRow, x0, cw int) {
+// layout lays a picture out across cw from x0: its pixels at the width
+// with their aspect ratio, named to assistive technology by its
+// description, or its description alone when it could not be loaded,
+// which a selection addresses.
+func (c pictureRow) layout(p *page, l *layout, _ bool, x0, cw int) {
 	if c.image == nil {
-		lab := p.label(c.text, pictureText{}, false)
-		l.height = lab.Measure(widget.Column, cw).Nat
-		l.parts = append(l.parts, part{w: lab, at: render.Rect{X: x0, W: cw, H: l.height}})
-		l.a11y = append(l.a11y, lab)
+		l.addLabel(p.label(c.text, pictureText{}, false), x0, cw, wholeSpan(runsText(c.text)))
 		return
 	}
 	h := pictureHeight(c.size, float64(cw))
@@ -629,18 +601,62 @@ func (p *page) layoutPicture(l *layout, c pictureRow, x0, cw int) {
 // markerText is a list item's marker, cellText a table cell's,
 // pictureText a picture's description's and sampleText a specimen
 // line's; they lay out as text rows do but are no rows of their own.
-type markerText struct{}
+type markerText struct{ bodySize }
 
-type cellText struct{ header bool }
+type cellText struct {
+	bodySize
+	header bool
+}
 
-type pictureText struct{}
+type pictureText struct{ bodySize }
 
-type sampleText struct{ dim bool }
+type sampleText struct {
+	bodySize
+	dim bool
+}
 
-func (markerText) textKind()  {}
-func (cellText) textKind()    {}
-func (pictureText) textKind() {}
-func (sampleText) textKind()  {}
+// bodySize is the scale of text set at the body's size.
+type bodySize struct{}
+
+func (bodySize) scale() float64 { return 1 }
+
+func (h headingText) scale() float64 { return headingScale[h.level-1] }
+
+func (paragraphText) style(l *widget.RichLabel, class string) {
+	l.AddClass(class + "-paragraph")
+	l.SetAccessibleRole(widget.RoleParagraph, 0)
+}
+
+func (h headingText) style(l *widget.RichLabel, class string) {
+	l.AddClass(class+"-heading", class+"-h"+strconv.Itoa(h.level))
+	l.SetAccessibleRole(widget.RoleHeading, h.level)
+}
+
+func (noteText) style(l *widget.RichLabel, _ string) {
+	l.AddClass(css.Caption, css.DimLabel)
+	l.SetAccessibleRole(widget.RoleParagraph, 0)
+}
+
+func (markerText) style(l *widget.RichLabel, class string) { l.AddClass(class + "-marker") }
+
+func (c cellText) style(l *widget.RichLabel, class string) {
+	l.AddClass(class + "-cell")
+	if c.header {
+		l.AddClass(class + "-header")
+	}
+}
+
+func (pictureText) style(l *widget.RichLabel, class string) {
+	l.AddClass(class + "-paragraph")
+	l.SetAccessibleRole(widget.RoleParagraph, 0)
+}
+
+func (s sampleText) style(l *widget.RichLabel, class string) {
+	l.AddClass(class + "-sample")
+	if s.dim {
+		l.AddClass(css.DimLabel)
+	}
+}
 
 // label is a wrapping label of runs styled as kind, dim in a quote,
 // parented at once so the stylesheet reaches it before it measures. A
@@ -648,39 +664,14 @@ func (sampleText) textKind()  {}
 // paragraph and the note as paragraphs. It sets in the page's font at
 // the size kind takes.
 func (p *page) label(runs []widget.MarkupRun, kind textKind, quoted bool) *widget.RichLabel {
-	return p.labelIn(p.font, p.px*scaleOf(kind), runs, kind, quoted)
+	return p.labelIn(p.font, p.px*kind.scale(), runs, kind, quoted)
 }
 
 // labelIn is label set in face at px.
 func (p *page) labelIn(face render.Font, px float64, runs []widget.MarkupRun, kind textKind, quoted bool) *widget.RichLabel {
 	l := widget.NewRichLabel(face, px, "", 0)
 	l.SetSelectionController(p)
-	switch k := kind.(type) {
-	case headingText:
-		l.AddClass(p.class+"-heading", p.class+"-h"+strconv.Itoa(k.level))
-		l.SetAccessibleRole(widget.RoleHeading, k.level)
-	case paragraphText:
-		l.AddClass(p.class + "-paragraph")
-		l.SetAccessibleRole(widget.RoleParagraph, 0)
-	case pictureText:
-		l.AddClass(p.class + "-paragraph")
-		l.SetAccessibleRole(widget.RoleParagraph, 0)
-	case noteText:
-		l.AddClass(css.Caption, css.DimLabel)
-		l.SetAccessibleRole(widget.RoleParagraph, 0)
-	case markerText:
-		l.AddClass(p.class + "-marker")
-	case cellText:
-		l.AddClass(p.class + "-cell")
-		if k.header {
-			l.AddClass(p.class + "-header")
-		}
-	case sampleText:
-		l.AddClass(p.class + "-sample")
-		if k.dim {
-			l.AddClass(css.DimLabel)
-		}
-	}
+	kind.style(l, p.class)
 	if quoted {
 		l.AddClass(p.class+"-quote", css.DimLabel)
 	}
@@ -811,19 +802,28 @@ func (p *page) Paint(cv *render.Canvas) {
 		}
 		p.paintFrames(cv, i, slot, th.Border)
 		x0 := r.X + p.m.left(p.doc.rows[i])
-		switch p.doc.rows[i].content.(type) {
-		case ruleRow:
-			cv.FillRect(render.Rect{X: x0, Y: row.Y + row.H/2, W: r.X + r.W - x0, H: 1}, th.Border)
-		case tableRow:
-			cv.FillRect(render.Rect{X: x0, Y: row.Y + row.H - 1, W: r.X + r.W - x0, H: 1}, th.Border)
-		case codeRow:
-			if !widget.StylesBackground(l.plate) {
-				cv.RoundedRect(render.Rect{X: x0, Y: row.Y, W: r.X + r.W - x0, H: row.H}, plateRadius, th.MutedColor())
-			}
-		}
+		p.doc.rows[i].content.paint(cv, render.Rect{X: x0, Y: row.Y, W: r.X + r.W - x0, H: row.H}, th, l)
 		for _, pt := range l.parts {
 			widget.PaintChild(cv, pt.w)
 		}
+	}
+}
+
+func (textRow) paint(*render.Canvas, render.Rect, *widget.Theme, *layout)    {}
+func (sampleRow) paint(*render.Canvas, render.Rect, *widget.Theme, *layout)  {}
+func (pictureRow) paint(*render.Canvas, render.Rect, *widget.Theme, *layout) {}
+
+func (ruleRow) paint(cv *render.Canvas, area render.Rect, th *widget.Theme, _ *layout) {
+	cv.FillRect(render.Rect{X: area.X, Y: area.Y + area.H/2, W: area.W, H: 1}, th.Border)
+}
+
+func (tableRow) paint(cv *render.Canvas, area render.Rect, th *widget.Theme, _ *layout) {
+	cv.FillRect(render.Rect{X: area.X, Y: area.Y + area.H - 1, W: area.W, H: 1}, th.Border)
+}
+
+func (codeRow) paint(cv *render.Canvas, area render.Rect, th *widget.Theme, l *layout) {
+	if !widget.StylesBackground(l.plate) {
+		cv.RoundedRect(area, plateRadius, th.MutedColor())
 	}
 }
 

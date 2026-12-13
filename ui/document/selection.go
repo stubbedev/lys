@@ -38,52 +38,69 @@ type span struct {
 	start, end int
 }
 
+// wholeSpan is the span of all of text.
+func wholeSpan(text string) span { return span{0, utf8.RuneCountInString(text)} }
+
+// selectable is a widget showing text a selection addresses: where it
+// stands, the rune nearest a point, and the highlight of a rune range.
+type selectable interface {
+	Bounds() render.Rect
+	widget.RuneAtter
+	SetSelection(start, end int)
+	ClearSelection()
+}
+
 // selPart is a part a selection addresses: the widget showing a stretch
 // of its row's text.
 type selPart struct {
-	w widget.Widget
+	w selectable
 	span
 }
 
-// rowSelection is the text row r contributes to a copy, in reading
-// order, and the rune span each of its selectable parts shows. A table
-// row separates its cells with a tab, which no part covers; a rule and
-// a picture's pixels show no text.
-func rowSelection(r row) (string, []span) {
-	switch c := r.content.(type) {
-	case textRow:
-		text := runsText(c.runs)
-		return text, []span{{0, utf8.RuneCountInString(text)}}
-	case sampleRow:
-		text := runsText(c.runs)
-		return text, []span{{0, utf8.RuneCountInString(text)}}
-	case pictureRow:
-		if c.image != nil {
-			return "", nil
-		}
-		text := runsText(c.text)
-		return text, []span{{0, utf8.RuneCountInString(text)}}
-	case codeRow:
-		text := c.text.DisplayText()
-		return text, []span{{0, utf8.RuneCountInString(text)}}
-	case tableRow:
-		var b strings.Builder
-		spans := make([]span, 0, len(c.cells))
-		start := 0
-		for i, cell := range c.cells {
-			if i > 0 {
-				b.WriteByte('\t')
-				start++
-			}
-			text := runsText(cell)
-			n := utf8.RuneCountInString(text)
-			spans = append(spans, span{start, start + n})
-			start += n
-			b.WriteString(text)
-		}
-		return b.String(), spans
+// selection is the text a row of running text contributes to a copy,
+// one span covering it; a table row's separates its cells with a tab,
+// which no span covers; a rule's, and that of a picture that has its
+// pixels, is none.
+func (c textRow) selection() (string, []span) { return wholeRuns(c.runs) }
+
+func (c sampleRow) selection() (string, []span) { return wholeRuns(c.runs) }
+
+func (c codeRow) selection() (string, []span) {
+	text := c.text.DisplayText()
+	return text, []span{wholeSpan(text)}
+}
+
+func (ruleRow) selection() (string, []span) { return "", nil }
+
+func (c pictureRow) selection() (string, []span) {
+	if c.image != nil {
+		return "", nil
 	}
-	return "", nil
+	return wholeRuns(c.text)
+}
+
+func (c tableRow) selection() (string, []span) {
+	var b strings.Builder
+	spans := make([]span, 0, len(c.cells))
+	start := 0
+	for i, cell := range c.cells {
+		if i > 0 {
+			b.WriteByte('\t')
+			start++
+		}
+		text := runsText(cell)
+		n := utf8.RuneCountInString(text)
+		spans = append(spans, span{start, start + n})
+		start += n
+		b.WriteString(text)
+	}
+	return b.String(), spans
+}
+
+// wholeRuns is the runs' text and the one span covering it.
+func wholeRuns(runs []widget.MarkupRun) (string, []span) {
+	text := runsText(runs)
+	return text, []span{wholeSpan(text)}
 }
 
 // runsText is the runs' text, joined.
@@ -140,7 +157,7 @@ func (p *page) SelectedText() (string, bool) {
 	rows := p.rows()
 	var b strings.Builder
 	for i := start.row; i <= end.row && i < len(rows); i++ {
-		text, _ := rowSelection(rows[i])
+		text, _ := rows[i].content.selection()
 		rs := []rune(text)
 		lo, hi := 0, len(rs)
 		if i == start.row {
@@ -171,7 +188,7 @@ func (p *page) positionAt(pt widget.Point) position {
 		return position{}
 	}
 	i := min(max(p.heights.at(pt.Y-p.origin), 0), len(rows)-1)
-	text, _ := rowSelection(rows[i])
+	text, _ := rows[i].content.selection()
 	n := utf8.RuneCountInString(text)
 	l := p.layouts[i]
 	if l == nil || len(l.sel) == 0 {
@@ -181,22 +198,14 @@ func (p *page) positionAt(pt widget.Point) position {
 		return position{row: i}
 	}
 	sp := nearestSel(l.sel, pt.X)
-	off := 0
-	if r, ok := sp.w.(widget.RuneAtter); ok {
-		off = r.RuneAt(pt)
-	}
-	return position{row: i, rune: min(sp.start+off, n)}
+	return position{row: i, rune: min(sp.start+sp.w.RuneAt(pt), n)}
 }
 
 // nearestSel is the part of l whose x span is nearest x.
 func nearestSel(parts []selPart, x int) selPart {
 	best, dist := parts[0], int(^uint(0)>>1)
 	for _, sp := range parts {
-		b, ok := sp.w.(interface{ Bounds() render.Rect })
-		if !ok {
-			continue
-		}
-		r := b.Bounds()
+		r := sp.w.Bounds()
 		d := 0
 		switch {
 		case x < r.X:
@@ -238,29 +247,9 @@ func (p *page) applySelection(i int, l *layout) {
 			hi = min(hi, end.rune)
 		}
 		if p.sel.on && i >= start.row && i <= end.row && lo < hi {
-			setPartSelection(sp.w, lo-sp.start, hi-sp.start)
+			sp.w.SetSelection(lo-sp.start, hi-sp.start)
 			continue
 		}
-		clearPartSelection(sp.w)
-	}
-}
-
-// setPartSelection highlights runes [start, end) of a part's text.
-func setPartSelection(w widget.Widget, start, end int) {
-	switch v := w.(type) {
-	case *widget.RichLabel:
-		v.SetSelection(start, end)
-	case *widget.CodeLines:
-		v.SetSelection(start, end)
-	}
-}
-
-// clearPartSelection drops a part's highlight.
-func clearPartSelection(w widget.Widget) {
-	switch v := w.(type) {
-	case *widget.RichLabel:
-		v.ClearSelection()
-	case *widget.CodeLines:
-		v.ClearSelection()
+		sp.w.ClearSelection()
 	}
 }

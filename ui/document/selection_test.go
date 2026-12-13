@@ -1,6 +1,8 @@
 package document
 
 import (
+	"image"
+	"slices"
 	"strings"
 	"testing"
 
@@ -181,5 +183,109 @@ func TestAHeightCorrectionKeepsTheSelectionOnTheText(t *testing.T) {
 	s.settle()
 	if got, on := s.p.SelectedText(); !on || got != want {
 		t.Errorf("after a width change the selection copies %q, %v, want %q", got, on, want)
+	}
+}
+
+// recorder is a selectable part that keeps the highlight the page last
+// gave it.
+type recorder struct {
+	selectable
+	start, end int
+	on         bool
+}
+
+func (r *recorder) SetSelection(start, end int) { r.start, r.end, r.on = start, end, true }
+
+func (r *recorder) ClearSelection() { r.on = false }
+
+// highlights repaints the selection on rows' parts, recorded, and is
+// each part's highlighted runes in reading order, "" for none.
+func highlights(s *shown, rows ...int) []string {
+	var recs []*recorder
+	var texts []string
+	for _, i := range rows {
+		text, _ := s.p.doc.rows[i].content.selection()
+		for k, sp := range s.p.layouts[i].sel {
+			r := &recorder{selectable: sp.w}
+			s.p.layouts[i].sel[k].w = r
+			recs = append(recs, r)
+			texts = append(texts, string([]rune(text)[sp.start:sp.end]))
+		}
+	}
+	s.p.selectionChanged()
+	out := make([]string, len(recs))
+	for k, r := range recs {
+		if r.on {
+			out[k] = string([]rune(texts[k])[r.start:r.end])
+		}
+	}
+	return out
+}
+
+// cellOf is cell k of row i, a table's laid-out label.
+func cellOf(t *testing.T, s *shown, i, k int) *widget.RichLabel {
+	t.Helper()
+	l := s.p.layouts[i]
+	if l == nil || len(l.parts) <= k {
+		t.Fatalf("row %d has no laid-out cell %d", i, k)
+	}
+	lab, ok := l.parts[k].w.(*widget.RichLabel)
+	if !ok {
+		t.Fatalf("row %d's cell %d is %T, not a label", i, k, l.parts[k].w)
+	}
+	return lab
+}
+
+// A drag across a table copies its rows a line each, their cells parted
+// by a tab; a drag within one cell copies that cell alone, no tab.
+func TestATableCopiesItsCellsTabSeparated(t *testing.T) {
+	s := show(t, []Block{Table{
+		Align:  []Align{AlignStart, AlignEnd},
+		Header: []Inline{text("name"), text("size")},
+		Rows:   [][]Inline{{text("alpha"), text("12")}},
+	}})
+	s.settle()
+	name, size := cellOf(t, s, 0, 0), cellOf(t, s, 1, 1)
+	name.PressAt(textPoint(name, false))
+	name.DragMove(textPoint(size, true))
+	if got, on := s.p.SelectedText(); !on || got != "name\tsize\nalpha\t12" {
+		t.Errorf("a drag across the table selected %q, %v", got, on)
+	}
+	if got := highlights(s, 0, 1); !slices.Equal(got, []string{"name", "size", "alpha", "12"}) {
+		t.Errorf("a drag across the table highlights %q, want every cell whole", got)
+	}
+
+	s.p.sel = selection{anchor: position{row: 1, rune: 1}, cursor: position{row: 1, rune: 4}, on: true}
+	if got, on := s.p.SelectedText(); !on || got != "lph" {
+		t.Errorf("a selection within a cell selected %q, %v, want that cell's runes alone", got, on)
+	}
+	if got := highlights(s, 0, 1); !slices.Equal(got, []string{"", "", "lph", ""}) {
+		t.Errorf("a selection within a cell highlights %q, want that cell's runes alone", got)
+	}
+	s.p.sel = selection{anchor: position{row: 1, rune: 6}, cursor: position{row: 1, rune: 8}, on: true}
+	if got := highlights(s, 0, 1); !slices.Equal(got, []string{"", "", "", "12"}) {
+		t.Errorf("a selection in the second cell highlights %q, want it past the tab", got)
+	}
+}
+
+// A rule and a picture with its pixels add no text to a copy across
+// them; a picture without its pixels copies its description.
+func TestOnlyTextAPageShowsCopies(t *testing.T) {
+	s := show(t, []Block{
+		para("alpha"),
+		Rule{},
+		Picture{Text: text("a picture"), Image: picture(40, 10), Size: image.Pt(40, 10)},
+		Picture{Text: text("a lost picture"), Size: image.Pt(40, 10)},
+		para("omega"),
+	})
+	s.settle()
+	first, last := labelOf(t, s, 0), labelOf(t, s, 4)
+	first.PressAt(textPoint(first, false))
+	first.DragMove(textPoint(last, true))
+	if got, on := s.p.SelectedText(); !on || got != "alpha\na lost picture\nomega" {
+		t.Errorf("a drag across a rule and pictures selected %q, %v", got, on)
+	}
+	if got := highlights(s, 0, 1, 2, 3, 4); !slices.Equal(got, []string{"alpha", "a lost picture", "omega"}) {
+		t.Errorf("a drag across a rule and pictures highlights %q, want the text rows and the lost description", got)
 	}
 }

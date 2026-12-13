@@ -12,6 +12,7 @@ import (
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 // The view the tests show documents in: its size and its text's.
@@ -448,4 +449,60 @@ func TestASampleSetsInItsOwnFaceAndSize(t *testing.T) {
 		t.Errorf("a specimen of %d lines lays out %d, want those near the view", rows, laid)
 	}
 	long.requireViewLaidOut("a long specimen")
+}
+
+// Each kind of text styles its label with the page's classes for it,
+// and none of another kind's.
+func TestEachKindOfTextStylesItsLabel(t *testing.T) {
+	s := show(t, []Block{
+		Heading{Level: 2, Text: text("Title")},
+		para("Body"),
+		Note{Text: "aside"},
+		List{Items: []Item{{Blocks: []Block{para("item")}}}},
+		Quote{Blocks: []Block{para("quoted")}},
+		Table{Align: []Align{AlignStart}, Header: []Inline{text("head")}, Rows: [][]Inline{{text("cell")}}},
+		Picture{Text: text("lost"), Size: image.Pt(4, 4)},
+		Sample{Face: testFace(t), Px: 20, Text: text("dim"), Dim: true},
+		Sample{Face: testFace(t), Px: 20, Text: text("plain")},
+	})
+	s.settle()
+	label := func(i, k int) *widget.RichLabel {
+		t.Helper()
+		lab, ok := s.p.layouts[i].parts[k].w.(*widget.RichLabel)
+		if !ok {
+			t.Fatalf("row %d's part %d is %T, not a label", i, k, s.p.layouts[i].parts[k].w)
+		}
+		return lab
+	}
+	cases := []struct {
+		name      string
+		lab       *widget.RichLabel
+		has, lack []string
+	}{
+		{"heading", label(0, 0), []string{"doc-heading", "doc-h2"}, []string{"doc-paragraph", "doc-h1"}},
+		{"paragraph", label(1, 0), []string{"doc-paragraph"}, []string{"doc-heading", "doc-quote", css.DimLabel}},
+		{"note", label(2, 0), []string{css.Caption, css.DimLabel}, []string{"doc-paragraph"}},
+		{"marker", label(3, 1), []string{"doc-marker"}, []string{"doc-paragraph"}},
+		{"quote", label(4, 0), []string{"doc-paragraph", "doc-quote", css.DimLabel}, nil},
+		{"header cell", label(5, 0), []string{"doc-cell", "doc-header"}, []string{"doc-paragraph"}},
+		{"body cell", label(6, 0), []string{"doc-cell"}, []string{"doc-header"}},
+		{"lost picture", label(7, 0), []string{"doc-paragraph"}, nil},
+		{"dim sample", label(8, 0), []string{"doc-sample", css.DimLabel}, nil},
+		{"sample", label(9, 0), []string{"doc-sample"}, []string{css.DimLabel}},
+	}
+	for _, c := range cases {
+		for _, cl := range c.has {
+			if !c.lab.HasClass(cl) {
+				t.Errorf("the %s's label lacks %q: %v", c.name, cl, c.lab.Classes())
+			}
+		}
+		for _, cl := range c.lack {
+			if c.lab.HasClass(cl) {
+				t.Errorf("the %s's label has %q: %v", c.name, cl, c.lab.Classes())
+			}
+		}
+	}
+	if heading, body := label(0, 0).Measure(widget.Column, viewW).Nat, label(1, 0).Measure(widget.Column, viewW).Nat; heading <= body {
+		t.Errorf("a level 2 heading stands %d tall against a paragraph's %d, want it taller", heading, body)
+	}
 }
