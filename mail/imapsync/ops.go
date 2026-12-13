@@ -96,7 +96,7 @@ func (e *Engine) setFlag(ctx context.Context, locs []store.Location, flag imap.F
 	}
 	return e.do(ctx, what, func(ctx context.Context, c *conn) error {
 		for _, g := range groups {
-			if _, err := c.selectFolder(g.name, false); err != nil {
+			if _, err := c.selectFolder(g.name); err != nil {
 				return err
 			}
 			if err := c.c.Store(g.uids(), &imap.StoreFlags{Op: op, Silent: true, Flags: []imap.Flag{flag}}, nil).Close(); err != nil {
@@ -131,7 +131,7 @@ func (e *Engine) folderWithRole(ctx context.Context, role mailapi.Role) (store.F
 }
 
 func (e *Engine) move(ctx context.Context, c *conn, g group, to store.Folder, what string) error {
-	if _, err := c.selectFolder(g.name, false); err != nil {
+	if _, err := c.selectFolder(g.name); err != nil {
 		return err
 	}
 	if _, err := c.c.Move(g.uids(), to.Name).Wait(); err != nil {
@@ -198,7 +198,7 @@ func (e *Engine) expunge(ctx context.Context, c *conn, g group) error {
 	if !caps.Has(imap.CapUIDPlus) && !caps.Has(imap.CapIMAP4rev2) {
 		return e.fail(g.name, "delete", ErrNotPermanent)
 	}
-	if _, err := c.selectFolder(g.name, false); err != nil {
+	if _, err := c.selectFolder(g.name); err != nil {
 		return err
 	}
 	if err := c.c.Store(g.uids(), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close(); err != nil {
@@ -219,7 +219,7 @@ func (e *Engine) fetch(ctx context.Context, loc store.Location, section *imap.Fe
 	}
 	var raw []byte
 	err := e.do(ctx, what, func(_ context.Context, c *conn) error {
-		if _, err := c.selectFolder(loc.Name, true); err != nil {
+		if _, err := c.examine(loc.Name); err != nil {
 			return err
 		}
 		bufs, err := c.c.Fetch(imap.UIDSetNum(imap.UID(loc.UID)), &imap.FetchOptions{UID: true, BodySection: []*imap.FetchItemBodySection{section}}).Collect()
@@ -320,7 +320,7 @@ func (e *Engine) Move(ctx context.Context, locs []store.Location, to Destination
 			if g.folder == dest.ID {
 				continue
 			}
-			if _, err := c.selectFolder(g.name, false); err != nil {
+			if _, err := c.selectFolder(g.name); err != nil {
 				return err
 			}
 			data, err := c.c.Move(g.uids(), dest.Name).Wait()

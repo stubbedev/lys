@@ -88,25 +88,25 @@ type Store struct {
 	path        string
 }
 
-func dsn(path string, readOnly bool) string {
+func dsn(path, key, value string) string {
 	q := url.Values{}
 	q.Set("_busy_timeout", "5000")
 	q.Set("_foreign_keys", "1")
 	q.Set("_journal_mode", "WAL")
 	q.Set("_synchronous", "NORMAL")
-	if readOnly {
-		q.Set("_query_only", "1")
-	} else {
-		q.Set("_txlock", "immediate")
-	}
+	q.Set(key, value)
 	return "file:" + path + "?" + q.Encode()
 }
+
+func writerDSN(path string) string { return dsn(path, "_txlock", "immediate") }
+
+func readerDSN(path string) string { return dsn(path, "_query_only", "1") }
 
 func Open(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("mail store %s: create its directory: %w", path, err)
 	}
-	write, err := sql.Open("sqlite", dsn(path, false))
+	write, err := sql.Open("sqlite", writerDSN(path))
 	if err != nil {
 		return nil, fmt.Errorf("mail store %s: open: %w", path, err)
 	}
@@ -115,7 +115,7 @@ func Open(path string) (*Store, error) {
 		_ = write.Close()
 		return nil, fmt.Errorf("mail store %s: %w", path, err)
 	}
-	read, err := sql.Open("sqlite", dsn(path, true))
+	read, err := sql.Open("sqlite", readerDSN(path))
 	if err != nil {
 		_ = write.Close()
 		return nil, fmt.Errorf("mail store %s: open for reading: %w", path, err)

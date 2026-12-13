@@ -63,9 +63,18 @@ func flagsOf(list []imap.Flag) store.Flags {
 	return f
 }
 
-func (c *conn) selectFolder(name string, readOnly bool) (*imap.SelectData, error) {
+func (c *conn) selectFolder(name string) (*imap.SelectData, error) {
+	return c.enter(name, imap.SelectOptions{})
+}
+
+func (c *conn) examine(name string) (*imap.SelectData, error) {
+	return c.enter(name, imap.SelectOptions{ReadOnly: true})
+}
+
+func (c *conn) enter(name string, opts imap.SelectOptions) (*imap.SelectData, error) {
 	c.mailbox = ""
-	data, err := c.c.Select(name, &imap.SelectOptions{ReadOnly: readOnly, CondStore: c.caps().Has(imap.CapCondStore)}).Wait()
+	opts.CondStore = c.caps().Has(imap.CapCondStore)
+	data, err := c.c.Select(name, &opts).Wait()
 	if err != nil {
 		return nil, c.e.fail(name, "select", err)
 	}
@@ -90,7 +99,7 @@ func (c *conn) pull(ctx context.Context, id store.FolderID) (store.Folder, []sto
 	if err != nil {
 		return store.Folder{}, nil, e.fail("", "read the folder", err)
 	}
-	sel, err := c.selectFolder(f.Name, false)
+	sel, err := c.selectFolder(f.Name)
 	if err != nil {
 		return store.Folder{}, nil, err
 	}
