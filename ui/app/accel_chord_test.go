@@ -11,21 +11,17 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// pinAccelClock pins the chord clock for a test.
-func pinAccelClock(t *testing.T) *time.Time {
+// pinnedAccelApp is accelApp on a chord clock the test moves.
+func pinnedAccelApp() (*Application, *time.Time) {
 	now := time.Unix(1750000000, 0)
-	prev := accelNow
-	accelNow = func() time.Time { return now }
-	t.Cleanup(func() { accelNow = prev })
-	return &now
+	return &Application{accels: newAccelTable(func() time.Time { return now })}, &now
 }
 
 // TestChords pins multi-key shortcuts: a chord fires after its last
 // step, a bare modifier between steps does not break it, a stray key
 // ends it and is tried alone, and a pause past the timeout drops it.
 func TestChords(t *testing.T) {
-	now := pinAccelClock(t)
-	a := accelApp()
+	a, now := pinnedAccelApp()
 	var fired []string
 	named := func(n string) *widget.Action {
 		return widget.NewAction(n, func() { fired = append(fired, n) })

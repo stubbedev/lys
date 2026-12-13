@@ -202,17 +202,16 @@ type accelBinding struct {
 // chordTimeout is how long a chord in progress waits for its next key.
 const chordTimeout = 1500 * time.Millisecond
 
-var accelNow = time.Now
-
 type accelTable struct {
+	now       func() time.Time
 	described map[widget.Activatable]actionDescription
 	bound     []accelBinding
 	pending   Shortcut
 	pendingAt time.Time
 }
 
-func newAccelTable() *accelTable {
-	return &accelTable{described: map[widget.Activatable]actionDescription{}}
+func newAccelTable(now func() time.Time) *accelTable {
+	return &accelTable{now: now, described: map[widget.Activatable]actionDescription{}}
 }
 
 type actionDescription struct{ section, title string }
@@ -307,7 +306,7 @@ func (t *accelTable) fire(router *widget.Router, sym xkb.Keysym, mods wlsession.
 	if t == nil || len(t.bound) == 0 || widget.IsModifierKeysym(sym) {
 		return false
 	}
-	if len(t.pending) > 0 && accelNow().Sub(t.pendingAt) > chordTimeout {
+	if len(t.pending) > 0 && t.now().Sub(t.pendingAt) > chordTimeout {
 		t.pending = nil
 	}
 	var focus widget.Widget
@@ -352,7 +351,7 @@ func (t *accelTable) step(chord Shortcut, focus widget.Widget) bool {
 		}
 	}
 	if prefix {
-		t.pending, t.pendingAt = chord, accelNow()
+		t.pending, t.pendingAt = chord, t.now()
 	}
 	return prefix
 }

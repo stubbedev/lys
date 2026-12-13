@@ -174,7 +174,7 @@ func TestPopoverKeysReachAFocusedEntry(t *testing.T) {
 		text: map[uint32]string{30: "a", 48: "b"},
 		syms: map[uint32]xkb.Keysym{30: xkb.Keysym('a'), 48: xkb.Keysym('b'), 14: xkb.KeyBackSpace, 1: xkb.KeyEscape},
 	}
-	a := &Application{accels: newAccelTable()}
+	a := &Application{accels: newAccelTable(time.Now)}
 
 	// Unfocused: a printable key does not type.
 	a.deliverPopoverKey(tr, op, 30, 0)
@@ -217,7 +217,7 @@ func TestPopoverEscClearsAFocusedSearchFirst(t *testing.T) {
 	}
 	search.SetText("feat")
 	tr := &fakeTranslator{syms: map[uint32]xkb.Keysym{1: xkb.KeyEscape}}
-	a := &Application{accels: newAccelTable()}
+	a := &Application{accels: newAccelTable(time.Now)}
 	a.deliverPopoverKey(tr, op, 1, 0)
 	if search.Text() != "" || dismissed != 0 {
 		t.Fatalf("Esc on a query: text %q, dismissed %d, want it cleared and the popover open", search.Text(), dismissed)

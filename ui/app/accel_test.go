@@ -3,6 +3,7 @@ package app
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -15,7 +16,7 @@ import (
 // accelApp builds an application with just the accelerator table so
 // tests exercise binding and routing without a session.
 func accelApp() *Application {
-	return &Application{accels: newAccelTable()}
+	return &Application{accels: newAccelTable(time.Now)}
 }
 
 // accelFixture is a focused entry plus a fake translator: press feeds
