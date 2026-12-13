@@ -25,14 +25,21 @@ const notSaved = "2"
 // need_secrets looks for.
 var openconnectEphemeral = []string{"cookie", "gateway", "gwcert"}
 
-// BuildProfile builds the profile for a kind from the form's values.
-// uuid is supplied rather than generated so an edit rewrites the
-// profile it is editing instead of creating a second one.
-func BuildProfile(kind, name, uuid string, values map[string]string) ConnectionDict {
-	if kind == WireGuard {
-		return wireGuardProfile(name, uuid, values)
+// VPNInput is a VPN profile as the user fills it in: its kind (a
+// plugin's service type, or WireGuard), its name, and the form's values.
+type VPNInput struct {
+	Kind, Name string
+	Values     map[string]string
+}
+
+// BuildProfile builds the profile in describes. uuid is supplied rather
+// than generated so an edit rewrites the profile it is editing instead
+// of creating a second one.
+func BuildProfile(in VPNInput, uuid string) ConnectionDict {
+	if in.Kind == WireGuard {
+		return wireGuardProfile(in.Name, uuid, in.Values)
 	}
-	return pluginProfile(kind, name, uuid, values)
+	return pluginProfile(in.Kind, in.Name, uuid, in.Values)
 }
 
 func connectionSettings(name, uuid, connectionType, iface string) map[string]dbus.Variant {

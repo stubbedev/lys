@@ -36,8 +36,8 @@ import (
 type vpnControl interface {
 	Entries() []network.VPN
 	Toggle(ctx context.Context, uuid string) error
-	Add(ctx context.Context, kind, name string, values map[string]string) error
-	Update(ctx context.Context, uuid, kind, name string, values map[string]string) error
+	Add(ctx context.Context, in network.VPNInput) error
+	Update(ctx context.Context, uuid string, in network.VPNInput) error
 	Remove(ctx context.Context, uuid string) error
 	SettingsOf(ctx context.Context, uuid string) (network.ConnectionDict, error)
 }
@@ -679,11 +679,12 @@ func (v *networkView) vpnSave(uuid, kind, name string, values map[string]string)
 	}
 	v.showPage(netPageBrowse)
 	go func() {
+		in := network.VPNInput{Kind: kind, Name: name, Values: values}
 		var err error
 		if uuid == "" {
-			err = vpn.Add(context.Background(), kind, name, values)
+			err = vpn.Add(context.Background(), in)
 		} else {
-			err = vpn.Update(context.Background(), uuid, kind, name, values)
+			err = vpn.Update(context.Background(), uuid, in)
 		}
 		v.vpnWritten(err, i18n.T("dropdown-network-vpn-error-save", i18n.Str("name", name)))
 	}()

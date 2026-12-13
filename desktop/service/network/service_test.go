@@ -178,7 +178,7 @@ func TestAVPNProfileIsWrittenWithoutTheVPNServiceAsItsUsersOwn(t *testing.T) {
 		"peer-endpoint":    "vpn.invalid:51820",
 		"peer-allowed-ips": "10.123.45.0/24",
 	}
-	must(t, svc.Settings.AddVPN(t.Context(), WireGuard, "Office", values))
+	must(t, svc.Settings.AddVPN(t.Context(), VPNInput{Kind: WireGuard, Name: "Office", Values: values}))
 	var saved Profile
 	waittest.Until(t, func() bool {
 		for _, p := range svc.Settings.Profiles() {
@@ -198,16 +198,16 @@ func TestAVPNProfileIsWrittenWithoutTheVPNServiceAsItsUsersOwn(t *testing.T) {
 		t.Errorf("stored reads back as %q %v", KindOf(stored), ReadProfileValues(stored))
 	}
 	values["interface"] = "wgtest1"
-	must(t, svc.Settings.UpdateVPN(t.Context(), saved.UUID, WireGuard, "Office renamed", values))
+	must(t, svc.Settings.UpdateVPN(t.Context(), saved.UUID, VPNInput{Kind: WireGuard, Name: "Office renamed", Values: values}))
 	stored, _ = f.profile(saved.Path)
 	if r := dictReader(stored); r.str("connection", "uuid") != saved.UUID || r.str("connection", "id") != "Office renamed" || r.str("connection", "interface-name") != "wgtest1" {
 		t.Errorf("the update rewrote %v", stored)
 	}
-	if err := svc.Settings.UpdateVPN(t.Context(), "gone", WireGuard, "x", values); err == nil || !strings.Contains(err.Error(), "gone") {
+	if err := svc.Settings.UpdateVPN(t.Context(), "gone", VPNInput{Kind: WireGuard, Name: "x", Values: values}); err == nil || !strings.Contains(err.Error(), "gone") {
 		t.Errorf("updating a missing profile: %v", err)
 	}
 	f.stop()
-	if err := svc.Settings.AddVPN(t.Context(), WireGuard, "Refused", values); err == nil || !strings.Contains(err.Error(), `"Refused"`) {
+	if err := svc.Settings.AddVPN(t.Context(), VPNInput{Kind: WireGuard, Name: "Refused", Values: values}); err == nil || !strings.Contains(err.Error(), `"Refused"`) {
 		t.Errorf("a refused add: %v", err)
 	}
 }

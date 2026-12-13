@@ -22,14 +22,14 @@ func dataOf(t *testing.T, dict ConnectionDict) map[string]string {
 }
 
 func TestAWireGuardProfileNeedsNoPluginSection(t *testing.T) {
-	p := BuildProfile(WireGuard, "Home", "uuid-1", map[string]string{
+	p := BuildProfile(VPNInput{Kind: WireGuard, Name: "Home", Values: map[string]string{
 		"interface":        "wg0",
 		"private-key":      "PRIVATE",
 		"address":          "10.0.0.2/24",
 		"peer-public-key":  "PUBLIC",
 		"peer-endpoint":    "vpn.example.com:51820",
 		"peer-allowed-ips": "0.0.0.0/0",
-	})
+	}}, "uuid-1")
 	r := dictReader(p)
 	if r.str("connection", "type") != WireGuard || r.str("connection", "interface-name") != "wg0" {
 		t.Errorf("connection = %v", p["connection"])
@@ -47,7 +47,7 @@ func TestAWireGuardProfileNeedsNoPluginSection(t *testing.T) {
 }
 
 func TestAWireGuardTunnelGetsManualAddressingNotDHCP(t *testing.T) {
-	p := BuildProfile(WireGuard, "Home", "uuid-1", map[string]string{"address": "10.0.0.2/24", "peer-public-key": "PUBLIC", "dns": "10.0.0.1"})
+	p := BuildProfile(VPNInput{Kind: WireGuard, Name: "Home", Values: map[string]string{"address": "10.0.0.2/24", "peer-public-key": "PUBLIC", "dns": "10.0.0.1"}}, "uuid-1")
 	if got := dictReader(p).str("ipv4", "method"); got != "manual" {
 		t.Errorf("ipv4 method = %q", got)
 	}
@@ -87,7 +87,7 @@ func TestAPeerCarriesOnlyWhatWasGiven(t *testing.T) {
 }
 
 func TestAnOpenconnectProfileMarksItsSecretsAsNeverStored(t *testing.T) {
-	p := BuildProfile(openconnect.ServiceType, "Work", "uuid-1", map[string]string{"gateway": "vpn.example.com", "protocol": "gp"})
+	p := BuildProfile(VPNInput{Kind: openconnect.ServiceType, Name: "Work", Values: map[string]string{"gateway": "vpn.example.com", "protocol": "gp"}}, "uuid-1")
 	data := dataOf(t, p)
 	if data["gateway"] != "vpn.example.com" {
 		t.Errorf("gateway = %q", data["gateway"])
@@ -117,14 +117,14 @@ func TestAnOpenconnectProfileMarksItsSecretsAsNeverStored(t *testing.T) {
 }
 
 func TestAPluginThatNeverOfferedToPersistIsNotAsked(t *testing.T) {
-	p := BuildProfile("org.freedesktop.NetworkManager.openvpn", "Office", "uuid-1", map[string]string{"remote": "vpn.example.com"})
+	p := BuildProfile(VPNInput{Kind: "org.freedesktop.NetworkManager.openvpn", Name: "Office", Values: map[string]string{"remote": "vpn.example.com"}}, "uuid-1")
 	if _, ok := p["vpn"]["persistent"]; ok {
 		t.Error("openvpn was asked to persist")
 	}
 	if dataOf(t, p)["connection-type"] != "password" {
 		t.Error("openvpn's connection-type did not default to password")
 	}
-	empty := BuildProfile("org.freedesktop.NetworkManager.openvpn", "Office", "uuid-1", map[string]string{})
+	empty := BuildProfile(VPNInput{Kind: "org.freedesktop.NetworkManager.openvpn", Name: "Office", Values: map[string]string{}}, "uuid-1")
 	if _, ok := dataOf(t, empty)["connection-type"]; ok {
 		t.Error("an empty openvpn form was given a connection-type")
 	}
@@ -136,7 +136,7 @@ func TestSecretKeysNeverLandInVPNData(t *testing.T) {
 		for _, f := range fieldsForPlugin(service) {
 			values[f.Key] = "value-of-" + f.Key
 		}
-		p := BuildProfile(service, "X", "uuid-1", values)
+		p := BuildProfile(VPNInput{Kind: service, Name: "X", Values: values}, "uuid-1")
 		data := dataOf(t, p)
 		stored, _ := p["vpn"]["secrets"].Value().(map[string]string)
 		for _, key := range SecretKeys(service) {
@@ -167,7 +167,7 @@ func TestSecretKeysNeverLandInVPNData(t *testing.T) {
 }
 
 func TestEmptyValuesAreNotWritten(t *testing.T) {
-	p := BuildProfile("org.freedesktop.NetworkManager.openvpn", "X", "u", map[string]string{"remote": "a:1", "password": "", "username": ""})
+	p := BuildProfile(VPNInput{Kind: "org.freedesktop.NetworkManager.openvpn", Name: "X", Values: map[string]string{"remote": "a:1", "password": "", "username": ""}}, "u")
 	data := dataOf(t, p)
 	for _, key := range []string{"password", "password-flags", "username"} {
 		if _, ok := data[key]; ok {
@@ -181,7 +181,7 @@ func TestEmptyValuesAreNotWritten(t *testing.T) {
 
 func TestNoVPNIsEverCreatedDiallingItself(t *testing.T) {
 	for _, kind := range []string{WireGuard, openconnect.ServiceType} {
-		p := BuildProfile(kind, "X", "uuid-1", nil)
+		p := BuildProfile(VPNInput{Kind: kind, Name: "X"}, "uuid-1")
 		if p["connection"]["autoconnect"].Value() != false {
 			t.Errorf("%s autoconnects", kind)
 		}
@@ -189,7 +189,7 @@ func TestNoVPNIsEverCreatedDiallingItself(t *testing.T) {
 }
 
 func TestOwnershipReplacesThePermissionsAndNothingElse(t *testing.T) {
-	p := BuildProfile(openconnect.ServiceType, "Work", "uuid-1", map[string]string{"gateway": "vpn.example.com"})
+	p := BuildProfile(VPNInput{Kind: openconnect.ServiceType, Name: "Work", Values: map[string]string{"gateway": "vpn.example.com"}}, "uuid-1")
 	p["connection"]["permissions"] = dbus.MakeVariant([]string{"user:bob", "user:carol"})
 	before := maps.Clone(p["connection"])
 	ownedBy(p, "alice")
@@ -223,7 +223,7 @@ func TestAddressesSplitByFamilyWithSanePrefixes(t *testing.T) {
 }
 
 func TestASavedProfileReadsBackWithoutItsBookkeeping(t *testing.T) {
-	p := BuildProfile(openconnect.ServiceType, "Work", "uuid-1", map[string]string{"gateway": "vpn.example.com", "protocol": "gp"})
+	p := BuildProfile(VPNInput{Kind: openconnect.ServiceType, Name: "Work", Values: map[string]string{"gateway": "vpn.example.com", "protocol": "gp"}}, "uuid-1")
 	read := ReadProfileValues(p)
 	if read["gateway"] != "vpn.example.com" {
 		t.Errorf("gateway = %q", read["gateway"])
@@ -236,7 +236,7 @@ func TestASavedProfileReadsBackWithoutItsBookkeeping(t *testing.T) {
 	if KindOf(p) != openconnect.ServiceType {
 		t.Errorf("kind = %q", KindOf(p))
 	}
-	wg := BuildProfile(WireGuard, "Home", "uuid-1", map[string]string{"interface": "wg0"})
+	wg := BuildProfile(VPNInput{Kind: WireGuard, Name: "Home", Values: map[string]string{"interface": "wg0"}}, "uuid-1")
 	if KindOf(wg) != WireGuard || ReadProfileValues(wg)["interface"] != "wg0" {
 		t.Errorf("wireguard reads back as %q %v", KindOf(wg), ReadProfileValues(wg))
 	}

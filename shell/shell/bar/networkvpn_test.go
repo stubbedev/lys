@@ -53,17 +53,17 @@ func (f *fakeVPN) Toggle(_ context.Context, uuid string) error {
 	return err
 }
 
-func (f *fakeVPN) Add(_ context.Context, kind, name string, values map[string]string) error {
+func (f *fakeVPN) Add(_ context.Context, in network.VPNInput) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.added = append(f.added, fakeVPNWrite{"", kind, name, maps.Clone(values)})
+	f.added = append(f.added, fakeVPNWrite{"", in.Kind, in.Name, maps.Clone(in.Values)})
 	return f.writeErr
 }
 
-func (f *fakeVPN) Update(_ context.Context, uuid, kind, name string, values map[string]string) error {
+func (f *fakeVPN) Update(_ context.Context, uuid string, in network.VPNInput) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.updated = append(f.updated, fakeVPNWrite{uuid, kind, name, maps.Clone(values)})
+	f.updated = append(f.updated, fakeVPNWrite{uuid, in.Kind, in.Name, maps.Clone(in.Values)})
 	return f.writeErr
 }
 
@@ -198,7 +198,7 @@ func TestVPNRowsActivate(t *testing.T) {
 			{UUID: "u1", Name: "Work", State: network.VPNDisconnected},
 			{UUID: "u2", Name: "Home", State: network.VPNFailed, Detail: "wrong username or password"},
 		},
-		settings: map[string]network.ConnectionDict{"u1": network.BuildProfile(testPlugin, "Work", "u1", map[string]string{"gateway": "vpn.example.com"})},
+		settings: map[string]network.ConnectionDict{"u1": network.BuildProfile(network.VPNInput{Kind: testPlugin, Name: "Work", Values: map[string]string{"gateway": "vpn.example.com"}}, "u1")},
 	}
 	v, _ := newVPNTestView(t, vpn, nil)
 	doOnLoopOf(v.ctx, func() { v.apply(v.read(context.Background())) })
@@ -329,8 +329,8 @@ func TestVPNFormUntypedKind(t *testing.T) {
 }
 
 func TestVPNFormEditsAndDeletes(t *testing.T) {
-	saved := network.BuildProfile(testPlugin, "Corp", "u1", map[string]string{"gateway": "vpn.example.com", "protocol": "gp", "mtu": "1400"})
-	gone := network.BuildProfile("org.gone.vpn", "Old", "u2", map[string]string{"remote": "x"})
+	saved := network.BuildProfile(network.VPNInput{Kind: testPlugin, Name: "Corp", Values: map[string]string{"gateway": "vpn.example.com", "protocol": "gp", "mtu": "1400"}}, "u1")
+	gone := network.BuildProfile(network.VPNInput{Kind: "org.gone.vpn", Name: "Old", Values: map[string]string{"remote": "x"}}, "u2")
 	vpn := &fakeVPN{
 		entries:  []network.VPN{{UUID: "u1", Name: "Corp"}, {UUID: "u2", Name: "Old"}},
 		settings: map[string]network.ConnectionDict{"u1": saved, "u2": gone},

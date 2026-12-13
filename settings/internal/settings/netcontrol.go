@@ -208,11 +208,11 @@ func (c *nmControl) readVPN(ctx context.Context, profile dbus.ObjectPath) (vpnPr
 }
 
 func (c *nmControl) addVPN(ctx context.Context, name string, p vpnProfile) error {
-	return c.svc.Settings.AddVPN(ctx, p.kind, name, p.values)
+	return c.svc.Settings.AddVPN(ctx, network.VPNInput{Kind: p.kind, Name: name, Values: p.values})
 }
 
 func (c *nmControl) updateVPN(ctx context.Context, uuid, name string, p vpnProfile) error {
-	return c.svc.Settings.UpdateVPN(ctx, uuid, p.kind, name, p.values)
+	return c.svc.Settings.UpdateVPN(ctx, uuid, network.VPNInput{Kind: p.kind, Name: name, Values: p.values})
 }
 
 func (c *nmControl) changes(ctx context.Context) (<-chan struct{}, error) {

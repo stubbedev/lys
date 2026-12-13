@@ -49,7 +49,7 @@ func currentKeyfileContract(t *testing.T) keyfileContract {
 			SSO:      openconnect.SSOKey,
 		},
 		SSOOn:   "yes",
-		Keyfile: keyfileSections(t, BuildProfile(openconnect.ServiceType, "", "", nil)),
+		Keyfile: keyfileSections(t, BuildProfile(VPNInput{Kind: openconnect.ServiceType, Name: ""}, "")),
 	}
 }
 
@@ -136,12 +136,12 @@ func TestAProfileWrittenWithTheContractKeysIsOneTheAgentSignsInTo(t *testing.T) 
 	c := currentKeyfileContract(t)
 	for _, protocol := range c.Protocols {
 		t.Run(protocol, func(t *testing.T) {
-			dict := BuildProfile(openconnect.ServiceType, "work", "uuid-1", map[string]string{
+			dict := BuildProfile(VPNInput{Kind: openconnect.ServiceType, Name: "work", Values: map[string]string{
 				c.Keys.Gateway:  "vpn.example.com",
 				c.Keys.Protocol: protocol,
 				c.Keys.Username: `DOMAIN\me`,
 				c.Keys.SSO:      c.SSOOn,
-			})
+			}}, "uuid-1")
 			got, ok := openconnect.ProfileFrom(dict, "uuid-1", "work")
 			if !ok {
 				t.Fatal("the agent does not read it as an openconnect profile")
@@ -164,10 +164,10 @@ func TestAProfileOnAProtocolOutsideTheContractIsOneTheAgentLeavesAlone(t *testin
 			if slices.Contains(c.Protocols, protocol) {
 				t.Fatalf("the contract lists %q", protocol)
 			}
-			dict := BuildProfile(openconnect.ServiceType, "work", "uuid-1", map[string]string{
+			dict := BuildProfile(VPNInput{Kind: openconnect.ServiceType, Name: "work", Values: map[string]string{
 				c.Keys.Gateway:  "vpn.example.com",
 				c.Keys.Protocol: protocol,
-			})
+			}}, "uuid-1")
 			got, ok := openconnect.ProfileFrom(dict, "uuid-1", "work")
 			if !ok {
 				t.Fatal("the agent does not read it as an openconnect profile")

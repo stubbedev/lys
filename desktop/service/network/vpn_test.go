@@ -335,7 +335,7 @@ func TestAWireGuardProfileMadeHereIsItsUsersOwn(t *testing.T) {
 		"peer-endpoint":    "vpn.invalid:51820",
 		"peer-allowed-ips": "10.123.45.0/24",
 	}
-	must(t, fx.svc.VPN.Add(t.Context(), WireGuard, "lys-shell-test-wireguard", values))
+	must(t, fx.svc.VPN.Add(t.Context(), VPNInput{Kind: WireGuard, Name: "lys-shell-test-wireguard", Values: values}))
 	added := fx.lastAdded(t)
 	if got := permissions(added); !slices.Equal(got, []string{"user:" + testOwner + ":"}) {
 		t.Errorf("permissions = %v", got)
@@ -357,9 +357,9 @@ func TestAWireGuardProfileMadeHereIsItsUsersOwn(t *testing.T) {
 func TestAnOpenconnectProfileIsSystemWideAndPersistent(t *testing.T) {
 	fx := startService(t, nil)
 	fx.svc.Settings.pluginDirs = nil
-	must(t, fx.svc.VPN.Add(t.Context(), openconnect.ServiceType, "lys-shell-test-openconnect", map[string]string{
+	must(t, fx.svc.VPN.Add(t.Context(), VPNInput{Kind: openconnect.ServiceType, Name: "lys-shell-test-openconnect", Values: map[string]string{
 		"gateway": "vpn.invalid", "protocol": "gp", "lys-shell-username": "tester",
-	}))
+	}}))
 	added := fx.lastAdded(t)
 	if got := permissions(added); got != nil {
 		t.Errorf("permissions = %v; openconnect does not support private profiles", got)
@@ -375,9 +375,9 @@ func TestAnOpenconnectProfileIsSystemWideAndPersistent(t *testing.T) {
 
 func TestSecretsTypedIntoTheFormNeverLandInVPNData(t *testing.T) {
 	fx := startService(t, nil)
-	must(t, fx.svc.VPN.Add(t.Context(), "org.freedesktop.NetworkManager.vpnc", "Cisco", map[string]string{
+	must(t, fx.svc.VPN.Add(t.Context(), VPNInput{Kind: "org.freedesktop.NetworkManager.vpnc", Name: "Cisco", Values: map[string]string{
 		"IPSec gateway": "vpn.example.com", "IPSec ID": "staff", "IPSec secret": "group-pw", "Xauth password": "hunter2",
-	}))
+	}}))
 	added := fx.lastAdded(t)
 	data := stringDict(added["vpn"]["data"])
 	stored := stringDict(added["vpn"]["secrets"])
@@ -396,13 +396,13 @@ func TestSecretsTypedIntoTheFormNeverLandInVPNData(t *testing.T) {
 
 func TestUpdateRewritesTheProfileItIsEditing(t *testing.T) {
 	fx := startService(t, withProfiles(gpConnection("work")))
-	must(t, fx.svc.VPN.Update(t.Context(), "work", openconnect.ServiceType, "Renamed", map[string]string{"gateway": "b.example.com", "protocol": "gp"}))
+	must(t, fx.svc.VPN.Update(t.Context(), "work", VPNInput{Kind: openconnect.ServiceType, Name: "Renamed", Values: map[string]string{"gateway": "b.example.com", "protocol": "gp"}}))
 	fx.waitRow(t, "work", "the rename", func(r VPN) bool { return r.Name == "Renamed" })
 	stored, _ := fx.nm.profile(settingPath(1))
 	if dictReader(stored).str("connection", "uuid") != "work" || stringDict(stored["vpn"]["data"])["gateway"] != "b.example.com" {
 		t.Errorf("stored = %v", stored)
 	}
-	if err := fx.svc.VPN.Update(t.Context(), "gone", WireGuard, "x", nil); err == nil {
+	if err := fx.svc.VPN.Update(t.Context(), "gone", VPNInput{Kind: WireGuard, Name: "x"}); err == nil {
 		t.Error("updating a missing profile succeeded")
 	}
 	if err := fx.svc.VPN.Remove(t.Context(), "gone"); err == nil || len(fx.signIn.Forgotten()) != 0 {

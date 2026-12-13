@@ -451,16 +451,16 @@ func (s *VPNService) Toggle(ctx context.Context, uuid string) error {
 	return s.Disconnect(ctx, uuid)
 }
 
-// Add creates a profile from a kind and form values (Settings.AddVPN).
-// It appears in the rows on its own once NM announces it.
-func (s *VPNService) Add(ctx context.Context, kind, name string, values map[string]string) error {
-	return s.settings.AddVPN(ctx, kind, name, values)
+// Add creates the profile in describes (Settings.AddVPN). It appears in
+// the rows on its own once NM announces it.
+func (s *VPNService) Add(ctx context.Context, in VPNInput) error {
+	return s.settings.AddVPN(ctx, in)
 }
 
 // Update rewrites a profile in place (Settings.UpdateVPN), so a cached
 // session for it still matches.
-func (s *VPNService) Update(ctx context.Context, uuid, kind, name string, values map[string]string) error {
-	return s.settings.UpdateVPN(ctx, uuid, kind, name, values)
+func (s *VPNService) Update(ctx context.Context, uuid string, in VPNInput) error {
+	return s.settings.UpdateVPN(ctx, uuid, in)
 }
 
 // Remove deletes a profile and whatever lys-shell cached for it: leaving a

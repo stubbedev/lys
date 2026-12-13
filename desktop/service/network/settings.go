@@ -291,14 +291,14 @@ func (s *Settings) Update(ctx context.Context, path dbus.ObjectPath, dict Connec
 	return nil
 }
 
-// AddVPN creates a VPN profile of kind from form values. It is the
-// running user's own when NetworkManager can run it that way
-// (canBePrivate) and system-wide otherwise.
-func (s *Settings) AddVPN(ctx context.Context, kind, name string, values map[string]string) error {
-	dict := BuildProfile(kind, name, newUUID(), values)
-	s.own(kind, dict)
+// AddVPN creates the VPN profile in describes. It is the running user's
+// own when NetworkManager can run it that way (canBePrivate) and
+// system-wide otherwise.
+func (s *Settings) AddVPN(ctx context.Context, in VPNInput) error {
+	dict := BuildProfile(in, newUUID())
+	s.own(in.Kind, dict)
 	if _, err := s.Add(ctx, dict); err != nil {
-		return fmt.Errorf("add the VPN profile %q: %w", name, err)
+		return fmt.Errorf("add the VPN profile %q: %w", in.Name, err)
 	}
 	return nil
 }
@@ -306,15 +306,15 @@ func (s *Settings) AddVPN(ctx context.Context, kind, name string, values map[str
 // UpdateVPN rewrites the VPN profile uuid in place, keeping its UUID so
 // anything referring to it still matches. Saved from here it becomes
 // the user's own when a new profile would be.
-func (s *Settings) UpdateVPN(ctx context.Context, uuid, kind, name string, values map[string]string) error {
+func (s *Settings) UpdateVPN(ctx context.Context, uuid string, in VPNInput) error {
 	p, ok := s.byUUID(uuid)
 	if !ok {
 		return errNoProfile(uuid)
 	}
-	dict := BuildProfile(kind, name, uuid, values)
-	s.own(kind, dict)
+	dict := BuildProfile(in, uuid)
+	s.own(in.Kind, dict)
 	if err := s.Update(ctx, p.Path, dict); err != nil {
-		return fmt.Errorf("update the VPN profile %q: %w", name, err)
+		return fmt.Errorf("update the VPN profile %q: %w", in.Name, err)
 	}
 	return nil
 }
