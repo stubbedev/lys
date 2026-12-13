@@ -1,0 +1,238 @@
+package client
+
+import (
+	"context"
+	"log"
+	"os"
+	"slices"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/shell/preview"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/shell/shell/keys"
+	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/mail/internal/client/locale"
+	"github.com/stubbedev/lys/mail/mailapi"
+)
+
+const (
+	callTimeout = 2 * time.Minute
+	readDelay   = 150 * time.Millisecond
+	sidebarW    = 240
+	listW       = 400
+)
+
+type Mail interface {
+	Accounts(ctx context.Context) ([]mailapi.Account, error)
+	Folders(ctx context.Context, account string) ([]mailapi.Folder, error)
+	Page(ctx context.Context, account, folder string, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error)
+	Inboxes(ctx context.Context, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error)
+	Thread(ctx context.Context, thread int64, limit uint32) ([]mailapi.Summary, error)
+	Display(ctx context.Context, id int64, remote bool) (mailapi.Shown, error)
+	Attachment(ctx context.Context, id int64, part string) (*os.File, error)
+	Sync(ctx context.Context, account string) error
+}
+
+type Host interface {
+	Invoke(fn func())
+	Spawn(fn func())
+	After(d time.Duration, fn func()) (stop func())
+	Focus(w widget.Widget) error
+	SetTitle(title string)
+	Toast(text string)
+	OpenFile(path string)
+	QuickLook(path string)
+}
+
+type Config struct {
+	Host    Host
+	Mail    Mail
+	Shelf   *Shelf
+	Font    render.Font
+	Sheet   *widget.Stylesheet
+	KeySym  keys.Translator
+	MIME    *mime.Database
+	Load    func(context.Context, preview.Request) preview.Content
+	OpenURI func(uri string)
+	Zone    *time.Location
+	Now     func() time.Time
+}
+
+type Client struct {
+	cfg      Config
+	ctx      context.Context
+	cancel   context.CancelFunc
+	root     *widget.Box
+	side     *sidebar
+	messages *messageList
+	reader   *reader
+	accounts []mailapi.Account
+	folders  map[string][]mailapi.Folder
+}
+
+func New(cfg Config) *Client {
+	c := &Client{cfg: cfg, folders: map[string][]mailapi.Folder{}}
+	c.ctx, c.cancel = context.WithCancel(context.Background())
+	c.side = newSidebar(c)
+	c.messages = newMessageList(c)
+	c.reader = newReader(c)
+	inner := widget.NewPaned(widget.Row, c.messages.root, c.reader.root)
+	inner.SetPosition(listW)
+	outer := widget.NewPaned(widget.Row, c.side.root, inner)
+	outer.SetPosition(sidebarW)
+	c.root = widget.NewBox(widget.Column, 0, 0)
+	c.root.SetElement("window")
+	c.root.AddClass("mail-client")
+	if cfg.Sheet != nil {
+		c.root.AttachStylesheet(cfg.Sheet)
+	}
+	c.root.Append(outer, true)
+	return c
+}
+
+func (c *Client) Root() widget.Widget { return c.root }
+
+func (c *Client) Close() {
+	c.cancel()
+	c.reader.close()
+}
+
+func off[T any](c *Client, work func(ctx context.Context) (T, error), then func(T, error)) {
+	c.cfg.Host.Spawn(func() {
+		ctx, cancel := context.WithTimeout(c.ctx, callTimeout)
+		defer cancel()
+		v, err := work(ctx)
+		if c.ctx.Err() != nil {
+			return
+		}
+		c.cfg.Host.Invoke(func() { then(v, err) })
+	})
+}
+
+func (c *Client) fail(what string, err error) {
+	log.Printf("mail: %v", err)
+	c.cfg.Host.Toast(what)
+}
+
+type mailbox struct {
+	accounts []mailapi.Account
+	folders  map[string][]mailapi.Folder
+}
+
+func (c *Client) Start(open Source) {
+	off(c, func(ctx context.Context) (mailbox, error) {
+		accounts, err := c.cfg.Mail.Accounts(ctx)
+		if err != nil {
+			return mailbox{}, err
+		}
+		folders := make(map[string][]mailapi.Folder, len(accounts))
+		for _, a := range accounts {
+			if folders[a.ID], err = c.cfg.Mail.Folders(ctx, a.ID); err != nil {
+				return mailbox{}, err
+			}
+		}
+		return mailbox{accounts: accounts, folders: folders}, nil
+	}, func(m mailbox, err error) {
+		if err != nil {
+			c.messages.unavailable()
+			c.fail(locale.T().Get("mail-unavailable"), err)
+			return
+		}
+		c.accounts, c.folders = m.accounts, m.folders
+		c.side.refresh()
+		c.show(open)
+	})
+}
+
+func (c *Client) show(s Source) {
+	if !c.side.choose(s) {
+		c.side.choose(Unified())
+	}
+}
+
+func (c *Client) open(s Source) {
+	c.messages.load(s)
+	c.cfg.Host.SetTitle(c.side.title(s))
+}
+
+func (c *Client) AccountsChanged(accounts []mailapi.Account) {
+	c.accounts = accounts
+	for id := range c.folders {
+		if !slices.ContainsFunc(accounts, func(a mailapi.Account) bool { return a.ID == id }) {
+			delete(c.folders, id)
+		}
+	}
+	c.side.refresh()
+	for _, a := range accounts {
+		c.refreshFolders(a.ID)
+	}
+}
+
+func (c *Client) AccountChanged(ev mailapi.AccountEvent) {
+	at := slices.IndexFunc(c.accounts, func(a mailapi.Account) bool { return a.ID == ev.Account })
+	if at < 0 {
+		return
+	}
+	c.accounts[at].State, c.accounts[at].Error = ev.State, ev.Error
+	if ev.State == mailapi.StateOnline {
+		c.refreshFolders(ev.Account)
+		return
+	}
+	c.side.refresh()
+}
+
+func (c *Client) refreshFolders(account string) {
+	off(c, func(ctx context.Context) ([]mailapi.Folder, error) { return c.cfg.Mail.Folders(ctx, account) },
+		func(folders []mailapi.Folder, err error) {
+			if err != nil {
+				log.Printf("mail: %v", err)
+				return
+			}
+			c.folders[account] = folders
+			c.side.refresh()
+		})
+}
+
+func (c *Client) CountsChanged(ev mailapi.CountsEvent) {
+	list := c.folders[ev.Account]
+	at := slices.IndexFunc(list, func(f mailapi.Folder) bool { return f.Name == ev.Folder })
+	if at < 0 {
+		c.refreshFolders(ev.Account)
+		return
+	}
+	list[at].Unread = ev.Unread
+	c.side.refresh()
+}
+
+func (c *Client) NewMail(ev mailapi.NewMailEvent) {
+	cur := c.messages.source()
+	if cur == FolderOf(ev.Account, ev.Folder) || cur.Unified() && ev.Folder == mailapi.Inbox {
+		c.messages.reload()
+	}
+}
+
+func (c *Client) Reveal(env mailapi.Envelope) {
+	c.messages.reveal(env.ID)
+	c.show(FolderOf(env.Account, env.Folder))
+	c.reader.show(env.ID, env.Subject)
+}
+
+func (c *Client) sync() {
+	accounts := []string{c.messages.source().Account()}
+	if c.messages.source().Unified() {
+		accounts = accounts[:0]
+		for _, a := range c.accounts {
+			accounts = append(accounts, a.ID)
+		}
+	}
+	for _, id := range accounts {
+		off(c, func(ctx context.Context) (struct{}, error) { return struct{}{}, c.cfg.Mail.Sync(ctx, id) },
+			func(_ struct{}, err error) {
+				if err != nil {
+					c.fail(locale.T().Get("mail-sync-failed"), err)
+				}
+			})
+	}
+}

@@ -7,6 +7,7 @@ self: {
   cfg = config.services.lys-mail;
   unit = "${cfg.package}/lib/systemd/user/lys-mail.service";
   activation = "dbus-1/services/dev.stubbe.lys.Mail1.service";
+  clientActivation = "dbus-1/services/dev.stubbe.lys.MailClient1.service";
   yaml = pkgs.formats.yaml {};
 in {
   options.services.lys-mail =
@@ -49,7 +50,9 @@ in {
     };
 
   config = lib.mkIf cfg.enable {
+    home.packages = [cfg.package];
     xdg.dataFile.${activation}.source = "${cfg.package}/share/${activation}";
+    xdg.dataFile.${clientActivation}.source = "${cfg.package}/share/${clientActivation}";
     xdg.configFile =
       {
         "systemd/user/lys-mail.service".source = unit;

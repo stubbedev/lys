@@ -70,6 +70,11 @@
       grep -qxF 'BusName=dev.stubbe.lys.Mail1' ${pkg}/lib/systemd/user/lys-mail.service
       grep -qxF 'Exec=${pkg}/bin/lys-mail' ${pkg}/share/dbus-1/services/dev.stubbe.lys.Mail1.service
       grep -qxF 'SystemdService=lys-mail.service' ${pkg}/share/dbus-1/services/dev.stubbe.lys.Mail1.service
+      test -x ${pkg}/bin/lys-mail-client
+      test -x ${pkg}/bin/lys-docthumb
+      grep -qxF 'Exec=${pkg}/bin/lys-mail-client --service' ${pkg}/share/dbus-1/services/dev.stubbe.lys.MailClient1.service
+      grep -qxF 'Exec=lys-mail-client' ${pkg}/share/applications/dev.stubbe.lys.mail.desktop
+      test -f ${pkg}/share/icons/hicolor/scalable/apps/lys-mail-client.svg
       touch $out
     '';
 
@@ -77,6 +82,8 @@
       ${fail (configured.xdg.dataFile."dbus-1/services/dev.stubbe.lys.Mail1.service".source != "${pkg}/share/dbus-1/services/dev.stubbe.lys.Mail1.service") "the activation file is not the package's"}
       ${fail (configured.xdg.configFile."systemd/user/graphical-session.target.wants/lys-mail.service".source != "${pkg}/lib/systemd/user/lys-mail.service") "the graphical session does not start the package's unit"}
       ${fail (bare.xdg.configFile ? "lys-mail/accounts.yaml") "no accounts still writes an accounts file"}
+      ${fail (configured.xdg.dataFile."dbus-1/services/dev.stubbe.lys.MailClient1.service".source != "${pkg}/share/dbus-1/services/dev.stubbe.lys.MailClient1.service") "the client's activation file is not the package's"}
+      ${fail (!lib.elem pkg configured.home.packages) "the client is not in home.packages"}
       grep -qxF 'accounts:' ${configured.xdg.configFile."lys-mail/accounts.yaml".source}
       grep -qF 'id: work' ${configured.xdg.configFile."lys-mail/accounts.yaml".source}
       if grep -qF 'oauth-clients' ${configured.xdg.configFile."lys-mail/accounts.yaml".source}; then echo 'no OAuth clients still writes oauth-clients' >&2; exit 1; fi
@@ -87,6 +94,7 @@
 
     checks.nixos-module = pkgs.runCommand "lys-mail-nixos-module" {} ''
       ${fail (!lib.elem pkg nixos.services.dbus.packages) "lys-mail is not in services.dbus.packages"}
+      ${fail (!lib.elem pkg nixos.environment.systemPackages) "the client is not in environment.systemPackages"}
       ${fail (!lib.elem pkg nixos.systemd.packages) "lys-mail is not in systemd.packages"}
       ${fail (!lib.elem "graphical-session.target" nixos.systemd.user.services.lys-mail.wantedBy) "the graphical session does not start lys-mail"}
       touch $out

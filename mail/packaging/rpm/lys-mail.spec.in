@@ -4,17 +4,22 @@
 Name:           lys-mail
 Version:        @VERSION@
 Release:        1%{?dist}
-Summary:        Mail accounts, sync and store for the lys desktop
+Summary:        Mail service and mail client for the lys desktop
 License:        @LICENSE@
 URL:            https://github.com/stubbedev/lys/tree/main/mail
 Source0:        https://github.com/stubbedev/lys/releases/download/v%{version}/lys-mail-%{version}-%{_arch}-linux.tar.gz
 ExclusiveArch:  x86_64 aarch64
 
 BuildRequires:  systemd-rpm-macros
+BuildRequires:  desktop-file-utils
+Requires:       hicolor-icon-theme
+Requires:       shared-mime-info
 Recommends:     lys-secrets
+Recommends:     vulkan-loader
+Recommends:     mesa-vulkan-drivers
 
 %description
-lys-mail owns every mail account of a lys session: it syncs them over IMAP, keeps their envelopes in a local store with full-text search and serves them on the session bus as dev.stubbe.lys.Mail1. Passwords live in the Secret Service. Message bodies are parsed in a helper process of their own, lys-mail-body.
+lys-mail owns every mail account of a lys session: it syncs them over IMAP, keeps their envelopes in a local store with full-text search and serves them on the session bus as dev.stubbe.lys.Mail1. Passwords live in the Secret Service. Message bodies are parsed in a helper process of their own, lys-mail-body. lys-mail-client is the mail client: accounts, folders, a unified inbox, conversations, and messages shown sanitised, with pictures from the internet blocked until allowed.
 
 %prep
 %setup -q -n lys-mail-%{version}-%{_arch}-linux
@@ -26,6 +31,14 @@ install -D -m 0755 lys-mail %{buildroot}%{_bindir}/lys-mail
 install -D -m 0755 lys-mail-body %{buildroot}%{_libexecdir}/lys-mail/lys-mail-body
 install -D -m 0644 lys-mail.service %{buildroot}%{_userunitdir}/lys-mail.service
 install -D -m 0644 dev.stubbe.lys.Mail1.service %{buildroot}%{_datadir}/dbus-1/services/dev.stubbe.lys.Mail1.service
+install -D -m 0755 lys-mail-client %{buildroot}%{_bindir}/lys-mail-client
+install -D -m 0755 lys-docthumb %{buildroot}%{_libexecdir}/lys-mail-client/lys-docthumb
+install -D -m 0644 dev.stubbe.lys.mail.desktop %{buildroot}%{_datadir}/applications/dev.stubbe.lys.mail.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/dev.stubbe.lys.mail.desktop
+install -D -m 0644 dev.stubbe.lys.MailClient1.service %{buildroot}%{_datadir}/dbus-1/services/dev.stubbe.lys.MailClient1.service
+install -D -m 0644 lys-mail-client.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/lys-mail-client.svg
+install -d %{buildroot}%{_datadir}/lys-mail-client/icons/hicolor/scalable/actions
+install -m 0644 icons/hicolor/scalable/actions/*.svg %{buildroot}%{_datadir}/lys-mail-client/icons/hicolor/scalable/actions/
 
 %files
 %license LICENSE
@@ -34,6 +47,13 @@ install -D -m 0644 dev.stubbe.lys.Mail1.service %{buildroot}%{_datadir}/dbus-1/s
 %{_libexecdir}/lys-mail/lys-mail-body
 %{_userunitdir}/lys-mail.service
 %{_datadir}/dbus-1/services/dev.stubbe.lys.Mail1.service
+%{_bindir}/lys-mail-client
+%dir %{_libexecdir}/lys-mail-client
+%{_libexecdir}/lys-mail-client/lys-docthumb
+%{_datadir}/applications/dev.stubbe.lys.mail.desktop
+%{_datadir}/dbus-1/services/dev.stubbe.lys.MailClient1.service
+%{_datadir}/icons/hicolor/scalable/apps/lys-mail-client.svg
+%{_datadir}/lys-mail-client
 
 %changelog
 * @DATE@ @MAINTAINER@ - @VERSION@-1

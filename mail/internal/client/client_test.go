@@ -1,0 +1,287 @@
+package client
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/mail/internal/client/locale"
+	"github.com/stubbedev/lys/mail/mailapi"
+)
+
+func twoAccounts(t *testing.T) *fakeMail {
+	f := newFakeMail(t)
+	f.accounts = []mailapi.Account{
+		{ID: "work", Name: "Work", Address: "ada@work.example", State: mailapi.StateOnline},
+		{ID: "home", Address: "ada@home.example", State: mailapi.StateOffline},
+	}
+	f.folders["work"] = []mailapi.Folder{{Name: "Lists"}, {Name: "Trash", Role: "trash"}, {Name: mailapi.Inbox, Role: "inbox", Unread: 2}, {Name: "Sent", Role: "sent"}}
+	f.folders["home"] = []mailapi.Folder{{Name: mailapi.Inbox, Role: "inbox", Unread: 1}}
+	f.lists[FolderOf("work", mailapi.Inbox)] = []mailapi.Summary{
+		summary(1, 10, 5, "Grace", "Compilers"),
+		summary(2, 20, 3, "Linus", "Kernel", "seen"),
+		summary(3, 10, 1, "Grace", "Re: Compilers"),
+	}
+	f.lists[FolderOf("home", mailapi.Inbox)] = []mailapi.Summary{summary(4, 40, 2, "Mum", "Dinner")}
+	f.lists[FolderOf("work", "Lists")] = []mailapi.Summary{summary(5, 50, 4, "List", "Digest", "seen")}
+	f.threads[10] = []mailapi.Summary{summary(1, 10, 5, "Grace", "Compilers"), summary(6, 10, 4, "Ada", "Re: Compilers", "seen"), summary(3, 10, 1, "Grace", "Re: Compilers")}
+	f.shown[3] = shownMail{text: "Subject: Re: Compilers\r\n\r\nhello", remote: []string{"https://pics.example/a.png"}, attachments: []mailapi.Attachment{{Part: "2", Type: "application/pdf", Name: "notes.pdf", Size: 9}}}
+	f.shown[5] = shownMail{text: "Subject: Digest\r\n\r\nlist"}
+	f.parts["3/2"] = "%PDF-1.4\n"
+	return f
+}
+
+func TestTheSidebarListsEveryInboxThenEachAccountWithItsFoldersAndUnreadCounts(t *testing.T) {
+	hs := newHarness(t, twoAccounts(t))
+	hs.start()
+	want := []string{"All Inboxes 3", "Work 2", "Sent", "Trash", "Lists", "home Offline 1"}
+	if got := hs.sideLabels(); !slices.Equal(got, want) {
+		t.Fatalf("sidebar %q, want %q", got, want)
+	}
+	var name string
+	hs.run(func() { name = hs.c.side.row(hs.c.side.rows[5]).(*widget.Box).AccessibleName() })
+	if name != "home, Offline, One unread" {
+		t.Errorf("the offline account reads %q", name)
+	}
+	if hs.title != "All Inboxes" {
+		t.Errorf("title %q", hs.title)
+	}
+}
+
+func TestTheUnifiedInboxShowsEveryInboxNewestFirstAndThreaded(t *testing.T) {
+	hs := newHarness(t, twoAccounts(t))
+	hs.start()
+	if got, want := hs.messageSubjects(), []string{"Re: Compilers", "Dinner", "Kernel"}; !slices.Equal(got, want) {
+		t.Fatalf("threaded unified inbox %q, want %q", got, want)
+	}
+	var count int
+	var unread bool
+	hs.run(func() { count, unread = hs.c.messages.rows[0].count, hs.c.messages.rows[0].unread })
+	if count != 2 || !unread {
+		t.Errorf("the conversation row counts %d, unread %v", count, unread)
+	}
+	hs.key(nil, 't', app.ModCtrl)
+	if got, want := hs.messageSubjects(), []string{"Re: Compilers", "Dinner", "Kernel", "Compilers"}; !slices.Equal(got, want) {
+		t.Fatalf("flat unified inbox %q, want %q", got, want)
+	}
+	hs.key(nil, 't', app.ModCtrl)
+	if got := hs.messageSubjects(); len(got) != 3 {
+		t.Fatalf("back to threaded: %q", got)
+	}
+}
+
+func TestAConversationExpandsWithRightAndFoldsWithLeft(t *testing.T) {
+	hs := newHarness(t, twoAccounts(t))
+	hs.start()
+	hs.pickMessage(t, "Re: Compilers")
+	list := hs.c.messages.list
+	hs.key(list, xkb.KeyRight, 0)
+	if got, want := hs.messageSubjects(), []string{"Re: Compilers", "Compilers", "Re: Compilers", "Re: Compilers", "Dinner", "Kernel"}; !slices.Equal(got, want) {
+		t.Fatalf("expanded %q, want %q", got, want)
+	}
+	if calls := hs.mail.called("Thread"); !slices.Equal(calls, []string{"Thread 10"}) {
+		t.Errorf("thread calls %v", calls)
+	}
+	hs.key(list, xkb.KeyLeft, 0)
+	if got := hs.messageSubjects(); len(got) != 3 {
+		t.Fatalf("folded %q", got)
+	}
+	hs.pickMessage(t, "Kernel")
+	hs.key(list, xkb.KeyRight, 0)
+	if got := hs.mail.called("Thread"); len(got) != 1 {
+		t.Errorf("a message alone in its conversation expanded: %v", got)
+	}
+}
+
+func TestPagesLoadAsTheListNearsItsEndAndVisitEachMessageOnce(t *testing.T) {
+	f := newFakeMail(t)
+	f.accounts = []mailapi.Account{{ID: "work", State: mailapi.StateOnline}}
+	f.folders["work"] = []mailapi.Folder{{Name: mailapi.Inbox, Role: "inbox"}}
+	var all []mailapi.Summary
+	for i := range 2*pageSize + 30 {
+		all = append(all, summary(int64(i+1), int64(i+1), i/3, "S", fmt.Sprintf("m%d", i+1), "seen"))
+	}
+	f.lists[FolderOf("work", mailapi.Inbox)] = all
+	hs := newHarness(t, f)
+	hs.start()
+	if got := hs.messageSubjects(); len(got) != pageSize {
+		t.Fatalf("first page %d rows", len(got))
+	}
+	for range 5 {
+		hs.do(func() { msgModel{m: hs.c.messages}.Row(len(hs.c.messages.rows) - 1) })
+	}
+	got := hs.messageSubjects()
+	if len(got) != len(all) || len(slices.Compact(slices.Sorted(slices.Values(got)))) != len(all) {
+		t.Fatalf("paged through %d rows, %d distinct, want %d", len(got), len(slices.Compact(slices.Sorted(slices.Values(got)))), len(all))
+	}
+	if calls := hs.mail.called("Inboxes"); len(calls) != 3 || calls[0] != "Inboxes 0" {
+		t.Fatalf("pages asked %v, want three, the first from the start", calls)
+	}
+}
+
+func TestSelectingAMessageShowsItsBodyAndRemotePicturesOnlyOnceAllowed(t *testing.T) {
+	hs := newHarness(t, twoAccounts(t))
+	hs.start()
+	hs.pickMessage(t, "Re: Compilers")
+	var path string
+	var banner bool
+	hs.run(func() { path, banner = hs.c.reader.view.Path(), hs.c.reader.banner.Revealed() })
+	if filepath.Base(path) != "Re- Compilers.eml" && filepath.Base(path) != "Re: Compilers.eml" {
+		t.Fatalf("the reader shows %q", path)
+	}
+	if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), "hello") {
+		t.Fatalf("the shelved message %q %v", data, err)
+	}
+	if !banner {
+		t.Error("remote pictures were blocked without saying so")
+	}
+	if hs.title != "Re: Compilers" {
+		t.Errorf("title %q", hs.title)
+	}
+	hs.do(func() { hs.c.reader.banner.OnButton() })
+	hs.run(func() { banner = hs.c.reader.banner.Revealed() })
+	if calls := hs.mail.called("Display"); !slices.Equal(calls, []string{"Display 3 false", "Display 3 true"}) || banner {
+		t.Fatalf("display calls %v, banner %v", calls, banner)
+	}
+	hs.pickSource(t, FolderOf("work", "Lists"))
+	hs.pickMessage(t, "Digest")
+	hs.run(func() { banner = hs.c.reader.banner.Revealed() })
+	if calls := hs.mail.called("Display"); calls[len(calls)-1] != "Display 5 false" || banner {
+		t.Fatalf("a message without remote content: %v, banner %v", calls, banner)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the message shown before stays shelved: %v", err)
+	}
+}
+
+func TestAnAttachmentOpensAndQuickLooksFromItsOwnCopy(t *testing.T) {
+	hs := newHarness(t, twoAccounts(t))
+	hs.start()
+	hs.pickMessage(t, "Re: Compilers")
+	var open, look *widget.Button
+	hs.run(func() {
+		open = treetest.Button(t, hs.c.reader.files, locale.T().Get("mail-attachment-open", i18n.Str("name", "notes.pdf"), i18n.Str("size", i18n.Shell().ByteSize(9))))
+		look = treetest.Button(t, hs.c.reader.files, locale.T().Get("mail-attachment-look", i18n.Str("name", "notes.pdf")))
+	})
+	hs.do(open.OnClick)
+	hs.do(look.OnClick)
+	if len(hs.opened) != 1 || len(hs.looked) != 1 || filepath.Base(hs.opened[0]) != "notes.pdf" {
+		t.Fatalf("opened %v, looked at %v", hs.opened, hs.looked)
+	}
+	if data, err := os.ReadFile(hs.opened[0]); err != nil || string(data) != "%PDF-1.4\n" {
+		t.Fatalf("the attachment's copy %q %v", data, err)
+	}
+	hs.mail.set(func() { delete(hs.mail.parts, "3/2") })
+	hs.do(open.OnClick)
+	if len(hs.opened) != 1 || !slices.Contains(hs.toasts, locale.T().Get("mail-attachment-failed", i18n.Str("name", "notes.pdf"))) {
+		t.Fatalf("a part that cannot be read opened %v, toasts %v", hs.opened, hs.toasts)
+	}
+}
+
+func TestAMessageThatIsGoneOrFailsSaysSo(t *testing.T) {
+	hs := newHarness(t, twoAccounts(t))
+	hs.start()
+	hs.pickMessage(t, "Dinner")
+	if !slices.Contains(hs.toasts, "The message is no longer there") {
+		t.Fatalf("a vanished message: toasts %v", hs.toasts)
+	}
+	hs.mail.set(func() { hs.mail.err = errors.New("lys-mail: offline") })
+	hs.pickMessage(t, "Re: Compilers")
+	if !slices.Contains(hs.toasts, "The message could not be shown") {
+		t.Fatalf("a failed message: toasts %v", hs.toasts)
+	}
+	var path string
+	hs.run(func() { path = hs.c.reader.view.Path() })
+	if path != "" {
+		t.Errorf("the reader shows %q after failures", path)
+	}
+}
+
+func TestWithoutTheServiceOrAnAccountTheWindowSaysWhy(t *testing.T) {
+	down := newFakeMail(t)
+	down.err = errors.New("org.freedesktop.DBus.Error.ServiceUnknown")
+	hs := newHarness(t, down)
+	hs.start()
+	if labels := treetest.Labels(hs.c.messages.empty); !slices.Contains(labels, "Mail is not running") || !slices.Contains(hs.toasts, "Mail is not running") {
+		t.Fatalf("without the service: %q, toasts %v", labels, hs.toasts)
+	}
+	none := newHarness(t, newFakeMail(t))
+	none.start()
+	if labels := treetest.Labels(none.c.messages.empty); !slices.Contains(labels, "No mail accounts") || len(none.toasts) != 0 {
+		t.Fatalf("without accounts: %q, toasts %v", labels, none.toasts)
+	}
+}
+
+func TestCountsAndNewMailFollowTheService(t *testing.T) {
+	hs := newHarness(t, twoAccounts(t))
+	hs.start()
+	hs.do(func() { hs.c.CountsChanged(mailapi.CountsEvent{Account: "work", Folder: mailapi.Inbox, Unread: 7}) })
+	if got := hs.sideLabels(); got[0] != "All Inboxes 8" || got[1] != "Work 7" {
+		t.Fatalf("after a count changed: %q", got)
+	}
+	before := len(hs.mail.called("Inboxes"))
+	hs.do(func() { hs.c.NewMail(mailapi.NewMailEvent{Account: "work", Folder: "Lists"}) })
+	if after := len(hs.mail.called("Inboxes")); after != before {
+		t.Fatalf("new mail in another folder reloaded the inboxes")
+	}
+	hs.mail.set(func() {
+		hs.mail.lists[FolderOf("home", mailapi.Inbox)] = append(hs.mail.lists[FolderOf("home", mailapi.Inbox)], summary(9, 90, 0, "Mum", "Lunch"))
+	})
+	hs.do(func() { hs.c.NewMail(mailapi.NewMailEvent{Account: "home", Folder: mailapi.Inbox}) })
+	if got := hs.messageSubjects(); got[0] != "Lunch" {
+		t.Fatalf("new mail in an inbox: %q", got)
+	}
+	hs.do(func() {
+		hs.c.AccountsChanged([]mailapi.Account{{ID: "work", Name: "Work", State: mailapi.StateOnline}})
+	})
+	if got := hs.sideLabels(); slices.ContainsFunc(got, func(l string) bool { return strings.HasPrefix(l, "home") }) {
+		t.Fatalf("a removed account stays: %q", got)
+	}
+}
+
+func TestRevealOpensTheMessagesFolderAndShowsIt(t *testing.T) {
+	hs := newHarness(t, twoAccounts(t))
+	hs.start()
+	hs.do(func() { hs.c.Reveal(mailapi.Envelope{ID: 5, Account: "work", Folder: "Lists", Subject: "Digest"}) })
+	var src Source
+	var selected int64
+	var path string
+	hs.run(func() {
+		src, selected, path = hs.c.messages.source(), hs.c.messages.selectedID(), hs.c.reader.view.Path()
+	})
+	if src != FolderOf("work", "Lists") || selected != 5 || filepath.Base(path) != "Digest.eml" {
+		t.Fatalf("revealed in %+v, selected %d, showing %q", src, selected, path)
+	}
+}
+
+func TestF5ChecksEveryAccountOfTheUnifiedInboxAndF6MovesBetweenTheLists(t *testing.T) {
+	hs := newHarness(t, twoAccounts(t))
+	hs.start()
+	hs.key(nil, xkb.KeyF5, 0)
+	if got := slices.Sorted(slices.Values(hs.mail.called("Sync"))); !slices.Equal(got, []string{"Sync home", "Sync work"}) {
+		t.Fatalf("F5 synced %v", got)
+	}
+	hs.pickSource(t, FolderOf("home", mailapi.Inbox))
+	hs.key(nil, xkb.KeyF5, 0)
+	if got := hs.mail.called("Sync"); got[len(got)-1] != "Sync home" || len(got) != 3 {
+		t.Fatalf("F5 in one account synced %v", got)
+	}
+	hs.key(hs.c.messages.list, xkb.KeyF6, 0)
+	if hs.focus != widget.Widget(hs.c.side.list) {
+		t.Fatalf("F6 from the messages focused %T", hs.focus)
+	}
+	hs.key(hs.c.side.list, xkb.KeyF6, 0)
+	if hs.focus != widget.Widget(hs.c.messages.list) {
+		t.Fatalf("F6 from the folders focused %T", hs.focus)
+	}
+}

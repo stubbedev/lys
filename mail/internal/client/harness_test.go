@@ -1,0 +1,401 @@
+package client
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/desktop/shell/preview"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/testhome"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/mail/mailapi"
+)
+
+func TestMain(m *testing.M) { testhome.Run(m) }
+
+func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
+
+var now = time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
+
+type shownMail struct {
+	text        string
+	remote      []string
+	attachments []mailapi.Attachment
+}
+
+type fakeMail struct {
+	t        *testing.T
+	mu       sync.Mutex
+	accounts []mailapi.Account
+	folders  map[string][]mailapi.Folder
+	lists    map[Source][]mailapi.Summary
+	threads  map[int64][]mailapi.Summary
+	shown    map[int64]shownMail
+	parts    map[string]string
+	err      error
+	calls    []string
+}
+
+func newFakeMail(t *testing.T) *fakeMail {
+	return &fakeMail{t: t, folders: map[string][]mailapi.Folder{}, lists: map[Source][]mailapi.Summary{}, threads: map[int64][]mailapi.Summary{}, shown: map[int64]shownMail{}, parts: map[string]string{}}
+}
+
+func (f *fakeMail) record(format string, args ...any) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, fmt.Sprintf(format, args...))
+	return f.err
+}
+
+func (f *fakeMail) called(prefix string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, prefix) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (f *fakeMail) set(fn func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fn()
+}
+
+func (f *fakeMail) Accounts(context.Context) ([]mailapi.Account, error) {
+	if err := f.record("Accounts"); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.accounts), nil
+}
+
+func (f *fakeMail) Folders(_ context.Context, account string) ([]mailapi.Folder, error) {
+	if err := f.record("Folders %s", account); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.folders[account]), nil
+}
+
+func newest(a, b mailapi.Summary) int {
+	return cmp.Or(cmp.Compare(b.Date, a.Date), cmp.Compare(b.ID, a.ID))
+}
+
+func pageOf(list []mailapi.Summary, after mailapi.Cursor, limit uint32) []mailapi.Summary {
+	list = slices.SortedFunc(slices.Values(list), newest)
+	start := 0
+	if !after.First() {
+		start = len(list)
+		for i, m := range list {
+			if m.Date < after.Date || m.Date == after.Date && m.ID < after.ID {
+				start = i
+				break
+			}
+		}
+	}
+	return slices.Clone(list[start:min(len(list), start+int(limit))])
+}
+
+func (f *fakeMail) Page(_ context.Context, account, folder string, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error) {
+	if err := f.record("Page %s %s %d", account, folder, after.ID); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return pageOf(f.lists[FolderOf(account, folder)], after, limit), nil
+}
+
+func (f *fakeMail) Inboxes(_ context.Context, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error) {
+	if err := f.record("Inboxes %d", after.ID); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var all []mailapi.Summary
+	for s, list := range f.lists {
+		if s.Folder() == mailapi.Inbox {
+			all = append(all, list...)
+		}
+	}
+	return pageOf(all, after, limit), nil
+}
+
+func (f *fakeMail) Thread(_ context.Context, thread int64, _ uint32) ([]mailapi.Summary, error) {
+	if err := f.record("Thread %d", thread); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.threads[thread]), nil
+}
+
+func (f *fakeMail) file(name, data string) (*os.File, error) {
+	path := filepath.Join(f.t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		return nil, err
+	}
+	return os.Open(path)
+}
+
+func (f *fakeMail) Display(_ context.Context, id int64, remote bool) (mailapi.Shown, error) {
+	if err := f.record("Display %d %t", id, remote); err != nil {
+		return mailapi.Shown{}, err
+	}
+	f.mu.Lock()
+	s, ok := f.shown[id]
+	f.mu.Unlock()
+	if !ok {
+		return mailapi.Shown{}, fmt.Errorf("show message %d: %w", id, dbus.Error{Name: mailapi.ErrNoSuchMessage, Body: []any{"gone"}})
+	}
+	file, err := f.file("shown.eml", s.text)
+	if err != nil {
+		return mailapi.Shown{}, err
+	}
+	blocked := s.remote
+	if remote {
+		blocked = nil
+	}
+	return mailapi.Shown{Message: file, Remote: blocked, Attachments: s.attachments}, nil
+}
+
+func (f *fakeMail) Attachment(_ context.Context, id int64, part string) (*os.File, error) {
+	if err := f.record("Attachment %d %s", id, part); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	data, ok := f.parts[fmt.Sprintf("%d/%s", id, part)]
+	f.mu.Unlock()
+	if !ok {
+		return nil, errors.New("no such part")
+	}
+	return f.file("part", data)
+}
+
+func (f *fakeMail) Sync(_ context.Context, account string) error {
+	return f.record("Sync %s", account)
+}
+
+func summary(id, thread int64, hoursAgo int, from, subj string, flags ...string) mailapi.Summary {
+	if flags == nil {
+		flags = []string{}
+	}
+	return mailapi.Summary{ID: id, Thread: thread, Date: now.Add(-time.Duration(hoursAgo) * time.Hour).Unix(), FromName: from, FromAddr: strings.ToLower(from) + "@example.org", Subject: subj, Snippet: "about " + subj, Flags: flags}
+}
+
+type harness struct {
+	t       *testing.T
+	c       *Client
+	mail    *fakeMail
+	shelf   *Shelf
+	focus   widget.Widget
+	title   string
+	toasts  []string
+	opened  []string
+	looked  []string
+	loaded  []string
+	mime    *mime.Database
+	queue   chan func()
+	qmu     sync.Mutex
+	stopped bool
+	drained chan struct{}
+	spawned atomic.Int64
+	work    sync.WaitGroup
+}
+
+func newHarness(t *testing.T, mail *fakeMail) *harness {
+	t.Helper()
+	shelf, err := OpenShelf(filepath.Join(t.TempDir(), "run"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := &harness{t: t, mail: mail, shelf: shelf, mime: browsertest.MIME(t), queue: make(chan func(), 1024), drained: make(chan struct{})}
+	go func() {
+		defer close(hs.drained)
+		for fn := range hs.queue {
+			hs.run(fn)
+		}
+	}()
+	t.Cleanup(hs.end)
+	conf := config.Defaults()
+	conf.Animations.Enabled = false
+	theme := apptheme.New(conf)
+	hs.run(func() {
+		hs.c = New(Config{
+			Host: hs, Mail: mail, Shelf: shelf, Font: treetest.Font(t), Sheet: theme.Sheet, KeySym: treetest.KeySym,
+			MIME: hs.mime, Load: hs.load, Zone: time.UTC, Now: func() time.Time { return now },
+		})
+	})
+	return hs
+}
+
+func (hs *harness) load(ctx context.Context, req preview.Request) preview.Content {
+	hs.qmu.Lock()
+	hs.loaded = append(hs.loaded, req.Path)
+	hs.qmu.Unlock()
+	return preview.Load(ctx, preview.Sources{MIME: hs.mime}, req)
+}
+
+func (hs *harness) end() {
+	hs.qmu.Lock()
+	if !hs.stopped {
+		hs.stopped = true
+		close(hs.queue)
+	}
+	hs.qmu.Unlock()
+	<-hs.drained
+	hs.c.Close()
+	hs.work.Wait()
+	if err := hs.shelf.Close(); err != nil {
+		hs.t.Error(err)
+	}
+}
+
+func (hs *harness) Invoke(fn func()) {
+	hs.qmu.Lock()
+	defer hs.qmu.Unlock()
+	if !hs.stopped {
+		hs.queue <- fn
+	}
+}
+
+func (hs *harness) Spawn(fn func()) {
+	hs.spawned.Add(1)
+	hs.work.Go(func() {
+		defer hs.spawned.Add(-1)
+		fn()
+	})
+}
+
+func (hs *harness) After(_ time.Duration, fn func()) func() {
+	stopped := false
+	hs.Invoke(func() {
+		if !stopped {
+			fn()
+		}
+	})
+	return func() { stopped = true }
+}
+
+func (hs *harness) Focus(w widget.Widget) error {
+	hs.focus = w
+	return nil
+}
+
+func (hs *harness) SetTitle(title string) { hs.title = title }
+
+func (hs *harness) Toast(text string) { hs.toasts = append(hs.toasts, text) }
+
+func (hs *harness) OpenFile(path string) { hs.opened = append(hs.opened, path) }
+
+func (hs *harness) QuickLook(path string) { hs.looked = append(hs.looked, path) }
+
+func (hs *harness) run(fn func()) {
+	treetest.Loop.Lock()
+	defer treetest.Loop.Unlock()
+	fn()
+}
+
+func (hs *harness) flush() {
+	done := make(chan struct{})
+	hs.Invoke(func() { close(done) })
+	<-done
+}
+
+func (hs *harness) settle() {
+	hs.t.Helper()
+	waittest.Until(hs.t, func() bool {
+		idle := hs.spawned.Load() == 0
+		hs.flush()
+		return idle && hs.spawned.Load() == 0
+	}, "the mail client to settle")
+	hs.flush()
+}
+
+func (hs *harness) do(fn func()) {
+	hs.run(fn)
+	hs.settle()
+}
+
+func (hs *harness) start() {
+	hs.do(func() { hs.c.Start(Unified()) })
+}
+
+func (hs *harness) messageSubjects() []string {
+	var out []string
+	hs.run(func() {
+		for _, r := range hs.c.messages.rows {
+			out = append(out, r.Subject)
+		}
+	})
+	return out
+}
+
+func (hs *harness) sideLabels() []string {
+	var out []string
+	hs.run(func() {
+		for _, r := range hs.c.side.rows {
+			out = append(out, strings.Join(treetest.Labels(hs.c.side.row(r)), " "))
+		}
+	})
+	return out
+}
+
+func (hs *harness) pickMessage(t *testing.T, subject string) {
+	t.Helper()
+	hs.do(func() {
+		at := slices.IndexFunc(hs.c.messages.rows, func(r msgRow) bool { return r.Subject == subject })
+		if at < 0 {
+			t.Fatalf("no message %q among %d rows", subject, len(hs.c.messages.rows))
+		}
+		hs.c.messages.list.Select(at)
+	})
+}
+
+func (hs *harness) pickSource(t *testing.T, s Source) {
+	t.Helper()
+	hs.do(func() {
+		at := rowOf(hs.c.side.rows, s)
+		if at < 0 {
+			t.Fatalf("no sidebar row for %+v", s)
+		}
+		hs.c.side.list.Select(at)
+	})
+}
+
+func (hs *harness) key(focus widget.Widget, sym xkb.Keysym, mods app.Mods) {
+	hs.t.Helper()
+	hs.do(func() {
+		r := &widget.Router{Root: hs.c.Root()}
+		if focus != nil {
+			if err := r.SetFocus(focus); err != nil {
+				hs.t.Fatalf("focus %T: %v", focus, err)
+			}
+		}
+		hs.c.OnKey()(r, treetest.Code(sym), mods)
+	})
+}

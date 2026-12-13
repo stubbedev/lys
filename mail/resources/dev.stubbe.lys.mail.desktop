@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Lys Mail
+GenericName=Mail Client
+Comment=Read your mail
+Exec=lys-mail-client
+Icon=lys-mail-client
+Terminal=false
+Categories=Network;Email;
+Keywords=mail;email;inbox;message;lys;
+StartupNotify=true
+StartupWMClass=dev.stubbe.lys.mail

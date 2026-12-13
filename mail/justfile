@@ -40,10 +40,16 @@ fuzz target package time="30s":
 build:
     go build -o /dev/null ./...
 
-# Build the release binaries into dist/, as the archive and the Debian and RPM
-# packages ship them.
+# Build the release binaries into dist/, with the document helper the client's
+# reading pane and Quick Look run, as the archive and the packages ship them.
 dist:
-    just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-mail ./cmd/lys-mail-body
+    just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build dist ./cmd/lys-mail ./cmd/lys-mail-body ./cmd/lys-mail-client
+    just --justfile ../packaging/justfile --working-directory "{{ justfile_directory() }}" go-build-in ../desktop/dochelper/goenv.json dist ../desktop/cmd/lys-docthumb
+    go tool install-icons dist/icons/hicolor/scalable/actions $(cat resources/icons.txt)
+
+# Run the mail client.
+run-client *args:
+    go run ./cmd/lys-mail-client {{ args }}
 
 # Format every Go source in place (gofumpt and gci via golangci-lint).
 fmt:
@@ -56,11 +62,15 @@ archive version arch=arch() dist="dist":
     set -euo pipefail
     staging="lys-mail-{{ version }}-{{ arch }}-linux"
     rm -rf "${staging}"
-    mkdir -p "${staging}"
-    cp "{{ dist }}/lys-mail" "{{ dist }}/lys-mail-body" LICENSE \
+    mkdir -p "${staging}/icons"
+    cp "{{ dist }}/lys-mail" "{{ dist }}/lys-mail-body" "{{ dist }}/lys-mail-client" "{{ dist }}/lys-docthumb" LICENSE \
         resources/lys-mail.service \
         resources/dev.stubbe.lys.Mail1.service \
+        resources/dev.stubbe.lys.MailClient1.service \
+        resources/dev.stubbe.lys.mail.desktop \
+        resources/lys-mail-client.svg \
         "${staging}/"
+    cp -R "{{ dist }}/icons/hicolor" "${staging}/icons/"
     tar czf "${staging}.tar.gz" "${staging}"
     rm -rf "${staging}"
 
@@ -88,8 +98,19 @@ smoke-test package:
     /usr/libexec/lys-mail/lys-mail-body >/dev/null 2>&1 || status=$?
     [[ ${status} -eq 1 ]] || fail "lys-mail-body without a memory limit exited ${status}, want 1"
 
-    for file in /usr/lib/systemd/user/lys-mail.service /usr/share/dbus-1/services/dev.stubbe.lys.Mail1.service; do
+    for file in /usr/lib/systemd/user/lys-mail.service /usr/share/dbus-1/services/dev.stubbe.lys.Mail1.service \
+        /usr/share/dbus-1/services/dev.stubbe.lys.MailClient1.service \
+        /usr/share/applications/dev.stubbe.lys.mail.desktop \
+        /usr/share/icons/hicolor/scalable/apps/lys-mail-client.svg \
+        /usr/share/lys-mail-client/icons/hicolor/scalable/actions/ld-mail-symbolic.svg; do
         [[ -f ${file} ]] || fail "${file} is missing"
     done
+    just --justfile ../packaging/justfile docthumb-check /usr/libexec/lys-mail-client/lys-docthumb
+
+    version="$(lys-mail-client --version)"
+    [[ ${version} == "lys-mail-client "* ]] || fail "--version printed ${version@Q}"
+    status=0
+    lys-mail-client --bogus >/dev/null 2>&1 || status=$?
+    [[ ${status} -eq 2 ]] || fail "lys-mail-client --bogus exited ${status}, want 2"
 
     echo "smoke test: {{ package }} installs and runs"

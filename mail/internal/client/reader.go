@@ -1,0 +1,215 @@
+package client
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/preview"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/desktop/styling"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
+
+	"github.com/stubbedev/lys/mail/internal/client/locale"
+	"github.com/stubbedev/lys/mail/mailapi"
+)
+
+const (
+	nameChars      = 80
+	attachmentIcon = "ld-file-symbolic"
+	quickLookIcon  = "ld-eye-symbolic"
+)
+
+type opened struct {
+	path        string
+	remote      []string
+	attachments []mailapi.Attachment
+}
+
+type reader struct {
+	c       *Client
+	root    *widget.Box
+	banner  *widget.Banner
+	files   *widget.Box
+	view    *preview.View
+	empty   *widget.Box
+	current int64
+	subject string
+	path    string
+	gen     int
+	allowed map[int64]bool
+	stop    func()
+}
+
+func newReader(c *Client) *reader {
+	r := &reader{c: c, allowed: map[int64]bool{}, stop: func() {}}
+	th := widget.Current()
+	r.view = preview.New(preview.Config{
+		Font: c.cfg.Font, Class: "mail-reader-view", NameChars: nameChars, Bare: true, Fill: true, Pages: true,
+		MIME: c.cfg.MIME, Invoke: c.cfg.Host.Invoke, Spawn: c.cfg.Host.Spawn, Load: c.cfg.Load, OpenURI: c.cfg.OpenURI,
+	})
+	r.banner = widget.NewBanner(c.cfg.Font, widgets.TextPx(styling.Body, 1), locale.T().Get("mail-remote-blocked"), locale.T().Get("mail-remote-show"))
+	r.banner.AddClass("mail-remote")
+	r.banner.OnButton = r.allowRemote
+	r.files = widget.NewBox(widget.Row, th.Spacing, th.Padding)
+	r.files.AddClass("mail-attachments")
+	r.files.SetAccessibleName(locale.T().Get("mail-attachments"))
+	r.files.SetVisible(false)
+	r.empty = widget.NewBox(widget.Column, 0, 0)
+	r.empty.Append(widgets.EmptyState(c.cfg.Font, widgets.TextPx(styling.Body, 1), "ld-mail-symbolic", locale.T().Get("mail-no-message"), ""), true)
+	r.root = widget.NewBox(widget.Column, 0, 0)
+	r.root.AddClass("mail-reader")
+	r.root.Append(r.banner, false)
+	r.root.Append(r.files, false)
+	r.root.Append(r.view.Root(), true)
+	r.root.Append(r.empty, true)
+	r.view.Root().SetVisible(false)
+	return r
+}
+
+func (r *reader) later(id int64, subject string) {
+	if id == r.current {
+		return
+	}
+	r.stop()
+	r.stop = r.c.cfg.Host.After(readDelay, func() { r.show(id, subject) })
+}
+
+func (r *reader) show(id int64, subj string) {
+	r.stop()
+	r.gen++
+	r.current, r.subject = id, subj
+	gen, remote := r.gen, r.allowed[id]
+	r.c.cfg.Host.SetTitle(subject(subj))
+	shelf := r.c.cfg.Shelf
+	off(r.c, func(ctx context.Context) (opened, error) {
+		shown, err := r.c.cfg.Mail.Display(ctx, id, remote)
+		if err != nil {
+			return opened{}, err
+		}
+		defer func() { _ = shown.Message.Close() }()
+		path, err := shelf.Message(id, subject(subj), shown.Message)
+		if err != nil {
+			return opened{}, err
+		}
+		return opened{path: path, remote: shown.Remote, attachments: shown.Attachments}, nil
+	}, func(o opened, err error) {
+		if gen != r.gen {
+			if o.path != r.path {
+				r.discard(o.path)
+			}
+			return
+		}
+		if err != nil {
+			r.failed(err)
+			return
+		}
+		if old := r.path; old != o.path {
+			r.discard(old)
+		}
+		r.path = o.path
+		r.empty.SetVisible(false)
+		r.view.Root().SetVisible(true)
+		r.view.Show(o.path)
+		r.banner.SetRevealed(len(o.remote) > 0 && !remote)
+		r.attach(id, o.attachments)
+	})
+}
+
+func gone(err error) bool {
+	de, ok := errors.AsType[dbus.Error](err)
+	return ok && de.Name == mailapi.ErrNoSuchMessage
+}
+
+func (r *reader) failed(err error) {
+	key := "mail-message-failed"
+	if gone(err) {
+		key = "mail-message-gone"
+	}
+	r.c.fail(locale.T().Get(key), err)
+}
+
+func (r *reader) discard(path string) {
+	if path == "" {
+		return
+	}
+	r.c.cfg.Host.Spawn(func() {
+		if err := os.Remove(path); err != nil {
+			log.Printf("mail: %v", err)
+		}
+	})
+}
+
+func (r *reader) allowRemote() {
+	if r.current == 0 {
+		return
+	}
+	r.allowed[r.current] = true
+	r.banner.SetRevealed(false)
+	r.show(r.current, r.subject)
+}
+
+func (r *reader) attach(id int64, list []mailapi.Attachment) {
+	r.files.Clear()
+	r.files.SetVisible(len(list) > 0)
+	font, small := r.c.cfg.Font, widgets.TextPx(styling.Caption, 1)
+	th := widget.Current()
+	for _, a := range list {
+		name := fileName(a.Name, a.Part)
+		size := i18n.Shell().ByteSize(uint64(max(a.Size, 0)))
+		row := widget.NewBox(widget.Row, th.Spacing/2, 0)
+		label := widget.NewBox(widget.Row, th.Spacing/2, 0)
+		label.AppendAligned(widget.NewThemeIcon(attachmentIcon, iconPx), false, widget.AlignCenter)
+		text := widget.NewLabel(font, small, name+" ("+size+")", 0)
+		text.SetEllipsize(widget.EllipsizeMiddle)
+		text.SetMaxWidthChars(nameChars / 2)
+		label.AppendAligned(text, false, widget.AlignCenter)
+		open := widget.NewButton(label, 0, 0)
+		open.AddClass("mail-attachment", css.Flat)
+		open.SetAccessibleName(locale.T().Get("mail-attachment-open", i18n.Str("name", name), i18n.Str("size", size)))
+		open.SetTooltip(locale.T().Get("mail-attachment-open", i18n.Str("name", name), i18n.Str("size", size)))
+		open.OnClick = func() { r.fetch(id, a, r.c.cfg.Host.OpenFile) }
+		look := widget.NewButton(widget.NewThemeIcon(quickLookIcon, iconPx), 0, 0)
+		look.AddClass(css.Ghost, css.Icon, css.Small)
+		look.SetAccessibleName(locale.T().Get("mail-attachment-look", i18n.Str("name", name)))
+		look.SetTooltip(locale.T().Get("mail-attachment-look", i18n.Str("name", name)))
+		look.OnClick = func() { r.fetch(id, a, r.c.cfg.Host.QuickLook) }
+		row.AppendAligned(open, false, widget.AlignCenter)
+		row.AppendAligned(look, false, widget.AlignCenter)
+		r.files.AppendAligned(row, false, widget.AlignCenter)
+	}
+}
+
+func (r *reader) fetch(id int64, a mailapi.Attachment, then func(path string)) {
+	shelf := r.c.cfg.Shelf
+	off(r.c, func(ctx context.Context) (string, error) {
+		f, err := r.c.cfg.Mail.Attachment(ctx, id, a.Part)
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = f.Close() }()
+		return shelf.Attachment(id, a.Part, a.Name, f)
+	}, func(path string, err error) {
+		if err != nil {
+			r.c.fail(locale.T().Get("mail-attachment-failed", i18n.Str("name", fileName(a.Name, a.Part))), fmt.Errorf("message %d: %w", id, err))
+			return
+		}
+		then(path)
+	})
+}
+
+func (r *reader) page(delta int) {
+	if r.view.Root().Visible() {
+		r.view.Page(delta)
+	}
+}
+
+func (r *reader) close() {
+	r.stop()
+	r.view.Close()
+}

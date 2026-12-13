@@ -7,6 +7,66 @@ mail client talk to it as `dev.stubbe.lys.Mail1`, through the client and
 wire types of the `mail/mailapi` package. It is pure Go, links no mail library
 in C and runs no other program but its own body parser.
 
+lys-mail-client is the mail client, in the same package: a window of the
+accounts and their folders, the messages of the folder picked, and the message
+picked. It keeps nothing of its own; everything it shows comes from lys-mail.
+
+## The mail client
+
+The sidebar starts with **All Inboxes**, every account's inbox in one list,
+then each account, which shows its inbox, with its other folders under it:
+drafts, sent, archive, junk and trash first, the rest by name. Each shows its
+unread count, and an account that is not online says so (offline, syncing,
+failed, or that it needs signing in); the counts follow lys-mail as they
+change.
+
+The message list shows the newest first and loads more as it is scrolled to
+its end, a page at a time. It groups the messages of a conversation in one row,
+under its newest message with the number of messages; **Ctrl+T**, or the button
+over the list, shows them one by one instead. New mail in the folder shown
+appears at the top as it arrives.
+
+A message picked shows in the reading pane, laid out the way Quick Look shows
+a message, in lys-docthumb, never in the client's own process. lys-mail-body
+first makes the message safe to show: of its HTML only the markup that lays out
+text and pictures is kept (no scripts, frames, forms, embedded objects, event
+handlers or `javascript:` links), and every picture or style it would fetch
+from the internet is taken out. A message that had any says so over it, with
+**Show Pictures**, which fetches those pictures through lys-mail and shows the
+message with them; that holds for the message until the client closes. lys-mail
+fetches only pictures (PNG, JPEG, GIF or WebP, told by their content), at most
+64 of at most 2 MiB each and 16 MiB in all, over HTTP or HTTPS, from addresses
+on the public internet, never the local network or the machine itself, and
+sends no cookies. The pictures a message carries itself, by `cid:`, always
+show.
+
+Its attachments are listed over it, each with its size: a click opens one in
+its default app, and the eye beside it shows it in Quick Look. An attachment
+and the message shown are copied, while they are needed, into a folder of the
+client's own under `$XDG_RUNTIME_DIR/lys-mail-client`, removed when the client
+closes.
+
+| Key | |
+| --- | --- |
+| Up, Down, Page Up, Page Down, Home, End | move through the list with the keyboard |
+| Enter | show the message picked at once |
+| Right, Left | open and fold the conversation picked |
+| Space, Shift+Space | page the message shown down and up |
+| Ctrl+T | conversations, or messages one by one |
+| F5 | check the accounts shown for new mail |
+| F6 | move between the folders and the messages |
+
+Every message is in the desktop's language: English, German, Spanish, French,
+Italian, Dutch or European Portuguese.
+
+The client is reached on the session bus as `dev.stubbe.lys.MailClient1`, at
+`/dev/stubbe/lys/MailClient1`, started by D-Bus activation when it is not
+running:
+
+| Method | |
+| --- | --- |
+| `Open(x id, s activation_token)` | shows the message: its folder in the sidebar, the message picked and shown, the window raised with the token. A message that is no longer there answers `dev.stubbe.lys.Mail1.Error.NoSuchMessage` |
+
 ## Accounts
 
 Accounts live in `$XDG_CONFIG_HOME/lys-mail/accounts.yaml`
@@ -168,7 +228,7 @@ plain text, HTML (undecoded markup) and attachments; a batch of excerpts for
 snippets and the index; one attachment's bytes; or the message to show, which
 it builds afresh: the header's From, To, Cc, Date and Subject, and either the
 text or the HTML sanitised, with the pictures the message carries and the
-remote ones it was handed. lys-mail reads
+remote ones it was handed, as the mail client describes. lys-mail reads
 envelopes and the few header fields it needs itself.
 
 ## D-Bus API
@@ -212,11 +272,18 @@ cursor, folder or part, or `SignIn` on an account with a password. A sign-in tha
 ## Running it
 
 The package installs `lys-mail.service`, a systemd user unit started with the
-graphical session, and the D-Bus activation file that starts it on first use.
-On NixOS, `services.lys-mail.enable = true;`; with home-manager the same
-option, plus `services.lys-mail.accounts` and `services.lys-mail.oauthClients`
-to write the accounts file.
+graphical session, and the D-Bus activation file that starts it on first use;
+and lys-mail-client, its desktop entry and its own activation file, with
+lys-docthumb beside it (or in `libexec/lys-mail-client`). On NixOS,
+`services.lys-mail.enable = true;`; with home-manager the same option, plus
+`services.lys-mail.accounts` and `services.lys-mail.oauthClients` to write the
+accounts file.
 
 ```
 lys-mail [-config FILE] [-store FILE] [-body-parser PATH]
+lys-mail-client [--service]
 ```
+
+`lys-mail-client --service` is how D-Bus activation starts the client: it
+serves `dev.stubbe.lys.MailClient1` and opens its window once asked to show a
+message. A second `lys-mail-client` raises the one running.
