@@ -142,7 +142,7 @@ func (c *Client) Store(ctx context.Context, label string, attrs map[string]strin
 			}
 		}
 	}
-	return c.storeIn(ctx, coll, label, attrs, value, true)
+	return c.storeIn(ctx, coll, newItem{label: label, attrs: attrs, value: value}, replaceExisting)
 }
 
 // LoginCollection is the collection the login password opens, under
@@ -153,21 +153,37 @@ const LoginCollection = dbus.ObjectPath("/org/freedesktop/secrets/collection/log
 // item with the same attributes, unlocking it through a prompt when it is
 // locked.
 func (c *Client) StoreLogin(ctx context.Context, label string, attrs map[string]string, value []byte) error {
-	return c.storeIn(ctx, LoginCollection, label, attrs, value, true)
+	return c.storeIn(ctx, LoginCollection, newItem{label: label, attrs: attrs, value: value}, replaceExisting)
 }
 
-func (c *Client) storeIn(ctx context.Context, coll dbus.ObjectPath, label string, attrs map[string]string, value []byte, replace bool) error {
+// newItem is an item to store: its label, attributes and secret.
+type newItem struct {
+	label string
+	attrs map[string]string
+	value []byte
+}
+
+// existing is what storing does to an item with the same attributes, as
+// the Secret Service's CreateItem takes it.
+type existing bool
+
+const (
+	keepExisting    existing = false
+	replaceExisting existing = true
+)
+
+func (c *Client) storeIn(ctx context.Context, coll dbus.ObjectPath, it newItem, onMatch existing) error {
 	props := map[string]dbus.Variant{
-		secretbus.ItemLabel:      dbus.MakeVariant(label),
-		secretbus.ItemAttributes: dbus.MakeVariant(attrs),
+		secretbus.ItemLabel:      dbus.MakeVariant(it.label),
+		secretbus.ItemAttributes: dbus.MakeVariant(it.attrs),
 	}
 	var item, prompt dbus.ObjectPath
-	params, enc, err := c.tr.Encode(value)
+	params, enc, err := c.tr.Encode(it.value)
 	if err != nil {
 		return fmt.Errorf("secrets: encrypt for %s: %w", coll, err)
 	}
 	s := secret{Session: c.session, Parameters: params, Value: enc, ContentType: "application/octet-stream"}
-	if err := c.conn.Object(secretbus.BusName, coll).CallWithContext(ctx, secretbus.CollectionInterface+".CreateItem", 0, props, s, replace).Store(&item, &prompt); err != nil {
+	if err := c.conn.Object(secretbus.BusName, coll).CallWithContext(ctx, secretbus.CollectionInterface+".CreateItem", 0, props, s, bool(onMatch)).Store(&item, &prompt); err != nil {
 		return fmt.Errorf("secrets: store in %s: %w", coll, err)
 	}
 	if prompt != secretbus.NoObject {
