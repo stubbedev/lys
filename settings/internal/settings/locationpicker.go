@@ -67,9 +67,9 @@ func newLocationPicker(k *kit, s slot, choice locationChoice, places func() ([]z
 	p.city, p.cityText = k.contentButton(rolePicker, "ld-globe-symbolic", "", p.openCities)
 	p.city.SetAccessibleName(t.Get("settings-location-city"))
 	p.city.SetEnabled(false)
-	p.latitude = newNumber(k, p.coordinate(true), -90, 90, locationStep, locationDigits)
+	p.latitude = newNumber(k, p.coordinate(true), spinRange{lo: -90, hi: 90, step: locationStep, digits: locationDigits})
 	p.latitude.SetAccessibleName(t.Get("settings-location-latitude"))
-	p.longitude = newNumber(k, p.coordinate(false), -180, 180, locationStep, locationDigits)
+	p.longitude = newNumber(k, p.coordinate(false), spinRange{lo: -180, hi: 180, step: locationStep, digits: locationDigits})
 	p.longitude.SetAccessibleName(t.Get("settings-location-longitude"))
 	coords := newReflow(widget.Current().Spacing)
 	for _, part := range []struct {

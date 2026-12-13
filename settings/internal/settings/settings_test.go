@@ -308,7 +308,7 @@ func TestNumberWritesWholeNumbersAndClamps(t *testing.T) {
 		t.Errorf("stored %#v, want int64 2501", v)
 	}
 	scale, _ := config.Field("styling.scale")
-	s := newNumber(k, pathSlot(k.store, "styling.scale"), scale.Min, scale.Max, 0.05, 2)
+	s := newNumber(k, pathSlot(k.store, "styling.scale"), spinRange{lo: scale.Min, hi: scale.Max, step: 0.05, digits: 2})
 	s.SelectAll()
 	s.Insert("9")
 	s.KeyAction(widget.KeyEnter, 0)
@@ -636,7 +636,7 @@ func TestAnOptionalFractionKeepsItsFraction(t *testing.T) {
 	k := testKit(t, "")
 	var stored any
 	s := slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() { stored = nil }}
-	c := newOptionalNumber(k, s, -90, 90, 0.1, 0, 4)
+	c := newOptionalNumber(k, s, spinRange{lo: -90, hi: 90, step: 0.1, digits: 4}, 0)
 	if !c.Empty() || c.Placeholder() != locale.T().Get("settings-inherited") {
 		t.Fatal("an unset fraction does not read as inherited")
 	}

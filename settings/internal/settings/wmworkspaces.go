@@ -197,7 +197,7 @@ func newPercentSizeEditor(k *kit, s slot, _ []string) control {
 	c.unknown = k.unknownBadge()
 	c.AppendAligned(c.unknown, false, widget.AlignCenter)
 	for i := range c.sides {
-		sb := widget.NewSpinButton(k.face, k.textPx(), 0, 1, 100, 1, 0)
+		sb := k.spinButton(wholeSpin(1, 100))
 		name := t.Get(percentSizeLabels[i])
 		sb.SetOptional(t.Get("settings-inherited"))
 		sb.SetTooltip(name)

@@ -49,7 +49,7 @@ func newSidesEditor(k *kit, s slot, form sidesForm) *sidesEditor {
 	c := &sidesEditor{Box: gapBox(widget.Column), slot: s, form: form}
 	c.AddClass("sides-editor")
 	spin := func(name string) *widget.SpinButton {
-		sb := widget.NewSpinButton(k.face, k.textPx(), 0, 0, math.MaxInt32, 1, 0)
+		sb := k.spinButton(wholeSpin(0, math.MaxInt32))
 		sb.SetOptional(t.Get("settings-inherited"))
 		sb.SetTooltip(name)
 		sb.SetAccessibleName(name)
@@ -309,7 +309,7 @@ func newOffsetEditor(k *kit, s slot, path string, lo, hi float64) *offsetEditor 
 	grid := k.formGrid()
 	whole := config.FieldMeta{Min: math.MinInt32, Max: math.MaxInt32}
 	for i, key := range offsetAxes {
-		axis := newSoftRange(k, offsetAxisSlot(s, path, i), whole, lo, hi, 1, unitPixels)
+		axis := newSoftRange(k, offsetAxisSlot(s, path, i), whole, softSpan{lo: lo, hi: hi, step: 1, unit: unitPixels})
 		axis.SetAccessibleName(t.Get(key))
 		axis.number.SetAccessibleName(t.Get(key))
 		c.Append(grid.row(grid.label(t.Get(key)), axis, true), false)

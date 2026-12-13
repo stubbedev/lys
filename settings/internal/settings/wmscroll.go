@@ -152,7 +152,7 @@ func newColumnPresets(k *kit, s slot) *columnPresets {
 	c.cards = widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyStart)
 	c.problem = k.inlineState()
 	c.unit = newChoicePick(k, []string{t.Get("wm-scroll-presets-share"), t.Get("wm-scroll-presets-pixels")}, presetUnitShare)
-	c.amount = widget.NewSpinButton(k.face, k.textPx(), 0, 1, percentPerShare, 1, 0)
+	c.amount = k.spinButton(wholeSpin(1, percentPerShare))
 	c.unit.OnSelect = func(int) { c.unitChanged() }
 	c.amount.OnValueChanged = func(float64) { c.showAddable() }
 	c.add = k.listAddButton("wm-scroll-presets-add", c.addWidth)

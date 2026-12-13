@@ -42,8 +42,8 @@ type optionalNumber struct {
 	whole bool
 }
 
-func newOptionalNumber(k *kit, s slot, lo, hi, step, fallback float64, digits int) *optionalNumber {
-	c := &optionalNumber{SpinButton: widget.NewSpinButton(k.face, k.textPx(), 0, lo, hi, step, digits), k: k, slot: s, whole: digits == 0}
+func newOptionalNumber(k *kit, s slot, r spinRange, fallback float64) *optionalNumber {
+	c := &optionalNumber{SpinButton: k.spinButton(r), k: k, slot: s, whole: r.digits == 0}
 	c.SetOptional(locale.T().Get("settings-inherited"))
 	c.SetValue(fallback)
 	c.OnValueChanged = c.write
@@ -151,7 +151,7 @@ func newSizeParts(k *kit, s slot, baseRem float64) *sizeEditor {
 	t := locale.T()
 	c := &sizeEditor{reflow: newReflow(widget.Current().Spacing), k: k, slot: s, basePx: baseRem * remBasePx}
 	c.mode = newChoicePick(k, []string{t.Get("settings-size-scale"), t.Get("settings-size-px")}, sizeScale)
-	c.spin = widget.NewSpinButton(k.face, k.textPx(), 0, 0, maxPixels, 0.05, 2)
+	c.spin = k.spinButton(spinRange{hi: maxPixels, step: 0.05, digits: 2})
 	c.unit = k.label("")
 	c.unit.SetWidthChars(len([]rune(unitPixels.addon())))
 	c.spin.SetWidthChars(sizeChars, sizeChars)
@@ -372,9 +372,9 @@ const (
 
 var animationDuration = withEditor(func(k *kit, s slot, meta config.FieldMeta) control {
 	if meta.Optional {
-		return newOptionalNumber(k, s, meta.Min, meta.Max, durationStepMS, durationFallbackMS, 0)
+		return newOptionalNumber(k, s, spinRange{lo: meta.Min, hi: meta.Max, step: durationStepMS}, durationFallbackMS)
 	}
-	return newSoftRange(k, s, meta, 0, animationSliderMS, durationStepMS, unitMilliseconds)
+	return newSoftRange(k, s, meta, softSpan{hi: animationSliderMS, step: durationStepMS, unit: unitMilliseconds})
 })
 
 // animationSliderMS is the end of an animation duration's slider, past

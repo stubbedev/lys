@@ -266,7 +266,7 @@ func themePage(*config.Config) pageSpec {
 		}},
 		{title: "settings-section-pywal", when: themeProviderIs(config.ThemeProviderPywal), rows: []rowSpec{
 			field("styling.pywal-saturation", normalized),
-			field("styling.pywal-contrast", spin(1.0, 21.0, 0.5, 1)),
+			field("styling.pywal-contrast", spin(spinRange{lo: 1, hi: 21, step: 0.5, digits: 1})),
 			field("styling.pywal-light"),
 			field("styling.pywal-apply-globally"),
 		}},

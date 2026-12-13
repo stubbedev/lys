@@ -79,7 +79,7 @@ func presetName() *cardField {
 }
 
 func presetSpin(meta config.FieldMeta) func(k *kit, s slot) control {
-	return func(k *kit, s slot) control { return newNumber(k, s, meta.Min, meta.Max, 1, 0) }
+	return func(k *kit, s slot) control { return newNumber(k, s, wholeSpin(meta.Min, meta.Max)) }
 }
 
 func presetToggle(k *kit, s slot) control { return newToggle(k, s) }

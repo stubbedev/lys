@@ -79,7 +79,7 @@ var thresholdCards = cardSpec{
 // thresholdBound is the override switch and spin over an optional
 // bound (optional_number_f64_widget at whole numbers).
 func thresholdBound(k *kit, s slot) control {
-	return newOptionalNumber(k, s, 0, maxThreshold, 1, thresholdFallback, 0)
+	return newOptionalNumber(k, s, wholeSpin(0, maxThreshold), thresholdFallback)
 }
 
 // thresholdTitle is card_title: the range the entry covers, every

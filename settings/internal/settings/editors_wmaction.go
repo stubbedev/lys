@@ -308,13 +308,10 @@ func asText(v any) string { s, _ := v.(string); return strings.TrimSpace(s) }
 
 // holeBounds are the spin bounds of a numeric hole: lys-wm states none, so
 // they span what a bind sensibly sets.
-var holeBounds = map[holeKind]struct {
-	lo, hi, step float64
-	digits       int
-}{
-	holeWhole:    {0, 100_000, 1, 0},
-	holeSigned:   {-10_000, 10_000, 1, 0},
-	holeFraction: {0, 16, 0.1, 2},
+var holeBounds = map[holeKind]spinRange{
+	holeWhole:    wholeSpin(0, 100_000),
+	holeSigned:   wholeSpin(-10_000, 10_000),
+	holeFraction: {hi: 16, step: 0.1, digits: 2},
 }
 
 func (e *wmActionEditor) holeControl(i, j, h int, w argWord, hole argHole) control {
@@ -336,7 +333,7 @@ func (e *wmActionEditor) holeControl(i, j, h int, w argWord, hole argHole) contr
 			}
 			return f
 		})
-		return newNumber(e.k, s, b.lo, b.hi, b.step, b.digits)
+		return newNumber(e.k, s, b)
 	}
 	s := e.holeSlot(i, j, h, w, asText, func(text string) any { return text })
 	if hole == holeCommand {

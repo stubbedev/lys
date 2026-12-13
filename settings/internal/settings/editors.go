@@ -24,17 +24,17 @@ func autoEditor(k *kit, s slot, path string, meta config.FieldMeta) (control, er
 	case meta.Type == "Size":
 		return newSizeEditor(k, s, 1), nil
 	case meta.Type == "PixelLength" && meta.Optional:
-		return k.numberField(newOptionalNumber(k, pixelLength(s), 0, maxPixels, 1, pixelsFallback, 0), unitPixels), nil
+		return k.numberField(newOptionalNumber(k, pixelLength(s), wholeSpin(0, maxPixels), pixelsFallback), unitPixels), nil
 	case meta.Type == "PixelLength":
-		return k.numberField(newNumber(k, pixelLength(s), 0, maxPixels, 1, 0), unitPixels), nil
+		return k.numberField(newNumber(k, pixelLength(s), wholeSpin(0, maxPixels)), unitPixels), nil
 	case meta.Type == "HexColor":
 		return newHexColorEditor(k, s), nil
 	case meta.Type == "ColorValue":
 		return newColorValueEditor(k, s), nil
 	case meta.Optional && meta.Kind == config.FieldInt:
-		return newOptionalNumber(k, s, meta.Min, meta.Max, 1, 0, 0), nil
+		return newOptionalNumber(k, s, wholeSpin(meta.Min, meta.Max), 0), nil
 	case meta.Optional && meta.Kind == config.FieldFloat:
-		return newOptionalNumber(k, s, meta.Min, meta.Max, optionalFloatStep, min(max(0, meta.Min), meta.Max), 2), nil
+		return newOptionalNumber(k, s, spinRange{lo: meta.Min, hi: meta.Max, step: optionalFloatStep, digits: 2}, min(max(0, meta.Min), meta.Max)), nil
 	case meta.Type == "Percentage":
 		return numberEditor(k, s, meta, unitPercent), nil
 	}
@@ -81,7 +81,7 @@ func numberEditor(k *kit, s slot, meta config.FieldMeta, u unit) control {
 	if fitsSlider(meta) {
 		return newSlider(k, s, meta.Min, meta.Max, whole, u.format(digits))
 	}
-	return k.numberField(newNumber(k, s, meta.Min, meta.Max, step, digits), u)
+	return k.numberField(newNumber(k, s, spinRange{lo: meta.Min, hi: meta.Max, step: step, digits: digits}), u)
 }
 
 // measuredIn edits a number field in u.
@@ -143,8 +143,23 @@ type number struct {
 	whole bool
 }
 
-func newNumber(k *kit, s slot, lo, hi, step float64, digits int) *number {
-	c := &number{SpinButton: widget.NewSpinButton(k.face, k.textPx(), 0, lo, hi, step, digits), k: k, slot: s, whole: digits == 0}
+// spinRange is what a spin button spans: lo to hi, stepping by step and
+// showing digits decimals.
+type spinRange struct {
+	lo, hi, step float64
+	digits       int
+}
+
+// wholeSpin is the spinRange of whole numbers from lo to hi.
+func wholeSpin(lo, hi float64) spinRange { return spinRange{lo: lo, hi: hi, step: 1} }
+
+// spinButton is a spin button over r.
+func (k *kit) spinButton(r spinRange) *widget.SpinButton {
+	return widget.NewSpinButton(k.face, k.textPx(), 0, r.lo, r.hi, r.step, r.digits)
+}
+
+func newNumber(k *kit, s slot, r spinRange) *number {
+	c := &number{SpinButton: k.spinButton(r), k: k, slot: s, whole: r.digits == 0}
 	c.OnValueChanged = func(v float64) {
 		if c.whole {
 			_ = c.slot.set(int64(math.Round(v)))
@@ -344,7 +359,7 @@ var fraction = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
 // wholePixels is a pixel length lys-wm stores as a number with a
 // fraction, typed and shown in whole pixels with the unit as its addon.
 var wholePixels = withEditor(func(k *kit, s slot, meta config.FieldMeta) control {
-	return k.numberField(newNumber(k, s, meta.Min, meta.Max, 1, 0), unitPixels)
+	return k.numberField(newNumber(k, s, wholeSpin(meta.Min, meta.Max)), unitPixels)
 })
 
 // softPixels is a slider over the pixel range nearly every setup sits
@@ -365,8 +380,15 @@ func softMilliseconds(lo, hi float64) rowOpt {
 // softIn is a softRange over [lo, hi] in u, its field stepping by step.
 func softIn(lo, hi, step float64, u unit) rowOpt {
 	return withEditor(func(k *kit, s slot, meta config.FieldMeta) control {
-		return newSoftRange(k, s, meta, lo, hi, step, u)
+		return newSoftRange(k, s, meta, softSpan{lo: lo, hi: hi, step: step, unit: u})
 	})
+}
+
+// softSpan is a softRange's slider span, lo to hi, the step its field
+// types in and the unit of both.
+type softSpan struct {
+	lo, hi, step float64
+	unit         unit
 }
 
 // softRange is a whole number on a slider over [lo, hi], read by a
@@ -379,10 +401,10 @@ type softRange struct {
 	number *number
 }
 
-func newSoftRange(k *kit, s slot, meta config.FieldMeta, lo, hi, step float64, u unit) *softRange {
-	n := newNumber(k, s, meta.Min, meta.Max, step, 0)
-	n.SetFitRange(lo, hi)
-	c := &softRange{slider: bindSlider(k.fieldSlider(lo, hi, k.numberField(n, u)), s, true), number: n}
+func newSoftRange(k *kit, s slot, meta config.FieldMeta, span softSpan) *softRange {
+	n := newNumber(k, s, spinRange{lo: meta.Min, hi: meta.Max, step: span.step})
+	n.SetFitRange(span.lo, span.hi)
+	c := &softRange{slider: bindSlider(k.fieldSlider(span.lo, span.hi, k.numberField(n, span.unit)), s, true), number: n}
 	c.OnValue = n.SetValue
 	n.refresh()
 	return c

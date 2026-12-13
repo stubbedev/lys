@@ -146,7 +146,7 @@ func newAccelCurveEditor(k *kit, sc wmScope, s slot, class string) *accelCurveEd
 	c.canvas.SetAccessibleName(t.Get("wm-accel-curve-canvas"))
 	controls := gapBox(widget.Row)
 	stepName := t.Get("wm-accel-curve-step")
-	c.step = curveSpin(k, stepName, c.bounds.stepLo, c.bounds.stepHi, accelSpinStep, 2, c.restep)
+	c.step = curveSpin(k, stepName, spinRange{lo: c.bounds.stepLo, hi: c.bounds.stepHi, step: accelSpinStep, digits: 2}, c.restep)
 	controls.AppendAligned(k.label(stepName, css.Caption, css.DimLabel), false, widget.AlignCenter)
 	controls.AppendAligned(c.step, false, widget.AlignCenter)
 	c.remove = k.removeButton("wm-accel-curve-remove", c.dropPoint)

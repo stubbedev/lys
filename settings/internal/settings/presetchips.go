@@ -260,7 +260,7 @@ func customNumber[T presetValue](k *kit, s slot, meta config.FieldMeta, unit cus
 	if !slices.ContainsFunc(presets, func(pr preset[T]) bool { return pr.value == 0 }) {
 		lo = max(lo, unit.least)
 	}
-	n := newNumber(k, scaledSlot[T](unit, s), lo, meta.Max/unit.per, 1, unit.digits)
+	n := newNumber(k, scaledSlot[T](unit, s), spinRange{lo: lo, hi: meta.Max / unit.per, step: 1, digits: unit.digits})
 	n.SetAccessibleName(locale.T().Get("settings-duration-custom"))
 	k.followSpin(n.SpinButton)
 	return n, k.inUnit(n, unit.unit)

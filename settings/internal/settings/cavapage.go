@@ -22,7 +22,7 @@ func cavaPage(*config.Config) pageSpec {
 		{title: "settings-section-cava-look", rows: []rowSpec{
 			field(m+".style", pictureChoice(cavaStylePictures)),
 			field(m+".direction", pictureChoice(cavaDirectionPictures)),
-			field(m+".bars", spin(1.0, 256.0, 1.0, 0)),
+			field(m+".bars", spin(wholeSpin(1, 256))),
 			field(m+".bar-width", measuredIn(unitPixels)),
 			field(m+".bar-gap", measuredIn(unitPixels)),
 			field(m + ".internal-padding"),
@@ -35,7 +35,7 @@ func cavaPage(*config.Config) pageSpec {
 		}},
 		{title: "settings-section-cava-smoothing", advanced: true, rows: []rowSpec{
 			field(m+".noise-reduction", normalized),
-			field(m+".monstercat", spin(0.0, 10.0, 0.1, 1)),
+			field(m+".monstercat", spin(spinRange{hi: 10, step: 0.1, digits: 1})),
 			field(m + ".waves"),
 			field(m+".framerate", countChips(inFrames, 30, 60, 120, 144)),
 		}},

@@ -209,8 +209,8 @@ func withEditor(e editorFunc) rowOpt { return func(r *rowSpec) { r.editor = e } 
 
 // spin is a number row with explicit bounds (number_f64,
 // number_u32_range, number_newtype).
-func spin(lo, hi, step float64, digits int) rowOpt {
+func spin(r spinRange) rowOpt {
 	return withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-		return k.numberField(newNumber(k, s, lo, hi, step, digits), bareCount)
+		return k.numberField(newNumber(k, s, r), bareCount)
 	})
 }

@@ -134,7 +134,7 @@ func newCurveEditor(k *kit, bezier, spring slot, builtIns []wmconfig.Curve) *cur
 		if i%2 == 0 {
 			lo, hi = 0, 1
 		}
-		c.points[i] = curveSpin(k, t.Get(bezierPartKeys[i]), lo, hi, 0.01, 2, func(float64) { c.writeBezier(c.spunPoints()) })
+		c.points[i] = curveSpin(k, t.Get(bezierPartKeys[i]), spinRange{lo: lo, hi: hi, step: 0.01, digits: 2}, func(float64) { c.writeBezier(c.spunPoints()) })
 		numbers.AppendAligned(c.points[i], false, widget.AlignCenter)
 	}
 	presets := gapBox(widget.Row)
@@ -155,8 +155,7 @@ func newCurveEditor(k *kit, bezier, spring slot, builtIns []wmconfig.Curve) *cur
 
 	c.springPart = gapBox(widget.Row)
 	for i := range c.springs {
-		lo, step, digits := springBounds(i)
-		c.springs[i] = curveSpin(k, t.Get(springPartKeys[i]), lo, springReach, step, digits, func(float64) { c.writeSpring() })
+		c.springs[i] = curveSpin(k, t.Get(springPartKeys[i]), springBounds(i), func(float64) { c.writeSpring() })
 		c.springPart.AppendAligned(k.label(t.Get(springPartKeys[i]), css.Caption, css.DimLabel), false, widget.AlignCenter)
 		c.springPart.AppendAligned(c.springs[i], false, widget.AlignCenter)
 	}
@@ -170,15 +169,15 @@ const (
 	springReach  = 10000.0
 )
 
-func springBounds(i int) (lo, step float64, digits int) {
+func springBounds(i int) spinRange {
 	if springParts[i] == "mass" {
-		return 0.1, 0.1, 1
+		return spinRange{lo: 0.1, hi: springReach, step: 0.1, digits: 1}
 	}
-	return 1, 1, 0
+	return wholeSpin(1, springReach)
 }
 
-func curveSpin(k *kit, name string, lo, hi, step float64, digits int, changed func(float64)) *widget.SpinButton {
-	sb := widget.NewSpinButton(k.face, k.textPx(), 0, lo, hi, step, digits)
+func curveSpin(k *kit, name string, r spinRange, changed func(float64)) *widget.SpinButton {
+	sb := k.spinButton(r)
 	sb.SetTooltip(name)
 	sb.SetAccessibleName(name)
 	sb.OnValueChanged = changed
