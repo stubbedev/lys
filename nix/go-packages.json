@@ -9840,6 +9840,7 @@
       "lib/intconv",
       "lib/systemd1",
       "lib/third_party/godbus",
+      "power/internal/supply",
       "power/internal/sysfs"
     ],
     "external": [
@@ -9882,7 +9883,8 @@
     "imports": [
       "lib/third_party/godbus",
       "power/energy",
-      "power/internal/meter"
+      "power/internal/meter",
+      "power/internal/supply"
     ],
     "external": [
       "context",
@@ -10028,6 +10030,7 @@
       "lib/systemd1",
       "lib/third_party/godbus",
       "power/internal/statefile",
+      "power/internal/supply",
       "power/pause"
     ],
     "external": [
@@ -10246,6 +10249,7 @@
   "power/internal/wakesource": {
     "imports": [
       "lib/intconv",
+      "power/internal/supply",
       "power/internal/sysfs"
     ],
     "external": [
@@ -10530,7 +10534,6 @@
       "hash",
       "io",
       "io/fs",
-      "log",
       "math",
       "net/http",
       "net/url",
@@ -10616,12 +10619,12 @@
       "errors",
       "fmt",
       "io",
-      "os",
       "strconv",
       "strings",
       "time"
     ],
     "testExternal": [
+      "os",
       "path/filepath",
       "slices",
       "sync",
@@ -10805,7 +10808,8 @@
     "external": [
       "context",
       "sync",
-      "testing"
+      "testing",
+      "time"
     ],
     "testImports": [
       "lib/dbustest",
@@ -10856,7 +10860,6 @@
       "log",
       "math",
       "net/http",
-      "os",
       "strings",
       "time",
       "unicode/utf8"
@@ -10867,6 +10870,7 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "os",
       "runtime",
       "slices",
       "sync",
