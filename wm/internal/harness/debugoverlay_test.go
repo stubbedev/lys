@@ -75,19 +75,17 @@ func TestThePlanesOverlayLeavesAScannedOutWindowScannedOut(t *testing.T) {
 	})
 }
 
-func TestADebugTraceRecordsARunningSession(t *testing.T) {
-	h := StartWith(t, func(cfg *compositor.Config) {
-		cfg.Hooks.OpenFrameTrace = func(path string, now func() time.Duration) (*frametrace.Recorder, error) {
-			return frametrace.Create(path, frametrace.Header{Backend: "headless", Renderer: "soft"}, nil, frametrace.Clock{Now: now}, cfg.Report)
-		}
-	}, small)
-	c := testclient.Connect(t, h.Socket())
-	w := c.Window("busy", quadrants)
-	w.AwaitMapped("the window to map")
+func tracing(cfg *compositor.Config) {
+	cfg.Hooks.OpenFrameTrace = func(path string, now func() time.Duration) (*frametrace.Recorder, error) {
+		return frametrace.Create(path, frametrace.Header{Backend: "headless", Renderer: "soft"}, nil, frametrace.Clock{Now: now}, cfg.Report)
+	}
+}
+
+func traceFrames(t *testing.T, h *Harness, act func()) (frametrace.Header, []frametrace.Frame) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "frames.jsonl")
 	h.dispatch("debug trace start " + path)
-	from := w.Frames
-	c.DispatchUntil("ten frames", func() bool { return w.Frames >= from+10 })
+	act()
 	h.dispatch("debug trace stop")
 	f, err := os.Open(path)
 	if err != nil {
@@ -98,6 +96,18 @@ func TestADebugTraceRecordsARunningSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return header, frames
+}
+
+func TestADebugTraceRecordsARunningSession(t *testing.T) {
+	h := StartWith(t, tracing, small)
+	c := testclient.Connect(t, h.Socket())
+	w := c.Window("busy", quadrants)
+	w.AwaitMapped("the window to map")
+	header, frames := traceFrames(t, h, func() {
+		from := w.Frames
+		c.DispatchUntil("ten frames", func() bool { return w.Frames >= from+10 })
+	})
 	if header.Backend != "headless" || len(frames) < 10 {
 		t.Fatalf("the trace has header %+v and %d frames", header, len(frames))
 	}
@@ -111,6 +121,32 @@ func TestADebugTraceRecordsARunningSession(t *testing.T) {
 	}
 	if err := dispatchErr(h, "debug trace stop"); err == nil {
 		t.Fatal("stopping a trace that is not running did not fail")
+	}
+}
+
+func TestADebugTraceCountsZoomedFramesAsComposited(t *testing.T) {
+	for _, zoom := range []string{"zoom reset", "zoom set 2"} {
+		t.Run(zoom, func(t *testing.T) {
+			h := StartWith(t, func(cfg *compositor.Config) {
+				tracing(cfg)
+				zoomConfig(cfg)
+			}, small)
+			c := testclient.Connect(t, h.Socket())
+			w := c.Window("busy", quadrants)
+			w.AwaitMapped("the window to map")
+			h.dispatch(zoom)
+			_, frames := traceFrames(t, h, func() {
+				from := w.Frames
+				c.DispatchUntil("ten frames", func() bool { return w.Frames >= from+10 })
+			})
+			kinds := make(map[frametrace.Kind]int)
+			for _, fr := range frames {
+				kinds[fr.Kind]++
+			}
+			if kinds[frametrace.Composited] == 0 {
+				t.Fatalf("after %q, the trace of %d frames holds no composited frame: %v", zoom, len(frames), kinds)
+			}
+		})
 	}
 }
 

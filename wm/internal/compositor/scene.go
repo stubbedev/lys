@@ -320,7 +320,6 @@ func (c *Compositor) render(o *output.Output) error {
 		o.Backend().AbortFrame()
 		return err
 	}
-	c.frames.Submit(o.Backend().Name())
 	if shown, err := c.presentFrame(o, sc, repaint); !shown {
 		return err
 	}
@@ -329,6 +328,7 @@ func (c *Compositor) render(o *output.Output) error {
 }
 
 func (c *Compositor) presentFrame(o *output.Output, sc *scene, region render.Region) (bool, error) {
+	c.frames.Submit(o.Backend().Name())
 	if shown, err := c.present(o, sc, region); err != nil || !shown {
 		return false, err
 	}
