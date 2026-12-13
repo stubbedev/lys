@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/settingspage"
@@ -38,10 +39,14 @@ func (s navSection) tileIcon() string {
 // layout is the sidebar's sections in order,
 // each page built from the config (a page may list what the config
 // holds).
-type parts struct{ shell, wm, treeman bool }
+type parts struct {
+	shell, wm, treeman bool
+	// session is the compositor the session runs under.
+	session compositor.Kind
+}
 
 func (h host) installedParts() parts {
-	return parts{shell: h.onPath(identity.Name), wm: h.onPath(wmconfig.Program), treeman: h.onPath(treemanBinary)}
+	return parts{shell: h.onPath(identity.Name), wm: h.onPath(wmconfig.Program), treeman: h.onPath(treemanBinary), session: compositor.Detect(h.env)}
 }
 
 func (h host) onPath(program string) bool {

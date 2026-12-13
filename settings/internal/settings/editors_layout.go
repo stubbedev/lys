@@ -676,7 +676,7 @@ func (c *layoutEditor) pickModule(anchor widget.Widget, pick func(config.BarModu
 
 const customModulesID = "custom"
 
-var barItemPages = sync.OnceValue(func() []pageSpec { return modulePages(nil) })
+var barItemPages = sync.OnceValue(func() []pageSpec { return modulePages(nil, parts{}) })
 
 // moduleIcon is the icon of the bar item page setting m.
 func moduleIcon(m config.BarModule) (string, bool) {

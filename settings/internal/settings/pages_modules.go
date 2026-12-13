@@ -13,7 +13,7 @@ import (
 
 // The module pages, in the order the sidebar lists them.
 
-func modulePages(cfg *config.Config) []pageSpec {
+func modulePages(cfg *config.Config, installed parts) []pageSpec {
 	pages := []pageSpec{
 		audioPage(cfg),
 		backgroundAppsPage(cfg),
@@ -49,7 +49,7 @@ func modulePages(cfg *config.Config) []pageSpec {
 		treemanPage(cfg),
 		weatherPage(cfg),
 		windowTitlePage(cfg),
-		workspacesPage(cfg),
+		workspacesPage(installed.session),
 		worldClockPage(cfg),
 	}
 	return pages
@@ -147,7 +147,7 @@ var barItemGroups = []struct {
 
 func barItemSections(cfg *config.Config, installed parts) []navSection {
 	byID := map[string]pageSpec{}
-	for _, p := range modulePages(cfg) {
+	for _, p := range modulePages(cfg, installed) {
 		byID[p.id] = p
 	}
 	out := make([]navSection, 0, len(barItemGroups))

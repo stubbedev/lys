@@ -103,7 +103,7 @@ func TestSearchAndSettingLinksFollowTheInstalledParts(t *testing.T) {
 
 func TestTheInstalledPartsAreWhatThePathHolds(t *testing.T) {
 	on := map[string]bool{}
-	h := host{lookPath: func(program string) (string, error) {
+	h := host{env: func(string) string { return "" }, lookPath: func(program string) (string, error) {
 		if on[program] {
 			return "/bin/" + program, nil
 		}

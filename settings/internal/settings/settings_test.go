@@ -1648,7 +1648,7 @@ func TestActionCustomEntryCollapsesWhileHidden(t *testing.T) {
 
 func TestModulePagesFollowTheModuleOrder(t *testing.T) {
 	var ids []string
-	for _, p := range modulePages(&config.Config{}) {
+	for _, p := range modulePages(&config.Config{}, bothParts) {
 		ids = append(ids, p.id)
 	}
 	want := []string{

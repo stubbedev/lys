@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -140,7 +141,7 @@ func TestAPreviewWhoseFontDoesNotLoadSaysWhy(t *testing.T) {
 
 func TestAPreviewWritesNoConfig(t *testing.T) {
 	k := testKit(t, "")
-	for _, spec := range []pageSpec{barPage(nil), batteryPage(nil), workspacesPage(nil), osdPage(nil), notificationsPage(nil), lockPage(nil), launcherPage(nil), themePage(nil), cavaPage(nil)} {
+	for _, spec := range []pageSpec{barPage(nil), batteryPage(nil), workspacesPage(compositor.Unknown), osdPage(nil), notificationsPage(nil), lockPage(nil), launcherPage(nil), themePage(nil), cavaPage(nil)} {
 		p := buildPage(k, spec)
 		p.refresh()
 		p.close()
@@ -165,7 +166,7 @@ func previewedWorkspaceLabels(t *testing.T, p *settingsPage) []string {
 
 func TestTheWorkspacesPagePreviewsTheStripItsDraftDraws(t *testing.T) {
 	k := testKit(t, "")
-	p := buildPage(k, workspacesPage(nil))
+	p := buildPage(k, workspacesPage(compositor.Unknown))
 	before := previewedWorkspaceLabels(t, p)
 	if len(before) == 0 {
 		t.Fatal("the default strip previews no labels")
@@ -182,7 +183,7 @@ func TestTheWorkspacesPagePreviewsTheStripItsDraftDraws(t *testing.T) {
 
 func TestARefusedWorkspacesValueLeavesThePreviewAsItWas(t *testing.T) {
 	k := testKit(t, "")
-	p := buildPage(k, workspacesPage(nil))
+	p := buildPage(k, workspacesPage(compositor.Unknown))
 	before := previewedWorkspaceLabels(t, p)
 	if err := k.store.set("modules.workspaces.display-mode", "sideways"); err == nil {
 		t.Fatal("display-mode sideways was accepted")

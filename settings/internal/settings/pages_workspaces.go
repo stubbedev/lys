@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"os"
 	"slices"
 	"strconv"
 
@@ -26,10 +25,7 @@ var workspaceDividerRow = namedChoiceRow(
 	namedValue{"", "settings-divider-none"},
 )
 
-func sessionCompositor() compositor.Kind { return compositor.Detect(os.Getenv) }
-
-func workspacesPage(*config.Config) pageSpec {
-	on := sessionCompositor()
+func workspacesPage(on compositor.Kind) pageSpec {
 	key := func(k string) rowSpec { return field(workspacesModule + "." + k) }
 	keyWith := func(k string, opt rowOpt) rowSpec { return field(workspacesModule+"."+k, opt) }
 	sections := []sectionSpec{

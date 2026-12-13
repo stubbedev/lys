@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/render"
@@ -66,7 +67,7 @@ func drawBarOnScreen(k *kit, cfg *config.Config, font render.Font, monitor strin
 		screenH = barPreviewVerticalScreenH
 	}
 	shown := wallpaperScreen(k, screenH)
-	bar, ok := barview.Preview(cfg, font, monitor, sessionCompositor())
+	bar, ok := barview.Preview(cfg, font, monitor, k.parts.session)
 	if !ok {
 		none := previewState(k)
 		none.Empty("", locale.T().Get("settings-bar-preview-none"))
@@ -178,10 +179,10 @@ func overflowing(w widget.Widget) *widget.Scroll {
 // cfg, in the first of states it is for. The strip stands on no screen,
 // so the bar's insets from a screen's edges leave it spanning the
 // column it sits in.
-func moduleSample(cfg *config.Config, font render.Font, module config.BarModule, states ...barview.State) widget.Widget {
+func moduleSample(on compositor.Kind, cfg *config.Config, font render.Font, module config.BarModule, states ...barview.State) widget.Widget {
 	strip := *cfg
 	strip.Bar.InsetEdge, strip.Bar.InsetEnds = config.Scale(0), config.Scale(0)
-	return barview.SampleBar(&strip, font, config.BarLayout{Monitor: barview.AllMonitors, Show: true, Center: []config.BarItem{{Module: module}}}, sessionCompositor(), states...)
+	return barview.SampleBar(&strip, font, config.BarLayout{Monitor: barview.AllMonitors, Show: true, Center: []config.BarItem{{Module: module}}}, on, states...)
 }
 
 // barItemPreview is the button of the module that module names, on a
@@ -192,7 +193,7 @@ func barItemPreview(k *kit, module barModuleOf) *livePreview {
 		if !ok {
 			return widget.NewBox(widget.Column, 0, 0)
 		}
-		return moduleSample(cfg, font, m)
+		return moduleSample(k.parts.session, cfg, font, m)
 	})
 }
 

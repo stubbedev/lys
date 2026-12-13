@@ -60,12 +60,12 @@ func newSteppedPreview(k *kit, module config.BarModule, read barStates, captionK
 	return p
 }
 
-func (p *steppedPreview) draw(_ *kit, cfg *config.Config, font render.Font) widget.Widget {
+func (p *steppedPreview) draw(k *kit, cfg *config.Config, font render.Font) widget.Widget {
 	var states []barview.State
 	if p.at < len(p.states) {
 		states = append(states, p.states[p.at].state.OnPress(p.next))
 	}
-	return moduleSample(cfg, font, p.module, states...)
+	return moduleSample(k.parts.session, cfg, font, p.module, states...)
 }
 
 func (p *steppedPreview) readStates() {

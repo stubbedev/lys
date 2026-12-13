@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -8,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/compositor"
-	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/workspaces/workspacestest"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -16,20 +16,10 @@ import (
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
 
-func runCompositor(t *testing.T, env string) {
-	t.Helper()
-	for _, k := range []string{compositor.LysWMSocketEnv, compositor.HyprlandSocketEnv, compositor.NiriSocketEnv, compositor.MangoSocketEnv, compositor.SwaySocketEnv} {
-		t.Setenv(k, "")
-	}
-	if env != "" {
-		t.Setenv(env, "/run/test-socket")
-	}
-}
-
-func workspaceKeysShown(t *testing.T) []string {
+func workspaceKeysShown(t *testing.T, on compositor.Kind) []string {
 	t.Helper()
 	var keys []string
-	for _, s := range workspacesPage(config.Defaults()).sections {
+	for _, s := range workspacesPage(on).sections {
 		for _, r := range s.rows {
 			keys = append(keys, strings.TrimPrefix(r.path, workspacesModule+"."))
 		}
@@ -39,32 +29,30 @@ func workspaceKeysShown(t *testing.T) []string {
 
 func TestTheWorkspacesPageShowsOnlyWhatTheRunningCompositorReads(t *testing.T) {
 	for _, tc := range []struct {
-		env        string
+		on         compositor.Kind
 		shown, not []string
 	}{
-		{compositor.NiriSocketEnv, []string{"label-strategy", "hide-trailing-empty", "monitor-specific", "display-mode"}, []string{"show-special", "min-tag-count", "numbering"}},
-		{compositor.HyprlandSocketEnv, []string{"show-special", "numbering", "active-on-other-monitor-color", "monitor-specific"}, []string{"label-strategy", "hide-empty"}},
-		{compositor.MangoSocketEnv, []string{"hide-empty", "min-tag-count", "display-mode"}, []string{"monitor-specific", "workspace-ignore", "show-special"}},
-		{compositor.LysWMSocketEnv, []string{"monitor-specific", "workspace-ignore"}, []string{"label-strategy", "hide-trailing-empty", "min-tag-count"}},
+		{compositor.Niri, []string{"label-strategy", "hide-trailing-empty", "monitor-specific", "display-mode"}, []string{"show-special", "min-tag-count", "numbering"}},
+		{compositor.Hyprland, []string{"show-special", "numbering", "active-on-other-monitor-color", "monitor-specific"}, []string{"label-strategy", "hide-empty"}},
+		{compositor.Mango, []string{"hide-empty", "min-tag-count", "display-mode"}, []string{"monitor-specific", "workspace-ignore", "show-special"}},
+		{compositor.LysWM, []string{"monitor-specific", "workspace-ignore"}, []string{"label-strategy", "hide-trailing-empty", "min-tag-count"}},
 	} {
-		runCompositor(t, tc.env)
-		keys := workspaceKeysShown(t)
+		keys := workspaceKeysShown(t, tc.on)
 		for _, k := range tc.shown {
 			if !slices.Contains(keys, k) {
-				t.Errorf("%s: %s is not shown", tc.env, k)
+				t.Errorf("%s: %s is not shown", tc.on, k)
 			}
 		}
 		for _, k := range tc.not {
 			if slices.Contains(keys, k) {
-				t.Errorf("%s: %s is shown though the compositor does not read it", tc.env, k)
+				t.Errorf("%s: %s is shown though the compositor does not read it", tc.on, k)
 			}
 		}
 	}
 }
 
 func TestWithoutACompositorTheWorkspacesPageShowsEveryKey(t *testing.T) {
-	runCompositor(t, "")
-	keys := workspaceKeysShown(t)
+	keys := workspaceKeysShown(t, compositor.Unknown)
 	for _, k := range []string{"label-strategy", "show-special", "min-tag-count", "hide-empty", "monitor-specific"} {
 		if !slices.Contains(keys, k) {
 			t.Errorf("%s is not shown without a compositor", k)
@@ -72,14 +60,22 @@ func TestWithoutACompositorTheWorkspacesPageShowsEveryKey(t *testing.T) {
 	}
 }
 
+// sessionOn is the compositor the host whose environment sets only the
+// variable env (none for "") finds the session under.
+func sessionOn(env string) compositor.Kind {
+	h := host{
+		env:      func(name string) string { return map[string]string{env: "/run/test-socket"}[name] },
+		lookPath: func(string) (string, error) { return "", exec.ErrNotFound },
+	}
+	return h.installedParts().session
+}
+
 func TestTheWorkspacesPageNamesTheCompositorItFollows(t *testing.T) {
 	k := testKit(t, "")
-	runCompositor(t, compositor.SwaySocketEnv)
-	if got := strings.Join(treetest.Labels(workspacesCompositorNote(k, sessionCompositor())), " "); !strings.Contains(got, "sway") {
+	if got := strings.Join(treetest.Labels(workspacesCompositorNote(k, sessionOn(compositor.SwaySocketEnv))), " "); !strings.Contains(got, "sway") {
 		t.Errorf("under sway the note reads %q", got)
 	}
-	runCompositor(t, "")
-	if got := strings.Join(treetest.Labels(workspacesCompositorNote(k, sessionCompositor())), " "); strings.Contains(got, "sway") || got == "" {
+	if got := strings.Join(treetest.Labels(workspacesCompositorNote(k, sessionOn(""))), " "); strings.Contains(got, "sway") || got == "" {
 		t.Errorf("without a compositor the note reads %q", got)
 	}
 }
@@ -231,10 +227,9 @@ func TestATypedWorkspacePatternIsHiddenOnce(t *testing.T) {
 const windowPreviewsPath = workspacesModule + ".window-previews"
 
 func TestEveryCompositorShowsTheWorkspaceWindowPreviewsRow(t *testing.T) {
-	for _, env := range []string{compositor.LysWMSocketEnv, compositor.HyprlandSocketEnv, compositor.NiriSocketEnv, compositor.MangoSocketEnv, compositor.SwaySocketEnv, ""} {
-		runCompositor(t, env)
-		if !slices.Contains(workspaceKeysShown(t), "window-previews") {
-			t.Errorf("%q: window-previews is not shown", env)
+	for _, on := range []compositor.Kind{compositor.LysWM, compositor.Hyprland, compositor.Niri, compositor.Mango, compositor.Sway, compositor.Unknown} {
+		if !slices.Contains(workspaceKeysShown(t, on), "window-previews") {
+			t.Errorf("%s: window-previews is not shown", on)
 		}
 	}
 }
@@ -293,7 +288,6 @@ func TestAWorkspaceMapEntrySpacesItsFieldsEvenly(t *testing.T) {
 // The compositor note stands above In your bar as a section stands
 // below the one before it, not at the gap within a head.
 func TestTheCompositorNoteIsSetApartFromInYourBar(t *testing.T) {
-	runCompositor(t, "")
 	win := laidOutPage(t, "", "workspaces", 1000)
 	head := treetest.All[*barItemHead](win.page)
 	if len(head) != 1 {
