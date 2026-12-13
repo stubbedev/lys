@@ -118,3 +118,55 @@ func TestASheetsFormControlsDrawInTheirState(t *testing.T) {
 	}
 	golden.Check(t, "testdata", "xlsx-controls", pageImage(t, d, 0), golden.Tolerance{})
 }
+
+// fontLabelWorkbook is a sheet whose legacy drawing alone holds a
+// button labelled in two lines of runs in their fonts.
+func fontLabelWorkbook(t *testing.T) []byte {
+	t.Helper()
+	vml := `<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shape id="_x0000_s1025"><v:textbox>` +
+		`<div style="text-align:center"><font face="Courier New" size="240" color="#ff0000"><b>Go</b> <i>now</i></font></div>` +
+		`<div><font face="Tahoma" size="160" color="auto">or</font> later</div></v:textbox>` +
+		`<x:ClientData ObjectType="Button"><x:Anchor>1, 0, 1, 0, 4, 0, 3, 0</x:Anchor></x:ClientData></v:shape></xml>`
+	files := map[string]string{
+		"xl/drawings/vmlDrawing1.vml":         vml,
+		"xl/worksheets/_rels/sheet1.xml.rels": `<Relationships ` + relsNS + `><Relationship Id="rIdV" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/></Relationships>`,
+	}
+	return workbookWith(t, files, "", [2]string{"Form", rowsOfValues([]float64{1}) + `<legacyDrawing r:id="rIdV"/>`})
+}
+
+// A control's label keeps the fonts its legacy drawing gives its runs:
+// their faces, sizes (in twentieths of a point) and colours, bold and
+// italic, auto for the control's own colour, the space between runs
+// and its lines joined; a run with no font draws in the control's.
+func TestAControlsLabelKeepsItsFonts(t *testing.T) {
+	d, err := Load(fontLabelWorkbook(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := d.Read("sheet1.xhtml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(b)
+	if !strings.Contains(page, `alt="Go now or later"`) {
+		t.Fatalf("the button is not labelled with its text: %s", page)
+	}
+	i := strings.Index(page, `src="control`) + len(`src="`)
+	pic, err := d.Read(page[i : i+strings.IndexByte(page[i:], '"')])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`<tspan font-family="Courier New" font-size="16" fill="#ff0000" font-weight="bold">Go</tspan>`,
+		`<tspan font-family="Courier New" font-size="16" fill="#ff0000" font-style="italic">now</tspan>`,
+		`<tspan font-family="Tahoma" font-size="10.67">or</tspan>`,
+		`<tspan> later</tspan>`,
+	} {
+		if !strings.Contains(string(pic), want) {
+			t.Errorf("the button draws %s, want %s in it", pic, want)
+		}
+	}
+	if strings.Contains(string(pic), `fill="auto"`) {
+		t.Errorf("an automatic colour is written as a colour: %s", pic)
+	}
+}

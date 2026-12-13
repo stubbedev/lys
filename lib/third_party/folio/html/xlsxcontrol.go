@@ -17,14 +17,15 @@ const (
 
 // xlsxControl is a form control on a sheet: its kind (an objectType:
 // CheckBox, Radio, Button, Drop, List, Label, GBox, Spin, Scroll,
-// EditBox), its label, whether it is checked (or, at "Mixed", neither),
+// EditBox), its label's runs, whether it is checked (or, at "Mixed", neither),
 // the items a list or drop-down offers and the one selected (from one,
 // 0 for none), and where it lies.
 type xlsxControl struct {
-	kind, label, checked string
-	items                []string
-	selected             int
-	box                  xlsxBox
+	kind, checked string
+	label         controlLabel
+	items         []string
+	selected      int
+	box           xlsxBox
 }
 
 // vmlKinds are the form controls' kinds by the ObjectType their legacy
@@ -61,8 +62,8 @@ func (c *xlsx) sheetControls(part string, root *xnode, vals map[[2]int]xlsxValue
 		listed[id] = true
 		k := xlsxControl{kind: props.at("objectType"), checked: props.at("checked"), box: g.cellBox(anchor.child("from"), anchor.child("to"))}
 		k.label = vmlLabel(shapes[id])
-		if k.label == "" {
-			k.label = ctl.at("name")
+		if k.label.text() == "" {
+			k.label = controlLabel{{text: ctl.at("name")}}
 		}
 		k.items = c.controlItems(props.at("fmlaRange"), vals)
 		k.selected, _ = strconv.Atoi(props.at("sel"))
@@ -98,7 +99,11 @@ func (c *xlsx) sheetControls(part string, root *xnode, vals map[[2]int]xlsxValue
 // shapeId); none for a sheet with no legacy drawing.
 func (c *xlsx) vmlShapes(part string, root *xnode) map[string]*xnode {
 	out := map[string]*xnode{}
-	vml, err := c.o.part(c.o.target(part, root.child("legacyDrawing").rel("id")))
+	b, err := c.o.read(c.o.target(part, root.child("legacyDrawing").rel("id")))
+	if err != nil {
+		return out
+	}
+	vml, err := parseMixed(b)
 	if err != nil {
 		return out
 	}
@@ -127,25 +132,134 @@ func shapeOrder(shapes map[string]*xnode) []string {
 	return slices.SortedFunc(maps.Keys(shapes), func(a, b string) int { return cmp.Or(cmp.Compare(num(a), num(b)), strings.Compare(a, b)) })
 }
 
-// vmlLabel is the text of a VML shape's text box, its lines joined.
-func vmlLabel(s *xnode) string {
+// controlLabel is a control's label: its runs, in order.
+type controlLabel []labelRun
+
+// labelRun is a run of a control's label: its text and its font's face,
+// size in points and colour, "" and 0 for the control's own, and
+// whether it is bold, italic, underlined and struck through.
+type labelRun struct {
+	text, face, color               string
+	size                            float64
+	bold, italic, underline, strike bool
+}
+
+// text is the label's text.
+func (l controlLabel) text() string {
+	var b strings.Builder
+	for _, r := range l {
+		b.WriteString(r.text)
+	}
+	return b.String()
+}
+
+// tspans are the label's runs as SVG text spans, each in its font.
+func (l controlLabel) tspans() string {
+	var b strings.Builder
+	for _, r := range l {
+		b.WriteString("<tspan")
+		if r.face != "" {
+			b.WriteString(` font-family="` + esc(r.face) + `"`)
+		}
+		if r.size > 0 {
+			b.WriteString(` font-size="` + f2(r.size*4/3) + `"`)
+		}
+		if r.color != "" {
+			b.WriteString(` fill="` + esc(r.color) + `"`)
+		}
+		if r.bold {
+			b.WriteString(` font-weight="bold"`)
+		}
+		if r.italic {
+			b.WriteString(` font-style="italic"`)
+		}
+		var deco []string
+		if r.underline {
+			deco = append(deco, "underline")
+		}
+		if r.strike {
+			deco = append(deco, "line-through")
+		}
+		if len(deco) > 0 {
+			b.WriteString(` text-decoration="` + strings.Join(deco, " ") + `"`)
+		}
+		b.WriteString(">" + esc(r.text) + "</tspan>")
+	}
+	return b.String()
+}
+
+// vmlLabel is the label a VML shape's text box gives, parsed with its
+// character data in order: its runs in the fonts its font elements
+// (face, size in twentieths of a point, colour, auto for the control's
+// own) and its b, i, u, s and strike elements set, its lines joined
+// and its white space collapsed.
+func vmlLabel(s *xnode) controlLabel {
 	box := s.child("textbox")
 	if box == nil {
-		return ""
+		return nil
 	}
-	var b strings.Builder
-	var walk func(n *xnode, depth int)
-	walk = func(n *xnode, depth int) {
+	var out controlLabel
+	space := true
+	var walk func(n *xnode, run labelRun, depth int)
+	walk = func(n *xnode, run labelRun, depth int) {
 		if depth > ooxmlMaxDepth {
 			return
 		}
-		b.WriteString(n.text + " ")
+		switch n.name {
+		case "":
+			var b strings.Builder
+			for _, c := range n.text {
+				if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
+					if !space {
+						b.WriteByte(' ')
+					}
+					space = true
+					continue
+				}
+				b.WriteRune(c)
+				space = false
+			}
+			if b.Len() > 0 {
+				run.text = b.String()
+				out = append(out, run)
+			}
+			return
+		case "font":
+			if f := n.at("face"); f != "" {
+				run.face = f
+			}
+			if v, err := strconv.ParseFloat(n.at("size"), 64); err == nil && v > 0 && v < 1<<16 {
+				run.size = v / 20
+			}
+			if col := n.at("color"); col != "" {
+				run.color = strings.TrimPrefix(col, "auto")
+			}
+		case "b":
+			run.bold = true
+		case "i":
+			run.italic = true
+		case "u":
+			run.underline = true
+		case "s", "strike":
+			run.strike = true
+		case "div", "p", "br":
+			if !space {
+				out = append(out, labelRun{text: " "})
+				space = true
+			}
+		}
 		for _, k := range n.kids {
-			walk(k, depth+1)
+			walk(k, run, depth+1)
 		}
 	}
-	walk(box, 0)
-	return strings.Join(strings.Fields(b.String()), " ")
+	walk(box, labelRun{}, 0)
+	if n := len(out); n > 0 {
+		out[n-1].text = strings.TrimRight(out[n-1].text, " ")
+		if out[n-1].text == "" {
+			out = out[:n-1]
+		}
+	}
+	return out
 }
 
 // vmlBox is where a VML ClientData Anchor (a left column and offset in
@@ -207,7 +321,7 @@ func (c *xlsx) writeControls(b *strings.Builder, controls []xlsxControl) {
 		if c.o.full(b.Len()) || k.box.w <= 0 || k.box.h <= 0 || k.box.w >= 1<<15 || k.box.h >= 1<<15 {
 			continue
 		}
-		c.writePicture(b, "control", []byte(k.svg()), k.label, k.box)
+		c.writePicture(b, "control", []byte(k.svg()), k.label.text(), k.box)
 	}
 }
 
@@ -223,7 +337,7 @@ func (k xlsxControl) svg() string {
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + f2(w) + `" height="` + f2(h) + `" viewBox="0 0 ` + f2(w) + " " + f2(h) +
 		`" font-family="Calibri, sans-serif" font-size="12">`)
 	label := func(x float64) {
-		b.WriteString(`<text x="` + f2(x) + `" y="` + f2(h/2+4) + `" fill="#000000">` + esc(k.label) + `</text>`)
+		b.WriteString(`<text x="` + f2(x) + `" y="` + f2(h/2+4) + `" fill="#000000">` + k.label.tspans() + `</text>`)
 	}
 	mid := h / 2
 	item := func(i int) string {
@@ -250,7 +364,7 @@ func (k xlsxControl) svg() string {
 		label(19)
 	case "Button":
 		b.WriteString(`<rect x="0.5" y="0.5" width="` + f2(w-1) + `" height="` + f2(h-1) + `" rx="2" fill="#e1e1e1" stroke="#adadad"/>`)
-		b.WriteString(`<text x="` + f2(w/2) + `" y="` + f2(mid+4) + `" text-anchor="middle" fill="#000000">` + esc(k.label) + `</text>`)
+		b.WriteString(`<text x="` + f2(w/2) + `" y="` + f2(mid+4) + `" text-anchor="middle" fill="#000000">` + k.label.tspans() + `</text>`)
 	case "Drop":
 		b.WriteString(`<rect x="0.5" y="0.5" width="` + f2(w-1) + `" height="` + f2(h-1) + `" fill="#ffffff" stroke="#a6a6a6"/>`)
 		b.WriteString(`<text x="4" y="` + f2(mid+4) + `" fill="#000000">` + esc(item(k.selected)) + `</text>`)
@@ -271,8 +385,8 @@ func (k xlsxControl) svg() string {
 		}
 	case "GBox":
 		b.WriteString(`<rect x="0.5" y="7.5" width="` + f2(w-1) + `" height="` + f2(h-8) + `" fill="none" stroke="#a6a6a6"/>`)
-		if k.label != "" {
-			b.WriteString(`<rect x="6" y="0" width="` + f2(textWidth(k.label)+4) + `" height="14" fill="#ffffff"/><text x="8" y="11" fill="#000000">` + esc(k.label) + `</text>`)
+		if text := k.label.text(); text != "" {
+			b.WriteString(`<rect x="6" y="0" width="` + f2(textWidth(text)+4) + `" height="14" fill="#ffffff"/><text x="8" y="11" fill="#000000">` + k.label.tspans() + `</text>`)
 		}
 	case "Spin", "Scroll":
 		b.WriteString(`<rect x="0.5" y="0.5" width="` + f2(w-1) + `" height="` + f2(h-1) + `" fill="#f0f0f0" stroke="#a6a6a6"/>`)
