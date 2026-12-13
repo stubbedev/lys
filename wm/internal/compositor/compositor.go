@@ -67,7 +67,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/xwayland"
 )
 
-var (
+const (
 	Background = render.Color(0xff1e1e2e)
 	letterbox  = render.Color(0xff000000)
 )

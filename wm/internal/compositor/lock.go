@@ -17,7 +17,7 @@ import (
 
 const DefaultLockGrace = time.Second
 
-var (
+const (
 	LockedColour    = render.Color(0xff000000)
 	AbandonedColour = render.Color(0xff600000)
 )
