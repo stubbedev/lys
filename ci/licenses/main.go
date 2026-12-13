@@ -141,11 +141,11 @@ func plan(root, module string) (map[string][]byte, error) {
 	out := map[string][]byte{}
 	for _, spec := range specs {
 		component := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(spec))))
-		mains, extra, err := built(root, module, component)
+		s, err := built(root, module, component)
 		if err != nil {
 			return nil, err
 		}
-		used, err := linked(root, module, reg, mains, extra)
+		used, err := linked(root, module, reg, s)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", component, err)
 		}
@@ -165,7 +165,7 @@ func plan(root, module string) (map[string][]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		used, err := linked(root, module, reg, mains, nil)
+		used, err := linked(root, module, reg, shipped{mains: mains})
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
@@ -255,27 +255,32 @@ func bindings(dir string, files []string) ([]string, error) {
 	return out, nil
 }
 
-// built are the Go main packages a component's dist recipe builds into
-// its release archive (justfile.ReadDist), and the import paths of what
-// else it ships: the bundled icons, where it installs them.
-func built(root, module, component string) ([]string, []string, error) {
+// shipped is what a package ships: the Go main packages it builds, and
+// the import paths of what else it carries.
+type shipped struct {
+	mains, extra []string
+}
+
+// built is what a component's dist recipe ships in its release archive
+// (justfile.ReadDist): its Go main packages, and the bundled icons,
+// where it installs them.
+func built(root, module, component string) (shipped, error) {
 	data, err := os.ReadFile(filepath.Join(root, component, "justfile")) //nolint:gosec // a component's justfile
 	if err != nil {
-		return nil, nil, err
+		return shipped{}, err
 	}
 	dist, err := justfile.ReadDist(component, string(data))
 	if err != nil {
-		return nil, nil, err
+		return shipped{}, err
 	}
-	mains := make([]string, len(dist.Packages))
+	s := shipped{mains: make([]string, len(dist.Packages))}
 	for i, p := range dist.Packages {
-		mains[i] = module + "/" + p
+		s.mains[i] = module + "/" + p
 	}
-	var extra []string
 	if strings.Contains(justfile.RecipeBody(string(data), "dist"), "go tool install-icons") {
-		extra = append(extra, module+"/desktop/resources")
+		s.extra = append(s.extra, module+"/desktop/resources")
 	}
-	return mains, extra, nil
+	return s, nil
 }
 
 // use is a registry entry a package links, with where its module lies.
@@ -283,15 +288,15 @@ type use struct {
 	key, dir string
 }
 
-// linked are the registry entries mains and extra link, by key.
-func linked(root, module string, reg registry, mains, extra []string) (map[string]use, error) {
-	list := exec.Command("go", append([]string{"list", "-deps", "-f", "{{.ImportPath}}\t{{.Standard}}\t{{.Dir}}\t{{join .GoFiles \" \"}}\t{{with .Module}}{{.Path}}\t{{.Dir}}{{end}}"}, mains...)...) //nolint:gosec // the packages this repository builds
+// linked are the registry entries what s ships links, by key.
+func linked(root, module string, reg registry, s shipped) (map[string]use, error) {
+	list := exec.Command("go", append([]string{"list", "-deps", "-f", "{{.ImportPath}}\t{{.Standard}}\t{{.Dir}}\t{{join .GoFiles \" \"}}\t{{with .Module}}{{.Path}}\t{{.Dir}}{{end}}"}, s.mains...)...) //nolint:gosec // the packages this repository builds
 	list.Dir = root
 	var stderr bytes.Buffer
 	list.Stderr = &stderr
 	out, err := list.Output()
 	if err != nil {
-		return nil, fmt.Errorf("go list -deps %s: %w: %s", strings.Join(mains, " "), err, stderr.Bytes())
+		return nil, fmt.Errorf("go list -deps %s: %w: %s", strings.Join(s.mains, " "), err, stderr.Bytes())
 	}
 	used := map[string]use{}
 	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
@@ -332,7 +337,7 @@ func linked(root, module string, reg registry, mains, extra []string) (map[strin
 			used[k] = use{k, root}
 		}
 	}
-	for _, e := range extra {
+	for _, e := range s.extra {
 		key, ok := keyOf(reg, e)
 		if !ok {
 			return nil, fmt.Errorf("%s, which the package ships, has no licence in %s", e, registryFile)
