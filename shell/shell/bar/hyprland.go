@@ -584,80 +584,131 @@ func (m *hyprlandWorkspaces) syncAfterActiveChange() hyprSync {
 // ones it ignores (titles without title: patterns, focus of a window
 // that was never urgent, everything unwatched) cost no query.
 func (m *hyprlandWorkspaces) relevant(ev hyprland.Event) bool {
-	if ev.Kind == hyprland.EventActiveWindowV2 {
-		return m.urgent[ev.Address]
-	}
-	return m.worthPosting(ev)
+	e, ok := hyprEvents[ev.Kind]
+	return ok && e.relevant(m, ev)
 }
 
 // worthPosting filters off the loop, where the urgent windows cannot be
 // read: an active window counts while any window may be urgent, the loop's
 // relevant deciding for the one it names.
 func (m *hyprlandWorkspaces) worthPosting(ev hyprland.Event) bool {
-	switch ev.Kind {
-	case hyprland.EventWorkspaceV2, hyprland.EventFocusedMonV2,
-		hyprland.EventCreateWspcV2, hyprland.EventDestroyWspcV2, hyprland.EventMoveWorkspaceV2,
-		hyprland.EventRenameWorkspace, hyprland.EventActiveSpecialV2,
-		hyprland.EventMonitorAddedV2, hyprland.EventMonitorRemovedV2,
-		hyprland.EventOpenWindow, hyprland.EventCloseWindow, hyprland.EventMoveWindow, hyprland.EventMoveWindowV2,
-		hyprland.EventConfigReloaded:
-		return true
-	case hyprland.EventUrgent:
-		m.anyUrgent.Store(true)
-		return true
-	case hyprland.EventActiveWindowV2:
-		return m.anyUrgent.Load()
-	case hyprland.EventWindowTitleV2:
-		return cwsFollowsTitles(m.cfg)
-	}
-	return false
+	e, ok := hyprEvents[ev.Kind]
+	return ok && e.posted(m)
 }
 
 // handle applies a watched event to the state, on a fresh snapshot, and
 // says which pass it leaves due.
 func (m *hyprlandWorkspaces) handle(ev hyprland.Event) hyprSync {
-	switch ev.Kind {
-	case hyprland.EventWorkspaceV2:
-		if !m.applyActiveChange(ev.ID, m.trackActive()) {
-			if !m.cfg.MonitorSpecific && m.hcfg.HighlightActiveOnOtherMonitor {
-				return hyprSyncRebuild
-			}
-			return hyprSyncNone
-		}
-		m.clearUrgentFor(ev.ID)
-		m.syncBlink()
-		delete(m.activeAny, m.activeID)
-		m.activeAny[ev.ID] = true
-		m.activeID = ev.ID
-		return m.syncAfterActiveChange()
-	case hyprland.EventFocusedMonV2:
-		m.focusedMonitor = ev.Name
-		if m.trackActive() && m.ctx.Connector != "" && m.ctx.Connector != ev.Name {
-			return hyprSyncNone
-		}
-		m.clearUrgentFor(ev.ID)
-		m.syncBlink()
-		m.activeID = ev.ID
-		return m.syncAfterActiveChange()
-	case hyprland.EventCreateWspcV2, hyprland.EventDestroyWspcV2, hyprland.EventMoveWorkspaceV2,
-		hyprland.EventRenameWorkspace, hyprland.EventActiveSpecialV2,
-		hyprland.EventMonitorAddedV2, hyprland.EventMonitorRemovedV2,
-		hyprland.EventConfigReloaded, hyprland.EventWindowTitleV2:
-		return hyprSyncRebuild
-	case hyprland.EventOpenWindow, hyprland.EventCloseWindow, hyprland.EventMoveWindow, hyprland.EventMoveWindowV2:
-		m.pruneUrgent()
-		m.syncBlink()
-		return hyprSyncRebuild
-	case hyprland.EventUrgent:
-		m.urgent[ev.Address] = true
-		m.syncBlink()
-		return hyprSyncRender
-	case hyprland.EventActiveWindowV2:
-		delete(m.urgent, ev.Address)
-		m.syncBlink()
-		return hyprSyncRender
+	e, ok := hyprEvents[ev.Kind]
+	if !ok {
+		return hyprSyncNone
 	}
-	return hyprSyncNone
+	return e.handle(m, ev)
+}
+
+// hyprEvent is how the workspaces follow an event kind: whether one is
+// posted to the loop, read off it; whether it is relevant there; and what
+// it does to the state, saying which pass it leaves due.
+type hyprEvent struct {
+	posted   func(m *hyprlandWorkspaces) bool
+	relevant func(m *hyprlandWorkspaces, ev hyprland.Event) bool
+	handle   func(m *hyprlandWorkspaces, ev hyprland.Event) hyprSync
+}
+
+// hyprWatched is an event kind always followed.
+func hyprWatched(handle func(m *hyprlandWorkspaces, ev hyprland.Event) hyprSync) hyprEvent {
+	return hyprEvent{
+		posted:   func(*hyprlandWorkspaces) bool { return true },
+		relevant: func(*hyprlandWorkspaces, hyprland.Event) bool { return true },
+		handle:   handle,
+	}
+}
+
+// hyprEvents is every event kind the workspaces follow; the rest are
+// dropped off the loop.
+var hyprEvents = map[hyprland.EventKind]hyprEvent{
+	hyprland.EventWorkspaceV2:      hyprWatched((*hyprlandWorkspaces).workspaceActivated),
+	hyprland.EventFocusedMonV2:     hyprWatched((*hyprlandWorkspaces).monitorFocused),
+	hyprland.EventCreateWspcV2:     hyprWatched(hyprRebuild),
+	hyprland.EventDestroyWspcV2:    hyprWatched(hyprRebuild),
+	hyprland.EventMoveWorkspaceV2:  hyprWatched(hyprRebuild),
+	hyprland.EventRenameWorkspace:  hyprWatched(hyprRebuild),
+	hyprland.EventActiveSpecialV2:  hyprWatched(hyprRebuild),
+	hyprland.EventMonitorAddedV2:   hyprWatched(hyprRebuild),
+	hyprland.EventMonitorRemovedV2: hyprWatched(hyprRebuild),
+	hyprland.EventConfigReloaded:   hyprWatched(hyprRebuild),
+	hyprland.EventOpenWindow:       hyprWatched((*hyprlandWorkspaces).windowsChanged),
+	hyprland.EventCloseWindow:      hyprWatched((*hyprlandWorkspaces).windowsChanged),
+	hyprland.EventMoveWindow:       hyprWatched((*hyprlandWorkspaces).windowsChanged),
+	hyprland.EventMoveWindowV2:     hyprWatched((*hyprlandWorkspaces).windowsChanged),
+	hyprland.EventWindowTitleV2: {
+		posted:   func(m *hyprlandWorkspaces) bool { return cwsFollowsTitles(m.cfg) },
+		relevant: func(m *hyprlandWorkspaces, _ hyprland.Event) bool { return cwsFollowsTitles(m.cfg) },
+		handle:   hyprRebuild,
+	},
+	hyprland.EventUrgent: {
+		posted:   (*hyprlandWorkspaces).mayBeUrgent,
+		relevant: func(m *hyprlandWorkspaces, _ hyprland.Event) bool { return m.mayBeUrgent() },
+		handle:   (*hyprlandWorkspaces).windowUrgent,
+	},
+	hyprland.EventActiveWindowV2: {
+		posted:   func(m *hyprlandWorkspaces) bool { return m.anyUrgent.Load() },
+		relevant: func(m *hyprlandWorkspaces, ev hyprland.Event) bool { return m.urgent[ev.Address] },
+		handle:   (*hyprlandWorkspaces).windowActivated,
+	},
+}
+
+func hyprRebuild(*hyprlandWorkspaces, hyprland.Event) hyprSync { return hyprSyncRebuild }
+
+// mayBeUrgent notes, off the loop, that a window may be urgent: active
+// windows count from then on.
+func (m *hyprlandWorkspaces) mayBeUrgent() bool {
+	m.anyUrgent.Store(true)
+	return true
+}
+
+func (m *hyprlandWorkspaces) workspaceActivated(ev hyprland.Event) hyprSync {
+	if !m.applyActiveChange(ev.ID, m.trackActive()) {
+		if !m.cfg.MonitorSpecific && m.hcfg.HighlightActiveOnOtherMonitor {
+			return hyprSyncRebuild
+		}
+		return hyprSyncNone
+	}
+	m.clearUrgentFor(ev.ID)
+	m.syncBlink()
+	delete(m.activeAny, m.activeID)
+	m.activeAny[ev.ID] = true
+	m.activeID = ev.ID
+	return m.syncAfterActiveChange()
+}
+
+func (m *hyprlandWorkspaces) monitorFocused(ev hyprland.Event) hyprSync {
+	m.focusedMonitor = ev.Name
+	if m.trackActive() && m.ctx.Connector != "" && m.ctx.Connector != ev.Name {
+		return hyprSyncNone
+	}
+	m.clearUrgentFor(ev.ID)
+	m.syncBlink()
+	m.activeID = ev.ID
+	return m.syncAfterActiveChange()
+}
+
+func (m *hyprlandWorkspaces) windowsChanged(hyprland.Event) hyprSync {
+	m.pruneUrgent()
+	m.syncBlink()
+	return hyprSyncRebuild
+}
+
+func (m *hyprlandWorkspaces) windowUrgent(ev hyprland.Event) hyprSync {
+	m.urgent[ev.Address] = true
+	m.syncBlink()
+	return hyprSyncRender
+}
+
+func (m *hyprlandWorkspaces) windowActivated(ev hyprland.Event) hyprSync {
+	delete(m.urgent, ev.Address)
+	m.syncBlink()
+	return hyprSyncRender
 }
 
 func (m *hyprlandWorkspaces) switchAction(id int) (hyprland.Action, error) {
