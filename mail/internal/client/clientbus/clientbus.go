@@ -2,7 +2,6 @@ package clientbus
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -18,6 +17,7 @@ const lookupTimeout = 30 * time.Second
 type Host interface {
 	Envelope(ctx context.Context, id int64) (mailapi.Envelope, error)
 	Show(env mailapi.Envelope, token string)
+	Gone(token string)
 	Compose(to []mailapi.Address, token string)
 }
 
@@ -51,7 +51,8 @@ func (m methods) Open(id int64, token string) *dbus.Error {
 	ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
 	defer cancel()
 	env, err := m.host.Envelope(ctx, id)
-	if de, ok := errors.AsType[dbus.Error](err); ok && de.Name == mailapi.ErrNoSuchMessage {
+	if mailapi.NoSuchMessage(err) {
+		m.host.Gone(token)
 		return dbus.NewError(mailapi.ErrNoSuchMessage, []any{fmt.Sprintf("message %d is no longer there", id)})
 	}
 	if err != nil {

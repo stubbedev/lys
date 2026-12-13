@@ -2,7 +2,6 @@ package client
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -11,7 +10,6 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
-	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
@@ -76,7 +74,6 @@ func newReader(c *Client) *reader {
 	r.files.SetAccessibleName(locale.T().Get("mail-attachments"))
 	r.files.SetVisible(false)
 	r.empty = widget.NewBox(widget.Column, 0, 0)
-	r.empty.Append(widgets.EmptyState(c.cfg.Font, widgets.TextPx(styling.Body, 1), "ld-mail-symbolic", locale.T().Get("mail-no-message"), ""), true)
 	r.root = widget.NewBox(widget.Column, 0, 0)
 	r.root.AddClass("mail-reader")
 	r.root.Append(r.actions, false)
@@ -84,8 +81,26 @@ func newReader(c *Client) *reader {
 	r.root.Append(r.files, false)
 	r.root.Append(r.view.Root(), true)
 	r.root.Append(r.empty, true)
-	r.view.Root().SetVisible(false)
+	r.placeholder("mail-no-message")
 	return r
+}
+
+func (r *reader) placeholder(key string) {
+	r.empty.Clear()
+	r.empty.Append(widgets.EmptyState(r.c.cfg.Font, widgets.TextPx(styling.Body, 1), "ld-mail-symbolic", locale.T().Get(key), ""), true)
+	r.empty.SetVisible(true)
+	r.view.Root().SetVisible(false)
+	r.actions.SetVisible(false)
+	r.banner.SetRevealed(false)
+	r.files.SetVisible(false)
+}
+
+func (r *reader) gone() {
+	r.stop()
+	r.gen++
+	r.current, r.subject = 0, ""
+	r.c.cfg.Host.SetTitle(locale.T().Get("mail-message-gone"))
+	r.placeholder("mail-message-gone")
 }
 
 func (r *reader) later(id int64, subject string) {
@@ -139,17 +154,13 @@ func (r *reader) show(id int64, subj string) {
 	})
 }
 
-func gone(err error) bool {
-	de, ok := errors.AsType[dbus.Error](err)
-	return ok && de.Name == mailapi.ErrNoSuchMessage
-}
-
 func (r *reader) failed(err error) {
-	key := "mail-message-failed"
-	if gone(err) {
-		key = "mail-message-gone"
+	if mailapi.NoSuchMessage(err) {
+		log.Printf("mail: %v", err)
+		r.gone()
+		return
 	}
-	r.c.fail(locale.T().Get(key), err)
+	r.c.fail(locale.T().Get("mail-message-failed"), err)
 }
 
 func (r *reader) discard(path string) {

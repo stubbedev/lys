@@ -273,6 +273,8 @@ func (c *Client) Reveal(env mailapi.Envelope) {
 	c.reader.show(env.ID, env.Subject)
 }
 
+func (c *Client) Gone() { c.reader.gone() }
+
 func (c *Client) sync() {
 	accounts := []string{c.messages.source().Account()}
 	if c.messages.source().Unified() {

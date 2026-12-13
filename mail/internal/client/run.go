@@ -238,8 +238,14 @@ func (a appHost) Compose(to []mailapi.Address, token string) {
 }
 
 func (a appHost) Show(env mailapi.Envelope, token string) {
+	a.raise(func(c *Client) { c.Reveal(env) }, token)
+}
+
+func (a appHost) Gone(token string) { a.raise((*Client).Gone, token) }
+
+func (a appHost) raise(do func(*Client), token string) {
 	a.w.app.Invoke(func() {
-		if err := a.w.show(func(c *Client) { c.Reveal(env) }, token); err != nil {
+		if err := a.w.show(do, token); err != nil {
 			log.Printf("mail: %v", err)
 		}
 	})

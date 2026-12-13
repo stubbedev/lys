@@ -124,7 +124,7 @@ running:
 
 | Method | |
 | --- | --- |
-| `Open(x id, s activation_token)` | shows the message: its folder in the sidebar, the message picked and shown, the window raised with the token. A message that is no longer there answers `dev.stubbe.lys.Mail1.Error.NoSuchMessage` |
+| `Open(x id, s activation_token)` | shows the message: its folder in the sidebar, the message picked and shown, the window raised with the token. A message that is no longer there answers `dev.stubbe.lys.Mail1.Error.NoSuchMessage`, and the window, raised with the token all the same, says in place of the message that it no longer exists |
 | `Compose(as to, s activation_token)` | opens a new message to the addresses, each one address bare or with its name, raised with the token; anything else answers `org.freedesktop.DBus.Error.InvalidArgs` |
 
 The shell opens messages through `Open`. Clicking a new-mail notification

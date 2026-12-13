@@ -188,12 +188,22 @@ func TestAnAttachmentOpensAndQuickLooksFromItsOwnCopy(t *testing.T) {
 	}
 }
 
+func (hs *harness) readerLabels() []string {
+	var out []string
+	hs.run(func() {
+		if hs.c.reader.empty.Visible() {
+			out = treetest.Labels(hs.c.reader.empty)
+		}
+	})
+	return out
+}
+
 func TestAMessageThatIsGoneOrFailsSaysSo(t *testing.T) {
 	hs := newHarness(t, twoAccounts(t))
 	hs.start()
 	hs.pickMessage(t, "Dinner")
-	if !slices.Contains(hs.toasts, "The message is no longer there") {
-		t.Fatalf("a vanished message: toasts %v", hs.toasts)
+	if labels := hs.readerLabels(); !slices.Equal(labels, []string{"This message no longer exists"}) || len(hs.toasts) != 0 || hs.title != "This message no longer exists" {
+		t.Fatalf("a vanished message: reader %q, toasts %v, title %q", labels, hs.toasts, hs.title)
 	}
 	hs.mail.set(func() { hs.mail.err = errors.New("lys-mail: offline") })
 	hs.pickMessage(t, "Re: Compilers")
@@ -246,6 +256,28 @@ func TestCountsAndNewMailFollowTheService(t *testing.T) {
 	})
 	if got := hs.sideLabels(); slices.ContainsFunc(got, func(l string) bool { return strings.HasPrefix(l, "home") }) {
 		t.Fatalf("a removed account stays: %q", got)
+	}
+}
+
+func TestOpeningAMessageThatIsGoneShowsSoInPlaceOfTheMessage(t *testing.T) {
+	hs := newHarness(t, twoAccounts(t))
+	hs.start()
+	if labels := hs.readerLabels(); !slices.Equal(labels, []string{"No message selected"}) {
+		t.Fatalf("before a message: reader %q", labels)
+	}
+	hs.do(func() { hs.c.Reveal(mailapi.Envelope{ID: 5, Account: "work", Folder: "Lists", Subject: "Digest"}) })
+	hs.do(hs.c.Gone)
+	var visible bool
+	var current int64
+	hs.run(func() {
+		visible, current = hs.c.reader.view.Root().Visible() || hs.c.reader.actions.Visible(), hs.c.reader.current
+	})
+	if labels := hs.readerLabels(); !slices.Equal(labels, []string{"This message no longer exists"}) || visible || current != 0 || hs.title != "This message no longer exists" {
+		t.Fatalf("opened a message that is gone: reader %q, message still visible %t, replies answer %d, title %q", labels, visible, current, hs.title)
+	}
+	hs.do(func() { hs.c.Reveal(mailapi.Envelope{ID: 5, Account: "work", Folder: "Lists", Subject: "Digest"}) })
+	if labels := hs.readerLabels(); labels != nil || hs.title != "Digest" {
+		t.Fatalf("a message after one that was gone: reader %q, title %q", labels, hs.title)
 	}
 }
 

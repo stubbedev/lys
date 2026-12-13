@@ -25,7 +25,14 @@ type host struct {
 	known    map[int64]mailapi.Envelope
 	err      error
 	shown    []string
+	gone     []string
 	composed []string
+}
+
+func (h *host) Gone(token string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.gone = append(h.gone, token)
 }
 
 func (h *host) Compose(to []mailapi.Address, token string) {
@@ -60,7 +67,7 @@ func errorName(err error) string {
 	return fmt.Sprintf("not a D-Bus error: %v", err)
 }
 
-func TestOpenShowsAMessageThatIsThereAndSaysWhenItIsGone(t *testing.T) {
+func TestOpenShowsAMessageThatIsThereAndShowsAndSaysWhenItIsGone(t *testing.T) {
 	bus := dbustest.Start(t)
 	h := &host{known: map[int64]mailapi.Envelope{7: {ID: 7, Account: "work", Folder: "Lists"}}}
 	release, err := Serve(bus.Conn(t), h)
@@ -73,7 +80,7 @@ func TestOpenShowsAMessageThatIsThereAndSaysWhenItIsGone(t *testing.T) {
 	if err := app.Open(ctx, 7, "token-1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.Open(ctx, 8, ""); errorName(err) != mailapi.ErrNoSuchMessage || !strings.Contains(err.Error(), "message 8") {
+	if err := app.Open(ctx, 8, "token-2"); errorName(err) != mailapi.ErrNoSuchMessage || !strings.Contains(err.Error(), "message 8") {
 		t.Fatalf("opening a message that is gone: %v", err)
 	}
 	h.mu.Lock()
@@ -86,6 +93,9 @@ func TestOpenShowsAMessageThatIsThereAndSaysWhenItIsGone(t *testing.T) {
 	defer h.mu.Unlock()
 	if len(h.shown) != 1 || h.shown[0] != "7 Lists token-1" {
 		t.Fatalf("shown %v, want message 7 alone, raised with its token", h.shown)
+	}
+	if len(h.gone) != 1 || h.gone[0] != "token-2" {
+		t.Fatalf("gone shown %q, want message 8 alone, raised with its token", h.gone)
 	}
 }
 
