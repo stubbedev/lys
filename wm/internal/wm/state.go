@@ -717,7 +717,7 @@ func (s State) ArrangeInto(all *Arranger, sp Spacing) {
 			continue
 		}
 		look, wsp := s.spacingFor(w, sp)
-		placeWorkspace(all, w, o, o.Active == w.ID, wsp)
+		all.placeWorkspace(w, o, o.Active == w.ID, wsp)
 		all.inWorkspace(from, w.ID)
 		if look != (WorkspaceLook{}) {
 			for j := from; j < len(all.Windows); j++ {
@@ -761,12 +761,12 @@ func (c Cover) rect(o *Output, sp Spacing) image.Rectangle {
 	return sp.Gaps.Outer.shrink(o.Area)
 }
 
-func placeWorkspace(all *Arranger, w *Workspace, o *Output, shown bool, sp Spacing) {
+func (x *Arranger) placeWorkspace(w *Workspace, o *Output, shown bool, sp Spacing) {
 	covered := w.Cover.ID != 0
-	from, bars, rings := len(all.Windows), len(all.TabBars), len(all.Rings)
-	w.Tree.arrangeInto(all, o.Area, sp)
-	kept := all.Windows[:from]
-	for _, p := range all.Windows[from:] {
+	from, bars, rings := len(x.Windows), len(x.TabBars), len(x.Rings)
+	w.Tree.arrangeInto(x, o.Area, sp)
+	kept := x.Windows[:from]
+	for _, p := range x.Windows[from:] {
 		if p.ID == w.Cover.ID {
 			continue
 		}
@@ -778,28 +778,28 @@ func placeWorkspace(all *Arranger, w *Workspace, o *Output, shown bool, sp Spaci
 		}
 		kept = append(kept, p)
 	}
-	all.Windows = kept
+	x.Windows = kept
 	if covered {
-		all.TabBars, all.Rings = all.TabBars[:bars], all.Rings[:rings]
+		x.TabBars, x.Rings = x.TabBars[:bars], x.Rings[:rings]
 	}
-	for i := bars; i < len(all.TabBars); i++ {
-		all.TabBars[i].Workspace, all.TabBars[i].Shown = w.ID, shown
+	for i := bars; i < len(x.TabBars); i++ {
+		x.TabBars[i].Workspace, x.TabBars[i].Shown = w.ID, shown
 		if w.Tree.scroll {
-			all.TabBars[i].Clip = o.Full
+			x.TabBars[i].Clip = o.Full
 		}
 	}
-	for i := rings; i < len(all.Rings); i++ {
-		all.Rings[i].Workspace, all.Rings[i].Shown = w.ID, shown
+	for i := rings; i < len(x.Rings); i++ {
+		x.Rings[i].Workspace, x.Rings[i].Shown = w.ID, shown
 	}
 	for _, f := range w.Floating {
 		if f.ID != w.Cover.ID {
-			all.Windows = append(all.Windows, Placement{ID: f.ID, Rect: f.Rect, Visible: shown && !covered, Laid: !covered, Layer: LayerFloating})
+			x.Windows = append(x.Windows, Placement{ID: f.ID, Rect: f.Rect, Visible: shown && !covered, Laid: !covered, Layer: LayerFloating})
 		}
 	}
 	if covered {
-		all.Windows = append(all.Windows, Placement{ID: w.Cover.ID, Rect: w.Cover.rect(o, sp), Visible: shown, Laid: true, Layer: w.Cover.Mode.layer()})
+		x.Windows = append(x.Windows, Placement{ID: w.Cover.ID, Rect: w.Cover.rect(o, sp), Visible: shown, Laid: true, Layer: w.Cover.Mode.layer()})
 	}
-	all.Windows = appendMinimized(all.Windows, w.Minimized)
+	x.Windows = appendMinimized(x.Windows, w.Minimized)
 }
 
 func (s State) LookOf(id WindowID) WorkspaceLook {

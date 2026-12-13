@@ -168,7 +168,7 @@ func (s State) placeScratchpad(all *Arranger, w *Workspace, sp Spacing) {
 	} else {
 		over := *o
 		over.Area = scratchArea(w.Scratch.Size, o.Area)
-		placeWorkspace(all, w, &over, o.Scratch == w.ID, sp)
+		all.placeWorkspace(w, &over, o.Scratch == w.ID, sp)
 	}
 	all.inWorkspace(from, w.ID)
 	for i := from; i < len(all.Windows); i++ {

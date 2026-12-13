@@ -259,7 +259,7 @@ func (s State) WorkspacePlacements(id WorkspaceID, sp Spacing) []Placement {
 		return nil
 	}
 	var a Arranger
-	placeWorkspace(&a, w, o, true, sp)
+	a.placeWorkspace(w, o, true, sp)
 	return a.Windows
 }
 
