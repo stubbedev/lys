@@ -15,7 +15,7 @@ import (
 // that cannot start is logged and its CLI reports it as not running.
 // They share the shell's session connection; the returned release drops
 // every name.
-func serveCLIDaemons(conn *dbus.Conn, ctx ModuleContext, tray *sni.Host) func() {
+func serveCLIDaemons(conn *dbus.Conn, ctx ModuleContext, media *mpris.Service, tray *sni.Host) func() {
 	if conn == nil {
 		log.Print("cli daemons: no session bus")
 		return func() {}
@@ -34,7 +34,7 @@ func serveCLIDaemons(conn *dbus.Conn, ctx ModuleContext, tray *sni.Host) func() 
 	}
 	// The bar's media service is the one the daemon serves, so `lys-shell
 	// media` and the module agree on the active player.
-	if media, ok := ctx.Media.(*mpris.Service); ok {
+	if media != nil {
 		release, err := mpris.ServeDaemon(conn, media)
 		serve("media", release, err)
 	}

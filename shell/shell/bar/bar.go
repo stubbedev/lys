@@ -301,6 +301,7 @@ type shellStart struct {
 	pairing      btPairingNotifiers
 	weatherSvc   *weather.Service
 	notifSvc     *notifications.Service
+	media        *mpris.Service
 	sounds       *sounds.Announcer
 	customUpd    *customUpdates
 	wall         *wallpapershell.Shell
@@ -436,6 +437,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	}
 	if mediaErr == nil {
 		s.down.add(func() { _ = media.Close() })
+		s.media = media
 		s.ctx.Media = media
 	} else {
 		log.Printf("media: %v", mediaErr)
@@ -555,7 +557,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	} else {
 		log.Printf("systray: host: %v", err)
 	}
-	s.down.add(serveCLIDaemons(s.session, s.ctx, sniHost))
+	s.down.add(serveCLIDaemons(s.session, s.ctx, s.media, sniHost))
 	s.customUpd = newCustomUpdates()
 	s.ctx.CustomUpdates = s.customUpd
 	s.ctx.Attachers = &[]interface{ Attach(app.Host) }{}
@@ -952,8 +954,8 @@ func (s *shellStart) mount() {
 			log.Printf("osd: keyboard layout: %v", err)
 		}
 		var tracks osd.Tracks
-		if media, ok := baseCtx.Media.(*mpris.Service); ok {
-			tracks = media
+		if s.media != nil {
+			tracks = s.media
 		}
 		osdSrv.Watch(osdCtx, baseCtx.Pulse, baseCtx.Brightness, layouts, tracks, lockKeySource())
 	})
