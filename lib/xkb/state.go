@@ -92,7 +92,7 @@ func (s *State) release(f *filter) {
 }
 
 func (s *State) keyLayout(k *flatKey) uint32 {
-	return wrapGroup(int32(s.c.group), uint32(k.numGroups), k.rangeAct, uint32(k.rangeNum)) //nolint:gosec // group is at most maxGroups
+	return k.wrap(int32(s.c.group)) //nolint:gosec // group is at most maxGroups
 }
 
 func (s *State) activeEntry(k *flatKey, layout uint32) *flatEntry {

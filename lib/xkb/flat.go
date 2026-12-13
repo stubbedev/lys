@@ -21,6 +21,11 @@ type flatKey struct {
 	repeats    bool
 }
 
+// wrap brings group into k's layouts as its out-of-range action says.
+func (k *flatKey) wrap(group int32) uint32 {
+	return wrapGroup(group, uint32(k.numGroups), k.rangeAct, uint32(k.rangeNum))
+}
+
 type flatGroup struct {
 	firstLevel uint32
 	typ        uint16
@@ -332,7 +337,7 @@ func (m *Keymap) keyName(k *flatKey) string {
 }
 
 func (m *Keymap) keyLevel(k *flatKey, layout, lvl uint32) *flatLevel {
-	wrapped := wrapGroup(int32(layout), uint32(k.numGroups), k.rangeAct, uint32(k.rangeNum)) //nolint:gosec // a layout index, bounded by the wrap
+	wrapped := k.wrap(int32(layout)) //nolint:gosec // a layout index, bounded by the wrap
 	if wrapped == layoutInvalid {
 		return nil
 	}
@@ -397,7 +402,7 @@ func (m *Keymap) NumLevels(kc Keycode, layout uint32) uint32 {
 		return 0
 	}
 	k := &m.flatKeys[i]
-	wrapped := wrapGroup(int32(layout), uint32(k.numGroups), k.rangeAct, uint32(k.rangeNum)) //nolint:gosec // a layout index, bounded by the wrap
+	wrapped := k.wrap(int32(layout)) //nolint:gosec // a layout index, bounded by the wrap
 	if wrapped == layoutInvalid {
 		return 0
 	}

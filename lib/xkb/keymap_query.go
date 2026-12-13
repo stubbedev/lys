@@ -40,7 +40,7 @@ func (m *Keymap) KeyGetModsForLevel(kc Keycode, layout, lvl uint32) []ModMask {
 		return nil
 	}
 	k := &m.flatKeys[i]
-	wrapped := wrapGroup(int32(layout), uint32(k.numGroups), k.rangeAct, uint32(k.rangeNum)) //nolint:gosec // a two's complement layout
+	wrapped := k.wrap(int32(layout)) //nolint:gosec // a two's complement layout
 	if wrapped == layoutInvalid {
 		return nil
 	}

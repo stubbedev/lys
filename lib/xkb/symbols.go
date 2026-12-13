@@ -279,9 +279,9 @@ func (info *symbolsInfo) addModMap(entry modMapEntry) {
 			use, ignore = entry.modifier, old.modifier
 		}
 		if entry.haveSymbol {
-			info.ctx.warn(warnConflictingModmap, "Symbol \"%s\" added to modifier map for multiple modifiers; Using %s, ignoring %s\n", KeysymGetName(entry.sym), info.modIndexText(use), info.modIndexText(ignore))
+			info.ctx.warn(warnConflictingModmap, "Symbol \"%s\" added to modifier map for multiple modifiers; Using %s, ignoring %s\n", KeysymGetName(entry.sym), info.mods.indexName(use), info.mods.indexName(ignore))
 		} else {
-			info.ctx.warn(warnConflictingModmap, "Key \"<%s>\" added to modifier map for multiple modifiers; Using %s, ignoring %s\n", entry.keyName, info.modIndexText(use), info.modIndexText(ignore))
+			info.ctx.warn(warnConflictingModmap, "Key \"<%s>\" added to modifier map for multiple modifiers; Using %s, ignoring %s\n", entry.keyName, info.mods.indexName(use), info.mods.indexName(ignore))
 		}
 		old.modifier = use
 		return
@@ -877,7 +877,7 @@ func (a *keyArenas) cloneKey(k *keyInfo) *keyInfo {
 }
 
 func (m *Keymap) copyKey(ki *keyInfo, a *keyArenas) {
-	k := m.keyByName(ki.name, false)
+	k := m.keyByName(ki.name)
 	if k == nil {
 		m.ctx.verbose(verbosityDetailed, warnUndefinedKeycode, "Key <%s> not found in keycodes; Symbols ignored\n", ki.name)
 		return
@@ -955,13 +955,13 @@ func (m *Keymap) copyModMap(entry modMapEntry) {
 	if entry.haveSymbol {
 		k = m.findKeyForSymbol(entry.sym)
 	} else {
-		k = m.keyByName(entry.keyName, true)
+		k = m.keyByNameOrAlias(entry.keyName)
 	}
 	if k == nil {
 		if entry.haveSymbol {
-			m.ctx.verbose(verbosityDetailed, warnUnresolvedKeymapSymbol, "Key \"%s\" not found in symbol map; Modifier map entry for %s not updated\n", KeysymGetName(entry.sym), m.modIndexName(entry.modifier))
+			m.ctx.verbose(verbosityDetailed, warnUnresolvedKeymapSymbol, "Key \"%s\" not found in symbol map; Modifier map entry for %s not updated\n", KeysymGetName(entry.sym), m.mods.indexName(entry.modifier))
 		} else {
-			m.ctx.verbose(verbosityDetailed, warnUndefinedKeycode, "Key <%s> not found in keycodes; Modifier map entry for %s not updated\n", entry.keyName, m.modIndexName(entry.modifier))
+			m.ctx.verbose(verbosityDetailed, warnUndefinedKeycode, "Key <%s> not found in keycodes; Modifier map entry for %s not updated\n", entry.keyName, m.mods.indexName(entry.modifier))
 		}
 		return
 	}
@@ -994,16 +994,9 @@ func (m *Keymap) compileSymbols(f *xkbFile, ctx *session) error {
 	return nil
 }
 
-func (info *symbolsInfo) modIndexText(idx uint32) string {
+func (s *modSet) indexName(idx uint32) string {
 	if idx == modNone {
 		return "None"
 	}
-	return info.mods.mods[idx].name
-}
-
-func (m *Keymap) modIndexName(idx uint32) string {
-	if idx == modNone {
-		return "None"
-	}
-	return m.mods.mods[idx].name
+	return s.mods[idx].name
 }

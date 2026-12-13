@@ -309,22 +309,25 @@ func newKeymap(c *Context, format KeymapFormat) *Keymap {
 	return &Keymap{ctx: c, format: format, mods: newBuiltinMods(), canonicalMask: realModMask}
 }
 
-func (m *Keymap) keyByName(name string, aliases bool) *key {
+// keyByName is the key named name itself, nil for an alias.
+func (m *Keymap) keyByName(name string) *key {
 	match, ok := m.names[name]
+	if !ok || match.alias {
+		return nil
+	}
+	return &m.keys[match.index]
+}
+
+// keyByNameOrAlias is the key named name, an alias resolved to its key.
+func (m *Keymap) keyByNameOrAlias(name string) *key {
+	match, ok := m.names[name]
+	if ok && match.alias {
+		match, ok = m.names[match.real]
+	}
 	if !ok {
 		return nil
 	}
-	if !match.alias {
-		return &m.keys[match.index]
-	}
-	if !aliases {
-		return nil
-	}
-	real, ok := m.names[match.real]
-	if !ok {
-		return nil
-	}
-	return &m.keys[real.index]
+	return &m.keys[match.index]
 }
 
 // MinKeycode is the lowest keycode the keymap names.
