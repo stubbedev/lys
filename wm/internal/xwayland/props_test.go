@@ -22,8 +22,22 @@ func TestParseClass(t *testing.T) {
 	if c, err := parseClass([]byte("caf\xe9\x00Caf\xe9")); err != nil || c.Class != "Café" {
 		t.Fatalf("Latin-1 class: %+v, %v", c, err)
 	}
-	if _, err := parseClass([]byte("lonely")); err == nil {
-		t.Fatal("a class without an instance was accepted")
+	for _, c := range []struct {
+		data string
+		want Class
+	}{
+		{".lys-xembed-probe-wrapped\x00\x00", Class{Instance: ".lys-xembed-probe-wrapped"}},
+		{"\x00Steam\x00", Class{Class: "Steam"}},
+		{"steam\x00Steam\x00\x00\x00", Class{Instance: "steam", Class: "Steam"}},
+	} {
+		if got, err := parseClass([]byte(c.data)); err != nil || got != c.want {
+			t.Errorf("%q: %+v, %v, want %+v", c.data, got, err, c.want)
+		}
+	}
+	for _, bad := range []string{"lonely", "one\x00two\x00three\x00", ""} {
+		if got, err := parseClass([]byte(bad)); err == nil {
+			t.Errorf("%q parsed as %+v, want it refused as not two strings", bad, got)
+		}
 	}
 }
 

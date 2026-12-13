@@ -14,11 +14,12 @@ type Class struct {
 }
 
 func parseClass(data []byte) (Class, error) {
-	parts := bytes.SplitN(bytes.TrimRight(data, "\x00"), []byte{0}, 2)
-	if len(parts) != 2 {
+	instance, rest, terminated := bytes.Cut(data, []byte{0})
+	class, tail, _ := bytes.Cut(rest, []byte{0})
+	if !terminated || len(bytes.TrimRight(tail, "\x00")) != 0 {
 		return Class{}, fmt.Errorf("%v %q is not two NUL-terminated strings", atomWMClass, data)
 	}
-	return Class{Instance: latin1(parts[0]), Class: latin1(parts[1])}, nil
+	return Class{Instance: latin1(instance), Class: latin1(class)}, nil
 }
 
 func latin1(b []byte) string {
