@@ -76,7 +76,11 @@ func (t *ToggleButton) tabStandIn() Widget {
 }
 
 // SetActive changes the state, firing OnToggled when it flipped.
-func (t *ToggleButton) SetActive(on bool) { t.setActive(on, true) }
+func (t *ToggleButton) SetActive(on bool) {
+	if t.setActive(on) && t.OnToggled != nil {
+		t.OnToggled(on)
+	}
+}
 
 // SetGroup makes t a radio peer of other (joining other's group).
 func (t *ToggleButton) SetGroup(other *ToggleButton) {
@@ -104,11 +108,12 @@ func (t *ToggleButton) clicked() {
 	t.SetActive(!t.active)
 }
 
-// setActive applies the state; notify gates OnToggled (a container
-// rebuilding its toggles marks without announcing).
-func (t *ToggleButton) setActive(on, notify bool) {
+// setActive applies the state and reports whether it changed; it never
+// announces, so a container rebuilding its toggles marks one quietly
+// and SetActive announces.
+func (t *ToggleButton) setActive(on bool) (changed bool) {
 	if t.active == on {
-		return
+		return false
 	}
 	t.active = on
 	// :checked selects the stylesheet's fill; without a rule the
@@ -118,9 +123,7 @@ func (t *ToggleButton) setActive(on, notify bool) {
 	if on && t.group != nil {
 		t.group.activated(t)
 	}
-	if notify && t.OnToggled != nil {
-		t.OnToggled(on)
-	}
+	return true
 }
 
 // radioClear implements radioMember.

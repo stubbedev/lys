@@ -72,7 +72,7 @@ func (g *ToggleGroup) Append(content Widget) {
 	g.row.Append(t, false)
 	if i == 0 {
 		g.active = 0
-		t.setActive(true, false)
+		t.setActive(true)
 	}
 	g.InvalidateLayout()
 }
