@@ -13,7 +13,6 @@ import (
 
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
-	"github.com/stubbedev/lys/wm/internal/testenv"
 	"github.com/stubbedev/lys/wm/internal/xwayland"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
@@ -25,9 +24,8 @@ const (
 
 func startXwaylandIdle(t *testing.T) *Harness {
 	t.Helper()
-	testenv.Require(t, xwayland.Path(os.Getenv))
 	report := func(err error) { t.Errorf("xwayland reported: %v", err) }
-	return start(t, setup{open: softBackend, configure: func(*compositor.Config) {}, traced: true, xwayland: report, xIdle: xIdleGrace}, small)
+	return startXwayland(t, setup{open: softBackend, configure: func(*compositor.Config) {}, traced: true, xwayland: report, xIdle: xIdleGrace}, small)
 }
 
 type xIdleState struct {
