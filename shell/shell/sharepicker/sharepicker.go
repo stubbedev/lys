@@ -156,7 +156,7 @@ func (p *Picker) Pick(c portaldialogs.Caller, r Request) string {
 	toplevels := sharepreview.ParseList(r.WindowList)
 	requester := p.describe(c)
 	p.invoke(func() {
-		p.queue.Enqueue(c.Handle, func() { p.show(c, requester, ch, toplevels, r) }, func() { ch <- "" })
+		p.queue.Enqueue(c.Handle, func() { p.show(pickRequest{c, requester, toplevels, r, ch}) }, func() { ch <- "" })
 	})
 	return <-ch
 }
@@ -214,9 +214,21 @@ func (p *Picker) Dismiss(handle string) {
 	})
 }
 
+// pickRequest is one Pick waiting its turn: who asks, as the caller and
+// the name shown for it, the windows it may share, the request, and
+// where the answer goes.
+type pickRequest struct {
+	caller    portaldialogs.Caller
+	requester string
+	toplevels []sharepreview.Toplevel
+	r         Request
+	reply     chan string
+}
+
 // show re-reads the config and maps the surface for one request with
 // its enter transition.
-func (p *Picker) show(c portaldialogs.Caller, requester string, ch chan string, toplevels []sharepreview.Toplevel, r Request) {
+func (p *Picker) show(q pickRequest) {
+	c, requester, ch, toplevels, r := q.caller, q.requester, q.reply, q.toplevels, q.r
 	p.snapshot()
 	p.reply, p.allowToken, p.multiple, p.pending = ch, r.AllowToken, r.Multiple, nil
 	p.requester, p.caller = requester, c
@@ -747,7 +759,7 @@ func (p *Picker) windowCard(tl sharepreview.Toplevel) widget.Widget {
 	if grab == nil {
 		grab = sharepreview.WindowThumb
 	}
-	p.loadPreview(preview, card, spinner, p.previews, func(size int) (*image.RGBA, error) { return grab(tl, size) })
+	p.loadPreview(previewCard{preview, card, spinner}, func(size int) (*image.RGBA, error) { return grab(tl, size) })
 	return button
 }
 
@@ -760,14 +772,23 @@ func cardTitle(tl sharepreview.Toplevel) string {
 	return tl.Title
 }
 
-// loadPreview captures a window's preview: the capture runs off the loop and
-// lands back on it; the spinner goes and the card drops its loading
-// class either way. grab gets the request's resize size, read on the
-// loop since the next request re-snapshots the config; the loop's
-// invoke is read here too, not from the capture goroutine. A preview
-// the request outlived lands nowhere.
-func (p *Picker) loadPreview(preview *widget.Image, card *widget.Box, spinner *widget.Spinner, life context.Context, grab func(size int) (*image.RGBA, error)) {
-	size, invoke := int(p.cfg.ResizeSize), p.invoke
+// previewCard is a choice's card while its preview loads: the image the
+// preview lands in, the card, and its spinner (nil for none).
+type previewCard struct {
+	image   *widget.Image
+	card    *widget.Box
+	spinner *widget.Spinner
+}
+
+// loadPreview captures a choice's preview into c: the capture runs off
+// the loop and lands back on it; the spinner goes and the card drops its
+// loading class either way. grab gets the request's resize size, read
+// on the loop since the next request re-snapshots the config; the
+// loop's invoke and the request's life are read here too, not from the
+// capture goroutine. A preview the request outlived lands nowhere.
+func (p *Picker) loadPreview(c previewCard, grab func(size int) (*image.RGBA, error)) {
+	size, invoke, life := int(p.cfg.ResizeSize), p.invoke, p.previews
+	preview, card, spinner := c.image, c.card, c.spinner
 	go func() {
 		img, err := grab(size)
 		if life.Err() != nil {
@@ -828,7 +849,7 @@ func (p *Picker) outputCard(o outputInfo, thumb <-chan outputThumbResult) widget
 	button.SetCursorName("pointer")
 	payload := Target{Kind: TargetOutput, Name: o.name}.Payload()
 	button.OnClick = func() { p.selectPayload(payload) }
-	p.loadPreview(preview, card, nil, p.previews, func(int) (*image.RGBA, error) {
+	p.loadPreview(previewCard{image: preview, card: card}, func(int) (*image.RGBA, error) {
 		r := <-thumb
 		return r.img, r.err
 	})
