@@ -99,7 +99,7 @@ func (a *Application) ShowToast(text string, timeout time.Duration, cfg *ToastCo
 		margin: orDefault(max(cfg.Margin, 0), toastMargin),
 		max:    orDefault(max(cfg.MaxStack, 0), toastMaxStack),
 		over:   cfg.Over,
-	}, cfg.CloseOnPress)
+	}, toastDismissalOf(cfg))
 	widget.Announce(t, t.Text(), widget.LiveRegion(t))
 	return t, nil
 }
@@ -117,9 +117,26 @@ type toastPlacement struct {
 	over        widget.Boundser
 }
 
+// toastDismissal is what ends a toast besides its timeout.
+type toastDismissal uint8
+
+const (
+	// dismissAtTimeout ends it at its timeout only.
+	dismissAtTimeout toastDismissal = iota
+	// dismissOnPress ends it too on a press in the window outside it.
+	dismissOnPress
+)
+
+func toastDismissalOf(cfg *ToastConfig) toastDismissal {
+	if cfg.CloseOnPress {
+		return dismissOnPress
+	}
+	return dismissAtTimeout
+}
+
 // hostToast stacks t on hw's toast layer, wrapping the window's tree
 // with the layer on the first toast.
-func (a *Application) hostToast(hw *hostWindow, t *widget.Toast, pl toastPlacement, closeOnPress bool) {
+func (a *Application) hostToast(hw *hostWindow, t *widget.Toast, pl toastPlacement, d toastDismissal) {
 	layer := a.toasts.layerFor(hw.host, func() *toastLayer {
 		l := &toastLayer{hw: hw, root: hw.router.Root, clock: hw.anim, owe: hw.owe}
 		// The first toast wraps the window's tree; the last removal
@@ -131,7 +148,7 @@ func (a *Application) hostToast(hw *hostWindow, t *widget.Toast, pl toastPlaceme
 	layer.pos, layer.margin, layer.max, layer.over = pl.pos, pl.margin, pl.max, pl.over
 	t.SetMotionProfile(&a.surfaces)
 	t.OnDismissed = func() { layer.remove(t) }
-	layer.add(t, closeOnPress)
+	layer.add(t, d)
 }
 
 // rehostToasts moves toasts a closed window carried onto the window
@@ -146,7 +163,7 @@ func (a *Application) rehostToasts(moved []movedToasts) {
 				t.Close()
 				continue
 			}
-			a.hostToast(hw, t, m.placement, m.closeOnPress[t])
+			a.hostToast(hw, t, m.placement, m.dismissal[t])
 		}
 	}
 }
@@ -154,9 +171,9 @@ func (a *Application) rehostToasts(moved []movedToasts) {
 // movedToasts are one closed window's live toasts and their stack's
 // geometry.
 type movedToasts struct {
-	toasts       []*widget.Toast
-	placement    toastPlacement
-	closeOnPress map[*widget.Toast]bool
+	toasts    []*widget.Toast
+	placement toastPlacement
+	dismissal map[*widget.Toast]toastDismissal
 }
 
 // resolveFace resolves the text face for app-provided widget text:
@@ -241,8 +258,8 @@ func (r *toastRegistry) takeHost(h Host) (movedToasts, bool) {
 	if l == nil || len(l.slots) == 0 {
 		return movedToasts{}, false
 	}
-	m := movedToasts{toasts: l.slots, placement: toastPlacement{pos: l.pos, margin: l.margin, max: l.max, over: l.over}, closeOnPress: l.closeOnPress}
-	l.slots, l.closeOnPress = nil, nil
+	m := movedToasts{toasts: l.slots, placement: toastPlacement{pos: l.pos, margin: l.margin, max: l.max, over: l.over}, dismissal: l.dismissal}
+	l.slots, l.dismissal = nil, nil
 	l.close()
 	return m, true
 }
@@ -266,8 +283,8 @@ type toastLayer struct {
 	margin, max int
 	over        widget.Boundser
 	slots       []*widget.Toast
-	// closeOnPress holds the toasts a press outside them fades out.
-	closeOnPress map[*widget.Toast]bool
+	// dismissal holds what ends each toast besides its timeout.
+	dismissal map[*widget.Toast]toastDismissal
 	// children is the cached Children() view over root and slots,
 	// rebuilt on add/remove so the damage walk borrows it for free.
 	children []widget.Widget
@@ -403,31 +420,29 @@ func (l *toastLayer) HitTest(p widget.Point) widget.Widget {
 // press at p, in root coordinates, lands on.
 func (l *toastLayer) pressed(p widget.Point) {
 	for _, t := range l.slots {
-		if l.closeOnPress[t] && !t.Bounds().Contains(p.X, p.Y) {
+		if l.dismissal[t] == dismissOnPress && !t.Bounds().Contains(p.X, p.Y) {
 			t.Dismiss()
 		}
 	}
 }
 
-// add appends a toast, closing on a press outside it when closeOnPress
-// holds, dropping — and thereby closing — the oldest past the cap.
-// Structural changes repaint through the window flag.
-func (l *toastLayer) add(t *widget.Toast, closeOnPress bool) {
+// add appends a toast that d ends, dropping — and thereby closing —
+// the oldest past the cap. Structural changes repaint through the
+// window flag.
+func (l *toastLayer) add(t *widget.Toast, d toastDismissal) {
 	for len(l.slots) >= l.max && len(l.slots) > 0 {
 		oldest := l.slots[0]
 		l.left(oldest)
 		l.slots = l.slots[1:]
-		delete(l.closeOnPress, oldest)
+		delete(l.dismissal, oldest)
 		l.unhost(oldest)
 		oldest.Close()
 		l.markDirty()
 	}
-	if closeOnPress {
-		if l.closeOnPress == nil {
-			l.closeOnPress = make(map[*widget.Toast]bool)
-		}
-		l.closeOnPress[t] = true
+	if l.dismissal == nil {
+		l.dismissal = make(map[*widget.Toast]toastDismissal)
 	}
+	l.dismissal[t] = d
 	l.slots = append(l.slots, t)
 	if l.unhosts == nil {
 		l.unhosts = make(map[*widget.Toast]func())
@@ -462,7 +477,7 @@ func (l *toastLayer) remove(t *widget.Toast) {
 			break
 		}
 	}
-	delete(l.closeOnPress, t)
+	delete(l.dismissal, t)
 	l.unhost(t)
 	t.Close()
 	l.syncChildren()

@@ -55,7 +55,7 @@ func TestToastShadowDamageInWindow(t *testing.T) {
 
 	toast := widget.NewToast(testFace(t), "Saved", 0)
 	toast.OnDismissed = func() { layer.remove(toast) }
-	layer.add(toast, false)
+	layer.add(toast, dismissAtTimeout)
 
 	// Opening the card invalidates the card plus its shadow ring —
 	// and nothing beyond the ring (both clip to the window: the ring

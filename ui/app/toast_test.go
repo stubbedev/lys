@@ -58,7 +58,7 @@ func TestToastLayerDropsOldestPastCap(t *testing.T) {
 	for i := range toasts {
 		toasts[i] = widget.NewToast(testFace(t), "toast", time.Second)
 		toasts[i].OnDismissed = func() { l.remove(toasts[i]) }
-		l.add(toasts[i], false)
+		l.add(toasts[i], dismissAtTimeout)
 	}
 
 	t.Run("the cap holds and the oldest drops", func(t *testing.T) {
@@ -93,7 +93,7 @@ func TestToastLayerArrange(t *testing.T) {
 	})
 
 	first := widget.NewToast(testFace(t), "one", 0)
-	l.add(first, false)
+	l.add(first, dismissAtTimeout)
 	l.Arrange(render.Rect{X: 0, Y: 0, W: 300, H: 200})
 
 	t.Run("a single toast sits bottom-center inside the margin", func(t *testing.T) {
@@ -113,7 +113,7 @@ func TestToastLayerArrange(t *testing.T) {
 	})
 
 	second := widget.NewToast(testFace(t), "two", 0)
-	l.add(second, false)
+	l.add(second, dismissAtTimeout)
 	l.Arrange(render.Rect{X: 0, Y: 0, W: 300, H: 200})
 
 	t.Run("the newest hugs the edge, older stacks above", func(t *testing.T) {
@@ -147,8 +147,8 @@ func TestToastLayerRemoveUnwraps(t *testing.T) {
 	b := widget.NewToast(testFace(t), "b", 0)
 	a.OnDismissed = func() { l.remove(a) }
 	b.OnDismissed = func() { l.remove(b) }
-	l.add(a, false)
-	l.add(b, false)
+	l.add(a, dismissAtTimeout)
+	l.add(b, dismissAtTimeout)
 
 	// A dismissed toast detaches; the survivor stays.
 	a.OnDismissed()
@@ -239,7 +239,7 @@ func TestAToastStackCentresOnTheWidgetItIsOver(t *testing.T) {
 	pane := render.Rect{X: 200, Y: 0, W: 400, H: 300}
 	l.over = rectAt(pane)
 	toast := widget.NewToast(testFace(t), "Removed", 0)
-	l.add(toast, false)
+	l.add(toast, dismissAtTimeout)
 	l.Arrange(render.Rect{W: 600, H: 400})
 	b := toast.Bounds()
 	if c := b.X + b.W/2; c < pane.X+pane.W/2-1 || c > pane.X+pane.W/2+1 {
@@ -265,8 +265,8 @@ func TestAToastClosingOnPressGoesOnTheNextPressOutsideIt(t *testing.T) {
 	var gone []string
 	undo.OnDismissed = func() { gone = append(gone, "undo"); l.remove(undo) }
 	plain.OnDismissed = func() { gone = append(gone, "plain"); l.remove(plain) }
-	l.add(plain, false)
-	l.add(undo, true)
+	l.add(plain, dismissAtTimeout)
+	l.add(undo, dismissOnPress)
 	l.Arrange(render.Rect{W: 600, H: 400})
 	on := undo.Bounds()
 	l.pressed(widget.Point{X: on.X + on.W/2, Y: on.Y + on.H/2})
@@ -305,7 +305,7 @@ func TestAScrolledViewBeneathAToastRepaintsWhole(t *testing.T) {
 		if over {
 			l.over = sc
 		}
-		l.add(widget.NewToast(testFace(t), "Removed", time.Minute), false)
+		l.add(widget.NewToast(testFace(t), "Removed", time.Minute), dismissAtTimeout)
 		win := render.Rect{W: w, H: h}
 		l.Arrange(win)
 		var r repaint.Region
@@ -356,7 +356,7 @@ func TestAToastLeavingItsStackOwesThePixelsItPainted(t *testing.T) {
 	}
 	first := widget.NewToast(testFace(t), "Removed", time.Minute)
 	first.OnDismissed = func() { l.remove(first) }
-	l.add(first, false)
+	l.add(first, dismissAtTimeout)
 	l.Arrange(win)
 	if len(owed) != 0 {
 		t.Fatalf("showing a toast owed %v", owed)
@@ -364,7 +364,7 @@ func TestAToastLeavingItsStackOwesThePixelsItPainted(t *testing.T) {
 	at := painted(t, first, win)
 	second := widget.NewToast(testFace(t), "Removed again", time.Minute)
 	second.OnDismissed = func() { l.remove(second) }
-	l.add(second, false)
+	l.add(second, dismissAtTimeout)
 	if !covered(at) {
 		t.Errorf("the toast the cap dropped painted %v, owed %v", at, owed)
 	}
