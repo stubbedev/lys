@@ -91,6 +91,8 @@ func TestAnArgumentGrammarTheEditorCannotBuildIsRefused(t *testing.T) {
 		"<left|right",
 		"<file>",
 		"<command> <n>",
+		"run=<command>",
+		"<value>px",
 		"[default|on]",
 	} {
 		if g, err := parseArgGrammar(text); !errors.Is(err, errArgGrammar) {

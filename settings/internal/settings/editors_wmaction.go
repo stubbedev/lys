@@ -276,7 +276,7 @@ func (e *wmActionEditor) buildSlot(i int, s argSlot) {
 	if alt := e.values[i].alt; alt >= 0 {
 		for j, w := range s.alts[alt] {
 			for h, hole := range w.holes() {
-				controls = append(controls, e.holeControl(i, j, h, w, hole))
+				controls = append(controls, hole.kind().control(e.k, e.holeSlot(holeAt{i, j, h}, w), w, hole))
 			}
 		}
 	}
@@ -285,20 +285,23 @@ func (e *wmActionEditor) buildSlot(i int, s argSlot) {
 	}
 }
 
-func (e *wmActionEditor) holeSlot(i, j, h int, w argWord, parse func(any) string, read func(string) any) slot {
+type holeAt struct{ slot, word, hole int }
+
+func (e *wmActionEditor) holeSlot(at holeAt, w argWord) slot {
+	word := func() *wordValue { return &e.values[at.slot].words[at.word] }
 	return slot{
-		get: func() any { return read(e.values[i].words[j].holes[h]) },
+		get: func() any { return word().holes[at.hole] },
 		set: func(v any) error {
-			word := &e.values[i].words[j]
-			word.holes[h] = parse(v)
-			word.present = !w.optional || word.holes[h] != ""
+			wv := word()
+			wv.holes[at.hole] = asText(v)
+			wv.present = !w.optional || wv.holes[at.hole] != ""
 			e.store()
 			return nil
 		},
 		unset: func() {
-			word := &e.values[i].words[j]
-			word.holes[h] = ""
-			word.present = !w.optional
+			wv := word()
+			wv.holes[at.hole] = ""
+			wv.present = !w.optional
 			e.store()
 		},
 	}
@@ -306,40 +309,43 @@ func (e *wmActionEditor) holeSlot(i, j, h int, w argWord, parse func(any) string
 
 func asText(v any) string { s, _ := v.(string); return strings.TrimSpace(s) }
 
-// holeBounds are the spin bounds of a numeric hole: lys-wm states none, so
-// they span what a bind sensibly sets.
-var holeBounds = map[holeKind]spinRange{
-	holeWhole:    wholeSpin(0, 100_000),
-	holeSigned:   wholeSpin(-10_000, 10_000),
-	holeFraction: {hi: 16, step: 0.1, digits: 2},
+func (textHole) control(k *kit, s slot, w argWord, hole argHole) control {
+	return placeholderText(k, s, w, hole)
 }
 
-func (e *wmActionEditor) holeControl(i, j, h int, w argWord, hole argHole) control {
-	kind := holeKinds[hole]
-	if b, numeric := holeBounds[kind]; numeric {
-		whole := b.digits == 0
-		s := e.holeSlot(i, j, h, w, func(v any) string {
-			switch n := v.(type) {
-			case int64:
-				return strconv.FormatInt(n, 10)
-			case float64:
-				return strconv.FormatFloat(n, 'f', -1, 64)
-			}
-			return ""
-		}, func(text string) any {
-			f, _ := strconv.ParseFloat(text, 64)
+func (restHole) control(k *kit, s slot, w argWord, hole argHole) control {
+	return placeholderText(k, s, w, hole)
+}
+
+func placeholderText(k *kit, s slot, w argWord, hole argHole) control {
+	c := newText(k, s, w.optional)
+	c.SetPlaceholder(argLabel(string(hole)))
+	return c
+}
+
+func (commandHole) control(k *kit, s slot, _ argWord, _ argHole) control {
+	return newChoiceEditor(k, s, choiceSpec{list: fixed(), free: true, browse: (*kit).appCommandButton})
+}
+
+func (n numberHole) control(k *kit, s slot, _ argWord, _ argHole) control {
+	whole := n.bounds.digits == 0
+	return newNumber(k, slot{
+		get: func() any {
+			f, _ := strconv.ParseFloat(s.text(), 64)
 			if whole {
 				return int64(f)
 			}
 			return f
-		})
-		return newNumber(e.k, s, b)
-	}
-	s := e.holeSlot(i, j, h, w, asText, func(text string) any { return text })
-	if hole == holeCommand {
-		return newChoiceEditor(e.k, s, choiceSpec{list: fixed(), free: true, browse: (*kit).appCommandButton})
-	}
-	c := newText(e.k, s, w.optional)
-	c.SetPlaceholder(argLabel(string(hole)))
-	return c
+		},
+		set: func(v any) error {
+			switch n := v.(type) {
+			case int64:
+				return s.set(strconv.FormatInt(n, 10))
+			case float64:
+				return s.set(strconv.FormatFloat(n, 'f', -1, 64))
+			}
+			return s.set("")
+		},
+		unset: s.unset,
+	}, n.bounds)
 }

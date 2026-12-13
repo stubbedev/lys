@@ -25,37 +25,65 @@ const (
 	holeValue   argHole = "value"
 )
 
-type holeKind int
+type holeKind interface {
+	pattern() string
+	start() string
+	typed() int
+	rest() bool
+	control(k *kit, s slot, w argWord, hole argHole) control
+}
 
-const (
-	holeText holeKind = iota
-	holeWhole
-	holeSigned
-	holeFraction
-	holeRest
+type textHole struct{}
+
+func (textHole) pattern() string { return `[^\s:]+` }
+func (textHole) start() string   { return "" }
+func (textHole) typed() int      { return 0 }
+func (textHole) rest() bool      { return false }
+
+type numberHole struct {
+	digits string
+	first  string
+	bounds spinRange
+}
+
+func (n numberHole) pattern() string { return n.digits }
+func (n numberHole) start() string   { return n.first }
+func (numberHole) typed() int        { return 1 }
+func (numberHole) rest() bool        { return false }
+
+type restHole struct{}
+
+func (restHole) pattern() string { return `.+` }
+func (restHole) start() string   { return "" }
+func (restHole) typed() int      { return 0 }
+func (restHole) rest() bool      { return true }
+
+type commandHole struct{ restHole }
+
+var (
+	wholeHole    = numberHole{digits: `[0-9]+`, first: "1", bounds: wholeSpin(0, 100_000)}
+	signedHole   = numberHole{digits: `-?[0-9]+`, first: "0", bounds: wholeSpin(-10_000, 10_000)}
+	fractionHole = numberHole{digits: `[0-9]+(?:\.[0-9]+)?`, first: "1.5", bounds: spinRange{hi: 16, step: 0.1, digits: 2}}
 )
 
 var holeKinds = map[argHole]holeKind{
-	holeNumber: holeWhole, holeMillis: holeWhole, holeDX: holeSigned, holeDY: holeSigned, holeFactor: holeFraction,
-	holeName: holeText, holeID: holeText, holeOutput: holeText, holeAppID: holeText, holeKey: holeText,
-	holeCommand: holeRest, holeValue: holeRest,
+	holeNumber: wholeHole, holeMillis: wholeHole, holeDX: signedHole, holeDY: signedHole, holeFactor: fractionHole,
+	holeName: textHole{}, holeID: textHole{}, holeOutput: textHole{}, holeAppID: textHole{}, holeKey: textHole{},
+	holeCommand: commandHole{}, holeValue: restHole{},
 }
+
+func (h argHole) kind() holeKind { return holeKinds[h] }
 
 var bareHoles = []argHole{holeNumber, holeName, holeID, holeMillis, holeFactor}
 
 const pixelSuffix = "px"
 
-var holePatterns = map[holeKind]string{
-	holeText:     `[^\s:]+`,
-	holeWhole:    `[0-9]+`,
-	holeSigned:   `-?[0-9]+`,
-	holeFraction: `[0-9]+(?:\.[0-9]+)?`,
-}
-
 type argPart struct {
 	literal string
 	hole    argHole
 }
+
+func (p argPart) isHole() bool { return p.hole != "" }
 
 type argWord struct {
 	parts    []argPart
@@ -63,20 +91,20 @@ type argWord struct {
 }
 
 func (w argWord) literal() (string, bool) {
-	if len(w.parts) != 1 || w.parts[0].hole != "" {
+	if len(w.parts) != 1 || w.parts[0].isHole() {
 		return "", false
 	}
 	return w.parts[0].literal, true
 }
 
 func (w argWord) rest() bool {
-	return len(w.parts) == 1 && holeKinds[w.parts[0].hole] == holeRest
+	return len(w.parts) == 1 && w.parts[0].isHole() && w.parts[0].hole.kind().rest()
 }
 
 func (w argWord) holes() []argHole {
 	var out []argHole
 	for _, p := range w.parts {
-		if p.hole != "" {
+		if p.isHole() {
 			out = append(out, p.hole)
 		}
 	}
@@ -241,7 +269,7 @@ func parseArgWord(text string) (argWord, error) {
 	}
 	var parts []argPart
 	appendLiteral := func(s string) {
-		if n := len(parts); n > 0 && parts[n-1].hole == "" {
+		if n := len(parts); n > 0 && !parts[n-1].isHole() {
 			parts[n-1].literal += s
 			return
 		}
@@ -255,8 +283,12 @@ func parseArgWord(text string) (argWord, error) {
 				return argWord{}, fmt.Errorf("%q: %w", text, errArgGrammar)
 			}
 			name := argHole(text[i+1 : i+end])
-			if _, known := holeKinds[name]; !known {
+			kind, known := holeKinds[name]
+			if !known {
 				return argWord{}, fmt.Errorf("the hole %q: %w", name, errArgGrammar)
+			}
+			if kind.rest() {
+				return argWord{}, fmt.Errorf("the rest hole %q inside a word: %w", name, errArgGrammar)
 			}
 			parts = append(parts, argPart{hole: name})
 			i += end + 1
@@ -350,7 +382,7 @@ func (g argGrammar) format(v argValues) string {
 			var b strings.Builder
 			h := 0
 			for _, p := range w.parts {
-				if p.hole == "" {
+				if !p.isHole() {
 					b.WriteString(p.literal)
 					continue
 				}
@@ -367,31 +399,29 @@ func (w argWord) pattern() *regexp.Regexp {
 	var b strings.Builder
 	b.WriteString("^")
 	for _, p := range w.parts {
-		if p.hole == "" {
+		if !p.isHole() {
 			b.WriteString(regexp.QuoteMeta(p.literal))
 			continue
 		}
-		b.WriteString("(" + holePatterns[holeKinds[p.hole]] + ")")
+		b.WriteString("(" + p.hole.kind().pattern() + ")")
 	}
 	b.WriteString("$")
 	return regexp.MustCompile(b.String())
 }
 
 func (w argWord) match(tokens []string) (wordValue, int, bool) {
-	if w.rest() {
-		if len(tokens) == 0 {
-			return wordValue{}, 0, false
-		}
-		return wordValue{present: true, holes: []string{strings.Join(tokens, " ")}}, len(tokens), true
-	}
 	if len(tokens) == 0 {
 		return wordValue{}, 0, false
 	}
-	m := w.pattern().FindStringSubmatch(tokens[0])
+	n := 1
+	if w.rest() {
+		n = len(tokens)
+	}
+	m := w.pattern().FindStringSubmatch(strings.Join(tokens[:n], " "))
 	if m == nil {
 		return wordValue{}, 0, false
 	}
-	return wordValue{present: true, holes: m[1:]}, 1, true
+	return wordValue{present: true, holes: m[1:]}, n, true
 }
 
 func (a argAlt) match(tokens []string, next func(rest []string) bool) ([]wordValue, bool) {
@@ -421,12 +451,11 @@ func blankWord(w argWord) wordValue {
 func (a argAlt) specificity() (literal int, typed int) {
 	for _, w := range a {
 		for _, p := range w.parts {
-			switch {
-			case p.hole == "":
+			if !p.isHole() {
 				literal += len(p.literal)
-			case holeKinds[p.hole] != holeText && holeKinds[p.hole] != holeRest:
-				typed++
+				continue
 			}
+			typed += p.hole.kind().typed()
 		}
 	}
 	return literal, typed
@@ -497,28 +526,16 @@ func (s argSlot) choose(alt int) slotValue {
 			if w.optional {
 				continue
 			}
-			words[j].holes[h] = holeStart(hole)
+			words[j].holes[h] = hole.kind().start()
 		}
 	}
 	return slotValue{alt: alt, words: words}
 }
 
-func holeStart(h argHole) string {
-	switch holeKinds[h] {
-	case holeWhole:
-		return "1"
-	case holeSigned:
-		return "0"
-	case holeFraction:
-		return "1.5"
-	}
-	return ""
-}
-
 func argWordKey(w argWord) string {
 	var parts []string
 	for _, p := range w.parts {
-		if p.hole != "" {
+		if p.isHole() {
 			parts = append(parts, string(p.hole))
 			continue
 		}
