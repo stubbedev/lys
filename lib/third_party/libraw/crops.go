@@ -4,7 +4,8 @@ import "strings"
 
 // Crop is the visible area LibRaw 0.22.3's identify.cpp gives the raw
 // images of a maker's cameras: those of the models listed (all, where
-// none is; a model's name or, with ModelContains, a part of it) whose
+// none is; a model's name or, with ModelContains, a part of it; an
+// Olympus's camera type, OlympusCrop) whose
 // raw image is RawWidth wide (any, where 0) and, with RawHeight, that
 // high; with MinHeight or MaxHeight, of at least or at most that many
 // rows. The area is Width x Height from the top left corner, each 0 for
@@ -65,6 +66,20 @@ func CropOf(maker, model string, w, h int) (Crop, bool) {
 	return Crop{}, false
 }
 
+// OlympusCrop is the visible width and height LibRaw gives an Olympus
+// raw image of w x h (h its rows, made even) whose maker note names its
+// camera type (tag 0x0207, "D4593"; "" none): its raw width's trim, then
+// its camera type's, the two adding up as identify.cpp applies them.
+func OlympusCrop(cameraType string, w, h int) (int, int) {
+	if c, ok := CropOf("Olympus", "", w, h); ok {
+		w, h = c.Size(w, h)
+	}
+	if c, ok := CropOf("Olympus", cameraType, 0, 0); ok {
+		w, h = c.Size(w, h)
+	}
+	return w, h
+}
+
 func containsFold(list []string, s string) bool {
 	for _, v := range list {
 		if strings.EqualFold(v, s) {
@@ -85,8 +100,10 @@ func anyIn(parts []string, s string) bool {
 
 // crops are identify.cpp's per-model raw crops (identify_finetune_dcr
 // and the maker sections of identify, LibRaw 0.22.3), in its order. Its
-// models told apart by their maker notes' camera id are told apart here
-// by their EXIF model, which LibRaw maps those ids to.
+// Sony models told apart by their maker notes' camera id are told apart
+// here by their EXIF model, which LibRaw maps those ids to; its Olympus
+// models by their camera type, as LibRaw tells them apart, in entries of
+// no raw width after those of a raw width and no model (OlympusCrop).
 var crops = [...]Crop{
 	{Maker: "Sony", Models: []string{"ILCE-7RM5", "ILCE-7CR", "ILX-LR1"}, RawWidth: 6304},
 	{Maker: "Sony", Models: []string{"ILCE-7RM5", "ILCE-7CR", "ILX-LR1"}, RawWidth: 6656, Width: 6272, Height: 4180},
@@ -130,4 +147,15 @@ var crops = [...]Crop{
 	{Maker: "Sony", Models: []string{"ILCE-7M4", "ILCE-7CM2", "ILME-FX2"}},
 	{Maker: "Sony", Models: []string{"ILCE-6700", "ZV-E10M2", "ILME-FX30"}, RawWidth: 6656, Width: 6240, Height: 4168},
 	{Maker: "Sony", Models: []string{"ILCE-6700", "ZV-E10M2", "ILME-FX30"}, TrimWidth: 32},
+	{Maker: "Olympus", RawWidth: 4100, TrimWidth: 4},
+	{Maker: "Olympus", RawWidth: 4080, TrimWidth: 24},
+	{Maker: "Olympus", RawWidth: 10400, TrimWidth: 12},
+	{Maker: "Olympus", RawWidth: 8200, TrimWidth: 30},
+	{Maker: "Olympus", RawWidth: 8180, TrimWidth: 10},
+	{Maker: "Olympus", RawWidth: 9280, TrimWidth: 6, TrimHeight: 6},
+	{Maker: "Olympus", Models: []string{"D4041", "S0004"}, TrimWidth: 20},
+	{Maker: "Olympus", Models: []string{"D4572"}, TrimWidth: 16},
+	{Maker: "Olympus", Models: []string{"S0003"}, TrimWidth: 30},
+	{Maker: "Olympus", Models: []string{"D4586"}, TrimWidth: 16},
+	{Maker: "Olympus", Models: []string{"D4593", "D4603", "D4605"}, TrimWidth: 26},
 }

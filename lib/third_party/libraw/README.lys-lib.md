@@ -14,14 +14,23 @@ hand into data in its order: the columns and rows it trims or the size
 it sets by maker, model and raw size, and the black level it sets with
 them. Its models told apart by their maker notes' camera id
 (`SonyID_ILCE_1` and the like) are listed by the EXIF model LibRaw maps
-those ids to. So far the Sony cameras' crops are transcribed (the
-section `makeIs(LIBRAW_CAMERAMAKER_Sony)` of `identify_finetune_dcr`);
-each other maker's join with lys's support for its raw images. LibRaw
-sets no Sony white level per model beyond its colour table's.
+those ids to. The Sony cameras' crops are transcribed (the section
+`makeIs(LIBRAW_CAMERAMAKER_Sony)` of `identify_finetune_dcr`), and the
+Olympus ones (the section `makeIs(LIBRAW_CAMERAMAKER_Olympus)` of
+`identify`): the trims by raw width and those by the maker note's
+camera type, which add up (`OlympusCrop`); each other maker's join with
+lys's support for its raw images. LibRaw sets no Sony white level per
+model beyond its colour table's; of the Olympus white levels it sets
+per camera type, only the Stylus 1's applies to the coding lys reads,
+and at its 12 bits it is full scale, as lys takes it.
 
-Only data is carried, no LibRaw code: `Lookup` and `CropOf` are lys's
-own, finding an entry as LibRaw reads its table and tests its cameras
-(the first that matches, in order).
+`models.go` is the aliases of `src/metadata/normalize_model.cpp` of the
+same commit (so far Olympus's), by which LibRaw names a camera for its
+colour table from its EXIF model.
+
+Only data is carried, no LibRaw code: `Lookup`, `CropOf`, `OlympusCrop`
+and `NormalizedModel` are lys's own, finding an entry as LibRaw reads
+its table and tests its cameras (the first that matches, in order).
 
 ## Licence
 

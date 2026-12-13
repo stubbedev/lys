@@ -308,8 +308,8 @@ type rawSource interface {
 }
 
 // rawSource is the raw image of a DNG or of a camera maker's raw format
-// lys reads (Sony's ARW, Canon's CR2, Nikon's NEF); errNoRawSource for
-// another.
+// lys reads (Sony's ARW, Canon's CR2, Nikon's NEF, Olympus's ORF);
+// errNoRawSource for another.
 func (t rawTIFF) rawSource() (rawSource, error) {
 	ifd0, ifd, err := t.dngRawIFD()
 	switch {
@@ -329,6 +329,8 @@ func (t rawTIFF) rawSource() (rawSource, error) {
 		return t.canonSource(ifd0)
 	case strings.EqualFold(maker, "NIKON CORPORATION"), strings.EqualFold(maker, "NIKON"):
 		return t.nikonSource(ifd0, subs)
+	case isOlympus(maker):
+		return t.olympusSource(ifd0)
 	}
 	return nil, errNoRawSource
 }

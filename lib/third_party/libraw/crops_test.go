@@ -48,3 +48,57 @@ func TestRawImagesCropAsLibRawCropsThem(t *testing.T) {
 		t.Errorf("another maker's camera crops as %+v", crop)
 	}
 }
+
+// An Olympus raw image's visible size is LibRaw 0.22.3's (raw-identify
+// -v on ORFs of these sizes and camera types): its raw width's trim and
+// its camera type's adding up, its height's six rows at 9280 columns; a
+// camera type of no trim, or none, trims nothing more, and the model
+// plays no part.
+func TestOlympusRawImagesCropAsLibRawCropsThem(t *testing.T) {
+	for _, c := range []struct {
+		cameraType   string
+		w, h         int
+		wantW, wantH int
+	}{
+		{"", 4100, 24, 4096, 24},
+		{"", 4080, 24, 4056, 24},
+		{"", 10400, 24, 10388, 24},
+		{"", 8200, 24, 8170, 24},
+		{"", 8180, 24, 8170, 24},
+		{"", 9280, 30, 9274, 24},
+		{"D4593", 128, 24, 102, 24},
+		{"D4603", 128, 24, 102, 24},
+		{"D4605", 128, 24, 102, 24},
+		{"D4593", 4100, 24, 4070, 24},
+		{"D4041", 128, 24, 108, 24},
+		{"S0004", 128, 24, 108, 24},
+		{"D4572", 128, 24, 112, 24},
+		{"S0003", 128, 24, 98, 24},
+		{"D4586", 128, 24, 112, 24},
+		{"", 96, 48, 96, 48},
+		{"D4545", 96, 48, 96, 48},
+	} {
+		if w, h := libraw.OlympusCrop(c.cameraType, c.w, c.h); w != c.wantW || h != c.wantH {
+			t.Errorf("camera type %q %dx%d shows %dx%d, want %dx%d", c.cameraType, c.w, c.h, w, h, c.wantW, c.wantH)
+		}
+	}
+}
+
+// LibRaw names a camera by the model its EXIF model is an alias of, the
+// model itself where it is none, and another maker's alike name as it
+// is.
+func TestCameraModelsNormalizeAsLibRawNormalizesThem(t *testing.T) {
+	for _, c := range []struct{ maker, model, want string }{
+		{"Olympus", "E-M1MarkII", "E-M1 Mark II"},
+		{"Olympus", "E-M5_M3", "E-M5 Mark III"},
+		{"Olympus", "STYLUS1,1s", "Stylus 1"},
+		{"Olympus", "SH-3", "SH-2"},
+		{"Olympus", "E-M1 Mark II", "E-M1 Mark II"},
+		{"Olympus", "E-M10", "E-M10"},
+		{"Sony", "E-M1MarkII", "E-M1MarkII"},
+	} {
+		if got := libraw.NormalizedModel(c.maker, c.model); got != c.want {
+			t.Errorf("%s %q is named %q, want %q", c.maker, c.model, got, c.want)
+		}
+	}
+}

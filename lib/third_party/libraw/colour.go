@@ -2,10 +2,11 @@
 // table (src/tables/colordata.cpp: for each camera model, the matrix
 // taking XYZ to its sensor's colours, from Adobe DNG Converter unless
 // LibRaw notes otherwise, and the black and white levels it overrides),
-// which gen.go writes into colordata.go, and the visible area of each
+// which gen.go writes into colordata.go; the visible area of each
 // camera's raw image, transcribed into crops.go from
-// src/metadata/identify.cpp. It is LibRaw LLC's, taken under the CDDL
-// 1.0 (LICENSE); no LibRaw code is carried.
+// src/metadata/identify.cpp; and the model aliases of
+// src/metadata/normalize_model.cpp, in models.go. It is LibRaw LLC's,
+// taken under the CDDL 1.0 (LICENSE); no LibRaw code is carried.
 package libraw
 
 import "strings"
