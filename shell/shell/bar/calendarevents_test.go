@@ -217,13 +217,13 @@ func TestTheClockPeriodIsInTheShellLanguage(t *testing.T) {
 func TestTheAgendaTimeCarriesTheShellLanguagesPeriod(t *testing.T) {
 	at := time.Date(2026, time.March, 4, 15, 7, 0, 0, time.UTC)
 	spanish := clockNamesIn(t, "es")
-	if got, want := clockText(at, true, spanish), "3:07 p. m."; got != want {
+	if got, want := clockText(at, clock12h, spanish), "3:07 p. m."; got != want {
 		t.Errorf("Spanish 12-hour agenda time = %q, want %q", got, want)
 	}
-	if got, want := clockText(at, false, spanish), "15:07"; got != want {
+	if got, want := clockText(at, clock24h, spanish), "15:07"; got != want {
 		t.Errorf("Spanish 24-hour agenda time = %q, want %q, without a period", got, want)
 	}
-	if got, want := clockText(at, true, clockNamesIn(t, "en-US")), "3:07 PM"; got != want {
+	if got, want := clockText(at, clock12h, clockNamesIn(t, "en-US")), "3:07 PM"; got != want {
 		t.Errorf("English 12-hour agenda time = %q, want %q", got, want)
 	}
 }

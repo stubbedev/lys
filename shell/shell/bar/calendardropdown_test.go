@@ -194,8 +194,7 @@ func TestCalendarHeroAndAgendaShowTheSameHour(t *testing.T) {
 		if got := v.hours.Text(); got != c.hero {
 			t.Errorf("%s: the hero shows the hour %q, want %q", c.format, got, c.hero)
 		}
-		use12h := calendarIs12h(c.format)
-		if got := clockText(at, use12h, strftime.English); got != c.agenda {
+		if got := clockText(at, clockTimesOf(c.format), strftime.English); got != c.agenda {
 			t.Errorf("%s: the agenda shows %q, want %q", c.format, got, c.agenda)
 		}
 	}
@@ -214,5 +213,20 @@ func TestCalendarTicksOnlyWhenTheHeroChanges(t *testing.T) {
 	onMinute := time.Date(2026, time.March, 4, 3, 8, 0, 0, time.UTC)
 	if got := calendarTickDelay(onMinute, false); got != time.Minute {
 		t.Errorf("on the minute the next tick is in %v, want a full minute", got)
+	}
+}
+
+func TestAClockFormatWithAnHourOfTwelveOrAPeriodShowsTheTwelveHourClock(t *testing.T) {
+	for format, want := range map[string]bool{"%I:%M": true, "%H:%M %p": true, "%H:%M": false, "%a %d %b": false} {
+		if got := clockTimesOf(format).showsPeriod; got != want {
+			t.Errorf("%q shows the 12-hour clock: %v, want %v", format, got, want)
+		}
+	}
+	at := time.Date(2026, time.March, 4, 15, 0, 0, 0, time.UTC)
+	if got := clockTimesFor(true).forecastHour.FormatIn(at, strftime.English); got != "3 PM" {
+		t.Errorf("the 12-hour forecast hour is %q, want 3 PM", got)
+	}
+	if got := clockTimesFor(false).forecastHour.FormatIn(at, strftime.English); got != "15:00" {
+		t.Errorf("the 24-hour forecast hour is %q, want 15:00", got)
 	}
 }

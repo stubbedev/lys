@@ -125,11 +125,11 @@ func TestMailAccordionHeadsEachAccountAndPeeksAtItsNewestUnread(t *testing.T) {
 	if got := treetest.WithClass(rows[2], "mail-message-snippet"); len(got) != 0 {
 		t.Error("a message without text shows an empty snippet line")
 	}
-	use12h := calendarIs12h(ctx.Config.Clock.Format.String())
-	if got, want := itemText(rows[0], "mail-message-time"), clockText(now, use12h, shellClockNames()); got != want {
+	clock := shellClock(ctx.Config)
+	if got, want := itemText(rows[0], "mail-message-time"), clockText(now, clock, shellClockNames()); got != want {
 		t.Errorf("today's message reads %q, want the time %q", got, want)
 	}
-	if got, want := itemText(rows[2], "mail-message-time"), mailTime(now.AddDate(0, 0, -3), now, use12h); got != want {
+	if got, want := itemText(rows[2], "mail-message-time"), mailTime(now.AddDate(0, 0, -3), now, clock); got != want {
 		t.Errorf("an older message reads %q, want %q", got, want)
 	}
 	if len(messageRows(home)) != 0 {
@@ -152,22 +152,22 @@ func TestMailPeekIsBounded(t *testing.T) {
 func TestMailMessageTime(t *testing.T) {
 	zone := time.FixedZone("x", 2*3600)
 	now := time.Date(2026, 12, 13, 0, 30, 0, 0, zone)
-	if got, want := mailTime(now.Add(-10*time.Minute).UTC(), now, false), clockText(time.Date(2026, 12, 13, 0, 20, 0, 0, zone), false, shellClockNames()); got != want {
+	if got, want := mailTime(now.Add(-10*time.Minute).UTC(), now, clock24h), clockText(time.Date(2026, 12, 13, 0, 20, 0, 0, zone), clock24h, shellClockNames()); got != want {
 		t.Errorf("a message 10 min ago, today in the clock's zone though yesterday in UTC, reads %q, want %q", got, want)
 	}
-	if got, want := mailTime(now.Add(-time.Hour), now, false), i18n.Shell().Weekday(now.Add(-time.Hour)); got != want {
+	if got, want := mailTime(now.Add(-time.Hour), now, clock24h), i18n.Shell().Weekday(now.Add(-time.Hour)); got != want {
 		t.Errorf("a message of yesterday reads %q, want its weekday %q", got, want)
 	}
 	sixDays := now.AddDate(0, 0, -6)
-	if got, want := mailTime(sixDays, now, false), i18n.Shell().Weekday(sixDays); got != want {
+	if got, want := mailTime(sixDays, now, clock24h), i18n.Shell().Weekday(sixDays); got != want {
 		t.Errorf("a message of six days ago reads %q, want its weekday %q", got, want)
 	}
 	week := now.AddDate(0, 0, -7)
-	if got, want := mailTime(week, now, false), i18n.Shell().Date(week); got != want {
+	if got, want := mailTime(week, now, clock24h), i18n.Shell().Date(week); got != want {
 		t.Errorf("a message of a week ago reads %q, want its date %q: a weekday would read as this week's", got, want)
 	}
 	future := now.AddDate(0, 0, 2)
-	if got, want := mailTime(future, now, false), i18n.Shell().Date(future); got != want {
+	if got, want := mailTime(future, now, clock24h), i18n.Shell().Date(future); got != want {
 		t.Errorf("a message dated ahead reads %q, want its date %q", got, want)
 	}
 }

@@ -33,7 +33,7 @@ func startCalendar(cfg config.ClockConfig, current func() *config.Config, clk *t
 		log.Print(err)
 	}
 	store.RunReminders(func(r calendar.Reminder) {
-		desktopnotify.Notify(i18n.T("dropdown-calendar-title"), r.Summary, reminderBody(r.Occurrence, calendarIs12h(current().Clock.Format.String()), shellClockNames()), "ld-calendar-symbolic")
+		desktopnotify.Notify(i18n.T("dropdown-calendar-title"), r.Summary, reminderBody(r.Occurrence, shellClock(current()), shellClockNames()), "ld-calendar-symbolic")
 	})
 	changes, stop := clk.Changes()
 	done := make(chan struct{})
@@ -71,29 +71,29 @@ func sameCalendars(a, b []config.CalendarSource) bool {
 	return true
 }
 
-func clockText(t time.Time, use12h bool, names strftime.Names) string {
-	return calendarClock(use12h).time.FormatIn(t, names)
+func clockText(t time.Time, clock clockTimes, names strftime.Names) string {
+	return clock.time.FormatIn(t, names)
 }
 
-func eventTimeText(o calendar.Occurrence, use12h bool, names strftime.Names) string {
+func eventTimeText(o calendar.Occurrence, clock clockTimes, names strftime.Names) string {
 	if o.AllDay {
 		return i18n.T("dropdown-calendar-all-day")
 	}
 	if o.End.Equal(o.Start) {
-		return clockText(o.Start, use12h, names)
+		return clockText(o.Start, clock, names)
 	}
-	return clockText(o.Start, use12h, names) + " – " + clockText(o.End, use12h, names)
+	return clockText(o.Start, clock, names) + " – " + clockText(o.End, clock, names)
 }
 
-func reminderBody(o calendar.Occurrence, use12h bool, names strftime.Names) string {
-	body := eventTimeText(o, use12h, names)
+func reminderBody(o calendar.Occurrence, clock clockTimes, names strftime.Names) string {
+	body := eventTimeText(o, clock, names)
 	if o.Location != "" {
 		body += "\n" + o.Location
 	}
 	return body
 }
 
-func nextEventText(store *calendar.Store, now time.Time, use12h bool, names strftime.Names) string {
+func nextEventText(store *calendar.Store, now time.Time, clock clockTimes, names strftime.Names) string {
 	if store == nil {
 		return ""
 	}
@@ -101,7 +101,7 @@ func nextEventText(store *calendar.Store, now time.Time, use12h bool, names strf
 	if !ok {
 		return ""
 	}
-	when := clockText(o.Start, use12h, names)
+	when := clockText(o.Start, clock, names)
 	if y, m, d := o.Start.Date(); y != now.Year() || m != now.Month() || d != now.Day() {
 		when = names.ShortWeekdays[o.Start.Weekday()] + " " + when
 	}
@@ -110,7 +110,7 @@ func nextEventText(store *calendar.Store, now time.Time, use12h bool, names strf
 
 func clockLabel(cfg config.ClockConfig, store *calendar.Store, now time.Time, names strftime.Names) string {
 	return barview.ClockLabel(cfg, now, names, func() string {
-		return nextEventText(store, now, calendarIs12h(cfg.Format.String()), names)
+		return nextEventText(store, now, clockTimesOf(cfg.Format.String()), names)
 	})
 }
 
@@ -126,7 +126,7 @@ func newCalendarAgenda(font render.Font, px float64) *calendarAgenda {
 	return a
 }
 
-func (a *calendarAgenda) show(events []calendar.Occurrence, use12h bool, names strftime.Names) {
+func (a *calendarAgenda) show(events []calendar.Occurrence, clock clockTimes, names strftime.Names) {
 	a.Clear()
 	if len(events) == 0 {
 		empty := widget.NewLabel(a.font, a.px, i18n.T("dropdown-calendar-no-events"), 0)
@@ -143,7 +143,7 @@ func (a *calendarAgenda) show(events []calendar.Occurrence, use12h bool, names s
 		stripe.SetInlineStyle("background-color: " + o.Color + ";")
 		stripe.SetSizeRequest(int(styling.RemBase/4), 0)
 		text := widget.NewBox(widget.Column, th.Spacing/4, 0)
-		when := widget.NewLabel(a.font, a.px*styling.Caption.Ratio(), eventTimeText(o, use12h, names), 0)
+		when := widget.NewLabel(a.font, a.px*styling.Caption.Ratio(), eventTimeText(o, clock, names), 0)
 		when.AddClass("cal-event-time", css.Caption, css.DimLabel, css.Numeric)
 		summary := widget.NewLabel(a.font, a.px, o.Summary, 0)
 		summary.AddClass("cal-event-summary")

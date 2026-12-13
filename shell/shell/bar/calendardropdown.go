@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/strftime"
@@ -40,39 +41,49 @@ func (calendarNames) FormatDate(d widget.Date) string {
 		i18n.Str("year", strconv.Itoa(d.Year)))
 }
 
-// clockTimes is how every calendar clock shows a time: the hero's
-// hour, unpadded on the 12-hour clock and two digits on the 24-hour
-// one, and the agenda's time, which shows the hour the same way.
-type clockTimes struct{ hour, time *strftime.Layout }
-
-func newClockTimes(hour, period string) clockTimes {
-	return clockTimes{hour: strftime.MustCompile(hour), time: strftime.MustCompile(hour + ":%M" + period)}
+// clockTimes is how every shell clock shows a time: the hero's hour,
+// unpadded on the 12-hour clock and two digits on the 24-hour one; the
+// agenda's time, which shows the hour the same way; a forecast's hour
+// ("3 PM" or "15:00"); and whether the time carries a period.
+type clockTimes struct {
+	hour, time, forecastHour *strftime.Layout
+	showsPeriod              bool
 }
 
-const (
-	clockHour12h = "%-I"
-	clockPeriod  = " %p"
-)
-
 var (
-	clock12h     = newClockTimes(clockHour12h, clockPeriod)
-	clock24h     = newClockTimes("%H", "")
+	clock12h = clockTimes{
+		hour: strftime.MustCompile("%-I"), time: strftime.MustCompile("%-I:%M %p"),
+		forecastHour: strftime.MustCompile("%-I %p"), showsPeriod: true,
+	}
+	clock24h = clockTimes{
+		hour: strftime.MustCompile("%H"), time: strftime.MustCompile("%H:%M"),
+		forecastHour: strftime.MustCompile("%H:%M"),
+	}
 	minuteLayout = strftime.MustCompile("%M")
 	secondLayout = strftime.MustCompile("%S")
 	periodLayout = strftime.MustCompile("%p")
 )
 
-func calendarClock(use12h bool) clockTimes {
-	if use12h {
+// clockTimesOf is the clock a strftime clock format shows: the 12-hour
+// one when the format uses %I or %p.
+func clockTimesOf(format string) clockTimes {
+	if strings.Contains(format, "%I") || strings.Contains(format, "%p") {
 		return clock12h
 	}
 	return clock24h
 }
 
-// calendarIs12h reports whether the clock format uses %I or %p.
-func calendarIs12h(format string) bool {
-	return strings.Contains(format, "%I") || strings.Contains(format, "%p")
+// clockTimesFor is the 12-hour clock where twelveHour says so, else the
+// 24-hour one.
+func clockTimesFor(twelveHour bool) clockTimes {
+	if twelveHour {
+		return clock12h
+	}
+	return clock24h
 }
+
+// shellClock is the clock the shell's clock format shows.
+func shellClock(cfg *config.Config) clockTimes { return clockTimesOf(cfg.Clock.Format.String()) }
 
 // calendarView is the calendar dropdown: the clock hero over the month
 // grid, ticking every second while open.
@@ -189,15 +200,15 @@ func (v *calendarView) goToToday() { v.cal.Select(v.today) }
 func (v *calendarView) tick() {
 	now := v.now()
 	clock := v.ctx.Config.Clock
-	use12h := calendarIs12h(clock.Format.String())
+	times := clockTimesOf(clock.Format.String())
 	names := shellClockNames()
-	v.hours.SetText(calendarClock(use12h).hour.FormatIn(now, names))
+	v.hours.SetText(times.hour.FormatIn(now, names))
 	v.minutes.SetText(minuteLayout.FormatIn(now, names))
 	v.seconds.SetText(secondLayout.FormatIn(now, names))
 	v.ampm.SetText(periodLayout.FormatIn(now, names))
 	v.seconds.SetVisible(clock.DropdownShowSeconds)
 	v.secSep.SetVisible(clock.DropdownShowSeconds)
-	v.ampm.SetVisible(use12h)
+	v.ampm.SetVisible(times.showsPeriod)
 	// show-seconds stops the separator blink.
 	setClass(v.timeRow, "show-seconds", clock.DropdownShowSeconds)
 	v.dayName.SetText(shellClockNames().Weekdays[now.Weekday()])
@@ -296,7 +307,7 @@ func (v *calendarView) showAgenda() {
 	if day.IsZero() {
 		day = v.today
 	}
-	v.agenda.show(v.day(day), calendarIs12h(v.ctx.Config.Clock.Format.String()), shellClockNames())
+	v.agenda.show(v.day(day), shellClock(v.ctx.Config), shellClockNames())
 }
 
 func (v *calendarView) dayDetail(d widget.Date) string { return dayDetail(v.day(d)) }
