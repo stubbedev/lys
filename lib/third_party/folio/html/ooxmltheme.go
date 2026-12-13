@@ -16,6 +16,9 @@ type ooxmlTheme struct {
 	// line and background fill styles a shape's style or a slide's
 	// background names by number, in order.
 	fills, lines, backs []*xnode
+	// effects are the theme's effect styles, which a shape's style
+	// names by number.
+	effects []*xnode
 	// clrMap maps the text and background colour names a part uses
 	// (tx1, bg1, tx2, bg2, and the others to themselves) onto the scheme's,
 	// as a slide master's colour map says; nil for the default one.
@@ -78,6 +81,7 @@ func (o *ooxml) readTheme(part string) ooxmlTheme {
 	t.fills = styles.child("fillStyleLst").children()
 	t.lines = styles.child("lnStyleLst").children()
 	t.backs = styles.child("bgFillStyleLst").children()
+	t.effects = styles.child("effectStyleLst").children()
 	return t
 }
 

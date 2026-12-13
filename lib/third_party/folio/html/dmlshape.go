@@ -246,10 +246,15 @@ func (t ooxmlTheme) shapePicture(spPr, style *xnode, w, h float64) (dmlPicture, 
 	if hasLine {
 		pad = float64(line.width*2) + 1
 	}
+	effects := t.shapeEffects(spPr, style)
+	pad += effects.reach()
 	dx, dy, bw, bh = dx-pad, dy-pad, bw+float64(2*pad), bh+float64(2*pad)
 	var b strings.Builder
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + f2(bw) + `" height="` + f2(bh) + `" viewBox="` + f2(dx) + " " + f2(dy) + " " + f2(bw) + " " + f2(bh) + `">`)
 	b.WriteString("<defs>" + fill.defs)
+	if !effects.none() {
+		b.WriteString(effects.filter(dx, dy, bw, bh))
+	}
 	ln := spPr.child("ln")
 	for _, end := range []string{"headEnd", "tailEnd"} {
 		if shape, ok := dmlArrows[ln.child(end).at("type")]; ok && hasLine {
@@ -263,6 +268,9 @@ func (t ooxmlTheme) shapePicture(spPr, style *xnode, w, h float64) (dmlPicture, 
 	}
 	if turn.flipV {
 		sy = -1
+	}
+	if !effects.none() {
+		b.WriteString(`<g filter="url(#effects)">`)
 	}
 	b.WriteString(`<g transform="translate(` + f2(float64(w/2)) + " " + f2(float64(h/2)) + ") rotate(" + f2(turn.rot) + ") scale(" + f2(sx) + " " + f2(sy) + ") translate(" + f2(float64(-w/2)) + " " + f2(float64(-h/2)) + `)">`)
 	for _, p := range geometryOf(spPr, w, h) {
@@ -300,6 +308,10 @@ func (t ooxmlTheme) shapePicture(spPr, style *xnode, w, h float64) (dmlPicture, 
 		}
 		b.WriteString("/>")
 	}
-	b.WriteString("</g></svg>")
+	b.WriteString("</g>")
+	if !effects.none() {
+		b.WriteString("</g>")
+	}
+	b.WriteString("</svg>")
 	return dmlPicture{svg: b.String(), dx: dx, dy: dy, bw: bw, bh: bh}, true
 }
