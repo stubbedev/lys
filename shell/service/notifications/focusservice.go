@@ -58,7 +58,7 @@ func (s *Service) SetDND(on bool) {
 		s.focus.manual = on
 		s.saveDNDLocked(on)
 	}
-	s.refocusUnlock(true)
+	s.refocusAnnounceUnlock()
 }
 
 // ToggleDND flips do-not-disturb as SetDND does, returning the new state.
@@ -75,14 +75,14 @@ func (s *Service) ToggleDND() bool {
 func (s *Service) SetDNDUntil(until time.Time) {
 	s.mu.Lock()
 	s.focus.override = &focusOverride{on: true, until: until}
-	s.refocusUnlock(true)
+	s.refocusAnnounceUnlock()
 }
 
 // SetFocusRules replaces the do-not-disturb rules.
 func (s *Service) SetFocusRules(r notifypolicy.FocusRules) {
 	s.mu.Lock()
 	s.focus.rules = r
-	s.refocusUnlock(false)
+	s.refocusUnlock()
 }
 
 // SetSharing tells whether the screen is shared or recorded. A change
@@ -95,7 +95,7 @@ func (s *Service) SetSharing(on bool) {
 	}
 	s.focus.sharing = on
 	s.endOpenOverrideLocked()
-	s.refocusUnlock(false)
+	s.refocusUnlock()
 }
 
 // SetFullscreen tells whether a window is fullscreen. A change ends an
@@ -108,14 +108,14 @@ func (s *Service) SetFullscreen(on bool) {
 	}
 	s.focus.fullscreen = on
 	s.endOpenOverrideLocked()
-	s.refocusUnlock(false)
+	s.refocusUnlock()
 }
 
 // ClockJumped re-evaluates the schedule after the wall clock jumped (a
 // resume, a step, a time-zone change).
 func (s *Service) ClockJumped() {
 	s.mu.Lock()
-	s.refocusUnlock(false)
+	s.refocusUnlock()
 }
 
 func (s *Service) endOpenOverrideLocked() {
@@ -130,10 +130,24 @@ func (s *Service) focusWake() {
 		s.focus.override = nil
 	}
 	s.focusStop = nil
-	s.refocusUnlock(false)
+	s.refocusUnlock()
 }
 
-func (s *Service) refocusUnlock(always bool) {
+func (s *Service) refocusUnlock() {
+	changed := s.refocusLocked()
+	s.mu.Unlock()
+	if changed {
+		s.notify(Event{Kind: EventDnd})
+	}
+}
+
+func (s *Service) refocusAnnounceUnlock() {
+	s.refocusLocked()
+	s.mu.Unlock()
+	s.notify(Event{Kind: EventDnd})
+}
+
+func (s *Service) refocusLocked() bool {
 	if s.focusStop != nil {
 		s.focusStop()
 		s.focusStop = nil
@@ -145,10 +159,7 @@ func (s *Service) refocusUnlock(always bool) {
 	f := s.focus.evaluate(now)
 	changed := f != s.focusShown
 	s.focusShown = f
-	s.mu.Unlock()
-	if changed || always {
-		s.notify(Event{Kind: EventDnd})
-	}
+	return changed
 }
 
 // Audible reports whether n may make a sound now: do-not-disturb lets it

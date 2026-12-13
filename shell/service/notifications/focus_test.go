@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 func TestAFocusReasonReadsBackFromItsName(t *testing.T) {
@@ -306,5 +307,26 @@ func TestDoNotDisturbUntilATime(t *testing.T) {
 	advance(s, time.Hour)
 	if s.DND() {
 		t.Fatal("still on after its time")
+	}
+}
+
+func TestAHandSetDoNotDisturbIsAnnouncedEvenUnchangedAndARuleChangeOnlyWhenItChangesFocus(t *testing.T) {
+	s := newTestService(t)
+	feed, _ := s.Subscribe()
+	s.SetFocusRules(notifypolicy.FocusRules{})
+	select {
+	case ev := <-feed:
+		t.Fatalf("a rule change that left focus off announced %+v", ev)
+	case <-time.After(quietWindow):
+	}
+	s.SetDND(false)
+	settle(s)
+	if ev := waittest.For(t, feed, "the dnd event"); ev.Kind != EventDnd {
+		t.Fatalf("event = %+v, want the dnd event", ev)
+	}
+	s.SetFocusRules(notifypolicy.FocusRules{WhileSharing: true})
+	s.SetSharing(true)
+	if ev := waittest.For(t, feed, "the dnd event of the share"); ev.Kind != EventDnd {
+		t.Fatalf("event = %+v, want the dnd event", ev)
 	}
 }
