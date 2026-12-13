@@ -352,8 +352,7 @@
       "lib/vaultserver",
       "lib/xdg",
       "mail/mailapi",
-      "power/profile",
-      "ui/widget"
+      "power/profile"
     ],
     "external": [
       "bufio",
