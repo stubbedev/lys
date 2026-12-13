@@ -85,7 +85,7 @@ func cssImagesChanged() {
 	fx := effectsOf(l)
 	loadAsset(cssImageWatchKey{}, l, func() {
 		for _, f := range files {
-			if f.changed() {
+			if fx.changed(f) {
 				reloads = append(reloads, fx.reloadCSSImage(f))
 			}
 		}
@@ -101,7 +101,7 @@ func cssImagesChanged() {
 }
 
 func (fx assetEffects) reloadCSSImage(was styleFile) cssImageReload {
-	file, err := statStyleFile(was.path)
+	file, err := fx.stat(was.path)
 	if err != nil {
 		return cssImageReload{was: was, err: err}
 	}
@@ -161,7 +161,7 @@ func (c *cssImageCache) settled(path string) (*render.Icon, bool) {
 func (c *cssImageCache) decode(fx assetEffects, path string) error {
 	var err error
 	c.imgs.Fetch(path, func() (cssImage, int) {
-		file, _ := statStyleFile(path)
+		file, _ := fx.stat(path)
 		var icon *render.Icon
 		icon, err = fx.decodeCSSImage(path)
 		return cssImage{icon: icon, file: file}, cssImageCost(path, icon)

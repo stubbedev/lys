@@ -38,12 +38,13 @@ var assets = newAssetQueue()
 
 type assetEffects struct {
 	read   func(path string, limit int64) ([]byte, error)
+	stat   func(path string) (styleFile, error)
 	parse  func(css string) (*style.Sheet, []string)
 	decode func(data []byte, name string, size int, frac uint32, weight render.StrokeWeight) (*render.Icon, error)
 }
 
 func realEffects() assetEffects {
-	return assetEffects{read: assetfile.Read, parse: style.ParseCollecting, decode: icons.DecodeIcon}
+	return assetEffects{read: assetfile.Read, stat: statStyleFile, parse: style.ParseCollecting, decode: icons.DecodeIcon}
 }
 
 func effectsOf(l *eventLoop) assetEffects {

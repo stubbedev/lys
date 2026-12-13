@@ -796,13 +796,19 @@ func splitOnIdent(ts []token, name string) [][]token {
 // ref stands alone). An error drops the import with a warning.
 type ImportResolver func(ref, base string) (path, content string, err error)
 
+// ImportPath is the file an @import of ref names from a sheet at
+// base: ref itself when absolute or without a base, else beside base.
+func ImportPath(ref, base string) string {
+	if base == "" || filepath.IsAbs(ref) {
+		return ref
+	}
+	return filepath.Join(filepath.Dir(base), ref)
+}
+
 // FileImport is the default resolver: the filesystem, relative to the
 // importing file's directory.
 func FileImport(ref, base string) (string, string, error) {
-	p := ref
-	if base != "" && !filepath.IsAbs(ref) {
-		p = filepath.Join(filepath.Dir(base), ref)
-	}
+	p := ImportPath(ref, base)
 	b, err := assetfile.Read(p, SheetLimit)
 	if err != nil {
 		return "", "", err

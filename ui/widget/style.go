@@ -33,7 +33,6 @@ import (
 	"time"
 	"weak"
 
-	"github.com/stubbedev/lys/lib/assetfile"
 	"github.com/stubbedev/lys/lib/intern"
 	"github.com/stubbedev/lys/lib/render"
 
@@ -783,8 +782,8 @@ func statStyleFile(path string) (styleFile, error) {
 }
 
 // changed reports whether f no longer matches the file on disk.
-func (f styleFile) changed() bool {
-	now, err := statStyleFile(f.path)
+func (fx assetEffects) changed(f styleFile) bool {
+	now, err := fx.stat(f.path)
 	return err != nil || now != f
 }
 
@@ -855,7 +854,7 @@ func restartWatchLocked() {
 // file that cannot be read or whose parse reports a problem fails
 // with an error naming the path, instead of half-loading.
 func AddStylesheetFile(path string, priority int) (*Stylesheet, error) {
-	sheet, f, err := readStylesheetFile(path)
+	sheet, f, err := effectsOf(currentLoop()).readStylesheetFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -873,7 +872,7 @@ func AddStylesheetFile(path string, priority int) (*Stylesheet, error) {
 // Remove. A file that cannot be read or whose parse reports a
 // problem fails with an error naming the path.
 func NewStylesheetFile(path string, priority int) (*Stylesheet, error) {
-	sheet, f, err := readStylesheetFile(path)
+	sheet, f, err := effectsOf(currentLoop()).readStylesheetFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -906,28 +905,29 @@ func LoadStylesheetFile(path string) error {
 // stats a change is compared against: path's, then each import's. A
 // missing or unreadable file, or one whose parse reports a problem,
 // fails with an error carrying the path.
-func readStylesheetFile(path string) (*style.Sheet, []styleFile, error) {
-	main, err := statStyleFile(path)
+func (fx assetEffects) readStylesheetFile(path string) (*style.Sheet, []styleFile, error) {
+	main, err := fx.stat(path)
 	if err != nil {
 		return nil, nil, err
 	}
-	b, err := assetfile.Read(path, style.SheetLimit)
+	b, err := fx.read(path, style.SheetLimit)
 	if err != nil {
 		return nil, nil, fmt.Errorf("stylesheet: read %s: %w", path, err)
 	}
 	files := []styleFile{main}
 	var statErr error
 	sheet, warns := style.ParseImporting(string(b), path, func(ref, base string) (string, string, error) {
-		p, content, err := style.FileImport(ref, base)
+		p := style.ImportPath(ref, base)
+		content, err := fx.read(p, style.SheetLimit)
 		if err != nil {
-			return p, content, err
+			return "", "", err
 		}
-		f, err := statStyleFile(p)
+		f, err := fx.stat(p)
 		if err != nil {
 			statErr = err
 		}
 		files = append(files, f)
-		return p, content, nil
+		return p, string(content), nil
 	})
 	if len(warns) > 0 {
 		return nil, nil, fmt.Errorf("stylesheet: parse %s: %s", path, strings.Join(warns, "; "))
@@ -1014,12 +1014,14 @@ func (s *Stylesheet) reloadIfChanged() {
 	var now []styleFile
 	var err error
 	moved := false
-	loadAsset(s, currentLoop(), func() {
-		if !slices.ContainsFunc(files, styleFile.changed) {
+	l := currentLoop()
+	fx := effectsOf(l)
+	loadAsset(s, l, func() {
+		if !slices.ContainsFunc(files, fx.changed) {
 			return
 		}
 		moved = true
-		sheet, now, err = readStylesheetFile(files[0].path)
+		sheet, now, err = fx.readStylesheetFile(files[0].path)
 	}, func() {
 		if moved {
 			s.applyReload(sheet, now, err)

@@ -1,6 +1,8 @@
 package widget
 
 import (
+	"errors"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -895,5 +897,52 @@ func TestStylesheetLoadKeepsScopedSheetsScoped(t *testing.T) {
 	}
 	if v := outside.style(outside); v.Color == red {
 		t.Error("the scoped sheet leaked past its subtree once attached")
+	}
+}
+
+// A stylesheet file and its imports are statted and read through the
+// effects of the loop that loads them, and a change is what those stats
+// report: nothing here touches the disk.
+func TestStylesheetFilesGoThroughTheLoopsEffects(t *testing.T) {
+	resetWatches(t)
+	const index, base = "/nowhere/index.css", "/nowhere/base.css"
+	contents := map[string]string{index: `@import "base.css";`, base: `button { border-radius: 7; }`}
+	stats := map[string]styleFile{index: {path: index, size: 19}, base: {path: base, size: 28}}
+	fx := realEffects()
+	fx.read = func(path string, _ int64) ([]byte, error) {
+		css, ok := contents[path]
+		if !ok {
+			return nil, fs.ErrNotExist
+		}
+		return []byte(css), nil
+	}
+	fx.stat = func(path string) (styleFile, error) {
+		f, ok := stats[path]
+		if !ok {
+			return styleFile{}, fs.ErrNotExist
+		}
+		return f, nil
+	}
+	newFakeInvokerWith(t, fx)
+	sheet, err := NewStylesheetFile(index, StylePriorityApplication)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(sheet.Remove)
+	if got := sheet.files; len(got) != 2 || got[0] != stats[index] || got[1] != stats[base] {
+		t.Errorf("the sheet watches %v, want the loop's stats of the file and its import", got)
+	}
+	if fx.changed(stats[base]) {
+		t.Error("an unchanged stat reads as a change")
+	}
+	moved := stats[base]
+	moved.size++
+	stats[base] = moved
+	if !fx.changed(sheet.files[1]) {
+		t.Error("a stat the loop reports moved reads as no change")
+	}
+	delete(stats, base)
+	if _, err := NewStylesheetFile(index, StylePriorityApplication); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("an import the loop cannot stat loaded with %v, want its error", err)
 	}
 }
