@@ -231,13 +231,8 @@ func newRuleList(k *kit, s slot, kind ruleKind) *cardList {
 	w := k.wm
 	item := []string{kind.path, wmconfig.Each}
 	parts := splitRuleKeys(w, kind)
-	more := keyFields(w, item, parts.more)
-	effects := keyFields(w, item, parts.effects)
-	starts := map[string]any{}
-	for _, key := range parts.effects {
-		f, _ := w.schema.Field(append(slices.Clone(item), key))
-		starts[key] = wmKindOf(f).start
-	}
+	more := ruleKeysOf(w, item, parts.more)
+	effects := ruleKeysOf(w, item, parts.effects)
 	var apps installedApps
 	check := w.checker(kind.path)
 	spec := cardSpec{
@@ -247,10 +242,10 @@ func newRuleList(k *kit, s slot, kind ruleKind) *cardList {
 		toggle: &parts.toggle,
 		fields: []cardField{
 			{label: ruleMatch.labelKey(), fill: true, keys: append(slices.Clone(parts.match), parts.more...), item: func(k *kit, field func(key string) slot) control {
-				return newRuleMatch(k, kind.match(w, item), parts.more, more, field)
+				return newRuleMatch(k, kind.match(w, item), more, field)
 			}},
 			{label: "wm-rules-then", fill: true, keys: parts.effects, item: func(k *kit, field func(key string) slot) control {
-				return newRuleEffects(k, parts, effects, starts, field)
+				return newRuleEffects(k, parts, effects, field)
 			}},
 		},
 		blank:      func() map[string]any { return map[string]any{} },
@@ -275,12 +270,23 @@ func newRuleList(k *kit, s slot, kind ruleKind) *cardList {
 	return list
 }
 
-// keyFields are the card fields of each of keys of the object whose
-// schema is at item.
-func keyFields(w *wmBackend, item, keys []string) map[string][]cardField {
-	out := make(map[string][]cardField, len(keys))
+// ruleKeys are keys of a rule, in order: each one's card fields, and
+// the value it starts at when added as an effect.
+type ruleKeys struct {
+	keys   []string
+	fields map[string][]cardField
+	starts map[string]any
+}
+
+// ruleKeysOf are keys of the object whose schema is at item.
+func ruleKeysOf(w *wmBackend, item, keys []string) ruleKeys {
+	out := ruleKeys{keys: keys, fields: make(map[string][]cardField, len(keys)), starts: make(map[string]any, len(keys))}
+	o := wmObject(item, rulesLabels)
 	for _, key := range keys {
-		out[key] = wmKeyFields(w, wmObject(item, rulesLabels).key(key))
+		at := o.key(key)
+		out.fields[key] = wmKeyFields(w, at)
+		f, _ := w.schema.Field(at.schema)
+		out.starts[key] = wmKindOf(f).start
 	}
 	return out
 }
@@ -335,15 +341,15 @@ type ruleMatchEditor struct {
 	toggle   *modeToggle
 }
 
-func newRuleMatch(k *kit, primary []cardField, moreKeys []string, more map[string][]cardField, field func(key string) slot) *ruleMatchEditor {
+func newRuleMatch(k *kit, primary []cardField, more ruleKeys, field func(key string) slot) *ruleMatchEditor {
 	m := &ruleMatchEditor{Box: gapBox(widget.Column)}
 	m.AddClass("rule-match")
 	grid := k.formGrid()
 	m.controls, _ = fieldRows(k, m.Box, primary, grid, field)
 	m.more = gapBox(widget.Column)
 	open := false
-	for _, key := range moreKeys {
-		ctls, _ := fieldRows(k, m.more, more[key], grid, field)
+	for _, key := range more.keys {
+		ctls, _ := fieldRows(k, m.more, more.fields[key], grid, field)
 		m.controls = append(m.controls, ctls...)
 		open = open || field(key).get() != nil
 	}
@@ -369,8 +375,7 @@ type ruleEffects struct {
 	*widget.Box
 	k        *kit
 	parts    ruleParts
-	fields   map[string][]cardField
-	starts   map[string]any
+	effects  ruleKeys
 	field    func(key string) slot
 	added    []string
 	shown    []string
@@ -379,8 +384,8 @@ type ruleEffects struct {
 	controls []control
 }
 
-func newRuleEffects(k *kit, parts ruleParts, fields map[string][]cardField, starts map[string]any, field func(key string) slot) *ruleEffects {
-	r := &ruleEffects{Box: gapBox(widget.Column), k: k, parts: parts, fields: fields, starts: starts, field: field}
+func newRuleEffects(k *kit, parts ruleParts, effects ruleKeys, field func(key string) slot) *ruleEffects {
+	r := &ruleEffects{Box: gapBox(widget.Column), k: k, parts: parts, effects: effects, field: field}
 	r.AddClass("rule-effects")
 	r.body = gapBox(widget.Column)
 	r.Append(r.body, false)
@@ -424,7 +429,7 @@ func (r *ruleEffects) rebuild() {
 		group.AddClass("rule-effect-group")
 		group.Append(r.k.label(t.Get(g.labelKey()), "rule-effect-group-title", css.Heading), false)
 		for _, key := range keys {
-			ctls, rows := fieldRows(r.k, group, r.fields[key], grid, r.field)
+			ctls, rows := fieldRows(r.k, group, r.effects.fields[key], grid, r.field)
 			r.controls = append(r.controls, ctls...)
 			remove := r.k.removeButton("wm-rules-remove-effect", func() { r.removeEffect(key) })
 			remove.SetAccessibleName(t.Get("wm-rules-remove-effect") + ": " + effectLabel(key))
@@ -460,7 +465,7 @@ func (r *ruleEffects) addEffect(key string) {
 	if !slices.Contains(r.added, key) {
 		r.added = append(r.added, key)
 	}
-	if start := r.starts[key]; start != nil && r.field(key).get() == nil {
+	if start := r.effects.starts[key]; start != nil && r.field(key).get() == nil {
 		if err := r.field(key).set(start); err != nil {
 			log.Printf("settings: add the effect %s: %v", key, err)
 		}
