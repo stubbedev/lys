@@ -61,7 +61,7 @@ type ModuleContext struct {
 	Brightness brightness.Source
 	Pulse      pulse.Source
 	Media      mpris.Source
-	Clock      *timeclock.Wall
+	Clock      timeclock.Changing
 	// Kernel is where the cpu, ram, storage and netstat modules and the
 	// dashboard read the kernel's counters.
 	Kernel sysinfo.Kernel
@@ -160,6 +160,9 @@ type ModuleContext struct {
 	// gen is the mount generation the module belongs to; a config
 	// reload retires it, so the old modules' scheduled work stops.
 	gen *mountGen
+	// factories builds the modules a layout names
+	// (builtinFactories).
+	factories map[string]Factory
 	// Connector is the output this bar instance sits on; per-output
 	// modules (workspaces) key their state on it.
 	Connector string
@@ -333,57 +336,60 @@ type Module interface {
 // Factory builds one module instance.
 type Factory func(ctx ModuleContext) (Module, error)
 
-var factories = map[string]Factory{
-	"audio":             newAudio,
-	"battery":           newBattery,
-	"brightness":        newBrightness,
-	"keyboard-input":    newKeyboardLayout,
-	"media":             newMedia,
-	"microphone":        newMicrophone,
-	"minimized-windows": newMinimizedWindows,
-	"bluetooth":         newBluetooth,
-	"network":           newNetwork,
-	"window-title":      newWindowTitle,
-	"cpu":               newCpu,
-	"ram":               newRam,
-	"storage":           newStorage,
-	"weather":           newWeather,
-	"world-clock":       newWorldClock,
-	"netstat":           newNetstat,
-	"mail":              newMail,
-	"bitwarden":         newBitwarden,
-	"power":             newPower,
-	"dashboard":         newDashboard,
-	"keybind-mode":      newKeybindMode,
-	"power-profiles":    newPowerProfiles,
-	"nightlight":        newNightlight,
-	"idle-inhibit":      newIdleInhibit,
-	"treeman":           newTreeman,
-	"notifications":     newNotification,
-	"recorder":          newRecorder,
-	"systray":           newSystray,
-	"clock":             newClock,
-	"control-center":    newControlCenterModule,
-	"cava":              newCava,
-	"workspaces":        newWorkspaces,
-	"background-apps":   newBackgroundApps,
-	"screenshot":        newScreenshot,
-	"separator":         newSeparator,
+// builtinFactories are the modules the shell ships, by layout name.
+func builtinFactories() map[string]Factory {
+	return map[string]Factory{
+		"audio":             newAudio,
+		"battery":           newBattery,
+		"brightness":        newBrightness,
+		"keyboard-input":    newKeyboardLayout,
+		"media":             newMedia,
+		"microphone":        newMicrophone,
+		"minimized-windows": newMinimizedWindows,
+		"bluetooth":         newBluetooth,
+		"network":           newNetwork,
+		"window-title":      newWindowTitle,
+		"cpu":               newCpu,
+		"ram":               newRam,
+		"storage":           newStorage,
+		"weather":           newWeather,
+		"world-clock":       newWorldClock,
+		"netstat":           newNetstat,
+		"mail":              newMail,
+		"bitwarden":         newBitwarden,
+		"power":             newPower,
+		"dashboard":         newDashboard,
+		"keybind-mode":      newKeybindMode,
+		"power-profiles":    newPowerProfiles,
+		"nightlight":        newNightlight,
+		"idle-inhibit":      newIdleInhibit,
+		"treeman":           newTreeman,
+		"notifications":     newNotification,
+		"recorder":          newRecorder,
+		"systray":           newSystray,
+		"clock":             newClock,
+		"control-center":    newControlCenterModule,
+		"cava":              newCava,
+		"workspaces":        newWorkspaces,
+		"background-apps":   newBackgroundApps,
+		"screenshot":        newScreenshot,
+		"separator":         newSeparator,
+	}
 }
 
-// Create builds the module named by a layout entry. Custom modules
+// create builds the module named by a layout entry. Custom modules
 // (custom-*) resolve through the [modules.custom] definitions; a name
-// outside both is an error, logged by the caller while the rest of the
-// bar builds.
-func Create(name string, ctx ModuleContext) (Module, error) {
-	if def, ok := barview.CustomDefinition(name, ctx.Config); ok {
-		return newCustomByID(ctx, def.Id)
+// outside both and the context's factories is an error, logged by the
+// caller while the rest of the bar builds.
+func (c ModuleContext) create(name string) (Module, error) {
+	if def, ok := barview.CustomDefinition(name, c.Config); ok {
+		return newCustomByID(c, def.Id)
 	}
-	factory, ok := factories[name]
+	factory, ok := c.factories[name]
 	if !ok {
 		return nil, fmt.Errorf("bar: unknown module %q", name)
 	}
-	return factory(ctx)
+	return factory(c)
 }
 
 // appendItems builds every item of one layout section into a bar zone
@@ -403,7 +409,7 @@ func moduleAppender(ctx ModuleContext) barview.ModuleAppender {
 }
 
 func appendModule(row *widget.Box, item config.BarItem, ctx ModuleContext) error {
-	module, err := Create(string(item.Module), ctx)
+	module, err := ctx.create(string(item.Module))
 	if err != nil {
 		return err
 	}

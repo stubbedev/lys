@@ -22,7 +22,7 @@ func TestEveryModuleHasATitle(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for name := range factories {
+		for name := range builtinFactories() {
 			if !strings.Contains(src, "\nbar-module-"+name+" = ") {
 				t.Errorf("%s: module %q has no bar-module-%s title", loc, name, name)
 			}
@@ -155,7 +155,7 @@ type builtModule struct {
 // module that builds with no service behind it.
 func modulesBuiltWithoutServices(t *testing.T) []builtModule {
 	var built []builtModule
-	for _, name := range slices.Sorted(maps.Keys(factories)) {
+	for _, name := range slices.Sorted(maps.Keys(builtinFactories())) {
 		if row, ok := mountWithoutServices(t, name); ok {
 			built = append(built, builtModule{name: name, row: row})
 		}

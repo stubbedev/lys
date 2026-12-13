@@ -249,21 +249,21 @@ func TestHeadlessLoopRunsWhileAReadIsBlocked(t *testing.T) {
 	}{
 		{name: "network", create: func(ctx ModuleContext, h *heldRead, ticks chan struct{}) (Module, error) {
 			ctx.Network = heldNetwork{&fakeNetworkSource{ticks: ticks}, h}
-			return Create("network", ctx)
+			return ctx.create("network")
 		}},
 		{name: "power-profiles", create: func(ctx ModuleContext, h *heldRead, ticks chan struct{}) (Module, error) {
 			ctx.PowerProfiles = heldPower{&fakePPSource{ticks: ticks}, h}
-			return Create("power-profiles", ctx)
+			return ctx.create("power-profiles")
 		}},
 		{name: "brightness", create: func(ctx ModuleContext, h *heldRead, ticks chan struct{}) (Module, error) {
 			ctx.Brightness = heldBrightness{&fakeBrightnessSource{ticks: ticks}, h}
-			return Create("brightness", ctx)
+			return ctx.create("brightness")
 		}},
 		{name: "battery", create: func(ctx ModuleContext, h *heldRead, ticks chan struct{}) (Module, error) {
 			f := newFakeBattery(powersupply.Device{})
 			f.ticks = ticks
 			ctx.Battery = heldBattery{f, h}
-			return Create("battery", ctx)
+			return ctx.create("battery")
 		}},
 		{name: "workspaces", create: func(ctx ModuleContext, h *heldRead, ticks chan struct{}) (Module, error) {
 			return newCwsModule(ctx, compositor.Niri, barview.FlavorWorkspaces, config.DefaultsWorkspaces().View(compositor.Niri), heldCws{newFakeCws(nil, nil), h, ticks}), nil
@@ -328,7 +328,7 @@ type moduleResult struct {
 }
 
 func createResult(name string, ctx ModuleContext) moduleResult {
-	m, err := Create(name, ctx)
+	m, err := ctx.create(name)
 	return moduleResult{m, err}
 }
 

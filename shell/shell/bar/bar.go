@@ -342,7 +342,7 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		osdRef:     &atomic.Pointer[osd.Osd]{},
 		napReloads: make(chan struct{}, 1),
 		ctx: ModuleContext{
-			Config: cfg, App: application, Clock: clk, Region: sessionRegion(), gen: newMountGen(),
+			Config: cfg, App: application, Clock: clk, Region: sessionRegion(), gen: newMountGen(), factories: builtinFactories(),
 			Kernel: sysinfo.Linux(), Account: useraccount.Current, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(),
 			Spawner: spawner, RunShell: spawner.Quiet,
 		},

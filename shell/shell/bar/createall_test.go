@@ -27,12 +27,12 @@ func (m buttonModule) button() *barButton { return m.btn }
 func TestAppendItemsSkipsModuleThatFailsToBuild(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	ok := buttonModule{btn: newBarButtonAround(ctx, widget.NewBox(widget.Row, 0, 0))}
-	factories["test-ok"] = func(ModuleContext) (Module, error) { return ok, nil }
-	factories["test-missing"] = func(ModuleContext) (Module, error) {
-		return nil, errors.New("bluetooth: The name is not activatable")
+	ctx.factories = map[string]Factory{
+		"test-ok": func(ModuleContext) (Module, error) { return ok, nil },
+		"test-missing": func(ModuleContext) (Module, error) {
+			return nil, errors.New("bluetooth: The name is not activatable")
+		},
 	}
-	defer delete(factories, "test-ok")
-	defer delete(factories, "test-missing")
 
 	row := itemsZone([]config.BarItem{{Module: "test-missing"}, {Module: "test-ok"}}, ctx)
 
@@ -62,7 +62,7 @@ func TestAppendItemsSkipsUnknownModule(t *testing.T) {
 // the config takes is dropped as unknown.
 func TestEveryBuiltinModuleHasAFactory(t *testing.T) {
 	for _, m := range config.BuiltinModules {
-		if _, ok := factories[string(m)]; !ok {
+		if _, ok := builtinFactories()[string(m)]; !ok {
 			t.Errorf("%s is accepted by the config but has no factory", m)
 		}
 	}
@@ -133,7 +133,7 @@ func TestAModuleThatIsNoButtonAndOwnsNoChromeIsRefused(t *testing.T) {
 func TestEveryBuiltModuleIsAButtonOrOwnsItsChrome(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	built := 0
-	for _, name := range slices.Sorted(maps.Keys(factories)) {
+	for _, name := range slices.Sorted(maps.Keys(builtinFactories())) {
 		m, ok := createWithoutServices(ctx, name)
 		if !ok {
 			continue

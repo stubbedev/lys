@@ -133,8 +133,7 @@ func TestCwsRefreshMovesTheStates(t *testing.T) {
 // size; it returns the bar and its size.
 func cwsBar(t *testing.T, ctx ModuleContext, m Module) (*widget.Bar, widget.Size) {
 	t.Helper()
-	factories["test-cws"] = func(ModuleContext) (Module, error) { return m, nil }
-	defer delete(factories, "test-cws")
+	ctx.factories = map[string]Factory{"test-cws": func(ModuleContext) (Module, error) { return m, nil }}
 	bar := buildRootOnHeadlessLoop(ctx, config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: "test-cws"}}}, "DP-1")
 	size := settleBar(bar, widget.Size{W: 600, H: 200})
 	return bar, size
@@ -291,8 +290,7 @@ func TestCwsSegmentsCenterInASideBar(t *testing.T) {
 	palette := ctx.Theme.RenderPalette()
 	wcfg := config.DefaultsWorkspaces().View(compositor.Niri)
 	m := newCwsModuleOnHeadlessLoop(ctx, compositor.Niri, barview.FlavorWorkspaces, wcfg, newFakeCws([]barview.Workspace{occupiedWS(1, 1, "DP-1"), occupiedWS(2, 2, "DP-1")}, nil))
-	factories["test-cws"] = func(ModuleContext) (Module, error) { return m, nil }
-	defer delete(factories, "test-cws")
+	ctx.factories = map[string]Factory{"test-cws": func(ModuleContext) (Module, error) { return m, nil }}
 	bar := buildRootOnHeadlessLoop(ctx, config.BarLayout{Monitor: "*", Left: []config.BarItem{{Module: "test-cws"}, {Module: "clock"}}}, "DP-1")
 	size := settleBar(bar, widget.Size{W: 200, H: 400})
 	widget.SizeWithin(bar, availSize(size.W, size.H))
@@ -437,8 +435,7 @@ func TestCwsModuleIsNotWrappedInButtonChrome(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	row := widget.NewBox(widget.Row, 0, 0)
 	m := newTestCws(t, config.DefaultsWorkspaces().View(compositor.Niri), newFakeCws(nil, nil))
-	factories["test-cws"] = func(ModuleContext) (Module, error) { return m, nil }
-	defer delete(factories, "test-cws")
+	ctx.factories = map[string]Factory{"test-cws": func(ModuleContext) (Module, error) { return m, nil }}
 	if err := mountInto(row, ctx, "test-cws"); err != nil {
 		t.Fatal(err)
 	}
