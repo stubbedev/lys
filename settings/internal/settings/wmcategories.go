@@ -86,8 +86,8 @@ func (n bindNames) category(item map[string]any) bindCategory {
 	chord, _ := item[chordKey].(string)
 	key := ""
 	if c, err := keys.WM.Parse(chord); err == nil {
-		if k, ok := c.Trigger.(keys.Key); ok {
-			key = strings.ToLower(xkb.KeysymGetName(k.Sym))
+		if sym, ok := c.Keysym(); ok {
+			key = strings.ToLower(xkb.KeysymGetName(sym))
 		}
 	}
 	program := ""

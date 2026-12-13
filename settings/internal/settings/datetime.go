@@ -168,14 +168,13 @@ func dateTimeLead(k *kit) widget.Widget {
 	clockRows.Append(hourCycleRow(k, p.fail, card.retick))
 	clock.Append(clockRows, false)
 	now := k.clock.Now()
-	p.open(func(ctx context.Context, svc sysService) (any, error) {
+	openSysPanel(p, func(ctx context.Context, svc sysService) (zoneCatalog, error) {
 		var zones []string
 		if err := svc.store(ctx, "ListTimezones", &zones); err != nil {
-			return nil, err
+			return zoneCatalog{}, err
 		}
 		return k.host.zoneCatalog(zones, now)
-	}, func(extra any) {
-		catalog, _ := extra.(zoneCatalog)
+	}, func(catalog zoneCatalog) {
 		ntp := widget.NewSwitch(p.props.flag("NTP"))
 		ntp.SetAccessibleName(t.Get("settings-date-ntp"))
 		syncing := false

@@ -169,8 +169,7 @@ func (p *networkPanel) networkRow(ap network.AccessPoint) widget.Widget {
 // network in range named name, its form under that network's row
 // holding the Connect.
 func (p *networkPanel) signingIn(name string) bool {
-	t, ok := p.eap.target.(listedEAP)
-	return ok && t.ssid() == name
+	return p.eap.target != nil && p.eap.target.listedAs(name)
 }
 
 func (p *networkPanel) join(ap network.AccessPoint, known bool) {

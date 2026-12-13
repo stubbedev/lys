@@ -530,11 +530,11 @@ func btDetail(r btRow) string {
 
 func (p *bluetoothPanel) deviceRow(r btRow) widget.Widget {
 	t := locale.T()
-	controls := p.deviceControls(r)
-	for _, c := range controls {
-		if b, ok := c.(*widget.Button); ok {
-			b.SetEnabled(r.busy == btIdle)
-		}
+	buttons := p.deviceControls(r)
+	controls := make([]widget.Widget, len(buttons))
+	for i, b := range buttons {
+		b.SetEnabled(r.busy == btIdle)
+		controls[i] = b
 	}
 	row := p.k.row(r.name, btDetail(r))
 	row.SetMedia(widget.NewThemeIcon(r.icon, appIconPx), true)
@@ -568,15 +568,15 @@ func (p *bluetoothPanel) deviceRow(r btRow) widget.Widget {
 	return row
 }
 
-func (p *bluetoothPanel) deviceControls(r btRow) []widget.Widget {
+func (p *bluetoothPanel) deviceControls(r btRow) []*widget.Button {
 	t := locale.T()
-	act := func(role buttonRole, key string, busy btBusy, wait time.Duration, work func(context.Context, dbus.ObjectPath) error) widget.Widget {
+	act := func(role buttonRole, key string, busy btBusy, wait time.Duration, work func(context.Context, dbus.ObjectPath) error) *widget.Button {
 		return p.k.textButton(role, t.Get(key), func() {
 			p.run(r.path, busy, wait, func(ctx context.Context) error { return work(ctx, r.path) })
 		})
 	}
 	if !r.paired {
-		return []widget.Widget{act(rolePrimary, "settings-bluetooth-pair", btPairing, btPairWait, p.ctl.pair)}
+		return []*widget.Button{act(rolePrimary, "settings-bluetooth-pair", btPairing, btPairWait, p.ctl.pair)}
 	}
 	rename := p.k.secondaryButton(t.Get("settings-bluetooth-rename"), func() {
 		p.renaming, p.renameEntry = r.path, nil
@@ -584,17 +584,17 @@ func (p *bluetoothPanel) deviceControls(r btRow) []widget.Widget {
 	})
 	forget := act(roleDestructive, "settings-bluetooth-forget", btForgetting, btCallWait, p.ctl.forget)
 	if r.connected {
-		controls := []widget.Widget{rename, forget, act(roleSecondary, "settings-bluetooth-disconnect", btDisconnecting, btCallWait, p.ctl.disconnect)}
+		controls := []*widget.Button{rename, forget, act(roleSecondary, "settings-bluetooth-disconnect", btDisconnecting, btCallWait, p.ctl.disconnect)}
 		if !r.audio {
 			return controls
 		}
 		if sound, ok := p.k.pageButton(t.Get("settings-bluetooth-sound"), soundID); ok {
 			sound.SetTooltip(t.Get("settings-bluetooth-sound-tooltip"))
-			controls = append([]widget.Widget{sound}, controls...)
+			controls = append([]*widget.Button{sound}, controls...)
 		}
 		return controls
 	}
-	return []widget.Widget{rename, forget, act(rolePrimary, "settings-bluetooth-connect", btConnecting, btCallWait, p.ctl.connect)}
+	return []*widget.Button{rename, forget, act(rolePrimary, "settings-bluetooth-connect", btConnecting, btCallWait, p.ctl.connect)}
 }
 
 func (p *bluetoothPanel) endRename() {

@@ -28,6 +28,10 @@ type Chord struct {
 type Trigger interface {
 	wm() string
 	label() string
+	// keysym is the key's keysym; false for any other trigger.
+	keysym() (xkb.Keysym, bool)
+	// tapped is the modifier a tap taps; false for any other trigger.
+	tapped() (widget.Mods, bool)
 }
 
 // Key is a keyboard key by its keysym, a letter in its lowercase form,
@@ -208,7 +212,7 @@ func (c Chord) WM() string {
 // Rofi is c in the launcher's form; false for a pointer or tap chord,
 // which the launcher's key table has none of.
 func (c Chord) Rofi() (string, bool) {
-	k, ok := c.Trigger.(Key)
+	sym, ok := c.Trigger.keysym()
 	if !ok {
 		return "", false
 	}
@@ -218,28 +222,31 @@ func (c Chord) Rofi() (string, bool) {
 			parts = append(parts, modifierOf(mod).rofi)
 		}
 	}
-	return strings.Join(append(parts, xkb.KeysymGetName(k.Sym)), plus), true
+	return strings.Join(append(parts, xkb.KeysymGetName(sym)), plus), true
 }
 
 // Accel is c in lys-ui's accelerator form; false for a pointer or tap
 // chord, which no accelerator is.
 func (c Chord) Accel() (string, bool) {
-	k, ok := c.Trigger.(Key)
+	sym, ok := c.Trigger.keysym()
 	if !ok {
 		return "", false
 	}
-	return widget.AccelLabel(k.Sym, c.Mods), true
+	return widget.AccelLabel(sym, c.Mods), true
 }
+
+// Keysym is the keysym of c's key; false for a pointer or tap chord.
+func (c Chord) Keysym() (xkb.Keysym, bool) { return c.Trigger.keysym() }
 
 // Tap is c as the shortcut recorder holds a tap; false for any other
 // chord and for a tap of a modifier it also holds ("SUPER + SUPER_L"),
 // which no press and release records.
 func (c Chord) Tap() (widget.Tap, bool) {
-	t, ok := c.Trigger.(Tap)
-	if !ok || c.Mods&t.mod != 0 {
+	mod, ok := c.Trigger.tapped()
+	if !ok || c.Mods&mod != 0 {
 		return widget.Tap{}, false
 	}
-	return widget.NewTap(t.mod, c.Mods), true
+	return widget.NewTap(mod, c.Mods), true
 }
 
 // FromTap is the chord the shortcut recorder's tap t presses.
@@ -331,3 +338,12 @@ func (w Wheel) label() string { return widget.WheelLabel(w.Dir) }
 func (t Tap) wm() string { return modifierOf(t.mod).wm }
 
 func (t Tap) label() string { return modifierName(t.mod) }
+
+func (k Key) keysym() (xkb.Keysym, bool)   { return k.Sym, true }
+func (Button) keysym() (xkb.Keysym, bool)  { return 0, false }
+func (Wheel) keysym() (xkb.Keysym, bool)   { return 0, false }
+func (Tap) keysym() (xkb.Keysym, bool)     { return 0, false }
+func (Key) tapped() (widget.Mods, bool)    { return 0, false }
+func (Button) tapped() (widget.Mods, bool) { return 0, false }
+func (Wheel) tapped() (widget.Mods, bool)  { return 0, false }
+func (t Tap) tapped() (widget.Mods, bool)  { return t.mod, true }

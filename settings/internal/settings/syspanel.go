@@ -43,35 +43,35 @@ func newSysPanel(k *kit, name string, path dbus.ObjectPath, icon string) *sysPan
 	return p
 }
 
-type sysOpened struct {
+type sysOpened[T any] struct {
 	conn  *dbus.Conn
 	props sysProps
-	extra any
+	extra T
 	err   error
 }
 
-func (p *sysPanel) open(extra func(context.Context, sysService) (any, error), show func(any)) {
-	asyncAlways(p.k, func() sysOpened {
+// openSysPanel connects p to its service, reads its properties and what
+// extra reads off it, then shows that.
+func openSysPanel[T any](p *sysPanel, extra func(context.Context, sysService) (T, error), show func(T)) {
+	asyncAlways(p.k, func() sysOpened[T] {
 		conn, err := p.k.systemBus()
 		if err != nil {
-			return sysOpened{err: err}
+			return sysOpened[T]{err: err}
 		}
 		svc := p.svc
 		svc.conn = conn
 		props, err := withTimeout(svc.props)
 		if err != nil {
 			_ = conn.Close()
-			return sysOpened{err: err}
+			return sysOpened[T]{err: err}
 		}
-		var more any
-		if extra != nil {
-			if more, err = withTimeout(func(ctx context.Context) (any, error) { return extra(ctx, svc) }); err != nil {
-				_ = conn.Close()
-				return sysOpened{err: err}
-			}
+		more, err := withTimeout(func(ctx context.Context) (T, error) { return extra(ctx, svc) })
+		if err != nil {
+			_ = conn.Close()
+			return sysOpened[T]{err: err}
 		}
-		return sysOpened{conn: conn, props: props, extra: more}
-	}, func(o sysOpened) {
+		return sysOpened[T]{conn: conn, props: props, extra: more}
+	}, func(o sysOpened[T]) {
 		if p.closed {
 			if o.conn != nil {
 				_ = o.conn.Close()

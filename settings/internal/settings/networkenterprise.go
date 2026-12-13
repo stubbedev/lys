@@ -17,12 +17,17 @@ import (
 // a hidden one named in the hidden form.
 type eapTarget interface {
 	ssid() string
+	// listedAs reports whether the target is the network in range named
+	// name, whose row holds the sign-in.
+	listedAs(name string) bool
 	join(ctx context.Context, ctl netControl, eap network.EAPSettings) error
 }
 
 type listedEAP struct{ ap network.AccessPoint }
 
 func (t listedEAP) ssid() string { return t.ap.Name() }
+
+func (t listedEAP) listedAs(name string) bool { return t.ssid() == name }
 
 func (t listedEAP) join(ctx context.Context, ctl netControl, eap network.EAPSettings) error {
 	return ctl.connectEnterprise(ctx, t.ap, eap)
@@ -31,6 +36,8 @@ func (t listedEAP) join(ctx context.Context, ctl netControl, eap network.EAPSett
 type hiddenEAP struct{ net network.HiddenNetwork }
 
 func (t hiddenEAP) ssid() string { return t.net.Name() }
+
+func (hiddenEAP) listedAs(string) bool { return false }
 
 func (t hiddenEAP) join(ctx context.Context, ctl netControl, eap network.EAPSettings) error {
 	return ctl.joinHiddenEnterprise(ctx, t.net, eap)

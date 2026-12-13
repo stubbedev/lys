@@ -218,3 +218,22 @@ func TestATapChordIsTheRecordersTapBothWays(t *testing.T) {
 		t.Errorf("a recorded tap writes %q", got)
 	}
 }
+
+func TestOnlyAKeyChordHasAKeysym(t *testing.T) {
+	c, err := WM.Parse("SUPER + SHIFT + K")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sym, ok := c.Keysym(); !ok || sym != xkb.Keysym('k') {
+		t.Errorf("SUPER + SHIFT + K has keysym %v, %t", sym, ok)
+	}
+	for _, chord := range []string{"SUPER + mouse:272", "SUPER + mouse_down", "SUPER", "CTRL + SUPER"} {
+		c, err := WM.Parse(chord)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sym, ok := c.Keysym(); ok {
+			t.Errorf("%s has the keysym %v", chord, sym)
+		}
+	}
+}

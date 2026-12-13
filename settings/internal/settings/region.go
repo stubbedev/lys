@@ -216,11 +216,10 @@ func regionFooter(k *kit) widget.Widget {
 		return ""
 	}
 	formats, showPreview := regionFormats(k, lang)
-	p.open(func(context.Context, sysService) (any, error) {
+	openSysPanel(p, func(context.Context, sysService) (regionLists, error) {
 		locales, err := k.locales().get()
 		return regionLists{locales: locales, keymaps: k.host.consoleKeymaps()}, err
-	}, func(extra any) {
-		lists, _ := extra.(regionLists)
+	}, func(lists regionLists) {
 		locales, keymaps := lists.locales, lists.keymaps
 		language := newDropdownPick(k, locales.labels, max(locales.index(lang()), 0))
 		language.SetAccessibleName(t.Get("settings-region-language"))
