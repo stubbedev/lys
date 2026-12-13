@@ -216,8 +216,16 @@ type counted struct {
 // openService opens the service in h, failing the test when it cannot.
 func openService(t *testing.T, h home) *counted {
 	t.Helper()
+	return openServiceWith(t, h, func(*Config) {})
+}
+
+// openServiceWith opens the service in h with its config changed by edit.
+func openServiceWith(t *testing.T, h home, edit func(*Config)) *counted {
+	t.Helper()
 	c := &counted{}
-	s, err := Open(Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() { c.changes++ }, Now: time.Now, Logf: t.Logf})
+	cfg := Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() { c.changes++ }, Now: time.Now, Logf: t.Logf, WakeCheck: WakeCheckEvery}
+	edit(&cfg)
+	s, err := Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +255,23 @@ func closed(s *counted) bool {
 // items, keeping the account's keys and master password.
 func opened(t *testing.T, a *account, items ...Item) *counted {
 	t.Helper()
-	s := openService(t, newHome(t))
+	return openedWith(t, a, func(*Config) {}, items...)
+}
+
+// readingClock has the service read the time from at, which the test moves.
+func readingClock(at *time.Time) func(*Config) {
+	return func(c *Config) { c.Now = func() time.Time { return *at } }
+}
+
+// logging has the service log to logf.
+func logging(logf func(format string, args ...any)) func(*Config) {
+	return func(c *Config) { c.Logf = logf }
+}
+
+// openedWith is opened with the service's config changed by edit.
+func openedWith(t *testing.T, a *account, edit func(*Config), items ...Item) *counted {
+	t.Helper()
+	s := openServiceWith(t, newHome(t), edit)
 	if err := s.Login(context.Background(), login(a)); err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +292,7 @@ func login(a *account) vault.LoginRequest {
 // survives a reopen.
 func TestOpenRegistersADevice(t *testing.T) {
 	h := newHome(t)
-	s, err := Open(Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf})
+	s, err := Open(Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, WakeCheck: WakeCheckEvery})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +303,7 @@ func TestOpenRegistersADevice(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("device file %v, %v", info, err)
 	}
-	again, err := Open(Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf})
+	again, err := Open(Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, WakeCheck: WakeCheckEvery})
 	if err != nil || again.device.ID != s.device.ID || len(s.device.ID) != 36 {
 		t.Errorf("device id %q then %q", s.device.ID, again.device.ID)
 	}
@@ -401,9 +425,8 @@ func TestRevokedRefreshLogsOut(t *testing.T) {
 // token first; while locked it is an error.
 func TestServiceSync(t *testing.T) {
 	a := newAccount(t)
-	s := openService(t, newHome(t))
 	clock := time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
-	s.now = func() time.Time { return clock }
+	s := openServiceWith(t, newHome(t), readingClock(&clock))
 	if err := s.Login(context.Background(), login(a)); err != nil {
 		t.Fatal(err)
 	}
@@ -474,9 +497,8 @@ func requireLoggedOut(t *testing.T, s *counted, h home) {
 func TestLogoutOnAServerWithNoRevocationIsItsOwnResult(t *testing.T) {
 	a := newAccount(t)
 	h := newHome(t)
-	s := openService(t, h)
 	var logged []string
-	s.logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+	s := openServiceWith(t, h, logging(func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }))
 	for range 2 {
 		if err := s.Login(context.Background(), login(a)); err != nil {
 			t.Fatal(err)
@@ -507,8 +529,7 @@ func TestAFailedRevocationStaysAnErrorInTheStatus(t *testing.T) {
 	a := newAccount(t)
 	a.revocable(http.StatusServiceUnavailable)
 	h := newHome(t)
-	s := openService(t, h)
-	s.logf = func(string, ...any) { t.Error("logged a failed attempt as an unsupported server") }
+	s := openServiceWith(t, h, logging(func(string, ...any) { t.Error("logged a failed attempt as an unsupported server") }))
 	if err := s.Login(context.Background(), login(a)); err != nil {
 		t.Fatal(err)
 	}
@@ -525,8 +546,7 @@ func TestAFailedRevocationStaysAnErrorInTheStatus(t *testing.T) {
 func TestAFailedRemovalIsNotHiddenByAServerThatCannotRevoke(t *testing.T) {
 	a := newAccount(t)
 	h := newHome(t)
-	s := openService(t, h)
-	s.logf = func(string, ...any) {}
+	s := openServiceWith(t, h, logging(func(string, ...any) {}))
 	if err := s.Login(context.Background(), login(a)); err != nil {
 		t.Fatal(err)
 	}
@@ -641,9 +661,8 @@ func TestLogoutWaitsForARunningRefresh(t *testing.T) {
 // use restarts the clock; a locked vault has nothing to lock.
 func TestLockIdle(t *testing.T) {
 	a := newAccount(t)
-	s := openService(t, newHome(t))
 	clock := time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
-	s.now = func() time.Time { return clock }
+	s := openServiceWith(t, newHome(t), readingClock(&clock))
 	if err := s.Login(context.Background(), login(a)); err != nil {
 		t.Fatal(err)
 	}
@@ -692,12 +711,11 @@ func TestVerifyPassword(t *testing.T) {
 // item and a locked vault are the contract's errors.
 func TestField(t *testing.T) {
 	a := newAccount(t)
-	s := opened(t, a,
+	at := time.Unix(1_700_000_020, 0)
+	s := openedWith(t, a, readingClock(&at),
 		Item{ID: "mail", Type: vault.ItemLogin, Name: "Mail", Username: "ada", Password: "hunter2", TOTP: "JBSWY3DPEHPK3PXP"},
 		Item{ID: "me", Type: vault.ItemIdentity, Name: "Me", Username: "login-name", Identity: Identity{Username: "ada.l", Email: "ada@example.com"}},
 	)
-	at := time.Unix(1_700_000_020, 0)
-	s.now = func() time.Time { return at }
 	for _, c := range []struct {
 		id   string
 		f    vault.Field
@@ -734,9 +752,8 @@ func TestField(t *testing.T) {
 // clock.
 func TestFieldReprompt(t *testing.T) {
 	a := newAccount(t)
-	s := opened(t, a, Item{ID: "bank", Type: vault.ItemLogin, Name: "Bank", Username: "ada", Password: "s3cret", Reprompt: true})
 	clock := time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
-	s.now = func() time.Time { return clock }
+	s := openedWith(t, a, readingClock(&clock), Item{ID: "bank", Type: vault.ItemLogin, Name: "Bank", Username: "ada", Password: "s3cret", Reprompt: true})
 	if _, err := s.Field("bank", vault.FieldPassword, ""); !errors.Is(err, vault.ErrRepromptRequired) {
 		t.Errorf("no master password = %v", err)
 	}
@@ -889,9 +906,8 @@ func TestCreateLoginRefusals(t *testing.T) {
 
 func TestSendsLifecycle(t *testing.T) {
 	a := newAccount(t)
-	s := opened(t, a)
 	clock := time.Now()
-	s.now = func() time.Time { return clock }
+	s := openedWith(t, a, readingClock(&clock))
 	ctx := context.Background()
 	if sends, err := s.Sends(); err != nil || len(sends) != 0 {
 		t.Fatalf("sends = %+v, %v", sends, err)
@@ -981,7 +997,7 @@ func TestASessionForAPlainHTTPServerStartsLoggedOut(t *testing.T) {
 	if err := os.WriteFile(path, []byte(saved), privateFileMode); err != nil {
 		t.Fatal(err)
 	}
-	s, err := Open(Config{Dir: h.dir, DeviceName: "test", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf})
+	s, err := Open(Config{Dir: h.dir, DeviceName: "test", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, WakeCheck: WakeCheckEvery})
 	if err != nil {
 		t.Fatalf("Open = %v, want a vault that starts", err)
 	}
@@ -1000,12 +1016,16 @@ func TestASessionForAPlainHTTPServerStartsLoggedOut(t *testing.T) {
 func TestOpenRefusesAConfigMissingADependency(t *testing.T) {
 	h := newHome(t)
 	for name, drop := range map[string]func(*Config){
-		"Now":      func(c *Config) { c.Now = nil },
-		"Logf":     func(c *Config) { c.Logf = nil },
-		"Changed":  func(c *Config) { c.Changed = nil },
-		"Keychain": func(c *Config) { c.Keychain = nil },
+		"Now":       func(c *Config) { c.Now = nil },
+		"Logf":      func(c *Config) { c.Logf = nil },
+		"Changed":   func(c *Config) { c.Changed = nil },
+		"Keychain":  func(c *Config) { c.Keychain = nil },
+		"WakeCheck": func(c *Config) { c.WakeCheck = 0 },
 	} {
-		cfg := Config{Dir: h.dir, DeviceName: "test", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf}
+		cfg := Config{Dir: h.dir, DeviceName: "test", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf, WakeCheck: WakeCheckEvery}
+		if _, err := Open(cfg); err != nil {
+			t.Fatalf("Open with every dependency = %v", err)
+		}
 		drop(&cfg)
 		if s, err := Open(cfg); err == nil {
 			t.Errorf("Open without %s = %v, want it refused", name, s)

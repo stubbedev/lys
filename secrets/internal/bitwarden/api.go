@@ -126,10 +126,10 @@ func (c *Client) Prelogin(ctx context.Context, email string) (Prelogin, error) {
 		return Prelogin{}, fmt.Errorf("bitwarden: prelogin request: %w", err)
 	}
 	var answer preloginAnswer
-	status, err := c.postJSON(ctx, "prelogin", c.server.Identity+"/accounts/prelogin/password", body, &answer)
+	status, err := c.postJSON(ctx, jsonPost{op: "prelogin", endpoint: c.server.Identity + "/accounts/prelogin/password", body: body}, &answer)
 	if status == http.StatusNotFound {
 		answer = preloginAnswer{}
-		_, err = c.postJSON(ctx, "prelogin", c.server.Identity+"/accounts/prelogin", body, &answer)
+		_, err = c.postJSON(ctx, jsonPost{op: "prelogin", endpoint: c.server.Identity + "/accounts/prelogin", body: body}, &answer)
 	}
 	if err != nil {
 		return Prelogin{}, err
@@ -205,7 +205,7 @@ func (c *Client) PasswordLogin(ctx context.Context, l PasswordLogin, now time.Ti
 	if l.NewDeviceOTP != "" {
 		form.Set("newDeviceOtp", l.NewDeviceOTP)
 	}
-	return c.token(ctx, "login", form, base64.RawURLEncoding.EncodeToString([]byte(l.Email)), now)
+	return c.token(ctx, tokenRequest{op: "login", form: form, authEmail: base64.RawURLEncoding.EncodeToString([]byte(l.Email))}, now)
 }
 
 // PasswordLogin is what a login with the master password sends: the
@@ -225,7 +225,7 @@ func (c *Client) APIKeyLogin(ctx context.Context, id, secret string, now time.Ti
 	form.Set("scope", apiKeyScope)
 	form.Set("client_id", id)
 	form.Set("client_secret", secret)
-	return c.token(ctx, "API key login", form, "", now)
+	return c.token(ctx, tokenRequest{op: "API key login", form: form}, now)
 }
 
 // Refresh trades the refresh token for a new access token, under the
@@ -235,7 +235,7 @@ func (c *Client) Refresh(ctx context.Context, refreshToken, loginClientID string
 	form.Set("grant_type", "refresh_token")
 	form.Set("client_id", loginClientID)
 	form.Set("refresh_token", refreshToken)
-	t, err := c.token(ctx, "refresh", form, "", now)
+	t, err := c.token(ctx, tokenRequest{op: "refresh", form: form}, now)
 	if err == nil && t.RefreshToken == "" {
 		t.RefreshToken = refreshToken
 	}
@@ -296,10 +296,19 @@ func (c *Client) tokenForm() url.Values {
 	return form
 }
 
-// token posts a /connect/token form and reads the answer or the
-// challenge in it.
-func (c *Client) token(ctx context.Context, op string, form url.Values, authEmail string, now time.Time) (Token, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.server.Identity+"/connect/token", strings.NewReader(form.Encode()))
+// tokenRequest is a /connect/token form: what it does, for errors, the
+// form, and for a password login the base64url email the server checks
+// it against.
+type tokenRequest struct {
+	op        string
+	form      url.Values
+	authEmail string
+}
+
+// token posts r and reads the answer or the challenge in it.
+func (c *Client) token(ctx context.Context, r tokenRequest, now time.Time) (Token, error) {
+	op, authEmail := r.op, r.authEmail
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.server.Identity+"/connect/token", strings.NewReader(r.form.Encode()))
 	if err != nil {
 		return Token{}, fmt.Errorf("bitwarden: %s request: %w", op, err)
 	}
@@ -372,7 +381,7 @@ func (c *Client) SendLoginEmail(ctx context.Context, email, passwordHash string)
 	if err != nil {
 		return fmt.Errorf("bitwarden: login email request: %w", err)
 	}
-	_, err = c.postJSON(ctx, "send the login email", c.server.API+"/two-factor/send-email-login", body, nil)
+	_, err = c.postJSON(ctx, jsonPost{op: "send the login email", endpoint: c.server.API + "/two-factor/send-email-login", body: body}, nil)
 	return err
 }
 
@@ -461,10 +470,18 @@ func (c *Client) api(ctx context.Context, call apiCall, accessToken string, out 
 	return nil
 }
 
-// postJSON posts body and decodes a 200's JSON into out (nil to ignore
-// it), returning the status so a caller can branch on a 404.
-func (c *Client) postJSON(ctx context.Context, op, endpoint string, body []byte, out any) (int, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(string(body)))
+// jsonPost is a JSON body posted to an endpoint: what it does, for
+// errors, where it goes and what it says.
+type jsonPost struct {
+	op, endpoint string
+	body         []byte
+}
+
+// postJSON posts p and decodes a 200's JSON into out (nil to ignore it),
+// returning the status so a caller can branch on a 404.
+func (c *Client) postJSON(ctx context.Context, p jsonPost, out any) (int, error) {
+	op := p.op
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint, strings.NewReader(string(p.body)))
 	if err != nil {
 		return 0, fmt.Errorf("bitwarden: %s request: %w", op, err)
 	}

@@ -45,9 +45,8 @@ func TestSyncDue(t *testing.T) {
 // once unused for LockAfter; LockAfter 0 never locks.
 func TestUpkeepRun(t *testing.T) {
 	a := newAccount(t)
-	s := openService(t, newHome(t))
 	clock := upkeepNow
-	s.now = func() time.Time { return clock }
+	s := openServiceWith(t, newHome(t), readingClock(&clock))
 	if err := s.Login(context.Background(), login(a)); err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +100,7 @@ func TestUpkeepReport(t *testing.T) {
 // opens locks it on time, with no tick to wait for.
 func TestKeepLocksAnOpenedVaultOnItsDeadline(t *testing.T) {
 	a := newAccount(t)
-	s, err := Open(Config{Dir: t.TempDir(), DeviceName: "lys-secrets", Keychain: newKeychain(), Changed: func() {}, Now: time.Now, Logf: t.Logf})
+	s, err := Open(Config{Dir: t.TempDir(), DeviceName: "lys-secrets", Keychain: newKeychain(), Changed: func() {}, Now: time.Now, Logf: t.Logf, WakeCheck: WakeCheckEvery})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,14 +164,15 @@ func TestTheClockHasNoMonotonicReading(t *testing.T) {
 // moved on well before the timer's own deadline comes round.
 func TestKeepLocksSoonAfterASuspendLongerThanTheIdleTime(t *testing.T) {
 	a := newAccount(t)
-	s, err := Open(Config{Dir: t.TempDir(), DeviceName: "lys-secrets", Keychain: newKeychain(), Changed: func() {}, Now: time.Now, Logf: t.Logf})
+	var clock atomic.Int64
+	clock.Store(upkeepNow.Unix())
+	s, err := Open(Config{
+		Dir: t.TempDir(), DeviceName: "lys-secrets", Keychain: newKeychain(), Changed: func() {}, Logf: t.Logf,
+		Now: func() time.Time { return time.Unix(clock.Load(), 0).UTC() }, WakeCheck: 10 * time.Millisecond,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var clock atomic.Int64
-	clock.Store(upkeepNow.Unix())
-	s.now = func() time.Time { return time.Unix(clock.Load(), 0).UTC() }
-	s.wakeCheck = 10 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {

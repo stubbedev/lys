@@ -21,7 +21,7 @@ func TestTheSessionOutlivesARestartInTheSecretService(t *testing.T) {
 	dir := t.TempDir()
 	open := func() *Service {
 		t.Helper()
-		s, err := Open(Config{Dir: dir, DeviceName: "lys-secrets", Keychain: client.NewKeychain(conn), Changed: func() {}, Now: time.Now, Logf: t.Logf})
+		s, err := Open(Config{Dir: dir, DeviceName: "lys-secrets", Keychain: client.NewKeychain(conn), Changed: func() {}, Now: time.Now, Logf: t.Logf, WakeCheck: WakeCheckEvery})
 		if err != nil {
 			t.Fatal(err)
 		}

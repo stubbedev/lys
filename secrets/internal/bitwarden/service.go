@@ -74,9 +74,8 @@ type Service struct {
 	revokeLog sync.Once
 }
 
-// wakeCheckEvery bounds how late Keep acts after a suspend, which its
-// timers do not count and the wall clock does.
-const wakeCheckEvery = 30 * time.Second
+// WakeCheckEvery is the WakeCheck lys-secrets keeps the vault with.
+const WakeCheckEvery = 30 * time.Second
 
 // Config is what Open needs.
 type Config struct {
@@ -94,13 +93,17 @@ type Config struct {
 	Now func() time.Time
 	// Logf logs what is said once per process.
 	Logf func(format string, args ...any)
+	// WakeCheck bounds how long Keep sleeps toward a deadline, and so how
+	// late it acts after a suspend, which its timers do not count and the
+	// wall clock does.
+	WakeCheck time.Duration
 }
 
 // Open loads the session in cfg.Dir, registering a device id on first use:
 // an account there starts locked, none logged out.
 func Open(cfg Config) (*Service, error) {
-	if cfg.Now == nil || cfg.Logf == nil || cfg.Changed == nil || cfg.Keychain == nil {
-		return nil, errors.New("bitwarden: open the vault: the clock, log, change hook and keychain are all needed")
+	if cfg.Now == nil || cfg.Logf == nil || cfg.Changed == nil || cfg.Keychain == nil || cfg.WakeCheck <= 0 {
+		return nil, errors.New("bitwarden: open the vault: the clock, log, change hook, keychain and wake check are all needed")
 	}
 	dir := cfg.Dir
 	if err := os.MkdirAll(dir, privateDirMode); err != nil {
@@ -111,7 +114,7 @@ func Open(cfg Config) (*Service, error) {
 		return nil, err
 	}
 	now := cfg.Now
-	s := &Service{dir: dir, now: func() time.Time { return now().Round(0) }, device: Device{ID: id, Name: cfg.DeviceName}, keychain: cfg.Keychain, changed: cfg.Changed, keepWake: make(chan struct{}, 1), wakeCheck: wakeCheckEvery, logf: cfg.Logf}
+	s := &Service{dir: dir, now: func() time.Time { return now().Round(0) }, device: Device{ID: id, Name: cfg.DeviceName}, keychain: cfg.Keychain, changed: cfg.Changed, keepWake: make(chan struct{}, 1), wakeCheck: cfg.WakeCheck, logf: cfg.Logf}
 	sess, raw, err := loadSession(filepath.Join(dir, sessionFile))
 	if errors.Is(err, vaultserver.ErrInsecureServer) {
 		return s.forgetInsecureSession(err)
@@ -334,7 +337,7 @@ func (s *Service) Login(ctx context.Context, req vault.LoginRequest) error {
 	if tok.RefreshToken == "" {
 		return s.fail(errors.New("bitwarden: login: the server issued no refresh token, so the session could not outlive this process"))
 	}
-	return s.open(ctx, c, &session{Server: req.Server, Email: req.Email, ClientID: clientID}, credential{RefreshToken: tok.RefreshToken}, tok, pre, mk)
+	return s.open(ctx, opening{client: c, sess: &session{Server: req.Server, Email: req.Email, ClientID: clientID}, cred: credential{RefreshToken: tok.RefreshToken}, tok: tok, pre: pre, mk: mk})
 }
 
 // SendLoginEmail asks the server to email the second-factor code for a
@@ -383,7 +386,7 @@ func (s *Service) LoginAPIKey(ctx context.Context, req vault.APIKeyRequest) erro
 		return s.fail(err)
 	}
 	defer mk.wipe()
-	return s.open(ctx, c, &session{Server: req.Server, Email: req.Email, ClientID: req.ClientID}, credential{RefreshToken: tok.RefreshToken, ClientSecret: req.Secret}, tok, pre, mk)
+	return s.open(ctx, opening{client: c, sess: &session{Server: req.Server, Email: req.Email, ClientID: req.ClientID}, cred: credential{RefreshToken: tok.RefreshToken, ClientSecret: req.Secret}, tok: tok, pre: pre, mk: mk})
 }
 
 // Unlock opens a locked vault with the master password: the credential
@@ -420,26 +423,38 @@ func (s *Service) Unlock(ctx context.Context, password string) error {
 		return s.fail(err)
 	}
 	defer mk.wipe()
-	return s.open(ctx, c, sess, cred, tok, pre, mk)
+	return s.open(ctx, opening{client: c, sess: sess, cred: cred, tok: tok, pre: pre, mk: mk})
 }
 
-// open syncs under tok, opens the keys with the master key, and makes
-// the vault current; a new session or credential is kept only once the
-// vault opened.
-func (s *Service) open(ctx context.Context, c *Client, sess *session, cred credential, tok Token, pre Prelogin, mk *masterKey) error {
+// opening is a vault about to open: the server's client, the session
+// with its credential and access token, and the master key with the
+// prelogin KDF it was derived under.
+type opening struct {
+	client *Client
+	sess   *session
+	cred   credential
+	tok    Token
+	pre    Prelogin
+	mk     *masterKey
+}
+
+// open syncs under o's token, opens the keys with its master key, and
+// makes the vault current; a new session or credential is kept only once
+// the vault opened.
+func (s *Service) open(ctx context.Context, o opening) error {
 	s.update(func() { s.status.Syncing = true })
-	sync, err := c.Sync(ctx, tok.AccessToken)
+	sync, err := o.client.Sync(ctx, o.tok.AccessToken)
 	if err != nil {
 		return s.fail(err)
 	}
-	kr, err := unlockWith(mk, sync.Profile.Key, sync.Profile.PrivateKey, orgKeys(sync.Profile))
+	kr, err := unlockWith(o.mk, sync.Profile.Key, sync.Profile.PrivateKey, orgKeys(sync.Profile))
 	if err != nil {
 		return s.fail(err)
 	}
-	if tok.RefreshToken != "" {
-		cred.RefreshToken = tok.RefreshToken
+	if o.tok.RefreshToken != "" {
+		o.cred.RefreshToken = o.tok.RefreshToken
 	}
-	if err := s.keepNew(ctx, sess, cred); err != nil {
+	if err := s.keepNew(ctx, o.sess, o.cred); err != nil {
 		kr.Wipe()
 		return s.fail(err)
 	}
@@ -447,11 +462,11 @@ func (s *Service) open(ctx context.Context, c *Client, sess *session, cred crede
 	now := s.now()
 	s.update(func() {
 		s.wipeLocked()
-		s.sess, s.cred, s.kr, s.vault = sess, &cred, kr, v
-		s.gate = passwordGate{kdf: pre.Kdf, salt: pre.Salt, userKey: sync.Profile.Key}
+		s.sess, s.cred, s.kr, s.vault = o.sess, &o.cred, kr, v
+		s.gate = passwordGate{kdf: o.pre.Kdf, salt: o.pre.Salt, userKey: sync.Profile.Key}
 		s.lastUse = now
-		s.access, s.accessExp = tok.AccessToken, tok.Expires
-		s.status = vault.Status{State: vault.StateUnlocked, Email: sess.Email, LastSync: now, Items: len(v.Items)}
+		s.access, s.accessExp = o.tok.AccessToken, o.tok.Expires
+		s.status = vault.Status{State: vault.StateUnlocked, Email: o.sess.Email, LastSync: now, Items: len(v.Items)}
 	})
 	return nil
 }

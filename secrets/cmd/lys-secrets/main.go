@@ -359,7 +359,7 @@ func serveVault(ctx context.Context, conn *dbus.Conn, dir string, policy bitward
 			}
 			changed()
 		},
-		Now: time.Now, Logf: log.Printf,
+		Now: time.Now, Logf: log.Printf, WakeCheck: bitwarden.WakeCheckEvery,
 	})
 	if err != nil {
 		return nil, nil, err
