@@ -29,6 +29,7 @@ type Provider struct {
 	Mechanism    Mechanism
 	IMAP         Server
 	SMTP         Server
+	SavesSent    bool
 }
 
 type Client struct {
@@ -48,6 +49,7 @@ var providers = []Provider{
 		Mechanism:    OAuthBearer,
 		IMAP:         Server{Host: "imap.gmail.com", Port: 993, Security: "tls"},
 		SMTP:         Server{Host: "smtp.gmail.com", Port: 465, Security: "tls"},
+		SavesSent:    true,
 	},
 	{ //nolint:gosec // Microsoft's public endpoints; no credential is in the table
 		Name:     "microsoft",
@@ -82,4 +84,8 @@ func Names() string {
 		names[i] = p.Name
 	}
 	return strings.Join(names, " or ")
+}
+
+func SavesSent(smtpHost string) bool {
+	return slices.ContainsFunc(providers, func(p Provider) bool { return p.SavesSent && strings.EqualFold(p.SMTP.Host, smtpHost) })
 }

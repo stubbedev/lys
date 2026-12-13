@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -68,9 +70,15 @@ type Server struct {
 func (s Server) Address() string { return net.JoinHostPort(s.Host, strconv.Itoa(int(s.Port))) }
 
 type Identity struct {
-	Name    string
-	Address string
+	Name      string
+	Address   string
+	Signature string
 }
+
+const (
+	MaxSignature = 4 << 10
+	MaxAliases   = 50
+)
 
 const (
 	Inbox               = mailapi.Inbox
@@ -89,17 +97,33 @@ type Account struct {
 	ID           ID
 	Name         string
 	Identity     Identity
+	Aliases      []Identity
 	OAuth        *OAuth
 	IMAP         Server
 	SMTP         Server
 	Watch        []string
 	Archive      string
 	Trash        string
+	Sent         string
+	Drafts       string
 	InitialFetch int
 	Poll         time.Duration
 }
 
 func (a Account) Equal(b Account) bool { return reflect.DeepEqual(a, b) }
+
+func (a Account) Identities() []Identity { return append([]Identity{a.Identity}, a.Aliases...) }
+
+func (a Account) IdentityOf(address string) (Identity, bool) {
+	for _, id := range a.Identities() {
+		if strings.EqualFold(id.Address, address) {
+			return id, true
+		}
+	}
+	return Identity{}, false
+}
+
+func (a Account) ServerSavesSent() bool { return oauth.SavesSent(a.SMTP.Host) }
 
 type Config struct {
 	OAuthClients map[string]oauth.Client
@@ -114,22 +138,26 @@ type rawServer struct {
 }
 
 type rawIdentity struct {
-	Name    string `yaml:"name,omitempty"`
-	Address string `yaml:"address"`
+	Name      string `yaml:"name,omitempty"`
+	Address   string `yaml:"address"`
+	Signature string `yaml:"signature,omitempty"`
 }
 
 type rawAccount struct {
-	ID           string      `yaml:"id"`
-	Name         string      `yaml:"name,omitempty"`
-	Identity     rawIdentity `yaml:"identity"`
-	OAuth        string      `yaml:"oauth,omitempty"`
-	IMAP         rawServer   `yaml:"imap"`
-	SMTP         rawServer   `yaml:"smtp"`
-	Watch        []string    `yaml:"watch,omitempty"`
-	Archive      string      `yaml:"archive,omitempty"`
-	Trash        string      `yaml:"trash,omitempty"`
-	InitialFetch *int        `yaml:"initial-fetch,omitempty"`
-	Poll         string      `yaml:"poll,omitempty"`
+	ID           string        `yaml:"id"`
+	Name         string        `yaml:"name,omitempty"`
+	Identity     rawIdentity   `yaml:"identity"`
+	Aliases      []rawIdentity `yaml:"aliases,omitempty"`
+	OAuth        string        `yaml:"oauth,omitempty"`
+	IMAP         rawServer     `yaml:"imap"`
+	SMTP         rawServer     `yaml:"smtp"`
+	Watch        []string      `yaml:"watch,omitempty"`
+	Archive      string        `yaml:"archive,omitempty"`
+	Trash        string        `yaml:"trash,omitempty"`
+	Sent         string        `yaml:"sent,omitempty"`
+	Drafts       string        `yaml:"drafts,omitempty"`
+	InitialFetch *int          `yaml:"initial-fetch,omitempty"`
+	Poll         string        `yaml:"poll,omitempty"`
 }
 
 type rawClient struct {
@@ -208,16 +236,64 @@ func parseOAuth(name string, clients map[string]oauth.Client) (*OAuth, error) {
 	return &OAuth{Provider: p, Client: c}, nil
 }
 
+func signature(s string) error {
+	if len(s) > MaxSignature || !utf8.ValidString(s) {
+		return fmt.Errorf("a signature of %d bytes: want text of at most %d", len(s), MaxSignature)
+	}
+	if strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }) {
+		return errors.New("the signature holds a control character")
+	}
+	return nil
+}
+
+func parseIdentity(what string, r rawIdentity) (Identity, error) {
+	addr, err := mail.ParseAddress(r.Address)
+	if err != nil || addr.Name != "" {
+		return Identity{}, fmt.Errorf("%s address %q: want a bare address", what, r.Address)
+	}
+	if strings.ContainsFunc(r.Name, unicode.IsControl) {
+		return Identity{}, fmt.Errorf("%s %s: the name %q holds a control character", what, addr.Address, r.Name)
+	}
+	if err := signature(r.Signature); err != nil {
+		return Identity{}, fmt.Errorf("%s %s: %w", what, addr.Address, err)
+	}
+	return Identity{Name: r.Name, Address: addr.Address, Signature: r.Signature}, nil
+}
+
+func parseAliases(primary Identity, raw []rawIdentity) ([]Identity, error) {
+	if len(raw) > MaxAliases {
+		return nil, fmt.Errorf("%d aliases: want at most %d", len(raw), MaxAliases)
+	}
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	out := make([]Identity, 0, len(raw))
+	for _, r := range raw {
+		alias, err := parseIdentity("alias", r)
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(append([]Identity{primary}, out...), func(o Identity) bool { return strings.EqualFold(o.Address, alias.Address) }) {
+			return nil, fmt.Errorf("alias %s: the address is the account's already", alias.Address)
+		}
+		out = append(out, alias)
+	}
+	return out, nil
+}
+
 func parseAccount(r rawAccount, clients map[string]oauth.Client) (Account, error) {
 	id, err := ParseID(r.ID)
 	if err != nil {
 		return Account{}, err
 	}
-	addr, err := mail.ParseAddress(r.Identity.Address)
-	if err != nil || addr.Name != "" {
-		return Account{}, fmt.Errorf("account %s: identity address %q: want a bare address", id, r.Identity.Address)
+	identity, err := parseIdentity("identity", r.Identity)
+	if err != nil {
+		return Account{}, fmt.Errorf("account %s: %w", id, err)
 	}
-	a := Account{ID: id, Name: r.Name, Identity: Identity{Name: r.Identity.Name, Address: addr.Address}, Archive: r.Archive, Trash: r.Trash}
+	a := Account{ID: id, Name: r.Name, Identity: identity, Archive: r.Archive, Trash: r.Trash, Sent: r.Sent, Drafts: r.Drafts}
+	if a.Aliases, err = parseAliases(identity, r.Aliases); err != nil {
+		return Account{}, fmt.Errorf("account %s: %w", id, err)
+	}
 	if a.Name == "" {
 		a.Name = string(id)
 	}
@@ -228,10 +304,10 @@ func parseAccount(r rawAccount, clients map[string]oauth.Client) (Account, error
 		r.IMAP = providerServer(a.OAuth.Provider, IMAP, r.IMAP)
 		r.SMTP = providerServer(a.OAuth.Provider, SMTP, r.SMTP)
 	}
-	if a.IMAP, err = parseServer(IMAP, r.IMAP, addr.Address); err != nil {
+	if a.IMAP, err = parseServer(IMAP, r.IMAP, identity.Address); err != nil {
 		return Account{}, fmt.Errorf("account %s: %w", id, err)
 	}
-	if a.SMTP, err = parseServer(SMTP, r.SMTP, addr.Address); err != nil {
+	if a.SMTP, err = parseServer(SMTP, r.SMTP, identity.Address); err != nil {
 		return Account{}, fmt.Errorf("account %s: %w", id, err)
 	}
 	a.Watch = []string{Inbox}
@@ -247,7 +323,7 @@ func parseAccount(r rawAccount, clients map[string]oauth.Client) (Account, error
 		}
 		a.Watch = append(a.Watch, w)
 	}
-	for _, f := range [...]struct{ what, name string }{{"archive", r.Archive}, {"trash", r.Trash}} {
+	for _, f := range [...]struct{ what, name string }{{"archive", r.Archive}, {"trash", r.Trash}, {"sent", r.Sent}, {"drafts", r.Drafts}} {
 		if f.name != "" {
 			if err := folderName(f.what, f.name); err != nil {
 				return Account{}, fmt.Errorf("account %s: %w", id, err)
@@ -321,6 +397,17 @@ func rawServerOf(s Server) rawServer {
 	return rawServer{Host: s.Host, Port: int(s.Port), Security: string(s.Security), Username: s.Username}
 }
 
+func rawIdentities(list []Identity) []rawIdentity {
+	if len(list) == 0 {
+		return nil
+	}
+	out := make([]rawIdentity, len(list))
+	for i, id := range list {
+		out[i] = rawIdentity(id)
+	}
+	return out
+}
+
 func rawAccountOf(a Account) rawAccount {
 	var provider string
 	if a.OAuth != nil {
@@ -328,8 +415,8 @@ func rawAccountOf(a Account) rawAccount {
 	}
 	r := rawAccount{
 		OAuth: provider,
-		ID:    string(a.ID), Name: a.Name, Identity: rawIdentity(a.Identity),
-		IMAP: rawServerOf(a.IMAP), SMTP: rawServerOf(a.SMTP), Archive: a.Archive, Trash: a.Trash,
+		ID:    string(a.ID), Name: a.Name, Identity: rawIdentity(a.Identity), Aliases: rawIdentities(a.Aliases),
+		IMAP: rawServerOf(a.IMAP), SMTP: rawServerOf(a.SMTP), Archive: a.Archive, Trash: a.Trash, Sent: a.Sent, Drafts: a.Drafts,
 		Watch: slices.DeleteFunc(slices.Clone(a.Watch), func(w string) bool { return strings.EqualFold(w, Inbox) }),
 	}
 	if a.InitialFetch != 0 {

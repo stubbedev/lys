@@ -18,12 +18,20 @@ const full = `
 accounts:
   - id: work
     name: Work
-    identity: {name: Ada, address: ada@example.org}
+    identity:
+      name: Ada
+      address: ada@example.org
+      signature: "Ada Lovelace\n\tAnalyst"
+    aliases:
+      - {name: Ada (Lists), address: lists@example.org}
+      - {address: countess@example.org, signature: The Countess}
     imap: {host: imap.example.org}
     smtp: {host: smtp.example.org, security: starttls, username: ada}
     watch: [Lists, inbox]
     archive: Archive
     trash: Bin
+    sent: Sent Items
+    drafts: Entwürfe
     initial-fetch: 200
     poll: 5m
   - id: home
@@ -41,8 +49,14 @@ func TestParseReadsEveryFieldWithItsDefaults(t *testing.T) {
 		t.Fatalf("accounts %+v", cfg.Accounts)
 	}
 	work, home := cfg.Accounts[0], cfg.Accounts[1]
-	if work.ID != "work" || work.Name != "Work" || work.Identity != (Identity{Name: "Ada", Address: "ada@example.org"}) {
+	if work.ID != "work" || work.Name != "Work" || work.Identity != (Identity{Name: "Ada", Address: "ada@example.org", Signature: "Ada Lovelace\n\tAnalyst"}) {
 		t.Errorf("work %+v", work)
+	}
+	if got := work.Identities(); !slices.Equal(got, []Identity{work.Identity, {Name: "Ada (Lists)", Address: "lists@example.org"}, {Address: "countess@example.org", Signature: "The Countess"}}) {
+		t.Errorf("work identities %+v", got)
+	}
+	if got := home.Identities(); len(got) != 1 || got[0] != home.Identity || home.Aliases != nil {
+		t.Errorf("home identities %+v", got)
 	}
 	if work.IMAP != (Server{Host: "imap.example.org", Port: 993, Security: TLS, Username: "ada@example.org"}) {
 		t.Errorf("work imap %+v", work.IMAP)
@@ -50,7 +64,7 @@ func TestParseReadsEveryFieldWithItsDefaults(t *testing.T) {
 	if work.SMTP != (Server{Host: "smtp.example.org", Port: 587, Security: StartTLS, Username: "ada"}) {
 		t.Errorf("work smtp %+v", work.SMTP)
 	}
-	if !slices.Equal(work.Watch, []string{Inbox, "Lists"}) || work.Archive != "Archive" || work.Trash != "Bin" || work.InitialFetch != 200 || work.Poll != 5*time.Minute {
+	if !slices.Equal(work.Watch, []string{Inbox, "Lists"}) || work.Archive != "Archive" || work.Trash != "Bin" || work.Sent != "Sent Items" || work.Drafts != "Entwürfe" || work.InitialFetch != 200 || work.Poll != 5*time.Minute {
 		t.Errorf("work folders and timing %+v", work)
 	}
 	if home.Name != "home" || home.IMAP.Port != 1993 || home.SMTP.Port != 465 || home.InitialFetch != DefaultInitialFetch || home.Poll != DefaultPoll || !slices.Equal(home.Watch, []string{Inbox}) {
@@ -78,7 +92,14 @@ func TestParseRefusesWhatIsWrong(t *testing.T) {
 		"fetch":            "accounts:\n  - id: a\n    initial-fetch: 0\n    " + base,
 		"short poll":       "accounts:\n  - id: a\n    poll: 1s\n    " + base,
 		"bad trash":        "accounts:\n  - id: a\n    trash: \"a\\nb\"\n    " + base,
+		"bad drafts":       "accounts:\n  - id: a\n    drafts: \"a\\rb\"\n    " + base,
 		"not yaml":         "accounts: [",
+		"alias twice":      "accounts:\n  - id: a\n    aliases: [{address: b@x}, {address: B@x}]\n    " + base,
+		"alias of primary": "accounts:\n  - id: a\n    aliases: [{address: A@x}]\n    " + base,
+		"alias address":    "accounts:\n  - id: a\n    aliases: [{address: 'B <b@x>'}]\n    " + base,
+		"long signature":   "accounts:\n  - id: a\n    identity: {address: a@x, signature: " + strings.Repeat("s", MaxSignature+1) + "}\n    imap: {host: h}\n    smtp: {host: h}\n",
+		"control in sig":   "accounts:\n  - id: a\n    aliases: [{address: b@x, signature: \"a\\u0007\"}]\n    " + base,
+		"newline in name":  "accounts:\n  - id: a\n    identity: {address: a@x, name: \"A\\nB\"}\n    imap: {host: h}\n    smtp: {host: h}\n",
 		"accounts not seq": "accounts: 3",
 	} {
 		if _, err := Parse([]byte(doc)); err == nil {
@@ -151,9 +172,7 @@ func TestEncodeRoundTripsEveryField(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the encoded accounts do not parse: %v\n%s", err, data)
 	}
-	if !slices.EqualFunc(cfg.Accounts, again.Accounts, func(a, b Account) bool {
-		return slices.Equal(a.Watch, b.Watch) && a.ID == b.ID && a.Name == b.Name && a.Identity == b.Identity && a.IMAP == b.IMAP && a.SMTP == b.SMTP && a.Archive == b.Archive && a.Trash == b.Trash && a.InitialFetch == b.InitialFetch && a.Poll == b.Poll
-	}) {
+	if !slices.EqualFunc(cfg.Accounts, again.Accounts, Account.Equal) {
 		t.Fatalf("round trip %+v, want %+v", again.Accounts, cfg.Accounts)
 	}
 	if strings.Contains(string(data), "INBOX") {
@@ -185,6 +204,7 @@ func TestEncodeRefusesWhatParseRefuses(t *testing.T) {
 		"address":  {ID: "a", Identity: Identity{Address: "nobody"}, IMAP: Server{Host: "h"}, SMTP: Server{Host: "h"}},
 		"host":     {ID: "a", Identity: Identity{Address: "a@b.example"}, SMTP: Server{Host: "h"}},
 		"security": {ID: "a", Identity: Identity{Address: "a@b.example"}, IMAP: Server{Host: "h", Security: "plain"}, SMTP: Server{Host: "h"}},
+		"alias":    {ID: "a", Identity: Identity{Address: "a@b.example"}, Aliases: []Identity{{Address: "a@b.example"}}, IMAP: Server{Host: "h"}, SMTP: Server{Host: "h"}},
 	} {
 		if data, err := Encode(Config{Accounts: []Account{a}}); err == nil {
 			t.Errorf("%s: encoded an invalid account:\n%s", name, data)
@@ -275,6 +295,8 @@ func TestEqualTellsAnyChangeOfAnAccount(t *testing.T) {
 		"the imap port":    func(a *Account) { a.IMAP.Port++ },
 		"the name":         func(a *Account) { a.Name = "Other" },
 		"the poll":         func(a *Account) { a.Poll++ },
+		"a signature":      func(a *Account) { a.Identity.Signature += "!" },
+		"an alias":         func(a *Account) { a.Aliases = a.Aliases[:1] },
 	} {
 		changed := work
 		changed.Watch = slices.Clone(work.Watch)
@@ -353,5 +375,34 @@ func TestParseRefusesASignInWithoutItsClient(t *testing.T) {
 	}
 	if _, err := Parse([]byte("oauth-clients:\n  google: {client-id: x}\n" + account)); err != nil {
 		t.Errorf("a sign-in account with its client: %v", err)
+	}
+}
+
+func TestAnAccountSendsAsEachOfItsIdentitiesAndNoOther(t *testing.T) {
+	cfg, err := Parse([]byte(full))
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := cfg.Accounts[0]
+	if id, ok := work.IdentityOf("Lists@Example.org"); !ok || id.Name != "Ada (Lists)" {
+		t.Errorf("an alias by its address in other case: %+v %t", id, ok)
+	}
+	if id, ok := work.IdentityOf("ada@example.org"); !ok || id != work.Identity {
+		t.Errorf("the primary identity: %+v %t", id, ok)
+	}
+	if _, ok := work.IdentityOf("me@home.example"); ok {
+		t.Error("another account's address is this account's identity")
+	}
+}
+
+func TestOnlyGmailSavesWhatItSends(t *testing.T) {
+	cfg, err := Parse([]byte(signingIn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []bool{true, false, false} {
+		if got := cfg.Accounts[i].ServerSavesSent(); got != want {
+			t.Errorf("account %s saves what it sends: %t, want %t", cfg.Accounts[i].ID, got, want)
+		}
 	}
 }
