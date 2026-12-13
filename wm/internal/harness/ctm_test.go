@@ -5,6 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/splashframe"
+
+	"github.com/stubbedev/lys/wm/internal/anim"
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
@@ -215,4 +218,63 @@ func TestAClientLettingGoWhileTheCompositorLeavesKeepsItsColourTransform(t *test
 		}
 		return nil
 	})
+}
+
+func startOverATintedPicture(t *testing.T, grace time.Duration) *Harness {
+	t.Helper()
+	off, on, fade := false, true, time.Second
+	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.FadeIn: {Enabled: &on, Shape: anim.Linear, Duration: &fade}})
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	frame := greeterFrameOn("HEADLESS-1", small.Size)
+	return start(t, setup{open: softBackend, traced: true, configure: func(cfg *compositor.Config) {
+		cfg.Animations = table
+		cfg.InheritSettle = time.Second
+		cfg.InheritGrace = time.Hour
+		cfg.InheritColorGrace = grace
+		cfg.Splash = func() *splashframe.GreeterFrame { return frame }
+	}, beforeRun: func(b *headless.Backend, _ *compositor.Compositor) error {
+		o := b.Outputs()[0]
+		o.EnableColorTransform()
+		return o.SetColorTransform(greetersTint)
+	}}, small)
+}
+
+func endTheGreetersPicture(t *testing.T, h *Harness) {
+	t.Helper()
+	c := testclient.Connect(t, h.Socket())
+	c.Window("desk", quadrants).AwaitMapped("the window that covers the output to map")
+	for range 4 {
+		h.Advance(time.Second)
+	}
+}
+
+func TestAGreetersPictureOutputClearsATintNobodyClaims(t *testing.T) {
+	t.Parallel()
+	grace := time.Minute
+	h := startOverATintedPicture(t, grace)
+	h.Freeze()
+	endTheGreetersPicture(t, h)
+	h.Advance(grace / 2)
+	h.Eventually("the tint the greeter left, within the grace", outputCTMs(greetersTint))
+	h.Advance(grace)
+	h.Eventually("no stale tint on the output that showed the greeter's picture", outputCTMs(backend.Identity))
+}
+
+func TestAGreetersPictureOutputKeepsTheTintAClientClaims(t *testing.T) {
+	t.Parallel()
+	grace := time.Minute
+	h := startOverATintedPicture(t, grace)
+	h.Freeze()
+	endTheGreetersPicture(t, h)
+	c, m, _ := ctmControl(t, h)
+	night := backend.Matrix{1, 0, 0, 0, 0.75, 0, 0, 0, 0.5}
+	setCTM(t, c, m, 0, night)
+	if err := errors.Join(m.Commit(), c.Display.Roundtrip()); err != nil {
+		t.Fatal(err)
+	}
+	h.Eventually("the claiming client's matrix", outputCTMs(night))
+	h.Advance(2 * grace)
+	h.Eventually("the claiming client's matrix past the grace", outputCTMs(night))
 }

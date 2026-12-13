@@ -353,7 +353,7 @@ func (c *Compositor) endInherited(o *output.Output) error {
 		c.splash = nil
 	}
 	errs := []error{h.dropPicture()}
-	if h.picture == nil && !c.leaving && c.adopting == nil {
+	if !c.leaving && c.adopting == nil {
 		errs = append(errs, c.awaitColorClaim(o))
 	}
 	for _, t := range []*loop.Timer{h.timeout, h.grace, h.settle} {
