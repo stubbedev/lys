@@ -55,7 +55,7 @@ type wmBackend struct {
 
 // wmNotice is what a lys-wm page's status line says: summary, in the
 // app's words, as kind shows it, with err, the failure behind it, in
-// the line's detail. The zero wmNotice says nothing.
+// the line's detail. The zero wmNotice, with no summary, says nothing.
 type wmNotice struct {
 	kind    cardStateKind
 	summary string
@@ -63,18 +63,15 @@ type wmNotice struct {
 }
 
 // failed is whether the notice says something failed.
-func (n wmNotice) failed() bool { return n.kind == stateError }
+func (n wmNotice) failed() bool { return n.kind.failed() }
 
 // showOn shows the notice on s.
 func (n wmNotice) showOn(s *stateParts) {
-	switch n.kind {
-	case stateError:
+	if n.failed() {
 		s.Error(n.summary, n.err, nil)
-	case stateNone:
-		s.Clear()
-	default:
-		s.Note(n.summary, n.err)
+		return
 	}
+	s.Note(n.summary, n.err)
 }
 
 // errWMOpening is lys-wm's config still being opened off the loop: a page

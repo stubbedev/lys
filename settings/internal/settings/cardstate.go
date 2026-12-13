@@ -24,6 +24,15 @@ const (
 	stateError
 )
 
+// shown is whether the state shows in place of the card's content.
+func (k cardStateKind) shown() bool { return k != stateNone }
+
+// loading is whether the state says the content is being read.
+func (k cardStateKind) loading() bool { return k == stateLoading }
+
+// failed is whether the state says something failed.
+func (k cardStateKind) failed() bool { return k == stateError }
+
 // cardStateIconPx is the size of a state's glyph on its media tile.
 const cardStateIconPx = 16
 
@@ -153,8 +162,8 @@ func (s *inlineState) showState(on bool) { s.SetVisible(on) }
 func (s *inlineState) setSummary(kind cardStateKind, text string) {
 	s.summary.SetText(text)
 	for _, w := range []interface{ SetClass(string, bool) }{s.summary, s.glyph} {
-		w.SetClass(css.Error, kind == stateError)
-		w.SetClass(css.DimLabel, kind != stateError)
+		w.SetClass(css.Error, kind.failed())
+		w.SetClass(css.DimLabel, !kind.failed())
 	}
 }
 
@@ -230,11 +239,11 @@ func errText(err error) string {
 
 func (s *stateParts) show(kind cardStateKind, icon, summary string, detail error, act *stateAction) {
 	s.kind = kind
-	s.face.showState(kind != stateNone)
+	s.face.showState(kind.shown())
 	s.face.setSummary(kind, summary)
-	s.spinner.SetSpinning(kind == stateLoading)
+	s.spinner.SetSpinning(kind.loading())
 	switch {
-	case kind == stateLoading:
+	case kind.loading():
 		s.face.setMedia(s.spinner)
 	case icon != "":
 		s.glyph.SetThemeName(icon)
@@ -258,7 +267,7 @@ func (s *stateParts) show(kind cardStateKind, icon, summary string, detail error
 // does, so a cleared state leaves no gap above the content.
 func (s *cardState) lone() *widget.ItemGroup {
 	s.group = widget.NewItemGroup(s)
-	s.group.SetVisible(s.kind != stateNone)
+	s.group.SetVisible(s.kind.shown())
 	return s.group
 }
 

@@ -159,7 +159,7 @@ func (p *shellSwitch[S]) fail(key string, err error) {
 }
 
 func (p *shellSwitch[S]) show(st S) {
-	if p.unread || p.status.kind == stateLoading {
+	if p.unread || p.status.kind.loading() {
 		p.unread = false
 		p.status.Clear()
 	}
