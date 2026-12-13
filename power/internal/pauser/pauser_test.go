@@ -511,22 +511,18 @@ func TestPlans(t *testing.T) {
 	c, _ := pause.System("c.service")
 	running := map[pause.Unit]bool{a: true, b: true}
 	for _, tc := range []struct {
-		name          string
-		picks, paused []pause.Unit
-		holding       bool
-		want          pauser.Plan
+		name         string
+		held, paused []pause.Unit
+		want         pauser.Plan
 	}{
-		{"holding pauses the running picks", []pause.Unit{a, c}, nil, true, pauser.Plan{Pause: []pause.Unit{a}}},
-		{"holding keeps what is paused", []pause.Unit{a}, []pause.Unit{a}, true, pauser.Plan{}},
-		{"holding resumes what is no longer picked", []pause.Unit{a}, []pause.Unit{a, b}, true, pauser.Plan{Resume: []pause.Unit{b}}},
-		{"not holding resumes everything", []pause.Unit{a, b}, []pause.Unit{a}, false, pauser.Plan{Resume: []pause.Unit{a}}},
-		{"nothing picked, nothing done", nil, nil, true, pauser.Plan{}},
+		{"the running held units are paused", []pause.Unit{a, c}, nil, pauser.Plan{Pause: []pause.Unit{a}}},
+		{"what is paused stays paused", []pause.Unit{a}, []pause.Unit{a}, pauser.Plan{}},
+		{"what is no longer held resumes", []pause.Unit{a}, []pause.Unit{a, b}, pauser.Plan{Resume: []pause.Unit{b}}},
+		{"nothing held resumes everything", nil, []pause.Unit{a}, pauser.Plan{Resume: []pause.Unit{a}}},
+		{"nothing held, nothing done", nil, nil, pauser.Plan{}},
 	} {
-		if got := pauser.Decide(tc.picks, tc.paused, tc.holding, running); !reflect.DeepEqual(got, tc.want) {
+		if got := pauser.Decide(tc.held, tc.paused, running); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
 		}
-	}
-	if pauser.Holding(supply.OnBattery, true) || pauser.Holding(supply.OnAC, false) || pauser.Holding(supply.NoBattery, false) || !pauser.Holding(supply.OnBattery, false) {
-		t.Error("holding is on battery and not resumed")
 	}
 }

@@ -16,23 +16,25 @@ type Plan struct {
 	Resume []pause.Unit
 }
 
-// Holding reports whether the chosen units stay paused: on battery, unless
-// the user resumed them since the unplug.
-func Holding(source supply.Source, resumed bool) bool {
-	return source == supply.OnBattery && !resumed
+// held are the picks that stay paused from source: all of them on
+// battery, unless the user resumed them since the unplug, else none.
+func (s stored) held(source supply.Source) []pause.Unit {
+	if source != supply.OnBattery || s.Resumed {
+		return nil
+	}
+	return s.Picks
 }
 
-func Decide(picks, paused []pause.Unit, holding bool, running map[pause.Unit]bool) Plan {
+// Decide resumes the paused units no longer held and pauses the running
+// held ones not paused yet.
+func Decide(held, paused []pause.Unit, running map[pause.Unit]bool) Plan {
 	var p Plan
 	for _, u := range paused {
-		if !holding || !slices.Contains(picks, u) {
+		if !slices.Contains(held, u) {
 			p.Resume = append(p.Resume, u)
 		}
 	}
-	if !holding {
-		return p
-	}
-	for _, u := range picks {
+	for _, u := range held {
 		if running[u] && !slices.Contains(paused, u) {
 			p.Pause = append(p.Pause, u)
 		}
@@ -40,12 +42,11 @@ func Decide(picks, paused []pause.Unit, holding bool, running map[pause.Unit]boo
 	return p
 }
 
-func Candidates(picks, paused []pause.Unit, holding bool) []pause.Unit {
-	if !holding {
-		return nil
-	}
+// Candidates are the held units not paused yet, whose running state
+// Decide needs.
+func Candidates(held, paused []pause.Unit) []pause.Unit {
 	var out []pause.Unit
-	for _, u := range picks {
+	for _, u := range held {
 		if !slices.Contains(paused, u) {
 			out = append(out, u)
 		}

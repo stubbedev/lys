@@ -93,13 +93,13 @@ func (p *Pauser) Apply(ctx context.Context, source supply.Source) (failing bool,
 	if source != supply.OnBattery {
 		p.stored.Resumed = false
 	}
-	holding := Holding(source, p.stored.Resumed)
+	held := p.stored.held(source)
 	conns := &connections{ctx: ctx, managers: p.managers, users: map[uint32]userManager{}}
 	defer conns.close(p.log)
 
 	var failures []pause.Entry
 	running := map[pause.Unit]bool{}
-	for _, u := range Candidates(p.stored.Picks, p.stored.Paused, holding) {
+	for _, u := range Candidates(held, p.stored.Paused) {
 		m, err := conns.of(u)
 		if errors.Is(err, ErrNoManager) {
 			continue
@@ -111,7 +111,7 @@ func (p *Pauser) Apply(ctx context.Context, source supply.Source) (failing bool,
 			failures = append(failures, pause.Entry{Unit: u, Status: pause.StatusPauseFailed, Err: err.Error()})
 		}
 	}
-	plan := Decide(p.stored.Picks, p.stored.Paused, holding, running)
+	plan := Decide(held, p.stored.Paused, running)
 
 	paused := slices.Clone(p.stored.Paused)
 	for _, u := range plan.Resume {
