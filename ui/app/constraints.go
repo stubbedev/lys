@@ -16,6 +16,17 @@ import (
 // the convention is an accelerator (Escape, say) that calls Release.
 type PointerConstraint struct{ c *wlsession.PointerConstraint }
 
+// ConstraintLifetime is how long a pointer constraint lasts.
+type ConstraintLifetime = wlsession.ConstraintLifetime
+
+const (
+	// ConstraintOneshot ends the constraint with its first deactivation.
+	ConstraintOneshot = wlsession.ConstraintOneshot
+	// ConstraintPersistent keeps the constraint for every return of the
+	// pointer until it is released.
+	ConstraintPersistent = wlsession.ConstraintPersistent
+)
+
 // Active reports whether the constraint is in effect.
 func (p *PointerConstraint) Active() bool { return p.c.Active() }
 
@@ -42,11 +53,9 @@ func (a *Application) RelativePointerAvailable() bool { return a.sess.RelativePo
 
 // LockPointer locks the pointer in place while it is over host - an
 // FPS-style view, a whiteboard pan - after which motion arrives only
-// through OnRelativeMotion. persistent keeps the lock for every return
-// of the pointer; otherwise it ends with its first deactivation. One
-// constraint per host at a time.
-func (a *Application) LockPointer(host Host, persistent bool) (*PointerConstraint, error) {
-	c, err := a.sess.LockPointer(host.HostSurface(), persistent)
+// through OnRelativeMotion. One constraint per host at a time.
+func (a *Application) LockPointer(host Host, lifetime ConstraintLifetime) (*PointerConstraint, error) {
+	c, err := a.sess.LockPointer(host.HostSurface(), lifetime)
 	if err != nil {
 		return nil, err
 	}
@@ -55,12 +64,12 @@ func (a *Application) LockPointer(host Host, persistent bool) (*PointerConstrain
 
 // ConfinePointer keeps the pointer inside region (logical rects of the
 // host; nil confines to the whole host) while it is over host.
-func (a *Application) ConfinePointer(host Host, region []render.Rect, persistent bool) (*PointerConstraint, error) {
+func (a *Application) ConfinePointer(host Host, region []render.Rect, lifetime ConstraintLifetime) (*PointerConstraint, error) {
 	var rects []image.Rectangle
 	for _, r := range region {
 		rects = append(rects, image.Rect(r.X, r.Y, r.X+r.W, r.Y+r.H))
 	}
-	c, err := a.sess.ConfinePointer(host.HostSurface(), rects, persistent)
+	c, err := a.sess.ConfinePointer(host.HostSurface(), rects, lifetime)
 	if err != nil {
 		return nil, err
 	}

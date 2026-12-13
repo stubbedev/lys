@@ -173,22 +173,48 @@ func (s *Session) routeRelative(dx, dy, rawDX, rawDY float64) {
 	}
 }
 
+// ConstraintLifetime is how long a pointer constraint lasts.
+type ConstraintLifetime uint32
+
+const (
+	// ConstraintOneshot ends the constraint with its first deactivation.
+	ConstraintOneshot ConstraintLifetime = wlr.ZwpPointerConstraintsV1LifetimeOneshot
+	// ConstraintPersistent keeps the constraint for every return of the
+	// pointer until it is released.
+	ConstraintPersistent ConstraintLifetime = wlr.ZwpPointerConstraintsV1LifetimePersistent
+)
+
 // LockPointer locks the pointer in place while it is in surf; motion
-// then arrives only as relative motion. persistent keeps the lock for
-// every return of the pointer; otherwise it ends with its first
-// deactivation.
-func (s *Session) LockPointer(surf *wl.Surface, persistent bool) (*PointerConstraint, error) {
-	return s.constrain(surf, nil, persistent, true)
+// then arrives only as relative motion.
+func (s *Session) LockPointer(surf *wl.Surface, lifetime ConstraintLifetime) (*PointerConstraint, error) {
+	return s.constrain(surf, nil, lifetime, (*PointerConstraint).lockRequest)
 }
 
 // ConfinePointer keeps the pointer inside region (surface rects; nil
 // is the whole surface) while it is in surf.
-func (s *Session) ConfinePointer(surf *wl.Surface, region []image.Rectangle, persistent bool) (*PointerConstraint, error) {
-	return s.constrain(surf, region, persistent, false)
+func (s *Session) ConfinePointer(surf *wl.Surface, region []image.Rectangle, lifetime ConstraintLifetime) (*PointerConstraint, error) {
+	return s.constrain(surf, region, lifetime, (*PointerConstraint).confineRequest)
 }
 
-// constrain creates a lock or a confinement.
-func (s *Session) constrain(surf *wl.Surface, region []image.Rectangle, persistent, lock bool) (*PointerConstraint, error) {
+// lockRequest makes c a lock: its proxy, and the constraints manager's
+// request that creates it.
+func (c *PointerConstraint) lockRequest(ctx *wl.Context) (uint32, wl.Proxy) {
+	c.locked = wlr.NewZwpLockedPointerV1(ctx)
+	c.locked.AddLockedHandler(c)
+	c.locked.AddUnlockedHandler(c)
+	return 1, c.locked
+}
+
+// confineRequest makes c a confinement, as lockRequest a lock.
+func (c *PointerConstraint) confineRequest(ctx *wl.Context) (uint32, wl.Proxy) {
+	c.confined = wlr.NewZwpConfinedPointerV1(ctx)
+	c.confined.AddConfinedHandler(c)
+	c.confined.AddUnconfinedHandler(c)
+	return 2, c.confined
+}
+
+// constrain creates the constraint request makes.
+func (s *Session) constrain(surf *wl.Surface, region []image.Rectangle, lifetime ConstraintLifetime, request func(*PointerConstraint, *wl.Context) (uint32, wl.Proxy)) (*PointerConstraint, error) {
 	if surf != nil && s.constraints[surf] != nil {
 		return nil, ErrAlreadyConstrained
 	}
@@ -208,26 +234,11 @@ func (s *Session) constrain(surf *wl.Surface, region []image.Rectangle, persiste
 		defer func() { _ = r.Destroy() }()
 		reg = r
 	}
-	lifetime := uint32(wlr.ZwpPointerConstraintsV1LifetimeOneshot)
-	if persistent {
-		lifetime = wlr.ZwpPointerConstraintsV1LifetimePersistent
-	}
 	c := &PointerConstraint{s: s, surface: surf}
 	ctx := s.constraintsMgr.Context()
-	if lock {
-		c.locked = wlr.NewZwpLockedPointerV1(ctx)
-		c.locked.AddLockedHandler(c)
-		c.locked.AddUnlockedHandler(c)
-		if err := ctx.SendRequest(s.constraintsMgr, 1, c.locked, surf, p, reg, lifetime); err != nil {
-			return nil, err
-		}
-	} else {
-		c.confined = wlr.NewZwpConfinedPointerV1(ctx)
-		c.confined.AddConfinedHandler(c)
-		c.confined.AddUnconfinedHandler(c)
-		if err := ctx.SendRequest(s.constraintsMgr, 2, c.confined, surf, p, reg, lifetime); err != nil {
-			return nil, err
-		}
+	opcode, proxy := request(c, ctx)
+	if err := ctx.SendRequest(s.constraintsMgr, opcode, proxy, surf, p, reg, uint32(lifetime)); err != nil {
+		return nil, err
 	}
 	if s.constraints == nil {
 		s.constraints = map[*wl.Surface]*PointerConstraint{}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
+	"github.com/stubbedev/lys/lib/wltest"
 )
 
 // relRecorder records relative motion.
@@ -39,7 +40,7 @@ func TestPointerConstraintLifecycle(t *testing.T) {
 	s := newRoutingSession()
 	surf := &wl.Surface{}
 	s.SetSurfaceInput(surf, &relRecorder{})
-	if _, err := s.LockPointer(surf, false); !errors.Is(err, ErrPointerConstraintsUnavailable) {
+	if _, err := s.LockPointer(surf, ConstraintOneshot); !errors.Is(err, ErrPointerConstraintsUnavailable) {
 		t.Errorf("no manager: %v", err)
 	}
 	c := &PointerConstraint{s: s, surface: surf}
@@ -50,11 +51,35 @@ func TestPointerConstraintLifecycle(t *testing.T) {
 	if !c.Active() {
 		t.Fatal("locked did not activate")
 	}
-	if _, err := s.ConfinePointer(surf, nil, true); !errors.Is(err, ErrAlreadyConstrained) {
+	if _, err := s.ConfinePointer(surf, nil, ConstraintPersistent); !errors.Is(err, ErrAlreadyConstrained) {
 		t.Errorf("second constraint: %v", err)
 	}
 	s.SetSurfaceInput(surf, nil)
 	if c.Active() || s.constraints[surf] != nil || len(seen) != 2 || seen[1] {
 		t.Errorf("surface teardown: active %v seen %v", c.Active(), seen)
+	}
+}
+
+func TestConstraintRequestsBuildTheirOwnKind(t *testing.T) {
+	ln, _ := wltest.LoopbackDisplay(t, "wayland-constraint-requests")
+	t.Cleanup(func() { _ = ln.Close() })
+	d, err := wl.Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Context().Close() })
+	lock := &PointerConstraint{}
+	if op, proxy := lock.lockRequest(d.Context()); op != 1 || proxy != wl.Proxy(lock.locked) || lock.locked == nil || lock.confined != nil {
+		t.Errorf("lock request: opcode %d, proxy %T, locked %v, confined %v", op, proxy, lock.locked, lock.confined)
+	}
+	confine := &PointerConstraint{}
+	if op, proxy := confine.confineRequest(d.Context()); op != 2 || proxy != wl.Proxy(confine.confined) || confine.confined == nil || confine.locked != nil {
+		t.Errorf("confine request: opcode %d, proxy %T, locked %v, confined %v", op, proxy, confine.locked, confine.confined)
+	}
+}
+
+func TestConstraintLifetimesAreTheProtocolValues(t *testing.T) {
+	if ConstraintOneshot != 1 || ConstraintPersistent != 2 {
+		t.Errorf("lifetimes oneshot %d persistent %d, want the protocol's 1 and 2", ConstraintOneshot, ConstraintPersistent)
 	}
 }
