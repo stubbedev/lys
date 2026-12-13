@@ -142,7 +142,9 @@ func TestTheCompositorWaitsUntilItsSessionIsActive(t *testing.T) {
 		t.FailNow()
 	}
 	done := make(chan error, 1)
-	go func() { done <- awaitActive(t.Context(), m, activations, workerSession, time.Hour) }()
+	go func() {
+		done <- (&activeWatch{m: m, activations: activations}).awaitActive(t.Context(), workerSession, time.Hour)
+	}()
 	fake.SetActive(t, workerSession, true)
 	if err := waittest.For(t, done, "the wait to end once the session is active"); err != nil {
 		t.Fatalf("awaitActive = %v, want nil once the session is active", err)
@@ -155,13 +157,15 @@ func TestTheCompositorWaitsUntilItsSessionIsActive(t *testing.T) {
 // /dev/udmabuf still closed to it.
 func TestTheCompositorWaitsForLogindToAnnounceItsSessionActive(t *testing.T) {
 	fake, m, activations := watchedSession(t)
-	err := awaitActive(t.Context(), m, activations, workerSession, 50*time.Millisecond)
+	err := (&activeWatch{m: m, activations: activations}).awaitActive(t.Context(), workerSession, 50*time.Millisecond)
 	want := "logind session 42 was not announced active within 50ms: it is active"
 	if err == nil || err.Error() != want {
 		t.Fatalf("awaitActive before logind announced the session active = %v, want %q", err, want)
 	}
 	done := make(chan error, 1)
-	go func() { done <- awaitActive(t.Context(), m, activations, workerSession, time.Hour) }()
+	go func() {
+		done <- (&activeWatch{m: m, activations: activations}).awaitActive(t.Context(), workerSession, time.Hour)
+	}()
 	fake.AnnounceProperty(t, workerSession, "Active", true)
 	if err := waittest.For(t, done, "the wait to end once logind announces the session active"); err != nil {
 		t.Fatalf("awaitActive = %v, want nil once the session is announced active", err)
@@ -173,7 +177,7 @@ func TestASessionThatNeverBecomesActiveFailsNamingItsState(t *testing.T) {
 	if !fake.SetActive(t, workerSession, false) {
 		t.FailNow()
 	}
-	err := awaitActive(t.Context(), m, activations, workerSession, 50*time.Millisecond)
+	err := (&activeWatch{m: m, activations: activations}).awaitActive(t.Context(), workerSession, 50*time.Millisecond)
 	want := "logind session 42 was not announced active within 50ms: it is online"
 	if err == nil || err.Error() != want {
 		t.Fatalf("awaitActive = %v, want %q", err, want)
@@ -182,7 +186,7 @@ func TestASessionThatNeverBecomesActiveFailsNamingItsState(t *testing.T) {
 
 func TestAWaitForAnUnknownSessionFails(t *testing.T) {
 	_, m, activations := watchedSession(t)
-	err := awaitActive(t.Context(), m, activations, "9", time.Hour)
+	err := (&activeWatch{m: m, activations: activations}).awaitActive(t.Context(), "9", time.Hour)
 	if derr, ok := errors.AsType[dbus.Error](err); !ok || derr.Name != logind.ErrNoSuchSession {
 		t.Fatalf("awaitActive of an unknown session = %v, want logind's %s", err, logind.ErrNoSuchSession)
 	}

@@ -203,14 +203,14 @@ func openedSession(pamEnv []string) (logind.SessionID, error) {
 // activations, the one in the foreground of its seat that udev has
 // granted the seat's devices, or fails naming the session and its state
 // when it is not announced active within the bound.
-func awaitActive(ctx context.Context, m logind.Manager, activations *logind.Activations, id logind.SessionID, within time.Duration) error {
-	s, err := m.GetSession(ctx, id)
+func (w *activeWatch) awaitActive(ctx context.Context, id logind.SessionID, within time.Duration) error {
+	s, err := w.m.GetSession(ctx, id)
 	if err != nil {
 		return err
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
-	err = activations.Wait(waitCtx, id)
+	err = w.activations.Wait(waitCtx, id)
 	if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 		return err
 	}
@@ -263,7 +263,7 @@ func (w *activeWatch) openActive(what string, open func() ([]string, error)) ([]
 	if err != nil {
 		return nil, "", err
 	}
-	if err := awaitActive(context.Background(), w.m, w.activations, id, activeWait); err != nil {
+	if err := w.awaitActive(context.Background(), id, activeWait); err != nil {
 		return nil, "", err
 	}
 	log.Printf("dm: %s: PAM opened logind session %s, now active", what, id)
