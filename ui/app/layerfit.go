@@ -83,24 +83,37 @@ func leastSize(root widget.Widget, width int) widget.Size {
 	return widget.Size{W: sizeIn(root, widget.Size{}, false).W, H: sizeIn(root, widget.Size{W: width}, true).H}
 }
 
+// fitRequest is what a surface sized to its content is fitted against:
+// the axes that follow the content, the size requested, the content's
+// current size, the room the content may take (fitBounds), and how the
+// tree is measured.
+type fitRequest struct {
+	axes    fitAxes
+	size    [2]uint32
+	cur     [2]int
+	bounds  widget.Size
+	measure func(root widget.Widget, limit widget.Size, pinW bool) widget.Size
+}
+
 // fittedSize resolves the requested size against the content: each
 // content-sized axis takes root's natural extent (at least one pixel,
 // the protocol's floor for a non-automatic axis), measured with the
 // other axis at its current size when that one is fixed.
-func fittedSize(root widget.Widget, fit fitAxes, width, height uint32, cur [2]int, out *wlsession.Output, all []*wlsession.Output, measure func(widget.Widget, widget.Size, bool) widget.Size) (uint32, uint32) {
-	limit := fitBounds(out, all)
-	pinW := !fit.w && cur[0] > 0
+func fittedSize(root widget.Widget, r fitRequest) (uint32, uint32) {
+	limit := r.bounds
+	pinW := !r.axes.w && r.cur[0] > 0
 	if pinW {
-		limit.W = cur[0]
+		limit.W = r.cur[0]
 	}
-	if !fit.h && cur[1] > 0 {
-		limit.H = cur[1]
+	if !r.axes.h && r.cur[1] > 0 {
+		limit.H = r.cur[1]
 	}
-	size := measure(root, limit, pinW)
-	if fit.w {
+	size := r.measure(root, limit, pinW)
+	width, height := r.size[0], r.size[1]
+	if r.axes.w {
 		width = intconv.Clamp[uint32](max(size.W, 1))
 	}
-	if fit.h {
+	if r.axes.h {
 		height = intconv.Clamp[uint32](max(size.H, 1))
 	}
 	return width, height
@@ -127,7 +140,7 @@ func (l *LayerWindow) refit(root widget.Widget, animating, holds bool) (gutterMo
 		return false
 	}
 	sc := l.ls.Config()
-	nw, nh, gutter := l.contentFit(root, l.fit, sc.Width, sc.Height, measureOnly)
+	nw, nh, gutter := l.contentFit(root, l.fit, [2]uint32{sc.Width, sc.Height}, measureOnly)
 	l.gutterHeld = animating && gutter < l.gutter
 	if l.gutterHeld {
 		grow := intconv.Clamp[uint32](2 * (l.gutter - gutter))
@@ -204,10 +217,15 @@ func anchoredSpan(at, size, want int, start, end bool) (int, int) {
 // contentFit resolves the requested size against the content as
 // fittedSize does, then grows it by the content's paint gutter, which
 // it reports too.
-func (l *LayerWindow) contentFit(root widget.Widget, fit fitAxes, width, height uint32, measure func(widget.Widget, widget.Size, bool) widget.Size) (uint32, uint32, int) {
+func (l *LayerWindow) contentFit(root widget.Widget, fit fitAxes, size [2]uint32, measure func(widget.Widget, widget.Size, bool) widget.Size) (uint32, uint32, int) {
 	w, h := l.ls.Size()
-	cur := [2]int{w - 2*l.gutter, h - 2*l.gutter}
-	return fitLayer(root, fit, [2]uint32{width, height}, cur, l.gutter, l.cfg, l.cfg.Output, l.app.sess.Outputs(), measure)
+	return fitLayer(root, fitRequest{
+		axes:    fit,
+		size:    size,
+		cur:     [2]int{w - 2*l.gutter, h - 2*l.gutter},
+		bounds:  fitBounds(l.cfg.Output, l.app.sess.Outputs()),
+		measure: measure,
+	}, l.gutter, l.cfg)
 }
 
 // fitLayer is a layer surface's size and paint gutter from root: the
@@ -218,13 +236,13 @@ func (l *LayerWindow) contentFit(root widget.Widget, fit fitAxes, width, height 
 // box the last gutter grew reaches into the room this one is sized
 // from, and a surface that resizes as its content changes (a stack of
 // notifications opening under the pointer) never settles.
-func fitLayer(root widget.Widget, fit fitAxes, req [2]uint32, cur [2]int, gutter int, cfg LayerConfig, out *wlsession.Output, all []*wlsession.Output, measure func(widget.Widget, widget.Size, bool) widget.Size) (uint32, uint32, int) {
-	width, height := fittedSize(root, fit, req[0], req[1], cur, out, all, measure)
+func fitLayer(root widget.Widget, r fitRequest, gutter int, cfg LayerConfig) (uint32, uint32, int) {
+	width, height := fittedSize(root, r)
 	content := widget.Size{W: int(width), H: int(height)}
-	if fit.w && fit.h {
+	if r.axes.w && r.axes.h {
 		widget.ArrangeOwn(root, render.Rect{X: gutter, Y: gutter, W: content.W, H: content.H})
 	}
-	gutter = paintGutter(root, content, fit, cfg)
+	gutter = paintGutter(root, content, r.axes, cfg)
 	grow := intconv.Clamp[uint32](2 * gutter)
 	return width + grow, height + grow, gutter
 }
@@ -274,5 +292,11 @@ func defaultSize(root widget.Widget, width, height uint32, outputs []*wlsession.
 		first = outputs[:1]
 	}
 	widget.SetStyleRoot(root)
-	return fittedSize(root, fitAxes{w: width == 0, h: height == 0}, width, height, [2]int{int(width), int(height)}, nil, first, naturalSize)
+	return fittedSize(root, fitRequest{
+		axes:    fitAxes{w: width == 0, h: height == 0},
+		size:    [2]uint32{width, height},
+		cur:     [2]int{int(width), int(height)},
+		bounds:  fitBounds(nil, first),
+		measure: naturalSize,
+	})
 }

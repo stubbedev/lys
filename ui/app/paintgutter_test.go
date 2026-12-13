@@ -60,14 +60,14 @@ func TestAGuttersReachIsMeasuredOnTheContentNotTheSurface(t *testing.T) {
 	cfg := LayerConfig{Root: root}
 	// Creation measures the tree as it settles; every frame after it
 	// measures the tree the frame before left arranged.
-	_, _, gutter := fitLayer(root, fit, [2]uint32{}, [2]int{}, 0, cfg, nil, nil, naturalSize)
+	_, _, gutter := fitLayer(root, fitRequest{axes: fit, bounds: fitBounds(nil, nil), measure: naturalSize}, 0, cfg)
 	if gutter <= 0 {
 		t.Fatalf("a lifting card reserves %d around itself, want its motion's room", gutter)
 	}
-	sw, sh, want := fitLayer(root, fit, [2]uint32{}, [2]int{}, gutter, cfg, nil, nil, measureOnly)
+	sw, sh, want := fitLayer(root, fitRequest{axes: fit, bounds: fitBounds(nil, nil), measure: measureOnly}, gutter, cfg)
 	for _, delta := range []int{-6, 4, 12, 40} {
 		root.Arrange(render.Rect{X: want + delta, Y: want + delta, W: int(sw) + 2*delta, H: int(sh) + 2*delta})
-		gw, gh, got := fitLayer(root, fit, [2]uint32{}, [2]int{}, want, cfg, nil, nil, measureOnly)
+		gw, gh, got := fitLayer(root, fitRequest{axes: fit, bounds: fitBounds(nil, nil), measure: measureOnly}, want, cfg)
 		if got != want {
 			t.Errorf("a content drawn %+d inside its surface reserves %d, want the %d its own size asks for", delta, got, want)
 		}

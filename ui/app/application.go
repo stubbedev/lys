@@ -756,7 +756,12 @@ func (a *Application) openLayer(l *LayerWindow, cfg LayerConfig) (*hostWindow, e
 	width, height := cfg.Width, cfg.Height
 	if l.fit.any() {
 		widget.SetStyleRoot(cfg.Root)
-		w, h, gutter := fitLayer(cfg.Root, l.fit, l.req, [2]int{}, 0, cfg, cfg.Output, a.sess.Outputs(), naturalSize)
+		w, h, gutter := fitLayer(cfg.Root, fitRequest{
+			axes:    l.fit,
+			size:    l.req,
+			bounds:  fitBounds(cfg.Output, a.sess.Outputs()),
+			measure: naturalSize,
+		}, 0, cfg)
 		width, height, l.gutter = w, h, gutter
 	}
 	ls, err := layersurface.New(a.sess, surf, outputWire(cfg.Output), layersurface.Config{
@@ -1841,7 +1846,7 @@ func (l *LayerWindow) reshape(a layersurface.Anchor, req [2]uint32) error {
 		if hw := l.app.hostWindowOf(l); hw != nil && hw.styleRoot != nil {
 			root = hw.styleRoot
 		}
-		width, height, gutter = l.contentFit(root, fit, width, height, measureOnly)
+		width, height, gutter = l.contentFit(root, fit, req, measureOnly)
 	}
 	reshaped, err := l.ls.Reshape(a, width, height)
 	if err != nil {
