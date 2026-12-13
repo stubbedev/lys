@@ -17688,6 +17688,7 @@
       "ui/anim/animtest"
     ],
     "testExternal": [
+      "context",
       "encoding/binary",
       "go/ast",
       "go/parser",
