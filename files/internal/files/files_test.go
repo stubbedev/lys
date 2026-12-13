@@ -119,16 +119,16 @@ func TestParseClipped(t *testing.T) {
 		want       clipped
 		err        bool
 	}{
-		{filebrowser.GnomeCopiedFiles, "copy\nfile:///a\nfile:///b%20c", clipped{paths: []string{"/a", "/b c"}}, false},
-		{filebrowser.GnomeCopiedFiles, "cut\nfile:///a", clipped{paths: []string{"/a"}, cut: true}, false},
+		{filebrowser.GnomeCopiedFiles, "copy\nfile:///a\nfile:///b%20c", clipped{paths: []string{"/a", "/b c"}, action: transfer.ActionCopy}, false},
+		{filebrowser.GnomeCopiedFiles, "cut\nfile:///a", clipped{paths: []string{"/a"}, action: transfer.ActionMove}, false},
 		{filebrowser.GnomeCopiedFiles, "link\nfile:///a", clipped{}, true},
 		{filebrowser.GnomeCopiedFiles, "copy\nhttps://example.org/a", clipped{}, true},
-		{transfer.MimeURIList, "# c\r\nfile:///a\r\nhttps://e.org/b\r\n", clipped{paths: []string{"/a"}}, false},
+		{transfer.MimeURIList, "# c\r\nfile:///a\r\nhttps://e.org/b\r\n", clipped{paths: []string{"/a"}, action: transfer.ActionCopy}, false},
 		{transfer.MimeURIList, "https://e.org/b\r\n", clipped{}, true},
 		{transfer.MimeText, "/a", clipped{}, true},
 	} {
 		got, err := parseClipped(tc.mime, []byte(tc.data))
-		if (err != nil) != tc.err || !slices.Equal(got.paths, tc.want.paths) || got.cut != tc.want.cut {
+		if (err != nil) != tc.err || !slices.Equal(got.paths, tc.want.paths) || got.action != tc.want.action {
 			t.Errorf("parseClipped(%s, %q) = %+v %v", tc.mime, tc.data, got, err)
 		}
 	}

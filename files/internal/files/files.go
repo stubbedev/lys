@@ -399,9 +399,9 @@ func (f *Files) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	case ctrlShift && sym == 't':
 		f.reopenClosed()
 	case ctrl && sym == 'x':
-		f.copyFiles(t, true)
+		f.clip(t, transfer.ActionMove)
 	case ctrl && sym == 'c':
-		f.copyFiles(t, false)
+		f.clip(t, transfer.ActionCopy)
 	case ctrl && sym == 'v':
 		f.paste(t)
 	case ctrl && sym == 'z':

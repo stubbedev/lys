@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime/mimetest"
 	"github.com/stubbedev/lys/lib/archive"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
+	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/files/internal/locale"
@@ -353,7 +354,7 @@ func TestBrowsingAnArchiveOpensItReadOnlyInATab(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(folder, "a.txt"), nil, 0o600); err == nil {
 		t.Error("a browsed file is writable")
 	}
-	hs.do(func() { hs.f.transfer([]string{filepath.Join(folder, "a.txt")}, hs.root, false) })
+	hs.do(func() { hs.f.transfer([]string{filepath.Join(folder, "a.txt")}, hs.root, transfer.ActionCopy) })
 	if hs.read(t, "a.txt") != "alpha" {
 		t.Error("a browsed file did not copy out")
 	}

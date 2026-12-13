@@ -91,9 +91,9 @@ func (f *Files) actions(t *tab, sel []filebrowser.Entry) []widget.MenuItem {
 	}
 	items = append(items, f.openWith(sel), widget.MenuSeparator())
 	if !t.virtual() {
-		items = append(items, item("files-cut", func() { f.copyFiles(t, true) }))
+		items = append(items, item("files-cut", func() { f.clip(t, transfer.ActionMove) }))
 	}
-	items = append(items, item("files-copy", func() { f.copyFiles(t, false) }))
+	items = append(items, item("files-copy", func() { f.clip(t, transfer.ActionCopy) }))
 	if !t.virtual() {
 		rename := item("files-rename", func() { f.rename(t) })
 		rename.Disabled = len(sel) != 1
@@ -201,14 +201,14 @@ func (f *Files) clipboard() (Clipboard, bool) {
 	return c, true
 }
 
-// copyFiles puts the files selected in t on the clipboard, cut to move
-// where they are pasted or copied.
-func (f *Files) copyFiles(t *tab, cut bool) {
+// clip puts the files selected in t on the clipboard, cut to move where
+// they are pasted, or copied.
+func (f *Files) clip(t *tab, action transfer.Action) {
 	paths := t.paths()
 	if len(paths) == 0 {
 		return
 	}
-	f.write(filebrowser.FilesContent(paths, cut))
+	f.write(filebrowser.FilesContent(paths, action == transfer.ActionMove))
 }
 
 // copyPaths puts paths on the clipboard as text, a line each.
@@ -233,10 +233,10 @@ var pasteMimes = []string{filebrowser.GnomeCopiedFiles, transfer.MimeURIList}
 var errNothingToPaste = errors.New("the clipboard holds no file")
 
 // clipped is what a paste found on the clipboard: the files, and
-// whether they were cut.
+// whether they move, cut, or are copied.
 type clipped struct {
-	paths []string
-	cut   bool
+	paths  []string
+	action transfer.Action
 }
 
 // parseClipped reads the files a clipboard payload of mime names.
@@ -244,10 +244,10 @@ func parseClipped(mime string, data []byte) (clipped, error) {
 	switch mime {
 	case filebrowser.GnomeCopiedFiles:
 		op, rest, _ := strings.Cut(string(data), "\n")
-		var c clipped
+		c := clipped{action: transfer.ActionCopy}
 		switch strings.TrimSpace(op) {
 		case "cut":
-			c.cut = true
+			c.action = transfer.ActionMove
 		case "copy":
 		default:
 			return clipped{}, fmt.Errorf("%s names the operation %q", mime, op)
@@ -262,7 +262,7 @@ func parseClipped(mime string, data []byte) (clipped, error) {
 		if len(paths) == 0 {
 			return clipped{}, errNothingToPaste
 		}
-		return clipped{paths: paths}, nil
+		return clipped{paths: paths, action: transfer.ActionCopy}, nil
 	}
 	return clipped{}, fmt.Errorf("the clipboard offers %q, no file type", mime)
 }
@@ -283,7 +283,7 @@ func (f *Files) paste(t *tab) {
 			if err == nil {
 				var got clipped
 				if got, err = parseClipped(mime, data); err == nil {
-					f.transfer(got.paths, dir, got.cut)
+					f.transfer(got.paths, dir, got.action)
 					return
 				}
 			}
@@ -294,8 +294,8 @@ func (f *Files) paste(t *tab) {
 }
 
 // transfer copies paths into dir, or moves them.
-func (f *Files) transfer(paths []string, dir string, move bool) {
-	if move {
+func (f *Files) transfer(paths []string, dir string, action transfer.Action) {
+	if action == transfer.ActionMove {
 		f.jobs.start(moving, fileops.Move{Sources: paths, Dest: dir, Mounts: f.mounts()}, f.pushUndo)
 		return
 	}
@@ -316,12 +316,12 @@ func (f *Files) drop(paths []string, into string, how widget.Dropped) {
 		return
 	}
 	if !how.Own {
-		f.transfer(paths, into, how.Action == transfer.ActionMove)
+		f.transfer(paths, into, how.Action)
 		return
 	}
 	mods := f.cfg.Host.HeldMods()
 	offLoop(f, func() bool { return sameVolume(into, paths) }, func(same bool) {
-		f.transfer(paths, into, dropAction(mods, same) == transfer.ActionMove)
+		f.transfer(paths, into, dropAction(mods, same))
 	})
 }
 
