@@ -162,20 +162,21 @@ type ddcHandle struct {
 	bus   i2cBus
 	next  time.Time
 	sleep func(time.Duration)
+	now   func() time.Time
 }
 
 func (h *ddcHandle) wait() {
-	if d := time.Until(h.next); d > 0 {
+	if d := h.next.Sub(h.now()); d > 0 {
 		h.sleep(d)
 	}
 }
 
 func (h *ddcHandle) settle(err error) {
 	if err != nil {
-		h.next = time.Now().Add(failedDelay)
+		h.next = h.now().Add(failedDelay)
 		return
 	}
-	h.next = time.Now().Add(commandDelay)
+	h.next = h.now().Add(commandDelay)
 }
 
 // getVCP reads one feature.
@@ -300,7 +301,7 @@ func (hw hardware) scan() []scannedDisplay {
 		if err != nil {
 			continue
 		}
-		handle := &ddcHandle{bus: dev, sleep: hw.sleep}
+		handle := &ddcHandle{bus: dev, sleep: hw.sleep, now: hw.now}
 		value, err := handle.getVCP(vcpLuminance)
 		if err != nil {
 			_ = dev.Close()

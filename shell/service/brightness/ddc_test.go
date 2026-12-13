@@ -170,7 +170,7 @@ func (f *fakeI2C) hardware() hardware {
 	hw := f.sysfs.hardware()
 	hw.devDir = f.dir
 	hw.openBus = f.open
-	hw.sleep = func(time.Duration) {}
+	hw.sleep, hw.now = func(time.Duration) {}, time.Now
 	return hw
 }
 
@@ -297,15 +297,27 @@ func TestRetryExhaustsAndReportsTheLastError(t *testing.T) {
 
 func TestHandleKeepsTheQuietTimeBetweenCommands(t *testing.T) {
 	var slept []time.Duration
-	h := &ddcHandle{bus: &fakeMonitor{max: 100}, sleep: func(d time.Duration) { slept = append(slept, d) }}
+	at := time.Unix(1_700_000_000, 0)
+	h := &ddcHandle{
+		bus:   &fakeMonitor{max: 100},
+		sleep: func(d time.Duration) { slept, at = append(slept, d), at.Add(d) },
+		now:   func() time.Time { return at },
+	}
 	if err := h.setVCP(vcpLuminance, 10); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.setVCP(vcpLuminance, 20); err != nil {
 		t.Fatal(err)
 	}
-	if len(slept) != 1 || slept[0] <= 0 || slept[0] > commandDelay {
-		t.Errorf("slept %v, want one wait of up to %v before the second command", slept, commandDelay)
+	if len(slept) != 1 || slept[0] != commandDelay {
+		t.Errorf("slept %v, want one wait of %v before the second command", slept, commandDelay)
+	}
+	at = at.Add(commandDelay)
+	if err := h.setVCP(vcpLuminance, 30); err != nil {
+		t.Fatal(err)
+	}
+	if len(slept) != 1 {
+		t.Errorf("slept %v, want no wait once the quiet time has passed", slept)
 	}
 }
 

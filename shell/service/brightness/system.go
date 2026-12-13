@@ -38,6 +38,7 @@ type hardware struct {
 	i2cAdapterDir string
 	openBus       func(path string) (i2cBus, error)
 	sleep         func(time.Duration)
+	now           func() time.Time
 	listen        func(subsystems []string) (*udevmonitor.Listener, error)
 }
 
@@ -48,6 +49,7 @@ func linuxHardware() hardware {
 		i2cAdapterDir: "/sys/bus/i2c/devices",
 		openBus:       openI2C,
 		sleep:         time.Sleep,
+		now:           time.Now,
 		listen:        udevmonitor.Listen,
 	}
 }
@@ -299,13 +301,13 @@ func (s *System) queueDDC(m *ddcManager, name string, value uint32) {
 // replaces it, the monitors stop being driven, or the rewrite window
 // passes, when the last failure is logged.
 func (s *System) writeDDC(m *ddcManager, name string, target uint32) {
-	giveUp := time.Now().Add(s.rewriteWindow)
+	giveUp := s.hw.now().Add(s.rewriteWindow)
 	for {
 		err := m.setRaw(name, target)
 		if err == nil || s.superseded(m, name) {
 			return
 		}
-		if !time.Now().Before(giveUp) {
+		if !s.hw.now().Before(giveUp) {
 			log.Printf("%v; gave up after %s", err, s.rewriteWindow)
 			return
 		}
