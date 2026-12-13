@@ -25,26 +25,16 @@ const (
 // mediaNoPlayerLabel is the label while no player is active.
 const mediaNoPlayerLabel = "--"
 
-// mediaStatusText is the _bar.ftl status vocabulary.
-func mediaStatusText(state mpris.PlaybackState) string {
+// mediaStatus is the state's word in the _bar.ftl status vocabulary
+// and its glyph.
+func mediaStatus(state mpris.PlaybackState) (text, glyph string) {
 	switch state {
 	case mpris.StatePlaying:
-		return i18n.T("bar-media-playing")
+		return i18n.T("bar-media-playing"), mediaPlayGlyph
 	case mpris.StatePaused:
-		return i18n.T("bar-media-paused")
+		return i18n.T("bar-media-paused"), mediaPauseGlyph
 	}
-	return i18n.T("bar-media-stopped")
-}
-
-// mediaStatusGlyph maps the state onto its glyph.
-func mediaStatusGlyph(state mpris.PlaybackState) string {
-	switch state {
-	case mpris.StatePlaying:
-		return mediaPlayGlyph
-	case mpris.StatePaused:
-		return mediaPauseGlyph
-	}
-	return mediaStopGlyph
+	return i18n.T("bar-media-stopped"), mediaStopGlyph
 }
 
 // mediaLabel renders format over title, artist, album, status, and
@@ -54,9 +44,10 @@ func mediaLabel(format string, p mpris.Player) string {
 }
 
 func mediaVars(p mpris.Player) map[string]any {
+	status, glyph := mediaStatus(p.State)
 	return map[string]any{
 		"title": p.Title, "artist": p.Artist, "album": p.Album,
-		"status": mediaStatusText(p.State), "status_icon": mediaStatusGlyph(p.State),
+		"status": status, "status_icon": glyph,
 	}
 }
 
