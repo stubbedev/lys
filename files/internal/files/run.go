@@ -93,7 +93,7 @@ func Run(paths []string, mode Mode) error {
 	}
 	defer svc.Close()
 	term := func() (string, error) { return terminal.Detect(svc.Config().Launcher.Terminal, os.Getenv) }
-	started, err := apptheme.Start(program, svc.Config(), fontPx, app.WithOpener(opener.Opener(opener.Shared().Wait, term)))
+	started, err := apptheme.Start(program, svc, fontPx, app.WithOpener(opener.Opener(opener.Shared().Wait, term)))
 	if err != nil {
 		return fmt.Errorf("files: %w", err)
 	}

@@ -18,17 +18,10 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 )
 
-func isolateConfigDir(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	return filepath.Join(dir, "lys-shell")
-}
-
 func TestBundleCarriesStaticThemeAndUserCSS(t *testing.T) {
-	dir := isolateConfigDir(t)
+	dir := filepath.Join(t.TempDir(), "lys-shell")
 	cfg := config.Defaults()
-	theme := New(cfg)
+	theme := NewWithUserStyles(cfg, dir)
 	bundle := theme.Bundle()
 	if !strings.HasPrefix(bundle, styling.StaticCSS) {
 		t.Error("the bundle does not open with the built-in CSS")
@@ -70,8 +63,11 @@ func TestBundleCarriesStaticThemeAndUserCSS(t *testing.T) {
 }
 
 func TestUserStylesStampFollowsEdits(t *testing.T) {
-	dir := isolateConfigDir(t)
-	if userStylesStamp() != "" {
+	dir := filepath.Join(t.TempDir(), "lys-shell")
+	if userStylesStamp("") != "" {
+		t.Error("stamp without a config dir")
+	}
+	if userStylesStamp(dir) != "" {
 		t.Error("stamp without a styles dir")
 	}
 	styles := filepath.Join(dir, "styles")
@@ -81,37 +77,37 @@ func TestUserStylesStampFollowsEdits(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(styles, "index.css"), []byte("a {}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	first := userStylesStamp()
+	first := userStylesStamp(dir)
 	for _, other := range []string{"notes.txt", "other.css"} {
 		if err := os.WriteFile(filepath.Join(styles, other), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if userStylesStamp() != first {
+	if userStylesStamp(dir) != first {
 		t.Error("a file UserCSS never reads moved the stamp")
 	}
 	if err := os.WriteFile(filepath.Join(styles, "index.css"), []byte("a { b: c; }"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	edited := userStylesStamp()
+	edited := userStylesStamp(dir)
 	if edited == first {
 		t.Error("an index.css edit did not move the stamp")
 	}
 	if err := os.WriteFile(filepath.Join(styles, "index.scss"), []byte("a {}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if userStylesStamp() == edited {
+	if userStylesStamp(dir) == edited {
 		t.Error("a legacy index.scss appearing did not move the stamp")
 	}
 }
 
 func TestUserStylesReloadOnAWatchedChange(t *testing.T) {
-	dir := isolateConfigDir(t)
+	dir := filepath.Join(t.TempDir(), "lys-shell")
 	styles := filepath.Join(dir, "styles")
 	if err := os.MkdirAll(styles, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	theme := New(config.Defaults())
+	theme := NewWithUserStyles(config.Defaults(), dir)
 	var changed func()
 	var watched []string
 	applied := make(chan struct{}, 1)
@@ -147,11 +143,11 @@ func TestUserStylesReloadOnAWatchedChange(t *testing.T) {
 }
 
 func TestUserStylesAppearingLaterAreWatchedWithoutPolling(t *testing.T) {
-	dir := isolateConfigDir(t)
+	dir := filepath.Join(t.TempDir(), "lys-shell")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	theme := New(config.Defaults())
+	theme := NewWithUserStyles(config.Defaults(), dir)
 	var watched [][]string
 	var changed []func()
 	stops, polls := 0, 0
@@ -206,7 +202,6 @@ func spacedWidth(attach func(*widget.Box)) int {
 // The bundle styles only the roots it is attached to: reloading a theme
 // no root took yet never installs it process-wide over every surface.
 func TestReloadStylesOnlyAttachedRoots(t *testing.T) {
-	isolateConfigDir(t)
 	bare := spacedWidth(func(*widget.Box) {})
 	theme := New(config.Defaults())
 	theme.Reload()
@@ -224,12 +219,11 @@ func TestReloadStylesOnlyAttachedRoots(t *testing.T) {
 }
 
 func TestAnIdenticalBundleTouchesNoStylesheet(t *testing.T) {
-	isolateConfigDir(t)
 	theme := New(config.Defaults())
 	loads := 0
 	theme.install = func(*widget.ParsedStylesheet) { loads++ }
 	for range 3 {
-		theme.Apply(Compile(theme.cfg))
+		theme.Apply(theme.Compile(theme.cfg))
 	}
 	if loads != 0 {
 		t.Errorf("%d stylesheet loads for an unchanged bundle, want none", loads)
@@ -243,7 +237,6 @@ func TestAnIdenticalBundleTouchesNoStylesheet(t *testing.T) {
 }
 
 func TestAChangedBundleInstallsWithNoParseOnTheLoop(t *testing.T) {
-	isolateConfigDir(t)
 	theme := New(config.Defaults())
 	var parses atomic.Int32
 	prev := parseStylesheet
@@ -255,7 +248,7 @@ func TestAChangedBundleInstallsWithNoParseOnTheLoop(t *testing.T) {
 	next := config.Defaults()
 	next.Bar.Scale = 2
 	compiled := make(chan CompiledBundle, 1)
-	go func() { compiled <- Compile(next) }()
+	go func() { compiled <- theme.Compile(next) }()
 	b := <-compiled
 	if got := parses.Load(); got != 1 {
 		t.Fatalf("%d parses compiling, want 1 off the loop", got)
@@ -278,7 +271,6 @@ func TestAChangedBundleInstallsWithNoParseOnTheLoop(t *testing.T) {
 }
 
 func TestHighContrastReachesTheWidgetThemeAndTheBundle(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	cfg := config.Defaults()
 	cfg.Styling.HighContrast = true
 	th := New(cfg)
@@ -314,14 +306,14 @@ func mustHighContrast(t *testing.T) *styling.Palette {
 // (3.42 MB, 3.14 MB and 6.86 MB with a whole Values per declaration).
 func TestCompilingTheStartBundleStaysWithinItsAllocationBudget(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
-	isolateConfigDir(t)
 	cfg := config.Defaults()
 	_, rendered, err := styling.ShellPalette(cfg.Styling)
 	if err != nil {
 		t.Fatal(err)
 	}
 	theme := WidgetTheme(rendered, cfg)
-	Compile(cfg)
+	compiler := New(cfg)
+	compiler.Compile(cfg)
 	for _, c := range []struct {
 		what           string
 		mallocs, bytes uint64
@@ -329,7 +321,7 @@ func TestCompilingTheStartBundleStaysWithinItsAllocationBudget(t *testing.T) {
 	}{
 		{"parsing the static stylesheet", 590, 2_850_000, func() { widget.ParseStylesheet(styling.StaticCSS) }},
 		{"preparing lys-ui's theme layer", 505, 1_850_000, func() { widget.PrepareTheme(theme) }},
-		{"compiling the bundle", 1300, 4_950_000, func() { Compile(cfg) }},
+		{"compiling the bundle", 1300, 4_950_000, func() { compiler.Compile(cfg) }},
 	} {
 		got := testbuild.Allocated(c.run)
 		if got.Mallocs > c.mallocs {

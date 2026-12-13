@@ -16,7 +16,6 @@ import (
 const applyBudget = 400
 
 func TestAConfigChangeAppliesABundleCompiledOffTheLoop(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	theme := apptheme.New(config.Defaults())
 	t.Cleanup(func() { widget.SetTheme(nil) })
 	var deliver func(old, next *config.Config)

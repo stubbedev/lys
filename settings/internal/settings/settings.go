@@ -60,7 +60,7 @@ func Run(page, setting string) error {
 			return fmt.Errorf("settings: no page %q", page)
 		}
 	}
-	started, err := apptheme.Start("lys-settings", svc.Config(), fontPx)
+	started, err := apptheme.Start("lys-settings", svc, fontPx)
 	if err != nil {
 		return fmt.Errorf("settings: %w", err)
 	}

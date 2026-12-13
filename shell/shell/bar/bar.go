@@ -571,10 +571,13 @@ func (s *shellStart) mount() {
 	// The bars load the stylesheet bundle; the surfaces it does not
 	// reach (OSD, popups, dropdowns) paint from the same resolved
 	// palette. The shell gives the user a starter stylesheet to edit.
-	if dir, err := config.Dir(); err == nil {
-		styling.EnsureUserStylesScaffold(dir)
+	styles, err := config.Dir()
+	if err != nil {
+		log.Printf("bar: user styles disabled: %v", err)
+	} else {
+		styling.EnsureUserStylesScaffold(styles)
 	}
-	theme := apptheme.New(cfg)
+	theme := apptheme.NewWithUserStyles(cfg, styles)
 	theme.WatchUserStyles(application)
 	s.down.add(apptheme.Setup(application))
 	apptheme.ReportMissingIcons(cfg, config.StderrDiagnostics)
@@ -888,7 +891,7 @@ func (s *shellStart) mount() {
 		s.down.add(stopTicks)
 		s.ctx.Go(func() {
 			for range ticks {
-				compiled := apptheme.Compile(current.Load())
+				compiled := theme.Compile(current.Load())
 				application.Invoke(func() {
 					// The bars rebuild only for a new palette, so an
 					// extraction that changed nothing (a monitor plugged in)

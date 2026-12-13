@@ -37,7 +37,10 @@ const ComponentPriority = widget.StylePriorityUser + 200
 // programmatic styling), plus the resolved palette the Go-painted
 // surfaces read.
 type Theme struct {
-	cfg      *config.Config
+	cfg *config.Config
+	// styles is the config directory the user's styles are read from,
+	// "" for none.
+	styles   string
 	Sheet    *widget.Stylesheet
 	palette  config.Palette
 	rendered *styling.Palette
@@ -82,18 +85,23 @@ type CompiledBundle struct {
 	contrast    bool
 }
 
-// New resolves the palette, compiles the bundle and installs lys-ui's
-// theme from the palette (WidgetTheme). A provider or user-stylesheet
-// failure logs and falls back (the configured palette, no user CSS).
-func New(cfg *config.Config) *Theme {
-	t := &Theme{cfg: cfg}
-	b := Compile(cfg)
+// New resolves the palette, compiles the bundle of cfg alone and
+// installs lys-ui's theme from the palette (WidgetTheme). A provider
+// failure logs and falls back to the configured palette.
+func New(cfg *config.Config) *Theme { return NewWithUserStyles(cfg, "") }
+
+// NewWithUserStyles is New with the user's styles of the config
+// directory dir last in the bundle; a user-stylesheet failure logs and
+// leaves them out.
+func NewWithUserStyles(cfg *config.Config, dir string) *Theme {
+	t := &Theme{cfg: cfg, styles: dir}
+	b := t.Compile(cfg)
 	t.palette, t.rendered, t.loaded = b.palette, b.rendered, b.css
 	t.Sheet = widget.NewStylesheet("", Priority)
 	t.install = t.Sheet.LoadParsed
 	t.install(b.parsed)
 	installWidgetTheme(b)
-	t.userStamp = userStylesStamp()
+	t.userStamp = userStylesStamp(dir)
 	return t
 }
 
@@ -110,23 +118,21 @@ func installWidgetTheme(b CompiledBundle) {
 // indicators off, the frozen looping animations), then user styles,
 // resolving the palette on the way.
 func (t *Theme) Bundle() string {
-	b := Compile(t.cfg)
+	b := t.Compile(t.cfg)
 	t.palette, t.rendered = b.palette, b.rendered
 	return b.css
 }
 
 // Compile reads the provider palette and the user's stylesheet and builds the
-// bundle: file reads and string work, safe off the loop.
-func Compile(cfg *config.Config) CompiledBundle {
+// bundle of cfg: file reads and string work, safe off the loop.
+func (t *Theme) Compile(cfg *config.Config) CompiledBundle {
 	palette, rendered, err := styling.ShellPalette(cfg.Styling)
 	if err != nil {
 		log.Printf("styling: %v", err)
 	}
 	user := ""
-	if dir, err := config.Dir(); err == nil {
-		user = styling.UserCSS(dir)
-	} else {
-		log.Printf("styling: cannot resolve config dir; user styles disabled: %v", err)
+	if t.styles != "" {
+		user = styling.UserCSS(t.styles)
 	}
 	bundle := styling.BundleCSS(cfg, palette, rendered) + "\n" + cfg.Animations.CSSOverrides() + "\n" + user
 	return CompiledBundle{
@@ -153,7 +159,7 @@ func (t *Theme) Apply(b CompiledBundle) {
 
 // Reload recompiles the bundle into the attached stylesheet and
 // reinstalls lys-ui's theme: every root restyles on the next frame.
-func (t *Theme) Reload() { t.Apply(Compile(t.cfg)) }
+func (t *Theme) Reload() { t.Apply(t.Compile(t.cfg)) }
 
 // SetConfig recompiles the bundle for a new config snapshot.
 func (t *Theme) SetConfig(cfg *config.Config) {
@@ -178,7 +184,7 @@ func (t *Theme) Follow(subscribe func(func(old, next *config.Config)) func(), in
 
 // Precompile compiles cfg's bundle off the loop, for the SetConfig to come.
 func (t *Theme) Precompile(cfg *config.Config) {
-	t.ready.Store(&readyBundle{cfg, Compile(cfg)})
+	t.ready.Store(&readyBundle{cfg, t.Compile(cfg)})
 }
 
 // RenderPalette is the resolved palette as render colors, for the
@@ -213,12 +219,11 @@ type watchFiles func(paths []string, recursive bool, fn func()) (stop func(), er
 
 // watchStyles is WatchUserStyles over its two mechanisms.
 func (t *Theme) watchStyles(watch watchFiles, poll func(fn func()), onLoop func(func())) {
-	check := func() { t.checkStyles(t.cfg, onLoop) }
-	dir, err := config.Dir()
-	if err != nil {
-		log.Printf("apptheme: user styles are not watched: %v", err)
+	dir := t.styles
+	if dir == "" {
 		return
 	}
+	check := func() { t.checkStyles(t.cfg, onLoop) }
 	follow := func(paths []string, fn func()) func() {
 		stop, err := watch(paths, false, fn)
 		if err != nil {
@@ -256,9 +261,9 @@ func (t *Theme) checkStyles(cfg *config.Config, onLoop func(func())) {
 	t.styleCheck.running = true
 	go func() {
 		for {
-			if stamp := userStylesStamp(); stamp != t.userStamp {
+			if stamp := userStylesStamp(t.styles); stamp != t.userStamp {
 				t.userStamp = stamp
-				compiled := Compile(cfg)
+				compiled := t.Compile(cfg)
 				onLoop(func() { t.Apply(compiled) })
 			}
 			t.styleCheck.Lock()
@@ -273,12 +278,12 @@ func (t *Theme) checkStyles(cfg *config.Config, onLoop func(func())) {
 	}()
 }
 
-// userStylesStamp fingerprints the files UserCSS reads, the stylesheet
-// and the legacy SCSS entry it rejects, by path, size, and modification
-// time; empty when there is neither.
-func userStylesStamp() string {
-	dir, err := config.Dir()
-	if err != nil {
+// userStylesStamp fingerprints the files UserCSS reads in the config
+// directory dir, the stylesheet and the legacy SCSS entry it rejects, by
+// path, size, and modification time; empty when there is neither, or no
+// dir.
+func userStylesStamp(dir string) string {
+	if dir == "" {
 		return ""
 	}
 	styles, ok := styling.UserStylesDir(dir)

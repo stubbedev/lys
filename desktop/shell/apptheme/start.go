@@ -26,11 +26,13 @@ type Session struct {
 }
 
 // Start connects the app named name, as lys-files, to the compositor
-// with opts and themes it from cfg: the toolkit logs through
+// with opts and themes it from svc's config and the user's styles in
+// its directory: the toolkit logs through
 // desktop/logging before the connection, the app's own icons and
 // lys-shell's join the search path, and the stylesheet follows the
 // user's styles, all before any window opens. Close undoes it.
-func Start(name string, cfg *config.Config, fontPx float64, opts ...app.Option) (*Session, error) {
+func Start(name string, svc *config.Service, fontPx float64, opts ...app.Option) (*Session, error) {
+	cfg := svc.Config()
 	app.SetLogger(logging.Library())
 	sess, err := app.Connect()
 	if err != nil {
@@ -39,7 +41,7 @@ func Start(name string, cfg *config.Config, fontPx float64, opts ...app.Option) 
 	s := &Session{App: app.NewApplication(sess, opts...), Outputs: sess.Outputs, undo: []func(){sess.Close}}
 	ShipIcons(name)
 	s.undo = append(s.undo, Setup(s.App))
-	s.Theme = New(cfg)
+	s.Theme = NewWithUserStyles(cfg, svc.Dir())
 	s.Theme.WatchUserStyles(s.App)
 	s.Face, err = app.Font(cfg.General.FontSans, fontPx)
 	if err != nil {

@@ -157,7 +157,11 @@ func Run(cfg *config.Config, stdout io.Writer, standby io.Reader, vaultHelper []
 		SwitchUser:       switchUser(cfg.Login.Lock.ShowSwitchUser),
 	}
 	account := sessionAccount()
-	s := New(cfg, account.RealName, app.FontFallback(base), apptheme.New(cfg).Sheet, deps)
+	styles, err := config.Dir()
+	if err != nil {
+		log.Printf("lock: user styles disabled: %v", err)
+	}
+	s := New(cfg, account.RealName, app.FontFallback(base), apptheme.NewWithUserStyles(cfg, styles).Sheet, deps)
 	defer s.stopWatches()
 	scale := lockview.MaxScale(sess.Outputs())
 	go func() {

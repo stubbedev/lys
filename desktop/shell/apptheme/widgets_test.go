@@ -79,7 +79,6 @@ func TestWidgetThemeBaseFollowsTheBackground(t *testing.T) {
 // Building and reloading the theme install lys-ui's from the resolved
 // palette: a config with another palette retints lys-ui's widgets too.
 func TestThemeInstallsTheWidgetTheme(t *testing.T) {
-	isolateConfigDir(t)
 	t.Cleanup(func() { widget.SetTheme(nil) })
 	cfg := config.Defaults()
 	th := New(cfg)
@@ -103,7 +102,6 @@ func TestThemeInstallsTheWidgetTheme(t *testing.T) {
 // error, a secondary one the control fill that sets it off the panel
 // surface, over the plain buttons' transparent rest.
 func TestShellSheetKeepsTheButtonVariantFills(t *testing.T) {
-	isolateConfigDir(t)
 	t.Cleanup(func() { widget.SetTheme(nil) })
 	theme := New(config.Defaults())
 	p := theme.RenderPalette()

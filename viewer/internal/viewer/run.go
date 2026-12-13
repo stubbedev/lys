@@ -55,7 +55,7 @@ func Run(paths []string) error {
 		return fmt.Errorf("viewer: load the desktop config: %w", err)
 	}
 	defer svc.Close()
-	started, err := apptheme.Start("lys-viewer", svc.Config(), fontPx)
+	started, err := apptheme.Start("lys-viewer", svc, fontPx)
 	if err != nil {
 		return fmt.Errorf("viewer: %w", err)
 	}
