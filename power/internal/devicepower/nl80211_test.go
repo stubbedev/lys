@@ -34,11 +34,11 @@ func attrsOf(t *testing.T, m message) map[uint16][]byte {
 }
 
 func TestARequestParsesBackToItsAttributes(t *testing.T) {
-	req := encodeRequest(0x1c, unix.NLM_F_REQUEST|unix.NLM_F_ACK, 7, unix.NL80211_CMD_SET_POWER_SAVE, []attr{
+	req := encodeRequest(genlRequest{family: 0x1c, flags: unix.NLM_F_REQUEST | unix.NLM_F_ACK, cmd: unix.NL80211_CMD_SET_POWER_SAVE, attrs: []attr{
 		uint32Attr(unix.NL80211_ATTR_IFINDEX, 3),
 		uint32Attr(unix.NL80211_ATTR_PS_STATE, unix.NL80211_PS_ENABLED),
 		stringAttr(unix.NL80211_ATTR_IFNAME, "wlan0"),
-	})
+	}}, 7)
 	if len(req)%unix.NLA_ALIGNTO != 0 {
 		t.Fatalf("request of %d bytes is not aligned", len(req))
 	}
@@ -63,7 +63,7 @@ func TestARequestParsesBackToItsAttributes(t *testing.T) {
 }
 
 func TestADumpHandsEachReplyOnUntilDone(t *testing.T) {
-	station := encodeRequest(0x1c, 0, 1, unix.NL80211_CMD_NEW_INTERFACE, []attr{uint32Attr(unix.NL80211_ATTR_IFTYPE, unix.NL80211_IFTYPE_STATION)})
+	station := encodeRequest(genlRequest{family: 0x1c, cmd: unix.NL80211_CMD_NEW_INTERFACE, attrs: []attr{uint32Attr(unix.NL80211_ATTR_IFTYPE, unix.NL80211_IFTYPE_STATION)}}, 1)
 	messages, err := parseMessages(append(station, reply(unix.NLMSG_DONE, 1, make([]byte, 4))...))
 	if err != nil || len(messages) != 2 {
 		t.Fatalf("parsing a dump: %v, %d messages", err, len(messages))

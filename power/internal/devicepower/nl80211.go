@@ -50,7 +50,7 @@ func (n *NL80211) setup() error {
 		return fmt.Errorf("binding the generic netlink socket: %w", err)
 	}
 	found := false
-	err := n.exchange(unix.GENL_ID_CTRL, 0, unix.CTRL_CMD_GETFAMILY, []attr{stringAttr(unix.CTRL_ATTR_FAMILY_NAME, "nl80211")}, func(attrs map[uint16][]byte) error {
+	err := n.exchange(genlRequest{family: unix.GENL_ID_CTRL, cmd: unix.CTRL_CMD_GETFAMILY, attrs: []attr{stringAttr(unix.CTRL_ATTR_FAMILY_NAME, "nl80211")}}, func(attrs map[uint16][]byte) error {
 		id, err := attrUint16(attrs, unix.CTRL_ATTR_FAMILY_ID)
 		if err != nil {
 			return err
@@ -79,7 +79,7 @@ func (n *NL80211) Close() error {
 
 func (n *NL80211) Stations() ([]Station, error) {
 	var stations []Station
-	err := n.exchange(n.family, unix.NLM_F_DUMP, unix.NL80211_CMD_GET_INTERFACE, nil, func(attrs map[uint16][]byte) error {
+	err := n.exchange(genlRequest{family: n.family, flags: unix.NLM_F_DUMP, cmd: unix.NL80211_CMD_GET_INTERFACE}, func(attrs map[uint16][]byte) error {
 		kind, err := attrUint32(attrs, unix.NL80211_ATTR_IFTYPE)
 		if err != nil || kind != unix.NL80211_IFTYPE_STATION {
 			return err
@@ -114,7 +114,7 @@ func (n *NL80211) powerSave(s Station) (Value, error) {
 	}
 	state := PowerSaveOff
 	found := false
-	err = n.exchange(n.family, 0, unix.NL80211_CMD_GET_POWER_SAVE, []attr{uint32Attr(unix.NL80211_ATTR_IFINDEX, index)}, func(attrs map[uint16][]byte) error {
+	err = n.exchange(genlRequest{family: n.family, cmd: unix.NL80211_CMD_GET_POWER_SAVE, attrs: []attr{uint32Attr(unix.NL80211_ATTR_IFINDEX, index)}}, func(attrs map[uint16][]byte) error {
 		ps, err := attrUint32(attrs, unix.NL80211_ATTR_PS_STATE)
 		if err != nil {
 			return err
@@ -143,16 +143,25 @@ func (n *NL80211) SetPowerSave(s Station, on bool) error {
 	if on {
 		state = unix.NL80211_PS_ENABLED
 	}
-	return n.exchange(n.family, 0, unix.NL80211_CMD_SET_POWER_SAVE, []attr{
+	return n.exchange(genlRequest{family: n.family, cmd: unix.NL80211_CMD_SET_POWER_SAVE, attrs: []attr{
 		uint32Attr(unix.NL80211_ATTR_IFINDEX, index),
 		uint32Attr(unix.NL80211_ATTR_PS_STATE, state),
-	}, func(map[uint16][]byte) error { return nil })
+	}}, func(map[uint16][]byte) error { return nil })
 }
 
-func (n *NL80211) exchange(family, flags uint16, cmd uint8, attrs []attr, each func(map[uint16][]byte) error) error {
+// genlRequest is a generic netlink command: the family it goes to, the
+// netlink flags beyond request and ack, the command and its attributes.
+type genlRequest struct {
+	family, flags uint16
+	cmd           uint8
+	attrs         []attr
+}
+
+func (n *NL80211) exchange(r genlRequest, each func(map[uint16][]byte) error) error {
 	n.seq++
-	req := encodeRequest(family, flags|unix.NLM_F_REQUEST|unix.NLM_F_ACK, n.seq, cmd, attrs)
-	if err := unix.Sendto(n.fd, req, 0, &unix.SockaddrNetlink{Family: unix.AF_NETLINK}); err != nil {
+	cmd := r.cmd
+	r.flags |= unix.NLM_F_REQUEST | unix.NLM_F_ACK
+	if err := unix.Sendto(n.fd, encodeRequest(r, n.seq), 0, &unix.SockaddrNetlink{Family: unix.AF_NETLINK}); err != nil {
 		return fmt.Errorf("sending generic netlink command %d: %w", cmd, err)
 	}
 	buf := make([]byte, netlinkBuffer)
@@ -195,19 +204,19 @@ func stringAttr(kind uint16, s string) attr {
 
 func align(n int) int { return (n + unix.NLA_ALIGNTO - 1) &^ (unix.NLA_ALIGNTO - 1) }
 
-func encodeRequest(family, flags uint16, seq uint32, cmd uint8, attrs []attr) []byte {
+func encodeRequest(r genlRequest, seq uint32) []byte {
 	size := unix.NLMSG_HDRLEN + unix.GENL_HDRLEN
-	for _, a := range attrs {
+	for _, a := range r.attrs {
 		size += align(unix.NLA_HDRLEN + len(a.data))
 	}
 	b := make([]byte, 0, size)
 	b = binary.NativeEndian.AppendUint32(b, intconv.Must[uint32](size))
-	b = binary.NativeEndian.AppendUint16(b, family)
-	b = binary.NativeEndian.AppendUint16(b, flags)
+	b = binary.NativeEndian.AppendUint16(b, r.family)
+	b = binary.NativeEndian.AppendUint16(b, r.flags)
 	b = binary.NativeEndian.AppendUint32(b, seq)
 	b = binary.NativeEndian.AppendUint32(b, 0)
-	b = append(b, cmd, 1, 0, 0)
-	for _, a := range attrs {
+	b = append(b, r.cmd, 1, 0, 0)
+	for _, a := range r.attrs {
 		b = binary.NativeEndian.AppendUint16(b, intconv.Must[uint16](unix.NLA_HDRLEN+len(a.data)))
 		b = binary.NativeEndian.AppendUint16(b, a.kind)
 		b = append(b, a.data...)
