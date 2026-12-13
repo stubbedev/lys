@@ -4,7 +4,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"image"
 	"io"
@@ -16,19 +15,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/gcpolicy"
-	"github.com/stubbedev/lys/desktop/splashframe"
-	"github.com/stubbedev/lys/lib/dbusx"
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/inter"
 	gtext "github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
-	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
@@ -36,22 +30,14 @@ import (
 	"github.com/stubbedev/lys/wm/internal/compositor"
 	"github.com/stubbedev/lys/wm/internal/config"
 	"github.com/stubbedev/lys/wm/internal/frametrace"
-	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/handover"
-	"github.com/stubbedev/lys/wm/internal/ipc"
 	"github.com/stubbedev/lys/wm/internal/loop"
-	"github.com/stubbedev/lys/wm/internal/powerprofile"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/report"
-	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/session"
-	"github.com/stubbedev/lys/wm/internal/spawn"
 	"github.com/stubbedev/lys/wm/internal/systemd"
-	"github.com/stubbedev/lys/wm/internal/traysni"
 	"github.com/stubbedev/lys/wm/internal/wlclient"
-	"github.com/stubbedev/lys/wm/internal/wm"
 	"github.com/stubbedev/lys/wm/internal/xkb"
-	"github.com/stubbedev/lys/wm/internal/xwayland"
 )
 
 func main() {
@@ -559,330 +545,4 @@ func openFrameTrace(path string, kind backendKind, renderer rendererKind, b back
 		return nil, fmt.Errorf("frame trace: create %s: %w", path, err)
 	}
 	return frametrace.Create(out, h, sync, frametrace.Clock{Now: now, Signal: kdrm.SyncFileSignalTime}, report)
-}
-
-func run(args []string) (err error) {
-	var incoming *adoption
-	committed := false
-	leave := func(release func() error) {
-		if incoming != nil && !committed {
-			fmt.Fprintln(os.Stderr, "lys-wm:", err)
-			os.Exit(1)
-		}
-		err = errors.Join(err, release())
-	}
-	flags := flag.NewFlagSet("lys-wm", flag.ContinueOnError)
-	path := flags.String("config", "", "config file (default: $XDG_CONFIG_HOME/lys-wm/config.yaml)")
-	runtime := flags.String("runtime", "", "runtime overrides merged over the config, which must exist when given (default: "+config.RuntimeFile+" beside the config file, when it exists)")
-	withSystemd := flags.Bool("systemd", false, "export the session environment to D-Bus activation and the systemd user manager, and run "+systemd.Target+" while lys-wm runs")
-	rendererName := flags.String("renderer", "", "vulkan, lavapipe or soft (default: $LYS_WM_RENDERER, else vulkan for the drm and nested backends, soft for headless; drm takes vulkan or lavapipe (Vulkan on the CPU, into buffers the card allocates, for a card without a Vulkan driver), nested and headless take vulkan or soft)")
-	requested := flags.String("backend", "", "output and input backend: drm, nested or headless (default: nested when WAYLAND_DISPLAY is set, else drm)")
-	framesPath := flags.String("frame-trace", "", "record every frame's timing to this file as JSON lines; see https://stubbedev.github.io/lys/wm/frame-pacing")
-	frameAllocs := flags.Bool("frame-trace-allocs", false, "also record each frame's heap allocations in the frame trace, which stops the world twice per frame; see https://stubbedev.github.io/lys/wm/frame-pacing")
-	cpuProfile := flags.String("cpu-profile", "", "write a Go CPU profile to this file while lys-wm runs")
-	flags.Bool("holder", false, "run the compositor under a small process that holds the session, so that lys-wmctl upgrade can replace the compositor; see https://stubbedev.github.io/lys/wm/guide/upgrade")
-	handoverFD := flags.Int("handover-fd", -1, "take over a running session from the lys-wm that started this process and passed this descriptor")
-	handoverInfo := flags.Bool("handover-info", false, "print what this binary needs to take over a running session, the config's problems included, as JSON, and exit")
-	swipes := flags.Bool("headless-swipes", false, "feed the headless backend's fake touchpad from stdin: lines of begin, swipe <dx> <dy>, end and move <dx> <dy>, for lys-wm-pace")
-	headlessScanout := flags.Bool("headless-scanout", false, "let the headless backend scan out dmabufs it can import, on a primary plane when fullscreen and on overlay planes when windowed, for lys-wm-pace")
-	checkConfig := flags.Bool("check-config", false, "load the config and its runtime overrides as a reload would, and exit without starting: nothing printed and status 0 when it would be accepted")
-	effective := flags.Bool("effective-config", false, "print every key the config and its runtime overrides set, with the layer, file and line its value comes from, as JSON, and exit")
-	defaultConfig := flags.Bool("default-config", false, "print the built-in config and exit")
-	configSchema := flags.Bool("config-schema", false, "print the config's JSON schema and exit")
-	if err := flags.Parse(args); err != nil {
-		return err
-	}
-	switch {
-	case *defaultConfig:
-		_, err := os.Stdout.Write(config.Default)
-		return err
-	case *configSchema:
-		_, err := os.Stdout.Write(config.Schema())
-		return err
-	case *checkConfig:
-		return checkConfigFile(*path, *runtime, os.Getenv)
-	case *effective:
-		return printEffectiveConfig(*path, *runtime, os.Getenv, os.Stdout)
-	}
-	if *handoverInfo {
-		return printHandoverInfo(*path, *runtime, os.Getenv, os.Stdout)
-	}
-	spawner, err := spawn.Start()
-	if err != nil {
-		return err
-	}
-	defer leave(spawner.Close)
-	stopProfile, err := startCPUProfile(*cpuProfile)
-	if err != nil {
-		return err
-	}
-	defer leave(func() error { return stopProfile() })
-	kind, err := chooseBackend(*requested, os.Getenv("WAYLAND_DISPLAY"))
-	if err != nil {
-		return err
-	}
-	renderer, err := rendererFor(*rendererName, os.Getenv, kind)
-	if err != nil {
-		return err
-	}
-	dbg, err := parseDebug(os.Getenv("LYS_WM_DEBUG"))
-	if err != nil {
-		return err
-	}
-	var trace io.Writer
-	if dbg.wire {
-		trace = os.Stderr
-	}
-	started := time.Now()
-	reports := report.Start(os.Stderr, func() time.Duration { return time.Since(started) })
-	defer leave(reports.Close)
-	src, err := newSource(*path, *runtime, os.Getenv, os.Stderr, reports.Report)
-	if err != nil {
-		return err
-	}
-	s := &reloader{source: src, accent: compositor.DefaultAccent}
-	if *handoverFD >= 0 {
-		unix.CloseOnExec(*handoverFD)
-		if incoming, err = receiveHandover(*handoverFD); err != nil {
-			return err
-		}
-	}
-	first, err := s.load(s.accent)
-	if err != nil {
-		return err
-	}
-	s.keymaps = first.keymaps
-	defer leave(func() error { return s.keymaps.Close() })
-	if s.cursor, err = cursorConfig(withEnv(first.env, os.Getenv)); err != nil {
-		return err
-	}
-	cfg := first.cfg
-	cfg.Cursor = s.cursor
-	cfg.Hooks.Reload = s.reload
-	cfg.Hooks.ParseProp = config.ParseProp
-	cfg.Hooks.Spawner = spawner
-	cfg.Hooks.Notify = notify
-	if incoming == nil {
-		cfg.Splash = func() *splashframe.GreeterFrame {
-			return greeterFrame(splashframe.GreeterFramePath, started, cfg.Report)
-		}
-	}
-	for _, kv := range first.env {
-		if err := os.Setenv(kv[0], kv[1]); err != nil {
-			return fmt.Errorf("set %s from the config: %w", kv[0], err)
-		}
-	}
-	l, err := loop.New()
-	if err != nil {
-		return err
-	}
-	defer leave(func() error { return l.Close() })
-	s.exit = func() error {
-		l.Stop()
-		return nil
-	}
-	hold, err := dialHolder(l)
-	if err != nil {
-		return err
-	}
-	cfg.Hooks.Exit = s.exit
-	if _, err := l.AddSignals(func(sig os.Signal) error {
-		if sig != syscall.SIGHUP {
-			l.Stop()
-			return nil
-		}
-		s.comp.ReloadConfig()
-		return nil
-	}, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP); err != nil {
-		return err
-	}
-	first.native.holder = hold
-	b, err := openBackend(kind, renderer, l, first.native, cfg.Report)
-	if err != nil {
-		return err
-	}
-	cfg.Hooks.SwitchVT, cfg.Hooks.Lid, s.configureInput = b.switchVT, b.lid, b.configureInput
-	cfg.LidClosedAtStart = b.lidClosed
-	cfg.Hooks.OpenFrameTrace = func(path string, now func() time.Duration) (*frametrace.Recorder, error) {
-		return openFrameTrace(path, kind, renderer, b, *frameAllocs, now, cfg.Report)
-	}
-	defer leave(func() error { return b.Close() })
-	frames, err := openFrameTrace(*framesPath, kind, renderer, b, *frameAllocs, l.Now, cfg.Report)
-	if err != nil {
-		return err
-	}
-	defer leave(func() error { return frames.Close() })
-	var display *server.Display
-	if incoming != nil {
-		display, err = server.Adopt(l, server.Options{Now: time.Now, Trace: trace, Report: cfg.Report}, incoming.state.Compositor.Display, incoming.fds)
-	} else {
-		display, err = server.New(l, server.Options{Now: time.Now, RuntimeDir: os.Getenv("XDG_RUNTIME_DIR"), Trace: trace, Report: cfg.Report})
-	}
-	if err != nil {
-		return err
-	}
-	if hold != nil {
-		display.KeepHandoverJournal()
-	}
-	defer leave(func() error {
-		if s.comp == nil {
-			return display.Close()
-		}
-		s.comp.Leave()
-		return errors.Join(display.Close(), s.comp.Close())
-	})
-	if b.native != nil {
-		saver, err := powerprofile.Read(dbusx.SystemBusAddress(os.Getenv))
-		if err != nil {
-			cfg.Report(fmt.Errorf("%w; the outputs light as if no power saver were on until the profile is read", err))
-		}
-		cfg.PowerSaverAtStart = saver
-	}
-	if s.comp, err = compositor.New(l, display, b, cfg); err != nil {
-		return err
-	}
-	s.comp.TraceFrames(frames)
-	s.comp.ShowConfigProblems(compositor.ConfigProblems{Messages: errorLines(errors.Join(first.warnings...))})
-	if *swipes {
-		if err := readSwipes(l, b.Backend, os.Stdin); err != nil {
-			return err
-		}
-	}
-	if *headlessScanout {
-		if err := allowHeadlessScanout(b.Backend); err != nil {
-			return err
-		}
-	}
-	socket, err := ipc.SocketPath(os.Getenv("XDG_RUNTIME_DIR"), display.Name())
-	if err != nil {
-		return err
-	}
-	var srv *ipc.Server
-	if incoming != nil {
-		var ln *os.File
-		if ln, err = incoming.file(incoming.state.IPC, "ipc"); err == nil {
-			srv, err = ipc.Adopt(l, ln, s.comp, cfg.Report)
-		}
-	} else {
-		srv, err = ipc.Listen(l, socket, s.comp, cfg.Report)
-	}
-	if err != nil {
-		return err
-	}
-	defer leave(func() error { return srv.Close() })
-	s.comp.OnIPCEvents(srv)
-	s.comp.OnStateChange(srv.Changed)
-	if b.onPower != nil {
-		b.onPower(s.comp.PowerChanged)
-	}
-	if b.native != nil {
-		profiles, err := powerprofile.Watch(l, dbusx.SystemBusAddress(os.Getenv), s.comp.SetPowerSaver, cfg.Report)
-		if err != nil {
-			return err
-		}
-		defer leave(profiles.Close)
-	}
-	var xw *xwayland.Server
-	if first.xwayland {
-		opts := xwayland.Options{Binary: xwayland.Path(os.Getenv), Dir: "/tmp", Env: os.Environ(), Log: os.Stderr, Report: cfg.Report, Listener: s.comp, TransferTimeout: 30 * time.Second, IdleGrace: xwayland.IdleGrace, Spawner: spawner}
-		opts.Tray = traysni.New(func(err error) { l.Hand("a tray icon's error", func() error { cfg.Report(err); return nil }) })
-		if incoming != nil && incoming.state.X != nil {
-			if xw, err = xwayland.Adopt(l, display, opts, *incoming.state.X, incoming.fds); err != nil {
-				return fmt.Errorf("%w (or turn it off with xwayland.enabled: false)", err)
-			}
-		} else if started, listenErr := xwayland.Listen(l, display, opts); listenErr != nil {
-			cfg.Report(fmt.Errorf("%w; running without X11 clients (or turn it off with xwayland.enabled: false)", listenErr))
-		} else {
-			xw = started
-		}
-	}
-	if xw != nil {
-		defer leave(func() error { return xw.Close() })
-		s.comp.WatchSelection(xw.SelectionChanged)
-		s.comp.SetDropTarget(xw)
-		s.comp.WatchWorkArea(xw.WorkAreaChanged)
-		if first.zero {
-			if err := s.comp.ScaleXwayland(xw.IsClient); err != nil {
-				return err
-			}
-		}
-	}
-	xDisplay := ""
-	if xw != nil {
-		xDisplay = xw.Display()
-	}
-	exported := exports(display.Name(), socket, xDisplay)
-	for _, kv := range exported.Set {
-		if err := os.Setenv(kv[0], kv[1]); err != nil {
-			return fmt.Errorf("export %s: %w", kv[0], err)
-		}
-	}
-	for _, name := range exported.Unset {
-		if err := os.Unsetenv(name); err != nil {
-			return fmt.Errorf("unset %s: %w", name, err)
-		}
-	}
-	if *withSystemd {
-		sess, startErr := systemd.Start(os.Getenv("DBUS_SESSION_BUS_ADDRESS"), sessionVars(first.env, exported, os.Getenv))
-		if startErr != nil {
-			cfg.Report(fmt.Errorf("start %s: %w", systemd.Target, startErr))
-		} else {
-			defer leave(func() error { return sess.Close() })
-			s.comp.ScopeCommands(sess.Scope)
-		}
-	}
-	listen := desktopListeners{accent: func(accent render.Straight) {
-		if !s.follow(accent) {
-			return
-		}
-		l.Hand("the desktop accent", func() error {
-			s.comp.ReloadConfig()
-			return nil
-		})
-	}}
-	if b.native != nil {
-		listen.sleep = b.native.desktop.follow
-	}
-	desktop := followDesktop(listen)
-	defer leave(func() error {
-		desktop.Close()
-		return nil
-	})
-	u := &upgrader{loop: l, comp: s.comp, display: display, srv: srv, xw: xw, args: slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--handover-fd" || a == strconv.Itoa(*handoverFD) }), path: s.path, runtime: *runtime, holder: hold, spawner: spawner, opened: b}
-	srv.OnUpgrade(u.start)
-	if incoming == nil {
-		for _, command := range first.autostart {
-			if err := s.comp.Dispatch(wm.ExecAction{Command: command}); err != nil {
-				cfg.Report(fmt.Errorf("autostart: %w", err))
-			}
-		}
-	} else {
-		a := &adopted{a: incoming, loop: l, comp: s.comp, xw: xw, srv: srv, holder: hold, binary: os.Args[0], committed: &committed, stop: func(cause error) {
-			fmt.Fprintln(os.Stderr, "lys-wm:", cause)
-			os.Exit(1)
-		}}
-		if err := a.begin(); err != nil {
-			return fmt.Errorf("take over the session: %w", err)
-		}
-	}
-	listening := display.Name()
-	if xDisplay != "" {
-		listening += " and X display " + xDisplay
-	}
-	fmt.Fprintf(os.Stderr, "lys-wm: listening on %s with the %s backend\n", listening, kind)
-	gcpolicy.Apply(gcpolicy.Compositor)
-	defer gpu.PinThread()()
-	raised := raise(compositorThread, dbusx.SystemBusAddress(os.Getenv), l.Hand)
-	restore := raised.Restore
-	if err := gpu.CompileThrough(raised.Yield); err != nil {
-		return errors.Join(err, restore())
-	}
-	if err := s.comp.BuildOffThread(); err != nil {
-		return errors.Join(err, restore())
-	}
-	ran := l.Run()
-	if errors.Is(ran, nested.ErrClosed) {
-		ran = nil
-	}
-	return errors.Join(ran, restore())
 }
