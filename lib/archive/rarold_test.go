@@ -1670,6 +1670,32 @@ var sharpTree = map[string]string{
 	"тест.txt": "-rw-r--r-- " + sharpTextSum,
 }
 
+// rars154ReadmeSum is the SHA-256 of the README.md WinRAR 1.54 packed
+// into the fixtures rars carries, as its expected/README.md holds it.
+const rars154ReadmeSum = "f3d51f2d627fdb20b876e61f9e7772d7b8bf869ca03aeea49d8a9b3153de6eff"
+
+// rars154Docs is the tree of rars's WinRAR 1.54 text corpus, each file's
+// SHA-256 as rars's research repository lists it.
+var rars154Docs = map[string]string{
+	"ARCH~Y3X.MD": "-rw-r--r-- a3d263d847b52b0441a81ddd5f85084a3a6c4be85e51573e6d37dbd4bca8d61d",
+	"CRC3~F4U.MD": "-rw-r--r-- 3b7d4254e9f6cbcf6f335ea0cc4edb4d74d568ce2e0bec96968d58f0d6ad0f39",
+	"ENCR~BXO.MD": "-rw-r--r-- 87402af869a8c6104c45218156de72138cb5bf4b89c40048dad31f7970872614",
+	"FILT~XX0.MD": "-rw-r--r-- c6c00a82d26c0e2558b08cbf3ae0c165ce45814bfaae25d4369dcddf335315be",
+	"HUFF~BID.MD": "-rw-r--r-- 43614d72283a318837b8b8c617294a18b022caa015b4401cfaf4bfc9d9b64fa5",
+	"IMPL~KS0.MD": "-rw-r--r-- 5669606badd038adde14f185deb90b8b3c843a5acb4453a0147971584179f05b",
+	"INTE~BSL.MD": "-rw-r--r-- dfbb6838bd77a80aef202fc580b2bd55b4937db33d68e8ea75f60aa0db2ad663",
+	"LZ_M~HYW.MD": "-rw-r--r-- 7820933b60e593d695d793bc1c8c8e65ebaf0f9055970ad734534396d96fcf5a",
+	"PATH~EJS.MD": "-rw-r--r-- 52122eed1556fe7e4a29ac2d525d044cd4bd793065e9b9725f52fb4c4f271c87",
+	"PPMD~D4Q.MD": "-rw-r--r-- 602a686462992646583d69794d36927dabf43ea088633d3734a4c87520f4f0e7",
+	"RAR1~FHU.MD": "-rw-r--r-- d3f32d4f20b5ea64ad5debd76643d421c07ba8b53780df94acbb7358aa19cfe5",
+	"RAR1~OEK.MD": "-rw-r--r-- eb6e6b0812df6da30816951d089e34aa31e5e2a8b6a30fb9a8bd88aadf12548c",
+	"RAR5~YP0.MD": "-rw-r--r-- c736a94051e8168581af47e5838e2ae190aaf7ef7c61fcdb3c64ebf8f6873ad8",
+	"RARV~0F3.MD": "-rw-r--r-- db274b0e9a751f83299982ceacb2ba7004c5a54d32fbe11f93323e5db58a208d",
+	"README.md":   "-rw-r--r-- " + rars154ReadmeSum,
+	"READ~0WB.MD": "-rw-r--r-- 83e6e9a5f17a99c242b021552c7f22971c89267f820b78c80a81ef2b0de6cc83",
+	"TEST~FAD.MD": "-rw-r--r-- 02956ad935e2445f1fce2773dc43462f25b1f38ad87774cbfff5d1327b95fabf",
+}
+
 func TestExtractReadsArchivesRar15And2xWrote(t *testing.T) {
 	cases := map[string]map[string]string{
 		"rar15-sharpcompress.rar": {
@@ -1678,6 +1704,7 @@ func TestExtractReadsArchivesRar15And2xWrote(t *testing.T) {
 			"TECT.TXT": "-rw-r--r-- " + sharpTextSum,
 		},
 		"rar15-comment-rarfile.rar":   {"FILE1.TXT": "-rw-r--r-- foooo\r\n", "FILE2.TXT": "-rw-r--r-- baaaar\r\n"},
+		"rar15-doc-rars.rar":          rars154Docs,
 		"rar20-sharpcompress.rar":     sharpTree,
 		"rar20-vol-sharpcompress.rar": sharpTree,
 		"rar20-vol-sharpcompress.r03": sharpTree,
@@ -1690,17 +1717,42 @@ func TestExtractReadsArchivesRar15And2xWrote(t *testing.T) {
 	}
 }
 
-func TestExtractDecryptsWhatRar2xEncrypted(t *testing.T) {
-	path := filepath.Join("testdata", "rar20-enc-rarfile.rar")
-	dir, err := extractWith(t, path, "password")
+// TestExtractDecryptsWhatRar15And2xEncrypted reads RAR 2.02's own
+// encrypted archive, and RAR 1.5's cipher over a stream WinRAR 1.54
+// packed, which rars encrypted and RAR 3.93 tests as sound.
+func TestExtractDecryptsWhatRar15And2xEncrypted(t *testing.T) {
+	for name, want := range map[string]map[string]string{
+		"rar20-enc-rarfile.rar": {"FILE1.TXT": "-rw-r--r-- file1\r\n", "FILE2.TXT": "-rw-r--r-- file2\r\n"},
+		"rar15-enc-rars.rar":    {"README.md": "-rw-r--r-- " + rars154ReadmeSum},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join("testdata", name)
+			dir, err := extractWith(t, path, "password")
+			if err != nil {
+				t.Fatal(err)
+			}
+			sameTree(t, summed(t, dir), want)
+			for password, want := range map[string]error{"": ErrEncrypted, "wrong": ErrPassword} {
+				if _, err := extractWith(t, path, password); !errors.Is(err, want) {
+					t.Errorf("password %q: %v, want %v", password, err, want)
+				}
+			}
+		})
+	}
+}
+
+// TestExtractReadsRar3sAuthenticityBlock reads an archive RAR 3.93
+// signed, whose authenticity record is a subblock its header's CRC
+// covers whole, and fails when the record is damaged.
+func TestExtractReadsRar3sAuthenticityBlock(t *testing.T) {
+	path := filepath.Join("testdata", "rar3-av-ssokolow.rar")
+	sameTree(t, summed(t, extractAll(t, path)), map[string]string{"testfile.txt": "-rw-r--r-- Testing 123\n"})
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sameTree(t, treeOf(t, dir), map[string]string{"FILE1.TXT": "-rw-r--r-- file1\r\n", "FILE2.TXT": "-rw-r--r-- file2\r\n"})
-	for password, want := range map[string]error{"": ErrEncrypted, "wrong": ErrPassword} {
-		if _, err := extractWith(t, path, password); !errors.Is(err, want) {
-			t.Errorf("password %q: %v, want %v", password, err, want)
-		}
+	if _, err := extractWith(t, put(t, "av.rar", flip(data, 200)), ""); !errors.Is(err, ErrCorrupt) {
+		t.Errorf("the authenticity record damaged: %v, want ErrCorrupt", err)
 	}
 }
 
@@ -1716,6 +1768,7 @@ func TestArchivesRar15And2xWroteFailAsTheyShould(t *testing.T) {
 		{"rar15-sharpcompress.rar", 99 + 9000},
 		{"rar20-sharpcompress.rar", 134 + 9000},
 		{"rar15-comment-rarfile.rar", 85},
+		{"rar15-doc-rars.rar", 63 + 9000},
 		{"rar20-enc-rarfile.rar", 15},
 		{"rar20-unix-rarfile.rar", 97},
 	} {

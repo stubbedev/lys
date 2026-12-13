@@ -127,7 +127,8 @@ func (d *rarOldDecoder) getFlagsBuf() error {
 
 // shortLZ decodes a match of one of the last four distances, or of one
 // of the first 255, whose length a slot of its own codes, or the length
-// the symbol before coded.
+// the symbol before coded, or a match 32 KiB or more back, which the
+// last four distances do not take in.
 func (d *rarOldDecoder) shortLZ() error {
 	d.numHuf = 0
 	field := d.bits.peek(16)
@@ -164,7 +165,7 @@ func (d *rarOldDecoder) shortLZ() error {
 			length = rar15Num(&d.bits, rar15StartL2, rar15DecL2, rar15PosL2) + 5
 			dist := uint64(d.bits.peek(16)>>1) | 0x8000
 			d.bits.skip(15)
-			d.remember(dist, length)
+			d.lastDist, d.lastLen = dist, length
 			return d.copy(length, dist)
 		}
 		d.lCount = 0
