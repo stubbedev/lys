@@ -33,12 +33,12 @@ func TestCameras(t *testing.T) {
 	}
 	cards := map[string]string{"/dev/video0": "Integrated", "/dev/video2": "USB Cam", "/dev/video10": "Integrated"}
 	probe := func(path string) (string, bool) { c, ok := cards[path]; return c, ok }
-	got, err := cameras(sys, "/dev", probe)
+	got, err := cameras(sys, probe)
 	want := []DeviceChoice{{"", "Automatic"}, {"/dev/video0", "Integrated"}, {"/dev/video2", "USB Cam"}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("= %v, %v; want %v", got, err, want)
 	}
-	if got, err := cameras(filepath.Join(sys, "missing"), "/dev", probe); err != nil || !slices.Equal(got, NoCameras()) {
+	if got, err := cameras(filepath.Join(sys, "missing"), probe); err != nil || !slices.Equal(got, NoCameras()) {
 		t.Errorf("no video4linux class = %v, %v; want only Automatic", got, err)
 	}
 }
@@ -48,7 +48,7 @@ func TestCamerasThatCannotBeListedAreAnError(t *testing.T) {
 	if err := os.WriteFile(notADir, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := cameras(notADir, "/dev", func(string) (string, bool) { return "", false })
+	got, err := cameras(notADir, func(string) (string, bool) { return "", false })
 	if err == nil || !strings.Contains(err.Error(), notADir) || got != nil {
 		t.Errorf("cameras over a file = %v, %v; want an error naming %s", got, err, notADir)
 	}

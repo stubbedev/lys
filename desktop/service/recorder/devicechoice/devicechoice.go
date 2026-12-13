@@ -43,17 +43,17 @@ func MicrophoneChoices(sources []Source) []DeviceChoice {
 // name at its lowest capture node. A system without the video4linux
 // class has no cameras; any other failure to list them is an error.
 func Cameras() ([]DeviceChoice, error) {
-	return cameras("/sys/class/video4linux", "/dev", v4l2.CaptureCard)
+	return cameras("/sys/class/video4linux", v4l2.CaptureCard)
 }
 
 // NoCameras is the camera list before any camera is known: automatic alone.
 func NoCameras() []DeviceChoice { return []DeviceChoice{{"", "Automatic"}} }
 
 // cameras lists the nodes from sysDir (/sys/class/video4linux) and
-// probes them in devDir (/dev).
-func cameras(sysDir, devDir string, probe func(path string) (string, bool)) ([]DeviceChoice, error) {
+// probes them in /dev.
+func cameras(sysDir string, probe func(path string) (string, bool)) ([]DeviceChoice, error) {
 	choices := NoCameras()
-	nodes, err := v4l2.Nodes(sysDir, devDir)
+	nodes, err := v4l2.Nodes(sysDir, "/dev")
 	if errors.Is(err, fs.ErrNotExist) {
 		return choices, nil
 	}
