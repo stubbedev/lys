@@ -87,26 +87,11 @@ func (b *Buffer) emitAs(st *server.Stream, id wire.ObjectID) error {
 }
 
 func (b *Buffer) Rebuild(st *server.Stream) (wire.ObjectID, error) {
-	id := st.Temp()
-	return id, b.emitAs(st, id)
+	return server.Rebuild(st, func(id wire.ObjectID) error { return b.emitAs(st, id) })
 }
 
 func emit(c *server.Client, st *server.Stream) error {
-	for _, r := range c.Objects() {
-		res, ok := r.(*sw.WlBuffer)
-		if !ok {
-			continue
-		}
-		b, ok := res.Handler().(*Buffer)
-		if !ok {
-			continue
-		}
-		if err := b.emitAs(st, res.Base().ID()); err != nil {
-			return err
-		}
-		st.Emitted(res)
-	}
-	return nil
+	return server.EmitBuffers(c, st, func(b *Buffer, id wire.ObjectID) error { return b.emitAs(st, id) })
 }
 
 func (b *Buffer) ResourceID() (wire.ObjectID, bool) {

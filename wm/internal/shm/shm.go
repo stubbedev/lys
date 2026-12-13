@@ -498,23 +498,11 @@ func (m *Manager) emit(c *server.Client, st *server.Stream) error {
 			}
 		}
 	}
-	for _, r := range objects {
-		res, ok := r.(*sw.WlBuffer)
-		if !ok {
-			continue
-		}
-		b, ok := res.Handler().(*Buffer)
-		if !ok {
-			continue
-		}
+	return server.EmitBuffers(c, st, func(b *Buffer, id wire.ObjectID) error {
 		pool, err := emitPool(b.pool, 0)
 		if err != nil {
 			return err
 		}
-		if err := b.emitAs(st, pool, res.Base().ID()); err != nil {
-			return err
-		}
-		st.Emitted(res)
-	}
-	return nil
+		return b.emitAs(st, pool, id)
+	})
 }

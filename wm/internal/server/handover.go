@@ -171,6 +171,29 @@ func (d *Display) Resume() error {
 	return errors.Join(errs...)
 }
 
+func EmitBuffers[B any](c *Client, st *Stream, emit func(b B, id wire.ObjectID) error) error {
+	for _, r := range c.Objects() {
+		res, ok := r.(*sw.WlBuffer)
+		if !ok {
+			continue
+		}
+		b, ok := res.Handler().(B)
+		if !ok {
+			continue
+		}
+		if err := emit(b, res.Base().ID()); err != nil {
+			return err
+		}
+		st.Emitted(res)
+	}
+	return nil
+}
+
+func Rebuild(st *Stream, emit func(id wire.ObjectID) error) (wire.ObjectID, error) {
+	id := st.Temp()
+	return id, emit(id)
+}
+
 func (s *Stream) Temp() wire.ObjectID {
 	id := s.next
 	s.next--
