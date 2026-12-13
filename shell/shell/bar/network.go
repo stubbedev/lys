@@ -166,7 +166,7 @@ func newNetwork(ctx ModuleContext) (Module, error) {
 	if ctx.Networking != nil {
 		m.vpn = ctx.Networking.VPN
 	}
-	reads := followReads(ctx, "network", &m.firstRead, ctx.Network.Subscribe, m.read, m.apply)
+	reads := followReads(ctx, "network", &m.firstRead, readFollow[networkRead]{subscribe: ctx.Network.Subscribe, read: m.read, apply: m.apply})
 	if m.vpn != nil {
 		reads.on(m.vpn.Changes(ctx.Life()), nil)
 	}

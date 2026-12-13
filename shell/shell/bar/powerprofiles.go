@@ -42,7 +42,7 @@ func newPowerProfiles(ctx ModuleContext) (Module, error) {
 	m := &powerProfilesModule{ctx: ctx, src: ctx.PowerProfiles}
 	m.icon = barview.Icon(ctx.Config.PowerProfiles.Icon())
 	m.btn = newBarButton(ctx, m.icon, "")
-	followReads(ctx, "power-profiles", &m.firstRead, ctx.PowerProfiles.Subscribe, m.src.Read, m.apply)
+	followReads(ctx, "power-profiles", &m.firstRead, readFollow[powerprofiles.Snapshot]{subscribe: ctx.PowerProfiles.Subscribe, read: m.src.Read, apply: m.apply})
 	return m, nil
 }
 

@@ -33,7 +33,7 @@ func TestFollowReadsFailedFirstReadStaysHiddenAndNamesTheModule(t *testing.T) {
 		}
 		return 1, nil
 	}
-	followReads(ctx, "probe", gate, tickSource(ticks), read, func(int) {})
+	followReads(ctx, "probe", gate, readFollow[int]{subscribe: tickSource(ticks), read: read, apply: func(int) {}})
 	if chrome.Visible() {
 		t.Error("a failed first read showed the module")
 	}
@@ -61,7 +61,7 @@ func TestFollowReadsLogsALaterFailure(t *testing.T) {
 		return 1, nil
 	}
 	renders := 0
-	followReads(ctx, "probe", &firstRead{}, tickSource(ticks), read, func(int) { renders++ })
+	followReads(ctx, "probe", &firstRead{}, readFollow[int]{subscribe: tickSource(ticks), read: read, apply: func(int) { renders++ }})
 	ticks <- struct{}{}
 	waitHeadless(t, "the healthy tick renders", func() bool { return renders == 2 })
 	if got := logged(); got != "" {
@@ -93,7 +93,7 @@ func TestFollowReadsLogsWhatStoppingMetAndNothingElse(t *testing.T) {
 				return stopErr
 			}, nil
 		}
-		followReads(ctx, module, &firstRead{}, subscribe, read, func(int) {})
+		followReads(ctx, module, &firstRead{}, readFollow[int]{subscribe: subscribe, read: read, apply: func(int) {}})
 		return ticks
 	}
 	close(follow("clean", nil))

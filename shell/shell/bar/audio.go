@@ -96,7 +96,7 @@ func newAudio(ctx ModuleContext) (Module, error) {
 		return nil, errors.New("audio: no audio source available")
 	}
 	m := newAudioModule(ctx, ctx.Pulse)
-	followReads(ctx, "audio", &m.gate, infallibleStop(ctx.Pulse.Subscribe), m.read, m.apply)
+	followReads(ctx, "audio", &m.gate, readFollow[*pulse.Device]{subscribe: infallibleStop(ctx.Pulse.Subscribe), read: m.read, apply: m.apply})
 	return m, nil
 }
 

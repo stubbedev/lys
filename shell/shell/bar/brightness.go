@@ -122,7 +122,7 @@ func newBrightness(ctx ModuleContext) (Module, error) {
 	m.icon = barview.Icon(cfg.Icon())
 	m.btn = newBarButton(ctx, m.icon, "")
 	followControl(ctx, ctx.Life(), ctx.AutoBrightness, m.applyControl)
-	followReads(ctx, "brightness", &m.firstRead, infallibleStop(ctx.Brightness.Subscribe), m.source.Devices, m.apply)
+	followReads(ctx, "brightness", &m.firstRead, readFollow[[]brightness.Device]{subscribe: infallibleStop(ctx.Brightness.Subscribe), read: m.source.Devices, apply: m.apply})
 	return m, nil
 }
 

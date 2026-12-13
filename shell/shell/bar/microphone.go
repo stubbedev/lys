@@ -84,7 +84,7 @@ func newMicrophone(ctx ModuleContext) (Module, error) {
 		return nil, errors.New("microphone: no audio source available")
 	}
 	m := newMicrophoneModule(ctx, ctx.Pulse)
-	reads := followReads(ctx, "microphone", &m.gate, infallibleStop(ctx.Pulse.Subscribe), m.read, m.apply)
+	reads := followReads(ctx, "microphone", &m.gate, readFollow[microphoneRead]{subscribe: infallibleStop(ctx.Pulse.Subscribe), read: m.read, apply: m.apply})
 	for _, feed := range captureFeeds(ctx) {
 		ticks, stop := feed()
 		reads.on(ticks, stop)

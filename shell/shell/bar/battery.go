@@ -47,7 +47,7 @@ func newBattery(ctx ModuleContext) (Module, error) {
 	m := &battery{ctx: ctx, source: ctx.Battery}
 	m.icon = barview.Icon(ctx.Config.Battery.Icon())
 	m.btn = newBarButton(ctx, m.icon, "")
-	followReads(ctx, "battery", &m.firstRead, m.source.Subscribe, m.source.Read, m.apply)
+	followReads(ctx, "battery", &m.firstRead, readFollow[powersupply.Device]{subscribe: m.source.Subscribe, read: m.source.Read, apply: m.apply})
 	return m, nil
 }
 

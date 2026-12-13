@@ -161,13 +161,21 @@ func stopFollowing(what string, stop func() error) {
 	}
 }
 
-func followReads[T any](ctx ModuleContext, module string, gate *firstRead, subscribe sourceSubscription, read func(context.Context) (T, error), apply func(T)) *offLoopRead[T] {
-	reads := newOffLoopRead(ctx, module, read, func(v T) {
-		apply(v)
+// readFollow is how a module follows a source: when to read it, how,
+// and what a reading does.
+type readFollow[T any] struct {
+	subscribe sourceSubscription
+	read      func(context.Context) (T, error)
+	apply     func(T)
+}
+
+func followReads[T any](ctx ModuleContext, module string, gate *firstRead, follow readFollow[T]) *offLoopRead[T] {
+	reads := newOffLoopRead(ctx, module, follow.read, func(v T) {
+		follow.apply(v)
 		gate.reveal()
 	})
 	mountOffLoop(ctx, func() {
-		ticks, stop, err := subscribe(ctx.Life())
+		ticks, stop, err := follow.subscribe(ctx.Life())
 		reads.first()
 		if err != nil {
 			log.Printf("%s: subscribe: %v", module, err)

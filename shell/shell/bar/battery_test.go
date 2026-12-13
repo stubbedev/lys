@@ -358,7 +358,7 @@ func TestABatteryChangeOnTheBusRepaintsTheModule(t *testing.T) {
 	m := &battery{ctx: ctx, source: source}
 	m.icon = barview.Icon(cfg.Battery.Icon())
 	m.btn = newBarButton(ctx, m.icon, "")
-	followReads(ctx, "battery", &m.firstRead, m.source.Subscribe, m.source.Read, m.apply)
+	followReads(ctx, "battery", &m.firstRead, readFollow[powersupply.Device]{subscribe: m.source.Subscribe, read: m.source.Read, apply: m.apply})
 	waitForText(t, m.btn.Label(), "80%")
 
 	fake.Set(t, upowertest.BatteryPath, map[string]any{"Percentage": 79.0, "State": uint32(upower.StateDischarging)})
