@@ -1069,6 +1069,7 @@ type barRuntime struct {
 	// color stays programmatic.
 	style, moduleStyle barStyle
 	font               render.Font
+	nightlightOwner    serialWorker
 }
 
 // derive resolves the palette, styles, and font for cfg from the
@@ -1103,7 +1104,7 @@ func (r *barRuntime) mount(application *app.Application, cfg *config.Config) {
 	r.ctx.Config = cfg
 	r.ctx.Font = r.font
 	r.ctx.Style = &r.moduleStyle
-	r.ctx.Nightlight = startNightlight(r.ctx)
+	r.ctx.Nightlight = startNightlight(r.ctx, &r.nightlightOwner)
 	if r.ctx.Dropdowns != nil {
 		r.ctx.Dropdowns.remount(r.ctx)
 		return

@@ -37,7 +37,7 @@ func newNightlightDropdown(t *testing.T, cfg *config.Config, env sunsetEnv) nigh
 		*writes = append(*writes, configWrite{path, value})
 		go done(*saveFail)
 	}
-	ctx.Nightlight = newNightlightService(ctx, env)
+	ctx.Nightlight = newNightlightService(ctx, env, &serialWorker{})
 	v := openView(t, ctx, brightnessDropdown).(*brightnessView)
 	if v.night == nil {
 		t.Fatal("the brightness dropdown has no night light card with a night light running")

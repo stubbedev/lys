@@ -66,6 +66,7 @@ func liveSunsetEnv(vars xdg.Env) (sunsetEnv, error) {
 
 type nightlightService struct {
 	ctx    ModuleContext
+	owner  *serialWorker
 	env    sunsetEnv
 	cfg    config.NightlightConfig
 	filter colourFilter
@@ -108,18 +109,18 @@ type nightlightWatcher struct {
 	change func()
 }
 
-func startNightlight(ctx ModuleContext) *nightlightService {
+func startNightlight(ctx ModuleContext, owner *serialWorker) *nightlightService {
 	env, err := liveSunsetEnv(xdg.OS)
 	if err != nil {
 		log.Print(err)
-		return &nightlightService{ctx: ctx, cfg: ctx.Config.Nightlight, unavailable: err}
+		return &nightlightService{ctx: ctx, owner: owner, cfg: ctx.Config.Nightlight, unavailable: err}
 	}
-	return newNightlightService(ctx, env)
+	return newNightlightService(ctx, env, owner)
 }
 
-func newNightlightService(ctx ModuleContext, env sunsetEnv) *nightlightService {
+func newNightlightService(ctx ModuleContext, env sunsetEnv, owner *serialWorker) *nightlightService {
 	cfg := ctx.Config.Nightlight
-	s := &nightlightService{ctx: ctx, env: env, cfg: cfg, savedTemp: cfg.Temperature}
+	s := &nightlightService{ctx: ctx, owner: owner, env: env, cfg: cfg, savedTemp: cfg.Temperature}
 	ctx.OnRetire(s.stop)
 	if s.night, s.nightErr = nightlight.NewSetting(int(cfg.Temperature), int(cfg.Gamma)); s.nightErr != nil {
 		log.Print(s.nightErr)
@@ -192,14 +193,12 @@ func (s *nightlightService) refusal() string {
 	return i18n.T("bar-nightlight-refused")
 }
 
-var nightlightOwner serialWorker
-
 func (s *nightlightService) onOwner(job func()) {
 	if s.ctx.App == nil {
 		job()
 		return
 	}
-	nightlightOwner.do(job)
+	s.owner.do(job)
 }
 
 func (s *nightlightService) onLoop(fn func()) {

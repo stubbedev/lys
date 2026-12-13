@@ -109,7 +109,7 @@ func (w *clockWatch) jump(t *testing.T) func() {
 }
 
 func newNightlightWith(ctx ModuleContext, env sunsetEnv) *nightlightModule {
-	return newNightlightModule(ctx, newNightlightService(ctx, env))
+	return newNightlightModule(ctx, newNightlightService(ctx, env, &serialWorker{}))
 }
 
 func newTestNightlight(t *testing.T, cfg *config.Config, env sunsetEnv) *nightlightModule {

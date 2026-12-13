@@ -57,7 +57,7 @@ func servicedContext(t *testing.T, cfg *config.Config) ModuleContext {
 	ctx.Recorder = recorder.NewState(&recordertest.Engine{}, func() config.RecorderConfig { return cfg.Recorder }, recorder.Hooks{}, time.Now)
 	t.Cleanup(ctx.Recorder.Stop)
 	ctx.PowerProfiles = &fakePPSource{ticks: make(chan struct{})}
-	ctx.Nightlight = onHeadlessLoop(func() *nightlightService { return newNightlightService(ctx, (&fakeSunset{}).env(t)) })
+	ctx.Nightlight = onHeadlessLoop(func() *nightlightService { return newNightlightService(ctx, (&fakeSunset{}).env(t), &serialWorker{}) })
 	ctx.PowerMenu = powermenu.New(powermenu.Deps{
 		Config: func() *config.Config { return cfg },
 		Open: func(lc app.LayerConfig) (powermenu.Window, error) {
