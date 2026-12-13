@@ -3,7 +3,6 @@ package seat
 import (
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
 	spg "github.com/stubbedev/lys/wm/internal/protocol/server/pointergestures"
@@ -104,57 +103,57 @@ func (s *Seat) gestureTarget() *clientResources {
 	return r
 }
 
-func (s *Seat) GestureBegin(at time.Duration, kind backend.Gesture, fingers uint32) error {
+func (s *Seat) GestureBegin(e backend.GestureBegin) error {
 	if s.gesture.surface != nil {
-		if err := s.GestureEnd(at, s.gesture.kind, true); err != nil {
+		if err := s.GestureEnd(backend.GestureEnd{Time: e.Time, Gesture: s.gesture.kind, Cancelled: true}); err != nil {
 			return err
 		}
 	}
 	if s.pointer.focus == nil {
 		return nil
 	}
-	s.gesture = gestureState{kind: kind, surface: s.pointer.focus, serial: s.display.NextSerial(), at: wire.Millis(at), fingers: fingers}
+	s.gesture = gestureState{kind: e.Gesture, surface: s.pointer.focus, serial: s.display.NextSerial(), at: wire.Millis(e.Time), fingers: e.Fingers}
 	r := s.gestureTarget()
 	if r == nil {
 		return nil
 	}
-	return r.eachGesture(kind, s.gesture.begin)
+	return r.eachGesture(e.Gesture, s.gesture.begin)
 }
 
-func (s *Seat) SwipeUpdate(at time.Duration, dx, dy float64) error {
+func (s *Seat) SwipeUpdate(e backend.SwipeUpdate) error {
 	r := s.gestureTarget()
 	if r == nil || s.gesture.kind != backend.Swipe {
 		return nil
 	}
 	var errs error
 	for _, g := range r.swipes {
-		errs = errors.Join(errs, g.SendUpdate(wire.Millis(at), wire.FixedFromFloat(dx), wire.FixedFromFloat(dy)))
+		errs = errors.Join(errs, g.SendUpdate(wire.Millis(e.Time), wire.FixedFromFloat(e.DX), wire.FixedFromFloat(e.DY)))
 	}
 	return errs
 }
 
-func (s *Seat) PinchUpdate(at time.Duration, dx, dy, scale, rotation float64) error {
+func (s *Seat) PinchUpdate(e backend.PinchUpdate) error {
 	r := s.gestureTarget()
 	if r == nil || s.gesture.kind != backend.Pinch {
 		return nil
 	}
 	var errs error
 	for _, g := range r.pinches {
-		errs = errors.Join(errs, g.SendUpdate(wire.Millis(at), wire.FixedFromFloat(dx), wire.FixedFromFloat(dy), wire.FixedFromFloat(scale), wire.FixedFromFloat(rotation)))
+		errs = errors.Join(errs, g.SendUpdate(wire.Millis(e.Time), wire.FixedFromFloat(e.DX), wire.FixedFromFloat(e.DY), wire.FixedFromFloat(e.Scale), wire.FixedFromFloat(e.Rotation)))
 	}
 	return errs
 }
 
-func (s *Seat) GestureEnd(at time.Duration, kind backend.Gesture, cancelled bool) error {
+func (s *Seat) GestureEnd(e backend.GestureEnd) error {
 	r := s.gestureTarget()
 	active := s.gesture.kind
 	s.gesture = gestureState{}
-	if r == nil || active != kind {
+	if r == nil || active != e.Gesture {
 		return nil
 	}
-	serial, ms, flag := s.display.NextSerial(), wire.Millis(at), int32(0)
-	if cancelled {
+	serial, ms, flag := s.display.NextSerial(), wire.Millis(e.Time), int32(0)
+	if e.Cancelled {
 		flag = 1
 	}
-	return r.eachGesture(kind, func(g gestureObject) error { return g.SendEnd(serial, ms, flag) })
+	return r.eachGesture(e.Gesture, func(g gestureObject) error { return g.SendEnd(serial, ms, flag) })
 }

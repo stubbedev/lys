@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/stubbedev/lys/wm/internal/backend"
 	srp "github.com/stubbedev/lys/wm/internal/protocol/server/relativepointer"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/server"
@@ -34,16 +35,16 @@ type relativePointer struct{}
 
 func (relativePointer) Destroy(*srp.ZwpRelativePointerV1) error { return nil }
 
-func (s *Seat) RelativeMotion(at time.Duration, dx, dy, unaccelDX, unaccelDY float64) error {
+func (s *Seat) RelativeMotion(e backend.PointerMotion) error {
 	_, r := s.resourcesAt(s.pointer.focus)
 	if r == nil {
 		return nil
 	}
-	hi, lo := wire.Halves(uint64(max(at, 0) / time.Microsecond))
+	hi, lo := wire.Halves(uint64(max(e.Time, 0) / time.Microsecond))
 	var errs error
 	for _, rel := range r.relatives {
 		errs = errors.Join(errs, rel.SendRelativeMotion(hi, lo,
-			wire.FixedFromFloat(dx), wire.FixedFromFloat(dy), wire.FixedFromFloat(unaccelDX), wire.FixedFromFloat(unaccelDY)))
+			wire.FixedFromFloat(e.DX), wire.FixedFromFloat(e.DY), wire.FixedFromFloat(e.UnaccelDX), wire.FixedFromFloat(e.UnaccelDY)))
 	}
 	return errs
 }

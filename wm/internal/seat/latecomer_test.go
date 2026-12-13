@@ -286,7 +286,9 @@ func TestAGestureObjectMadeDuringItsGestureSeesItBegin(t *testing.T) {
 	c.surface()
 	e.do(
 		func() error { return e.seat.SetPointerFocus(e.surf.list[0], 1, 1) },
-		func() error { return e.seat.GestureBegin(time.Second, backend.Pinch, 2) },
+		func() error {
+			return e.seat.GestureBegin(backend.GestureBegin{Time: time.Second, Gesture: backend.Pinch, Fingers: 2})
+		},
 	)
 
 	pinch, swipe := &gestureEvents{}, &gestureEvents{}
@@ -298,8 +300,10 @@ func TestAGestureObjectMadeDuringItsGestureSeesItBegin(t *testing.T) {
 	}
 	c.roundtrip()
 	e.do(
-		func() error { return e.seat.PinchUpdate(time.Second, 1, 1, 1.5, 0) },
-		func() error { return e.seat.GestureEnd(time.Second, backend.Pinch, false) },
+		func() error {
+			return e.seat.PinchUpdate(backend.PinchUpdate{Time: time.Second, DX: 1, DY: 1, Scale: 1.5})
+		},
+		func() error { return e.seat.GestureEnd(backend.GestureEnd{Time: time.Second, Gesture: backend.Pinch}) },
 	)
 	c.roundtrip()
 	if want := []string{"begin 2", "update", "end"}; !slices.Equal(pinch.log, want) {

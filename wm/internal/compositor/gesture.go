@@ -90,7 +90,7 @@ func (c *Compositor) gestureBegin(d backend.Device, e backend.GestureBegin) erro
 		return ended
 	}
 	if step.Forward {
-		return errors.Join(ended, c.seat.GestureBegin(e.Time, e.Gesture, e.Fingers))
+		return errors.Join(ended, c.seat.GestureBegin(e))
 	}
 	return errors.Join(ended, c.gestureStep(step, e.Time))
 }
@@ -98,7 +98,7 @@ func (c *Compositor) gestureBegin(d backend.Device, e backend.GestureBegin) erro
 func (c *Compositor) gestureStep(step binds.Step, at time.Duration) error {
 	var cancelled, released, claimed error
 	if step.CancelClient {
-		cancelled = c.seat.GestureEnd(at, c.gesture.kind, true)
+		cancelled = c.seat.GestureEnd(backend.GestureEnd{Time: at, Gesture: c.gesture.kind, Cancelled: true})
 	}
 	if step.Passed {
 		released = c.releaseHeld(at)
@@ -216,7 +216,7 @@ func (c *Compositor) releaseHeld(at time.Duration) error {
 func (c *Compositor) swipeUpdate(e *backend.SwipeUpdate) error {
 	step := c.gesture.recognizer.Swipe(e.UnaccelDX, e.UnaccelDY)
 	if step.Forward {
-		return c.seat.SwipeUpdate(e.Time, e.DX, e.DY)
+		return c.seat.SwipeUpdate(*e)
 	}
 	err := c.gestureStep(step, e.Time)
 	g := &c.gesture
@@ -233,7 +233,7 @@ func (c *Compositor) swipeUpdate(e *backend.SwipeUpdate) error {
 func (c *Compositor) pinchUpdate(e *backend.PinchUpdate) error {
 	step := c.gesture.recognizer.Pinch(e.Scale)
 	if step.Forward {
-		return c.seat.PinchUpdate(e.Time, e.DX, e.DY, e.Scale, e.Rotation)
+		return c.seat.PinchUpdate(*e)
 	}
 	err := c.gestureStep(step, e.Time)
 	if c.gesture.drive == nil {
@@ -247,7 +247,7 @@ func (c *Compositor) gestureEnd(e backend.GestureEnd) error {
 	step := g.recognizer.End(e.Cancelled)
 	var ended, released error
 	if step.Forward {
-		ended = c.seat.GestureEnd(e.Time, e.Gesture, e.Cancelled)
+		ended = c.seat.GestureEnd(e)
 	} else {
 		ended = c.gestureStep(step, e.Time)
 	}

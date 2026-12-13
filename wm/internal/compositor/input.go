@@ -222,7 +222,7 @@ func (c *Compositor) input(d backend.Device, e backend.Event) error {
 		if crossed, err := c.crossBarrier(e.DX, e.DY); crossed || err != nil {
 			return err
 		}
-		if err := c.seat.RelativeMotion(e.Time, e.DX, e.DY, e.UnaccelDX, e.UnaccelDY); err != nil {
+		if err := c.seat.RelativeMotion(*e); err != nil {
 			return err
 		}
 		from := c.cursor

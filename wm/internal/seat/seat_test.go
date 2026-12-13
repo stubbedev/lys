@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/loop"
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
@@ -396,7 +397,7 @@ func TestPointerMotionAllocatesNothing(t *testing.T) {
 			t.Error(err)
 		}
 		allocs = testing.AllocsPerRun(100, func() {
-			if err := errors.Join(e.seat.PointerMotion(0, 1, 1), e.seat.RelativeMotion(0, 1, 1, 1, 1), e.seat.PointerFrame()); err != nil {
+			if err := errors.Join(e.seat.PointerMotion(0, 1, 1), e.seat.RelativeMotion(backend.PointerMotion{DX: 1, DY: 1, UnaccelDX: 1, UnaccelDY: 1}), e.seat.PointerFrame()); err != nil {
 				t.Error(err)
 			}
 		})

@@ -269,9 +269,9 @@ func TestGesturesAllocateNothing(t *testing.T) {
 	const swipe, pinch, hold = 3, 3, 2
 	e.sendsWithoutAllocating(c, got.count, swipe+pinch+hold, "a swipe, a pinch and a hold", func() error {
 		return errors.Join(
-			e.seat.GestureBegin(time.Second, backend.Swipe, 3), e.seat.SwipeUpdate(time.Second, 1, 1), e.seat.GestureEnd(time.Second, backend.Swipe, false),
-			e.seat.GestureBegin(time.Second, backend.Pinch, 2), e.seat.PinchUpdate(time.Second, 1, 1, 1.5, 10), e.seat.GestureEnd(time.Second, backend.Pinch, false),
-			e.seat.GestureBegin(time.Second, backend.Hold, 4), e.seat.GestureEnd(time.Second, backend.Hold, true),
+			e.seat.GestureBegin(backend.GestureBegin{Time: time.Second, Gesture: backend.Swipe, Fingers: 3}), e.seat.SwipeUpdate(backend.SwipeUpdate{Time: time.Second, DX: 1, DY: 1}), e.seat.GestureEnd(backend.GestureEnd{Time: time.Second, Gesture: backend.Swipe}),
+			e.seat.GestureBegin(backend.GestureBegin{Time: time.Second, Gesture: backend.Pinch, Fingers: 2}), e.seat.PinchUpdate(backend.PinchUpdate{Time: time.Second, DX: 1, DY: 1, Scale: 1.5, Rotation: 10}), e.seat.GestureEnd(backend.GestureEnd{Time: time.Second, Gesture: backend.Pinch}),
+			e.seat.GestureBegin(backend.GestureBegin{Time: time.Second, Gesture: backend.Hold, Fingers: 4}), e.seat.GestureEnd(backend.GestureEnd{Time: time.Second, Gesture: backend.Hold, Cancelled: true}),
 		)
 	})
 }
