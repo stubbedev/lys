@@ -75,7 +75,7 @@ func TestUpkeepRun(t *testing.T) {
 // again only after a success; a forced logout always is.
 func TestUpkeepReport(t *testing.T) {
 	var reported []error
-	u := upkeep{failed: func(err error) { reported = append(reported, err) }}
+	u := upkeep{s: &Service{logf: t.Logf}, failed: func(err error) { reported = append(reported, err) }}
 	u.report(errors.New("connection refused"))
 	u.report(errors.New("connection refused"))
 	if len(reported) != 1 {
@@ -101,7 +101,7 @@ func TestUpkeepReport(t *testing.T) {
 // opens locks it on time, with no tick to wait for.
 func TestKeepLocksAnOpenedVaultOnItsDeadline(t *testing.T) {
 	a := newAccount(t)
-	s, err := Open(t.TempDir(), "lys-secrets", newKeychain(), func() {})
+	s, err := Open(Config{Dir: t.TempDir(), DeviceName: "lys-secrets", Keychain: newKeychain(), Changed: func() {}, Now: time.Now, Logf: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestTheClockHasNoMonotonicReading(t *testing.T) {
 // moved on well before the timer's own deadline comes round.
 func TestKeepLocksSoonAfterASuspendLongerThanTheIdleTime(t *testing.T) {
 	a := newAccount(t)
-	s, err := Open(t.TempDir(), "lys-secrets", newKeychain(), func() {})
+	s, err := Open(Config{Dir: t.TempDir(), DeviceName: "lys-secrets", Keychain: newKeychain(), Changed: func() {}, Now: time.Now, Logf: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -45,11 +44,10 @@ const (
 // decrypted items. Operations run one at a time; no lock is held across
 // a network call except the operation lock that serializes them.
 type Service struct {
-	dir       string
-	now       func() time.Time
-	newClient func(vaultserver.Server, Device) *Client
-	device    Device
-	keychain  Keychain
+	dir      string
+	now      func() time.Time
+	device   Device
+	keychain Keychain
 
 	op sync.Mutex
 
@@ -70,7 +68,8 @@ type Service struct {
 	keepWake chan struct{}
 	// wakeCheck bounds how long Keep sleeps toward a deadline.
 	wakeCheck time.Duration
-	// logf and revokeLog log a server that cannot revoke once per process.
+	// logf logs; revokeLog makes it say once per process that a server cannot
+	// revoke.
 	logf      func(format string, args ...any)
 	revokeLog sync.Once
 }
@@ -79,16 +78,31 @@ type Service struct {
 // timers do not count and the wall clock does.
 const wakeCheckEvery = 30 * time.Second
 
-// wallClock is the time without its monotonic reading, which stops during
-// a suspend: idle times, sync intervals and token expiries all pass while
-// the machine sleeps.
-func wallClock() time.Time { return time.Now().Round(0) }
+// Config is what Open needs.
+type Config struct {
+	// Dir holds the session, created 0700.
+	Dir string
+	// DeviceName names this device to the server.
+	DeviceName string
+	// Keychain keeps the credential, read at the first unlock.
+	Keychain Keychain
+	// Changed runs after every status or vault change.
+	Changed func()
+	// Now is the wall clock. Its monotonic reading, which stops during a
+	// suspend, is dropped: idle times, sync intervals and token expiries
+	// all pass while the machine sleeps.
+	Now func() time.Time
+	// Logf logs what is said once per process.
+	Logf func(format string, args ...any)
+}
 
-// Open loads the session in dir (created 0700), registering a device id
-// on first use: an account there starts locked, none logged out. Its
-// credential is read from keychain at the first unlock. changed runs
-// after every status or vault change.
-func Open(dir, deviceName string, keychain Keychain, changed func()) (*Service, error) {
+// Open loads the session in cfg.Dir, registering a device id on first use:
+// an account there starts locked, none logged out.
+func Open(cfg Config) (*Service, error) {
+	if cfg.Now == nil || cfg.Logf == nil || cfg.Changed == nil || cfg.Keychain == nil {
+		return nil, errors.New("bitwarden: open the vault: the clock, log, change hook and keychain are all needed")
+	}
+	dir := cfg.Dir
 	if err := os.MkdirAll(dir, privateDirMode); err != nil {
 		return nil, fmt.Errorf("bitwarden: state directory %s: %w", dir, err)
 	}
@@ -96,7 +110,8 @@ func Open(dir, deviceName string, keychain Keychain, changed func()) (*Service, 
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{dir: dir, now: wallClock, newClient: NewClient, device: Device{ID: id, Name: deviceName}, keychain: keychain, changed: changed, keepWake: make(chan struct{}, 1), wakeCheck: wakeCheckEvery, logf: log.Printf}
+	now := cfg.Now
+	s := &Service{dir: dir, now: func() time.Time { return now().Round(0) }, device: Device{ID: id, Name: cfg.DeviceName}, keychain: cfg.Keychain, changed: cfg.Changed, keepWake: make(chan struct{}, 1), wakeCheck: wakeCheckEvery, logf: cfg.Logf}
 	sess, raw, err := loadSession(filepath.Join(dir, sessionFile))
 	if errors.Is(err, vaultserver.ErrInsecureServer) {
 		return s.forgetInsecureSession(err)
@@ -119,7 +134,7 @@ func Open(dir, deviceName string, keychain Keychain, changed func()) (*Service, 
 // that cannot start must not take the Secret Service down with it. The
 // account starts logged out, with err as its status.
 func (s *Service) forgetInsecureSession(err error) (*Service, error) {
-	log.Printf("bitwarden: logged out: %v", err)
+	s.logf("bitwarden: logged out: %v", err)
 	if rmErr := os.Remove(filepath.Join(s.dir, sessionFile)); rmErr != nil {
 		return nil, fmt.Errorf("bitwarden: remove the session of a refused server: %w", rmErr)
 	}
@@ -298,7 +313,7 @@ func (s *Service) fail(err error) error {
 func (s *Service) Login(ctx context.Context, req vault.LoginRequest) error {
 	s.op.Lock()
 	defer s.op.Unlock()
-	c := s.newClient(req.Server, s.device)
+	c := NewClient(req.Server, s.device)
 	pre, err := c.Prelogin(ctx, req.Email)
 	if err != nil {
 		return s.fail(err)
@@ -327,7 +342,7 @@ func (s *Service) Login(ctx context.Context, req vault.LoginRequest) error {
 func (s *Service) SendLoginEmail(ctx context.Context, req vault.LoginRequest) error {
 	s.op.Lock()
 	defer s.op.Unlock()
-	c := s.newClient(req.Server, s.device)
+	c := NewClient(req.Server, s.device)
 	pre, err := c.Prelogin(ctx, req.Email)
 	if err != nil {
 		return s.fail(err)
@@ -354,7 +369,7 @@ func (s *Service) SendLoginEmail(ctx context.Context, req vault.LoginRequest) er
 func (s *Service) LoginAPIKey(ctx context.Context, req vault.APIKeyRequest) error {
 	s.op.Lock()
 	defer s.op.Unlock()
-	c := s.newClient(req.Server, s.device)
+	c := NewClient(req.Server, s.device)
 	tok, err := c.APIKeyLogin(ctx, req.ClientID, req.Secret, s.now())
 	if err != nil {
 		return s.fail(err)
@@ -388,7 +403,7 @@ func (s *Service) Unlock(ctx context.Context, password string) error {
 	if err != nil {
 		return s.fail(err)
 	}
-	c := s.newClient(sess.Server, s.device)
+	c := NewClient(sess.Server, s.device)
 	tok, cred, err := s.freshToken(ctx, c, sess, cred)
 	if err != nil {
 		return s.fail(err)
@@ -578,7 +593,7 @@ func (s *Service) authorize(ctx context.Context) (authorized, error) {
 	if err != nil {
 		return authorized{}, err
 	}
-	c := s.newClient(sess.Server, s.device)
+	c := NewClient(sess.Server, s.device)
 	tok, _, err := s.freshToken(ctx, c, sess, cred)
 	if err != nil {
 		return authorized{}, err
@@ -831,7 +846,7 @@ func (s *Service) revoke(ctx context.Context, sess *session, cred credential) er
 	if cred.RefreshToken == "" {
 		return nil
 	}
-	err := s.newClient(sess.Server, s.device).Revoke(ctx, cred.RefreshToken, sess.ClientID)
+	err := NewClient(sess.Server, s.device).Revoke(ctx, cred.RefreshToken, sess.ClientID)
 	if err == nil || errors.Is(err, vault.ErrRevocationUnsupported) {
 		return err
 	}

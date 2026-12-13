@@ -351,11 +351,15 @@ func sessionLocked(e logind.Event) bool {
 // ends; changed runs after each change of it. release drops the name.
 func serveVault(ctx context.Context, conn *dbus.Conn, dir string, policy bitwarden.Policy, changed func()) (*bitwarden.Service, func(), error) {
 	var d *vault.Daemon
-	bw, err := bitwarden.Open(dir, vaultDevice, client.NewKeychain(conn), func() {
-		if err := d.Changed(); err != nil {
-			log.Printf("lys-secrets: %v", err)
-		}
-		changed()
+	bw, err := bitwarden.Open(bitwarden.Config{
+		Dir: dir, DeviceName: vaultDevice, Keychain: client.NewKeychain(conn),
+		Changed: func() {
+			if err := d.Changed(); err != nil {
+				log.Printf("lys-secrets: %v", err)
+			}
+			changed()
+		},
+		Now: time.Now, Logf: log.Printf,
 	})
 	if err != nil {
 		return nil, nil, err

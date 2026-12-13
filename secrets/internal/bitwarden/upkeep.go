@@ -3,7 +3,6 @@ package bitwarden
 import (
 	"context"
 	"errors"
-	"log"
 	"time"
 
 	"github.com/stubbedev/lys/secrets/vault"
@@ -85,12 +84,12 @@ func (u *upkeep) report(err error) {
 	case errors.Is(err, vault.ErrLoginRequired):
 		u.failing = false
 	case u.failing:
-		log.Printf("bitwarden: periodic sync: %v", err)
+		u.s.logf("bitwarden: periodic sync: %v", err)
 		return
 	default:
 		u.failing = true
 	}
-	log.Printf("bitwarden: periodic sync: %v", err)
+	u.s.logf("bitwarden: periodic sync: %v", err)
 	u.failed(err)
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 
@@ -20,7 +21,7 @@ func TestTheSessionOutlivesARestartInTheSecretService(t *testing.T) {
 	dir := t.TempDir()
 	open := func() *Service {
 		t.Helper()
-		s, err := Open(dir, "lys-secrets", client.NewKeychain(conn), func() {})
+		s, err := Open(Config{Dir: dir, DeviceName: "lys-secrets", Keychain: client.NewKeychain(conn), Changed: func() {}, Now: time.Now, Logf: t.Logf})
 		if err != nil {
 			t.Fatal(err)
 		}

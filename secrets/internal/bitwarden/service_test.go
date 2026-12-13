@@ -217,7 +217,7 @@ type counted struct {
 func openService(t *testing.T, h home) *counted {
 	t.Helper()
 	c := &counted{}
-	s, err := Open(h.dir, "lys-secrets", h.keys, func() { c.changes++ })
+	s, err := Open(Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() { c.changes++ }, Now: time.Now, Logf: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +268,7 @@ func login(a *account) vault.LoginRequest {
 // survives a reopen.
 func TestOpenRegistersADevice(t *testing.T) {
 	h := newHome(t)
-	s, err := Open(h.dir, "lys-secrets", h.keys, func() {})
+	s, err := Open(Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +279,7 @@ func TestOpenRegistersADevice(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("device file %v, %v", info, err)
 	}
-	again, err := Open(h.dir, "lys-secrets", h.keys, func() {})
+	again, err := Open(Config{Dir: h.dir, DeviceName: "lys-secrets", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf})
 	if err != nil || again.device.ID != s.device.ID || len(s.device.ID) != 36 {
 		t.Errorf("device id %q then %q", s.device.ID, again.device.ID)
 	}
@@ -981,7 +981,7 @@ func TestASessionForAPlainHTTPServerStartsLoggedOut(t *testing.T) {
 	if err := os.WriteFile(path, []byte(saved), privateFileMode); err != nil {
 		t.Fatal(err)
 	}
-	s, err := Open(h.dir, "test", h.keys, func() {})
+	s, err := Open(Config{Dir: h.dir, DeviceName: "test", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf})
 	if err != nil {
 		t.Fatalf("Open = %v, want a vault that starts", err)
 	}
@@ -994,5 +994,21 @@ func TestASessionForAPlainHTTPServerStartsLoggedOut(t *testing.T) {
 	}
 	if s.session() != nil {
 		t.Error("the refused session is still held")
+	}
+}
+
+func TestOpenRefusesAConfigMissingADependency(t *testing.T) {
+	h := newHome(t)
+	for name, drop := range map[string]func(*Config){
+		"Now":      func(c *Config) { c.Now = nil },
+		"Logf":     func(c *Config) { c.Logf = nil },
+		"Changed":  func(c *Config) { c.Changed = nil },
+		"Keychain": func(c *Config) { c.Keychain = nil },
+	} {
+		cfg := Config{Dir: h.dir, DeviceName: "test", Keychain: h.keys, Changed: func() {}, Now: time.Now, Logf: t.Logf}
+		drop(&cfg)
+		if s, err := Open(cfg); err == nil {
+			t.Errorf("Open without %s = %v, want it refused", name, s)
+		}
 	}
 }
