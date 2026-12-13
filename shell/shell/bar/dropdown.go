@@ -41,7 +41,7 @@ type dropdownRegistry struct {
 	// the scroll, a half-filled form) and its service subscriptions
 	// persist across open and close. A change to what they are built
 	// from releases them (reconfigure).
-	instances map[string]widget.Widget
+	instances map[string]dropdownInstance
 	// anchors are the bars' module buttons, by module and connector:
 	// what a dropdown opened by a shortcut or a request anchors to.
 	anchors map[string]map[string]widget.Widget
@@ -207,7 +207,7 @@ func newDropdownRegistry(application *app.Application, cfg *config.Config, font 
 		openName:    make(map[string]string),
 		mon:         make(map[string]widget.Size),
 
-		instances: make(map[string]widget.Widget),
+		instances: make(map[string]dropdownInstance),
 		anchors:   make(map[string]map[string]widget.Widget),
 	}
 	base.Style, base.Dropdowns, base.gen = style, r, base.gen.next()
@@ -300,43 +300,52 @@ func (r *dropdownRegistry) toggleDashboard(connector, preferred string) error {
 	return r.open(target, "dashboard", anchor, openedByKeys)
 }
 
-// instance is name's content, built on first use with the registry's
-// context.
-func (r *dropdownRegistry) instance(name string, build func(ModuleContext) widget.Widget) widget.Widget {
+// dropdownInstance is a dropdown readied for its popover: what the
+// popover shows, and the panel it sits in when the dropdown is sized
+// (nil when it is not).
+type dropdownInstance struct {
+	content widget.Widget
+	panel   *panelBox
+}
+
+// instance is name's dropdown, built on first use with the registry's
+// context; false when the builder built nothing.
+func (r *dropdownRegistry) instance(name string, build func(ModuleContext) widget.Widget) (dropdownInstance, bool) {
 	r.mu.Lock()
-	content, ok := r.instances[name]
+	inst, ok := r.instances[name]
 	ctx := r.ctx
 	r.mu.Unlock()
 	if ok {
-		return content
+		return inst, true
 	}
-	content = build(ctx)
+	content := build(ctx)
 	if content == nil {
-		return nil
+		return dropdownInstance{}, false
 	}
-	content = dropdownPanel(name, r.cfg, content)
+	inst = dropdownPanel(name, r.cfg, content)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if prev, raced := r.instances[name]; raced {
-		return prev
+		return prev, true
 	}
-	r.instances[name] = content
-	return content
+	r.instances[name] = inst
+	return inst, true
 }
 
 // dropdownPanel readies name's built content for its popover: the card
 // tweens its height when a page of another size shows, so every stack sized to its visible
 // page interpolates, and a sized dropdown sits in its panel.
-func dropdownPanel(name string, cfg *config.Config, content widget.Widget) widget.Widget {
+func dropdownPanel(name string, cfg *config.Config, content widget.Widget) dropdownInstance {
 	walkPages(content, func(w widget.Widget) {
 		if st, ok := w.(*widget.Stack); ok && !st.Homogeneous() {
 			st.SetInterpolateSize(true)
 		}
 	})
 	if w, h, ok := dropdownDims(name, cfg); ok {
-		return newPanelBox(content, w, h)
+		panel := newPanelBox(content, w, h)
+		return dropdownInstance{content: panel, panel: panel}
 	}
-	return content
+	return dropdownInstance{content: content}
 }
 
 // release closes every open dropdown and drops the cached instances,
@@ -348,12 +357,12 @@ func (r *dropdownRegistry) release() {
 	r.released++
 	r.prebuilt = false
 	instances := r.instances
-	r.instances = make(map[string]widget.Widget)
+	r.instances = make(map[string]dropdownInstance)
 	retired := r.ctx.gen
 	r.ctx.gen = retired.next()
 	r.mu.Unlock()
-	for _, content := range instances {
-		closeContent(content)
+	for _, inst := range instances {
+		closeContent(inst.content)
 	}
 	retired.retire()
 }
@@ -377,9 +386,9 @@ func (r *dropdownRegistry) reconfigure(ctx ModuleContext) {
 	r.ctx = ctx
 	hosted := len(r.hosts) > 0
 	panels := make(map[string]*panelBox, len(r.instances))
-	for name, content := range r.instances {
-		if panel, ok := content.(*panelBox); ok {
-			panels[name] = panel
+	for name, inst := range r.instances {
+		if inst.panel != nil {
+			panels[name] = inst.panel
 		}
 	}
 	r.mu.Unlock()
@@ -607,13 +616,13 @@ func (r *dropdownRegistry) popup(connector, name string, anchor widget.Widget, b
 		}
 	}
 	r.mu.Unlock()
-	content := r.instance(name, build)
-	if content == nil {
+	inst, built := r.instance(name, build)
+	if !built {
 		return nil, fmt.Errorf("dropdown %q has no content", name)
 	}
+	content, panel := inst.content, inst.panel
 	// The panel is clamped to the monitor at every popup.
-	panel, sized := content.(*panelBox)
-	if sized && mon.H > 0 {
+	if panel != nil && mon.H > 0 {
 		panel.clamp(mon.H)
 	}
 	w, _, _ := dropdownDims(name, r.cfg)
@@ -629,7 +638,7 @@ func (r *dropdownRegistry) popup(connector, name string, anchor widget.Widget, b
 	cfg.Focus = dropdownFocus(content, by.fromKeyboard(anchor))
 	rev := dropdownTree(content, r.cfg)
 	cfg.Content = rev
-	if sized {
+	if panel != nil {
 		cfg.Resize = dropdownResize(name, panel, rev, mon, r.ctx)
 	}
 	cfg.Exit = dropdownExit(rev, r.cfg.Animations)

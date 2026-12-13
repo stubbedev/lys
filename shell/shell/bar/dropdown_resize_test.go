@@ -151,8 +151,8 @@ func TestASizeChangeResizesTheBuiltDropdownsInPlace(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
 	r := newDropdownRegistry(nil, cfg, ctx.Font, ctx.Style, ctx)
-	panel, ok := r.instance("calendar", calendarDropdown).(*panelBox)
-	if !ok {
+	panel := builtDropdown(t, r, "calendar", calendarDropdown).panel
+	if panel == nil {
 		t.Fatal("the calendar is not a sized panel")
 	}
 	resized := config.Defaults()
@@ -160,7 +160,7 @@ func TestASizeChangeResizesTheBuiltDropdownsInPlace(t *testing.T) {
 	height := config.PixelLength(300)
 	resized.Dropdowns.Calendar = config.DropdownSize{Width: &width, Height: &height}
 	r.setConfig(resized)
-	if r.instance("calendar", calendarDropdown) != panel {
+	if builtDropdown(t, r, "calendar", calendarDropdown).panel != panel {
 		t.Fatal("a size change rebuilt the calendar")
 	}
 	if panel.width != 480 || panel.height != 300 {
@@ -169,7 +169,7 @@ func TestASizeChangeResizesTheBuiltDropdownsInPlace(t *testing.T) {
 	moved := config.Defaults()
 	moved.Bar.Location = config.LocationBottom
 	r.setConfig(moved)
-	if r.instance("calendar", calendarDropdown) == panel {
+	if builtDropdown(t, r, "calendar", calendarDropdown).panel == panel {
 		t.Error("a bar change kept the built calendar")
 	}
 }

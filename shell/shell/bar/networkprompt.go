@@ -274,7 +274,7 @@ func openNetPromptSurface(ctx ModuleContext, agent secretAgent, req secrets.Requ
 	card := widget.NewBox(widget.Column, 0, 0)
 	card.AddClass("dropdown", "network-dropdown", "network-prompt")
 	card.Append(content, true)
-	s.rev = dropdownTree(dropdownPanel("network", ctx.Config, card), ctx.Config)
+	s.rev = dropdownTree(dropdownPanel("network", ctx.Config, card).content, ctx.Config)
 	root := widget.NewBox(widget.Column, 0, 0)
 	if ctx.Theme != nil {
 		ctx.Theme.Attach(root)

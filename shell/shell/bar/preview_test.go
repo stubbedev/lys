@@ -285,9 +285,10 @@ func paintPreview(ctx ModuleContext, content widget.Widget, name string) ([]byte
 		bar.Append(anchor, false)
 		widget.SizeWithin(bar, widget.Size{W: 600, H: 40})
 		bar.Arrange(render.Rect{W: 600, H: 40})
-		content = dropdownPanel(name, ctx.Config, content)
-		if panel, ok := content.(*panelBox); ok {
-			panel.clamp(previewMonitorH)
+		inst := dropdownPanel(name, ctx.Config, content)
+		content = inst.content
+		if inst.panel != nil {
+			inst.panel.clamp(previewMonitorH)
 		}
 		w, _, _ := dropdownDims(name, ctx.Config)
 		rev := dropdownTree(content, ctx.Config)

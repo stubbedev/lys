@@ -75,7 +75,7 @@ func TestDropdownsBuildAheadOnceABarHasShownItsFirstFrame(t *testing.T) {
 		t.Fatal("dropdowns built on the bar's own frame, not on the loop's next turns")
 	}
 	q.drain()
-	if len(r.instances) != 2 || r.instances["calendar"] == nil || r.instances["weather"] == nil {
+	if len(r.instances) != 2 || r.instances["calendar"].content == nil || r.instances["weather"].content == nil {
 		t.Fatalf("built %d dropdowns, want the calendar and the weather", len(r.instances))
 	}
 	if built != 1 {
@@ -91,7 +91,7 @@ func TestDropdownsBuildAheadOnceABarHasShownItsFirstFrame(t *testing.T) {
 	}
 	built0 := r.instances["calendar"]
 	allocs := testing.AllocsPerRun(20, func() {
-		if r.instance("calendar", r.builders["calendar"]) != built0 {
+		if inst, _ := r.instance("calendar", r.builders["calendar"]); inst != built0 {
 			t.Fatal("the open built the calendar again")
 		}
 	})
@@ -136,7 +136,7 @@ func TestABuiltAheadDropdownReadsNothingUntilItOpens(t *testing.T) {
 	q.run(func() { r.attachHost("DP-1", fakeHost{}, widget.Size{W: 1600, H: 1000}) })
 	q.run(r.barPresented)
 	q.drain()
-	content := r.instances["battery"]
+	content := r.instances["battery"].content
 	if content == nil {
 		t.Fatal("the battery dropdown was not built ahead")
 	}
@@ -191,7 +191,7 @@ func TestAMountedBarBuildsItsDropdownsAhead(t *testing.T) {
 		r := rt.ctx.Dropdowns
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		return r.instances["calendar"] != nil && r.instances["weather"] != nil
+		return r.instances["calendar"].content != nil && r.instances["weather"].content != nil
 	})
 
 	unmounted := &barRuntime{ctx: ctx, font: ctx.Font, style: *ctx.Style, moduleStyle: *ctx.Style}

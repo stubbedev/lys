@@ -14,14 +14,14 @@ func TestAReloadOfTheRecorderCaptureSettingsKeepsTheOpenDropdowns(t *testing.T) 
 	content := &countingContent{Box: widget.NewBox(widget.Column, 0, 0)}
 	builds := 0
 	build := func(ModuleContext) widget.Widget { builds++; return content }
-	first := r.instance("recorder", build)
+	first := builtDropdown(t, r, "recorder", build)
 	generation := r.ctx.gen
 
 	capture := config.Defaults()
 	capture.Recorder.Microphone = !cfg.Recorder.Microphone
 	capture.Recorder.WebcamX = 40
 	r.setConfig(capture)
-	if r.instance("recorder", build) != first || builds != 1 || content.closed != 0 {
+	if builtDropdown(t, r, "recorder", build) != first || builds != 1 || content.closed != 0 {
 		t.Fatalf("a capture-only reload rebuilt the dropdown: %d builds, %d releases", builds, content.closed)
 	}
 	if generation.retiredNow() {
@@ -37,7 +37,7 @@ func TestAReloadOfTheRecorderCaptureSettingsKeepsTheOpenDropdowns(t *testing.T) 
 	if content.closed != 1 || !generation.retiredNow() {
 		t.Fatalf("a bar change released %d times, generation retired %v; want once, retired", content.closed, generation.retiredNow())
 	}
-	r.instance("recorder", build)
+	builtDropdown(t, r, "recorder", build)
 	if builds != 2 {
 		t.Errorf("after a bar change %d builds, want the dropdown built again", builds)
 	}
@@ -50,7 +50,7 @@ func TestARemountKeepsTheDropdownsWhoseInputsStayed(t *testing.T) {
 	r.setAnchor("dashboard", "DP-1", widget.NewBox(widget.Column, 0, 0))
 	q.drain()
 	calendar := r.instances["calendar"]
-	if calendar == nil {
+	if calendar.content == nil {
 		t.Fatal("the calendar was not built ahead")
 	}
 	instances := r.ctx.gen
@@ -95,11 +95,11 @@ func TestARemountWithANewStyleBuildsTheDropdownsAgainAhead(t *testing.T) {
 	r.attachHost("DP-1", fakeHost{}, widget.Size{W: 1600, H: 1000})
 	q.drain()
 	rebuilt := r.instances["calendar"]
-	if rebuilt == nil || rebuilt == calendar {
+	if rebuilt.content == nil || rebuilt == calendar {
 		t.Fatal("the calendar was not built again ahead in the new style")
 	}
 	allocs := testing.AllocsPerRun(20, func() {
-		if r.instance("calendar", r.builders["calendar"]) != rebuilt {
+		if inst, _ := r.instance("calendar", r.builders["calendar"]); inst != rebuilt {
 			t.Fatal("the open built the calendar again")
 		}
 	})

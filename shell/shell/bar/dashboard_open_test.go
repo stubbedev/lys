@@ -159,7 +159,7 @@ func newDashboardRig(t *testing.T) *dashboardRig {
 func (r *dashboardRig) content() widget.Widget {
 	r.reg.mu.Lock()
 	defer r.reg.mu.Unlock()
-	return r.reg.instances["dashboard"]
+	return r.reg.instances["dashboard"].content
 }
 
 func (r *dashboardRig) reads() int64 {

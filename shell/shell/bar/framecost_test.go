@@ -56,7 +56,7 @@ func buildFrameDropdown(t *testing.T, ctx ModuleContext, mode treetest.DrawMode,
 	f := &frameDropdown{ctx: ctx, d: treetest.NewFrames(mode)}
 	host := onLoopOf(ctx, func() *widget.Box {
 		f.view = build(ctx)
-		f.content = dropdownPanel(name, cfg, f.view)
+		f.content = dropdownPanel(name, cfg, f.view).content
 		f.rev = dropdownTree(f.content, cfg)
 		host := widget.NewBox(widget.Column, 0, 0)
 		host.Append(f.rev, true)

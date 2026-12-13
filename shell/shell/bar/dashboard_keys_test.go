@@ -60,8 +60,8 @@ func (d *dashboardKeys) openHoldingKeys() {
 	cfg := d.reg.cfg
 	reads := d.network.reads.Load()
 	apptest.On(d.a, func() error {
-		content := d.reg.instance("dashboard", noRadiosDashboard)
-		panel := content.(*panelBox)
+		inst, _ := d.reg.instance("dashboard", noRadiosDashboard)
+		content, panel := inst.content, inst.panel
 		panel.clamp(900)
 		d.view = panel.child.(*dashboardView)
 		d.track(content)

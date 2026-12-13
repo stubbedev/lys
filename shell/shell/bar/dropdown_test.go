@@ -306,8 +306,8 @@ func TestDropdownInstancesAreCachedUntilReleased(t *testing.T) {
 		built = append(built, c)
 		return c
 	}
-	first := r.instance("custom", build)
-	if again := r.instance("custom", build); again != first || len(built) != 1 {
+	first := builtDropdown(t, r, "custom", build)
+	if again := builtDropdown(t, r, "custom", build); again != first || len(built) != 1 {
 		t.Fatalf("second open built %d instances, want the first reused", len(built))
 	}
 	if built[0].closed != 0 {
@@ -319,15 +319,15 @@ func TestDropdownInstancesAreCachedUntilReleased(t *testing.T) {
 	if built[0].closed != 1 {
 		t.Errorf("released %d times on a config change, want once", built[0].closed)
 	}
-	if fresh := r.instance("custom", build); fresh == first || len(built) != 2 {
+	if fresh := builtDropdown(t, r, "custom", build); fresh == first || len(built) != 2 {
 		t.Error("after the release the old instance came back")
 	}
 	// A sized dropdown caches its panel, which forwards both hooks.
-	panel := r.instance("calendar", calendarDropdown)
-	if _, ok := panel.(*panelBox); !ok {
-		t.Fatalf("calendar instance = %T, want the sized panel", panel)
+	panel := builtDropdown(t, r, "calendar", calendarDropdown)
+	if panel.panel == nil || panel.content != widget.Widget(panel.panel) {
+		t.Fatalf("calendar instance = %+v, want the sized panel", panel)
 	}
-	if r.instance("calendar", calendarDropdown) != panel {
+	if builtDropdown(t, r, "calendar", calendarDropdown) != panel {
 		t.Error("the calendar panel was rebuilt")
 	}
 	inner := &countingContent{Box: widget.NewBox(widget.Column, 0, 0)}
@@ -348,7 +348,7 @@ func TestDropdownInstanceStacksInterpolate(t *testing.T) {
 	t.Cleanup(r.release)
 	sized, fixed := widget.NewStack(), widget.NewStack()
 	sized.SetHomogeneous(false)
-	r.instance("custom", func(ModuleContext) widget.Widget {
+	builtDropdown(t, r, "custom", func(ModuleContext) widget.Widget {
 		return widget.NewBox(widget.Column, 0, 0).Append(sized, false).Append(fixed, false)
 	})
 	if !sized.InterpolateSize() {
@@ -358,8 +358,8 @@ func TestDropdownInstanceStacksInterpolate(t *testing.T) {
 		t.Error("a homogeneous stack was set to interpolate")
 	}
 	// The network editor's stack is one of them.
-	v := r.instance("network", func(c ModuleContext) widget.Widget { return newNetworkView(c, netDeps{}) })
-	if panel, ok := v.(*panelBox); !ok || !panel.child.(*networkView).body.InterpolateSize() {
+	v := builtDropdown(t, r, "network", func(c ModuleContext) widget.Widget { return newNetworkView(c, netDeps{}) })
+	if v.panel == nil || !v.panel.child.(*networkView).body.InterpolateSize() {
 		t.Error("the network pages do not tween")
 	}
 }
@@ -581,5 +581,30 @@ func TestADropdownOpensFocusedOnlyOnAnInputUnlessOpenedFromTheKeyboard(t *testin
 	}
 	if got := dropdownFocus(withButton, true); got != button {
 		t.Errorf("a keyboard-opened dropdown with no choice focuses %v, want its first control", got)
+	}
+}
+
+// builtDropdown is name's dropdown in r, built with build on first use.
+func builtDropdown(t *testing.T, r *dropdownRegistry, name string, build func(ModuleContext) widget.Widget) dropdownInstance {
+	t.Helper()
+	inst, ok := r.instance(name, build)
+	if !ok {
+		t.Fatalf("the %s dropdown built nothing", name)
+	}
+	return inst
+}
+
+func TestADropdownWhoseBuilderBuildsNothingIsNotKept(t *testing.T) {
+	cfg := config.Defaults()
+	ctx := newTestContext(t, cfg)
+	r := newDropdownRegistry(nil, cfg, ctx.Font, ctx.Style, ctx)
+	if inst, ok := r.instance("custom", func(ModuleContext) widget.Widget { return nil }); ok || inst != (dropdownInstance{}) {
+		t.Errorf("a builder of nothing gave %+v, %v; want no dropdown", inst, ok)
+	}
+	if _, kept := r.instances["custom"]; kept {
+		t.Error("a dropdown built of nothing was kept")
+	}
+	if inst := builtDropdown(t, r, "custom", func(ModuleContext) widget.Widget { return widget.NewBox(widget.Column, 0, 0) }); inst.panel != nil {
+		t.Error("an unsized dropdown sits in a panel")
 	}
 }

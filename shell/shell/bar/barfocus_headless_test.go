@@ -102,8 +102,8 @@ func TestHeadlessPanelFocusWalksTheModules(t *testing.T) {
 		h.rt.ctx.Dropdowns.mu.Lock()
 		build := h.rt.ctx.Dropdowns.builders["calendar"]
 		h.rt.ctx.Dropdowns.mu.Unlock()
-		content := h.rt.ctx.Dropdowns.instance("calendar", build)
-		inside = widget.FirstFocusable(content)
+		inst, _ := h.rt.ctx.Dropdowns.instance("calendar", build)
+		inside = widget.FirstFocusable(inst.content)
 		if inside != nil {
 			inside.(interface{ SetOnFocusChanged(func(bool)) }).SetOnFocusChanged(func(on bool) { focusedInside <- on })
 		}
