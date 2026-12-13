@@ -59,6 +59,8 @@ type WorkerOptions struct {
 	Splash             string
 	Autologin          bool
 	FingerprintService string
+	// UserDB is the socket of the user database accounts are looked up in.
+	UserDB string
 }
 
 // leaveSplash starts the splash's leave fade and returns when it began, the
@@ -125,16 +127,14 @@ type account struct {
 	groups            []uint32
 }
 
-var userDB = userdb.SocketPath
-
 // defaultShell is the shell of an account whose record names none.
 const defaultShell = "/bin/sh"
 
 // lookupAccount is name's account in systemd's user database: its
 // record, then the groups it is a member of besides its primary one.
-func lookupAccount(name string) (account, error) {
+func (o WorkerOptions) lookupAccount(name string) (account, error) {
 	ctx := context.Background()
-	c, err := userdb.Dial(ctx, userDB)
+	c, err := userdb.Dial(ctx, o.UserDB)
 	if err != nil {
 		return account{}, fmt.Errorf("look up %s: %w", name, err)
 	}
@@ -316,7 +316,7 @@ func RunGreeter(o WorkerOptions, greeterUser string, compositor, extraEnv []stri
 	if !fadeBegan.IsZero() {
 		log.Printf("dm: the greeter: its PAM open began %dus after the splash's leave fade", started.Sub(fadeBegan).Microseconds())
 	}
-	a, err := lookupAccount(greeterUser)
+	a, err := o.lookupAccount(greeterUser)
 	if err != nil {
 		return err
 	}
@@ -567,7 +567,7 @@ type preparedSession struct {
 // open. what names the session in the log line that marks it ready.
 func (o WorkerOptions) prepareSession(what, user string, startEnv []string) (preparedSession, error) {
 	began := time.Now()
-	a, err := lookupAccount(user)
+	a, err := o.lookupAccount(user)
 	if err != nil {
 		return preparedSession{}, err
 	}

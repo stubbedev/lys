@@ -62,6 +62,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/lockclient"
 	"github.com/stubbedev/lys/lib/sdnotify"
 	"github.com/stubbedev/lys/lib/uaccess"
+	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/login/dmsocket"
@@ -412,7 +413,7 @@ func switchUser(args []string) int {
 
 // workerFlags are the flags every worker takes.
 func workerFlags(fs *flag.FlagSet) *dm.WorkerOptions {
-	o := &dm.WorkerOptions{}
+	o := &dm.WorkerOptions{UserDB: userdb.SocketPath}
 	fs.StringVar(&o.Service, "service", "lys-login", "PAM service")
 	fs.IntVar(&o.VT, "vt", 1, "virtual terminal")
 	fs.StringVar(&o.Splash, "splash", "", "lys-splash, which the greeter takes the screen from")

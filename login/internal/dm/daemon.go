@@ -109,7 +109,7 @@ func (o Options) handOverDir() error {
 	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // the session's user reads the frame in it
 		return fmt.Errorf("dm: create %s: %w", dir, err)
 	}
-	a, err := lookupAccount(o.GreeterUser)
+	a, err := o.lookupAccount(o.GreeterUser)
 	if err != nil {
 		return fmt.Errorf("dm: %s, which records the frame a session takes over: %w", dir, err)
 	}
@@ -400,7 +400,7 @@ func (o Options) greeterWorkerArgs(sock, kioskConfig string, vt int) []string {
 }
 
 func (o Options) isGreeter(uid uint32) bool {
-	a, err := lookupAccount(o.GreeterUser)
+	a, err := o.lookupAccount(o.GreeterUser)
 	return err == nil && a.uid == uid
 }
 
@@ -509,7 +509,7 @@ func (o Options) listen(path string) (*net.UnixListener, error) {
 	if err != nil {
 		return nil, fmt.Errorf("listen on %s: %w", path, err)
 	}
-	a, err := lookupAccount(o.GreeterUser)
+	a, err := o.lookupAccount(o.GreeterUser)
 	if err != nil {
 		_ = ln.Close()
 		return nil, err

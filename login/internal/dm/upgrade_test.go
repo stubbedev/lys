@@ -153,19 +153,17 @@ func fakeOptions(dir, runtime string) Options {
 	}
 }
 
-// useFakeGreeterAccount serves the fake greeter's account, the test's own
+// fakeGreeterAccount serves the fake greeter's account, the test's own
 // uid and gid, until the test ends, and is its user database's socket.
-func useFakeGreeterAccount(t *testing.T) string {
+func fakeGreeterAccount(t *testing.T) string {
 	t.Helper()
-	path := userdbtest.Serve(t, userdbtest.DB{Users: []userdb.User{{Name: fakeGreeterUser, UID: userdb.UID(os.Getuid()), GID: userdb.GID(os.Getgid()), Home: os.TempDir()}}})
-	useUserDB(t, path)
-	return path
+	return userdbtest.Serve(t, userdbtest.DB{Users: []userdb.User{{Name: fakeGreeterUser, UID: userdb.UID(os.Getuid()), GID: userdb.GID(os.Getgid()), Home: os.TempDir()}}})
 }
 
 func fakeDaemon() int {
 	dir, runtime := os.Getenv(fakeDirEnv), os.Getenv(fakeRuntimeEnv)
-	userDB = os.Getenv(fakeUserDBEnv)
 	o := fakeOptions(dir, runtime)
+	o.UserDB = os.Getenv(fakeUserDBEnv)
 	may := func(uint32) bool { return true }
 	if os.Getenv(fakeRootOnlyEnv) != "" {
 		may = rootOnly
@@ -350,7 +348,7 @@ func startFakeDM(t *testing.T, env ...string) *fakeDM {
 // its directory.
 func startFakeDMOn(t *testing.T, prepare func(dir string), env ...string) *fakeDM {
 	t.Helper()
-	userDBPath := useFakeGreeterAccount(t)
+	userDBPath := fakeGreeterAccount(t)
 	runtime := sockdir.Dir(t)
 	dir, err := os.MkdirTemp("", "lys-fake-dm-")
 	if err != nil {
@@ -1379,7 +1377,6 @@ func stoppedDaemonStops(t *testing.T, dir string) []int {
 
 func stoppedDaemon(t *testing.T, dir string, ready func() error) ([]int, error) {
 	t.Helper()
-	useFakeGreeterAccount(t)
 	var stopped []int
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -1393,7 +1390,7 @@ func stoppedDaemon(t *testing.T, dir string, ready func() error) ([]int, error) 
 		fbcon:    &framebufferConsole{},
 		stop:     func(worker int) error { stopped = append(stopped, worker); return nil },
 	}
-	o := Options{RuntimeDir: dir, GreeterUser: fakeGreeterUser, HandOverDir: filepath.Join(dir, "handover"), Greeter: greeter.Options{ConfigPath: filepath.Join(dir, "config.yaml"), RuntimePath: filepath.Join(dir, "greeter", "runtime.yaml")}}
+	o := Options{UserDB: fakeGreeterAccount(t), RuntimeDir: dir, GreeterUser: fakeGreeterUser, HandOverDir: filepath.Join(dir, "handover"), Greeter: greeter.Options{ConfigPath: filepath.Join(dir, "config.yaml"), RuntimePath: filepath.Join(dir, "greeter", "runtime.yaml")}}
 	err := runDaemon(ctx, o, c, rootOnly, nil, ready)
 	return stopped, err
 }

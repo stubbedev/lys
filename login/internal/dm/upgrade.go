@@ -430,7 +430,7 @@ func CheckResume(stateFD int, o Options, out io.Writer) error {
 	if err := h.sameRuntimeDir(o); err != nil {
 		return err
 	}
-	if _, err := lookupAccount(o.GreeterUser); err != nil {
+	if _, err := o.lookupAccount(o.GreeterUser); err != nil {
 		return fmt.Errorf("the greeter's account: %w", err)
 	}
 	if _, err := exec.LookPath(o.Compositor[0]); err != nil {
