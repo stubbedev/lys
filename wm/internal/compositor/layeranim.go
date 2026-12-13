@@ -72,7 +72,7 @@ func (c *Compositor) layerAppear(l *layer, now time.Duration) {
 }
 
 func (c *Compositor) layerSnapshot(l *layer) (*snapshot, error) {
-	if !l.placed || l.snapshot != nil {
+	if !l.placed || l.kept.snapshot != nil {
 		return nil, nil
 	}
 	var f frame
@@ -93,22 +93,21 @@ func (c *Compositor) layerClosing(l *layer, now time.Duration) error {
 	if _, animated := c.layerStyle(l, anim.LayersOut); curve == anim.Instant || !animated {
 		return nil
 	}
-	s := l.snapshot
-	if s == nil {
-		var err error
-		if s, err = c.layerSnapshot(l); err != nil || s == nil {
+	k := l.kept
+	if k.snapshot == nil {
+		s, err := c.layerSnapshot(l)
+		if err != nil || s == nil {
 			return err
 		}
+		k.snapshot = s
 	}
-	fr := l.frost
-	if fr == nil {
-		fr = c.layerFrost(l)
+	if k.frost == nil {
+		k.frost = c.layerFrost(l)
 	}
-	l.snapshot, l.frost = nil, nil
+	l.kept = keptShot{}
 	end, alpha := c.layerStyled(anim.LayersOut, l)
-	cl := &closing{snapshot: s, frost: fr, output: l.output, level: level{layer: l.surface.Current().Layer}, motion: anim.NewTween(l.motion.At(now).Add(l.output.Position()), anim.LerpRect), fade: anim.NewTween(1.0, anim.Lerp)}
+	cl := newClosing(k, l.output, level{layer: l.surface.Current().Layer}, l.motion.At(now).Add(l.output.Position()))
 	cl.motion.Set(end, now, curve)
 	cl.fade.Set(alpha, now, curve)
-	c.closing = append(c.closing, cl)
-	return c.scheduleAll()
+	return c.addClosing(cl)
 }

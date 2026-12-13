@@ -35,15 +35,37 @@ func (s *snapshot) destroy() error {
 	return s.target.Destroy()
 }
 
-type closing struct {
+type keptShot struct {
 	snapshot *snapshot
-	output   *output.Output
-	level    level
-	bud      image.Rectangle
-	motion   anim.Tween[image.Rectangle]
-	fade     anim.Tween[float64]
-	genie    *genie
 	frost    *frost
+}
+
+func (k *keptShot) drop() error {
+	s := k.snapshot
+	*k = keptShot{}
+	if s == nil {
+		return nil
+	}
+	return s.destroy()
+}
+
+type closing struct {
+	keptShot
+	output *output.Output
+	level  level
+	bud    image.Rectangle
+	motion anim.Tween[image.Rectangle]
+	fade   anim.Tween[float64]
+	genie  *genie
+}
+
+func newClosing(k keptShot, o *output.Output, at level, start image.Rectangle) *closing {
+	return &closing{keptShot: k, output: o, level: at, motion: anim.NewTween(start, anim.LerpRect), fade: anim.NewTween(1.0, anim.Lerp)}
+}
+
+func (c *Compositor) addClosing(cl *closing) error {
+	c.closing = append(c.closing, cl)
+	return c.scheduleAll()
 }
 
 type level struct {
@@ -171,7 +193,7 @@ const (
 
 func (c *Compositor) snapshot(w *window, border snapshotBorder) (*snapshot, error) {
 	o := w.output
-	if o == nil || !w.visible || w.snapshot != nil {
+	if o == nil || !w.visible || w.kept.snapshot != nil {
 		return nil, nil
 	}
 	var f frame
@@ -220,7 +242,7 @@ func (c *Compositor) keepSnapshot(s *surface.Surface) error {
 		if err != nil || shot == nil {
 			return err
 		}
-		e.snapshot, e.frost = shot, c.layerFrost(e)
+		e.kept = keptShot{snapshot: shot, frost: c.layerFrost(e)}
 		return nil
 	}
 	w := c.windowWithSurface(s)
@@ -231,7 +253,7 @@ func (c *Compositor) keepSnapshot(s *surface.Surface) error {
 	if err != nil || shot == nil {
 		return err
 	}
-	w.snapshot, w.frost = shot, c.windowFrost(w)
+	w.kept = keptShot{snapshot: shot, frost: c.windowFrost(w)}
 	return nil
 }
 
@@ -239,20 +261,20 @@ func (c *Compositor) startClosing(w *window, now time.Duration) error {
 	if !c.closeAnimated() || c.stillWindow(w) {
 		return nil
 	}
-	s, fr := w.snapshot, w.frost
-	if s == nil {
-		var err error
-		if s, err = c.snapshot(w, withoutBorder); err != nil || s == nil {
+	k := w.kept
+	if k.snapshot == nil {
+		s, err := c.snapshot(w, withoutBorder)
+		if err != nil || s == nil {
 			return err
 		}
-		fr = c.windowFrost(w)
+		k = keptShot{snapshot: s, frost: c.windowFrost(w)}
 	}
-	w.snapshot, w.frost = nil, nil
+	w.kept = keptShot{}
 	start, goal := w.motion.At(now), w.tile
 	if at, ok := c.overviewRect(w, now); ok {
 		start, goal = at, at
 	}
-	cl := &closing{snapshot: s, frost: fr, output: w.output, level: windowLevel, motion: anim.NewTween(start, anim.LerpRect), fade: anim.NewTween(1.0, anim.Lerp)}
+	cl := newClosing(k, w.output, windowLevel, start)
 	if curve := c.animations.Curve(anim.WindowsOut); curve != anim.Instant {
 		style := c.windowStyle(w, anim.WindowsOut)
 		end := styled(style, w.output.Logical(), goal)
@@ -264,8 +286,7 @@ func (c *Compositor) startClosing(w *window, now time.Duration) error {
 		cl.motion.Set(end, now, curve)
 	}
 	cl.fade.Set(0, now, c.animations.Curve(anim.FadeOut))
-	c.closing = append(c.closing, cl)
-	return c.scheduleAll()
+	return c.addClosing(cl)
 }
 
 func (c *Compositor) drawClosing(pass *frame, o *output.Output, at level) {

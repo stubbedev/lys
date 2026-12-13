@@ -45,23 +45,12 @@ func (c *Compositor) rebuildGPU() error {
 		errs = append(errs, sc.dropImage(), sc.dropWorking())
 	}
 	for _, w := range c.windows {
-		errs = append(errs, c.dropJelly(w), dropSnapshot(&w.snapshot))
-		w.frost = nil
+		errs = append(errs, c.dropJelly(w), w.kept.drop())
 	}
 	for _, l := range c.layers {
-		errs = append(errs, dropSnapshot(&l.snapshot))
-		l.frost = nil
+		errs = append(errs, l.kept.drop())
 	}
 	return errors.Join(errs...)
-}
-
-func dropSnapshot(s **snapshot) error {
-	if *s == nil {
-		return nil
-	}
-	err := (*s).destroy()
-	*s = nil
-	return err
 }
 
 func (c *Compositor) reupload() error {
