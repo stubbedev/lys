@@ -37,39 +37,49 @@ func (c RGB) Format(f config.ColorFormat) string {
 // HSL is the color's hue in degrees [0, 360) and its HSL saturation and
 // lightness in [0, 1].
 func (c RGB) HSL() (h, s, l float64) {
-	r, g, b := c.Float()
-	hi, lo := max(r, g, b), min(r, g, b)
-	l = (hi + lo) / 2
-	d := hi - lo
+	x := c.hexcone()
+	l = (x.hi + x.lo) / 2
+	d := x.hi - x.lo
 	if d == 0 {
 		return 0, 0, l
 	}
-	return hue(r, g, b, hi, d), d / (1 - math.Abs(hi+lo-1)), l
+	return x.hue(), d / (1 - math.Abs(x.hi+x.lo-1)), l
 }
 
 // HSV is the color's hue in degrees [0, 360) and its HSV saturation and
 // value in [0, 1].
 func (c RGB) HSV() (h, s, v float64) {
-	r, g, b := c.Float()
-	hi, lo := max(r, g, b), min(r, g, b)
-	d := hi - lo
+	x := c.hexcone()
+	d := x.hi - x.lo
 	if d == 0 {
-		return 0, 0, hi
+		return 0, 0, x.hi
 	}
-	return hue(r, g, b, hi, d), d / hi, hi
+	return x.hue(), d / x.hi, x.hi
 }
 
-// hue is the hexcone hue in degrees of channels whose largest is hi and
-// whose spread is d, which is positive.
-func hue(r, g, b, hi, d float64) float64 {
+// hexcone is a color's channels in [0, 1] with their largest and
+// smallest, which HSL and HSV both start from.
+type hexcone struct {
+	r, g, b, hi, lo float64
+}
+
+func (c RGB) hexcone() hexcone {
+	r, g, b := c.Float()
+	return hexcone{r: r, g: g, b: b, hi: max(r, g, b), lo: min(r, g, b)}
+}
+
+// hue is the hexcone hue in degrees; the channels' spread must be
+// positive.
+func (x hexcone) hue() float64 {
+	d := x.hi - x.lo
 	var h float64
-	switch hi {
-	case r:
-		h = math.Mod((g-b)/d, 6)
-	case g:
-		h = (b-r)/d + 2
+	switch x.hi {
+	case x.r:
+		h = math.Mod((x.g-x.b)/d, 6)
+	case x.g:
+		h = (x.b-x.r)/d + 2
 	default:
-		h = (r-g)/d + 4
+		h = (x.r-x.g)/d + 4
 	}
 	h = float64(h * 60)
 	if h < 0 {
