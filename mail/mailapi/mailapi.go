@@ -156,3 +156,25 @@ func (c Client) Sync(ctx context.Context, account string) error {
 	}
 	return nil
 }
+
+func (c Client) NewestUnread(ctx context.Context, account, folder string, limit uint32) ([]Summary, error) {
+	var out []Summary
+	if err := c.obj.CallWithContext(ctx, Interface+".NewestUnread", 0, account, folder, limit).Store(&out); err != nil {
+		return nil, fmt.Errorf("%s: read the newest %d unread of account %s folder %q: %w", BusName, limit, account, folder, err)
+	}
+	return out, nil
+}
+
+func (c Client) MarkRead(ctx context.Context, ids []int64, read bool) error {
+	if err := c.obj.CallWithContext(ctx, Interface+".MarkRead", 0, ids, read).Err; err != nil {
+		return fmt.Errorf("%s: mark messages %v read=%t: %w", BusName, ids, read, err)
+	}
+	return nil
+}
+
+func (c Client) Archive(ctx context.Context, ids []int64) error {
+	if err := c.obj.CallWithContext(ctx, Interface+".Archive", 0, ids).Err; err != nil {
+		return fmt.Errorf("%s: archive messages %v: %w", BusName, ids, err)
+	}
+	return nil
+}
