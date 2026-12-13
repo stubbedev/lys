@@ -192,6 +192,43 @@ func TestSequentialCyclingStartsEveryMonitorAtTheFirstImage(t *testing.T) {
 	}
 }
 
+func TestRestartingTheSameCycleShowsItsFirstImageAgainAndAnEqualIntervalChangesNothing(t *testing.T) {
+	dir := imageDir(t, "a.png", "b.png")
+	s := newTestService("DP-1")
+	if err := s.StartCycling(dir, time.Hour, Sequential); err != nil {
+		t.Fatal(err)
+	}
+	s.Advance()
+	s.SetCyclingInterval(time.Hour)
+	if got := wallpaperOf(t, s, "DP-1"); got != filepath.Join(dir, "b.png") {
+		t.Fatalf("an unchanged interval re-rendered the cycle to %q", got)
+	}
+	if err := s.StartCycling(dir, time.Hour, Sequential); err != nil {
+		t.Fatal(err)
+	}
+	if got := wallpaperOf(t, s, "DP-1"); got != filepath.Join(dir, "a.png") {
+		t.Errorf("the restarted cycle shows %q, want its first image", got)
+	}
+}
+
+func TestAPendingReExtractionAbsorbsALaterKickForANewImage(t *testing.T) {
+	for _, kicks := range [][]extraction{{extractAgain, extractNew}, {extractNew, extractAgain}} {
+		s := newTestService()
+		for _, k := range kicks {
+			s.kickExtract(k)
+		}
+		if got := <-s.extractKick; got != extractAgain {
+			t.Errorf("kicks %v leave %v pending, want a re-extraction", kicks, got)
+		}
+	}
+	s := newTestService()
+	s.kickExtract(extractNew)
+	s.kickExtract(extractNew)
+	if got := <-s.extractKick; got != extractNew {
+		t.Errorf("two new-image kicks leave %v pending, want a new-image extraction", got)
+	}
+}
+
 func TestSharedShuffleShowsOneImage(t *testing.T) {
 	dir := imageDir(t, "1.png", "2.png", "3.png", "4.png", "5.png", "6.png", "7.png", "8.png")
 	s := New(Options{Extractor: extract.Config{Tool: extract.None}, Rand: seeded(), SharedCycle: true})

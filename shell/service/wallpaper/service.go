@@ -72,7 +72,7 @@ type Service struct {
 	extracted feed.Tick // an extraction finished (or had nothing to do)
 
 	cycleKick   chan struct{} // cycling config changed: re-render, restart the timer
-	extractKick chan bool     // extract; true resets lastExtracted first
+	extractKick chan extraction
 }
 
 // New builds a service with no monitors and cycling stopped.
@@ -89,7 +89,7 @@ func New(opts Options) *Service {
 		sample:         opts.Sample,
 		rng:            rng,
 		cycleKick:      make(chan struct{}, 1),
-		extractKick:    make(chan bool, 1),
+		extractKick:    make(chan extraction, 1),
 	}
 }
 
@@ -143,7 +143,7 @@ func (s *Service) SetPreview(path, monitor string) error {
 	s.mu.Unlock()
 	if changed {
 		feed.Notify(&s.changes)
-		s.kickExtract(false)
+		s.kickExtract(extractNew)
 	}
 	return nil
 }
@@ -158,7 +158,7 @@ func (s *Service) EndPreview() {
 	s.mu.Unlock()
 	if changed {
 		feed.Notify(&s.changes)
-		s.kickExtract(false)
+		s.kickExtract(extractNew)
 	}
 }
 
@@ -219,21 +219,27 @@ func (s *Service) updateMonitors(fn func(map[string]MonitorState)) {
 	s.mu.Unlock()
 	if changed {
 		feed.Notify(&s.changes)
-		s.kickExtract(false)
+		s.kickExtract(extractNew)
 	}
 }
 
-func (s *Service) kickExtract(reset bool) {
+type extraction uint8
+
+const (
+	extractNew extraction = iota
+	extractAgain
+)
+
+func (s *Service) kickExtract(e extraction) {
 	for {
 		select {
-		case s.extractKick <- reset:
+		case s.extractKick <- e:
 			return
 		default:
 		}
-		// A pending kick absorbs this one; keep the stronger reset.
 		select {
 		case pending := <-s.extractKick:
-			reset = reset || pending
+			e = max(e, pending)
 		default:
 		}
 	}
@@ -303,12 +309,13 @@ func (s *Service) StartCycling(directory string, interval time.Duration, mode Cy
 			m[name] = st
 		}
 	})
-	s.setCycling(cfg, true)
+	s.storeCycling(cfg)
+	s.restartCycle(cfg)
 	return nil
 }
 
 // StopCycling stops cycling; the monitors keep their current images.
-func (s *Service) StopCycling() { s.setCycling(nil, false) }
+func (s *Service) StopCycling() { s.setCycling(nil) }
 
 // SetCyclingInterval changes the interval of an active cycle, which
 // restarts the timer.
@@ -321,19 +328,27 @@ func (s *Service) SetCyclingInterval(interval time.Duration) {
 	next := s.cycling.clone()
 	s.mu.Unlock()
 	next.Interval = interval
-	s.setCycling(next, false)
+	s.setCycling(next)
 }
 
-// setCycling publishes a cycling config. A change (or force) renders
-// the current indices and restarts the timer in Run.
-func (s *Service) setCycling(cfg *Cycling, force bool) {
-	s.mu.Lock()
-	changed := force || !s.cycling.equal(cfg)
-	s.cycling = cfg
-	s.mu.Unlock()
-	if !changed {
-		return
+// setCycling publishes a cycling config; a change restarts the cycle.
+func (s *Service) setCycling(cfg *Cycling) {
+	if s.storeCycling(cfg) {
+		s.restartCycle(cfg)
 	}
+}
+
+func (s *Service) storeCycling(cfg *Cycling) (changed bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	changed = !s.cycling.equal(cfg)
+	s.cycling = cfg
+	return changed
+}
+
+// restartCycle renders the current indices of cfg and restarts the
+// timer in Run.
+func (s *Service) restartCycle(cfg *Cycling) {
 	if cfg != nil {
 		s.renderCycle()
 	}
@@ -419,7 +434,7 @@ func (s *Service) SetThemingMonitor(monitor string) {
 	s.themingMonitor = monitor
 	s.mu.Unlock()
 	if changed {
-		s.kickExtract(true)
+		s.kickExtract(extractAgain)
 	}
 }
 
@@ -431,7 +446,7 @@ func (s *Service) SetExtractor(cfg extract.Config) {
 	s.extractor = cfg
 	s.mu.Unlock()
 	if changed {
-		s.kickExtract(true)
+		s.kickExtract(extractAgain)
 	}
 }
 
@@ -498,14 +513,14 @@ func themingPath(monitors map[string]MonitorState, theming string) (monitor, pat
 // it was already extracted. Every call ends with an
 // Extracted tick, whether or not a tool ran.
 func (s *Service) ExtractColors(ctx context.Context) error {
-	return s.extract(ctx, false)
+	return s.extract(ctx, extractNew)
 }
 
-func (s *Service) extract(ctx context.Context, reset bool) error {
+func (s *Service) extract(ctx context.Context, e extraction) error {
 	s.extractMu.Lock()
 	defer s.extractMu.Unlock()
 	defer feed.Notify(&s.extracted)
-	if reset {
+	if e == extractAgain {
 		s.extractedAny = false
 	}
 	s.mu.Lock()
@@ -551,15 +566,15 @@ func (s *Service) Run(ctx context.Context) {
 }
 
 func (s *Service) runExtraction(ctx context.Context) {
-	reset := true
+	e := extractAgain
 	for {
-		if err := s.extract(ctx, reset); err != nil && ctx.Err() == nil {
+		if err := s.extract(ctx, e); err != nil && ctx.Err() == nil {
 			log.Printf("wallpaper: cannot extract colors: %v", err)
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case reset = <-s.extractKick:
+		case e = <-s.extractKick:
 		}
 	}
 }
@@ -652,5 +667,5 @@ func (s *Service) refreshCycling(directory string) {
 		log.Printf("wallpaper: cannot refresh cycling images: %v", err)
 		return
 	}
-	s.setCycling(next, false)
+	s.setCycling(next)
 }
