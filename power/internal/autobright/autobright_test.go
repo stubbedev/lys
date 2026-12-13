@@ -288,7 +288,7 @@ func start(t *testing.T, names ...string) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.daemon = New(h.light, h.back, h.sessions, h.profile, h.clock, slog.New(slog.NewTextHandler(io.Discard, nil)), Params{
+	h.daemon = New(Env{Light: h.light, Backlight: h.back, Sessions: h.sessions, Profile: h.profile, Clock: h.clock, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}, Params{
 		Curve: curve, LowPower: dim, Room: room, Smoother: smoother, Band: 6, Steps: steps, Step: stepGap, Interval: interval,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -591,7 +591,7 @@ func TestEveryBacklightIsDriven(t *testing.T) {
 }
 
 func TestNoBacklightIsAnError(t *testing.T) {
-	d := New(&light{}, newBacklight(), &sessions{display: &session{active: true}}, newProfile(), newClock(), slog.New(slog.NewTextHandler(io.Discard, nil)), Params{Steps: steps})
+	d := New(Env{Light: &light{}, Backlight: newBacklight(), Sessions: &sessions{display: &session{active: true}}, Profile: newProfile(), Clock: newClock(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}, Params{Steps: steps})
 	if err := d.Run(context.Background(), &publisher{}); err == nil {
 		t.Fatal("the daemon ran without a backlight")
 	}
@@ -645,7 +645,7 @@ func TestAGoneDisplaySessionStopsTheDaemon(t *testing.T) {
 
 func TestNoDisplaySessionAtStartIsAnError(t *testing.T) {
 	gone := errors.New("org.freedesktop.login1.NoSuchSession")
-	d := New(&light{}, newBacklight("intel_backlight"), &sessions{err: gone}, newProfile(), newClock(), slog.New(slog.NewTextHandler(io.Discard, nil)), Params{Steps: steps})
+	d := New(Env{Light: &light{}, Backlight: newBacklight("intel_backlight"), Sessions: &sessions{err: gone}, Profile: newProfile(), Clock: newClock(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}, Params{Steps: steps})
 	if err := d.Run(context.Background(), &publisher{}); !errors.Is(err, gone) {
 		t.Fatalf("the daemon ran with %v, want %v", err, gone)
 	}

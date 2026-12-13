@@ -66,6 +66,18 @@ type Clock interface {
 	After(d time.Duration) <-chan time.Time
 }
 
+// Env is what the daemon reads and writes through: the light it
+// measures, the backlight it sets, the display session, the power
+// profile, the clock and the log.
+type Env struct {
+	Light     Light
+	Backlight backlight.Source
+	Sessions  Sessions
+	Profile   Profile
+	Clock     Clock
+	Log       *slog.Logger
+}
+
 // Params tune the daemon.
 type Params struct {
 	Curve    ambient.Curve
@@ -101,14 +113,14 @@ type Daemon struct {
 // New is a daemon that follows from the backlight's current level, in
 // the display session sessions resolves when it runs, dimmed by
 // p.LowPower while profile says power-saver.
-func New(light Light, backlight backlight.Source, sessions Sessions, profile Profile, clock Clock, log *slog.Logger, p Params) *Daemon {
+func New(env Env, p Params) *Daemon {
 	return &Daemon{
-		light:     light,
-		backlight: backlight,
-		sessions:  sessions,
-		profile:   profile,
-		clock:     clock,
-		log:       log,
+		light:     env.Light,
+		backlight: env.Backlight,
+		sessions:  env.Sessions,
+		profile:   env.Profile,
+		clock:     env.Clock,
+		log:       env.Log,
 		params:    p,
 		owner:     ambient.NewOwner(p.Steps + 1),
 		room:      autobrightness.RoomUnknown,

@@ -52,7 +52,10 @@ func Run(ctx context.Context, cfg config.Paths, log *slog.Logger) (err error) {
 	}
 	defer closing.Join(&err, "session bus", sessionBus)
 
-	d := New(light, sysfs, displaySessions{logind.NewManager(system)}, lysProfile{source: powerprofiles.NewOn(system), log: log}, realClock{}, log, p)
+	d := New(Env{
+		Light: light, Backlight: sysfs, Sessions: displaySessions{logind.NewManager(system)},
+		Profile: lysProfile{source: powerprofiles.NewOn(system), log: log}, Clock: realClock{}, Log: log,
+	}, p)
 	server, release, err := autobrightness.Serve(sessionBus, autobrightness.Following, d.Resume)
 	if err != nil {
 		return err
