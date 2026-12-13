@@ -157,7 +157,11 @@ func (a *Arena) take(need int) (slot, error) {
 		}
 	}
 	if best >= 0 {
-		a.joinPrefault(a.prefault != nil && a.prefault.covers(a.free[best]))
+		if a.prefault != nil && a.prefault.covers(a.free[best]) {
+			a.awaitPrefault()
+		} else {
+			a.pollPrefault()
+		}
 		s := a.free[best]
 		a.free = append(a.free[:best], a.free[best+1:]...)
 		if s.bytes >= 2*need {
@@ -237,23 +241,33 @@ func (p *prefault) covers(s slot) bool {
 	return s.offset < p.s.offset+p.s.bytes && p.s.offset < s.offset+s.bytes
 }
 
-// joinPrefault takes the prefault worker's result once it is done, or,
-// with wait, once it finishes: the free slots within the range it
-// populated are resident from then on, freed now for Trim's age.
-func (a *Arena) joinPrefault(wait bool) {
-	p := a.prefault
-	if p == nil {
+// awaitPrefault takes the prefault worker's result once it finishes.
+func (a *Arena) awaitPrefault() {
+	if a.prefault == nil {
 		return
 	}
-	if wait {
-		<-p.done
-	} else {
-		select {
-		case <-p.done:
-		default:
-			return
-		}
+	<-a.prefault.done
+	a.settlePrefault()
+}
+
+// pollPrefault takes the prefault worker's result when it is done
+// already, and leaves it running otherwise.
+func (a *Arena) pollPrefault() {
+	if a.prefault == nil {
+		return
 	}
+	select {
+	case <-a.prefault.done:
+		a.settlePrefault()
+	default:
+	}
+}
+
+// settlePrefault takes the finished worker's result: the free slots
+// within the range it populated are resident from then on, freed now
+// for Trim's age.
+func (a *Arena) settlePrefault() {
+	p := a.prefault
 	a.prefault = nil
 	if p.err != nil {
 		logutil.L().Warn("buffer: populate the pool's new headroom; its pages fault in as frames write them", slog.Int("offset", p.s.offset), slog.Int("bytes", p.s.bytes), slog.Any("err", p.err))
@@ -324,7 +338,7 @@ func (a *Arena) remap(size int) error {
 		a.data = data
 		return nil
 	}
-	a.joinPrefault(true)
+	a.awaitPrefault()
 	data, err := unix.Mremap(a.data, size, unix.MREMAP_MAYMOVE)
 	if err != nil {
 		return fmt.Errorf("buffer: mremap %d to %d bytes: %w", len(a.data), size, err)
@@ -379,14 +393,14 @@ const trimAge = 2
 // many buffers came and went.
 func (a *Arena) Trim() {
 	a.trims++
-	a.joinPrefault(false)
+	a.pollPrefault()
 	a.punchFree(trimAge)
 }
 
 // Purge gives the pages of every free slot back to the kernel, the
 // headroom a growth's worker is still populating included.
 func (a *Arena) Purge() {
-	a.joinPrefault(true)
+	a.awaitPrefault()
 	a.punchFree(0)
 }
 
@@ -474,7 +488,7 @@ func (a *Arena) Resizes() int { return a.resizes }
 // the mapping.
 func (a *Arena) Close() error {
 	a.closed = true
-	a.joinPrefault(true)
+	a.awaitPrefault()
 	var err error
 	if a.pool != nil {
 		err = a.pool.Destroy()

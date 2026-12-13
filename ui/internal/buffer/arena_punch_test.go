@@ -24,7 +24,7 @@ func filled(t *testing.T, a *Arena, w, h int) *Buffer {
 	for i := range b.Data {
 		b.Data[i] = 0xff
 	}
-	a.joinPrefault(true)
+	a.awaitPrefault()
 	return b
 }
 
@@ -172,12 +172,12 @@ func TestADragUnderTrimsTakesOnlyResidentSlots(t *testing.T) {
 	for i := range 4 {
 		step(i)
 	}
-	a.joinPrefault(true)
+	a.awaitPrefault()
 	cold, resizes := a.coldTakes, a.resizes
 	for i := range 60 {
 		step(4 + i)
 		if i%10 == 9 {
-			a.joinPrefault(true)
+			a.awaitPrefault()
 			a.Trim()
 		}
 	}
@@ -267,5 +267,29 @@ func TestPurgePunchesEveryFreeSlotAtOnce(t *testing.T) {
 	a.Purge()
 	if got := allocatedPages(t, a); got != 0 {
 		t.Errorf("allocated pages = %d after a purge of an empty arena, want 0", got)
+	}
+}
+
+func TestPollPrefaultTakesOnlyAFinishedWorker(t *testing.T) {
+	running := &prefault{s: slot{offset: 0, bytes: 4096}, done: make(chan struct{})}
+	a := &Arena{free: []slot{{offset: 0, bytes: 4096}}, prefault: running, trims: 3}
+	a.pollPrefault()
+	if a.prefault != running || a.free[0].resident {
+		t.Fatalf("polling a running worker took it: prefault %v, slot %+v", a.prefault, a.free[0])
+	}
+	close(running.done)
+	a.pollPrefault()
+	if a.prefault != nil || !a.free[0].resident || a.free[0].freedAt != 3 {
+		t.Errorf("polling a finished worker left prefault %v, slot %+v, want it taken and the slot resident since trim 3", a.prefault, a.free[0])
+	}
+}
+
+func TestAwaitPrefaultWaitsForTheWorker(t *testing.T) {
+	p := &prefault{s: slot{offset: 0, bytes: 4096}, done: make(chan struct{})}
+	a := &Arena{free: []slot{{offset: 0, bytes: 4096}, {offset: 8192, bytes: 4096}}, prefault: p}
+	go close(p.done)
+	a.awaitPrefault()
+	if a.prefault != nil || !a.free[0].resident || a.free[1].resident {
+		t.Errorf("after the wait prefault %v, slots %+v, want it taken and only the covered slot resident", a.prefault, a.free)
 	}
 }
