@@ -19,7 +19,11 @@ type follower struct {
 	settle time.Duration
 }
 
-func newFollower(s Spring, at, velocity, target float64, now time.Duration) follower {
+type follows interface {
+	follow(at, velocity, target float64, now time.Duration) follower
+}
+
+func (s Spring) follow(at, velocity, target float64, now time.Duration) follower {
 	f := follower{s: s, start: now, u0: at - target, v0: velocity, target: target}
 	f.settle = f.settleTime()
 	return f
@@ -100,8 +104,8 @@ func (m *Motion) Set(to float64, now time.Duration, c Curve) {
 	at, v := m.state(now)
 	m.tween.Jump(at)
 	m.sprung = false
-	if s, ok := c.(Spring); ok {
-		m.spring, m.sprung = newFollower(s, at, v, to, now), true
+	if f, ok := c.(follows); ok {
+		m.spring, m.sprung = f.follow(at, v, to, now), true
 		return
 	}
 	m.tween.Set(to, now, c)
@@ -182,7 +186,7 @@ func (m RectMotion) Source() image.Rectangle {
 }
 
 func (m *RectMotion) Set(to image.Rectangle, now time.Duration, c Curve) {
-	s, ok := c.(Spring)
+	f, ok := c.(follows)
 	if !ok {
 		from := m.At(now)
 		m.sprung = false
@@ -194,7 +198,7 @@ func (m *RectMotion) Set(to image.Rectangle, now time.Duration, c Curve) {
 	goal := corners(to)
 	at := m.At(now)
 	for i := range m.springs {
-		m.springs[i] = newFollower(s, pos[i], vel[i], goal[i], now)
+		m.springs[i] = f.follow(pos[i], vel[i], goal[i], now)
 	}
 	m.sprung = true
 	m.tween.Jump(at)

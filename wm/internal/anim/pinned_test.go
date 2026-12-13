@@ -101,7 +101,7 @@ func TestFollowerHoldsItsPinnedValues(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f := newFollower(s, c.state[0], c.state[1], c.state[2], 0)
+		f := s.follow(c.state[0], c.state[1], c.state[2], 0)
 		if f.settle != c.settle {
 			t.Errorf("%v from %v settles after %v, want %v", c.params, c.state, f.settle, c.settle)
 		}

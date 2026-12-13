@@ -126,11 +126,11 @@ func (p *Progress) Release(target float64, at, now time.Duration, c Curve) {
 		p.jump(target)
 		return
 	}
-	s, ok := c.(Spring)
+	f, ok := c.(follows)
 	if !ok {
-		s = Smooth
+		f = Smooth
 	}
-	p.springTo(s, x, v, target, now)
+	p.springTo(f.follow(units(x), units(v), units(target), now), target)
 }
 
 func (p *Progress) Set(target float64, now time.Duration, c Curve) {
@@ -139,8 +139,8 @@ func (p *Progress) Set(target float64, now time.Duration, c Curve) {
 		return
 	}
 	x, v := p.state(now)
-	if s, ok := c.(Spring); ok {
-		p.springTo(s, x, v, target, now)
+	if f, ok := c.(follows); ok {
+		p.springTo(f.follow(units(x), units(v), units(target), now), target)
 		return
 	}
 	p.springing = false
@@ -148,8 +148,12 @@ func (p *Progress) Set(target float64, now time.Duration, c Curve) {
 	p.tween.Set(target, now, c)
 }
 
-func (p *Progress) springTo(s Spring, x, v, target float64, now time.Duration) {
-	p.spring = newFollower(s, float64(x*progressUnits), float64(v*progressUnits), float64(target*progressUnits), now)
+func units(x float64) float64 {
+	return float64(x * progressUnits)
+}
+
+func (p *Progress) springTo(f follower, target float64) {
+	p.spring = f
 	p.springing = true
 	p.tween.Jump(target)
 }
