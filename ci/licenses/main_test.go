@@ -1,11 +1,16 @@
 package main
 
 import (
-	"os"
+	"fmt"
+	"io/fs"
+	"maps"
 	"os/exec"
-	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
+
+	"github.com/stubbedev/lys/lib/srcroot"
 )
 
 // Every package's licence list and Debian copyright, and the helper's
@@ -21,12 +26,12 @@ func TestThePackagesNameEveryLicenceTheyCarry(t *testing.T) {
 	}
 }
 
+const module = "example.com/m"
+
 // tree is a module of a component whose justfile builds one command
 // linking a third_party copy, as plan reads a repository.
-func tree(t *testing.T, registry string) string {
-	t.Helper()
-	root := t.TempDir()
-	files := map[string]string{
+func tree(registry string) fstest.MapFS {
+	return files(map[string]string{
 		"go.mod":                            "module example.com/m\n\ngo 1.25\n",
 		"app/justfile":                      "dist:\n    just --justfile ../packaging/justfile --working-directory . go-build dist ./cmd/app\n",
 		"app/cmd/app/main.go":               "package main\n\nimport _ \"example.com/m/lib/third_party/fork\"\n\nfunc main() {}\n",
@@ -37,22 +42,52 @@ func tree(t *testing.T, registry string) string {
 		"packaging/licenses.json":           registry,
 		"lib/third_party/gomath/LICENSE":    "Copyright 2009 The Go Authors.\n\nRedistribution.\n",
 		"lib/third_party/gomath/gomath.go":  "package gomath\n",
+	})
+}
+
+func files(texts map[string]string) fstest.MapFS {
+	fsys := fstest.MapFS{}
+	for name, text := range texts {
+		fsys[name] = &fstest.MapFile{Data: []byte(text)}
 	}
-	for name, data := range files {
-		p := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	return fsys
+}
+
+// tools answers go list -deps for each list of mains it knows, as the
+// go command would for the tree, and lists every file of the tree as
+// git would.
+type tools struct {
+	tree    fstest.MapFS
+	deps    map[string][]goPackage
+	modules map[string]fstest.MapFS
+}
+
+func (f tools) Packages(mains []string) ([]goPackage, error) {
+	pkgs, ok := f.deps[strings.Join(mains, " ")]
+	if !ok {
+		return nil, fmt.Errorf("go list -deps %v: not in the fake", mains)
 	}
-	git := exec.Command("git", "init", "-q")
-	git.Dir = root
-	if out, err := git.CombinedOutput(); err != nil {
-		t.Fatalf("git init: %v: %s", err, out)
-	}
-	return root
+	return pkgs, nil
+}
+
+func (f tools) Tracked() ([]string, error) {
+	return slices.Sorted(maps.Keys(f.tree)), nil
+}
+
+func (f tools) ModuleFiles(dir string) fs.FS { return f.modules[dir] }
+
+func own(importPath string, goFiles ...string) goPackage {
+	return goPackage{ImportPath: importPath, Dir: strings.TrimPrefix(importPath, module+"/"), GoFiles: goFiles, Module: module}
+}
+
+var stdRuntime = goPackage{ImportPath: "runtime", Standard: true}
+
+func repo(tree fstest.MapFS, deps map[string][]goPackage) repository {
+	return repository{tree: tree, tools: tools{tree: tree, deps: deps}, module: module}
+}
+
+var appDeps = map[string][]goPackage{
+	module + "/app/cmd/app": {stdRuntime, own(module+"/lib/third_party/fork", "fork.go"), own(module+"/app/cmd/app", "main.go")},
 }
 
 const registryHead = `{"licenses": {"std": {"spdx": "BSD-3-Clause", "texts": ["lib/third_party/gomath/LICENSE"]}, "example.com/m/lib/third_party/gomath": {"spdx": "BSD-3-Clause", "texts": ["lib/third_party/gomath/LICENSE"]}`
@@ -61,22 +96,20 @@ const registryHead = `{"licenses": {"std": {"spdx": "BSD-3-Clause", "texts": ["l
 // carries the fork's copyright and text; without the fork in the
 // registry, the plan fails naming its directory.
 func TestAPackageCarriesTheLicenceOfAForkItLinks(t *testing.T) {
-	root := tree(t, registryHead+`, "example.com/m/lib/third_party/fork": {"spdx": "ISC", "texts": ["lib/third_party/fork/LICENSE"]}}}`)
-	files, err := plan(root, "example.com/m")
+	planned, err := repo(tree(registryHead+`, "example.com/m/lib/third_party/fork": {"spdx": "ISC", "texts": ["lib/third_party/fork/LICENSE"]}}}`), appDeps).plan()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(files["app/packaging/licenses.spdx"]); got != "MIT AND BSD-3-Clause AND ISC\n" {
+	if got := string(planned["app/packaging/licenses.spdx"]); got != "MIT AND BSD-3-Clause AND ISC\n" {
 		t.Errorf("the licences are %q", got)
 	}
-	copyright := string(files["app/packaging/debian/copyright"])
+	copyright := string(planned["app/packaging/debian/copyright"])
 	for _, want := range []string{"Files: example.com/m/lib/third_party/fork/*\nCopyright: Copyright 2020 The Fork Authors\nLicense: ISC\n Copyright 2020 The Fork Authors\n .\n Permission to use.\n", "Files: std/*\n"} {
 		if !strings.Contains(copyright, want) {
 			t.Errorf("the copyright lacks %q:\n%s", want, copyright)
 		}
 	}
-	missing := tree(t, registryHead+`}}`)
-	if _, err := plan(missing, "example.com/m"); err == nil || !strings.Contains(err.Error(), "lib/third_party/fork has no licence") || !strings.Contains(err.Error(), "the licence file lib/third_party/fork/LICENSE is in no entry") {
+	if _, err := repo(tree(registryHead+`}}`), appDeps).plan(); err == nil || !strings.Contains(err.Error(), "lib/third_party/fork has no licence") || !strings.Contains(err.Error(), "the licence file lib/third_party/fork/LICENSE is in no entry") {
 		t.Errorf("a fork missing from the registry plans with %v", err)
 	}
 }
@@ -102,39 +135,84 @@ func TestProtocolsAndNixPackagesCarryTheirLicences(t *testing.T) {
 	registry := registryHead + `, "example.com/m/lib/third_party/fork": {"spdx": "ISC", "texts": ["lib/third_party/fork/LICENSE"]}},
 		"nix": ["app/nix/app.nix"],
 		"protocols": {"dir": "lib/protocols", "default": "MIT", "spdx": {"deco.xml": "LGPL-2.1-or-later"}}}`
-	root := tree(t, registry)
-	for name, data := range map[string]string{
+	fsys := tree(registry)
+	maps.Copy(fsys, files(map[string]string{
 		"lib/protocols/deco.xml":     "<protocol>\n  <copyright>\n    Copyright 2015 Martin\n\n    This library is free software.\n  </copyright>\n</protocol>\n",
 		"app/bind/bind.go":           "// Code generated by scanner from lys-lib/protocols/deco.xml; DO NOT EDIT.\n\npackage bind\n",
 		"app/cmd/app/main.go":        "package main\n\nimport (\n\t_ \"example.com/m/app/bind\"\n\t_ \"example.com/m/lib/third_party/fork\"\n)\n\nfunc main() {}\n",
 		"app/nix/app.nix":            "{lib}: { subPackages = [\"app/bind\"]; }\n",
 		"app/bind/untouched_test.go": "package bind\n",
-	} {
-		p := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	}))
+	bind := own(module+"/app/bind", "bind.go")
+	deps := map[string][]goPackage{
+		module + "/app/cmd/app": {stdRuntime, bind, own(module+"/lib/third_party/fork", "fork.go"), own(module+"/app/cmd/app", "main.go")},
+		module + "/app/bind":    {bind},
 	}
-	files, err := plan(root, "example.com/m")
+	planned, err := repo(fsys, deps).plan()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(files["app/packaging/licenses.spdx"]); got != "MIT AND BSD-3-Clause AND ISC AND LGPL-2.1-or-later\n" {
+	if got := string(planned["app/packaging/licenses.spdx"]); got != "MIT AND BSD-3-Clause AND ISC AND LGPL-2.1-or-later\n" {
 		t.Errorf("the licences are %q", got)
 	}
-	if want := "Files: lib/protocols/deco.xml\nCopyright: Copyright 2015 Martin\nLicense: LGPL-2.1-or-later\n Copyright 2015 Martin\n .\n This library is free software.\n"; !strings.Contains(string(files["app/packaging/debian/copyright"]), want) {
-		t.Errorf("the copyright lacks the protocol's notice:\n%s", files["app/packaging/debian/copyright"])
+	if want := "Files: lib/protocols/deco.xml\nCopyright: Copyright 2015 Martin\nLicense: LGPL-2.1-or-later\n Copyright 2015 Martin\n .\n This library is free software.\n"; !strings.Contains(string(planned["app/packaging/debian/copyright"]), want) {
+		t.Errorf("the copyright lacks the protocol's notice:\n%s", planned["app/packaging/debian/copyright"])
 	}
-	if got := string(files["app/nix/app.spdx"]); got != "MIT AND LGPL-2.1-or-later\n" {
+	if got := string(planned["app/nix/app.spdx"]); got != "MIT AND LGPL-2.1-or-later\n" {
 		t.Errorf("the Nix package's licences are %q", got)
 	}
-	if err := os.Remove(filepath.Join(root, "lib/protocols/deco.xml")); err != nil {
+	delete(fsys, "lib/protocols/deco.xml")
+	if _, err := repo(fsys, deps).plan(); err == nil || !strings.Contains(err.Error(), "deco.xml") {
+		t.Errorf("a binding of a missing protocol plans with %v", err)
+	}
+}
+
+// A module outside the repository carries the licence its own files
+// state; one the registry does not name fails, naming its package.
+func TestAModuleOutsideTheRepositoryCarriesItsOwnText(t *testing.T) {
+	fsys := tree(registryHead + `, "example.com/m/lib/third_party/fork": {"spdx": "ISC", "texts": ["lib/third_party/fork/LICENSE"]}, "example.org/x": {"spdx": "Apache-2.0", "texts": ["LICENSE"]}}}`)
+	x := goPackage{ImportPath: "example.org/x/y", Dir: "/cache/example.org/x@v1/y", GoFiles: []string{"y.go"}, Module: "example.org/x", ModuleDir: "/cache/example.org/x@v1"}
+	deps := map[string][]goPackage{module + "/app/cmd/app": append(slices.Clone(appDeps[module+"/app/cmd/app"]), x)}
+	r := repo(fsys, deps)
+	r.tools = tools{tree: fsys, deps: deps, modules: map[string]fstest.MapFS{x.ModuleDir: files(map[string]string{"LICENSE": "Copyright 2021 X Authors\n\nApache terms.\n"})}}
+	planned, err := r.plan()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := plan(root, "example.com/m"); err == nil || !strings.Contains(err.Error(), "deco.xml") {
-		t.Errorf("a binding of a missing protocol plans with %v", err)
+	if want := "Files: example.org/x/*\nCopyright: Copyright 2021 X Authors\nLicense: Apache-2.0\n Copyright 2021 X Authors\n .\n Apache terms.\n"; !strings.Contains(string(planned["app/packaging/debian/copyright"]), want) {
+		t.Errorf("the copyright lacks the module's text:\n%s", planned["app/packaging/debian/copyright"])
+	}
+	x.ImportPath, x.Module = "example.net/z", "example.net/z"
+	deps[module+"/app/cmd/app"] = append(slices.Clone(appDeps[module+"/app/cmd/app"]), x)
+	if _, err := r.plan(); err == nil || !strings.Contains(err.Error(), "the package example.net/z of the module example.net/z has no licence") {
+		t.Errorf("a module missing from the registry plans with %v", err)
+	}
+}
+
+// goTools lists the repository's own packages by their directory under
+// the root, and the standard library's as standard.
+func TestGoToolsListTheRepositorysPackages(t *testing.T) {
+	root, mod, err := srcroot.Module(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkgs, err := goTools{root: root, module: mod}.Packages([]string{mod + "/ci/licenses"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var self, std bool
+	for _, p := range pkgs {
+		self = self || p.ImportPath == mod+"/ci/licenses" && p.Dir == "ci/licenses" && p.Module == mod && slices.Contains(p.GoFiles, "toolchain.go")
+		std = std || p.ImportPath == "fmt" && p.Standard
+	}
+	if !self || !std {
+		t.Errorf("go list gave %+v, want ci/licenses by its directory under the root and fmt as standard", pkgs)
+	}
+	tracked, err := goTools{root: root, module: mod}.Tracked()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(tracked, "ci/licenses/main.go") {
+		t.Errorf("git lists %d files, not ci/licenses/main.go", len(tracked))
 	}
 }

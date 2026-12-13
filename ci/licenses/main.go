@@ -18,10 +18,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -52,7 +52,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	files, err := plan(root, module)
+	files, err := repository{tree: os.DirFS(root), tools: goTools{root: root, module: module}, module: module}.plan()
 	if err != nil {
 		return err
 	}
@@ -119,9 +119,17 @@ const ownLicense = "MIT"
 
 const registryFile = "packaging/licenses.json"
 
+// repository is the tree of the module module, and the tools that list
+// what its packages link and which of its files git tracks.
+type repository struct {
+	tree   fs.FS
+	tools  toolchain
+	module string
+}
+
 // plan is every file the registry writes, by path from the root.
-func plan(root, module string) (map[string][]byte, error) {
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(registryFile))) //nolint:gosec // the repository's registry
+func (r repository) plan() (map[string][]byte, error) {
+	data, err := fs.ReadFile(r.tree, registryFile)
 	if err != nil {
 		return nil, err
 	}
@@ -129,29 +137,29 @@ func plan(root, module string) (map[string][]byte, error) {
 	if err := json.Unmarshal(data, &reg); err != nil {
 		return nil, fmt.Errorf("%s: %w", registryFile, err)
 	}
-	if err := reg.addProtocols(root); err != nil {
+	if err := reg.addProtocols(r.tree); err != nil {
 		return nil, err
 	}
-	if err := checkTree(root, module, reg); err != nil {
+	if err := r.checkTree(reg); err != nil {
 		return nil, err
 	}
-	specs, err := filepath.Glob(filepath.Join(root, "*", "packaging", "rpm", "*.spec.in"))
+	specs, err := fs.Glob(r.tree, "*/packaging/rpm/*.spec.in")
 	if err != nil {
 		return nil, err
 	}
 	out := map[string][]byte{}
 	for _, spec := range specs {
-		component := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(spec))))
-		s, err := built(root, module, component)
+		component, _, _ := strings.Cut(spec, "/")
+		s, err := r.built(component)
 		if err != nil {
 			return nil, err
 		}
-		used, err := linked(root, module, reg, s)
+		used, err := r.linked(reg, s)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", component, err)
 		}
 		out[path.Join(component, "packaging", "licenses.spdx")] = []byte(expression(reg, used) + "\n")
-		head, err := os.ReadFile(filepath.Join(root, component, "packaging", "debian", "copyright.in")) //nolint:gosec // a component's template
+		head, err := fs.ReadFile(r.tree, path.Join(component, "packaging", "debian", "copyright.in"))
 		if err != nil {
 			return nil, err
 		}
@@ -162,11 +170,11 @@ func plan(root, module string) (map[string][]byte, error) {
 		out[path.Join(component, "packaging", "debian", "copyright")] = copyright
 	}
 	for _, file := range reg.Nix {
-		mains, err := nixSubPackages(root, module, file)
+		mains, err := r.nixSubPackages(file)
 		if err != nil {
 			return nil, err
 		}
-		used, err := linked(root, module, reg, shipped{mains: mains})
+		used, err := r.linked(reg, shipped{mains: mains})
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
@@ -177,8 +185,8 @@ func plan(root, module string) (map[string][]byte, error) {
 
 // nixSubPackages are the Go packages the Nix package file builds, its
 // subPackages.
-func nixSubPackages(root, module, file string) ([]string, error) {
-	f, err := nix.Read(os.DirFS(root), file)
+func (r repository) nixSubPackages(file string) ([]string, error) {
+	f, err := nix.Read(r.tree, file)
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +199,7 @@ func nixSubPackages(root, module, file string) ([]string, error) {
 	}
 	out := make([]string, len(dirs))
 	for i, d := range dirs {
-		out[i] = module + "/" + d
+		out[i] = r.module + "/" + d
 	}
 	return out, nil
 }
@@ -199,21 +207,21 @@ func nixSubPackages(root, module, file string) ([]string, error) {
 // addProtocols adds an entry for each protocol XML of the protocols'
 // directory: its licence the registry's for it or the default, its
 // text its <copyright> element.
-func (reg *registry) addProtocols(root string) error {
+func (reg *registry) addProtocols(tree fs.FS) error {
 	if reg.Protocols.Dir == "" {
 		return nil
 	}
-	files, err := filepath.Glob(filepath.Join(root, reg.Protocols.Dir, "*.xml"))
+	files, err := fs.Glob(tree, path.Join(reg.Protocols.Dir, "*.xml"))
 	if err != nil {
 		return err
 	}
 	for name := range reg.Protocols.SPDX {
-		if !slices.Contains(files, filepath.Join(root, reg.Protocols.Dir, name)) {
+		if !slices.Contains(files, path.Join(reg.Protocols.Dir, name)) {
 			return fmt.Errorf("%s names the protocol %s, which %s does not hold", registryFile, name, reg.Protocols.Dir)
 		}
 	}
 	for _, f := range files {
-		name := filepath.Base(f)
+		name := path.Base(f)
 		spdx, ok := reg.Protocols.SPDX[name]
 		if !ok {
 			spdx = reg.Protocols.Default
@@ -228,27 +236,38 @@ func (reg *registry) addProtocols(root string) error {
 var generatedFrom = regexp.MustCompile(`protocols/([A-Za-z0-9._-]+\.xml)`)
 
 // bindings are the protocol XML the Go files of a package's directory
-// were generated from.
-func bindings(dir string, files []string) ([]string, error) {
+// in tree were generated from.
+func bindings(tree fs.FS, dir string, files []string) ([]string, error) {
 	var out []string
 	for _, f := range files {
-		file, err := os.Open(filepath.Join(dir, f)) //nolint:gosec // a source file of the tree
+		head, err := readHead(tree, path.Join(dir, f))
 		if err != nil {
 			return nil, err
 		}
-		head := make([]byte, 512)
-		n, _ := file.Read(head)
-		if err := file.Close(); err != nil {
-			return nil, err
-		}
-		if !bytes.Contains(head[:n], []byte("generated")) {
+		if !bytes.Contains(head, []byte("generated")) {
 			continue
 		}
-		if m := generatedFrom.FindSubmatch(head[:n]); m != nil {
+		if m := generatedFrom.FindSubmatch(head); m != nil {
 			out = append(out, string(m[1]))
 		}
 	}
 	return out, nil
+}
+
+// readHead is the first bytes of the file name in tree, where a
+// generated file says what it was generated from.
+func readHead(tree fs.FS, name string) (_ []byte, err error) {
+	file, err := tree.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	head := make([]byte, 512)
+	n, err := io.ReadFull(file, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("read %s: %w", name, err)
+	}
+	return head[:n], nil
 }
 
 // shipped is what a package ships: the Go main packages it builds, and
@@ -260,8 +279,8 @@ type shipped struct {
 // built is what a component's dist recipe ships in its release archive
 // (justfile.ReadDist): its Go main packages, and the bundled icons,
 // where it installs them.
-func built(root, module, component string) (shipped, error) {
-	data, err := os.ReadFile(filepath.Join(root, component, "justfile")) //nolint:gosec // a component's justfile
+func (r repository) built(component string) (shipped, error) {
+	data, err := fs.ReadFile(r.tree, path.Join(component, "justfile"))
 	if err != nil {
 		return shipped{}, err
 	}
@@ -271,66 +290,59 @@ func built(root, module, component string) (shipped, error) {
 	}
 	s := shipped{mains: make([]string, len(dist.Packages))}
 	for i, p := range dist.Packages {
-		s.mains[i] = module + "/" + p
+		s.mains[i] = r.module + "/" + p
 	}
 	if strings.Contains(justfile.RecipeBody(string(data), "dist"), "go tool install-icons") {
-		s.extra = append(s.extra, module+"/desktop/resources")
+		s.extra = append(s.extra, r.module+"/desktop/resources")
 	}
 	return s, nil
 }
 
-// use is a registry entry a package links, with where its module lies.
+// use is a registry entry a package links, with the files its licence
+// texts are in: the repository's, or its module's.
 type use struct {
-	key, dir string
+	key   string
+	texts fs.FS
 }
 
 // linked are the registry entries what s ships links, by key.
-func linked(root, module string, reg registry, s shipped) (map[string]use, error) {
-	list := exec.Command("go", append([]string{"list", "-deps", "-f", "{{.ImportPath}}\t{{.Standard}}\t{{.Dir}}\t{{join .GoFiles \" \"}}\t{{with .Module}}{{.Path}}\t{{.Dir}}{{end}}"}, s.mains...)...) //nolint:gosec // the packages this repository builds
-	list.Dir = root
-	var stderr bytes.Buffer
-	list.Stderr = &stderr
-	out, err := list.Output()
+func (r repository) linked(reg registry, s shipped) (map[string]use, error) {
+	pkgs, err := r.tools.Packages(s.mains)
 	if err != nil {
-		return nil, fmt.Errorf("go list -deps %s: %w: %s", strings.Join(s.mains, " "), err, stderr.Bytes())
+		return nil, err
 	}
 	used := map[string]use{}
-	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
-		f := strings.Split(line, "\t")
-		if len(f) < 4 {
+	for _, p := range pkgs {
+		if p.Standard {
+			used["std"] = use{"std", r.tree}
 			continue
 		}
-		pkg, dir, goFiles := f[0], f[2], strings.Fields(f[3])
-		if f[1] == "true" {
-			used["std"] = use{"std", root}
-			continue
+		if p.Module == "" {
+			return nil, fmt.Errorf("%s is in no module", p.ImportPath)
 		}
-		if len(f) < 6 {
-			return nil, fmt.Errorf("%s is in no module", pkg)
-		}
-		mod, modDir := f[4], f[5]
-		key, ok := keyOf(reg, pkg)
+		own := p.Module == r.module
+		key, ok := keyOf(reg, p.ImportPath)
 		switch {
-		case ok && mod == module:
-			used[key] = use{key, root}
+		case ok && own:
+			used[key] = use{key, r.tree}
 		case ok:
-			used[key] = use{key, modDir}
-		case mod != module:
-			return nil, fmt.Errorf("the package %s of the module %s has no licence in %s", pkg, mod, registryFile)
+			used[key] = use{key, r.tools.ModuleFiles(p.ModuleDir)}
+		case !own:
+			return nil, fmt.Errorf("the package %s of the module %s has no licence in %s", p.ImportPath, p.Module, registryFile)
 		}
-		if mod != module {
+		if !own {
 			continue
 		}
-		xmls, err := bindings(dir, goFiles)
+		xmls, err := bindings(r.tree, p.Dir, p.GoFiles)
 		if err != nil {
 			return nil, err
 		}
 		for _, x := range xmls {
 			k := protocolKey(x)
 			if _, ok := reg.Licenses[k]; !ok {
-				return nil, fmt.Errorf("%s is generated from %s, which %s's protocols do not hold", pkg, x, registryFile)
+				return nil, fmt.Errorf("%s is generated from %s, which %s's protocols do not hold", p.ImportPath, x, registryFile)
 			}
-			used[k] = use{k, root}
+			used[k] = use{k, r.tree}
 		}
 	}
 	for _, e := range s.extra {
@@ -338,7 +350,7 @@ func linked(root, module string, reg registry, s shipped) (map[string]use, error
 		if !ok {
 			return nil, fmt.Errorf("%s, which the package ships, has no licence in %s", e, registryFile)
 		}
-		used[key] = use{key, root}
+		used[key] = use{key, r.tree}
 	}
 	return used, nil
 }
@@ -411,7 +423,7 @@ func licenceParagraphs(reg registry, used map[string]use) ([]*paragraph, error) 
 			texts = []string{e.xml}
 		}
 		for i, t := range texts {
-			data, err := os.ReadFile(filepath.Join(u.dir, t)) //nolint:gosec // a licence file the registry names
+			data, err := fs.ReadFile(u.texts, t)
 			if err != nil {
 				return nil, fmt.Errorf("the licence text of %s: %w", key, err)
 			}
@@ -519,32 +531,30 @@ var licenceFile = regexp.MustCompile(`(?i)^(licen[cs]e|copying|notice|ofl)([-._]
 // checkTree fails where a third_party directory, or a licence file of
 // the tree but a component's own LICENSE, is in no registry entry, or
 // an entry names a text that is not there.
-func checkTree(root, module string, reg registry) error {
+func (r repository) checkTree(reg registry) error {
 	var errs []error
 	listed := map[string]bool{}
 	for key, e := range reg.Licenses {
-		if key != "std" && !strings.HasPrefix(key, module+"/") {
+		if key != "std" && !strings.HasPrefix(key, r.module+"/") {
 			continue
 		}
 		for _, t := range e.Texts {
 			listed[t] = true
-			if _, err := os.Stat(filepath.Join(root, t)); err != nil {
+			if _, err := fs.Stat(r.tree, t); err != nil {
 				errs = append(errs, fmt.Errorf("%s names %s: %w", key, t, err))
 			}
 		}
 	}
-	list := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-	list.Dir = root
-	out, err := list.Output()
+	tracked, err := r.tools.Tracked()
 	if err != nil {
-		return fmt.Errorf("git ls-files in %s: %w", root, err)
+		return err
 	}
 	dirs := map[string]bool{}
-	for p := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
-		if p == "" || strings.Contains("/"+p, "/testdata/") || strings.HasPrefix(p, "docs/") {
+	for _, p := range tracked {
+		if strings.Contains("/"+p, "/testdata/") || strings.HasPrefix(p, "docs/") {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(root, p)); errors.Is(err, fs.ErrNotExist) {
+		if _, err := fs.Stat(r.tree, p); errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		parts := strings.Split(p, "/")
@@ -562,7 +572,7 @@ func checkTree(root, module string, reg registry) error {
 		}
 	}
 	for _, d := range sortedKeys(dirs) {
-		if _, ok := reg.Licenses[module+"/"+d]; !ok {
+		if _, ok := reg.Licenses[r.module+"/"+d]; !ok {
 			errs = append(errs, fmt.Errorf("the third-party directory %s has no licence in %s", d, registryFile))
 		}
 	}
