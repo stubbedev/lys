@@ -126,7 +126,7 @@ func TestDashboardModuleRegistersItsButton(t *testing.T) {
 	ctx := styledContext(t, cfg)
 	full := computeStyle(cfg, styling.Default())
 	ctx.Connector = "DP-1"
-	ctx.Dropdowns = newDropdownRegistry(nil, cfg, ctx.Font, &full, ctx)
+	ctx.Dropdowns = newDropdownRegistry(nil, ctx, &full)
 	row := widget.NewBox(widget.Row, 0, 0)
 	if err := mountInto(row, ctx, "clock"); err != nil {
 		t.Fatal(err)
@@ -153,7 +153,7 @@ func TestABarsAnchorsGoWithIt(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := styledContext(t, cfg)
 	full := computeStyle(cfg, styling.Default())
-	r := newDropdownRegistry(nil, cfg, ctx.Font, &full, ctx)
+	r := newDropdownRegistry(nil, ctx, &full)
 	r.setAnchor("network", "DP-1", widget.NewBox(widget.Row, 0, 0))
 	r.setAnchor("network", "DP-2", widget.NewBox(widget.Row, 0, 0))
 	if connector, _, ok := r.anchor("network", "", "DP-2"); !ok || connector != "DP-2" {

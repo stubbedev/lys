@@ -148,7 +148,7 @@ func newDashboardRig(t *testing.T) *dashboardRig {
 		if err != nil {
 			return err
 		}
-		rig.reg = newDropdownRegistry(a, cfg, ctx.Font, &full, ctx)
+		rig.reg = newDropdownRegistry(a, ctx, &full)
 		rig.reg.builders["dashboard"] = noRadiosDashboard
 		rig.reg.attachHost(dashboardRigOutput, layer, widget.Size{W: 1600, H: 900})
 		rig.layer = layer

@@ -189,15 +189,17 @@ func contentFocus(content widget.Widget) widget.Widget {
 	return nil
 }
 
-func newDropdownRegistry(application *app.Application, cfg *config.Config, font render.Font, style *barStyle, base ModuleContext) *dropdownRegistry {
+// newDropdownRegistry opens base's dropdowns on application, drawn in
+// style.
+func newDropdownRegistry(application *app.Application, base ModuleContext, style *barStyle) *dropdownRegistry {
 	// Dropdown content paints its own colors (no stylesheet reaches a
 	// popover), so builders get the full style: the module style the
 	// bar hands its modules leaves fg to the stylesheet (zero), which
 	// would paint every default-colored dropdown label transparent.
 	r := &dropdownRegistry{
 		app:         application,
-		cfg:         cfg,
-		font:        font,
+		cfg:         base.Config,
+		font:        base.Font,
 		style:       style,
 		look:        lookOf(style),
 		hosts:       make(map[string]app.Host),

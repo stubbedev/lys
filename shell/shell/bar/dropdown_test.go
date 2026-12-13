@@ -22,7 +22,7 @@ var _ = render.Color(0)
 func TestDropdownBuildersCoverRegistryNames(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
-	r := newDropdownRegistry(nil, cfg, ctx.Font, ctx.Style, ctx)
+	r := newDropdownRegistry(nil, ctx, ctx.Style)
 	// Every name the click-action parser accepts as dropdown:<name> has
 	// a builder that produces a tree.
 	for _, name := range r.Names() {
@@ -72,7 +72,7 @@ func TestADropdownReservesRoomForItsExit(t *testing.T) {
 func TestDropdownOpenWithoutHostErrors(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
-	r := newDropdownRegistry(nil, cfg, ctx.Font, ctx.Style, ctx)
+	r := newDropdownRegistry(nil, ctx, ctx.Style)
 	// No host attached and no app: the open is an error, not a panic,
 	// and the click path logs it.
 	anchor := widget.NewLabel(ctx.Font, 12, "anchor", 0xFF000000)
@@ -91,7 +91,7 @@ func TestDropdownToggleSemantics(t *testing.T) {
 	// popover open, the second click dismisses instead of re-opening.
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
-	r := newDropdownRegistry(nil, cfg, ctx.Font, ctx.Style, ctx)
+	r := newDropdownRegistry(nil, ctx, ctx.Style)
 	// Without an app the popover was never opened, so openPop stays
 	// empty; exercise the map bookkeeping directly.
 	r.mu.Lock()
@@ -120,7 +120,7 @@ func TestDropdownBuildersGetTheFullStyle(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
 	full := computeStyle(cfg, styling.Default())
-	r := newDropdownRegistry(nil, cfg, ctx.Font, &full, ctx)
+	r := newDropdownRegistry(nil, ctx, &full)
 	if r.ctx.Style.fg == 0 || r.ctx.Style != &full {
 		t.Fatalf("builders see fg %08x, want the full style's %08x", uint32(r.ctx.Style.fg), uint32(full.fg))
 	}
@@ -299,7 +299,7 @@ func (c *countingContent) dropdownOpened() { c.opened++ }
 func TestDropdownInstancesAreCachedUntilReleased(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
-	r := newDropdownRegistry(nil, cfg, ctx.Font, ctx.Style, ctx)
+	r := newDropdownRegistry(nil, ctx, ctx.Style)
 	var built []*countingContent
 	build := func(ModuleContext) widget.Widget {
 		c := &countingContent{Box: widget.NewBox(widget.Column, 0, 0)}
@@ -344,7 +344,7 @@ func TestDropdownInstancesAreCachedUntilReleased(t *testing.T) {
 func TestDropdownInstanceStacksInterpolate(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
-	r := newDropdownRegistry(nil, cfg, ctx.Font, ctx.Style, ctx)
+	r := newDropdownRegistry(nil, ctx, ctx.Style)
 	t.Cleanup(r.release)
 	sized, fixed := widget.NewStack(), widget.NewStack()
 	sized.SetHomogeneous(false)
@@ -597,7 +597,7 @@ func builtDropdown(t *testing.T, r *dropdownRegistry, name string, build func(Mo
 func TestADropdownWhoseBuilderBuildsNothingIsNotKept(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
-	r := newDropdownRegistry(nil, cfg, ctx.Font, ctx.Style, ctx)
+	r := newDropdownRegistry(nil, ctx, ctx.Style)
 	if inst, ok := r.instance("custom", func(ModuleContext) widget.Widget { return nil }); ok || inst != (dropdownInstance{}) {
 		t.Errorf("a builder of nothing gave %+v, %v; want no dropdown", inst, ok)
 	}

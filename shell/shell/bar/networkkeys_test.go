@@ -65,7 +65,7 @@ func openNetKeys(t *testing.T) *netKeys {
 		if err != nil {
 			return err
 		}
-		n.reg = newDropdownRegistry(a, cfg, ctx.Font, &full, ctx)
+		n.reg = newDropdownRegistry(a, ctx, &full)
 		n.reg.builders["network"] = func(c ModuleContext) widget.Widget {
 			n.view = newNetworkView(c, netDeps{wifiCtl: n.wifi, agent: n.agent})
 			return n.view

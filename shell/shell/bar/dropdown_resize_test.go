@@ -150,7 +150,7 @@ func TestADraggedSizeReachesTheConfig(t *testing.T) {
 func TestASizeChangeResizesTheBuiltDropdownsInPlace(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
-	r := newDropdownRegistry(nil, cfg, ctx.Font, ctx.Style, ctx)
+	r := newDropdownRegistry(nil, ctx, ctx.Style)
 	panel := builtDropdown(t, r, "calendar", calendarDropdown).panel
 	if panel == nil {
 		t.Fatal("the calendar is not a sized panel")

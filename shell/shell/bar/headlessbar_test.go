@@ -39,7 +39,7 @@ func openHeadlessBar(t *testing.T, cfg *config.Config, layout config.BarLayout) 
 	ctx.App = application
 	ctx.Polls = testPollHub(t)
 	rt := &barRuntime{ctx: ctx, font: ctx.Font, style: *ctx.Style, moduleStyle: *ctx.Style}
-	rt.ctx.Dropdowns = newDropdownRegistry(application, cfg, rt.font, &rt.style, rt.ctx)
+	rt.ctx.Dropdowns = newDropdownRegistry(application, rt.ctx, &rt.style)
 	host := &barHost{app: application, rt: rt, presented: func(string) {}}
 	h := &headlessBar{t: t, app: application, rt: rt}
 	h.holdsKeyboard = func() bool { return sess.KeyboardFocus() == h.bar.layer.HostSurface() }

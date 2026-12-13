@@ -1142,7 +1142,7 @@ func (r *barRuntime) mount(application *app.Application, cfg *config.Config) {
 		r.ctx.Dropdowns.remount(r.ctx)
 		return
 	}
-	r.ctx.Dropdowns = newDropdownRegistry(application, cfg, r.font, &r.style, r.ctx)
+	r.ctx.Dropdowns = newDropdownRegistry(application, r.ctx, &r.style)
 	r.ctx.Dropdowns.buildAhead()
 }
 

@@ -37,7 +37,7 @@ func prebuildingRegistry(t *testing.T, cfg *config.Config) (*dropdownRegistry, *
 }
 
 func prebuildingRegistryOf(ctx ModuleContext) (*dropdownRegistry, *loopQueue) {
-	r := newDropdownRegistry(nil, ctx.Config, ctx.Font, ctx.Style, ctx)
+	r := newDropdownRegistry(nil, ctx, ctx.Style)
 	q := &loopQueue{ctx: ctx}
 	r.invoke = q.add
 	return r, q
@@ -153,7 +153,7 @@ func TestABuiltAheadDropdownReadsNothingUntilItOpens(t *testing.T) {
 func TestWithoutBuildAheadNothingBuildsBeforeAnOpen(t *testing.T) {
 	cfg := clockOnly()
 	ctx := newTestContext(t, cfg)
-	r := newDropdownRegistry(nil, cfg, ctx.Font, ctx.Style, ctx)
+	r := newDropdownRegistry(nil, ctx, ctx.Style)
 	r.buildAhead()
 	doOnLoopOf(ctx, func() { r.attachHost("DP-1", fakeHost{}, widget.Size{W: 1600, H: 1000}) })
 	doOnLoopOf(ctx, r.barPresented)

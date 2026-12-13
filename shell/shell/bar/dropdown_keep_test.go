@@ -10,7 +10,7 @@ import (
 func TestAReloadOfTheRecorderCaptureSettingsKeepsTheOpenDropdowns(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
-	r := newDropdownRegistry(nil, cfg, ctx.Font, ctx.Style, ctx)
+	r := newDropdownRegistry(nil, ctx, ctx.Style)
 	content := &countingContent{Box: widget.NewBox(widget.Column, 0, 0)}
 	builds := 0
 	build := func(ModuleContext) widget.Widget { builds++; return content }
