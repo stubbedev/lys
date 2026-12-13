@@ -253,7 +253,11 @@ func (w *window) built(id string) (*builtPage, bool) {
 // a page the window does not keep shows its first view in the frame that
 // picks it.
 func (w *window) build(spec pageSpec) *builtPage {
-	page := buildPageIn(w.k, spec, widget.Hosted(w.root))
+	landing := landWhole
+	if widget.Hosted(w.root) {
+		landing = landAcrossFrames
+	}
+	page := buildPageIn(w.k, spec, landing)
 	return &builtPage{settingsPage: page, scale: w.k.store.svc.Config().Styling.Scale}
 }
 

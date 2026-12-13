@@ -254,9 +254,9 @@ type settingsPage struct {
 	// unbuilt counts those it still holds.
 	places  []*pagePlace
 	unbuilt int
-	// whole says the page is laid out in one pass, no frame building it:
-	// it builds what it holds, folded sections' rows among it.
-	whole bool
+	// landing is whether the page is laid out in one pass: whole, it
+	// builds what it holds, folded sections' rows among it.
+	landing pageLanding
 	// held counts the folded sections whose rows the page holds until
 	// their disclosure opens, and their places in its targets stay empty.
 	held int
@@ -417,13 +417,23 @@ func (k *kit) wmMissing(err error) *cardState {
 	return s
 }
 
+// pageLanding is how a page builds what its first view does not meet.
+type pageLanding uint8
+
+const (
+	// landWhole builds the page in one pass, no frame building it.
+	landWhole pageLanding = iota
+	// landAcrossFrames builds each section past the first view as the
+	// layout of the page reaches it (pending.go).
+	landAcrossFrames
+)
+
 // buildPage lays out a page whole.
-func buildPage(k *kit, spec pageSpec) *settingsPage { return buildPageIn(k, spec, false) }
+func buildPage(k *kit, spec pageSpec) *settingsPage { return buildPageIn(k, spec, landWhole) }
 
 // buildPageIn lays out a page: its header and the parts its first view
-// meets now, and, across, each section past it as the layout of the page
-// reaches it (pending.go).
-func buildPageIn(k *kit, spec pageSpec, across bool) *settingsPage {
+// meets now, the rest as landing says.
+func buildPageIn(k *kit, spec pageSpec, landing pageLanding) *settingsPage {
 	k.builds++
 	k.spins = newSpinWidths()
 	defer func() { k.spins = nil }()
@@ -438,7 +448,7 @@ func buildPageIn(k *kit, spec pageSpec, across bool) *settingsPage {
 	header.Append(k.label(t.Get(spec.header), "settings-page-title", css.H4), false)
 	content.Append(header, false)
 	content.Append(widget.NewSeparator(widget.Horizontal), false)
-	p := &settingsPage{k: k, widths: widget.NewItemWidths(), spins: k.spins, whole: !across}
+	p := &settingsPage{k: k, widths: widget.NewItemWidths(), spins: k.spins, landing: landing}
 	defer buildingPage(k, p)()
 	var be backend = k.store
 	if spec.wm || spec.wmLead {
@@ -472,7 +482,7 @@ func buildPageIn(k *kit, spec pageSpec, across bool) *settingsPage {
 		}
 		content.Append(p.placeSection(spec, s, be, conditional), false)
 	}
-	if !across {
+	if landing == landWhole {
 		p.landAll()
 	}
 	p.finish()
@@ -489,7 +499,7 @@ func buildPageIn(k *kit, spec pageSpec, across bool) *settingsPage {
 			}
 		}), false)
 	}
-	if !across {
+	if landing == landWhole {
 		p.landAll()
 		p.finish()
 	}
@@ -545,7 +555,7 @@ func (p *settingsPage) buildSection(spec pageSpec, s sectionSpec, be backend, co
 	}
 	first := len(p.targets)
 	p.targets = append(p.targets, make([]*fieldRow, sectionTargets(s.rows))...)
-	late := fold != nil && !p.whole
+	late := fold != nil && p.landing == landAcrossFrames
 	built := false
 	build := func() {
 		if built {
