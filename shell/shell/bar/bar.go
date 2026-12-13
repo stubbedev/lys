@@ -181,9 +181,9 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 
 	term := func() (string, error) {
 		if svc != nil {
-			return terminal.Detect(svc.Config().Launcher.Terminal)
+			return terminal.Detect(svc.Config().Launcher.Terminal, os.Getenv)
 		}
-		return terminal.Detect(cfg.Launcher.Terminal)
+		return terminal.Detect(cfg.Launcher.Terminal, os.Getenv)
 	}
 	opts := []app.Option{app.WithOpener(opener.Opener(opener.Shared().Wait, term))}
 	if session != nil {

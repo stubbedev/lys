@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"log"
+	"os"
 	"os/exec"
 	"strings"
 
@@ -36,7 +37,7 @@ func RunArgv(argv []string) {
 // InTerminal is argv run inside the terminal terminal.Detect resolves
 // from configured, as `<terminal> -e <argv>`.
 func InTerminal(configured string, argv ...string) ([]string, error) {
-	term, err := terminal.Detect(configured)
+	term, err := terminal.Detect(configured, os.Getenv)
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +54,7 @@ func RenderInTerminal(template, configured string, values map[string]string) (st
 		if key != "terminal" {
 			return Values(values)(key)
 		}
-		term, err := terminal.Detect(configured)
+		term, err := terminal.Detect(configured, os.Getenv)
 		if err != nil {
 			missing = err
 			return "", false
@@ -82,6 +83,6 @@ func Open(r opener.Resolver, target, configured, token string) error {
 func AppContext(configured, token string) desktopentry.LaunchContext {
 	return desktopentry.LaunchContext{
 		ActivationToken: token,
-		Terminal:        func() (string, error) { return terminal.Detect(configured) },
+		Terminal:        func() (string, error) { return terminal.Detect(configured, os.Getenv) },
 	}
 }

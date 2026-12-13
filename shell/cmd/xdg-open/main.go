@@ -105,7 +105,7 @@ func configuredTerminal() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return terminal.Detect(config.Load(dir, config.StderrDiagnostics).Config().Launcher.Terminal)
+	return terminal.Detect(config.Load(dir, config.StderrDiagnostics).Config().Launcher.Terminal, os.Getenv)
 }
 
 // run is xdg-open with args, having said on stderr what went wrong.

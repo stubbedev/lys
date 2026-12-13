@@ -22,7 +22,7 @@ import (
 // text is the log's.
 func wantNoTerminalMessage(t *testing.T, a launcher.Action, what string) {
 	t.Helper()
-	_, err := terminal.Detect("")
+	_, err := terminal.Detect("", os.Getenv)
 	none, ok := errors.AsType[*terminal.NotFoundError](err)
 	if !ok {
 		t.Fatalf("the test's environment has a terminal: %v", err)

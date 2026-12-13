@@ -3,6 +3,7 @@ package portal
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -70,7 +71,7 @@ func composeEmail(r opener.Resolver, options Vardict, token string) error {
 	}
 	ctx := desktopentry.LaunchContext{
 		ActivationToken: token,
-		Terminal:        func() (string, error) { return terminal.Detect("") },
+		Terminal:        func() (string, error) { return terminal.Detect("", os.Getenv) },
 	}
 	if err := l.start(app, ctx); err != nil {
 		return fmt.Errorf("compose with %s: %w", app.ID, err)

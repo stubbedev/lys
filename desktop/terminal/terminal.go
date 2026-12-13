@@ -30,27 +30,28 @@ func (e *NotFoundError) Error() string {
 
 // Detect is the terminal emulator to run in: configured, the launcher's
 // terminal setting, then $TERMINAL, then the first of Fallbacks on
-// $PATH; a *NotFoundError when there is none.
-func Detect(configured string) (string, error) {
+// $PATH, both read through getenv; a *NotFoundError when there is none.
+func Detect(configured string, getenv func(string) string) (string, error) {
 	if t := strings.TrimSpace(configured); t != "" {
 		return t, nil
 	}
-	if t := strings.TrimSpace(os.Getenv("TERMINAL")); t != "" {
+	if t := strings.TrimSpace(getenv("TERMINAL")); t != "" {
 		return t, nil
 	}
+	path := getenv("PATH")
 	for _, candidate := range Fallbacks {
-		if onPath(candidate) {
+		if onPath(path, candidate) {
 			return candidate, nil
 		}
 	}
 	return "", &NotFoundError{Candidates: Fallbacks}
 }
 
-// onPath reports whether program is a regular file in some $PATH
-// directory.
-func onPath(program string) bool {
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if st, err := os.Stat(filepath.Join(dir, program)); err == nil && st.Mode().IsRegular() { //nolint:gosec // a PATH lookup
+// onPath reports whether program is a regular file in some directory of
+// the search path path.
+func onPath(path, program string) bool {
+	for _, dir := range filepath.SplitList(path) {
+		if st, err := os.Stat(filepath.Join(dir, program)); err == nil && st.Mode().IsRegular() {
 			return true
 		}
 	}

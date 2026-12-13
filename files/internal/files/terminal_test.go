@@ -17,7 +17,6 @@ import (
 // with the goroutine that made each, failing with fail.
 func terminalHost(t *testing.T, fail error) (*host, func() (starts []*exec.Cmd, onLoop int)) {
 	t.Helper()
-	t.Setenv("TERMINAL", "test-terminal")
 	svc, err := config.Open()
 	if err != nil {
 		t.Fatal(err)
@@ -28,7 +27,9 @@ func terminalHost(t *testing.T, fail error) (*host, func() (starts []*exec.Cmd, 
 	var mu sync.Mutex
 	var starts []*exec.Cmd
 	onLoop := 0
-	h := &host{svc: svc, activate: func(done func(string, error)) { done("the-token", nil) }}
+	h := &host{svc: svc, activate: func(done func(string, error)) { done("the-token", nil) }, getenv: func(k string) string {
+		return map[string]string{"TERMINAL": "test-terminal"}[k]
+	}}
 	h.start = func(cmd *exec.Cmd, _ string) error {
 		mu.Lock()
 		defer mu.Unlock()

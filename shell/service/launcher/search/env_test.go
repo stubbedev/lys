@@ -27,7 +27,7 @@ func runAction(t *testing.T, actions []Action, title string) Outcome {
 
 func wantNoTerminalNotice(t *testing.T, o Outcome, what string, ran *spawned) {
 	t.Helper()
-	_, err := terminal.Detect("")
+	_, err := terminal.Detect("", os.Getenv)
 	none, ok := errors.AsType[*terminal.NotFoundError](err)
 	if !ok {
 		t.Fatalf("the test's environment has a terminal: %v", err)
