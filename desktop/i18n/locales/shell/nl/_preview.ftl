@@ -12,6 +12,7 @@ preview-open = Openen
 preview-failed-unreadable = Dit bestand kan niet worden gelezen.
 preview-failed-undecodable = Dit bestand kan niet worden weergegeven: het is beschadigd of in een onleesbaar formaat.
 preview-failed-too-large = Deze afbeelding is te groot voor een voorbeeld.
+preview-failed-model-too-large = Dit 3D-model is te groot voor een voorbeeld.
 preview-failed-unsupported = Deze video kan niet worden afgespeeld: het formaat of de codec wordt niet ondersteund.
 preview-failed-unplayable = Dit geluid kan niet worden afgespeeld.
 preview-document-damaged = Het document is beschadigd en kan niet worden getoond.

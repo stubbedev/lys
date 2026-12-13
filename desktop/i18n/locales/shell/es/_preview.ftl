@@ -12,6 +12,7 @@ preview-open = Abrir
 preview-failed-unreadable = No se puede leer este archivo.
 preview-failed-undecodable = No se puede mostrar este archivo: está dañado o en un formato que no se puede leer.
 preview-failed-too-large = Esta imagen es demasiado grande para la vista previa.
+preview-failed-model-too-large = Este modelo 3D es demasiado grande para la vista previa.
 preview-failed-unsupported = No se puede reproducir este vídeo: su formato o códec no es compatible.
 preview-failed-unplayable = No se puede reproducir este sonido.
 preview-document-damaged = El documento está dañado y no se puede mostrar.

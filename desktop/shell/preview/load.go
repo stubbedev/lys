@@ -123,13 +123,15 @@ type Failure uint8
 
 // The failures: a file that cannot be read, one that does not decode,
 // a picture past the budget, a video in a format or codec lys does not
-// play, and a file of sound alone that fails as it plays.
+// play, a file of sound alone that fails as it plays, and a 3D model
+// past what lys-docthumb draws.
 const (
 	Unreadable Failure = iota + 1
 	Undecodable
 	TooLarge
 	Unsupported
 	Unplayable
+	ModelTooLarge
 )
 
 // Content is a loaded preview of one file: its Info and what it shows
@@ -242,7 +244,8 @@ func failed(info Info, f Failure, err error) Content {
 // picture, text that does not read as text, an archive that does not
 // read, a font file that does not begin as one, and every other type
 // show their thumbnail fitted into the request's box, else their icon.
-// A picture held in memory decodes as a picture file does. A document
+// A picture held in memory decodes as a picture file does. A 3D model
+// shows as the picture lys-docthumb draws of it. A document
 // asked for its pages, and a font for its specimen, opens through the
 // helper, which parses it, falling back to its thumbnail, else its
 // icon, with why. A file on a network location loads as its fetched
@@ -270,6 +273,9 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 	}
 	if dochelper.PictureFile(req.Path, info.Type) {
 		return loadConfined(ctx, src, req.Path, info, exif.TopLeft)
+	}
+	if dochelper.ModelFile(src.MIME, req.Path, info.Type) {
+		return loadModel(ctx, src, req.Path, info)
 	}
 	if req.Pages && src.Documents != nil && dochelper.ReadsFile(src.MIME, req.Path, info.Type) {
 		return loadPages(ctx, src, req, info, Document)

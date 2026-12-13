@@ -753,6 +753,8 @@ func message(f Failure) string {
 		return i18n.T("preview-failed-unsupported")
 	case Unplayable:
 		return i18n.T("preview-failed-unplayable")
+	case ModelTooLarge:
+		return i18n.T("preview-failed-model-too-large")
 	}
 	panic(fmt.Sprintf("preview: failure %d has no message", f))
 }

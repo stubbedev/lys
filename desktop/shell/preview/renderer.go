@@ -1,6 +1,7 @@
 // Package preview is Quick Look: one view showing a file in the
 // richest form lys renders, its renderer chosen by the file's MIME
-// type. A picture (an SVG drawing included) shows zoomable, a video or
+// type. A picture (an SVG drawing and a 3D model's drawing included)
+// shows zoomable, a video or
 // a sound plays with its controls, text and code show highlighted (JSON
 // formatted), Markdown shows rendered, a CSV or TSV table as a table,
 // an archive lists what it holds, a font shows a specimen, a folder
@@ -107,7 +108,8 @@ const (
 var fontTypes = []string{"font/ttf", "font/otf", "font/woff", "font/woff2", dochelper.FontCollectionType, "application/x-font-type1"}
 
 // RendererFor is the renderer a file of mimeType is shown with first:
-// Image for a picture imagedecode decodes and for an SVG drawing, Video
+// Image for a picture imagedecode decodes, for an SVG drawing and for a
+// 3D model lys-docthumb draws (dochelper.IsModel), Video
 // for a video and for an audio file that may carry one, Markdown for
 // Markdown, Table for CSV and TSV, Archive for an archive lib/archive
 // reads (zip, tar and its compressions, 7z, RAR, cpio, ar, RPM, ISO, a
@@ -122,7 +124,7 @@ func RendererFor(db *mime.Database, mimeType string) Renderer {
 	switch {
 	case mimeType == mime.Directory:
 		return Folder
-	case isPicture(db, mimeType), db.IsA(mimeType, svgType):
+	case isPicture(db, mimeType), db.IsA(mimeType, svgType), dochelper.IsModel(db, mimeType):
 		return Image
 	case strings.HasPrefix(mimeType, "video/"), strings.HasPrefix(mimeType, "audio/"):
 		return Video
