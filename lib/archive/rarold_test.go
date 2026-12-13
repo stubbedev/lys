@@ -1800,3 +1800,99 @@ func TestArchivesRar15And2xWroteFailAsTheyShould(t *testing.T) {
 		t.Errorf("a missing volume: %v, want ErrMissingVolume naming rar20-vol-sharpcompress.r05", err)
 	}
 }
+
+// rar2AuthenticityBlock is an old authenticity or signature block as
+// RAR 2.x writes it: its fields, then the record, with the header's CRC
+// over no more than the type, flags, size and the next eight bytes, the
+// way WinRAR 2.90 sums its signature block.
+func rar2AuthenticityBlock(t *testing.T, typ byte, flags uint16) []byte {
+	t.Helper()
+	const prefix = 13
+	var body []byte
+	switch typ {
+	case rar4HeadAV:
+		body = append([]byte{rar4Version20, 0, 1}, binary.LittleEndian.AppendUint32(nil, 0x1234abcd)...)
+	case rar4HeadSign:
+		name := "test.rar"
+		body = binary.LittleEndian.AppendUint32(nil, 0x2d3c4b5a)
+		body = binary.LittleEndian.AppendUint16(body, uint16(len(name)))
+		body = binary.LittleEndian.AppendUint16(body, 0)
+		body = append(body, name...)
+	}
+	for i := range 0xa7 {
+		body = append(body, byte(i*29+7))
+	}
+	b := rarTestBlock(typ, flags, body)
+	whole := binary.LittleEndian.Uint16(b)
+	binary.LittleEndian.PutUint16(b, uint16(crc32.ChecksumIEEE(b[2:2+prefix])))
+	if binary.LittleEndian.Uint16(b) == whole {
+		t.Fatalf("block %#x: its prefix sums as its whole header does", typ)
+	}
+	return b
+}
+
+// rar2SignedArchive is a RAR 2.x archive of two stored files with the
+// block of type typ and flags between them, and where the second file's
+// header starts after it.
+func rar2SignedArchive(t *testing.T, typ byte, flags uint16) ([]byte, int) {
+	t.Helper()
+	one, two := []byte("first file\n"), []byte("second file\n")
+	data := rarOf(t,
+		rarSolidFile("one.txt", rar4Version20, rar4Store, 0, one, one),
+		rarSolidFile("two.txt", rar4Version20, rar4Store, 0, two, two))
+	at := rarFirstBlock + rar4FileHeader + len("one.txt") + len(one)
+	block := rar2AuthenticityBlock(t, typ, flags)
+	return slices.Concat(data[:at], block, data[at:]), at + len(block)
+}
+
+// TestExtractReadsPastRar2sAuthenticityBlocks reads archives with the
+// old authenticity and signature blocks RAR 2.x writes, whose header
+// CRCs do not cover the whole header and which unrar sums nothing of,
+// damaged record and all; and, as unrar, takes no data to follow one
+// whose flags say a long block, though its first four bytes after the
+// base header read as a size.
+func TestExtractReadsPastRar2sAuthenticityBlocks(t *testing.T) {
+	want := map[string]string{"one.txt": "-rw-r--r-- first file\n", "two.txt": "-rw-r--r-- second file\n"}
+	for name, typ := range map[string]byte{"authenticity": rar4HeadAV, "signature": rar4HeadSign} {
+		t.Run(name, func(t *testing.T) {
+			data, next := rar2SignedArchive(t, typ, 0x4000)
+			long, _ := rar2SignedArchive(t, typ, 0x4000|rar4LongBlock)
+			at := rarFirstBlock + rar4FileHeader + len("one.txt") + len("first file\n")
+			if binary.LittleEndian.Uint32(long[at+rar4BaseHeader:]) == 0 {
+				t.Fatal("the long block's would-be size is 0")
+			}
+			for _, c := range []struct {
+				what string
+				data []byte
+			}{
+				{"as written", data},
+				{"its record damaged", flip(data, next-20)},
+				{"flagged a long block", long},
+			} {
+				t.Run(c.what, func(t *testing.T) {
+					dir, err := extractWith(t, put(t, "signed.rar", c.data), "")
+					if err != nil {
+						t.Fatal(err)
+					}
+					sameTree(t, treeOf(t, dir), want)
+				})
+			}
+		})
+	}
+}
+
+// TestRar2sAuthenticityBlocksLeaveOtherHeadersChecked damages the main
+// header and the file header after an old authenticity or signature
+// block: both still fail their CRC.
+func TestRar2sAuthenticityBlocksLeaveOtherHeadersChecked(t *testing.T) {
+	for name, typ := range map[string]byte{"authenticity": rar4HeadAV, "signature": rar4HeadSign} {
+		t.Run(name, func(t *testing.T) {
+			data, next := rar2SignedArchive(t, typ, 0x4000)
+			for what, at := range map[string]int{"main header": len(rar4Signature) + 8, "next file header": next + rar4FileHeader} {
+				if _, err := extractWith(t, put(t, "signed.rar", flip(data, at)), ""); !errors.Is(err, ErrCorrupt) {
+					t.Errorf("the %s damaged: %v, want ErrCorrupt", what, err)
+				}
+			}
+		})
+	}
+}

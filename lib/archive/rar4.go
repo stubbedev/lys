@@ -23,7 +23,9 @@ const (
 	rar4HeadMarker  = 0x72
 	rar4HeadMain    = 0x73
 	rar4HeadFile    = 0x74
+	rar4HeadAV      = 0x76
 	rar4HeadOldSub  = 0x77
+	rar4HeadSign    = 0x79
 	rar4HeadService = 0x7a
 	rar4HeadEnd     = 0x7b
 
@@ -93,7 +95,7 @@ func rar4Volume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile, keys
 		}
 		typ, flags, size := head[2], binary.LittleEndian.Uint16(head[3:]), int64(len(head))
 		var data int64
-		if flags&rar4LongBlock != 0 || typ == rar4HeadFile || typ == rar4HeadService {
+		if flags&rar4LongBlock != 0 && !rar4OldAuthenticity(typ) || typ == rar4HeadFile || typ == rar4HeadService {
 			if size < rar4BaseHeader+4 {
 				return false, fmt.Errorf("%w: a RAR header of %d bytes", ErrCorrupt, size)
 			}
@@ -182,6 +184,9 @@ func readRar4Header(at io.ReaderAt, off int64, encrypted bool, keys *rarKeys) ([
 	if crypt != nil {
 		length = (size + aes.BlockSize - 1) / aes.BlockSize * aes.BlockSize
 	}
+	if rar4OldAuthenticity(head[2]) {
+		return head, off - start + length, nil
+	}
 	checked, data, err := rar4Checked(head)
 	if err != nil {
 		return nil, 0, passwordIf(crypt != nil, err)
@@ -195,6 +200,14 @@ func readRar4Header(at io.ReaderAt, off int64, encrypted bool, keys *rarKeys) ([
 		return nil, 0, passwordIf(crypt != nil, fmt.Errorf("%w: a RAR header's checksum does not match", ErrCorrupt))
 	}
 	return head, off - start + length, nil
+}
+
+// rar4OldAuthenticity is whether a header of type typ is one of RAR
+// 2.x's old authenticity and signature blocks: RAR sums part of them
+// alone into their CRC, so unrar checks none of it, and no data follows
+// them, whatever their flags say.
+func rar4OldAuthenticity(typ byte) bool {
+	return typ == rar4HeadAV || typ == rar4HeadSign
 }
 
 // rar4Checked is how many bytes of the header head its CRC covers, and
