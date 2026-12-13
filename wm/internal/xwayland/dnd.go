@@ -189,7 +189,7 @@ func (m *wm) dragDrop() error {
 		if out == nil {
 			return nil
 		}
-		return out.drag.Finished(false)
+		return out.drag.Failed()
 	}
 	out.dropped = true
 	m.xdnd(out, atomXdndDrop, [5]uint32{uint32(m.sel), 0, uint32(xproto.TimeCurrentTime)})
@@ -211,7 +211,7 @@ func (m *wm) dndStalled() error {
 	m.report(fmt.Errorf("xwayland: the X window %#x did not finish a drop within %v", out.window.id, m.transfer))
 	m.dnd = nil
 	m.releaseDnd()
-	return out.drag.Finished(false)
+	return out.drag.Failed()
 }
 
 func (m *wm) dndFrom(win xproto.Window) *dndOut {
@@ -241,7 +241,11 @@ func (m *wm) dndFinished(win xproto.Window, ok bool) error {
 	if m.dndStall != nil {
 		err = m.dndStall.Disarm()
 	}
-	return errors.Join(err, out.drag.Finished(ok || out.version < xdndVersion))
+	end := out.drag.Failed
+	if ok || out.version < xdndVersion {
+		end = out.drag.Finished
+	}
+	return errors.Join(err, end())
 }
 
 func (m *wm) closeDnd() error {
@@ -250,7 +254,7 @@ func (m *wm) closeDnd() error {
 	errs := []error{m.dndStall.Remove()}
 	m.dndStall = nil
 	if out != nil && out.dropped {
-		errs = append(errs, out.drag.Finished(false))
+		errs = append(errs, out.drag.Failed())
 	}
 	return errors.Join(errs...)
 }

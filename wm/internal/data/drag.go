@@ -147,12 +147,16 @@ func (d *Drag) Status(accepted bool, action Action) error {
 	return errors.Join(errs...)
 }
 
-func (d *Drag) Finished(ok bool) error {
+func (d *Drag) Finished() error {
 	if !d.dropped || d.done {
 		return nil
 	}
-	if ok {
-		return d.finish()
+	return d.finish()
+}
+
+func (d *Drag) Failed() error {
+	if !d.dropped || d.done {
+		return nil
 	}
 	var err error
 	if d.source != nil {
