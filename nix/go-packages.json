@@ -17839,6 +17839,8 @@
     "testImports": [
       "desktop/splashframe",
       "lib/capture",
+      "lib/dbustest",
+      "lib/dbusx",
       "lib/fdtest",
       "lib/fourcc",
       "lib/gpu",
@@ -17847,6 +17849,7 @@
       "lib/render",
       "lib/testbuild",
       "lib/testhome",
+      "lib/third_party/godbus",
       "lib/udmabuf",
       "lib/vinput",
       "lib/xcursor",
@@ -17933,6 +17936,7 @@
       "wm/internal/surface",
       "wm/internal/tabletinput",
       "wm/internal/testclient",
+      "wm/internal/traysni",
       "wm/internal/wire",
       "wm/internal/wlclient",
       "wm/internal/wlclient/feedback",
@@ -19729,25 +19733,11 @@
     "testImports": [
       "lib/dbustest",
       "lib/testhome",
-      "lib/waittest",
-      "wm/internal/backend",
-      "wm/internal/backend/headless",
-      "wm/internal/compositor",
-      "wm/internal/loop",
-      "wm/internal/server",
-      "wm/internal/spawn",
-      "wm/internal/testenv",
-      "wm/third_party/xgb",
-      "wm/third_party/xgb/xproto"
+      "lib/waittest"
     ],
     "testExternal": [
-      "bytes",
-      "encoding/binary",
       "image",
       "image/color",
-      "net",
-      "os",
-      "path/filepath",
       "slices",
       "testing"
     ]
