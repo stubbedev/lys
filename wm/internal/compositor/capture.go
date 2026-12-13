@@ -66,7 +66,7 @@ func (t shmCapture) read(c *Compositor, k *capture) (err error) {
 		return err
 	}
 	stride := k.size.X * 4
-	if _, whole := k.update.(wholeUpdate); whole {
+	if k.update.whole() {
 		return t.b.Write(func(data []byte, dstStride int) error {
 			c.copiedBytes.Add(uint64(stride * k.size.Y)) //nolint:gosec // a capture size is positive
 			return target.Read(data, dstStride)
@@ -130,9 +130,14 @@ func (c *Compositor) paintRegion(target render.Target, k *capture, repaint rende
 type captureUpdate interface {
 	copied(size image.Point) render.Region
 	refreshed(size image.Point) render.Region
+	whole() bool
 }
 
 type wholeUpdate struct{}
+
+func (wholeUpdate) whole() bool { return true }
+
+func (damageUpdate) whole() bool { return false }
 
 func (wholeUpdate) copied(size image.Point) render.Region {
 	return render.Region{image.Rectangle{Max: size}}
