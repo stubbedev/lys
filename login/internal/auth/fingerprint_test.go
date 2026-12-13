@@ -83,7 +83,7 @@ func waitingForAPassword(onAsked func()) AskUntil {
 func TestAPasswordTypedWhileTheReaderListensLogsInAndStopsTheScan(t *testing.T) {
 	lib, _, _ := racePAM()
 	scan := newFakeScan()
-	l, err := authenticateOrFingerprint(lib, raceServices, "alice", typing("pw"), scan.scanner, diskKey("luks"))
+	l, err := logins{pam: lib, diskKey: diskKey("luks")}.orFingerprint(raceServices, "alice", typing("pw"), scan.scanner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestAWrongPasswordWhileTheReaderListensIsRefusedWithoutWaitingForIt(t *test
 	scan := newFakeScan()
 	done := make(chan error, 1)
 	go func() {
-		_, err := authenticateOrFingerprint(lib, raceServices, "alice", typing("wrong"), scan.scanner, diskKey("luks"))
+		_, err := logins{pam: lib, diskKey: diskKey("luks")}.orFingerprint(raceServices, "alice", typing("wrong"), scan.scanner)
 		done <- err
 	}()
 	err := waittest.For(t, done, "the refusal of a wrong password while the fingerprint reader listens")
@@ -122,7 +122,7 @@ func TestAFingerprintMatchLogsInThroughTheFingerprintService(t *testing.T) {
 	lib, _, fingerprint := racePAM()
 	scan := newFakeScan()
 	asked := func() { close(scan.matched) }
-	l, err := authenticateOrFingerprint(lib, raceServices, "alice", waitingForAPassword(asked), scan.scanner, diskKey("luks"))
+	l, err := logins{pam: lib, diskKey: diskKey("luks")}.orFingerprint(raceServices, "alice", waitingForAPassword(asked), scan.scanner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestAFingerprintMatchLogsInThroughTheFingerprintService(t *testing.T) {
 func TestAFingerprintLoginTakesTheDiskKeyForTheKeyring(t *testing.T) {
 	lib, _, _ := racePAM()
 	scan := newFakeScan()
-	l, err := authenticateOrFingerprint(lib, raceServices, "alice", waitingForAPassword(func() { close(scan.matched) }), scan.scanner, diskKey("luks passphrase"))
+	l, err := logins{pam: lib, diskKey: diskKey("luks passphrase")}.orFingerprint(raceServices, "alice", waitingForAPassword(func() { close(scan.matched) }), scan.scanner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestAFingerprintLoginTakesTheDiskKeyForTheKeyring(t *testing.T) {
 func TestAFingerprintLoginWithoutADiskKeyLeavesTheKeyringLocked(t *testing.T) {
 	lib, _, _ := racePAM()
 	scan := newFakeScan()
-	l, err := authenticateOrFingerprint(lib, raceServices, "alice", waitingForAPassword(func() { close(scan.matched) }), scan.scanner, diskKey(""))
+	l, err := logins{pam: lib, diskKey: diskKey("")}.orFingerprint(raceServices, "alice", waitingForAPassword(func() { close(scan.matched) }), scan.scanner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestAMatchBeforeThePromptNeverAsksForThePassword(t *testing.T) {
 	scan := newFakeScan()
 	close(scan.matched)
 	asked := 0
-	l, err := authenticateOrFingerprint(lib, raceServices, "alice", func(p Prompt, withdrawn <-chan struct{}) (string, bool) {
+	l, err := logins{pam: lib, diskKey: diskKey("")}.orFingerprint(raceServices, "alice", func(p Prompt, withdrawn <-chan struct{}) (string, bool) {
 		select {
 		case <-withdrawn:
 			return "", false
@@ -177,7 +177,7 @@ func TestAMatchBeforeThePromptNeverAsksForThePassword(t *testing.T) {
 		}
 		asked++
 		return "pw", true
-	}, scan.scanner, diskKey(""))
+	}, scan.scanner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestAFingerprintLoginTheAccountRefusesIsRefused(t *testing.T) {
 	lib, _, fingerprint := racePAM()
 	fingerprint.acctRC = fakeAcctErr
 	scan := newFakeScan()
-	_, err := authenticateOrFingerprint(lib, raceServices, "alice", waitingForAPassword(func() { close(scan.matched) }), scan.scanner, diskKey("luks"))
+	_, err := logins{pam: lib, diskKey: diskKey("luks")}.orFingerprint(raceServices, "alice", waitingForAPassword(func() { close(scan.matched) }), scan.scanner)
 	refused, ok := errors.AsType[*RefusedError](err)
 	if !ok || refused.Refusal() != RefusalExpired {
 		t.Fatalf("an expired account's fingerprint: %v, want its refusal", err)
@@ -205,14 +205,14 @@ func TestAPasswordAnsweredBeforeTheMatchKeepsTheLaterPrompts(t *testing.T) {
 	lib := &servicesPAM{byService: map[string]*fakePAM{raceServices.Typed: password, raceServices.Fingerprint: {permit: true}}}
 	scan := newFakeScan()
 	var withdrawable []bool
-	l, err := authenticateOrFingerprint(lib, raceServices, "alice", func(p Prompt, withdrawn <-chan struct{}) (string, bool) {
+	l, err := logins{pam: lib, diskKey: diskKey("")}.orFingerprint(raceServices, "alice", func(p Prompt, withdrawn <-chan struct{}) (string, bool) {
 		withdrawable = append(withdrawable, withdrawn != nil)
 		if p.Kind == PromptSecret {
 			close(scan.matched)
 			return "pw", true
 		}
 		return "123456", true
-	}, scan.scanner, diskKey(""))
+	}, scan.scanner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ func TestAPasswordAnsweredBeforeTheMatchKeepsTheLaterPrompts(t *testing.T) {
 func TestACancelledPasswordWithNoMatchLogsNobodyIn(t *testing.T) {
 	lib, _, _ := racePAM()
 	scan := newFakeScan()
-	_, err := authenticateOrFingerprint(lib, raceServices, "alice", func(Prompt, <-chan struct{}) (string, bool) { return "", false }, scan.scanner, diskKey("luks"))
+	_, err := logins{pam: lib, diskKey: diskKey("luks")}.orFingerprint(raceServices, "alice", func(Prompt, <-chan struct{}) (string, bool) { return "", false }, scan.scanner)
 	if !errors.Is(err, ErrCancelled) {
 		t.Fatalf("a cancelled prompt: %v, want the cancellation", err)
 	}
@@ -249,7 +249,7 @@ func TestAFailedTypedLoginsErrorNeverCarriesThePassword(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			lib := &servicesPAM{byService: map[string]*fakePAM{raceServices.Typed: c.pam, raceServices.Fingerprint: {permit: true}}}
-			_, err := authenticateOrFingerprint(lib, raceServices, "alice", typing(typed), newFakeScan().scanner, diskKey("luks"))
+			_, err := logins{pam: lib, diskKey: diskKey("luks")}.orFingerprint(raceServices, "alice", typing(typed), newFakeScan().scanner)
 			if err == nil {
 				t.Fatal("the login succeeded, want it refused")
 			}

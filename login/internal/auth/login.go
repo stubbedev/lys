@@ -44,16 +44,23 @@ func Authenticate(service, user string, ask Ask) (*Login, error) {
 }
 
 func Passwordless(service, user string) (*Login, error) {
-	return passwordless(systemPAM{}, service, user, diskPassphrase)
+	return systemLogins().passwordless(service, user)
 }
 
-func passwordless(lib pamLib, service, user string, disk diskPassphraseFunc) (*Login, error) {
-	l, err := authenticate(lib, service, user, &pamConversation{ask: refusePrompt})
+type logins struct {
+	pam     pamLib
+	diskKey diskPassphraseFunc
+}
+
+func systemLogins() logins { return logins{pam: systemPAM{}, diskKey: diskPassphrase} }
+
+func (ls logins) passwordless(service, user string) (*Login, error) {
+	l, err := authenticate(ls.pam, service, user, &pamConversation{ask: refusePrompt})
 	if err != nil {
 		return nil, err
 	}
 	l.typed = false
-	secret, err := disk()
+	secret, err := ls.diskKey()
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("passwordless login of %s through %s: %w", user, service, err), l.Close())
 	}

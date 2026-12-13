@@ -11,10 +11,10 @@ type FingerprintServices struct {
 const passwordPrompt = "Password: "
 
 func AuthenticateOrFingerprint(services FingerprintServices, user string, ask AskUntil, scan Scanner) (*Login, error) {
-	return authenticateOrFingerprint(systemPAM{}, services, user, ask, scan, diskPassphrase)
+	return systemLogins().orFingerprint(services, user, ask, scan)
 }
 
-func authenticateOrFingerprint(lib pamLib, services FingerprintServices, user string, ask AskUntil, scan Scanner, disk diskPassphraseFunc) (*Login, error) {
+func (ls logins) orFingerprint(services FingerprintServices, user string, ask AskUntil, scan Scanner) (*Login, error) {
 	matched, halt := scan(user)
 	halted := make(chan struct{})
 	stop := sync.OnceFunc(func() {
@@ -31,14 +31,14 @@ func authenticateOrFingerprint(lib pamLib, services FingerprintServices, user st
 	if !ok {
 		select {
 		case <-matched:
-			return passwordless(lib, services.Fingerprint, user, disk)
+			return ls.passwordless(services.Fingerprint, user)
 		default:
 			return nil, ErrCancelled
 		}
 	}
 	stop()
 	typed := &password
-	return authenticate(lib, services.Typed, user, &pamConversation{ask: func(p Prompt) (string, bool) {
+	return authenticate(ls.pam, services.Typed, user, &pamConversation{ask: func(p Prompt) (string, bool) {
 		if typed == nil || !p.WantsInput() {
 			return ask(p, nil)
 		}
