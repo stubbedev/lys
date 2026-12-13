@@ -13,6 +13,7 @@ preview-failed-unreadable = Impossible de lire ce fichier.
 preview-failed-undecodable = Impossible d’afficher ce fichier : il est endommagé ou dans un format illisible.
 preview-failed-too-large = Cette image est trop grande pour l’aperçu.
 preview-failed-unsupported = Impossible de lire cette vidéo : son format ou son codec n’est pas pris en charge.
+preview-failed-unplayable = Impossible de lire ce son.
 preview-document-damaged = Le document est endommagé et ne peut pas être affiché.
 preview-document-encrypted = Le document est protégé par un mot de passe.
 preview-document-too-large = La page est trop grande pour être affichée.

@@ -62,6 +62,9 @@ func TestASoundFileShowsItsCover(t *testing.T) {
 				t.Errorf("audio format %+v, want %+v", f, c.format)
 			}
 			info := src.Info()
+			if !info.SoundAlone {
+				t.Error("a file of sound alone does not say so")
+			}
 			if !within(info.Duration, fixtureDuration, 10*time.Millisecond) {
 				t.Errorf("duration %v, want a second", info.Duration)
 			}

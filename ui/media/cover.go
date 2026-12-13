@@ -39,7 +39,7 @@ func newSoundFile(path string, snd *sound, duration time.Duration, coverArt []by
 		return nil, fmt.Errorf("media: the cover of %s: %w", path, err)
 	}
 	b := picture.Rect
-	return &soundFile{sound: snd, picture: picture, info: Info{Width: b.Dx(), Height: b.Dy(), Duration: duration, Tags: tags}}, nil
+	return &soundFile{sound: snd, picture: picture, info: Info{Width: b.Dx(), Height: b.Dy(), Duration: duration, Tags: tags, SoundAlone: true}}, nil
 }
 
 // decodeCover decodes a file's cover art, the placeholder when it has

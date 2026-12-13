@@ -53,6 +53,9 @@ type Info struct {
 	// Tags are the title, artist and album a file of sound alone
 	// names; empty for any other source.
 	Tags demux.Tags
+	// SoundAlone is set on a file of sound alone, whose picture is its
+	// cover art or a placeholder.
+	SoundAlone bool
 }
 
 // Source is a video a Stream plays: a FrameSource, decoded on the CPU,

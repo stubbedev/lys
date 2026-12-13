@@ -115,7 +115,7 @@ func TestOpenFileFindsTheTracks(t *testing.T) {
 	for _, c := range fixtures {
 		t.Run(c.name, func(t *testing.T) {
 			src := openFixture(t, c.name)
-			if i := src.Info(); i.Width != 192 || i.Height != 144 || !within(i.Duration, fixtureDuration, 50*time.Millisecond) {
+			if i := src.Info(); i.Width != 192 || i.Height != 144 || i.SoundAlone || !within(i.Duration, fixtureDuration, 50*time.Millisecond) {
 				t.Errorf("info %+v", i)
 			}
 			if _, ok := src.(TextureSource); !ok {

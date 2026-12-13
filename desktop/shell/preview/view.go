@@ -696,8 +696,13 @@ func (v *View) rendered() {
 	}
 }
 
-// playVideo shows c's video, which the stream now owns.
+// playVideo shows c's video, which the stream now owns. A video that
+// fails as it plays is Unsupported, a file of sound alone Unplayable.
 func (v *View) playVideo(c Content, name string) {
+	failure := Unsupported
+	if c.video.Info().SoundAlone {
+		failure = Unplayable
+	}
 	v.stream = media.NewStream(v.video, c.video, name)
 	v.shown.video = nil
 	v.video.SetStream(v.stream)
@@ -708,7 +713,7 @@ func (v *View) playVideo(c Content, name string) {
 		if err := stream.Err(); err != nil && v.stream == stream && v.renderer == Video {
 			v.stopVideo()
 			v.renderer = Failed
-			v.fail(Unsupported, err)
+			v.fail(failure, err)
 			v.rendered()
 		}
 	})
@@ -746,6 +751,8 @@ func message(f Failure) string {
 		return i18n.T("preview-failed-too-large")
 	case Unsupported:
 		return i18n.T("preview-failed-unsupported")
+	case Unplayable:
+		return i18n.T("preview-failed-unplayable")
 	}
 	panic(fmt.Sprintf("preview: failure %d has no message", f))
 }

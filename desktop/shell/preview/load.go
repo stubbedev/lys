@@ -122,13 +122,14 @@ type Info struct {
 type Failure uint8
 
 // The failures: a file that cannot be read, one that does not decode,
-// a picture past the budget, and a video in a format or codec lys does
-// not play.
+// a picture past the budget, a video in a format or codec lys does not
+// play, and a file of sound alone that fails as it plays.
 const (
 	Unreadable Failure = iota + 1
 	Undecodable
 	TooLarge
 	Unsupported
+	Unplayable
 )
 
 // Content is a loaded preview of one file: its Info and what it shows
