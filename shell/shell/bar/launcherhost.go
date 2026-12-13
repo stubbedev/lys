@@ -95,7 +95,8 @@ func startLauncher(application *app.Application, outputs func() []*app.Output, c
 		},
 	}
 	var surface *launcher.Surface
-	openPicker := func() { surface.Open(inProcessSession(launcher.WallpaperMode)) }
+	var sessions inProcessSessions
+	openPicker := func() { surface.Open(sessions.open(launcher.WallpaperMode)) }
 	deps.Search = panelDeps(current, live, newBrowserIndex(), &deps, openPicker)
 	if ctx.Clipboard != nil {
 		deps.Clipboard = ctx.Clipboard
@@ -104,7 +105,7 @@ func startLauncher(application *app.Application, outputs func() []*app.Output, c
 		deps.Vault = func() engine.Mode { return newVaultMode(ctx.Bitwarden, application.Invoke, time.Now) }
 	}
 	surface = launcher.New(deps)
-	open = func() { surface.Open(inProcessSession(launcher.SearchMode)) }
+	open = func() { surface.Open(sessions.open(launcher.SearchMode)) }
 	stop, err := launcheripc.NewServer(surface).Listen()
 	if err != nil {
 		log.Printf("launcher: the launcher socket is unavailable: %v", err)
@@ -113,11 +114,12 @@ func startLauncher(application *app.Application, outputs func() []*app.Output, c
 	return stop, open
 }
 
-var inProcessSessions atomic.Uint64
+// inProcessSessions numbers the sessions the shell opens itself.
+type inProcessSessions struct{ last atomic.Uint64 }
 
-// inProcessSession is a session the shell opens itself, in mode.
-func inProcessSession(mode string) *launcheripc.Session {
-	sess, _ := launcheripc.NewSession(1<<63|inProcessSessions.Add(1), launcheripc.SessionOptions{Mode: &mode}, false, nil)
+// open is a session the shell opens itself, in mode.
+func (s *inProcessSessions) open(mode string) *launcheripc.Session {
+	sess, _ := launcheripc.NewSession(1<<63|s.last.Add(1), launcheripc.SessionOptions{Mode: &mode}, false, nil)
 	return sess
 }
 
