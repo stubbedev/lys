@@ -14,12 +14,22 @@ import (
 // what the daemon shows.
 type Action = fdnotify.Action
 
+// Press is a button the user pressed on a notification: its key, and
+// the activation token the daemon minted from the press, "" when it
+// sent none.
+type Press struct {
+	Key   string
+	Token string
+}
+
 // outcome is what the daemon said of one notification: the key of the
-// button pressed, or that it closed.
+// button pressed, that it closed, or the token minted from a press.
 type outcome struct {
 	id      uint32
 	key     string
 	pressed bool
+	token   string
+	granted bool
 	said    dbus.Sequence
 }
 
@@ -35,6 +45,9 @@ type question struct {
 	// settled is the daemon having said the notification was answered
 	// or closed.
 	settled bool
+	// token is what the daemon's ActivationToken, sent right before
+	// the press it was minted from, carried.
+	token string
 }
 
 // Ask posts a notification with buttons and waits for the user: the
@@ -46,11 +59,23 @@ type question struct {
 // daemon says after it answered Notify is about this notification: an
 // id it used before may be the one it hands out again.
 func (s *Sender) Ask(ctx context.Context, appName, summary, body, appIcon string, actions []Action, timeout time.Duration) (key string, ok bool, err error) {
+	p, ok, err := s.AskActivated(ctx, appName, summary, body, appIcon, actions, timeout)
+	return p.Key, ok, err
+}
+
+// AskActivated is Ask that also reports the activation token the
+// daemon minted from the press, so what the button opens can raise its
+// window.
+func (s *Sender) AskActivated(ctx context.Context, appName, summary, body, appIcon string, actions []Action, timeout time.Duration) (Press, bool, error) {
 	q, err := s.ask(ctx, appName, summary, body, appIcon, actions, timeout)
 	if err != nil {
-		return "", false, err
+		return Press{}, false, err
 	}
-	return q.answer(ctx)
+	key, ok, err := q.answer(ctx)
+	if !ok {
+		return Press{}, ok, err
+	}
+	return Press{Key: key, Token: q.token}, ok, err
 }
 
 // AskWhile is Ask for a question that stands only while ctx does: when
@@ -106,6 +131,10 @@ func (s *Sender) ask(ctx context.Context, appName, summary, body, appIcon string
 			default:
 			}
 		},
+		dbusx.On(fdnotify.ActivationToken, fdnotify.Path, func(grant fdnotify.TokenGrant, said dbus.Sequence) error {
+			tell(outcome{id: grant.ID, token: grant.Token, granted: true, said: said})
+			return nil
+		}),
 		dbusx.On(fdnotify.ActionInvoked, fdnotify.Path, func(invoked fdnotify.ActionInvocation, said dbus.Sequence) error {
 			tell(outcome{id: invoked.ID, key: invoked.Key, pressed: true, said: said})
 			return nil
@@ -146,6 +175,10 @@ func (q *question) answer(ctx context.Context) (key string, ok bool, err error) 
 			return "", false, fmt.Errorf("desktopnotify: %w", err)
 		case o := <-q.outcomes:
 			if o.id != q.id || o.said < q.posted {
+				continue
+			}
+			if o.granted {
+				q.token = o.token
 				continue
 			}
 			q.settled = true

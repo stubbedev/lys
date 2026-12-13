@@ -43,14 +43,14 @@ func (d DesktopNotifier) Ask(ctx context.Context, n Note) (Reply, error) {
 	for i, o := range offer {
 		actions[i] = desktopnotify.Action{Key: o.key, Label: o.label}
 	}
-	key, pressed, err := d.Sender.Ask(ctx, i18n.T("notification-source-mail"), n.Summary, n.Body, n.Icon, actions, 0)
+	press, pressed, err := d.Sender.AskActivated(ctx, i18n.T("notification-source-mail"), n.Summary, n.Body, n.Icon, actions, 0)
 	if err != nil || !pressed {
 		return Reply{}, err
 	}
 	for _, o := range offer {
-		if o.key == key {
-			return Reply{Action: o.action}, nil
+		if o.key == press.Key {
+			return Reply{Action: o.action, Token: press.Token}, nil
 		}
 	}
-	return Reply{}, fmt.Errorf("the notification daemon pressed %q, which %q does not offer", key, n.Summary)
+	return Reply{}, fmt.Errorf("the notification daemon pressed %q, which %q does not offer", press.Key, n.Summary)
 }

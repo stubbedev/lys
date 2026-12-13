@@ -18,7 +18,7 @@ import (
 
 type pressingDaemon struct {
 	conn  *dbus.Conn
-	press []any
+	press [][]any
 
 	mu      sync.Mutex
 	actions [][]string
@@ -31,7 +31,9 @@ func (d *pressingDaemon) Notify(_ string, _ uint32, _, _, _ string, actions []st
 	if len(actions) > 0 {
 		go func() {
 			time.Sleep(20 * time.Millisecond)
-			_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+"."+d.press[0].(string), d.press[1:]...)
+			for _, sig := range d.press {
+				_ = d.conn.Emit(fdnotify.Path, fdnotify.Interface+"."+sig[0].(string), sig[1:]...)
+			}
 		}()
 	}
 	return 9, nil
@@ -43,7 +45,7 @@ func (d *pressingDaemon) offered() [][]string {
 	return slices.Clone(d.actions)
 }
 
-func notifierPressing(t *testing.T, press ...any) (DesktopNotifier, *pressingDaemon) {
+func notifierPressing(t *testing.T, press ...[]any) (DesktopNotifier, *pressingDaemon) {
 	t.Helper()
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
@@ -59,13 +61,14 @@ func notifierPressing(t *testing.T, press ...any) (DesktopNotifier, *pressingDae
 
 func TestADesktopNotificationOffersTheMailActionsAndReportsThePressed(t *testing.T) {
 	cases := map[string]struct {
-		press []any
-		want  Action
+		press [][]any
+		want  Reply
 	}{
-		"clicked":     {[]any{"ActionInvoked", uint32(9), "default"}, ActionOpen},
-		"marked read": {[]any{"ActionInvoked", uint32(9), "mark-read"}, ActionMarkRead},
-		"archived":    {[]any{"ActionInvoked", uint32(9), "archive"}, ActionArchive},
-		"closed":      {[]any{"NotificationClosed", uint32(9), uint32(2)}, ActionNone},
+		"clicked":          {[][]any{{"ActivationToken", uint32(9), "tok-9"}, {"ActionInvoked", uint32(9), "default"}}, Reply{Action: ActionOpen, Token: "tok-9"}},
+		"clicked unminted": {[][]any{{"ActionInvoked", uint32(9), "default"}}, Reply{Action: ActionOpen}},
+		"marked read":      {[][]any{{"ActionInvoked", uint32(9), "mark-read"}}, Reply{Action: ActionMarkRead}},
+		"archived":         {[][]any{{"ActionInvoked", uint32(9), "archive"}}, Reply{Action: ActionArchive}},
+		"closed":           {[][]any{{"NotificationClosed", uint32(9), uint32(2)}}, Reply{}},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -73,7 +76,7 @@ func TestADesktopNotificationOffersTheMailActionsAndReportsThePressed(t *testing
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			reply, err := n.Ask(ctx, Note{Summary: "Ada", Body: "Lunch", Icon: "mail-unread"})
-			if err != nil || reply != (Reply{Action: c.want}) {
+			if err != nil || reply != c.want {
 				t.Errorf("reply %+v, %v; want %v", reply, err, c.want)
 			}
 			want := []string{"default", i18n.T("mail-notification-open"), "mark-read", i18n.T("mail-mark-read"), "archive", i18n.T("mail-archive")}
@@ -85,7 +88,7 @@ func TestADesktopNotificationOffersTheMailActionsAndReportsThePressed(t *testing
 }
 
 func TestADesktopNotificationRefusesAnActionItDidNotOffer(t *testing.T) {
-	n, _ := notifierPressing(t, "ActionInvoked", uint32(9), "delete")
+	n, _ := notifierPressing(t, []any{"ActionInvoked", uint32(9), "delete"})
 	reply, err := n.Ask(context.Background(), Note{Summary: "Ada"})
 	if err == nil || !strings.Contains(err.Error(), `"delete"`) || reply != (Reply{}) {
 		t.Errorf("an action not offered = %+v, %v; want an error naming it", reply, err)

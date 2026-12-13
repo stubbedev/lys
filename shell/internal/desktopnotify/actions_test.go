@@ -115,6 +115,29 @@ func TestAskReportsThePressedButton(t *testing.T) {
 	}
 }
 
+// The token the daemon minted from the press, sent right before it,
+// comes with the press; a press without one has none, and another
+// notification's token is not this one's.
+func TestAskActivatedReportsThePressesToken(t *testing.T) {
+	for name, c := range map[string]struct {
+		script [][]any
+		want   Press
+	}{
+		"minted": {[][]any{{"ActivationToken", uint32(3), "tok-3"}, {"ActivationToken", uint32(9), "tok-9"}, {"ActionInvoked", uint32(9), "allow"}}, Press{Key: "allow", Token: "tok-9"}},
+		"none":   {[][]any{{"ActivationToken", uint32(3), "tok-3"}, {"ActionInvoked", uint32(9), "allow"}}, Press{Key: "allow"}},
+		"closed": {[][]any{{"ActivationToken", uint32(9), "tok-9"}, {"NotificationClosed", uint32(9), uint32(1)}}, Press{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bus := dbustest.Start(t)
+			serveAskDaemon(t, bus, &askDaemon{script: c.script})
+			p, ok, err := NewSender(bus.Conn(t)).AskActivated(context.Background(), "lys-shell", "s", "b", "", yesNoActions, time.Minute)
+			if err != nil || ok != (c.want.Key != "") || p != c.want {
+				t.Fatalf("AskActivated = %+v %v %v, want %+v", p, ok, err, c.want)
+			}
+		})
+	}
+}
+
 func TestAskLeavesAZeroTimeoutToTheDaemonAndANegativeOneUp(t *testing.T) {
 	for _, c := range []struct {
 		timeout time.Duration
