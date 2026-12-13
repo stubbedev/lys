@@ -9022,10 +9022,12 @@
   },
   "mail/account": {
     "imports": [
+      "desktop/fswatch",
       "lib/atomicfile",
       "lib/intconv",
       "lib/xdg",
-      "mail/mailapi"
+      "mail/mailapi",
+      "mail/oauth"
     ],
     "external": [
       "bytes",
@@ -9035,18 +9037,22 @@
       "go.yaml.in/yaml/v3",
       "io",
       "io/fs",
+      "maps",
       "net",
       "net/mail",
       "os",
       "path/filepath",
+      "reflect",
       "regexp",
       "slices",
       "strconv",
       "strings",
       "time"
     ],
+    "testImports": [
+      "lib/waittest"
+    ],
     "testExternal": [
-      "maps",
       "testing"
     ]
   },
@@ -9100,6 +9106,7 @@
       "mail/imapsync",
       "mail/mailapi",
       "mail/mailbus",
+      "mail/oauth",
       "mail/store",
       "secrets/client"
     ],
@@ -9110,11 +9117,10 @@
       "fmt",
       "io",
       "log",
+      "net/http",
       "os",
       "os/signal",
       "path/filepath",
-      "slices",
-      "sync",
       "syscall",
       "time"
     ],
@@ -9173,6 +9179,7 @@
       "mail/body",
       "mail/envelope",
       "mail/mailapi",
+      "mail/oauth",
       "mail/store"
     ],
     "external": [
@@ -9184,6 +9191,7 @@
       "fmt",
       "github.com/emersion/go-imap/v2",
       "github.com/emersion/go-imap/v2/imapclient",
+      "github.com/emersion/go-sasl",
       "log",
       "net",
       "slices",
@@ -9193,14 +9201,39 @@
       "time"
     ],
     "testImports": [
-      "lib/waittest"
+      "lib/waittest",
+      "mail/imapsync/imaptest",
+      "mail/oauth/oauthtest"
     ],
     "testExternal": [
-      "github.com/emersion/go-imap/v2/imapserver",
-      "github.com/emersion/go-imap/v2/imapserver/imapmemserver",
       "io",
       "path/filepath",
       "testing"
+    ]
+  },
+  "mail/imapsync/imaptest": {
+    "imports": [
+      "lib/intconv",
+      "lib/waittest"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "errors",
+      "fmt",
+      "github.com/emersion/go-imap/v2",
+      "github.com/emersion/go-imap/v2/imapclient",
+      "github.com/emersion/go-imap/v2/imapserver",
+      "github.com/emersion/go-imap/v2/imapserver/imapmemserver",
+      "github.com/emersion/go-sasl",
+      "io",
+      "log",
+      "net",
+      "strings",
+      "sync",
+      "sync/atomic",
+      "testing",
+      "time"
     ]
   },
   "mail/mailapi": {
@@ -9221,6 +9254,7 @@
       "mail/body",
       "mail/imapsync",
       "mail/mailapi",
+      "mail/oauth",
       "mail/store"
     ],
     "external": [
@@ -9228,7 +9262,10 @@
       "errors",
       "fmt",
       "log",
+      "net/http",
       "slices",
+      "sync",
+      "sync/atomic",
       "time"
     ],
     "testImports": [
@@ -9236,16 +9273,68 @@
       "lib/dbustest",
       "lib/testhome",
       "lib/third_party/godbus/introspect",
-      "lib/waittest"
+      "lib/waittest",
+      "mail/imapsync/imaptest",
+      "mail/oauth/oauthtest"
     ],
     "testExternal": [
+      "bytes",
       "encoding/xml",
+      "github.com/emersion/go-imap/v2/imapclient",
       "io",
       "os",
       "path/filepath",
       "strings",
-      "sync",
       "testing"
+    ]
+  },
+  "mail/oauth": {
+    "external": [
+      "context",
+      "crypto/rand",
+      "crypto/sha256",
+      "crypto/subtle",
+      "encoding/base64",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "net",
+      "net/http",
+      "net/url",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "lib/waittest",
+      "mail/oauth/oauthtest"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "mail/oauth/oauthtest": {
+    "imports": [
+      "mail/oauth"
+    ],
+    "external": [
+      "context",
+      "crypto/sha256",
+      "encoding/base64",
+      "encoding/json",
+      "fmt",
+      "maps",
+      "net/http",
+      "net/http/httptest",
+      "net/url",
+      "slices",
+      "strings",
+      "sync",
+      "testing",
+      "time"
     ]
   },
   "mail/store": {
@@ -11248,6 +11337,7 @@
       "login/greeterconfig",
       "mail/account",
       "mail/mailapi",
+      "mail/oauth",
       "power/charge",
       "power/pause",
       "secrets/client",
@@ -14732,6 +14822,7 @@
       "desktop/shell/treetest",
       "lib/fdnotify",
       "lib/intconv",
+      "lib/testbuild",
       "lib/testhome",
       "lib/third_party/godbus",
       "lib/vinput",
