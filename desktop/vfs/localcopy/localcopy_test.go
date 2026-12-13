@@ -318,7 +318,7 @@ func TestUploadOverSFTP(t *testing.T) {
 	s := sftptest.Start(t, "bob", "pw")
 	known := filepath.Join(t.TempDir(), "known_hosts")
 	write(t, known, knownhosts.Line([]string{knownhosts.Normalize(s.Addr)}, s.Key)+"\n")
-	c, err := sftpfs.Dial(t.Context(), s.Server("bob"), vfs.Credentials{Password: "pw"}, &vfs.Trust{KnownHosts: known}, sftpfs.Options{})
+	c, err := sftpfs.Dial(t.Context(), s.Server("bob"), vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: &vfs.Trust{KnownHosts: known}}, sftpfs.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -335,7 +335,7 @@ func sftpMount(t *testing.T, mounts *vfs.Mounts, dir string) string {
 		t.Fatal(err)
 	}
 	srv := s.Server("bob")
-	c, err := sftpfs.Dial(context.Background(), srv, vfs.Credentials{Password: "pw"}, &vfs.Trust{KnownHosts: known}, sftpfs.Options{})
+	c, err := sftpfs.Dial(context.Background(), srv, vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: &vfs.Trust{KnownHosts: known}}, sftpfs.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

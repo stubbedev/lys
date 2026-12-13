@@ -13,6 +13,13 @@ import (
 	"time"
 )
 
+// Access is what a connection is made with: the credentials it logs in
+// with and the trust it verifies the server against.
+type Access struct {
+	Credentials Credentials
+	Trust       *Trust
+}
+
 // Credentials are what a connection logs in with: the user, the domain
 // (SMB alone), and the password; an empty password logs in without one
 // (a key, an anonymous login).

@@ -73,7 +73,7 @@ func NewNetwork(dial Dialer, trust *vfs.Trust, keyring Keyring, recentFile strin
 // them in memory alone).
 func NewSystemNetwork(home, agentSocket string, keyring Keyring, recentFile string) *Network {
 	dial := func(ctx context.Context, loc vfs.Location, cred vfs.Credentials, trust *vfs.Trust) (vfs.Conn, error) {
-		return netfs.Connect(ctx, loc, cred, trust, netfs.Options{AgentSocket: agentSocket})
+		return netfs.Connect(ctx, loc, vfs.Access{Credentials: cred, Trust: trust}, netfs.Options{AgentSocket: agentSocket})
 	}
 	return NewNetwork(dial, &vfs.Trust{KnownHosts: filepath.Join(home, ".ssh", "known_hosts")}, keyring, recentFile)
 }

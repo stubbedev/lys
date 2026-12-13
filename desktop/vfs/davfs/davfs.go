@@ -33,7 +33,8 @@ const headerTimeout = 30 * time.Second
 // the location first opened, to check it answers: refused credentials
 // are vfs.ErrAuth, a certificate that does not verify a
 // *vfs.CertificateError, a server not reached a *vfs.UnreachableError.
-func Dial(ctx context.Context, srv vfs.Server, cred vfs.Credentials, trust *vfs.Trust, probe string) (vfs.Conn, error) {
+func Dial(ctx context.Context, srv vfs.Server, a vfs.Access, probe string) (vfs.Conn, error) {
+	cred, trust := a.Credentials, a.Trust
 	scheme := "http"
 	transport := &http.Transport{
 		DialContext:           func(ctx context.Context, _, addr string) (net.Conn, error) { return vfs.Dial(ctx, addr) },

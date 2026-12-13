@@ -31,11 +31,12 @@ const maxConns = 4
 // without a user: refused credentials are vfs.ErrAuth, a certificate
 // that does not verify a *vfs.CertificateError, a server not reached a
 // *vfs.UnreachableError.
-func Dial(ctx context.Context, srv vfs.Server, cred vfs.Credentials, trust *vfs.Trust) (vfs.Conn, error) {
-	return connect(ctx, srv, cred, trust, serverGoodbye())
+func Dial(ctx context.Context, srv vfs.Server, a vfs.Access) (vfs.Conn, error) {
+	return connect(ctx, srv, a, serverGoodbye())
 }
 
-func connect(ctx context.Context, srv vfs.Server, cred vfs.Credentials, trust *vfs.Trust, bye goodbye) (vfs.Conn, error) {
+func connect(ctx context.Context, srv vfs.Server, a vfs.Access, bye goodbye) (vfs.Conn, error) {
+	cred, trust := a.Credentials, a.Trust
 	c := &conn{srv: srv, user: cmpOr(cmpOr(cred.User, srv.User), "anonymous"), password: cred.Password, slots: make(chan struct{}, maxConns), bye: bye}
 	if srv.Scheme == vfs.FTPS {
 		c.tls = trust.TLSConfig(srv.Host)

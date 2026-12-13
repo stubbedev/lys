@@ -24,7 +24,7 @@ func TestConnectGoesByScheme(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c, err := netfs.Connect(context.Background(), l, vfs.Credentials{Password: "pw"}, &vfs.Trust{}, netfs.Options{})
+		c, err := netfs.Connect(context.Background(), l, vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: &vfs.Trust{}}, netfs.Options{})
 		if err != nil {
 			t.Errorf("connect to %s: %v", loc, err)
 			continue
@@ -35,7 +35,7 @@ func TestConnectGoesByScheme(t *testing.T) {
 		_ = c.Close()
 	}
 	l, _ := vfs.Parse("mtp://1-2/")
-	if _, err := netfs.Connect(context.Background(), l, vfs.Credentials{}, &vfs.Trust{}, netfs.Options{}); !errors.Is(err, vfs.ErrUnsupported) {
+	if _, err := netfs.Connect(context.Background(), l, vfs.Access{Credentials: vfs.Credentials{}, Trust: &vfs.Trust{}}, netfs.Options{}); !errors.Is(err, vfs.ErrUnsupported) {
 		t.Errorf("an mtp address: %v, want %v", err, vfs.ErrUnsupported)
 	}
 }

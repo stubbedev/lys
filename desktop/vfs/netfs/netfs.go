@@ -19,19 +19,19 @@ type Options struct {
 	AgentSocket string
 }
 
-// Connect connects to the server of loc as cred says, trusting what
-// trust holds; the errors are the clients' own, typed by vfs.
-func Connect(ctx context.Context, loc vfs.Location, cred vfs.Credentials, trust *vfs.Trust, o Options) (vfs.Conn, error) {
+// Connect connects to the server of loc with a; the errors are the
+// clients' own, typed by vfs.
+func Connect(ctx context.Context, loc vfs.Location, a vfs.Access, o Options) (vfs.Conn, error) {
 	srv := loc.Server
 	switch srv.Scheme {
 	case vfs.SFTP:
-		return sftpfs.Dial(ctx, srv, cred, trust, sftpfs.Options{AgentSocket: o.AgentSocket})
+		return sftpfs.Dial(ctx, srv, a, sftpfs.Options{AgentSocket: o.AgentSocket})
 	case vfs.DAV, vfs.DAVS:
-		return davfs.Dial(ctx, srv, cred, trust, loc.Path)
+		return davfs.Dial(ctx, srv, a, loc.Path)
 	case vfs.FTP, vfs.FTPS:
-		return ftpfs.Dial(ctx, srv, cred, trust)
+		return ftpfs.Dial(ctx, srv, a)
 	case vfs.SMB:
-		return smbfs.Dial(ctx, srv, cred)
+		return smbfs.Dial(ctx, srv, a.Credentials)
 	}
 	return nil, fmt.Errorf("connect to %s: no client for %q: %w", srv, srv.Scheme, vfs.ErrUnsupported)
 }

@@ -33,15 +33,16 @@ type Options struct {
 // checked against trust's known_hosts: an unknown or changed key is a
 // *vfs.HostKeyError, refused credentials vfs.ErrAuth, a server not
 // reached a *vfs.UnreachableError.
-func Dial(ctx context.Context, srv vfs.Server, cred vfs.Credentials, trust *vfs.Trust, o Options) (vfs.Conn, error) {
-	c, err := dial(ctx, srv, cred, trust, o)
+func Dial(ctx context.Context, srv vfs.Server, a vfs.Access, o Options) (vfs.Conn, error) {
+	c, err := dial(ctx, srv, a, o)
 	if err != nil {
 		return nil, err
 	}
 	return c, nil
 }
 
-func dial(ctx context.Context, srv vfs.Server, cred vfs.Credentials, trust *vfs.Trust, o Options) (*conn, error) {
+func dial(ctx context.Context, srv vfs.Server, a vfs.Access, o Options) (*conn, error) {
+	cred, trust := a.Credentials, a.Trust
 	user := cmpOr(cred.User, srv.User)
 	if user == "" {
 		return nil, fmt.Errorf("connect to %s: no user: %w", srv, vfs.ErrAuth)

@@ -76,7 +76,7 @@ func newNetRig(t *testing.T) *netRig {
 		}
 	}
 	network := NewNetwork(func(ctx context.Context, loc vfs.Location, cred vfs.Credentials, trust *vfs.Trust) (vfs.Conn, error) {
-		return netfs.Connect(ctx, loc, cred, trust, netfs.Options{})
+		return netfs.Connect(ctx, loc, vfs.Access{Credentials: cred, Trust: trust}, netfs.Options{})
 	}, &vfs.Trust{KnownHosts: r.knownHosts}, r.keyring, r.recent)
 	t.Cleanup(network.Close)
 	r.harness = newHarnessWith(t, "", func(d *Deps) { d.Network = network })
@@ -317,7 +317,7 @@ func TestAnUntrustedCertificateIsAskedAbout(t *testing.T) {
 	}))
 	t.Cleanup(s.Close)
 	network := NewNetwork(func(ctx context.Context, loc vfs.Location, cred vfs.Credentials, trust *vfs.Trust) (vfs.Conn, error) {
-		return netfs.Connect(ctx, loc, cred, trust, netfs.Options{})
+		return netfs.Connect(ctx, loc, vfs.Access{Credentials: cred, Trust: trust}, netfs.Options{})
 	}, &vfs.Trust{Roots: x509.NewCertPool()}, nil, "")
 	hs := newHarnessWith(t, "", func(d *Deps) { d.Network = network })
 	t.Cleanup(func() { _ = hs.mounts.Close() })

@@ -18,7 +18,7 @@ import (
 // accepted, behaves as vfs.FS says.
 func TestAConnectionConforms(t *testing.T) {
 	s := ftptest.Start(t, t.TempDir(), "bob", "pw", false)
-	c, err := Dial(context.Background(), s.Server(vfs.FTP, "bob"), vfs.Credentials{Password: "pw"}, &vfs.Trust{})
+	c, err := Dial(context.Background(), s.Server(vfs.FTP, "bob"), vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: &vfs.Trust{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,13 +30,13 @@ func TestFTPSAsksAboutItsCertificateAndConforms(t *testing.T) {
 	s := ftptest.Start(t, t.TempDir(), "bob", "pw", true)
 	srv := s.Server(vfs.FTPS, "bob")
 	trust := &vfs.Trust{Roots: x509.NewCertPool()}
-	_, err := Dial(context.Background(), srv, vfs.Credentials{Password: "pw"}, trust)
+	_, err := Dial(context.Background(), srv, vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: trust})
 	var ce *vfs.CertificateError
 	if !errors.As(err, &ce) || ce.Cert == nil {
 		t.Fatalf("an unknown certificate: %v, want a certificate question", err)
 	}
 	trust.AcceptCertificate(srv.Host, ce.Cert)
-	c, err := Dial(context.Background(), srv, vfs.Credentials{Password: "pw"}, trust)
+	c, err := Dial(context.Background(), srv, vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: trust})
 	if err != nil {
 		t.Fatalf("the accepted certificate: %v", err)
 	}
@@ -48,10 +48,10 @@ func TestFTPSAsksAboutItsCertificateAndConforms(t *testing.T) {
 // unreachable.
 func TestRefusedAndUnreachable(t *testing.T) {
 	s := ftptest.Start(t, t.TempDir(), "bob", "pw", false)
-	if _, err := Dial(context.Background(), s.Server(vfs.FTP, "bob"), vfs.Credentials{Password: "wrong"}, &vfs.Trust{}); !errors.Is(err, vfs.ErrAuth) {
+	if _, err := Dial(context.Background(), s.Server(vfs.FTP, "bob"), vfs.Access{Credentials: vfs.Credentials{Password: "wrong"}, Trust: &vfs.Trust{}}); !errors.Is(err, vfs.ErrAuth) {
 		t.Errorf("a wrong password: %v, want %v", err, vfs.ErrAuth)
 	}
-	if _, err := Dial(context.Background(), s.Server(vfs.FTP, ""), vfs.Credentials{}, &vfs.Trust{}); !errors.Is(err, vfs.ErrAuth) {
+	if _, err := Dial(context.Background(), s.Server(vfs.FTP, ""), vfs.Access{Credentials: vfs.Credentials{}, Trust: &vfs.Trust{}}); !errors.Is(err, vfs.ErrAuth) {
 		t.Errorf("an anonymous login the server refuses: %v, want %v", err, vfs.ErrAuth)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -61,7 +61,7 @@ func TestRefusedAndUnreachable(t *testing.T) {
 	port := ln.Addr().(*net.TCPAddr).Port
 	_ = ln.Close()
 	srv := vfs.Server{Scheme: vfs.FTP, Host: "127.0.0.1", Port: uint16(port)}
-	if _, err := Dial(context.Background(), srv, vfs.Credentials{}, &vfs.Trust{}); !errors.Is(err, vfs.ErrUnreachable) {
+	if _, err := Dial(context.Background(), srv, vfs.Access{Credentials: vfs.Credentials{}, Trust: &vfs.Trust{}}); !errors.Is(err, vfs.ErrUnreachable) {
 		t.Errorf("a closed port: %v, want %v", err, vfs.ErrUnreachable)
 	}
 }
@@ -74,7 +74,7 @@ const hangGuard = 10 * time.Second
 // answers.
 func TestCloseQuitsEveryControlConnection(t *testing.T) {
 	s := ftptest.Start(t, t.TempDir(), "bob", "pw", false)
-	c, err := Dial(t.Context(), s.Server(vfs.FTP, "bob"), vfs.Credentials{Password: "pw"}, &vfs.Trust{})
+	c, err := Dial(t.Context(), s.Server(vfs.FTP, "bob"), vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: &vfs.Trust{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestCloseGivesUpOnATeardownThatNeverAnswers(t *testing.T) {
 		return nil
 	}}
 	s := ftptest.Start(t, t.TempDir(), "bob", "pw", false)
-	c, err := connect(t.Context(), s.Server(vfs.FTP, "bob"), vfs.Credentials{Password: "pw"}, &vfs.Trust{}, stalling)
+	c, err := connect(t.Context(), s.Server(vfs.FTP, "bob"), vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: &vfs.Trust{}}, stalling)
 	if err != nil {
 		t.Fatal(err)
 	}

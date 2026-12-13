@@ -38,7 +38,7 @@ func trusting(t *testing.T, s *sftptest.Server) *vfs.Trust {
 // filesystem that behaves as vfs.FS says.
 func TestAConnectionConforms(t *testing.T) {
 	s := sftptest.Start(t, "bob", "pw")
-	c, err := Dial(context.Background(), s.Server("bob"), vfs.Credentials{Password: "pw"}, trusting(t, s), Options{})
+	c, err := Dial(context.Background(), s.Server("bob"), vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: trusting(t, s)}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,13 +51,13 @@ func TestRefusedCredentialsAreAuthErrors(t *testing.T) {
 	s := sftptest.Start(t, "bob", "pw")
 	trust := trusting(t, s)
 	for _, cred := range []vfs.Credentials{{Password: "wrong"}, {}, {User: "eve", Password: "pw"}} {
-		_, err := Dial(context.Background(), s.Server("bob"), cred, trust, Options{})
+		_, err := Dial(context.Background(), s.Server("bob"), vfs.Access{Credentials: cred, Trust: trust}, Options{})
 		if !errors.Is(err, vfs.ErrAuth) {
 			t.Errorf("logging in with %+v: %v, want %v", cred, err, vfs.ErrAuth)
 		}
 	}
 	srv := s.Server("")
-	if _, err := Dial(context.Background(), srv, vfs.Credentials{Password: "pw"}, trust, Options{}); !errors.Is(err, vfs.ErrAuth) {
+	if _, err := Dial(context.Background(), srv, vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: trust}, Options{}); !errors.Is(err, vfs.ErrAuth) {
 		t.Errorf("logging in with no user: %v", err)
 	}
 	if s.Logins() != 0 {
@@ -71,7 +71,7 @@ func TestRefusedCredentialsAreAuthErrors(t *testing.T) {
 func TestHostKeysAreCheckedAgainstKnownHosts(t *testing.T) {
 	s := sftptest.Start(t, "bob", "pw")
 	trust := &vfs.Trust{KnownHosts: filepath.Join(t.TempDir(), "ssh", "known_hosts")}
-	_, err := Dial(context.Background(), s.Server("bob"), vfs.Credentials{Password: "pw"}, trust, Options{})
+	_, err := Dial(context.Background(), s.Server("bob"), vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: trust}, Options{})
 	var hk *vfs.HostKeyError
 	if !errors.As(err, &hk) || hk.Changed || hk.Fingerprint != ssh.FingerprintSHA256(s.Key) {
 		t.Fatalf("an unknown host: %v, want an unknown host key %s", err, ssh.FingerprintSHA256(s.Key))
@@ -82,7 +82,7 @@ func TestHostKeysAreCheckedAgainstKnownHosts(t *testing.T) {
 	if err := trust.AcceptHostKey(hk); err != nil {
 		t.Fatal(err)
 	}
-	c, err := Dial(context.Background(), s.Server("bob"), vfs.Credentials{Password: "pw"}, trust, Options{})
+	c, err := Dial(context.Background(), s.Server("bob"), vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: trust}, Options{})
 	if err != nil {
 		t.Fatalf("the accepted host: %v", err)
 	}
@@ -94,7 +94,7 @@ func TestHostKeysAreCheckedAgainstKnownHosts(t *testing.T) {
 	if err := os.WriteFile(trust.KnownHosts, []byte(line+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err = Dial(context.Background(), other.Server("bob"), vfs.Credentials{Password: "pw"}, trust, Options{})
+	_, err = Dial(context.Background(), other.Server("bob"), vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: trust}, Options{})
 	if !errors.As(err, &hk) || !hk.Changed {
 		t.Fatalf("a changed key on port %s: %v, want a changed host key", port, err)
 	}
@@ -115,7 +115,7 @@ func TestAServerNotListeningIsUnreachable(t *testing.T) {
 	addr := ln.Addr().(*net.TCPAddr)
 	_ = ln.Close()
 	srv := vfs.Server{Scheme: vfs.SFTP, User: "bob", Host: "127.0.0.1", Port: uint16(addr.Port)}
-	_, err = Dial(context.Background(), srv, vfs.Credentials{Password: "pw"}, &vfs.Trust{}, Options{})
+	_, err = Dial(context.Background(), srv, vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: &vfs.Trust{}}, Options{})
 	if !errors.Is(err, vfs.ErrUnreachable) {
 		t.Errorf("a closed port: %v, want %v", err, vfs.ErrUnreachable)
 	}
@@ -124,7 +124,7 @@ func TestAServerNotListeningIsUnreachable(t *testing.T) {
 // Close ends the session and its connection while the server answers.
 func TestCloseEndsTheConnection(t *testing.T) {
 	s := sftptest.Start(t, "bob", "pw")
-	c, err := Dial(t.Context(), s.Server("bob"), vfs.Credentials{Password: "pw"}, trusting(t, s), Options{})
+	c, err := Dial(t.Context(), s.Server("bob"), vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: trusting(t, s)}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestCloseGivesUpOnATeardownThatNeverAnswers(t *testing.T) {
 	started := make(chan struct{}, 1)
 	var ran atomic.Int32
 	s := sftptest.Start(t, "bob", "pw")
-	c, err := dial(t.Context(), s.Server("bob"), vfs.Credentials{Password: "pw"}, trusting(t, s), Options{})
+	c, err := dial(t.Context(), s.Server("bob"), vfs.Access{Credentials: vfs.Credentials{Password: "pw"}, Trust: trusting(t, s)}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
