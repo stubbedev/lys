@@ -65,9 +65,9 @@ func (cfg Config) gateUnits(specs []Target, r Runner) ([]gateUnit, error) {
 		if spec.Part > n {
 			return nil, fmt.Errorf("%s is no part of %s, which has %s on %s", spec, spec.Component, partsOf(n), r)
 		}
-		suites := []Suite{GoGates, Race}
+		run := suites
 		if spec.Suite != "" {
-			suites = []Suite{spec.Suite}
+			run = []Suite{spec.Suite}
 		}
 		parts := []int{spec.Part}
 		if spec.Part == 0 && n > 0 {
@@ -78,7 +78,7 @@ func (cfg Config) gateUnits(specs []Target, r Runner) ([]gateUnit, error) {
 		}
 		count := len(units)
 		for _, part := range parts {
-			for _, s := range suites {
+			for _, s := range run {
 				for _, recipe := range cfg.partRecipes(c, s, r, part) {
 					t := Target{Component: spec.Component, Part: part}
 					task := t.String() + " " + recipe
@@ -91,11 +91,7 @@ func (cfg Config) gateUnits(specs []Target, r Runner) ([]gateUnit, error) {
 			}
 		}
 		if len(units) == count {
-			names := make([]string, len(suites))
-			for i, s := range suites {
-				names[i] = string(s)
-			}
-			return nil, fmt.Errorf("%s runs nothing, since %s has no %s to run on %s", spec, spec.Component, strings.Join(names, " "), r)
+			return nil, fmt.Errorf("%s runs nothing, since %s has no %s to run on %s", spec, spec.Component, suiteNames(run), r)
 		}
 	}
 	return units, nil

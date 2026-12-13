@@ -48,6 +48,16 @@ const (
 	Race    Suite = "race"
 )
 
+var suites = []Suite{GoGates, Race}
+
+func suiteNames(of []Suite) string {
+	names := make([]string, len(of))
+	for i, s := range of {
+		names[i] = string(s)
+	}
+	return strings.Join(names, " ")
+}
+
 type Job struct {
 	Name       string   `json:"name"`
 	Runners    []Runner `json:"runners"`
@@ -219,12 +229,10 @@ func parseTarget(s string) (Target, error) {
 		t.Part = n
 	}
 	if hasSuite {
-		switch Suite(suite) {
-		case GoGates, Race:
-			t.Suite = Suite(suite)
-		default:
-			return Target{}, fmt.Errorf("the Go job target %q names the suite %q, which is neither %s nor %s", s, suite, GoGates, Race)
+		if !slices.Contains(suites, Suite(suite)) {
+			return Target{}, fmt.Errorf("the Go job target %q names the suite %q, which is none of %s", s, suite, suiteNames(suites))
 		}
+		t.Suite = Suite(suite)
 	}
 	return t, nil
 }
