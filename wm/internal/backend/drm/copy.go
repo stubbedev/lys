@@ -160,6 +160,7 @@ type offLoopCopy struct {
 	target   render.AsyncReadTarget
 	dumb     kdrm.Dumb
 	stale    staleRows
+	moving   []render.Rows
 	release  func() error
 	copying  bool
 	released bool
@@ -187,26 +188,29 @@ func (c *offLoopCopy) start(done func(error) error) error {
 		return done(fmt.Errorf("start the read of a frame: %w", err))
 	}
 	c.copying = true
+	c.moving = c.stale.take(c.moving)
+	failed := func(err error) error {
+		c.stale.restore(c.moving)
+		return c.finished(done, errors.Join(err, pending.Release()))
+	}
 	go func() {
 		err := pending.Wait()
 		c.loop.Hand("a finished frame read", func() error {
 			if err != nil {
-				return c.finished(done, errors.Join(err, pending.Release()))
+				return failed(err)
 			}
 			pix, stride, err := pending.Map()
 			if err != nil {
-				return c.finished(done, errors.Join(err, pending.Release()))
+				return failed(err)
 			}
-			spans := c.stale.spans
 			go func() {
 				row, pitch := c.target.Size().X*4, int(c.dumb.Pitch)
-				for _, s := range spans {
+				for _, s := range c.moving {
 					for y := s.From; y < s.To; y++ {
 						copy(c.dumb.Pix[y*pitch:y*pitch+row], pix[y*stride:])
 					}
 				}
 				c.loop.Hand("a finished frame copy", func() error {
-					c.stale.reset()
 					return c.finished(done, pending.Release())
 				})
 			}()
@@ -320,6 +324,16 @@ func (s *staleRows) reset() {
 	s.spans = s.spans[:0]
 }
 
+func (s *staleRows) take(into []render.Rows) []render.Rows {
+	taken := append(into[:0], s.spans...)
+	s.reset()
+	return taken
+}
+
+func (s *staleRows) restore(rows []render.Rows) {
+	s.spans = mergeRows(append(s.spans, rows...))
+}
+
 func addRows(spans []render.Rows, damage render.Region, height int) []render.Rows {
 	if len(damage) == 0 {
 		return append(spans[:0], render.Rows{From: 0, To: height})
@@ -329,6 +343,10 @@ func addRows(spans []render.Rows, damage render.Region, height int) []render.Row
 			spans = append(spans, render.Rows{From: from, To: to})
 		}
 	}
+	return mergeRows(spans)
+}
+
+func mergeRows(spans []render.Rows) []render.Rows {
 	slices.SortFunc(spans, func(a, b render.Rows) int { return cmp.Compare(a.From, b.From) })
 	merged := spans[:0]
 	for _, s := range spans {

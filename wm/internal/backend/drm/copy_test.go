@@ -1,12 +1,16 @@
 package drm
 
 import (
+	"bytes"
 	"errors"
 	"image"
 	"slices"
 	"testing"
 
+	kdrm "github.com/stubbedev/lys/lib/drm"
+
 	"github.com/stubbedev/lys/wm/internal/backend"
+	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/render/soft"
 )
@@ -259,5 +263,102 @@ func TestASynchronousCopyReadsBackOnlyTheRowsPaintedSinceItsBufferWasLastCopied(
 		if got := again[y*row+2]; got != want {
 			t.Fatalf("row %d holds red %#x, want %#x", y, got, want)
 		}
+	}
+}
+
+type gatedRead struct {
+	render.ReadTarget
+	gate chan error
+	pix  []byte
+}
+
+func (t *gatedRead) ReadAsync(render.Region) (render.PendingRead, error) {
+	return t, nil
+}
+
+func (t *gatedRead) Wait() error {
+	return <-t.gate
+}
+
+func (t *gatedRead) Map() ([]byte, int, error) {
+	return t.pix, t.Size().X * 4, nil
+}
+
+func (t *gatedRead) Release() error {
+	return nil
+}
+
+func TestRowsPaintedWhileAnOffLoopCopyRunsWaitForTheNextCopy(t *testing.T) {
+	const height, pitch = 10, 16
+	for name, read := range map[string]error{"read": nil, "failed read": errors.New("the GPU lost the read")} {
+		t.Run(name, func(t *testing.T) {
+			l, err := loop.New()
+			if err != nil {
+				t.Fatal(err)
+			}
+			target, err := soft.New().NewTarget(image.Pt(4, height))
+			if err != nil {
+				t.Fatal(err)
+			}
+			gated := &gatedRead{ReadTarget: target, gate: make(chan error, 1), pix: bytes.Repeat([]byte{0xff}, pitch*height)}
+			c := &offLoopCopy{loop: l, target: gated, dumb: kdrm.Dumb{Pix: make([]byte, pitch*height), Pitch: pitch}, stale: staleRows{height: height}, release: func() error { return nil }}
+			copied := make(chan error, 1)
+			on := func(f func() error) {
+				t.Helper()
+				result := make(chan error, 1)
+				if err := l.Post(func() error { result <- f(); return nil }); err != nil {
+					t.Fatal(err)
+				}
+				if err := <-result; err != nil {
+					t.Fatal(err)
+				}
+			}
+			ran := make(chan error, 1)
+			go func() { ran <- l.Run() }()
+			t.Cleanup(func() {
+				on(func() error { l.Stop(); return nil })
+				if err := errors.Join(<-ran, l.Close()); err != nil {
+					t.Error(err)
+				}
+			})
+			on(func() error {
+				c.stale.add(render.Region{image.Rect(0, 1, 4, 3)})
+				return c.start(func(err error) error { copied <- err; return nil })
+			})
+			paint := func() { on(func() error { c.stale.add(render.Region{image.Rect(0, 6, 4, 8)}); return nil }) }
+			paint()
+			gated.gate <- read
+			var result error
+			for painting := true; painting; {
+				select {
+				case result = <-copied:
+					painting = false
+				default:
+					paint()
+				}
+			}
+			if !errors.Is(result, read) {
+				t.Fatalf("copy = %v, want %v", result, read)
+			}
+			want := []render.Rows{{From: 6, To: 8}}
+			if read != nil {
+				want = []render.Rows{{From: 1, To: 3}, {From: 6, To: 8}}
+			}
+			on(func() error {
+				if !slices.Equal(c.stale.spans, want) {
+					t.Errorf("stale rows %v after the copy, want %v", c.stale.spans, want)
+				}
+				return nil
+			})
+			for y := range height {
+				wantPix := byte(0)
+				if read == nil && y >= 1 && y < 3 {
+					wantPix = 0xff
+				}
+				if got := c.dumb.Pix[y*pitch]; got != wantPix {
+					t.Errorf("row %d holds %#x, want %#x", y, got, wantPix)
+				}
+			}
+		})
 	}
 }
