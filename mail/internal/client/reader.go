@@ -117,9 +117,12 @@ func (r *reader) show(id int64, subj string) {
 	r.current, r.subject = id, subj
 	gen, remote := r.gen, r.allowed[id]
 	r.c.cfg.Host.SetTitle(subject(subj))
-	shelf := r.c.cfg.Shelf
+	shelf, display := r.c.cfg.Shelf, r.c.cfg.Mail.Display
+	if remote {
+		display = r.c.cfg.Mail.DisplayWithRemote
+	}
 	off(r.c, func(ctx context.Context) (opened, error) {
-		shown, err := r.c.cfg.Mail.Display(ctx, id, remote)
+		shown, err := display(ctx, id)
 		if err != nil {
 			return opened{}, err
 		}

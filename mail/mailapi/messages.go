@@ -58,12 +58,20 @@ func file(fd dbus.UnixFD, name string) (*os.File, error) {
 	return os.NewFile(uintptr(fd), name), nil
 }
 
-func (c Client) Display(ctx context.Context, id int64, remote bool) (Shown, error) {
+func (c Client) Display(ctx context.Context, id int64) (Shown, error) {
+	return c.display(ctx, id, "Display", "show message %d")
+}
+
+func (c Client) DisplayWithRemote(ctx context.Context, id int64) (Shown, error) {
+	return c.display(ctx, id, "DisplayWithRemote", "show message %d with its remote pictures")
+}
+
+func (c Client) display(ctx context.Context, id int64, method, what string) (Shown, error) {
 	var fd dbus.UnixFD
 	var blocked []string
 	var attachments []Attachment
-	if err := c.obj.CallWithContext(ctx, Interface+".Display", 0, id, remote).Store(&fd, &blocked, &attachments); err != nil {
-		return Shown{}, fmt.Errorf("%s: show message %d (remote content %t): %w", BusName, id, remote, err)
+	if err := c.obj.CallWithContext(ctx, Interface+"."+method, 0, id).Store(&fd, &blocked, &attachments); err != nil {
+		return Shown{}, fmt.Errorf("%s: "+what+": %w", BusName, id, err)
 	}
 	f, err := file(fd, fmt.Sprintf("message %d", id))
 	if err != nil {

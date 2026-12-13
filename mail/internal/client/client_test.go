@@ -150,13 +150,13 @@ func TestSelectingAMessageShowsItsBodyAndRemotePicturesOnlyOnceAllowed(t *testin
 	}
 	hs.do(func() { hs.c.reader.banner.OnButton() })
 	hs.run(func() { banner = hs.c.reader.banner.Revealed() })
-	if calls := hs.mail.called("Display"); !slices.Equal(calls, []string{"Display 3 false", "Display 3 true"}) || banner {
+	if calls := hs.mail.called("Display"); !slices.Equal(calls, []string{"Display 3", "DisplayWithRemote 3"}) || banner {
 		t.Fatalf("display calls %v, banner %v", calls, banner)
 	}
 	hs.pickSource(t, FolderOf("work", "Lists"))
 	hs.pickMessage(t, "Digest")
 	hs.run(func() { banner = hs.c.reader.banner.Revealed() })
-	if calls := hs.mail.called("Display"); calls[len(calls)-1] != "Display 5 false" || banner {
+	if calls := hs.mail.called("Display"); calls[len(calls)-1] != "Display 5" || banner {
 		t.Fatalf("a message without remote content: %v, banner %v", calls, banner)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {

@@ -119,7 +119,7 @@ func TestDisplayHandsOverTheSanitisedMessageAndFetchesRemoteContentOnRequest(t *
 	c := mailapi.NewClient(f.client)
 	ctx := context.Background()
 	f.engine.set([]byte(remoteMail), nil)
-	blocked, err := c.Display(ctx, int64(f.ids[0]), false)
+	blocked, err := c.Display(ctx, int64(f.ids[0]))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestDisplayHandsOverTheSanitisedMessageAndFetchesRemoteContentOnRequest(t *
 	if !strings.Contains(msg, "Subject: news") || strings.Contains(msg, "pics.example") || !strings.Contains(msg, "multipart/related") {
 		t.Errorf("the message shown:\n%s", msg)
 	}
-	allowed, err := c.Display(ctx, int64(f.ids[0]), true)
+	allowed, err := c.DisplayWithRemote(ctx, int64(f.ids[0]))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,10 +144,10 @@ func TestDisplayHandsOverTheSanitisedMessageAndFetchesRemoteContentOnRequest(t *
 		t.Errorf("the message shown with its remote content:\n%s", msg)
 	}
 	f.engine.set(nil, fmt.Errorf("account work: read: %w", imapsync.ErrOffline))
-	if _, err := c.Display(ctx, int64(f.ids[0]), false); errorName(err) != mailapi.ErrOffline {
+	if _, err := c.Display(ctx, int64(f.ids[0])); errorName(err) != mailapi.ErrOffline {
 		t.Fatalf("a message shown while offline: %v", err)
 	}
-	if _, err := c.Display(ctx, 9999, false); errorName(err) != mailapi.ErrNoSuchMessage {
+	if _, err := c.Display(ctx, 9999); errorName(err) != mailapi.ErrNoSuchMessage {
 		t.Fatalf("an unknown message shown: %v", err)
 	}
 }

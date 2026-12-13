@@ -113,7 +113,32 @@ func sealed(name string, data []byte) (*os.File, error) {
 	return os.NewFile(uintptr(fd), name), nil
 }
 
-func (m methods) Display(id int64, remote bool) (*os.File, []string, []mailapi.Attachment, *dbus.Error) {
+type refine func(ctx context.Context, f fetched, shown body.Display) (body.Display, error)
+
+func blocked(_ context.Context, _ fetched, shown body.Display) (body.Display, error) {
+	return shown, nil
+}
+
+func (m methods) withRemote(ctx context.Context, f fetched, shown body.Display) (body.Display, error) {
+	if len(shown.Remote) == 0 {
+		return shown, nil
+	}
+	resources, err := m.s.remote.Fetch(ctx, shown.Remote)
+	if err != nil {
+		m.s.log.Printf("lys-mail: %s: its remote content: %v", f.what, err)
+	}
+	return m.s.parser.Display(ctx, f.raw, resources)
+}
+
+func (m methods) Display(id int64) (*os.File, []string, []mailapi.Attachment, *dbus.Error) {
+	return m.display(id, blocked)
+}
+
+func (m methods) DisplayWithRemote(id int64) (*os.File, []string, []mailapi.Attachment, *dbus.Error) {
+	return m.display(id, m.withRemote)
+}
+
+func (m methods) display(id int64, then refine) (*os.File, []string, []mailapi.Attachment, *dbus.Error) {
 	ctx, cancel := callContext()
 	defer cancel()
 	f, derr := m.raw(ctx, id)
@@ -121,17 +146,11 @@ func (m methods) Display(id int64, remote bool) (*os.File, []string, []mailapi.A
 		return nil, nil, nil, derr
 	}
 	shown, err := m.s.parser.Display(ctx, f.raw, nil)
+	if err == nil {
+		shown, err = then(ctx, f, shown)
+	}
 	if err != nil {
 		return nil, nil, nil, f.failed(err)
-	}
-	if remote && len(shown.Remote) > 0 {
-		resources, err := m.s.remote.Fetch(ctx, shown.Remote)
-		if err != nil {
-			m.s.log.Printf("lys-mail: %s: its remote content: %v", f.what, err)
-		}
-		if shown, err = m.s.parser.Display(ctx, f.raw, resources); err != nil {
-			return nil, nil, nil, f.failed(err)
-		}
 	}
 	file, err := sealed(fmt.Sprintf("lys-mail message %d", id), shown.Message)
 	if err != nil {

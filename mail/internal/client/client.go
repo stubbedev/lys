@@ -32,7 +32,8 @@ type Mail interface {
 	Page(ctx context.Context, account, folder string, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error)
 	Inboxes(ctx context.Context, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, error)
 	Thread(ctx context.Context, thread int64, limit uint32) ([]mailapi.Summary, error)
-	Display(ctx context.Context, id int64, remote bool) (mailapi.Shown, error)
+	Display(ctx context.Context, id int64) (mailapi.Shown, error)
+	DisplayWithRemote(ctx context.Context, id int64) (mailapi.Shown, error)
 	Attachment(ctx context.Context, id int64, part string) (*os.File, error)
 	Sync(ctx context.Context, account string) error
 	Envelope(ctx context.Context, id int64) (mailapi.Envelope, error)

@@ -163,8 +163,16 @@ func (f *fakeMail) file(name, data string) (*os.File, error) {
 	return os.Open(path)
 }
 
-func (f *fakeMail) Display(_ context.Context, id int64, remote bool) (mailapi.Shown, error) {
-	if err := f.record("Display %d %t", id, remote); err != nil {
+func (f *fakeMail) Display(_ context.Context, id int64) (mailapi.Shown, error) {
+	return f.display(id, "Display", false)
+}
+
+func (f *fakeMail) DisplayWithRemote(_ context.Context, id int64) (mailapi.Shown, error) {
+	return f.display(id, "DisplayWithRemote", true)
+}
+
+func (f *fakeMail) display(id int64, method string, remote bool) (mailapi.Shown, error) {
+	if err := f.record("%s %d", method, id); err != nil {
 		return mailapi.Shown{}, err
 	}
 	f.mu.Lock()

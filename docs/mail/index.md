@@ -360,7 +360,8 @@ the date in Unix seconds and the flags among `seen`, `answered`, `flagged`,
 | `Page(s account, s folder, (xx) after, u limit)` | `a(xxxssssas)` | a page of the folder, newest first, at most 500, after the cursor `(date, id)` of the last summary of the page before; `(0, 0)` starts at the newest |
 | `Inboxes((xx) after, u limit)` | `a(xxxssssas)` | a page of every account's inbox together, as `Page` |
 | `Thread(x thread, u limit)` | `a(xxxssssas)` | a conversation's messages, oldest first, in whatever folder |
-| `Display(x id, b remote)` | `(has a(sssx))` | the message made safe to show, as a sealed memfd, the remote pictures it still blocks, and its attachments; `remote` fetches and shows its pictures |
+| `Display(x id)` | `(has a(sssx))` | the message made safe to show, as a sealed memfd, the remote pictures it blocks, and its attachments |
+| `DisplayWithRemote(x id)` | `(has a(sssx))` | as `Display`, with the remote pictures fetched and shown; those it could not fetch it still lists as blocked |
 | `Attachment(x id, s part)` | `h` | an attachment's bytes, as a sealed memfd, by its part as `Display` and `Body` list it |
 | `Flag(ax ids, b flagged)` | | sets or clears `\Flagged` on the server, then in the store |
 | `Move(ax ids, s folder)` | `a(xs)` | moves each message to the folder of that name in its own account, and names each where it landed and the folder it came from, for an undo; a message the server cannot name after the move (no UIDPLUS) is left out |
