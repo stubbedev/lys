@@ -392,17 +392,25 @@ func (c *Compositor) drawDesktop(pass *frame, o *output.Output, shown []*surface
 	if err := c.evictLabels(o); err != nil {
 		return shown, err
 	}
-	shown = c.drawOverlay(pass, o, shown)
+	return c.drawTopmost(pass, o, c.drawOverlay(pass, o, shown), 1)
+}
+
+func (c *Compositor) drawTopmost(pass *frame, o *output.Output, shown []*surface.Surface, fade float32) ([]*surface.Surface, error) {
 	for _, e := range c.layers {
+		from := len(pass.ops)
 		shown = c.drawPopups(pass, o, c.layerPopups(e), shown, popupBlur{regions: true, whole: c.blursLayer(e), look: &c.decor.Blur.Look})
+		if !isOverlay(e.surface) {
+			fadeOrDrop(pass, from, fade)
+		}
 	}
-	shown, err = c.drawInputPopups(pass, o, shown)
+	shown, err := c.drawInputPopups(pass, o, shown)
 	if err != nil {
 		return shown, err
 	}
+	from := len(pass.ops)
 	shown = c.drawUnmanaged(pass, o, shown)
-	shown = c.drawDragIcon(pass, o, shown)
-	return shown, nil
+	fadeOrDrop(pass, from, fade)
+	return c.drawDragIcon(pass, o, shown), nil
 }
 
 func (c *Compositor) drawWindow(pass *frame, o *output.Output, w *window, shown []*surface.Surface) []*surface.Surface {

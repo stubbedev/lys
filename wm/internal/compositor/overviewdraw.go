@@ -81,22 +81,7 @@ func (c *Compositor) drawOverview(pass *frame, o *output.Output, v *overviewView
 	if err := c.evictLabels(o); err != nil {
 		return shown, err
 	}
-	shown = c.drawLayers(pass, o, overlay, shown)
-	for _, e := range c.layers {
-		from = len(pass.ops)
-		shown = c.drawPopups(pass, o, c.layerPopups(e), shown, popupBlur{regions: true, whole: c.blursLayer(e), look: &c.decor.Blur.Look})
-		if !isOverlay(e.surface) {
-			fadeOrDrop(pass, from, 1-in)
-		}
-	}
-	shown, err := c.drawInputPopups(pass, o, shown)
-	if err != nil {
-		return shown, err
-	}
-	from = len(pass.ops)
-	shown = c.drawUnmanaged(pass, o, shown)
-	fadeOrDrop(pass, from, 1-in)
-	return c.drawDragIcon(pass, o, shown), nil
+	return c.drawTopmost(pass, o, c.drawLayers(pass, o, overlay, shown), 1-in)
 }
 
 func isOverlay(l *shell.LayerSurface) bool {
