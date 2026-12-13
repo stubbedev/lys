@@ -404,8 +404,6 @@ type deprecationProber struct {
 	message   string
 }
 
-var activeProber *deprecationProber
-
 // deprecation asks libxkbcommon whether it warns about a keysym spelled a
 // given way, and which name it recommends instead, from its own log: the table
 // of deprecated keysyms is private to the library.
@@ -443,12 +441,11 @@ func newDeprecationProber(l *library) (*deprecationProber, error) {
 	purego.RegisterLibFunc(&setLogFn, l.symbolBase, "xkb_context_set_log_fn")
 	setLevel(p.ctx, 30)
 	setVerbosity(p.ctx, 2)
-	activeProber = p
 	setLogFn(p.ctx, purego.NewCallback(func(_ uintptr, _ int32, format, args unsafe.Pointer) uintptr {
 		var buf [512]byte
-		n := activeProber.vsnprintf(&buf[0], uintptr(len(buf)), format, args)
+		n := p.vsnprintf(&buf[0], uintptr(len(buf)), format, args)
 		if n > 0 {
-			activeProber.message += string(buf[:min(int(n), len(buf)-1)])
+			p.message += string(buf[:min(int(n), len(buf)-1)])
 		}
 		return 0
 	}))
