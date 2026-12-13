@@ -122,13 +122,19 @@ type fingerprintSection struct {
 	busy      bool
 }
 
+// fingerReader is a reader opened for the user: the stages an
+// enrolment takes, and the fingers already enrolled.
+type fingerReader struct {
+	fp       *fprint
+	stages   int
+	enrolled []string
+}
+
 func (p *usersPanel) loadFingerprint() {
 	conn, user := p.conn, p.user
 	type opened struct {
-		fp       *fprint
-		stages   int
-		enrolled []string
-		err      error
+		reader fingerReader
+		err    error
 	}
 	async(p.k, func() opened {
 		return withTimeoutValue(func(ctx context.Context) opened {
@@ -141,14 +147,14 @@ func (p *usersPanel) loadFingerprint() {
 				return opened{err: err}
 			}
 			enrolled, err := fp.enrolled(ctx)
-			return opened{fp, stages, enrolled, err}
+			return opened{fingerReader{fp, stages, enrolled}, err}
 		})
 	}, func(o opened) {
 		if o.err != nil {
 			p.noFingerprint(o.err)
 			return
 		}
-		s := newFingerprintSection(p.k, o.fp, o.stages, o.enrolled, func(err error) { p.say(fingerprintProblem(err), err) })
+		s := newFingerprintSection(p.k, o.reader, func(err error) { p.say(fingerprintProblem(err), err) })
 		p.fingerprint = s
 		p.Append(newSection(p.k, "settings-section-users-fingerprint", s), false)
 	})
@@ -171,14 +177,14 @@ func withTimeoutValue[T any](fn func(context.Context) T) T {
 	return v
 }
 
-func newFingerprintSection(k *kit, fp *fprint, stages int, enrolled []string, fail func(error)) *fingerprintSection {
+func newFingerprintSection(k *kit, r fingerReader, fail func(error)) *fingerprintSection {
 	t := locale.T()
-	s := &fingerprintSection{ItemGroup: widget.NewItemGroup(), k: k, fp: fp, fail: fail, enrolled: enrolled}
+	s := &fingerprintSection{ItemGroup: widget.NewItemGroup(), k: k, fp: r.fp, fail: fail, enrolled: r.enrolled}
 	s.hands = newFingerHands(k, s.enroll)
 	s.hands.SetAccessibleName(t.Get("settings-fingerprint-progress"))
 	s.enrol = k.keyRow("settings-fingerprint-enrol")
 	s.enrol.SetControl(s.hands, widget.ItemControlWide)
-	s.ring = &enrollRing{stages: stages}
+	s.ring = &enrollRing{stages: r.stages}
 	s.cancel = k.cancelButton(s.finish)
 	s.progress = k.keyRow("settings-fingerprint-progress").withControl(s.cancel)
 	deleteAll := gapBox(widget.Row)

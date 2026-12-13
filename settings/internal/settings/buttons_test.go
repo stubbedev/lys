@@ -202,7 +202,7 @@ func TestOnlyTheDestructiveRolePaintsDestructive(t *testing.T) {
 // render on the destructive fill.
 func TestDeleteAllFingerprintsAndClearHistoryRenderRed(t *testing.T) {
 	k := testKit(t, "")
-	s := newFingerprintSection(k, nil, 5, []string{"right-index-finger"}, func(error) {})
+	s := newFingerprintSection(k, fingerReader{stages: 5, enrolled: []string{"right-index-finger"}}, func(error) {})
 	page := buildPage(k, launcherPage(nil))
 	col := gapBox(widget.Column)
 	col.Append(s, false)
