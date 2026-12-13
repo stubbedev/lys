@@ -58,17 +58,10 @@ func Start(t *testing.T) *Server {
 	return s
 }
 
-// StartDevice runs a network printer on IPv4 loopback, over TLS with a
-// self-signed certificate (ipps) or plain HTTP (ipp), answering its
-// attributes at any URI.
-func StartDevice(t *testing.T, secure bool, attrs ...ipp.Attr) *Server {
-	t.Helper()
-	return StartDeviceAt(t, "127.0.0.1:0", secure, attrs...)
-}
-
-// StartDeviceAt is StartDevice listening at addr ("[::1]:0" for IPv6
-// loopback).
-func StartDeviceAt(t *testing.T, addr string, secure bool, attrs ...ipp.Attr) *Server {
+// StartDevice runs a network printer at addr ("127.0.0.1:0", or
+// "[::1]:0" for IPv6 loopback) over TLS with a self-signed certificate
+// (ipps), answering its attributes at any URI.
+func StartDevice(t *testing.T, addr string, attrs ...ipp.Attr) *Server {
 	t.Helper()
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -76,11 +69,7 @@ func StartDeviceAt(t *testing.T, addr string, secure bool, attrs ...ipp.Attr) *S
 	}
 	s := &Server{printers: map[string][]ipp.Attr{}, device: attrs}
 	s.srv = &httptest.Server{Listener: ln, Config: &http.Server{Handler: http.HandlerFunc(s.serve), ReadHeaderTimeout: time.Minute}}
-	if secure {
-		s.srv.StartTLS()
-	} else {
-		s.srv.Start()
-	}
+	s.srv.StartTLS()
 	s.cleanup(t)
 	return s
 }

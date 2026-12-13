@@ -37,7 +37,7 @@ func laser(t *testing.T) (dnssd.Service, *ipptest.Server) {
 // laserAt is laser listening at addr, announced at its address.
 func laserAt(t *testing.T, addr string) (dnssd.Service, *ipptest.Server) {
 	t.Helper()
-	device := ipptest.StartDeviceAt(t, addr, true, ipp.String(ipp.TagName, "printer-name", "laser"),
+	device := ipptest.StartDevice(t, addr, ipp.String(ipp.TagName, "printer-name", "laser"),
 		ipp.Enum("printer-state", ipp.StateIdle),
 		ipp.String(ipp.TagKeyword, "media-supported", "iso_a5_148x210mm"),
 		ipp.String(ipp.TagKeyword, "media-default", "iso_a5_148x210mm"))
