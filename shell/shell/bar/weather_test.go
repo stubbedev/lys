@@ -127,7 +127,8 @@ func TestLoadFileAppliesWeatherAndWorldClock(t *testing.T) {
 func TestWeatherConditionLabels(t *testing.T) {
 	seen := map[string]weather.Condition{}
 	for c := weather.CondClear; c <= weather.CondUnknown; c++ {
-		id, ok := weatherConditionIDs[c]
+		look, ok := weatherLooks[c]
+		id := look.label
 		if !ok {
 			t.Fatalf("condition %d has no message id", c)
 		}

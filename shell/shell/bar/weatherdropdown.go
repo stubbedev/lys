@@ -263,7 +263,8 @@ func (v *weatherView) staleAlert(st weather.Status) *widget.Alert {
 // condIcon is a condition's glyph at scale times the text size,
 // colored by its condition class.
 func (v *weatherView) condIcon(c weather.Condition, isDay bool, scale float64) *widget.Icon {
-	return v.icon(weatherConditionIcon(c, isDay), scale, "weather-cond", weatherConditionClass(c))
+	look := weatherLookOf(c)
+	return v.icon(look.glyph(isDay), scale, "weather-cond", look.tint)
 }
 
 // currentHeader is the condition icon, the

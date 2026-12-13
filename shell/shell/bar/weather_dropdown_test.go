@@ -60,16 +60,16 @@ func TestWeatherNamesItsPlaceOrElseItsCoordinates(t *testing.T) {
 }
 
 func TestWeatherConditionIconsHaveDayAndNight(t *testing.T) {
-	if weatherConditionIcon(weather.CondClear, true) != "ld-sun-symbolic" || weatherConditionIcon(weather.CondClear, false) != "ld-moon-symbolic" {
+	if weatherLookOf(weather.CondClear).glyph(true) != "ld-sun-symbolic" || weatherLookOf(weather.CondClear).glyph(false) != "ld-moon-symbolic" {
 		t.Error("clear day/night icons")
 	}
-	if weatherConditionIcon(weather.CondRain, true) != weatherConditionIcon(weather.CondRain, false) {
+	if weatherLookOf(weather.CondRain).glyph(true) != weatherLookOf(weather.CondRain).glyph(false) {
 		t.Error("rain has a single glyph")
 	}
-	if weatherConditionIcon(weather.CondUnknown, true) != "ld-cloud-symbolic" {
+	if weatherLookOf(weather.CondUnknown).glyph(true) != "ld-cloud-symbolic" {
 		t.Error("unknown condition icon")
 	}
-	if weatherConditionClass(weather.CondHail) != "stormy" || weatherConditionClass(weather.CondMist) != "cloudy" {
+	if weatherLookOf(weather.CondHail).tint != "stormy" || weatherLookOf(weather.CondMist).tint != "cloudy" {
 		t.Error("condition classes")
 	}
 }

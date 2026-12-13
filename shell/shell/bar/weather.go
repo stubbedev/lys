@@ -14,94 +14,53 @@ import (
 	"github.com/stubbedev/lys/shell/service/weather"
 )
 
-// weatherConditionIDs is the condition vocabulary: one
-// _weather.ftl message per condition.
-var weatherConditionIDs = map[weather.Condition]string{
-	weather.CondClear:        "weather-clear",
-	weather.CondPartlyCloudy: "weather-partly-cloudy",
-	weather.CondCloudy:       "weather-cloudy",
-	weather.CondOvercast:     "weather-overcast",
-	weather.CondMist:         "weather-mist",
-	weather.CondFog:          "weather-fog",
-	weather.CondLightRain:    "weather-light-rain",
-	weather.CondRain:         "weather-rain",
-	weather.CondHeavyRain:    "weather-heavy-rain",
-	weather.CondDrizzle:      "weather-drizzle",
-	weather.CondLightSnow:    "weather-light-snow",
-	weather.CondSnow:         "weather-snow",
-	weather.CondHeavySnow:    "weather-heavy-snow",
-	weather.CondSleet:        "weather-sleet",
-	weather.CondThunderstorm: "weather-thunderstorm",
-	weather.CondWindy:        "weather-windy",
-	weather.CondHail:         "weather-hail",
-	weather.CondUnknown:      "weather-unknown",
+// weatherLook is how a condition shows: its _weather.ftl message, its
+// glyph by day and by night (one glyph where the set has no night
+// variant), and the dropdown's tint.
+type weatherLook struct {
+	label, day, night, tint string
 }
 
-func weatherConditionLabel(c weather.Condition) string {
-	id, ok := weatherConditionIDs[c]
-	if !ok {
-		id = weatherConditionIDs[weather.CondUnknown]
-	}
-	return i18n.T(id)
+// weatherLooks holds every condition's look.
+var weatherLooks = map[weather.Condition]weatherLook{
+	weather.CondClear:        {"weather-clear", "ld-sun-symbolic", "ld-moon-symbolic", "sunny"},
+	weather.CondPartlyCloudy: {"weather-partly-cloudy", "ld-cloud-sun-symbolic", "ld-cloud-moon-symbolic", "sunny"},
+	weather.CondCloudy:       {"weather-cloudy", "ld-cloudy-symbolic", "ld-cloudy-symbolic", "cloudy"},
+	weather.CondOvercast:     {"weather-overcast", "ld-cloud-symbolic", "ld-cloud-symbolic", "cloudy"},
+	weather.CondMist:         {"weather-mist", "ld-haze-symbolic", "ld-haze-symbolic", "cloudy"},
+	weather.CondFog:          {"weather-fog", "ld-cloud-fog-symbolic", "ld-cloud-fog-symbolic", "cloudy"},
+	weather.CondLightRain:    {"weather-light-rain", "ld-cloud-sun-rain-symbolic", "ld-cloud-moon-rain-symbolic", "rainy"},
+	weather.CondRain:         {"weather-rain", "ld-cloud-rain-symbolic", "ld-cloud-rain-symbolic", "rainy"},
+	weather.CondHeavyRain:    {"weather-heavy-rain", "ld-cloud-rain-wind-symbolic", "ld-cloud-rain-wind-symbolic", "rainy"},
+	weather.CondDrizzle:      {"weather-drizzle", "ld-cloud-drizzle-symbolic", "ld-cloud-drizzle-symbolic", "rainy"},
+	weather.CondLightSnow:    {"weather-light-snow", "ld-cloud-snow-symbolic", "ld-cloud-snow-symbolic", "snowy"},
+	weather.CondSnow:         {"weather-snow", "ld-cloud-snow-symbolic", "ld-cloud-snow-symbolic", "snowy"},
+	weather.CondHeavySnow:    {"weather-heavy-snow", "ld-cloud-snow-symbolic", "ld-cloud-snow-symbolic", "snowy"},
+	weather.CondSleet:        {"weather-sleet", "ld-cloud-hail-symbolic", "ld-cloud-hail-symbolic", "snowy"},
+	weather.CondThunderstorm: {"weather-thunderstorm", "ld-cloud-lightning-symbolic", "ld-cloud-lightning-symbolic", "stormy"},
+	weather.CondWindy:        {"weather-windy", "ld-wind-symbolic", "ld-wind-symbolic", "cloudy"},
+	weather.CondHail:         {"weather-hail", "ld-cloud-hail-symbolic", "ld-cloud-hail-symbolic", "stormy"},
+	weather.CondUnknown:      {"weather-unknown", "ld-cloud-symbolic", "ld-cloud-symbolic", "cloudy"},
 }
 
-// weatherConditionIcon picks the condition glyph: day and night
-// variants where the glyph set has them.
-func weatherConditionIcon(c weather.Condition, isDay bool) string {
-	switch c {
-	case weather.CondClear:
-		if isDay {
-			return "ld-sun-symbolic"
-		}
-		return "ld-moon-symbolic"
-	case weather.CondPartlyCloudy:
-		if isDay {
-			return "ld-cloud-sun-symbolic"
-		}
-		return "ld-cloud-moon-symbolic"
-	case weather.CondCloudy:
-		return "ld-cloudy-symbolic"
-	case weather.CondMist:
-		return "ld-haze-symbolic"
-	case weather.CondFog:
-		return "ld-cloud-fog-symbolic"
-	case weather.CondLightRain:
-		if isDay {
-			return "ld-cloud-sun-rain-symbolic"
-		}
-		return "ld-cloud-moon-rain-symbolic"
-	case weather.CondRain:
-		return "ld-cloud-rain-symbolic"
-	case weather.CondHeavyRain:
-		return "ld-cloud-rain-wind-symbolic"
-	case weather.CondDrizzle:
-		return "ld-cloud-drizzle-symbolic"
-	case weather.CondLightSnow, weather.CondSnow, weather.CondHeavySnow:
-		return "ld-cloud-snow-symbolic"
-	case weather.CondSleet, weather.CondHail:
-		return "ld-cloud-hail-symbolic"
-	case weather.CondThunderstorm:
-		return "ld-cloud-lightning-symbolic"
-	case weather.CondWindy:
-		return "ld-wind-symbolic"
+// weatherLookOf is c's look, the unknown condition's for a value outside
+// the enum.
+func weatherLookOf(c weather.Condition) weatherLook {
+	if l, ok := weatherLooks[c]; ok {
+		return l
 	}
-	return "ld-cloud-symbolic"
+	return weatherLooks[weather.CondUnknown]
 }
 
-// weatherConditionClass is the dropdown's
-// condition tint.
-func weatherConditionClass(c weather.Condition) string {
-	switch c {
-	case weather.CondClear, weather.CondPartlyCloudy:
-		return "sunny"
-	case weather.CondLightRain, weather.CondRain, weather.CondHeavyRain, weather.CondDrizzle:
-		return "rainy"
-	case weather.CondThunderstorm, weather.CondHail:
-		return "stormy"
-	case weather.CondLightSnow, weather.CondSnow, weather.CondHeavySnow, weather.CondSleet:
-		return "snowy"
+// weatherConditionLabel is c's localized name.
+func weatherConditionLabel(c weather.Condition) string { return i18n.T(weatherLookOf(c).label) }
+
+// glyph is the look's glyph by day or by night.
+func (l weatherLook) glyph(isDay bool) string {
+	if isDay {
+		return l.day
 	}
-	return "cloudy"
+	return l.night
 }
 
 // weatherUnits is the unit system the weather reads in: its degrees
@@ -225,7 +184,7 @@ func (m *weatherModule) render() {
 	}
 	label := weatherFormatLabel(cfg.Format, w, weatherUnitsIn(m.ctx))
 	m.btn.SetLabel(label)
-	m.setIcon(weatherConditionIcon(w.Current.Condition, w.Current.IsDay))
+	m.setIcon(weatherLookOf(w.Current.Condition).glyph(w.Current.IsDay))
 	detail := ""
 	if stale {
 		detail = i18n.T("weather-stale", i18n.Str("reading", label), i18n.Str("reason", weatherErrorText(st)))
