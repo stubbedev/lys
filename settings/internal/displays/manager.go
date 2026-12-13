@@ -365,12 +365,18 @@ func (o outcome) HandleZwlrOutputConfigurationV1Cancelled(wlr.ZwlrOutputConfigur
 }
 
 // Test asks whether the compositor would take settings, changing nothing.
-func (m *Manager) Test(settings []Setting) error { return m.configure(settings, true) }
+func (m *Manager) Test(settings []Setting) error {
+	return m.configure(settings, (*wlr.ZwlrOutputConfigurationV1).Test)
+}
 
 // Apply applies settings as one configuration.
-func (m *Manager) Apply(settings []Setting) error { return m.configure(settings, false) }
+func (m *Manager) Apply(settings []Setting) error {
+	return m.configure(settings, (*wlr.ZwlrOutputConfigurationV1).Apply)
+}
 
-func (m *Manager) configure(settings []Setting, test bool) error {
+// configure fills a configuration with settings and sends it with send,
+// the request testing it or applying it, waiting for the answer.
+func (m *Manager) configure(settings []Setting, send func(*wlr.ZwlrOutputConfigurationV1) error) error {
 	m.mu.Lock()
 	if m.manager == nil || m.closing {
 		m.mu.Unlock()
@@ -387,11 +393,7 @@ func (m *Manager) configure(settings []Setting, test bool) error {
 	cfg.AddCancelledHandler(o)
 	err = m.fillLocked(cfg, settings)
 	if err == nil {
-		if test {
-			err = cfg.Test()
-		} else {
-			err = cfg.Apply()
-		}
+		err = send(cfg)
 	}
 	m.mu.Unlock()
 	if err != nil {
