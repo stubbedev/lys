@@ -33,11 +33,72 @@ const (
 	a11yOptions
 )
 
-var a11yNames = [a11yOptions]string{"screen-reader", "large-text", "high-contrast", "sticky-keys", "slow-keys"}
+// a11yFeature is one option: its name in the state file, its label,
+// whether the greeter can offer it, how it is turned on or off, and the
+// lys-wm config it adds while on.
+type a11yFeature struct {
+	name, label string
+	offered     func(a11yDeps) bool
+	enact       func(s *screen, on bool)
+	wmConfig    string
+}
 
-var a11yLabels = [a11yOptions]string{"greeter-screen-reader", "greeter-large-text", "greeter-high-contrast", "greeter-sticky-keys", "greeter-slow-keys"}
+var a11yFeatures = [a11yOptions]a11yFeature{
+	ScreenReader: {
+		name: "screen-reader", label: "greeter-screen-reader",
+		offered: func(d a11yDeps) bool { return d.readerFound },
+		enact:   (*screen).screenReader,
+	},
+	LargeText: {
+		name: "large-text", label: "greeter-large-text",
+		offered: always,
+		enact:   func(s *screen, on bool) { s.d.a11y.textScale(largeTextScale(on)) },
+	},
+	HighContrast: {
+		name: "high-contrast", label: "greeter-high-contrast",
+		offered: always,
+		enact:   func(s *screen, on bool) { s.d.a11y.highContrast(on) },
+	},
+	StickyKeys: {
+		name: "sticky-keys", label: "greeter-sticky-keys",
+		offered:  wmDispatches,
+		enact:    dispatching(stickyKeysAction),
+		wmConfig: "    sticky_keys: true\n",
+	},
+	SlowKeys: {
+		name: "slow-keys", label: "greeter-slow-keys",
+		offered:  wmDispatches,
+		enact:    dispatching(slowKeysAction),
+		wmConfig: fmt.Sprintf("    slow_keys: %d\n", SlowKeysDelay.Milliseconds()),
+	},
+}
 
-func (o A11yOption) String() string { return a11yNames[o] }
+func (o A11yOption) String() string { return a11yFeatures[o].name }
+
+func always(a11yDeps) bool { return true }
+
+func wmDispatches(d a11yDeps) bool { return d.dispatch != nil }
+
+// dispatching enacts an option through the lys-wm action it names.
+func dispatching(action func(on bool) string) func(s *screen, on bool) {
+	return func(s *screen, on bool) { s.d.a11y.dispatch(action(on)) }
+}
+
+func largeTextScale(large bool) float64 {
+	if large {
+		return LargeTextScale
+	}
+	return 1
+}
+
+func stickyKeysAction(on bool) string { return "stickykeys " + onOff(on) }
+
+func slowKeysAction(on bool) string {
+	if on {
+		return fmt.Sprintf("slowkeys %d", SlowKeysDelay.Milliseconds())
+	}
+	return "slowkeys 0"
+}
 
 type Accessibility [a11yOptions]bool
 
@@ -69,20 +130,28 @@ func parseAccessibility(path, data string) (Accessibility, error) {
 		if name == "" {
 			continue
 		}
-		i := slices.Index(a11yNames[:], name)
+		i := slices.IndexFunc(a11yFeatures[:], func(f a11yFeature) bool { return f.name == name })
 		if i < 0 {
-			return Accessibility{}, fmt.Errorf("greeter: %s names %q, not one of %v", path, name, a11yNames)
+			return Accessibility{}, fmt.Errorf("greeter: %s names %q, not one of %v", path, name, a11yOptionNames())
 		}
 		a[i] = true
 	}
 	return a, nil
 }
 
+func a11yOptionNames() []string {
+	names := make([]string, 0, a11yOptions)
+	for _, f := range a11yFeatures {
+		names = append(names, f.name)
+	}
+	return names
+}
+
 func (a Accessibility) String() string {
 	var b strings.Builder
 	for o, on := range a {
 		if on {
-			b.WriteString(a11yNames[o] + "\n")
+			b.WriteString(a11yFeatures[o].name + "\n")
 		}
 	}
 	return b.String()
@@ -90,29 +159,12 @@ func (a Accessibility) String() string {
 
 func (a Accessibility) WMConfig() string {
 	var b strings.Builder
-	if a[StickyKeys] {
-		b.WriteString("    sticky_keys: true\n")
-	}
-	if a[SlowKeys] {
-		fmt.Fprintf(&b, "    slow_keys: %d\n", SlowKeysDelay.Milliseconds())
+	for o, on := range a {
+		if on {
+			b.WriteString(a11yFeatures[o].wmConfig)
+		}
 	}
 	return b.String()
-}
-
-func wmAction(o A11yOption, on bool) string {
-	switch o {
-	case StickyKeys:
-		if on {
-			return "stickykeys on"
-		}
-		return "stickykeys off"
-	case SlowKeys:
-		if on {
-			return fmt.Sprintf("slowkeys %d", SlowKeysDelay.Milliseconds())
-		}
-		return "slowkeys 0"
-	}
-	return ""
 }
 
 type a11yDeps struct {
@@ -141,12 +193,8 @@ type a11yMenu struct {
 func (s *screen) a11yButton(font render.Font) *widget.Box {
 	th := widget.Current()
 	m := &s.a11y
-	m.available = [a11yOptions]bool{
-		ScreenReader: s.d.a11y.readerFound,
-		LargeText:    true,
-		HighContrast: true,
-		StickyKeys:   s.d.a11y.dispatch != nil,
-		SlowKeys:     s.d.a11y.dispatch != nil,
+	for o, f := range a11yFeatures {
+		m.available[o] = f.offered(s.d.a11y)
 	}
 	m.button = widget.NewButton(widget.NewThemeIcon(accessibilityIcon, lockview.PowerIconPx), 0, 0)
 	m.button.AddClass("lock-a11y-button", css.Ghost, css.Icon, css.Large)
@@ -157,9 +205,9 @@ func (s *screen) a11yButton(font render.Font) *widget.Box {
 	m.content = widget.NewBox(widget.Column, th.Spacing/2, 0)
 	m.content.AddClass("lock-a11y-menu")
 	for o := range a11yOptions {
-		row := widget.NewSwitchRow(font, px, t(a11yLabels[o]), "", func(on bool) { s.setA11y(o, on) })
-		row.SetAccessibleName(t(a11yLabels[o]))
-		row.Switch().SetAccessibleName(t(a11yLabels[o]))
+		row := widget.NewSwitchRow(font, px, t(a11yFeatures[o].label), "", func(on bool) { s.setA11y(o, on) })
+		row.SetAccessibleName(t(a11yFeatures[o].label))
+		row.Switch().SetAccessibleName(t(a11yFeatures[o].label))
 		row.SetVisible(m.available[o])
 		m.rows[o] = row
 		m.content.Append(row, false)
@@ -231,23 +279,7 @@ func (s *screen) setA11y(o A11yOption, on bool) {
 	})
 }
 
-func (s *screen) enactA11y(o A11yOption, on bool) {
-	d := s.d.a11y
-	switch o {
-	case ScreenReader:
-		s.screenReader(on)
-	case LargeText:
-		scale := 1.0
-		if on {
-			scale = LargeTextScale
-		}
-		d.textScale(scale)
-	case HighContrast:
-		d.highContrast(on)
-	case StickyKeys, SlowKeys:
-		d.dispatch(wmAction(o, on))
-	}
-}
+func (s *screen) enactA11y(o A11yOption, on bool) { a11yFeatures[o].enact(s, on) }
 
 func (s *screen) screenReader(on bool) {
 	m := &s.a11y
