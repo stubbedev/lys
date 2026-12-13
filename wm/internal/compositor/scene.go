@@ -426,20 +426,54 @@ func (c *Compositor) drawWindow(pass *frame, o *output.Output, w *window, shown 
 		c.drawBud(pass, o, w.bud, at, 1-travelled(w.motion.Source(), w.motion.At(c.frameTime), w.motion.Target()))
 	}
 	from := len(pass.ops)
-	shown = c.paintWindow(pass, o, w, at, w.fade.At(c.frameTime)*v.alpha, false, shown)
+	shown = c.paintWindow(pass, o, w, windowPaint{at: at, alpha: w.fade.At(c.frameTime) * v.alpha, border: drawnBorder{}}, shown)
 	if err := errors.Join(c.drawWobble(pass, o, w, from), c.drawMorph(pass, o, w, v, from), c.drawWindowGenie(pass, o, w, from)); err != nil {
 		c.report(fmt.Errorf("compositor: deform window %d: %w", w.id, err))
 	}
 	return shown
 }
 
-func (c *Compositor) paintWindow(pass *frame, o *output.Output, w *window, at image.Rectangle, alpha float64, wholeBorder bool, shown []*surface.Surface) []*surface.Surface {
+type windowPaint struct {
+	at     image.Rectangle
+	alpha  float64
+	border windowBorder
+}
+
+type windowBorder interface {
+	mask(c *Compositor, o *output.Output, w *window) render.Mask
+	inPlace(c *Compositor, pass *frame, o *output.Output, w *window)
+	moved(c *Compositor, pass *frame, o *output.Output, w *window, at image.Rectangle)
+}
+
+type drawnBorder struct{}
+
+func (drawnBorder) mask(c *Compositor, o *output.Output, w *window) render.Mask {
+	return c.drawnMask(o, w)
+}
+
+func (drawnBorder) inPlace(c *Compositor, pass *frame, o *output.Output, w *window) {
+	c.drawOutlined(pass, o, w)
+}
+
+func (drawnBorder) moved(*Compositor, *frame, *output.Output, *window, image.Rectangle) {}
+
+type wholeBorder struct{}
+
+func (wholeBorder) mask(c *Compositor, o *output.Output, w *window) render.Mask {
+	return c.windowMask(o, w)
+}
+
+func (wholeBorder) inPlace(*Compositor, *frame, *output.Output, *window) {}
+
+func (wholeBorder) moved(c *Compositor, pass *frame, o *output.Output, w *window, at image.Rectangle) {
+	outer := deviceRect(o, at)
+	c.drawBorderIn(pass, o, w, outer, outer.Inset(o.Scale().ToDevice(c.borderWidth(w))))
+}
+
+func (c *Compositor) paintWindow(pass *frame, o *output.Output, w *window, p windowPaint, shown []*surface.Surface) []*surface.Surface {
 	from := len(pass.ops)
 	c.drawShadow(pass, o, w)
-	mask := c.windowMask(o, w)
-	if !wholeBorder {
-		mask = c.drawnMask(o, w)
-	}
+	mask := p.border.mask(c, o, w)
 	top := w.top.Surface()
 	look, mica := &w.decided.look, w.decided.mica
 	rims := len(pass.rims)
@@ -464,18 +498,13 @@ func (c *Compositor) paintWindow(pass *frame, o *output.Output, w *window, at im
 		c.report(fmt.Errorf("compositor: the rim of window %d: %w", w.id, err))
 	}
 	c.drawTitlebar(pass, o, w, c.drawnMask(o, w))
-	if !wholeBorder {
-		c.drawOutlined(pass, o, w)
+	p.border.inPlace(c, pass, o, w)
+	if p.at != w.tile {
+		pass.remap(from, deviceRect(o, w.tile), deviceRect(o, p.at))
 	}
-	if at != w.tile {
-		pass.remap(from, deviceRect(o, w.tile), deviceRect(o, at))
-	}
-	if wholeBorder {
-		outer := deviceRect(o, at)
-		c.drawBorderIn(pass, o, w, outer, outer.Inset(o.Scale().ToDevice(c.borderWidth(w))))
-	}
-	if alpha < 1 {
-		pass.fade(from, float32(max(alpha, 0)))
+	p.border.moved(c, pass, o, w, p.at)
+	if p.alpha < 1 {
+		pass.fade(from, float32(max(p.alpha, 0)))
 	}
 	return shown
 }
