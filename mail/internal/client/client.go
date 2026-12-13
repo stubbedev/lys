@@ -90,6 +90,7 @@ type Config struct {
 	Host    Host
 	Mail    Mail
 	Shelf   *Shelf
+	Files   LocalFiles
 	Font    render.Font
 	Sheet   *widget.Stylesheet
 	KeySym  keys.Translator

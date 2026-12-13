@@ -126,7 +126,7 @@ func Run(mode Mode, uri string) error {
 	})
 	mail := mailapi.NewClient(conn)
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
-		Host: h, Mail: mail, Shelf: shelf, Font: font, Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
+		Host: h, Mail: mail, Shelf: shelf, Files: OSFiles{MIME: db}, Font: font, Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
 		Load:    func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, src, req) },
 		OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(),
 	}}

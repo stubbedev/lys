@@ -269,7 +269,7 @@ func newHarness(t *testing.T, mail *fakeMail) *harness {
 	theme := apptheme.New(conf)
 	hs.run(func() {
 		hs.c = New(Config{
-			Host: hs, Mail: mail, Shelf: shelf, Font: treetest.Font(t), Sheet: theme.Sheet, KeySym: treetest.KeySym,
+			Host: hs, Mail: mail, Shelf: shelf, Files: OSFiles{MIME: hs.mime}, Font: treetest.Font(t), Sheet: theme.Sheet, KeySym: treetest.KeySym,
 			MIME: hs.mime, Load: hs.load, Zone: time.UTC, Now: func() time.Time { return now }, Log: log.New(hs.logged, "", 0),
 		})
 	})

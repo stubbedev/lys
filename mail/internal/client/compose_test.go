@@ -442,6 +442,34 @@ func TestAttachedFilesGoOutWithTheirNamesTypesAndBytes(t *testing.T) {
 	}
 }
 
+type unopenable struct{}
+
+func (unopenable) Inspect(string) (LocalFile, error) {
+	return LocalFile{Size: 3, Media: "text/plain"}, nil
+}
+
+func (unopenable) Open(path string) (*os.File, error) {
+	return nil, fmt.Errorf("open %s: %w", path, os.ErrNotExist)
+}
+
+func TestAFileThatCannotBeOpenedIsNotSentAndTheMessageStaysOpen(t *testing.T) {
+	hs := newHarness(t, composingMail(t))
+	hs.do(func() { hs.c.cfg.Files = unopenable{} })
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	w, m := hs.window(t)
+	hs.composeKey(w, 'a', app.ModCtrl|app.ModShift)
+	hs.do(func() { w.choose([]string{"/picked/plan.txt"}) })
+	if got := hs.attachedNames(m); len(got) != 1 || !strings.HasPrefix(got[0], "plan.txt (") {
+		t.Fatalf("attached %q", got)
+	}
+	hs.do(func() { m.to.SetText("grace@navy.example") })
+	hs.composeKey(w, xkb.KeyReturn, app.ModCtrl)
+	if sent := hs.mail.compose().sent; len(sent) != 0 || w.closed || w.toasts[len(w.toasts)-1] != locale.T().Get("mail-compose-send-failed") {
+		t.Fatalf("sent %+v, closed %t, toasts %q", sent, w.closed, w.toasts)
+	}
+}
+
 func TestADraftIsSavedResumedAndReplacedEachTime(t *testing.T) {
 	f := composingMail(t)
 	f.folders["work"] = append(f.folders["work"], mailapi.Folder{Name: "Drafts", Role: "drafts"})

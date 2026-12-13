@@ -73,6 +73,39 @@ func TestTheShelfKeepsCopiesInAFolderOfItsOwnUntilItCloses(t *testing.T) {
 	}
 }
 
+func TestTheShelfDiscardsOnlyWhatIsOnIt(t *testing.T) {
+	s, err := OpenShelf(filepath.Join(t.TempDir(), "run"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	msg, err := s.Message(3, "x", strings.NewReader("body"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Discard(msg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(msg); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the discarded copy stays: %v", err)
+	}
+	if err := s.Discard(msg); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("discarding it again: %v, want ErrNotExist", err)
+	}
+	outside := filepath.Join(t.TempDir(), "keep.txt")
+	if err := os.WriteFile(outside, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{outside, s.Dir(), filepath.Join(s.Dir(), "..", "x")} {
+		if err := s.Discard(path); err == nil || !strings.Contains(err.Error(), "not on the shelf") {
+			t.Errorf("discard %s: %v, want a refusal", path, err)
+		}
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatalf("a file off the shelf went: %v", err)
+	}
+}
+
 func TestAShelvingThatFailsLeavesNothingHalfWritten(t *testing.T) {
 	s, err := OpenShelf(filepath.Join(t.TempDir(), "run"))
 	if err != nil {

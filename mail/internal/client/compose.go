@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -356,18 +355,11 @@ func (m *composer) attach() {
 		off(m, func(context.Context) ([]attached, error) {
 			out := make([]attached, 0, len(paths))
 			for _, p := range paths {
-				info, err := os.Stat(p)
+				f, err := m.cfg.Files.Inspect(p)
 				if err != nil {
 					return nil, err
 				}
-				if !info.Mode().IsRegular() {
-					return nil, fmt.Errorf("attach %s: not a file", p)
-				}
-				media, err := m.cfg.MIME.TypeOfFile(p)
-				if err != nil {
-					return nil, err
-				}
-				out = append(out, attached{name: filepath.Base(p), size: info.Size(), path: p, media: media})
+				out = append(out, attached{name: filepath.Base(p), size: f.Size, path: p, media: f.Media})
 			}
 			return out, nil
 		}, func(more []attached, err error) {
@@ -427,47 +419,50 @@ func (m *composer) invalid(fe *fieldError) {
 	}
 }
 
-func withFiles[T any](ctx context.Context, d mailapi.Draft, local []attached, call func(ctx context.Context, d mailapi.Draft) (T, error)) (T, error) {
+type outgoing struct {
+	draft mailapi.Draft
+	local []attached
+}
+
+func deliver[T any](ctx context.Context, files LocalFiles, out outgoing, call func(ctx context.Context, d mailapi.Draft) (T, error)) (T, error) {
 	var zero T
-	files := make([]*os.File, 0, len(local))
+	opened := make([]*os.File, 0, len(out.local))
 	defer func() {
-		for _, f := range files {
+		for _, f := range opened {
 			_ = f.Close()
 		}
 	}()
-	for _, a := range local {
-		f, err := os.Open(a.path)
+	d := out.draft
+	for _, a := range out.local {
+		f, err := files.Open(a.path)
 		if err != nil {
 			return zero, err
 		}
-		files = append(files, f)
+		opened = append(opened, f)
 		d.Files = append(d.Files, mailapi.File{Name: a.name, Type: a.media, Data: dbus.UnixFD(intconv.Must[int32](f.Fd()))})
 	}
 	return call(ctx, d)
 }
 
-func (m *composer) locals() []attached {
-	return slices.DeleteFunc(slices.Clone(m.attached), func(a attached) bool { return !a.local() })
-}
-
-func (m *composer) ready() (mailapi.Draft, bool) {
+func (m *composer) ready() (outgoing, bool) {
 	if m.busy {
-		return mailapi.Draft{}, false
+		return outgoing{}, false
 	}
 	d, fe := m.draft()
 	if fe != nil {
 		m.invalid(fe)
-		return mailapi.Draft{}, false
+		return outgoing{}, false
 	}
-	return d, true
+	local := slices.DeleteFunc(slices.Clone(m.attached), func(a attached) bool { return !a.local() })
+	return outgoing{draft: d, local: local}, true
 }
 
 func (m *composer) send() {
-	d, ok := m.ready()
+	out, ok := m.ready()
 	if !ok {
 		return
 	}
-	if len(d.To)+len(d.Cc)+len(d.Bcc) == 0 {
+	if d := out.draft; len(d.To)+len(d.Cc)+len(d.Bcc) == 0 {
 		m.win.Toast(locale.T().Get("mail-compose-no-recipient"))
 		if err := m.win.Focus(m.to); err != nil {
 			m.cfg.Log.Printf("mail: %v", err)
@@ -475,9 +470,8 @@ func (m *composer) send() {
 		return
 	}
 	m.busy = true
-	local := m.locals()
 	offFor(m, sendTimeout, func(ctx context.Context) ([]string, error) {
-		return withFiles(ctx, d, local, m.cfg.Mail.Send)
+		return deliver(ctx, m.cfg.Files, out, m.cfg.Mail.Send)
 	}, func(problems []string, err error) {
 		m.busy = false
 		if err != nil {
@@ -494,14 +488,13 @@ func (m *composer) send() {
 }
 
 func (m *composer) save() {
-	d, ok := m.ready()
+	out, ok := m.ready()
 	if !ok {
 		return
 	}
 	m.busy = true
-	local := m.locals()
 	offFor(m, sendTimeout, func(ctx context.Context) (mailapi.Saved, error) {
-		return withFiles(ctx, d, local, m.cfg.Mail.SaveDraft)
+		return deliver(ctx, m.cfg.Files, out, m.cfg.Mail.SaveDraft)
 	}, func(saved mailapi.Saved, err error) {
 		m.busy = false
 		if err != nil {

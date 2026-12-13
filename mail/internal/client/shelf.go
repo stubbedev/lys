@@ -84,6 +84,16 @@ func (s *Shelf) put(path string, src io.Reader) (string, error) {
 	return path, nil
 }
 
+func (s *Shelf) Discard(path string) error {
+	if rel, err := filepath.Rel(s.dir, path); err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return fmt.Errorf("discard %s: it is not on the shelf %s", path, s.dir)
+	}
+	if err := os.Remove(path); err != nil {
+		return fmt.Errorf("discard %s: %w", path, err)
+	}
+	return nil
+}
+
 func (s *Shelf) Message(id int64, subject string, src io.Reader) (string, error) {
 	return s.put(filepath.Join(s.dir, strconv.FormatInt(id, 10), fileName(subject, strconv.FormatInt(id, 10))+".eml"), src)
 }

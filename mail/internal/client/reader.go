@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"fmt"
-	"os"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/preview"
@@ -170,7 +169,7 @@ func (r *reader) discard(path string) {
 		return
 	}
 	r.c.cfg.Host.Spawn(func() {
-		if err := os.Remove(path); err != nil {
+		if err := r.c.cfg.Shelf.Discard(path); err != nil {
 			r.c.cfg.Log.Printf("mail: %v", err)
 		}
 	})
