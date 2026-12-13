@@ -295,7 +295,7 @@ func (t rawTIFF) readRaw(ifd map[uint16]ifdEntry, maxPixels int) (dngRaw, error)
 	}
 	raw := dngRaw{w: w, h: h, spp: spp, samples: make([]uint16, w*h*spp)}
 	for i, seg := range segs {
-		if err := t.segment(&raw, seg.data, compression, bits, seg.x0, seg.y0, segW, segH); err != nil {
+		if err := t.segment(&raw, seg.data, compression, bits, image.Rect(seg.x0, seg.y0, seg.x0+segW, seg.y0+segH)); err != nil {
 			return dngRaw{}, fmt.Errorf("segment %d: %w", i, err)
 		}
 	}
@@ -346,9 +346,10 @@ func (t rawTIFF) segments(ifd map[uint16]ifdEntry, w, h int) ([]tiffSegment, int
 	return segs, segW, segH, nil
 }
 
-// segment decodes one strip or tile of segW x segH pixels into raw at
-// (x0, y0), what lies past the image's edge dropped.
-func (t rawTIFF) segment(raw *dngRaw, data []byte, compression uint32, bits, x0, y0, segW, segH int) error {
+// segment decodes one strip or tile into raw at its place, area, what
+// lies past the image's edge dropped.
+func (t rawTIFF) segment(raw *dngRaw, data []byte, compression uint32, bits int, area image.Rectangle) error {
+	x0, y0, segW, segH := area.Min.X, area.Min.Y, area.Dx(), area.Dy()
 	put := func(x, y, c int, v uint16) {
 		if x0+x < raw.w && y0+y < raw.h {
 			raw.samples[((y0+y)*raw.w+x0+x)*raw.spp+c] = v

@@ -297,10 +297,11 @@ func (t *xtransTile) run(x *xtransImage, top, left int, out rgbPlane) {
 	for d := 1; d < xtransDirs; d++ {
 		copy(t.rgb[d], rgb0)
 	}
-	t.greens(x, top, left, mrow, mcol)
-	t.solitary(x, top, left, mrow, mcol)
-	t.redBlue(x, top, left, mrow, mcol)
-	t.blocks(x, top, left, mrow, mcol)
+	span := image.Rect(left, top, mcol, mrow)
+	t.greens(x, span)
+	t.solitary(x, span)
+	t.redBlue(x, span)
+	t.blocks(x, span)
 	t.homogeneity(mrow-top, mcol-left)
 	if h-top < xtransSide+4 {
 		mrow = h - top + 2
@@ -349,7 +350,8 @@ func clip1(v float32) float32 { return min(max(v, 0), 1) }
 
 // greens interpolates each non-green pixel's green horizontally,
 // vertically and along both diagonals, bounded by its hexagon's.
-func (t *xtransTile) greens(x *xtransImage, top, left, mrow, mcol int) {
+func (t *xtransTile) greens(x *xtransImage, span image.Rectangle) {
+	top, left, mrow, mcol := span.Min.Y, span.Min.X, span.Max.Y, span.Max.X
 	for row := top; row < mrow; row++ {
 		swap := 0
 		if (row-x.hexes.sgrow)%3 == 0 {
@@ -380,7 +382,8 @@ func (t *xtransTile) greens(x *xtransImage, top, left, mrow, mcol int) {
 
 // solitary interpolates red and blue at each solitary green pixel, in
 // each direction.
-func (t *xtransTile) solitary(x *xtransImage, top, left, mrow, mcol int) {
+func (t *xtransTile) solitary(x *xtransImage, span image.Rectangle) {
+	top, left, mrow, mcol := span.Min.Y, span.Min.X, span.Max.Y, span.Max.X
 	sgrow, sgcol := x.hexes.sgrow, x.hexes.sgcol
 	for row := (top-sgrow+4)/3*3 + sgrow; row < mrow-2; row += 3 {
 		for col := (left-sgcol+4)/3*3 + sgcol; col < mcol-2; col += 3 {
@@ -423,7 +426,8 @@ func (t *xtransTile) solitary(x *xtransImage, top, left, mrow, mcol int) {
 
 // redBlue interpolates red at each blue pixel and blue at each red one,
 // in each direction.
-func (t *xtransTile) redBlue(x *xtransImage, top, left, mrow, mcol int) {
+func (t *xtransTile) redBlue(x *xtransImage, span image.Rectangle) {
+	top, left, mrow, mcol := span.Min.Y, span.Min.X, span.Max.Y, span.Max.X
 	for row := top + 3; row < mrow-3; row++ {
 		for col := left + 3; col < mcol-3; col++ {
 			f := 2 - x.colour(row, col)
@@ -457,7 +461,8 @@ func absf(v float32) float32 { return max(v, -v) }
 
 // blocks interpolates red and blue at the green pixels of 2x2 blocks of
 // green, in each direction.
-func (t *xtransTile) blocks(x *xtransImage, top, left, mrow, mcol int) {
+func (t *xtransTile) blocks(x *xtransImage, span image.Rectangle) {
+	top, left, mrow, mcol := span.Min.Y, span.Min.X, span.Max.Y, span.Max.X
 	for row := top + 2; row < mrow-2; row++ {
 		if (row-x.hexes.sgrow)%3 == 0 {
 			continue
