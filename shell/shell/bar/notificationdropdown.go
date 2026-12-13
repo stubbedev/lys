@@ -82,7 +82,7 @@ type notificationView struct {
 
 func notificationDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
-	v := &notificationView{ctx: ctx, svc: ctx.Notifications, font: font, px: px, now: time.Now, minter: notifyui.Minter(ctx.App)}
+	v := &notificationView{ctx: ctx, svc: ctx.Notifications, font: font, px: px, now: ctx.Clock.Now, minter: notifyui.Minter(ctx.App)}
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	if v.svc != nil {
 		v.pageOf = v.svc.Page

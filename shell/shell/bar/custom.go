@@ -390,7 +390,7 @@ func (m *customModule) followCommand(command string) error {
 	} else {
 		var running context.Context
 		spec.sample = func() (customSample, bool) { return m.commandOutput(running, command) }
-		grid := pollGrid(intconv.Duration(m.def.IntervalMs, time.Millisecond))
+		grid := pollGrid(intconv.Duration(m.def.IntervalMs, time.Millisecond), m.ctx.Clock.Now)
 		spec.source = func(life context.Context, spawn func(func()), fire func(), pace func(time.Duration) time.Duration) error {
 			running = life
 			if m.def.IntervalMs > 0 {

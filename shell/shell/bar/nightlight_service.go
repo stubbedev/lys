@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/tzdb"
 	"github.com/stubbedev/lys/lib/xdg"
 
+	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/internal/clockwatch"
 	"github.com/stubbedev/lys/shell/service/nightlight"
 )
@@ -43,7 +44,7 @@ type sunsetEnv struct {
 	clockJumps func(ctx context.Context, onJump func()) error
 }
 
-func liveSunsetEnv(vars xdg.Env) (sunsetEnv, error) {
+func liveSunsetEnv(vars xdg.Env, clock *timeclock.Wall) (sunsetEnv, error) {
 	dir, ok := vars.StateDir(identity.Name)
 	if !ok {
 		return sunsetEnv{}, errors.New("nightlight: no state directory: neither XDG_STATE_HOME nor HOME is an absolute path")
@@ -56,8 +57,8 @@ func liveSunsetEnv(vars xdg.Env) (sunsetEnv, error) {
 			}
 			return f, nil
 		},
-		now:        time.Now,
-		after:      func(d time.Duration, fn func()) func() bool { return time.AfterFunc(d, fn).Stop },
+		now:        clock.Now,
+		after:      clock.AfterFunc,
 		stateDir:   dir,
 		locate:     func() (geo.Coordinates, error) { return nightlight.Locate(tzdb.System) },
 		clockJumps: clockwatch.Watch,
@@ -99,9 +100,9 @@ type nightlightService struct {
 	watchers  []nightlightWatcher
 	nextWatch int
 
-	life   context.Context
-	cancel context.CancelFunc
-	timer  *time.Timer
+	life     context.Context
+	cancel   context.CancelFunc
+	stopTick func() bool
 }
 
 type nightlightWatcher struct {
@@ -110,7 +111,7 @@ type nightlightWatcher struct {
 }
 
 func startNightlight(ctx ModuleContext, owner *serialWorker) *nightlightService {
-	env, err := liveSunsetEnv(xdg.OS)
+	env, err := liveSunsetEnv(xdg.OS, ctx.Clock)
 	if err != nil {
 		log.Print(err)
 		return &nightlightService{ctx: ctx, owner: owner, cfg: ctx.Config.Nightlight, unavailable: err}
@@ -310,10 +311,10 @@ func (s *nightlightService) armTick() {
 	if !ok {
 		return
 	}
-	if s.timer != nil {
-		s.timer.Stop()
+	if s.stopTick != nil {
+		s.stopTick()
 	}
-	s.timer = time.AfterFunc(s.nextTick(days), func() { s.ctx.Invoke(s.tick) })
+	s.stopTick = s.ctx.Clock.AfterFunc(s.nextTick(days), func() { s.ctx.Invoke(s.tick) })
 }
 
 func (s *nightlightService) nextTick(days nightlight.Daylight) time.Duration {
@@ -332,8 +333,8 @@ func (s *nightlightService) stop() {
 	if s.cancel != nil {
 		s.cancel()
 	}
-	if s.timer != nil {
-		s.timer.Stop()
+	if s.stopTick != nil {
+		s.stopTick()
 	}
 	if s.stopPreview != nil {
 		s.stopPreview()

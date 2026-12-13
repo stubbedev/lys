@@ -301,7 +301,7 @@ func (v *weatherView) currentHeader(w *weather.Weather, units weatherUnits) widg
 	city.SetEllipsize(widget.EllipsizeEnd)
 	city.SetAlignment(render.AlignEnd)
 	place.Append(city, false)
-	ago := v.label(weatherUpdatedAgo(w.UpdatedAt, time.Now()), styling.Body, "weather-updated")
+	ago := v.label(weatherUpdatedAgo(w.UpdatedAt, v.ctx.Clock.Now()), styling.Body, "weather-updated")
 	ago.AddClass(css.Caption, css.DimLabel)
 	ago.SetAlignment(render.AlignEnd)
 	place.Append(ago, false)
@@ -392,7 +392,7 @@ func (v *weatherView) daily(w *weather.Weather, units weatherUnits) widget.Widge
 	days := w.Daily[:min(len(w.Daily), weatherDailyDays)]
 	lo, hi := weatherTempRange(days)
 	barPx := int(math.Round(weatherBarWidthRem * float64(v.ctx.Config.Styling.Scale) * styling.RemBase))
-	today := time.Now().In(w.Zone)
+	today := v.ctx.Clock.Now().In(w.Zone)
 	for _, d := range days {
 		isToday := d.Date.Year() == today.Year() && d.Date.YearDay() == today.YearDay()
 		name := weatherDayLabel(d.Date)

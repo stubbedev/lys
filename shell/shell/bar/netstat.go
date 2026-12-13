@@ -55,7 +55,7 @@ func newNetstat(ctx ModuleContext) (Module, error) {
 	sampling.last = sampling.now()
 	spec := samplerSpec[string]{
 		key:       configKey("netstat", ctx.Config),
-		source:    pollGrid(intconv.Duration(cfg.PollIntervalMs, time.Millisecond)),
+		source:    pollGrid(intconv.Duration(cfg.PollIntervalMs, time.Millisecond), ctx.Clock.Now),
 		sample:    sampling.sample,
 		same:      func(a, b string) bool { return a == b },
 		closeRead: sampling.reader.Close,

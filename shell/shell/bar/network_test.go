@@ -41,7 +41,7 @@ func (f *fakeNetworkSource) Subscribe(context.Context) (<-chan struct{}, func() 
 func newTestNetworkModule(t *testing.T, cfg *config.Config, snap network.Snapshot) *networkModule {
 	t.Helper()
 	style := computeStyle(cfg, styling.Default()).forModules()
-	ctx := ModuleContext{Config: cfg, Font: testFont(t), Style: &style, gen: testGen(t)}
+	ctx := ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, gen: testGen(t)}
 	return newNetworkModule(ctx, &fakeNetworkSource{snap: snap, ticks: make(chan struct{}, 2)})
 }
 

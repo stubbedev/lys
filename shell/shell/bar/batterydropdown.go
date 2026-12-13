@@ -476,9 +476,7 @@ func (v *batteryView) chargePolicy() (charge.State, bool) {
 
 // timeOfDay renders t in the shell's clock format and zone.
 func (v *batteryView) timeOfDay(t time.Time) string {
-	if v.ctx.Clock != nil {
-		t = t.In(v.ctx.Clock.Now().Location())
-	}
+	t = t.In(v.ctx.Clock.Now().Location())
 	return clockText(t, calendarIs12h(v.ctx.Config.Clock.Format.String()), shellClockNames())
 }
 

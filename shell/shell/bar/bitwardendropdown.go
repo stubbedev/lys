@@ -226,7 +226,7 @@ type bitwardenView struct {
 
 func bitwardenDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
-	v := &bitwardenView{ctx: ctx, host: ctx.Bitwarden, font: font, px: px, now: time.Now, random: rand.Reader}
+	v := &bitwardenView{ctx: ctx, host: ctx.Bitwarden, font: font, px: px, now: ctx.Clock.Now, random: rand.Reader}
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "bitwarden-dropdown")

@@ -128,12 +128,12 @@ func (h *pollHub) watch(m pollMember) (unwatch func()) {
 type pollSource func(ctx context.Context, spawn func(func()), fire func(), pace func(time.Duration) time.Duration) error
 
 // pollGrid fires at once and then on the shared grid of every, as paced
-// at each wait.
-func pollGrid(every time.Duration) pollSource {
+// at each wait, the grid read off now.
+func pollGrid(every time.Duration, now func() time.Time) pollSource {
 	return func(ctx context.Context, spawn func(func()), fire func(), pace func(time.Duration) time.Duration) error {
 		spawn(func() {
 			fire()
-			timer := time.NewTimer(untilPollGrid(time.Now(), pace(every)))
+			timer := time.NewTimer(untilPollGrid(now(), pace(every)))
 			defer timer.Stop()
 			for {
 				select {
@@ -142,7 +142,7 @@ func pollGrid(every time.Duration) pollSource {
 				case <-timer.C:
 				}
 				fire()
-				timer.Reset(untilPollGrid(time.Now(), pace(every)))
+				timer.Reset(untilPollGrid(now(), pace(every)))
 			}
 		})
 		return nil

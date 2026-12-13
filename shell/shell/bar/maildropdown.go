@@ -334,11 +334,7 @@ func openFailure(err error) string {
 // today in the shell's clock format, the weekday for one of the past
 // week, else its date.
 func (v *mailView) messageTime(unix int64) string {
-	now := time.Now()
-	if v.ctx.Clock != nil {
-		now = v.ctx.Clock.Now()
-	}
-	return mailTime(time.Unix(unix, 0), now, calendarIs12h(v.ctx.Config.Clock.Format.String()))
+	return mailTime(time.Unix(unix, 0), v.ctx.Clock.Now(), calendarIs12h(v.ctx.Config.Clock.Format.String()))
 }
 
 const mailWeek = 7

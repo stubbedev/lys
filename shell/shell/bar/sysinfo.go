@@ -173,7 +173,7 @@ func newPollModule(ctx ModuleContext, kind string, cfg pollConfig, initial strin
 	}
 	spec := samplerSpec[shown]{
 		key:       configKey(kind, ctx.Config),
-		source:    pollGrid(intconv.Duration(cfg.pollMs, time.Millisecond)),
+		source:    pollGrid(intconv.Duration(cfg.pollMs, time.Millisecond), ctx.Clock.Now),
 		sample:    sample,
 		same:      shown.same,
 		closeRead: closeRead,

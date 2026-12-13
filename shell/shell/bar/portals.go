@@ -140,7 +140,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, focused func() (string, bool)
 	resolve := opener.Shared().Wait
 	dialogs := dialoghost.New(dialoghost.Deps{
 		Config: current,
-		Now:    time.Now,
+		Now:    ui.clock.Now,
 		Open:   dialogOpener[dialoghost.Window](application),
 		Invoke: application.Invoke,
 		KeySym: application.KeySym,

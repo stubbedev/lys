@@ -99,7 +99,7 @@ type calendarView struct {
 
 func calendarDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
-	v := &calendarView{ctx: ctx, font: font, px: px, now: time.Now}
+	v := &calendarView{ctx: ctx, font: font, px: px, now: ctx.Clock.Now}
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "calendar-dropdown")

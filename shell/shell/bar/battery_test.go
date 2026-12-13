@@ -184,7 +184,7 @@ func TestBatteryModuleRendersAndRestyles(t *testing.T) {
 
 	source := newFakeBattery(powersupply.Device{Percentage: 75, State: powersupply.StateDischarging, IsPresent: true})
 	style := computeStyle(cfg, styling.Default())
-	ctx := ModuleContext{Config: cfg, Font: testFont(t), Style: &style, Battery: source, gen: testGen(t)}
+	ctx := ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Battery: source, gen: testGen(t)}
 	// App is required by the module; Invoke is what the subscription
 	// pumps through. Build with a nil App is refused, so run the module
 	// lifecycle by hand here: construct, read, restyle.
@@ -234,7 +234,7 @@ func batteryIconNames(t *testing.T, cfg *config.Config) []string {
 	t.Helper()
 	source := newFakeBattery(powersupply.Device{Percentage: 75, State: powersupply.StateDischarging, IsPresent: true})
 	style := computeStyle(cfg, styling.Default())
-	ctx := ModuleContext{Config: cfg, Font: testFont(t), Style: &style, Battery: source, gen: testGen(t)}
+	ctx := ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Battery: source, gen: testGen(t)}
 	m := &battery{ctx: ctx, source: source}
 	m.icon = barview.Icon(cfg.Battery.Icon())
 	m.btn = newBarButton(m.ctx, m.icon, "")
@@ -279,7 +279,7 @@ func TestBatteryAbsentBatteryShowsNA(t *testing.T) {
 	cfg := config.Defaults()
 	source := newFakeBattery(powersupply.Device{})
 	style := computeStyle(cfg, styling.Default())
-	m := &battery{ctx: ModuleContext{Config: cfg, Font: testFont(t), Style: &style, Battery: source, gen: testGen(t)}, source: source}
+	m := &battery{ctx: ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Battery: source, gen: testGen(t)}, source: source}
 	m.btn = newBarButton(m.ctx, m.icon, "")
 	if err := readAndApply(m.source.Read, m.apply); err != nil {
 		t.Fatal(err)
@@ -354,7 +354,7 @@ func TestABatteryChangeOnTheBusRepaintsTheModule(t *testing.T) {
 
 	source := batterysource.New(bus.Conn(t))
 	style := computeStyle(cfg, styling.Default())
-	ctx := ModuleContext{Config: cfg, Font: testFont(t), Style: &style, Battery: source, gen: testGen(t)}
+	ctx := ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Battery: source, gen: testGen(t)}
 	m := &battery{ctx: ctx, source: source}
 	m.icon = barview.Icon(cfg.Battery.Icon())
 	m.btn = newBarButton(ctx, m.icon, "")
@@ -376,7 +376,7 @@ func TestABusWithoutUPowerShowsAnUnavailableBattery(t *testing.T) {
 	cfg := config.Defaults()
 	source := batterysource.New(dbustest.Start(t).Conn(t))
 	style := computeStyle(cfg, styling.Default())
-	ctx := ModuleContext{Config: cfg, Font: testFont(t), Style: &style, Battery: source, gen: testGen(t)}
+	ctx := ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Battery: source, gen: testGen(t)}
 	m := &battery{ctx: ctx, source: source}
 	m.icon = barview.Icon(cfg.Battery.Icon())
 	m.btn = newBarButton(ctx, m.icon, "")

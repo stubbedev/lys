@@ -50,8 +50,8 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		Wallpapers:    sh.wallpapers,
 		FocusedOutput: sh.focused,
 		After: func(d time.Duration, fn func()) func() {
-			t := time.AfterFunc(d, func() { application.Invoke(fn) })
-			return func() { t.Stop() }
+			stop := ui.clock.AfterFunc(d, func() { application.Invoke(fn) })
+			return func() { stop() }
 		},
 		Config: current,
 		Open: func(cfg app.LayerConfig) (launcher.Window, error) {
@@ -91,7 +91,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 			if !ok {
 				return nil, errors.New("launcher: no state directory: uses will not be remembered")
 			}
-			return search.OpenFrecency(path, time.Now)
+			return search.OpenFrecency(path, ui.clock.Now)
 		},
 	}
 	var surface *launcher.Surface
@@ -102,7 +102,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		deps.Clipboard = ctx.Clipboard
 	}
 	if ctx.Bitwarden != nil {
-		deps.Vault = func() engine.Mode { return newVaultMode(ctx.Bitwarden, application.Invoke, time.Now) }
+		deps.Vault = func() engine.Mode { return newVaultMode(ctx.Bitwarden, application.Invoke, ui.clock.Now) }
 	}
 	surface = launcher.New(deps)
 	open = func() { surface.Open(sessions.open(launcher.SearchMode)) }
@@ -140,7 +140,7 @@ func newBrowserIndex(home string) *search.BrowserIndex {
 // shell did is in the context by then.
 func panelDeps(current func() *config.Config, live func() ModuleContext, browser *search.BrowserIndex, deps *launcher.Deps, openPicker func()) func() search.Deps {
 	settingsPages := search.NewSettingsPages(settingspage.NewLister())
-	rates := newCurrencyRates()
+	rates := newCurrencyRates(live().Clock.Now)
 	return func() search.Deps {
 		cfg := current()
 		ctx := live()
@@ -181,11 +181,11 @@ const skinTonePath = "launcher.emoji.skin-tone"
 
 // newCurrencyRates keeps the ECB rates in the cache directory; without one
 // the panel answers no currencies.
-func newCurrencyRates() *answer.Rates {
+func newCurrencyRates(now func() time.Time) *answer.Rates {
 	cacheDir, ok := xdg.OS.CacheDir(identity.Name)
 	if !ok {
 		log.Print("launcher: XDG_CACHE_HOME is not an absolute path: currency answers are unavailable")
 		return nil
 	}
-	return answer.NewRates(answer.FeedURL, filepath.Join(cacheDir, "fx.xml"), time.Now)
+	return answer.NewRates(answer.FeedURL, filepath.Join(cacheDir, "fx.xml"), now)
 }

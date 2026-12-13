@@ -354,7 +354,7 @@ func TestNightlightLiveEnvNeedsAStateDir(t *testing.T) {
 	vars := func(values map[string]string) xdg.Env {
 		return func(name string) string { return values[name] }
 	}
-	env, err := liveSunsetEnv(vars(map[string]string{"XDG_STATE_HOME": "/state"}))
+	env, err := liveSunsetEnv(vars(map[string]string{"XDG_STATE_HOME": "/state"}), testWall(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,7 +362,7 @@ func TestNightlightLiveEnvNeedsAStateDir(t *testing.T) {
 		t.Errorf("stateDir = %q, want %q", env.stateDir, want)
 	}
 	for _, values := range []map[string]string{nil, {"HOME": "relative"}, {"XDG_STATE_HOME": "relative"}} {
-		if _, err := liveSunsetEnv(vars(values)); err == nil || !strings.Contains(err.Error(), "no state directory") {
+		if _, err := liveSunsetEnv(vars(values), testWall(t)); err == nil || !strings.Contains(err.Error(), "no state directory") {
 			t.Errorf("%v: err = %v, want no state directory", values, err)
 		}
 	}
@@ -870,7 +870,7 @@ func TestNightlightCatchesUpOnAClockJump(t *testing.T) {
 	m.svc.run()
 	t.Cleanup(m.svc.stop)
 	jump := watch.jump(t)
-	waitHeadless(t, "the schedule's timer", func() bool { return m.svc.timer != nil })
+	waitHeadless(t, "the schedule's timer", func() bool { return m.svc.stopTick != nil })
 
 	headlessLoop.Lock()
 	fake.clock = sunsetNight.Add(24 * time.Hour)
@@ -902,7 +902,7 @@ func TestNightlightWakesIntoAnEase(t *testing.T) {
 	m.svc.run()
 	t.Cleanup(m.svc.stop)
 	jump := watch.jump(t)
-	waitHeadless(t, "the schedule's timer", func() bool { return m.svc.timer != nil })
+	waitHeadless(t, "the schedule's timer", func() bool { return m.svc.stopTick != nil })
 	headlessLoop.Lock()
 	fake.clock = start.Add(length / 2)
 	want := nightlight.TargetAt(fake.clock, nightlight.SunAt(mustLocation(t, 55.6, 12.5)), cfg.Nightlight.TransitionDuration.Transition(), m.svc.night).Setting
@@ -927,7 +927,7 @@ func TestNightlightClockJumpKeepsAToggleInItsPhase(t *testing.T) {
 	m.svc.run()
 	t.Cleanup(m.svc.stop)
 	jump := watch.jump(t)
-	waitHeadless(t, "the schedule's timer", func() bool { return m.svc.timer != nil })
+	waitHeadless(t, "the schedule's timer", func() bool { return m.svc.stopTick != nil })
 	headlessLoop.Lock()
 	m.svc.toggle()
 	fake.clock = sunsetDay.Add(time.Hour)
@@ -973,14 +973,14 @@ func TestNightlightWithoutAClockWatchStillSchedulesAndSaysSo(t *testing.T) {
 	m := newTestNightlight(t, sunsetConfig(true), env)
 	m.svc.run()
 	t.Cleanup(m.svc.stop)
-	waitHeadless(t, "the filter to run on its timer", func() bool { return fake.running && m.svc.timer != nil })
+	waitHeadless(t, "the filter to run on its timer", func() bool { return fake.running && m.svc.stopTick != nil })
 	waittest.Until(t, func() bool { return strings.Contains(logged.String(), "timerfd refused") }, "the refusal in the log")
 }
 
 // The shell's real environment watches the kernel's clock, and lets go
 // with the module.
 func TestNightlightLiveEnvWatchesTheClock(t *testing.T) {
-	env, err := liveSunsetEnv(func(string) string { return t.TempDir() })
+	env, err := liveSunsetEnv(func(string) string { return t.TempDir() }, testWall(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1000,7 +1000,7 @@ func TestNightlightSetsNoTimerWithTheScheduleOff(t *testing.T) {
 	m := newTestNightlight(t, sunsetConfig(false), fake.env(t))
 	m.svc.run()
 	t.Cleanup(m.svc.stop)
-	if m.svc.timer != nil {
+	if m.svc.stopTick != nil {
 		t.Error("the schedule armed a timer while off")
 	}
 	if fake.starts != 0 {
@@ -1206,7 +1206,7 @@ func TestNightlightCustomHoursNeedNoLocation(t *testing.T) {
 	if n := asked.Load(); n != 0 {
 		t.Errorf("the custom hours asked the time zone %d times", n)
 	}
-	if m.svc.timer == nil {
+	if m.svc.stopTick == nil {
 		t.Error("the custom hours armed no timer without a location")
 	}
 	m.svc.lookupFailed(errors.New("tz: down"))
