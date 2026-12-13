@@ -122,7 +122,7 @@ type Layer struct {
 	// returns.
 	scratch bool
 	// backing is what a player keeps for a recorded layer (SetBacking).
-	backing any
+	backing Backing
 	// need is what the rest of a recorded scratch layer's life reads of
 	// it, while needing, as List.cull walks the List backwards.
 	need    Rect
@@ -132,8 +132,21 @@ type Layer struct {
 
 type layerGeom struct{ w, h, num, denom int }
 
-type heldBacking interface {
+// Backing is what a player keeps for a recorded layer: a raster layer
+// for Paint, a GPU image for a GPU player.
+type Backing interface {
+	// Holds reports whether it still holds the layer's pixels at a
+	// canvas size of w by h, over region.
 	Holds(w, h int, region Rect) bool
+	// Free hands what it holds back now.
+	Free()
+}
+
+// rasterBacking is the raster layer Paint keeps for a recorded layer.
+type rasterBacking struct{ *Layer }
+
+func (b rasterBacking) Holds(w, h int, region Rect) bool {
+	return b.buf != nil && b.cv.w == w && b.cv.h == h && covers(b.cv.area, region.Intersect(Rect{W: w, H: h}))
 }
 
 // Layer returns a layer of c's size and scale whose region (device
@@ -204,16 +217,7 @@ func covers(r, o Rect) bool { return o.Empty() || r.Intersect(o) == o }
 func (c *Canvas) geom() layerGeom { return layerGeom{c.w, c.h, c.num, c.denom} }
 
 func (l *Layer) holds(g layerGeom, region Rect) bool {
-	if l.ready != g {
-		return false
-	}
-	switch b := l.backing.(type) {
-	case *Layer:
-		return b.buf != nil && b.cv.geom() == g && covers(b.cv.area, region.Intersect(Rect{W: g.w, H: g.h}))
-	case heldBacking:
-		return b.Holds(g.w, g.h, region)
-	}
-	return false
+	return l.ready == g && l.backing != nil && l.backing.Holds(g.w, g.h, region)
 }
 
 // layerPixels holds the CPU layers' buffers off the Go heap: a layer is
@@ -256,8 +260,8 @@ func freeLayerPixels(s memory.Slice[byte]) {
 // to free; a recorded layer frees its backing with it, a raster layer or
 // what a player keeps that can be freed.
 func (l *Layer) Free() {
-	if b, ok := l.backing.(interface{ Free() }); ok {
-		b.Free()
+	if l.backing != nil {
+		l.backing.Free()
 	}
 	l.backing, l.ready = nil, layerGeom{}
 	if l.mem.s.Len() == 0 {

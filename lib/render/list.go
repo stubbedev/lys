@@ -359,12 +359,13 @@ func (c *Canvas) recordLayer(old *Layer, region Rect, scratch bool) *Layer {
 	return l
 }
 
-// Backing is what the player that last readied l keeps for it: a
-// raster layer for Paint, a GPU image for a GPU player.
-func (l *Layer) Backing() any { return l.backing }
+// Backing is what the player that last readied l keeps for it, nil
+// for none.
+func (l *Layer) Backing() Backing { return l.backing }
 
-// SetBacking stores what stands for the recorded layer l.
-func (l *Layer) SetBacking(b any) { l.backing = b }
+// SetBacking stores what stands for the recorded layer l, nil for
+// nothing.
+func (l *Layer) SetBacking(b Backing) { l.backing = b }
 
 // Play hands l's calls to p in recorded order.
 func (l *List) Play(p Player) {
@@ -485,11 +486,11 @@ func (p rasterPlayer) on(s State) *Canvas {
 
 // rasterOf is the raster layer backing the recorded l.
 func rasterOf(l *Layer) *Layer {
-	r, ok := l.backing.(*Layer)
+	r, ok := l.backing.(rasterBacking)
 	if !ok {
 		panic(fmt.Sprintf("render: a recorded layer backed by %T, not a raster layer", l.backing))
 	}
-	return r
+	return r.Layer
 }
 
 func (p rasterPlayer) ClearDevice(s State, r Rect, col Color) { p.on(s).ClearDevice(r, col) }
@@ -579,12 +580,12 @@ func (p rasterPlayer) Glyph(s State, face *Typeface, gid font.GID, scale, penX, 
 }
 
 func (p rasterPlayer) Layer(s State, l *Layer, region Rect) {
-	old, _ := l.backing.(*Layer)
-	l.backing = p.on(s).Layer(old, region)
+	old, _ := l.backing.(rasterBacking)
+	l.backing = rasterBacking{p.on(s).Layer(old.Layer, region)}
 }
 
 func (p rasterPlayer) ScratchLayer(s State, l *Layer, region Rect) {
-	l.backing = p.on(s).ScratchLayer(region)
+	l.backing = rasterBacking{p.on(s).ScratchLayer(region)}
 }
 
 func (p rasterPlayer) Snapshot(s State, l *Layer, region Rect) {
