@@ -426,13 +426,20 @@ func (v *controlCenterView) tile(sw *panelSwitch, failed *widget.Alert, d *contr
 	return t
 }
 
+// sectionPage is the page a section opens: its detail, shown after
+// prepare readies it.
+type sectionPage struct {
+	detail  *controlCenterDetail
+	prepare func()
+}
+
 // sliderCard is a slider section's card: its title, naming the device
 // it acts on, beside the chevron button named label, over row; the
-// title and the button both open the section's page, after prepare.
-func (v *controlCenterView) sliderCard(title, label string, d *controlCenterDetail, prepare func(), row *widget.Box) (*widget.Box, *widget.Item) {
+// title and the button both open the section's page.
+func (v *controlCenterView) sliderCard(title, label string, page sectionPage, row *widget.Box) (*widget.Box, *widget.Item) {
 	open := func(from widget.Widget) {
-		prepare()
-		v.open(d, from)
+		page.prepare()
+		v.open(page.detail, from)
 	}
 	item := widget.NewItem(v.font, title, "")
 	item.SetSmall(true)
@@ -470,7 +477,7 @@ func (v *controlCenterView) volume(kind audioKind) *widget.Box {
 	}
 	failed, written := v.volumeFailed()
 	control := v.volumeControl(kind, written)
-	card, item := v.sliderCard(title, kind.pickerTitle(), d, func() { audio.showPage(kind.page()) }, control.row)
+	card, item := v.sliderCard(title, kind.pickerTitle(), sectionPage{detail: d, prepare: func() { audio.showPage(kind.page()) }}, control.row)
 	card.Append(failed, false)
 	v.refreshers = append(v.refreshers, func(r panelReadings) {
 		dev, ok := r.sink, r.sinkOK
@@ -517,7 +524,7 @@ func (v *controlCenterView) brightness() *widget.Box {
 	row.AddClass("dashboard-slider-row")
 	row.AppendAligned(glyph, false, widget.AlignCenter)
 	row.Append(slider, true)
-	card, item := v.sliderCard(i18n.T("dropdown-control-center-display"), i18n.T("dropdown-brightness-title"), d, func() {}, row)
+	card, item := v.sliderCard(i18n.T("dropdown-control-center-display"), i18n.T("dropdown-brightness-title"), sectionPage{detail: d, prepare: func() {}}, row)
 	card.SetVisible(false)
 	card.Append(failed, false)
 	v.refreshers = append(v.refreshers, func(r panelReadings) {
