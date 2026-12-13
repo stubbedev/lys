@@ -54,9 +54,11 @@ func percentOf(offset, span int32) uint32 {
 	return intconv.Clamp[uint32]((min(max(offset, 0), span)*fullPct + span/2) / span)
 }
 
-// At is the placement of a frame camW wide whose top-left corner is at
-// x, y on a w x h recording, the inverse of Rect to its rounding.
-func At(x, y, camW, w, h int32) Placement {
+// At is the placement of frame on a w x h recording, the inverse of Rect
+// to its rounding: its top-left corner and width place it, its height
+// follows from the width.
+func At(frame image.Rectangle, w, h int32) Placement {
+	x, y, camW := intconv.Clamp[int32](frame.Min.X), intconv.Clamp[int32](frame.Min.Y), intconv.Clamp[int32](frame.Dx())
 	size := max(percentOf(camW, w), 1)
 	fw, fh := frameSize(size, w)
 	margin, tw, th := travel(fw, fh, w, h)

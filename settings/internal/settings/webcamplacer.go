@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"image"
+
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/recorder/webcamframe"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -101,9 +103,9 @@ func toVirtual(px, span, full int) int32 {
 
 func (p *webcamPlacer) placeAt(f render.Rect) {
 	s := p.screen()
-	p.placed = webcamframe.At(
-		toVirtual(f.X-s.X, s.W, webcamScreenW), toVirtual(f.Y-s.Y, s.H, webcamScreenH),
-		toVirtual(f.W, s.W, webcamScreenW), webcamScreenW, webcamScreenH)
+	x, y := toVirtual(f.X-s.X, s.W, webcamScreenW), toVirtual(f.Y-s.Y, s.H, webcamScreenH)
+	frame := image.Rect(int(x), int(y), int(x+toVirtual(f.W, s.W, webcamScreenW)), int(y))
+	p.placed = webcamframe.At(frame, webcamScreenW, webcamScreenH)
 	p.Invalidate()
 }
 
