@@ -239,12 +239,11 @@ func TestAnIdenticalBundleTouchesNoStylesheet(t *testing.T) {
 func TestAChangedBundleInstallsWithNoParseOnTheLoop(t *testing.T) {
 	theme := New(config.Defaults())
 	var parses atomic.Int32
-	prev := parseStylesheet
-	parseStylesheet = func(css string) *widget.ParsedStylesheet {
+	parse := theme.parse
+	theme.parse = func(css string) *widget.ParsedStylesheet {
 		parses.Add(1)
-		return prev(css)
+		return parse(css)
 	}
-	t.Cleanup(func() { parseStylesheet = prev })
 	next := config.Defaults()
 	next.Bar.Scale = 2
 	compiled := make(chan CompiledBundle, 1)

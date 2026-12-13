@@ -56,6 +56,7 @@ type Theme struct {
 	// every root's style alone.
 	loaded  string
 	install func(*widget.ParsedStylesheet)
+	parse   func(string) *widget.ParsedStylesheet
 	// ready is the bundle Precompile made ahead of SetConfig.
 	ready atomic.Pointer[readyBundle]
 
@@ -69,9 +70,6 @@ type readyBundle struct {
 	cfg    *config.Config
 	bundle CompiledBundle
 }
-
-// parseStylesheet parses a bundle, a seam the tests count.
-var parseStylesheet = widget.ParseStylesheet
 
 // CompiledBundle is a bundle compiled off the loop, for Apply on it:
 // the stylesheet parsed and lys-ui's theme prepared, so applying it
@@ -94,7 +92,7 @@ func New(cfg *config.Config) *Theme { return NewWithUserStyles(cfg, "") }
 // directory dir last in the bundle; a user-stylesheet failure logs and
 // leaves them out.
 func NewWithUserStyles(cfg *config.Config, dir string) *Theme {
-	t := &Theme{cfg: cfg, styles: dir}
+	t := &Theme{cfg: cfg, styles: dir, parse: widget.ParseStylesheet}
 	b := t.Compile(cfg)
 	t.palette, t.rendered, t.loaded = b.palette, b.rendered, b.css
 	t.Sheet = widget.NewStylesheet("", Priority)
@@ -136,7 +134,7 @@ func (t *Theme) Compile(cfg *config.Config) CompiledBundle {
 	}
 	bundle := styling.BundleCSS(cfg, palette, rendered) + "\n" + cfg.Animations.CSSOverrides() + "\n" + user
 	return CompiledBundle{
-		css: bundle, parsed: parseStylesheet(bundle), palette: palette, rendered: rendered,
+		css: bundle, parsed: t.parse(bundle), palette: palette, rendered: rendered,
 		widgetTheme: widget.PrepareTheme(WidgetTheme(rendered, cfg)), contrast: cfg.Styling.HighContrast,
 	}
 }
