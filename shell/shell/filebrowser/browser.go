@@ -316,10 +316,14 @@ type Browser struct {
 // New builds the browser; nothing shows until Begin. setFocus moves
 // the keyboard focus of the surface its host shows it on. Deps without
 // QuickLook, or with Windows that cannot open (quicklook.Windows.Check),
-// panic: a host left unwired would drop Quick Look unseen.
+// or without Mounts panic: a host left unwired would drop Quick Look
+// unseen, or browse mounts other than the ones it shares.
 func New(d Deps, setFocus func(widget.Widget) error) *Browser {
 	if err := d.QuickLook.Check(); err != nil {
 		panic(fmt.Sprintf("filebrowser: Deps.QuickLook: %v", err))
+	}
+	if d.Mounts == nil {
+		panic("filebrowser: Deps.Mounts is nil: the host passes the mounts it browses")
 	}
 	c := &Browser{
 		d: d, setFocus: setFocus, view: defaultView, columns: defaultColumns, thumbnailer: thumbnail.New(thumbnail.Defaults(xdg.OS, d.MIME)), thumbs: newThumbSet("", defaultThumbBudget), thumbBudget: defaultThumbBudget,
@@ -328,9 +332,6 @@ func New(d Deps, setFocus func(widget.Widget) error) *Browser {
 	}
 	c.previewLoader = c.loadPreview
 	c.spawnThumb = c.offLoop.Go
-	if c.mounts == nil {
-		c.mounts = vfs.NewMounts()
-	}
 	if d.ViewFile != "" {
 		if b, err := os.ReadFile(d.ViewFile); err == nil {
 			c.view = parseView(string(b))

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
@@ -160,6 +161,7 @@ func newHarness(t *testing.T, viewFile string, browse ...func(*filebrowser.Deps)
 			return []filebrowser.Place{{Label: "Computer", Path: "/", Icon: "drive-harddisk-symbolic"}}
 		},
 		ViewFile: viewFile,
+		Mounts:   vfs.NewMounts(),
 		ForgetImage: func(id render.ImageID) {
 			hs.forgotten = append(hs.forgotten, id)
 		},

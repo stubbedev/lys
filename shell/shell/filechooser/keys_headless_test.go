@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -95,6 +96,7 @@ func headlessChooser(t *testing.T, a *app.Application, home string) *Chooser {
 			},
 			Locations: func() []filebrowser.Place { return nil },
 			QuickLook: quicklook.Of(a, apptheme.New(cfg).Sheet, func() *app.Output { return nil }),
+			Mounts:    vfs.NewMounts(),
 		},
 	})
 }

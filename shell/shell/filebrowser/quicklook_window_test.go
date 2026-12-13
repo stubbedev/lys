@@ -3,9 +3,11 @@ package filebrowser
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
@@ -141,5 +143,17 @@ func TestNoneOffersNoQuicklookAndNothingIsRefused(t *testing.T) {
 			t.Error("New took Deps without QuickLook")
 		}
 	}()
-	New(Deps{}, nil)
+	New(Deps{Mounts: vfs.NewMounts()}, nil)
+}
+
+// A host that passes no mounts is refused at construction, not handed
+// a set of its own.
+func TestNewRefusesDepsWithoutMounts(t *testing.T) {
+	defer func() {
+		r := recover()
+		if msg, ok := r.(string); !ok || !strings.Contains(msg, "Deps.Mounts") {
+			t.Errorf("New without Mounts: recovered %v, want a panic naming Deps.Mounts", r)
+		}
+	}()
+	New(Deps{QuickLook: quicklook.None}, nil)
 }
