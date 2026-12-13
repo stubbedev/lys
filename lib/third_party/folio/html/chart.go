@@ -1527,11 +1527,15 @@ func (d *chartDraw) radar(p chartPlot) {
 	}
 	ticks := niceTicks(0, hi)
 	top := ticks[len(ticks)-1]
-	cx, cy := d.x+float64(d.pw/2), d.y+float64(d.ph/2)
-	r := float64(math.Min(d.pw, d.ph)/2) - chartFontPx - 10
+	titles := axisTitles{left: d.c.axis.title}
+	box := d.plotBox()
+	in := titles.inset(box)
+	cx, cy := in.x+float64(in.w/2), in.y+float64(in.h/2)
+	r := float64(math.Min(in.w, in.h)/2) - chartFontPx - 10
 	if r <= 0 {
 		return
 	}
+	d.axisTitles(titles, box, in)
 	at := func(i int, v float64) (float64, float64) {
 		a := float64(float64(float64(i)*2)*math.Pi) / float64(n)
 		return cx + float64(float64(r*v)/top*gomath.Sin(a)), cy - float64(float64(r*v)/top*gomath.Cos(a))

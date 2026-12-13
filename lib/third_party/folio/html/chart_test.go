@@ -143,6 +143,9 @@ var goldenCharts = map[string]string{
 		`</c:scatterChart><c:valAx><c:majorGridlines/></c:valAx><c:valAx/>`, ""),
 	"chart-doughnut": chartPart("", `<c:doughnutChart><c:varyColors val="1"/>`+
 		series(0, "Share", []string{"One", "Two"}, []float64{3, 1}, "")+`<c:holeSize val="60"/></c:doughnutChart>`, "b"),
+	"chart-radar-titled": chartPart("", `<c:radarChart><c:radarStyle val="marker"/>`+
+		series(0, "Me", []string{"Speed", "Power", "Range", "Cost", "Ease"}, []float64{4, 3, 5, 2, 4}, "")+`<c:marker val="1"/></c:radarChart>`+
+		`<c:catAx/><c:valAx>`+axisTitle("Score")+`</c:valAx>`, "r"),
 	"chart-axis-titles": chartPart("", `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>`+
 		series(0, "Revenue", quarters, []float64{120, 150, 90, 180}, "")+`<c:axId val="1"/><c:axId val="2"/></c:barChart>`+
 		`<c:lineChart><c:grouping val="standard"/>`+series(1, "Margin", quarters, []float64{0.12, 0.18, 0.08, 0.22}, "")+
@@ -188,7 +191,8 @@ func checkChartGolden(t *testing.T, name, drawing string) {
 // polynomial trendlines (the axes widened for their reach), a
 // logarithmic axis and a date axis with a moving average, error bars by
 // percentage, custom amounts, fixed values and standard errors, and
-// titled category, value and secondary axes, with their titles, axes,
+// titled category, value and secondary axes, a radar with its value
+// axis titled, with their titles, axes,
 // gridlines and legends.
 func TestChartsDrawAsTheirGoldens(t *testing.T) {
 	theme := ooxmlTheme{colors: map[string]string{}}
@@ -211,7 +215,8 @@ func TestChartsDrawAsTheirGoldens(t *testing.T) {
 // plot it stands on: a column chart's value axis on the left and its
 // category axis below, a bar chart's the other way round, a secondary
 // axis's on the far side, and a scatter's y and x axes on the left and
-// below, whichever order they come in; an axis with no title draws none.
+// below, whichever order they come in, and a radar's value axis on the
+// left; an axis with no title draws none.
 func TestAxisTitlesStandBesideTheirAxes(t *testing.T) {
 	titled := func(pos, title string) string {
 		return `<c:valAx><c:axPos val="` + pos + `"/>` + title + `</c:valAx>`
@@ -225,6 +230,7 @@ func TestAxisTitlesStandBesideTheirAxes(t *testing.T) {
 		{"bars", chartPart("", `<c:barChart><c:barDir val="bar"/>`+series(0, "S", quarters, []float64{1, 2, 3, 4}, "")+`</c:barChart><c:catAx>`+axisTitle("Cat")+`</c:catAx>`+titled("b", axisTitle("Val")), ""), "Cat", "Val", ""},
 		{"secondary", goldenCharts["chart-axis-titles"], "Revenue (k)", "Quarter", "Margin"},
 		{"scatter", chartPart("", `<c:scatterChart>`+xySeries(0, "S", []float64{1, 2}, []float64{3, 4}, nil, "")+`</c:scatterChart>`+titled("b", axisTitle("X"))+titled("l", axisTitle("Y")), ""), "Y", "X", ""},
+		{"radar", goldenCharts["chart-radar-titled"], "Score", "", ""},
 		{"untitled", chartPart("", columnChart+series(0, "S", quarters, []float64{1, 2, 3, 4}, "")+`</c:barChart><c:catAx/><c:valAx/>`, ""), "", "", ""},
 	} {
 		root, err := parseXML([]byte(c.part))
