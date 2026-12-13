@@ -195,21 +195,23 @@ func (c *Chooser) ask(caller portaldialogs.Caller, r request) Result {
 // finish answers the request showing with uris (none for a cancel),
 // the filter active and the choices made, ends its browse, plays the
 // exit, and shows the next request waiting.
-func (c *Chooser) finish(uris []string) { c.answer(uris, true) }
+// The folder of what was picked is remembered for the app.
+func (c *Chooser) finish(uris []string) {
+	if c.reply != nil && len(uris) > 0 {
+		c.rememberFolder(uris[0])
+	}
+	c.answer(uris)
+}
 
-// answer is finish, remembering the folder of what was picked only with
-// remember: a copy of a file on a network location lies in no folder
-// the app picked in.
-func (c *Chooser) answer(uris []string, remember bool) {
+// answer is finish without remembering a folder: a copy of a file on a
+// network location lies in no folder the app picked in.
+func (c *Chooser) answer(uris []string) {
 	c.b.End()
 	if c.reply == nil {
 		return
 	}
 	res := Result{URIs: uris}
 	if len(uris) > 0 {
-		if remember {
-			c.rememberFolder(uris[0])
-		}
 		if c.active >= 0 && c.active < len(c.filters) {
 			res.Filter = c.filters[c.active]
 		}

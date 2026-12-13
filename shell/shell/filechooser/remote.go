@@ -98,7 +98,7 @@ func (c *Chooser) openRemote(locs []string) {
 			for _, f := range out.files {
 				c.follow(f.loc, f.local, localcopy.Unchanged(f.stamp))
 			}
-			c.answer(out.uris, false)
+			c.answer(out.uris)
 		}
 	})
 }
@@ -155,7 +155,7 @@ func (c *Chooser) saveRemote(loc string) {
 				want = localcopy.Anything()
 			}
 			c.follow(loc, got.local, want)
-			c.answer([]string{fileuri.FromPath(got.local)}, false)
+			c.answer([]string{fileuri.FromPath(got.local)})
 		}
 	})
 }
