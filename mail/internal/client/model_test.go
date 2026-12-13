@@ -15,7 +15,7 @@ func TestSideRowsSumTheInboxesAndOrderFoldersByRole(t *testing.T) {
 	})
 	var got []Source
 	for _, r := range rows {
-		got = append(got, r.source())
+		got = append(got, r.src)
 	}
 	want := []Source{Unified(), FolderOf("a", mailapi.Inbox), FolderOf("a", "Drafts"), FolderOf("a", "Bin"), FolderOf("a", "Alpha"), FolderOf("a", "Zeta"), FolderOf("b", mailapi.Inbox)}
 	if !slices.Equal(got, want) {
@@ -27,7 +27,7 @@ func TestSideRowsSumTheInboxesAndOrderFoldersByRole(t *testing.T) {
 	if rowOf(rows, FolderOf("b", "Nope")) != -1 || rowOf(rows, FolderOf("a", "Bin")) != 3 {
 		t.Fatal("rowOf found the wrong row")
 	}
-	if only := sideRows(nil, nil); len(only) != 1 || !only[0].source().Unified() {
+	if only := sideRows(nil, nil); len(only) != 1 || !only[0].src.Unified() {
 		t.Fatalf("no accounts: %v", only)
 	}
 }

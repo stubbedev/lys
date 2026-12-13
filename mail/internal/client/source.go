@@ -35,20 +35,10 @@ const (
 
 type sideRow struct {
 	kind    sideKind
+	src     Source
 	account mailapi.Account
 	folder  mailapi.Folder
 	unread  uint32
-}
-
-func (r sideRow) source() Source {
-	switch r.kind {
-	case sideUnified:
-		return Unified()
-	case sideAccount:
-		return FolderOf(r.account.ID, mailapi.Inbox)
-	default:
-		return FolderOf(r.account.ID, r.folder.Name)
-	}
 }
 
 type folderRole struct {
@@ -85,9 +75,9 @@ func folderOrder(a, b mailapi.Folder) int {
 
 func sideRows(accounts []mailapi.Account, folders map[string][]mailapi.Folder) []sideRow {
 	rows := make([]sideRow, 0, 1+len(accounts)*8)
-	rows = append(rows, sideRow{kind: sideUnified})
+	rows = append(rows, sideRow{kind: sideUnified, src: Unified()})
 	for _, a := range accounts {
-		account := sideRow{kind: sideAccount, account: a}
+		account := sideRow{kind: sideAccount, src: FolderOf(a.ID, mailapi.Inbox), account: a}
 		own := slices.SortedFunc(slices.Values(folders[a.ID]), folderOrder)
 		at := len(rows)
 		rows = append(rows, account)
@@ -97,12 +87,12 @@ func sideRows(accounts []mailapi.Account, folders map[string][]mailapi.Folder) [
 				rows[0].unread += f.Unread
 				continue
 			}
-			rows = append(rows, sideRow{kind: sideFolder, account: a, folder: f, unread: f.Unread})
+			rows = append(rows, sideRow{kind: sideFolder, src: FolderOf(a.ID, f.Name), account: a, folder: f, unread: f.Unread})
 		}
 	}
 	return rows
 }
 
 func rowOf(rows []sideRow, s Source) int {
-	return slices.IndexFunc(rows, func(r sideRow) bool { return r.source() == s })
+	return slices.IndexFunc(rows, func(r sideRow) bool { return r.src == s })
 }

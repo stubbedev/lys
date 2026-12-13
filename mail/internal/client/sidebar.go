@@ -66,7 +66,7 @@ func newSidebar(c *Client) *sidebar {
 		if i < 0 || i >= len(s.rows) {
 			return
 		}
-		if src := s.rows[i].source(); src != s.cur {
+		if src := s.rows[i].src; src != s.cur {
 			s.cur = src
 			c.open(src)
 		}
