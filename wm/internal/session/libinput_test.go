@@ -105,7 +105,7 @@ func TestLibinputAsksTheOpenerForDevices(t *testing.T) {
 }
 
 func TestLibinputRejectsNonInputDevices(t *testing.T) {
-	testenv.UdevRecord(t, SystemRoots.UdevData, os.DevNull)
+	testenv.UdevRecord(t, SystemRoots().UdevData, os.DevNull)
 	in := libinput(t, PlainOpener{})
 	err := in.reader.call("add /dev/null", func() error { return in.reader.add(os.DevNull) })
 	if !errors.Is(err, ErrDeclined) || !strings.Contains(err.Error(), os.DevNull) {
@@ -219,7 +219,7 @@ func (o *blockingOpener) ReleaseDevice(d Device) error {
 }
 
 func TestAnInputDeviceIsTakenOffTheLoop(t *testing.T) {
-	testenv.UdevRecord(t, SystemRoots.UdevData, os.DevNull)
+	testenv.UdevRecord(t, SystemRoots().UdevData, os.DevNull)
 	opener := &blockingOpener{entered: make(chan struct{}), release: make(chan struct{}), released: make(chan Device, 1)}
 	var reports []error
 	in := libinputReporting(t, opener, func(err error) { reports = append(reports, err) })

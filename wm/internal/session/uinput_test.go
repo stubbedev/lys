@@ -180,7 +180,7 @@ func newUinputDevice(t testing.TB, spec uinputSpec) *virtualDevice {
 	if err := ioctl(fd, uiGetSysname, uintptr(unsafe.Pointer(&name))); err != nil {
 		t.Fatalf("uinput sysname: %v", err)
 	}
-	sys := filepath.Join(SystemRoots.Sys, "devices/virtual/input", strings.TrimRight(string(name[:]), "\x00"))
+	sys := filepath.Join(SystemRoots().Sys, "devices/virtual/input", strings.TrimRight(string(name[:]), "\x00"))
 	var node string
 	looptest.RunUntil(t, l, "udevd's add of the event node under "+sys, func() bool {
 		for syspath, devnode := range added {
@@ -210,7 +210,7 @@ func watchInputAdds(t testing.TB) (*loop.Loop, map[string]string) {
 	}
 	t.Cleanup(func() { _ = l.Close() })
 	added := map[string]string{}
-	m, err := Watch(l, DefaultSeat, []Subsystem{Input}, func(ev UdevEvent) error {
+	m, err := Watch(l, SystemRoots(), DefaultSeat, []Subsystem{Input}, func(ev UdevEvent) error {
 		switch ev.Action {
 		case Overflow:
 			return errors.New("udev events overflowed while waiting for a virtual device's event node")

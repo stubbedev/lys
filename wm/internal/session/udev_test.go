@@ -170,7 +170,7 @@ func TestWatchBindsTheUdevGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	m, err := Watch(l, DefaultSeat, []Subsystem{DRM}, func(UdevEvent) error { return nil })
+	m, err := Watch(l, SystemRoots(), DefaultSeat, []Subsystem{DRM}, func(UdevEvent) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestEnumerateWithoutAClassDirectory(t *testing.T) {
 }
 
 func TestEnumerateThisMachine(t *testing.T) {
-	devices, err := Enumerate(SystemRoots, DefaultSeat, DRM, Input)
+	devices, err := Enumerate(SystemRoots(), DefaultSeat, DRM, Input)
 	if err != nil {
 		t.Fatal(err)
 	}

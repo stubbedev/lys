@@ -103,7 +103,7 @@ func choosePrimary(cards []gpuCard, configured string) (int, string, error) {
 }
 
 func (n *native) gpuCards() ([]gpuCard, error) {
-	devices, err := session.Enumerate(session.SystemRoots, n.logind.Seat(), session.DRM)
+	devices, err := session.Enumerate(session.SystemRoots(), n.logind.Seat(), session.DRM)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +173,7 @@ func openNative(l *loop.Loop, getenv func(string) string, opts nativeOptions, re
 	if err != nil {
 		return nil, err
 	}
-	if n.monitor, err = session.Watch(l, n.logind.Seat(), append([]session.Subsystem{session.DRM, session.Input}, lidSubsystems...), n.udev); err != nil {
+	if n.monitor, err = session.Watch(l, session.SystemRoots(), n.logind.Seat(), append([]session.Subsystem{session.DRM, session.Input}, lidSubsystems...), n.udev); err != nil {
 		return nil, err
 	}
 	return n, nil
@@ -206,7 +206,7 @@ func (n *native) lidPolicy() compositor.LidPolicy {
 			sleep, _ := n.lidAction.Sleep(n.desktop.sleep())
 			return n.logind.Sleep(sleep)
 		},
-		OnBattery: func() (bool, error) { return session.OnBattery(session.SystemRoots) },
+		OnBattery: func() (bool, error) { return session.OnBattery(session.SystemRoots()) },
 	}
 }
 
@@ -313,7 +313,7 @@ func (n *native) Start(h backend.Handler) error {
 }
 
 func (n *native) addInputs() error {
-	devices, err := session.Enumerate(session.SystemRoots, n.logind.Seat(), session.Input)
+	devices, err := session.Enumerate(session.SystemRoots(), n.logind.Seat(), session.Input)
 	if err != nil {
 		return err
 	}

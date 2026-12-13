@@ -118,7 +118,9 @@ type Roots struct {
 	Sys, UdevData string
 }
 
-var SystemRoots = Roots{Sys: "/sys", UdevData: "/run/udev/data"}
+func SystemRoots() Roots {
+	return Roots{Sys: "/sys", UdevData: "/run/udev/data"}
+}
 
 func Enumerate(roots Roots, seat string, subsystems ...Subsystem) ([]UdevDevice, error) {
 	var out []UdevDevice
@@ -208,7 +210,7 @@ func fromUdevd(from unix.Sockaddr, creds *unix.Ucred) bool {
 	return ok && nl.Groups == udevmonitor.Group && nl.Pid != 0 && creds != nil && creds.Uid == 0
 }
 
-func Watch(l *loop.Loop, seat string, subsystems []Subsystem, handle func(UdevEvent) error) (*Monitor, error) {
+func Watch(l *loop.Loop, roots Roots, seat string, subsystems []Subsystem, handle func(UdevEvent) error) (*Monitor, error) {
 	names := make([]string, len(subsystems))
 	for i, s := range subsystems {
 		names[i] = string(s)
@@ -217,7 +219,7 @@ func Watch(l *loop.Loop, seat string, subsystems []Subsystem, handle func(UdevEv
 	if err != nil {
 		return nil, fmt.Errorf("session: %w", err)
 	}
-	return watch(l, fd, seat, SystemRoots.Sys, subsystems, fromUdevd, handle)
+	return watch(l, fd, seat, roots.Sys, subsystems, fromUdevd, handle)
 }
 
 func watch(l *loop.Loop, fd int, seat, sysRoot string, subs []Subsystem, trusted func(unix.Sockaddr, *unix.Ucred) bool, handle func(UdevEvent) error) (*Monitor, error) {
