@@ -33,7 +33,7 @@ func (c *Compositor) blockedBy(s *surface.Surface, kind wm.CaptureKind) bool {
 		if !c.layerProps(e).BlockOutFrom.Blocks(kind) {
 			continue
 		}
-		if inTree(e.surface.Surface(), s) || slices.ContainsFunc(c.layerPopups(e), func(pp placedPopup) bool { return inTree(pp.popup.Surface(), s) }) {
+		if inTreeOrPopups(e.surface.Surface(), c.layerPopups(e), s) {
 			return true
 		}
 	}

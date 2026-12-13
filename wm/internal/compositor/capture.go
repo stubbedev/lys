@@ -407,15 +407,7 @@ func (c *Compositor) pointerDraw(o *output.Output) func(render.Pass) error {
 }
 
 func (c *Compositor) inWindow(w *window, s *surface.Surface) bool {
-	if inTree(w.top.Surface(), s) {
-		return true
-	}
-	for _, pp := range c.popups(w) {
-		if inTree(pp.popup.Surface(), s) {
-			return true
-		}
-	}
-	return false
+	return inTreeOrPopups(w.top.Surface(), c.popups(w), s)
 }
 
 func (c *Compositor) captureRegion(o *output.Output, logical image.Rectangle) image.Rectangle {

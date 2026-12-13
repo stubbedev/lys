@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"slices"
 
 	"github.com/stubbedev/lys/lib/xcursor"
 	"golang.org/x/image/draw"
@@ -511,6 +512,10 @@ func (c *Compositor) cursorMoved() error {
 
 func (c *Compositor) pointerOn(o *output.Output) bool {
 	return c.cursor.pixel().In(o.Logical())
+}
+
+func inTreeOrPopups(root *surface.Surface, popups []placedPopup, s *surface.Surface) bool {
+	return inTree(root, s) || slices.ContainsFunc(popups, func(pp placedPopup) bool { return inTree(pp.popup.Surface(), s) })
 }
 
 func inTree(root, s *surface.Surface) bool {
