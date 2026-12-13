@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/bmff"
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/third_party/libraw"
 )
 
 // TIFF tags a raw file's pictures are found by.
@@ -343,6 +344,28 @@ func (t rawTIFF) text(ifd map[uint16]ifdEntry, tag uint16) string {
 		return ""
 	}
 	return strings.TrimRight(string(b), "\x00 ")
+}
+
+// developCamera renders a camera maker's raw image, linear and through
+// its CFA pattern c: through the camera's matrix of LibRaw's colour
+// table to sRGB, white balanced as shot where asShot (wb its red, green
+// and blue multipliers), with Adobe's tone curve, cropped to crop,
+// turned to orientation.
+func developCamera(plane samplePlane, c cfa, cam libraw.Camera, wb [3]float64, asShot bool, crop image.Rectangle, orientation exif.Orientation) (image.Image, error) {
+	var matrix mat3
+	for i := range matrix {
+		matrix[i] = float64(cam.XYZ[i]) / 10000
+	}
+	spec := colourSpec{shadows: 5, curve: acr3At, cm: [2]mat3{matrix}, cc: [2]mat3{identity3, identity3}, ab: [3]float64{1, 1, 1}}
+	if asShot {
+		top := max(1/wb[0], 1/wb[1], 1/wb[2])
+		spec.neutral = []float64{1 / wb[0] / top, 1 / wb[1] / top, 1 / wb[2] / top}
+	}
+	colour, err := spec.colour()
+	if err != nil {
+		return nil, err
+	}
+	return render(plane, rendering{cfa: &c, crop: crop, colour: colour, orientation: orientation})
 }
 
 // dngSource is a DNG's raw image: IFD0 and the raw image's IFD.

@@ -270,20 +270,8 @@ func (s canonSource) develop(maxPixels int) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	var matrix mat3
-	for i := range matrix {
-		matrix[i] = float64(float64(cam.XYZ[i]) / 10000)
-	}
-	spec := colourSpec{shadows: 5, curve: acr3At, cm: [2]mat3{matrix}, cc: [2]mat3{identity3, identity3}, ab: [3]float64{1, 1, 1}}
-	if wb, ok := s.balance(); ok {
-		top := max(1/wb[0], 1/wb[1], 1/wb[2])
-		spec.neutral = []float64{1 / wb[0] / top, 1 / wb[1] / top, 1 / wb[2] / top}
-	}
-	r := rendering{cfa: &c, crop: visible, orientation: orientationOf(s.t, s.ifd0)}
-	if r.colour, err = spec.colour(); err != nil {
-		return nil, err
-	}
-	return render(plane, r)
+	wb, asShot := s.balance()
+	return developCamera(plane, c, cam, wb, asShot, visible, orientationOf(s.t, s.ifd0))
 }
 
 // maskedBlack is the black level of the masked columns left of visible,

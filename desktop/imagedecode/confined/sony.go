@@ -114,25 +114,14 @@ func (s sonySource) develop(maxPixels int) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	var matrix mat3
-	for i := range matrix {
-		matrix[i] = float64(float64(cam.XYZ[i]) / 10000)
+	crop, ok := s.crop()
+	if !ok {
+		if crop, err = s.t.defaultCrop(s.ifd, plane.w, plane.h); err != nil {
+			return nil, err
+		}
 	}
-	spec := colourSpec{shadows: 5, curve: acr3At, cm: [2]mat3{matrix}, cc: [2]mat3{identity3, identity3}, ab: [3]float64{1, 1, 1}}
-	if wb, ok := sr2.balance(); ok {
-		top := max(1/wb[0], 1/wb[1], 1/wb[2])
-		spec.neutral = []float64{1 / wb[0] / top, 1 / wb[1] / top, 1 / wb[2] / top}
-	}
-	r := rendering{cfa: &c, orientation: orientationOf(s.t, s.ifd0)}
-	if r.colour, err = spec.colour(); err != nil {
-		return nil, err
-	}
-	if c, ok := s.crop(); ok {
-		r.crop = c
-	} else if r.crop, err = s.t.defaultCrop(s.ifd, plane.w, plane.h); err != nil {
-		return nil, err
-	}
-	return render(plane, r)
+	wb, asShot := sr2.balance()
+	return developCamera(plane, c, cam, wb, asShot, crop, orientationOf(s.t, s.ifd0))
 }
 
 // samples reads the raw image's samples by its compression: cRAW (a
