@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/launchermatch"
@@ -26,6 +28,15 @@ import (
 
 // iconManager opens the icon manager the icons commands work through.
 type iconManager func() (*icons.Manager, error)
+
+// iconFetchTimeout bounds one icon's CDN fetch, its body included.
+const iconFetchTimeout = 30 * time.Second
+
+// cdnIcons opens the icon manager over the default registry, fetching
+// through client.
+func cdnIcons(client *http.Client) iconManager {
+	return func() (*icons.Manager, error) { return icons.NewManager(client) }
+}
 
 // cliError is an error whose text is printed verbatim after "Error: ".
 type cliError string

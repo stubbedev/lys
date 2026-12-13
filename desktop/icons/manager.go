@@ -48,13 +48,13 @@ type Manager struct {
 	client   *http.Client
 }
 
-// NewManager uses the default registry and HTTP client.
-func NewManager() (*Manager, error) {
+// NewManager uses the default registry, fetching through client.
+func NewManager(client *http.Client) (*Manager, error) {
 	r, err := NewRegistry()
 	if err != nil {
 		return nil, err
 	}
-	return &Manager{registry: r, client: http.DefaultClient}, nil
+	return NewManagerWith(r, client), nil
 }
 
 // NewManagerWith uses the given registry and client.

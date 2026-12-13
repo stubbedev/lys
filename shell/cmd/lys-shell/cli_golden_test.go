@@ -8,15 +8,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stubbedev/lys/desktop/icons"
+	"github.com/stubbedev/lys/desktop/icons/icontest"
 	"github.com/stubbedev/lys/lib/buildinfo"
 
 	"github.com/stubbedev/lys/shell/internal/cli"
 )
 
+// offlineIcons is the icon manager over the default registry with a
+// CDN that has no icons, so no command reaches the network.
+func offlineIcons() iconManager { return cdnIcons(icontest.NewCDN(nil).Client()) }
+
 func runCaptured(t *testing.T, color bool, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
-	return runCapturedOn(t, rootCommand(icons.NewManager), color, args...)
+	return runCapturedOn(t, rootCommand(offlineIcons()), color, args...)
 }
 
 func runCapturedOn(t *testing.T, root *cli.Command, color bool, args ...string) (stdout, stderr string, code int) {
@@ -157,13 +161,13 @@ func TestCompletionsMatchGoldens(t *testing.T) {
 // flags included; under its own name the same flags are lys-shell's.
 func TestRofiInvocationRoutesToLauncher(t *testing.T) {
 	var out, errOut bytes.Buffer
-	code := run([]string{"/usr/bin/rofi", "-show", "drun"}, cli.Output{Stdout: &out, Stderr: &errOut}, rootCommand(icons.NewManager))
+	code := run([]string{"/usr/bin/rofi", "-show", "drun"}, cli.Output{Stdout: &out, Stderr: &errOut}, rootCommand(offlineIcons()))
 	if code != 1 || !strings.Contains(errOut.String(), "cannot connect to lys-shell launcher socket") {
 		t.Fatalf("rofi: code %d stderr %q", code, errOut.String())
 	}
 	out.Reset()
 	errOut.Reset()
-	code = run([]string{"lys-shell", "-show", "drun"}, cli.Output{Stdout: &out, Stderr: &errOut}, rootCommand(icons.NewManager))
+	code = run([]string{"lys-shell", "-show", "drun"}, cli.Output{Stdout: &out, Stderr: &errOut}, rootCommand(offlineIcons()))
 	if code != 2 || !strings.Contains(errOut.String(), "unexpected argument '-s' found") {
 		t.Fatalf("lys-shell: code %d stderr %q", code, errOut.String())
 	}

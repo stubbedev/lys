@@ -5,10 +5,10 @@
 package main
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 
-	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/lib/buildinfo"
 
 	"github.com/stubbedev/lys/shell/internal/cli"
@@ -51,7 +51,7 @@ func rootCommand(icons iconManager) *cli.Command {
 }
 
 func main() {
-	os.Exit(run(os.Args, cli.StdOutput(), rootCommand(icons.NewManager)))
+	os.Exit(run(os.Args, cli.StdOutput(), rootCommand(cdnIcons(&http.Client{Timeout: iconFetchTimeout}))))
 }
 
 // run is main without the process exit. Invoked as `rofi` (a symlink

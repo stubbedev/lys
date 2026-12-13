@@ -93,13 +93,7 @@ func TestIconsInstallAndSync(t *testing.T) {
 		icons.Lucide.CDNURL("bell"):       svg,
 		icons.SimpleIcons.CDNURL("gmail"): svg,
 	})
-	var fromCDN iconManager = func() (*icons.Manager, error) {
-		r, err := icons.NewRegistry()
-		if err != nil {
-			return nil, err
-		}
-		return icons.NewManagerWith(r, cdn.Client()), nil
-	}
+	fromCDN := cdnIcons(cdn.Client())
 	commands := rootCommand(fromCDN)
 
 	stdout, stderr, code := runCapturedOn(t, commands, false, "icons", "install", "tabler", "home", "gone")
