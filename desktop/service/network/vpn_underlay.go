@@ -96,10 +96,21 @@ func settleStall(state ActiveState, running, turnedOff bool) afterStall {
 	return stallRestore
 }
 
-// isRoutable is whether an address off NM's AddressData can carry a
-// tunnel: any IPv4 address, or an IPv6 one beyond the link.
-func isRoutable(address string, ipv6 bool) bool {
-	return address != "" && (!ipv6 || !strings.HasPrefix(strings.ToLower(address), "fe80"))
+// ipFamily is one address family of an active connection: the property
+// naming its IP config, that config's interface, and whether an address
+// off its AddressData can carry a tunnel.
+type ipFamily struct {
+	property, iface string
+	routable        func(address string) bool
+}
+
+// ipFamilies are IPv4, where any address carries a tunnel, and IPv6,
+// where one beyond the link does.
+var ipFamilies = [...]ipFamily{
+	{property: "Ip4Config", iface: ip4ConfigIface, routable: func(address string) bool { return address != "" }},
+	{property: "Ip6Config", iface: ip6ConfigIface, routable: func(address string) bool {
+		return address != "" && !strings.HasPrefix(strings.ToLower(address), "fe80")
+	}},
 }
 
 // watchUnderlay looks at the network every timing.underlayLook while a
@@ -219,18 +230,15 @@ func (n nm) networkUsable(ctx context.Context) bool {
 		}
 		active = base
 	}
-	return n.configRoutable(ctx, active, "Ip4Config", ip4ConfigIface, false) ||
-		n.configRoutable(ctx, active, "Ip6Config", ip6ConfigIface, true)
+	return slices.ContainsFunc(ipFamilies[:], func(f ipFamily) bool { return n.configRoutable(ctx, active, f) })
 }
 
 // configRoutable reports whether the active connection's IP config of
 // one family holds a routable address.
-func (n nm) configRoutable(ctx context.Context, active dbus.ObjectPath, property, iface string, ipv6 bool) bool {
+func (n nm) configRoutable(ctx context.Context, active dbus.ObjectPath, f ipFamily) bool {
 	var config dbus.ObjectPath
-	if err := n.prop(ctx, active, activeIface, property, &config); err != nil || config == rootPath {
+	if err := n.prop(ctx, active, activeIface, f.property, &config); err != nil || config == rootPath {
 		return false
 	}
-	return slices.ContainsFunc(n.configAddresses(ctx, config, iface), func(address string) bool {
-		return isRoutable(address, ipv6)
-	})
+	return slices.ContainsFunc(n.configAddresses(ctx, config, f.iface), f.routable)
 }

@@ -60,19 +60,21 @@ func TestAStalledTunnelSettlesByNMsStateAndTheTurnOff(t *testing.T) {
 }
 
 func TestAnyIPv4AddressCarriesATunnelButALinkLocalIPv6OneDoesNot(t *testing.T) {
+	ip4, ip6 := ipFamilies[0], ipFamilies[1]
 	for _, tc := range []struct {
 		address string
-		ipv6    bool
+		family  ipFamily
 		want    bool
 	}{
-		{"192.168.1.166", false, true},
-		{"2a02:aa7:4000:1::5", true, true},
-		{"fe80::1c2b:3cff:fe4d:5e6f", true, false},
-		{"FE80::1", true, false},
-		{"", false, false},
+		{"192.168.1.166", ip4, true},
+		{"2a02:aa7:4000:1::5", ip6, true},
+		{"fe80::1c2b:3cff:fe4d:5e6f", ip6, false},
+		{"FE80::1", ip6, false},
+		{"", ip4, false},
+		{"", ip6, false},
 	} {
-		if got := isRoutable(tc.address, tc.ipv6); got != tc.want {
-			t.Errorf("isRoutable(%q, %v) = %v, want %v", tc.address, tc.ipv6, got, tc.want)
+		if got := tc.family.routable(tc.address); got != tc.want {
+			t.Errorf("%s routable(%q) = %v, want %v", tc.family.property, tc.address, got, tc.want)
 		}
 	}
 }
