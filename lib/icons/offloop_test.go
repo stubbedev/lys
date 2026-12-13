@@ -39,10 +39,9 @@ func TestGenerationNeverWaitsForTheLock(t *testing.T) {
 
 func TestIndexBuildsOutsideTheLock(t *testing.T) {
 	paths := equivTree(t)
-	c := New(xdg.OS, "testtheme")
-	c.SetSearchPaths(paths)
 	fsys := &heldFS{entered: make(chan struct{}), release: make(chan struct{})}
-	c.fsys = fsys
+	c := newCache(xdg.OS, "testtheme", maxEntries, fsys)
+	c.SetSearchPaths(paths)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -65,10 +64,9 @@ func TestIndexBuildsOutsideTheLock(t *testing.T) {
 
 func TestPaintPathReadsNothing(t *testing.T) {
 	paths := equivTree(t)
-	c := New(xdg.OS, "testtheme")
-	c.SetSearchPaths(paths)
 	fsys := &countingFS{}
-	c.fsys = fsys
+	c := newCache(xdg.OS, "testtheme", maxEntries, fsys)
+	c.SetSearchPaths(paths)
 	for range 3 {
 		if _, ok := c.Peek("flag", 24, 120); ok {
 			t.Fatal("nothing has decoded it")

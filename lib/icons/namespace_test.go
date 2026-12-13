@@ -41,11 +41,10 @@ func namespaceTree(t *testing.T) (first, second string) {
 func namespaced(t *testing.T) (c *Cache, fsys *countingFS, first, second string) {
 	t.Helper()
 	first, second = namespaceTree(t)
-	c = New(xdg.OS, "testtheme")
+	fsys = &countingFS{}
+	c = newCache(xdg.OS, "testtheme", maxEntries, fsys)
 	c.SetSearchPaths([]string{first, second})
 	c.SetNamespace(namespaceDir, []string{"ld", "md"})
-	fsys = &countingFS{}
-	c.fsys = fsys
 	return c, fsys, first, second
 }
 

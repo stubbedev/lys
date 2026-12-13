@@ -32,10 +32,9 @@ func listingsTree(t *testing.T, base string) string {
 // in file and calling a base stable as stable says, counting what it
 // reads from the disk.
 func launch(base, file string, stable func(string) bool) (*Cache, *countingFS) {
-	c := New(xdg.OS, "kept")
-	c.SetSearchPaths([]string{base})
 	fsys := &countingFS{}
-	c.fsys = fsys
+	c := newCache(xdg.OS, "kept", maxEntries, fsys)
+	c.SetSearchPaths([]string{base})
 	c.listings = newListings(file, stable)
 	return c, fsys
 }

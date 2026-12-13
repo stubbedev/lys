@@ -238,10 +238,9 @@ func (f *countingFS) Stat(name string) (fs.FileInfo, error) {
 // the file system; the first one reads it (#394).
 func TestRepeatLookupReadsNothing(t *testing.T) {
 	paths := equivTree(t)
-	c := New(xdg.OS, "testtheme")
-	c.SetSearchPaths(paths)
 	fsys := &countingFS{}
-	c.fsys = fsys
+	c := newCache(xdg.OS, "testtheme", maxEntries, fsys)
+	c.SetSearchPaths(paths)
 	names := []string{"flag", "linked", "dangling", "face-symbolic", "no-such-icon", "list-add"}
 	for _, name := range names {
 		_, _ = c.Lookup(name, 24, 240)

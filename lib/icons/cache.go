@@ -100,10 +100,11 @@ const DefaultTheme = "Adwaita"
 // default chain alone (Adwaita, then hicolor).
 // Lookups search env's standard XDG paths until SetSearchPaths
 // overrides them.
-func New(env xdg.Env, name string) *Cache { return newHolding(env, name, maxEntries) }
+func New(env xdg.Env, name string) *Cache { return newCache(env, name, maxEntries, osFS{}) }
 
-func newHolding(env xdg.Env, name string, entries int) *Cache {
-	c := &Cache{theme: name, xdgPaths: defaultSearchPaths(env), scales: map[nameSize][]uint32{}, fallbacks: map[string]string{}, fsys: osFS{}}
+// newCache is New holding at most entries rasters, reading themes from fsys.
+func newCache(env xdg.Env, name string, entries int, fsys themeFS) *Cache {
+	c := &Cache{theme: name, xdgPaths: defaultSearchPaths(env), scales: map[nameSize][]uint32{}, fallbacks: map[string]string{}, fsys: fsys}
 	c.entries = lru.NewEvicting(entries, func(key cacheKey, _ *cacheEntry) { c.forgetScaleLocked(key) })
 	return c
 }

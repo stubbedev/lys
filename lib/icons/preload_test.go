@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/assetfile"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // heldReadFS parks every ReadFile until release hands it the contents,
@@ -30,9 +31,8 @@ func (f *heldReadFS) ReadFile(string) ([]byte, error) {
 // the read must not hold the lock, and a theme switch during it must keep
 // the stale raster out.
 func TestPreloadReadsOutsideTheLockAndDropsAStaleDecode(t *testing.T) {
-	c := newTestCache(t, "hicolor")
 	fsys := &heldReadFS{entered: make(chan struct{}), release: make(chan string)}
-	c.fsys = fsys
+	c := searchingIn(newCache(xdg.OS, "hicolor", maxEntries, fsys), writeTree(t))
 	path := filepath.Join(t.TempDir(), "held.svg")
 	done := make(chan struct{})
 	go func() {
