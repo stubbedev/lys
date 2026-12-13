@@ -266,12 +266,25 @@ func decodeTIFFRaw(data []byte, maxPixels, side int) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	preview := largestPreview(found, maxPixels)
 	src, err := t.rawSource()
+	return showRaw(found, orientation, src, err, maxPixels, side)
+}
+
+// showRaw is a raw file's picture to fit a square of side (0 its full
+// size): of its JPEG pictures found, the largest, turned to orientation,
+// where it is that large; else src's raw image developed, where src (of
+// srcErr) is one lys develops. A raw image of a form or a camera it does
+// not develop leaves the picture to show, and says why in the log; a
+// file of no raw source (errNoRawSource) shows its picture whatever its
+// size.
+func showRaw(found [][]byte, orientation exif.Orientation, src rawSource, srcErr error, maxPixels, side int) (image.Image, error) {
+	preview := largestPreview(found, maxPixels)
 	switch {
-	case errors.Is(err, errNoRawSource):
-	case err != nil:
-		return nil, err
+	case errors.Is(srcErr, errNoRawSource):
+	case errors.Is(srcErr, ErrUnsupported) && preview.index >= 0:
+		log.Printf("its raw image is not developed, its preview shows: %v", srcErr)
+	case srcErr != nil:
+		return nil, srcErr
 	default:
 		full, err := src.size()
 		switch {
@@ -380,9 +393,19 @@ func developCamera(plane samplePlane, c cfa, cam libraw.Camera, wb [3]float64, a
 var bayerPatterns = [4][4]int{{0, 1, 1, 2}, {1, 0, 2, 1}, {1, 2, 0, 1}, {2, 1, 1, 0}}
 
 // bayer is the CFA of bayerPatterns[i].
-func bayer(i int) cfa {
+func bayer(i int) cfa { return anchoredBayer(i, 0, 0) }
+
+// anchoredBayer is the CFA, from the raw image's origin, of a raw image
+// whose pixel (x, y) is the first of bayerPatterns[i].
+func anchoredBayer(i, x, y int) cfa {
 	p := bayerPatterns[i]
-	return cfa{rows: 2, cols: 2, colour: p[:]}
+	out := cfa{rows: 2, cols: 2, colour: make([]int, 4)}
+	for r := range 2 {
+		for c := range 2 {
+			out.colour[r*2+c] = p[((r+y)&1)*2+(c+x)&1]
+		}
+	}
+	return out
 }
 
 // dngSource is a DNG's raw image: IFD0 and the raw image's IFD.
@@ -482,10 +505,17 @@ func oriented(img image.Image, o exif.Orientation) (image.Image, error) {
 	return dst, nil
 }
 
-// decodeRAF decodes a Fujifilm RAF file's JPEG picture, which its
-// header places.
+// decodeRAF decodes a Fujifilm RAF file at its full size
+// (decodeRAFFitted).
 func decodeRAF(data []byte, maxPixels int) (image.Image, error) {
-	if len(data) < 92 {
+	return decodeRAFFitted(data, maxPixels, 0)
+}
+
+// decodeRAFFitted decodes a Fujifilm RAF file to fit a square of side
+// (0 its full size): its JPEG picture, which its header places, or its
+// raw image developed (rafSource), as showRaw chooses.
+func decodeRAFFitted(data []byte, maxPixels, side int) (image.Image, error) {
+	if len(data) < rafHeader {
 		return nil, fmt.Errorf("%w: a RAF header of %d bytes", ErrDamaged, len(data))
 	}
 	t := rawTIFF{b: data, bo: binary.BigEndian}
@@ -493,7 +523,8 @@ func decodeRAF(data []byte, maxPixels int) (image.Image, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: a JPEG picture past the file", ErrDamaged)
 	}
-	return largestJPEG([][]byte{b}, maxPixels)
+	src, err := rafSource(data, b)
+	return showRaw([][]byte{b}, exif.TopLeft, src, err, maxPixels, side)
 }
 
 // x3fJPEG is the format an X3F image section holds a JPEG picture in.

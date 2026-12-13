@@ -283,3 +283,55 @@ const (
 	pentaxKF        = 0x132b8
 	pentaxK3IIIMono = 0x132d6
 )
+
+// FujiCrop is identify's adjustment of the visible area of a Fujifilm
+// Bayer raw image RawWidths wide, past the area centred in it: of a file
+// with RAFData's size table (generations 1 to 4) or of none; with
+// InsetLeft, only where its directory's crop begins that many columns
+// in. It sets the left and top margins where SetsLeft and SetsTop say;
+// the width and height the raw image's less TrimWidth and TrimHeight
+// where they are positive; takes HeightLess rows off the height; sets
+// the CFA pattern at the area's origin (PatternNone none) and, of 16
+// bits, a white level of 0xffff where White16; and is a raw image
+// LibRaw reads with a loader of its own where Unsupported.
+type FujiCrop struct {
+	RAFData               bool
+	RawWidths             []int
+	InsetLeft             int
+	SetsLeft, SetsTop     bool
+	Left, Top             int
+	TrimWidth, TrimHeight int
+	HeightLess            int
+	CFA                   Pattern
+	White16               bool
+	Unsupported           bool
+}
+
+// FujiCropOf is the first Fujifilm crop of a Bayer raw image w wide,
+// with RAFData's size table or not, whose directory's crop begins
+// insetLeft columns in (0 none); false where none matches, and the
+// centred area stands.
+func FujiCropOf(rafData bool, w, insetLeft int) (FujiCrop, bool) {
+	for _, c := range fujiCrops {
+		if c.RAFData == rafData && slices.Contains(c.RawWidths, w) && (c.InsetLeft == 0 || c.InsetLeft == insetLeft) {
+			return c, true
+		}
+	}
+	return FujiCrop{}, false
+}
+
+// fujiCrops are the Bayer cases of identify's Fujifilm section, by raw
+// width, in its order.
+var fujiCrops = [...]FujiCrop{
+	{RAFData: true, RawWidths: []int{2944}, CFA: PatternBGGR},
+	{RAFData: true, RawWidths: []int{4096, 5120, 6048, 6160}, SetsLeft: true},
+	{RAFData: true, RawWidths: []int{4992}, SetsLeft: true, Left: 4},
+	{RAFData: true, RawWidths: []int{6912, 9216}, SetsLeft: true, SetsTop: true},
+	{RAFData: true, RawWidths: []int{8472}, SetsLeft: true, SetsTop: true, TrimWidth: 192},
+	{RAFData: true, RawWidths: []int{9696, 11808}, SetsLeft: true, SetsTop: true, Top: 2, TrimWidth: 146, TrimHeight: 8, White16: true},
+	{RawWidths: []int{2304}, SetsTop: true, Top: 6, HeightLess: 6},
+	{RawWidths: []int{3328}, InsetLeft: 8, SetsLeft: true, TrimWidth: 64, CFA: PatternBGGR},
+	{RawWidths: []int{3328}, SetsLeft: true, Left: 34, TrimWidth: 66},
+	{RawWidths: []int{3664}, CFA: PatternBGGR},
+	{RawWidths: []int{5504}, Unsupported: true},
+}

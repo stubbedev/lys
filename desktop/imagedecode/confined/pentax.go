@@ -157,15 +157,7 @@ func (s pentaxSource) size() (image.Point, error) {
 // and top, else its IFD's, else RGGB, as LibRaw takes it.
 func (s pentaxSource) cfa(c libraw.Crop) (cfa, error) {
 	if c.CFA != libraw.PatternNone {
-		p := bayerPatterns[c.CFA-libraw.PatternRGGB]
-		dx, dy := c.Left&1, c.Top&1
-		out := cfa{rows: 2, cols: 2, colour: make([]int, 4)}
-		for r := range 2 {
-			for col := range 2 {
-				out.colour[r*2+col] = p[((r+dy)&1)*2+(col+dx)&1]
-			}
-		}
-		return out, nil
+		return anchoredBayer(int(c.CFA-libraw.PatternRGGB), c.Left, c.Top), nil
 	}
 	if _, ok := s.ifd[tagCFAPattern]; ok {
 		return s.t.cfaPattern(s.ifd)

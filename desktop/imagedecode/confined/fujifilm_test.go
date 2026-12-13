@@ -1,0 +1,295 @@
+package confined
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"image"
+	"image/color"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stubbedev/lys/lib/logtest"
+
+	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+)
+
+// rafValues is a w x h raw image of values within bits, varied fast.
+func rafValues(w, h, bits int) []uint16 {
+	top := 1 << bits
+	v := make([]uint16, w*h)
+	for y := range h {
+		for x := range w {
+			v[y*w+x] = uint16((300 + x*131 + y*97 + (x*y)%71 + (x*x*y)%977) % (top - 300))
+		}
+	}
+	return v
+}
+
+func rafOptions() imagedecodetest.RAFOptions {
+	o := imagedecodetest.RAFOptions{Model: "X-A5", RawW: 96, RawH: 48, Bits: 14, W: 88, H: 44, RAFData: imagedecodetest.RAFData4096, Black: []uint16{1024, 1025, 1026, 1027}, WB: []uint16{302, 500, 302, 400}, Preview: imagedecodetest.JPEG(16, 8, color.NRGBA{200, 10, 10, 255})}
+	o.Values = rafValues(o.RawW, o.RawH, 14)
+	return o
+}
+
+func rafOf(t *testing.T, data []byte) rafRaw {
+	t.Helper()
+	be := binary.BigEndian
+	preview := data[be.Uint32(data[84:]) : be.Uint32(data[84:])+be.Uint32(data[88:])]
+	src, err := rafSource(data, preview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, ok := src.(rafRaw)
+	if !ok {
+		t.Fatalf("the raw source is a %T, want a RAF's", src)
+	}
+	return r
+}
+
+// A Bayer RAF's raw samples read as LibRaw 0.22.3 reads them
+// (unprocessed_raw gave each of these files' samples back exactly): 16
+// bits each, in the byte order of the preview's EXIF block, of 14 bits
+// and of the GFX 100's 16.
+func TestRAFSamplesReadAsLibRawReadsThem(t *testing.T) {
+	be := rafOptions()
+	be.BigEndianEXIF = true
+	gfx := rafOptions()
+	gfx.Model, gfx.RAFData = "GFX 100", imagedecodetest.RAFDataSizes
+	gfx.RawW, gfx.RawH, gfx.W, gfx.H, gfx.Bits = 11808, 40, 11768, 32, 16
+	gfx.Values = rafValues(gfx.RawW, gfx.RawH, 16)
+	for name, o := range map[string]imagedecodetest.RAFOptions{"little-endian": rafOptions(), "big-endian": be, "16 bits": gfx} {
+		raw, err := rafOf(t, imagedecodetest.RAFBayer(o)).samples(1 << 20)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !slices.Equal(raw.samples, o.Values) {
+			t.Errorf("%s: the samples differ from those stored", name)
+		}
+	}
+}
+
+// The directory gives the black levels and white balance (GRGB), the
+// raw IFD one black level more for all or one for each of a 2x2 block
+// from the visible area's origin; the white level is 0x3e00 for a
+// camera not of the X series, full scale for one of it, 0xffff for the
+// GFX 100's 16 bits; and the model is named without FinePix, as
+// raw-identify says.
+func TestTheRAFGivesLevelsAndBalance(t *testing.T) {
+	gfx := rafOptions()
+	gfx.Model = "GFX 50S"
+	gfx100 := rafOptions()
+	gfx100.Model, gfx100.RAFData = "GFX 100", imagedecodetest.RAFDataSizes
+	gfx100.RawW, gfx100.RawH, gfx100.W, gfx100.H, gfx100.Bits = 11808, 40, 11768, 32, 16
+	gfx100.Values = make([]uint16, gfx100.RawW*gfx100.RawH)
+	one := rafOptions()
+	one.Levels = []uint32{64}
+	four := rafOptions()
+	four.Levels = []uint32{1020, 1021, 1022, 1023}
+	fourOdd := four
+	fourOdd.Model, fourOdd.RAFData = "FinePix S5Pro", imagedecodetest.RAFDataNone
+	fourOdd.CropTop, fourOdd.CropLeft, fourOdd.CropW, fourOdd.CropH = 3, 5, 80, 40
+	for _, c := range []struct {
+		name  string
+		o     imagedecodetest.RAFOptions
+		black [4]float64
+		white float64
+	}{
+		{"X-A5", rafOptions(), [4]float64{1025, 1024, 1026, 1027}, 16383},
+		{"GFX 50S", gfx, [4]float64{1025, 1024, 1026, 1027}, 0x3e00},
+		{"GFX 100 of 16 bits", gfx100, [4]float64{1025, 1024, 1026, 1027}, 0xffff},
+		{"one more black level", one, [4]float64{1089, 1088, 1090, 1091}, 16383},
+		{"a 2x2 block of black levels", four, [4]float64{1020, 1021, 1022, 1023}, 16383},
+		{"a 2x2 block from a BGGR origin", fourOdd, [4]float64{1023, 1022, 1021, 1020}, 0x3e00},
+	} {
+		r := rafOf(t, imagedecodetest.RAFBayer(c.o))
+		area, anchor, crop, err := r.area()
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		l, err := r.levelsOf(cameraOfMaker(t, "Fujifilm", r.model), crop, rafCFA(crop, anchor), area.Min)
+		if err != nil || l.black != c.black || l.white != c.white {
+			t.Errorf("%s: levels %+v, %v; want black %v white %v", c.name, l, err, c.black, c.white)
+		}
+	}
+	r := rafOf(t, imagedecodetest.RAFBayer(rafOptions()))
+	if !r.hasWB || r.wb != [3]float64{500, 302, 400} {
+		t.Errorf("the balance is %v, %v", r.wb, r.hasWB)
+	}
+	if r := rafOf(t, imagedecodetest.RAFBayer(fourOdd)); r.model != "S5Pro" {
+		t.Errorf("the model is named %q, want S5Pro", r.model)
+	}
+}
+
+// A RAF shows LibRaw's visible area and CFA pattern (raw-identify on
+// these sizes): the image size centred on even margins, the size
+// table's of RAFData, the raw image's in the full-frame crop mode and
+// its height in the electronic shutter's, the crop table's adjustment
+// for its raw width, the directory's crop of a file of no RAFData, an
+// odd margin made even; the pattern RGGB from the area's first pixel
+// unless the crop table sets another.
+func TestARAFShowsLibRawsAreaAndPattern(t *testing.T) {
+	rggb, bggr := []int{0, 1, 1, 2}, []int{2, 1, 1, 0}
+	sized := func(model string, gen, w, h, iw, ih int) imagedecodetest.RAFOptions {
+		o := rafOptions()
+		o.Model, o.RAFData, o.RawW, o.RawH, o.W, o.H = model, gen, w, h, iw, ih
+		o.Values = make([]uint16, w*h)
+		return o
+	}
+	inset := func(o imagedecodetest.RAFOptions, top, left, w, h int) imagedecodetest.RAFOptions {
+		o.CropTop, o.CropLeft, o.CropW, o.CropH = top, left, w, h
+		return o
+	}
+	moded := func(o imagedecodetest.RAFOptions, mode int) imagedecodetest.RAFOptions {
+		o.CropMode = mode
+		return o
+	}
+	none, sizes := imagedecodetest.RAFDataNone, imagedecodetest.RAFDataSizes
+	gfx := sized("GFX 50S", sizes, 96, 48, 88, 44)
+	for _, c := range []struct {
+		name    string
+		o       imagedecodetest.RAFOptions
+		want    image.Rectangle
+		pattern []int
+	}{
+		{"X-A5", sized("X-A5", imagedecodetest.RAFData4096, 96, 48, 88, 44), image.Rect(4, 2, 92, 46), rggb},
+		{"no RAFData", sized("FinePix S5Pro", none, 96, 48, 88, 44), image.Rect(4, 2, 92, 46), rggb},
+		{"a crop", inset(sized("FinePix S5Pro", none, 96, 48, 88, 44), 2, 6, 80, 40), image.Rect(6, 2, 86, 42), rggb},
+		{"an odd crop", inset(sized("FinePix S5Pro", none, 96, 48, 88, 44), 3, 5, 80, 40), image.Rect(6, 4, 85, 43), bggr},
+		{"the size table", gfx, image.Rect(4, 2, 92, 46), rggb},
+		{"the full-frame crop", moded(gfx, 1), image.Rect(0, 0, 96, 48), rggb},
+		{"the electronic shutter's crop", moded(gfx, 4), image.Rect(4, 0, 92, 48), rggb},
+		{"2944", sized("GFX 100", sizes, 2944, 40, 2904, 32), image.Rect(20, 4, 2924, 36), bggr},
+		{"5120", sized("GFX 100", sizes, 5120, 40, 5080, 32), image.Rect(0, 4, 5080, 36), rggb},
+		{"4992", sized("GFX 100", sizes, 4992, 40, 4952, 32), image.Rect(4, 4, 4956, 36), rggb},
+		{"9216", sized("GFX 100", sizes, 9216, 40, 9176, 32), image.Rect(0, 0, 9176, 32), rggb},
+		{"8472", sized("GFX 100", sizes, 8472, 40, 8432, 32), image.Rect(0, 0, 8280, 32), rggb},
+		{"11808", sized("GFX 100", sizes, 11808, 40, 11768, 32), image.Rect(0, 2, 11662, 34), rggb},
+		{"2304", sized("GFX 100", none, 2304, 40, 2264, 32), image.Rect(20, 6, 2284, 32), rggb},
+		{"3328", sized("GFX 100", none, 3328, 40, 3288, 32), image.Rect(34, 4, 3296, 36), rggb},
+		{"3328 of a crop from column 8", inset(sized("GFX 100", none, 3328, 40, 3288, 32), 2, 8, 3308, 36), image.Rect(0, 4, 3264, 36), bggr},
+		{"3664", sized("GFX 100", none, 3664, 40, 3624, 32), image.Rect(20, 4, 3644, 36), bggr},
+	} {
+		got, anchor, crop, err := rafOf(t, imagedecodetest.RAFBayer(c.o)).area()
+		if err != nil || got != c.want {
+			t.Errorf("%s: the area is %v, %v; want %v", c.name, got, err, c.want)
+			continue
+		}
+		if p := rafCFA(crop, anchor); !slices.Equal(p.colour, c.pattern) {
+			t.Errorf("%s: the pattern is %v, want %v", c.name, p.colour, c.pattern)
+		}
+	}
+}
+
+// A grey the white balance makes neutral develops grey at the visible
+// area's size, the preview being smaller; a camera the colour table
+// lacks shows its preview, the log saying why.
+func TestARAFDevelops(t *testing.T) {
+	o := rafOptions()
+	wb := [4]float64{500.0 / 302, 1, 1, 400.0 / 302}
+	black := [4]float64{1025, 1024, 1026, 1027}
+	for y := range o.RawH {
+		for x := range o.RawW {
+			i := (y&1)*2 + x&1
+			o.Values[y*o.RawW+x] = uint16(black[i] + 6000/wb[i])
+		}
+	}
+	img, err := Decode(imagedecodetest.RAFBayer(o), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := img.Bounds(); b.Dx() != 88 || b.Dy() != 44 {
+		t.Fatalf("the developed picture is %v, want 88x44", b)
+	}
+	c, _ := color.NRGBAModel.Convert(img.At(40, 20)).(color.NRGBA)
+	if max(c.R, c.G, c.B)-min(c.R, c.G, c.B) > 2 || c.G < 60 {
+		t.Errorf("a balanced grey develops to %v, want a grey", c)
+	}
+	logged := logtest.Capture(t)
+	o.Model = "NOT-A-CAMERA"
+	img, err = Decode(imagedecodetest.RAFBayer(o), 1<<20)
+	if err != nil || img.Bounds().Size() != image.Pt(16, 8) {
+		t.Errorf("an unknown camera shows %v, %v; want its 16x8 preview", img, err)
+	}
+	if !strings.Contains(logged.String(), `no colour matrix for the Fujifilm "NOT-A-CAMERA"`) {
+		t.Errorf("the log says %q", logged.String())
+	}
+}
+
+// A RAF of an X-Trans sensor, a SuperCCD, packed or compressed samples,
+// or raw IFD black levels of other than one or four values, is
+// unsupported and shows its preview; one whose strip or directory lies
+// past the file, or whose crop reaches past its raw image, is damaged;
+// one past the pixels allowed is too large.
+func TestBrokenRAFFails(t *testing.T) {
+	data := imagedecodetest.RAFBayer(rafOptions())
+	be := binary.BigEndian
+	dirAt := int(be.Uint32(data[92:]))
+	retag := func(from, to uint16) []byte {
+		out := slices.Clone(data)
+		at := bytes.Index(out[dirAt:], be.AppendUint16(nil, from))
+		be.PutUint16(out[dirAt+at:], to)
+		return out
+	}
+	superCCD := slices.Clone(data)
+	layout := bytes.Index(superCCD[dirAt:], []byte{0x01, 0x30, 0x00, 0x04})
+	superCCD[dirAt+layout+5] = 0
+	compressed := rafOptions()
+	compressed.Values = compressed.Values[:len(compressed.Values)/2]
+	sixLevels := rafOptions()
+	sixLevels.Levels = []uint32{1, 2, 3, 4, 5, 6}
+	for name, c := range map[string]struct {
+		data []byte
+		want error
+	}{
+		"an X-Trans sensor":  {retag(0x0121, 0x0131), ErrUnsupported},
+		"a SuperCCD":         {superCCD, ErrUnsupported},
+		"compressed samples": {imagedecodetest.RAFBayer(compressed), ErrUnsupported},
+	} {
+		if _, err := rafOf(t, c.data).samples(1 << 20); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+		if img, err := Decode(c.data, 1<<20); err != nil || img.Bounds().Size() != image.Pt(16, 8) {
+			t.Errorf("%s shows %v, %v; want its preview", name, img, err)
+		}
+	}
+	r := rafOf(t, imagedecodetest.RAFBayer(sixLevels))
+	_, _, crop, _ := r.area()
+	if _, err := r.levelsOf(cameraOfMaker(t, "Fujifilm", r.model), crop, bayer(0), image.Point{}); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("six black levels: %v, want unsupported", err)
+	}
+	pastDir := slices.Clone(data)
+	be.PutUint32(pastDir[92:], uint32(len(data)))
+	if _, err := rafSource(pastDir, data[be.Uint32(data[84:]):be.Uint32(data[84:])+be.Uint32(data[88:])]); !errors.Is(err, ErrDamaged) {
+		t.Errorf("a directory past the file: %v, want damaged", err)
+	}
+	wide := rafOptions()
+	wide.RAFData = imagedecodetest.RAFDataNone
+	wide.CropTop, wide.CropLeft, wide.CropW, wide.CropH = 0, 4, 96, 48
+	if _, _, _, err := rafOf(t, imagedecodetest.RAFBayer(wide)).area(); !errors.Is(err, ErrDamaged) {
+		t.Errorf("a crop past the raw image: %v, want damaged", err)
+	}
+	if _, err := rafOf(t, data).samples(1000); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("a 96x48 raw image within 1000 pixels: %v, want too large", err)
+	}
+}
+
+func FuzzRAF(f *testing.F) {
+	for _, gen := range []int{imagedecodetest.RAFData4096, imagedecodetest.RAFDataNone, imagedecodetest.RAFDataSizes} {
+		o := rafOptions()
+		o.RAFData, o.RawW, o.RawH, o.W, o.H = gen, 32, 24, 28, 22
+		o.Values = rafValues(o.RawW, o.RawH, 14)
+		o.Levels = []uint32{1, 2, 3, 4}
+		f.Add(imagedecodetest.RAFBayer(o))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		img, err := Decode(data, 1<<16)
+		if err != nil {
+			return
+		}
+		if b := img.Bounds(); b.Dx()*b.Dy() > 1<<16 {
+			t.Fatalf("a %v picture past the %d pixels allowed", b, 1<<16)
+		}
+	})
+}
