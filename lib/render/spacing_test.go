@@ -76,3 +76,16 @@ func TestAWarmSpacedShapeAllocatesNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestNoFontHasNoSpacingAndNoFallback(t *testing.T) {
+	if f, sp := SpacingOf(nil); f != nil || sp != (Spacing{}) {
+		t.Errorf("SpacingOf(nil) = %v, %v; want nil and no spacing", f, sp)
+	}
+	if g := FallbackGeneration(nil); g != 0 {
+		t.Errorf("FallbackGeneration(nil) = %d, want 0", g)
+	}
+	spaced := WithSpacing(NewChain(testTypeface(t)), Spacing{Letter: 2})
+	if g := FallbackGeneration(spaced); g != 0 {
+		t.Errorf("a spaced chain without a fallback store is at generation %d, want 0", g)
+	}
+}

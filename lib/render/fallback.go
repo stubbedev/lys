@@ -113,11 +113,21 @@ func (w *fallbackFaces) missed(s *ShapedText) {
 
 // FallbackGeneration changes whenever a resolved face changes how font
 // shapes, which the shaping caches key on: lines shaped before it reshape.
-// It is zero for a font with no store-backed fallback.
+// It is zero for a font with no store-backed fallback, and for nil.
 func FallbackGeneration(font Font) uint64 {
-	font, _ = SpacingOf(font)
-	if c, ok := font.(*Chain); ok && c.fallback != nil {
-		return c.fallback.generation.Load()
+	if font == nil {
+		return 0
 	}
-	return 0
+	return font.fallbackGeneration()
 }
+
+func (c *Chain) fallbackGeneration() uint64 {
+	if c.fallback == nil {
+		return 0
+	}
+	return c.fallback.generation.Load()
+}
+
+func (*Typeface) fallbackGeneration() uint64 { return 0 }
+
+func (f spaced) fallbackGeneration() uint64 { return f.font.fallbackGeneration() }

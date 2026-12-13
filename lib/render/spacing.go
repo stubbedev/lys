@@ -23,29 +23,30 @@ type spaced struct {
 }
 
 // WithSpacing returns f shaping under sp, replacing any spacing f
-// already shapes under. A zero sp returns f unspaced. f is a
-// *Typeface, a *Chain, or a font WithSpacing returned; anything else
-// panics.
+// already shapes under. A zero sp returns f unspaced.
 func WithSpacing(f Font, sp Spacing) Font {
-	base, _ := SpacingOf(f)
+	base, _ := f.unspaced()
 	if sp == (Spacing{}) {
 		return base
 	}
-	s, ok := base.(spaceable)
-	if !ok {
-		panic("render.WithSpacing: a font that is no *Typeface or *Chain")
-	}
-	return spaced{font: s, sp: sp}
+	return spaced{font: base, sp: sp}
 }
 
 // SpacingOf returns the font f shapes with and the spacing it adds: f
-// itself and zero spacing for a font WithSpacing did not return.
+// itself and zero spacing for a font WithSpacing did not return, nil
+// for nil.
 func SpacingOf(f Font) (Font, Spacing) {
-	if s, ok := f.(spaced); ok {
-		return s.font, s.sp
+	if f == nil {
+		return nil, Spacing{}
 	}
-	return f, Spacing{}
+	return f.unspaced()
 }
+
+func (t *Typeface) unspaced() (spaceable, Spacing) { return t, Spacing{} }
+
+func (c *Chain) unspaced() (spaceable, Spacing) { return c, Spacing{} }
+
+func (f spaced) unspaced() (spaceable, Spacing) { return f.font, f.sp }
 
 // fontKey is f's identity in the shaping caches' keys: its font's and
 // its spacing.
