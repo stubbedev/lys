@@ -28,6 +28,26 @@ type Key struct {
 	Rune rune
 }
 
+// Keystroke is what a keystroke watch sees of k: its character, a newline
+// for Enter, and nothing for a key that edits or abandons a prompt or
+// toggles the boot messages.
+func (k Key) Keystroke() (string, bool) {
+	switch k.Kind {
+	case Char:
+		return string(k.Rune), true
+	case Enter:
+		return "\n", true
+	case Backspace, Escape, Interrupt:
+	}
+	return "", false
+}
+
+// TogglesMessages says k belongs to the boot messages rather than to a
+// prompt or a keystroke watch.
+func (k Key) TogglesMessages() bool {
+	return k.Kind == Escape
+}
+
 // Decoder turns bytes read from a terminal in non-canonical mode into keys,
 // keeping a multibyte character split across reads until it is whole. The
 // bytes it keeps or joins may be part of a password, so it zeroes them once

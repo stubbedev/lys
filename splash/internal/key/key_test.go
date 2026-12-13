@@ -69,3 +69,28 @@ func TestSplitCharactersAreZeroed(t *testing.T) {
 		t.Errorf("Forget left %x", waiting)
 	}
 }
+
+func TestEachKindSaysWhatAWatchSeesAndWhetherItTogglesTheMessages(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		key       Key
+		keystroke string
+		watched   bool
+		messages  bool
+	}{
+		{Key{Kind: Char, Rune: 'é'}, "é", true, false},
+		{Key{Kind: Enter}, "\n", true, false},
+		{Key{Kind: Backspace}, "", false, false},
+		{Key{Kind: Escape}, "", false, true},
+		{Key{Kind: Interrupt}, "", false, false},
+	}
+	for _, tc := range tests {
+		s, ok := tc.key.Keystroke()
+		if s != tc.keystroke || ok != tc.watched {
+			t.Errorf("%+v is keystroke %q, %v; want %q, %v", tc.key, s, ok, tc.keystroke, tc.watched)
+		}
+		if got := tc.key.TogglesMessages(); got != tc.messages {
+			t.Errorf("%+v toggles the messages: %v, want %v", tc.key, got, tc.messages)
+		}
+	}
+}

@@ -755,7 +755,7 @@ func (d *daemon) typed(keys []key.Key) error {
 	var errs []error
 	for _, k := range keys {
 		var err error
-		if k.Kind == key.Escape {
+		if k.TogglesMessages() {
 			err = d.toggleDetails()
 		} else {
 			err = d.asker.Key(k)

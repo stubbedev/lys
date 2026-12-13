@@ -133,21 +133,40 @@ func (a *Asker) Key(k key.Key) error {
 	if len(a.queue) == 0 {
 		return a.watched(k)
 	}
-	switch k.Kind {
-	case key.Char:
-		a.typeRune(k.Rune)
-	case key.Backspace:
-		if _, n := utf8.DecodeLastRune(a.typed); n > 0 {
-			clear(a.typed[len(a.typed)-n:])
-			a.typed = a.typed[:len(a.typed)-n]
-		}
-	case key.Enter:
-		return a.submit()
-	case key.Interrupt:
-		return a.reply(a.next(), []byte(interrupted))
-	case key.Escape:
+	return edits[k.Kind](a, k)
+}
+
+var edits = [...]func(*Asker, key.Key) error{
+	key.Char:      (*Asker).typeKey,
+	key.Enter:     (*Asker).enter,
+	key.Backspace: (*Asker).backspace,
+	key.Escape:    (*Asker).ignore,
+	key.Interrupt: (*Asker).interrupt,
+}
+
+func (a *Asker) typeKey(k key.Key) error {
+	a.typeRune(k.Rune)
+	return nil
+}
+
+func (a *Asker) enter(key.Key) error {
+	return a.submit()
+}
+
+func (a *Asker) backspace(key.Key) error {
+	if _, n := utf8.DecodeLastRune(a.typed); n > 0 {
+		clear(a.typed[len(a.typed)-n:])
+		a.typed = a.typed[:len(a.typed)-n]
 	}
 	return nil
+}
+
+func (*Asker) ignore(key.Key) error {
+	return nil
+}
+
+func (a *Asker) interrupt(key.Key) error {
+	return a.reply(a.next(), []byte(interrupted))
 }
 
 func (a *Asker) typeRune(r rune) {
@@ -183,13 +202,8 @@ func (a *Asker) reply(e entry, text []byte) error {
 }
 
 func (a *Asker) watched(k key.Key) error {
-	var s string
-	switch k.Kind {
-	case key.Char:
-		s = string(k.Rune)
-	case key.Enter:
-		s = "\n"
-	default:
+	s, ok := k.Keystroke()
+	if !ok {
 		return nil
 	}
 	for i, w := range a.watches {
