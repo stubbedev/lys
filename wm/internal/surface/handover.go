@@ -119,7 +119,11 @@ func (s *Surface) emitCurrent(st *server.Stream) error {
 		return err
 	}
 	if b := s.current.buffer; b != nil {
-		buffer, err := s.bufferID(st, b, true)
+		r, err := s.rebuildShown(b)
+		if err != nil {
+			return fmt.Errorf("wl_surface@%d: %w", id, err)
+		}
+		buffer, err := s.bufferID(st, r)
 		if err != nil {
 			return fmt.Errorf("wl_surface@%d: %w", id, err)
 		}
@@ -216,6 +220,7 @@ func emitRegion(st *server.Stream, surface wire.ObjectID, op string, r region.Re
 }
 
 type keptBuffer interface {
+	Buffer
 	ResourceID() (wire.ObjectID, bool)
 	Held() bool
 	Rebuild(st *server.Stream) (wire.ObjectID, error)
@@ -230,16 +235,19 @@ type rebuilt struct {
 	screen ShownPixels
 }
 
-func (s *Surface) rebuildOf(b Buffer, shown bool) (rebuilt, error) {
+func keptOf(b Buffer) (keptBuffer, bool, error) {
 	k, ok := b.(keptBuffer)
 	if !ok {
-		return rebuilt{}, fmt.Errorf("a %T buffer cannot be rebuilt", b)
+		return nil, false, fmt.Errorf("a %T buffer cannot be rebuilt", b)
 	}
-	if _, alive := k.ResourceID(); alive || k.Held() {
-		return rebuilt{buffer: k}, nil
-	}
-	if !shown {
-		return rebuilt{}, errors.New("the client destroyed a buffer it had not shown yet, and its memory is no longer the buffer's")
+	_, alive := k.ResourceID()
+	return k, alive || k.Held(), nil
+}
+
+func (s *Surface) rebuildShown(b Buffer) (rebuilt, error) {
+	k, intact, err := keptOf(b)
+	if err != nil || intact {
+		return rebuilt{buffer: k}, err
 	}
 	screen, ok := s.manager.listener.(ShownPixels)
 	if !ok {
@@ -248,11 +256,18 @@ func (s *Surface) rebuildOf(b Buffer, shown bool) (rebuilt, error) {
 	return rebuilt{buffer: k, screen: screen}, nil
 }
 
-func (s *Surface) bufferID(st *server.Stream, b Buffer, shown bool) (wire.ObjectID, error) {
-	r, err := s.rebuildOf(b, shown)
+func rebuildQueued(b Buffer) (rebuilt, error) {
+	k, intact, err := keptOf(b)
 	if err != nil {
-		return 0, err
+		return rebuilt{}, err
 	}
+	if !intact {
+		return rebuilt{}, errors.New("the client destroyed a buffer it had not shown yet, and its memory is no longer the buffer's")
+	}
+	return rebuilt{buffer: k}, nil
+}
+
+func (s *Surface) bufferID(st *server.Stream, r rebuilt) (wire.ObjectID, error) {
 	if id, alive := r.buffer.ResourceID(); alive {
 		return id, nil
 	}
@@ -263,7 +278,7 @@ func (s *Surface) bufferID(st *server.Stream, b Buffer, shown bool) (wire.Object
 	if err != nil {
 		return 0, fmt.Errorf("read the pixels of the buffer its client destroyed: %w", err)
 	}
-	return emitPixels(st, b.Size(), pix, stride)
+	return emitPixels(st, r.buffer.Size(), pix, stride)
 }
 
 func emitPixels(st *server.Stream, size image.Point, pix []byte, stride int) (_ wire.ObjectID, err error) {
@@ -317,8 +332,11 @@ func (s *Surface) emitPending(st *server.Stream, id wire.ObjectID, state *state)
 	if state.set&fieldBuffer != 0 {
 		var buffer wire.ObjectID
 		if state.buffer != nil {
-			var err error
-			if buffer, err = s.bufferID(st, state.buffer, false); err != nil {
+			r, err := rebuildQueued(state.buffer)
+			if err == nil {
+				buffer, err = s.bufferID(st, r)
+			}
+			if err != nil {
 				return fmt.Errorf("wl_surface@%d: %w", id, err)
 			}
 		}
@@ -331,8 +349,12 @@ func (s *Surface) emitPending(st *server.Stream, id wire.ObjectID, state *state)
 			return err
 		}
 	}
-	for op, rects := range map[string]*region.Set{"damage": &state.damage, "damage_buffer": &state.bufferDamage} {
-		for _, r := range rects.Rects() {
+	for _, d := range [...]struct {
+		op    string
+		rects *region.Set
+	}{{"damage", &state.damage}, {"damage_buffer", &state.bufferDamage}} {
+		op := d.op
+		for _, r := range d.rects.Rects() {
 			if err := request(st, id, op, func(e *wire.Encoder) {
 				e.Int(int32(r.Min.X)) //nolint:gosec // damage came from int32 arguments
 				e.Int(int32(r.Min.Y)) //nolint:gosec // damage came from int32 arguments
@@ -355,7 +377,7 @@ func (m *Manager) keepable(c *server.Client) string {
 		if s.current.buffer == nil {
 			continue
 		}
-		if _, err := s.rebuildOf(s.current.buffer, true); err != nil {
+		if _, err := s.rebuildShown(s.current.buffer); err != nil {
 			return fmt.Sprintf("wl_surface@%d: %v", s.resource.Base().ID(), err)
 		}
 	}
