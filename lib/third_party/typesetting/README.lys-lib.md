@@ -459,3 +459,20 @@ one a font Quick Look's specimen parses.
   and mark attachment class definitions stay nil when absent, as the
   shaper asks whether the font has them. Pinned by
   `font/opentype/tables/lys_nulloffset_test.go`.
+
+### A written font is aligned, summed and of its own flavor
+
+Not upstream yet (lys#820).
+
+`font/opentype/writer.go`: `WriteTTF` wrote every font as a TrueType
+one whatever outlines its tables held, laid each table directly after
+the last with no four-byte alignment, summed a table whose length is not
+a multiple of four over the wrong padding (and padded the caller's
+slice in place when it had room), and filled the search fields of an
+empty directory from log2(0). It is now `WriteFont`, taking the flavor
+(`OpenType` for CFF outlines): each table starts on a four-byte
+boundary, zero padded, its checksum sums a last partial word padded with
+zeros without touching the caller's bytes, and the search fields come
+from the table count's bit length. Quick Look writes a PostScript Type 1
+font as an OpenType font with it. Pinned by
+`font/opentype/lys_writer_test.go`.
