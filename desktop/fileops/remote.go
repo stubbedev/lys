@@ -59,7 +59,7 @@ func volumeOf(loc string) (volume, error) {
 // remote one through its filesystem.
 func (r *runner) scanAny(mounts *vfs.Mounts, loc string) (node, error) {
 	if !vfs.IsRemote(loc) {
-		return scan(loc, true)
+		return scan(loc, FollowLinks)
 	}
 	fsys, p, err := reach(mounts, loc)
 	if err != nil {
@@ -460,7 +460,7 @@ func (r *runner) deleteAll(mounts *vfs.Mounts, paths []string) error {
 		if vfs.IsRemote(path) {
 			n, err = r.scanAny(mounts, path)
 		} else {
-			n, err = scan(path, false)
+			n, err = scan(path, KeepLinks)
 		}
 		if err != nil {
 			return fmt.Errorf("delete %s: %w", path, err)

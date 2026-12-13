@@ -59,17 +59,17 @@ func (n node) count() (files, bytes int64) {
 
 type inode struct{ dev, ino uint64 }
 
-// scan reads the tree at path without following links, or following
-// every one when follow is set; a link that leads back into a folder
-// being scanned is an error, as is a device, socket or pipe.
-func scan(path string, follow bool) (node, error) {
-	return scanAt(path, follow, nil)
+// scan reads the tree at path, its links treated as l says; a link
+// that leads back into a folder being scanned is an error, as is a
+// device, socket or pipe.
+func scan(path string, l Links) (node, error) {
+	return scanAt(path, l, nil)
 }
 
-func scanAt(path string, follow bool, open []inode) (node, error) {
+func scanAt(path string, l Links, open []inode) (node, error) {
 	var st unix.Stat_t
 	stat := unix.Lstat
-	if follow {
+	if l == FollowLinks {
 		stat = unix.Stat
 	}
 	if err := stat(path, &st); err != nil {
@@ -101,7 +101,7 @@ func scanAt(path string, follow bool, open []inode) (node, error) {
 		}
 		n.children = make([]node, 0, len(des))
 		for _, de := range des {
-			c, err := scanAt(filepath.Join(path, de.Name()), follow, inner)
+			c, err := scanAt(filepath.Join(path, de.Name()), l, inner)
 			if err != nil {
 				return node{}, err
 			}

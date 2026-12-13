@@ -309,7 +309,7 @@ func (b Bin) trash(path string) (Item, error) {
 		return Item{}, fmt.Errorf("trash %s: %w", path, err)
 	}
 	homeTrash := filepath.Join(b.DataHome, "Trash")
-	if err := makeTrash(homeTrash, false, b.UID); err != nil {
+	if err := makeHomeTrash(homeTrash); err != nil {
 		return Item{}, fmt.Errorf("trash %s: %w", path, err)
 	}
 	home, err := b.Volume(homeTrash)
@@ -319,7 +319,7 @@ func (b Bin) trash(path string) (Item, error) {
 	shared := file.Dev != home.Dev && sharedTrashUsable(file.Top)
 	var errs []error
 	for _, c := range trashCandidates(file, home, homeTrash, shared, b.UID) {
-		if err := makeTrash(c.dir, c.top != "", b.UID); err != nil {
+		if err := c.make(b.UID); err != nil {
 			errs = append(errs, err)
 			continue
 		}
@@ -332,12 +332,23 @@ func (b Bin) trash(path string) (Item, error) {
 	return Item{}, fmt.Errorf("trash %s: no trash on its volume can be used: %w", path, errors.Join(errs...))
 }
 
-// makeTrash makes the trash directory dir with its files/ and info/:
-// a volume's must be a real directory of the user's alone.
-func makeTrash(dir string, onVolume bool, uid int) error {
-	if !onVolume {
-		return errors.Join(os.MkdirAll(filepath.Join(dir, "files"), 0o700), os.MkdirAll(filepath.Join(dir, "info"), 0o700))
+// make makes the candidate's trash directory: the home trash, or a
+// volume's for one recorded relative to its top.
+func (c trashCandidate) make(uid int) error {
+	if c.top == "" {
+		return makeHomeTrash(c.dir)
 	}
+	return makeVolumeTrash(c.dir, uid)
+}
+
+// makeHomeTrash makes the home trash dir with its files/ and info/.
+func makeHomeTrash(dir string) error {
+	return errors.Join(os.MkdirAll(filepath.Join(dir, "files"), 0o700), os.MkdirAll(filepath.Join(dir, "info"), 0o700))
+}
+
+// makeVolumeTrash makes a volume's trash dir with its files/ and info/,
+// which must be a real directory of user uid's alone.
+func makeVolumeTrash(dir string, uid int) error {
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return fmt.Errorf("create the trash %s: %w", dir, err)
 	}

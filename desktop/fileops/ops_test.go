@@ -370,7 +370,7 @@ func TestCopyUndoKeepsFoldersHoldingMore(t *testing.T) {
 
 func TestCopyFollowLinks(t *testing.T) {
 	src, dst := tree(t), t.TempDir()
-	if _, err := run(Copy{Sources: []string{filepath.Join(src, "dir")}, Dest: dst, FollowLinks: true}, &watcher{}); err != nil {
+	if _, err := run(Copy{Sources: []string{filepath.Join(src, "dir")}, Dest: dst, Links: FollowLinks}, &watcher{}); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(dst, "dir", "link")
@@ -603,7 +603,7 @@ func TestMoveReplace(t *testing.T) {
 
 func TestMoveAcrossFilesystems(t *testing.T) {
 	src, dst := tree(t), t.TempDir()
-	n, err := scan(filepath.Join(src, "dir"), false)
+	n, err := scan(filepath.Join(src, "dir"), KeepLinks)
 	if err != nil {
 		t.Fatal(err)
 	}

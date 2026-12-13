@@ -187,7 +187,7 @@ func (r *runner) transfer(p plan, it item) (placed[stamp], bool, error) {
 	}
 	done := placed[stamp]{src: it.src, dst: it.dst, replaced: it.replace}
 	if it.rename {
-		if err := place(it.src, it.dst, it.replace, it.node.isDir() || it.targetIsDir); err != nil {
+		if err := place(it.src, it.dst, it.placement()); err != nil {
 			return placed[stamp]{}, false, err
 		}
 		r.advance(it.dst, files, 0)
@@ -229,7 +229,7 @@ func (r *runner) copyInto(it item) (m made[stamp], err error) {
 	if m, err = r.build(it.src, it.node, built); err != nil {
 		return made[stamp]{}, err
 	}
-	if err := place(built, it.dst, it.replace, it.node.isDir() || it.targetIsDir); err != nil {
+	if err := place(built, it.dst, it.placement()); err != nil {
 		return made[stamp]{}, err
 	}
 	return m, nil
@@ -316,14 +316,37 @@ func (r *runner) copyFile(src string, n node, at string) (err error) {
 	return nil
 }
 
-// place renames from onto to: never over something there unless
-// replace is set, and then atomically, exchanging the two when either
-// is a folder and removing what was there.
-func place(from, to string, replace, dirs bool) error {
+// placement is how a step lands at its destination: alongside what is
+// there (never over it), over a file there, or exchanged with a folder
+// there, or for a folder of its own, and what was there removed.
+type placement uint8
+
+const (
+	placeAlongside placement = iota
+	placeOverFile
+	placeExchanging
+)
+
+// placement is how the item lands: over what is there only when its
+// conflict was resolved by replacing, by exchange when either side is a
+// folder.
+func (it item) placement() placement {
 	switch {
-	case !replace:
+	case !it.replace:
+		return placeAlongside
+	case it.node.isDir() || it.targetIsDir:
+		return placeExchanging
+	}
+	return placeOverFile
+}
+
+// place renames from onto to as how says, the exchange atomic and what
+// was there removed after it.
+func place(from, to string, how placement) error {
+	switch how {
+	case placeAlongside:
 		return renameNoReplace(from, to)
-	case !dirs:
+	case placeOverFile:
 		return os.Rename(from, to)
 	}
 	if err := unix.Renameat2(unix.AT_FDCWD, from, unix.AT_FDCWD, to, unix.RENAME_EXCHANGE); err != nil {

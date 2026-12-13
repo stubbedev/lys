@@ -16,15 +16,24 @@ import (
 	"github.com/stubbedev/lys/desktop/vfs"
 )
 
-// Copy copies Sources into the folder Dest, each under its own name.
-// Links are copied as links unless FollowLinks copies what they lead
-// to, or the copy touches a network location. Mounts reach the network
-// locations named, nil for none.
+// Links is what a transfer does with a symbolic link it meets: copies
+// the link itself (KeepLinks), or what it leads to (FollowLinks).
+type Links uint8
+
+// The two treatments of links.
+const (
+	KeepLinks Links = iota
+	FollowLinks
+)
+
+// Copy copies Sources into the folder Dest, each under its own name,
+// its links treated as Links says unless the copy touches a network
+// location. Mounts reach the network locations named, nil for none.
 type Copy struct {
-	Sources     []string
-	Dest        string
-	FollowLinks bool
-	Mounts      *vfs.Mounts
+	Sources []string
+	Dest    string
+	Links   Links
+	Mounts  *vfs.Mounts
 }
 
 // Move moves Sources into the folder Dest, each under its own name: a
@@ -172,7 +181,7 @@ func (c Copy) run(r *runner) (*Undo, error) {
 		done, err := r.transferRemote(c.Mounts, copying, reqs)
 		return undoCopies(nil, copiesOf(done), c.Mounts), err
 	}
-	done, err := r.transferAll(copying, reqs, c.FollowLinks)
+	done, err := r.transferAll(copying, reqs, c.Links)
 	return undoCopies(copiesOf(done), nil, nil), err
 }
 
@@ -194,7 +203,7 @@ func (r *runner) transferMoves(mounts *vfs.Mounts, reqs []request) ([]move, erro
 			return movesOf(done), err
 		}
 	}
-	done, err := r.transferAll(moving, reqs, false)
+	done, err := r.transferAll(moving, reqs, KeepLinks)
 	return movesOf(done), err
 }
 
@@ -310,10 +319,10 @@ func (r *runner) removed(path string, err error) error {
 
 // transferAll scans each request's source and its target's folder,
 // plans the transfer and carries it out.
-func (r *runner) transferAll(op transfer, reqs []request, follow bool) ([]placed[stamp], error) {
+func (r *runner) transferAll(op transfer, reqs []request, l Links) ([]placed[stamp], error) {
 	dirs := make(map[string]listing)
 	for i := range reqs {
-		n, err := scan(reqs[i].src, follow)
+		n, err := scan(reqs[i].src, l)
 		if err != nil {
 			return nil, fmt.Errorf("%s %s: %w", op.verb(), reqs[i].src, err)
 		}
