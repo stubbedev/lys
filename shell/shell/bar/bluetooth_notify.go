@@ -64,24 +64,25 @@ type btPairingNotifier struct {
 	last bluetooth.PairingRequest
 }
 
-// btNotifiers keeps one notifier per source across the bar's outputs.
-var btNotifiers sync.Map
+// btPairingNotifiers keeps one notifier per source across the bar's
+// outputs.
+type btPairingNotifiers struct{ started sync.Map }
 
-// startBtPairingNotifier starts the source's notifier once; the bar
-// runtime calls it with the BlueZ source, placed module or not.
-func startBtPairingNotifier(src bluetooth.Source, conn *dbus.Conn) {
-	if _, loaded := btNotifiers.LoadOrStore(src, struct{}{}); loaded {
+// start starts the source's notifier once; the bar runtime calls it
+// with the BlueZ source, placed module or not.
+func (n *btPairingNotifiers) start(src bluetooth.Source, conn *dbus.Conn) {
+	if _, loaded := n.started.LoadOrStore(src, struct{}{}); loaded {
 		return
 	}
 	if conn == nil {
 		log.Print("bluetooth: pairing notifications off: no session bus")
 		return
 	}
-	n := &btPairingNotifier{src: src, sender: desktopnotify.NewSender(conn), spawn: func(fn func()) { go fn() }}
+	notifier := &btPairingNotifier{src: src, sender: desktopnotify.NewSender(conn), spawn: func(fn func()) { go fn() }}
 	ticks, _ := src.Subscribe()
 	go func() {
 		for range ticks {
-			n.check()
+			notifier.check()
 		}
 	}()
 }

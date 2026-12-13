@@ -298,6 +298,7 @@ type shellStart struct {
 	inhibitState *idleinhibit.State
 	idle         *idlePolicy
 	forecasts    *weather.Providers
+	pairing      btPairingNotifiers
 	weatherSvc   *weather.Service
 	notifSvc     *notifications.Service
 	sounds       *sounds.Announcer
@@ -410,7 +411,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		}
 		return func(c *ModuleContext) {
 			c.Bluetooth = bt
-			startBtPairingNotifier(bt, s.session)
+			s.pairing.start(bt, s.session)
 		}, func() { _ = bt.Close() }, nil
 	}
 	s.lateStarts[networkmanager.BusName] = func(ctx context.Context) (func(*ModuleContext), func(), error) {
