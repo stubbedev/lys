@@ -109,16 +109,16 @@ func TestListGivesTheObjectsInAFolder(t *testing.T) {
 	dcim := d.AddFolder(id, ptp.Root, "DCIM")
 	d.AddFolder(id, ptp.Root, "Download")
 	photo := d.AddFile(id, dcim, "a.jpg", content(1234), day)
-	top, err := s.List(t.Context(), id, ptp.Root)
+	top, err := s.List(t.Context(), ptp.Folder{Storage: id, Handle: ptp.Root})
 	if err != nil || !slices.Equal(names(top), []string{"DCIM", "Download"}) || !top[0].Dir || top[0].Parent != ptp.Root {
 		t.Fatalf("the top of the store lists %+v, %v", top, err)
 	}
-	inside, err := s.List(t.Context(), id, dcim)
+	inside, err := s.List(t.Context(), ptp.Folder{Storage: id, Handle: dcim})
 	want := []Object{{Handle: photo, Storage: id, Parent: dcim, Name: "a.jpg", Size: 1234, ModTime: day}}
 	if err != nil || !slices.Equal(inside, want) {
 		t.Fatalf("DCIM lists %+v, %v", inside, err)
 	}
-	if _, err := s.List(t.Context(), id, photo); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := s.List(t.Context(), ptp.Folder{Storage: id, Handle: photo}); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("listing a file answered %v", err)
 	}
 }
@@ -208,7 +208,7 @@ func TestUploadCreatesTheFile(t *testing.T) {
 	d, id, s := phone(t)
 	dir := d.AddFolder(id, ptp.Root, "Download")
 	want := content(300 << 10)
-	o, err := s.Upload(t.Context(), id, dir, "notes.txt", int64(len(want)), day, bytes.NewReader(want))
+	o, err := s.Upload(t.Context(), ptp.Folder{Storage: id, Handle: dir}, NewFile{Name: "notes.txt", Size: int64(len(want)), Modified: day}, bytes.NewReader(want))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestUploadCreatesTheFile(t *testing.T) {
 func TestAnUploadOfShortContentLeavesNoFile(t *testing.T) {
 	t.Parallel()
 	d, id, s := phone(t)
-	if _, err := s.Upload(t.Context(), id, ptp.Root, "short", 1000, day, bytes.NewReader(content(10))); !errors.Is(err, io.ErrUnexpectedEOF) {
+	if _, err := s.Upload(t.Context(), ptp.Folder{Storage: id, Handle: ptp.Root}, NewFile{Name: "short", Size: 1000, Modified: day}, bytes.NewReader(content(10))); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("Upload of short content answered %v", err)
 	}
 	if got := d.Names(id, ptp.Root); len(got) != 0 {
@@ -234,12 +234,12 @@ func TestAnUploadOfShortContentLeavesNoFile(t *testing.T) {
 func TestMkdirDeleteRenameAndMove(t *testing.T) {
 	t.Parallel()
 	d, id, s := phone(t)
-	dir, err := s.Mkdir(t.Context(), id, ptp.Root, "Trip")
+	dir, err := s.Mkdir(t.Context(), ptp.Folder{Storage: id, Handle: ptp.Root}, "Trip")
 	if err != nil || !dir.Dir || dir.Name != "Trip" || dir.Parent != ptp.Root {
 		t.Fatalf("Mkdir = %+v, %v", dir, err)
 	}
 	f := d.AddFile(id, ptp.Root, "a.jpg", content(5), day)
-	if err := s.Move(t.Context(), f, id, dir.Handle); err != nil {
+	if err := s.Move(t.Context(), f, ptp.Folder{Storage: id, Handle: dir.Handle}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Rename(t.Context(), f, "b.jpg"); err != nil {

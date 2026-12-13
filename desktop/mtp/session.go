@@ -135,8 +135,8 @@ type Object struct {
 // List is the objects in parent on storage, ptp.Root for the top of the
 // store, in the device's order. One deleted while the list is read is
 // left out.
-func (s *Session) List(ctx context.Context, storage ptp.StorageID, parent ptp.ObjectHandle) ([]Object, error) {
-	handles, err := s.conn.ObjectHandles(ctx, storage, parent)
+func (s *Session) List(ctx context.Context, in ptp.Folder) ([]Object, error) {
+	handles, err := s.conn.ObjectHandles(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -278,26 +278,33 @@ func (r *Reader) Seek(offset int64, whence int) (int64, error) {
 	return offset, nil
 }
 
-// Upload creates a file named name in parent on storage, ptp.Root for
-// the top of the store, from exactly size bytes of content. A content
-// shorter than size cancels the transfer and leaves no file behind.
-func (s *Session) Upload(ctx context.Context, storage ptp.StorageID, parent ptp.ObjectHandle, name string, size int64, modTime time.Time, content io.Reader) (Object, error) {
+// NewFile is a file an upload creates: its Name, its Size in bytes and
+// when it was Modified.
+type NewFile struct {
+	Name     string
+	Size     int64
+	Modified time.Time
+}
+
+// Upload creates file in the folder in from exactly file.Size bytes of
+// content. A content shorter than that cancels the transfer and leaves
+// no file behind.
+func (s *Session) Upload(ctx context.Context, in ptp.Folder, file NewFile, content io.Reader) (Object, error) {
 	if content == nil {
-		return Object{}, fmt.Errorf("mtp: upload %q without content", name)
+		return Object{}, fmt.Errorf("mtp: upload %q without content", file.Name)
 	}
-	info := ptp.ObjectInfo{Format: ptp.FormatUndefined, Filename: name, ModificationDate: modTime}
-	h, err := s.conn.SendObject(ctx, storage, parent, info, size, content)
+	info := ptp.ObjectInfo{StorageID: in.Storage, Parent: in.Handle, Format: ptp.FormatUndefined, Filename: file.Name, ModificationDate: file.Modified}
+	h, err := s.conn.SendObject(ctx, info, file.Size, content)
 	if err != nil {
-		return Object{}, fmt.Errorf("mtp: upload %q: %w", name, err)
+		return Object{}, fmt.Errorf("mtp: upload %q: %w", file.Name, err)
 	}
 	return s.Stat(ctx, h)
 }
 
-// Mkdir creates a folder named name in parent on storage, ptp.Root for
-// the top of the store.
-func (s *Session) Mkdir(ctx context.Context, storage ptp.StorageID, parent ptp.ObjectHandle, name string) (Object, error) {
-	info := ptp.ObjectInfo{Format: ptp.FormatAssociation, AssociationType: ptp.AssociationGenericFolder, Filename: name}
-	h, err := s.conn.SendObject(ctx, storage, parent, info, 0, nil)
+// Mkdir creates a folder named name in the folder in.
+func (s *Session) Mkdir(ctx context.Context, in ptp.Folder, name string) (Object, error) {
+	info := ptp.ObjectInfo{StorageID: in.Storage, Parent: in.Handle, Format: ptp.FormatAssociation, AssociationType: ptp.AssociationGenericFolder, Filename: name}
+	h, err := s.conn.SendObject(ctx, info, 0, nil)
 	if err != nil {
 		return Object{}, fmt.Errorf("mtp: create folder %q: %w", name, err)
 	}
@@ -322,10 +329,9 @@ func (s *Session) Rename(ctx context.Context, h ptp.ObjectHandle, name string) e
 	return s.conn.SetObjectPropValue(ctx, h, ptp.PropObjectFileName, value)
 }
 
-// Move moves the object h into parent on storage, ptp.Root for the top
-// of the store.
-func (s *Session) Move(ctx context.Context, h ptp.ObjectHandle, storage ptp.StorageID, parent ptp.ObjectHandle) error {
-	return s.conn.MoveObject(ctx, h, storage, parent)
+// Move moves the object h into the folder to.
+func (s *Session) Move(ctx context.Context, h ptp.ObjectHandle, to ptp.Folder) error {
+	return s.conn.MoveObject(ctx, h, to)
 }
 
 // Event waits for the next event the device sends: objects and stores

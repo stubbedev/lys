@@ -110,7 +110,7 @@ func TestObjectInfoNamesRootForTheTopOfAStore(t *testing.T) {
 	if _, err := c.ObjectInfo(t.Context(), 999); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("a missing object answered %v", err)
 	}
-	handles, err := c.ObjectHandles(t.Context(), s, ptp.Root)
+	handles, err := c.ObjectHandles(t.Context(), ptp.Folder{Storage: s, Handle: ptp.Root})
 	if err != nil || !slices.Equal(handles, []ptp.ObjectHandle{dcim}) {
 		t.Fatalf("the top of the store holds %v, %v", handles, err)
 	}
@@ -155,7 +155,7 @@ func TestSendObjectSendsEveryChunk(t *testing.T) {
 	c := open(t, d)
 	for _, n := range []int{0, 1000, 128<<10 - ptp.HeaderSize, 300 << 10} {
 		want := content(n)
-		h, err := c.SendObject(t.Context(), s, ptp.Root, ptp.ObjectInfo{Format: ptp.FormatUndefined, Filename: "up"}, int64(n), bytes.NewReader(want))
+		h, err := c.SendObject(t.Context(), ptp.ObjectInfo{StorageID: s, Parent: ptp.Root, Format: ptp.FormatUndefined, Filename: "up"}, int64(n), bytes.NewReader(want))
 		if err != nil {
 			t.Fatalf("%d bytes: %v", n, err)
 		}
@@ -170,7 +170,7 @@ func TestSendObjectOfShortContentCancelsAndLeavesNothing(t *testing.T) {
 	t.Parallel()
 	d, s := phone()
 	c := open(t, d)
-	_, err := c.SendObject(t.Context(), s, ptp.Root, ptp.ObjectInfo{Filename: "short"}, 200<<10, bytes.NewReader(content(150<<10)))
+	_, err := c.SendObject(t.Context(), ptp.ObjectInfo{StorageID: s, Parent: ptp.Root, Filename: "short"}, 200<<10, bytes.NewReader(content(150<<10)))
 	if !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("short content answered %v", err)
 	}
@@ -190,7 +190,7 @@ func TestSendObjectToAReadOnlyStoreFails(t *testing.T) {
 	d := ptptest.New(ptptest.Options{})
 	s := d.AddStorage(ptp.StorageInfo{Access: ptp.ReadOnly})
 	c := open(t, d)
-	if _, err := c.SendObject(t.Context(), s, ptp.Root, ptp.ObjectInfo{Filename: "x"}, 1, bytes.NewReader([]byte{1})); !errors.Is(err, fs.ErrPermission) {
+	if _, err := c.SendObject(t.Context(), ptp.ObjectInfo{StorageID: s, Parent: ptp.Root, Filename: "x"}, 1, bytes.NewReader([]byte{1})); !errors.Is(err, fs.ErrPermission) {
 		t.Fatalf("a read-only store answered %v", err)
 	}
 }
@@ -201,13 +201,13 @@ func TestMoveObjectToTheTopOfTheStore(t *testing.T) {
 	c := open(t, d)
 	dir := d.AddFolder(s, ptp.Root, "dir")
 	f := d.AddFile(s, dir, "f", nil, time.Time{})
-	if err := c.MoveObject(t.Context(), f, s, ptp.Root); err != nil {
+	if err := c.MoveObject(t.Context(), f, ptp.Folder{Storage: s, Handle: ptp.Root}); err != nil {
 		t.Fatal(err)
 	}
 	if _, parent, _ := d.Content(f); parent != ptp.Root {
 		t.Fatalf("the moved object is in %d", parent)
 	}
-	if err := c.MoveObject(t.Context(), f, s, 999); !errors.Is(err, fs.ErrNotExist) {
+	if err := c.MoveObject(t.Context(), f, ptp.Folder{Storage: s, Handle: 999}); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("a move into a missing folder answered %v", err)
 	}
 }

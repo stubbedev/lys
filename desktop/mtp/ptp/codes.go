@@ -159,3 +159,10 @@ type ObjectHandle uint32
 
 // Root is the parent of the objects at the top of a store.
 const Root ObjectHandle = 0xFFFFFFFF
+
+// Folder is a folder of a device: the object Handle on Storage, Root
+// for the top of the store.
+type Folder struct {
+	Storage StorageID
+	Handle  ObjectHandle
+}

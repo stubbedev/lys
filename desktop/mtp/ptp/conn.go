@@ -120,11 +120,10 @@ func (c *Conn) StorageInfo(ctx context.Context, id StorageID) (StorageInfo, erro
 	return ParseStorageInfo(b.Bytes())
 }
 
-// ObjectHandles are the objects in parent on storage; Root is the top
-// of the store.
-func (c *Conn) ObjectHandles(ctx context.Context, storage StorageID, parent ObjectHandle) ([]ObjectHandle, error) {
+// ObjectHandles are the objects in the folder in.
+func (c *Conn) ObjectHandles(ctx context.Context, in Folder) ([]ObjectHandle, error) {
 	var b bytes.Buffer
-	if err := c.run(ctx, OpGetObjectHandles, []uint32{uint32(storage), 0, uint32(parent)}, nil, 0, &b); err != nil {
+	if err := c.run(ctx, OpGetObjectHandles, []uint32{uint32(in.Storage), 0, uint32(in.Handle)}, nil, 0, &b); err != nil {
 		return nil, err
 	}
 	return ParseArray[ObjectHandle](b.Bytes())
@@ -201,15 +200,13 @@ func (c *Conn) DeleteObject(ctx context.Context, h ObjectHandle) error {
 	return err
 }
 
-// SendObject creates an object described by info in parent on storage
-// and sends it size bytes read from content; a nil content sends the
+// SendObject creates an object described by info in its StorageID and
+// Parent, and sends it size bytes read from content; a nil content sends the
 // info alone, as for a folder. It returns the new object's handle.
-func (c *Conn) SendObject(ctx context.Context, storage StorageID, parent ObjectHandle, info ObjectInfo, size int64, content io.Reader) (ObjectHandle, error) {
+func (c *Conn) SendObject(ctx context.Context, info ObjectInfo, size int64, content io.Reader) (ObjectHandle, error) {
 	if size < 0 || (content == nil && size != 0) {
 		return 0, fmt.Errorf("ptp: send %q: %d bytes with content %t", info.Filename, size, content != nil)
 	}
-	info.StorageID = storage
-	info.Parent = parent
 	info.CompressedSize = SizeUnknown
 	if n, err := intconv.Exact[uint32](size); err == nil {
 		info.CompressedSize = n
@@ -220,7 +217,7 @@ func (c *Conn) SendObject(ctx context.Context, storage StorageID, parent ObjectH
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	params, err := c.runLocked(ctx, OpSendObjectInfo, []uint32{uint32(storage), uint32(parent)}, bytes.NewReader(dataset), int64(len(dataset)), nil)
+	params, err := c.runLocked(ctx, OpSendObjectInfo, []uint32{uint32(info.StorageID), uint32(info.Parent)}, bytes.NewReader(dataset), int64(len(dataset)), nil)
 	if err != nil {
 		return 0, err
 	}
@@ -250,13 +247,13 @@ func (c *Conn) discard(ctx context.Context, h ObjectHandle) error {
 	return fmt.Errorf("delete the partly sent object %d: %w", h, err)
 }
 
-// MoveObject moves the object h into parent on storage; Root is the
-// top of the store.
-func (c *Conn) MoveObject(ctx context.Context, h ObjectHandle, storage StorageID, parent ObjectHandle) error {
+// MoveObject moves the object h into the folder to.
+func (c *Conn) MoveObject(ctx context.Context, h ObjectHandle, to Folder) error {
+	parent := to.Handle
 	if parent == Root {
 		parent = 0
 	}
-	err := c.run(ctx, OpMoveObject, []uint32{uint32(h), uint32(storage), uint32(parent)}, nil, 0, nil)
+	err := c.run(ctx, OpMoveObject, []uint32{uint32(h), uint32(to.Storage), uint32(parent)}, nil, 0, nil)
 	return err
 }
 

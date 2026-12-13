@@ -25,14 +25,14 @@ import (
 // session is what a device answers: desktop/mtp's Session.
 type session interface {
 	Storages(ctx context.Context) ([]mtp.Storage, error)
-	List(ctx context.Context, storage ptp.StorageID, parent ptp.ObjectHandle) ([]mtp.Object, error)
+	List(ctx context.Context, in ptp.Folder) ([]mtp.Object, error)
 	OpenReader(ctx context.Context, h ptp.ObjectHandle) (*mtp.Reader, error)
 	Download(ctx context.Context, h ptp.ObjectHandle, w io.Writer) error
-	Upload(ctx context.Context, storage ptp.StorageID, parent ptp.ObjectHandle, name string, size int64, modTime time.Time, content io.Reader) (mtp.Object, error)
-	Mkdir(ctx context.Context, storage ptp.StorageID, parent ptp.ObjectHandle, name string) (mtp.Object, error)
+	Upload(ctx context.Context, in ptp.Folder, file mtp.NewFile, content io.Reader) (mtp.Object, error)
+	Mkdir(ctx context.Context, in ptp.Folder, name string) (mtp.Object, error)
 	Delete(ctx context.Context, h ptp.ObjectHandle) error
 	Rename(ctx context.Context, h ptp.ObjectHandle, name string) error
-	Move(ctx context.Context, h ptp.ObjectHandle, storage ptp.StorageID, parent ptp.ObjectHandle) error
+	Move(ctx context.Context, h ptp.ObjectHandle, to ptp.Folder) error
 	Close() error
 }
 
@@ -115,7 +115,7 @@ func (c *conn) find(ctx context.Context, op, p string) (place, error) {
 	}
 	parent := ptp.Root
 	for _, name := range parts[1:] {
-		objs, err := c.s.List(ctx, pl.storage, parent)
+		objs, err := c.s.List(ctx, ptp.Folder{Storage: pl.storage, Handle: parent})
 		if err != nil {
 			return place{}, &fs.PathError{Op: op, Path: p, Err: err}
 		}
@@ -134,12 +134,13 @@ func (c *conn) find(ctx context.Context, op, p string) (place, error) {
 	return pl, nil
 }
 
-// handle is the place's object handle, ptp.Root for a store.
-func (pl place) handle() ptp.ObjectHandle {
+// folder is the place as a folder of the device: its store's top for a
+// store.
+func (pl place) folder() ptp.Folder {
 	if pl.store {
-		return ptp.Root
+		return ptp.Folder{Storage: pl.storage, Handle: ptp.Root}
 	}
-	return pl.obj.Handle
+	return ptp.Folder{Storage: pl.storage, Handle: pl.obj.Handle}
 }
 
 func (pl place) dir() bool { return pl.store || pl.obj.Dir }
@@ -168,7 +169,7 @@ func (c *conn) ReadDir(ctx context.Context, dir string) ([]vfs.Info, error) {
 	if !pl.dir() {
 		return nil, &fs.PathError{Op: "readdir", Path: dir, Err: errors.New("not a folder")}
 	}
-	objs, err := c.s.List(ctx, pl.storage, pl.handle())
+	objs, err := c.s.List(ctx, pl.folder())
 	if err != nil {
 		return nil, &fs.PathError{Op: "readdir", Path: dir, Err: err}
 	}
@@ -274,7 +275,7 @@ func (u *upload) Close() error {
 	if _, err := u.tmp.Seek(0, io.SeekStart); err != nil {
 		return &fs.PathError{Op: "create", Path: u.p, Err: err}
 	}
-	_, err := u.c.s.Upload(u.ctx, u.parent.storage, u.parent.handle(), u.name, u.size, time.Now(), u.tmp)
+	_, err := u.c.s.Upload(u.ctx, u.parent.folder(), mtp.NewFile{Name: u.name, Size: u.size, Modified: time.Now()}, u.tmp)
 	if err != nil {
 		return &fs.PathError{Op: "create", Path: u.p, Err: err}
 	}
@@ -287,7 +288,7 @@ func (c *conn) Mkdir(ctx context.Context, p string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := c.s.Mkdir(ctx, parent.storage, parent.handle(), name); err != nil {
+	if _, err := c.s.Mkdir(ctx, parent.folder(), name); err != nil {
 		return &fs.PathError{Op: "mkdir", Path: p, Err: err}
 	}
 	return nil
@@ -308,7 +309,7 @@ func (c *conn) Rename(ctx context.Context, from, to string) error {
 		return err
 	}
 	if path.Dir(path.Clean(from)) != path.Dir(path.Clean(to)) {
-		if err := c.s.Move(ctx, pl.obj.Handle, parent.storage, parent.handle()); err != nil {
+		if err := c.s.Move(ctx, pl.obj.Handle, parent.folder()); err != nil {
 			return &fs.PathError{Op: "rename", Path: from, Err: err}
 		}
 	}
@@ -331,7 +332,7 @@ func (c *conn) Remove(ctx context.Context, p string) error {
 		return &fs.PathError{Op: "remove", Path: p, Err: vfs.ErrUnsupported}
 	}
 	if pl.obj.Dir {
-		held, err := c.s.List(ctx, pl.storage, pl.obj.Handle)
+		held, err := c.s.List(ctx, ptp.Folder{Storage: pl.storage, Handle: pl.obj.Handle})
 		if err != nil {
 			return &fs.PathError{Op: "remove", Path: p, Err: err}
 		}
