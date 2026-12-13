@@ -4,7 +4,7 @@
 // into lys-ui's widget.SetMessageCatalog, so a toolkit's built-in strings
 // and an app's own translate through one table.
 //
-//	cat, err := i18n.LoadSystem("myapp", i18n.Locales())
+//	cat, err := i18n.LoadSystem(xdg.OS, "myapp", i18n.Locales())
 //	label := cat.Get("Open")
 package i18n
 
@@ -344,10 +344,10 @@ func Load(fsys fs.FS, domain string, locales []string) (*Catalog, error) {
 }
 
 // LoadSystem is Load over the system's locale directories: each
-// directory of [xdg.Env.DataSearchPath]'s locale directory, first match
-// wins.
-func LoadSystem(domain string, locales []string) (*Catalog, error) {
-	for _, dir := range xdg.OS.DataSearchPath() {
+// directory of env's [xdg.Env.DataSearchPath]'s locale directory, first
+// match wins.
+func LoadSystem(env xdg.Env, domain string, locales []string) (*Catalog, error) {
+	for _, dir := range env.DataSearchPath() {
 		root := filepath.Join(dir, "locale")
 		c, err := Load(os.DirFS(root), domain, locales)
 		if err != nil {

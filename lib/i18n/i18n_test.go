@@ -193,15 +193,13 @@ func TestLoadSystemSearchesTheDataHomeBeforeTheSystemDataDirs(t *testing.T) {
 	home, empty, system := t.TempDir(), t.TempDir(), t.TempDir()
 	write(home, user)
 	write(system, []byte("msgid \"Open\"\nmsgstr \"System\"\n"))
-	t.Setenv("XDG_DATA_DIRS", "relative:"+empty+":"+system)
 	for _, c := range []struct{ dataHome, want string }{
 		{home, "Otwórz"},
 		{empty, "System"},
 		{"relative", "System"},
 	} {
-		t.Setenv("XDG_DATA_HOME", c.dataHome)
-		t.Setenv("HOME", empty)
-		cat, err := LoadSystem("app", []string{"pl"})
+		env := map[string]string{"XDG_DATA_DIRS": "relative:" + empty + ":" + system, "XDG_DATA_HOME": c.dataHome, "HOME": empty}
+		cat, err := LoadSystem(func(name string) string { return env[name] }, "app", []string{"pl"})
 		if err != nil {
 			t.Fatalf("XDG_DATA_HOME=%s: %v", c.dataHome, err)
 		}
