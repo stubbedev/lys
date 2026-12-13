@@ -403,7 +403,15 @@ func halfRect(area image.Rectangle, gaps Gaps, x, y side) image.Rectangle {
 	return r
 }
 
-func SnapRect(area image.Rectangle, at image.Point, distance int, gaps Gaps, shared SharedEdges) (image.Rectangle, bool) {
+type SnapZone struct {
+	Area     image.Rectangle
+	Distance int
+	Gaps     Gaps
+	Shared   SharedEdges
+}
+
+func SnapRect(z SnapZone, at image.Point) (image.Rectangle, bool) {
+	area, distance, shared := z.Area, z.Distance, z.Shared
 	left, right := !shared.Left && at.X-area.Min.X < distance, !shared.Right && area.Max.X-at.X <= distance
 	top, bottom := !shared.Top && at.Y-area.Min.Y < distance, !shared.Bottom && area.Max.Y-at.Y <= distance
 	if !left && !right && !top && !bottom || !at.In(area) {
@@ -422,11 +430,11 @@ func SnapRect(area image.Rectangle, at image.Point, distance int, gaps Gaps, sha
 	case bottom:
 		y = sideHigh
 	}
-	return halfRect(area, gaps, x, y), true
+	return halfRect(area, z.Gaps, x, y), true
 }
 
-func (s State) SnapTarget(id WindowID, area image.Rectangle, at image.Point, distance int, gaps Gaps, shared SharedEdges) (image.Rectangle, bool) {
-	r, ok := SnapRect(area, at, distance, gaps, shared)
+func (s State) SnapTarget(id WindowID, z SnapZone, at image.Point) (image.Rectangle, bool) {
+	r, ok := SnapRect(z, at)
 	if !ok {
 		return image.Rectangle{}, false
 	}

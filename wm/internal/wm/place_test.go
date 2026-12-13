@@ -79,7 +79,7 @@ func TestEachPlaceMatchesItsEdgeDrop(t *testing.T) {
 		{PlaceFill, image.Pt(900, 2)},
 	} {
 		s := floatingAt(t, image.Rect(100, 100, 300, 300))
-		want, snaps := s.SnapTarget(2, area, tc.at, 16, placeGaps, SharedEdges{})
+		want, snaps := s.SnapTarget(2, SnapZone{Area: area, Distance: 16, Gaps: placeGaps}, tc.at)
 		if !snaps {
 			t.Fatalf("no drop snap at %v", tc.at)
 		}

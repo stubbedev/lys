@@ -41,7 +41,7 @@ func (c *Compositor) dropTarget(it *interaction) (image.Rectangle, bool, error) 
 		if o == nil || at == it.start {
 			return image.Rectangle{}, false, nil
 		}
-		r, ok := c.wm.SnapTarget(it.w.id, c.usable[o].Add(o.Position()), at, c.decor.DragPreview.SnapDistance, c.settings.Gaps, c.sharedEdges(o))
+		r, ok := c.wm.SnapTarget(it.w.id, wm.SnapZone{Area: c.usable[o].Add(o.Position()), Distance: c.decor.DragPreview.SnapDistance, Gaps: c.settings.Gaps, Shared: c.sharedEdges(o)}, at)
 		return r, ok, nil
 	case wm.LayerTiled:
 		if it.w.tile.Empty() {
