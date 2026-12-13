@@ -127,10 +127,11 @@ type cmd struct {
 
 const helpAbout = "Print this message or the help of the given subcommand(s)"
 
-// build turns a declaration into a cmd. expandHelp builds the help
-// subcommand as a copy of the tree (the completion generators' view)
-// instead of the [COMMAND]... positional the parser uses.
-func build(decl *Command, parent *cmd, expandHelp bool) *cmd {
+// build turns a declaration into a cmd, each command with subcommands
+// given the help subcommand helpSub builds: the parser's
+// (*cmd).helpPositional or the completion generators'
+// (*cmd).helpTree.
+func build(decl *Command, parent *cmd, helpSub func(*cmd) *cmd) *cmd {
 	c := &cmd{
 		decl:          decl,
 		name:          decl.Name,
@@ -173,9 +174,9 @@ func build(decl *Command, parent *cmd, expandHelp bool) *cmd {
 		c.subRequired = !decl.SubcommandOptional
 		c.elseHelp = !decl.SubcommandOptional
 		for _, sub := range decl.Subcommands {
-			c.subs = append(c.subs, build(sub, c, expandHelp))
+			c.subs = append(c.subs, build(sub, c, helpSub))
 		}
-		c.subs = append(c.subs, c.helpSubcommand(expandHelp))
+		c.subs = append(c.subs, helpSub(c))
 	}
 	return c
 }
@@ -197,9 +198,9 @@ func buildArg(a *Arg, cmdHyphen bool) *arg {
 	return built
 }
 
-// helpSubcommand is the generated `help` subcommand.
-func (c *cmd) helpSubcommand(expandHelp bool) *cmd {
-	h := &cmd{
+// helpCommand is the generated `help` subcommand, bare.
+func (c *cmd) helpCommand() *cmd {
+	return &cmd{
 		name:        "help",
 		about:       helpAbout,
 		bin:         c.bin + " help",
@@ -207,25 +208,32 @@ func (c *cmd) helpSubcommand(expandHelp bool) *cmd {
 		helpFlagOff: true,
 		helpSubOff:  true,
 	}
-	if !expandHelp {
-		h.args = []*arg{{
-			Arg: &Arg{
-				ID: "subcommand", ValueName: "COMMAND", Multiple: true,
-				Help: "Print help for the subcommand(s)",
-			},
-			action: actionAppend,
-			index:  1,
-			parser: String,
-		}}
-		return h
-	}
+}
+
+// helpPositional is the `help` subcommand the parser uses: the
+// subcommands to show help for are a [COMMAND]... positional.
+func (c *cmd) helpPositional() *cmd {
+	h := c.helpCommand()
+	h.args = []*arg{{
+		Arg: &Arg{
+			ID: "subcommand", ValueName: "COMMAND", Multiple: true,
+			Help: "Print help for the subcommand(s)",
+		},
+		action: actionAppend,
+		index:  1,
+		parser: String,
+	}}
+	return h
+}
+
+// helpTree is the `help` subcommand the completion generators see: a
+// copy of the command tree.
+func (c *cmd) helpTree() *cmd {
+	h := c.helpCommand()
 	for _, sub := range c.subs {
 		h.subs = append(h.subs, copyForHelp(sub, h))
 	}
-	h.subs = append(h.subs, &cmd{
-		name: "help", about: helpAbout, bin: h.bin + " help", parent: h,
-		helpFlagOff: true, helpSubOff: true,
-	})
+	h.subs = append(h.subs, h.helpCommand())
 	return h
 }
 

@@ -76,15 +76,17 @@ func newError(kind errKind, c *cmd) *Error {
 	return &Error{kind: kind, helpFlag: helpFlagFor(c)}
 }
 
-func unknownArgumentError(c *cmd, argument, suggestion string, trailingTip bool, usage string) *Error {
+func unknownArgumentError(c *cmd, argument, usage string) *Error {
 	e := newError(kindUnknownArgument, c)
 	e.invalidArg = argument
 	e.usage = usage
-	if trailingTip {
-		e.tips = append(e.tips, "to pass '"+styleInvalid.wrap(argument)+"' as a value, use '"+styleValid.wrap("-- "+argument)+"'")
-	}
-	e.suggestedArg = suggestion
 	return e
+}
+
+// tipValue adds the tip that passes the unknown argument as a value
+// after `--`.
+func (e *Error) tipValue() {
+	e.tips = append(e.tips, "to pass '"+styleInvalid.wrap(e.invalidArg)+"' as a value, use '"+styleValid.wrap("-- "+e.invalidArg)+"'")
 }
 
 func invalidSubcommandError(c *cmd, sub string, suggestions []string, usage string) *Error {

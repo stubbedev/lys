@@ -38,7 +38,7 @@ func (e ExitError) Error() string { return fmt.Sprintf("exit status %d", e.Code)
 // help/version, 2 for a usage error, 1 when the handler fails (printed
 // as "Error: <err>").
 func Run(root *Command, args []string, out Output) int {
-	c := build(root, nil, false)
+	c := build(root, nil, (*cmd).helpPositional)
 	m, perr := parse(c, args)
 	if perr != nil {
 		w, color := out.Stderr, out.StderrColor

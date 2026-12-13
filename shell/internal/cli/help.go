@@ -149,14 +149,34 @@ func (c *cmd) needsOptionsTag() bool {
 	return false
 }
 
+// helpLength is which help is asked for: -h's summary or --help's
+// long text.
+type helpLength uint8
+
+const (
+	helpShort helpLength = iota
+	helpLong
+)
+
+// helpLengthFor is the help the flag spelled as ident asks for.
+func helpLengthFor(ident identifier) helpLength {
+	if ident == identShort {
+		return helpShort
+	}
+	return helpLong
+}
+
 // renderHelp is the help template, then the leading blank line and
-// trailing whitespace trimmed and a single newline restored.
-func renderHelp(c *cmd, useLong bool) string {
-	useLong = useLong && c.longHelpExists
-	h := helpWriter{c: c, useLong: useLong}
+// trailing whitespace trimmed and a single newline restored. A command
+// without long help shows its summary either way.
+func renderHelp(c *cmd, length helpLength) string {
+	if !c.longHelpExists {
+		length = helpShort
+	}
 	var b strings.Builder
+	h := helpWriter{c: c, length: length, b: &b}
 	about := c.about
-	if useLong && c.longAbout != "" {
+	if length == helpLong && c.longAbout != "" {
 		about = c.longAbout
 	}
 	if about != "" {
@@ -166,9 +186,9 @@ func renderHelp(c *cmd, useLong bool) string {
 	b.WriteString(styleUsage.wrap("Usage:") + " " + usage(c, nil))
 	if len(c.args) > 0 || len(c.subs) > 0 {
 		b.WriteString("\n\n")
-		h.writeAllArgs(&b)
+		h.writeAllArgs()
 	}
-	if useLong && c.afterLongHelp != "" {
+	if length == helpLong && c.afterLongHelp != "" {
 		b.WriteString("\n\n" + c.afterLongHelp)
 	}
 	out := b.String()
@@ -179,11 +199,20 @@ func renderHelp(c *cmd, useLong bool) string {
 }
 
 type helpWriter struct {
-	c       *cmd
-	useLong bool
+	c      *cmd
+	length helpLength
+	b      *strings.Builder
 }
 
-func (h helpWriter) writeAllArgs(b *strings.Builder) {
+// helpColumn is how a section lays its help out: beside the names,
+// which take longest columns, or on the line under each.
+type helpColumn struct {
+	nextLine bool
+	longest  int
+}
+
+func (h helpWriter) writeAllArgs() {
+	b := h.b
 	var pos, named []*arg
 	for _, a := range h.c.args {
 		if a.positional() {
@@ -202,21 +231,21 @@ func (h helpWriter) writeAllArgs(b *strings.Builder) {
 	}
 	if len(h.c.subs) > 0 {
 		section("Commands")
-		h.writeSubcommands(b)
+		h.writeSubcommands()
 	}
 	if len(pos) > 0 {
 		section("Arguments")
-		h.writeArgs(b, pos)
+		h.writeArgs(pos)
 	}
 	if len(named) > 0 {
 		section("Options")
-		h.writeArgs(b, named)
+		h.writeArgs(named)
 	}
 }
 
 // writeArgs writes an args section. Named args keep declaration
 // order with help and version last; positionals are in index order, which is declaration order too.
-func (h helpWriter) writeArgs(b *strings.Builder, args []*arg) {
+func (h helpWriter) writeArgs(args []*arg) {
 	longest := 2
 	for _, a := range args {
 		w := displayWidth(a.String())
@@ -231,22 +260,23 @@ func (h helpWriter) writeArgs(b *strings.Builder, args []*arg) {
 			nextLine = true
 		}
 	}
+	col := helpColumn{nextLine: nextLine, longest: longest}
 	for i, a := range args {
 		if i != 0 {
-			b.WriteString("\n")
-			if nextLine && h.useLong {
-				b.WriteString("\n")
+			h.b.WriteString("\n")
+			if nextLine && h.length == helpLong {
+				h.b.WriteString("\n")
 			}
 		}
-		h.writeArg(b, a, nextLine, longest)
+		h.writeArg(a, col)
 	}
 }
 
 func (h helpWriter) argNextLineHelp(a *arg, longest int) bool {
-	if h.useLong {
+	if h.length == helpLong {
 		return true
 	}
-	return forceNextLine(displayWidth(a.help(false))+displayWidth(h.specVals(a)), longest)
+	return forceNextLine(displayWidth(a.help(helpShort))+displayWidth(h.specVals(a)), longest)
 }
 
 // forceNextLine reports whether the help column is too narrow to hold
@@ -256,8 +286,8 @@ func forceNextLine(helpWidth, longest int) bool {
 	return termWidth >= taken && float32(taken)/float32(termWidth) > 0.40 && helpWidth > termWidth-taken
 }
 
-func (a *arg) help(useLong bool) string {
-	if useLong && a.LongHelp != "" {
+func (a *arg) help(length helpLength) string {
+	if length == helpLong && a.LongHelp != "" {
 		return a.LongHelp
 	}
 	if a.Help != "" {
@@ -266,7 +296,8 @@ func (a *arg) help(useLong bool) string {
 	return a.LongHelp
 }
 
-func (h helpWriter) writeArg(b *strings.Builder, a *arg, nextLine bool, longest int) {
+func (h helpWriter) writeArg(a *arg, col helpColumn) {
+	b := h.b
 	b.WriteString(tab)
 	if a.Short != 0 {
 		b.WriteString(styleLiteral.wrap("-" + string(a.Short)))
@@ -280,7 +311,7 @@ func (h helpWriter) writeArg(b *strings.Builder, a *arg, nextLine bool, longest 
 		b.WriteString(styleLiteral.wrap("--" + a.Long))
 	}
 	b.WriteString(a.suffix(nil))
-	if !h.useLong && !nextLine {
+	if h.length == helpShort && !col.nextLine {
 		selfLen := displayWidth(a.String())
 		padding := tabWidth
 		if !a.positional() {
@@ -289,25 +320,26 @@ func (h helpWriter) writeArg(b *strings.Builder, a *arg, nextLine bool, longest 
 				padding += 4
 			}
 		}
-		b.WriteString(strings.Repeat(" ", longest+padding-selfLen))
+		b.WriteString(strings.Repeat(" ", col.longest+padding-selfLen))
 	}
-	h.writeHelp(b, a, a.help(h.useLong), h.specVals(a), nextLine, longest)
+	h.writeHelp(a, a.help(h.length), h.specVals(a), col)
 }
 
 // writeHelp writes one arg's help: the text, the possible-values block
 // in long help, and the [default: ...]/[possible values: ...] specs.
-func (h helpWriter) writeHelp(b *strings.Builder, a *arg, about, specVals string, nextLine bool, longest int) {
-	if nextLine {
+func (h helpWriter) writeHelp(a *arg, about, specVals string, col helpColumn) {
+	b := h.b
+	if col.nextLine {
 		b.WriteString("\n" + tab + nextLineIndent)
 	}
-	spaces := longest + tabWidth*2
-	if nextLine {
+	spaces := col.longest + tabWidth*2
+	if col.nextLine {
 		spaces = len(tab) + len(nextLineIndent)
 	}
 	trailing := strings.Repeat(" ", spaces)
 	help := about
 	helpEmpty := help == ""
-	nextLineSpecs := h.useLong && a != nil
+	nextLineSpecs := h.length == helpLong && a != nil
 	if specVals != "" && !nextLineSpecs {
 		if !helpEmpty {
 			help += " "
@@ -349,7 +381,7 @@ func (h helpWriter) writeHelp(b *strings.Builder, a *arg, about, specVals string
 }
 
 func (h helpWriter) useLongPV(a *arg) bool {
-	return h.useLong && pvsHaveHelp(a.possibleValues())
+	return h.length == helpLong && pvsHaveHelp(a.possibleValues())
 }
 
 // specVals renders the [default: ...] and [possible values: ...] specs.
@@ -370,22 +402,23 @@ func (h helpWriter) specVals(a *arg) string {
 		specs = append(specs, "[possible values: "+strings.Join(names, ", ")+"]")
 	}
 	sep := " "
-	if h.useLong {
+	if h.length == helpLong {
 		sep = "\n"
 	}
 	return strings.Join(specs, sep)
 }
 
 // writeSubcommands writes the Commands section.
-func (h helpWriter) writeSubcommands(b *strings.Builder) {
+func (h helpWriter) writeSubcommands() {
+	b := h.b
 	longest := 2
 	for _, s := range h.c.subs {
 		longest = max(longest, displayWidth(s.name))
 	}
-	nextLine := false
+	col := helpColumn{longest: longest}
 	for _, s := range h.c.subs {
 		if forceNextLine(displayWidth(s.about), longest) {
-			nextLine = true
+			col.nextLine = true
 		}
 	}
 	for i, s := range h.c.subs {
@@ -393,9 +426,9 @@ func (h helpWriter) writeSubcommands(b *strings.Builder) {
 			b.WriteString("\n")
 		}
 		b.WriteString(tab + styleLiteral.wrap(s.name))
-		if !nextLine {
+		if !col.nextLine {
 			b.WriteString(strings.Repeat(" ", longest+tabWidth-displayWidth(s.name)))
 		}
-		h.writeHelp(b, nil, s.about, "", nextLine, longest)
+		h.writeHelp(nil, s.about, "", col)
 	}
 }

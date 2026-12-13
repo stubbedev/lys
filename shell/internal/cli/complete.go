@@ -16,7 +16,7 @@ var CompletionShells = []PossibleValue{
 // WriteCompletions writes the completion script for shell, generated
 // from root with the root name as the binary name.
 func WriteCompletions(w io.Writer, root *Command, shell string) error {
-	c := build(root, nil, true)
+	c := build(root, nil, (*cmd).helpTree)
 	var script string
 	switch shell {
 	case "bash":
@@ -292,32 +292,38 @@ func bashValues(o *arg) string {
 
 // ---- fish ----
 
-func fishEscape(s string, comma bool) string {
+func fishEscape(s string) string {
 	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `'`, `\'`)
-	if comma {
-		s = strings.ReplaceAll(s, ",", `\,`)
-	}
-	return s
+	return strings.ReplaceAll(s, `'`, `\'`)
 }
 
-func fishHelp(s string) string { return fishEscape(strings.ReplaceAll(strip(s), "\n", " "), false) }
+func fishValueEscape(s string) string { return strings.ReplaceAll(fishEscape(s), ",", `\,`) }
+
+func fishHelp(s string) string { return fishEscape(strings.ReplaceAll(strip(s), "\n", " ")) }
+
+// fishWriter writes a fish script for the binary root, whose
+// conditions call the functions needs and using.
+type fishWriter struct {
+	b     *strings.Builder
+	root  string
+	needs string
+	using string
+}
 
 func fishScript(c *cmd) string {
 	name := strings.ReplaceAll(c.bin, "-", "_")
-	needs := "__fish_" + name + "_needs_command"
-	using := "__fish_" + name + "_using_subcommand"
 	var b strings.Builder
+	w := fishWriter{b: &b, root: c.bin, needs: "__fish_use_subcommand", using: "__fish_seen_subcommand_from"}
 	if len(c.subs) > 0 {
-		fishHelpers(&b, name, c, needs, using)
-	} else {
-		needs, using = "__fish_use_subcommand", "__fish_seen_subcommand_from"
+		w.needs, w.using = "__fish_"+name+"_needs_command", "__fish_"+name+"_using_subcommand"
+		w.helpers(name, c)
 	}
-	fishInner(&b, c.bin, nil, c, needs, using)
+	w.inner(nil, c)
 	return b.String()
 }
 
-func fishHelpers(b *strings.Builder, name string, c *cmd, needs, using string) {
+func (w fishWriter) helpers(name string, c *cmd) {
+	b, needs, using := w.b, w.needs, w.using
 	var specs strings.Builder
 	for _, a := range c.args {
 		if a.positional() {
@@ -331,7 +337,7 @@ func fishHelpers(b *strings.Builder, name string, c *cmd, needs, using string) {
 			if a.Short != 0 {
 				specs.WriteString("/")
 			}
-			specs.WriteString(fishEscape(a.Long, false))
+			specs.WriteString(fishEscape(a.Long))
 		}
 		if a.takesValue() {
 			specs.WriteString("=")
@@ -363,8 +369,9 @@ func fishHelpers(b *strings.Builder, name string, c *cmd, needs, using string) {
 		"end\n\n")
 }
 
-func fishInner(b *strings.Builder, root string, parents []string, c *cmd, needs, using string) {
-	template := "complete -c " + root
+func (w fishWriter) inner(parents []string, c *cmd) {
+	b, needs, using := w.b, w.needs, w.using
+	template := "complete -c " + w.root
 	switch len(parents) {
 	case 0:
 		if len(c.subs) > 0 {
@@ -387,7 +394,7 @@ func fishInner(b *strings.Builder, root string, parents []string, c *cmd, needs,
 			t += " -s " + string(a.Short)
 		}
 		if a.Long != "" {
-			t += " -l " + fishEscape(a.Long, false)
+			t += " -l " + fishEscape(a.Long)
 		}
 		if a.Help != "" {
 			t += " -d '" + fishHelp(a.Help) + "'"
@@ -411,7 +418,7 @@ func fishInner(b *strings.Builder, root string, parents []string, c *cmd, needs,
 		b.WriteString(t + "\n")
 	}
 	for _, s := range c.subs {
-		fishInner(b, root, append(append([]string{}, parents...), s.name), s, needs, using)
+		w.inner(append(append([]string{}, parents...), s.name), s)
 	}
 }
 
@@ -419,7 +426,7 @@ func fishValueCompletion(o *arg) string {
 	if pvs := o.possibleValues(); len(pvs) > 0 {
 		vals := make([]string, len(pvs))
 		for i, pv := range pvs {
-			vals[i] = fishEscape(pv.Name, true) + `\t'` + fishHelp(pv.Help) + "'"
+			vals[i] = fishValueEscape(pv.Name) + `\t'` + fishHelp(pv.Help) + "'"
 		}
 		return ` -r -f -a "` + strings.Join(vals, "\n") + `"`
 	}

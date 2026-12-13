@@ -193,7 +193,11 @@ func (p *parser) parseArgs(args []string) *Error {
 					continue
 				case resultNoMatch:
 					_ = p.resolvePending()
-					return unknownArgumentError(p.c, res.name, "", !trailing && p.c.hasPositionals(), usageWithTitle(p.c, nil))
+					e := unknownArgumentError(p.c, res.name, usageWithTitle(p.c, nil))
+					if !trailing && p.c.hasPositionals() {
+						e.tipValue()
+					}
+					return e
 				}
 			}
 			if state == stateOpt {
@@ -340,7 +344,7 @@ func (p *parser) react(ident identifier, a *arg, raws []string) *Error {
 	}
 	switch a.action {
 	case actionHelp:
-		return displayError(kindDisplayHelp, renderHelp(p.c, ident != identShort))
+		return displayError(kindDisplayHelp, renderHelp(p.c, helpLengthFor(ident)))
 	case actionVersion:
 		return displayError(kindDisplayVersion, p.c.bin+" "+p.c.version+"\n")
 	case actionSetTrue:
@@ -400,7 +404,7 @@ func (p *parser) addDefaults() *Error {
 // is an error naming every missing one.
 func (p *parser) validate() *Error {
 	if p.m.sub == nil && p.c.elseHelp && len(p.m.order) == 0 {
-		return displayError(kindDisplayHelpOnMissing, renderHelp(p.c, false))
+		return displayError(kindDisplayHelpOnMissing, renderHelp(p.c, helpShort))
 	}
 	if p.m.sub == nil && p.c.subRequired {
 		return missingSubcommandError(p.c, usageWithTitle(p.c, nil))
@@ -435,7 +439,11 @@ func (p *parser) matchArgError(raw string, trailing bool) *Error {
 			return invalidSubcommandError(p.c, raw, nil, usageWithTitle(p.c, nil))
 		}
 	}
-	return unknownArgumentError(p.c, raw, "", trailingTip, usageWithTitle(p.c, nil))
+	e := unknownArgumentError(p.c, raw, usageWithTitle(p.c, nil))
+	if trailingTip {
+		e.tipValue()
+	}
+	return e
 }
 
 // didYouMeanError is the error for an unknown --long.
@@ -460,7 +468,12 @@ func (p *parser) didYouMeanError(name string, trailing bool) *Error {
 			}
 		}
 	}
-	return unknownArgumentError(p.c, "--"+name, suggestion, trailingTip, usageWithTitle(p.c, used))
+	e := unknownArgumentError(p.c, "--"+name, usageWithTitle(p.c, used))
+	e.suggestedArg = suggestion
+	if trailingTip {
+		e.tipValue()
+	}
+	return e
 }
 
 // parseHelpSubcommand walks the named path and prints that command's
@@ -474,5 +487,5 @@ func (p *parser) parseHelpSubcommand(path []string) *Error {
 		}
 		target = next
 	}
-	return displayError(kindDisplayHelp, renderHelp(target, true))
+	return displayError(kindDisplayHelp, renderHelp(target, helpLong))
 }
