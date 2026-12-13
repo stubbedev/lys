@@ -165,6 +165,33 @@ func TestZoomDrawsATileOfThePageAtTheScaleAndFitsBack(t *testing.T) {
 	}
 }
 
+func TestScrollingUpPastAZoomedPageLandsAtTheEndOfThePageBefore(t *testing.T) {
+	h, v := openDocument(t, "reading.pdf")
+	h.settled(v)
+	d := v.doc
+	for range 4 {
+		h.press(v, "plus")
+	}
+	h.settled(v)
+	h.press(v, "Next")
+	h.settled(v)
+	if d.page != 1 || d.shown.Rect.Min.Y != 0 {
+		t.Fatalf("zoomed in on page 2, it shows page %d from %d, want page 2 from its top", d.page+1, d.shown.Rect.Min.Y)
+	}
+	scale := d.shown.Scale
+	h.press(v, "Up")
+	h.settled(v)
+	full := d.info.Sizes[0].At(d.shown.Scale)
+	if d.page != 0 || d.shown.Scale != scale || d.shown.Rect.Max.Y != full.Y || d.shown.Rect.Min.Y == 0 {
+		t.Errorf("Up at the top of page 2 shows page %d as %+v of %v, want page 1 at %g down to its end", d.page+1, d.shown, full, scale)
+	}
+	h.press(v, "Down")
+	h.settled(v)
+	if d.page != 1 || d.shown.Rect.Min.Y != 0 {
+		t.Errorf("Down at the end of page 1 shows page %d from %d, want page 2 from its top", d.page+1, d.shown.Rect.Min.Y)
+	}
+}
+
 func (h *harness) search(v *Viewer, query string) {
 	h.t.Helper()
 	if !h.press(v, "ctrl+f") {

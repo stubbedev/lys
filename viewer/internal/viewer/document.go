@@ -207,7 +207,7 @@ func (d *document) opened(gen uint64, info dochelper.Info, err error) {
 	d.info = info
 	d.pageCount.SetText(locale.T().Get("viewer-page-count", i18n.Int("pages", int64(info.Pages()))))
 	d.fillOutline()
-	d.goTo(0, false)
+	d.goTo(0)
 }
 
 func (d *document) Close() {
@@ -272,7 +272,7 @@ func (d *document) fillOutline() {
 			switch {
 			case e.Page >= 0:
 				page := e.Page
-				b.OnClick = func() { d.goTo(page, false) }
+				b.OnClick = func() { d.goTo(page) }
 			case e.URI != "":
 				uri := e.URI
 				b.OnClick = func() { d.host.OpenURI(uri) }
@@ -298,16 +298,20 @@ func (d *document) toggleOutline() bool {
 	return true
 }
 
-func (d *document) goTo(page int, atEnd bool) {
-	keep := d.view
-	d.page = page
-	d.view = fittedView(d.info.Sizes[page])
-	if !keep.fit && keep.scale > 0 {
-		d.view.fit, d.view.scale = false, keep.scale
+func (d *document) goTo(page int) { d.turnTo(page, d.zoomKept(page)) }
+
+func (d *document) goToEnd(page int) { d.turnTo(page, d.zoomKept(page).atEnd(d.box)) }
+
+func (d *document) zoomKept(page int) pageView {
+	v := fittedView(d.info.Sizes[page])
+	if !d.view.fit && d.view.scale > 0 {
+		v.fit, v.scale = false, d.view.scale
 	}
-	if atEnd {
-		d.view = d.view.atEnd(d.box)
-	}
+	return v
+}
+
+func (d *document) turnTo(page int, view pageView) {
+	d.page, d.view = page, view
 	d.selection, d.gesture, d.matches, d.match = pagetext.Span{}, pagetext.Gesture{}, nil, -1
 	d.pageEntry.SetText(d.info.Label(page))
 	d.previousPage.SetEnabled(page > 0)
@@ -435,7 +439,7 @@ func (d *document) pageStep(delta int) bool {
 	if next < 0 || next >= d.info.Pages() {
 		return false
 	}
-	d.goTo(next, false)
+	d.goTo(next)
 	return true
 }
 
@@ -447,7 +451,7 @@ func (d *document) jumpPage(page int) bool {
 	if !d.active() {
 		return false
 	}
-	d.goTo(page, false)
+	d.goTo(page)
 	return true
 }
 
@@ -461,12 +465,16 @@ func (d *document) scroll(dx, dy int) bool {
 		if d.page == 0 {
 			return false
 		}
-		d.goTo(d.page-1, dy < 0)
+		if dy < 0 {
+			d.goToEnd(d.page - 1)
+		} else {
+			d.goTo(d.page - 1)
+		}
 	case pastEnd:
 		if d.page == d.info.Pages()-1 {
 			return false
 		}
-		d.goTo(d.page+1, false)
+		d.goTo(d.page + 1)
 	default:
 		d.setView(v)
 	}
@@ -506,12 +514,12 @@ func (d *document) enterPage(text string) {
 	text = strings.TrimSpace(text)
 	for i := range d.info.Pages() {
 		if d.info.Label(i) == text {
-			d.goTo(i, false)
+			d.goTo(i)
 			return
 		}
 	}
 	if n, err := strconv.Atoi(text); err == nil && n >= 1 && n <= d.info.Pages() {
-		d.goTo(n-1, false)
+		d.goTo(n - 1)
 		return
 	}
 	d.pageEntry.SetText(d.info.Label(d.page))
@@ -568,7 +576,7 @@ func (d *document) clickAt(p widget.Point) {
 	switch {
 	case !ok:
 	case l.Page >= 0:
-		d.goTo(l.Page, false)
+		d.goTo(l.Page)
 	default:
 		d.host.OpenURI(l.URI)
 	}
@@ -692,7 +700,7 @@ func (d *document) found(gen, seq uint64, page, dir int) {
 		d.pageArrived()
 		return
 	}
-	d.goTo(page, false)
+	d.goTo(page)
 	d.land = land
 	if d.textPage == page {
 		d.pageArrived()
