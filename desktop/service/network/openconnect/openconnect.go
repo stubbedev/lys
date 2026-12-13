@@ -202,20 +202,34 @@ type Signer struct {
 	// ssoAddr is the loopback address Cisco's browser flow comes back on.
 	ssoAddr string
 	cache   cache
+	// tempDir is where the self-submitting form of a GlobalProtect
+	// browser sign-in is written for the browser to open.
+	tempDir string
 	handed  handouts
 	waiting gpWaiting
 }
 
 // New is the Signer of a session: its credential cache under env's
-// state directory, gateways verified against the system's trust store,
-// and browser sign-ins opened with the default browser resolve names
-// when one is needed.
+// state directory, its browser sign-in forms in env's temporary
+// directory, gateways verified against the system's trust store, and
+// browser sign-ins opened with the default browser resolve names when
+// one is needed.
 func New(env xdg.Env, resolve func() opener.Resolver) *Signer {
 	return &Signer{
 		browser: func(url string) error { return openInBrowser(resolve(), url) },
 		ssoAddr: ssoCallbackAddr,
 		cache:   stateCache(env),
+		tempDir: tempDirOf(env),
 	}
+}
+
+// tempDirOf is env's $TMPDIR, else /tmp, as os.TempDir reads the
+// process environment.
+func tempDirOf(env xdg.Env) string {
+	if dir := env("TMPDIR"); dir != "" {
+		return dir
+	}
+	return "/tmp"
 }
 
 // DeliverSSOCallback hands a browser callback (a globalprotectcallback:

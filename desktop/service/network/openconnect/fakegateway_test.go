@@ -492,6 +492,7 @@ func testSigner(t *testing.T) *Signer {
 		browser: func(string) error { return authError("no browser in this test") },
 		ssoAddr: freeLoopbackAddr(t),
 		cache:   cache{dir: filepath.Join(t.TempDir(), "vpn")},
+		tempDir: t.TempDir(),
 	}
 }
 

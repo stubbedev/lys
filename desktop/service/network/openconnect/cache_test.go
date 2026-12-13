@@ -158,3 +158,12 @@ func TestTheTestHelpersGoThroughTheSameCache(t *testing.T) {
 func envOf(vars map[string]string) xdg.Env {
 	return func(name string) string { return vars[name] }
 }
+
+func TestTheBrowserFormsGoToTheEnvironmentsTemporaryDirectory(t *testing.T) {
+	if got := tempDirOf(envOf(map[string]string{"TMPDIR": "/run/user/1000/tmp"})); got != "/run/user/1000/tmp" {
+		t.Errorf("TMPDIR set: %q", got)
+	}
+	if got := tempDirOf(envOf(map[string]string{})); got != "/tmp" {
+		t.Errorf("TMPDIR unset: %q, want /tmp", got)
+	}
+}

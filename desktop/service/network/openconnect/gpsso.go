@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -279,7 +277,7 @@ func (g *gpWaiting) busy() bool {
 // gpSSOSignIn opens the browser at the identity provider and waits for
 // the answer, up to timeout.
 func (s *Signer) gpSSOSignIn(ctx context.Context, request samlRequest, timeout time.Duration) (gpCallback, error) {
-	url, err := browserURL(request)
+	url, err := browserURL(s.tempDir, request)
 	if err != nil {
 		return gpCallback{}, err
 	}
@@ -309,9 +307,9 @@ func (s *Signer) gpSSOSignIn(ctx context.Context, request samlRequest, timeout t
 // browserURL is the address to hand the browser. A POST request is an
 // HTML document rather than an address, so it is written to a file the
 // browser can open.
-func browserURL(request samlRequest) (string, error) {
+func browserURL(tempDir string, request samlRequest) (string, error) {
 	if request.method == samlPost {
-		path, err := writeRequestDocument(request.payload)
+		path, err := writeRequestDocument(tempDir, request.payload)
 		if err != nil {
 			return "", err
 		}
@@ -323,14 +321,11 @@ func browserURL(request samlRequest) (string, error) {
 	return request.payload, nil
 }
 
-// writeRequestDocument writes the self-submitting form to a private file
-// in the temporary directory. It carries a SAML request that names the
-// user to the identity provider; it is nobody else's business on a
-// shared machine.
-func writeRequestDocument(html string) (string, error) {
-	name := fmt.Sprintf("lys-shell-gp-saml-%d-%d.html", os.Getpid(), time.Now().UnixNano())
-	path := filepath.Join(os.TempDir(), name)
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // a name this process made up, in the temp directory
+// writeRequestDocument writes the self-submitting form to a new private
+// file in dir. It carries a SAML request that names the user to the
+// identity provider; it is nobody else's business on a shared machine.
+func writeRequestDocument(dir, html string) (string, error) {
+	file, err := os.CreateTemp(dir, "lys-shell-gp-saml-*.html")
 	if err != nil {
 		return "", authError("cannot prepare the browser sign-in: " + err.Error())
 	}
@@ -339,7 +334,7 @@ func writeRequestDocument(html string) (string, error) {
 	if err != nil {
 		return "", authError("cannot prepare the browser sign-in: " + err.Error())
 	}
-	return path, nil
+	return file.Name(), nil
 }
 
 func stripSpace(s string) string {

@@ -151,7 +151,7 @@ func TestAnotherSchemesURIIsRefused(t *testing.T) {
 }
 
 func TestARedirectRequestIsOpenedAsItStands(t *testing.T) {
-	url, err := browserURL(samlRequest{method: samlRedirect, payload: "https://idp.example.com/saml"})
+	url, err := browserURL(t.TempDir(), samlRequest{method: samlRedirect, payload: "https://idp.example.com/saml"})
 	if err != nil || url != "https://idp.example.com/saml" {
 		t.Errorf("url = %q, %v", url, err)
 	}
@@ -159,7 +159,7 @@ func TestARedirectRequestIsOpenedAsItStands(t *testing.T) {
 
 func TestARedirectToSomethingThatIsNotAWebAddressIsRefused(t *testing.T) {
 	for _, payload := range []string{"file:///etc/passwd", "javascript:alert(1)", "not a url"} {
-		if url, err := browserURL(samlRequest{method: samlRedirect, payload: payload}); err == nil {
+		if url, err := browserURL(t.TempDir(), samlRequest{method: samlRedirect, payload: payload}); err == nil {
 			t.Errorf("%q handed to the browser as %q", payload, url)
 		}
 	}
@@ -170,9 +170,8 @@ func TestAPostRequestBecomesAPrivateFileTheBrowserCanOpen(t *testing.T) {
 	if err := os.Mkdir(tmp, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("TMPDIR", tmp)
 	html := `<html><body onload="f.submit()"></body></html>`
-	url, err := browserURL(samlRequest{method: samlPost, payload: html})
+	url, err := browserURL(tmp, samlRequest{method: samlPost, payload: html})
 	if err != nil {
 		t.Fatal(err)
 	}
