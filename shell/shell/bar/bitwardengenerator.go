@@ -111,6 +111,6 @@ func (v *bitwardenView) rebuildPresets() {
 }
 
 func (v *bitwardenView) generate(p bwPreset) {
-	ttl, err := v.host.copyGenerated(p.rules, v.random)
+	ttl, err := v.host.copyGenerated(p.rules)
 	reportCopy(v.genStatus, p.field, ttl, err)
 }

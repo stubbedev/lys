@@ -2,6 +2,7 @@ package bar
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"io"
 	"log"
@@ -166,13 +167,15 @@ type bitwardenHost struct {
 	// notify posts a desktop notification, for what happens while the
 	// dropdown is closed: a failing periodic sync, a forced logout.
 	notify func(summary, body string)
+	// random is where generated passwords draw from.
+	random io.Reader
 }
 
 // newBitwardenHost is the host over the session clipboard and the
 // session bus.
 func newBitwardenHost(life context.Context, application *app.Application, current func() *config.Config, session *dbus.Conn) *bitwardenHost {
 	h := &bitwardenHost{
-		life: life, config: func() config.BitwardenConfig { return current().Bitwarden },
+		life: life, config: func() config.BitwardenConfig { return current().Bitwarden }, random: rand.Reader,
 		notify: func(summary, body string) {
 			desktopnotify.Notify(i18n.T("dropdown-bitwarden-title"), summary, body, "ld-shield-check-symbolic")
 		},
@@ -229,8 +232,8 @@ func (h *bitwardenHost) copyValue(f vault.Field, v vault.Value, now time.Time) (
 	return h.copyText(v.Text, f.Secret(), expires)
 }
 
-func (h *bitwardenHost) copyGenerated(rules bwRules, random io.Reader) (time.Duration, error) {
-	value, err := rules.Generate(random)
+func (h *bitwardenHost) copyGenerated(rules bwRules) (time.Duration, error) {
+	value, err := rules.Generate(h.random)
 	if err != nil {
 		return 0, err
 	}

@@ -20,7 +20,7 @@ import (
 func generatorTestView(t *testing.T, v *fakeVault, cfg *config.Config) (*bitwardenView, *[]copied) {
 	t.Helper()
 	view, copies := bitwardenTestView(t, v, cfg)
-	doOnLoopOf(view.ctx, func() { view.random = rand.NewChaCha8([32]byte{9}) })
+	doOnLoopOf(view.ctx, func() { view.host.random = rand.NewChaCha8([32]byte{9}) })
 	return view, copies
 }
 
@@ -148,7 +148,7 @@ func (brokenRandom) Read([]byte) (int, error) { return 0, errNoRandom }
 func TestBitwardenGeneratorFailuresCopyNothing(t *testing.T) {
 	cfg := config.Defaults()
 	view, copies := generatorTestView(t, unlockedVault(), cfg)
-	doOnLoopOf(view.ctx, func() { view.random = brokenRandom{} })
+	doOnLoopOf(view.ctx, func() { view.host.random = brokenRandom{} })
 	doOnLoopOf(view.ctx, view.toggleGenerator)
 	doOnLoopOf(view.ctx, func() { view.generate(bwPresets(cfg.Bitwarden)[0]) })
 	if len(*copies) != 0 || !view.genStatus.HasClass("error") || !strings.Contains(view.genStatus.Text(), errNoRandom.Error()) {
@@ -156,7 +156,7 @@ func TestBitwardenGeneratorFailuresCopyNothing(t *testing.T) {
 	}
 	clipErr := errors.New("no clipboard")
 	doOnLoopOf(view.ctx, func() {
-		view.random = rand.NewChaCha8([32]byte{1})
+		view.host.random = rand.NewChaCha8([32]byte{1})
 		view.host.copy = func(transfer.Content, time.Duration) error { return clipErr }
 	})
 	doOnLoopOf(view.ctx, func() { view.generate(bwPresets(cfg.Bitwarden)[1]) })

@@ -2,9 +2,7 @@ package bar
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
-	"io"
 	"log"
 	"slices"
 	"strconv"
@@ -134,12 +132,11 @@ type bitwardenView struct {
 	popoverHook
 	*widget.Box
 
-	ctx    ModuleContext
-	host   *bitwardenHost
-	vault  bwVault
-	font   render.Font
-	px     float64
-	random io.Reader
+	ctx   ModuleContext
+	host  *bitwardenHost
+	vault bwVault
+	font  render.Font
+	px    float64
 
 	*openFollow
 
@@ -219,7 +216,7 @@ type bitwardenView struct {
 
 func bitwardenDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
-	v := &bitwardenView{ctx: ctx, host: ctx.Bitwarden, font: font, px: px, random: rand.Reader}
+	v := &bitwardenView{ctx: ctx, host: ctx.Bitwarden, font: font, px: px}
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "bitwarden-dropdown")
