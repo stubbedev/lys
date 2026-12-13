@@ -27,34 +27,45 @@ type VaultLogin struct {
 	ID, Name, Username, URI, Folder string
 }
 
-var vaultAttributeNames = [...]string{"xdg:schema", "bitwarden:id", "name", "username", "uri", "folder"}
+// vaultAttribute is one attribute a vault login shows; an optional one
+// only while it is not empty.
+type vaultAttribute struct {
+	name     string
+	value    func(VaultLogin) string
+	optional bool
+}
+
+func (a vaultAttribute) of(l VaultLogin) (value string, present bool) {
+	v := a.value(l)
+	return v, !a.optional || v != ""
+}
+
+var vaultAttributes = [...]vaultAttribute{
+	{name: "xdg:schema", value: func(VaultLogin) string { return vaultSchema }},
+	{name: "bitwarden:id", value: func(l VaultLogin) string { return l.ID }},
+	{name: "name", value: func(l VaultLogin) string { return l.Name }},
+	{name: "username", value: func(l VaultLogin) string { return l.Username }, optional: true},
+	{name: "uri", value: func(l VaultLogin) string { return l.URI }, optional: true},
+	{name: "folder", value: func(l VaultLogin) string { return l.Folder }, optional: true},
+}
 
 func (l VaultLogin) attribute(name string) (value string, present bool) {
-	switch name {
-	case "xdg:schema":
-		return vaultSchema, true
-	case "bitwarden:id":
-		return l.ID, true
-	case "name":
-		return l.Name, true
-	case "username":
-		return l.Username, l.Username != ""
-	case "uri":
-		return l.URI, l.URI != ""
-	case "folder":
-		return l.Folder, l.Folder != ""
+	for _, a := range vaultAttributes {
+		if a.name == name {
+			return a.of(l)
+		}
 	}
 	return "", false
 }
 
 func (l VaultLogin) attributes() map[string]string {
-	a := make(map[string]string, len(vaultAttributeNames))
-	for _, name := range vaultAttributeNames {
-		if v, ok := l.attribute(name); ok {
-			a[name] = v
+	out := make(map[string]string, len(vaultAttributes))
+	for _, a := range vaultAttributes {
+		if v, ok := a.of(l); ok {
+			out[a.name] = v
 		}
 	}
-	return a
+	return out
 }
 
 func (l VaultLogin) matches(want map[string]string) bool {
