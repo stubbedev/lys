@@ -16,7 +16,6 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/dbusx"
-	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -67,10 +66,11 @@ func (h host) autostartDirs() (autostartDirs, error) {
 }
 
 // autostart is the autostart entries on files: the user's, which the
-// page writes, over the system's.
+// page writes, over the system's, their names read for locales.
 type autostart struct {
-	files hostFiles
-	dirs  autostartDirs
+	files   hostFiles
+	dirs    autostartDirs
+	locales []string
 }
 
 func (h host) autostart() (autostart, error) {
@@ -78,7 +78,7 @@ func (h host) autostart() (autostart, error) {
 	if err != nil {
 		return autostart{}, err
 	}
-	return autostart{files: h.files, dirs: d}, nil
+	return autostart{files: h.files, dirs: d, locales: h.entryLocales()}, nil
 }
 
 type autostartEntry struct {
@@ -137,7 +137,7 @@ func (a autostart) read(desktops []string) ([]autostartEntry, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read the autostart entry %s: %w", path, err)
 		}
-		kf, err := desktopentry.ParseKeyFile(data, libi18n.Locales())
+		kf, err := desktopentry.ParseKeyFile(data, a.locales)
 		if err != nil {
 			return nil, fmt.Errorf("read the autostart entry %s: %w", path, err)
 		}

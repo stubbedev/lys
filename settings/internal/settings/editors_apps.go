@@ -12,7 +12,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/shlex"
-	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -32,8 +31,8 @@ type installedApps struct {
 	shown []desktopentry.App
 }
 
-func scanInstalled(scan appScanner, dirs []string) installedApps {
-	all := scan(dirs, libi18n.Locales())
+func scanInstalled(scan appScanner, dirs, locales []string) installedApps {
+	all := scan(dirs, locales)
 	ix := installedApps{byID: make(map[string]desktopentry.App, len(all))}
 	for _, a := range all {
 		ix.byID[a.AppID()] = a
@@ -58,21 +57,23 @@ func (k *kit) withInstalledApps(use func(installedApps)) {
 // every editor listing them reads.
 func (k *kit) installedApps() *installedCache {
 	if k.installed == nil {
-		k.installed = &installedCache{scan: k.scanApps, files: k.host.files}
+		k.installed = &installedCache{scan: k.scanApps, files: k.host.files, locales: k.host.entryLocales()}
 	}
 	return k.installed
 }
 
-// installedCache is the installed apps last scanned, the application
-// directories' state they were scanned at, and how many scans it ran.
+// installedCache is the installed apps last scanned, their names read
+// for locales, the application directories' state they were scanned at,
+// and how many scans it ran.
 type installedCache struct {
-	scan  appScanner
-	files hostFiles
-	mu    sync.Mutex
-	stamp []dirStamp
-	apps  installedApps
-	ok    bool
-	scans int
+	scan    appScanner
+	files   hostFiles
+	locales []string
+	mu      sync.Mutex
+	stamp   []dirStamp
+	apps    installedApps
+	ok      bool
+	scans   int
 }
 
 // dirStamp is a directory's entries' names and its last change, or that
@@ -95,7 +96,7 @@ func (c *installedCache) get(dirs []string) installedApps {
 		return apps
 	}
 	c.mu.Unlock()
-	apps := scanInstalled(c.scan, dirs)
+	apps := scanInstalled(c.scan, dirs, c.locales)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.stamp, c.apps, c.ok = stamp, apps, true

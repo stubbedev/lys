@@ -100,6 +100,26 @@ func TestAutostartIsReadOnceADirectoryAndMergedByName(t *testing.T) {
 	}
 }
 
+// An autostart entry's name is read for the locales the host's
+// environment asks for, never the process's: German for a German
+// host under an English process, its own name for a C host.
+func TestAutostartNamesFollowTheHostsLocales(t *testing.T) {
+	d, _ := autostartFixture(t)
+	put(t, filepath.Join(d.user, "files.desktop"), "[Desktop Entry]\nType=Application\nName=Files\nName[de]=Dateien\nExec=true\n")
+	t.Setenv("LANGUAGE", "")
+	t.Setenv("LC_ALL", "en_US.UTF-8")
+	for lang, want := range map[string]string{"de_DE.UTF-8": "Dateien", "C.UTF-8": "Files"} {
+		h := fakeHost(t, map[string]string{"LANG": lang})
+		entries, err := autostart{files: h.files, dirs: d, locales: h.entryLocales()}.read(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := entryByID(t, entries, "files.desktop").name; got != want {
+			t.Errorf("under LANG=%s the entry is named %q, want %q", lang, got, want)
+		}
+	}
+}
+
 func TestTurningASystemEntryOffWritesAHiddenUserCopyAndLeavesTheSystemOne(t *testing.T) {
 	d, _ := autostartFixture(t)
 	system := filepath.Join(d.system[0], "nm-applet.desktop")

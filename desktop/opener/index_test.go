@@ -53,7 +53,7 @@ func writeEntry(t *testing.T, dir, id, exec string) {
 func countingIndex(t *testing.T) (*Index, *atomic.Int32) {
 	t.Helper()
 	builds := &atomic.Int32{}
-	ix := watchIndex(systemSources, func() Resolver { builds.Add(1); return Scan() })
+	ix := watchIndex(systemSources, func() Resolver { builds.Add(1); return Scan(nil) })
 	t.Cleanup(ix.Close)
 	return ix, builds
 }
@@ -177,7 +177,7 @@ func TestWaitWaitsForTheFirstBuildAndResolverNever(t *testing.T) {
 	apps, _, _ := indexDirs(t)
 	writeEntry(t, apps, "one", "prog")
 	release := make(chan struct{})
-	ix := watchIndex(systemSources, func() Resolver { <-release; return Scan() })
+	ix := watchIndex(systemSources, func() Resolver { <-release; return Scan(nil) })
 	t.Cleanup(ix.Close)
 	if _, ok := ix.Resolver(); ok {
 		t.Fatal("Resolver answered before the first build landed")

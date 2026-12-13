@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/terminal"
@@ -52,7 +51,7 @@ func terminalApp(t *testing.T) *Drun {
 		t.Fatal(err)
 	}
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
-	d := NewDrun(DefaultDrunConfig(testSpawner(t), testTerminal()), nil, opener.Scan)
+	d := NewDrun(DefaultDrunConfig(testSpawner(t), testTerminal()), nil, systemResolver)
 	d.dirs = []string{dir}
 	return d
 }
@@ -157,7 +156,7 @@ func TestFileBrowserTerminalHandlerWithoutATerminalStaysAndSaysSo(t *testing.T) 
 	}
 	cfg := DefaultFileBrowserConfig(testSpawner(t), t.TempDir(), testTerminal())
 	cfg.Directory = filepath.Dir(dir)
-	wantNoTerminalMessage(t, NewFileBrowser(cfg, opener.Scan).open(bg, dir), "a dir")
+	wantNoTerminalMessage(t, NewFileBrowser(cfg, systemResolver).open(bg, dir), "a dir")
 	if files.HasRun() {
 		t.Error("the handler ran without a terminal")
 	}

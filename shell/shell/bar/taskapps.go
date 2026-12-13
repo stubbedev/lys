@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
-	libi18n "github.com/stubbedev/lys/lib/i18n"
 )
 
 // taskApp is what an app's desktop entry says: its name and icon, and
@@ -29,11 +28,11 @@ type taskApps struct {
 	changed func()
 }
 
-func newTaskApps(post func(func()), changed func()) *taskApps {
+func newTaskApps(post func(func()), changed func(), locales []string) *taskApps {
 	return &taskApps{
 		known:   map[string]taskApp{},
 		asked:   map[string]bool{},
-		look:    lookUpApps,
+		look:    func(ids []string) map[string]taskApp { return lookUpApps(ids, locales) },
 		goOff:   func(fn func()) { go fn() },
 		post:    post,
 		changed: changed,
@@ -73,17 +72,17 @@ func (a *taskApps) want(ids []string) {
 	})
 }
 
-// lookUpApps finds the desktop entries for app ids, trying each id as
-// its desktop id and then lowercased, as app ids often differ from their
-// entry only in case.
-func lookUpApps(ids []string) map[string]taskApp {
+// lookUpApps finds the desktop entries for app ids, their names read
+// for locales, trying each id as its desktop id and then lowercased, as
+// app ids often differ from their entry only in case.
+func lookUpApps(ids, locales []string) map[string]taskApp {
 	fileIDs := make([]string, 0, 2*len(ids))
 	for _, id := range ids {
 		fileIDs = append(fileIDs, desktopentry.FileID(id), desktopentry.FileID(strings.ToLower(id)))
 	}
 	fileIDs = slices.Compact(fileIDs)
 	byID := map[string]desktopentry.App{}
-	for _, app := range desktopentry.FindApps(desktopentry.ApplicationDirs(), fileIDs, libi18n.Locales()) {
+	for _, app := range desktopentry.FindApps(desktopentry.ApplicationDirs(), fileIDs, locales) {
 		byID[app.ID] = app
 	}
 	out := make(map[string]taskApp, len(ids))

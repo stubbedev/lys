@@ -86,7 +86,7 @@ func openBatteryEnergy(t *testing.T, src *fakeEnergy, windows ...wmipc.Window) *
 	ctx := newTestContext(t, config.Defaults())
 	ctx.AppEnergy = src
 	if windows != nil {
-		ctx.Tasks = newTaskHub(&fakeToplevels{}, func(fn func()) { fn() })
+		ctx.Tasks = newTaskHub(&fakeToplevels{}, func(fn func()) { fn() }, nil)
 		ctx.Tasks.geom = staticGeometry(windows)
 	}
 	v := openView(t, ctx, batteryDropdown).(*batteryView)

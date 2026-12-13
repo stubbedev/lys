@@ -80,13 +80,14 @@ func TestMalformedKeyFilesAreRefused(t *testing.T) {
 }
 
 func TestLanguagesWiden(t *testing.T) {
-	setLocale(t, map[string]string{"LANG": "sr_RS.UTF-8@latin"})
-	if got := i18n.Locales(); !reflect.DeepEqual(got, []string{"sr_RS@latin", "sr_RS", "sr@latin", "sr"}) {
+	localesOf := func(lang string) []string {
+		return i18n.LocalesOf(i18n.Languages(func(k string) string { return map[string]string{"LANG": lang}[k] }))
+	}
+	if got := localesOf("sr_RS.UTF-8@latin"); !reflect.DeepEqual(got, []string{"sr_RS@latin", "sr_RS", "sr@latin", "sr"}) {
 		t.Errorf("got %q", got)
 	}
 	for _, l := range []string{"", "C", "C.UTF-8", "POSIX"} {
-		setLocale(t, map[string]string{"LANG": l})
-		if got := i18n.Locales(); got != nil {
+		if got := localesOf(l); got != nil {
 			t.Errorf("%q = %q, want none", l, got)
 		}
 	}

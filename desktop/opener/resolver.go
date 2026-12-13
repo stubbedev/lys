@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
@@ -70,11 +69,12 @@ func NewResolver(db *mime.Database, apps []desktopentry.App) Resolver {
 }
 
 // Scan is the resolver over the system's mimetype database, its
-// installed apps and its mimeapps.list files as they are now, read on
-// the caller's goroutine: for a process that resolves once, or a test.
-// A process that resolves again, or on a UI loop, reads Shared.
-func Scan() Resolver {
-	return NewResolver(mime.System(), desktopentry.AllApps(desktopentry.ApplicationDirs(), i18n.Locales()))
+// installed apps, their names read for locales, and its mimeapps.list
+// files as they are now, read on the caller's goroutine: for a process
+// that resolves once, or a test. A process that resolves again, or on
+// a UI loop, reads Shared.
+func Scan(locales []string) Resolver {
+	return NewResolver(mime.System(), desktopentry.AllApps(desktopentry.ApplicationDirs(), locales))
 }
 
 // readLevels reads the search path's lists, highest priority first:

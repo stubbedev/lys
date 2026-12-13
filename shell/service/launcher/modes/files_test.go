@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/launchermatch"
-	"github.com/stubbedev/lys/desktop/opener"
 
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -46,7 +45,7 @@ func fileFixture(t *testing.T) (home string, idx fixedIndex) {
 
 func newFilesMode(t *testing.T, home string, idx FileIndex, show func(context.Context, string) error) *Files {
 	t.Helper()
-	return NewFiles(FilesConfig{Spawner: testSpawner(t), Terminal: testTerminal(), Index: idx, Home: home, Negate: '-', ShowItem: show}, opener.Scan)
+	return NewFiles(FilesConfig{Spawner: testSpawner(t), Terminal: testTerminal(), Index: idx, Home: home, Negate: '-', ShowItem: show}, systemResolver)
 }
 
 func infos(items []launcher.Item) []string {
@@ -120,7 +119,7 @@ func TestEnterOpensAFileInItsDefaultAppAndAltShowsItInTheFileManager(t *testing.
 			opened = append(opened, path)
 			return nil
 		},
-	}, opener.Scan)
+	}, systemResolver)
 	m.Query(bg, "budget.ods")
 	wantClosed(t, m.Activate(bg, launcher.RowTarget(0), launcher.ActivateDefault{}, ""))
 	if !slices.Equal(opened, []string{home + "/budget.ods"}) {
@@ -145,7 +144,7 @@ func TestEnterOpensAFileInItsDefaultAppAndAltShowsItInTheFileManager(t *testing.
 // message, as a failed show does.
 func TestAFileThatCannotBeOpenedLeavesTheListWithAMessage(t *testing.T) {
 	home, idx := fileFixture(t)
-	m := NewFiles(FilesConfig{Spawner: testSpawner(t), Terminal: testTerminal(), Index: idx, Home: home, Negate: '-', Open: func(string) error { return errors.New("no app opens it") }}, opener.Scan)
+	m := NewFiles(FilesConfig{Spawner: testSpawner(t), Terminal: testTerminal(), Index: idx, Home: home, Negate: '-', Open: func(string) error { return errors.New("no app opens it") }}, systemResolver)
 	m.Query(bg, "budget.ods")
 	r, ok := m.Activate(bg, launcher.RowTarget(0), launcher.ActivateDefault{}, "").(launcher.ActionReload)
 	if !ok || r.State.Message == nil || len(r.State.Items) != 1 {

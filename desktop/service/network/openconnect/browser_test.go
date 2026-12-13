@@ -19,7 +19,7 @@ func testSpawner(t *testing.T) *spawn.Spawner {
 
 func TestOpenInBrowserOpensTheSignInWithTheHTTPSHandler(t *testing.T) {
 	browser := openertest.New(t).Handler(t, "browser", "x-scheme-handler/https")
-	if err := openInBrowser(opener.Scan(), testSpawner(t), "https://idp.example.com/sso?x=1"); err != nil {
+	if err := openInBrowser(opener.Scan(nil), testSpawner(t), "https://idp.example.com/sso?x=1"); err != nil {
 		t.Fatal(err)
 	}
 	if got := browser.Ran(t); got != "https://idp.example.com/sso?x=1|" {
@@ -29,7 +29,7 @@ func TestOpenInBrowserOpensTheSignInWithTheHTTPSHandler(t *testing.T) {
 
 func TestOpenInBrowserWithoutAHandlerIsAnAuthError(t *testing.T) {
 	openertest.New(t)
-	err := openInBrowser(opener.Scan(), testSpawner(t), "https://idp.example.com/sso")
+	err := openInBrowser(opener.Scan(nil), testSpawner(t), "https://idp.example.com/sso")
 	if _, ok := errors.AsType[*secrets.AuthenticationFailedError](err); !ok {
 		t.Errorf("no https handler = %v, want an authentication failure", err)
 	}

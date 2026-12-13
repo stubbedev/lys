@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
-	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/widget"
@@ -68,8 +67,8 @@ type appIndex struct {
 	names   map[string]string
 }
 
-func indexApps(scan appScanner, dirs []string, describe func(mimeType string) string) appIndex {
-	all := scan(dirs, libi18n.Locales())
+func indexApps(scan appScanner, dirs, locales []string, describe func(mimeType string) string) appIndex {
+	all := scan(dirs, locales)
 	ix := appIndex{byType: map[string][]desktopentry.App{}, names: map[string]string{}}
 	for _, a := range all {
 		if !a.ShouldShow() && len(a.MimeTypes()) == 0 {
@@ -207,7 +206,9 @@ func defaultAppsFooter(k *kit) widget.Widget {
 	d.types = widget.NewItemGroup(newInsetRow(d.filter))
 	d.Append(newSection(k, "settings-section-default-types", d.types), false)
 	dirs := desktopentry.ApplicationDirs()
-	async(k, func() indexedApps { return withUserAssociations(indexApps(k.scanApps, dirs, mimeDescriber())) }, d.reread)
+	async(k, func() indexedApps {
+		return withUserAssociations(indexApps(k.scanApps, dirs, k.host.entryLocales(), mimeDescriber()))
+	}, d.reread)
 	return d
 }
 

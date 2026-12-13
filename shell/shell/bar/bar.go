@@ -41,6 +41,7 @@ import (
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/glibclocale"
+	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/networkmanager"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -342,7 +343,7 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		napReloads: make(chan struct{}, 1),
 		ctx: ModuleContext{
 			Config: cfg, App: application, Clock: clk, Region: sessionRegion(), Compositor: compositor.Detect(os.Getenv), gen: newMountGen(), factories: builtinFactories(), Getenv: os.Getenv,
-			Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(),
+			Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(libi18n.LocalesOf(libi18n.Languages(os.Getenv))),
 			Spawner: spawner, RunShell: spawner.Quiet, btShown: shown,
 		},
 		pairing:   btPairingNotifiers{shown: shown},
@@ -742,7 +743,7 @@ func (s *shellStart) mount() {
 		})
 	}
 	if application.ToplevelsAvailable() {
-		tasks := newTaskHub(appToplevels{application}, application.Invoke)
+		tasks := newTaskHub(appToplevels{application}, application.Invoke, libi18n.LocalesOf(libi18n.Languages(baseCtx.Getenv)))
 		s.down.add(tasks.close)
 		baseCtx.Tasks = tasks
 		if s.ctx.Compositor == compositor.LysWM {

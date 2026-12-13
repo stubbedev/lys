@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/desktop/jinja"
 	"github.com/stubbedev/lys/desktop/service/mpris"
 	"github.com/stubbedev/lys/desktop/shell/barview"
-	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -58,11 +57,11 @@ type mediaIconEnv struct {
 	desktopIcon func(entry string) (string, bool)
 }
 
-// systemDesktopIcons looks desktop entries' icons up in the XDG
-// applications dirs, once per entry.
-func systemDesktopIcons() *desktopIconMemo {
+// systemDesktopIcons looks desktop entries' icons, read for locales, up
+// in the XDG applications dirs, once per entry.
+func systemDesktopIcons(locales []string) *desktopIconMemo {
 	return newDesktopIconMemo(func(entry string) (string, bool) {
-		return desktopentry.Icon(entry, desktopentry.ApplicationDirs(), libi18n.Locales())
+		return desktopentry.Icon(entry, desktopentry.ApplicationDirs(), locales)
 	})
 }
 

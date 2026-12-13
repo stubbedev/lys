@@ -10,6 +10,7 @@ import (
 	"embed"
 	"fmt"
 	"log"
+	"os"
 
 	"github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/render"
@@ -97,7 +98,7 @@ func main() {
 			return nil, err
 		}
 		g := &greeter{app: a, env: ui.Env{Face: face, Size: 14}, norsk: norsk}
-		for _, l := range i18n.Locales() {
+		for _, l := range i18n.LocalesOf(i18n.Languages(os.Getenv)) {
 			if l == "nb" || l == "no" {
 				g.norwegian = true
 			}

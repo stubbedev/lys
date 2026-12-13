@@ -194,7 +194,7 @@ func TestEmailFailsForAClientWithoutAttachments(t *testing.T) {
 
 func TestEmailFailsWithoutAHandler(t *testing.T) {
 	openertest.New(t)
-	if err := composeEmail(opener.Scan(), mailLaunch{spawner: spawn.New(), getenv: noEnv}, Vardict{"address": dbus.MakeVariant("a@b.com")}, ""); !errors.Is(err, errNoMailClient) {
+	if err := composeEmail(opener.Scan(nil), mailLaunch{spawner: spawn.New(), getenv: noEnv}, Vardict{"address": dbus.MakeVariant("a@b.com")}, ""); !errors.Is(err, errNoMailClient) {
 		t.Errorf("err = %v, want %v", err, errNoMailClient)
 	}
 	r := emailRig(t)
@@ -203,9 +203,13 @@ func TestEmailFailsWithoutAHandler(t *testing.T) {
 	}
 }
 
+// systemResolver is the resolver over the test's desktop, its names
+// read for no locale.
+func systemResolver() opener.Resolver { return opener.Scan(nil) }
+
 func emailRig(t *testing.T) *rig {
 	t.Helper()
-	return newRig(t, func(b *Backend) { b.resolve = opener.Scan })
+	return newRig(t, func(b *Backend) { b.resolve = systemResolver })
 }
 
 // A mail client that runs in a terminal runs in the one the backend's
@@ -219,7 +223,7 @@ func TestEmailRunsATerminalClientInTheBackendsTerminal(t *testing.T) {
 		"[Desktop Entry]\nType=Application\nName=tmail\nExec=tmail %u\nTerminal=true\nMimeType="+mailtoType+";\n")
 	t.Setenv("TERMINAL", inherited.Name)
 	r := newRig(t, func(b *Backend) {
-		b.resolve = opener.Scan
+		b.resolve = systemResolver
 		b.getenv = func(key string) string {
 			if key == "TERMINAL" {
 				return given.Name

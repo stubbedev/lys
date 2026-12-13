@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/shlex"
 	"github.com/stubbedev/lys/desktop/spawn"
-	libi18n "github.com/stubbedev/lys/lib/i18n"
 
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -59,6 +58,9 @@ type DrunConfig struct {
 	// (-application-fallback-icon); empty is no icon.
 	FallbackIcon    string
 	IgnoredPrefixes []string
+	// Locales are the locales the entries' names are read for, most
+	// specific first.
+	Locales []string
 }
 
 // DefaultDrunConfig is the drun mode without any flag or config,
@@ -103,16 +105,15 @@ type Drun struct {
 	cfg     DrunConfig
 	history *launcher.History
 	entries []drunEntry
-	// dirs is the application search path (tests point it elsewhere),
-	// and locales the locales its names are read for.
-	dirs, locales []string
-	resolve       func() opener.Resolver
+	// dirs is the application search path (tests point it elsewhere).
+	dirs    []string
+	resolve func() opener.Resolver
 }
 
 // NewDrun builds the mode, opening a link with the default app resolve
 // gives; a nil history disables frecency and recording.
 func NewDrun(cfg DrunConfig, history *launcher.History, resolve func() opener.Resolver) *Drun {
-	return &Drun{cfg: cfg, history: history, dirs: desktopentry.ApplicationDirs(), locales: libi18n.Locales(), resolve: resolve}
+	return &Drun{cfg: cfg, history: history, dirs: desktopentry.ApplicationDirs(), resolve: resolve}
 }
 
 // Name is "drun".
@@ -143,7 +144,7 @@ func (d *Drun) Load(context.Context) launcher.ModeState {
 	if d.history != nil {
 		frecency, _ = d.history.Frecency("drun")
 	}
-	installed := desktopentry.Installed(d.dirs, d.locales)
+	installed := desktopentry.Installed(d.dirs, d.cfg.Locales)
 	rows := append(d.appRows(installed.Apps), d.linkRows(installed.Links)...)
 	slices.SortStableFunc(rows, func(a, b drunRow) int {
 		wa, wb := frecency[a.entry.desktopID], frecency[b.entry.desktopID]

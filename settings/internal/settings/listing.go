@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/glibclocale"
+	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -43,6 +44,10 @@ type host struct {
 func osHost() host {
 	return host{root: "/", env: xdg.OS, locales: glibclocale.System(xdg.OS), files: osFiles{}, lookPath: exec.LookPath, uid: intconv.Must[uint32](os.Getuid())}
 }
+
+// entryLocales are the locales desktop entries' names are read for,
+// most specific first, as the host's environment asks.
+func (h host) entryLocales() []string { return libi18n.LocalesOf(libi18n.Languages(h.env)) }
 
 var errNoConfigHome = errors.New("neither XDG_CONFIG_HOME nor HOME is an absolute path")
 

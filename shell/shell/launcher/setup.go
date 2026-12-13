@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/spawn"
+	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
@@ -410,6 +411,7 @@ func drunConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, deps s
 		MaxHistory:        l.History.MaxSize,
 		FallbackIcon:      deref(opts.ApplicationFallbackIcon, ""),
 		IgnoredPrefixes:   opts.IgnoredPrefixes,
+		Locales:           libi18n.LocalesOf(libi18n.Languages(deps.getenv)),
 	}
 }
 

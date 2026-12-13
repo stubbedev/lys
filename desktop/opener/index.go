@@ -12,6 +12,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
@@ -34,11 +35,15 @@ type Index struct {
 	built chan struct{}
 }
 
-var shared = sync.OnceValue(func() *Index { return watchIndex(systemSources, Scan) })
+var shared = sync.OnceValue(func() *Index {
+	locales := i18n.LocalesOf(i18n.Languages(xdg.OS))
+	return watchIndex(systemSources, func() Resolver { return Scan(locales) })
+})
 
 // Shared is the process's one index of the system's resolver over the
 // application directories, the mimeapps.list directories and $PATH as
-// they stand and as they change, started by its first caller and kept
+// they stand and as they change, the apps' names read for the locales
+// the process's environment asks for, started by its first caller and kept
 // for the life of the process: every lookup of an installed app in a
 // process reads it, so the process scans once, and never on the
 // goroutine asking.

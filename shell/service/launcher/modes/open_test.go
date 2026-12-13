@@ -10,9 +10,13 @@ import (
 	"github.com/stubbedev/lys/lib/fileuri"
 )
 
+// systemResolver is the resolver over the test's desktop, its names
+// read for no locale.
+func systemResolver() opener.Resolver { return opener.Scan(nil) }
+
 func TestDrunLinksOpenWithTheBuiltInOpenerByDefault(t *testing.T) {
 	browser := openertest.New(t).Handler(t, "browser", "x-scheme-handler/https")
-	if err := NewDrun(DefaultDrunConfig(testSpawner(t), testTerminal()), nil, opener.Scan).launch(drunEntry{isLink: true, url: "https://example.com/a b"}); err != nil {
+	if err := NewDrun(DefaultDrunConfig(testSpawner(t), testTerminal()), nil, systemResolver).launch(drunEntry{isLink: true, url: "https://example.com/a b"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := browser.Ran(t); got != "https://example.com/a b|" {
@@ -26,7 +30,7 @@ func TestDrunLinksOpenWithTheConfiguredURLLauncher(t *testing.T) {
 	mine := desktop.Tool(t, "mylauncher")
 	cfg := DefaultDrunConfig(testSpawner(t), testTerminal())
 	cfg.URLLauncher = "mylauncher --flag"
-	if err := NewDrun(cfg, nil, opener.Scan).launch(drunEntry{isLink: true, url: "https://example.com/'q'"}); err != nil {
+	if err := NewDrun(cfg, nil, systemResolver).launch(drunEntry{isLink: true, url: "https://example.com/'q'"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := mine.Ran(t); got != "--flag https://example.com/'q'|" {
@@ -43,7 +47,7 @@ func TestFileBrowserOpensFilesWithTheBuiltInOpenerByDefault(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	wantClosed(t, NewFileBrowser(DefaultFileBrowserConfig(testSpawner(t), t.TempDir(), testTerminal()), opener.Scan).open(bg, dir))
+	wantClosed(t, NewFileBrowser(DefaultFileBrowserConfig(testSpawner(t), t.TempDir(), testTerminal()), systemResolver).open(bg, dir))
 	if got := files.Ran(t); got != fileuri.FromPath(dir)+"|" {
 		t.Errorf("the directory handler ran with %q, want the directory's file URI", got)
 	}

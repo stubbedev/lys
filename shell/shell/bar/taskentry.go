@@ -21,9 +21,9 @@ type taskHub struct {
 	geomWatchers []*func()
 }
 
-func newTaskHub(src toplevelSource, post func(func())) *taskHub {
+func newTaskHub(src toplevelSource, post func(func()), locales []string) *taskHub {
 	h := &taskHub{windows: newTaskWindows(src)}
-	h.apps = newTaskApps(post, h.windows.notify)
+	h.apps = newTaskApps(post, h.windows.notify, locales)
 	return h
 }
 

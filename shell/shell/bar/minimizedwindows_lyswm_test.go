@@ -110,7 +110,7 @@ func TestTheMinimizedWindowsModuleOnLysWM(t *testing.T) {
 		}
 		ctx := newTestContext(t, cfg)
 		ctx.App, ctx.Connector = a, out.Name
-		hub = newTaskHub(countingToplevels{appToplevels{a}, &rects}, a.Invoke)
+		hub = newTaskHub(countingToplevels{appToplevels{a}, &rects}, a.Invoke, nil)
 		ctx.Tasks = hub
 		module, err := newMinimizedWindows(ctx)
 		if err != nil {
@@ -312,7 +312,7 @@ func TestTheDockOnLysWM(t *testing.T) {
 	shell := liveApp(t, func(a *app.Application, out *app.Output) error {
 		ctx := newTestContext(t, config.Defaults())
 		ctx.App, ctx.Connector = a, out.Name
-		hub = newTaskHub(countingToplevels{appToplevels{a}, &rects}, a.Invoke)
+		hub = newTaskHub(countingToplevels{appToplevels{a}, &rects}, a.Invoke, nil)
 		hub.followGeometry(geometry, geometry.Ticks(), a.Invoke)
 		ctx.Tasks = hub
 		d = newDock(ctx, cfg, out, loopAfter(a))
@@ -399,7 +399,7 @@ func TestTheDockSurfaceReservesItsEdgeUnlessItAutoHides(t *testing.T) {
 	shell := liveApp(t, func(a *app.Application, out *app.Output) error {
 		ctx := newTestContext(t, config.Defaults())
 		ctx.App = a
-		ctx.Tasks = newTaskHub(appToplevels{a}, a.Invoke)
+		ctx.Tasks = newTaskHub(appToplevels{a}, a.Invoke, nil)
 		output = out
 		var err error
 		window, err = (&dockHost{app: a, rt: &barRuntime{ctx: ctx}, after: loopAfter(a)}).open(out, cfg)

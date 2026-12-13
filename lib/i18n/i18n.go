@@ -4,7 +4,7 @@
 // into lys-ui's widget.SetMessageCatalog, so a toolkit's built-in strings
 // and an app's own translate through one table.
 //
-//	cat, err := i18n.LoadSystem(xdg.OS, "myapp", i18n.Locales())
+//	cat, err := i18n.LoadSystem(xdg.OS, "myapp", i18n.LocalesOf(i18n.Languages(xdg.OS)))
 //	label := cat.Get("Open")
 package i18n
 
@@ -280,10 +280,6 @@ func namesLanguage(name string) bool {
 	base, _, _ = strings.Cut(base, ".")
 	return base != "" && base != "C" && base != "POSIX"
 }
-
-// Locales returns the locale candidates gettext would try for the
-// environment's Languages, as LocalesOf has them.
-func Locales() []string { return LocalesOf(Languages(os.Getenv)) }
 
 // LocalesOf returns the locale candidates gettext would try, most
 // specific first, for each of languages, POSIX locale names, in turn:

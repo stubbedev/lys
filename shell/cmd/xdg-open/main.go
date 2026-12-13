@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/buildinfo"
+	libi18n "github.com/stubbedev/lys/lib/i18n"
 )
 
 // status is what xdg-open exits with, as xdg-utils documents it.
@@ -91,7 +92,7 @@ type session struct {
 
 func main() {
 	os.Exit(int(run(os.Args[1:], os.Stdout, os.Stderr, session{
-		resolve:  opener.Scan,
+		resolve:  func() opener.Resolver { return opener.Scan(libi18n.LocalesOf(libi18n.Languages(os.Getenv))) },
 		terminal: configuredTerminal,
 		spawner:  spawn.New(),
 		portal:   func(uri string) error { return portalOpen(context.Background(), uri) },

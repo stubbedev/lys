@@ -16,7 +16,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
@@ -287,7 +286,7 @@ func TestDrunListsAppsAndLinks(t *testing.T) {
 	write("b.desktop", "[Desktop Entry]\nType=Application\nName=Beta & Co\nGenericName=Tool\nExec=mytool\nIcon=beta\n")
 	write("a.desktop", "[Desktop Entry]\nType=Application\nName=Alpha\nExec=mytool\nNoDisplay=true\n")
 	write("link.desktop", "[Desktop Entry]\nType=Link\nName=Example\nURL=https://example.com\n")
-	d := NewDrun(DefaultDrunConfig(testSpawner(t), testTerminal()), nil, opener.Scan)
+	d := NewDrun(DefaultDrunConfig(testSpawner(t), testTerminal()), nil, systemResolver)
 	d.dirs = []string{dir}
 	st := d.Load(bg)
 	if len(st.Items) != 2 || !st.MarkupRows {
@@ -530,7 +529,7 @@ func TestFileBrowserNavigates(t *testing.T) {
 	dir := fbFixture(t)
 	cfg := DefaultFileBrowserConfig(testSpawner(t), t.TempDir(), testTerminal())
 	cfg.Directory = dir
-	f := NewFileBrowser(cfg, opener.Scan)
+	f := NewFileBrowser(cfg, systemResolver)
 	st := f.Load(bg)
 	if st.Items[0].Display != ".." || st.Items[1].Display != "sub" {
 		t.Fatalf("items = %v", st.Items)
@@ -555,14 +554,14 @@ func TestTheRecursiveBrowserListsFilesBelowByTheirPathAndTheFileBrowserOneLevel(
 		}
 		return out
 	}
-	r := NewRecursiveBrowser(cfg, opener.Scan)
+	r := NewRecursiveBrowser(cfg, systemResolver)
 	if got, want := displays(r.Load(bg)), []string{"a.txt", "b.txt", "sub/deep.txt"}; !slices.Equal(got, want) {
 		t.Errorf("recursive rows = %v, want %v", got, want)
 	}
 	if r.Name() != "recursivebrowser" {
 		t.Errorf("the recursive browser is named %q", r.Name())
 	}
-	f := NewFileBrowser(cfg, opener.Scan)
+	f := NewFileBrowser(cfg, systemResolver)
 	if got, want := displays(f.Load(bg)), []string{"..", "sub", "a.txt", "b.txt"}; !slices.Equal(got, want) {
 		t.Errorf("file browser rows = %v, want %v", got, want)
 	}
@@ -584,14 +583,14 @@ func TestFileBrowserExpandsAndShowsHomeByWholeElements(t *testing.T) {
 	}
 	cfg := DefaultFileBrowserConfig(testSpawner(t), home, testTerminal())
 	cfg.Directory = "~/docs"
-	if got := NewFileBrowser(cfg, opener.Scan).Load(bg).Prompt; got != "~/docs" {
+	if got := NewFileBrowser(cfg, systemResolver).Load(bg).Prompt; got != "~/docs" {
 		t.Errorf("~/docs shows as %q", got)
 	}
 	cfg.Directory = sibling
-	if got := NewFileBrowser(cfg, opener.Scan).Load(bg).Prompt; got != sibling {
+	if got := NewFileBrowser(cfg, systemResolver).Load(bg).Prompt; got != sibling {
 		t.Errorf("the sibling of home %s shows as %q", sibling, got)
 	}
-	f := NewFileBrowser(cfg, opener.Scan)
+	f := NewFileBrowser(cfg, systemResolver)
 	if _, ok := f.Activate(bg, launcher.NoRow, launcher.ActivateCustom{Text: "~2"}, "").(launcher.ActionNothing); !ok {
 		t.Error("~2 was taken for a path under home")
 	}
@@ -1160,7 +1159,7 @@ func TestTheFileBrowserAndSSHReadTheHomeTheyAreGivenNotTheEnvironment(t *testing
 	if err := os.WriteFile(filepath.Join(given, ".ssh", "config"), []byte("Host given-box\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := NewFileBrowser(DefaultFileBrowserConfig(testSpawner(t), given, testTerminal()), opener.Scan).Load(bg).Prompt; got != "~" {
+	if got := NewFileBrowser(DefaultFileBrowserConfig(testSpawner(t), given, testTerminal()), systemResolver).Load(bg).Prompt; got != "~" {
 		t.Errorf("the file browser starts at %q, want the given home", got)
 	}
 	ssh := DefaultSSHConfig(testSpawner(t), given, testTerminal())

@@ -44,7 +44,7 @@ func newDockRig(t *testing.T, cfg config.DockConfig, windows ...*fakeWindow) *do
 func newDockRigIn(t *testing.T, ctx ModuleContext, cfg config.DockConfig, windows ...*fakeWindow) *dockRig {
 	t.Helper()
 	r := &dockRig{src: &fakeToplevels{list: windows}, geom: &fakeGeometry{}}
-	ctx.Tasks = newTaskHub(r.src, func(fn func()) { fn() })
+	ctx.Tasks = newTaskHub(r.src, func(fn func()) { fn() }, nil)
 	ctx.Tasks.apps.goOff = func(func()) {}
 	ctx.Tasks.apps.known["firefox"] = taskApp{found: true, name: "Firefox", icon: "firefox"}
 	ctx.Tasks.geom = r.geom
@@ -306,7 +306,7 @@ func clickPinned(t *testing.T, lines string, global *config.Config) {
 	cfg := config.DefaultsDock()
 	cfg.Pinned = []string{"org.example.TouchProbe"}
 	ctx := newTestContext(t, global)
-	ctx.Tasks = newTaskHub(&fakeToplevels{}, ctx.Invoke)
+	ctx.Tasks = newTaskHub(&fakeToplevels{}, ctx.Invoke, nil)
 	var d *dock
 	onHeadlessLoop(func() bool {
 		d = newDock(ctx, cfg, &app.Output{Name: "DP-1"}, func(time.Duration, func()) func() {

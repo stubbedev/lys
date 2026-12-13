@@ -130,17 +130,14 @@ func TestLanguagesDropTheLocalesNamingNoLanguage(t *testing.T) {
 }
 
 func TestLocalesExpandFromTheEnvironment(t *testing.T) {
-	t.Setenv("LANGUAGE", "nb_NO:de")
-	t.Setenv("LC_ALL", "")
-	t.Setenv("LC_MESSAGES", "fr_FR.UTF-8@euro")
-	t.Setenv("LANG", "en_US.UTF-8")
+	env := map[string]string{"LANGUAGE": "nb_NO:de", "LC_MESSAGES": "fr_FR.UTF-8@euro", "LANG": "en_US.UTF-8"}
+	getenv := func(k string) string { return env[k] }
 	want := []string{"nb_NO", "nb", "de", "fr_FR@euro", "fr_FR", "fr@euro", "fr"}
-	if got := Locales(); !slices.Equal(got, want) {
-		t.Errorf("Locales() = %v, want %v", got, want)
+	if got := LocalesOf(Languages(getenv)); !slices.Equal(got, want) {
+		t.Errorf("LocalesOf(Languages(%v)) = %v, want %v", env, got, want)
 	}
-	t.Setenv("LANGUAGE", "")
-	t.Setenv("LC_MESSAGES", "C.UTF-8")
-	if got := Locales(); len(got) != 0 {
+	env = map[string]string{"LC_MESSAGES": "C.UTF-8", "LANG": "en_US.UTF-8"}
+	if got := LocalesOf(Languages(getenv)); len(got) != 0 {
 		t.Errorf("the C locale gave %v", got)
 	}
 }
