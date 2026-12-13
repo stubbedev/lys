@@ -302,14 +302,23 @@ func primitiveName(t reflect.Type) string {
 // absent marks a value that serializes to nothing (None).
 type absent struct{}
 
+// noneEncoding is what encoding does with a None (a nil pointer):
+// dropNone leaves it out, keepNone keeps it as an absent{} entry
+// (serde_json's null).
+type noneEncoding uint8
+
+const (
+	dropNone noneEncoding = iota
+	keepNone
+)
+
 // encodeValue serializes a typed value into the encoded tree: structs
 // as ordered tables in field order, nil pointers omitted, maps by
 // sorted key.
-func encodeValue(v reflect.Value) any { return encodeValueMode(v, false) }
+func encodeValue(v reflect.Value) any { return encodeValueWith(v, dropNone) }
 
-// encodeValueMode is encodeValue; keepNone keeps None as absent{}
-// entries (serde_json's null) instead of dropping them.
-func encodeValueMode(v reflect.Value, keepNone bool) any {
+// encodeValueWith is encodeValue with None encoded as none says.
+func encodeValueWith(v reflect.Value, none noneEncoding) any {
 	t := v.Type()
 	if m, ok := marshalerOf(v); ok {
 		return m.MarshalConfig()
@@ -338,11 +347,11 @@ func encodeValueMode(v reflect.Value, keepNone bool) any {
 		if v.IsNil() {
 			return absent{}
 		}
-		return encodeValueMode(v.Elem(), keepNone)
+		return encodeValueWith(v.Elem(), none)
 	case reflect.Slice:
 		out := make([]any, 0, v.Len())
 		for i := range v.Len() {
-			out = append(out, encodeValueMode(v.Index(i), keepNone))
+			out = append(out, encodeValueWith(v.Index(i), none))
 		}
 		return out
 	case reflect.Map:
@@ -353,8 +362,8 @@ func encodeValueMode(v reflect.Value, keepNone bool) any {
 		sort.Strings(keys)
 		out := newTable()
 		for _, k := range keys {
-			elem := encodeValueMode(v.MapIndex(reflect.ValueOf(k).Convert(t.Key())), keepNone)
-			if _, skip := elem.(absent); !skip || keepNone {
+			elem := encodeValueWith(v.MapIndex(reflect.ValueOf(k).Convert(t.Key())), none)
+			if _, skip := elem.(absent); !skip || none == keepNone {
 				out.set(k, elem)
 			}
 		}
@@ -362,8 +371,8 @@ func encodeValueMode(v reflect.Value, keepNone bool) any {
 	case reflect.Struct:
 		out := newTable()
 		for _, f := range fieldsOf(t) {
-			elem := encodeValueMode(v.FieldByIndex(f.index), keepNone)
-			if _, skip := elem.(absent); !skip || keepNone {
+			elem := encodeValueWith(v.FieldByIndex(f.index), none)
+			if _, skip := elem.(absent); !skip || none == keepNone {
 				out.set(f.key, elem)
 			}
 		}

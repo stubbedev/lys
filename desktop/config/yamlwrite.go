@@ -37,7 +37,7 @@ func yamlDocumentBytes(v any) ([]byte, error) {
 	var out bytes.Buffer
 	enc := yaml.NewEncoder(&out)
 	enc.SetIndent(2)
-	if err := enc.Encode(yamlNode(v, false)); err != nil {
+	if err := enc.Encode(yamlNode(v, blockStyle)); err != nil {
 		return nil, fmt.Errorf("encode YAML: %w", err)
 	}
 	if err := enc.Close(); err != nil {
@@ -54,7 +54,7 @@ func isEmptyTable(v any) bool {
 // YAMLInline renders a value on one line in YAML flow style (the form
 // `lys-shell config set` echoes).
 func YAMLInline(v any) string {
-	out, err := yaml.Marshal(yamlNode(v, true))
+	out, err := yaml.Marshal(yamlNode(v, yaml.FlowStyle))
 	if err != nil {
 		return fmt.Sprint(v)
 	}
@@ -65,9 +65,12 @@ func YAMLInline(v any) string {
 // mappings) as a YAML document, the form runtime.yaml takes.
 func YAMLDocument(table map[string]any) (string, error) { return yamlDocument(table) }
 
-// yamlNode builds the node for one tree value; flow renders every
-// collection inline.
-func yamlNode(v any, flow bool) *yaml.Node {
+// blockStyle is YAML's default collection style, one entry a line.
+const blockStyle yaml.Style = 0
+
+// yamlNode builds the node for one tree value, every collection in
+// style: blockStyle, or yaml.FlowStyle for inline.
+func yamlNode(v any, style yaml.Style) *yaml.Node {
 	switch t := v.(type) {
 	case string:
 		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: t}
@@ -82,12 +85,9 @@ func yamlNode(v any, flow bool) *yaml.Node {
 	case float32:
 		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!float", Value: yamlFloat(float64(t), 32)}
 	case []any:
-		n := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
-		if flow {
-			n.Style = yaml.FlowStyle
-		}
+		n := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: style}
 		for _, elem := range t {
-			n.Content = append(n.Content, yamlNode(elem, flow))
+			n.Content = append(n.Content, yamlNode(elem, style))
 		}
 		return n
 	}
@@ -95,14 +95,11 @@ func yamlNode(v any, flow bool) *yaml.Node {
 	if !ok {
 		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: fmt.Sprint(v)}
 	}
-	n := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-	if flow {
-		n.Style = yaml.FlowStyle
-	}
+	n := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Style: style}
 	for _, k := range keys {
 		n.Content = append(n.Content,
 			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: k},
-			yamlNode(get(k), flow))
+			yamlNode(get(k), style))
 	}
 	return n
 }

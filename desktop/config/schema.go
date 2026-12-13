@@ -371,7 +371,7 @@ func copySchema(s Schema) Schema {
 // jsonValue serializes a typed value as a schema default: a nil
 // pointer is null, a float32 widens to float64.
 func jsonValue(v reflect.Value) any {
-	return toJSONTree(encodeValueMode(v, true))
+	return toJSONTree(encodeValueWith(v, keepNone))
 }
 
 func toJSONTree(v any) any {

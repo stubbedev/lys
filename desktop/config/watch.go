@@ -121,15 +121,11 @@ func (w *watcher) debounce() {
 			}
 			pending.add(w.parent.Take())
 		case <-fire:
-			paths := make([]string, 0, len(pending.paths))
-			for p := range pending.paths {
-				paths = append(paths, p)
-			}
-			all := pending.all
+			batch := pending
 			pending = changes{paths: map[string]bool{}}
 			ceiling = time.Time{}
 			fire = nil
-			if err := w.svc.reloadChanges(paths, all); err != nil {
+			if err := w.svc.reloadChanges(batch); err != nil {
 				log.Printf("config: config reload failed:\n%v", err)
 			}
 			continue
@@ -177,14 +173,14 @@ func (w *watcher) close() {
 	}
 }
 
-// reloadChanges applies one flushed batch (reload_and_sync): what paths
-// name, or everything when all is set.
-func (s *Service) reloadChanges(paths []string, all bool) error {
+// reloadChanges applies one flushed batch (reload_and_sync): what its
+// paths name, or everything when it lost events.
+func (s *Service) reloadChanges(c changes) error {
 	themes := filepath.Join(s.dir, "themes")
 	runtime := s.RuntimePath()
-	env, theme, main := all, all, all
+	env, theme, main := c.all, c.all, c.all
 	var runtimeOnly bool
-	for _, p := range paths {
+	for p := range c.paths {
 		switch {
 		case isEnvFile(p):
 			env = true

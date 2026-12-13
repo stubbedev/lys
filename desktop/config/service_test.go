@@ -366,13 +366,13 @@ func TestWatcherFollowsNewDirectoriesAndReloadsAllOnLostEvents(t *testing.T) {
 	svc.SubscribeThemes(func() { themes <- struct{}{} })
 	svc.SubscribeSecrets(func() { secrets <- struct{}{} })
 	writeFile(t, dir, "config.yaml", "bar:\n  location: right\n")
-	if err := svc.reloadChanges(nil, false); err != nil {
+	if err := svc.reloadChanges(changes{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := svc.Config().Bar.Location; got != LocationLeft {
 		t.Fatalf("a batch naming nothing reloaded the config: location %q", got)
 	}
-	if err := svc.reloadChanges(nil, true); err != nil {
+	if err := svc.reloadChanges(changes{all: true}); err != nil {
 		t.Fatal(err)
 	}
 	if got := svc.Config().Bar.Location; got != LocationRight {
@@ -778,13 +778,13 @@ func TestASavesTemporaryReloadsOnlyTheRuntimeLayer(t *testing.T) {
 		t.Fatalf("no temporary seen during a write: %v", err)
 	}
 	writeFile(t, dir, "config.yaml", "bar:\n  location: left\n")
-	if err := svc.reloadChanges([]string{tmp}, false); err != nil {
+	if err := svc.reloadChanges(changes{paths: map[string]bool{tmp: true}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := svc.Config().Bar.Location; got != LocationBottom {
 		t.Errorf("runtime.yaml's temporary reloaded the config file: location %q", got)
 	}
-	if err := svc.reloadChanges([]string{filepath.Join(dir, "config.yaml")}, false); err != nil {
+	if err := svc.reloadChanges(changes{paths: map[string]bool{filepath.Join(dir, "config.yaml"): true}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := svc.Config().Bar.Location; got != LocationLeft {

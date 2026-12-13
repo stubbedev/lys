@@ -200,7 +200,11 @@ func DocSections() []DocSection {
 	out := make([]DocSection, 0, len(specs))
 	for _, sp := range specs {
 		v := sp.value(cfg)
-		schema := sectionSchema(v, sp.array)
+		defaults := map[reflect.Type]reflect.Value{}
+		if !sp.array && isContainer(v.Type()) {
+			collectContainerDefaults(v, defaults)
+		}
+		schema := sectionSchema(v, defaults)
 		sec := DocSection{Name: sp.name, LayoutID: sp.layout, ArrayEntry: sp.array, Groups: sp.groups, Schema: schema}
 		props, _ := schema["properties"].(Schema)
 		for _, f := range fieldsOf(v.Type()) {
@@ -209,7 +213,7 @@ func DocSections() []DocSection {
 				sec.Required = append(sec.Required, f.key)
 				continue
 			}
-			sec.defaults = append(sec.defaults, docDefault{key: f.key, value: encodeValueMode(v.FieldByIndex(f.index), true)})
+			sec.defaults = append(sec.defaults, docDefault{key: f.key, value: encodeValueWith(v.FieldByIndex(f.index), keepNone)})
 		}
 		out = append(out, sec)
 	}
@@ -218,18 +222,16 @@ func DocSections() []DocSection {
 }
 
 // sectionSchema is schema_for! of v's type alone: its own $defs, the
-// container defaults taken from v. An array entry (a custom module, a
-// mail account) is no config container: it sits in a slice, so its
-// fields keep their own required-ness, as in the whole-config schema.
-func sectionSchema(v reflect.Value, entry bool) Schema {
+// container defaults those given. An array entry (a custom module, a
+// mail account) is no config container and is given none: it sits in a
+// slice, so its fields keep their own required-ness, as in the
+// whole-config schema.
+func sectionSchema(v reflect.Value, defaults map[reflect.Type]reflect.Value) Schema {
 	g := &schemaGen{
 		defs:     map[string]Schema{},
 		ids:      map[string]string{},
 		names:    map[string]bool{},
-		defaults: map[reflect.Type]reflect.Value{},
-	}
-	if !entry && isContainer(v.Type()) {
-		collectContainerDefaults(v, g.defaults)
+		defaults: defaults,
 	}
 	schema := g.structSchema(v.Type())
 	schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"

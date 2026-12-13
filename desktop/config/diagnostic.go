@@ -44,22 +44,22 @@ func (d Diagnostic) Field(label string) string {
 }
 
 // Plain renders the diagnostic without color (to_plain).
-func (d Diagnostic) Plain() string { return d.render(false) }
+func (d Diagnostic) Plain() string { return d.render(plainText) }
 
 // String renders the diagnostic with ANSI colors: a red or yellow bold
 // title, cyan labels and a green hint.
-func (d Diagnostic) String() string { return d.render(true) }
+func (d Diagnostic) String() string { return d.render(ansiColored) }
+
+// plainText leaves s as it is, whatever color code asks for.
+func plainText(_, s string) string { return s }
+
+// ansiColored wraps s in the ANSI SGR sequence code.
+func ansiColored(code, s string) string { return "\x1b[" + code + "m" + s + "\x1b[0m" }
 
 // Error lets a diagnostic travel as an error.
 func (d Diagnostic) Error() string { return strings.TrimSpace(d.Plain()) }
 
-func (d Diagnostic) render(color bool) string {
-	paint := func(code, s string) string {
-		if !color {
-			return s
-		}
-		return "\x1b[" + code + "m" + s + "\x1b[0m"
-	}
+func (d Diagnostic) render(paint func(code, s string) string) string {
 	label, titleCode := "error:", "1;31"
 	if d.Kind == DiagnosticWarning {
 		label, titleCode = "warning:", "1;33"

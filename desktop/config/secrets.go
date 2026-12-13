@@ -32,21 +32,22 @@ func envFiles(dir string) []string {
 	return files
 }
 
-// LoadEnvFiles loads the config directory's .env files.
-func LoadEnvFiles(dir string) { loadEnvFiles(dir, false) }
-
-// ReloadEnvFiles is LoadEnvFiles after a change.
-func ReloadEnvFiles(dir string) { loadEnvFiles(dir, true) }
-
-func loadEnvFiles(dir string, reload bool) {
+// LoadEnvFiles loads the config directory's .env files, and is how many
+// there were.
+func LoadEnvFiles(dir string) int {
 	files := envFiles(dir)
 	for _, path := range files {
 		if err := loadEnvFile(path); err != nil {
 			log.Printf("config: cannot load env file %s: %v", path, err)
 		}
 	}
-	if reload && len(files) > 0 {
-		log.Printf("config: secrets reloaded (%d files)", len(files))
+	return len(files)
+}
+
+// ReloadEnvFiles is LoadEnvFiles after a change, said in the log.
+func ReloadEnvFiles(dir string) {
+	if n := LoadEnvFiles(dir); n > 0 {
+		log.Printf("config: secrets reloaded (%d files)", n)
 	}
 }
 
