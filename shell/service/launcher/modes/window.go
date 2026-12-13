@@ -53,9 +53,6 @@ type WindowConfig struct {
 	CloseOnDelete bool
 	// WindowCommand is the alt accept command, {window} substituted.
 	WindowCommand string
-	// CurrentDesktopOnly restricts the list to the current workspace
-	// (windowcd).
-	CurrentDesktopOnly bool
 }
 
 // DefaultWindowConfig is the window mode without any flag or config,
@@ -155,21 +152,42 @@ func DetectWindows() WindowBackend {
 // Window switches between open windows.
 type Window struct {
 	cfg     WindowConfig
+	scope   windowScope
 	backend WindowBackend
 	windows []WindowInfo
 }
 
-// NewWindow builds the mode; the compositor is detected from the
-// environment.
-func NewWindow(cfg WindowConfig) *Window { return &Window{cfg: cfg, backend: DetectWindows()} }
+type windowScope interface {
+	name() string
+	shows(WindowInfo) bool
+}
+
+type everyWorkspace struct{}
+
+func (everyWorkspace) name() string { return "window" }
+
+func (everyWorkspace) shows(WindowInfo) bool { return true }
+
+type currentWorkspace struct{}
+
+func (currentWorkspace) name() string { return "windowcd" }
+
+func (currentWorkspace) shows(win WindowInfo) bool { return win.OnCurrentWorkspace }
+
+// NewWindow switches between the windows of every workspace; the
+// compositor is detected from the environment.
+func NewWindow(cfg WindowConfig) *Window {
+	return &Window{cfg: cfg, scope: everyWorkspace{}, backend: DetectWindows()}
+}
+
+// NewCurrentWorkspaceWindow switches between the windows of the current
+// workspace; the compositor is detected from the environment.
+func NewCurrentWorkspaceWindow(cfg WindowConfig) *Window {
+	return &Window{cfg: cfg, scope: currentWorkspace{}, backend: DetectWindows()}
+}
 
 // Name is window or windowcd.
-func (w *Window) Name() string {
-	if w.cfg.CurrentDesktopOnly {
-		return "windowcd"
-	}
-	return "window"
-}
+func (w *Window) Name() string { return w.scope.name() }
 
 // Load lists the windows, most recently focused first; the focused one
 // sorts last so plain Enter switches to the previous window, as rofi.
@@ -184,7 +202,7 @@ func (w *Window) Load(ctx context.Context) launcher.ModeState {
 		}
 	}
 	windows = slices.DeleteFunc(windows, func(win WindowInfo) bool {
-		return (w.cfg.HideActive && win.Focused) || (w.cfg.CurrentDesktopOnly && !win.OnCurrentWorkspace)
+		return (w.cfg.HideActive && win.Focused) || !w.scope.shows(win)
 	})
 	slices.SortStableFunc(windows, func(a, b WindowInfo) int {
 		if a.Focused != b.Focused {
@@ -469,7 +487,7 @@ func jsonString(raw json.RawMessage) (string, bool) {
 
 func parseSwayTree(raw []byte) ([]WindowInfo, error) {
 	var out []WindowInfo
-	if err := walkSway(raw, "", false, &out); err != nil {
+	if err := walkSway(raw, "", &out); err != nil {
 		return nil, err
 	}
 	focusedWS, found := "", false
@@ -488,17 +506,13 @@ func parseSwayTree(raw []byte) ([]WindowInfo, error) {
 // walkSway collects view nodes, carrying the nearest workspace name. A
 // view is a con or floating_con leaf with a string name and either an
 // app_id string or window_properties object.
-func walkSway(raw json.RawMessage, workspace string, hasWS bool, out *[]WindowInfo) error {
+func walkSway(raw json.RawMessage, workspace string, out *[]WindowInfo) error {
 	var n swayNode
 	if err := json.Unmarshal(raw, &n); err != nil {
 		return err
 	}
 	if n.Type == "workspace" {
-		if name, ok := jsonString(n.Name); ok {
-			workspace, hasWS = name, true
-		} else {
-			workspace, hasWS = "", false
-		}
+		workspace, _ = jsonString(n.Name)
 	}
 	appID, hasAppID := jsonString(n.AppID)
 	props := len(n.WindowProperties) > 0 && n.WindowProperties[0] == '{'
@@ -512,17 +526,13 @@ func walkSway(raw json.RawMessage, workspace string, hasWS bool, out *[]WindowIn
 			_ = json.Unmarshal(n.WindowProperties, &wp)
 			class = deref(wp.Class)
 		}
-		ws := ""
-		if hasWS {
-			ws = workspace
-		}
 		*out = append(*out, WindowInfo{
-			ID: strconv.FormatInt(n.ID, 10), Title: name, Class: class, Workspace: ws,
+			ID: strconv.FormatInt(n.ID, 10), Title: name, Class: class, Workspace: workspace,
 			Focused: n.Focused, FocusOrder: neverFocused,
 		})
 	}
 	for _, child := range append(n.Nodes, n.FloatingNodes...) {
-		if err := walkSway(child, workspace, hasWS, out); err != nil {
+		if err := walkSway(child, workspace, out); err != nil {
 			return err
 		}
 	}

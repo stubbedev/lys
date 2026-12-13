@@ -203,9 +203,9 @@ func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config,
 	case "run":
 		return modes.NewRun(runConfig(opts, l, deps.spawner), history)
 	case "window":
-		return modes.NewWindow(windowConfig(opts, l, false, deps.spawner))
+		return modes.NewWindow(windowConfig(opts, l, deps.spawner))
 	case "windowcd":
-		return modes.NewWindow(windowConfig(opts, l, true, deps.spawner))
+		return modes.NewCurrentWorkspaceWindow(windowConfig(opts, l, deps.spawner))
 	case "ssh":
 		return modes.NewSSH(sshConfig(opts, l, deps.spawner), history)
 	case "filebrowser":
@@ -287,7 +287,7 @@ var windowFieldNames = map[string][]modes.WindowField{
 	"all":     {modes.WindowFieldTitle, modes.WindowFieldClass, modes.WindowFieldName, modes.WindowFieldRole, modes.WindowFieldDesktop},
 }
 
-func windowConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, currentOnly bool, sp *spawn.Spawner) modes.WindowConfig {
+func windowConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, sp *spawn.Spawner) modes.WindowConfig {
 	var fields []modes.WindowField
 	if opts.WindowMatchFields != nil {
 		for _, raw := range opts.WindowMatchFields {
@@ -299,13 +299,12 @@ func windowConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, curr
 		}
 	}
 	return modes.WindowConfig{
-		Spawner:            sp,
-		Format:             deref(opts.WindowFormat, l.Window.Format),
-		MatchFields:        fields,
-		HideActive:         deref(opts.HideActiveWindow, l.Window.HideActive),
-		CloseOnDelete:      l.Window.CloseOnDelete,
-		WindowCommand:      deref(opts.WindowCommand, ""),
-		CurrentDesktopOnly: currentOnly,
+		Spawner:       sp,
+		Format:        deref(opts.WindowFormat, l.Window.Format),
+		MatchFields:   fields,
+		HideActive:    deref(opts.HideActiveWindow, l.Window.HideActive),
+		CloseOnDelete: l.Window.CloseOnDelete,
+		WindowCommand: deref(opts.WindowCommand, ""),
 	}
 }
 

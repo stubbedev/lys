@@ -249,7 +249,7 @@ func TestCapturedNiriWindows(t *testing.T) {
 		`{"Action":{"FocusWindow":{"id":2}}}`: `{"Ok":"Handled"}` + "\n",
 		`{"Action":{"CloseWindow":{"id":2}}}`: `{"Ok":"Handled"}` + "\n",
 	})
-	m := &Window{cfg: DefaultWindowConfig(testSpawner(t)), backend: niriBackend{}}
+	m := &Window{cfg: DefaultWindowConfig(testSpawner(t)), scope: everyWorkspace{}, backend: niriBackend{}}
 	st := m.Load(bg)
 	if want := []string{"two   live-b   live-b", "two   live-a   live-a", "2   live-c   live-c"}; !slices.Equal(displays(st.Items), want) {
 		t.Errorf("rows = %q, want the most recently focused first and the focused window last, %q", displays(st.Items), want)

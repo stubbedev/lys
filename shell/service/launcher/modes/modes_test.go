@@ -316,6 +316,51 @@ func TestSwayTreeWalkExtractsViews(t *testing.T) {
 	}
 }
 
+func TestASwayViewOutsideANamedWorkspaceHasNoWorkspace(t *testing.T) {
+	tree := `{"type":"root","nodes":[
+		{"type":"con","id":1,"name":"loose","app_id":"foot","nodes":[]},
+		{"type":"workspace","name":"3","nodes":[{"type":"workspace","name":7,"nodes":[
+			{"type":"con","id":2,"name":"unnamed","app_id":"foot","nodes":[]}]}]}]}`
+	windows, err := parseSwayTree([]byte(tree))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(windows) != 2 || windows[0].Workspace != "" || windows[1].Workspace != "" {
+		t.Errorf("windows = %+v, want both without a workspace", windows)
+	}
+}
+
+type listedWindows []WindowInfo
+
+func (l listedWindows) List(context.Context) ([]WindowInfo, error) { return l, nil }
+
+func (listedWindows) Focus(context.Context, string) error { return nil }
+
+func (listedWindows) Close(context.Context, string) error { return nil }
+
+func TestTheCurrentWorkspaceWindowModeListsOnlyItsWindows(t *testing.T) {
+	backend := listedWindows{{ID: "1", Title: "here", OnCurrentWorkspace: true}, {ID: "2", Title: "there"}}
+	titles := func(w *Window) []string {
+		var out []string
+		for _, it := range w.Load(bg).Items {
+			out = append(out, it.MatchText)
+		}
+		return out
+	}
+	cfg := DefaultWindowConfig(testSpawner(t))
+	cfg.MatchFields = []WindowField{WindowFieldTitle}
+	current := NewCurrentWorkspaceWindow(cfg)
+	current.backend = backend
+	if got := titles(current); !slices.Equal(got, []string{"here"}) || current.Name() != "windowcd" {
+		t.Errorf("%s lists %v, want only the current workspace's window", current.Name(), got)
+	}
+	every := NewWindow(cfg)
+	every.backend = backend
+	if got := titles(every); len(got) != 2 || every.Name() != "window" {
+		t.Errorf("%s lists %v, want both windows", every.Name(), got)
+	}
+}
+
 func TestHyprlandClientsParse(t *testing.T) {
 	active := int64(2)
 	windows, err := parseHyprlandClients([]byte(`[
@@ -341,7 +386,7 @@ func TestWindowFormatAndMatchText(t *testing.T) {
 }
 
 func TestWindowModeWithoutACompositorIsEmpty(t *testing.T) {
-	w := &Window{cfg: DefaultWindowConfig(testSpawner(t))}
+	w := &Window{cfg: DefaultWindowConfig(testSpawner(t)), scope: everyWorkspace{}}
 	st := w.Load(bg)
 	if len(st.Items) != 0 || !st.NoCustom || st.Prompt != "window" {
 		t.Errorf("state = %+v", st)
