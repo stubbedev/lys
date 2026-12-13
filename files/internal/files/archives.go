@@ -97,35 +97,42 @@ func (f *Files) archiveItems(t *tab, sel []filebrowser.Entry) []widget.MenuItem 
 // browse opens the archive at path as a read-only folder in a tab of
 // its own: what it holds is extracted into a private folder under the
 // browse folder, made read-only, and removed at Close.
-func (f *Files) browse(path string) { f.browseWith(path, "") }
+func (f *Files) browse(path string) { f.browseWith(archiveFile{path: path}) }
+
+type archiveFile struct {
+	path, password string
+}
+
+func (a archiveFile) name() string { return filepath.Base(a.path) }
+
+func (a archiveFile) stem() string { return archive.Stem(a.name()) }
 
 // browseWith is browse, the archive's encrypted entries decrypted with
-// password.
-func (f *Files) browseWith(path, password string) {
-	name := filepath.Base(path)
+// its password.
+func (f *Files) browseWith(a archiveFile) {
 	if f.cfg.BrowseDir == "" {
-		log.Printf("files: browse %s: no browse folder", path)
-		f.cfg.Host.Toast(locale.T().Get("files-extract-failed", i18n.Str("name", name)), nil)
+		log.Printf("files: browse %s: no browse folder", a.path)
+		f.cfg.Host.Toast(locale.T().Get("files-extract-failed", i18n.Str("name", a.name())), nil)
 		return
 	}
-	root, stem := f.cfg.BrowseDir, archive.Stem(name)
+	root := f.cfg.BrowseDir
 	var private browseFolder
-	f.jobs.run(browsing, name, func(obs fileops.Observer) task {
+	f.jobs.run(browsing, a.name(), func(obs fileops.Observer) task {
 		return startTask(func(s *staged) error {
 			var err error
-			private, err = browseInto(s.ctx, root, path, password, stem, reporter(obs))
+			private, err = browseInto(s.ctx, root, a, reporter(obs))
 			return err
 		})
 	}, func(*fileops.Undo) {
 		f.browsed = append(f.browsed, private)
-		f.newTab(filepath.Join(private.dir, stem), nil)
-	}, f.passwordRetry(path, func(password string) { f.browseWith(path, password) }))
+		f.newTab(filepath.Join(private.dir, a.stem()), nil)
+	}, f.passwordRetry(a, f.browseWith))
 }
 
-// browseInto extracts the archive at path, decrypted with password,
-// into the folder stem of a private folder under root, locked by this
-// instance, and makes it read-only; on failure it leaves nothing.
-func browseInto(ctx context.Context, root, path, password, stem string, report func(archive.Progress)) (_ browseFolder, err error) {
+// browseInto extracts the archive a into the folder of its stem in a
+// private folder under root, locked by this instance, and makes it
+// read-only; on failure it leaves nothing.
+func browseInto(ctx context.Context, root string, a archiveFile, report func(archive.Progress)) (_ browseFolder, err error) {
 	private, err := newBrowseFolder(root)
 	if err != nil {
 		return browseFolder{}, err
@@ -135,10 +142,10 @@ func browseInto(ctx context.Context, root, path, password, stem string, report f
 			err = errors.Join(err, private.release())
 		}
 	}()
-	if _, err := extractInto(ctx, path, password, private.dir, stem, report); err != nil {
+	if _, err := extractInto(ctx, a, private.dir, a.stem(), report); err != nil {
 		return browseFolder{}, err
 	}
-	return private, readOnly(filepath.Join(private.dir, stem))
+	return private, readOnly(filepath.Join(private.dir, a.stem()))
 }
 
 // readOnly takes the write permission off everything under dir, the
@@ -212,30 +219,35 @@ func (f *Files) extractOnOpen(path string) {
 // a folder named folder there, or, with folder "", each thing it holds
 // beside it. What is extracted is put in place as a move is, a name
 // already taken there asking as a conflict.
-func (f *Files) extract(path, folder string) { f.extractWith(path, folder, "") }
+func (f *Files) extract(path, folder string) { f.extractWith(archiveFile{path: path}, folder) }
 
-// extractWith is extract, its encrypted entries decrypted with
+// extractWith is extract, its encrypted entries decrypted with its
 // password; an archive that needs one, or another, asks for it and
 // extracts again with what is given, whatever was written before
 // removed with the job's private folder.
-func (f *Files) extractWith(path, folder, password string) {
-	f.jobs.run(extracting, filepath.Base(path), func(obs fileops.Observer) task {
-		return startStaged(filepath.Dir(path), obs, func(ctx context.Context, stage string, report func(archive.Progress)) ([]string, error) {
-			return extractInto(ctx, path, password, stage, folder, report)
+func (f *Files) extractWith(a archiveFile, folder string) {
+	f.jobs.run(extracting, a.name(), func(obs fileops.Observer) task {
+		return startStaged(filepath.Dir(a.path), obs, func(ctx context.Context, stage string, report func(archive.Progress)) ([]string, error) {
+			return extractInto(ctx, a, stage, folder, report)
 		})
-	}, nil, f.passwordRetry(path, func(password string) { f.extractWith(path, folder, password) }))
+	}, nil, f.passwordRetry(a, func(a archiveFile) { f.extractWith(a, folder) }))
 }
 
 // passwordRetry is what an archive's job does on an error: when the
-// archive needs a password, or another, it asks for one and hands it
-// to retry.
-func (f *Files) passwordRetry(path string, retry func(password string)) func(error) bool {
+// archive needs a password, or another, it asks for one and hands the
+// archive with it to retry.
+func (f *Files) passwordRetry(a archiveFile, retry func(archiveFile)) func(error) bool {
 	return func(err error) bool {
-		wrong := errors.Is(err, archive.ErrPassword)
-		if !wrong && !errors.Is(err, archive.ErrEncrypted) {
+		var title string
+		switch {
+		case errors.Is(err, archive.ErrPassword):
+			title = "files-password-wrong"
+		case errors.Is(err, archive.ErrEncrypted):
+			title = "files-password-title"
+		default:
 			return false
 		}
-		f.askPassword(path, wrong, retry)
+		f.askPassword(a, title, retry)
 		return true
 	}
 }
@@ -243,19 +255,15 @@ func (f *Files) passwordRetry(path string, retry func(password string)) func(err
 // The responses of the password dialog.
 const answerExtract = "extract"
 
-// askPassword asks for the password of the archive at path, saying the
-// last was wrong when wrong, and hands the one given to retry.
-func (f *Files) askPassword(path string, wrong bool, retry func(password string)) {
+// askPassword asks for the password of the archive a under the message
+// title, and hands a with the one given to retry.
+func (f *Files) askPassword(a archiveFile, title string, retry func(archiveFile)) {
 	tr := locale.T()
-	name := filepath.Base(path)
+	name := a.name()
 	entry := widget.NewEntry(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), 0)
 	entry.SetEcho(widget.EchoPassword)
 	entry.SetPlaceholder(tr.Get("files-password"))
 	entry.AddClass("files-password")
-	title := "files-password-title"
-	if wrong {
-		title = "files-password-wrong"
-	}
 	f.cfg.Host.Ask(Question{
 		Title:   tr.Get(title, i18n.Str("name", name)),
 		Body:    tr.Get("files-password-body"),
@@ -267,7 +275,7 @@ func (f *Files) askPassword(path string, wrong bool, retry func(password string)
 		Default: answerExtract, Cancel: answerCancel,
 		Answer: func(response string) {
 			if response == answerExtract {
-				retry(entry.Text())
+				retry(archiveFile{path: a.path, password: entry.Text()})
 			}
 		},
 	})
@@ -276,11 +284,10 @@ func (f *Files) askPassword(path string, wrong bool, retry func(password string)
 	}
 }
 
-// extractInto extracts the archive at path, decrypted with password,
-// into stage, or into the folder folder made there, and returns the
-// names it made in stage.
-func extractInto(ctx context.Context, path, password, stage, folder string, report func(archive.Progress)) (_ []string, err error) {
-	a, err := archive.OpenWithPassword(path, password)
+// extractInto extracts the archive af into stage, or into the folder
+// folder made there, and returns the names it made in stage.
+func extractInto(ctx context.Context, af archiveFile, stage, folder string, report func(archive.Progress)) (_ []string, err error) {
+	a, err := archive.OpenWithPassword(af.path, af.password)
 	if err != nil {
 		return nil, err
 	}
