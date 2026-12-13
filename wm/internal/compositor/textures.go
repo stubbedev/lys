@@ -131,11 +131,12 @@ func (t uploaded) release(c *Compositor, s *surface.Surface) error {
 type dmabufRenderer interface {
 	dmabuf.Importer
 	ImportTexture(b gpu.DMABUF) (render.Texture, error)
+	Exports() bool
 }
 
 type syncRenderer interface {
 	syncobj.Fencer
-	RenderNode() (string, error)
+	RenderNode() (string, bool, error)
 	NativeFences() bool
 }
 

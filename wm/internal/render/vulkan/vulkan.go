@@ -804,9 +804,11 @@ func (r *Renderer) CheckDMABUF(b gpu.DMABUF) error {
 	return t.Destroy()
 }
 
+func (r *Renderer) Exports() bool { return r.d.Exports() }
+
 func (r *Renderer) DMABUFFormats() ([]gpu.FormatModifier, error) {
 	if !r.d.Exports() {
-		return nil, fmt.Errorf("%w: %s shares no dmabufs", gpu.ErrUnsupported, r.d.Name())
+		return nil, fmt.Errorf("vulkan: %s shares no dmabufs", r.d.Name())
 	}
 	var out []gpu.FormatModifier
 	for _, f := range r.d.ImportFormats() {
@@ -827,28 +829,25 @@ func (r *Renderer) DMABUFFormats() ([]gpu.FormatModifier, error) {
 	return slices.Compact(out), nil
 }
 
-func (r *Renderer) MainDevice() (uint64, error) {
-	if r.source.main == 0 {
-		return 0, fmt.Errorf("%w: %s was opened without a DRM node", gpu.ErrUnsupported, r.d.Name())
-	}
-	return r.source.main, nil
+func (r *Renderer) MainDevice() (uint64, bool) {
+	return r.source.main, r.source.main != 0
 }
 
-func (r *Renderer) RenderNode() (string, error) {
+func (r *Renderer) RenderNode() (string, bool, error) {
 	if r.source.node == 0 {
-		return "", fmt.Errorf("%w: %s has no render node", gpu.ErrUnsupported, r.d.Name())
+		return "", false, nil
 	}
 	nodes, err := filepath.Glob("/dev/dri/renderD*")
 	if err != nil {
-		return "", err
+		return "", false, fmt.Errorf("vulkan: list the render nodes of %s: %w", r.d.Name(), err)
 	}
 	for _, n := range nodes {
 		var st unix.Stat_t
 		if unix.Stat(n, &st) == nil && sameGPU(n, r.source.node) {
-			return n, nil
+			return n, true, nil
 		}
 	}
-	return "", fmt.Errorf("%w: %s has no render node", gpu.ErrUnsupported, r.d.Name())
+	return "", false, nil
 }
 
 func sameGPU(renderNode string, node uint64) bool {

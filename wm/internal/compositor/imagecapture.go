@@ -10,7 +10,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/fourcc"
 
-	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/output"
 	sefl "github.com/stubbedev/lys/wm/internal/protocol/server/extforeigntoplevellist"
 	seis "github.com/stubbedev/lys/wm/internal/protocol/server/extimagecapturesource"
@@ -113,19 +112,13 @@ func captureOffer(r render.Renderer) (*dmabufOffer, error) {
 }
 
 func offerFrom(cr captureRenderer) (*dmabufOffer, error) {
-	_, err := cr.RenderNode()
-	if errors.Is(err, gpu.ErrUnsupported) {
-		return &dmabufOffer{}, nil
-	}
+	_, rendered, err := cr.RenderNode()
 	if err != nil {
 		return nil, fmt.Errorf("image capture: %w", err)
 	}
-	dev, err := cr.MainDevice()
-	if errors.Is(err, gpu.ErrUnsupported) {
+	dev, onCard := cr.MainDevice()
+	if !rendered || !onCard {
 		return &dmabufOffer{}, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("image capture: %w", err)
 	}
 	offer := &dmabufOffer{device: binary.NativeEndian.AppendUint64(nil, dev)}
 	for _, format := range dmabufCaptureFormats {

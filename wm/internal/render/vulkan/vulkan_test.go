@@ -356,11 +356,11 @@ func TestFrameFencesReportWhenTheGPUFinishedOnHardware(t *testing.T) {
 
 func TestARenderNodeNamesTheMainDeviceOnHardware(t *testing.T) {
 	r, node := hardware(t)
-	got, err := r.RenderNode()
+	got, ok, err := r.RenderNode()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != node {
+	if !ok || got != node {
 		t.Fatalf("a renderer opened on %s names %s", node, got)
 	}
 }
@@ -373,10 +373,10 @@ func TestARendererOnTheCPUNamesTheCardItRendersForThroughALoss(t *testing.T) {
 		if !render.SoftwareDevice(r.DeviceName()) {
 			t.Errorf("%s: OpenCPU renders on %s", when, r.DeviceName())
 		}
-		if got, err := r.MainDevice(); err != nil || got != card {
-			t.Errorf("%s: the main device is %d (%v), want the card %d", when, got, err, card)
+		if got, ok := r.MainDevice(); !ok || got != card {
+			t.Errorf("%s: the main device is %d (%t), want the card %d", when, got, ok, card)
 		}
-		if node, err := r.RenderNode(); !errors.Is(err, gpu.ErrUnsupported) {
+		if node, ok, err := r.RenderNode(); ok || err != nil {
 			t.Errorf("%s: the renderer names the render node %q (%v), but the card's node belongs to no device it renders with", when, node, err)
 		}
 	}

@@ -59,7 +59,7 @@ func (importer) DMABUFFormats() ([]gpu.FormatModifier, error) {
 	return []gpu.FormatModifier{{Format: fourcc.XRGB8888, Modifier: fourcc.Linear}}, nil
 }
 
-func (importer) MainDevice() (uint64, error) { return 0, gpu.ErrUnsupported }
+func (importer) MainDevice() (uint64, bool) { return 0, false }
 
 func (importer) CheckDMABUF(gpu.DMABUF) error { return nil }
 

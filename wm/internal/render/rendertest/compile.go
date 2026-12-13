@@ -26,9 +26,6 @@ func Effects(t *testing.T, r render.Renderer, formats []render.Format) render.Ef
 		e.Textures = append(e.Textures, blank(f, image.Pt(2, 2)))
 	}
 	target, err := r.NewWorkingTarget(image.Pt(2, 2))
-	if errors.Is(err, gpu.ErrUnsupported) {
-		target, err = r.NewTextureTarget(image.Pt(2, 2))
-	}
 	if err != nil {
 		t.Fatal(err)
 	}

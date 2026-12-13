@@ -39,7 +39,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/fifo"
 	"github.com/stubbedev/lys/wm/internal/frametrace"
 	"github.com/stubbedev/lys/wm/internal/gammacontrol"
-	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/hyprlandsurface"
 	"github.com/stubbedev/lys/wm/internal/idle"
 	"github.com/stubbedev/lys/wm/internal/inputmethod"
@@ -784,15 +783,11 @@ func (c *Compositor) setup(l *loop.Loop, display *server.Display, b backend.Back
 	if _, err := display.AddGlobal(shfg.HyprlandFocusGrabManagerV1Interface, focusGrabVersion, c.bindFocusGrab); err != nil {
 		return err
 	}
-	if imp, ok := c.renderer.(dmabufRenderer); ok {
-		switch c.dmabuf, err = dmabuf.New(display, l, imp, c); {
-		case errors.Is(err, gpu.ErrUnsupported):
-			c.dmabuf = nil
-		case err != nil:
+	if imp, ok := c.renderer.(dmabufRenderer); ok && imp.Exports() {
+		if c.dmabuf, err = dmabuf.New(display, l, imp, c); err != nil {
 			return err
-		default:
-			c.importer = imp
 		}
+		c.importer = imp
 	}
 	if err := c.explicitSync(l, display); err != nil {
 		return err
@@ -890,11 +885,8 @@ func (c *Compositor) explicitSync(l *loop.Loop, display *server.Display) error {
 	if !ok || !r.NativeFences() {
 		return nil
 	}
-	node, err := r.RenderNode()
-	if errors.Is(err, gpu.ErrUnsupported) {
-		return nil
-	}
-	if err != nil {
+	node, ok, err := r.RenderNode()
+	if err != nil || !ok {
 		return err
 	}
 	dev, err := drm.Open(node)

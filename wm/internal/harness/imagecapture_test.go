@@ -843,11 +843,11 @@ func testShmCapturesLeaveTheLoopFreeOnHardware(t *testing.T, start gpuStarter) {
 	h.Do(func(b *headless.Backend, _ *compositor.Compositor) error {
 		r, ok := b.Renderer().(interface {
 			render.AsyncReader
-			MainDevice() (uint64, error)
+			MainDevice() (uint64, bool)
 		})
 		if ok {
-			_, err := r.MainDevice()
-			hardware = err == nil && r.AsyncReads()
+			_, onCard := r.MainDevice()
+			hardware = onCard && r.AsyncReads()
 		}
 		return nil
 	})

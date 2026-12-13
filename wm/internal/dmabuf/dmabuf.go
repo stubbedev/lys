@@ -34,7 +34,7 @@ const (
 
 type Importer interface {
 	DMABUFFormats() ([]gpu.FormatModifier, error)
-	MainDevice() (uint64, error)
+	MainDevice() (uint64, bool)
 	CheckDMABUF(b gpu.DMABUF) error
 }
 
@@ -80,16 +80,12 @@ func New(d *server.Display, lp *loop.Loop, imp Importer, l Listener) (*Manager, 
 		m.index[f] = uint16(i)
 	}
 	m.all = m.indices(formats)
-	dev, err := imp.MainDevice()
-	switch {
-	case err == nil:
+	if dev, ok := imp.MainDevice(); ok {
 		m.device = binary.NativeEndian.AppendUint64(nil, dev)
 		m.version = feedbackVersion
 		if m.table, err = formatTable(formats); err != nil {
 			return nil, err
 		}
-	case !errors.Is(err, gpu.ErrUnsupported):
-		return nil, fmt.Errorf("dmabuf: %w", err)
 	}
 	if _, err := d.AddGlobal(sld.ZwpLinuxDmabufV1Interface, m.version, m.bind); err != nil {
 		return nil, errors.Join(err, m.Close())

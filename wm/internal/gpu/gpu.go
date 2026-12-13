@@ -3,7 +3,6 @@
 package gpu
 
 import (
-	"errors"
 	"fmt"
 	"image"
 
@@ -13,8 +12,6 @@ import (
 )
 
 const GBMEnv = "LYS_WM_LIBGBM"
-
-var ErrUnsupported = errors.New("gpu: unsupported")
 
 var defaultGBM = "libgbm.so.1"
 

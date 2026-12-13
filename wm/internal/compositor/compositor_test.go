@@ -390,9 +390,11 @@ func TestCommitUploadsDamageOnceAndReleases(t *testing.T) {
 
 type unsyncable struct{ *soft.Renderer }
 
-func (unsyncable) NativeFences() bool          { return true }
-func (unsyncable) SyncFile() (int, error)      { return -1, errors.New("no fence") }
-func (unsyncable) RenderNode() (string, error) { return "", errors.New("no render node") }
+func (unsyncable) NativeFences() bool     { return true }
+func (unsyncable) SyncFile() (int, error) { return -1, errors.New("no fence") }
+func (unsyncable) RenderNode() (string, bool, error) {
+	return "", false, errors.New("no render node")
+}
 
 type rendererBackend struct{ r render.Renderer }
 

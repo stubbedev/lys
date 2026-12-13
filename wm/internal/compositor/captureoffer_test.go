@@ -2,27 +2,25 @@ package compositor
 
 import (
 	"errors"
-	"fmt"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/fourcc"
-
-	"github.com/stubbedev/lys/wm/internal/gpu"
 )
 
 type offeringRenderer struct {
 	captureRenderer
+	cpu  bool
 	node error
 }
 
-func (r offeringRenderer) RenderNode() (string, error) {
-	if r.node != nil {
-		return "", r.node
+func (r offeringRenderer) RenderNode() (string, bool, error) {
+	if r.node != nil || r.cpu {
+		return "", false, r.node
 	}
-	return "/dev/dri/renderD128", nil
+	return "/dev/dri/renderD128", true, nil
 }
 
-func (offeringRenderer) MainDevice() (uint64, error) { return 0xe200, nil }
+func (offeringRenderer) MainDevice() (uint64, bool) { return 0xe200, true }
 
 func (offeringRenderer) RenderableModifiers(fourcc.Format) ([]fourcc.Modifier, error) {
 	return []fourcc.Modifier{fourcc.Linear}, nil
@@ -36,7 +34,7 @@ func TestCapturesOfferDMABUFsOnlyFromARendererWithARenderNode(t *testing.T) {
 	if gpuOffer.device == nil || len(gpuOffer.formats) == 0 {
 		t.Fatalf("a renderer on a GPU with a render node offers %+v, want its device and formats", gpuOffer)
 	}
-	cpuOffer, err := offerFrom(offeringRenderer{node: fmt.Errorf("%w: lavapipe has no render node", gpu.ErrUnsupported)})
+	cpuOffer, err := offerFrom(offeringRenderer{cpu: true})
 	if err != nil {
 		t.Fatal(err)
 	}

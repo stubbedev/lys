@@ -34,7 +34,7 @@ var formats = []gpu.FormatModifier{
 
 type importer struct {
 	extra   []gpu.FormatModifier
-	device  error
+	device  uint64
 	mu      sync.Mutex
 	checked []gpu.DMABUF
 	reject  bool
@@ -52,7 +52,7 @@ const mainDevice = 0xe280
 
 const quietWindow = 50 * time.Millisecond
 
-func (i *importer) MainDevice() (uint64, error) { return mainDevice, i.device }
+func (i *importer) MainDevice() (uint64, bool) { return i.device, i.device != 0 }
 
 func (i *importer) CheckDMABUF(b gpu.DMABUF) error {
 	i.mu.Lock()
@@ -112,7 +112,7 @@ type env struct {
 	m   *Manager
 }
 
-func setup(t *testing.T, device error, extra ...gpu.FormatModifier) *env {
+func setup(t *testing.T, device uint64, extra ...gpu.FormatModifier) *env {
 	t.Helper()
 	l, err := loop.New()
 	if err != nil {
@@ -241,7 +241,7 @@ func (r *received) last(n int) ([]cfb.Tranche, bool) {
 }
 
 func TestFeedbackDescribesTheRenderer(t *testing.T) {
-	e := setup(t, nil)
+	e := setup(t, mainDevice)
 	if e.m.Version() != 5 {
 		t.Fatalf("version %d with a main device", e.m.Version())
 	}
@@ -265,7 +265,7 @@ func sameTranche(a, b cfb.Tranche) bool {
 }
 
 func TestASurfaceThatCanBeScannedOutLearnsThePlaneFormats(t *testing.T) {
-	e := setup(t, nil)
+	e := setup(t, mainDevice)
 	c := e.connect(5)
 	s := c.surface()
 	fb := &received{}
@@ -296,7 +296,7 @@ func TestASurfaceThatCanBeScannedOutLearnsThePlaneFormats(t *testing.T) {
 }
 
 func TestLegacyEventsWithoutADevice(t *testing.T) {
-	e := setup(t, gpu.ErrUnsupported)
+	e := setup(t, 0)
 	if e.m.Version() != 3 {
 		t.Fatalf("version %d without a main device", e.m.Version())
 	}
@@ -341,7 +341,7 @@ type releases struct{}
 func (releases) Release(*cw.WlBuffer) error { return nil }
 
 func TestBuffersAreCheckedAndCreated(t *testing.T) {
-	e := setup(t, gpu.ErrUnsupported)
+	e := setup(t, 0)
 	c := e.connect(3)
 	fd := planeMemory(t, 64*16*4)
 	result := &created{}
@@ -403,7 +403,7 @@ func TestBuffersAreCheckedAndCreated(t *testing.T) {
 }
 
 func TestTightlyPackedNV12IsInBounds(t *testing.T) {
-	e := setup(t, gpu.ErrUnsupported)
+	e := setup(t, 0)
 	c := e.connect(3)
 	const w, h = 64, 16
 	fd := planeMemory(t, w*h*3/2)
@@ -466,7 +466,7 @@ func TestParamsErrors(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			e := setup(t, gpu.ErrUnsupported)
+			e := setup(t, 0)
 			c := e.connect(3)
 			p, err := c.linux.CreateParams(&created{})
 			if err != nil {
@@ -499,7 +499,7 @@ func TestTightlyPackedYUVIsInBoundsForEveryFormat(t *testing.T) {
 		{fourcc.YUYV, []uint32{2 * w}},
 		{fourcc.Q410, []uint32{2 * w, 2 * w, 2 * w}},
 	} {
-		e := setup(t, gpu.ErrUnsupported, gpu.FormatModifier{Format: tc.format, Modifier: fourcc.Linear})
+		e := setup(t, 0, gpu.FormatModifier{Format: tc.format, Modifier: fourcc.Linear})
 		c := e.connect(3)
 		var size uint32
 		offsets := make([]uint32, len(tc.strides))
@@ -548,7 +548,7 @@ func (c committing) Surface() *surface.Surface { return c.to }
 // writer has finished does not. A pipe's read end stands in for the dmabuf: both
 // poll readable when the wait is over.
 func TestAwaitWriterHoldsUntilThePlaneIsReadable(t *testing.T) {
-	e := setup(t, nil)
+	e := setup(t, mainDevice)
 	var p [2]int
 	if err := unix.Pipe2(p[:], unix.O_CLOEXEC); err != nil {
 		t.Fatal(err)
@@ -595,7 +595,7 @@ func TestAwaitWriterHoldsUntilThePlaneIsReadable(t *testing.T) {
 }
 
 func TestAWaitedPlaneKeepsOneDuplicateAcrossCommits(t *testing.T) {
-	e := setup(t, nil)
+	e := setup(t, mainDevice)
 	var p [2]int
 	if err := unix.Pipe2(p[:], unix.O_CLOEXEC); err != nil {
 		t.Fatal(err)
@@ -645,7 +645,7 @@ func TestAWaitedPlaneKeepsOneDuplicateAcrossCommits(t *testing.T) {
 }
 
 func TestASweepCountsHowLongAPlaneFenceHoldsItsCommit(t *testing.T) {
-	e := setup(t, nil)
+	e := setup(t, mainDevice)
 	var p [2]int
 	if err := unix.Pipe2(p[:], unix.O_CLOEXEC); err != nil {
 		t.Fatal(err)
