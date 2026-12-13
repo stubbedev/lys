@@ -608,8 +608,21 @@ func (n *node) blittable(c *DamageCollector, self Widget, area render.Rect) bool
 	return true
 }
 
+// contentArea is the part of the viewport the content shows in, whose
+// pixels a scroll may move: an Overlay scroll's bars, painted over the
+// content where they stand, are left out with their strips.
 func (s *Scroll) contentArea() render.Rect {
-	return render.Rect{X: s.view.X, Y: s.view.Y, W: s.viewW, H: s.viewH}
+	area := render.Rect{X: s.view.X, Y: s.view.Y, W: s.viewW, H: s.viewH}
+	if !s.Overlay {
+		return area
+	}
+	if track, _ := s.vBarGeometry(); !track.Empty() {
+		area.W -= gutter
+	}
+	if track, _ := s.hBarGeometry(); !track.Empty() {
+		area.H -= gutter
+	}
+	return area
 }
 
 func (s *Scroll) arrangeContent(to render.Rect) {
@@ -646,7 +659,10 @@ func (s *Scroll) drainScroll(c *DamageCollector) {
 	s.takeShift(c, &s.shift, s.view, area, blit)
 }
 
-func (s *Scroll) damageClip() (render.Rect, bool, bool) { return s.view, true, !s.escapes() }
+func (s *Scroll) damageClip() (render.Rect, bool, bool) {
+	clip, clips := s.clipRect()
+	return clip, clips, !s.escapes()
+}
 
 func (l *List) damageClip() (render.Rect, bool, bool) { return l.view, true, !l.escapes() }
 

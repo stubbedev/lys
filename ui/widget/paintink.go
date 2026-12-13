@@ -52,7 +52,10 @@ func (b *Box) clipsInk() bool {
 }
 
 func (s *Scroll) ownInk() (Widget, render.Insets, bool) { return s, render.Insets{}, true }
-func (s *Scroll) clipsInk() bool                        { return true }
+func (s *Scroll) clipsInk() bool {
+	axes := s.clipAxes()
+	return axes[0] && axes[1]
+}
 
 func (l *List) ownInk() (Widget, render.Insets, bool) { return l, render.Insets{}, true }
 func (l *List) clipsInk() bool                        { return true }

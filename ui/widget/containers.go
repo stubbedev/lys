@@ -682,7 +682,8 @@ func (o *Overlay) HitTest(p Point) Widget {
 }
 
 // Scroll embeds a child larger than the viewport and shifts it by an
-// offset. With ShowBars, overflowing axes reserve a scrollbar gutter;
+// offset. With ShowBars, overflowing axes reserve a scrollbar gutter,
+// or under Overlay paint their bars over the content's edge;
 // the bars fade in on hover or scrolling and out after a dwell, drag 1:1, and gutter
 // clicks page. A child smaller than the viewport is centered, or
 // stretched along an axis when the matching Fill flag is set.
@@ -700,6 +701,17 @@ type Scroll struct {
 
 	// ShowBars enables the auto-hiding scrollbar indicators.
 	ShowBars bool
+	// Overlay leaves content that fits as it would lie with no scroll
+	// around it: the bars reserve no gutter and paint over the
+	// content's edge (macOS's overlay scrollbars), taking presses only
+	// while they show, and the scroll clips only along an axis the
+	// content overflows, so the ink of content that fits, a shadow past
+	// the viewport, paints whole. scrollbar-gutter: stable still
+	// reserves its gutter.
+	Overlay bool
+	// overflows is, per axis (x, y), whether the content overflowed the
+	// viewport at the last Arrange: the axes an Overlay scroll clips.
+	overflows [2]bool
 	// pxFrac is pixel scrolling below a whole pixel (ScrollPixels).
 	pxFrac [2]float64
 	// OnScrolled fires when a wheel, bar drag, or keyboard scroll lands
@@ -774,7 +786,8 @@ type Scroll struct {
 	// the layout running, reached the furthest an arrange reached,
 	// idleReach how far the frames after it lay out, lazyBoxes the
 	// columns those frames lay out further, cancelLazy stops them, and
-	// revealing is a widget they hold, revealed once laid out.
+	// revealing is a widget revealed once laid out: one they hold, or
+	// one RevealLaidOut named.
 	pass       lazyPass
 	reached    int
 	idleReach  int
@@ -858,6 +871,16 @@ func (s *Scroll) SetChild(child Widget) {
 	s.nat = Size{}
 	s.ranges = [2]ScrollRange{}
 	clearParents(old)
+	s.InvalidateLayout()
+}
+
+// RevealLaidOut scrolls w, a descendant, into view as RevealRect does
+// once the next layout has placed it, where that layout puts it: a
+// change that moves it, content before it growing or going, still
+// leaves it in view. The last widget named before the layout is the
+// one revealed.
+func (s *Scroll) RevealLaidOut(w Widget) {
+	s.revealing = w
 	s.InvalidateLayout()
 }
 
@@ -1100,7 +1123,7 @@ func (s *Scroll) stableGutters() int {
 // SetMaxContentHeight cap with a bar that shows and has no stable
 // gutter yet.
 func (s *Scroll) capOverflows(width int) bool {
-	if !s.ShowBars || s.maxH == 0 || !s.PropagateNaturalHeight || s.stableGutters() > 0 {
+	if !s.reservesBars() || s.maxH == 0 || !s.PropagateNaturalHeight || s.stableGutters() > 0 {
 		return false
 	}
 	return s.contentAt(width).H > s.maxH
@@ -1157,11 +1180,12 @@ func (s *Scroll) Arrange(r render.Rect) {
 	if s.child != nil {
 		s.nat = s.contentAt(r.W - s.stableGutters())
 	}
+	reserves := s.reservesBars()
 	gutterV, gutterH := 0, 0
-	if s.ShowBars && s.nat.H > r.H && r.H > 40 || stable {
+	if reserves && s.nat.H > r.H && r.H > 40 || stable {
 		gutterV = gutter
 	}
-	if s.ShowBars && s.nat.W > r.W && r.W > 40 {
+	if reserves && s.nat.W > r.W && r.W > 40 {
 		gutterH = gutter
 	}
 	if s.VerticalOnly {
@@ -1169,7 +1193,7 @@ func (s *Scroll) Arrange(r render.Rect) {
 		if stable {
 			gutterV = gutter
 		}
-		if s.child != nil && gutterV == 0 && s.ShowBars && s.nat.H > r.H {
+		if s.child != nil && gutterV == 0 && reserves && s.nat.H > r.H {
 			// Overflowing, the bar takes its column; the content keeps
 			// the narrower width even if it now fits, so the layout
 			// cannot flip back and forth.
@@ -1196,6 +1220,14 @@ func (s *Scroll) Arrange(r render.Rect) {
 	if x, y = min(max(0, x), maxX), min(max(0, y), maxY); x != s.offX || y != s.offY {
 		s.offX, s.offY = x, y
 		s.Invalidate()
+	}
+	if overflows := [2]bool{maxX > 0, maxY > 0}; overflows != s.overflows {
+		was := s.clipAxes()
+		s.overflows = overflows
+		if s.clipAxes() != was {
+			s.Invalidate()
+			s.settleInk()
+		}
 	}
 
 	ext := s.extent()
@@ -1246,7 +1278,8 @@ func (s *Scroll) Paint(cv *render.Canvas) {
 		paintBoxBehind(cv, v, s.bounds, radii, borderOf(v), bg)
 	}
 	defer paintOutline(cv, v, s.bounds, radii)
-	prev := cv.PushClip(s.view)
+	clip, _ := s.clipRect()
+	prev := cv.PushClip(clip)
 	if s.child != nil {
 		deferred := cv.Overlays()
 		PaintChild(cv, s.child)
@@ -1277,10 +1310,10 @@ func (s *Scroll) HitTest(p Point) Widget {
 	if !s.bounds.Contains(p.X, p.Y) {
 		return nil
 	}
-	if _, handle := s.vBarGeometry(); handle.W > 0 && p.X >= handle.X {
+	if _, handle := s.vBarGeometry(); handle.W > 0 && p.X >= handle.X && s.barsTakePresses() {
 		return s
 	}
-	if _, handle := s.hBarGeometry(); handle.H > 0 && p.Y >= handle.Y {
+	if _, handle := s.hBarGeometry(); handle.H > 0 && p.Y >= handle.Y && s.barsTakePresses() {
 		return s
 	}
 	if s.child != nil {
@@ -1289,6 +1322,43 @@ func (s *Scroll) HitTest(p Point) Widget {
 		}
 	}
 	return s
+}
+
+// reservesBars reports whether the bars take a gutter of their own
+// beside the content: shown, and not Overlay.
+func (s *Scroll) reservesBars() bool { return s.ShowBars && !s.Overlay }
+
+// barsTakePresses reports whether presses on the bars' strips are the
+// bars': always for bars in their gutter, for Overlay bars only while
+// they show, so hidden ones leave the content under them its presses.
+func (s *Scroll) barsTakePresses() bool { return !s.Overlay || s.alpha > 0 }
+
+// unclipped is how far past the viewport an axis an Overlay scroll
+// does not clip reaches: further than any ink paints.
+const unclipped = 1 << 20
+
+// clipAxes is, per axis (x, y), whether the scroll clips its content
+// along it: both always, or for an Overlay scroll those its content
+// overflows.
+func (s *Scroll) clipAxes() [2]bool {
+	if !s.Overlay {
+		return [2]bool{true, true}
+	}
+	return s.overflows
+}
+
+// clipRect is the rect the scroll clips its content to, the viewport
+// reaching unclipped past it along an axis it does not clip, and
+// whether it clips along any.
+func (s *Scroll) clipRect() (render.Rect, bool) {
+	axes, r := s.clipAxes(), s.view
+	if !axes[0] {
+		r.X, r.W = r.X-unclipped, r.W+2*unclipped
+	}
+	if !axes[1] {
+		r.Y, r.H = r.Y-unclipped, r.H+2*unclipped
+	}
+	return r, axes[0] || axes[1]
 }
 
 // vBarGeometry returns the vertical track and handle rects, barInset
