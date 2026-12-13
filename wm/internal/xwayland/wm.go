@@ -224,20 +224,22 @@ type xconn struct {
 	report func(error)
 }
 
-func claim(conn net.Conn, tray bool) (*xconn, error) {
+func claim(conn net.Conn) (*xconn, error) {
 	x, err := xgb.NewConnNet(conn)
 	if err != nil {
 		return nil, fmt.Errorf("connect as the window manager: %w", err)
 	}
 	c := &xconn{x: x}
-	if err := c.own(tray); err != nil {
+	if err := c.own(); err != nil {
 		x.Close()
 		return nil, err
 	}
 	return c, nil
 }
 
-func (c *xconn) own(tray bool) error {
+const selectionOwnerEvents = uint32(xfixes.SelectionEventMaskSetSelectionOwner | xfixes.SelectionEventMaskSelectionWindowDestroy | xfixes.SelectionEventMaskSelectionClientClose)
+
+func (c *xconn) own() error {
 	x := c.x
 	if err := composite.Init(x); err != nil {
 		return fmt.Errorf("the Composite extension: %w", err)
@@ -273,7 +275,6 @@ func (c *xconn) own(tray bool) error {
 	if c.proxy, err = xproto.NewWindowId(x); err != nil {
 		return fmt.Errorf("allocate the drag proxy window: %w", err)
 	}
-	owner := uint32(xfixes.SelectionEventMaskSetSelectionOwner | xfixes.SelectionEventMaskSelectionWindowDestroy | xfixes.SelectionEventMaskSelectionClientClose)
 	id := binary.LittleEndian.AppendUint32(nil, uint32(c.check))
 	var support []byte
 	for _, name := range supported {
@@ -292,23 +293,22 @@ func (c *xconn) own(tray bool) error {
 		xproto.SetSelectionOwnerChecked(x, c.check, c.atoms[atomWMS0], xproto.TimeCurrentTime),
 		xproto.SetSelectionOwnerChecked(x, c.check, c.atoms[atomNetWMCMS0], xproto.TimeCurrentTime),
 		xproto.CreateWindowChecked(x, 0, c.sel, c.root, -100, -100, 1, 1, 0, xproto.WindowClassInputOnly, screen.RootVisual, xproto.CwEventMask, []uint32{xproto.EventMaskPropertyChange}),
-		xfixes.SelectSelectionInputChecked(x, c.sel, c.atoms[atomClipboard], owner),
-		xfixes.SelectSelectionInputChecked(x, c.sel, c.atoms[atomPrimary], owner),
-		xfixes.SelectSelectionInputChecked(x, c.sel, c.atoms[atomXdndSelection], owner),
+		xfixes.SelectSelectionInputChecked(x, c.sel, c.atoms[atomClipboard], selectionOwnerEvents),
+		xfixes.SelectSelectionInputChecked(x, c.sel, c.atoms[atomPrimary], selectionOwnerEvents),
+		xfixes.SelectSelectionInputChecked(x, c.sel, c.atoms[atomXdndSelection], selectionOwnerEvents),
 		xproto.CreateWindowChecked(x, 0, c.proxy, c.root, 0, 0, proxySize, proxySize, 0, xproto.WindowClassInputOnly, screen.RootVisual, xproto.CwOverrideRedirect, []uint32{1}),
 		xproto.ChangePropertyChecked(x, xproto.PropModeReplace, c.proxy, c.atoms[atomXdndAware], xproto.AtomAtom, 32, 1, binary.LittleEndian.AppendUint32(nil, xdndVersion)),
 	}
 	if err := checkAll(checks); err != nil {
 		return fmt.Errorf("become the window manager: %w", err)
 	}
-	if !tray {
-		return nil
-	}
-	return c.ownTray(setup, screen, owner)
+	return nil
 }
 
-func (c *xconn) ownTray(setup *xproto.SetupInfo, screen *xproto.ScreenInfo, owner uint32) error {
+func (c *xconn) ownTray() error {
 	x := c.x
+	setup := xproto.Setup(x)
+	screen := setup.DefaultScreen(x)
 	if err := xdamage.Init(x); err != nil {
 		return err
 	}
@@ -321,7 +321,7 @@ func (c *xconn) ownTray(setup *xproto.SetupInfo, screen *xproto.ScreenInfo, owne
 		xproto.CreateWindowChecked(x, 0, c.tray, c.root, -100, -100, 1, 1, 0, xproto.WindowClassInputOnly, screen.RootVisual, 0, nil),
 		xproto.ChangePropertyChecked(x, xproto.PropModeReplace, c.tray, c.atoms[atomNetSystemTrayOrientation], xproto.AtomCardinal, 32, 1, binary.LittleEndian.AppendUint32(nil, trayOrientationHorz)),
 		xproto.ChangePropertyChecked(x, xproto.PropModeReplace, c.tray, c.atoms[atomNetSystemTrayVisual], xproto.AtomVisualid, 32, 1, binary.LittleEndian.AppendUint32(nil, uint32(trayVisual(screen)))),
-		xfixes.SelectSelectionInputChecked(x, c.tray, c.atoms[atomNetSystemTrayS0], owner),
+		xfixes.SelectSelectionInputChecked(x, c.tray, c.atoms[atomNetSystemTrayS0], selectionOwnerEvents),
 	}
 	if err := checkAll(checks); err != nil {
 		return fmt.Errorf("become the system tray: %w", err)

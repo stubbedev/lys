@@ -170,7 +170,8 @@ func (s *Server) PrepareHandover(done func(blocking []Client, err error) error) 
 	case p.wm == nil:
 		return done(nil, fmt.Errorf("xwayland: Xwayland on %s (pid %d) is starting, so the X11 clients it serves are not known yet", s.Display(), p.child.Pid))
 	}
-	s.query(p, true, func(clients []Client, err error) error {
+	s.grab(p)
+	s.query(p, func(clients []Client, err error) error {
 		if s.proc != p || p.stopping {
 			return s.PrepareHandover(done)
 		}
@@ -216,7 +217,10 @@ func (s *Server) check() error {
 		return nil
 	}
 	decisive := p.idle
-	s.query(p, decisive, func(clients []Client, err error) error {
+	if decisive {
+		s.grab(p)
+	}
+	s.query(p, func(clients []Client, err error) error {
 		if s.proc != p || p.stopping || p.kept {
 			return nil
 		}
@@ -241,12 +245,13 @@ func (s *Server) check() error {
 	return nil
 }
 
-func (s *Server) query(p *process, grab bool, then func([]Client, error) error) {
+func (s *Server) grab(p *process) {
+	p.grabs++
+	xproto.GrabServer(p.wm.x)
+}
+
+func (s *Server) query(p *process, then func([]Client, error) error) {
 	x := p.wm.x
-	if grab {
-		p.grabs++
-		xproto.GrabServer(x)
-	}
 	go func() {
 		connected, err := xres.Clients(x)
 		s.loop.Hand("the X clients of Xwayland", func() error {
@@ -593,8 +598,20 @@ func (s *Server) manage(p *process, conn net.Conn) {
 	}
 }
 
+func (s *Server) claimX(conn net.Conn) (*xconn, error) {
+	c, err := claim(conn)
+	if err != nil || s.opts.Tray == nil {
+		return c, err
+	}
+	if err := c.ownTray(); err != nil {
+		c.x.Close()
+		return nil, err
+	}
+	return c, nil
+}
+
 func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
-	c, err := claim(conn, s.opts.Tray != nil)
+	c, err := s.claimX(conn)
 	if err != nil {
 		_ = conn.Close()
 		s.loop.Hand("a failed X window manager claim", func() error {
