@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -83,10 +82,24 @@ type session struct {
 	timeout    time.Duration
 }
 
-// Serve answers gpg-agent on r and w until it says BYE, the input ends, or
-// a dialog finds no dialog host. cache may be nil.
-func Serve(ctx context.Context, r io.Reader, w io.Writer, ui UI, cache Cache) error {
-	s := &server{in: bufio.NewReaderSize(r, maxLine+1), out: w, ui: ui, cache: cache}
+// Config is one conversation with gpg-agent.
+type Config struct {
+	// In carries gpg-agent's commands and Out the answers.
+	In  io.Reader
+	Out io.Writer
+	UI  UI
+	// Cache keeps passphrases; nil keeps none.
+	Cache Cache
+	// PID is this process's, which gpg-agent is told.
+	PID int
+	// Log takes the failures that do not end the conversation.
+	Log io.Writer
+}
+
+// Serve answers gpg-agent until it says BYE, the input ends, or a dialog
+// finds no dialog host.
+func Serve(ctx context.Context, cfg Config) error {
+	s := &server{in: bufio.NewReaderSize(cfg.In, maxLine+1), out: cfg.Out, ui: cfg.UI, cache: cfg.Cache, pid: strconv.Itoa(cfg.PID), log: cfg.Log}
 	return s.serve(ctx)
 }
 
@@ -95,6 +108,8 @@ type server struct {
 	out   io.Writer
 	ui    UI
 	cache Cache
+	pid   string
+	log   io.Writer
 	s     session
 }
 
@@ -102,7 +117,7 @@ type server struct {
 var errEnd = errors.New("pinentry: the conversation ended")
 
 func (sv *server) serve(ctx context.Context) error {
-	if err := sv.line("OK Pleased to meet you, process " + strconv.Itoa(os.Getpid())); err != nil {
+	if err := sv.line("OK Pleased to meet you, process " + sv.pid); err != nil {
 		return err
 	}
 	for {
@@ -193,7 +208,7 @@ func (sv *server) command(ctx context.Context, cmd, arg string) error {
 	case "CLEARPASSPHRASE":
 		if sv.cache != nil && arg != "" {
 			if err := sv.cache.Clear(ctx, unescape(arg)); err != nil {
-				fmt.Fprintf(os.Stderr, "pinentry: clear the cached passphrase of %s: %v\n", arg, err)
+				fmt.Fprintf(sv.log, "pinentry: clear the cached passphrase of %s: %v\n", arg, err)
 			}
 		}
 		return sv.ok()
@@ -219,7 +234,7 @@ func (sv *server) info(what string) error {
 	case "version":
 		value = protocolVersion
 	case "pid":
-		value = strconv.Itoa(os.Getpid())
+		value = sv.pid
 	case "ttyinfo":
 		value = "- - - - 0/0 -"
 	default:
@@ -250,7 +265,7 @@ func (sv *server) getPin(ctx context.Context) error {
 	if sv.cacheable() && s.req.Error == "" {
 		pin, found, err := sv.cache.Lookup(ctx, s.keyinfo)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "pinentry: look up the cached passphrase of %s: %v\n", s.keyinfo, err)
+			fmt.Fprintf(sv.log, "pinentry: look up the cached passphrase of %s: %v\n", s.keyinfo, err)
 		}
 		if found {
 			defer clear(pin)
@@ -295,12 +310,12 @@ func (sv *server) keep(ctx context.Context, pin []byte, remember bool) {
 	keyinfo := sv.s.keyinfo
 	if remember {
 		if err := sv.cache.Store(ctx, keyinfo, pin); err != nil {
-			fmt.Fprintf(os.Stderr, "pinentry: remember the passphrase of %s: %v\n", keyinfo, err)
+			fmt.Fprintf(sv.log, "pinentry: remember the passphrase of %s: %v\n", keyinfo, err)
 		}
 		return
 	}
 	if err := sv.cache.Clear(ctx, keyinfo); err != nil {
-		fmt.Fprintf(os.Stderr, "pinentry: forget the passphrase of %s: %v\n", keyinfo, err)
+		fmt.Fprintf(sv.log, "pinentry: forget the passphrase of %s: %v\n", keyinfo, err)
 	}
 }
 
@@ -340,7 +355,7 @@ func (sv *server) dialogFailed(ctx context.Context, err error) error {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return sv.fail(errTimeout, "Timeout")
 	}
-	fmt.Fprintf(os.Stderr, "pinentry: %v\n", err)
+	fmt.Fprintf(sv.log, "pinentry: %v\n", err)
 	return sv.fail(errGeneral, "General error")
 }
 

@@ -32,10 +32,10 @@ func runPinentry() error {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "lys-secrets pinentry: no session bus, so no dialog: %v\n", err)
-		return pinentry.Serve(ctx, os.Stdin, os.Stdout, noDialogHost{}, nil)
+		return pinentry.Serve(ctx, pinentry.Config{In: os.Stdin, Out: os.Stdout, UI: noDialogHost{}, PID: os.Getpid(), Log: os.Stderr})
 	}
 	defer func() { _ = conn.Close() }()
-	return pinentry.Serve(ctx, os.Stdin, os.Stdout, prompt.New(conn), secretCache{conn: conn})
+	return pinentry.Serve(ctx, pinentry.Config{In: os.Stdin, Out: os.Stdout, UI: prompt.New(conn), Cache: secretCache{conn: conn}, PID: os.Getpid(), Log: os.Stderr})
 }
 
 // noDialogHost is the UI of a pinentry with no session bus.

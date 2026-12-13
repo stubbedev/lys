@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -80,13 +81,15 @@ func (c *fakeCache) Clear(_ context.Context, keyinfo string) error {
 	return nil
 }
 
+const testPID = 4242
+
 // converse runs Serve over the commands and returns its answer lines.
 func converse(t *testing.T, ui UI, cache Cache, commands string) []string {
 	t.Helper()
 	var out strings.Builder
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := Serve(ctx, strings.NewReader(commands), &out, ui, cache); err != nil {
+	if err := Serve(ctx, Config{In: strings.NewReader(commands), Out: &out, UI: ui, Cache: cache, PID: testPID, Log: io.Discard}); err != nil {
 		t.Fatal(err)
 	}
 	return strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
@@ -296,5 +299,30 @@ func TestAMessageWithoutADialogHostEndsThePinentry(t *testing.T) {
 	got := answers(t, converse(t, ui, nil, "MESSAGE\nGETINFO pid\n"))
 	if len(got) != 1 || !strings.HasPrefix(got[0][0], "ERR 83886165 ") {
 		t.Errorf("a message with no dialog host answered %q, want No pinentry and the end", got)
+	}
+}
+
+type failingCache struct{}
+
+func (failingCache) Lookup(context.Context, string) ([]byte, bool, error) {
+	return nil, false, errors.New("cache down")
+}
+
+func (failingCache) Store(context.Context, string, []byte) error { return errors.New("cache down") }
+
+func (failingCache) Clear(context.Context, string) error { return errors.New("cache down") }
+
+func TestThePinentryNamesItsProcessAndLogsWhereItIsTold(t *testing.T) {
+	var out, logged strings.Builder
+	commands := "GETINFO pid\nCLEARPASSPHRASE n/ABCD\n"
+	if err := Serve(t.Context(), Config{In: strings.NewReader(commands), Out: &out, UI: &fakeUI{}, Cache: failingCache{}, PID: testPID, Log: &logged}); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(out.String(), "\n")
+	if lines[0] != "OK Pleased to meet you, process 4242" || lines[1] != "D 4242" {
+		t.Errorf("the pinentry answered %q, want process 4242 in the greeting and GETINFO pid", lines)
+	}
+	if got := logged.String(); got != "pinentry: clear the cached passphrase of n/ABCD: cache down\n" {
+		t.Errorf("logged %q, want the cache failure", got)
 	}
 }
