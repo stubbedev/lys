@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -475,7 +476,7 @@ func TestHoldDropdown(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	btn := newBarButton(ctx, nil, "12:30")
 	content := &hidingContent{Box: widget.NewBox(widget.Column, 0, 0)}
-	closed := holdDropdown(btn, true, content)
+	closed := holdDropdown(btn, barview.LabelFrozen, content)
 	if !btn.HasState(widget.StateChecked) || !btn.Frozen() {
 		t.Error("an open dropdown leaves its button unchecked or its label live")
 	}
@@ -484,11 +485,11 @@ func TestHoldDropdown(t *testing.T) {
 		t.Errorf("closed: checked %v, frozen %v, content hidden %d", btn.HasState(widget.StateChecked), btn.Frozen(), content.hidden)
 	}
 	plain := widget.NewBox(widget.Column, 0, 0)
-	holdDropdown(plain, true, newPanelBox(content, 0, 0))()
+	holdDropdown(plain, barview.LabelFrozen, newPanelBox(content, 0, 0))()
 	if content.hidden != 2 || plain.HasState(widget.StateChecked) {
 		t.Errorf("through a panel: hidden %d, plain anchor checked %v", content.hidden, plain.HasState(widget.StateChecked))
 	}
-	if holdDropdown(plain, true, plain) != nil {
+	if holdDropdown(plain, barview.LabelFrozen, plain) != nil {
 		t.Error("nothing to run is not nil")
 	}
 }

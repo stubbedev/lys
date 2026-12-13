@@ -309,15 +309,25 @@ func (b *Button) showIcon() {
 	b.SetIcon(nil)
 }
 
+// LabelHold is what a button's label does while its dropdown is open.
+type LabelHold uint8
+
+const (
+	// LabelFollows keeps the label following the module.
+	LabelFollows LabelHold = iota
+	// LabelFrozen holds the label still (dropdown-freeze-label), so the
+	// popover stays anchored.
+	LabelFrozen
+)
+
 // HoldOpen marks the button while its dropdown is open: :checked, as a
 // BarButton stays while its own popover is, its label shown under the
-// hover label mode as under the pointer, and with freezeLabel
-// (dropdown-freeze-label) its label held still so the popover stays
-// anchored. The returned func ends all three, showing what the module
-// set meanwhile.
-func (b *Button) HoldOpen(freezeLabel bool) func() {
+// hover label mode as under the pointer, and its label held as hold
+// says. The returned func ends all three, showing what the module set
+// meanwhile.
+func (b *Button) HoldOpen(hold LabelHold) func() {
 	b.SetState(widget.StateChecked, true)
-	b.frozen = freezeLabel
+	b.frozen = hold == LabelFrozen
 	b.open = true
 	b.revealLabel(true)
 	return func() {

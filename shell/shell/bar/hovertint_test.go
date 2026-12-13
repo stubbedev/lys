@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
@@ -110,7 +111,7 @@ func TestATrayItemTintsTheTranslucentBar(t *testing.T) {
 	if left := paint(inside); left != rest {
 		t.Errorf("after the pointer left the tray item paints %#08x, want the bar's %#08x", uint32(left), uint32(rest))
 	}
-	release := onHeadlessLoop(func() func() { return e.button.HoldOpen(false) })
+	release := onHeadlessLoop(func() func() { return e.button.HoldOpen(barview.LabelFollows) })
 	open := paint(inside)
 	openStep := int(open.A()) - int(rest.A())
 	if openStep <= hoverStep {
@@ -176,7 +177,7 @@ func TestBarItemsShareOneHoverAndPressedTint(t *testing.T) {
 		t.Fatalf("the hovered module button fills %#08x, want a translucent tint", uint32(hover))
 	}
 	pressed := onHeadlessLoop(func() render.Color {
-		release := module.HoldOpen(false)
+		release := module.HoldOpen(barview.LabelFollows)
 		defer release()
 		return widget.StyleBackground(module)
 	})
@@ -219,7 +220,7 @@ func TestBarItemsShareOneHoverAndPressedTint(t *testing.T) {
 		out[1] = widget.StyleBackground(tray.button)
 		tray.button.SetPressed(false)
 		tray.button.SetHovered(false)
-		release := tray.button.HoldOpen(false)
+		release := tray.button.HoldOpen(barview.LabelFollows)
 		out[2] = widget.StyleBackground(tray.button)
 		release()
 		return out

@@ -884,7 +884,7 @@ func (m *systrayModule) showMenu(open *trayMenu, menu sni.MenuItem, err error) {
 		open.pop = pop
 	}
 	m.menu = open
-	open.release = e.button.HoldOpen(false)
+	open.release = e.button.HoldOpen(barview.LabelFollows)
 	m.bindAccels(it, menu.Children)
 }
 

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
@@ -418,7 +419,8 @@ func TestBarButtonAccessibleNameIsItsLabel(t *testing.T) {
 // the close; the close ends both. Without the freeze
 // the label keeps following the module.
 func TestBarButtonHoldsOpenWhileItsDropdownIs(t *testing.T) {
-	for _, freeze := range []bool{true, false} {
+	for _, hold := range []barview.LabelHold{barview.LabelFrozen, barview.LabelFollows} {
+		freeze := hold == barview.LabelFrozen
 		layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: "clock"}}}
 		bar := buildRootOnHeadlessLoop(styledContext(t, config.Defaults()), layout, "DP-1")
 		b := clockButton(bar)
@@ -427,7 +429,7 @@ func TestBarButtonHoldsOpenWhileItsDropdownIs(t *testing.T) {
 		lb := b.Label().Bounds()
 		at := widget.Point{X: lb.X + 1, Y: lb.Y + 1}
 		rest := paintedAt(bar, 1000, 100, at)
-		release := b.HoldOpen(freeze)
+		release := b.HoldOpen(hold)
 		if open := paintedAt(bar, 1000, 100, at); !b.HasState(widget.StateChecked) || open == rest {
 			t.Errorf("freeze %v: the open dropdown's button paints %#x, as at rest", freeze, uint32(open))
 		}

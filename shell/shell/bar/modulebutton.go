@@ -48,8 +48,8 @@ func (b *barButton) configure(title string, button config.ButtonConfig, binding 
 
 // HoldOpen marks the button while its dropdown is open, and tells the
 // module that shows it.
-func (b *barButton) HoldOpen(freezeLabel bool) func() {
-	release := b.Button.HoldOpen(freezeLabel)
+func (b *barButton) HoldOpen(hold barview.LabelHold) func() {
+	release := b.Button.HoldOpen(hold)
 	if b.onHold == nil {
 		return release
 	}

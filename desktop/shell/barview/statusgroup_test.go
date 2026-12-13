@@ -415,7 +415,7 @@ func TestTheLabelModeDecidesWhatTheHoverShows(t *testing.T) {
 func TestAnOpenDropdownShowsTheValue(t *testing.T) {
 	d := hostStatusBar(t, config.Defaults(), anim.MotionReduced)
 	battery := sampleButton(t, d.bar, string(config.ModuleBattery))
-	release := battery.HoldOpen(false)
+	release := battery.HoldOpen(LabelFollows)
 	if !battery.LabelShown() {
 		t.Error("the open dropdown left the label hidden")
 	}

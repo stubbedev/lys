@@ -92,7 +92,7 @@ type dropdownHider interface{ dropdownHidden() }
 // dropdownAnchor is an anchor that shows its dropdown is open; the
 // returned func ends the hold as the dropdown closes.
 type dropdownAnchor interface {
-	HoldOpen(freezeLabel bool) (release func())
+	HoldOpen(hold barview.LabelHold) (release func())
 }
 
 // dropdownCloser is live dropdown content (a service subscription) that
@@ -629,7 +629,11 @@ func (r *dropdownRegistry) popup(connector, name string, anchor widget.Widget, b
 	}
 	w, _, _ := dropdownDims(name, r.cfg)
 	cfg := dropdownPopover(r.cfg, bound, content, widget.Size{W: w, H: mon.H})
-	cfg.OnClosed = holdDropdown(anchor, r.cfg.Bar.DropdownFreezeLabel, content)
+	hold := barview.LabelFollows
+	if r.cfg.Bar.DropdownFreezeLabel {
+		hold = barview.LabelFrozen
+	}
+	cfg.OnClosed = holdDropdown(anchor, hold, content)
 	release, closed := r.holdReveal(connector), cfg.OnClosed
 	cfg.OnClosed = func() {
 		release()
@@ -708,14 +712,14 @@ func (r *dropdownRegistry) connectorOf(pop *app.Popover) (string, bool) {
 	return "", false
 }
 
-// holdDropdown marks anchor while content's dropdown is open (with
-// freezeLabel, dropdown-freeze-label, its label held still too) and
+// holdDropdown marks anchor while content's dropdown is open, its
+// label held as hold says (dropdown-freeze-label), and
 // returns what runs as the popover closes: the anchor's hold ends and
 // content that acts on each close does; nil when neither.
-func holdDropdown(anchor widget.Widget, freezeLabel bool, content widget.Widget) func() {
+func holdDropdown(anchor widget.Widget, hold barview.LabelHold, content widget.Widget) func() {
 	var release func()
 	if a, ok := anchor.(dropdownAnchor); ok {
-		release = a.HoldOpen(freezeLabel)
+		release = a.HoldOpen(hold)
 	}
 	h, hides := content.(dropdownHider)
 	if !hides {
