@@ -254,7 +254,12 @@ type appTile struct {
 	app    *widget.Label
 }
 
-func (d *defaultApps) tile(title, icon, app string, pick func(anchor widget.Widget), reset func()) *appTile {
+// shownApp is the app a tile shows as the default: its icon ("" for
+// the fallback) and its name, or the words standing in for one.
+type shownApp struct{ icon, name string }
+
+func (d *defaultApps) tile(title string, shown shownApp, pick func(anchor widget.Widget), reset func()) *appTile {
+	icon, app := shown.icon, shown.name
 	th := widget.Current()
 	face := widget.NewBox(widget.Column, th.Spacing/2, 0)
 	face.SetPadding(render.Insets{Top: th.Spacing, Bottom: th.Spacing, Left: th.Padding, Right: th.Padding})
@@ -302,7 +307,7 @@ func (d *defaultApps) categoryTile(title string, types []string) *appTile {
 	reset := d.typesReset(types)
 	apps := d.ix.candidates(types)
 	if len(apps) == 0 {
-		return d.tile(title, "", t.Get("settings-default-none"), nil, reset)
+		return d.tile(title, shownApp{"", t.Get("settings-default-none")}, nil, reset)
 	}
 	pick := func(anchor widget.Widget) {
 		openAppPicker(d.k, anchor, apps, func(a desktopentry.App) {
@@ -313,11 +318,11 @@ func (d *defaultApps) categoryTile(title string, types []string) *appTile {
 	i := slices.IndexFunc(apps, func(a desktopentry.App) bool { return a.ID == current })
 	switch {
 	case mixed:
-		return d.tile(title, "", t.Get("settings-default-mixed"), pick, reset)
+		return d.tile(title, shownApp{"", t.Get("settings-default-mixed")}, pick, reset)
 	case i < 0:
-		return d.tile(title, "", t.Get("settings-default-unset"), pick, reset)
+		return d.tile(title, shownApp{"", t.Get("settings-default-unset")}, pick, reset)
 	}
-	return d.tile(title, apps[i].Icon(), apps[i].DisplayName(), pick, reset)
+	return d.tile(title, shownApp{apps[i].Icon(), apps[i].DisplayName()}, pick, reset)
 }
 
 func (d *defaultApps) terminalTile() *appTile {
@@ -344,14 +349,14 @@ func (d *defaultApps) terminalTile() *appTile {
 		}
 	}
 	if current == "" {
-		return d.tile(title, terminalIcon, t.Get("settings-default-terminal-auto"), pick, reset)
+		return d.tile(title, shownApp{terminalIcon, t.Get("settings-default-terminal-auto")}, pick, reset)
 	}
 	for _, a := range apps {
 		if program, _ := execProgram(a.Exec()); program == current {
-			return d.tile(title, cmp.Or(a.Icon(), terminalIcon), a.DisplayName(), pick, reset)
+			return d.tile(title, shownApp{cmp.Or(a.Icon(), terminalIcon), a.DisplayName()}, pick, reset)
 		}
 	}
-	return d.tile(title, terminalIcon, current, pick, reset)
+	return d.tile(title, shownApp{terminalIcon, current}, pick, reset)
 }
 
 func (d *defaultApps) showTypes() {
