@@ -12015,6 +12015,7 @@
       "lib/buildinfo",
       "lib/capture",
       "lib/dbusx",
+      "lib/i18n",
       "lib/logind",
       "lib/portaldialogs",
       "lib/third_party/godbus",
@@ -12122,6 +12123,7 @@
       "desktop/terminal",
       "lib/buildinfo",
       "lib/dbusx",
+      "lib/i18n",
       "lib/portalrequest",
       "lib/third_party/godbus"
     ],
@@ -14965,6 +14967,7 @@
       "desktop/spawn",
       "desktop/styling",
       "desktop/thumbnail",
+      "lib/i18n",
       "lib/render",
       "lib/xdg",
       "lib/xkb",
@@ -16438,7 +16441,8 @@
     "external": [
       "embed",
       "fmt",
-      "log"
+      "log",
+      "os"
     ],
     "embeds": [
       "ui/cmd/lys-ui-i18n/locale"
