@@ -47,7 +47,7 @@ func Apply(decisions []Decision, radio Radio) (Applied, error) {
 		if !d.Pending() {
 			continue
 		}
-		err := write(d, radio)
+		err := d.Target.set(d.Want, radio)
 		switch {
 		case errors.Is(err, sysfs.ErrRefused):
 			applied.Refused = append(applied.Refused, err)
@@ -60,16 +60,11 @@ func Apply(decisions []Decision, radio Radio) (Applied, error) {
 	return applied, errors.Join(errs...)
 }
 
-func write(d Decision, radio Radio) error {
-	switch t := d.Target.(type) {
-	case File:
-		return sysfs.Write(string(t), string(d.Want))
-	case Station:
-		if err := radio.SetPowerSave(t, d.Want == PowerSaveOn); err != nil {
-			return fmt.Errorf("setting Wi-Fi power save %s on %s: %w", d.Want, t.Name, err)
-		}
-		return nil
-	default:
-		return fmt.Errorf("%s of %s has a target %T no writer knows", d.Kind, d.Subject, t)
+func (f File) set(want Value, _ Radio) error { return sysfs.Write(string(f), string(want)) }
+
+func (s Station) set(want Value, radio Radio) error {
+	if err := radio.SetPowerSave(s, want == PowerSaveOn); err != nil {
+		return fmt.Errorf("setting Wi-Fi power save %s on %s: %w", want, s.Name, err)
 	}
+	return nil
 }

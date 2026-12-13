@@ -303,16 +303,14 @@ func (r Reason) String() string { return reasonNames[r] }
 
 type Target interface {
 	fmt.Stringer
-	target()
+	set(want Value, radio Radio) error
 }
 
 type File string
 
 func (f File) String() string { return string(f) }
-func (File) target()          {}
 
 func (s Station) String() string { return s.Name }
-func (Station) target()          {}
 
 type Decision struct {
 	Kind    Kind
