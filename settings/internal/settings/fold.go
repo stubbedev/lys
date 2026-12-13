@@ -12,6 +12,7 @@ type aligned interface {
 	SetHAlign(widget.Align)
 	SetVAlign(widget.Align)
 	SetVisible(bool)
+	SetSizeRequest(w, h int)
 }
 
 func alignedOf(w widget.Widget) aligned {
@@ -26,7 +27,15 @@ type reflowPart struct {
 	w      aligned
 	expand bool
 	align  widget.Align
+	// whole, set for a part added through addWhole, keeps the part its
+	// natural width beside the others.
+	whole *wholePart
 }
+
+// wholePart is what the reflow keeps of a part shown whole: its own
+// least width, read while it is not held, and the width it is held to
+// beside the others, 0 while stacked.
+type wholePart struct{ least, held int }
 
 type reflow struct {
 	*widget.Box
@@ -42,6 +51,16 @@ func (f *reflow) add(w aligned, expand bool, align widget.Align) *reflow {
 	f.parts = append(f.parts, p)
 	f.Append(w, expand)
 	p.place(f.stacked)
+	return f
+}
+
+// addWhole adds w at its natural width, never narrower beside the other
+// parts: where the line cannot hold it whole beside their least, the
+// reflow stacks, so a name sized to read whole (an environment
+// variable's) stands over its value instead of being cut.
+func (f *reflow) addWhole(w aligned, align widget.Align) *reflow {
+	f.add(w, false, align)
+	f.parts[len(f.parts)-1].whole = &wholePart{}
 	return f
 }
 
@@ -76,7 +95,14 @@ func (f *reflow) sizes() (beside, widest widget.Sizes) {
 			continue
 		}
 		s := widget.MeasureAsChild(p.w, widget.Row, widget.Unknown)
-		beside = widget.Sizes{Min: beside.Min + s.Min, Nat: beside.Nat + s.Nat}
+		least := s.Min
+		if w := p.whole; w != nil {
+			if w.held == 0 {
+				w.least = s.Min
+			}
+			s.Min, least = w.least, s.Nat
+		}
+		beside = widget.Sizes{Min: beside.Min + least, Nat: beside.Nat + s.Nat}
 		widest = widestOf(widest, s)
 		shown++
 	}
@@ -108,7 +134,28 @@ func (f *reflow) Measure(axis widget.Axis, forSize int) widget.Sizes {
 func (f *reflow) Arrange(r render.Rect) {
 	beside, _ := f.requests()
 	f.stack(r.W < beside.Min)
+	f.holdWhole()
 	f.Box.Arrange(r)
+}
+
+// holdWhole holds every whole part to its natural width while the parts
+// stand side by side, so the line's box never shrinks it, and lets it go
+// while they are stacked.
+func (f *reflow) holdWhole() {
+	for _, p := range f.parts {
+		w := p.whole
+		if w == nil {
+			continue
+		}
+		held := 0
+		if !f.stacked {
+			held = widget.MeasureAsChild(p.w, widget.Row, widget.Unknown).Nat
+		}
+		if held != w.held {
+			w.held = held
+			p.w.SetSizeRequest(held, 0)
+		}
+	}
 }
 
 func (f *reflow) stack(on bool) {

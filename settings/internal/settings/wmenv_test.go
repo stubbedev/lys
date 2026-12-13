@@ -112,3 +112,36 @@ func huggingWidth(e *widget.Entry) int {
 	e.SetWidthText("")
 	return e.Measure(widget.Row, widget.Unknown).Nat
 }
+
+// On Rules & Session at the default window an environment variable's
+// long name was cut in its field: the line squeezed the name before the
+// value. The name stays whole beside the value while the line holds
+// both, and a line too narrow for that stacks the name over the value.
+func TestAnEnvironmentLineStacksItsNameOverItsValueRatherThanCutIt(t *testing.T) {
+	var env strings.Builder
+	env.WriteString("env:\n")
+	for _, v := range knownVariables {
+		fmt.Fprintf(&env, "  %s: %q\n", v.name, v.value)
+	}
+	for _, tc := range []struct {
+		width   int
+		stacked bool
+	}{{windowWidth, false}, {600, false}, {480, true}} {
+		k, w, _, _ := wmKit(t, env.String())
+		c := envEditor(t, k, w)
+		box := widget.NewBox(widget.Column, 0, 0)
+		box.Append(widget.NewItemGroup(k.row("Environment", "").withControl(c)), false)
+		styledLayOut(k, box, tc.width)
+		for _, it := range c.items {
+			e := it.(*envItem)
+			field := e.names.combo.Entry()
+			if need, got := huggingWidth(field), field.Bounds().W; got < need && !tc.stacked {
+				t.Errorf("at %dpx %s needs %dpx, its field is %dpx", tc.width, e.name, need, got)
+			}
+			name, value := e.names.Bounds(), e.entry.Bounds()
+			if under := value.Y >= name.Y+name.H; under != tc.stacked {
+				t.Errorf("at %dpx %s's value at %v stands under its name at %v: %v, want %v", tc.width, e.name, value, name, under, tc.stacked)
+			}
+		}
+	}
+}
