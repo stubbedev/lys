@@ -214,12 +214,13 @@ func TestWorkspaceAppIconsDedupeOrderAndUrgency(t *testing.T) {
 	if len(on) != 3 || on[0].ID != 1 || on[1].ID != 3 || on[2].ID != 2 {
 		t.Fatalf("windows on 1 = %+v, want layout order", on)
 	}
-	icons := collectAppIcons(on, cfg.AppIconsDedupe, true)
+	cfg.UrgentShow = true
+	icons := collectAppIcons(on, cfg)
 	if len(icons) != 2 || !reflect.DeepEqual(icons[1].WindowIDs, []uint64{3, 2}) || !icons[1].Urgent || icons[0].Urgent {
 		t.Fatalf("deduped = %+v", icons)
 	}
-	cfg.AppIconsDedupe = false
-	if icons := collectAppIcons(on, cfg.AppIconsDedupe, false); len(icons) != 3 || slices.ContainsFunc(icons, func(a WorkspaceAppIcon) bool { return a.Urgent }) {
+	cfg.AppIconsDedupe, cfg.UrgentShow = false, false
+	if icons := collectAppIcons(on, cfg); len(icons) != 3 || slices.ContainsFunc(icons, func(a WorkspaceAppIcon) bool { return a.Urgent }) {
 		t.Fatalf("no dedupe, unmarked = %+v, want one icon per window, none urgent", icons)
 	}
 }

@@ -35,7 +35,7 @@ func (n HyprNumbering) Label(id int, name string) string {
 	if style, ok := n.styles[strconv.Itoa(id)]; ok && style.Label != nil {
 		return *style.Label
 	}
-	return hyprLabel(hyprDisplayID(id, n.numbering, n.monitor, n.onMonitor), id, name, n.useName)
+	return n.label(hyprDisplayID(id, n.numbering, n.monitor, n.onMonitor), id, name)
 }
 
 // hyprMonitorWorkspaces is the positive rule ids bound to one monitor.
@@ -62,15 +62,15 @@ func hyprDisplayID(id int, numbering config.Numbering, barMonitor string, monito
 	return id
 }
 
-// hyprLabel is a workspace's label, except for special workspaces:
+// label is a workspace's label, except for special workspaces:
 // Hyprland numbers those -99 upward in creation order, an id nobody
 // chose or recognizes, so a scratchpad shows its name ("special:magic"
 // as "magic") instead.
-func hyprLabel(displayID, id int, name string, useName bool) string {
+func (n HyprNumbering) label(displayID, id int, name string) string {
 	if special, ok := strings.CutPrefix(name, "special:"); ok && id < 0 && special != "" {
 		return special
 	}
-	if useName && name != "" && name != strconv.Itoa(id) {
+	if n.useName && name != "" && name != strconv.Itoa(id) {
 		return name
 	}
 	return strconv.Itoa(displayID)

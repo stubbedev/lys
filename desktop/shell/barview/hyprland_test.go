@@ -28,21 +28,22 @@ func TestHyprRelativeNumbering(t *testing.T) {
 }
 
 func TestHyprLabels(t *testing.T) {
-	if got := hyprLabel(2, 5, "5", true); got != "2" {
+	byName, byNumber := HyprNumbering{useName: true}, HyprNumbering{}
+	if got := byName.label(2, 5, "5"); got != "2" {
 		t.Errorf("default name with use-name = %q, want the display id", got)
 	}
-	if got := hyprLabel(5, 5, "web", true); got != "web" {
+	if got := byName.label(5, 5, "web"); got != "web" {
 		t.Errorf("custom name = %q", got)
 	}
-	if got := hyprLabel(5, 5, "web", false); got != "5" {
+	if got := byNumber.label(5, 5, "web"); got != "5" {
 		t.Errorf("use-name off = %q", got)
 	}
-	for _, useName := range []bool{false, true} {
-		if got := hyprLabel(-98, -98, "special:magic", useName); got != "magic" {
-			t.Errorf("special (use-name %v) = %q, want its name, not Hyprland's arbitrary id", useName, got)
+	for _, n := range []HyprNumbering{byNumber, byName} {
+		if got := n.label(-98, -98, "special:magic"); got != "magic" {
+			t.Errorf("special (use-name %v) = %q, want its name, not Hyprland's arbitrary id", n.useName, got)
 		}
 	}
-	if got := hyprLabel(-99, -99, "special", false); got != "-99" {
+	if got := byNumber.label(-99, -99, "special"); got != "-99" {
 		t.Errorf("an unnamed special workspace = %q, want the id it has no name for", got)
 	}
 }

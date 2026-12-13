@@ -134,12 +134,21 @@ func (b *Button) LabelShown() bool { return b.width.Revealed() && b.Label().Visi
 // opacity.
 func (b *Button) ValueRevealers() (width, opacity *widget.Revealer) { return b.width, b.opacity }
 
+// labelMotion is how a label shown or hidden gets there: eased when the
+// pointer or the dropdown moved it, landing at once when the module
+// changed it.
+type labelMotion uint8
+
+const (
+	labelEases labelMotion = iota
+	labelLands
+)
+
 // revealLabel shows the label or hides it as the label mode says for
-// the pointer and the dropdown now. Moved by the pointer or the
-// dropdown (eased), the label grows out beside the icon and fades in
-// together, or back; otherwise, and under reduced motion, it lands at
-// once.
-func (b *Button) revealLabel(eased bool) {
+// the pointer and the dropdown now. Eased, the label grows out beside
+// the icon and fades in together, or back; landing, and under reduced
+// motion, it lands at once.
+func (b *Button) revealLabel(motion labelMotion) {
 	reveal := b.button.Label.Shows(b.Hovered || b.open)
 	if b.cfg != nil {
 		b.SetClass(IconOnlyClass, !reveal)
@@ -148,7 +157,7 @@ func (b *Button) revealLabel(eased bool) {
 		return
 	}
 	duration, transition := time.Duration(0), widget.RevealNone
-	if eased && b.cfg != nil && anim.MotionOf(b).Travels() {
+	if motion == labelEases && b.cfg != nil && anim.MotionOf(b).Travels() {
 		duration = time.Duration(b.cfg.Animations.InteractionDurationMs()) * time.Millisecond
 		transition = widget.RevealSlideLeft
 		if b.cfg.Bar.ButtonIconPosition == config.IconEnd {
@@ -168,7 +177,7 @@ func (b *Button) revealLabel(eased bool) {
 // hover label mode the label grows out beside the icon and back.
 func (b *Button) SetHovered(on bool) {
 	b.BarButton.SetHovered(on)
-	b.revealLabel(true)
+	b.revealLabel(labelEases)
 }
 
 // HitTest keeps the button the hit leaf, so the router hands it the
@@ -329,13 +338,13 @@ func (b *Button) HoldOpen(hold LabelHold) func() {
 	b.SetState(widget.StateChecked, true)
 	b.frozen = hold == LabelFrozen
 	b.open = true
-	b.revealLabel(true)
+	b.revealLabel(labelEases)
 	return func() {
 		b.SetState(widget.StateChecked, false)
 		b.frozen = false
 		b.open = false
 		b.showLabel()
-		b.revealLabel(true)
+		b.revealLabel(labelEases)
 	}
 }
 
@@ -372,7 +381,7 @@ func (b *Button) ApplyThresholds(value float64, entries []config.ThresholdEntry)
 func (b *Button) refresh() {
 	b.showIcon()
 	b.showLabel()
-	b.revealLabel(false)
+	b.revealLabel(labelLands)
 	if b.cfg == nil {
 		return
 	}

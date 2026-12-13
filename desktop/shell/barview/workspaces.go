@@ -311,10 +311,11 @@ func windowsOn(windows []WorkspaceWindow, workspace uint64) []WorkspaceWindow {
 	return out
 }
 
-// collectAppIcons is one icon per window, or per app with dedupe, in
-// window order; an icon is urgent when markUrgent and a window it stands
-// for is.
-func collectAppIcons(windows []WorkspaceWindow, dedupe, markUrgent bool) []WorkspaceAppIcon {
+// collectAppIcons is one icon per window, or per app under cfg's
+// app-icons dedupe, in window order; an icon is urgent when cfg shows
+// urgency and a window it stands for is urgent.
+func collectAppIcons(windows []WorkspaceWindow, cfg config.CompositorWorkspacesConfig) []WorkspaceAppIcon {
+	dedupe, markUrgent := cfg.AppIconsDedupe, cfg.UrgentShow
 	out := make([]WorkspaceAppIcon, 0, len(windows))
 	for _, w := range windows {
 		if dedupe {
@@ -375,7 +376,7 @@ func WorkspaceButtons(bar WorkspaceBar, all []Workspace, windows []WorkspaceWind
 	for _, ws := range displayed {
 		m := WorkspaceButton{Flavor: flavor, WS: ws, Urgent: ws.Urgent}
 		if cfg.AppIconsShow {
-			m.AppIcons = collectAppIcons(windowsOn(windows, ws.ID), cfg.AppIconsDedupe, cfg.UrgentShow)
+			m.AppIcons = collectAppIcons(windowsOn(windows, ws.ID), cfg)
 		}
 		var style config.WorkspaceStyle
 		var styled bool
