@@ -281,18 +281,31 @@ func TestDraggedRowsOfferTheHostsActions(t *testing.T) {
 // What is cut says so to the apps that paste it, what is copied too; a
 // network location goes as its own URI.
 func TestFilesContentSaysCutOrCopy(t *testing.T) {
-	if got, _ := FilesContent([]string{"sftp://h/a b"}, false).Bytes(GnomeCopiedFiles); string(got) != "copy\nsftp://h/a%20b" {
+	if got, _ := FilesContent([]string{"sftp://h/a b"}, transfer.ActionCopy).Bytes(GnomeCopiedFiles); string(got) != "copy\nsftp://h/a%20b" {
 		t.Errorf("a network location is offered as %q", got)
 	}
-	for cut, op := range map[bool]string{true: "cut", false: "copy"} {
-		c := FilesContent([]string{"/a b", "/c"}, cut)
+	for action, op := range map[transfer.Action]string{transfer.ActionMove: "cut", transfer.ActionCopy: "copy"} {
+		c := FilesContent([]string{"/a b", "/c"}, action)
 		got, err := c.Bytes(GnomeCopiedFiles)
 		if err != nil || string(got) != op+"\nfile:///a%20b\nfile:///c" {
-			t.Errorf("cut %v: %q %v", cut, got, err)
+			t.Errorf("action %v: %q %v", action, got, err)
 		}
 		if list, _ := c.Bytes(transfer.MimeURIList); string(list) != "file:///a%20b\r\nfile:///c\r\n" || c.Mimes[0] != transfer.MimeURIList {
-			t.Errorf("cut %v: the uri list %q, mimes %v", cut, list, c.Mimes)
+			t.Errorf("action %v: the uri list %q, mimes %v", action, list, c.Mimes)
 		}
+	}
+}
+
+func TestFilesContentRefusesAnActionNeitherACopyNorAMove(t *testing.T) {
+	for _, action := range []transfer.Action{transfer.ActionNone, transfer.ActionCopy | transfer.ActionMove} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("files offered with the action %v did not panic", action)
+				}
+			}()
+			FilesContent([]string{"/a"}, action)
+		}()
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/transfer"
 
 	"github.com/stubbedev/lys/files/internal/locale"
 )
@@ -45,13 +46,13 @@ func TestPasteCopiesBetweenTheLocalDiskAndANetworkLocation(t *testing.T) {
 	mem := hs.connect(t)
 	hs.open(hs.root)
 	hs.goTo("sftp://bob@nas/share")
-	hs.clip.content = filebrowser.FilesContent([]string{hs.path("b.txt")}, false)
+	hs.clip.content = filebrowser.FilesContent([]string{hs.path("b.txt")}, transfer.ActionCopy)
 	hs.backgroundMenu(t, msg("files-paste"))
 	waittest.Until(t, func() bool { _, ok := mem.ReadFile("/share/b.txt"); return ok }, "b.txt to be copied onto the network location")
 	if got, _ := mem.ReadFile("/share/b.txt"); string(got) != hs.read(t, "b.txt") {
 		t.Errorf("the copy on the location holds %q", got)
 	}
-	hs.clip.content = filebrowser.FilesContent([]string{"sftp://bob@nas/share/remote.txt"}, false)
+	hs.clip.content = filebrowser.FilesContent([]string{"sftp://bob@nas/share/remote.txt"}, transfer.ActionCopy)
 	hs.goTo(hs.path("docs"))
 	hs.backgroundMenu(t, msg("files-paste"))
 	waittest.Until(t, func() bool { return hs.exists("docs/remote.txt") }, "remote.txt to be copied onto the local disk")
@@ -148,7 +149,7 @@ func TestACopyOntoANetworkLocationIsUndone(t *testing.T) {
 		return n == 1
 	}
 	for _, rewrite := range []bool{false, true} {
-		hs.clip.content = filebrowser.FilesContent([]string{hs.path("b.txt")}, false)
+		hs.clip.content = filebrowser.FilesContent([]string{hs.path("b.txt")}, transfer.ActionCopy)
 		hs.backgroundMenu(t, msg("files-paste"))
 		hs.settle()
 		if !undoable() {

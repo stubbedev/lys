@@ -202,7 +202,7 @@ func (f *Files) clip(t *tab, action transfer.Action) {
 	if len(paths) == 0 {
 		return
 	}
-	f.write(filebrowser.FilesContent(paths, action == transfer.ActionMove))
+	f.write(filebrowser.FilesContent(paths, action))
 }
 
 // copyPaths puts paths on the clipboard as text, a line each.

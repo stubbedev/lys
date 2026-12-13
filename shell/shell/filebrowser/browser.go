@@ -2020,17 +2020,17 @@ func (c *Browser) dragOut(rows []int) *widget.DragContent {
 	if actions == transfer.ActionNone {
 		actions = transfer.ActionCopy
 	}
-	return &widget.DragContent{Content: FilesContent(paths, false), Actions: actions}
+	return &widget.DragContent{Content: FilesContent(paths, transfer.ActionCopy), Actions: actions}
 }
 
 // FilesContent offers locations as a uri list and GNOME's copied-files
-// form, which says whether they were cut (to move where they are
-// pasted) or copied: a local path as its file:// URI, a network
-// location as its own.
-func FilesContent(paths []string, cut bool) transfer.Content {
-	op := "copy"
-	if cut {
-		op = "cut"
+// form, which says whether action moves them where they are pasted, cut,
+// or copies them: a local path as its file:// URI, a network location as
+// its own. An action that is neither one move nor one copy panics.
+func FilesContent(paths []string, action transfer.Action) transfer.Content {
+	op, ok := copiedFilesOps[action]
+	if !ok {
+		panic(fmt.Sprintf("filebrowser: files offered with the action %d, neither a copy nor a move", action))
 	}
 	uris := make([]string, len(paths))
 	for i, p := range paths {
@@ -2039,6 +2039,8 @@ func FilesContent(paths []string, cut bool) transfer.Content {
 	copied := append([]string{op}, uris...)
 	return transfer.Merge(transfer.URIs(uris...), transfer.Bytes(GnomeCopiedFiles, []byte(strings.Join(copied, "\n"))))
 }
+
+var copiedFilesOps = map[transfer.Action]string{transfer.ActionCopy: "copy", transfer.ActionMove: "cut"}
 
 // droppedPaths are the locations in a text/uri-list payload.
 func droppedPaths(data []byte) []string { return URILocations(transfer.ParseURIList(data)) }

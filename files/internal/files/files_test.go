@@ -145,12 +145,12 @@ func TestPasteCopiesOrMovesWhatTheClipboardHolds(t *testing.T) {
 	if !hs.exists("docs/b.txt") || !hs.exists("b.txt") {
 		t.Errorf("pasting a uri list left docs/b.txt %v and b.txt %v, want a copy", hs.exists("docs/b.txt"), hs.exists("b.txt"))
 	}
-	hs.clip.content = filebrowser.FilesContent([]string{hs.path("pics/a.png")}, false)
+	hs.clip.content = filebrowser.FilesContent([]string{hs.path("pics/a.png")}, transfer.ActionCopy)
 	hs.backgroundMenu(t, msg("files-paste"))
 	if !hs.exists("docs/a.png") || !hs.exists("pics/a.png") {
 		t.Error("pasting what was copied did not copy it")
 	}
-	hs.clip.content = filebrowser.FilesContent([]string{hs.path("a.png")}, true)
+	hs.clip.content = filebrowser.FilesContent([]string{hs.path("a.png")}, transfer.ActionMove)
 	hs.key('v', app.ModCtrl, nil)
 	if hs.asking() == nil {
 		t.Fatal("pasting what was cut onto a taken name asked nothing")
@@ -174,7 +174,7 @@ func TestCtrlZUndoesACopy(t *testing.T) {
 	hs.write(t, "docs/kept.txt", "kept")
 	hs.write(t, "docs/b.txt", "old")
 	hs.open(hs.path("docs"))
-	hs.clip.content = filebrowser.FilesContent([]string{hs.path("b.txt"), hs.path("pics")}, false)
+	hs.clip.content = filebrowser.FilesContent([]string{hs.path("b.txt"), hs.path("pics")}, transfer.ActionCopy)
 	hs.backgroundMenu(t, msg("files-paste"))
 	hs.answer(t, answerKeepBoth)
 	if !hs.exists("docs/b (2).txt") || !hs.exists("docs/pics/a.png") {
@@ -184,7 +184,7 @@ func TestCtrlZUndoesACopy(t *testing.T) {
 	if hs.exists("docs/b (2).txt") || hs.exists("docs/pics") || hs.read(t, "docs/b.txt") != "old" || hs.read(t, "docs/kept.txt") != "kept" || !hs.exists("b.txt") || !hs.exists("pics/a.png") {
 		t.Error("Ctrl+Z did not remove exactly the copies")
 	}
-	hs.clip.content = filebrowser.FilesContent([]string{hs.path("b.txt")}, false)
+	hs.clip.content = filebrowser.FilesContent([]string{hs.path("b.txt")}, transfer.ActionCopy)
 	hs.backgroundMenu(t, msg("files-paste"))
 	hs.answer(t, answerReplace)
 	hs.key('z', app.ModCtrl, nil)
@@ -290,7 +290,7 @@ func TestTheConflictDialogsChoices(t *testing.T) {
 		for _, n := range names {
 			paths = append(paths, hs.path("from/"+n))
 		}
-		hs.clip.content = filebrowser.FilesContent(paths, false)
+		hs.clip.content = filebrowser.FilesContent(paths, transfer.ActionCopy)
 		hs.backgroundMenu(t, msg("files-paste"))
 		if hs.asking() == nil {
 			t.Fatal("a paste onto taken names asked nothing")
@@ -335,7 +335,7 @@ func TestCancelStopsAnOperation(t *testing.T) {
 	hs.write(t, "from/x.txt", "new")
 	hs.write(t, "x.txt", "old")
 	hs.open(hs.root)
-	hs.clip.content = filebrowser.FilesContent([]string{hs.path("from/x.txt")}, false)
+	hs.clip.content = filebrowser.FilesContent([]string{hs.path("from/x.txt")}, transfer.ActionCopy)
 	hs.backgroundMenu(t, msg("files-paste"))
 	var shown bool
 	var cancel *widget.Button
@@ -374,7 +374,7 @@ func TestClosingWithAnOperationRunningAsks(t *testing.T) {
 	if !closes || len(hs.questions) != 0 {
 		t.Fatalf("with nothing running the close request = %v and asked %d questions", closes, len(hs.questions))
 	}
-	hs.clip.content = filebrowser.FilesContent([]string{hs.path("from/x.txt")}, false)
+	hs.clip.content = filebrowser.FilesContent([]string{hs.path("from/x.txt")}, transfer.ActionCopy)
 	hs.backgroundMenu(t, msg("files-paste"))
 	conflict := hs.asking()
 	if conflict == nil {
