@@ -1,6 +1,7 @@
 package xkb
 
 import (
+	"fmt"
 	"math/bits"
 )
 
@@ -142,25 +143,48 @@ func applyGroupDelta(f *filter, component *int32) {
 	}
 }
 
-func (s *State) filterRun(f *filter, ki int32, k *flatKey, dir KeyDirection) bool {
-	switch f.kind {
-	case actModSet:
-		return s.modSetFunc(f, ki, dir)
-	case actModLock:
-		return s.modLockFunc(f, ki, dir)
-	case actModLatch:
-		return s.modLatchFunc(f, ki, k, dir)
-	case actGroupSet:
-		return s.groupSetFunc(f, ki, dir)
-	case actGroupLock:
-		return s.groupLockFunc(f, ki, dir)
-	case actGroupLatch:
-		return s.groupLatchFunc(f, ki, k, dir)
-	}
-	return false
+// filterKind is what the filter of one action type does: start on the
+// press that makes it, and run on every key event while it lives,
+// reporting whether it consumed the event.
+type filterKind struct {
+	start func(s *State, f *filter)
+	run   func(s *State, f *filter, ki int32, k *flatKey, dir KeyDirection) bool
 }
 
-func (s *State) groupSetFunc(f *filter, ki int32, dir KeyDirection) bool {
+// filterOf is the filter of action type k, as libxkbcommon's
+// filter_action_funcs table holds them; false for a type without one.
+func filterOf(k actionType) (filterKind, bool) {
+	switch k {
+	case actModSet:
+		return filterKind{start: (*State).modSetNew, run: (*State).modSetFunc}, true
+	case actModLatch:
+		return filterKind{start: (*State).modLatchNew, run: (*State).modLatchFunc}, true
+	case actModLock:
+		return filterKind{start: (*State).modLockNew, run: (*State).modLockFunc}, true
+	case actGroupSet:
+		return filterKind{start: (*State).groupSetNew, run: (*State).groupSetFunc}, true
+	case actGroupLatch:
+		return filterKind{start: (*State).groupLatchNew, run: (*State).groupLatchFunc}, true
+	case actGroupLock:
+		return filterKind{start: (*State).groupLockNew, run: (*State).groupLockFunc}, true
+	}
+	return filterKind{}, false
+}
+
+// behaviour is the filter of a live filter's action type, which has one.
+func (f *filter) behaviour() filterKind {
+	k, ok := filterOf(f.kind)
+	if !ok {
+		panic(fmt.Sprintf("xkb: a filter for action type %d, which has none", f.kind))
+	}
+	return k
+}
+
+func (s *State) filterRun(f *filter, ki int32, k *flatKey, dir KeyDirection) bool {
+	return f.behaviour().run(s, f, ki, k, dir)
+}
+
+func (s *State) groupSetFunc(f *filter, ki int32, _ *flatKey, dir KeyDirection) bool {
 	if ki != f.key {
 		f.act.flags &^= flagLockClear
 		return false
@@ -182,7 +206,8 @@ func (s *State) groupSetFunc(f *filter, ki int32, dir KeyDirection) bool {
 }
 
 func hasFilter(t actionType) bool {
-	return t >= actModSet && t <= actGroupLock
+	_, ok := filterOf(t)
+	return ok
 }
 
 func (s *State) applyFilters(ki int32, k *flatKey, dir KeyDirection) {

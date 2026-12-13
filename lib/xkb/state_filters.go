@@ -38,29 +38,26 @@ func breaksLatch(a *action, flag actionFlags, mask uint32) bool {
 	return false
 }
 
-func (s *State) filterNew(f *filter) {
-	switch f.kind {
-	case actModSet:
-		s.modSetNew(f)
-	case actModLock:
-		s.modLockNew(f)
-	case actModLatch:
-		s.modLatchNew(f)
-	case actGroupSet:
-		f.priv = uint32(s.c.baseGroup) //nolint:gosec // a bit-for-bit copy, restored as int32
-		applyGroupDelta(f, &s.c.baseGroup)
-	case actGroupLock:
-		if f.act.flags&flagLockOnRelease == 0 {
-			applyGroupDelta(f, &s.c.lockedGroup)
-		}
-	case actGroupLatch:
-		f.latch = latchKeyDown
-		f.delta = f.act.group
-		if f.act.flags&flagAbsoluteSwitch != 0 {
-			f.delta = f.act.group - s.c.baseGroup
-		}
-		applyGroupDelta(f, &s.c.baseGroup)
+func (s *State) filterNew(f *filter) { f.behaviour().start(s, f) }
+
+func (s *State) groupSetNew(f *filter) {
+	f.priv = uint32(s.c.baseGroup) //nolint:gosec // a bit-for-bit copy, restored as int32
+	applyGroupDelta(f, &s.c.baseGroup)
+}
+
+func (s *State) groupLockNew(f *filter) {
+	if f.act.flags&flagLockOnRelease == 0 {
+		applyGroupDelta(f, &s.c.lockedGroup)
 	}
+}
+
+func (s *State) groupLatchNew(f *filter) {
+	f.latch = latchKeyDown
+	f.delta = f.act.group
+	if f.act.flags&flagAbsoluteSwitch != 0 {
+		f.delta = f.act.group - s.c.baseGroup
+	}
+	applyGroupDelta(f, &s.c.baseGroup)
 }
 
 func (s *State) modSetNew(f *filter) {
@@ -73,7 +70,7 @@ func (s *State) modSetNew(f *filter) {
 	s.setMods |= f.priv
 }
 
-func (s *State) modSetFunc(f *filter, ki int32, dir KeyDirection) bool {
+func (s *State) modSetFunc(f *filter, ki int32, _ *flatKey, dir KeyDirection) bool {
 	if ki != f.key {
 		f.act.flags &^= flagLockClear
 		return false
@@ -109,7 +106,7 @@ func (s *State) modLockNew(f *filter) {
 	}
 }
 
-func (s *State) modLockFunc(f *filter, ki int32, dir KeyDirection) bool {
+func (s *State) modLockFunc(f *filter, ki int32, _ *flatKey, dir KeyDirection) bool {
 	if ki != f.key {
 		return false
 	}
@@ -208,7 +205,7 @@ func (s *State) modLatchFunc(f *filter, ki int32, k *flatKey, dir KeyDirection) 
 	return false
 }
 
-func (s *State) groupLockFunc(f *filter, ki int32, dir KeyDirection) bool {
+func (s *State) groupLockFunc(f *filter, ki int32, _ *flatKey, dir KeyDirection) bool {
 	if ki != f.key {
 		if f.act.flags&flagLockOnRelease != 0 && dir == KeyPressed {
 			f.act.flags &^= flagLockOnRelease
