@@ -113,18 +113,9 @@ func (c *Compositor) dropJelly(w *window) error {
 	if w.jelly == nil {
 		return nil
 	}
-	var errs []error
-	for o, sc := range c.scenes {
-		if sc.draws(w.jelly.Texture()) {
-			sc.stale = true
-			if c.outputLive(o) {
-				errs = append(errs, c.schedule(o))
-			}
-		}
-	}
-	errs = append(errs, w.jelly.Destroy())
+	err := c.releaseTarget(w.jelly)
 	w.jelly, w.jellyOps, w.jellyVersion = nil, nil, 0
-	return errors.Join(errs...)
+	return err
 }
 
 func (c *Compositor) settleWobbles() error {

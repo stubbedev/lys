@@ -438,19 +438,6 @@ func (c *Compositor) overviewLocked() error {
 	return err
 }
 
-func (c *Compositor) releaseTarget(t render.TextureTarget) error {
-	var errs []error
-	for o, sc := range c.scenes {
-		if sc.draws(t.Texture()) {
-			sc.stale = true
-			if c.outputLive(o) {
-				errs = append(errs, c.schedule(o))
-			}
-		}
-	}
-	return errors.Join(append(errs, t.Destroy())...)
-}
-
 func (c *Compositor) dropFilter(v *overviewView) error {
 	var errs []error
 	for _, t := range v.filter {

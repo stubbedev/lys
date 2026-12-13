@@ -522,6 +522,14 @@ func (c *Compositor) Destroyed(s *surface.Surface) error {
 }
 
 func (c *Compositor) destroyTexture(t render.Texture) error {
+	return errors.Join(c.redrawWithout(t), t.Destroy())
+}
+
+func (c *Compositor) releaseTarget(t render.TextureTarget) error {
+	return errors.Join(c.redrawWithout(t.Texture()), t.Destroy())
+}
+
+func (c *Compositor) redrawWithout(t render.Texture) error {
 	var errs []error
 	for o, sc := range c.scenes {
 		if sc.stale || !sc.draws(t) {
