@@ -236,11 +236,8 @@ func (r Rect) empty() bool { return r.Width <= 0 || r.Height <= 0 }
 // blendable reports whether blendPointer takes a format: the packed 8-bit
 // formats a compositor's cursor images and frames come in.
 func blendable(f Format) bool {
-	switch f {
-	case FormatARGB8888, FormatXRGB8888, FormatABGR8888, FormatXBGR8888:
-		return true
-	}
-	return false
+	l, _ := f.layout()
+	return l.packing == packed8
 }
 
 // blendPointer paints src, a cursor image of state's format whose rows are
@@ -286,26 +283,19 @@ func premultiply(src, dst, a uint8) uint8 {
 
 // setPixel writes one pixel of a packed 8-bit format, pixelOf's inverse.
 func setPixel(b []byte, f Format, r, g, bl, a uint8) {
-	switch f {
-	case FormatARGB8888, FormatXRGB8888:
-		b[0], b[1], b[2], b[3] = bl, g, r, a
-	case FormatABGR8888, FormatXBGR8888:
-		b[0], b[1], b[2], b[3] = r, g, bl, a
-	}
+	l, _ := f.layout()
+	red := l.order.redByte()
+	b[red], b[1], b[2-red], b[3] = r, g, bl, a
 }
 
 // pixelOf decodes one pixel of a packed 8-bit format as premultiplied red,
 // green, blue and alpha.
 func pixelOf(b []byte, f Format) (r, g, bl, a uint8) {
-	switch f {
-	case FormatARGB8888:
-		return b[2], b[1], b[0], b[3]
-	case FormatXRGB8888:
-		return b[2], b[1], b[0], 0xff
-	case FormatABGR8888:
-		return b[0], b[1], b[2], b[3]
-	case FormatXBGR8888:
-		return b[0], b[1], b[2], 0xff
+	l, _ := f.layout()
+	red := l.order.redByte()
+	a = 0xff
+	if l.alpha {
+		a = b[3]
 	}
-	return 0, 0, 0, 0
+	return b[red], b[1], b[2-red], a
 }
