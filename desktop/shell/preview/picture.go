@@ -156,6 +156,16 @@ func loadPicture(ctx context.Context, p *Pictures, path string, fit image.Point,
 // into a raster off the Go heap once the budget holds its bytes. Without
 // a thumbnailer, or a helper, it does not decode.
 func loadConfined(ctx context.Context, src Sources, path string, info Info, orient exif.Orientation) Content {
+	return loadHelped(ctx, src, path, info, orient, func(maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
+		return src.Thumbnails.Picture(ctx, path, maxPixels, alloc)
+	})
+}
+
+// loadHelped is the picture at path as decode has the helper make it, of
+// at most as many pixels as the budget holds, into a raster off the Go
+// heap once the budget holds its bytes, shown as orient says. Without a
+// thumbnailer to run the helper it does not decode.
+func loadHelped(ctx context.Context, src Sources, path string, info Info, orient exif.Orientation, decode func(maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error)) Content {
 	if src.Thumbnails == nil {
 		return failed(info, Undecodable, fmt.Errorf("preview: %s is decoded by %s, which nothing runs here", path, dochelper.Program))
 	}
@@ -182,7 +192,7 @@ func loadConfined(ctx context.Context, src Sources, path string, info Info, orie
 		release()
 	}
 	maxPixels := int(min(p.budget.Total(), dochelper.MaxPictureBytes) / 4)
-	img, err := src.Thumbnails.Picture(ctx, path, maxPixels, alloc)
+	img, err := decode(maxPixels, alloc)
 	switch {
 	case errors.Is(err, dochelper.ErrTooLarge):
 		free()

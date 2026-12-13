@@ -355,7 +355,7 @@ func TestTheHelperDecodesAPhotoshopDocument(t *testing.T) {
 func heapRaster(w, h int) (*image.RGBA, error) { return image.NewRGBA(image.Rect(0, 0, w, h)), nil }
 
 // The helper draws a 3D model asked for as a picture, framed in its own
-// shape, and says which texture it drew it without; a damaged model is
+// shape, turned as the request's view says, and says which texture it drew it without; a damaged model is
 // ErrDamaged, a model of a form it does not read (a glTF file of
 // compressed geometry) ErrUnsupported, and a picture past the pixels
 // asked for is drawn smaller rather than refused.
@@ -377,6 +377,13 @@ func TestTheHelperDrawsAModel(t *testing.T) {
 	}
 	if size := pix.Bounds().Size(); size.X != 1600 || size.Y >= size.X {
 		t.Errorf("the triangle draws %v, want 1600 wide and less tall", size)
+	}
+	turned, err := dochelper.DecodeModelPicture(ctx, helperPath, tri, dochelper.ModelView{Yaw: 60}, 1<<22, dochelper.RequestTimeout, heapRaster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if size := turned.Bounds().Size(); size == pix.Bounds().Size() || size.X >= 1600 && size.Y >= 1600 {
+		t.Errorf("the triangle turned draws %v, as it does unturned", size)
 	}
 	small, err := dochelper.DecodePicture(ctx, helperPath, tri, 100*100, dochelper.RequestTimeout, heapRaster)
 	if err != nil || small.Bounds().Dx() != 100 {

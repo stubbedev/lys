@@ -390,6 +390,17 @@ func (th *Thumbnailer) Picture(ctx context.Context, path string, maxPixels int, 
 	return dochelper.DecodePicture(ctx, h.path, path, maxPixels, th.core.runTimeout, alloc)
 }
 
+// ModelPicture is the 3D model at path (dochelper.ModelFile) as the
+// helper draws it seen as view, of at most maxPixels pixels, into the
+// raster alloc makes, as Picture is.
+func (th *Thumbnailer) ModelPicture(ctx context.Context, path string, view dochelper.ModelView, maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
+	h, err := th.core.documents()
+	if err != nil {
+		return nil, err
+	}
+	return dochelper.DecodeModelPicture(ctx, h.path, path, view, maxPixels, th.core.runTimeout, alloc)
+}
+
 // make makes the file's thumbnail at size with lys's own decoders: a
 // raster image decoded in process, a document of a type lys-docthumb
 // thumbnails or a picture it alone decodes, or a raster image whose

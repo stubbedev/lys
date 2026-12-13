@@ -7,6 +7,8 @@ import (
 
 	"github.com/stubbedev/lys/lib/parallel"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
+
+	"github.com/stubbedev/lys/desktop/dochelper"
 )
 
 // The view a model is drawn in: seen from in front, to the right and
@@ -32,16 +34,16 @@ var (
 	fillShare    = 0.2
 )
 
-// Render draws m framed whole, its longer side longSide pixels, on a
-// transparent ground: z-buffered, each triangle lit by its normals
-// smoothly where its vertices have them, else flat by its own, in its
-// material's colour times its vertices' and its texture's, from either
-// side.
-func Render(m *Mesh, longSide int) (*image.NRGBA, error) {
+// Render draws m framed whole as view turns the camera about it, its
+// longer side longSide pixels, on a transparent ground: z-buffered, each
+// triangle lit by its normals smoothly where its vertices have them,
+// else flat by its own, in its material's colour times its vertices'
+// and its texture's, from either side.
+func Render(m *Mesh, longSide int, view dochelper.ModelView) (*image.NRGBA, error) {
 	if longSide < 1 {
 		return nil, fmt.Errorf("model: drawing at %d pixels", longSide)
 	}
-	cam, err := frame(m, longSide)
+	cam, err := frame(m, longSide, view)
 	if err != nil {
 		return nil, err
 	}
@@ -92,9 +94,16 @@ type camera struct {
 	key, fill          vec3
 }
 
+// maxElevation is the furthest above or below its middle the camera
+// looks at a model from, in degrees: short of straight down, where the
+// camera's up would be lost.
+const maxElevation = 89
+
 // frame is the camera that frames m whole in a picture whose longer side
-// is longSide pixels.
-func frame(m *Mesh, longSide int) (camera, error) {
+// is longSide pixels, view's yaw turning it about the model's up axis
+// from viewAzimuth and its pitch raising it from viewElevation, within
+// maxElevation.
+func frame(m *Mesh, longSide int, view dochelper.ModelView) (camera, error) {
 	c := camera{upFix: identity}
 	if m.up == ZUp {
 		c.upFix = turn(0, -90)
@@ -114,7 +123,8 @@ func frame(m *Mesh, longSide int) (camera, error) {
 	if radius == 0 || math.IsInf(radius, 0) || math.IsNaN(radius) {
 		return c, fmt.Errorf("%w: a model of no extent", ErrEmpty)
 	}
-	az, el := viewAzimuth*math.Pi/180, viewElevation*math.Pi/180
+	elevation := math.Max(-maxElevation, math.Min(maxElevation, viewElevation+view.Pitch))
+	az, el := math.Mod(viewAzimuth+view.Yaw, 360)*math.Pi/180, elevation*math.Pi/180
 	sinAz, cosAz := gomath.Sincos(az)
 	sinEl, cosEl := gomath.Sincos(el)
 	toEye := vec3{sinAz * cosEl, sinEl, cosAz * cosEl}

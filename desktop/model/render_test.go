@@ -21,7 +21,7 @@ const goldenSide = 96
 
 func render(t *testing.T, m *Mesh, side int) *image.NRGBA {
 	t.Helper()
-	img, err := Render(m, side)
+	img, err := Render(m, side, dochelper.ModelView{})
 	if err != nil {
 		t.Fatalf("drawing the model: %v", err)
 	}
@@ -193,10 +193,10 @@ func TestFlatFacesAreEvenAndSmoothOnesShade(t *testing.T) {
 // no pixels is refused.
 func TestAModelOfNoExtentDoesNotDraw(t *testing.T) {
 	m := read(t, dochelper.OBJ, []byte("v 1 1 1\nf 1 1 1\n"), NoFiles)
-	if _, err := Render(m, 64); !errors.Is(err, ErrEmpty) {
+	if _, err := Render(m, 64, dochelper.ModelView{}); !errors.Is(err, ErrEmpty) {
 		t.Errorf("a point draws with %v, want nothing to draw", err)
 	}
-	if _, err := Render(read(t, dochelper.OBJ, objCube(), NoFiles), 0); err == nil {
+	if _, err := Render(read(t, dochelper.OBJ, objCube(), NoFiles), 0, dochelper.ModelView{}); err == nil {
 		t.Error("a picture of no pixels draws")
 	}
 }
@@ -256,3 +256,32 @@ def Capsule "Capsule" {
     uniform token[] xformOpOrder = ["xformOp:translate"]
 }
 `
+
+// A view turns the camera about the model: a box long along X, seen
+// from the front at first, shows as wide, turned a quarter about its up
+// axis as narrow, and looked at from straight above as wide and deep;
+// a pitch past the poles stops short of them.
+func TestAViewTurnsTheCamera(t *testing.T) {
+	var obj strings.Builder
+	for _, tri := range cubeTriangles() {
+		for _, p := range tri {
+			fmt.Fprintf(&obj, "v %g %g %g\n", p[0]*3, p[1]*0.5, p[2]*0.5)
+		}
+		obj.WriteString("f -3 -2 -1\n")
+	}
+	m := read(t, dochelper.OBJ, []byte(obj.String()), NoFiles)
+	aspect := func(v dochelper.ModelView) float64 {
+		img, err := Render(m, 100, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return float64(img.Rect.Dx()) / float64(img.Rect.Dy())
+	}
+	front, turned := aspect(dochelper.ModelView{Yaw: -viewAzimuth}), aspect(dochelper.ModelView{Yaw: 90 - viewAzimuth})
+	if front <= 2 || turned >= 1 {
+		t.Errorf("the box seen from the front is %.2f wide for its height, turned a quarter %.2f", front, turned)
+	}
+	if over, past := aspect(dochelper.ModelView{Pitch: 90}), aspect(dochelper.ModelView{Pitch: 1000}); over != past || over <= 1 {
+		t.Errorf("seen from above the box is %.2f, from past the pole %.2f", over, past)
+	}
+}

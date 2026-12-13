@@ -24,7 +24,7 @@ func fuzzModel(t *testing.T, f dochelper.ModelFormat, data []byte) {
 		}
 		return
 	}
-	if _, err := Render(m, 24); err != nil && !errors.Is(err, ErrEmpty) {
+	if _, err := Render(m, 24, dochelper.ModelView{}); err != nil && !errors.Is(err, ErrEmpty) {
 		t.Fatalf("a model that reads does not draw: %v", err)
 	}
 }

@@ -6,10 +6,14 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"math"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/thumbnail"
@@ -158,5 +162,84 @@ func TestA3DModelPastTheHelpersLimitsSaysSo(t *testing.T) {
 	}
 	if got := v.message.Text(); got != message(ModelTooLarge) || got == message(TooLarge) {
 		t.Errorf("the model says %q, want the model's message, not the picture's", got)
+	}
+}
+
+// A 3D model turns as the pointer drags over it: its drawing is asked of
+// the helper again in the view the drag reaches, one drawing at a time,
+// the last view the one drawn, the drawing shown staying meanwhile; a
+// release ends the drag, and the arrow keys turn it too, as they do no
+// picture that is no model.
+func TestA3DModelTurnsAsItIsDragged(t *testing.T) {
+	h := newHarness(t)
+	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	var obj strings.Builder
+	for _, x := range []float64{-3, 3} {
+		for _, y := range []float64{-0.5, 0.5} {
+			for _, z := range []float64{-0.5, 0.5} {
+				fmt.Fprintf(&obj, "v %g %g %g\n", x, y, z)
+			}
+		}
+	}
+	obj.WriteString("f 1 2 4 3\nf 5 6 8 7\nf 1 2 6 5\nf 3 4 8 7\nf 1 3 7 5\nf 2 4 8 6\n")
+	v := h.view(nil)
+	h.show(v, writeFile(t, filepath.Join(t.TempDir(), "bar.obj"), []byte(obj.String())))
+	if v.Renderer() != Image || v.shown.model == nil {
+		t.Fatalf("the model shows as %v", v.Renderer())
+	}
+	aspect := func() float64 {
+		b := v.shown.picture.img.Bounds()
+		return float64(b.Dx()) / float64(b.Dy())
+	}
+	first, before := v.shown.picture.img, aspect()
+	h.mu.Lock()
+	loads := h.loads
+	hold := make(chan struct{})
+	h.hold = hold
+	h.mu.Unlock()
+	slot := v.rotation.slot
+	slot.SetPressed(true)
+	slot.PressAt(widget.Point{X: 200, Y: 100})
+	for _, x := range []int{170, 120, 80} {
+		slot.DragMove(widget.Point{X: x, Y: 100})
+	}
+	started := func() int {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.loads - loads
+	}
+	h.until("a drawing asked", func() bool { return started() > 0 })
+	h.drain()
+	h.mu.Lock()
+	inFlight := h.loads - loads
+	h.hold = nil
+	h.mu.Unlock()
+	if inFlight != 1 || v.shown.picture.img != first || slot.CursorName() != "grabbing" {
+		t.Errorf("%d drawings asked while one was held, the drawing shown changed %v, cursor %q; want one, the first showing", inFlight, v.shown.picture.img != first, slot.CursorName())
+	}
+	close(hold)
+	h.until("the last view drawn", func() bool { return !v.rotation.drawing && v.shown.model.view == v.rotation.want })
+	if got := v.shown.model.view; got.Yaw != 60 || got.Pitch != 0 {
+		t.Errorf("the model is drawn at %+v, want the drag's last, yaw 60", got)
+	}
+	h.mu.Lock()
+	total := h.loads - loads
+	h.mu.Unlock()
+	if total != 2 || aspect() >= before {
+		t.Errorf("%d drawings made, the bar %.2f wide for its height after %.2f; want two, narrower turned", total, aspect(), before)
+	}
+	slot.SetPressed(false)
+	slot.DragMove(widget.Point{X: 0, Y: 0})
+	if v.rotation.want.Yaw != 60 {
+		t.Errorf("a drag after the release turned the model to %+v", v.rotation.want)
+	}
+	if !v.Key(xkb.KeyLeft) {
+		t.Fatal("an arrow key does not turn the model")
+	}
+	h.until("the arrow's view drawn", func() bool { return !v.rotation.drawing && v.shown.model.view.Yaw == 60+arrowDegrees })
+	pic := h.view(nil)
+	h.show(pic, writeFile(t, filepath.Join(t.TempDir(), "plain.png"), pngData(t, gradient(8, 8))))
+	if pic.Key(xkb.KeyLeft) {
+		t.Error("an arrow key turned a picture that is no model")
 	}
 }

@@ -152,6 +152,8 @@ type View struct {
 	// loads, and picturePages how many pages its file holds, 0 for
 	// anything but a picture of several.
 	page, picturePages int
+	// rotation is how the 3D model shown turns.
+	rotation modelRotation
 }
 
 // attachment is a file a document carries that the view shows: the
@@ -466,7 +468,8 @@ func (v *View) Close() {
 // the document, while one shows; Space and Escape close the view when
 // the host handles that, and Page Up and Page Down page the text,
 // Markdown, document or specimen shown, or turn the pages of a picture
-// of several. It reports whether it handled the key.
+// of several; the arrows turn a 3D model shown. It reports whether it
+// handled the key.
 func (v *View) Key(sym xkb.Keysym) bool {
 	if v.renderer == Empty {
 		return false
@@ -491,6 +494,14 @@ func (v *View) Key(sym xkb.Keysym) bool {
 		return v.Page(-1)
 	case xkb.KeyPageDown:
 		return v.Page(1)
+	case xkb.KeyLeft:
+		return v.turnModel(arrowDegrees, 0)
+	case xkb.KeyRight:
+		return v.turnModel(-arrowDegrees, 0)
+	case xkb.KeyUp:
+		return v.turnModel(0, arrowDegrees)
+	case xkb.KeyDown:
+		return v.turnModel(0, -arrowDegrees)
 	default:
 		return false
 	}
@@ -638,6 +649,9 @@ func (v *View) apply(c Content) {
 			v.refine(r)
 		} else {
 			v.picture.SetImage(c.picture.img, c.picture.orient)
+		}
+		if c.model != nil {
+			v.startRotation(c)
 		}
 		v.fitPicture()
 	case Video:
@@ -880,7 +894,11 @@ func (v *View) fitPicture() {
 		size = r.stored
 	}
 	w, h := v.shown.picture.orient.Size(size.X, size.Y)
-	v.fit(v.picture, thumbnail.FitSize(image.Rect(0, 0, w, h), v.cfg.Image.X, v.cfg.Image.Y))
+	shows := widget.Widget(v.picture)
+	if v.shown.model != nil {
+		shows = v.rotation.slot
+	}
+	v.fit(shows, thumbnail.FitSize(image.Rect(0, 0, w, h), v.cfg.Image.X, v.cfg.Image.Y))
 	v.notePages()
 }
 
@@ -961,6 +979,7 @@ func (v *View) cancelLoad() {
 // release lets go of what was shown.
 func (v *View) release() {
 	v.stopVideo()
+	v.stopRotation()
 	if v.shown.picture.img != nil {
 		v.picture.SetImage(nil, exif.TopLeft)
 	}

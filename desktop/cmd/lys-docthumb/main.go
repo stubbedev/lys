@@ -96,7 +96,7 @@ func makeThumbnail(args []string) (left, err error) {
 	}
 	o.Now = req.Now
 	if f, ok := dochelper.ModelFormatOf(req.Input); ok {
-		img, parts, err := model.Draw(req.Input, f, req.Size)
+		img, parts, err := model.Draw(req.Input, f, req.Size, dochelper.ModelView{})
 		if err != nil {
 			return nil, err
 		}

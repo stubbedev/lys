@@ -11,6 +11,7 @@ import (
 	"image"
 	"io"
 	"log"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,18 +35,37 @@ const MaxPictureBytes = 1 << 30
 
 // PictureRequest is one picture: the file at Input decoded, of at most
 // MaxPixels pixels, written to Output as its pixels (WritePixels) by a
-// helper holding at most Memory bytes.
+// helper holding at most Memory bytes; a 3D model seen as View turns it.
 type PictureRequest struct {
 	Input, Output string
 	MaxPixels     int
 	Memory        int64
+	View          ModelView
 }
 
-const maxPixelsFlag = "max-pixels"
+// ModelView is how far a 3D model is turned from the view it is first
+// seen in: its yaw about its up axis and its pitch toward or away from
+// the viewer, in degrees.
+type ModelView struct {
+	Yaw, Pitch float64
+}
+
+// MaxModelTurn bounds a view's yaw and pitch, either way.
+const MaxModelTurn = 1 << 20
+
+const (
+	maxPixelsFlag = "max-pixels"
+	yawFlag       = "yaw"
+	pitchFlag     = "pitch"
+)
 
 // Args is the helper's command line for r, after the program.
 func (r PictureRequest) Args() []string {
-	return []string{PictureCommand, "-" + maxPixelsFlag, strconv.Itoa(r.MaxPixels), "-" + memoryFlag, strconv.FormatInt(r.Memory, 10), "--", r.Input, r.Output}
+	return []string{
+		PictureCommand, "-" + maxPixelsFlag, strconv.Itoa(r.MaxPixels), "-" + memoryFlag, strconv.FormatInt(r.Memory, 10),
+		"-" + yawFlag, strconv.FormatFloat(r.View.Yaw, 'g', -1, 64), "-" + pitchFlag, strconv.FormatFloat(r.View.Pitch, 'g', -1, 64),
+		"--", r.Input, r.Output,
+	}
 }
 
 // ParsePicture reads the command line PictureRequest's Args wrote, and
@@ -59,6 +79,8 @@ func ParsePicture(args []string) (PictureRequest, bool, error) {
 	fs.SetOutput(io.Discard)
 	fs.IntVar(&r.MaxPixels, maxPixelsFlag, 0, "")
 	fs.Int64Var(&r.Memory, memoryFlag, 0, "")
+	fs.Float64Var(&r.View.Yaw, yawFlag, 0, "")
+	fs.Float64Var(&r.View.Pitch, pitchFlag, 0, "")
 	if err := fs.Parse(args[1:]); err != nil {
 		return PictureRequest{}, true, fmt.Errorf("%s %s: %w", Program, PictureCommand, err)
 	}
@@ -69,6 +91,8 @@ func ParsePicture(args []string) (PictureRequest, bool, error) {
 		return PictureRequest{}, true, fmt.Errorf("%s %s: %d pixels is not within 1 to %d", Program, PictureCommand, r.MaxPixels, MaxPictureBytes/4)
 	case r.Memory <= 0:
 		return PictureRequest{}, true, fmt.Errorf("%s %s: memory %d is not positive", Program, PictureCommand, r.Memory)
+	case !(math.Abs(r.View.Yaw) <= MaxModelTurn) || !(math.Abs(r.View.Pitch) <= MaxModelTurn):
+		return PictureRequest{}, true, fmt.Errorf("%s %s: a view of yaw %v and pitch %v is not within %d degrees", Program, PictureCommand, r.View.Yaw, r.View.Pitch, MaxModelTurn)
 	}
 	r.Input, r.Output = fs.Arg(0), fs.Arg(1)
 	return r, true, nil
@@ -200,12 +224,18 @@ func run(ctx context.Context, path string, args []string, timeout time.Duration)
 // decoded (a colour profile it shows the picture without) is logged. A
 // raster made before a failure is the caller's to free.
 func DecodePicture(ctx context.Context, path, input string, maxPixels int, timeout time.Duration, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
+	return DecodeModelPicture(ctx, path, input, ModelView{}, maxPixels, timeout, alloc)
+}
+
+// DecodeModelPicture is DecodePicture of the 3D model at input seen as
+// view.
+func DecodeModelPicture(ctx context.Context, path, input string, view ModelView, maxPixels int, timeout time.Duration, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
 	dir, err := os.MkdirTemp("", Program+"-")
 	if err != nil {
 		return nil, fmt.Errorf("%s on %s: %w", Program, input, err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	req := PictureRequest{Input: input, Output: filepath.Join(dir, "pixels"), MaxPixels: maxPixels, Memory: PictureMemory}
+	req := PictureRequest{Input: input, Output: filepath.Join(dir, "pixels"), MaxPixels: maxPixels, Memory: PictureMemory, View: view}
 	said, err := run(ctx, path, req.Args(), timeout)
 	if err != nil {
 		return nil, fmt.Errorf("%s on %s: %w", Program, input, err)

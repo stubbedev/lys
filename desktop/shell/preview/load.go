@@ -79,15 +79,16 @@ var errNoRemote = errors.New("preview: no network location is reached")
 
 // Request is a file to load, or a picture held in memory (Memory, when
 // Path is ""), the box in pixels a thumbnail is made to fit, whether a
-// document loads its pages rather than its thumbnail, and which page
-// (from zero) of a picture of several pages, a TIFF's or an MPO's,
-// loads.
+// document loads its pages rather than its thumbnail, which page (from
+// zero) of a picture of several pages, a TIFF's or an MPO's, loads, and
+// the view a 3D model is drawn in.
 type Request struct {
 	Path   string
 	Memory *Memory
 	Fit    image.Point
 	Pages  bool
 	Page   int
+	View   dochelper.ModelView
 }
 
 // Fetched is a file or a folder on a network location made readable:
@@ -139,8 +140,8 @@ const (
 // a document shown as its thumbnail or icon, why its pages are not
 // (docErr), and for a picture, the pages its file holds (pages, 0 for a
 // file whose pages are not counted) and why those past them do not
-// show (pagesErr). A view frees what it holds once nothing shows it
-// (discard).
+// show (pagesErr), and for a 3D model's drawing, the model it is of. A
+// view frees what it holds once nothing shows it (discard).
 type Content struct {
 	info     Info
 	renderer Renderer
@@ -156,6 +157,7 @@ type Content struct {
 	docErr   error
 	pages    int
 	pagesErr error
+	model    *shownModel
 }
 
 // Renderer is what the content shows as.
@@ -275,7 +277,7 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 		return loadConfined(ctx, src, req.Path, info, exif.TopLeft)
 	}
 	if dochelper.ModelFile(src.MIME, req.Path, info.Type) {
-		return loadModel(ctx, src, req.Path, info)
+		return loadModel(ctx, src, req.Path, info, req.View)
 	}
 	if req.Pages && src.Documents != nil && dochelper.ReadsFile(src.MIME, req.Path, info.Type) {
 		return loadPages(ctx, src, req, info, Document)

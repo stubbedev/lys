@@ -22,7 +22,7 @@ const PictureSide = 1600
 // (dochelper.WritePixels). What of it is drawn without what it names is
 // said on stdout. The helper caps its memory to req.Memory first.
 func Answer(req dochelper.PictureRequest, f dochelper.ModelFormat, stdout io.Writer) error {
-	img, left, err := Draw(req.Input, f, min(PictureSide, int(math.Sqrt(float64(req.MaxPixels)))))
+	img, left, err := Draw(req.Input, f, min(PictureSide, int(math.Sqrt(float64(req.MaxPixels)))), req.View)
 	if err != nil {
 		return err
 	}
@@ -38,16 +38,16 @@ func Answer(req dochelper.PictureRequest, f dochelper.ModelFormat, stdout io.Wri
 	return errors.Join(dochelper.WritePixels(out, img), out.Close())
 }
 
-// Draw draws the model at path, of format f, its longer side side
-// pixels (Render), the files it names read from beside it (ReadFile);
+// Draw draws the model at path, of format f, seen as view, its longer
+// side side pixels (Render), the files it names read from beside it (ReadFile);
 // left is why parts of it are drawn without what they name
 // (Mesh.LeftOut). Its failures are told as the helper's.
-func Draw(path string, f dochelper.ModelFormat, side int) (img *image.NRGBA, left []error, err error) {
+func Draw(path string, f dochelper.ModelFormat, side int, view dochelper.ModelView) (img *image.NRGBA, left []error, err error) {
 	m, err := ReadFile(path, f)
 	if err != nil {
 		return nil, nil, err
 	}
-	if img, err = Render(m, side); err != nil {
+	if img, err = Render(m, side, view); err != nil {
 		return nil, nil, told(fmt.Errorf("%s: %w", path, err))
 	}
 	return img, m.LeftOut(), nil

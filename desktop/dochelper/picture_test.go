@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,11 +13,11 @@ import (
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
-// A picture request reads back as written; one without its paths, or of
-// pixels or memory out of range, is refused; a thumbnail request is no
-// picture request.
+// A picture request reads back as written, a model's view among it; one
+// without its paths, or of pixels, memory or a view out of range, is
+// refused; a thumbnail request is no picture request.
 func TestAPictureRequestReadsBackOrIsRefused(t *testing.T) {
-	want := PictureRequest{Input: "-in.psd", Output: "/tmp/out", MaxPixels: 1 << 20, Memory: PictureMemory}
+	want := PictureRequest{Input: "-in.psd", Output: "/tmp/out", MaxPixels: 1 << 20, Memory: PictureMemory, View: ModelView{Yaw: -37.5, Pitch: 12.25}}
 	got, ok, err := ParsePicture(want.Args())
 	if !ok || err != nil || got != want {
 		t.Fatalf("ParsePicture(%q) = %+v, %v, %v", want.Args(), got, ok, err)
@@ -26,6 +27,8 @@ func TestAPictureRequestReadsBackOrIsRefused(t *testing.T) {
 		"no pixels": {Input: "in", Output: "out", Memory: 1},
 		"too many":  {Input: "in", Output: "out", MaxPixels: MaxPictureBytes/4 + 1, Memory: 1},
 		"no memory": {Input: "in", Output: "out", MaxPixels: 1},
+		"far yaw":   {Input: "in", Output: "out", MaxPixels: 1, Memory: 1, View: ModelView{Yaw: MaxModelTurn + 1}},
+		"nan pitch": {Input: "in", Output: "out", MaxPixels: 1, Memory: 1, View: ModelView{Pitch: math.NaN()}},
 	} {
 		if _, ok, err := ParsePicture(r.Args()); !ok || err == nil {
 			t.Errorf("%s: %q = %v, %v, want refused", name, r.Args(), ok, err)
