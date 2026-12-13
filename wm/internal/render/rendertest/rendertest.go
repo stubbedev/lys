@@ -224,9 +224,9 @@ func kawase(t *testing.T, r render.Renderer, rtt render.TextureTarget, s *soft.R
 	t.Helper()
 	rprev, sprev := rtt, stt
 	for _, step := range []struct {
-		size image.Point
-		up   bool
-	}{{image.Pt(32, 24), false}, {image.Pt(16, 12), false}, {image.Pt(32, 24), true}, {Size, true}} {
+		size   image.Point
+		kawase render.KawaseStep
+	}{{image.Pt(32, 24), render.KawaseDown}, {image.Pt(16, 12), render.KawaseDown}, {image.Pt(32, 24), render.KawaseUp}, {Size, render.KawaseUp}} {
 		rnext, err := r.NewTextureTarget(step.size)
 		if err != nil {
 			t.Fatal(err)
@@ -243,7 +243,7 @@ func kawase(t *testing.T, r render.Renderer, rtt render.TextureTarget, s *soft.R
 		area := render.Region{image.Rectangle{Max: step.size}}
 		Paint(t, r, rnext, area, func(p render.Pass) {
 			p.Clear(render.Color(0))
-			p.Kawase(rprev.Texture(), image.Rectangle{Max: step.size}, 1.5, step.up)
+			p.Kawase(rprev.Texture(), image.Rectangle{Max: step.size}, 1.5, step.kawase)
 		})
 		want, ok := snext.(*soft.TextureTarget)
 		if !ok {
@@ -251,7 +251,7 @@ func kawase(t *testing.T, r render.Renderer, rtt render.TextureTarget, s *soft.R
 		}
 		Paint(t, s, snext, area, func(p render.Pass) {
 			p.Clear(render.Color(0))
-			p.Kawase(sprev.Texture(), image.Rectangle{Max: step.size}, 1.5, step.up)
+			p.Kawase(sprev.Texture(), image.Rectangle{Max: step.size}, 1.5, step.kawase)
 		})
 		Compare(t, want.Buffer, rnext, KawaseTolerance)
 		pix := make([]byte, step.size.X*step.size.Y*4)
@@ -1275,7 +1275,7 @@ func KawaseOverwrites(t *testing.T, r render.Renderer) {
 	whole := func(size int) render.Region { return render.Region{image.Rect(0, 0, size, size)} }
 	Paint(t, r, src, whole(16), func(p render.Pass) { p.Clear(render.Color(0x80400000)) })
 	Paint(t, r, dst, whole(8), func(p render.Pass) { p.Clear(render.Color(0xff0000ff)) })
-	Paint(t, r, dst, whole(8), func(p render.Pass) { p.Kawase(src.Texture(), image.Rect(0, 0, 8, 8), 1.5, false) })
+	Paint(t, r, dst, whole(8), func(p render.Pass) { p.Kawase(src.Texture(), image.Rect(0, 0, 8, 8), 1.5, render.KawaseDown) })
 	want := soft.NewBuffer(8, 8)
 	for i := 0; i < len(want.Pix); i += 4 {
 		copy(want.Pix[i:], []byte{0, 0, 0x40, 0x80})

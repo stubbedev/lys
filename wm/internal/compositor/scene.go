@@ -41,9 +41,9 @@ type tally struct {
 	thumbs, filterPx, repaintPx, carriedPx, copied uint64
 }
 
-func (c *Compositor) kawase(p render.Pass, from render.Texture, dst image.Rectangle, damage render.Region, offset float32, up bool) {
+func (c *Compositor) kawase(p render.Pass, from render.Texture, dst image.Rectangle, damage render.Region, offset float32, step render.KawaseStep) {
 	c.tallied.filterPx += uint64(damage.AreaIn(dst)) //nolint:gosec // an area is not negative
-	p.Kawase(from, dst, offset, up)
+	p.Kawase(from, dst, offset, step)
 }
 
 func (c *Compositor) frameCost(o *output.Output) frametrace.Cost {

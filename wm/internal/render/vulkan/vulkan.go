@@ -993,7 +993,7 @@ func (p *pass) FillGoo(r image.Rectangle, c render.Color, g render.Goo) {
 	p.p.FillGoo(r, c, g)
 }
 
-func (p *pass) Kawase(t render.Texture, dst image.Rectangle, offset float32, up bool) {
+func (p *pass) Kawase(t render.Texture, dst image.Rectangle, offset float32, step render.KawaseStep) {
 	p.r.counts.Filters++
 	tex, ok := t.(*texture)
 	switch {
@@ -1003,7 +1003,7 @@ func (p *pass) Kawase(t render.Texture, dst image.Rectangle, offset float32, up 
 	case p.err != nil:
 		return
 	}
-	p.p.Kawase(tex.t, dst, offset, up)
+	p.p.Kawase(tex.t, dst, offset, step == render.KawaseUp)
 }
 
 func (p *pass) FillGradient(r image.Rectangle, g render.Gradient, m render.Mask) {

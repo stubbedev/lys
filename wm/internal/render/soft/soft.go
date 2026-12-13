@@ -555,7 +555,7 @@ func (p *pass) FillGoo(r image.Rectangle, c render.Color, g render.Goo) {
 	}
 }
 
-func (p *pass) Kawase(t render.Texture, dst image.Rectangle, offset float32, up bool) {
+func (p *pass) Kawase(t render.Texture, dst image.Rectangle, offset float32, step render.KawaseStep) {
 	p.owner.counts.Filters++
 	tex, ok := t.(*texture)
 	switch {
@@ -577,6 +577,7 @@ func (p *pass) Kawase(t render.Texture, dst image.Rectangle, offset float32, up 
 	case dst.Empty():
 		return
 	}
+	up := step == render.KawaseUp
 	if p.work != nil || tex.float != nil {
 		p.kawaseFloat(tex, dst, offset, up)
 		return

@@ -504,6 +504,13 @@ func CheckGradient(g Gradient, m Mask) error {
 	return nil
 }
 
+type KawaseStep uint8
+
+const (
+	KawaseDown KawaseStep = iota
+	KawaseUp
+)
+
 type Pass interface {
 	SetColor(t *ColorTransform)
 	SetCut(t Texture, c AlphaCut)
@@ -511,7 +518,7 @@ type Pass interface {
 	Clear(c Color)
 	FillRect(r image.Rectangle, c Color, m Mask)
 	FillGradient(r image.Rectangle, g Gradient, m Mask)
-	Kawase(t Texture, dst image.Rectangle, offset float32, up bool)
+	Kawase(t Texture, dst image.Rectangle, offset float32, step KawaseStep)
 	FillGoo(r image.Rectangle, c Color, g Goo)
 	DrawTexture(t Texture, src Source, dst image.Rectangle, transform Transform, alpha float32, m Mask)
 	DrawScreenShader(s ScreenShader, t Texture, dst image.Rectangle, seconds float32)
@@ -527,7 +534,7 @@ func (LostPass) ClearCut()                                                      
 func (LostPass) Clear(Color)                                                            {}
 func (LostPass) FillRect(image.Rectangle, Color, Mask)                                  {}
 func (LostPass) FillGradient(image.Rectangle, Gradient, Mask)                           {}
-func (LostPass) Kawase(Texture, image.Rectangle, float32, bool)                         {}
+func (LostPass) Kawase(Texture, image.Rectangle, float32, KawaseStep)                   {}
 func (LostPass) FillGoo(image.Rectangle, Color, Goo)                                    {}
 func (LostPass) DrawTexture(Texture, Source, image.Rectangle, Transform, float32, Mask) {}
 func (LostPass) DrawScreenShader(ScreenShader, Texture, image.Rectangle, float32)       {}

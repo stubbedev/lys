@@ -26,7 +26,7 @@ func TestAFrameCostCountsWhatItFilteredRepaintedAllocatedAndCopied(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.kawase(p, src.Texture(), image.Rect(2, 2, 16, 16), damage, 1, false)
+	c.kawase(p, src.Texture(), image.Rect(2, 2, 16, 16), damage, 1, render.KawaseDown)
 	if err := p.End(); err != nil {
 		t.Fatal(err)
 	}

@@ -49,8 +49,8 @@ func DrawEffects(p Pass, e Effects) {
 		p.ClearCut()
 		p.FillGoo(dst, effectTranslucent, Goo{A: RoundRect{Rect: dst}, B: RoundRect{Rect: dst}, Smooth: 1})
 		for _, s := range e.Sources {
-			p.Kawase(s, dst, 1, false)
-			p.Kawase(s, dst, 1, true)
+			p.Kawase(s, dst, 1, KawaseDown)
+			p.Kawase(s, dst, 1, KawaseUp)
 		}
 	}
 	p.SetColor(nil)

@@ -542,23 +542,23 @@ func (c *Compositor) renderBlur(newTarget func(image.Point) (render.TextureTarge
 		return false, err
 	}
 	levels := holeWatch{r: c.renderer}
-	step := func(from, into int, up bool) error {
+	step := func(from, into int, kawase render.KawaseStep) error {
 		p, err := c.renderer.Begin(b.chain[into], b.levels[into])
 		if err != nil {
 			return err
 		}
 		levels.covering(func() {
-			c.kawase(p, b.chain[from].Texture(), image.Rectangle{Max: sizes[into]}, b.levels[into], pb.spec.offset, up)
+			c.kawase(p, b.chain[from].Texture(), image.Rectangle{Max: sizes[into]}, b.levels[into], pb.spec.offset, kawase)
 		})
 		return p.End()
 	}
 	for i := 1; i < len(sizes); i++ {
-		if err := step(i-1, i, false); err != nil {
+		if err := step(i-1, i, render.KawaseDown); err != nil {
 			return false, err
 		}
 	}
 	for i := len(sizes) - 1; i > 0; i-- {
-		if err := step(i, i-1, true); err != nil {
+		if err := step(i, i-1, render.KawaseUp); err != nil {
 			return false, err
 		}
 	}

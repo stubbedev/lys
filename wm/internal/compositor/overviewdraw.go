@@ -363,7 +363,7 @@ func (c *Compositor) refreshThumb(o *output.Output, v *overviewView, t *overview
 			return err
 		}
 		step.Clear(render.Color(0))
-		c.kawase(step, from.Texture(), image.Rectangle{Max: to.Size()}, region, 1, false)
+		c.kawase(step, from.Texture(), image.Rectangle{Max: to.Size()}, region, 1, render.KawaseDown)
 		if err := step.End(); err != nil {
 			return err
 		}

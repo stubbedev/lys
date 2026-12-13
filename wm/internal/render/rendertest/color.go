@@ -100,7 +100,7 @@ func (c *colorRig) hdrFrame(t *testing.T) {
 	Paint(t, c.r, c.work, c.full, workingScene(c.tx, c.hdr, c.flat, c.sdr, c.content))
 	Paint(t, c.r, c.blurred, c.full, func(p render.Pass) {
 		p.Clear(render.Color(0))
-		p.Kawase(c.work.Texture(), image.Rectangle{Max: Size}, 2, false)
+		p.Kawase(c.work.Texture(), image.Rectangle{Max: Size}, 2, render.KawaseDown)
 	})
 	Paint(t, c.r, c.target, c.full, func(p render.Pass) {
 		p.Clear(render.Color(0xff000000))

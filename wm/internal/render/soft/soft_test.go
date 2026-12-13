@@ -420,7 +420,7 @@ func TestHalvingAtOffsetOneIsTheKawaseOfTheRest(t *testing.T) {
 	b := soft.NewBuffer(40, 30)
 	frame(t, r, b, render.Region{{Max: image.Pt(40, 30)}}, func(p render.Pass) {
 		p.Clear(render.Color(0))
-		p.Kawase(tex, dst, 1, false)
+		p.Kawase(tex, dst, 1, render.KawaseDown)
 	})
 	sample := func(u, v float32) [4]float32 { return lgpu.Bilinear(data, w*4, w, h, u, v) }
 	hx, hy := float32(0.5/w), float32(0.5/h)
@@ -452,7 +452,7 @@ func TestHalvingKeepsToTheDamageAndOverwrites(t *testing.T) {
 	b := soft.NewBuffer(2, 1)
 	frame(t, r, b, render.Region{{Max: image.Pt(2, 1)}}, func(p render.Pass) { p.Clear(render.Color(0xff0000ff)) })
 	frame(t, r, b, render.Region{{Min: image.Pt(1, 0), Max: image.Pt(2, 1)}}, func(p render.Pass) {
-		p.Kawase(tex, image.Rect(0, 0, 2, 1), 1, false)
+		p.Kawase(tex, image.Rect(0, 0, 2, 1), 1, render.KawaseDown)
 	})
 	if got, want := at(b, 0, 0), px(0xff, 0, 0, 0xff); got != want {
 		t.Errorf("outside the damage: %v, want %v", got, want)
@@ -480,7 +480,7 @@ func BenchmarkKawaseHalving(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		p.Kawase(tex, image.Rect(0, 0, 960, 540), 1, false)
+		p.Kawase(tex, image.Rect(0, 0, 960, 540), 1, render.KawaseDown)
 		if err := p.End(); err != nil {
 			b.Fatal(err)
 		}
