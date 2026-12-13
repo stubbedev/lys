@@ -200,7 +200,7 @@ func TestWalkSearchRecursesAndHonorsHidden(t *testing.T) {
 	browsertest.Touch(t, root, "top_match.txt", "plain.txt", "sub/nested_match.txt", ".hidden/buried_match.txt", ".secret_match.txt")
 	run := func(ctx context.Context, query string, hidden bool) []string {
 		var out []string
-		WalkSearch(ctx, testMounts, root, query, FilesAndFolders, hidden, func(batch []Entry) {
+		walkSearch(ctx, testMounts, folderSearch{root: root, query: query, kinds: FilesAndFolders, showHidden: hidden}, func(batch []Entry) {
 			for _, e := range batch {
 				out = append(out, e.Name())
 			}
@@ -236,7 +236,7 @@ func TestWalkSearchDoesNotFollowSymlinkedDirectories(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	WalkSearch(context.Background(), testMounts, root, "match", FilesAndFolders, false, func(b []Entry) {
+	walkSearch(context.Background(), testMounts, folderSearch{root: root, query: "match", kinds: FilesAndFolders}, func(b []Entry) {
 		for _, e := range b {
 			got = append(got, e.Path)
 		}
@@ -252,7 +252,7 @@ func TestWalkSearchStreamsBatchesAndCaps(t *testing.T) {
 		browsertest.Touch(t, root, filepath.Join("d", "m"+strings.Repeat("x", i%7)+string(rune('a'+i%26))+"_"+time.Duration(i).String()))
 	}
 	var batches []int
-	total := WalkSearch(context.Background(), testMounts, root, "m", FilesAndFolders, false, func(b []Entry) { batches = append(batches, len(b)) })
+	total := walkSearch(context.Background(), testMounts, folderSearch{root: root, query: "m", kinds: FilesAndFolders}, func(b []Entry) { batches = append(batches, len(b)) })
 	if total != searchCap {
 		t.Errorf("found %d, want the cap %d", total, searchCap)
 	}

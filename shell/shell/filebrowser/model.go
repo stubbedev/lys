@@ -164,15 +164,23 @@ const (
 // past it a folder is a loop a filesystem did not mark as a link.
 const searchDepth = 64
 
-// WalkSearch walks the folder root depth first, on whatever filesystem
-// it lies on, handing every entry whose name matches query and kinds
-// lists to emit in batches as they are found, and returns the match
-// count. Hidden entries (GTK's rule) are skipped, and their subtrees not
-// entered, unless showHidden; linked folders are not entered, which
+// folderSearch is a search of the folders below root for the entries
+// of kinds whose names match query, hidden ones too with showHidden.
+type folderSearch struct {
+	root, query string
+	kinds       Kinds
+	showHidden  bool
+}
+
+// walkSearch walks the search's root depth first, on whatever
+// filesystem it lies on, handing every entry the search finds to emit
+// in batches as they are found, and returns the match count. Hidden
+// entries (GTK's rule) are skipped, and their subtrees not entered,
+// unless the search shows them; linked folders are not entered, which
 // keeps the walk out of loops. A cancelled ctx stops the walk,
 // mid-folder too.
-func WalkSearch(ctx context.Context, mounts *vfs.Mounts, root, query string, kinds Kinds, showHidden bool, emit func([]Entry)) int {
-	match := newTextFilter(query)
+func walkSearch(ctx context.Context, mounts *vfs.Mounts, search folderSearch, emit func([]Entry)) int {
+	match := newTextFilter(search.query)
 	var batch []Entry
 	found := 0
 	flush := func() {
@@ -185,7 +193,7 @@ func WalkSearch(ctx context.Context, mounts *vfs.Mounts, root, query string, kin
 		loc   string
 		depth int
 	}
-	stack := []folder{{root, 0}}
+	stack := []folder{{search.root, 0}}
 walk:
 	for len(stack) > 0 && found < searchCap {
 		dir := stack[len(stack)-1]
@@ -200,18 +208,18 @@ walk:
 		}
 		slices.SortFunc(infos, func(a, b vfs.Info) int { return strings.Compare(a.Name, b.Name) })
 		var listed map[string]bool
-		if !showHidden {
+		if !search.showHidden {
 			listed = hiddenNames(mounts, dir.loc)
 		}
 		for _, info := range infos {
 			if ctx.Err() != nil {
 				return found
 			}
-			if !showHidden && hiddenName(info.Name, listed) {
+			if !search.showHidden && hiddenName(info.Name, listed) {
 				continue
 			}
 			loc := vfs.Join(dir.loc, info.Name)
-			if match.matches(info.Name) && (info.IsDir || kinds != FoldersOnly) {
+			if match.matches(info.Name) && (info.IsDir || search.kinds != FoldersOnly) {
 				batch = append(batch, Entry{Path: loc, IsDir: info.IsDir, Size: info.Size, Modified: info.Modified})
 				found++
 				if len(batch) >= searchBatch {

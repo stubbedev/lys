@@ -1894,7 +1894,7 @@ func (c *Browser) setSearch(query string) {
 	c.stopWalk = cancel
 	s, root, hidden, mounts := c.s, c.s.dir, c.s.hidden, c.mounts
 	c.offLoop.Go(func() {
-		WalkSearch(ctx, mounts, root, query, s.kinds, hidden, func(found []Entry) {
+		walkSearch(ctx, mounts, folderSearch{root: root, query: query, kinds: s.kinds, showHidden: hidden}, func(found []Entry) {
 			ranked := rankMatches(found, root, query)
 			c.d.Invoke(func() {
 				if ctx.Err() == nil && c.s == s && s.addFound(query, ranked) {
