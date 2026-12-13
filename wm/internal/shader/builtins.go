@@ -113,9 +113,10 @@ func atan2(y, x float32) float32 {
 	return float32(gomath.Atan2(float64(y), float64(x)))
 }
 
-var builtins = map[string]*builtin{}
+var builtins = builtinTable()
 
-func init() {
+func builtinTable() map[string]*builtin {
+	table := map[string]*builtin{}
 	for _, b := range []*builtin{
 		{name: "radians", ext: extRadians, f1: func(x float32) float32 { return float32(x * (math.Pi / 180)) }},
 		{name: "degrees", ext: extDegrees, f1: func(x float32) float32 { return float32(x * (180 / math.Pi)) }},
@@ -152,8 +153,9 @@ func init() {
 		{name: "reflect", sig: sigGen2, ext: extReflect},
 		{name: "refract", sig: sigRefract, ext: extRefract},
 		{name: "matrixCompMult", sig: sigMatrix},
+		{name: "atan", ext: extAtan, f1: via(gomath.Atan), f2: atan2},
 	} {
-		builtins[b.name] = b
+		table[b.name] = b
 	}
-	builtins["atan"] = &builtin{name: "atan", ext: extAtan, f1: via(gomath.Atan), f2: atan2}
+	return table
 }
