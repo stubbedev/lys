@@ -23,6 +23,7 @@ var containerTypes = map[demux.Format][]string{
 	demux.WAV:        nil,
 	demux.AIFF:       nil,
 	demux.CAF:        nil,
+	demux.AVI:        {"video/vnd.avi", "video/x-msvideo"},
 }
 
 func MimeTypes() []string {
