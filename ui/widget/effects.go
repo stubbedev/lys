@@ -361,5 +361,5 @@ func applyMaskLayer(cv *render.Canvas, v *style.Values, layer *render.Layer, reg
 	if img, ok := resolveLayerImage(m.Image); ok {
 		paintLayerImage(mc, img, layerTile(img, m.Size, m.Pos, m.Repeat, bounds), bounds, render.Corners{})
 	}
-	layer.ApplyMaskLayer(mask, region, m.Luminance)
+	layer.ApplyMaskLayer(mask, region, m.Mode)
 }

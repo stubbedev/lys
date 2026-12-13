@@ -157,12 +157,12 @@ func TestApplyMaskLayerAlphaAndLuminance(t *testing.T) {
 	l := filterLayer(t, RGB(255, 255, 255), 4, 4)
 	mask := cv.Layer(nil, Rect{W: 4, H: 4})
 	mask.Canvas().ClearDevice(Rect{W: 4, H: 4}, RGB(128, 128, 128))
-	l.ApplyMaskLayer(mask, Rect{W: 4, H: 4}, false)
+	l.ApplyMaskLayer(mask, Rect{W: 4, H: 4}, MaskAlpha)
 	if a := l.cv.get(2, 2).A(); a != 255 {
 		t.Errorf("alpha mode read luminance: %d", a)
 	}
 	l = filterLayer(t, RGB(255, 255, 255), 4, 4)
-	l.ApplyMaskLayer(mask, Rect{W: 4, H: 4}, true)
+	l.ApplyMaskLayer(mask, Rect{W: 4, H: 4}, MaskLuminance)
 	if a := l.cv.get(2, 2).A(); a < 124 || a > 132 {
 		t.Errorf("luminance mode: alpha %d, want ~128", a)
 	}

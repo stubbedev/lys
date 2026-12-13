@@ -327,16 +327,26 @@ func (l *Layer) applyRoundedMask(r Rect, radii Corners, region Rect) {
 	}
 }
 
+// MaskMode is which of a mask layer's channels masks: CSS mask-mode.
+type MaskMode uint8
+
+const (
+	// MaskAlpha masks by the mask's alpha channel.
+	MaskAlpha MaskMode = iota
+	// MaskLuminance masks by the mask's luminance, WCAG weights over its
+	// straight channels, times its alpha.
+	MaskLuminance
+)
+
 // ApplyMaskLayer multiplies l's pixels inside region by the mask
-// layer's pixels: the alpha channel for mask-mode alpha, the
-// luminance (WCAG weights over the straight channels) for
-// mask-mode luminance. The mask is positioned at its own coordinates.
-func (l *Layer) ApplyMaskLayer(mask *Layer, region Rect, luminance bool) {
+// layer's pixels, read as mode says. The mask is positioned at its own
+// coordinates.
+func (l *Layer) ApplyMaskLayer(mask *Layer, region Rect, mode MaskMode) {
 	if mask == nil {
 		return
 	}
 	if l.cv.rec != nil {
-		l.cv.record(opArgs{kind: opMaskLayer, layer: l, other: mask, r: region, flag: luminance})
+		l.cv.record(opArgs{kind: opMaskLayer, layer: l, other: mask, r: region, maskMode: mode})
 		return
 	}
 	region = region.Intersect(l.cv.Rect()).Intersect(mask.cv.Rect())
@@ -347,7 +357,7 @@ func (l *Layer) ApplyMaskLayer(mask *Layer, region Rect, luminance bool) {
 		for x := region.X; x < region.X+region.W; x++ {
 			m := mask.cv.get(x, y)
 			cov := m.A()
-			if luminance {
+			if mode == MaskLuminance {
 				s := m.Straight()
 				cov = unorm.Mul(uint8((uint32(s[0])*77+uint32(s[1])*151+uint32(s[2])*28)/256), s[3]) //nolint:gosec // the weights sum to 256
 			}

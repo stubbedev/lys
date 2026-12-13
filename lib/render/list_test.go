@@ -101,7 +101,11 @@ func (s *listScene) paint(cv *Canvas) {
 	a.CrossFade(b, area, 0.35)
 	mask := cv.ScratchLayer(area)
 	mask.Canvas().RoundedRect(Rect{X: 6, Y: 104, W: 50, H: 22}, 8, RGBA(255, 255, 255, 200))
-	a.ApplyMaskLayer(mask, area, s.frame == 2)
+	mode := MaskAlpha
+	if s.frame == 2 {
+		mode = MaskLuminance
+	}
+	a.ApplyMaskLayer(mask, area, mode)
 	mp := &Path{}
 	RoundedRectPath(mp, Rect{X: 4, Y: 102, W: 54, H: 26}, UniformCorners(9))
 	a.ApplyPathMask(mp, area)

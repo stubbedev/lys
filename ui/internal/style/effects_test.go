@@ -163,7 +163,7 @@ func TestMaskGroupParses(t *testing.T) {
 	if !v.Has(PropMaskRepeat) || v.Mask.Repeat != (LayerRepeat{TileNoRepeat, TileNoRepeat}) {
 		t.Error("no-repeat")
 	}
-	if !v.Has(PropMaskMode) || !v.Mask.Luminance {
+	if !v.Has(PropMaskMode) || v.Mask.Mode != render.MaskLuminance {
 		t.Error("luminance mode")
 	}
 	if v = computeTree(s, el("b")); !v.Has(PropMaskImage) || !v.Mask.Image.None() {

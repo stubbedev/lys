@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // Background and mask image layers (css-backgrounds-3 §3, css-images-4
@@ -156,17 +157,17 @@ func (b *Background) Equal(o *Background) bool {
 // — its image, size, position and repeat, positioned and clipped in
 // the border box — and whether it reads luminance instead of alpha.
 type Mask struct {
-	Image     ImageSource
-	Size      LayerSize
-	Pos       [2]AxisPos
-	Repeat    LayerRepeat
-	Luminance bool
+	Image  ImageSource
+	Size   LayerSize
+	Pos    [2]AxisPos
+	Repeat LayerRepeat
+	Mode   render.MaskMode
 }
 
 // Equal reports whether two masks are the same.
 func (m *Mask) Equal(o *Mask) bool {
 	return m.Image.equal(o.Image) && m.Size == o.Size && m.Pos == o.Pos && m.Repeat == o.Repeat &&
-		m.Luminance == o.Luminance
+		m.Mode == o.Mode
 }
 
 // parseMaskImage parses mask-image: one <image>. A list of layers is
@@ -210,20 +211,29 @@ func parseMaskRepeat(ts []token, _ *ctx, v *Values) bool {
 	return ok
 }
 
+// maskModeNamed is the mask mode a mask-mode keyword names:
+// match-source masks as alpha does, for a mask that is an image.
+func maskModeNamed(s string) (render.MaskMode, bool) {
+	switch s {
+	case "match-source", "alpha":
+		return render.MaskAlpha, true
+	case "luminance":
+		return render.MaskLuminance, true
+	}
+	return 0, false
+}
+
 // parseMaskMode parses mask-mode: match-source, alpha or luminance.
 func parseMaskMode(ts []token, _ *ctx, v *Values) bool {
 	s, ok := identOf(components(ts))
-	switch {
-	case !ok:
-		return false
-	case s == "match-source" || s == "alpha":
-		v.Mask.Luminance = false
-	case s == "luminance":
-		v.Mask.Luminance = true
-	default:
+	if !ok {
 		return false
 	}
-	return true
+	mode, ok := maskModeNamed(s)
+	if ok {
+		v.Mask.Mode = mode
+	}
+	return ok
 }
 
 // imageOf parses one <image>: none, url(), a gradient, or image-set().
@@ -615,17 +625,14 @@ func parseMask(ts []token, cx *ctx, v *Values) bool {
 	m := Mask{}
 	l, ok := layerOf(components(ts), cx, func(c []token) bool {
 		s, ok := identOf([][]token{c})
-		switch {
-		case !ok:
-			return false
-		case s == "alpha" || s == "match-source":
-			m.Luminance = false
-		case s == "luminance":
-			m.Luminance = true
-		default:
+		if !ok {
 			return false
 		}
-		return true
+		mode, ok := maskModeNamed(s)
+		if ok {
+			m.Mode = mode
+		}
+		return ok
 	})
 	if !ok || l.Attach != AttachScroll {
 		return false

@@ -246,7 +246,7 @@ var longhands = [numProps]longhand{
 	PropMaskPosition:            at(func(v *Values) *[2]AxisPos { return &v.Mask.Pos }),
 	PropMaskSize:                at(func(v *Values) *LayerSize { return &v.Mask.Size }),
 	PropMaskRepeat:              at(func(v *Values) *LayerRepeat { return &v.Mask.Repeat }),
-	PropMaskMode:                at(func(v *Values) *bool { return &v.Mask.Luminance }),
+	PropMaskMode:                at(func(v *Values) *render.MaskMode { return &v.Mask.Mode }),
 	PropPerspective:             at(func(v *Values) *float64 { return &v.Perspective }),
 	PropTransformStyle:          at(func(v *Values) *bool { return &v.Preserve3D }),
 	PropBackfaceVisibility:      at(func(v *Values) *bool { return &v.BackfaceHidden }),

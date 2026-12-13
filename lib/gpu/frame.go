@@ -1559,10 +1559,10 @@ func (f *frame) CrossFade(l, other *render.Layer, region render.Rect, t float64)
 	f.inPlace(f.layer(l), region.Intersect(f.bounds()).Intersect(f.reach(l)).Intersect(f.reach(other)), o, kindCrossFade, p)
 }
 
-func (f *frame) ApplyMaskLayer(l, mask *render.Layer, region render.Rect, luminance bool) {
+func (f *frame) ApplyMaskLayer(l, mask *render.Layer, region render.Rect, mode render.MaskMode) {
 	m := f.layer(mask)
 	var p prim
-	if luminance {
+	if mode == render.MaskLuminance {
 		p.cols[0] = 1
 	}
 	f.inPlace(f.layer(l), region.Intersect(f.bounds()).Intersect(f.reach(l)).Intersect(f.reach(mask)), m, kindMaskLayer, p)

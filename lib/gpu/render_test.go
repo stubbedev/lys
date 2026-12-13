@@ -402,8 +402,10 @@ func TestRenderLayerMasks(t *testing.T) {
 				switch i {
 				case 0, 1:
 					a.CrossFade(b, region, []float64{0.3, 0.82}[i])
-				case 2, 3:
-					a.ApplyMaskLayer(b, region, i == 3)
+				case 2:
+					a.ApplyMaskLayer(b, region, render.MaskAlpha)
+				case 3:
+					a.ApplyMaskLayer(b, region, render.MaskLuminance)
 				default:
 					p := &render.Path{}
 					render.RoundedRectPath(p, render.Rect{X: box.X + 3, Y: box.Y + 5, W: 30, H: 28}, render.UniformCorners(11))

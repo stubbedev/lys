@@ -101,7 +101,7 @@ type Player interface {
 	// region of the canvas s names, as Canvas.CompositeCrossFade.
 	CompositeCrossFade(s State, from, to *Layer, region Rect, t float64)
 	CrossFade(l, other *Layer, region Rect, t float64)
-	ApplyMaskLayer(l, mask *Layer, region Rect, luminance bool)
+	ApplyMaskLayer(l, mask *Layer, region Rect, mode MaskMode)
 	ApplyPathMask(l *Layer, p *Path, region Rect)
 	ApplyFilters(l *Layer, region Rect, f *Filters, shape FilterShape)
 }
@@ -202,7 +202,7 @@ type opArgs struct {
 	shape    FilterShape
 	layer    *Layer
 	other    *Layer
-	flag     bool
+	maskMode MaskMode
 }
 
 // NewRecorder returns a canvas that records into a fresh List instead
@@ -449,7 +449,7 @@ func (l *List) Play(p Player) {
 		case opCrossFade:
 			p.CrossFade(a.layer, a.other, a.r, a.f[0])
 		case opMaskLayer:
-			p.ApplyMaskLayer(a.layer, a.other, a.r, a.flag)
+			p.ApplyMaskLayer(a.layer, a.other, a.r, a.maskMode)
 		case opPathMask:
 			p.ApplyPathMask(a.layer, a.path, a.r)
 		case opFilters:
@@ -616,8 +616,8 @@ func (p rasterPlayer) CrossFade(l, other *Layer, region Rect, t float64) {
 	rasterOf(l).CrossFade(rasterOf(other), region, t)
 }
 
-func (p rasterPlayer) ApplyMaskLayer(l, mask *Layer, region Rect, luminance bool) {
-	rasterOf(l).ApplyMaskLayer(rasterOf(mask), region, luminance)
+func (p rasterPlayer) ApplyMaskLayer(l, mask *Layer, region Rect, mode MaskMode) {
+	rasterOf(l).ApplyMaskLayer(rasterOf(mask), region, mode)
 }
 
 func (p rasterPlayer) ApplyPathMask(l *Layer, path *Path, region Rect) {
