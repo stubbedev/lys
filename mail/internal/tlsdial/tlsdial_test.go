@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/mail/account"
-	"github.com/stubbedev/lys/mail/transport"
+	"github.com/stubbedev/lys/mail/security"
 )
 
 func listen(t *testing.T) (net.Listener, account.Server) {
@@ -41,7 +41,7 @@ var dialer = net.Dialer{Timeout: 10 * time.Second}
 
 func TestStartTLSHandsTheConnectionToTheProtocolsClient(t *testing.T) {
 	_, s := listen(t)
-	s.Security = transport.StartTLS
+	s.Security = security.StartTLS
 	var gotName string
 	got, err := Dial(context.Background(), s, dialer, Client[string]{
 		StartTLS: func(_ context.Context, conn net.Conn, cfg *tls.Config) (string, error) {
@@ -59,7 +59,7 @@ func TestDialFailuresNameTheStepAndTheServer(t *testing.T) {
 	ln, s := listen(t)
 	refused := errors.New("refused")
 	starttls := s
-	starttls.Security = transport.StartTLS
+	starttls.Security = security.StartTLS
 	never := func(net.Conn) string { t.Error("a client made after a failed handshake"); return "" }
 	for name, c := range map[string]struct {
 		server account.Server

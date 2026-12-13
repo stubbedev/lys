@@ -7,7 +7,7 @@ import (
 	"net"
 
 	"github.com/stubbedev/lys/mail/account"
-	"github.com/stubbedev/lys/mail/transport"
+	"github.com/stubbedev/lys/mail/security"
 )
 
 type Client[C any] struct {
@@ -22,7 +22,7 @@ func Dial[C any](ctx context.Context, s account.Server, d net.Dialer, client Cli
 		return zero, fmt.Errorf("connect to %s: %w", s.Address(), err)
 	}
 	cfg := &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}
-	if s.Security == transport.StartTLS {
+	if s.Security == security.StartTLS {
 		c, err := client.StartTLS(ctx, conn, cfg)
 		if err != nil {
 			_ = conn.Close()

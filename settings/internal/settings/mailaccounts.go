@@ -15,7 +15,7 @@ import (
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/oauth"
-	"github.com/stubbedev/lys/mail/transport"
+	"github.com/stubbedev/lys/mail/security"
 	"github.com/stubbedev/lys/secrets/client"
 )
 
@@ -40,7 +40,7 @@ type mailControl interface {
 type mailServerInput struct {
 	host     string
 	port     string
-	security transport.Security
+	security security.Security
 }
 
 type mailAccountInput struct {

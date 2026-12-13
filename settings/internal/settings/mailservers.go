@@ -9,7 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/oauth"
-	"github.com/stubbedev/lys/mail/transport"
+	"github.com/stubbedev/lys/mail/security"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -168,7 +168,7 @@ func (s *mailServers) signIn(id account.ID) {
 
 type mailServerFields struct {
 	host, port *widget.Entry
-	security   *widget.DropdownOf[transport.Security]
+	security   *widget.DropdownOf[security.Security]
 }
 
 type mailServerForm struct {
@@ -198,10 +198,10 @@ func (s *mailServers) newForm(editing *account.Account) *mailServerForm {
 		sf.host = text(prefix + "-host")
 		sf.port = text(prefix + "-port")
 		sf.port.SetPlaceholder(t.Get("settings-mail-server-port-default"))
-		securities := transport.Securities()
-		items := make([]widget.DropdownItem[transport.Security], len(securities))
+		securities := security.Securities()
+		items := make([]widget.DropdownItem[security.Security], len(securities))
 		for i, sec := range securities {
-			items[i] = widget.DropdownItem[transport.Security]{Label: t.Get("settings-mail-server-security-" + string(sec)), Value: sec}
+			items[i] = widget.DropdownItem[security.Security]{Label: t.Get("settings-mail-server-security-" + string(sec)), Value: sec}
 		}
 		sf.security = widget.NewDropdownOf(k.face, k.textPx(), items, 0)
 		sf.security.SetAccessibleName(t.Get(prefix + "-security"))
@@ -238,7 +238,7 @@ func (sf mailServerFields) fill(s account.Server) {
 	if s.Port != 0 {
 		sf.port.SetText(strconv.Itoa(int(s.Port)))
 	}
-	for i, sec := range transport.Securities() {
+	for i, sec := range security.Securities() {
 		if sec == s.Security {
 			sf.security.SetSelected(i)
 		}

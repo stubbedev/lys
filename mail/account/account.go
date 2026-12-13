@@ -28,7 +28,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/oauth"
-	"github.com/stubbedev/lys/mail/transport"
+	"github.com/stubbedev/lys/mail/security"
 )
 
 const (
@@ -57,7 +57,7 @@ const (
 type Server struct {
 	Host     string
 	Port     uint16
-	Security transport.Security
+	Security security.Security
 	Username string
 }
 
@@ -164,22 +164,22 @@ type rawConfig struct {
 	Accounts     []rawAccount         `yaml:"accounts"`
 }
 
-var defaultPorts = map[Protocol]map[transport.Security]uint16{
-	IMAP: {transport.TLS: 993, transport.StartTLS: 143},
-	SMTP: {transport.TLS: 465, transport.StartTLS: 587},
+var defaultPorts = map[Protocol]map[security.Security]uint16{
+	IMAP: {security.TLS: 993, security.StartTLS: 143},
+	SMTP: {security.TLS: 465, security.StartTLS: 587},
 }
 
 func parseServer(p Protocol, r rawServer, username string) (Server, error) {
 	if r.Host == "" || strings.ContainsFunc(r.Host, func(c rune) bool { return c <= ' ' || c == '/' || c == 0x7f }) {
 		return Server{}, fmt.Errorf("%s host %q: want a host name or address", p, r.Host)
 	}
-	sec := transport.Security(r.Security)
+	sec := security.Security(r.Security)
 	if r.Security == "" {
-		sec = transport.TLS
+		sec = security.TLS
 	}
 	ports, ok := defaultPorts[p][sec]
 	if !ok {
-		return Server{}, fmt.Errorf("%s security %q: want %s", p, r.Security, transport.Names())
+		return Server{}, fmt.Errorf("%s security %q: want %s", p, r.Security, security.Names())
 	}
 	port := ports
 	if r.Port != 0 {

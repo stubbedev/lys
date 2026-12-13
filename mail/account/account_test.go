@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/mail/oauth"
-	"github.com/stubbedev/lys/mail/transport"
+	"github.com/stubbedev/lys/mail/security"
 )
 
 const full = `
@@ -59,10 +59,10 @@ func TestParseReadsEveryFieldWithItsDefaults(t *testing.T) {
 	if got := home.Identities(); len(got) != 1 || got[0] != home.Identity || home.Aliases != nil {
 		t.Errorf("home identities %+v", got)
 	}
-	if work.IMAP != (Server{Host: "imap.example.org", Port: 993, Security: transport.TLS, Username: "ada@example.org"}) {
+	if work.IMAP != (Server{Host: "imap.example.org", Port: 993, Security: security.TLS, Username: "ada@example.org"}) {
 		t.Errorf("work imap %+v", work.IMAP)
 	}
-	if work.SMTP != (Server{Host: "smtp.example.org", Port: 587, Security: transport.StartTLS, Username: "ada"}) {
+	if work.SMTP != (Server{Host: "smtp.example.org", Port: 587, Security: security.StartTLS, Username: "ada"}) {
 		t.Errorf("work smtp %+v", work.SMTP)
 	}
 	if !slices.Equal(work.Watch, []string{Inbox, "Lists"}) || work.Archive != "Archive" || work.Trash != "Bin" || work.Sent != "Sent Items" || work.Drafts != "Entwürfe" || work.InitialFetch != 200 || work.Poll != 5*time.Minute {
@@ -184,7 +184,7 @@ func TestEncodeRoundTripsEveryField(t *testing.T) {
 func TestEncodeLeavesUnsetValuesToTheirDefaults(t *testing.T) {
 	data, err := Encode(Config{Accounts: []Account{{
 		ID: "new", Identity: Identity{Address: "me@new.example"},
-		IMAP: Server{Host: "imap.new.example", Security: transport.StartTLS}, SMTP: Server{Host: "smtp.new.example", Security: transport.TLS},
+		IMAP: Server{Host: "imap.new.example", Security: security.StartTLS}, SMTP: Server{Host: "smtp.new.example", Security: security.TLS},
 	}}})
 	if err != nil {
 		t.Fatal(err)
@@ -335,13 +335,13 @@ func TestParseReadsSignInAccountsWithTheirProvidersServers(t *testing.T) {
 	if gmail.OAuth == nil || gmail.OAuth.Provider.Name != "google" || gmail.OAuth.Client != (oauth.Client{ID: "123.apps.googleusercontent.com", Secret: "not-so-secret"}) {
 		t.Fatalf("gmail signs in with %+v", gmail.OAuth)
 	}
-	if gmail.IMAP != (Server{Host: "imap.gmail.com", Port: 993, Security: transport.TLS, Username: "ada@gmail.example"}) || gmail.SMTP != (Server{Host: "smtp.gmail.com", Port: 465, Security: transport.TLS, Username: "ada@gmail.example"}) {
+	if gmail.IMAP != (Server{Host: "imap.gmail.com", Port: 993, Security: security.TLS, Username: "ada@gmail.example"}) || gmail.SMTP != (Server{Host: "smtp.gmail.com", Port: 465, Security: security.TLS, Username: "ada@gmail.example"}) {
 		t.Errorf("gmail's servers %+v %+v", gmail.IMAP, gmail.SMTP)
 	}
-	if office.OAuth.Provider.Name != "microsoft" || office.OAuth.Client.Secret != "" || office.IMAP.Host != "outlook.office365.com" || office.SMTP != (Server{Host: "smtp.office365.com", Port: 587, Security: transport.StartTLS, Username: "ada@office.example"}) {
+	if office.OAuth.Provider.Name != "microsoft" || office.OAuth.Client.Secret != "" || office.IMAP.Host != "outlook.office365.com" || office.SMTP != (Server{Host: "smtp.office365.com", Port: 587, Security: security.StartTLS, Username: "ada@office.example"}) {
 		t.Errorf("office %+v %+v %+v", office.OAuth, office.IMAP, office.SMTP)
 	}
-	if own.IMAP != (Server{Host: "imap.own.example", Port: 1993, Security: transport.TLS, Username: "ada@own.example"}) || own.SMTP.Port != 587 {
+	if own.IMAP != (Server{Host: "imap.own.example", Port: 1993, Security: security.TLS, Username: "ada@own.example"}) || own.SMTP.Port != 587 {
 		t.Errorf("servers given beside a provider %+v %+v", own.IMAP, own.SMTP)
 	}
 	data, err := Encode(cfg)
@@ -411,7 +411,7 @@ func TestEveryProviderHasAServerOfEachProtocolAndAnyOtherNone(t *testing.T) {
 		}
 	}
 	for _, proto := range []Protocol{IMAP, SMTP} {
-		for _, sec := range transport.Securities() {
+		for _, sec := range security.Securities() {
 			if _, err := parseServer(proto, rawServer{Host: "h", Security: string(sec)}, ""); err != nil {
 				t.Errorf("%s over %s has no default port: %v", proto, sec, err)
 			}

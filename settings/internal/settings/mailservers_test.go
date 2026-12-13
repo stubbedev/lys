@@ -16,7 +16,7 @@ import (
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/oauth"
-	"github.com/stubbedev/lys/mail/transport"
+	"github.com/stubbedev/lys/mail/security"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
@@ -38,8 +38,8 @@ func showsState(s *mailServers) bool {
 func work() mailAccountInput {
 	return mailAccountInput{
 		name: "Work Mail", identityName: "Ada", address: "ada@work.example",
-		imap:     mailServerInput{host: "imap.work.example", security: transport.TLS},
-		smtp:     mailServerInput{host: "smtp.work.example", port: "2525", security: transport.StartTLS},
+		imap:     mailServerInput{host: "imap.work.example", security: security.TLS},
+		smtp:     mailServerInput{host: "smtp.work.example", port: "2525", security: security.StartTLS},
 		password: []byte("hunter2"),
 	}
 }
@@ -63,7 +63,7 @@ func TestAddingAMailAccountChecksItsFields(t *testing.T) {
 		t.Fatalf("add: %+v %q %s", cfg, id, problem)
 	}
 	a := cfg.Accounts[0]
-	if a.Name != "Work Mail" || a.Identity != (account.Identity{Name: "Ada", Address: "ada@work.example"}) || a.IMAP != (account.Server{Host: "imap.work.example", Security: transport.TLS}) || a.SMTP.Port != 2525 {
+	if a.Name != "Work Mail" || a.Identity != (account.Identity{Name: "Ada", Address: "ada@work.example"}) || a.IMAP != (account.Server{Host: "imap.work.example", Security: security.TLS}) || a.SMTP.Port != 2525 {
 		t.Errorf("account %+v", a)
 	}
 	if _, _, problem := addMailAccount(cfg, work()); problem != mailTaken {
@@ -344,7 +344,7 @@ func TestSubmittingTheMailFormSavesThroughLysMailOrSaysWhy(t *testing.T) {
 	}
 	ctl.saveErr = nil
 	s.submit(f, func() { closed++ })
-	if closed != 1 || len(ctl.saved) != 1 || ctl.ids[0] != "work-mail" || ctl.saved[0].Accounts[0].SMTP.Security != transport.StartTLS {
+	if closed != 1 || len(ctl.saved) != 1 || ctl.ids[0] != "work-mail" || ctl.saved[0].Accounts[0].SMTP.Security != security.StartTLS {
 		t.Fatalf("saved %+v as %v, closed %d", ctl.saved, ctl.ids, closed)
 	}
 	if f.password.Text() != "" || !slices.Equal(listedTitles(s), []string{"Work Mail"}) {
@@ -352,7 +352,7 @@ func TestSubmittingTheMailFormSavesThroughLysMailOrSaysWhy(t *testing.T) {
 	}
 
 	edit := s.newForm(&ctl.cfg.Accounts[0])
-	if edit.name.Text() != "Work Mail" || edit.smtp.security.Value() != transport.StartTLS || edit.password.Text() != "" {
+	if edit.name.Text() != "Work Mail" || edit.smtp.security.Value() != security.StartTLS || edit.password.Text() != "" {
 		t.Errorf("the edit form holds %q, %v", edit.name.Text(), edit.smtp.security.Value())
 	}
 	edit.name.SetText("Office")
@@ -527,7 +527,7 @@ func TestABlankHostTakesTheProvidersServerOrNone(t *testing.T) {
 		t.Fatal("no google provider")
 	}
 	s, problem := mailServerInput{}.server("ada", &account.OAuth{Provider: google}, account.IMAP)
-	if problem != "" || s != (account.Server{Host: "imap.gmail.com", Port: 993, Security: transport.TLS, Username: "ada"}) {
+	if problem != "" || s != (account.Server{Host: "imap.gmail.com", Port: 993, Security: security.TLS, Username: "ada"}) {
 		t.Errorf("google's IMAP server: %+v %q", s, problem)
 	}
 	if s, problem := (mailServerInput{}).server("ada", &account.OAuth{Provider: oauth.Provider{Name: "nobody"}}, account.IMAP); problem != mailNoServer {

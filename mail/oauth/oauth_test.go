@@ -16,7 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/oauth/oauthtest"
-	"github.com/stubbedev/lys/mail/transport"
+	"github.com/stubbedev/lys/mail/security"
 )
 
 var now = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
@@ -268,7 +268,7 @@ func TestTheProviderTableIsComplete(t *testing.T) {
 			t.Errorf("%s: mechanism %q", p.Name, p.Mechanism)
 		}
 		for _, s := range []oauth.Server{p.IMAP, p.SMTP} {
-			if s.Host == "" || s.Port == 0 || !slices.Contains(transport.Securities(), s.Security) {
+			if s.Host == "" || s.Port == 0 || !slices.Contains(security.Securities(), s.Security) {
 				t.Errorf("%s: server %+v", p.Name, s)
 			}
 		}
