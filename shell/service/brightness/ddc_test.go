@@ -135,8 +135,8 @@ func (silentBus) Write(p []byte) (int, error) { return len(p), nil }
 func (silentBus) Read([]byte) (int, error)    { return 0, errNAK }
 func (silentBus) Close() error                { return nil }
 
-// fakeI2C repoints devDir at a temp dir holding i2c-N nodes and routes
-// openBus to the given buses; nodes without an entry fail to open.
+// fakeI2C is a device directory holding i2c-N nodes whose buses open
+// to the given fakes; nodes without an entry fail to open.
 type fakeI2C struct {
 	mu    sync.Mutex
 	dir   string
@@ -146,28 +146,32 @@ type fakeI2C struct {
 
 func newFakeI2C(t *testing.T) *fakeI2C {
 	t.Helper()
-	f := &fakeI2C{dir: t.TempDir(), buses: map[uint32]i2cBus{}, sysfs: newFakeSysfs(t)}
-	origDir, origOpen, origSleep := devDir, openBus, ddcSleep
-	devDir = f.dir
-	openBus = func(path string) (i2cBus, error) {
-		n, err := strconv.ParseUint(filepath.Base(path)[len(i2cNodePrefix):], 10, 32)
-		if err != nil {
-			return nil, err
-		}
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		bus, ok := f.buses[uint32(n)]
-		if !ok {
-			return nil, os.ErrPermission
-		}
-		if m, ok := bus.(*fakeMonitor); ok {
-			return &fakeConn{m: m}, nil
-		}
-		return bus, nil
+	return &fakeI2C{dir: t.TempDir(), buses: map[uint32]i2cBus{}, sysfs: newFakeSysfs(t)}
+}
+
+func (f *fakeI2C) open(path string) (i2cBus, error) {
+	n, err := strconv.ParseUint(filepath.Base(path)[len(i2cNodePrefix):], 10, 32)
+	if err != nil {
+		return nil, err
 	}
-	ddcSleep = func(time.Duration) {}
-	t.Cleanup(func() { devDir, openBus, ddcSleep = origDir, origOpen, origSleep })
-	return f
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	bus, ok := f.buses[uint32(n)]
+	if !ok {
+		return nil, os.ErrPermission
+	}
+	if m, ok := bus.(*fakeMonitor); ok {
+		return &fakeConn{m: m}, nil
+	}
+	return bus, nil
+}
+
+func (f *fakeI2C) hardware() hardware {
+	hw := f.sysfs.hardware()
+	hw.devDir = f.dir
+	hw.openBus = f.open
+	hw.sleep = func(time.Duration) {}
+	return hw
 }
 
 func (f *fakeI2C) plug(t *testing.T, n uint32, bus i2cBus) {
@@ -182,7 +186,7 @@ func (f *fakeI2C) plugOn(t *testing.T, n uint32, bus i2cBus, connector string) {
 
 func (f *fakeI2C) plugAt(t *testing.T, n uint32, bus i2cBus, parent string) {
 	t.Helper()
-	if _, err := os.Lstat(filepath.Join(i2cAdapterDir, i2cNodePrefix+strconv.FormatUint(uint64(n), 10))); os.IsNotExist(err) {
+	if _, err := os.Lstat(filepath.Join(f.sysfs.adapters, i2cNodePrefix+strconv.FormatUint(uint64(n), 10))); os.IsNotExist(err) {
 		f.sysfs.adapter(n, parent)
 	}
 	path := filepath.Join(f.dir, i2cNodePrefix+strconv.FormatUint(uint64(n), 10))
@@ -315,7 +319,7 @@ func TestScanKeepsOnlyAnsweringMonitors(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	m := newDDCManager()
+	m := newDDCManager(fake.hardware())
 	added, removed := m.refresh()
 	if len(added) != 1 || added[0] != "ddci2c-7" || len(removed) != 0 {
 		t.Fatalf("refresh = %v / %v, want ddci2c-7 added", added, removed)
@@ -334,7 +338,7 @@ func TestRefreshReconcilesUnplugs(t *testing.T) {
 	first := &fakeMonitor{current: 30, max: 100}
 	fake.plug(t, 3, first)
 	fake.plug(t, 5, &fakeMonitor{current: 60, max: 100})
-	m := newDDCManager()
+	m := newDDCManager(fake.hardware())
 	if added, _ := m.refresh(); len(added) != 2 {
 		t.Fatalf("added = %v", added)
 	}
@@ -355,7 +359,7 @@ func TestSetRawClampsAndRetries(t *testing.T) {
 	fake := newFakeI2C(t)
 	monitor := &fakeMonitor{current: 10, max: 80, failWrites: 2}
 	fake.plug(t, 1, monitor)
-	m := newDDCManager()
+	m := newDDCManager(fake.hardware())
 	m.refresh()
 	if err := m.setRaw("ddci2c-1", 500); err != nil {
 		t.Fatalf("setRaw: %v", err)
@@ -382,7 +386,7 @@ func TestSetRawFailsAWriteTheMonitorDropsAndCachesWhatItReads(t *testing.T) {
 	fake := newFakeI2C(t)
 	monitor := &fakeMonitor{current: 30, max: 100, asleep: true}
 	fake.plug(t, 1, monitor)
-	m := newDDCManager()
+	m := newDDCManager(fake.hardware())
 	m.refresh()
 	if err := m.setRaw("ddci2c-1", 90); !errors.Is(err, errDDCUnconfirmed) {
 		t.Fatalf("a dropped write = %v, want errDDCUnconfirmed", err)
@@ -404,12 +408,12 @@ func TestClosedManagerOpensNothing(t *testing.T) {
 	monitor := &fakeMonitor{current: 30, max: 100}
 	fake.plug(t, 3, monitor)
 	opened := 0
-	open := openBus
-	openBus = func(path string) (i2cBus, error) {
+	hw := fake.hardware()
+	hw.openBus = func(path string) (i2cBus, error) {
 		opened++
-		return open(path)
+		return fake.open(path)
 	}
-	m := newDDCManager()
+	m := newDDCManager(hw)
 	m.close()
 	added, removed := m.refresh()
 	if len(added)+len(removed) != 0 || opened != 0 || len(m.devices()) != 0 {
@@ -421,12 +425,13 @@ func TestScanFinishingAfterCloseReleasesWhatItOpened(t *testing.T) {
 	fake := newFakeI2C(t)
 	monitor := &fakeMonitor{current: 30, max: 100}
 	fake.plug(t, 3, monitor)
-	m := newDDCManager()
-	open := openBus
-	openBus = func(path string) (i2cBus, error) {
+	var m *ddcManager
+	hw := fake.hardware()
+	hw.openBus = func(path string) (i2cBus, error) {
 		m.close()
-		return open(path)
+		return fake.open(path)
 	}
+	m = newDDCManager(hw)
 	added, _ := m.refresh()
 	if len(added) != 0 || len(m.devices()) != 0 {
 		t.Errorf("a scan outlasting close kept monitors: added %v, devices %v", added, m.devices())

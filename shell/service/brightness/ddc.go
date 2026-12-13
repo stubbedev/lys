@@ -55,13 +55,9 @@ const (
 	// and "i2c" so the dropdown's friendly-name lookup reads them as
 	// external monitors.
 	ddcNamePrefix = "ddci2c-"
-	// i2cNodePrefix is the per-bus node name under devDir.
+	// i2cNodePrefix is the per-bus node name under the device directory.
 	i2cNodePrefix = "i2c-"
 )
-
-// devDir is where Linux exposes i2c bus nodes; a var so tests can
-// repoint it.
-var devDir = "/dev"
 
 // i2cBus is one opened bus with the DDC/CI slave selected: plain
 // write(2)/read(2) transfers to that address.
@@ -71,10 +67,9 @@ type i2cBus interface {
 	Close() error
 }
 
-// openBus opens a /dev/i2c-N node for DDC/CI; a var so tests can
-// substitute fake monitors.
-var openBus = func(path string) (i2cBus, error) {
-	file, err := os.OpenFile(path, os.O_RDWR, 0) //nolint:gosec // the path is devDir plus a parsed i2c-N entry
+// openI2C opens a /dev/i2c-N node for DDC/CI.
+func openI2C(path string) (i2cBus, error) {
+	file, err := os.OpenFile(path, os.O_RDWR, 0) //nolint:gosec // the path is the device directory plus a parsed i2c-N entry
 	if err != nil {
 		return nil, err
 	}
@@ -164,16 +159,10 @@ func decodeVCP(payload []byte) (vcpValue, error) {
 // ddcHandle serializes transactions on one bus and keeps the quiet
 // time the display needs between commands.
 type ddcHandle struct {
-	bus  i2cBus
-	next time.Time
-	// sleep is time.Sleep; tests stub it.
+	bus   i2cBus
+	next  time.Time
 	sleep func(time.Duration)
 }
-
-// ddcSleep is the pause primitive handles use; tests stub it.
-var ddcSleep = time.Sleep
-
-func newHandle(bus i2cBus) *ddcHandle { return &ddcHandle{bus: bus, sleep: ddcSleep} }
 
 func (h *ddcHandle) wait() {
 	if d := time.Until(h.next); d > 0 {
@@ -283,12 +272,15 @@ func (d *ddcDisplay) close() {
 // ddcManager owns the open handles (DdcManager). Its lock guards the
 // map and the cached levels only.
 type ddcManager struct {
+	hw       hardware
 	mu       sync.Mutex
 	displays map[string]*ddcDisplay
 	closed   bool
 }
 
-func newDDCManager() *ddcManager { return &ddcManager{displays: map[string]*ddcDisplay{}} }
+func newDDCManager(hw hardware) *ddcManager {
+	return &ddcManager{hw: hw, displays: map[string]*ddcDisplay{}}
+}
 
 // scannedDisplay pairs a probe result with its handle.
 type scannedDisplay struct {
@@ -300,21 +292,21 @@ type scannedDisplay struct {
 // that answer the luminance query. The probe is single-attempt: most
 // buses (sensors, HDMI audio) never answer, and retrying each would
 // make the scan needlessly slow.
-func scan() []scannedDisplay {
+func (hw hardware) scan() []scannedDisplay {
 	var found []scannedDisplay
-	for _, bus := range i2cBuses() {
-		path := filepath.Join(devDir, i2cNodePrefix+strconv.FormatUint(uint64(bus), 10))
-		dev, err := openBus(path)
+	for _, bus := range hw.i2cBuses() {
+		path := filepath.Join(hw.devDir, i2cNodePrefix+strconv.FormatUint(uint64(bus), 10))
+		dev, err := hw.openBus(path)
 		if err != nil {
 			continue
 		}
-		handle := newHandle(dev)
+		handle := &ddcHandle{bus: dev, sleep: hw.sleep}
 		value, err := handle.getVCP(vcpLuminance)
 		if err != nil {
 			_ = dev.Close()
 			continue
 		}
-		connector, err := i2cConnector(bus)
+		connector, err := hw.i2cConnector(bus)
 		if err != nil {
 			log.Printf("%v", err)
 		}
@@ -328,10 +320,10 @@ func scan() []scannedDisplay {
 
 // i2cBuses lists the bus numbers of every /dev/i2c-N node, sorted;
 // empty when i2c-dev is not loaded.
-func i2cBuses() []uint32 {
-	entries, err := os.ReadDir(devDir)
+func (hw hardware) i2cBuses() []uint32 {
+	entries, err := os.ReadDir(hw.devDir)
 	if err != nil {
-		log.Printf("brightness: cannot read %s to find i2c buses: %v", devDir, err)
+		log.Printf("brightness: cannot read %s to find i2c buses: %v", hw.devDir, err)
 		return nil
 	}
 	var buses []uint32
@@ -359,7 +351,7 @@ func (m *ddcManager) refresh() (added, removed []string) {
 	if closed {
 		return nil, nil
 	}
-	scanned := scan()
+	scanned := m.hw.scan()
 	next := make(map[string]*ddcDisplay, len(scanned))
 	m.mu.Lock()
 	if m.closed {

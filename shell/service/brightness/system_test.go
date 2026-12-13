@@ -12,22 +12,18 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
-// newTestSystem builds a System on a faked backlight class with
-// injected uevents; the caller has already faked devDir for external
-// monitors.
-func newTestSystem(t *testing.T, class backlight.Class, external bool) *System {
+func newTestSystem(t *testing.T, class backlight.Class, fake *fakeI2C, external bool) *System {
 	t.Helper()
-	sys, _ := newTestSystemWithEvents(t, class, external)
+	sys, _ := newTestSystemWithEvents(t, class, fake, external)
 	return sys
 }
 
-func newTestSystemWithEvents(t *testing.T, class backlight.Class, external bool) (*System, *udevmonitortest.Group) {
+func newTestSystemWithEvents(t *testing.T, class backlight.Class, fake *fakeI2C, external bool) (*System, *udevmonitortest.Group) {
 	t.Helper()
 	udev := udevmonitortest.New(t)
-	orig := listenUevents
-	listenUevents = udev.Listen
-	t.Cleanup(func() { listenUevents = orig })
-	sys := NewSystem(class, nil, external)
+	hw := fake.hardware()
+	hw.listen = udev.Listen
+	sys := newSystem(class, nil, hw, external)
 	sys.settle = 0
 	sys.rewriteInterval = time.Millisecond
 	t.Cleanup(func() { _ = sys.Close() })
@@ -70,7 +66,7 @@ func TestExternalMonitorsAppearAfterTheDetachedScan(t *testing.T) {
 	class := backlighttest.Fake(t, nil)
 	fake := newFakeI2C(t)
 	fake.plug(t, 6, &fakeMonitor{current: 40, max: 100})
-	sys := newTestSystem(t, class, true)
+	sys := newTestSystem(t, class, fake, true)
 	waittest.Until(t, func() bool { return len(ddcNames(t, sys)) == 1 }, "the initial DDC scan")
 }
 
@@ -78,7 +74,7 @@ func TestExternalDisabledNeverScans(t *testing.T) {
 	class := backlighttest.Fake(t, nil)
 	fake := newFakeI2C(t)
 	fake.plug(t, 6, &fakeMonitor{current: 40, max: 100})
-	sys, events := newTestSystemWithEvents(t, class, false)
+	sys, events := newTestSystemWithEvents(t, class, fake, false)
 	events.Send("ACTION=change", "SUBSYSTEM=drm", "HOTPLUG=1")
 	time.Sleep(quietWindow)
 	if names := ddcNames(t, sys); len(names) != 0 {
@@ -90,7 +86,7 @@ func TestDRMHotplugRescansAndTicks(t *testing.T) {
 	class := backlighttest.Fake(t, nil)
 	fake := newFakeI2C(t)
 	fake.plug(t, 1, &fakeMonitor{current: 20, max: 100})
-	sys, events := newTestSystemWithEvents(t, class, true)
+	sys, events := newTestSystemWithEvents(t, class, fake, true)
 	ticks, stop, err := sys.Subscribe(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -128,7 +124,7 @@ func TestSetRoutesDDCNamesToTheMonitor(t *testing.T) {
 	fake := newFakeI2C(t)
 	monitor := &fakeMonitor{current: 10, max: 200}
 	fake.plug(t, 2, monitor)
-	sys := newTestSystem(t, class, true)
+	sys := newTestSystem(t, class, fake, true)
 	waittest.Until(t, func() bool { return len(ddcNames(t, sys)) == 1 }, "the initial DDC scan")
 
 	if err := sys.Set(context.Background(), "ddci2c-2", 50); err != nil {
@@ -156,7 +152,7 @@ func TestSetRoutesDDCNamesToTheMonitor(t *testing.T) {
 
 func TestSubscribeStopsAndRefusesAfterClose(t *testing.T) {
 	class := backlighttest.Fake(t, nil)
-	sys := newTestSystem(t, class, false)
+	sys := newTestSystem(t, class, newFakeI2C(t), false)
 	ticks, stop, err := sys.Subscribe(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -175,7 +171,7 @@ func TestSetExternalOffClosesTheBusesAndStopsScanning(t *testing.T) {
 	fake := newFakeI2C(t)
 	monitor := &fakeMonitor{current: 40, max: 100}
 	fake.plug(t, 6, monitor)
-	sys, events := newTestSystemWithEvents(t, class, true)
+	sys, events := newTestSystemWithEvents(t, class, fake, true)
 	waittest.Until(t, func() bool { return len(ddcNames(t, sys)) == 1 }, "the initial DDC scan")
 	ticks, stop, err := sys.Subscribe(t.Context())
 	if err != nil {
@@ -213,7 +209,7 @@ func TestSetExternalOnScansAndARepeatDoesNot(t *testing.T) {
 	class := backlighttest.Fake(t, nil)
 	fake := newFakeI2C(t)
 	fake.plug(t, 6, &fakeMonitor{current: 40, max: 100})
-	sys, _ := newTestSystemWithEvents(t, class, false)
+	sys, _ := newTestSystemWithEvents(t, class, fake, false)
 	if names := ddcNames(t, sys); len(names) != 0 {
 		t.Fatalf("enable-external off found %v", names)
 	}

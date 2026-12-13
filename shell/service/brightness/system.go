@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/drmconn"
 	"github.com/stubbedev/lys/desktop/service/backlight"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/udevmonitor"
@@ -31,9 +32,25 @@ const (
 // subsystems are the devices whose events re-scan DDC.
 var subsystems = []string{"drm"}
 
-// listenUevents opens the socket udevd broadcasts DRM hotplug on; a var
-// so tests can inject events.
-var listenUevents = udevmonitor.Listen
+type hardware struct {
+	devDir        string
+	drmDir        string
+	i2cAdapterDir string
+	openBus       func(path string) (i2cBus, error)
+	sleep         func(time.Duration)
+	listen        func(subsystems []string) (*udevmonitor.Listener, error)
+}
+
+func linuxHardware() hardware {
+	return hardware{
+		devDir:        "/dev",
+		drmDir:        drmconn.Dir,
+		i2cAdapterDir: "/sys/bus/i2c/devices",
+		openBus:       openI2C,
+		sleep:         time.Sleep,
+		listen:        udevmonitor.Listen,
+	}
+}
 
 func isDRMHotplug(ev udevmonitor.Event) bool {
 	return ev.Subsystem == "drm" && ev.Action == udevmonitor.Change && ev.Props["HOTPLUG"] == "1"
@@ -43,6 +60,7 @@ func isDRMHotplug(ev udevmonitor.Event) bool {
 // external monitors are enabled, DDC/CI monitors found by a detached
 // scan and re-scanned on DRM hotplug.
 type System struct {
+	hw    hardware
 	sysfs *backlight.Sysfs
 	ddc   atomic.Pointer[ddcManager]
 	ticks *backlight.Broadcast
@@ -67,7 +85,12 @@ type System struct {
 // writes through sysfs. A missing udev socket degrades to no DDC
 // hotplug instead of failing.
 func NewSystem(class backlight.Class, bus *dbus.Conn, external bool) *System {
+	return newSystem(class, bus, linuxHardware(), external)
+}
+
+func newSystem(class backlight.Class, bus *dbus.Conn, hw hardware, external bool) *System {
 	s := &System{
+		hw:        hw,
 		sysfs:     backlight.NewSysfs(class, bus),
 		ticks:     backlight.NewBroadcast(),
 		pending:   map[string]uint32{},
@@ -94,7 +117,7 @@ func (s *System) SetExternal(on bool) {
 		}
 		return
 	}
-	if m := newDDCManager(); s.ddc.CompareAndSwap(nil, m) {
+	if m := newDDCManager(s.hw); s.ddc.CompareAndSwap(nil, m) {
 		s.scanDDC(m, 0)
 	}
 }
@@ -104,7 +127,7 @@ func (s *System) start() {
 	if err != nil {
 		panic(fmt.Errorf("brightness: watch the backlights just started: %w", err))
 	}
-	if reader, err := listenUevents(subsystems); err == nil {
+	if reader, err := s.hw.listen(subsystems); err == nil {
 		s.events = reader
 	} else {
 		log.Printf("brightness: no DDC hotplug: %v", err)

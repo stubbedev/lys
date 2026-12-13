@@ -28,7 +28,7 @@ func TestQueuedDDCLevelShowsAndTicksBeforeTheWriteLands(t *testing.T) {
 	fake := newFakeI2C(t)
 	monitor := &fakeMonitor{current: 40, max: 100, hold: make(chan struct{})}
 	fake.plugOn(t, 2, monitor, "card1-DP-2")
-	sys := newTestSystem(t, class, true)
+	sys := newTestSystem(t, class, fake, true)
 	waittest.Until(t, func() bool { return len(ddcNames(t, sys)) == 1 }, "the initial DDC scan")
 	ticks, stop, err := sys.Subscribe(t.Context())
 	if err != nil {
@@ -71,7 +71,7 @@ func TestFailedDDCWriteFallsBackToTheMonitorsLevel(t *testing.T) {
 	fake := newFakeI2C(t)
 	monitor := &fakeMonitor{current: 40, max: 100, failWrites: 1 << 20}
 	fake.plug(t, 2, monitor)
-	sys := newTestSystem(t, class, true)
+	sys := newTestSystem(t, class, fake, true)
 	sys.rewriteWindow = 0
 	waittest.Until(t, func() bool { return len(ddcNames(t, sys)) == 1 }, "the initial DDC scan")
 	if err := sys.Set(context.Background(), "ddci2c-2", 90); err != nil {
@@ -98,7 +98,7 @@ func TestADDCLevelAWakingMonitorDropsIsWrittenAgainUntilItApplies(t *testing.T) 
 	fake := newFakeI2C(t)
 	monitor := &fakeMonitor{current: 24, max: 100}
 	fake.plug(t, 2, monitor)
-	sys := newTestSystem(t, class, true)
+	sys := newTestSystem(t, class, fake, true)
 	waittest.Until(t, func() bool { return len(ddcNames(t, sys)) == 1 }, "the initial DDC scan")
 	monitor.mu.Lock()
 	monitor.asleep = true
@@ -126,7 +126,7 @@ func TestADDCLevelTheMonitorNeverAppliesIsGivenUpOnAtItsReadLevel(t *testing.T) 
 	fake := newFakeI2C(t)
 	monitor := &fakeMonitor{current: 24, max: 100, asleep: true}
 	fake.plug(t, 2, monitor)
-	sys := newTestSystem(t, class, true)
+	sys := newTestSystem(t, class, fake, true)
 	sys.rewriteWindow = 20 * time.Millisecond
 	waittest.Until(t, func() bool { return len(ddcNames(t, sys)) == 1 }, "the initial DDC scan")
 
@@ -149,7 +149,7 @@ func TestANewerDDCLevelReplacesOneStillBeingWrittenAgain(t *testing.T) {
 	fake := newFakeI2C(t)
 	monitor := &fakeMonitor{current: 24, max: 100, asleep: true}
 	fake.plug(t, 2, monitor)
-	sys := newTestSystem(t, class, true)
+	sys := newTestSystem(t, class, fake, true)
 	waittest.Until(t, func() bool { return len(ddcNames(t, sys)) == 1 }, "the initial DDC scan")
 
 	if err := sys.Set(context.Background(), "ddci2c-2", 80); err != nil {

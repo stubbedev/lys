@@ -9,24 +9,31 @@ import (
 )
 
 type fakeSysfs struct {
-	t       *testing.T
-	devices string
+	t        *testing.T
+	devices  string
+	drm      string
+	adapters string
 }
 
 func newFakeSysfs(t *testing.T) *fakeSysfs {
 	t.Helper()
 	root := t.TempDir()
-	f := &fakeSysfs{t: t, devices: filepath.Join(root, "devices", "pci0000:00", "0000:00:02.0")}
-	drm, adapters := filepath.Join(root, "class", "drm"), filepath.Join(root, "bus", "i2c", "devices")
-	for _, dir := range []string{f.devices, drm, adapters} {
+	f := &fakeSysfs{
+		t:        t,
+		devices:  filepath.Join(root, "devices", "pci0000:00", "0000:00:02.0"),
+		drm:      filepath.Join(root, "class", "drm"),
+		adapters: filepath.Join(root, "bus", "i2c", "devices"),
+	}
+	for _, dir := range []string{f.devices, f.drm, f.adapters} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	origDRM, origAdapters := drmDir, i2cAdapterDir
-	drmDir, i2cAdapterDir = drm, adapters
-	t.Cleanup(func() { drmDir, i2cAdapterDir = origDRM, origAdapters })
 	return f
+}
+
+func (f *fakeSysfs) hardware() hardware {
+	return hardware{drmDir: f.drm, i2cAdapterDir: f.adapters}
 }
 
 func (f *fakeSysfs) link(target, link string) {
@@ -42,7 +49,7 @@ func (f *fakeSysfs) connector(sysname string) string {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		f.t.Fatal(err)
 	}
-	f.link(dir, filepath.Join(drmDir, sysname))
+	f.link(dir, filepath.Join(f.drm, sysname))
 	return dir
 }
 
@@ -52,7 +59,7 @@ func (f *fakeSysfs) adapter(bus uint32, parent string) string {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		f.t.Fatal(err)
 	}
-	f.link(dir, filepath.Join(i2cAdapterDir, filepath.Base(dir)))
+	f.link(dir, filepath.Join(f.adapters, filepath.Base(dir)))
 	return dir
 }
 
@@ -62,12 +69,13 @@ func TestI2CConnectorFromDPAuxAndHDMIDDCLink(t *testing.T) {
 	hdmi := sysfs.adapter(3, sysfs.devices)
 	sysfs.link(hdmi, filepath.Join(sysfs.connector("card1-HDMI-A-1"), "ddc"))
 	sysfs.adapter(9, sysfs.devices)
+	hw := sysfs.hardware()
 	for bus, want := range map[uint32]string{6: "DP-2", 3: "HDMI-A-1", 9: ""} {
-		if got, err := i2cConnector(bus); err != nil || got != want {
+		if got, err := hw.i2cConnector(bus); err != nil || got != want {
 			t.Errorf("i2c-%d lights %q (%v), want %q", bus, got, err, want)
 		}
 	}
-	if got, err := i2cConnector(12); err == nil {
+	if got, err := hw.i2cConnector(12); err == nil {
 		t.Errorf("a bus with no adapter resolved to %q", got)
 	}
 }
