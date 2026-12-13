@@ -274,7 +274,7 @@ func (b *Backend) Outputs() []*Output {
 	return slices.Clone(b.outputs)
 }
 
-func (b *Backend) AddOutput() (*Output, error) {
+func (b *Backend) AddOutput() (_ *Output, err error) {
 	b.next++
 	o := &Output{backend: b, name: fmt.Sprintf("NESTED-%d", b.next)}
 	o.clock = backend.NewFrameClock(b.loop.Compose, o.frameReady, o.runFrame, &backend.Latch{
@@ -282,16 +282,20 @@ func (b *Backend) AddOutput() (*Output, error) {
 		Wait: o.latchWait,
 		Wake: func(after time.Duration) error { return o.latch.ArmFrame(after) },
 	})
-	var err error
 	if o.latch, err = b.loop.AddTimer(o.clock.Woke); err != nil {
 		return nil, err
 	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, o.release())
+		}
+	}()
 	if o.surface, err = b.compositor.CreateSurface(surfaceEvents{}); err != nil {
-		return nil, errors.Join(err, o.latch.Remove())
+		return nil, err
 	}
 	if b.deadlines != nil {
 		if o.deadline, err = b.deadlines.GetDeadline(hostDeadline{o}, o.surface); err != nil {
-			return nil, errors.Join(err, o.latch.Remove())
+			return nil, err
 		}
 	}
 	if o.xdgSurface, err = b.wmBase.GetXdgSurface(xdgSurfaceEvents{o}, o.surface); err != nil {
@@ -438,14 +442,19 @@ func (o *Output) resize(size image.Point) error {
 }
 
 func (o *Output) releaseBuffers() error {
-	var errs []error
-	for _, buf := range o.buffers {
-		errs = append(errs, buf.wl.Destroy())
-	}
+	errs := []error{destroyBuffers(o.buffers)}
 	o.buffers, o.drawing = nil, nil
 	if o.free != nil {
 		errs = append(errs, o.free())
 		o.free = nil
+	}
+	return errors.Join(errs...)
+}
+
+func destroyBuffers(buffers []*buffer) error {
+	errs := make([]error, 0, len(buffers))
+	for _, buf := range buffers {
+		errs = append(errs, buf.wl.Destroy())
 	}
 	return errors.Join(errs...)
 }
@@ -598,13 +607,27 @@ func (o *Output) destroy() error {
 		return nil
 	}
 	b.outputs = slices.Delete(b.outputs, i, i+1)
-	errs := []error{o.releaseBuffers(), o.latch.Remove(), o.toplevel.Destroy(), o.xdgSurface.Destroy(), o.surface.Destroy()}
-	if o.deadline != nil {
-		errs = append(errs, o.deadline.Destroy())
-	}
+	errs := []error{o.releaseBuffers(), o.release()}
 	if o.configured {
 		o.configured = false
 		errs = append(errs, b.handler.OutputRemoved(o))
+	}
+	return errors.Join(errs...)
+}
+
+func (o *Output) release() error {
+	errs := []error{o.latch.Remove()}
+	if o.toplevel != nil {
+		errs = append(errs, o.toplevel.Destroy())
+	}
+	if o.xdgSurface != nil {
+		errs = append(errs, o.xdgSurface.Destroy())
+	}
+	if o.surface != nil {
+		errs = append(errs, o.surface.Destroy())
+	}
+	if o.deadline != nil {
+		errs = append(errs, o.deadline.Destroy())
 	}
 	return errors.Join(errs...)
 }

@@ -206,18 +206,18 @@ func (c *dmabufChain) allocate(o *Output, size image.Point) ([]*buffer, func() e
 		}
 		return errors.Join(errs...)
 	}
-	buffers := make([]*buffer, dmabufBuffers)
-	for i := range buffers {
+	buffers := make([]*buffer, 0, dmabufBuffers)
+	for range dmabufBuffers {
 		s, err := c.stack.allocate(size, c.modifiers)
 		if err != nil {
-			return nil, nil, errors.Join(err, free())
+			return nil, nil, errors.Join(err, destroyBuffers(buffers), free())
 		}
 		shared = append(shared, s)
 		buf := &buffer{target: s.target, prepare: s.prepare}
 		if buf.wl, err = c.hostBuffer(o, buf, s.dmabuf); err != nil {
-			return nil, nil, errors.Join(err, free())
+			return nil, nil, errors.Join(err, destroyBuffers(buffers), free())
 		}
-		buffers[i] = buf
+		buffers = append(buffers, buf)
 	}
 	return buffers, free, nil
 }
@@ -230,14 +230,17 @@ func (c *dmabufChain) hostBuffer(o *Output, buf *buffer, d gpu.DMABUF) (*cw.WlBu
 	hi, lo := wire.Halves(uint64(d.Modifier))
 	for i, p := range d.Planes {
 		if err := params.Add(p.FD, uint32(i), p.Offset, p.Stride, hi, lo); err != nil {
-			return nil, err
+			return nil, errors.Join(err, params.Destroy())
 		}
 	}
 	wl, err := params.CreateImmed(bufferEvents{o, buf}, int32(d.Size.X), int32(d.Size.Y), uint32(d.Format), 0) //nolint:gosec // buffer sizes fit the protocol
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, params.Destroy())
 	}
-	return wl, params.Destroy()
+	if err := params.Destroy(); err != nil {
+		return nil, errors.Join(err, wl.Destroy())
+	}
+	return wl, nil
 }
 
 func (c *dmabufChain) close() error {

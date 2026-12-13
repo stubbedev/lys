@@ -55,13 +55,16 @@ func (c *shmChain) allocate(o *Output, size image.Point) ([]*buffer, func() erro
 	if err != nil {
 		return nil, nil, errors.Join(err, free())
 	}
-	buffers := make([]*buffer, shmBuffers)
-	for i := range buffers {
+	buffers := make([]*buffer, 0, shmBuffers)
+	for i := range shmBuffers {
 		buf := &buffer{target: &soft.Buffer{Pix: mapping[i*frame : (i+1)*frame], Stride: stride, W: size.X, H: size.Y}}
 		if buf.wl, err = pool.CreateBuffer(bufferEvents{o, buf}, int32(i*frame), int32(size.X), int32(size.Y), int32(stride), cw.WlShmFormatXrgb8888); err != nil { //nolint:gosec // bounded by the size check above
-			return nil, nil, errors.Join(err, free())
+			return nil, nil, errors.Join(err, destroyBuffers(buffers), pool.Destroy(), free())
 		}
-		buffers[i] = buf
+		buffers = append(buffers, buf)
 	}
-	return buffers, free, pool.Destroy()
+	if err := pool.Destroy(); err != nil {
+		return nil, nil, errors.Join(err, destroyBuffers(buffers), free())
+	}
+	return buffers, free, nil
 }
