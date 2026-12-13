@@ -348,7 +348,7 @@ func TestTheHelperDecodesAPhotoshopDocument(t *testing.T) {
 	if got := thumb.Bounds().Size(); got.X != 64 || got.Y >= 64 {
 		t.Errorf("the thumbnail of a wide document in a 64 px box is %v", got)
 	}
-	if got, err := th.Picture(ctx, psd, 1<<20, heapRaster); err != nil || got.Bounds().Size() != image.Pt(120, 40) {
+	if got, err := th.Picture(ctx, dochelper.Picture{Input: psd, MaxPixels: 1 << 20}, heapRaster); err != nil || got.Bounds().Size() != image.Pt(120, 40) {
 		t.Errorf("the thumbnailer's picture is %v, %v", got.Bounds(), err)
 	}
 }

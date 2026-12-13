@@ -28,7 +28,7 @@ type shownModel struct {
 func loadModel(ctx context.Context, src Sources, f shownFile, view dochelper.ModelView) Content {
 	path, info := f.path, f.info
 	c := loadHelped(ctx, src, helped{path: path, info: info, orient: exif.TopLeft, decode: func(maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
-		return src.Thumbnails.ModelPicture(ctx, path, view, maxPixels, alloc)
+		return src.Thumbnails.Picture(ctx, dochelper.Picture{Input: path, View: view, MaxPixels: maxPixels}, alloc)
 	}})
 	c.picture.size = image.Point{}
 	if c.failure == TooLarge {

@@ -167,7 +167,7 @@ func loadPicture(ctx context.Context, p *Pictures, f shownFile, fit image.Point)
 func loadConfined(ctx context.Context, src Sources, f shownFile, orient exif.Orientation) Content {
 	path := f.path
 	return loadHelped(ctx, src, helped{path: path, info: f.info, orient: orient, decode: func(maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
-		return src.Thumbnails.Picture(ctx, path, maxPixels, alloc)
+		return src.Thumbnails.Picture(ctx, dochelper.Picture{Input: path, MaxPixels: maxPixels}, alloc)
 	}})
 }
 

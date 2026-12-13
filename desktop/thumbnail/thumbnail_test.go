@@ -466,21 +466,21 @@ func TestHelperOutputWaitsForTheBudget(t *testing.T) {
 func TestFitKeepsTheAspect(t *testing.T) {
 	path := photo(t, 400, 300)
 	doc, th := pdfWith(t, thumbnailtest.Page)
-	got, size, err := th.Fit(context.Background(), path, "", 200, 200)
+	got, size, err := th.Fit(context.Background(), path, "", image.Pt(200, 200))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if b := got.Image.Bounds(); b.Dx() != 200 || b.Dy() != 150 || size != image.Pt(400, 300) {
 		t.Errorf("the fitted photo is %v of %v, want 200x150 of 400x300", b, size)
 	}
-	small, size, err := th.Fit(context.Background(), photo(t, 40, 30), "", 200, 200)
+	small, size, err := th.Fit(context.Background(), photo(t, 40, 30), "", image.Pt(200, 200))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if b := small.Image.Bounds(); b.Dx() != 40 || size != image.Pt(40, 30) {
 		t.Errorf("a small photo fitted to %v, want it kept at 40x30", b)
 	}
-	page, size, err := th.Fit(context.Background(), doc, pdfType, 400, 400)
+	page, size, err := th.Fit(context.Background(), doc, pdfType, image.Pt(400, 400))
 	if err != nil {
 		t.Fatal(err)
 	}

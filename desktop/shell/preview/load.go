@@ -484,7 +484,7 @@ func loadThumbnail(ctx context.Context, th *thumbnail.Thumbnailer, req Request, 
 	if th == nil {
 		return Content{info: info, renderer: Icon}
 	}
-	raster, _, err := th.Fit(ctx, req.Path, info.Type, req.Fit.X, req.Fit.Y)
+	raster, _, err := th.Fit(ctx, req.Path, info.Type, req.Fit)
 	switch {
 	case errors.Is(err, thumbnail.ErrNone), errors.Is(err, thumbnail.ErrTooLarge):
 		return Content{info: info, renderer: Icon}

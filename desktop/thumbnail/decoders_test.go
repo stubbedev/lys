@@ -76,7 +76,7 @@ func TestAPictureIsThumbnailedUpright(t *testing.T) {
 	path := orientedPNG(t, 40, 20, exif.RightTop)
 	th := New(configIn(t.TempDir()))
 	decodes := countDecodes(th)
-	got, size, err := th.Fit(context.Background(), path, "image/png", 128, 128)
+	got, size, err := th.Fit(context.Background(), path, "image/png", image.Pt(128, 128))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestAPictureIsThumbnailedUpright(t *testing.T) {
 	if n := decodes.Load(); n != 2 {
 		t.Errorf("the picture was decoded %d times, want once for Fit and once for the cache", n)
 	}
-	stored, _, err := th.Fit(context.Background(), orientedPNG(t, 40, 20, exif.TopLeft), "image/png", 128, 128)
+	stored, _, err := th.Fit(context.Background(), orientedPNG(t, 40, 20, exif.TopLeft), "image/png", image.Pt(128, 128))
 	if err != nil {
 		t.Fatal(err)
 	}
