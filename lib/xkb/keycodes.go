@@ -203,32 +203,28 @@ func (info *keycodesInfo) merge(from *keycodesInfo, merge mergeMode) {
 func (info *keycodesInfo) handleFile(f *xkbFile) error {
 	info.name = f.name
 	report := info.ctx.report(true)
-	var errs sectionErrors
-	for _, d := range f.decls {
-		var err error
-		switch v := d.(type) {
-		case includeDecl:
-			err = info.handleInclude(v)
-		case *keycodeDecl:
-			if v.value < 0 || v.value > keycodeMax {
-				err = fmt.Errorf("illegal keycode %d for <%s>", v.value, v.name)
-				break
-			}
-			info.addKeyName(Keycode(v.value), v.name, v.merge, report)
-		case aliasDecl:
-			info.addAlias(v.alias, v.real, v.merge, report)
-		case varDecl:
-			err = checkKeycodesVar(v)
-		case ledNameDecl:
-			err = info.handleLEDName(v)
-		default:
-			err = fmt.Errorf("keycode files may define key and indicator names only, not %T", d)
+	return eachDecl(info.ctx.Context, f, "keycodes file", func(d decl) error { return info.handleDecl(d, report) })
+}
+
+func (info *keycodesInfo) handleDecl(d decl, report bool) error {
+	switch v := d.(type) {
+	case includeDecl:
+		return info.handleInclude(v)
+	case *keycodeDecl:
+		if v.value < 0 || v.value > keycodeMax {
+			return fmt.Errorf("illegal keycode %d for <%s>", v.value, v.name)
 		}
-		if err != nil && errs.add(info.ctx.Context, fmt.Errorf("%s: %w", mapDisplayName(f), err), "keycodes file", mapDisplayName(f)) {
-			break
-		}
+		info.addKeyName(Keycode(v.value), v.name, v.merge, report)
+		return nil
+	case aliasDecl:
+		info.addAlias(v.alias, v.real, v.merge, report)
+		return nil
+	case varDecl:
+		return checkKeycodesVar(v)
+	case ledNameDecl:
+		return info.handleLEDName(v)
 	}
-	return errs.err()
+	return fmt.Errorf("keycode files may define key and indicator names only, not %T", d)
 }
 
 func mapDisplayName(f *xkbFile) string {
@@ -265,8 +261,8 @@ func (info *keycodesInfo) handleLEDName(v ledNameDecl) error {
 }
 
 func (info *keycodesInfo) handleInclude(inc includeDecl) error {
-	if info.depth >= includeMaxDepth {
-		return fmt.Errorf("exceeded the include depth of %d at %q", includeMaxDepth, inc.text)
+	if err := checkIncludeDepth(info.depth, inc); err != nil {
+		return err
 	}
 	included := newKeycodesInfo(info.ctx, 0)
 	included.name = inc.text

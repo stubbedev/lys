@@ -705,18 +705,9 @@ func (m *matcher) include(name string, depth int) error {
 	if depth >= rulesIncludeMax {
 		return fmt.Errorf("exceeded the rules include depth of %d at %q", rulesIncludeMax, name)
 	}
-	target, expanded, err := m.ctx.expandPath(name, fileRules)
+	candidates, err := m.ctx.includeCandidates(name, fileRules)
 	if err != nil {
 		return err
-	}
-	var candidates []string
-	switch {
-	case filepath.IsAbs(target):
-		candidates = []string{target}
-	case !expanded:
-		for _, dir := range m.ctx.paths {
-			candidates = append(candidates, filepath.Join(dir, "rules", target))
-		}
 	}
 	for _, path := range candidates {
 		src, err := m.ctx.read(path)

@@ -130,8 +130,8 @@ func handleVMod(mods *modSet, d vmodDecl) error {
 }
 
 func (info *typesInfo) handleInclude(inc includeDecl) error {
-	if info.depth >= includeMaxDepth {
-		return fmt.Errorf("exceeded the include depth of %d at %q", includeMaxDepth, inc.text)
+	if err := checkIncludeDepth(info.depth, inc); err != nil {
+		return err
 	}
 	included := newTypesInfo(info.ctx, info.depth+1, &info.mods)
 	included.name = inc.text
@@ -152,26 +152,21 @@ func (info *typesInfo) handleInclude(inc includeDecl) error {
 
 func (info *typesInfo) handleFile(f *xkbFile) error {
 	info.name = f.name
-	var errs sectionErrors
-	for _, d := range f.decls {
-		var err error
-		switch v := d.(type) {
-		case includeDecl:
-			err = info.handleInclude(v)
-		case typeDecl:
-			err = info.handleType(v)
-		case varDecl:
-			err = errors.New("key type files have no defaults")
-		case vmodDecl:
-			err = handleVMod(&info.mods, v)
-		default:
-			err = fmt.Errorf("key type files may not include %T", d)
-		}
-		if err != nil && errs.add(info.ctx.Context, fmt.Errorf("%s: %w", mapDisplayName(f), err), "keytypes file", mapDisplayName(f)) {
-			break
-		}
+	return eachDecl(info.ctx.Context, f, "keytypes file", info.handleDecl)
+}
+
+func (info *typesInfo) handleDecl(d decl) error {
+	switch v := d.(type) {
+	case includeDecl:
+		return info.handleInclude(v)
+	case typeDecl:
+		return info.handleType(v)
+	case varDecl:
+		return errors.New("key type files have no defaults")
+	case vmodDecl:
+		return handleVMod(&info.mods, v)
 	}
-	return errs.err()
+	return fmt.Errorf("key type files may not include %T", d)
 }
 
 func (info *typesInfo) handleType(d typeDecl) error {

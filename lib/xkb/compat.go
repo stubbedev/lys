@@ -186,8 +186,8 @@ func (info *compatInfo) merge(from *compatInfo, merge mergeMode) error {
 }
 
 func (info *compatInfo) handleInclude(inc includeDecl) error {
-	if info.depth >= includeMaxDepth {
-		return fmt.Errorf("exceeded the include depth of %d at %q", includeMaxDepth, inc.text)
+	if err := checkIncludeDepth(info.depth, inc); err != nil {
+		return err
 	}
 	included := newCompatInfo(info.ctx, info.format, info.depth+1, &info.mods)
 	included.name = inc.text
@@ -211,29 +211,25 @@ func (info *compatInfo) handleInclude(inc includeDecl) error {
 
 func (info *compatInfo) handleFile(f *xkbFile) error {
 	info.name = f.name
-	var errs sectionErrors
-	for _, d := range f.decls {
-		var err error
-		switch v := d.(type) {
-		case includeDecl:
-			err = info.handleInclude(v)
-		case *interpDecl:
-			err = info.handleInterp(v)
-		case groupCompatDecl:
-		case ledMapDecl:
-			err = info.handleLEDMap(v)
-		case varDecl:
-			err = info.handleGlobalVar(v)
-		case vmodDecl:
-			err = handleVMod(&info.mods, v)
-		default:
-			err = fmt.Errorf("compat files may not include %T", d)
-		}
-		if err != nil && errs.add(info.ctx.Context, fmt.Errorf("%s: %w", mapDisplayName(f), err), "compatibility map", mapDisplayName(f)) {
-			break
-		}
+	return eachDecl(info.ctx.Context, f, "compatibility map", info.handleDecl)
+}
+
+func (info *compatInfo) handleDecl(d decl) error {
+	switch v := d.(type) {
+	case includeDecl:
+		return info.handleInclude(v)
+	case *interpDecl:
+		return info.handleInterp(v)
+	case groupCompatDecl:
+		return nil
+	case ledMapDecl:
+		return info.handleLEDMap(v)
+	case varDecl:
+		return info.handleGlobalVar(v)
+	case vmodDecl:
+		return handleVMod(&info.mods, v)
 	}
-	return errs.err()
+	return fmt.Errorf("compat files may not include %T", d)
 }
 
 func (info *compatInfo) resolvePredicate(e expr) (matchOp, uint32, error) {

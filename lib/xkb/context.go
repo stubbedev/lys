@@ -704,21 +704,31 @@ func (s *session) keyArenas() (*keyArenas, error) {
 	return s.keys, nil
 }
 
-func (s *session) processInclude(stmt includeStmt, typ fileType) (*xkbFile, error) {
-	c := s.Context
-	target, expanded, err := c.expandPath(stmt.file, typ)
+// includeCandidates is where a file of typ an include names may be: the
+// path name expands to when that is absolute, none when it expands to a
+// relative one, else name in typ's directory of every include path.
+func (s *session) includeCandidates(name string, typ fileType) ([]string, error) {
+	target, expanded, err := s.expandPath(name, typ)
 	if err != nil {
 		return nil, err
 	}
-	var candidates []string
 	switch {
 	case filepath.IsAbs(target):
-		candidates = []string{target}
+		return []string{target}, nil
 	case expanded:
-	default:
-		for _, dir := range s.paths {
-			candidates = append(candidates, filepath.Join(dir, typ.dir(), target))
-		}
+		return nil, nil
+	}
+	candidates := make([]string, 0, len(s.paths))
+	for _, dir := range s.paths {
+		candidates = append(candidates, filepath.Join(dir, typ.dir(), target))
+	}
+	return candidates, nil
+}
+
+func (s *session) processInclude(stmt includeStmt, typ fileType) (*xkbFile, error) {
+	candidates, err := s.includeCandidates(stmt.file, typ)
+	if err != nil {
+		return nil, err
 	}
 	var fallback *xkbFile
 	var errs []error
@@ -824,6 +834,26 @@ func useFirstOrLast(clobber bool) string {
 		return "last"
 	}
 	return "first"
+}
+
+// eachDecl hands each of f's declarations to handle, collecting the errors
+// as sectionErrors does; what names the kind of file it abandons.
+func eachDecl(c *Context, f *xkbFile, what string, handle func(decl) error) error {
+	var errs sectionErrors
+	for _, d := range f.decls {
+		if err := handle(d); err != nil && errs.add(c, fmt.Errorf("%s: %w", mapDisplayName(f), err), what, mapDisplayName(f)) {
+			break
+		}
+	}
+	return errs.err()
+}
+
+// checkIncludeDepth fails an include at depth past includeMaxDepth.
+func checkIncludeDepth(depth int, inc includeDecl) error {
+	if depth >= includeMaxDepth {
+		return fmt.Errorf("exceeded the include depth of %d at %q", includeMaxDepth, inc.text)
+	}
+	return nil
 }
 
 // sectionErrors collects a section's errors the way libxkbcommon does: a bad

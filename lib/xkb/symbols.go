@@ -333,8 +333,8 @@ func explicitGroupFromModifier(s string) uint32 {
 }
 
 func (info *symbolsInfo) handleInclude(inc includeDecl) error {
-	if info.depth >= includeMaxDepth {
-		return fmt.Errorf("exceeded the include depth of %d at %q", includeMaxDepth, inc.text)
+	if err := checkIncludeDepth(info.depth, inc); err != nil {
+		return err
 	}
 	included := newSymbolsInfo(info.ctx, info.keymap, info.depth+1, &info.mods, info.arenas)
 	included.name = inc.text
@@ -366,28 +366,23 @@ func (info *symbolsInfo) handleInclude(inc includeDecl) error {
 
 func (info *symbolsInfo) handleFile(f *xkbFile) error {
 	info.name = f.name
-	var errs sectionErrors
-	for _, d := range f.decls {
-		var err error
-		switch v := d.(type) {
-		case includeDecl:
-			err = info.handleInclude(v)
-		case *symbolsDecl:
-			err = info.handleSymbols(v)
-		case varDecl:
-			err = info.handleGlobalVar(v)
-		case vmodDecl:
-			err = handleVMod(&info.mods, v)
-		case modMapDecl:
-			err = info.handleModMap(v)
-		default:
-			err = fmt.Errorf("symbols files may not include %T", d)
-		}
-		if err != nil && errs.add(info.ctx.Context, fmt.Errorf("%s: %w", mapDisplayName(f), err), "symbols file", mapDisplayName(f)) {
-			break
-		}
+	return eachDecl(info.ctx.Context, f, "symbols file", info.handleDecl)
+}
+
+func (info *symbolsInfo) handleDecl(d decl) error {
+	switch v := d.(type) {
+	case includeDecl:
+		return info.handleInclude(v)
+	case *symbolsDecl:
+		return info.handleSymbols(v)
+	case varDecl:
+		return info.handleGlobalVar(v)
+	case vmodDecl:
+		return handleVMod(&info.mods, v)
+	case modMapDecl:
+		return info.handleModMap(v)
 	}
-	return errs.err()
+	return fmt.Errorf("symbols files may not include %T", d)
 }
 
 func (info *symbolsInfo) groupIndex(k *keyInfo, index expr, field groupField) (uint32, error) {
