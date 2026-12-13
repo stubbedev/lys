@@ -454,7 +454,7 @@ func (p *displaysPanel) setSize(size [2]int) {
 // percentages, or a custom multiple of the normal size from
 // minCustomScale to maxCustomScale.
 func displayScalePicker(k *kit, s slot) *presetPicker[float64] {
-	return newPresetPicker(k, s, config.FieldMeta{Min: minCustomScale, Max: maxCustomScale}, scaleUnit, scalePicks(scalePresets))
+	return newPresetPicker(k, s, presetSpec[float64]{presets: scalePicks(scalePresets), unit: scaleUnit, bounds: config.FieldMeta{Min: minCustomScale, Max: maxCustomScale}})
 }
 
 // scaleSlot is the selected display's scale, held to the steps lys-wm

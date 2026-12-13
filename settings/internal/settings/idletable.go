@@ -147,9 +147,12 @@ func newIdleTimes(k *kit, s slot) *presetDropdown[float64] {
 		presets[i] = preset[float64]{value: c.span.Minutes(), label: c.label}
 	}
 	least := idlepolicy.MinTimeout.Minutes()
-	bounds := config.FieldMeta{Min: least, Max: idlepolicy.MaxTimeout.Minutes()}
-	unit := customUnit{per: 1, digits: 1, unit: unitMinutes, least: least}
-	return newPresetDropdown(k, idleMinutes(s), bounds, unit, presets, func(m float64) string {
+	spec := presetSpec[float64]{
+		presets: presets,
+		unit:    customUnit{per: 1, digits: 1, unit: unitMinutes, least: least},
+		bounds:  config.FieldMeta{Min: least, Max: idlepolicy.MaxTimeout.Minutes()},
+	}
+	return newPresetDropdown(k, idleMinutes(s), spec, func(m float64) string {
 		return durationWords(time.Duration(m * float64(time.Minute)).Round(time.Second))
 	})
 }
