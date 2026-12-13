@@ -267,16 +267,16 @@ func newPanelMotion(f *panelFrame, w, h int) *panelMotion {
 		}
 	})
 	m.sizeS.SetPrecision(0.2)
-	m.w, m.h = float64(w), float64(h)
-	m.targetW, m.targetH = w, h
+	m.w, m.h = float64(size.W), float64(size.H)
+	m.targetW, m.targetH = size.W, size.H
 	return m
 }
 
 // springFor shapes a reveal from the configured duration: the duration
 // is the spring's response, overshoot only on the way in.
-func springFor(d uint32, entering bool) anim.SpringParams {
+func springFor(d uint32, dir config.AnimDirection) anim.SpringParams {
 	damping := 1.0
-	if entering {
+	if dir == config.Entering {
 		damping = anim.SpringSnappy.Damping
 	}
 	return anim.SpringParams{Response: time.Duration(d) * time.Millisecond, Damping: damping}
@@ -297,7 +297,7 @@ func (m *panelMotion) open(anims config.AnimationsConfig) {
 		m.fade(reveal.FadeFrom, 1, d, nil)
 		return
 	}
-	m.revS.SetParams(springFor(d, true))
+	m.revS.SetParams(springFor(d, config.Entering))
 	m.revS.Snap(reveal.FadeFrom)
 	m.revS.SetTarget(1)
 }
@@ -323,7 +323,7 @@ func (m *panelMotion) close(anims config.AnimationsConfig, done func()) {
 	}
 	m.style = panelStyleFor(t)
 	m.done = done
-	m.revS.SetParams(springFor(d, false))
+	m.revS.SetParams(springFor(d, config.Exiting))
 	m.revS.SetTarget(0)
 }
 
