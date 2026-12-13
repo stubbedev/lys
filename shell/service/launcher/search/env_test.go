@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/terminal"
 
+	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/launchertest"
 )
 
@@ -74,7 +75,7 @@ func TestATerminalActionRunsInTheConfiguredTerminal(t *testing.T) {
 	launchertest.OnlyOnPath(t)
 	ran := &spawned{}
 	env := ran.env()
-	env.Terminal = "term"
+	env.Terminal = launcher.FindTerminal("term", os.Getenv)
 	shell := NewShell(env)
 	o := runAction(t, shell.Actions(shell.Answer("> htop -d 5")[0]), i18n.T("launcher-action-run-in-terminal"))
 	if _, closed := o.(Close); !closed {

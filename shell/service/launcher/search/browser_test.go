@@ -339,6 +339,7 @@ type spawned struct {
 
 func (s *spawned) env() Env {
 	return Env{
+		Terminal: launcher.FindTerminal("", os.Getenv),
 		Spawn: func(argv []string) {
 			s.mu.Lock()
 			defer s.mu.Unlock()

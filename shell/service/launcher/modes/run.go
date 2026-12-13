@@ -63,8 +63,8 @@ type RunConfig struct {
 	ShellCommand string
 	// ListCommand adds its stdout lines as entries.
 	ListCommand string
-	// Terminal is the terminal emulator; empty autodetects.
-	Terminal string
+	// Terminal finds the terminal emulator (launcher.FindTerminal).
+	Terminal launcher.TerminalFinder
 	// MaxHistory caps the recorded history.
 	MaxHistory uint32
 	// IgnoredPrefixes keeps matching commands out of history.
@@ -72,9 +72,9 @@ type RunConfig struct {
 }
 
 // DefaultRunConfig is the run mode without any flag or config, starting
-// what it runs through sp.
-func DefaultRunConfig(sp *spawn.Spawner) RunConfig {
-	return RunConfig{Spawner: sp, RunCommand: "{cmd}", ShellCommand: "{terminal} -e {cmd}", MaxHistory: 25}
+// what it runs through sp, in the terminal term finds when asked.
+func DefaultRunConfig(sp *spawn.Spawner, term launcher.TerminalFinder) RunConfig {
+	return RunConfig{Spawner: sp, Terminal: term, RunCommand: "{cmd}", ShellCommand: "{terminal} -e {cmd}", MaxHistory: 25}
 }
 
 // Run executes commands found on $PATH.

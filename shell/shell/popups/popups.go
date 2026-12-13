@@ -28,6 +28,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
+	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/shell/layering"
 	"github.com/stubbedev/lys/shell/shell/notifyui"
@@ -153,6 +154,9 @@ type Deps struct {
 	Look func(path string, closed func()) error
 	// Spawner opens a card's links.
 	Spawner *spawn.Spawner
+	// Terminal finds the terminal a link's handler runs in when it asks
+	// for one.
+	Terminal launcher.TerminalFinder
 	// Now is the clock the cards' ages are read by.
 	Now func() time.Time
 }
@@ -169,9 +173,11 @@ func New(d Deps) *Popups {
 		outputs: d.Outputs,
 		now:     d.Now,
 		minter:  notifyui.Minter(d.App),
-		launch:  func(uri, token string) error { return notifyui.OpenLink(d.Spawner, opener.Shared().Wait(), uri, token) },
-		look:    d.Look,
-		cards:   make(map[uint32]*card),
+		launch: func(uri, token string) error {
+			return notifyui.OpenLink(opener.Shared().Wait(), uri, launcher.AppContext(d.Spawner, d.Terminal, token))
+		},
+		look:  d.Look,
+		cards: make(map[uint32]*card),
 	}
 	application := d.App
 	if application != nil {

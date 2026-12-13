@@ -20,8 +20,8 @@ type Env struct {
 	SpawnShell func(line string)
 	// Open hands an absolute path or a URI to the user's default app.
 	Open func(target string) error
-	// Terminal is the terminal emulator command ("" autodetects).
-	Terminal string
+	// Terminal finds the terminal emulator (launcher.FindTerminal).
+	Terminal launcher.TerminalFinder
 	// Spawner starts the desktop entries the apps provider launches.
 	Spawner *spawn.Spawner
 	// RunPower runs a built-in session action in process; nil has none
@@ -31,7 +31,7 @@ type Env struct {
 
 // RealEnv spawns through sp, opens with the default app resolve gives,
 // and runs the session's built-ins through runPower.
-func RealEnv(sp *spawn.Spawner, resolve func() opener.Resolver, terminal string, runPower func(context.Context, config.PowerBuiltin) error) Env {
+func RealEnv(sp *spawn.Spawner, resolve func() opener.Resolver, terminal launcher.TerminalFinder, runPower func(context.Context, config.PowerBuiltin) error) Env {
 	return Env{
 		RunPower:   runPower,
 		Spawn:      func(argv []string) { launcher.RunArgv(sp, argv) },

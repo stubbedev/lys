@@ -12,7 +12,7 @@ import (
 
 func TestDrunLinksOpenWithTheBuiltInOpenerByDefault(t *testing.T) {
 	browser := openertest.New(t).Handler(t, "browser", "x-scheme-handler/https")
-	if err := NewDrun(DefaultDrunConfig(testSpawner(t)), nil, opener.Scan).launch(drunEntry{isLink: true, url: "https://example.com/a b"}); err != nil {
+	if err := NewDrun(DefaultDrunConfig(testSpawner(t), testTerminal()), nil, opener.Scan).launch(drunEntry{isLink: true, url: "https://example.com/a b"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := browser.Ran(t); got != "https://example.com/a b|" {
@@ -24,7 +24,7 @@ func TestDrunLinksOpenWithTheConfiguredURLLauncher(t *testing.T) {
 	desktop := openertest.New(t)
 	browser := desktop.Handler(t, "browser", "x-scheme-handler/https")
 	mine := desktop.Tool(t, "mylauncher")
-	cfg := DefaultDrunConfig(testSpawner(t))
+	cfg := DefaultDrunConfig(testSpawner(t), testTerminal())
 	cfg.URLLauncher = "mylauncher --flag"
 	if err := NewDrun(cfg, nil, opener.Scan).launch(drunEntry{isLink: true, url: "https://example.com/'q'"}); err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestFileBrowserOpensFilesWithTheBuiltInOpenerByDefault(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	wantClosed(t, NewFileBrowser(DefaultFileBrowserConfig(testSpawner(t), t.TempDir()), opener.Scan).open(bg, dir))
+	wantClosed(t, NewFileBrowser(DefaultFileBrowserConfig(testSpawner(t), t.TempDir(), testTerminal()), opener.Scan).open(bg, dir))
 	if got := files.Ran(t); got != fileuri.FromPath(dir)+"|" {
 		t.Errorf("the directory handler ran with %q, want the directory's file URI", got)
 	}

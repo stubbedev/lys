@@ -280,7 +280,7 @@ func iconsOpen(m *cli.Matches) error {
 		return err
 	}
 	base := registry.BasePath()
-	if err := opener.Scan().Open(base, launcher.AppContext(spawn.New(), "", "")); err != nil {
+	if err := opener.Scan().Open(base, launcher.AppContext(spawn.New(), launcher.FindTerminal("", os.Getenv), "")); err != nil {
 		return cliError("Failed to open the icons directory: " + err.Error())
 	}
 	fmt.Fprintf(m.Stdout(), "Opened: %s\n", base)

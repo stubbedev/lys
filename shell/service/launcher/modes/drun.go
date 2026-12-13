@@ -52,8 +52,8 @@ type DrunConfig struct {
 	ShowActions bool
 	// URLLauncher opens Type=Link entries; empty is the built-in opener.
 	URLLauncher string
-	// Terminal runs Terminal=true apps; empty autodetects.
-	Terminal   string
+	// Terminal runs Terminal=true apps (launcher.FindTerminal).
+	Terminal   launcher.TerminalFinder
 	MaxHistory uint32
 	// FallbackIcon is the icon for entries naming none
 	// (-application-fallback-icon); empty is no icon.
@@ -62,10 +62,12 @@ type DrunConfig struct {
 }
 
 // DefaultDrunConfig is the drun mode without any flag or config,
-// starting what it runs through sp.
-func DefaultDrunConfig(sp *spawn.Spawner) DrunConfig {
+// starting what it runs through sp, a terminal app in the terminal term
+// finds.
+func DefaultDrunConfig(sp *spawn.Spawner, term launcher.TerminalFinder) DrunConfig {
 	return DrunConfig{
 		Spawner:       sp,
+		Terminal:      term,
 		MatchFields:   []DrunField{DrunFieldName, DrunFieldGeneric, DrunFieldExec, DrunFieldCategories, DrunFieldKeywords},
 		DisplayFormat: "{name} [<span weight='light' size='small'><i>({generic})</i></span>]",
 		MaxHistory:    25,

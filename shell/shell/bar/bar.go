@@ -57,6 +57,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/batterysource"
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
+	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/lyrics"
 	"github.com/stubbedev/lys/shell/service/nightlight"
 	"github.com/stubbedev/lys/shell/service/notifications"
@@ -342,7 +343,7 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		osdRef:     &atomic.Pointer[osd.Osd]{},
 		napReloads: make(chan struct{}, 1),
 		ctx: ModuleContext{
-			Config: cfg, App: application, Clock: clk, Region: sessionRegion(), gen: newMountGen(), factories: builtinFactories(),
+			Config: cfg, App: application, Clock: clk, Region: sessionRegion(), gen: newMountGen(), factories: builtinFactories(), Getenv: os.Getenv,
 			Kernel: sysinfo.Linux(), Account: useraccount.Current, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(),
 			Spawner: spawner, RunShell: spawner.Quiet,
 		},
@@ -792,6 +793,7 @@ func (s *shellStart) mount() {
 		popupHost = popups.New(popups.Deps{
 			App: application, Notifications: s.notifSvc, Config: cfg, Font: font, Sheet: theme.Sheet,
 			Outputs: primaryFirst, Look: notifyLook.Look, Spawner: s.ctx.Spawner, Now: s.ctx.Clock.Now,
+			Terminal: engine.FindTerminal("", s.ctx.Getenv),
 		})
 		s.ctx.Go(func() { popupHost.Run(s.ctx.Life()) })
 		s.down.add(followFocusInputs(application, s.ctx.Clock, s.notifSvc, s.ctx.ScreenShares, s.ctx.Recorder))

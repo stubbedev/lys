@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,11 +18,11 @@ import (
 
 func TestInTerminalWrapsTheCommandOrSaysThereIsNoTerminal(t *testing.T) {
 	launchertest.OnlyOnPath(t)
-	got, err := InTerminal("term", "sh", "-c", "echo hi")
+	got, err := InTerminal(FindTerminal("term", os.Getenv), "sh", "-c", "echo hi")
 	if err != nil || !slices.Equal(got, []string{"term", "-e", "sh", "-c", "echo hi"}) {
 		t.Errorf("in a configured terminal = %q, %v", got, err)
 	}
-	got, err = InTerminal("", "sh", "-c", "echo hi")
+	got, err = InTerminal(FindTerminal("", os.Getenv), "sh", "-c", "echo hi")
 	if _, ok := errors.AsType[*terminal.NotFoundError](err); !ok || got != nil {
 		t.Errorf("with no terminal = %q, %v; want a terminal.NotFoundError and nothing to run", got, err)
 	}
@@ -30,14 +31,14 @@ func TestInTerminalWrapsTheCommandOrSaysThereIsNoTerminal(t *testing.T) {
 func TestRenderInTerminalLooksForATerminalOnlyWhenTheTemplateNamesOne(t *testing.T) {
 	launchertest.OnlyOnPath(t)
 	values := map[string]string{"cmd": "htop"}
-	if got, err := RenderInTerminal("mine -e {cmd}", "", values); err != nil || got != "mine -e htop" {
+	if got, err := RenderInTerminal("mine -e {cmd}", FindTerminal("", os.Getenv), values); err != nil || got != "mine -e htop" {
 		t.Errorf("a template with its own terminal = %q, %v; want it rendered without one found", got, err)
 	}
-	got, err := RenderInTerminal("{terminal} -e {cmd}", "", values)
+	got, err := RenderInTerminal("{terminal} -e {cmd}", FindTerminal("", os.Getenv), values)
 	if _, ok := errors.AsType[*terminal.NotFoundError](err); !ok || got != "" {
 		t.Errorf("a template naming the terminal with none = %q, %v; want a terminal.NotFoundError and no command", got, err)
 	}
-	if got, err := RenderInTerminal("{terminal} -e {cmd}", "term", values); err != nil || got != "term -e htop" {
+	if got, err := RenderInTerminal("{terminal} -e {cmd}", FindTerminal("term", os.Getenv), values); err != nil || got != "term -e htop" {
 		t.Errorf("with a configured terminal = %q, %v", got, err)
 	}
 }
@@ -64,7 +65,7 @@ func terminalDesktop(t *testing.T) (viewer, browser, term openertest.Tool) {
 
 func TestOpenRefusesATerminalHandlerWithoutATerminal(t *testing.T) {
 	viewer, browser, term := terminalDesktop(t)
-	err := opener.Scan().Open("gopher://host/page", AppContext(testSpawner(t), "", ""))
+	err := opener.Scan().Open("gopher://host/page", AppContext(testSpawner(t), FindTerminal("", os.Getenv), ""))
 	if _, ok := errors.AsType[*terminal.NotFoundError](err); !ok {
 		t.Fatalf("a terminal handler with no terminal = %v, want a terminal.NotFoundError", err)
 	}
@@ -76,7 +77,7 @@ func TestOpenRefusesATerminalHandlerWithoutATerminal(t *testing.T) {
 	if viewer.HasRun() || term.HasRun() {
 		t.Error("the handler ran without a terminal")
 	}
-	if err := opener.Scan().Open("https://example.com/", AppContext(testSpawner(t), "", "tok")); err != nil {
+	if err := opener.Scan().Open("https://example.com/", AppContext(testSpawner(t), FindTerminal("", os.Getenv), "tok")); err != nil {
 		t.Fatalf("a handler that needs no terminal, with none installed = %v", err)
 	}
 	if got := browser.Ran(t); got != "https://example.com/|tok" {
@@ -86,7 +87,7 @@ func TestOpenRefusesATerminalHandlerWithoutATerminal(t *testing.T) {
 
 func TestOpenRunsATerminalHandlerInTheConfiguredTerminal(t *testing.T) {
 	viewer, _, term := terminalDesktop(t)
-	if err := opener.Scan().Open("gopher://host/page", AppContext(testSpawner(t), "term", "")); err != nil {
+	if err := opener.Scan().Open("gopher://host/page", AppContext(testSpawner(t), FindTerminal("term", os.Getenv), "")); err != nil {
 		t.Fatal(err)
 	}
 	if got := term.Ran(t); got != "-e viewer gopher://host/page|" {

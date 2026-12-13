@@ -53,14 +53,15 @@ type FileBrowserConfig struct {
 	ShowHidden bool
 	// Command opens a picked file; empty is the built-in opener.
 	Command string
-	// Terminal runs a Terminal=true opener; empty autodetects.
-	Terminal string
+	// Terminal runs a Terminal=true opener (launcher.FindTerminal).
+	Terminal launcher.TerminalFinder
 }
 
 // DefaultFileBrowserConfig is the file browser without any flag or
-// config, starting at home and what it opens through sp.
-func DefaultFileBrowserConfig(sp *spawn.Spawner, home string) FileBrowserConfig {
-	return FileBrowserConfig{Spawner: sp, Home: home, Order: FileOrder{DirectoriesFirst: true}}
+// config, starting at home and what it opens through sp, in the
+// terminal term finds when an opener asks for one.
+func DefaultFileBrowserConfig(sp *spawn.Spawner, home string, term launcher.TerminalFinder) FileBrowserConfig {
+	return FileBrowserConfig{Spawner: sp, Home: home, Terminal: term, Order: FileOrder{DirectoriesFirst: true}}
 }
 
 type fileEntryKind uint8

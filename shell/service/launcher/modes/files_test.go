@@ -46,7 +46,7 @@ func fileFixture(t *testing.T) (home string, idx fixedIndex) {
 
 func newFilesMode(t *testing.T, home string, idx FileIndex, show func(context.Context, string) error) *Files {
 	t.Helper()
-	return NewFiles(FilesConfig{Spawner: testSpawner(t), Index: idx, Home: home, Negate: '-', ShowItem: show}, opener.Scan)
+	return NewFiles(FilesConfig{Spawner: testSpawner(t), Terminal: testTerminal(), Index: idx, Home: home, Negate: '-', ShowItem: show}, opener.Scan)
 }
 
 func infos(items []launcher.Item) []string {
@@ -111,7 +111,7 @@ func TestEnterOpensAFileInItsDefaultAppAndAltShowsItInTheFileManager(t *testing.
 	home, idx := fileFixture(t)
 	var opened, shown []string
 	m := NewFiles(FilesConfig{
-		Spawner: testSpawner(t), Index: idx, Home: home, Negate: '-',
+		Spawner: testSpawner(t), Terminal: testTerminal(), Index: idx, Home: home, Negate: '-',
 		ShowItem: func(_ context.Context, path string) error {
 			shown = append(shown, path)
 			return nil
@@ -145,7 +145,7 @@ func TestEnterOpensAFileInItsDefaultAppAndAltShowsItInTheFileManager(t *testing.
 // message, as a failed show does.
 func TestAFileThatCannotBeOpenedLeavesTheListWithAMessage(t *testing.T) {
 	home, idx := fileFixture(t)
-	m := NewFiles(FilesConfig{Spawner: testSpawner(t), Index: idx, Home: home, Negate: '-', Open: func(string) error { return errors.New("no app opens it") }}, opener.Scan)
+	m := NewFiles(FilesConfig{Spawner: testSpawner(t), Terminal: testTerminal(), Index: idx, Home: home, Negate: '-', Open: func(string) error { return errors.New("no app opens it") }}, opener.Scan)
 	m.Query(bg, "budget.ods")
 	r, ok := m.Activate(bg, launcher.RowTarget(0), launcher.ActivateDefault{}, "").(launcher.ActionReload)
 	if !ok || r.State.Message == nil || len(r.State.Items) != 1 {

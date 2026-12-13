@@ -1,6 +1,7 @@
 package bar
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -67,7 +68,7 @@ func newTestContext(t *testing.T, cfg *config.Config) ModuleContext {
 	face := treetest.Font(t)
 	spawner := spawn.New()
 	t.Cleanup(spawner.Settle)
-	return ModuleContext{Config: cfg, Font: face, Style: &style, Clock: testWall(t), Spawner: spawner, Kernel: sysinfo.Linux(), Account: useraccount.Current, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(), gen: testGen(t), factories: builtinFactories()}
+	return ModuleContext{Config: cfg, Font: face, Style: &style, Clock: testWall(t), Spawner: spawner, Kernel: sysinfo.Linux(), Account: useraccount.Current, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(), gen: testGen(t), factories: builtinFactories(), Getenv: os.Getenv}
 }
 
 func testGen(t *testing.T) *mountGen {

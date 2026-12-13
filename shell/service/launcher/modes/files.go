@@ -34,8 +34,8 @@ type FilesConfig struct {
 	Index   FileIndex
 	// Home shortens the folders shown to ~.
 	Home string
-	// Terminal runs a Terminal=true opener; empty autodetects.
-	Terminal string
+	// Terminal runs a Terminal=true opener (launcher.FindTerminal).
+	Terminal launcher.TerminalFinder
 	// Negate is the matcher's negation char, whose words the index leaves
 	// to the matcher.
 	Negate rune

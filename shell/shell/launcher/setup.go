@@ -84,6 +84,8 @@ type setupDeps struct {
 	windows modes.WindowBackend
 	// now stamps the launches the history counts.
 	now func() time.Time
+	// getenv reads the environment the terminal is found in.
+	getenv func(string) string
 }
 
 // deref returns *p or fallback.
@@ -205,9 +207,9 @@ func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config,
 	l := cfg.Launcher
 	switch name {
 	case "drun":
-		return modes.NewDrun(drunConfig(opts, l, deps.spawner), history, opener.Shared().Wait)
+		return modes.NewDrun(drunConfig(opts, l, deps), history, opener.Shared().Wait)
 	case "run":
-		return modes.NewRun(runConfig(opts, l, deps.spawner), history)
+		return modes.NewRun(runConfig(opts, l, deps), history)
 	case "window":
 		return modes.NewWindow(windowConfig(opts, l, deps))
 	case "windowcd":
@@ -227,7 +229,7 @@ func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config,
 			return nil
 		}
 		return modes.NewFiles(modes.FilesConfig{
-			Spawner: deps.spawner, Index: index, Home: deps.home, Terminal: deref(opts.Terminal, l.Terminal),
+			Spawner: deps.spawner, Index: index, Home: deps.home, Terminal: engine.FindTerminal(deref(opts.Terminal, l.Terminal), deps.getenv),
 			Negate: matcherOptions(opts, l).NegationChar, ShowItem: deps.showItem,
 		}, opener.Shared().Wait)
 	case "keys":
@@ -323,7 +325,7 @@ func sshConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, deps se
 		Command:         deref(opts.SSHCommand, l.SSH.Command),
 		ParseHosts:      deref(opts.ParseHosts, l.SSH.ParseHosts),
 		ParseKnownHosts: deref(opts.ParseKnownHosts, l.SSH.ParseKnownHosts),
-		Terminal:        deref(opts.Terminal, l.Terminal),
+		Terminal:        engine.FindTerminal(deref(opts.Terminal, l.Terminal), deps.getenv),
 		MaxHistory:      l.History.MaxSize,
 	}
 }
@@ -343,7 +345,7 @@ func fileBrowserConfig(l config.LauncherConfig, deps setupDeps) modes.FileBrowse
 		Order:      modes.FileOrder{By: fileSorts[l.Filebrowser.SortingMethod], DirectoriesFirst: l.Filebrowser.DirectoriesFirst},
 		ShowHidden: l.Filebrowser.ShowHidden,
 		Command:    l.Filebrowser.Command,
-		Terminal:   l.Terminal,
+		Terminal:   engine.FindTerminal(l.Terminal, deps.getenv),
 	}
 }
 
@@ -356,7 +358,7 @@ var drunFieldNames = map[string]modes.DrunField{
 	"keywords":   modes.DrunFieldKeywords,
 }
 
-func drunConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, sp *spawn.Spawner) modes.DrunConfig {
+func drunConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, deps setupDeps) modes.DrunConfig {
 	var fields []modes.DrunField
 	switch {
 	case opts.DrunMatchFields != nil && slices.Contains(opts.DrunMatchFields, "all"):
@@ -381,27 +383,27 @@ func drunConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, sp *sp
 		exclude = opts.DrunExcludeCategories
 	}
 	return modes.DrunConfig{
-		Spawner:           sp,
+		Spawner:           deps.spawner,
 		Categories:        categories,
 		ExcludeCategories: exclude,
 		MatchFields:       fields,
 		DisplayFormat:     deref(opts.DrunDisplayFormat, l.Drun.DisplayFormat),
 		ShowActions:       deref(opts.DrunShowActions, l.Drun.ShowActions),
 		URLLauncher:       deref(opts.DrunURLLauncher, l.Drun.URLLauncher),
-		Terminal:          deref(opts.Terminal, l.Terminal),
+		Terminal:          engine.FindTerminal(deref(opts.Terminal, l.Terminal), deps.getenv),
 		MaxHistory:        l.History.MaxSize,
 		FallbackIcon:      deref(opts.ApplicationFallbackIcon, ""),
 		IgnoredPrefixes:   opts.IgnoredPrefixes,
 	}
 }
 
-func runConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, sp *spawn.Spawner) modes.RunConfig {
+func runConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, deps setupDeps) modes.RunConfig {
 	return modes.RunConfig{
-		Spawner:         sp,
+		Spawner:         deps.spawner,
 		RunCommand:      deref(opts.RunCommand, l.Run.RunCommand),
 		ShellCommand:    deref(opts.RunShellCommand, l.Run.ShellCommand),
 		ListCommand:     deref(opts.RunListCommand, l.Run.ListCommand),
-		Terminal:        deref(opts.Terminal, l.Terminal),
+		Terminal:        engine.FindTerminal(deref(opts.Terminal, l.Terminal), deps.getenv),
 		MaxHistory:      l.History.MaxSize,
 		IgnoredPrefixes: opts.IgnoredPrefixes,
 	}

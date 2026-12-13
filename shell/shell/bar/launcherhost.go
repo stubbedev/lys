@@ -47,6 +47,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		Home:          ui.home,
 		Windows:       modes.WindowsOn(detectCompositor()),
 		Now:           ui.clock.Now,
+		Getenv:        ctx.Getenv,
 		Spawner:       ctx.Spawner,
 		Invoke:        application.Invoke,
 		Wallpapers:    sh.wallpapers,
@@ -154,7 +155,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		controls := controlSourcesOf(ctx)
 		controls.wallpaper = extras.openWallpapers
 		d := search.Deps{
-			Env:           search.RealEnv(ctx.Spawner, opener.Shared().Wait, cfg.Launcher.Terminal, ctx.RunPower),
+			Env:           search.RealEnv(ctx.Spawner, opener.Shared().Wait, engine.FindTerminal(cfg.Launcher.Terminal, ctx.Getenv), ctx.RunPower),
 			Windows:       extras.windows,
 			Browser:       extras.browser,
 			Toggles:       controls.toggles,

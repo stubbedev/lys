@@ -197,7 +197,7 @@ func TestRunLoadForAnEndedSessionScansAndAsksNothing(t *testing.T) {
 		return nil, errors.New("the history of an ended session")
 	}, time.Now)
 	defer func() { _ = h.Close() }()
-	cfg := DefaultRunConfig(testSpawner(t))
+	cfg := DefaultRunConfig(testSpawner(t), testTerminal())
 	cfg.ListCommand = "touch " + listed
 	ctx, cancel := context.WithCancel(bg)
 	cancel()
@@ -210,7 +210,7 @@ func TestRunLoadForAnEndedSessionScansAndAsksNothing(t *testing.T) {
 	if _, err := os.Stat(listed); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("an ended session's load ran the list command: %v", err)
 	}
-	live := NewRun(DefaultRunConfig(testSpawner(t)), nil)
+	live := NewRun(DefaultRunConfig(testSpawner(t), testTerminal()), nil)
 	live.Load(bg)
 	if !slices.Contains(live.commands, "mytool") {
 		t.Errorf("a live session's load listed %v, want mytool among them", live.commands)
@@ -230,7 +230,7 @@ func TestRunRecordsLaunchesUnlessIgnored(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = h.Close() }()
-	cfg := DefaultRunConfig(testSpawner(t))
+	cfg := DefaultRunConfig(testSpawner(t), testTerminal())
 	cfg.RunCommand = "true {cmd}"
 	cfg.IgnoredPrefixes = []string{"secret"}
 	r := NewRun(cfg, h)
@@ -245,7 +245,7 @@ func TestRunRecordsLaunchesUnlessIgnored(t *testing.T) {
 }
 
 func TestDrunCategoryFiltering(t *testing.T) {
-	cfg := DefaultDrunConfig(testSpawner(t))
+	cfg := DefaultDrunConfig(testSpawner(t), testTerminal())
 	if !categoryAllowed("Network;WebBrowser;", cfg) {
 		t.Error("no filter allows all")
 	}
@@ -283,7 +283,7 @@ func TestDrunListsAppsAndLinks(t *testing.T) {
 	write("b.desktop", "[Desktop Entry]\nType=Application\nName=Beta & Co\nGenericName=Tool\nExec=mytool\nIcon=beta\n")
 	write("a.desktop", "[Desktop Entry]\nType=Application\nName=Alpha\nExec=mytool\nNoDisplay=true\n")
 	write("link.desktop", "[Desktop Entry]\nType=Link\nName=Example\nURL=https://example.com\n")
-	d := NewDrun(DefaultDrunConfig(testSpawner(t)), nil, opener.Scan)
+	d := NewDrun(DefaultDrunConfig(testSpawner(t), testTerminal()), nil, opener.Scan)
 	d.dirs = []string{dir}
 	st := d.Load(bg)
 	if len(st.Items) != 2 || !st.MarkupRows {
@@ -524,7 +524,7 @@ func TestHiddenFilesShownWhenEnabled(t *testing.T) {
 
 func TestFileBrowserNavigates(t *testing.T) {
 	dir := fbFixture(t)
-	cfg := DefaultFileBrowserConfig(testSpawner(t), t.TempDir())
+	cfg := DefaultFileBrowserConfig(testSpawner(t), t.TempDir(), testTerminal())
 	cfg.Directory = dir
 	f := NewFileBrowser(cfg, opener.Scan)
 	st := f.Load(bg)
@@ -542,7 +542,7 @@ func TestFileBrowserNavigates(t *testing.T) {
 
 func TestTheRecursiveBrowserListsFilesBelowByTheirPathAndTheFileBrowserOneLevel(t *testing.T) {
 	dir := fbFixture(t)
-	cfg := DefaultFileBrowserConfig(testSpawner(t), t.TempDir())
+	cfg := DefaultFileBrowserConfig(testSpawner(t), t.TempDir(), testTerminal())
 	cfg.Directory = dir
 	displays := func(st launcher.ModeState) []string {
 		var out []string
@@ -578,7 +578,7 @@ func TestFileBrowserExpandsAndShowsHomeByWholeElements(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cfg := DefaultFileBrowserConfig(testSpawner(t), home)
+	cfg := DefaultFileBrowserConfig(testSpawner(t), home, testTerminal())
 	cfg.Directory = "~/docs"
 	if got := NewFileBrowser(cfg, opener.Scan).Load(bg).Prompt; got != "~/docs" {
 		t.Errorf("~/docs shows as %q", got)
@@ -1128,6 +1128,9 @@ func TestCalcResultsKeepTenDecimalsShownAndPlain(t *testing.T) {
 	}
 }
 
+// testTerminal finds the terminal in the test's environment.
+func testTerminal() launcher.TerminalFinder { return launcher.FindTerminal("", os.Getenv) }
+
 func testSpawner(t *testing.T) *spawn.Spawner {
 	t.Helper()
 	sp := spawn.New()
@@ -1144,10 +1147,10 @@ func TestTheFileBrowserAndSSHReadTheHomeTheyAreGivenNotTheEnvironment(t *testing
 	if err := os.WriteFile(filepath.Join(given, ".ssh", "config"), []byte("Host given-box\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := NewFileBrowser(DefaultFileBrowserConfig(testSpawner(t), given), opener.Scan).Load(bg).Prompt; got != "~" {
+	if got := NewFileBrowser(DefaultFileBrowserConfig(testSpawner(t), given, testTerminal()), opener.Scan).Load(bg).Prompt; got != "~" {
 		t.Errorf("the file browser starts at %q, want the given home", got)
 	}
-	ssh := DefaultSSHConfig(testSpawner(t), given)
+	ssh := DefaultSSHConfig(testSpawner(t), given, testTerminal())
 	ssh.ParseKnownHosts = false
 	items := NewSSH(ssh, nil).Load(bg).Items
 	if len(items) != 1 || items[0].Display != "given-box" {

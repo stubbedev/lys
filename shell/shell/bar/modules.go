@@ -74,6 +74,9 @@ type ModuleContext struct {
 	DesktopIcons *desktopIconMemo
 	// Spawner starts the apps, commands and processes the shell runs.
 	Spawner *spawn.Spawner
+	// Getenv reads the session's environment (os.Getenv): where the
+	// terminal is looked for.
+	Getenv func(string) string
 	// RunShell runs a user's shell command line, detached and quiet
 	// (Spawner.Quiet; a test records it instead).
 	RunShell func(line string)

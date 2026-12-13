@@ -2,7 +2,6 @@ package launcher
 
 import (
 	"log"
-	"os"
 	"os/exec"
 	"strings"
 
@@ -33,10 +32,20 @@ func RunArgv(sp *spawn.Spawner, argv []string) {
 	}
 }
 
-// InTerminal is argv run inside the terminal terminal.Detect resolves
-// from configured, as `<terminal> -e <argv>`.
-func InTerminal(configured string, argv ...string) ([]string, error) {
-	term, err := terminal.Detect(configured, os.Getenv)
+// TerminalFinder resolves the terminal emulator to run in when one is
+// needed; with none it fails with a *terminal.NotFoundError.
+type TerminalFinder func() (string, error)
+
+// FindTerminal resolves as terminal.Detect does from configured and
+// the environment getenv reads.
+func FindTerminal(configured string, getenv func(string) string) TerminalFinder {
+	return func() (string, error) { return terminal.Detect(configured, getenv) }
+}
+
+// InTerminal is argv run inside the terminal find resolves, as
+// `<terminal> -e <argv>`.
+func InTerminal(find TerminalFinder, argv ...string) ([]string, error) {
+	term, err := find()
 	if err != nil {
 		return nil, err
 	}
@@ -44,16 +53,16 @@ func InTerminal(configured string, argv ...string) ([]string, error) {
 }
 
 // RenderInTerminal renders template with values, and with {terminal} as
-// terminal.Detect resolves it from configured. The terminal is resolved
-// only when the template names it: a template that names a terminal of
-// its own needs none found.
-func RenderInTerminal(template, configured string, values map[string]string) (string, error) {
+// find resolves it. The terminal is resolved only when the template
+// names it: a template that names a terminal of its own needs none
+// found.
+func RenderInTerminal(template string, find TerminalFinder, values map[string]string) (string, error) {
 	var missing error
 	rendered := Render(template, func(key string) (string, bool) {
 		if key != "terminal" {
 			return Values(values)(key)
 		}
-		term, err := terminal.Detect(configured, os.Getenv)
+		term, err := find()
 		if err != nil {
 			missing = err
 			return "", false
@@ -68,13 +77,9 @@ func RenderInTerminal(template, configured string, values map[string]string) (st
 
 // AppContext is what the shell starts a desktop entry or a file's
 // default app with: sp starts it, token raises its window ("" hands
-// none), and a Terminal=true entry runs inside the terminal
-// terminal.Detect resolves from configured, asked only for such an
-// entry: with no terminal the error wraps its *terminal.NotFoundError.
-func AppContext(sp *spawn.Spawner, configured, token string) desktopentry.LaunchContext {
-	return desktopentry.LaunchContext{
-		ActivationToken: token,
-		Terminal:        func() (string, error) { return terminal.Detect(configured, os.Getenv) },
-		Spawner:         sp,
-	}
+// none), and a Terminal=true entry runs inside the terminal find
+// resolves, asked only for such an entry: with no terminal the error
+// wraps its *terminal.NotFoundError.
+func AppContext(sp *spawn.Spawner, find TerminalFinder, token string) desktopentry.LaunchContext {
+	return desktopentry.LaunchContext{ActivationToken: token, Terminal: find, Spawner: sp}
 }

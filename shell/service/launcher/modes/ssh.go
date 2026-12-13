@@ -26,17 +26,18 @@ type SSHConfig struct {
 	ParseHosts bool
 	// ParseKnownHosts adds ~/.ssh/known_hosts names.
 	ParseKnownHosts bool
-	// Terminal is the terminal emulator; empty autodetects.
-	Terminal   string
+	// Terminal finds the terminal emulator (launcher.FindTerminal).
+	Terminal   launcher.TerminalFinder
 	MaxHistory uint32
 	// Home is the home directory whose ~/.ssh the hosts are read from.
 	Home string
 }
 
 // DefaultSSHConfig is the ssh mode without any flag or config, reading
-// the hosts under home and starting its connections through sp.
-func DefaultSSHConfig(sp *spawn.Spawner, home string) SSHConfig {
-	return SSHConfig{Spawner: sp, Client: "ssh", Command: "{terminal} -e {ssh-client} {host}", ParseKnownHosts: true, MaxHistory: 25, Home: home}
+// the hosts under home and starting its connections through sp in the
+// terminal term finds.
+func DefaultSSHConfig(sp *spawn.Spawner, home string, term launcher.TerminalFinder) SSHConfig {
+	return SSHConfig{Spawner: sp, Terminal: term, Client: "ssh", Command: "{terminal} -e {ssh-client} {host}", ParseKnownHosts: true, MaxHistory: 25, Home: home}
 }
 
 // SSH connects to known hosts in a terminal.

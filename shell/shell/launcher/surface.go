@@ -59,6 +59,8 @@ type Deps struct {
 	Windows modes.WindowBackend
 	// Now is the clock launches are stamped and rows' recency read by.
 	Now func() time.Time
+	// Getenv reads the environment the modes find the terminal in.
+	Getenv func(string) string
 	// Invoke runs fn on the UI loop (app.Invoke).
 	Invoke func(fn func())
 	// After runs fn on the UI loop after d; the returned stop cancels.
@@ -351,7 +353,7 @@ func (s *Surface) openSession(sess *launcheripc.Session) {
 	setup := buildSession(sess.Options, cfg, sess.Rows, setupDeps{
 		clipboard: s.d.Clipboard, vault: s.d.Vault, openHistory: s.d.OpenHistory,
 		files: func() modes.FileIndex { return s.files.get(cfg.Launcher.Search) }, showItem: s.d.ShowItem,
-		spawner: s.d.Spawner, home: s.d.Home, windows: s.d.Windows, now: s.d.Now,
+		spawner: s.d.Spawner, home: s.d.Home, windows: s.d.Windows, now: s.d.Now, getenv: s.d.Getenv,
 	})
 	dialog := setup.ui.errorMessage != nil
 	var esess *engine.Session

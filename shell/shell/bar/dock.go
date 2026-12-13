@@ -223,7 +223,7 @@ func newDock(ctx ModuleContext, cfg config.DockConfig, output *app.Output, after
 		zoom:    dockview.ZoomOf(cfg, ctx.Config),
 		entries: map[string]*dockEntry{},
 		launch: func(app taskApp, failed func(error)) {
-			launchApp(app, engine.AppContext(ctx.Spawner, ctx.Config.Launcher.Terminal, ""), failed)
+			launchApp(app, engine.AppContext(ctx.Spawner, engine.FindTerminal(ctx.Config.Launcher.Terminal, ctx.Getenv), ""), failed)
 		},
 	}
 	d.panel = &arrangedBox{Box: dockview.NewPanel(cfg, ctx.Config), arranged: d.arranged}

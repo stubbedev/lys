@@ -52,7 +52,7 @@ func terminalApp(t *testing.T) *Drun {
 		t.Fatal(err)
 	}
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
-	d := NewDrun(DefaultDrunConfig(testSpawner(t)), nil, opener.Scan)
+	d := NewDrun(DefaultDrunConfig(testSpawner(t), testTerminal()), nil, opener.Scan)
 	d.dirs = []string{dir}
 	return d
 }
@@ -64,7 +64,7 @@ func TestRunInATerminalWithoutOneStaysAndSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = h.Close() }()
-	r := NewRun(DefaultRunConfig(testSpawner(t)), h)
+	r := NewRun(DefaultRunConfig(testSpawner(t), testTerminal()), h)
 	if st := r.Load(bg); len(st.Items) != 1 {
 		t.Fatalf("items = %+v, want the one program on the path", st.Items)
 	}
@@ -81,8 +81,8 @@ func TestRunInATerminalWithoutOneStaysAndSaysSo(t *testing.T) {
 func TestRunInATerminalUsesTheConfiguredOne(t *testing.T) {
 	desktop := openertest.New(t)
 	term := desktop.Tool(t, "term")
-	cfg := DefaultRunConfig(testSpawner(t))
-	cfg.Terminal = "term"
+	cfg := DefaultRunConfig(testSpawner(t), testTerminal())
+	cfg.Terminal = launcher.FindTerminal("term", os.Getenv)
 	r := NewRun(cfg, nil)
 	r.commands = []string{"mytool"}
 	wantClosed(t, r.Activate(bg, launcher.RowTarget(0), launcher.ActivateAlt{}, ""))
@@ -98,7 +98,7 @@ func TestSSHWithoutATerminalStaysAndSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = h.Close() }()
-	s := NewSSH(DefaultSSHConfig(testSpawner(t), t.TempDir()), h)
+	s := NewSSH(DefaultSSHConfig(testSpawner(t), t.TempDir(), testTerminal()), h)
 	wantNoTerminalMessage(t, s.Activate(bg, launcher.NoRow, launcher.ActivateCustom{Text: "build.example"}, ""), "build.example")
 	if got, _ := h.Recent("ssh"); len(got) != 0 {
 		t.Errorf("history = %v, want nothing recorded of a host not connected to", got)
@@ -108,8 +108,8 @@ func TestSSHWithoutATerminalStaysAndSaysSo(t *testing.T) {
 func TestSSHConnectsInTheConfiguredTerminal(t *testing.T) {
 	desktop := openertest.New(t)
 	term := desktop.Tool(t, "term")
-	cfg := DefaultSSHConfig(testSpawner(t), t.TempDir())
-	cfg.Terminal = "term"
+	cfg := DefaultSSHConfig(testSpawner(t), t.TempDir(), testTerminal())
+	cfg.Terminal = launcher.FindTerminal("term", os.Getenv)
 	wantClosed(t, NewSSH(cfg, nil).Activate(bg, launcher.NoRow, launcher.ActivateCustom{Text: "build.example"}, ""))
 	if got := term.Ran(t); got != "-e ssh build.example|" {
 		t.Errorf("the terminal ran with %q", got)
@@ -134,7 +134,7 @@ func TestDrunTerminalAppRunsInTheConfiguredTerminal(t *testing.T) {
 	desktop.Tool(t, "tui")
 	term := desktop.Tool(t, "term")
 	d := terminalApp(t)
-	d.cfg.Terminal = "term"
+	d.cfg.Terminal = launcher.FindTerminal("term", os.Getenv)
 	if st := d.Load(bg); len(st.Items) != 1 {
 		t.Fatalf("items = %+v, want the terminal app", st.Items)
 	}
@@ -155,7 +155,7 @@ func TestFileBrowserTerminalHandlerWithoutATerminalStaysAndSaysSo(t *testing.T) 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	cfg := DefaultFileBrowserConfig(testSpawner(t), t.TempDir())
+	cfg := DefaultFileBrowserConfig(testSpawner(t), t.TempDir(), testTerminal())
 	cfg.Directory = filepath.Dir(dir)
 	wantNoTerminalMessage(t, NewFileBrowser(cfg, opener.Scan).open(bg, dir), "a dir")
 	if files.HasRun() {
