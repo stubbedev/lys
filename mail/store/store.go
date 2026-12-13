@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -666,4 +667,37 @@ func (s *Store) Locate(ctx context.Context, ids []MessageID) ([]Location, error)
 		return nil, fmt.Errorf("locate messages %v: %d of them are not stored: %w", ids, len(ids)-len(out), ErrNotFound)
 	}
 	return out, nil
+}
+
+const MaxMerged = 64
+
+func newestFirst(a, b Summary) int {
+	if c := b.Date.Compare(a.Date); c != 0 {
+		return c
+	}
+	return cmp.Compare(b.ID, a.ID)
+}
+
+func newestOf(lists [][]Summary, limit int) []Summary {
+	out := slices.Concat(lists...)
+	slices.SortFunc(out, newestFirst)
+	return out[:min(len(out), limit)]
+}
+
+func (s *Store) Merged(ctx context.Context, folders []FolderID, after *Cursor, limit int) ([]Summary, error) {
+	if err := checkLimit(limit); err != nil {
+		return nil, err
+	}
+	if len(folders) > MaxMerged {
+		return nil, fmt.Errorf("a page of %d folders, past %d", len(folders), MaxMerged)
+	}
+	lists := make([][]Summary, 0, len(folders))
+	for _, f := range folders {
+		page, err := s.Page(ctx, f, after, limit)
+		if err != nil {
+			return nil, err
+		}
+		lists = append(lists, page)
+	}
+	return newestOf(lists, limit), nil
 }
