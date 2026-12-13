@@ -232,7 +232,7 @@ func TestStrftimeOutsideTheLocalesFormats(t *testing.T) {
 			t.Errorf("%q: %q (%v), want %q", c.format, got, err, c.want)
 		}
 	}
-	for _, format := range []string{"%j", "%_d", "%^a", "%5d", "%Ob", "%EC", "%Ec", "%OD"} {
+	for _, format := range []string{"%_d", "%^a", "%5d", "%Ob", "%EC", "%Ec", "%_j", "%5U", "%0V", "%Oh"} {
 		if _, err := tm.Format(format, plus); err == nil || !strings.Contains(err.Error(), format) {
 			t.Errorf("%q: %v, want an error naming it", format, err)
 		}
@@ -241,6 +241,55 @@ func TestStrftimeOutsideTheLocalesFormats(t *testing.T) {
 	loop.dateTime = "%c"
 	if _, err := loop.Format("%c", plus); err == nil || !strings.Contains(err.Error(), "nest") {
 		t.Errorf("a format that holds itself: %v", err)
+	}
+}
+
+func TestTheCalendarConversionsAreGlibcs(t *testing.T) {
+	const format = "%D %h %j %s %u %w %U %W %V %G %g|%n|%t|%-j %-U %-W %-V %-g %-D"
+	npt := time.FixedZone("NPT", 5*3600+45*60)
+	for _, c := range []struct {
+		at   time.Time
+		want string
+	}{
+		{time.Date(2004, 12, 31, 12, 0, 0, 0, time.UTC), "12/31/04 Dec 366 1104494400 5 5 52 52 53 2004 04|\n|\t|366 52 52 53 4 12/31/04"},
+		{time.Date(2005, 1, 1, 0, 0, 0, 0, time.UTC), "01/01/05 Jan 001 1104537600 6 6 00 00 53 2004 04|\n|\t|1 0 0 53 4 01/01/05"},
+		{time.Date(2008, 12, 29, 0, 0, 0, 0, time.UTC), "12/29/08 Dec 364 1230508800 1 1 52 52 01 2009 09|\n|\t|364 52 52 1 9 12/29/08"},
+		{time.Date(2010, 1, 3, 23, 59, 59, 0, time.UTC), "01/03/10 Jan 003 1262563199 7 0 01 00 53 2009 09|\n|\t|3 1 0 53 9 01/03/10"},
+		{time.Date(2021, 1, 3, 0, 0, 0, 0, time.UTC), "01/03/21 Jan 003 1609632000 7 0 01 00 53 2020 20|\n|\t|3 1 0 53 20 01/03/21"},
+		{time.Date(2024, 2, 29, 12, 0, 0, 0, time.UTC), "02/29/24 Feb 060 1709208000 4 4 08 09 09 2024 24|\n|\t|60 8 9 9 24 02/29/24"},
+		{time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC), "01/01/23 Jan 001 1672531200 7 0 01 00 52 2022 22|\n|\t|1 1 0 52 22 01/01/23"},
+		{time.Date(2023, 1, 2, 0, 0, 0, 0, time.UTC), "01/02/23 Jan 002 1672617600 1 1 01 01 01 2023 23|\n|\t|2 1 1 1 23 01/02/23"},
+		{time.Date(2023, 12, 31, 0, 0, 0, 0, time.UTC), "12/31/23 Dec 365 1703980800 7 0 53 52 52 2023 23|\n|\t|365 53 52 52 23 12/31/23"},
+		{time.Date(2024, 12, 30, 0, 0, 0, 0, time.UTC), "12/30/24 Dec 365 1735516800 1 1 52 53 01 2025 25|\n|\t|365 52 53 1 25 12/30/24"},
+		{time.Date(1969, 12, 31, 23, 59, 59, 0, time.UTC), "12/31/69 Dec 365 -1 3 3 52 52 01 1970 70|\n|\t|365 52 52 1 70 12/31/69"},
+		{time.Date(1900, 1, 1, 0, 0, 0, 0, time.UTC), "01/01/00 Jan 001 -2208988800 1 1 00 01 01 1900 00|\n|\t|1 0 1 1 0 01/01/00"},
+		{time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC), "01/01/70 Jan 001 0 4 4 00 00 01 1970 70|\n|\t|1 0 0 1 70 01/01/70"},
+		{time.Date(2005, 1, 1, 3, 0, 0, 0, npt), "01/01/05 Jan 001 1104527700 6 6 00 00 53 2004 04|\n|\t|1 0 0 53 4 01/01/05"},
+	} {
+		if got, err := cTime.Format(format, c.at); err != nil || got != c.want {
+			t.Errorf("%s: %q (%v), want %q", c.at, got, err, c.want)
+		}
+	}
+	plus := time.Date(2026, time.March, 4, 9, 5, 6, 0, npt)
+	for _, format := range []string{"%ED", "%OD", "%Eh", "%Ej", "%Ew", "%EU", "%EW", "%EV", "%EG", "%Eg"} {
+		if got, err := cTime.Format(format, plus); err != nil || got != format {
+			t.Errorf("%q: %q (%v), want it copied as glibc copies it", format, got, err)
+		}
+	}
+	f := fixtures(t)
+	for _, c := range []struct {
+		name, format, want string
+	}{
+		{"fa_IR.UTF-8", "%Oj %Ou %Ow %OU %OW %OV %Og %OG %Os %Eu %En %Et", "۰۳ ۰۷ ۰۰ ۰۱ ۰۰ ۵۳ ۰۹ 2009 1262476800 7 \n \t"},
+		{"de_DE.UTF-8", "%h %D %Oj", "Jan 01/03/10 003"},
+	} {
+		tm, err := f.archive.Time(c.name)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got, err := tm.Format(c.format, time.Date(2010, 1, 3, 0, 0, 0, 0, time.UTC)); err != nil || got != c.want {
+			t.Errorf("%s: %q is %q (%v), want %q", c.name, c.format, got, err, c.want)
+		}
 	}
 }
 

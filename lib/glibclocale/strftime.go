@@ -10,7 +10,6 @@ import (
 const (
 	maxFormatDepth = 3
 	glibcFlags     = "_-0^#"
-	unimplemented  = "DgGhjnstuUVwW"
 )
 
 type padding uint8
@@ -24,16 +23,20 @@ const (
 type moment struct {
 	date                 eraDate
 	weekday              time.Weekday
+	yearDay              int
+	isoYear, isoWeek     int
 	hour, minute, second int
+	unix                 int64
 	zone                 string
 	offset               int
 }
 
 // Format writes at as glibc's strftime writes format in this locale. It
 // implements the conversions glibc's locales use in their own formats:
-// %a %A %b %B %c %C %d %e %F %H %I %k %l %m %M %p %P %r %R %S %T %x %X
-// %y %Y %z %Z and %%, the - flag, %Ey for the era's year and the O
-// modifier for the locale's alternative digits. %P lowercases ASCII
+// %a %A %b %B %c %C %d %D %e %F %g %G %h %H %I %j %k %l %m %M %n %p %P
+// %r %R %s %S %t %T %u %U %V %w %W %x %X %y %Y %z %Z and %%, the - flag,
+// %Ey for the era's year and the O modifier for the locale's alternative
+// digits. %P lowercases ASCII
 // letters only, as glibc does in a UTF-8 locale. A conversion glibc does
 // not know is copied as it stands, as glibc copies it; one glibc knows
 // but Format does not implement, another flag or a field width is an
@@ -41,10 +44,14 @@ type moment struct {
 func (t *Time) Format(format string, at time.Time) (string, error) {
 	y, mo, d := at.Date()
 	zone, offset := at.Zone()
+	isoYear, isoWeek := at.ISOWeek()
 	m := moment{
 		date:    eraDate{year: y, month: int(mo), day: d},
 		weekday: at.Weekday(),
-		hour:    at.Hour(), minute: at.Minute(), second: at.Second(),
+		yearDay: at.YearDay(),
+		isoYear: isoYear, isoWeek: isoWeek,
+		hour: at.Hour(), minute: at.Minute(), second: at.Second(),
+		unix: at.Unix(),
 		zone: zone, offset: offset,
 	}
 	var b strings.Builder
@@ -125,22 +132,19 @@ func accepts(spec, modifier byte) (bool, error) {
 	switch {
 	case modifier == 0:
 		return true, nil
-	case strings.IndexByte("%pPZrTRz", spec) >= 0:
+	case strings.IndexByte("%nprstuzPRTZ", spec) >= 0:
 		return true, nil
-	case modifier == 'O' && strings.IndexByte("bB", spec) >= 0:
+	case modifier == 'O' && strings.IndexByte("bBh", spec) >= 0:
 		return false, unsupported
 	case modifier == 'E' && strings.IndexByte("cxXCY", spec) >= 0:
 		return false, unsupported
 	case modifier == 'E':
 		return spec == 'y', nil
 	}
-	return strings.IndexByte("CdeHIklmMSy", spec) >= 0, nil
+	return strings.IndexByte("degjklmwyCGHIMSUVW", spec) >= 0, nil
 }
 
 func (t *Time) convert(b *strings.Builder, spec, modifier byte, pad padding, m moment, depth int) (bool, error) {
-	if strings.IndexByte(unimplemented, spec) >= 0 {
-		return false, unsupportedConversion(spec, modifier)
-	}
 	if ok, err := accepts(spec, modifier); !ok || err != nil {
 		return false, err
 	}
@@ -152,10 +156,14 @@ func (t *Time) convert(b *strings.Builder, spec, modifier byte, pad padding, m m
 		b.WriteString(t.abDays[m.weekday])
 	case 'A':
 		b.WriteString(t.days[m.weekday])
-	case 'b':
+	case 'b', 'h':
 		b.WriteString(t.abMonths[m.date.month-1])
 	case 'B':
 		b.WriteString(t.months[m.date.month-1])
+	case 'n':
+		b.WriteByte('\n')
+	case 't':
+		b.WriteByte('\t')
 	case 'p':
 		b.WriteString(t.meridiem(m.hour))
 	case 'P':
@@ -177,16 +185,24 @@ func (t *Time) convert(b *strings.Builder, spec, modifier byte, pad padding, m m
 		return true, t.write(b, "%H:%M", m, depth+1)
 	case 'F':
 		return true, t.write(b, "%Y-%m-%d", m, depth+1)
+	case 'D':
+		return true, t.write(b, "%m/%d/%y", m, depth+1)
 	case 'C':
 		t.number(b, floorDiv(m.date.year, 100), 1, pad, modifier)
 	case 'd':
 		t.number(b, m.date.day, 2, pad, modifier)
 	case 'e':
 		t.number(b, m.date.day, 2, spaced(pad), modifier)
+	case 'g':
+		t.number(b, m.isoYear-100*floorDiv(m.isoYear, 100), 2, pad, modifier)
+	case 'G':
+		t.number(b, m.isoYear, 1, pad, modifier)
 	case 'H':
 		t.number(b, m.hour, 2, pad, modifier)
 	case 'I':
 		t.number(b, hour12, 2, pad, modifier)
+	case 'j':
+		t.number(b, m.yearDay, 3, pad, modifier)
 	case 'k':
 		t.number(b, m.hour, 2, spaced(pad), modifier)
 	case 'l':
@@ -195,8 +211,21 @@ func (t *Time) convert(b *strings.Builder, spec, modifier byte, pad padding, m m
 		t.number(b, m.date.month, 2, pad, modifier)
 	case 'M':
 		t.number(b, m.minute, 2, pad, modifier)
+	case 's':
+		var buf [20]byte
+		b.Write(strconv.AppendInt(buf[:0], m.unix, 10))
 	case 'S':
 		t.number(b, m.second, 2, pad, modifier)
+	case 'u':
+		t.number(b, (int(m.weekday)+6)%7+1, 1, pad, modifier)
+	case 'U':
+		t.number(b, (m.yearDay-1-int(m.weekday)+7)/7, 2, pad, modifier)
+	case 'V':
+		t.number(b, m.isoWeek, 2, pad, modifier)
+	case 'w':
+		t.number(b, int(m.weekday), 1, pad, modifier)
+	case 'W':
+		t.number(b, (m.yearDay-1-(int(m.weekday)+6)%7+7)/7, 2, pad, modifier)
 	case 'y':
 		if modifier == 'E' {
 			if e, ok := t.era(m.date); ok {
