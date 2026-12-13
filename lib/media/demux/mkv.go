@@ -466,7 +466,7 @@ func (m *mkvFile) parseInfo(b []byte) error {
 			m.scale, err = ebmlUint(p)
 		case matroska.Duration:
 			dur, err = ebmlFloat(p)
-		case mkvTitle:
+		case matroska.Title:
 			m.names.segmentTitle = validUTF8(p)
 		}
 		return err

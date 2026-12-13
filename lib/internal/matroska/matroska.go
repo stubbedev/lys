@@ -24,6 +24,7 @@ const (
 	Info                 ID = 0x1549a966
 	TimestampScale       ID = 0x2ad7b1
 	Duration             ID = 0x4489
+	Title                ID = 0x7ba9
 	MuxingApp            ID = 0x4d80
 	WritingApp           ID = 0x5741
 	Tracks               ID = 0x1654ae6b
@@ -66,6 +67,15 @@ const (
 	CueClusterPosition   ID = 0xf1
 	Chapters             ID = 0x1043a770
 	Tags                 ID = 0x1254c367
+	Tag                  ID = 0x7373
+	Targets              ID = 0x63c0
+	TargetTypeValue      ID = 0x68ca
+	TagEditionUID        ID = 0x63c9
+	TagChapterUID        ID = 0x63c4
+	TagAttachmentUID     ID = 0x63c6
+	SimpleTag            ID = 0x67c8
+	TagName              ID = 0x45a3
+	TagString            ID = 0x4487
 	Attachments          ID = 0x1941a469
 	AttachedFile         ID = 0x61a7
 	FileName             ID = 0x466e

@@ -7,21 +7,6 @@ import (
 	"github.com/stubbedev/lys/lib/internal/matroska"
 )
 
-// The elements of a Matroska Tags element, and the Info element's
-// Title, which the tags are read with.
-const (
-	mkvTitle            matroska.ID = 0x7ba9
-	mkvTag              matroska.ID = 0x7373
-	mkvTargets          matroska.ID = 0x63c0
-	mkvTargetTypeValue  matroska.ID = 0x68ca
-	mkvTagEditionUID    matroska.ID = 0x63c9
-	mkvTagChapterUID    matroska.ID = 0x63c4
-	mkvTagAttachmentUID matroska.ID = 0x63c6
-	mkvSimpleTag        matroska.ID = 0x67c8
-	mkvTagName          matroska.ID = 0x45a3
-	mkvTagString        matroska.ID = 0x4487
-)
-
 // mkvAlbumLevel is the TargetTypeValue of an album, the default; a tag
 // of a lower one names a track of it.
 const mkvAlbumLevel = 50
@@ -40,7 +25,7 @@ type mkvTags struct {
 // attachment.
 func (t *mkvTags) parseTags(b []byte) error {
 	return eachElement(b, func(id matroska.ID, p []byte) error {
-		if id != mkvTag {
+		if id != matroska.Tag {
 			return nil
 		}
 		if err := t.parseTag(p); err != nil {
@@ -53,15 +38,15 @@ func (t *mkvTags) parseTags(b []byte) error {
 func (t *mkvTags) parseTag(b []byte) error {
 	level, about := uint64(mkvAlbumLevel), true
 	err := eachElement(b, func(id matroska.ID, p []byte) error {
-		if id != mkvTargets {
+		if id != matroska.Targets {
 			return nil
 		}
 		return eachElement(p, func(id matroska.ID, v []byte) error {
 			var err error
 			switch id {
-			case mkvTargetTypeValue:
+			case matroska.TargetTypeValue:
 				level, err = ebmlUint(v)
-			case mkvTagEditionUID, mkvTagChapterUID, mkvTagAttachmentUID:
+			case matroska.TagEditionUID, matroska.TagChapterUID, matroska.TagAttachmentUID:
 				var uid uint64
 				uid, err = ebmlUint(v)
 				about = about && uid == 0
@@ -73,15 +58,15 @@ func (t *mkvTags) parseTag(b []byte) error {
 		return err
 	}
 	return eachElement(b, func(id matroska.ID, p []byte) error {
-		if id != mkvSimpleTag {
+		if id != matroska.SimpleTag {
 			return nil
 		}
 		var name, value string
 		if err := eachElement(p, func(id matroska.ID, v []byte) error {
 			switch id {
-			case mkvTagName:
+			case matroska.TagName:
 				name = validUTF8(v)
-			case mkvTagString:
+			case matroska.TagString:
 				value = validUTF8(v)
 			}
 			return nil

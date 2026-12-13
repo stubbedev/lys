@@ -66,7 +66,7 @@ func shortElement(id matroska.ID, payload []byte) []byte {
 }
 
 func simpleTag(name, value string) []byte {
-	return shortElement(mkvSimpleTag, slices.Concat(shortElement(mkvTagName, []byte(name)), shortElement(mkvTagString, []byte(value))))
+	return shortElement(matroska.SimpleTag, slices.Concat(shortElement(matroska.TagName, []byte(name)), shortElement(matroska.TagString, []byte(value))))
 }
 
 // tagOf is a Tag of the simple tags given, its Targets those given, none
@@ -74,12 +74,12 @@ func simpleTag(name, value string) []byte {
 func tagOf(targets []byte, simple ...[]byte) []byte {
 	var t []byte
 	if targets != nil {
-		t = shortElement(mkvTargets, targets)
+		t = shortElement(matroska.Targets, targets)
 	}
-	return shortElement(mkvTag, slices.Concat(append([][]byte{t}, simple...)...))
+	return shortElement(matroska.Tag, slices.Concat(append([][]byte{t}, simple...)...))
 }
 
-func targetLevel(level byte) []byte { return shortElement(mkvTargetTypeValue, []byte{level}) }
+func targetLevel(level byte) []byte { return shortElement(matroska.TargetTypeValue, []byte{level}) }
 
 // withTags is flac.mka with its Tags element holding tags, and its
 // segment titled title unless that is empty.
@@ -96,7 +96,7 @@ func withTags(t *testing.T, title string, tags ...[]byte) []byte {
 	if void.end() != info.off {
 		t.Fatal("flac.mka's Void does not lie before its Info")
 	}
-	payload := slices.Concat(b[info.data:info.end()], shortElement(mkvTitle, []byte(title)))
+	payload := slices.Concat(b[info.data:info.end()], shortElement(matroska.Title, []byte(title)))
 	return respan(t, b, void.off, info.end(), shortElement(matroska.Info, payload))
 }
 
@@ -108,7 +108,7 @@ func withTags(t *testing.T, title string, tags ...[]byte) []byte {
 func TestMatroskaTags(t *testing.T) {
 	album := targetLevel(50)
 	track := targetLevel(30)
-	chapter := slices.Concat(track, shortElement(mkvTagChapterUID, []byte{7}))
+	chapter := slices.Concat(track, shortElement(matroska.TagChapterUID, []byte{7}))
 	for _, c := range []struct {
 		name string
 		data []byte
@@ -186,10 +186,10 @@ func seekTo(t *testing.T, b []byte, l mkaLayout, id matroska.ID, pos int64) {
 // bytes, fails the file with ErrMalformed.
 func TestBrokenMatroskaTagsFail(t *testing.T) {
 	long := simpleTag("TITLE", "Tone")
-	long[len(shortElement(mkvSimpleTag, nil))-1] += 10
+	long[len(shortElement(matroska.SimpleTag, nil))-1] += 10
 	for name, tag := range map[string][]byte{
 		"a SimpleTag past its Tag":     tagOf(nil, long),
-		"a TargetTypeValue of 9 bytes": tagOf(shortElement(mkvTargetTypeValue, make([]byte, 9)), simpleTag("TITLE", "Tone")),
+		"a TargetTypeValue of 9 bytes": tagOf(shortElement(matroska.TargetTypeValue, make([]byte, 9)), simpleTag("TITLE", "Tone")),
 	} {
 		b := withTags(t, "", tag)
 		if _, err := Open(bytes.NewReader(b), int64(len(b)), name); !errors.Is(err, ErrMalformed) {
