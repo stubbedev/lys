@@ -206,13 +206,14 @@ type copyFrame struct {
 	committed bool
 	since     *screencopyDamage
 	kind      wm.CaptureKind
+	scratch   captureScratch
 	frameLife
 }
 
 func (f *copyFrame) offer(dmabufs bool) error {
 	server.OnDestroy(f.events, func() error {
 		f.end(f.c)
-		return nil
+		return f.scratch.drop()
 	})
 	_, area, ok := f.source.area(f.c)
 	if !ok || area.Empty() {
@@ -298,34 +299,38 @@ func (f *copyFrame) copy(wl *sw.WlBuffer, waitForDamage bool) error {
 		}
 	}
 	k.done = func(at time.Duration, err error) error {
-		if err != nil {
-			if !errors.Is(err, errCaptureGone) && !errors.Is(err, errCaptureDark) {
-				f.c.report(fmt.Errorf("compositor: copy a frame of %s: %w", o.Backend().Name(), err))
-			}
-			if !f.finish() {
-				return nil
-			}
-			return f.events.SendFailed()
-		}
-		if !f.finish() {
-			return nil
-		}
-		errs := []error{f.events.sendNoFlags()}
-		for _, r := range f.damage.Rects() {
-			errs = append(errs, f.events.SendDamage(uint32(r.Min.X), uint32(r.Min.Y), uint32(r.Dx()), uint32(r.Dy()))) //nolint:gosec // damage lies inside the capture
-		}
-		ts := wire.TimespecOf(at)
-		errs = append(errs, f.events.SendReady(ts.SecHi, ts.SecLo, ts.Nsec))
-		if window != nil {
-			errs = append(errs, f.c.captured(window, at))
-		}
-		return errors.Join(errs...)
+		return errors.Join(f.scratch.drop(), f.copied(o, window, at, err))
 	}
 	return f.c.queueCapture(k, waitForDamage && f.damage.Empty())
 }
 
+func (f *copyFrame) copied(o *output.Output, window *window, at time.Duration, err error) error {
+	if err != nil {
+		if !errors.Is(err, errCaptureGone) && !errors.Is(err, errCaptureDark) {
+			f.c.report(fmt.Errorf("compositor: copy a frame of %s: %w", o.Backend().Name(), err))
+		}
+		if !f.finish() {
+			return nil
+		}
+		return f.events.SendFailed()
+	}
+	if !f.finish() {
+		return nil
+	}
+	errs := []error{f.events.sendNoFlags()}
+	for _, r := range f.damage.Rects() {
+		errs = append(errs, f.events.SendDamage(uint32(r.Min.X), uint32(r.Min.Y), uint32(r.Dx()), uint32(r.Dy()))) //nolint:gosec // damage lies inside the capture
+	}
+	ts := wire.TimespecOf(at)
+	errs = append(errs, f.events.SendReady(ts.SecHi, ts.SecLo, ts.Nsec))
+	if window != nil {
+		errs = append(errs, f.c.captured(window, at))
+	}
+	return errors.Join(errs...)
+}
+
 func (f *copyFrame) target(wl *sw.WlBuffer) (captureTarget, error) {
-	return f.c.bufferTarget(wl, f.size, bufferRules{shmFormats: copyFormats, dmabufs: f.dmabufs})
+	return f.c.bufferTarget(wl, f.size, bufferRules{shmFormats: copyFormats, scratch: &f.scratch, dmabufs: f.dmabufs})
 }
 
 func (c *Compositor) noteWindowCopies(s *surface.Surface, reshaped bool) error {

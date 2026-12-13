@@ -97,18 +97,12 @@ func (r *asyncRead) copyRows(dst frameWriter, pix []byte, stride int, update ren
 }
 
 func (c *Compositor) readAsync(r render.AsyncReader, b *shm.Buffer, scratch *captureScratch, k *capture, finish func(error) error) error {
-	oneShot := scratch == nil
-	if oneShot {
-		scratch = &captureScratch{}
-	}
 	target, kept, err := scratch.take(r, k.size)
 	if err != nil {
 		return finish(err)
 	}
-	read := &asyncRead{c: c, k: k, target: target, finish: finish}
-	if !oneShot {
-		read.owner, scratch.read = scratch, read
-	}
+	read := &asyncRead{c: c, k: k, target: target, owner: scratch, finish: finish}
+	scratch.read = read
 	painted := wholeUpdate{}.refreshed(k.size)
 	if kept {
 		painted = k.update.refreshed(k.size)
