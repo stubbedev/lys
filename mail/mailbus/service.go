@@ -1,0 +1,289 @@
+package mailbus
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"slices"
+	"time"
+
+	"github.com/stubbedev/lys/lib/dbusx"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+
+	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/imapsync"
+	"github.com/stubbedev/lys/mail/store"
+)
+
+const (
+	callTimeout = 2 * time.Minute
+	MaxIDs      = 1000
+)
+
+type Engine interface {
+	AccountID() store.AccountID
+	Status() imapsync.Status
+	Kick()
+	SetSeen(ctx context.Context, locs []store.Location, seen bool) error
+	Archive(ctx context.Context, locs []store.Location) error
+	Delete(ctx context.Context, locs []store.Location) error
+	Raw(ctx context.Context, loc store.Location) ([]byte, error)
+}
+
+type Parser interface {
+	Body(ctx context.Context, raw []byte) (body.Body, error)
+}
+
+type entry struct {
+	account account.Account
+	engine  Engine
+}
+
+type Service struct {
+	conn     *dbus.Conn
+	store    *store.Store
+	parser   Parser
+	log      *log.Logger
+	accounts []entry
+}
+
+type EngineFor func(a account.Account, events imapsync.Events) (Engine, error)
+
+func NewService(conn *dbus.Conn, st *store.Store, parser Parser, logger *log.Logger, accounts []account.Account, engineFor EngineFor) (*Service, error) {
+	s := &Service{conn: conn, store: st, parser: parser, log: logger, accounts: make([]entry, 0, len(accounts))}
+	for _, a := range accounts {
+		e, err := engineFor(a, s)
+		if err != nil {
+			return nil, err
+		}
+		s.accounts = append(s.accounts, entry{account: a, engine: e})
+	}
+	return s, nil
+}
+
+func Serve(conn *dbus.Conn, s *Service) (func(), error) {
+	release, err := dbusx.Serve(conn, dbusx.Service{
+		Name:      BusName,
+		Path:      Path,
+		Interface: Interface,
+		Methods:   methods{s: s},
+		Signals:   []dbusx.SignalDecl{CountsChanged, NewMail, AccountChanged},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("serve %s: %w", BusName, err)
+	}
+	return release, nil
+}
+
+func (s *Service) emit(err error) {
+	if err != nil {
+		s.log.Printf("lys-mail: %v", err)
+	}
+}
+
+func (s *Service) Status(id account.ID, st imapsync.Status) {
+	ev := AccountEvent{Account: string(id), State: st.State.String()}
+	if st.Err != nil {
+		ev.Error = st.Err.Error()
+	}
+	s.emit(AccountChanged.Emit(s.conn, Path, ev))
+}
+
+func (s *Service) Counts(id account.ID, folder string, unread uint32) {
+	s.emit(CountsChanged.Emit(s.conn, Path, CountsEvent{Account: string(id), Folder: folder, Unread: unread}))
+}
+
+func (s *Service) NewMail(id account.ID, folder string, msgs []store.Summary) {
+	s.emit(NewMail.Emit(s.conn, Path, NewMailEvent{Account: string(id), Folder: folder, Messages: summaries(msgs)}))
+}
+
+func (s *Service) find(id string) (entry, *dbus.Error) {
+	for _, e := range s.accounts {
+		if string(e.account.ID) == id {
+			return e, nil
+		}
+	}
+	return entry{}, dbus.NewError(ErrNoSuchAccount, []any{fmt.Sprintf("no account %q", id)})
+}
+
+func (s *Service) byStoreID(id store.AccountID) (entry, bool) {
+	for _, e := range s.accounts {
+		if e.engine.AccountID() == id {
+			return e, true
+		}
+	}
+	return entry{}, false
+}
+
+func failed(err error) *dbus.Error {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return dbus.NewError(ErrNoSuchMessage, []any{err.Error()})
+	case errors.Is(err, imapsync.ErrOffline):
+		return dbus.NewError(ErrOffline, []any{err.Error()})
+	default:
+		return dbusx.Failed(err.Error())
+	}
+}
+
+type methods struct{ s *Service }
+
+func callContext() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), callTimeout)
+}
+
+func (m methods) Accounts() ([]Account, *dbus.Error) {
+	out := make([]Account, len(m.s.accounts))
+	for i, e := range m.s.accounts {
+		st := e.engine.Status()
+		out[i] = Account{ID: string(e.account.ID), Name: e.account.Name, Address: e.account.Identity.Address, State: st.State.String()}
+		if st.Err != nil {
+			out[i].Error = st.Err.Error()
+		}
+	}
+	return out, nil
+}
+
+func (m methods) Folders(id string) ([]Folder, *dbus.Error) {
+	e, derr := m.s.find(id)
+	if derr != nil {
+		return nil, derr
+	}
+	ctx, cancel := callContext()
+	defer cancel()
+	folders, err := m.s.store.Folders(ctx, e.engine.AccountID())
+	if err != nil {
+		return nil, failed(fmt.Errorf("account %s: %w", id, err))
+	}
+	out := make([]Folder, len(folders))
+	for i, f := range folders {
+		out[i] = Folder{Name: f.Name, Role: string(f.Role), Unread: f.Unread}
+	}
+	return out, nil
+}
+
+func (m methods) NewestUnread(id, folder string, limit uint32) ([]Summary, *dbus.Error) {
+	e, derr := m.s.find(id)
+	if derr != nil {
+		return nil, derr
+	}
+	if limit < 1 || limit > store.MaxPage {
+		return nil, dbusx.InvalidArgs(fmt.Sprintf("a limit of %d is not within 1 to %d", limit, store.MaxPage))
+	}
+	ctx, cancel := callContext()
+	defer cancel()
+	f, err := m.s.store.FolderByName(ctx, e.engine.AccountID(), folder)
+	if err != nil {
+		return nil, dbusx.InvalidArgs(fmt.Sprintf("account %s: %v", id, err))
+	}
+	list, err := m.s.store.NewestUnread(ctx, f.ID, int(limit))
+	if err != nil {
+		return nil, failed(fmt.Errorf("account %s: %w", id, err))
+	}
+	return summaries(list), nil
+}
+
+func (m methods) Envelope(id int64) (Envelope, *dbus.Error) {
+	ctx, cancel := callContext()
+	defer cancel()
+	msg, err := m.s.store.Message(ctx, store.MessageID(id))
+	if err != nil {
+		return Envelope{}, failed(err)
+	}
+	e, ok := m.s.byStoreID(msg.Account)
+	if !ok {
+		return Envelope{}, failed(fmt.Errorf("message %d: %w: its account is not configured", id, store.ErrNotFound))
+	}
+	return Envelope{
+		ID: int64(msg.ID), Account: string(e.account.ID), Folder: msg.FolderName, Thread: int64(msg.Thread),
+		MessageID: msg.MessageID, InReplyTo: msg.InReplyTo, Date: msg.Date.Unix(), Subject: msg.Subject,
+		From: Address(msg.From), To: addresses(msg.Recipients.To), Cc: addresses(msg.Recipients.Cc),
+		ReplyTo: addresses(msg.Recipients.ReplyTo), Size: msg.Size, Flags: flags(msg.Flags),
+	}, nil
+}
+
+func (m methods) locate(ctx context.Context, ids []int64) ([]store.Location, *dbus.Error) {
+	if len(ids) == 0 || len(ids) > MaxIDs {
+		return nil, dbusx.InvalidArgs(fmt.Sprintf("%d messages: want 1 to %d", len(ids), MaxIDs))
+	}
+	mids := make([]store.MessageID, len(ids))
+	for i, id := range ids {
+		mids[i] = store.MessageID(id)
+	}
+	locs, err := m.s.store.Locate(ctx, mids)
+	if err != nil {
+		return nil, failed(err)
+	}
+	return locs, nil
+}
+
+func (m methods) Body(id int64) (Body, *dbus.Error) {
+	ctx, cancel := callContext()
+	defer cancel()
+	locs, derr := m.locate(ctx, []int64{id})
+	if derr != nil {
+		return Body{}, derr
+	}
+	e, ok := m.s.byStoreID(locs[0].Account)
+	if !ok {
+		return Body{}, failed(fmt.Errorf("message %d: %w: its account is not configured", id, store.ErrNotFound))
+	}
+	raw, err := e.engine.Raw(ctx, locs[0])
+	if err != nil {
+		return Body{}, failed(err)
+	}
+	b, err := m.s.parser.Body(ctx, raw)
+	if err != nil {
+		return Body{}, failed(fmt.Errorf("account %s: folder %q: message %d: %w", e.account.ID, locs[0].Name, id, err))
+	}
+	return wireBody(b), nil
+}
+
+func (m methods) each(ids []int64, act func(ctx context.Context, e Engine, locs []store.Location) error) *dbus.Error {
+	ctx, cancel := callContext()
+	defer cancel()
+	locs, derr := m.locate(ctx, ids)
+	if derr != nil {
+		return derr
+	}
+	accounts := make([]store.AccountID, 0, 1)
+	for _, l := range locs {
+		if !slices.Contains(accounts, l.Account) {
+			accounts = append(accounts, l.Account)
+		}
+	}
+	for _, a := range accounts {
+		e, ok := m.s.byStoreID(a)
+		if !ok {
+			return failed(fmt.Errorf("messages of account %d: %w: the account is not configured", a, store.ErrNotFound))
+		}
+		mine := slices.DeleteFunc(slices.Clone(locs), func(l store.Location) bool { return l.Account != a })
+		if err := act(ctx, e.engine, mine); err != nil {
+			return failed(err)
+		}
+	}
+	return nil
+}
+
+func (m methods) MarkRead(ids []int64, read bool) *dbus.Error {
+	return m.each(ids, func(ctx context.Context, e Engine, locs []store.Location) error { return e.SetSeen(ctx, locs, read) })
+}
+
+func (m methods) Archive(ids []int64) *dbus.Error {
+	return m.each(ids, func(ctx context.Context, e Engine, locs []store.Location) error { return e.Archive(ctx, locs) })
+}
+
+func (m methods) Delete(ids []int64) *dbus.Error {
+	return m.each(ids, func(ctx context.Context, e Engine, locs []store.Location) error { return e.Delete(ctx, locs) })
+}
+
+func (m methods) Sync(id string) *dbus.Error {
+	e, derr := m.s.find(id)
+	if derr != nil {
+		return derr
+	}
+	e.engine.Kick()
+	return nil
+}
