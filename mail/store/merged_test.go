@@ -65,3 +65,14 @@ func TestNewestOfTakesTheNewestAcrossLists(t *testing.T) {
 		t.Fatalf("newest of the lists %v, want %v", ids, want)
 	}
 }
+
+func TestIDsByUIDNamesTheStoredMessagesOfAFolderAlone(t *testing.T) {
+	s := openStore(t)
+	f, other := folderOf(t, s, "work", "INBOX"), folderOf(t, s, "work", "Archive")
+	ids := add(t, s, f, message(5, 0, "a"), message(6, 0, "b"))
+	add(t, s, other, message(7, 0, "c"))
+	got, err := s.IDsByUID(context.Background(), f.ID, []UID{5, 6, 7, 99})
+	if err != nil || len(got) != 2 || got[5] != ids[0] || got[6] != ids[1] {
+		t.Fatalf("ids by uid %v %v", got, err)
+	}
+}

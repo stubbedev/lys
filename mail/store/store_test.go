@@ -511,6 +511,7 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		{"thread merge refs", threadMergeRefSQL, []any{1, 2}, []string{"SEARCH thread_refs USING COVERING INDEX thread_refs_by_thread (thread=?)"}},
 		{"thread drop", threadDropSQL, []any{1}, []string{"SEARCH threads USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"thread ref add", threadRefAddSQL, []any{1, "x", 1}, nil},
+		{"ids by uid", idsByUIDSQL, []any{1, `[5,6]`}, []string{"SEARCH messages USING COVERING INDEX messages_flags (folder=? AND uid=?)"}},
 		{"message by uid", messageByUIDSQL, []any{1, 5}, []string{"SEARCH messages USING COVERING INDEX messages_by_uid (folder=? AND uid=?)"}},
 		{"message flags", messageFlagsSQL, []any{0, 1, 5}, []string{"SEARCH messages USING INDEX messages_by_uid (folder=? AND uid=?)"}},
 		{"message drop", messageDropSQL, []any{1, 5}, []string{"SEARCH messages USING INDEX messages_by_uid (folder=? AND uid=?)"}},

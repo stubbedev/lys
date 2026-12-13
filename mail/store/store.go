@@ -49,6 +49,7 @@ const (
 	threadRefAddSQL   = `INSERT INTO thread_refs (account, message_id, thread) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`
 
 	messageByUIDSQL = `SELECT id FROM messages WHERE folder = ? AND uid = ?`
+	idsByUIDSQL     = `SELECT uid, id FROM messages WHERE folder = ? AND uid IN (SELECT value FROM json_each(?))`
 	messageAddSQL   = `INSERT INTO messages (folder, uid, thread, message_id, in_reply_to, date, sender_name, sender_addr,
 		subject, recipients, snippet, size, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
 	messageTextSQL  = `INSERT INTO message_text (rowid, sender, subject, body) VALUES (?, ?, ?, ?)`
@@ -700,4 +701,30 @@ func (s *Store) Merged(ctx context.Context, folders []FolderID, after *Cursor, l
 		lists = append(lists, page)
 	}
 	return newestOf(lists, limit), nil
+}
+
+func (s *Store) IDsByUID(ctx context.Context, folder FolderID, uids []UID) (map[UID]MessageID, error) {
+	what := fmt.Sprintf("the messages of %d uids in folder %d", len(uids), folder)
+	list, err := jsonList(uids)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	rows, err := s.read.QueryContext(ctx, idsByUIDSQL, folder, list)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := make(map[UID]MessageID, len(uids))
+	for rows.Next() {
+		var uid uint32
+		var id MessageID
+		if err := rows.Scan(&uid, &id); err != nil {
+			return nil, fmt.Errorf("%s: %w", what, err)
+		}
+		out[UID(uid)] = id
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	return out, nil
 }
