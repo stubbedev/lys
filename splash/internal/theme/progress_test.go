@@ -154,7 +154,7 @@ func TestLongStatusTruncatesAndNeverWraps(t *testing.T) {
 	l := r.layout(size, 1)
 	long := strings.Repeat("systemd-cryptsetup@luks-0123456789abcdef.service ", 4)
 	px := textPx(tokens.Caption, 1)
-	fitted := r.fit(l.Secondary, long, px)
+	fitted := r.fit(textSlot{box: l.Secondary, px: px}, long)
 	if !strings.HasSuffix(fitted, "…") || r.face.Shape(fitted, px).Advance() > float64(l.Secondary.Dx()) {
 		t.Errorf("the status %q fits as %q", long, fitted)
 	}

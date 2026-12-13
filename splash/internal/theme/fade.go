@@ -5,8 +5,6 @@ import (
 	"math"
 	"time"
 
-	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/splash/internal/kms"
 )
 
@@ -87,27 +85,31 @@ func (s State) Returned() State {
 
 const blendOne = 1 << 24
 
-func blendStep(from, to time.Duration) (num, den int) {
+type weight struct {
+	num, den int
+}
+
+func blendStep(from, to time.Duration) weight {
 	switch {
 	case to == 0:
-		return 1, 1
+		return weight{1, 1}
 	case to < from:
 		left := float64(to) / float64(from)
 		cube := float64(left * left * left)
-		return int(math.Round(float64((1 - cube) * blendOne))), blendOne
+		return weight{int(math.Round(float64((1 - cube) * blendOne))), blendOne}
 	}
-	return 0, 1
+	return weight{0, 1}
 }
 
-func (r *Renderer) fade(f kms.Frame, cv *render.Canvas, l layout, prev, cur State) (kms.Damage, error) {
+func (r *Renderer) fade(f kms.Frame, tg target, prev, cur State) (kms.Damage, error) {
 	var damage kms.Damage
-	num, den := blendStep(prev.Fade.Left, cur.Fade.Left)
-	if num == 0 {
+	w := blendStep(prev.Fade.Left, cur.Fade.Left)
+	if w.num == 0 {
 		return damage, nil
 	}
-	regions := [2]image.Rectangle{l.Group}
+	regions := [2]image.Rectangle{tg.l.Group}
 	if prev.Fade.Logo || cur.Fade.Logo {
-		regions[1] = l.Logo
+		regions[1] = tg.l.Logo
 	}
 	for _, at := range regions {
 		at = at.Intersect(image.Rectangle{Max: f.Size})
@@ -115,14 +117,14 @@ func (r *Renderer) fade(f kms.Frame, cv *render.Canvas, l layout, prev, cur Stat
 			continue
 		}
 		var shown []byte
-		if num != den {
+		if w.num != w.den {
 			shown = r.save(f, at)
 		}
-		if err := r.paint(cv, l, at, cur); err != nil {
+		if err := r.paint(tg, at, cur); err != nil {
 			return kms.Damage{}, err
 		}
 		if shown != nil {
-			blend(f, at, shown, num, den)
+			blend(f, at, shown, w)
 		}
 		damage.Add(at)
 	}
@@ -142,24 +144,24 @@ func (r *Renderer) save(f kms.Frame, at image.Rectangle) []byte {
 	return buf
 }
 
-func (r *Renderer) paint(cv *render.Canvas, l layout, at image.Rectangle, s State) error {
-	clip := cv.PushClip(rect(at))
-	defer cv.PopClip(clip)
-	r.clear(cv, at)
-	if err := r.logo(cv, l); err != nil {
+func (r *Renderer) paint(tg target, at image.Rectangle, s State) error {
+	clip := tg.cv.PushClip(rect(at))
+	defer tg.cv.PopClip(clip)
+	r.clear(tg.cv, at)
+	if err := r.logo(tg); err != nil {
 		return err
 	}
-	r.group(cv, l, s)
+	r.group(tg, s)
 	return nil
 }
 
-func blend(f kms.Frame, at image.Rectangle, shown []byte, num, den int) {
+func blend(f kms.Frame, at image.Rectangle, shown []byte, w weight) {
 	row := at.Dx() * kms.BytesPerPixel
 	for y := range at.Dy() {
 		dst := f.Pix[(at.Min.Y+y)*f.Stride+at.Min.X*kms.BytesPerPixel:][:row]
 		from := shown[y*row:][:row]
-		for i, target := range dst {
-			dst[i] = uint8(int(from[i]) + (int(target)-int(from[i]))*num/den) //nolint:gosec // a point between two bytes is a byte
+		for i, to := range dst {
+			dst[i] = uint8(int(from[i]) + (int(to)-int(from[i]))*w.num/w.den) //nolint:gosec // a point between two bytes is a byte
 		}
 	}
 }
