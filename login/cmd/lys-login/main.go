@@ -441,7 +441,7 @@ func parseDaemonArgs(args []string) (dm.Options, int) {
 		fmt.Fprintln(os.Stderr, "lys-login daemon: the greeter would offer nothing to log into:", err)
 		return dm.Options{}, 2
 	}
-	autologin, err := autologinTarget(*autologinUser, *autologinSession, sessions, greeter.LoadLast(greet.StatePath), greet.Env)
+	autologin, err := autologinFlags{user: *autologinUser, session: *autologinSession}.target(sessions, greeter.LoadLast(greet.StatePath), greet.Env)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "lys-login daemon:", err)
 		return dm.Options{}, 2
@@ -459,24 +459,28 @@ func parseDaemonArgs(args []string) (dm.Options, int) {
 	}, 0
 }
 
-func autologinTarget(user, session string, sessions []greeter.Session, last string, env []string) (*dm.Autologin, error) {
-	if user == "" {
-		if session != "" {
-			return nil, fmt.Errorf("--autologin-session %q without --autologin names nobody to log in", session)
+type autologinFlags struct {
+	user, session string
+}
+
+func (f autologinFlags) target(sessions []greeter.Session, last string, env []string) (*dm.Autologin, error) {
+	if f.user == "" {
+		if f.session != "" {
+			return nil, fmt.Errorf("--autologin-session %q without --autologin names nobody to log in", f.session)
 		}
 		return nil, nil
 	}
-	want := session
+	want := f.session
 	if want == "" {
 		want = last
 	}
 	picked := sessions[0]
 	if i := slices.IndexFunc(sessions, func(s greeter.Session) bool { return s.ID == want }); i >= 0 {
 		picked = sessions[i]
-	} else if session != "" {
-		return nil, fmt.Errorf("--autologin-session %q is none of the sessions offered", session)
+	} else if f.session != "" {
+		return nil, fmt.Errorf("--autologin-session %q is none of the sessions offered", f.session)
 	}
-	return &dm.Autologin{User: user, Session: picked.Started(env)}, nil
+	return &dm.Autologin{User: f.user, Session: picked.Started(env)}, nil
 }
 
 func daemon(args []string) int {

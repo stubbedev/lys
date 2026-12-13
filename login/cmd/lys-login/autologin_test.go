@@ -22,7 +22,7 @@ func TestAutologinPicksTheNamedTheLastOrTheFirstSession(t *testing.T) {
 		{"", "", []string{"niri-session"}},
 		{"", "gone", []string{"niri-session"}},
 	} {
-		a, err := autologinTarget("alice", tc.session, offered, tc.last, []string{"LANG=C"})
+		a, err := autologinFlags{user: "alice", session: tc.session}.target(offered, tc.last, []string{"LANG=C"})
 		if err != nil {
 			t.Fatalf("%+v: %v", tc, err)
 		}
@@ -30,19 +30,19 @@ func TestAutologinPicksTheNamedTheLastOrTheFirstSession(t *testing.T) {
 			t.Errorf("%+v: %+v", tc, a)
 		}
 	}
-	if a, _ := autologinTarget("alice", "plasma-x11", offered, "", nil); !slices.Contains(a.Session.Env, "XDG_SESSION_TYPE=x11") {
+	if a, _ := (autologinFlags{user: "alice", session: "plasma-x11"}).target(offered, "", nil); !slices.Contains(a.Session.Env, "XDG_SESSION_TYPE=x11") {
 		t.Errorf("an X11 session starts as %v", a.Session.Env)
 	}
 }
 
 func TestAutologinRefusesWhatItCannotStart(t *testing.T) {
-	if _, err := autologinTarget("alice", "sway", offered, "", nil); err == nil {
+	if _, err := (autologinFlags{user: "alice", session: "sway"}).target(offered, "", nil); err == nil {
 		t.Error("a session nobody offers was accepted")
 	}
-	if _, err := autologinTarget("", "niri", offered, "", nil); err == nil {
+	if _, err := (autologinFlags{session: "niri"}).target(offered, "", nil); err == nil {
 		t.Error("a session without a user was accepted")
 	}
-	if a, err := autologinTarget("", "", offered, "", nil); a != nil || err != nil {
+	if a, err := (autologinFlags{}).target(offered, "", nil); a != nil || err != nil {
 		t.Errorf("no autologin: %+v, %v", a, err)
 	}
 }
