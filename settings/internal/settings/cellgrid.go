@@ -93,37 +93,45 @@ func (g *cellGrid) control(k *kit, spec rowSpec) control {
 // strip's.
 const stripHeadingChars = 12
 
-// strip lays the cells out in columns of one width, a picture card's or
-// the widest cell's or heading's past it, each column its heading over
-// its cells, packed at the start of the line and wrapping onto the next
-// where the line runs out: two icon pickers stand side by side as the
-// colours of a colour strip do, not spread over the card's width, and
-// strips of as many columns start them at one x on every page.
+// strip lays the cells out as a newStrip, an empty cell keeping its
+// place.
 func (g *cellGrid) strip(k *kit, columns []string, rows []gridRow) {
+	g.Append(newStrip(k, columns, len(rows), func(c, i int) widget.Widget {
+		if spec := rows[i].cells[c]; spec.path != "" {
+			return g.control(k, spec)
+		}
+		return widget.NewBox(widget.Row, 0, 0)
+	}), false)
+}
+
+// newStrip lays out a strip of cells under the headings the keys of
+// headings title: columns of one width, a picture card's or the widest
+// cell's or heading's past it, each column its heading over its rows'
+// cells, packed at the start of the line and wrapping onto the next where
+// the line runs out. Strips of as many columns start them at one x on
+// every page, whether they hold icon pickers or the colours of a bar
+// item.
+func newStrip(k *kit, headings []string, rows int, cell func(column, row int) widget.Widget) *widget.FlowBox {
 	tiles := widget.NewWrapBox(choiceCardGap*2, choiceCardGap, widget.JustifyStart)
-	tiles.SetMaxChildrenPerLine(len(columns))
+	tiles.SetMaxChildrenPerLine(len(headings))
 	width := widget.NewSizeGroup(widget.SizeGroupHorizontal)
 	headingHeight := widget.NewSizeGroup(widget.SizeGroupVertical)
-	heights := make([]*widget.SizeGroup, len(rows))
-	for i := range rows {
+	heights := make([]*widget.SizeGroup, rows)
+	for i := range heights {
 		heights[i] = widget.NewSizeGroup(widget.SizeGroupVertical)
 	}
-	for c, key := range columns {
+	for c, key := range headings {
 		heading := wrapped(columnHeading(k, key))
 		heading.SetMaxWidthChars(stripHeadingChars)
 		heading.SetSizeRequest(choiceCardW, 0)
 		tile := widget.NewBox(widget.Column, choiceCardGap, 0)
 		tile.Append(headingHeight.Add(heading), false)
-		for i, r := range rows {
-			cell := widget.Widget(widget.NewBox(widget.Row, 0, 0))
-			if spec := r.cells[c]; spec.path != "" {
-				cell = g.control(k, spec)
-			}
-			tile.Append(heights[i].Add(cell), false)
+		for i := range rows {
+			tile.Append(heights[i].Add(cell(c, i)), false)
 		}
 		tiles.Append(width.Add(tile))
 	}
-	g.Append(tiles, false)
+	return tiles
 }
 
 // table lays the rows out as a foldTable: each row its heading, then

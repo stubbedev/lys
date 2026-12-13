@@ -226,3 +226,29 @@ func TestASchemaKeyIsALeafOfTheConfig(t *testing.T) {
 		}
 	}
 }
+
+// A bar item's colours were a strip of their own, 8px apart and each as
+// wide as its picker, where a cell grid's strip sets its columns 16px
+// apart at one width. The colours are a strip as the grid's are: one
+// width whatever a picker shows, the grid's gap apart.
+func TestABarItemsColoursAreAStripAsTheGridsAre(t *testing.T) {
+	win := laidOutPage(t, "modules:\n  control-center:\n    icon-color: \"#123456\"\n", "control-center", sweepW)
+	strip := treetest.First[*colorStrip](t, win.page)
+	tiles := strip.Children()
+	if len(tiles) < 3 {
+		t.Fatalf("the strip holds %d colours", len(tiles))
+	}
+	first := boundsOf(tiles[0])
+	for i, tile := range tiles[1:] {
+		b, prev := boundsOf(tile), boundsOf(tiles[i])
+		if b.W != first.W {
+			t.Errorf("colour %d is %dpx wide, the first %dpx", i+1, b.W, first.W)
+		}
+		if b.Y == prev.Y && b.X != prev.X+prev.W+2*choiceCardGap {
+			t.Errorf("colour %d starts at x=%d, %dpx after the one before, want %d", i+1, b.X, b.X-prev.X-prev.W, 2*choiceCardGap)
+		}
+	}
+	if !shown(strip.editors[0].swatch) {
+		t.Error("the custom icon colour shows no colour button")
+	}
+}

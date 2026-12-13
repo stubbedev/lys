@@ -143,13 +143,14 @@ func barItemSection(module config.BarModule) sectionSpec {
 	return sectionSpec{title: "settings-section-bar-item", rows: rows}
 }
 
+// newColorStrip is a bar item's colours, a picker each, as a strip of
+// the pickers under the headings the keys of labels title.
 func newColorStrip(k *kit, slots []slot, labels []string) *colorStrip {
-	c := &colorStrip{FlowBox: widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyStart)}
-	for i, s := range slots {
-		ed := newColorValueEditor(k, s)
-		c.Append(k.captioned(locale.T().Get(labels[i]), ed))
-		c.editors = append(c.editors, ed)
-	}
+	c := &colorStrip{editors: make([]*swatchPicker, len(slots))}
+	c.FlowBox = newStrip(k, labels, 1, func(i, _ int) widget.Widget {
+		c.editors[i] = newColorValueEditor(k, slots[i])
+		return c.editors[i]
+	})
 	return c
 }
 
