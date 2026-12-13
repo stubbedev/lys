@@ -66,21 +66,30 @@ type constraint struct {
 }
 
 type constraintKind interface {
-	send(cl *server.Client, active bool) error
+	send(active bool) error
+	locks() bool
 }
 
 type lock struct{ res *spc.ZwpLockedPointerV1 }
 
 type confine struct{ res *spc.ZwpConfinedPointerV1 }
 
-func (l lock) send(cl *server.Client, active bool) error {
+func (lock) locks() bool {
+	return true
+}
+
+func (l lock) send(active bool) error {
 	if active {
 		return l.res.SendLocked()
 	}
 	return l.res.SendUnlocked()
 }
 
-func (f confine) send(cl *server.Client, active bool) error {
+func (confine) locks() bool {
+	return false
+}
+
+func (f confine) send(active bool) error {
 	if active {
 		return f.res.SendConfined()
 	}
@@ -242,12 +251,11 @@ func (k *constraint) clamp(local point) point {
 }
 
 func (k *constraint) send(active bool) error {
-	return k.kind.send(k.surface.Client(), active)
+	return k.kind.send(active)
 }
 
 func (k *constraint) locks() bool {
-	_, ok := k.kind.(lock)
-	return ok
+	return k.kind.locks()
 }
 
 func (c *Compositor) ownedByFocus(s *surface.Surface) bool {
