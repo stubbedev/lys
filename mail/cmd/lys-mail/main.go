@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/imapsync"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailbus"
 	"github.com/stubbedev/lys/mail/store"
 )
@@ -133,8 +134,8 @@ func run(o options) error {
 	}
 	release, err := mailbus.Serve(conn, svc)
 	if errors.Is(err, dbusx.ErrNameTaken) {
-		owner, _ := dbusx.NameOwner(ctx, conn, mailbus.BusName)
-		logger.Printf("lys-mail: %s is already served by %s; staying off", mailbus.BusName, owner)
+		owner, _ := dbusx.NameOwner(ctx, conn, mailapi.BusName)
+		logger.Printf("lys-mail: %s is already served by %s; staying off", mailapi.BusName, owner)
 		return nil
 	}
 	if err != nil {
@@ -146,7 +147,7 @@ func run(o options) error {
 	for _, e := range engines {
 		wg.Go(func() { e.Run(ctx) })
 	}
-	logger.Printf("lys-mail: serving %s for %d accounts from %s", mailbus.BusName, len(cfg.Accounts), o.config)
+	logger.Printf("lys-mail: serving %s for %d accounts from %s", mailapi.BusName, len(cfg.Accounts), o.config)
 	<-ctx.Done()
 	wg.Wait()
 	return nil

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/imapsync"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -65,14 +66,14 @@ func NewService(conn *dbus.Conn, st *store.Store, parser Parser, logger *log.Log
 
 func Serve(conn *dbus.Conn, s *Service) (func(), error) {
 	release, err := dbusx.Serve(conn, dbusx.Service{
-		Name:      BusName,
-		Path:      Path,
-		Interface: Interface,
+		Name:      mailapi.BusName,
+		Path:      mailapi.Path,
+		Interface: mailapi.Interface,
 		Methods:   methods{s: s},
-		Signals:   []dbusx.SignalDecl{CountsChanged, NewMail, AccountChanged},
+		Signals:   []dbusx.SignalDecl{mailapi.CountsChanged, mailapi.NewMail, mailapi.AccountChanged},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("serve %s: %w", BusName, err)
+		return nil, fmt.Errorf("serve %s: %w", mailapi.BusName, err)
 	}
 	return release, nil
 }
@@ -84,19 +85,19 @@ func (s *Service) emit(err error) {
 }
 
 func (s *Service) Status(id account.ID, st imapsync.Status) {
-	ev := AccountEvent{Account: string(id), State: st.State.String()}
+	ev := mailapi.AccountEvent{Account: string(id), State: st.State.String()}
 	if st.Err != nil {
 		ev.Error = st.Err.Error()
 	}
-	s.emit(AccountChanged.Emit(s.conn, Path, ev))
+	s.emit(mailapi.AccountChanged.Emit(s.conn, mailapi.Path, ev))
 }
 
 func (s *Service) Counts(id account.ID, folder string, unread uint32) {
-	s.emit(CountsChanged.Emit(s.conn, Path, CountsEvent{Account: string(id), Folder: folder, Unread: unread}))
+	s.emit(mailapi.CountsChanged.Emit(s.conn, mailapi.Path, mailapi.CountsEvent{Account: string(id), Folder: folder, Unread: unread}))
 }
 
 func (s *Service) NewMail(id account.ID, folder string, msgs []store.Summary) {
-	s.emit(NewMail.Emit(s.conn, Path, NewMailEvent{Account: string(id), Folder: folder, Messages: summaries(msgs)}))
+	s.emit(mailapi.NewMail.Emit(s.conn, mailapi.Path, mailapi.NewMailEvent{Account: string(id), Folder: folder, Messages: summaries(msgs)}))
 }
 
 func (s *Service) find(id string) (entry, *dbus.Error) {
@@ -105,7 +106,7 @@ func (s *Service) find(id string) (entry, *dbus.Error) {
 			return e, nil
 		}
 	}
-	return entry{}, dbus.NewError(ErrNoSuchAccount, []any{fmt.Sprintf("no account %q", id)})
+	return entry{}, dbus.NewError(mailapi.ErrNoSuchAccount, []any{fmt.Sprintf("no account %q", id)})
 }
 
 func (s *Service) byStoreID(id store.AccountID) (entry, bool) {
@@ -120,9 +121,9 @@ func (s *Service) byStoreID(id store.AccountID) (entry, bool) {
 func failed(err error) *dbus.Error {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		return dbus.NewError(ErrNoSuchMessage, []any{err.Error()})
+		return dbus.NewError(mailapi.ErrNoSuchMessage, []any{err.Error()})
 	case errors.Is(err, imapsync.ErrOffline):
-		return dbus.NewError(ErrOffline, []any{err.Error()})
+		return dbus.NewError(mailapi.ErrOffline, []any{err.Error()})
 	default:
 		return dbusx.Failed(err.Error())
 	}
@@ -134,11 +135,11 @@ func callContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), callTimeout)
 }
 
-func (m methods) Accounts() ([]Account, *dbus.Error) {
-	out := make([]Account, len(m.s.accounts))
+func (m methods) Accounts() ([]mailapi.Account, *dbus.Error) {
+	out := make([]mailapi.Account, len(m.s.accounts))
 	for i, e := range m.s.accounts {
 		st := e.engine.Status()
-		out[i] = Account{ID: string(e.account.ID), Name: e.account.Name, Address: e.account.Identity.Address, State: st.State.String()}
+		out[i] = mailapi.Account{ID: string(e.account.ID), Name: e.account.Name, Address: e.account.Identity.Address, State: st.State.String()}
 		if st.Err != nil {
 			out[i].Error = st.Err.Error()
 		}
@@ -146,7 +147,7 @@ func (m methods) Accounts() ([]Account, *dbus.Error) {
 	return out, nil
 }
 
-func (m methods) Folders(id string) ([]Folder, *dbus.Error) {
+func (m methods) Folders(id string) ([]mailapi.Folder, *dbus.Error) {
 	e, derr := m.s.find(id)
 	if derr != nil {
 		return nil, derr
@@ -157,14 +158,14 @@ func (m methods) Folders(id string) ([]Folder, *dbus.Error) {
 	if err != nil {
 		return nil, failed(fmt.Errorf("account %s: %w", id, err))
 	}
-	out := make([]Folder, len(folders))
+	out := make([]mailapi.Folder, len(folders))
 	for i, f := range folders {
-		out[i] = Folder{Name: f.Name, Role: string(f.Role), Unread: f.Unread}
+		out[i] = mailapi.Folder{Name: f.Name, Role: string(f.Role), Unread: f.Unread}
 	}
 	return out, nil
 }
 
-func (m methods) NewestUnread(id, folder string, limit uint32) ([]Summary, *dbus.Error) {
+func (m methods) NewestUnread(id, folder string, limit uint32) ([]mailapi.Summary, *dbus.Error) {
 	e, derr := m.s.find(id)
 	if derr != nil {
 		return nil, derr
@@ -185,21 +186,21 @@ func (m methods) NewestUnread(id, folder string, limit uint32) ([]Summary, *dbus
 	return summaries(list), nil
 }
 
-func (m methods) Envelope(id int64) (Envelope, *dbus.Error) {
+func (m methods) Envelope(id int64) (mailapi.Envelope, *dbus.Error) {
 	ctx, cancel := callContext()
 	defer cancel()
 	msg, err := m.s.store.Message(ctx, store.MessageID(id))
 	if err != nil {
-		return Envelope{}, failed(err)
+		return mailapi.Envelope{}, failed(err)
 	}
 	e, ok := m.s.byStoreID(msg.Account)
 	if !ok {
-		return Envelope{}, failed(fmt.Errorf("message %d: %w: its account is not configured", id, store.ErrNotFound))
+		return mailapi.Envelope{}, failed(fmt.Errorf("message %d: %w: its account is not configured", id, store.ErrNotFound))
 	}
-	return Envelope{
+	return mailapi.Envelope{
 		ID: int64(msg.ID), Account: string(e.account.ID), Folder: msg.FolderName, Thread: int64(msg.Thread),
 		MessageID: msg.MessageID, InReplyTo: msg.InReplyTo, Date: msg.Date.Unix(), Subject: msg.Subject,
-		From: Address(msg.From), To: addresses(msg.Recipients.To), Cc: addresses(msg.Recipients.Cc),
+		From: mailapi.Address(msg.From), To: addresses(msg.Recipients.To), Cc: addresses(msg.Recipients.Cc),
 		ReplyTo: addresses(msg.Recipients.ReplyTo), Size: msg.Size, Flags: flags(msg.Flags),
 	}, nil
 }
@@ -219,24 +220,24 @@ func (m methods) locate(ctx context.Context, ids []int64) ([]store.Location, *db
 	return locs, nil
 }
 
-func (m methods) Body(id int64) (Body, *dbus.Error) {
+func (m methods) Body(id int64) (mailapi.Body, *dbus.Error) {
 	ctx, cancel := callContext()
 	defer cancel()
 	locs, derr := m.locate(ctx, []int64{id})
 	if derr != nil {
-		return Body{}, derr
+		return mailapi.Body{}, derr
 	}
 	e, ok := m.s.byStoreID(locs[0].Account)
 	if !ok {
-		return Body{}, failed(fmt.Errorf("message %d: %w: its account is not configured", id, store.ErrNotFound))
+		return mailapi.Body{}, failed(fmt.Errorf("message %d: %w: its account is not configured", id, store.ErrNotFound))
 	}
 	raw, err := e.engine.Raw(ctx, locs[0])
 	if err != nil {
-		return Body{}, failed(err)
+		return mailapi.Body{}, failed(err)
 	}
 	b, err := m.s.parser.Body(ctx, raw)
 	if err != nil {
-		return Body{}, failed(fmt.Errorf("account %s: folder %q: message %d: %w", e.account.ID, locs[0].Name, id, err))
+		return mailapi.Body{}, failed(fmt.Errorf("account %s: folder %q: message %d: %w", e.account.ID, locs[0].Name, id, err))
 	}
 	return wireBody(b), nil
 }

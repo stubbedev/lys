@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/envelope"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -31,13 +32,13 @@ const (
 func (s State) String() string {
 	switch s {
 	case StateSyncing:
-		return "syncing"
+		return mailapi.StateSyncing
 	case StateOnline:
-		return "online"
+		return mailapi.StateOnline
 	case StateFailed:
-		return "failed"
+		return mailapi.StateFailed
 	default:
-		return "offline"
+		return mailapi.StateOffline
 	}
 }
 

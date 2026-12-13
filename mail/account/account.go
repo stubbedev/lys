@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/mail"
 	"os"
@@ -16,9 +17,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/xdg"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/stubbedev/lys/mail/mailapi"
 )
 
 const (
@@ -66,7 +70,7 @@ type Identity struct {
 }
 
 const (
-	Inbox               = "INBOX"
+	Inbox               = mailapi.Inbox
 	DefaultInitialFetch = 500
 	MaxInitialFetch     = 50_000
 	DefaultPoll         = 15 * time.Minute
@@ -92,25 +96,27 @@ type Config struct {
 
 type rawServer struct {
 	Host     string `yaml:"host"`
-	Port     int    `yaml:"port"`
-	Security string `yaml:"security"`
-	Username string `yaml:"username"`
+	Port     int    `yaml:"port,omitempty"`
+	Security string `yaml:"security,omitempty"`
+	Username string `yaml:"username,omitempty"`
+}
+
+type rawIdentity struct {
+	Name    string `yaml:"name,omitempty"`
+	Address string `yaml:"address"`
 }
 
 type rawAccount struct {
-	ID       string `yaml:"id"`
-	Name     string `yaml:"name"`
-	Identity struct {
-		Name    string `yaml:"name"`
-		Address string `yaml:"address"`
-	} `yaml:"identity"`
-	IMAP         rawServer `yaml:"imap"`
-	SMTP         rawServer `yaml:"smtp"`
-	Watch        []string  `yaml:"watch"`
-	Archive      string    `yaml:"archive"`
-	Trash        string    `yaml:"trash"`
-	InitialFetch *int      `yaml:"initial-fetch"`
-	Poll         string    `yaml:"poll"`
+	ID           string      `yaml:"id"`
+	Name         string      `yaml:"name,omitempty"`
+	Identity     rawIdentity `yaml:"identity"`
+	IMAP         rawServer   `yaml:"imap"`
+	SMTP         rawServer   `yaml:"smtp"`
+	Watch        []string    `yaml:"watch,omitempty"`
+	Archive      string      `yaml:"archive,omitempty"`
+	Trash        string      `yaml:"trash,omitempty"`
+	InitialFetch *int        `yaml:"initial-fetch,omitempty"`
+	Poll         string      `yaml:"poll,omitempty"`
 }
 
 type rawConfig struct {
@@ -232,6 +238,66 @@ func Parse(data []byte) (Config, error) {
 	}
 	return cfg, nil
 }
+
+func rawServerOf(s Server) rawServer {
+	return rawServer{Host: s.Host, Port: int(s.Port), Security: string(s.Security), Username: s.Username}
+}
+
+func rawAccountOf(a Account) rawAccount {
+	r := rawAccount{
+		ID: string(a.ID), Name: a.Name, Identity: rawIdentity(a.Identity),
+		IMAP: rawServerOf(a.IMAP), SMTP: rawServerOf(a.SMTP), Archive: a.Archive, Trash: a.Trash,
+		Watch: slices.DeleteFunc(slices.Clone(a.Watch), func(w string) bool { return strings.EqualFold(w, Inbox) }),
+	}
+	if a.InitialFetch != 0 {
+		r.InitialFetch = &a.InitialFetch
+	}
+	if a.Poll != 0 {
+		r.Poll = a.Poll.String()
+	}
+	return r
+}
+
+func Encode(cfg Config) ([]byte, error) {
+	raw := rawConfig{Accounts: make([]rawAccount, len(cfg.Accounts))}
+	for i, a := range cfg.Accounts {
+		raw.Accounts[i] = rawAccountOf(a)
+	}
+	data, err := yaml.Marshal(raw)
+	if err != nil {
+		return nil, fmt.Errorf("write the accounts: %w", err)
+	}
+	parsed, err := Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	for i, a := range parsed.Accounts {
+		raw.Accounts[i] = rawAccountOf(a)
+	}
+	if data, err = yaml.Marshal(raw); err != nil {
+		return nil, fmt.Errorf("write the accounts: %w", err)
+	}
+	return data, nil
+}
+
+func Save(path string, cfg Config) error {
+	data, err := Encode(cfg)
+	if err != nil {
+		return err
+	}
+	if info, err := os.Lstat(path); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return fmt.Errorf("write %s: %w; change the accounts where it is made", path, ErrLinked)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if err := atomicfile.WriteFile(path, data, 0o600); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
+}
+
+var ErrLinked = errors.New("the accounts file is a link")
 
 func Path(env xdg.Env) (string, error) {
 	dir, ok := env.ConfigDir(App)

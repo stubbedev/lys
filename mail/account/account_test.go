@@ -135,3 +135,124 @@ func TestPasswordReadsTheAccountsItemAndNamesWhatIsMissing(t *testing.T) {
 		t.Fatalf("a failing keyring: %v", err)
 	}
 }
+
+func TestEncodeRoundTripsEveryField(t *testing.T) {
+	cfg, err := Parse([]byte(full))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := Encode(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := Parse(data)
+	if err != nil {
+		t.Fatalf("the encoded accounts do not parse: %v\n%s", err, data)
+	}
+	if !slices.EqualFunc(cfg.Accounts, again.Accounts, func(a, b Account) bool {
+		return slices.Equal(a.Watch, b.Watch) && a.ID == b.ID && a.Name == b.Name && a.Identity == b.Identity && a.IMAP == b.IMAP && a.SMTP == b.SMTP && a.Archive == b.Archive && a.Trash == b.Trash && a.InitialFetch == b.InitialFetch && a.Poll == b.Poll
+	}) {
+		t.Fatalf("round trip %+v, want %+v", again.Accounts, cfg.Accounts)
+	}
+	if strings.Contains(string(data), "INBOX") {
+		t.Errorf("INBOX is always watched, yet it was written:\n%s", data)
+	}
+}
+
+func TestEncodeLeavesUnsetValuesToTheirDefaults(t *testing.T) {
+	data, err := Encode(Config{Accounts: []Account{{
+		ID: "new", Identity: Identity{Address: "me@new.example"},
+		IMAP: Server{Host: "imap.new.example", Security: StartTLS}, SMTP: Server{Host: "smtp.new.example", Security: TLS},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := cfg.Accounts[0]
+	if a.Name != "new" || a.IMAP.Port != 143 || a.SMTP.Port != 465 || a.IMAP.Username != "me@new.example" || a.InitialFetch != DefaultInitialFetch || a.Poll != DefaultPoll {
+		t.Errorf("defaults %+v", a)
+	}
+}
+
+func TestEncodeRefusesWhatParseRefuses(t *testing.T) {
+	for name, a := range map[string]Account{
+		"id":       {ID: "Not An ID", Identity: Identity{Address: "a@b.example"}, IMAP: Server{Host: "h"}, SMTP: Server{Host: "h"}},
+		"address":  {ID: "a", Identity: Identity{Address: "nobody"}, IMAP: Server{Host: "h"}, SMTP: Server{Host: "h"}},
+		"host":     {ID: "a", Identity: Identity{Address: "a@b.example"}, SMTP: Server{Host: "h"}},
+		"security": {ID: "a", Identity: Identity{Address: "a@b.example"}, IMAP: Server{Host: "h", Security: "plain"}, SMTP: Server{Host: "h"}},
+	} {
+		if data, err := Encode(Config{Accounts: []Account{a}}); err == nil {
+			t.Errorf("%s: encoded an invalid account:\n%s", name, data)
+		}
+	}
+	twice := Account{ID: "a", Identity: Identity{Address: "a@b.example"}, IMAP: Server{Host: "h"}, SMTP: Server{Host: "h"}}
+	if _, err := Encode(Config{Accounts: []Account{twice, twice}}); err == nil || !strings.Contains(err.Error(), "taken") {
+		t.Errorf("two accounts of one id: %v", err)
+	}
+}
+
+func TestSaveWritesAtomicallyAndPrivately(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lys-mail", FileName)
+	cfg := Config{Accounts: []Account{{ID: "a", Identity: Identity{Address: "a@b.example"}, IMAP: Server{Host: "h"}, SMTP: Server{Host: "h"}}}}
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v, want 0600", info.Mode().Perm())
+	}
+	loaded, err := Load(path)
+	if err != nil || len(loaded.Accounts) != 1 || loaded.Accounts[0].ID != "a" {
+		t.Fatalf("loaded %+v, %v", loaded, err)
+	}
+	if err := Save(path, Config{Accounts: []Account{{ID: "BAD"}}}); err == nil {
+		t.Fatal("saved an invalid account")
+	}
+	if again, err := Load(path); err != nil || len(again.Accounts) != 1 {
+		t.Fatalf("a refused save changed the file: %+v, %v", again, err)
+	}
+}
+
+func TestSaveRefusesALinkedFile(t *testing.T) {
+	dir := t.TempDir()
+	managed := filepath.Join(dir, "generated.yaml")
+	if err := os.WriteFile(managed, []byte("accounts: []\n"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, FileName)
+	if err := os.Symlink(managed, path); err != nil {
+		t.Fatal(err)
+	}
+	err := Save(path, Config{})
+	if !errors.Is(err, ErrLinked) || !strings.Contains(err.Error(), path) {
+		t.Fatalf("saving over a link: %v, want ErrLinked naming the file", err)
+	}
+	if target, err := os.Readlink(path); err != nil || target != managed {
+		t.Fatalf("the link was replaced: %q, %v", target, err)
+	}
+}
+
+func TestEncodeIsCanonical(t *testing.T) {
+	sparse := Config{Accounts: []Account{{ID: "a", Identity: Identity{Address: "a@b.example"}, IMAP: Server{Host: "h"}, SMTP: Server{Host: "h"}}}}
+	once, err := Encode(sparse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := Parse(once)
+	if err != nil {
+		t.Fatal(err)
+	}
+	twice, err := Encode(parsed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(once) != string(twice) {
+		t.Fatalf("encoding what was encoded changed it:\n%s\n---\n%s", once, twice)
+	}
+}
