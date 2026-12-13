@@ -41,13 +41,6 @@ type Cover struct {
 	Mode WindowMode
 }
 
-func (l PlacementLayer) Told(fake bool) PlacementLayer {
-	if fake {
-		return LayerFullscreen
-	}
-	return l
-}
-
 type CoverPolicy uint8
 
 const (

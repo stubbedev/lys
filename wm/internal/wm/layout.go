@@ -22,7 +22,10 @@ type Placement struct {
 }
 
 func (p Placement) Told() PlacementLayer {
-	return p.Layer.Told(p.Fake)
+	if p.Fake {
+		return LayerFullscreen
+	}
+	return p.Layer
 }
 
 type TabBar struct {
