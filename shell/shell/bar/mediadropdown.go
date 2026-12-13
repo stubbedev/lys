@@ -428,11 +428,11 @@ func (v *mediaView) setArt(url string) {
 	}
 	v.artURL = url
 	v.art.Clear()
-	art := mediaArt(url, "ld-disc-3-symbolic", "media-artwork-placeholder", "media-artwork-placeholder-icon", mediaArtGlyphPx)
-	if _, isImage := art.(*widget.Image); isImage {
-		v.art.Append(art, true)
+	if img, ok := widgets.MediaArt(url); ok {
+		v.art.Append(img, true)
 		return
 	}
+	art := artPlaceholder{glyph: "ld-disc-3-symbolic", boxClass: "media-artwork-placeholder", imgClass: "media-artwork-placeholder-icon", px: mediaArtGlyphPx}.tile()
 	// The placeholder tile centers in the panel.
 	row := widget.NewBox(widget.Row, 0, 0)
 	row.Append(widget.NewSpacer(0, 0), true)
@@ -444,14 +444,25 @@ func (v *mediaView) setArt(url string) {
 // mediaArtGlyphPx is the placeholder disc's size on its tile.
 const mediaArtGlyphPx = 48
 
+// artPlaceholder is what a player without art shows: its glyph at px in
+// a tile box (boxClass, whose rules paint the tile, with imgClass on the
+// glyph).
+type artPlaceholder struct {
+	glyph, boxClass, imgClass string
+	px                        int
+}
+
+func (p artPlaceholder) tile() widget.Widget {
+	return iconTile(widget.NewThemeIcon(p.glyph, p.px), p.imgClass, p.boxClass)
+}
+
 // mediaArt is a player's cover: the art at a file or http(s) URL scaled
-// to cover, else the placeholder glyph in its tile box (boxClass, whose
-// rules paint the tile, with imgClass on the glyph).
-func mediaArt(url, placeholder, boxClass, imgClass string, px int) widget.Widget {
+// to cover, else the placeholder's tile.
+func mediaArt(url string, placeholder artPlaceholder) widget.Widget {
 	if img, ok := widgets.MediaArt(url); ok {
 		return img
 	}
-	return iconTile(widget.NewThemeIcon(placeholder, px), imgClass, boxClass)
+	return placeholder.tile()
 }
 
 // setPosition applies a position read.

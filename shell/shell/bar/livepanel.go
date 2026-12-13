@@ -379,7 +379,7 @@ func (p *livePanel) media() *widget.Box {
 		if current.ArtURL != artURL {
 			artURL = current.ArtURL
 			art.Clear()
-			art.Append(widgets.Center(mediaArt(artURL, "ld-music-symbolic", "dashboard-media-art-placeholder", "", int(p.px*1.4))), true)
+			art.Append(widgets.Center(mediaArt(artURL, artPlaceholder{glyph: "ld-music-symbolic", boxClass: "dashboard-media-art-placeholder", px: int(p.px * 1.4)})), true)
 		}
 		playIcon.SetThemeName(mediaPlayPauseIcon(current.State))
 		play.SetTooltip(mediaPlayPauseLabel(current.State))
