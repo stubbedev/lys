@@ -94,7 +94,7 @@ func foldTableOf(k *kit) (*foldTable, [][]*widget.Spacer, []*widget.Label) {
 		l := k.label([]string{"A", "B"}[c])
 		made = append(made, l)
 		return l
-	}, 10, 10, headsBeside)
+	}, foldGaps{column: 10, row: 10}, headsBeside)
 	cells := [][]*widget.Spacer{{widget.NewSpacer(120, 20), widget.NewSpacer(100, 20)}, {widget.NewSpacer(120, 20), nil}}
 	for _, row := range cells {
 		cs := make([]aligned, 2)
@@ -222,7 +222,7 @@ func TestALongPlaceholderChipWrapsInsteadOfWideningItsRow(t *testing.T) {
 func TestAStackedTablesHeadStandsNearerItsCellsThanTheRowAbove(t *testing.T) {
 	heads := []*widget.Spacer{widget.NewSpacer(60, 20), widget.NewSpacer(60, 20)}
 	cells := []*widget.Spacer{widget.NewSpacer(120, 20), widget.NewSpacer(120, 20)}
-	ft := newFoldTable(1, func(int) aligned { return widget.NewSpacer(40, 10) }, 2*choiceCardGap, choiceCardGap, headsAbove)
+	ft := newFoldTable(1, func(int) aligned { return widget.NewSpacer(40, 10) }, foldGaps{column: 2 * choiceCardGap, row: choiceCardGap}, headsAbove)
 	for i := range heads {
 		ft.addRow(heads[i], []aligned{cells[i]})
 	}

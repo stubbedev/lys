@@ -168,7 +168,7 @@ func (g *cellGrid) table(k *kit, columns []string, rows []gridRow) {
 			l.SetAlignment(render.AlignEnd)
 		}
 		return l
-	}, choiceCardGap, choiceCardGap, headsBeside)
+	}, foldGaps{column: choiceCardGap, row: choiceCardGap}, headsBeside)
 	for i, r := range rows {
 		head := widget.Widget(widget.NewBox(widget.Row, 0, 0))
 		if r.withHeader() {

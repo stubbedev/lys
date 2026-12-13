@@ -228,8 +228,13 @@ type foldTile struct {
 	cell, caption, member aligned
 }
 
-func newFoldTable(columns int, heading func(c int) aligned, gap, rowGap int, heads rowHeads) *foldTable {
-	t := &foldTable{Box: widget.NewBox(widget.Column, rowGap, 0), header: widget.NewBox(widget.Row, gap, 0), headings: widget.NewBox(widget.Row, gap, 0), heading: heading, heads: heads, gap: gap}
+// foldGaps are a fold table's spacing: between its columns, and between
+// its rows.
+type foldGaps struct{ column, row int }
+
+func newFoldTable(columns int, heading func(c int) aligned, gaps foldGaps, heads rowHeads) *foldTable {
+	gap := gaps.column
+	t := &foldTable{Box: widget.NewBox(widget.Column, gaps.row, 0), header: widget.NewBox(widget.Row, gap, 0), headings: widget.NewBox(widget.Row, gap, 0), heading: heading, heads: heads, gap: gap}
 	if !heads.stacked() {
 		t.header.Append(widget.NewBox(widget.Row, 0, 0), true)
 	}
