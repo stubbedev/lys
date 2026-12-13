@@ -51,7 +51,8 @@ func newNetstat(ctx ModuleContext) (Module, error) {
 	if cfg.PollIntervalMs == 0 {
 		return m, nil
 	}
-	sampling := &netstatSampling{cfg: cfg, reader: ctx.Kernel.NetReader(), last: time.Now()}
+	sampling := &netstatSampling{cfg: cfg, reader: ctx.Kernel.NetReader(), now: ctx.Clock.Now}
+	sampling.last = sampling.now()
 	spec := samplerSpec[string]{
 		key:       configKey("netstat", ctx.Config),
 		source:    pollGrid(intconv.Duration(cfg.PollIntervalMs, time.Millisecond)),
@@ -68,6 +69,7 @@ func newNetstat(ctx ModuleContext) (Module, error) {
 type netstatSampling struct {
 	cfg    config.NetstatConfig
 	reader *sysinfo.NetReader
+	now    func() time.Time
 	prev   map[string]sysinfo.NetTotals
 	last   time.Time
 }
@@ -75,7 +77,7 @@ type netstatSampling struct {
 // sample reads the counters and renders the label; the first pass primes the
 // previous snapshot without a rate.
 func (s *netstatSampling) sample() (string, bool) {
-	at := time.Now()
+	at := s.now()
 	elapsed := at.Sub(s.last)
 	s.last = at
 	totals, err := s.reader.Read()

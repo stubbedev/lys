@@ -404,7 +404,7 @@ func (v *dashboardView) network() (widget.Widget, *widget.Box) {
 			log.Printf("dashboard: read network totals: %v", err)
 			return nil
 		}
-		now := time.Now()
+		now := v.ctx.Clock.Now()
 		var rx, tx uint64
 		if prev != nil {
 			for name, cur := range totals {

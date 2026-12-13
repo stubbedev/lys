@@ -1,7 +1,11 @@
 package bar
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -73,5 +77,38 @@ func TestLoadFileAppliesNetstat(t *testing.T) {
 	}
 	if _, err := config.LoadFile(path); err == nil {
 		t.Error("negative interval: want a load error")
+	}
+}
+
+func TestNetstatRateIsOverTheClocksElapsedTime(t *testing.T) {
+	proc := t.TempDir()
+	if err := os.Mkdir(filepath.Join(proc, "net"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	counters := func(rx, tx uint64) {
+		t.Helper()
+		line := fmt.Sprintf("Inter-|   Receive\n face |bytes\n  eth0: %d 1 0 0 0 0 0 0 %d 1 0 0 0 0 0 0\n", rx, tx)
+		if err := os.WriteFile(filepath.Join(proc, "net", "dev"), []byte(line), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s := &netstatSampling{
+		cfg:    config.NetstatConfig{Format: "{{ down_kib }} {{ up_kib }}", Interface: "eth0"},
+		reader: sysinfo.Mounted(proc, t.TempDir()).NetReader(),
+		now:    func() time.Time { return at },
+		last:   at,
+	}
+	counters(0, 0)
+	if label, ok := s.sample(); !ok || label != "" {
+		t.Fatalf("the priming sample = %q %v, want no rate yet", label, ok)
+	}
+	at = at.Add(2 * time.Second)
+	counters(4096, 2048)
+	if label, ok := s.sample(); !ok || label != "2 1" {
+		t.Errorf("4 KiB down and 2 KiB up over the clock's 2s = %q %v, want 2 and 1 KiB/s", label, ok)
+	}
+	if label, ok := s.sample(); ok {
+		t.Errorf("a sample at the same instant = %q, want no rate over zero elapsed time", label)
 	}
 }
