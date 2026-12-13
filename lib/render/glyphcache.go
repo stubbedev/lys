@@ -92,17 +92,17 @@ func outlineGlyphRaster(g *GlyphMask, penX, penY float64) GlyphRaster {
 	return GlyphRaster{mask: g}.placed(g.bounds(penX, penY))
 }
 
-// GlyphRasterOf is what gid draws from with its pen at (penX, penY) in
-// col: its color rendering when it has one, else its outline's coverage,
-// else its bitmap strike.
-func GlyphRasterOf(t *Typeface, gid font.GID, scale, penX, penY float64, col Color) GlyphRaster {
-	if r := colorRasterOf(t, gid, scale, penX, penY, col); r != nil {
-		return GlyphRaster{color: r.img}.placed(r.bounds(penX, penY))
+// GlyphRasterOf is what the glyph p draws from in col: its color
+// rendering when it has one, else its outline's coverage, else its
+// bitmap strike.
+func GlyphRasterOf(p GlyphPen, col Color) GlyphRaster {
+	if r := colorRasterOf(p, col); r != nil {
+		return GlyphRaster{color: r.img}.placed(r.bounds(p.X, p.Y))
 	}
-	if g, ok := cachedOutlineRaster(t, gid, scale, penX, penY); ok {
-		return outlineGlyphRaster(g, penX, penY)
+	if g, ok := cachedOutlineRaster(p); ok {
+		return outlineGlyphRaster(g, p.X, p.Y)
 	}
-	if r, ok := bitmapStrikeRaster(t, gid, scale, penX, penY); ok {
+	if r, ok := bitmapStrikeRaster(p); ok {
 		return r
 	}
 	return GlyphRaster{}
@@ -178,15 +178,15 @@ func bucketOffset(b uint8) float64 { return float64(b) / subpixelBuckets }
 // has no outline segments for gid (a space, or a bitmap-only glyph);
 // that negative is cached too, so blank glyphs stop re-parsing their
 // empty outlines per draw.
-func cachedOutlineRaster(t *Typeface, gid font.GID, scale, penX, penY float64) (*GlyphMask, bool) {
+func cachedOutlineRaster(p GlyphPen) (*GlyphMask, bool) {
 	key := glyphKey{
-		face:  t.cache.id,
-		scale: scale,
-		gid:   gid,
-		fx:    penBucket(penX),
-		fy:    penBucket(penY),
+		face:  p.Face.cache.id,
+		scale: p.Scale,
+		gid:   p.GID,
+		fx:    penBucket(p.X),
+		fy:    penBucket(p.Y),
 	}
-	g := glyphs.Fetch(key, func() (*GlyphMask, int) { return rasterOutline(t, gid, scale, key) })
+	g := glyphs.Fetch(key, func() (*GlyphMask, int) { return rasterOutline(p.Face, p.GID, p.Scale, key) })
 	return g, g != nil
 }
 

@@ -13,7 +13,6 @@ import (
 	"github.com/stubbedev/lys/lib/dmabuf"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
@@ -1346,11 +1345,11 @@ func (f *frame) maskUpload(mask *image.Alpha, box render.Rect) (image.Point, boo
 	return at, true
 }
 
-func (f *frame) Glyph(s render.State, face *render.Typeface, gid font.GID, scale, penX, penY float64, col render.Color, r render.GlyphRaster) {
+func (f *frame) Glyph(s render.State, p render.GlyphPen, col render.Color, r render.GlyphRaster) {
 	if f.err != nil || f.rasterGlyph(s, col, r) {
 		return
 	}
-	f.sprite(s, "Glyph", func(cv *render.Canvas) { cv.DrawGlyph(face, gid, scale, penX, penY, col) })
+	f.sprite(s, "Glyph", func(cv *render.Canvas) { cv.DrawGlyph(p, col) })
 }
 
 // rasterGlyph draws a glyph from its raster: its mask from the mask

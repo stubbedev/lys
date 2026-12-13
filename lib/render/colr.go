@@ -83,11 +83,11 @@ func (b *colrBuffers) give(f []float32) {
 
 func (p *colrPainter) layer() layer { return p.bufs.take(p.w * p.h * 4) }
 
-// renderCOLR paints gid's color glyph at scale (device px per font
-// unit) for a pen at the integer origin plus (fx, fy), returning the
-// image and its origin relative to the integer pen; ok is false when
-// the glyph has no color data.
-func renderCOLR(t *Typeface, gid font.GID, scale, fx, fy float64, fg Color) (*image.RGBA, int, int, bool) {
+// renderCOLR paints p's color glyph, its pen a fraction of a pixel off
+// the integer origin, returning the image and its origin relative to the
+// integer pen; ok is false when the glyph has no color data.
+func renderCOLR(g GlyphPen, fg Color) (*image.RGBA, int, int, bool) {
+	t, gid, scale, fx, fy := g.Face, g.GID, g.Scale, g.X, g.Y
 	paint, ok := t.face.GlyphDataColor(gid)
 	if !ok || paint.Paint == nil {
 		return nil, 0, 0, false

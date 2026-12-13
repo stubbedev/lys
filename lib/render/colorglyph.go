@@ -75,27 +75,26 @@ func (t *Typeface) colorOf(gid font.GID) colorSource {
 	return k
 }
 
-// colorRasterOf is gid's rendered color glyph at the pen, cached; nil
-// when it has no color source (or it failed to render), leaving the
-// monochrome paths.
-func colorRasterOf(t *Typeface, gid font.GID, scale, penX, penY float64, col Color) *colorRaster {
-	src := t.colorOf(gid)
+// colorRasterOf is p's rendered color glyph, cached; nil when it has no
+// color source (or it failed to render), leaving the monochrome paths.
+func colorRasterOf(p GlyphPen, col Color) *colorRaster {
+	src := p.Face.colorOf(p.GID)
 	if src.kind == colorNone {
 		return nil
 	}
 	if !src.foreground {
 		col = 0
 	}
-	fx, fy := penX-math.Floor(penX), penY-math.Floor(penY)
-	key := colorKey{face: t.cache.id, gid: gid, scale: scale, fx: subpixelBucket(fx), fy: subpixelBucket(fy), fg: col}
+	frac := GlyphPen{Face: p.Face, GID: p.GID, Scale: p.Scale, X: p.X - math.Floor(p.X), Y: p.Y - math.Floor(p.Y)}
+	key := colorKey{face: p.Face.cache.id, gid: p.GID, scale: p.Scale, fx: subpixelBucket(frac.X), fy: subpixelBucket(frac.Y), fg: col}
 	return colorGlyphs.Fetch(key, func() (*colorRaster, int) {
 		var img *image.RGBA
 		var ox, oy int
 		var good bool
 		if src.kind == colorCOLR {
-			img, ox, oy, good = renderCOLR(t, gid, scale, fx, fy, col)
+			img, ox, oy, good = renderCOLR(frac, col)
 		} else {
-			img, ox, oy, good = renderSVGGlyph(t, gid, scale, fx, fy, col)
+			img, ox, oy, good = renderSVGGlyph(frac, col)
 		}
 		if !good {
 			return nil, negativeEntryCost
@@ -117,7 +116,8 @@ func (r *colorRaster) bounds(penX, penY float64) Rect {
 // outline's ink. currentColor paints in the text color. A document
 // shared by several glyphs is cut down to this glyph's element and the
 // definitions (svgGlyphElement).
-func renderSVGGlyph(t *Typeface, gid font.GID, scale, fx, fy float64, fg Color) (*image.RGBA, int, int, bool) {
+func renderSVGGlyph(p GlyphPen, fg Color) (*image.RGBA, int, int, bool) {
+	t, gid, scale, fx, fy := p.Face, p.GID, p.Scale, p.X, p.Y
 	g, ok := t.face.GlyphDataSVG(gid)
 	if !ok {
 		return nil, 0, 0, false

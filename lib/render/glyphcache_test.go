@@ -78,11 +78,11 @@ func TestGlyphAtlasReuse(t *testing.T) {
 		s := tf.Shape("b", 16)
 		gid := s.runs[0].out.Glyphs[0].GlyphID
 		scale := 16.0 / tf.upem
-		cachedOutlineRaster(tf, gid, scale, 4.0, 30.0)
+		cachedOutlineRaster(GlyphPen{Face: tf, GID: gid, Scale: scale, X: 4.0, Y: 30.0})
 		n := glyphs.Len()
-		cachedOutlineRaster(tf, gid, scale, 4.25, 30.0)
-		cachedOutlineRaster(tf, gid, scale, 4.27, 30.0)
-		cachedOutlineRaster(tf, gid, scale, 4.29, 30.0)
+		cachedOutlineRaster(GlyphPen{Face: tf, GID: gid, Scale: scale, X: 4.25, Y: 30.0})
+		cachedOutlineRaster(GlyphPen{Face: tf, GID: gid, Scale: scale, X: 4.27, Y: 30.0})
+		cachedOutlineRaster(GlyphPen{Face: tf, GID: gid, Scale: scale, X: 4.29, Y: 30.0})
 		if got := glyphs.Len() - n; got != 1 {
 			t.Errorf("nearby fractional offsets produced %d entries, want 1 (one bucket)", got)
 		}
@@ -93,16 +93,16 @@ func TestGlyphAtlasReuse(t *testing.T) {
 		gid := s.runs[0].out.Glyphs[0].GlyphID
 		scale := 16.0 / tf.upem
 		glyphs.DropAll()
-		first, _ := cachedOutlineRaster(tf, gid, scale, 4.26, 30.0)
+		first, _ := cachedOutlineRaster(GlyphPen{Face: tf, GID: gid, Scale: scale, X: 4.26, Y: 30.0})
 		glyphs.DropAll()
-		cachedOutlineRaster(tf, gid, scale, 4.49, 30.0)
+		cachedOutlineRaster(GlyphPen{Face: tf, GID: gid, Scale: scale, X: 4.49, Y: 30.0})
 		glyphs.DropAll()
-		second, _ := cachedOutlineRaster(tf, gid, scale, 4.49, 30.0)
+		second, _ := cachedOutlineRaster(GlyphPen{Face: tf, GID: gid, Scale: scale, X: 4.49, Y: 30.0})
 		if !bytes.Equal(first.mask, second.mask) || first.ox != second.ox || first.w != second.w {
 			t.Error("two pens in one bucket rasterized different masks: the cache keeps whichever came first")
 		}
 		glyphs.DropAll()
-		other, _ := cachedOutlineRaster(tf, gid, scale, 4.51, 30.0)
+		other, _ := cachedOutlineRaster(GlyphPen{Face: tf, GID: gid, Scale: scale, X: 4.51, Y: 30.0})
 		if bytes.Equal(first.mask, other.mask) {
 			t.Error("pens in different buckets share one mask: the bucket offset is not applied")
 		}
@@ -224,14 +224,14 @@ func TestBitmapGlyphsKeepNoPixels(t *testing.T) {
 	}
 	bitmapStrikes.DropAll()
 	scale := 32 / tf.upem
-	if _, at, ok := bitmapPlacement(tf, gid, scale, 4, 40); !ok || at.Empty() {
+	if _, at, ok := bitmapPlacement(GlyphPen{Face: tf, GID: gid, Scale: scale, X: 4, Y: 40}); !ok || at.Empty() {
 		t.Fatalf("the smiley's bitmap has no placement (%v, %v)", at, ok)
 	}
 	if n := bitmapStrikes.Len(); n != 0 {
 		t.Errorf("placing a bitmap glyph scaled %d strikes, want none", n)
 	}
-	_, place, _ := bitmapPlacement(tf, gid, scale, 4, 40)
-	r, ok := bitmapStrikeRaster(tf, gid, scale, 4, 40)
+	_, place, _ := bitmapPlacement(GlyphPen{Face: tf, GID: gid, Scale: scale, X: 4, Y: 40})
+	r, ok := bitmapStrikeRaster(GlyphPen{Face: tf, GID: gid, Scale: scale, X: 4, Y: 40})
 	if _, at, color := r.Color(); !ok || !color || at != place {
 		t.Fatalf("the drawn strike covers %v for a %v placement", at, place)
 	}
@@ -334,7 +334,7 @@ func TestAColdGlyphRasterAllocatesOnlyItsMask(t *testing.T) {
 		t.Fatal("the face has no g")
 	}
 	scale := 14 / tf.upem
-	g, ok := cachedOutlineRaster(tf, gid, scale, 0, 0)
+	g, ok := cachedOutlineRaster(GlyphPen{Face: tf, GID: gid, Scale: scale})
 	if !ok {
 		t.Fatal("g has no outline")
 	}
@@ -345,7 +345,7 @@ func TestAColdGlyphRasterAllocatesOnlyItsMask(t *testing.T) {
 	})
 	cold := testing.AllocsPerRun(50, func() {
 		glyphs.DropAll()
-		cachedOutlineRaster(tf, gid, scale, 0, 0)
+		cachedOutlineRaster(GlyphPen{Face: tf, GID: gid, Scale: scale})
 	})
 	if extra := cold - cached; extra != 2 {
 		t.Errorf("rasterizing a glyph allocates %v times besides the atlas entry, want 2: its mask and the mask's header", extra)
@@ -361,11 +361,11 @@ func TestBlackAndWhiteStrikesAreCoverageMasks(t *testing.T) {
 	scale := 24 / tf.upem
 	var masks []*GlyphMask
 	for _, pen := range [][2]float64{{4, 30}, {37.25, 30.5}} {
-		_, place, ok := bitmapPlacement(tf, gid, scale, pen[0], pen[1])
+		_, place, ok := bitmapPlacement(GlyphPen{Face: tf, GID: gid, Scale: scale, X: pen[0], Y: pen[1]})
 		if !ok {
 			t.Fatal("W has no bitmap placement")
 		}
-		r := GlyphRasterOf(tf, gid, scale, pen[0], pen[1], RGB(200, 30, 30))
+		r := GlyphRasterOf(GlyphPen{Face: tf, GID: gid, Scale: scale, X: pen[0], Y: pen[1]}, RGB(200, 30, 30))
 		m, at, ok := r.Mask()
 		if !ok || at != place {
 			t.Fatalf("W at %v resolved to mask %v covering %v, want a mask covering %v", pen, ok, at, place)
@@ -379,7 +379,7 @@ func TestBlackAndWhiteStrikesAreCoverageMasks(t *testing.T) {
 		t.Error("W at two pens resolved to two masks, want one")
 	}
 	smiley := loadFixtureFont(t, "color/twemoji_smiley-sbix.ttf")
-	r := GlyphRasterOf(smiley, glyphOf(t, smiley, 0x1F601), 32/smiley.upem, 4, 40, RGB(200, 30, 30))
+	r := GlyphRasterOf(GlyphPen{Face: smiley, GID: glyphOf(t, smiley, 0x1F601), Scale: 32 / smiley.upem, X: 4, Y: 40}, RGB(200, 30, 30))
 	if _, _, mask := r.Mask(); mask {
 		t.Error("the sbix smiley resolved to a coverage mask")
 	}
@@ -396,7 +396,7 @@ func TestBlackAndWhiteStrikesPaintInTheTextColor(t *testing.T) {
 	col := RGB(200, 30, 30)
 	cv, data := newTestCanvas(w, h)
 	tf.Draw(cv, tf.Shape("W", 12), 8, 20, col)
-	_, place, _ := bitmapPlacement(tf, glyphOf(t, tf, 'W'), 12/tf.upem, 8, 20)
+	_, place, _ := bitmapPlacement(GlyphPen{Face: tf, GID: glyphOf(t, tf, 'W'), Scale: 12 / tf.upem, X: 8, Y: 20})
 	full := 0
 	for y := range h {
 		for x := range w {

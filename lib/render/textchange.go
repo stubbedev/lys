@@ -16,7 +16,7 @@ const maxTextChangeGlyphs = 64
 // alone. ok is false when it cannot vouch for the rect: a glyph's
 // extents are unknown, or a line holds more than maxTextChangeGlyphs.
 func TextChange(a *ShapedText, ax, aBase int, b *ShapedText, bx, bBase int, num, denom int) (Rect, bool) {
-	var pa, pb [maxTextChangeGlyphs]glyphPen
+	var pa, pb [maxTextChangeGlyphs]GlyphPen
 	na, oka := devicePens(a, ax, aBase, num, denom, &pa)
 	nb, okb := devicePens(b, bx, bBase, num, denom, &pb)
 	if !oka || !okb {
@@ -24,7 +24,7 @@ func TextChange(a *ShapedText, ax, aBase int, b *ShapedText, bx, bBase int, num,
 	}
 	var matched [maxTextChangeGlyphs]bool
 	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
-	grow := func(p glyphPen) bool {
+	grow := func(p GlyphPen) bool {
 		x0, ya, x1, yb, empty, known := glyphInk(p)
 		if !empty {
 			minX, maxX = math.Min(minX, math.Min(x0, x1)), math.Max(maxX, math.Max(x0, x1))
@@ -61,7 +61,7 @@ func TextChange(a *ShapedText, ax, aBase int, b *ShapedText, bx, bBase int, num,
 // devicePens fills pens with s's glyphs at their device pens, as Draw
 // places them with its pen at logical (x, baseline); false past
 // maxTextChangeGlyphs.
-func devicePens(s *ShapedText, x, baseline, num, denom int, pens *[maxTextChangeGlyphs]glyphPen) (int, bool) {
+func devicePens(s *ShapedText, x, baseline, num, denom int, pens *[maxTextChangeGlyphs]GlyphPen) (int, bool) {
 	if s.glyphCount() > maxTextChangeGlyphs {
 		return 0, false
 	}
@@ -79,8 +79,8 @@ func devicePens(s *ShapedText, x, baseline, num, denom int, pens *[maxTextChange
 // synthetic oblique draws it: x0 to x1 across, ya at its top bearing
 // and yb at its bottom; empty for an outline of no size, and false
 // when its extents are unknown.
-func glyphInk(p glyphPen) (x0, ya, x1, yb float64, empty, ok bool) {
-	ext, known := p.face.face.GlyphExtents(p.gid)
+func glyphInk(p GlyphPen) (x0, ya, x1, yb float64, empty, ok bool) {
+	ext, known := p.Face.face.GlyphExtents(p.GID)
 	if !known {
 		return 0, 0, 0, 0, false, false
 	}
@@ -89,8 +89,8 @@ func glyphInk(p glyphPen) (x0, ya, x1, yb float64, empty, ok bool) {
 	}
 	top := float64(ext.YBearing)
 	bottom := top + float64(ext.Height)
-	shear := float64(math.Abs(p.face.slant) * math.Max(math.Abs(top), math.Abs(bottom)))
-	x0 = p.x + float64((float64(ext.XBearing)-shear)*p.scale)
-	x1 = p.x + float64((float64(ext.XBearing+ext.Width)+shear)*p.scale)
-	return x0, p.y - float64(top*p.scale), x1, p.y - float64(bottom*p.scale), false, true
+	shear := float64(math.Abs(p.Face.slant) * math.Max(math.Abs(top), math.Abs(bottom)))
+	x0 = p.X + float64((float64(ext.XBearing)-shear)*p.Scale)
+	x1 = p.X + float64((float64(ext.XBearing+ext.Width)+shear)*p.Scale)
+	return x0, p.Y - float64(top*p.Scale), x1, p.Y - float64(bottom*p.Scale), false, true
 }

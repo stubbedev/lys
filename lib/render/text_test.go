@@ -427,7 +427,7 @@ func TestShapedTextDrawMatchesPerGlyphDrawAcrossPhases(t *testing.T) {
 			ref := NewScaled(want, Stride(w), w, h, sc[0], sc[1])
 			dev := float64(sc[0]) / float64(sc[1])
 			for _, p := range s.pens(float64(at[0])*dev, ref.deviceBaseline(at[1]), dev) {
-				ref.DrawGlyph(p.face, p.gid, p.scale, p.x, p.y, col)
+				ref.DrawGlyph(p, col)
 			}
 			if !bytes.Equal(got, want) {
 				t.Fatalf("scale %d/%d, draw %d at %v: Draw differs from per-glyph drawing", sc[0], sc[1], step, at)

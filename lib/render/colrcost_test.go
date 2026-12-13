@@ -38,7 +38,7 @@ func TestColorGlyphsKeyOnTheTextColorOnlyWhenTheyPaintIt(t *testing.T) {
 		colorGlyphs.DropAll()
 		colorGlyphs.TakeCounts()
 		for _, col := range []Color{RGB(240, 240, 240), RGB(200, 30, 30)} {
-			if colorRasterOf(tc.face, tc.gid, 32.0/tc.face.upem, 10, 40, col) == nil {
+			if colorRasterOf(GlyphPen{Face: tc.face, GID: tc.gid, Scale: 32.0 / tc.face.upem, X: 10, Y: 40}, col) == nil {
 				t.Fatalf("%s: no color raster", tc.name)
 			}
 		}
@@ -68,12 +68,12 @@ func TestRenderingACOLRGlyphAllocatesLittle(t *testing.T) {
 	gid := glyphOf(t, face, 0x1F601)
 	scale := 48 / face.upem
 	render := func() {
-		if _, _, _, ok := renderCOLR(face, gid, scale, 0, 0, RGB(255, 255, 255)); !ok {
+		if _, _, _, ok := renderCOLR(GlyphPen{Face: face, GID: gid, Scale: scale}, RGB(255, 255, 255)); !ok {
 			t.Fatal("the smiley did not render")
 		}
 	}
 	got := testbuild.AllocatedAfter(render, render)
-	img, _, _, _ := renderCOLR(face, gid, scale, 0, 0, RGB(255, 255, 255))
+	img, _, _, _ := renderCOLR(GlyphPen{Face: face, GID: gid, Scale: scale}, RGB(255, 255, 255))
 	t.Logf("%d allocations, %d bytes a render, raster %d bytes", got.Mallocs, got.Bytes, len(img.Pix))
 	if got.Mallocs > 13 {
 		t.Errorf("a render allocates %d times, want at most 13", got.Mallocs)

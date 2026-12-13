@@ -65,7 +65,7 @@ func TestTheDotOfAnIStaysApartFromItsStem(t *testing.T) {
 	for px := 9; px <= 24; px++ {
 		scale := float64(px) / tf.upem
 		glyphs.DropAll()
-		g, _, ok := GlyphRasterOf(tf, gid, scale, 0, 0, RGB(255, 255, 255)).Mask()
+		g, _, ok := GlyphRasterOf(GlyphPen{Face: tf, GID: gid, Scale: scale}, RGB(255, 255, 255)).Mask()
 		if !ok {
 			t.Fatalf("%dpx: no coverage for i", px)
 		}
@@ -160,7 +160,7 @@ func TestAGlyphNoScriptCoversIsHintedOnBothAxesByTheCJKFallback(t *testing.T) {
 	}
 	scale := px / tf.upem
 	glyphs.DropAll()
-	got, _, _ := GlyphRasterOf(tf, gid, scale, 0, 0, RGB(255, 255, 255)).Mask()
+	got, _, _ := GlyphRasterOf(GlyphPen{Face: tf, GID: gid, Scale: scale}, RGB(255, 255, 255)).Mask()
 	want := new(glyphScratch).raster(devicePoint{}, func(path pathBuilder) {
 		outlinePath(outline, func(i int) devicePoint {
 			return devicePoint{float64(hinted[i].X) / 64, -float64(hinted[i].Y) / 64}

@@ -688,7 +688,7 @@ func (s *ShapedText) Draw(cv *Canvas, x, baselineY int, col Color) {
 	defer s.planMu.Unlock()
 	plan := s.planAt(cv.num, cv.denom)
 	for k, p := range s.pens(dotX, base, dev) {
-		fx, fy := penBucket(p.x), penBucket(p.y)
+		fx, fy := penBucket(p.X), penBucket(p.Y)
 		rg := &plan[k]
 		if !rg.at(fx, fy) {
 			*rg = resolveGlyph(p, fx, fy)
@@ -701,14 +701,16 @@ func (c *Canvas) deviceBaseline(baselineY int) float64 {
 	return float64(divFloor(2*baselineY*c.num+c.denom, 2*c.denom))
 }
 
-type glyphPen struct {
-	face        *Typeface
-	gid         font.GID
-	scale, x, y float64
+// GlyphPen is one glyph of a face placed for drawing: its scale in device
+// pixels per font unit and its baseline pen at the device point (X, Y).
+type GlyphPen struct {
+	Face        *Typeface
+	GID         font.GID
+	Scale, X, Y float64
 }
 
-func (s *ShapedText) pens(dotX, base, dev float64) iter.Seq2[int, glyphPen] {
-	return func(yield func(int, glyphPen) bool) {
+func (s *ShapedText) pens(dotX, base, dev float64) iter.Seq2[int, GlyphPen] {
+	return func(yield func(int, GlyphPen) bool) {
 		k := 0
 		for i := range s.runs {
 			r := &s.runs[i]
@@ -716,7 +718,7 @@ func (s *ShapedText) pens(dotX, base, dev float64) iter.Seq2[int, glyphPen] {
 			penX := dotX
 			for j := range r.out.Glyphs {
 				g := &r.out.Glyphs[j]
-				if !yield(k, glyphPen{face: r.face, gid: g.GlyphID, scale: scale, x: penX + float64(f64(g.XOffset)*dev), y: base - float64(f64(g.YOffset)*dev)}) {
+				if !yield(k, GlyphPen{Face: r.face, GID: g.GlyphID, Scale: scale, X: penX + float64(f64(g.XOffset)*dev), Y: base - float64(f64(g.YOffset)*dev)}) {
 					return
 				}
 				k++
@@ -771,32 +773,32 @@ func (rg resolvedGlyph) at(fx, fy uint8) bool {
 	return rg.source != glyphUnresolved && rg.fx == fx && rg.fy == fy
 }
 
-func resolveGlyph(p glyphPen, fx, fy uint8) resolvedGlyph {
+func resolveGlyph(p GlyphPen, fx, fy uint8) resolvedGlyph {
 	rg := resolvedGlyph{source: glyphOther, fx: fx, fy: fy}
-	if p.face.colorOf(p.gid).kind != colorNone {
+	if p.Face.colorOf(p.GID).kind != colorNone {
 		return rg
 	}
-	if g, ok := cachedOutlineRaster(p.face, p.gid, p.scale, p.x, p.y); ok {
+	if g, ok := cachedOutlineRaster(p); ok {
 		rg.source, rg.mask = glyphOutline, g
 		return rg
 	}
-	if _, _, ok := bitmapPlacement(p.face, p.gid, p.scale, p.x, p.y); !ok {
+	if _, _, ok := bitmapPlacement(p); !ok {
 		rg.source = glyphBlank
 	}
 	return rg
 }
 
-func (rg resolvedGlyph) draw(cv *Canvas, clip Rect, p glyphPen, col Color) {
+func (rg resolvedGlyph) draw(cv *Canvas, clip Rect, p GlyphPen, col Color) {
 	switch rg.source {
 	case glyphOutline:
 		if cv.rec != nil {
-			cv.recordGlyph(glyphOp{face: p.face, raster: outlineGlyphRaster(rg.mask, p.x, p.y), scale: p.scale, penX: p.x, penY: p.y, gid: p.gid, col: col})
+			cv.recordGlyph(newGlyphOp(p, col, outlineGlyphRaster(rg.mask, p.X, p.Y)))
 			return
 		}
-		at := rg.mask.bounds(p.x, p.y)
+		at := rg.mask.bounds(p.X, p.Y)
 		blitMask(cv, clip, rg.mask, at.X, at.Y, col)
 	case glyphOther:
-		drawGlyph(cv, clip, p.face, p.gid, p.scale, p.x, p.y, col)
+		drawGlyph(cv, clip, p, col)
 	case glyphUnresolved, glyphBlank:
 	}
 }
@@ -806,12 +808,11 @@ func (t *Typeface) Draw(cv *Canvas, s *ShapedText, x, baselineY int, col Color) 
 	s.Draw(cv, x, baselineY, col)
 }
 
-// drawGlyph paints one glyph with its baseline pen at (penX, penY)
-// into the clip: its COLR or OT-SVG color rendering when it has one,
+// drawGlyph paints one glyph at its pen into the clip: its COLR or OT-SVG color rendering when it has one,
 // else the cached 8bpp coverage raster when the face has an outline,
 // else the cached scaled bitmap strike (CBDT/sbix emoji).
-func drawGlyph(cv *Canvas, clip Rect, t *Typeface, gid font.GID, scale, penX, penY float64, col Color) {
-	g := glyphOp{face: t, raster: GlyphRasterOf(t, gid, scale, penX, penY, col), scale: scale, penX: penX, penY: penY, gid: gid, col: col}
+func drawGlyph(cv *Canvas, clip Rect, p GlyphPen, col Color) {
+	g := newGlyphOp(p, col, GlyphRasterOf(p, col))
 	if cv.rec != nil {
 		cv.recordGlyph(g)
 		return
@@ -836,11 +837,10 @@ func (g *glyphOp) draw(cv *Canvas, clip Rect) {
 	}
 }
 
-// DrawGlyph paints one glyph of face with its baseline pen at the
-// device point (penX, penY) at scale (device pixels per font unit), as
-// shaped text paints each: a Player's Glyph.
-func (c *Canvas) DrawGlyph(face *Typeface, gid font.GID, scale, penX, penY float64, col Color) {
-	drawGlyph(c, c.clip, face, gid, scale, penX, penY, col)
+// DrawGlyph paints the glyph p in col, as shaped text paints each: a
+// Player's Glyph.
+func (c *Canvas) DrawGlyph(p GlyphPen, col Color) {
+	drawGlyph(c, c.clip, p, col)
 }
 
 // bounds is the device rect g covers.
@@ -881,12 +881,13 @@ type bitmapGlyph struct {
 	left, top float64
 }
 
-// bitmapPlacement is the device rect gid's embedded bitmap covers,
+// bitmapPlacement is the device rect p's embedded bitmap covers,
 // scaled to the device em and set off the pen by the strike's bearings;
 // false when the glyph has no bitmap the face can draw. It needs the
 // glyph's size and bearings alone, never its pixels.
-func bitmapPlacement(t *Typeface, gid font.GID, scale, penX, penY float64) (bitmapGlyph, Rect, bool) {
-	bg, ok := t.bitmap(gid)
+func bitmapPlacement(p GlyphPen) (bitmapGlyph, Rect, bool) {
+	t, scale := p.Face, p.Scale
+	bg, ok := t.bitmap(p.GID)
 	if !ok {
 		return bitmapGlyph{}, Rect{}, false
 	}
@@ -902,19 +903,19 @@ func bitmapPlacement(t *Typeface, gid font.GID, scale, penX, penY float64) (bitm
 	if w <= 0 || h <= 0 {
 		return bitmapGlyph{}, Rect{}, false
 	}
-	return bg, Rect{X: int(math.Floor(penX + float64(bg.left*scale))), Y: int(math.Round(penY - float64(bg.top*scale))), W: w, H: h}, true
+	return bg, Rect{X: int(math.Floor(p.X + float64(bg.left*scale))), Y: int(math.Round(p.Y - float64(bg.top*scale))), W: w, H: h}, true
 }
 
-// bitmapStrikeRaster is gid's embedded bitmap scaled to the device em
+// bitmapStrikeRaster is p's embedded bitmap scaled to the device em
 // at its bitmapPlacement, from the strike cache (see
 // cachedBitmapStrike); PNG and black-and-white formats decode, others
 // report false.
-func bitmapStrikeRaster(t *Typeface, gid font.GID, scale, penX, penY float64) (GlyphRaster, bool) {
-	bg, at, ok := bitmapPlacement(t, gid, scale, penX, penY)
+func bitmapStrikeRaster(p GlyphPen) (GlyphRaster, bool) {
+	bg, at, ok := bitmapPlacement(p)
 	if !ok {
 		return GlyphRaster{}, false
 	}
-	r, ok := cachedBitmapStrike(t, gid, at.W, at.H, bg.mono)
+	r, ok := cachedBitmapStrike(p.Face, p.GID, at.W, at.H, bg.mono)
 	return r.placed(at), ok
 }
 

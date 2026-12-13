@@ -154,7 +154,7 @@ func BenchmarkRasterizeGlyphsCold(b *testing.B) {
 	for b.Loop() {
 		glyphs.DropAll()
 		for _, gid := range gids {
-			cachedOutlineRaster(tf, gid, scale, 0, 0)
+			cachedOutlineRaster(GlyphPen{Face: tf, GID: gid, Scale: scale})
 		}
 	}
 }

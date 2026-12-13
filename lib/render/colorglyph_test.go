@@ -150,7 +150,7 @@ func TestABitmapGlyphWithoutBearingsKeepsItsBottomOnTheBaseline(t *testing.T) {
 		t.Fatal("the sbix fixture has no smiley")
 	}
 	const penX, penY = 32, 160
-	_, at, ok := bitmapPlacement(f, gid, 96/f.upem, penX, penY)
+	_, at, ok := bitmapPlacement(GlyphPen{Face: f, GID: gid, Scale: 96 / f.upem, X: penX, Y: penY})
 	if !ok {
 		t.Fatal("no placement for the smiley")
 	}

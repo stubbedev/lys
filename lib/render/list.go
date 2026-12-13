@@ -83,9 +83,9 @@ type Player interface {
 	PaintGradientTiles(s State, g Gradient, t Tile, clip Rect, radii Corners)
 	PaintImageTiles(s State, img image.Image, t Tile, clip Rect, radii Corners)
 	FillPath(s State, p *Path, col Color)
-	// Glyph's mask is its coverage for the pen, resolved at recording; nil
-	// for a glyph drawn in color or from a bitmap.
-	Glyph(s State, face *Typeface, gid font.GID, scale, penX, penY float64, col Color, raster GlyphRaster)
+	// Glyph draws the glyph p in col from raster, what p draws from as
+	// resolved at recording.
+	Glyph(s State, p GlyphPen, col Color, raster GlyphRaster)
 	// Layer readies l, the size and scale of the canvas s names, with
 	// region transparent; ScratchLayer is Layer for a layer Release
 	// ends.
@@ -170,12 +170,23 @@ type opState struct {
 }
 
 // glyphOp is a glyph's arguments, the call text records the most of.
+// Its fields are GlyphPen's laid out apart, so the glyph id and the color
+// share a word.
 type glyphOp struct {
 	face              *Typeface
 	raster            GlyphRaster
 	scale, penX, penY float64
 	gid               font.GID
 	col               Color
+}
+
+func newGlyphOp(p GlyphPen, col Color, raster GlyphRaster) glyphOp {
+	return glyphOp{face: p.Face, raster: raster, scale: p.Scale, penX: p.X, penY: p.Y, gid: p.GID, col: col}
+}
+
+// pen is the glyph g draws.
+func (g *glyphOp) pen() GlyphPen {
+	return GlyphPen{Face: g.face, GID: g.gid, Scale: g.scale, X: g.penX, Y: g.penY}
 }
 
 // opArgs is a call's arguments; only the fields its kind passes on are set.
@@ -397,7 +408,7 @@ func (l *List) Play(p Player) {
 		s := l.stateAt(o)
 		if o.kind == opGlyph {
 			g := &l.glyphs[o.args]
-			p.Glyph(s, g.face, g.gid, g.scale, g.penX, g.penY, g.col, g.raster)
+			p.Glyph(s, g.pen(), g.col, g.raster)
 			continue
 		}
 		a := &l.args[o.args]
@@ -589,9 +600,9 @@ func (p rasterPlayer) PaintImageTiles(s State, img image.Image, t Tile, clip Rec
 
 func (p rasterPlayer) FillPath(s State, path *Path, col Color) { p.on(s).FillPath(path, col) }
 
-func (p rasterPlayer) Glyph(s State, face *Typeface, gid font.GID, scale, penX, penY float64, col Color, raster GlyphRaster) {
+func (p rasterPlayer) Glyph(s State, pen GlyphPen, col Color, raster GlyphRaster) {
 	cv := p.on(s)
-	g := glyphOp{face: face, raster: raster, scale: scale, penX: penX, penY: penY, gid: gid, col: col}
+	g := newGlyphOp(pen, col, raster)
 	g.draw(cv, cv.clip)
 }
 

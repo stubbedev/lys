@@ -373,9 +373,7 @@ func (s *ShapedText) DrawJustified(cv *Canvas, x, baselineY int, col Color, gap 
 		penX := dotX
 		for j := range r.out.Glyphs {
 			g := &r.out.Glyphs[j]
-			drawGlyph(cv, clip, r.face, g.GlyphID, scale,
-				penX+float64(f64(g.XOffset)*dev),
-				base-float64(f64(g.YOffset)*dev), col)
+			drawGlyph(cv, clip, GlyphPen{Face: r.face, GID: g.GlyphID, Scale: scale, X: penX + float64(f64(g.XOffset)*dev), Y: base - float64(f64(g.YOffset)*dev)}, col)
 			penX += float64(f64(g.Advance) * dev)
 			ti := r.start + g.TextIndex()
 			if ti < len(rs) && WordSep(rs[ti]) && (j == len(r.out.Glyphs)-1 || r.out.Glyphs[j+1].TextIndex() != g.TextIndex()) {
