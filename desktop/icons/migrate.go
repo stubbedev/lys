@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync/atomic"
 
+	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/render"
 )
 
@@ -25,8 +25,7 @@ const (
 	// gtkStampedVersion is the last format that stamped lys's version
 	// into gpa:version; its icons are current but for the stamp.
 	gtkStampedVersion = 3
-	tempNameInfix     = ".svg.tmp."
-	writeProbeInfix   = ".write-probe."
+	writeProbePrefix  = ".write-probe."
 )
 
 // MigrationReport counts one pass.
@@ -48,7 +47,7 @@ func Migrate(dir string) MigrationReport {
 		_ = d.Close()
 	}
 	if report.Failed == 0 {
-		if err := writeAtomically(filepath.Join(dir, sentinelFilename), fmt.Appendf(nil, "%d\n", FormatVersion)); err != nil {
+		if err := atomicfile.WriteFile(filepath.Join(dir, sentinelFilename), fmt.Appendf(nil, "%d\n", FormatVersion), filePerm); err != nil {
 			log.Printf("icons: cannot write migration sentinel; will retry next launch: %v", err)
 		}
 	}
@@ -68,16 +67,13 @@ func upToDate(dir string) bool {
 	return err == nil && v >= FormatVersion
 }
 
-var nonce atomic.Uint64
-
 func isWritable(dir string) bool {
-	probe := filepath.Join(dir, fmt.Sprintf("%s%d.%d", writeProbeInfix, os.Getpid(), nonce.Add(1)-1))
-	f, err := os.OpenFile(probe, os.O_WRONLY|os.O_CREATE|os.O_EXCL, filePerm) //nolint:gosec // inside the icons directory
+	f, err := os.CreateTemp(dir, writeProbePrefix+"*")
 	if err != nil {
 		return false
 	}
 	_ = f.Close()
-	_ = os.Remove(probe)
+	_ = os.Remove(f.Name())
 	return true
 }
 
@@ -88,13 +84,27 @@ func sweepOrphanTempfiles(dir string) {
 	}
 	for _, e := range entries {
 		name := e.Name()
-		if !strings.Contains(name, tempNameInfix) && !strings.Contains(name, writeProbeInfix) {
+		if !isOrphan(dir, name) {
 			continue
 		}
 		if err := os.Remove(filepath.Join(dir, name)); err != nil {
 			log.Printf("icons: cannot remove orphan tempfile %s: %v", name, err)
 		}
 	}
+}
+
+// isOrphan reports whether name in dir is a write probe, or the
+// temporary of an atomic write a crash left behind.
+func isOrphan(dir, name string) bool {
+	if strings.HasPrefix(name, writeProbePrefix) {
+		return true
+	}
+	hidden, ok := strings.CutPrefix(name, ".")
+	if !ok {
+		return false
+	}
+	end := strings.LastIndex(hidden, ".tmp")
+	return end > 0 && atomicfile.IsTemporary(filepath.Join(dir, hidden[:end]), filepath.Join(dir, name))
 }
 
 func scanAndMigrate(dir string) MigrationReport {
@@ -126,7 +136,7 @@ func scanAndMigrate(dir string) MigrationReport {
 			report.Failed++
 			continue
 		}
-		if err := writeAtomically(path, []byte(transformed)); err != nil {
+		if err := atomicfile.WriteFile(path, []byte(transformed), filePerm); err != nil {
 			log.Printf("icons: cannot write migrated icon %s: %v", path, err)
 			report.Failed++
 			continue
@@ -180,32 +190,4 @@ func delimitedVersion(content, prefix, end string) (uint64, bool) {
 // parseU32 parses decimal digits with an optional '+' as a uint32.
 func parseU32(s string) (uint64, error) {
 	return strconv.ParseUint(strings.TrimPrefix(s, "+"), 10, 32)
-}
-
-func writeAtomically(target string, data []byte) error {
-	dir := filepath.Dir(target)
-	base := filepath.Base(target)
-	tmp := filepath.Join(dir, fmt.Sprintf(".%s%s%d.%d", base, tempNameInfix, os.Getpid(), nonce.Add(1)-1))
-	err := func() error {
-		f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, filePerm) //nolint:gosec // inside the icons directory
-		if err != nil {
-			return err
-		}
-		if _, err := f.Write(data); err != nil {
-			_ = f.Close()
-			return err
-		}
-		if err := f.Sync(); err != nil {
-			_ = f.Close()
-			return err
-		}
-		if err := f.Close(); err != nil {
-			return err
-		}
-		return os.Rename(tmp, target)
-	}()
-	if err != nil {
-		_ = os.Remove(tmp)
-	}
-	return err
 }

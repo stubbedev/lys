@@ -95,8 +95,9 @@ func TestMigrateIsIdempotent(t *testing.T) {
 
 func TestMigrateSweepsOrphansAndLeavesNone(t *testing.T) {
 	dir := t.TempDir()
-	orphan := writeIcon(t, dir, ".ld-x-symbolic.svg.tmp.1.0", "partial")
-	probe := writeIcon(t, dir, ".write-probe.1.0", "")
+	orphan := writeIcon(t, dir, ".ld-x-symbolic.svg.tmp1234", "partial")
+	probe := writeIcon(t, dir, writeProbePrefix+"5678", "")
+	kept := writeIcon(t, dir, ".ld-y-symbolic.svg.tmpx", "not a temporary")
 	writeIcon(t, dir, "ld-wifi-symbolic.svg", legacyLucideWifi)
 
 	Migrate(dir)
@@ -106,9 +107,12 @@ func TestMigrateSweepsOrphansAndLeavesNone(t *testing.T) {
 			t.Errorf("%s survived the sweep", filepath.Base(p))
 		}
 	}
+	if _, err := os.Stat(kept); err != nil {
+		t.Errorf("a file that is no temporary was swept: %v", err)
+	}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		if strings.Contains(e.Name(), tempNameInfix) || strings.Contains(e.Name(), writeProbeInfix) {
+		if isOrphan(dir, e.Name()) {
 			t.Errorf("left behind %s", e.Name())
 		}
 	}
