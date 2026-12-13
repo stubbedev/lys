@@ -43,12 +43,21 @@ type pipewireStream struct {
 	closeSource   func()
 }
 
-func newPipewireStream(p *pipewire.Producer, src pipewire.Source, width, height int32, sourceEnded <-chan struct{}, closeSource func()) *pipewireStream {
+// streamSource is what a producer streams from: the source of its
+// frames, a channel that closes once it can no longer produce, and what
+// releases it.
+type streamSource struct {
+	source  pipewire.Source
+	ended   <-chan struct{}
+	release func()
+}
+
+func newPipewireStream(p *pipewire.Producer, src streamSource, width, height int32) *pipewireStream {
 	s := &pipewireStream{
-		producer: p, source: src, width: width, height: height, closeSource: closeSource,
+		producer: p, source: src.source, width: width, height: height, closeSource: src.release,
 		ended: make(chan struct{}), stop: make(chan struct{}), watched: make(chan struct{}),
 	}
-	go s.watch(sourceEnded)
+	go s.watch(src.ended)
 	return s
 }
 
@@ -145,16 +154,16 @@ func (st screenStreams) startCapture(target sharepicker.Target, cur castCursor, 
 	gpu, err := st.startGPU(target, cur, castFeeds{shm: ext, shared: capture.NewSharedFill(shm)})
 	if errors.Is(err, errNoDmabuf) {
 		warnf("screencast: %s streams through shared memory: %v", targetName(target), err)
-		return st.startProducer(g, ext, cur.pointer, shm.Done(), func() { _ = shm.Close() })
+		return st.startProducer(g, streamSource{source: ext, ended: shm.Done(), release: func() { _ = shm.Close() }}, cur.pointer)
 	}
 	if err != nil {
 		_ = shm.Close()
 		return nil, err
 	}
-	return st.startProducer(g, gpu.src, cur.pointer, firstOf(shm.Done(), gpu.src.watch.ended), func() {
+	return st.startProducer(g, streamSource{source: gpu.src, ended: firstOf(shm.Done(), gpu.src.watch.ended), release: func() {
 		gpu.close()
 		_ = shm.Close()
-	})
+	}}, cur.pointer)
 }
 
 // openTargetStream opens the shared-memory capture of target, whose
@@ -189,38 +198,38 @@ type producerGeometry struct {
 }
 
 // startProducer streams src, with pointer beside the frames when it is not
-// nil. A producer that does not start closes the source, and leaves the
-// pointer to the caller; a running stream closes both.
-func (st screenStreams) startProducer(g producerGeometry, src pipewire.Source, pointer *castPointer, ended <-chan struct{}, closeSource func()) (screenStream, error) {
+// nil. A producer that does not start releases the source, and leaves the
+// pointer to the caller; a running stream releases both.
+func (st screenStreams) startProducer(g producerGeometry, src streamSource, pointer *castPointer) (screenStream, error) {
 	width, errW := intconv.Exact[int32](g.width)
 	height, errH := intconv.Exact[int32](g.height)
 	uwidth, errUW := intconv.Exact[uint32](g.width)
 	uheight, errUH := intconv.Exact[uint32](g.height)
 	stride, errS := intconv.Exact[uint32](g.stride)
 	if err := errors.Join(errW, errH, errUW, errUH, errS); err != nil {
-		closeSource()
+		src.release()
 		return nil, fmt.Errorf("screencast: a %dx%d stream of stride %d: %w", g.width, g.height, g.stride, err)
 	}
 	cfg := pipewire.Config{
 		Application: shellName, Name: screencastNode,
 		Width: uwidth, Height: uheight, Stride: stride,
-		Format: videoFormat(g.format), FPS: g.fps, Transform: g.transform, Source: src,
+		Format: videoFormat(g.format), FPS: g.fps, Transform: g.transform, Source: src.source,
 	}
-	closeAll := closeSource
+	running := src
 	if pointer != nil {
 		pointer.fit(g.width, g.height)
 		cfg.Cursor = pointer
-		closeAll = func() {
-			closeSource()
+		running.release = func() {
+			src.release()
 			pointer.close()
 		}
 	}
 	p, err := pipewire.Start(xdg.OS, st.now, cfg)
 	if err != nil {
-		closeSource()
+		src.release()
 		return nil, err
 	}
-	return newPipewireStream(p, src, width, height, ended, closeAll), nil
+	return newPipewireStream(p, running, width, height), nil
 }
 
 // videoFormat maps the wl_shm format the compositor returned; an

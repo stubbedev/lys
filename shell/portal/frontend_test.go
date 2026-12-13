@@ -355,7 +355,7 @@ func TestFrontendScreenCastStreamsToARealConsumer(t *testing.T) {
 	r := newRig(t, func(b *Backend) {
 		b.screenCast = newScreenCast(b.requests, b.sessions, b.castReminder(), func(sharepicker.Target, cursorMode, uint32) (screenStream, error) {
 			return screenStreams{now: time.Now}.startProducer(producerGeometry{width: 64, height: 32, stride: 256, format: capture.FormatXRGB8888, fps: 30},
-				pattern{}, nil, make(chan struct{}), func() {})
+				streamSource{source: pattern{}, ended: make(chan struct{}), release: func() {}}, nil)
 		}, (&fakeStarts{}).outputs)
 	})
 	serveSharePicker(t, r, "/screen:DP-2")
