@@ -141,6 +141,9 @@ func (c *xlsx) writeDrawings(b *strings.Builder, part, path string, g xlsxGrid) 
 // and reports whether it wrote anything.
 func (c *xlsx) writeDrawing(b *strings.Builder, d, path string, a *xnode, box xlsxBox) bool {
 	if frame := a.child("graphicFrame"); frame != nil {
+		if tree := c.o.diagramDrawing(d, findChild(frame, "relIds", 0)); tree != nil {
+			return c.writeDiagram(b, d, tree, box)
+		}
 		return c.writeChart(b, d, frame, box)
 	}
 	if sp := a.child("sp"); sp != nil {

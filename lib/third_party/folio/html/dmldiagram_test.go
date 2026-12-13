@@ -28,11 +28,25 @@ func dspShape(id, geom, fill, text string, x, y, w, h int, txt [4]int) string {
 // its data part names when named is true, else none.
 func diagramDeck(t *testing.T, named bool) []byte {
 	t.Helper()
-	const dsp = `xmlns:dsp="http://schemas.microsoft.com/office/drawing/2008/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"`
 	ext := ""
 	if named {
-		ext = `<dgm:extLst><a:ext uri="http://schemas.microsoft.com/office/drawing/2008/diagram"><dsp:dataModelExt ` + dsp + ` relId="rIdDr" minVer="http://schemas.openxmlformats.org/drawingml/2006/diagram"/></a:ext></dgm:extLst>`
+		ext = diagramExt
 	}
+	graphicFrame := `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Diagram"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
+		`<p:xfrm>` + strings.TrimSuffix(strings.TrimPrefix(xfrm(40, 60, 380, 120), "<a:xfrm>"), "</a:xfrm>") + `</p:xfrm>` +
+		`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram">` +
+		`<dgm:relIds xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" r:dm="rIdDm" r:lo="rIdLo" r:qs="rIdQs" r:cs="rIdCs"/></a:graphicData></a:graphic></p:graphicFrame>`
+	return slideDeck(t, graphicFrame, pptxRel("rIdDm", "diagramData", "../diagrams/data1.xml")+pptxRel("rIdDr", "diagramDrawing", "../diagrams/drawing1.xml"), diagramParts(ext, diagramSteps()))
+}
+
+// diagramExt is a diagram data part's extension naming its drawing.
+const diagramExt = `<dgm:extLst><a:ext uri="http://schemas.microsoft.com/office/drawing/2008/diagram"><dsp:dataModelExt xmlns:dsp="http://schemas.microsoft.com/office/drawing/2008/diagram" ` +
+	`relId="rIdDr" minVer="http://schemas.openxmlformats.org/drawingml/2006/diagram"/></a:ext></dgm:extLst>`
+
+// diagramSteps are the shapes of a diagram's drawing: three steps,
+// Plan, Build and Ship, 100 by 80 pixels 140 apart, in accent 1, their
+// text inset by ten pixels, joined by arrows in accent 2.
+func diagramSteps() string {
 	var steps strings.Builder
 	for i, name := range []string{"Plan", "Build", "Ship"} {
 		x := i * 140
@@ -41,15 +55,18 @@ func diagramDeck(t *testing.T, named bool) []byte {
 			steps.WriteString(dspShape(name+"-to", "rightArrow", "accent2", "", x+105, 45, 30, 30, [4]int{}))
 		}
 	}
-	graphicFrame := `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Diagram"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
-		`<p:xfrm>` + strings.TrimSuffix(strings.TrimPrefix(xfrm(40, 60, 380, 120), "<a:xfrm>"), "</a:xfrm>") + `</p:xfrm>` +
-		`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram">` +
-		`<dgm:relIds xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" r:dm="rIdDm" r:lo="rIdLo" r:qs="rIdQs" r:cs="rIdCs"/></a:graphicData></a:graphic></p:graphicFrame>`
-	return slideDeck(t, graphicFrame, pptxRel("rIdDm", "diagramData", "../diagrams/data1.xml")+pptxRel("rIdDr", "diagramDrawing", "../diagrams/drawing1.xml"), map[string]string{
+	return steps.String()
+}
+
+// diagramParts are a diagram's data part, of the extensions ext, and
+// its drawing part, of the shapes shapes, as a presentation holds them.
+func diagramParts(ext, shapes string) map[string]string {
+	const dsp = `xmlns:dsp="http://schemas.microsoft.com/office/drawing/2008/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"`
+	return map[string]string{
 		"ppt/diagrams/data1.xml": `<dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><dgm:ptLst/>` + ext + `</dgm:dataModel>`,
 		"ppt/diagrams/drawing1.xml": `<dsp:drawing ` + dsp + `><dsp:spTree><dsp:nvGrpSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvGrpSpPr/></dsp:nvGrpSpPr><dsp:grpSpPr/>` +
-			steps.String() + `</dsp:spTree></dsp:drawing>`,
-	})
+			shapes + `</dsp:spTree></dsp:drawing>`,
+	}
 }
 
 // slideDeck is a presentation of one slide of the shapes shapes, on a

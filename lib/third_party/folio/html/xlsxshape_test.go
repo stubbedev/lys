@@ -68,3 +68,45 @@ func TestASheetsShapesAndEquationsDraw(t *testing.T) {
 	}
 	golden.Check(t, "testdata", "xlsx-shapes", pageImage(t, d, 0), golden.Tolerance{})
 }
+
+// diagramWorkbook is a sheet whose drawing holds, from B2, the diagram
+// of diagramDeck's drawing: three steps joined by arrows.
+func diagramWorkbook(t *testing.T) []byte {
+	t.Helper()
+	deck := diagramParts(diagramExt, diagramSteps())
+	const xdr = `xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
+	files := map[string]string{
+		"xl/theme/theme1.xml":                 officeTheme,
+		"xl/worksheets/_rels/sheet1.xml.rels": `<Relationships ` + relsNS + `><Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>`,
+		"xl/drawings/drawing1.xml": `<xdr:wsDr ` + xdr + `><xdr:oneCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>` +
+			`<xdr:ext cx="3619500" cy="1143000"/><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Diagram"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>` +
+			`<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram">` +
+			`<dgm:relIds xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" r:dm="rIdDm" r:lo="rIdLo" r:qs="rIdQs" r:cs="rIdCs"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`,
+		"xl/drawings/_rels/drawing1.xml.rels": `<Relationships ` + relsNS + `>` + pptxRel("rIdDm", "diagramData", "../diagrams/data1.xml") + pptxRel("rIdDr", "diagramDrawing", "../diagrams/drawing1.xml") + `</Relationships>`,
+		"xl/diagrams/data1.xml":               deck["ppt/diagrams/data1.xml"],
+		"xl/diagrams/drawing1.xml":            deck["ppt/diagrams/drawing1.xml"],
+	}
+	rels := `<Relationship Id="th" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>`
+	return workbookWith(t, files, rels, [2]string{"Diagram", rowsOfValues([]float64{1}) + `<drawing r:id="rIdD"/>`})
+}
+
+// A sheet's diagram draws as its drawing part caches it, each shape
+// where it lies within the diagram's anchor, its text in it. The page
+// draws as its golden.
+func TestASheetsDiagramDrawsFromItsCachedDrawing(t *testing.T) {
+	d, err := Load(diagramWorkbook(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := d.Read("sheet1.xhtml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(b)
+	for _, want := range []string{`<div class="drawing" style="left:64px;top:40px;width:100px;height:80px">`, `left:204px;top:40px`, `>Plan</span>`, `>Build</span>`, `>Ship</span>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the sheet holds no %s:\n%s", want, page)
+		}
+	}
+	golden.Check(t, "testdata", "xlsx-smartart", pageImage(t, d, 0), golden.Tolerance{})
+}

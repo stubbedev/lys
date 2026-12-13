@@ -29,6 +29,27 @@ func (c *xlsx) writeShape(b *strings.Builder, d string, sp *xnode, box xlsxBox) 
 	return true
 }
 
+// writeDiagram writes a diagram (SmartArt) of the sheet's drawing part
+// d at box as its drawing caches it: each shape of the shape tree tree
+// where it lies within the box; and reports whether it wrote anything.
+func (c *xlsx) writeDiagram(b *strings.Builder, d string, tree *xnode, box xlsxBox) bool {
+	wrote := false
+	for _, sp := range tree.all("sp") {
+		if c.o.full(b.Len()) {
+			break
+		}
+		f := frameOf(sp)
+		if !f.ok || f.w >= 1<<15 || f.h >= 1<<15 {
+			continue
+		}
+		at := xlsxBox{x: box.x + int(f.x), y: box.y + int(f.y), w: int(f.w), h: int(f.h)}
+		if c.writeShape(b, d, sp, at) {
+			wrote = true
+		}
+	}
+	return wrote
+}
+
 // shapeText is a sheet shape's text, of the text body body, laid out in
 // its w by h box as its body properties say, in the colour of its
 // style's font by default: DrawingML paragraphs as a slide's, through
