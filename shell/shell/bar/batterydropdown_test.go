@@ -404,8 +404,8 @@ func TestBatteryDropdownSection(t *testing.T) {
 		d.State, d.WarningLevel, d.Percentage = powersupply.StateCharging, powersupply.WarningCritical, 9
 		d.TimeToFull = time.Hour
 	})
-	dev, fresh := v.readDevice(t.Context())
-	doOnLoopOf(ctx, func() { v.applyDevice(dev, fresh) })
+	dev := v.readDevice(t.Context())
+	doOnLoopOf(ctx, func() { v.applyDevice(dev) })
 	if v.heroState.Text() != i18n.T("dropdown-battery-critical") || !v.heroState.HasClass("crit") || !v.heroPct.HasClass("crit") {
 		t.Errorf("critical hero = %q", v.heroState.Text())
 	}
@@ -569,7 +569,7 @@ func TestABatteryHeldAtItsChargeLimitIsNotCharging(t *testing.T) {
 	v := openView(t, ctx, batteryDropdown).(*batteryView)
 	held := presentBattery()
 	held.State, held.Percentage, held.EnergyRate = powersupply.StatePendingCharge, 80, 3
-	doOnLoopOf(ctx, func() { v.applyDevice(held, true) })
+	doOnLoopOf(ctx, func() { v.applyDevice(&held) })
 	if got := v.heroState.Text(); got != i18n.T("dropdown-battery-not-charging") || got == i18n.T("dropdown-battery-charging") {
 		t.Errorf("held at the limit the hero reads %q, want %q", got, i18n.T("dropdown-battery-not-charging"))
 	}
@@ -585,7 +585,7 @@ func TestABatteryHeldAtItsChargeLimitIsNotCharging(t *testing.T) {
 
 	charging := presentBattery()
 	charging.State, charging.EnergyRate = powersupply.StateCharging, 30
-	doOnLoopOf(ctx, func() { v.applyDevice(charging, true) })
+	doOnLoopOf(ctx, func() { v.applyDevice(&charging) })
 	if got := v.heroState.Text(); got != i18n.T("dropdown-battery-charging") {
 		t.Errorf("charging the hero reads %q", got)
 	}

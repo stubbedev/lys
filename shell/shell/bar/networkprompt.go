@@ -280,7 +280,7 @@ func openNetPromptSurface(ctx ModuleContext, agent secretAgent, req secrets.Requ
 		ctx.Theme.Attach(root)
 	}
 	root.Append(s.rev, true)
-	s.form.apply(req, true)
+	s.form.apply(&req)
 	reveal.Show(s.rev, s.anims, config.AnimDropdown)
 	win, err := ctx.App.NewLayer(app.LayerConfig{
 		Layer:          app.LayerOverlay,
@@ -307,7 +307,7 @@ func openNetPromptSurface(ctx ModuleContext, agent secretAgent, req secrets.Requ
 }
 
 // show puts a request that followed the one showing in its place.
-func (s *netPromptSurface) show(req secrets.Request) { s.form.apply(req, true) }
+func (s *netPromptSurface) show(req secrets.Request) { s.form.apply(&req) }
 
 // takeKeys implements formKeys: the box just shown holds the keyboard
 // the surface took.

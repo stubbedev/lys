@@ -183,7 +183,7 @@ type batteryView struct {
 
 	// device and profiles read the two services; a write's re-read goes
 	// through them too, so it can never land after a newer change.
-	device      *refresher[batteryRead]
+	device      *refresher[*powersupply.Device]
 	profiles    *refresher[*powerprofiles.Snapshot]
 	peripherals *refresher[[]powersupply.Peripheral]
 
@@ -209,14 +209,11 @@ func batteryDropdown(ctx ModuleContext) widget.Widget {
 	content.Append(v.pausedSection(), false)
 	content.Append(v.profileSection(), false)
 	v.Append(content, true)
-	v.applyDevice(powersupply.Device{}, false)
+	v.applyDevice(nil)
 	v.applyPeripherals(nil)
 	v.applyProfiles(nil)
 	if ctx.Battery != nil {
-		v.device = newRefresher(ctx, v.life, func(c context.Context) batteryRead {
-			dev, ok := v.readDevice(c)
-			return batteryRead{dev, ok}
-		}, func(r batteryRead) { v.applyDevice(r.dev, r.ok) })
+		v.device = newRefresher(ctx, v.life, v.readDevice, v.applyDevice)
 		v.peripherals = newRefresher(ctx, v.life, v.readPeripherals, v.applyPeripherals)
 	}
 	if ctx.PowerProfiles != nil {
@@ -386,30 +383,27 @@ func (v *batteryView) profileSection() widget.Widget {
 	return dropdownSection(sectionLabel(v.font, i18n.T("dropdown-battery-power-profile")), seg, v.profilesUnavailable, v.profileFailed)
 }
 
-func (v *batteryView) readDevice(ctx context.Context) (powersupply.Device, bool) {
+// readDevice is the battery as read now, nil without a source or when
+// the read failed.
+func (v *batteryView) readDevice(ctx context.Context) *powersupply.Device {
 	if v.ctx.Battery == nil {
-		return powersupply.Device{}, false
+		return nil
 	}
 	dev, err := v.ctx.Battery.Read(ctx)
 	if err != nil {
 		log.Printf("battery: %v", err)
-		return powersupply.Device{}, false
+		return nil
 	}
-	return dev, true
+	return &dev
 }
 
-// batteryRead is one device read: ok is false when the read failed.
-type batteryRead struct {
-	dev powersupply.Device
-	ok  bool
-}
-
-func (v *batteryView) applyDevice(dev powersupply.Device, ok bool) {
-	if !ok || !dev.IsPresent {
+func (v *batteryView) applyDevice(device *powersupply.Device) {
+	if device == nil || !device.IsPresent {
 		v.body.Show("empty")
 		return
 	}
 	v.body.Show("battery")
+	dev := *device
 	charging := batteryCharging(dev.State)
 
 	v.heroPct.SetText(strconv.Itoa(int(dev.Percentage)) + "%")

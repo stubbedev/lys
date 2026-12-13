@@ -47,12 +47,13 @@ func newNetSaveOffer(v *networkView) *netSaveOffer {
 }
 
 // apply shows the agent's standing offer while the vault can take it.
-func (f *netSaveOffer) apply(o network.SaveOffer, offered bool) {
-	if !offered || f.v.saveLogin == nil {
+func (f *netSaveOffer) apply(offer *network.SaveOffer) {
+	if offer == nil || f.v.saveLogin == nil {
 		f.showing = network.SaveOffer{}
 		f.SetVisible(false)
 		return
 	}
+	o := *offer
 	if o.UUID != f.showing.UUID {
 		f.errText.SetVisible(false)
 	}
@@ -95,5 +96,5 @@ func (f *netSaveOffer) dismiss() {
 	if a := f.v.agent; a != nil && f.showing.UUID != "" {
 		a.DismissSave(f.showing.UUID)
 	}
-	f.apply(network.SaveOffer{}, false)
+	f.apply(nil)
 }

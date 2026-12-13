@@ -34,14 +34,14 @@ const (
 
 // netState is one read of NetworkManager for the dropdown.
 type netState struct {
-	snap     network.Snapshot
-	aps      []network.AccessPoint
-	known    map[string]bool
-	request  secrets.Request
-	asking   bool
-	offer    network.SaveOffer
-	offering bool
-	vpns     []network.VPN
+	snap  network.Snapshot
+	aps   []network.AccessPoint
+	known map[string]bool
+	// request is the credential the agent asks for, nil for none.
+	request *secrets.Request
+	// offer is the sign-in the agent offers to keep, nil for none.
+	offer *network.SaveOffer
+	vpns  []network.VPN
 }
 
 // netProgress is the network being joined, its
@@ -266,8 +266,8 @@ func (v *networkView) read(ctx context.Context) netState {
 		s.known = w.KnownSSIDs()
 	}
 	if v.agent != nil {
-		s.request, s.asking = v.agent.Request()
-		s.offer, s.offering = v.agent.SaveOffer()
+		s.request = present(v.agent.Request())
+		s.offer = present(v.agent.SaveOffer())
 	}
 	if v.vpn != nil {
 		s.vpns = v.vpn.Entries()
@@ -299,8 +299,8 @@ func (v *networkView) apply(s netState) {
 		v.progress = netProgress{}
 	}
 	v.active.apply(s.snap, v.progress)
-	v.secret.apply(s.request, s.asking)
-	v.saveOffer.apply(s.offer, s.offering)
+	v.secret.apply(s.request)
+	v.saveOffer.apply(s.offer)
 	v.vpns.apply(s.vpns)
 	if !s.snap.WifiEnabled && wifiAvail {
 		v.cache = nil
@@ -1061,8 +1061,8 @@ func secretFieldLabel(field secrets.Field) string {
 // apply mirrors the agent's pending prompt: a new request rebuilds the
 // fields and takes the keyboard; none hides the form, which, answered,
 // cancelled or withdrawn, gives the keyboard back.
-func (f *netSecretForm) apply(req secrets.Request, asking bool) {
-	if !asking {
+func (f *netSecretForm) apply(req *secrets.Request) {
+	if req == nil {
 		shown := f.showing != ""
 		f.showing = ""
 		f.entries = nil
@@ -1073,7 +1073,7 @@ func (f *netSecretForm) apply(req secrets.Request, asking bool) {
 		}
 		return
 	}
-	key := secretRequestKey(req)
+	key := secretRequestKey(*req)
 	if key == f.showing {
 		return
 	}
@@ -1110,12 +1110,12 @@ func (f *netSecretForm) submit() {
 		values[e.key] = e.entry.Text()
 	}
 	f.agent.Submit(values)
-	f.apply(secrets.Request{}, false)
+	f.apply(nil)
 }
 
 func (f *netSecretForm) cancel() {
 	if f.agent != nil {
 		f.agent.Cancel()
 	}
-	f.apply(secrets.Request{}, false)
+	f.apply(nil)
 }
