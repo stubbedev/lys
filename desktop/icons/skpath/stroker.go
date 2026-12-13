@@ -482,14 +482,16 @@ func (s *stroker) join(beforeUnit, pivot, afterUnit Point, currIsLine bool) {
 	}
 }
 
-func (s *stroker) capTo(pivot, normal, stop Point, other bool) {
+// capTo caps the contour at pivot; fromLine says the segment the cap
+// ends is a line, whose last point the square cap takes over.
+func (s *stroker) capTo(pivot, normal, stop Point, fromLine bool) {
 	switch s.capper {
 	case CapButt:
 		s.outer.LineTo(stop.X, stop.Y)
 	case CapRound:
 		roundCapper(pivot, normal, stop, s.outer)
 	case CapSquare:
-		squareCapper(pivot, normal, stop, other, s.outer)
+		squareCapper(pivot, normal, stop, fromLine, s.outer)
 	}
 }
 
@@ -726,10 +728,10 @@ func roundCapper(pivot, normal, stop Point, path *Builder) {
 	path.conicTo(center.sub(normal), stop, scalarRoot2Over2)
 }
 
-func squareCapper(pivot, normal, stop Point, other bool, path *Builder) {
+func squareCapper(pivot, normal, stop Point, fromLine bool, path *Builder) {
 	parallel := normal
 	parallel.rotateCW()
-	if other {
+	if fromLine {
 		path.setLastPoint(Point{pivot.X + normal.X + parallel.X, pivot.Y + normal.Y + parallel.Y})
 		path.LineTo(pivot.X-normal.X+parallel.X, pivot.Y-normal.Y+parallel.Y)
 		return
