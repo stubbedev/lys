@@ -1,0 +1,189 @@
+package body
+
+import (
+	"bytes"
+	"encoding/base64"
+	"fmt"
+	"mime"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+const (
+	MaxRemote    = 64
+	MaxResource  = 2 << 20
+	MaxResources = 16 << 20
+	MaxDisplay   = (MaxMessage+MaxResources)/3*4 + 1<<20
+	maxField     = 4 << 10
+	boundary     = "lys-display"
+	lineLength   = 76
+)
+
+var shownFields = []string{"From", "To", "Cc", "Date", "Subject"}
+
+var Pictures = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
+
+type Resource struct {
+	URL  string `json:"url"`
+	Type string `json:"type"`
+	Data []byte `json:"data"`
+}
+
+type Display struct {
+	Message     []byte       `json:"message"`
+	Remote      []string     `json:"remote"`
+	Attachments []Attachment `json:"attachments"`
+}
+
+func RemoteURL(v string) (*url.URL, error) {
+	u, err := url.Parse(strings.TrimSpace(v))
+	if err != nil {
+		return nil, fmt.Errorf("remote resource %q: %w", v, err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return nil, fmt.Errorf("remote resource %q: want an http or https URL with a host and no user", v)
+	}
+	return u, nil
+}
+
+func checkResources(resources []Resource) error {
+	if len(resources) > MaxRemote {
+		return fmt.Errorf("%d remote resources, past %d", len(resources), MaxRemote)
+	}
+	total := 0
+	for _, r := range resources {
+		if _, err := RemoteURL(r.URL); err != nil {
+			return err
+		}
+		if !slices.Contains(Pictures, r.Type) {
+			return fmt.Errorf("remote resource %q: type %q is not one of %s", r.URL, r.Type, strings.Join(Pictures, ", "))
+		}
+		if len(r.Data) > MaxResource {
+			return fmt.Errorf("remote resource %q: %w: %d bytes, past %d", r.URL, ErrTooLarge, len(r.Data), MaxResource)
+		}
+		total += len(r.Data)
+	}
+	if total > MaxResources {
+		return fmt.Errorf("remote resources: %w: %d bytes, past %d", ErrTooLarge, total, MaxResources)
+	}
+	return nil
+}
+
+func fieldValue(v string) string {
+	v = strings.Map(func(r rune) rune {
+		if r == '\r' || r == '\n' || r == 0 {
+			return ' '
+		}
+		return r
+	}, v)
+	return string(clip([]byte(v), maxField))
+}
+
+func safeContentID(cid string) bool {
+	if cid == "" || len(cid) > maxField {
+		return false
+	}
+	for _, c := range []byte(cid) {
+		if c <= ' ' || c >= 0x7f || c == '<' || c == '>' || c == '"' {
+			return false
+		}
+	}
+	return true
+}
+
+type displayWriter struct {
+	buf bytes.Buffer
+}
+
+func (d *displayWriter) field(name, value string) {
+	d.buf.WriteString(name)
+	d.buf.WriteString(": ")
+	d.buf.WriteString(value)
+	d.buf.WriteString("\r\n")
+}
+
+func (d *displayWriter) base64(data []byte) {
+	enc := base64.StdEncoding.EncodeToString(data)
+	for len(enc) > lineLength {
+		d.buf.WriteString(enc[:lineLength])
+		d.buf.WriteString("\r\n")
+		enc = enc[lineLength:]
+	}
+	d.buf.WriteString(enc)
+	d.buf.WriteString("\r\n")
+}
+
+func (d *displayWriter) part(media, cid string, data []byte) {
+	d.buf.WriteString("--" + boundary + "\r\n")
+	d.field("Content-Type", media)
+	d.field("Content-Transfer-Encoding", "base64")
+	if cid != "" {
+		d.field("Content-ID", "<"+cid+">")
+	}
+	d.buf.WriteString("\r\n")
+	d.base64(data)
+}
+
+func remoteID(i int) string { return "remote-" + strconv.Itoa(i+1) + "@lys.invalid" }
+
+func Show(raw []byte, resources []Resource) (Display, error) {
+	if err := checkResources(resources); err != nil {
+		return Display{}, err
+	}
+	w, h, err := walk(raw, nil)
+	if err != nil {
+		return Display{}, err
+	}
+	d := &displayWriter{}
+	for _, name := range shownFields {
+		if v := h.Get(name); v != "" {
+			d.field(name, fieldValue(v))
+		}
+	}
+	d.field("MIME-Version", "1.0")
+	text := mime.FormatMediaType("text/plain", map[string]string{"charset": "utf-8"})
+	if w.html == nil {
+		d.field("Content-Type", text)
+		d.field("Content-Transfer-Encoding", "base64")
+		d.buf.WriteString("\r\n")
+		d.base64(w.text)
+		return finish(d, w, nil)
+	}
+	allowed := make(map[string]string, len(resources))
+	for i, r := range resources {
+		allowed[strings.TrimSpace(r.URL)] = remoteID(i)
+	}
+	markup, remote, err := sanitize(w.html, allowed)
+	if err != nil {
+		return Display{}, fmt.Errorf("%w: its HTML: %w", ErrDamaged, err)
+	}
+	d.field("Content-Type", mime.FormatMediaType("multipart/related", map[string]string{"boundary": boundary, "type": "text/html"}))
+	d.buf.WriteString("\r\n")
+	d.part(mime.FormatMediaType("text/html", map[string]string{"charset": "utf-8"}), "", markup)
+	for _, in := range w.inline {
+		if safeContentID(in.cid) && slices.Contains(Pictures, in.media) {
+			d.part(in.media, in.cid, in.data)
+		}
+	}
+	for i, r := range resources {
+		d.part(r.Type, remoteID(i), r.Data)
+	}
+	d.buf.WriteString("--" + boundary + "--\r\n")
+	return finish(d, w, remote)
+}
+
+func finish(d *displayWriter, w *walker, remote []string) (Display, error) {
+	if d.buf.Len() > MaxDisplay {
+		return Display{}, fmt.Errorf("%w: a message to show of %d bytes, past %d", ErrTooLarge, d.buf.Len(), MaxDisplay)
+	}
+	if remote == nil {
+		remote = []string{}
+	}
+	attachments := w.attachments
+	if attachments == nil {
+		attachments = []Attachment{}
+	}
+	return Display{Message: d.buf.Bytes(), Remote: remote, Attachments: attachments}, nil
+}

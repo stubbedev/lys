@@ -52,11 +52,21 @@ type Body struct {
 	Attachments []Attachment `json:"attachments"`
 }
 
+type inline struct {
+	cid   string
+	media string
+	data  []byte
+}
+
 type walker struct {
 	text, html  []byte
 	attachments []Attachment
+	inline      []inline
 	parts       int
 	truncated   bool
+	want        *string
+	found       []byte
+	located     bool
 }
 
 func readHeader(r *bufio.Reader) (textproto.MIMEHeader, error) {
@@ -184,6 +194,12 @@ func (w *walker) walk(h textproto.MIMEHeader, body []byte, part string, depth in
 		return w.multipart(params["boundary"], body, part, depth)
 	}
 	decoded := transferDecoded(h.Get("Content-Transfer-Encoding"), body)
+	if w.want != nil && part == *w.want {
+		w.found, w.located = decoded, true
+	}
+	if cid := contentID(h.Get("Content-ID")); cid != "" && !isAttachment(h) && !strings.HasPrefix(media, "text/") {
+		w.inline = append(w.inline, inline{cid: cid, media: media, data: decoded})
+	}
 	switch {
 	case !isAttachment(h) && media == "text/plain" && w.text == nil:
 		w.text = clip(utf8Text(params["charset"], decoded), MaxText)
@@ -229,23 +245,23 @@ func (w *walker) multipart(boundary string, body []byte, part string, depth int)
 	}
 }
 
-func walk(raw []byte) (*walker, error) {
+func walk(raw []byte, want *string) (*walker, textproto.MIMEHeader, error) {
 	if len(raw) > MaxMessage {
-		return nil, fmt.Errorf("%w: %d bytes, past %d", ErrTooLarge, len(raw), MaxMessage)
+		return nil, nil, fmt.Errorf("%w: %d bytes, past %d", ErrTooLarge, len(raw), MaxMessage)
 	}
 	h, rest, err := split(raw)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	w := &walker{}
+	w := &walker{want: want}
 	if err := w.walk(h, rest, "", 0); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return w, nil
+	return w, h, nil
 }
 
 func Parse(raw []byte) (Body, error) {
-	w, err := walk(raw)
+	w, _, err := walk(raw, nil)
 	if err != nil {
 		return Body{}, err
 	}
@@ -291,8 +307,40 @@ func htmlText(doc []byte, limit int) string {
 	return string(clip([]byte(b.String()), limit))
 }
 
+var ErrNoPart = errors.New("the message has no such part")
+
+func ValidPart(part string) bool {
+	if part == "" {
+		return true
+	}
+	for n := range strings.SplitSeq(part, ".") {
+		if v, err := strconv.Atoi(n); err != nil || v < 1 || strconv.Itoa(v) != n {
+			return false
+		}
+	}
+	return true
+}
+
+func Part(raw []byte, part string) ([]byte, error) {
+	if !ValidPart(part) {
+		return nil, fmt.Errorf("part %q: want numbers from 1 joined by dots, or none for a message of one part", part)
+	}
+	w, _, err := walk(raw, &part)
+	if err != nil {
+		return nil, err
+	}
+	if !w.located {
+		return nil, fmt.Errorf("part %q: %w", part, ErrNoPart)
+	}
+	return w.found, nil
+}
+
+func contentID(v string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(v), "<"), ">")
+}
+
 func Excerpt(raw []byte) string {
-	w, err := walk(raw)
+	w, _, err := walk(raw, nil)
 	if err != nil {
 		return ""
 	}

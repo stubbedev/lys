@@ -1,0 +1,153 @@
+package body
+
+import (
+	"bytes"
+	"regexp"
+	"slices"
+	"strings"
+
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+)
+
+var dropped = map[atom.Atom]bool{
+	atom.Script: true, atom.Noscript: true, atom.Template: true, atom.Iframe: true, atom.Frame: true,
+	atom.Frameset: true, atom.Object: true, atom.Embed: true, atom.Applet: true, atom.Meta: true,
+	atom.Link: true, atom.Base: true, atom.Svg: true, atom.Math: true, atom.Audio: true, atom.Video: true,
+	atom.Source: true, atom.Track: true, atom.Input: true, atom.Button: true, atom.Select: true,
+	atom.Textarea: true, atom.Dialog: true,
+}
+
+var unwrapped = map[atom.Atom]bool{atom.Form: true, atom.Picture: true}
+
+var fetched = map[string]bool{"src": true, "background": true, "poster": true, "lowsrc": true, "dynsrc": true}
+
+var linkSchemes = []string{"http:", "https:", "mailto:", "#"}
+
+var pictureData = []string{"data:image/png", "data:image/jpeg", "data:image/gif", "data:image/webp"}
+
+var (
+	cssImport = regexp.MustCompile(`(?i)@import[^;]*;?`)
+	cssURL    = regexp.MustCompile(`(?i)url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)`)
+)
+
+type sanitizer struct {
+	allowed map[string]string
+	remote  []string
+}
+
+func remoteURL(v string) (string, bool) {
+	low := strings.ToLower(v)
+	switch {
+	case strings.HasPrefix(low, "http://"), strings.HasPrefix(low, "https://"):
+		return v, true
+	case strings.HasPrefix(low, "//"):
+		return "https:" + v, true
+	}
+	return "", false
+}
+
+func hasPrefixFold(v string, prefixes []string) bool {
+	v = strings.ToLower(strings.TrimSpace(v))
+	return slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(v, p) })
+}
+
+func (s *sanitizer) resource(v string) (string, bool) {
+	v = strings.TrimSpace(v)
+	if u, ok := remoteURL(v); ok {
+		if cid, ok := s.allowed[u]; ok {
+			return "cid:" + cid, true
+		}
+		if _, err := RemoteURL(u); err == nil && len(s.remote) < MaxRemote && !slices.Contains(s.remote, u) {
+			s.remote = append(s.remote, u)
+		}
+		return "", false
+	}
+	switch {
+	case hasPrefixFold(v, []string{"cid:"}), hasPrefixFold(v, pictureData):
+		return v, true
+	default:
+		return "", false
+	}
+}
+
+func (s *sanitizer) css(text string) string {
+	text = cssImport.ReplaceAllString(text, "")
+	return cssURL.ReplaceAllStringFunc(text, func(m string) string {
+		sub := cssURL.FindStringSubmatch(m)
+		if v, ok := s.resource(sub[1] + sub[2] + sub[3]); ok {
+			return `url("` + strings.ReplaceAll(v, `"`, `%22`) + `")`
+		}
+		return "none"
+	})
+}
+
+func (s *sanitizer) attrs(n *html.Node) {
+	kept := n.Attr[:0]
+	for _, a := range n.Attr {
+		key := strings.ToLower(a.Key)
+		switch {
+		case a.Namespace != "", strings.HasPrefix(key, "on"), key == "srcset", key == "action", key == "formaction", key == "ping":
+			continue
+		case key == "href":
+			if !hasPrefixFold(a.Val, linkSchemes) {
+				continue
+			}
+		case fetched[key]:
+			v, ok := s.resource(a.Val)
+			if !ok {
+				continue
+			}
+			a.Val = v
+		case key == "style":
+			a.Val = s.css(a.Val)
+		}
+		kept = append(kept, a)
+	}
+	n.Attr = kept
+}
+
+func (s *sanitizer) clean(n *html.Node) {
+	for c := n.FirstChild; c != nil; {
+		next := c.NextSibling
+		switch {
+		case c.Type == html.CommentNode:
+			n.RemoveChild(c)
+		case c.Type != html.ElementNode:
+		case dropped[c.DataAtom], c.Namespace != "":
+			n.RemoveChild(c)
+		case unwrapped[c.DataAtom]:
+			s.clean(c)
+			for k := c.FirstChild; k != nil; k = c.FirstChild {
+				c.RemoveChild(k)
+				n.InsertBefore(k, c)
+			}
+			n.RemoveChild(c)
+		case c.DataAtom == atom.Style:
+			for k := c.FirstChild; k != nil; k = k.NextSibling {
+				if k.Type == html.TextNode {
+					k.Data = s.css(k.Data)
+				}
+			}
+			s.attrs(c)
+		default:
+			s.attrs(c)
+			s.clean(c)
+		}
+		c = next
+	}
+}
+
+func sanitize(doc []byte, allowed map[string]string) ([]byte, []string, error) {
+	root, err := html.Parse(bytes.NewReader(doc))
+	if err != nil {
+		return nil, nil, err
+	}
+	s := &sanitizer{allowed: allowed}
+	s.clean(root)
+	var out bytes.Buffer
+	if err := html.Render(&out, root); err != nil {
+		return nil, nil, err
+	}
+	return out.Bytes(), s.remote, nil
+}

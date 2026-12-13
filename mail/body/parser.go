@@ -148,3 +148,25 @@ func (p *Parser) Excerpts(ctx context.Context, raws [][]byte) ([]string, error) 
 	}
 	return resp.Excerpts, nil
 }
+
+func (p *Parser) Display(ctx context.Context, raw []byte, resources []Resource) (Display, error) {
+	resp, err := p.run(ctx, Request{Kind: KindDisplay, Messages: [][]byte{raw}, Resources: resources})
+	if err != nil {
+		return Display{}, err
+	}
+	if resp.Display == nil {
+		return Display{}, fmt.Errorf("%s: an answer without a message to show", Program)
+	}
+	return *resp.Display, nil
+}
+
+func (p *Parser) Part(ctx context.Context, raw []byte, part string) ([]byte, error) {
+	resp, err := p.run(ctx, Request{Kind: KindPart, Messages: [][]byte{raw}, Part: part})
+	if err != nil {
+		return nil, err
+	}
+	if resp.Part == nil {
+		resp.Part = []byte{}
+	}
+	return resp.Part, nil
+}

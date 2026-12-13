@@ -22,34 +22,56 @@ type Kind string
 const (
 	KindBody     Kind = "body"
 	KindExcerpts Kind = "excerpts"
+	KindDisplay  Kind = "display"
+	KindPart     Kind = "part"
 )
 
 const (
 	MaxExcerptInput = 64 << 10
 	MaxExcerpts     = 500
-	maxRequest      = MaxMessage/3*4 + 4<<10
-	maxResponse     = 6*(MaxText+MaxHTML) + 1<<20
+	maxRequest      = (MaxMessage+MaxResources)/3*4 + 1<<20
+	maxResponse     = MaxDisplay/3*4 + 1<<20
 )
 
 type Request struct {
-	Kind     Kind     `json:"kind"`
-	Messages [][]byte `json:"messages"`
+	Kind      Kind       `json:"kind"`
+	Messages  [][]byte   `json:"messages"`
+	Part      string     `json:"part,omitempty"`
+	Resources []Resource `json:"resources,omitempty"`
 }
 
 type Response struct {
 	Body     *Body    `json:"body,omitempty"`
 	Excerpts []string `json:"excerpts,omitempty"`
+	Display  *Display `json:"display,omitempty"`
+	Part     []byte   `json:"part,omitempty"`
+}
+
+func (r Request) one() error {
+	if len(r.Messages) != 1 {
+		return fmt.Errorf("a %s request of %d messages, want 1", r.Kind, len(r.Messages))
+	}
+	if len(r.Messages[0]) > MaxMessage {
+		return fmt.Errorf("%w: %d bytes, past %d", ErrTooLarge, len(r.Messages[0]), MaxMessage)
+	}
+	return nil
 }
 
 func (r Request) validate() error {
+	if r.Kind != KindPart && r.Part != "" {
+		return fmt.Errorf("a %s request naming part %q", r.Kind, r.Part)
+	}
+	if r.Kind != KindDisplay && len(r.Resources) > 0 {
+		return fmt.Errorf("a %s request with %d remote resources", r.Kind, len(r.Resources))
+	}
 	switch r.Kind {
-	case KindBody:
-		if len(r.Messages) != 1 {
-			return fmt.Errorf("a body request of %d messages, want 1", len(r.Messages))
+	case KindBody, KindPart:
+		return r.one()
+	case KindDisplay:
+		if err := r.one(); err != nil {
+			return err
 		}
-		if len(r.Messages[0]) > MaxMessage {
-			return fmt.Errorf("%w: %d bytes, past %d", ErrTooLarge, len(r.Messages[0]), MaxMessage)
-		}
+		return checkResources(r.Resources)
 	case KindExcerpts:
 		if len(r.Messages) > MaxExcerpts {
 			return fmt.Errorf("an excerpt request of %d messages, past %d", len(r.Messages), MaxExcerpts)
@@ -60,7 +82,7 @@ func (r Request) validate() error {
 			}
 		}
 	default:
-		return fmt.Errorf("a request of kind %q, want %q or %q", r.Kind, KindBody, KindExcerpts)
+		return fmt.Errorf("a request of kind %q, want %q, %q, %q or %q", r.Kind, KindBody, KindExcerpts, KindDisplay, KindPart)
 	}
 	return nil
 }
@@ -69,12 +91,25 @@ func Answer(req Request) (Response, error) {
 	if err := req.validate(); err != nil {
 		return Response{}, err
 	}
-	if req.Kind == KindBody {
+	switch req.Kind {
+	case KindBody:
 		b, err := Parse(req.Messages[0])
 		if err != nil {
 			return Response{}, err
 		}
 		return Response{Body: &b}, nil
+	case KindDisplay:
+		d, err := Show(req.Messages[0], req.Resources)
+		if err != nil {
+			return Response{}, err
+		}
+		return Response{Display: &d}, nil
+	case KindPart:
+		p, err := Part(req.Messages[0], req.Part)
+		if err != nil {
+			return Response{}, err
+		}
+		return Response{Part: p}, nil
 	}
 	out := make([]string, len(req.Messages))
 	for i, m := range req.Messages {
@@ -111,6 +146,7 @@ const (
 	exitFailed   = 1
 	exitDamaged  = 3
 	exitTooLarge = 4
+	exitNoPart   = 5
 )
 
 func ExitCode(err error) int {
@@ -121,6 +157,8 @@ func ExitCode(err error) int {
 		return exitTooLarge
 	case errors.Is(err, ErrDamaged):
 		return exitDamaged
+	case errors.Is(err, ErrNoPart):
+		return exitNoPart
 	default:
 		return exitFailed
 	}
@@ -132,6 +170,8 @@ func exitError(code int) error {
 		return ErrTooLarge
 	case exitDamaged:
 		return ErrDamaged
+	case exitNoPart:
+		return ErrNoPart
 	default:
 		return nil
 	}

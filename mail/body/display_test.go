@@ -1,0 +1,293 @@
+package body
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net/mail"
+	"slices"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+const hostile = "From: Grace <grace@navy.example>\r\n" +
+	"To: ada@example.org\r\n" +
+	"Subject: =?utf-8?q?Caf=C3=A9?=\r\n" +
+	"Date: Mon, 2 Mar 2026 09:00:00 +0000\r\n" +
+	"X-Secret: not shown\r\n" +
+	"Content-Type: multipart/related; boundary=r\r\n\r\n" +
+	"--r\r\n" +
+	"Content-Type: text/html; charset=utf-8\r\n\r\n" +
+	`<html><head><style>@import url(https://track.example/a.css); body{background:url('https://track.example/bg.png')}</style>` +
+	`<meta http-equiv="refresh" content="0;url=https://evil.example"><base href="https://evil.example/"></head>` +
+	`<body onload="steal()"><p onclick="x()">Hello <a href="https://example.org/doc">doc</a> <a href="javascript:alert(1)">bad</a></p>` +
+	`<img src="https://track.example/pixel.gif" width="1"><img src="//cdn.example/logo.png"><img src="cid:logo@x">` +
+	`<img src="file:///etc/passwd"><img srcset="https://track.example/2x.png 2x">` +
+	`<iframe src="https://evil.example/frame"></iframe><script>steal()</script><svg><image href="https://track.example/svg.png"/></svg>` +
+	`<form action="https://evil.example/post"><input name="password"><p>inside the form</p></form>` +
+	`<div style="background-image:url(https://track.example/div.png)">styled</div><!-- https://track.example/comment.png --></body></html>` + "\r\n" +
+	"--r\r\n" +
+	"Content-Type: image/png\r\n" +
+	"Content-ID: <logo@x>\r\n" +
+	"Content-Transfer-Encoding: base64\r\n\r\n" +
+	"iVBORw0KGgo=\r\n" +
+	"--r--\r\n"
+
+type shown struct {
+	header mail.Header
+	html   string
+	text   string
+	parts  map[string]string
+}
+
+func readShown(t *testing.T, d Display) shown {
+	t.Helper()
+	msg, err := mail.ReadMessage(bytes.NewReader(d.Message))
+	if err != nil {
+		t.Fatalf("the message to show does not read: %v\n%s", err, d.Message)
+	}
+	out := shown{header: msg.Header, parts: map[string]string{}}
+	media, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if media == "text/plain" {
+		b, err := io.ReadAll(transferReader(t, msg.Header.Get("Content-Transfer-Encoding"), msg.Body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.text = string(b)
+		return out
+	}
+	if media != "multipart/related" {
+		t.Fatalf("a message to show of type %s", media)
+	}
+	mr := multipart.NewReader(msg.Body, params["boundary"])
+	for i := 0; ; i++ {
+		p, err := mr.NextRawPart()
+		if errors.Is(err, io.EOF) {
+			return out
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(transferReader(t, p.Header.Get("Content-Transfer-Encoding"), p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			out.html = string(b)
+			continue
+		}
+		out.parts[p.Header.Get("Content-ID")+" "+p.Header.Get("Content-Type")] = string(b)
+	}
+}
+
+func transferReader(t *testing.T, encoding string, r io.Reader) io.Reader {
+	t.Helper()
+	b, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if encoding != "base64" {
+		t.Fatalf("a part encoded %q, want base64", encoding)
+	}
+	return bytes.NewReader(transferDecoded(encoding, b))
+}
+
+func TestShowSanitisesTheHTMLAndBlocksItsRemoteContent(t *testing.T) {
+	d, err := Show([]byte(hostile), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantRemote := []string{"https://track.example/bg.png", "https://track.example/pixel.gif", "https://cdn.example/logo.png", "https://track.example/div.png"}
+	if !slices.Equal(d.Remote, wantRemote) {
+		t.Errorf("remote %q, want %q", d.Remote, wantRemote)
+	}
+	s := readShown(t, d)
+	for _, gone := range []string{"<script", "steal", "onload", "onclick", "javascript:", "<iframe", "<meta", "<base", "<svg", "@import", "track.example", "evil.example", "file:", "srcset", "<form", "<input", "comment.png"} {
+		if strings.Contains(s.html, gone) {
+			t.Errorf("the HTML shown holds %q:\n%s", gone, s.html)
+		}
+	}
+	for _, kept := range []string{`<a href="https://example.org/doc">doc</a>`, `src="cid:logo@x"`, "inside the form", "styled", "Hello"} {
+		if !strings.Contains(s.html, kept) {
+			t.Errorf("the HTML shown lacks %q:\n%s", kept, s.html)
+		}
+	}
+	if want := []Attachment{{Part: "2", Type: "image/png", Size: 8}}; !slices.Equal(d.Attachments, want) {
+		t.Errorf("attachments %+v, want %+v", d.Attachments, want)
+	}
+	if got := s.parts["<logo@x> image/png"]; got != "\x89PNG\r\n\x1a\n" {
+		t.Errorf("the inline picture %q, parts %v", got, s.parts)
+	}
+	if s.header.Get("Subject") != "=?utf-8?q?Caf=C3=A9?=" || s.header.Get("From") != "Grace <grace@navy.example>" || s.header.Get("X-Secret") != "" {
+		t.Errorf("header %v", s.header)
+	}
+}
+
+func TestShowInlinesTheRemoteResourcesAllowed(t *testing.T) {
+	gif := []byte("GIF89a")
+	d, err := Show([]byte(hostile), []Resource{
+		{URL: "https://track.example/pixel.gif", Type: "image/gif", Data: gif},
+		{URL: "https://cdn.example/logo.png", Type: "image/png", Data: []byte("logo")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"https://track.example/bg.png", "https://track.example/div.png"}; !slices.Equal(d.Remote, want) {
+		t.Errorf("remote still blocked %q, want %q", d.Remote, want)
+	}
+	s := readShown(t, d)
+	for _, ref := range []string{`src="cid:remote-1@lys.invalid"`, `src="cid:remote-2@lys.invalid"`} {
+		if !strings.Contains(s.html, ref) {
+			t.Errorf("the HTML shown lacks %s:\n%s", ref, s.html)
+		}
+	}
+	if s.parts["<remote-1@lys.invalid> image/gif"] != string(gif) || s.parts["<remote-2@lys.invalid> image/png"] != "logo" {
+		t.Errorf("parts %v", s.parts)
+	}
+}
+
+func TestShowRefusesResourcesItWasNotMadeFor(t *testing.T) {
+	ok := Resource{URL: "https://x.example/a.png", Type: "image/png", Data: []byte("x")}
+	many := make([]Resource, MaxRemote+1)
+	for i := range many {
+		many[i] = ok
+	}
+	huge := make([]Resource, MaxResources/MaxResource+1)
+	for i := range huge {
+		huge[i] = Resource{URL: ok.URL, Type: ok.Type, Data: make([]byte, MaxResource)}
+	}
+	for name, rs := range map[string][]Resource{
+		"svg":        {{URL: ok.URL, Type: "image/svg+xml", Data: []byte("<svg/>")}},
+		"file url":   {{URL: "file:///etc/passwd", Type: "image/png"}},
+		"user":       {{URL: "https://me:pw@x.example/a.png", Type: "image/png"}},
+		"too big":    {{URL: ok.URL, Type: ok.Type, Data: make([]byte, MaxResource+1)}},
+		"too many":   many,
+		"too much":   huge,
+		"no host":    {{URL: "https:///a.png", Type: "image/png"}},
+		"bad scheme": {{URL: "ftp://x.example/a.png", Type: "image/png"}},
+	} {
+		if _, err := Show([]byte(hostile), rs); err == nil {
+			t.Errorf("%s: shown", name)
+		}
+	}
+}
+
+func TestShowAPlainMessageAsItsText(t *testing.T) {
+	d, err := Show([]byte("From: a@x\r\nSubject: one\r\n\ttwo\r\n\r\nplain <b>text</b>\r\n"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := readShown(t, d)
+	if s.text != "plain <b>text</b>\r\n" || len(d.Remote) != 0 || d.Remote == nil || d.Attachments == nil || len(d.Attachments) != 0 {
+		t.Fatalf("plain message shown as %q, remote %v", s.text, d.Remote)
+	}
+	if got := s.header.Get("Subject"); got != "one two" {
+		t.Fatalf("a folded subject reads %q", got)
+	}
+	if _, err := Show([]byte("Content-Type: multipart/mixed\r\n\r\nx"), nil); !errors.Is(err, ErrDamaged) {
+		t.Fatalf("a damaged message: %v", err)
+	}
+}
+
+func TestPartIsTheDecodedBytesOfThePartNamed(t *testing.T) {
+	pdf, err := Part([]byte(alternative), "2")
+	if err != nil || string(pdf) != "%PDF-1.4\n" {
+		t.Fatalf("part 2 %q %v", pdf, err)
+	}
+	html, err := Part([]byte(alternative), "1.2")
+	if err != nil || string(html) != "<p>café</p>" {
+		t.Fatalf("part 1.2 %q %v", html, err)
+	}
+	whole, err := Part([]byte("Content-Type: application/pdf\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQK"), "")
+	if err != nil || string(whole) != "%PDF-1.4\n" {
+		t.Fatalf("the part of a message of one part %q %v", whole, err)
+	}
+	for _, part := range []string{"9", "1.9", "2.1"} {
+		if _, err := Part([]byte(alternative), part); !errors.Is(err, ErrNoPart) {
+			t.Errorf("part %s: %v, want ErrNoPart", part, err)
+		}
+	}
+	for _, part := range []string{"a", "0", "1..2", "01", "-1", ".1"} {
+		if _, err := Part([]byte(alternative), part); err == nil || errors.Is(err, ErrNoPart) {
+			t.Errorf("part %q: %v, want it refused", part, err)
+		}
+	}
+}
+
+func TestTheHelperShowsAMessageAndReadsAPart(t *testing.T) {
+	p := parser(t, DefaultMemory)
+	ctx := context.Background()
+	d, err := p.Display(ctx, []byte(hostile), []Resource{{URL: "https://track.example/pixel.gif", Type: "image/gif", Data: []byte("GIF89a")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := readShown(t, d); !strings.Contains(s.html, "cid:remote-1@lys.invalid") || len(d.Remote) != 3 {
+		t.Fatalf("shown %q, remote %v", s.html, d.Remote)
+	}
+	pdf, err := p.Part(ctx, []byte(alternative), "2")
+	if err != nil || string(pdf) != "%PDF-1.4\n" {
+		t.Fatalf("part %q %v", pdf, err)
+	}
+	if _, err := p.Part(ctx, []byte(alternative), "7"); !errors.Is(err, ErrNoPart) {
+		t.Fatalf("a missing part through the helper: %v", err)
+	}
+	if _, err := p.Display(ctx, []byte(hostile), []Resource{{URL: "ftp://x/a", Type: "image/png"}}); err == nil {
+		t.Fatal("a bad resource was sent to the helper")
+	}
+}
+
+func FuzzShow(f *testing.F) {
+	f.Add([]byte(hostile), "https://track.example/pixel.gif")
+	f.Add([]byte(alternative), "")
+	f.Add([]byte("Content-Type: text/html\r\n\r\n<img src=//x/y style=\"background:url(http://z)\">"), "https://x/y")
+	f.Fuzz(func(t *testing.T, raw []byte, allowed string) {
+		var rs []Resource
+		if _, err := RemoteURL(allowed); err == nil {
+			rs = []Resource{{URL: allowed, Type: "image/png", Data: []byte("p")}}
+		}
+		d, err := Show(raw, rs)
+		if err != nil {
+			if !errors.Is(err, ErrDamaged) && !errors.Is(err, ErrTooLarge) {
+				t.Fatalf("an error that is neither damaged nor too large: %v", err)
+			}
+			return
+		}
+		if len(d.Remote) > MaxRemote {
+			t.Fatalf("%d remote resources", len(d.Remote))
+		}
+		for _, u := range d.Remote {
+			if _, err := RemoteURL(u); err != nil {
+				t.Fatalf("a remote resource that cannot be fetched: %v", err)
+			}
+		}
+		msg, err := mail.ReadMessage(bytes.NewReader(d.Message))
+		if err != nil {
+			t.Fatalf("the message to show does not read: %v", err)
+		}
+		for _, name := range []string{"From", "To", "Cc", "Date", "Subject"} {
+			if v := msg.Header.Get(name); strings.ContainsAny(v, "\r\n") || !utf8.ValidString(v) && utf8.ValidString(string(raw)) {
+				t.Fatalf("header %s %q", name, v)
+			}
+		}
+		b, _ := io.ReadAll(msg.Body)
+		if html := strings.ToLower(string(transferDecoded("base64", firstPart(b)))); strings.Contains(html, "<script") || strings.Contains(html, "<iframe") {
+			t.Fatalf("the HTML shown holds a script or a frame: %s", html)
+		}
+	})
+}
+
+func firstPart(body []byte) []byte {
+	_, rest, ok := bytes.Cut(body, []byte("\r\n\r\n"))
+	if !ok {
+		return body
+	}
+	part, _, _ := bytes.Cut(rest, []byte("--"+boundary))
+	return part
+}
