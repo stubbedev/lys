@@ -442,7 +442,7 @@ func TestWatch(t *testing.T) {
 	d, c, conn, bus := serveOn(t, host)
 	statuses := make(chan Status, 4)
 	failures := make(chan error, 4)
-	if err := c.Watch(ctx(t), Watcher{Changed: func(s Status) { statuses <- s }, SyncFailed: func(err error) { failures <- err }}); err != nil {
+	if err := c.Watch(ctx(t), Watcher{Changed: func(s Status) { statuses <- s }, SyncFailed: func(err error) { failures <- err }, Logf: t.Logf}); err != nil {
 		t.Fatal(err)
 	}
 	// Another watcher on the client's connection matches the interface
@@ -666,7 +666,7 @@ func TestLogoutReportsASessionTheServerDidNotRevoke(t *testing.T) {
 func TestWatchEndsWhenItsConnectionCloses(t *testing.T) {
 	_, c, conn, _ := serveOn(t, &fakeHost{status: Status{State: StateLocked}})
 	before := runtime.NumGoroutine()
-	if err := c.Watch(context.Background(), Watcher{Changed: func(Status) {}, SyncFailed: func(error) {}}); err != nil {
+	if err := c.Watch(context.Background(), Watcher{Changed: func(Status) {}, SyncFailed: func(error) {}, Logf: t.Logf}); err != nil {
 		t.Fatal(err)
 	}
 	if err := conn.Close(); err != nil {
@@ -681,4 +681,23 @@ func TestWatchEndsWhenItsConnectionCloses(t *testing.T) {
 	}()
 	waittest.Until(t, func() bool { return runtime.NumGoroutine() <= before }, "the watch to end with its connection")
 	ended = true
+}
+
+func TestWatchRefusesAWatcherMissingACallback(t *testing.T) {
+	_, c, _, _ := serveOn(t, &fakeHost{status: Status{State: StateLocked}})
+	full := Watcher{Changed: func(Status) {}, SyncFailed: func(error) {}, Logf: t.Logf}
+	for name, drop := range map[string]func(*Watcher){
+		"Changed":    func(w *Watcher) { w.Changed = nil },
+		"SyncFailed": func(w *Watcher) { w.SyncFailed = nil },
+		"Logf":       func(w *Watcher) { w.Logf = nil },
+	} {
+		w := full
+		drop(&w)
+		if err := c.Watch(ctx(t), w); err == nil || !strings.Contains(err.Error(), "vault: watch") {
+			t.Errorf("Watch without %s = %v, want it refused", name, err)
+		}
+	}
+	if err := c.Watch(ctx(t), full); err != nil {
+		t.Errorf("Watch with every callback = %v", err)
+	}
 }

@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -147,6 +145,9 @@ type Watcher struct {
 	Changed func(Status)
 	// SyncFailed is a periodic sync failing.
 	SyncFailed func(error)
+	// Logf logs a malformed signal the watch skips and a watch that ends
+	// with an error.
+	Logf func(format string, args ...any)
 }
 
 // Watch reports the vault's signals to w, each on the watch's
@@ -154,8 +155,11 @@ type Watcher struct {
 // vault's name as they arrive count, across a restart of the vault; a
 // malformed one is logged and skipped.
 func (c *Client) Watch(ctx context.Context, w Watcher) error {
+	if w.Changed == nil || w.SyncFailed == nil || w.Logf == nil {
+		return errors.New("vault: watch: Changed, SyncFailed and Logf are all needed")
+	}
 	watch, err := dbusx.WatchSignals(ctx, c.conn, dbusx.FromOwner(ServiceName),
-		logutil.Logged("vault: skip a signal"),
+		func(err error) { w.Logf("vault: skip a signal: %v", err) },
 		dbusx.On(changed, ServicePath, func(raw wireStatus, _ dbus.Sequence) error {
 			st, err := fromWire(raw)
 			if err != nil {
@@ -189,7 +193,7 @@ func (c *Client) Watch(ctx context.Context, w Watcher) error {
 	go func() {
 		<-watch.Done()
 		if err := watch.Stop(); err != nil && !errors.Is(err, dbusx.ErrDisconnected) {
-			log.Printf("vault: %v", err)
+			w.Logf("vault: %v", err)
 		}
 	}()
 	return nil

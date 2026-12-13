@@ -16,7 +16,7 @@ import (
 func TestWatchFollowsTheVaultAcrossARestart(t *testing.T) {
 	bus := testBus{t, dbustest.Start(t).Address}
 	statuses := make(chan Status, 4)
-	if err := NewClient(bus.conn()).Watch(ctx(t), Watcher{Changed: func(s Status) { statuses <- s }, SyncFailed: func(err error) { t.Errorf("sync failed: %v", err) }}); err != nil {
+	if err := NewClient(bus.conn()).Watch(ctx(t), Watcher{Changed: func(s Status) { statuses <- s }, SyncFailed: func(err error) { t.Errorf("sync failed: %v", err) }, Logf: t.Logf}); err != nil {
 		t.Fatal(err)
 	}
 	first := NewDaemon(context.Background(), &fakeHost{status: Status{State: StateLocked, Email: "ada@example.com"}}, uint32(os.Getuid()), time.Now)
@@ -51,7 +51,7 @@ func TestWatchClosesTheDescriptorsOfAnImpostorsSignal(t *testing.T) {
 	host := &fakeHost{status: Status{State: StateLocked, Email: "ada@example.com"}}
 	d, c, conn, bus := serveOn(t, host)
 	statuses := make(chan Status, 4)
-	if err := c.Watch(ctx(t), Watcher{Changed: func(s Status) { statuses <- s }, SyncFailed: func(err error) { t.Errorf("sync failed: %v", err) }}); err != nil {
+	if err := c.Watch(ctx(t), Watcher{Changed: func(s Status) { statuses <- s }, SyncFailed: func(err error) { t.Errorf("sync failed: %v", err) }, Logf: t.Logf}); err != nil {
 		t.Fatal(err)
 	}
 	if err := conn.AddMatchSignal(dbus.WithMatchInterface(iface)); err != nil {

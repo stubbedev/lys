@@ -118,7 +118,7 @@ func (v *secretsVault) changes(ctx context.Context) (<-chan struct{}, error) {
 		default:
 		}
 	}
-	err := v.client.Watch(ctx, vault.Watcher{Changed: func(vault.Status) { tick() }, SyncFailed: func(error) { tick() }})
+	err := v.client.Watch(ctx, vault.Watcher{Changed: func(vault.Status) { tick() }, SyncFailed: func(error) { tick() }, Logf: log.Printf})
 	if err != nil {
 		return nil, err
 	}

@@ -212,6 +212,7 @@ func (h *bitwardenHost) follow(m *vaultMirror) (bwVault, error) {
 	err := m.client.Watch(h.life, vault.Watcher{
 		Changed:    func(vault.Status) { m.refresh(h.life) },
 		SyncFailed: h.reportSync,
+		Logf:       log.Printf,
 	})
 	if err != nil {
 		return nil, err
