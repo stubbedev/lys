@@ -174,10 +174,8 @@ func pickFromTile(t *testing.T, w *window, f *fakePickers, title, app string) []
 func TestPickingABrowserWritesItsThreeKeysAtOnceFromOneScan(t *testing.T) {
 	config, _ := defaultAppsFixture(t)
 	scans := 0
-	before := scanApps
-	scanApps = func(dirs, locales []string) []desktopentry.App { scans++; return before(dirs, locales) }
-	t.Cleanup(func() { scanApps = before })
 	k := testKit(t, "")
+	k.scanApps = func(dirs, locales []string) []desktopentry.App { scans++; return desktopentry.AllApps(dirs, locales) }
 	recorded := &recordedDefaults{defaultsWriter: k.defaults}
 	k.defaults = recorded
 	w, f := defaultAppsWindowOf(k)
@@ -360,7 +358,7 @@ func TestAPickerOffersTheAppsTheListsAssociate(t *testing.T) {
 	data := os.Getenv("XDG_DATA_HOME")
 	put(t, filepath.Join(data, "applications", "okular.desktop"), "[Desktop Entry]\nType=Application\nName=Okular\nExec=true\n")
 	put(t, filepath.Join(config, "mimeapps.list"), "[Added Associations]\napplication/pdf=okular.desktop;\n[Removed Associations]\napplication/pdf=evince.desktop;\n")
-	ix := indexApps(desktopentry.ApplicationDirs(), mimeDescriber())
+	ix := indexApps(desktopentry.AllApps, desktopentry.ApplicationDirs(), mimeDescriber())
 	var got []string
 	for _, a := range ix.candidates([]string{"application/pdf"}) {
 		got = append(got, a.ID)
@@ -377,7 +375,7 @@ func TestAFileTypeReadsAsItsDescription(t *testing.T) {
 	defaultAppsFixture(t)
 	data := os.Getenv("XDG_DATA_HOME")
 	put(t, filepath.Join(data, "mime", "application", "pdf.xml"), `<mime-type type="application/pdf"><comment>PDF document</comment><comment xml:lang="zz">ZZ</comment></mime-type>`)
-	ix := indexApps(desktopentry.ApplicationDirs(), mimeDescriber())
+	ix := indexApps(desktopentry.AllApps, desktopentry.ApplicationDirs(), mimeDescriber())
 	if got := ix.names["application/pdf"]; got != "PDF document" {
 		t.Fatalf("application/pdf reads %q", got)
 	}

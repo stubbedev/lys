@@ -113,6 +113,7 @@ type kit struct {
 	connectDisplays   func(onHeads func([]displays.Head)) (displayManager, error)
 	greeter           greeterTarget
 	host              host
+	scanApps          appScanner
 	defaults          defaultsWriter
 	screenShares      func() (shareSource, func(), error)
 	// i2c says which I2C buses there are and which this user may open.

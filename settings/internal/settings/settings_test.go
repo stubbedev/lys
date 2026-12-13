@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -107,7 +108,8 @@ func testKit(t *testing.T, configYAML string) *kit {
 		connectDisplays: func(func([]displays.Head)) (displayManager, error) {
 			return nil, errors.New("no output manager in the tests")
 		},
-		host: osHost(),
+		scanApps: desktopentry.AllApps,
+		host:     osHost(),
 		greeter: greeterTarget{runtimeDir: t.TempDir(), run: func(context.Context, ...string) ([]byte, error) {
 			return nil, errors.New("no privileged runs in the tests")
 		}},

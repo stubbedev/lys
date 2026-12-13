@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
@@ -88,6 +89,7 @@ func Run(page, setting string) error {
 		nightlight:        func() (nightlightControl, error) { return openNightlight(dialSessionBus) },
 		nightLocation:     timeZonePlace,
 		host:              system,
+		scanApps:          desktopentry.AllApps,
 		region:            system.region,
 		brightness:        func() (brightnessControl, error) { return openBrightness(dialSessionBus) },
 		vault:             func() (vaultControl, error) { return openVault(dialSessionBus) },

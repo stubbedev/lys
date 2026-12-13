@@ -57,7 +57,7 @@ func defaultAppsPage(*config.Config) pageSpec {
 	}
 }
 
-var scanApps = desktopentry.AllApps
+type appScanner func(dirs, locales []string) []desktopentry.App
 
 type appIndex struct {
 	all     []desktopentry.App
@@ -68,8 +68,8 @@ type appIndex struct {
 	names   map[string]string
 }
 
-func indexApps(dirs []string, describe func(mimeType string) string) appIndex {
-	all := scanApps(dirs, libi18n.Locales())
+func indexApps(scan appScanner, dirs []string, describe func(mimeType string) string) appIndex {
+	all := scan(dirs, libi18n.Locales())
 	ix := appIndex{byType: map[string][]desktopentry.App{}, names: map[string]string{}}
 	for _, a := range all {
 		if !a.ShouldShow() && len(a.MimeTypes()) == 0 {
@@ -207,7 +207,7 @@ func defaultAppsFooter(k *kit) widget.Widget {
 	d.types = widget.NewItemGroup(newInsetRow(d.filter))
 	d.Append(newSection(k, "settings-section-default-types", d.types), false)
 	dirs := desktopentry.ApplicationDirs()
-	async(k, func() indexedApps { return withUserAssociations(indexApps(dirs, mimeDescriber())) }, d.reread)
+	async(k, func() indexedApps { return withUserAssociations(indexApps(k.scanApps, dirs, mimeDescriber())) }, d.reread)
 	return d
 }
 

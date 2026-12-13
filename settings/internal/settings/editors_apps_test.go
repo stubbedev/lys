@@ -363,10 +363,8 @@ func TestInstalledAppsAreScannedOncePerChange(t *testing.T) {
 func TestTheCategoryListsShareTheWindowsScanOfTheApps(t *testing.T) {
 	dockAppsFixture(t)
 	scans := 0
-	before := scanApps
-	scanApps = func(dirs, locales []string) []desktopentry.App { scans++; return before(dirs, locales) }
-	t.Cleanup(func() { scanApps = before })
 	k := testKit(t, "")
+	k.scanApps = func(dirs, locales []string) []desktopentry.App { scans++; return desktopentry.AllApps(dirs, locales) }
 	spec, ok := pageByID(layout(k.store.svc.Config(), k.parts), "launcher-modes")
 	if !ok {
 		t.Fatal("no launcher-modes page")
