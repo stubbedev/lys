@@ -68,6 +68,8 @@ type engine struct {
 
 func (e *engine) AccountID() store.AccountID { return e.id }
 
+func (e *engine) Run(ctx context.Context) { <-ctx.Done() }
+
 func (e *engine) Status() imapsync.Status {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -190,11 +192,12 @@ func newFixture(t *testing.T) *fixture {
 	server := bus.Conn(t)
 	eng := &engine{id: a, status: imapsync.Status{State: imapsync.StateOnline}}
 	work := account.Account{ID: "work", Name: "Work", Identity: account.Identity{Address: "ada@example.org"}}
-	svc, err := mailbus.NewService(server, st, parser, log.New(io.Discard, "", 0), []account.Account{work},
-		func(account.Account, imapsync.Events) (mailbus.Engine, error) { return eng, nil })
-	if err != nil {
+	svc := mailbus.NewService(server, st, parser, log.New(io.Discard, "", 0),
+		func(context.Context, account.Account, imapsync.Events) (mailbus.Engine, error) { return eng, nil })
+	if err := svc.Apply(ctx, []account.Account{work}); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(svc.Close)
 	release, err := mailbus.Serve(server, svc)
 	if err != nil {
 		t.Fatal(err)
@@ -375,10 +378,7 @@ func TestTheNameIsServedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	svc, err := mailbus.NewService(conn, st, nil, log.New(io.Discard, "", 0), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	svc := mailbus.NewService(conn, st, nil, log.New(io.Discard, "", 0), nil)
 	release, err := mailbus.Serve(conn, svc)
 	if err != nil {
 		t.Fatal(err)
@@ -424,18 +424,19 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 		}
 	}
 	want := map[string]string{
-		"Accounts":       "->a(sssss)",
-		"Folders":        "s->a(ssu)",
-		"NewestUnread":   "ssu->a(xxxssssas)",
-		"Envelope":       "x->(xssxssxs(ss)a(ss)a(ss)a(ss)xas)",
-		"Body":           "x->(ssa(sssx))",
-		"MarkRead":       "axb->",
-		"Archive":        "ax->",
-		"Delete":         "ax->",
-		"Sync":           "s->",
-		"CountsChanged":  "ssu",
-		"NewMail":        "ssa(xxxssssas)",
-		"AccountChanged": "sss",
+		"Accounts":        "->a(sssss)",
+		"Folders":         "s->a(ssu)",
+		"NewestUnread":    "ssu->a(xxxssssas)",
+		"Envelope":        "x->(xssxssxs(ss)a(ss)a(ss)a(ss)xas)",
+		"Body":            "x->(ssa(sssx))",
+		"MarkRead":        "axb->",
+		"Archive":         "ax->",
+		"Delete":          "ax->",
+		"Sync":            "s->",
+		"CountsChanged":   "ssu",
+		"NewMail":         "ssa(xxxssssas)",
+		"AccountChanged":  "sss",
+		"AccountsChanged": "a(sssss)",
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("signatures %v, want %v", got, want)

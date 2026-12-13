@@ -256,3 +256,29 @@ func TestEncodeIsCanonical(t *testing.T) {
 		t.Fatalf("encoding what was encoded changed it:\n%s\n---\n%s", once, twice)
 	}
 }
+
+func TestEqualTellsAnyChangeOfAnAccount(t *testing.T) {
+	cfg, err := Parse([]byte(full))
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := cfg.Accounts[0]
+	same := work
+	same.Watch = slices.Clone(work.Watch)
+	if !work.Equal(same) {
+		t.Fatal("an account differs from its copy")
+	}
+	for name, change := range map[string]func(*Account){
+		"a watched folder": func(a *Account) { a.Watch = append(slices.Clone(a.Watch), "More") },
+		"the imap port":    func(a *Account) { a.IMAP.Port++ },
+		"the name":         func(a *Account) { a.Name = "Other" },
+		"the poll":         func(a *Account) { a.Poll++ },
+	} {
+		changed := work
+		changed.Watch = slices.Clone(work.Watch)
+		change(&changed)
+		if work.Equal(changed) {
+			t.Errorf("%s: a changed account is equal", name)
+		}
+	}
+}

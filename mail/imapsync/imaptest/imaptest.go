@@ -1,0 +1,254 @@
+package imaptest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/emersion/go-imap/v2"
+	"github.com/emersion/go-imap/v2/imapclient"
+	"github.com/emersion/go-imap/v2/imapserver"
+	"github.com/emersion/go-imap/v2/imapserver/imapmemserver"
+	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/waittest"
+)
+
+const (
+	User     = "ada@example.org"
+	Password = "correct horse"
+	Inbox    = "INBOX"
+)
+
+type Server struct {
+	t      *testing.T
+	user   *imapmemserver.User
+	ln     net.Listener
+	mu     sync.Mutex
+	conns  []net.Conn
+	down   bool
+	dials  int
+	idling map[*watchedConn]bool
+	open   map[*watchedConn]bool
+	served int
+}
+
+type watchedConn struct {
+	net.Conn
+	s *Server
+	n int
+}
+
+func (c *watchedConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	line := string(p[:n])
+	c.s.mu.Lock()
+	switch {
+	case strings.HasSuffix(line, " IDLE\r\n"):
+		c.s.idling[c] = true
+	case line == "DONE\r\n":
+		delete(c.s.idling, c)
+	}
+	if err != nil {
+		delete(c.s.idling, c)
+		delete(c.s.open, c)
+	}
+	c.s.mu.Unlock()
+	return n, err
+}
+
+func (c *watchedConn) Close() error {
+	c.s.mu.Lock()
+	delete(c.s.idling, c)
+	delete(c.s.open, c)
+	c.s.mu.Unlock()
+	return c.Conn.Close()
+}
+
+type watchingListener struct {
+	net.Listener
+	s *Server
+}
+
+func (l watchingListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	l.s.mu.Lock()
+	defer l.s.mu.Unlock()
+	l.s.served++
+	w := &watchedConn{Conn: c, s: l.s, n: l.s.served}
+	l.s.open[w] = true
+	return w, nil
+}
+
+func Start(t *testing.T, folders ...string) *Server {
+	t.Helper()
+	mem := imapmemserver.New()
+	u := imapmemserver.NewUser(User, Password)
+	mem.AddUser(u)
+	for _, f := range append([]string{Inbox}, folders...) {
+		if err := u.Create(f, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv := imapserver.New(&imapserver.Options{
+		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
+			return mem.NewSession(), nil, nil
+		},
+		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapUIDPlus: {}, imap.CapMove: {}},
+		InsecureAuth: true,
+		Logger:       log.New(io.Discard, "", 0),
+	})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{t: t, user: u, ln: ln, idling: map[*watchedConn]bool{}, open: map[*watchedConn]bool{}}
+	go func() { _ = srv.Serve(watchingListener{Listener: ln, s: s}) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return s
+}
+
+func (s *Server) User() *imapmemserver.User { return s.user }
+
+func (s *Server) Port() uint16 {
+	addr, ok := s.ln.Addr().(*net.TCPAddr)
+	if !ok {
+		s.t.Fatalf("the server listens on %v, not TCP", s.ln.Addr())
+	}
+	port, err := intconv.Exact[uint16](addr.Port)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return port
+}
+
+func (s *Server) Dial(_ context.Context, opts *imapclient.Options) (*imapclient.Client, error) {
+	s.mu.Lock()
+	s.dials++
+	down := s.down
+	s.mu.Unlock()
+	if down {
+		return nil, errors.New("connection refused")
+	}
+	c, err := net.Dial("tcp", s.ln.Addr().String())
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	s.conns = append(s.conns, c)
+	s.mu.Unlock()
+	return imapclient.New(c, opts), nil
+}
+
+func (s *Server) DialCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.dials
+}
+
+func (s *Server) Accepted() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.served
+}
+
+func (s *Server) Open() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.open)
+}
+
+func (s *Server) SetDown(down bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.down = down
+}
+
+func (s *Server) Drop() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range s.conns {
+		_ = c.Close()
+	}
+	s.conns = nil
+}
+
+func (s *Server) DropFirst() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_ = s.conns[0].Close()
+	s.conns = s.conns[1:]
+}
+
+func (s *Server) WaitIdling(t *testing.T, n int) { s.WaitIdlingSince(t, n, 0) }
+
+func (s *Server) WaitIdlingSince(t *testing.T, n, since int) {
+	t.Helper()
+	waittest.Until(t, func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		idle := 0
+		for c := range s.idling {
+			if c.n > since {
+				idle++
+			}
+		}
+		return idle >= n
+	}, fmt.Sprintf("%d connections to idle", n))
+}
+
+func (s *Server) WaitOpen(t *testing.T, n int) {
+	t.Helper()
+	waittest.Until(t, func() bool { return s.Open() == n }, fmt.Sprintf("%d open connections", n))
+}
+
+func (s *Server) Admin() *imapclient.Client {
+	s.t.Helper()
+	c, err := imapclient.DialInsecure(s.ln.Addr().String(), nil)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.t.Cleanup(func() { _ = c.Close() })
+	if err := c.Login(User, Password).Wait(); err != nil {
+		s.t.Fatal(err)
+	}
+	return c
+}
+
+var sent atomic.Int64
+
+func RFC822(subject, id, refs, text string) []byte {
+	var b strings.Builder
+	date := time.Date(2026, 3, 2, 10, 0, 0, 0, time.UTC).Add(time.Duration(sent.Add(1)) * time.Minute)
+	fmt.Fprintf(&b, "From: Grace <grace@navy.example>\r\nTo: Ada <ada@example.org>\r\nSubject: %s\r\nMessage-ID: <%s>\r\n", subject, id)
+	fmt.Fprintf(&b, "Date: %s\r\n", date.Format(time.RFC1123Z))
+	if refs != "" {
+		fmt.Fprintf(&b, "References: %s\r\nIn-Reply-To: %s\r\n", refs, refs)
+	}
+	fmt.Fprintf(&b, "Content-Type: text/plain; charset=utf-8\r\n\r\n%s\r\n", text)
+	return []byte(b.String())
+}
+
+func Append(t *testing.T, c *imapclient.Client, folder string, raw []byte, flags ...imap.Flag) {
+	t.Helper()
+	cmd := c.Append(folder, int64(len(raw)), &imap.AppendOptions{Flags: flags})
+	if _, err := cmd.Write(raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -10,8 +10,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"slices"
-	"sync"
 	"syscall"
 	"time"
 
@@ -80,6 +78,12 @@ func main() {
 }
 
 func run(o options) error {
+	logger := log.New(os.Stderr, "", 0)
+	watcher, err := account.Watch(o.config, account.DefaultQuiet, func(err error) { logger.Printf("lys-mail: %v", err) })
+	if err != nil {
+		return err
+	}
+	defer func() { _ = watcher.Close() }()
 	cfg, err := account.Load(o.config)
 	if err != nil {
 		return err
@@ -97,19 +101,14 @@ func run(o options) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
-	if err := dropRemoved(ctx, st, cfg); err != nil {
-		return err
-	}
 	conn, err := dbusx.DialSession(ctx, busTimeout)
 	if err != nil {
 		return fmt.Errorf("connect to the session bus: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
 	keyring := client.NewKeychain(conn)
-	logger := log.New(os.Stderr, "", 0)
 
-	var engines []*imapsync.Engine
-	svc, err := mailbus.NewService(conn, st, parser, logger, cfg.Accounts, func(a account.Account, events imapsync.Events) (mailbus.Engine, error) {
+	svc := mailbus.NewService(conn, st, parser, logger, func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
 		e, err := imapsync.New(ctx, imapsync.Config{
 			Account: a,
 			Dial:    imapsync.ServerDialer(a.IMAP),
@@ -126,12 +125,8 @@ func run(o options) error {
 		if err != nil {
 			return nil, err
 		}
-		engines = append(engines, e)
 		return e, nil
 	})
-	if err != nil {
-		return err
-	}
 	release, err := mailbus.Serve(conn, svc)
 	if errors.Is(err, dbusx.ErrNameTaken) {
 		owner, _ := dbusx.NameOwner(ctx, conn, mailapi.BusName)
@@ -143,28 +138,11 @@ func run(o options) error {
 	}
 	defer release()
 
-	var wg sync.WaitGroup
-	for _, e := range engines {
-		wg.Go(func() { e.Run(ctx) })
-	}
-	logger.Printf("lys-mail: serving %s for %d accounts from %s", mailapi.BusName, len(cfg.Accounts), o.config)
-	<-ctx.Done()
-	wg.Wait()
-	return nil
-}
-
-func dropRemoved(ctx context.Context, st *store.Store, cfg account.Config) error {
-	stored, err := st.Accounts(ctx)
-	if err != nil {
+	defer svc.Close()
+	if err := svc.Apply(ctx, cfg.Accounts); err != nil {
 		return err
 	}
-	for _, a := range stored {
-		if slices.ContainsFunc(cfg.Accounts, func(c account.Account) bool { return string(c.ID) == a.Name }) {
-			continue
-		}
-		if err := st.DropAccount(ctx, a.Name); err != nil {
-			return err
-		}
-	}
+	logger.Printf("lys-mail: serving %s for %d accounts from %s", mailapi.BusName, len(cfg.Accounts), o.config)
+	svc.Follow(ctx, watcher)
 	return nil
 }

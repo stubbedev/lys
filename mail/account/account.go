@@ -11,6 +11,7 @@ import (
 	"net/mail"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -89,6 +90,8 @@ type Account struct {
 	InitialFetch int
 	Poll         time.Duration
 }
+
+func (a Account) Equal(b Account) bool { return reflect.DeepEqual(a, b) }
 
 type Config struct {
 	Accounts []Account

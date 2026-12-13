@@ -108,10 +108,15 @@ type AccountEvent struct {
 	Error   string `dbus:"error"`
 }
 
+type AccountsEvent struct {
+	Accounts []Account `dbus:"accounts"`
+}
+
 var (
-	CountsChanged  = dbusx.NewSignal[CountsEvent](Interface, "CountsChanged")
-	NewMail        = dbusx.NewSignal[NewMailEvent](Interface, "NewMail")
-	AccountChanged = dbusx.NewSignal[AccountEvent](Interface, "AccountChanged")
+	CountsChanged   = dbusx.NewSignal[CountsEvent](Interface, "CountsChanged")
+	NewMail         = dbusx.NewSignal[NewMailEvent](Interface, "NewMail")
+	AccountChanged  = dbusx.NewSignal[AccountEvent](Interface, "AccountChanged")
+	AccountsChanged = dbusx.NewSignal[AccountsEvent](Interface, "AccountsChanged")
 )
 
 type Client struct{ obj dbus.BusObject }

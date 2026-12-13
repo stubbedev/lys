@@ -148,17 +148,14 @@ func (s *fakeMailService) Sync(_ context.Context, id string) error {
 	return s.err
 }
 
-func newMailFiles(t *testing.T) (mailFiles, *fakeMailKeyring, *fakeMailService, *int) {
+func newMailFiles(t *testing.T) (mailFiles, *fakeMailKeyring, *fakeMailService) {
 	t.Helper()
-	keyring, service, restarts := &fakeMailKeyring{}, &fakeMailService{}, new(int)
-	return mailFiles{
-		path: filepath.Join(t.TempDir(), "lys-mail", account.FileName), keyring: keyring, service: service,
-		restart: func(context.Context) error { *restarts++; return nil },
-	}, keyring, service, restarts
+	keyring, service := &fakeMailKeyring{}, &fakeMailService{}
+	return mailFiles{path: filepath.Join(t.TempDir(), "lys-mail", account.FileName), keyring: keyring, service: service}, keyring, service
 }
 
-func TestSavingAMailAccountStoresItsPasswordsWritesTheFileAndRestartsLysMail(t *testing.T) {
-	m, keyring, service, restarts := newMailFiles(t)
+func TestSavingAMailAccountStoresItsPasswordsAndWritesTheFileLysMailFollows(t *testing.T) {
+	m, keyring, service := newMailFiles(t)
 	cfg, id, _ := addMailAccount(account.Config{}, work())
 	if err := m.save(context.Background(), cfg, id, []byte("hunter2")); err != nil {
 		t.Fatal(err)
@@ -171,16 +168,16 @@ func TestSavingAMailAccountStoresItsPasswordsWritesTheFileAndRestartsLysMail(t *
 	if err != nil || len(read.Accounts) != 1 || read.Accounts[0].ID != id || read.Accounts[0].SMTP.Port != 2525 {
 		t.Fatalf("read back %+v, %v", read, err)
 	}
-	if *restarts != 1 || len(service.synced) != 0 {
-		t.Errorf("restarts %d, synced %v: a changed file restarts lys-mail", *restarts, service.synced)
+	if len(service.synced) != 0 {
+		t.Errorf("synced %v: a changed file is followed by lys-mail itself", service.synced)
 	}
 
 	keyring.calls = nil
 	if err := m.save(context.Background(), read, id, []byte("new secret")); err != nil {
 		t.Fatal(err)
 	}
-	if *restarts != 1 || !slices.Equal(service.synced, []string{string(id)}) || len(keyring.calls) != 2 {
-		t.Errorf("restarts %d, synced %v, keyring %v: a new password alone syncs the account", *restarts, service.synced, keyring.calls)
+	if !slices.Equal(service.synced, []string{string(id)}) || len(keyring.calls) != 2 {
+		t.Errorf("synced %v, keyring %v: a new password alone syncs the account", service.synced, keyring.calls)
 	}
 	keyring.calls = nil
 	if err := m.save(context.Background(), read, id, nil); err != nil || len(keyring.calls) != 0 {
@@ -189,15 +186,15 @@ func TestSavingAMailAccountStoresItsPasswordsWritesTheFileAndRestartsLysMail(t *
 }
 
 func TestASaveThatCannotCompleteChangesNothingAfterTheFailure(t *testing.T) {
-	m, keyring, _, restarts := newMailFiles(t)
+	m, keyring, service := newMailFiles(t)
 	in := work()
 	in.address = "not an address"
 	cfg, id, _ := addMailAccount(account.Config{}, in)
 	if err := m.save(context.Background(), cfg, id, []byte("pw")); err == nil || !strings.Contains(err.Error(), "identity address") {
 		t.Fatalf("an invalid address saved: %v", err)
 	}
-	if len(keyring.calls) != 0 || *restarts != 0 {
-		t.Errorf("keyring %v, restarts %d: an invalid account touched nothing", keyring.calls, *restarts)
+	if len(keyring.calls) != 0 || len(service.synced) != 0 {
+		t.Errorf("keyring %v, synced %v: an invalid account touched nothing", keyring.calls, service.synced)
 	}
 	if _, err := os.Stat(m.path); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the file was written: %v", err)
@@ -208,13 +205,13 @@ func TestASaveThatCannotCompleteChangesNothingAfterTheFailure(t *testing.T) {
 	if err := m.save(context.Background(), cfg, id, []byte("pw")); !errors.Is(err, keyring.err) || !strings.Contains(err.Error(), "account work-mail") {
 		t.Fatalf("a refused password: %v, want the keyring's error naming the account", err)
 	}
-	if _, err := os.Stat(m.path); !errors.Is(err, os.ErrNotExist) || *restarts != 0 {
-		t.Errorf("a refused password still wrote the file (%v) or restarted lys-mail (%d)", err, *restarts)
+	if _, err := os.Stat(m.path); !errors.Is(err, os.ErrNotExist) || len(service.synced) != 0 {
+		t.Errorf("a refused password still wrote the file (%v) or synced (%v)", err, service.synced)
 	}
 }
 
 func TestRemovingAMailAccountForgetsItsPasswords(t *testing.T) {
-	m, keyring, _, restarts := newMailFiles(t)
+	m, keyring, service := newMailFiles(t)
 	cfg, id, _ := addMailAccount(account.Config{}, work())
 	home := work()
 	home.name = "Home"
@@ -229,13 +226,13 @@ func TestRemovingAMailAccountForgetsItsPasswords(t *testing.T) {
 	if len(read.Accounts) != 1 || read.Accounts[0].ID != "home" {
 		t.Errorf("left %+v, want home alone", read.Accounts)
 	}
-	if len(keyring.calls) != 2 || keyring.calls[0].op != "delete" || keyring.calls[0].attrs["account"] != string(id) || *restarts != 1 {
-		t.Errorf("keyring %v restarts %d", keyring.calls, *restarts)
+	if len(keyring.calls) != 2 || keyring.calls[0].op != "delete" || keyring.calls[0].attrs["account"] != string(id) || len(service.synced) != 0 {
+		t.Errorf("keyring %v synced %v", keyring.calls, service.synced)
 	}
 }
 
 func TestMailFoldersListEveryAccountsFoldersInboxFirst(t *testing.T) {
-	m, _, service, _ := newMailFiles(t)
+	m, _, service := newMailFiles(t)
 	service.accounts = []mailapi.Account{{ID: "a"}, {ID: "b"}}
 	service.folders = map[string][]mailapi.Folder{"a": {{Name: "Lists"}, {Name: mailapi.Inbox}}, "b": {{Name: "Archive"}, {Name: "Lists"}}}
 	if got, err := m.folders(context.Background()); err != nil || !slices.Equal(got, []string{mailapi.Inbox, "Archive", "Lists"}) {
@@ -321,7 +318,7 @@ func TestSubmittingTheMailFormSavesThroughLysMailOrSaysWhy(t *testing.T) {
 		t.Fatalf("no password: message %q, saved %d, closed %d", f.messages.Text(), len(ctl.saved), closed)
 	}
 	f.password.SetText("hunter2")
-	ctl.saveErr = errors.New("restart lys-mail.service: access denied")
+	ctl.saveErr = errors.New("write accounts.yaml: permission denied")
 	s.submit(f, func() { closed++ })
 	if !strings.Contains(f.messages.Text(), locale.T().Get("settings-mail-server-save-failed")) || closed != 0 {
 		t.Fatalf("a failed save: message %q, closed %d", f.messages.Text(), closed)

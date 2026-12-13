@@ -119,6 +119,7 @@ type Engine struct {
 	id       store.AccountID
 	requests chan request
 	kick     chan struct{}
+	stopped  chan struct{}
 	status   atomic.Pointer[Status]
 }
 
@@ -136,7 +137,7 @@ func New(ctx context.Context, cfg Config) (*Engine, error) {
 	if err != nil {
 		return nil, &Error{Account: cfg.Account.ID, Op: "open the store", Err: err}
 	}
-	e := &Engine{cfg: cfg, id: id, requests: make(chan request), kick: make(chan struct{}, 1)}
+	e := &Engine{cfg: cfg, id: id, requests: make(chan request), kick: make(chan struct{}, 1), stopped: make(chan struct{})}
 	e.status.Store(&Status{State: StateOffline})
 	return e, nil
 }
@@ -165,6 +166,7 @@ func (e *Engine) fail(folder, op string, err error) error {
 }
 
 func (e *Engine) Run(ctx context.Context) {
+	defer close(e.stopped)
 	attempt := 0
 	for {
 		healthy, err := e.session(ctx)
@@ -496,12 +498,16 @@ func (e *Engine) do(ctx context.Context, op string, fn func(ctx context.Context,
 	r := request{do: fn, done: make(chan error, 1)}
 	select {
 	case e.requests <- r:
+	case <-e.stopped:
+		return &Error{Account: e.cfg.Account.ID, Op: op, Err: ErrOffline}
 	case <-ctx.Done():
 		return &Error{Account: e.cfg.Account.ID, Op: op, Err: ctx.Err()}
 	}
 	select {
 	case err := <-r.done:
 		return err
+	case <-e.stopped:
+		return &Error{Account: e.cfg.Account.ID, Op: op, Err: ErrOffline}
 	case <-ctx.Done():
 		return &Error{Account: e.cfg.Account.ID, Op: op, Err: ctx.Err()}
 	}

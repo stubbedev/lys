@@ -7,223 +7,21 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
-	"github.com/emersion/go-imap/v2/imapserver"
-	"github.com/emersion/go-imap/v2/imapserver/imapmemserver"
 	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/store"
 )
-
-const (
-	user     = "ada@example.org"
-	password = "correct horse"
-)
-
-type server struct {
-	t      *testing.T
-	user   *imapmemserver.User
-	ln     net.Listener
-	mu     sync.Mutex
-	conns  []net.Conn
-	down   bool
-	dials  int
-	idling map[*watchedConn]bool
-	served int
-}
-
-type watchedConn struct {
-	net.Conn
-	s *server
-	n int
-}
-
-func (c *watchedConn) Read(p []byte) (int, error) {
-	n, err := c.Conn.Read(p)
-	line := string(p[:n])
-	c.s.mu.Lock()
-	switch {
-	case strings.HasSuffix(line, " IDLE\r\n"):
-		c.s.idling[c] = true
-	case line == "DONE\r\n":
-		delete(c.s.idling, c)
-	}
-	c.s.mu.Unlock()
-	return n, err
-}
-
-func (c *watchedConn) Close() error {
-	c.s.mu.Lock()
-	delete(c.s.idling, c)
-	c.s.mu.Unlock()
-	return c.Conn.Close()
-}
-
-type watchingListener struct {
-	net.Listener
-	s *server
-}
-
-func (l watchingListener) Accept() (net.Conn, error) {
-	c, err := l.Listener.Accept()
-	if err != nil {
-		return nil, err
-	}
-	l.s.mu.Lock()
-	defer l.s.mu.Unlock()
-	l.s.served++
-	return &watchedConn{Conn: c, s: l.s, n: l.s.served}, nil
-}
-
-func (s *server) waitIdling(t *testing.T, n int) { s.waitIdlingSince(t, n, 0) }
-
-func (s *server) accepted() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.served
-}
-
-func (s *server) waitIdlingSince(t *testing.T, n, since int) {
-	t.Helper()
-	waittest.Until(t, func() bool {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		idle := 0
-		for c := range s.idling {
-			if c.n > since {
-				idle++
-			}
-		}
-		return idle >= n
-	}, fmt.Sprintf("%d connections to idle", n))
-}
-
-func startServer(t *testing.T, folders ...string) *server {
-	t.Helper()
-	mem := imapmemserver.New()
-	u := imapmemserver.NewUser(user, password)
-	mem.AddUser(u)
-	for _, f := range append([]string{account.Inbox}, folders...) {
-		if err := u.Create(f, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	srv := imapserver.New(&imapserver.Options{
-		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
-			return mem.NewSession(), nil, nil
-		},
-		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapUIDPlus: {}, imap.CapMove: {}},
-		InsecureAuth: true,
-		Logger:       log.New(io.Discard, "", 0),
-	})
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := &server{t: t, user: u, ln: ln, idling: map[*watchedConn]bool{}}
-	go func() { _ = srv.Serve(watchingListener{Listener: ln, s: s}) }()
-	t.Cleanup(func() { _ = srv.Close() })
-	return s
-}
-
-func (s *server) dial(_ context.Context, opts *imapclient.Options) (*imapclient.Client, error) {
-	s.mu.Lock()
-	s.dials++
-	down := s.down
-	s.mu.Unlock()
-	if down {
-		return nil, errors.New("connection refused")
-	}
-	c, err := net.Dial("tcp", s.ln.Addr().String())
-	if err != nil {
-		return nil, err
-	}
-	s.mu.Lock()
-	s.conns = append(s.conns, c)
-	s.mu.Unlock()
-	return imapclient.New(c, opts), nil
-}
-
-func (s *server) dialCount() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.dials
-}
-
-func (s *server) setDown(down bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.down = down
-}
-
-func (s *server) drop() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, c := range s.conns {
-		_ = c.Close()
-	}
-	s.conns = nil
-}
-
-func (s *server) dropFirst() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_ = s.conns[0].Close()
-	s.conns = s.conns[1:]
-}
-
-func (s *server) admin() *imapclient.Client {
-	s.t.Helper()
-	c, err := imapclient.DialInsecure(s.ln.Addr().String(), nil)
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	s.t.Cleanup(func() { _ = c.Close() })
-	if err := c.Login(user, password).Wait(); err != nil {
-		s.t.Fatal(err)
-	}
-	return c
-}
-
-var sent atomic.Int64
-
-func rfc822(subject, id, refs, text string) []byte {
-	var b strings.Builder
-	date := time.Date(2026, 3, 2, 10, 0, 0, 0, time.UTC).Add(time.Duration(sent.Add(1)) * time.Minute)
-	fmt.Fprintf(&b, "From: Grace <grace@navy.example>\r\nTo: Ada <ada@example.org>\r\nSubject: %s\r\nMessage-ID: <%s>\r\n", subject, id)
-	fmt.Fprintf(&b, "Date: %s\r\n", date.Format(time.RFC1123Z))
-	if refs != "" {
-		fmt.Fprintf(&b, "References: %s\r\nIn-Reply-To: %s\r\n", refs, refs)
-	}
-	fmt.Fprintf(&b, "Content-Type: text/plain; charset=utf-8\r\n\r\n%s\r\n", text)
-	return []byte(b.String())
-}
-
-func appendTo(t *testing.T, c *imapclient.Client, folder string, raw []byte, flags ...imap.Flag) {
-	t.Helper()
-	cmd := c.Append(folder, int64(len(raw)), &imap.AppendOptions{Flags: flags})
-	if _, err := cmd.Write(raw); err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := cmd.Wait(); err != nil {
-		t.Fatal(err)
-	}
-}
 
 type event struct {
 	kind   string
@@ -275,7 +73,7 @@ func (excerpter) Excerpts(_ context.Context, raws [][]byte) ([]string, error) {
 }
 
 type fixture struct {
-	srv    *server
+	srv    *imaptest.Server
 	store  *store.Store
 	events *recorder
 	engine *Engine
@@ -285,14 +83,14 @@ type fixture struct {
 
 func testAccount() account.Account {
 	return account.Account{
-		ID: "work", Name: "Work", Identity: account.Identity{Address: user},
-		IMAP:  account.Server{Host: "127.0.0.1", Port: 993, Security: account.TLS, Username: user},
+		ID: "work", Name: "Work", Identity: account.Identity{Address: imaptest.User},
+		IMAP:  account.Server{Host: "127.0.0.1", Port: 993, Security: account.TLS, Username: imaptest.User},
 		Watch: []string{account.Inbox}, Archive: "Archive", Trash: "Trash",
 		InitialFetch: 10, Poll: time.Hour,
 	}
 }
 
-func newFixture(t *testing.T, srv *server, a account.Account, secret string, backoff Backoff) *fixture {
+func newFixture(t *testing.T, srv *imaptest.Server, a account.Account, secret string, backoff Backoff) *fixture {
 	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "mail.db"))
 	if err != nil {
@@ -301,7 +99,7 @@ func newFixture(t *testing.T, srv *server, a account.Account, secret string, bac
 	t.Cleanup(func() { _ = st.Close() })
 	f := &fixture{srv: srv, store: st, events: newRecorder()}
 	f.engine, err = New(context.Background(), Config{
-		Account: a, Dial: srv.dial, Store: st, Excerpts: excerpter{}, Events: f.events,
+		Account: a, Dial: srv.Dial, Store: st, Excerpts: excerpter{}, Events: f.events,
 		Password:    func(context.Context) ([]byte, error) { return []byte(secret), nil },
 		Backoff:     backoff,
 		IdleRefresh: time.Minute,
@@ -366,17 +164,17 @@ func names(prefix string, from, to int) []string {
 }
 
 func TestFirstSyncFetchesTheNewestEnvelopesAndEveryUnreadOne(t *testing.T) {
-	srv := startServer(t, "Archive", "Trash")
-	admin := srv.admin()
+	srv := imaptest.Start(t, "Archive", "Trash")
+	admin := srv.Admin()
 	for i := 1; i <= 30; i++ {
 		var flags []imap.Flag
 		if i > 3 {
 			flags = []imap.Flag{imap.FlagSeen}
 		}
-		appendTo(t, admin, account.Inbox, rfc822(fmt.Sprintf("inbox %02d", i), fmt.Sprintf("m%d@x", i), "", fmt.Sprintf("text of %d", i)), flags...)
+		imaptest.Append(t, admin, account.Inbox, imaptest.RFC822(fmt.Sprintf("inbox %02d", i), fmt.Sprintf("m%d@x", i), "", fmt.Sprintf("text of %d", i)), flags...)
 	}
-	appendTo(t, admin, "Archive", rfc822("archived", "a@x", "<m30@x>", "old"), imap.FlagSeen)
-	f := newFixture(t, srv, testAccount(), password, fastBackoff)
+	imaptest.Append(t, admin, "Archive", imaptest.RFC822("archived", "a@x", "<m30@x>", "old"), imap.FlagSeen)
+	f := newFixture(t, srv, testAccount(), imaptest.Password, fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	want := append(names("inbox", 1, 3), names("inbox", 21, 30)...)
@@ -408,16 +206,16 @@ func TestFirstSyncFetchesTheNewestEnvelopesAndEveryUnreadOne(t *testing.T) {
 }
 
 func TestFirstSyncWithAWrongPasswordStopsAndNamesTheAccount(t *testing.T) {
-	srv := startServer(t)
-	appendTo(t, srv.admin(), account.Inbox, rfc822("hello", "h@x", "", "x"))
+	srv := imaptest.Start(t)
+	imaptest.Append(t, srv.Admin(), account.Inbox, imaptest.RFC822("hello", "h@x", "", "x"))
 	f := newFixture(t, srv, testAccount(), "wrong", fastBackoff)
 	f.start(t)
 	evs := f.events.waitFor(t, "the account to fail", func(ev event) bool { return ev.kind == "status" && ev.status.State == StateFailed })
 	err := evs[len(evs)-1].status.Err
-	if !errors.Is(err, ErrAuth) || !strings.Contains(err.Error(), "account work") || !strings.Contains(err.Error(), "log in as "+user) {
+	if !errors.Is(err, ErrAuth) || !strings.Contains(err.Error(), "account work") || !strings.Contains(err.Error(), "log in as "+imaptest.User) {
 		t.Fatalf("a refused login: %v", err)
 	}
-	if n := srv.dialCount(); n != 1 {
+	if n := srv.DialCount(); n != 1 {
 		t.Fatalf("a refused login was retried: %d dials", n)
 	}
 	if got := f.engine.Status(); got.State != StateFailed {
@@ -429,18 +227,18 @@ func TestFirstSyncWithAWrongPasswordStopsAndNamesTheAccount(t *testing.T) {
 }
 
 func TestIdleDeliversNewMailInWatchedFoldersOnly(t *testing.T) {
-	srv := startServer(t, "Lists", "Archive")
+	srv := imaptest.Start(t, "Lists", "Archive")
 	a := testAccount()
 	a.Watch = []string{account.Inbox, "Lists"}
-	f := newFixture(t, srv, a, password, fastBackoff)
+	f := newFixture(t, srv, a, imaptest.Password, fastBackoff)
 	f.start(t)
 	f.events.online(t)
-	srv.waitIdling(t, 2)
-	admin := srv.admin()
-	appendTo(t, admin, "Archive", rfc822("polled", "p@x", "", "not watched"))
-	appendTo(t, admin, "Lists", rfc822("list mail", "l@x", "", "watched list"))
+	srv.WaitIdling(t, 2)
+	admin := srv.Admin()
+	imaptest.Append(t, admin, "Archive", imaptest.RFC822("polled", "p@x", "", "not watched"))
+	imaptest.Append(t, admin, "Lists", imaptest.RFC822("list mail", "l@x", "", "watched list"))
 	evs := f.events.waitFor(t, "new mail in Lists", func(ev event) bool { return ev.kind == "new" && ev.folder == "Lists" })
-	appendTo(t, admin, account.Inbox, rfc822("fresh", "f@x", "", "brand new"))
+	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("fresh", "f@x", "", "brand new"))
 	evs = append(evs, f.events.waitFor(t, "new mail in the inbox", func(ev event) bool { return ev.kind == "new" && ev.folder == account.Inbox })...)
 	last := evs[len(evs)-1]
 	if len(last.msgs) != 1 || last.msgs[0].Subject != "fresh" || last.msgs[0].Snippet != "brand new" || last.msgs[0].ID == 0 {
@@ -478,14 +276,14 @@ func uidFlags(t *testing.T, c *imapclient.Client, folder string) map[imap.UID][]
 }
 
 func TestFlagChangesFlowBothWays(t *testing.T) {
-	srv := startServer(t)
-	admin := srv.admin()
-	appendTo(t, admin, account.Inbox, rfc822("one", "1@x", "", "a"))
-	appendTo(t, admin, account.Inbox, rfc822("two", "2@x", "", "b"))
-	f := newFixture(t, srv, testAccount(), password, fastBackoff)
+	srv := imaptest.Start(t)
+	admin := srv.Admin()
+	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("one", "1@x", "", "a"))
+	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("two", "2@x", "", "b"))
+	f := newFixture(t, srv, testAccount(), imaptest.Password, fastBackoff)
 	f.start(t)
 	f.events.online(t)
-	srv.waitIdling(t, 1)
+	srv.WaitIdling(t, 1)
 	if _, err := admin.Select(account.Inbox, nil).Wait(); err != nil {
 		t.Fatal(err)
 	}
@@ -542,30 +340,30 @@ func idsOf(t *testing.T, f *fixture, folder string) []store.MessageID {
 }
 
 func TestAUIDValidityChangeFetchesTheFolderAgain(t *testing.T) {
-	srv := startServer(t)
-	admin := srv.admin()
-	appendTo(t, admin, account.Inbox, rfc822("before", "b@x", "", "x"))
-	f := newFixture(t, srv, testAccount(), password, fastBackoff)
+	srv := imaptest.Start(t)
+	admin := srv.Admin()
+	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("before", "b@x", "", "x"))
+	f := newFixture(t, srv, testAccount(), imaptest.Password, fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	kept := idsOf(t, f, account.Inbox)
 	old := f.folder(t, account.Inbox).State.UIDValidity
 
-	srv.drop()
+	srv.Drop()
 	f.events.online(t)
 	if got := idsOf(t, f, account.Inbox); !slices.Equal(got, kept) {
 		t.Fatalf("a reconnect with the same UIDVALIDITY fetched again: %v, had %v", got, kept)
 	}
 
-	if err := srv.user.Delete(account.Inbox); err != nil {
+	if err := srv.User().Delete(account.Inbox); err != nil {
 		t.Fatal(err)
 	}
-	if err := srv.user.Create(account.Inbox, nil); err != nil {
+	if err := srv.User().Create(account.Inbox, nil); err != nil {
 		t.Fatal(err)
 	}
-	appendTo(t, admin, account.Inbox, rfc822("after one", "a1@x", "", "y"))
-	appendTo(t, admin, account.Inbox, rfc822("after two", "a2@x", "", "z"))
-	srv.drop()
+	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("after one", "a1@x", "", "y"))
+	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("after two", "a2@x", "", "z"))
+	srv.Drop()
 	f.events.online(t)
 	if got := f.subjects(t, account.Inbox); !slices.Equal(got, []string{"after one", "after two"}) {
 		t.Fatalf("after the reset the inbox holds %q", got)
@@ -582,14 +380,14 @@ func TestAUIDValidityChangeFetchesTheFolderAgain(t *testing.T) {
 }
 
 func TestAConnectionLossReconnectsWithBackoff(t *testing.T) {
-	srv := startServer(t)
-	appendTo(t, srv.admin(), account.Inbox, rfc822("hello", "h@x", "", "x"))
-	f := newFixture(t, srv, testAccount(), password, Backoff{Initial: time.Millisecond, Max: 2 * time.Millisecond, Attempts: 5})
+	srv := imaptest.Start(t)
+	imaptest.Append(t, srv.Admin(), account.Inbox, imaptest.RFC822("hello", "h@x", "", "x"))
+	f := newFixture(t, srv, testAccount(), imaptest.Password, Backoff{Initial: time.Millisecond, Max: 2 * time.Millisecond, Attempts: 5})
 	f.start(t)
 	f.events.online(t)
-	before := srv.dialCount()
-	srv.setDown(true)
-	srv.drop()
+	before := srv.DialCount()
+	srv.SetDown(true)
+	srv.Drop()
 	offline := 0
 	f.events.waitFor(t, "two failed reconnects", func(ev event) bool {
 		if ev.kind == "status" && ev.status.State == StateOffline && ev.status.Err != nil {
@@ -597,9 +395,9 @@ func TestAConnectionLossReconnectsWithBackoff(t *testing.T) {
 		}
 		return offline == 3
 	})
-	srv.setDown(false)
+	srv.SetDown(false)
 	f.events.online(t)
-	if n := srv.dialCount() - before; n != 3 {
+	if n := srv.DialCount() - before; n != 3 {
 		t.Fatalf("%d dials to get back, want two refused and one that connects", n)
 	}
 	if got := f.subjects(t, account.Inbox); !slices.Equal(got, []string{"hello"}) {
@@ -608,38 +406,38 @@ func TestAConnectionLossReconnectsWithBackoff(t *testing.T) {
 }
 
 func TestLosingTheMainConnectionClosesTheWatchersAndReconnects(t *testing.T) {
-	srv := startServer(t, "Lists")
+	srv := imaptest.Start(t, "Lists")
 	a := testAccount()
 	a.Watch = []string{account.Inbox, "Lists"}
-	f := newFixture(t, srv, a, password, fastBackoff)
+	f := newFixture(t, srv, a, imaptest.Password, fastBackoff)
 	f.start(t)
 	f.events.online(t)
-	srv.waitIdling(t, 2)
-	before, since := srv.dialCount(), srv.accepted()
-	srv.dropFirst()
+	srv.WaitIdling(t, 2)
+	before, since := srv.DialCount(), srv.Accepted()
+	srv.DropFirst()
 	f.events.online(t)
-	srv.waitIdlingSince(t, 2, since)
-	if n := srv.dialCount() - before; n != 2 {
+	srv.WaitIdlingSince(t, 2, since)
+	if n := srv.DialCount() - before; n != 2 {
 		t.Fatalf("%d dials after losing the main connection, want the main one and the watcher's again", n)
 	}
-	appendTo(t, srv.admin(), "Lists", rfc822("after", "after@x", "", "still watched"))
+	imaptest.Append(t, srv.Admin(), "Lists", imaptest.RFC822("after", "after@x", "", "still watched"))
 	f.events.waitFor(t, "new mail in Lists after the reconnect", func(ev event) bool { return ev.kind == "new" && ev.folder == "Lists" })
 }
 
 func TestReconnectingGivesUpAfterItsAttemptsUntilKicked(t *testing.T) {
-	srv := startServer(t)
-	f := newFixture(t, srv, testAccount(), password, fastBackoff)
-	srv.setDown(true)
+	srv := imaptest.Start(t)
+	f := newFixture(t, srv, testAccount(), imaptest.Password, fastBackoff)
+	srv.SetDown(true)
 	f.start(t)
 	evs := f.events.waitFor(t, "the engine to give up", func(ev event) bool { return ev.kind == "status" && ev.status.State == StateFailed })
 	err := evs[len(evs)-1].status.Err
 	if !errors.Is(err, ErrGaveUp) || !strings.Contains(err.Error(), "account work: connect") {
 		t.Fatalf("giving up: %v", err)
 	}
-	if n := srv.dialCount(); n != fastBackoff.Attempts+1 {
+	if n := srv.DialCount(); n != fastBackoff.Attempts+1 {
 		t.Fatalf("%d dials before giving up, want %d", n, fastBackoff.Attempts+1)
 	}
-	srv.setDown(false)
+	srv.SetDown(false)
 	f.engine.Kick()
 	f.events.online(t)
 }
@@ -656,12 +454,12 @@ func TestBackoffDoublesUpToItsCap(t *testing.T) {
 }
 
 func TestArchiveDeleteAndRawActOnTheServer(t *testing.T) {
-	srv := startServer(t, "Archive", "Trash")
-	admin := srv.admin()
+	srv := imaptest.Start(t, "Archive", "Trash")
+	admin := srv.Admin()
 	for i := 1; i <= 3; i++ {
-		appendTo(t, admin, account.Inbox, rfc822(fmt.Sprintf("m%d", i), fmt.Sprintf("%d@x", i), "", fmt.Sprintf("body %d", i)))
+		imaptest.Append(t, admin, account.Inbox, imaptest.RFC822(fmt.Sprintf("m%d", i), fmt.Sprintf("%d@x", i), "", fmt.Sprintf("body %d", i)))
 	}
-	f := newFixture(t, srv, testAccount(), password, fastBackoff)
+	f := newFixture(t, srv, testAccount(), imaptest.Password, fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	ctx := context.Background()
@@ -696,11 +494,11 @@ func TestArchiveDeleteAndRawActOnTheServer(t *testing.T) {
 }
 
 func TestArchiveNeedsAnArchiveFolder(t *testing.T) {
-	srv := startServer(t)
-	appendTo(t, srv.admin(), account.Inbox, rfc822("m", "m@x", "", "x"))
+	srv := imaptest.Start(t)
+	imaptest.Append(t, srv.Admin(), account.Inbox, imaptest.RFC822("m", "m@x", "", "x"))
 	a := testAccount()
 	a.Archive = ""
-	f := newFixture(t, srv, a, password, fastBackoff)
+	f := newFixture(t, srv, a, imaptest.Password, fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	if err := f.engine.Archive(context.Background(), byUID(t, f, account.Inbox)); !errors.Is(err, ErrNoRole) || !strings.Contains(err.Error(), "account work") {
@@ -715,7 +513,7 @@ func TestNewRefusesAnIncompleteConfig(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	good := Config{
-		Account: testAccount(), Dial: (&server{}).dial, Store: st, Excerpts: excerpter{}, Events: newRecorder(),
+		Account: testAccount(), Dial: func(context.Context, *imapclient.Options) (*imapclient.Client, error) { return nil, nil }, Store: st, Excerpts: excerpter{}, Events: newRecorder(),
 		Password: func(context.Context) ([]byte, error) { return nil, nil }, Backoff: fastBackoff, IdleRefresh: time.Minute,
 		Log: log.New(io.Discard, "", 0),
 	}
@@ -734,5 +532,19 @@ func TestNewRefusesAnIncompleteConfig(t *testing.T) {
 		if _, err := New(context.Background(), c); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestAnOperationOnAStoppedEngineFailsAtOnce(t *testing.T) {
+	srv := imaptest.Start(t)
+	f := newFixture(t, srv, testAccount(), imaptest.Password, fastBackoff)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	f.engine.Run(ctx)
+	f.engine.status.Store(&Status{State: StateOnline})
+	done := make(chan error, 1)
+	go func() { done <- f.engine.SetSeen(context.Background(), nil, true) }()
+	if err := waittest.For(t, done, "an operation on a stopped engine"); !errors.Is(err, ErrOffline) || !strings.Contains(err.Error(), "account work") {
+		t.Fatalf("an operation on a stopped engine: %v", err)
 	}
 }

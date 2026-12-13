@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/systemd1"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/mailapi"
@@ -162,7 +161,6 @@ type mailFiles struct {
 	path    string
 	keyring mailKeyring
 	service mailService
-	restart func(ctx context.Context) error
 }
 
 func (m mailFiles) read() (account.Config, error) { return account.Load(m.path) }
@@ -194,10 +192,7 @@ func (m mailFiles) save(ctx context.Context, cfg account.Config, id account.ID, 
 	if !changed {
 		return m.service.Sync(ctx, string(id))
 	}
-	if err := account.Save(m.path, cfg); err != nil {
-		return err
-	}
-	return m.restart(ctx)
+	return account.Save(m.path, cfg)
 }
 
 func (m mailFiles) remove(ctx context.Context, cfg account.Config, id account.ID) error {
@@ -209,7 +204,7 @@ func (m mailFiles) remove(ctx context.Context, cfg account.Config, id account.ID
 			return fmt.Errorf("account %s: forget the %s password: %w", id, p, err)
 		}
 	}
-	return m.restart(ctx)
+	return nil
 }
 
 func (m mailFiles) folders(ctx context.Context) ([]string, error) {
@@ -242,12 +237,5 @@ func openMailAccounts() (mailControl, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("connect to the session bus: %w", err)
 	}
-	restart := func(ctx context.Context) error {
-		var job any
-		if err := systemd1.Manager(conn).CallWithContext(ctx, systemd1.ManagerInterface+".TryRestartUnit", 0, mailapi.Unit, "replace").Store(&job); err != nil {
-			return fmt.Errorf("restart %s: %w", mailapi.Unit, err)
-		}
-		return nil
-	}
-	return mailFiles{path: path, keyring: client.NewKeychain(conn), service: mailapi.NewClient(conn), restart: restart}, func() { _ = conn.Close() }, nil
+	return mailFiles{path: path, keyring: client.NewKeychain(conn), service: mailapi.NewClient(conn)}, func() { _ = conn.Close() }, nil
 }

@@ -11,7 +11,15 @@ in C and runs no other program but its own body parser.
 
 Accounts live in `$XDG_CONFIG_HOME/lys-mail/accounts.yaml`
 (`~/.config/lys-mail/accounts.yaml`). A missing file is no accounts; a file
-lys-mail cannot read stops it with the line and the key at fault.
+lys-mail cannot read as it starts stops it with the line and the key at fault.
+
+lys-mail follows the file while it runs and applies each change in place,
+account by account. A new account starts syncing; a removed one stops and its
+mail goes from the store; a changed one reconnects, and drops its stored mail
+first when its IMAP host or username changed, since that is another mailbox.
+Every other account keeps its connections and its IDLE. A file that cannot be
+read while lys-mail runs is logged with the line and the key at fault, and the
+running accounts are kept as they are until the file is fixed.
 
 ```yaml
 accounts:
@@ -53,10 +61,9 @@ attributes:
 Settings stores them when an account is added or its password changed, under
 Mail: the account goes into the accounts file and its password, for `imap` and
 `smtp` alike, into the Secret Service. Settings refuses an accounts file that is
-a link, as home-manager's `services.lys-mail.accounts` makes it. lys-mail reads
-the accounts file once, as it starts, so Settings restarts `lys-mail.service`
-after changing the file, and calls `Sync` on an account whose password alone
-changed.
+a link, as home-manager's `services.lys-mail.accounts` makes it. Settings only
+writes the file, which lys-mail follows, and calls `Sync` on an account whose
+password alone changed.
 
 A missing password or one the server refuses stops that account's sync, names
 the account, and waits for `Sync` (below) instead of retrying.
@@ -129,6 +136,7 @@ the date in Unix seconds and the flags among `seen`, `answered`, `flagged`,
 | `CountsChanged` | `account s, folder s, unread u` |
 | `NewMail` | `account s, folder s, messages a(xxxssssas)`: unread messages that arrived after the first sync |
 | `AccountChanged` | `account s, state s, error s` |
+| `AccountsChanged` | `accounts a(sssss)`: every account, as `Accounts()` lists them, after the accounts file changed them |
 
 Errors: `dev.stubbe.lys.Mail1.Error.NoSuchAccount`, `.NoSuchMessage`,
 `.Offline`, and `org.freedesktop.DBus.Error.InvalidArgs` for a bad limit or

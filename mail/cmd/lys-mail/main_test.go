@@ -14,7 +14,6 @@ import (
 	"github.com/stubbedev/lys/secrets/secretstest"
 
 	"github.com/stubbedev/lys/mail/account"
-	"github.com/stubbedev/lys/mail/store"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -41,30 +40,6 @@ func TestParseDefaultsToTheXDGDirectories(t *testing.T) {
 	}
 	if _, err := parse([]string{"-bogus"}, io.Discard); err == nil {
 		t.Fatal("an unknown flag was parsed")
-	}
-}
-
-func TestAccountsGoneFromTheConfigAreDropped(t *testing.T) {
-	ctx := context.Background()
-	st, err := store.Open(filepath.Join(t.TempDir(), "mail.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
-	for _, name := range []string{"work", "old"} {
-		if _, err := st.EnsureAccount(ctx, name); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := dropRemoved(ctx, st, account.Config{Accounts: []account.Account{{ID: "work"}}}); err != nil {
-		t.Fatal(err)
-	}
-	accounts, err := st.Accounts(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(accounts) != 1 || accounts[0].Name != "work" {
-		t.Fatalf("accounts after dropping %+v", accounts)
 	}
 }
 

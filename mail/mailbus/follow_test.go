@@ -1,0 +1,358 @@
+package mailbus_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/emersion/go-imap/v2/imapclient"
+	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/waittest"
+
+	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/imapsync"
+	"github.com/stubbedev/lys/mail/imapsync/imaptest"
+	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/mailbus"
+	"github.com/stubbedev/lys/mail/store"
+)
+
+type logBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *logBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *logBuffer) has(s string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return strings.Contains(b.buf.String(), s)
+}
+
+type followed struct {
+	path    string
+	store   *store.Store
+	client  mailapi.Client
+	logs    *logBuffer
+	servers map[uint16]*imaptest.Server
+	lists   chan []mailapi.Account
+}
+
+func startFollowing(t *testing.T, servers ...*imaptest.Server) *followed {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	f := &followed{
+		path: filepath.Join(t.TempDir(), "lys-mail", account.FileName), logs: &logBuffer{},
+		servers: map[uint16]*imaptest.Server{}, lists: make(chan []mailapi.Account, 16),
+	}
+	for _, s := range servers {
+		f.servers[s.Port()] = s
+	}
+	var err error
+	if f.store, err = store.Open(filepath.Join(t.TempDir(), "mail.db")); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.store.Close() })
+	parser, err := body.NewParser(helperPath, body.DefaultMemory, body.DefaultTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := log.New(f.logs, "", 0)
+	bus := dbustest.Start(t)
+	conn := bus.Conn(t)
+	svc := mailbus.NewService(conn, f.store, parser, logger, func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
+		srv, ok := f.servers[a.IMAP.Port]
+		if !ok {
+			return nil, fmt.Errorf("account %s: no test server on port %d", a.ID, a.IMAP.Port)
+		}
+		e, err := imapsync.New(ctx, imapsync.Config{
+			Account: a, Dial: srv.Dial, Store: f.store, Excerpts: parser, Events: events,
+			Password:    func(context.Context) ([]byte, error) { return []byte(imaptest.Password), nil },
+			Backoff:     imapsync.Backoff{Initial: time.Millisecond, Max: 4 * time.Millisecond, Attempts: 3},
+			IdleRefresh: time.Hour,
+			Log:         logger,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return e, nil
+	})
+	release, err := mailbus.Serve(conn, svc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := bus.Conn(t)
+	f.client = mailapi.NewClient(client)
+	w, err := dbusx.WatchSignals(ctx, client, dbusx.FromOwner(mailapi.BusName), func(err error) { t.Error(err) },
+		dbusx.On(mailapi.AccountsChanged, mailapi.Path, func(v mailapi.AccountsEvent, _ dbus.Sequence) error { f.lists <- v.Accounts; return nil }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	watcher, err := account.Watch(f.path, time.Millisecond, func(err error) { t.Error(err) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		svc.Follow(ctx, watcher)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+		svc.Close()
+		_ = watcher.Close()
+		_ = w.Stop()
+		release()
+	})
+	return f
+}
+
+func testAccount(id string, srv *imaptest.Server) account.Account {
+	return account.Account{
+		ID: account.ID(id), Identity: account.Identity{Address: imaptest.User},
+		IMAP: account.Server{Host: "127.0.0.1", Port: srv.Port()}, SMTP: account.Server{Host: "127.0.0.1"},
+	}
+}
+
+func (f *followed) write(t *testing.T, accounts ...account.Account) {
+	t.Helper()
+	if err := account.Save(f.path, account.Config{Accounts: accounts}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func ids(list []mailapi.Account) []string {
+	out := make([]string, len(list))
+	for i, a := range list {
+		out[i] = a.ID
+	}
+	return out
+}
+
+func (f *followed) waitAccounts(t *testing.T, want ...string) {
+	t.Helper()
+	for {
+		got := waittest.For(t, f.lists, fmt.Sprintf("the accounts %v", want))
+		if slices.Equal(ids(got), want) {
+			break
+		}
+	}
+	listed, err := f.client.Accounts(context.Background())
+	if err != nil || !slices.Equal(ids(listed), want) {
+		t.Fatalf("Accounts lists %v (%v), want %v", ids(listed), err, want)
+	}
+}
+
+func (f *followed) stored(t *testing.T) []string {
+	t.Helper()
+	accounts, err := f.store.Accounts(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make([]string, len(accounts))
+	for i, a := range accounts {
+		out[i] = a.Name
+	}
+	slices.Sort(out)
+	return out
+}
+
+func untouched(t *testing.T, what string, srv *imaptest.Server, accepted int) {
+	t.Helper()
+	if got := srv.Accepted(); got != accepted {
+		t.Fatalf("%s: the server accepted %d connections, had %d: its account was reconnected", what, got, accepted)
+	}
+	srv.WaitIdling(t, 1)
+}
+
+func TestTheAccountsFileIsFollowedAccountByAccount(t *testing.T) {
+	a, b, c := imaptest.Start(t), imaptest.Start(t), imaptest.Start(t)
+	f := startFollowing(t, a, b, c)
+	acctA, acctB, acctC := testAccount("a", a), testAccount("b", b), testAccount("c", c)
+
+	f.write(t, acctA, acctB)
+	f.waitAccounts(t, "a", "b")
+	a.WaitIdling(t, 1)
+	b.WaitIdling(t, 1)
+	seenA, seenB := a.Accepted(), b.Accepted()
+
+	f.write(t, acctA, acctB, acctC)
+	f.waitAccounts(t, "a", "b", "c")
+	c.WaitIdling(t, 1)
+	untouched(t, "adding c", a, seenA)
+	untouched(t, "adding c", b, seenB)
+	seenC := c.Accepted()
+
+	acctB.Poll = 30 * time.Minute
+	f.write(t, acctA, acctB, acctC)
+	f.waitAccounts(t, "a", "b", "c")
+	b.WaitIdlingSince(t, 1, seenB)
+	untouched(t, "changing b", a, seenA)
+	untouched(t, "changing b", c, seenC)
+	if got := f.stored(t); !slices.Equal(got, []string{"a", "b", "c"}) {
+		t.Fatalf("the store holds %v after changing b", got)
+	}
+
+	f.write(t, acctA, acctC)
+	f.waitAccounts(t, "a", "c")
+	b.WaitOpen(t, 0)
+	untouched(t, "removing b", a, seenA)
+	untouched(t, "removing b", c, seenC)
+	if got := f.stored(t); !slices.Equal(got, []string{"a", "c"}) {
+		t.Fatalf("the store holds %v after removing b", got)
+	}
+	if _, err := f.client.Folders(context.Background(), "b"); errorName(err) != mailapi.ErrNoSuchAccount {
+		t.Fatalf("the folders of the removed account: %v", err)
+	}
+}
+
+func TestAMalformedAccountsFileKeepsTheRunningAccounts(t *testing.T) {
+	a := imaptest.Start(t)
+	f := startFollowing(t, a)
+	f.write(t, testAccount("a", a))
+	f.waitAccounts(t, "a")
+	a.WaitIdling(t, 1)
+	seen := a.Accepted()
+	for name, data := range map[string]string{
+		"not yaml":        "accounts: [",
+		"an unknown key":  "accounts:\n  - id: a\n    colour: red\n",
+		"a plain-text id": "accounts:\n  - id: A B\n",
+	} {
+		if err := os.WriteFile(f.path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		waittest.Until(t, func() bool { return f.logs.has("keeping the 1 running accounts") }, name+": the malformed file reported")
+		f.logs.mu.Lock()
+		f.logs.buf.Reset()
+		f.logs.mu.Unlock()
+		listed, err := f.client.Accounts(context.Background())
+		if err != nil || !slices.Equal(ids(listed), []string{"a"}) {
+			t.Fatalf("%s: Accounts lists %v (%v), want the running account", name, ids(listed), err)
+		}
+		untouched(t, name, a, seen)
+		if got := f.stored(t); !slices.Equal(got, []string{"a"}) {
+			t.Fatalf("%s: the store holds %v", name, got)
+		}
+	}
+	select {
+	case got := <-f.lists:
+		t.Fatalf("a malformed file announced the accounts %v", ids(got))
+	default:
+	}
+}
+
+func messageIDs(t *testing.T, f *followed, id string) []store.MessageID {
+	t.Helper()
+	ctx := context.Background()
+	accounts, err := f.store.Accounts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := slices.IndexFunc(accounts, func(a store.Account) bool { return a.Name == id })
+	if at < 0 {
+		return nil
+	}
+	inbox, err := f.store.FolderByName(ctx, accounts[at].ID, account.Inbox)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := f.store.Page(ctx, inbox.ID, nil, store.MaxPage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make([]store.MessageID, len(page))
+	for i, m := range page {
+		out[i] = m.ID
+	}
+	return out
+}
+
+func appendOne(t *testing.T, srv *imaptest.Server) *imapclient.Client {
+	t.Helper()
+	admin := srv.Admin()
+	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("kept", "k@x", "", "text"))
+	return admin
+}
+
+func TestAServerChangeDropsTheAccountsStoredMailAndAnotherChangeKeepsIt(t *testing.T) {
+	a := imaptest.Start(t)
+	appendOne(t, a)
+	f := startFollowing(t, a)
+	acct := testAccount("a", a)
+	f.write(t, acct)
+	f.waitAccounts(t, "a")
+	waittest.Until(t, func() bool { return len(messageIDs(t, f, "a")) == 1 }, "the first sync")
+	first := messageIDs(t, f, "a")
+
+	acct.Name = "Renamed"
+	before := a.Accepted()
+	f.write(t, acct)
+	f.waitAccounts(t, "a")
+	a.WaitIdlingSince(t, 1, before)
+	if got := messageIDs(t, f, "a"); !slices.Equal(got, first) {
+		t.Fatalf("a rename refetched the mail: %v, had %v", got, first)
+	}
+
+	acct.IMAP.Host = "localhost"
+	f.write(t, acct)
+	f.waitAccounts(t, "a")
+	waittest.Until(t, func() bool {
+		got := messageIDs(t, f, "a")
+		return len(got) == 1 && got[0] != first[0]
+	}, "the mail fetched again from the new server")
+	if _, err := f.store.Message(context.Background(), first[0]); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("the old server's message survived: %v", err)
+	}
+}
+
+func TestApplyDropsStoredAccountsNoLongerConfigured(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "mail.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	for _, name := range []string{"work", "old"} {
+		if _, err := st.EnsureAccount(ctx, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bus := dbustest.Start(t)
+	svc := mailbus.NewService(bus.Conn(t), st, nil, log.New(io.Discard, "", 0), func(ctx context.Context, a account.Account, _ imapsync.Events) (mailbus.Engine, error) {
+		id, err := st.EnsureAccount(ctx, string(a.ID))
+		return &engine{id: id}, err
+	})
+	t.Cleanup(svc.Close)
+	if err := svc.Apply(ctx, []account.Account{{ID: "work"}}); err != nil {
+		t.Fatal(err)
+	}
+	accounts, err := st.Accounts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(accounts) != 1 || accounts[0].Name != "work" {
+		t.Fatalf("accounts after applying %+v", accounts)
+	}
+}

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -26,6 +28,7 @@ const (
 type Engine interface {
 	AccountID() store.AccountID
 	Status() imapsync.Status
+	Run(ctx context.Context)
 	Kick()
 	SetSeen(ctx context.Context, locs []store.Location, seen bool) error
 	Archive(ctx context.Context, locs []store.Location) error
@@ -40,28 +43,158 @@ type Parser interface {
 type entry struct {
 	account account.Account
 	engine  Engine
+	stop    context.CancelFunc
+	done    <-chan struct{}
 }
 
 type Service struct {
-	conn     *dbus.Conn
-	store    *store.Store
-	parser   Parser
-	log      *log.Logger
-	accounts []entry
+	conn      *dbus.Conn
+	store     *store.Store
+	parser    Parser
+	log       *log.Logger
+	engineFor EngineFor
+	applying  sync.Mutex
+	accounts  atomic.Pointer[[]entry]
 }
 
-type EngineFor func(a account.Account, events imapsync.Events) (Engine, error)
+type EngineFor func(ctx context.Context, a account.Account, events imapsync.Events) (Engine, error)
 
-func NewService(conn *dbus.Conn, st *store.Store, parser Parser, logger *log.Logger, accounts []account.Account, engineFor EngineFor) (*Service, error) {
-	s := &Service{conn: conn, store: st, parser: parser, log: logger, accounts: make([]entry, 0, len(accounts))}
-	for _, a := range accounts {
-		e, err := engineFor(a, s)
-		if err != nil {
-			return nil, err
-		}
-		s.accounts = append(s.accounts, entry{account: a, engine: e})
+func NewService(conn *dbus.Conn, st *store.Store, parser Parser, logger *log.Logger, engineFor EngineFor) *Service {
+	s := &Service{conn: conn, store: st, parser: parser, log: logger, engineFor: engineFor}
+	s.accounts.Store(&[]entry{})
+	return s
+}
+
+func (s *Service) entries() []entry { return *s.accounts.Load() }
+
+func (s *Service) publish(list []entry) { s.accounts.Store(&list) }
+
+func sameMailbox(a, b account.Account) bool {
+	return a.IMAP.Host == b.IMAP.Host && a.IMAP.Username == b.IMAP.Username
+}
+
+func stopAll(list []entry) {
+	for _, e := range list {
+		e.stop()
 	}
-	return s, nil
+	for _, e := range list {
+		<-e.done
+	}
+}
+
+func (s *Service) start(ctx context.Context, a account.Account) (entry, error) {
+	eng, err := s.engineFor(ctx, a, s)
+	if err != nil {
+		return entry{}, err
+	}
+	run, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		eng.Run(run)
+	}()
+	return entry{account: a, engine: eng, stop: stop, done: done}, nil
+}
+
+func (s *Service) Apply(ctx context.Context, accounts []account.Account) error {
+	s.applying.Lock()
+	defer s.applying.Unlock()
+	configured := func(id account.ID) (account.Account, bool) {
+		at := slices.IndexFunc(accounts, func(a account.Account) bool { return a.ID == id })
+		if at < 0 {
+			return account.Account{}, false
+		}
+		return accounts[at], true
+	}
+	var kept, stopping []entry
+	var moved []account.ID
+	for _, e := range s.entries() {
+		next, ok := configured(e.account.ID)
+		switch {
+		case ok && next.Equal(e.account):
+			kept = append(kept, e)
+		case ok && !sameMailbox(next, e.account):
+			moved = append(moved, e.account.ID)
+			stopping = append(stopping, e)
+		default:
+			stopping = append(stopping, e)
+		}
+	}
+	s.publish(kept)
+	stopAll(stopping)
+	var errs []error
+	for _, id := range moved {
+		if err := s.store.DropAccount(ctx, string(id)); err != nil {
+			errs = append(errs, fmt.Errorf("account %s: its server changed: %w", id, err))
+		}
+	}
+	next := make([]entry, 0, len(accounts))
+	for _, a := range accounts {
+		if at := slices.IndexFunc(kept, func(e entry) bool { return e.account.ID == a.ID }); at >= 0 {
+			next = append(next, kept[at])
+			continue
+		}
+		e, err := s.start(ctx, a)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		next = append(next, e)
+	}
+	s.publish(next)
+	errs = append(errs, s.dropUnconfigured(ctx, accounts))
+	s.emit(mailapi.AccountsChanged.Emit(s.conn, mailapi.Path, mailapi.AccountsEvent{Accounts: s.list()}))
+	return errors.Join(errs...)
+}
+
+func (s *Service) dropUnconfigured(ctx context.Context, accounts []account.Account) error {
+	stored, err := s.store.Accounts(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, a := range stored {
+		if slices.ContainsFunc(accounts, func(c account.Account) bool { return string(c.ID) == a.Name }) {
+			continue
+		}
+		errs = append(errs, s.store.DropAccount(ctx, a.Name))
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Service) Close() {
+	s.applying.Lock()
+	defer s.applying.Unlock()
+	running := s.entries()
+	s.publish(nil)
+	stopAll(running)
+}
+
+func (s *Service) Follow(ctx context.Context, w *account.Watcher) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case _, ok := <-w.Changed():
+			if !ok {
+				return
+			}
+			s.reload(ctx, w.Path())
+		}
+	}
+}
+
+func (s *Service) reload(ctx context.Context, path string) {
+	cfg, err := account.Load(path)
+	if err != nil {
+		s.log.Printf("lys-mail: %v; keeping the %d running accounts", err, len(s.entries()))
+		return
+	}
+	if err := s.Apply(ctx, cfg.Accounts); err != nil {
+		s.log.Printf("lys-mail: apply %s: %v", path, err)
+		return
+	}
+	s.log.Printf("lys-mail: %s changed; serving %d accounts", path, len(cfg.Accounts))
 }
 
 func Serve(conn *dbus.Conn, s *Service) (func(), error) {
@@ -70,7 +203,7 @@ func Serve(conn *dbus.Conn, s *Service) (func(), error) {
 		Path:      mailapi.Path,
 		Interface: mailapi.Interface,
 		Methods:   methods{s: s},
-		Signals:   []dbusx.SignalDecl{mailapi.CountsChanged, mailapi.NewMail, mailapi.AccountChanged},
+		Signals:   []dbusx.SignalDecl{mailapi.CountsChanged, mailapi.NewMail, mailapi.AccountChanged, mailapi.AccountsChanged},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("serve %s: %w", mailapi.BusName, err)
@@ -101,7 +234,7 @@ func (s *Service) NewMail(id account.ID, folder string, msgs []store.Summary) {
 }
 
 func (s *Service) find(id string) (entry, *dbus.Error) {
-	for _, e := range s.accounts {
+	for _, e := range s.entries() {
 		if string(e.account.ID) == id {
 			return e, nil
 		}
@@ -110,7 +243,7 @@ func (s *Service) find(id string) (entry, *dbus.Error) {
 }
 
 func (s *Service) byStoreID(id store.AccountID) (entry, bool) {
-	for _, e := range s.accounts {
+	for _, e := range s.entries() {
 		if e.engine.AccountID() == id {
 			return e, true
 		}
@@ -135,17 +268,20 @@ func callContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), callTimeout)
 }
 
-func (m methods) Accounts() ([]mailapi.Account, *dbus.Error) {
-	out := make([]mailapi.Account, len(m.s.accounts))
-	for i, e := range m.s.accounts {
+func (s *Service) list() []mailapi.Account {
+	running := s.entries()
+	out := make([]mailapi.Account, len(running))
+	for i, e := range running {
 		st := e.engine.Status()
 		out[i] = mailapi.Account{ID: string(e.account.ID), Name: e.account.Name, Address: e.account.Identity.Address, State: st.State.String()}
 		if st.Err != nil {
 			out[i].Error = st.Err.Error()
 		}
 	}
-	return out, nil
+	return out
 }
+
+func (m methods) Accounts() ([]mailapi.Account, *dbus.Error) { return m.s.list(), nil }
 
 func (m methods) Folders(id string) ([]mailapi.Folder, *dbus.Error) {
 	e, derr := m.s.find(id)
