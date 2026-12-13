@@ -22,7 +22,7 @@ func planesOn(fds ...int) gpu.DMABUF {
 
 func TestAFramebufferKeepsNoGEMHandlesOpen(t *testing.T) {
 	dev := &fakeDevice{}
-	id, err := importFB(device{kernel: dev}, planesOn(7, 7, 8), true)
+	id, err := importFB(device{kernel: dev}, planesOn(7, 7, 8), explicitModifiers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestAFramebufferKeepsNoGEMHandlesOpen(t *testing.T) {
 
 func TestARefusedFramebufferLeavesNoHandlesOpen(t *testing.T) {
 	dev := &fakeDevice{refuseAddFB: true}
-	if _, err := importFB(device{kernel: dev}, planesOn(7), true); !errors.Is(err, unix.EINVAL) {
+	if _, err := importFB(device{kernel: dev}, planesOn(7), explicitModifiers); !errors.Is(err, unix.EINVAL) {
 		t.Fatalf("importFB = %v, want the refusal", err)
 	}
 	if len(dev.openHandles) != 0 {
@@ -46,7 +46,7 @@ func TestARefusedFramebufferLeavesNoHandlesOpen(t *testing.T) {
 
 func TestAHandleThatWillNotCloseUndoesTheFramebuffer(t *testing.T) {
 	dev := &fakeDevice{refuseCloseHandle: true}
-	if _, err := importFB(device{kernel: dev}, planesOn(7), true); !errors.Is(err, unix.EIO) {
+	if _, err := importFB(device{kernel: dev}, planesOn(7), explicitModifiers); !errors.Is(err, unix.EIO) {
 		t.Fatalf("importFB = %v, want the close failure", err)
 	}
 	if len(dev.removedFBs) != 1 {

@@ -1737,21 +1737,21 @@ func TestFramebuffersCarryModifiersOnlyWhereTheDeviceTakesThem(t *testing.T) {
 	const tiled = 0x0100000000000002
 	size := image.Pt(64, 32)
 	cases := []struct {
-		name          string
-		modifier      fourcc.Modifier
-		withModifiers bool
-		want          kdrm.FB
-		fails         bool
+		name     string
+		modifier fourcc.Modifier
+		support  modifierSupport
+		want     kdrm.FB
+		fails    bool
 	}{
-		{"explicit modifier on a modifier device", tiled, true, kdrm.FB{Width: 64, Height: 32, Format: scanoutFormat, Modifier: tiled, WithModifier: true}, false},
-		{"implicit layout on a modifier device", fourcc.Invalid, true, kdrm.FB{Width: 64, Height: 32, Format: scanoutFormat}, false},
-		{"linear on a device without modifiers", fourcc.Linear, false, kdrm.FB{Width: 64, Height: 32, Format: scanoutFormat}, false},
-		{"implicit layout on a device without modifiers", fourcc.Invalid, false, kdrm.FB{Width: 64, Height: 32, Format: scanoutFormat}, false},
-		{"tiled on a device without modifiers", tiled, false, kdrm.FB{}, true},
+		{"explicit modifier on a modifier device", tiled, explicitModifiers, kdrm.FB{Width: 64, Height: 32, Format: scanoutFormat, Modifier: tiled, WithModifier: true}, false},
+		{"implicit layout on a modifier device", fourcc.Invalid, explicitModifiers, kdrm.FB{Width: 64, Height: 32, Format: scanoutFormat}, false},
+		{"linear on a device without modifiers", fourcc.Linear, implicitLayouts, kdrm.FB{Width: 64, Height: 32, Format: scanoutFormat}, false},
+		{"implicit layout on a device without modifiers", fourcc.Invalid, implicitLayouts, kdrm.FB{Width: 64, Height: 32, Format: scanoutFormat}, false},
+		{"tiled on a device without modifiers", tiled, implicitLayouts, kdrm.FB{}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			fb, err := framebuffer(size, scanoutFormat, tc.modifier, tc.withModifiers)
+			fb, err := tc.support.framebuffer(size, scanoutFormat, tc.modifier)
 			if (err != nil) != tc.fails || fb != tc.want {
 				t.Fatalf("framebuffer = %+v, %v", fb, err)
 			}

@@ -17,7 +17,7 @@ import (
 )
 
 type attachable interface {
-	attach(l *loop.Loop, modifiers bool)
+	attach(l *loop.Loop, modifiers modifierSupport)
 }
 
 var errUnshared = errors.New("the card scans out no linear buffer of the primary GPU")
@@ -25,12 +25,12 @@ var errUnshared = errors.New("the card scans out no linear buffer of the primary
 type linearFirst struct {
 	dev       device
 	primary   *gpuAllocator
-	modifiers bool
+	modifiers modifierSupport
 	own       allocator
 	ownHow    string
 }
 
-func (a *linearFirst) attach(l *loop.Loop, modifiers bool) {
+func (a *linearFirst) attach(l *loop.Loop, modifiers modifierSupport) {
 	a.modifiers = modifiers
 	if own, ok := a.own.(attachable); ok {
 		own.attach(l, modifiers)
@@ -78,7 +78,7 @@ type copyAllocator struct {
 	loop    *loop.Loop
 }
 
-func (a *copyAllocator) attach(l *loop.Loop, _ bool) {
+func (a *copyAllocator) attach(l *loop.Loop, _ modifierSupport) {
 	a.loop = l
 }
 
@@ -259,15 +259,15 @@ func secondaryAllocator(dev device, primary *Backend, stack *namedStack, canRend
 	if p == nil {
 		return cpu, cpu.named(fmt.Sprintf("a CPU copy, since the primary renders with %T, which shares no buffers", primary.alloc))
 	}
-	own, how := ownBuffers(dev, blitFactory{primary: p, now: primary.now}, cpu, stack, canRender)
+	if !canRender {
+		return linearFirstOr(dev, p, cpu, cpu.named("a CPU copy, since "+filepath.Base(dev.Path())+" has no render node"))
+	}
+	own, how := ownBuffers(dev, blitFactory{primary: p, now: primary.now}, cpu, stack)
 	return linearFirstOr(dev, p, own, how)
 }
 
-func ownBuffers(dev device, blits blitFactory, cpu *copyAllocator, stack *namedStack, canRender bool) (allocator, string) {
+func ownBuffers(dev device, blits blitFactory, cpu *copyAllocator, stack *namedStack) (allocator, string) {
 	name := filepath.Base(dev.Path())
-	if !canRender {
-		return cpu, cpu.named("a CPU copy, since " + name + " has no render node")
-	}
 	if stack == nil {
 		return cpu, cpu.named("a CPU copy, since the primary renders on the CPU, where a copy costs what rendering would")
 	}

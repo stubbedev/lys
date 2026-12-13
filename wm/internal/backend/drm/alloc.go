@@ -27,16 +27,43 @@ type gpuRenderer interface {
 	ImportTarget(b gpu.DMABUF) (render.ReadTarget, error)
 	TargetRowAlignment() int
 	ImportTexture(b gpu.DMABUF) (render.Texture, error)
+	fencer
+	WaitFence(fd int) error
+}
+
+type fencer interface {
 	NativeFences() bool
 	SyncFile() (int, error)
-	WaitFence(fd int) error
 	Finish() error
+}
+
+type fenceWaiter interface {
+	NativeFences() bool
+	WaitFence(fd int) error
+}
+
+func fenceOf(r fencer) (int, error) {
+	if !r.NativeFences() {
+		return -1, r.Finish()
+	}
+	return r.SyncFile()
+}
+
+func handOver(from fencer, to fenceWaiter) error {
+	if !to.NativeFences() {
+		return from.Finish()
+	}
+	fd, err := fenceOf(from)
+	if err != nil || fd < 0 {
+		return err
+	}
+	return to.WaitFence(fd)
 }
 
 type gpuAllocator struct {
 	dev       device
 	path      string
-	modifiers bool
+	modifiers modifierSupport
 	mem       memory
 	gpu       gpuRenderer
 	vk        *vulkan.Renderer
@@ -72,12 +99,22 @@ func openGBMOnFile(files []func() (*kdrm.Device, error), open func(fd int) (gbmF
 	return gbmFile{}, errors.Join(errs...)
 }
 
-func addFB2Modifiers(dev device) (bool, error) {
+type modifierSupport uint8
+
+const (
+	implicitLayouts modifierSupport = iota
+	explicitModifiers
+)
+
+func addFB2Modifiers(dev device) (modifierSupport, error) {
 	modifiers, err := dev.Cap(kdrm.CapAddFB2Modifiers)
 	if err != nil {
-		return false, fmt.Errorf("drm: ADDFB2 modifier support of %s: %w", dev.Path(), err)
+		return implicitLayouts, fmt.Errorf("drm: ADDFB2 modifier support of %s: %w", dev.Path(), err)
 	}
-	return modifiers == 1, nil
+	if modifiers == 1 {
+		return explicitModifiers, nil
+	}
+	return implicitLayouts, nil
 }
 
 func newVulkanAllocator(dev device, paths gpu.Paths) (*gpuAllocator, error) {
@@ -216,8 +253,8 @@ func (a *gpuAllocator) rendersLinear() error {
 	return d.free()
 }
 
-func importFB(dev device, d gpu.DMABUF, withModifiers bool) (uint32, error) {
-	fb, err := framebuffer(d.Size, d.Format, d.Modifier, withModifiers)
+func importFB(dev device, d gpu.DMABUF, modifiers modifierSupport) (uint32, error) {
+	fb, err := modifiers.framebuffer(d.Size, d.Format, d.Modifier)
 	if err != nil {
 		return 0, err
 	}
@@ -249,26 +286,23 @@ func importFB(dev device, d gpu.DMABUF, withModifiers bool) (uint32, error) {
 	return id, nil
 }
 
-func framebuffer(size image.Point, format fourcc.Format, modifier fourcc.Modifier, withModifiers bool) (kdrm.FB, error) {
+func (s modifierSupport) framebuffer(size image.Point, format fourcc.Format, modifier fourcc.Modifier) (kdrm.FB, error) {
 	fb := kdrm.FB{Width: uint32(size.X), Height: uint32(size.Y), Format: format} //nolint:gosec // scanout sizes fit
 	switch {
-	case !addable(modifier, withModifiers):
+	case !s.addable(modifier):
 		return kdrm.FB{}, fmt.Errorf("the buffer has modifier %v but the device takes no ADDFB2 modifiers, so only an implicit or linear layout can be scanned out", modifier)
-	case withModifiers && modifier != fourcc.Invalid:
+	case s == explicitModifiers && modifier != fourcc.Invalid:
 		fb.Modifier, fb.WithModifier = modifier, true
 	}
 	return fb, nil
 }
 
-func addable(modifier fourcc.Modifier, withModifiers bool) bool {
-	return withModifiers || modifier == fourcc.Invalid || modifier == fourcc.Linear
+func (s modifierSupport) addable(modifier fourcc.Modifier) bool {
+	return s == explicitModifiers || modifier == fourcc.Invalid || modifier == fourcc.Linear
 }
 
 func (a *gpuAllocator) fence() (int, error) {
-	if !a.gpu.NativeFences() {
-		return -1, a.gpu.Finish()
-	}
-	return a.gpu.SyncFile()
+	return fenceOf(a.gpu)
 }
 
 func (a *gpuAllocator) close() error {

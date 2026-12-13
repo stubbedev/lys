@@ -179,29 +179,6 @@ func (a *blitAllocator) importOnLocal(s *shared, d gpu.DMABUF) error {
 	return nil
 }
 
-func (a *blitAllocator) primaryDone(native bool) (int, error) {
-	r := a.primary.gpu
-	if native && r.NativeFences() {
-		return r.SyncFile()
-	}
-	return -1, r.Finish()
-}
-
-func (a *blitAllocator) vkDone(native bool) (int, error) {
-	if native && a.vk.NativeFences() {
-		return a.vk.SyncFile()
-	}
-	return -1, a.vk.Finish()
-}
-
-func handOver(done func(native bool) (int, error), native bool, wait func(fd int) error) error {
-	fd, err := done(native)
-	if err != nil || fd < 0 {
-		return err
-	}
-	return wait(fd)
-}
-
 func (a *blitAllocator) probe() error {
 	s, err := a.share(image.Pt(16, 16), scanoutFormat)
 	if err != nil {
@@ -266,14 +243,14 @@ func (a *blitAllocator) recoverDevices() error {
 func (a *blitAllocator) blitOnce(s *shared, dst render.Target, size image.Point) error {
 	local := a.local.gpu
 	if s.copy == nil {
-		if err := handOver(a.primaryDone, local.NativeFences(), local.WaitFence); err != nil {
+		if err := handOver(a.primary.gpu, local); err != nil {
 			return err
 		}
 	} else {
 		if err := s.copy(); err != nil {
 			return err
 		}
-		if err := handOver(a.vkDone, local.NativeFences(), local.WaitFence); err != nil {
+		if err := handOver(a.vk, local); err != nil {
 			return err
 		}
 	}
