@@ -9090,10 +9090,13 @@
       "mime/multipart",
       "mime/quotedprintable",
       "net/textproto",
+      "net/url",
       "os",
       "os/exec",
       "path/filepath",
+      "regexp",
       "runtime/debug",
+      "slices",
       "strconv",
       "strings",
       "syscall",
@@ -9105,6 +9108,7 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "net/mail",
       "testing"
     ]
   },
@@ -9118,6 +9122,7 @@
       "mail/mailapi",
       "mail/mailbus",
       "mail/oauth",
+      "mail/remote",
       "mail/store",
       "secrets/client"
     ],
@@ -9158,6 +9163,27 @@
     "testExternal": [
       "bytes",
       "encoding/json",
+      "strings",
+      "testing"
+    ]
+  },
+  "mail/cmd/lys-mail-client": {
+    "imports": [
+      "desktop/appcli",
+      "desktop/gcpolicy",
+      "mail/internal/client"
+    ],
+    "external": [
+      "fmt",
+      "io",
+      "os"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "bytes",
+      "errors",
       "strings",
       "testing"
     ]
@@ -9247,6 +9273,99 @@
       "time"
     ]
   },
+  "mail/internal/client": {
+    "imports": [
+      "desktop/config",
+      "desktop/dochelper",
+      "desktop/i18n",
+      "desktop/mime",
+      "desktop/opener",
+      "desktop/shell/apptheme",
+      "desktop/shell/preview",
+      "desktop/shell/widgets",
+      "desktop/styling",
+      "desktop/terminal",
+      "lib/dbusx",
+      "lib/render",
+      "lib/third_party/godbus",
+      "lib/xdg",
+      "lib/xkb",
+      "mail/internal/client/clientbus",
+      "mail/internal/client/locale",
+      "mail/mailapi",
+      "shell/shell/keys",
+      "shell/shell/quicklook",
+      "ui/app",
+      "ui/widget",
+      "ui/widget/css"
+    ],
+    "external": [
+      "cmp",
+      "context",
+      "errors",
+      "fmt",
+      "io",
+      "log",
+      "os",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "time",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "desktop/desktopentry",
+      "desktop/i18n/i18ntest",
+      "desktop/icons",
+      "desktop/resources",
+      "desktop/shell/treetest",
+      "lib/testhome",
+      "lib/waittest",
+      "shell/shell/filebrowser/browsertest"
+    ],
+    "testExternal": [
+      "io/fs",
+      "path",
+      "sync/atomic",
+      "testing"
+    ]
+  },
+  "mail/internal/client/clientbus": {
+    "imports": [
+      "lib/dbusx",
+      "lib/third_party/godbus",
+      "mail/mailapi"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "strings",
+      "sync",
+      "testing"
+    ]
+  },
+  "mail/internal/client/locale": {
+    "imports": [
+      "desktop/i18n"
+    ],
+    "external": [
+      "embed",
+      "io/fs"
+    ],
+    "embeds": [
+      "mail/internal/client/locale/locales"
+    ]
+  },
   "mail/mailapi": {
     "imports": [
       "lib/dbusx",
@@ -9254,12 +9373,14 @@
     ],
     "external": [
       "context",
-      "fmt"
+      "fmt",
+      "os"
     ]
   },
   "mail/mailbus": {
     "imports": [
       "lib/dbusx",
+      "lib/memfd",
       "lib/third_party/godbus",
       "mail/account",
       "mail/body",
@@ -9274,6 +9395,7 @@
       "fmt",
       "log",
       "net/http",
+      "os",
       "slices",
       "sync",
       "sync/atomic",
@@ -9293,7 +9415,6 @@
       "encoding/xml",
       "github.com/emersion/go-imap/v2/imapclient",
       "io",
-      "os",
       "path/filepath",
       "strings",
       "testing"
@@ -9348,8 +9469,36 @@
       "time"
     ]
   },
+  "mail/remote": {
+    "imports": [
+      "mail/body"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "io",
+      "net",
+      "net/http",
+      "net/netip",
+      "slices",
+      "sync",
+      "syscall",
+      "time"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "bytes",
+      "net/http/httptest",
+      "strings",
+      "testing"
+    ]
+  },
   "mail/store": {
     "external": [
+      "cmp",
       "context",
       "database/sql",
       "encoding/json",
