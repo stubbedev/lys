@@ -162,7 +162,13 @@ func newVPNService(ctx context.Context, n nm, settings *Settings, agent *Agent, 
 	}
 	sleepWatch, err := dbusx.WatchSignals(ctx, n.conn, dbusx.FromOwner(logind.BusName), failed,
 		dbusx.On(logind.PrepareForSleep, logind.ManagerPath, func(sleeping logind.Sleep, _ dbus.Sequence) error {
-			post(func() { sleep.prepareForSleep(ctx, sleeping.Start) })
+			post(func() {
+				if sleeping.Start {
+					sleep.goingToSleep(ctx)
+					return
+				}
+				sleep.woke(ctx)
+			})
 			return nil
 		}))
 	if err != nil {
@@ -225,7 +231,14 @@ func (s *VPNService) nmRoutes(ctx context.Context, post func(func()), restart *r
 			return nil
 		}),
 		dbusx.OnOwnerChange(networkmanager.BusName, func(oldOwner, newOwner string, _ dbus.Sequence) error {
-			post(func() { restart.ownerChanged(ctx, oldOwner != "", newOwner != "") })
+			post(func() {
+				if oldOwner != "" {
+					restart.wentAway()
+				}
+				if newOwner != "" {
+					restart.cameBack(ctx)
+				}
+			})
 			return nil
 		}),
 	}

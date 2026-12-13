@@ -81,23 +81,25 @@ type sleepResume struct {
 
 func (r *sleepResume) cancel() { r.pending.cancel() }
 
-func (r *sleepResume) prepareForSleep(ctx context.Context, sleeping bool) {
-	if sleeping {
-		// A restore still waiting on the network when the machine
-		// sleeps again belongs to the previous wake: cancel it, and
-		// carry over the tunnels it never got to (a lid bounced on wake
-		// sleeps again within the second).
-		var unfinished []string
-		if r.pending != nil {
-			r.pending.cancel()
-			if !r.pending.done.Load() {
-				unfinished = r.pending.tunnels
-			}
-			r.pending = nil
+// goingToSleep notes the tunnels up as the machine sleeps. A restore
+// still waiting on the network when the machine sleeps again belongs to
+// the previous wake: it is cancelled, and the tunnels it never got to
+// are carried over (a lid bounced on wake sleeps again within the
+// second).
+func (r *sleepResume) goingToSleep(ctx context.Context) {
+	var unfinished []string
+	if r.pending != nil {
+		r.pending.cancel()
+		if !r.pending.done.Load() {
+			unfinished = r.pending.tunnels
 		}
-		r.wasUp = carriedOver(unfinished, r.vpn.upNow(ctx))
-		return
+		r.pending = nil
 	}
+	r.wasUp = carriedOver(unfinished, r.vpn.upNow(ctx))
+}
+
+// woke brings back the tunnels up when the machine went to sleep.
+func (r *sleepResume) woke(ctx context.Context) {
 	tunnels := r.wasUp
 	r.wasUp = nil
 	if len(tunnels) == 0 {
@@ -115,37 +117,40 @@ type restartResume struct {
 
 func (r *restartResume) cancel() { r.pending.cancel() }
 
-func (r *restartResume) ownerChanged(ctx context.Context, wentAway, cameBack bool) {
+// wentAway notes which tunnels NetworkManager owes once it is back, as
+// it leaves the bus.
+func (r *restartResume) wentAway() {
 	s := r.vpn
-	if wentAway {
-		r.pending.cancel()
-		r.pending = nil
-		now := time.Now()
-		s.mu.Lock()
-		rows := make([]nmStopRow, 0, len(s.entries))
-		for _, e := range s.entries {
-			rows = append(rows, nmStopRow{uuid: e.uuid, state: e.state, wentDownAt: e.wentDownAt, turnedOff: e.turnedOff})
-		}
-		r.owed = owedAfterNMStop(rows, now, s.timing.nmStopWindow)
-		// Nothing runs a tunnel without NM, and the objects whose
-		// signals would have said so went away with it.
-		for _, e := range s.entries {
-			if e.state.isUp() {
-				e.state = VPNDisconnected
-			}
-		}
-		s.watched = nil
-		s.mu.Unlock()
-		feed.Notify(&s.changes)
+	r.pending.cancel()
+	r.pending = nil
+	now := time.Now()
+	s.mu.Lock()
+	rows := make([]nmStopRow, 0, len(s.entries))
+	for _, e := range s.entries {
+		rows = append(rows, nmStopRow{uuid: e.uuid, state: e.state, wentDownAt: e.wentDownAt, turnedOff: e.turnedOff})
 	}
-	if cameBack {
-		tunnels := r.owed
-		r.owed = nil
-		if len(tunnels) == 0 {
-			return
+	r.owed = owedAfterNMStop(rows, now, s.timing.nmStopWindow)
+	// Nothing runs a tunnel without NM, and the objects whose
+	// signals would have said so went away with it.
+	for _, e := range s.entries {
+		if e.state.isUp() {
+			e.state = VPNDisconnected
 		}
-		r.pending = s.startRestore(ctx, tunnels, s.timing.agentSettle)
 	}
+	s.watched = nil
+	s.mu.Unlock()
+	feed.Notify(&s.changes)
+}
+
+// cameBack brings back the tunnels NetworkManager owes, as it returns
+// to the bus.
+func (r *restartResume) cameBack(ctx context.Context) {
+	tunnels := r.owed
+	r.owed = nil
+	if len(tunnels) == 0 {
+		return
+	}
+	r.pending = r.vpn.startRestore(ctx, tunnels, r.vpn.timing.agentSettle)
 }
 
 // nmStopRow is one VPN as NetworkManager went away.
