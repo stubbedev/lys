@@ -25,6 +25,12 @@ type fakeBackend struct {
 	folders     map[string][]mailapi.Folder
 	accountsErr error
 	foldersErr  map[string]error
+	newest      map[string][]mailapi.Summary
+	newestErr   error
+	peeked      []string
+	marked      [][]int64
+	archived    [][]int64
+	actErr      error
 	watchErr    error
 	seeded      int
 	events      chan<- Event
@@ -48,6 +54,37 @@ func (f *fakeBackend) Folders(_ context.Context, account string) ([]mailapi.Fold
 		return nil, err
 	}
 	return slices.Clone(f.folders[account]), nil
+}
+
+func (f *fakeBackend) NewestUnread(_ context.Context, account, folder string, limit uint32) ([]mailapi.Summary, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.peeked = append(f.peeked, account+"/"+folder)
+	if f.newestErr != nil {
+		return nil, f.newestErr
+	}
+	list := f.newest[account+"/"+folder]
+	return slices.Clone(list[:min(len(list), int(limit))]), nil
+}
+
+func (f *fakeBackend) MarkRead(_ context.Context, ids []int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.marked = append(f.marked, slices.Clone(ids))
+	return f.actErr
+}
+
+func (f *fakeBackend) Archive(_ context.Context, ids []int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.archived = append(f.archived, slices.Clone(ids))
+	return f.actErr
+}
+
+func (f *fakeBackend) peeks() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.peeked)
 }
 
 func (f *fakeBackend) Watch(_ context.Context, events chan<- Event) (func() error, error) {
@@ -227,9 +264,9 @@ func TestAWatchThatCannotStartIsTheStatesError(t *testing.T) {
 func TestCountsChangedUpdatesOnlyCountedFolders(t *testing.T) {
 	b := twoAccounts()
 	svc, ticks := startService(t, config.DefaultsMail(), b, nil)
-	b.send(countsChanged{Account: "work", Folder: "Lists", Unread: 99})
-	b.send(countsChanged{Account: "nobody", Folder: mailapi.Inbox, Unread: 99})
-	b.send(countsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 5})
+	b.send(CountsChanged{Account: "work", Folder: "Lists", Unread: 99})
+	b.send(CountsChanged{Account: "nobody", Folder: mailapi.Inbox, Unread: 99})
+	b.send(CountsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 5})
 	waittest.Until(t, func() bool { return counted(svc)["work"] == 5 }, "the inbox count")
 	if got := counted(svc); got["work"] != 5 || got["home"] != 1 || svc.State().Total != 6 {
 		t.Errorf("counts = %v, want work's inbox alone changed", got)
@@ -252,12 +289,12 @@ func TestAFailedAccountIsMarkedUntilItRecovers(t *testing.T) {
 	if home.Err == nil || !strings.Contains(home.Err.Error(), "account home: log in: refused") {
 		t.Fatalf("home = %+v, want its sync error", home)
 	}
-	b.send(accountChanged{Account: "home", State: mailapi.StateOffline, Error: "connect: refused"})
+	b.send(AccountChanged{Account: "home", State: mailapi.StateOffline, Error: "connect: refused"})
 	waittest.Until(t, func() bool { return svc.State().Err == nil }, "the recovered account")
 	if st := svc.State(); st.Total != 3 {
 		t.Errorf("state = %+v: an account retrying offline still counts", st)
 	}
-	b.send(accountChanged{Account: "work", State: mailapi.StateFailed, Error: "certificate expired"})
+	b.send(AccountChanged{Account: "work", State: mailapi.StateFailed, Error: "certificate expired"})
 	waittest.Until(t, func() bool { return svc.State().Err != nil }, "the failed account")
 	if st := svc.State(); st.Total != 1 || !strings.Contains(st.Err.Error(), "account work: certificate expired") {
 		t.Errorf("state = %+v, want work failed and home counted", st)
@@ -271,15 +308,15 @@ func TestANewAccountIsReadWhenEveryAccountIsCounted(t *testing.T) {
 		f.accounts = append(f.accounts, mailapi.Account{ID: "club", Name: "Club", State: mailapi.StateSyncing})
 		f.folders["club"] = []mailapi.Folder{{Name: mailapi.Inbox, Unread: 4}}
 	})
-	b.send(accountChanged{Account: "club", State: mailapi.StateSyncing})
+	b.send(AccountChanged{Account: "club", State: mailapi.StateSyncing})
 	waittest.Until(t, func() bool { return counted(svc)["club"] == 4 }, "the new account")
 
 	cfg := config.DefaultsMail()
 	cfg.Accounts = []config.MailAccount{{ID: "work", Folders: []string{mailapi.Inbox}}}
 	pinned := twoAccounts()
 	only, _ := startService(t, cfg, pinned, nil)
-	pinned.send(accountChanged{Account: "home", State: mailapi.StateOnline})
-	pinned.send(countsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 9})
+	pinned.send(AccountChanged{Account: "home", State: mailapi.StateOnline})
+	pinned.send(CountsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 9})
 	waittest.Until(t, func() bool { return counted(only)["work"] == 9 }, "the marker count")
 	if n := pinned.seeds(); n != 1 || len(only.State().Accounts) != 1 {
 		t.Errorf("an account outside the configured ones was read: seeded %d, state %+v", n, only.State())
@@ -289,13 +326,13 @@ func TestANewAccountIsReadWhenEveryAccountIsCounted(t *testing.T) {
 func TestLysMailLeavingIsAnErrorAndItsReturnIsReadAgain(t *testing.T) {
 	b := twoAccounts()
 	svc, _ := startService(t, config.DefaultsMail(), b, nil)
-	b.send(stopped{})
+	b.send(Stopped{})
 	waittest.Until(t, func() bool { return errors.Is(svc.State().Err, errStopped) }, "the stopped state")
 	if st := svc.State(); len(st.Accounts) != 0 || st.Total != 0 {
 		t.Errorf("state = %+v, want no stale counts", st)
 	}
 	b.set(func(f *fakeBackend) { f.folders["work"][0].Unread = 6 })
-	b.send(started{})
+	b.send(Started{})
 	waittest.Until(t, func() bool { return svc.State().Err == nil && counted(svc)["work"] == 6 }, "the counts read again")
 }
 
@@ -313,10 +350,10 @@ func TestNewMailInACountedFolderNotifiesEachMessage(t *testing.T) {
 	cfg.Accounts = []config.MailAccount{{ID: "work", Folders: []string{mailapi.Inbox}, Provider: config.MailProviderGmail}}
 	svc, _ := startService(t, cfg, b, notifier)
 
-	b.send(mailArrived{Account: "work", Folder: "Lists", Messages: []mailapi.Summary{message(1, 1, "Eve", "uncounted")}})
-	b.send(mailArrived{Account: "home", Folder: mailapi.Inbox, Messages: []mailapi.Summary{message(2, 1, "Eve", "untracked")}})
-	b.send(countsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 4})
-	b.send(mailArrived{Account: "work", Folder: mailapi.Inbox, Messages: []mailapi.Summary{
+	b.send(Arrived{Account: "work", Folder: "Lists", Messages: []mailapi.Summary{message(1, 1, "Eve", "uncounted")}})
+	b.send(Arrived{Account: "home", Folder: mailapi.Inbox, Messages: []mailapi.Summary{message(2, 1, "Eve", "untracked")}})
+	b.send(CountsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 4})
+	b.send(Arrived{Account: "work", Folder: mailapi.Inbox, Messages: []mailapi.Summary{
 		message(3, 100, "Alice", "Lunch"),
 		{ID: 4, Thread: 40, Date: 200, FromAddr: "bob@example.org", Subject: "Build"},
 	}})
@@ -337,8 +374,8 @@ func TestNotifyOffStaysQuiet(t *testing.T) {
 	b := twoAccounts()
 	notifier := &fakeNotifier{}
 	svc, _ := startService(t, config.DefaultsMail(), b, notifier)
-	b.send(mailArrived{Account: "work", Folder: mailapi.Inbox, Messages: []mailapi.Summary{message(1, 1, "Eve", "hi")}})
-	b.send(countsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 3})
+	b.send(Arrived{Account: "work", Folder: mailapi.Inbox, Messages: []mailapi.Summary{message(1, 1, "Eve", "hi")}})
+	b.send(CountsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 3})
 	waittest.Until(t, func() bool { return counted(svc)["work"] == 3 }, "the marker count")
 	if got := notifier.all(); len(got) != 0 {
 		t.Errorf("notify=false still notified: %+v", got)
@@ -353,7 +390,7 @@ func TestABurstPastNotifyMaxEndsInOneCountOnlyNotification(t *testing.T) {
 	for i := range int64(9) {
 		many = append(many, message(i+1, i, "s", "x"))
 	}
-	b.send(mailArrived{Account: "work", Folder: mailapi.Inbox, Messages: many})
+	b.send(Arrived{Account: "work", Folder: mailapi.Inbox, Messages: many})
 	waittest.Until(t, func() bool { return len(notifier.all()) == notifyMax }, "the capped burst")
 	got := notifier.all()
 	if got[0].click != "" || got[0].summary != "s" {
@@ -463,13 +500,13 @@ func TestACountOnlyNotificationIsTranslatedWithItsPluralCategories(t *testing.T)
 }
 
 func TestNoClickCommandWithoutTheSettingOrAThread(t *testing.T) {
-	if got := clickCommand("", arrival{thread: "40"}); got != "" {
+	if got := clickCommand("", "40"); got != "" {
 		t.Errorf("no notify-click gave the click %q", got)
 	}
-	if got := clickCommand("mail-open {{ thread }}", arrival{}); got != "" {
+	if got := clickCommand("mail-open {{ thread }}", ""); got != "" {
 		t.Errorf("a count-only notification gave the click %q", got)
 	}
-	if got := clickCommand("mail-open {{ thread }}", arrival{thread: "40"}); got != "mail-open 40" {
+	if got := clickCommand("mail-open {{ thread }}", "40"); got != "mail-open 40" {
 		t.Errorf("click = %q, want the thread substituted", got)
 	}
 }

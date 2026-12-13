@@ -1,0 +1,437 @@
+package bar
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/shell/service/mail"
+)
+
+func peekMessage(id, date int64, from, subject, snippet string) mailapi.Summary {
+	return mailapi.Summary{ID: id, Thread: id * 10, Date: date, FromName: from, Subject: subject, Snippet: snippet}
+}
+
+// peekedMail is Work with three unread messages and Home with none.
+func peekedMail(now time.Time) staticMail {
+	st := workAndHome(3)
+	st.newest = map[string][]mailapi.Summary{
+		"work/INBOX": {
+			peekMessage(1, now.Unix(), "Ada", "Lunch", "Shall we meet at noon?"),
+			{ID: 2, Thread: 20, Date: now.Add(-time.Minute).Unix(), FromAddr: "bob@example.org", Snippet: "no subject here"},
+			peekMessage(3, now.AddDate(0, 0, -3).Unix(), "Cy", "Report", ""),
+		},
+	}
+	return st
+}
+
+// mailContext is a module context whose mail service runs over the
+// backend fill makes at the context's clock's now.
+func mailContext(t *testing.T, fill func(now time.Time) staticMail) (ModuleContext, *liveMail) {
+	t.Helper()
+	cfg := config.Defaults()
+	ctx := newTestContext(t, cfg)
+	svc, backend := liveMailService(t, cfg.Mail, fill(ctx.Clock.Now()))
+	ctx.Mail = svc
+	return ctx, backend
+}
+
+func fixedMail(st staticMail) func(time.Time) staticMail {
+	return func(time.Time) staticMail { return st }
+}
+
+func sectionNamed(t *testing.T, v *mailView, name string) *widget.AccordionItem {
+	t.Helper()
+	for _, it := range mailRows(v) {
+		if it.Title() == name {
+			return it
+		}
+	}
+	t.Fatalf("no section %q among %d", name, len(mailRows(v)))
+	return nil
+}
+
+func messageRows(it *widget.AccordionItem) []*widget.Item {
+	var out []*widget.Item
+	for _, w := range treetest.WithClass(it, "mail-message") {
+		out = append(out, w.(*widget.Item))
+	}
+	return out
+}
+
+func messageTitles(it *widget.AccordionItem) []string {
+	rows := messageRows(it)
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = r.Title()
+	}
+	return out
+}
+
+func toggle(ctx ModuleContext, it *widget.AccordionItem) {
+	doOnLoopOf(ctx, func() { treetest.WithClass(it, "trigger")[0].(*widget.Button).OnClick() })
+}
+
+func pressMail(ctx ModuleContext, row *widget.Item, class string) {
+	doOnLoopOf(ctx, func() { treetest.WithClass(row, class)[0].(*widget.Button).OnClick() })
+}
+
+func actionsEnabled(ctx ModuleContext, row *widget.Item) bool {
+	return onLoopOf(ctx, func() bool {
+		return widget.IsEnabled(treetest.WithClass(row, "mail-mark-read")[0]) && widget.IsEnabled(treetest.WithClass(row, "mail-archive")[0])
+	})
+}
+
+func TestMailAccordionHeadsEachAccountAndPeeksAtItsNewestUnread(t *testing.T) {
+	ctx, _ := mailContext(t, peekedMail)
+	now := ctx.Clock.Now()
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	work, home := sectionNamed(t, v, "Work"), sectionNamed(t, v, "Home")
+	if len(mailRows(v)) != 2 || mailRows(v)[0] != work {
+		t.Fatalf("sections %d, want Work then Home", len(mailRows(v)))
+	}
+	icon := treetest.First[*widget.Icon](t, work)
+	if icon.Name() != ctx.Config.Mail.IconName {
+		t.Errorf("the header icon is %q, want the account's %q", icon.Name(), ctx.Config.Mail.IconName)
+	}
+	if count := treetest.First[*widget.Badge](t, work); count.Text() != "3" {
+		t.Errorf("the header count reads %q, want 3", count.Text())
+	}
+	if work.Open() || home.Open() {
+		t.Error("a section starts open")
+	}
+	rows := messageRows(work)
+	if got := messageTitles(work); !slices.Equal(got, []string{"Ada", "bob@example.org", "Cy"}) {
+		t.Fatalf("the peek lists %v, want the senders newest first, the address without a name", got)
+	}
+	if rows[0].Description() != "Lunch" || rows[1].Description() != i18n.T("dropdown-mail-no-subject") {
+		t.Errorf("subjects %q, %q, want the subject and the no-subject fallback", rows[0].Description(), rows[1].Description())
+	}
+	if got := itemText(rows[0], "mail-message-snippet"); got != "Shall we meet at noon?" {
+		t.Errorf("snippet %q", got)
+	}
+	if got := treetest.WithClass(rows[2], "mail-message-snippet"); len(got) != 0 {
+		t.Error("a message without text shows an empty snippet line")
+	}
+	use12h := calendarIs12h(ctx.Config.Clock.Format.String())
+	if got, want := itemText(rows[0], "mail-message-time"), clockText(now, use12h, shellClockNames()); got != want {
+		t.Errorf("today's message reads %q, want the time %q", got, want)
+	}
+	if got, want := itemText(rows[2], "mail-message-time"), mailTime(now.AddDate(0, 0, -3), now, use12h); got != want {
+		t.Errorf("an older message reads %q, want %q", got, want)
+	}
+	if len(messageRows(home)) != 0 {
+		t.Error("Home lists messages it has none of")
+	}
+}
+
+func TestMailPeekIsBounded(t *testing.T) {
+	st := workAndHome(9)
+	for i := range int64(9) {
+		st.newest = map[string][]mailapi.Summary{"work/INBOX": append(st.newest["work/INBOX"], peekMessage(i+1, 100-i, "S"+string(rune('a'+i)), "x", ""))}
+	}
+	ctx, _ := mailContext(t, fixedMail(st))
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	if got := messageTitles(sectionNamed(t, v, "Work")); !slices.Equal(got, []string{"Sa", "Sb", "Sc", "Sd", "Se"}) {
+		t.Errorf("nine unread peek as %v, want the newest five", got)
+	}
+}
+
+func TestMailMessageTime(t *testing.T) {
+	zone := time.FixedZone("x", 2*3600)
+	now := time.Date(2026, 12, 13, 0, 30, 0, 0, zone)
+	if got, want := mailTime(now.Add(-10*time.Minute).UTC(), now, false), clockText(time.Date(2026, 12, 13, 0, 20, 0, 0, zone), false, shellClockNames()); got != want {
+		t.Errorf("a message 10 min ago, today in the clock's zone though yesterday in UTC, reads %q, want %q", got, want)
+	}
+	if got, want := mailTime(now.Add(-time.Hour), now, false), i18n.Shell().Weekday(now.Add(-time.Hour)); got != want {
+		t.Errorf("a message of yesterday reads %q, want its weekday %q", got, want)
+	}
+	sixDays := now.AddDate(0, 0, -6)
+	if got, want := mailTime(sixDays, now, false), i18n.Shell().Weekday(sixDays); got != want {
+		t.Errorf("a message of six days ago reads %q, want its weekday %q", got, want)
+	}
+	week := now.AddDate(0, 0, -7)
+	if got, want := mailTime(week, now, false), i18n.Shell().Date(week); got != want {
+		t.Errorf("a message of a week ago reads %q, want its date %q: a weekday would read as this week's", got, want)
+	}
+	future := now.AddDate(0, 0, 2)
+	if got, want := mailTime(future, now, false), i18n.Shell().Date(future); got != want {
+		t.Errorf("a message dated ahead reads %q, want its date %q", got, want)
+	}
+}
+
+func TestMailAccordionExpandsAndCollapsesAndKeepsWhatWasLeftOpen(t *testing.T) {
+	restore := widget.SetAnimationsInstant(true)
+	t.Cleanup(restore)
+	ctx, _ := mailContext(t, peekedMail)
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	toggle(ctx, sectionNamed(t, v, "Work"))
+	if !sectionNamed(t, v, "Work").Open() || sectionNamed(t, v, "Home").Open() {
+		t.Fatal("opening Work did not open it alone")
+	}
+	toggle(ctx, sectionNamed(t, v, "Home"))
+	if !sectionNamed(t, v, "Work").Open() || !sectionNamed(t, v, "Home").Open() {
+		t.Error("opening Home closed Work: each account opens on its own")
+	}
+	toggle(ctx, sectionNamed(t, v, "Home"))
+	hideView(ctx, v)
+	reopenView(ctx, v)
+	if !sectionNamed(t, v, "Work").Open() || sectionNamed(t, v, "Home").Open() {
+		t.Error("reopened, the sections are not as they were left")
+	}
+	toggle(ctx, sectionNamed(t, v, "Work"))
+	if sectionNamed(t, v, "Work").Open() {
+		t.Error("a second click did not collapse Work")
+	}
+}
+
+func TestMailAccordionFollowsTheServicesSignals(t *testing.T) {
+	ctx, backend := mailContext(t, peekedMail)
+	now := ctx.Clock.Now()
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	home := onLoopOf(ctx, func() *widget.AccordionItem { return sectionNamed(t, v, "Home") })
+	homeBody := onLoopOf(ctx, func() widget.Widget { return treetest.WithClass(home, "mail-section-empty")[0] })
+
+	backend.set(func(st *staticMail) {
+		st.newest["work/INBOX"] = []mailapi.Summary{peekMessage(9, now.Unix(), "Dee", "Fresh", "")}
+	})
+	backend.send(mail.CountsChanged{Account: "work", Folder: "Lists", Unread: 40})
+	backend.send(mail.CountsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 1})
+	waittest.Until(t, func() bool {
+		return onLoopOf(ctx, func() bool { return slices.Equal(messageTitles(sectionNamed(t, v, "Work")), []string{"Dee"}) })
+	}, "the peek following CountsChanged")
+	if got := onLoopOf(ctx, func() string { return treetest.First[*widget.Badge](t, sectionNamed(t, v, "Work")).Text() }); got != "1" {
+		t.Errorf("the count reads %q, want the inbox's 1 and not the uncounted folder's", got)
+	}
+	if onLoopOf(ctx, func() bool {
+		return sectionNamed(t, v, "Home") != home || treetest.WithClass(home, "mail-section-empty")[0] != homeBody
+	}) {
+		t.Error("a change to Work rebuilt Home")
+	}
+}
+
+func TestMailEmptyAccountSaysItHasNoUnreadMail(t *testing.T) {
+	ctx, _ := mailContext(t, peekedMail)
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	home := sectionNamed(t, v, "Home")
+	if got := itemText(home, "mail-section-empty"); got != i18n.T("dropdown-mail-no-unread") {
+		t.Errorf("an account without unread mail says %q", got)
+	}
+	if count := treetest.First[*widget.Badge](t, home); count.Text() != "0" || count.Variant() != widget.BadgeSecondary {
+		t.Errorf("its count = %q variant %v, want the secondary 0", count.Text(), count.Variant())
+	}
+	if work := sectionNamed(t, v, "Work"); len(treetest.WithClass(work, "mail-section-empty")) != 0 {
+		t.Error("an account with unread mail says it has none")
+	}
+}
+
+func TestMailPeekThatCannotBeReadSaysSoAndKeepsTheCount(t *testing.T) {
+	ctx, _ := mailContext(t, func(now time.Time) staticMail {
+		st := peekedMail(now)
+		st.peekErr = errors.New("store locked")
+		return st
+	})
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	work := sectionNamed(t, v, "Work")
+	if got := itemText(work, "error-text"); got != i18n.T("dropdown-mail-peek-error") || len(messageRows(work)) != 0 {
+		t.Errorf("a failed peek says %q with %d rows, want the peek error", got, len(messageRows(work)))
+	}
+	if work.HasClass("failed") || treetest.First[*widget.Badge](t, work).Text() != "3" {
+		t.Error("a failed peek marked the account failed or lost its count")
+	}
+	if len(treetest.WithClass(work, "mail-section-empty")) != 0 {
+		t.Error("a failed peek claims there is no unread mail")
+	}
+}
+
+func TestMailMessageActionsGoThroughTheService(t *testing.T) {
+	ctx, backend := mailContext(t, peekedMail)
+	toasts := make(chan string, 2)
+	ctx.Toast = func(label, _ string) { toasts <- label }
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	rows := messageRows(sectionNamed(t, v, "Work"))
+	pressMail(ctx, rows[0], "mail-mark-read")
+	if got := waittest.For(t, backend.acted, "mark read"); got != "read [1]" {
+		t.Errorf("mark read asked lys-mail %q, want message 1", got)
+	}
+	pressMail(ctx, rows[1], "mail-archive")
+	if got := waittest.For(t, backend.acted, "archive"); got != "archive [2]" {
+		t.Errorf("archive asked lys-mail %q, want message 2", got)
+	}
+	waittest.Until(t, func() bool { return actionsEnabled(ctx, rows[1]) }, "the archive's end")
+	select {
+	case got := <-toasts:
+		t.Errorf("a successful action toasted %q", got)
+	default:
+	}
+
+	backend.set(func(st *staticMail) { st.actErr = errors.New("dev.stubbe.lys.Mail1.Error.Offline") })
+	pressMail(ctx, rows[0], "mail-mark-read")
+	waittest.For(t, backend.acted, "the refused mark read")
+	if got := waittest.For(t, toasts, "the mark-read failure"); got != i18n.T("dropdown-mail-mark-read-failed") {
+		t.Errorf("a refused mark read toasted %q", got)
+	}
+	pressMail(ctx, rows[0], "mail-archive")
+	waittest.For(t, backend.acted, "the refused archive")
+	if got := waittest.For(t, toasts, "the archive failure"); got != i18n.T("dropdown-mail-archive-failed") {
+		t.Errorf("a refused archive toasted %q", got)
+	}
+	waittest.Until(t, func() bool { return actionsEnabled(ctx, rows[0]) }, "the row's actions enabled again after a refusal")
+}
+
+func TestMailMessageOpensItsThreadThroughNotifyClick(t *testing.T) {
+	ran := spawns(t)
+	cfg := config.Defaults()
+	cfg.Mail.NotifyClick = "mail-open thread:{{ thread }}"
+	ctx := newTestContext(t, cfg)
+	ctx.Mail, _ = liveMailService(t, cfg.Mail, peekedMail(ctx.Clock.Now()))
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	doOnLoopOf(ctx, func() { messageRows(sectionNamed(t, v, "Work"))[2].ClickAt(widget.Point{}) })
+	if got := ran(); !slices.Equal(got, []string{"mail-open thread:30"}) {
+		t.Errorf("clicking the message ran %v, want notify-click for its thread", got)
+	}
+
+	cfg = config.Defaults()
+	cfg.Mail.NotifyClick = ""
+	ctx = newTestContext(t, cfg)
+	ctx.Mail, _ = liveMailService(t, cfg.Mail, peekedMail(ctx.Clock.Now()))
+	v = openView(t, ctx, mailDropdown).(*mailView)
+	row := messageRows(sectionNamed(t, v, "Work"))[0]
+	doOnLoopOf(ctx, func() { row.ClickAt(widget.Point{}) })
+	if got := ran(); len(got) != 1 {
+		t.Errorf("without notify-click a click ran %v", got[1:])
+	}
+	if widget.Describe(row).Focusable {
+		t.Error("a message that cannot be opened takes focus as if it could")
+	}
+}
+
+func TestMailAccordionGoesWithTheServiceAndReturnsWithIt(t *testing.T) {
+	ctx, backend := mailContext(t, peekedMail)
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	backend.send(mail.Stopped{})
+	waittest.Until(t, func() bool { return onLoopOf(ctx, func() bool { return v.pages.Visible() == "error" }) }, "the error page")
+	if got := onLoopOf(ctx, v.errorText.Text); !strings.Contains(got, "left the session bus") {
+		t.Errorf("the error page says %q, want lys-mail gone", got)
+	}
+	backend.send(mail.Started{})
+	waittest.Until(t, func() bool {
+		return onLoopOf(ctx, func() bool {
+			return v.pages.Visible() == "accounts" && len(messageTitles(sectionNamed(t, v, "Work"))) == 3
+		})
+	}, "the accordion read again")
+}
+
+// mailFrameDropdown is the mail dropdown over peekedMail, opened and
+// at rest with its accounts shown, at the owner's scale through the
+// GPU path's recording.
+func mailFrameDropdown(t *testing.T) *frameDropdown {
+	t.Helper()
+	treetest.PinFrameClock(t)
+	ctx := styledContext(t, config.Defaults())
+	svc, _ := liveMailService(t, ctx.Config.Mail, peekedMail(ctx.Clock.Now()))
+	ctx.Mail = svc
+	f := buildFrameDropdown(t, ctx, treetest.DrawRecorded, treetest.ReportSizes[0].Num, "mail", mailDropdown)
+	f.openUntil(t, func() {
+		waittest.Until(t, func() bool {
+			f.frame(t)
+			return onLoopOf(ctx, func() bool { return len(mailRows(f.view.(*mailView))) == 2 })
+		}, "the mail dropdown showing its accounts")
+	})
+	f.fit(t)
+	return f
+}
+
+// TestMailAccordionFramesDoBoundedWork gates the accordion's frames as
+// TestDropdownFramesDoBoundedWork gates the bar's dropdowns: opening an
+// account's section paints at most the card and allocates within the
+// dropdowns' budget a frame, and once its reveal ran out the dropdown
+// rests painting nothing. It counts work, never time.
+func TestMailAccordionFramesDoBoundedWork(t *testing.T) {
+	f := mailFrameDropdown(t)
+	if !f.idle {
+		t.Fatalf("the mail dropdown never came to rest in %d frames", settleLimit)
+	}
+	work := onLoopOf(f.ctx, func() *widget.AccordionItem { return sectionNamed(t, f.view.(*mailView), "Work") })
+	toggle(f.ctx, work)
+	expand := treetest.Scenario{Name: "expand"}
+	for still := 0; still < 3 && len(expand.Frames) < settleLimit; {
+		fr := f.frame(t)
+		if fr.Painted > 0 {
+			expand.Frames, still = append(expand.Frames, fr), 0
+			continue
+		}
+		still++
+	}
+	if len(expand.Frames) < 2 {
+		t.Fatalf("the expand drew %d frames, want its reveal animated over several", len(expand.Frames))
+	}
+	f.fit(t)
+	card := onLoopOf(f.ctx, func() render.Rect { return f.d.DeviceRect(f.rev.Bounds()) })
+	if got, limit := treetest.Median(expand, func(f treetest.FrameStat) int { return f.Painted }), card.W*card.H; got > limit {
+		t.Errorf("a frame of the expand paints %d device px at the median, want at most the card's %d", got, limit)
+	}
+	if got, limit := treetest.Median(expand, func(f treetest.FrameStat) uint64 { return f.Allocs }), uint64(16); testbuild.AllocBudgetsHold && got > limit {
+		t.Errorf("a frame of the expand allocates %d times at the median, budget %d", got, limit)
+	}
+	if !f.idle {
+		t.Errorf("the expanded section never came to rest in %d frames", settleLimit)
+	}
+	rest := treetest.Scenario{Name: "expanded, at rest"}
+	for range 30 {
+		rest.Frames = append(rest.Frames, f.frame(t))
+	}
+	if got := treetest.Max(rest, func(f treetest.FrameStat) int { return f.Painted }); got != 0 {
+		t.Errorf("expanded at rest a frame painted %d device px, want none", got)
+	}
+	if !onLoopOf(f.ctx, work.Open) || len(messageRows(work)) != 3 {
+		t.Error("the section did not open onto its messages")
+	}
+}
+
+func TestMailHeaderSaysWhenAnAccountWaitsForSignIn(t *testing.T) {
+	ctx, backend := mailContext(t, func(now time.Time) staticMail {
+		st := peekedMail(now)
+		st.accounts[0].State = mailapi.StateSignIn
+		return st
+	})
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	work := sectionNamed(t, v, "Work")
+	if got := itemText(work, "mail-sign-in"); got != i18n.T("dropdown-mail-sign-in") || !work.HasClass("sign-in") {
+		t.Errorf("the header says %q, want that Work waits for sign-in", got)
+	}
+	if work.HasClass("failed") || treetest.First[*widget.Badge](t, work).Text() != "3" || len(messageRows(work)) != 3 {
+		t.Error("waiting for sign-in marked Work failed or hid its count or its mail")
+	}
+	if home := sectionNamed(t, v, "Home"); len(treetest.WithClass(home, "mail-sign-in")) != 0 || home.HasClass("sign-in") {
+		t.Error("an online account says it waits for sign-in")
+	}
+	backend.send(mail.AccountChanged{Account: "work", State: mailapi.StateOnline})
+	waittest.Until(t, func() bool {
+		return onLoopOf(ctx, func() bool { return len(treetest.WithClass(sectionNamed(t, v, "Work"), "mail-sign-in")) == 0 })
+	}, "the sign-in note gone once Work is online")
+	if got := onLoopOf(ctx, func() string { return treetest.First[*widget.Badge](t, sectionNamed(t, v, "Work")).Text() }); got != "3" {
+		t.Errorf("the count reads %q after signing in, want 3", got)
+	}
+}
+
+func TestMailAccordionFollowsAccountsChanged(t *testing.T) {
+	ctx, backend := mailContext(t, peekedMail)
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	backend.send(mail.AccountsChanged{Accounts: []mailapi.Account{{ID: "home", Name: "Home", State: mailapi.StateOnline}}})
+	waittest.Until(t, func() bool { return onLoopOf(ctx, func() bool { return len(mailRows(v)) == 1 }) }, "the removed account gone")
+	if got := onLoopOf(ctx, func() string { return mailRows(v)[0].Title() }); got != "Home" {
+		t.Errorf("the one section left is %q, want Home", got)
+	}
+}

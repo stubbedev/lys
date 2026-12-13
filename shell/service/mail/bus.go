@@ -31,6 +31,22 @@ func (b Bus) Folders(ctx context.Context, account string) ([]mailapi.Folder, err
 	return b.client.Folders(ctx, account)
 }
 
+// NewestUnread lists at most limit of a folder's unread messages, newest
+// first.
+func (b Bus) NewestUnread(ctx context.Context, account, folder string, limit uint32) ([]mailapi.Summary, error) {
+	return b.client.NewestUnread(ctx, account, folder, limit)
+}
+
+// MarkRead marks the messages read.
+func (b Bus) MarkRead(ctx context.Context, ids []int64) error {
+	return b.client.MarkRead(ctx, ids, true)
+}
+
+// Archive moves the messages to their accounts' archive folders.
+func (b Bus) Archive(ctx context.Context, ids []int64) error {
+	return b.client.Archive(ctx, ids)
+}
+
 // Watch sends lys-mail's signals, and its leaving and returning to the
 // bus, to events until ctx ends or stop is called.
 func (b Bus) Watch(ctx context.Context, events chan<- Event) (func() error, error) {
@@ -43,14 +59,15 @@ func (b Bus) Watch(ctx context.Context, events chan<- Event) (func() error, erro
 		}
 	}
 	w, err := dbusx.WatchSignals(ctx, b.conn, dbusx.FromOwner(mailapi.BusName), logutil.Logged("mail: a lys-mail signal"),
-		dbusx.On(mailapi.CountsChanged, mailapi.Path, func(v mailapi.CountsEvent, _ dbus.Sequence) error { return send(countsChanged(v)) }),
-		dbusx.On(mailapi.NewMail, mailapi.Path, func(v mailapi.NewMailEvent, _ dbus.Sequence) error { return send(mailArrived(v)) }),
-		dbusx.On(mailapi.AccountChanged, mailapi.Path, func(v mailapi.AccountEvent, _ dbus.Sequence) error { return send(accountChanged(v)) }),
+		dbusx.On(mailapi.CountsChanged, mailapi.Path, func(v mailapi.CountsEvent, _ dbus.Sequence) error { return send(CountsChanged(v)) }),
+		dbusx.On(mailapi.NewMail, mailapi.Path, func(v mailapi.NewMailEvent, _ dbus.Sequence) error { return send(Arrived(v)) }),
+		dbusx.On(mailapi.AccountChanged, mailapi.Path, func(v mailapi.AccountEvent, _ dbus.Sequence) error { return send(AccountChanged(v)) }),
+		dbusx.On(mailapi.AccountsChanged, mailapi.Path, func(v mailapi.AccountsEvent, _ dbus.Sequence) error { return send(AccountsChanged(v)) }),
 		dbusx.OnOwnerChange(mailapi.BusName, func(_, owner string, _ dbus.Sequence) error {
 			if owner == "" {
-				return send(stopped{})
+				return send(Stopped{})
 			}
-			return send(started{})
+			return send(Started{})
 		}),
 	)
 	if err != nil {

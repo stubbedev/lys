@@ -24,6 +24,7 @@ import (
 
 const (
 	notifyMax   = 5
+	peekMax     = 5
 	callTimeout = 10 * time.Second
 	eventQueue  = 64
 )
@@ -37,23 +38,34 @@ var (
 type Event interface{ isEvent() }
 
 type (
-	countsChanged  mailapi.CountsEvent
-	mailArrived    mailapi.NewMailEvent
-	accountChanged mailapi.AccountEvent
-	started        struct{}
-	stopped        struct{}
+	// CountsChanged is lys-mail's CountsChanged signal.
+	CountsChanged mailapi.CountsEvent
+	// Arrived is lys-mail's NewMail signal.
+	Arrived mailapi.NewMailEvent
+	// AccountChanged is lys-mail's AccountChanged signal.
+	AccountChanged mailapi.AccountEvent
+	// Started is lys-mail taking its name on the bus.
+	Started struct{}
+	// Stopped is lys-mail releasing its name on the bus.
+	Stopped struct{}
+	// AccountsChanged is lys-mail's AccountsChanged signal.
+	AccountsChanged mailapi.AccountsEvent
 )
 
-func (countsChanged) isEvent()  {}
-func (mailArrived) isEvent()    {}
-func (accountChanged) isEvent() {}
-func (started) isEvent()        {}
-func (stopped) isEvent()        {}
+func (CountsChanged) isEvent()   {}
+func (Arrived) isEvent()         {}
+func (AccountChanged) isEvent()  {}
+func (Started) isEvent()         {}
+func (AccountsChanged) isEvent() {}
+func (Stopped) isEvent()         {}
 
 // Backend is lys-mail as the service reads it.
 type Backend interface {
 	Accounts(ctx context.Context) ([]mailapi.Account, error)
 	Folders(ctx context.Context, account string) ([]mailapi.Folder, error)
+	NewestUnread(ctx context.Context, account, folder string, limit uint32) ([]mailapi.Summary, error)
+	MarkRead(ctx context.Context, ids []int64) error
+	Archive(ctx context.Context, ids []int64) error
 	Watch(ctx context.Context, events chan<- Event) (stop func() error, err error)
 }
 
@@ -64,12 +76,19 @@ type Notifier interface {
 
 // AccountUnread is one counted account: its name and icon, and the unread
 // messages of its counted folders, or Err, why they cannot be counted.
+// Peek is the newest of those messages, newest first and at most
+// peekMax, and PeekErr why a folder's could not be read. SignIn is
+// lys-mail waiting for the account to be signed in again; its stored
+// mail still counts.
 type AccountUnread struct {
-	ID    string
-	Name  string
-	Icon  string
-	Count uint32
-	Err   error
+	ID      string
+	Name    string
+	Icon    string
+	Count   uint32
+	Err     error
+	SignIn  bool
+	Peek    []mailapi.Summary
+	PeekErr error
 }
 
 // State is the counted accounts in order, the total of those counted,
@@ -86,7 +105,22 @@ type tracked struct {
 	icon    string
 	folders []string
 	unread  map[string]uint32
+	peeks   map[string]peek
 	err     error
+	signIn  bool
+}
+
+func (a *tracked) setState(state, msg string) {
+	a.err, a.signIn = accountError(a.id, state, msg), state == mailapi.StateSignIn
+}
+
+type peek struct {
+	newest []mailapi.Summary
+	err    error
+}
+
+func newTracked(id, name, icon string, folders []string) tracked {
+	return tracked{id: id, name: name, icon: icon, folders: folders, unread: map[string]uint32{}, peeks: map[string]peek{}}
 }
 
 func (a tracked) count() uint32 {
@@ -98,6 +132,20 @@ func (a tracked) count() uint32 {
 }
 
 func (a tracked) counts(folder string) bool { return slices.Contains(a.folders, folder) }
+
+func (a tracked) peek() ([]mailapi.Summary, error) {
+	var newest []mailapi.Summary
+	errs := make([]error, 0, len(a.folders))
+	for _, f := range a.folders {
+		p := a.peeks[f]
+		newest = append(newest, p.newest...)
+		errs = append(errs, p.err)
+	}
+	slices.SortStableFunc(newest, func(x, y mailapi.Summary) int {
+		return cmp.Or(cmp.Compare(y.Date, x.Date), cmp.Compare(y.ID, x.ID))
+	})
+	return newest[:min(len(newest), peekMax)], errors.Join(errs...)
+}
 
 // Service follows lys-mail's counts for the bar module and the dropdown,
 // and notifies new mail.
@@ -125,16 +173,35 @@ func (s *Service) State() State {
 	st := State{Accounts: make([]AccountUnread, len(s.accounts))}
 	failures := []error{s.err}
 	for i, a := range s.accounts {
-		st.Accounts[i] = AccountUnread{ID: a.id, Name: a.name, Icon: a.icon, Err: a.err}
+		st.Accounts[i] = AccountUnread{ID: a.id, Name: a.name, Icon: a.icon, Err: a.err, SignIn: a.signIn}
 		if a.err != nil {
 			failures = append(failures, a.err)
 			continue
 		}
 		st.Accounts[i].Count = a.count()
+		st.Accounts[i].Peek, st.Accounts[i].PeekErr = a.peek()
 		st.Total += st.Accounts[i].Count
 	}
 	st.Err = errors.Join(failures...)
 	return st
+}
+
+// MarkRead marks message id read in lys-mail; the counts and peeks
+// follow from the CountsChanged it sends.
+func (s *Service) MarkRead(ctx context.Context, id int64) error {
+	return s.backend.MarkRead(ctx, []int64{id})
+}
+
+// Archive moves message id to its account's archive folder in lys-mail;
+// the counts and peeks follow from the CountsChanged it sends.
+func (s *Service) Archive(ctx context.Context, id int64) error {
+	return s.backend.Archive(ctx, []int64{id})
+}
+
+// OpenCommand is the notify-click command line that opens thread, ""
+// when notify-click is not set.
+func (s *Service) OpenCommand(thread int64) string {
+	return clickCommand(s.cfg.NotifyClick, strconv.FormatInt(thread, 10))
 }
 
 // Subscribe ticks after every change; stop unregisters.
@@ -168,23 +235,48 @@ func (s *Service) Run(ctx context.Context) {
 
 func (s *Service) handle(ctx context.Context, ev Event) {
 	switch ev := ev.(type) {
-	case started:
+	case Started:
 		s.seed(ctx)
-	case stopped:
+	case AccountsChanged:
+		s.seedFrom(ctx, ev.Accounts)
+	case Stopped:
 		s.publish(nil, errStopped)
-	case countsChanged:
+	case CountsChanged:
+		if !s.counting(ev.Account, ev.Folder) {
+			return
+		}
+		call, cancel := context.WithTimeout(ctx, callTimeout)
+		p := s.readPeek(call, ev.Account, ev.Folder, ev.Unread)
+		cancel()
 		s.update(ev.Account, func(a *tracked) {
-			if a.counts(ev.Folder) {
-				a.unread[ev.Folder] = ev.Unread
-			}
+			a.unread[ev.Folder] = ev.Unread
+			a.peeks[ev.Folder] = p
 		})
-	case accountChanged:
-		if !s.update(ev.Account, func(a *tracked) { a.err = accountError(ev.Account, ev.State, ev.Error) }) && len(s.cfg.Accounts) == 0 {
+	case AccountChanged:
+		if !s.update(ev.Account, func(a *tracked) { a.setState(ev.State, ev.Error) }) && len(s.cfg.Accounts) == 0 {
 			s.seed(ctx)
 		}
-	case mailArrived:
+	case Arrived:
 		s.notify(ev)
 	}
+}
+
+func (s *Service) counting(id, folder string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	at := slices.IndexFunc(s.accounts, func(a tracked) bool { return a.id == id })
+	return at >= 0 && s.accounts[at].counts(folder)
+}
+
+func (s *Service) readPeek(ctx context.Context, account, folder string, unread uint32) peek {
+	if unread == 0 {
+		return peek{}
+	}
+	newest, err := s.backend.NewestUnread(ctx, account, folder, peekMax)
+	if err != nil {
+		log.Printf("mail: %v", err)
+	}
+	return peek{newest: newest, err: err}
 }
 
 func (s *Service) update(id string, change func(*tracked)) bool {
@@ -225,6 +317,16 @@ func (s *Service) seed(ctx context.Context) {
 		s.publish(nil, err)
 		return
 	}
+	s.count(call, listed)
+}
+
+func (s *Service) seedFrom(ctx context.Context, listed []mailapi.Account) {
+	call, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	s.count(call, listed)
+}
+
+func (s *Service) count(call context.Context, listed []mailapi.Account) {
 	accounts := s.track(listed)
 	for i := range accounts {
 		a := &accounts[i]
@@ -239,6 +341,7 @@ func (s *Service) seed(ctx context.Context) {
 		for _, f := range folders {
 			if a.counts(f.Name) {
 				a.unread[f.Name] = f.Unread
+				a.peeks[f.Name] = s.readPeek(call, a.id, f.Name, f.Unread)
 			}
 		}
 	}
@@ -256,19 +359,21 @@ func (s *Service) track(listed []mailapi.Account) []tracked {
 	if len(s.cfg.Accounts) == 0 {
 		out := make([]tracked, len(listed))
 		for i, a := range listed {
-			out[i] = tracked{id: a.ID, name: a.Name, icon: s.cfg.IconName, folders: []string{mailapi.Inbox}, unread: map[string]uint32{}, err: accountError(a.ID, a.State, a.Error)}
+			out[i] = newTracked(a.ID, a.Name, s.cfg.IconName, []string{mailapi.Inbox})
+			out[i].setState(a.State, a.Error)
 		}
 		return out
 	}
 	out := make([]tracked, len(s.cfg.Accounts))
 	for i, c := range s.cfg.Accounts {
-		out[i] = tracked{id: c.ID, name: c.ID, icon: c.ResolvedIcon(), folders: c.Folders, unread: map[string]uint32{}}
+		out[i] = newTracked(c.ID, c.ID, c.ResolvedIcon(), c.Folders)
 		a, ok := byID(c.ID)
 		if !ok {
 			out[i].err = fmt.Errorf("account %s: %w", c.ID, errNoAccount)
 			continue
 		}
-		out[i].name, out[i].err = a.Name, accountError(a.ID, a.State, a.Error)
+		out[i].name = a.Name
+		out[i].setState(a.State, a.Error)
 	}
 	return out
 }
@@ -282,7 +387,7 @@ type arrival struct {
 	new     uint32
 }
 
-func (s *Service) notify(ev mailArrived) {
+func (s *Service) notify(ev Arrived) {
 	if !s.cfg.Notify || s.notifier == nil || len(ev.Messages) == 0 {
 		return
 	}
@@ -302,7 +407,7 @@ func (s *Service) notify(ev mailArrived) {
 			renderNotification(s.cfg.NotifySummary, item),
 			renderNotification(s.cfg.NotifyBody, item),
 			notifyIconArg(item.icon),
-			clickCommand(s.cfg.NotifyClick, item),
+			clickCommand(s.cfg.NotifyClick, item.thread),
 		)
 	}
 }
@@ -335,11 +440,11 @@ func renderNotification(format string, m arrival) string {
 	return jinja.ReplaceVars(format, notificationVars(m))
 }
 
-func clickCommand(format string, m arrival) string {
-	if format == "" || m.thread == "" {
+func clickCommand(format, thread string) string {
+	if format == "" || thread == "" {
 		return ""
 	}
-	return jinja.ReplaceVars(format, map[string]string{"thread": m.thread})
+	return jinja.ReplaceVars(format, map[string]string{"thread": thread})
 }
 
 func notificationVars(m arrival) map[string]string {

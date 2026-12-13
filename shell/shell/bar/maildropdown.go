@@ -1,19 +1,31 @@
 package bar
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"strconv"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
 	"github.com/stubbedev/lys/shell/service/mail"
 )
 
+const (
+	mailMarkReadIcon = "ld-check-symbolic"
+	mailArchiveIcon  = "ld-file-archive-symbolic"
+)
+
+// mailView is the mail dropdown: an accordion of the counted accounts,
+// each header the account's icon, name and unread count, each section
+// the newest unread messages the service peeks at.
 type mailView struct {
 	ctx  ModuleContext
 	font render.Font
@@ -21,25 +33,69 @@ type mailView struct {
 
 	*widget.Box
 	pages     *widget.Stack
-	list      *widget.ItemGroup
+	card      *widget.Box
+	accordion *widget.Accordion
+	sections  []*mailSection
+	open      map[string]bool
 	errorText *widget.Label
 
 	*openFollow
 }
 
+// mailSection is one account's accordion item and what its body shows.
+type mailSection struct {
+	id     string
+	item   *widget.AccordionItem
+	icon   *widget.Icon
+	status *widget.Box
+	signIn *widget.Label
+	count  *widget.Badge
+	state  *widget.Label
+	body   *widget.Box
+	shown  mailBody
+}
+
+// mailBody is what a section's body was built from: rebuilt only when
+// it changes.
+type mailBody struct {
+	built   bool
+	failure string
+	empty   bool
+	peekErr string
+	peek    []int64
+}
+
+func mailBodyOf(a mail.AccountUnread) mailBody {
+	b := mailBody{built: true, failure: errText(a.Err), empty: a.Count == 0, peekErr: errText(a.PeekErr), peek: make([]int64, len(a.Peek))}
+	for i, m := range a.Peek {
+		b.peek[i] = m.ID
+	}
+	return b
+}
+
+func (b mailBody) equal(o mailBody) bool {
+	return b.built == o.built && b.failure == o.failure && b.empty == o.empty && b.peekErr == o.peekErr && slices.Equal(b.peek, o.peek)
+}
+
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
 func mailDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
-	v := &mailView{ctx: ctx, font: font, px: px}
+	v := &mailView{ctx: ctx, font: font, px: px, open: map[string]bool{}}
 	v.openFollow = newOpenFollow(ctx, v.follow)
-	// The popover frame: the header strip full width over the content.
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "mail-dropdown")
 	v.Append(dropdownHeader(font, "ld-mail-symbolic", i18n.T("dropdown-mail-title")), false)
-	card, list := itemCard()
-	card.AddClass("mail-dropdown-list")
-	v.list = list
+	v.card = widget.NewBox(widget.Column, 0, 0)
+	v.card.AddClass(css.Card, "mail-dropdown-list")
+	v.card.SetPadding(render.Insets{Left: dropdownInset(), Right: dropdownInset()})
 	v.pages = pageStack()
-	v.pages.Add("accounts", growingScroll(scrolledCard(card, "")))
+	v.pages.Add("accounts", growingScroll(scrolledCard(v.card, "")))
 	v.pages.Add("error", v.errorPage())
 	empty := widgets.EmptyState(font, px, "ld-mail-symbolic", i18n.T("dropdown-mail-empty-title"), i18n.T("dropdown-mail-empty-description"))
 	empty.AddClass("mail-dropdown-empty")
@@ -75,11 +131,13 @@ func mailFailure(st mail.State) error {
 	return errors.Join(errs...)
 }
 
+// rebuild shows the service's state: the error or empty page, or the
+// accordion, its sections rebuilt when the accounts changed and each
+// section's body when what it shows did.
 func (v *mailView) rebuild() {
 	if v.ctx.Mail == nil {
 		return
 	}
-	v.list.Clear()
 	st := v.ctx.Mail.State()
 	if err := mailFailure(st); err != nil {
 		showFailureDetail(v.errorText, err)
@@ -90,35 +148,196 @@ func (v *mailView) rebuild() {
 		v.pages.Show("empty")
 		return
 	}
-	for _, a := range st.Accounts {
-		v.list.Append(v.row(a))
+	if !v.sameAccounts(st.Accounts) {
+		v.buildSections(st.Accounts)
+	}
+	for i, a := range st.Accounts {
+		v.sections[i].show(v, a)
 	}
 	v.pages.Show("accounts")
 }
 
-func (v *mailView) row(a mail.AccountUnread) *widget.Item {
-	row := widget.NewItem(v.font, a.Name, "")
+func (v *mailView) sameAccounts(accounts []mail.AccountUnread) bool {
+	return slices.EqualFunc(v.sections, accounts, func(s *mailSection, a mail.AccountUnread) bool { return s.id == a.ID })
+}
+
+// buildSections replaces the accordion with one section per account,
+// each open as it was left.
+func (v *mailView) buildSections(accounts []mail.AccountUnread) {
+	if v.accordion != nil {
+		v.card.Remove(v.accordion)
+	}
+	v.accordion = widget.NewAccordion(widget.AccordionMultiple)
+	v.accordion.AddClass("mail-accounts")
+	v.sections = make([]*mailSection, len(accounts))
+	for i, a := range accounts {
+		v.sections[i] = v.newSection(a.ID)
+		v.accordion.Append(v.sections[i].item)
+	}
+	v.card.Append(v.accordion, false)
+}
+
+func (v *mailView) newSection(id string) *mailSection {
+	s := &mailSection{id: id, body: widget.NewBox(widget.Column, 0, 0)}
+	s.body.AddClass("mail-section-body")
+	s.item = widget.NewAccordionItem(v.font, "", s.body)
+	s.item.AddClass("mail-section", "mail-dropdown-row")
+	s.icon = widget.NewThemeIcon("", itemIconPx)
+	s.item.SetLeading(s.icon)
+	s.count = widget.NewBadge(v.font, "")
+	s.count.AddClass("mail-account-count")
+	s.state = widget.NewLabel(v.font, v.px, i18n.T("dropdown-mail-account-error"), 0)
+	s.state.AddClass("error-text", css.Caption)
+	s.signIn = widget.NewLabel(v.font, v.px, i18n.T("dropdown-mail-sign-in"), 0)
+	s.signIn.AddClass("mail-sign-in", css.Caption, css.DimLabel)
+	s.status = widget.NewBox(widget.Row, widget.Current().Spacing, 0)
+	s.item.SetTrailing(s.status)
+	if v.open[id] {
+		s.item.SetOpen(true)
+		s.item.Finish()
+	}
+	s.item.OnToggled = func(open bool) {
+		if open {
+			v.open[id] = true
+		} else {
+			delete(v.open, id)
+		}
+	}
+	return s
+}
+
+// show puts a on the section's header, its sign-in wait beside its
+// count or failure, and on its body when what the body shows changed.
+func (s *mailSection) show(v *mailView, a mail.AccountUnread) {
+	s.item.SetTitle(a.Name)
+	s.icon.SetThemeName(a.Icon)
+	s.item.SetClass("failed", a.Err != nil)
+	s.item.SetClass("sign-in", a.SignIn)
+	s.status.Clear()
+	if a.SignIn {
+		s.status.AppendAligned(s.signIn, false, widget.AlignCenter)
+	}
+	if a.Err != nil {
+		s.status.AppendAligned(s.state, false, widget.AlignCenter)
+	} else {
+		s.count.SetText(strconv.FormatUint(uint64(a.Count), 10))
+		s.count.SetVariant(mailCountVariant(a.Count))
+		s.status.AppendAligned(s.count, false, widget.AlignCenter)
+	}
+	body := mailBodyOf(a)
+	if body.equal(s.shown) {
+		return
+	}
+	s.shown = body
+	s.body.Clear()
+	switch {
+	case a.Err != nil:
+		s.body.Append(v.note(a.Err.Error(), "error-text"), false)
+		return
+	case len(a.Peek) > 0:
+		rows := widget.NewItemGroup()
+		rows.AddClass("mail-messages")
+		for _, m := range a.Peek {
+			rows.Append(v.messageRow(m))
+		}
+		s.body.Append(rows, false)
+	case a.PeekErr == nil:
+		s.body.Append(v.note(i18n.T("dropdown-mail-no-unread"), "mail-section-empty"), false)
+	}
+	if a.PeekErr != nil {
+		s.body.Append(v.note(i18n.T("dropdown-mail-peek-error"), "error-text"), false)
+	}
+}
+
+func mailCountVariant(n uint32) widget.BadgeVariant {
+	if n == 0 {
+		return widget.BadgeSecondary
+	}
+	return widget.BadgeDefault
+}
+
+func (v *mailView) note(text, class string) *widget.Label {
+	l := widget.NewLabel(v.font, v.px, text, 0)
+	l.AddClass(class, css.DimLabel)
+	l.SetWrap(true)
+	return l
+}
+
+// messageRow is a peeked message: its sender over its subject and a
+// line of its text, then its time and mark-read and archive actions; it opens
+// the thread through notify-click, and is not activatable without one.
+func (v *mailView) messageRow(m mailapi.Summary) *widget.Item {
+	row := widget.NewItem(v.font, cmp.Or(m.FromName, m.FromAddr), cmp.Or(m.Subject, i18n.T("dropdown-mail-no-subject")))
 	row.SetSmall(true)
 	row.SetEllipsize(true)
-	row.AddClass("mail-dropdown-row")
-	row.SetMedia(widget.NewThemeIcon(a.Icon, itemIconPx), false)
-	if a.Err != nil {
-		row.AddClass("failed")
-		row.SetDescription(i18n.T("dropdown-mail-account-error"))
-		return row
+	row.AddClass("mail-message")
+	at := widget.NewLabel(v.font, v.px, v.messageTime(m.Date), 0)
+	at.AddClass("mail-message-time", css.Caption, css.DimLabel)
+	if m.Snippet != "" {
+		snippet := widget.NewLabel(v.font, v.px, m.Snippet, 0)
+		snippet.AddClass("mail-message-snippet", css.Caption, css.DimLabel)
+		snippet.SetEllipsize(widget.EllipsizeEnd)
+		row.AddDetail(snippet)
 	}
-	count := widget.NewBadge(v.font, strconv.FormatUint(uint64(a.Count), 10))
-	count.AddClass("mail-account-count")
-	if a.Count == 0 {
-		count.SetVariant(widget.BadgeSecondary)
+	var markRead, archive *widget.Button
+	act := func(do func(context.Context, int64) error, failed string) func() {
+		return func() {
+			markRead.SetEnabled(false)
+			archive.SetEnabled(false)
+			serviceWrite(v.ctx, func(c context.Context) error { return do(c, m.ID) }, func(err error) {
+				markRead.SetEnabled(true)
+				archive.SetEnabled(true)
+				if err != nil {
+					toastFailure(v.ctx.Toast, "mail", failed, err)
+				}
+			})
+		}
 	}
-	row.AddAction(count)
+	markRead = ghostIconButton(mailMarkReadIcon, itemIconPx, i18n.T("dropdown-mail-mark-read"), act(v.ctx.Mail.MarkRead, i18n.T("dropdown-mail-mark-read-failed")), "mail-mark-read")
+	archive = ghostIconButton(mailArchiveIcon, itemIconPx, i18n.T("dropdown-mail-archive"), act(v.ctx.Mail.Archive, i18n.T("dropdown-mail-archive-failed")), "mail-archive")
+	row.AddAction(at)
+	row.AddAction(markRead)
+	row.AddAction(archive)
+	if open := v.ctx.Mail.OpenCommand(m.Thread); open != "" {
+		row.SetOnActivate(func() { spawnQuiet(open) })
+	}
 	return row
 }
 
+// messageTime is when a message came: the time of day for one of
+// today in the shell's clock format, the weekday for one of the past
+// week, else its date.
+func (v *mailView) messageTime(unix int64) string {
+	now := time.Now()
+	if v.ctx.Clock != nil {
+		now = v.ctx.Clock.Now()
+	}
+	return mailTime(time.Unix(unix, 0), now, calendarIs12h(v.ctx.Config.Clock.Format.String()))
+}
+
+const mailWeek = 7
+
+func mailTime(at, now time.Time, use12h bool) string {
+	at = at.In(now.Location())
+	day := func(t time.Time) time.Time {
+		y, m, d := t.Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	days := int(day(now).Sub(day(at)).Hours() / 24)
+	switch {
+	case days == 0:
+		return clockText(at, use12h, shellClockNames())
+	case days > 0 && days < mailWeek:
+		return i18n.Shell().Weekday(at)
+	default:
+		return i18n.Shell().Date(at)
+	}
+}
+
 func (v *mailView) follow(life context.Context) {
+	v.sections = nil
 	v.rebuild()
-	if v.ctx.App == nil || v.ctx.Mail == nil {
+	if v.ctx.Mail == nil {
 		return
 	}
 	ticks, stop := v.ctx.Mail.Subscribe()

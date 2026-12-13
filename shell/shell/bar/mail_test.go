@@ -3,13 +3,16 @@ package bar
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/widget"
@@ -17,30 +20,95 @@ import (
 	"github.com/stubbedev/lys/shell/service/mail"
 )
 
+// staticMail is lys-mail's accounts, each inbox holding unread messages,
+// or with newest, as many as newest lists for it.
 type staticMail struct {
 	accounts []mailapi.Account
 	unread   uint32
 	fails    map[string]error
 	err      error
-}
-
-func (m staticMail) Accounts(context.Context) ([]mailapi.Account, error) {
-	return m.accounts, m.err
-}
-
-func (m staticMail) Folders(_ context.Context, account string) ([]mailapi.Folder, error) {
-	if err := m.fails[account]; err != nil {
-		return nil, err
-	}
-	return []mailapi.Folder{{Name: mailapi.Inbox, Role: "inbox", Unread: m.unread}}, nil
-}
-
-func (staticMail) Watch(context.Context, chan<- mail.Event) (func() error, error) {
-	return func() error { return nil }, nil
+	newest   map[string][]mailapi.Summary
+	peekErr  error
+	actErr   error
 }
 
 func workAndHome(unread uint32) staticMail {
 	return staticMail{unread: unread, accounts: []mailapi.Account{{ID: "work", Name: "Work", State: mailapi.StateOnline}, {ID: "home", Name: "Home", State: mailapi.StateOnline}}}
+}
+
+// liveMail is the mail service's backend over a staticMail: lys-mail's
+// accounts, folders and newest unread as it holds them, the actions it
+// was asked for, and the events its watch sends.
+type liveMail struct {
+	mu     sync.Mutex
+	st     staticMail
+	events chan<- mail.Event
+	acted  chan string
+}
+
+func (m *liveMail) Accounts(context.Context) ([]mailapi.Account, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.st.accounts), m.st.err
+}
+
+func (m *liveMail) Folders(_ context.Context, account string) ([]mailapi.Folder, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.st.fails[account]; err != nil {
+		return nil, err
+	}
+	unread := m.st.unread
+	if m.st.newest != nil {
+		unread = intconv.Clamp[uint32](len(m.st.newest[account+"/"+mailapi.Inbox]))
+	}
+	return []mailapi.Folder{{Name: mailapi.Inbox, Role: "inbox", Unread: unread}}, nil
+}
+
+func (m *liveMail) NewestUnread(_ context.Context, account, folder string, limit uint32) ([]mailapi.Summary, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.st.peekErr != nil {
+		return nil, m.st.peekErr
+	}
+	list := m.st.newest[account+"/"+folder]
+	return slices.Clone(list[:min(len(list), int(limit))]), nil
+}
+
+func (m *liveMail) act(what string) error {
+	m.mu.Lock()
+	err := m.st.actErr
+	m.mu.Unlock()
+	m.acted <- what
+	return err
+}
+
+func (m *liveMail) MarkRead(_ context.Context, ids []int64) error {
+	return m.act(fmt.Sprintf("read %v", ids))
+}
+
+func (m *liveMail) Archive(_ context.Context, ids []int64) error {
+	return m.act(fmt.Sprintf("archive %v", ids))
+}
+
+func (m *liveMail) Watch(_ context.Context, events chan<- mail.Event) (func() error, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.events = events
+	return func() error { return nil }, nil
+}
+
+func (m *liveMail) set(change func(*staticMail)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	change(&m.st)
+}
+
+func (m *liveMail) send(ev mail.Event) {
+	m.mu.Lock()
+	events := m.events
+	m.mu.Unlock()
+	events <- ev
 }
 
 func seededMail(t *testing.T, cfg config.MailConfig, unread uint32) *mail.Service {
@@ -50,14 +118,30 @@ func seededMail(t *testing.T, cfg config.MailConfig, unread uint32) *mail.Servic
 
 func seededMailWith(t *testing.T, cfg config.MailConfig, backend staticMail) *mail.Service {
 	t.Helper()
+	svc, _ := liveMailService(t, cfg, backend)
+	return svc
+}
+
+// liveMailService runs the mail service over st until the test ends,
+// seeded.
+func liveMailService(t *testing.T, cfg config.MailConfig, st staticMail) (*mail.Service, *liveMail) {
+	t.Helper()
+	backend := &liveMail{st: st, acted: make(chan string, 4)}
 	svc := mail.New(cfg, backend, nil)
 	ticks, stop := svc.Subscribe()
 	defer stop()
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	go svc.Run(ctx)
+	done := make(chan struct{})
+	go func() {
+		svc.Run(ctx)
+		close(done)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
 	waittest.For(t, ticks, "the mail service's seed")
-	return svc
+	return svc, backend
 }
 
 func TestMailModuleShowsTheServiceTotal(t *testing.T) {
@@ -230,7 +314,7 @@ func TestMailDropdownMarksOnlyTheFailedAccount(t *testing.T) {
 	if v.pages.Visible() != "accounts" || len(rows) != 2 {
 		t.Fatalf("one failed account: page %q, %d rows, want both accounts", v.pages.Visible(), len(rows))
 	}
-	if !rows[0].HasClass("failed") || itemText(rows[0], "description") != i18n.T("dropdown-mail-account-error") || len(treetest.All[*widget.Badge](rows[0])) != 0 {
+	if !rows[0].HasClass("failed") || itemText(rows[0], "error-text") != i18n.T("dropdown-mail-account-error") || len(treetest.All[*widget.Badge](rows[0])) != 0 {
 		t.Error("the failed account is not marked, or still shows a count")
 	}
 	if rows[1].HasClass("failed") || treetest.First[*widget.Badge](t, rows[1]).Text() != "2" {
@@ -275,6 +359,9 @@ func TestFailedMailStaysShownUnderHideWhenZero(t *testing.T) {
 	}
 }
 
-func mailRows(v *mailView) []*widget.Item {
-	return treetest.All[*widget.Item](v.list)
+func mailRows(v *mailView) []*widget.AccordionItem {
+	if v.accordion == nil {
+		return nil
+	}
+	return v.accordion.Items()
 }
