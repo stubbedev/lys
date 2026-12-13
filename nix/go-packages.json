@@ -2862,6 +2862,7 @@
       "lib/render",
       "lib/testbuild",
       "lib/waittest",
+      "lib/xdg",
       "lib/xkb",
       "ui/anim",
       "ui/anim/animtest",
@@ -4010,7 +4011,8 @@
       "lib/udmabuf",
       "lib/vinput",
       "lib/waittest",
-      "lib/wltest"
+      "lib/wltest",
+      "lib/xdg"
     ],
     "testExternal": [
       "bytes",
@@ -4645,7 +4647,8 @@
       "testing"
     ],
     "testImports": [
-      "lib/gpu"
+      "lib/gpu",
+      "lib/xdg"
     ]
   },
   "lib/hibernate": {
@@ -4807,7 +4810,8 @@
   "lib/icontheme": {
     "imports": [
       "lib/icons",
-      "lib/render"
+      "lib/render",
+      "lib/xdg"
     ],
     "testExternal": [
       "errors",
@@ -5098,6 +5102,7 @@
       "lib/dbustest",
       "lib/logind/logindtest",
       "lib/sockdir",
+      "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -5829,7 +5834,8 @@
   "lib/pipewire": {
     "imports": [
       "lib/fourcc",
-      "lib/intconv"
+      "lib/intconv",
+      "lib/xdg"
     ],
     "external": [
       "encoding/binary",
@@ -5867,7 +5873,8 @@
     "imports": [
       "lib/clib",
       "lib/sockdir",
-      "lib/waittest"
+      "lib/waittest",
+      "lib/xdg"
     ],
     "external": [
       "encoding/binary",
@@ -5889,6 +5896,9 @@
     "testImports": [
       "lib/pipewire",
       "lib/testhome"
+    ],
+    "testExternal": [
+      "time"
     ]
   },
   "lib/plist": {
@@ -6058,7 +6068,8 @@
       "lib/internal/goroutine",
       "lib/testbuild",
       "lib/testhome",
-      "lib/waittest"
+      "lib/waittest",
+      "lib/xdg"
     ],
     "testExternal": [
       "fmt",
@@ -11975,7 +11986,8 @@
   "shell/internal/gpuhost": {
     "imports": [
       "lib/gpu",
-      "lib/gputest"
+      "lib/gputest",
+      "lib/xdg"
     ],
     "external": [
       "errors",
@@ -13607,6 +13619,7 @@
       "lib/portaldialogs",
       "lib/third_party/godbus",
       "lib/v4l2",
+      "lib/xdg",
       "shell/shell/sharepicker"
     ],
     "external": [
@@ -15256,6 +15269,7 @@
       "lib/render",
       "lib/third_party/godbus",
       "lib/third_party/gomath",
+      "lib/xdg",
       "shell/internal/handoff",
       "shell/service/wallpaper",
       "ui/anim",
@@ -16526,7 +16540,8 @@
     "testImports": [
       "lib/fdtest",
       "lib/gputest",
-      "lib/testbuild"
+      "lib/testbuild",
+      "lib/xdg"
     ],
     "testExternal": [
       "strings",
@@ -16848,7 +16863,8 @@
       "time"
     ],
     "testImports": [
-      "lib/gputest"
+      "lib/gputest",
+      "lib/xdg"
     ],
     "testExternal": [
       "golang.org/x/image/font/gofont/goregular",
@@ -17780,6 +17796,7 @@
       "lib/edid",
       "lib/fourcc",
       "lib/gpu",
+      "lib/xdg",
       "wm/internal/backend",
       "wm/internal/gpu",
       "wm/internal/loop",
@@ -18050,6 +18067,7 @@
       "lib/third_party/gomath",
       "lib/wmipc",
       "lib/xcursor",
+      "lib/xdg",
       "wm/internal/alphamodifier",
       "wm/internal/anim",
       "wm/internal/backend",
@@ -18189,6 +18207,7 @@
       "lib/icontheme",
       "lib/render",
       "lib/wmipc",
+      "lib/xdg",
       "wm/internal/anim",
       "wm/internal/backend",
       "wm/internal/backend/virtual",
@@ -19777,6 +19796,7 @@
       "lib/fourcc",
       "lib/gpu",
       "lib/intconv",
+      "lib/xdg",
       "wm/internal/gpu",
       "wm/internal/render",
       "wm/internal/shader"
