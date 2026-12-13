@@ -35,19 +35,19 @@ func TestBorderRunsMatchPerPixel(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
 	const w, h = 160, 120
 	for i := range 400 {
-		num, denom := []int{1, 5, 2}[i%3], []int{1, 4, 1}[i%3]
+		scale := []DeviceScale{{Num: 1, Denom: 1}, {Num: 5, Denom: 4}, {Num: 2, Denom: 1}}[i%3]
 		r := Rect{X: rng.IntN(20), Y: rng.IntN(20), W: 10 + rng.IntN(60), H: 10 + rng.IntN(50)}
 		radii := Corners{rng.IntN(16), rng.IntN(16), rng.IntN(16), rng.IntN(16)}
 		widths := Insets{rng.IntN(5), rng.IntN(5), rng.IntN(5), rng.IntN(5)}
 		cols := [4]Color{RGBA(200, 0, 0, 255), RGBA(0, 160, 0, 200), RGBA(0, 0, 220, 128), RGBA(90, 90, 0, 255)}
-		got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: num, Denom: denom})
-		want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: num, Denom: denom})
+		got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, scale)
+		want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, scale)
 		got.RoundedBorderSides(r, radii, widths, cols)
 		if !widths.Zero() {
 			borderPerPixel(want, r, radii, widths, cols)
 		}
 		if !bytes.Equal(got.data, want.data) {
-			t.Fatalf("case %d (%v radii %v widths %v at %d/%d): run fill differs from per-pixel", i, r, radii, widths, num, denom)
+			t.Fatalf("case %d (%v radii %v widths %v at %d/%d): run fill differs from per-pixel", i, r, radii, widths, scale.Num, scale.Denom)
 		}
 	}
 }
@@ -75,19 +75,19 @@ func TestRoundedRectRunsMatchPerPixel(t *testing.T) {
 	rng := rand.New(rand.NewPCG(3, 4))
 	const w, h = 160, 120
 	for i := range 600 {
-		num, denom := []int{1, 5, 2, 3}[i%4], []int{1, 4, 1, 2}[i%4]
+		scale := []DeviceScale{{Num: 1, Denom: 1}, {Num: 5, Denom: 4}, {Num: 2, Denom: 1}, {Num: 3, Denom: 2}}[i%4]
 		r := Rect{X: rng.IntN(30) - 5, Y: rng.IntN(30) - 5, W: 1 + rng.IntN(70), H: 1 + rng.IntN(60)}
 		radius := rng.IntN(40)
 		col := []Color{RGBA(200, 0, 0, 255), RGBA(0, 160, 0, 200), RGBA(0, 0, 0, 0), RGBA(9, 9, 220, 3)}[i%4]
 		clip := Rect{X: rng.IntN(40), Y: rng.IntN(40), W: 20 + rng.IntN(120), H: 20 + rng.IntN(80)}
-		got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: num, Denom: denom})
-		want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: num, Denom: denom})
+		got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, scale)
+		want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, scale)
 		got.PushClipDevice(clip)
 		want.PushClipDevice(clip)
 		got.RoundedRect(r, radius, col)
 		roundedPerPixel(want, r, radius, col)
 		if !bytes.Equal(got.data, want.data) {
-			t.Fatalf("case %d (%v radius %d at %d/%d, clip %v): run fill differs from per-pixel", i, r, radius, num, denom, clip)
+			t.Fatalf("case %d (%v radius %d at %d/%d, clip %v): run fill differs from per-pixel", i, r, radius, scale.Num, scale.Denom, clip)
 		}
 	}
 }

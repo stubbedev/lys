@@ -25,37 +25,37 @@ func reusedScene(cv *Canvas, kept **Layer) bool {
 }
 
 func TestALayerReusedInTheNextListCompositesAsFirstRecorded(t *testing.T) {
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 60*sc[0]/sc[1], 60*sc[0]/sc[1]
-		rec := NewRecorder(w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
+	for _, sc := range []DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 60*sc.Num/sc.Denom, 60*sc.Num/sc.Denom
+		rec := NewRecorder(w, h, sc)
 		var kept, direct *Layer
 		var frames [2][]byte
 		for frame := range frames {
-			rec.ResetRecorder(w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
+			rec.ResetRecorder(w, h, sc)
 			reused := reusedScene(rec, &kept)
 			if reused != (frame == 1) {
-				t.Fatalf("scale %d/%d frame %d: ReuseLayer = %v", sc[0], sc[1], frame, reused)
+				t.Fatalf("scale %d/%d frame %d: ReuseLayer = %v", sc.Num, sc.Denom, frame, reused)
 			}
 			for _, o := range rec.Recording().ops {
 				if o.kind == opLayer && reused && rec.Recording().args[o.args].layer == kept {
-					t.Errorf("scale %d/%d: the reused layer was recorded again", sc[0], sc[1])
+					t.Errorf("scale %d/%d: the reused layer was recorded again", sc.Num, sc.Denom)
 				}
 				if o.kind == opComposite && o.skip {
-					t.Errorf("scale %d/%d frame %d: a composite was culled", sc[0], sc[1], frame)
+					t.Errorf("scale %d/%d frame %d: a composite was culled", sc.Num, sc.Denom, frame)
 				}
 			}
 			frames[frame] = make([]byte, Stride(w)*h)
-			rec.Recording().Raster(NewScaled(frames[frame], Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]}))
+			rec.Recording().Raster(NewScaled(frames[frame], Stride(w), w, h, sc))
 			want := make([]byte, Stride(w)*h)
-			if reusedScene(NewScaled(want, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]}), &direct) != (frame == 1) {
-				t.Fatalf("scale %d/%d frame %d: the raster ReuseLayer disagrees", sc[0], sc[1], frame)
+			if reusedScene(NewScaled(want, Stride(w), w, h, sc), &direct) != (frame == 1) {
+				t.Fatalf("scale %d/%d frame %d: the raster ReuseLayer disagrees", sc.Num, sc.Denom, frame)
 			}
 			if !bytes.Equal(want, frames[frame]) {
-				t.Errorf("scale %d/%d frame %d: the List differs from direct painting at %d pixels", sc[0], sc[1], frame, diffBytes(want, frames[frame]))
+				t.Errorf("scale %d/%d frame %d: the List differs from direct painting at %d pixels", sc.Num, sc.Denom, frame, diffBytes(want, frames[frame]))
 			}
 		}
 		if !bytes.Equal(frames[0], frames[1]) {
-			t.Errorf("scale %d/%d: the reused layer composites differently at %d pixels", sc[0], sc[1], diffBytes(frames[0], frames[1]))
+			t.Errorf("scale %d/%d: the reused layer composites differently at %d pixels", sc.Num, sc.Denom, diffBytes(frames[0], frames[1]))
 		}
 	}
 }

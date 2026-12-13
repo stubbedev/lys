@@ -599,23 +599,23 @@ func solidIcon(px int) *Icon {
 func TestIconAtScaleCoversItsLogicalSize(t *testing.T) {
 	const w, h = 60, 60
 	for _, tc := range []struct {
-		name       string
-		ic         *Icon
-		num, denom int
-		m          Affine
-		want       Rect
+		name  string
+		ic    *Icon
+		scale DeviceScale
+		m     Affine
+		want  Rect
 	}{
-		{"native 1.5x", solidIcon(30).AtScale(DeviceScale{Num: 180, Denom: 120}), 180, 120, Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
-		{"native 1.5x turned", solidIcon(30).AtScale(DeviceScale{Num: 180, Denom: 120}), 180, 120, Scale(1.0001, 1.0001), Rect{X: 15, Y: 15, W: 30, H: 30}},
-		{"2x raster on 1.5x", solidIcon(40).AtScale(DeviceScale{Num: 240, Denom: 120}), 180, 120, Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
-		{"logical 20 on 1.5x", solidIcon(20), 180, 120, Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
-		{"native 1x", solidIcon(20).AtScale(DeviceScale{Num: 120, Denom: 120}), 120, 120, Identity, Rect{X: 10, Y: 10, W: 20, H: 20}},
+		{"native 1.5x", solidIcon(30).AtScale(DeviceScale{Num: 180, Denom: 120}), DeviceScale{Num: 180, Denom: 120}, Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
+		{"native 1.5x turned", solidIcon(30).AtScale(DeviceScale{Num: 180, Denom: 120}), DeviceScale{Num: 180, Denom: 120}, Scale(1.0001, 1.0001), Rect{X: 15, Y: 15, W: 30, H: 30}},
+		{"2x raster on 1.5x", solidIcon(40).AtScale(DeviceScale{Num: 240, Denom: 120}), DeviceScale{Num: 180, Denom: 120}, Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
+		{"logical 20 on 1.5x", solidIcon(20), DeviceScale{Num: 180, Denom: 120}, Identity, Rect{X: 15, Y: 15, W: 30, H: 30}},
+		{"native 1x", solidIcon(20).AtScale(DeviceScale{Num: 120, Denom: 120}), DeviceScale{Num: 120, Denom: 120}, Identity, Rect{X: 10, Y: 10, W: 20, H: 20}},
 	} {
 		for _, recorded := range []bool{false, true} {
 			data := make([]byte, Stride(w)*h)
-			cv := NewScaled(data, Stride(w), w, h, DeviceScale{Num: tc.num, Denom: tc.denom})
+			cv := NewScaled(data, Stride(w), w, h, tc.scale)
 			if recorded {
-				rec := NewRecorder(w, h, DeviceScale{Num: tc.num, Denom: tc.denom})
+				rec := NewRecorder(w, h, tc.scale)
 				tc.ic.DrawXformed(rec, 10, 10, tc.m)
 				rec.Recording().Raster(cv)
 			} else {

@@ -56,8 +56,8 @@ func roundedScene(t *testing.T) func(cv *render.Canvas, _ int) {
 func TestRenderRoundedClipMatchesTheCPU(t *testing.T) {
 	d := openDevice(t)
 	scene := roundedScene(t)
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		parity(t, d, 64*sc[0]/sc[1], 48*sc[0]/sc[1], sc[0], sc[1], 1, scene)
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		parity(t, d, 64*sc.Num/sc.Denom, 48*sc.Num/sc.Denom, sc, 1, scene)
 	}
 }
 

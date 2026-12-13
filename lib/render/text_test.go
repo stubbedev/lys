@@ -414,7 +414,7 @@ func TestObliqueLeans(t *testing.T) {
 func TestShapedTextDrawMatchesPerGlyphDrawAcrossPhases(t *testing.T) {
 	tf := testTypeface(t)
 	col := RGBA(230, 120, 40, 200)
-	for _, sc := range [][2]int{{1, 1}, {2, 1}, {5, 4}, {3, 2}, {7, 6}} {
+	for _, sc := range []DeviceScale{{Num: 1, Denom: 1}, {Num: 2, Denom: 1}, {Num: 5, Denom: 4}, {Num: 3, Denom: 2}, {Num: 7, Denom: 6}} {
 		s := tf.shapeUncached("Wavy fig, ffi & 0.5", 13, text.DirectionAuto, Spacing{})
 		for step, at := range [][2]int{{3, 20}, {3, 20}, {4, 21}, {3, 20}, {5, 22}, {5, 22}, {5, 22}, {6, 23}, {6, 23}} {
 			if step == 6 {
@@ -423,14 +423,14 @@ func TestShapedTextDrawMatchesPerGlyphDrawAcrossPhases(t *testing.T) {
 			const w, h = 200, 60
 			got := make([]byte, Stride(w)*h)
 			want := make([]byte, Stride(w)*h)
-			s.Draw(NewScaled(got, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]}), at[0], at[1], col)
-			ref := NewScaled(want, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
-			dev := float64(sc[0]) / float64(sc[1])
+			s.Draw(NewScaled(got, Stride(w), w, h, sc), at[0], at[1], col)
+			ref := NewScaled(want, Stride(w), w, h, sc)
+			dev := float64(sc.Num) / float64(sc.Denom)
 			for _, p := range s.pens(float64(at[0])*dev, ref.deviceBaseline(at[1]), dev) {
 				ref.DrawGlyph(p, col)
 			}
 			if !bytes.Equal(got, want) {
-				t.Fatalf("scale %d/%d, draw %d at %v: Draw differs from per-glyph drawing", sc[0], sc[1], step, at)
+				t.Fatalf("scale %d/%d, draw %d at %v: Draw differs from per-glyph drawing", sc.Num, sc.Denom, step, at)
 			}
 		}
 	}
@@ -440,11 +440,11 @@ func TestTextSitsOnAWholeDevicePixelBaselineAtEveryScale(t *testing.T) {
 	tf := testTypeface(t)
 	s := tf.shapeUncached("H", 14, text.DirectionAuto, Spacing{})
 	col := RGBA(0, 0, 0, 255)
-	for _, sc := range [][2]int{{1, 1}, {5, 4}, {3, 2}, {7, 4}, {2, 1}} {
+	for _, sc := range []DeviceScale{{Num: 1, Denom: 1}, {Num: 5, Denom: 4}, {Num: 3, Denom: 2}, {Num: 7, Denom: 4}, {Num: 2, Denom: 1}} {
 		for _, baseline := range []int{16, 17, 18, 19} {
 			const w, h = 60, 60
 			data := make([]byte, Stride(w)*h)
-			cv := NewScaled(data, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
+			cv := NewScaled(data, Stride(w), w, h, sc)
 			s.Draw(cv, 2, baseline, col)
 			base := int(cv.deviceBaseline(baseline))
 			stem := func(y int) uint8 {
@@ -455,10 +455,10 @@ func TestTextSitsOnAWholeDevicePixelBaselineAtEveryScale(t *testing.T) {
 				return most
 			}
 			if got, want := stem(base-1), stem(base-4); got != want {
-				t.Errorf("scale %d/%d, baseline %d: the stems' last row %d above the device baseline %d has coverage %d, want the full stem's %d", sc[0], sc[1], baseline, base-1, base, got, want)
+				t.Errorf("scale %d/%d, baseline %d: the stems' last row %d above the device baseline %d has coverage %d, want the full stem's %d", sc.Num, sc.Denom, baseline, base-1, base, got, want)
 			}
 			if got := stem(base); got != 0 {
-				t.Errorf("scale %d/%d, baseline %d: device row %d below the baseline holds coverage %d, want none", sc[0], sc[1], baseline, base, got)
+				t.Errorf("scale %d/%d, baseline %d: device row %d below the baseline holds coverage %d, want none", sc.Num, sc.Denom, baseline, base, got)
 			}
 		}
 	}

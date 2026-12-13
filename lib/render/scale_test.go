@@ -11,21 +11,21 @@ import (
 // it spans at fractional factors.
 func TestMapRectRoundsOutward(t *testing.T) {
 	tests := []struct {
-		name       string
-		r          Rect
-		num, denom int
-		want       Rect
+		name  string
+		r     Rect
+		scale DeviceScale
+		want  Rect
 	}{
-		{"identity at 1x", Rect{X: 10, Y: 10, W: 25, H: 20}, 120, 120, Rect{X: 10, Y: 10, W: 25, H: 20}},
-		{"2x exact", Rect{X: 10, Y: 10, W: 25, H: 20}, 240, 120, Rect{X: 20, Y: 20, W: 50, H: 40}},
-		{"1.25 floors origin, ceils far edge", Rect{X: 10, Y: 10, W: 25, H: 20}, 150, 120, Rect{X: 12, Y: 12, W: 32, H: 26}},
-		{"negative origins floor", Rect{X: -10, Y: -10, W: 20, H: 20}, 240, 120, Rect{X: -20, Y: -20, W: 40, H: 40}},
-		{"1.25 negative origin", Rect{X: -9, Y: 0, W: 9, H: 8}, 150, 120, Rect{X: -12, Y: 0, W: 12, H: 10}},
+		{"identity at 1x", Rect{X: 10, Y: 10, W: 25, H: 20}, DeviceScale{Num: 120, Denom: 120}, Rect{X: 10, Y: 10, W: 25, H: 20}},
+		{"2x exact", Rect{X: 10, Y: 10, W: 25, H: 20}, DeviceScale{Num: 240, Denom: 120}, Rect{X: 20, Y: 20, W: 50, H: 40}},
+		{"1.25 floors origin, ceils far edge", Rect{X: 10, Y: 10, W: 25, H: 20}, DeviceScale{Num: 150, Denom: 120}, Rect{X: 12, Y: 12, W: 32, H: 26}},
+		{"negative origins floor", Rect{X: -10, Y: -10, W: 20, H: 20}, DeviceScale{Num: 240, Denom: 120}, Rect{X: -20, Y: -20, W: 40, H: 40}},
+		{"1.25 negative origin", Rect{X: -9, Y: 0, W: 9, H: 8}, DeviceScale{Num: 150, Denom: 120}, Rect{X: -12, Y: 0, W: 12, H: 10}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := MapRect(tc.r, DeviceScale{Num: tc.num, Denom: tc.denom}); got != tc.want {
-				t.Errorf("MapRect(%+v, %d/%d) = %+v, want %+v", tc.r, tc.num, tc.denom, got, tc.want)
+			if got := MapRect(tc.r, tc.scale); got != tc.want {
+				t.Errorf("MapRect(%+v, %d/%d) = %+v, want %+v", tc.r, tc.scale.Num, tc.scale.Denom, got, tc.want)
 			}
 		})
 	}

@@ -367,18 +367,18 @@ func TestDrawPNGRoundTrip(t *testing.T) {
 }
 
 func TestMapBoxKeepsALogicalSizeOneDeviceSizeWhereverItLies(t *testing.T) {
-	for _, s := range [][2]int{{120, 120}, {150, 120}, {180, 120}, {210, 120}, {240, 120}} {
-		cv := NewScaled(nil, 0, 0, 0, DeviceScale{Num: s[0], Denom: s[1]})
+	for _, s := range []DeviceScale{{Num: 120, Denom: 120}, {Num: 150, Denom: 120}, {Num: 180, Denom: 120}, {Num: 210, Denom: 120}, {Num: 240, Denom: 120}} {
+		cv := NewScaled(nil, 0, 0, 0, s)
 		for _, size := range []int{1, 7, 33, 48} {
-			want := (size*s[0] + s[1] - 1) / s[1]
+			want := (size*s.Num + s.Denom - 1) / s.Denom
 			for x := -5; x <= 13; x++ {
 				r := Rect{X: x, Y: x + 1, W: size, H: size}
 				box, cover := cv.MapBox(r), cv.MapRect(r)
 				if box.W != want || box.H != want {
-					t.Errorf("scale %d/%d: %v boxes to %dx%d, want %d", s[0], s[1], r, box.W, box.H, want)
+					t.Errorf("scale %d/%d: %v boxes to %dx%d, want %d", s.Num, s.Denom, r, box.W, box.H, want)
 				}
 				if box.X != cover.X || box.Y != cover.Y || box.X+box.W > cover.X+cover.W || box.Y+box.H > cover.Y+cover.H {
-					t.Errorf("scale %d/%d: box %v of %v leaves the device rect %v it covers", s[0], s[1], box, r, cover)
+					t.Errorf("scale %d/%d: box %v of %v leaves the device rect %v it covers", s.Num, s.Denom, box, r, cover)
 				}
 			}
 		}
@@ -407,14 +407,14 @@ func TestALinesRowSpanHoldsEveryPixelItCovers(t *testing.T) {
 		{50, 50, 51, 50, 1},
 		{10, 70, 80, 8, 2},
 	}
-	for _, sc := range [][2]int{{1, 1}, {3, 2}, {5, 4}, {2, 1}} {
+	for _, sc := range []DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}, {Num: 5, Denom: 4}, {Num: 2, Denom: 1}} {
 		for _, l := range lines {
-			g := LineOf(l[0], l[1], l[2], l[3], l[4], DeviceScale{Num: sc[0], Denom: sc[1]})
+			g := LineOf(l[0], l[1], l[2], l[3], l[4], sc)
 			for y := -20; y < 200; y++ {
 				from, to := g.RowSpan(y)
 				for x := -20; x < 200; x++ {
 					if (x < from || x >= to) && g.Coverage(x, y) > 0 {
-						t.Fatalf("line %v at %d/%d: (%d,%d) is covered %v outside its row's span [%d, %d)", l, sc[0], sc[1], x, y, g.Coverage(x, y), from, to)
+						t.Fatalf("line %v at %d/%d: (%d,%d) is covered %v outside its row's span [%d, %d)", l, sc.Num, sc.Denom, x, y, g.Coverage(x, y), from, to)
 					}
 				}
 			}

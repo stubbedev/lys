@@ -65,7 +65,7 @@ func TestArcIgnoresDegenerateInput(t *testing.T) {
 func TestArcPaintsWhatItsWholeBoxWould(t *testing.T) {
 	const w, h = 96, 80
 	white := RGBA(255, 255, 255, 200)
-	for _, sc := range [][2]int{{1, 1}, {3, 2}, {2, 1}} {
+	for _, sc := range []DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}, {Num: 2, Denom: 1}} {
 		for _, a := range [][6]float64{
 			{24, 20, 15, 4, -math.Pi / 2, math.Pi / 2},
 			{24, 20, 15, 4, 0, 2 * math.Pi},
@@ -76,11 +76,11 @@ func TestArcPaintsWhatItsWholeBoxWould(t *testing.T) {
 			{20.25, 17.75, 9.5, 0.5, 2, 3},
 			{24, 20, 15, 4, 6, 0.01},
 		} {
-			got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
+			got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, sc)
 			got.Arc(a[0], a[1], a[2], a[3], a[4], a[5], white)
-			want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
+			want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, sc)
 			box := want.clip.Intersect(want.arcSpan(a[0], a[1], a[2], a[3]))
-			g := ArcOf(a[0], a[1], a[2], a[3], a[4], a[5], DeviceScale{Num: sc[0], Denom: sc[1]})
+			g := ArcOf(a[0], a[1], a[2], a[3], a[4], a[5], sc)
 			for y := box.Y; y < box.Y+box.H; y++ {
 				for x := box.X; x < box.X+box.W; x++ {
 					blendCovF(want, x, y, white, g.Coverage(x, y))

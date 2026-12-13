@@ -130,29 +130,29 @@ func (s *listScene) paint(cv *Canvas) {
 // recorded and rasterized gives the bytes painting it directly gives,
 // at integer and fractional scales and for a layer kept across frames.
 func TestListPaintMatchesDirect(t *testing.T) {
-	for _, sc := range [][2]int{{1, 1}, {2, 1}, {3, 2}} {
+	for _, sc := range []DeviceScale{{Num: 1, Denom: 1}, {Num: 2, Denom: 1}, {Num: 3, Denom: 2}} {
 		const lw, lh = 130, 132
-		w, h := lw*sc[0]/sc[1], lh*sc[0]/sc[1]
+		w, h := lw*sc.Num/sc.Denom, lh*sc.Num/sc.Denom
 		direct, recorded := newListScene(t), newListScene(t)
-		rec := NewRecorder(w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
+		rec := NewRecorder(w, h, sc)
 		seen := map[opKind]bool{}
 		for frame := 1; frame <= 2; frame++ {
 			want := make([]byte, Stride(w)*h)
-			direct.paint(NewScaled(want, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]}))
-			rec.ResetRecorder(w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
+			direct.paint(NewScaled(want, Stride(w), w, h, sc))
+			rec.ResetRecorder(w, h, sc)
 			recorded.paint(rec)
 			for _, o := range rec.Recording().ops {
 				seen[o.kind] = true
 			}
 			got := make([]byte, Stride(w)*h)
-			rec.Recording().Raster(NewScaled(got, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]}))
+			rec.Recording().Raster(NewScaled(got, Stride(w), w, h, sc))
 			if !bytes.Equal(want, got) {
-				t.Fatalf("scale %d/%d frame %d: replay differs from direct painting at %d pixels", sc[0], sc[1], frame, diffBytes(want, got))
+				t.Fatalf("scale %d/%d frame %d: replay differs from direct painting at %d pixels", sc.Num, sc.Denom, frame, diffBytes(want, got))
 			}
 		}
 		for k := range numOpKinds {
 			if !seen[opKind(k)] {
-				t.Errorf("scale %d/%d: the scene never records op kind %d", sc[0], sc[1], k)
+				t.Errorf("scale %d/%d: the scene never records op kind %d", sc.Num, sc.Denom, k)
 			}
 		}
 	}
@@ -161,14 +161,14 @@ func TestListPaintMatchesDirect(t *testing.T) {
 // TestListBoundsHoldEveryPixel pins State.Bounds: replayed one call at
 // a time, no call changes a pixel outside its bounds.
 func TestListBoundsHoldEveryPixel(t *testing.T) {
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
+	for _, sc := range []DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
 		const lw, lh = 130, 132
-		w, h := lw*sc[0]/sc[1], lh*sc[0]/sc[1]
+		w, h := lw*sc.Num/sc.Denom, lh*sc.Num/sc.Denom
 		scene := newListScene(t)
-		rec := NewRecorder(w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
-		dst := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
+		rec := NewRecorder(w, h, sc)
+		dst := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, sc)
 		for range 2 {
-			rec.ResetRecorder(w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
+			rec.ResetRecorder(w, h, sc)
 			scene.paint(rec)
 			l := rec.Recording()
 			for i := range l.ops {
@@ -187,7 +187,7 @@ func TestListBoundsHoldEveryPixel(t *testing.T) {
 					for x := target.area.X; x < target.area.X+target.area.W; x++ {
 						at := target.at(x, y)
 						if !bytes.Equal(before[at:at+4], target.data[at:at+4]) && !o.bounds.Contains(x, y) {
-							t.Fatalf("scale %d/%d: op %d (kind %d) changed (%d, %d) outside its bounds %v", sc[0], sc[1], i, o.kind, x, y, o.bounds)
+							t.Fatalf("scale %d/%d: op %d (kind %d) changed (%d, %d) outside its bounds %v", sc.Num, sc.Denom, i, o.kind, x, y, o.bounds)
 						}
 					}
 				}
@@ -250,11 +250,11 @@ func diffBytes(a, b []byte) int {
 // its region must repaint whole (the widget layer grows damage to it):
 // each clip here keeps clear of the scene's effect block or holds it.
 func TestClippedPaintMatchesFull(t *testing.T) {
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
+	for _, sc := range []DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
 		const lw, lh = 130, 132
-		w, h := lw*sc[0]/sc[1], lh*sc[0]/sc[1]
+		w, h := lw*sc.Num/sc.Denom, lh*sc.Num/sc.Denom
 		full := make([]byte, Stride(w)*h)
-		newListScene(t).paint(NewScaled(full, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]}))
+		newListScene(t).paint(NewScaled(full, Stride(w), w, h, sc))
 		for _, clip := range []Rect{
 			{X: 0, Y: 0, W: w / 2, H: h / 3},
 			{X: w / 3, Y: h / 4, W: w / 3, H: h / 2},
@@ -263,7 +263,7 @@ func TestClippedPaintMatchesFull(t *testing.T) {
 			{X: w - 40, Y: h - 30, W: 40, H: 30},
 		} {
 			part := bytes.Clone(full)
-			cv := NewScaled(part, Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
+			cv := NewScaled(part, Stride(w), w, h, sc)
 			prev := cv.PushClipDevice(clip)
 			newListScene(t).paint(cv)
 			cv.PopClip(prev)
@@ -271,7 +271,7 @@ func TestClippedPaintMatchesFull(t *testing.T) {
 				for x := range w {
 					at := y*Stride(w) + x*4
 					if !bytes.Equal(full[at:at+4], part[at:at+4]) {
-						t.Fatalf("scale %d/%d clip %v: (%d, %d) is %v painted under the clip, %v painted whole", sc[0], sc[1], clip, x, y, part[at:at+4], full[at:at+4])
+						t.Fatalf("scale %d/%d clip %v: (%d, %d) is %v painted under the clip, %v painted whole", sc.Num, sc.Denom, clip, x, y, part[at:at+4], full[at:at+4])
 					}
 				}
 			}

@@ -62,21 +62,21 @@ func TestRenderIntoDmabuf(t *testing.T) {
 // parity renders paint's recording on the GPU and on the CPU and fails
 // on any pixel whose premultiplied bytes differ: the GPU's shaders run
 // the CPU's arithmetic step for step.
-func parity(t *testing.T, d *Device, w, h, num, denom int, frames int, paint func(cv *render.Canvas, frame int)) {
+func parity(t *testing.T, d *Device, w, h int, scale render.DeviceScale, frames int, paint func(cv *render.Canvas, frame int)) {
 	t.Helper()
-	parityWithin(t, d, 0, w, h, num, denom, frames, paint)
+	parityWithin(t, d, 0, w, h, scale, frames, paint)
 }
 
 // parityWithin is parity allowing each premultiplied channel to differ
 // by up to tol.
-func parityWithin(t *testing.T, d *Device, tol int, w, h, num, denom int, frames int, paint func(cv *render.Canvas, frame int)) {
+func parityWithin(t *testing.T, d *Device, tol int, w, h int, scale render.DeviceScale, frames int, paint func(cv *render.Canvas, frame int)) {
 	t.Helper()
 	tg := newTarget(t, d, w, h)
-	rec := render.NewRecorder(w, h, render.DeviceScale{Num: num, Denom: denom})
+	rec := render.NewRecorder(w, h, scale)
 	buf := make([]byte, render.Stride(w)*h)
-	direct := render.NewScaled(buf, render.Stride(w), w, h, render.DeviceScale{Num: num, Denom: denom})
+	direct := render.NewScaled(buf, render.Stride(w), w, h, scale)
 	for frame := range frames {
-		rec.ResetRecorder(w, h, render.DeviceScale{Num: num, Denom: denom})
+		rec.ResetRecorder(w, h, scale)
 		paint(rec, frame)
 		if err := d.Render(rec.Recording(), tg); err != nil {
 			t.Fatalf("frame %d: %v", frame, err)
@@ -100,7 +100,7 @@ func parityWithin(t *testing.T, d *Device, tol int, w, h, num, denom int, frames
 			}
 		}
 		if bad > 0 {
-			t.Errorf("frame %d at %d/%d: %d pixels differ by more than %d, first %s", frame, num, denom, bad, tol, first)
+			t.Errorf("frame %d at %d/%d: %d pixels differ by more than %d, first %s", frame, scale.Num, scale.Denom, bad, tol, first)
 		}
 	}
 }
@@ -110,9 +110,9 @@ func parityWithin(t *testing.T, d *Device, tol int, w, h, num, denom int, frames
 func TestRenderNativeShapes(t *testing.T) {
 	d := openDevice(t)
 	red, blue := render.RGBA(220, 40, 50, 255), render.RGBA(30, 90, 220, 180)
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 160*sc[0]/sc[1], 120*sc[0]/sc[1]
-		parity(t, d, w, h, sc[0], sc[1], 1, func(cv *render.Canvas, _ int) {
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 160*sc.Num/sc.Denom, 120*sc.Num/sc.Denom
+		parity(t, d, w, h, sc, 1, func(cv *render.Canvas, _ int) {
 			cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 			cv.FillRect(render.Rect{X: 2, Y: 2, W: 30, H: 12}, red)
 			cv.FillRect(render.Rect{X: 20, Y: 8, W: 30, H: 12}, blue)
@@ -162,10 +162,10 @@ func TestRenderFallbacksAndLayers(t *testing.T) {
 		t.Fatal(err)
 	}
 	red, blue := render.RGBA(220, 40, 50, 255), render.RGBA(30, 90, 220, 180)
-	for _, sc := range [][2]int{{1, 1}, {2, 1}} {
-		w, h := 160*sc[0]/sc[1], 140*sc[0]/sc[1]
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 2, Denom: 1}} {
+		w, h := 160*sc.Num/sc.Denom, 140*sc.Num/sc.Denom
 		keptBy := map[bool]*render.Layer{}
-		parity(t, d, w, h, sc[0], sc[1], 2, func(cv *render.Canvas, frame int) {
+		parity(t, d, w, h, sc, 2, func(cv *render.Canvas, frame int) {
 			recorded := cv.Recording() != nil
 			kept := keptBy[recorded]
 			cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
@@ -211,7 +211,7 @@ func TestRenderGlyphAtlasRefills(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parity(t, d, 200, 120, 1, 1, 2, func(cv *render.Canvas, _ int) {
+	parity(t, d, 200, 120, render.DeviceScale{Num: 1, Denom: 1}, 2, func(cv *render.Canvas, _ int) {
 		cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 		for i, line := range []string{"The quick brown fox", "jumps over the lazy", "dog 0123456789 QWXZ"} {
 			face.DrawAligned(cv, line, render.Rect{X: 4, Y: 4 + 34*i, W: 190, H: 30}, float64(18+4*i), render.RGBA(240, 240, 240, 255), render.AlignStart)
@@ -243,9 +243,9 @@ func TestRenderImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 120*sc[0]/sc[1], 90*sc[0]/sc[1]
-		parity(t, d, w, h, sc[0], sc[1], 2, func(cv *render.Canvas, frame int) {
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 120*sc.Num/sc.Denom, 90*sc.Num/sc.Denom
+		parity(t, d, w, h, sc, 2, func(cv *render.Canvas, frame int) {
 			if cv.Recording() != nil {
 				paintImg(frame)
 			}
@@ -300,7 +300,7 @@ func TestRenderStillImageKeepsItsTexture(t *testing.T) {
 func TestRenderVersionedImageUpdatesItsTexture(t *testing.T) {
 	d := openDevice(t)
 	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
-	parity(t, d, 40, 24, 1, 1, 4, func(cv *render.Canvas, frame int) {
+	parity(t, d, 40, 24, render.DeviceScale{Num: 1, Denom: 1}, 4, func(cv *render.Canvas, frame int) {
 		v := render.VersionedImage{RGBA: img, Version: uint64(frame / 2)}
 		for i := range img.Pix {
 			img.Pix[i] = uint8(30*int(v.Version) + 11*i)
@@ -321,9 +321,9 @@ func TestRenderGradients(t *testing.T) {
 	d := openDevice(t)
 	red, blue, clear := render.RGBA(220, 40, 50, 255), render.RGBA(30, 90, 220, 180), render.RGBA(0, 0, 0, 0)
 	stops := []render.GradientStop{{Pos: 0, Color: red}, {Pos: 0.4, Color: blue}, {Pos: 0.4, Color: clear}, {Pos: 1, Color: red}}
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 160*sc[0]/sc[1], 70*sc[0]/sc[1]
-		parity(t, d, w, h, sc[0], sc[1], 1, func(cv *render.Canvas, _ int) {
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 160*sc.Num/sc.Denom, 70*sc.Num/sc.Denom
+		parity(t, d, w, h, sc, 1, func(cv *render.Canvas, _ int) {
 			cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 			cv.PaintGradient(render.Rect{X: 2, Y: 2, W: 50, H: 30}, render.UniformCorners(8), render.Linear(70, stops...))
 			cv.PaintGradient(render.Rect{X: 56, Y: 2, W: 50, H: 30}, render.Corners{}, render.Radial(stops...))
@@ -360,9 +360,9 @@ func TestRenderColorFilters(t *testing.T) {
 		{{Kind: render.FilterSaturate, Amount: 2.5}, {Kind: render.FilterHueRotate, Amount: 75}},
 		{{Kind: render.FilterSepia, Amount: 0.7}, {Kind: render.FilterBrightness, Amount: 1.3}, {Kind: render.FilterGrayscale, Amount: 0.4}},
 	}
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 200*sc[0]/sc[1], 50*sc[0]/sc[1]
-		parity(t, d, w, h, sc[0], sc[1], 1, func(cv *render.Canvas, _ int) {
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 200*sc.Num/sc.Denom, 50*sc.Num/sc.Denom
+		parity(t, d, w, h, sc, 1, func(cv *render.Canvas, _ int) {
 			cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 			for i, ops := range lists {
 				box := render.Rect{X: 4 + 39*i, Y: 4, W: 36, H: 40}
@@ -389,9 +389,9 @@ func TestRenderColorFilters(t *testing.T) {
 func TestRenderLayerMasks(t *testing.T) {
 	d := openDevice(t)
 	red, blue := render.RGBA(220, 40, 50, 255), render.RGBA(30, 90, 220, 180)
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 200*sc[0]/sc[1], 50*sc[0]/sc[1]
-		parity(t, d, w, h, sc[0], sc[1], 1, func(cv *render.Canvas, _ int) {
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 200*sc.Num/sc.Denom, 50*sc.Num/sc.Denom
+		parity(t, d, w, h, sc, 1, func(cv *render.Canvas, _ int) {
 			cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 			for i := range 5 {
 				box := render.Rect{X: 4 + 39*i, Y: 4, W: 36, H: 40}
@@ -434,9 +434,9 @@ func TestRenderBlurs(t *testing.T) {
 		{{Kind: render.FilterSaturate, Amount: 1.8}, {Kind: render.FilterBlur, Amount: 40}},
 		{{Kind: render.FilterBlur, Amount: 7}, {Kind: render.FilterContrast, Amount: 1.4}},
 	}
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 260*sc[0]/sc[1], 90*sc[0]/sc[1]
-		parity(t, d, w, h, sc[0], sc[1], 1, func(cv *render.Canvas, _ int) {
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 260*sc.Num/sc.Denom, 90*sc.Num/sc.Denom
+		parity(t, d, w, h, sc, 1, func(cv *render.Canvas, _ int) {
 			cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 			for i, ops := range lists {
 				box := render.Rect{X: 8 + 63*i, Y: 8, W: 51, H: 73}
@@ -472,7 +472,7 @@ func TestRenderImageTexturesStayBounded(t *testing.T) {
 		}
 		imgs[i] = render.StillImage{RGBA: img}
 	}
-	parity(t, d, 64, 16, 1, 1, 10, func(cv *render.Canvas, frame int) {
+	parity(t, d, 64, 16, render.DeviceScale{Num: 1, Denom: 1}, 10, func(cv *render.Canvas, frame int) {
 		cv.Clear(cv.Rect(), render.RGBA(0, 0, 0, 255))
 		for k := range 3 {
 			cv.DrawImageDevice(imgs[(3*frame+k)%len(imgs)], 4*k, 4)
@@ -501,9 +501,9 @@ func TestRenderDropShadows(t *testing.T) {
 		{DX: 200, DY: 0, Blur: 2, Color: render.RGBA(200, 30, 30, 200)},
 		{DX: -40000, DY: 1, Blur: 0, Color: render.RGBA(0, 0, 0, 255)},
 	}
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 320*sc[0]/sc[1], 90*sc[0]/sc[1]
-		parity(t, d, w, h, sc[0], sc[1], 1, func(cv *render.Canvas, _ int) {
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 320*sc.Num/sc.Denom, 90*sc.Num/sc.Denom
+		parity(t, d, w, h, sc, 1, func(cv *render.Canvas, _ int) {
 			cv.Clear(cv.Rect(), render.RGBA(230, 232, 236, 255))
 			for i, s := range shadows {
 				box := render.Rect{X: 14 + 63*i, Y: 16, W: 40, H: 56}
@@ -526,7 +526,7 @@ func TestRenderDropShadows(t *testing.T) {
 // Brightness rounds every channel value as the CPU does.
 func TestRenderBrightnessRounding(t *testing.T) {
 	d := openDevice(t)
-	parity(t, d, 256, 4, 1, 1, 1, func(cv *render.Canvas, _ int) {
+	parity(t, d, 256, 4, render.DeviceScale{Num: 1, Denom: 1}, 1, func(cv *render.Canvas, _ int) {
 		for y, f := range []float64{1.3, 0.7, 1.1, 2.9} {
 			b := cv.PushBrightness(f)
 			for v := range 256 {
@@ -541,9 +541,9 @@ func TestRenderBrightnessRounding(t *testing.T) {
 // way, under opacity and brightness.
 func TestRenderGrain(t *testing.T) {
 	d := openDevice(t)
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 200*sc[0]/sc[1], 80*sc[0]/sc[1]
-		parity(t, d, w, h, sc[0], sc[1], 1, func(cv *render.Canvas, _ int) {
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 200*sc.Num/sc.Denom, 80*sc.Num/sc.Denom
+		parity(t, d, w, h, sc, 1, func(cv *render.Canvas, _ int) {
 			cv.Clear(cv.Rect(), render.RGBA(120, 130, 140, 255))
 			cv.PaintGrain(render.Rect{X: 4, Y: 4, W: 90, H: 70}, render.UniformCorners(14), 0.3, 4, 4)
 			prev := cv.PushAlpha(0.6)
@@ -584,7 +584,7 @@ func TestLayerOutlivesItsDevice(t *testing.T) {
 	}
 	var kepts [2]*render.Layer
 	kepts[1] = kept
-	parity(t, openDevice(t), w, h, 1, 1, 2, func(cv *render.Canvas, _ int) {
+	parity(t, openDevice(t), w, h, render.DeviceScale{Num: 1, Denom: 1}, 2, func(cv *render.Canvas, _ int) {
 		i := 0
 		if cv.Recording() != nil {
 			i = 1
@@ -608,9 +608,9 @@ func TestRenderTiles(t *testing.T) {
 	still := render.NewStillImage(img)
 	pad := render.NewStillImage(image.NewRGBA(image.Rect(0, 0, 5, 2)))
 	stops := []render.GradientStop{{Pos: 0, Color: render.RGBA(220, 40, 50, 255)}, {Pos: 1, Color: render.RGBA(30, 90, 220, 160)}}
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 180*sc[0]/sc[1], 80*sc[0]/sc[1]
-		parity(t, d, w, h, sc[0], sc[1], 1, func(cv *render.Canvas, _ int) {
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 180*sc.Num/sc.Denom, 80*sc.Num/sc.Denom
+		parity(t, d, w, h, sc, 1, func(cv *render.Canvas, _ int) {
 			cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 			cv.DrawImageDevice(pad, 0, 0)
 			cv.PaintImageTiles(still, render.Tile{X: 3.25, Y: 2.5, W: 7.5, H: 5, RepeatX: true, RepeatY: true}, render.Rect{X: 2, Y: 2, W: 50, H: 34}, render.UniformCorners(9))
@@ -635,10 +635,10 @@ func TestRenderBlendModes(t *testing.T) {
 	d := openDevice(t)
 	stops := []render.GradientStop{{Pos: 0, Color: render.RGBA(240, 30, 60, 255)}, {Pos: 0.5, Color: render.RGBA(30, 200, 90, 140)}, {Pos: 1, Color: render.RGBA(40, 70, 250, 220)}}
 	back := []render.GradientStop{{Pos: 0, Color: render.RGBA(250, 240, 20, 255)}, {Pos: 1, Color: render.RGBA(20, 30, 120, 90)}}
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 64*sc[0]/sc[1], 40*sc[0]/sc[1]
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 64*sc.Num/sc.Denom, 40*sc.Num/sc.Denom
 		for m := render.BlendMultiply; m <= render.BlendLuminosity; m++ {
-			parity(t, d, w, h, sc[0], sc[1], 1, func(cv *render.Canvas, _ int) {
+			parity(t, d, w, h, sc, 1, func(cv *render.Canvas, _ int) {
 				cv.Clear(cv.Rect(), 0)
 				cv.PaintGradient(render.Rect{W: 64, H: 40}, render.Corners{}, render.Linear(90, back...))
 				region := cv.MapRect(render.Rect{X: 4, Y: 4, W: 56, H: 32})
@@ -652,7 +652,7 @@ func TestRenderBlendModes(t *testing.T) {
 				l.Release()
 			})
 			if d.frame.stats.readbacks != 0 || len(d.frame.stats.sprites) != 0 {
-				t.Errorf("%s at %d/%d: %d readbacks, sprites %v", m, sc[0], sc[1], d.frame.stats.readbacks, d.frame.stats.sprites)
+				t.Errorf("%s at %d/%d: %d readbacks, sprites %v", m, sc.Num, sc.Denom, d.frame.stats.readbacks, d.frame.stats.sprites)
 			}
 		}
 	}
@@ -664,9 +664,9 @@ func TestRenderBlendModes(t *testing.T) {
 func TestRenderRefract(t *testing.T) {
 	d := openDevice(t)
 	stripes := []render.GradientStop{{Pos: 0, Color: render.RGBA(230, 60, 70, 255)}, {Pos: 0.33, Color: render.RGBA(230, 60, 70, 255)}, {Pos: 0.33, Color: render.RGBA(60, 180, 140, 255)}, {Pos: 0.66, Color: render.RGBA(60, 180, 140, 255)}, {Pos: 0.66, Color: render.RGBA(80, 120, 250, 200)}, {Pos: 1, Color: render.RGBA(80, 120, 250, 200)}}
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 90*sc[0]/sc[1], 60*sc[0]/sc[1]
-		parity(t, d, w, h, sc[0], sc[1], 1, func(cv *render.Canvas, _ int) {
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 90*sc.Num/sc.Denom, 60*sc.Num/sc.Denom
+		parity(t, d, w, h, sc, 1, func(cv *render.Canvas, _ int) {
 			cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 			g := render.Linear(60, stripes...)
 			g.Extend = render.ExtendRepeat
@@ -684,7 +684,7 @@ func TestRenderRefract(t *testing.T) {
 			snap.Release()
 		})
 		if d.frame.stats.readbacks != 0 {
-			t.Errorf("refract at %d/%d read back %d times", sc[0], sc[1], d.frame.stats.readbacks)
+			t.Errorf("refract at %d/%d read back %d times", sc.Num, sc.Denom, d.frame.stats.readbacks)
 		}
 	}
 }
@@ -907,11 +907,11 @@ func TestCarriesApplyInOrderAndDisjointOnesCostNoBarrier(t *testing.T) {
 func TestALayerReusedInTheNextListCompositesOnTheGPU(t *testing.T) {
 	d := openDevice(t)
 	red, blue := render.RGBA(220, 40, 50, 255), render.RGBA(30, 90, 220, 180)
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 96*sc[0]/sc[1], 72*sc[0]/sc[1]
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 96*sc.Num/sc.Denom, 72*sc.Num/sc.Denom
 		var kept [2]*render.Layer
 		var reused [2][]bool
-		parity(t, d, w, h, sc[0], sc[1], 3, func(cv *render.Canvas, frame int) {
+		parity(t, d, w, h, sc, 3, func(cv *render.Canvas, frame int) {
 			i := 0
 			if cv.Recording() != nil {
 				i = 1
@@ -929,13 +929,13 @@ func TestALayerReusedInTheNextListCompositesOnTheGPU(t *testing.T) {
 			cv.Composite(kept[i], region, render.Rotate(float64(4*frame)).About(30, 22), 0.85)
 			area := cv.MapRect(render.Rect{X: 2, Y: 40, W: 90, H: 30})
 			s := cv.ScratchLayer(area)
-			s.Canvas().Composite(kept[i], region, render.Translate(float64(40*sc[0]/sc[1]), float64(36*sc[0]/sc[1])), 1)
+			s.Canvas().Composite(kept[i], region, render.Translate(float64(40*sc.Num/sc.Denom), float64(36*sc.Num/sc.Denom)), 1)
 			cv.DrawLayer(s, cv.MapRect(render.Rect{X: 2, Y: 50, W: 90, H: 12}), render.BlendNormal)
 			s.Release()
 		})
 		for i, got := range reused {
 			if want := []bool{false, true, true}; fmt.Sprint(got) != fmt.Sprint(want) {
-				t.Errorf("scale %d/%d canvas %d: ReuseLayer %v, want %v", sc[0], sc[1], i, got, want)
+				t.Errorf("scale %d/%d canvas %d: ReuseLayer %v, want %v", sc.Num, sc.Denom, i, got, want)
 			}
 		}
 	}
@@ -976,7 +976,7 @@ func TestADrawCoveringNothingIsDropped(t *testing.T) {
 	d := openDevice(t)
 	red := render.RGBA(220, 40, 50, 255)
 	kept := map[bool]*render.Layer{}
-	parity(t, d, 64, 48, 1, 1, 1, func(cv *render.Canvas, _ int) {
+	parity(t, d, 64, 48, render.DeviceScale{Num: 1, Denom: 1}, 1, func(cv *render.Canvas, _ int) {
 		cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 		cv.FillRect(render.Rect{X: 40, Y: 20, W: 8, H: 8}, red)
 		region := render.Rect{X: 4, Y: 4, W: 20, H: 10}
@@ -1060,8 +1060,8 @@ func TestRenderDrawsWhatAFullOpaqueCoverHidesAsTheCPUDoes(t *testing.T) {
 			shapes(cv, 15)
 		},
 	}
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		parity(t, d, 96*sc[0]/sc[1], 72*sc[0]/sc[1], sc[0], sc[1], len(scenes), func(cv *render.Canvas, frame int) {
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		parity(t, d, 96*sc.Num/sc.Denom, 72*sc.Num/sc.Denom, sc, len(scenes), func(cv *render.Canvas, frame int) {
 			scenes[frame](cv)
 		})
 	}
@@ -1109,7 +1109,7 @@ func TestARecordingEndingInAFullOpaqueClearCostsTheClearAlone(t *testing.T) {
 func TestRenderSnapshotOfASmallerLayerCopiesWhatItHolds(t *testing.T) {
 	d := openDevice(t)
 	kept, snaps := map[bool]*render.Layer{}, map[bool]*render.Layer{}
-	parity(t, d, 120, 90, 1, 1, 2, func(cv *render.Canvas, _ int) {
+	parity(t, d, 120, 90, render.DeviceScale{Num: 1, Denom: 1}, 2, func(cv *render.Canvas, _ int) {
 		recorded := cv.Recording() != nil
 		cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 		card := render.Rect{X: 18, Y: 18, W: 60, H: 40}
@@ -1182,7 +1182,7 @@ func TestALayerKeptFromALargerFrameCompositesWhole(t *testing.T) {
 func TestRenderCompositeCrossFadeMatchesTheCPUInOnePass(t *testing.T) {
 	d := openDevice(t)
 	pages := map[bool][2]*render.Layer{}
-	parity(t, d, 160, 120, 3, 2, 3, func(cv *render.Canvas, frame int) {
+	parity(t, d, 160, 120, render.DeviceScale{Num: 3, Denom: 2}, 3, func(cv *render.Canvas, frame int) {
 		recorded := cv.Recording() != nil
 		cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 		whole := cv.Rect()
@@ -1225,7 +1225,7 @@ func TestRenderImageMappedMatchesTheCPUAndUploadsOnce(t *testing.T) {
 	}
 	still := render.NewStillImage(rgba)
 	sub := still.SubImage(image.Rect(8, 6, 40, 30))
-	parityWithin(t, d, gputest.AxisSampleDiff, 160, 120, 3, 2, 3, func(cv *render.Canvas, frame int) {
+	parityWithin(t, d, gputest.AxisSampleDiff, 160, 120, render.DeviceScale{Num: 3, Denom: 2}, 3, func(cv *render.Canvas, frame int) {
 		cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 		z := []float64{1, 1.37, 0.71}[frame]
 		cv.DrawImageMapped(still, render.Rect{W: 48, H: 36}, render.Translate(10.5, 6).Mul(render.Scale(z, z)))
@@ -1258,13 +1258,13 @@ func fixtureFont(t *testing.T, path string) *render.Typeface {
 // part of it.
 func TestRenderRetainedCanvas(t *testing.T) {
 	d := openDevice(t)
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 160*sc[0]/sc[1], 100*sc[0]/sc[1]
-		src := render.NewRetainedCanvas(90*sc[0]/sc[1], 60*sc[0]/sc[1], render.DeviceScale{Num: sc[0], Denom: sc[1]})
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 160*sc.Num/sc.Denom, 100*sc.Num/sc.Denom
+		src := render.NewRetainedCanvas(90*sc.Num/sc.Denom, 60*sc.Num/sc.Denom, sc)
 		src.Draw(render.Rect{W: 90, H: 60}, func(cv *render.Canvas) {
 			cv.RoundedRect(render.Rect{X: 4, Y: 4, W: 80, H: 50}, 8, render.RGBA(30, 90, 200, 200))
 		})
-		parity(t, d, w, h, sc[0], sc[1], 3, func(cv *render.Canvas, frame int) {
+		parity(t, d, w, h, sc, 3, func(cv *render.Canvas, frame int) {
 			if frame == 2 {
 				src.Draw(render.Rect{X: 20, Y: 10, W: 30, H: 20}, func(cv *render.Canvas) {
 					cv.FillRect(render.Rect{X: 20, Y: 10, W: 30, H: 20}, render.RGB(240, 200, 20))
@@ -1288,9 +1288,9 @@ func TestRenderRetainedCanvas(t *testing.T) {
 func TestRenderBlackAndWhiteStrikes(t *testing.T) {
 	d := openDevice(t)
 	face := fixtureFont(t, "bitmap/mono-strike.otb")
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 160*sc[0]/sc[1], 80*sc[0]/sc[1]
-		parity(t, d, w, h, sc[0], sc[1], 2, func(cv *render.Canvas, _ int) {
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 160*sc.Num/sc.Denom, 80*sc.Num/sc.Denom
+		parity(t, d, w, h, sc, 2, func(cv *render.Canvas, _ int) {
 			cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 			face.Shape("WoW", 12).Draw(cv, 4, 20, render.RGB(240, 240, 240))
 			prev := cv.PushAlpha(0.5)
@@ -1308,9 +1308,9 @@ func TestRenderBlackAndWhiteStrikes(t *testing.T) {
 func TestRenderColorGlyphs(t *testing.T) {
 	d := openDevice(t)
 	faces := []*render.Typeface{fixtureFont(t, "color/twemoji_smiley-glyf_colr_1.ttf"), fixtureFont(t, "color/twemoji_smiley-picosvg.ttf"), fixtureFont(t, "color/twemoji_smiley-sbix.ttf")}
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 200*sc[0]/sc[1], 110*sc[0]/sc[1]
-		parity(t, d, w, h, sc[0], sc[1], 2, func(cv *render.Canvas, _ int) {
+	for _, sc := range []render.DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 200*sc.Num/sc.Denom, 110*sc.Num/sc.Denom
+		parity(t, d, w, h, sc, 2, func(cv *render.Canvas, _ int) {
 			cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 			for i, face := range faces {
 				x := 4 + 64*i
@@ -1332,7 +1332,7 @@ func TestALongDiagonalLineDrawsAlongItselfAsTheCPUDoes(t *testing.T) {
 	d := openDevice(t)
 	const w, h = 300, 300
 	red := render.RGBA(220, 40, 50, 255)
-	parity(t, d, w, h, 3, 2, 1, func(cv *render.Canvas, _ int) {
+	parity(t, d, w, h, render.DeviceScale{Num: 3, Denom: 2}, 1, func(cv *render.Canvas, _ int) {
 		cv.Clear(cv.Rect(), render.RGBA(16, 18, 24, 255))
 		cv.Line(2, 3, 195, 190, 2, red)
 		cv.Line(10, 150, 190, 140, 3, red)

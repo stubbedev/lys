@@ -47,19 +47,19 @@ func refRoundedMask(l *Layer, r Rect, radii Corners, region Rect) {
 }
 
 type boxCase struct {
-	r          Rect
-	radii      Corners
-	num, denom int
-	clip       Rect
+	r     Rect
+	radii Corners
+	scale DeviceScale
+	clip  Rect
 }
 
 func boxCases() []boxCase {
 	var cases []boxCase
-	for _, sc := range [][2]int{{1, 1}, {3, 2}, {5, 4}, {2, 1}} {
+	for _, sc := range []DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}, {Num: 5, Denom: 4}, {Num: 2, Denom: 1}} {
 		for _, r := range []Rect{{X: 3, Y: 2, W: 40, H: 30}, {X: 0, Y: 0, W: 1, H: 1}, {X: 5, Y: 7, W: 2, H: 20}, {X: -4, Y: 3, W: 30, H: 3}} {
 			for _, radii := range []Corners{{}, {TopLeft: 4, TopRight: 4, BottomRight: 4, BottomLeft: 4}, {TopLeft: 9, BottomRight: 2}, {TopLeft: 50, TopRight: 50, BottomRight: 50, BottomLeft: 50}} {
 				for _, clip := range []Rect{{W: 100, H: 80}, {X: 10, Y: 9, W: 13, H: 11}} {
-					cases = append(cases, boxCase{r: r, radii: radii, num: sc[0], denom: sc[1], clip: clip})
+					cases = append(cases, boxCase{r: r, radii: radii, scale: sc, clip: clip})
 				}
 			}
 		}
@@ -69,7 +69,7 @@ func boxCases() []boxCase {
 
 func (bc boxCase) canvas() *Canvas {
 	const w, h = 100, 80
-	c := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: bc.num, Denom: bc.denom})
+	c := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, bc.scale)
 	c.ClearDevice(c.Rect(), RGB(20, 30, 40))
 	c.clip = bc.clip
 	return c
@@ -113,7 +113,7 @@ func TestRoundedMaskMatchesThePerPixelCoverage(t *testing.T) {
 
 func TestSolidSpanStaysInsideTheFullCoverage(t *testing.T) {
 	for i, bc := range boxCases() {
-		b, rc := DeviceBox(bc.r, bc.radii, DeviceScale{Num: bc.num, Denom: bc.denom})
+		b, rc := DeviceBox(bc.r, bc.radii, bc.scale)
 		sp := bc.canvas().Rect()
 		solid := solidSpan(b, rc, sp)
 		for y := solid.Y; y < solid.Y+solid.H; y++ {
@@ -123,7 +123,7 @@ func TestSolidSpanStaysInsideTheFullCoverage(t *testing.T) {
 				}
 			}
 		}
-		square := bc.radii == Corners{} && bc.r.W > 2 && bc.r.H > 2 && bc.num == bc.denom
+		square := bc.radii == Corners{} && bc.r.W > 2 && bc.r.H > 2 && bc.scale.Num == bc.scale.Denom
 		if square && solid != sp.Intersect(bc.r) {
 			t.Errorf("case %d: a square box's solid span is %+v, want all of it, %+v", i, solid, sp.Intersect(bc.r))
 		}

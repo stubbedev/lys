@@ -142,26 +142,26 @@ func TestGlyphAtlasWarmDrawAllocatesNothing(t *testing.T) {
 // origin offset shifts the whole line and fails here.
 func TestGlyphDrawPlacesInkAroundBaseline(t *testing.T) {
 	tf := testTypeface(t)
-	for _, dev := range []struct{ num, denom int }{{1, 1}, {240, 120}} {
+	for _, dev := range []DeviceScale{{Num: 1, Denom: 1}, {Num: 240, Denom: 120}} {
 		lw, lh := 200, 120 // logical canvas
-		dw, lhDev := lw*dev.num/dev.denom, lh*dev.num/dev.denom
+		dw, lhDev := lw*dev.Num/dev.Denom, lh*dev.Num/dev.Denom
 		data := make([]byte, Stride(dw)*lhDev)
-		cv := NewScaled(data, Stride(dw), dw, lhDev, DeviceScale{Num: dev.num, Denom: dev.denom})
+		cv := NewScaled(data, Stride(dw), dw, lhDev, dev)
 		tf.Draw(cv, tf.Shape("gx", 20), 10, lh-40, RGB(255, 255, 255))
 		bounds, count := inkBounds(data, Stride(dw), dw, lhDev)
 		if count == 0 {
-			t.Fatalf("scale %d/%d: no ink drawn", dev.num, dev.denom)
+			t.Fatalf("scale %d/%d: no ink drawn", dev.Num, dev.Denom)
 		}
-		base := (lh - 40) * dev.num / dev.denom
-		penX := 10 * dev.num / dev.denom
+		base := (lh - 40) * dev.Num / dev.Denom
+		penX := 10 * dev.Num / dev.Denom
 		if bounds.Y >= base {
-			t.Errorf("scale %d/%d: ink top at y=%d is below the baseline %d", dev.num, dev.denom, bounds.Y, base)
+			t.Errorf("scale %d/%d: ink top at y=%d is below the baseline %d", dev.Num, dev.Denom, bounds.Y, base)
 		}
 		if bounds.Y+bounds.H <= base {
-			t.Errorf("scale %d/%d: ink bottom at y=%d never crosses the baseline %d; the line is shifted up", dev.num, dev.denom, bounds.Y+bounds.H, base)
+			t.Errorf("scale %d/%d: ink bottom at y=%d never crosses the baseline %d; the line is shifted up", dev.Num, dev.Denom, bounds.Y+bounds.H, base)
 		}
 		if bounds.X < penX-2 || bounds.X > penX+6 {
-			t.Errorf("scale %d/%d: ink starts at x=%d, want within a few pixels of the pen %d", dev.num, dev.denom, bounds.X, penX)
+			t.Errorf("scale %d/%d: ink starts at x=%d, want within a few pixels of the pen %d", dev.Num, dev.Denom, bounds.X, penX)
 		}
 	}
 }

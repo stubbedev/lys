@@ -6,28 +6,28 @@ import (
 )
 
 type roundedShape struct {
-	name       string
-	r          Rect
-	radii      Corners
-	num, denom int
-	col        Color
-	clip       Rect
+	name  string
+	r     Rect
+	radii Corners
+	scale DeviceScale
+	col   Color
+	clip  Rect
 }
 
 func roundedShapes() []roundedShape {
 	return []roundedShape{
-		{"panel", Rect{X: 10, Y: 12, W: 980, H: 780}, UniformCorners(16), 1, 1, RGBA(20, 40, 60, 180), Rect{}},
-		{"scaled", Rect{X: 3, Y: 5, W: 600, H: 400}, Corners{TopLeft: 12, TopRight: 4, BottomRight: 30, BottomLeft: 0}, 3, 2, RGBA(200, 10, 90, 255), Rect{}},
-		{"pill", Rect{X: 7, Y: 9, W: 400, H: 41}, UniformCorners(999), 5, 4, RGBA(0, 0, 0, 77), Rect{}},
-		{"circle", Rect{X: 20, Y: 20, W: 301, H: 301}, UniformCorners(200), 1, 1, RGBA(90, 90, 255, 255), Rect{}},
-		{"clipped", Rect{X: 0, Y: 0, W: 700, H: 500}, UniformCorners(24), 1, 1, RGBA(10, 120, 10, 128), Rect{X: 5, Y: 30, W: 600, H: 300}},
-		{"square", Rect{X: 4, Y: 4, W: 500, H: 300}, Corners{}, 1, 1, RGBA(10, 10, 10, 30), Rect{}},
+		{"panel", Rect{X: 10, Y: 12, W: 980, H: 780}, UniformCorners(16), DeviceScale{Num: 1, Denom: 1}, RGBA(20, 40, 60, 180), Rect{}},
+		{"scaled", Rect{X: 3, Y: 5, W: 600, H: 400}, Corners{TopLeft: 12, TopRight: 4, BottomRight: 30, BottomLeft: 0}, DeviceScale{Num: 3, Denom: 2}, RGBA(200, 10, 90, 255), Rect{}},
+		{"pill", Rect{X: 7, Y: 9, W: 400, H: 41}, UniformCorners(999), DeviceScale{Num: 5, Denom: 4}, RGBA(0, 0, 0, 77), Rect{}},
+		{"circle", Rect{X: 20, Y: 20, W: 301, H: 301}, UniformCorners(200), DeviceScale{Num: 1, Denom: 1}, RGBA(90, 90, 255, 255), Rect{}},
+		{"clipped", Rect{X: 0, Y: 0, W: 700, H: 500}, UniformCorners(24), DeviceScale{Num: 1, Denom: 1}, RGBA(10, 120, 10, 128), Rect{X: 5, Y: 30, W: 600, H: 300}},
+		{"square", Rect{X: 4, Y: 4, W: 500, H: 300}, Corners{}, DeviceScale{Num: 1, Denom: 1}, RGBA(10, 10, 10, 30), Rect{}},
 	}
 }
 
 func (s roundedShape) canvas() *Canvas {
 	const w, h = 1100, 900
-	cv := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: s.num, Denom: s.denom})
+	cv := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, s.scale)
 	cv.Clear(cv.Rect(), RGB(240, 230, 220))
 	if !s.clip.Empty() {
 		cv.clip = cv.clip.Intersect(s.clip)
@@ -47,7 +47,7 @@ func TestRoundedRectEvaluatesItsDistanceOnlyAlongItsEdges(t *testing.T) {
 			want := s.canvas()
 			full := want.MapRect(s.r)
 			box := want.clip.Intersect(full)
-			rad := RoundedRadius(full, s.radii.TopLeft, DeviceScale{Num: s.num, Denom: s.denom})
+			rad := RoundedRadius(full, s.radii.TopLeft, s.scale)
 			for y := box.Y; y < box.Y+box.H; y++ {
 				for x := box.X; x < box.X+box.W; x++ {
 					blendCovF(want, x, y, s.col, EdgeCoverage(RoundRectDistance(float32(x)+0.5, float32(y)+0.5, full.box(), rad)))

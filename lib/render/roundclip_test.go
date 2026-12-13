@@ -72,16 +72,16 @@ func roundedScene(cv *Canvas) (Rect, Corners) {
 // layer, masked to the rounded box and blended back would give: each
 // pixel scaled by the box's coverage of it.
 func TestARoundedClipScalesACallByTheBoxsCoverage(t *testing.T) {
-	for _, sc := range [][2]int{{1, 1}, {3, 2}} {
-		w, h := 64*sc[0]/sc[1], 48*sc[0]/sc[1]
+	for _, sc := range []DeviceScale{{Num: 1, Denom: 1}, {Num: 3, Denom: 2}} {
+		w, h := 64*sc.Num/sc.Denom, 48*sc.Num/sc.Denom
 		for name, call := range roundedCalls(t) {
-			got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
+			got := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, sc)
 			r, radii := roundedScene(got)
 			prev := got.PushClipRounded(r, radii)
 			call(got)
 			got.PopClipRounded(prev)
 
-			want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, DeviceScale{Num: sc[0], Denom: sc[1]})
+			want := NewScaled(make([]byte, Stride(w)*h), Stride(w), w, h, sc)
 			roundedScene(want)
 			region := want.MapRect(r)
 			l := want.ScratchLayer(region)
@@ -90,7 +90,7 @@ func TestARoundedClipScalesACallByTheBoxsCoverage(t *testing.T) {
 			want.DrawLayer(l, region, BlendNormal)
 			l.Release()
 			if !bytes.Equal(got.data, want.data) {
-				t.Errorf("%s at %d/%d: the rounded clip's pixels differ from the masked layer's", name, sc[0], sc[1])
+				t.Errorf("%s at %d/%d: the rounded clip's pixels differ from the masked layer's", name, sc.Num, sc.Denom)
 			}
 		}
 	}
