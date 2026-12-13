@@ -354,7 +354,7 @@ func RequireNoHostSession(t testing.TB) {
 		_ = display.Context().Close()
 		t.Errorf("a compositor answers at %s in %s", cmp.Or(os.Getenv(displayEnv), "wayland-0"), os.Getenv(runtimeEnv))
 	}
-	if conn, err := native.Dial(ctx, native.Options{ClientName: "lys testhome", Timeout: probeTimeout}); err == nil {
+	if conn, err := native.Dial(ctx, os.Getenv, native.Options{ClientName: "lys testhome", Timeout: probeTimeout}); err == nil {
 		_ = conn.Close()
 		t.Errorf("a sound server answers at %s", os.Getenv(pulseEnv))
 	}

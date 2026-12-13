@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const (
@@ -50,7 +51,7 @@ type pulseOut struct {
 
 func openPulse(pcm io.Reader, format AudioFormat, name string) (audioOut, error) {
 	ctx := context.Background()
-	c, err := native.Dial(ctx, native.Options{ClientName: name, Timeout: audioClientTimeout})
+	c, err := native.Dial(ctx, xdg.OS, native.Options{ClientName: name, Timeout: audioClientTimeout})
 	if err != nil {
 		return nil, fmt.Errorf("media: connect to the PulseAudio server: %w", err)
 	}

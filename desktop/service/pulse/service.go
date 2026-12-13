@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/pulse/native"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // clientName is the application.name the service connects as.
@@ -134,7 +135,7 @@ func Start(server string) *Service {
 // queue until ready closes.
 func (s *Service) open(ctx context.Context) (*session, error) {
 	sess := &session{ready: make(chan struct{}), abort: make(chan struct{})}
-	conn, err := native.Dial(ctx, native.Options{
+	conn, err := native.Dial(ctx, xdg.OS, native.Options{
 		Server:      s.server,
 		ClientName:  clientName,
 		OnSubscribe: func(ev native.SubscribeEvent) { s.handleEvent(sess, ev) },

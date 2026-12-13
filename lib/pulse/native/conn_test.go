@@ -47,7 +47,7 @@ func monitor() native.SourceInfo {
 func dial(t *testing.T, srv *pulsetest.Server, opts native.Options) *native.Conn {
 	t.Helper()
 	opts.Server = srv.Addr()
-	c, err := native.Dial(context.Background(), opts)
+	c, err := native.Dial(context.Background(), noEnv, opts)
 	if err != nil {
 		t.Fatalf("Dial: %v", err)
 	}
@@ -117,12 +117,12 @@ func TestADevicesMonitorIndexQueriesTheDeviceOnItsOtherSide(t *testing.T) {
 func TestDialRejectsOldServer(t *testing.T) {
 	srv := pulsetest.New(t)
 	srv.SetVersion(native.MinServerVersion - 1)
-	_, err := native.Dial(context.Background(), native.Options{Server: srv.Addr()})
+	_, err := native.Dial(context.Background(), noEnv, native.Options{Server: srv.Addr()})
 	if err == nil {
 		t.Fatal("a protocol-23 server was accepted")
 	}
 	srv.SetVersion(native.MinServerVersion)
-	c, err := native.Dial(context.Background(), native.Options{Server: srv.Addr()})
+	c, err := native.Dial(context.Background(), noEnv, native.Options{Server: srv.Addr()})
 	if err != nil {
 		t.Fatalf("a protocol-24 server was refused: %v", err)
 	}
@@ -135,7 +135,7 @@ func TestDialRejectsOldServer(t *testing.T) {
 func TestDialReportsAuthFailure(t *testing.T) {
 	srv := pulsetest.New(t)
 	srv.FailNext(native.CmdAuth, native.ErrAccess)
-	_, err := native.Dial(context.Background(), native.Options{Server: srv.Addr()})
+	_, err := native.Dial(context.Background(), noEnv, native.Options{Server: srv.Addr()})
 	if !errors.Is(err, native.ErrAccess) {
 		t.Fatalf("Dial = %v, want ErrAccess", err)
 	}
@@ -144,12 +144,12 @@ func TestDialReportsAuthFailure(t *testing.T) {
 func TestDialTriesEachServer(t *testing.T) {
 	srv := pulsetest.New(t)
 	missing := "unix:" + filepath.Join(sockdir.Dir(t), "absent")
-	c, err := native.Dial(context.Background(), native.Options{Server: missing + " " + srv.Addr()})
+	c, err := native.Dial(context.Background(), noEnv, native.Options{Server: missing + " " + srv.Addr()})
 	if err != nil {
 		t.Fatalf("Dial with a dead first server: %v", err)
 	}
 	_ = c.Close()
-	if _, err := native.Dial(context.Background(), native.Options{Server: missing}); err == nil {
+	if _, err := native.Dial(context.Background(), noEnv, native.Options{Server: missing}); err == nil {
 		t.Fatal("Dial of a missing socket succeeded")
 	}
 }
@@ -335,7 +335,7 @@ func TestMalformedReplyFailsOnlyThatRequest(t *testing.T) {
 			_ = native.WriteFrame(nc, native.Frame{Channel: native.ControlChannel, Payload: native.EncodePacket(native.CmdReply, pkt.Tag, w.Bytes())})
 		}
 	}()
-	c, err := native.Dial(context.Background(), native.Options{Server: "unix:" + path})
+	c, err := native.Dial(context.Background(), noEnv, native.Options{Server: "unix:" + path})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -396,7 +396,7 @@ func swallowingServer(t *testing.T) (addr string, swallowed <-chan uint32) {
 
 func TestRequestTimesOut(t *testing.T) {
 	addr, _ := swallowingServer(t)
-	c, err := native.Dial(context.Background(), native.Options{Server: addr, Timeout: 50 * time.Millisecond})
+	c, err := native.Dial(context.Background(), noEnv, native.Options{Server: addr, Timeout: 50 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -518,3 +518,5 @@ func TestDisconnectEndsRecordStreams(t *testing.T) {
 		t.Errorf("Err = %v, want the connection error", stream.Err())
 	}
 }
+
+func noEnv(string) string { return "" }

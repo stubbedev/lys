@@ -44,7 +44,8 @@ var ErrClosed = errors.New("pulse: connection closed")
 type Options struct {
 	// Server is a PulseAudio server string ("unix:/path", "/path",
 	// "tcp:host:port", optionally several separated by spaces). Empty
-	// means $PULSE_SERVER, then $XDG_RUNTIME_DIR/pulse/native.
+	// means the environment's $PULSE_SERVER, then
+	// $XDG_RUNTIME_DIR/pulse/native.
 	Server string
 	// ClientName becomes the client's application.name.
 	ClientName string
@@ -92,12 +93,13 @@ type Conn struct {
 }
 
 // Dial connects and authenticates, trying each address of the server
-// string in turn.
-func Dial(ctx context.Context, opts Options) (*Conn, error) {
-	addrs, err := serverAddresses(opts.Server)
+// string in turn; env locates the default server and the auth cookie.
+func Dial(ctx context.Context, env xdg.Env, opts Options) (*Conn, error) {
+	addrs, err := serverAddresses(env, opts.Server)
 	if err != nil {
 		return nil, err
 	}
+	cookie := loadCookie(env)
 	var lastErr error
 	for _, addr := range addrs {
 		var d net.Dialer
@@ -107,7 +109,7 @@ func Dial(ctx context.Context, opts Options) (*Conn, error) {
 			continue
 		}
 		c := newConn(nc, opts)
-		if err := c.handshake(ctx, opts.ClientName); err != nil {
+		if err := c.handshake(ctx, cookie, opts.ClientName); err != nil {
 			c.shutdown(err)
 			lastErr = fmt.Errorf("pulse: %s: %w", addr, err)
 			continue
@@ -141,10 +143,10 @@ func newConn(nc net.Conn, opts Options) *Conn {
 }
 
 // handshake is AUTH then SET_CLIENT_NAME (libpulse's setup_context).
-func (c *Conn) handshake(ctx context.Context, clientName string) error {
+func (c *Conn) handshake(ctx context.Context, cookie []byte, clientName string) error {
 	var auth Writer
 	auth.U32(ProtocolVersion)
-	auth.Arbitrary(loadCookie(xdg.OS))
+	auth.Arbitrary(cookie)
 	r, err := c.request(ctx, CmdAuth, &auth, nil)
 	if err != nil {
 		return err
@@ -504,20 +506,20 @@ func (a address) String() string { return a.network + ":" + a.address }
 const systemSocket = "/var/run/pulse/native"
 
 // serverAddresses resolves a server string the way libpulse does:
-// the explicit string, else $PULSE_SERVER, else context.c's default
+// the explicit string, else env's $PULSE_SERVER, else context.c's default
 // list - the per-user socket (pa_runtime_path: $PULSE_RUNTIME_PATH,
 // else $XDG_RUNTIME_DIR/pulse), then the system-wide one. An entry
 // prefixed "{id}" applies only on the machine whose machine-id or
 // host name is id.
-func serverAddresses(server string) ([]address, error) {
+func serverAddresses(env xdg.Env, server string) ([]address, error) {
 	if server == "" {
-		server = os.Getenv("PULSE_SERVER")
+		server = env("PULSE_SERVER")
 	}
 	if server == "" {
 		var out []address
-		if dir := os.Getenv("PULSE_RUNTIME_PATH"); dir != "" {
+		if dir := env("PULSE_RUNTIME_PATH"); dir != "" {
 			out = append(out, address{network: "unix", address: filepath.Join(dir, "native")})
-		} else if runtime := os.Getenv("XDG_RUNTIME_DIR"); runtime != "" {
+		} else if runtime := env("XDG_RUNTIME_DIR"); runtime != "" {
 			out = append(out, address{network: "unix", address: filepath.Join(runtime, "pulse", "native")})
 		}
 		return append(out, address{network: "unix", address: systemSocket}), nil

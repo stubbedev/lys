@@ -128,7 +128,7 @@ func TestCloseFailsAHandlersRequestInFlight(t *testing.T) {
 	addr, swallowed := swallowingServer(t)
 	conns := make(chan *native.Conn, 1)
 	errs := make(chan error, 1)
-	c, err := native.Dial(context.Background(), native.Options{Server: addr, Timeout: time.Hour, OnSubscribe: func(native.SubscribeEvent) {
+	c, err := native.Dial(context.Background(), noEnv, native.Options{Server: addr, Timeout: time.Hour, OnSubscribe: func(native.SubscribeEvent) {
 		_, err := (<-conns).ServerInfo(context.Background())
 		errs <- err
 	}})

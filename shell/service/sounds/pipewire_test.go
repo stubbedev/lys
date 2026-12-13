@@ -124,7 +124,7 @@ func TestANotificationSoundPlaysOnAPrivatePipeWire(t *testing.T) {
 		mu     sync.Mutex
 		inputs []uint32
 	)
-	watch, err := native.Dial(ctx, native.Options{Server: server, ClientName: "watcher", OnSubscribe: func(ev native.SubscribeEvent) {
+	watch, err := native.Dial(ctx, os.Getenv, native.Options{Server: server, ClientName: "watcher", OnSubscribe: func(ev native.SubscribeEvent) {
 		if ev.Facility == native.FacilitySinkInput && ev.Operation == native.OpNew {
 			mu.Lock()
 			inputs = append(inputs, ev.Index)

@@ -42,7 +42,7 @@ func scripted[I, D ~uint32](index I) native.StreamInfo[I, D] {
 func dial(t *testing.T, srv *pulsetest.Server, opts native.Options) *native.Conn {
 	t.Helper()
 	opts.Server = srv.Addr()
-	c, err := native.Dial(t.Context(), opts)
+	c, err := native.Dial(t.Context(), noEnv, opts)
 	if err != nil {
 		t.Fatalf("Dial: %v", err)
 	}
@@ -143,3 +143,5 @@ func TestADisconnectedClientsStreamsLeaveTheListings(t *testing.T) {
 	default:
 	}
 }
+
+func noEnv(string) string { return "" }
