@@ -371,11 +371,11 @@ func (c *Browser) Begin(o Options) {
 	c.items = newItemSet()
 	c.s = newSession(c.mounts, browse{
 		kinds: o.Kinds, folder: o.Folder, home: c.d.Home, files: o.Files, view: c.view,
-		cols: columns{kind: c.kinds.kind, items: c.itemCount},
+		cols:   columns{kind: c.kinds.kind, items: c.itemCount},
+		hidden: c.hidden, recursive: c.recursive, recentFile: c.d.RecentFile, trashDirs: c.d.TrashDirs,
+		request: c.requestListing,
 	})
 	c.thumbs = newThumbSet(c.s.dir, c.thumbBudget)
-	c.s.hidden, c.s.recursive, c.s.recentFile, c.s.trashDirs = c.hidden, c.recursive, c.d.RecentFile, c.d.TrashDirs
-	c.s.request = c.requestListing
 	c.build()
 	c.s.refresh()
 	c.relist()
@@ -816,9 +816,8 @@ func statPath(mounts *vfs.Mounts, loc string) func() pathStat {
 
 // requestListing reads dir off the loop and lists it once read, unless
 // the browse moved on; it starts following dir on disk.
-func (c *Browser) requestListing(dir string) {
+func (c *Browser) requestListing(s *session, dir string) {
 	c.showThumbsOf(dir)
-	s := c.s
 	c.offLoop.Go(func() {
 		l := s.read(dir)
 		c.d.Invoke(func() {

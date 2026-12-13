@@ -23,7 +23,7 @@ func pngs(name string) bool { return strings.HasSuffix(name, ".png") }
 
 func open(t *testing.T, kinds Kinds, folder string, files func(string) bool) *session {
 	t.Helper()
-	s := newSession(testMounts, browse{kinds: kinds, folder: folder, home: "/nonexistent-home", files: files, view: defaultView, cols: testColumns(t)})
+	s := newSession(testMounts, browse{kinds: kinds, folder: folder, home: "/nonexistent-home", files: files, view: defaultView, cols: testColumns(t), request: readAtOnce})
 	s.refresh()
 	return s
 }
@@ -36,7 +36,7 @@ func TestSessionStartsInTheRequestedFolderElseHome(t *testing.T) {
 	if s := open(t, FilesAndFolders, UsableFolder(filepath.Join(root, "b.txt")), nil); s.dir != "/nonexistent-home" {
 		t.Errorf("a file as the folder = %s, want home", s.dir)
 	}
-	if s := newSession(testMounts, browse{kinds: FilesAndFolders, view: defaultView, cols: testColumns(t)}); s.dir != "/" {
+	if s := newSession(testMounts, browse{kinds: FilesAndFolders, view: defaultView, cols: testColumns(t), request: readAtOnce}); s.dir != "/" {
 		t.Errorf("no folder and no home = %s, want /", s.dir)
 	}
 }
@@ -199,13 +199,29 @@ func TestSessionHiddenRules(t *testing.T) {
 	}
 }
 
+// A browse starts with the toggles it is given: hidden files shown or
+// not from its first listing, and its recent list and trash places.
+func TestASessionStartsWithTheTogglesItIsGiven(t *testing.T) {
+	root := t.TempDir()
+	browsertest.Touch(t, root, "keep.txt", ".dot")
+	trash := func() []string { return []string{"/trash"} }
+	shown := newSession(testMounts, browse{kinds: FilesAndFolders, folder: root, view: defaultView, cols: testColumns(t), request: readAtOnce, hidden: true, recursive: true, recentFile: "/recent.xbel", trashDirs: trash})
+	shown.refresh()
+	if got := names(shown.entries); len(got) != 2 || !shown.recursive || shown.recentFile != "/recent.xbel" || !slices.Equal(shown.trashDirs(), []string{"/trash"}) {
+		t.Errorf("started with %v, recursive %v, recent %q", got, shown.recursive, shown.recentFile)
+	}
+	plain := open(t, FilesAndFolders, root, nil)
+	if got := names(plain.entries); !slices.Equal(got, []string{"keep.txt"}) || plain.recursive || plain.recentFile != "" || plain.trashDirs != nil {
+		t.Errorf("a plain browse started with %v, recursive %v, recent %q", got, plain.recursive, plain.recentFile)
+	}
+}
+
 // A listing handed over late lands only for the folder still awaited;
 // a reload keeps showing the old listing until the new one lands.
 func TestSessionListingArrivesLate(t *testing.T) {
 	root := browsertest.Tree(t)
-	s := newSession(testMounts, browse{kinds: FilesAndFolders, folder: root, home: "/nonexistent-home", view: defaultView, cols: testColumns(t)})
 	var asked []string
-	s.request = func(dir string) { asked = append(asked, dir) }
+	s := newSession(testMounts, browse{kinds: FilesAndFolders, folder: root, home: "/nonexistent-home", view: defaultView, cols: testColumns(t), request: func(_ *session, dir string) { asked = append(asked, dir) }})
 	s.refresh()
 	if !s.loading || len(s.entries) != 0 || !slices.Equal(asked, []string{root}) {
 		t.Fatalf("loading %v, entries %v, asked %v", s.loading, names(s.entries), asked)

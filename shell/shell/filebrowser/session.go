@@ -79,17 +79,32 @@ type browse struct {
 	files        func(name string) bool
 	view         view
 	cols         columns
+	// hidden and recursive are the view toggles the browse starts with.
+	hidden, recursive bool
+	// recentFile is the recently-used list the Recent place reads.
+	recentFile string
+	// trashDirs are the trash directories the Trash place lists.
+	trashDirs func() []string
+	// request reads a folder's listing for the session and hands it to
+	// its setListing: readAtOnce, or later off the loop.
+	request func(s *session, dir string)
 }
 
 // newSession browses b on mounts. Nothing is listed until the first
-// refresh; listings are read at once until request is replaced.
+// refresh.
 func newSession(mounts *vfs.Mounts, b browse) *session {
-	s := &session{mounts: mounts, kinds: b.kinds, files: b.files, view: b.view, kindCache: map[string]string{}, itemsCache: map[string]itemCount{}}
+	s := &session{
+		mounts: mounts, kinds: b.kinds, files: b.files, view: b.view, kindCache: map[string]string{}, itemsCache: map[string]itemCount{},
+		hidden: b.hidden, recursive: b.recursive, recentFile: b.recentFile, trashDirs: b.trashDirs,
+	}
 	s.cols = columns{kind: func(e Entry) string { return s.kindOf(e, b.cols.kind) }, items: func(e Entry) (int, bool) { return s.itemsOf(e, b.cols.items) }}
-	s.request = func(dir string) { s.setListing(dir, s.read(dir)) }
+	s.request = func(dir string) { b.request(s, dir) }
 	s.dir = startDir(b.folder, b.home)
 	return s
 }
+
+// readAtOnce lists dir for s as it is read.
+func readAtOnce(s *session, dir string) { s.setListing(dir, s.read(dir)) }
 
 // UsableFolder is folder when it is one, else "": a stat, for off the
 // loop, which a folder to start in passes first.
