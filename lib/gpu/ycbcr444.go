@@ -34,19 +34,14 @@ type yuv444Kind struct {
 // Vulkan YCbCr format has the layout of samples like RGB, which a packed
 // 4:4:4 buffer can as every pixel holds all three components.
 func (k yuv444Key) constants() (yuv444Constants, error) {
-	var c yuv444Constants
-	switch k.matrix {
-	case BT601:
-		c.kr, c.kb = 0.299, 0.114
-	case BT709:
-		c.kr, c.kb = 0.2126, 0.0722
-	case BT2020:
-		c.kr, c.kb = 0.2627, 0.0593
-	default:
-		return c, fmt.Errorf("gpu: YCbCr matrix %d is none of BT.601, BT.709, BT.2020", k.matrix)
+	m, err := k.matrix.facts()
+	if err != nil {
+		return yuv444Constants{}, err
 	}
+	c := yuv444Constants{kr: m.kr, kb: m.kb}
 	top := gomath.Exp2(float64(k.bits)) - 1
 	unit := gomath.Exp2(float64(k.bits - 8))
+	//exhaustive:enforce
 	switch k.rng {
 	case LimitedRange:
 		c.lumaScale, c.lumaBase = float32(top/(219*unit)), 16.0/219

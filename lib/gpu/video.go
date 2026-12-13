@@ -313,6 +313,13 @@ const (
 
 func (c chromaFormat) String() string { return [...]string{"4:2:0", "4:2:2", "4:4:4"}[c] }
 
+// factors is how many luma samples across and down share one chroma
+// sample.
+func (c chromaFormat) factors() (h, v int) {
+	f := [...][2]int{chroma420: {2, 2}, chroma422: {2, 1}, chroma444: {1, 1}}[c]
+	return f[0], f[1]
+}
+
 // videoSamples is how a stream's pictures hold their samples: their
 // depth in bits and their chroma format, which pick the pictures'
 // format.
@@ -396,13 +403,8 @@ func (s videoSamples) planeLayout() yuvImageLayout {
 	if s.bits > 8 {
 		r, rg, bits = vk.FormatR16Unorm, vk.FormatR16g16Unorm, 16
 	}
-	switch s.chroma {
-	case chroma422:
-		return biplanar(r, rg, bits, 2, 1, false)
-	case chroma444:
-		return biplanar(r, rg, bits, 1, 1, false)
-	}
-	return biplanar(r, rg, bits, 2, 2, false)
+	h, v := s.chroma.factors()
+	return biplanar(r, rg, bits, h, v, false)
 }
 
 // pixel is the samples' picture format as the renderer samples it,
@@ -410,24 +412,14 @@ func (s videoSamples) planeLayout() yuvImageLayout {
 func (s videoSamples) pixel() pixelFormat { return pixelFormat{vk: s.vk(), planes: 2, ycbcr: true} }
 
 func (s videoSamples) whole(size [2]int) [2]int {
-	switch s.chroma {
-	case chroma420:
-		return [2]int{alignUp(size[0], 2), alignUp(size[1], 2)}
-	case chroma422:
-		return [2]int{alignUp(size[0], 2), size[1]}
-	}
-	return size
+	h, v := s.chroma.factors()
+	return [2]int{alignUp(size[0], h), alignUp(size[1], v)}
 }
 
 // chromaSize is the size of the chroma plane of a w x h picture.
 func (s videoSamples) chromaSize(w, h int) (int, int) {
-	switch s.chroma {
-	case chroma420:
-		return (w + 1) / 2, (h + 1) / 2
-	case chroma422:
-		return (w + 1) / 2, h
-	}
-	return w, h
+	fh, fv := s.chroma.factors()
+	return (w + fh - 1) / fh, (h + fv - 1) / fv
 }
 
 // component is the depth as a video profile names it.
@@ -443,13 +435,11 @@ func (s videoSamples) component() vk.VideoComponentBitDepthFlagsKHR {
 
 // subsampling is the chroma format as a video profile names it.
 func (s videoSamples) subsampling() vk.VideoChromaSubsamplingFlagsKHR {
-	switch s.chroma {
-	case chroma422:
-		return vk.VideoChromaSubsamplingFlagsKHR(vk.VideoChromaSubsampling422BitKhr)
-	case chroma444:
-		return vk.VideoChromaSubsamplingFlagsKHR(vk.VideoChromaSubsampling444BitKhr)
-	}
-	return vk.VideoChromaSubsamplingFlagsKHR(vk.VideoChromaSubsampling420BitKhr)
+	return [...]vk.VideoChromaSubsamplingFlagsKHR{
+		chroma420: vk.VideoChromaSubsamplingFlagsKHR(vk.VideoChromaSubsampling420BitKhr),
+		chroma422: vk.VideoChromaSubsamplingFlagsKHR(vk.VideoChromaSubsampling422BitKhr),
+		chroma444: vk.VideoChromaSubsamplingFlagsKHR(vk.VideoChromaSubsampling444BitKhr),
+	}[s.chroma]
 }
 
 // videoTiling finds the tiling of samples' format among the formats the

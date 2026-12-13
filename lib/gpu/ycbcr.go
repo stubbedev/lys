@@ -50,6 +50,25 @@ const (
 	BT2020
 )
 
+// matrixFacts is what a matrix is to Vulkan and to the 4:4:4 shader: the
+// sampler's model conversion and the luma weights of red and blue.
+type matrixFacts struct {
+	model  vk.SamplerYcbcrModelConversion
+	kr, kb float32
+}
+
+func (m YCbCrMatrix) facts() (matrixFacts, error) {
+	facts := [...]matrixFacts{
+		BT601:  {vk.SamplerYcbcrModelConversionYcbcr601, 0.299, 0.114},
+		BT709:  {vk.SamplerYcbcrModelConversionYcbcr709, 0.2126, 0.0722},
+		BT2020: {vk.SamplerYcbcrModelConversionYcbcr2020, 0.2627, 0.0593},
+	}
+	if int(m) >= len(facts) {
+		return matrixFacts{}, fmt.Errorf("gpu: YCbCr matrix %d is none of BT.601, BT.709, BT.2020", m)
+	}
+	return facts[m], nil
+}
+
 // YCbCrRange is the range a YUV buffer's samples span.
 type YCbCrRange uint8
 
@@ -97,16 +116,12 @@ type ycbcrKind struct {
 
 func (c YCbCr) key(pf pixelFormat, features vk.FormatFeatureFlags) (ycbcrKey, error) {
 	k := ycbcrKey{vf: pf.vk, swap: pf.swapped, filter: vk.FilterNearest}
-	switch c.Matrix {
-	case BT601:
-		k.model = vk.SamplerYcbcrModelConversionYcbcr601
-	case BT709:
-		k.model = vk.SamplerYcbcrModelConversionYcbcr709
-	case BT2020:
-		k.model = vk.SamplerYcbcrModelConversionYcbcr2020
-	default:
-		return ycbcrKey{}, fmt.Errorf("gpu: YCbCr matrix %d is none of BT.601, BT.709, BT.2020", c.Matrix)
+	m, err := c.Matrix.facts()
+	if err != nil {
+		return ycbcrKey{}, err
 	}
+	k.model = m.model
+	//exhaustive:enforce
 	switch c.Range {
 	case LimitedRange:
 		k.rng = vk.SamplerYcbcrRangeItuNarrow
@@ -115,7 +130,6 @@ func (c YCbCr) key(pf pixelFormat, features vk.FormatFeatureFlags) (ycbcrKey, er
 	default:
 		return ycbcrKey{}, fmt.Errorf("gpu: YCbCr range %d is neither limited nor full", c.Range)
 	}
-	var err error
 	if k.x, err = location(c.Chroma.X, SitedAt0, features); err != nil {
 		return ycbcrKey{}, err
 	}
