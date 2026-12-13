@@ -77,29 +77,29 @@ func (m serviceMethods) CreateCollection(props map[string]dbus.Variant, alias st
 	if label == "" {
 		label = alias
 	}
-	prompt, derr := s.newPrompt(func(ctx context.Context) (bool, dbus.Variant) {
+	prompt, derr := s.newPrompt(func(ctx context.Context) secretbus.Completion {
 		password, ok, err := s.cfg.Prompter.NewPassword(ctx, label)
 		if err != nil || !ok {
 			m.s.logPromptErr("create collection", err)
-			return true, dbus.MakeVariant(secretbus.NoObject)
+			return dismissed(secretbus.NoObject)
 		}
 		defer clear(password)
 		kr, err := keyring.New(label, password, s.cfg.Derivation, s.now())
 		if err != nil {
 			m.s.cfg.Logf("secrets: create collection %q: %v", label, err)
-			return true, dbus.MakeVariant(secretbus.NoObject)
+			return dismissed(secretbus.NoObject)
 		}
 		id, err := s.addCollection(func(taken func(string) bool) string { return idFor(label, taken) }, kr)
 		if err != nil {
 			m.s.cfg.Logf("secrets: create collection %q: %v", label, err)
-			return true, dbus.MakeVariant(secretbus.NoObject)
+			return dismissed(secretbus.NoObject)
 		}
 		if alias != "" {
 			if err := s.setAlias(alias, id); err != nil {
 				m.s.cfg.Logf("secrets: alias %s: %v", alias, err)
 			}
 		}
-		return false, dbus.MakeVariant(collectionPath(id))
+		return completed(collectionPath(id))
 	})
 	if derr != nil {
 		return "", "", derr
@@ -164,19 +164,19 @@ func (m serviceMethods) Unlock(sender dbus.Sender, objects []dbus.ObjectPath) ([
 	if len(pending) == 0 && len(pendingVault) == 0 && len(pendingReads) == 0 {
 		return unlocked, secretbus.NoObject, nil
 	}
-	prompt, derr := s.newPrompt(func(ctx context.Context) (bool, dbus.Variant) {
+	prompt, derr := s.newPrompt(func(ctx context.Context) secretbus.Completion {
 		done := []dbus.ObjectPath{}
 		reads := pendingReads
 		for _, id := range slices.Sorted(maps.Keys(pending)) {
 			if !s.promptUnlock(ctx, id) {
-				return true, dbus.MakeVariant(done)
+				return dismissed(done)
 			}
 			readable, confirm := r.unlocked(pending[id])
 			done, reads = append(done, readable...), append(reads, confirm...)
 		}
 		if len(pendingVault) > 0 {
 			if !s.promptVaultUnlock(ctx) {
-				return true, dbus.MakeVariant(done)
+				return dismissed(done)
 			}
 			done = append(done, pendingVault...)
 		}
@@ -185,11 +185,11 @@ func (m serviceMethods) Unlock(sender dbus.Sender, objects []dbus.ObjectPath) ([
 			c, iid, ok := s.resolveLocked(p)
 			s.mu.Unlock()
 			if ok && iid != 0 && !r.confirmRead(ctx, s, itemRef{c.id, iid}) {
-				return true, dbus.MakeVariant(done)
+				return dismissed(done)
 			}
 			done = append(done, p)
 		}
-		return false, dbus.MakeVariant(done)
+		return completed(done)
 	})
 	if derr != nil {
 		return nil, "", derr
@@ -270,26 +270,26 @@ func (m serviceMethods) ChangeLock(collection dbus.ObjectPath) (dbus.ObjectPath,
 	if !ok || item != 0 {
 		return "", noSuchObject(collection)
 	}
-	return s.newPrompt(func(ctx context.Context) (bool, dbus.Variant) {
+	return s.newPrompt(func(ctx context.Context) secretbus.Completion {
 		if !s.promptUnlock(ctx, c.id) {
-			return true, dbus.MakeVariant("")
+			return dismissed("")
 		}
 		password, ok, err := s.cfg.Prompter.NewPassword(ctx, c.id)
 		if err != nil || !ok {
 			m.s.logPromptErr("change the password of "+c.id, err)
-			return true, dbus.MakeVariant("")
+			return dismissed("")
 		}
 		defer clear(password)
 		rekey, err := keyring.NewRekey(password, s.cfg.Derivation)
 		if err != nil {
 			m.s.cfg.Logf("secrets: change the password of %s: %v", c.id, err)
-			return true, dbus.MakeVariant("")
+			return dismissed("")
 		}
 		if err := s.changeKey(c, rekey); err != nil {
 			m.s.cfg.Logf("secrets: change the password of %s: %v", c.id, err)
-			return true, dbus.MakeVariant("")
+			return dismissed("")
 		}
-		return false, dbus.MakeVariant("")
+		return completed("")
 	})
 }
 
@@ -517,17 +517,17 @@ func (m collectionMethods) CreateItem(sender dbus.Sender, props map[string]dbus.
 		path, derr := create()
 		return path, secretbus.NoObject, derr
 	}
-	prompt, derr := s.newPrompt(func(ctx context.Context) (bool, dbus.Variant) {
+	prompt, derr := s.newPrompt(func(ctx context.Context) secretbus.Completion {
 		if !s.promptUnlock(ctx, c.id) {
 			clear(value)
-			return true, dbus.MakeVariant(secretbus.NoObject)
+			return dismissed(secretbus.NoObject)
 		}
 		path, derr := create()
 		if derr != nil {
 			m.s.cfg.Logf("secrets: create an item in %s: %v", c.id, derr)
-			return true, dbus.MakeVariant(secretbus.NoObject)
+			return dismissed(secretbus.NoObject)
 		}
-		return false, dbus.MakeVariant(path)
+		return completed(path)
 	})
 	if derr != nil {
 		clear(value)
@@ -683,7 +683,7 @@ func (m sessionMethods) Close(sender dbus.Sender) *dbus.Error {
 type prompt struct {
 	s    *Service
 	path dbus.ObjectPath
-	run  func(ctx context.Context) (dismissed bool, result dbus.Variant)
+	run  func(ctx context.Context) secretbus.Completion
 
 	mu      sync.Mutex
 	started bool
@@ -691,7 +691,7 @@ type prompt struct {
 	off     func()
 }
 
-func (s *Service) newPrompt(run func(ctx context.Context) (bool, dbus.Variant)) (dbus.ObjectPath, *dbus.Error) {
+func (s *Service) newPrompt(run func(ctx context.Context) secretbus.Completion) (dbus.ObjectPath, *dbus.Error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := &prompt{s: s, path: s.newPathLocked(promptBase), run: run}
@@ -718,12 +718,12 @@ func (m promptMethods) Prompt(string) *dbus.Error {
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
 	go func() {
-		dismissed, result := p.run(ctx)
+		c := p.run(ctx)
 		if ctx.Err() != nil {
-			dismissed = true
+			c.Dismissed = true
 		}
 		cancel()
-		p.complete(dismissed, result)
+		p.complete(c)
 	}()
 	return nil
 }
@@ -738,12 +738,23 @@ func (m promptMethods) Dismiss() *dbus.Error {
 		cancel()
 		return nil
 	}
-	p.complete(true, dbus.MakeVariant(""))
+	p.complete(dismissed(""))
 	return nil
 }
 
-func (p *prompt) complete(dismissed bool, result dbus.Variant) {
-	emit(p.s, secretbus.PromptCompleted, p.path, secretbus.Completion{Dismissed: dismissed, Result: result})
+// dismissed is the completion of a prompt the user or the client
+// dismissed, with the result it still reports.
+func dismissed(result any) secretbus.Completion {
+	return secretbus.Completion{Dismissed: true, Result: dbus.MakeVariant(result)}
+}
+
+// completed is the completion of a prompt that did what it asked.
+func completed(result any) secretbus.Completion {
+	return secretbus.Completion{Result: dbus.MakeVariant(result)}
+}
+
+func (p *prompt) complete(c secretbus.Completion) {
+	emit(p.s, secretbus.PromptCompleted, p.path, c)
 	p.s.mu.Lock()
 	delete(p.s.prompts, p.path)
 	p.s.mu.Unlock()
