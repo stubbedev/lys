@@ -329,7 +329,7 @@ func Run(ctx context.Context, cfg Config, t theme.Theme, bgrt *splashframe.BGRT,
 		drawn:    map[Screen]drawnScreen{},
 		inbox:    make(chan event, 16),
 		done:     make(chan struct{}),
-		state:    theme.State{Updating: cfg.Mode == Updates},
+		state:    theme.State{Updating: cfg.Mode.updates()},
 		started:  cfg.Clock.Now(),
 		timer:    cfg.Clock.NewTimer(),
 	}
@@ -337,7 +337,7 @@ func Run(ctx context.Context, cfg Config, t theme.Theme, bgrt *splashframe.BGRT,
 	if cfg.started != nil {
 		cfg.started(d)
 	}
-	if cfg.Mode == Boot {
+	if cfg.Mode.boots() {
 		d.loadPrevious()
 	}
 	d.loadKeymap()
@@ -935,7 +935,7 @@ func (d *daemon) request(c *server.Call) (func() error, error) {
 			return answer(protocol.Nak{}), fmt.Errorf("daemon: switch to the new root %s: %w", r.Dir, err)
 		}
 		d.switched = true
-		if d.cfg.Mode == Boot && d.previous == 0 {
+		if d.cfg.Mode.boots() && d.previous == 0 {
 			d.loadPrevious()
 		}
 		d.loadKeymap()
@@ -1300,7 +1300,7 @@ func (d *daemon) end(e ending) error {
 }
 
 func (d *daemon) recordDuration() error {
-	if d.cfg.Mode != Boot || !d.switched || !d.writable {
+	if !d.cfg.Mode.boots() || !d.switched || !d.writable {
 		return nil
 	}
 	return d.cfg.SaveBootDuration(d.cfg.BootDuration, d.cfg.Clock.Now().Sub(d.started))

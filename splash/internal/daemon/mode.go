@@ -21,20 +21,41 @@ const (
 	Updates
 )
 
-var modeNames = [...]string{Boot: "boot", Shutdown: "shutdown", Reboot: "reboot", Kexec: "kexec", Updates: "updates"}
+type modeTraits struct {
+	name     string
+	boots    bool
+	stopping bool
+	updates  bool
+}
+
+var modes = [...]modeTraits{
+	Boot:     {name: "boot", boots: true},
+	Shutdown: {name: "shutdown", stopping: true},
+	Reboot:   {name: "reboot", stopping: true},
+	Kexec:    {name: "kexec", stopping: true},
+	Updates:  {name: "updates", updates: true},
+}
+
+func modeNames() []string {
+	names := make([]string, len(modes))
+	for i, m := range modes {
+		names[i] = m.name
+	}
+	return names
+}
 
 // ParseMode reads a --mode value.
 func ParseMode(s string) (Mode, error) {
-	m := slices.Index(modeNames[:], s)
+	m := slices.IndexFunc(modes[:], func(t modeTraits) bool { return t.name == s })
 	if m < 0 {
-		return 0, fmt.Errorf("daemon: mode %q is none of %s", s, strings.Join(modeNames[:], ", "))
+		return 0, fmt.Errorf("daemon: mode %q is none of %s", s, strings.Join(modeNames(), ", "))
 	}
 	return intconv.Must[Mode](m), nil
 }
 
 func (m Mode) String() string {
-	if int(m) < len(modeNames) {
-		return modeNames[m]
+	if int(m) < len(modes) {
+		return modes[m].name
 	}
 	return fmt.Sprintf("Mode(%d)", m)
 }
@@ -42,7 +63,19 @@ func (m Mode) String() string {
 // Stopping reports whether the machine goes down in m, so the splash stays
 // until the power goes rather than waiting for a quit.
 func (m Mode) Stopping() bool {
-	return m == Shutdown || m == Reboot || m == Kexec
+	return modes[m].stopping
+}
+
+// boots says m shows a boot, from the initrd through the switch to the real
+// root, whose duration the next boot's progress is measured by.
+func (m Mode) boots() bool {
+	return modes[m].boots
+}
+
+// updates says m shows offline updates, the status group's bar from the
+// start.
+func (m Mode) updates() bool {
+	return modes[m].updates
 }
 
 // InitrdRelease is the file whose presence marks the initrd.
@@ -68,7 +101,7 @@ func NeedsReexec(mode Mode, argv0 string, initrd, closeBeforeRemoval bool) bool 
 	if mode.Stopping() {
 		return !closeBeforeRemoval
 	}
-	return mode == Boot && initrd
+	return mode.boots() && initrd
 }
 
 // InInitrd reports whether this process runs in the initrd.
