@@ -118,6 +118,12 @@ type dngColour struct {
 	tone         []float32
 }
 
+// cameraToXYZ is the matrix taking linear camera RGB to XYZ of D50, its
+// neutral to D50's white.
+func (c dngColour) cameraToXYZ() mat3 {
+	return proPhotoToPCS.mul(c.toProPhoto).mul(diag([3]float64{1 / c.neutral[0], 1 / c.neutral[1], 1 / c.neutral[2]}))
+}
+
 // render is a pixel of linear camera RGB in sRGB bytes.
 func (c dngColour) render(v [3]float64) [3]uint8 {
 	if c.grey {

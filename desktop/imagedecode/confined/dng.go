@@ -459,7 +459,10 @@ func render(plane samplePlane, r rendering) (image.Image, error) {
 	var rgb rgbPlane
 	switch {
 	case r.cfa != nil:
-		rgb = demosaic(plane, *r.cfa)
+		var err error
+		if rgb, err = demosaic(plane, *r.cfa, r.colour.cameraToXYZ()); err != nil {
+			return nil, err
+		}
 	case plane.spp == 1:
 		rgb = greyPlane(plane)
 	default:

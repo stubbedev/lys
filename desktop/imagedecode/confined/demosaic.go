@@ -3,10 +3,16 @@ package confined
 import "github.com/stubbedev/lys/lib/parallel"
 
 // demosaic fills in each pixel's missing colours of a colour filter
-// array, its rows spread over the background goroutines: Malvar, He and Cutler's gradient-corrected interpolation for a
-// Bayer pattern (2 x 2 of one red, two greens and one blue), else each
-// missing colour the mean of its nearest pixels of that colour.
-func demosaic(p samplePlane, c cfa) rgbPlane {
+// array, its rows spread over the background goroutines: Malvar, He and
+// Cutler's gradient-corrected interpolation for a Bayer pattern (2 x 2
+// of one red, two greens and one blue), Markesteijn's for an X-Trans
+// pattern (isXTrans; its CIELab by toXYZ, camera RGB to XYZ of D50),
+// else each missing colour the mean of its nearest pixels of that
+// colour.
+func demosaic(p samplePlane, c cfa, toXYZ mat3) (rgbPlane, error) {
+	if isXTrans(c) {
+		return markesteijn(p, c, toXYZ)
+	}
 	out := rgbPlane{w: p.w, h: p.h, v: make([]float32, 3*p.w*p.h)}
 	reflect := func(v, n int) int {
 		for v < 0 || v >= n {
@@ -43,7 +49,7 @@ func demosaic(p samplePlane, c cfa) rgbPlane {
 			}
 		}
 	})
-	return out
+	return out, nil
 }
 
 // tap is one weight of a demosaicing kernel, at an offset.
