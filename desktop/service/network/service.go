@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/userdb"
 )
 
 // Service is the network service beyond the bar's status read:
@@ -31,7 +32,17 @@ type Service struct {
 // in natively (NativeSignIn); other secrets come from vault when it has
 // them (nil for no vault), else from the user.
 func Start(ctx context.Context, conn *dbus.Conn, vault Vault) (*Service, error) {
-	return start(ctx, conn, NativeSignIn, vault, defaultResumeTiming)
+	return start(ctx, conn, startDeps{owner: ownerName(ctx, userdb.SocketPath), signIn: NativeSignIn, vault: vault, timing: defaultResumeTiming})
+}
+
+// startDeps is what start runs the service with: owner is whose the VPN
+// profiles made here are ("" for system-wide), signIn and vault answer
+// the agent's prompts, timing paces the VPNs' resume.
+type startDeps struct {
+	owner  string
+	signIn SignIn
+	vault  Vault
+	timing resumeTiming
 }
 
 // start brings the service up under a context of its own. What it puts
@@ -39,7 +50,7 @@ func Start(ctx context.Context, conn *dbus.Conn, vault Vault) (*Service, error) 
 // taken back when ctx ends, and right away, before start returns, when a
 // step fails: conn is the bar's shared system connection, which outlives
 // the service.
-func start(ctx context.Context, conn *dbus.Conn, signIn SignIn, vault Vault, timing resumeTiming) (*Service, error) {
+func start(ctx context.Context, conn *dbus.Conn, deps startDeps) (*Service, error) {
 	life, cancel := context.WithCancel(ctx)
 	var held unwind
 	fail := func(err error) (*Service, error) {
@@ -47,18 +58,18 @@ func start(ctx context.Context, conn *dbus.Conn, signIn SignIn, vault Vault, tim
 		return nil, errors.Join(err, held.run())
 	}
 	n := nm{conn: conn}
-	svc, err := startProfiles(life, n, &held)
+	svc, err := startProfiles(life, n, deps.owner, &held)
 	if err != nil {
 		return fail(err)
 	}
 	svc.Agent = NewAgent()
 	settings := svc.Settings
-	stopAgent, err := serveAgent(life, conn, &agentObject{agent: svc.Agent, signIn: signIn, vault: vault, active: n.profileState, budget: RequestBudget})
+	stopAgent, err := serveAgent(life, conn, &agentObject{agent: svc.Agent, signIn: deps.signIn, vault: deps.vault, active: n.profileState, budget: RequestBudget})
 	if err != nil {
 		return fail(err)
 	}
 	held.push(stopAgent)
-	vpn, stopVPN, err := newVPNService(life, n, settings, svc.Agent, signIn, timing)
+	vpn, stopVPN, err := newVPNService(life, n, settings, svc.Agent, deps.signIn, deps.timing)
 	if err != nil {
 		return fail(err)
 	}
@@ -74,9 +85,13 @@ func start(ctx context.Context, conn *dbus.Conn, signIn SignIn, vault Vault, tim
 // NetworkManager's prompts, since NetworkManager takes one agent under
 // AgentID. Agent and VPN are nil.
 func StartConnections(ctx context.Context, conn *dbus.Conn) (*Service, error) {
+	return startConnections(ctx, conn, ownerName(ctx, userdb.SocketPath))
+}
+
+func startConnections(ctx context.Context, conn *dbus.Conn, owner string) (*Service, error) {
 	life, cancel := context.WithCancel(ctx)
 	var held unwind
-	svc, err := startProfiles(life, nm{conn: conn}, &held)
+	svc, err := startProfiles(life, nm{conn: conn}, owner, &held)
 	if err != nil {
 		cancel()
 		return nil, errors.Join(err, held.run())
@@ -85,8 +100,8 @@ func StartConnections(ctx context.Context, conn *dbus.Conn) (*Service, error) {
 	return svc, nil
 }
 
-func startProfiles(ctx context.Context, n nm, held *unwind) (*Service, error) {
-	settings, stopSettings, err := newSettings(ctx, n)
+func startProfiles(ctx context.Context, n nm, owner string, held *unwind) (*Service, error) {
+	settings, stopSettings, err := newSettings(ctx, n, owner)
 	if err != nil {
 		return nil, fmt.Errorf("cannot initialize network service: cannot initialize Settings: %w", err)
 	}

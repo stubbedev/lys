@@ -65,9 +65,10 @@ var (
 
 // newSettings reads every profile and follows NM's announcements until
 // ctx ends; stop takes its watch off the connection. An announcement
-// the watch hears while the first read runs is applied after it.
-func newSettings(ctx context.Context, n nm) (*Settings, func() error, error) {
-	s := &Settings{nm: n, owner: ownerName(ctx), pluginDirs: pluginDirectories}
+// the watch hears while the first read runs is applied after it. The
+// VPN profiles made here are owner's, system-wide for "".
+func newSettings(ctx context.Context, n nm, owner string) (*Settings, func() error, error) {
+	s := &Settings{nm: n, owner: owner, pluginDirs: pluginDirectories}
 	loaded := make(chan struct{})
 	watch, err := dbusx.WatchSignals(ctx, n.conn, dbusx.FromOwner(networkmanager.BusName),
 		logutil.Logged("network: settings"),

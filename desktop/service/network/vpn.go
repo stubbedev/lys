@@ -695,14 +695,12 @@ func mergeDetail(existing, incoming string) string {
 	return incoming
 }
 
-var userDB = userdb.SocketPath
-
-// ownerName is this process's login name as NM will read it: the
-// user database's name of the effective user, who the bus tells NM
-// every call comes from. $USER is only probably right, and NM refuses a
-// profile whose permissions leave its caller out.
-func ownerName(ctx context.Context) string {
-	u, err := userdb.LookupUID(ctx, userDB, userdb.UID(os.Geteuid())) //nolint:gosec // a uid is never negative
+// ownerName is this process's login name as NM will read it: the name
+// the user database at socket gives the effective user, who the bus
+// tells NM every call comes from. $USER is only probably right, and NM
+// refuses a profile whose permissions leave its caller out.
+func ownerName(ctx context.Context, socket string) string {
+	u, err := userdb.LookupUID(ctx, socket, userdb.UID(os.Geteuid())) //nolint:gosec // a uid is never negative
 	if errors.Is(err, userdb.NoRecordFound) {
 		log.Printf("network: this user has no user record; new VPN profiles will be system-wide")
 		return ""

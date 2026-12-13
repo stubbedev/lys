@@ -46,7 +46,7 @@ func startService(t *testing.T, setup func(f *fakeNM)) *serviceFixture {
 	ld := logindtest.Serve(t, f.bus, logindtest.Config{})
 	conn := f.client()
 	signIn := &fakeSignIn{}
-	svc, err := start(t.Context(), conn, signIn, nil, fastResume)
+	svc, err := start(t.Context(), conn, startDeps{owner: testOwner, signIn: signIn, timing: fastResume})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,16 +305,6 @@ func TestAnUnrelatedProfileChangeLeavesAConnectedRowAlone(t *testing.T) {
 
 const testOwner = "lys-vpn-owner"
 
-// currentUser serves the effective user's record, named testOwner, until
-// the test ends, and is its name.
-func currentUser(t *testing.T) string {
-	t.Helper()
-	prev := userDB
-	userDB = userdbtest.Serve(t, userdbtest.DB{Users: []userdb.User{{Name: testOwner, UID: userdb.UID(os.Geteuid()), GID: userdb.GID(os.Getegid())}}})
-	t.Cleanup(func() { userDB = prev })
-	return testOwner
-}
-
 func (fx *serviceFixture) lastAdded(t *testing.T) ConnectionDict {
 	t.Helper()
 	var dict ConnectionDict
@@ -336,7 +326,6 @@ func permissions(dict ConnectionDict) []string {
 }
 
 func TestAWireGuardProfileMadeHereIsItsUsersOwn(t *testing.T) {
-	me := currentUser(t)
 	fx := startService(t, nil)
 	values := map[string]string{
 		"interface":        "wgtest0",
@@ -348,7 +337,7 @@ func TestAWireGuardProfileMadeHereIsItsUsersOwn(t *testing.T) {
 	}
 	must(t, fx.svc.VPN.Add(t.Context(), WireGuard, "lys-shell-test-wireguard", values))
 	added := fx.lastAdded(t)
-	if got := permissions(added); !slices.Equal(got, []string{"user:" + me + ":"}) {
+	if got := permissions(added); !slices.Equal(got, []string{"user:" + testOwner + ":"}) {
 		t.Errorf("permissions = %v", got)
 	}
 	uuid := dictReader(added).str("connection", "uuid")
@@ -745,19 +734,17 @@ func TestResumePureHelpers(t *testing.T) {
 }
 
 func TestAnOwnerTheUserDatabaseCannotNameMakesProfilesSystemWide(t *testing.T) {
-	prev := userDB
-	t.Cleanup(func() { userDB = prev })
 	for _, c := range []struct{ what, path string }{{"no record", userdbtest.Serve(t, userdbtest.DB{})}, {"no database", userdbtest.Missing(t)}} {
-		userDB = c.path
 		logs := logtest.Capture(t)
-		if got := ownerName(t.Context()); got != "" {
+		if got := ownerName(t.Context(), c.path); got != "" {
 			t.Errorf("%s: owner = %q, want none", c.what, got)
 		}
 		if !strings.Contains(logs.String(), "system-wide") {
 			t.Errorf("%s: log = %q, want the system-wide profiles said", c.what, logs.String())
 		}
 	}
-	if got := currentUser(t); ownerName(t.Context()) != got {
-		t.Errorf("owner = %q, want %q", ownerName(t.Context()), got)
+	socket := userdbtest.Serve(t, userdbtest.DB{Users: []userdb.User{{Name: testOwner, UID: userdb.UID(os.Geteuid()), GID: userdb.GID(os.Getegid())}}})
+	if got := ownerName(t.Context(), socket); got != testOwner {
+		t.Errorf("owner = %q, want %q", got, testOwner)
 	}
 }

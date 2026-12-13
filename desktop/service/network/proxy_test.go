@@ -99,7 +99,7 @@ func TestTheProxyOfThePrimaryProfileReachesNetworkManager(t *testing.T) {
 	}
 	path := f.addProfile(home)
 	f.setPrimaryProfile(path)
-	svc, err := StartConnections(t.Context(), f.client())
+	svc, err := startConnections(t.Context(), f.client(), testOwner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestTheProxyOfThePrimaryProfileReachesNetworkManager(t *testing.T) {
 func TestWithoutAPrimaryConnectionThereIsNoProfileToProxy(t *testing.T) {
 	f := startFakeNM(t)
 	f.setNoPrimary()
-	svc, err := StartConnections(t.Context(), f.client())
+	svc, err := startConnections(t.Context(), f.client(), testOwner)
 	if err != nil {
 		t.Fatal(err)
 	}

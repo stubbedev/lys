@@ -147,7 +147,7 @@ func TestALinksDetailsAreItsAddressGatewayAndDNS(t *testing.T) {
 func TestARadioNetworkManagerLeavesAloneIsNotTheWifi(t *testing.T) {
 	f := startFakeNM(t)
 	f.exportUnmanagedRadio()
-	svc, err := StartConnections(t.Context(), f.client())
+	svc, err := startConnections(t.Context(), f.client(), testOwner)
 	if err != nil {
 		t.Fatal(err)
 	}

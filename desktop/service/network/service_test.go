@@ -39,7 +39,7 @@ func TestAFailedStartLeavesTheSharedConnectionAsItWas(t *testing.T) {
 	f.mu.Lock()
 	f.onRegister = func() { registered.Store(true); cancel() }
 	f.mu.Unlock()
-	svc, err := start(ctx, conn, &fakeSignIn{}, nil, fastResume)
+	svc, err := start(ctx, conn, startDeps{owner: testOwner, signIn: &fakeSignIn{}, timing: fastResume})
 	if err == nil || svc != nil {
 		t.Fatalf("start with its context ending at the registration = %v, %v; want an error", svc, err)
 	}
@@ -57,7 +57,7 @@ func TestAStoppedServiceLeavesTheSharedConnectionAsItWas(t *testing.T) {
 	f := startFakeNM(t)
 	conn := f.client()
 	ctx, cancel := context.WithCancel(t.Context())
-	if _, err := start(ctx, conn, &fakeSignIn{}, nil, fastResume); err != nil {
+	if _, err := start(ctx, conn, startDeps{owner: testOwner, signIn: &fakeSignIn{}, timing: fastResume}); err != nil {
 		t.Fatal(err)
 	}
 	f.registered(t)
@@ -97,7 +97,7 @@ func TestConnectionsWithoutAnAgentReadTheProfilesAndLeaveTheConnection(t *testin
 	f.addProfile(wifiConnection("u1", "Home", []byte("home")))
 	conn := f.client()
 	ctx, cancel := context.WithCancel(t.Context())
-	svc, err := StartConnections(ctx, conn)
+	svc, err := startConnections(ctx, conn, testOwner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestTheProfilesAreAskedForAllAtOnce(t *testing.T) {
 		f.addProfile(wifiConnection(name, name, []byte(name)))
 	}
 	f.gatherSettings(3)
-	svc, err := StartConnections(t.Context(), f.client())
+	svc, err := startConnections(t.Context(), f.client(), testOwner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestTheProfilesAreAskedForAllAtOnce(t *testing.T) {
 func TestAProfileActivatesAndDeactivatesWithoutTheVPNService(t *testing.T) {
 	f := startFakeNM(t)
 	path := f.addProfile(vpnConnection("u-vpn", "Work", "org.freedesktop.NetworkManager.openvpn", nil))
-	svc, err := StartConnections(t.Context(), f.client())
+	svc, err := startConnections(t.Context(), f.client(), testOwner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,9 +167,8 @@ func TestAProfileActivatesAndDeactivatesWithoutTheVPNService(t *testing.T) {
 }
 
 func TestAVPNProfileIsWrittenWithoutTheVPNServiceAsItsUsersOwn(t *testing.T) {
-	me := currentUser(t)
 	f := startFakeNM(t)
-	svc, err := StartConnections(t.Context(), f.client())
+	svc, err := startConnections(t.Context(), f.client(), testOwner)
 	must(t, err)
 	values := map[string]string{
 		"interface":        "wgtest0",
@@ -192,7 +191,7 @@ func TestAVPNProfileIsWrittenWithoutTheVPNServiceAsItsUsersOwn(t *testing.T) {
 	}, "the new profile in the list")
 	stored, err := svc.Settings.Get(t.Context(), saved.Path)
 	must(t, err)
-	if got := permissions(stored); !slices.Equal(got, []string{"user:" + me + ":"}) {
+	if got := permissions(stored); !slices.Equal(got, []string{"user:" + testOwner + ":"}) {
 		t.Errorf("permissions = %v", got)
 	}
 	if KindOf(stored) != WireGuard || ReadProfileValues(stored)["interface"] != "wgtest0" {
@@ -220,7 +219,7 @@ func TestAProfileSaysAndSetsWhetherItJoinsByItself(t *testing.T) {
 	cafe["connection"]["autoconnect"] = dbus.MakeVariant(false)
 	homePath := f.addProfile(home)
 	f.addProfile(cafe)
-	svc, err := StartConnections(t.Context(), f.client())
+	svc, err := startConnections(t.Context(), f.client(), testOwner)
 	must(t, err)
 	auto := func(uuid string) (bool, bool) {
 		for _, p := range svc.Settings.Profiles() {
