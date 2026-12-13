@@ -112,6 +112,7 @@ type kit struct {
 	connectDisplays   func(onHeads func([]displays.Head)) (displayManager, error)
 	greeter           greeterTarget
 	host              host
+	lists             map[string]lister
 	scanApps          appScanner
 	defaults          defaultsWriter
 	screenShares      func() (shareSource, func(), error)

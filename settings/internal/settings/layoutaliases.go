@@ -18,7 +18,7 @@ var layoutAliasRow = func(r *rowSpec) {
 		if k.parts.wm {
 			configured = layoutCodes(wmKeyboard(k))
 		}
-		all := systemLists[listLayoutNames]
+		all := k.lists[listLayoutNames]
 		return newChoiceListEditor(k, s, func() []choice { return pinLayouts(all(), configured) }, namedChoices)
 	}
 }

@@ -36,9 +36,9 @@ func themingWallpaper(w config.WallpaperConfig, theming string, outputs []string
 	return w.Wallpaper, false
 }
 
-func connectedOutputs() []string {
+func connectedOutputs(monitors lister) []string {
 	var out []string
-	for _, ch := range systemLists["Monitor"]() {
+	for _, ch := range monitors() {
 		if ch.value != "" && ch.value != everyMonitor {
 			out = append(out, ch.value)
 		}
@@ -53,8 +53,8 @@ type sourceOffer struct {
 	err     error
 }
 
-func readSourceOffer(w config.WallpaperConfig, theming string) sourceOffer {
-	path, cycling := themingWallpaper(w, theming, connectedOutputs())
+func readSourceOffer(monitors lister, w config.WallpaperConfig, theming string) sourceOffer {
+	path, cycling := themingWallpaper(w, theming, connectedOutputs(monitors))
 	offer := sourceOffer{path: path, cycling: cycling}
 	if path == "" {
 		return offer
@@ -114,7 +114,7 @@ func (c *sourceSwatches) refresh() {
 		return
 	}
 	c.inputs, c.read = inputs, true
-	async(c.k, func() sourceOffer { return readSourceOffer(inputs.wallpaper, inputs.theming) }, func(o sourceOffer) {
+	async(c.k, func() sourceOffer { return readSourceOffer(c.k.lists[listMonitors], inputs.wallpaper, inputs.theming) }, func(o sourceOffer) {
 		if c.closed || !reflect.DeepEqual(inputs, c.inputs) {
 			return
 		}

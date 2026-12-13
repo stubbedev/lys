@@ -52,6 +52,6 @@ func playerChoices(busNames []string) []choice {
 	return sortedChoices(out)
 }
 
-func runningPlayers(*kit) lister { return systemLists[listMediaPlayers] }
+func runningPlayers(k *kit) lister { return k.lists[listMediaPlayers] }
 
 var mediaPlayersRow = choiceListRow(runningPlayers, plainChoices)

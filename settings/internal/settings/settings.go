@@ -88,6 +88,7 @@ func Run(page, setting string) error {
 		nightlight:        func() (nightlightControl, error) { return openNightlight(dialSessionBus) },
 		nightLocation:     timeZonePlace,
 		host:              system,
+		lists:             hostLists(system, wallClock{}),
 		scanApps:          desktopentry.AllApps,
 		region:            system.region,
 		brightness:        func() (brightnessControl, error) { return openBrightness(dialSessionBus) },

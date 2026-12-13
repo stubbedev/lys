@@ -76,7 +76,7 @@ func TestTheLauncherFollowsTheFocusedDisplayUntilOneIsNamed(t *testing.T) {
 func TestWithoutADisplayToNameTheSwitchStaysOnAndSaysWhy(t *testing.T) {
 	k := testKit(t, "")
 	fakeHeads(k, nil, errors.New("no output manager"))
-	systemLists["Monitor"] = fixed()
+	k.lists[listMonitors] = fixed()
 	c := fieldControl(k, k.store, pageRow(t, "osd", "osd.monitor")).(*monitorChoice)
 	if !c.follow.On() || widget.IsEnabled(c.follow) || !c.note.Visible() || c.note.kind != stateEmpty || c.note.Text() != locale.T().Get("settings-monitors-none") {
 		t.Errorf("with no display the switch is on %v, enabled %v, the note %v %q", c.follow.On(), widget.IsEnabled(c.follow), c.note.Visible(), c.note.Text())

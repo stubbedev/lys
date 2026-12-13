@@ -57,9 +57,6 @@ func testKit(t *testing.T, configYAML string) *kit {
 	lyswmtest.OnPath(t)
 	s := testStore(t, configYAML)
 	face := treetest.Font(t)
-	lists := systemLists
-	systemLists = fixedLists()
-	t.Cleanup(func() { systemLists = lists })
 	k := &kit{
 		face:              face,
 		mono:              face,
@@ -110,6 +107,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 		},
 		scanApps: desktopentry.AllApps,
 		host:     osHost(),
+		lists:    fixedLists(),
 		greeter: greeterTarget{runtimeDir: t.TempDir(), run: func(context.Context, ...string) ([]byte, error) {
 			return nil, errors.New("no privileged runs in the tests")
 		}},

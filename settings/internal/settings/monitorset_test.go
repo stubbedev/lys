@@ -82,9 +82,7 @@ func TestADockDisplayNotConnectedIsKeptUntilRemoved(t *testing.T) {
 func TestWithoutDisplaysToReadTheDockSaysSo(t *testing.T) {
 	k := testKit(t, "dock:\n  monitors: [DP-1]\n")
 	fakeHeads(k, nil, errors.New("no output manager"))
-	before := systemLists
-	systemLists = map[string]lister{"Monitor": func() []choice { return nil }}
-	t.Cleanup(func() { systemLists = before })
+	k.lists = map[string]lister{listMonitors: func() []choice { return nil }}
 	c := fieldControl(k, k.store, field("dock.monitors", monitorSetRow)).(*monitorSet)
 	if c.picker.Visible() || !c.state.Visible() {
 		t.Errorf("with no display to read the tiles show %v and the state %v", c.picker.Visible(), c.state.Visible())

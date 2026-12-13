@@ -133,7 +133,7 @@ func layoutStates(k *kit, cfg *config.Config) ([]barState, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read lys-wm's keyboard layouts: %w", err)
 	}
-	names := systemLists[listLayoutNames]()
+	names := k.lists[listLayoutNames]()
 	codes := layoutCodes(keyboardNames{layout: wmText(w, wmLayoutPath), variant: wmText(w, wmVariantPath)})
 	out := make([]barState, 0, len(codes))
 	for _, code := range codes {

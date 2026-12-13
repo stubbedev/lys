@@ -89,7 +89,7 @@ var inputSourcesRow rowOpt = func(r *rowSpec) {
 		if !sourcesAligned(sc) {
 			return newMisalignedSources(k, sc, s, meta)
 		}
-		return newChoiceListEditor(k, inputSourcesSlot(sc), systemLists[listXKBSource], plainChoices)
+		return newChoiceListEditor(k, inputSourcesSlot(sc), k.lists[listXKBSource], plainChoices)
 	}
 }
 

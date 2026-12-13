@@ -314,8 +314,7 @@ func hourCycleRow(k *kit, fail func(error), changed func()) *settingRow {
 	return k.keyRow("settings-date-24h").withActions(preview).withControl(h24)
 }
 
-func timezoneChoices(zones []string) []choice {
-	now := time.Now()
+func timezoneChoices(zones []string, now time.Time) []choice {
 	out := make([]choice, 0, len(zones))
 	for _, z := range zones {
 		label := z

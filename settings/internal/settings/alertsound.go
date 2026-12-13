@@ -23,7 +23,7 @@ import (
 func soundNameRow(r *rowSpec) {
 	r.fullWidth = true
 	r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-		return newAlertSoundList(k, s, systemLists[listSoundNames])
+		return newAlertSoundList(k, s, k.lists[listSoundNames])
 	}
 }
 

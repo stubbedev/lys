@@ -87,7 +87,7 @@ func TestAWorkspaceRuleTakesItsEditorsFromTheSchema(t *testing.T) {
 
 func TestAnAppCommandChoiceListsInstalledAppsByName(t *testing.T) {
 	dockAppsFixture(t)
-	choices := appCommands()
+	choices := testKit(t, "").appCommands()
 	i := slices.IndexFunc(choices, func(c choice) bool { return c.label == "Firefox" })
 	if i < 0 || choices[i].value != "true" {
 		t.Fatalf("the installed apps offered as commands: %+v", choices)

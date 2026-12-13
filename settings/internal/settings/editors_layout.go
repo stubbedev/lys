@@ -233,7 +233,7 @@ func (c *layoutEditor) showCard() {
 func (c *layoutEditor) fillHeader(i int) {
 	t := locale.T()
 	l := &c.layouts[i]
-	monitor := c.choiceDropdown(layoutMonitorChoices(l.Monitor), l.Monitor, func(v string) {
+	monitor := c.choiceDropdown(layoutMonitorChoices(c.k.lists[listMonitors], l.Monitor), l.Monitor, func(v string) {
 		c.layouts[i].Monitor = v
 		c.commit()
 		c.rebuild()
@@ -293,9 +293,9 @@ func monitorLabel(name string) string {
 	return name
 }
 
-func layoutMonitorChoices(own string) []choice {
+func layoutMonitorChoices(monitors lister, own string) []choice {
 	out := []choice{{value: everyMonitor, label: monitorLabel(everyMonitor)}}
-	for _, ch := range systemLists["Monitor"]() {
+	for _, ch := range monitors() {
 		if ch.value != "" && ch.value != everyMonitor {
 			out = append(out, choice{value: ch.value, label: ch.value})
 		}
@@ -322,7 +322,7 @@ func (c *layoutEditor) extendsChoices(i int) []choice {
 }
 
 func (c *layoutEditor) unusedMonitor() string {
-	for _, ch := range layoutMonitorChoices(everyMonitor)[1:] {
+	for _, ch := range layoutMonitorChoices(c.k.lists[listMonitors], everyMonitor)[1:] {
 		if !slices.ContainsFunc(c.layouts, func(l config.BarLayout) bool { return l.Monitor == ch.value }) {
 			return ch.value
 		}

@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -37,12 +38,13 @@ const (
 	listSSHClients  = "ssh-client"
 	listSoundNames  = "sound-name"
 	listTimeZones   = "time-zone"
+	listMonitors    = "Monitor"
 )
 
-func hostLists(h host) map[string]lister {
+func hostLists(h host, clock widgets.Clock) map[string]lister {
 	x := sync.OnceValue(h.xkb)
 	return map[string]lister{
-		"Monitor":           h.outputs,
+		listMonitors:        h.outputs,
 		"OsdMonitor":        h.outputs,
 		"PopupMonitor":      h.outputs,
 		"ReplayOutput":      h.outputs,
@@ -54,7 +56,7 @@ func hostLists(h host) map[string]lister {
 		listFileManager:     h.fileManagers,
 		listSSHClients:      h.sshClients,
 		listSoundNames:      h.soundNames,
-		listTimeZones:       h.timeZones,
+		listTimeZones:       func() []choice { return h.timeZones(clock.Now()) },
 		listMediaPlayers:    mediaPlayers,
 		"NetInterface":      h.interfaces,
 		"TempSensor":        h.sensors,
@@ -70,8 +72,6 @@ func hostLists(h host) map[string]lister {
 		listXKBSource:       func() []choice { return xkbSources(x()) },
 	}
 }
-
-var systemLists = hostLists(systemHost)
 
 var bitwardenServers = []string{"bitwarden.com", "bitwarden.eu"}
 
@@ -154,7 +154,7 @@ func semanticEditor(k *kit, s slot, path string, meta config.FieldMeta) (control
 	case wmChordFormat:
 		return newChordEditor(k, s), true
 	case wmCommandFormat:
-		return newChoiceEditor(k, s, choiceSpec{list: appCommands, unset: optionalUnset(meta.Optional)}), true
+		return newChoiceEditor(k, s, choiceSpec{list: k.appCommands, unset: optionalUnset(meta.Optional)}), true
 	case wmActionFormat:
 		f, _ := k.wm.fieldOf(path)
 		return newWMActionEditor(k, s, f.Actions), true
@@ -167,7 +167,7 @@ func semanticEditor(k *kit, s slot, path string, meta config.FieldMeta) (control
 	if len(meta.Placeholders) > 0 {
 		return newLabelBuilder(k, s, meta.Optional, placeholderFormat(meta.Placeholders)), true
 	}
-	list, ok := systemLists[meta.Type]
+	list, ok := k.lists[meta.Type]
 	if !ok {
 		return nil, false
 	}
@@ -200,7 +200,7 @@ func wmSibling(k *kit, path, key string) string {
 
 func programRow(list string) rowOpt {
 	return withEditor(func(k *kit, s slot, meta config.FieldMeta) control {
-		return newChoiceEditor(k, s, choiceSpec{list: systemLists[list], special: meta.Variants, free: true, unset: optionalUnset(meta.Optional), browse: (*kit).appCommandButton})
+		return newChoiceEditor(k, s, choiceSpec{list: k.lists[list], special: meta.Variants, free: true, unset: optionalUnset(meta.Optional), browse: (*kit).appCommandButton})
 	})
 }
 
@@ -219,7 +219,7 @@ var screenReaders = []choice{{value: "orca", label: "Orca"}}
 // not found.
 var screenReaderRow = withEditor(func(k *kit, s slot, meta config.FieldMeta) control {
 	installed := func() []choice {
-		programs := systemLists["Program"]()
+		programs := k.lists["Program"]()
 		return slices.DeleteFunc(slices.Clone(screenReaders), func(c choice) bool { return !hasValue(programs, c.value) })
 	}
 	return newChoiceEditor(k, namedValues(s, screenReaders), choiceSpec{

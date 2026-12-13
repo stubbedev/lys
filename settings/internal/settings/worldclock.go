@@ -130,7 +130,7 @@ func clocksOf(items []any) []zoneClock {
 	return out
 }
 
-func (h host) timeZones() []choice {
+func (h host) timeZones(now time.Time) []choice {
 	zones := []string{localZoneName, "UTC"}
 	db, err := h.tz().Database()
 	if err != nil {
@@ -140,7 +140,7 @@ func (h host) timeZones() []choice {
 		zones = append(zones, z.Name())
 	}
 	slices.Sort(zones[2:])
-	return timezoneChoices(zones)
+	return timezoneChoices(zones, now)
 }
 
 // worldClockParts are a clock's time parts: a time's, and the zone's
@@ -193,7 +193,7 @@ func newWorldClockEditor(k *kit, s slot, meta config.FieldMeta) *worldClockEdito
 		},
 		unset: func() {},
 	}
-	zones := systemLists[listTimeZones]
+	zones := k.lists[listTimeZones]
 	e.cards = newCardList(k, e.clocks, cardSpec{
 		title: func(item map[string]any, _ int) string { zone, _ := item["zone"].(string); return zone },
 		fields: []cardField{

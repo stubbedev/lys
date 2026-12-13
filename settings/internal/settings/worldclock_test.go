@@ -62,11 +62,19 @@ func TestAWorldClockRendersEachZone(t *testing.T) {
 func TestTheTimeZonesAreTheSystemTable(t *testing.T) {
 	h := fakeHost(t, nil)
 	put(t, h.path("usr/share/zoneinfo/zone1970.tab"), "# comment\nJP\t+353916+1394441\tAsia/Tokyo\nUS\t+404251-0740023\tAmerica/New_York\tEastern\n")
-	if got := values(h.timeZones()); !slices.Equal(got, []string{"Local", "UTC", "America/New_York", "Asia/Tokyo"}) {
+	if got := values(h.timeZones(time.Now())); !slices.Equal(got, []string{"Local", "UTC", "America/New_York", "Asia/Tokyo"}) {
 		t.Fatalf("%q", got)
 	}
-	if got := values(fakeHost(t, nil).timeZones()); !slices.Equal(got, []string{"Local", "UTC"}) {
+	if got := values(fakeHost(t, nil).timeZones(time.Now())); !slices.Equal(got, []string{"Local", "UTC"}) {
 		t.Fatalf("without a table: %q", got)
+	}
+}
+
+func TestAZonesOffsetIsTheOneInForceAtTheTimeGiven(t *testing.T) {
+	winter := timezoneChoices([]string{"America/New_York"}, time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC))
+	summer := timezoneChoices([]string{"America/New_York"}, time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC))
+	if winter[0].label == summer[0].label || !strings.Contains(winter[0].label, "-05") || !strings.Contains(summer[0].label, "-04") {
+		t.Fatalf("New York reads %q in January and %q in July", winter[0].label, summer[0].label)
 	}
 }
 

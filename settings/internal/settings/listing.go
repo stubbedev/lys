@@ -40,8 +40,6 @@ func osHost() host {
 	return host{root: "/", env: xdg.OS, locales: glibclocale.System(xdg.OS)}
 }
 
-var systemHost = osHost()
-
 var errNoConfigHome = errors.New("neither XDG_CONFIG_HOME nor HOME is an absolute path")
 
 func (h host) configHome() (string, error) {

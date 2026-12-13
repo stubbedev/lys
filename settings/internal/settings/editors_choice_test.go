@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -15,7 +16,7 @@ import (
 )
 
 var listFixtures = map[string][]choice{
-	"Monitor":           {{value: "DP-1", label: "DP-1"}, {value: "HDMI-A-1", label: "HDMI-A-1"}},
+	listMonitors:        {{value: "DP-1", label: "DP-1"}, {value: "HDMI-A-1", label: "HDMI-A-1"}},
 	"OsdMonitor":        {{value: "DP-1", label: "DP-1"}},
 	"ReplayOutput":      {{value: "DP-1", label: "DP-1"}},
 	"PopupMonitor":      {{value: "DP-1", label: "DP-1"}},
@@ -61,7 +62,7 @@ func fixedLists() map[string]lister {
 }
 
 func TestEveryListerHasATestFixture(t *testing.T) {
-	want := slices.Sorted(maps.Keys(hostLists(systemHost)))
+	want := slices.Sorted(maps.Keys(hostLists(osHost(), fakeclock.New())))
 	if got := slices.Sorted(maps.Keys(listFixtures)); !slices.Equal(got, want) {
 		t.Fatalf("fixtures %v, listers %v", got, want)
 	}
@@ -264,7 +265,7 @@ func TestAKeptValueListsDirectlyAfterTheSpecialValues(t *testing.T) {
 
 func TestAnEmptyListStillKeepsTypesAndClears(t *testing.T) {
 	k := testKit(t, "")
-	systemLists["IconTheme"] = func() []choice { return nil }
+	k.lists["IconTheme"] = func() []choice { return nil }
 	c := shellControl(t, k, "launcher.icon-theme").(*choiceEditor)
 	p := openChoices(t, k, c)
 	if !slices.Equal(p.all, []string{""}) {
@@ -671,9 +672,7 @@ func TestTheScreenReaderReadsByItsNameAndIsMarkedWhenNotInstalled(t *testing.T) 
 		t.Fatalf("an uninstalled orca shows %q, not found %v", c.entry.Text(), c.unknown.Visible())
 	}
 
-	programs := systemLists["Program"]
-	t.Cleanup(func() { systemLists["Program"] = programs })
-	systemLists["Program"] = fixed("foot", "orca")
+	k.lists["Program"] = fixed("foot", "orca")
 	c = shellControl(t, k, path, screenReaderRow).(*choiceEditor)
 	if c.entry.Text() != "Orca" || c.unknown.Visible() {
 		t.Fatalf("an installed orca shows %q, not found %v", c.entry.Text(), c.unknown.Visible())

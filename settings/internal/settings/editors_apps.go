@@ -182,8 +182,8 @@ func appCommand(a desktopentry.App) (string, error) {
 
 // appCommands are the installed apps a launcher shows as choices: each
 // app's command, named by the app.
-func appCommands() []choice {
-	shown := scanInstalled(desktopentry.AllApps, desktopentry.ApplicationDirs()).shown
+func (k *kit) appCommands() []choice {
+	shown := k.installedApps().get(desktopentry.ApplicationDirs()).shown
 	out := make([]choice, 0, len(shown))
 	for _, a := range shown {
 		cmd, err := appCommand(a)

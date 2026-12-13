@@ -207,7 +207,7 @@ func watchTiles(k *kit, show func([]monitorTile)) *tileFeed {
 	}, func(conn displaysConnection) {
 		if conn.err != nil {
 			var names []string
-			for _, ch := range systemLists["Monitor"]() {
+			for _, ch := range k.lists[listMonitors]() {
 				if ch.value != "" {
 					names = append(names, ch.value)
 				}
