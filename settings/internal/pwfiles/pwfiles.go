@@ -370,42 +370,44 @@ func (db *DB) editList(f File, i, field int, edit func([]string) []string) {
 // AddMember adds user to group's members, in group and in gshadow where
 // it holds the group; a member already is ErrMember.
 func (db *DB) AddMember(group, user string) error {
-	return db.membership(group, user, true)
+	return db.membership(group, user, addMember)
 }
 
 // RemoveMember takes user out of group's members; one that is not a
 // member is ErrMember.
 func (db *DB) RemoveMember(group, user string) error {
-	return db.membership(group, user, false)
+	return db.membership(group, user, removeMember)
 }
 
-func (db *DB) membership(group, user string, add bool) error {
+type memberChange struct {
+	refusedAsMember bool
+	refusal         string
+	apply           func(members []string, user string) []string
+}
+
+var (
+	addMember = memberChange{refusedAsMember: true, refusal: "is a member already", apply: func(members []string, user string) []string {
+		return append(withoutMember(members, user), user)
+	}}
+	removeMember = memberChange{refusedAsMember: false, refusal: "is no member", apply: withoutMember}
+)
+
+func withoutMember(members []string, user string) []string {
+	return slices.DeleteFunc(members, func(m string) bool { return m == user })
+}
+
+func (db *DB) membership(group, user string, change memberChange) error {
 	g := db.find(Group, group)
 	if g < 0 {
 		return fmt.Errorf("pwfiles: group %s: %w", group, ErrNoEntry)
 	}
-	if slices.Contains(splitList(db.tables[Group].lines[g][grMembers]), user) == add {
-		state := "is no member"
-		if add {
-			state = "is a member already"
-		}
-		return fmt.Errorf("pwfiles: %s %s of %s: %w", user, state, group, ErrMember)
+	if slices.Contains(splitList(db.tables[Group].lines[g][grMembers]), user) == change.refusedAsMember {
+		return fmt.Errorf("pwfiles: %s %s of %s: %w", user, change.refusal, group, ErrMember)
 	}
-	edit := func(members []string) []string {
-		if add {
-			return append(members, user)
-		}
-		return slices.DeleteFunc(members, func(m string) bool { return m == user })
-	}
+	edit := func(members []string) []string { return change.apply(members, user) }
 	db.editList(Group, g, grMembers, edit)
 	if s := db.find(Gshadow, group); s >= 0 {
-		db.editList(Gshadow, s, gsMembers, func(members []string) []string {
-			members = slices.DeleteFunc(members, func(m string) bool { return m == user })
-			if add {
-				members = append(members, user)
-			}
-			return members
-		})
+		db.editList(Gshadow, s, gsMembers, edit)
 	}
 	return nil
 }
