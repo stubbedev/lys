@@ -112,7 +112,7 @@ func parseOpenMeteo(data *openMeteoResponse, place geo.Place, now time.Time) (*W
 	if err != nil {
 		return nil, err
 	}
-	return buildWeather(current.current(), hourly, daily, place, zone, now), nil
+	return &Weather{Current: current.current(), Hourly: hourly, Daily: daily, Location: place, Astronomy: sunTimes(daily), Zone: zone, UpdatedAt: now}, nil
 }
 
 // current drops the forecast-only fields.

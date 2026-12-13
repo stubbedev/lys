@@ -123,7 +123,7 @@ func parseWeatherAPI(data *waResponse, place geo.Place, now time.Time) (*Weather
 		}
 		daily = append(daily, d)
 	}
-	return buildWeather(current.current(), hourly, daily, place, zone, now), nil
+	return &Weather{Current: current.current(), Hourly: hourly, Daily: daily, Location: place, Astronomy: sunTimes(daily), Zone: zone, UpdatedAt: now}, nil
 }
 
 // waZone is the location's zone: the offset between its local wall time

@@ -104,7 +104,7 @@ func parseVisualCrossing(data *vcResponse, place geo.Place, now time.Time) (*Wea
 		}
 		daily = append(daily, d)
 	}
-	return buildWeather(current.current(), hourly, daily, place, zone, now), nil
+	return &Weather{Current: current.current(), Hourly: hourly, Daily: daily, Location: place, Astronomy: sunTimes(daily), Zone: zone, UpdatedAt: now}, nil
 }
 
 func vcHour(c vcConditions, sunrise, sunset string) (Hourly, error) {

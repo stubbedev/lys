@@ -303,12 +303,11 @@ func precipitation(provider string, mm float64) (Precipitation, error) {
 	return Precipitation(v), err
 }
 
-// buildWeather assembles a provider's readings: today's sun times come
-// from the first forecast day, 06:00/18:00 without one.
-func buildWeather(current Current, hourly []Hourly, daily []Daily, location geo.Place, zone *time.Location, now time.Time) *Weather {
-	astro := Astronomy{Sunrise: TimeOfDay{Hour: 6}, Sunset: TimeOfDay{Hour: 18}}
-	if len(daily) > 0 {
-		astro = Astronomy{Sunrise: daily[0].Sunrise, Sunset: daily[0].Sunset}
+// sunTimes are today's sunrise and sunset, from the first forecast day,
+// 06:00/18:00 without one.
+func sunTimes(daily []Daily) Astronomy {
+	if len(daily) == 0 {
+		return Astronomy{Sunrise: TimeOfDay{Hour: 6}, Sunset: TimeOfDay{Hour: 18}}
 	}
-	return &Weather{Current: current, Hourly: hourly, Daily: daily, Location: location, Astronomy: astro, Zone: zone, UpdatedAt: now}
+	return Astronomy{Sunrise: daily[0].Sunrise, Sunset: daily[0].Sunset}
 }
