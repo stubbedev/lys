@@ -57,10 +57,11 @@ func warpPaths(prst string, adj *xnode, w, h float64) ([][][2]float64, bool) {
 	return out, len(out) > 0
 }
 
-// warpRun is a run of WordArt text: its text, its size in pixels, its
-// fill, its outline and that outline's width, its weight and slant, and
-// its typeface, "" for the WordArt's.
+// warpRun is a run of WordArt text: its shadow, its text, its size in
+// pixels, its fill, its outline and that outline's width, its weight
+// and slant, and its typeface, "" for the WordArt's.
 type warpRun struct {
+	shadow       dmlShadow
 	text         string
 	size         float64
 	fill, stroke string
@@ -89,7 +90,7 @@ func (r warpRun) tspan() string {
 
 // warpSVG is WordArt, its runs warped as the preset warp prst (adjusted
 // by adj) says in a box w by h, as a picture, in family where a run
-// names no typeface: a warp of one path lays the text along it, centred
+// names no typeface, casting the first shadow a run casts: a warp of one path lays the text along it, centred
 // and shrunk to fit it, inset for the text's height; a warp of more
 // bends the text's outlines between its first path and its last, the
 // text stretched from end to end of them. False for no warp, or no text.
@@ -124,6 +125,14 @@ func warpSVG(prst string, adj *xnode, runs []warpRun, family string, w, h float6
 	sw, sh := f2(w), f2(h)
 	var b strings.Builder
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + sw + `" height="` + sh + `" viewBox="0 0 ` + sw + " " + sh + `">`)
+	shadowed := false
+	for _, r := range kept {
+		if r.shadow.color != "" {
+			b.WriteString(`<defs>` + dmlEffects{outer: r.shadow}.filter(0, 0, w, h) + `</defs><g filter="url(#effects)">`)
+			shadowed = true
+			break
+		}
+	}
 	if len(paths) == 1 {
 		alongPath(&b, paths[0], kept, family, chars, largest, inset)
 	} else {
@@ -131,6 +140,9 @@ func warpSVG(prst string, adj *xnode, runs []warpRun, family string, w, h float6
 			return "", false
 		}
 		envelope(&b, paths[0], paths[len(paths)-1], kept, family)
+	}
+	if shadowed {
+		b.WriteString("</g>")
 	}
 	b.WriteString("</svg>")
 	return b.String(), true
@@ -317,6 +329,7 @@ func (c *pptx) warpRuns(part string, sp *xnode, k pptxCascade) []warpRun {
 				run.family = c.th.family(f)
 			}
 			run.stroke, run.strokeWidth = c.th.textOutline(rp.child("ln"))
+			run.shadow = c.th.shadowOf(rp.child("effectLst").child("outerShdw"))
 			out = append(out, run)
 		}
 	}

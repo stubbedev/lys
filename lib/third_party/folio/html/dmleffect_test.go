@@ -81,7 +81,7 @@ func TestShapeEffectsOutOfRangeAreBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := ooxmlTheme{}.shapeEffects(spPr, nil)
-	if e.shadowBlur != 0 || e.shadowX != dmlMaxEffect || e.shadowY != 0 || e.glowColor != "" || e.soft != 0 {
+	if e.outer.blur != 0 || e.outer.x != dmlMaxEffect || e.outer.y != 0 || e.glowColor != "" || e.soft != 0 {
 		t.Errorf("the effects read %+v, want a shadow reaching %v right unblurred, no glow and no soft edge", e, dmlMaxEffect)
 	}
 	none, err := parseXML([]byte(`<p:spPr xmlns:p="p" xmlns:a="a"><a:effectLst><a:outerShdw dist="38100"/><a:glow rad="38100"/></a:effectLst></p:spPr>`))
@@ -91,4 +91,52 @@ func TestShapeEffectsOutOfRangeAreBounded(t *testing.T) {
 	if e := (ooxmlTheme{}).shapeEffects(none, nil); !e.none() {
 		t.Errorf("effects without colours read %+v", e)
 	}
+}
+
+// moreEffectsDeck is a slide of a rectangle with an inner shadow, an
+// ellipse with a preset shadow, a rounded rectangle reflected below
+// itself, and WordArt whose run casts a shadow.
+func moreEffectsDeck(t *testing.T) []byte {
+	t.Helper()
+	art := strings.Replace(wordArtShape("5", "textArchUp", "SHADOWED", 28, "C00000", 260, 190, 200, 100),
+		`<a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:rPr>`,
+		`<a:solidFill><a:srgbClr val="C00000"/></a:solidFill><a:effectLst><a:outerShdw blurRad="38100" dist="38100" dir="2700000"><a:srgbClr val="000000"><a:alpha val="60000"/></a:srgbClr></a:outerShdw></a:effectLst></a:rPr>`, 1)
+	return slideDeck(t,
+		effectShape("2", "rect", `<a:innerShdw blurRad="63500" dist="50800" dir="13500000"><a:srgbClr val="000000"><a:alpha val="50000"/></a:srgbClr></a:innerShdw>`, 30, 30, 160, 100)+
+			effectShape("3", "ellipse", `<a:prstShdw prst="shdw17" dist="38100" dir="2700000"><a:srgbClr val="7F7F7F"/></a:prstShdw>`, 260, 30, 160, 100)+
+			effectShape("4", "roundRect", `<a:reflection blurRad="6350" stA="50000" endA="300" endPos="55000" dist="6350" dir="5400000" sy="-100000" algn="bl" rotWithShape="0"/>`, 30, 170, 160, 80)+
+			art, "", nil)
+}
+
+// A slide's shapes draw inner shadows inside their outline, preset
+// shadows as unblurred outer ones, and reflections faded below them,
+// their pictures grown to hold the reflection; WordArt casts its run's
+// shadow. The slide draws as its golden.
+func TestASlidesShapesDrawShadowsAndReflections(t *testing.T) {
+	d, err := Load(moreEffectsDeck(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pics []string
+	for k := 1; k < 10; k++ {
+		if pic, err := d.Read("shape" + itoa(k) + ".svg"); err == nil {
+			pics = append(pics, string(pic))
+		}
+	}
+	if len(pics) != 4 {
+		t.Fatalf("the slide draws %d pictures, want 4", len(pics))
+	}
+	for i, wants := range [][]string{
+		{`<feFuncA type="table" tableValues="1 0"/>`, `<feComposite in="innerShadow" in2="SourceAlpha" operator="in" result="inner"/>`, `flood-opacity="0.5"`, `dx="-3.77" dy="-3.77"`},
+		{`stdDeviation="0"`, `dx="2.83" dy="2.83"`, `flood-color="#7f7f7f"`},
+		{`<mask id="reflection"`, `<use href="#shape" transform="translate(0 160.67) scale(1 -1)"/>`, `stop-opacity="0.5"`, `height="126"`},
+		{`<g filter="url(#effects)">`, `flood-color="#000000" flood-opacity="0.6"`, `>SHADOWED<`},
+	} {
+		for _, want := range wants {
+			if !strings.Contains(pics[i], want) {
+				t.Errorf("picture %d draws %s, want %s in it", i, pics[i], want)
+			}
+		}
+	}
+	golden.Check(t, "testdata", "pptx-shadows", pageImage(t, d, 0), golden.Tolerance{})
 }

@@ -249,11 +249,17 @@ func (t ooxmlTheme) shapePicture(spPr, style *xnode, w, h float64) (dmlPicture, 
 	effects := t.shapeEffects(spPr, style)
 	pad += effects.reach()
 	dx, dy, bw, bh = dx-pad, dy-pad, bw+float64(2*pad), bh+float64(2*pad)
+	if r := effects.reflection; r != nil {
+		bh = math.Max(bh, float64(h+r.dist+float64(h*r.endAt)+float64(r.blur*2))-dy)
+	}
 	var b strings.Builder
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + f2(bw) + `" height="` + f2(bh) + `" viewBox="` + f2(dx) + " " + f2(dy) + " " + f2(bw) + " " + f2(bh) + `">`)
 	b.WriteString("<defs>" + fill.defs)
 	if !effects.none() {
 		b.WriteString(effects.filter(dx, dy, bw, bh))
+	}
+	if r := effects.reflection; r != nil {
+		b.WriteString(r.defs(w, h))
 	}
 	ln := spPr.child("ln")
 	for _, end := range []string{"headEnd", "tailEnd"} {
@@ -272,7 +278,8 @@ func (t ooxmlTheme) shapePicture(spPr, style *xnode, w, h float64) (dmlPicture, 
 	if !effects.none() {
 		b.WriteString(`<g filter="url(#effects)">`)
 	}
-	b.WriteString(`<g transform="translate(` + f2(float64(w/2)) + " " + f2(float64(h/2)) + ") rotate(" + f2(turn.rot) + ") scale(" + f2(sx) + " " + f2(sy) + ") translate(" + f2(float64(-w/2)) + " " + f2(float64(-h/2)) + `)">`)
+	turned := `<g transform="translate(` + f2(float64(w/2)) + " " + f2(float64(h/2)) + ") rotate(" + f2(turn.rot) + ") scale(" + f2(sx) + " " + f2(sy) + ") translate(" + f2(float64(-w/2)) + " " + f2(float64(-h/2)) + `)">`
+	b.WriteString(turned + `<g id="shape">`)
 	for _, p := range geometryOf(spPr, w, h) {
 		if p.d == "" {
 			continue
@@ -308,9 +315,12 @@ func (t ooxmlTheme) shapePicture(spPr, style *xnode, w, h float64) (dmlPicture, 
 		}
 		b.WriteString("/>")
 	}
-	b.WriteString("</g>")
+	b.WriteString("</g></g>")
 	if !effects.none() {
 		b.WriteString("</g>")
+	}
+	if r := effects.reflection; r != nil {
+		b.WriteString(turned + r.use(h) + "</g>")
 	}
 	b.WriteString("</svg>")
 	return dmlPicture{svg: b.String(), dx: dx, dy: dy, bw: bw, bh: bh}, true

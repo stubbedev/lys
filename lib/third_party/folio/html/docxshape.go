@@ -147,7 +147,7 @@ func (c *docx) bodyFamily() string {
 // draws them: each in its own size (eleven points where it sets none),
 // weight, slant and typeface, filled in its text fill (w14:textFill) or
 // its colour, black where it sets neither, outlined as its text outline
-// (w14:textOutline) says.
+// (w14:textOutline) says, casting its shadow (w14:shadow).
 func (c *docx) warpRuns(box *xnode) []warpRun {
 	var out []warpRun
 	for _, p := range box.all("p") {
@@ -170,6 +170,7 @@ func (c *docx) warpRuns(box *xnode) []warpRun {
 				run.family = cssFamily(f)
 			}
 			run.stroke, run.strokeWidth = c.theme.textOutline(rPr.child("textOutline"))
+			run.shadow = c.theme.shadowOf(rPr.child("shadow"))
 			out = append(out, run)
 		}
 	}
