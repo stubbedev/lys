@@ -15,7 +15,6 @@ import (
 type Swallow struct {
 	Terminals   *regexp.Regexp
 	ExceptTitle *regexp.Regexp
-	Proc        fs.ReadFileFS
 }
 
 const swallowDepth = 8
@@ -79,7 +78,7 @@ func (c *Compositor) swallowTarget(t toplevel, float bool) wm.WindowID {
 		return 0
 	}
 	if !c.procKnown {
-		self, err := readProc(cfg.Proc, "self")
+		self, err := readProc(c.proc, "self")
 		if err != nil {
 			c.report(fmt.Errorf("compositor: swallow: %w", err))
 			return 0
@@ -87,7 +86,7 @@ func (c *Compositor) swallowTarget(t toplevel, float bool) wm.WindowID {
 		c.procNSDepth, c.procKnown = self.nsPIDs, true
 	}
 	var line [swallowDepth]int32
-	n, err := ancestors(cfg.Proc, t.pid(), c.procNSDepth, &line)
+	n, err := ancestors(c.proc, t.pid(), c.procNSDepth, &line)
 	if err != nil && n == 0 {
 		return 0
 	}
@@ -101,13 +100,13 @@ func (c *Compositor) swallowTarget(t toplevel, float bool) wm.WindowID {
 	return 0
 }
 
-var procFS = func() fs.ReadFileFS {
+func hostProc() fs.ReadFileFS {
 	proc, ok := os.DirFS("/proc").(fs.ReadFileFS)
 	if !ok {
 		panic("compositor: os.DirFS no longer reads whole files")
 	}
 	return proc
-}()
+}
 
 func swallowedBy(s wm.State, id wm.WindowID) wm.WindowID {
 	by, _ := s.SwallowedBy(id)

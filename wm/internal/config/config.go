@@ -2176,7 +2176,7 @@ func (c Config) Compositor(keymaps xkb.Keymaps, font *gtext.Typeface, report fun
 	cfg.PowerSaverRate = c.PowerSaverRate
 	cfg.Animations, cfg.Slower = c.Animations, c.Slower
 	cfg.LayerRules, cfg.WorkspaceRules = c.LayerRules, c.WorkspaceRules
-	cfg.Swallow.Terminals, cfg.Swallow.ExceptTitle = c.Swallow.Terminals, c.Swallow.ExceptTitle
+	cfg.Swallow = c.Swallow
 	cfg.Gestures = c.Gestures
 	if cfg.Gestures.Binds, err = binds.ResolveGestures(c.Gestures.Binds, keymap); err != nil {
 		return compositor.Config{}, err

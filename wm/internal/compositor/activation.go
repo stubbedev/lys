@@ -1,9 +1,7 @@
 package compositor
 
 import (
-	"bytes"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 
@@ -142,28 +140,11 @@ func (c *Compositor) ancestry(pid int) []int {
 	var out []int
 	for pid > 1 && len(out) < maxAncestry {
 		out = append(out, pid)
-		parent, err := parentPID(pid)
+		e, err := readProc(c.proc, strconv.Itoa(pid))
 		if err != nil {
 			return out
 		}
-		pid = parent
+		pid = int(e.ppid)
 	}
 	return out
-}
-
-func parentPID(pid int) (int, error) {
-	stat, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
-	if err != nil {
-		return 0, fmt.Errorf("compositor: read the parent of process %d: %w", pid, err)
-	}
-	end := bytes.LastIndexByte(stat, ')')
-	fields := bytes.Fields(stat[end+1:])
-	if end < 0 || len(fields) < 2 {
-		return 0, fmt.Errorf("compositor: process %d has an unreadable stat %q", pid, stat)
-	}
-	parent, err := strconv.Atoi(string(fields[1]))
-	if err != nil {
-		return 0, fmt.Errorf("compositor: process %d names parent %q: %w", pid, fields[1], err)
-	}
-	return parent, nil
 }

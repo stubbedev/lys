@@ -1,6 +1,7 @@
 package compositor
 
 import (
+	"slices"
 	"strconv"
 	"testing"
 	"testing/fstest"
@@ -46,5 +47,30 @@ func TestTheAncestryWalkReadsOneFilePerLevelUpToItsBound(t *testing.T) {
 	nested := &countingProc{MapFS: fstest.MapFS{"40/status": status("20", "40 2")}}
 	if n, err := ancestors(nested, 40, 1, &line); err != nil || n != 0 || nested.reads != 1 {
 		t.Fatalf("a process in another pid namespace gave %d ancestors in %d reads, %v", n, nested.reads, err)
+	}
+}
+
+func TestTheLaunchAncestryWalksTheInjectedProcUpToInit(t *testing.T) {
+	c := &Compositor{proc: fstest.MapFS{
+		"30/status": status("20", "30"),
+		"20/status": status("10", "20"),
+		"10/status": status("1", "10"),
+	}}
+	if got := c.ancestry(30); !slices.Equal(got, []int{30, 20, 10}) {
+		t.Fatalf("ancestry of 30 is %v, want [30 20 10]", got)
+	}
+
+	c.proc = fstest.MapFS{"30/status": status("20", "30")}
+	if got := c.ancestry(30); !slices.Equal(got, []int{30, 20}) {
+		t.Fatalf("ancestry past an unreadable parent is %v, want [30 20]", got)
+	}
+
+	loop := fstest.MapFS{}
+	for pid := 100; pid < 200; pid++ {
+		loop[strconv.Itoa(pid)+"/status"] = status(strconv.Itoa(pid+1), strconv.Itoa(pid))
+	}
+	c.proc = loop
+	if got := c.ancestry(100); len(got) != maxAncestry {
+		t.Fatalf("a deep line gave %d ancestors, want the bound %d", len(got), maxAncestry)
 	}
 }

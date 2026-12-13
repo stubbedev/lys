@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io/fs"
 	"os"
 	"os/exec"
 	"slices"
@@ -83,6 +84,7 @@ type Config struct {
 	Icons             *icontheme.Theme
 	Rules             []wm.Rule
 	Swallow           Swallow
+	Proc              fs.ReadFileFS
 	Outputs           OutputRules
 	PrimaryOutput     *wm.OutputMatch
 	VirtualOutputs    []VirtualOutput
@@ -175,7 +177,7 @@ func PlainConfig(keymap *xkb.Keymap, font *gtext.Typeface, report func(error)) C
 		Seat:              seat.Config{Keymap: keymap, RepeatRate: seat.DefaultRepeatRate, RepeatDelay: seat.DefaultRepeatDelay},
 		Cursor:            CursorConfig{Size: DefaultCursorSize},
 		WM:                PlainSettings(),
-		Swallow:           Swallow{Proc: procFS},
+		Proc:              hostProc(),
 		Report:            report,
 		ExecOutput:        ExecOutput{Stdout: os.Stdout, Stderr: os.Stderr},
 		Decor:             PlainDecor(),
@@ -289,6 +291,7 @@ type Compositor struct {
 	rules              []wm.Rule
 	remembered         map[string]remembered
 	swallow            Swallow
+	proc               fs.ReadFileFS
 	procKnown          bool
 	procNSDepth        int
 	rulesGen           uint64
@@ -585,7 +588,7 @@ func (c *Compositor) adopt(cfg Config, m binds.Map) {
 	c.clientHotkeys = cfg.ClientHotkeys
 	c.tearing, c.icons, c.inheritTimeout, c.inheritGrace, c.inheritSettle, c.inheritColorGrace, c.lockGrace, c.holdBound = cfg.Tearing, cfg.Icons, cfg.InheritTimeout, cfg.InheritGrace, cfg.InheritSettle, cfg.InheritColorGrace, cfg.LockGrace, cfg.HoldBound
 	c.animations, c.layerRules, c.workspaceRules = cfg.Animations, cfg.LayerRules, cfg.WorkspaceRules
-	c.swallow = cfg.Swallow
+	c.swallow, c.proc = cfg.Swallow, cfg.Proc
 	c.syncWorkspaceRules()
 	c.gestures = cfg.Gestures
 	c.hotCorners = cfg.HotCorners
