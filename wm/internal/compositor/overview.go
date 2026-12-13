@@ -227,7 +227,7 @@ func (c *Compositor) focusedApp() string {
 
 func (c *Compositor) setOverviewScope(scope wm.OverviewScope, app string) error {
 	ov := c.overview
-	if scope == wm.OverviewApp && ov.scope != wm.OverviewApp {
+	if overviewScopes[scope].ofApp && !ov.rules().ofApp {
 		ov.back = ov.scope
 	}
 	ov.scope, ov.app = scope, app
@@ -599,7 +599,7 @@ func (c *Compositor) syncOverviewView(ov *overview, o *output.Output, now time.D
 		v.workspace = active
 	}
 	shown := onWorkspace(c.wm.WorkspacePlacements(active, c.spacing()), active)
-	places := c.overviewPlacements(ov, name, active, shown)
+	places := ov.rules().places(c, ov, name, active, shown)
 	old := v.items
 	v.items = make([]*overviewItem, 0, len(places))
 	entries := make([]overviewEntry, 0, len(places))
@@ -622,7 +622,7 @@ func (c *Compositor) syncOverviewView(ov *overview, o *output.Output, now time.D
 			}
 			it.members, it.bounds = it.members[:0], p.Rect
 			it.group, it.away, it.out = p.Workspace, p.Workspace != active, !matches
-			it.dimmed = ov.scope == wm.OverviewApp && !it.away && !c.overviewOfApp(ov, w)
+			it.dimmed = ov.rules().ofApp && !it.away && !c.overviewOfApp(ov, w)
 			v.items = append(v.items, it)
 		}
 		it.members = append(it.members, w)
@@ -663,7 +663,7 @@ func (c *Compositor) syncOverviewView(ov *overview, o *output.Output, now time.D
 		case it.minimized:
 			goal, nm = plan.Minimized[nm], nm+1
 		default:
-			g := groupIndex(groups, ov.scope, it.group)
+			g := groupIndex(groups, ov.groupKey(it))
 			goal = plan.Windows[offsets[g]+at[g]]
 			at[g]++
 		}
@@ -673,7 +673,7 @@ func (c *Compositor) syncOverviewView(ov *overview, o *output.Output, now time.D
 		}
 	}
 	v.groups = v.groups[:0]
-	if ov.scope == wm.OverviewOutput {
+	if ov.rules().byWorkspace {
 		for i, g := range groups {
 			v.groups = append(v.groups, overviewGroup{id: g.id, rect: plan.Groups[i], label: workspaceLabel(g.id)})
 		}
@@ -700,21 +700,25 @@ func workspaceLabel(id wm.WorkspaceID) string {
 	return "Workspace " + strconv.Itoa(int(id))
 }
 
-func groupIndex(groups []groupPlan, scope wm.OverviewScope, id wm.WorkspaceID) int {
-	if scope != wm.OverviewOutput {
+func (ov *overview) groupKey(it *overviewItem) wm.WorkspaceID {
+	if !ov.rules().byWorkspace {
 		return 0
 	}
+	return it.group
+}
+
+func groupIndex(groups []groupPlan, id wm.WorkspaceID) int {
 	return slices.IndexFunc(groups, func(g groupPlan) bool { return g.id == id })
 }
 
 func (c *Compositor) planOverviewView(ov *overview, o *output.Output, v *overviewView, spaces []wm.WorkspaceID) (wm.OverviewPlan, []groupPlan) {
 	var groups []groupPlan
 	var minimized []image.Rectangle
-	if ov.scope != wm.OverviewOutput {
+	if !ov.rules().byWorkspace {
 		groups = []groupPlan{{}}
 	} else {
 		for _, it := range v.items {
-			if !it.out && !it.minimized && groupIndex(groups, ov.scope, it.group) < 0 {
+			if !it.out && !it.minimized && groupIndex(groups, it.group) < 0 {
 				groups = append(groups, groupPlan{id: it.group})
 			}
 		}
@@ -726,7 +730,7 @@ func (c *Compositor) planOverviewView(ov *overview, o *output.Output, v *overvie
 		case it.minimized:
 			minimized = append(minimized, it.bounds)
 		default:
-			g := &groups[groupIndex(groups, ov.scope, it.group)]
+			g := &groups[groupIndex(groups, ov.groupKey(it))]
 			g.rects, g.size = append(g.rects, it.bounds), g.size+1
 		}
 	}
@@ -735,42 +739,60 @@ func (c *Compositor) planOverviewView(ov *overview, o *output.Output, v *overvie
 		rects[i] = g.rects
 	}
 	label := 0
-	if ov.scope == wm.OverviewOutput {
+	if ov.rules().byWorkspace {
 		label = overviewLabelHeight + overviewLabelGap
 	}
 	return wm.PlanOverviewGroups(o.Logical(), len(spaces), wm.OverviewWindows{Groups: rects, Label: label, Minimized: minimized}), groups
 }
 
-func (c *Compositor) overviewPlacements(ov *overview, name string, active wm.WorkspaceID, shown []wm.Placement) []wm.Placement {
-	switch ov.scope {
-	case wm.OverviewOutput:
-		var places []wm.Placement
-		for _, id := range workspacesOn(c.wm, name, 0) {
-			if id == active {
-				places = append(places, shown...)
-				continue
-			}
-			places = append(places, onWorkspace(c.wm.WorkspacePlacements(id, c.spacing()), id)...)
-		}
-		return places
-	case wm.OverviewApp:
-		if name != c.wm.FocusedOutput() {
-			return nil
-		}
-		places := slices.Clone(shown)
-		for _, ws := range c.wm.Workspaces() {
-			if ws.ID < 1 || ws.ID == active {
-				continue
-			}
-			for _, p := range onWorkspace(c.wm.WorkspacePlacements(ws.ID, c.spacing()), ws.ID) {
-				if w := c.windowByID(p.ID); w != nil && c.overviewOfApp(ov, w) {
-					places = append(places, p)
-				}
-			}
-		}
-		return places
-	}
+type overviewScopeRules struct {
+	byWorkspace bool
+	ofApp       bool
+	places      func(c *Compositor, ov *overview, name string, active wm.WorkspaceID, shown []wm.Placement) []wm.Placement
+}
+
+var overviewScopes = [...]overviewScopeRules{
+	wm.OverviewWorkspace: {places: (*Compositor).workspaceOverviewPlaces},
+	wm.OverviewOutput:    {byWorkspace: true, places: (*Compositor).outputOverviewPlaces},
+	wm.OverviewApp:       {ofApp: true, places: (*Compositor).appOverviewPlaces},
+}
+
+func (ov *overview) rules() overviewScopeRules {
+	return overviewScopes[ov.scope]
+}
+
+func (c *Compositor) workspaceOverviewPlaces(_ *overview, _ string, _ wm.WorkspaceID, shown []wm.Placement) []wm.Placement {
 	return shown
+}
+
+func (c *Compositor) outputOverviewPlaces(_ *overview, name string, active wm.WorkspaceID, shown []wm.Placement) []wm.Placement {
+	var places []wm.Placement
+	for _, id := range workspacesOn(c.wm, name, 0) {
+		if id == active {
+			places = append(places, shown...)
+			continue
+		}
+		places = append(places, onWorkspace(c.wm.WorkspacePlacements(id, c.spacing()), id)...)
+	}
+	return places
+}
+
+func (c *Compositor) appOverviewPlaces(ov *overview, name string, active wm.WorkspaceID, shown []wm.Placement) []wm.Placement {
+	if name != c.wm.FocusedOutput() {
+		return nil
+	}
+	places := slices.Clone(shown)
+	for _, ws := range c.wm.Workspaces() {
+		if ws.ID < 1 || ws.ID == active {
+			continue
+		}
+		for _, p := range onWorkspace(c.wm.WorkspacePlacements(ws.ID, c.spacing()), ws.ID) {
+			if w := c.windowByID(p.ID); w != nil && c.overviewOfApp(ov, w) {
+				places = append(places, p)
+			}
+		}
+	}
+	return places
 }
 
 func (c *Compositor) overviewOfApp(ov *overview, w *window) bool {
@@ -778,7 +800,7 @@ func (c *Compositor) overviewOfApp(ov *overview, w *window) bool {
 }
 
 func (c *Compositor) overviewMatches(ov *overview, w *window) bool {
-	if ov.scope == wm.OverviewApp && !c.overviewOfApp(ov, w) {
+	if ov.rules().ofApp && !c.overviewOfApp(ov, w) {
 		return false
 	}
 	return ov.query == "" || containsFold(w.top.Title(), ov.query) || containsFold(w.top.AppID(), ov.query)

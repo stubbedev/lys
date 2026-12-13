@@ -368,9 +368,9 @@ func (c *Compositor) overviewStep(d wm.Direction) error {
 	if t, onWindow := targets[from].(overviewWindow); onWindow {
 		_, toWindow := targets[next].(overviewWindow)
 		switch {
-		case d == wm.Down && !ok && ov.scope != wm.OverviewApp:
+		case d == wm.Down && !ok && !ov.rules().ofApp:
 			return c.setOverviewScope(wm.OverviewApp, t.w.top.AppID())
-		case d == wm.Up && (!ok || !toWindow) && ov.scope == wm.OverviewApp:
+		case d == wm.Up && (!ok || !toWindow) && ov.rules().ofApp:
 			return c.setOverviewScope(ov.back, ov.app)
 		}
 	}
