@@ -855,8 +855,7 @@ func (b *Backend) light(c kdrm.Connector, t *tiling) error {
 	routed := uint32(props["CRTC_ID"].Value) //nolint:gosec // KMS object IDs are 32-bit
 	cr, p, err := b.pick(c, routed)
 	if errors.Is(err, errNoCRTC) {
-		b.starved = true
-		b.report(fmt.Errorf("%w; it lights when another output on the device is disabled or unplugged", err))
+		b.starve(err)
 		return nil
 	}
 	if err != nil {
@@ -871,18 +870,8 @@ func (b *Backend) light(c kdrm.Connector, t *tiling) error {
 		Wait: o.frameWait,
 		Wake: func(after time.Duration) error { return o.latch.Arm(after) },
 	})
-	o.colorErr, o.vrrHold = errNoEDID, defaultVRRHold
-	if blob, ok := props["EDID"]; ok && blob.Value != 0 {
-		data, err := b.dev.Blob(uint32(blob.Value)) //nolint:gosec // property blob IDs are 32-bit
-		if err != nil {
-			return err
-		}
-		if info, err := edid.Parse(data); err != nil {
-			b.report(fmt.Errorf("drm: %s has an EDID lys-wm cannot read, so only its connector names it: %w", c.Name(), err))
-		} else {
-			o.identity, o.vrrHold, o.oled = info, b.vrrHold(c, data), b.oled(c, data)
-		}
-		o.colorEDID, o.colorErr = edid.ParseHDR(data)
+	if err := o.readEDID(props); err != nil {
+		return err
 	}
 	o.bpcFound = props[propMaxBPC].Value
 	o.bpc = o.bpcFound
@@ -890,25 +879,12 @@ func (b *Backend) light(c kdrm.Connector, t *tiling) error {
 	if err := o.bindTiles(); err != nil {
 		err = errors.Join(err, o.release())
 		if errors.Is(err, errNoCRTC) {
-			b.starved = true
-			b.report(fmt.Errorf("%w; it lights when another output on the device is disabled or unplugged", err))
+			b.starve(err)
 			return nil
 		}
 		return err
 	}
-	if o.pacer, err = b.loop.AddTimer(o.paceElapsed); err != nil {
-		return errors.Join(err, o.release())
-	}
-	if o.latch, err = b.loop.AddTimer(o.clock.Woke); err != nil {
-		return errors.Join(err, o.release())
-	}
-	if o.planesLatch, err = b.loop.AddTimer(o.planesDue); err != nil {
-		return errors.Join(err, o.release())
-	}
-	if o.commitLatch, err = b.loop.AddTimer(o.lateDue); err != nil {
-		return errors.Join(err, o.release())
-	}
-	if o.busyLatch, err = b.loop.AddTimer(o.busyDue); err != nil {
+	if err := o.addTimers(); err != nil {
 		return errors.Join(err, o.release())
 	}
 	o.adding = routed
@@ -933,6 +909,50 @@ func (b *Backend) light(c kdrm.Connector, t *tiling) error {
 	}
 	b.outputs = append(b.outputs, o)
 	return b.handler.OutputAdded(o)
+}
+
+func (b *Backend) starve(err error) {
+	b.starved = true
+	b.report(fmt.Errorf("%w; it lights when another output on the device is disabled or unplugged", err))
+}
+
+func (o *Output) readEDID(props map[string]kdrm.Property) error {
+	o.colorErr, o.vrrHold = errNoEDID, defaultVRRHold
+	blob, ok := props["EDID"]
+	if !ok || blob.Value == 0 {
+		return nil
+	}
+	data, err := o.b.dev.Blob(uint32(blob.Value)) //nolint:gosec // property blob IDs are 32-bit
+	if err != nil {
+		return err
+	}
+	if info, err := edid.Parse(data); err != nil {
+		o.b.report(fmt.Errorf("drm: %s has an EDID lys-wm cannot read, so only its connector names it: %w", o.conn.Name(), err))
+	} else {
+		o.identity, o.vrrHold, o.oled = info, o.b.vrrHold(o.conn, data), o.b.oled(o.conn, data)
+	}
+	o.colorEDID, o.colorErr = edid.ParseHDR(data)
+	return nil
+}
+
+func (o *Output) addTimers() error {
+	for _, t := range []struct {
+		timer   **loop.Timer
+		handler func() error
+	}{
+		{&o.pacer, o.paceElapsed},
+		{&o.latch, o.clock.Woke},
+		{&o.planesLatch, o.planesDue},
+		{&o.commitLatch, o.lateDue},
+		{&o.busyLatch, o.busyDue},
+	} {
+		timer, err := o.b.loop.AddTimer(t.handler)
+		if err != nil {
+			return err
+		}
+		*t.timer = timer
+	}
+	return nil
 }
 
 func (b *Backend) remove(o *Output) error {
