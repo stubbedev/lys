@@ -35,8 +35,18 @@ type hotkeyTrigger struct {
 	mods   binds.ModifierSet
 }
 
-func (t hotkeyTrigger) tap() bool {
-	return t.keysym != 0 && xkb.IsModifier(t.keysym)
+type hotkeyFiring uint8
+
+const (
+	firesOnPress hotkeyFiring = iota
+	firesOnTap
+)
+
+func (t hotkeyTrigger) firing() hotkeyFiring {
+	if t.keysym != 0 && xkb.IsModifier(t.keysym) {
+		return firesOnTap
+	}
+	return firesOnPress
 }
 
 func (t hotkeyTrigger) permitted() bool {
@@ -237,16 +247,17 @@ func (c *Compositor) hotkeysOpen() bool {
 	return c.clientHotkeys && !c.shell.Locked() && c.inhibiting == nil
 }
 
-func (c *Compositor) hotkeysFor(t binds.Trigger, tap bool, mods uint32) []*hotkey {
+func (c *Compositor) hotkeysFor(t binds.Trigger, firing hotkeyFiring) []*hotkey {
 	km := c.seatConfig.Keymap
+	held := c.binds.Held(c.seat.DepressedModifiers())
 	var out []*hotkey
 	for _, k := range c.hotkeys.all {
 		b := k.bound
-		if b == nil || b.tap() != tap {
+		if b == nil || b.firing() != firing {
 			continue
 		}
 		mask, err := b.mods.Mask(km)
-		if err != nil || mask != c.binds.Held(mods) {
+		if err != nil || mask != held {
 			continue
 		}
 		if b.matches(km, t) {
@@ -256,21 +267,20 @@ func (c *Compositor) hotkeysFor(t binds.Trigger, tap bool, mods uint32) []*hotke
 	return out
 }
 
-func (k *hotkey) send(released bool) error {
-	serial := k.c.seat.ActivationSerial(k.owner.cl)
-	at := wire.Millis(k.c.clock())
-	if released {
-		return k.res.SendReleased(serial, at)
-	}
-	return k.res.SendTriggered(serial, at)
+func (k *hotkey) sendTriggered() error {
+	return k.res.SendTriggered(k.c.seat.ActivationSerial(k.owner.cl), wire.Millis(k.c.clock()))
+}
+
+func (k *hotkey) sendReleased() error {
+	return k.res.SendReleased(k.c.seat.ActivationSerial(k.owner.cl), wire.Millis(k.c.clock()))
 }
 
 func (c *Compositor) pressHotkey(t binds.Trigger) (bool, error) {
-	fired := c.hotkeysFor(t, false, c.seat.DepressedModifiers())
+	fired := c.hotkeysFor(t, firesOnPress)
 	var errs []error
 	for _, k := range fired {
 		c.hotkeys.held = append(c.hotkeys.held, heldHotkey{trigger: t, hotkey: k})
-		errs = append(errs, k.send(false))
+		errs = append(errs, k.sendTriggered())
 	}
 	return len(fired) > 0, errors.Join(errs...)
 }
@@ -281,7 +291,7 @@ func (c *Compositor) releaseHotkeys(t binds.Trigger) error {
 		if h.trigger != t {
 			return false
 		}
-		errs = append(errs, h.hotkey.send(true))
+		errs = append(errs, h.hotkey.sendReleased())
 		return true
 	})
 	return errors.Join(errs...)
@@ -292,7 +302,7 @@ func (c *Compositor) watchTap(code uint32, pressed bool) error {
 	if pressed {
 		h.tap = nil
 		if c.hotkeysOpen() {
-			if tapped := c.hotkeysFor(binds.Key{Code: code}, true, c.seat.DepressedModifiers()); len(tapped) > 0 {
+			if tapped := c.hotkeysFor(binds.Key{Code: code}, firesOnTap); len(tapped) > 0 {
 				h.tap = &hotkeyTap{code: code, hotkeys: tapped}
 			}
 		}
@@ -308,7 +318,7 @@ func (c *Compositor) watchTap(code uint32, pressed bool) error {
 	}
 	var errs []error
 	for _, k := range tap.hotkeys {
-		errs = append(errs, k.send(false), k.send(true))
+		errs = append(errs, k.sendTriggered(), k.sendReleased())
 	}
 	return errors.Join(errs...)
 }

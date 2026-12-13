@@ -24,11 +24,13 @@ type globalShortcut struct {
 
 func (*globalShortcut) Destroy(*shgs.HyprlandGlobalShortcutV1) error { return nil }
 
-func (g *globalShortcut) send(pressed bool, at time.Duration) error {
+func (g *globalShortcut) press(at time.Duration) error {
 	now := wire.TimespecOf(at)
-	if pressed {
-		return g.res.SendPressed(now.SecHi, now.SecLo, now.Nsec)
-	}
+	return g.res.SendPressed(now.SecHi, now.SecLo, now.Nsec)
+}
+
+func (g *globalShortcut) release(at time.Duration) error {
+	now := wire.TimespecOf(at)
 	return g.res.SendReleased(now.SecHi, now.SecLo, now.Nsec)
 }
 
@@ -80,13 +82,13 @@ func (c *Compositor) pressShortcut(s wm.GlobalAction, trigger binds.Trigger) err
 		return fmt.Errorf("no application registered the global shortcut %s:%s", s.AppID, s.ID)
 	}
 	now := c.clock()
-	err := g.send(true, now)
+	err := g.press(now)
 	switch trigger.(type) {
 	case binds.Key, binds.Button:
 		c.heldShortcuts = append(c.heldShortcuts, heldShortcut{trigger: trigger, shortcut: g})
 		return err
 	}
-	return errors.Join(err, g.send(false, now))
+	return errors.Join(err, g.release(now))
 }
 
 func (c *Compositor) releaseShortcuts(t binds.Trigger) error {
@@ -96,7 +98,7 @@ func (c *Compositor) releaseShortcuts(t binds.Trigger) error {
 		if h.trigger != t {
 			return false
 		}
-		errs = append(errs, h.shortcut.send(false, now))
+		errs = append(errs, h.shortcut.release(now))
 		return true
 	})
 	return errors.Join(errs...)
