@@ -72,7 +72,7 @@ func (c *capped) Write(p []byte) (int, error) {
 }
 
 func (p *Parser) run(ctx context.Context, req Request) (Response, error) {
-	if err := req.validate(); err != nil {
+	if _, err := req.handling(); err != nil {
 		return Response{}, err
 	}
 	in, err := json.Marshal(req)

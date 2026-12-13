@@ -47,6 +47,19 @@ type Response struct {
 	Part     []byte   `json:"part,omitempty"`
 }
 
+type handling struct {
+	part, resources bool
+	check           func(Request) error
+	answer          func(Request) (Response, error)
+}
+
+var handlings = map[Kind]handling{
+	KindBody:     {check: Request.one, answer: answerBody},
+	KindExcerpts: {check: Request.excerpts, answer: answerExcerpts},
+	KindDisplay:  {resources: true, check: Request.display, answer: answerDisplay},
+	KindPart:     {part: true, check: Request.one, answer: answerPart},
+}
+
 func (r Request) one() error {
 	if len(r.Messages) != 1 {
 		return fmt.Errorf("a %s request of %d messages, want 1", r.Kind, len(r.Messages))
@@ -57,65 +70,77 @@ func (r Request) one() error {
 	return nil
 }
 
-func (r Request) validate() error {
-	if r.Kind != KindPart && r.Part != "" {
-		return fmt.Errorf("a %s request naming part %q", r.Kind, r.Part)
+func (r Request) display() error {
+	if err := r.one(); err != nil {
+		return err
 	}
-	if r.Kind != KindDisplay && len(r.Resources) > 0 {
-		return fmt.Errorf("a %s request with %d remote resources", r.Kind, len(r.Resources))
+	return checkResources(r.Resources)
+}
+
+func (r Request) excerpts() error {
+	if len(r.Messages) > MaxExcerpts {
+		return fmt.Errorf("an excerpt request of %d messages, past %d", len(r.Messages), MaxExcerpts)
 	}
-	switch r.Kind {
-	case KindBody, KindPart:
-		return r.one()
-	case KindDisplay:
-		if err := r.one(); err != nil {
-			return err
+	for i, m := range r.Messages {
+		if len(m) > MaxExcerptInput {
+			return fmt.Errorf("excerpt %d: %w: %d bytes, past %d", i, ErrTooLarge, len(m), MaxExcerptInput)
 		}
-		return checkResources(r.Resources)
-	case KindExcerpts:
-		if len(r.Messages) > MaxExcerpts {
-			return fmt.Errorf("an excerpt request of %d messages, past %d", len(r.Messages), MaxExcerpts)
-		}
-		for i, m := range r.Messages {
-			if len(m) > MaxExcerptInput {
-				return fmt.Errorf("excerpt %d: %w: %d bytes, past %d", i, ErrTooLarge, len(m), MaxExcerptInput)
-			}
-		}
-	default:
-		return fmt.Errorf("a request of kind %q, want %q, %q, %q or %q", r.Kind, KindBody, KindExcerpts, KindDisplay, KindPart)
 	}
 	return nil
 }
 
-func Answer(req Request) (Response, error) {
-	if err := req.validate(); err != nil {
+func (r Request) handling() (handling, error) {
+	h, known := handlings[r.Kind]
+	if r.Part != "" && !h.part {
+		return handling{}, fmt.Errorf("a %s request naming part %q", r.Kind, r.Part)
+	}
+	if len(r.Resources) > 0 && !h.resources {
+		return handling{}, fmt.Errorf("a %s request with %d remote resources", r.Kind, len(r.Resources))
+	}
+	if !known {
+		return handling{}, fmt.Errorf("a request of kind %q, want %q, %q, %q or %q", r.Kind, KindBody, KindExcerpts, KindDisplay, KindPart)
+	}
+	return h, h.check(r)
+}
+
+func answerBody(r Request) (Response, error) {
+	b, err := Parse(r.Messages[0])
+	if err != nil {
 		return Response{}, err
 	}
-	switch req.Kind {
-	case KindBody:
-		b, err := Parse(req.Messages[0])
-		if err != nil {
-			return Response{}, err
-		}
-		return Response{Body: &b}, nil
-	case KindDisplay:
-		d, err := Show(req.Messages[0], req.Resources)
-		if err != nil {
-			return Response{}, err
-		}
-		return Response{Display: &d}, nil
-	case KindPart:
-		p, err := Part(req.Messages[0], req.Part)
-		if err != nil {
-			return Response{}, err
-		}
-		return Response{Part: p}, nil
+	return Response{Body: &b}, nil
+}
+
+func answerDisplay(r Request) (Response, error) {
+	d, err := Show(r.Messages[0], r.Resources)
+	if err != nil {
+		return Response{}, err
 	}
-	out := make([]string, len(req.Messages))
-	for i, m := range req.Messages {
+	return Response{Display: &d}, nil
+}
+
+func answerPart(r Request) (Response, error) {
+	p, err := Part(r.Messages[0], r.Part)
+	if err != nil {
+		return Response{}, err
+	}
+	return Response{Part: p}, nil
+}
+
+func answerExcerpts(r Request) (Response, error) {
+	out := make([]string, len(r.Messages))
+	for i, m := range r.Messages {
 		out[i] = Excerpt(m)
 	}
 	return Response{Excerpts: out}, nil
+}
+
+func Answer(req Request) (Response, error) {
+	h, err := req.handling()
+	if err != nil {
+		return Response{}, err
+	}
+	return h.answer(req)
 }
 
 func Serve(r io.Reader, w io.Writer) error {
@@ -149,32 +174,34 @@ const (
 	exitNoPart   = 5
 )
 
+var exits = [...]struct {
+	code int
+	err  error
+}{
+	{exitTooLarge, ErrTooLarge},
+	{exitDamaged, ErrDamaged},
+	{exitNoPart, ErrNoPart},
+}
+
 func ExitCode(err error) int {
-	switch {
-	case err == nil:
+	if err == nil {
 		return 0
-	case errors.Is(err, ErrTooLarge):
-		return exitTooLarge
-	case errors.Is(err, ErrDamaged):
-		return exitDamaged
-	case errors.Is(err, ErrNoPart):
-		return exitNoPart
-	default:
-		return exitFailed
 	}
+	for _, e := range exits {
+		if errors.Is(err, e.err) {
+			return e.code
+		}
+	}
+	return exitFailed
 }
 
 func exitError(code int) error {
-	switch code {
-	case exitTooLarge:
-		return ErrTooLarge
-	case exitDamaged:
-		return ErrDamaged
-	case exitNoPart:
-		return ErrNoPart
-	default:
-		return nil
+	for _, e := range exits {
+		if e.code == code {
+			return e.err
+		}
 	}
+	return nil
 }
 
 const DefaultMemory = 512 << 20
