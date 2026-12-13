@@ -101,7 +101,7 @@ func ArgWalk(data []byte, args []Arg, f func(a Arg, off int)) error {
 			if err != nil {
 				return err
 			}
-			f(Arg{Name: interfaceArg, Type: ArgString}, off)
+			a.Interface = StringAt(data, off)
 			off += n + 4
 		}
 		if off+4 > len(data) {

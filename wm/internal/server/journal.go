@@ -102,16 +102,10 @@ func (j *journal) keep(rec *record, class requestClass, spec wire.MessageSpec, m
 					msg.bare = append(msg.bare, bareArg{target, a.Interface})
 				}
 			}
-		case wire.ArgString:
-			if a.NamesInterface() {
-				childIface = wire.StringAt(data, off)
-			}
 		case wire.ArgNewID:
 			newID = wire.ObjectAt(data, off)
 			msg.refs = append(msg.refs, argRef{off, nil})
-			if a.Interface != "" {
-				childIface = a.Interface
-			}
+			childIface = a.Interface
 		}
 	}); err != nil {
 		return nil

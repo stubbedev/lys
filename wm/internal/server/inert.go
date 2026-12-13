@@ -78,22 +78,13 @@ func (c *Client) ignore(r wire.Resource, m *wire.Message) error {
 	spec, data := iface.Requests[m.Opcode], m.Raw()
 	var children []wire.ObjectID
 	var childIfaces []string
-	var childName string
 	nfds := 0
 	if err := wire.ArgWalk(data, spec.Args, func(a wire.Arg, off int) {
 		switch a.Type {
 		case wire.ArgFD:
 			nfds++
-		case wire.ArgString:
-			if a.NamesInterface() {
-				childName = wire.StringAt(data, off)
-			}
 		case wire.ArgNewID:
-			name := a.Interface
-			if name == "" {
-				name = childName
-			}
-			children, childIfaces = append(children, wire.ObjectAt(data, off)), append(childIfaces, name)
+			children, childIfaces = append(children, wire.ObjectAt(data, off)), append(childIfaces, a.Interface)
 		}
 	}); err != nil {
 		return err

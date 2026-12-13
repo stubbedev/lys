@@ -27,10 +27,6 @@ type Arg struct {
 
 const interfaceArg = "interface"
 
-func (a Arg) NamesInterface() bool {
-	return a.Type == ArgString && a.Name == interfaceArg
-}
-
 type MessageSpec struct {
 	Name       string
 	Since      uint32
