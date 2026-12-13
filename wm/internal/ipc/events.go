@@ -313,10 +313,10 @@ func Diff(prev, next Snapshot) []Event {
 		if p.Unresponsive != w.Unresponsive {
 			out = append(out, UnresponsiveEvent{Window: w.ID, Unresponsive: w.Unresponsive})
 		}
-		if !sameStack(p.Stack, w.Stack) {
+		if !samePointee(p.Stack, w.Stack) {
 			out = append(out, StackEvent{Window: w.ID, Stack: w.Stack})
 		}
-		if !sameGroup(p.Group, w.Group) {
+		if !samePointee(p.Group, w.Group) {
 			out = append(out, GroupEvent{Window: w.ID, Group: w.Group})
 		}
 	}
@@ -344,7 +344,7 @@ func Diff(prev, next Snapshot) []Event {
 	if !slices.Equal(prev.MRU, next.MRU) {
 		out = append(out, MRUEvent{Windows: nonNil(next.MRU)})
 	}
-	if !sameSwitcher(prev.Switcher, next.Switcher) {
+	if !samePointee(prev.Switcher, next.Switcher) {
 		out = append(out, switcherEvent(next.Switcher))
 	}
 	if !sameBinds(prev.Binds, next.Binds) {
@@ -374,7 +374,7 @@ func Diff(prev, next Snapshot) []Event {
 	return out
 }
 
-func sameStack(a, b *int) bool {
+func samePointee[T comparable](a, b *T) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
@@ -408,10 +408,6 @@ func appendLayerEvents(out []Event, prev, next []Layer) []Event {
 
 func layerEvent(change LayerChange, l Layer) LayerEvent {
 	return LayerEvent{Change: change, ID: l.ID, Namespace: l.Namespace, Output: l.Output, Layer: l.Layer}
-}
-
-func sameSwitcher(a, b *Switcher) bool {
-	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
 func switcherEvent(s *Switcher) SwitcherEvent {

@@ -322,10 +322,6 @@ type Group struct {
 	Index  int    `json:"index"`
 }
 
-func sameGroup(a, b *Group) bool {
-	return a == nil && b == nil || a != nil && b != nil && *a == *b
-}
-
 type LayerLevel string
 
 const (
