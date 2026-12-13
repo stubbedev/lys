@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/preview"
+	"github.com/stubbedev/lys/desktop/vfs/localcopy"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -121,7 +122,7 @@ func (c *Browser) fetchRemote(ctx context.Context, loc string) (preview.Fetched,
 		case info.Size > remotePreviewMax:
 			return preview.Fetched{}, fmt.Errorf("preview %s of %d bytes: past %d", loc, info.Size, remotePreviewMax)
 		}
-		local, err := c.d.Copies.Fetch(ctx, fsys, loc, p, info)
+		local, err := c.d.Copies.Fetch(ctx, localcopy.Remote{FS: fsys, Path: p}, loc, info)
 		return preview.Fetched{Local: local}, err
 	}
 	infos, err := fsys.ReadDir(listCtx, p)

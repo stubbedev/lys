@@ -61,7 +61,7 @@ func TestFetchCopiesTheFileWhole(t *testing.T) {
 	mem.WriteFile("/d/f.txt", []byte("remote"))
 	dir := t.TempDir()
 	local := filepath.Join(dir, "f.txt")
-	s, err := Fetch(t.Context(), mem, "/d/f.txt", local)
+	s, err := Fetch(t.Context(), Remote{FS: mem, Path: "/d/f.txt"}, local)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,11 +74,11 @@ func TestFetchCopiesTheFileWhole(t *testing.T) {
 		t.Errorf("the copy holds %q, modified %v, want the remote file modified %v", read(t, local), st.ModTime(), info.Modified)
 	}
 	for _, p := range []string{"/d", "/d/gone.txt"} {
-		if _, err := Fetch(t.Context(), mem, p, filepath.Join(dir, "x")); err == nil {
+		if _, err := Fetch(t.Context(), Remote{FS: mem, Path: p}, filepath.Join(dir, "x")); err == nil {
 			t.Errorf("fetching %s succeeded", p)
 		}
 	}
-	if _, err := Fetch(t.Context(), mem, "/d/gone.txt", filepath.Join(dir, "x")); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := Fetch(t.Context(), Remote{FS: mem, Path: "/d/gone.txt"}, filepath.Join(dir, "x")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("fetching a file not there: %v, want %v", err, fs.ErrNotExist)
 	}
 	if des, _ := os.ReadDir(dir); len(des) != 1 {
@@ -94,12 +94,12 @@ func TestUploadReplacesOnlyWhatItExpects(t *testing.T) {
 	mem := vfstest.NewMemFS()
 	mem.WriteFile("/d/f.txt", []byte("v1"))
 	local := filepath.Join(t.TempDir(), "f.txt")
-	base, err := Fetch(t.Context(), mem, "/d/f.txt", local)
+	base, err := Fetch(t.Context(), Remote{FS: mem, Path: "/d/f.txt"}, local)
 	if err != nil {
 		t.Fatal(err)
 	}
 	write(t, local, "edited")
-	s, err := Upload(t.Context(), mem, "/d/f.txt", local, Unchanged(base))
+	s, err := Upload(t.Context(), Remote{FS: mem, Path: "/d/f.txt"}, local, Unchanged(base))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,22 +112,22 @@ func TestUploadReplacesOnlyWhatItExpects(t *testing.T) {
 
 	mem.WriteFile("/d/f.txt", []byte("changed on the server"))
 	write(t, local, "edited again")
-	if _, err := Upload(t.Context(), mem, "/d/f.txt", local, Unchanged(s)); !errors.Is(err, ErrConflict) {
+	if _, err := Upload(t.Context(), Remote{FS: mem, Path: "/d/f.txt"}, local, Unchanged(s)); !errors.Is(err, ErrConflict) {
 		t.Errorf("an upload over a file changed since: %v, want %v", err, ErrConflict)
 	}
-	if _, err := Upload(t.Context(), mem, "/d/f.txt", local, Absent()); !errors.Is(err, ErrConflict) {
+	if _, err := Upload(t.Context(), Remote{FS: mem, Path: "/d/f.txt"}, local, Absent()); !errors.Is(err, ErrConflict) {
 		t.Errorf("an upload expecting nothing over a file: %v, want %v", err, ErrConflict)
 	}
 	if got, _ := mem.ReadFile("/d/f.txt"); string(got) != "changed on the server" {
 		t.Errorf("the refused uploads left %q", got)
 	}
-	if _, err := Upload(t.Context(), mem, "/d/f.txt", local, Anything()); err != nil {
+	if _, err := Upload(t.Context(), Remote{FS: mem, Path: "/d/f.txt"}, local, Anything()); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := mem.ReadFile("/d/f.txt"); string(got) != "edited again" {
 		t.Errorf("the forced upload left %q", got)
 	}
-	if _, err := Upload(t.Context(), mem, "/d/new.txt", local, Absent()); err != nil {
+	if _, err := Upload(t.Context(), Remote{FS: mem, Path: "/d/new.txt"}, local, Absent()); err != nil {
 		t.Fatal(err)
 	}
 	mem.WriteFile("/d/gone.txt", []byte("x"))
@@ -135,7 +135,7 @@ func TestUploadReplacesOnlyWhatItExpects(t *testing.T) {
 	if err := mem.Remove(t.Context(), "/d/gone.txt"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Upload(t.Context(), mem, "/d/gone.txt", local, Unchanged(StampOf(gone))); !errors.Is(err, ErrConflict) {
+	if _, err := Upload(t.Context(), Remote{FS: mem, Path: "/d/gone.txt"}, local, Unchanged(StampOf(gone))); !errors.Is(err, ErrConflict) {
 		t.Errorf("an upload over a file removed since: %v, want %v", err, ErrConflict)
 	}
 	if got := names(t, mem, "/d"); !slices.Equal(got, []string{"f.txt", "new.txt"}) {
@@ -164,7 +164,7 @@ func TestAFailedUploadKeepsTheFile(t *testing.T) {
 	mem.WriteFile("/d/f.txt", []byte("v1"))
 	local := filepath.Join(t.TempDir(), "f.txt")
 	write(t, local, "edited")
-	if _, err := Upload(t.Context(), failingRename{mem, "/d/f.txt"}, "/d/f.txt", local, Anything()); !errors.Is(err, fs.ErrPermission) {
+	if _, err := Upload(t.Context(), Remote{FS: failingRename{mem, "/d/f.txt"}, Path: "/d/f.txt"}, local, Anything()); !errors.Is(err, fs.ErrPermission) {
 		t.Errorf("the upload: %v, want the rename's refusal", err)
 	}
 	if got, _ := mem.ReadFile("/d/f.txt"); string(got) != "v1" {
@@ -199,7 +199,7 @@ func (fo *followed) waitFor(t *testing.T, n int) Report {
 func follow(t *testing.T, fsys vfs.FS, reach Reach, p string) *followed {
 	t.Helper()
 	fo := &followed{local: filepath.Join(t.TempDir(), "f.txt")}
-	base, err := Fetch(t.Context(), fsys, p, fo.local)
+	base, err := Fetch(t.Context(), Remote{FS: fsys, Path: p}, fo.local)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,12 +327,12 @@ func TestUploadOverSFTP(t *testing.T) {
 	remote := filepath.Join(served, "f.txt")
 	write(t, remote, "v1")
 	local := filepath.Join(t.TempDir(), "f.txt")
-	base, err := Fetch(t.Context(), c, remote, local)
+	base, err := Fetch(t.Context(), Remote{FS: c, Path: remote}, local)
 	if err != nil {
 		t.Fatal(err)
 	}
 	write(t, local, "edited over sftp")
-	got, err := Upload(t.Context(), c, remote, local, Unchanged(base))
+	got, err := Upload(t.Context(), Remote{FS: c, Path: remote}, local, Unchanged(base))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +340,7 @@ func TestUploadOverSFTP(t *testing.T) {
 		t.Errorf("the server holds %q stamped %+v", read(t, remote), got)
 	}
 	write(t, remote, "changed on the server")
-	if _, err := Upload(t.Context(), c, remote, local, Unchanged(got)); !errors.Is(err, ErrConflict) {
+	if _, err := Upload(t.Context(), Remote{FS: c, Path: remote}, local, Unchanged(got)); !errors.Is(err, ErrConflict) {
 		t.Errorf("an upload over a change on the server: %v, want %v", err, ErrConflict)
 	}
 	if des, _ := os.ReadDir(served); len(des) != 1 || read(t, remote) != "changed on the server" {

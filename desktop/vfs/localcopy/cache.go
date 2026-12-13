@@ -59,7 +59,7 @@ func NewCache(dir string, max int64) (*Cache, error) {
 // as info states it: the one fetched before while it is kept, else one
 // fetched now. Asked for while another call fetches it, it waits for
 // that one. A file larger than the cache is ErrTooLarge.
-func (c *Cache) Fetch(ctx context.Context, fsys vfs.FS, loc, p string, info vfs.Info) (string, error) {
+func (c *Cache) Fetch(ctx context.Context, r Remote, loc string, info vfs.Info) (string, error) {
 	if info.Size > c.max {
 		return "", fmt.Errorf("fetch %s of %d bytes: %w", loc, info.Size, ErrTooLarge)
 	}
@@ -84,7 +84,7 @@ func (c *Cache) Fetch(ctx context.Context, fsys vfs.FS, loc, p string, info vfs.
 	c.entries[key] = e
 	c.mu.Unlock()
 
-	size, err := c.fill(ctx, fsys, p, e.path, StampOf(info))
+	size, err := c.fill(ctx, r, e.path, StampOf(info))
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err != nil {
@@ -101,11 +101,11 @@ func (c *Cache) Fetch(ctx context.Context, fsys vfs.FS, loc, p string, info vfs.
 }
 
 // fill fetches p into path, a folder of its own, as stamp states it.
-func (c *Cache) fill(ctx context.Context, fsys vfs.FS, p, path string, stamp Stamp) (int64, error) {
+func (c *Cache) fill(ctx context.Context, r Remote, path string, stamp Stamp) (int64, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return 0, err
 	}
-	got, err := Fetch(ctx, fsys, p, path)
+	got, err := Fetch(ctx, r, path)
 	if err == nil && !got.Equal(stamp) {
 		err = fmt.Errorf("%w: listed as %d bytes, read as %d", ErrChanged, stamp.Size, got.Size)
 	}

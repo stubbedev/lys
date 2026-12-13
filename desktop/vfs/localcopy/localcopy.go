@@ -43,12 +43,20 @@ var ErrConflict = errors.New("the file changed on the server since its copy was 
 // ErrChanged is a file that changed while it was being fetched.
 var ErrChanged = errors.New("the file changed while it was fetched")
 
-// Fetch copies the file p on fsys to the local file local, whole or
+// Remote is a file the copies are made from and written back to: Path
+// on FS.
+type Remote struct {
+	FS   vfs.FS
+	Path string
+}
+
+// Fetch copies the remote file r to the local file local, whole or
 // not at all: it is written under a temporary name beside local and
 // renamed over it, carrying the remote file's modification time. It
 // returns the stamp of the file as it was read.
-func Fetch(ctx context.Context, fsys vfs.FS, p, local string) (Stamp, error) {
-	info, err := fsys.Stat(ctx, p)
+func Fetch(ctx context.Context, r Remote, local string) (Stamp, error) {
+	p := r.Path
+	info, err := r.FS.Stat(ctx, p)
 	if err != nil {
 		return Stamp{}, fmt.Errorf("fetch %s: %w", p, err)
 	}
@@ -56,13 +64,14 @@ func Fetch(ctx context.Context, fsys vfs.FS, p, local string) (Stamp, error) {
 		return Stamp{}, fmt.Errorf("fetch %s: %w", p, &fs.PathError{Op: "open", Path: p, Err: fs.ErrInvalid})
 	}
 	stamp := StampOf(info)
-	if err := fetchInto(ctx, fsys, p, local, stamp); err != nil {
+	if err := fetchInto(ctx, r, local, stamp); err != nil {
 		return Stamp{}, fmt.Errorf("fetch %s to %s: %w", p, local, err)
 	}
 	return stamp, nil
 }
 
-func fetchInto(ctx context.Context, fsys vfs.FS, p, local string, stamp Stamp) (err error) {
+func fetchInto(ctx context.Context, r Remote, local string, stamp Stamp) (err error) {
+	fsys, p := r.FS, r.Path
 	in, err := fsys.Open(ctx, p)
 	if err != nil {
 		return err
@@ -144,21 +153,23 @@ func (e Expect) check(ctx context.Context, fsys vfs.FS, p string) (exists bool, 
 // server, which goes on after its context ended.
 const cleanupTimeout = time.Minute
 
-// Upload puts the content of the local file local at p on fsys, once
+// Upload puts the content of the local file local at the remote file r, once
 // what is there is what want expects, and returns the stamp of the file
 // it put there. The content is written under a temporary name beside p
 // and only then takes p's place: the file there is first renamed
 // aside, so the server holds the old file or the new one whole at every
 // moment, and is put back when the new one cannot take its place.
-func Upload(ctx context.Context, fsys vfs.FS, p, local string, want Expect) (Stamp, error) {
-	s, err := upload(ctx, fsys, p, local, want)
+func Upload(ctx context.Context, r Remote, local string, want Expect) (Stamp, error) {
+	p := r.Path
+	s, err := upload(ctx, r, local, want)
 	if err != nil {
 		return Stamp{}, fmt.Errorf("upload %s to %s: %w", local, p, err)
 	}
 	return s, nil
 }
 
-func upload(ctx context.Context, fsys vfs.FS, p, local string, want Expect) (Stamp, error) {
+func upload(ctx context.Context, r Remote, local string, want Expect) (Stamp, error) {
+	fsys, p := r.FS, r.Path
 	if _, err := want.check(ctx, fsys, p); err != nil {
 		return Stamp{}, err
 	}

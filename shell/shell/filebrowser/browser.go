@@ -1457,7 +1457,7 @@ func (c *Browser) fetchCopy(ctx context.Context, e Entry) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return c.d.Copies.Fetch(ctx, fsys, e.Path, p, vfs.Info{Name: vfs.Base(e.Path), Size: e.Size, Modified: e.Modified})
+	return c.d.Copies.Fetch(ctx, localcopy.Remote{FS: fsys, Path: p}, e.Path, vfs.Info{Name: vfs.Base(e.Path), Size: e.Size, Modified: e.Modified})
 }
 
 // itemsText is a folder's item count as the Size column reads it.

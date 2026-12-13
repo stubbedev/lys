@@ -182,7 +182,7 @@ func (f *Follower) sync(force bool) {
 	}
 	ctx, cancel := context.WithTimeout(f.ctx, uploadTimeout)
 	defer cancel()
-	stamp, err := Upload(ctx, fsys, p, f.local, want)
+	stamp, err := Upload(ctx, Remote{FS: fsys, Path: p}, f.local, want)
 	switch {
 	case f.ctx.Err() != nil:
 	case errors.Is(err, ErrConflict):

@@ -114,7 +114,7 @@ func (c *Chooser) fetch(mounts *vfs.Mounts, loc string) (fetched, error) {
 	if err != nil {
 		return fetched{}, fmt.Errorf("fetch %s: %w", loc, err)
 	}
-	stamp, err := localcopy.Fetch(context.Background(), fsys, p, local)
+	stamp, err := localcopy.Fetch(context.Background(), localcopy.Remote{FS: fsys, Path: p}, local)
 	if err != nil {
 		return fetched{}, err
 	}
