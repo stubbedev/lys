@@ -34,41 +34,35 @@ const (
 	bwPageError     = "error"
 )
 
-// bwFieldIcon is a field's copy button glyph.
-func bwFieldIcon(f vault.Field) string {
-	switch f {
-	case vault.FieldUsername:
-		return "ld-user-symbolic"
-	case vault.FieldTOTP:
-		return "ld-clock-symbolic"
-	case vault.FieldCardNumber:
-		return "ld-credit-card-symbolic"
-	case vault.FieldEmail:
-		return "ld-mail-symbolic"
-	case vault.FieldNotes:
-		return "ld-copy-symbolic"
-	}
-	return "ld-key-round-symbolic"
+// bwFieldLook is how a field shows: its copy button glyph and its name
+// as the copy messages say it.
+type bwFieldLook struct {
+	icon, name string
 }
 
-// bwFieldName is a field as the copy messages say it.
-func bwFieldName(f vault.Field) string {
+func bwFieldLookOf(f vault.Field) bwFieldLook {
 	switch f {
 	case vault.FieldUsername:
-		return i18n.T("dropdown-bitwarden-field-username")
+		return bwFieldLook{icon: "ld-user-symbolic", name: "dropdown-bitwarden-field-username"}
 	case vault.FieldTOTP:
-		return i18n.T("dropdown-bitwarden-field-totp")
+		return bwFieldLook{icon: "ld-clock-symbolic", name: "dropdown-bitwarden-field-totp"}
 	case vault.FieldCardNumber:
-		return i18n.T("dropdown-bitwarden-field-card-number")
+		return bwFieldLook{icon: "ld-credit-card-symbolic", name: "dropdown-bitwarden-field-card-number"}
 	case vault.FieldCardCode:
-		return i18n.T("dropdown-bitwarden-field-card-code")
+		return bwFieldLook{icon: "ld-key-round-symbolic", name: "dropdown-bitwarden-field-card-code"}
 	case vault.FieldEmail:
-		return i18n.T("dropdown-bitwarden-field-email")
+		return bwFieldLook{icon: "ld-mail-symbolic", name: "dropdown-bitwarden-field-email"}
 	case vault.FieldNotes:
-		return i18n.T("dropdown-bitwarden-field-notes")
+		return bwFieldLook{icon: "ld-copy-symbolic", name: "dropdown-bitwarden-field-notes"}
 	}
-	return i18n.T("dropdown-bitwarden-field-password")
+	return bwFieldLook{icon: "ld-key-round-symbolic", name: "dropdown-bitwarden-field-password"}
 }
+
+// bwFieldIcon is a field's copy button glyph.
+func bwFieldIcon(f vault.Field) string { return bwFieldLookOf(f).icon }
+
+// bwFieldName is a field as the copy messages say it.
+func bwFieldName(f vault.Field) string { return i18n.T(bwFieldLookOf(f).name) }
 
 // bwTOTPLine is the live code row's caption: the code in two halves and
 // the seconds it has left at now.
