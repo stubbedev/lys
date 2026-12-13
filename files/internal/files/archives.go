@@ -88,8 +88,8 @@ func (f *Files) archiveItems(t *tab, sel []filebrowser.Entry) []widget.MenuItem 
 	}
 	formats := make([]widget.MenuItem, len(archive.Targets))
 	for i, target := range archive.Targets {
-		name := base + target.Extension()
-		formats[i] = widget.MenuItem{Label: name, OnClick: func() { f.compress(dir, names, target, name) }}
+		c := compression{name: base + target.Extension(), target: target, dir: dir, names: names}
+		formats[i] = widget.MenuItem{Label: c.name, OnClick: func() { f.compress(c) }}
 	}
 	return append(items, widget.MenuItem{Label: tr.Get("files-compress"), Items: formats})
 }
@@ -142,10 +142,14 @@ func browseInto(ctx context.Context, root string, a archiveFile, report func(arc
 			err = errors.Join(err, private.release())
 		}
 	}()
-	if _, err := extractInto(ctx, a, private.dir, a.stem(), report); err != nil {
+	into, err := makeFolder(private.dir, a.stem())
+	if err != nil {
 		return browseFolder{}, err
 	}
-	return private, readOnly(filepath.Join(private.dir, a.stem()))
+	if err := a.extract(ctx, into, report); err != nil {
+		return browseFolder{}, err
+	}
+	return private, readOnly(into)
 }
 
 // readOnly takes the write permission off everything under dir, the
@@ -228,7 +232,14 @@ func (f *Files) extract(path, folder string) { f.extractWith(archiveFile{path: p
 func (f *Files) extractWith(a archiveFile, folder string) {
 	f.jobs.run(extracting, a.name(), func(obs fileops.Observer) task {
 		return startStaged(filepath.Dir(a.path), obs, func(ctx context.Context, stage string, report func(archive.Progress)) ([]string, error) {
-			return extractInto(ctx, a, stage, folder, report)
+			into, err := makeFolder(stage, folder)
+			if err != nil {
+				return nil, err
+			}
+			if err := a.extract(ctx, into, report); err != nil {
+				return nil, err
+			}
+			return entryNames(stage)
 		})
 	}, nil, f.passwordRetry(a, func(a archiveFile) { f.extractWith(a, folder) }))
 }
@@ -284,29 +295,36 @@ func (f *Files) askPassword(a archiveFile, title string, retry func(archiveFile)
 	}
 }
 
-// extractInto extracts the archive af into stage, or into the folder
-// folder made there, and returns the names it made in stage.
-func extractInto(ctx context.Context, af archiveFile, stage, folder string, report func(archive.Progress)) (_ []string, err error) {
-	a, err := archive.OpenWithPassword(af.path, af.password)
+// extract extracts the archive a into the folder into.
+func (a archiveFile) extract(ctx context.Context, into string, report func(archive.Progress)) (err error) {
+	r, err := archive.OpenWithPassword(a.path, a.password)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	defer func() { err = errors.Join(err, a.Close()) }()
-	free, err := archive.FreeSpace(stage)
+	defer func() { err = errors.Join(err, r.Close()) }()
+	free, err := archive.FreeSpace(into)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	into := stage
-	if folder != "" {
-		into = filepath.Join(stage, folder)
-		if err := os.Mkdir(into, 0o755); err != nil { //nolint:gosec // a folder the user's files go in
-			return nil, err
-		}
+	return archive.Extract(ctx, r, into, archive.Options{Limits: archive.DefaultLimits, Free: free, Progress: report})
+}
+
+// makeFolder makes the folder named folder in dir and returns its
+// path; with folder "", dir itself.
+func makeFolder(dir, folder string) (string, error) {
+	if folder == "" {
+		return dir, nil
 	}
-	if err := archive.Extract(ctx, a, into, archive.Options{Limits: archive.DefaultLimits, Free: free, Progress: report}); err != nil {
-		return nil, err
+	into := filepath.Join(dir, folder)
+	if err := os.Mkdir(into, 0o755); err != nil { //nolint:gosec // a folder the user's files go in
+		return "", err
 	}
-	entries, err := os.ReadDir(stage)
+	return into, nil
+}
+
+// entryNames are the names of what dir holds.
+func entryNames(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -317,25 +335,34 @@ func extractInto(ctx context.Context, af archiveFile, stage, folder string, repo
 	return names, nil
 }
 
-// compress writes the files names in dir into the archive name there,
-// of target; a name already taken there asks as a conflict.
-func (f *Files) compress(dir string, names []string, target archive.Target, name string) {
-	f.jobs.run(compressing, name, func(obs fileops.Observer) task {
-		return startStaged(dir, obs, func(ctx context.Context, stage string, report func(archive.Progress)) ([]string, error) {
-			return []string{name}, create(ctx, filepath.Join(stage, name), target, dir, names, report)
+// compression is the archive name, of target, holding names in dir
+// and written there.
+type compression struct {
+	name   string
+	target archive.Target
+	dir    string
+	names  []string
+}
+
+// compress writes the archive c; a name already taken in its folder
+// asks as a conflict.
+func (f *Files) compress(c compression) {
+	f.jobs.run(compressing, c.name, func(obs fileops.Observer) task {
+		return startStaged(c.dir, obs, func(ctx context.Context, stage string, report func(archive.Progress)) ([]string, error) {
+			return []string{c.name}, c.write(ctx, filepath.Join(stage, c.name), report)
 		})
 	}, nil, nil)
 }
 
-// create writes the archive of target at path, holding names in dir.
-func create(ctx context.Context, path string, target archive.Target, dir string, names []string, report func(archive.Progress)) (err error) {
+// write writes the archive at path.
+func (c compression) write(ctx context.Context, path string, report func(archive.Progress)) (err error) {
 	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) //nolint:gosec // an archive the user asked for
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, out.Close()) }()
 	w := bufio.NewWriterSize(out, 1<<16)
-	if err := archive.Create(ctx, w, target, dir, names, report); err != nil {
+	if err := archive.Create(ctx, w, c.target, c.dir, c.names, report); err != nil {
 		return err
 	}
 	if err := w.Flush(); err != nil {
