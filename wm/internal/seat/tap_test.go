@@ -80,7 +80,7 @@ func (e *env) tapClient(names ...string) *tapClient {
 	}
 	for _, name := range names {
 		c.events.names[c.surface()] = name
-		c.server = append(c.server, e.surf.list[len(e.surf.list)-1])
+		e.on(func() { c.server = append(c.server, e.surf.list[len(e.surf.list)-1]) })
 	}
 	c.roundtrip()
 	return c
@@ -218,7 +218,9 @@ func TestATapIsRefusedWhileAButtonIsHeldOnItsClientOrItHasNoPointer(t *testing.T
 	}
 	bare := e.connect()
 	bare.surface()
-	if err := e.tapPointer(e.surf.list[len(e.surf.list)-1], TapButton{Code: leftButton}); err == nil {
+	var last *surface.Surface
+	e.on(func() { last = e.surf.list[len(e.surf.list)-1] })
+	if err := e.tapPointer(last, TapButton{Code: leftButton}); err == nil {
 		t.Error("a tap on a client without a wl_pointer reported nothing")
 	}
 	var err error
