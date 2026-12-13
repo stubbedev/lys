@@ -1,6 +1,7 @@
 package html
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -44,24 +45,34 @@ func diagramDeck(t *testing.T, named bool) []byte {
 		`<p:xfrm>` + strings.TrimSuffix(strings.TrimPrefix(xfrm(40, 60, 380, 120), "<a:xfrm>"), "</a:xfrm>") + `</p:xfrm>` +
 		`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram">` +
 		`<dgm:relIds xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" r:dm="rIdDm" r:lo="rIdLo" r:qs="rIdQs" r:cs="rIdCs"/></a:graphicData></a:graphic></p:graphicFrame>`
-	return zipOf(t, map[string]string{
+	return slideDeck(t, graphicFrame, pptxRel("rIdDm", "diagramData", "../diagrams/data1.xml")+pptxRel("rIdDr", "diagramDrawing", "../diagrams/drawing1.xml"), map[string]string{
+		"ppt/diagrams/data1.xml": `<dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><dgm:ptLst/>` + ext + `</dgm:dataModel>`,
+		"ppt/diagrams/drawing1.xml": `<dsp:drawing ` + dsp + `><dsp:spTree><dsp:nvGrpSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvGrpSpPr/></dsp:nvGrpSpPr><dsp:grpSpPr/>` +
+			steps.String() + `</dsp:spTree></dsp:drawing>`,
+	})
+}
+
+// slideDeck is a presentation of one slide of the shapes shapes, on a
+// plain layout and master in officeTheme, the slide's relationships
+// rels besides its layout's, with the parts files besides.
+func slideDeck(t *testing.T, shapes, rels string, files map[string]string) []byte {
+	t.Helper()
+	parts := map[string]string{
 		"[Content_Types].xml":             `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
 		"ppt/presentation.xml":            `<p:presentation ` + pptxNS + `><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst><p:sldSz cx="4572000" cy="3429000"/></p:presentation>`,
 		"ppt/_rels/presentation.xml.rels": `<Relationships ` + relsNS + `>` + pptxRel("rId1", "slide", "slides/slide1.xml") + `</Relationships>`,
 		"ppt/slides/slide1.xml": `<p:sld ` + pptxNS + `><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>` +
-			graphicFrame + `</p:spTree></p:cSld></p:sld>`,
-		"ppt/slides/_rels/slide1.xml.rels": `<Relationships ` + relsNS + `>` + pptxRel("rIdL", "slideLayout", "../slideLayouts/slideLayout1.xml") +
-			pptxRel("rIdDm", "diagramData", "../diagrams/data1.xml") + pptxRel("rIdDr", "diagramDrawing", "../diagrams/drawing1.xml") + `</Relationships>`,
-		"ppt/diagrams/data1.xml": `<dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><dgm:ptLst/>` + ext + `</dgm:dataModel>`,
-		"ppt/diagrams/drawing1.xml": `<dsp:drawing ` + dsp + `><dsp:spTree><dsp:nvGrpSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvGrpSpPr/></dsp:nvGrpSpPr><dsp:grpSpPr/>` +
-			steps.String() + `</dsp:spTree></dsp:drawing>`,
+			shapes + `</p:spTree></p:cSld></p:sld>`,
+		"ppt/slides/_rels/slide1.xml.rels":             `<Relationships ` + relsNS + `>` + pptxRel("rIdL", "slideLayout", "../slideLayouts/slideLayout1.xml") + rels + `</Relationships>`,
 		"ppt/slideLayouts/slideLayout1.xml":            `<p:sldLayout ` + pptxNS + `><p:cSld><p:spTree/></p:cSld></p:sldLayout>`,
 		"ppt/slideLayouts/_rels/slideLayout1.xml.rels": `<Relationships ` + relsNS + `>` + pptxRel("rIdM", "slideMaster", "../slideMasters/slideMaster1.xml") + `</Relationships>`,
 		"ppt/slideMasters/slideMaster1.xml": `<p:sldMaster ` + pptxNS + `><p:cSld><p:spTree/></p:cSld>` +
 			`<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:sldMaster>`,
 		"ppt/slideMasters/_rels/slideMaster1.xml.rels": `<Relationships ` + relsNS + `>` + pptxRel("rIdT", "theme", "../theme/theme1.xml") + `</Relationships>`,
 		"ppt/theme/theme1.xml":                         officeTheme,
-	})
+	}
+	maps.Copy(parts, files)
+	return zipOf(t, parts)
 }
 
 // A slide's diagram draws as its drawing part caches it: each shape at

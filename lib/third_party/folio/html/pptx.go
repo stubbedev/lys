@@ -374,6 +374,9 @@ func (c *pptx) shape(b *strings.Builder, sp *xnode, part string) {
 		if tf := c.onSlide(xfrmFrame(sp.child("txXfrm"))); tf.ok {
 			f = tf
 		}
+		if c.wordArt(b, part, sp, k.with(body), f) {
+			return
+		}
 		c.textBox(b, part, sp, k.with(body), f)
 	}
 }
