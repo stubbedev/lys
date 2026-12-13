@@ -85,7 +85,7 @@ func (c *Client) ignore(r wire.Resource, m *wire.Message) error {
 		case wire.ArgFD:
 			nfds++
 		case wire.ArgString:
-			if a.Name == "interface" {
+			if a.NamesInterface() {
 				childName = wire.StringAt(data, off)
 			}
 		case wire.ArgNewID:

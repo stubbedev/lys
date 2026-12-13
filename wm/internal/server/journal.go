@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"golang.org/x/sys/unix"
 
@@ -104,7 +103,7 @@ func (j *journal) keep(rec *record, class requestClass, spec wire.MessageSpec, m
 				}
 			}
 		case wire.ArgString:
-			if strings.HasSuffix(a.Name, "interface") {
+			if a.NamesInterface() {
 				childIface = wire.StringAt(data, off)
 			}
 		case wire.ArgNewID:

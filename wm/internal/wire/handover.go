@@ -97,11 +97,11 @@ func ArgWalk(data []byte, args []Arg, f func(a Arg, off int)) error {
 			continue
 		}
 		if a.Type == ArgNewID && a.Interface == "" {
-			n, err := blob("interface")
+			n, err := blob(interfaceArg)
 			if err != nil {
 				return err
 			}
-			f(Arg{Name: "interface", Type: ArgString}, off)
+			f(Arg{Name: interfaceArg, Type: ArgString}, off)
 			off += n + 4
 		}
 		if off+4 > len(data) {
