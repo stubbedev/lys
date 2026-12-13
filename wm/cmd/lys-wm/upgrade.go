@@ -498,7 +498,7 @@ func (u *upgrader) spawn(binary string, conn *os.File, resume func(error)) {
 		resume(errors.Join(fmt.Errorf("start %s: %w", binary, err), unix.Close(pair[0])))
 		return
 	}
-	go u.drive(pid, peer, end, st, t, logs, binary)
+	go u.drive(successor{binary: binary, pid: pid, peer: peer, logs: logs, end: end}, st, t)
 }
 
 func (u *upgrader) handoverEnd(resume func(error)) *handoverEnd {
@@ -557,18 +557,26 @@ func (p *handoverPeer) close() {
 	}
 }
 
-func (u *upgrader) drive(pid int, peer *handoverPeer, end *handoverEnd, st *handoverState, t *handover.FDs, logs *tail, binary string) {
-	fd := peer.fd
+type successor struct {
+	binary string
+	pid    int
+	peer   *handoverPeer
+	logs   *tail
+	end    *handoverEnd
+}
+
+func (u *upgrader) drive(next successor, st *handoverState, t *handover.FDs) {
+	fd, binary := next.peer.fd, next.binary
 	fail := func(cause error) {
-		_ = unix.Kill(pid, unix.SIGKILL)
-		peer.close()
-		why := logs.settled()
+		_ = unix.Kill(next.pid, unix.SIGKILL)
+		next.peer.close()
+		why := next.logs.settled()
 		u.loop.Hand("the failed handover to "+binary, func() error {
-			end.fail(fmt.Errorf("%s did not take over and this lys-wm keeps running: %w: %s", binary, cause, why))
+			next.end.fail(fmt.Errorf("%s did not take over and this lys-wm keeps running: %w: %s", binary, cause, why))
 			return nil
 		})
 	}
-	timer := time.AfterFunc(restoreLimit, peer.shutdown)
+	timer := time.AfterFunc(restoreLimit, next.peer.shutdown)
 	defer timer.Stop()
 	err := handover.Send(fd, st, t)
 	t.CloseOwned()

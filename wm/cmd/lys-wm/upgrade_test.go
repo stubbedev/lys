@@ -1018,7 +1018,7 @@ func TestAFailedHandoverResumesOnlyOnceTheHolderReportsTheExit(t *testing.T) {
 	logs := &tail{closed: make(chan struct{})}
 	close(logs.closed)
 	u := &upgrader{loop: l}
-	u.drive(child.Process.Pid, &handoverPeer{fd: pair[0]}, end, &handoverState{}, &handover.FDs{}, logs, "fake-lys-wm")
+	u.drive(successor{binary: "fake-lys-wm", pid: child.Process.Pid, peer: &handoverPeer{fd: pair[0]}, logs: logs, end: end}, &handoverState{}, &handover.FDs{})
 	if err := child.Wait(); err == nil {
 		t.Fatal("the failed handover left the new process running")
 	}
@@ -1113,7 +1113,7 @@ func TestAFailedAckPutsTheSurvivingLysWMBackInTheXDisplayLock(t *testing.T) {
 	end := u.handoverEnd(func(err error) { resumed = append(resumed, err) })
 	logs := &tail{closed: make(chan struct{})}
 	close(logs.closed)
-	u.drive(child.Process.Pid, &handoverPeer{fd: pair[0]}, end, &handoverState{}, &handover.FDs{}, logs, "fake-lys-wm")
+	u.drive(successor{binary: "fake-lys-wm", pid: child.Process.Pid, peer: &handoverPeer{fd: pair[0]}, logs: logs, end: end}, &handoverState{}, &handover.FDs{})
 	if err := <-adopter; err != nil {
 		t.Fatalf("the fake new lys-wm: %v", err)
 	}
