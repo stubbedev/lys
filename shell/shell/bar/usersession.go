@@ -35,9 +35,6 @@ func sessionPowerAction(action config.SessionAction) powermenu.Action {
 	panic(fmt.Sprintf("dashboard: session action %q has no power-menu action", action))
 }
 
-// currentAccount is the user the dashboard shows (a seam for tests).
-var currentAccount = useraccount.Current
-
 // setAvatar paints the account's face (useraccount.FindAvatar's,
 // looked up afresh) onto the tile as its background image,
 // cover-fit inside the rounded box, reporting whether it found one.
@@ -64,7 +61,7 @@ func userSessionSection(ctx ModuleContext) widget.Widget {
 	cfg := ctx.Config.Dashboard
 	card := widget.NewBox(widget.Column, 0, 0)
 	card.AddClass(css.Card, "dashboard-card")
-	acct, err := currentAccount()
+	acct, err := ctx.Account()
 	if err != nil {
 		log.Printf("dashboard: the session row names no user: %v", err)
 	}

@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -63,6 +64,8 @@ type ModuleContext struct {
 	// Kernel is where the cpu, ram, storage and netstat modules and the
 	// dashboard read the kernel's counters.
 	Kernel sysinfo.Kernel
+	// Account reads the user the dashboard's session row shows.
+	Account func() (useraccount.Account, error)
 	// Spawner starts the apps, commands and processes the shell runs.
 	Spawner *spawn.Spawner
 	// RunShell runs a user's shell command line, detached and quiet

@@ -168,14 +168,12 @@ func TestUserSessionSectionRendersConfiguredActions(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USER", "alice")
-	prev := currentAccount
-	t.Cleanup(func() { currentAccount = prev })
-	currentAccount = func() (useraccount.Account, error) {
-		return useraccount.Account{Name: "alice", RealName: "Alice Liddell", Home: home}, nil
-	}
 	cfg := config.Defaults()
 	cfg.Dashboard.UserSession.Actions = []config.SessionAction{config.SessionActionLock, config.SessionActionPowerOff}
 	ctx := newTestContext(t, cfg)
+	ctx.Account = func() (useraccount.Account, error) {
+		return useraccount.Account{Name: "alice", RealName: "Alice Liddell", Home: home}, nil
+	}
 	card, ok := userSessionSection(ctx).(*widget.Box)
 	if !ok || !card.HasClass("card") || !card.HasClass("dashboard-card") {
 		t.Fatal("section is not the card dashboard-card")
@@ -205,7 +203,6 @@ func TestUserSessionSectionRendersConfiguredActions(t *testing.T) {
 func TestUserSessionUsesTheFaceImage(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	accountAt(t, home)
 	img := image.NewNRGBA(image.Rect(0, 0, 64, 48))
 	for i := range img.Pix {
 		img.Pix[i] = 0xff
@@ -220,7 +217,7 @@ func TestUserSessionUsesTheFaceImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = f.Close()
-	acct, err := currentAccount()
+	acct, err := accountAt(home)()
 	if err != nil {
 		t.Fatal(err)
 	}

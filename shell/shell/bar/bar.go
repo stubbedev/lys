@@ -37,6 +37,7 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/terminal"
+	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/networkmanager"
@@ -317,7 +318,7 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		osdRef:     &atomic.Pointer[osd.Osd]{},
 		napReloads: make(chan struct{}, 1),
 		ctx: ModuleContext{
-			Config: cfg, App: application, Clock: clk, Kernel: sysinfo.Linux(), Region: sessionRegion(), gen: newMountGen(),
+			Config: cfg, App: application, Clock: clk, Kernel: sysinfo.Linux(), Account: useraccount.Current, Region: sessionRegion(), gen: newMountGen(),
 			Spawner: spawner, RunShell: spawner.Quiet,
 		},
 		vpnSignIn: openconnect.New(xdg.OS, opener.Shared().Wait, spawner),

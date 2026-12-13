@@ -49,9 +49,9 @@ func TestUserSessionIsAnItem(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("USER", "lys-shell")
 	t.Setenv("HOME", home)
-	accountAt(t, home)
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
+	ctx.Account = accountAt(home)
 	row, avatar, btns := sessionCardTree(t, userSessionSection(ctx))
 
 	if len(avatar.Children()) != 1 {
@@ -131,10 +131,10 @@ func TestUserSessionAvatarTakesTheFaceAsItsBackground(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("USER", "lys-shell")
 	t.Setenv("HOME", home)
-	accountAt(t, home)
 	writeFace(t, home)
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
+	ctx.Account = accountAt(home)
 	_, avatar, _ := sessionCardTree(t, userSessionSection(ctx))
 	face := filepath.Join(home, ".face")
 	if !strings.Contains(avatar.InlineStyle(), `url('`+face+`')`) {
@@ -147,6 +147,7 @@ func TestUserSessionAvatarTakesTheFaceAsItsBackground(t *testing.T) {
 	// No face file, no background image: the glyph shows.
 	os.Remove(face)
 	ctx = newTestContext(t, cfg)
+	ctx.Account = accountAt(home)
 	_, avatar, _ = sessionCardTree(t, userSessionSection(ctx))
 	if avatar.InlineStyle() != "" {
 		t.Errorf("without a face the tile carries %q", avatar.InlineStyle())
@@ -160,19 +161,19 @@ func TestUserSessionAvatarTakesTheFaceAsItsBackground(t *testing.T) {
 // when the account cannot be read, never by $USER.
 func TestUserSessionNamesTheAccountsRealName(t *testing.T) {
 	t.Setenv("USER", "someone-else")
-	prev := currentAccount
-	t.Cleanup(func() { currentAccount = prev })
-	currentAccount = func() (useraccount.Account, error) {
+	ctx := newTestContext(t, config.Defaults())
+	ctx.Account = func() (useraccount.Account, error) {
 		return useraccount.Account{Name: "alice", RealName: "Alice Liddell", Home: t.TempDir()}, nil
 	}
-	row, _, _ := sessionCardTree(t, userSessionSection(newTestContext(t, config.Defaults())))
+	row, _, _ := sessionCardTree(t, userSessionSection(ctx))
 	if got := itemText(row, "title"); got != "Alice Liddell" {
 		t.Errorf("the session row names %q, want the real name", got)
 	}
-	currentAccount = func() (useraccount.Account, error) {
+	ctx = newTestContext(t, config.Defaults())
+	ctx.Account = func() (useraccount.Account, error) {
 		return useraccount.Account{}, errors.New("no passwd entry")
 	}
-	row, avatar, _ := sessionCardTree(t, userSessionSection(newTestContext(t, config.Defaults())))
+	row, avatar, _ := sessionCardTree(t, userSessionSection(ctx))
 	if got := itemText(row, "title"); got != "" {
 		t.Errorf("an unreadable account names %q, want nothing", got)
 	}
@@ -181,14 +182,11 @@ func TestUserSessionNamesTheAccountsRealName(t *testing.T) {
 	}
 }
 
-// accountAt makes the dashboard's user one whose home is home.
-func accountAt(t *testing.T, home string) {
-	t.Helper()
-	prev := currentAccount
-	currentAccount = func() (useraccount.Account, error) {
+// accountAt is a dashboard user whose home is home.
+func accountAt(home string) func() (useraccount.Account, error) {
+	return func() (useraccount.Account, error) {
 		return useraccount.Account{Name: "lys-shell-test", RealName: "Test", Home: home}, nil
 	}
-	t.Cleanup(func() { currentAccount = prev })
 }
 
 // sessionHarness is the session card with a power menu that records
