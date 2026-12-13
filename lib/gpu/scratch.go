@@ -5,7 +5,6 @@ import (
 	"image"
 	"runtime"
 	"slices"
-	"sync"
 
 	memory "github.com/stubbedev/memory-go"
 
@@ -106,13 +105,7 @@ type scratch struct {
 	images        images
 	// frame is the frame Render plays into, kept so its slices keep
 	// their capacity from frame to frame.
-	frame  frame
-	deadMu sync.Mutex
-	dead   []*layerSurface
-	// forgotten are the raster identities Forget named, dropped at the
-	// next frame's start.
-	forgetMu  sync.Mutex
-	forgotten []render.ImageID
+	frame frame
 }
 
 func (d *Device) grown(have, need int) int {
@@ -374,7 +367,7 @@ func (d *Device) adopt(l *render.Layer, ls *layerSurface, scratch bool, region r
 	if scratch {
 		d.share(ls, region)
 	} else {
-		ls.cleanup = runtime.AddCleanup(l, d.buryLayer, ls)
+		ls.cleanup = runtime.AddCleanup(l, d.dead.put, ls)
 	}
 	l.SetBacking(ls)
 }
@@ -478,7 +471,7 @@ func (d *Device) trimLayers() {
 // would find it.
 func (ls *layerSurface) Free() {
 	ls.cleanup.Stop()
-	ls.s.d.buryLayer(ls)
+	ls.s.d.dead.put(ls)
 }
 
 // LayerBytes is what the surfaces of the layers the device holds, kept
@@ -498,32 +491,20 @@ func (d *Device) dropLayer(ls *layerSurface) {
 	d.retire(ls.s)
 }
 
-// buryLayer queues a freed or collected layer's surface for the pool,
-// on the device's goroutine; it runs on the runtime's for a collected
-// one.
-func (d *Device) buryLayer(ls *layerSurface) {
-	d.deadMu.Lock()
-	d.dead = append(d.dead, ls)
-	d.deadMu.Unlock()
-}
-
 // poolDeadLayers pools the surfaces of freed and collected kept
 // layers, for the next layer to take instead of allocating: a page
 // switch frees the layer of the page it left and makes one for the page
 // it shows next.
 func (d *Device) poolDeadLayers() {
-	d.deadMu.Lock()
-	dead := d.dead
-	d.dead = nil
-	d.deadMu.Unlock()
-	for _, ls := range dead {
+	for _, ls := range d.dead.take() {
 		*ls = layerSurface{s: ls.s}
 		d.poolSurface(&d.freeKept, ls)
 	}
 }
 
 func (d *Device) closeScratch() {
-	d.poolDeadLayers()
+	d.dead.close()
+	d.forgotten.close()
 	d.closeImages()
 	d.closeStills()
 	d.masks.close()

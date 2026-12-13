@@ -192,18 +192,13 @@ func (d *Device) Forget(id render.ImageID) {
 	if id == 0 {
 		panic("gpu: Forget of a raster without an ImageID")
 	}
-	d.forgetMu.Lock()
-	d.forgotten = append(d.forgotten, id)
-	d.forgetMu.Unlock()
+	d.forgotten.put(id)
 }
 
 // forgetImages frees, once the work pending has finished, the
 // textures and atlas slots of the rasters Forget named.
 func (d *Device) forgetImages() {
-	d.forgetMu.Lock()
-	forgotten := d.forgotten
-	d.forgotten = nil
-	d.forgetMu.Unlock()
+	forgotten := d.forgotten.take()
 	if len(forgotten) == 0 {
 		return
 	}

@@ -30,6 +30,7 @@ import (
 	"github.com/stubbedev/lys/lib/gpu/vkenv"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/media/demux"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
 )
 
@@ -131,6 +132,8 @@ type Device struct {
 	pipelines
 	scratch
 	timing
+	dead      inbox[*layerSurface]
+	forgotten inbox[render.ImageID]
 	// uploads tracks the free part of upload.
 	uploads stagingRing
 	// reused, passOps, passCarries and passRects are the storage of the
