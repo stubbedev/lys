@@ -114,19 +114,21 @@ func main() {
 	case printHelp:
 		fmt.Print(usage)
 		return
-	case serve, revoke:
+	case revoke:
+		err = untilSignalled(revokeAll)
+	case serve:
+		err = untilSignalled(run)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-	if cmd == revoke {
-		err = revokeAll(ctx)
-	} else {
-		err = run(ctx)
-	}
-	stop()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "lys-polkit:", err)
 		os.Exit(1)
 	}
+}
+
+func untilSignalled(do func(context.Context) error) error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	return do(ctx)
 }
 
 func run(ctx context.Context) error {
