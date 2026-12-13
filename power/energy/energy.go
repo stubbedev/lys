@@ -66,13 +66,10 @@ func (s Source) MarshalText() ([]byte, error) {
 }
 
 func ParseSource(wire string) (Source, error) {
-	switch wire {
-	case "none":
-		return SourceNone, nil
-	case "package":
-		return SourcePackage, nil
-	case "battery":
-		return SourceBattery, nil
+	for s := SourceNone; s <= SourceBattery; s++ {
+		if s.String() == wire {
+			return s, nil
+		}
 	}
 	return 0, fmt.Errorf("power source %q: want none, package or battery", wire)
 }

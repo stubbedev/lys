@@ -23,27 +23,21 @@ const (
 	RoomBright
 )
 
+var roomNames = [...]string{RoomUnknown: "unknown", RoomDim: "dim", RoomBright: "bright"}
+
 func (r Room) String() string {
-	switch r {
-	case RoomUnknown:
-		return "unknown"
-	case RoomDim:
-		return "dim"
-	case RoomBright:
-		return "bright"
+	if r < RoomUnknown || r > RoomBright {
+		return fmt.Sprintf("Room(%d)", uint8(r))
 	}
-	return fmt.Sprintf("Room(%d)", uint8(r))
+	return roomNames[r]
 }
 
 // ParseRoom reads a room as the bus spells it.
 func ParseRoom(wire string) (Room, error) {
-	switch wire {
-	case "unknown":
-		return RoomUnknown, nil
-	case "dim":
-		return RoomDim, nil
-	case "bright":
-		return RoomBright, nil
+	for r := RoomUnknown; r <= RoomBright; r++ {
+		if roomNames[r] == wire {
+			return r, nil
+		}
 	}
 	return 0, fmt.Errorf("auto-brightness room %q: want unknown, dim or bright", wire)
 }

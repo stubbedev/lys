@@ -25,22 +25,20 @@ const (
 	Paused
 )
 
+var stateNames = [...]string{Following: "following", Paused: "paused"}
+
 func (s State) String() string {
-	switch s {
-	case Following:
-		return "following"
-	case Paused:
-		return "paused"
+	if s < Following || s > Paused {
+		return fmt.Sprintf("State(%d)", uint8(s))
 	}
-	return fmt.Sprintf("State(%d)", uint8(s))
+	return stateNames[s]
 }
 
 func ParseState(wire string) (State, error) {
-	switch wire {
-	case "following":
-		return Following, nil
-	case "paused":
-		return Paused, nil
+	for s := Following; s <= Paused; s++ {
+		if stateNames[s] == wire {
+			return s, nil
+		}
 	}
 	return 0, fmt.Errorf("auto-brightness state %q: want following or paused", wire)
 }
