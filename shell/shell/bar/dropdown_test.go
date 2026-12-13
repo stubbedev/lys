@@ -141,7 +141,7 @@ func TestDropdownGravityOpensAwayFromTheEdge(t *testing.T) {
 		cfg := config.Defaults()
 		cfg.Bar.Location = loc
 		anchor := widget.NewBox(widget.Row, 0, 0)
-		if got := dropdownPopover(cfg, anchor, anchor, 0, 0).Gravity; got != want {
+		if got := dropdownPopover(cfg, anchor, anchor, widget.Size{}).Gravity; got != want {
 			t.Errorf("a %s bar's dropdown opens toward %v, want %v", loc, got, want)
 		}
 	}
@@ -368,11 +368,11 @@ func TestDropdownInstanceStacksInterpolate(t *testing.T) {
 func TestDropdownPopoverFollowsAutohide(t *testing.T) {
 	cfg := config.Defaults()
 	anchor := widget.NewBox(widget.Row, 0, 0)
-	if pc := dropdownPopover(cfg, anchor, anchor, 1000, 0); pc.Dismissal != app.PopoverClickAway || pc.MaxHeight != 900 {
+	if pc := dropdownPopover(cfg, anchor, anchor, widget.Size{H: 1000}); pc.Dismissal != app.PopoverClickAway || pc.MaxHeight != 900 {
 		t.Errorf("autohide on: %+v, want a click-away popover capped at 900", pc)
 	}
 	cfg.Bar.DropdownAutohide = false
-	if pc := dropdownPopover(cfg, anchor, anchor, 0, 0); pc.Dismissal != app.PopoverSticky || pc.MaxHeight != 0 {
+	if pc := dropdownPopover(cfg, anchor, anchor, widget.Size{}); pc.Dismissal != app.PopoverSticky || pc.MaxHeight != 0 {
 		t.Errorf("autohide off: %+v, want a sticky popover", pc)
 	}
 }
@@ -384,10 +384,10 @@ func TestDropdownPopoverCapsAtItsWidth(t *testing.T) {
 	cfg := config.Defaults()
 	anchor := widget.NewBox(widget.Row, 0, 0)
 	w, _, _ := dropdownDims("mail", cfg)
-	if pc := dropdownPopover(cfg, anchor, anchor, 1000, w); pc.MaxWidth != w || w <= 0 {
+	if pc := dropdownPopover(cfg, anchor, anchor, widget.Size{W: w, H: 1000}); pc.MaxWidth != w || w <= 0 {
 		t.Errorf("mail popover max width = %d, want its %d width", pc.MaxWidth, w)
 	}
-	if pc := dropdownPopover(cfg, anchor, anchor, 1000, 0); pc.MaxWidth != 0 {
+	if pc := dropdownPopover(cfg, anchor, anchor, widget.Size{H: 1000}); pc.MaxWidth != 0 {
 		t.Errorf("an unsized popover caps at %d, want the default ceiling", pc.MaxWidth)
 	}
 }
@@ -506,7 +506,7 @@ func TestPopoverGaps(t *testing.T) {
 	if closed != 1 {
 		t.Error("the tray menu's OnClosed is not the one given")
 	}
-	if pc := dropdownPopover(config.Defaults(), anchor, anchor, 1000, 0); pc.Gap != widget.PopoverGap {
+	if pc := dropdownPopover(config.Defaults(), anchor, anchor, widget.Size{H: 1000}); pc.Gap != widget.PopoverGap {
 		t.Errorf("dropdown gap %d, want %d from its button", pc.Gap, widget.PopoverGap)
 	}
 }
@@ -516,11 +516,11 @@ func TestPopoverGaps(t *testing.T) {
 func TestDropdownPopoverAsksForBlurWhenTranslucent(t *testing.T) {
 	anchor := widget.NewBox(widget.Column, 0, 0)
 	cfg := config.Defaults()
-	if !dropdownPopover(cfg, anchor, anchor, 1000, 0).BackgroundBlur {
+	if !dropdownPopover(cfg, anchor, anchor, widget.Size{H: 1000}).BackgroundBlur {
 		t.Error("the default translucent panel does not ask for blur")
 	}
 	cfg.Bar.DropdownOpacity = 100
-	if dropdownPopover(cfg, anchor, anchor, 1000, 0).BackgroundBlur {
+	if dropdownPopover(cfg, anchor, anchor, widget.Size{H: 1000}).BackgroundBlur {
 		t.Error("an opaque panel asks for blur")
 	}
 }

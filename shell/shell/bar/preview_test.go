@@ -302,7 +302,7 @@ func paintPreview(ctx ModuleContext, content widget.Widget, name string) ([]byte
 		rev.SetRevealed(true)
 		rev.Finish()
 		widget.SetStyleAnchor(root, anchor)
-		pc := dropdownPopover(ctx.Config, anchor, root, previewMonitorH, w)
+		pc := dropdownPopover(ctx.Config, anchor, root, widget.Size{W: w, H: previewMonitorH})
 		limit := widget.Size{W: pc.MaxWidth, H: pc.MaxHeight}
 		sz := widget.SizeWithinAsChild(root, limit)
 		widget.ArrangeAsChild(root, render.Rect{W: sz.W, H: sz.H})

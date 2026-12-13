@@ -66,7 +66,7 @@ func (d *dashboardKeys) openHoldingKeys() {
 		d.view = panel.child.(*dashboardView)
 		d.track(content)
 		width, _, _ := dropdownDims("dashboard", cfg)
-		pc := dropdownPopover(cfg, d.anchor, content, 900, width)
+		pc := dropdownPopover(cfg, d.anchor, content, widget.Size{W: width, H: 900})
 		pc.OnClosed = d.view.dropdownHidden
 		pc.Focus = d.view.firstControl()
 		rev := dropdownTree(content, cfg)

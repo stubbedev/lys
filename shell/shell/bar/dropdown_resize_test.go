@@ -51,7 +51,7 @@ func layoutCard(card widget.Widget, ceiling widget.Size) widget.Size {
 func TestADropdownWithAConfiguredSizeIsResizable(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	panel, card := sizedCard(t, 382, 400)
-	resize := dropdownResize("audio", panel, card, widget.Size{W: 1920, H: 1080}, ctx)
+	resize := panel.resize("audio", card, widget.Size{W: 1920, H: 1080}, ctx)
 	if resize == nil {
 		t.Fatal("the audio dropdown, which has a size, is not resizable")
 	}
@@ -63,13 +63,13 @@ func TestADropdownWithAConfiguredSizeIsResizable(t *testing.T) {
 	if got := layoutCard(card, asked); got != asked {
 		t.Errorf("a drag to %v left the card %v", asked, got)
 	}
-	if dropdownResize("recorder", panel, card, widget.Size{W: 1920, H: 1080}, ctx) != nil {
+	if panel.resize("recorder", card, widget.Size{W: 1920, H: 1080}, ctx) != nil {
 		t.Error("the recorder dropdown, which has no size in the config, is resizable")
 	}
-	if dropdownResize("nope", panel, card, widget.Size{W: 1920, H: 1080}, ctx) != nil {
+	if panel.resize("nope", card, widget.Size{W: 1920, H: 1080}, ctx) != nil {
 		t.Error("an unknown dropdown is resizable")
 	}
-	if small := dropdownResize("audio", panel, card, widget.Size{}, ctx); small.Max.W < small.Min.W || small.Max.H < small.Min.H {
+	if small := panel.resize("audio", card, widget.Size{}, ctx); small.Max.W < small.Min.W || small.Max.H < small.Min.H {
 		t.Errorf("an unknown monitor bounds the drag %v..%v", small.Min, small.Max)
 	}
 }
@@ -83,7 +83,7 @@ func TestADraggedSizeIsSavedAsTheDropdownsWidthAndHeight(t *testing.T) {
 	toasts := 0
 	ctx.Toast = func(string, string) { toasts++ }
 	panel, card := sizedCard(t, 382, 400)
-	resize := dropdownResize("notification", panel, card, widget.Size{W: 1920, H: 1080}, ctx)
+	resize := panel.resize("notification", card, widget.Size{W: 1920, H: 1080}, ctx)
 	ended := widget.Size{W: 460, H: 610}
 	resize.Resizing(ended)
 	layoutCard(card, ended)

@@ -97,13 +97,13 @@ func (p *panelBox) setSize(width, height int) {
 // dropdownMinSize is the smallest a dropdown is dragged to.
 var dropdownMinSize = widget.Size{W: 200, H: 120}
 
-// dropdownResize lets the user resize name's panel, inside card, by
+// resize lets the user resize name's panel, inside card, by
 // dragging its popover's free edge, on a monitor mon large, when the
 // dropdown has a size in the config: the panel takes each card size as
 // its width and, less the card's border, the height its lists scroll
 // at, and the size a drag ends at is saved as both, so the dropdown
 // opens again as large as it was left. nil for a dropdown without one.
-func dropdownResize(name string, panel *panelBox, card widget.Boundser, mon widget.Size, ctx ModuleContext) *app.PopoverResize {
+func (panel *panelBox) resize(name string, card widget.Boundser, mon widget.Size, ctx ModuleContext) *app.PopoverResize {
 	if g, ok := dropdownGeometries[name]; !ok || g.size == nil {
 		return nil
 	}

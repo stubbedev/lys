@@ -628,7 +628,7 @@ func (r *dropdownRegistry) popup(connector, name string, anchor widget.Widget, b
 		panel.clamp(mon.H)
 	}
 	w, _, _ := dropdownDims(name, r.cfg)
-	cfg := dropdownPopover(r.cfg, bound, content, mon.H, w)
+	cfg := dropdownPopover(r.cfg, bound, content, widget.Size{W: w, H: mon.H})
 	cfg.OnClosed = holdDropdown(anchor, r.cfg.Bar.DropdownFreezeLabel, content)
 	release, closed := r.holdReveal(connector), cfg.OnClosed
 	cfg.OnClosed = func() {
@@ -641,7 +641,7 @@ func (r *dropdownRegistry) popup(connector, name string, anchor widget.Widget, b
 	rev := dropdownTree(content, r.cfg)
 	cfg.Content = rev
 	if panel != nil {
-		cfg.Resize = dropdownResize(name, panel, rev, mon, r.ctx)
+		cfg.Resize = panel.resize(name, rev, mon, r.ctx)
 	}
 	cfg.Exit = dropdownExit(rev, r.cfg.Animations)
 	reveal.Show(rev, r.cfg.Animations, config.AnimDropdown)
@@ -763,7 +763,8 @@ func dropdownFocus(content widget.Widget, fromKeyboard bool) widget.Widget {
 
 // dropdownPopover declares a dropdown's popover, its card playing its own motion (animations.dropdown)
 // rather than the menus': opening away from the bar's edge, clamped to the
-// monitor less 100, as wide as its configured width at most (width > 0),
+// monitor less 100 (room.H, the monitor's height), as wide as its
+// configured width at most (room.W, when set),
 // closing on a click elsewhere without taking the keyboard from the
 // focused window, or with dropdown-autohide off staying open. The width
 // caps as well as floors: lys-ui's
@@ -772,7 +773,7 @@ func dropdownFocus(content widget.Widget, fromKeyboard bool) widget.Widget {
 // compositor to blur the desktop behind it, which its own backdrop-filter
 // could not see; where there is no blur the card carries lys-ui's
 // blur-unavailable class and rests opaque.
-func dropdownPopover(cfg *config.Config, anchor widget.Boundser, content widget.Widget, monH, width int) app.PopoverConfig {
+func dropdownPopover(cfg *config.Config, anchor widget.Boundser, content widget.Widget, room widget.Size) app.PopoverConfig {
 	pc := app.PopoverConfig{
 		Anchor:         anchor,
 		Gravity:        app.GravityOf(barview.Edge(cfg.Bar.Location).PopoverSide()),
@@ -785,11 +786,11 @@ func dropdownPopover(cfg *config.Config, anchor widget.Boundser, content widget.
 	if cfg.Bar.DropdownAutohide {
 		pc.Dismissal = app.PopoverClickAway
 	}
-	if monH > 0 {
-		pc.MaxHeight = monH - 100
+	if room.H > 0 {
+		pc.MaxHeight = room.H - 100
 	}
-	if width > 0 {
-		pc.MaxWidth = width
+	if room.W > 0 {
+		pc.MaxWidth = room.W
 	}
 	return pc
 }
