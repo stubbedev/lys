@@ -17,10 +17,7 @@ import (
 // with the goroutine that made each, failing with fail.
 func terminalHost(t *testing.T, fail error) (*host, func() (starts []*exec.Cmd, onLoop int)) {
 	t.Helper()
-	svc, err := config.Open()
-	if err != nil {
-		t.Fatal(err)
-	}
+	svc := config.Load(t.TempDir(), config.DiscardDiagnostics)
 	t.Cleanup(svc.Close)
 	unmark := widget.MarkLoop()
 	t.Cleanup(unmark)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/stubbedev/lys/desktop/config"
 )
@@ -10,7 +11,7 @@ import (
 // config directory with its config and runtime layers, diagnostics on
 // stderr, no watcher.
 func loadUserConfig() (*config.Service, error) {
-	dir, err := config.Dir()
+	dir, err := config.Dir(os.Getenv)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load config: %w", err)
 	}

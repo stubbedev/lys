@@ -217,7 +217,7 @@ func lockSession(args []string) int {
 		return 2
 	}
 	gcpolicy.Apply(gcpolicy.Resident)
-	svc, err := config.Open()
+	svc, err := config.Open(os.Getenv)
 	if err != nil {
 		log.Printf("lock: config: %v", err)
 	}

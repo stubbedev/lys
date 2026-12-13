@@ -50,7 +50,7 @@ func Run(paths []string) error {
 	if err != nil {
 		return fmt.Errorf("viewer: %w", err)
 	}
-	svc, err := config.Open()
+	svc, err := config.Open(os.Getenv)
 	if err != nil {
 		return fmt.Errorf("viewer: load the desktop config: %w", err)
 	}

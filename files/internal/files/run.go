@@ -87,7 +87,7 @@ func Run(paths []string, mode Mode) error {
 	if err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
-	svc, err := config.Open()
+	svc, err := config.Open(os.Getenv)
 	if err != nil {
 		return fmt.Errorf("files: load the desktop config: %w", err)
 	}

@@ -21,7 +21,7 @@ import (
 func TestStartingTheShellRefreshesASchemaFromAnotherVersion(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", home)
-	dir, err := config.Dir()
+	dir, err := config.Dir(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}

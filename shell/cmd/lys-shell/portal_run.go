@@ -26,7 +26,7 @@ func runPortal(m *cli.Matches) error {
 		_, _ = fmt.Fprintf(m.Stderr(), "portal backend failed: %v\n", err)
 		return cli.ExitError{Code: 1}
 	}
-	cfg, err := config.Open()
+	cfg, err := config.Open(os.Getenv)
 	if cfg == nil {
 		return fail(fmt.Errorf("cannot load configuration: %w", err))
 	}

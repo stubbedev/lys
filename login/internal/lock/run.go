@@ -157,7 +157,7 @@ func Run(cfg *config.Config, stdout io.Writer, standby io.Reader, vaultHelper []
 		SwitchUser:       switchUser(cfg.Login.Lock.ShowSwitchUser),
 	}
 	account := sessionAccount()
-	styles, err := config.Dir()
+	styles, err := config.Dir(os.Getenv)
 	if err != nil {
 		log.Printf("lock: user styles disabled: %v", err)
 	}

@@ -56,14 +56,15 @@ type layers struct {
 // starts hot reload: config.yaml with its imports on the config layer,
 // runtime.yaml on the runtime layer. A file-level failure logs and
 // keeps the defaults for that layer; bad values are reported as
-// diagnostics on stderr.
-func Open() (*Service, error) {
-	dir, err := Dir()
+// diagnostics on stderr. The directory and the Nix store the watch
+// leaves alone are read from the environment through getenv.
+func Open(getenv func(string) string) (*Service, error) {
+	dir, err := Dir(getenv)
 	if err != nil {
 		return nil, err
 	}
 	s := Load(dir, StderrDiagnostics)
-	if err := s.startWatcher(); err != nil {
+	if err := s.startWatcher(getenv); err != nil {
 		return s, err
 	}
 	return s, nil

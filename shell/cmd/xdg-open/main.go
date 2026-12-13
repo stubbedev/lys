@@ -101,7 +101,7 @@ func main() {
 // configuredTerminal is the terminal the desktop config's launcher
 // names, found as every lys component finds it.
 func configuredTerminal() (string, error) {
-	dir, err := config.Dir()
+	dir, err := config.Dir(os.Getenv)
 	if err != nil {
 		return "", err
 	}

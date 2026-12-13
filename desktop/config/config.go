@@ -102,10 +102,10 @@ func Defaults() *Config {
 
 // Dir returns the lys-shell configuration directory:
 // $XDG_CONFIG_HOME/lys-shell, or ~/.config/lys-shell when XDG_CONFIG_HOME is
-// not an absolute path. Neither being one is an error: there is nowhere
-// to look.
-func Dir() (string, error) {
-	dir, ok := xdg.OS.ConfigDir(identity.Name)
+// not an absolute path, both read through getenv. Neither being one is
+// an error: there is nowhere to look.
+func Dir(getenv func(string) string) (string, error) {
+	dir, ok := xdg.Env(getenv).ConfigDir(identity.Name)
 	if !ok {
 		return "", errors.New("config: neither XDG_CONFIG_HOME nor HOME is an absolute path")
 	}

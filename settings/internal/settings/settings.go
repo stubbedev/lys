@@ -50,7 +50,7 @@ func Run(page, setting string) error {
 		return nil
 	}
 	installed := installedParts()
-	svc, err := config.Open()
+	svc, err := config.Open(os.Getenv)
 	if err != nil {
 		return fmt.Errorf("cannot load config: %w", err)
 	}

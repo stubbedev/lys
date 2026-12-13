@@ -320,7 +320,7 @@ func TestWatcherReloadsAfterTheDebounce(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "config.yaml", "bar:\n  location: bottom\n")
 	svc := Load(dir, DiscardDiagnostics)
-	if err := svc.startWatcher(); err != nil {
+	if err := svc.startWatcher(noEnv); err != nil {
 		t.Fatal(err)
 	}
 	defer svc.Close()
@@ -343,7 +343,7 @@ func TestWatcherFollowsNewDirectoriesAndReloadsAllOnLostEvents(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "config.yaml", "imports: [nested/more.yaml]\n")
 	svc := Load(dir, DiscardDiagnostics)
-	if err := svc.startWatcher(); err != nil {
+	if err := svc.startWatcher(noEnv); err != nil {
 		t.Fatal(err)
 	}
 	defer svc.Close()
@@ -394,10 +394,15 @@ func TestDebounceCeiling(t *testing.T) {
 	}
 }
 
+func noEnv(string) string { return "" }
+
 func TestIsImmutableStore(t *testing.T) {
-	t.Setenv("NIX_STORE_DIR", "")
-	if !isImmutableStore("/nix/store") || isImmutableStore("/nix/store/abc-source") || isImmutableStore("/home/u/.config/lys-shell") {
+	if !isImmutableStore("/nix/store", noEnv) || isImmutableStore("/nix/store/abc-source", noEnv) || isImmutableStore("/home/u/.config/lys-shell", noEnv) {
 		t.Error("only the store root is immutable")
+	}
+	other := func(k string) string { return map[string]string{"NIX_STORE_DIR": "/gnu/store"}[k] }
+	if !isImmutableStore("/gnu/store", other) || isImmutableStore("/nix/store", other) {
+		t.Error("$NIX_STORE_DIR does not name the store")
 	}
 }
 

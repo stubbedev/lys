@@ -101,7 +101,7 @@ func configCommand() *cli.Command {
 // handler.
 func withConfigDir(run func(*cli.Matches, string) error) func(*cli.Matches) error {
 	return func(m *cli.Matches) error {
-		dir, err := config.Dir()
+		dir, err := config.Dir(os.Getenv)
 		if err != nil {
 			return err
 		}

@@ -44,7 +44,7 @@ func refreshingSchema(start func(*dbus.Conn) error) func(*dbus.Conn) error {
 }
 
 func refreshSchema() {
-	dir, err := config.Dir()
+	dir, err := config.Dir(os.Getenv)
 	if err != nil {
 		log.Printf("schema: cannot find the config dir: %v", err)
 		return

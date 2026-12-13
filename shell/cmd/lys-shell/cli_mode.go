@@ -57,7 +57,7 @@ func wrapRuns(c *cli.Command) {
 
 // ensureDirectories makes sure the config directory exists.
 func ensureDirectories() error {
-	dir, err := config.Dir()
+	dir, err := config.Dir(os.Getenv)
 	if err != nil {
 		return err
 	}

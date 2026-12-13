@@ -2,7 +2,6 @@ package config
 
 import (
 	"log"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -34,7 +33,7 @@ type watcher struct {
 	wg     sync.WaitGroup
 }
 
-func (s *Service) startWatcher() error {
+func (s *Service) startWatcher(getenv func(string) string) error {
 	tree, err := fswatch.NewRecursiveNamed(fswatch.Changes)
 	if err != nil {
 		return &LoadError{msg: "cannot initialize file watcher", err: err}
@@ -45,7 +44,7 @@ func (s *Service) startWatcher() error {
 	}
 	w := &watcher{svc: s, tree: tree, done: make(chan struct{})}
 	if canonical, err := filepath.EvalSymlinks(s.MainPath()); err == nil {
-		if parent := filepath.Dir(canonical); parent != s.dir && !isImmutableStore(parent) {
+		if parent := filepath.Dir(canonical); parent != s.dir && !isImmutableStore(parent, getenv) {
 			w.parent = watchParent(parent)
 		}
 	}
@@ -73,9 +72,10 @@ func watchParent(dir string) *fswatch.Watcher {
 
 // isImmutableStore reports whether dir is the Nix store root: a Home
 // Manager symlink resolves there, and watching it floods the watcher
-// with every build on the machine for nothing.
-func isImmutableStore(dir string) bool {
-	store := os.Getenv("NIX_STORE_DIR")
+// with every build on the machine for nothing. $NIX_STORE_DIR, read
+// through getenv, names another store.
+func isImmutableStore(dir string, getenv func(string) string) bool {
+	store := getenv("NIX_STORE_DIR")
 	if store == "" {
 		store = "/nix/store"
 	}

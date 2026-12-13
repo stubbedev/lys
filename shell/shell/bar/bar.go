@@ -88,7 +88,7 @@ func Run(session *dbus.Conn) error {
 			log.Printf("lys-shell: %v", err)
 		}
 	}()
-	svc, err := config.Open()
+	svc, err := config.Open(os.Getenv)
 	if err != nil {
 		log.Printf("lys-shell: config: %v", err)
 	}
@@ -571,7 +571,7 @@ func (s *shellStart) mount() {
 	// The bars load the stylesheet bundle; the surfaces it does not
 	// reach (OSD, popups, dropdowns) paint from the same resolved
 	// palette. The shell gives the user a starter stylesheet to edit.
-	styles, err := config.Dir()
+	styles, err := config.Dir(os.Getenv)
 	if err != nil {
 		log.Printf("bar: user styles disabled: %v", err)
 	} else {

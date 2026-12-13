@@ -281,19 +281,17 @@ func TestDiscoverMainIsYAMLOnly(t *testing.T) {
 }
 
 func TestDirFollowsXDG(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", "/xdg")
-	if got, err := Dir(); err != nil || got != "/xdg/lys-shell" {
+	t.Parallel()
+	env := func(vars map[string]string) func(string) string { return func(k string) string { return vars[k] } }
+	if got, err := Dir(env(map[string]string{"XDG_CONFIG_HOME": "/xdg", "HOME": "/home/u"})); err != nil || got != "/xdg/lys-shell" {
 		t.Errorf("xdg: %q %v", got, err)
 	}
-	t.Setenv("HOME", "/home/u")
 	for _, ignored := range []string{"", "relative/config"} {
-		t.Setenv("XDG_CONFIG_HOME", ignored)
-		if got, err := Dir(); err != nil || got != "/home/u/.config/lys-shell" {
+		if got, err := Dir(env(map[string]string{"XDG_CONFIG_HOME": ignored, "HOME": "/home/u"})); err != nil || got != "/home/u/.config/lys-shell" {
 			t.Errorf("XDG_CONFIG_HOME %q: %q %v, want the HOME fallback", ignored, got, err)
 		}
 	}
-	t.Setenv("HOME", "")
-	if _, err := Dir(); err == nil {
+	if _, err := Dir(noEnv); err == nil {
 		t.Error("neither set: want an error")
 	}
 }
