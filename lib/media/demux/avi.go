@@ -21,6 +21,10 @@ const (
 	// aviStreamDigits is the two ASCII digits a movi chunk's ID opens
 	// with, naming its stream.
 	aviStreamDigits = 2
+	// aviIndexEntry is an idx1 entry's size: the chunk's ID, flags,
+	// offset and size.
+	aviIndexEntry = 16
+	aviKeyframe   = 0x10
 )
 
 // aviCodec is the codec an AVI video stream's FourCC names, false for
@@ -47,27 +51,35 @@ type aviStream struct {
 }
 
 // aviPacket is one chunk of a stream's data: where it lies, whose it
-// is, and when it presents and for how long.
+// is, when it presents and for how long, and whether a decoder can start
+// at it.
 type aviPacket struct {
 	off    int64
 	size   int64
 	stream int
 	pts    time.Duration
 	dur    time.Duration
+	key    bool
 }
 
 // aviFile is an AVI file, OpenDML's extensions included: its streams
 // from the hdrl list, and every chunk of their data in file order,
-// indexed when it opens by one walk of the movi lists' chunk headers,
-// every chunk a keyframe as the intra-only codecs read from AVI have.
+// indexed when it opens by one walk of the movi lists' chunk headers.
+// The keyframes are those the idx1 index flags, every chunk where the
+// file has none, and the chunks past the ones it lists.
 type aviFile struct {
-	src     *source
-	streams []*aviStream
-	info    []Track
-	packets []aviPacket
-	pos     int
-	dur     time.Duration
-	meta    metadata
+	src *source
+	// movi is where the first movi list's type lies, which idx1
+	// offsets count from, moviEnd where that list ends, and idx1 the
+	// index, nil if the file has none.
+	movi, moviEnd int64
+	idx1          []byte
+	streams       []*aviStream
+	info          []Track
+	packets       []aviPacket
+	pos           int
+	dur           time.Duration
+	meta          metadata
 }
 
 // openAVI reads a RIFF AVI file and the RIFF AVIX files OpenDML appends
@@ -96,6 +108,9 @@ func openAVI(src *source) (*aviFile, error) {
 	if f.streams == nil {
 		return nil, fmt.Errorf("an AVI file without its hdrl list: %w", ErrMalformed)
 	}
+	if err := f.flagKeyframes(); err != nil {
+		return nil, err
+	}
 	f.info = make([]Track, len(f.streams))
 	for i, s := range f.streams {
 		s.track.Index = i
@@ -117,7 +132,14 @@ func (f *aviFile) readRIFF(riff riffChunk, first bool) error {
 			if f.streams == nil {
 				return fmt.Errorf("a movi list at offset %d before the hdrl: %w", c.data, ErrMalformed)
 			}
+			if first && f.movi == 0 {
+				f.movi, f.moviEnd = c.data, c.data+c.size
+			}
 			return f.readMovi(c)
+		case c.id == "idx1" && first && f.idx1 == nil:
+			b, err := f.src.load(c.data, c.size, "idx1 chunk")
+			f.idx1 = b
+			return err
 		}
 		return nil
 	})
@@ -262,7 +284,7 @@ func (f *aviFile) readMovi(movi riffChunk) error {
 			return nil
 		}
 		s.packets = append(s.packets, len(f.packets))
-		f.packets = append(f.packets, aviPacket{off: c.data, size: c.size, stream: n, pts: s.time(start), dur: s.time(s.before) - s.time(start)})
+		f.packets = append(f.packets, aviPacket{off: c.data, size: c.size, stream: n, pts: s.time(start), dur: s.time(s.before) - s.time(start), key: true})
 		return nil
 	})
 }
@@ -299,21 +321,63 @@ func (f *aviFile) next(selected []bool, buf []byte) (Packet, error) {
 			return Packet{}, err
 		}
 		f.pos++
-		return Packet{Track: p.stream, PTS: p.pts, Duration: p.dur, Key: true, Data: data}, nil
+		return Packet{Track: p.stream, PTS: p.pts, Duration: p.dur, Key: p.key, Data: data}, nil
 	}
 	return Packet{}, io.EOF
 }
 
-// seek starts at the track's chunk presented at t, its first for a t
-// before it; the other streams resume at their chunks after it.
+// seek starts at the track's last keyframe presented at or before t, its
+// first chunk for a t before any; the other streams resume at their
+// chunks after it.
 func (f *aviFile) seek(track int, t time.Duration, _ []bool) (time.Duration, error) {
 	s := f.streams[track]
 	if len(s.packets) == 0 {
 		return 0, fmt.Errorf("no chunks of stream %d: %w", track, io.EOF)
 	}
 	i := max(sort.Search(len(s.packets), func(i int) bool { return f.packets[s.packets[i]].pts > t })-1, 0)
+	for i > 0 && !f.packets[s.packets[i]].key {
+		i--
+	}
 	f.pos = s.packets[i]
 	return f.packets[f.pos].pts, nil
+}
+
+// flagKeyframes marks the chunks idx1 lists keyframes or not by its
+// flags, the others of the first movi list not at all. idx1 counts its
+// offsets from the first movi list's type, or, as some writers did,
+// from the file's start: the first entry tells which.
+func (f *aviFile) flagKeyframes() error {
+	if f.idx1 == nil {
+		return nil
+	}
+	if len(f.idx1)%aviIndexEntry != 0 {
+		return fmt.Errorf("an idx1 of %d bytes: %w", len(f.idx1), ErrMalformed)
+	}
+	at := make(map[int64]int, len(f.packets))
+	for i, p := range f.packets {
+		at[p.off] = i
+	}
+	base := f.movi
+	if len(f.idx1) > 0 {
+		if _, ok := at[base+int64(binary.LittleEndian.Uint32(f.idx1[8:]))+chunkHeaderSize]; !ok {
+			base = 0
+		}
+	}
+	listed := make([]bool, len(f.packets))
+	keys := make([]bool, len(f.packets))
+	for e := f.idx1; len(e) > 0; e = e[aviIndexEntry:] {
+		i, ok := at[base+int64(binary.LittleEndian.Uint32(e[8:]))+chunkHeaderSize]
+		if !ok {
+			continue
+		}
+		listed[i], keys[i] = true, binary.LittleEndian.Uint32(e[4:])&aviKeyframe != 0
+	}
+	for i := range f.packets {
+		if listed[i] || f.packets[i].off < f.moviEnd {
+			f.packets[i].key = keys[i]
+		}
+	}
+	return nil
 }
 
 func (f *aviFile) metadata() *metadata { return &f.meta }

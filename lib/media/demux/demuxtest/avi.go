@@ -16,6 +16,12 @@ type AVIOptions struct {
 	Sound    *Sound
 	Records  bool
 	Extended bool
+	// Keyframes, when set, writes an idx1 index after the first movi
+	// list flagging the frames it holds keyframes as it says, the sound
+	// all of them; AbsoluteIndex counts its offsets from the file's
+	// start, as some writers did, not from the movi list.
+	Keyframes     []bool
+	AbsoluteIndex bool
 }
 
 // AVI is an AVI file of v, its video stream's compression v's Codec, a
@@ -75,17 +81,34 @@ func AVI(v Video, o AVIOptions) []byte {
 			sound = append(sound, coded[lo:hi])
 		}
 	}
+	var idx1 []byte
 	movi := func(from, to int) []byte {
 		list := []byte("movi")
 		for i := from; i < to; i++ {
-			pair := chunk(le, "00dc", v.Frames[i])
+			if o.Records {
+				list = append(list, "LIST"...)
+				list = le.AppendUint32(list, 0)
+				list = append(list, "rec "...)
+			}
+			rec := len(list) - 12
+			add := func(id string, data []byte, key bool) {
+				if o.Keyframes != nil && from == 0 {
+					flags := uint32(0)
+					if key {
+						flags = 0x10
+					}
+					idx1 = append(idx1, id...)
+					idx1 = le.AppendUint32(le.AppendUint32(le.AppendUint32(idx1, flags), intconv.Must[uint32](len(list))), intconv.Must[uint32](len(data)))
+				}
+				list = append(list, chunk(le, id, data)...)
+			}
+			add("00dc", v.Frames[i], o.Keyframes != nil && o.Keyframes[i])
 			if sound != nil {
-				pair = append(pair, chunk(le, "01wb", sound[i])...)
+				add("01wb", sound[i], true)
 			}
 			if o.Records {
-				pair = chunk(le, "LIST", append([]byte("rec "), pair...))
+				le.PutUint32(list[rec+4:], intconv.Must[uint32](len(list)-rec-8))
 			}
-			list = append(list, pair...)
 		}
 		return chunk(le, "LIST", list)
 	}
@@ -93,7 +116,16 @@ func AVI(v Video, o AVIOptions) []byte {
 	if o.Extended {
 		split = min(2, split)
 	}
-	riff := bytes.Join([][]byte{[]byte("AVI "), chunk(le, "LIST", hdrl), chunk(le, "JUNK", make([]byte, 13)), movi(0, split)}, nil)
+	head := bytes.Join([][]byte{[]byte("AVI "), chunk(le, "LIST", hdrl), chunk(le, "JUNK", make([]byte, 13))}, nil)
+	riff := append(head, movi(0, split)...)
+	if o.Keyframes != nil {
+		if o.AbsoluteIndex {
+			for e := idx1; len(e) > 0; e = e[16:] {
+				le.PutUint32(e[8:], le.Uint32(e[8:])+intconv.Must[uint32](8+len(head)+8))
+			}
+		}
+		riff = append(riff, chunk(le, "idx1", idx1)...)
+	}
 	out := chunk(le, "RIFF", riff)
 	if split < len(v.Frames) {
 		out = append(out, chunk(le, "RIFF", append([]byte("AVIX"), movi(split, len(v.Frames))...))...)

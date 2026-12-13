@@ -2,6 +2,7 @@ package demux_test
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"testing"
@@ -129,4 +130,60 @@ func FuzzOpenAVI(f *testing.F) {
 			_, _ = file.ReadPacket()
 		}
 	})
+}
+
+// An AVI file's idx1 index flags which chunks are keyframes, its offsets
+// counted from the movi list or from the file's start, in bare chunks or
+// rec lists: the packets carry the flags, and a seek lands on the last
+// keyframe at or before its target. Without an index every chunk is a
+// keyframe.
+func TestAVIKeyframesFromItsIndex(t *testing.T) {
+	keys := []bool{true, false, false, true, false}
+	sound := &demuxtest.Sound{Coding: lpcm.S16LE, Rate: 8000, Channels: 1, Samples: demuxtest.Tone()[:4000]}
+	v := demuxtest.Video{Codec: "DIVX", Width: 32, Height: 16, Frames: aviFrames(5), Duration: 1, Timescale: 10}
+	for _, o := range []demuxtest.AVIOptions{
+		{Keyframes: keys},
+		{Keyframes: keys, AbsoluteIndex: true},
+		{Keyframes: keys, Sound: sound, Records: true},
+	} {
+		name := fmt.Sprintf("absolute %v, records %v", o.AbsoluteIndex, o.Records)
+		f := open(t, demuxtest.AVI(v, o), name)
+		var got []bool
+		for _, p := range packets(t, f) {
+			if p.Track == 0 {
+				got = append(got, p.Key)
+			} else if !p.Key {
+				t.Errorf("%s: a sound chunk at %v is no keyframe", name, p.PTS)
+			}
+		}
+		if fmt.Sprint(got) != fmt.Sprint(keys) {
+			t.Errorf("%s: keyframes %v, want %v", name, got, keys)
+		}
+		if err := f.Select(0); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct{ target, at time.Duration }{{250 * time.Millisecond, 0}, {350 * time.Millisecond, 300 * time.Millisecond}, {time.Second, 300 * time.Millisecond}} {
+			if at, err := f.Seek(c.target); err != nil || at != c.at {
+				t.Errorf("%s: a seek to %v landed at %v, want %v: %v", name, c.target, at, c.at, err)
+			}
+		}
+	}
+	for _, p := range packets(t, open(t, demuxtest.AVI(v, demuxtest.AVIOptions{}), "unindexed")) {
+		if !p.Key {
+			t.Errorf("an unindexed chunk at %v is no keyframe", p.PTS)
+		}
+	}
+}
+
+// An idx1 whose size is no whole number of entries fails with
+// ErrMalformed.
+func TestABrokenAVIIndexFails(t *testing.T) {
+	avi := demuxtest.AVI(demuxtest.Video{Codec: "DIVX", Width: 32, Height: 16, Frames: aviFrames(2), Duration: 1, Timescale: 10}, demuxtest.AVIOptions{Keyframes: []bool{true, false}})
+	at := bytes.Index(avi, []byte("idx1"))
+	cut := bytes.Clone(avi[:at+8+20])
+	binary.LittleEndian.PutUint32(cut[at+4:], 20)
+	binary.LittleEndian.PutUint32(cut[4:], uint32(len(cut)-8))
+	if _, err := demux.Open(bytes.NewReader(cut), int64(len(cut)), "cut"); !errors.Is(err, demux.ErrMalformed) {
+		t.Errorf("an idx1 of 20 bytes: %v, want ErrMalformed", err)
+	}
 }
