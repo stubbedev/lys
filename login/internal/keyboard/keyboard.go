@@ -33,6 +33,29 @@ type Sources struct {
 
 var System = Sources{Localed: FromLocaled, Xorg: XorgConf, Vconsole: VconsoleConf}
 
+type Field struct {
+	Key     string
+	localed string
+	list    bool
+	Value   *string
+}
+
+func Fields(names *xkb.Names) [4]Field {
+	return [4]Field{
+		{Key: "model", localed: "X11Model", Value: &names.Model},
+		{Key: "layout", localed: "X11Layout", list: true, Value: &names.Layout},
+		{Key: "variant", localed: "X11Variant", list: true, Value: &names.Variant},
+		{Key: "options", localed: "X11Options", list: true, Value: &names.Options},
+	}
+}
+
+func (f Field) items() []string {
+	if f.list {
+		return strings.Split(*f.Value, ",")
+	}
+	return []string{*f.Value}
+}
+
 type Reading struct {
 	Names xkb.Names
 	From  string
@@ -77,13 +100,13 @@ func FromLocaled() (xkb.Names, error) {
 		return xkb.Names{}, fmt.Errorf("keyboard: ask %s for its properties: %w", locale1Name, err)
 	}
 	var names xkb.Names
-	for key, dst := range map[string]*string{"X11Model": &names.Model, "X11Layout": &names.Layout, "X11Variant": &names.Variant, "X11Options": &names.Options} {
-		v, ok := props[key]
+	for _, f := range Fields(&names) {
+		v, ok := props[f.localed]
 		if !ok {
-			return xkb.Names{}, fmt.Errorf("keyboard: %s has no %s", locale1Name, key)
+			return xkb.Names{}, fmt.Errorf("keyboard: %s has no %s", locale1Name, f.localed)
 		}
-		if err := v.Store(dst); err != nil {
-			return xkb.Names{}, fmt.Errorf("keyboard: %s's %s: %w", locale1Name, key, err)
+		if err := v.Store(f.Value); err != nil {
+			return xkb.Names{}, fmt.Errorf("keyboard: %s's %s: %w", locale1Name, f.localed, err)
 		}
 	}
 	return names, nil
@@ -147,30 +170,17 @@ func unquote(v string) string {
 }
 
 func field(names *xkb.Names, key string) *string {
-	switch key {
-	case "model":
-		return &names.Model
-	case "layout":
-		return &names.Layout
-	case "variant":
-		return &names.Variant
-	case "options":
-		return &names.Options
+	for _, f := range Fields(names) {
+		if f.Key == key {
+			return f.Value
+		}
 	}
 	return nil
 }
 
 func Check(names xkb.Names) error {
-	for _, f := range []struct {
-		key, value string
-		items      []string
-	}{
-		{"model", names.Model, []string{names.Model}},
-		{"layout", names.Layout, strings.Split(names.Layout, ",")},
-		{"variant", names.Variant, strings.Split(names.Variant, ",")},
-		{"options", names.Options, strings.Split(names.Options, ",")},
-	} {
-		if err := checkItems(f.key, f.value, f.items); err != nil {
+	for _, f := range Fields(&names) {
+		if err := f.check(); err != nil {
 			return err
 		}
 	}
@@ -183,13 +193,13 @@ func Check(names xkb.Names) error {
 	return nil
 }
 
-func checkItems(key, value string, items []string) error {
-	if value == "" {
+func (f Field) check() error {
+	if *f.Value == "" {
 		return nil
 	}
-	for _, item := range items {
-		if strings.ContainsFunc(item, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '"' || r == '\\' }) || (item == "" && key != "variant") {
-			return fmt.Errorf("keyboard: %s %q is not a comma-separated list of XKB names", key, value)
+	for _, item := range f.items() {
+		if strings.ContainsFunc(item, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '"' || r == '\\' }) || (item == "" && f.Key != "variant") {
+			return fmt.Errorf("keyboard: %s %q is not a comma-separated list of XKB names", f.Key, *f.Value)
 		}
 	}
 	return nil

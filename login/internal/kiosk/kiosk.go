@@ -71,9 +71,9 @@ func writeKeyboard(b *strings.Builder, names xkb.Names, a11y greeter.Accessibili
 		return
 	}
 	b.WriteString("input:\n  keyboard:\n" + keys)
-	for _, f := range [...]struct{ key, value string }{{"model", names.Model}, {"layout", names.Layout}, {"variant", names.Variant}, {"options", names.Options}} {
-		if f.value != "" {
-			b.WriteString("    " + f.key + ": " + yamlString(f.value) + "\n")
+	for _, f := range keyboard.Fields(&names) {
+		if *f.Value != "" {
+			b.WriteString("    " + f.Key + ": " + yamlString(*f.Value) + "\n")
 		}
 	}
 }
