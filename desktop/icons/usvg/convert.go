@@ -1260,9 +1260,9 @@ func convertShape(n *node, st *state) (*skpath.Path, bool) {
 			case 'L':
 				b.LineTo(float32(s.x), float32(s.y))
 			case 'Q':
-				b.QuadTo(float32(s.x1), float32(s.y1), float32(s.x), float32(s.y))
+				b.QuadTo(skpath.Pt(float32(s.x1), float32(s.y1)), skpath.Pt(float32(s.x), float32(s.y)))
 			case 'C':
-				b.CubicTo(float32(s.x1), float32(s.y1), float32(s.x2), float32(s.y2), float32(s.x), float32(s.y))
+				b.CubicTo(skpath.Pt(float32(s.x1), float32(s.y1)), skpath.Pt(float32(s.x2), float32(s.y2)), skpath.Pt(float32(s.x), float32(s.y)))
 			case 'Z':
 				b.Close()
 			}
@@ -1360,7 +1360,7 @@ func arcTo(b *skpath.Builder, rx, ry, x, y float32) {
 		return
 	}
 	arc.toCubics(0.1, func(x1, y1, x2, y2, x, y float64) {
-		b.CubicTo(float32(x1), float32(y1), float32(x2), float32(y2), float32(x), float32(y))
+		b.CubicTo(skpath.Pt(float32(x1), float32(y1)), skpath.Pt(float32(x2), float32(y2)), skpath.Pt(float32(x), float32(y)))
 	})
 }
 

@@ -376,40 +376,40 @@ func segmentTo(points []Point, kind segKind, startT, stopT float32, pb *Builder)
 		var tmp0, tmp1 [5]Point
 		if startT == 0 {
 			if stopT == 1 {
-				pb.quadToPt(points[1], points[2])
+				pb.QuadTo(points[1], points[2])
 			} else {
 				chopQuadAt(points, boundedExclusive(stopT), &tmp0)
-				pb.quadToPt(tmp0[1], tmp0[2])
+				pb.QuadTo(tmp0[1], tmp0[2])
 			}
 			return
 		}
 		chopQuadAt(points, boundedExclusive(startT), &tmp0)
 		if stopT == 1 {
-			pb.quadToPt(tmp0[3], tmp0[4])
+			pb.QuadTo(tmp0[3], tmp0[4])
 		} else {
 			newT := boundedExclusive((stopT - startT) / (1 - startT))
 			chopQuadAt(tmp0[2:], newT, &tmp1)
-			pb.quadToPt(tmp1[1], tmp1[2])
+			pb.QuadTo(tmp1[1], tmp1[2])
 		}
 	case measureCubic:
 		var tmp0, tmp1 [7]Point
 		src := (*[4]Point)(points[:4])
 		if startT == 0 {
 			if stopT == 1 {
-				pb.cubicToPt(points[1], points[2], points[3])
+				pb.CubicTo(points[1], points[2], points[3])
 			} else {
 				chopCubicAt2(src, boundedExclusive(stopT), tmp0[:])
-				pb.cubicToPt(tmp0[1], tmp0[2], tmp0[3])
+				pb.CubicTo(tmp0[1], tmp0[2], tmp0[3])
 			}
 			return
 		}
 		chopCubicAt2(src, boundedExclusive(startT), tmp0[:])
 		if stopT == 1 {
-			pb.cubicToPt(tmp0[4], tmp0[5], tmp0[6])
+			pb.CubicTo(tmp0[4], tmp0[5], tmp0[6])
 		} else {
 			newT := boundedExclusive((stopT - startT) / (1 - startT))
 			chopCubicAt2((*[4]Point)(tmp0[3:7]), newT, tmp1[:])
-			pb.cubicToPt(tmp1[1], tmp1[2], tmp1[3])
+			pb.CubicTo(tmp1[1], tmp1[2], tmp1[3])
 		}
 	}
 }

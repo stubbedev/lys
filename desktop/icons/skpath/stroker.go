@@ -343,7 +343,7 @@ func (s *stroker) cubicStroke(cubic *[4]Point, qp *quadConstruct) bool {
 			if s.strokeType == strokeOuter {
 				b = s.outer
 			}
-			b.QuadTo(st[1].X, st[1].Y, st[2].X, st[2].Y)
+			b.QuadTo(st[1], st[2])
 			return true
 		}
 		if rt == resultDegenerate && !qp.oppositeTangents {
@@ -564,7 +564,7 @@ func (s *stroker) quadStroke(quad *[3]Point, qp *quadConstruct) bool {
 		if s.strokeType == strokeOuter {
 			b = s.outer
 		}
-		b.QuadTo(qp.quad[1].X, qp.quad[1].Y, qp.quad[2].X, qp.quad[2].Y)
+		b.QuadTo(qp.quad[1], qp.quad[2])
 		return true
 	}
 	if rt == resultDegenerate {
@@ -724,8 +724,8 @@ func roundCapper(pivot, normal, stop Point, path *Builder) {
 	parallel := normal
 	parallel.rotateCW()
 	center := pivot.add(parallel)
-	path.conicPointsTo(center.add(normal), center, scalarRoot2Over2)
-	path.conicPointsTo(center.sub(normal), stop, scalarRoot2Over2)
+	path.conicTo(center.add(normal), center, scalarRoot2Over2)
+	path.conicTo(center.sub(normal), stop, scalarRoot2Over2)
 }
 
 func squareCapper(pivot, normal, stop Point, other bool, path *Builder) {
@@ -802,7 +802,7 @@ func roundJoiner(beforeUnit, pivot, afterUnit Point, radius float32, b swappable
 		return
 	}
 	for _, c := range arc {
-		b.outer.conicPointsTo(c.points[1], c.points[2], c.weight)
+		b.outer.conicTo(c.points[1], c.points[2], c.weight)
 	}
 	after.scale(radius)
 	handleInnerJoin(pivot, after, b.inner)

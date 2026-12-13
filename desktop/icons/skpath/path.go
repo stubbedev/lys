@@ -275,51 +275,44 @@ func (b *Builder) LineTo(x, y float32) {
 	b.points = append(b.points, Point{x, y})
 }
 
-// QuadTo adds a quadratic.
-func (b *Builder) QuadTo(x1, y1, x, y float32) {
+// QuadTo adds a quadratic through control point p1 to p.
+func (b *Builder) QuadTo(p1, p Point) {
 	b.injectMoveToIfNeeded()
 	b.verbs = append(b.verbs, VerbQuad)
-	b.points = append(b.points, Point{x1, y1}, Point{x, y})
+	b.points = append(b.points, p1, p)
 }
 
-func (b *Builder) quadToPt(p1, p Point) { b.QuadTo(p1.X, p1.Y, p.X, p.Y) }
-
-// CubicTo adds a cubic.
-func (b *Builder) CubicTo(x1, y1, x2, y2, x, y float32) {
+// CubicTo adds a cubic through control points p1 and p2 to p.
+func (b *Builder) CubicTo(p1, p2, p Point) {
 	b.injectMoveToIfNeeded()
 	b.verbs = append(b.verbs, VerbCubic)
-	b.points = append(b.points, Point{x1, y1}, Point{x2, y2}, Point{x, y})
+	b.points = append(b.points, p1, p2, p)
 }
 
-func (b *Builder) cubicToPt(p1, p2, p Point) { b.CubicTo(p1.X, p1.Y, p2.X, p2.Y, p.X, p.Y) }
-
-// conicTo approximates a conic with quads (PathBuilder::conic_to).
-func (b *Builder) conicTo(x1, y1, x, y, weight float32) {
+// conicTo approximates a conic through p1 to p with quads
+// (PathBuilder::conic_to).
+func (b *Builder) conicTo(p1, p Point, weight float32) {
 	switch {
 	case !(weight > 0):
-		b.LineTo(x, y)
+		b.LineTo(p.X, p.Y)
 	case !isFinite(weight):
-		b.LineTo(x1, y1)
-		b.LineTo(x, y)
+		b.LineTo(p1.X, p1.Y)
+		b.LineTo(p.X, p.Y)
 	case weight == 1:
-		b.QuadTo(x1, y1, x, y)
+		b.QuadTo(p1, p)
 	default:
 		b.injectMoveToIfNeeded()
 		last, _ := b.LastPoint()
-		pts, n, ok := autoConicToQuads(last, Point{x1, y1}, Point{x, y}, weight)
+		pts, n, ok := autoConicToQuads(last, p1, p, weight)
 		if !ok {
 			return
 		}
 		offset := 1
 		for range n {
-			b.QuadTo(pts[offset].X, pts[offset].Y, pts[offset+1].X, pts[offset+1].Y)
+			b.QuadTo(pts[offset], pts[offset+1])
 			offset += 2
 		}
 	}
-}
-
-func (b *Builder) conicPointsTo(p1, p2 Point, weight float32) {
-	b.conicTo(p1.X, p1.Y, p2.X, p2.Y, weight)
 }
 
 // Close closes the contour (never twice, never first).
@@ -367,7 +360,7 @@ func (b *Builder) pushOval(oval Rect) {
 	rectPoints := [4]Point{{oval.Right, oval.Bottom}, {oval.Left, oval.Bottom}, {oval.Left, oval.Top}, {oval.Right, oval.Top}}
 	b.MoveTo(ovalPoints[3].X, ovalPoints[3].Y)
 	for i := range 4 {
-		b.conicPointsTo(rectPoints[i], ovalPoints[i], scalarRoot2Over2)
+		b.conicTo(rectPoints[i], ovalPoints[i], scalarRoot2Over2)
 	}
 	b.Close()
 }
@@ -405,11 +398,11 @@ func (b *Builder) reversePathTo(o *Builder) {
 		case VerbQuad:
 			p1, p2 := o.points[off-1], o.points[off-2]
 			off -= 2
-			b.QuadTo(p1.X, p1.Y, p2.X, p2.Y)
+			b.QuadTo(p1, p2)
 		case VerbCubic:
 			p1, p2, p3 := o.points[off-1], o.points[off-2], o.points[off-3]
 			off -= 3
-			b.CubicTo(p1.X, p1.Y, p2.X, p2.Y, p3.X, p3.Y)
+			b.CubicTo(p1, p2, p3)
 		}
 	}
 }
