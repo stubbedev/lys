@@ -260,6 +260,9 @@ func (c *launcherModeList) refresh() {
 	}
 }
 
+// modeRow is mode e's row: activating it selects the mode, its moves
+// stand ahead of its switch, which ends on the control edge as every
+// switch of the card does.
 func (c *launcherModeList) modeRow(e launcherModeEntry, names map[string]any, on []string) *settingRow {
 	t := locale.T()
 	detail := e.group
@@ -283,12 +286,11 @@ func (c *launcherModeList) modeRow(e launcherModeEntry, names map[string]any, on
 	sw.SetAccessibleName(e.label)
 	sw.SetEnabled(!e.on || len(on) > 1)
 	sw.OnChanged = func(turnOn bool) { c.turn(e.value, turnOn) }
-	row.SetMedia(sw, true)
 	at := slices.Index(on, e.value)
 	up, down := c.k.moveButtons(func(by int) { c.move(e.value, by) })
 	up.SetEnabled(e.on && at > 0)
 	down.SetEnabled(e.on && at < len(on)-1)
-	return row.withActions(up, down)
+	return row.withActions(up, down).withControl(sw)
 }
 
 func (c *launcherModeList) writeModes(modes []string) {

@@ -119,9 +119,10 @@ func TestATabMovesUpAndDownButNotPastTheEnds(t *testing.T) {
 }
 
 // Every mode row is one height and runs as the app's other ordered
-// lists do: its switch, its name, then up and down, a mode off the tabs
-// holding its move buttons disabled rather than leaving them out.
-func TestModeRowsShareOneHeightAndRunSwitchNameMoves(t *testing.T) {
+// lists do: its name, then up and down, then its switch on the control
+// edge, a mode off the tabs holding its move buttons disabled rather
+// than leaving them out.
+func TestModeRowsShareOneHeightAndRunNameMovesSwitch(t *testing.T) {
 	k := testKit(t, "")
 	c := modeList(t, k)
 	laidOut(c.list)
@@ -136,8 +137,8 @@ func TestModeRowsShareOneHeightAndRunSwitchNameMoves(t *testing.T) {
 			t.Fatalf("%s holds %d buttons, want up and down", row.Title(), len(buttons))
 		}
 		title := treetest.First[*widget.Label](t, row).Bounds()
-		if sw.X+sw.W > title.X || title.X >= buttons[0].Bounds().X || buttons[0].Bounds().X >= buttons[1].Bounds().X {
-			t.Errorf("%s runs switch at %d, name at %d, up at %d, down at %d", row.Title(), sw.X, title.X, buttons[0].Bounds().X, buttons[1].Bounds().X)
+		if title.X >= buttons[0].Bounds().X || buttons[0].Bounds().X >= buttons[1].Bounds().X || buttons[1].Bounds().X >= sw.X {
+			t.Errorf("%s runs name at %d, up at %d, down at %d, switch at %d", row.Title(), title.X, buttons[0].Bounds().X, buttons[1].Bounds().X, sw.X)
 		}
 	}
 }
@@ -376,5 +377,23 @@ func TestTheModesCardMatchesItsGoldenAtTheDefaultAndANarrowWidth(t *testing.T) {
 			win := laidOutPage(t, "", "launcher-modes", width)
 			checkCardGolden(t, win, treetest.First[*launcherModeList](t, win.page), width, fmt.Sprintf("launcher-modes-card-%d", width))
 		})
+	}
+}
+
+// The Modes list led each mode with its switch, while the selected
+// mode's Match Fields and Sources end theirs on the control edge, so one
+// card set its switches at both ends. Every switch of the card ends on
+// one x.
+func TestTheModesCardsSwitchesEndOnOneX(t *testing.T) {
+	win := laidOutPage(t, "", "launcher-modes", windowWidth)
+	list := treetest.First[*launcherModeList](t, win.page)
+	ends := map[int]int{}
+	for _, sw := range treetest.All[*widget.Switch](list) {
+		if b := sw.Bounds(); shown(sw) && shownIn(list, sw) {
+			ends[b.X+b.W]++
+		}
+	}
+	if len(ends) != 1 {
+		t.Errorf("the card's switches end at %v, want one x", ends)
 	}
 }
