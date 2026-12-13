@@ -80,8 +80,8 @@ var everyAction = []Action{
 	MakeGroupAction{Layout: Tabbed, Ephemeral: true},
 	ChangeGroupAction{Change: ChangeToggleTab},
 	ChangeGroupAction{Change: ChangeOpposite},
-	FocusTabAction{Target: TabStep(-1)},
-	FocusTabAction{Target: TabStep(1), Wrap: true},
+	FocusTabAction{Target: TabStep{By: -1}},
+	FocusTabAction{Target: TabStep{By: 1, Wrap: true}},
 	FocusTabAction{Target: TabIndex(3)},
 	FocusParentAction{},
 	FocusChildAction{},
@@ -201,6 +201,10 @@ func TestBadActionsFailPrecisely(t *testing.T) {
 		"workspace m+0":             `unknown workspace "m+0"`,
 		"swapworkspaces DP-1":       "swapworkspaces <output> <output>: takes 2 argument(s), got 1",
 		"focusoutput":               "focusoutput <left|right|up|down|name>: takes 1 argument(s), got 0",
+		"focustab 2 wrap":           `"wrap" after tab 2 is not wrap after prev or next`,
+		"focustab next twice":       `"twice" after "next" is not wrap`,
+		"focustab first":            `"first" is not prev, next or a tab number from 1`,
+		"focustab next wrap now":    "takes a tab and an optional wrap, not 3 arguments",
 	}
 	for text, want := range cases {
 		_, err := ParseAction(text)

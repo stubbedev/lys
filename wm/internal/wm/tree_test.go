@@ -374,16 +374,16 @@ func TestGroupOperations(t *testing.T) {
 		{"changegroup to the layout it has", split3, func(t Tree) (Tree, bool) { return t.ChangeGroup(ChangeToV) }, "h[1 *v[2 *3]]", false},
 		{"changegroup opposite", split3, func(t Tree) (Tree, bool) { return t.ChangeGroup(ChangeOpposite) }, "h[1 *h[2 *3]]", true},
 		{"changegroup on a lifted group", func(t *testing.T) Tree { return lifted(t, lifted(t, split3(t))) }, func(t Tree) (Tree, bool) { return t.ChangeGroup(ChangeToTab) }, "tab[1 *v[2 *3]]", true},
-		{"focustab next", func(t *testing.T) Tree { return on(t)(on(t)(build(t, 1, 2, 3).Wrap(1, Tabbed, false)).Focus(1)) }, func(t Tree) (Tree, bool) { return t.FocusTab(TabStep(1), false) }, "h[*tab[*1] 2 3]", false},
-		{"focustab wraps", func(t *testing.T) Tree { return tabs(t, 1, 2, 3) }, func(t Tree) (Tree, bool) { return t.FocusTab(TabStep(1), true) }, "tab[*1 2 3]", true},
-		{"focustab stops at the end", func(t *testing.T) Tree { return tabs(t, 1, 2, 3) }, func(t Tree) (Tree, bool) { return t.FocusTab(TabStep(1), false) }, "tab[1 2 *3]", false},
-		{"focustab by number", func(t *testing.T) Tree { return tabs(t, 1, 2, 3) }, func(t Tree) (Tree, bool) { return t.FocusTab(TabIndex(2), false) }, "tab[1 *2 3]", true},
-		{"focustab past the last", func(t *testing.T) Tree { return tabs(t, 1, 2, 3) }, func(t Tree) (Tree, bool) { return t.FocusTab(TabIndex(4), false) }, "tab[1 2 *3]", false},
+		{"focustab next", func(t *testing.T) Tree { return on(t)(on(t)(build(t, 1, 2, 3).Wrap(1, Tabbed, false)).Focus(1)) }, func(t Tree) (Tree, bool) { return t.FocusTab(TabStep{By: 1}) }, "h[*tab[*1] 2 3]", false},
+		{"focustab wraps", func(t *testing.T) Tree { return tabs(t, 1, 2, 3) }, func(t Tree) (Tree, bool) { return t.FocusTab(TabStep{By: 1, Wrap: true}) }, "tab[*1 2 3]", true},
+		{"focustab stops at the end", func(t *testing.T) Tree { return tabs(t, 1, 2, 3) }, func(t Tree) (Tree, bool) { return t.FocusTab(TabStep{By: 1}) }, "tab[1 2 *3]", false},
+		{"focustab by number", func(t *testing.T) Tree { return tabs(t, 1, 2, 3) }, func(t Tree) (Tree, bool) { return t.FocusTab(TabIndex(2)) }, "tab[1 *2 3]", true},
+		{"focustab past the last", func(t *testing.T) Tree { return tabs(t, 1, 2, 3) }, func(t Tree) (Tree, bool) { return t.FocusTab(TabIndex(4)) }, "tab[1 2 *3]", false},
 		{"focustab in a split3 tab group", func(t *testing.T) Tree {
 			tree := on(t)(tabs(t, 1, 2).Wrap(2, SplitV, false))
 			tree = on(t)(tree.Focus(2))
 			return on(t)(tree.Insert(3, SplitH))
-		}, func(t Tree) (Tree, bool) { return t.FocusTab(TabStep(-1), false) }, "tab[*1 v[2 *3]]", true},
+		}, func(t Tree) (Tree, bool) { return t.FocusTab(TabStep{By: -1}) }, "tab[*1 v[2 *3]]", true},
 		{"swap keeps the slots", split3, func(t Tree) (Tree, bool) { return t.Swap(Left) }, "h[*3 v[2 *1]]", true},
 		{"swap at the edge", split3, func(t Tree) (Tree, bool) { return t.Swap(Right) }, "h[1 *v[2 *3]]", false},
 		{"swap a lifted group", func(t *testing.T) Tree { return lifted(t, split3(t)) }, func(t Tree) (Tree, bool) { return t.Swap(Left) }, "h[*v[2 *3] 1]", true},

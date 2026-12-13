@@ -175,26 +175,33 @@ func (t Tree) ChangeGroup(c GroupChange) (Tree, bool) {
 
 type TabTarget interface {
 	fmt.Stringer
-	pick(at, n int, wrap bool) (int, bool)
+	pick(at, n int) (int, bool)
 }
 
-type TabStep int
+type TabStep struct {
+	By   int
+	Wrap bool
+}
 
 type TabIndex int
 
 func (s TabStep) String() string {
-	if s < 0 {
-		return "prev"
+	name := "next"
+	if s.By < 0 {
+		name = "prev"
 	}
-	return "next"
+	if s.Wrap {
+		return name + " wrap"
+	}
+	return name
 }
 
-func (s TabStep) pick(at, n int, wrap bool) (int, bool) {
-	next := at + int(s)
+func (s TabStep) pick(at, n int) (int, bool) {
+	next := at + s.By
 	switch {
 	case next >= 0 && next < n:
 		return next, true
-	case !wrap:
+	case !s.Wrap:
 		return at, false
 	}
 	return (next%n + n) % n, true
@@ -202,17 +209,17 @@ func (s TabStep) pick(at, n int, wrap bool) (int, bool) {
 
 func (i TabIndex) String() string { return strconv.Itoa(int(i)) }
 
-func (i TabIndex) pick(_, n int, _ bool) (int, bool) {
+func (i TabIndex) pick(_, n int) (int, bool) {
 	return int(i) - 1, int(i) <= n
 }
 
-func (t Tree) FocusTab(target TabTarget, wrap bool) (Tree, bool) {
+func (t Tree) FocusTab(target TabTarget) (Tree, bool) {
 	t = t.clone()
 	g := t.nearestTabs()
 	if g == nil {
 		return t, false
 	}
-	k, ok := target.pick(g.Focus, len(g.Children), wrap)
+	k, ok := target.pick(g.Focus, len(g.Children))
 	if !ok || k == g.Focus {
 		return t, false
 	}
@@ -465,10 +472,7 @@ const cascade = 32
 
 type (
 	ChangeGroupAction struct{ Change GroupChange }
-	FocusTabAction    struct {
-		Target TabTarget
-		Wrap   bool
-	}
+	FocusTabAction    struct{ Target TabTarget }
 	FocusParentAction struct{}
 	FocusChildAction  struct{}
 	SwapAction        struct{ Dir Direction }
@@ -479,12 +483,7 @@ type (
 
 func (a ChangeGroupAction) String() string { return "changegroup " + a.Change.String() }
 
-func (a FocusTabAction) String() string {
-	if a.Wrap {
-		return "focustab " + a.Target.String() + " wrap"
-	}
-	return "focustab " + a.Target.String()
-}
+func (a FocusTabAction) String() string { return "focustab " + a.Target.String() }
 
 func (FocusParentAction) String() string { return "focusparent" }
 func (FocusChildAction) String() string  { return "focuschild" }
@@ -505,7 +504,7 @@ func (a ChangeGroupAction) apply(s State, _ Settings) (State, []Effect, error) {
 }
 
 func (a FocusTabAction) apply(s State, _ Settings) (State, []Effect, error) {
-	return s.withFocusedTree(func(t Tree) (Tree, bool) { return t.FocusTab(a.Target, a.Wrap) }), nil, nil
+	return s.withFocusedTree(func(t Tree) (Tree, bool) { return t.FocusTab(a.Target) }), nil, nil
 }
 
 func (FocusParentAction) apply(s State, _ Settings) (State, []Effect, error) {
@@ -547,26 +546,25 @@ func parseFocusTab(spec ActionSpec, args []string, _ string) (Action, error) {
 	if len(args) == 0 || len(args) > 2 {
 		return nil, badArgs(spec, "takes a tab and an optional wrap, not %d arguments", len(args))
 	}
-	var target TabTarget
-	switch args[0] {
-	case "prev":
-		target = TabStep(-1)
-	case "next":
-		target = TabStep(1)
-	default:
-		n, err := strconv.Atoi(args[0])
-		if err != nil || n < 1 {
-			return nil, badArgs(spec, "%q is not prev, next or a tab number from 1", args[0])
+	steps := map[string]int{"prev": -1, "next": 1}
+	if by, ok := steps[args[0]]; ok {
+		step := TabStep{By: by}
+		if len(args) == 2 {
+			if args[1] != "wrap" {
+				return nil, badArgs(spec, "%q after %q is not wrap", args[1], args[0])
+			}
+			step.Wrap = true
 		}
-		target = TabIndex(n)
+		return FocusTabAction{Target: step}, nil
 	}
-	if len(args) == 1 {
-		return FocusTabAction{Target: target}, nil
+	n, err := strconv.Atoi(args[0])
+	if err != nil || n < 1 {
+		return nil, badArgs(spec, "%q is not prev, next or a tab number from 1", args[0])
 	}
-	if _, step := target.(TabStep); !step || args[1] != "wrap" {
-		return nil, badArgs(spec, "%q after %q is not wrap after prev or next", args[1], args[0])
+	if len(args) == 2 {
+		return nil, badArgs(spec, "%q after tab %d is not wrap after prev or next", args[1], n)
 	}
-	return FocusTabAction{Target: target, Wrap: true}, nil
+	return FocusTabAction{Target: TabIndex(n)}, nil
 }
 
 func parseEqualize(spec ActionSpec, args []string, _ string) (Action, error) {
