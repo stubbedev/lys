@@ -71,8 +71,10 @@ func run(args []string, stdout io.Writer, getenv func(string) string) error {
 	if *gates != "" {
 		return writeGates(stdout, cfg, Runner(*gates), flags.Args())
 	}
-	names, changed, err := choose(root, cfg.Components, *base, *all)
-	if err != nil {
+	var names, changed []string
+	if *all {
+		names, changed = allAffected(cfg.Components)
+	} else if names, changed, err = choose(root, cfg.Components, *base); err != nil {
 		return err
 	}
 	p := plan(cfg, names, changed)
@@ -128,13 +130,19 @@ func load(root string) (Config, error) {
 	return cfg, nil
 }
 
-// choose is the components a change affects and the files it changed;
-// a run of every component changes go.mod, which every component and
-// every package is built from.
-func choose(root string, components map[string]Component, base string, all bool) (names, changed []string, err error) {
-	if all || base == "" || strings.Trim(base, "0") == "" {
-		changed = []string{"go.mod"}
-		return affected(components, nil, changed, nil), changed, nil
+// allAffected is every component, and go.mod as the file changed, which
+// every component and every package is built from.
+func allAffected(components map[string]Component) (names, changed []string) {
+	changed = []string{"go.mod"}
+	return affected(components, nil, changed, nil), changed
+}
+
+// choose is the components a change since base affects and the files it
+// changed; no base, or the null commit, is everything.
+func choose(root string, components map[string]Component, base string) (names, changed []string, err error) {
+	if base == "" || strings.Trim(base, "0") == "" {
+		names, changed = allAffected(components)
+		return names, changed, nil
 	}
 	changed, err = gitLines(root, "diff", "--name-only", "--no-renames", base+"...HEAD")
 	if err != nil {
