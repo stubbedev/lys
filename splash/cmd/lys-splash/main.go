@@ -421,6 +421,7 @@ func serve(o options, base *slog.Logger) (err error) {
 		LoadBootDuration: daemon.LoadBootDuration,
 		SaveBootDuration: daemon.SaveBootDuration,
 		LoadTheme:        theme.Load,
+		BGRT:             bgrt,
 		RasterizeLogo:    theme.RasterizeLogo,
 		SaveLastFrame:    func(f splashframe.LastFrame) error { return splashframe.SaveLastFrame(splashframe.LastFramePath, f) },
 		ForgetLastFrame:  forgetLastFrame,
@@ -431,5 +432,5 @@ func serve(o options, base *slog.Logger) (err error) {
 		Clock:      daemon.SystemClock{},
 		Log:        log,
 	}
-	return daemon.Run(ctx, cfg, t, bgrt, daemon.Devices{Display: &daemon.KMS{Display: display}, VT: vt, Console: capture})
+	return daemon.Run(ctx, cfg, t, daemon.Devices{Display: &daemon.KMS{Display: display}, VT: vt, Console: capture})
 }

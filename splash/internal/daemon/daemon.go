@@ -164,6 +164,9 @@ type Config struct {
 	SaveBootDuration func(path string, d time.Duration) error
 	// LoadTheme reads the theme Reload shows.
 	LoadTheme func(path string) (theme.Theme, error)
+	// BGRT is the firmware's logo, nil when it left none, which the first
+	// theme and every theme Reload reads draw.
+	BGRT *splashframe.BGRT
 	// RasterizeLogo draws the logo for a scale in a colour off the loop.
 	RasterizeLogo             func(scale int, c render.Color) (*theme.LogoRaster, error)
 	SaveLastFrame             func(splashframe.LastFrame) error
@@ -248,7 +251,6 @@ type daemon struct {
 	console  Console
 	messages console.Scrollback
 	details  bool
-	bgrt     *splashframe.BGRT
 	renderer *theme.Renderer
 	units    bool
 	hints    bool
@@ -312,8 +314,8 @@ type daemon struct {
 // last step sends to a splash it spared, fades the group out and keeps the
 // splash running with the frame on screen. Whatever ends Run, a panic in a handler included, gives the VT back
 // and releases the display and the console.
-func Run(ctx context.Context, cfg Config, t theme.Theme, bgrt *splashframe.BGRT, dev Devices) (err error) {
-	r, err := theme.NewRenderer(t, bgrt)
+func Run(ctx context.Context, cfg Config, t theme.Theme, dev Devices) (err error) {
+	r, err := theme.NewRenderer(t, cfg.BGRT)
 	if err != nil {
 		return errors.Join(err, cfg.Server.Close())
 	}
@@ -322,7 +324,6 @@ func Run(ctx context.Context, cfg Config, t theme.Theme, bgrt *splashframe.BGRT,
 		display:  dev.Display,
 		vt:       dev.VT,
 		console:  dev.Console,
-		bgrt:     bgrt,
 		renderer: r,
 		units:    t.Units,
 		hints:    t.PromptHints,
@@ -1036,7 +1037,7 @@ func (d *daemon) loadTheme() {
 	scales := d.scales()
 	go func() {
 		t, err := d.cfg.LoadTheme(d.cfg.ThemePath)
-		r, rerr := theme.NewRenderer(t, d.bgrt)
+		r, rerr := theme.NewRenderer(t, d.cfg.BGRT)
 		if rerr == nil {
 			for _, scale := range scales {
 				if !r.NeedsLogo(scale) {

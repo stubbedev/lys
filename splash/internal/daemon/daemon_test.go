@@ -469,9 +469,9 @@ func start(t *testing.T, s setup) *run {
 		clock = SystemClock{}
 	}
 	started := make(chan *daemon, 1)
-	cfg := Config{started: func(d *daemon) { started <- d }, LoadKeymap: keymap, Mode: s.mode, Server: listen(t, r.socket), Chroot: chroot, BootDuration: r.duration, LoadBootDuration: load, SaveBootDuration: save, LoadTheme: loadTheme, RasterizeLogo: theme.RasterizeLogo, SaveLastFrame: r.frames.save, ForgetLastFrame: r.frames.forget, UnbindFramebufferConsoles: r.unbind, Clock: clock, Log: log}
+	cfg := Config{started: func(d *daemon) { started <- d }, BGRT: s.bgrt, LoadKeymap: keymap, Mode: s.mode, Server: listen(t, r.socket), Chroot: chroot, BootDuration: r.duration, LoadBootDuration: load, SaveBootDuration: save, LoadTheme: loadTheme, RasterizeLogo: theme.RasterizeLogo, SaveLastFrame: r.frames.save, ForgetLastFrame: r.frames.forget, UnbindFramebufferConsoles: r.unbind, Clock: clock, Log: log}
 	go func() {
-		r.done <- Run(ctx, cfg, th, s.bgrt, Devices{Display: r.display, VT: vt, Console: r.console})
+		r.done <- Run(ctx, cfg, th, Devices{Display: r.display, VT: vt, Console: r.console})
 	}()
 	r.d = <-started
 	t.Cleanup(func() {
@@ -758,7 +758,7 @@ func TestPanicRestoresTheVT(t *testing.T) {
 	panicked := make(chan any, 1)
 	go func() {
 		defer func() { panicked <- recover() }()
-		_ = Run(t.Context(), cfg, theme.Default(), nil, Devices{Display: display, VT: vt})
+		_ = Run(t.Context(), cfg, theme.Default(), Devices{Display: display, VT: vt})
 	}()
 	c := dialListening(t, socket)
 	defer c.Close()
