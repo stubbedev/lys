@@ -26,11 +26,11 @@ const gpuIdle = 10 * time.Second
 func isVideo(mimeType string) bool { return strings.HasPrefix(mimeType, "video/") }
 
 // videoFrame is one frame of the video at path, a tenth into it where
-// it can seek, fitted into a box side square within the budget: a
-// YUV4MPEG2 stream decoded on the CPU, any other video's keyframe there
-// decoded on the GPU and read back, within the run timeout. A video no
-// GPU here decodes is ErrVideoOnGPU, and a file without a video track
-// ErrNoVideo.
+// it can seek, fitted into a box side square within the budget: the
+// frame of a video decoded on the CPU (a YUV4MPEG2 stream, ProRes),
+// and the keyframe there of any other, decoded on the GPU and read
+// back within the run timeout. A video no GPU here decodes is
+// ErrVideoOnGPU, and a file without a video track ErrNoVideo.
 func (c *core) videoFrame(ctx context.Context, path string, box int) (made, error) {
 	src, err := media.OpenFile(path)
 	if err != nil {
