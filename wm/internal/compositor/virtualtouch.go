@@ -52,18 +52,22 @@ func (v *virtualTouch) input(e backend.Event) error {
 	return v.c.Input(virtualTouchDevice{}, e)
 }
 
-func (v *virtualTouch) position(obj *slvt.LysVirtualTouchV1, x, y, xExtent, yExtent uint32) (float64, float64, error) {
-	if xExtent == 0 || yExtent == 0 || x > xExtent || y > yExtent {
-		return 0, 0, obj.ProtocolError(slvt.LysVirtualTouchV1ErrorInvalidExtent, "position %d,%d in extent %dx%d", x, y, xExtent, yExtent)
+type extentPoint struct {
+	x, y, xExtent, yExtent uint32
+}
+
+func touchPosition(obj *slvt.LysVirtualTouchV1, p extentPoint) (float64, float64, error) {
+	if p.xExtent == 0 || p.yExtent == 0 || p.x > p.xExtent || p.y > p.yExtent {
+		return 0, 0, obj.ProtocolError(slvt.LysVirtualTouchV1ErrorInvalidExtent, "position %d,%d in extent %dx%d", p.x, p.y, p.xExtent, p.yExtent)
 	}
-	return float64(x) / float64(xExtent), float64(y) / float64(yExtent), nil
+	return float64(p.x) / float64(p.xExtent), float64(p.y) / float64(p.yExtent), nil
 }
 
 func (v *virtualTouch) Down(obj *slvt.LysVirtualTouchV1, ms, id, x, y, xExtent, yExtent uint32) error {
 	if _, taken := v.down[id]; taken || id >= virtualTouchIDs {
 		return obj.ProtocolError(slvt.LysVirtualTouchV1ErrorInvalidID, "touch point %d is down already or not below %d", id, virtualTouchIDs)
 	}
-	fx, fy, err := v.position(obj, x, y, xExtent, yExtent)
+	fx, fy, err := touchPosition(obj, extentPoint{x, y, xExtent, yExtent})
 	if err != nil {
 		return err
 	}
@@ -73,7 +77,7 @@ func (v *virtualTouch) Down(obj *slvt.LysVirtualTouchV1, ms, id, x, y, xExtent, 
 }
 
 func (v *virtualTouch) Motion(obj *slvt.LysVirtualTouchV1, ms, id, x, y, xExtent, yExtent uint32) error {
-	fx, fy, err := v.position(obj, x, y, xExtent, yExtent)
+	fx, fy, err := touchPosition(obj, extentPoint{x, y, xExtent, yExtent})
 	if err != nil {
 		return err
 	}
