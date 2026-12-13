@@ -16,6 +16,3 @@ func microphoneSources(devs []pulse.InputDevice, saved string) []devicechoice.De
 	}
 	return devicechoice.MicrophoneChoices(sources)
 }
-
-// recorderCameras lists the system's cameras; tests substitute it.
-var recorderCameras = devicechoice.Cameras

@@ -232,7 +232,7 @@ func recorderDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
 	v := &recorderView{ctx: ctx, font: font, px: px}
 	v.openFollow = newOpenFollow(ctx, v.follow)
-	v.camReads = newRefresher(ctx, v.life, func(context.Context) []devicechoice.DeviceChoice { return recorderCameras() }, v.syncCams)
+	v.camReads = newRefresher(ctx, v.life, func(context.Context) []devicechoice.DeviceChoice { return ctx.CameraChoices() }, v.syncCams)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "recorder-dropdown")
 	cfg := ctx.Config.Recorder

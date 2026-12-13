@@ -137,12 +137,10 @@ func (c *configLog) get(path string) any {
 
 func recorderTestCtx(t *testing.T, cams []devicechoice.DeviceChoice) (ModuleContext, *configLog, *recordertest.Engine) {
 	t.Helper()
-	prev := recorderCameras
-	recorderCameras = func() []devicechoice.DeviceChoice { return cams }
-	t.Cleanup(func() { recorderCameras = prev })
 	cfg := config.Defaults()
 	cfg.Recorder.OutputDirectory, cfg.Recorder.StartDelayMs = t.TempDir(), 0
 	ctx := newTestContext(t, cfg)
+	ctx.CameraChoices = func() []devicechoice.DeviceChoice { return cams }
 	log := &configLog{}
 	ctx.SetConfig = log.set
 	engine := &recordertest.Engine{}
@@ -253,14 +251,12 @@ func TestRecorderSettingsAreItemCards(t *testing.T) {
 // camera, selected, the stylesheet attached, laid out at width w.
 func styledWebcamDropdown(t *testing.T, w int, camera string) *recorderView {
 	t.Helper()
-	prev := recorderCameras
-	recorderCameras = func() []devicechoice.DeviceChoice {
-		return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}, {ID: "/dev/video0", Label: camera}}
-	}
-	t.Cleanup(func() { recorderCameras = prev })
 	cfg := config.Defaults()
 	cfg.Recorder.WebcamDevice = "/dev/video0"
 	ctx := styledContext(t, cfg)
+	ctx.CameraChoices = func() []devicechoice.DeviceChoice {
+		return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}, {ID: "/dev/video0", Label: camera}}
+	}
 	v := openView(t, ctx, recorderDropdown).(*recorderView)
 	attachTheme(ctx, v)
 	arrangeDropdown(ctx, v, w, 1000)

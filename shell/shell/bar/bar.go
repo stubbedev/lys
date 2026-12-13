@@ -29,6 +29,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/pulse"
+	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/dockview"
@@ -318,7 +319,7 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		osdRef:     &atomic.Pointer[osd.Osd]{},
 		napReloads: make(chan struct{}, 1),
 		ctx: ModuleContext{
-			Config: cfg, App: application, Clock: clk, Kernel: sysinfo.Linux(), Account: useraccount.Current, Region: sessionRegion(), gen: newMountGen(),
+			Config: cfg, App: application, Clock: clk, Kernel: sysinfo.Linux(), Account: useraccount.Current, CameraChoices: devicechoice.Cameras, Region: sessionRegion(), gen: newMountGen(),
 			Spawner: spawner, RunShell: spawner.Quiet,
 		},
 		vpnSignIn: openconnect.New(xdg.OS, opener.Shared().Wait, spawner),

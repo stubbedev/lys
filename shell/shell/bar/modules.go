@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
 	"github.com/stubbedev/lys/desktop/service/pulse"
+	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -66,6 +67,8 @@ type ModuleContext struct {
 	Kernel sysinfo.Kernel
 	// Account reads the user the dashboard's session row shows.
 	Account func() (useraccount.Account, error)
+	// CameraChoices lists the cameras the recorder dropdown offers.
+	CameraChoices func() []devicechoice.DeviceChoice
 	// Spawner starts the apps, commands and processes the shell runs.
 	Spawner *spawn.Spawner
 	// RunShell runs a user's shell command line, detached and quiet
