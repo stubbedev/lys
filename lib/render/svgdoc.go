@@ -556,11 +556,7 @@ func (b *svgBounds) Line(a fixed.Point26_6) {
 // QuadBezier extends by the quadratic as its exact cubic.
 func (b *svgBounds) QuadBezier(c, e fixed.Point26_6) {
 	p0, q, p3 := b.pen, b.point(c), b.point(e)
-	var p1, p2 [2]float64
-	for k := range 2 {
-		p1[k] = p0[k] + 2*(q[k]-p0[k])/3
-		p2[k] = p3[k] + 2*(q[k]-p3[k])/3
-	}
+	p1, p2 := quadToCubic(p0, q, p3)
 	b.cubic(p0, p1, p2, p3)
 }
 

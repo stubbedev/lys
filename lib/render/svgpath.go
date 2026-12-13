@@ -112,8 +112,7 @@ func ParsePathData(d string) (*Path, bool) {
 			for j := 0; j+3 < len(args); j += 4 {
 				q := [2]float64{args[j] + nxt(cur[0]), args[j+1] + nxt(cur[1])}
 				pt := [2]float64{args[j+2] + nxt(cur[0]), args[j+3] + nxt(cur[1])}
-				c1 := [2]float64{cur[0] + 2*(q[0]-cur[0])/3, cur[1] + 2*(q[1]-cur[1])/3}
-				c2 := [2]float64{pt[0] + 2*(q[0]-pt[0])/3, pt[1] + 2*(q[1]-pt[1])/3}
+				c1, c2 := quadToCubic(cur, q, pt)
 				p.CubeTo(c1[0], c1[1], c2[0], c2[1], pt[0], pt[1])
 				cur, prevC2 = pt, c2
 			}
@@ -125,8 +124,7 @@ func ParsePathData(d string) (*Path, bool) {
 				if haveQ {
 					q = [2]float64{float64(2*cur[0]) - prevC2[0], float64(2*cur[1]) - prevC2[1]}
 				}
-				c1 := [2]float64{cur[0] + 2*(q[0]-cur[0])/3, cur[1] + 2*(q[1]-cur[1])/3}
-				c2 := [2]float64{pt[0] + 2*(q[0]-pt[0])/3, pt[1] + 2*(q[1]-pt[1])/3}
+				c1, c2 := quadToCubic(cur, q, pt)
 				p.CubeTo(c1[0], c1[1], c2[0], c2[1], pt[0], pt[1])
 				cur, prevC2 = pt, c2
 			}

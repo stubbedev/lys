@@ -526,9 +526,9 @@ func collapseSpaces(s string, v *style.Values) string {
 	}
 	switch v.WhiteSpace {
 	case style.WhiteSpaceNormal, style.WhiteSpaceNowrap:
-		return render.CollapseWhiteSpace(s, true)
+		return render.CollapseWhiteSpace(s)
 	case style.WhiteSpacePreLine:
-		return render.CollapseWhiteSpace(s, false)
+		return render.CollapseSpaces(s)
 	}
 	return s
 }

@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"math"
 
 	xdraw "golang.org/x/image/draw"
@@ -149,24 +150,27 @@ func dropForeignAttrs(data []byte) []byte {
 
 // LoadPNG decodes PNG icon data and scales it to w x h pixels.
 func LoadPNG(data []byte, w, h int) (*Icon, error) {
-	if w <= 0 || h <= 0 {
-		return nil, fmt.Errorf("render: invalid icon size %dx%d", w, h)
-	}
-	src, err := png.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("render: decode png: %w", err)
-	}
-	return IconFromImage(src, w, h)
+	return loadRaster(data, w, h, rasterFormat{name: "png", decode: png.Decode})
 }
 
 // LoadJPEG decodes JPEG icon data and scales it to w x h pixels.
 func LoadJPEG(data []byte, w, h int) (*Icon, error) {
+	return loadRaster(data, w, h, rasterFormat{name: "jpeg", decode: jpeg.Decode})
+}
+
+// rasterFormat is an image format icon data is decoded from.
+type rasterFormat struct {
+	name   string
+	decode func(io.Reader) (image.Image, error)
+}
+
+func loadRaster(data []byte, w, h int, f rasterFormat) (*Icon, error) {
 	if w <= 0 || h <= 0 {
 		return nil, fmt.Errorf("render: invalid icon size %dx%d", w, h)
 	}
-	src, err := jpeg.Decode(bytes.NewReader(data))
+	src, err := f.decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("render: decode jpeg: %w", err)
+		return nil, fmt.Errorf("render: decode %s: %w", f.name, err)
 	}
 	return IconFromImage(src, w, h)
 }

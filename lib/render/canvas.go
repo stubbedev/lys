@@ -111,14 +111,8 @@ func New(data []byte, stride, width, height int) *Canvas {
 // height are the buffer's device size. It panics on a non-positive
 // scale, which is a programming error, not a runtime condition.
 func NewScaled(data []byte, stride, width, height, num, denom int) *Canvas {
-	if num <= 0 || denom <= 0 {
-		panic(fmt.Sprintf("render: invalid device scale %d/%d", num, denom))
-	}
-	c := &Canvas{
-		data: data, stride: stride, w: width, h: height, area: Rect{W: width, H: height}, num: num, denom: denom,
-		alpha: 1, alphaScale: 255,
-	}
-	c.clip = c.Rect()
+	c := &Canvas{data: data, stride: stride}
+	c.resetFrame(width, height, num, denom)
 	return c
 }
 
@@ -277,7 +271,7 @@ func (c *Canvas) rescaleAlpha() {
 // it. A zero opacity writes nothing at all, not even the touched
 // counter, which is the paint-count harness's skip proof.
 func (c *Canvas) blend(x, y int, src Color) {
-	if c.bright != 0 && c.bright != 1 {
+	if !c.neutralBright() {
 		src = brighten(src, c.bright)
 	}
 	switch c.alphaScale {
@@ -322,7 +316,7 @@ func (c *Canvas) blendRun(x0, x1, y int, src Color) {
 // blend, the per-pixel path, spells it out inline, as a call there
 // costs a frame measurably.
 func (c *Canvas) shade(src Color) (Color, bool) {
-	if c.bright != 0 && c.bright != 1 {
+	if !c.neutralBright() {
 		src = brighten(src, c.bright)
 	}
 	switch c.alphaScale {
@@ -339,7 +333,7 @@ func (c *Canvas) shade(src Color) (Color, bool) {
 // one pixel per byte, skipping zero coverage: blend(col.Scale(// m)) a row at a time, the byte arithmetic inline while no brightness
 // or opacity applies. Callers keep the row inside the canvas and clip.
 func (c *Canvas) blendMask(x0, y int, mask []uint8, col Color) {
-	if (c.bright != 0 && c.bright != 1) || c.alphaScale != 255 {
+	if !c.unshaded() {
 		for i, m := range mask {
 			if m != 0 {
 				c.blend(x0+i, y, col.Scale(m))
@@ -773,7 +767,7 @@ func CoverOf(b image.Rectangle, r Rect, radii Corners, num, denom int) CoverGeom
 	scale := math.Max(float64(full.W)/sw, float64(full.H)/sh)
 	return CoverGeometry{
 		Full: full, W: b.Dx(), H: b.Dy(),
-		Rad:      float32(math.Min(float64(radii.TopLeft)*float64(num)/float64(denom), math.Min(float64(full.W), float64(full.H))/2)),
+		Rad:      RoundedRadius(full, radii.TopLeft, num, denom),
 		OffX:     float32((float64(sw*scale) - float64(full.W)) / 2),
 		OffY:     float32((float64(sh*scale) - float64(full.H)) / 2),
 		InvScale: Reciprocal(float32(scale)),

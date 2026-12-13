@@ -128,8 +128,8 @@ func (doc *gpaDoc) readLys(attrs []xml.Attr, p *gpaPath) error {
 	read("pose-states", func(v string) (e error) { posed = true; pose.states, e = doc.states(v); return e })
 	read("pose-d", func(v string) error { pose.d = v; return nil })
 	read("pose-trim", func(v string) (e error) { pose.trim, e = parseTrim(v); return e })
-	read("pose-duration", gpaDuration(&pose.tween.duration, false))
-	read("pose-delay", gpaDuration(&pose.tween.delay, false))
+	read("pose-duration", gpaDuration(&pose.tween.duration))
+	read("pose-delay", gpaDuration(&pose.tween.delay))
 	read("pose-easing", gpaEnum(gpaEasingNames[:], &pose.tween.easing))
 	if err != nil {
 		return err

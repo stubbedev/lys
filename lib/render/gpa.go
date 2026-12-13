@@ -407,22 +407,44 @@ func gpaEnum[T ~uint8](names []string, dst *T) func(string) error {
 	}
 }
 
-func gpaDuration(dst *time.Duration, negative bool) func(string) error {
+// gpaDuration reads a duration into dst: a time in s or ms, not negative.
+func gpaDuration(dst *time.Duration) func(string) error {
 	return func(v string) error {
-		unit, scale := "s", float64(time.Second)
-		if strings.HasSuffix(v, "ms") {
-			unit, scale = "ms", float64(time.Millisecond)
+		d, err := gpaTime(v)
+		if err == nil && d < 0 {
+			err = errors.New("negative")
 		}
-		f, err := strconv.ParseFloat(strings.TrimSuffix(v, unit), 64)
-		switch {
-		case err != nil || !strings.HasSuffix(v, unit) || math.IsInf(f, 0) || math.IsNaN(f):
-			return errors.New("not a time in s or ms")
-		case f < 0 && !negative:
-			return errors.New("negative")
+		if err != nil {
+			return err
 		}
-		*dst = time.Duration(f * scale)
+		*dst = d
 		return nil
 	}
+}
+
+// gpaDelay reads a delay into dst: a time in s or ms, negative to start
+// part of the way in.
+func gpaDelay(dst *time.Duration) func(string) error {
+	return func(v string) error {
+		d, err := gpaTime(v)
+		if err != nil {
+			return err
+		}
+		*dst = d
+		return nil
+	}
+}
+
+func gpaTime(v string) (time.Duration, error) {
+	unit, scale := "s", float64(time.Second)
+	if strings.HasSuffix(v, "ms") {
+		unit, scale = "ms", float64(time.Millisecond)
+	}
+	f, err := strconv.ParseFloat(strings.TrimSuffix(v, unit), 64)
+	if err != nil || !strings.HasSuffix(v, unit) || math.IsInf(f, 0) || math.IsNaN(f) {
+		return 0, errors.New("not a time in s or ms")
+	}
+	return time.Duration(f * scale), nil
 }
 
 func gpaUnit(dst *float64) func(string) error {
@@ -456,8 +478,8 @@ func (doc *gpaDoc) readPath(attrs []xml.Attr) (gpaPath, *gpaPendingAttachment, e
 	r := gpaAttrReader{attrs: attrs}
 	r.read("states", func(v string) (err error) { p.states, err = doc.states(v); return err })
 	r.read("transition-type", gpaEnum(gpaTransitionNames[:], &p.transition.kind))
-	r.read("transition-duration", gpaDuration(&p.transition.duration, false))
-	r.read("transition-delay", gpaDuration(&p.transition.delay, true))
+	r.read("transition-duration", gpaDuration(&p.transition.duration))
+	r.read("transition-delay", gpaDelay(&p.transition.delay))
 	r.read("transition-easing", gpaEnum(gpaEasingNames[:], &p.transition.easing))
 	r.read("origin", gpaUnit(&p.origin))
 	automatic := true
@@ -472,7 +494,7 @@ func (doc *gpaDoc) readPath(attrs []xml.Attr) (gpaPath, *gpaPendingAttachment, e
 		return nil
 	})
 	r.read("animation-direction", gpaEnum(gpaDirectionNames[:], &p.animation.direction))
-	r.read("animation-duration", gpaDuration(&p.animation.duration, false))
+	r.read("animation-duration", gpaDuration(&p.animation.duration))
 	r.read("animation-repeat", gpaRepeat(&p.animation.repeat))
 	r.read("animation-easing", gpaEnum(gpaEasingNames[:], &p.animation.easing))
 	r.read("animation-segment", gpaUnit(&p.animation.segment))

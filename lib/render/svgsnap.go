@@ -85,7 +85,7 @@ func snapStrokes(doc *svgDoc, m rasterx.Matrix2D, w, h int, weight StrokeWeight)
 	for i := range doc.icon.SVGPaths {
 		p := &doc.icon.SVGPaths[i]
 		t := p.Transform()
-		pathScale := math.Sqrt(math.Abs(float64(t.A*t.D) - float64(t.B*t.C)))
+		pathScale := linearScale(t)
 		half := 0.0
 		if p.Stroked() {
 			widths[i] = snapWidth(float64(float64(p.LineWidth*pathScale) * nominal * weight.Scale()))
@@ -125,8 +125,14 @@ func snapStrokes(doc *svgDoc, m rasterx.Matrix2D, w, h int, weight StrokeWeight)
 	return fit
 }
 
+// linearScale is the factor t scales lengths by, the square root of its
+// determinant's magnitude.
+func linearScale(t rasterx.Matrix2D) float64 {
+	return math.Sqrt(math.Abs(float64(t.A*t.D) - float64(t.B*t.C)))
+}
+
 func penWidth(device float64, t rasterx.Matrix2D) float64 {
-	scale := math.Sqrt(math.Abs(float64(t.A*t.D) - float64(t.B*t.C)))
+	scale := linearScale(t)
 	want := fixed.Int26_6(device * 64)
 	width := device / scale
 	for fixed.Int26_6(float64(width*scale)*64) < want {

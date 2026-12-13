@@ -247,7 +247,7 @@ func (s *StatefulIcon) mask(p *oksvg.SvgPath, r pathRaster, d *dashed) *image.Al
 
 func pathLength(p *oksvg.SvgPath, fit rasterx.Matrix2D) float64 {
 	t := fit.Mult(p.Transform())
-	scale := math.Sqrt(math.Abs(float64(t.A*t.D) - float64(t.B*t.C)))
+	scale := linearScale(t)
 	if scale == 0 {
 		return 0
 	}
@@ -316,17 +316,7 @@ func (p *IconPlayer) Draw(icon *StatefulIcon, dst *image.RGBA, now time.Duration
 		x, y, angle := p.placement(icon, path.attach, now)
 		icon.blendPlaced(dst, icon.maskFor(i, f), opacity, x, y, angle)
 	}
-	tr, tg, tb, ta := uint32(tint.R()), uint32(tint.G()), uint32(tint.B()), uint32(tint.A())
-	for y := range h {
-		row := dst.Pix[y*dst.Stride:][:4*w]
-		for x := 3; x < len(row); x += 4 {
-			a := uint32(row[x])
-			row[x-3] = uint8(min(tr*a/255, 255))
-			row[x-2] = uint8(min(tg*a/255, 255))
-			row[x-1] = uint8(min(tb*a/255, 255))
-			row[x] = uint8(min(ta*a/255, 255))
-		}
-	}
+	TintInto(dst, dst, tint)
 	return moving
 }
 

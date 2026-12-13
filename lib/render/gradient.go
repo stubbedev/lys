@@ -143,7 +143,7 @@ func (c *Canvas) PaintGradient(r Rect, radii Corners, g Gradient) {
 
 func (c *Canvas) gradientRun(s *stopSampler, m *GradientMap, x0, x1, y int) {
 	py := float32(y) + 0.5
-	if (c.bright != 0 && c.bright != 1) || c.alphaScale != 255 {
+	if !c.unshaded() {
 		for x := x0; x < x1; x++ {
 			c.blend(x, y, s.sample(m.At(float32(x)+0.5, py)))
 		}

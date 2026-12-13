@@ -114,13 +114,17 @@ func (c *Canvas) devBox(r Rect, radii Corners) (frect, fcorners) {
 	d := c.MapRect(r)
 	f := devScale(c.num, c.denom)
 	b := frect{float32(d.X), float32(d.Y), float32(d.X + d.W), float32(d.Y + d.H)}
-	rc := fcorners{
+	return b, clampRadii(b, deviceRadii(radii, f))
+}
+
+// deviceRadii is radii scaled by f to device pixels, none negative.
+func deviceRadii(radii Corners, f float32) fcorners {
+	return fcorners{
 		max(0, float32(radii.TopLeft)*f),
 		max(0, float32(radii.TopRight)*f),
 		max(0, float32(radii.BottomRight)*f),
 		max(0, float32(radii.BottomLeft)*f),
 	}
-	return b, clampRadii(b, rc)
 }
 
 // DeviceBox is the rounded box r with radii as the shape painters
@@ -624,12 +628,7 @@ func (c *Canvas) blendStretched(dev Rect, ras *ShadowMask, kw, kh int, full Rect
 // to dev (CSS).
 func shadowCore(dev Rect, radii Corners, s BoxShadow, num, denom int) (w, h int, rc fcorners) {
 	f := devScale(num, denom)
-	rc = clampRadii(frect{0, 0, float32(dev.W), float32(dev.H)}, fcorners{
-		max(0, float32(radii.TopLeft)*f),
-		max(0, float32(radii.TopRight)*f),
-		max(0, float32(radii.BottomRight)*f),
-		max(0, float32(radii.BottomLeft)*f),
-	})
+	rc = clampRadii(frect{0, 0, float32(dev.W), float32(dev.H)}, deviceRadii(radii, f))
 	reach := max(rc[0], rc[1], rc[2], rc[3]) + float32(float32(max(abs(s.X), abs(s.Y))+abs(s.Spread))*f) + blurReach(s.Blur, f)
 	core := 2*(int(math.Ceil(float64(reach)))+2) + 1
 	return min(dev.W, core), min(dev.H, core), rc

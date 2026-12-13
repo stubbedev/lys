@@ -188,6 +188,10 @@ func (c *Canvas) row(x0, y, w int) []byte {
 // are.
 func (c *Canvas) neutralBright() bool { return c.bright == 0 || c.bright == 1 }
 
+// unshaded reports a canvas whose writes neither brightness nor opacity
+// change.
+func (c *Canvas) unshaded() bool { return c.neutralBright() && c.alphaScale == 255 }
+
 // clearIn is ClearIn for a recording onto layer on (nil for the
 // target): walking back from the last op recorded, r is clear at an op
 // on on that clears all of r to transparent, or that readies on with r

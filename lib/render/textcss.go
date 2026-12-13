@@ -139,18 +139,31 @@ type WrapOptions struct {
 }
 
 // CollapseWhiteSpace applies CSS white-space collapsing (CSS Text 3
-// §4.1.1) to a paragraph: tabs read as spaces, the spaces around a
-// newline go, each run of spaces collapses to one, and every line
-// loses its leading and trailing spaces. With newlines set the
-// newlines collapse too, each becoming a space before the runs
-// collapse (normal, nowrap); without it they stay (pre-line).
-func CollapseWhiteSpace(s string, newlines bool) string {
+// §4.1.1) to a paragraph as normal and nowrap do: tabs read as spaces,
+// each newline becomes a space, each run of spaces collapses to one,
+// and the paragraph loses its leading and trailing spaces.
+func CollapseWhiteSpace(s string) string { return collapseWhiteSpace(s, collapseNewlines) }
+
+// CollapseSpaces is CollapseWhiteSpace as pre-line does it: the
+// newlines stay, the spaces around them go, and every line loses its
+// leading and trailing spaces.
+func CollapseSpaces(s string) string { return collapseWhiteSpace(s, keepNewlines) }
+
+// newlineRule is what white-space collapsing does with a newline.
+type newlineRule uint8
+
+const (
+	collapseNewlines newlineRule = iota
+	keepNewlines
+)
+
+func collapseWhiteSpace(s string, newlines newlineRule) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	space, lineStart := false, true
 	for _, r := range strings.ReplaceAll(s, "\r\n", "\n") {
 		switch {
-		case r == '\n' && !newlines:
+		case r == '\n' && newlines == keepNewlines:
 			b.WriteByte('\n')
 			space, lineStart = false, true
 		case r == ' ' || r == '\t' || r == '\n':

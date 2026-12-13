@@ -174,6 +174,16 @@ func cross(a, b [2]float64, x, y float64) float64 {
 	return float64((b[0]-a[0])*(y-a[1])) - float64((x-a[0])*(b[1]-a[1]))
 }
 
+// quadToCubic is the control points of the cubic from p0 to p3 that
+// traces the quadratic with control point q exactly.
+func quadToCubic(p0, q, p3 [2]float64) (c1, c2 [2]float64) {
+	for k := range 2 {
+		c1[k] = p0[k] + 2*(q[k]-p0[k])/3
+		c2[k] = p3[k] + 2*(q[k]-p3[k])/3
+	}
+	return c1, c2
+}
+
 // cubicAt is the cubic from p0 through the control points c[0], c[1]
 // to c[2] at parameter t.
 func cubicAt(p0 [2]float64, c [3][2]float64, t float64) [2]float64 {
