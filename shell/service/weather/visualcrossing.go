@@ -51,10 +51,10 @@ type vcResponse struct {
 
 // fetchVisualCrossing fetches from Visual Crossing: the timeline API with
 // the coordinates in the path, metric, current + hours + days.
-func fetchVisualCrossing(ctx context.Context, key string, place geo.Place, now time.Time) (*Weather, error) {
+func (p *Providers) fetchVisualCrossing(ctx context.Context, key string, place geo.Place, now time.Time) (*Weather, error) {
 	query := url.Values{"key": {key}, "unitGroup": {"metric"}, "include": {"current,hours,days"}, "iconSet": {"icons2"}}
 	var data vcResponse
-	if err := getJSON(ctx, visualCrossingProvider, VisualCrossingURL+"/"+url.PathEscape(place.Coordinates().String()), query, true, &data); err != nil {
+	if err := p.getJSON(ctx, visualCrossingProvider, p.visualCrossing+"/"+url.PathEscape(place.Coordinates().String()), query, true, &data); err != nil {
 		return nil, err
 	}
 	return parseVisualCrossing(&data, place, now)

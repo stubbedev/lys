@@ -297,6 +297,7 @@ type shellStart struct {
 	backlights   *brightness.System
 	inhibitState *idleinhibit.State
 	idle         *idlePolicy
+	forecasts    *weather.Providers
 	weatherSvc   *weather.Service
 	notifSvc     *notifications.Service
 	sounds       *sounds.Announcer
@@ -322,6 +323,7 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 			Config: cfg, App: application, Clock: clk, Kernel: sysinfo.Linux(), Account: useraccount.Current, CameraChoices: devicechoice.Cameras, Region: sessionRegion(), gen: newMountGen(),
 			Spawner: spawner, RunShell: spawner.Quiet,
 		},
+		forecasts: weather.Public(),
 		vpnSignIn: openconnect.New(xdg.OS, opener.Shared().Wait, spawner),
 	}
 	s.current.Store(cfg)
@@ -438,7 +440,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	s.inhibitState = idleinhibit.NewState(s.cfg.IdleInhibit.StartupDuration.Duration())
 	s.ctx.IdleInhibit = s.inhibitState
 	s.ctx.Treeman = treeman.New("treeman")
-	s.weatherSvc = weather.New(weatherSettings(s.cfg.Weather))
+	s.weatherSvc = weather.New(weatherSettings(s.cfg.Weather), s.forecasts)
 	s.down.add(s.weatherSvc.Close)
 	s.ctx.Weather = s.weatherSvc
 	// The notification service owns the well-known name on the session

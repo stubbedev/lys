@@ -65,7 +65,6 @@ func deref(p *[]string) []string {
 func TestMountMakesNoBlockingBusCallOnTheLoop(t *testing.T) {
 	isolateConfigDir(t)
 	clearCompositorEnv(t)
-	keepWeatherLocal(t)
 	rem := widget.RootFontSize()
 	t.Cleanup(func() {
 		widget.SetRootFontSize(rem)
@@ -87,6 +86,7 @@ func TestMountMakesNoBlockingBusCallOnTheLoop(t *testing.T) {
 	restoreWidgetTheme(t)
 	a := apptest.Run(t)
 	s := newShellStart(a, a.Session(), config.Defaults(), nil, session, testWall(t), spawn.New())
+	s.forecasts = localWeather(t)
 	s.startServices(system)
 	t.Cleanup(func() {
 		apptest.On(a, func() bool { s.down.run(); return true })
@@ -117,15 +117,10 @@ func TestMountMakesNoBlockingBusCallOnTheLoop(t *testing.T) {
 	}
 }
 
-func keepWeatherLocal(t *testing.T) {
+func localWeather(t *testing.T) *weather.Providers {
 	server := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(server.Close)
-	endpoints := []*string{&weather.OpenMeteoURL, &weather.VisualCrossingURL, &weather.WeatherAPIURL}
-	for _, endpoint := range endpoints {
-		was := *endpoint
-		*endpoint = server.URL
-		t.Cleanup(func() { *endpoint = was })
-	}
+	return weather.At(server.URL)
 }
 
 // slowBlueZ is a BlueZ that takes RegisterAgent and answers it only
@@ -158,7 +153,6 @@ func (noBluetoothObjects) GetManagedObjects() (map[dbus.ObjectPath]map[string]ma
 func TestTheBarsMountWhileBlueZIsSilent(t *testing.T) {
 	isolateConfigDir(t)
 	clearCompositorEnv(t)
-	keepWeatherLocal(t)
 	rem := widget.RootFontSize()
 	t.Cleanup(func() {
 		widget.SetRootFontSize(rem)
@@ -182,6 +176,7 @@ func TestTheBarsMountWhileBlueZIsSilent(t *testing.T) {
 	restoreWidgetTheme(t)
 	a := apptest.Run(t)
 	s := newShellStart(a, a.Session(), config.Defaults(), nil, sessionBus.Conn(t), testWall(t), spawn.New())
+	s.forecasts = localWeather(t)
 	t.Cleanup(func() {
 		released()
 		apptest.On(a, func() bool { s.down.run(); return true })

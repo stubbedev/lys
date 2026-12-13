@@ -67,7 +67,7 @@ type openMeteoDaily struct {
 
 // fetchOpenMeteo fetches from Open-Meteo: metric units, the location's own
 // timezone, seven days.
-func fetchOpenMeteo(ctx context.Context, place geo.Place, now time.Time) (*Weather, error) {
+func (p *Providers) fetchOpenMeteo(ctx context.Context, place geo.Place, now time.Time) (*Weather, error) {
 	at := place.Coordinates()
 	query := url.Values{
 		"latitude":         {strconv.FormatFloat(at.Latitude(), 'f', -1, 64)},
@@ -80,7 +80,7 @@ func fetchOpenMeteo(ctx context.Context, place geo.Place, now time.Time) (*Weath
 		"forecast_days":    {"7"},
 	}
 	var data openMeteoResponse
-	if err := getJSON(ctx, openMeteoProvider, OpenMeteoURL, query, false, &data); err != nil {
+	if err := p.getJSON(ctx, openMeteoProvider, p.openMeteo, query, false, &data); err != nil {
 		return nil, err
 	}
 	return parseOpenMeteo(&data, place, now)

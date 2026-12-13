@@ -152,18 +152,11 @@ func testPlace(t *testing.T, name string) geo.Place {
 	return geo.NewPlace(name, mustCoordinates(t, 52.52, 13.405))
 }
 
-func repoint(t *testing.T, target *string, url string) {
-	t.Helper()
-	old := *target
-	*target = url
-	t.Cleanup(func() { *target = old })
-}
-
 func TestOpenMeteoParsesAndClampsTheReadings(t *testing.T) {
 	now := time.Date(2026, 10, 1, 14, 30, 0, 0, time.UTC)
 	var seen atomic.Value
-	repoint(t, &OpenMeteoURL, serveJSON(t, 200, openMeteoFixture(0, "2026-10-01T14:00", "2026-10-01T15:00"), &seen))
-	w, err := fetchOpenMeteo(context.Background(), geo.NewPlace("Berlin", mustCoordinates(t, 52.52, 13.405)), now)
+	p := At(serveJSON(t, 200, openMeteoFixture(0, "2026-10-01T14:00", "2026-10-01T15:00"), &seen))
+	w, err := p.fetchOpenMeteo(context.Background(), geo.NewPlace("Berlin", mustCoordinates(t, 52.52, 13.405)), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,8 +188,8 @@ func TestOpenMeteoParsesAndClampsTheReadings(t *testing.T) {
 
 func TestOpenMeteoMissingDataIsAParseError(t *testing.T) {
 	body := `{"hourly":{"time":["2026-10-01T14:00"],"temperature_2m":[]},"daily":{"time":[]}}`
-	repoint(t, &OpenMeteoURL, serveJSON(t, 200, body, nil))
-	_, err := fetchOpenMeteo(context.Background(), testPlace(t, ""), time.Date(2026, 10, 1, 14, 30, 0, 0, time.UTC))
+	p := At(serveJSON(t, 200, body, nil))
+	_, err := p.fetchOpenMeteo(context.Background(), testPlace(t, ""), time.Date(2026, 10, 1, 14, 30, 0, 0, time.UTC))
 	var e *Error
 	if !errors.As(err, &e) || e.Kind != ErrOther || e.Retryable() || !strings.Contains(err.Error(), "missing data") {
 		t.Fatalf("err = %v, want a non-retryable missing-data parse error", err)
@@ -219,7 +212,7 @@ func TestHTTPStatusesMapToTheirErrors(t *testing.T) {
 		{401, false, ErrOther, false},
 	} {
 		url := serveJSON(t, tc.status, `{}`, nil)
-		err := getJSON(context.Background(), "p", url, nil, tc.auth, &struct{}{})
+		err := At(url).getJSON(context.Background(), "p", url, nil, tc.auth, &struct{}{})
 		var e *Error
 		if !errors.As(err, &e) || e.Kind != tc.kind || e.Retryable() != tc.retryable {
 			t.Errorf("status %d auth %v: err = %v (kind %v retryable %v)", tc.status, tc.auth, err, e.Kind, e.Retryable())
@@ -239,8 +232,8 @@ func TestVisualCrossingSkipsPastHoursAndReadsIcons(t *testing.T) {
 		`"winddir":0,"pressure":1002,"cloudcover":30,"visibility":10,"uvindex":3,"sunrise":"07:00:00","sunset":"19:00:00",` +
 		`"icon":"thunder-rain","hours":[` + hour("14:00:00", "rain") + `,` + hour("15:00:00", "snow-showers-day") + `]}]}`
 	var seen atomic.Value
-	repoint(t, &VisualCrossingURL, serveJSON(t, 200, body, &seen))
-	w, err := fetchVisualCrossing(context.Background(), "k3y", geo.NewPlace("New York", mustCoordinates(t, 40.7128, -74.006)), now)
+	p := At(serveJSON(t, 200, body, &seen))
+	w, err := p.fetchVisualCrossing(context.Background(), "k3y", geo.NewPlace("New York", mustCoordinates(t, 40.7128, -74.006)), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,8 +260,8 @@ func TestWeatherAPIParses12HourSunTimes(t *testing.T) {
 	body := `{"location":{"tz_id":"UTC","localtime":"2026-10-01 14:30","localtime_epoch":` + strconv.FormatInt(now.Unix(), 10) + `},"current":` + h("", 1009) + `,"forecast":{"forecastday":[{"date":"2026-10-01",` +
 		`"day":{"maxtemp_c":10,"mintemp_c":2,"avgtemp_c":7,"maxwind_kph":15,"totalprecip_mm":3,"avghumidity":70,"daily_chance_of_rain":60,"condition":{"code":1195},"uv":2},` +
 		`"astro":{"sunrise":"06:58 AM","sunset":"06:41 pm"},"hour":[` + h("2026-10-01 14:00", 1183) + `,` + h("2026-10-01 15:00", 1279) + `]}]}}`
-	repoint(t, &WeatherAPIURL, serveJSON(t, 200, body, nil))
-	w, err := fetchWeatherAPI(context.Background(), "k", geo.NewPlace("", mustCoordinates(t, 1, 2)), now)
+	p := At(serveJSON(t, 200, body, nil))
+	w, err := p.fetchWeatherAPI(context.Background(), "k", geo.NewPlace("", mustCoordinates(t, 1, 2)), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +278,7 @@ func TestWeatherAPIParses12HourSunTimes(t *testing.T) {
 
 func TestKeyedProvidersWithoutAKeyFailFast(t *testing.T) {
 	for _, p := range []ProviderKind{VisualCrossing, WeatherAPI} {
-		_, err := fetchWeather(context.Background(), Settings{Provider: p, Location: testPlace(t, "X")}, time.Now())
+		_, err := Public().fetch(context.Background(), Settings{Provider: p, Location: testPlace(t, "X")}, time.Now())
 		if kindOf(err) != ErrAPIKeyMissing {
 			t.Errorf("provider %v without a key: err = %v", p, err)
 		}
@@ -303,7 +296,7 @@ func TestServiceRetriesOnlyRetryableFailures(t *testing.T) {
 		}
 		return &Weather{Location: testPlace(t, "ok")}, nil
 	}
-	svc := newService(Settings{Interval: time.Hour}, flaky, func(error, int) time.Duration { return time.Millisecond })
+	svc := newService(Settings{Interval: time.Hour}, flaky, func() {}, func(error, int) time.Duration { return time.Millisecond })
 	defer svc.Close()
 	subscribe(t, svc)
 	waittest.Until(t, func() bool { return svc.Status().Kind == Loaded }, "the third attempt to land")
@@ -316,7 +309,7 @@ func TestServiceRetriesOnlyRetryableFailures(t *testing.T) {
 		calls.Add(1)
 		return nil, apiKeyMissing("p")
 	}
-	svc2 := newService(Settings{Interval: time.Hour}, fatal, func(error, int) time.Duration { return time.Millisecond })
+	svc2 := newService(Settings{Interval: time.Hour}, fatal, func() {}, func(error, int) time.Duration { return time.Millisecond })
 	defer svc2.Close()
 	subscribe(t, svc2)
 	waittest.Until(t, func() bool { return svc2.Status().Kind == Failed }, "the failure")
@@ -337,7 +330,7 @@ func TestServiceFetchesOnlyWhileSubscribed(t *testing.T) {
 		calls.Add(1)
 		return &Weather{}, nil
 	}
-	svc := newService(Settings{Interval: 5 * time.Millisecond}, count, retryDelay)
+	svc := newService(Settings{Interval: 5 * time.Millisecond}, count, func() {}, retryDelay)
 	defer svc.Close()
 	time.Sleep(quietWindow)
 	if n := calls.Load(); n != 0 {
@@ -360,7 +353,7 @@ func TestASubscriberWithinTheIntervalFetchesNothingNew(t *testing.T) {
 		calls.Add(1)
 		return &Weather{}, nil
 	}
-	svc := newService(Settings{Interval: time.Hour}, count, retryDelay)
+	svc := newService(Settings{Interval: time.Hour}, count, func() {}, retryDelay)
 	defer svc.Close()
 	_, stop := svc.Subscribe()
 	waittest.Until(t, func() bool { return calls.Load() == 1 }, "the first subscriber's fetch")
@@ -379,7 +372,7 @@ func TestConfigureRestartsOnlyOnChange(t *testing.T) {
 		return &Weather{}, nil
 	}
 	s := Settings{Interval: time.Hour, Location: testPlace(t, "A")}
-	svc := newService(s, count, retryDelay)
+	svc := newService(s, count, func() {}, retryDelay)
 	defer svc.Close()
 	subscribe(t, svc)
 	waittest.Until(t, func() bool { return calls.Load() == 1 }, "the first fetch")
@@ -419,7 +412,7 @@ func TestRefreshRefetchesWithTheSameSettings(t *testing.T) {
 		calls.Add(1)
 		return &Weather{}, nil
 	}
-	svc := newService(Settings{Interval: time.Hour}, count, retryDelay)
+	svc := newService(Settings{Interval: time.Hour}, count, func() {}, retryDelay)
 	defer svc.Close()
 	subscribe(t, svc)
 	waittest.Until(t, func() bool { return calls.Load() == 1 }, "the first fetch")
@@ -441,8 +434,8 @@ func TestFailedStatusCarriesTheProvider(t *testing.T) {
 // conditions are its 14:00 hour and the days are its dates.
 func TestOpenMeteoReadsTheLocationsZone(t *testing.T) {
 	now := time.Date(2026, 10, 1, 21, 30, 0, 0, time.UTC)
-	repoint(t, &OpenMeteoURL, serveJSON(t, 200, openMeteoFixture(-7*3600, "2026-10-01T13:00", "2026-10-01T14:00", "2026-10-01T15:00"), nil))
-	w, err := fetchOpenMeteo(context.Background(), testPlace(t, "San Francisco"), now)
+	p := At(serveJSON(t, 200, openMeteoFixture(-7*3600, "2026-10-01T13:00", "2026-10-01T14:00", "2026-10-01T15:00"), nil))
+	w, err := p.fetchOpenMeteo(context.Background(), testPlace(t, "San Francisco"), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -465,8 +458,8 @@ func TestKeyedProvidersReadTheLocationsZone(t *testing.T) {
 		`"current":{"time":"","temp_c":8,"condition":{"code":1000}},"forecast":{"forecastday":[{"date":"2026-10-01",` +
 		`"day":{"maxtemp_c":10,"mintemp_c":2,"condition":{"code":1000}},"astro":{"sunrise":"07:00 AM","sunset":"06:40 PM"},"hour":[` +
 		`{"time":"2026-10-01 14:00","temp_c":8,"condition":{"code":1000}},{"time":"2026-10-01 15:00","temp_c":8,"condition":{"code":1000}}]}]}}`
-	repoint(t, &WeatherAPIURL, serveJSON(t, 200, wa, nil))
-	w, err := fetchWeatherAPI(context.Background(), "k", geo.NewPlace("", mustCoordinates(t, 1, 2)), now)
+	p := At(serveJSON(t, 200, wa, nil))
+	w, err := p.fetchWeatherAPI(context.Background(), "k", geo.NewPlace("", mustCoordinates(t, 1, 2)), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,16 +469,16 @@ func TestKeyedProvidersReadTheLocationsZone(t *testing.T) {
 	if len(w.Hourly) != 1 || w.Hourly[0].Time.Hour() != 15 {
 		t.Errorf("weatherapi hourly %+v, want only the location's 15:00 ahead of its 14:30", w.Hourly)
 	}
-	repoint(t, &WeatherAPIURL, serveJSON(t, 200, `{"location":{"localtime":"bogus"},"current":{},"forecast":{"forecastday":[]}}`, nil))
-	if _, err := fetchWeatherAPI(context.Background(), "k", geo.NewPlace("", mustCoordinates(t, 1, 2)), now); err == nil || !strings.Contains(err.Error(), "localtime") {
+	p = At(serveJSON(t, 200, `{"location":{"localtime":"bogus"},"current":{},"forecast":{"forecastday":[]}}`, nil))
+	if _, err := p.fetchWeatherAPI(context.Background(), "k", geo.NewPlace("", mustCoordinates(t, 1, 2)), now); err == nil || !strings.Contains(err.Error(), "localtime") {
 		t.Errorf("an unreadable location clock = %v, want a parse error naming it", err)
 	}
 
 	vc := `{"timezone":"America/Los_Angeles","tzoffset":-7.0,"currentConditions":{"datetime":"14:30:00","icon":"clear-day","sunrise":"07:00:00","sunset":"18:40:00"},` +
 		`"days":[{"datetime":"2026-10-01","tempmax":15,"tempmin":5,"icon":"clear-day","sunrise":"07:00:00","sunset":"18:40:00","hours":[` +
 		`{"datetime":"14:00:00","icon":"clear-day"},{"datetime":"15:00:00","icon":"clear-day"}]}]}`
-	repoint(t, &VisualCrossingURL, serveJSON(t, 200, vc, nil))
-	w, err = fetchVisualCrossing(context.Background(), "k", testPlace(t, "San Francisco"), now)
+	p = At(serveJSON(t, 200, vc, nil))
+	w, err = p.fetchVisualCrossing(context.Background(), "k", testPlace(t, "San Francisco"), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -502,7 +495,7 @@ func TestCloseReturnsOnceEveryPollHasEnded(t *testing.T) {
 		ended.Add(1)
 		return nil, ctx.Err()
 	}
-	svc := newService(Settings{Interval: time.Hour}, hang, retryDelay)
+	svc := newService(Settings{Interval: time.Hour}, hang, func() {}, retryDelay)
 	subscribe(t, svc)
 	waittest.Until(t, func() bool { return fetching.Load() == 1 }, "the first fetch")
 	svc.Refresh()
@@ -521,7 +514,7 @@ func TestANewPlaceDropsTheOldForecastButANewIntervalKeepsIt(t *testing.T) {
 		return &Weather{Location: testPlace(t, "A")}, nil
 	}
 	s := Settings{Interval: time.Hour, Location: testPlace(t, "A")}
-	svc := newService(s, byCity, func(error, int) time.Duration { return time.Millisecond })
+	svc := newService(s, byCity, func() {}, func(error, int) time.Duration { return time.Millisecond })
 	defer svc.Close()
 	subscribe(t, svc)
 	waittest.Until(t, func() bool { return svc.Status().Kind == Loaded }, "the forecast for A")
@@ -542,7 +535,7 @@ func TestANewPlaceDropsTheOldForecastButANewIntervalKeepsIt(t *testing.T) {
 }
 
 func TestLowPowerStretchesTheWaitBetweenPolls(t *testing.T) {
-	svc := newService(Settings{Interval: time.Hour}, func(context.Context, Settings, time.Time) (*Weather, error) { return &Weather{}, nil }, retryDelay)
+	svc := newService(Settings{Interval: time.Hour}, func(context.Context, Settings, time.Time) (*Weather, error) { return &Weather{}, nil }, func() {}, retryDelay)
 	t.Cleanup(svc.Close)
 	if got := svc.wait(svc.settings); got != time.Hour {
 		t.Errorf("an hourly poll waits %v outside Low Power, want 1h", got)

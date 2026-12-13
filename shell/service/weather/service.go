@@ -70,24 +70,26 @@ type Service struct {
 	changes  *feed.Tick
 	wanted   chan struct{}
 	fetch    FetchFunc
+	// closeIdle lets go of the idle connections fetches left open.
+	closeIdle func()
 	// retryDelay is the backoff; tests shorten it.
 	retryDelay func(err error, attempt int) time.Duration
 }
 
-// New starts a service polling with s; Close stops it.
-func New(s Settings) *Service {
-	return newService(s, fetchWeather, retryDelay)
+// New starts a service polling providers with s; Close stops it.
+func New(s Settings, providers *Providers) *Service {
+	return newService(s, providers.fetch, providers.client.CloseIdleConnections, retryDelay)
 }
 
 // NewWith polls through fetch instead of the providers (a fixture, a
 // demo); retries and subscriber gating behave as in New.
 func NewWith(s Settings, fetch FetchFunc) *Service {
-	return newService(s, fetch, retryDelay)
+	return newService(s, fetch, func() {}, retryDelay)
 }
 
-func newService(s Settings, fetch FetchFunc, delay func(error, int) time.Duration) *Service {
+func newService(s Settings, fetch FetchFunc, closeIdle func(), delay func(error, int) time.Duration) *Service {
 	life, stop := context.WithCancel(context.Background())
-	svc := &Service{life: life, stop: stop, changes: feed.NewTick(), wanted: make(chan struct{}, 1), fetch: fetch, retryDelay: delay}
+	svc := &Service{life: life, stop: stop, changes: feed.NewTick(), wanted: make(chan struct{}, 1), fetch: fetch, closeIdle: closeIdle, retryDelay: delay}
 	svc.mu.Lock()
 	svc.restartLocked(s)
 	svc.mu.Unlock()
@@ -165,7 +167,7 @@ func (s *Service) Subscribe() (<-chan struct{}, func()) {
 func (s *Service) Close() {
 	s.stop()
 	s.polls.Wait()
-	httpClient.CloseIdleConnections()
+	s.closeIdle()
 }
 
 // SetLowPower stretches the wait after the next poll while on.
@@ -265,18 +267,18 @@ func retryDelay(err error, attempt int) time.Duration {
 
 // fetchWeather fetches from the configured provider; a keyed provider
 // without its key is ErrAPIKeyMissing.
-func fetchWeather(ctx context.Context, s Settings, now time.Time) (*Weather, error) {
+func (p *Providers) fetch(ctx context.Context, s Settings, now time.Time) (*Weather, error) {
 	switch s.Provider {
 	case VisualCrossing:
 		if s.VisualCrossingKey == "" {
 			return nil, apiKeyMissing(visualCrossingProvider)
 		}
-		return fetchVisualCrossing(ctx, s.VisualCrossingKey, s.Location, now)
+		return p.fetchVisualCrossing(ctx, s.VisualCrossingKey, s.Location, now)
 	case WeatherAPI:
 		if s.WeatherAPIKey == "" {
 			return nil, apiKeyMissing(weatherAPIProvider)
 		}
-		return fetchWeatherAPI(ctx, s.WeatherAPIKey, s.Location, now)
+		return p.fetchWeatherAPI(ctx, s.WeatherAPIKey, s.Location, now)
 	}
-	return fetchOpenMeteo(ctx, s.Location, now)
+	return p.fetchOpenMeteo(ctx, s.Location, now)
 }
