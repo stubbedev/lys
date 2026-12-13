@@ -9383,6 +9383,7 @@
     "testExternal": [
       "io/fs",
       "path",
+      "runtime",
       "sync/atomic",
       "testing"
     ]
@@ -16868,12 +16869,11 @@
   },
   "ui/internal/compose": {
     "imports": [
+      "lib/xdg",
       "lib/xkb"
     ],
-    "external": [
-      "os"
-    ],
     "testExternal": [
+      "os",
       "path/filepath",
       "testing"
     ]
