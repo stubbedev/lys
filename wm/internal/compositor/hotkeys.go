@@ -219,14 +219,18 @@ func (c *Compositor) boundByConfig(t hotkeyTrigger) bool {
 		if b.Chord.Mods != mask {
 			return false
 		}
-		switch tr := b.Chord.Trigger.(type) {
-		case binds.Key:
-			return t.keysym != 0 && km.Unshifted(tr.Code, t.keysym)
-		case binds.Button:
-			return t.keysym == 0 && tr.Code == t.button
-		}
-		return false
+		return t.matches(km, b.Chord.Trigger)
 	})
+}
+
+func (t hotkeyTrigger) matches(km *xkb.Keymap, tr binds.Trigger) bool {
+	switch tr := tr.(type) {
+	case binds.Key:
+		return t.keysym != 0 && km.Unshifted(tr.Code, t.keysym)
+	case binds.Button:
+		return t.keysym == 0 && tr.Code == t.button
+	}
+	return false
 }
 
 func (c *Compositor) hotkeysOpen() bool {
@@ -245,15 +249,8 @@ func (c *Compositor) hotkeysFor(t binds.Trigger, tap bool, mods uint32) []*hotke
 		if err != nil || mask != c.binds.Held(mods) {
 			continue
 		}
-		switch tr := t.(type) {
-		case binds.Key:
-			if b.keysym != 0 && km.Unshifted(tr.Code, b.keysym) {
-				out = append(out, k)
-			}
-		case binds.Button:
-			if b.keysym == 0 && b.button == tr.Code {
-				out = append(out, k)
-			}
+		if b.matches(km, t) {
+			out = append(out, k)
 		}
 	}
 	return out
