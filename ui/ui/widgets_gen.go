@@ -4428,11 +4428,9 @@ type FileChooserBuilder struct {
 }
 
 // FileChooser builds a widget.FileChooser with widget.NewFileChooser.
-func FileChooser(mode widget.FileMode, startDir string, filters []widget.FileFilter) *FileChooserBuilder {
+func FileChooser(cfg widget.FileChooserConfig) *FileChooserBuilder {
 	b := &FileChooserBuilder{}
-	b.init(b, func(s *Scope) *widget.FileChooser {
-		return widget.NewFileChooser(s.face(b.face), s.size(b.size), mode, startDir, filters)
-	})
+	b.init(b, func(s *Scope) *widget.FileChooser { return widget.NewFileChooser(s.face(b.face), s.size(b.size), cfg) })
 	return b
 }
 
@@ -4457,30 +4455,6 @@ func (b *FileChooserBuilder) SaveName(name string) *FileChooserBuilder {
 // WatchSaveName re-applies SetSaveName with get's value after every update.
 func (b *FileChooserBuilder) WatchSaveName(get func() string) *FileChooserBuilder {
 	b.watch(func(w *widget.FileChooser) { w.SetSaveName(get()) })
-	return b
-}
-
-// Source calls (*widget.FileChooser).SetSource.
-func (b *FileChooserBuilder) Source(src widget.DirSource) *FileChooserBuilder {
-	b.do(func(s *Scope, w *widget.FileChooser) { w.SetSource(src) })
-	return b
-}
-
-// WatchSource re-applies SetSource with get's value after every update.
-func (b *FileChooserBuilder) WatchSource(get func() widget.DirSource) *FileChooserBuilder {
-	b.watch(func(w *widget.FileChooser) { w.SetSource(get()) })
-	return b
-}
-
-// StatSource calls (*widget.FileChooser).SetStatSource.
-func (b *FileChooserBuilder) StatSource(src widget.StatSource) *FileChooserBuilder {
-	b.do(func(s *Scope, w *widget.FileChooser) { w.SetStatSource(src) })
-	return b
-}
-
-// WatchStatSource re-applies SetStatSource with get's value after every update.
-func (b *FileChooserBuilder) WatchStatSource(get func() widget.StatSource) *FileChooserBuilder {
-	b.watch(func(w *widget.FileChooser) { w.SetStatSource(get()) })
 	return b
 }
 

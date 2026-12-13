@@ -73,9 +73,9 @@ func (ob *OpenButton) RefreshRecents() {
 	if !ok {
 		return
 	}
-	size := ob.cfg.recentSize()
+	size, files := ob.cfg.recentSize(), ob.app.files()
 	postRecents(m, func() {
-		paths := existingPaths(m.List(), size)
+		paths := existingPaths(files, m.List(), size)
 		ob.app.Invoke(func() { ob.showRecents(paths) })
 	})
 }

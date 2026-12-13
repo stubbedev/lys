@@ -39,8 +39,7 @@ type FileChooser struct {
 	mode    FileMode
 	filters []FileFilter
 	filter  int
-	source  DirSource
-	stat    StatSource
+	files   ChooserFiles
 	recents func() []string
 
 	dir         string
@@ -100,25 +99,27 @@ type FileEntry struct {
 	Dir  bool
 }
 
-// DirSource lists one directory; the default walks the filesystem,
-// hiding dot files. Tests and portal backends substitute their own. It
-// runs off the loop goroutine and must touch no widget.
-type DirSource func(dir string) ([]FileEntry, error)
-
-// StatSource reports whether a path exists by returning nil; like a
-// DirSource it runs off the loop goroutine and must touch no widget.
-type StatSource func(path string) error
-
-func osStatSource(path string) error {
-	_, err := os.Stat(path)
-	return err
+// ChooserFiles is the filesystem a FileChooser browses: its directory
+// listings, its existence checks and its home. List and Exists run off
+// the loop goroutine and must touch no widget.
+type ChooserFiles interface {
+	// List lists dir.
+	List(dir string) ([]FileEntry, error)
+	// Exists reports whether path exists by returning nil.
+	Exists(path string) error
+	// Home is where browsing starts without a start directory.
+	Home() string
 }
+
+// OSFiles is the local filesystem: listings hide dot files and put
+// directories first, names compared case-insensitively; home is the
+// HOME of Env, the root without one.
+type OSFiles struct{ Env xdg.Env }
 
 const maxChooserListings = 8
 
-// osDirSource is the default listing: os.ReadDir with dot files
-// hidden, directories first, names compared case-insensitively.
-func osDirSource(dir string) ([]FileEntry, error) {
+// List implements ChooserFiles.
+func (OSFiles) List(dir string) ([]FileEntry, error) {
 	dirents, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -142,6 +143,20 @@ func osDirSource(dir string) ([]FileEntry, error) {
 	return entries, nil
 }
 
+// Exists implements ChooserFiles.
+func (OSFiles) Exists(path string) error {
+	_, err := os.Stat(path)
+	return err
+}
+
+// Home implements ChooserFiles.
+func (f OSFiles) Home() string {
+	if home, ok := f.Env.Home(); ok {
+		return home
+	}
+	return "/"
+}
+
 func runOffLoop(load, done func()) {
 	l := currentLoop()
 	if l == nil {
@@ -155,20 +170,36 @@ func runOffLoop(load, done func()) {
 	}()
 }
 
-// NewFileChooser returns a chooser in mode starting at startDir (the
-// home directory, or the filesystem root without one, when empty), filtered by filters (a nil or empty list
-// accepts everything; more than one shows a dropdown).
-func NewFileChooser(face render.Font, sizePx float64, mode FileMode, startDir string, filters []FileFilter) *FileChooser {
+// FileChooserConfig is what a FileChooser browses and picks.
+type FileChooserConfig struct {
+	// Files is the filesystem browsed; required.
+	Files ChooserFiles
+	// Mode is what the chooser picks.
+	Mode FileMode
+	// StartDir is where browsing starts; empty starts at Files' home.
+	StartDir string
+	// Filters narrow the files shown: a nil or empty list accepts
+	// everything, more than one shows a dropdown.
+	Filters []FileFilter
+}
+
+// NewFileChooser returns a chooser browsing cfg.Files in cfg.Mode from
+// cfg.StartDir. A nil Files panics.
+func NewFileChooser(face render.Font, sizePx float64, cfg FileChooserConfig) *FileChooser {
 	face = requireFace("widget.NewFileChooser", face)
+	if cfg.Files == nil {
+		panic("widget.NewFileChooser: nil Files")
+	}
+	mode, startDir, filters := cfg.Mode, cfg.StartDir, cfg.Filters
 	if startDir == "" {
-		startDir = homeDir()
+		startDir = cfg.Files.Home()
 	}
 	if len(filters) == 0 {
 		filters = []FileFilter{{Name: Tr("All files")}}
 	}
 	c := &FileChooser{
 		face: face, sizePx: sizePx, mode: mode,
-		filters: filters, source: osDirSource, stat: osStatSource,
+		filters: filters, files: cfg.Files,
 		dir: startDir,
 	}
 	th := Current()
@@ -225,35 +256,17 @@ func (c *FileChooser) SetSaveName(name string) {
 	}
 }
 
-// SetSource replaces the directory listing source (tests, portals).
-func (c *FileChooser) SetSource(src DirSource) {
-	if src == nil {
-		src = osDirSource
-	}
-	c.source = src
-	c.refresh()
-}
-
-// SetStatSource replaces the existence check ProbeExists runs (tests,
-// portals).
-func (c *FileChooser) SetStatSource(src StatSource) {
-	if src == nil {
-		src = osStatSource
-	}
-	c.stat = src
-}
-
 // ProbeExists checks off the loop whether path exists, as a save asks
 // before replacing a file, and calls done on the loop with the answer.
 func (c *FileChooser) ProbeExists(path string, done func(exists bool)) {
-	stat := c.stat
+	files := c.files
 	var err error
-	runOffLoop(func() { err = stat(path) }, func() { done(err == nil) })
+	runOffLoop(func() { err = files.Exists(path) }, func() { done(err == nil) })
 }
 
 // SetRecentsSource wires the recents view: paths lists the recent
 // files (most recent first) and the Recent place appears; without it
-// the picker is a plain browser. Like a DirSource, paths runs off the
+// the picker is a plain browser. Like ChooserFiles, paths runs off the
 // loop goroutine and must touch no widget.
 func (c *FileChooser) SetRecentsSource(paths func() []string) {
 	c.recents = paths
@@ -438,7 +451,7 @@ func (c *FileChooser) startListing() {
 		return
 	}
 	c.listings++
-	gen, dir, inRecents, source, recents := c.viewGen, c.dir, c.inRecents, c.source, c.recents
+	gen, dir, inRecents, files, recents := c.viewGen, c.dir, c.inRecents, c.files, c.recents
 	var (
 		entries []FileEntry
 		paths   []string
@@ -447,7 +460,7 @@ func (c *FileChooser) startListing() {
 	runOffLoop(func() {
 		switch {
 		case !inRecents:
-			entries, err = source(dir)
+			entries, err = files.List(dir)
 		case recents != nil:
 			paths = recents()
 			entries = make([]FileEntry, len(paths))
@@ -505,15 +518,6 @@ func (c *FileChooser) SetStatus(text string) {
 	c.status.SetVisible(text != "")
 }
 
-// homeDir is the user's home directory, or the filesystem root when
-// $HOME names none.
-func homeDir() string {
-	if home, ok := xdg.OS.Home(); ok {
-		return home
-	}
-	return "/"
-}
-
 // buildPlaces rebuilds the place buttons for the wired sources into
 // the places row, keeping the row's slot in the layout.
 func (c *FileChooser) buildPlaces() {
@@ -523,7 +527,7 @@ func (c *FileChooser) buildPlaces() {
 		c.places.Clear()
 	}
 	c.places.Append(c.placeButton(Tr("Up"), c.climb), false)
-	c.places.Append(c.placeButton(Tr("Home"), func() { c.navigate(homeDir()) }), false)
+	c.places.Append(c.placeButton(Tr("Home"), func() { c.navigate(c.files.Home()) }), false)
 	c.places.Append(c.placeButton(Tr("Filesystem"), func() { c.navigate("/") }), false)
 	if c.recents != nil {
 		c.places.Append(c.placeButton(Tr("Recent"), func() { c.navigate("") }), false)

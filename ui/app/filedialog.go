@@ -1,7 +1,6 @@
 package app
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -91,13 +90,14 @@ func (a *Application) fileDialog(parent *Window, mode widget.FileMode, defTitle,
 	if title == "" {
 		title = widget.Tr(defTitle)
 	}
-	chooser := widget.NewFileChooser(face, 14, mode, cfg.StartDir, cfg.Filters)
+	files := a.files()
+	chooser := widget.NewFileChooser(face, 14, widget.FileChooserConfig{Files: files, Mode: mode, StartDir: cfg.StartDir, Filters: cfg.Filters})
 	if cfg.StartName != "" && mode == widget.FileModeSave {
 		chooser.SetSaveName(cfg.StartName)
 	}
 	if cfg.Recents {
 		if m, ok := a.recentsManager(); ok {
-			chooser.SetRecentsSource(func() []string { return existingRecents(m) })
+			chooser.SetRecentsSource(func() []string { return existingRecents(m, files) })
 		}
 	}
 	var chosen []string
@@ -271,21 +271,25 @@ func (a *Application) addRecents(paths []string) {
 	})
 }
 
-func existingRecents(m *recentfiles.Manager) []string {
+// files is the filesystem the application's choosers browse: the local
+// one, under the application's environment.
+func (a *Application) files() widget.ChooserFiles { return widget.OSFiles{Env: a.env} }
+
+func existingRecents(m *recentfiles.Manager, files widget.ChooserFiles) []string {
 	answer := make(chan []string, 1)
-	if !postRecents(m, func() { answer <- existingPaths(m.List(), 0) }) {
+	if !postRecents(m, func() { answer <- existingPaths(files, m.List(), 0) }) {
 		return nil
 	}
 	return <-answer
 }
 
-func existingPaths(entries []recentfiles.Entry, limit int) []string {
+func existingPaths(files widget.ChooserFiles, entries []recentfiles.Entry, limit int) []string {
 	var paths []string
 	for _, e := range entries {
 		if limit > 0 && len(paths) == limit {
 			break
 		}
-		if _, err := os.Stat(e.Path); err == nil {
+		if files.Exists(e.Path) == nil {
 			paths = append(paths, e.Path)
 		}
 	}

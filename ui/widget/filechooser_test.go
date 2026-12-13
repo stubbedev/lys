@@ -59,12 +59,34 @@ var chooserFilters = []FileFilter{
 	{Name: "All files"},
 }
 
-// newChooser builds a chooser over the fixture source.
+// funcFiles is a ChooserFiles of its parts, for a test that steers one.
+type funcFiles struct {
+	list   func(dir string) ([]FileEntry, error)
+	exists func(path string) error
+	home   string
+}
+
+func (f funcFiles) List(dir string) ([]FileEntry, error) { return f.list(dir) }
+
+func (f funcFiles) Exists(path string) error { return f.exists(path) }
+
+func (f funcFiles) Home() string { return f.home }
+
+// listing is the fixture tree listed through list, homed at /home.
+func listing(list func(dir string) ([]FileEntry, error)) funcFiles {
+	return funcFiles{list: list, exists: func(string) error { return os.ErrNotExist }, home: "/home"}
+}
+
+// browse swaps what c browses and lists its directory again.
+func browse(c *FileChooser, files ChooserFiles) {
+	c.files = files
+	c.refresh()
+}
+
+// newChooser builds a chooser over the fixture tree.
 func newChooser(t *testing.T, mode FileMode, filters []FileFilter) *FileChooser {
 	t.Helper()
-	c := NewFileChooser(chooserFace(t), 14, mode, "/home", filters)
-	c.SetSource(fixtureSource)
-	return c
+	return NewFileChooser(chooserFace(t), 14, FileChooserConfig{Files: listing(fixtureSource), Mode: mode, StartDir: "/home", Filters: filters})
 }
 
 // rowFor finds the index of a name in the current listing.
@@ -214,29 +236,48 @@ func TestFileChooserClimbAndPlaces(t *testing.T) {
 	if c.Dir() != "/" {
 		t.Errorf("climb above the root moved to %q", c.Dir())
 	}
-	src := c.source
-	c.SetSource(func(string) ([]FileEntry, error) { return nil, os.ErrPermission })
+	browse(c, listing(func(string) ([]FileEntry, error) { return nil, os.ErrPermission }))
 	c.navigate("/home")
 	if _, ok := c.Apply(); !ok && c.Dir() == "" {
 		t.Error("a listing failure broke the chooser")
 	}
-	c.SetSource(src)
 }
 
-func TestFileChooserStartsAtHomeOrTheRoot(t *testing.T) {
+func TestFileChooserStartsAtItsFilesHome(t *testing.T) {
+	files := listing(fixtureSource)
+	files.home = "/home/Documents"
+	c := NewFileChooser(chooserFace(t), 14, FileChooserConfig{Files: files, Mode: FileModeOpen})
+	if c.Dir() != files.home {
+		t.Errorf("started in %q, want the files' home %q", c.Dir(), files.home)
+	}
+	c.navigate("/")
+	c.places.Children()[1].(*Button).OnClick()
+	if c.Dir() != files.home {
+		t.Errorf("the home place went to %q, want %q", c.Dir(), files.home)
+	}
+}
+
+func TestTheLocalFilesAreHomedAtHomeOrTheRoot(t *testing.T) {
 	for home, want := range map[string]string{"/home": "/home", "": "/", "relative": "/"} {
-		t.Setenv("HOME", home)
-		c := NewFileChooser(chooserFace(t), 14, FileModeOpen, "", nil)
-		c.SetSource(fixtureSource)
-		if c.Dir() != want {
-			t.Errorf("HOME=%q: started in %q, want %q", home, c.Dir(), want)
-		}
-		c.navigate("/home/Documents")
-		c.places.Children()[1].(*Button).OnClick()
-		if c.Dir() != want {
-			t.Errorf("HOME=%q: the home place went to %q, want %q", home, c.Dir(), want)
+		files := OSFiles{Env: func(name string) string {
+			if name == "HOME" {
+				return home
+			}
+			return ""
+		}}
+		if got := files.Home(); got != want {
+			t.Errorf("HOME=%q: home %q, want %q", home, got, want)
 		}
 	}
+}
+
+func TestANilFilesPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("NewFileChooser without Files did not panic")
+		}
+	}()
+	NewFileChooser(chooserFace(t), 14, FileChooserConfig{Mode: FileModeOpen, StartDir: "/home"})
 }
 
 // TestFileChooserRecents covers the recents view: the place exists,
@@ -268,7 +309,7 @@ func TestFileChooserOsSourceOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	entries, err := osDirSource(dir)
+	entries, err := OSFiles{}.List(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,12 +333,10 @@ func TestFileChooserOsSourceOrder(t *testing.T) {
 func TestGoldenFileChooser(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	open := NewFileChooser(face, 14, FileModeOpen, "/home/Documents", chooserFilters)
-	open.SetSource(fixtureSource)
+	open := NewFileChooser(face, 14, FileChooserConfig{Files: listing(fixtureSource), Mode: FileModeOpen, StartDir: "/home/Documents", Filters: chooserFilters})
 	NewGolden(t, open, "filechooser-open", goldenTheme(th), goldenFrame(400, 300))
 
-	save := NewFileChooser(face, 14, FileModeSave, "/home", chooserFilters)
-	save.SetSource(fixtureSource)
+	save := NewFileChooser(face, 14, FileChooserConfig{Files: listing(fixtureSource), Mode: FileModeSave, StartDir: "/home", Filters: chooserFilters})
 	save.SetSaveName("report.pdf")
 	NewGolden(t, save, "filechooser-save", goldenTheme(th), goldenFrame(400, 320))
 }
@@ -339,7 +378,7 @@ func (l *chooserLoop) pumpFor(t *testing.T, n int) {
 	}, strconv.Itoa(n)+" listing answers")
 }
 
-func countedSource(release chan struct{}) (DirSource, *atomic.Int32, *atomic.Int32) {
+func countedSource(release chan struct{}) (func(dir string) ([]FileEntry, error), *atomic.Int32, *atomic.Int32) {
 	loop := goroutineID()
 	var reads, onLoop atomic.Int32
 	return func(dir string) ([]FileEntry, error) {
@@ -356,8 +395,7 @@ func TestFileChooserReadsNothingOnTheLoop(t *testing.T) {
 	loop := installChooserLoop(t)
 	release := make(chan struct{})
 	src, reads, onLoop := countedSource(release)
-	c := NewFileChooser(chooserFace(t), 14, FileModeOpen, "/home", chooserFilters)
-	c.SetSource(src)
+	c := NewFileChooser(chooserFace(t), 14, FileChooserConfig{Files: listing(src), Mode: FileModeOpen, StartDir: "/home", Filters: chooserFilters})
 	c.navigate("/home/Documents")
 	if got := c.Dir(); got != "/home/Documents" {
 		t.Errorf("Dir = %q right after navigating", got)
@@ -366,7 +404,7 @@ func TestFileChooserReadsNothingOnTheLoop(t *testing.T) {
 		t.Errorf("listing = %v before any answer", c.listing)
 	}
 	close(release)
-	loop.pumpFor(t, 3)
+	loop.pumpFor(t, 2)
 	if got := onLoop.Load(); got != 0 {
 		t.Errorf("%d of %d reads on the loop, want none", got, reads.Load())
 	}
@@ -382,11 +420,10 @@ func TestFileChooserFilterReadsNothing(t *testing.T) {
 	c := newChooser(t, FileModeOpen, chooserFilters)
 	c.navigate("/home/Documents")
 	reads := 0
-	src := c.source
-	c.source = func(dir string) ([]FileEntry, error) {
+	c.files = listing(func(dir string) ([]FileEntry, error) {
 		reads++
-		return src(dir)
-	}
+		return fixtureSource(dir)
+	})
 	before := len(c.listing)
 	c.setFilter(2)
 	if reads != 0 {
@@ -400,10 +437,10 @@ func TestFileChooserFilterReadsNothing(t *testing.T) {
 func TestFileChooserBoundsListingsOut(t *testing.T) {
 	loop := installChooserLoop(t)
 	release := make(chan struct{})
-	c := NewFileChooser(chooserFace(t), 14, FileModeOpen, "/home", nil)
+	c := newChooser(t, FileModeOpen, nil)
 	loop.pumpFor(t, 1)
 	src, reads, _ := countedSource(release)
-	c.SetSource(src)
+	browse(c, listing(src))
 	for range 3 * maxChooserListings {
 		c.navigate("/home/Documents")
 	}
@@ -421,17 +458,17 @@ func TestFileChooserBoundsListingsOut(t *testing.T) {
 
 func TestFileChooserShowsAListingFailure(t *testing.T) {
 	c := newChooser(t, FileModeOpen, nil)
-	c.SetSource(func(string) ([]FileEntry, error) { return nil, os.ErrPermission })
+	browse(c, listing(func(string) ([]FileEntry, error) { return nil, os.ErrPermission }))
 	if got := c.status.Text(); !strings.Contains(got, "permission") {
 		t.Errorf("status = %q, want the failure", got)
 	}
-	c.SetSource(fixtureSource)
+	browse(c, listing(fixtureSource))
 	if got := c.status.Text(); got != "" {
 		t.Errorf("status = %q after a good listing", got)
 	}
 }
 
-func countedStat(release chan struct{}, exists map[string]bool) (StatSource, *atomic.Int32, *atomic.Int32) {
+func countedStat(release chan struct{}, exists map[string]bool) (func(path string) error, *atomic.Int32, *atomic.Int32) {
 	loop := goroutineID()
 	var stats, onLoop atomic.Int32
 	return func(path string) error {
@@ -451,11 +488,11 @@ func countedStat(release chan struct{}, exists map[string]bool) (StatSource, *at
 func saveProbe(t *testing.T, name string) (exists bool, stats, onLoop int32) {
 	t.Helper()
 	loop := installChooserLoop(t)
-	c := NewFileChooser(chooserFace(t), 14, FileModeSave, "/home/Documents", chooserFilters)
-	c.SetSource(fixtureSource)
 	release := make(chan struct{})
 	stat, statCount, onLoopCount := countedStat(release, map[string]bool{"/home/Documents/report.pdf": true})
-	c.SetStatSource(stat)
+	files := listing(fixtureSource)
+	files.exists = stat
+	c := NewFileChooser(chooserFace(t), 14, FileChooserConfig{Files: files, Mode: FileModeSave, StartDir: "/home/Documents", Filters: chooserFilters})
 	c.SetSaveName(name)
 	paths, ok := c.Apply()
 	if !ok || len(paths) != 1 {
