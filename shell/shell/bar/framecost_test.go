@@ -45,7 +45,6 @@ type frameDropdown struct {
 
 func newFrameDropdown(t *testing.T, mode treetest.DrawMode, num int, name string, build func(ModuleContext) widget.Widget) *frameDropdown {
 	t.Helper()
-	treetest.PinFrameClock(t)
 	return buildFrameDropdown(t, styledContext(t, config.Defaults()), mode, num, name, build)
 }
 

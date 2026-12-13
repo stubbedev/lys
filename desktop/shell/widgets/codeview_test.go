@@ -203,7 +203,6 @@ func longSource(n int) string {
 // its first frame.
 func codeFrames(t *testing.T, text string, w, h int) (*treetest.Frames, *CodeView, treetest.FrameStat) {
 	t.Helper()
-	treetest.PinFrameClock(t)
 	c := NewCodeView(treetest.Font(t), 13)
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.Append(c, true)

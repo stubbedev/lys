@@ -117,7 +117,6 @@ func newFrameLook(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize
 // edits change the card's configuration after the frame look's own.
 func openFrameLook(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, path string, edits ...func(*Config)) *frameLook {
 	t.Helper()
-	treetest.PinFrameClock(t)
 	h := newHarness(t)
 	h.src.Documents = dochelper.Opener(dochelpertest.Installed(t))
 	box := image.Pt(size.W*85/100, size.H*85/100-56)

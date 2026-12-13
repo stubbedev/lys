@@ -311,7 +311,6 @@ func TestTheListsEdgeKeepsTheStackUnfolded(t *testing.T) {
 // allocation budget; at rest it paints nothing. It counts work, never
 // time.
 func TestScrollingATallStackCopiesItsPixels(t *testing.T) {
-	treetest.PinFrameClock(t)
 	s := mappedSurface(t, overflowConfig(), overflowOutputH)
 	st := s.tall(tallStack)
 	s.unfold(st)

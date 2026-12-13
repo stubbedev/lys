@@ -15,7 +15,6 @@ import (
 // scale 1.5, its clock reading 09:41, drawn and settled.
 func tickFrames(t *testing.T, opaque bool) (*Surface, *treetest.Frames) {
 	t.Helper()
-	treetest.PinFrameClock(t)
 	s := glassSurface(t, wallpaper(800, 500), opaque, "09:41")
 	d := treetest.NewFrames(treetest.DrawRaster)
 	d.Start(t, s.Root, 1920, 1200, 180, render.Color(0xff000000))

@@ -27,7 +27,6 @@ var promptKinds = []string{"polkit", "secret"}
 
 func newFramePrompt(t *testing.T, mode treetest.DrawMode, num int, kind string) *framePrompt {
 	t.Helper()
-	treetest.PinFrameClock(t)
 	hs := newHarness(t, nil)
 	hs.cfg.Animations.Enabled = true
 	hs.h.d.Sheet = apptheme.New(hs.cfg).Sheet

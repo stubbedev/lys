@@ -62,7 +62,6 @@ type thumbScene struct {
 // beside it.
 func newThumbScene(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, grid bool) *thumbScene {
 	t.Helper()
-	treetest.PinFrameClock(t)
 	s := &thumbScene{hs: newHarness(t, filepath.Join(t.TempDir(), "view"))}
 	hs := s.hs
 	s.dir = thumbFolder(t, hs.root)

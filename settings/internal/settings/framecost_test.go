@@ -133,7 +133,6 @@ func (d *frames) frame(t *testing.T) frameStat {
 // size, the pointer over its page, settled on page.
 func frameWindow(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, page string) (*frames, *window) {
 	t.Helper()
-	treetest.PinFrameClock(t)
 	k := testKit(t, "")
 	cfg := k.store.svc.Config()
 	d := &frames{Frames: treetest.NewFrames(mode)}

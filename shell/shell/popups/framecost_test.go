@@ -14,7 +14,6 @@ import (
 // path's recording and drawn until it rests.
 func framed(t *testing.T) (*surface, *treetest.Frames) {
 	t.Helper()
-	treetest.PinFrameClock(t)
 	s := newSurface(t, config.Defaults().Notification)
 	for _, app := range []string{"mail", "chat", "calendar"} {
 		for i := range 2 {

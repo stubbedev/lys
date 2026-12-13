@@ -18,7 +18,6 @@ import (
 // for a step), where the compositor already blurs behind the surface
 // (#777). It counts work, never time.
 func TestAVolumeStepRepaintsItsValueAndBar(t *testing.T) {
-	treetest.PinFrameClock(t)
 	cfg := config.Defaults()
 	v := Preview(cfg, treetest.Font(t), Slider("Speakers", VolumeIcon(40, false), 40, false))
 	v.Host(apptheme.New(cfg).Sheet)

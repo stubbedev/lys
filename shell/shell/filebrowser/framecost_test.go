@@ -71,7 +71,6 @@ func frameBrowser(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize
 // the harness's root, browsed as o says.
 func frameBrowserOver(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize, grid bool, o Options, folder func(*testing.T, string) string) (*harness, *treetest.Frames) {
 	t.Helper()
-	treetest.PinFrameClock(t)
 	hs := newHarnessWith(t, filepath.Join(t.TempDir(), "view"), nil)
 	hs.open(t, in(o, folder(t, hs.root)))
 	d := treetest.NewFrames(mode)
@@ -328,7 +327,6 @@ var bigFolderRuns atomic.Int64
 // It counts work, never time.
 func TestEnteringABigFolderDrawsWithinBudget(t *testing.T) {
 	size := treetest.ReportSizes[0]
-	treetest.PinFrameClock(t)
 	hs := newHarnessWith(t, filepath.Join(t.TempDir(), "view"), nil)
 	many := pictureFolder(t, filepath.Join(hs.root, "many"), fmt.Sprintf("trip %d", bigFolderRuns.Add(1)), framePictures)
 	warm := pictureFolder(t, filepath.Join(hs.root, "warm"), "warm", 1)

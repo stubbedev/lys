@@ -47,7 +47,6 @@ func framePanel(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize) 
 // and scale num/120.
 func frameApps240(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize) (*panelHarness, *treetest.Frames) {
 	t.Helper()
-	treetest.PinFrameClock(t)
 	useBundledIcons(t)
 	h := newPanelHarness(t)
 	apps := filepath.Join(os.Getenv("XDG_DATA_HOME"), "applications")
@@ -278,7 +277,6 @@ func lookOpen(t *testing.T, h *panelHarness, p *panel, d *treetest.Frames, path 
 // frame driver and settled with the file selected.
 func quickLookFrames(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize) (*panelHarness, *panel, *treetest.Frames, string) {
 	t.Helper()
-	treetest.PinFrameClock(t)
 	h, path := quickLookHarness(t)
 	h.s.d.Sheet = apptheme.New(h.cfg).Sheet
 	d := hostFrames(t, h, mode, size)

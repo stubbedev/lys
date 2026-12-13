@@ -24,7 +24,6 @@ type frameOverlay struct {
 
 func newFrameOverlay(t *testing.T, mode treetest.DrawMode, size treetest.ReportSize) *frameOverlay {
 	t.Helper()
-	treetest.PinFrameClock(t)
 	mon := Monitor{Connector: "eDP-1", Width: size.W, Height: size.H}
 	dw, dh := size.W*size.Num/120, size.H*size.Num/120
 	shot := image.NewRGBA(image.Rect(0, 0, dw, dh))

@@ -42,7 +42,6 @@ func TestFirstFrameReadsWithinBudget(t *testing.T) {
 	}
 	env := []string{"XDG_CACHE_HOME=" + t.TempDir(), firstFrameIcons + "=" + icons}
 	runs, traced := treetest.Syscalls(t, env, 2, func(t *testing.T) func() {
-		treetest.PinFrameClock(t)
 		widget.SetIconSearchPaths([]string{icons})
 		t.Cleanup(func() { widget.SetIconSearchPaths(nil) })
 		if err := widget.PreloadThemeIcon("fixture-0", 8, 120, 120); err != nil {

@@ -77,7 +77,6 @@ type sliderKnob interface {
 func sliderFrameDropdown(t *testing.T, mode treetest.DrawMode, num int, i int) *frameDropdown {
 	t.Helper()
 	dd := sliderDropdowns[i]
-	treetest.PinFrameClock(t)
 	ctx := styledContext(t, config.Defaults())
 	dd.ready(t, &ctx)
 	f := buildFrameDropdown(t, ctx, mode, num, dd.name, dd.build)
@@ -141,7 +140,6 @@ func (f *frameDropdown) drag(t *testing.T, name string, knob sliderKnob) (treete
 // notifications of notifScrollApps apps, opened, fitted and at rest.
 func notifFrameDropdown(t *testing.T, mode treetest.DrawMode, num int) *frameDropdown {
 	t.Helper()
-	treetest.PinFrameClock(t)
 	svc := newNotifTestService(t)
 	for i := range notifScrollCount {
 		app := "app" + strconv.Itoa(i%notifScrollApps)
