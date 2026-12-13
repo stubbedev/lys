@@ -28,3 +28,30 @@ func TestAFormsSwitchRowsStandAsTallAsItsFieldRows(t *testing.T) {
 		t.Errorf("the switch at y=%d..%d is off its %d..%d row's centre", sw.Y, sw.Y+sw.H, row.Y, row.Y+row.H)
 	}
 }
+
+// A toast preset's Label entry and Icon button stood 58px tall, the
+// height of the Try It block below them, which shared their height
+// group. A control of several lines stands its own height; the form's
+// one-line controls keep theirs.
+func TestAFormsTallControlLeavesItsFieldsTheirHeight(t *testing.T) {
+	k := testKit(t, "")
+	grid := k.formGrid()
+	entry := k.entry()
+	field := grid.row(grid.label("Label"), entry, false)
+	tall := gapBox(widget.Column)
+	tall.Append(k.label("Try It"), false)
+	tall.Append(k.label("lys-settings --toast"), false)
+	tall.Append(k.label("a third line"), false)
+	try := grid.row(grid.label("Try"), tall, false)
+	form := gapBox(widget.Column)
+	form.Append(field, false)
+	form.Append(try, false)
+	themed(k, form)
+	own := entry.Measure(widget.Column, widget.Unknown).Nat
+	if got := entry.Bounds().H; got != own {
+		t.Errorf("the entry stands %dpx tall beside a %dpx control, its own height %dpx", got, tall.Bounds().H, own)
+	}
+	if tall.Bounds().H <= own {
+		t.Fatalf("test premise: the tall control is %dpx, the entry %dpx", tall.Bounds().H, own)
+	}
+}
