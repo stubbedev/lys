@@ -20,7 +20,7 @@
       "maps",
       "os",
       "os/exec",
-      "path/filepath",
+      "path",
       "reflect",
       "regexp",
       "slices",
@@ -29,12 +29,15 @@
       "time"
     ],
     "testExternal": [
-      "testing"
+      "path/filepath",
+      "testing",
+      "testing/fstest"
     ]
   },
   "ci/execsites": {
     "imports": [
       "ci/internal/gograph",
+      "ci/internal/nix",
       "lib/srcroot"
     ],
     "external": [
@@ -150,9 +153,22 @@
       "testing"
     ]
   },
+  "ci/internal/nix": {
+    "external": [
+      "bytes",
+      "errors",
+      "fmt",
+      "io/fs",
+      "regexp",
+      "slices",
+      "strconv",
+      "strings"
+    ]
+  },
   "ci/licenses": {
     "imports": [
       "ci/internal/justfile",
+      "ci/internal/nix",
       "lib/atomicfile",
       "lib/srcroot"
     ],
@@ -163,6 +179,7 @@
       "errors",
       "flag",
       "fmt",
+      "io",
       "io/fs",
       "maps",
       "os",
@@ -174,7 +191,8 @@
       "strings"
     ],
     "testExternal": [
-      "testing"
+      "testing",
+      "testing/fstest"
     ]
   },
   "desktop/appcli": {
@@ -2258,13 +2276,11 @@
       "lib/v4l2"
     ],
     "external": [
-      "os",
-      "path/filepath",
-      "slices",
-      "strconv",
-      "strings"
+      "slices"
     ],
     "testExternal": [
+      "os",
+      "path/filepath",
       "testing"
     ]
   },
@@ -8124,8 +8140,10 @@
       "image/draw",
       "image/jpeg",
       "os",
+      "path/filepath",
       "runtime",
       "slices",
+      "strconv",
       "strings",
       "sync",
       "time",
@@ -8137,6 +8155,7 @@
     ],
     "testExternal": [
       "image/color",
+      "io/fs",
       "math",
       "testing"
     ]
@@ -9270,6 +9289,7 @@
       "mail/account",
       "mail/body",
       "mail/envelope",
+      "mail/internal/tlsdial",
       "mail/mailapi",
       "mail/oauth",
       "mail/store"
@@ -9377,6 +9397,7 @@
       "desktop/icons",
       "desktop/resources",
       "desktop/shell/treetest",
+      "lib/logtest",
       "lib/testhome",
       "lib/waittest",
       "shell/shell/filebrowser/browsertest"
@@ -9422,6 +9443,24 @@
     ],
     "embeds": [
       "mail/internal/client/locale/locales"
+    ]
+  },
+  "mail/internal/tlsdial": {
+    "imports": [
+      "mail/account"
+    ],
+    "external": [
+      "context",
+      "crypto/tls",
+      "fmt",
+      "net"
+    ],
+    "testExternal": [
+      "errors",
+      "strconv",
+      "strings",
+      "testing",
+      "time"
     ]
   },
   "mail/mailapi": {
@@ -9613,6 +9652,7 @@
   "mail/submit": {
     "imports": [
       "mail/account",
+      "mail/internal/tlsdial",
       "mail/oauth"
     ],
     "external": [
@@ -10174,15 +10214,13 @@
       "errors",
       "fmt",
       "golang.org/x/sys/unix",
-      "os",
-      "path/filepath",
       "slices",
-      "strconv",
-      "strings",
       "time"
     ],
     "testExternal": [
       "math",
+      "os",
+      "path/filepath",
       "testing"
     ]
   },
@@ -10546,6 +10584,7 @@
   "power/internal/profiles": {
     "imports": [
       "lib/third_party/godbus",
+      "power/internal/supply",
       "power/profile"
     ],
     "external": [
@@ -10939,7 +10978,6 @@
       "fmt",
       "io",
       "io/fs",
-      "log",
       "net",
       "syscall",
       "time"
@@ -10955,6 +10993,7 @@
       "testing"
     ]
   },
+  "secrets/internal/attempt": {},
   "secrets/internal/bitwarden": {
     "imports": [
       "lib/atomicfile",
@@ -11087,6 +11126,7 @@
     "imports": [
       "lib/portaldialogs",
       "lib/third_party/godbus",
+      "secrets/internal/attempt",
       "secrets/internal/keyring",
       "secrets/internal/pinentry",
       "secrets/internal/service",
@@ -11120,6 +11160,7 @@
       "lib/logutil",
       "lib/third_party/godbus",
       "secrets/control",
+      "secrets/internal/attempt",
       "secrets/internal/keyring",
       "secrets/internal/lockedmem",
       "secrets/secretbus",
@@ -11138,7 +11179,6 @@
       "golang.org/x/sys/unix",
       "io",
       "io/fs",
-      "log",
       "maps",
       "os",
       "path/filepath",
@@ -11173,6 +11213,7 @@
   },
   "secrets/internal/sshagent": {
     "imports": [
+      "secrets/internal/attempt",
       "secrets/internal/lockedmem",
       "secrets/internal/usersock"
     ],
@@ -11193,7 +11234,6 @@
       "golang.org/x/crypto/ssh/agent",
       "io",
       "io/fs",
-      "log",
       "math/big",
       "net",
       "os",
@@ -11229,7 +11269,6 @@
       "errors",
       "fmt",
       "io/fs",
-      "log",
       "net",
       "os",
       "path/filepath",
@@ -11241,6 +11280,8 @@
     ],
     "testExternal": [
       "io",
+      "slices",
+      "sync",
       "sync/atomic",
       "testing"
     ]
@@ -11254,6 +11295,7 @@
   "secrets/secretstest": {
     "imports": [
       "lib/third_party/godbus",
+      "secrets/internal/attempt",
       "secrets/internal/keyring",
       "secrets/internal/service"
     ],
@@ -16241,7 +16283,8 @@
       "errors",
       "flag",
       "fmt",
-      "log"
+      "log",
+      "time"
     ]
   },
   "ui/cmd/lys-ui-dnd": {
@@ -17028,6 +17071,7 @@
   "ui/internal/inspect": {
     "imports": [
       "lib/render",
+      "lib/xdg",
       "ui/internal/buffer",
       "ui/internal/sysfont",
       "ui/internal/wlsession",
@@ -17036,7 +17080,6 @@
     "external": [
       "fmt",
       "maps",
-      "os",
       "runtime",
       "slices",
       "strconv",
