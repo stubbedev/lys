@@ -22,9 +22,10 @@ const GreetdSockEnv = "GREETD_SOCK"
 // greeter does not talk to PAM, greetd does, over its IPC socket — a
 // native-endian u32 length prefix before each JSON body. One Run is the
 // whole login: create the session, answer every auth message, and on
-// success start the session; greetd then replaces the greeter.
+// success start the session; greetd then replaces the greeter. Run
+// ends with closing the connection: the next attempt opens its own.
 type Greetd struct {
-	conn   io.ReadWriter
+	conn   io.ReadWriteCloser
 	start  Start
 	frames <-chan greetdFrame
 }
@@ -64,17 +65,10 @@ func NewGreetdFromEnv(start Start) (*Greetd, error) {
 	return NewGreetd(conn, start), nil
 }
 
-// NewGreetd runs the protocol over an established connection.
-func NewGreetd(conn io.ReadWriter, start Start) *Greetd {
+// NewGreetd runs the protocol over an established connection, which
+// it owns from then on.
+func NewGreetd(conn io.ReadWriteCloser, start Start) *Greetd {
 	return &Greetd{conn: conn, start: start}
-}
-
-// Close closes the connection when it is closable.
-func (g *Greetd) Close() error {
-	if c, ok := g.conn.(io.Closer); ok {
-		return c.Close()
-	}
-	return nil
 }
 
 // The requests, shaped like serde's internally tagged enum: the
@@ -291,6 +285,11 @@ func fingerprintPrompt(resp greetdResponse) Prompt {
 // post_auth_message_response per auth message, then start_session.
 // A greetd error or a cancelled input prompt cancels the session.
 func (g *Greetd) Run(username string, ask Ask) error {
+	defer func() {
+		if err := g.conn.Close(); err != nil {
+			log.Printf("greetd: close the connection: %v", err)
+		}
+	}()
 	// greetd needs the username up front; ask for it when not given.
 	if username == "" {
 		u, ok := ask(Prompt{Kind: PromptVisible, Text: "Username"})

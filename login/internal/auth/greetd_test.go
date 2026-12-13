@@ -68,10 +68,22 @@ func runGreetd(t *testing.T, username string, ask Ask, cmd func() []string, serv
 	}()
 	g := NewGreetd(client, Start{Session: func() Session { return Session{Cmd: cmd(), Env: []string{"XDG_SESSION_TYPE=wayland"}} }})
 	err := g.Run(username, ask)
-	_ = g.Close()
 	waittest.For(t, done, "the fake greetd to finish")
+	f.awaitClosed()
 	_ = server.Close()
 	return f, err
+}
+
+func (f *fakeGreetd) awaitClosed() {
+	f.t.Helper()
+	read := make(chan error, 1)
+	go func() {
+		_, err := f.conn.Read(make([]byte, 1))
+		read <- err
+	}()
+	if err := waittest.For(f.t, read, "the greeter to close its connection"); !errors.Is(err, io.EOF) {
+		f.t.Errorf("the greeter's connection after Run: read %v, want EOF", err)
+	}
 }
 
 // TestGreetdLogin pins the happy path and the wire format: the
@@ -253,7 +265,15 @@ func TestGreetdFromEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewGreetdFromEnv: %v", err)
 	}
-	_ = g.Close()
+	server, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = server.Close() }()
+	if err := g.Run("", func(Prompt) (string, bool) { return "", false }); !errors.Is(err, ErrCancelled) {
+		t.Errorf("a cancelled username = %v", err)
+	}
+	(&fakeGreetd{t: t, conn: server}).awaitClosed()
 	_ = os.Remove(path)
 	if _, err := NewGreetdFromEnv(Start{}); err == nil {
 		t.Error("a missing socket connected")
@@ -278,7 +298,6 @@ func TestGreetdRunsBeforeAfterAuthenticationAndBeforeStartSession(t *testing.T) 
 	}()
 	g := NewGreetd(client, Start{Session: func() Session { return Session{Cmd: []string{"lys-wm"}} }, Before: func() { order <- "before" }})
 	err := g.Run("alice", func(Prompt) (string, bool) { return "pw", true })
-	_ = g.Close()
 	<-done
 	_ = server.Close()
 	if err != nil {
