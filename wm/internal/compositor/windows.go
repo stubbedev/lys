@@ -432,7 +432,7 @@ func (c *Compositor) ToplevelInitialCommit(st *shell.Toplevel) error {
 }
 
 func (c *Compositor) initialWant(t toplevel) (want, error) {
-	s, err := c.mapped(t, c.nextWindow, false)
+	s, err := c.open(t, c.nextWindow, c.planOpening(t))
 	if err != nil {
 		return want{}, err
 	}
@@ -456,7 +456,13 @@ func (c *Compositor) reconfigureUnmapped(t toplevel) error {
 	return t.apply(goal)
 }
 
-func (c *Compositor) mapped(t toplevel, id wm.WindowID, swallow bool) (wm.State, error) {
+type opening struct {
+	wm.Opening
+	decision wm.Decision
+	float    bool
+}
+
+func (c *Compositor) planOpening(t toplevel) opening {
 	d, float := c.ruled(t)
 	o := wm.Opening{
 		Float:    float,
@@ -480,9 +486,17 @@ func (c *Compositor) mapped(t toplevel, id wm.WindowID, swallow bool) (wm.State,
 	if d.Workspace != nil {
 		o.Workspace, o.Scratchpad, o.Silent = d.Workspace.ID, "", d.Workspace.Silent
 	}
-	if swallow && o.Workspace == 0 && o.Output == "" && o.Scratchpad == "" && o.Group == nil && o.Mode == wm.ModeNormal {
-		o.Swallow = c.swallowTarget(t, float)
+	return opening{Opening: o, decision: d, float: float}
+}
+
+func (c *Compositor) offerSwallow(t toplevel, op *opening) {
+	if o := &op.Opening; o.Workspace == 0 && o.Output == "" && o.Scratchpad == "" && o.Group == nil && o.Mode == wm.ModeNormal {
+		o.Swallow = c.swallowTarget(t, op.float)
 	}
+}
+
+func (c *Compositor) open(t toplevel, id wm.WindowID, op opening) (wm.State, error) {
+	o, d, float := op.Opening, op.decision, op.float
 	if name, rect, ok := c.recalled(t, d); float && ok {
 		o.Output, o.Workspace, o.Scratchpad, o.Swallow, o.Rect = name, 0, "", 0, rect
 		if t.AppID() != wmipc.QuickLookAppID {
@@ -768,7 +782,9 @@ func (c *Compositor) mapToplevel(t toplevel) error {
 	w.popupWindow = c.popupWindow(t)
 	_, w.floated = c.ruled(t)
 	w.stated = *c.decision(w)
-	s, err := c.mapped(t, w.id, true)
+	op := c.planOpening(t)
+	c.offerSwallow(t, &op)
+	s, err := c.open(t, w.id, op)
 	if err != nil {
 		return err
 	}
