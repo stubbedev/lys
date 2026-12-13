@@ -471,7 +471,7 @@ func (d *chartDraw) draw() {
 	cartesian := false
 	for _, p := range d.c.plots {
 		switch p.kind {
-		case "bar", "bar3D", "line", "line3D", "area", "area3D", "stock":
+		case "bar", "bar3D", "line", "line3D", "area", "area3D", "stock", "gantt":
 			cartesian = true
 		}
 	}
@@ -492,7 +492,7 @@ func (d *chartDraw) entries() []legendEntry {
 		if p.kind == "surface" || p.kind == "surface3D" {
 			ticks, ok := surfaceTicks(p)
 			for k := 0; ok && k+1 < len(ticks); k++ {
-				out = append(out, legendEntry{d.number(ticks[k], "") + "-" + d.number(ticks[k+1], ""), d.c.theme.accent(k)})
+				out = append(out, legendEntry{d.number(ticks[k], "") + "-" + d.number(ticks[k+1], ""), d.bandColor(p, k)})
 			}
 			continue
 		}
@@ -758,7 +758,7 @@ func (d *chartDraw) cartesian() {
 	var cats []string
 	lo, hi := [2]float64{math.Inf(1), math.Inf(1)}, [2]float64{math.Inf(-1), math.Inf(-1)}
 	for _, p := range d.c.plots {
-		if p.kind == "bar" || p.kind == "bar3D" {
+		if p.kind == "bar" || p.kind == "bar3D" || p.kind == "gantt" {
 			horiz = horiz || p.horiz
 		}
 		for _, s := range p.series {
@@ -878,6 +878,8 @@ func (d *chartDraw) cartesian() {
 		case "bar", "bar3D":
 			d.bars(frameOf(p), p)
 			d.categoryTrends(frameOf(p), p)
+		case "gantt":
+			d.gantt(frameOf(p), p)
 		}
 	}
 	for _, p := range d.c.plots {
@@ -1181,6 +1183,41 @@ func (d *chartDraw) bars(a *chartAxes, p chartPlot) {
 				} else {
 					d.text(off+float64(thick/2), math.Min(v0, v1)-3, d.number(s.vals[i], s.format), "middle", chartFontPx, "#404040")
 				}
+			}
+		}
+	}
+}
+
+// gantt draws a Gantt plot: its series in pairs of starts and ends, the
+// last series left over where they are odd, and for each category of
+// each pair side by side a bar from its start to its end, in the start
+// series' colour where it ends at or after its start, else in the end
+// series'.
+func (d *chartDraw) gantt(a *chartAxes, p chartPlot) {
+	pairs := len(p.series) / 2
+	if pairs == 0 {
+		return
+	}
+	for i := range a.n {
+		at, size := a.band(i)
+		thick := float64(size*0.7) / float64(pairs)
+		for k := range pairs {
+			from, to := p.series[2*k], p.series[2*k+1]
+			if i >= len(from.vals) || i >= len(to.vals) || math.IsNaN(from.vals[i]) || math.IsNaN(to.vals[i]) {
+				continue
+			}
+			start, end := from.vals[i], to.vals[i]
+			s := from
+			if end < start {
+				s = to
+			}
+			col := d.pointColor(s, i, false)
+			off := at + float64(size*0.15) + float64(float64(k)*thick)
+			v0, v1 := a.valuePos(start), a.valuePos(end)
+			if a.horiz {
+				d.rect(math.Min(v0, v1), off, math.Abs(v1-v0), thick, col, s.alpha)
+			} else {
+				d.rect(off, math.Min(v0, v1), thick, math.Abs(v1-v0), col, s.alpha)
 			}
 		}
 	}
@@ -1700,7 +1737,7 @@ func splitPoints(n *xnode, vals []float64) map[int]bool {
 
 // surface draws a surface chart from above, as Excel's contour does:
 // a cell for each category and series, coloured by the band of the
-// value axis its value falls in, the bands in the theme's accents.
+// value axis its value falls in (bandColor).
 func (d *chartDraw) surface(p chartPlot) {
 	ticks, ok := surfaceTicks(p)
 	if !ok {
@@ -1729,9 +1766,15 @@ func (d *chartDraw) surface(p chartPlot) {
 					band = k
 				}
 			}
-			d.rect(in.x+float64(float64(c)*w), in.y+in.h-float64(float64(r+1)*h), w, h, d.c.theme.accent(band), 1)
+			d.rect(in.x+float64(float64(c)*w), in.y+in.h-float64(float64(r+1)*h), w, h, d.bandColor(p, band), 1)
 		}
 	}
+}
+
+// bandColor is the colour of band k of a surface plot: that of its first
+// series' point k where the point sets one, else the theme's accent.
+func (d *chartDraw) bandColor(p chartPlot, k int) string {
+	return d.pointColor(p.series[0], k, true)
 }
 
 // surfaceTicks are the bands of a surface plot's values; false for a

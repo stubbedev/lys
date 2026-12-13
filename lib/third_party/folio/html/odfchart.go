@@ -27,11 +27,12 @@ var (
 // renderer draws them as.
 var odfChartKinds = map[string]string{
 	"bar": "bar", "line": "line", "area": "area", "circle": "pie", "ring": "doughnut", "scatter": "scatter",
-	"radar": "radar", "filled-radar": "radar", "bubble": "bubble", "stock": "stock",
+	"radar": "radar", "filled-radar": "radar", "bubble": "bubble", "stock": "stock", "surface": "surface", "gantt": "gantt",
 }
 
 // odfChartPalette are the colours an OpenDocument chart's series take,
-// in order, where their styles name none: LibreOffice's.
+// in order, where their styles name none, and a surface's bands where
+// its first series' points name none: LibreOffice's.
 var odfChartPalette = [...]string{"#004586", "#ff420e", "#ffd320", "#579d1c", "#7e0021", "#83caff", "#314004", "#aecf00", "#4b1f6f", "#ff950e", "#c5000b", "#0084d1"}
 
 // odfChartMaxColumns bounds the columns of a chart's own table read.
@@ -131,7 +132,11 @@ func readODFChart(el *xnode, styles *odfStyles) (chart, error) {
 		return chart{}, errODFChartValues
 	}
 	r := &odfChart{odfStyles: styles, table: readODFTable(t)}
-	c := chart{theme: ooxmlTheme{colors: map[string]string{}}, epoch: time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)}
+	accents := map[string]string{}
+	for i, col := range odfChartPalette[:6] {
+		accents["accent"+strconv.Itoa(i+1)] = col
+	}
+	c := chart{theme: ooxmlTheme{colors: accents}, epoch: time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)}
 	c.title = odfText(el.child("title"))
 	if sub := odfText(el.child("subtitle")); sub != "" {
 		c.title = strings.TrimPrefix(c.title+"\n"+sub, "\n")
@@ -186,8 +191,17 @@ func readODFChart(el *xnode, styles *odfStyles) (chart, error) {
 			c.plots = append(c.plots, r.plot(kind, class, plotStyle, onSecondary))
 		}
 		p := &c.plots[len(c.plots)-1]
-		p.series = append(p.series, r.series(s, index, *p, cats))
+		sr := r.series(s, index, *p, cats)
+		if rows := r.surfaceRows(s, sr); kind == "surface" && len(p.series) == 0 && rows != nil {
+			p.series = rows
+			index++
+			continue
+		}
+		p.series = append(p.series, sr)
 		index++
+	}
+	if class == "surface" {
+		c.serTitle = c.axis.title
 	}
 	for i := range c.plots {
 		if c.plots[i].kind == "stock" {
@@ -275,7 +289,7 @@ func (r *odfChart) plot(kind, class, plotStyle string, secondary bool) chartPlot
 	case prop("stacked") == "true":
 		p.grouping = "stacked"
 	}
-	p.horiz = kind == "bar" && prop("vertical") == "true"
+	p.horiz = (kind == "bar" || kind == "gantt") && prop("vertical") == "true"
 	switch kind {
 	case "pie", "doughnut":
 		p.vary = true
@@ -392,6 +406,24 @@ func (r *odfChart) color(style, kind string) string {
 		}
 	}
 	return ""
+}
+
+// surfaceRows are the series a surface's series s, read as sr, stands
+// for where its values range in the chart's own table spans more than
+// one row and column: a series of each row, the values of the row's
+// cells, each named by its place; nil for any other range.
+func (r *odfChart) surfaceRows(s *xnode, sr chartSeries) []chartSeries {
+	rows, ok := r.table.cellRows(s.at("values-cell-range-address"))
+	if !ok || len(rows) < 2 || len(rows[0]) < 2 {
+		return nil
+	}
+	out := make([]chartSeries, 0, min(len(rows), chartMaxSeries))
+	for j := range min(len(rows), chartMaxSeries) {
+		row := sr
+		row.name, row.vals = strconv.Itoa(j+1), numbersOf(rows[j])
+		out = append(out, row)
+	}
+	return out
 }
 
 // odfStockOrder is a stock plot's series, low, high and close with the
@@ -570,16 +602,32 @@ func (t odfTable) columnCells(col int) []odfCell {
 	return out
 }
 
-// cells are the cells the ranges addr names, each a table's name, a dot
-// and a cell or two joined by a colon, the ranges apart by spaces, in
-// rows then columns; false where a range names a table other than this
-// one, or none parses.
+// cells are the cells the ranges addr names (cellRows), in rows then
+// columns.
 func (t odfTable) cells(addr string) ([]odfCell, bool) {
+	rows, ok := t.cellRows(addr)
+	if !ok {
+		return nil, false
+	}
+	var out []odfCell
+	for _, row := range rows {
+		out = append(out, row...)
+	}
+	return out, true
+}
+
+// cellRows are the cells the ranges addr names, each a table's name, a dot
+// and a cell or two joined by a colon, the ranges apart by spaces: a
+// row of cells for each row of each range, chartMaxPoints cells in all
+// at most; false where a range names a table other than this one, or
+// none parses.
+func (t odfTable) cellRows(addr string) ([][]odfCell, bool) {
 	ranges := strings.Fields(addr)
 	if len(ranges) == 0 {
 		return nil, false
 	}
-	var out []odfCell
+	var out [][]odfCell
+	n := 0
 	for _, rg := range ranges {
 		from, to, ok := strings.Cut(rg, ":")
 		if !ok {
@@ -591,12 +639,15 @@ func (t odfTable) cells(addr string) ([]odfCell, bool) {
 			return nil, false
 		}
 		for row := min(r0, r1); row <= max(r0, r1); row++ {
-			for col := min(c0, c1); col <= max(c0, c1); col++ {
-				if len(out) >= chartMaxPoints {
-					return out, true
-				}
-				out = append(out, t.at(row, col))
+			var cells []odfCell
+			for col := min(c0, c1); col <= max(c0, c1) && n < chartMaxPoints; col++ {
+				cells = append(cells, t.at(row, col))
+				n++
 			}
+			if len(cells) == 0 {
+				return out, true
+			}
+			out = append(out, cells)
 		}
 	}
 	return out, true

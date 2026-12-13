@@ -245,14 +245,15 @@ func TestODFChartClassesReadAsTheirPlots(t *testing.T) {
 	}
 }
 
-// A chart of a class lys does not draw, of no class, without its own
-// table, or no chart at all, reads as no chart, each for its reason.
+// A chart of a class lys does not draw (one ODF does not define), of no
+// class, without its own table, or no chart at all, reads as no chart,
+// each for its reason.
 func TestAnODFChartItCannotReadSaysWhy(t *testing.T) {
 	for name, tc := range map[string]struct {
 		spec odfChartSpec
 		want error
 	}{
-		"gantt":    {odfChartSpec{class: "gantt", series: odfSeries(1, 4, "", ""), table: barSpec().table}, errODFChartClass},
+		"pyramid":  {odfChartSpec{class: "pyramid", series: odfSeries(1, 4, "", ""), table: barSpec().table}, errODFChartClass},
 		"no class": {odfChartSpec{series: odfSeries(1, 4, "", ""), table: barSpec().table}, errODFChartClass},
 		"no table": {odfChartSpec{class: "bar", series: odfSeries(1, 4, "", "")}, errODFChartValues},
 	} {
@@ -309,13 +310,105 @@ func TestAnODFChartReadsItsAxisTitles(t *testing.T) {
 	}
 }
 
+// surfaceSpec is a surface of three series over four categories, its
+// first band green, its axes titled.
+func surfaceSpec() odfChartSpec {
+	return odfChartSpec{
+		class:  "surface",
+		styles: chartStyle("plot", ``, ``) + chartStyle("green", ``, `draw:fill-color="#00aa00"`),
+		axes: `<chart:axis chart:dimension="x" chart:name="primary-x">` + odfTitle("Width") + `<chart:categories table:cell-range-address="` + column(0, 2, 5) + `"/></chart:axis>` +
+			`<chart:axis chart:dimension="y" chart:name="primary-y">` + odfTitle("Depth") + `</chart:axis>`,
+		series: odfSeries(1, 4, "", `<chart:data-point chart:style-name="green"/>`) + odfSeries(2, 4, "", "") + odfSeries(3, 4, "", ""),
+		table:  localTable([]string{"1", "2", "3"}, []string{"a", "b", "c", "d"}, []float64{1, 3, 5, 3}, []float64{2, 6, 9, 5}, []float64{1, 4, 6, 2}),
+	}
+}
+
+// ganttSpec is a Gantt chart of tasks starting at 1, 2, 3 and 4 and
+// ending at 3, 1, 5 and 6, starts in green and ends in red.
+func ganttSpec() odfChartSpec {
+	return odfChartSpec{
+		class:  "gantt",
+		styles: chartStyle("plot", ``, ``) + chartStyle("green", ``, `draw:fill-color="#00aa00"`) + chartStyle("red", ``, `draw:fill-color="#ff0000"`),
+		axes: `<chart:axis chart:dimension="x" chart:name="primary-x"><chart:categories table:cell-range-address="` + column(0, 2, 5) + `"/></chart:axis>` +
+			`<chart:axis chart:dimension="y" chart:name="primary-y"><chart:grid chart:class="major"/></chart:axis>`,
+		series: odfSeries(1, 4, "green", "") + odfSeries(2, 4, "red", ""),
+		table:  localTable([]string{"Start", "End"}, quarters, []float64{1, 2, 3, 4}, []float64{3, 1, 5, 6}),
+	}
+}
+
+// A surface reads its series as the rows of its grid, from a series a
+// row or from one series over a range of rows and columns, and its y
+// axis's title as that of the rows; a Gantt chart reads its series as
+// starts and ends, its bars across where its plot says so.
+func TestODFSurfaceAndGanttReadAsTheirPlots(t *testing.T) {
+	c, err := readSpec(t, surfaceSpec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := c.plots[0]; len(c.plots) != 1 || p.kind != "surface" || len(p.series) != 3 || !slices.Equal(p.series[1].vals, []float64{2, 6, 9, 5}) || p.series[0].points[0] != "#00aa00" {
+		t.Errorf("a surface of a series a row reads %+v", c.plots)
+	}
+	if c.serTitle != "Depth" || c.catTitle != "Width" {
+		t.Errorf("a surface's axes read titles %q and %q, want Depth and Width", c.serTitle, c.catTitle)
+	}
+	grid := surfaceSpec()
+	grid.series = `<chart:series chart:values-cell-range-address="local-table.$B$2:.$D$5"/>`
+	c, err = readSpec(t, grid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := c.plots[0]; len(p.series) != 4 || !slices.Equal(p.series[0].vals, []float64{1, 2, 1}) || !slices.Equal(p.series[3].vals, []float64{3, 5, 2}) {
+		t.Errorf("a surface over a grid reads %+v", p.series)
+	}
+	g := ganttSpec()
+	g.styles = strings.Replace(g.styles, `style:name="plot" style:family="chart"><style:chart-properties `, `style:name="plot" style:family="chart"><style:chart-properties chart:vertical="true" `, 1)
+	c, err = readSpec(t, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := c.plots[0]; len(c.plots) != 1 || p.kind != "gantt" || !p.horiz || len(p.series) != 2 || !slices.Equal(p.series[1].vals, []float64{3, 1, 5, 6}) {
+		t.Errorf("a Gantt chart reads %+v", c.plots)
+	}
+}
+
+// A Gantt chart draws a bar for each task from its start to its end, in
+// its starts' colour where it ends after it starts and its ends' where
+// it ends before; a series left without its pair draws nothing.
+func TestAGanttChartDrawsFromStartToEnd(t *testing.T) {
+	c, err := readSpec(t, ganttSpec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	drawing := c.svg(320, 240)
+	starts, ends := barHeights(drawing, "#00aa00"), barHeights(drawing, "#ff0000")
+	if len(starts) != 3 || len(ends) != 1 {
+		t.Fatalf("the chart draws %v in the starts' colour and %v in the ends', want three and one", starts, ends)
+	}
+	unit := ends[0]
+	for i, want := range []float64{2, 2, 2} {
+		if math.Abs(starts[i]-want*unit) > 0.02 {
+			t.Errorf("task %d is %g high, want %g", i, starts[i], want*unit)
+		}
+	}
+	single := ganttSpec()
+	single.series = odfSeries(1, 4, "green", "")
+	if c, err = readSpec(t, single); err != nil {
+		t.Fatal(err)
+	}
+	if bars := barHeights(c.svg(320, 240), "#00aa00"); len(bars) != 0 {
+		t.Errorf("a lone start series draws %v", bars)
+	}
+}
+
 // OpenDocument charts draw as their goldens: columns with their value
-// axis titled on the left and their category axis below.
+// axis titled on the left and their category axis below, a surface seen
+// from above in bands of LibreOffice's colours (the first in its first
+// point's), and a Gantt chart's tasks.
 func TestODFChartsDrawAsTheirGoldens(t *testing.T) {
 	for _, g := range []struct {
 		name string
 		spec odfChartSpec
-	}{{"odfchart-axis-titles", titledSpec()}} {
+	}{{"odfchart-axis-titles", titledSpec()}, {"odfchart-surface", surfaceSpec()}, {"odfchart-gantt", ganttSpec()}} {
 		c, err := readSpec(t, g.spec)
 		if err != nil {
 			t.Fatal(err)
@@ -407,12 +500,12 @@ func TestAnODSBarChartDrawsItsBarsFromItsCache(t *testing.T) {
 // A chart the reader cannot draw (of an unknown class, or without its
 // own table) shows its frame's replacement picture; with none, nothing.
 func TestAnODFChartItCannotDrawShowsItsReplacement(t *testing.T) {
-	gantt := barSpec()
-	gantt.class = "gantt"
+	pyramid := barSpec()
+	pyramid.class = "pyramid"
 	lost := barSpec()
 	lost.table = ""
 	png := pngOf(t, 8, 8, color.NRGBA{R: 255, A: 255})
-	for name, spec := range map[string]odfChartSpec{"gantt": gantt, "no table": lost} {
+	for name, spec := range map[string]odfChartSpec{"pyramid": pyramid, "no table": lost} {
 		d, err := Load(odsWithChart(t, spec.content(), png))
 		if err != nil {
 			t.Fatal(err)
@@ -475,6 +568,9 @@ func FuzzODFChart(f *testing.F) {
 	f.Add([]byte(barSpec().content()))
 	f.Add([]byte(odfChartSpec{class: "bubble", series: odfSeries(3, 3, "", `<chart:domain table:cell-range-address="local-table.C2:.C4"/>`),
 		table: localTable([]string{"a", "b", "c"}, []string{"x", "y", "z"}, []float64{1, 2, 3}, []float64{4, 5, 6}, []float64{7, 8, 9})}.content()))
+	for _, s := range []odfChartSpec{titledSpec(), surfaceSpec(), ganttSpec()} {
+		f.Add([]byte(s.content()))
+	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		root, err := parseMixed(data)
 		if err != nil {
