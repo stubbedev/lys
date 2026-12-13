@@ -47,7 +47,7 @@ func (c *Client) inertBound(name string, version uint32, id wire.ObjectID) error
 }
 
 func (o *inertObject) Dispatch(m *wire.Message) error {
-	return clientOf(o).ignore(o, m)
+	return ClientOf(o).ignore(o, m)
 }
 
 func (c *Client) namesInert(r wire.Resource, m *wire.Message) bool {

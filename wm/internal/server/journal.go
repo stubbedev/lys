@@ -169,7 +169,7 @@ func (j *journal) keep(rec *record, class requestClass, spec wire.MessageSpec, m
 }
 
 func KeepFile(r wire.Resource, request string, offset int64, data []byte) error {
-	c := clientOf(r)
+	c := ClientOf(r)
 	if !c.display.journaling {
 		return nil
 	}

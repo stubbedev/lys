@@ -79,7 +79,7 @@ func (d *Display) addClient(fd int, context *SecurityContext) (*Client, error) {
 }
 
 func OnDestroy(r wire.Resource, f func() error) {
-	c := clientOf(r)
+	c := ClientOf(r)
 	if r.Base().Removed() {
 		name := r.Base().Interface().Name
 		c.display.loop.Hand("the destroy hook of a removed "+name, func() error {
@@ -104,7 +104,7 @@ func Track[T comparable](r wire.Resource, list *[]T, x T) {
 	})
 }
 
-func clientOf(r wire.Resource) *Client {
+func ClientOf(r wire.Resource) *Client {
 	c, ok := r.Base().Peer().(*Client)
 	if !ok {
 		panic(fmt.Sprintf("server: %s@%d belongs to %T, not to a server client", r.Base().Interface().Name, r.Base().ID(), r.Base().Peer()))

@@ -417,8 +417,8 @@ type toolRequests struct {
 }
 
 func (r toolRequests) SetCursor(obj *tablet.ZwpTabletToolV2, serial uint32, wl *sw.WlSurface, hx, hy int32) error {
-	c, ok := obj.Base().Peer().(*server.Client)
-	if !ok || !r.t.entered(c, serial) {
+	c := server.ClientOf(obj)
+	if !r.t.entered(c, serial) {
 		return nil
 	}
 	return r.s.setCursor(c, wl, hx, hy, func(err error) error {
