@@ -227,11 +227,8 @@ func newBrightnessAutoCard(ctx ModuleContext, font render.Font, px float64, src 
 func (c *brightnessAutoCard) apply(control brightness.Control) {
 	c.card.SetVisible(control != brightness.ControlManual)
 	c.resume.SetVisible(control == brightness.ControlPaused)
-	switch control {
-	case brightness.ControlFollowing:
-		c.item.SetDescription(i18n.T("dropdown-brightness-auto-following"))
-	case brightness.ControlPaused:
-		c.item.SetDescription(i18n.T("dropdown-brightness-auto-paused"))
+	if words, ok := brightnessControlWords(control); ok {
+		c.item.SetDescription(i18n.T(words.card))
 	}
 }
 

@@ -159,13 +159,29 @@ func (m *brightnessModule) show() {
 // alone while the user sets the backlight, and whether automatic
 // brightness follows or is paused otherwise.
 func brightnessDescription(control brightness.Control, label string) string {
+	words, ok := brightnessControlWords(control)
+	if !ok {
+		return ""
+	}
+	return i18n.T(words.bar, i18n.Str("level", label))
+}
+
+// brightnessWords are the messages automatic brightness is described
+// by: the bar's line, which takes the level, and the dropdown card's.
+type brightnessWords struct {
+	bar, card string
+}
+
+// brightnessControlWords is control's words; false while the user alone
+// sets the backlight.
+func brightnessControlWords(control brightness.Control) (brightnessWords, bool) {
 	switch control {
 	case brightness.ControlFollowing:
-		return i18n.T("bar-brightness-following", i18n.Str("level", label))
+		return brightnessWords{bar: "bar-brightness-following", card: "dropdown-brightness-auto-following"}, true
 	case brightness.ControlPaused:
-		return i18n.T("bar-brightness-paused", i18n.Str("level", label))
+		return brightnessWords{bar: "bar-brightness-paused", card: "dropdown-brightness-auto-paused"}, true
 	}
-	return ""
+	return brightnessWords{}, false
 }
 
 // brightnessIcon is the level icon at percent, the automatic icon while
