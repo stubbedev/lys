@@ -13,21 +13,39 @@ const xlsxMaxTableCells = 1 << 20
 
 // presetTableStylesXML are SpreadsheetML's built-in table styles,
 // TableStyleLight1 to TableStyleDark11, each its differential formats
-// and the style naming them by dxfId counted from one (ECMA-376 Part 1,
-// presetTableStyles.xml).
-//
-//go:embed tablestyles.xml
-var presetTableStylesXML []byte
+// and the style naming them by dxfId counted from one, and
+// presetPivotStylesXML its built-in pivot table styles, PivotStyleLight1
+// to PivotStyleDark28, naming theirs by dxfId counted from zero
+// (ECMA-376 Part 1, presetTableStyles.xml, as it writes them).
+var (
+	//go:embed tablestyles.xml
+	presetTableStylesXML []byte
+	//go:embed pivotstyles.xml
+	presetPivotStylesXML []byte
+)
 
-// presetTableStyles are the built-in table styles' elements by name.
-var presetTableStyles = sync.OnceValue(func() map[string]*xnode {
-	root, err := parseXML(presetTableStylesXML)
-	if err != nil {
-		panic(fmt.Errorf("parse the built-in table styles: %w", err))
-	}
-	out := make(map[string]*xnode, len(root.kids))
-	for _, k := range root.kids {
-		out[k.name] = k
+// presetStyle is a built-in table or pivot table style: its element,
+// and the number its dxfIds count from.
+type presetStyle struct {
+	n    *xnode
+	base int
+}
+
+// presetTableStyles are the built-in table and pivot table styles by
+// name.
+var presetTableStyles = sync.OnceValue(func() map[string]presetStyle {
+	out := map[string]presetStyle{}
+	for _, set := range []struct {
+		xml  []byte
+		base int
+	}{{presetTableStylesXML, 1}, {presetPivotStylesXML, 0}} {
+		root, err := parseXML(set.xml)
+		if err != nil {
+			panic(fmt.Errorf("parse the built-in table styles: %w", err))
+		}
+		for _, k := range root.kids {
+			out[k.name] = presetStyle{n: k, base: set.base}
+		}
 	}
 	return out
 })
@@ -35,7 +53,7 @@ var presetTableStyles = sync.OnceValue(func() map[string]*xnode {
 // tableStyleOrder are the elements of a table style in the order they
 // dress a cell, each taking the properties it sets from those before it.
 var tableStyleOrder = [...]string{"wholeTable", "firstColumnStripe", "secondColumnStripe", "firstRowStripe", "secondRowStripe",
-	"lastColumn", "firstColumn", "headerRow", "totalRow", "firstHeaderCell", "lastHeaderCell", "firstTotalCell", "lastTotalCell"}
+	"firstSubtotalRow", "lastColumn", "firstColumn", "headerRow", "totalRow", "firstHeaderCell", "lastHeaderCell", "firstTotalCell", "lastTotalCell"}
 
 // tableStyleElement is an element of a table style: its differential
 // format and, for a stripe, how many rows or columns it takes.
@@ -71,16 +89,16 @@ func (c *xlsx) tableStyle(name string) (tableStyleParts, bool) {
 	if s, ok := c.tableStyles[name]; ok {
 		return s, true
 	}
-	n, ok := presetTableStyles()[name]
+	p, ok := presetTableStyles()[name]
 	if !ok {
 		return nil, false
 	}
-	dxfs := n.child("dxfs").all("dxf")
-	s := c.readTableStyle(n.child("tableStyles").child("tableStyle"), func(id int) (xlsxDXF, bool) {
-		if id < 1 || id > len(dxfs) {
+	dxfs := p.n.child("dxfs").all("dxf")
+	s := c.readTableStyle(p.n.child("tableStyles").child("tableStyle"), func(id int) (xlsxDXF, bool) {
+		if id < p.base || id-p.base >= len(dxfs) {
 			return xlsxDXF{}, false
 		}
-		return c.dxf(dxfs[id-1]), true
+		return c.dxf(dxfs[id-p.base]), true
 	})
 	c.tableStyles[name] = s
 	return s, true
@@ -124,15 +142,18 @@ func (c *xlsx) readTableStyle(t *xnode, dxf func(int) (xlsxDXF, bool)) tableStyl
 	return s
 }
 
-// styledTable is a table on a sheet or a slide: its range, how many
-// header and total rows it has, its style, which of the style's
-// optional elements it shows, and the filter its header shows buttons
-// for, nil for none.
+// styledTable is a table on a sheet or a slide, or a pivot table: its
+// range, how many header and total rows it has, its style, which of the
+// style's optional elements it shows, how many columns its first column
+// element covers (a pivot table's row headers; 0 is 1), its subtotal
+// rows, and the filter its header shows buttons for, nil for none.
 type styledTable struct {
 	area                                xlsxArea
 	header, totals                      int
 	style                               tableStyleParts
 	rowStripes, colStripes, first, last bool
+	firstCols                           int
+	subtotals                           map[int]bool
 	filter                              *xnode
 }
 
@@ -221,7 +242,10 @@ func (t styledTable) dress(x, y int) tableCellDress {
 		case "lastColumn":
 			r, covers = xlsxArea{a.x1, a.y0, a.x1, a.y1}, t.last && x == a.x1
 		case "firstColumn":
-			r, covers = xlsxArea{a.x0, a.y0, a.x0, a.y1}, t.first && x == a.x0
+			last := a.x0 + max(t.firstCols, 1) - 1
+			r, covers = xlsxArea{a.x0, a.y0, last, a.y1}, t.first && x <= last
+		case "firstSubtotalRow":
+			r, covers = xlsxArea{a.x0, y, a.x1, y}, body && t.subtotals[y]
 		case "headerRow":
 			r, covers = xlsxArea{a.x0, a.y0, a.x1, top - 1}, header
 		case "totalRow":
@@ -238,6 +262,56 @@ func (t styledTable) dress(x, y int) tableCellDress {
 		if covers {
 			out.take(e.dxf, r, x, y)
 		}
+	}
+	return out
+}
+
+// pivotTables are the pivot tables of the sheet at part, as their
+// definitions (the sheet's pivotTable parts) lay them over its cells,
+// which hold their cached values: each its location, its header rows
+// and row header columns, its grand total and subtotal rows (rowItems),
+// and its pivot table style and the elements of it it shows.
+func (c *xlsx) pivotTables(part string) []styledTable {
+	var out []styledTable
+	for _, p := range c.o.targetsOfType(part, "/pivotTable") {
+		root, err := c.o.part(p)
+		if err != nil {
+			continue
+		}
+		loc := root.child("location")
+		a, ok := areaOf(loc.at("ref"))
+		if !ok {
+			continue
+		}
+		info := root.child("pivotTableStyleInfo")
+		t := styledTable{area: a, subtotals: map[int]bool{}, rowStripes: attrOn(info.at("showRowStripes")), colStripes: attrOn(info.at("showColStripes")),
+			first: attrOn(info.at("showRowHeaders")), last: attrOn(info.at("showLastColumn"))}
+		if s, ok := c.tableStyle(info.at("name")); ok {
+			t.style = s
+		}
+		dataRow, _ := strconv.Atoi(loc.at("firstDataRow"))
+		dataCol, _ := strconv.Atoi(loc.at("firstDataCol"))
+		if attrOn(info.at("showColHeaders")) {
+			t.header = max(0, min(dataRow, a.y1-a.y0))
+		}
+		t.firstCols = max(1, min(dataCol, a.x1-a.x0+1))
+		y := a.y0 + max(0, dataRow)
+		for _, i := range root.child("rowItems").all("i") {
+			if y > a.y1 {
+				break
+			}
+			switch kind := i.at("t"); kind {
+			case "", "data", "blank":
+			case "grand":
+				if y == a.y1 {
+					t.totals = 1
+				}
+			default:
+				t.subtotals[y] = true
+			}
+			y++
+		}
+		out = append(out, t)
 	}
 	return out
 }

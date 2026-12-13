@@ -329,7 +329,7 @@ func (c *xlsx) sheetPart(part, name, path string) ([]byte, float32) {
 	rows, lastCol := rowsOf(root)
 	notes := c.sheetNotes(part)
 	vals := c.sheetValues(rows)
-	tables := c.tables(part, root)
+	tables := append(c.tables(part, root), c.pivotTables(part)...)
 	marks := c.sheetMarks(root, notes, vals, tables)
 	lastRow := 0
 	if len(rows) > 0 {

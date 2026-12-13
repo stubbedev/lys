@@ -44,3 +44,7 @@ License, Version 2.0.
 The preset text warps (html/textwarps.xml) are ECMA-376 Part 1's
 presetTextWarpDefinitions.xml, Copyright Ecma International, from the
 standard's DrawingML geometries.
+
+The built-in Excel pivot table styles (html/pivotstyles.xml) are the pivot
+styles of ECMA-376 Part 1's presetTableStyles.xml, Copyright Ecma
+International, from the standard's SpreadsheetML styles.
