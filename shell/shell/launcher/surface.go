@@ -1061,7 +1061,7 @@ func (s *Surface) lookOutput() *app.Output {
 // reveal maps the surface, focuses the entry and plays the panel's enter.
 func (s *Surface) reveal(a *active) {
 	cfg := s.d.Config()
-	win, err := s.d.Open(a.views.panelFrame.layer(s.outputFor(cfg.Launcher.Monitor), cfg.Styling.Translucent(), panelInput{
+	win, err := s.d.Open(a.views.layer(s.outputFor(cfg.Launcher.Monitor), cfg.Styling.Translucent(), panelInput{
 		keys: s.keyCaptured,
 		outside: func() {
 			if s.cur == a && a.lookWanted {

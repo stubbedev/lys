@@ -358,7 +358,7 @@ func readFirefox(ctx context.Context, at profileAt) (browserPages, error) {
 
 func readChromium(ctx context.Context, at profileAt) (browserPages, error) {
 	var pages browserPages
-	raw, err := os.ReadFile(filepath.Join(at.dir, at.format.bookmarks)) //nolint:gosec // a browser's own file, found under its profile directory
+	raw, err := os.ReadFile(filepath.Join(at.dir, at.format.bookmarks))
 	switch {
 	case err == nil:
 		if pages.bookmarks, err = parseChromiumBookmarks(raw); err != nil {
@@ -411,7 +411,7 @@ func withDatabaseCopy(ctx context.Context, path string, read func(*sql.DB) error
 }
 
 func copyFile(from, to string) (err error) {
-	src, err := os.Open(from) //nolint:gosec // a browser's own file, found under its profile directory
+	src, err := os.Open(from)
 	if err != nil {
 		return err
 	}

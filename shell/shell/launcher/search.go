@@ -88,7 +88,7 @@ func (s *Surface) openPanel(sess *launcheripc.Session) {
 	}
 	s.panel = p
 	p.v = s.panelViewsFor(p, cfg)
-	win, err := s.d.Open(p.v.panelFrame.layer(s.outputFor(cfg.Launcher.Monitor), cfg.Styling.Translucent(), panelInput{
+	win, err := s.d.Open(p.v.layer(s.outputFor(cfg.Launcher.Monitor), cfg.Styling.Translucent(), panelInput{
 		keys: p.keyCaptured,
 		outside: func() {
 			if p.v.ql.shown() {
