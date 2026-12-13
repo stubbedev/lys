@@ -8808,6 +8808,7 @@
       "lib/xkb"
     ],
     "external": [
+      "errors",
       "os",
       "path/filepath",
       "testing"
