@@ -191,12 +191,12 @@ func TestHyprWorkspaceIconsDedupeByClass(t *testing.T) {
 	}
 	clients[3].Workspace.ID = 2
 	cfg := config.DefaultsWorkspaces().View(compositor.Hyprland)
-	icons := hyprWorkspaceIcons(1, clients, cfg, appicons.NewResolver(nil, "fb"), map[string]bool{"b": true})
+	icons := hyprWindows{clients: clients, urgent: map[string]bool{"b": true}}.workspaceIcons(1, cfg, appicons.NewResolver(nil, "fb"))
 	if len(icons) != 2 || len(icons[0].WindowIDs) != 2 || !icons[0].Urgent || icons[1].Urgent {
 		t.Fatalf("deduped = %+v", icons)
 	}
 	cfg.AppIconsDedupe = false
-	if icons := hyprWorkspaceIcons(1, clients, cfg, appicons.NewResolver(nil, "fb"), nil); len(icons) != 3 {
+	if icons := (hyprWindows{clients: clients}).workspaceIcons(1, cfg, appicons.NewResolver(nil, "fb")); len(icons) != 3 {
 		t.Fatalf("no dedupe = %+v", icons)
 	}
 }

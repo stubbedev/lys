@@ -143,13 +143,21 @@ func hyprNavigate(current, direction, total int) int {
 	return current - 1
 }
 
-// hyprWorkspaceIcons is one icon per client on
-// the workspace, or per case-folded class under dedupe (the first
-// client of a class picks the icon).
-func hyprWorkspaceIcons(id int, clients []hyprland.Client, cfg config.CompositorWorkspacesConfig, icons *appicons.Resolver, urgent map[string]bool) []barview.WorkspaceAppIcon {
+// hyprWindows is Hyprland's clients and the addresses of the urgent
+// ones.
+type hyprWindows struct {
+	clients []hyprland.Client
+	urgent  map[string]bool
+}
+
+// workspaceIcons is one icon per client on workspace id, or per
+// case-folded class under dedupe (the first client of a class picks the
+// icon).
+func (w hyprWindows) workspaceIcons(id int, cfg config.CompositorWorkspacesConfig, icons *appicons.Resolver) []barview.WorkspaceAppIcon {
 	var out []barview.WorkspaceAppIcon
 	seen := map[string]int{}
-	for i, c := range clients {
+	urgent := w.urgent
+	for i, c := range w.clients {
 		if c.Workspace.ID != id {
 			continue
 		}
@@ -467,7 +475,7 @@ func (m *hyprlandWorkspaces) render() {
 		}
 		model.Label, model.HasLabel = numbering.Label(ws.id, ws.name), true
 		if m.cfg.AppIconsShow {
-			model.AppIcons = hyprWorkspaceIcons(ws.id, m.clients, m.cfg, m.icons, urgentAddrs)
+			model.AppIcons = hyprWindows{clients: m.clients, urgent: urgentAddrs}.workspaceIcons(ws.id, m.cfg, m.icons)
 		}
 		// With urgent addresses and icons to carry them
 		// the icons pulse and the button does not; otherwise the button
