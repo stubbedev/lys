@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling/material"
+	"github.com/stubbedev/lys/desktop/tokens"
 )
 
 func argb(c render.Color) material.ARGB {
@@ -37,7 +38,7 @@ func TestHighContrastPalettesMeetWCAGAAOnEverySurface(t *testing.T) {
 		config.TokenBgBase, config.TokenBgSurface, config.TokenBgSurfaceElevated, config.TokenBgElevated,
 		config.TokenBgOverlay, config.TokenBgHover, config.TokenBgActive, config.TokenBgSelected,
 	}
-	for _, lightness := range []config.Lightness{config.Light, config.Dark} {
+	for _, lightness := range []tokens.Lightness{tokens.Light, tokens.Dark} {
 		p, err := PaletteFromHex(HighContrastPalette(lightness))
 		if err != nil {
 			t.Fatal(err)
@@ -74,11 +75,11 @@ func TestShellPaletteSwitchesToHighContrastInTheProvidersLightness(t *testing.T)
 	}
 	s.HighContrast = true
 	hc, rendered, err := ShellPalette(s)
-	if err != nil || !rendered.HighContrast || hc != HighContrastPalette(config.Dark) {
+	if err != nil || !rendered.HighContrast || hc != HighContrastPalette(tokens.Dark) {
 		t.Errorf("on over the dark default: %+v, %v; want the dark high-contrast palette", hc, err)
 	}
 	s.Appearance = config.AppearanceLight
-	if hc, _, _ := ShellPalette(s); hc != HighContrastPalette(config.Light) {
+	if hc, _, _ := ShellPalette(s); hc != HighContrastPalette(tokens.Light) {
 		t.Errorf("on with light forced: %+v, want the light high-contrast palette", hc)
 	}
 	tokens := TokensCSS(rendered)

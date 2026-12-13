@@ -5,6 +5,32 @@
 // resolve.
 package tokens
 
+// Lightness is whether a palette is light, dark text on a bright
+// background, or dark.
+type Lightness uint8
+
+// The two lightnesses.
+const (
+	Dark Lightness = iota
+	Light
+)
+
+func (l Lightness) String() string {
+	if l == Light {
+		return "light"
+	}
+	return "dark"
+}
+
+// LightIf is Light when light holds, else Dark: a config file's light
+// flag read as a lightness.
+func LightIf(light bool) Lightness {
+	if light {
+		return Light
+	}
+	return Dark
+}
+
 // Palette is a theme's ten colors as #rrggbb strings.
 type Palette struct {
 	Bg, Surface, Elevated string

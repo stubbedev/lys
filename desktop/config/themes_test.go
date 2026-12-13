@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/tokens"
 )
 
 func TestBuiltinThemesTable(t *testing.T) {
@@ -56,24 +58,24 @@ func TestBuiltinThemesTable(t *testing.T) {
 func TestAppearanceVariant(t *testing.T) {
 	for _, tc := range []struct {
 		theme     string
-		lightness Lightness
+		lightness tokens.Lightness
 		want      string
 		ok        bool
 	}{
-		{"catppuccin-mocha", Light, "catppuccin-latte", true},
-		{"catppuccin-latte", Dark, "catppuccin-mocha", true},
-		{"catppuccin-macchiato", Light, "catppuccin-latte", true},
-		{"nightfox-terafox", Light, "nightfox-dayfox", true},
-		{"nightfox-dayfox", Dark, "nightfox-nightfox", true},
-		{"tokyo-night-day", Dark, "tokyo-night-night", true},
+		{"catppuccin-mocha", tokens.Light, "catppuccin-latte", true},
+		{"catppuccin-latte", tokens.Dark, "catppuccin-mocha", true},
+		{"catppuccin-macchiato", tokens.Light, "catppuccin-latte", true},
+		{"nightfox-terafox", tokens.Light, "nightfox-dayfox", true},
+		{"nightfox-dayfox", tokens.Dark, "nightfox-nightfox", true},
+		{"tokyo-night-day", tokens.Dark, "tokyo-night-night", true},
 		// Already in the requested mode.
-		{"catppuccin-latte", Light, "", false},
-		{"catppuccin-mocha", Dark, "", false},
-		{"catppuccin-macchiato", Dark, "", false},
+		{"catppuccin-latte", tokens.Light, "", false},
+		{"catppuccin-mocha", tokens.Dark, "", false},
+		{"catppuccin-macchiato", tokens.Dark, "", false},
 		// No pair.
-		{"dracula", Light, "", false},
-		{"dracula", Dark, "", false},
-		{"", Light, "", false},
+		{"dracula", tokens.Light, "", false},
+		{"dracula", tokens.Dark, "", false},
+		{"", tokens.Light, "", false},
 	} {
 		got, ok := AppearanceVariant(tc.theme, tc.lightness)
 		if got != tc.want || ok != tc.ok {

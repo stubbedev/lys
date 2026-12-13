@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/desktop/tokens"
 )
 
 func TestBundleCarriesStaticThemeAndUserCSS(t *testing.T) {
@@ -288,7 +289,7 @@ func TestHighContrastReachesTheWidgetThemeAndTheBundle(t *testing.T) {
 
 func mustHighContrast(t *testing.T) *styling.Palette {
 	t.Helper()
-	p, err := styling.PaletteFromHex(styling.HighContrastPalette(config.Dark))
+	p, err := styling.PaletteFromHex(styling.HighContrastPalette(tokens.Dark))
 	if err != nil {
 		t.Fatal(err)
 	}

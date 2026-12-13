@@ -1,6 +1,10 @@
 package config
 
-import "reflect"
+import (
+	"reflect"
+
+	"github.com/stubbedev/lys/desktop/tokens"
+)
 
 // ColorExtractorConfig is the slice of [styling] that drives wallpaper
 // color extraction:
@@ -197,13 +201,13 @@ var (
 func (m MatugenScheme) CLIValue() string { return "scheme-" + string(m) }
 
 // Lightness is the lightness of the background the palette produces.
-func (p WallustPalette) Lightness() Lightness {
+func (p WallustPalette) Lightness() tokens.Lightness {
 	switch p {
 	case WallustPaletteLight, WallustPaletteLight16, WallustPaletteLightcomp, WallustPaletteLightcomp16,
 		WallustPaletteSoftlight, WallustPaletteSoftlight16, WallustPaletteSoftlightcomp, WallustPaletteSoftlightcomp16:
-		return Light
+		return tokens.Light
 	}
-	return Dark
+	return tokens.Dark
 }
 
 // SignedNormalizedF64 is a -1..1 float.

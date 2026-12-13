@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/tokens"
 )
 
 type golden struct {
@@ -112,7 +114,11 @@ func TestSchemesMatchTheReference(t *testing.T) {
 		if !ok {
 			t.Fatalf("unknown variant %q", c.Variant)
 		}
-		s := NewScheme(parseHex6(t, c.Seed), v, c.Dark, c.Contrast)
+		l := tokens.Light
+		if c.Dark {
+			l = tokens.Dark
+		}
+		s := NewScheme(parseHex6(t, c.Seed), v, l, c.Contrast)
 		for i, want := range strings.Fields(c.Colors) {
 			if got := hex6(s.Color(Role(i))); got != want {
 				failures++

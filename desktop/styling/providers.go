@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/extract"
+	"github.com/stubbedev/lys/desktop/tokens"
 )
 
 // The wallpaper palette providers: each reads the JSON its extractor wrote, picks the light or dark
@@ -72,7 +73,7 @@ type matugenVariants struct {
 
 // LoadMatugen reads a matugen palette: primary doubles as blue, tertiary
 // is yellow, secondary green, error red.
-func LoadMatugen(path string, lightness config.Lightness) (config.Palette, error) {
+func LoadMatugen(path string, lightness tokens.Lightness) (config.Palette, error) {
 	var out struct {
 		Colors *struct {
 			Background       *matugenVariants `json:"background"`
@@ -102,7 +103,7 @@ func LoadMatugen(path string, lightness config.Lightness) (config.Palette, error
 		if dark == nil || light == nil {
 			return ""
 		}
-		if lightness == config.Light {
+		if lightness == tokens.Light {
 			return *light
 		}
 		return *dark
@@ -127,7 +128,7 @@ func LoadMatugen(path string, lightness config.Lightness) (config.Palette, error
 
 // LoadPywal reads pywal's colors.json: the special background and
 // foreground, color1-4 as red/green/yellow/blue, color7 muted.
-func LoadPywal(path string, lightness config.Lightness) (config.Palette, error) {
+func LoadPywal(path string, lightness tokens.Lightness) (config.Palette, error) {
 	var out struct {
 		Special *struct {
 			Background *string `json:"background"`
@@ -164,7 +165,7 @@ func LoadPywal(path string, lightness config.Lightness) (config.Palette, error) 
 
 // LoadWallust reads wallust's cached palette: color3 red, color4 green,
 // color5 yellow, color6 primary and blue, color7 muted.
-func LoadWallust(path string, lightness config.Lightness) (config.Palette, error) {
+func LoadWallust(path string, lightness tokens.Lightness) (config.Palette, error) {
 	var out struct {
 		Background *string `json:"background"`
 		Foreground *string `json:"foreground"`
@@ -201,16 +202,16 @@ func LoadWallust(path string, lightness config.Lightness) (config.Palette, error
 func ResolvePalette(fallback config.Palette, s config.StylingConfig) (config.Palette, error) {
 	ce := s.ColorExtractor
 	var (
-		load func(string, config.Lightness) (config.Palette, error)
-		own  config.Lightness
+		load func(string, tokens.Lightness) (config.Palette, error)
+		own  tokens.Lightness
 	)
 	switch ce.ThemeProvider {
 	case config.ThemeProviderMatugen, config.ThemeProviderWallpaper:
-		load, own = LoadMatugen, config.LightIf(ce.MatugenLight)
+		load, own = LoadMatugen, tokens.LightIf(ce.MatugenLight)
 	case config.ThemeProviderWallust:
 		load, own = LoadWallust, ce.WallustPalette.Lightness()
 	case config.ThemeProviderPywal:
-		load, own = LoadPywal, config.LightIf(ce.PywalLight)
+		load, own = LoadPywal, tokens.LightIf(ce.PywalLight)
 	default:
 		return fallback, nil
 	}

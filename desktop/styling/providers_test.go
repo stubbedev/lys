@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/tokens"
 )
 
 func writeJSON(t *testing.T, path, body string) {
@@ -56,14 +57,14 @@ func TestLoadMatugen(t *testing.T) {
 	for name, body := range map[string]string{"old": matugenOld, "new": matugenNew} {
 		path := filepath.Join(dir, name+".json")
 		writeJSON(t, path, body)
-		got, err := LoadMatugen(path, config.Dark)
+		got, err := LoadMatugen(path, tokens.Dark)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if got != dark {
 			t.Errorf("%s dark = %+v, want %+v", name, got, dark)
 		}
-		light, err := LoadMatugen(path, config.Light)
+		light, err := LoadMatugen(path, tokens.Light)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -85,7 +86,7 @@ func TestLoadPywal(t *testing.T) {
   "colors": { "color0": "#000000", "color1": "#f38ba8", "color2": "#a6e3a1", "color3": "#f9e2af",
               "color4": "#74c7ec", "color5": "#ff00ff", "color7": "#bac2de" }
 }`)
-	got, err := LoadPywal(path, config.Dark)
+	got, err := LoadPywal(path, tokens.Dark)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +97,7 @@ func TestLoadPywal(t *testing.T) {
 	if got != want {
 		t.Errorf("pywal = %+v, want %+v", got, want)
 	}
-	light, err := LoadPywal(path, config.Light)
+	light, err := LoadPywal(path, tokens.Light)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +110,7 @@ func TestLoadWallust(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "wallust-colors.json")
 	writeJSON(t, path, `{"background": "#e0e0e0", "foreground": "#101010", "cursor": "#000",
   "color3": "#aa0000", "color4": "#00aa00", "color5": "#aaaa00", "color6": "#0000aa", "color7": "#555555"}`)
-	got, err := LoadWallust(path, config.Light)
+	got, err := LoadWallust(path, tokens.Light)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,20 +126,20 @@ func TestLoadWallust(t *testing.T) {
 func TestProviderLoadFailures(t *testing.T) {
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "absent.json")
-	for name, load := range map[string]func(string, config.Lightness) (config.Palette, error){
+	for name, load := range map[string]func(string, tokens.Lightness) (config.Palette, error){
 		"matugen": LoadMatugen, "pywal": LoadPywal, "wallust": LoadWallust,
 	} {
-		if _, err := load(missing, config.Dark); !errors.Is(err, ErrPaletteNotFound) {
+		if _, err := load(missing, tokens.Dark); !errors.Is(err, ErrPaletteNotFound) {
 			t.Errorf("%s missing file: err = %v, want ErrPaletteNotFound", name, err)
 		}
 		bad := filepath.Join(dir, name+"-bad.json")
 		writeJSON(t, bad, `{"colors": `)
-		if _, err := load(bad, config.Dark); err == nil || !strings.Contains(err.Error(), "cannot parse palette JSON") {
+		if _, err := load(bad, tokens.Dark); err == nil || !strings.Contains(err.Error(), "cannot parse palette JSON") {
 			t.Errorf("%s bad JSON: err = %v", name, err)
 		}
 		empty := filepath.Join(dir, name+"-empty.json")
 		writeJSON(t, empty, `{}`)
-		if _, err := load(empty, config.Dark); err == nil || !strings.Contains(err.Error(), "missing field") {
+		if _, err := load(empty, tokens.Dark); err == nil || !strings.Contains(err.Error(), "missing field") {
 			t.Errorf("%s empty object: err = %v, want a missing field", name, err)
 		}
 	}
@@ -150,18 +151,18 @@ func TestProviderLoadFailures(t *testing.T) {
 	} {
 		path := filepath.Join(dir, "m.json")
 		writeJSON(t, path, tc.body)
-		if _, err := LoadMatugen(path, config.Dark); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if _, err := LoadMatugen(path, tokens.Dark); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("matugen %s: err = %v, want %q", tc.name, err, tc.want)
 		}
 	}
 	pywal := filepath.Join(dir, "p.json")
 	writeJSON(t, pywal, `{"special": {"background": "#000000", "foreground": "#ffffff"}, "colors": {"color1": "#1", "color2": "#2", "color3": "#3", "color4": "#4"}}`)
-	if _, err := LoadPywal(pywal, config.Dark); err == nil || !strings.Contains(err.Error(), `"color7"`) {
+	if _, err := LoadPywal(pywal, tokens.Dark); err == nil || !strings.Contains(err.Error(), `"color7"`) {
 		t.Errorf("pywal without color7: err = %v", err)
 	}
 	wallust := filepath.Join(dir, "w.json")
 	writeJSON(t, wallust, `{"background": 5}`)
-	if _, err := LoadWallust(wallust, config.Dark); err == nil {
+	if _, err := LoadWallust(wallust, tokens.Dark); err == nil {
 		t.Error("wallust with a numeric background: want an error")
 	}
 }

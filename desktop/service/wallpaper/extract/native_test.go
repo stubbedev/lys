@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling/material"
+	"github.com/stubbedev/lys/desktop/tokens"
 )
 
 func solid(c material.ARGB, n int) []material.ARGB {
@@ -54,8 +55,8 @@ func TestNativeWritesTheSchemeWithoutAnyTool(t *testing.T) {
 	}
 	colors := readPalette(t)
 	seed := material.Score(material.Quantize(sample, 128))[0]
-	light := material.NewScheme(seed, material.TonalSpot, false, 0)
-	dark := material.NewScheme(seed, material.TonalSpot, true, 0)
+	light := material.NewScheme(seed, material.TonalSpot, tokens.Light, 0)
+	dark := material.NewScheme(seed, material.TonalSpot, tokens.Dark, 0)
 	for r := range material.RoleCount {
 		got := colors[r.String()]
 		if got["light"] != light.Color(r).Hex() || got["dark"] != dark.Color(r).Hex() {

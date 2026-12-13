@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/testbuild"
+
+	"github.com/stubbedev/lys/desktop/tokens"
 )
 
 func pattern(w, h int) *image.RGBA {
@@ -22,7 +24,7 @@ func pattern(w, h int) *image.RGBA {
 }
 
 func extractAllocs(img *image.RGBA) (allocs float64, bytes uint64) {
-	run := func() { NewScheme(Score(Quantize(Sample(img, 128), 128))[0], TonalSpot, true, 0) }
+	run := func() { NewScheme(Score(Quantize(Sample(img, 128), 128))[0], TonalSpot, tokens.Dark, 0) }
 	run()
 	runtime.GC()
 	bytes = testbuild.Allocated(run).Bytes

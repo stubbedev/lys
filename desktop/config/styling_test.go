@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+
+	"github.com/stubbedev/lys/desktop/tokens"
 )
 
 func TestLoadFileAppliesStylingSection(t *testing.T) {
@@ -62,26 +64,26 @@ func TestStylingBadValuesAreFieldDiagnostics(t *testing.T) {
 func TestAppearanceForcesItsLightnessAndAutoKeepsTheProvidersOwn(t *testing.T) {
 	for _, tc := range []struct {
 		a              Appearance
-		forced         Lightness
+		forced         tokens.Lightness
 		ok             bool
-		ownDark, ownLt Lightness
+		ownDark, ownLt tokens.Lightness
 	}{
-		{AppearanceAuto, Dark, false, Dark, Light},
-		{AppearanceLight, Light, true, Light, Light},
-		{AppearanceDark, Dark, true, Dark, Dark},
+		{AppearanceAuto, tokens.Dark, false, tokens.Dark, tokens.Light},
+		{AppearanceLight, tokens.Light, true, tokens.Light, tokens.Light},
+		{AppearanceDark, tokens.Dark, true, tokens.Dark, tokens.Dark},
 	} {
 		if l, ok := tc.a.Forced(); l != tc.forced || ok != tc.ok {
 			t.Errorf("%s: Forced = (%v, %v), want (%v, %v)", tc.a, l, ok, tc.forced, tc.ok)
 		}
-		if got := tc.a.Resolve(Dark); got != tc.ownDark {
-			t.Errorf("%s: Resolve(Dark) = %v, want %v", tc.a, got, tc.ownDark)
+		if got := tc.a.Resolve(tokens.Dark); got != tc.ownDark {
+			t.Errorf("%s: Resolve(tokens.Dark) = %v, want %v", tc.a, got, tc.ownDark)
 		}
-		if got := tc.a.Resolve(Light); got != tc.ownLt {
-			t.Errorf("%s: Resolve(Light) = %v, want %v", tc.a, got, tc.ownLt)
+		if got := tc.a.Resolve(tokens.Light); got != tc.ownLt {
+			t.Errorf("%s: Resolve(tokens.Light) = %v, want %v", tc.a, got, tc.ownLt)
 		}
 	}
-	if LightIf(true) != Light || LightIf(false) != Dark {
-		t.Error("LightIf does not read a light flag as its lightness")
+	if tokens.LightIf(true) != tokens.Light || tokens.LightIf(false) != tokens.Dark {
+		t.Error("tokens.LightIf does not read a light flag as its lightness")
 	}
 }
 

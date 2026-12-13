@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/desktop/tokens"
+
 // StylingConfig is the [styling] section.
 //
 // Theme, palette, and rounding tokens applied shell-wide. Changes recompile the stylesheet.
@@ -135,45 +137,19 @@ const (
 
 var _ = registerEnum(AppearanceAuto, AppearanceLight, AppearanceDark)
 
-// Lightness is whether a palette is light, dark text on a bright
-// background, or dark.
-type Lightness uint8
-
-// The two lightnesses.
-const (
-	Dark Lightness = iota
-	Light
-)
-
-func (l Lightness) String() string {
-	if l == Light {
-		return "light"
-	}
-	return "dark"
-}
-
-// LightIf is Light when light holds, else Dark: a config file's light
-// flag read as a lightness.
-func LightIf(light bool) Lightness {
-	if light {
-		return Light
-	}
-	return Dark
-}
-
 // Forced is the lightness the mode forces; ok is false for Auto.
-func (a Appearance) Forced() (l Lightness, ok bool) {
+func (a Appearance) Forced() (l tokens.Lightness, ok bool) {
 	switch a {
 	case AppearanceLight:
-		return Light, true
+		return tokens.Light, true
 	case AppearanceDark:
-		return Dark, true
+		return tokens.Dark, true
 	}
-	return Dark, false
+	return tokens.Dark, false
 }
 
 // Resolve is the lightness the mode forces, else own.
-func (a Appearance) Resolve(own Lightness) Lightness {
+func (a Appearance) Resolve(own tokens.Lightness) tokens.Lightness {
 	if l, ok := a.Forced(); ok {
 		return l
 	}

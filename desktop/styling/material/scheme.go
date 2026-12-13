@@ -3,6 +3,8 @@ package material
 import (
 	"fmt"
 	"math"
+
+	"github.com/stubbedev/lys/desktop/tokens"
 )
 
 // Variant is a dynamic scheme style.
@@ -65,22 +67,24 @@ type Scheme struct {
 // Color is the scheme's color for a role.
 func (s *Scheme) Color(r Role) ARGB { return s.colors[r] }
 
+func (s *scheme) isDark() bool { return s.lightness == tokens.Dark }
+
 type scheme struct {
-	source   HCT
-	variant  Variant
-	dark     bool
-	contrast float64
-	palettes [paletteCount]tonalPalette
-	tones    [RoleCount]float64
-	known    [RoleCount]bool
+	source    HCT
+	variant   Variant
+	lightness tokens.Lightness
+	contrast  float64
+	palettes  [paletteCount]tonalPalette
+	tones     [RoleCount]float64
+	known     [RoleCount]bool
 }
 
-// NewScheme builds the scheme of a seed color in one variant, light or
-// dark, at a contrast level from -1 (reduced) through 0 (standard) to 1
-// (high).
-func NewScheme(seed ARGB, variant Variant, dark bool, contrast float64) Scheme {
+// NewScheme builds the scheme of a seed color in one variant, of
+// lightness l, at a contrast level from -1 (reduced) through 0
+// (standard) to 1 (high).
+func NewScheme(seed ARGB, variant Variant, l tokens.Lightness, contrast float64) Scheme {
 	source := HCTOf(seed)
-	s := &scheme{source: source, variant: variant, dark: dark, contrast: contrast}
+	s := &scheme{source: source, variant: variant, lightness: l, contrast: contrast}
 	s.palettes = variantPalettes(variant, source)
 	var out Scheme
 	for r := range RoleCount {
@@ -176,7 +180,7 @@ func (s *scheme) isMonochrome() bool { return s.variant == Monochrome }
 func (s *scheme) isFidelity() bool { return s.variant == Fidelity || s.variant == Content }
 
 func (s *scheme) pick(dark, light float64) float64 {
-	if s.dark {
+	if s.isDark() {
 		return dark
 	}
 	return light
@@ -243,15 +247,15 @@ func (s *scheme) computeTone(r Role) float64 {
 func (s *scheme) pairTone(r Role, spec *roleSpec) float64 {
 	pair := spec.pair
 	aIsNearer := pair.polarity == nearer ||
-		(pair.polarity == lighter && !s.dark) ||
-		(pair.polarity == darker && s.dark)
+		(pair.polarity == lighter && !s.isDark()) ||
+		(pair.polarity == darker && s.isDark())
 	near, far := pair.a, pair.b
 	if !aIsNearer {
 		near, far = far, near
 	}
 	nearSpec, farSpec := &roleSpecs[near], &roleSpecs[far]
 	expansion := -1.0
-	if s.dark {
+	if s.isDark() {
 		expansion = 1
 	}
 	nTone, fTone := nearSpec.tone(s), farSpec.tone(s)
@@ -298,7 +302,9 @@ func (s *scheme) pairTone(r Role, spec *roleSpec) float64 {
 	return fTone
 }
 
-func findDesiredChromaByTone(hue, chroma, tone float64, byDecreasingTone bool) float64 {
+// findDesiredChromaByTone searches from tone for one reaching chroma: a
+// light scheme's by decreasing tone, a dark one's by increasing.
+func findDesiredChromaByTone(hue, chroma, tone float64, l tokens.Lightness) float64 {
 	answer := tone
 	closest := SolveHCT(hue, chroma, tone)
 	if closest.Chroma >= chroma {
@@ -306,7 +312,7 @@ func findDesiredChromaByTone(hue, chroma, tone float64, byDecreasingTone bool) f
 	}
 	peak := closest.Chroma
 	step := 1.0
-	if byDecreasingTone {
+	if l == tokens.Light {
 		step = -1
 	}
 	for closest.Chroma < chroma {

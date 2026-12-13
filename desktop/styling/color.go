@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/tokens"
 )
 
 // The palette-provider color math runs in float32 (u8<->f32 stimulus
@@ -27,9 +27,9 @@ type layers struct {
 // background is the surface, bg one step darker and elevated one step
 // lighter in dark mode, the other way round in light mode
 // (derive_layers).
-func deriveLayers(background string, lightness config.Lightness) layers {
+func deriveLayers(background string, lightness tokens.Lightness) layers {
 	step := layerOffset
-	if lightness == config.Light {
+	if lightness == tokens.Light {
 		step = -layerOffset
 	}
 	return layers{

@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/styling/material"
+	"github.com/stubbedev/lys/desktop/tokens"
 )
 
 // SampleSide is the longest side, in samples, of the grid a wallpaper is
@@ -157,8 +158,8 @@ func sampleHash(sample []material.ARGB) uint64 {
 func NativePalette(sample []material.ARGB, variant material.Variant, contrast float64, source uint8) []byte {
 	seeds := SourceColors(sample)
 	seed := seeds[SourceColorIndex(source, len(seeds))]
-	light := material.NewScheme(seed, variant, false, contrast)
-	dark := material.NewScheme(seed, variant, true, contrast)
+	light := material.NewScheme(seed, variant, tokens.Light, contrast)
+	dark := material.NewScheme(seed, variant, tokens.Dark, contrast)
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "{\n  \"colors\": {\n    \"source_color\": {\"dark\": %q, \"light\": %q},\n", seed.Hex(), seed.Hex())
 	for r := range material.RoleCount {

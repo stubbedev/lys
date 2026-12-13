@@ -152,8 +152,8 @@ var darkSubvariantLight = [][2]string{
 
 // AppearanceVariant names theme's sibling of lightness want; ok is false
 // when theme already has it or has no pair.
-func AppearanceVariant(theme string, want Lightness) (string, bool) {
-	if want == Light {
+func AppearanceVariant(theme string, want tokens.Lightness) (string, bool) {
+	if want == tokens.Light {
 		for _, p := range themePairs {
 			if p[1] == theme {
 				return "", false // already light

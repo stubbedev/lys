@@ -5,6 +5,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/tokens"
 )
 
 // highContrastDark is the dark counterpart of lys-ui's high-contrast
@@ -18,8 +19,8 @@ var highContrastDark = config.Palette{
 
 // HighContrastPalette is the shell's high-contrast palette: lys-ui's
 // HighContrastTheme for light, its inverse for dark.
-func HighContrastPalette(lightness config.Lightness) config.Palette {
-	if lightness == config.Dark {
+func HighContrastPalette(lightness tokens.Lightness) config.Palette {
+	if lightness == tokens.Dark {
 		return highContrastDark
 	}
 	t := widget.HighContrastTheme()
@@ -53,11 +54,11 @@ func ShellPalette(s config.StylingConfig) (config.Palette, *Palette, error) {
 
 // lightnessOf is Light for a background bright enough for dark text; an
 // unparsable one counts as dark.
-func lightnessOf(bg string) config.Lightness {
+func lightnessOf(bg string) tokens.Lightness {
 	c, ok := render.ParseHex(bg)
 	if !ok {
-		return config.Dark
+		return tokens.Dark
 	}
 	luma := float64(0.2126*float64(c.R())) + float64(0.7152*float64(c.G())) + float64(0.0722*float64(c.B()))
-	return config.LightIf(luma > 127.5)
+	return tokens.LightIf(luma > 127.5)
 }

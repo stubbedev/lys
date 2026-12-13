@@ -96,7 +96,7 @@ type roleSpec struct {
 func fixed(r Role) func(*scheme) Role { return func(*scheme) Role { return r } }
 
 func highestSurface(s *scheme) Role {
-	if s.dark {
+	if s.isDark() {
 		return RoleSurfaceBright
 	}
 	return RoleSurfaceDim
@@ -126,7 +126,7 @@ func monoFixedTone(mono, other float64) func(*scheme) float64 {
 
 func curveTone(dark, light contrastCurve) func(*scheme) float64 {
 	return func(s *scheme) float64 {
-		if s.dark {
+		if s.isDark() {
 			return dark.get(s.contrast)
 		}
 		return light.get(s.contrast)
@@ -135,7 +135,7 @@ func curveTone(dark, light contrastCurve) func(*scheme) float64 {
 
 func darkCurveTone(dark contrastCurve, light float64) func(*scheme) float64 {
 	return func(s *scheme) float64 {
-		if s.dark {
+		if s.isDark() {
 			return dark.get(s.contrast)
 		}
 		return light
@@ -144,7 +144,7 @@ func darkCurveTone(dark contrastCurve, light float64) func(*scheme) float64 {
 
 func lightCurveTone(dark float64, light contrastCurve) func(*scheme) float64 {
 	return func(s *scheme) float64 {
-		if s.dark {
+		if s.isDark() {
 			return dark
 		}
 		return light.get(s.contrast)
@@ -247,7 +247,7 @@ func init() {
 				return initial
 			}
 			p := s.palettes[secondaryPalette]
-			return findDesiredChromaByTone(p.hue, p.chroma, initial, !s.dark)
+			return findDesiredChromaByTone(p.hue, p.chroma, initial, s.lightness)
 		}, curveContainer, pairSecondary),
 		RoleOnSecondaryContainer: onRole("on_secondary_container", secondaryPalette, func(s *scheme) float64 {
 			switch {
