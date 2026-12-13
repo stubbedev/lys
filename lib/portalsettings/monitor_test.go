@@ -810,8 +810,8 @@ func TestUpdateAfterCloseDeliversNothing(t *testing.T) {
 	onChange, snapshot := collect[appearance.ColorScheme]()
 	m.OnColorSchemeChange(onChange)
 	m.Close()
-	m.scheme.update(m, appearance.Light, true)
-	m.scheme.update(m, appearance.Dark, true)
+	m.scheme.update(m, appearance.Light)
+	m.scheme.update(m, appearance.Dark)
 	if got := snapshot(); len(got) != 0 {
 		t.Fatalf("a change after Close reached a listener: %v", got)
 	}

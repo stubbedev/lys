@@ -51,7 +51,7 @@ func TestContrastValue(t *testing.T) {
 // foreign keys and namespaces change nothing, and duplicates do not
 // re-fire listeners.
 func TestMonitorSignalRouting(t *testing.T) {
-	m := &Monitor{}
+	m := newState(nil, defaultRetry)
 	var scheme, icons, accents, contrasts int
 	m.OnColorSchemeChange(func(appearance.ColorScheme) { scheme++ })
 	m.OnIconThemeChange(func(string) { icons++ })
@@ -91,7 +91,7 @@ func TestMonitorSignalRouting(t *testing.T) {
 // TestSettingUnregisterTombstones pins the off functions: an
 // unregistered listener stops firing without disturbing its neighbors.
 func TestSettingUnregisterTombstones(t *testing.T) {
-	m := &Monitor{}
+	m := newState(nil, defaultRetry)
 	var first, second int
 	off := m.OnAccentChange(func(appearance.Accent) { first++ })
 	m.OnAccentChange(func(appearance.Accent) { second++ })
@@ -118,7 +118,7 @@ func TestMotionValue(t *testing.T) {
 }
 
 func TestMonitorFollowsReducedMotion(t *testing.T) {
-	m := &Monitor{done: make(chan struct{})}
+	m := newState(nil, defaultRetry)
 	var seen []appearance.Motion
 	m.OnMotionChange(func(v appearance.Motion) { seen = append(seen, v) })
 	signal := func(ns, key string, v uint32) {

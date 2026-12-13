@@ -130,14 +130,41 @@ func New() *Monitor {
 // only the owner knows how the connection was made). Otherwise the
 // behavior matches New.
 func NewOn(conn *dbus.Conn) *Monitor {
-	return startOn(&Monitor{done: make(chan struct{}), retry: defaultRetry}, conn)
+	return startOn(newState(nil, defaultRetry), conn)
 }
+
+// newState is a monitor that has read nothing yet, its settings named.
+func newState(dial func() (*dbus.Conn, error), retry time.Duration) *Monitor {
+	return &Monitor{
+		dial:     dial,
+		retry:    retry,
+		done:     make(chan struct{}),
+		scheme:   setting[appearance.ColorScheme]{namespace: schemeNamespace, key: schemeKey, decode: schemeValue, zero: appearance.Unknown},
+		icons:    setting[string]{namespace: interfaceNamespace, key: iconThemeKey, decode: stringValue},
+		accent:   setting[appearance.Accent]{namespace: schemeNamespace, key: accentKey, decode: accentValue},
+		contrast: setting[appearance.Contrast]{namespace: schemeNamespace, key: contrastKey, decode: contrastValue, zero: appearance.ContrastUnknown},
+		motion:   setting[appearance.Motion]{namespace: schemeNamespace, key: motionKey, decode: motionValue, zero: appearance.MotionUnknown},
+		font:     setting[string]{namespace: interfaceNamespace, key: fontNameKey, decode: stringValue},
+		scale:    setting[float64]{namespace: interfaceNamespace, key: textScaleKey, decode: scaleValue},
+		sleep:    setting[logind.PowerAction]{namespace: IdleNamespace, key: SuspendActionKey, decode: sleepValue},
+		weight:   setting[render.StrokeWeight]{namespace: AppearanceNamespace, key: IconWeightKey, decode: weightValue, zero: render.StrokeRegular},
+	}
+}
+
+// settings is every setting the monitor tracks.
+func (m *Monitor) settings() [9]tracked {
+	return [...]tracked{&m.scheme, &m.icons, &m.accent, &m.contrast, &m.motion, &m.font, &m.scale, &m.sleep, &m.weight}
+}
+
+// ownsConn reports a monitor that dialed its connections, and so closes
+// and redials them.
+func (m *Monitor) ownsConn() bool { return m.dial != nil }
 
 // newMonitor dials, performs the startup read, and starts the loop.
 // The retry seam keeps the reconnect tests fast without reachable
 // globals; New passes defaultRetry.
 func newMonitor(dial func() (*dbus.Conn, error), retry time.Duration) *Monitor {
-	m := &Monitor{dial: dial, retry: retry, done: make(chan struct{})}
+	m := newState(dial, retry)
 	if dial == nil {
 		return m
 	}
@@ -160,26 +187,25 @@ func newMonitor(dial func() (*dbus.Conn, error), retry time.Duration) *Monitor {
 // refresh passes true instead, so a preference flipped while
 // disconnected is still delivered.
 func startOn(m *Monitor, conn *dbus.Conn) *Monitor {
-	owned := m.dial != nil
 	sub := m.subscribe(conn)
 	if sub == nil {
 		// The connection was already dying: fail silent like no bus.
-		if owned {
+		if m.ownsConn() {
 			_ = conn.Close()
 		}
 		return m
 	}
-	m.refresh(conn, false)
-	go m.run(conn, sub, owned)
+	m.read(conn, (*Monitor).baseline)
+	go m.run(conn, sub)
 	return m
 }
 
-// refresh reads every tracked setting from conn in one ReadAll; deliver decides
-// whether a moved value fires its listeners (the startup read is the
-// baseline and never fires; a later refresh is an event). With no portal
-// on the bus there is nothing to read and nothing is known to have
-// changed: the values stay, and the portal's arrival refreshes them.
-func (m *Monitor) refresh(conn *dbus.Conn, deliver bool) {
+// read reads every tracked setting from conn in one ReadAll and hands
+// the values to store: baseline for the startup read, which never fires,
+// refresh for a later one, an event. With no portal on the bus there is
+// nothing to read and nothing is known to have changed: the values stay,
+// and the portal's arrival refreshes them.
+func (m *Monitor) read(conn *dbus.Conn, store func(*Monitor, portalValues)) {
 	if !portalOwned(conn) {
 		return
 	}
@@ -187,15 +213,22 @@ func (m *Monitor) refresh(conn *dbus.Conn, deliver bool) {
 	if !ok {
 		return
 	}
-	refreshSetting(m, &m.scheme, values, schemeNamespace, schemeKey, schemeValue, appearance.Unknown, deliver)
-	refreshSetting(m, &m.icons, values, interfaceNamespace, iconThemeKey, stringValue, "", deliver)
-	refreshSetting(m, &m.accent, values, schemeNamespace, accentKey, accentValue, appearance.Accent{}, deliver)
-	refreshSetting(m, &m.contrast, values, schemeNamespace, contrastKey, contrastValue, appearance.ContrastUnknown, deliver)
-	refreshSetting(m, &m.motion, values, schemeNamespace, motionKey, motionValue, appearance.MotionUnknown, deliver)
-	refreshSetting(m, &m.font, values, interfaceNamespace, fontNameKey, stringValue, "", deliver)
-	refreshSetting(m, &m.scale, values, interfaceNamespace, textScaleKey, scaleValue, 0, deliver)
-	refreshSetting(m, &m.sleep, values, IdleNamespace, SuspendActionKey, sleepValue, 0, deliver)
-	refreshSetting(m, &m.weight, values, AppearanceNamespace, IconWeightKey, weightValue, render.StrokeRegular, deliver)
+	store(m, values)
+}
+
+// baseline stores every setting's value among values without an event.
+func (m *Monitor) baseline(values portalValues) {
+	for _, s := range m.settings() {
+		s.baseline(m, values)
+	}
+}
+
+// refresh moves every setting to its value among values, an event for
+// each that moved.
+func (m *Monitor) refresh(values portalValues) {
+	for _, s := range m.settings() {
+		s.refresh(m, values)
+	}
 }
 
 // ColorScheme returns the current color-scheme preference, Unknown when
@@ -230,15 +263,15 @@ func (m *Monitor) Close() {
 // run is the monitor goroutine: listen on one connection until it or
 // the monitor dies, then — only for connections this monitor dialed —
 // reconnect, resubscribe, and refresh.
-func (m *Monitor) run(conn *dbus.Conn, sub *subscription, owned bool) {
+func (m *Monitor) run(conn *dbus.Conn, sub *subscription) {
 	for {
-		if m.listen(conn, sub, owned) {
+		if m.listen(conn, sub) {
 			return
 		}
 		// The connection died under us (bus or portal restart). An
 		// injected connection cannot be replaced: fail silent, keep the
 		// last known value (documented in NewOn).
-		if !owned {
+		if !m.ownsConn() {
 			logutil.L().Debug("appearance: session bus connection lost; monitoring stops, keeping last known preference")
 			return
 		}
@@ -256,7 +289,7 @@ func (m *Monitor) run(conn *dbus.Conn, sub *subscription, owned bool) {
 		// refresh is an event (unlike the startup read), but only when
 		// a value actually moved (update dedups). The subscription above
 		// is live first, so a portal arriving after this read is heard.
-		m.refresh(conn, true)
+		m.read(conn, (*Monitor).refresh)
 	}
 }
 
@@ -289,7 +322,7 @@ func (m *Monitor) routes(conn *dbus.Conn, post func(func()) error) []dbusx.Route
 			if owner == "" {
 				return nil
 			}
-			return post(func() { m.refresh(conn, true) })
+			return post(func() { m.read(conn, (*Monitor).refresh) })
 		}),
 	}
 }
@@ -328,9 +361,9 @@ func (m *Monitor) subscribe(conn *dbus.Conn) *subscription {
 // (returns false) or Close fires (returns true). The deferred cleanup
 // runs whichever way it ends: the connection is closed if this monitor
 // owns it, and the watch ended.
-func (m *Monitor) listen(conn *dbus.Conn, sub *subscription, owned bool) (stopped bool) {
+func (m *Monitor) listen(conn *dbus.Conn, sub *subscription) (stopped bool) {
 	defer func() {
-		if owned {
+		if m.ownsConn() {
 			_ = conn.Close()
 		}
 		sub.end()
@@ -350,15 +383,9 @@ func (m *Monitor) listen(conn *dbus.Conn, sub *subscription, owned bool) (stoppe
 // changed moves whichever tracked setting a SettingChanged names;
 // every other setting is not ours.
 func (m *Monitor) changed(c settingChange) {
-	applyChange(m, &m.scheme, c, schemeNamespace, schemeKey, schemeValue)
-	applyChange(m, &m.icons, c, interfaceNamespace, iconThemeKey, stringValue)
-	applyChange(m, &m.accent, c, schemeNamespace, accentKey, accentValue)
-	applyChange(m, &m.contrast, c, schemeNamespace, contrastKey, contrastValue)
-	applyChange(m, &m.motion, c, schemeNamespace, motionKey, motionValue)
-	applyChange(m, &m.font, c, interfaceNamespace, fontNameKey, stringValue)
-	applyChange(m, &m.scale, c, interfaceNamespace, textScaleKey, scaleValue)
-	applyChange(m, &m.sleep, c, IdleNamespace, SuspendActionKey, sleepValue)
-	applyChange(m, &m.weight, c, AppearanceNamespace, IconWeightKey, weightValue)
+	for _, s := range m.settings() {
+		s.apply(m, c)
+	}
 }
 
 // redial reconnects with exponential backoff (retry doubling to
