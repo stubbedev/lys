@@ -28,8 +28,6 @@ type fakeHotkeys struct {
 	binds dbustest.Var[int]
 }
 
-func (*fakeHotkeys) shortcutDevice() {}
-
 func (f *fakeHotkeys) take(key string, trigger app.Accel) error {
 	label := trigger.String()
 	if slices.Contains(f.held.Load(), label) {
@@ -86,9 +84,9 @@ func hotkeysRig(t *testing.T) (*rig, *fakeHotkeys, *fakeDialogs, string) {
 	f := &fakeHotkeys{}
 	store := filepath.Join(t.TempDir(), "portal-shortcuts.json")
 	r := newRig(t, func(b *Backend) {
-		b.shortcuts = newGlobalShortcuts(b.requests, b.sessions, store, func(events shortcutEvents) (shortcutDevice, error) {
+		b.shortcuts = newGlobalShortcuts(b.requests, b.sessions, store, func(events shortcutEvents) (shortcutBinding, error) {
 			f.events.Store(events)
-			return f, nil
+			return hotkeyBinding{dev: f}, nil
 		})
 		b.shortcuts.now = func() uint64 { return 1234 }
 	})
@@ -400,9 +398,9 @@ func TestConfigBindsStoreNoTrigger(t *testing.T) {
 	f := &fakeShortcuts{}
 	store := filepath.Join(t.TempDir(), "portal-shortcuts.json")
 	r := newRig(t, func(b *Backend) {
-		b.shortcuts = newGlobalShortcuts(b.requests, b.sessions, store, func(events shortcutEvents) (shortcutDevice, error) {
+		b.shortcuts = newGlobalShortcuts(b.requests, b.sessions, store, func(events shortcutEvents) (shortcutBinding, error) {
 			f.onEvent.Store(events.pressed)
-			return f, nil
+			return configBinding{dev: f}, nil
 		})
 	})
 	serveDialogs(t, r, true)
@@ -420,4 +418,20 @@ func TestConfigBindsStoreNoTrigger(t *testing.T) {
 func (r *rig) shortcutsChanged(t *testing.T) []*dbus.Signal {
 	t.Helper()
 	return r.settled(t, GlobalShortcutsIface+".ShortcutsChanged")
+}
+
+func TestHotkeysConfigureWithNoShortcutsSaysSoWithoutTheEditor(t *testing.T) {
+	r, _, d, _ := hotkeysRig(t)
+	r.shortcutSession(t, sessA)
+	if err := r.obj.Call(GlobalShortcutsIface+".ConfigureShortcuts", 0, sessA, "", Vardict{}).Err; err != nil {
+		t.Fatal(err)
+	}
+	waittest.Until(t, func() bool { return len(d.callers.Load()) == 1 }, "the configure dialog to be asked")
+	shown, ok := d.asked.Load()[0].(portaldialogs.AccessRequest)
+	if !ok || shown.Body != "This app has no shortcuts bound." || shown.Subtitle != "" {
+		t.Errorf("configure without shortcuts showed %+v, want the note with no subtitle", d.asked.Load()[0])
+	}
+	if shown := editors(d); len(shown) != 0 {
+		t.Errorf("configure without shortcuts opened the editor %+v", shown)
+	}
 }

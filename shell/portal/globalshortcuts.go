@@ -27,14 +27,41 @@ import (
 // Without either protocol nothing can be bound.
 const GlobalShortcutsIface = "org.freedesktop.impl.portal.GlobalShortcuts"
 
-// shortcutDevice is the compositor side: a configDevice or a
-// hotkeyDevice (fakes in tests).
-type shortcutDevice interface{ shortcutDevice() }
+// shortcutBinding is how the portal binds, keeps, shows and lets the
+// user configure shortcuts on the compositor's device: a configBinding
+// or a hotkeyBinding.
+type shortcutBinding interface {
+	// bind binds the request's shortcuts, replying the response code and,
+	// on success, each shortcut's trigger description.
+	bind(g *globalShortcuts, r bindRequest) (uint32, func(id string) string)
+	// keptTrigger is the trigger the store keeps for each of the owner's
+	// shortcuts.
+	keptTrigger(g *globalShortcuts, owner shortcutOwner, before []permissions.Shortcut) func(id string) string
+	// shownTrigger is the trigger description replied for each of the
+	// owner's shortcuts.
+	shownTrigger(g *globalShortcuts, owner shortcutOwner, before []permissions.Shortcut) func(id string) string
+	// keyEditor is the editor that gives the session's shortcuts their
+	// keys, false where the user gives them in the compositor's config.
+	keyEditor(g *globalShortcuts, caller portaldialogs.Caller, s *session, list []shortcut) (func(), bool)
+	// keysNote says where the shortcuts' keys are set.
+	keysNote() string
+}
+
+// bindRequest is one BindShortcuts call: the session of owner binding
+// shortcuts, the ones it bound before, and the dialogs the call asks
+// through.
+type bindRequest struct {
+	dialogs   *portaldialogs.Client
+	c         *call
+	s         *session
+	owner     shortcutOwner
+	before    []permissions.Shortcut
+	shortcuts []shortcut
+}
 
 // configDevice registers shortcuts whose keys the compositor's config
 // binds (waylandShortcuts, hyprland-global-shortcuts-v1).
 type configDevice interface {
-	shortcutDevice
 	// register binds id for appID under key, the route its events carry,
 	// with the app's preferred trigger as a hint; the returned func
 	// unregisters it.
@@ -84,7 +111,7 @@ type globalShortcuts struct {
 	requests
 	sessions *sessions
 	// start brings the device up on first use, reporting to events.
-	start func(events shortcutEvents) (shortcutDevice, error)
+	start func(events shortcutEvents) (shortcutBinding, error)
 	// now is the signals' millisecond clock (of an undefined base, as
 	// the spec allows: monotonic since the portal started).
 	now func() uint64
@@ -92,9 +119,9 @@ type globalShortcuts struct {
 	// directory.
 	storePath string
 
-	mu   sync.Mutex
-	dev  shortcutDevice
-	regs map[string]*registration
+	mu      sync.Mutex
+	binding shortcutBinding
+	regs    map[string]*registration
 
 	life    context.Context
 	end     context.CancelFunc
@@ -102,7 +129,7 @@ type globalShortcuts struct {
 	idle    *sync.Cond
 }
 
-func newGlobalShortcuts(r requests, s *sessions, storePath string, start func(shortcutEvents) (shortcutDevice, error)) *globalShortcuts {
+func newGlobalShortcuts(r requests, s *sessions, storePath string, start func(shortcutEvents) (shortcutBinding, error)) *globalShortcuts {
 	started := time.Now()
 	life, end := context.WithCancel(context.Background())
 	g := &globalShortcuts{
@@ -193,18 +220,18 @@ func ownerOf(s *session) shortcutOwner {
 func (o shortcutOwner) identified() bool { return o.appID != "" }
 
 // device starts the device once.
-func (g *globalShortcuts) device() (shortcutDevice, error) {
+func (g *globalShortcuts) device() (shortcutBinding, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.dev != nil {
-		return g.dev, nil
+	if g.binding != nil {
+		return g.binding, nil
 	}
-	dev, err := g.start(shortcutEvents{pressed: g.event, revoked: g.revoked})
+	binding, err := g.start(shortcutEvents{pressed: g.event, revoked: g.revoked})
 	if err != nil {
 		return nil, fmt.Errorf("no global shortcuts on this compositor: %w", err)
 	}
-	g.dev = dev
-	return dev, nil
+	g.binding = binding
+	return binding, nil
 }
 
 // event signals a press or release to every session that bound the
@@ -288,7 +315,7 @@ func (g *globalShortcuts) release(session dbus.ObjectPath, only func(key string)
 // the compositor connection, and closes every session bound on them.
 func (g *globalShortcuts) loopEnded() {
 	g.mu.Lock()
-	g.dev = nil
+	g.binding = nil
 	g.regs = map[string]*registration{}
 	g.mu.Unlock()
 	for _, s := range g.sessions.each(func(s *session) bool { return s.kind == kindGlobalShortcuts }) {
@@ -458,7 +485,7 @@ func (o globalShortcutsObject) BindShortcuts(handle, session dbus.ObjectPath, sh
 		warnf("global shortcuts: BindShortcuts: %v", err)
 		return ResponseOther, Vardict{}, nil
 	}
-	dev, err := o.g.device()
+	binding, err := o.g.device()
 	if err != nil {
 		warnf("global shortcuts: BindShortcuts: %v", err)
 		return ResponseOther, Vardict{}, nil
@@ -475,19 +502,7 @@ func (o globalShortcutsObject) BindShortcuts(handle, session dbus.ObjectPath, sh
 		return ResponseOther, Vardict{}, nil
 	}
 	defer c.end()
-	var (
-		code      uint32
-		triggerOf func(string) string
-	)
-	switch dev := dev.(type) {
-	case configDevice:
-		code, triggerOf = o.bindConfig(dev, dialogs, c, s, owner, before, shortcuts)
-	case hotkeyDevice:
-		code, triggerOf = o.bindHotkeys(dev, dialogs, c, s, owner, before, shortcuts)
-	default:
-		warnf("global shortcuts: BindShortcuts: a device of unknown kind %T", dev)
-		return ResponseOther, Vardict{}, nil
-	}
+	code, triggerOf := binding.bind(o.g, bindRequest{dialogs: dialogs, c: c, s: s, owner: owner, before: before, shortcuts: shortcuts})
 	if code != ResponseSuccess {
 		return code, Vardict{}, nil
 	}
@@ -500,43 +515,54 @@ func (o globalShortcutsObject) BindShortcuts(handle, session dbus.ObjectPath, sh
 	s.shortcuts.shortcuts = mergeShortcuts(s.shortcuts.shortcuts, shortcuts)
 	merged := slices.Clone(s.shortcuts.shortcuts)
 	s.mu.Unlock()
-	if err := o.g.remember(owner, keptAs(mergeShortcuts(asShortcuts(before), shortcuts), o.g.keptTrigger(dev, owner, before))); err != nil {
+	if err := o.g.remember(owner, keptAs(mergeShortcuts(asShortcuts(before), shortcuts), binding.keptTrigger(o.g, owner, before))); err != nil {
 		warnf("global shortcuts: keeping %s's shortcuts: %v", owner.name, err)
 	}
 	return ResponseSuccess, Vardict{"shortcuts": dbus.MakeVariant(described(merged, triggerOf))}, nil
 }
 
-// bindConfig asks the user to allow the shortcuts the owner did not
-// bind before and registers them all on the configDevice.
-func (o globalShortcutsObject) bindConfig(dev configDevice, dialogs *portaldialogs.Client, c *call, s *session, owner shortcutOwner, before []permissions.Shortcut, shortcuts []shortcut) (uint32, func(string) string) {
-	fresh := slices.DeleteFunc(slices.Clone(shortcuts), func(sc shortcut) bool {
-		return slices.ContainsFunc(before, func(b permissions.Shortcut) bool { return b.ID == sc.ID })
+// configBinding binds on a configDevice: the user allows the
+// shortcuts, and their keys are the compositor config's binds.
+type configBinding struct{ dev configDevice }
+
+// bind asks the user to allow the shortcuts the owner did not bind
+// before and registers them all on the device.
+func (b configBinding) bind(g *globalShortcuts, r bindRequest) (uint32, func(string) string) {
+	fresh := slices.DeleteFunc(slices.Clone(r.shortcuts), func(sc shortcut) bool {
+		return slices.ContainsFunc(r.before, func(b permissions.Shortcut) bool { return b.ID == sc.ID })
 	})
 	if len(fresh) > 0 {
-		allowed, _, err := dialogs.Access(c.on(portaldialogs.ServiceName), c.caller, portaldialogs.AccessRequest{
+		allowed, _, err := r.dialogs.Access(r.c.on(portaldialogs.ServiceName), r.c.caller, portaldialogs.AccessRequest{
 			Title: "Allow global shortcuts?", Subtitle: shortcutsInBackground,
-			Body: consentBody(owner, fresh), GrantLabel: "Allow", DenyLabel: "Deny", Icon: shortcutsIcon,
+			Body: consentBody(r.owner, fresh), GrantLabel: "Allow", DenyLabel: "Deny", Icon: shortcutsIcon,
 		})
-		if code := c.response("global shortcuts", allowed, err); code != ResponseSuccess {
+		if code := r.c.response("global shortcuts", allowed, err); code != ResponseSuccess {
 			return code, nil
 		}
 	}
-	if err := o.g.register(dev, s.path, owner, shortcuts); err != nil {
+	if err := g.register(b.dev, r.s.path, r.owner, r.shortcuts); err != nil {
 		warnf("global shortcuts: %v", err)
 		return ResponseOther, nil
 	}
-	return ResponseSuccess, configTriggers(owner.name)
+	return ResponseSuccess, configTriggers(r.owner.name)
 }
 
-// keptTrigger is the trigger the store keeps for each of the owner's
-// shortcuts: none over a configDevice, its hotkeyTriggers over a
-// hotkeyDevice.
-func (g *globalShortcuts) keptTrigger(dev shortcutDevice, owner shortcutOwner, before []permissions.Shortcut) func(string) string {
-	if _, ok := dev.(hotkeyDevice); !ok {
-		return noTrigger
-	}
-	return g.hotkeyTriggers(owner, before)
+func (configBinding) keptTrigger(*globalShortcuts, shortcutOwner, []permissions.Shortcut) func(string) string {
+	return noTrigger
 }
+
+func (configBinding) shownTrigger(_ *globalShortcuts, owner shortcutOwner, _ []permissions.Shortcut) func(string) string {
+	return configTriggers(owner.name)
+}
+
+func (configBinding) keyEditor(*globalShortcuts, portaldialogs.Caller, *session, []shortcut) (func(), bool) {
+	return nil, false
+}
+
+func (configBinding) keysNote() string { return configKeysNote }
+
+// configKeysNote says the keys are the compositor config's binds.
+const configKeysNote = "Their keys are set in your compositor's binds."
 
 // ListShortcuts replies the session's shortcuts once it bound some,
 // else the ones the app bound in earlier sessions; an unknown session
@@ -560,10 +586,8 @@ func (o globalShortcutsObject) ListShortcuts(_, session dbus.ObjectPath) (uint32
 		list = asShortcuts(before)
 	}
 	triggerOf := configTriggers(owner.name)
-	if dev, err := o.g.device(); err == nil {
-		if _, hotkeys := dev.(hotkeyDevice); hotkeys {
-			triggerOf = o.g.hotkeyTriggers(owner, before)
-		}
+	if binding, err := o.g.device(); err == nil {
+		triggerOf = binding.shownTrigger(o.g, owner, before)
 	}
 	return ResponseSuccess, Vardict{"shortcuts": dbus.MakeVariant(described(list, triggerOf))}, nil
 }
@@ -581,17 +605,15 @@ func (o globalShortcutsObject) ConfigureShortcuts(session dbus.ObjectPath, paren
 	list := slices.Clone(s.shortcuts.shortcuts)
 	s.mu.Unlock()
 	caller := portaldialogs.Caller{AppID: s.appID, ParentWindow: parent}
-	subtitle := "Their keys are set in your compositor's binds."
-	if dev, err := o.g.device(); err == nil {
-		if dev, hotkeys := dev.(hotkeyDevice); hotkeys {
-			if len(list) > 0 {
-				if err := o.g.background(func() { o.g.configureHotkeys(dev, caller, s, list) }); err != nil {
-					return dbusx.Failed(err.Error())
-				}
-				return nil
+	subtitle := configKeysNote
+	if binding, err := o.g.device(); err == nil {
+		if edit, ok := binding.keyEditor(o.g, caller, s, list); ok {
+			if err := o.g.background(edit); err != nil {
+				return dbusx.Failed(err.Error())
 			}
-			subtitle = ""
+			return nil
 		}
+		subtitle = binding.keysNote()
 	}
 	body := "This app has no shortcuts bound."
 	if len(list) > 0 {

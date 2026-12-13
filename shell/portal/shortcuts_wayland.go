@@ -13,8 +13,8 @@ type waylandShortcuts struct {
 // the compositor offers it, else hyprland-global-shortcuts-v1. events
 // run off the loop for each press, release and revocation of a bound
 // key.
-func waylandShortcutsStarter(loop *waylandLoop) func(shortcutEvents) (shortcutDevice, error) {
-	return func(events shortcutEvents) (shortcutDevice, error) {
+func waylandShortcutsStarter(loop *waylandLoop) func(shortcutEvents) (shortcutBinding, error) {
+	return func(events shortcutEvents) (shortcutBinding, error) {
 		type offered struct{ hotkeys, global bool }
 		got, err := answerOnLoop(loop, func(a *app.Application, reply func(offered)) {
 			if a.HotkeysAvailable() {
@@ -27,15 +27,13 @@ func waylandShortcutsStarter(loop *waylandLoop) func(shortcutEvents) (shortcutDe
 		case err != nil:
 			return nil, err
 		case got.hotkeys:
-			return &waylandHotkeys{loop: loop, events: events, apps: map[string]*app.Hotkeys{}}, nil
+			return hotkeyBinding{dev: &waylandHotkeys{loop: loop, events: events, apps: map[string]*app.Hotkeys{}}}, nil
 		case got.global:
-			return waylandShortcuts{loop, events}, nil
+			return configBinding{dev: waylandShortcuts{loop, events}}, nil
 		}
 		return nil, app.ErrGlobalShortcutsUnavailable
 	}
 }
-
-func (waylandShortcuts) shortcutDevice() {}
 
 func (w waylandShortcuts) register(key, id, appID, description, trigger string) (func(), error) {
 	type registered struct {
@@ -65,8 +63,6 @@ type waylandHotkeys struct {
 	// apps are the managers by app id; touched on the loop only.
 	apps map[string]*app.Hotkeys
 }
-
-func (*waylandHotkeys) shortcutDevice() {}
 
 // manager is appID's manager, opened on first use. Call on the loop.
 func (w *waylandHotkeys) manager(a *app.Application, appID string) (*app.Hotkeys, error) {

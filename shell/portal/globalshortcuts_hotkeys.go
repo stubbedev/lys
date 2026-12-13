@@ -15,7 +15,6 @@ import (
 // hotkeyDevice binds the trigger the user chose (waylandHotkeys,
 // xx_hotkey_v1).
 type hotkeyDevice interface {
-	shortcutDevice
 	// bind binds a shortcut of appID under key, the route its events
 	// carry, to trigger once the compositor accepted it; a refused
 	// trigger binds nothing and is an *app.HotkeyDeniedError.
@@ -109,11 +108,19 @@ func refusal(trigger string, denied *app.HotkeyDeniedError) string {
 	return trigger + " cannot be a global shortcut."
 }
 
+// sessionHotkeys are the shortcuts a session of owner binds on dev.
+type sessionHotkeys struct {
+	g       *globalShortcuts
+	dev     hotkeyDevice
+	session dbus.ObjectPath
+	owner   shortcutOwner
+}
+
 // tryAssign is assign with a refusal as the reason to show on the
 // shortcut's row ("" when the trigger was bound) rather than an error;
 // the error is a failure of the compositor connection.
-func (g *globalShortcuts) tryAssign(dev hotkeyDevice, session dbus.ObjectPath, owner shortcutOwner, id, description, trigger string) (string, error) {
-	err := g.assign(dev, session, owner, id, description, trigger)
+func (h sessionHotkeys) tryAssign(id, description, trigger string) (string, error) {
+	err := h.assign(id, description, trigger)
 	var denied *app.HotkeyDeniedError
 	var unparsed *triggerError
 	switch {
@@ -133,18 +140,18 @@ func (e *triggerError) Unwrap() error { return e.err }
 
 // assign gives the owner's shortcut id the trigger label ("" leaves it
 // unassigned) on the compositor, shared by every session of the owner,
-// and adds session to it. A refused trigger changes nothing: a new
+// and adds the session to it. A refused trigger changes nothing: a new
 // shortcut stays unregistered, a bound one keeps its old trigger.
-func (g *globalShortcuts) assign(dev hotkeyDevice, session dbus.ObjectPath, owner shortcutOwner, id, description, trigger string) error {
-	key := shortcutKey(owner.name, id)
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	reg, ok := g.regs[key]
+func (h sessionHotkeys) assign(id, description, trigger string) error {
+	key := shortcutKey(h.owner.name, id)
+	h.g.mu.Lock()
+	defer h.g.mu.Unlock()
+	reg, ok := h.g.regs[key]
 	if !ok {
-		reg = &registration{id: id, owner: owner}
+		reg = &registration{id: id, owner: h.owner}
 	}
 	if !ok || reg.trigger != trigger {
-		hk, err := retrigger(dev, key, owner.name, description, reg.hotkey, trigger)
+		hk, err := h.retrigger(key, description, reg.hotkey, trigger)
 		if err != nil {
 			return err
 		}
@@ -153,16 +160,16 @@ func (g *globalShortcuts) assign(dev hotkeyDevice, session dbus.ObjectPath, owne
 			reg.unregister = hk.unbind
 		}
 	}
-	g.regs[key] = reg
-	if !slices.Contains(reg.sessions, session) {
-		reg.sessions = append(reg.sessions, session)
+	h.g.regs[key] = reg
+	if !slices.Contains(reg.sessions, h.session) {
+		reg.sessions = append(reg.sessions, h.session)
 	}
 	return nil
 }
 
-// retrigger moves hk (nil when unbound) to trigger: binds it, rebinds
-// it, or with "" unbinds it.
-func retrigger(dev hotkeyDevice, key, appID, description string, hk hotkey, trigger string) (hotkey, error) {
+// retrigger moves hk (nil when unbound), routed by key, to trigger:
+// binds it, rebinds it, or with "" unbinds it.
+func (h sessionHotkeys) retrigger(key, description string, hk hotkey, trigger string) (hotkey, error) {
 	if trigger == "" {
 		if hk != nil {
 			hk.unbind()
@@ -174,7 +181,7 @@ func retrigger(dev hotkeyDevice, key, appID, description string, hk hotkey, trig
 		return hk, &triggerError{fmt.Errorf("trigger %q: %w", trigger, err)}
 	}
 	if hk == nil {
-		return dev.bind(key, appID, description, accel)
+		return h.dev.bind(key, h.owner.name, description, accel)
 	}
 	return hk, hk.rebind(accel)
 }
@@ -226,7 +233,7 @@ func (g *globalShortcuts) triggersChanged(owner shortcutOwner) {
 // why. ask shows one pass and reports whether the user confirmed it;
 // editTriggers reports whether every pass was, and fails when the
 // compositor connection does.
-func (g *globalShortcuts) editTriggers(dev hotkeyDevice, session dbus.ObjectPath, owner shortcutOwner, rows []portaldialogs.ShortcutRow, ask func([]portaldialogs.ShortcutRow) ([]portaldialogs.ShortcutTrigger, bool)) (bool, error) {
+func (h sessionHotkeys) editTriggers(rows []portaldialogs.ShortcutRow, ask func([]portaldialogs.ShortcutRow) ([]portaldialogs.ShortcutTrigger, bool)) (bool, error) {
 	descriptions := make(map[string]string, len(rows))
 	for _, r := range rows {
 		descriptions[r.ID] = r.Description
@@ -238,7 +245,7 @@ func (g *globalShortcuts) editTriggers(dev hotkeyDevice, session dbus.ObjectPath
 		}
 		var refused []portaldialogs.ShortcutRow
 		for _, t := range triggers {
-			why, err := g.tryAssign(dev, session, owner, t.ID, descriptions[t.ID], t.Trigger)
+			why, err := h.tryAssign(t.ID, descriptions[t.ID], t.Trigger)
 			if err != nil {
 				return false, err
 			}
@@ -251,26 +258,31 @@ func (g *globalShortcuts) editTriggers(dev hotkeyDevice, session dbus.ObjectPath
 	return true, nil
 }
 
-// bindHotkeys binds the session's shortcuts on the hotkeyDevice: the
-// ones the owner bound before take their kept triggers with no dialog;
-// the rest, and kept ones the compositor now refuses, go to the editor,
-// starting from the app's preferred trigger. A cancel or a failure
-// leaves the shortcuts this call bound unbound again.
-func (o globalShortcutsObject) bindHotkeys(dev hotkeyDevice, dialogs *portaldialogs.Client, c *call, s *session, owner shortcutOwner, before []permissions.Shortcut, shortcuts []shortcut) (uint32, func(string) string) {
-	joined := o.g.unjoined(s.path, owner, shortcuts)
+// hotkeyBinding binds on a hotkeyDevice: the user gives each shortcut
+// its key in the shell's editor.
+type hotkeyBinding struct{ dev hotkeyDevice }
+
+// bind binds the session's shortcuts on the device: the ones the owner
+// bound before take their kept triggers with no dialog; the rest, and
+// kept ones the compositor now refuses, go to the editor, starting from
+// the app's preferred trigger. A cancel or a failure leaves the
+// shortcuts this call bound unbound again.
+func (b hotkeyBinding) bind(g *globalShortcuts, r bindRequest) (uint32, func(string) string) {
+	h := sessionHotkeys{g: g, dev: b.dev, session: r.s.path, owner: r.owner}
+	joined := g.unjoined(r.s.path, r.owner, r.shortcuts)
 	fail := func(code uint32) (uint32, func(string) string) {
-		o.g.release(s.path, func(key string) bool { return joined[key] })
+		g.release(r.s.path, func(key string) bool { return joined[key] })
 		return code, nil
 	}
 	var rows []portaldialogs.ShortcutRow
-	for _, sc := range shortcuts {
-		kept := slices.IndexFunc(before, func(b permissions.Shortcut) bool { return b.ID == sc.ID })
+	for _, sc := range r.shortcuts {
+		kept := slices.IndexFunc(r.before, func(b permissions.Shortcut) bool { return b.ID == sc.ID })
 		if kept < 0 {
 			rows = append(rows, portaldialogs.ShortcutRow{ID: sc.ID, Description: shownAs(sc), Trigger: preferredTrigger(sc)})
 			continue
 		}
-		trigger := before[kept].Trigger
-		why, err := o.g.tryAssign(dev, s.path, owner, sc.ID, shownAs(sc), trigger)
+		trigger := r.before[kept].Trigger
+		why, err := h.tryAssign(sc.ID, shownAs(sc), trigger)
 		if err != nil {
 			warnf("global shortcuts: %v", err)
 			return fail(ResponseOther)
@@ -280,11 +292,11 @@ func (o globalShortcutsObject) bindHotkeys(dev hotkeyDevice, dialogs *portaldial
 		}
 	}
 	code := ResponseSuccess
-	confirmed, err := o.g.editTriggers(dev, s.path, owner, rows, func(rows []portaldialogs.ShortcutRow) ([]portaldialogs.ShortcutTrigger, bool) {
-		ok, triggers, err := dialogs.BindShortcuts(c.on(portaldialogs.ServiceName), c.caller, portaldialogs.ShortcutsRequest{
-			Title: shortcutsTitle, Note: shortcutsNote(owner), Rows: rows,
+	confirmed, err := h.editTriggers(rows, func(rows []portaldialogs.ShortcutRow) ([]portaldialogs.ShortcutTrigger, bool) {
+		ok, triggers, err := r.dialogs.BindShortcuts(r.c.on(portaldialogs.ServiceName), r.c.caller, portaldialogs.ShortcutsRequest{
+			Title: shortcutsTitle, Note: shortcutsNote(r.owner), Rows: rows,
 		})
-		code = c.response("global shortcuts", ok, err)
+		code = r.c.response("global shortcuts", ok, err)
 		return triggers, code == ResponseSuccess
 	})
 	if err != nil {
@@ -294,8 +306,27 @@ func (o globalShortcutsObject) bindHotkeys(dev hotkeyDevice, dialogs *portaldial
 	if !confirmed {
 		return fail(code)
 	}
-	return ResponseSuccess, o.g.hotkeyTriggers(owner, before)
+	return ResponseSuccess, g.hotkeyTriggers(r.owner, r.before)
 }
+
+func (hotkeyBinding) keptTrigger(g *globalShortcuts, owner shortcutOwner, before []permissions.Shortcut) func(string) string {
+	return g.hotkeyTriggers(owner, before)
+}
+
+func (hotkeyBinding) shownTrigger(g *globalShortcuts, owner shortcutOwner, before []permissions.Shortcut) func(string) string {
+	return g.hotkeyTriggers(owner, before)
+}
+
+// keyEditor reopens the editor over the session's shortcuts; with none
+// there is nothing to edit.
+func (b hotkeyBinding) keyEditor(g *globalShortcuts, caller portaldialogs.Caller, s *session, list []shortcut) (func(), bool) {
+	if len(list) == 0 {
+		return nil, false
+	}
+	return func() { g.configureHotkeys(b.dev, caller, s, list) }, true
+}
+
+func (hotkeyBinding) keysNote() string { return "" }
 
 // unjoined are the routes of the shortcuts session is not yet in.
 func (g *globalShortcuts) unjoined(session dbus.ObjectPath, owner shortcutOwner, shortcuts []shortcut) map[string]bool {
@@ -326,7 +357,8 @@ func (g *globalShortcuts) configureHotkeys(dev hotkeyDevice, caller portaldialog
 	ctx, cancel := context.WithTimeout(g.life, configureDialogTimeout)
 	defer cancel()
 	dialogs := portaldialogs.NewClient(g.conn)
-	if _, err := g.editTriggers(dev, s.path, owner, rows, func(rows []portaldialogs.ShortcutRow) ([]portaldialogs.ShortcutTrigger, bool) {
+	h := sessionHotkeys{g: g, dev: dev, session: s.path, owner: owner}
+	if _, err := h.editTriggers(rows, func(rows []portaldialogs.ShortcutRow) ([]portaldialogs.ShortcutTrigger, bool) {
 		ok, triggers, err := dialogs.BindShortcuts(ctx, caller, portaldialogs.ShortcutsRequest{Title: shortcutsTitle, Note: shortcutsNote(owner), Rows: rows})
 		if err != nil {
 			warnf("global shortcuts: configure dialog: %v", err)

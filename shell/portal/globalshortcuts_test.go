@@ -22,8 +22,6 @@ type fakeShortcuts struct {
 	unregistered dbustest.Var[[]string]
 }
 
-func (*fakeShortcuts) shortcutDevice() {}
-
 func (f *fakeShortcuts) register(key, id, appID, description, trigger string) (func(), error) {
 	f.registered.Update(func(r []string) []string { return append(r, appID+"/"+id+"|"+description+"|"+trigger) })
 	return func() {
@@ -38,12 +36,12 @@ func shortcutsRig(t *testing.T, startErr error) (*rig, *fakeShortcuts, *fakeDial
 	f := &fakeShortcuts{}
 	store := filepath.Join(t.TempDir(), "portal-shortcuts.json")
 	r := newRig(t, func(b *Backend) {
-		b.shortcuts = newGlobalShortcuts(b.requests, b.sessions, store, func(events shortcutEvents) (shortcutDevice, error) {
+		b.shortcuts = newGlobalShortcuts(b.requests, b.sessions, store, func(events shortcutEvents) (shortcutBinding, error) {
 			if startErr != nil {
 				return nil, startErr
 			}
 			f.onEvent.Store(events.pressed)
-			return f, nil
+			return configBinding{dev: f}, nil
 		})
 		b.shortcuts.now = func() uint64 { return 1234 }
 	})
@@ -307,8 +305,12 @@ func TestGlobalShortcutsConfigure(t *testing.T) {
 		t.Fatal(err)
 	}
 	waittest.Until(t, func() bool { return len(d.callers.Load()) == 2 }, "the configure dialog to be asked")
-	if body := d.asked.Load()[0].(portaldialogs.AccessRequest).Body; !strings.Contains(body, "Mic") || !strings.Contains(body, "global, org.app:mic") {
+	shown := d.asked.Load()[0].(portaldialogs.AccessRequest)
+	if body := shown.Body; !strings.Contains(body, "Mic") || !strings.Contains(body, "global, org.app:mic") {
 		t.Errorf("configure shows %q", body)
+	}
+	if shown.Subtitle != configKeysNote {
+		t.Errorf("configure is subtitled %q, want where the keys are set", shown.Subtitle)
 	}
 	if err := r.obj.Call(GlobalShortcutsIface+".ConfigureShortcuts", 0, sessC, "", Vardict{}).Err; err == nil {
 		t.Error("ConfigureShortcuts on an unknown session succeeded")
