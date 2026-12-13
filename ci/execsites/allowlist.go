@@ -77,12 +77,18 @@ type packagingEntryJSON struct {
 	verdict
 }
 
+type listReader struct {
+	dec    *json.Decoder
+	name   string
+	lineAt func(int64) int
+	errs   []error
+}
+
 func parseAllowlist(name string, data []byte) (allowlist, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
-	lineAt := lineIndex(data)
+	r := &listReader{dec: dec, name: name, lineAt: lineIndex(data)}
 	var list allowlist
-	var errs []error
 	seen := map[string]bool{}
 	if err := expectDelim(dec, '{'); err != nil {
 		return allowlist{}, fmt.Errorf("%s: %w", name, err)
@@ -99,14 +105,14 @@ func parseAllowlist(name string, data []byte) (allowlist, error) {
 		seen[section] = true
 		switch section {
 		case "go":
-			list.goEntries, err = decodeSection(dec, name, lineAt, &errs, func(e goEntryJSON) (goKey, error) {
+			list.goEntries, err = decodeSection(r, func(e goEntryJSON) (goKey, error) {
 				if e.Package == "" || e.Function == "" || e.Program == "" {
 					return goKey{}, errors.New("a go entry names its package, function and program")
 				}
 				return goKey{e.Package, e.Function, e.Program}, e.check()
 			})
 		case "packaging":
-			list.packagingEntries, err = decodeSection(dec, name, lineAt, &errs, func(e packagingEntryJSON) (packagingKey, error) {
+			list.packagingEntries, err = decodeSection(r, func(e packagingEntryJSON) (packagingKey, error) {
 				if e.File == "" || e.Program == "" {
 					return packagingKey{}, errors.New("a packaging entry names its file and program")
 				}
@@ -125,7 +131,7 @@ func parseAllowlist(name string, data []byte) (allowlist, error) {
 	if _, err := dec.Token(); err == nil {
 		return allowlist{}, fmt.Errorf("%s: data after the top-level object", name)
 	}
-	return list, errors.Join(errs...)
+	return list, errors.Join(r.errs...)
 }
 
 func (v verdict) check() error {
@@ -144,31 +150,31 @@ func (v verdict) check() error {
 	return errors.Join(errs...)
 }
 
-func decodeSection[J any, K comparable](dec *json.Decoder, name string, lineAt func(int64) int, errs *[]error, parse func(J) (K, error)) ([]entry[K], error) {
-	if err := expectDelim(dec, '['); err != nil {
+func decodeSection[J any, K comparable](r *listReader, parse func(J) (K, error)) ([]entry[K], error) {
+	if err := expectDelim(r.dec, '['); err != nil {
 		return nil, err
 	}
 	var entries []entry[K]
 	first := map[K]int{}
-	for dec.More() {
-		line := lineAt(dec.InputOffset())
+	for r.dec.More() {
+		line := r.lineAt(r.dec.InputOffset())
 		var raw J
-		if err := dec.Decode(&raw); err != nil {
-			return nil, fmt.Errorf("%s:%d: %w", name, line, err)
+		if err := r.dec.Decode(&raw); err != nil {
+			return nil, fmt.Errorf("%s:%d: %w", r.name, line, err)
 		}
 		key, err := parse(raw)
 		if err != nil {
-			*errs = append(*errs, fmt.Errorf("%s:%d: %w", name, line, err))
+			r.errs = append(r.errs, fmt.Errorf("%s:%d: %w", r.name, line, err))
 			continue
 		}
 		if prev, ok := first[key]; ok {
-			*errs = append(*errs, fmt.Errorf("%s:%d: %v repeats the entry on line %d", name, line, key, prev))
+			r.errs = append(r.errs, fmt.Errorf("%s:%d: %v repeats the entry on line %d", r.name, line, key, prev))
 			continue
 		}
 		first[key] = line
 		entries = append(entries, entry[K]{key: key, line: line})
 	}
-	return entries, expectDelim(dec, ']')
+	return entries, expectDelim(r.dec, ']')
 }
 
 func expectDelim(dec *json.Decoder, want json.Delim) error {
