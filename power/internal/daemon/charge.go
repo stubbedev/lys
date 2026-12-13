@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/power/internal/dock"
 	"github.com/stubbedev/lys/power/internal/history"
 	"github.com/stubbedev/lys/power/internal/statefile"
+	"github.com/stubbedev/lys/power/internal/supply"
 )
 
 // ChargeAction is the polkit action that chooses the charge limit, asks
@@ -30,7 +31,7 @@ import (
 const ChargeAction polkit.Action = "dev.stubbe.lys.power.charge"
 
 // ChargeInput gathers what the charge policy decides on at now.
-func ChargeInput(cfg config.Config, now time.Time, onAC bool) (chargepolicy.Input, error) {
+func ChargeInput(cfg config.Config, now time.Time, mains supply.Mains) (chargepolicy.Input, error) {
 	limit, err := ReadLimit(cfg.LimitPath())
 	if err != nil {
 		return chargepolicy.Input{}, err
@@ -52,7 +53,7 @@ func ChargeInput(cfg config.Config, now time.Time, onAC bool) (chargepolicy.Inpu
 		return chargepolicy.Input{}, err
 	}
 	return chargepolicy.Input{
-		Now: now, Limit: limit, OnAC: onAC, Requested: requested,
+		Now: now, Limit: limit, Mains: mains, Requested: requested,
 		Dock: docked, History: entries, Departure: departure,
 	}, nil
 }
@@ -118,8 +119,8 @@ func clearDocked(cfg config.Config) error {
 
 // markDocked sets the docked mark for the AC session once the laptop is
 // seen docked on AC.
-func markDocked(cfg config.Config, onAC bool, state charge.Dock) error {
-	if !onAC || state != charge.DockDocked {
+func markDocked(cfg config.Config, mains supply.Mains, state charge.Dock) error {
+	if mains == supply.Unplugged || state != charge.DockDocked {
 		return nil
 	}
 	path := cfg.DockedPath()

@@ -237,12 +237,12 @@ func status(cfg config.Config, now time.Time, conn *dbus.Conn) (string, error) {
 	sup := supply.Supply{Dir: cfg.SupplyDir}
 
 	var out []byte
-	onAC, err := sup.OnAC()
+	mains, err := sup.Mains()
 	if err != nil {
 		return "", err
 	}
 	state := "on battery"
-	if onAC {
+	if mains == supply.Plugged {
 		state = "connected"
 	}
 	out = fmt.Appendf(out, "AC:          %s\n", state)
@@ -262,7 +262,7 @@ func status(cfg config.Config, now time.Time, conn *dbus.Conn) (string, error) {
 		}
 	}
 
-	in, err := daemon.ChargeInput(cfg, now, onAC)
+	in, err := daemon.ChargeInput(cfg, now, mains)
 	if err != nil {
 		return "", err
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
+	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/internal/sysfs"
 	"github.com/stubbedev/lys/power/profile"
 )
@@ -264,10 +265,10 @@ func TestAMachineWithoutKnobsIsEmpty(t *testing.T) {
 
 func TestPick(t *testing.T) {
 	t.Parallel()
-	if got := Pick(true); got != profile.Performance {
+	if got := Pick(supply.Plugged); got != profile.Performance {
 		t.Errorf("Pick(AC) = %q", got)
 	}
-	if got := Pick(false); got != profile.PowerSaver {
+	if got := Pick(supply.Unplugged); got != profile.PowerSaver {
 		t.Errorf("Pick(battery) = %q", got)
 	}
 }

@@ -104,15 +104,15 @@ func (p Probe) battery() (bool, *uint64, error) {
 	if err != nil || battery == nil {
 		return false, nil, err
 	}
-	onAC, err := p.Supply.OnAC()
+	mains, err := p.Supply.Mains()
 	if err != nil {
 		return false, nil, err
 	}
 	energy, known, err := battery.EnergyMicrowattHours()
 	if err != nil || !known {
-		return !onAC, nil, err
+		return mains == supply.Unplugged, nil, err
 	}
-	return !onAC, &energy, nil
+	return mains == supply.Unplugged, &energy, nil
 }
 
 func (p Probe) wakeups() (map[string]uint64, error) {

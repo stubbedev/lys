@@ -58,7 +58,7 @@ func TestSourceIsTheBatteryAndWhetherACIsOnline(t *testing.T) {
 	}
 }
 
-func TestOnAC(t *testing.T) {
+func TestMains(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 
@@ -66,25 +66,25 @@ func TestOnAC(t *testing.T) {
 	sourceFixture(t, dir, "ucsi-1", "USB", "0")
 
 	sup := Supply{Dir: dir}
-	if onAC, err := sup.OnAC(); err != nil || onAC {
-		t.Errorf("OnAC() = (%v, %v), want (false, nil)", onAC, err)
+	if mains, err := sup.Mains(); err != nil || mains != Unplugged {
+		t.Errorf("Mains() = (%v, %v), want (Unplugged, nil)", mains, err)
 	}
 
 	sourceFixture(t, dir, "ucsi-1", "USB", "1")
-	if onAC, err := sup.OnAC(); err != nil || !onAC {
-		t.Errorf("OnAC() = (%v, %v), want (true, nil)", onAC, err)
+	if mains, err := sup.Mains(); err != nil || mains != Plugged {
+		t.Errorf("Mains() = (%v, %v), want (Plugged, nil)", mains, err)
 	}
 }
 
-func TestOnACIgnoresOtherTypes(t *testing.T) {
+func TestMainsIgnoresOtherTypes(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	sourceFixture(t, dir, "BAT0", "Battery", "1")
 	sourceFixture(t, dir, "broken", "UPS", "1")
 
 	sup := Supply{Dir: dir}
-	if onAC, err := sup.OnAC(); err != nil || onAC {
-		t.Errorf("OnAC() = (%v, %v), want (false, nil)", onAC, err)
+	if mains, err := sup.Mains(); err != nil || mains != Unplugged {
+		t.Errorf("Mains() = (%v, %v), want (Unplugged, nil)", mains, err)
 	}
 }
 

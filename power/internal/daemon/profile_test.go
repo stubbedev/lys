@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/power/internal/daemon"
 	"github.com/stubbedev/lys/power/internal/profiles"
+	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/profile"
 )
 
@@ -49,7 +50,7 @@ func (f *fixture) platformProfile(t *testing.T, current, choices string) {
 
 func TestNoKnobsLoadNoProfile(t *testing.T) {
 	f := newFixture(t)
-	pp, err := daemon.LoadProfile(f.cfg, true)
+	pp, err := daemon.LoadProfile(f.cfg, supply.Plugged)
 	if err != nil || pp != nil {
 		t.Errorf("LoadProfile = %v, %v; want none on a machine without knobs", pp, err)
 	}
@@ -58,7 +59,7 @@ func TestNoKnobsLoadNoProfile(t *testing.T) {
 func TestAProfileIsAppliedKeptAndLoadedAgain(t *testing.T) {
 	f := newFixture(t)
 	f.platformProfile(t, "balanced", "low-power balanced performance")
-	pp, err := daemon.LoadProfile(f.cfg, false)
+	pp, err := daemon.LoadProfile(f.cfg, supply.Unplugged)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +72,7 @@ func TestAProfileIsAppliedKeptAndLoadedAgain(t *testing.T) {
 	if got := f.sysRead(t, platformProfile); got != "performance" {
 		t.Errorf("platform_profile = %q, want performance", got)
 	}
-	again, err := daemon.LoadProfile(f.cfg, false)
+	again, err := daemon.LoadProfile(f.cfg, supply.Unplugged)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +94,7 @@ func TestAnEvaluationSetsBackAKnobThatDriftedAndLeavesStableOnesAlone(t *testing
 	epp := "devices/system/cpu/cpufreq/policy0/energy_performance_preference"
 	f.sysWrite(t, epp, "default")
 	f.sysWrite(t, "devices/system/cpu/cpufreq/policy0/energy_performance_available_preferences", "default performance balance_performance balance_power power")
-	pp, err := daemon.LoadProfile(f.cfg, true)
+	pp, err := daemon.LoadProfile(f.cfg, supply.Plugged)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +151,7 @@ func (f *fixture) evalWith(t *testing.T, pc daemon.ProfileSetter) daemon.Result 
 func TestAProfileThatCannotBeAppliedIsNotKept(t *testing.T) {
 	f := newFixture(t)
 	f.platformProfile(t, "balanced", "custom")
-	pp, err := daemon.LoadProfile(f.cfg, true)
+	pp, err := daemon.LoadProfile(f.cfg, supply.Plugged)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +172,7 @@ func TestAMalformedKeptProfileIsAnError(t *testing.T) {
 	if err := os.WriteFile(f.cfg.ProfilePath(), []byte("turbo"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := daemon.LoadProfile(f.cfg, true); err == nil || !strings.Contains(err.Error(), f.cfg.ProfilePath()) {
+	if _, err := daemon.LoadProfile(f.cfg, supply.Plugged); err == nil || !strings.Contains(err.Error(), f.cfg.ProfilePath()) {
 		t.Errorf("LoadProfile = %v, want the malformed %s", err, f.cfg.ProfilePath())
 	}
 }

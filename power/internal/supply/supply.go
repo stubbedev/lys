@@ -37,10 +37,23 @@ type Battery struct {
 	Path string
 }
 
-// OnAC reports whether any mains or USB-C source is currently online. Both
+// Mains is whether a mains or USB-C source is online, with or without a
+// battery beside it.
+type Mains uint8
+
+const (
+	Unplugged Mains = iota
+	Plugged
+)
+
+// Mains reads whether any mains or USB-C source is currently online. Both
 // types matter: a USB-C-only charger may never fire a Mains event.
-func (s Supply) OnAC() (bool, error) {
-	return powersupply.OnAC(s.Dir)
+func (s Supply) Mains() (Mains, error) {
+	online, err := powersupply.OnAC(s.Dir)
+	if err != nil || !online {
+		return Unplugged, err
+	}
+	return Plugged, nil
 }
 
 // Source is what powers the machine.
@@ -73,20 +86,20 @@ func (s Supply) Source() (Source, error) {
 	if battery == nil {
 		return NoBattery, nil
 	}
-	onAC, err := s.OnAC()
+	mains, err := s.Mains()
 	if err != nil {
 		return NoBattery, fmt.Errorf("reading power supplies: %w", err)
 	}
-	return SourceOf(battery, onAC), nil
+	return SourceOf(battery, mains), nil
 }
 
-// SourceOf is the source of a machine with battery, nil for none, and AC
-// online or not.
-func SourceOf(battery *Battery, onAC bool) Source {
+// SourceOf is the source of a machine with battery, nil for none, and
+// mains.
+func SourceOf(battery *Battery, mains Mains) Source {
 	switch {
 	case battery == nil:
 		return NoBattery
-	case onAC:
+	case mains == Plugged:
 		return OnAC
 	default:
 		return OnBattery

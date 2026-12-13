@@ -49,7 +49,7 @@ type PowerProfile struct {
 // LoadProfile is the profile last set, or the one for the power source
 // when none was, over the knobs under cfg's sysfs; nil when there are
 // none.
-func LoadProfile(cfg config.Config, onAC bool) (*PowerProfile, error) {
+func LoadProfile(cfg config.Config, mains supply.Mains) (*PowerProfile, error) {
 	knobs, err := profiles.Find(cfg.SysDir, sysfs.Write)
 	if err != nil || knobs.Empty() {
 		return nil, err
@@ -59,7 +59,7 @@ func LoadProfile(cfg config.Config, onAC bool) (*PowerProfile, error) {
 		return nil, err
 	}
 	if active == "" {
-		active = profiles.Pick(onAC)
+		active = profiles.Pick(mains)
 	}
 	return &PowerProfile{knobs: knobs, path: cfg.ProfilePath(), active: active}, nil
 }
@@ -88,11 +88,11 @@ func OpenProfile(ctx context.Context, cfg config.Config, log *slog.Logger, conn 
 			return nil, err
 		}
 	}
-	onAC, err := supply.Supply{Dir: cfg.SupplyDir}.OnAC()
+	mains, err := supply.Supply{Dir: cfg.SupplyDir}.Mains()
 	if err != nil {
 		return nil, fmt.Errorf("reading power supplies: %w", err)
 	}
-	pp, err := LoadProfile(cfg, onAC)
+	pp, err := LoadProfile(cfg, mains)
 	if err != nil || pp == nil {
 		if pp == nil && err == nil {
 			log.Info("no power profile to set: neither a platform profile nor a cpufreq energy preference")

@@ -110,12 +110,12 @@ func Eval(cfg config.Config, log *slog.Logger, now time.Time, pc ProfileSetter) 
 	at := history.At(now)
 	sup := supply.Supply{Dir: cfg.SupplyDir}
 
-	onAC, err := sup.OnAC()
+	mains, err := sup.Mains()
 	if err != nil {
 		return Result{}, fmt.Errorf("reading power supplies: %w", err)
 	}
 	cur := acBattery
-	if onAC {
+	if mains == supply.Plugged {
 		cur = acMains
 	}
 	prev, err := readLastAC(cfg.LastACPath())
@@ -124,7 +124,7 @@ func Eval(cfg config.Config, log *slog.Logger, now time.Time, pc ProfileSetter) 
 	}
 	var result Result
 
-	in, err := ChargeInput(cfg, now, onAC)
+	in, err := ChargeInput(cfg, now, mains)
 	if err != nil {
 		return result, err
 	}
@@ -138,7 +138,7 @@ func Eval(cfg config.Config, log *slog.Logger, now time.Time, pc ProfileSetter) 
 		if err := writeLastAC(cfg.LastACPath(), cur); err != nil {
 			return result, err
 		}
-		result.ProfileSet, result.ProfileErr = applyProfile(log, pc, onAC)
+		result.ProfileSet, result.ProfileErr = applyProfile(log, pc, mains)
 	} else {
 		result.ProfileDrift, result.ProfileErr = keepProfile(log, pc)
 	}
@@ -160,7 +160,7 @@ func Eval(cfg config.Config, log *slog.Logger, now time.Time, pc ProfileSetter) 
 			return result, err
 		}
 	}
-	if err := markDocked(cfg, onAC, in.Dock); err != nil {
+	if err := markDocked(cfg, mains, in.Dock); err != nil {
 		return result, err
 	}
 
@@ -168,7 +168,7 @@ func Eval(cfg config.Config, log *slog.Logger, now time.Time, pc ProfileSetter) 
 	if err != nil {
 		return result, fmt.Errorf("finding battery: %w", err)
 	}
-	result.Source = supply.SourceOf(battery, onAC)
+	result.Source = supply.SourceOf(battery, mains)
 	if battery == nil {
 		return result, nil
 	}
@@ -197,11 +197,11 @@ func Eval(cfg config.Config, log *slog.Logger, now time.Time, pc ProfileSetter) 
 // applyProfile switches to the profile for the power source and returns
 // it, with why it failed. Profile trouble never blocks the threshold half
 // of the policy: it is logged and returned.
-func applyProfile(log *slog.Logger, pc ProfileSetter, onAC bool) (profile.Profile, error) {
+func applyProfile(log *slog.Logger, pc ProfileSetter, mains supply.Mains) (profile.Profile, error) {
 	if pc == nil {
 		return "", nil
 	}
-	want := profiles.Pick(onAC)
+	want := profiles.Pick(mains)
 	if err := pc.Set(want); err != nil {
 		log.Error("switching the power profile on an AC edge", "profile", want, "err", err)
 		return "", err

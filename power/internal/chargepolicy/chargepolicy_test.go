@@ -20,7 +20,7 @@ func unplugs(minute int, docked bool) []history.Entry {
 }
 
 func onAC(now time.Time) Input {
-	return Input{Now: now, Limit: charge.DefaultLimit, OnAC: true, Dock: charge.DockUnknown}
+	return Input{Now: now, Limit: charge.DefaultLimit, Mains: supply.Plugged, Dock: charge.DockUnknown}
 }
 
 var full = supply.Thresholds{Start: 95, End: 100}
@@ -73,7 +73,7 @@ func TestAHundredTurnsTheHoldOff(t *testing.T) {
 
 func TestOnBatteryTheLimitHoldsWhateverIsAhead(t *testing.T) {
 	in := onAC(at(8, 0))
-	in.OnAC, in.Requested, in.Departure, in.History = false, true, at(9, 0), unplugs(9*60, false)
+	in.Mains, in.Requested, in.Departure, in.History = supply.Unplugged, true, at(9, 0), unplugs(9*60, false)
 	got := Decide(in)
 	if got.Thresholds != Thresholds(charge.DefaultLimit) || got.State.Reason != charge.ReasonHolding || !got.Recheck.IsZero() {
 		t.Errorf("%+v", got)

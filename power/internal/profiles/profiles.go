@@ -17,6 +17,7 @@ import (
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
+	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/profile"
 )
 
@@ -173,10 +174,10 @@ func Rival(ctx context.Context, conn *dbus.Conn) error {
 	return nil
 }
 
-// Pick is the profile for the power source: full performance on AC,
+// Pick is the profile for mains: full performance plugged in,
 // power-saver on battery.
-func Pick(onAC bool) profile.Profile {
-	if onAC {
+func Pick(mains supply.Mains) profile.Profile {
+	if mains == supply.Plugged {
 		return profile.Performance
 	}
 	return profile.PowerSaver

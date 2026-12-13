@@ -22,7 +22,7 @@ const Window = time.Duration(config.TopupWindowMin) * time.Minute
 type Input struct {
 	Now       time.Time
 	Limit     charge.Limit
-	OnAC      bool
+	Mains     supply.Mains
 	Requested bool
 	Dock      charge.Dock
 	History   []history.Entry
@@ -61,7 +61,7 @@ func Decide(in Input) Decision {
 	switch {
 	case !in.Limit.Holds():
 		return decide(charge.ReasonUnlimited, time.Time{}, time.Time{})
-	case !in.OnAC:
+	case in.Mains == supply.Unplugged:
 		return decide(charge.ReasonHolding, time.Time{}, time.Time{})
 	case in.Requested:
 		return decide(charge.ReasonRequested, time.Time{}, time.Time{})
