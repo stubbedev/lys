@@ -892,12 +892,22 @@ func (p *parser) optColor(a *At[string], key string, fallback render.Straight) r
 	return p.color(*a, key, fallback)
 }
 
-func (p *parser) atLeast(a *At[int], key string, fallback, lo int, rule string) int {
+type intFloor struct {
+	lo   int
+	rule string
+}
+
+var (
+	positiveInts    = intFloor{1, "a positive number"}
+	nonNegativeInts = intFloor{0, "zero or more"}
+)
+
+func (p *parser) atLeast(a *At[int], key string, fallback int, f intFloor) int {
 	if a == nil {
 		return fallback
 	}
-	if a.V < lo {
-		p.fail(a.Line, key, "%d is not %s", a.V, rule)
+	if a.V < f.lo {
+		p.fail(a.Line, key, "%d is not %s", a.V, f.rule)
 		return fallback
 	}
 	return a.V
@@ -908,23 +918,23 @@ const (
 	maxBlurPasses  = 4
 )
 
-func (p *parser) within(a *At[int], key string, fallback, lo, hi int) int {
+func (p *parser) within(a *At[int], key string, fallback int, r interval[int]) int {
 	if a == nil {
 		return fallback
 	}
-	if a.V < lo || a.V > hi {
-		p.fail(a.Line, key, "%d is not from %d to %d", a.V, lo, hi)
+	if !r.holds(a.V) {
+		p.fail(a.Line, key, "%d is not %s", a.V, r)
 		return fallback
 	}
 	return a.V
 }
 
 func (p *parser) positive(a *At[int], key string, fallback int) int {
-	return p.atLeast(a, key, fallback, 1, "a positive number")
+	return p.atLeast(a, key, fallback, positiveInts)
 }
 
 func (p *parser) nonNegative(a *At[int], key string, fallback int) int {
-	return p.atLeast(a, key, fallback, 0, "zero or more")
+	return p.atLeast(a, key, fallback, nonNegativeInts)
 }
 
 func (p *parser) repeat(a *At[int], key string, fallback int32) int32 {
@@ -1065,7 +1075,7 @@ func (p *parser) dragPreview(r rawDragPreview, def compositor.DragPreview) compo
 }
 
 func (p *parser) opacity(a *At[float64], key string, fallback float32) float32 {
-	if v := p.between(a, key, 0, 1, false); v != nil {
+	if v := p.between(a, key, closed(0, 1)); v != nil {
 		return float32(*v)
 	}
 	return fallback
@@ -1078,7 +1088,7 @@ func (p *parser) shadow(r rawShadow, def compositor.Shadow) compositor.Shadow {
 	}
 	s.Sharp = r.Sharp != nil && *r.Sharp
 	s.Range = p.nonNegative(r.Range, "decoration.shadow.range", def.Range)
-	s.Power = p.within(r.RenderPower, "decoration.shadow.render_power", def.Power, 1, maxShadowPower)
+	s.Power = p.within(r.RenderPower, "decoration.shadow.render_power", def.Power, closedInts(1, maxShadowPower))
 	if r.Offset != nil {
 		if v := r.Offset.V; len(v) == 2 {
 			s.Offset = image.Pt(v[0], v[1])
@@ -1086,7 +1096,7 @@ func (p *parser) shadow(r rawShadow, def compositor.Shadow) compositor.Shadow {
 			p.fail(r.Offset.Line, "decoration.shadow.offset", "%v is not [x, y]", v)
 		}
 	}
-	if v := p.between(r.Scale, "decoration.shadow.scale", 0, 1, true); v != nil {
+	if v := p.between(r.Scale, "decoration.shadow.scale", aboveZero(1)); v != nil {
 		s.Scale = *v
 	}
 	s.Active = p.optColor(r.Color, "decoration.shadow.color", def.Active)
@@ -1142,7 +1152,7 @@ func (p *parser) tint(a *At[string], key string) render.Color {
 
 func (p *parser) look(r rawLook, key string) wm.LookOverride {
 	factor := func(a *At[float64], name string) *float32 {
-		v := p.between(a, key+"."+name, 0, 4, false)
+		v := p.between(a, key+"."+name, closed(0, 4))
 		if v == nil {
 			return nil
 		}
@@ -1150,7 +1160,7 @@ func (p *parser) look(r rawLook, key string) wm.LookOverride {
 		return &s
 	}
 	strength := func(a *At[float64], name string) *float32 {
-		v := p.between(a, key+"."+name, 0, 1, false)
+		v := p.between(a, key+"."+name, closed(0, 1))
 		if v == nil {
 			return nil
 		}
@@ -1334,10 +1344,10 @@ func (p *parser) output(i int, at At[rawOutput], corners compositor.HotCornerSet
 	if v := choice(p, r.HDR, key+".hdr", hdrPolicies); v != nil {
 		rule.HDR = *v
 	}
-	if v := p.between(r.SDRBrightness, key+".sdr_brightness", minLuminance, maxLuminance, false); v != nil {
+	if v := p.between(r.SDRBrightness, key+".sdr_brightness", closed(minLuminance, maxLuminance)); v != nil {
 		rule.SDRBrightness = *v
 	}
-	if v := p.between(r.HDRPeak, key+".hdr_peak", minLuminance, maxLuminance, false); v != nil {
+	if v := p.between(r.HDRPeak, key+".hdr_peak", closed(minLuminance, maxLuminance)); v != nil {
 		rule.HDRPeak = *v
 	}
 	if r.ICC != nil {
@@ -1432,16 +1442,36 @@ func choice[T any](p *parser, a *At[string], key string, names map[string]T) *T 
 	return &v
 }
 
-func (p *parser) between(a *At[float64], key string, lo, hi float64, open bool) *float64 {
+type interval[T int | float64] struct {
+	lo, hi  T
+	openLow bool
+}
+
+func closed(lo, hi float64) interval[float64] { return interval[float64]{lo: lo, hi: hi} }
+
+func closedInts(lo, hi int) interval[int] { return interval[int]{lo: lo, hi: hi} }
+
+func aboveZero(hi float64) interval[float64] {
+	return interval[float64]{hi: hi, openLow: true}
+}
+
+func (r interval[T]) holds(v T) bool {
+	return v <= r.hi && (v > r.lo || v == r.lo && !r.openLow)
+}
+
+func (r interval[T]) String() string {
+	if r.openLow {
+		return fmt.Sprintf("above %v to %v", r.lo, r.hi)
+	}
+	return fmt.Sprintf("from %v to %v", r.lo, r.hi)
+}
+
+func (p *parser) between(a *At[float64], key string, r interval[float64]) *float64 {
 	if a == nil {
 		return nil
 	}
-	if a.V > hi || a.V < lo || (open && a.V == lo) || math.IsNaN(a.V) {
-		bound := "from"
-		if open {
-			bound = "above"
-		}
-		p.fail(a.Line, key, "%g is not %s %g to %g", a.V, bound, lo, hi)
+	if !r.holds(a.V) {
+		p.fail(a.Line, key, "%g is not %s", a.V, r)
 		return nil
 	}
 	return &a.V
@@ -1498,8 +1528,8 @@ func (p *parser) device(r rawDevice, key string) session.DeviceConfig {
 		ScrollMethod: choice(p, r.ScrollMethod, key+".scroll_method", scrollMethods),
 		ScrollButton: p.button(r.ScrollButton, key+".scroll_button"),
 		TapButtonMap: choice(p, r.TapButtonMap, key+".tap_button_map", tapButtonMaps),
-		AccelSpeed:   p.between(r.AccelSpeed, key+".accel_speed", -1, 1, false),
-		ScrollFactor: p.between(r.ScrollFactor, key+".scroll_factor", 0, 100, true),
+		AccelSpeed:   p.between(r.AccelSpeed, key+".accel_speed", closed(-1, 1)),
+		ScrollFactor: p.between(r.ScrollFactor, key+".scroll_factor", aboveZero(100)),
 	}
 }
 
@@ -1745,7 +1775,7 @@ func (p *parser) gestureTarget(b *binds.GestureBind, action, drive *At[string], 
 
 func (p *parser) gestures(r rawGestures, input rawInput, workspaces anim.Style) compositor.Gestures {
 	g := compositor.DefaultGestures()
-	if v := p.between(r.Distance, "gestures.distance", 0, math.MaxFloat64, true); v != nil {
+	if v := p.between(r.Distance, "gestures.distance", aboveZero(math.MaxFloat64)); v != nil {
 		g.Distance = *v
 	}
 	if input.Touchpad.NaturalScroll != nil {
@@ -1885,7 +1915,7 @@ func (p *parser) rule(i int, at At[rawRule]) wm.Rule {
 	rule.Look = p.look(r.BlurLook, key+".blur_look")
 	rule.OnActivate = choice(p, r.OnActivate, key+".on_activate", activations)
 	rule.Content = choice(p, r.Content, key+".content", contentTypes)
-	if v := p.between(r.Opacity, key+".opacity", 0, 1, false); v != nil {
+	if v := p.between(r.Opacity, key+".opacity", closed(0, 1)); v != nil {
 		o := float32(*v)
 		rule.Opacity = &o
 	}
@@ -1909,14 +1939,14 @@ func (p *parser) decor(raw rawConfig, def compositor.Decor) compositor.Decor {
 			Enabled:   raw.Decoration.Blur.Enabled != nil && *raw.Decoration.Blur.Enabled,
 			Withhold:  def.Blur.Withhold && raw.Decoration.Blur.Enabled == nil && !blursAnyLayer(raw.LayerRules),
 			Size:      p.positive(raw.Decoration.Blur.Size, "decoration.blur.size", def.Blur.Size),
-			Passes:    p.within(raw.Decoration.Blur.Passes, "decoration.blur.passes", def.Blur.Passes, 1, maxBlurPasses),
+			Passes:    p.within(raw.Decoration.Blur.Passes, "decoration.blur.passes", def.Blur.Passes, closedInts(1, maxBlurPasses)),
 			XRay:      raw.Decoration.Blur.XRay != nil && *raw.Decoration.Blur.XRay,
 			LiveTiled: raw.Decoration.Blur.LiveTiled != nil && *raw.Decoration.Blur.LiveTiled,
 			Look:      p.look(raw.Decoration.Blur.rawLook, "decoration.blur").Over(def.Blur.Look),
 			Mica: compositor.Mica{
 				Enabled: raw.Decoration.Blur.Mica.Enabled != nil && *raw.Decoration.Blur.Mica.Enabled,
 				Size:    p.positive(raw.Decoration.Blur.Mica.Size, "decoration.blur.mica.size", def.Blur.Mica.Size),
-				Passes:  p.within(raw.Decoration.Blur.Mica.Passes, "decoration.blur.mica.passes", def.Blur.Mica.Passes, 1, maxBlurPasses),
+				Passes:  p.within(raw.Decoration.Blur.Mica.Passes, "decoration.blur.mica.passes", def.Blur.Mica.Passes, closedInts(1, maxBlurPasses)),
 				Tint:    p.tint(raw.Decoration.Blur.Mica.Tint, "decoration.blur.mica.tint"),
 			},
 		},
@@ -2310,7 +2340,7 @@ func (p *parser) props(r rawRule, key string) wm.Props {
 	if v := choice(p, r.IdleInhibit, key+".idle_inhibit", idleInhibits); v != nil {
 		props.IdleInhibit = *v
 	}
-	props.ScrollFactor = p.between(r.ScrollFactor, key+".scroll_factor", 0, 100, true)
+	props.ScrollFactor = p.between(r.ScrollFactor, key+".scroll_factor", aboveZero(100))
 	size := func(a *At[string], k string) image.Point {
 		if a == nil {
 			return image.Point{}
@@ -2368,7 +2398,7 @@ func (p *parser) layerRules(raw []At[rawLayerRule]) []wm.LayerRule {
 			r.BlockOutFrom = *v
 		}
 		r.Animation, r.Blur, r.Shadow, r.DimAround = p.animation(at.V.Animation, key), at.V.Blur, at.V.Shadow, at.V.DimAround
-		if v := p.between(at.V.BlurAlphaThreshold, key+".blur_alpha_threshold", 0, 1, false); v != nil {
+		if v := p.between(at.V.BlurAlphaThreshold, key+".blur_alpha_threshold", closed(0, 1)); v != nil {
 			threshold := float32(*v)
 			r.BlurAlpha = &threshold
 		}
@@ -2376,7 +2406,7 @@ func (p *parser) layerRules(raw []At[rawLayerRule]) []wm.LayerRule {
 			rounding := p.nonNegative(at.V.Rounding, key+".rounding", 0)
 			r.Rounding = &rounding
 		}
-		if v := p.between(at.V.Opacity, key+".opacity", 0, 1, false); v != nil {
+		if v := p.between(at.V.Opacity, key+".opacity", closed(0, 1)); v != nil {
 			opacity := float32(*v)
 			r.Opacity = &opacity
 		}
@@ -2519,7 +2549,7 @@ func (p *parser) nonDragAction(a At[string], key string) wm.Action {
 func (p *parser) hotCorners(r rawHotCorners) compositor.HotCorners {
 	h := compositor.DefaultHotCorners()
 	h.Corners = p.cornerSet(r.rawCornerSet, "hot_corners", h.Corners)
-	if v := p.between(r.Pressure, "hot_corners.pressure", 0, math.MaxFloat64, true); v != nil {
+	if v := p.between(r.Pressure, "hot_corners.pressure", aboveZero(math.MaxFloat64)); v != nil {
 		h.Pressure = *v
 	}
 	if r.Fullscreen != nil {
