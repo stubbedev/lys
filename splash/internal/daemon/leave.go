@@ -151,6 +151,6 @@ func (d *daemon) end(e ending) error {
 	} else {
 		errs = append(errs, err)
 	}
-	errs = append(errs, d.term.end(e)...)
+	errs = append(errs, d.term.end(e, d.cfg.Clock)...)
 	return errors.Join(append(errs, d.cfg.ForgetLastFrame())...)
 }

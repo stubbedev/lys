@@ -168,6 +168,8 @@ func (c *fakeClock) Reset(d time.Duration) { c.armed <- d }
 
 func (c *fakeClock) Stop() {}
 
+func (*fakeClock) After(time.Duration) <-chan time.Time { return nil }
+
 func (c *fakeClock) fire(t *testing.T) time.Duration {
 	t.Helper()
 	d := waittest.For(t, c.armed, "the loop to arm a timer")

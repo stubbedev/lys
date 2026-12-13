@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/lib/waittest"
 )
 
 func TestScheduleCountsWholePhasesAndSaysWhenARetryIsDue(t *testing.T) {
@@ -161,5 +163,44 @@ func TestReloadsRunOneLoadAtATime(t *testing.T) {
 	r.start()
 	if r.finished() {
 		t.Error("a load with none waiting starts another")
+	}
+}
+
+type drainClock struct {
+	*fakeClock
+	asked chan time.Duration
+	fires chan time.Time
+}
+
+func (c drainClock) After(d time.Duration) <-chan time.Time {
+	c.asked <- d
+	return c.fires
+}
+
+func TestATerminalEndsOnceTheClockSaysAStuckVTHadItsTime(t *testing.T) {
+	v := &stoppedVT{fakeVT: newVT(), entered: make(chan struct{}, 1), release: make(chan struct{})}
+	defer close(v.release)
+	q := newVTQueue(v, slog.New(slog.DiscardHandler))
+	if _, err := q.Write([]byte("stuck")); err != nil {
+		t.Fatal(err)
+	}
+	waittest.For(t, v.entered, "the queue to write")
+	clock := drainClock{fakeClock: newFakeClock(), asked: make(chan time.Duration, 1), fires: make(chan time.Time, 1)}
+	term := terminal{vt: v, vtq: q}
+	ended := make(chan []error, 1)
+	go func() {
+		ended <- term.end(ending{vt: func(Terminal) error { return nil }, console: func(Console) error { return nil }}, clock)
+	}()
+	if d := waittest.For(t, clock.asked, "the end to ask the clock for the drain wait"); d != vtDrainWait {
+		t.Fatalf("the end waits %s for the VT, want %s", d, vtDrainWait)
+	}
+	select {
+	case <-ended:
+		t.Fatal("the end went on before the clock fired, with the VT still stuck")
+	default:
+	}
+	clock.fires <- time.Time{}
+	if errs := waittest.For(t, ended, "the end once the clock fired"); errors.Join(errs...) != nil {
+		t.Errorf("the end returned %v", errs)
 	}
 }

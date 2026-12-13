@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"errors"
-	"time"
 
 	"github.com/stubbedev/lys/splash/internal/console"
 	"github.com/stubbedev/lys/splash/internal/theme"
@@ -103,11 +102,11 @@ func (t *terminal) reclaim() {
 
 // end gives the VT and the console back as e says, once the queue's work is
 // done or vtDrainWait passed.
-func (t *terminal) end(e ending) []error {
+func (t *terminal) end(e ending, clock Clock) []error {
 	var errs []error
 	if t.vt != nil {
 		if t.vtq != nil {
-			t.vtq.drain(time.After(vtDrainWait))
+			t.vtq.drain(clock.After(vtDrainWait))
 		}
 		errs = append(errs, e.vt(t.vt))
 	}

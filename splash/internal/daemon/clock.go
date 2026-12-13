@@ -7,6 +7,8 @@ type Clock interface {
 	Now() time.Time
 	// NewTimer is a stopped timer.
 	NewTimer() Timer
+	// After fires once d has passed.
+	After(d time.Duration) <-chan time.Time
 }
 
 // Timer fires once per Reset; a Reset or Stop leaves no stale firing behind.
@@ -21,6 +23,9 @@ type SystemClock struct{}
 
 // Now is the current time.
 func (SystemClock) Now() time.Time { return time.Now() }
+
+// After is time.After.
+func (SystemClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
 
 // NewTimer is a stopped time.Timer.
 func (SystemClock) NewTimer() Timer {
