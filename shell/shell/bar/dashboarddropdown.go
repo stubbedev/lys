@@ -158,9 +158,8 @@ func (v *dashboardView) quickActions() widget.Widget {
 	}
 	v.refreshers = append(v.refreshers, func(r panelReadings) {
 		for i, s := range switches {
-			s.observe(r)
+			s.refresh(r)
 			setClass(s.btn, "active", s.on)
-			s.btn.SetEnabled(s.sensitive(r))
 			icons[i].SetThemeName(s.glyph())
 		}
 		if n := v.ctx.Notifications; n != nil {

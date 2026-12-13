@@ -347,13 +347,12 @@ func (v *controlCenterView) tiles() *widget.Box {
 	v.refreshers = append(v.refreshers, func(r panelReadings) {
 		var now []*controlTile
 		for _, t := range tiles {
-			t.sw.observe(r)
+			t.sw.refresh(r)
 			face := t.face(r)
 			setClass(t.box, "active", face.active)
 			barview.ShowIcon(t.icon, face.icon)
 			t.title.SetText(face.title)
 			t.state.SetText(face.state)
-			t.sw.btn.SetEnabled(t.sw.sensitive(r))
 			if face.shown {
 				now = append(now, t)
 			}

@@ -28,25 +28,33 @@ type panelSwitch struct {
 	failedID string
 	toggle   func()
 
-	has, on, busy bool
-	// btn is the button that presses it, insensitive while its write
-	// runs.
+	has, on, busy, held bool
+	// btn is the button that presses it, insensitive while it takes no
+	// press.
 	btn *widget.Button
 }
 
 // glyph is the switch's icon in its state.
 func (s *panelSwitch) glyph() string { return dashboardGlyph(s.on, s.onIcon, s.offIcon) }
 
+// refresh reads the switch from r, whether airplane mode holds it with
+// the rest, and sets its button's sensitivity to match.
+func (s *panelSwitch) refresh(r panelReadings) {
+	s.observe(r)
+	s.held = s.radio && r.radios.Airplane()
+	s.btn.SetEnabled(s.sensitive())
+}
+
 // sensitive is whether the switch takes a press now: its device is
 // there, no write of it runs, and airplane mode does not hold it.
-func (s *panelSwitch) sensitive(r panelReadings) bool {
-	return s.has && !s.busy && (!s.radio || !r.radios.Airplane())
+func (s *panelSwitch) sensitive() bool {
+	return s.has && !s.busy && !s.held
 }
 
 // press flips s: an in-memory switch at once, a service switch off the
 // loop, its failure told in failed, the panel re-read after it.
 func (p *livePanel) press(s *panelSwitch, failed *widget.Alert) {
-	if !s.can() || s.busy {
+	if !s.can() || !s.sensitive() {
 		return
 	}
 	if s.write == nil {

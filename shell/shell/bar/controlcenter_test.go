@@ -224,8 +224,13 @@ func TestControlCenterTilesDriveTheirServices(t *testing.T) {
 		t.Error("airplane mode closed the way to the Bluetooth page")
 	}
 	click(tileButton(t, btTile, "control-tile-toggle"))
-	if got := bt.Calls(); len(got) != 2 {
-		t.Errorf("a press of the held Bluetooth toggle reached BlueZ: %v", got)
+	click(tileButton(t, airplane, "control-tile-body"))
+	waitHeadless(t, "airplane mode off", func() bool { return !airplane.HasClass("active") })
+	waitHeadless(t, "the Bluetooth toggle free out of airplane mode", tileButton(t, btTile, "control-tile-toggle").Enabled)
+	click(tileButton(t, btTile, "control-tile-toggle"))
+	waitHeadless(t, "the Bluetooth toggle free after its write", tileButton(t, btTile, "control-tile-toggle").Enabled)
+	if got, want := bt.Calls(), []string{"enable", "disable", "disable"}; !slices.Equal(got, want) {
+		t.Errorf("BlueZ calls = %v, want %v: a press of the held toggle reached BlueZ, or the freed one did not", got, want)
 	}
 }
 
