@@ -514,7 +514,7 @@ func (r *reader) daePrims(g *daeModel, m *daeMesh, kind string, p daePrims, mat 
 			} else if ok {
 				col = linear(color.vals.at(ci, 0), color.vals.at(ci, 1), color.vals.at(ci, 2))
 			}
-			v, err := r.m.vertex(xf, p, n, col, t)
+			v, err := r.m.vertex(xf, attribs{pos: p, normal: n, color: col, uv: t})
 			if err != nil {
 				return err
 			}

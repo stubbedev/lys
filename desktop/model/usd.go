@@ -330,7 +330,7 @@ func (s *usdScene) mesh(p *usdPrim, xf xform, bound string) error {
 			if v, ok := st.at(face, corner+k, pi); hasST && ok {
 				uv = [2]float32{float32(v[0]), float32(1 - v[1])}
 			}
-			vi, err := s.r.m.vertex(xf, pos, nv, col, uv)
+			vi, err := s.r.m.vertex(xf, attribs{pos: pos, normal: nv, color: col, uv: uv})
 			if err != nil {
 				return err
 			}

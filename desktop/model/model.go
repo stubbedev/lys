@@ -222,9 +222,18 @@ type material struct {
 	texture int32
 }
 
-// vertex adds a vertex, its position and normal turned by xf, and is
-// its index; a position that is not finite is damage.
-func (m *Mesh) vertex(xf xform, p, n vec3, c rgb, uv [2]float32) (uint32, error) {
+// attribs are what a vertex carries: its position, its normal (zero for
+// none), its colour and its texture coordinates.
+type attribs struct {
+	pos, normal vec3
+	color       rgb
+	uv          [2]float32
+}
+
+// vertex adds the vertex a, its position and normal turned by xf, and
+// is its index; a position that is not finite is damage.
+func (m *Mesh) vertex(xf xform, a attribs) (uint32, error) {
+	p, n := a.pos, a.normal
 	if len(m.pos) >= m.lim.vertices {
 		return 0, fmt.Errorf("%w: more than %d vertices", ErrTooLarge, m.lim.vertices)
 	}
@@ -240,8 +249,8 @@ func (m *Mesh) vertex(xf xform, p, n vec3, c rgb, uv [2]float32) (uint32, error)
 	}
 	m.pos = append(m.pos, f32(p))
 	m.normal = append(m.normal, f32(n))
-	m.color = append(m.color, c)
-	m.uv = append(m.uv, uv)
+	m.color = append(m.color, a.color)
+	m.uv = append(m.uv, a.uv)
 	return uint32(len(m.pos) - 1), nil //nolint:gosec // below MaxVertices
 }
 

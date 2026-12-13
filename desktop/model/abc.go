@@ -540,7 +540,7 @@ func (r *reader) abcMesh(a *abcArchive, geom abcProperty, xf xform, mat uint32, 
 			if (at+1)*3 <= len(normals) {
 				nv = vec3{normals[at*3], normals[at*3+1], normals[at*3+2]}.normalized()
 			}
-			v, err := r.m.vertex(xf, vec3{points[pi*3], points[pi*3+1], points[pi*3+2]}, nv, white, [2]float32{})
+			v, err := r.m.vertex(xf, attribs{pos: vec3{points[pi*3], points[pi*3+1], points[pi*3+2]}, normal: nv, color: white})
 			if err != nil {
 				return err
 			}

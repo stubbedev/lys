@@ -96,7 +96,7 @@ func stlColor(attr uint16, materialise bool) (rgb, bool) {
 func (r *reader) flatTriangle(p [3]vec3, c rgb, mat uint32) error {
 	var vs [3]uint32
 	for i := range 3 {
-		v, err := r.m.vertex(identity, p[i], vec3{}, c, [2]float32{})
+		v, err := r.m.vertex(identity, attribs{pos: p[i], color: c})
 		if err != nil {
 			return err
 		}
@@ -132,7 +132,7 @@ func (r *reader) stlASCII(data []byte) error {
 			}
 			if err == nil {
 				var v uint32
-				v, err = r.m.vertex(identity, vec3{nums[0], nums[1], nums[2]}, vec3{}, white, [2]float32{})
+				v, err = r.m.vertex(identity, attribs{pos: vec3{nums[0], nums[1], nums[2]}, color: white})
 				loop = append(loop, v)
 			}
 		case "endloop":

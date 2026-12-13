@@ -105,7 +105,7 @@ func (s *usdScene) lathe(xf xform, col rgb, mat uint32, profiles ...[]profilePoi
 			rows[i] = make([]uint32, gprimSegments+1)
 			for j := range gprimSegments + 1 {
 				sin, cos := gomath.Sincos(2 * math.Pi * float64(j%gprimSegments) / gprimSegments)
-				v, err := m.vertex(xf, vec3{pt.r * cos, pt.r * sin, pt.z}, vec3{pt.nr * cos, pt.nr * sin, pt.nz}, col, [2]float32{})
+				v, err := m.vertex(xf, attribs{pos: vec3{pt.r * cos, pt.r * sin, pt.z}, normal: vec3{pt.nr * cos, pt.nr * sin, pt.nz}, color: col})
 				if err != nil {
 					return err
 				}
@@ -130,7 +130,7 @@ func (s *usdScene) cube(xf xform, half float64, col rgb, mat uint32) error {
 		var vs []uint32
 		for _, i := range f {
 			c := cubeCorners[i]
-			v, err := m.vertex(xf, c.scale(half), vec3{}, col, [2]float32{})
+			v, err := m.vertex(xf, attribs{pos: c.scale(half), color: col})
 			if err != nil {
 				return err
 			}

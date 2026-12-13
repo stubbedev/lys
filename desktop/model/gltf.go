@@ -410,7 +410,7 @@ func (r *reader) gltfPrimitive(g *gltfModel, p gltfPrimitive, xf xform) error {
 		if color != nil {
 			c = linear(color.at(i, 0), color.at(i, 1), color.at(i, 2))
 		}
-		if _, err := r.m.vertex(xf, vec3{pos.at(i, 0), pos.at(i, 1), pos.at(i, 2)}, n, c, t); err != nil {
+		if _, err := r.m.vertex(xf, attribs{pos: vec3{pos.at(i, 0), pos.at(i, 1), pos.at(i, 2)}, normal: n, color: c, uv: t}); err != nil {
 			return err
 		}
 	}

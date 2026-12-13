@@ -420,7 +420,7 @@ func (r *reader) plyVertices(b *plyBody, e plyElement) ([]uint32, bool, error) {
 		if uvs {
 			uv = [2]float32{float32(get(plyS)), float32(1 - get(plyT))}
 		}
-		v, err := r.m.vertex(identity, vec3{get(plyX), get(plyY), get(plyZ)}, n, c, uv)
+		v, err := r.m.vertex(identity, attribs{pos: vec3{get(plyX), get(plyY), get(plyZ)}, normal: n, color: c, uv: uv})
 		if err != nil {
 			return nil, false, err
 		}
@@ -487,7 +487,7 @@ func (r *reader) plyFaces(b *plyBody, e plyElement, verts []uint32, mat uint32) 
 func (r *reader) recolored(poly []uint32, props []plyProperty, color [3]int, vals []float64) ([]uint32, error) {
 	c := srgb(vals[color[0]]/props[color[0]].typ.unit(), vals[color[1]]/props[color[1]].typ.unit(), vals[color[2]]/props[color[2]].typ.unit())
 	for i, v := range poly {
-		nv, err := r.m.vertex(identity, v64(r.m.pos[v]), v64(r.m.normal[v]), c, r.m.uv[v])
+		nv, err := r.m.vertex(identity, attribs{pos: v64(r.m.pos[v]), normal: v64(r.m.normal[v]), color: c, uv: r.m.uv[v]})
 		if err != nil {
 			return nil, err
 		}

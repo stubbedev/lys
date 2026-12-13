@@ -155,7 +155,7 @@ func (r *reader) objFace(o *objFile, corners [][]byte, vs []uint32) ([]uint32, e
 			vs = append(vs, o.plain[p])
 			continue
 		}
-		v, err := r.m.vertex(identity, o.pos[p], n, o.color[p], uv)
+		v, err := r.m.vertex(identity, attribs{pos: o.pos[p], normal: n, color: o.color[p], uv: uv})
 		if err != nil {
 			return nil, err
 		}
