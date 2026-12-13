@@ -46,7 +46,7 @@ func TestHostPresentsTheThumbnailAndNotifiesWithoutButtonsButOpensOnAClick(t *te
 		t.Fatalf("with a thumbnail the notification carries buttons: %+v", *notified)
 	}
 	n := (*notified)[0]
-	if n.Default != ActionOpen || n.Respond == nil {
+	if n.Default != ActionOpen || n.Do[ActionOpen] == nil {
 		t.Fatalf("with a thumbnail a click on the notification does %q, want %q", n.Default, ActionOpen)
 	}
 	n.Respond(n.Default)
@@ -78,7 +78,7 @@ func TestHostWithoutThumbnailNotifiesWithButtons(t *testing.T) {
 		t.Fatalf("notified %d times", len(*notified))
 	}
 	n := (*notified)[0]
-	if !slices.Equal(n.Actions, []Action{ActionEdit, ActionOpenFolder, ActionDelete}) || n.Default != ActionOpen || n.Respond == nil {
+	if !slices.Equal(n.Actions, []Action{ActionEdit, ActionOpenFolder, ActionDelete}) || n.Default != ActionOpen || n.Do[ActionOpen] == nil {
 		t.Fatalf("buttons %v, default %q", n.Actions, n.Default)
 	}
 	n.Respond(n.Default)
@@ -269,5 +269,20 @@ func TestANoticesDefaultGoesUnderTheBodysKeyAndComesBackAsItsAction(t *testing.T
 		if b.Key == notifications.DefaultActionID {
 			t.Errorf("a notice without a default posted the body's key: %v", noticeButtons(plainNotice))
 		}
+	}
+}
+
+// A notice does the action it was answered with, and nothing for one it
+// does not offer.
+func TestANoticeDoesOnlyTheActionsItOffers(t *testing.T) {
+	var done []Action
+	n := Notice{Actions: []Action{ActionCopy}, Do: map[Action]func(){ActionCopy: func() { done = append(done, ActionCopy) }}}
+	n.Respond(ActionDelete)
+	if len(done) != 0 {
+		t.Fatalf("an action the notice does not offer ran %v", done)
+	}
+	n.Respond(ActionCopy)
+	if !slices.Equal(done, []Action{ActionCopy}) {
+		t.Fatalf("the offered action ran %v", done)
 	}
 }

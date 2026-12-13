@@ -239,7 +239,7 @@ func (h *Host) save(img *image.RGBA) (string, error) {
 		if !thumbnail {
 			n.Actions = []Action{ActionEdit, ActionOpenFolder, ActionDelete}
 		}
-		n.Respond = func(a Action) { h.act(a, shot) }
+		n.Do = h.shotActions(shot)
 		h.announce(n)
 	}
 	return path, nil
@@ -284,37 +284,52 @@ var actionLabels = map[Action]string{
 	ActionOpen:       "screenshot-action-open",
 }
 
-func (h *Host) act(a Action, shot Saved) {
-	switch a {
-	case ActionEdit:
-		if h.Edit != nil {
-			h.Edit(shot)
-		}
-	case ActionOpen:
-		if h.Open != nil {
-			h.Open(shot.Path)
-		}
-	case ActionOpenFolder:
-		if h.OpenFolder != nil {
-			h.OpenFolder(filepath.Dir(shot.Path))
-		}
-	case ActionDelete:
-		if err := shot.Discard(); err != nil {
-			log.Printf("screenshot: %v", err)
-		}
+// shotActions are what the saved notice's actions do with shot.
+func (h *Host) shotActions(shot Saved) map[Action]func() {
+	return map[Action]func(){
+		ActionEdit: func() {
+			if h.Edit != nil {
+				h.Edit(shot)
+			}
+		},
+		ActionOpen: func() {
+			if h.Open != nil {
+				h.Open(shot.Path)
+			}
+		},
+		ActionOpenFolder: func() {
+			if h.OpenFolder != nil {
+				h.OpenFolder(filepath.Dir(shot.Path))
+			}
+		},
+		ActionDelete: func() {
+			if err := shot.Discard(); err != nil {
+				log.Printf("screenshot: %v", err)
+			}
+		},
 	}
 }
 
 // Notice is the desktop notification announcing a saved screenshot. With
 // Actions it carries those buttons, with Default a click on its body
-// does that action, and Respond hears the one taken.
+// does that action, and Do holds what each action does.
 type Notice struct {
 	Summary string
 	Body    string
 	Icon    string
 	Default Action
 	Actions []Action
-	Respond func(Action)
+	Do      map[Action]func()
+}
+
+// Respond does the action a, which the notice offered.
+func (n Notice) Respond(a Action) {
+	do, ok := n.Do[a]
+	if !ok {
+		log.Printf("screenshot: the notification answered %q, which it does not offer", a)
+		return
+	}
+	do()
 }
 
 // savedNotice announces the screenshot saved at path, saying so when

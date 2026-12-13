@@ -96,16 +96,14 @@ func (h *Host) readCode(img *image.RGBA) (string, error) {
 		Body:    payload,
 		Icon:    "ld-scan-qr-code-symbolic",
 		Actions: actions,
-		Respond: func(a Action) {
-			switch a {
-			case ActionCopy:
+		Do: map[Action]func(){
+			ActionCopy: func() {
 				if err := h.CopyText(payload); err != nil {
 					log.Printf("screenshot: copy the QR code: %v", err)
 					h.Toast(i18n.T("screenshot-qr-copy-failed"), "ld-scan-qr-code-symbolic")
 				}
-			case ActionOpen:
-				h.OpenURL(payload)
-			}
+			},
+			ActionOpen: func() { h.OpenURL(payload) },
 		},
 	})
 	return payload, nil
