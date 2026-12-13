@@ -40,7 +40,7 @@ func (c *Compositor) CreateOutput(spec ipc.OutputSpec) (ipc.CreatedOutput, error
 	switch {
 	case name == "":
 		name = c.freeVirtualName()
-	case c.outputNamed(name):
+	case c.nameTaken(name):
 		return ipc.CreatedOutput{}, fmt.Errorf("compositor: create output %s: an output of that name exists", name)
 	}
 	if err := c.addVirtual(VirtualOutput{Name: name, Size: spec.Size, RefreshMHz: spec.RefreshMHz}, scale, false); err != nil {
@@ -64,7 +64,7 @@ func (c *Compositor) addVirtual(v VirtualOutput, scale output.Scale, configured 
 func (c *Compositor) RemoveOutput(name string) error {
 	i := slices.IndexFunc(c.virtualOutputs, func(v virtualOutput) bool { return v.out.Name() == name })
 	if i < 0 {
-		if c.outputNamed(name) {
+		if c.nameTaken(name) {
 			return fmt.Errorf("compositor: remove output %s: only virtual outputs can be removed", name)
 		}
 		return fmt.Errorf("compositor: remove output %s: no output of that name", name)
@@ -93,7 +93,7 @@ func (c *Compositor) syncVirtualOutputs() error {
 		if slices.ContainsFunc(c.virtualOutputs, func(v virtualOutput) bool { return v.configured && v.out.Name() == want.Name }) {
 			continue
 		}
-		if c.outputNamed(want.Name) {
+		if c.nameTaken(want.Name) {
 			errs = append(errs, fmt.Errorf("compositor: virtual output %s from the config: an output of that name exists", want.Name))
 			continue
 		}
@@ -107,8 +107,8 @@ func (v virtualOutput) config() VirtualOutput {
 	return VirtualOutput{Name: v.out.Name(), Size: mode.Size, RefreshMHz: mode.RefreshMHz}
 }
 
-func (c *Compositor) outputNamed(name string) bool {
-	if slices.ContainsFunc(c.outputs, func(o *output.Output) bool { return o.Backend().Name() == name }) {
+func (c *Compositor) nameTaken(name string) bool {
+	if c.outputByName(name) != nil {
 		return true
 	}
 	return slices.ContainsFunc(c.unplaced(), func(b backend.Output) bool { return b.Name() == name })
@@ -116,7 +116,7 @@ func (c *Compositor) outputNamed(name string) bool {
 
 func (c *Compositor) freeVirtualName() string {
 	for n := 1; ; n++ {
-		if name := virtualOutputPrefix + strconv.Itoa(n); !c.outputNamed(name) {
+		if name := virtualOutputPrefix + strconv.Itoa(n); !c.nameTaken(name) {
 			return name
 		}
 	}

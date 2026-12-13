@@ -568,10 +568,8 @@ func (c *Compositor) openingArea(t toplevel, o wm.Opening) image.Rectangle {
 			name = ws.Output
 		}
 	}
-	for _, out := range c.outputs {
-		if out.Backend().Name() == name {
-			return c.usable[out].Add(out.Position())
-		}
+	if out := c.outputByName(name); out != nil {
+		return c.usable[out].Add(out.Position())
 	}
 	return c.floatArea(t)
 }
@@ -592,12 +590,17 @@ func (c *Compositor) floatRect(t toplevel, d wm.Decision, insets frameInsets, ar
 // usableArea is the room a window may take on the output named name,
 // and nothing when that output is gone.
 func (c *Compositor) usableArea(name string) image.Rectangle {
-	for _, o := range c.outputs {
-		if o.Backend().Name() == name {
-			return c.usable[o].Add(o.Position())
-		}
+	if o := c.outputByName(name); o != nil {
+		return c.usable[o].Add(o.Position())
 	}
 	return image.Rectangle{}
+}
+
+func (c *Compositor) outputByName(name string) *output.Output {
+	if i := slices.IndexFunc(c.outputs, func(o *output.Output) bool { return o.Backend().Name() == name }); i >= 0 {
+		return c.outputs[i]
+	}
+	return nil
 }
 
 func (c *Compositor) centredOn(area image.Rectangle, size image.Point) image.Rectangle {

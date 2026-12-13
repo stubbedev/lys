@@ -54,13 +54,7 @@ func (sw *switcher) selected() *window {
 }
 
 func (c *Compositor) focusedOutput() *output.Output {
-	name := c.wm.FocusedOutput()
-	for _, o := range c.outputs {
-		if o.Backend().Name() == name {
-			return o
-		}
-	}
-	return nil
+	return c.outputByName(c.wm.FocusedOutput())
 }
 
 func (c *Compositor) switcherAction(a wm.SwitcherAction) error {

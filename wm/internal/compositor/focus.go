@@ -110,10 +110,8 @@ func (c *Compositor) warpAfterKeyboard(before focusMark) error {
 		if after.active != nil {
 			return c.warpPointer(after.active.rect)
 		}
-		for _, o := range c.outputs {
-			if o.Backend().Name() == after.output {
-				return c.warpPointer(o.Logical())
-			}
+		if o := c.outputByName(after.output); o != nil {
+			return c.warpPointer(o.Logical())
 		}
 	}
 	return nil

@@ -48,10 +48,9 @@ func (c *Compositor) recalled(t toplevel, d wm.Decision) (string, image.Rectangl
 	if !ok || !on(d.Remember) {
 		return "", image.Rectangle{}, false
 	}
-	for _, o := range c.outputs {
-		if o.Backend().Name() == r.output {
-			return r.output, clampInto(r.rect.Add(o.Position()), c.usable[o].Add(o.Position())), true
-		}
+	o := c.outputByName(r.output)
+	if o == nil {
+		return "", image.Rectangle{}, false
 	}
-	return "", image.Rectangle{}, false
+	return r.output, clampInto(r.rect.Add(o.Position()), c.usable[o].Add(o.Position())), true
 }
