@@ -64,8 +64,8 @@ func (n *IdleNotification) HandleExtIdleNotificationV1Resumed(wlr.ExtIdleNotific
 func (s *Session) bindIdleNotifier(ev wl.RegistryGlobalEvent) {
 	ctx := s.registry.Context()
 	mgr := wlr.NewExtIdleNotifierV1(ctx)
-	if s.bindOptional(ev, 2, mgr) {
-		s.idleNotifier, s.idleNotifierVersion = mgr, min(ev.Version, 2)
+	if s.bindOptional(ev, 1, mgr) {
+		s.idleNotifier = mgr
 		debug.Log("shell", "ext-idle-notify-v1 bound")
 	}
 }
@@ -74,24 +74,14 @@ func (s *Session) bindIdleNotifier(ev wl.RegistryGlobalEvent) {
 // notification.
 func (s *Session) IdleNotifyAvailable() bool { return s.idleNotifier != nil && s.seat != nil }
 
-// IdleNotify watches the seat for timeout of idleness. inputOnly (the
-// protocol's v2) counts only real input, ignoring idle inhibitors - a
-// presence indicator wants that; a dim-the-screen policy wants the
-// default, which honors them. Fails when the protocol is unavailable.
-func (s *Session) IdleNotify(timeout time.Duration, inputOnly bool) (*IdleNotification, error) {
+// IdleNotify watches the seat for timeout of idleness, honouring idle
+// inhibitors. Fails when the protocol is unavailable.
+func (s *Session) IdleNotify(timeout time.Duration) (*IdleNotification, error) {
 	if !s.IdleNotifyAvailable() {
 		return nil, ErrIdleNotifyUnavailable
 	}
 	ms := intconv.Clamp[uint32](max(timeout.Milliseconds(), 1))
-	var (
-		obj *wlr.ExtIdleNotificationV1
-		err error
-	)
-	if inputOnly && s.idleNotifierVersion >= 2 {
-		obj, err = s.idleNotifier.GetInputIdleNotification(ms, s.seat)
-	} else {
-		obj, err = s.idleNotifier.GetIdleNotification(ms, s.seat)
-	}
+	obj, err := s.idleNotifier.GetIdleNotification(ms, s.seat)
 	if err != nil {
 		return nil, err
 	}

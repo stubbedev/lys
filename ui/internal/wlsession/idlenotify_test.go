@@ -12,7 +12,7 @@ import (
 // tracks idle and resume and runs its hooks.
 func TestIdleNotification(t *testing.T) {
 	s := newRoutingSession()
-	if _, err := s.IdleNotify(time.Second, false); !errors.Is(err, ErrIdleNotifyUnavailable) || s.IdleNotifyAvailable() {
+	if _, err := s.IdleNotify(time.Second); !errors.Is(err, ErrIdleNotifyUnavailable) || s.IdleNotifyAvailable() {
 		t.Errorf("no protocol: %v", err)
 	}
 	var log []string

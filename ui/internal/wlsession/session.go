@@ -167,8 +167,7 @@ type Session struct {
 	relativeMgr    *wlr.ZwpRelativePointerManagerV1
 	relative       *wlr.ZwpRelativePointerV1
 	// idleNotifier watches the seat's idleness (idlenotify.go).
-	idleNotifier        *wlr.ExtIdleNotifierV1
-	idleNotifierVersion uint32
+	idleNotifier *wlr.ExtIdleNotifierV1
 	// The per-surface hints and the bell (surfacehints.go).
 	contentTypeMgr *wlr.WpContentTypeManagerV1
 	contentTypes   map[*wl.Surface]*wlr.WpContentTypeV1

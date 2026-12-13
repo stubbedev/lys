@@ -2051,7 +2051,7 @@ func (a *Application) IdleNotifyAvailable() bool { return a.sess.IdleNotifyAvail
 // own. Fails when the protocol is unavailable - an absent protocol
 // leaves the application with no idle signal rather than a guess.
 func (a *Application) OnIdle(timeout time.Duration, idle, resume func()) (stop func(), err error) {
-	n, err := a.sess.IdleNotify(timeout, false)
+	n, err := a.sess.IdleNotify(timeout)
 	if err != nil {
 		return nil, err
 	}
