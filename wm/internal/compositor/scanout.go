@@ -34,35 +34,34 @@ type filling struct {
 	out     backend.Scanner
 }
 
-func (c *Compositor) showFrameHints(o *output.Output, sc *scene, bounds image.Rectangle, plain bool) (drawOp, bool) {
-	op, alone := drawOp{}, false
-	if plain {
-		op, alone = fills(sc.cur.ops[:sc.cur.cursorFrom], bounds, o.Transform().Invert())
-	}
-	c.showContentType(o, op.surface, alone)
-	if err := c.showAdaptiveSync(o, op.surface, alone); err != nil {
-		c.report(fmt.Errorf("compositor: announce the adaptive sync of %s: %w", o.Backend().Name(), err))
-	}
-	c.showContentRate(o, sc, op.surface, alone)
-	if ft, ok := o.Backend().(backend.FrameTearing); ok {
-		ft.TearFrame(alone && c.tears(op.surface))
-	}
-	c.showHDR(o, op.surface, alone)
-	if ff, ok := o.Backend().(backend.FrameFilling); ok {
-		ff.FillFrame(alone)
-	}
-	return op, alone
+func loneOp(o *output.Output, sc *scene, bounds image.Rectangle) drawOp {
+	return fills(sc.cur.ops[:sc.cur.cursorFrom], bounds, o.Transform().Invert())
 }
 
-func (c *Compositor) scanout(o *output.Output, sc *scene, op drawOp, alone bool) (bool, error) {
+func (c *Compositor) showFrameHints(o *output.Output, sc *scene, lone *surface.Surface) {
+	c.showContentType(o, lone)
+	if err := c.showAdaptiveSync(o, lone); err != nil {
+		c.report(fmt.Errorf("compositor: announce the adaptive sync of %s: %w", o.Backend().Name(), err))
+	}
+	c.showContentRate(o, sc, lone)
+	if ft, ok := o.Backend().(backend.FrameTearing); ok {
+		ft.TearFrame(lone != nil && c.tears(lone))
+	}
+	c.showHDR(o, lone)
+	if ff, ok := o.Backend().(backend.FrameFilling); ok {
+		ff.FillFrame(lone != nil)
+	}
+}
+
+func (c *Compositor) scanout(o *output.Output, sc *scene, op drawOp) (bool, error) {
 	out, ok := o.Backend().(backend.Scanner)
 	if !ok || c.adopting != nil {
 		return false, nil
 	}
-	if alone && (c.mirrored(o) || !colorspace.Passthrough(op.space, c.scanoutTarget(o))) {
-		op, alone = drawOp{}, false
+	if op.surface != nil && (c.mirrored(o) || !colorspace.Passthrough(op.space, c.scanoutTarget(o))) {
+		op = drawOp{}
 	}
-	if err := c.fill(o, op.surface, out); err != nil || !alone || sc.cur.cursorFrom != len(sc.cur.ops) {
+	if err := c.fill(o, op.surface, out); err != nil || op.surface == nil || sc.cur.cursorFrom != len(sc.cur.ops) {
 		return false, err
 	}
 	b, ok := c.scanoutBufferOf(op.surface)
@@ -93,14 +92,14 @@ func (c *Compositor) holdScannedOut(b *dmabuf.Buffer, s *surface.Surface) {
 	held.surface = s
 }
 
-func (c *Compositor) showContentType(o *output.Output, s *surface.Surface, alone bool) {
+func (c *Compositor) showContentType(o *output.Output, lone *surface.Surface) {
 	ct, ok := o.Backend().(backend.ContentTyped)
 	if !ok {
 		return
 	}
 	t := wm.ContentNone
-	if alone {
-		t = c.contentType(s)
+	if lone != nil {
+		t = c.contentType(lone)
 	}
 	ct.SetContentType(t)
 }
@@ -124,14 +123,14 @@ func (c *Compositor) scanoutTarget(o *output.Output) *colorspace.Target {
 	return colorspace.SDRTarget
 }
 
-func fills(ops []drawOp, bounds image.Rectangle, t render.Transform) (drawOp, bool) {
+func fills(ops []drawOp, bounds image.Rectangle, t render.Transform) drawOp {
 	switch {
 	case len(ops) == 1 && ops[0].dst == bounds && ops[0].plain(t):
-		return ops[0], true
+		return ops[0]
 	case len(ops) == 2 && ops[0] == letterboxFill(bounds) && ops[1].dst.In(bounds) && ops[1].plain(t):
-		return ops[1], true
+		return ops[1]
 	}
-	return drawOp{}, false
+	return drawOp{}
 }
 
 func (op *drawOp) plain(t render.Transform) bool {

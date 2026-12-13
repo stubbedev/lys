@@ -21,18 +21,18 @@ func videoRate(interval time.Duration) int {
 	return 0
 }
 
-func (c *Compositor) contentCap(b backend.Output, s *surface.Surface, alone bool) int {
-	if !alone || c.contentType(s) != wm.ContentVideo {
+func (c *Compositor) contentCap(b backend.Output, lone *surface.Surface) int {
+	if lone == nil || c.contentType(lone) != wm.ContentVideo {
 		return 0
 	}
-	hz := videoRate(c.timing.Interval(s))
+	hz := videoRate(c.timing.Interval(lone))
 	as, ok := b.(backend.AdaptiveSync)
 	return b.State().Mode.ContentCap(hz, ok && as.AdaptiveSync())
 }
 
-func (c *Compositor) showContentRate(o *output.Output, sc *scene, s *surface.Surface, alone bool) {
+func (c *Compositor) showContentRate(o *output.Output, sc *scene, lone *surface.Surface) {
 	b := o.Backend()
-	hz := c.contentCap(b, s, alone)
+	hz := c.contentCap(b, lone)
 	if hz == sc.contentCap {
 		return
 	}

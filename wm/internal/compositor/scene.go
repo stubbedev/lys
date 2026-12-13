@@ -289,14 +289,18 @@ func (c *Compositor) render(o *output.Output) error {
 	if damage.Empty() && !viewMoved && (shading == nil || !shading.animated) {
 		return c.lockBlanked(o)
 	}
-	op, alone := c.showFrameHints(o, sc, bounds, shading == nil && sc.zoom == nil)
+	var lone drawOp
+	if shading == nil && sc.zoom == nil {
+		lone = loneOp(o, sc, bounds)
+	}
+	c.showFrameHints(o, sc, lone.surface)
 	if shading != nil {
 		return c.renderShaded(o, sc, shading, bounds)
 	}
 	if sc.zoom != nil {
 		return c.renderZoomed(o, sc, bounds)
 	}
-	if direct, err := c.scanout(o, sc, op, alone); err != nil || direct {
+	if direct, err := c.scanout(o, sc, lone); err != nil || direct {
 		if err != nil {
 			return err
 		}

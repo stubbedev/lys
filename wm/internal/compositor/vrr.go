@@ -18,27 +18,27 @@ const (
 	VRRFullscreen
 )
 
-func (c *Compositor) wantsVRR(policy VRRPolicy, s *surface.Surface, alone bool) bool {
+func (c *Compositor) wantsVRR(policy VRRPolicy, lone *surface.Surface) bool {
 	switch policy {
 	case VRROn:
 		return true
 	case VRRFullscreen:
-		if !alone {
+		if lone == nil {
 			return false
 		}
-		t := c.contentType(s)
+		t := c.contentType(lone)
 		return t == wm.ContentGame || t == wm.ContentVideo
 	}
 	return false
 }
 
-func (c *Compositor) showAdaptiveSync(o *output.Output, s *surface.Surface, alone bool) error {
+func (c *Compositor) showAdaptiveSync(o *output.Output, lone *surface.Surface) error {
 	b := o.Backend()
 	as, ok := b.(backend.AdaptiveSync)
 	if !ok || !as.AdaptiveSyncCapable() {
 		return nil
 	}
-	on := c.wantsVRR(c.outputRule(b).VRR, s, alone) || c.rulesWantVRR(o)
+	on := c.wantsVRR(c.outputRule(b).VRR, lone) || c.rulesWantVRR(o)
 	if on == as.AdaptiveSync() {
 		return nil
 	}

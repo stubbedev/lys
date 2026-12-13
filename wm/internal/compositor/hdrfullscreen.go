@@ -39,7 +39,7 @@ func (c *Compositor) signalsHDR(b backend.Output, rule OutputRule) bool {
 	return false
 }
 
-func (c *Compositor) showHDR(o *output.Output, s *surface.Surface, alone bool) {
+func (c *Compositor) showHDR(o *output.Output, lone *surface.Surface) {
 	b := o.Backend()
 	if c.outputRule(b).HDR != HDRFullscreen {
 		return
@@ -54,11 +54,11 @@ func (c *Compositor) showHDR(o *output.Output, s *surface.Surface, alone bool) {
 		sw = &hdrSwitch{timer: timer}
 		c.hdrSwitches[b] = sw
 	}
-	want := alone && c.surfaceSpace(s).HDRContent()
-	if want && sw.refused == s {
+	want := lone != nil && c.surfaceSpace(lone).HDRContent()
+	if want && sw.refused == lone {
 		want = false
 	}
-	sw.shown = s
+	sw.shown = lone
 	if want == sw.want {
 		return
 	}
