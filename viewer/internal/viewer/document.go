@@ -96,8 +96,8 @@ func newDocument(font render.Font, host Host, open func(string) *dochelper.Clien
 	d.outlineToggle = widget.NewToggleButton(widget.NewThemeIcon(outlineIcon, toolbarIconPx), 0, 0)
 	label(d.outlineToggle, "viewer-outline")
 	d.outlineToggle.OnToggled = func(on bool) { d.outline.SetVisible(on) }
-	d.previousPage = d.button(previousPageIcon, "viewer-previous-page", func() { d.pageStep(-1) })
-	d.nextPage = d.button(nextPageIcon, "viewer-next-page", func() { d.pageStep(1) })
+	d.previousPage = toolButton(previousPageIcon, "viewer-previous-page", func() { d.pageStep(-1) })
+	d.nextPage = toolButton(nextPageIcon, "viewer-next-page", func() { d.pageStep(1) })
 	d.pageEntry = widget.NewEntry(font, body, 0)
 	d.pageEntry.SetWidthChars(pageEntryChars, pageEntryChars)
 	d.pageEntry.SetAccessibleName(locale.T().Get("viewer-page"))
@@ -105,7 +105,7 @@ func newDocument(font render.Font, host Host, open func(string) *dochelper.Clien
 	d.typed(d.pageEntry)
 	d.pageCount = widget.NewLabel(font, body, "", 0)
 	d.pageCount.AddClass(css.DimLabel)
-	search := d.button(searchIcon, "viewer-search", func() { d.startSearch() })
+	search := toolButton(searchIcon, "viewer-search", func() { d.startSearch() })
 
 	bar := widget.NewBox(widget.Row, th.Spacing, th.Padding)
 	bar.AddClass(css.Toolbar)
@@ -132,9 +132,9 @@ func newDocument(font render.Font, host Host, open func(string) *dochelper.Clien
 	d.searchBar.AddClass(css.Toolbar)
 	d.searchBar.Append(d.searchEntry, true)
 	d.searchBar.Append(d.searchStatus, false)
-	d.searchBar.Append(d.button(previousPageIcon, "viewer-previous-match", func() { d.findNext(-1) }), false)
-	d.searchBar.Append(d.button(nextPageIcon, "viewer-next-match", func() { d.findNext(1) }), false)
-	d.searchBar.Append(d.button(closeSearchIcon, "viewer-close-search", func() { d.endSearch() }), false)
+	d.searchBar.Append(toolButton(previousPageIcon, "viewer-previous-match", func() { d.findNext(-1) }), false)
+	d.searchBar.Append(toolButton(nextPageIcon, "viewer-next-match", func() { d.findNext(1) }), false)
+	d.searchBar.Append(toolButton(closeSearchIcon, "viewer-close-search", func() { d.endSearch() }), false)
 	d.searchBar.SetVisible(false)
 
 	d.message = widget.NewLabel(font, body, "", 0)
@@ -157,13 +157,6 @@ func newDocument(font render.Font, host Host, open func(string) *dochelper.Clien
 	d.root.Append(pages, true)
 	d.root.SetVisible(false)
 	return d
-}
-
-func (d *document) button(icon, id string, click func()) *widget.Button {
-	b := widget.NewButton(widget.NewThemeIcon(icon, toolbarIconPx), 0, 0)
-	label(b, id)
-	b.OnClick = click
-	return b
 }
 
 func (d *document) typed(e *widget.Entry) {

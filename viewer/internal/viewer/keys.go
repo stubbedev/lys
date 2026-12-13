@@ -63,10 +63,7 @@ func (v *Viewer) bindings() map[app.Accel]func() bool {
 	keys := make(map[app.Accel]func() bool, 2*len(table))
 	for _, b := range table {
 		for _, k := range b.keys {
-			a, err := app.ParseAccel(k)
-			if err != nil {
-				panic(fmt.Sprintf("viewer: binding %q: %v", k, err))
-			}
+			a := mustAccel(k)
 			if _, taken := keys[a]; taken {
 				panic(fmt.Sprintf("viewer: %q is bound twice", k))
 			}
@@ -75,13 +72,17 @@ func (v *Viewer) bindings() map[app.Accel]func() bool {
 	}
 	v.whileTyping = make(map[app.Accel]bool, len(whileTyping))
 	for _, k := range whileTyping {
-		a, err := app.ParseAccel(k)
-		if err != nil {
-			panic(fmt.Sprintf("viewer: binding %q: %v", k, err))
-		}
-		v.whileTyping[a] = true
+		v.whileTyping[mustAccel(k)] = true
 	}
 	return keys
+}
+
+func mustAccel(k string) app.Accel {
+	a, err := app.ParseAccel(k)
+	if err != nil {
+		panic(fmt.Sprintf("viewer: binding %q: %v", k, err))
+	}
+	return a
 }
 
 func (v *Viewer) picture() *widget.ImageView {

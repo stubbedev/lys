@@ -102,14 +102,14 @@ func New(cfg Config) *Viewer {
 	th := widget.Current()
 	v.bar = widget.NewBox(widget.Row, th.Spacing, th.Padding)
 	v.bar.AddClass(css.Toolbar)
-	v.previous = v.button(previousIcon, "viewer-previous", func() { v.step(-1) })
-	v.next = v.button(nextIcon, "viewer-next", func() { v.step(1) })
+	v.previous = toolButton(previousIcon, "viewer-previous", func() { v.step(-1) })
+	v.next = toolButton(nextIcon, "viewer-next", func() { v.step(1) })
 	v.loop = widget.NewToggleButton(widget.NewThemeIcon(loopIcon, toolbarIconPx), 0, 0)
 	label(v.loop, "viewer-loop")
 	v.loop.OnToggled = v.looped
-	v.openWith = v.button(openWithIcon, "viewer-open-with", v.openWithApps)
-	v.copy = v.button(copyIcon, "viewer-copy", v.copyPicture)
-	v.trash = v.button(trashIcon, "viewer-trash", v.trashCurrent)
+	v.openWith = toolButton(openWithIcon, "viewer-open-with", v.openWithApps)
+	v.copy = toolButton(copyIcon, "viewer-copy", v.copyPicture)
+	v.trash = toolButton(trashIcon, "viewer-trash", v.trashCurrent)
 	v.bar.Append(v.previous, false)
 	v.bar.Append(v.next, false)
 	v.bar.Append(widget.NewSpacer(0, 0), true)
@@ -139,7 +139,7 @@ func label(w labelled, id string) {
 	w.SetAccessibleName(text)
 }
 
-func (v *Viewer) button(icon, id string, click func()) *widget.Button {
+func toolButton(icon, id string, click func()) *widget.Button {
 	b := widget.NewButton(widget.NewThemeIcon(icon, toolbarIconPx), 0, 0)
 	label(b, id)
 	b.OnClick = click
