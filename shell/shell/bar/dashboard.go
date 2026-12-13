@@ -128,7 +128,7 @@ func newDashboard(ctx ModuleContext) (Module, error) {
 	icon := barview.Icon(cfg.Icon())
 	if cfg.IconOverride == "" {
 		mountOffLoop(ctx, func() {
-			name := dashboardIcon(cfg.IconOverride, detectDistro, widget.ThemeIconExists)
+			name := dashboardIcon(cfg.IconOverride, ctx.distro, widget.ThemeIconExists)
 			returnToLoop(ctx, func() { icon.SetThemeName(name) })
 		})
 	}

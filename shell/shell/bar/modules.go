@@ -71,6 +71,8 @@ type ModuleContext struct {
 	Kernel sysinfo.Kernel
 	// Account reads the user the dashboard's session row shows.
 	Account func() (useraccount.Account, error)
+	// distro reads the os-release the dashboard's icon follows.
+	distro func() (distroInfo, bool)
 	// CameraChoices lists the cameras the recorder dropdown offers.
 	CameraChoices func() []devicechoice.DeviceChoice
 	// DesktopIcons looks up the desktop entries' icons the media module

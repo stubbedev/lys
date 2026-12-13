@@ -342,7 +342,7 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		napReloads: make(chan struct{}, 1),
 		ctx: ModuleContext{
 			Config: cfg, App: application, Clock: clk, Region: sessionRegion(), Compositor: compositor.Detect(os.Getenv), gen: newMountGen(), factories: builtinFactories(), Getenv: os.Getenv,
-			Kernel: sysinfo.Linux(), Account: useraccount.Current, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(),
+			Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(),
 			Spawner: spawner, RunShell: spawner.Quiet, btShown: shown,
 		},
 		pairing:   btPairingNotifiers{shown: shown},
@@ -614,7 +614,7 @@ func (s *shellStart) mount() {
 	// The bars load the stylesheet bundle; the surfaces it does not
 	// reach (OSD, popups, dropdowns) paint from the same resolved
 	// palette. The shell gives the user a starter stylesheet to edit.
-	styles, err := config.Dir(os.Getenv)
+	styles, err := config.Dir(s.ctx.Getenv)
 	if err != nil {
 		log.Printf("bar: user styles disabled: %v", err)
 	} else {
