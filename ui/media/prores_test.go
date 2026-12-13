@@ -1,16 +1,20 @@
 package media
 
 import (
+	"bytes"
 	"errors"
 	"image"
 	"io"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stubbedev/lys/lib/media/alac/alactest"
+	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
+	"github.com/stubbedev/lys/lib/media/lpcm"
 	"github.com/stubbedev/lys/lib/media/prores"
 	"github.com/stubbedev/lys/lib/media/prores/prorestest"
 )
@@ -212,4 +216,55 @@ func TestAProResTrackPastTheBoundFailsToOpen(t *testing.T) {
 			t.Errorf("a %v ProRes track: %v, want ErrUnsupported", size, err)
 		}
 	}
+}
+
+// A video whose sound is in a codec with no decoder, or whose sound's
+// decoder does not open, plays its frames without sound, its Info saying
+// why; before, the whole file failed to open.
+func TestAVideoWhoseSoundDoesNotDecodePlaysSilently(t *testing.T) {
+	frames, _ := proresClip(t, false)
+	s := alactest.Stream{FrameLength: 1024, BitDepth: 16, Channels: 1, SampleRate: 8000}
+	packet, err := alactest.Encode(s, alactest.Coding{Verbatim: true}, make([]int32, 960))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sound := demuxtest.Packets{Cookie: alactest.Cookie(s), Rate: 8000, Channels: 1, FramesPerPacket: 1024, Frames: 960, Packets: [][]byte{packet}}
+	v := demuxtest.Video{Codec: "apcn", Width: 48, Height: 32, Frames: frames, Duration: 1, Timescale: 25}
+	unknown := demuxtest.MOV(v, sound)
+	copy(unknown[bytes.Index(unknown, []byte("alac")):], "samr")
+	jpegs := [][]byte{proresClipJPEG(t), proresClipJPEG(t)}
+	nine := &demuxtest.Sound{Coding: lpcm.S16LE, Rate: 8000, Channels: 9, Samples: make([]float64, 9*800)}
+	avi := demuxtest.AVI(demuxtest.Video{Codec: "MJPG", Width: 48, Height: 32, Frames: jpegs, Duration: 1, Timescale: 10}, demuxtest.AVIOptions{Sound: nine})
+	var unsupported *demux.UnsupportedCodecError
+	for name, c := range map[string]struct {
+		data []byte
+		why  func(error) bool
+	}{
+		"a codec with no decoder": {unknown, func(err error) bool { return errors.As(err, &unsupported) && unsupported.Codec == "samr" }},
+		"a decoder that does not open": {avi, func(err error) bool {
+			return err != nil && strings.Contains(err.Error(), "no speaker layout for 9 channels")
+		}},
+	} {
+		src := openSoundAt(t, writeSound(t, "clip", c.data, nil))
+		if _, ok := src.(Audible); ok {
+			t.Errorf("%s: the clip is audible", name)
+		}
+		if info := src.Info(); !c.why(info.SoundError) {
+			t.Errorf("%s: the sound's error is %v", name, info.SoundError)
+		}
+		dst := image.NewRGBA(image.Rect(0, 0, 48, 32))
+		if _, err := src.(FrameSource).ReadFrame(dst); err != nil {
+			t.Errorf("%s: the first frame: %v", name, err)
+		}
+	}
+	if info := openSoundAt(t, writeSound(t, "clip.mov", demuxtest.MOV(v, sound), nil)).Info(); info.SoundError != nil {
+		t.Errorf("a clip whose sound plays says %v of it", info.SoundError)
+	}
+}
+
+// proresClipJPEG is a 48x32 JPEG, a frame of the size proresClip's.
+func proresClipJPEG(t *testing.T) []byte {
+	t.Helper()
+	f, _ := jpegFrame(t, 48, 32, 1)
+	return f
 }

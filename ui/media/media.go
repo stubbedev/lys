@@ -56,6 +56,10 @@ type Info struct {
 	// SoundAlone is set on a file of sound alone, whose picture is its
 	// cover art or a placeholder.
 	SoundAlone bool
+	// SoundError is why a video's sound does not play: its codec has
+	// no decoder, or its decoder does not open. It is nil for a video
+	// whose sound plays or that has none.
+	SoundError error
 }
 
 // Source is a video a Stream plays: a FrameSource, decoded on the CPU,

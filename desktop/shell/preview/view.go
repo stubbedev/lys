@@ -696,12 +696,17 @@ func (v *View) rendered() {
 	}
 }
 
-// playVideo shows c's video, which the stream now owns. A video that
+// playVideo shows c's video, which the stream now owns, logging why it
+// plays without sound where its sound does not decode. A video that
 // fails as it plays is Unsupported, a file of sound alone Unplayable.
 func (v *View) playVideo(c Content, name string) {
+	info := c.video.Info()
 	failure := Unsupported
-	if c.video.Info().SoundAlone {
+	if info.SoundAlone {
 		failure = Unplayable
+	}
+	if info.SoundError != nil {
+		log.Printf("preview: %s plays without sound: %v", v.path, info.SoundError)
 	}
 	v.stream = media.NewStream(v.video, c.video, name)
 	v.shown.video = nil

@@ -20,21 +20,21 @@ const y4mMagic = "YUV4MPEG2 "
 
 // OpenFile opens a media file: a YUV4MPEG2 stream, known by its magic,
 // read seekable as NewY4M reads one, else a file demuxed in process:
-// MP4, Matroska/WebM, Ogg, native FLAC, MPEG audio (MP3), WAV, AIFF or
-// CAF. Its first video track decodes on the GPU of the Video showing it
-// (a TextureSource), but for the codecs no GPU decodes, Apple ProRes and
-// Motion JPEG, which decode in Go to RGBA (a FrameSource and Seeker),
-// and its first sound track in AAC-LC, Opus, Vorbis,
-// FLAC, MP3, Apple Lossless or uncompressed PCM, μ-law or A-law decodes
-// in Go, so the source is Audible exactly when the file has sound. A
-// file of sound alone plays with its cover art for a picture, a neutral
-// placeholder when it embeds none, its Info carrying the tags it names.
-// A sound track in any other codec is a demux.UnsupportedCodecError,
-// and a file with
-// neither video nor sound, or with a cover that does not decode, is an
-// error too; a video codec the device does not decode fails when the
-// Video first shows the stream. Seeking lands on the keyframe before
-// the target and decodes from there.
+// MP4, Matroska/WebM, Ogg, native FLAC, MPEG audio (MP3), WAV, AIFF, CAF
+// or AVI. Its first video track decodes on the GPU of the Video showing
+// it (a TextureSource), but for the codecs no GPU decodes, Apple ProRes
+// and Motion JPEG, which decode in Go to RGBA (a FrameSource and
+// Seeker), and its first sound track in AAC-LC, Opus, Vorbis, FLAC, MP3,
+// Apple Lossless or uncompressed PCM, μ-law or A-law decodes in Go, so
+// the source is Audible when the file's sound plays. A file of sound
+// alone plays with its cover art for a picture, a neutral placeholder
+// when it embeds none, its Info carrying the tags it names; one whose
+// sound is all in other codecs is a demux.UnsupportedCodecError. A video
+// whose sound does not decode plays without it, Info.SoundError saying
+// why. A file with neither video nor sound, or with a cover that does
+// not decode, is an error too; a video codec the device does not decode
+// fails when the Video first shows the stream. Seeking lands on the
+// keyframe before the target and decodes from there.
 func OpenFile(path string) (Source, error) {
 	fd, err := os.Open(path) //nolint:gosec // the media file the caller names
 	if err != nil {
@@ -77,8 +77,8 @@ func startsY4M(f *os.File) (bool, error) {
 }
 
 // soundTrack is the index of f's first sound track in a codec OpenFile
-// decodes, -1 when it has no sound; a file whose sound is all in other
-// codecs is an error.
+// decodes, -1 when it has no sound, or when its sound is all in other
+// codecs, which the error names.
 func soundTrack(f *demux.File) (int, error) {
 	tracks := f.Tracks()
 	if ai := slices.IndexFunc(tracks, func(t demux.Track) bool { return t.Kind == demux.Audio && slices.Contains(soundCodecs, t.Codec) }); ai >= 0 {
@@ -94,13 +94,13 @@ func soundTrack(f *demux.File) (int, error) {
 // it is made.
 func newFile(path string, f *demux.File) (Source, error) {
 	tracks := f.Tracks()
-	ai, err := soundTrack(f)
-	if err != nil {
-		return nil, err
-	}
+	ai, soundErr := soundTrack(f)
 	duration := f.Duration()
 	vi := slices.IndexFunc(tracks, func(t demux.Track) bool { return t.Kind == demux.Video })
 	if vi < 0 {
+		if soundErr != nil {
+			return nil, soundErr
+		}
 		if ai < 0 {
 			return nil, fmt.Errorf("media: %s has neither video nor sound", path)
 		}
@@ -127,10 +127,13 @@ func newFile(path string, f *demux.File) (Source, error) {
 		if err != nil {
 			return nil, fmt.Errorf("media: open the sound of %s: %w", path, err)
 		}
-		if snd, err = openSound(path, audio, tracks[ai]); err != nil {
-			return nil, errors.Join(err, audio.Close())
+		if snd, soundErr = openSound(path, audio, tracks[ai]); soundErr != nil {
+			if err := audio.Close(); err != nil {
+				return nil, fmt.Errorf("media: close the sound of %s: %w", path, err)
+			}
 		}
 	}
+	info.SoundError = soundErr
 	if codec, ok := cpuCodecOf(video.Codec); ok {
 		src, err := newCPUFile(path, f, video, info, codec)
 		switch {
