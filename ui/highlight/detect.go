@@ -71,9 +71,7 @@ func shebang(line string) (string, bool) {
 // ("python3.12", "lua5.4") ignored.
 func forInterpreter(interp string) (widget.Highlighter, bool) {
 	bare := strings.TrimRight(interp, "0123456789.")
-	registry.RLock()
-	defer registry.RUnlock()
-	for _, l := range registry.langs {
+	for _, l := range languages {
 		if slices.Contains(l.Interpreters, interp) || slices.Contains(l.Interpreters, bare) {
 			return l.Highlighter, true
 		}
@@ -83,9 +81,7 @@ func forInterpreter(interp string) (widget.Highlighter, bool) {
 
 // forFirstLine finds the language whose first-line pattern line matches.
 func forFirstLine(line string) (widget.Highlighter, bool) {
-	registry.RLock()
-	defer registry.RUnlock()
-	for _, l := range registry.langs {
+	for _, l := range languages {
 		if l.FirstLine != nil && l.FirstLine.MatchString(line) {
 			return l.Highlighter, true
 		}

@@ -199,14 +199,8 @@ func TestRegistry(t *testing.T) {
 	if _, ok := Lookup("cobol"); ok {
 		t.Error("an unknown language resolved")
 	}
-	before := Languages()
-	t.Cleanup(func() { Register(builtinLanguages[2]) })
-	Register(Language{Name: "JSON", Highlighter: TOML{}})
-	if h, _ := Lookup("json"); h != (TOML{}) || !slices.Equal(Languages(), before) {
-		t.Error("an override did not replace the language in place")
-	}
-	if !slices.Equal(before, []string{"c", "cpp", "csharp", "css", "diff", "dockerfile", "go", "html", "ini", "java", "javascript", "json", "lua", "makefile", "markdown", "nix", "python", "ruby", "rust", "sh", "sql", "toml", "typescript", "xml", "yaml"}) {
-		t.Errorf("Languages() = %v", before)
+	if !slices.Equal(Languages(), []string{"c", "cpp", "csharp", "css", "diff", "dockerfile", "go", "html", "ini", "java", "javascript", "json", "lua", "makefile", "markdown", "nix", "python", "ruby", "rust", "sh", "sql", "toml", "typescript", "xml", "yaml"}) {
+		t.Errorf("Languages() = %v", Languages())
 	}
 }
 

@@ -19,7 +19,7 @@ type Markdown struct{}
 var _ widget.Highlighter = Markdown{}
 
 // The Markdown line state: the fence flag, its character (tilde) and
-// length, the fenced language's registry id, and that language's own
+// length, the fenced language's id, and that language's own
 // state above them.
 const (
 	mdFence      = 1 << 0
