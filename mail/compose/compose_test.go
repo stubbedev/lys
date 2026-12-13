@@ -1,0 +1,304 @@
+package compose
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"net/mail"
+	"slices"
+	"strings"
+	"testing"
+	"testing/iotest"
+	"time"
+
+	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/envelope"
+)
+
+var sent = time.Date(2026, 3, 2, 12, 30, 0, 0, time.FixedZone("CET", 3600))
+
+func message() Message {
+	return Message{
+		From:      mail.Address{Name: "Ada Lovelace", Address: "ada@example.org"},
+		To:        []mail.Address{{Name: "Grace", Address: "grace@navy.example"}},
+		Cc:        []mail.Address{{Address: "alan@example.net"}},
+		Bcc:       []mail.Address{{Address: "charles@example.com"}},
+		Subject:   "Engines",
+		Text:      "Dear Grace,\nthe engine runs.\n",
+		Date:      sent,
+		MessageID: "1234@example.org",
+	}
+}
+
+type readBack struct {
+	header mail.Header
+	body   body.Body
+	raw    []byte
+}
+
+func build(t *testing.T, m Message, mode Mode) readBack {
+	t.Helper()
+	raw, err := Build(m, mode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return parse(t, raw)
+}
+
+func parse(t testing.TB, raw []byte) readBack {
+	t.Helper()
+	for line := range bytes.SplitSeq(raw, []byte("\r\n")) {
+		if len(line) > textLineLimit {
+			t.Fatalf("a line of %d bytes: %q", len(line), line[:80])
+		}
+	}
+	if bytes.Contains(bytes.ReplaceAll(raw, []byte("\r\n"), nil), []byte("\n")) {
+		t.Fatal("a bare line feed in the message")
+	}
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatalf("read the message back: %v\n%s", err, raw)
+	}
+	b, err := body.Parse(raw)
+	if err != nil {
+		t.Fatalf("parse the message back: %v\n%s", err, raw)
+	}
+	return readBack{header: msg.Header, body: b, raw: raw}
+}
+
+func (r readBack) addresses(t *testing.T, key string) []mail.Address {
+	t.Helper()
+	if r.header.Get(key) == "" {
+		return nil
+	}
+	list, err := r.header.AddressList(key)
+	if err != nil {
+		t.Fatalf("%s: %v", key, err)
+	}
+	out := make([]mail.Address, len(list))
+	for i, a := range list {
+		out[i] = *a
+	}
+	return out
+}
+
+func (r readBack) subject(t *testing.T) string {
+	t.Helper()
+	s, err := envelope.WordDecoder.DecodeHeader(r.header.Get("Subject"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestAMessageReadsBackWithItsHeaderAndText(t *testing.T) {
+	m := message()
+	m.InReplyTo = "parent@navy.example"
+	m.References = []string{"root@navy.example", "parent@navy.example"}
+	r := build(t, m, Submission)
+	if got := r.addresses(t, "From"); !slices.Equal(got, []mail.Address{m.From}) {
+		t.Errorf("From %v", got)
+	}
+	if got := r.addresses(t, "To"); !slices.Equal(got, m.To) {
+		t.Errorf("To %v", got)
+	}
+	if got := r.addresses(t, "Cc"); !slices.Equal(got, m.Cc) {
+		t.Errorf("Cc %v", got)
+	}
+	if got := r.header.Get("Bcc"); got != "" {
+		t.Errorf("a message to send names its Bcc: %q", got)
+	}
+	for key, want := range map[string]string{
+		"Subject": "Engines", "Message-ID": "<1234@example.org>", "In-Reply-To": "<parent@navy.example>",
+		"References": "<root@navy.example> <parent@navy.example>", "MIME-Version": "1.0",
+		"Date": "Mon, 02 Mar 2026 11:30:00 +0000", "Content-Transfer-Encoding": "7bit",
+	} {
+		if got := r.header.Get(key); got != want {
+			t.Errorf("%s: %q, want %q", key, got, want)
+		}
+	}
+	if r.body.Text != "Dear Grace,\r\nthe engine runs.\r\n" || len(r.body.Attachments) != 0 {
+		t.Errorf("body %+v", r.body)
+	}
+	if got := m.Recipients(); !slices.Equal(got, []string{"grace@navy.example", "alan@example.net", "charles@example.com"}) {
+		t.Errorf("recipients %v", got)
+	}
+}
+
+func TestADraftKeepsItsBccAndNeedsNoRecipient(t *testing.T) {
+	m := message()
+	if got := build(t, m, Draft).addresses(t, "Bcc"); !slices.Equal(got, m.Bcc) {
+		t.Errorf("a draft's Bcc: %v", got)
+	}
+	m.To, m.Cc, m.Bcc = nil, nil, nil
+	r := build(t, m, Draft)
+	if r.header.Get("To") != "" || r.header.Get("Cc") != "" {
+		t.Errorf("an empty draft names recipients: %v", r.header)
+	}
+	if _, err := Build(m, Submission); !errors.Is(err, ErrNoRecipients) {
+		t.Errorf("a message to nobody: %v", err)
+	}
+}
+
+func TestTextAndNamesBeyondASCIIAreEncodedAndReadBack(t *testing.T) {
+	m := message()
+	m.From.Name = "Ada Lovelace, Countess"
+	m.To = []mail.Address{{Name: "Grâce Höpper", Address: "grace@navy.example"}, {Name: `"Quoted" =?utf-8?q?x?=`, Address: "q@example.org"}}
+	m.Subject = "Über die Maschine: " + strings.Repeat("Ä", 120) + " =?utf-8?q?not_a_word?="
+	m.Text = "Grüße,\r\n" + strings.Repeat("x", 1200) + "\nline   \n=_lys_ boundary-looking\n"
+	r := build(t, m, Submission)
+	if got := r.header.Get("Content-Transfer-Encoding"); got != "quoted-printable" {
+		t.Errorf("transfer encoding %q", got)
+	}
+	if got := r.addresses(t, "To"); !slices.Equal(got, m.To) {
+		t.Errorf("To %q, want %q", got, m.To)
+	}
+	if got := r.addresses(t, "From"); !slices.Equal(got, []mail.Address{m.From}) {
+		t.Errorf("From %q", got)
+	}
+	if got := r.subject(t); got != m.Subject {
+		t.Errorf("subject %q, want %q", got, m.Subject)
+	}
+	if want := strings.ReplaceAll(strings.ReplaceAll(m.Text, "\r\n", "\n"), "\n", "\r\n"); r.body.Text != want {
+		t.Errorf("text %q, want %q", r.body.Text, want)
+	}
+}
+
+func TestALineOfTheLongestLengthStaysSevenBit(t *testing.T) {
+	m := message()
+	m.Text = strings.Repeat("a", textLineLimit)
+	r := build(t, m, Submission)
+	if got := r.header.Get("Content-Transfer-Encoding"); got != "7bit" || r.body.Text != m.Text+"\r\n" {
+		t.Errorf("encoding %q, text of %d bytes", got, len(r.body.Text))
+	}
+	m.Text += "a"
+	if got := build(t, m, Submission).header.Get("Content-Transfer-Encoding"); got != "quoted-printable" {
+		t.Errorf("a line past the limit went %q", got)
+	}
+}
+
+func TestAttachmentsReadBackByNameTypeAndBytes(t *testing.T) {
+	m := message()
+	pdf := bytes.Repeat([]byte{0, 1, 2, 0xff, '\r', '\n'}, 300)
+	m.Attachments = []Attachment{
+		{Name: "/home/ada/notes/Bericht über Maschinen.pdf", Type: "application/pdf", Data: pdf},
+		{Name: "plain.txt", Data: []byte("hello")},
+		{Name: "empty.bin", Type: "application/x-thing; foo=bar", Data: nil},
+	}
+	r := build(t, m, Draft)
+	want := []body.Attachment{
+		{Part: AttachmentPart(0), Type: "application/pdf", Name: "Bericht über Maschinen.pdf", Size: int64(len(pdf))},
+		{Part: AttachmentPart(1), Type: "application/octet-stream", Name: "plain.txt", Size: 5},
+		{Part: AttachmentPart(2), Type: "application/x-thing", Name: "empty.bin", Size: 0},
+	}
+	if !slices.Equal(r.body.Attachments, want) {
+		t.Fatalf("attachments %+v, want %+v", r.body.Attachments, want)
+	}
+	if r.body.Text != "Dear Grace,\r\nthe engine runs.\r\n" {
+		t.Errorf("text %q", r.body.Text)
+	}
+	got, err := body.Part(r.raw, "2")
+	if err != nil || !bytes.Equal(got, pdf) {
+		t.Errorf("the pdf read back as %d bytes: %v", len(got), err)
+	}
+}
+
+func TestWhatCannotBeSentIsRefusedWithWhy(t *testing.T) {
+	for name, change := range map[string]func(*Message){
+		"from with a name in its address": func(m *Message) { m.From.Address = "Ada <ada@example.org>" },
+		"no from":                         func(m *Message) { m.From.Address = "" },
+		"recipient not an address":        func(m *Message) { m.To[0].Address = "grace" },
+		"recipient beyond ascii":          func(m *Message) { m.Cc[0].Address = "jürgen@example.de" },
+		"a newline in a name":             func(m *Message) { m.To[0].Name = "Grace\r\nBcc: x@y" },
+		"text not utf-8":                  func(m *Message) { m.Text = "\xff\xfe" },
+		"subject not utf-8":               func(m *Message) { m.Subject = "\xff" },
+		"subject too long":                func(m *Message) { m.Subject = strings.Repeat("s", MaxSubject+1) },
+		"no date":                         func(m *Message) { m.Date = time.Time{} },
+		"no message id":                   func(m *Message) { m.MessageID = "" },
+		"message id with a space":         func(m *Message) { m.MessageID = "a b@c" },
+		"in-reply-to not an id":           func(m *Message) { m.InReplyTo = "<x>" },
+		"too many references":             func(m *Message) { m.References = slices.Repeat([]string{"r@x"}, MaxReferences+1) },
+		"attachment without a name":       func(m *Message) { m.Attachments = []Attachment{{Name: "dir/", Data: []byte("x")}} },
+		"attachment of no type":           func(m *Message) { m.Attachments = []Attachment{{Name: "a", Type: "///"}} },
+		"too many recipients": func(m *Message) {
+			m.To = nil
+			for i := range MaxRecipients + 1 {
+				m.To = append(m.To, mail.Address{Address: "r" + strings.Repeat("x", i) + "@example.org"})
+			}
+		},
+	} {
+		m := message()
+		change(&m)
+		if raw, err := Build(m, Draft); err == nil {
+			t.Errorf("%s: built\n%s", name, raw)
+		}
+	}
+}
+
+func TestAMessagePastTheParsersLimitIsTooLarge(t *testing.T) {
+	m := message()
+	m.Attachments = []Attachment{{Name: "big.bin", Data: make([]byte, body.MaxMessage/4*3)}}
+	if _, err := Build(m, Submission); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("a message past %d bytes: %v", body.MaxMessage, err)
+	}
+}
+
+func TestRecipientsAreEachAddressOnce(t *testing.T) {
+	m := message()
+	m.Cc = append(m.Cc, mail.Address{Address: "Grace@Navy.example"})
+	m.Bcc = []mail.Address{{Address: "alan@example.net"}}
+	if got := m.Recipients(); !slices.Equal(got, []string{"grace@navy.example", "alan@example.net"}) {
+		t.Errorf("recipients %v", got)
+	}
+}
+
+func TestAMessageIDIsRandomAtTheSendersDomain(t *testing.T) {
+	id, err := NewMessageID("ada@example.org", bytes.NewReader(bytes.Repeat([]byte{0xab}, idRandomBytes)))
+	if err != nil || id != strings.Repeat("ab", idRandomBytes)+"@example.org" {
+		t.Errorf("id %q, %v", id, err)
+	}
+	if _, err := NewMessageID("ada", bytes.NewReader(make([]byte, idRandomBytes))); err == nil {
+		t.Error("an id for an address without a domain")
+	}
+	if _, err := NewMessageID("ada@example.org", iotest.ErrReader(io.ErrUnexpectedEOF)); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("a failing source of randomness: %v", err)
+	}
+}
+
+func FuzzBuild(f *testing.F) {
+	f.Add("Ada", "grace@navy.example", "Engines", "Dear Grace,\nthe engine runs.\n", "notes.pdf", []byte("%PDF"))
+	f.Add("Grâce, \"Q\"", "a@b.c", "Über =?utf-8?q?x?=", "\r\r\n\x00=_lys_\xe2\x82", "../ü/x", []byte{})
+	f.Add("", "x@y.z", strings.Repeat("long", 100), strings.Repeat("y", 2000), "", []byte{0xff})
+	f.Fuzz(func(t *testing.T, name, to, subject, text, file string, data []byte) {
+		m := message()
+		m.From.Name, m.To[0].Address, m.Subject, m.Text = name, to, subject, text
+		if file != "" {
+			m.Attachments = []Attachment{{Name: file, Data: data}}
+		}
+		raw, err := Build(m, Draft)
+		if err != nil {
+			return
+		}
+		r := parse(t, raw)
+		if got := r.subject(t); got != Subject(subject) {
+			t.Fatalf("subject %q, want %q", got, Subject(subject))
+		}
+		list, err := r.header.AddressList("To")
+		if err != nil || len(list) != 1 || list[0].Address != to {
+			t.Fatalf("To %v (%v), want %q", list, err, to)
+		}
+		from, err := r.header.AddressList("From")
+		if err != nil || len(from) != 1 || from[0].Name != name {
+			t.Fatalf("From %v (%v), want the name %q", from, err, name)
+		}
+		if want := lines(text); r.body.Text != want {
+			t.Fatalf("text %q, want %q", r.body.Text, want)
+		}
+		if file == "" {
+			return
+		}
+		if len(r.body.Attachments) != 1 || r.body.Attachments[0].Name != attachmentName(file) || r.body.Attachments[0].Size != int64(len(data)) {
+			t.Fatalf("attachments %+v", r.body.Attachments)
+		}
+	})
+}

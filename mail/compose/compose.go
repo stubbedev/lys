@@ -1,0 +1,401 @@
+package compose
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"mime/quotedprintable"
+	"net/mail"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/envelope"
+)
+
+const (
+	MaxSubject     = 998
+	MaxRecipients  = 100
+	MaxReferences  = 20
+	maxName        = 255
+	lineLimit      = 78
+	textLineLimit  = 998
+	base64Line     = 76
+	idRandomBytes  = 16
+	maxWord        = 60
+	wordBytes      = 45
+	defaultType    = "application/octet-stream"
+	boundaryPrefix = "=_lys_"
+)
+
+var (
+	ErrNoRecipients = errors.New("the message has no recipient")
+	ErrTooLarge     = body.ErrTooLarge
+)
+
+type Attachment struct {
+	Name string
+	Type string
+	Data []byte
+}
+
+type Message struct {
+	From        mail.Address
+	To          []mail.Address
+	Cc          []mail.Address
+	Bcc         []mail.Address
+	Subject     string
+	Text        string
+	Date        time.Time
+	MessageID   string
+	InReplyTo   string
+	References  []string
+	Attachments []Attachment
+}
+
+type Mode uint8
+
+const (
+	Submission Mode = iota
+	Draft
+)
+
+func NewMessageID(from string, random io.Reader) (string, error) {
+	_, domain, ok := strings.Cut(from, "@")
+	if !ok || domain == "" {
+		return "", fmt.Errorf("a message id for %q: the address has no domain", from)
+	}
+	b := make([]byte, idRandomBytes)
+	if _, err := io.ReadFull(random, b); err != nil {
+		return "", fmt.Errorf("a message id for %q: %w", from, err)
+	}
+	return hex.EncodeToString(b) + "@" + domain, nil
+}
+
+func checkAddress(what string, a mail.Address) error {
+	parsed, err := mail.ParseAddress(a.Address)
+	if err != nil || parsed.Address != a.Address || parsed.Name != "" {
+		return fmt.Errorf("%s %q: want a bare address", what, a.Address)
+	}
+	if strings.ContainsFunc(a.Address, func(r rune) bool { return r >= utf8.RuneSelf }) {
+		return fmt.Errorf("%s %q: an address of letters beyond ASCII cannot be sent", what, a.Address)
+	}
+	if strings.ContainsFunc(a.Name, unicode.IsControl) || !utf8.ValidString(a.Name) {
+		return fmt.Errorf("%s %q: the name %q holds a control character", what, a.Address, a.Name)
+	}
+	return nil
+}
+
+func checkID(what, id string) error {
+	if got := envelope.MessageIDs("<" + id + ">"); len(got) != 1 || got[0] != id {
+		return fmt.Errorf("%s %q: want a message id", what, id)
+	}
+	return nil
+}
+
+func (m Message) Recipients() []string {
+	out := make([]string, 0, len(m.To)+len(m.Cc)+len(m.Bcc))
+	seen := make(map[string]bool, cap(out))
+	for _, a := range slices.Concat(m.To, m.Cc, m.Bcc) {
+		key := strings.ToLower(a.Address)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, a.Address)
+	}
+	return out
+}
+
+func (m Message) check(mode Mode) error {
+	if err := checkAddress("from", m.From); err != nil {
+		return err
+	}
+	for _, list := range [...]struct {
+		what string
+		list []mail.Address
+	}{{"to", m.To}, {"cc", m.Cc}, {"bcc", m.Bcc}} {
+		for _, a := range list.list {
+			if err := checkAddress(list.what, a); err != nil {
+				return err
+			}
+		}
+	}
+	switch n := len(m.Recipients()); {
+	case n == 0 && mode == Submission:
+		return ErrNoRecipients
+	case n > MaxRecipients:
+		return fmt.Errorf("%d recipients: want at most %d", n, MaxRecipients)
+	}
+	if utf8.RuneCountInString(m.Subject) > MaxSubject || !utf8.ValidString(m.Subject) {
+		return fmt.Errorf("a subject of %d bytes: want valid text of at most %d characters", len(m.Subject), MaxSubject)
+	}
+	if !utf8.ValidString(m.Text) {
+		return errors.New("the text is not valid UTF-8")
+	}
+	if m.Date.IsZero() {
+		return errors.New("the message has no date")
+	}
+	if err := checkID("message id", m.MessageID); err != nil {
+		return err
+	}
+	if m.InReplyTo != "" {
+		if err := checkID("in-reply-to", m.InReplyTo); err != nil {
+			return err
+		}
+	}
+	if len(m.References) > MaxReferences {
+		return fmt.Errorf("%d references: want at most %d", len(m.References), MaxReferences)
+	}
+	for _, r := range m.References {
+		if err := checkID("reference", r); err != nil {
+			return err
+		}
+	}
+	for _, a := range m.Attachments {
+		if attachmentName(a.Name) == "" {
+			return fmt.Errorf("an attachment named %q: want a file name", a.Name)
+		}
+		if _, _, err := mime.ParseMediaType(a.Type); a.Type != "" && err != nil {
+			return fmt.Errorf("attachment %q: type %q: %w", a.Name, a.Type, err)
+		}
+	}
+	return nil
+}
+
+func Subject(s string) string { return envelope.Text(s, MaxSubject) }
+
+func attachmentName(name string) string {
+	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
+		name = name[i+1:]
+	}
+	return envelope.Text(name, maxName)
+}
+
+func ascii(s string) bool {
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf || s[i] < ' ' && s[i] != '\t' {
+			return false
+		}
+	}
+	return true
+}
+
+func needsWords(s string) bool {
+	if !ascii(s) || strings.Contains(s, "=?") {
+		return true
+	}
+	for word := range strings.SplitSeq(s, " ") {
+		if len(word) > maxWord {
+			return true
+		}
+	}
+	return false
+}
+
+func words(s string) string {
+	var b strings.Builder
+	for s != "" {
+		n := min(len(s), wordBytes)
+		for n < len(s) && !utf8.RuneStart(s[n]) {
+			n--
+		}
+		if b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString("=?utf-8?b?")
+		b.WriteString(base64.StdEncoding.EncodeToString([]byte(s[:n])))
+		b.WriteString("?=")
+		s = s[n:]
+	}
+	return b.String()
+}
+
+func headerText(s string) string {
+	if needsWords(s) {
+		return words(s)
+	}
+	return s
+}
+
+func formatAddress(a mail.Address) string {
+	if a.Name != "" && needsWords(a.Name) {
+		return words(a.Name) + " <" + a.Address + ">"
+	}
+	return a.String()
+}
+
+func addressList(list []mail.Address) string {
+	parts := make([]string, len(list))
+	for i, a := range list {
+		parts[i] = formatAddress(a)
+	}
+	return strings.Join(parts, ", ")
+}
+
+func idList(ids []string) string {
+	parts := make([]string, len(ids))
+	for i, id := range ids {
+		parts[i] = "<" + id + ">"
+	}
+	return strings.Join(parts, " ")
+}
+
+type writer struct{ b []byte }
+
+func (w *writer) put(s string) { w.b = append(w.b, s...) }
+
+func (w *writer) Write(p []byte) (int, error) {
+	w.b = append(w.b, p...)
+	return len(p), nil
+}
+
+func (w *writer) field(name, value string) {
+	w.put(name)
+	w.put(":")
+	line := len(name) + 1
+	for word := range strings.SplitSeq(value, " ") {
+		if line+1+len(word) > lineLimit && line > len(name)+1 {
+			w.put("\r\n")
+			line = 0
+		}
+		w.put(" ")
+		w.put(word)
+		line += 1 + len(word)
+	}
+	w.put("\r\n")
+}
+
+func (w *writer) fieldIf(name, value string) {
+	if value != "" {
+		w.field(name, value)
+	}
+}
+
+func lines(text string) string {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	return strings.ReplaceAll(text, "\n", "\r\n")
+}
+
+func plain(text string) bool {
+	if !ascii(strings.ReplaceAll(text, "\r\n", "")) || strings.Contains(text, boundaryPrefix) {
+		return false
+	}
+	for line := range strings.SplitSeq(text, "\r\n") {
+		if len(line) > textLineLimit {
+			return false
+		}
+	}
+	return true
+}
+
+func (w *writer) text(text string) error {
+	text = lines(text)
+	w.field("Content-Type", "text/plain; charset=utf-8")
+	if plain(text) {
+		w.field("Content-Transfer-Encoding", "7bit")
+		w.put("\r\n")
+		w.put(text)
+		return nil
+	}
+	w.field("Content-Transfer-Encoding", "quoted-printable")
+	w.put("\r\n")
+	qp := quotedprintable.NewWriter(w)
+	if _, err := qp.Write([]byte(text)); err != nil {
+		return fmt.Errorf("encode the text: %w", err)
+	}
+	if err := qp.Close(); err != nil {
+		return fmt.Errorf("encode the text: %w", err)
+	}
+	if !bytes.HasSuffix(w.b, []byte("\r\n")) {
+		w.put("\r\n")
+	}
+	return nil
+}
+
+func (w *writer) attachment(a Attachment) {
+	name := attachmentName(a.Name)
+	media := defaultType
+	if a.Type != "" {
+		media, _, _ = mime.ParseMediaType(a.Type)
+	}
+	w.field("Content-Type", mime.FormatMediaType(media, map[string]string{"name": name}))
+	w.field("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	w.field("Content-Transfer-Encoding", "base64")
+	w.put("\r\n")
+	enc := base64.StdEncoding
+	encoded := make([]byte, enc.EncodedLen(len(a.Data)))
+	enc.Encode(encoded, a.Data)
+	for len(encoded) > 0 {
+		n := min(base64Line, len(encoded))
+		w.b = append(w.b, encoded[:n]...)
+		w.put("\r\n")
+		encoded = encoded[n:]
+	}
+}
+
+func AttachmentPart(i int) string { return strconv.Itoa(i + 2) }
+
+func boundary(id string) string {
+	sum := sha256.Sum256([]byte(id))
+	return boundaryPrefix + hex.EncodeToString(sum[:12])
+}
+
+func Build(m Message, mode Mode) ([]byte, error) {
+	if err := m.check(mode); err != nil {
+		return nil, fmt.Errorf("compose message %s: %w", m.MessageID, err)
+	}
+	var w writer
+	w.field("Date", m.Date.UTC().Format(time.RFC1123Z))
+	w.field("From", formatAddress(m.From))
+	w.fieldIf("To", addressList(m.To))
+	w.fieldIf("Cc", addressList(m.Cc))
+	if mode == Draft {
+		w.fieldIf("Bcc", addressList(m.Bcc))
+	}
+	w.fieldIf("Subject", headerText(Subject(m.Subject)))
+	w.field("Message-ID", "<"+m.MessageID+">")
+	if m.InReplyTo != "" {
+		w.field("In-Reply-To", "<"+m.InReplyTo+">")
+	}
+	w.fieldIf("References", idList(m.References))
+	w.field("MIME-Version", "1.0")
+	if len(m.Attachments) == 0 {
+		if err := w.text(m.Text); err != nil {
+			return nil, fmt.Errorf("compose message %s: %w", m.MessageID, err)
+		}
+		return finish(m, w.b)
+	}
+	b := boundary(m.MessageID)
+	w.field("Content-Type", mime.FormatMediaType("multipart/mixed", map[string]string{"boundary": b}))
+	w.put("\r\n--" + b + "\r\n")
+	if err := w.text(m.Text); err != nil {
+		return nil, fmt.Errorf("compose message %s: %w", m.MessageID, err)
+	}
+	for _, a := range m.Attachments {
+		w.put("\r\n--" + b + "\r\n")
+		w.attachment(a)
+	}
+	w.put("\r\n--" + b + "--\r\n")
+	return finish(m, w.b)
+}
+
+func finish(m Message, raw []byte) ([]byte, error) {
+	if len(raw) > body.MaxMessage {
+		return nil, fmt.Errorf("compose message %s: %w: %d bytes, past %d", m.MessageID, ErrTooLarge, len(raw), body.MaxMessage)
+	}
+	return raw, nil
+}
