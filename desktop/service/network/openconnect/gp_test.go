@@ -364,7 +364,7 @@ func TestALoginWithoutACookieIsAFailureNotAnEmptySuccess(t *testing.T) {
 }
 
 func TestTheFirstPostCarriesAnEmptyChallengeField(t *testing.T) {
-	body := gpLoginBody("vpn.example.com", "alice", "pw", "laptop", "")
+	body := gpLoginForm{gateway: "vpn.example.com", user: "alice", password: "pw", computer: "laptop", inputStr: ""}.body()
 	for _, want := range []string{"&inputStr=&", "clientVer=4100", "&user=alice&passwd=pw"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body %q lacks %q", body, want)
@@ -373,14 +373,14 @@ func TestTheFirstPostCarriesAnEmptyChallengeField(t *testing.T) {
 }
 
 func TestAChallengeAnswerCarriesTheTokenItAnswers(t *testing.T) {
-	body := gpLoginBody("vpn.example.com", "alice", "123456", "laptop", "CHALLENGE-1")
+	body := gpLoginForm{gateway: "vpn.example.com", user: "alice", password: "123456", computer: "laptop", inputStr: "CHALLENGE-1"}.body()
 	if !strings.Contains(body, "inputStr=CHALLENGE-1") || !strings.Contains(body, "passwd=123456") {
 		t.Errorf("body = %q", body)
 	}
 }
 
 func TestCredentialsNeedingEscapingSurviveTheRoundTrip(t *testing.T) {
-	body := gpLoginBody("vpn.example.com", `EXAMPLE\alice`, "p@ss&word", "laptop", "")
+	body := gpLoginForm{gateway: "vpn.example.com", user: `EXAMPLE\alice`, password: "p@ss&word", computer: "laptop", inputStr: ""}.body()
 	if !strings.Contains(body, "user=EXAMPLE%5Calice") || !strings.Contains(body, "passwd=p%40ss%26word") {
 		t.Errorf("body = %q", body)
 	}
@@ -395,11 +395,11 @@ func TestCredentialsNeedingEscapingSurviveTheRoundTrip(t *testing.T) {
 func gpFakeSignIn(t *testing.T, signer *Signer, gateway string) session {
 	t.Helper()
 	c := newClient(signer.roots)
-	_, challenge, err := gpLogin(context.Background(), c, gateway, fakeUser, fakePassword, "laptop", "")
+	_, challenge, err := gpLogin(context.Background(), c, gpLoginForm{gateway: gateway, user: fakeUser, password: fakePassword, computer: "laptop", inputStr: ""})
 	if err != nil || challenge == nil {
 		t.Fatalf("the fake always challenges once: %+v, %v", challenge, err)
 	}
-	s, challenge, err := gpLogin(context.Background(), c, gateway, fakeUser, fakeChallengeAnswer, "laptop", challenge.inputStr)
+	s, challenge, err := gpLogin(context.Background(), c, gpLoginForm{gateway: gateway, user: fakeUser, password: fakeChallengeAnswer, computer: "laptop", inputStr: challenge.inputStr})
 	if err != nil || challenge != nil {
 		t.Fatalf("the second post completes the sign-in: %+v, %v", challenge, err)
 	}
@@ -467,7 +467,7 @@ func TestAnUnreachableGatewayGivesNoVerdict(t *testing.T) {
 func TestAWrongPasswordIsARefusalInTheGatewaysWords(t *testing.T) {
 	signer := testSigner(t)
 	g := startGateway(t, modeForm)
-	_, _, err := gpLogin(context.Background(), newClient(signer.roots), g.addr, fakeUser, "wrong", "laptop", "")
+	_, _, err := gpLogin(context.Background(), newClient(signer.roots), gpLoginForm{gateway: g.addr, user: fakeUser, password: "wrong", computer: "laptop", inputStr: ""})
 	if !secrets.DiscreditsPassword(err) || !strings.Contains(err.Error(), "Invalid username or password") {
 		t.Errorf("err = %v", err)
 	}
@@ -490,7 +490,7 @@ func TestAPortalOnlyHostIsNoGateway(t *testing.T) {
 	// The SAML fake 404s a login post, which is what a portal-only host
 	// says to a gateway login.
 	g := startGateway(t, modeSAML)
-	_, _, err := gpLogin(context.Background(), newClient(signer.roots), g.addr, fakeUser, fakePassword, "laptop", "")
+	_, _, err := gpLogin(context.Background(), newClient(signer.roots), gpLoginForm{gateway: g.addr, user: fakeUser, password: fakePassword, computer: "laptop", inputStr: ""})
 	if err == nil || !strings.Contains(err.Error(), "no GlobalProtect gateway") {
 		t.Errorf("err = %v", err)
 	}
@@ -500,7 +500,7 @@ func TestAnUntrustedCertificateIsNotSignedInto(t *testing.T) {
 	// The fake's CA trusted for the server, then forgotten for the client:
 	// a gateway nobody verified must not mint a cookie.
 	g := startGateway(t, modeForm)
-	_, _, err := gpLogin(context.Background(), newClient(nil), g.addr, fakeUser, fakePassword, "laptop", "")
+	_, _, err := gpLogin(context.Background(), newClient(nil), gpLoginForm{gateway: g.addr, user: fakeUser, password: fakePassword, computer: "laptop", inputStr: ""})
 	if _, ok := errors.AsType[*secrets.SignInIncompleteError](err); !ok || !strings.Contains(err.Error(), "cannot reach the gateway") {
 		t.Errorf("err = %v", err)
 	}

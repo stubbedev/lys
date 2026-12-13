@@ -102,7 +102,14 @@ type gpReply struct {
 // openconnect's verbatim; the empty ones are sent because openconnect
 // sends them, and a gateway that has only ever seen openconnect is not
 // the place to find out which are optional.
-func gpLoginBody(gateway, user, password, computer, inputStr string) string {
+// gpLoginForm is one login post: the account and the answer (a
+// password, or a challenge's code), the machine it is posted from, and
+// the challenge it answers ("" for the first post).
+type gpLoginForm struct {
+	gateway, user, password, computer, inputStr string
+}
+
+func (f gpLoginForm) body() string {
 	return formEncode(
 		pair{"jnlpReady", "jnlpReady"},
 		pair{"ok", "Login"},
@@ -113,15 +120,15 @@ func gpLoginBody(gateway, user, password, computer, inputStr string) string {
 		pair{"ipv6-support", "yes"},
 		pair{"clientos", "Linux"},
 		pair{"os-version", "Linux"},
-		pair{"server", gateway},
-		pair{"computer", computer},
+		pair{"server", f.gateway},
+		pair{"computer", f.computer},
 		pair{"portal-userauthcookie", ""},
 		pair{"portal-prelogonuserauthcookie", ""},
 		pair{"preferred-ip", ""},
 		pair{"preferred-ipv6", ""},
-		pair{"inputStr", inputStr},
-		pair{"user", user},
-		pair{"passwd", password},
+		pair{"inputStr", f.inputStr},
+		pair{"user", f.user},
+		pair{"passwd", f.password},
 	)
 }
 
@@ -419,11 +426,11 @@ func gpPreloginRequest(ctx context.Context, c *client, gateway string) (gpPrelog
 }
 
 // gpLogin posts a login (or a challenge answer) to a gateway.
-func gpLogin(ctx context.Context, c *client, gateway, user, password, computer, inputStr string) (session, *gpChallenge, error) {
+func gpLogin(ctx context.Context, c *client, f gpLoginForm) (session, *gpChallenge, error) {
 	r, err := c.do(ctx, request{
 		method: http.MethodPost,
-		url:    "https://" + gateway + "/ssl-vpn/login.esp",
-		body:   gpLoginBody(gateway, user, password, computer, inputStr),
+		url:    "https://" + f.gateway + "/ssl-vpn/login.esp",
+		body:   f.body(),
 		// A gateway doing push MFA holds this open until the user has
 		// tapped approve on their phone.
 		timeout: loginTimeout,
@@ -445,7 +452,7 @@ func gpLogin(ctx context.Context, c *client, gateway, user, password, computer, 
 	if r.status == http.StatusNotFound {
 		return session{}, nil, authError(noGateway)
 	}
-	return parseGPLogin(gpReply{status: r.status, reason: r.header.Get(reasonHeader), body: r.body}, gateway, computer, gwcert)
+	return parseGPLogin(gpReply{status: r.status, reason: r.header.Get(reasonHeader), body: r.body}, f.gateway, f.computer, gwcert)
 }
 
 // verdict is what a gateway says when asked to use a cookie again.
@@ -534,11 +541,11 @@ func (a *attempt) globalProtect() (signIn, error) {
 // gpSignIn posts the login and follows however many challenge rounds the
 // gateway asks for, up to maxChallenges.
 func (a *attempt) gpSignIn(username, password string) (session, error) {
-	computer := hostname()
+	computer := a.signer.computer
 	inputStr := ""
 	answer := password
 	for range maxChallenges + 1 {
-		s, challenge, err := gpLogin(a.ctx, a.client, a.profile.Gateway, username, answer, computer, inputStr)
+		s, challenge, err := gpLogin(a.ctx, a.client, gpLoginForm{gateway: a.profile.Gateway, user: username, password: answer, computer: computer, inputStr: inputStr})
 		if err != nil {
 			// Past the first post the password has been accepted — a
 			// challenge is only ever issued to one that was — so a refusal

@@ -206,8 +206,10 @@ type Signer struct {
 	// tempDir is where the self-submitting form of a GlobalProtect
 	// browser sign-in is written for the browser to open.
 	tempDir string
-	handed  handouts
-	waiting gpWaiting
+	// computer is the machine name GlobalProtect logins report.
+	computer string
+	handed   handouts
+	waiting  gpWaiting
 }
 
 // New is the Signer of a session: its credential cache under env's
@@ -217,10 +219,11 @@ type Signer struct {
 // resolve names when one is needed.
 func New(env xdg.Env, resolve func() opener.Resolver, spawner *spawn.Spawner) *Signer {
 	return &Signer{
-		browser: func(url string) error { return openInBrowser(resolve(), spawner, url) },
-		ssoAddr: ssoCallbackAddr,
-		cache:   stateCache(env),
-		tempDir: tempDirOf(env),
+		browser:  func(url string) error { return openInBrowser(resolve(), spawner, url) },
+		ssoAddr:  ssoCallbackAddr,
+		cache:    stateCache(env),
+		tempDir:  tempDirOf(env),
+		computer: hostname(),
 	}
 }
 

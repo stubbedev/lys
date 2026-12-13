@@ -72,11 +72,11 @@ func (a *attempt) anyconnect() (signIn, error) {
 	// Kept alongside: the header goes on every request of the
 	// conversation, while the key itself is consumed the moment a token
 	// arrives.
-	pubkey := ""
+	pubkey, offered := "", acFormsOnly
 	if keys != nil {
-		pubkey = keys.publicBase64
+		pubkey, offered = keys.publicBase64, acWithBrowser
 	}
-	body := acInitRequest(a.profile.Gateway, keys != nil)
+	body := acInitRequest(a.profile.Gateway, offered)
 	remember := ""
 
 	for range maxChallenges + 1 {
@@ -142,13 +142,22 @@ func (a *attempt) acPost(body, dhPubkey string) (form acForm, cookie, gwcert str
 	return form, cookie, gwcert, done, err
 }
 
+// acAuth is the sign-ins an AnyConnect client offers a gateway: forms
+// alone, or the external browser beside them.
+type acAuth uint8
+
+const (
+	acFormsOnly acAuth = iota
+	acWithBrowser
+)
+
 // acInitRequest is the opening request: "who are you, and what do you
 // want from me". The browser capability is advertised only when the
 // profile asked for it: a gateway that sees it can insist on a browser
 // where it would otherwise have served a form.
-func acInitRequest(gateway string, sso bool) string {
+func acInitRequest(gateway string, offered acAuth) string {
 	capabilities := ""
-	if sso {
+	if offered == acWithBrowser {
 		capabilities = "<capabilities>" +
 			"<auth-method>single-sign-on-external-browser</auth-method>" +
 			"</capabilities>"

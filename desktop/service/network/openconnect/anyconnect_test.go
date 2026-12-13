@@ -178,7 +178,7 @@ func TestAClearedOrAbsentCookieIsNotASession(t *testing.T) {
 }
 
 func TestTheOpeningRequestNamesTheGatewayItIsAsking(t *testing.T) {
-	request := acInitRequest("vpn.example.com", false)
+	request := acInitRequest("vpn.example.com", acFormsOnly)
 	if !strings.Contains(request, `type="init"`) || !strings.Contains(request, "<group-access>https://vpn.example.com</group-access>") {
 		t.Errorf("request = %q", request)
 	}
@@ -187,10 +187,10 @@ func TestTheOpeningRequestNamesTheGatewayItIsAsking(t *testing.T) {
 func TestTheBrowserCapabilityIsNotAdvertisedUnlessTheProfileAsks(t *testing.T) {
 	// A gateway seeing this capability may insist on a browser where it
 	// would otherwise have served a form.
-	if quiet := acInitRequest("vpn.example.com", false); strings.Contains(quiet, "single-sign-on") || strings.Contains(quiet, "<capabilities>") {
+	if quiet := acInitRequest("vpn.example.com", acFormsOnly); strings.Contains(quiet, "single-sign-on") || strings.Contains(quiet, "<capabilities>") {
 		t.Errorf("the capability leaked into an ordinary sign-in: %q", quiet)
 	}
-	if asked := acInitRequest("vpn.example.com", true); !strings.Contains(asked, "<auth-method>single-sign-on-external-browser</auth-method>") {
+	if asked := acInitRequest("vpn.example.com", acWithBrowser); !strings.Contains(asked, "<auth-method>single-sign-on-external-browser</auth-method>") {
 		t.Errorf("request = %q", asked)
 	}
 }
