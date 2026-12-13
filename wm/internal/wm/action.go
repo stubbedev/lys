@@ -136,7 +136,7 @@ func (r RelativeWorkspace) String() string {
 }
 
 func (r RelativeWorkspace) resolve(s State) (WorkspaceID, error) {
-	return s.relative(int(r), false)
+	return s.relative(int(r), anyOutput)
 }
 
 type OutputRelativeWorkspace int
@@ -146,7 +146,7 @@ func (r OutputRelativeWorkspace) String() string {
 }
 
 func (r OutputRelativeWorkspace) resolve(s State) (WorkspaceID, error) {
-	return s.relative(int(r), true)
+	return s.relative(int(r), onOutput)
 }
 
 type EmptyWorkspace struct{}

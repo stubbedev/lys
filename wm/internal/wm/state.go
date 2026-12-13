@@ -554,14 +554,18 @@ func (s State) SwitchWorkspace(id WorkspaceID) (State, error) {
 	return s, nil
 }
 
-func (s State) relative(offset int, onOutput bool) (WorkspaceID, error) {
+func anyOutput(*Workspace, string) bool { return true }
+
+func onOutput(w *Workspace, output string) bool { return w.Output == output }
+
+func (s State) relative(offset int, among func(w *Workspace, output string) bool) (WorkspaceID, error) {
 	o := s.output(s.focused)
 	if o == nil {
 		return 0, fmt.Errorf("step %+d workspaces: %w", offset, ErrUnknownOutput)
 	}
 	ids := make([]WorkspaceID, 0, len(s.workspaces))
-	for _, w := range s.workspaces {
-		if !onOutput || w.Output == o.Name {
+	for i := range s.workspaces {
+		if w := &s.workspaces[i]; among(w, o.Name) {
 			ids = append(ids, w.ID)
 		}
 	}
@@ -599,7 +603,7 @@ func (s State) AssignWorkspace(id WorkspaceID, output string) (State, error) {
 }
 
 func (s State) RelativeWorkspace(offset int) (State, error) {
-	id, err := s.relative(offset, false)
+	id, err := s.relative(offset, anyOutput)
 	if err != nil {
 		return State{}, err
 	}
