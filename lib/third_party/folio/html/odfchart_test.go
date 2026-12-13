@@ -271,6 +271,32 @@ func TestAnODFChartItCannotReadSaysWhy(t *testing.T) {
 	}
 }
 
+// A category axis that hides its labels hides them whether it comes
+// before or after the value axis; one that does not shows them.
+func TestAnODFCategoryAxisHidesItsLabelsInAnyOrder(t *testing.T) {
+	x := `<chart:axis chart:dimension="x" chart:name="primary-x" chart:style-name="xax"/>`
+	y := `<chart:axis chart:dimension="y" chart:name="primary-y" chart:style-name="yax"/>`
+	for _, c := range []struct {
+		name, axes, props string
+		want              bool
+	}{
+		{"x then y", x + y, `chart:display-label="false"`, true},
+		{"y then x", y + x, `chart:display-label="false"`, true},
+		{"shown", x + y, `chart:display-label="true"`, false},
+	} {
+		s := barSpec()
+		s.axes = c.axes
+		s.styles += chartStyle("xax", c.props, "")
+		ch, err := readSpec(t, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ch.axis.catDeleted != c.want {
+			t.Errorf("%s: the category axis hides its labels %v, want %v", c.name, ch.axis.catDeleted, c.want)
+		}
+	}
+}
+
 // odfTitle is an axis's or a chart's title of text.
 func odfTitle(text string) string {
 	return `<chart:title><text:p>` + text + `</text:p></chart:title>`

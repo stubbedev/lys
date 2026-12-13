@@ -149,11 +149,12 @@ func readODFChart(el *xnode, styles *odfStyles) (chart, error) {
 	c.span = r.prop("chart", plotStyle, "treat-empty-cells") == "ignore"
 	var cats []string
 	secondary := ""
+	catDeleted := false
 	for _, a := range area.all("axis") {
 		style := a.at("style-name")
 		switch {
 		case a.at("dimension") == "x":
-			c.axis.catDeleted = r.prop("chart", style, "display-label") == "false"
+			catDeleted = r.prop("chart", style, "display-label") == "false"
 			c.catTitle = odfText(a.child("title"))
 			if cr := a.child("categories"); cr != nil {
 				cats = r.texts(cr.at("cell-range-address"))
@@ -167,6 +168,7 @@ func readODFChart(el *xnode, styles *odfStyles) (chart, error) {
 			c.serTitle = odfText(a.child("title"))
 		}
 	}
+	c.axis.catDeleted = catDeleted
 	if cats == nil {
 		cats = r.table.column(0)
 	}
