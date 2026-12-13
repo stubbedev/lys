@@ -1194,11 +1194,18 @@ type RuneAtter interface {
 
 // TextInserter is an editable text widget that accepts pasted text:
 // Insert places s at the caret, replacing any active selection, and
-// reports the change through OnChanged. Entry and TextArea implement
-// it; primary-selection pastes (middle click) target it.
+// reports the change through OnChanged. Entry, TextArea and InputOTP
+// implement it; primary-selection pastes (middle click) target it.
 type TextInserter interface {
 	// Insert inserts s at the caret, replacing the selection.
 	Insert(s string)
+}
+
+// Editable reports whether w takes typed text: what holds the keyboard
+// for typing rather than for navigation.
+func Editable(w Widget) bool {
+	_, ok := w.(TextInserter)
+	return ok
 }
 
 // Type delivers a typed character to the focused widget, honoring a

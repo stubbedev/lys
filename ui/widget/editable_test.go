@@ -26,6 +26,7 @@ func TestTheFocusedTextFieldIsEditable(t *testing.T) {
 		{"spin button's entry", spin.Entry},
 		{"editable label", label},
 		{"editable label's entry", label.Entry},
+		{"one-time code input", NewInputOTP(face, OTPDigits, 3, 3)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := NewBox(Column, 0, 0)
@@ -54,6 +55,14 @@ func TestWhatTakesNoTextIsNotEditable(t *testing.T) {
 	}
 	if Editable(r.Focused()) {
 		t.Error("a focused button is editable")
+	}
+	toggle := NewSwitch(false)
+	root.Append(toggle, false)
+	if err := r.SetFocus(toggle); err != nil {
+		t.Fatal(err)
+	}
+	if Editable(r.Focused()) {
+		t.Error("a focused switch, which takes Space, is editable")
 	}
 	if Editable(NewLabel(entryFace(t), 12, "text", render.RGB(0, 0, 0))) {
 		t.Error("a label is editable")
