@@ -288,7 +288,7 @@ func TestHighContrastReachesTheWidgetThemeAndTheBundle(t *testing.T) {
 
 func mustHighContrast(t *testing.T) *styling.Palette {
 	t.Helper()
-	p, err := styling.PaletteFromHex(styling.HighContrastPalette(true))
+	p, err := styling.PaletteFromHex(styling.HighContrastPalette(config.Dark))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,14 +12,14 @@ func TestMatugenSchemeCLIValue(t *testing.T) {
 	}
 }
 
-func TestWallustPaletteIsLight(t *testing.T) {
+func TestWallustPaletteLightness(t *testing.T) {
 	for _, p := range []config.WallustPalette{config.WallustPaletteLight, config.WallustPaletteSoftlightcomp16} {
-		if !p.IsLight() {
+		if p.Lightness() != config.Light {
 			t.Errorf("%s is a light palette", p)
 		}
 	}
 	for _, p := range []config.WallustPalette{config.WallustPaletteDark16, config.WallustPaletteAnsidark, config.WallustPaletteHarddarkcomp} {
-		if p.IsLight() {
+		if p.Lightness() != config.Dark {
 			t.Errorf("%s is not a light palette", p)
 		}
 	}

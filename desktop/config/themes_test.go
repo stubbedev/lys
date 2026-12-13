@@ -56,28 +56,28 @@ func TestBuiltinThemesTable(t *testing.T) {
 func TestAppearanceVariant(t *testing.T) {
 	for _, tc := range []struct {
 		theme     string
-		wantLight bool
+		lightness Lightness
 		want      string
 		ok        bool
 	}{
-		{"catppuccin-mocha", true, "catppuccin-latte", true},
-		{"catppuccin-latte", false, "catppuccin-mocha", true},
-		{"catppuccin-macchiato", true, "catppuccin-latte", true},
-		{"nightfox-terafox", true, "nightfox-dayfox", true},
-		{"nightfox-dayfox", false, "nightfox-nightfox", true},
-		{"tokyo-night-day", false, "tokyo-night-night", true},
+		{"catppuccin-mocha", Light, "catppuccin-latte", true},
+		{"catppuccin-latte", Dark, "catppuccin-mocha", true},
+		{"catppuccin-macchiato", Light, "catppuccin-latte", true},
+		{"nightfox-terafox", Light, "nightfox-dayfox", true},
+		{"nightfox-dayfox", Dark, "nightfox-nightfox", true},
+		{"tokyo-night-day", Dark, "tokyo-night-night", true},
 		// Already in the requested mode.
-		{"catppuccin-latte", true, "", false},
-		{"catppuccin-mocha", false, "", false},
-		{"catppuccin-macchiato", false, "", false},
+		{"catppuccin-latte", Light, "", false},
+		{"catppuccin-mocha", Dark, "", false},
+		{"catppuccin-macchiato", Dark, "", false},
 		// No pair.
-		{"dracula", true, "", false},
-		{"dracula", false, "", false},
-		{"", true, "", false},
+		{"dracula", Light, "", false},
+		{"dracula", Dark, "", false},
+		{"", Light, "", false},
 	} {
-		got, ok := AppearanceVariant(tc.theme, tc.wantLight)
+		got, ok := AppearanceVariant(tc.theme, tc.lightness)
 		if got != tc.want || ok != tc.ok {
-			t.Errorf("AppearanceVariant(%q, light=%v) = (%q, %v), want (%q, %v)", tc.theme, tc.wantLight, got, ok, tc.want, tc.ok)
+			t.Errorf("AppearanceVariant(%q, %v) = (%q, %v), want (%q, %v)", tc.theme, tc.lightness, got, ok, tc.want, tc.ok)
 		}
 	}
 }

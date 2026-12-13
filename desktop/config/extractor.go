@@ -196,14 +196,14 @@ var (
 // CLIValue is the value of matugen's --type flag ("scheme-tonal-spot").
 func (m MatugenScheme) CLIValue() string { return "scheme-" + string(m) }
 
-// IsLight reports whether the palette produces a light background.
-func (p WallustPalette) IsLight() bool {
+// Lightness is the lightness of the background the palette produces.
+func (p WallustPalette) Lightness() Lightness {
 	switch p {
 	case WallustPaletteLight, WallustPaletteLight16, WallustPaletteLightcomp, WallustPaletteLightcomp16,
 		WallustPaletteSoftlight, WallustPaletteSoftlight16, WallustPaletteSoftlightcomp, WallustPaletteSoftlightcomp16:
-		return true
+		return Light
 	}
-	return false
+	return Dark
 }
 
 // SignedNormalizedF64 is a -1..1 float.

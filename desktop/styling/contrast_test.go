@@ -37,8 +37,8 @@ func TestHighContrastPalettesMeetWCAGAAOnEverySurface(t *testing.T) {
 		config.TokenBgBase, config.TokenBgSurface, config.TokenBgSurfaceElevated, config.TokenBgElevated,
 		config.TokenBgOverlay, config.TokenBgHover, config.TokenBgActive, config.TokenBgSelected,
 	}
-	for _, dark := range []bool{false, true} {
-		p, err := PaletteFromHex(HighContrastPalette(dark))
+	for _, lightness := range []config.Lightness{config.Light, config.Dark} {
+		p, err := PaletteFromHex(HighContrastPalette(lightness))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -49,18 +49,18 @@ func TestHighContrastPalettesMeetWCAGAAOnEverySurface(t *testing.T) {
 			for _, fgTok := range texts {
 				fg, _ := p.Token(fgTok)
 				if r := material.ContrastRatio(argb(over(fg, bg)), argb(bg)); r < 4.5 {
-					t.Errorf("dark=%t: %s on %s is %.2f:1, below AA", dark, fgTok, bgTok, r)
+					t.Errorf("%v: %s on %s is %.2f:1, below AA", lightness, fgTok, bgTok, r)
 				}
 			}
 		}
 		accent, _ := p.Token(config.TokenAccent)
 		onAccent, _ := p.Token(config.TokenFgOnAccent)
 		if r := material.ContrastRatio(argb(onAccent), argb(accent)); r < 4.5 {
-			t.Errorf("dark=%t: text on the accent is %.2f:1", dark, r)
+			t.Errorf("%v: text on the accent is %.2f:1", lightness, r)
 		}
 		for _, tok := range []config.CssToken{config.TokenBorderSubtle, config.TokenBorderDefault, config.TokenBorderStrong} {
 			if c, _ := p.Token(tok); c != p.Fg {
-				t.Errorf("dark=%t: %s is %v, want the solid text color", dark, tok, c)
+				t.Errorf("%v: %s is %v, want the solid text color", lightness, tok, c)
 			}
 		}
 	}
@@ -74,11 +74,11 @@ func TestShellPaletteSwitchesToHighContrastInTheProvidersLightness(t *testing.T)
 	}
 	s.HighContrast = true
 	hc, rendered, err := ShellPalette(s)
-	if err != nil || !rendered.HighContrast || hc != HighContrastPalette(true) {
+	if err != nil || !rendered.HighContrast || hc != HighContrastPalette(config.Dark) {
 		t.Errorf("on over the dark default: %+v, %v; want the dark high-contrast palette", hc, err)
 	}
 	s.Appearance = config.AppearanceLight
-	if hc, _, _ := ShellPalette(s); hc != HighContrastPalette(false) {
+	if hc, _, _ := ShellPalette(s); hc != HighContrastPalette(config.Light) {
 		t.Errorf("on with light forced: %+v, want the light high-contrast palette", hc)
 	}
 	tokens := TokensCSS(rendered)

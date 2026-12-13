@@ -72,7 +72,7 @@ type matugenVariants struct {
 
 // LoadMatugen reads a matugen palette: primary doubles as blue, tertiary
 // is yellow, secondary green, error red.
-func LoadMatugen(path string, isLight bool) (config.Palette, error) {
+func LoadMatugen(path string, lightness config.Lightness) (config.Palette, error) {
 	var out struct {
 		Colors *struct {
 			Background       *matugenVariants `json:"background"`
@@ -102,7 +102,7 @@ func LoadMatugen(path string, isLight bool) (config.Palette, error) {
 		if dark == nil || light == nil {
 			return ""
 		}
-		if isLight {
+		if lightness == config.Light {
 			return *light
 		}
 		return *dark
@@ -117,7 +117,7 @@ func LoadMatugen(path string, isLight bool) (config.Palette, error) {
 	if err := required(path, picked); err != nil {
 		return config.Palette{}, err
 	}
-	l := deriveLayers(bg, isLight)
+	l := deriveLayers(bg, lightness)
 	return config.Palette{
 		Bg: l.bg, Surface: l.surface, Elevated: l.elevated,
 		Fg: fg, FgMuted: fgMuted, Primary: primary,
@@ -127,7 +127,7 @@ func LoadMatugen(path string, isLight bool) (config.Palette, error) {
 
 // LoadPywal reads pywal's colors.json: the special background and
 // foreground, color1-4 as red/green/yellow/blue, color7 muted.
-func LoadPywal(path string, isLight bool) (config.Palette, error) {
+func LoadPywal(path string, lightness config.Lightness) (config.Palette, error) {
 	var out struct {
 		Special *struct {
 			Background *string `json:"background"`
@@ -154,7 +154,7 @@ func LoadPywal(path string, isLight bool) (config.Palette, error) {
 	}); err != nil {
 		return config.Palette{}, err
 	}
-	l := deriveLayers(*s.Background, isLight)
+	l := deriveLayers(*s.Background, lightness)
 	return config.Palette{
 		Bg: l.bg, Surface: l.surface, Elevated: l.elevated,
 		Fg: *s.Foreground, FgMuted: *c.Color7, Primary: *c.Color4,
@@ -164,7 +164,7 @@ func LoadPywal(path string, isLight bool) (config.Palette, error) {
 
 // LoadWallust reads wallust's cached palette: color3 red, color4 green,
 // color5 yellow, color6 primary and blue, color7 muted.
-func LoadWallust(path string, isLight bool) (config.Palette, error) {
+func LoadWallust(path string, lightness config.Lightness) (config.Palette, error) {
 	var out struct {
 		Background *string `json:"background"`
 		Foreground *string `json:"foreground"`
@@ -183,7 +183,7 @@ func LoadWallust(path string, isLight bool) (config.Palette, error) {
 	}); err != nil {
 		return config.Palette{}, err
 	}
-	l := deriveLayers(*out.Background, isLight)
+	l := deriveLayers(*out.Background, lightness)
 	return config.Palette{
 		Bg: l.bg, Surface: l.surface, Elevated: l.elevated,
 		Fg: *out.Foreground, FgMuted: *out.Color7, Primary: *out.Color6,
@@ -200,24 +200,17 @@ func LoadWallust(path string, isLight bool) (config.Palette, error) {
 // is fallback, as that is no failure.
 func ResolvePalette(fallback config.Palette, s config.StylingConfig) (config.Palette, error) {
 	ce := s.ColorExtractor
-	forcedLight, forced := s.Appearance.ForcedLight()
-	isLight := func(own bool) bool {
-		if forced {
-			return forcedLight
-		}
-		return own
-	}
 	var (
-		load  func(string, bool) (config.Palette, error)
-		light bool
+		load func(string, config.Lightness) (config.Palette, error)
+		own  config.Lightness
 	)
 	switch ce.ThemeProvider {
 	case config.ThemeProviderMatugen, config.ThemeProviderWallpaper:
-		load, light = LoadMatugen, isLight(ce.MatugenLight)
+		load, own = LoadMatugen, config.LightIf(ce.MatugenLight)
 	case config.ThemeProviderWallust:
-		load, light = LoadWallust, isLight(ce.WallustPalette.IsLight())
+		load, own = LoadWallust, ce.WallustPalette.Lightness()
 	case config.ThemeProviderPywal:
-		load, light = LoadPywal, isLight(ce.PywalLight)
+		load, own = LoadPywal, config.LightIf(ce.PywalLight)
 	default:
 		return fallback, nil
 	}
@@ -225,7 +218,7 @@ func ResolvePalette(fallback config.Palette, s config.StylingConfig) (config.Pal
 	if err != nil {
 		return fallback, fmt.Errorf("styling: %s palette load failed: %w", ce.ThemeProvider, err)
 	}
-	p, err := load(path, light)
+	p, err := load(path, s.Appearance.Resolve(own))
 	if ce.ThemeProvider == config.ThemeProviderWallpaper && errors.Is(err, ErrPaletteNotFound) {
 		return fallback, nil
 	}

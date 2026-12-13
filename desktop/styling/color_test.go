@@ -1,6 +1,10 @@
 package styling
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stubbedev/lys/desktop/config"
+)
 
 // The expected values pin the float32 arithmetic byte for byte,
 // rounding included.
@@ -30,10 +34,10 @@ func TestDeriveLayersIsPinned(t *testing.T) {
 		// the raw string.
 		{"#zzzzzz", layers{"#000000", "#zzzzzz", "#0a0a0a"}, layers{"#0a0a0a", "#zzzzzz", "#000000"}},
 	} {
-		if got := deriveLayers(tc.in, false); got != tc.dark {
+		if got := deriveLayers(tc.in, config.Dark); got != tc.dark {
 			t.Errorf("deriveLayers(%s, dark) = %+v, want %+v", tc.in, got, tc.dark)
 		}
-		if got := deriveLayers(tc.in, true); got != tc.lite {
+		if got := deriveLayers(tc.in, config.Light); got != tc.lite {
 			t.Errorf("deriveLayers(%s, light) = %+v, want %+v", tc.in, got, tc.lite)
 		}
 	}

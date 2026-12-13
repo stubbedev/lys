@@ -59,19 +59,29 @@ func TestStylingBadValuesAreFieldDiagnostics(t *testing.T) {
 	}
 }
 
-func TestAppearanceForcedLight(t *testing.T) {
+func TestAppearanceForcesItsLightnessAndAutoKeepsTheProvidersOwn(t *testing.T) {
 	for _, tc := range []struct {
-		a             Appearance
-		light, forced bool
+		a              Appearance
+		forced         Lightness
+		ok             bool
+		ownDark, ownLt Lightness
 	}{
-		{AppearanceAuto, false, false},
-		{AppearanceLight, true, true},
-		{AppearanceDark, false, true},
+		{AppearanceAuto, Dark, false, Dark, Light},
+		{AppearanceLight, Light, true, Light, Light},
+		{AppearanceDark, Dark, true, Dark, Dark},
 	} {
-		light, forced := tc.a.ForcedLight()
-		if light != tc.light || forced != tc.forced {
-			t.Errorf("%s: ForcedLight = (%v, %v), want (%v, %v)", tc.a, light, forced, tc.light, tc.forced)
+		if l, ok := tc.a.Forced(); l != tc.forced || ok != tc.ok {
+			t.Errorf("%s: Forced = (%v, %v), want (%v, %v)", tc.a, l, ok, tc.forced, tc.ok)
 		}
+		if got := tc.a.Resolve(Dark); got != tc.ownDark {
+			t.Errorf("%s: Resolve(Dark) = %v, want %v", tc.a, got, tc.ownDark)
+		}
+		if got := tc.a.Resolve(Light); got != tc.ownLt {
+			t.Errorf("%s: Resolve(Light) = %v, want %v", tc.a, got, tc.ownLt)
+		}
+	}
+	if LightIf(true) != Light || LightIf(false) != Dark {
+		t.Error("LightIf does not read a light flag as its lightness")
 	}
 }
 

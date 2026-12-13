@@ -150,10 +150,10 @@ var darkSubvariantLight = [][2]string{
 	{"nightfox-terafox", "nightfox-dayfox"},
 }
 
-// AppearanceVariant names theme's light (wantLight) or dark sibling; ok
-// is false when theme already has the requested mode or has no pair.
-func AppearanceVariant(theme string, wantLight bool) (string, bool) {
-	if wantLight {
+// AppearanceVariant names theme's sibling of lightness want; ok is false
+// when theme already has it or has no pair.
+func AppearanceVariant(theme string, want Lightness) (string, bool) {
+	if want == Light {
 		for _, p := range themePairs {
 			if p[1] == theme {
 				return "", false // already light

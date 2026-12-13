@@ -18,8 +18,8 @@ var highContrastDark = config.Palette{
 
 // HighContrastPalette is the shell's high-contrast palette: lys-ui's
 // HighContrastTheme for light, its inverse for dark.
-func HighContrastPalette(dark bool) config.Palette {
-	if dark {
+func HighContrastPalette(lightness config.Lightness) config.Palette {
+	if lightness == config.Dark {
 		return highContrastDark
 	}
 	t := widget.HighContrastTheme()
@@ -41,11 +41,7 @@ func HighContrastPalette(dark bool) config.Palette {
 func ShellPalette(s config.StylingConfig) (config.Palette, *Palette, error) {
 	hex, resolveErr := ResolvePalette(s.ActivePalette(), s)
 	if s.HighContrast {
-		light, forced := s.Appearance.ForcedLight()
-		if !forced {
-			light = isLightHex(hex.Bg)
-		}
-		hex = HighContrastPalette(!light)
+		hex = HighContrastPalette(s.Appearance.Resolve(lightnessOf(hex.Bg)))
 	}
 	p, err := PaletteFromHex(hex)
 	if err != nil {
@@ -55,13 +51,13 @@ func ShellPalette(s config.StylingConfig) (config.Palette, *Palette, error) {
 	return hex, p, resolveErr
 }
 
-// isLightHex reports a background bright enough for dark text; an
+// lightnessOf is Light for a background bright enough for dark text; an
 // unparsable one counts as dark.
-func isLightHex(bg string) bool {
+func lightnessOf(bg string) config.Lightness {
 	c, ok := render.ParseHex(bg)
 	if !ok {
-		return false
+		return config.Dark
 	}
 	luma := float64(0.2126*float64(c.R())) + float64(0.7152*float64(c.G())) + float64(0.0722*float64(c.B()))
-	return luma > 127.5
+	return config.LightIf(luma > 127.5)
 }
