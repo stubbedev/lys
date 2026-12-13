@@ -39,12 +39,15 @@ func (r *repeat) stop() error {
 	return r.timer.Disarm()
 }
 
+type bindPress struct {
+	trigger binds.Trigger
+	at      time.Duration
+	by      wm.FocusOrigin
+}
+
 type armedBind struct {
-	set    bool
-	button bool
-	code   uint32
-	bind   int
-	at     time.Duration
+	press bindPress
+	bind  int
 }
 
 type bindFire struct {
@@ -108,26 +111,38 @@ func (c *Compositor) fire(b binds.Bind, i int, at time.Duration, trigger binds.T
 	c.run(b.Action, trigger, by)
 }
 
-func (c *Compositor) fireArmed(a armedBind, at time.Duration, by wm.FocusOrigin) {
+func (c *Compositor) releaseArmed(released binds.Trigger, at time.Duration, by wm.FocusOrigin) {
+	a := c.armed
+	if a.press.trigger == nil || a.press.trigger != released {
+		return
+	}
+	c.armed = armedBind{}
 	b := c.binds.At(a.bind)
-	if at-a.at < b.Flags.LongPress {
+	if at-a.press.at < b.Flags.LongPress {
 		return
 	}
 	c.fire(b, a.bind, at, nil, by)
 }
 
+func (c *Compositor) pressBind(b binds.Bind, i int, p bindPress, held binds.Trigger) bool {
+	if b.Flags.OnRelease() {
+		c.armed = armedBind{press: p, bind: i}
+		return false
+	}
+	c.fire(b, i, p.at, held, p.by)
+	return true
+}
+
 func (c *Compositor) bindKey(code uint32, pressed bool, at time.Duration) (bool, error) {
+	key := binds.Key{Code: code}
 	if !pressed {
-		if a := c.armed; a.set && !a.button && a.code == code {
-			c.armed = armedBind{}
-			c.fireArmed(a, at, wm.FocusKeyboard)
-		}
+		c.releaseArmed(key, at, wm.FocusKeyboard)
 		i := slices.Index(c.held, code)
 		if i < 0 {
 			return false, nil
 		}
 		c.held = slices.Delete(c.held, i, i+1)
-		released := errors.Join(c.releaseShortcuts(binds.Key{Code: code}), c.releaseHotkeys(binds.Key{Code: code}))
+		released := errors.Join(c.releaseShortcuts(key), c.releaseHotkeys(key))
 		if h := c.repeat.held; h != nil && h.key == code {
 			return true, errors.Join(released, c.repeat.stop())
 		}
@@ -145,63 +160,48 @@ func (c *Compositor) bindKey(code uint32, pressed bool, at time.Duration) (bool,
 	if isTap {
 		b, i, ok = c.match(tap)
 	} else {
-		b, i, ok = c.match(binds.Key{Code: code})
+		b, i, ok = c.match(key)
 	}
 	if !ok {
 		if !c.hotkeysOpen() {
 			return false, nil
 		}
-		fired, err := c.pressHotkey(binds.Key{Code: code})
+		fired, err := c.pressHotkey(key)
 		if fired {
 			c.held = append(c.held, code)
 		}
 		return fired, err
 	}
 	consume := !b.Flags.Pass && !isTap
+	var held binds.Trigger
 	if consume {
 		c.held = append(c.held, code)
+		held = key
 	}
-	if b.Flags.OnRelease() {
-		c.armed = armedBind{set: true, code: code, bind: i, at: at}
-		return consume, nil
-	}
-	var trigger binds.Trigger
-	if consume {
-		trigger = binds.Key{Code: code}
-	}
-	c.fire(b, i, at, trigger, wm.FocusKeyboard)
-	if !b.Flags.Repeating {
+	if !c.pressBind(b, i, bindPress{trigger: key, at: at, by: wm.FocusKeyboard}, held) || !b.Flags.Repeating {
 		return consume, nil
 	}
 	return consume, c.repeatKey(code, func() { c.run(b.Action, nil, wm.FocusKeyboard) })
 }
 
 func (c *Compositor) bindButton(code uint32, pressed bool, at time.Duration) bool {
+	button := binds.Button{Code: code}
 	if !pressed {
-		if a := c.armed; a.set && a.button && a.code == code {
-			c.armed = armedBind{}
-			c.fireArmed(a, at, wm.FocusClick)
-		}
+		c.releaseArmed(button, at, wm.FocusClick)
 		return false
 	}
-	b, i, ok := c.match(binds.Button{Code: code})
+	b, i, ok := c.match(button)
 	if !ok {
 		return false
 	}
-	consume := !b.Flags.Pass
-	if consume {
-		c.consumed = append(c.consumed, code)
+	p := bindPress{trigger: button, at: at, by: wm.FocusClick}
+	if b.Flags.Pass {
+		c.pressBind(b, i, p, nil)
+		return false
 	}
-	if b.Flags.OnRelease() {
-		c.armed = armedBind{set: true, button: true, code: code, bind: i, at: at}
-		return consume
-	}
-	var trigger binds.Trigger
-	if consume {
-		trigger = binds.Button{Code: code}
-	}
-	c.fire(b, i, at, trigger, wm.FocusClick)
-	return consume
+	c.consumed = append(c.consumed, code)
+	c.pressBind(b, i, p, button)
+	return true
 }
 
 func (c *Compositor) OnModifiersReleased(mods uint32, done func() error) {
