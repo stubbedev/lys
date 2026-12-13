@@ -10,6 +10,8 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 
 	"github.com/stubbedev/lys/wm/internal/output"
+	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
+	"github.com/stubbedev/lys/wm/internal/seat"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/shell"
 	"github.com/stubbedev/lys/wm/internal/surface"
@@ -341,4 +343,45 @@ func (c *Compositor) xDrag(win *window, w *xwayland.Window, button uint32, mode 
 		return nil
 	}
 	return c.clientDrag(win, mode, buttonInput{code}, edges)
+}
+
+const trayWheelStep = 15
+
+func trayScroll(orientation sw.WlPointerAxis, sign int32) seat.PointerTap {
+	return seat.TapAxis{Axis: seat.Axis{Orientation: orientation, Source: sw.WlPointerAxisSourceWheel, Value: float64(sign * trayWheelStep), Value120: sign * 120}}
+}
+
+func trayTap(b xwayland.TrayButton) (seat.PointerTap, error) {
+	switch b {
+	case xwayland.TrayButtonLeft:
+		return seat.TapButton{Code: btnLeft}, nil
+	case xwayland.TrayButtonMiddle:
+		return seat.TapButton{Code: btnMiddle}, nil
+	case xwayland.TrayButtonRight:
+		return seat.TapButton{Code: btnRight}, nil
+	case xwayland.TrayScrollUp:
+		return trayScroll(sw.WlPointerAxisVerticalScroll, -1), nil
+	case xwayland.TrayScrollDown:
+		return trayScroll(sw.WlPointerAxisVerticalScroll, 1), nil
+	case xwayland.TrayScrollLeft:
+		return trayScroll(sw.WlPointerAxisHorizontalScroll, -1), nil
+	case xwayland.TrayScrollRight:
+		return trayScroll(sw.WlPointerAxisHorizontalScroll, 1), nil
+	}
+	return nil, fmt.Errorf("compositor: tray button %d is no pointer input", b)
+}
+
+func (c *Compositor) XTrayTap(s *surface.Surface, at image.Point, b xwayland.TrayButton) error {
+	tap, err := trayTap(b)
+	if err != nil {
+		return err
+	}
+	if err := c.seat.TapPointer(c.clock(), s, float64(at.X), float64(at.Y), tap); err != nil {
+		return err
+	}
+	return s.Client().Flush()
+}
+
+func (c *Compositor) XTrayTapDone() error {
+	return c.seat.EndPointerTap()
 }

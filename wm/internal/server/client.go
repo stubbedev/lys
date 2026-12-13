@@ -330,6 +330,10 @@ func (c *Client) resource(id wire.ObjectID) wire.Resource {
 	return c.wlDisplay
 }
 
+func (c *Client) Flush() error {
+	return c.flush()
+}
+
 func (c *Client) flush() error {
 	if err := c.conn.Err(); err != nil {
 		return err

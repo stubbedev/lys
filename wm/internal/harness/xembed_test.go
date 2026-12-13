@@ -13,6 +13,8 @@ import (
 
 	"github.com/stubbedev/lys/wm/internal/backend/headless"
 	"github.com/stubbedev/lys/wm/internal/compositor"
+	"github.com/stubbedev/lys/wm/internal/seat"
+	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/traysni"
 	"github.com/stubbedev/lys/wm/third_party/xgb"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
@@ -126,7 +128,7 @@ func (c *xclient) argbIcon(owner xproto.Window, background uint32, title, class 
 		xproto.CreateColormapChecked(c.x, xproto.ColormapAllocNone, cmap, c.root, visual),
 		xproto.CreateWindowChecked(c.x, depth, icon, c.root, 0, 0, 16, 16, 0, xproto.WindowClassInputOutput, visual,
 			xproto.CwBackPixel|xproto.CwBorderPixel|xproto.CwEventMask|xproto.CwColormap,
-			[]uint32{background, 0, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskStructureNotify, uint32(cmap)}),
+			[]uint32{background, 0, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskEnterWindow | xproto.EventMaskLeaveWindow | xproto.EventMaskStructureNotify, uint32(cmap)}),
 		xproto.ChangePropertyChecked(c.x, xproto.PropModeReplace, icon, c.atoms["_XEMBED_INFO"], c.atoms["_XEMBED_INFO"], 32, 2, info),
 		xproto.ChangePropertyChecked(c.x, xproto.PropModeReplace, icon, xproto.AtomWmName, xproto.AtomString, 8, uint32(len(title)), []byte(title)),
 		xproto.ChangePropertyChecked(c.x, xproto.PropModeReplace, icon, c.atoms["WM_CLASS"], xproto.AtomString, 8, uint32(len(wmClass)), wmClass),
@@ -162,18 +164,39 @@ func (c *xclient) await(what string, match func(xgb.Event) bool) xgb.Event {
 	}
 }
 
-func (r *trayRig) docked(icon xproto.Window) {
+func (r *trayRig) docked(icon xproto.Window) xproto.Window {
 	r.t.Helper()
 	c := r.c
 	c.dock(r.owner, icon)
-	c.await("the icon reparented into the tray", func(ev xgb.Event) bool {
+	container := c.await("the icon reparented into the tray", func(ev xgb.Event) bool {
 		e, ok := ev.(xproto.ReparentNotifyEvent)
 		return ok && e.Window == icon && e.Parent != c.root
-	})
+	}).(xproto.ReparentNotifyEvent).Parent
 	c.await("XEMBED_EMBEDDED_NOTIFY", func(ev xgb.Event) bool {
 		e, ok := ev.(xproto.ClientMessageEvent)
 		return ok && e.Type == c.atoms["_XEMBED"] && e.Data.Data32[1] == 0
 	})
+	return container
+}
+
+func (c *xclient) bottommost() xproto.Window {
+	c.t.Helper()
+	tree, err := xproto.QueryTree(c.x, c.root).Reply()
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return tree.Children[0]
+}
+
+func (r *trayRig) pointer() (*surface.Surface, seat.Cursor) {
+	r.t.Helper()
+	var focus *surface.Surface
+	var cursor seat.Cursor
+	r.h.Do(func(_ *headless.Backend, c *compositor.Compositor) error {
+		focus, cursor = c.Seat().PointerFocus(), c.Seat().Cursor()
+		return nil
+	})
+	return focus, cursor
 }
 
 func (r *trayRig) windows() int {
@@ -190,7 +213,7 @@ func TestAnXEmbedIconShowsAsAStatusNotifierItemAndTakesItsClicks(t *testing.T) {
 	r := startTray(t)
 	c := r.c
 	icon := c.argbIcon(r.owner, 0x80008000, "Figma", "figma.exe")
-	r.docked(icon)
+	container := r.docked(icon)
 	name := waittest.For(t, r.registered, "the icon's item to register")
 	conn := r.bus.Conn(t)
 	item := conn.Object(name, sniItemPath)
@@ -215,18 +238,25 @@ func TestAnXEmbedIconShowsAsAStatusNotifierItemAndTakesItsClicks(t *testing.T) {
 	if err := item.Call(dbusx.PropertiesInterface+".Get", 0, sniItemIface, "Id").Store(&id); err != nil || id != "figma.exe" {
 		t.Errorf("Id %q, %v", id, err)
 	}
+	focus, cursor := r.pointer()
 	for _, call := range []struct {
 		method string
 		args   []any
 		button xproto.Button
 	}{
 		{"Activate", []any{int32(0), int32(0)}, 1},
+		{"SecondaryActivate", []any{int32(0), int32(0)}, 2},
 		{"ContextMenu", []any{int32(0), int32(0)}, 3},
 		{"Scroll", []any{int32(-120), "vertical"}, 5},
+		{"Scroll", []any{int32(120), "horizontal"}, 6},
 	} {
 		if err := item.Call(sniItemIface+"."+call.method, 0, call.args...).Err; err != nil {
 			t.Fatalf("%s: %v", call.method, err)
 		}
+		enter := c.await("the pointer entering the icon for "+call.method, func(ev xgb.Event) bool {
+			_, ok := ev.(xproto.EnterNotifyEvent)
+			return ok
+		}).(xproto.EnterNotifyEvent)
 		press := c.await("the "+call.method+" press", func(ev xgb.Event) bool {
 			_, ok := ev.(xproto.ButtonPressEvent)
 			return ok
@@ -235,9 +265,23 @@ func TestAnXEmbedIconShowsAsAStatusNotifierItemAndTakesItsClicks(t *testing.T) {
 			_, ok := ev.(xproto.ButtonReleaseEvent)
 			return ok
 		}).(xproto.ButtonReleaseEvent)
-		if press.Event != icon || press.Detail != call.button || release.Detail != call.button {
-			t.Errorf("%s: press %+v release %+v, want X button %d on the icon", call.method, press, release, call.button)
+		leave := c.await("the pointer leaving the icon after "+call.method, func(ev xgb.Event) bool {
+			_, ok := ev.(xproto.LeaveNotifyEvent)
+			return ok
+		}).(xproto.LeaveNotifyEvent)
+		if enter.Event != icon || leave.Event != icon {
+			t.Errorf("%s: enter %+v leave %+v, want the pointer to cross the icon", call.method, enter, leave)
 		}
+		if press.Event != icon || press.Detail != call.button || release.Detail != call.button {
+			t.Errorf("%s: press %+v release %+v, want real X button %d input on the icon", call.method, press, release, call.button)
+		}
+		if centre := c.geometry(icon).Size().Div(2); int(press.EventX) != centre.X || int(press.EventY) != centre.Y {
+			t.Errorf("%s: pressed at %d,%d in the icon, want its centre", call.method, press.EventX, press.EventY)
+		}
+		waittest.Until(t, func() bool { return c.bottommost() == container }, "the container lowered under every window again after "+call.method)
+	}
+	if gotFocus, gotCursor := r.pointer(); gotFocus != focus || gotCursor != cursor {
+		t.Errorf("the taps left the pointer focus %v and cursor %v, want %v and %v as before", gotFocus, gotCursor, focus, cursor)
 	}
 	if n := r.windows(); n != 0 {
 		t.Errorf("the compositor shows %d windows, want the tray icon and its container hidden", n)

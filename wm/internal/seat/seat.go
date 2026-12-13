@@ -238,6 +238,10 @@ func (s *Seat) SurfaceDestroyed(target *surface.Surface) error {
 		s.pointer.focus, s.pointer.buttons = nil, s.pointer.buttons[:0]
 		err = errors.Join(err, s.listener.PointerFocusChanged(nil))
 	}
+	if tap := s.pointer.tap; tap != nil && tap.target == target {
+		tap.target = nil
+		err = errors.Join(err, s.EndPointerTap())
+	}
 	if sc, ok := s.pointer.cursor.want.(SurfaceCursor); ok && sc.Surface == target {
 		s.pointer.cursor = clientCursor{}
 	}

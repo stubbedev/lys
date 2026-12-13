@@ -15,6 +15,8 @@ import (
 
 const trayIconSize = 32
 
+const containerEvents = xproto.EventMaskSubstructureNotify | xproto.EventMaskLeaveWindow
+
 const (
 	trayRequestDock      = 0
 	trayOrientationHorz  = 0
@@ -35,13 +37,6 @@ const (
 	TrayScrollRight
 )
 
-func (b TrayButton) mask() uint16 {
-	if b > TrayScrollDown {
-		return 0
-	}
-	return xproto.ButtonMask1 << (b - TrayButtonLeft)
-}
-
 type TrayIcon struct {
 	ID, Title string
 	Image     *image.NRGBA
@@ -57,10 +52,17 @@ type TrayItem interface {
 }
 
 type tray struct {
-	host  Tray
-	owner xproto.Window
-	owned bool
-	icons map[xproto.Window]*trayIcon
+	host    Tray
+	owner   xproto.Window
+	owned   bool
+	icons   map[xproto.Window]*trayIcon
+	presses []trayPress
+}
+
+type trayPress struct {
+	icon   xproto.Window
+	button TrayButton
+	tapped bool
 }
 
 type iconLook struct {
@@ -165,7 +167,7 @@ func (m *wm) dockRequested(id xproto.Window, look iconLook) error {
 		depth  byte
 		visual xproto.Visualid
 		mask   uint32 = xproto.CwBackPixel | xproto.CwOverrideRedirect | xproto.CwEventMask
-		values        = []uint32{0, 1, xproto.EventMaskSubstructureNotify}
+		values        = []uint32{0, 1, containerEvents}
 	)
 	if look.visual != m.rootVisual {
 		colormap, err := m.x.NewId()
@@ -175,7 +177,7 @@ func (m *wm) dockRequested(id xproto.Window, look iconLook) error {
 		ti.colormap = xproto.Colormap(colormap)
 		depth, visual = look.depth, look.visual
 		mask = xproto.CwBackPixel | xproto.CwBorderPixel | xproto.CwOverrideRedirect | xproto.CwEventMask | xproto.CwColormap
-		values = []uint32{0, 0, 1, xproto.EventMaskSubstructureNotify, colormap}
+		values = []uint32{0, 0, 1, containerEvents, colormap}
 	}
 	if err := m.hide(w); err != nil {
 		return err
@@ -196,7 +198,7 @@ func (m *wm) dockRequested(id xproto.Window, look iconLook) error {
 		xproto.MapWindow(x, id)
 	}
 	xproto.MapWindow(x, ti.container)
-	xproto.ConfigureWindow(x, ti.container, xproto.ConfigWindowStackMode, []uint32{xproto.StackModeBelow})
+	m.lowerContainer(ti)
 	ev := xproto.ClientMessageEvent{
 		Format: 32, Window: id, Type: m.atoms[atomXembed],
 		Data: xproto.ClientMessageDataUnionData32New([]uint32{xproto.TimeCurrentTime, xembedEmbeddedNotify, 0, uint32(ti.container), xembedVersion}),
@@ -295,20 +297,90 @@ func (m *wm) trayPressed(id xproto.Window, b TrayButton) error {
 		m.report(fmt.Errorf("xwayland: tray icon %#x pressed with button %d, which X has no meaning for", id, b))
 		return nil
 	}
-	ti, w := m.dockedIcon(id), m.windows[id]
-	if ti == nil || w == nil || !ti.viewable {
+	t := m.tray
+	t.presses = append(t.presses, trayPress{icon: id, button: b})
+	if len(t.presses) == 1 {
+		m.raiseForPress()
+	}
+	return nil
+}
+
+func (m *wm) raiseForPress() {
+	t := m.tray
+	for len(t.presses) > 0 {
+		ti := m.dockedIcon(t.presses[0].icon)
+		if ti != nil && ti.viewable {
+			xproto.ConfigureWindow(m.x, ti.container, xproto.ConfigWindowStackMode, []uint32{xproto.StackModeAbove})
+			m.afterRoundTrip(m.trayTap)
+			return
+		}
+		t.presses = t.presses[1:]
+	}
+}
+
+func (m *wm) afterRoundTrip(then func(error) error) {
+	sync := xproto.GetInputFocus(m.x)
+	go func() {
+		_, err := sync.Reply()
+		m.post(func(*wm) error { return then(err) })
+	}()
+}
+
+func (m *wm) nextPress() {
+	m.tray.presses = m.tray.presses[1:]
+	m.raiseForPress()
+}
+
+func (m *wm) trayTap(raised error) error {
+	p := m.tray.presses[0]
+	ti, w := m.dockedIcon(p.icon), m.windows[p.icon]
+	switch {
+	case ti == nil || w == nil:
+		m.nextPress()
+		return nil
+	case raised != nil:
+		m.report(fmt.Errorf("xwayland: raise the container of tray icon %#x for a press: %w", p.icon, raised))
+		m.nextPress()
 		return nil
 	}
-	at := w.rect.Size().Div(2)
-	press := xproto.ButtonPressEvent{
-		Detail: xproto.Button(b), Root: m.root, Event: id,
-		RootX: int16(at.X), RootY: int16(at.Y), EventX: int16(at.X), EventY: int16(at.Y), SameScreen: true, //nolint:gosec // tray icons are a few pixels
+	err := errors.New("its container has no Wayland surface")
+	if c := m.windows[ti.container]; c != nil && c.surface != nil {
+		err = m.listener.XTrayTap(c.surface, w.rect.Min.Add(w.rect.Size().Div(2)), p.button)
 	}
-	release := xproto.ButtonReleaseEvent(press)
-	release.State = b.mask()
-	xproto.SendEvent(m.x, false, id, xproto.EventMaskButtonPress, string(press.Bytes()))
-	xproto.SendEvent(m.x, false, id, xproto.EventMaskButtonRelease, string(release.Bytes()))
+	if err != nil {
+		m.lowerContainer(ti)
+		m.report(fmt.Errorf("xwayland: press tray icon %#x with button %d: %w", p.icon, p.button, err))
+		m.nextPress()
+		return nil
+	}
+	m.tray.presses[0].tapped = true
+	m.afterRoundTrip(m.trayTapped)
 	return nil
+}
+
+func (m *wm) trayTapped(processed error) error {
+	p := m.tray.presses[0]
+	if err := errors.Join(processed, m.listener.XTrayTapDone()); err != nil {
+		m.report(fmt.Errorf("xwayland: end the press of tray icon %#x with button %d: %w", p.icon, p.button, err))
+	}
+	m.nextPress()
+	return nil
+}
+
+func (m *wm) trayLeft(container xproto.Window) error {
+	if m.tray == nil {
+		return nil
+	}
+	for _, ti := range m.tray.icons {
+		if ti.container == container {
+			m.lowerContainer(ti)
+		}
+	}
+	return nil
+}
+
+func (m *wm) lowerContainer(ti *trayIcon) {
+	xproto.ConfigureWindow(m.x, ti.container, xproto.ConfigWindowStackMode, []uint32{xproto.StackModeBelow})
 }
 
 func (m *wm) undock(id xproto.Window, ti *trayIcon, how undocking) {
@@ -352,12 +424,19 @@ func (m *wm) trayOwned(owner xproto.Window) error {
 	return nil
 }
 
-func (m *wm) closeTray() {
-	if m.tray == nil {
-		return
+func (m *wm) closeTray() error {
+	t := m.tray
+	if t == nil {
+		return nil
 	}
-	for _, id := range slices.Sorted(maps.Keys(m.tray.icons)) {
-		m.withdraw(m.tray.icons[id])
+	for _, id := range slices.Sorted(maps.Keys(t.icons)) {
+		m.withdraw(t.icons[id])
 	}
-	clear(m.tray.icons)
+	clear(t.icons)
+	var err error
+	if len(t.presses) > 0 && t.presses[0].tapped {
+		err = m.listener.XTrayTapDone()
+	}
+	t.presses = nil
+	return err
 }

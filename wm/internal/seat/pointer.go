@@ -2,6 +2,7 @@ package seat
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"slices"
 	"time"
@@ -57,6 +58,7 @@ type heldButton struct {
 }
 
 type pointerState struct {
+	tap         *tapState
 	focus       *surface.Surface
 	enterSerial uint32
 	local       fixedPoint
@@ -94,7 +96,7 @@ func (s *Seat) Cursor() Cursor {
 
 func (s *Seat) focusPointers() (*server.Client, []*sw.WlPointer) {
 	c, r := s.resourcesAt(s.pointer.focus)
-	if r == nil {
+	if r == nil || s.tapping(c) {
 		return c, nil
 	}
 	return c, r.pointers
@@ -240,6 +242,123 @@ func (s *Seat) sendAxis(ptr *sw.WlPointer, at time.Duration, a Axis) error {
 	return ptr.SendAxis(wire.Millis(at), a.Orientation, wire.FixedFromFloat(a.Value))
 }
 
+type PointerTap interface {
+	pointerTap()
+}
+
+type TapButton struct {
+	Code uint32
+}
+
+type TapAxis struct {
+	Axis Axis
+}
+
+func (TapButton) pointerTap() {}
+func (TapAxis) pointerTap()   {}
+
+func (s *Seat) TapPointer(at time.Duration, target *surface.Surface, x, y float64, tap PointerTap) error {
+	p := &s.pointer
+	if p.tap != nil {
+		return errors.New("seat: tap a surface while another tap is under way")
+	}
+	c := target.Client()
+	r := s.lookup(c)
+	if r == nil || len(r.pointers) == 0 {
+		return errors.New("seat: tap a surface whose client holds no wl_pointer")
+	}
+	focused := p.focus != nil && p.focus.Client() == c
+	if focused && len(p.buttons) > 0 {
+		return fmt.Errorf("seat: tap a surface while %d buttons are held on another of its client's surfaces", len(p.buttons))
+	}
+	t := pointerTour{pointers: r.pointers}
+	if i := slices.Index(p.framed, c); i >= 0 {
+		t.frame()
+		p.framed = slices.Delete(p.framed, i, i+1)
+	}
+	if focused {
+		t.leave(s.display.NextSerial(), p.focus)
+	}
+	t.enter(s.display.NextSerial(), target, fixedAt(x, y))
+	switch tap := tap.(type) {
+	case TapButton:
+		t.button(s.eventSerial(c, true), at, tap.Code, sw.WlPointerButtonStatePressed)
+		t.button(s.eventSerial(c, false), at, tap.Code, sw.WlPointerButtonStateReleased)
+	case TapAxis:
+		t.each(func(ptr *sw.WlPointer) error { return s.sendAxis(ptr, at, tap.Axis) })
+		t.frame()
+	}
+	p.tap = &tapState{client: c, target: target}
+	return t.err
+}
+
+func (s *Seat) EndPointerTap() error {
+	p := &s.pointer
+	tap := p.tap
+	if tap == nil {
+		return errors.New("seat: end a pointer tap when none is under way")
+	}
+	p.tap = nil
+	r := s.lookup(tap.client)
+	if r == nil {
+		return nil
+	}
+	t := pointerTour{pointers: r.pointers}
+	if tap.target != nil {
+		t.leave(s.display.NextSerial(), tap.target)
+	}
+	if p.focus != nil && p.focus.Client() == tap.client {
+		p.enterSerial = s.display.NextSerial()
+		t.each(p.enter)
+		t.frame()
+	}
+	return t.err
+}
+
+func (s *Seat) tapping(c *server.Client) bool {
+	return s.pointer.tap != nil && s.pointer.tap.client == c
+}
+
+type tapState struct {
+	client *server.Client
+	target *surface.Surface
+}
+
+type pointerTour struct {
+	pointers []*sw.WlPointer
+	err      error
+}
+
+func (t *pointerTour) each(send func(*sw.WlPointer) error) {
+	for _, ptr := range t.pointers {
+		t.err = errors.Join(t.err, send(ptr))
+	}
+}
+
+func (t *pointerTour) frame() {
+	t.each(func(ptr *sw.WlPointer) error {
+		if ptr.Base().Version() < pointerFrameVersion {
+			return nil
+		}
+		return ptr.SendFrame()
+	})
+}
+
+func (t *pointerTour) enter(serial uint32, target *surface.Surface, at fixedPoint) {
+	t.each(func(ptr *sw.WlPointer) error { return ptr.SendEnter(serial, target.Resource(), at.x, at.y) })
+	t.frame()
+}
+
+func (t *pointerTour) leave(serial uint32, target *surface.Surface) {
+	t.each(func(ptr *sw.WlPointer) error { return ptr.SendLeave(serial, target.Resource()) })
+	t.frame()
+}
+
+func (t *pointerTour) button(serial uint32, at time.Duration, code uint32, state sw.WlPointerButtonState) {
+	t.each(func(ptr *sw.WlPointer) error { return ptr.SendButton(serial, wire.Millis(at), code, state) })
+	t.frame()
+}
+
 func (s *Seat) PointerFrame() error {
 	p := &s.pointer
 	if p.focus != nil && !slices.Contains(p.framed, p.focus.Client()) {
@@ -248,7 +367,7 @@ func (s *Seat) PointerFrame() error {
 	var errs error
 	for _, c := range p.framed {
 		r := s.lookup(c)
-		if r == nil {
+		if r == nil || s.tapping(c) {
 			continue
 		}
 		for _, ptr := range r.pointers {
@@ -269,7 +388,7 @@ func (r seatRequests) GetPointer(obj *sw.WlSeat, ptr *sw.WlPointer) (sw.WlPointe
 	}
 	res := s.resources(r.c)
 	track(s, res, &res.pointers, ptr)
-	if p := &s.pointer; p.focus != nil && p.focus.Client() == r.c {
+	if p := &s.pointer; p.focus != nil && p.focus.Client() == r.c && !s.tapping(r.c) {
 		if err := p.enter(ptr); err != nil {
 			return nil, err
 		}

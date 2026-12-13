@@ -31,6 +31,8 @@ type Listener interface {
 	XDragOver(over func(*surface.Surface, bool) error) error
 	XDragTarget() (*surface.Surface, float64, float64)
 	WorkArea() image.Rectangle
+	XTrayTap(s *surface.Surface, at image.Point, b TrayButton) error
+	XTrayTapDone() error
 }
 
 const (
@@ -836,7 +838,7 @@ func (m *wm) close() error {
 		w.timer = nil
 	}
 	clear(m.windows)
-	m.closeTray()
+	errs = append(errs, m.closeTray())
 	for _, sel := range m.selections {
 		if sel.x == nil {
 			continue

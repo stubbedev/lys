@@ -538,6 +538,10 @@ func (quietListener) ForeignDrag(data.DragSource) (*data.Drag, error) {
 }
 func (quietListener) XDragOver(func(*surface.Surface, bool) error) error { return nil }
 func (quietListener) XDragTarget() (*surface.Surface, float64, float64)  { return nil, 0, 0 }
+func (quietListener) XTrayTap(*surface.Surface, image.Point, TrayButton) error {
+	return errors.New("this listener takes no tray taps")
+}
+func (quietListener) XTrayTapDone() error { return errors.New("this listener takes no tray taps") }
 
 func TestAnXwaylandThatCannotStartIsTriedAgainNextTime(t *testing.T) {
 	dir := testenv.SocketDir(t)

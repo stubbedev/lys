@@ -866,9 +866,17 @@ Bridges:
 - The XEmbed system tray. lys-wm owns `_NET_SYSTEM_TRAY_S0` and embeds each
   docked icon in a hidden container of the icon's own visual, never shown as
   a window. `internal/traysni` presents each icon as a StatusNotifierItem on
-  its own session-bus connection, so the bar shows it and its activations and
-  scrolls come back as X buttons 1 to 7. Its pixels come from DAMAGE and
-  GetImage. Another tray manager taking the selection gets the icons until it
+  its own session-bus connection, so the bar shows it. Its activations and
+  scrolls are real pointer input: lys-wm raises the container, and once the
+  raise is processed the seat enters the container's Wayland surface at the
+  icon's centre with a press and release (or an axis) for Xwayland alone,
+  without moving the cursor or telling the surface under the pointer. Xwayland
+  queues the buttons, so the leave, and the re-entry of the client's own
+  window the pointer is over, follow an X round trip; the client's other
+  pointer input waits until then, and presses that arrive meanwhile queue.
+  The container drops back under every window when the pointer leaves it.
+  GTK3 and other XInput2 clients take only real input, which no synthetic
+  event can give. Its pixels come from DAMAGE and GetImage. Another tray manager taking the selection gets the icons until it
   leaves. A docked icon is a window of its client, so it refuses an upgrade
   that would keep Xwayland: the save-set never hands it to the root.
 

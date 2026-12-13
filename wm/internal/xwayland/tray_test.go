@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/waittest"
+
 	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/third_party/xgb"
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
@@ -208,9 +210,31 @@ func (f *fakeTray) Dock(icon TrayIcon, press func(TrayButton)) TrayItem {
 	return it
 }
 
+type trayTapped struct {
+	surface *surface.Surface
+	at      image.Point
+	button  TrayButton
+}
+
 type shownListener struct {
 	quietListener
 	mapped []xproto.Window
+	taps   []trayTapped
+	done   int
+	refuse error
+}
+
+func (l *shownListener) XTrayTapDone() error {
+	l.done++
+	return nil
+}
+
+func (l *shownListener) XTrayTap(s *surface.Surface, at image.Point, b TrayButton) error {
+	if l.refuse != nil {
+		return l.refuse
+	}
+	l.taps = append(l.taps, trayTapped{s, at, b})
+	return nil
 }
 
 func (l *shownListener) XWindowMapped(w *Window) error {
@@ -225,11 +249,12 @@ type trayRig struct {
 	host    *fakeTray
 	shown   *shownListener
 	reports []error
+	posted  chan func(*wm) error
 }
 
 func newTrayRig(t *testing.T) *trayRig {
 	t.Helper()
-	r := &trayRig{t: t, x: startFakeX(t), host: &fakeTray{}, shown: &shownListener{}}
+	r := &trayRig{t: t, x: startFakeX(t), host: &fakeTray{}, shown: &shownListener{}, posted: make(chan func(*wm) error, 8)}
 	var a atoms
 	for i := range a {
 		a[i] = xproto.Atom(1000 + i)
@@ -239,12 +264,22 @@ func newTrayRig(t *testing.T) *trayRig {
 		listener: r.shown, report: func(err error) { r.reports = append(r.reports, err) },
 		tray: newTray(r.host, testOwner),
 	}
-	r.m.post = func(f func(*wm) error) {
-		if err := f(r.m); err != nil {
-			t.Error(err)
-		}
-	}
+	r.m.post = func(f func(*wm) error) { r.posted <- f }
 	return r
+}
+
+func (r *trayRig) next(what string) {
+	r.t.Helper()
+	r.do(waittest.For(r.t, r.posted, what)(r.m))
+}
+
+func (r *trayRig) settled() {
+	r.t.Helper()
+	select {
+	case <-r.posted:
+		r.t.Fatal("work was posted to the loop where none should be")
+	default:
+	}
 }
 
 func (r *trayRig) do(err error) {
@@ -380,46 +415,120 @@ func TestADockedIconJoinsTheTrayOnItsFirstPixelsAndFollowsItsTitle(t *testing.T)
 	}
 }
 
-func pressed(t *testing.T, reqs []xRequest) (press xproto.ButtonPressEvent, release xproto.ButtonReleaseEvent) {
-	t.Helper()
-	events := sent(reqs)
-	if len(events) != 2 || events[0].to != testIcon || events[1].to != testIcon ||
-		events[0].mask != xproto.EventMaskButtonPress || events[1].mask != xproto.EventMaskButtonRelease {
-		t.Fatalf("sent %+v, want a button press and release to the icon", events)
+func stacked(reqs []xRequest, container xproto.Window) []uint32 {
+	var modes []uint32
+	for _, q := range reqs {
+		if q.op == opConfigureWindow && xproto.Window(q.word(0)) == container && q.word(1) == xproto.ConfigWindowStackMode {
+			modes = append(modes, q.word(2))
+		}
 	}
-	return xproto.ButtonPressEventNew(events[0].ev).(xproto.ButtonPressEvent), xproto.ButtonReleaseEventNew(events[1].ev).(xproto.ButtonReleaseEvent)
+	return modes
 }
 
-func TestTrayPressesReachTheIconAsXButtonsAtItsCentre(t *testing.T) {
+func (r *trayRig) press(it *trayItemLog, b TrayButton) []xRequest {
+	r.t.Helper()
+	it.press(b)
+	r.next("the press on the loop")
+	reqs := r.x.take()
+	r.next("the tap once the container is raised")
+	if len(r.shown.taps) > 0 && r.shown.refuse == nil {
+		r.next("the end of the tap once Xwayland processed it")
+	}
+	return append(reqs, r.x.take()...)
+}
+
+func TestATrayPressRaisesTheContainerAndTapsItsSurfaceAtTheIconsCentreThenLowersItOnLeave(t *testing.T) {
 	r := newTrayRig(t)
 	r.client(testIcon, wmClass("figma.exe", "Wine"))
-	r.embed(testIcon)
+	container := r.embed(testIcon)
+	sf := &surface.Surface{}
+	r.do(r.m.mapped(container, nil, true))
+	r.m.windows[container].surface = sf
 	it := r.paint(testIcon)
-	for _, c := range []struct {
-		b      TrayButton
-		detail xproto.Button
-		state  uint16
-	}{
-		{TrayButtonLeft, 1, xproto.ButtonMask1},
-		{TrayButtonMiddle, 2, xproto.ButtonMask2},
-		{TrayButtonRight, 3, xproto.ButtonMask3},
-		{TrayScrollUp, 4, xproto.ButtonMask4},
-		{TrayScrollDown, 5, xproto.ButtonMask5},
-		{TrayScrollLeft, 6, 0},
-		{TrayScrollRight, 7, 0},
-	} {
-		it.press(c.b)
-		press, release := pressed(t, r.x.take())
-		if press.Detail != c.detail || release.Detail != c.detail || press.State != 0 || release.State != c.state {
-			t.Errorf("button %d: press %+v release %+v, want X button %d released with state %#x", c.b, press, release, c.detail, c.state)
+	for _, b := range []TrayButton{TrayButtonLeft, TrayButtonMiddle, TrayButtonRight, TrayScrollUp, TrayScrollDown, TrayScrollLeft, TrayScrollRight} {
+		r.shown.taps = nil
+		reqs := r.press(it, b)
+		if got := stacked(reqs, container); len(got) != 1 || got[0] != xproto.StackModeAbove {
+			t.Errorf("button %d: the container was restacked %v, want raised once before the tap", b, got)
 		}
-		if press.Event != testIcon || press.EventX != trayIconSize/2 || press.EventY != trayIconSize/2 || !press.SameScreen {
-			t.Errorf("button %d: press %+v, want it at the icon's centre", c.b, press)
+		if len(sent(reqs)) != 0 {
+			t.Errorf("button %d: sent %+v, want no synthetic event", b, sent(reqs))
+		}
+		want := []trayTapped{{sf, image.Pt(trayIconSize/2, trayIconSize/2), b}}
+		if len(r.shown.taps) != 1 || r.shown.taps[0] != want[0] {
+			t.Errorf("button %d: tapped %+v, want %+v", b, r.shown.taps, want)
+		}
+		if r.shown.done != 1 {
+			t.Errorf("button %d: the tap was ended %d times, want once after its round trip", b, r.shown.done)
+		}
+		r.shown.done = 0
+		r.do(r.m.trayLeft(container))
+		if got := stacked(r.x.take(), container); len(got) != 1 || got[0] != xproto.StackModeBelow {
+			t.Errorf("button %d: the pointer leaving restacked the container %v, want it lowered", b, got)
 		}
 	}
 	it.press(TrayButton(9))
-	if reqs := r.x.take(); len(sent(reqs)) != 0 || len(r.reports) != 1 {
+	r.next("the unknown press on the loop")
+	r.settled()
+	if reqs := r.x.take(); len(reqs) != 0 || len(r.reports) != 1 {
 		t.Errorf("an unknown button sent %+v and reported %v, want nothing sent and one report", reqs, r.reports)
+	}
+	if len(r.shown.taps) != 1 {
+		t.Errorf("an unknown button tapped %+v", r.shown.taps)
+	}
+}
+
+func TestTrayPressesInQuickSuccessionTapOneAfterTheOther(t *testing.T) {
+	r := newTrayRig(t)
+	r.client(testIcon, wmClass("figma.exe", "Wine"))
+	container := r.embed(testIcon)
+	r.m.windows[container].surface = &surface.Surface{}
+	it := r.paint(testIcon)
+	it.press(TrayButtonLeft)
+	it.press(TrayButtonLeft)
+	r.next("the first press")
+	r.next("the second press")
+	if got := stacked(r.x.take(), container); len(got) != 1 {
+		t.Fatalf("two presses raised the container %v, want once for the first", got)
+	}
+	r.next("the first tap")
+	r.next("the first tap's end")
+	if len(r.shown.taps) != 1 || r.shown.done != 1 {
+		t.Fatalf("taps %+v ended %d, want the first tapped and ended before the second begins", r.shown.taps, r.shown.done)
+	}
+	r.next("the second tap")
+	r.next("the second tap's end")
+	r.settled()
+	if len(r.shown.taps) != 2 || r.shown.done != 2 || len(r.reports) != 0 {
+		t.Errorf("taps %+v ended %d reports %v, want both tapped and ended", r.shown.taps, r.shown.done, r.reports)
+	}
+}
+
+func TestATrayTapTheCompositorRefusesLowersTheContainerAndIsReported(t *testing.T) {
+	r := newTrayRig(t)
+	r.client(testIcon, wmClass("figma.exe", "Wine"))
+	container := r.embed(testIcon)
+	it := r.paint(testIcon)
+	reqs := r.press(it, TrayButtonLeft)
+	if got := stacked(reqs, container); len(got) != 2 || got[0] != xproto.StackModeAbove || got[1] != xproto.StackModeBelow {
+		t.Errorf("a press on a container without a surface restacked it %v, want raised then lowered", got)
+	}
+	if len(r.reports) != 1 || len(r.shown.taps) != 0 {
+		t.Errorf("reports %v taps %+v, want the missing surface reported and nothing tapped", r.reports, r.shown.taps)
+	}
+	r.reports = nil
+	r.m.windows[container].surface = &surface.Surface{}
+	r.shown.refuse = errors.New("no wl_pointer")
+	reqs = r.press(it, TrayButtonLeft)
+	if got := stacked(reqs, container); len(got) != 2 || got[1] != xproto.StackModeBelow {
+		t.Errorf("a refused tap restacked the container %v, want raised then lowered", got)
+	}
+	if len(r.reports) != 1 || !errors.Is(r.reports[0], r.shown.refuse) {
+		t.Errorf("reports %v, want the compositor's refusal", r.reports)
+	}
+	r.settled()
+	if r.shown.done != 0 {
+		t.Errorf("a refused tap was ended %d times, want never", r.shown.done)
 	}
 }
 
@@ -440,8 +549,10 @@ func TestAnIconLeavesTheTrayWhenItsWindowIsDestroyed(t *testing.T) {
 		t.Errorf("a destroyed icon was reparented: %+v", reqs)
 	}
 	it.press(TrayButtonLeft)
-	if reqs := r.x.take(); len(sent(reqs)) != 0 {
-		t.Errorf("a press on a gone icon sent %+v", reqs)
+	r.next("the press on the loop")
+	r.settled()
+	if reqs := r.x.take(); len(reqs) != 0 || len(r.shown.taps) != 0 {
+		t.Errorf("a press on a gone icon sent %+v and tapped %+v", reqs, r.shown.taps)
 	}
 }
 
