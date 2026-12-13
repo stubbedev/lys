@@ -121,3 +121,5 @@ func (m *keybindModeModule) setChrome(c moduleChrome) {
 }
 
 func (m *keybindModeModule) Root() widget.Widget { return m.btn }
+
+func (m *keybindModeModule) button() *barButton { return m.btn }

@@ -258,3 +258,5 @@ func (m *weatherModule) setIcon(name string) {
 }
 
 func (m *weatherModule) Root() widget.Widget { return m.btn }
+
+func (m *weatherModule) button() *barButton { return m.btn }

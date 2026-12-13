@@ -100,3 +100,5 @@ func (m *nightlightModule) RunAction(action config.ClickAction) {
 }
 
 func (m *nightlightModule) Root() widget.Widget { return m.btn }
+
+func (m *nightlightModule) button() *barButton { return m.btn }

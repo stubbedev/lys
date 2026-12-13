@@ -90,6 +90,8 @@ func (m *idleInhibitModule) render() {
 
 func (m *idleInhibitModule) Root() widget.Widget { return m.btn }
 
+func (m *idleInhibitModule) button() *barButton { return m.btn }
+
 // idleInhibitIcon is the icon of the inhibitor's state, put in it.
 func idleInhibitIcon(cfg config.IdleInhibitConfig, active bool) config.IconChoice {
 	if active {

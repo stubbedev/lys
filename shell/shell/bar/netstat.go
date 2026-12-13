@@ -102,3 +102,5 @@ func (s *netstatSampling) sample() (string, bool) {
 }
 
 func (m *netstatModule) Root() widget.Widget { return m.btn }
+
+func (m *netstatModule) button() *barButton { return m.btn }

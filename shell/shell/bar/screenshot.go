@@ -28,3 +28,5 @@ func newScreenshot(ctx ModuleContext) (Module, error) {
 }
 
 func (m *screenshotModule) Root() widget.Widget { return m.btn }
+
+func (m *screenshotModule) button() *barButton { return m.btn }

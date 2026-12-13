@@ -271,3 +271,5 @@ func setClass(w classer, class string, on bool) {
 }
 
 func (m *mediaModule) Root() widget.Widget { return m.btn }
+
+func (m *mediaModule) button() *barButton { return m.btn }

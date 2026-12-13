@@ -136,3 +136,5 @@ func newDashboard(ctx ModuleContext) (Module, error) {
 }
 
 func (m *dashboardModule) Root() widget.Widget { return m.btn }
+
+func (m *dashboardModule) button() *barButton { return m.btn }

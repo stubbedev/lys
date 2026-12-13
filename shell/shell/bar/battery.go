@@ -76,3 +76,5 @@ func batteryIcon(cfg config.BatteryConfig, dev powersupply.Device) config.IconCh
 }
 
 func (m *battery) Root() widget.Widget { return m.btn }
+
+func (m *battery) button() *barButton { return m.btn }

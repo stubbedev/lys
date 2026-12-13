@@ -57,6 +57,8 @@ func (m *countIndicator) setChrome(c moduleChrome) {
 
 func (m *countIndicator) Root() widget.Widget { return m.btn }
 
+func (m *countIndicator) button() *barButton { return m.btn }
+
 // Stop unsubscribes from the list.
 func (m *countIndicator) Stop() { m.stop() }
 

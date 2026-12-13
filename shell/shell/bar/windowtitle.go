@@ -273,3 +273,5 @@ func (m *windowTitleModule) render() {
 }
 
 func (m *windowTitleModule) Root() widget.Widget { return m.btn }
+
+func (m *windowTitleModule) button() *barButton { return m.btn }

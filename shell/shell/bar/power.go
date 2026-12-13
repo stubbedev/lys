@@ -26,6 +26,8 @@ func newPower(ctx ModuleContext) (Module, error) {
 
 func (m *powerModule) Root() widget.Widget { return m.btn }
 
+func (m *powerModule) button() *barButton { return m.btn }
+
 // RunAction intercepts the native :menu verb: it opens the power menu
 // in-process.
 func (m *powerModule) RunAction(action config.ClickAction) {

@@ -80,3 +80,5 @@ func (m *bluetoothModule) refresh() {
 }
 
 func (m *bluetoothModule) Root() widget.Widget { return m.btn }
+
+func (m *bluetoothModule) button() *barButton { return m.btn }

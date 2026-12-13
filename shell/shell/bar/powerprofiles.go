@@ -99,3 +99,5 @@ func (m *powerProfilesModule) cycle() {
 }
 
 func (m *powerProfilesModule) Root() widget.Widget { return m.btn }
+
+func (m *powerProfilesModule) button() *barButton { return m.btn }

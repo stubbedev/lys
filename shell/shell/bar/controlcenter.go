@@ -36,6 +36,8 @@ func newControlCenterModule(ctx ModuleContext) (Module, error) {
 
 func (m *controlCenterModule) Root() widget.Widget { return m.btn }
 
+func (m *controlCenterModule) button() *barButton { return m.btn }
+
 // heldOpen flips the icon's switches while the dropdown is open.
 func (m *controlCenterModule) heldOpen(open bool) {
 	barview.ShowIcon(m.icon, m.cfg.IconWhile(open))

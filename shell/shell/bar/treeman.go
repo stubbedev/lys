@@ -117,3 +117,5 @@ func (m *treemanModule) setChrome(c moduleChrome) {
 }
 
 func (m *treemanModule) Root() widget.Widget { return m.btn }
+
+func (m *treemanModule) button() *barButton { return m.btn }

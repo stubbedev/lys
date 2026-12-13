@@ -255,6 +255,8 @@ func (m *keyboardLayout) show(layout string) {
 
 func (m *keyboardLayout) Root() widget.Widget { return m.btn }
 
+func (m *keyboardLayout) button() *barButton { return m.btn }
+
 // RunAction handles the module's own :next-layout; the rest fall through.
 func (m *keyboardLayout) RunAction(action config.ClickAction) {
 	if action.Kind != config.ClickShell || action.Command != config.KeyboardNextLayoutAction {

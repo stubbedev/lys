@@ -620,6 +620,8 @@ func (m *customModule) show(v customView) {
 
 func (m *customModule) Root() widget.Widget { return m.btn }
 
+func (m *customModule) button() *barButton { return m.btn }
+
 // Stop ends the commands and the update registration.
 func (m *customModule) Stop() {
 	if m.stop != nil {

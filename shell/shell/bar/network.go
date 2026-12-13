@@ -228,3 +228,5 @@ func (m *networkModule) apply(r networkRead) {
 }
 
 func (m *networkModule) Root() widget.Widget { return m.btn }
+
+func (m *networkModule) button() *barButton { return m.btn }

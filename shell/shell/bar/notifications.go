@@ -72,3 +72,5 @@ func (m *notificationModule) refresh() {
 }
 
 func (m *notificationModule) Root() widget.Widget { return m.btn }
+
+func (m *notificationModule) button() *barButton { return m.btn }

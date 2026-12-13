@@ -2,6 +2,8 @@ package bar
 
 import (
 	"errors"
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -9,15 +11,22 @@ import (
 )
 
 // stubModule is a module that is nothing but its root.
-type stubModule struct{ root widget.Widget }
+type stubModule struct{ root *widget.Box }
 
 func (m stubModule) Root() widget.Widget { return m.root }
+
+// buttonModule is a stub module that is a bar button.
+type buttonModule struct{ btn *barButton }
+
+func (m buttonModule) Root() widget.Widget { return m.btn }
+
+func (m buttonModule) button() *barButton { return m.btn }
 
 // An unavailable module is left out of its row and the rest of the
 // section still builds: one missing daemon never takes the bar down.
 func TestAppendItemsSkipsModuleThatFailsToBuild(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
-	ok := stubModule{root: newBarButtonAround(ctx, widget.NewBox(widget.Row, 0, 0))}
+	ok := buttonModule{btn: newBarButtonAround(ctx, widget.NewBox(widget.Row, 0, 0))}
 	factories["test-ok"] = func(ModuleContext) (Module, error) { return ok, nil }
 	factories["test-missing"] = func(ModuleContext) (Module, error) {
 		return nil, errors.New("bluetooth: The name is not activatable")
@@ -117,4 +126,41 @@ func TestAModuleThatIsNoButtonAndOwnsNoChromeIsRefused(t *testing.T) {
 	if len(row.Children()) != 0 {
 		t.Errorf("the refused module left %d widgets in the row", len(row.Children()))
 	}
+}
+
+// Every built-in module that builds is either a bar button or has
+// chrome of its own, never both and never neither.
+func TestEveryBuiltModuleIsAButtonOrOwnsItsChrome(t *testing.T) {
+	ctx := newTestContext(t, config.Defaults())
+	built := 0
+	for _, name := range slices.Sorted(maps.Keys(factories)) {
+		m, ok := createWithoutServices(ctx, name)
+		if !ok {
+			continue
+		}
+		built++
+		_, chrome := m.(interface{ ownsChrome() })
+		b, button := m.(interface{ button() *barButton })
+		switch {
+		case chrome == button:
+			t.Errorf("%s: owns chrome %v, is a button %v; want exactly one", name, chrome, button)
+		case button && widget.Widget(b.button()) != m.Root():
+			t.Errorf("%s: its button is not its root", name)
+		}
+	}
+	if built < len(modulesThatNeedNoService) {
+		t.Errorf("only %d modules built without their services, want at least %v", built, modulesThatNeedNoService)
+	}
+}
+
+// createWithoutServices is the module name builds in ctx, false when it
+// cannot build without the services ctx lacks.
+func createWithoutServices(ctx ModuleContext, name string) (m Module, ok bool) {
+	defer func() {
+		if recover() != nil {
+			m, ok = nil, false
+		}
+	}()
+	m, err := createOnHeadlessLoop(name, ctx)
+	return m, err == nil
 }

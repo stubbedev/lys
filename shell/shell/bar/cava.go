@@ -241,6 +241,8 @@ var errCavaNoAudio = errors.New("cava: no audio server connection")
 
 func (m *cavaModule) Root() widget.Widget { return m.btn }
 
+func (m *cavaModule) button() *barButton { return m.btn }
+
 // resolveModuleColor resolves a module color value against the palette.
 func resolveModuleColor(ctx ModuleContext, cv config.ColorValue) render.Color {
 	color, ok := styling.ResolveColor(cv, ctx.Style.palette)

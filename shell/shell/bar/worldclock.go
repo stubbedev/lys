@@ -75,3 +75,5 @@ func (m *worldClockModule) show(s worldClockShown) {
 }
 
 func (m *worldClockModule) Root() widget.Widget { return m.btn }
+
+func (m *worldClockModule) button() *barButton { return m.btn }

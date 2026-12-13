@@ -184,3 +184,5 @@ func (m *brightnessModule) setIcon(choice config.IconChoice) {
 }
 
 func (m *brightnessModule) Root() widget.Widget { return m.btn }
+
+func (m *brightnessModule) button() *barButton { return m.btn }

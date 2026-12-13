@@ -71,3 +71,5 @@ func fireOnTicks(life context.Context, ticks <-chan struct{}, stop func(), fire 
 }
 
 func (c *clock) Root() widget.Widget { return c.btn }
+
+func (c *clock) button() *barButton { return c.btn }

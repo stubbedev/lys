@@ -123,6 +123,8 @@ func (m *mailModule) setChrome(c moduleChrome) {
 
 func (m *mailModule) Root() widget.Widget { return m.btn }
 
+func (m *mailModule) button() *barButton { return m.btn }
+
 // Stop unsubscribes from the service.
 func (m *mailModule) Stop() {
 	if m.stop != nil {

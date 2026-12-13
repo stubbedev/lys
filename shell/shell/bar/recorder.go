@@ -109,3 +109,5 @@ func (m *recorderModule) setChrome(c moduleChrome) {
 }
 
 func (m *recorderModule) Root() widget.Widget { return m.btn }
+
+func (m *recorderModule) button() *barButton { return m.btn }

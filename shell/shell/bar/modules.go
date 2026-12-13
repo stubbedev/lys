@@ -61,7 +61,7 @@ type ModuleContext struct {
 	Brightness brightness.Source
 	Pulse      pulse.Source
 	Media      mpris.Source
-	Clock      timeclock.Changing
+	Clock      *timeclock.Wall
 	// Kernel is where the cpu, ram, storage and netstat modules and the
 	// dashboard read the kernel's counters.
 	Kernel sysinfo.Kernel
@@ -415,7 +415,7 @@ func appendModule(row *widget.Box, item config.BarItem, ctx ModuleContext) error
 func mountModule(row *widget.Box, item config.BarItem, module Module, ctx ModuleContext) error {
 	root := module.Root()
 	_, ownsChrome := module.(interface{ ownsChrome() })
-	btn, isButton := root.(*barButton)
+	button, isButton := module.(interface{ button() *barButton })
 	if !ownsChrome && !isButton {
 		return fmt.Errorf("bar: module %q is neither a bar button nor has chrome of its own", item.Module)
 	}
@@ -433,6 +433,7 @@ func mountModule(row *widget.Box, item config.BarItem, module Module, ctx Module
 		syncItemVisible(row)
 		return nil
 	}
+	btn := button.button()
 	var own []string
 	if t, ok := module.(interface{ typeClass() string }); ok {
 		own = append(own, t.typeClass())

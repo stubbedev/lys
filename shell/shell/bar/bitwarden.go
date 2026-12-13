@@ -356,6 +356,8 @@ func (m *bitwardenModule) render() {
 
 func (m *bitwardenModule) Root() widget.Widget { return m.btn }
 
+func (m *bitwardenModule) button() *barButton { return m.btn }
+
 // bitwardenNetworkVault answers the NetworkManager secret agent from
 // the vault's network folder (lys-secrets' NetworkLogin); no folder
 // configured, a vault that is not open or does not answer, answers

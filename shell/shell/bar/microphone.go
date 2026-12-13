@@ -167,3 +167,5 @@ func (m *microphoneModule) setChrome(c moduleChrome) {
 }
 
 func (m *microphoneModule) Root() widget.Widget { return m.btn }
+
+func (m *microphoneModule) button() *barButton { return m.btn }

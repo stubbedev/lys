@@ -187,6 +187,8 @@ func newPollModule(ctx ModuleContext, kind string, cfg pollConfig, initial strin
 // Root is the icon beside the label (the label alone without an icon).
 func (m *pollModule) Root() widget.Widget { return m.btn }
 
+func (m *pollModule) button() *barButton { return m.btn }
+
 // render applies one reading: the rendered format, then the threshold
 // colors over the defaults.
 func (m *pollModule) render(r reading) {
