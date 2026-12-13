@@ -64,7 +64,7 @@ func (t *drmTimelines) setInvoke(invoke func(func())) {
 }
 
 func (t *drmTimelines) create() (drm.Syncobj, int, error) {
-	s, err := t.dev.CreateSyncobj(false)
+	s, err := t.dev.CreateSyncobj()
 	if err != nil {
 		return 0, -1, err
 	}
@@ -97,7 +97,7 @@ func (t *drmTimelines) watch(s drm.Syncobj, point uint64, released func()) error
 	t.mu.Lock()
 	t.released[efd] = released
 	t.mu.Unlock()
-	return t.dev.EventFD(s, point, efd, false)
+	return t.dev.EventFD(s, point, efd)
 }
 
 func (t *drmTimelines) destroy(s drm.Syncobj) {

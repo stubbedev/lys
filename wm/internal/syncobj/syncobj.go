@@ -41,7 +41,7 @@ type Device interface {
 	DestroySyncobj(s drm.Syncobj) error
 	Signal(s drm.Syncobj, point uint64) error
 	Query(s drm.Syncobj) (uint64, error)
-	EventFD(s drm.Syncobj, point uint64, eventfd int, available bool) error
+	EventFD(s drm.Syncobj, point uint64, eventfd int) error
 	ImportSyncFile(s drm.Syncobj, point uint64, syncFile int) error
 	Close() error
 }
@@ -458,7 +458,7 @@ func (ss *syncSurface) wait(acquire *point, hold *surface.Hold) error {
 	if err != nil {
 		return errors.Join(err, acquire.drop())
 	}
-	if err := ss.m.dev.EventFD(acquire.t.handle, acquire.value, w.efd, false); err != nil {
+	if err := ss.m.dev.EventFD(acquire.t.handle, acquire.value, w.efd); err != nil {
 		return errors.Join(err, w.close(), acquire.drop())
 	}
 	w.acquire, w.hold, w.born = acquire, hold, ss.m.sweeps

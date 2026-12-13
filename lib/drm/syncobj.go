@@ -37,7 +37,6 @@ const (
 	createSignaled = 1 << 0
 	importSyncFile = 1 << 0
 	exportSyncFile = 1 << 0
-	waitAvailable  = 1 << 2
 	ioctlReadWrite = 3
 	ioctlTypeDRM   = 'd'
 	ioctlDirShift  = 30
@@ -116,14 +115,16 @@ type handleArgs struct {
 	pad    uint32
 }
 
-// CreateSyncobj makes a sync object with DRM_IOCTL_SYNCOBJ_CREATE,
-// already signaled when signaled is set. Release it with
-// DestroySyncobj.
-func (d *Device) CreateSyncobj(signaled bool) (Syncobj, error) {
-	arg := struct{ handle, flags uint32 }{}
-	if signaled {
-		arg.flags = createSignaled
-	}
+// CreateSyncobj makes an unsignaled sync object with
+// DRM_IOCTL_SYNCOBJ_CREATE. Release it with DestroySyncobj.
+func (d *Device) CreateSyncobj() (Syncobj, error) { return d.createSyncobj(0) }
+
+// CreateSignaledSyncobj is CreateSyncobj for a sync object already
+// signaled.
+func (d *Device) CreateSignaledSyncobj() (Syncobj, error) { return d.createSyncobj(createSignaled) }
+
+func (d *Device) createSyncobj(flags uint32) (Syncobj, error) {
+	arg := struct{ handle, flags uint32 }{flags: flags}
 	if err := d.ioctl("DRM_IOCTL_SYNCOBJ_CREATE", ioctlCreate, unsafe.Pointer(&arg), unsafe.Sizeof(arg)); err != nil { //nolint:gosec // the kernel fills this struct during the call
 		return 0, err
 	}
@@ -197,18 +198,14 @@ func (d *Device) Query(s Syncobj) (uint64, error) {
 }
 
 // EventFD makes the kernel signal eventfd once timeline point point of
-// s signals, or, with available set, once a fence for it is attached,
-// with DRM_IOCTL_SYNCOBJ_EVENTFD.
-func (d *Device) EventFD(s Syncobj, point uint64, eventfd int, available bool) error {
+// s signals, with DRM_IOCTL_SYNCOBJ_EVENTFD.
+func (d *Device) EventFD(s Syncobj, point uint64, eventfd int) error {
 	arg := struct {
 		handle, flags uint32
 		point         uint64
 		fd            int32
 		pad           uint32
 	}{handle: uint32(s), point: point, fd: int32(eventfd)} //nolint:gosec // file descriptors fit an int32
-	if available {
-		arg.flags = waitAvailable
-	}
 	return d.ioctl("DRM_IOCTL_SYNCOBJ_EVENTFD", ioctlEventFD, unsafe.Pointer(&arg), unsafe.Sizeof(arg)) //nolint:gosec // the kernel reads this struct during the call
 }
 
@@ -216,7 +213,7 @@ func (d *Device) EventFD(s Syncobj, point uint64, eventfd int, available bool) e
 // point of s, through a temporary binary sync object and
 // DRM_IOCTL_SYNCOBJ_TRANSFER. The fd stays the caller's.
 func (d *Device) ImportSyncFile(s Syncobj, point uint64, syncFile int) error {
-	tmp, err := d.CreateSyncobj(false)
+	tmp, err := d.CreateSyncobj()
 	if err != nil {
 		return err
 	}
@@ -232,7 +229,7 @@ func (d *Device) ImportSyncFile(s Syncobj, point uint64, syncFile int) error {
 // new sync file fd, through a temporary binary sync object; the caller
 // owns the fd. The point must already have a fence.
 func (d *Device) ExportSyncFile(s Syncobj, point uint64) (int, error) {
-	tmp, err := d.CreateSyncobj(false)
+	tmp, err := d.CreateSyncobj()
 	if err != nil {
 		return -1, err
 	}

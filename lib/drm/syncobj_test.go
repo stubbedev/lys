@@ -44,7 +44,7 @@ func signaled(t *testing.T, efd int, within time.Duration) bool {
 
 func TestTimelinePointsSignalEventFDs(t *testing.T) {
 	d := device(t)
-	s, err := d.CreateSyncobj(false)
+	s, err := d.CreateSyncobj()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestTimelinePointsSignalEventFDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unix.Close(efd)
-	if err := d.EventFD(imported, 3, efd, false); err != nil {
+	if err := d.EventFD(imported, 3, efd); err != nil {
 		t.Fatal(err)
 	}
 	if signaled(t, efd, 50*time.Millisecond) {

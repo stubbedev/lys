@@ -72,7 +72,7 @@ func (importer) Awaiting() error { return nil }
 type fencer struct{ d *drm.Device }
 
 func (f fencer) SyncFile() (int, error) {
-	s, err := f.d.CreateSyncobj(true)
+	s, err := f.d.CreateSignaledSyncobj()
 	if err != nil {
 		return -1, err
 	}
@@ -248,7 +248,7 @@ func (e *env) roundtrip() {
 
 func (e *env) timeline() (drm.Syncobj, *cls.WpLinuxDrmSyncobjTimelineV1) {
 	e.t.Helper()
-	s, err := e.dev.CreateSyncobj(false)
+	s, err := e.dev.CreateSyncobj()
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -474,7 +474,7 @@ func (finishedGPU) SyncFile() (int, error) { return -1, nil }
 
 func TestAReleasePointSignalsAtOnceWhenTheGPUHasFinished(t *testing.T) {
 	dev := device(t)
-	s, err := dev.CreateSyncobj(false)
+	s, err := dev.CreateSyncobj()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -621,7 +621,7 @@ func TestAReleasePointSignalsEvenIfItsGPUFenceCannotBeHad(t *testing.T) {
 	for name, f := range map[string]Fencer{"no fence": brokenGPU{}, "a fence the timeline refuses": notAFence{}} {
 		t.Run(name, func(t *testing.T) {
 			dev := device(t)
-			s, err := dev.CreateSyncobj(false)
+			s, err := dev.CreateSyncobj()
 			if err != nil {
 				t.Fatal(err)
 			}

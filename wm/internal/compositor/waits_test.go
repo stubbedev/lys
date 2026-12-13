@@ -348,7 +348,7 @@ func (pendingGPU) SyncFile() (int, error) {
 type finishedGPU struct{ dev *drm.Device }
 
 func (f finishedGPU) SyncFile() (int, error) {
-	s, err := f.dev.CreateSyncobj(true)
+	s, err := f.dev.CreateSignaledSyncobj()
 	if err != nil {
 		return -1, err
 	}
@@ -416,7 +416,7 @@ func setupExplicit(t *testing.T, kernel func(*drm.Device) syncobj.Device, fencer
 
 func (e *explicitRig) timeline(mgr *cls.WpLinuxDrmSyncobjManagerV1) (drm.Syncobj, *cls.WpLinuxDrmSyncobjTimelineV1) {
 	e.t.Helper()
-	s, err := e.dev.CreateSyncobj(false)
+	s, err := e.dev.CreateSyncobj()
 	must(e.t, err)
 	e.t.Cleanup(func() { _ = e.dev.DestroySyncobj(s) })
 	fd, err := e.dev.ExportSyncobj(s)
