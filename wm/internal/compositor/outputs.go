@@ -621,18 +621,17 @@ func (c *Compositor) outputResized(o *output.Output) error {
 }
 
 func (c *Compositor) SetOutputScale(b backend.Output, scale output.Scale) error {
-	p, err := c.placed(b, "scale for")
-	if err != nil {
-		return err
-	}
-	o, ok := p.(liveOutput)
-	if !ok {
+	o := c.output(b)
+	if o == nil {
+		if _, err := c.placed(b, "scale for"); err != nil {
+			return err
+		}
 		return fmt.Errorf("compositor: scale for output %s, which is not in the layout", b.Name())
 	}
 	if err := o.Update(o.Position(), scale, o.Transform()); err != nil {
 		return err
 	}
-	return c.outputResized(o.Output)
+	return c.outputResized(o)
 }
 
 func (c *Compositor) reapplyOutputRules() error {
