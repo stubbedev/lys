@@ -58,24 +58,24 @@ func (s *session) scaledFullscreen() {
 	s.flip("scaled", w)
 }
 
-func squareCorners(on bool) func(*session) {
-	return func(s *session) {
-		var err error
-		if on {
-			err = os.WriteFile(s.runtime, []byte("decoration: {rounding: 0}\n"), 0o600)
-		} else {
-			err = os.Remove(s.runtime)
-		}
-		if err != nil {
-			panic(fatal{fmt.Errorf("square the corners for overlay planes: %w", err)})
-		}
-		s.dispatch("reload")
-		s.settle()
+func squareCorners(s *session) {
+	s.override(os.WriteFile(s.runtime, []byte("decoration: {rounding: 0}\n"), 0o600))
+}
+
+func roundCorners(s *session) {
+	s.override(os.Remove(s.runtime))
+}
+
+func (s *session) override(err error) {
+	if err != nil {
+		panic(fatal{fmt.Errorf("change the corners for overlay planes: %w", err)})
 	}
+	s.dispatch("reload")
+	s.settle()
 }
 
 func (s *session) windowedVideos() {
-	squareCorners(true)(s)
+	squareCorners(s)
 	_, in := s.client.Seat()
 	a := s.window("video a", testclient.Fill(0x30, 0x30, 0x30))
 	b := s.window("video b", testclient.Fill(0x30, 0x30, 0x30))
@@ -103,13 +103,15 @@ func (f *flipper) Done(*cw.WlCallback, uint32) error {
 	return nil
 }
 
-func flips(running bool) func(*session) {
-	return func(s *session) {
-		for _, f := range s.flippers {
-			f.running = running
-			if running {
-				f.commit()
-			}
-		}
+func startFlips(s *session) {
+	for _, f := range s.flippers {
+		f.running = true
+		f.commit()
+	}
+}
+
+func stopFlips(s *session) {
+	for _, f := range s.flippers {
+		f.running = false
 	}
 }
