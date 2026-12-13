@@ -401,11 +401,7 @@ func (w *Window) Close() error {
 }
 
 func (m *wm) protocol(win xproto.Window, name atom, timestamp, detail uint32) {
-	ev := xproto.ClientMessageEvent{
-		Format: 32, Window: win, Type: m.atoms[atomWMProtocols],
-		Data: xproto.ClientMessageDataUnionData32New([]uint32{uint32(m.atoms[name]), timestamp, detail, 0, 0}),
-	}
-	xproto.SendEvent(m.x, false, win, xproto.EventMaskNoEvent, string(ev.Bytes()))
+	clientMessage{window: win, typ: m.atoms[atomWMProtocols], data: [5]uint32{uint32(m.atoms[name]), timestamp, detail}}.send(m.x, win, xproto.EventMaskNoEvent)
 }
 
 func (w *Window) Ping(timeout time.Duration) error {

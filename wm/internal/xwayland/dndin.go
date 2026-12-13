@@ -103,8 +103,7 @@ func (m *wm) showProxy(on bool) {
 }
 
 func (m *wm) xdndToSource(from xproto.Window, name atom, d [5]uint32) {
-	ev := xproto.ClientMessageEvent{Format: 32, Window: from, Type: m.atoms[name], Data: xproto.ClientMessageDataUnionData32New(d[:])}
-	xproto.SendEvent(m.x, false, from, xproto.EventMaskNoEvent, string(ev.Bytes()))
+	clientMessage{window: from, typ: m.atoms[name], data: d}.send(m.x, from, xproto.EventMaskNoEvent)
 }
 
 func (m *wm) dndInEnter(from xproto.Window, offered map[string]xproto.Atom) error {

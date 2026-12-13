@@ -110,17 +110,20 @@ func trayVisual(screen *xproto.ScreenInfo) xproto.Visualid {
 	return screen.RootVisual
 }
 
-func managerMessage(root, owner xproto.Window, a *atoms) xproto.ClientMessageEvent {
-	return xproto.ClientMessageEvent{
-		Format: 32, Window: root, Type: a[atomManager],
-		Data: xproto.ClientMessageDataUnionData32New([]uint32{xproto.TimeCurrentTime, uint32(a[atomNetSystemTrayS0]), uint32(owner), 0, 0}),
-	}
+type clientMessage struct {
+	window xproto.Window
+	typ    xproto.Atom
+	data   [5]uint32
+}
+
+func (msg clientMessage) send(x *xgb.Conn, dest xproto.Window, mask uint32) {
+	ev := xproto.ClientMessageEvent{Format: 32, Window: msg.window, Type: msg.typ, Data: xproto.ClientMessageDataUnionData32New(msg.data[:])}
+	xproto.SendEvent(x, false, dest, mask, string(ev.Bytes()))
 }
 
 func claimTray(x *xgb.Conn, root, owner xproto.Window, a *atoms) {
 	xproto.SetSelectionOwner(x, owner, a[atomNetSystemTrayS0], xproto.TimeCurrentTime)
-	ev := managerMessage(root, owner, a)
-	xproto.SendEvent(x, false, root, xproto.EventMaskStructureNotify, string(ev.Bytes()))
+	clientMessage{window: root, typ: a[atomManager], data: [5]uint32{xproto.TimeCurrentTime, uint32(a[atomNetSystemTrayS0]), uint32(owner)}}.send(x, root, xproto.EventMaskStructureNotify)
 }
 
 func (m *wm) dockedIcon(id xproto.Window) *trayIcon {
@@ -199,11 +202,7 @@ func (m *wm) dockRequested(id xproto.Window, look iconLook) error {
 	}
 	xproto.MapWindow(x, ti.container)
 	m.lowerContainer(ti)
-	ev := xproto.ClientMessageEvent{
-		Format: 32, Window: id, Type: m.atoms[atomXembed],
-		Data: xproto.ClientMessageDataUnionData32New([]uint32{xproto.TimeCurrentTime, xembedEmbeddedNotify, 0, uint32(ti.container), xembedVersion}),
-	}
-	xproto.SendEvent(x, false, id, xproto.EventMaskNoEvent, string(ev.Bytes()))
+	clientMessage{window: id, typ: m.atoms[atomXembed], data: [5]uint32{xproto.TimeCurrentTime, xembedEmbeddedNotify, 0, uint32(ti.container), xembedVersion}}.send(x, id, xproto.EventMaskNoEvent)
 	return nil
 }
 

@@ -88,8 +88,7 @@ func (m *wm) xdndTarget(win xproto.Window) (xproto.Window, uint32) {
 }
 
 func (m *wm) xdnd(out *dndOut, name atom, data [5]uint32) {
-	ev := xproto.ClientMessageEvent{Format: 32, Window: out.window.id, Type: m.atoms[name], Data: xproto.ClientMessageDataUnionData32New(data[:])}
-	xproto.SendEvent(m.x, false, out.target, xproto.EventMaskNoEvent, string(ev.Bytes()))
+	clientMessage{window: out.window.id, typ: m.atoms[name], data: data}.send(m.x, out.target, xproto.EventMaskNoEvent)
 }
 
 func (m *wm) dragEnter(d *data.Drag, s *surface.Surface, x, y float64) error {
