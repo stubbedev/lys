@@ -420,6 +420,7 @@ type Compositor struct {
 	hdrHold            time.Duration
 	overlayWork        overlayWork
 	lookPath           func(string) (string, error)
+	environ            func() []string
 	execOutput         ExecOutput
 	execs              loop.Serial
 	cursorLoader       func(theme *xcursor.Theme, name string, px int) (xcursor.Image, error)
@@ -651,6 +652,7 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 		reads:          map[*asyncRead]struct{}{},
 		scannedOut:     map[*dmabuf.Buffer]*scannedOut{},
 		lookPath:       exec.LookPath,
+		environ:        os.Environ,
 		cursorLoader:   loadCursorImage,
 		labelsPending:  map[labelJob]struct{}{},
 		labelSlots:     map[*output.Output]map[labelSlot]labelKey{},

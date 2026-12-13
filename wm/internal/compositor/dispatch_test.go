@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -391,5 +392,21 @@ func TestAnExecWithoutASpawnerFailsInsteadOfForking(t *testing.T) {
 	c.WaitForExecs()
 	if len(*reports) != 1 || !strings.Contains((*reports)[0].Error(), "spawner") {
 		t.Fatalf("an exec without a spawner reported %v, want one error naming the missing spawner", *reports)
+	}
+}
+
+func TestALaunchedCommandInheritsTheEnvironmentAndCarriesItsToken(t *testing.T) {
+	base := make([]string, 1, 4)
+	base[0] = "HOME=/home/u"
+	got := launchEnv(base, "/run/user/1/wayland-1", "tok")
+	want := []string{"HOME=/home/u", "WAYLAND_DISPLAY=/run/user/1/wayland-1", "XDG_ACTIVATION_TOKEN=tok", "DESKTOP_STARTUP_ID=tok"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("launch environment %q, want %q", got, want)
+	}
+	if again := launchEnv(base, "/run/user/1/wayland-2", "other"); again[1] != "WAYLAND_DISPLAY=/run/user/1/wayland-2" || got[1] != want[1] {
+		t.Fatalf("a second launch rewrote the first one's environment: %q, %q", got, again)
+	}
+	if len(base) != 1 {
+		t.Fatalf("the inherited environment grew to %q", base)
 	}
 }

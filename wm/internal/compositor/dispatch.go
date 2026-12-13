@@ -7,6 +7,7 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"syscall"
 	"time"
 	"unsafe"
@@ -156,8 +157,12 @@ func (c *Compositor) spawn(command string, target launchTarget) error {
 	if err != nil {
 		return fmt.Errorf("compositor: exec %q: %w", command, err)
 	}
-	c.spawnWith(command, append(os.Environ(), "WAYLAND_DISPLAY="+c.display.Path(), "XDG_ACTIVATION_TOKEN="+token, "DESKTOP_STARTUP_ID="+token), func(pid int) { c.spawned(token, pid) })
+	c.spawnWith(command, launchEnv(c.environ(), c.display.Path(), token), func(pid int) { c.spawned(token, pid) })
 	return nil
+}
+
+func launchEnv(base []string, display, token string) []string {
+	return slices.Concat(base, []string{"WAYLAND_DISPLAY=" + display, "XDG_ACTIVATION_TOKEN=" + token, "DESKTOP_STARTUP_ID=" + token})
 }
 
 func (c *Compositor) ScopeCommands(scope func(pid int, command string) error) {
