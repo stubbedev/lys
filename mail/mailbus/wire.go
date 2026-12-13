@@ -50,10 +50,14 @@ func addresses(list []store.Address) []mailapi.Address {
 	return out
 }
 
-func wireBody(b body.Body) mailapi.Body {
-	out := mailapi.Body{Text: b.Text, HTML: b.HTML, Attachments: make([]mailapi.Attachment, len(b.Attachments))}
-	for i, a := range b.Attachments {
-		out.Attachments[i] = mailapi.Attachment(a)
+func attachments(list []body.Attachment) []mailapi.Attachment {
+	out := make([]mailapi.Attachment, len(list))
+	for i, a := range list {
+		out[i] = mailapi.Attachment(a)
 	}
 	return out
+}
+
+func wireBody(b body.Body) mailapi.Body {
+	return mailapi.Body{Text: b.Text, HTML: b.HTML, Attachments: attachments(b.Attachments)}
 }

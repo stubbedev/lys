@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailbus"
 	"github.com/stubbedev/lys/mail/oauth"
+	"github.com/stubbedev/lys/mail/remote"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -111,7 +112,9 @@ func run(o options) error {
 	keyring := client.NewKeychain(conn)
 
 	httpClient := &http.Client{Timeout: oauth.RequestTimeout}
-	svc := mailbus.NewService(conn, st, parser, logger, func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
+	fetcher := remote.New(remote.Public)
+	defer fetcher.Close()
+	svc := mailbus.NewService(conn, st, parser, fetcher, logger, func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
 		e, err := imapsync.New(ctx, imapsync.Config{
 			Account:     a,
 			Dial:        imapsync.ServerDialer(a.IMAP),

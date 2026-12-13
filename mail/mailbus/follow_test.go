@@ -82,7 +82,7 @@ func startService(t *testing.T, hc *http.Client, servers ...*imaptest.Server) *f
 	logger := log.New(f.logs, "", 0)
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
-	f.svc = mailbus.NewService(conn, f.store, parser, logger, func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
+	f.svc = mailbus.NewService(conn, f.store, parser, nil, logger, func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
 		srv, ok := f.servers[a.IMAP.Port]
 		if !ok {
 			return nil, fmt.Errorf("account %s: no test server on port %d", a.ID, a.IMAP.Port)
@@ -364,7 +364,7 @@ func TestApplyDropsStoredAccountsNoLongerConfigured(t *testing.T) {
 		}
 	}
 	bus := dbustest.Start(t)
-	svc := mailbus.NewService(bus.Conn(t), st, nil, log.New(io.Discard, "", 0), func(ctx context.Context, a account.Account, _ imapsync.Events) (mailbus.Engine, error) {
+	svc := mailbus.NewService(bus.Conn(t), st, nil, nil, log.New(io.Discard, "", 0), func(ctx context.Context, a account.Account, _ imapsync.Events) (mailbus.Engine, error) {
 		id, err := st.EnsureAccount(ctx, string(a.ID))
 		return &engine{id: id}, err
 	}, nil)

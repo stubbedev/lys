@@ -39,6 +39,12 @@ type Engine interface {
 
 type Parser interface {
 	Body(ctx context.Context, raw []byte) (body.Body, error)
+	Display(ctx context.Context, raw []byte, resources []body.Resource) (body.Display, error)
+	Part(ctx context.Context, raw []byte, part string) ([]byte, error)
+}
+
+type Fetcher interface {
+	Fetch(ctx context.Context, urls []string) ([]body.Resource, error)
 }
 
 type entry struct {
@@ -52,6 +58,7 @@ type Service struct {
 	conn      *dbus.Conn
 	store     *store.Store
 	parser    Parser
+	remote    Fetcher
 	log       *log.Logger
 	engineFor EngineFor
 	signIn    SignIn
@@ -67,8 +74,8 @@ type EngineFor func(ctx context.Context, a account.Account, events imapsync.Even
 
 type SignIn func(ctx context.Context, a account.Account) (url string, done <-chan error, err error)
 
-func NewService(conn *dbus.Conn, st *store.Store, parser Parser, logger *log.Logger, engineFor EngineFor, signIn SignIn) *Service {
-	s := &Service{conn: conn, store: st, parser: parser, log: logger, engineFor: engineFor, signIn: signIn}
+func NewService(conn *dbus.Conn, st *store.Store, parser Parser, remote Fetcher, logger *log.Logger, engineFor EngineFor, signIn SignIn) *Service {
+	s := &Service{conn: conn, store: st, parser: parser, remote: remote, log: logger, engineFor: engineFor, signIn: signIn}
 	s.life, s.end = context.WithCancel(context.Background())
 	s.accounts.Store(&[]entry{})
 	return s
@@ -319,8 +326,8 @@ func (m methods) NewestUnread(id, folder string, limit uint32) ([]mailapi.Summar
 	if derr != nil {
 		return nil, derr
 	}
-	if limit < 1 || limit > store.MaxPage {
-		return nil, dbusx.InvalidArgs(fmt.Sprintf("a limit of %d is not within 1 to %d", limit, store.MaxPage))
+	if derr := pageLimit(limit); derr != nil {
+		return nil, derr
 	}
 	ctx, cancel := callContext()
 	defer cancel()
@@ -369,24 +376,39 @@ func (m methods) locate(ctx context.Context, ids []int64) ([]store.Location, *db
 	return locs, nil
 }
 
-func (m methods) Body(id int64) (mailapi.Body, *dbus.Error) {
-	ctx, cancel := callContext()
-	defer cancel()
+type fetched struct {
+	raw  []byte
+	what string
+}
+
+func (f fetched) failed(err error) *dbus.Error { return failed(fmt.Errorf("%s: %w", f.what, err)) }
+
+func (m methods) raw(ctx context.Context, id int64) (fetched, *dbus.Error) {
 	locs, derr := m.locate(ctx, []int64{id})
 	if derr != nil {
-		return mailapi.Body{}, derr
+		return fetched{}, derr
 	}
 	e, ok := m.s.byStoreID(locs[0].Account)
 	if !ok {
-		return mailapi.Body{}, failed(fmt.Errorf("message %d: %w: its account is not configured", id, store.ErrNotFound))
+		return fetched{}, failed(fmt.Errorf("message %d: %w: its account is not configured", id, store.ErrNotFound))
 	}
 	raw, err := e.engine.Raw(ctx, locs[0])
 	if err != nil {
-		return mailapi.Body{}, failed(err)
+		return fetched{}, failed(err)
 	}
-	b, err := m.s.parser.Body(ctx, raw)
+	return fetched{raw: raw, what: fmt.Sprintf("account %s: folder %q: message %d", e.account.ID, locs[0].Name, id)}, nil
+}
+
+func (m methods) Body(id int64) (mailapi.Body, *dbus.Error) {
+	ctx, cancel := callContext()
+	defer cancel()
+	f, derr := m.raw(ctx, id)
+	if derr != nil {
+		return mailapi.Body{}, derr
+	}
+	b, err := m.s.parser.Body(ctx, f.raw)
 	if err != nil {
-		return mailapi.Body{}, failed(fmt.Errorf("account %s: folder %q: message %d: %w", e.account.ID, locs[0].Name, id, err))
+		return mailapi.Body{}, f.failed(err)
 	}
 	return wireBody(b), nil
 }

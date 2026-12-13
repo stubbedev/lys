@@ -1,0 +1,162 @@
+package mailbus
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/stubbedev/lys/lib/dbusx"
+	"github.com/stubbedev/lys/lib/memfd"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+
+	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/store"
+)
+
+func pageLimit(limit uint32) *dbus.Error {
+	if limit < 1 || limit > store.MaxPage {
+		return dbusx.InvalidArgs(fmt.Sprintf("a limit of %d is not within 1 to %d", limit, store.MaxPage))
+	}
+	return nil
+}
+
+func cursor(c mailapi.Cursor) (*store.Cursor, *dbus.Error) {
+	switch {
+	case c.ID < 0:
+		return nil, dbusx.InvalidArgs(fmt.Sprintf("a cursor at message %d", c.ID))
+	case c.First():
+		return nil, nil
+	default:
+		at := store.Cursor{Date: time.Unix(c.Date, 0).UTC(), ID: store.MessageID(c.ID)}
+		return &at, nil
+	}
+}
+
+func (m methods) Page(id, folder string, after mailapi.Cursor, limit uint32) ([]mailapi.Summary, *dbus.Error) {
+	e, derr := m.s.find(id)
+	if derr != nil {
+		return nil, derr
+	}
+	if derr := pageLimit(limit); derr != nil {
+		return nil, derr
+	}
+	at, derr := cursor(after)
+	if derr != nil {
+		return nil, derr
+	}
+	ctx, cancel := callContext()
+	defer cancel()
+	f, err := m.s.store.FolderByName(ctx, e.engine.AccountID(), folder)
+	if err != nil {
+		return nil, dbusx.InvalidArgs(fmt.Sprintf("account %s: %v", id, err))
+	}
+	list, err := m.s.store.Page(ctx, f.ID, at, int(limit))
+	if err != nil {
+		return nil, failed(fmt.Errorf("account %s: %w", id, err))
+	}
+	return summaries(list), nil
+}
+
+func (m methods) Inboxes(after mailapi.Cursor, limit uint32) ([]mailapi.Summary, *dbus.Error) {
+	if derr := pageLimit(limit); derr != nil {
+		return nil, derr
+	}
+	at, derr := cursor(after)
+	if derr != nil {
+		return nil, derr
+	}
+	ctx, cancel := callContext()
+	defer cancel()
+	running := m.s.entries()
+	folders := make([]store.FolderID, 0, len(running))
+	for _, e := range running {
+		f, err := m.s.store.FolderByName(ctx, e.engine.AccountID(), account.Inbox)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			continue
+		case err != nil:
+			return nil, failed(fmt.Errorf("account %s: %w", e.account.ID, err))
+		}
+		folders = append(folders, f.ID)
+	}
+	list, err := m.s.store.Merged(ctx, folders, at, int(limit))
+	if err != nil {
+		return nil, failed(fmt.Errorf("every inbox: %w", err))
+	}
+	return summaries(list), nil
+}
+
+func (m methods) Thread(thread int64, limit uint32) ([]mailapi.Summary, *dbus.Error) {
+	if derr := pageLimit(limit); derr != nil {
+		return nil, derr
+	}
+	ctx, cancel := callContext()
+	defer cancel()
+	list, err := m.s.store.Thread(ctx, store.ThreadID(thread), int(limit))
+	if err != nil {
+		return nil, failed(err)
+	}
+	return summaries(list), nil
+}
+
+func sealed(name string, data []byte) (*os.File, error) {
+	fd, err := memfd.Sealed(name, data)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), name), nil
+}
+
+func (m methods) Display(id int64, remote bool) (*os.File, []string, []mailapi.Attachment, *dbus.Error) {
+	ctx, cancel := callContext()
+	defer cancel()
+	f, derr := m.raw(ctx, id)
+	if derr != nil {
+		return nil, nil, nil, derr
+	}
+	shown, err := m.s.parser.Display(ctx, f.raw, nil)
+	if err != nil {
+		return nil, nil, nil, f.failed(err)
+	}
+	if remote && len(shown.Remote) > 0 {
+		resources, err := m.s.remote.Fetch(ctx, shown.Remote)
+		if err != nil {
+			m.s.log.Printf("lys-mail: %s: its remote content: %v", f.what, err)
+		}
+		if shown, err = m.s.parser.Display(ctx, f.raw, resources); err != nil {
+			return nil, nil, nil, f.failed(err)
+		}
+	}
+	file, err := sealed(fmt.Sprintf("lys-mail message %d", id), shown.Message)
+	if err != nil {
+		return nil, nil, nil, f.failed(err)
+	}
+	return file, shown.Remote, attachments(shown.Attachments), nil
+}
+
+func (m methods) Attachment(id int64, part string) (*os.File, *dbus.Error) {
+	if !body.ValidPart(part) {
+		return nil, dbusx.InvalidArgs(fmt.Sprintf("message %d: part %q is no part's name", id, part))
+	}
+	ctx, cancel := callContext()
+	defer cancel()
+	f, derr := m.raw(ctx, id)
+	if derr != nil {
+		return nil, derr
+	}
+	data, err := m.s.parser.Part(ctx, f.raw, part)
+	if errors.Is(err, body.ErrNoPart) {
+		return nil, dbusx.InvalidArgs(fmt.Sprintf("%s: %v", f.what, err))
+	}
+	if err != nil {
+		return nil, f.failed(err)
+	}
+	file, err := sealed(fmt.Sprintf("lys-mail message %d part %s", id, part), data)
+	if err != nil {
+		return nil, f.failed(err)
+	}
+	return file, nil
+}

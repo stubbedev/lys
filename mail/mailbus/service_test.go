@@ -192,7 +192,7 @@ func newFixture(t *testing.T) *fixture {
 	server := bus.Conn(t)
 	eng := &engine{id: a, status: imapsync.Status{State: imapsync.StateOnline}}
 	work := account.Account{ID: "work", Name: "Work", Identity: account.Identity{Address: "ada@example.org"}}
-	svc := mailbus.NewService(server, st, parser, log.New(io.Discard, "", 0),
+	svc := mailbus.NewService(server, st, parser, remoteFake{}, log.New(io.Discard, "", 0),
 		func(context.Context, account.Account, imapsync.Events) (mailbus.Engine, error) { return eng, nil }, nil)
 	if err := svc.Apply(ctx, []account.Account{work}); err != nil {
 		t.Fatal(err)
@@ -378,7 +378,7 @@ func TestTheNameIsServedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	svc := mailbus.NewService(conn, st, nil, log.New(io.Discard, "", 0), nil, nil)
+	svc := mailbus.NewService(conn, st, nil, nil, log.New(io.Discard, "", 0), nil, nil)
 	release, err := mailbus.Serve(conn, svc)
 	if err != nil {
 		t.Fatal(err)
@@ -429,6 +429,11 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 		"NewestUnread":    "ssu->a(xxxssssas)",
 		"Envelope":        "x->(xssxssxs(ss)a(ss)a(ss)a(ss)xas)",
 		"Body":            "x->(ssa(sssx))",
+		"Page":            "ss(xx)u->a(xxxssssas)",
+		"Inboxes":         "(xx)u->a(xxxssssas)",
+		"Thread":          "xu->a(xxxssssas)",
+		"Display":         "xb->hasa(sssx)",
+		"Attachment":      "xs->h",
 		"MarkRead":        "axb->",
 		"Archive":         "ax->",
 		"Delete":          "ax->",

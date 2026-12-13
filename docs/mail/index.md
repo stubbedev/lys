@@ -164,8 +164,11 @@ installed beside `lys-mail` (or in `libexec/lys-mail`), parses them in a
 process of its own: an empty environment, its own process group killed with
 its parent, at most 512 MiB of memory past what it maps at start, and 30
 seconds. It reads one request on stdin and writes one answer: a message's
-plain text, HTML (undecoded markup, for the client to sanitise) and
-attachments, or a batch of excerpts for snippets and the index. lys-mail reads
+plain text, HTML (undecoded markup) and attachments; a batch of excerpts for
+snippets and the index; one attachment's bytes; or the message to show, which
+it builds afresh: the header's From, To, Cc, Date and Subject, and either the
+text or the HTML sanitised, with the pictures the message carries and the
+remote ones it was handed. lys-mail reads
 envelopes and the few header fields it needs itself.
 
 ## D-Bus API
@@ -183,6 +186,11 @@ the date in Unix seconds and the flags among `seen`, `answered`, `flagged`,
 | `NewestUnread(s account, s folder, u limit)` | `a(xxxssssas)` | the newest unread summaries, at most 500 |
 | `Envelope(x id)` | `(xssxssxs(ss)a(ss)a(ss)a(ss)xas)` | id, account, folder, thread, Message-ID, In-Reply-To, date, subject, from, to, cc, reply-to, size, flags |
 | `Body(x id)` | `(ssa(sssx))` | text, HTML, attachments (part, type, name, size), fetched and parsed on demand |
+| `Page(s account, s folder, (xx) after, u limit)` | `a(xxxssssas)` | a page of the folder, newest first, at most 500, after the cursor `(date, id)` of the last summary of the page before; `(0, 0)` starts at the newest |
+| `Inboxes((xx) after, u limit)` | `a(xxxssssas)` | a page of every account's inbox together, as `Page` |
+| `Thread(x thread, u limit)` | `a(xxxssssas)` | a conversation's messages, oldest first, in whatever folder |
+| `Display(x id, b remote)` | `(has a(sssx))` | the message made safe to show, as a sealed memfd, the remote pictures it still blocks, and its attachments; `remote` fetches and shows its pictures |
+| `Attachment(x id, s part)` | `h` | an attachment's bytes, as a sealed memfd, by its part as `Display` and `Body` list it |
 | `MarkRead(ax ids, b read)` | | sets or clears `\Seen` on the server, then in the store |
 | `Archive(ax ids)` | | moves to the archive folder |
 | `Delete(ax ids)` | | moves to the trash; in the trash, or with none, expunges |
@@ -197,8 +205,8 @@ the date in Unix seconds and the flags among `seen`, `answered`, `flagged`,
 | `AccountsChanged` | `accounts a(sssss)`: every account, as `Accounts()` lists them, after the accounts file changed them |
 
 Errors: `dev.stubbe.lys.Mail1.Error.NoSuchAccount`, `.NoSuchMessage`,
-`.Offline`, and `org.freedesktop.DBus.Error.InvalidArgs` for a bad limit or
-folder, or `SignIn` on an account with a password. A sign-in that fails after
+`.Offline`, and `org.freedesktop.DBus.Error.InvalidArgs` for a bad limit,
+cursor, folder or part, or `SignIn` on an account with a password. A sign-in that fails after
 `SignIn` answered is announced as `AccountChanged` with its error.
 
 ## Running it
