@@ -30,12 +30,12 @@ const (
 // shell's dev.stubbe.lys.Screenshot1: an app's capture is
 // saved to a private file, none of the user's save, clipboard or
 // notification settings applied.
-type screenshotPortal struct{ conn *dbus.Conn }
+type screenshotPortal struct{ requests }
 
-func screenshotIface(conn *dbus.Conn) dbusx.Interface {
+func screenshotIface(r requests) dbusx.Interface {
 	return dbusx.Interface{
 		Name:    "org.freedesktop.impl.portal.Screenshot",
-		Methods: screenshotPortal{conn},
+		Methods: screenshotPortal{r},
 		Properties: dbusx.Getters{
 			"AvailableTargets": func() any { return availableTargets },
 			"version":          func() any { return uint32(3) },
@@ -135,7 +135,7 @@ func (s screenshotPortal) Screenshot(handle dbus.ObjectPath, appID, parent strin
 	client := screenshot.NewClient(s.conn)
 	picker := sharepicker.NewClient(s.conn)
 	dialogs := portaldialogs.NewClient(s.conn)
-	c, ok := beginOr(s.conn, handle, appID, parent, func(ctx context.Context, h string) error {
+	c, ok := s.beginOr(handle, appID, parent, func(ctx context.Context, h string) error {
 		return errors.Join(client.Dismiss(ctx, h), picker.Dismiss(ctx, h), dialogs.Dismiss(ctx, h))
 	})
 	if !ok {
@@ -177,7 +177,7 @@ func (s screenshotPortal) Screenshot(handle dbus.ObjectPath, appID, parent strin
 // cancel is cancelled, a failure other.
 func (s screenshotPortal) PickColor(handle dbus.ObjectPath, appID, parent string, options Vardict) (uint32, Vardict, *dbus.Error) {
 	client := screenshot.NewClient(s.conn)
-	c, ok := beginOr(s.conn, handle, appID, parent, client.Dismiss)
+	c, ok := s.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}

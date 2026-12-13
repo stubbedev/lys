@@ -51,7 +51,7 @@ const secretLen = 64
 // does not is refused rather than handed a new secret the vault may
 // already have another of.
 type secret struct {
-	conn *dbus.Conn
+	requests
 	// mu makes lookup-or-create one step, so concurrent first uses
 	// agree on one secret.
 	mu *sync.Mutex
@@ -87,13 +87,13 @@ func secretLabel(appID string) string { return "Portal master secret for " + app
 // vault, which may hold it, is not open.
 var errVaultClosed = errors.New("the Bitwarden vault keeping portal secrets is not open; unlock it and try again")
 
-func secretIface(conn *dbus.Conn, cfg *config.Service) dbusx.Interface {
+func secretIface(r requests, cfg *config.Service) dbusx.Interface {
 	return dbusx.Interface{
 		Name: "org.freedesktop.impl.portal.Secret",
 		Methods: secret{
-			conn: conn, mu: &sync.Mutex{},
+			requests: r, mu: &sync.Mutex{},
 			folder:   func() string { return cfg.Config().Bitwarden.PortalFolder },
-			vault:    vault.NewClient(conn),
+			vault:    vault.NewClient(r.conn),
 			declined: secretDeclinedPath(),
 		},
 		Properties: dbusx.Getters{"version": func() any { return uint32(1) }},
@@ -119,7 +119,7 @@ func (s secret) RetrieveSecret(handle dbus.ObjectPath, appID string, fd dbus.Uni
 	}
 	defer func() { _ = f.Close() }()
 	dialogs := portaldialogs.NewClient(s.conn)
-	c, ok := beginOr(s.conn, handle, appID, "", dialogs.Dismiss)
+	c, ok := s.beginOr(handle, appID, "", dialogs.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}

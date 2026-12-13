@@ -39,7 +39,7 @@ const screencastNode = shellName + "-screencast"
 
 // Backend is the running portal backend.
 type Backend struct {
-	conn     *dbus.Conn
+	requests
 	cfg      *config.Service
 	settings *settings
 	sessions *sessions
@@ -71,8 +71,13 @@ type Backend struct {
 // New builds the backend over a session-bus connection and the config,
 // starting the apps it opens through spawner.
 func New(conn *dbus.Conn, cfg *config.Service, spawner *spawn.Spawner) *Backend {
+	return newBackend(requests{conn: conn, shellBound: shellAppearBound}, cfg, spawner)
+}
+
+func newBackend(r requests, cfg *config.Service, spawner *spawn.Spawner) *Backend {
+	conn := r.conn
 	b := &Backend{
-		conn: conn, cfg: cfg, sessions: newSessions(conn), spawner: spawner,
+		requests: r, cfg: cfg, sessions: newSessions(conn), spawner: spawner,
 		settings: newSettings(cfg, xdg.OS),
 		spawn:    detach, logind: &logind{}, notifier: newNotifier(conn),
 		account: useraccount.Current, resolve: opener.Shared().Wait,
@@ -85,14 +90,14 @@ func New(conn *dbus.Conn, cfg *config.Service, spawner *spawn.Spawner) *Backend 
 	// One Wayland connection serves every interface that needs the
 	// compositor, started by the first of them.
 	loop := &waylandLoop{}
-	b.screenCast = newScreenCast(conn, b.sessions, b.castReminder(), screenStreams{openDevice: openVulkanAllocator}.start, loop.outputs)
-	b.remote = newRemoteDesktop(conn, b.sessions, b.screenCast, dialInput, touchOffered)
+	b.screenCast = newScreenCast(r, b.sessions, b.castReminder(), screenStreams{openDevice: openVulkanAllocator}.start, loop.outputs)
+	b.remote = newRemoteDesktop(r, b.sessions, b.screenCast, dialInput, touchOffered)
 	b.shares = newShares(conn, b.sessions)
 	b.clipboard = newClipboardBridge(conn, b.sessions, waylandClipboardStarter(loop))
-	b.shortcuts = newGlobalShortcuts(conn, b.sessions, permissions.ShortcutsPath(), waylandShortcutsStarter(loop))
+	b.shortcuts = newGlobalShortcuts(r, b.sessions, permissions.ShortcutsPath(), waylandShortcutsStarter(loop))
 	loop.onEnd(b.clipboard.loopEnded)
 	loop.onEnd(b.shortcuts.loopEnded)
-	b.input = offeredInputCapture(conn, b.sessions, loop)
+	b.input = offeredInputCapture(r, b.sessions, loop)
 	return b
 }
 
@@ -101,22 +106,22 @@ func (b *Backend) interfaces() []dbusx.Interface {
 	ifaces := append([]dbusx.Interface{
 		b.settings.iface(),
 		lockdown{b.cfg}.iface(),
-		background{b.conn, b.notifier, b.windows}.iface(),
-		usbIface(b.conn),
-		emailIface(b.conn, b.resolve, b.spawner),
-		secretIface(b.conn, b.cfg),
+		background{b.requests, b.notifier, b.windows}.iface(),
+		usbIface(b.requests),
+		emailIface(b.requests, b.resolve, b.spawner),
+		secretIface(b.requests, b.cfg),
 		b.inhibitor.iface(),
-		screenshotIface(b.conn),
-		fileChooserIface(b.conn),
-		printIface(b.conn),
+		screenshotIface(b.requests),
+		fileChooserIface(b.requests),
+		printIface(b.requests),
 		b.clipboard.iface(),
 		b.shortcuts.iface(),
 		b.screenCast.iface(),
 		b.remote.iface(),
 		b.shares.iface(),
 		b.notifier.iface(),
-		wallpaperIface(b.conn, b.cfg, b.dataDir),
-	}, dialogIfaces(b.conn, b.cfg, b.account)...)
+		wallpaperIface(b.requests, b.cfg, b.dataDir),
+	}, dialogIfaces(b.requests, b.cfg, b.account)...)
 	if b.input != nil {
 		ifaces = append(ifaces, b.input.iface())
 	}

@@ -24,21 +24,21 @@ import (
 // list of paths it passes here; a mail client that cannot take them is
 // a failure, never a compose window silently missing the files.
 type email struct {
-	conn    *dbus.Conn
+	requests
 	resolve func() opener.Resolver
 	spawner *spawn.Spawner
 }
 
-func emailIface(conn *dbus.Conn, resolve func() opener.Resolver, spawner *spawn.Spawner) dbusx.Interface {
+func emailIface(r requests, resolve func() opener.Resolver, spawner *spawn.Spawner) dbusx.Interface {
 	return dbusx.Interface{
 		Name:    "org.freedesktop.impl.portal.Email",
-		Methods: email{conn, resolve, spawner},
+		Methods: email{r, resolve, spawner},
 	}
 }
 
 // ComposeEmail opens the compose window.
 func (e email) ComposeEmail(handle dbus.ObjectPath, appID, parent string, options Vardict) (uint32, Vardict, *dbus.Error) {
-	c, ok := beginOr(e.conn, handle, appID, parent, nil)
+	c, ok := e.beginOr(handle, appID, parent, nil)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}

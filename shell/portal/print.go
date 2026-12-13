@@ -14,12 +14,12 @@ import (
 // dev.stubbe.lys.Print1: PreparePrint shows the dialog and
 // replies the settings and a token, Print spools the document to the
 // printer prepared under it.
-type printPortal struct{ conn *dbus.Conn }
+type printPortal struct{ requests }
 
-func printIface(conn *dbus.Conn) dbusx.Interface {
+func printIface(r requests) dbusx.Interface {
 	return dbusx.Interface{
 		Name:    "org.freedesktop.impl.portal.Print",
-		Methods: printPortal{conn},
+		Methods: printPortal{r},
 	}
 }
 
@@ -28,7 +28,7 @@ func printIface(conn *dbus.Conn) dbusx.Interface {
 // and the token Print takes.
 func (p printPortal) PreparePrint(handle dbus.ObjectPath, appID, parent, title string, settings, pageSetup, options Vardict) (uint32, Vardict, *dbus.Error) {
 	client := printdialog.NewClient(p.conn)
-	c, ok := beginOr(p.conn, handle, appID, parent, client.Dismiss)
+	c, ok := p.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}
@@ -104,7 +104,7 @@ func (p printPortal) Print(handle dbus.ObjectPath, appID, parent, title string, 
 	}
 	defer func() { _ = doc.Close() }()
 	client := printdialog.NewClient(p.conn)
-	c, ok := beginOr(p.conn, handle, appID, parent, client.Dismiss)
+	c, ok := p.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}

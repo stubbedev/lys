@@ -48,7 +48,7 @@ type captureSession struct {
 }
 
 type inputCapture struct {
-	conn         *dbus.Conn
+	requests
 	sessions     *sessions
 	dial         func() (*lyswm.Capture, error)
 	outputs      func() ([]outputGeometry, error)
@@ -60,8 +60,8 @@ type inputCapture struct {
 	stopWatch func()
 }
 
-func newInputCapture(conn *dbus.Conn, s *sessions, dial func() (*lyswm.Capture, error), outputs func() ([]outputGeometry, error), watchOutputs func() (<-chan struct{}, func(), error)) *inputCapture {
-	return &inputCapture{conn: conn, sessions: s, dial: dial, outputs: outputs, watchOutputs: watchOutputs, live: map[dbus.ObjectPath]*captureSession{}}
+func newInputCapture(r requests, s *sessions, dial func() (*lyswm.Capture, error), outputs func() ([]outputGeometry, error), watchOutputs func() (<-chan struct{}, func(), error)) *inputCapture {
+	return &inputCapture{requests: r, sessions: s, dial: dial, outputs: outputs, watchOutputs: watchOutputs, live: map[dbus.ObjectPath]*captureSession{}}
 }
 
 func watchLysWMOutputs() (<-chan struct{}, func(), error) {
@@ -347,7 +347,7 @@ func (o inputCaptureObject) Start(handle, session dbus.ObjectPath, appID, parent
 		return ResponseOther, Vardict{}, nil
 	}
 	dialogs := portaldialogs.NewClient(ic.conn)
-	c, ok := beginOnSession(ic.conn, handle, cs.s, parent, dialogs.Dismiss)
+	c, ok := ic.beginOnSession(handle, cs.s, parent, dialogs.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}
@@ -583,7 +583,7 @@ func (o inputCaptureObject) ConnectToEIS(session dbus.ObjectPath, appID string, 
 	return client, nil
 }
 
-func offeredInputCapture(conn *dbus.Conn, s *sessions, loop *waylandLoop) *inputCapture {
+func offeredInputCapture(r requests, s *sessions, loop *waylandLoop) *inputCapture {
 	offered, err := lyswm.OffersCapture()
 	if err != nil {
 		warnf("inputcapture: ask lys-wm whether it captures input: %v", err)
@@ -591,5 +591,5 @@ func offeredInputCapture(conn *dbus.Conn, s *sessions, loop *waylandLoop) *input
 	if !offered {
 		return nil
 	}
-	return newInputCapture(conn, s, lyswm.OpenCapture, loop.syncedOutputs, watchLysWMOutputs)
+	return newInputCapture(r, s, lyswm.OpenCapture, loop.syncedOutputs, watchLysWMOutputs)
 }

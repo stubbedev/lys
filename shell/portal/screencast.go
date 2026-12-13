@@ -47,7 +47,7 @@ type castState struct {
 // screenCast is the interface: its sessions' state lives on the
 // session records.
 type screenCast struct {
-	conn     *dbus.Conn
+	requests
 	sessions *sessions
 	// start runs one stream (screenStreams.start; a fake in tests).
 	start func(target sharepicker.Target, cursor cursorMode, fps uint32) (screenStream, error)
@@ -93,9 +93,9 @@ type startedStream struct {
 	stopped chan struct{}
 }
 
-func newScreenCast(conn *dbus.Conn, s *sessions, reminder castReminder, start func(sharepicker.Target, cursorMode, uint32) (screenStream, error), outputs func() ([]outputGeometry, error)) *screenCast {
+func newScreenCast(r requests, s *sessions, reminder castReminder, start func(sharepicker.Target, cursorMode, uint32) (screenStream, error), outputs func() ([]outputGeometry, error)) *screenCast {
 	return &screenCast{
-		conn: conn, sessions: s, reminder: reminder, start: start, outputs: outputs, focused: lysWMFocusedOutput, windows: lyswm.Windows,
+		requests: r, sessions: s, reminder: reminder, start: start, outputs: outputs, focused: lysWMFocusedOutput, windows: lyswm.Windows,
 		toplevels: listToplevels, displays: func() (map[string]displayID, error) { return readDisplays(drmconn.Dir) },
 		watchLysWM: watchLysWMOutputs, probeVirtual: lyswm.OffersVirtualOutputs, createVirtual: createLysWMOutput, removeVirtual: lyswm.RemoveOutput,
 		dynamicOffered: dynamicCaptureOffered,
@@ -516,7 +516,7 @@ func (o screenCastObject) Start(handle, session dbus.ObjectPath, appID, parent s
 		warnf("screencast: Start: %v", err)
 		return ResponseOther, Vardict{}, nil
 	}
-	call, ok := beginOnSession(o.c.conn, handle, s, parent, func(ctx context.Context, h string) error {
+	call, ok := o.c.beginOnSession(handle, s, parent, func(ctx context.Context, h string) error {
 		return errors.Join(sharepicker.NewClient(o.c.conn).Dismiss(ctx, h), portaldialogs.NewClient(o.c.conn).Dismiss(ctx, h))
 	})
 	if !ok {

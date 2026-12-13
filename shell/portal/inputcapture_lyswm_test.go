@@ -19,7 +19,7 @@ func TestInputCaptureOnLysWM(t *testing.T) {
 	r := &captureRig{}
 	r.rig = newRig(t, func(b *Backend) {
 		lyswmtest.Headless(t)
-		b.input = offeredInputCapture(b.conn, b.sessions, &waylandLoop{})
+		b.input = offeredInputCapture(b.requests, b.sessions, &waylandLoop{})
 		if b.input == nil {
 			t.Fatal("lys-wm offers no input capture")
 		}

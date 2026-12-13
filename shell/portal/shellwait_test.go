@@ -45,8 +45,7 @@ func (r *rig) awaitWaiting(t *testing.T, service string) {
 // A dialog asked for while no shell owns its service waits for the
 // shell, and the shell's answer goes through once it appears.
 func TestADialogWaitsForTheShellToAppear(t *testing.T) {
-	withShellAppearBound(t, time.Minute)
-	r := newRig(t, nil)
+	r := newRigWaiting(t, time.Minute)
 	done := openFileAsync(t, r)
 	r.awaitWaiting(t, filechooser.ServiceName)
 	serveChooser(t, r, "file:///late.png")
@@ -62,8 +61,7 @@ func TestADialogWaitsForTheShellToAppear(t *testing.T) {
 // is over, not before.
 func TestADialogWithoutAShellFailsAfterTheBound(t *testing.T) {
 	const bound = time.Second
-	withShellAppearBound(t, bound)
-	r := newRig(t, nil)
+	r := newRigWaiting(t, bound)
 	start := time.Now()
 	done := openFileAsync(t, r)
 	if code := waittest.For(t, done, "the bounded wait for the shell to end"); code != ResponseOther {
@@ -80,8 +78,7 @@ func TestADialogWithoutAShellFailsAfterTheBound(t *testing.T) {
 // The app closing its request while the backend waits for the shell
 // cancels at once, not at the bound.
 func TestClosingARequestEndsTheWaitForTheShell(t *testing.T) {
-	withShellAppearBound(t, time.Minute)
-	r := newRig(t, nil)
+	r := newRigWaiting(t, time.Minute)
 	done := openFileAsync(t, r)
 	r.awaitWaiting(t, filechooser.ServiceName)
 	if err := r.client.Object(BusName, handle).Call(RequestIface+".Close", 0).Err; err != nil {
@@ -98,8 +95,7 @@ func TestClosingARequestEndsTheWaitForTheShell(t *testing.T) {
 // A shell that dies with its dialog open fails the dialog with other
 // at once, not after a wait.
 func TestAShellDyingMidDialogFailsAtOnce(t *testing.T) {
-	withShellAppearBound(t, time.Minute)
-	r := newRig(t, nil)
+	r := newRigWaiting(t, time.Minute)
 	f := &fakeChooser{}
 	f.hold.Store(true)
 	shell := r.bus.Conn(t)

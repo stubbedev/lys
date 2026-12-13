@@ -30,7 +30,7 @@ const (
 // dialogs carries the D-Bus methods of all four; their names do not
 // collide, and each interface exports only its own.
 type dialogs struct {
-	conn *dbus.Conn
+	requests
 	// account is the user the Account portal offers (useraccount.Current;
 	// a fake user database in tests).
 	account func() (useraccount.Account, error)
@@ -38,8 +38,8 @@ type dialogs struct {
 
 func (d dialogs) client() *portaldialogs.Client { return portaldialogs.NewClient(d.conn) }
 
-func dialogIfaces(conn *dbus.Conn, cfg *config.Service, account func() (useraccount.Account, error)) []dbusx.Interface {
-	d := dialogs{conn: conn, account: account}
+func dialogIfaces(r requests, cfg *config.Service, account func() (useraccount.Account, error)) []dbusx.Interface {
+	d := dialogs{requests: r, account: account}
 	// Of the four, only DynamicLauncher's spec has a version.
 	launcher := dbusx.Getters{
 		"version":                func() any { return uint32(1) },
@@ -59,7 +59,7 @@ type accessMethods struct{ dialogs }
 // AccessDialog shows a grant/deny prompt.
 func (a accessMethods) AccessDialog(handle dbus.ObjectPath, appID, parent, title, subtitle, body string, options Vardict) (uint32, Vardict, *dbus.Error) {
 	client := a.client()
-	c, ok := beginOr(a.conn, handle, appID, parent, client.Dismiss)
+	c, ok := a.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}
@@ -100,7 +100,7 @@ func (a accountMethods) GetUserInformation(handle dbus.ObjectPath, appID, parent
 		return ResponseOther, Vardict{}, nil
 	}
 	client := a.client()
-	c, ok := beginOr(a.conn, handle, appID, parent, client.Dismiss)
+	c, ok := a.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}
@@ -127,7 +127,7 @@ type appChooserMethods struct{ dialogs }
 // handed back for the chosen app.
 func (a appChooserMethods) ChooseApplication(handle dbus.ObjectPath, appID, parent string, choices []string, options Vardict) (uint32, Vardict, *dbus.Error) {
 	client := a.client()
-	c, ok := beginOutlivingCaller(a.conn, handle, appID, parent, client.Dismiss)
+	c, ok := a.beginOutlivingCaller(handle, appID, parent, client.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}
@@ -194,7 +194,7 @@ func (l launcherMethods) PrepareInstall(handle dbus.ObjectPath, appID, parent, n
 		req.Target = stringOr(options, "target", "")
 	}
 	client := l.client()
-	c, ok := beginOr(l.conn, handle, appID, parent, client.Dismiss)
+	c, ok := l.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}

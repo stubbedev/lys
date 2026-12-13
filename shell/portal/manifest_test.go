@@ -149,7 +149,7 @@ func TestVersionOnlyWhereTheSpecDefinesOne(t *testing.T) {
 	versioned := []string{"Clipboard", "DynamicLauncher", "GlobalShortcuts", "InputCapture", "Notification", "RemoteDesktop", "ScreenCast", "Screenshot", "Secret", "Settings", "Usb"}
 	t.Setenv(wmipc.SocketEnv, "")
 	b := New(nil, config.Load("", config.DiscardDiagnostics), spawn.New())
-	b.input = newInputCapture(nil, b.sessions, nil, nil, nil)
+	b.input = newInputCapture(requests{}, b.sessions, nil, nil, nil)
 	for _, iface := range b.interfaces() {
 		name := strings.TrimPrefix(iface.Name, implPrefix)
 		_, has := iface.Properties["version"]

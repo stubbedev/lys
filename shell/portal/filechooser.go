@@ -22,12 +22,12 @@ import (
 // fileChooser is org.freedesktop.impl.portal.FileChooser over the
 // shell's dev.stubbe.lys.FileChooser1: OpenFile,
 // SaveFile, and SaveFiles as a folder pick.
-type fileChooser struct{ conn *dbus.Conn }
+type fileChooser struct{ requests }
 
-func fileChooserIface(conn *dbus.Conn) dbusx.Interface {
+func fileChooserIface(r requests) dbusx.Interface {
 	return dbusx.Interface{
 		Name:    "org.freedesktop.impl.portal.FileChooser",
-		Methods: fileChooser{conn},
+		Methods: fileChooser{r},
 	}
 }
 
@@ -69,7 +69,7 @@ func (f fileChooser) OpenFile(handle dbus.ObjectPath, appID, parent, title strin
 		return ResponseOther, Vardict{}, nil
 	}
 	client := f.client()
-	c, ok := beginOr(f.conn, handle, appID, parent, client.Dismiss)
+	c, ok := f.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}
@@ -94,7 +94,7 @@ func (f fileChooser) SaveFile(handle dbus.ObjectPath, appID, parent, title strin
 		return ResponseOther, Vardict{}, nil
 	}
 	client := f.client()
-	c, ok := beginOr(f.conn, handle, appID, parent, client.Dismiss)
+	c, ok := f.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}
@@ -133,7 +133,7 @@ func (f fileChooser) SaveFiles(handle dbus.ObjectPath, appID, parent, title stri
 		return ResponseOther, Vardict{}, nil
 	}
 	client := f.client()
-	c, ok := beginOr(f.conn, handle, appID, parent, client.Dismiss)
+	c, ok := f.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}

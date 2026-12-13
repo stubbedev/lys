@@ -118,14 +118,16 @@ type call struct {
 	reached atomic.Bool
 	// missing is why a shell service did not appear: every later shell
 	// call fails at once, and the reply is other.
-	missing error
+	missing    error
+	shellBound time.Duration
 }
 
 // begin mounts the Request for one call to the app's request at handle.
 // dismiss, when set, is the shell service's Dismiss: it takes the call's
 // dialog down should the app close the request mid-dialog, or ended
 // close: the end of the session the call runs on closes its Request.
-func begin(conn *dbus.Conn, handle dbus.ObjectPath, appID, parentWindow string, ended <-chan struct{}, outlives func() bool, dismiss func(ctx context.Context, handle string) error) (*call, error) {
+func (r requests) begin(handle dbus.ObjectPath, appID, parentWindow string, ended <-chan struct{}, outlives func() bool, dismiss func(ctx context.Context, handle string) error) (*call, error) {
+	conn := r.conn
 	req, err := mountRequest(conn, handle, outlives)
 	if err != nil {
 		return nil, fmt.Errorf("mount the request at %s: %w", handle, err)
@@ -133,7 +135,7 @@ func begin(conn *dbus.Conn, handle dbus.ObjectPath, appID, parentWindow string, 
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &call{
 		conn: conn, ctx: ctx, caller: portaldialogs.Caller{Handle: string(handle), AppID: appID, ParentWindow: parentWindow, Modal: true},
-		req: req, cancel: cancel, done: make(chan struct{}),
+		req: req, cancel: cancel, done: make(chan struct{}), shellBound: r.shellBound,
 	}
 	c.watching.Go(func() {
 		select {
@@ -167,11 +169,16 @@ func (c *call) modal(options Vardict) {
 // shellAppearBound bounds the wait for the shell to own a service a call
 // shows its dialog through: the shell's RestartSec after a crash and its
 // start fit well within it.
-var shellAppearBound = 10 * time.Second
+const shellAppearBound = 10 * time.Second
+
+type requests struct {
+	conn       *dbus.Conn
+	shellBound time.Duration
+}
 
 // on is the context to call the shell's service with. A service without
 // an owner (the shell restarting, or not started) is waited for, and
-// activated where the bus can, for up to shellAppearBound; one that does
+// activated where the bus can, for up to the call's shellBound; one that does
 // not appear, or the app closing the request meanwhile, is a cancelled
 // context, which fails the call without sending it.
 func (c *call) on(service string) context.Context {
@@ -215,7 +222,7 @@ func (c *call) awaitOwner(service string) error {
 		return nil
 	}
 	activated := c.conn.BusObject().GoWithContext(c.ctx, "org.freedesktop.DBus.StartServiceByName", 0, nil, service, uint32(0)).Done
-	bound := time.NewTimer(shellAppearBound)
+	bound := time.NewTimer(c.shellBound)
 	defer bound.Stop()
 	for {
 		select {
@@ -229,7 +236,7 @@ func (c *call) awaitOwner(service string) error {
 		case <-c.ctx.Done():
 			return fmt.Errorf("wait for %s: %w", service, c.ctx.Err())
 		case <-bound.C:
-			return fmt.Errorf("the shell does not own %s after %v", service, shellAppearBound)
+			return fmt.Errorf("the shell does not own %s after %v", service, c.shellBound)
 		}
 	}
 }
@@ -262,20 +269,20 @@ func (c *call) end() {
 
 // beginOr is begin for a method replying (u, a{sv}): a Request that
 // cannot be mounted fails the call with Other.
-func beginOr(conn *dbus.Conn, handle dbus.ObjectPath, appID, parentWindow string, dismiss func(context.Context, string) error) (*call, bool) {
-	return callOr(begin(conn, handle, appID, parentWindow, nil, nil, dismiss))
+func (r requests) beginOr(handle dbus.ObjectPath, appID, parentWindow string, dismiss func(context.Context, string) error) (*call, bool) {
+	return callOr(r.begin(handle, appID, parentWindow, nil, nil, dismiss))
 }
 
 // beginOutlivingCaller is beginOr for an interaction that goes on once
 // its app has left the bus (outlivesItsCaller).
-func beginOutlivingCaller(conn *dbus.Conn, handle dbus.ObjectPath, appID, parentWindow string, dismiss func(context.Context, string) error) (*call, bool) {
-	return callOr(begin(conn, handle, appID, parentWindow, nil, outlivesItsCaller(conn, handle), dismiss))
+func (r requests) beginOutlivingCaller(handle dbus.ObjectPath, appID, parentWindow string, dismiss func(context.Context, string) error) (*call, bool) {
+	return callOr(r.begin(handle, appID, parentWindow, nil, outlivesItsCaller(r.conn, handle), dismiss))
 }
 
 // beginOnSession is beginOr for a call on session s: the session ending
 // mid-call closes the call's Request, and so dismisses its dialog.
-func beginOnSession(conn *dbus.Conn, handle dbus.ObjectPath, s *session, parentWindow string, dismiss func(context.Context, string) error) (*call, bool) {
-	return callOr(begin(conn, handle, s.appID, parentWindow, s.ended, nil, dismiss))
+func (r requests) beginOnSession(handle dbus.ObjectPath, s *session, parentWindow string, dismiss func(context.Context, string) error) (*call, bool) {
+	return callOr(r.begin(handle, s.appID, parentWindow, s.ended, nil, dismiss))
 }
 
 func callOr(c *call, err error) (*call, bool) {

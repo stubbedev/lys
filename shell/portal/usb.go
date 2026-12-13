@@ -17,10 +17,10 @@ import (
 // lasting permission, so nothing is granted without the user's answer.
 type usb struct{ dialogs }
 
-func usbIface(conn *dbus.Conn) dbusx.Interface {
+func usbIface(r requests) dbusx.Interface {
 	return dbusx.Interface{
 		Name:       "org.freedesktop.impl.portal.Usb",
-		Methods:    usb{dialogs{conn: conn}},
+		Methods:    usb{dialogs{requests: r}},
 		Properties: dbusx.Getters{"version": func() any { return uint32(1) }},
 	}
 }
@@ -48,7 +48,7 @@ func (u usb) AcquireDevices(handle dbus.ObjectPath, parent, appID string, device
 		asked[i] = portaldialogs.Device{ID: d.ID, Name: usbDeviceName(d.ID, d.Info), Writable: writable}
 	}
 	client := u.client()
-	c, ok := beginOr(u.conn, handle, appID, parent, client.Dismiss)
+	c, ok := u.beginOr(handle, appID, parent, client.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}

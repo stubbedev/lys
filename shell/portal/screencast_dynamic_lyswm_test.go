@@ -20,7 +20,7 @@ const framesUntil = 300
 // another size and back, without ending or being replaced.
 func TestScreenCastDynamicOnLysWM(t *testing.T) {
 	r := newRig(t, func(b *Backend) {
-		b.screenCast = newScreenCast(b.conn, b.sessions, b.castReminder(), screenStreams{openDevice: openVulkanAllocator}.start, lysWMGeometry)
+		b.screenCast = newScreenCast(b.requests, b.sessions, b.castReminder(), screenStreams{openDevice: openVulkanAllocator}.start, lysWMGeometry)
 	})
 	lyswmtest.Headless(t)
 	pwtest.Start(t)

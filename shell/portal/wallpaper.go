@@ -23,14 +23,14 @@ import (
 // dev.stubbe.lys.Wallpaper1 (every monitor) and the lock screen's
 // background; only file:// URIs are supported.
 type wallpaperPortal struct {
-	conn *dbus.Conn
-	cfg  *config.Service
+	requests
+	cfg *config.Service
 	// dir is where the images are kept, "" without a data directory.
 	dir string
 }
 
-func wallpaperIface(conn *dbus.Conn, cfg *config.Service, dataDir string) dbusx.Interface {
-	w := wallpaperPortal{conn: conn, cfg: cfg}
+func wallpaperIface(r requests, cfg *config.Service, dataDir string) dbusx.Interface {
+	w := wallpaperPortal{requests: r, cfg: cfg}
 	if dataDir != "" {
 		w.dir = filepath.Join(dataDir, "wallpapers")
 	}
@@ -77,7 +77,7 @@ func (w wallpaperPortal) SetWallpaperURI(handle dbus.ObjectPath, appID, parent, 
 		return ResponseOther, nil
 	}
 	dialogs := portaldialogs.NewClient(w.conn)
-	c, ok := beginOr(w.conn, handle, appID, parent, dialogs.Dismiss)
+	c, ok := w.beginOr(handle, appID, parent, dialogs.Dismiss)
 	if !ok {
 		return ResponseOther, nil
 	}

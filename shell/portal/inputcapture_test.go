@@ -56,7 +56,7 @@ func newCaptureRig(t *testing.T) *captureRig {
 	r := newRig(t, func(b *Backend) {
 		wm = lyswmtest.Start(t)
 		wm.ServeCapture(captureKeymap)
-		b.input = newInputCapture(b.conn, b.sessions, lyswm.OpenCapture, outputs.read, outputs.watch)
+		b.input = newInputCapture(b.requests, b.sessions, lyswm.OpenCapture, outputs.read, outputs.watch)
 	})
 	return &captureRig{rig: r, wm: wm, outputs: outputs}
 }

@@ -55,8 +55,20 @@ func newRig(t *testing.T, edit func(*Backend)) *rig {
 	return newRigOn(t, dbustest.Start(t), edit)
 }
 
+// newRigWaiting is newRig whose backend waits up to bound for an absent
+// shell.
+func newRigWaiting(t *testing.T, bound time.Duration) *rig {
+	t.Helper()
+	return newRigBounded(t, dbustest.Start(t), bound, nil)
+}
+
 // newRigOn is newRig on a bus of the test's own.
 func newRigOn(t *testing.T, bus *dbustest.Bus, edit func(*Backend)) *rig {
+	t.Helper()
+	return newRigBounded(t, bus, testShellBound, edit)
+}
+
+func newRigBounded(t *testing.T, bus *dbustest.Bus, bound time.Duration, edit func(*Backend)) *rig {
 	t.Helper()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
@@ -71,7 +83,7 @@ func newRigOn(t *testing.T, bus *dbustest.Bus, edit func(*Backend)) *rig {
 	cfg := config.Load(t.TempDir(), config.DiscardDiagnostics)
 	client := bus.Conn(t)
 	signals, _ := dbusxtest.Signals(t, client, 64, dbus.WithMatchObjectPath(ObjectPath))
-	b := New(bus.Conn(t), cfg, spawn.New())
+	b := newBackend(requests{conn: bus.Conn(t), shellBound: bound}, cfg, spawn.New())
 	b.account = userdbAccount(t, testUser(t))
 	if edit != nil {
 		edit(b)

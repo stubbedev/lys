@@ -263,7 +263,7 @@ func (r *remoteState) started() bool { return r.input != nil }
 // remoteDesktop is the interface: its sessions' state lives on the
 // session records.
 type remoteDesktop struct {
-	conn     *dbus.Conn
+	requests
 	sessions *sessions
 	// cast shares the session's screens and knows its streams.
 	cast *screenCast
@@ -275,8 +275,8 @@ type remoteDesktop struct {
 	touch func() bool
 }
 
-func newRemoteDesktop(conn *dbus.Conn, s *sessions, cast *screenCast, dial func(touch bool) (inputSink, error), touch func() bool) *remoteDesktop {
-	return &remoteDesktop{conn: conn, sessions: s, cast: cast, dial: dial, touch: touch}
+func newRemoteDesktop(r requests, s *sessions, cast *screenCast, dial func(touch bool) (inputSink, error), touch func() bool) *remoteDesktop {
+	return &remoteDesktop{requests: r, sessions: s, cast: cast, dial: dial, touch: touch}
 }
 
 // offered is the device types AvailableDeviceTypes names.
@@ -446,7 +446,7 @@ func (o remoteDesktopObject) Start(handle, session dbus.ObjectPath, appID, paren
 		return ResponseOther, Vardict{}, nil
 	}
 	dialogs := portaldialogs.NewClient(o.r.conn)
-	c, ok := beginOnSession(o.r.conn, handle, s, parent, func(ctx context.Context, h string) error {
+	c, ok := o.r.beginOnSession(handle, s, parent, func(ctx context.Context, h string) error {
 		return errors.Join(dialogs.Dismiss(ctx, h), sharepicker.NewClient(o.r.conn).Dismiss(ctx, h))
 	})
 	if !ok {

@@ -39,7 +39,7 @@ var (
 // frontend finds running with none is the user's call, asked in a
 // notification.
 type background struct {
-	conn     *dbus.Conn
+	requests
 	notifier *notifier
 	windows  windowSource
 }
@@ -95,7 +95,7 @@ func appStates(windows []toplevels.Window) map[string]uint32 {
 // unanswered allows this instance only, so nothing permanent is decided
 // without the user. The frontend closing the request withdraws it.
 func (b background) NotifyBackground(handle dbus.ObjectPath, appID, name string) (uint32, Vardict, *dbus.Error) {
-	c, ok := beginOr(b.conn, handle, appID, "", nil)
+	c, ok := b.beginOr(handle, appID, "", nil)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}

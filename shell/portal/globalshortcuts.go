@@ -81,7 +81,7 @@ type registration struct {
 // the shortcuts each app bound before, kept across sessions; each
 // session's binds live on its record.
 type globalShortcuts struct {
-	conn     *dbus.Conn
+	requests
 	sessions *sessions
 	// start brings the device up on first use, reporting to events.
 	start func(events shortcutEvents) (shortcutDevice, error)
@@ -102,11 +102,11 @@ type globalShortcuts struct {
 	idle    *sync.Cond
 }
 
-func newGlobalShortcuts(conn *dbus.Conn, s *sessions, storePath string, start func(shortcutEvents) (shortcutDevice, error)) *globalShortcuts {
+func newGlobalShortcuts(r requests, s *sessions, storePath string, start func(shortcutEvents) (shortcutDevice, error)) *globalShortcuts {
 	started := time.Now()
 	life, end := context.WithCancel(context.Background())
 	g := &globalShortcuts{
-		conn: conn, sessions: s, start: start, storePath: storePath,
+		requests: r, sessions: s, start: start, storePath: storePath,
 		now:  func() uint64 { return intconv.Clamp[uint64](time.Since(started).Milliseconds()) },
 		regs: map[string]*registration{},
 		life: life, end: end,
@@ -470,7 +470,7 @@ func (o globalShortcutsObject) BindShortcuts(handle, session dbus.ObjectPath, sh
 		return ResponseOther, Vardict{}, nil
 	}
 	dialogs := portaldialogs.NewClient(o.g.conn)
-	c, ok := beginOnSession(o.g.conn, handle, s, parent, dialogs.Dismiss)
+	c, ok := o.g.beginOnSession(handle, s, parent, dialogs.Dismiss)
 	if !ok {
 		return ResponseOther, Vardict{}, nil
 	}

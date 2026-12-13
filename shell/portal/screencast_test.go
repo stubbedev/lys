@@ -110,7 +110,7 @@ func (f *fakeStarts) screenCast(b *Backend) *screenCast {
 	f.clock = fakeclock.New()
 	reminder := b.castReminder()
 	reminder.now = f.clock.Now
-	c := newScreenCast(b.conn, b.sessions, reminder, f.start, f.outputs)
+	c := newScreenCast(b.requests, b.sessions, reminder, f.start, f.outputs)
 	c.toplevels = func() ([]capture.Toplevel, error) { return f.toplevels.Load(), nil }
 	c.displays = func() (map[string]displayID, error) { return f.displays.Load(), nil }
 	c.watchLysWM, c.probeVirtual, c.createVirtual, c.removeVirtual = f.virtual.watch, f.virtual.probe, f.virtual.create, f.virtual.remove
