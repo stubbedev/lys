@@ -17,9 +17,10 @@ func (c *Client) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	held := mods & (app.ModCtrl | app.ModAlt | app.ModSuper | app.ModShift)
 	plain, ctrl, shift := held == 0, held == app.ModCtrl, held == app.ModShift
 	ctrlShift := held == app.ModCtrl|app.ModShift
-	inList := r.Focused() == widget.Widget(c.messages.list)
+	focused := r.Focused()
+	inList := focused == widget.Widget(c.messages.list)
 	switch {
-	case widget.Editable(r.Focused()):
+	case widget.Editable(focused):
 	case ctrl && sym == 't':
 		c.messages.flip()
 	case ctrl && sym == 'f':
@@ -49,7 +50,7 @@ func (c *Client) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	case plain && sym == xkb.KeyF5:
 		c.sync()
 	case plain && sym == xkb.KeyF6, shift && sym == xkb.KeyF6:
-		c.cycleFocus(inList)
+		c.cycleFocus(focused)
 	case plain && inList && sym == xkb.KeyRight:
 		c.messages.expand(true)
 	case plain && inList && sym == xkb.KeyLeft:
@@ -61,12 +62,12 @@ func (c *Client) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	}
 }
 
-func (c *Client) cycleFocus(inList bool) {
-	target := widget.Widget(c.messages.list)
-	if inList {
-		target = c.side.list
+func (c *Client) cycleFocus(focused widget.Widget) {
+	if focused == widget.Widget(c.messages.list) {
+		c.focus(c.side.list)
+		return
 	}
-	c.focus(target)
+	c.focus(c.messages.list)
 }
 
 func (c *Client) focus(w widget.Widget) {
