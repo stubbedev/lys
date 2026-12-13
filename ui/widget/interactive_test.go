@@ -183,7 +183,7 @@ func TestSelectableContainersLeaveEveryControlItsPress(t *testing.T) {
 		})
 		t.Run(host.name+": a calendar picks the day", func(t *testing.T) {
 			first, day := Date{2026, time.March, 1}, Date{2026, time.March, 18}
-			cal := NewCalendar(face, 13, first)
+			cal := NewCalendar(face, 13, Date{}, first)
 			root, selected := host.add(NewBox(Row, 4, 0).Append(NewLabel(face, 12, "row", render.RGB(255, 255, 255)), false).Append(cal, false))
 			r := arrangedRouter(root)
 			p := center(t, cal, day)

@@ -14,6 +14,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -107,7 +108,7 @@ func run() error {
 		return err
 	}))
 	dialogs.Append(button("calendar", func() error {
-		_, err := application.CalendarDialog(w, widget.Today(), func(d widget.Date) {
+		_, err := application.CalendarDialog(w, widget.DateOf(time.Now()), func(d widget.Date) {
 			say("date chosen %s", d)
 		})
 		return err

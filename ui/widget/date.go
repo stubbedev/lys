@@ -21,10 +21,6 @@ func DateOf(t time.Time) Date {
 	return Date{y, m, d}
 }
 
-// Today is the local calendar day now, the one reading of the clock
-// and zone the calendar widgets make (see Calendar.SetToday).
-func Today() Date { return DateOf(time.Now()) }
-
 // IsZero reports the zero Date.
 func (d Date) IsZero() bool { return d == Date{} }
 

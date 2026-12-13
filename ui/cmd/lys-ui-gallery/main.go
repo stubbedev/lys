@@ -352,7 +352,7 @@ func (g *gallery) sidebarDemo() ui.Node {
 // datePickers is the Date Picker section: a date, a date with a time,
 // and a range with presets relative to today.
 func (g *gallery) datePickers(first **widget.DatePicker) ui.Node {
-	today := widget.Today()
+	today := widget.DateOf(time.Now())
 	start := func(n ui.Node) ui.Node { return ui.Aligned(n, widget.AlignStart) }
 	return ui.Column(
 		start(ui.DatePicker("Pick a date").Ref(first)),
@@ -518,6 +518,7 @@ func (g *gallery) Init(cx *component.Context[galleryMsg, struct{}]) widget.Widge
 // demos is every section of the gallery, in order. send delivers the
 // form's submission to the gallery component.
 func (g *gallery) demos(send func(galleryMsg)) []demo {
+	today := widget.DateOf(time.Now())
 	text := func(s string) ui.Node { return ui.Label(s).Wrap(true) }
 	var sheet, drawer *widget.Sheet
 	var (
@@ -568,7 +569,7 @@ func (g *gallery) demos(send func(galleryMsg)) []demo {
 		section("Breadcrumb",
 			ui.Breadcrumb("Home", "Components", "Breadcrumb"),
 			ui.Breadcrumb("Home", "Docs", "Components", "Data", "Breadcrumb").MaxItems(3)),
-		section("Calendar", ui.Aligned(ui.Column(ui.Calendar(widget.Today())).Padding(render.UniformInsets(8)).Classes(css.Card), widget.AlignStart)),
+		section("Calendar", ui.Aligned(ui.Column(ui.Calendar(today, today)).Padding(render.UniformInsets(8)).Classes(css.Card), widget.AlignStart)),
 		section("Card", ui.Aligned(ui.Card("Create project").
 			Description("Deploy your new project in one click.").
 			Content(ui.Field("Name", ui.Entry().Placeholder("Name of your project"))).

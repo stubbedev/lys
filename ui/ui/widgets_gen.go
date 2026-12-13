@@ -1513,9 +1513,11 @@ type CalendarBuilder struct {
 }
 
 // Calendar builds a widget.Calendar with widget.NewCalendar.
-func Calendar(initial widget.Date) *CalendarBuilder {
+func Calendar(today widget.Date, initial widget.Date) *CalendarBuilder {
 	b := &CalendarBuilder{}
-	b.init(b, func(s *Scope) *widget.Calendar { return widget.NewCalendar(s.face(b.face), s.size(b.size), initial) })
+	b.init(b, func(s *Scope) *widget.Calendar {
+		return widget.NewCalendar(s.face(b.face), s.size(b.size), today, initial)
+	})
 	return b
 }
 

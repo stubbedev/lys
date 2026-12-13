@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
+
+	"github.com/stubbedev/lys/ui/anim"
 )
 
 // calendarIn is the Calendar in the popover a picker opened.
@@ -176,5 +178,27 @@ func TestDatePickerTriggerRuleSparesThePopover(t *testing.T) {
 	nav := calendarIn(t, host).nav[0]
 	if pad := boxOf(nav.style(nav), render.Insets{}).padding; pad.Left != 0 || pad.Right != 0 {
 		t.Errorf("month button padding %+v, want none", pad)
+	}
+}
+
+// The picker's calendar marks today on the clock of the host showing
+// the picker, and shows its month while nothing is picked; an unhosted
+// picker has no clock and marks no day.
+func TestDatePickerMarksTodayOnItsHostsClock(t *testing.T) {
+	unhosted := NewDatePicker(goldenFace(t), "Pick a date")
+	host := &fakeSurfaceHost{}
+	SetSurfaceHost(unhosted, host)
+	unhosted.trigger.OnClick()
+	if cal := calendarIn(t, host); !cal.today.IsZero() {
+		t.Errorf("an unhosted picker marks %v as today, want no day", cal.today)
+	}
+	now := time.Date(2031, time.March, 5, 10, 0, 0, 0, time.UTC)
+	p := NewDatePicker(goldenFace(t), "Pick a date")
+	SetSurfaceHost(p, host)
+	arrangeTreeOn(t, anim.NewClock(func() time.Time { return now }), p, 300, 40)
+	p.trigger.OnClick()
+	shown := calendarIn(t, host)
+	if want := (Date{2031, time.March, 5}); shown.today != want || shown.view != want.FirstOfMonth() {
+		t.Errorf("hosted picker marks %v showing %v, want today %v and its month", shown.today, shown.view, want)
 	}
 }

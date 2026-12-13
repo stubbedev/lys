@@ -209,12 +209,12 @@ type Calendar struct {
 	OnMonth func(first Date)
 }
 
-// NewCalendar returns a single-mode calendar showing initial's month
-// with initial selected; a zero initial shows today's month with no
-// selection. Today is read from the clock now (SetToday overrides).
-func NewCalendar(face render.Font, sizePx float64, initial Date) *Calendar {
+// NewCalendar returns a single-mode calendar marking today, showing
+// initial's month with initial selected; a zero initial shows today's
+// month with no selection. A zero today marks no day.
+func NewCalendar(face render.Font, sizePx float64, today, initial Date) *Calendar {
 	face = requireFace("widget.NewCalendar", face)
-	c := &Calendar{face: face, sizePx: sizePx, months: 1, today: Today(), sel: initial}
+	c := &Calendar{face: face, sizePx: sizePx, months: 1, today: today, sel: initial}
 	shown := initial
 	if shown.IsZero() {
 		shown = c.today
@@ -304,7 +304,8 @@ func (c *Calendar) SetMonths(n int) {
 	c.InvalidateLayout()
 }
 
-// SetToday sets the day marked as today (NewCalendar reads the clock).
+// SetToday moves the day marked as today: a calendar kept open past
+// midnight.
 func (c *Calendar) SetToday(d Date) {
 	c.today = d
 	c.Invalidate()

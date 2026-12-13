@@ -176,10 +176,20 @@ func (p *DatePicker) sync() {
 	p.text.AddClass("placeholder")
 }
 
+// today is the day on the clock of the host showing the picker, none
+// while no host shows it.
+func (p *DatePicker) today() Date {
+	clock := p.AnimationClock()
+	if clock == nil {
+		return Date{}
+	}
+	return DateOf(clock.Now())
+}
+
 // content builds the popover: the presets, and the calendar with the
 // time input under it.
 func (p *DatePicker) content() (Widget, *Calendar) {
-	cal := NewCalendar(p.face, 14, Date{})
+	cal := NewCalendar(p.face, 14, p.today(), Date{})
 	cal.SetNames(p.names)
 	switch p.mode {
 	case CalendarSingle:

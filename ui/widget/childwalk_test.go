@@ -56,7 +56,7 @@ func TestChildWalkMatchesChildren(t *testing.T) {
 		scrolled := NewScroll(box)
 		empty := NewScroll(nil)
 
-		cal := NewCalendar(face, 12, Today())
+		cal := NewCalendar(face, 12, Date{}, Date{2026, 10, 2})
 
 		chooser := NewColorChooser(face, 12, render.RGB(1, 2, 3))
 

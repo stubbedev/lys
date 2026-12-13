@@ -49,7 +49,7 @@ type manualTime struct {
 func newManualTime(k *kit, now time.Time) *manualTime {
 	t := locale.T()
 	m := &manualTime{time: now.Format(clockTimeLayout)}
-	m.calendar = widget.NewCalendar(k.face, k.textPx(), widget.DateOf(now))
+	m.calendar = widget.NewCalendar(k.face, k.textPx(), widget.DateOf(now), widget.DateOf(now))
 	names := k.host.timeLocale()
 	m.calendar.SetNames(localeCalendar{names: names, first: k.store.svc.Config().Clock.CalendarWeekdayStart.Weekday(names.FirstWeekday())})
 	m.calendar.SetAccessibleName(t.Get("settings-date-manual-day"))

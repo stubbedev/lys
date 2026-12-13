@@ -598,7 +598,7 @@ func cssFontFamily(family string) string {
 }
 
 // CalendarDialog opens a modal calendar picker: a widget.Calendar
-// starting at initial, responding "select" with the chosen date
+// marking today on the application's clock, starting at initial, responding "select" with the chosen date
 // through OnResponse when a day is picked (the dialog closes) and
 // "cancel" on Esc. onSelect is the Calendar's own hook for apps that
 // want every applied selection, not just the closing one.
@@ -607,7 +607,7 @@ func (a *Application) CalendarDialog(parent *Window, initial widget.Date, onSele
 	if face == nil {
 		return nil, ErrNoDialogFace
 	}
-	cal := widget.NewCalendar(face, 14, initial)
+	cal := widget.NewCalendar(face, 14, widget.DateOf(a.anim.Now()), initial)
 	var d *Dialog
 	cal.OnSelect = func(day widget.Date) {
 		if onSelect != nil {

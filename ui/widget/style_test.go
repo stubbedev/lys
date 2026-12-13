@@ -200,7 +200,7 @@ func TestCSSElementNames(t *testing.T) {
 	}
 	// Calendar is listed only to pin its constructor-time name; the
 	// zero value probes the switch, not the constructor.
-	_ = NewCalendar(goldenFace(t), 12, Today())
+	_ = NewCalendar(goldenFace(t), 12, Date{}, Date{2026, time.October, 2})
 	_ = NewColorChooser(goldenFace(t), 12, 0)
 	_ = NewGrid(0, 0)
 	_ = NewNotebook(goldenFace(t))

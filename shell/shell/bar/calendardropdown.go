@@ -181,10 +181,9 @@ func (v *calendarView) calendar() widget.Widget {
 	header.Append(today, false)
 	col.Append(header, false)
 	v.today = widget.DateOf(v.ctx.Clock.Now())
-	v.cal = widget.NewCalendar(v.font, v.px, v.today)
+	v.cal = widget.NewCalendar(v.font, v.px, v.today, v.today)
 	v.names = calendarNames{weekStart: v.ctx.Config.Clock.CalendarWeekdayStart.Weekday(v.ctx.Region.WeekStart)}
 	v.cal.SetNames(v.names)
-	v.cal.SetToday(v.today)
 	v.cal.OnMonth = func(widget.Date) { v.markMonth() }
 	v.cal.OnSelect = func(widget.Date) { v.showAgenda() }
 	v.cal.Detail = v.dayDetail

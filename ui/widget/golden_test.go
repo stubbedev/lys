@@ -389,7 +389,7 @@ func hoverMenuRow(m *Menu, i int) { m.HoverMove(rowCenter(m, i)) }
 func TestGoldenCalendar(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	cal := NewCalendar(face, 13, Date{2026, time.September, 14})
+	cal := NewCalendar(face, 13, Date{}, Date{2026, time.September, 14})
 	cal.SetToday(Date{2026, time.September, 3})
 	NewGolden(t, cal, "calendar", goldenTheme(th))
 }
