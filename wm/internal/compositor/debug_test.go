@@ -2,9 +2,13 @@ package compositor
 
 import (
 	"image"
+	"os"
+	"runtime"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stubbedev/lys/wm/internal/render"
+	"github.com/stubbedev/lys/wm/internal/wm"
 )
 
 func TestTheDamageOverlayFillsEachDamageRectAndFadesToNoDamage(t *testing.T) {
@@ -71,5 +75,52 @@ func TestTheOpaqueOverlayDamagesOnlyWhenItChanges(t *testing.T) {
 	d.draw(sc)
 	if !sc.damage.Empty() {
 		t.Fatalf("an unchanged opaque overlay damaged %v", sc.damage.Rects())
+	}
+}
+
+func TestClosingWaitsForAHeapProfileStillBeingWritten(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	var written atomic.Bool
+	var path string
+	c := &Compositor{recorders: debugRecorders{writeHeap: func(p string) error {
+		path = p
+		close(entered)
+		<-release
+		written.Store(true)
+		return nil
+	}}}
+	if err := c.debugRecord(wm.DebugRecordAction{Recording: wm.DebugHeap, Path: "/tmp/heap.pprof"}); err != nil {
+		t.Fatal(err)
+	}
+	<-entered
+	stopped := make(chan error, 1)
+	go func() { stopped <- c.stopDebugRecorders() }()
+	for range 1000 {
+		runtime.Gosched()
+		select {
+		case err := <-stopped:
+			t.Fatalf("closing returned (%v) while the heap profile was still being written", err)
+		default:
+		}
+	}
+	close(release)
+	if err := <-stopped; err != nil {
+		t.Fatal(err)
+	}
+	if !written.Load() || path != "/tmp/heap.pprof" {
+		t.Fatalf("closing returned before the heap profile for %q was written (written: %v)", path, written.Load())
+	}
+}
+
+func TestAHeapProfileIsWrittenWhole(t *testing.T) {
+	path := t.TempDir() + "/heap.pprof"
+	if err := writeHeapProfile(path); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Stat(path); err != nil || st.Size() == 0 {
+		t.Fatalf("the heap profile at %s is %v, %v; want a non-empty file", path, st, err)
+	}
+	if err := writeHeapProfile(t.TempDir() + "/missing/heap.pprof"); err == nil {
+		t.Fatal("a heap profile into a missing directory reported no error")
 	}
 }

@@ -656,6 +656,7 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 		lookPath:       exec.LookPath,
 		environ:        os.Environ,
 		readFile:       os.ReadFile,
+		recorders:      debugRecorders{writeHeap: writeHeapProfile},
 		cursorLoader:   loadCursorImage,
 		labelsPending:  map[labelJob]struct{}{},
 		labelSlots:     map[*output.Output]map[labelSlot]labelKey{},

@@ -1,6 +1,7 @@
 package compositor
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"image"
@@ -131,9 +132,10 @@ func (c *Compositor) debugOverlay(a wm.DebugOverlayAction) error {
 }
 
 type debugRecorders struct {
-	trace   *frametrace.Recorder
-	profile *os.File
-	dumps   sync.WaitGroup
+	trace     *frametrace.Recorder
+	profile   *os.File
+	dumps     sync.WaitGroup
+	writeHeap func(path string) error
 }
 
 func (c *Compositor) debugRecord(a wm.DebugRecordAction) error {
@@ -149,14 +151,15 @@ func (c *Compositor) debugRecord(a wm.DebugRecordAction) error {
 		}
 		return c.startDebugProfile(a.Path)
 	case wm.DebugHeap:
-		go func() {
-			if err := writeHeapProfile(a.Path); err != nil {
+		write := c.recorders.writeHeap
+		c.recorders.dumps.Go(func() {
+			if err := write(a.Path); err != nil {
 				c.loop.Hand("a failed heap profile", func() error {
 					c.report(err)
 					return nil
 				})
 			}
-		}()
+		})
 		return nil
 	}
 	return fmt.Errorf("compositor: unknown debug recording %s", a.Recording)
@@ -247,14 +250,11 @@ func (c *Compositor) dumpProtocol(path string) error {
 }
 
 func writeHeapProfile(path string) error {
-	f, err := os.Create(path) //nolint:gosec // the path comes from the user's own debug action
-	if err != nil {
-		return fmt.Errorf("compositor: create the heap profile: %w", err)
+	var profile bytes.Buffer
+	if err := pprof.WriteHeapProfile(&profile); err != nil {
+		return fmt.Errorf("compositor: take the heap profile for %s: %w", path, err)
 	}
-	if err := pprof.WriteHeapProfile(f); err != nil {
-		return errors.Join(fmt.Errorf("compositor: write the heap profile %s: %w", path, err), f.Close())
-	}
-	if err := f.Close(); err != nil {
+	if err := atomicfile.WriteFile(path, profile.Bytes(), 0o600); err != nil {
 		return fmt.Errorf("compositor: write the heap profile %s: %w", path, err)
 	}
 	return nil
