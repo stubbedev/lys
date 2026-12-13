@@ -2276,11 +2276,15 @@
       "lib/v4l2"
     ],
     "external": [
+      "errors",
+      "fmt",
+      "io/fs",
       "slices"
     ],
     "testExternal": [
       "os",
       "path/filepath",
+      "strings",
       "testing"
     ]
   },
@@ -9078,7 +9082,8 @@
       "lib/intconv",
       "lib/xdg",
       "mail/mailapi",
-      "mail/oauth"
+      "mail/oauth",
+      "mail/transport"
     ],
     "external": [
       "bytes",
@@ -9314,7 +9319,8 @@
     "testImports": [
       "lib/waittest",
       "mail/imapsync/imaptest",
-      "mail/oauth/oauthtest"
+      "mail/oauth/oauthtest",
+      "mail/transport"
     ],
     "testExternal": [
       "io",
@@ -9447,7 +9453,8 @@
   },
   "mail/internal/tlsdial": {
     "imports": [
-      "mail/account"
+      "mail/account",
+      "mail/transport"
     ],
     "external": [
       "context",
@@ -9547,6 +9554,9 @@
     ]
   },
   "mail/oauth": {
+    "imports": [
+      "mail/transport"
+    ],
     "external": [
       "context",
       "crypto/sha256",
@@ -9668,7 +9678,8 @@
     "testImports": [
       "lib/intconv",
       "mail/oauth/oauthtest",
-      "mail/submit/smtptest"
+      "mail/submit/smtptest",
+      "mail/transport"
     ],
     "testExternal": [
       "bytes",
@@ -9691,6 +9702,14 @@
       "net",
       "slices",
       "sync",
+      "testing"
+    ]
+  },
+  "mail/transport": {
+    "external": [
+      "strings"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -10922,6 +10941,7 @@
       "secrets/control",
       "secrets/internal/bitwarden",
       "secrets/internal/keyring",
+      "secrets/internal/lockedmem",
       "secrets/internal/pinentry",
       "secrets/internal/prompt",
       "secrets/internal/service",
@@ -11081,6 +11101,7 @@
     ],
     "testExternal": [
       "encoding/base64",
+      "os",
       "strconv",
       "strings",
       "testing"
@@ -11090,7 +11111,6 @@
     "external": [
       "fmt",
       "golang.org/x/sys/unix",
-      "log",
       "os",
       "strconv",
       "sync",
@@ -11297,6 +11317,7 @@
       "lib/third_party/godbus",
       "secrets/internal/attempt",
       "secrets/internal/keyring",
+      "secrets/internal/lockedmem",
       "secrets/internal/service"
     ],
     "external": [
@@ -11340,7 +11361,6 @@
   "secrets/vault": {
     "imports": [
       "lib/dbusx",
-      "lib/logutil",
       "lib/third_party/godbus",
       "lib/vaultserver"
     ],
@@ -11351,7 +11371,6 @@
       "encoding/base64",
       "errors",
       "fmt",
-      "log",
       "math",
       "net/http",
       "strings",
@@ -11678,6 +11697,7 @@
       "mail/account",
       "mail/mailapi",
       "mail/oauth",
+      "mail/transport",
       "power/charge",
       "power/pause",
       "secrets/client",
