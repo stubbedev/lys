@@ -353,7 +353,12 @@ func (t *tb) cleanup() {
 	}
 }
 
-func drive(o options, c *compositor, run string, out io.Writer) (marks []mark, growth []rssGrowth, err error) {
+type measured struct {
+	marks  []mark
+	growth []rssGrowth
+}
+
+func drive(o options, c *compositor, run string, out io.Writer) (m measured, err error) {
 	t := &tb{}
 	defer t.cleanup()
 	defer func() {
@@ -381,7 +386,7 @@ func drive(o options, c *compositor, run string, out io.Writer) (marks []mark, g
 		}
 		s.run(sc, o.rounds)
 	}
-	return s.marks, s.growth, nil
+	return measured{s.marks, s.growth}, nil
 }
 
 func measure(o options, stdout io.Writer, getenv func(string) string) error {
@@ -414,7 +419,7 @@ func measure(o options, stdout io.Writer, getenv func(string) string) error {
 		_ = c.exit()
 		return err
 	}
-	marks, growth, driveErr := drive(o, c, run, stdout)
+	m, driveErr := drive(o, c, run, stdout)
 	if driveErr != nil {
 		driveErr = fmt.Errorf("drive the animations: %w. The compositor's log:\n%s", driveErr, tail(c.logPath))
 	}
@@ -428,7 +433,7 @@ func measure(o options, stdout io.Writer, getenv func(string) string) error {
 	if err := allocsRefusal(c.trace, h); err != nil {
 		return err
 	}
-	r := buildReport(h, o.rounds, marks, growth, frames)
+	r := buildReport(h, o.rounds, m, frames)
 	r.write(stdout)
 	if o.jsonPath != "" {
 		if err := r.save(o.jsonPath); err != nil {

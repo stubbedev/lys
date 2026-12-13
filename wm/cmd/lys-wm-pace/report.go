@@ -44,11 +44,11 @@ func repeatedGrowth(samples []int64) int64 {
 	return smallest
 }
 
-func buildReport(h frametrace.Header, rounds int, marks []mark, growth []rssGrowth, frames []frametrace.Frame) report {
-	r := report{Header: h, RealGPU: !h.Software, Rounds: rounds, Growth: growth}
+func buildReport(h frametrace.Header, rounds int, run measured, frames []frametrace.Frame) report {
+	r := report{Header: h, RealGPU: !h.Software, Rounds: rounds, Growth: run.growth}
 	index := map[string]int{}
 	acted := map[string][]time.Duration{}
-	for _, m := range marks {
+	for _, m := range run.marks {
 		if _, ok := index[m.step]; !ok {
 			index[m.step] = len(r.Steps)
 			r.Steps = append(r.Steps, stepReport{Name: m.step, Continuous: m.continuous})

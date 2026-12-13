@@ -221,15 +221,20 @@ func fingers(dx, dy float64) func(*session) {
 	return func(s *session) {
 		s.swipe("begin")
 		line := "swipe " + strconv.FormatFloat(dx, 'f', 1, 64) + " " + strconv.FormatFloat(dy, 'f', 1, 64)
-		onTicks(swipeEvents, swipeEvery, s.now, time.Sleep, func() { s.swipe(line) })
+		onTicks(swipeEvents, swipeEvery, clock{s.now, time.Sleep}, func() { s.swipe(line) })
 		s.client.Sync()
 	}
 }
 
-func onTicks(n int, every time.Duration, now func() time.Duration, sleep func(time.Duration), tick func()) {
-	start := now()
+type clock struct {
+	now   func() time.Duration
+	sleep func(time.Duration)
+}
+
+func onTicks(n int, every time.Duration, c clock, tick func()) {
+	start := c.now()
 	for i := range n {
-		sleep(start + time.Duration(i)*every - now())
+		c.sleep(start + time.Duration(i)*every - c.now())
 		tick()
 	}
 }

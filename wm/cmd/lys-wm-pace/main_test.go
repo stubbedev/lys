@@ -77,7 +77,7 @@ func TestATraceWithoutAllocationCountsIsRefused(t *testing.T) {
 func TestTicksKeepTheirCadenceWhateverEachOneCosts(t *testing.T) {
 	now := time.Second
 	var at []time.Duration
-	onTicks(4, 8*time.Millisecond, func() time.Duration { return now }, func(d time.Duration) { now += max(d, 0) }, func() {
+	onTicks(4, 8*time.Millisecond, clock{func() time.Duration { return now }, func(d time.Duration) { now += max(d, 0) }}, func() {
 		at = append(at, now)
 		now += 3 * time.Millisecond
 	})
@@ -92,7 +92,7 @@ func TestStepsAreSummarizedPerRun(t *testing.T) {
 		return frametrace.Frame{Output: "A", Kind: frametrace.Composited, Start: start, Present: start + 10, Refresh: 10, Animating: true}
 	}
 	marks := []mark{{step: "a", from: 0, to: 100}, {step: "b", from: 100, to: 200}, {step: "a", from: 1000, to: 1100}}
-	r := buildReport(frametrace.Header{Device: "x"}, 2, marks, nil, []frametrace.Frame{frame(10), frame(20), frame(110), frame(150), frame(1010), frame(5000)})
+	r := buildReport(frametrace.Header{Device: "x"}, 2, measured{marks: marks}, []frametrace.Frame{frame(10), frame(20), frame(110), frame(150), frame(1010), frame(5000)})
 	if len(r.Steps) != 2 || r.Steps[0].Name != "a" || len(r.Steps[0].Runs) != 2 {
 		t.Fatalf("report = %+v", r)
 	}
@@ -109,7 +109,7 @@ func TestOverviewStepsReportHowLongTheMotionTakes(t *testing.T) {
 		return frametrace.Frame{Output: "A", Kind: frametrace.Between, Start: start, Cost: frametrace.Cost{Passes: 3}}
 	}
 	marks := []mark{{step: "open", from: 0, to: 100}, {step: "still", from: 100, to: 200}, {step: "close", from: 200, to: 300}}
-	r := buildReport(frametrace.Header{Device: "x"}, 1, marks, nil, []frametrace.Frame{
+	r := buildReport(frametrace.Header{Device: "x"}, 1, measured{marks: marks}, []frametrace.Frame{
 		frame(10, 0.5), frame(20, 0.96), frame(30, 1), frame(40, 1), between(50),
 		frame(110, 1), frame(120, 1),
 		between(205), frame(210, 0.5), frame(220, 0.01), frame(230, 0), frame(240, 0),
@@ -126,7 +126,7 @@ func TestOverviewStepsReportHowLongTheMotionTakes(t *testing.T) {
 	if m := r.Steps[1].Motion; m != nil {
 		t.Errorf("an overview that did not move reports %+v", m)
 	}
-	tail := buildReport(frametrace.Header{Device: "x"}, 1, marks[:1], nil, []frametrace.Frame{frame(10, 0.5), frame(20, 0.96), frame(30, 0.999)})
+	tail := buildReport(frametrace.Header{Device: "x"}, 1, measured{marks: marks[:1]}, []frametrace.Frame{frame(10, 0.5), frame(20, 0.96), frame(30, 0.999)})
 	if m := tail.Steps[0].Motion; m == nil || m.Nearly.P50 != 30 || m.Settled.Samples != 0 {
 		t.Errorf("a spring still in its tail when the step ends: %+v", m)
 	}
@@ -343,7 +343,7 @@ func TestTheReportShowsSchedulerLatencyGCPausesAndTheNewCounts(t *testing.T) {
 		Output: "A", Kind: frametrace.Composited, Start: 10, Present: 20, Refresh: 10, Sched: 3 * time.Millisecond, GCPause: 7 * time.Millisecond,
 		Cost: frametrace.Cost{Submits: 11, Targets: 12, FilterPx: 13, RepaintPx: 14, Copied: 15},
 	}
-	r := buildReport(frametrace.Header{Device: "x"}, 1, []mark{{step: "a", from: 0, to: 100}}, nil, []frametrace.Frame{f})
+	r := buildReport(frametrace.Header{Device: "x"}, 1, measured{marks: []mark{{step: "a", from: 0, to: 100}}}, []frametrace.Frame{f})
 	var out strings.Builder
 	r.write(&out)
 	text := out.String()
