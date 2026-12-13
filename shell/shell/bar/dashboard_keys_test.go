@@ -346,21 +346,21 @@ func TestNearestToward(t *testing.T) {
 		{"right stays on the line", widget.KeyRight, beside},
 		{"left has nothing", widget.KeyLeft, nil},
 	} {
-		if got := nearestToward(from, order, tc.k); got != tc.want {
+		if got := arrowKeys[tc.k].pick(from, order); got != tc.want {
 			t.Errorf("%s: wrong neighbour", tc.name)
 		}
 	}
-	if got := nearestToward(from, []widget.Widget{from, diagonal}, widget.KeyRight); got != nil {
+	if got := arrowKeys[widget.KeyRight].pick(from, []widget.Widget{from, diagonal}); got != nil {
 		t.Error("right left the line for a control on another row")
 	}
-	if got := nearestToward(ahead, []widget.Widget{ahead}, widget.KeyUp); got != nil {
+	if got := arrowKeys[widget.KeyUp].pick(ahead, []widget.Widget{ahead}); got != nil {
 		t.Error("alone, up found a neighbour")
 	}
 	unlaid := at(0, 0, 0, 0)
-	if got := nearestToward(ahead, []widget.Widget{ahead, unlaid}, widget.KeyUp); got != nil {
+	if got := arrowKeys[widget.KeyUp].pick(ahead, []widget.Widget{ahead, unlaid}); got != nil {
 		t.Error("up landed on a control not laid out yet")
 	}
-	if got := nearestToward(ahead, []widget.Widget{unlaid, ahead, above}, widget.KeyUp); got != above {
+	if got := arrowKeys[widget.KeyUp].pick(ahead, []widget.Widget{unlaid, ahead, above}); got != above {
 		t.Error("a control not laid out yet hid the one above")
 	}
 }

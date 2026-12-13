@@ -629,27 +629,15 @@ func focusablesUnder(w widget.Widget, out []widget.Widget) []widget.Widget {
 // the last, scrolling scroll to it; a slider keeps Left and Right for
 // its value. nil lets the key through.
 func navigateArrows(root widget.Widget, scroll *widget.Scroll, target widget.Widget, k widget.KeyAction) widget.Widget {
-	if widget.RoleOf(target) == widget.RoleSlider && k != widget.KeyUp && k != widget.KeyDown {
-		return nil
-	}
-	switch k {
-	case widget.KeyUp, widget.KeyDown, widget.KeyLeft, widget.KeyRight, widget.KeyHome, widget.KeyEnd:
-	default:
+	arrow, ok := arrowKeys[k]
+	if !ok || (arrow.sliderKeeps && widget.RoleOf(target) == widget.RoleSlider) {
 		return nil
 	}
 	order := focusablesUnder(root, nil)
 	if len(order) == 0 {
 		return nil
 	}
-	var next widget.Widget
-	switch k {
-	case widget.KeyHome:
-		next = order[0]
-	case widget.KeyEnd:
-		next = order[len(order)-1]
-	default:
-		next = nearestToward(target, order, k)
-	}
+	next := arrow.pick(target, order)
 	if next == nil {
 		if slices.Contains(order, target) {
 			return target
@@ -660,7 +648,43 @@ func navigateArrows(root widget.Widget, scroll *widget.Scroll, target widget.Wid
 	return next
 }
 
-func nearestToward(target widget.Widget, order []widget.Widget, k widget.KeyAction) widget.Widget {
+// arrowKey is how a navigation key moves: the control it picks from
+// target among order (nil for none), and whether a slider keeps the key
+// for its value.
+type arrowKey struct {
+	pick        func(target widget.Widget, order []widget.Widget) widget.Widget
+	sliderKeeps bool
+}
+
+// arrowKeys is every key navigateArrows moves on.
+var arrowKeys = map[widget.KeyAction]arrowKey{
+	widget.KeyHome: {pick: func(_ widget.Widget, order []widget.Widget) widget.Widget { return order[0] }, sliderKeeps: true},
+	widget.KeyEnd:  {pick: func(_ widget.Widget, order []widget.Widget) widget.Widget { return order[len(order)-1] }, sliderKeeps: true},
+	widget.KeyDown: {pick: arrowDirection{gap: func(from, b render.Rect) (int, int) {
+		return b.Y - (from.Y + from.H), spanGap(from.X, from.W, b.X, b.W)
+	}}.nearest},
+	widget.KeyUp: {pick: arrowDirection{gap: func(from, b render.Rect) (int, int) {
+		return from.Y - (b.Y + b.H), spanGap(from.X, from.W, b.X, b.W)
+	}}.nearest},
+	widget.KeyRight: {pick: arrowDirection{sideways: true, gap: func(from, b render.Rect) (int, int) {
+		return b.X - (from.X + from.W), spanGap(from.Y, from.H, b.Y, b.H)
+	}}.nearest, sliderKeeps: true},
+	widget.KeyLeft: {pick: arrowDirection{sideways: true, gap: func(from, b render.Rect) (int, int) {
+		return from.X - (b.X + b.W), spanGap(from.Y, from.H, b.Y, b.H)
+	}}.nearest, sliderKeeps: true},
+}
+
+// arrowDirection is one way an arrow moves: how far b lies ahead of from
+// along it and how far off to the side, and whether it runs sideways,
+// where only a control in line counts.
+type arrowDirection struct {
+	gap      func(from, b render.Rect) (along, across int)
+	sideways bool
+}
+
+// nearest is the laid-out control of order closest ahead of target, the
+// distance to the side weighing three times the distance ahead.
+func (d arrowDirection) nearest(target widget.Widget, order []widget.Widget) widget.Widget {
 	at, ok := target.(widget.Boundser)
 	if !ok {
 		return nil
@@ -680,19 +704,8 @@ func nearestToward(target widget.Widget, order []widget.Widget, k widget.KeyActi
 		if b.Empty() {
 			continue
 		}
-		var along, across int
-		switch k {
-		case widget.KeyDown:
-			along, across = b.Y-(from.Y+from.H), spanGap(from.X, from.W, b.X, b.W)
-		case widget.KeyUp:
-			along, across = from.Y-(b.Y+b.H), spanGap(from.X, from.W, b.X, b.W)
-		case widget.KeyRight:
-			along, across = b.X-(from.X+from.W), spanGap(from.Y, from.H, b.Y, b.H)
-		default:
-			along, across = from.X-(b.X+b.W), spanGap(from.Y, from.H, b.Y, b.H)
-		}
-		sideways := k == widget.KeyLeft || k == widget.KeyRight
-		if along < 0 || (sideways && across > 0) {
+		along, across := d.gap(from, b)
+		if along < 0 || (d.sideways && across > 0) {
 			continue
 		}
 		if score := along + 3*across; best == nil || score < bestScore {
