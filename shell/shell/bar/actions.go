@@ -67,31 +67,27 @@ func runBuiltin(ctx ModuleContext, b config.ShellBuiltin) {
 			return
 		}
 		ctx.Notifications.ToggleDND()
-	case config.ShellBuiltinRecorderToggle, config.ShellBuiltinRecorderStart, config.ShellBuiltinRecorderStop,
-		config.ShellBuiltinRecorderPause, config.ShellBuiltinRecorderResume:
+	default:
+		run, ok := recorderBuiltins[b]
+		if !ok {
+			log.Printf("click: unknown builtin %s", b)
+			return
+		}
 		if ctx.Recorder == nil {
 			log.Printf("click: %s: no recorder", b)
 			return
 		}
-		runRecorderBuiltin(ctx.Recorder, b)
-	default:
-		log.Printf("click: unknown builtin %s", b)
+		run(ctx.Recorder)
 	}
 }
 
-func runRecorderBuiltin(r *recorder.State, b config.ShellBuiltin) {
-	switch b {
-	case config.ShellBuiltinRecorderToggle:
-		r.Toggle()
-	case config.ShellBuiltinRecorderStart:
-		r.Start()
-	case config.ShellBuiltinRecorderStop:
-		r.Stop()
-	case config.ShellBuiltinRecorderPause:
-		r.SetPaused(true)
-	case config.ShellBuiltinRecorderResume:
-		r.SetPaused(false)
-	}
+// recorderBuiltins is what each recorder builtin does to the recorder.
+var recorderBuiltins = map[config.ShellBuiltin]func(*recorder.State){
+	config.ShellBuiltinRecorderToggle: (*recorder.State).Toggle,
+	config.ShellBuiltinRecorderStart:  (*recorder.State).Start,
+	config.ShellBuiltinRecorderStop:   (*recorder.State).Stop,
+	config.ShellBuiltinRecorderPause:  func(r *recorder.State) { r.SetPaused(true) },
+	config.ShellBuiltinRecorderResume: func(r *recorder.State) { r.SetPaused(false) },
 }
 
 // powerRunner runs the power menu's commands: a built-in in process,
