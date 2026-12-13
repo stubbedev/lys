@@ -364,13 +364,14 @@ func (m *messageList) row(r msgRow) widget.Widget {
 	if r.child {
 		left = 3 * th.Padding
 	}
+	who, what, when := sender(r.Summary), subject(r.Subject), m.when(r.Date)
 	top := widget.NewBox(widget.Row, th.Spacing, 0)
-	from := widget.NewLabel(font, body, sender(r.Summary), 0)
+	from := widget.NewLabel(font, body, who, 0)
 	from.SetEllipsize(widget.EllipsizeEnd)
-	date := widget.NewLabel(font, small, m.when(r.Date), 0)
+	date := widget.NewLabel(font, small, when, 0)
 	date.AddClass(css.Caption, css.DimLabel, css.Numeric)
 	top.AppendAligned(from, true, widget.AlignCenter)
-	parts := []string{sender(r.Summary), subject(r.Subject), m.when(r.Date)}
+	parts := []string{who, what, when}
 	if r.thread() && !r.child {
 		count := widget.NewLabel(font, small, i18n.Shell().Integer(int64(r.count)), 0)
 		count.AddClass("mail-thread-count", css.Caption, css.Numeric)
@@ -378,7 +379,7 @@ func (m *messageList) row(r msgRow) widget.Widget {
 		parts = append(parts, locale.T().Get("mail-thread-count", i18n.Int("count", int64(r.count))))
 	}
 	top.AppendAligned(date, false, widget.AlignCenter)
-	subj := widget.NewLabel(font, body, subject(r.Subject), 0)
+	subj := widget.NewLabel(font, body, what, 0)
 	subj.SetEllipsize(widget.EllipsizeEnd)
 	snippet := widget.NewLabel(font, small, r.Snippet, 0)
 	snippet.SetEllipsize(widget.EllipsizeEnd)

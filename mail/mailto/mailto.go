@@ -90,7 +90,7 @@ func (m *Mail) set(key, value string) error {
 		m.Subject = value
 		return nil
 	case "body":
-		m.Body = strings.ReplaceAll(strings.ReplaceAll(value, "\r\n", "\n"), "\r", "\n")
+		m.Body = PlainLines(value)
 		return nil
 	default:
 		return nil
@@ -101,6 +101,10 @@ func (m *Mail) set(key, value string) error {
 	}
 	*list = append(*list, more...)
 	return nil
+}
+
+func PlainLines(text string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
 }
 
 func Addresses(s string) ([]mailapi.Address, error) {

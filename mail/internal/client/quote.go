@@ -39,12 +39,8 @@ func forwardSubject(s string) string {
 	return "Fwd: " + s
 }
 
-func plainLines(text string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
-}
-
 func quoted(text string) string {
-	text = strings.TrimRight(plainLines(text), "\n")
+	text = strings.TrimRight(mailto.PlainLines(text), "\n")
 	if text == "" {
 		return ""
 	}
@@ -65,7 +61,7 @@ func quoted(text string) string {
 }
 
 func signatureBlock(sig string) string {
-	sig = strings.TrimRight(plainLines(sig), "\n")
+	sig = strings.TrimRight(mailto.PlainLines(sig), "\n")
 	if sig == "" {
 		return ""
 	}
@@ -92,9 +88,12 @@ func displayName(a mailapi.Address) string {
 	return a.Addr
 }
 
+func sentAt(env mailapi.Envelope, zone *time.Location) string {
+	return i18n.Shell().DateTime(time.Unix(env.Date, 0).In(zone))
+}
+
 func attribution(env mailapi.Envelope, zone *time.Location) string {
-	when := i18n.Shell().DateTime(time.Unix(env.Date, 0).In(zone))
-	return locale.T().Get("mail-reply-attribution", i18n.Str("date", when), i18n.Str("name", displayName(env.From)))
+	return locale.T().Get("mail-reply-attribution", i18n.Str("date", sentAt(env, zone)), i18n.Str("name", displayName(env.From)))
 }
 
 func forwardHeader(env mailapi.Envelope, zone *time.Location) string {
@@ -104,7 +103,7 @@ func forwardHeader(env mailapi.Envelope, zone *time.Location) string {
 	b.WriteString("\n")
 	for _, f := range [...]struct{ key, value string }{
 		{"mail-field-subject", env.Subject},
-		{"mail-field-date", i18n.Shell().DateTime(time.Unix(env.Date, 0).In(zone))},
+		{"mail-field-date", sentAt(env, zone)},
 		{"mail-field-from", mailto.Format([]mailapi.Address{env.From})},
 		{"mail-field-to", mailto.Format(env.To)},
 		{"mail-field-cc", mailto.Format(env.Cc)},

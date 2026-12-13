@@ -123,7 +123,7 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 		sig := signatureBlock(p.identity.Signature)
 		if s.kind == seedForward {
 			p.subject = forwardSubject(env.Subject)
-			p.text = "\n\n" + forwardHeader(env, zone) + "\n" + strings.TrimRight(plainLines(b.Text), "\n") + "\n" + sig
+			p.text = "\n\n" + forwardHeader(env, zone) + "\n" + strings.TrimRight(mailto.PlainLines(b.Text), "\n") + "\n" + sig
 			p.attached = partsOf(s.id, b.Attachments)
 			break
 		}
@@ -145,7 +145,7 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 		} else {
 			p.identity, _ = identityFor(ids, d.Account, nil)
 		}
-		p.to, p.cc, p.bcc, p.subject, p.text = d.To, d.Cc, d.Bcc, d.Subject, plainLines(d.Text)
+		p.to, p.cc, p.bcc, p.subject, p.text = d.To, d.Cc, d.Bcc, d.Subject, mailto.PlainLines(d.Text)
 		p.reply, p.replaces = d.Reply, d.Replaces
 		p.attached = partsOf(s.id, r.Attachments)
 		for i := range p.attached {
