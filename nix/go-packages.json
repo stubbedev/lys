@@ -204,7 +204,8 @@
     "imports": [
       "desktop/dochelper",
       "desktop/docrender",
-      "desktop/imagedecode/confined"
+      "desktop/imagedecode/confined",
+      "desktop/model"
     ],
     "external": [
       "bufio",
@@ -453,7 +454,8 @@
     "imports": [
       "desktop/dochelper",
       "desktop/docrender",
-      "desktop/imagedecode/confined"
+      "desktop/imagedecode/confined",
+      "desktop/model"
     ],
     "external": [
       "archive/zip",
@@ -1221,6 +1223,48 @@
     ],
     "embeds": [
       "desktop/mime/mimetest/globs2"
+    ]
+  },
+  "desktop/model": {
+    "imports": [
+      "desktop/dochelper",
+      "desktop/imagedecode",
+      "lib/intconv",
+      "lib/lz4",
+      "lib/parallel",
+      "lib/third_party/gomath"
+    ],
+    "external": [
+      "archive/zip",
+      "bytes",
+      "encoding/base64",
+      "encoding/binary",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "image",
+      "image/draw",
+      "io",
+      "io/fs",
+      "iter",
+      "math",
+      "net/url",
+      "os",
+      "path",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "strings"
+    ],
+    "testImports": [
+      "lib/golden"
+    ],
+    "testExternal": [
+      "image/color",
+      "image/png",
+      "maps",
+      "reflect",
+      "testing"
     ]
   },
   "desktop/mtp": {
@@ -2725,6 +2769,7 @@
       "archive/zip",
       "compress/gzip",
       "compress/zlib",
+      "encoding/base64",
       "encoding/binary",
       "github.com/kettek/apng",
       "github.com/klauspost/compress/zstd",
@@ -3656,6 +3701,7 @@
   },
   "lib/archive": {
     "imports": [
+      "lib/lz4",
       "lib/ppmd",
       "lib/sevenzip"
     ],
@@ -5058,6 +5104,17 @@
     ],
     "testExternal": [
       "slices",
+      "testing"
+    ]
+  },
+  "lib/lz4": {
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt"
+    ],
+    "testExternal": [
+      "bytes",
       "testing"
     ]
   },
