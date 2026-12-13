@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/media/demux"
+	"github.com/stubbedev/lys/lib/media/prores"
 )
 
 // soundCodecs are the audio codecs OpenFile decodes.
@@ -22,7 +23,8 @@ const y4mMagic = "YUV4MPEG2 "
 // read seekable as NewY4M reads one, else a file demuxed in process:
 // MP4, Matroska/WebM, Ogg, native FLAC, MPEG audio (MP3), WAV, AIFF or
 // CAF. Its first video track decodes on the GPU of the Video showing it
-// (a TextureSource), and its first sound track in AAC-LC, Opus, Vorbis,
+// (a TextureSource), but for Apple ProRes, which decodes in Go to RGBA
+// (a FrameSource and Seeker), and its first sound track in AAC-LC, Opus, Vorbis,
 // FLAC, MP3, Apple Lossless or uncompressed PCM, μ-law or A-law decodes
 // in Go, so the source is Audible exactly when the file has sound. A
 // file of sound alone plays with its cover art for a picture, a neutral
@@ -118,20 +120,27 @@ func newFile(path string, f *demux.File) (Source, error) {
 	if duration == 0 {
 		duration = video.Duration
 	}
-	src := &file{
-		path: path, demux: f, video: video, unsupported: f.Unsupported(vi),
-		info: Info{Width: video.Width, Height: video.Height, Duration: duration},
+	info := Info{Width: video.Width, Height: video.Height, Duration: duration}
+	var snd *sound
+	if ai >= 0 {
+		audio, err := demux.OpenFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("media: open the sound of %s: %w", path, err)
+		}
+		if snd, err = openSound(path, audio, tracks[ai]); err != nil {
+			return nil, errors.Join(err, audio.Close())
+		}
 	}
-	if ai < 0 {
+	if video.Codec == demux.ProRes {
+		src := &proresFile{path: path, demux: f, info: info, dec: prores.NewDecoder()}
+		if snd == nil {
+			return src, nil
+		}
+		return &audibleProRes{proresFile: src, sound: snd}, nil
+	}
+	src := &file{path: path, demux: f, video: video, unsupported: f.Unsupported(vi), info: info}
+	if snd == nil {
 		return src, nil
-	}
-	audio, err := demux.OpenFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("media: open the sound of %s: %w", path, err)
-	}
-	snd, err := openSound(path, audio, tracks[ai])
-	if err != nil {
-		return nil, errors.Join(err, audio.Close())
 	}
 	return &audibleFile{file: src, sound: snd}, nil
 }
@@ -176,13 +185,10 @@ func (f *file) Seek(t time.Duration) error {
 
 func (f *file) Close() error { return f.demux.Close() }
 
+// audibleFile is a file's video decoded on the GPU and its sound.
 type audibleFile struct {
 	*file
-	sound *sound
+	*sound
 }
 
-func (f *audibleFile) AudioFormat() AudioFormat { return f.sound.codec.format }
-
-func (f *audibleFile) OpenAudio(t time.Duration) (io.ReadCloser, error) { return f.sound.open(t) }
-
-func (f *audibleFile) Close() error { return errors.Join(f.file.Close(), f.sound.close()) }
+func (f *audibleFile) Close() error { return errors.Join(f.file.Close(), f.close()) }

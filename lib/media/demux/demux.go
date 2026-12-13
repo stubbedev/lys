@@ -123,6 +123,8 @@ const (
 	PCM
 	// ALAC is Apple Lossless.
 	ALAC
+	// ProRes is Apple ProRes, of any profile; CodecName tells which.
+	ProRes
 )
 
 var codecNames = [...]string{
@@ -139,6 +141,7 @@ var codecNames = [...]string{
 	MP3:     "MP3",
 	PCM:     "PCM",
 	ALAC:    "ALAC",
+	ProRes:  "ProRes",
 }
 
 func (c Codec) String() string {

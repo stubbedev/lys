@@ -438,6 +438,8 @@ func mp4Codec(sampleEntry string) Codec {
 		return MP3
 	case "alac":
 		return ALAC
+	case "apco", "apcs", "apcn", "apch", "ap4h", "ap4x":
+		return ProRes
 	}
 	return Unknown
 }

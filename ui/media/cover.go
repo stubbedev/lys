@@ -24,7 +24,7 @@ const (
 // the file embeds, else a placeholder, shown for the whole of the sound,
 // and its Info carries the tags the file names.
 type soundFile struct {
-	sound   *sound
+	*sound
 	picture render.StillImage
 	info    Info
 	shown   bool
@@ -93,8 +93,4 @@ func (f *soundFile) Seek(time.Duration) error {
 	return nil
 }
 
-func (f *soundFile) AudioFormat() AudioFormat { return f.sound.codec.format }
-
-func (f *soundFile) OpenAudio(t time.Duration) (io.ReadCloser, error) { return f.sound.open(t) }
-
-func (f *soundFile) Close() error { return f.sound.close() }
+func (f *soundFile) Close() error { return f.close() }

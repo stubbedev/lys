@@ -63,20 +63,17 @@ func appendVarint(b []byte, n int) []byte {
 // entry holds the cookie, its packets one chunk in the mdat after the
 // moov, and its tags in an item list.
 func ALACM4A(p Packets) []byte {
-	ftyp := box("ftyp", []byte("M4A \x00\x00\x00\x00M4A mp42isom"))
-	moov := alacMoov(p, 0)
-	offset := len(ftyp) + len(moov) + 8
-	moov = alacMoov(p, offset)
-	return bytes.Join([][]byte{ftyp, moov, box("mdat", bytes.Join(p.Packets, nil))}, nil)
+	var udta []byte
+	if ilst := alacItems(p.Tags); ilst != nil {
+		udta = box("udta", fullBox("meta", fullBox("hdlr", make([]byte, 4), []byte("mdir"), make([]byte, 13)), box("ilst", ilst)))
+	}
+	return mp4File("M4A ", []mp4Track{p.track()}, udta)
 }
 
-func alacMoov(p Packets, offset int) []byte {
-	duration := intconv.Must[uint32](p.Frames)
+// track is the sound track of p, its alac sample entry holding the
+// cookie.
+func (p Packets) track() mp4Track {
 	rate := intconv.Must[uint32](p.Rate)
-	mvhd := fullBox("mvhd", binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(make([]byte, 8), rate), duration), make([]byte, 80))
-	tkhd := fullBox("tkhd", make([]byte, 8), []byte{0, 0, 0, 1}, make([]byte, 72))
-	mdhd := fullBox("mdhd", binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(make([]byte, 8), rate), duration), make([]byte, 4))
-	hdlr := fullBox("hdlr", make([]byte, 4), []byte("soun"), make([]byte, 13))
 	entry := make([]byte, 6)
 	entry = binary.BigEndian.AppendUint16(entry, 1)
 	entry = append(entry, make([]byte, 8)...)
@@ -85,23 +82,11 @@ func alacMoov(p Packets, offset int) []byte {
 	entry = append(entry, make([]byte, 4)...)
 	entry = binary.BigEndian.AppendUint32(entry, min(rate, 0xffff)<<16)
 	entry = append(entry, fullBox("alac", p.Cookie)...)
-	stsd := fullBox("stsd", []byte{0, 0, 0, 1}, box("alac", entry))
-	n := len(p.Packets)
-	last := p.Frames - (n-1)*p.FramesPerPacket
-	stts := fullBox("stts", binary.BigEndian.AppendUint32(nil, 2),
-		binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, intconv.Must[uint32](n-1)), intconv.Must[uint32](p.FramesPerPacket)),
-		binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, 1), intconv.Must[uint32](last)))
-	stsc := fullBox("stsc", []byte{0, 0, 0, 1, 0, 0, 0, 1}, binary.BigEndian.AppendUint32(nil, intconv.Must[uint32](n)), []byte{0, 0, 0, 1})
-	stsz := fullBox("stsz", sampleSizes(p.Packets))
-	stco := fullBox("stco", []byte{0, 0, 0, 1}, binary.BigEndian.AppendUint32(nil, intconv.Must[uint32](offset)))
-	stbl := box("stbl", bytes.Join([][]byte{stsd, stts, stsc, stsz, stco}, nil))
-	mdia := box("mdia", bytes.Join([][]byte{mdhd, hdlr, box("minf", stbl)}, nil))
-	moov := bytes.Join([][]byte{mvhd, box("trak", append(tkhd, mdia...))}, nil)
-	if ilst := alacItems(p.Tags); ilst != nil {
-		meta := fullBox("meta", fullBox("hdlr", make([]byte, 4), []byte("mdir"), make([]byte, 13)), box("ilst", ilst))
-		moov = append(moov, box("udta", meta)...)
+	durations := make([]uint32, len(p.Packets))
+	for i := range durations {
+		durations[i] = intconv.Must[uint32](min(p.FramesPerPacket, p.Frames-i*p.FramesPerPacket))
 	}
-	return box("moov", moov)
+	return mp4Track{handler: "soun", entry: box("alac", entry), timescale: rate, durations: durations, packets: p.Packets}
 }
 
 // sampleSizes is an stsz box's payload past its version and flags: the
