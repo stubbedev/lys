@@ -2004,16 +2004,7 @@ func ParseLayers(accent render.Straight, host Host, layers ...Layer) (Config, er
 			return Config{}, l.decodeError(err)
 		}
 	}
-	maps.Copy(p.palette, mocha)
-	p.palette[accentName] = accent
-	for _, name := range slices.Sorted(maps.Keys(raw.Palette)) {
-		a := raw.Palette[name]
-		c, ok := gtext.ParseStraightHex(a.V)
-		if !ok {
-			p.fail(a.Line, "palette."+name, "%q is not #rgb[a] or #rrggbb[aa]", a.V)
-		}
-		p.palette[name] = c
-	}
+	p.loadPalette(raw.Palette, accent)
 	look := compositor.DefaultLook(render.GPU, p.palette[accentName])
 	cfg := Config{
 		layered:         l,
@@ -2053,33 +2044,11 @@ func ParseLayers(accent render.Straight, host Host, layers ...Layer) (Config, er
 	if raw.GPU != nil {
 		cfg.GPU = p.card(*raw.GPU)
 	}
-	at := &cfg.WM.Autotile
-	if raw.Autotile.Enabled != nil {
-		at.Enabled = *raw.Autotile.Enabled
-	}
-	if raw.Autotile.Ephemeral != nil {
-		at.Ephemeral = *raw.Autotile.Ephemeral
-	}
-	at.MinTrigger = p.nonNegative(raw.Autotile.MinTrigger, "autotile.min_trigger", at.MinTrigger)
-	at.Divisor = p.positive(raw.Autotile.Divisor, "autotile.divisor", at.Divisor)
+	cfg.WM.Autotile = p.autotile(raw.Autotile, cfg.WM.Autotile)
 	cfg.WM.Gaps = p.gaps(raw.Gaps, "gaps", cfg.WM.Gaps)
-	if v := choice(p, raw.Focus.OnActivate, "focus.on_activate", focusActivations); v != nil {
-		cfg.WM.Focus.OnActivate = *v
-	}
-	if v := choice(p, raw.Focus.FollowsMouse, "focus.follows_mouse", followsMouse); v != nil {
-		cfg.WM.Focus.FollowsMouse = *v
-	}
-	if raw.Focus.RaiseOnHover != nil {
-		cfg.WM.Focus.RaiseOnHover = *raw.Focus.RaiseOnHover
-	}
-	if v := choice(p, raw.Focus.WarpPointer, "focus.warp_pointer", pointerWarps); v != nil {
-		cfg.WM.Focus.WarpPointer = *v
-	}
+	cfg.WM.Focus = p.focus(raw.Focus, cfg.WM.Focus)
 	if v := choice(p, raw.LidAction, "lid_action", lidActions); v != nil {
 		cfg.Lid = *v
-	}
-	if v := choice(p, raw.Focus.OnClose, "focus.on_close", closeFocuses); v != nil {
-		cfg.WM.Focus.OnClose = *v
 	}
 	if v := choice(p, raw.Fullscreen.NewWindow, "fullscreen.new_window", coverPolicies); v != nil {
 		cfg.WM.NewOverCover = *v
@@ -2104,54 +2073,133 @@ func ParseLayers(accent render.Straight, host Host, layers ...Layer) (Config, er
 		}
 	}
 	cfg.Animations = p.animations(raw.Animations, look.Motion)
-	cfg.Slower = make(map[render.Speed]compositor.Effects, len(compositor.SlowerSpeeds))
-	again := &parser{layered: l, palette: p.palette}
-	for _, speed := range compositor.SlowerSpeeds {
-		slower := compositor.DefaultLook(speed, p.palette[accentName])
-		cfg.Slower[speed] = compositor.Effects{Decor: again.decor(raw, slower.Decor), Animations: again.animations(raw.Animations, slower.Motion), Overview: again.overview(raw.Overview, slower.Overview)}
-	}
+	cfg.Slower = p.slower(raw)
 	cfg.Gestures = p.gestures(raw.Gestures, raw.Input, cfg.Animations.Style(anim.Workspaces))
 	cfg.Overview = p.overview(raw.Overview, look.Overview)
 	cfg.Switcher = compositor.DefaultSwitcherStyle()
 	cfg.Switcher.OpenDelay = time.Duration(p.nonNegative(raw.Switcher.OpenDelay, "switcher.open_delay", int(cfg.Switcher.OpenDelay.Milliseconds()))) * time.Millisecond
 	cfg.HotCorners = p.hotCorners(raw.HotCorners)
-	fallback := false
-	for i, o := range raw.Outputs {
-		rule := p.output(i, o, cfg.HotCorners.Corners)
-		if o.V.Match == nil || o.V.Match.V != outputFallback {
-			if rule.Match != (wm.OutputMatch{}) && slices.ContainsFunc(cfg.Outputs.Named, func(r compositor.OutputRule) bool { return r.Match == rule.Match }) {
-				p.fail(o.V.Match.Line, fmt.Sprintf("outputs[%d].match", i), "%q is matched by an earlier rule too; only the first rule for an output applies", o.V.Match.V)
-			}
-			cfg.Outputs.Named = append(cfg.Outputs.Named, rule)
-			continue
-		}
-		if fallback {
-			p.fail(o.V.Match.Line, fmt.Sprintf("outputs[%d].match", i), "a second %q rule; only one rule can cover the outputs no other rule names", outputFallback)
-		}
-		fallback, cfg.Outputs.Fallback = true, rule
-	}
+	cfg.Outputs = p.outputs(raw.Outputs, cfg.HotCorners.Corners)
 	if raw.PrimaryOutput != nil {
 		if m, ok := p.namedOutput(*raw.PrimaryOutput, "primary_output"); ok {
 			cfg.PrimaryOutput = &m
 		}
 	}
 	cfg.VirtualOutputs = p.virtualOutputs(raw.VirtualOutputs)
-	for i, b := range raw.Binds {
-		cfg.Binds = append(cfg.Binds, p.bind("", i, b, raw.Submaps))
+	cfg.Binds = p.binds(raw.Binds, raw.Submaps)
+	cfg.Rules = p.rules(raw.Rules)
+	cfg.Env = p.env(raw.Env)
+	for _, a := range raw.Autostart {
+		cfg.Autostart = append(cfg.Autostart, a.V)
 	}
-	for _, name := range slices.Sorted(maps.Keys(raw.Submaps)) {
-		for i, b := range raw.Submaps[name] {
-			cfg.Binds = append(cfg.Binds, p.bind(name, i, b, raw.Submaps))
+	if len(p.errs) != 0 {
+		return Config{}, errors.Join(slices.Concat(p.errs, p.warnings)...)
+	}
+	cfg.Warnings = p.warnings
+	return cfg, nil
+}
+
+func (p *parser) loadPalette(raw map[string]At[string], accent render.Straight) {
+	maps.Copy(p.palette, mocha)
+	p.palette[accentName] = accent
+	for _, name := range slices.Sorted(maps.Keys(raw)) {
+		a := raw[name]
+		c, ok := gtext.ParseStraightHex(a.V)
+		if !ok {
+			p.fail(a.Line, "palette."+name, "%q is not #rgb[a] or #rrggbb[aa]", a.V)
+		}
+		p.palette[name] = c
+	}
+}
+
+func (p *parser) autotile(r rawAutotile, at wm.Autotile) wm.Autotile {
+	if r.Enabled != nil {
+		at.Enabled = *r.Enabled
+	}
+	if r.Ephemeral != nil {
+		at.Ephemeral = *r.Ephemeral
+	}
+	at.MinTrigger = p.nonNegative(r.MinTrigger, "autotile.min_trigger", at.MinTrigger)
+	at.Divisor = p.positive(r.Divisor, "autotile.divisor", at.Divisor)
+	return at
+}
+
+func (p *parser) focus(r rawFocus, f wm.FocusSettings) wm.FocusSettings {
+	if v := choice(p, r.OnActivate, "focus.on_activate", focusActivations); v != nil {
+		f.OnActivate = *v
+	}
+	if v := choice(p, r.FollowsMouse, "focus.follows_mouse", followsMouse); v != nil {
+		f.FollowsMouse = *v
+	}
+	if r.RaiseOnHover != nil {
+		f.RaiseOnHover = *r.RaiseOnHover
+	}
+	if v := choice(p, r.WarpPointer, "focus.warp_pointer", pointerWarps); v != nil {
+		f.WarpPointer = *v
+	}
+	if v := choice(p, r.OnClose, "focus.on_close", closeFocuses); v != nil {
+		f.OnClose = *v
+	}
+	return f
+}
+
+func (p *parser) slower(raw rawConfig) map[render.Speed]compositor.Effects {
+	out := make(map[render.Speed]compositor.Effects, len(compositor.SlowerSpeeds))
+	again := &parser{layered: p.layered, palette: p.palette}
+	for _, speed := range compositor.SlowerSpeeds {
+		slower := compositor.DefaultLook(speed, p.palette[accentName])
+		out[speed] = compositor.Effects{Decor: again.decor(raw, slower.Decor), Animations: again.animations(raw.Animations, slower.Motion), Overview: again.overview(raw.Overview, slower.Overview)}
+	}
+	return out
+}
+
+func (p *parser) outputs(raw []At[rawOutput], corners compositor.HotCornerSet) compositor.OutputRules {
+	var out compositor.OutputRules
+	fallback := false
+	for i, o := range raw {
+		rule := p.output(i, o, corners)
+		if o.V.Match == nil || o.V.Match.V != outputFallback {
+			if rule.Match != (wm.OutputMatch{}) && slices.ContainsFunc(out.Named, func(r compositor.OutputRule) bool { return r.Match == rule.Match }) {
+				p.fail(o.V.Match.Line, fmt.Sprintf("outputs[%d].match", i), "%q is matched by an earlier rule too; only the first rule for an output applies", o.V.Match.V)
+			}
+			out.Named = append(out.Named, rule)
+			continue
+		}
+		if fallback {
+			p.fail(o.V.Match.Line, fmt.Sprintf("outputs[%d].match", i), "a second %q rule; only one rule can cover the outputs no other rule names", outputFallback)
+		}
+		fallback, out.Fallback = true, rule
+	}
+	return out
+}
+
+func (p *parser) binds(raw []At[rawBind], submaps map[string][]At[rawBind]) []Bind {
+	var out []Bind
+	for i, b := range raw {
+		out = append(out, p.bind("", i, b, submaps))
+	}
+	for _, name := range slices.Sorted(maps.Keys(submaps)) {
+		for i, b := range submaps[name] {
+			out = append(out, p.bind(name, i, b, submaps))
 		}
 	}
-	for i, r := range raw.Rules {
+	return out
+}
+
+func (p *parser) rules(raw []At[rawRule]) []wm.Rule {
+	var out []wm.Rule
+	for i, r := range raw {
 		if rule := p.rule(i, r); enabled(r.V.Enabled) {
-			cfg.Rules = append(cfg.Rules, rule)
+			out = append(out, rule)
 		}
 	}
+	return out
+}
+
+func (p *parser) env(raw map[string]At[string]) [][2]string {
 	env := maps.Clone(sessionEnv)
-	for _, name := range slices.Sorted(maps.Keys(raw.Env)) {
-		value := raw.Env[name]
+	for _, name := range slices.Sorted(maps.Keys(raw)) {
+		value := raw[name]
 		if name == "" || strings.ContainsAny(name, "=\x00") || strings.ContainsRune(value.V, 0) {
 			p.fail(value.Line, "env."+name, "is not a valid environment variable")
 			continue
@@ -2162,17 +2210,11 @@ func ParseLayers(accent render.Straight, host Host, layers ...Layer) (Config, er
 		}
 		env[name] = value.V
 	}
+	out := make([][2]string, 0, len(env))
 	for _, name := range slices.Sorted(maps.Keys(env)) {
-		cfg.Env = append(cfg.Env, [2]string{name, env[name]})
+		out = append(out, [2]string{name, env[name]})
 	}
-	for _, a := range raw.Autostart {
-		cfg.Autostart = append(cfg.Autostart, a.V)
-	}
-	if len(p.errs) != 0 {
-		return Config{}, errors.Join(slices.Concat(p.errs, p.warnings)...)
-	}
-	cfg.Warnings = p.warnings
-	return cfg, nil
+	return out
 }
 
 func (c Config) resolveBinds(r binds.Resolver) ([]binds.Bind, error) {
