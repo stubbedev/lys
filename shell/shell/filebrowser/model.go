@@ -458,14 +458,17 @@ type Place struct {
 }
 
 // userPlaceDirs are the user directories offered when present: the
-// user-dirs.dirs key, the name under home when it sets none, the icon.
-var userPlaceDirs = []struct{ key, name, icon string }{
-	{"DESKTOP", "Desktop", "ld-monitor-symbolic"},
-	{"DOCUMENTS", "Documents", "ld-file-text-symbolic"},
-	{"DOWNLOAD", "Downloads", "ld-download-symbolic"},
-	{"MUSIC", "Music", "ld-music-symbolic"},
-	{"PICTURES", "Pictures", "ld-image-symbolic"},
-	{"VIDEOS", "Videos", "ld-video-symbolic"},
+// directory, the name under home when user-dirs.dirs sets none, the icon.
+var userPlaceDirs = [...]struct {
+	dir        xdg.UserDirectory
+	name, icon string
+}{
+	{xdg.Desktop, "Desktop", "ld-monitor-symbolic"},
+	{xdg.Documents, "Documents", "ld-file-text-symbolic"},
+	{xdg.Download, "Downloads", "ld-download-symbolic"},
+	{xdg.Music, "Music", "ld-music-symbolic"},
+	{xdg.Pictures, "Pictures", "ld-image-symbolic"},
+	{xdg.Videos, "Videos", "ld-video-symbolic"},
 }
 
 // UserPlaces is Home, the user directories that exist (where env's
@@ -480,7 +483,7 @@ func UserPlaces(env xdg.Env, home string) ([]Place, error) {
 	places := []Place{{Label: i18n.T("file-chooser-place-home"), Path: home, Icon: "ld-house-symbolic"}}
 	var errs []error
 	for _, d := range userPlaceDirs {
-		path, ok, err := env.UserDir(d.key)
+		path, ok, err := env.UserDir(d.dir)
 		if err != nil {
 			errs = append(errs, err)
 			continue

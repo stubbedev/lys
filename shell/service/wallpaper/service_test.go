@@ -593,3 +593,20 @@ func TestPreviewShowsOverTheSetImageAndThemesFromIt(t *testing.T) {
 		t.Error("previewing a missing image succeeded")
 	}
 }
+
+func TestPicturesDirIsTheUserPicturesDirectory(t *testing.T) {
+	config := t.TempDir()
+	if err := os.WriteFile(filepath.Join(config, "user-dirs.dirs"), []byte("XDG_DOCUMENTS_DIR=\"/docs\"\nXDG_PICTURES_DIR=\"/srv/pics\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := picturesDir(fakeEnv{"XDG_CONFIG_HOME": config}.get); got != "/srv/pics" {
+		t.Errorf("pictures dir = %q, want the one user-dirs.dirs sets", got)
+	}
+	if got := picturesDir(fakeEnv{"XDG_CONFIG_HOME": t.TempDir()}.get); got != "" {
+		t.Errorf("pictures dir without user-dirs.dirs = %q, want none", got)
+	}
+}
+
+type fakeEnv map[string]string
+
+func (e fakeEnv) get(name string) string { return e[name] }

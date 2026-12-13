@@ -207,8 +207,10 @@ func exists(path string) bool {
 
 // PicturesDir is XDG_PICTURES_DIR, "" when the user has none: the
 // pictures folder WallpaperConfig.PickerDirs falls back to.
-func PicturesDir() string {
-	dir, ok, err := xdg.OS.UserDir("XDG_PICTURES_DIR")
+func PicturesDir() string { return picturesDir(xdg.OS) }
+
+func picturesDir(env xdg.Env) string {
+	dir, ok, err := env.UserDir(xdg.Pictures)
 	if err != nil || !ok {
 		return ""
 	}

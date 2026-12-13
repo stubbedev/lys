@@ -741,7 +741,7 @@ const fileQueue = "Print to File"
 // the documents directory is; the path is then the one in home.
 func SuggestedOutput(env xdg.Env, home, format string) (string, error) {
 	name := "output." + format
-	dir, ok, err := env.UserDir("DOCUMENTS")
+	dir, ok, err := env.UserDir(xdg.Documents)
 	if err != nil || !ok {
 		return filepath.Join(home, name), err
 	}
