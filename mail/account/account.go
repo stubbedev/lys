@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"net/mail"
 	"os"
@@ -24,6 +25,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/oauth"
 )
 
 const (
@@ -78,10 +80,16 @@ const (
 	MinPoll             = time.Minute
 )
 
+type OAuth struct {
+	Provider oauth.Provider
+	Client   oauth.Client
+}
+
 type Account struct {
 	ID           ID
 	Name         string
 	Identity     Identity
+	OAuth        *OAuth
 	IMAP         Server
 	SMTP         Server
 	Watch        []string
@@ -94,7 +102,8 @@ type Account struct {
 func (a Account) Equal(b Account) bool { return reflect.DeepEqual(a, b) }
 
 type Config struct {
-	Accounts []Account
+	OAuthClients map[string]oauth.Client
+	Accounts     []Account
 }
 
 type rawServer struct {
@@ -113,6 +122,7 @@ type rawAccount struct {
 	ID           string      `yaml:"id"`
 	Name         string      `yaml:"name,omitempty"`
 	Identity     rawIdentity `yaml:"identity"`
+	OAuth        string      `yaml:"oauth,omitempty"`
 	IMAP         rawServer   `yaml:"imap"`
 	SMTP         rawServer   `yaml:"smtp"`
 	Watch        []string    `yaml:"watch,omitempty"`
@@ -122,8 +132,14 @@ type rawAccount struct {
 	Poll         string      `yaml:"poll,omitempty"`
 }
 
+type rawClient struct {
+	ID     string `yaml:"client-id"`
+	Secret string `yaml:"client-secret,omitempty"`
+}
+
 type rawConfig struct {
-	Accounts []rawAccount `yaml:"accounts"`
+	OAuthClients map[string]rawClient `yaml:"oauth-clients,omitempty"`
+	Accounts     []rawAccount         `yaml:"accounts"`
 }
 
 var defaultPorts = map[Protocol]map[Security]uint16{
@@ -164,7 +180,35 @@ func folderName(what, name string) error {
 	return nil
 }
 
-func parseAccount(r rawAccount) (Account, error) {
+func DefaultServer(p oauth.Provider, proto Protocol) Server {
+	s := p.IMAP
+	if proto == SMTP {
+		s = p.SMTP
+	}
+	return Server{Host: s.Host, Port: s.Port, Security: Security(s.Security)}
+}
+
+func providerServer(p oauth.Provider, proto Protocol, r rawServer) rawServer {
+	if r.Host != "" {
+		return r
+	}
+	d := DefaultServer(p, proto)
+	return rawServer{Host: d.Host, Port: int(d.Port), Security: string(d.Security), Username: r.Username}
+}
+
+func parseOAuth(name string, clients map[string]oauth.Client) (*OAuth, error) {
+	p, ok := oauth.Lookup(name)
+	if !ok {
+		return nil, fmt.Errorf("oauth %q: want %s", name, oauth.Names())
+	}
+	c, ok := clients[name]
+	if !ok {
+		return nil, fmt.Errorf("oauth %s: %w: set oauth-clients.%s.client-id to the OAuth client registered with %s for lys-mail", name, ErrNoClient, name, p.Title)
+	}
+	return &OAuth{Provider: p, Client: c}, nil
+}
+
+func parseAccount(r rawAccount, clients map[string]oauth.Client) (Account, error) {
 	id, err := ParseID(r.ID)
 	if err != nil {
 		return Account{}, err
@@ -176,6 +220,13 @@ func parseAccount(r rawAccount) (Account, error) {
 	a := Account{ID: id, Name: r.Name, Identity: Identity{Name: r.Identity.Name, Address: addr.Address}, Archive: r.Archive, Trash: r.Trash}
 	if a.Name == "" {
 		a.Name = string(id)
+	}
+	if r.OAuth != "" {
+		if a.OAuth, err = parseOAuth(r.OAuth, clients); err != nil {
+			return Account{}, fmt.Errorf("account %s: %w", id, err)
+		}
+		r.IMAP = providerServer(a.OAuth.Provider, IMAP, r.IMAP)
+		r.SMTP = providerServer(a.OAuth.Provider, SMTP, r.SMTP)
 	}
 	if a.IMAP, err = parseServer(IMAP, r.IMAP, addr.Address); err != nil {
 		return Account{}, fmt.Errorf("account %s: %w", id, err)
@@ -221,6 +272,26 @@ func parseAccount(r rawAccount) (Account, error) {
 	return a, nil
 }
 
+var ErrNoClient = errors.New("no OAuth client id; lys has none registered")
+
+func parseClients(raw map[string]rawClient) (map[string]oauth.Client, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	clients := make(map[string]oauth.Client, len(raw))
+	for _, name := range slices.Sorted(maps.Keys(raw)) {
+		if _, ok := oauth.Lookup(name); !ok {
+			return nil, fmt.Errorf("oauth-clients: %q: want %s", name, oauth.Names())
+		}
+		c := raw[name]
+		if strings.TrimSpace(c.ID) == "" || c.ID != strings.TrimSpace(c.ID) {
+			return nil, fmt.Errorf("oauth-clients: %s: %w: set its client-id", name, ErrNoClient)
+		}
+		clients[name] = oauth.Client{ID: c.ID, Secret: c.Secret}
+	}
+	return clients, nil
+}
+
 func Parse(data []byte) (Config, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -228,9 +299,13 @@ func Parse(data []byte) (Config, error) {
 	if err := dec.Decode(&raw); err != nil && !errors.Is(err, io.EOF) {
 		return Config{}, fmt.Errorf("read the accounts: %w", err)
 	}
-	cfg := Config{Accounts: make([]Account, 0, len(raw.Accounts))}
+	clients, err := parseClients(raw.OAuthClients)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg := Config{OAuthClients: clients, Accounts: make([]Account, 0, len(raw.Accounts))}
 	for i, r := range raw.Accounts {
-		a, err := parseAccount(r)
+		a, err := parseAccount(r, clients)
 		if err != nil {
 			return Config{}, fmt.Errorf("account %d: %w", i+1, err)
 		}
@@ -247,8 +322,13 @@ func rawServerOf(s Server) rawServer {
 }
 
 func rawAccountOf(a Account) rawAccount {
+	var provider string
+	if a.OAuth != nil {
+		provider = a.OAuth.Provider.Name
+	}
 	r := rawAccount{
-		ID: string(a.ID), Name: a.Name, Identity: rawIdentity(a.Identity),
+		OAuth: provider,
+		ID:    string(a.ID), Name: a.Name, Identity: rawIdentity(a.Identity),
 		IMAP: rawServerOf(a.IMAP), SMTP: rawServerOf(a.SMTP), Archive: a.Archive, Trash: a.Trash,
 		Watch: slices.DeleteFunc(slices.Clone(a.Watch), func(w string) bool { return strings.EqualFold(w, Inbox) }),
 	}
@@ -261,8 +341,19 @@ func rawAccountOf(a Account) rawAccount {
 	return r
 }
 
+func rawClientsOf(clients map[string]oauth.Client) map[string]rawClient {
+	if len(clients) == 0 {
+		return nil
+	}
+	out := make(map[string]rawClient, len(clients))
+	for name, c := range clients {
+		out[name] = rawClient(c)
+	}
+	return out
+}
+
 func Encode(cfg Config) ([]byte, error) {
-	raw := rawConfig{Accounts: make([]rawAccount, len(cfg.Accounts))}
+	raw := rawConfig{OAuthClients: rawClientsOf(cfg.OAuthClients), Accounts: make([]rawAccount, len(cfg.Accounts))}
 	for i, a := range cfg.Accounts {
 		raw.Accounts[i] = rawAccountOf(a)
 	}

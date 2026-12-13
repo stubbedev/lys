@@ -90,7 +90,11 @@ func testAccount() account.Account {
 	}
 }
 
-func newFixture(t *testing.T, srv *imaptest.Server, a account.Account, secret string, backoff Backoff) *fixture {
+func password(secret string) Credentials {
+	return Password(func(context.Context) ([]byte, error) { return []byte(secret), nil })
+}
+
+func newFixture(t *testing.T, srv *imaptest.Server, a account.Account, creds Credentials, backoff Backoff) *fixture {
 	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "mail.db"))
 	if err != nil {
@@ -100,7 +104,7 @@ func newFixture(t *testing.T, srv *imaptest.Server, a account.Account, secret st
 	f := &fixture{srv: srv, store: st, events: newRecorder()}
 	f.engine, err = New(context.Background(), Config{
 		Account: a, Dial: srv.Dial, Store: st, Excerpts: excerpter{}, Events: f.events,
-		Password:    func(context.Context) ([]byte, error) { return []byte(secret), nil },
+		Credentials: creds,
 		Backoff:     backoff,
 		IdleRefresh: time.Minute,
 		Log:         log.New(io.Discard, "", 0),
@@ -174,7 +178,7 @@ func TestFirstSyncFetchesTheNewestEnvelopesAndEveryUnreadOne(t *testing.T) {
 		imaptest.Append(t, admin, account.Inbox, imaptest.RFC822(fmt.Sprintf("inbox %02d", i), fmt.Sprintf("m%d@x", i), "", fmt.Sprintf("text of %d", i)), flags...)
 	}
 	imaptest.Append(t, admin, "Archive", imaptest.RFC822("archived", "a@x", "<m30@x>", "old"), imap.FlagSeen)
-	f := newFixture(t, srv, testAccount(), imaptest.Password, fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	want := append(names("inbox", 1, 3), names("inbox", 21, 30)...)
@@ -208,7 +212,7 @@ func TestFirstSyncFetchesTheNewestEnvelopesAndEveryUnreadOne(t *testing.T) {
 func TestFirstSyncWithAWrongPasswordStopsAndNamesTheAccount(t *testing.T) {
 	srv := imaptest.Start(t)
 	imaptest.Append(t, srv.Admin(), account.Inbox, imaptest.RFC822("hello", "h@x", "", "x"))
-	f := newFixture(t, srv, testAccount(), "wrong", fastBackoff)
+	f := newFixture(t, srv, testAccount(), password("wrong"), fastBackoff)
 	f.start(t)
 	evs := f.events.waitFor(t, "the account to fail", func(ev event) bool { return ev.kind == "status" && ev.status.State == StateFailed })
 	err := evs[len(evs)-1].status.Err
@@ -230,7 +234,7 @@ func TestIdleDeliversNewMailInWatchedFoldersOnly(t *testing.T) {
 	srv := imaptest.Start(t, "Lists", "Archive")
 	a := testAccount()
 	a.Watch = []string{account.Inbox, "Lists"}
-	f := newFixture(t, srv, a, imaptest.Password, fastBackoff)
+	f := newFixture(t, srv, a, password(imaptest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	srv.WaitIdling(t, 2)
@@ -280,7 +284,7 @@ func TestFlagChangesFlowBothWays(t *testing.T) {
 	admin := srv.Admin()
 	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("one", "1@x", "", "a"))
 	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("two", "2@x", "", "b"))
-	f := newFixture(t, srv, testAccount(), imaptest.Password, fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	srv.WaitIdling(t, 1)
@@ -343,7 +347,7 @@ func TestAUIDValidityChangeFetchesTheFolderAgain(t *testing.T) {
 	srv := imaptest.Start(t)
 	admin := srv.Admin()
 	imaptest.Append(t, admin, account.Inbox, imaptest.RFC822("before", "b@x", "", "x"))
-	f := newFixture(t, srv, testAccount(), imaptest.Password, fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	kept := idsOf(t, f, account.Inbox)
@@ -382,7 +386,7 @@ func TestAUIDValidityChangeFetchesTheFolderAgain(t *testing.T) {
 func TestAConnectionLossReconnectsWithBackoff(t *testing.T) {
 	srv := imaptest.Start(t)
 	imaptest.Append(t, srv.Admin(), account.Inbox, imaptest.RFC822("hello", "h@x", "", "x"))
-	f := newFixture(t, srv, testAccount(), imaptest.Password, Backoff{Initial: time.Millisecond, Max: 2 * time.Millisecond, Attempts: 5})
+	f := newFixture(t, srv, testAccount(), password(imaptest.Password), Backoff{Initial: time.Millisecond, Max: 2 * time.Millisecond, Attempts: 5})
 	f.start(t)
 	f.events.online(t)
 	before := srv.DialCount()
@@ -409,7 +413,7 @@ func TestLosingTheMainConnectionClosesTheWatchersAndReconnects(t *testing.T) {
 	srv := imaptest.Start(t, "Lists")
 	a := testAccount()
 	a.Watch = []string{account.Inbox, "Lists"}
-	f := newFixture(t, srv, a, imaptest.Password, fastBackoff)
+	f := newFixture(t, srv, a, password(imaptest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	srv.WaitIdling(t, 2)
@@ -426,7 +430,7 @@ func TestLosingTheMainConnectionClosesTheWatchersAndReconnects(t *testing.T) {
 
 func TestReconnectingGivesUpAfterItsAttemptsUntilKicked(t *testing.T) {
 	srv := imaptest.Start(t)
-	f := newFixture(t, srv, testAccount(), imaptest.Password, fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
 	srv.SetDown(true)
 	f.start(t)
 	evs := f.events.waitFor(t, "the engine to give up", func(ev event) bool { return ev.kind == "status" && ev.status.State == StateFailed })
@@ -459,7 +463,7 @@ func TestArchiveDeleteAndRawActOnTheServer(t *testing.T) {
 	for i := 1; i <= 3; i++ {
 		imaptest.Append(t, admin, account.Inbox, imaptest.RFC822(fmt.Sprintf("m%d", i), fmt.Sprintf("%d@x", i), "", fmt.Sprintf("body %d", i)))
 	}
-	f := newFixture(t, srv, testAccount(), imaptest.Password, fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	ctx := context.Background()
@@ -498,7 +502,7 @@ func TestArchiveNeedsAnArchiveFolder(t *testing.T) {
 	imaptest.Append(t, srv.Admin(), account.Inbox, imaptest.RFC822("m", "m@x", "", "x"))
 	a := testAccount()
 	a.Archive = ""
-	f := newFixture(t, srv, a, imaptest.Password, fastBackoff)
+	f := newFixture(t, srv, a, password(imaptest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
 	if err := f.engine.Archive(context.Background(), byUID(t, f, account.Inbox)); !errors.Is(err, ErrNoRole) || !strings.Contains(err.Error(), "account work") {
@@ -514,18 +518,21 @@ func TestNewRefusesAnIncompleteConfig(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	good := Config{
 		Account: testAccount(), Dial: func(context.Context, *imapclient.Options) (*imapclient.Client, error) { return nil, nil }, Store: st, Excerpts: excerpter{}, Events: newRecorder(),
-		Password: func(context.Context) ([]byte, error) { return nil, nil }, Backoff: fastBackoff, IdleRefresh: time.Minute,
+		Credentials: Password(func(context.Context) ([]byte, error) { return nil, nil }), Backoff: fastBackoff, IdleRefresh: time.Minute,
 		Log: log.New(io.Discard, "", 0),
 	}
 	if _, err := New(context.Background(), good); err != nil {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*Config){
-		"no dialer":    func(c *Config) { c.Dial = nil },
-		"no attempts":  func(c *Config) { c.Backoff.Attempts = 0 },
-		"cap below":    func(c *Config) { c.Backoff.Max = 0 },
-		"no refresh":   func(c *Config) { c.IdleRefresh = 0 },
-		"no excerpter": func(c *Config) { c.Excerpts = nil },
+		"no dialer":      func(c *Config) { c.Dial = nil },
+		"no attempts":    func(c *Config) { c.Backoff.Attempts = 0 },
+		"cap below":      func(c *Config) { c.Backoff.Max = 0 },
+		"no refresh":     func(c *Config) { c.IdleRefresh = 0 },
+		"no excerpter":   func(c *Config) { c.Excerpts = nil },
+		"no credentials": func(c *Config) { c.Credentials = nil },
+		"no poll":        func(c *Config) { c.Account.Poll = 0 },
+		"no fetch":       func(c *Config) { c.Account.InitialFetch = 0 },
 	} {
 		c := good
 		change(&c)
@@ -537,7 +544,7 @@ func TestNewRefusesAnIncompleteConfig(t *testing.T) {
 
 func TestAnOperationOnAStoppedEngineFailsAtOnce(t *testing.T) {
 	srv := imaptest.Start(t)
-	f := newFixture(t, srv, testAccount(), imaptest.Password, fastBackoff)
+	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	f.engine.Run(ctx)

@@ -25,9 +25,25 @@ in {
         '';
         description = ''
           The accounts written to `$XDG_CONFIG_HOME/lys-mail/accounts.yaml`, as
-          docs/mail/configuration.md describes them. Passwords are not set
-          here: lys-mail reads each from the Secret Service. Empty leaves the
-          file alone.
+          docs/mail/index.md describes them. Passwords are not set here:
+          lys-mail reads each from the Secret Service. Empty leaves the file
+          alone.
+        '';
+      };
+      oauthClients = lib.mkOption {
+        inherit (yaml) type;
+        default = {};
+        example = lib.literalExpression ''
+          {
+            google.client-id = "1234-abcd.apps.googleusercontent.com";
+            microsoft.client-id = "00000000-0000-0000-0000-000000000000";
+          }
+        '';
+        description = ''
+          The OAuth clients the accounts with `oauth` sign in through, written
+          as `oauth-clients` beside `accounts`. lys registers none: each is a
+          client you registered with the provider, as docs/mail/index.md
+          describes.
         '';
       };
     };
@@ -40,7 +56,9 @@ in {
         "systemd/user/graphical-session.target.wants/lys-mail.service".source = unit;
       }
       // lib.optionalAttrs (cfg.accounts != []) {
-        "lys-mail/accounts.yaml".source = yaml.generate "lys-mail-accounts.yaml" {inherit (cfg) accounts;};
+        "lys-mail/accounts.yaml".source = yaml.generate "lys-mail-accounts.yaml" (
+          {inherit (cfg) accounts;} // lib.optionalAttrs (cfg.oauthClients != {}) {oauth-clients = cfg.oauthClients;}
+        );
       };
   };
 }

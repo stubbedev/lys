@@ -38,6 +38,7 @@ type Server struct {
 	idling map[*watchedConn]bool
 	open   map[*watchedConn]bool
 	served int
+	tokens func(user, token string) bool
 }
 
 type watchedConn struct {
@@ -92,6 +93,7 @@ func (l watchingListener) Accept() (net.Conn, error) {
 
 func Start(t *testing.T, folders ...string) *Server {
 	t.Helper()
+	var s *Server
 	mem := imapmemserver.New()
 	u := imapmemserver.NewUser(User, Password)
 	mem.AddUser(u)
@@ -102,7 +104,11 @@ func Start(t *testing.T, folders ...string) *Server {
 	}
 	srv := imapserver.New(&imapserver.Options{
 		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
-			return mem.NewSession(), nil, nil
+			sess, ok := mem.NewSession().(imapserver.SessionIMAP4rev2)
+			if !ok {
+				return nil, nil, errors.New("imapmemserver's session lost its IMAP4rev2 methods")
+			}
+			return &tokenSession{SessionIMAP4rev2: sess, s: s}, nil, nil
 		},
 		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapUIDPlus: {}, imap.CapMove: {}},
 		InsecureAuth: true,
@@ -112,7 +118,7 @@ func Start(t *testing.T, folders ...string) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{t: t, user: u, ln: ln, idling: map[*watchedConn]bool{}, open: map[*watchedConn]bool{}}
+	s = &Server{t: t, user: u, ln: ln, idling: map[*watchedConn]bool{}, open: map[*watchedConn]bool{}}
 	go func() { _ = srv.Serve(watchingListener{Listener: ln, s: s}) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return s

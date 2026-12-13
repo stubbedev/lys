@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/imapsync"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -53,14 +54,22 @@ type Service struct {
 	parser    Parser
 	log       *log.Logger
 	engineFor EngineFor
+	signIn    SignIn
 	applying  sync.Mutex
 	accounts  atomic.Pointer[[]entry]
+	life      context.Context
+	end       context.CancelFunc
+	ending    sync.Mutex
+	signIns   sync.WaitGroup
 }
 
 type EngineFor func(ctx context.Context, a account.Account, events imapsync.Events) (Engine, error)
 
-func NewService(conn *dbus.Conn, st *store.Store, parser Parser, logger *log.Logger, engineFor EngineFor) *Service {
-	s := &Service{conn: conn, store: st, parser: parser, log: logger, engineFor: engineFor}
+type SignIn func(ctx context.Context, a account.Account) (url string, done <-chan error, err error)
+
+func NewService(conn *dbus.Conn, st *store.Store, parser Parser, logger *log.Logger, engineFor EngineFor, signIn SignIn) *Service {
+	s := &Service{conn: conn, store: st, parser: parser, log: logger, engineFor: engineFor, signIn: signIn}
+	s.life, s.end = context.WithCancel(context.Background())
 	s.accounts.Store(&[]entry{})
 	return s
 }
@@ -163,6 +172,10 @@ func (s *Service) dropUnconfigured(ctx context.Context, accounts []account.Accou
 }
 
 func (s *Service) Close() {
+	s.ending.Lock()
+	s.end()
+	s.ending.Unlock()
+	s.signIns.Wait()
 	s.applying.Lock()
 	defer s.applying.Unlock()
 	running := s.entries()
@@ -414,6 +427,46 @@ func (m methods) Archive(ids []int64) *dbus.Error {
 
 func (m methods) Delete(ids []int64) *dbus.Error {
 	return m.each(ids, func(ctx context.Context, e Engine, locs []store.Location) error { return e.Delete(ctx, locs) })
+}
+
+func (m methods) SignIn(id string) (string, *dbus.Error) {
+	e, derr := m.s.find(id)
+	if derr != nil {
+		return "", derr
+	}
+	if e.account.OAuth == nil {
+		return "", dbusx.InvalidArgs(fmt.Sprintf("account %s signs in with a password, not with OAuth", id))
+	}
+	m.s.ending.Lock()
+	defer m.s.ending.Unlock()
+	if m.s.life.Err() != nil {
+		return "", failed(fmt.Errorf("account %s: sign in: lys-mail is stopping", id))
+	}
+	ctx, cancel := context.WithTimeout(m.s.life, oauth.SignInTimeout)
+	url, done, err := m.s.signIn(ctx, e.account)
+	if err != nil {
+		cancel()
+		return "", failed(err)
+	}
+	m.s.signIns.Go(func() {
+		defer cancel()
+		m.s.finishSignIn(e.account.ID, <-done)
+	})
+	return url, nil
+}
+
+func (s *Service) finishSignIn(id account.ID, err error) {
+	e, derr := s.find(string(id))
+	if derr != nil {
+		s.log.Printf("lys-mail: account %s signed in, but it is gone from the accounts", id)
+		return
+	}
+	if err == nil {
+		e.engine.Kick()
+		return
+	}
+	s.log.Printf("lys-mail: %v", err)
+	s.emit(mailapi.AccountChanged.Emit(s.conn, mailapi.Path, mailapi.AccountEvent{Account: string(id), State: e.engine.Status().State.String(), Error: err.Error()}))
 }
 
 func (m methods) Sync(id string) *dbus.Error {

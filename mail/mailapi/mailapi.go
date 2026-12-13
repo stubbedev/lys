@@ -28,6 +28,7 @@ const (
 	StateSyncing = "syncing"
 	StateOnline  = "online"
 	StateFailed  = "failed"
+	StateSignIn  = "sign-in"
 )
 
 type Account struct {
@@ -139,6 +140,14 @@ func (c Client) Folders(ctx context.Context, account string) ([]Folder, error) {
 		return nil, fmt.Errorf("%s: list the folders of account %s: %w", BusName, account, err)
 	}
 	return out, nil
+}
+
+func (c Client) SignIn(ctx context.Context, account string) (string, error) {
+	var url string
+	if err := c.obj.CallWithContext(ctx, Interface+".SignIn", 0, account).Store(&url); err != nil {
+		return "", fmt.Errorf("%s: sign in account %s: %w", BusName, account, err)
+	}
+	return url, nil
 }
 
 func (c Client) Sync(ctx context.Context, account string) error {

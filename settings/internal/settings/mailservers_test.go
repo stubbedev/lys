@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/oauth"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
@@ -133,6 +134,7 @@ type fakeMailService struct {
 	folders  map[string][]mailapi.Folder
 	err      error
 	synced   []string
+	signedIn []string
 }
 
 func (s *fakeMailService) Accounts(context.Context) ([]mailapi.Account, error) {
@@ -146,6 +148,11 @@ func (s *fakeMailService) Folders(_ context.Context, id string) ([]mailapi.Folde
 func (s *fakeMailService) Sync(_ context.Context, id string) error {
 	s.synced = append(s.synced, id)
 	return s.err
+}
+
+func (s *fakeMailService) SignIn(_ context.Context, id string) (string, error) {
+	s.signedIn = append(s.signedIn, id)
+	return "https://accounts.example/authorize?account=" + id, s.err
 }
 
 func newMailFiles(t *testing.T) (mailFiles, *fakeMailKeyring, *fakeMailService) {
@@ -245,21 +252,32 @@ func TestMailFoldersListEveryAccountsFoldersInboxFirst(t *testing.T) {
 }
 
 type fakeMailControl struct {
-	cfg     account.Config
-	readErr error
-	saveErr error
-	saved   []account.Config
-	ids     []account.ID
-	removed []account.ID
+	cfg       account.Config
+	readErr   error
+	saveErr   error
+	signInErr error
+	saved     []account.Config
+	passwords [][]byte
+	ids       []account.ID
+	removed   []account.ID
+	signedIn  []account.ID
+}
+
+func (c *fakeMailControl) signIn(_ context.Context, id account.ID) (string, error) {
+	if c.signInErr != nil {
+		return "", c.signInErr
+	}
+	c.signedIn = append(c.signedIn, id)
+	return "https://accounts.example/authorize?account=" + string(id), nil
 }
 
 func (c *fakeMailControl) read() (account.Config, error) { return c.cfg, c.readErr }
 
-func (c *fakeMailControl) save(_ context.Context, cfg account.Config, id account.ID, _ []byte) error {
+func (c *fakeMailControl) save(_ context.Context, cfg account.Config, id account.ID, password []byte) error {
 	if c.saveErr != nil {
 		return c.saveErr
 	}
-	c.saved, c.ids, c.cfg = append(c.saved, cfg), append(c.ids, id), cfg
+	c.saved, c.ids, c.cfg, c.passwords = append(c.saved, cfg), append(c.ids, id), cfg, append(c.passwords, slices.Clone(password))
 	return nil
 }
 
@@ -390,5 +408,114 @@ func TestMailAccountCards(t *testing.T) {
 	cfg := k.store.svc.Config()
 	if len(cfg.Mail.Accounts) != 1 || cfg.Mail.Accounts[0].Provider != config.MailProviderFastmail || cfg.Mail.Accounts[0].Icon != nil || !slices.Equal(cfg.Mail.Accounts[0].Folders, []string{mailapi.Inbox, "Lists"}) {
 		t.Errorf("config accounts %+v", cfg.Mail.Accounts)
+	}
+}
+
+var googleClients = map[string]oauth.Client{"google": {ID: "123.apps.googleusercontent.com"}}
+
+func gmail() mailAccountInput {
+	return mailAccountInput{name: "Gmail", address: "ada@gmail.example", provider: "google"}
+}
+
+func TestASignInAccountNeedsNoPasswordAndTakesItsProvidersServers(t *testing.T) {
+	cfg, id, problem := addMailAccount(account.Config{OAuthClients: googleClients}, gmail())
+	if problem != "" {
+		t.Fatalf("a sign-in account without a password or servers: %s", problem.text())
+	}
+	a := cfg.Accounts[0]
+	if a.OAuth == nil || a.OAuth.Provider.Name != "google" || a.OAuth.Client != googleClients["google"] || a.IMAP.Host != "imap.gmail.com" || a.SMTP.Host != "smtp.gmail.com" || !maps.Equal(cfg.OAuthClients, googleClients) {
+		t.Fatalf("the sign-in account %+v %+v", a, a.OAuth)
+	}
+	if _, _, problem := addMailAccount(account.Config{}, mailAccountInput{name: "Plain", address: "a@b.example"}); problem != mailNoPassword {
+		t.Fatalf("a password account without a password: %q", problem)
+	}
+
+	m, keyring, _ := newMailFiles(t)
+	if err := m.save(context.Background(), cfg, id, nil); err != nil {
+		t.Fatal(err)
+	}
+	read, err := m.read()
+	if err != nil || len(read.Accounts) != 1 || read.Accounts[0].OAuth == nil || !maps.Equal(read.OAuthClients, googleClients) || len(keyring.calls) != 0 {
+		t.Fatalf("read back %+v (%v), keyring %v", read, err, keyring.calls)
+	}
+
+	noClient, otherID, _ := addMailAccount(account.Config{}, gmail())
+	other, _, _ := newMailFiles(t)
+	if err := other.save(context.Background(), noClient, otherID, nil); !errors.Is(err, account.ErrNoClient) {
+		t.Fatalf("a sign-in account without its client: %v", err)
+	}
+	if _, err := os.Stat(other.path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a sign-in account without its client was written: %v", err)
+	}
+}
+
+func TestRemovingASignInAccountForgetsItsToken(t *testing.T) {
+	m, keyring, _ := newMailFiles(t)
+	cfg, id, _ := addMailAccount(account.Config{OAuthClients: googleClients}, gmail())
+	if err := account.Save(m.path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.remove(context.Background(), cfg, id); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := oauth.Lookup("google")
+	if len(keyring.calls) != 3 || !maps.Equal(keyring.calls[2].attrs, oauth.Attributes(string(id), p)) {
+		t.Fatalf("keyring %v, want both passwords and the sign-in forgotten", keyring.calls)
+	}
+	if read, _ := m.read(); len(read.Accounts) != 0 || !maps.Equal(read.OAuthClients, googleClients) {
+		t.Fatalf("after removing the account %+v, want no accounts and the clients kept", read)
+	}
+}
+
+func TestSigningInAMailAccountAsksLysMailAndOpensTheProvidersPage(t *testing.T) {
+	m, _, service := newMailFiles(t)
+	if link, err := m.signIn(context.Background(), "gmail"); err != nil || link != "https://accounts.example/authorize?account=gmail" || !slices.Equal(service.signedIn, []string{"gmail"}) {
+		t.Fatalf("sign in: %q %v, asked %v", link, err, service.signedIn)
+	}
+
+	cfg, id, _ := addMailAccount(account.Config{OAuthClients: googleClients}, gmail())
+	ctl := &fakeMailControl{cfg: cfg}
+	k := mailKit(t, ctl)
+	var opened []string
+	k.openURI = func(uri string) error { opened = append(opened, uri); return nil }
+	s := newMailServers(k)
+	s.signIn(id)
+	if !slices.Equal(opened, []string{"https://accounts.example/authorize?account=gmail"}) || s.outcome.Text() != "" {
+		t.Fatalf("opened %v, outcome %q", opened, s.outcome.Text())
+	}
+
+	ctl.signInErr = errors.New("dev.stubbe.lys.Mail1: no account gmail")
+	s.signIn(id)
+	if len(opened) != 1 || s.outcome.Text() != locale.T().Get("settings-mail-server-sign-in-failed") {
+		t.Fatalf("a refused sign-in opened %v, outcome %q", opened, s.outcome.Text())
+	}
+	ctl.signInErr = nil
+	k.openURI = func(string) error { return errors.New("no browser") }
+	s.signIn(id)
+	if s.outcome.Text() != locale.T().Get("settings-mail-server-sign-in-failed") {
+		t.Fatalf("no browser: outcome %q", s.outcome.Text())
+	}
+}
+
+func TestTheMailFormSignsInWithAProviderInsteadOfAPassword(t *testing.T) {
+	ctl := &fakeMailControl{cfg: account.Config{OAuthClients: googleClients}}
+	s := newMailServers(mailKit(t, ctl))
+	f := s.newForm(nil)
+	f.name.SetText("Gmail")
+	f.address.SetText("ada@gmail.example")
+	f.password.SetText("typed before choosing")
+	f.auth.SetSelected(1 + slices.IndexFunc(oauth.All(), func(p oauth.Provider) bool { return p.Name == "google" }))
+	closed := 0
+	s.submit(f, func() { closed++ })
+	if closed != 1 || len(ctl.saved) != 1 || len(ctl.passwords[0]) != 0 {
+		t.Fatalf("message %q, saved %+v with password %q, closed %d", f.messages.Text(), ctl.saved, ctl.passwords, closed)
+	}
+	a := ctl.saved[0].Accounts[0]
+	if a.OAuth == nil || a.OAuth.Provider.Name != "google" || a.IMAP.Host != "imap.gmail.com" {
+		t.Fatalf("saved %+v", a)
+	}
+	edit := s.newForm(&ctl.cfg.Accounts[0])
+	if edit.auth.Value() != "google" {
+		t.Fatalf("the edit form signs in with %q", edit.auth.Value())
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -22,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/mail/imapsync"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailbus"
+	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -108,13 +110,12 @@ func run(o options) error {
 	defer func() { _ = conn.Close() }()
 	keyring := client.NewKeychain(conn)
 
+	httpClient := &http.Client{Timeout: oauth.RequestTimeout}
 	svc := mailbus.NewService(conn, st, parser, logger, func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
 		e, err := imapsync.New(ctx, imapsync.Config{
-			Account: a,
-			Dial:    imapsync.ServerDialer(a.IMAP),
-			Password: func(ctx context.Context) ([]byte, error) {
-				return account.Password(ctx, keyring, a.ID, account.IMAP)
-			},
+			Account:     a,
+			Dial:        imapsync.ServerDialer(a.IMAP),
+			Credentials: mailbus.Credentials(a, keyring, httpClient, time.Now),
 			Store:       st,
 			Excerpts:    parser,
 			Events:      events,
@@ -126,7 +127,8 @@ func run(o options) error {
 			return nil, err
 		}
 		return e, nil
-	})
+	}, mailbus.SignInWith(keyring, httpClient, time.Now))
+	defer svc.Close()
 	release, err := mailbus.Serve(conn, svc)
 	if errors.Is(err, dbusx.ErrNameTaken) {
 		owner, _ := dbusx.NameOwner(ctx, conn, mailapi.BusName)
@@ -138,7 +140,6 @@ func run(o options) error {
 	}
 	defer release()
 
-	defer svc.Close()
 	if err := svc.Apply(ctx, cfg.Accounts); err != nil {
 		return err
 	}

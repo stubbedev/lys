@@ -68,6 +68,63 @@ password alone changed.
 A missing password or one the server refuses stops that account's sync, names
 the account, and waits for `Sync` (below) instead of retrying.
 
+### Signing in with Google or Microsoft 365
+
+An account with `oauth: google` or `oauth: microsoft` signs in through its
+provider instead of a password, over SASL `OAUTHBEARER` (Google) or `XOAUTH2`
+(Microsoft 365). Its `imap` and `smtp` default to the provider's servers, so
+an address is all it needs:
+
+```yaml
+oauth-clients:
+  google:
+    client-id: 1234-abcd.apps.googleusercontent.com
+    client-secret: GOCSPX-…       # Google's desktop clients have one; Microsoft's have none
+  microsoft:
+    client-id: 00000000-0000-0000-0000-000000000000
+accounts:
+  - id: gmail
+    identity: {address: ada@gmail.com}
+    oauth: google
+  - id: office
+    identity: {address: ada@example.com}
+    oauth: microsoft
+```
+
+lys has no OAuth client of its own registered with either provider, and ships
+none. Each provider an account signs in with needs `oauth-clients.<provider>`
+with the `client-id` of a client you, or whoever packages lys for you,
+registered: a Google Cloud OAuth client of type *Desktop app* with the Gmail
+API's `https://mail.google.com/` scope, or a Microsoft Entra app registration
+for *Mobile and desktop applications* with the redirect URI
+`http://localhost`, the delegated permissions `IMAP.AccessAsUser.All`,
+`SMTP.Send` and `offline_access`, and public client flows allowed. An account
+whose provider has no client id stops lys-mail from reading the file, with an
+error naming the missing `oauth-clients.<provider>.client-id`. The providers'
+endpoints, scopes, mechanisms and servers are a table in `mail/oauth`.
+
+Signing in is the authorization-code flow with PKCE (S256) and a loopback
+redirect. Settings' **Sign In** button, on the account's row, calls `SignIn`
+(below): lys-mail listens on a free port of `127.0.0.1` and answers with the
+provider's authorization page, which Settings opens in the default browser.
+When the browser comes back to the loopback address with the code and the
+sign-in's own `state`, lys-mail exchanges the code and its verifier for an
+access token and a refresh token; a redirect with any other `state` is refused
+and the sign-in keeps waiting, for at most ten minutes. The tokens are kept in
+the Secret Service as one item:
+
+| Attribute | Value |
+| --- | --- |
+| `xdg:schema` | `dev.stubbe.lys.Mail.OAuth` |
+| `account` | the account's `id` |
+| `provider` | `google` or `microsoft` |
+
+Each login uses the access token, refreshed first when it expires within five
+minutes; a token the server refuses is refreshed once more. When the provider
+refuses the refresh token (revoked, expired, or the password changed), the
+item is deleted and the account's state becomes `sign-in`: it stays offline,
+asks the provider nothing more, and waits for a new sign-in.
+
 ## Sync
 
 On connecting, lys-mail lists the account's folders and fetches, for each, the
@@ -121,7 +178,7 @@ the date in Unix seconds and the flags among `seen`, `answered`, `flagged`,
 
 | Method | Returns | |
 | --- | --- | --- |
-| `Accounts()` | `a(sssss)` | id, name, address, state (`offline`, `syncing`, `online`, `failed`), last error |
+| `Accounts()` | `a(sssss)` | id, name, address, state (`offline`, `syncing`, `online`, `failed`, `sign-in`), last error |
 | `Folders(s account)` | `a(ssu)` | name, role (`inbox`, `archive`, `trash`, `sent`, `drafts`, `junk` or empty), unread |
 | `NewestUnread(s account, s folder, u limit)` | `a(xxxssssas)` | the newest unread summaries, at most 500 |
 | `Envelope(x id)` | `(xssxssxs(ss)a(ss)a(ss)a(ss)xas)` | id, account, folder, thread, Message-ID, In-Reply-To, date, subject, from, to, cc, reply-to, size, flags |
@@ -130,6 +187,7 @@ the date in Unix seconds and the flags among `seen`, `answered`, `flagged`,
 | `Archive(ax ids)` | | moves to the archive folder |
 | `Delete(ax ids)` | | moves to the trash; in the trash, or with none, expunges |
 | `Sync(s account)` | | syncs every folder now, and reconnects an account that gave up |
+| `SignIn(s account)` | `s` | starts signing in an `oauth` account and answers with the provider's page to open; the account reconnects once it is signed in |
 
 | Signal | Arguments |
 | --- | --- |
@@ -140,14 +198,16 @@ the date in Unix seconds and the flags among `seen`, `answered`, `flagged`,
 
 Errors: `dev.stubbe.lys.Mail1.Error.NoSuchAccount`, `.NoSuchMessage`,
 `.Offline`, and `org.freedesktop.DBus.Error.InvalidArgs` for a bad limit or
-folder.
+folder, or `SignIn` on an account with a password. A sign-in that fails after
+`SignIn` answered is announced as `AccountChanged` with its error.
 
 ## Running it
 
 The package installs `lys-mail.service`, a systemd user unit started with the
 graphical session, and the D-Bus activation file that starts it on first use.
 On NixOS, `services.lys-mail.enable = true;`; with home-manager the same
-option, plus `services.lys-mail.accounts` to write the accounts file.
+option, plus `services.lys-mail.accounts` and `services.lys-mail.oauthClients`
+to write the accounts file.
 
 ```
 lys-mail [-config FILE] [-store FILE] [-body-parser PATH]

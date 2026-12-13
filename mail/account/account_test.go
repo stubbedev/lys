@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/mail/oauth"
 )
 
 const full = `
@@ -280,5 +282,76 @@ func TestEqualTellsAnyChangeOfAnAccount(t *testing.T) {
 		if work.Equal(changed) {
 			t.Errorf("%s: a changed account is equal", name)
 		}
+	}
+}
+
+const signingIn = `
+oauth-clients:
+  google: {client-id: 123.apps.googleusercontent.com, client-secret: not-so-secret}
+  microsoft: {client-id: 00000000-1111-2222-3333-444444444444}
+accounts:
+  - id: gmail
+    identity: {address: ada@gmail.example}
+    oauth: google
+  - id: office
+    identity: {address: ada@office.example}
+    oauth: microsoft
+  - id: own
+    identity: {address: ada@own.example}
+    oauth: google
+    imap: {host: imap.own.example, port: 1993}
+    smtp: {host: smtp.own.example, security: starttls}
+`
+
+func TestParseReadsSignInAccountsWithTheirProvidersServers(t *testing.T) {
+	cfg, err := Parse([]byte(signingIn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gmail, office, own := cfg.Accounts[0], cfg.Accounts[1], cfg.Accounts[2]
+	if gmail.OAuth == nil || gmail.OAuth.Provider.Name != "google" || gmail.OAuth.Client != (oauth.Client{ID: "123.apps.googleusercontent.com", Secret: "not-so-secret"}) {
+		t.Fatalf("gmail signs in with %+v", gmail.OAuth)
+	}
+	if gmail.IMAP != (Server{Host: "imap.gmail.com", Port: 993, Security: TLS, Username: "ada@gmail.example"}) || gmail.SMTP != (Server{Host: "smtp.gmail.com", Port: 465, Security: TLS, Username: "ada@gmail.example"}) {
+		t.Errorf("gmail's servers %+v %+v", gmail.IMAP, gmail.SMTP)
+	}
+	if office.OAuth.Provider.Name != "microsoft" || office.OAuth.Client.Secret != "" || office.IMAP.Host != "outlook.office365.com" || office.SMTP != (Server{Host: "smtp.office365.com", Port: 587, Security: StartTLS, Username: "ada@office.example"}) {
+		t.Errorf("office %+v %+v %+v", office.OAuth, office.IMAP, office.SMTP)
+	}
+	if own.IMAP != (Server{Host: "imap.own.example", Port: 1993, Security: TLS, Username: "ada@own.example"}) || own.SMTP.Port != 587 {
+		t.Errorf("servers given beside a provider %+v %+v", own.IMAP, own.SMTP)
+	}
+	data, err := Encode(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := Parse(data)
+	if err != nil {
+		t.Fatalf("the encoded sign-in accounts do not parse: %v\n%s", err, data)
+	}
+	if !maps.Equal(again.OAuthClients, cfg.OAuthClients) || !slices.EqualFunc(again.Accounts, cfg.Accounts, Account.Equal) {
+		t.Fatalf("round trip %+v, want %+v", again, cfg)
+	}
+}
+
+func TestParseRefusesASignInWithoutItsClient(t *testing.T) {
+	account := "accounts:\n  - id: gmail\n    identity: {address: a@x}\n    oauth: google\n"
+	_, err := Parse([]byte(account))
+	if !errors.Is(err, ErrNoClient) || !strings.Contains(err.Error(), "oauth-clients.google.client-id") || !strings.Contains(err.Error(), "account gmail") {
+		t.Fatalf("a sign-in account without a client: %v", err)
+	}
+	for name, doc := range map[string]string{
+		"another provider's client": "oauth-clients:\n  microsoft: {client-id: x}\n" + account,
+		"an empty client id":        "oauth-clients:\n  google: {client-id: ''}\n" + account,
+		"a padded client id":        "oauth-clients:\n  google: {client-id: ' x'}\n" + account,
+		"an unknown provider":       "oauth-clients:\n  google: {client-id: x}\naccounts:\n  - id: y\n    identity: {address: a@x}\n    oauth: yahoo\n",
+		"an unknown client":         "oauth-clients:\n  yahoo: {client-id: x}\naccounts: []\n",
+	} {
+		if _, err := Parse([]byte(doc)); err == nil {
+			t.Errorf("%s: parsed", name)
+		}
+	}
+	if _, err := Parse([]byte("oauth-clients:\n  google: {client-id: x}\n" + account)); err != nil {
+		t.Errorf("a sign-in account with its client: %v", err)
 	}
 }

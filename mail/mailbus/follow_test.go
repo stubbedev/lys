@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,6 +28,8 @@ import (
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/mailbus"
+	"github.com/stubbedev/lys/mail/oauth"
+	"github.com/stubbedev/lys/mail/oauth/oauthtest"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -50,17 +53,18 @@ func (b *logBuffer) has(s string) bool {
 type followed struct {
 	path    string
 	store   *store.Store
+	svc     *mailbus.Service
 	client  mailapi.Client
+	keyring *oauthtest.Keyring
 	logs    *logBuffer
 	servers map[uint16]*imaptest.Server
 	lists   chan []mailapi.Account
 }
 
-func startFollowing(t *testing.T, servers ...*imaptest.Server) *followed {
+func startService(t *testing.T, hc *http.Client, servers ...*imaptest.Server) *followed {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
 	f := &followed{
-		path: filepath.Join(t.TempDir(), "lys-mail", account.FileName), logs: &logBuffer{},
+		path: filepath.Join(t.TempDir(), "lys-mail", account.FileName), keyring: oauthtest.NewKeyring(), logs: &logBuffer{},
 		servers: map[uint16]*imaptest.Server{}, lists: make(chan []mailapi.Account, 16),
 	}
 	for _, s := range servers {
@@ -78,14 +82,14 @@ func startFollowing(t *testing.T, servers ...*imaptest.Server) *followed {
 	logger := log.New(f.logs, "", 0)
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
-	svc := mailbus.NewService(conn, f.store, parser, logger, func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
+	f.svc = mailbus.NewService(conn, f.store, parser, logger, func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
 		srv, ok := f.servers[a.IMAP.Port]
 		if !ok {
 			return nil, fmt.Errorf("account %s: no test server on port %d", a.ID, a.IMAP.Port)
 		}
 		e, err := imapsync.New(ctx, imapsync.Config{
 			Account: a, Dial: srv.Dial, Store: f.store, Excerpts: parser, Events: events,
-			Password:    func(context.Context) ([]byte, error) { return []byte(imaptest.Password), nil },
+			Credentials: mailbus.Credentials(a, f.keyring, hc, time.Now),
 			Backoff:     imapsync.Backoff{Initial: time.Millisecond, Max: 4 * time.Millisecond, Attempts: 3},
 			IdleRefresh: time.Hour,
 			Log:         logger,
@@ -94,34 +98,43 @@ func startFollowing(t *testing.T, servers ...*imaptest.Server) *followed {
 			return nil, err
 		}
 		return e, nil
-	})
-	release, err := mailbus.Serve(conn, svc)
+	}, mailbus.SignInWith(f.keyring, hc, time.Now))
+	release, err := mailbus.Serve(conn, f.svc)
 	if err != nil {
 		t.Fatal(err)
 	}
 	client := bus.Conn(t)
 	f.client = mailapi.NewClient(client)
-	w, err := dbusx.WatchSignals(ctx, client, dbusx.FromOwner(mailapi.BusName), func(err error) { t.Error(err) },
+	w, err := dbusx.WatchSignals(context.Background(), client, dbusx.FromOwner(mailapi.BusName), func(err error) { t.Error(err) },
 		dbusx.On(mailapi.AccountsChanged, mailapi.Path, func(v mailapi.AccountsEvent, _ dbus.Sequence) error { f.lists <- v.Accounts; return nil }))
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		release()
+		f.svc.Close()
+		_ = w.Stop()
+	})
+	return f
+}
+
+func startFollowing(t *testing.T, servers ...*imaptest.Server) *followed {
+	t.Helper()
+	f := startService(t, &http.Client{Timeout: time.Second}, servers...)
 	watcher, err := account.Watch(f.path, time.Millisecond, func(err error) { t.Error(err) })
 	if err != nil {
 		t.Fatal(err)
 	}
+	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		svc.Follow(ctx, watcher)
+		f.svc.Follow(ctx, watcher)
 	}()
 	t.Cleanup(func() {
 		cancel()
 		<-done
-		svc.Close()
 		_ = watcher.Close()
-		_ = w.Stop()
-		release()
 	})
 	return f
 }
@@ -130,11 +143,22 @@ func testAccount(id string, srv *imaptest.Server) account.Account {
 	return account.Account{
 		ID: account.ID(id), Identity: account.Identity{Address: imaptest.User},
 		IMAP: account.Server{Host: "127.0.0.1", Port: srv.Port()}, SMTP: account.Server{Host: "127.0.0.1"},
+		Watch: []string{account.Inbox}, InitialFetch: account.DefaultInitialFetch, Poll: account.DefaultPoll,
+	}
+}
+
+func (f *followed) passwords(t *testing.T, accounts ...account.Account) {
+	t.Helper()
+	for _, a := range accounts {
+		if err := f.keyring.Store(context.Background(), "", account.Attributes(a.ID, account.IMAP), []byte(imaptest.Password)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
 func (f *followed) write(t *testing.T, accounts ...account.Account) {
 	t.Helper()
+	f.passwords(t, accounts...)
 	if err := account.Save(f.path, account.Config{Accounts: accounts}); err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +367,7 @@ func TestApplyDropsStoredAccountsNoLongerConfigured(t *testing.T) {
 	svc := mailbus.NewService(bus.Conn(t), st, nil, log.New(io.Discard, "", 0), func(ctx context.Context, a account.Account, _ imapsync.Events) (mailbus.Engine, error) {
 		id, err := st.EnsureAccount(ctx, string(a.ID))
 		return &engine{id: id}, err
-	})
+	}, nil)
 	t.Cleanup(svc.Close)
 	if err := svc.Apply(ctx, []account.Account{{ID: "work"}}); err != nil {
 		t.Fatal(err)
@@ -354,5 +378,71 @@ func TestApplyDropsStoredAccountsNoLongerConfigured(t *testing.T) {
 	}
 	if len(accounts) != 1 || accounts[0].Name != "work" {
 		t.Fatalf("accounts after applying %+v", accounts)
+	}
+}
+
+func (f *followed) waitState(t *testing.T, id, state string) mailapi.Account {
+	t.Helper()
+	var got mailapi.Account
+	waittest.Until(t, func() bool {
+		listed, err := f.client.Accounts(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := slices.IndexFunc(listed, func(a mailapi.Account) bool { return a.ID == id })
+		if at < 0 {
+			return false
+		}
+		got = listed[at]
+		return got.State == state
+	}, fmt.Sprintf("account %s to be %s", id, state))
+	return got
+}
+
+func TestSigningInOverTheBusBringsAnAccountOnlineAndARevocationAsksAgain(t *testing.T) {
+	auth := oauthtest.Start(t)
+	srv := imaptest.Start(t)
+	srv.AcceptTokens(func(user, token string) bool { return user == imaptest.User && auth.Valid(token) })
+	f := startService(t, auth.HTTP(), srv)
+	gmail := testAccount("gmail", srv)
+	gmail.IMAP.Username = imaptest.User
+	gmail.OAuth = &account.OAuth{Provider: auth.Provider(oauth.XOAuth2), Client: auth.Client()}
+	plain := testAccount("plain", srv)
+	f.passwords(t, plain)
+	if err := f.svc.Apply(context.Background(), []account.Account{gmail, plain}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.waitState(t, "gmail", mailapi.StateSignIn); !strings.Contains(got.Error, "no test token") {
+		t.Fatalf("an account never signed in: %+v", got)
+	}
+	ctx := context.Background()
+	if _, err := f.client.SignIn(ctx, "plain"); errorName(err) != dbusx.ErrInvalidArgs {
+		t.Fatalf("signing in a password account: %v", err)
+	}
+	if _, err := f.client.SignIn(ctx, "nobody"); errorName(err) != mailapi.ErrNoSuchAccount {
+		t.Fatalf("signing in an unknown account: %v", err)
+	}
+
+	link, err := f.client.SignIn(ctx, "gmail")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := oauthtest.Visit(t, auth.Authorize(t, link)); got != http.StatusOK {
+		t.Fatalf("the redirect answered HTTP %d", got)
+	}
+	f.waitState(t, "gmail", mailapi.StateOnline)
+	tok, ok := f.keyring.Token(t, "gmail", gmail.OAuth.Provider)
+	if !ok || !auth.Valid(tok.Access) {
+		t.Fatalf("the signed-in token %+v (%v)", tok, ok)
+	}
+
+	auth.Expire(tok.Access)
+	auth.Revoke(tok.Refresh)
+	srv.Drop()
+	if got := f.waitState(t, "gmail", mailapi.StateSignIn); !strings.Contains(got.Error, "revoked") {
+		t.Fatalf("a revoked sign-in: %+v", got)
+	}
+	if _, refreshes := auth.Counts(); refreshes != 1 {
+		t.Fatalf("%d refreshes of a revoked token, want 1", refreshes)
 	}
 }

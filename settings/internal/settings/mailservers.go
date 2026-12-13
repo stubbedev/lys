@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -100,6 +101,9 @@ func (s *mailServers) accountRow(a account.Account) *settingRow {
 	row := s.k.row(a.Name, a.Identity.Address)
 	row.AddClass("mail-server")
 	row.SetMedia(s.k.icon(mailIcon), false)
+	if a.OAuth != nil {
+		row.withActions(s.k.secondaryButton(locale.T().Get("settings-mail-server-sign-in"), func() { s.signIn(a.ID) }))
+	}
 	row.withActions(s.k.iconButton("ld-pencil-symbolic", "settings-mail-servers-edit", func() { s.openForm(&a) }))
 	row.withControl(s.k.removeButton("settings-mail-servers-remove", func() { s.askRemove(a) }))
 	return row
@@ -136,6 +140,31 @@ func (s *mailServers) remove(id account.ID) {
 	})
 }
 
+func (s *mailServers) signIn(id account.ID) {
+	if s.busy {
+		return
+	}
+	s.busy = true
+	async(s.k, func() error {
+		link, err := withMail(s.k, func(c mailControl) (string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), sysCallTimeout)
+			defer cancel()
+			return c.signIn(ctx, id)
+		})
+		if err != nil {
+			return err
+		}
+		return s.k.openURI(link)
+	}, func(err error) {
+		s.busy = false
+		if err != nil {
+			s.outcome.Error(locale.T().Get("settings-mail-server-sign-in-failed"), err, nil)
+			return
+		}
+		s.outcome.Clear()
+	})
+}
+
 type mailServerFields struct {
 	host, port *widget.Entry
 	security   *widget.DropdownOf[account.Security]
@@ -144,6 +173,7 @@ type mailServerFields struct {
 type mailServerForm struct {
 	*widget.Box
 	name, identityName, address, username, password *widget.Entry
+	auth                                            *widget.DropdownOf[string]
 	imap, smtp                                      mailServerFields
 	messages                                        *inlineState
 	editing                                         *account.Account
@@ -181,6 +211,13 @@ func (s *mailServers) newForm(editing *account.Account) *mailServerForm {
 	f.name = text("settings-mail-server-name")
 	f.identityName = text("settings-mail-server-identity-name")
 	f.address = text("settings-mail-server-address")
+	auths := []widget.DropdownItem[string]{{Label: t.Get("settings-mail-server-password"), Value: ""}}
+	for _, p := range oauth.All() {
+		auths = append(auths, widget.DropdownItem[string]{Label: p.Title, Value: p.Name})
+	}
+	f.auth = widget.NewDropdownOf(k.face, k.textPx(), auths, 0)
+	f.auth.SetAccessibleName(t.Get("settings-mail-server-auth"))
+	rows.Append(dialogField(k.row(t.Get("settings-mail-server-auth"), ""), f.auth))
 	f.imap = server("settings-mail-server-imap")
 	f.smtp = server("settings-mail-server-smtp")
 	f.username = text("settings-mail-server-username")
@@ -209,6 +246,9 @@ func (sf mailServerFields) fill(s account.Server) {
 }
 
 func (f *mailServerForm) fill(a account.Account) {
+	if a.OAuth != nil {
+		f.auth.SetSelected(1 + slices.IndexFunc(oauth.All(), func(p oauth.Provider) bool { return p.Name == a.OAuth.Provider.Name }))
+	}
 	f.name.SetText(a.Name)
 	f.identityName.SetText(a.Identity.Name)
 	f.address.SetText(a.Identity.Address)
@@ -225,10 +265,14 @@ func (sf mailServerFields) input() mailServerInput {
 }
 
 func (f *mailServerForm) input() mailAccountInput {
-	return mailAccountInput{
+	in := mailAccountInput{
 		name: f.name.Text(), identityName: f.identityName.Text(), address: f.address.Text(), username: f.username.Text(),
-		imap: f.imap.input(), smtp: f.smtp.input(), password: []byte(f.password.Text()),
+		provider: f.auth.Value(), imap: f.imap.input(), smtp: f.smtp.input(),
 	}
+	if in.provider == "" {
+		in.password = []byte(f.password.Text())
+	}
+	return in
 }
 
 func (f *mailServerForm) forgetPassword() { f.password.SetText("") }

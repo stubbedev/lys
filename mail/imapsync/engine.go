@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -27,6 +28,7 @@ const (
 	StateSyncing
 	StateOnline
 	StateFailed
+	StateSignIn
 )
 
 func (s State) String() string {
@@ -37,6 +39,8 @@ func (s State) String() string {
 		return mailapi.StateOnline
 	case StateFailed:
 		return mailapi.StateFailed
+	case StateSignIn:
+		return mailapi.StateSignIn
 	default:
 		return mailapi.StateOffline
 	}
@@ -74,10 +78,25 @@ func (b Backoff) Delay(attempt int) time.Duration {
 
 const DefaultIdleRefresh = 10 * time.Minute
 
+type Credentials interface {
+	Login(ctx context.Context, c *imapclient.Client, username string) error
+}
+
+type Password func(ctx context.Context) ([]byte, error)
+
+func (p Password) Login(ctx context.Context, c *imapclient.Client, username string) error {
+	password, err := p(ctx)
+	if err != nil {
+		return err
+	}
+	defer clear(password)
+	return c.Login(username, string(password)).Wait()
+}
+
 type Config struct {
 	Account     account.Account
 	Dial        Dialer
-	Password    func(ctx context.Context) ([]byte, error)
+	Credentials Credentials
 	Store       *store.Store
 	Excerpts    Excerpter
 	Events      Events
@@ -124,11 +143,14 @@ type Engine struct {
 }
 
 func New(ctx context.Context, cfg Config) (*Engine, error) {
-	if cfg.Dial == nil || cfg.Password == nil || cfg.Store == nil || cfg.Excerpts == nil || cfg.Events == nil || cfg.Log == nil {
-		return nil, fmt.Errorf("account %s: an engine needs a dialer, a password, a store, an excerpter, events and a log", cfg.Account.ID)
+	if cfg.Dial == nil || cfg.Credentials == nil || cfg.Store == nil || cfg.Excerpts == nil || cfg.Events == nil || cfg.Log == nil {
+		return nil, fmt.Errorf("account %s: an engine needs a dialer, credentials, a store, an excerpter, events and a log", cfg.Account.ID)
 	}
 	if cfg.Backoff.Initial <= 0 || cfg.Backoff.Max < cfg.Backoff.Initial || cfg.Backoff.Attempts < 1 {
 		return nil, fmt.Errorf("account %s: backoff %+v: want a positive start within the cap and at least one attempt", cfg.Account.ID, cfg.Backoff)
+	}
+	if cfg.Account.Poll <= 0 || cfg.Account.InitialFetch <= 0 {
+		return nil, fmt.Errorf("account %s: a poll of %v and an initial fetch of %d: want both positive", cfg.Account.ID, cfg.Account.Poll, cfg.Account.InitialFetch)
 	}
 	if cfg.IdleRefresh <= 0 {
 		return nil, fmt.Errorf("account %s: an idle refresh of %v is not positive", cfg.Account.ID, cfg.IdleRefresh)
@@ -178,13 +200,18 @@ func (e *Engine) Run(ctx context.Context) {
 			attempt = 0
 		}
 		attempt++
-		terminal := errors.Is(err, ErrAuth) || errors.Is(err, account.ErrNoPassword)
+		signIn := errors.Is(err, oauth.ErrSignIn)
+		terminal := signIn || errors.Is(err, ErrAuth) || errors.Is(err, account.ErrNoPassword)
 		if terminal || attempt > e.cfg.Backoff.Attempts {
 			if !terminal {
 				err = fmt.Errorf("%w after %d attempts: %w", ErrGaveUp, e.cfg.Backoff.Attempts, err)
 			}
+			state := StateFailed
+			if signIn {
+				state = StateSignIn
+			}
 			e.cfg.Log.Printf("lys-mail: %v; waiting to be asked to sync", err)
-			e.setStatus(Status{State: StateFailed, Err: err})
+			e.setStatus(Status{State: state, Err: err})
 			select {
 			case <-ctx.Done():
 				e.setStatus(Status{State: StateOffline})
@@ -243,14 +270,7 @@ func (e *Engine) connect(ctx context.Context) (*conn, error) {
 	}
 	cn := &conn{e: e, c: c, changed: changed}
 	cn.stop = context.AfterFunc(ctx, func() { _ = c.Close() })
-	password, err := e.cfg.Password(ctx)
-	if err != nil {
-		cn.close()
-		return nil, e.fail("", "read the password", err)
-	}
-	err = c.Login(e.cfg.Account.IMAP.Username, string(password)).Wait()
-	clear(password)
-	if err != nil {
+	if err := e.cfg.Credentials.Login(ctx, c, e.cfg.Account.IMAP.Username); err != nil {
 		cn.close()
 		if _, ok := errors.AsType[*imap.Error](err); ok {
 			return nil, e.fail("", "log in as "+e.cfg.Account.IMAP.Username, fmt.Errorf("%w: %w", ErrAuth, err))

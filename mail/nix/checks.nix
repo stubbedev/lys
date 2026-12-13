@@ -9,7 +9,7 @@
     ...
   }: let
     pkg = self.packages.${pkgs.stdenv.hostPlatform.system}.lys-mail;
-    home = accounts:
+    home = settings:
       (inputs.home-manager.lib.homeManagerConfiguration {
         inherit pkgs;
         modules = [
@@ -20,22 +20,31 @@
               homeDirectory = "/home/u";
               stateVersion = "25.11";
             };
-            services.lys-mail = {
-              enable = true;
-              inherit accounts;
-            };
+            services.lys-mail = {enable = true;} // settings;
           }
         ];
       }).config;
-    configured = home [
-      {
-        id = "work";
-        identity.address = "ada@example.org";
-        imap.host = "imap.example.org";
-        smtp.host = "smtp.example.org";
-      }
-    ];
-    bare = home [];
+    configured = home {
+      accounts = [
+        {
+          id = "work";
+          identity.address = "ada@example.org";
+          imap.host = "imap.example.org";
+          smtp.host = "smtp.example.org";
+        }
+      ];
+    };
+    signingIn = home {
+      accounts = [
+        {
+          id = "gmail";
+          identity.address = "ada@gmail.example";
+          oauth = "google";
+        }
+      ];
+      oauthClients.google.client-id = "1234-abcd.apps.googleusercontent.com";
+    };
+    bare = home {};
     nixos =
       (inputs.nixpkgs.lib.nixosSystem {
         inherit (pkgs.stdenv.hostPlatform) system;
@@ -70,6 +79,9 @@
       ${fail (bare.xdg.configFile ? "lys-mail/accounts.yaml") "no accounts still writes an accounts file"}
       grep -qxF 'accounts:' ${configured.xdg.configFile."lys-mail/accounts.yaml".source}
       grep -qF 'id: work' ${configured.xdg.configFile."lys-mail/accounts.yaml".source}
+      if grep -qF 'oauth-clients' ${configured.xdg.configFile."lys-mail/accounts.yaml".source}; then echo 'no OAuth clients still writes oauth-clients' >&2; exit 1; fi
+      grep -qxF 'oauth-clients:' ${signingIn.xdg.configFile."lys-mail/accounts.yaml".source}
+      grep -qF 'client-id: 1234-abcd.apps.googleusercontent.com' ${signingIn.xdg.configFile."lys-mail/accounts.yaml".source}
       touch $out
     '';
 

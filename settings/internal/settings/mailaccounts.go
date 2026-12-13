@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/secrets/client"
 )
 
@@ -32,6 +33,7 @@ type mailControl interface {
 	save(ctx context.Context, cfg account.Config, id account.ID, password []byte) error
 	remove(ctx context.Context, cfg account.Config, id account.ID) error
 	folders(ctx context.Context) ([]string, error)
+	signIn(ctx context.Context, id account.ID) (string, error)
 }
 
 type mailServerInput struct {
@@ -42,6 +44,7 @@ type mailServerInput struct {
 
 type mailAccountInput struct {
 	name, identityName, address, username string
+	provider                              string
 	imap, smtp                            mailServerInput
 	password                              []byte
 }
@@ -68,8 +71,13 @@ func mailAccountID(name string) (account.ID, formProblem) {
 	return id, ""
 }
 
-func (in mailServerInput) server(username string) (account.Server, formProblem) {
+func (in mailServerInput) server(username string, oauth *account.OAuth, proto account.Protocol) (account.Server, formProblem) {
 	host := strings.TrimSpace(in.host)
+	if host == "" && oauth != nil {
+		s := account.DefaultServer(oauth.Provider, proto)
+		s.Username = username
+		return s, ""
+	}
 	if host == "" {
 		return account.Server{}, mailNoServer
 	}
@@ -84,22 +92,31 @@ func (in mailServerInput) server(username string) (account.Server, formProblem) 
 	return s, ""
 }
 
-func (in mailAccountInput) account(id account.ID) (account.Account, formProblem) {
+func (in mailAccountInput) oauth(cfg account.Config) *account.OAuth {
+	p, ok := oauth.Lookup(in.provider)
+	if !ok {
+		return nil
+	}
+	return &account.OAuth{Provider: p, Client: cfg.OAuthClients[p.Name]}
+}
+
+func (in mailAccountInput) account(cfg account.Config, id account.ID) (account.Account, formProblem) {
 	name := strings.TrimSpace(in.name)
 	if name == "" {
 		return account.Account{}, mailNoName
 	}
+	signIn := in.oauth(cfg)
 	username := strings.TrimSpace(in.username)
-	imap, problem := in.imap.server(username)
+	imap, problem := in.imap.server(username, signIn, account.IMAP)
 	if problem != "" {
 		return account.Account{}, problem
 	}
-	smtp, problem := in.smtp.server(username)
+	smtp, problem := in.smtp.server(username, signIn, account.SMTP)
 	if problem != "" {
 		return account.Account{}, problem
 	}
 	return account.Account{
-		ID: id, Name: name, IMAP: imap, SMTP: smtp,
+		ID: id, Name: name, OAuth: signIn, IMAP: imap, SMTP: smtp,
 		Identity: account.Identity{Name: strings.TrimSpace(in.identityName), Address: strings.TrimSpace(in.address)},
 	}, ""
 }
@@ -116,14 +133,14 @@ func addMailAccount(cfg account.Config, in mailAccountInput) (account.Config, ac
 	if mailAccountIndex(cfg, id) >= 0 {
 		return cfg, "", mailTaken
 	}
-	if len(in.password) == 0 {
+	if len(in.password) == 0 && in.provider == "" {
 		return cfg, "", mailNoPassword
 	}
-	a, problem := in.account(id)
+	a, problem := in.account(cfg, id)
 	if problem != "" {
 		return cfg, "", problem
 	}
-	return account.Config{Accounts: append(slices.Clone(cfg.Accounts), a)}, id, ""
+	return account.Config{OAuthClients: cfg.OAuthClients, Accounts: append(slices.Clone(cfg.Accounts), a)}, id, ""
 }
 
 func editMailAccount(cfg account.Config, id account.ID, in mailAccountInput) (account.Config, formProblem) {
@@ -131,19 +148,19 @@ func editMailAccount(cfg account.Config, id account.ID, in mailAccountInput) (ac
 	if at < 0 {
 		return cfg, mailTaken
 	}
-	a, problem := in.account(id)
+	a, problem := in.account(cfg, id)
 	if problem != "" {
 		return cfg, problem
 	}
 	old := cfg.Accounts[at]
 	a.Watch, a.Archive, a.Trash, a.InitialFetch, a.Poll = old.Watch, old.Archive, old.Trash, old.InitialFetch, old.Poll
-	out := account.Config{Accounts: slices.Clone(cfg.Accounts)}
+	out := account.Config{OAuthClients: cfg.OAuthClients, Accounts: slices.Clone(cfg.Accounts)}
 	out.Accounts[at] = a
 	return out, ""
 }
 
 func dropMailAccount(cfg account.Config, id account.ID) account.Config {
-	return account.Config{Accounts: slices.DeleteFunc(slices.Clone(cfg.Accounts), func(a account.Account) bool { return a.ID == id })}
+	return account.Config{OAuthClients: cfg.OAuthClients, Accounts: slices.DeleteFunc(slices.Clone(cfg.Accounts), func(a account.Account) bool { return a.ID == id })}
 }
 
 type mailKeyring interface {
@@ -155,6 +172,7 @@ type mailService interface {
 	Accounts(ctx context.Context) ([]mailapi.Account, error)
 	Folders(ctx context.Context, account string) ([]mailapi.Folder, error)
 	Sync(ctx context.Context, account string) error
+	SignIn(ctx context.Context, account string) (string, error)
 }
 
 type mailFiles struct {
@@ -204,7 +222,17 @@ func (m mailFiles) remove(ctx context.Context, cfg account.Config, id account.ID
 			return fmt.Errorf("account %s: forget the %s password: %w", id, p, err)
 		}
 	}
+	if at := mailAccountIndex(cfg, id); at >= 0 && cfg.Accounts[at].OAuth != nil {
+		p := cfg.Accounts[at].OAuth.Provider
+		if err := m.keyring.Delete(ctx, oauth.Attributes(string(id), p)); err != nil {
+			return fmt.Errorf("account %s: forget the %s sign-in: %w", id, p.Name, err)
+		}
+	}
 	return nil
+}
+
+func (m mailFiles) signIn(ctx context.Context, id account.ID) (string, error) {
+	return m.service.SignIn(ctx, string(id))
 }
 
 func (m mailFiles) folders(ctx context.Context) ([]string, error) {
