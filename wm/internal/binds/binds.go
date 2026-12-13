@@ -320,11 +320,12 @@ func Duplicates(binds []Bind) [][2]int {
 var ErrBadFlags = errors.New("bad bind flags")
 
 func (b Bind) Normalized() (Bind, error) {
-	if _, tap := b.Chord.Trigger.(Tap); tap {
+	kind := slotOf("", 0, b.Chord.Trigger).kind
+	if kind == kindTap {
 		b.Flags.Release = true
 	}
 	f := b.Flags
-	_, scroll := b.Chord.Trigger.(Scroll)
+	scroll := kind == kindScroll
 	switch {
 	case f.LongPress < 0 || f.Cooldown < 0:
 		return Bind{}, fmt.Errorf("%w: %s: long_press and cooldown cannot be negative", ErrBadFlags, b.Action)
