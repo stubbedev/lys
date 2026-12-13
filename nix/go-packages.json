@@ -8801,6 +8801,7 @@
       "lib/third_party/godbus",
       "lib/third_party/gomath",
       "lib/wallclock",
+      "lib/wlr",
       "lib/xdg",
       "lib/xkb",
       "login/internal/auth",
