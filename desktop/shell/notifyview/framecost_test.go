@@ -36,7 +36,7 @@ func framePopup(t *testing.T, mode treetest.DrawMode, num int) (*treetest.Frames
 		Summary: "Lunch on Friday?", Body: "Are we still on for <b>noon</b> at the usual place? I booked a table for four.",
 		Actions: []Action{{Label: "Reply"}, {Label: "Mark read"}},
 	}
-	card := NewCard(cfg, treetest.Font(t), cardNow, c, Handlers{Icons: widgets.NewFileIcons(func(fn func()) { fn() })})
+	card := NewCard(Env{Config: cfg, Font: treetest.Font(t), Now: cardNow}, c, Handlers{Icons: widgets.NewFileIcons(func(fn func()) { fn() })})
 	rev := widget.NewRevealer(card.Root)
 	rev.SetGenieEdge(reveal.GenieEdge(true))
 	list.Append(rev, false)

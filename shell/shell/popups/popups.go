@@ -583,7 +583,7 @@ func (p *Popups) newCard(n *notifications.Notification) *card {
 	if _, ok := n.DefaultAction(); ok {
 		h.Open = func() { p.invokeDefault(id) }
 	}
-	c.Card = notifyview.NewCard(p.cfg, p.font, p.now(), p.content(n), h)
+	c.Card = notifyview.NewCard(notifyview.Env{Config: p.cfg, Font: p.font, Now: p.now()}, p.content(n), h)
 	c.rev = widget.NewRevealer(c.Root)
 	c.rev.SetGenieEdge(reveal.GenieEdge(popupAtTop(p.cfg.Notification.PopupPosition)))
 	c.swipe = widget.NewSwipeDismiss(c.rev)

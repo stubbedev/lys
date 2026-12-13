@@ -67,6 +67,14 @@ type Content struct {
 	Attachment string
 }
 
+// Env is what a card is drawn under: the config, the font, and the
+// moment its age is read at.
+type Env struct {
+	Config *config.Config
+	Font   render.Font
+	Now    time.Time
+}
+
 // Handlers are what a card's parts do.
 type Handlers struct {
 	// Close is the close button.
@@ -111,8 +119,9 @@ type Card struct {
 	shown    Content
 }
 
-// NewCard builds the card showing c under cfg, its age read at now.
-func NewCard(cfg *config.Config, font render.Font, now time.Time, c Content, h Handlers) *Card {
+// NewCard builds the card showing c under env.
+func NewCard(env Env, c Content, h Handlers) *Card {
+	cfg, font := env.Config, env.Font
 	notif := cfg.Notification
 	th := widget.Current()
 	k := &Card{font: font, px: widgets.TextPx(styling.Body, float64(cfg.Styling.Scale)), handlers: h, shown: c}
@@ -149,7 +158,7 @@ func NewCard(cfg *config.Config, font render.Font, now time.Time, c Content, h H
 	k.Count.AddClass("notification-popup-count")
 	k.Count.SetVisible(false)
 	k.Head.AddAction(k.Count)
-	k.Time = widget.NewLabel(widget.TextFace{Font: font, Px: k.px}, TimeLabel(RelativeTime(now, c.Added), "notification-popup"), 0)
+	k.Time = widget.NewLabel(widget.TextFace{Font: font, Px: k.px}, TimeLabel(RelativeTime(env.Now, c.Added), "notification-popup"), 0)
 	k.Time.AddClass("notification-popup-time", css.Caption, css.DimLabel)
 	k.Head.AddAction(k.Time)
 	if look := LookButton(c.Attachment, h.Look, cardGlyphPx); look != nil {
@@ -201,14 +210,14 @@ func NewCard(cfg *config.Config, font render.Font, now time.Time, c Content, h H
 	return k
 }
 
-// Preview is the card showing c under cfg, its age read at now, at the
-// card's width; its buttons do nothing, and icons shows its file icon.
-// It shows no close button: that shows only while the pointer is over a
-// card, which a preview never has, and the room it keeps would end the
-// age short of the body.
-func Preview(cfg *config.Config, font render.Font, now time.Time, c Content, icons *widgets.FileIcons) *widget.Box {
+// Preview is the card showing c under env, at the card's width; its
+// buttons do nothing, and icons shows its file icon. It shows no close
+// button: that shows only while the pointer is over a card, which a
+// preview never has, and the room it keeps would end the age short of
+// the body.
+func Preview(env Env, c Content, icons *widgets.FileIcons) *widget.Box {
 	none := func() {}
-	k := NewCard(cfg, font, now, c, Handlers{
+	k := NewCard(env, c, Handlers{
 		Close:      none,
 		Action:     func(int) {},
 		Reply:      func(string) {},
@@ -218,7 +227,7 @@ func Preview(cfg *config.Config, font render.Font, now time.Time, c Content, ico
 	})
 	k.Close.SetVisible(false)
 	sized := widget.NewBox(widget.Column, 0, 0)
-	sized.SetInlineStyle(styling.WidthStyle(Width(float64(cfg.Styling.Scale))))
+	sized.SetInlineStyle(styling.WidthStyle(Width(float64(env.Config.Styling.Scale))))
 	sized.Append(k.Root, false)
 	return sized
 }

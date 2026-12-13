@@ -57,7 +57,7 @@ func TestALookButtonLooksAtTheAttachment(t *testing.T) {
 		content := sampleContent()
 		content.Icon = Icon{File: path}
 		content.Attachment = c.attachment
-		k := NewCard(config.Defaults(), treetest.Font(t), cardNow, content, h)
+		k := NewCard(Env{Config: config.Defaults(), Font: treetest.Font(t), Now: cardNow}, content, h)
 		buttons := treetest.WithClass(k.Root, "notification-look")
 		if c.attachment == "" || !c.look {
 			if len(buttons) != 0 {

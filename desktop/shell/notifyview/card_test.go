@@ -38,7 +38,7 @@ func TestAPreviewFollowsItsConfig(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Notification.PopupShadow = true
 	cfg.Notification.PopupUrgencyBar = config.UrgencyBarThresholdNormal
-	preview := Preview(cfg, treetest.Font(t), cardNow, sampleContent(), widgets.NewFileIcons(func(func()) {}))
+	preview := Preview(Env{Config: cfg, Font: treetest.Font(t), Now: cardNow}, sampleContent(), widgets.NewFileIcons(func(func()) {}))
 	card := onlyCard(t, preview)
 	if !card.HasClass("shadow") || !card.HasClass("urgency-bar") || !card.HasClass("normal") {
 		t.Errorf("a shadowed card whose urgency reaches the bar previews as %v", card.Classes())
@@ -55,14 +55,14 @@ func TestAPreviewFollowsItsConfig(t *testing.T) {
 
 	cfg.Notification.PopupShadow = false
 	cfg.Notification.PopupUrgencyBar = config.UrgencyBarThresholdCritical
-	card = onlyCard(t, Preview(cfg, treetest.Font(t), cardNow, sampleContent(), widgets.NewFileIcons(func(func()) {})))
+	card = onlyCard(t, Preview(Env{Config: cfg, Font: treetest.Font(t), Now: cardNow}, sampleContent(), widgets.NewFileIcons(func(func()) {})))
 	if card.HasClass("shadow") || card.HasClass("urgency-bar") {
 		t.Errorf("no shadow and a critical-only bar preview a normal card as %v", card.Classes())
 	}
 	if widget.CursorNameOf(card) != "" {
 		t.Error("a preview takes clicks like a card with a default action")
 	}
-	k := NewCard(cfg, treetest.Font(t), cardNow, sampleContent(), Handlers{Close: func() {}, Icons: widgets.NewFileIcons(func(fn func()) { fn() })})
+	k := NewCard(Env{Config: cfg, Font: treetest.Font(t), Now: cardNow}, sampleContent(), Handlers{Close: func() {}, Icons: widgets.NewFileIcons(func(fn func()) { fn() })})
 	if k.Close.TooltipText() != i18n.T("notification-popup-close") {
 		t.Error("the close button is not named by its tooltip")
 	}
@@ -76,7 +76,7 @@ const itemBorder = 1
 // preview shows no close button, and its age ends where its body does.
 func TestAPreviewsAgeEndsWhereItsBodyDoes(t *testing.T) {
 	cfg := config.Defaults()
-	preview := Preview(cfg, treetest.Font(t), cardNow, Content{
+	preview := Preview(Env{Config: cfg, Font: treetest.Font(t), Now: cardNow}, Content{
 		App: "mail", Icon: Icon{Name: FallbackIcon}, Added: cardNow, Summary: "Hello",
 		Body: "This is how notifications look with your settings, long enough to fill the line",
 	}, widgets.NewFileIcons(func(func()) {}))
@@ -103,7 +103,7 @@ func TestAPreviewsAgeEndsWhereItsBodyDoes(t *testing.T) {
 
 func TestACardShowsAnUpdateInPlace(t *testing.T) {
 	var pressed []int
-	k := NewCard(config.Defaults(), treetest.Font(t), cardNow, sampleContent(), Handlers{
+	k := NewCard(Env{Config: config.Defaults(), Font: treetest.Font(t), Now: cardNow}, sampleContent(), Handlers{
 		Close: func() {}, Action: func(i int) { pressed = append(pressed, i) }, Icons: widgets.NewFileIcons(func(fn func()) { fn() }),
 	})
 	if k.Actions.Visible() || len(k.Actions.Children()) != 0 || k.Progress.Visible() {
