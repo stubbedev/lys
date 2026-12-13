@@ -31,7 +31,7 @@ func TestHeadlessTwoScreencopyStreamsOfOneStillOutput(t *testing.T) {
 	regions := []image.Rectangle{image.Rect(10, 20, 110, 70), image.Rect(200, 100, 300, 150)}
 	streams := make([]*capture.Stream, 0, len(regions))
 	for i, r := range regions {
-		s, err := capture.OpenRegionStream(out.Name, r, false)
+		s, err := capture.OpenRegionStream(out.Name, r, capture.CursorHidden)
 		if err != nil {
 			t.Fatalf("region %d: %v", i, err)
 		}
@@ -69,7 +69,7 @@ func TestHeadlessTwoScreencopySessionsOfOneRegion(t *testing.T) {
 	p.Run()
 	out := c.Outputs()[0]
 	region := image.Rect(10, 20, 110, 70)
-	format, err := c.DmabufRegionFormat(out, region, false)
+	format, err := c.DmabufRegionFormat(out, region, capture.CursorHidden)
 	if errors.Is(err, capture.ErrUnsupported) {
 		t.Skip("compositor offers no dmabuf screencopy target")
 	}
@@ -79,7 +79,7 @@ func TestHeadlessTwoScreencopySessionsOfOneRegion(t *testing.T) {
 	var sessions []capture.DmabufCapture
 	var bufs []*capture.DmabufBuffer
 	for i := range 2 {
-		s, err := c.OpenRegionDmabufCapture(out, region, false)
+		s, err := c.OpenRegionDmabufCapture(out, region, capture.CursorHidden)
 		if err != nil {
 			t.Fatalf("session %d: %v", i, err)
 		}

@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/recorder/webcamframe"
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -81,9 +82,9 @@ func NewGPUEngine(picker Picker, audio *pulse.Service, logical LogicalSize, focu
 
 // OpenSession implements Engine: the remembered output or region, else
 // the one the user picks, opened for capture on its GPU.
-func (e *GPUEngine) OpenSession(ctx context.Context, showCursor bool) (Session, error) {
+func (e *GPUEngine) OpenSession(ctx context.Context, cursor capture.CursorMode) (Session, error) {
 	if target, ok := e.rememberedSource(); ok {
-		s, err := openScreen(target, showCursor, e.logical, e.openDevice)
+		s, err := openScreen(target, cursor, e.logical, e.openDevice)
 		if !errors.Is(err, errOutputGone) {
 			return e.session(s, err)
 		}
@@ -94,7 +95,7 @@ func (e *GPUEngine) OpenSession(ctx context.Context, showCursor bool) (Session, 
 	if err != nil {
 		return nil, err
 	}
-	s, err := openScreen(target, showCursor, e.logical, e.openDevice)
+	s, err := openScreen(target, cursor, e.logical, e.openDevice)
 	if err == nil && remember {
 		e.rememberSource(target)
 	}
@@ -103,7 +104,7 @@ func (e *GPUEngine) OpenSession(ctx context.Context, showCursor bool) (Session, 
 
 // OpenOutput implements Engine: output, or the focused one, opened for
 // capture on its GPU with no picker.
-func (e *GPUEngine) OpenOutput(output string, showCursor bool) (Session, error) {
+func (e *GPUEngine) OpenOutput(output string, cursor capture.CursorMode) (Session, error) {
 	if output == config.ReplayOutputFocused {
 		focused, ok := e.focused()
 		if !ok {
@@ -111,7 +112,7 @@ func (e *GPUEngine) OpenOutput(output string, showCursor bool) (Session, error) 
 		}
 		output = focused
 	}
-	return e.session(openScreen(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: output}, showCursor, e.logical, e.openDevice))
+	return e.session(openScreen(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: output}, cursor, e.logical, e.openDevice))
 }
 
 // recordable is a target the recorder captures: an output or a region.

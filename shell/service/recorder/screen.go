@@ -65,7 +65,7 @@ func (b screenBuffer) close() {
 // coordinates (measured by logical), for capture into a buffer the
 // device the compositor names can encode. A device without an H.264
 // encoder is ErrNoVideoEncoder, found before any buffer is allocated.
-func openScreen(target sharepicker.Target, cursor bool, logical LogicalSize, openDevice func(uint64) (*gpu.Device, error)) (_ *screen, err error) {
+func openScreen(target sharepicker.Target, cursor capture.CursorMode, logical LogicalSize, openDevice func(uint64) (*gpu.Device, error)) (_ *screen, err error) {
 	output := target.Name
 	c, err := capture.Connect()
 	if err != nil {
@@ -121,7 +121,7 @@ func openScreen(target sharepicker.Target, cursor bool, logical LogicalSize, ope
 
 // outputDmabufFormat is the dmabuf layout the output's capture prefers,
 // read from a capture opened for it and closed again.
-func outputDmabufFormat(c *capture.Client, o capture.Output, cursor bool) (capture.DmabufFormat, error) {
+func outputDmabufFormat(c *capture.Client, o capture.Output, cursor capture.CursorMode) (capture.DmabufFormat, error) {
 	probe, err := c.OpenOutputDmabufCapture(o, cursor)
 	if err != nil {
 		return capture.DmabufFormat{}, err
@@ -179,7 +179,7 @@ type probedBuffer struct {
 // probe allocates a buffer in modifier, has the compositor import it,
 // and has a new capture of the output copy its first frame into it: the
 // capture the recording then goes on with.
-func (s *screen) probe(offered capture.DmabufFormat, modifier fourcc.Modifier, cursor bool) (probedBuffer, error) {
+func (s *screen) probe(offered capture.DmabufFormat, modifier fourcc.Modifier, cursor capture.CursorMode) (probedBuffer, error) {
 	b, err := s.allocate(offered, modifier)
 	if err != nil {
 		return probedBuffer{}, err

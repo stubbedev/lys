@@ -15,6 +15,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,16 +28,27 @@ func main() {
 	output := flag.String("output", "", "capture this output by connector name")
 	window := flag.String("window", "", "capture the toplevel whose title or app id contains this")
 	monitor := flag.Bool("monitor", false, "follow the output continuously, writing a PNG per changed frame")
-	cursor := flag.Bool("cursor", false, "composite the pointer into the frames")
+	cursor := capture.CursorHidden
+	flag.BoolFunc("cursor", "composite the pointer into the frames", func(v string) error {
+		painted, err := strconv.ParseBool(v)
+		if err != nil {
+			return err
+		}
+		cursor = capture.CursorHidden
+		if painted {
+			cursor = capture.CursorPainted
+		}
+		return nil
+	})
 	frames := flag.Int("n", 0, "stop after this many monitored frames (0: until interrupted)")
 	out := flag.String("out", "", "output PNG file (screenshots) or pattern like frame%03d.png (monitor)")
 	flag.Parse()
-	if err := run(*list, *output, *window, *monitor, *cursor, *frames, *out); err != nil {
+	if err := run(*list, *output, *window, *monitor, cursor, *frames, *out); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(list bool, outputName, window string, monitor, cursor bool, frames int, out string) error {
+func run(list bool, outputName, window string, monitor bool, cursor capture.CursorMode, frames int, out string) error {
 	client, err := capture.Connect()
 	if err != nil {
 		return err
@@ -88,7 +100,7 @@ func listAll(client *capture.Client) error {
 	return nil
 }
 
-func shootOutput(client *capture.Client, name string, cursor bool, path string) error {
+func shootOutput(client *capture.Client, name string, cursor capture.CursorMode, path string) error {
 	out, ok := client.OutputByName(name)
 	if !ok {
 		return fmt.Errorf("lys-ui-capture: no output %q", name)
@@ -100,7 +112,7 @@ func shootOutput(client *capture.Client, name string, cursor bool, path string) 
 	return writePNG(frame, path)
 }
 
-func shootWindow(client *capture.Client, needle string, cursor bool, path string) error {
+func shootWindow(client *capture.Client, needle string, cursor capture.CursorMode, path string) error {
 	if !client.HasToplevelCapture() {
 		return capture.ErrUnsupported
 	}
@@ -120,7 +132,7 @@ func shootWindow(client *capture.Client, needle string, cursor bool, path string
 	return fmt.Errorf("lys-ui-capture: no window matches %q", needle)
 }
 
-func monitorOutput(name string, cursor bool, frames int, pattern string) error {
+func monitorOutput(name string, cursor capture.CursorMode, frames int, pattern string) error {
 	stream, err := capture.OpenOutputStream(name, cursor)
 	if err != nil {
 		return err

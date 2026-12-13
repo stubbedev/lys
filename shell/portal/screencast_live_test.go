@@ -18,7 +18,7 @@ import (
 // from, on a connection of its own.
 func windowShareSource(t *testing.T, id string) *extSource {
 	t.Helper()
-	s, err := capture.OpenToplevelStream(id, false)
+	s, err := capture.OpenToplevelStream(id, capture.CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}

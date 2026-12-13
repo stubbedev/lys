@@ -96,7 +96,7 @@ func TestRecordsTransformedOutputsAndRegionsUpright(t *testing.T) {
 				e := NewGPUEngine(&fakePicker{reply: "/" + target.Payload()}, nil, layout, noFocus, "")
 				wall := newFakeWall(time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC), transformPeriod)
 				e.wall = wall
-				s, err := e.OpenSession(context.Background(), false)
+				s, err := e.OpenSession(context.Background(), capture.CursorHidden)
 				if err != nil {
 					t.Fatal(err)
 				}

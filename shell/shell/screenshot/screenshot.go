@@ -28,6 +28,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/lib/atomicfile"
+	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -104,7 +105,7 @@ type Host struct {
 
 	// frozen stands in for the all-outputs capture (with the pointer
 	// or not) in tests.
-	frozen func(pointer bool) ([]frozenOutput, error)
+	frozen func(cursor capture.CursorMode) ([]frozenOutput, error)
 
 	// interactive is every overlay request running, so Dismiss can take
 	// down the one at a handle; a refused request is one for as long as
@@ -124,7 +125,7 @@ type overlayRequest struct {
 // where [modules.screenshot] says, then copied and announced as it
 // says. Every mode answers ErrBusy while a capture overlay is open.
 func (h *Host) Capture(c portaldialogs.Caller, mode config.ScreenshotMode, target string) (string, error) {
-	img, ok, err := h.grab(c, mode, target, false)
+	img, ok, err := h.grab(c, mode, target, capture.CursorHidden)
 	if err != nil || !ok {
 		return "", err
 	}
@@ -133,11 +134,11 @@ func (h *Host) Capture(c portaldialogs.Caller, mode config.ScreenshotMode, targe
 
 // CapturePrivate takes a screenshot for an app: saved to a file of its
 // own in lys-shell's cache, with none of the user's save, clipboard or
-// notification settings applied, the pointer composited in when
-// pointer is set. "" is a cancelled selection; every mode answers ErrBusy
+// notification settings applied, the pointer composited in as cursor
+// says. "" is a cancelled selection; every mode answers ErrBusy
 // while a capture overlay is open.
-func (h *Host) CapturePrivate(c portaldialogs.Caller, mode config.ScreenshotMode, target string, pointer bool) (string, error) {
-	img, ok, err := h.grab(c, mode, target, pointer)
+func (h *Host) CapturePrivate(c portaldialogs.Caller, mode config.ScreenshotMode, target string, cursor capture.CursorMode) (string, error) {
+	img, ok, err := h.grab(c, mode, target, cursor)
 	if err != nil || !ok {
 		return "", err
 	}
@@ -175,12 +176,12 @@ func (h *Host) dismissable(handle string) (ctx context.Context, done func()) {
 	}
 }
 
-// grab captures the image for a mode, with the pointer when pointer is
-// set; ok is false for a cancelled region. A region is admitted by its
+// grab captures the image for a mode, with the pointer as cursor says;
+// ok is false for a cancelled region. A region is admitted by its
 // overlay's session, every other mode by the gate here.
-func (h *Host) grab(c portaldialogs.Caller, mode config.ScreenshotMode, target string, pointer bool) (*image.RGBA, bool, error) {
+func (h *Host) grab(c portaldialogs.Caller, mode config.ScreenshotMode, target string, cursor capture.CursorMode) (*image.RGBA, bool, error) {
 	if mode == config.ScreenshotRegion {
-		return h.captureRegion(c, pointer)
+		return h.captureRegion(c, cursor)
 	}
 	end, err := h.Gate.Instant()
 	if err != nil {
@@ -193,17 +194,17 @@ func (h *Host) grab(c portaldialogs.Caller, mode config.ScreenshotMode, target s
 		if name == "" && h.Focus != nil {
 			name, _ = h.Focus.FocusedOutput()
 		}
-		img, err := captureOutput(name, pointer)
+		img, err := captureOutput(name, cursor)
 		return img, err == nil, err
 	case config.ScreenshotScreen:
-		img, err := h.captureFullScreen(pointer)
+		img, err := h.captureFullScreen(cursor)
 		return img, err == nil, err
 	case config.ScreenshotWindow:
 		t := windowTarget{identifier: target}
 		if target == "" && h.Focus != nil {
 			t = h.Focus.ActiveWindow()
 		}
-		img, err := captureWindow(t, pointer)
+		img, err := captureWindow(t, cursor)
 		return img, err == nil, err
 	}
 	return nil, false, fmt.Errorf("unknown screenshot mode %q", mode)
@@ -379,11 +380,11 @@ func noticeAction(n Notice, key string) Action {
 	return Action(key)
 }
 
-func (h *Host) captureAll(pointer bool) ([]frozenOutput, error) {
+func (h *Host) captureAll(cursor capture.CursorMode) ([]frozenOutput, error) {
 	if h.frozen != nil {
-		return h.frozen(pointer)
+		return h.frozen(cursor)
 	}
-	return captureAllOutputs(&h.mem, pointer)
+	return captureAllOutputs(&h.mem, cursor)
 }
 
 // release lets go of frozen frames nothing will draw again: the GPU
@@ -419,7 +420,7 @@ func (h *Host) logical() map[string]regionoverlay.Monitor {
 // (so transient popups survive), show the overlay over those frames, and
 // crop the selection out of the frame of its output. Not ok means the user
 // cancelled.
-func (h *Host) captureRegion(c portaldialogs.Caller, pointer bool) (*image.RGBA, bool, error) {
+func (h *Host) captureRegion(c portaldialogs.Caller, cursor capture.CursorMode) (*image.RGBA, bool, error) {
 	ctx, done := h.dismissable(c.Handle)
 	defer done()
 	var (
@@ -430,7 +431,7 @@ func (h *Host) captureRegion(c portaldialogs.Caller, pointer bool) (*image.RGBA,
 	defer func() { h.release(frozen) }()
 	sel, ok, err := h.Region.Request(ctx, func() (map[string]render.StillImage, error) {
 		var err error
-		if frozen, err = h.captureAll(pointer); err != nil {
+		if frozen, err = h.captureAll(cursor); err != nil {
 			return nil, err
 		}
 		frames, logical = framesOf(frozen), h.logical()
@@ -458,8 +459,8 @@ func (h *Host) captureRegion(c portaldialogs.Caller, pointer bool) (*image.RGBA,
 
 // captureFullScreen composites every output into one image spanning
 // the layout's bounding box, grim's whole-screen grab.
-func (h *Host) captureFullScreen(pointer bool) (*image.RGBA, error) {
-	frozen, err := h.captureAll(pointer)
+func (h *Host) captureFullScreen(cursor capture.CursorMode) (*image.RGBA, error) {
+	frozen, err := h.captureAll(cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -521,7 +522,7 @@ func (h *Host) pick(caller portaldialogs.Caller, opts colorpicker.Options) (colo
 	defer func() { h.release(frozen) }()
 	return h.Picker.Request(ctx, func() (map[string]render.StillImage, error) {
 		var err error
-		if frozen, err = h.captureAll(false); err != nil {
+		if frozen, err = h.captureAll(capture.CursorHidden); err != nil {
 			return nil, err
 		}
 		if len(frozen) == 0 {

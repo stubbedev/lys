@@ -76,7 +76,7 @@ func (s *State) StartReplay() {
 func (s *State) runReplay(gen uint64) {
 	cfg := s.config()
 	opts := BuildOptions(cfg, s.now())
-	session, err := s.engine.OpenOutput(cfg.Replay.Output, opts.ShowCursor)
+	session, err := s.engine.OpenOutput(cfg.Replay.Output, opts.Cursor)
 	if err != nil {
 		s.replayFailed(gen, err)
 		return

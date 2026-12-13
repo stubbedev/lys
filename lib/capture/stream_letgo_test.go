@@ -24,7 +24,7 @@ func (f *fakeCompositor) sessionCounts() (opened, ended int) {
 func stillWindowFill(t *testing.T) (*fakeCompositor, *Stream, *SharedFill, []byte) {
 	t.Helper()
 	f := startFakeCompositor(t)
-	s, err := OpenToplevelStream("id-1", false)
+	s, err := OpenToplevelStream("id-1", CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestAFillIsAloneOnceTheOtherReaderLeaves(t *testing.T) {
 		other func(*testing.T, *Stream) (leave func())
 	}{
 		{"a stream that closes", func(t *testing.T, s *Stream) func() {
-			other, err := OpenToplevelStream("id-1", false)
+			other, err := OpenToplevelStream("id-1", CursorHidden)
 			if err != nil {
 				t.Fatal(err)
 			}

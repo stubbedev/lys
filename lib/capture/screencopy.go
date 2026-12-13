@@ -31,8 +31,8 @@ const (
 
 // Options tunes one capture.
 type Options struct {
-	// Cursor composites the pointer into the frame.
-	Cursor bool
+	// Cursor is whether the pointer is composited into the frame.
+	Cursor CursorMode
 	// Intent is what the capture is for; the zero value is Screencast.
 	Intent Intent
 }
@@ -162,7 +162,7 @@ func (c *Client) screencopy1(o Output, region *image.Rectangle, opts Options) (*
 }
 
 // startScreencopy requests one screencopy frame and wires its events.
-func (c *Client) startScreencopy(o Output, region *image.Rectangle, cursor bool) (*copyState, *wlr.ZwlrScreencopyFrameV1, error) {
+func (c *Client) startScreencopy(o Output, region *image.Rectangle, cursor CursorMode) (*copyState, *wlr.ZwlrScreencopyFrameV1, error) {
 	if err := c.usable(); err != nil {
 		return nil, nil, err
 	}
@@ -172,10 +172,7 @@ func (c *Client) startScreencopy(o Output, region *image.Rectangle, cursor bool)
 	if o.wl == nil {
 		return nil, nil, fmt.Errorf("capture: output %q is not from this client", o.Name)
 	}
-	overlay := int32(0)
-	if cursor {
-		overlay = 1
-	}
+	overlay := cursor.screencopyOverlay()
 	var frame *wlr.ZwlrScreencopyFrameV1
 	var err error
 	if region != nil {

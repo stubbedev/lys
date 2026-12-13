@@ -227,7 +227,7 @@ func testHost(t *testing.T, region *fakeRegion) (*Host, *[]Notice, *int) {
 		Forget: func([]render.ImageID) {},
 		Now:    func() time.Time { return time.Date(2026, 9, 30, 12, 34, 56, 0, time.Local) },
 	}
-	h.frozen = func(bool) ([]frozenOutput, error) {
+	h.frozen = func(capture.CursorMode) ([]frozenOutput, error) {
 		return []frozenOutput{offHeap(t, h, "DP-1", solid(200, 100, red)), offHeap(t, h, "DP-2", solid(100, 50, green))}, nil
 	}
 	return h, &notified, &copies
@@ -412,7 +412,7 @@ func TestHostPickColor(t *testing.T) {
 	if _, picked, err := h.PickColor(portaldialogs.Caller{}); err == nil || picked {
 		t.Fatalf("a picker failure = %v, %v; want its error, not a cancel", picked, err)
 	}
-	h.frozen = func(bool) ([]frozenOutput, error) { return nil, nil }
+	h.frozen = func(capture.CursorMode) ([]frozenOutput, error) { return nil, nil }
 	if _, _, err := h.PickColor(portaldialogs.Caller{}); err == nil || err.Error() != "no outputs available" {
 		t.Fatalf("no outputs err = %v", err)
 	}
@@ -424,11 +424,11 @@ func TestHostCapturePrivate(t *testing.T) {
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache)
 	h, notified, copies := testHost(t, &fakeRegion{sel: regionoverlay.Selection{Output: "DP-1", Width: 5, Height: 5}, ok: true})
-	first, err := h.CapturePrivate(portaldialogs.Caller{Handle: "/r/1"}, config.ScreenshotRegion, "", false)
+	first, err := h.CapturePrivate(portaldialogs.Caller{Handle: "/r/1"}, config.ScreenshotRegion, "", capture.CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := h.CapturePrivate(portaldialogs.Caller{Handle: "/r/2"}, config.ScreenshotRegion, "", false)
+	second, err := h.CapturePrivate(portaldialogs.Caller{Handle: "/r/2"}, config.ScreenshotRegion, "", capture.CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +446,7 @@ func TestHostCapturePrivate(t *testing.T) {
 		t.Error("an app's capture went to the user's screenshot directory")
 	}
 	h.Region = &fakeRegion{}
-	if path, err := h.CapturePrivate(portaldialogs.Caller{}, config.ScreenshotRegion, "", false); err != nil || path != "" {
+	if path, err := h.CapturePrivate(portaldialogs.Caller{}, config.ScreenshotRegion, "", capture.CursorHidden); err != nil || path != "" {
 		t.Errorf("a cancelled private capture = %q, %v", path, err)
 	}
 }
@@ -458,32 +458,32 @@ func TestHostCapturesThePointerOnlyWhenAsked(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	h, _, _ := testHost(t, &fakeRegion{sel: regionoverlay.Selection{Output: "DP-1", Width: 5, Height: 5}, ok: true})
 	frozen := h.frozen
-	var asked []bool
-	h.frozen = func(pointer bool) ([]frozenOutput, error) {
-		asked = append(asked, pointer)
-		return frozen(pointer)
+	var asked []capture.CursorMode
+	h.frozen = func(cursor capture.CursorMode) ([]frozenOutput, error) {
+		asked = append(asked, cursor)
+		return frozen(cursor)
 	}
-	for _, capture := range []func() error{
+	for _, take := range []func() error{
 		func() error {
-			_, err := h.CapturePrivate(portaldialogs.Caller{}, config.ScreenshotScreen, "", true)
+			_, err := h.CapturePrivate(portaldialogs.Caller{}, config.ScreenshotScreen, "", capture.CursorPainted)
 			return err
 		},
 		func() error {
-			_, err := h.CapturePrivate(portaldialogs.Caller{}, config.ScreenshotRegion, "", true)
+			_, err := h.CapturePrivate(portaldialogs.Caller{}, config.ScreenshotRegion, "", capture.CursorPainted)
 			return err
 		},
 		func() error {
-			_, err := h.CapturePrivate(portaldialogs.Caller{}, config.ScreenshotScreen, "", false)
+			_, err := h.CapturePrivate(portaldialogs.Caller{}, config.ScreenshotScreen, "", capture.CursorHidden)
 			return err
 		},
 		func() error { _, err := h.Capture(portaldialogs.Caller{}, config.ScreenshotScreen, ""); return err },
 		func() error { _, _, err := h.PickColor(portaldialogs.Caller{}); return err },
 	} {
-		if err := capture(); err != nil {
+		if err := take(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if want := []bool{true, true, false, false, false}; !slices.Equal(asked, want) {
+	if want := []capture.CursorMode{capture.CursorPainted, capture.CursorPainted, capture.CursorHidden, capture.CursorHidden, capture.CursorHidden}; !slices.Equal(asked, want) {
 		t.Errorf("frames taken with the pointer %v, want %v", asked, want)
 	}
 }
@@ -540,12 +540,12 @@ func (f fakeCapturer) Capture(_ portaldialogs.Caller, mode config.ScreenshotMode
 	return "/p/" + string(mode) + target, nil
 }
 
-func (f fakeCapturer) CapturePrivate(_ portaldialogs.Caller, mode config.ScreenshotMode, target string, pointer bool) (string, error) {
+func (f fakeCapturer) CapturePrivate(_ portaldialogs.Caller, mode config.ScreenshotMode, target string, cursor capture.CursorMode) (string, error) {
 	if f.err != nil {
 		return "", f.err
 	}
 	name := string(mode)
-	if pointer {
+	if cursor == capture.CursorPainted {
 		name += "+pointer"
 	}
 	return "/private/" + name + target, nil
@@ -617,7 +617,7 @@ func TestHostRegionSavesTheFramePixels(t *testing.T) {
 	region := &fakeRegion{sel: regionoverlay.Selection{Output: "DP-1", X: 13, Y: 7, Width: 31, Height: 17}, ok: true}
 	h, _, _ := testHost(t, region)
 	var captured *image.RGBA
-	h.frozen = func(bool) ([]frozenOutput, error) {
+	h.frozen = func(capture.CursorMode) ([]frozenOutput, error) {
 		dp1 := offHeap(t, h, "DP-1", frame)
 		captured = dp1.image.RGBA
 		return []frozenOutput{dp1, offHeap(t, h, "DP-2", solid(100, 50, green))}, nil
@@ -690,8 +690,8 @@ func TestHostReleasesTheFrozenFrames(t *testing.T) {
 			h, _, _ := testHost(t, &fakeRegion{sel: sel, ok: true})
 			var captured, forgotten []render.ImageID
 			frozen := h.frozen
-			h.frozen = func(pointer bool) ([]frozenOutput, error) {
-				out, err := frozen(pointer)
+			h.frozen = func(cursor capture.CursorMode) ([]frozenOutput, error) {
+				out, err := frozen(cursor)
 				for _, f := range out {
 					captured = append(captured, f.image.ID)
 				}

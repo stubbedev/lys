@@ -116,14 +116,14 @@ func TestRecordsAnOutputOnTheGPU(t *testing.T) {
 			period := time.Second / 30
 			wall := newFakeWall(time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC), period, audioFrameTime)
 			e.wall = wall
-			s, err := e.OpenSession(context.Background(), true)
+			s, err := e.OpenSession(context.Background(), capture.CursorPainted)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer closeOrFail(t, "the session", s)
 			path := filepath.Join(t.TempDir(), "screen."+string(format))
 			terms := &termLog{}
-			rec, err := s.Start(Options{OutputPath: path, Format: format, Framerate: 30, ShowCursor: true, SystemAudio: true, Microphone: true}, terms.term)
+			rec, err := s.Start(Options{OutputPath: path, Format: format, Framerate: 30, Cursor: capture.CursorPainted, SystemAudio: true, Microphone: true}, terms.term)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -180,14 +180,14 @@ func TestReplayOnTheGPU(t *testing.T) {
 	period := time.Second / fps
 	wall := newFakeWall(time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC), period, audioFrameTime)
 	e.wall = wall
-	s, err := e.OpenOutput(config.ReplayOutputFocused, true)
+	s, err := e.OpenOutput(config.ReplayOutputFocused, capture.CursorPainted)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer closeOrFail(t, "the session", s)
 	span := 2 * time.Second
 	terms := &termLog{}
-	rp, err := s.StartReplay(Options{Format: config.RecorderFormatMkv, Framerate: fps, ShowCursor: true}, span, terms.term, func() {})
+	rp, err := s.StartReplay(Options{Format: config.RecorderFormatMkv, Framerate: fps, Cursor: capture.CursorPainted}, span, terms.term, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +245,7 @@ func TestEncodingLine(t *testing.T) {
 func TestWebcamOverlayIsEncodedIntoTheFrame(t *testing.T) {
 	requireFFmpeg(t)
 	output := gpuSway(t)
-	s, err := openScreen(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: output}, false, noLogical, func(dev uint64) (*gpu.Device, error) { return gpu.OpenNode(xdg.OS, dev) })
+	s, err := openScreen(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: output}, capture.CursorHidden, noLogical, func(dev uint64) (*gpu.Device, error) { return gpu.OpenNode(xdg.OS, dev) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +301,7 @@ func TestClosingASessionEndsItsCaptureFirst(t *testing.T) {
 	period := time.Second / 30
 	wall := newFakeWall(time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC), period)
 	e.wall = wall
-	s, err := e.OpenSession(context.Background(), false)
+	s, err := e.OpenSession(context.Background(), capture.CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}

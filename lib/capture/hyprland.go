@@ -63,10 +63,7 @@ func (c *Client) CaptureHyprlandWindow(address uint64, opts Options) (*Frame, er
 	if !c.HasHyprlandExport() {
 		return nil, fmt.Errorf("%w: %s", ErrUnsupported, ifaceHyprlandShare)
 	}
-	overlay := int32(0)
-	if opts.Cursor {
-		overlay = 1
-	}
+	overlay := opts.Cursor.screencopyOverlay()
 	// The protocol carries the address's low 32 bits, which is what
 	// Hyprland matches windows by.
 	frame, err := c.hyprland.CaptureToplevel(overlay, uint32(address&math.MaxUint32))

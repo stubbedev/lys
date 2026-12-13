@@ -37,7 +37,7 @@ func TestARegionStreamCopiesOnlyWhatChanges(t *testing.T) {
 			f.mu.Lock()
 			f.still = still
 			f.mu.Unlock()
-			s, err := OpenRegionStream("FAKE-1", region, false)
+			s, err := OpenRegionStream("FAKE-1", region, CursorHidden)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -91,7 +91,7 @@ func TestAScreencopyCaptureWaitsForTheOutputToChange(t *testing.T) {
 		t.Fatal("no output")
 	}
 	region := image.Rect(0, 0, 100, 50)
-	session, err := c.OpenRegionDmabufCapture(o, region, false)
+	session, err := c.OpenRegionDmabufCapture(o, region, CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestAStreamFollowsItsSourceToANewSize(t *testing.T) {
 	f.mu.Lock()
 	f.live, f.resizes = 1<<20, 0
 	f.mu.Unlock()
-	s, err := OpenToplevelStream("id-1", false)
+	s, err := OpenToplevelStream("id-1", CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestAStreamReadCopiesOnlyWhatChangedSinceItFilledTheBuffer(t *testing.T) {
 	f.mu.Lock()
 	f.live = 1
 	f.mu.Unlock()
-	s, err := OpenOutputStream("FAKE-1", false)
+	s, err := OpenOutputStream("FAKE-1", CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,14 +237,14 @@ func TestReadRectsCopiesOnlyTheRects(t *testing.T) {
 // closes.
 func TestTheStreamsOfASourceShareItsCapture(t *testing.T) {
 	startFakeCompositor(t)
-	a, err := OpenToplevelStream("id-1", false)
+	a, err := OpenToplevelStream("id-1", CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
 	first := latestSeq(t, a, 0)
 	opened := make(chan *Stream, 1)
 	go func() {
-		b, err := OpenToplevelStream("id-1", false)
+		b, err := OpenToplevelStream("id-1", CursorHidden)
 		if err != nil {
 			t.Error(err)
 		}

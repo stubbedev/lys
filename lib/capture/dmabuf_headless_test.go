@@ -49,7 +49,7 @@ func TestHeadlessDmabufCapture(t *testing.T) {
 	p.Layer(wltest.AnchorTop|wltest.AnchorBottom|wltest.AnchorLeft|wltest.AnchorRight, 0, 0, fillRed)
 	p.Run()
 	out := c.Outputs()[0]
-	format, err := c.DmabufFormat(out, false)
+	format, err := c.DmabufFormat(out, capture.CursorHidden)
 	if errors.Is(err, capture.ErrUnsupported) {
 		t.Skip("compositor offers no dmabuf screencopy target")
 	}
@@ -63,7 +63,7 @@ func TestHeadlessDmabufCapture(t *testing.T) {
 	if len(format.Modifiers) == 0 || format.Device == 0 {
 		t.Fatalf("dmabuf format %+v names no modifiers or device; the compositor's feedback should (#339)", format)
 	}
-	cached, err := c.DmabufFormat(out, false)
+	cached, err := c.DmabufFormat(out, capture.CursorHidden)
 	if err != nil || !reflect.DeepEqual(cached, format) {
 		t.Fatalf("second probe = %+v, %v; want the cached %+v", cached, err, format)
 	}
@@ -123,7 +123,7 @@ func TestHeadlessDmabufCapture(t *testing.T) {
 // copyFrame copies the output's frame into buf at once: the first frame
 // of a capture of its own.
 func copyFrame(c *capture.Client, out capture.Output, buf *capture.DmabufBuffer) error {
-	s, err := c.OpenOutputDmabufCapture(out, false)
+	s, err := c.OpenOutputDmabufCapture(out, capture.CursorHidden)
 	if err != nil {
 		return err
 	}
@@ -142,7 +142,7 @@ func TestHeadlessDmabufCaptureWaitsOnAnIdleOutput(t *testing.T) {
 		t.Skip("compositor offers no linux-dmabuf (CPU renderer)")
 	}
 	out := c.Outputs()[0]
-	session, err := c.OpenOutputDmabufCapture(out, false)
+	session, err := c.OpenOutputDmabufCapture(out, capture.CursorHidden)
 	if err != nil {
 		t.Skipf("no dmabuf capture: %v", err)
 	}
@@ -199,7 +199,7 @@ func TestHeadlessDmabufCaptureIntoGPUBuffer(t *testing.T) {
 	p.Layer(wltest.AnchorTop|wltest.AnchorBottom|wltest.AnchorLeft|wltest.AnchorRight, 0, 0, fillRed)
 	p.Run()
 	out := c.Outputs()[0]
-	format, err := c.DmabufFormat(out, false)
+	format, err := c.DmabufFormat(out, capture.CursorHidden)
 	if errors.Is(err, capture.ErrUnsupported) {
 		t.Skip("compositor offers no dmabuf screencopy target")
 	}
@@ -291,7 +291,7 @@ func TestHeadlessDmabufTransformedOutput(t *testing.T) {
 				if out.Transform != tc.transform {
 					return fmt.Errorf("output reports transform %d, want %d", out.Transform, tc.transform)
 				}
-				format, err := c.DmabufFormat(out, false)
+				format, err := c.DmabufFormat(out, capture.CursorHidden)
 				if err != nil {
 					return err
 				}

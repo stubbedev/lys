@@ -60,7 +60,7 @@ type DmabufSession struct {
 // copy the joining session's first frame only once the window's content
 // next changes. A session on the window from another Client or process
 // cannot be detected here and has that wait.
-func (c *Client) OpenDmabufSession(src Source, cursor bool) (*DmabufSession, error) {
+func (c *Client) OpenDmabufSession(src Source, cursor CursorMode) (*DmabufSession, error) {
 	key := src.claimKey(c.socket)
 	c.mu.Lock()
 	defer c.mu.Unlock()

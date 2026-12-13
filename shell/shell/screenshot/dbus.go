@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -42,7 +43,7 @@ func replyErr(err error) error {
 // capturer is what the daemon serves: the Host, or a fake in tests.
 type capturer interface {
 	Capture(c portaldialogs.Caller, mode config.ScreenshotMode, target string) (string, error)
-	CapturePrivate(c portaldialogs.Caller, mode config.ScreenshotMode, target string, pointer bool) (string, error)
+	CapturePrivate(c portaldialogs.Caller, mode config.ScreenshotMode, target string, cursor capture.CursorMode) (string, error)
 	PickColor(c portaldialogs.Caller) (color [3]float64, picked bool, err error)
 	PickColorText(c portaldialogs.Caller, opts colorpicker.Options, copyText bool) (text string, picked bool, err error)
 	Read(c portaldialogs.Caller, kind config.ScreenReading) (string, error)
@@ -95,7 +96,7 @@ func (d *Daemon) CapturePrivate(c portaldialogs.Caller, mode, target string, poi
 	if err != nil {
 		return "", dbus.MakeFailedError(err)
 	}
-	path, err := d.host.CapturePrivate(c, m, target, pointer)
+	path, err := d.host.CapturePrivate(c, m, target, cursorOnWire(pointer))
 	if err != nil {
 		return "", errorReply(err)
 	}
@@ -175,11 +176,20 @@ func (c *Client) Capture(ctx context.Context, caller portaldialogs.Caller, mode 
 	return path, replyErr(err)
 }
 
+// cursorOnWire is the cursor mode CapturePrivate's pointer argument
+// carries.
+func cursorOnWire(pointer bool) capture.CursorMode {
+	if pointer {
+		return capture.CursorPainted
+	}
+	return capture.CursorHidden
+}
+
 // CapturePrivate asks the shell for an app's screenshot; see
 // Daemon.CapturePrivate. A refused request is ErrBusy.
-func (c *Client) CapturePrivate(ctx context.Context, caller portaldialogs.Caller, mode config.ScreenshotMode, target string, pointer bool) (string, error) {
+func (c *Client) CapturePrivate(ctx context.Context, caller portaldialogs.Caller, mode config.ScreenshotMode, target string, cursor capture.CursorMode) (string, error) {
 	var path string
-	err := c.obj.CallWithContext(ctx, iface+".CapturePrivate", 0, caller, string(mode), target, pointer).Store(&path)
+	err := c.obj.CallWithContext(ctx, iface+".CapturePrivate", 0, caller, string(mode), target, cursor == capture.CursorPainted).Store(&path)
 	return path, replyErr(err)
 }
 

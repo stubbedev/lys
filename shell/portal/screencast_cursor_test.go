@@ -412,12 +412,12 @@ func TestARegionOfAStillOutputCapturesOnlyWhatChanges(t *testing.T) {
 // alone where the other shows the pointer.
 func TestAStreamsBuffersHoldTheirFrameAndItsOwnPointer(t *testing.T) {
 	r := newCursorRig(t)
-	s, err := capture.OpenOutputStream(r.target.Name, true)
+	s, err := capture.OpenOutputStream(r.target.Name, capture.CursorPainted)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	hidden, err := capture.OpenOutputStream(r.target.Name, false)
+	hidden, err := capture.OpenOutputStream(r.target.Name, capture.CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}

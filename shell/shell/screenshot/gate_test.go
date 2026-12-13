@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
 
@@ -87,9 +88,9 @@ func newGateRig(t *testing.T) *gateRig {
 	}
 	h.Region, h.Picker = r.region, r.picker
 	frozen := h.frozen
-	h.frozen = func(pointer bool) ([]frozenOutput, error) {
+	h.frozen = func(cursor capture.CursorMode) ([]frozenOutput, error) {
 		r.captures.Add(1)
-		return frozen(pointer)
+		return frozen(cursor)
 	}
 	guardCompositor(t)
 	return r
@@ -129,7 +130,7 @@ func assertRefused(t *testing.T, h *Host, handle string) {
 			if path, err := h.Capture(caller, mode, ""); !errors.Is(err, ErrBusy) || path != "" {
 				t.Errorf("Capture %s = %q %v, want ErrBusy", mode, path, err)
 			}
-			if path, err := h.CapturePrivate(caller, mode, "", false); !errors.Is(err, ErrBusy) || path != "" {
+			if path, err := h.CapturePrivate(caller, mode, "", capture.CursorHidden); !errors.Is(err, ErrBusy) || path != "" {
 				t.Errorf("CapturePrivate %s = %q %v, want ErrBusy", mode, path, err)
 			}
 		}
@@ -249,9 +250,9 @@ func TestDismissClosesTheRightOverlay(t *testing.T) {
 func TestDismissDuringTheCaptureOpensNothing(t *testing.T) {
 	r := newGateRig(t)
 	frozen := r.h.frozen
-	r.h.frozen = func(pointer bool) ([]frozenOutput, error) {
+	r.h.frozen = func(cursor capture.CursorMode) ([]frozenOutput, error) {
 		r.h.Dismiss("/r/mine")
-		return frozen(pointer)
+		return frozen(cursor)
 	}
 	a := apptest.Answer(t, "the dismissed request", r.capture("/r/mine"))
 	if a.err != nil || a.path != "" {
@@ -272,12 +273,12 @@ func TestAnInstantCaptureRefusesAnOverlay(t *testing.T) {
 	entered, proceed := make(chan struct{}), make(chan struct{})
 	frozen := r.h.frozen
 	var calls atomic.Int32
-	r.h.frozen = func(pointer bool) ([]frozenOutput, error) {
+	r.h.frozen = func(cursor capture.CursorMode) ([]frozenOutput, error) {
 		if calls.Add(1) == 1 {
 			close(entered)
 			<-proceed
 		}
-		return frozen(pointer)
+		return frozen(cursor)
 	}
 	first := make(chan error, 1)
 	go func() {

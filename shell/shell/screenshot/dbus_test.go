@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -23,8 +24,8 @@ func (s *switchCapturer) Capture(c portaldialogs.Caller, mode config.ScreenshotM
 	return fakeCapturer{err: s.err.Load()}.Capture(c, mode, target)
 }
 
-func (s *switchCapturer) CapturePrivate(c portaldialogs.Caller, mode config.ScreenshotMode, target string, pointer bool) (string, error) {
-	return fakeCapturer{err: s.err.Load()}.CapturePrivate(c, mode, target, pointer)
+func (s *switchCapturer) CapturePrivate(c portaldialogs.Caller, mode config.ScreenshotMode, target string, cursor capture.CursorMode) (string, error) {
+	return fakeCapturer{err: s.err.Load()}.CapturePrivate(c, mode, target, cursor)
 }
 
 func (s *switchCapturer) PickColor(c portaldialogs.Caller) ([3]float64, bool, error) {
@@ -60,10 +61,10 @@ func TestDaemonOverTheBus(t *testing.T) {
 	if err != nil || !picked || color != [3]float64{0.5, 0.25, 1} {
 		t.Fatalf("PickColor = %v %v %v", color, picked, err)
 	}
-	if path, err := c.CapturePrivate(context.Background(), portaldialogs.Caller{}, "window", "id-1", false); err != nil || path != "/private/windowid-1" {
+	if path, err := c.CapturePrivate(context.Background(), portaldialogs.Caller{}, "window", "id-1", capture.CursorHidden); err != nil || path != "/private/windowid-1" {
 		t.Fatalf("CapturePrivate = %q %v", path, err)
 	}
-	if path, err := c.CapturePrivate(context.Background(), portaldialogs.Caller{}, "screen", "", true); err != nil || path != "/private/screen+pointer" {
+	if path, err := c.CapturePrivate(context.Background(), portaldialogs.Caller{}, "screen", "", capture.CursorPainted); err != nil || path != "/private/screen+pointer" {
 		t.Fatalf("CapturePrivate with the pointer = %q %v", path, err)
 	}
 
@@ -97,7 +98,7 @@ func TestBusyCrossesTheBus(t *testing.T) {
 	if path, err := c.Capture(ctx, portaldialogs.Caller{}, config.ScreenshotRegion, ""); !errors.Is(err, ErrBusy) || path != "" {
 		t.Errorf("Capture = %q %v, want ErrBusy", path, err)
 	}
-	if path, err := c.CapturePrivate(ctx, portaldialogs.Caller{}, config.ScreenshotOutput, "", false); !errors.Is(err, ErrBusy) || path != "" {
+	if path, err := c.CapturePrivate(ctx, portaldialogs.Caller{}, config.ScreenshotOutput, "", capture.CursorHidden); !errors.Is(err, ErrBusy) || path != "" {
 		t.Errorf("CapturePrivate = %q %v, want ErrBusy", path, err)
 	}
 	if _, picked, err := c.PickColor(ctx, portaldialogs.Caller{}); !errors.Is(err, ErrBusy) || picked {

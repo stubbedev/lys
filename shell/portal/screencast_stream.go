@@ -100,7 +100,7 @@ type screenStreams struct {
 // start opens the capture for target, the pointer when the cursor mode
 // carries it beside the frames, and its PipeWire producer.
 func (st screenStreams) start(target sharepicker.Target, mode cursorMode, fps uint32) (screenStream, error) {
-	cur := castCursor{paint: mode == cursorEmbedded}
+	cur := castCursor{painted: mode.painted()}
 	if mode == cursorMetadata {
 		p, err := openCastPointer(target)
 		if err != nil {
@@ -118,7 +118,7 @@ func (st screenStreams) start(target sharepicker.Target, mode cursorMode, fps ui
 // castCursor is how a stream shows the pointer: painted into its frames,
 // carried beside them by pointer, or neither.
 type castCursor struct {
-	paint   bool
+	painted capture.CursorMode
 	pointer *castPointer
 }
 
@@ -130,7 +130,7 @@ type castCursor struct {
 // shared-memory capture.Stream, which starts capturing on the first
 // frame such a consumer asks for.
 func (st screenStreams) startCapture(target sharepicker.Target, cur castCursor, fps uint32) (screenStream, error) {
-	shm, err := openTargetStream(target, cur.paint)
+	shm, err := openTargetStream(target, cur.painted)
 	if err != nil {
 		return nil, fmt.Errorf("screencast: capture %s: %w", targetName(target), err)
 	}
@@ -155,11 +155,11 @@ func (st screenStreams) startCapture(target sharepicker.Target, cur castCursor, 
 	})
 }
 
-// openTargetStream opens the shared-memory capture of target, whose frames
-// show the pointer when cursor is set: painted by the stream itself over the
-// target's shared capture, which carries none, or by the compositor into a
-// region's own.
-func openTargetStream(target sharepicker.Target, cursor bool) (*capture.Stream, error) {
+// openTargetStream opens the shared-memory capture of target, whose
+// frames show the pointer when cursor is CursorPainted: painted by the
+// stream itself over the target's shared capture, which carries none, or
+// by the compositor into a region's own.
+func openTargetStream(target sharepicker.Target, cursor capture.CursorMode) (*capture.Stream, error) {
 	switch target.Kind {
 	case sharepicker.TargetWindow:
 		return capture.OpenToplevelStream(target.Name, cursor)
@@ -483,7 +483,7 @@ func (st screenStreams) startGPU(target sharepicker.Target, cur castCursor, shm 
 	if err != nil {
 		return gpuStream{}, fmt.Errorf("%w: %w", errNoDmabuf, err)
 	}
-	g, err := st.openGPU(c, target, cur.paint, shm, shared)
+	g, err := st.openGPU(c, target, cur.painted, shm, shared)
 	if err == nil {
 		return g, nil
 	}
@@ -494,7 +494,7 @@ func (st screenStreams) startGPU(target sharepicker.Target, cur castCursor, shm 
 	return gpuStream{}, fmt.Errorf("%w: %w", errNoDmabuf, err)
 }
 
-func (st screenStreams) openGPU(c *capture.Client, target sharepicker.Target, cursor bool, shm shmSource, shared sharedFiller) (gpuStream, error) {
+func (st screenStreams) openGPU(c *capture.Client, target sharepicker.Target, cursor capture.CursorMode, shm shmSource, shared sharedFiller) (gpuStream, error) {
 	open, probe, err := dmabufOpener(c, target, cursor)
 	if err != nil {
 		return gpuStream{}, err
@@ -520,7 +520,7 @@ func (st screenStreams) openGPU(c *capture.Client, target sharepicker.Target, cu
 // a layout is probed: an ext-image-copy session on a window or the cast
 // target, the output's capture for an output, and screencopy for a
 // region.
-func dmabufOpener(c *capture.Client, target sharepicker.Target, cursor bool) (func() (capture.DmabufCapture, error), copyProbe, error) {
+func dmabufOpener(c *capture.Client, target sharepicker.Target, cursor capture.CursorMode) (func() (capture.DmabufCapture, error), copyProbe, error) {
 	switch target.Kind {
 	case sharepicker.TargetWindow:
 		t, ok := findToplevel(c, target.Name)
@@ -541,7 +541,7 @@ func dmabufOpener(c *capture.Client, target sharepicker.Target, cursor bool) (fu
 	return func() (capture.DmabufCapture, error) { return c.OpenOutputDmabufCapture(o, cursor) }, probeFirstFrame, nil
 }
 
-func sessionOpener(c *capture.Client, src capture.Source, cursor bool) func() (capture.DmabufCapture, error) {
+func sessionOpener(c *capture.Client, src capture.Source, cursor capture.CursorMode) func() (capture.DmabufCapture, error) {
 	return func() (capture.DmabufCapture, error) {
 		s, err := c.OpenDmabufSession(src, cursor)
 		if err != nil {

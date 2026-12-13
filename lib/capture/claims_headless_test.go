@@ -21,7 +21,7 @@ func TestHeadlessASharedCaptureNamesTheDmabufFormatsOfItsSession(t *testing.T) {
 	p.Run()
 	c := captureClient(t)
 	target := findToplevel(t, c, appID)
-	s, err := capture.OpenToplevelStream(target.Identifier, false)
+	s, err := capture.OpenToplevelStream(target.Identifier, capture.CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,13 +66,13 @@ func TestHeadlessOneWindowOneCapture(t *testing.T) {
 		t.Fatal("sway offers ext toplevel capture")
 	}
 	target := stillWindow(t, c, appID)
-	first, err := capture.OpenToplevelStream(target.Identifier, false)
+	first, err := capture.OpenToplevelStream(target.Identifier, capture.CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The window is still from here on: nothing repaints it, so a capture
 	// that waited for a change would never send a frame.
-	second, err := capture.OpenToplevelStream(target.Identifier, true)
+	second, err := capture.OpenToplevelStream(target.Identifier, capture.CursorPainted)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestHeadlessAStoppedFillFreesAStillWindowForTheNextSession(t *testing.T) {
 		t.Fatal("sway offers ext toplevel capture")
 	}
 	target := stillWindow(t, c, appID)
-	s, err := capture.OpenToplevelStream(target.Identifier, false)
+	s, err := capture.OpenToplevelStream(target.Identifier, capture.CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,12 +180,12 @@ func TestHeadlessAFillLeftAloneFreesTheWindowWhenItStops(t *testing.T) {
 		t.Fatal("sway offers ext toplevel capture")
 	}
 	target := stillWindow(t, c, appID)
-	s, err := capture.OpenToplevelStream(target.Identifier, false)
+	s, err := capture.OpenToplevelStream(target.Identifier, capture.CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	other, err := capture.OpenToplevelStream(target.Identifier, true)
+	other, err := capture.OpenToplevelStream(target.Identifier, capture.CursorPainted)
 	if err != nil {
 		t.Fatal(err)
 	}

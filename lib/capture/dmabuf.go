@@ -64,7 +64,7 @@ type dmabufProbe struct {
 // means the compositor offers only shm here, lacks linux-dmabuf v4
 // feedback or screencopy v3, or imports the format in no explicit
 // modifier - stay on the shm path.
-func (c *Client) DmabufFormat(o Output, cursor bool) (DmabufFormat, error) {
+func (c *Client) DmabufFormat(o Output, cursor CursorMode) (DmabufFormat, error) {
 	return c.dmabufFormat(o, nil, cursor)
 }
 
@@ -72,7 +72,7 @@ func (c *Client) DmabufFormat(o Output, cursor bool) (DmabufFormat, error) {
 // output, in its logical coordinates: the size is the region's in buffer
 // pixels. Whether a compositor takes a region's frames in a dmabuf is its
 // own to say, so each region is asked: ErrUnsupported stays on the shm path.
-func (c *Client) DmabufRegionFormat(o Output, region image.Rectangle, cursor bool) (DmabufFormat, error) {
+func (c *Client) DmabufRegionFormat(o Output, region image.Rectangle, cursor CursorMode) (DmabufFormat, error) {
 	if region.Empty() {
 		return DmabufFormat{}, fmt.Errorf("capture: empty region %v", region)
 	}
@@ -80,7 +80,7 @@ func (c *Client) DmabufRegionFormat(o Output, region image.Rectangle, cursor boo
 }
 
 // dmabufFormat probes the output, or the region of it when one is given.
-func (c *Client) dmabufFormat(o Output, region *image.Rectangle, cursor bool) (DmabufFormat, error) {
+func (c *Client) dmabufFormat(o Output, region *image.Rectangle, cursor CursorMode) (DmabufFormat, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.dmabuf == nil {
@@ -227,7 +227,7 @@ type DmabufCapture interface {
 // OpenOutputDmabufCapture opens the capture of a whole output into
 // dmabufs: an ext-image-copy session where the compositor offers one,
 // else wlr-screencopy.
-func (c *Client) OpenOutputDmabufCapture(o Output, cursor bool) (DmabufCapture, error) {
+func (c *Client) OpenOutputDmabufCapture(o Output, cursor CursorMode) (DmabufCapture, error) {
 	if c.HasOutputCapture() {
 		return asCapture(c.OpenDmabufSession(o, cursor))
 	}
@@ -245,7 +245,7 @@ func asCapture[T DmabufCapture](s T, err error) (DmabufCapture, error) {
 // OpenRegionDmabufCapture opens the capture of a region of an output, in
 // its logical coordinates, into dmabufs through wlr-screencopy, the one
 // protocol that copies a region.
-func (c *Client) OpenRegionDmabufCapture(o Output, region image.Rectangle, cursor bool) (DmabufCapture, error) {
+func (c *Client) OpenRegionDmabufCapture(o Output, region image.Rectangle, cursor CursorMode) (DmabufCapture, error) {
 	if region.Empty() {
 		return nil, fmt.Errorf("capture: empty region %v", region)
 	}
@@ -263,7 +263,7 @@ type ScreencopySession struct {
 	client *Client
 	output Output
 	region *image.Rectangle
-	cursor bool
+	cursor CursorMode
 	// format is the dmabuf layout the frames take now; fresh is whether
 	// the next frame is the session's first, copied at once.
 	format  DmabufFormat
@@ -271,7 +271,7 @@ type ScreencopySession struct {
 	closing atomic.Bool
 }
 
-func (c *Client) openScreencopySession(o Output, region *image.Rectangle, cursor bool) (*ScreencopySession, error) {
+func (c *Client) openScreencopySession(o Output, region *image.Rectangle, cursor CursorMode) (*ScreencopySession, error) {
 	format, err := c.dmabufFormat(o, region, cursor)
 	if err != nil {
 		return nil, err

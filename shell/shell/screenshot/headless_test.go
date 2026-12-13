@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
@@ -35,18 +36,18 @@ func requireHeadless(t *testing.T) {
 
 func TestHeadlessCaptureOutput(t *testing.T) {
 	requireHeadless(t)
-	img, err := captureOutput("", false)
+	img, err := captureOutput("", capture.CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if b := img.Bounds(); b.Dx() <= 0 || b.Dy() <= 0 {
 		t.Fatalf("empty capture %v", b)
 	}
-	if _, err := captureOutput("NOPE-1", false); err == nil || !strings.Contains(err.Error(), "output NOPE-1 not found") {
+	if _, err := captureOutput("NOPE-1", capture.CursorHidden); err == nil || !strings.Contains(err.Error(), "output NOPE-1 not found") {
 		t.Fatalf("a missing output = %v", err)
 	}
 	var mem memory.Shared
-	frozen, err := captureAllOutputs(&mem, false)
+	frozen, err := captureAllOutputs(&mem, capture.CursorHidden)
 	if err != nil || len(frozen) == 0 || frozen[0].connector == "" {
 		t.Fatalf("captureAllOutputs = %v %v", frozen, err)
 	}
@@ -59,7 +60,7 @@ func TestHeadlessCaptureOutput(t *testing.T) {
 	}
 	// sway offers ext toplevel capture, and no window matches an
 	// identity nothing carries.
-	if _, err := captureWindow(windowTarget{appID: "no.such.app", hasAppID: true}, false); err == nil ||
+	if _, err := captureWindow(windowTarget{appID: "no.such.app", hasAppID: true}, capture.CursorHidden); err == nil ||
 		!strings.Contains(err.Error(), "could not find the target window") {
 		t.Fatalf("captureWindow = %v", err)
 	}
@@ -68,7 +69,7 @@ func TestHeadlessCaptureOutput(t *testing.T) {
 func TestHeadlessHostRegionSavesTheCrop(t *testing.T) {
 	requireHeadless(t)
 	var mem memory.Shared
-	frozen, err := captureAllOutputs(&mem, false)
+	frozen, err := captureAllOutputs(&mem, capture.CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +143,7 @@ func TestHeadlessHostOverlaysAdmitOneSession(t *testing.T) {
 		})
 	}
 	var captures atomic.Int32
-	h.frozen = func(bool) ([]frozenOutput, error) {
+	h.frozen = func(capture.CursorMode) ([]frozenOutput, error) {
 		captures.Add(1)
 		var frozen []frozenOutput
 		for _, m := range h.Monitors() {

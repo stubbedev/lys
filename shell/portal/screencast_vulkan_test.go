@@ -145,7 +145,7 @@ func TestOutputStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 		t.Fatal("the headless sway has no output")
 	}
 	output := sharepicker.Target{Kind: sharepicker.TargetOutput, Name: outs[0].Name}
-	offered, err := c.DmabufFormat(outs[0], false)
+	offered, err := c.DmabufFormat(outs[0], capture.CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,13 +308,13 @@ func windowGPUSource(t *testing.T, dev gpuAllocator, id string) *gpuSource {
 	if !ok {
 		t.Fatal("the shared window is gone")
 	}
-	shm, err := capture.OpenToplevelStream(id, false)
+	shm, err := capture.OpenToplevelStream(id, capture.CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = shm.Close() })
 	shared := capture.NewSharedFill(shm)
-	open := sessionOpener(c, tl, false)
+	open := sessionOpener(c, tl, capture.CursorHidden)
 	offered, err := preferredDmabufFormat(open, shared)
 	if err != nil {
 		t.Fatal(err)

@@ -121,7 +121,7 @@ func TestHeadlessOutputCapture(t *testing.T) {
 		}
 	})
 	t.Run("stream publishes frames and closes", func(t *testing.T) {
-		s, err := capture.OpenOutputStream(out.Name, false)
+		s, err := capture.OpenOutputStream(out.Name, capture.CursorHidden)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -160,7 +160,7 @@ func TestHeadlessOutputCapture(t *testing.T) {
 		}
 	})
 	t.Run("an unknown output is an error", func(t *testing.T) {
-		if _, err := capture.OpenOutputStream("NOPE-9", false); err == nil {
+		if _, err := capture.OpenOutputStream("NOPE-9", capture.CursorHidden); err == nil {
 			t.Fatal("stream opened on a missing output")
 		}
 	})
@@ -171,7 +171,7 @@ func TestHeadlessOutputCapture(t *testing.T) {
 		if c.HasDmabuf() {
 			t.Skip("compositor offers linux-dmabuf; the negative probe needs a CPU renderer")
 		}
-		if _, err := c.DmabufFormat(out, false); !errors.Is(err, capture.ErrUnsupported) {
+		if _, err := c.DmabufFormat(out, capture.CursorHidden); !errors.Is(err, capture.ErrUnsupported) {
 			t.Fatalf("DmabufFormat = %v, want capture.ErrUnsupported", err)
 		}
 	})

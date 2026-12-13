@@ -107,7 +107,7 @@ func TestCancelledPickDismissesThePicker(t *testing.T) {
 	e := NewGPUEngine(p, nil, noLogical, noFocus, "")
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	if _, err := e.OpenSession(ctx, true); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := e.OpenSession(ctx, capture.CursorPainted); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("cancelled: %v, want the context's error", err)
 	}
 	if len(p.dismissed) != 1 || p.dismissed[0] != p.callers[0].Handle || p.callers[0].Handle == "" {
@@ -115,7 +115,7 @@ func TestCancelledPickDismissesThePicker(t *testing.T) {
 	}
 	ctx, cancel = context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	if _, err := e.OpenSession(ctx, true); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := e.OpenSession(ctx, capture.CursorPainted); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("a second cancelled pick: %v", err)
 	}
 	if p.callers[0].Handle == p.callers[1].Handle {
@@ -136,7 +136,7 @@ func TestRememberedSourceGoneAsksAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 		p := &fakePicker{reply: "r/screen:HEADLESS-1"}
-		_, err := NewGPUEngine(p, nil, noLogical, noFocus, dir).OpenSession(context.Background(), false)
+		_, err := NewGPUEngine(p, nil, noLogical, noFocus, dir).OpenSession(context.Background(), capture.CursorHidden)
 		if len(p.asked) != 1 {
 			t.Errorf("%q: asked %d times, want the picker once", content, len(p.asked))
 		}
@@ -148,7 +148,7 @@ func TestRememberedSourceGoneAsksAgain(t *testing.T) {
 		}
 	}
 	p := &fakePicker{reply: "/screen:NOPE-1"}
-	if _, err := NewGPUEngine(p, nil, noLogical, noFocus, dir).OpenSession(context.Background(), false); !errors.Is(err, errOutputGone) {
+	if _, err := NewGPUEngine(p, nil, noLogical, noFocus, dir).OpenSession(context.Background(), capture.CursorHidden); !errors.Is(err, errOutputGone) {
 		t.Errorf("a picked output that does not exist: %v, want errOutputGone", err)
 	}
 }

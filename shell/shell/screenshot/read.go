@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/ocr"
+	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 )
 
@@ -35,7 +36,7 @@ var (
 // with ocr.ErrNoText, and Dismiss with the caller's handle stops a
 // running text reading.
 func (h *Host) Read(c portaldialogs.Caller, kind config.ScreenReading) (string, error) {
-	img, ok, err := h.captureRegion(c, false)
+	img, ok, err := h.captureRegion(c, capture.CursorHidden)
 	if err != nil || !ok {
 		return "", err
 	}

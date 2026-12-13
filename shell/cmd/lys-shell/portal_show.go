@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
@@ -87,7 +88,7 @@ func showScreenshot(m *cli.Matches) error {
 	}
 	target, _ := cli.Value[string](m, "target")
 	return showDialog(func(ctx context.Context, conn *dbus.Conn) ([]string, string, string, error) {
-		path, err := screenshot.NewClient(conn).CapturePrivate(ctx, portaldialogs.Caller{}, mode, target, false)
+		path, err := screenshot.NewClient(conn).CapturePrivate(ctx, portaldialogs.Caller{}, mode, target, capture.CursorHidden)
 		return orCancelled(path), "Screenshot", "capture screenshot", err
 	})(m)
 }

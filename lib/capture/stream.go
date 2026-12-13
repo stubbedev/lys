@@ -234,7 +234,7 @@ const (
 // OpenOutputStream starts continuous capture of the output with the
 // given connector name, showing the pointer when cursor is set: through
 // ext-image-copy where the compositor offers it, else wlr-screencopy.
-func OpenOutputStream(outputName string, cursor bool) (*Stream, error) {
+func OpenOutputStream(outputName string, cursor CursorMode) (*Stream, error) {
 	return openStream(streamSource{kind: streamOutput, name: outputName}, cursor, func(c *Client) (streamFrames, StreamInfo, error) {
 		o, err := outputNamed(c, outputName)
 		if err != nil {
@@ -253,7 +253,7 @@ func OpenOutputStream(outputName string, cursor bool) (*Stream, error) {
 // OpenRegionStream starts continuous capture of a region of the output,
 // in its logical coordinates, through wlr-screencopy, the compositor
 // painting the pointer when cursor is set.
-func OpenRegionStream(outputName string, region image.Rectangle, cursor bool) (*Stream, error) {
+func OpenRegionStream(outputName string, region image.Rectangle, cursor CursorMode) (*Stream, error) {
 	if region.Empty() {
 		return nil, fmt.Errorf("capture: empty region %v", region)
 	}
@@ -270,7 +270,7 @@ func OpenRegionStream(outputName string, region image.Rectangle, cursor bool) (*
 // OpenToplevelStream starts continuous capture of the window with the
 // given ext-foreign-toplevel identifier, showing the pointer when cursor
 // is set.
-func OpenToplevelStream(identifier string, cursor bool) (*Stream, error) {
+func OpenToplevelStream(identifier string, cursor CursorMode) (*Stream, error) {
 	return openStream(streamSource{kind: streamToplevel, name: identifier}, cursor, func(c *Client) (streamFrames, StreamInfo, error) {
 		t, err := toplevelIdentified(c, identifier)
 		if err != nil {
@@ -284,7 +284,7 @@ func OpenToplevelStream(identifier string, cursor bool) (*Stream, error) {
 // OpenDynamicStream starts continuous capture of the compositor's cast
 // target, following it to whatever it points at, and showing the pointer
 // when cursor is set.
-func OpenDynamicStream(cursor bool) (*Stream, error) {
+func OpenDynamicStream(cursor CursorMode) (*Stream, error) {
 	return openStream(streamSource{kind: streamDynamic}, cursor, func(c *Client) (streamFrames, StreamInfo, error) {
 		f, err := c.sessionFrames(Dynamic{})
 		return f, StreamInfo{}, err
@@ -297,7 +297,7 @@ func OpenDynamicStream(cursor bool) (*Stream, error) {
 // pointer (cursor) over a shared capture follows it itself from its first
 // read frame. It returns once Info is known; nothing is captured, and no
 // pointer followed, until the first Latest.
-func openStream(src streamSource, cursor bool, open func(*Client) (streamFrames, StreamInfo, error)) (*Stream, error) {
+func openStream(src streamSource, cursor CursorMode, open func(*Client) (streamFrames, StreamInfo, error)) (*Stream, error) {
 	socket, err := wl.SocketPath("")
 	if err != nil {
 		return nil, fmt.Errorf("capture: connect: %w", err)
@@ -307,7 +307,7 @@ func openStream(src streamSource, cursor bool, open func(*Client) (streamFrames,
 	if err != nil {
 		return nil, err
 	}
-	s.showPointer = cursor && s.frames.shared()
+	s.showPointer = cursor == CursorPainted && s.frames.shared()
 	return s, nil
 }
 
@@ -975,7 +975,7 @@ type sessionStream struct {
 func (c *Client) sessionFrames(src Source) (*sessionStream, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	cs, err := c.openSession(src, false, Screencast)
+	cs, err := c.openSession(src, CursorHidden, Screencast)
 	if err != nil {
 		return nil, err
 	}
@@ -998,7 +998,7 @@ func sessionLayout(k constraints) (shmParams, error) {
 func (f *sessionStream) open() error {
 	f.c.mu.Lock()
 	defer f.c.mu.Unlock()
-	cs, err := f.c.openSession(f.src, false, Screencast)
+	cs, err := f.c.openSession(f.src, CursorHidden, Screencast)
 	if err != nil {
 		return err
 	}
@@ -1078,7 +1078,7 @@ type screencopyStream struct {
 	c      *Client
 	output Output
 	region *image.Rectangle
-	cursor bool
+	cursor CursorMode
 	// params is the shm layout the compositor advertised last; fresh is
 	// whether the next copy takes the frame at once.
 	params shmParams
@@ -1087,7 +1087,7 @@ type screencopyStream struct {
 
 // screencopyFrames reads the layout the frames take from a frame
 // request it then drops, without copying.
-func (c *Client) screencopyFrames(o Output, region *image.Rectangle, cursor bool) (*screencopyStream, error) {
+func (c *Client) screencopyFrames(o Output, region *image.Rectangle, cursor CursorMode) (*screencopyStream, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	st, frame, err := c.startScreencopy(o, region, cursor)

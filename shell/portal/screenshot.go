@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portaldialogs"
@@ -45,8 +46,8 @@ func screenshotIface(conn *dbus.Conn) dbusx.Interface {
 // shot is what a Screenshot request captures: a target (the
 // AvailableTargets value) and whether the pointer is composited in.
 type shot struct {
-	target  uint32
-	pointer bool
+	target uint32
+	cursor capture.CursorMode
 }
 
 // requestedShot is the shot a request's options name; ask is set for
@@ -111,7 +112,10 @@ func chosenShot(selections []portaldialogs.Selection) (shot, bool) {
 			}
 			s.target = target
 		case choicePointer:
-			s.pointer = sel.Value == "true"
+			s.cursor = capture.CursorHidden
+			if sel.Value == "true" {
+				s.cursor = capture.CursorPainted
+			}
 		}
 	}
 	return s, s.target != 0
@@ -162,7 +166,7 @@ func (s screenshotPortal) Screenshot(handle dbus.ObjectPath, appID, parent strin
 		}
 		window = targets[0].Name
 	}
-	path, err := client.CapturePrivate(c.on(screenshot.ServiceName), c.caller, screenshotMode(sh.target), window, sh.pointer)
+	path, err := client.CapturePrivate(c.on(screenshot.ServiceName), c.caller, screenshotMode(sh.target), window, sh.cursor)
 	if code := c.response("screenshot", path != "", err); code != ResponseSuccess {
 		return code, Vardict{}, nil
 	}

@@ -121,7 +121,7 @@ func transformedInto(mem *memory.Shared, dst *image.RGBA, f *capture.Frame, t ca
 // are baked into the frames. The copies run sequentially on one
 // connection; the conversions (format + transform) fan out one
 // goroutine per output. On an error no frame is left allocated.
-func captureAllOutputs(mem *memory.Shared, pointer bool) ([]frozenOutput, error) {
+func captureAllOutputs(mem *memory.Shared, cursor capture.CursorMode) ([]frozenOutput, error) {
 	c, err := capture.Connect()
 	if err != nil {
 		return nil, fmt.Errorf("cannot connect to wayland: %w", err)
@@ -137,7 +137,7 @@ func captureAllOutputs(mem *memory.Shared, pointer bool) ([]frozenOutput, error)
 		if o.Name == "" {
 			continue
 		}
-		f, err := c.CaptureOutput(o, screenshotOptions(pointer))
+		f, err := c.CaptureOutput(o, screenshotOptions(cursor))
 		if err != nil {
 			return nil, fmt.Errorf("output capture failed: %w", err)
 		}
@@ -158,8 +158,8 @@ func captureAllOutputs(mem *memory.Shared, pointer bool) ([]frozenOutput, error)
 }
 
 // captureOutput captures one output by connector name, or the first
-// output when name is empty, with the pointer when pointer is set.
-func captureOutput(name string, pointer bool) (*image.RGBA, error) {
+// output when name is empty, with the pointer as cursor says.
+func captureOutput(name string, cursor capture.CursorMode) (*image.RGBA, error) {
 	c, err := capture.Connect()
 	if err != nil {
 		return nil, fmt.Errorf("cannot connect to wayland: %w", err)
@@ -179,7 +179,7 @@ func captureOutput(name string, pointer bool) (*image.RGBA, error) {
 	default:
 		return nil, errors.New("no outputs available")
 	}
-	f, err := c.CaptureOutput(target, screenshotOptions(pointer))
+	f, err := c.CaptureOutput(target, screenshotOptions(cursor))
 	if err != nil {
 		return nil, fmt.Errorf("output capture failed: %w", err)
 	}
@@ -192,8 +192,8 @@ func captureOutput(name string, pointer bool) (*image.RGBA, error) {
 
 // captureWindow captures the target window: Hyprland's toplevel-export
 // when a handle is known and the protocol is there, else the generic
-// ext path; with the pointer when pointer is set.
-func captureWindow(t windowTarget, pointer bool) (*image.RGBA, error) {
+// ext path; with the pointer as cursor says.
+func captureWindow(t windowTarget, cursor capture.CursorMode) (*image.RGBA, error) {
 	c, err := capture.Connect()
 	if err != nil {
 		return nil, fmt.Errorf("cannot connect to wayland: %w", err)
@@ -201,7 +201,7 @@ func captureWindow(t windowTarget, pointer bool) (*image.RGBA, error) {
 	defer func() { _ = c.Close() }()
 	var f *capture.Frame
 	if t.identifier == "" && t.hasHandle && c.HasHyprlandExport() {
-		f, err = c.CaptureHyprlandWindow(t.hyprlandHandle, screenshotOptions(pointer))
+		f, err = c.CaptureHyprlandWindow(t.hyprlandHandle, screenshotOptions(cursor))
 		if err != nil {
 			return nil, fmt.Errorf("window capture failed: %w", err)
 		}
@@ -223,7 +223,7 @@ func captureWindow(t windowTarget, pointer bool) (*image.RGBA, error) {
 		if idx < 0 {
 			return nil, errors.New("could not find the target window to capture")
 		}
-		f, err = c.CaptureToplevel(tls[idx], screenshotOptions(pointer))
+		f, err = c.CaptureToplevel(tls[idx], screenshotOptions(cursor))
 		if err != nil {
 			return nil, fmt.Errorf("window capture failed: %w", err)
 		}
@@ -372,7 +372,7 @@ func clampNonNeg(v float64) int {
 
 // screenshotOptions is every capture here: a one-shot screenshot the
 // user asked for, which a compositor keeping surfaces out of screen
-// sharing lets show them, with the pointer when pointer is set.
-func screenshotOptions(pointer bool) capture.Options {
-	return capture.Options{Cursor: pointer, Intent: capture.Screenshot}
+// sharing lets show them, with the pointer as cursor says.
+func screenshotOptions(cursor capture.CursorMode) capture.Options {
+	return capture.Options{Cursor: cursor, Intent: capture.Screenshot}
 }

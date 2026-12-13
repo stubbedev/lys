@@ -54,12 +54,12 @@ func TestHeadlessEachStreamOfAnOutputFollowsItsOwnPointer(t *testing.T) {
 	if err := errors.Join(pointer.MotionAbsolute(w/2, h/2, w, h), pointer.Roundtrip()); err != nil {
 		t.Fatal(err)
 	}
-	painted, err := OpenOutputStream(out.Name, true)
+	painted, err := OpenOutputStream(out.Name, CursorPainted)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = painted.Close() })
-	hidden, err := OpenOutputStream(out.Name, false)
+	hidden, err := OpenOutputStream(out.Name, CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestHeadlessAStreamFollowsThePointerFromItsFirstReadFrame(t *testing.T) {
 		}
 	}
 	move(w/2, h/2)
-	s, err := OpenOutputStream(out.Name, true)
+	s, err := OpenOutputStream(out.Name, CursorPainted)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,12 +175,12 @@ func TestHeadlessARegionsStreamsAreEachTheirOwnCapture(t *testing.T) {
 	wltest.Require(t)
 	out := headlessOutput(t)
 	region := image.Rect(10, 20, 110, 70)
-	painted, err := OpenRegionStream(out.Name, region, true)
+	painted, err := OpenRegionStream(out.Name, region, CursorPainted)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = painted.Close() })
-	hidden, err := OpenRegionStream(out.Name, region, false)
+	hidden, err := OpenRegionStream(out.Name, region, CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}

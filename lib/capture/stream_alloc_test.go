@@ -71,7 +71,7 @@ func TestFakeCompositorProcess(t *testing.T) {
 // create_frame to the published frame, its events and delete_id included.
 func TestASteadyStreamFrameOnTheWireAllocatesNothing(t *testing.T) {
 	startFakeCompositorProcess(t)
-	s, err := OpenOutputStream("FAKE-1", false)
+	s, err := OpenOutputStream("FAKE-1", CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}

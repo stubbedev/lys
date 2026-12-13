@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/capture"
 
 	"github.com/stubbedev/lys/shell/service/recorder"
 )
@@ -36,7 +37,7 @@ type Engine struct {
 }
 
 // OpenSession implements recorder.Engine.
-func (e *Engine) OpenSession(ctx context.Context, _ bool) (recorder.Session, error) {
+func (e *Engine) OpenSession(ctx context.Context, _ capture.CursorMode) (recorder.Session, error) {
 	if e.Gate != nil {
 		select {
 		case <-e.Gate:
@@ -55,7 +56,7 @@ func (e *Engine) OpenSession(ctx context.Context, _ bool) (recorder.Session, err
 }
 
 // OpenOutput implements recorder.Engine.
-func (e *Engine) OpenOutput(output string, _ bool) (recorder.Session, error) {
+func (e *Engine) OpenOutput(output string, _ capture.CursorMode) (recorder.Session, error) {
 	e.mu.Lock()
 	e.outputs = append(e.outputs, output)
 	e.mu.Unlock()

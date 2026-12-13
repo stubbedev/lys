@@ -562,7 +562,7 @@ func TestADmabufSessionWaitLeavesTheClientFree(t *testing.T) {
 	if err != nil || len(tops) != 1 {
 		t.Fatalf("toplevels %v, %v", tops, err)
 	}
-	s, err := c.OpenDmabufSession(tops[0], false)
+	s, err := c.OpenDmabufSession(tops[0], CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -631,7 +631,7 @@ func TestAResizedBufferStillLearnsTheSessionStopped(t *testing.T) {
 	if err != nil || len(tops) != 1 {
 		t.Fatalf("toplevels %v, %v", tops, err)
 	}
-	s, err := c.OpenDmabufSession(tops[0], false)
+	s, err := c.OpenDmabufSession(tops[0], CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -679,28 +679,28 @@ func TestARegionsDmabufFramesAreItsOwn(t *testing.T) {
 		t.Fatalf("outputs %+v", c.Outputs())
 	}
 	region := image.Rect(10, 20, 110, 70)
-	got, err := c.DmabufRegionFormat(o, region, false)
+	got, err := c.DmabufRegionFormat(o, region, CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Width != 100 || got.Height != 50 || got.Fourcc != fakeFormat || got.Device != fakeDevice || len(got.Modifiers) != 1 {
 		t.Fatalf("region format %+v", got)
 	}
-	whole, err := c.DmabufFormat(o, false)
+	whole, err := c.DmabufFormat(o, CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if whole.Width != 1280 || whole.Height != 800 {
 		t.Fatalf("the whole output's format %+v after the region's", whole)
 	}
-	if again, err := c.DmabufRegionFormat(o, region, false); err != nil || again.Width != 100 {
+	if again, err := c.DmabufRegionFormat(o, region, CursorHidden); err != nil || again.Width != 100 {
 		t.Fatalf("the region's format again = %+v, %v", again, err)
 	}
 	buf, err := c.ImportDmabuf(fakeDmabuf(t, 100, 50))
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, err := c.OpenRegionDmabufCapture(o, region, false)
+	session, err := c.OpenRegionDmabufCapture(o, region, CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -716,10 +716,10 @@ func TestARegionsDmabufFramesAreItsOwn(t *testing.T) {
 	if f.copies != 1 {
 		t.Errorf("%d copies, want 1", f.copies)
 	}
-	if _, err := c.DmabufRegionFormat(o, image.Rectangle{}, false); err == nil {
+	if _, err := c.DmabufRegionFormat(o, image.Rectangle{}, CursorHidden); err == nil {
 		t.Error("an empty region has a format")
 	}
-	if _, err := c.OpenRegionDmabufCapture(o, image.Rectangle{}, false); err == nil {
+	if _, err := c.OpenRegionDmabufCapture(o, image.Rectangle{}, CursorHidden); err == nil {
 		t.Error("an empty region opened a capture")
 	}
 }
@@ -732,7 +732,7 @@ func TestAStreamAsksOnlyForWhatChangedSinceABufferWasFilled(t *testing.T) {
 	f.mu.Lock()
 	f.live = live
 	f.mu.Unlock()
-	s, err := OpenOutputStream("FAKE-1", false)
+	s, err := OpenOutputStream("FAKE-1", CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -824,7 +824,7 @@ func TestADynamicSourceCapturesTheCastTarget(t *testing.T) {
 	if f.Width != fakeSessionSize.X || f.Height != fakeSessionSize.Y {
 		t.Fatalf("the dynamic frame is %dx%d, want the session's %v", f.Width, f.Height, fakeSessionSize)
 	}
-	s, err := c.OpenDmabufSession(Dynamic{}, false)
+	s, err := c.OpenDmabufSession(Dynamic{}, CursorHidden)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/lib/capture"
 )
 
 // Status is the lifecycle gate, updated
@@ -97,10 +98,10 @@ type Replay interface {
 type Engine interface {
 	// OpenSession negotiates the source, showing the picker when no
 	// choice is remembered; ctx cancels it.
-	OpenSession(ctx context.Context, showCursor bool) (Session, error)
+	OpenSession(ctx context.Context, cursor capture.CursorMode) (Session, error)
 	// OpenOutput opens the output named output, or the focused one for
 	// config.ReplayOutputFocused, without asking.
-	OpenOutput(output string, showCursor bool) (Session, error)
+	OpenOutput(output string, cursor capture.CursorMode) (Session, error)
 }
 
 // Hooks are the user-facing reports: an OSD toast, a desktop
@@ -261,7 +262,7 @@ func (s *State) runStart(ctx context.Context, gen uint64) {
 		s.failStart(err)
 		return
 	}
-	session, err := s.engine.OpenSession(ctx, opts.ShowCursor)
+	session, err := s.engine.OpenSession(ctx, opts.Cursor)
 	if ctx.Err() != nil {
 		if session != nil {
 			closeCancelled(session)
@@ -486,6 +487,14 @@ func (s *State) showError(summary string) {
 	}
 }
 
+// cursorMode is the capture cursor mode for the config's show-cursor.
+func cursorMode(show bool) capture.CursorMode {
+	if show {
+		return capture.CursorPainted
+	}
+	return capture.CursorHidden
+}
+
 // BuildOptions is the recording's options from the
 // config, the output named for now.
 func BuildOptions(cfg config.RecorderConfig, now time.Time) Options {
@@ -493,7 +502,7 @@ func BuildOptions(cfg config.RecorderConfig, now time.Time) Options {
 		OutputPath:       OutputPath(cfg.OutputDirectory, cfg.OutputFormat, now),
 		Format:           cfg.OutputFormat,
 		Framerate:        cfg.Framerate,
-		ShowCursor:       cfg.ShowCursor,
+		Cursor:           cursorMode(cfg.ShowCursor),
 		Microphone:       cfg.Microphone,
 		MicrophoneDevice: cfg.MicrophoneDevice,
 		SystemAudio:      cfg.SystemAudio,

@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/ocr"
+	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
 
@@ -94,7 +95,9 @@ func readHost(t *testing.T, frame *image.RGBA) (*Host, *readRecord, *[]Notice, *
 		face, err := render.NewFixtureTypeface()
 		return []*render.Typeface{face}, err
 	}
-	h.frozen = func(bool) ([]frozenOutput, error) { return []frozenOutput{offHeap(t, h, "DP-1", frame)}, nil }
+	h.frozen = func(capture.CursorMode) ([]frozenOutput, error) {
+		return []frozenOutput{offHeap(t, h, "DP-1", frame)}, nil
+	}
 	rec := &readRecord{}
 	h.CopyText = func(s string) error { rec.copied = append(rec.copied, s); return nil }
 	h.Toast = func(s, _ string) { rec.toasts = append(rec.toasts, s) }

@@ -86,7 +86,7 @@ func openDmabufSession(t *testing.T, c *capture.Client, src capture.Source) (*ca
 	if !c.HasDmabuf() {
 		t.Skip("compositor offers no linux-dmabuf (CPU renderer)")
 	}
-	s, err := c.OpenDmabufSession(src, false)
+	s, err := c.OpenDmabufSession(src, capture.CursorHidden)
 	if errors.Is(err, capture.ErrUnsupported) {
 		t.Skipf("compositor offers the session no dmabuf layout: %v", err)
 	}
@@ -290,7 +290,7 @@ func TestHeadlessToplevelDmabufSession(t *testing.T) {
 		if _, err := s.Formats(); !errors.Is(err, capture.ErrSessionStopped) {
 			t.Fatalf("Formats of a stopped session = %v, want ErrSessionStopped", err)
 		}
-		if _, err := c.OpenDmabufSession(target, false); err == nil {
+		if _, err := c.OpenDmabufSession(target, capture.CursorHidden); err == nil {
 			t.Fatal("opened a session on a closed window")
 		}
 	})
@@ -316,7 +316,7 @@ func TestHeadlessToplevelSessionOverlap(t *testing.T) {
 			t.Fatalf("CaptureToplevel %d during the session = %v, want ErrToplevelBusy", i+1, err)
 		}
 	}
-	if _, err := c.OpenDmabufSession(target, false); !errors.Is(err, capture.ErrToplevelBusy) {
+	if _, err := c.OpenDmabufSession(target, capture.CursorHidden); !errors.Is(err, capture.ErrToplevelBusy) {
 		t.Fatalf("a second session on the window = %v, want ErrToplevelBusy", err)
 	}
 	if err := s.Close(); err != nil {
@@ -388,7 +388,7 @@ func TestHeadlessDmabufSessionUnsupported(t *testing.T) {
 		t.Skip("compositor offers linux-dmabuf; the negative open needs a CPU renderer")
 	}
 	_, target := showWindow(t, c, "dev.stubbe.lys.ui.dmabufsession.cpu", 320, 200)
-	if _, err := c.OpenDmabufSession(target, false); !errors.Is(err, capture.ErrUnsupported) {
+	if _, err := c.OpenDmabufSession(target, capture.CursorHidden); !errors.Is(err, capture.ErrUnsupported) {
 		t.Fatalf("OpenDmabufSession = %v, want capture.ErrUnsupported", err)
 	}
 }
@@ -447,7 +447,7 @@ func TestHeadlessRegionDmabuf(t *testing.T) {
 	p.Run()
 	out := c.Outputs()[0]
 	region := image.Rect(10, 20, 210, 120)
-	format, err := c.DmabufRegionFormat(out, region, false)
+	format, err := c.DmabufRegionFormat(out, region, capture.CursorHidden)
 	if errors.Is(err, capture.ErrUnsupported) {
 		t.Skipf("no dmabuf for a region here: %v", err)
 	}
@@ -459,7 +459,7 @@ func TestHeadlessRegionDmabuf(t *testing.T) {
 	}
 	target := allocate(t, c, []capture.DmabufFormat{format})
 	wltest.Eventually(t, "red region in the dmabuf", func() error {
-		session, err := c.OpenRegionDmabufCapture(out, region, false)
+		session, err := c.OpenRegionDmabufCapture(out, region, capture.CursorHidden)
 		if err != nil {
 			return err
 		}

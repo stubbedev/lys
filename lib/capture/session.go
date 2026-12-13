@@ -274,10 +274,29 @@ func (f *frameState) listen(frame *wlr.ImageCopyCaptureFrameV1) {
 	frame.AddFailedHandler(f)
 }
 
+// CursorMode is whether a capture paints the pointer into its frames.
+type CursorMode uint8
+
+const (
+	// CursorHidden leaves the pointer out of the frames.
+	CursorHidden CursorMode = iota
+	// CursorPainted paints the pointer into the frames.
+	CursorPainted
+)
+
 // sessionOptions maps the cursor choice to the create_session options.
-func sessionOptions(cursor bool) uint32 {
-	if cursor {
+func (m CursorMode) sessionOptions() uint32 {
+	if m == CursorPainted {
 		return wlr.ImageCopyCaptureManagerV1OptionsPaintCursors
+	}
+	return 0
+}
+
+// screencopyOverlay maps the cursor choice to the overlay_cursor of
+// screencopy and Hyprland's toplevel export.
+func (m CursorMode) screencopyOverlay() int32 {
+	if m == CursorPainted {
+		return 1
 	}
 	return 0
 }
@@ -299,7 +318,7 @@ type copySession struct {
 // openSession opens a session on src and dispatches until its first
 // constraints are done. ErrSessionStopped means the source went away
 // before they were.
-func (c *Client) openSession(src Source, cursor bool, intent Intent) (*copySession, error) {
+func (c *Client) openSession(src Source, cursor CursorMode, intent Intent) (*copySession, error) {
 	if err := c.usable(); err != nil {
 		return nil, err
 	}
@@ -307,7 +326,7 @@ func (c *Client) openSession(src Source, cursor bool, intent Intent) (*copySessi
 	if err != nil {
 		return nil, err
 	}
-	session, err := c.copyCapture.CreateSession(source, sessionOptions(cursor))
+	session, err := c.copyCapture.CreateSession(source, cursor.sessionOptions())
 	if err != nil {
 		release()
 		return nil, errors.Join(fmt.Errorf("capture: create a capture session: %w", err), source.Destroy())

@@ -3,6 +3,8 @@ package portal
 import (
 	"slices"
 
+	"github.com/stubbedev/lys/lib/capture"
+
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 
@@ -29,6 +31,15 @@ const (
 
 	availableCursorModes = cursorHidden | cursorEmbedded | cursorMetadata
 )
+
+// painted is whether the compositor paints the pointer into the frames
+// of a stream in mode m.
+func (m cursorMode) painted() capture.CursorMode {
+	if m == cursorEmbedded {
+		return capture.CursorPainted
+	}
+	return capture.CursorHidden
+}
 
 // parseCursorMode is the one mode a cursor_mode option names; false for
 // none, several, or one not offered.
