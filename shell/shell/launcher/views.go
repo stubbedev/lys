@@ -53,7 +53,7 @@ func (s *Surface) buildViews(a *active) *views {
 	}
 	v.ql = newQuickLook(s.lookWindows, s.d.Font, float64(cfg.Styling.Scale), s.d.Invoke, s.work.Go, lookOpener(s.d.OpenFile, func() {
 		if s.cur == a {
-			s.end(&launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
+			s.end(launcheripc.Cancelled())
 		}
 	}))
 	v.ql.gone = func() { a.lookWanted = false }

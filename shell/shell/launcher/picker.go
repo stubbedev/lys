@@ -96,7 +96,7 @@ type picker struct {
 func (s *Surface) openPicker(sess *launcheripc.Session) {
 	if s.d.Wallpapers == nil {
 		log.Print("launcher: the wallpaper picker needs the wallpaper service, which is not running")
-		sess.Reply(launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
+		sess.Reply(launcheripc.Cancelled())
 		return
 	}
 	cfg := s.d.Config()
@@ -118,22 +118,22 @@ func (s *Surface) openPicker(sess *launcheripc.Session) {
 	p.build(cfg)
 	p.thumbs = newThumbQueue(pickerColumns*(pickerLines+1), p.walls.LoadThumbnail, s.spawn, s.d.Invoke)
 	s.picker = p
-	win, err := s.d.Open(panelLayer(cfg.Styling.Translucent(), s.outputFor(monitor), p.frame, p.keyCaptured, func() { p.finish(false, "") }, func() {
+	win, err := s.d.Open(panelLayer(cfg.Styling.Translucent(), s.outputFor(monitor), p.frame, p.keyCaptured, func() { p.dismiss() }, func() {
 		if s.picker == p {
 			p.win = nil
-			p.finish(false, "")
+			p.dismiss()
 		}
 	}))
 	if err != nil {
 		log.Printf("launcher: cannot map the surface: %v", err)
-		p.finish(false, "")
+		p.dismiss()
 		return
 	}
 	p.win = win
 	p.stopScale = win.OnScaleChanged(func(int, int) { p.grid.Refresh() })
 	if err := win.SetFocus(p.chrome.Entry); err != nil {
 		log.Printf("launcher: cannot focus the entry: %v", err)
-		p.finish(false, "")
+		p.dismiss()
 		return
 	}
 	if sess.Options.Filter != nil {
@@ -294,7 +294,7 @@ func (p *picker) saved(path string, err error) {
 		p.fail(i18n.T("launcher-wallpaper-not-saved"), err)
 		return
 	}
-	p.finish(true, path)
+	p.accept(path)
 }
 
 // keyCaptured is the picker's keyboard: the grid's motion and the
@@ -313,7 +313,7 @@ func (p *picker) keyCaptured(press app.Accel) bool {
 	case pickerCommitAll:
 		p.commit("")
 	case pickerCancel:
-		p.finish(false, "")
+		p.dismiss()
 	default:
 		p.grid.KeyAction(widget.KeyAction(action), 0)
 	}
@@ -350,11 +350,11 @@ var pickerKeys = func() map[app.Accel]pickerAction {
 	return out
 }()
 
-// finish ends the session: a cancel puts the set images back, an accept
-// keeps the one committed.
-func (p *picker) finish(accepted bool, path string) {
+// close ends the picker's preview and tears it down, once: false when
+// it is ending already.
+func (p *picker) close() bool {
 	if p.closing {
-		return
+		return false
 	}
 	p.closing = true
 	if p.stopSettle != nil {
@@ -362,28 +362,34 @@ func (p *picker) finish(accepted bool, path string) {
 		p.stopSettle = nil
 	}
 	p.walls.EndPreview()
-	frame := launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1}
-	if accepted {
-		frame = launcheripc.ServerFrame{Type: launcheripc.FrameResult, Selected: []launcheripc.Selected{{Index: 0, Text: path}}}
-	}
 	p.teardown()
-	p.sess.Reply(frame)
+	return true
+}
+
+// dismiss ends the session cancelled: the set images are back.
+func (p *picker) dismiss() {
+	if p.close() {
+		p.sess.Reply(launcheripc.Cancelled())
+	}
+}
+
+// accept ends the session on path, the image committed.
+func (p *picker) accept(path string) {
+	if p.close() {
+		p.sess.Reply(chosenFrame(path))
+	}
 }
 
 // release ends the session for a client that went away.
 func (p *picker) release() {
-	if p.closing {
-		return
+	if p.close() {
+		p.sess.Release()
 	}
-	p.closing = true
-	if p.stopSettle != nil {
-		p.stopSettle()
-		p.stopSettle = nil
-	}
-	p.walls.EndPreview()
-	p.teardown()
-	p.sess.Release()
 }
+
+func (p *picker) session() *launcheripc.Session { return p.sess }
+
+func (*picker) wants(o launcheripc.SessionOptions) bool { return wantsPicker(o) }
 
 func (p *picker) teardown() {
 	if p.s.picker == p {

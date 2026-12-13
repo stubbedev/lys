@@ -78,7 +78,7 @@ func newPanelViews(d Deps, windows *quicklook.Windows, cfg *config.Config, spawn
 	})
 	v.ql = newQuickLook(windows, d.Font, scale, d.Invoke, spawn, lookOpener(d.OpenFile, func() {
 		if p := v.p; p != nil {
-			p.finish(search.Cancel{})
+			p.dismiss()
 		}
 	}))
 	v.target = func(render.Rect) (int, int) { return v.targetW(), v.targetH() }

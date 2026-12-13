@@ -94,18 +94,18 @@ func (s *Surface) openPanel(sess *launcheripc.Session) {
 				p.v.ql.close()
 				return
 			}
-			p.finish(search.Cancel{})
+			p.dismiss()
 		},
 		func() {
 			if s.panel == p {
 				p.win = nil
-				p.finish(search.Cancel{})
+				p.dismiss()
 			}
 		},
 	))
 	if err != nil {
 		log.Printf("launcher: cannot map the surface: %v", err)
-		p.finish(search.Cancel{})
+		p.dismiss()
 		return
 	}
 	p.win = win
@@ -113,7 +113,7 @@ func (s *Surface) openPanel(sess *launcheripc.Session) {
 	p.stopScale = win.OnScaleChanged(p.v.list.setScale)
 	if err := win.SetFocus(p.v.Entry); err != nil {
 		log.Printf("launcher: cannot focus the entry: %v", err)
-		p.finish(search.Cancel{})
+		p.dismiss()
 		return
 	}
 	var root *search.Level
@@ -546,7 +546,7 @@ func (*panelEnding) Close() {}
 
 // Cancel implements search.Ender.
 func (e *panelEnding) Cancel() {
-	e.frame = launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1}
+	e.frame = launcheripc.Cancelled()
 }
 
 // CloseThen implements search.Ender.
@@ -577,6 +577,13 @@ func (e *panelEnding) selected(text string) {
 }
 
 // release ends the session for a client that went away.
+// dismiss ends the session cancelled.
+func (p *panel) dismiss() { p.finish(search.Cancel{}) }
+
+func (p *panel) session() *launcheripc.Session { return p.sess }
+
+func (*panel) wants(o launcheripc.SessionOptions) bool { return wantsSearch(o) }
+
 func (p *panel) release() {
 	if p.closing {
 		return

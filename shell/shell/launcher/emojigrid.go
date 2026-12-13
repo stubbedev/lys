@@ -64,21 +64,21 @@ func (s *Surface) openEmojiGrid(sess *launcheripc.Session) {
 	}
 	g.build(cfg)
 	s.emojiGrid = g
-	win, err := s.d.Open(panelLayer(cfg.Styling.Translucent(), s.outputFor(cfg.Launcher.Monitor), g.frame, g.keyCaptured, func() { g.finish("", false) }, func() {
+	win, err := s.d.Open(panelLayer(cfg.Styling.Translucent(), s.outputFor(cfg.Launcher.Monitor), g.frame, g.keyCaptured, func() { g.dismiss() }, func() {
 		if s.emojiGrid == g {
 			g.win = nil
-			g.finish("", false)
+			g.dismiss()
 		}
 	}))
 	if err != nil {
 		log.Printf("launcher: cannot map the surface: %v", err)
-		g.finish("", false)
+		g.dismiss()
 		return
 	}
 	g.win = win
 	if err := win.SetFocus(g.chrome.Entry); err != nil {
 		log.Printf("launcher: cannot focus the entry: %v", err)
-		g.finish("", false)
+		g.dismiss()
 		return
 	}
 	if sess.Options.Filter != nil {
@@ -101,7 +101,7 @@ func (g *emojiGrid) build(cfg *config.Config) {
 	g.grid.SetMaxHeight(emojiLines * cell)
 	g.grid.AddClass("launcher-emoji-grid")
 	g.grid.OnSelect = g.selected
-	g.grid.OnActivate = func(int) { g.accept(false) }
+	g.grid.OnActivate = func(int) { g.typeSelected() }
 	g.chrome.ShowHints(
 		launcherview.FooterHint{Key: "Enter", Does: i18n.T("launcher-action-type")},
 		launcherview.FooterHint{Key: "Ctrl+Enter", Does: i18n.T("launcher-action-copy")},
@@ -169,14 +169,19 @@ func (g *emojiGrid) selected(pos int) {
 	}
 }
 
-// accept enters the selection in the window the grid leaves focused, or
-// copies it.
-func (g *emojiGrid) accept(copyIt bool) {
-	e, ok := g.emoji(g.grid.Selected())
-	if !ok {
-		return
+// typeSelected types the selection, in the grid's skin tone, into the
+// window the grid leaves focused.
+func (g *emojiGrid) typeSelected() {
+	if e, ok := g.emoji(g.grid.Selected()); ok {
+		g.typeIn(e.WithTone(g.tone))
 	}
-	g.finish(e.WithTone(g.tone), copyIt)
+}
+
+// copySelected copies the selection in the grid's skin tone.
+func (g *emojiGrid) copySelected() {
+	if e, ok := g.emoji(g.grid.Selected()); ok {
+		g.copyGlyph(e.WithTone(g.tone))
+	}
 }
 
 func (g *emojiGrid) keyCaptured(press app.Accel) bool {
@@ -189,48 +194,70 @@ func (g *emojiGrid) keyCaptured(press app.Accel) bool {
 	}
 	switch action {
 	case pickerCommit:
-		g.accept(false)
+		g.typeSelected()
 	case pickerCommitAll:
-		g.accept(true)
+		g.copySelected()
 	case pickerCancel:
-		g.finish("", false)
+		g.dismiss()
 	default:
 		g.grid.KeyAction(widget.KeyAction(action), 0)
 	}
 	return true
 }
 
-// finish ends the session: glyph "" cancels, otherwise it is entered once
-// the surface is gone, or copied.
-func (g *emojiGrid) finish(glyph string, copyIt bool) {
+// close starts the grid's ending, false when it is ending already.
+func (g *emojiGrid) close() bool {
 	if g.closing {
-		return
+		return false
 	}
 	g.closing = true
-	frame := launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1}
-	if glyph != "" {
-		frame = launcheripc.ServerFrame{Type: launcheripc.FrameResult, Selected: []launcheripc.Selected{{Index: 0, Text: glyph}}}
-		if copyIt {
-			if g.s.d.Copy != nil {
-				g.s.d.Copy(glyph)
-			}
-		} else {
-			g.afterClose = func() { g.s.typeOnceClosed(glyph) }
-		}
+	return true
+}
+
+// dismiss ends the session cancelled.
+func (g *emojiGrid) dismiss() {
+	if !g.close() {
+		return
 	}
 	g.teardown()
-	g.sess.Reply(frame)
+	g.sess.Reply(launcheripc.Cancelled())
+}
+
+// typeIn ends the session on glyph, typed into the window the grid
+// leaves focused once it is gone.
+func (g *emojiGrid) typeIn(glyph string) {
+	if !g.close() {
+		return
+	}
+	g.afterClose = func() { g.s.typeOnceClosed(glyph) }
+	g.teardown()
+	g.sess.Reply(chosenFrame(glyph))
+}
+
+// copyGlyph ends the session on glyph, copied.
+func (g *emojiGrid) copyGlyph(glyph string) {
+	if !g.close() {
+		return
+	}
+	if g.s.d.Copy != nil {
+		g.s.d.Copy(glyph)
+	}
+	g.teardown()
+	g.sess.Reply(chosenFrame(glyph))
 }
 
 // release ends the session for a client that went away.
 func (g *emojiGrid) release() {
-	if g.closing {
+	if !g.close() {
 		return
 	}
-	g.closing = true
 	g.teardown()
 	g.sess.Release()
 }
+
+func (g *emojiGrid) session() *launcheripc.Session { return g.sess }
+
+func (*emojiGrid) wants(o launcheripc.SessionOptions) bool { return wantsEmojiGrid(o) }
 
 func (g *emojiGrid) teardown() {
 	if g.s.emojiGrid == g {

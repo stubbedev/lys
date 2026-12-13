@@ -274,66 +274,72 @@ func (s *Surface) Open(sess *launcheripc.Session) {
 func (s *Surface) ClientGone(id uint64) {
 	s.d.Invoke(func() {
 		if s.cur != nil && s.cur.sess.ID == id {
-			s.end(nil)
+			s.releaseCurrent()
 		}
-		if s.panel != nil && s.panel.sess.ID == id {
-			s.panel.release()
-		}
-		if s.picker != nil && s.picker.sess.ID == id {
-			s.picker.release()
-		}
-		if s.emojiGrid != nil && s.emojiGrid.sess.ID == id {
-			s.emojiGrid.release()
+		for _, v := range s.liveViews() {
+			if v.session().ID == id {
+				v.release()
+			}
 		}
 	})
 }
 
-// openSession shows sess, replacing or refusing the current one.
-func (s *Surface) openSession(sess *launcheripc.Session) {
+// view is a session surface of its own beside the classic list: the
+// search panel, the wallpaper picker and the emoji grid.
+type view interface {
+	session() *launcheripc.Session
+	// wants reports whether a session asking for o asks for this view,
+	// which the bind that opened it closes.
+	wants(o launcheripc.SessionOptions) bool
+	// dismiss ends the session cancelled.
+	dismiss()
+	// release ends the session for a client that went away.
+	release()
+}
+
+// liveViews are the live views, the picker, the emoji grid and the panel in
+// that order.
+func (s *Surface) liveViews() []view {
+	out := make([]view, 0, 3)
 	if s.picker != nil {
-		switch {
-		case wantsPicker(sess.Options):
-			s.picker.finish(false, "")
-			sess.Reply(launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
-			return
-		case !sess.Replace:
-			sess.Reply(launcheripc.ServerFrame{Type: launcheripc.FrameBusy})
-			return
-		}
-		s.picker.finish(false, "")
+		out = append(out, s.picker)
 	}
 	if s.emojiGrid != nil {
-		switch {
-		case wantsEmojiGrid(sess.Options):
-			s.emojiGrid.finish("", false)
-			sess.Reply(launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
-			return
-		case !sess.Replace:
-			sess.Reply(launcheripc.ServerFrame{Type: launcheripc.FrameBusy})
-			return
-		}
-		s.emojiGrid.finish("", false)
+		out = append(out, s.emojiGrid)
 	}
 	if s.panel != nil {
-		// The bind that opened the panel closes it; anything else asking
+		out = append(out, s.panel)
+	}
+	return out
+}
+
+// chosenFrame is the result frame of a view that picked text.
+func chosenFrame(text string) launcheripc.ServerFrame {
+	return launcheripc.Result(0, []launcheripc.Selected{{Index: 0, Text: text}}, "")
+}
+
+// openSession shows sess, replacing or refusing the current one.
+func (s *Surface) openSession(sess *launcheripc.Session) {
+	for _, v := range s.liveViews() {
+		// The bind that opened a view closes it; anything else asking
 		// for the screen takes it only when it says -replace.
 		switch {
-		case wantsSearch(sess.Options):
-			s.panel.finish(search.Cancel{})
-			sess.Reply(launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
+		case v.wants(sess.Options):
+			v.dismiss()
+			sess.Reply(launcheripc.Cancelled())
 			return
 		case !sess.Replace:
-			sess.Reply(launcheripc.ServerFrame{Type: launcheripc.FrameBusy})
+			sess.Reply(launcheripc.Busy())
 			return
 		}
-		s.panel.finish(search.Cancel{})
+		v.dismiss()
 	}
 	if s.cur != nil {
 		if !sess.Replace {
-			sess.Reply(launcheripc.ServerFrame{Type: launcheripc.FrameBusy})
+			sess.Reply(launcheripc.Busy())
 			return
 		}
-		s.end(&launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
+		s.end(launcheripc.Cancelled())
 	}
 	if wantsSearch(sess.Options) && s.d.Search != nil {
 		s.openPanel(sess)
@@ -363,7 +369,7 @@ func (s *Surface) openSession(sess *launcheripc.Session) {
 			// The one thing lys-shell's launcher calls a menu error: it was
 			// asked for a menu it cannot build.
 			s.d.FireHook(setup.ui.hooks.MenuError, engine.HookContext{Error: "no usable modes"})
-			sess.Reply(launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
+			sess.Reply(launcheripc.Cancelled())
 			s.closeHistory(setup.history)
 			return
 		}
@@ -508,32 +514,26 @@ func (s *Surface) onAction(act engine.Action) {
 	filter := s.cur.views.Entry.Text()
 	switch v := act.(type) {
 	case engine.ActionClose:
-		s.end(&launcheripc.ServerFrame{Type: launcheripc.FrameResult, Filter: filter})
+		s.end(launcheripc.Result(0, nil, filter))
 	case engine.ActionExit:
 		sel := make([]launcheripc.Selected, len(v.Selected))
 		for i, x := range v.Selected {
 			sel[i] = launcheripc.Selected{Index: x.Index, Text: x.Text}
 		}
-		s.end(&launcheripc.ServerFrame{Type: launcheripc.FrameResult, Code: v.Code, Selected: sel, Filter: filter})
+		s.end(launcheripc.Result(v.Code, sel, filter))
 	case engine.ActionType:
 		s.cur.afterClose = func() { s.typeOnceClosed(v.Text) }
-		s.end(&launcheripc.ServerFrame{
-			Type:     launcheripc.FrameResult,
-			Selected: []launcheripc.Selected{{Index: 0, Text: v.Text}}, Filter: filter,
-		})
+		s.end(launcheripc.Result(0, []launcheripc.Selected{{Index: 0, Text: v.Text}}, filter))
 	case engine.ActionPaste:
 		s.cur.afterClose = s.pasteOnceClosed
-		s.end(&launcheripc.ServerFrame{Type: launcheripc.FrameResult, Filter: filter})
+		s.end(launcheripc.Result(0, nil, filter))
 	case engine.ActionSetInput:
 		s.cur.views.Entry.SetText(v.Text)
 	case engine.ActionCopy:
 		if s.d.Copy != nil {
 			s.d.Copy(v.Text)
 		}
-		s.end(&launcheripc.ServerFrame{
-			Type:     launcheripc.FrameResult,
-			Selected: []launcheripc.Selected{{Index: 0, Text: v.Text}}, Filter: filter,
-		})
+		s.end(launcheripc.Result(0, []launcheripc.Selected{{Index: 0, Text: v.Text}}, filter))
 	}
 }
 
@@ -727,13 +727,13 @@ func (s *Surface) onKey(b keyBinding) {
 	}
 	if a.dialog {
 		// -e: any bound action dismisses with success.
-		s.end(&launcheripc.ServerFrame{Type: launcheripc.FrameResult})
+		s.end(launcheripc.Result(0, nil, ""))
 		return
 	}
 	s.fireDecisionHook(b.action)
 	switch b.action {
 	case keyCancel:
-		s.end(&launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
+		s.end(launcheripc.Cancelled())
 	case keyAccept:
 		picked := make([]uint32, 0, len(s.multi.picked))
 		for i := range s.multi.picked {
@@ -934,14 +934,22 @@ func (s *Surface) armDump() {
 	}
 	a.dumpStop = s.d.After(dumpDebounce, func() {
 		if s.cur == a {
-			s.end(&launcheripc.ServerFrame{Type: launcheripc.FrameDump, Items: s.model.texts()})
+			s.end(launcheripc.Dump(s.model.texts()))
 		}
 	})
 }
 
-// end ends the session: stop the engine, answer the CLI (or release it),
-// close the surface.
-func (s *Surface) end(frame *launcheripc.ServerFrame) {
+// end ends the live session answering the CLI with frame.
+func (s *Surface) end(frame launcheripc.ServerFrame) {
+	s.endWith(func(sess *launcheripc.Session) { sess.Reply(frame) })
+}
+
+// releaseCurrent ends the live session for a client that went away.
+func (s *Surface) releaseCurrent() { s.endWith((*launcheripc.Session).Release) }
+
+// endWith ends the live session: stop the engine, answer the CLI with
+// answer, close the surface.
+func (s *Surface) endWith(answer func(*launcheripc.Session)) {
 	a := s.cur
 	if a == nil {
 		return
@@ -956,11 +964,7 @@ func (s *Surface) end(frame *launcheripc.ServerFrame) {
 	a.preview.close()
 	a.views.ql.close()
 	a.cancel()
-	if frame != nil {
-		a.sess.Reply(*frame)
-	} else {
-		a.sess.Release()
-	}
+	answer(a.sess)
 	s.closeHistory(a.history)
 	if a.win != nil {
 		// The panel plays its exit, then the surface goes; a new session
@@ -1070,19 +1074,19 @@ func (s *Surface) reveal(a *active) {
 			// The compositor took the surface away (output gone).
 			if s.cur == a {
 				a.win = nil
-				s.end(&launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
+				s.end(launcheripc.Cancelled())
 			}
 		},
 	))
 	if err != nil {
 		log.Printf("launcher: cannot map the surface: %v", err)
-		s.end(&launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
+		s.end(launcheripc.Cancelled())
 		return
 	}
 	a.win = win
 	if err := win.SetFocus(a.views.Entry); err != nil {
 		log.Printf("launcher: cannot focus the entry: %v", err)
-		s.end(&launcheripc.ServerFrame{Type: launcheripc.FrameCancelled, Code: 1})
+		s.end(launcheripc.Cancelled())
 		return
 	}
 	a.views.motion.open(cfg.Animations)
