@@ -228,15 +228,24 @@ type trayGlyph interface {
 	SetTint(render.Color)
 }
 
+// trayGlyphEnv is what a tray glyph is built in: the device scale the
+// tray last drew at, what a pixmap reports to the tray, and the loop a
+// file icon posts its load to.
+type trayGlyphEnv struct {
+	scale deviceScale
+	hooks trayPixmapHooks
+	post  func(func())
+}
+
 // buildTrayIcon makes the widget for a source at px logical pixels; a
-// pixmap rasterizes at scale, the device scale the tray last drew at,
-// and falls back to the generic glyph when it does not decode.
-func buildTrayIcon(src trayIconSource, px int, scale deviceScale, hooks trayPixmapHooks, post func(func())) trayGlyph {
+// pixmap rasterizes at the env's scale and falls back to the generic
+// glyph when it does not decode.
+func buildTrayIcon(src trayIconSource, px int, env trayGlyphEnv) trayGlyph {
 	switch src.kind {
 	case trayIconFile:
-		return widgets.NewAsyncFileIcon(src.name, trayFallbackIcon, px, post, nil)
+		return widgets.NewAsyncFileIcon(src.name, trayFallbackIcon, px, env.post, nil)
 	case trayIconPixmap:
-		if g, err := newTrayPixmap(src.pixmap, px, scale, hooks); err == nil {
+		if g, err := newTrayPixmap(src.pixmap, px, env.scale, env.hooks); err == nil {
 			return g
 		}
 		return widget.NewThemeIcon(trayFallbackIcon, px)
@@ -388,8 +397,8 @@ func (e *trayEntry) setTitle(title string) {
 // retireIcon drops the entry's glyphs, forgetting their pixmap rasters.
 func (e *trayEntry) retireIcon() {
 	for _, g := range []trayGlyph{e.icon, e.overlay} {
-		if p, ok := g.(*trayPixmap); ok {
-			p.retire()
+		if r, ok := g.(interface{ retire() }); ok {
+			r.retire()
 		}
 	}
 	e.icon, e.overlay = nil, nil
@@ -714,14 +723,14 @@ func (m *systrayModule) updateIcon(e *trayEntry, look trayLook) {
 // buildLook fills the entry's slot: the icon centered, and the overlay
 // at half the icon size in its bottom-right corner.
 func (m *systrayModule) buildLook(e *trayEntry, look trayLook) {
-	px, hooks := m.iconPx(), m.pixmapHooks()
-	e.icon = buildTrayIcon(look.icon, px, m.scale, hooks, m.ctx.Invoke)
+	px, env := m.iconPx(), trayGlyphEnv{scale: m.scale, hooks: m.pixmapHooks(), post: m.ctx.Invoke}
+	e.icon = buildTrayIcon(look.icon, px, env)
 	e.slot.Clear()
 	if !look.hasOverlay {
 		e.slot.Append(widgets.Center(e.icon), true)
 		return
 	}
-	e.overlay = buildTrayIcon(look.overlay, px/2, m.scale, hooks, m.ctx.Invoke)
+	e.overlay = buildTrayIcon(look.overlay, px/2, env)
 	stack := widget.NewOverlay().
 		Append(widgets.Center(e.icon)).
 		AppendAligned(e.overlay, widget.AlignEnd, widget.AlignEnd)
