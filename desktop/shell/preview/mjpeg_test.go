@@ -10,8 +10,7 @@ import (
 )
 
 // A Motion JPEG AVI shows in Quick Look as a video of its size, decoded
-// on the CPU; it is named as a video type the test's MIME database
-// knows, the content telling the container.
+// on the CPU.
 func TestAMotionJPEGAVIPlays(t *testing.T) {
 	h := newHarness(t)
 	v := h.view(nil)
@@ -20,7 +19,7 @@ func TestAMotionJPEGAVIPlays(t *testing.T) {
 		t.Fatal(err)
 	}
 	clip := demuxtest.AVI(demuxtest.Video{Codec: "MJPG", Width: 40, Height: 24, Frames: [][]byte{b.Bytes(), b.Bytes()}, Duration: 1, Timescale: 25}, demuxtest.AVIOptions{})
-	showIn(t, h, v, "clip.mp4", clip)
+	showIn(t, h, v, "clip.avi", clip)
 	stream := v.Stream()
 	if v.Renderer() != Video || stream == nil {
 		t.Fatalf("a Motion JPEG AVI shows as %v", v.Renderer())
