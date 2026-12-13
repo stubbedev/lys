@@ -419,8 +419,9 @@ var iworkPolygonPresets = map[int]string{3: "triangle", 5: "pentagon", 7: "hepta
 // iworkShapeSVG is a Keynote shape drawn as an SVG drawing through the
 // DrawingML geometry the slides of presentations draw with: its preset
 // (a rectangle, a rounded one, a regular polygon, a four-pointed star,
-// an arrow), else its points or its own path, filled and stroked; and the box the drawing takes about
-// its frame's corner. A shape of no size draws nothing.
+// an arrow), else its points or its own path, filled and stroked,
+// turned and flipped as its frame is; and the box the drawing takes
+// about its frame's corner. A shape of no size draws nothing.
 func iworkShapeSVG(s iwa.Shape) (string, [4]float64) {
 	w, h := float64(s.Frame.W), float64(s.Frame.H)
 	if w <= 0 || h <= 0 {
@@ -470,9 +471,11 @@ func iworkShapeSVG(s iwa.Shape) (string, [4]float64) {
 		stroke = fmt.Sprintf("#%02x%02x%02x", iworkByte(s.Stroke.Color.R), iworkByte(s.Stroke.Color.G), iworkByte(s.Stroke.Color.B))
 		width = float64(s.Stroke.Width)
 	}
-	box := [4]float64{-width / 2, -width / 2, w + width, h + width}
+	turn := dmlTurn{rot: float64(s.Frame.Angle), flipH: s.Frame.FlipH}
+	dx, dy, bw, bh := turn.bounds(w, h)
+	box := [4]float64{dx - width/2, dy - width/2, bw + width, bh + width}
 	var b strings.Builder
-	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + f2(box[2]) + `" height="` + f2(box[3]) + `" viewBox="` + f2(box[0]) + " " + f2(box[1]) + " " + f2(box[2]) + " " + f2(box[3]) + `">`)
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + f2(box[2]) + `" height="` + f2(box[3]) + `" viewBox="` + f2(box[0]) + " " + f2(box[1]) + " " + f2(box[2]) + " " + f2(box[3]) + `">` + turn.group(w, h))
 	for _, p := range paths {
 		pf, ps := "none", "none"
 		if p.filled {
@@ -483,7 +486,7 @@ func iworkShapeSVG(s iwa.Shape) (string, [4]float64) {
 		}
 		b.WriteString(`<path d="` + p.d + `" fill="` + pf + `" stroke="` + ps + `" stroke-width="` + f2(width) + `"/>`)
 	}
-	b.WriteString("</svg>")
+	b.WriteString("</g></svg>")
 	return b.String(), box
 }
 

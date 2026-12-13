@@ -1,6 +1,10 @@
 package iwa
 
-import "math"
+import (
+	"math"
+
+	"github.com/stubbedev/lys/lib/third_party/gomath"
+)
 
 // The objects a Keynote document's slides are kept in, and the shapes
 // they draw.
@@ -100,7 +104,7 @@ func (d *docReading) slide(sr *showReading, id uint64, master bool) (Slide, bool
 		}
 	}
 	for _, ref := range d.refs(sm, 7) {
-		d.drawable(&out, sr, ref, 0, Rect{})
+		d.drawable(&out, sr, ref, 0, identityAffine)
 	}
 	return out, true
 }
@@ -117,13 +121,13 @@ func (d *docReading) placeholder(out *Slide, id uint64) {
 		return
 	}
 	if shape, ok := d.sub(Msg(m.Data), 1); ok {
-		d.textBox(out, shape, Rect{})
+		d.textBox(out, shape, identityAffine)
 	}
 }
 
 // drawable adds the drawable id: a shape's text box, a group's
-// drawables (field 2), a picture.
-func (d *docReading) drawable(out *Slide, sr *showReading, id uint64, depth int, origin Rect) {
+// drawables (field 2), a picture, each placed on the slide by origin.
+func (d *docReading) drawable(out *Slide, sr *showReading, id uint64, depth int, origin affine) {
 	m, ok := d.s.object(id)
 	if !ok || depth > maxNesting || sr.visiting[id] {
 		return
@@ -134,12 +138,12 @@ func (d *docReading) drawable(out *Slide, sr *showReading, id uint64, depth int,
 		d.textBox(out, Msg(m.Data), origin)
 	case typeGroup:
 		sr.visiting[id] = true
+		members := d.refs(Msg(m.Data), 2)
 		inner := origin
 		if p, ok := d.sub(Msg(m.Data), 1); ok {
-			f := d.placement(p)
-			inner.X, inner.Y = origin.X+f.X, origin.Y+f.Y
+			inner = origin.mul(groupAffine(d.placement(p), d.extent(members)))
 		}
-		for _, ref := range d.refs(Msg(m.Data), 2) {
+		for _, ref := range members {
 			d.drawable(out, sr, ref, depth+1, inner)
 		}
 		delete(sr.visiting, id)
@@ -148,10 +152,126 @@ func (d *docReading) drawable(out *Slide, sr *showReading, id uint64, depth int,
 	}
 }
 
-// moved is the frame f placed in a group whose own frame begins at
-// origin.
-func moved(f, origin Rect) Rect {
-	f.X, f.Y = f.X+origin.X, f.Y+origin.Y
+// framePlacement is the placement of the drawable m, of type kind: a
+// shape's within its shape (field 1), a group's and a picture's its own
+// field 1.
+func (d *docReading) framePlacement(kind uint32, m Msg) (Msg, bool) {
+	if kind == typeDrawable {
+		s, ok := d.sub(m, 1)
+		if !ok {
+			return nil, false
+		}
+		m = s
+	}
+	return d.sub(m, 1)
+}
+
+// extent is the box the drawables ids cover in their group's plane, each
+// turned as it is, its corners the least and the most; the zero Rect
+// where none is placed.
+func (d *docReading) extent(ids []uint64) Rect {
+	lo, hi := [2]float64{math.Inf(1), math.Inf(1)}, [2]float64{math.Inf(-1), math.Inf(-1)}
+	for _, id := range ids {
+		m, ok := d.s.object(id)
+		if !ok {
+			continue
+		}
+		p, ok := d.framePlacement(m.Type, Msg(m.Data))
+		if !ok {
+			continue
+		}
+		f := d.placement(p)
+		turned := frameAffine(f)
+		for _, c := range [4][2]float64{{0, 0}, {float64(f.W), 0}, {0, float64(f.H)}, {float64(f.W), float64(f.H)}} {
+			x, y := turned.apply(c[0], c[1])
+			lo[0], lo[1] = math.Min(lo[0], x), math.Min(lo[1], y)
+			hi[0], hi[1] = math.Max(hi[0], x), math.Max(hi[1], y)
+		}
+	}
+	if lo[0] > hi[0] {
+		return Rect{}
+	}
+	return Rect{X: float32(lo[0]), Y: float32(lo[1]), W: float32(hi[0] - lo[0]), H: float32(hi[1] - lo[1])}
+}
+
+// affine is a transform of the slide's plane, x' = a x + c y + e and
+// y' = b x + d y + f, y down.
+type affine [6]float64
+
+// identityAffine moves nothing.
+var identityAffine = affine{1, 0, 0, 1, 0, 0}
+
+func (m affine) apply(x, y float64) (float64, float64) {
+	return m[0]*x + m[2]*y + m[4], m[1]*x + m[3]*y + m[5]
+}
+
+// vector is m applied to the direction (x, y), its move left out.
+func (m affine) vector(x, y float64) (float64, float64) {
+	return m[0]*x + m[2]*y, m[1]*x + m[3]*y
+}
+
+// mul is m after n.
+func (m affine) mul(n affine) affine {
+	return affine{
+		m[0]*n[0] + m[2]*n[1], m[1]*n[0] + m[3]*n[1],
+		m[0]*n[2] + m[2]*n[3], m[1]*n[2] + m[3]*n[3],
+		m[0]*n[4] + m[2]*n[5] + m[4], m[1]*n[4] + m[3]*n[5] + m[5],
+	}
+}
+
+// frameAffine is the transform the frame r puts its own plane, from its
+// corner, through: flipped and turned about its centre, placed where r
+// is.
+func frameAffine(r Rect) affine {
+	w, h := float64(r.W), float64(r.H)
+	sin, cos := gomath.Sincos(float64(r.Angle) * math.Pi / 180)
+	turn := affine{cos, sin, -sin, cos, 0, 0}
+	flip := identityAffine
+	if r.FlipH {
+		flip = affine{-1, 0, 0, 1, 0, 0}
+	}
+	toCentre := affine{1, 0, 0, 1, -w / 2, -h / 2}
+	place := affine{1, 0, 0, 1, float64(r.X) + w/2, float64(r.Y) + h/2}
+	return place.mul(turn).mul(flip).mul(toCentre)
+}
+
+// groupAffine is the transform a group framed r puts its members'
+// plane through: the box they cover (natural) stretched over r, which
+// turns and flips it as frameAffine does. A group whose members cover no
+// width or height keeps their size along it.
+func groupAffine(r, natural Rect) affine {
+	sx, sy := 1.0, 1.0
+	if natural.W > 0 {
+		sx = float64(r.W / natural.W)
+	}
+	if natural.H > 0 {
+		sy = float64(r.H / natural.H)
+	}
+	stretch := affine{sx, 0, 0, sy, -sx * float64(natural.X), -sy * float64(natural.Y)}
+	return frameAffine(r).mul(stretch)
+}
+
+// place is the frame f, in a group's plane, as m puts it on the slide:
+// its centre moved, its sides stretched as m stretches them, its turn
+// that of its own across side under m, and its flip mirrored where m
+// mirrors. A side m skews stays as long as it lies, square to the one
+// across.
+func (m affine) place(f Rect) Rect {
+	cx, cy := m.apply(float64(f.X+f.W/2), float64(f.Y+f.H/2))
+	sin, cos := gomath.Sincos(float64(f.Angle) * math.Pi / 180)
+	across := 1.0
+	if f.FlipH {
+		across = -1
+	}
+	ux, uy := m.vector(across*cos, across*sin)
+	vx, vy := m.vector(-sin, cos)
+	f.FlipH = f.FlipH != (m[0]*m[3]-m[1]*m[2] < 0)
+	if f.FlipH {
+		ux, uy = -ux, -uy
+	}
+	f.Angle = float32(math.Mod(gomath.Atan2(uy, ux)*180/math.Pi+360, 360))
+	f.W, f.H = f.W*float32(math.Sqrt(ux*ux+uy*uy)), f.H*float32(math.Sqrt(vx*vx+vy*vy))
+	f.X, f.Y = float32(cx)-f.W/2, float32(cy)-f.H/2
 	return f
 }
 
@@ -163,14 +283,14 @@ const typeGraphicStyle = 2025
 // (field 3) or style draws something: a rounded rectangle or regular
 // polygon (a scalar path, field 4), an arrow or star (a point path,
 // field 3), a Bézier path (field 5), else its frame's rectangle.
-func (d *docReading) shape(out *Slide, drawable Msg, origin Rect) {
+func (d *docReading) shape(out *Slide, drawable Msg, origin affine) {
 	s, ok := d.sub(drawable, 1)
 	if !ok {
 		return
 	}
 	var frame Rect
 	if p, ok := d.sub(s, 1); ok {
-		frame = moved(d.placement(p), origin)
+		frame = origin.place(d.placement(p))
 	}
 	var st graphicStyle
 	if id, ok := d.ref(s, 2); ok {
@@ -332,7 +452,7 @@ func (d *docReading) bezier(m Msg, size Size) []PathCmd {
 
 // textBox adds a drawable shape's text (field 2) in the frame its
 // shape's placement (field 1 of field 1) gives.
-func (d *docReading) textBox(out *Slide, shape Msg, origin Rect) {
+func (d *docReading) textBox(out *Slide, shape Msg, origin affine) {
 	text, ok := d.ref(shape, 2)
 	if !ok {
 		return
@@ -347,11 +467,13 @@ func (d *docReading) textBox(out *Slide, shape Msg, origin Rect) {
 			frame = d.placement(p)
 		}
 	}
-	out.Boxes = append(out.Boxes, Box{Frame: moved(frame, origin), Paragraphs: paras})
+	out.Boxes = append(out.Boxes, Box{Frame: origin.place(frame), Paragraphs: paras})
 }
 
 // placement is the frame a placement gives: its geometry's (field 1)
-// position (1) and size (2), each an x (1) and a y (2).
+// position (1) and size (2), each an x (1) and a y (2), its flags (3),
+// whether it is flipped across among them, and its angle (4), turning
+// it anticlockwise about its centre.
 func (d *docReading) placement(p Msg) Rect {
 	var r Rect
 	g, ok := d.sub(p, 1)
@@ -366,16 +488,26 @@ func (d *docReading) placement(p Msg) Rect {
 		r.W, _ = d.float(size, 1)
 		r.H, _ = d.float(size, 2)
 	}
+	if flags, ok := d.uint(g, 3); ok {
+		r.FlipH = flags&placementFlipH != 0
+	}
+	if a, ok := d.float(g, 4); ok {
+		r.Angle = -a
+	}
 	return r
 }
+
+// placementFlipH is the bit of a placement's flags (field 3) that flips
+// what it places across.
+const placementFlipH = 4
 
 // picture adds a picture: its placement (field 1) and the first of its
 // data files (fields 15, 13, 11 and 12) the package holds, within
 // MaxPictureBytes in all.
-func (d *docReading) picture(out *Slide, sr *showReading, img Msg, origin Rect) {
+func (d *docReading) picture(out *Slide, sr *showReading, img Msg, origin affine) {
 	var frame Rect
 	if p, ok := d.sub(img, 1); ok {
-		frame = moved(d.placement(p), origin)
+		frame = origin.place(d.placement(p))
 	}
 	for _, n := range []int{15, 13, 11, 12} {
 		id, ok := d.ref(img, n)

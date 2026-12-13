@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"reflect"
 	"slices"
 	"testing"
@@ -228,7 +229,7 @@ func TestATablesCellsTakeTheirStyle(t *testing.T) {
 }
 
 // A slide's shapes take their geometry, their graphic style's fill over
-// its parent's line, and a group's members its place.
+// its parent's line, and a group's members the place it frames them in.
 func TestASlidesShapesTakeTheirGeometryAndStyle(t *testing.T) {
 	d := read(t, parts(iwatest.ShapeSlideObjects(), nil))
 	shapes := d.Slides[0].Shapes
@@ -250,4 +251,33 @@ func TestASlidesShapesTakeTheirGeometryAndStyle(t *testing.T) {
 	if f := shapes[3].Frame; f.X != 110 || f.Y != 60 {
 		t.Errorf("the grouped shape is at %+v, want its group's place added", f)
 	}
+}
+
+// A group's members take its turn, its stretch over the box they cover
+// and its flip, each about its centre, a member's own turn added to it
+// and mirrored with it.
+func TestAGroupTurnsStretchesAndFlipsItsMembers(t *testing.T) {
+	d := read(t, parts(iwatest.TurnedGroupSlideObjects(), nil))
+	want := []iwa.Rect{
+		{X: 150, Y: 150, W: 100, H: 80, Angle: 270},
+		{X: 150, Y: 50, W: 100, H: 80, Angle: 270},
+		{X: 540, Y: 100, W: 40, H: 40, FlipH: true},
+		{X: 500, Y: 100, W: 40, H: 40, Angle: 90, FlipH: true},
+	}
+	shapes := d.Slides[0].Shapes
+	if len(shapes) != len(want) {
+		t.Fatalf("the shapes are %+v, want %d", shapes, len(want))
+	}
+	for i, s := range shapes {
+		if !near(s.Frame, want[i]) {
+			t.Errorf("shape %d is framed %+v, want %+v", i, s.Frame, want[i])
+		}
+	}
+}
+
+// near reports a and b the same frame to within a hundredth of a point
+// or of a degree.
+func near(a, b iwa.Rect) bool {
+	close := func(x, y float32) bool { return math.Abs(float64(x-y)) < 0.01 }
+	return a.FlipH == b.FlipH && close(a.X, b.X) && close(a.Y, b.Y) && close(a.W, b.W) && close(a.H, b.H) && close(a.Angle, b.Angle)
 }

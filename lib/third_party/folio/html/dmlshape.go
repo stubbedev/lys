@@ -211,6 +211,19 @@ func (t dmlTurn) bounds(w, h float64) (dx, dy, bw, bh float64) {
 	return float64((w - bw) / 2), float64((h - bh) / 2), bw, bh
 }
 
+// group opens the SVG group that turns and flips a w by h shape drawn
+// in it about its centre.
+func (t dmlTurn) group(w, h float64) string {
+	sx, sy := 1.0, 1.0
+	if t.flipH {
+		sx = -1
+	}
+	if t.flipV {
+		sy = -1
+	}
+	return `<g transform="translate(` + f2(float64(w/2)) + " " + f2(float64(h/2)) + ") rotate(" + f2(t.rot) + ") scale(" + f2(sx) + " " + f2(sy) + ") translate(" + f2(float64(-w/2)) + " " + f2(float64(-h/2)) + `)">`
+}
+
 // The arrowheads a line ends may carry, drawn in the line's width.
 var dmlArrows = map[string]string{
 	"triangle": `<path d="M0 0L10 5L0 10Z" fill="C"/>`,
@@ -268,18 +281,10 @@ func (t ooxmlTheme) shapePicture(spPr, style *xnode, w, h float64) (dmlPicture, 
 		}
 	}
 	b.WriteString("</defs>")
-	sx, sy := 1.0, 1.0
-	if turn.flipH {
-		sx = -1
-	}
-	if turn.flipV {
-		sy = -1
-	}
 	if !effects.none() {
 		b.WriteString(`<g filter="url(#effects)">`)
 	}
-	turned := `<g transform="translate(` + f2(float64(w/2)) + " " + f2(float64(h/2)) + ") rotate(" + f2(turn.rot) + ") scale(" + f2(sx) + " " + f2(sy) + ") translate(" + f2(float64(-w/2)) + " " + f2(float64(-h/2)) + `)">`
-	b.WriteString(turned + `<g id="shape">`)
+	b.WriteString(turn.group(w, h) + `<g id="shape">`)
 	for _, p := range geometryOf(spPr, w, h) {
 		if p.d == "" {
 			continue
@@ -320,7 +325,7 @@ func (t ooxmlTheme) shapePicture(spPr, style *xnode, w, h float64) (dmlPicture, 
 		b.WriteString("</g>")
 	}
 	if r := effects.reflection; r != nil {
-		b.WriteString(turned + r.use(h) + "</g>")
+		b.WriteString(turn.group(w, h) + r.use(h) + "</g>")
 	}
 	b.WriteString("</svg>")
 	return dmlPicture{svg: b.String(), dx: dx, dy: dy, bw: bw, bh: bh}, true

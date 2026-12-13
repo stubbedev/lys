@@ -142,7 +142,7 @@ func TestAnIWorkDocumentShowsItsContent(t *testing.T) {
 
 // An iWork document shows its styling: a list's labels, a table's
 // cells' fills and borders, a slide's shapes drawn in their geometry and
-// colours.
+// colours, turned and flipped as their groups and they are.
 func TestAnIWorkDocumentShowsItsStyling(t *testing.T) {
 	open := func(objects []iwatest.Object) *html.Document {
 		t.Helper()
@@ -178,5 +178,26 @@ func TestAnIWorkDocumentShowsItsStyling(t *testing.T) {
 	}
 	if svgs != 4 {
 		t.Errorf("%d shapes drawn, want 4", svgs)
+	}
+	turned := open(iwatest.TurnedGroupSlideObjects())
+	page, err := turned.Read(turned.Spine()[0].Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(page), "left:160px;top:140px;width:80px;height:100px") {
+		t.Errorf("the slide does not stand the turned group's first shape upright over its turned box:\n%s", page)
+	}
+	var drawn []string
+	for _, it := range turned.Manifest() {
+		if it.Type == "image/svg+xml" {
+			b, err := turned.Read(it.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			drawn = append(drawn, string(b))
+		}
+	}
+	if len(drawn) != 4 || !strings.Contains(drawn[0], "rotate(270)") || !strings.Contains(drawn[2], "scale(-1 1)") || !strings.Contains(drawn[3], "rotate(90)") {
+		t.Errorf("the turned and flipped shapes draw %q", drawn)
 	}
 }

@@ -372,8 +372,8 @@ func StyledTableObjects() []Object {
 
 // ShapeSlideObjects are a Keynote document of one slide of shapes, each
 // filled red through a graphic style whose parent strokes it blue: a
-// rounded rectangle, a hexagon, a Bézier triangle, and in a group at
-// (100, 50) a shape at (10, 10) of its own.
+// rounded rectangle, a hexagon, a Bézier triangle, and a group at
+// (110, 60) framing a shape at (10, 10) of its own.
 func ShapeSlideObjects() []Object {
 	red := Msg(Float(3, 1), Float(4, 0), Float(5, 0))
 	blue := Msg(Float(3, 0), Float(4, 0), Float(5, 1))
@@ -395,9 +395,38 @@ func ShapeSlideObjects() []Object {
 		Obj(30, 2011, shape(10, 10, Bytes(4, Msg(Varint(1, 0), Float(2, 12))))),
 		Obj(31, 2011, shape(200, 10, Bytes(4, Msg(Varint(1, 1), Float(2, 6))))),
 		Obj(32, 2011, shape(400, 10, triangle)),
-		Obj(33, 3008, Msg(Bytes(1, placement(100, 50, 300, 300)), Ref(2, 34))),
+		Obj(33, 3008, Msg(Bytes(1, placement(110, 60, 100, 80)), Ref(2, 34))),
 		Obj(34, 2011, shape(10, 10, Bytes(4, Msg(Varint(1, 0), Float(2, 0))))),
 		Obj(40, 2025, Bytes(1, Msg(Bytes(1, Ref(3, 41)), Bytes(11, Bytes(1, Bytes(1, red)))))),
 		Obj(41, 2025, Bytes(1, Bytes(11, Bytes(2, Msg(Bytes(1, blue), Float(2, 3)))))),
+	}
+}
+
+// TurnedGroupSlideObjects is a Keynote document of one slide of two
+// groups, each of two shapes side by side: one of two 50 by 40 framed
+// 200 by 80 at (100, 100), twice their size, turned a quarter
+// anticlockwise, the other of two 40 by 40 framed 80 by 40 at
+// (500, 100), flipped across, its right square turned a quarter
+// anticlockwise of its own; each filled red.
+func TurnedGroupSlideObjects() []Object {
+	placement := func(x, y, w, h float32, flags uint64, angle float32) []byte {
+		return Bytes(1, Msg(Bytes(1, Msg(Float(1, x), Float(2, y))), Bytes(2, Msg(Float(1, w), Float(2, h))), Varint(3, flags), Float(4, angle)))
+	}
+	shape := func(x, w float32, angle float32) []byte {
+		return Bytes(1, Msg(Bytes(1, placement(x, 0, w, 40, 0, angle)), Ref(2, 40), Bytes(3, Bytes(4, Msg(Varint(1, 0), Float(2, 0))))))
+	}
+	red := Msg(Float(3, 1), Float(4, 0), Float(5, 0))
+	return []Object{
+		Obj(1, 1, Ref(2, 20)),
+		Obj(20, 2, Msg(Bytes(3, Ref(1, 21)), Bytes(4, Msg(Float(1, 800), Float(2, 600))))),
+		Obj(21, 4, Ref(2, 22)),
+		Obj(22, 5, Msg(Ref(7, 30), Ref(7, 31))),
+		Obj(30, 3008, Msg(Bytes(1, placement(100, 100, 200, 80, 0, 90)), Ref(2, 32), Ref(2, 33))),
+		Obj(31, 3008, Msg(Bytes(1, placement(500, 100, 80, 40, 4, 0)), Ref(2, 34), Ref(2, 35))),
+		Obj(32, 2011, shape(0, 50, 0)),
+		Obj(33, 2011, shape(50, 50, 0)),
+		Obj(34, 2011, shape(0, 40, 0)),
+		Obj(35, 2011, shape(40, 40, 90)),
+		Obj(40, 2025, Bytes(1, Bytes(11, Bytes(1, Bytes(1, red))))),
 	}
 }

@@ -47,10 +47,14 @@ type Page struct {
 // Size is a width and a height, in points.
 type Size struct{ W, H float32 }
 
-// Rect is a frame: its top left corner and its size, in points.
+// Rect is a frame: its top left corner and its size, in points, the
+// degrees it is turned clockwise about its centre, and whether it is
+// flipped across.
 type Rect struct {
 	X, Y float32
 	Size
+	Angle float32
+	FlipH bool
 }
 
 // Paragraph is a paragraph of text: its style, its runs of characters
