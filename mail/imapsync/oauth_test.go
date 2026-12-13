@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/oauth/oauthtest"
 )
@@ -39,7 +40,7 @@ func newSignedIn(t *testing.T, mech oauth.Mechanism, lifetime time.Duration) *si
 
 func (s *signedIn) waitSignIn(t *testing.T) error {
 	t.Helper()
-	evs := s.events.waitFor(t, "the account to need a sign-in", func(ev event) bool { return ev.kind == "status" && ev.status.State == StateSignIn })
+	evs := s.events.waitFor(t, "the account to need a sign-in", func(ev event) bool { return ev.kind == "status" && ev.status.State == mailapi.StateSignIn })
 	return evs[len(evs)-1].status.Err
 }
 
@@ -87,7 +88,7 @@ func TestARevokedTokenNeedsASignInAndNeverLoops(t *testing.T) {
 	if !errors.Is(err, oauth.ErrSignIn) || !strings.Contains(err.Error(), "account work") {
 		t.Fatalf("a revoked token: %v", err)
 	}
-	if got := s.engine.Status(); got.State != StateSignIn || got.State.String() != "sign-in" {
+	if got := s.engine.Status(); got.State != mailapi.StateSignIn {
 		t.Fatalf("status %+v", got)
 	}
 	if _, refreshes := s.auth.Counts(); refreshes != 1 || s.srv.DialCount() != 1 {

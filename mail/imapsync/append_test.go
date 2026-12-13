@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -27,7 +28,7 @@ func composing(t *testing.T) *fixture {
 
 func TestTheConfiguredSentAndDraftsFoldersTakeTheirRoles(t *testing.T) {
 	f := composing(t)
-	for name, want := range map[string]store.Role{"Drafts": store.RoleDrafts, "Sent Items": store.RoleSent, "Archive": store.RoleArchive, account.Inbox: store.RoleInbox} {
+	for name, want := range map[string]mailapi.Role{"Drafts": mailapi.RoleDrafts, "Sent Items": mailapi.RoleSent, "Archive": mailapi.RoleArchive, account.Inbox: mailapi.RoleInbox} {
 		if got := f.folder(t, name).Role; got != want {
 			t.Errorf("folder %q has the role %q, want %q", name, got, want)
 		}
@@ -40,16 +41,16 @@ func TestRolesComeFromTheServerUnlessTheAccountNamesTheFolder(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		attrs []imap.MailboxAttr
-		want  store.Role
+		want  mailapi.Role
 	}{
-		{"inbox", nil, store.RoleInbox},
-		{"Outbox", nil, store.RoleSent},
-		{"Sent", []imap.MailboxAttr{imap.MailboxAttrSent}, store.RoleNone},
-		{"Entwürfe", []imap.MailboxAttr{imap.MailboxAttrDrafts}, store.RoleDrafts},
-		{"Spam", []imap.MailboxAttr{imap.MailboxAttrJunk}, store.RoleJunk},
-		{"Bin", []imap.MailboxAttr{imap.MailboxAttrTrash}, store.RoleNone},
-		{"Trash", nil, store.RoleTrash},
-		{"Lists", []imap.MailboxAttr{imap.MailboxAttrHasNoChildren}, store.RoleNone},
+		{"inbox", nil, mailapi.RoleInbox},
+		{"Outbox", nil, mailapi.RoleSent},
+		{"Sent", []imap.MailboxAttr{imap.MailboxAttrSent}, mailapi.RoleNone},
+		{"Entwürfe", []imap.MailboxAttr{imap.MailboxAttrDrafts}, mailapi.RoleDrafts},
+		{"Spam", []imap.MailboxAttr{imap.MailboxAttrJunk}, mailapi.RoleJunk},
+		{"Bin", []imap.MailboxAttr{imap.MailboxAttrTrash}, mailapi.RoleNone},
+		{"Trash", nil, mailapi.RoleTrash},
+		{"Lists", []imap.MailboxAttr{imap.MailboxAttrHasNoChildren}, mailapi.RoleNone},
 	} {
 		if got := roleOf(a, &imap.ListData{Mailbox: c.name, Attrs: c.attrs}); got != c.want {
 			t.Errorf("%q %v: role %q, want %q", c.name, c.attrs, got, c.want)
@@ -61,7 +62,7 @@ func TestADraftIsSavedAndNamedThenDeletedForGood(t *testing.T) {
 	f := composing(t)
 	ctx := context.Background()
 	admin := f.srv.Admin()
-	id, err := f.engine.Append(ctx, store.RoleDrafts, imaptest.RFC822("unfinished", "draft@x", "", "half a thought"), store.FlagDraft|store.FlagSeen)
+	id, err := f.engine.Append(ctx, mailapi.RoleDrafts, imaptest.RFC822("unfinished", "draft@x", "", "half a thought"), store.FlagDraft|store.FlagSeen)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +92,7 @@ func TestSavingNeedsTheFolderOfItsRole(t *testing.T) {
 	f := newFixture(t, imaptest.Start(t, "Sent"), testAccount(), password(imaptest.Password), fastBackoff)
 	f.start(t)
 	f.events.online(t)
-	_, err := f.engine.Append(context.Background(), store.RoleSent, imaptest.RFC822("s", "s@x", "", "x"), store.FlagSeen)
+	_, err := f.engine.Append(context.Background(), mailapi.RoleSent, imaptest.RFC822("s", "s@x", "", "x"), store.FlagSeen)
 	if !errors.Is(err, ErrNoRole) || !strings.Contains(err.Error(), "sent") || !strings.Contains(err.Error(), "account work") {
 		t.Fatalf("saving without a sent folder: %v", err)
 	}

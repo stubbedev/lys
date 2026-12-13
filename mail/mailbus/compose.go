@@ -327,7 +327,7 @@ func (m methods) Send(d mailapi.Draft) ([]string, *dbus.Error) {
 	}
 	problems := []string{}
 	if !b.entry.account.ServerSavesSent() {
-		if _, err := b.entry.engine.Append(ctx, store.RoleSent, b.raw, store.FlagSeen); err != nil {
+		if _, err := b.entry.engine.Append(ctx, mailapi.RoleSent, b.raw, store.FlagSeen); err != nil {
 			problems = m.s.problem(problems, fmt.Errorf("sent, but not saved: %w", err))
 		}
 	}
@@ -347,7 +347,7 @@ func (m methods) SaveDraft(d mailapi.Draft) (int64, []mailapi.Part, []string, *d
 	if derr != nil {
 		return 0, nil, nil, derr
 	}
-	id, err := b.entry.engine.Append(ctx, store.RoleDrafts, b.raw, store.FlagDraft|store.FlagSeen)
+	id, err := b.entry.engine.Append(ctx, mailapi.RoleDrafts, b.raw, store.FlagDraft|store.FlagSeen)
 	if err != nil {
 		return 0, nil, nil, failed(err)
 	}

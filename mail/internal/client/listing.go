@@ -19,7 +19,7 @@ const (
 	Threaded
 )
 
-func seen(m mailapi.Summary) bool { return slices.Contains(m.Flags, "seen") }
+func seen(m mailapi.Summary) bool { return slices.Contains(m.Flags, mailapi.FlagSeen) }
 
 type listing struct {
 	source   Source
@@ -89,8 +89,8 @@ func (l *listing) rows(v View) []msgRow {
 	return out
 }
 
-func withFlag(flags []string, flag string, set bool) []string {
-	out := slices.DeleteFunc(slices.Clone(flags), func(f string) bool { return f == flag })
+func withFlag(flags []mailapi.Flag, flag mailapi.Flag, set bool) []mailapi.Flag {
+	out := slices.DeleteFunc(slices.Clone(flags), func(f mailapi.Flag) bool { return f == flag })
 	if set {
 		out = append(out, flag)
 	}
@@ -112,7 +112,7 @@ func (l *listing) each(ids []int64, fn func(m *mailapi.Summary)) {
 	}
 }
 
-func (l *listing) setFlag(ids []int64, flag string, set bool) {
+func (l *listing) setFlag(ids []int64, flag mailapi.Flag, set bool) {
 	l.each(ids, func(m *mailapi.Summary) { m.Flags = withFlag(m.Flags, flag, set) })
 }
 

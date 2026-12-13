@@ -51,13 +51,32 @@ func (r sideRow) source() Source {
 	}
 }
 
-var roleOrder = []string{"inbox", "drafts", "sent", "archive", "junk", "trash"}
+type folderRole struct {
+	role       mailapi.Role
+	icon, name string
+}
 
-func roleRank(role string) int {
-	if i := slices.Index(roleOrder, role); i >= 0 {
+var folderRoles = []folderRole{
+	{mailapi.RoleInbox, "ld-mail-symbolic", "mail-folder-inbox"},
+	{mailapi.RoleDrafts, "ld-pencil-symbolic", "mail-folder-drafts"},
+	{mailapi.RoleSent, "ld-send-symbolic", "mail-folder-sent"},
+	{mailapi.RoleArchive, "ld-file-archive-symbolic", "mail-folder-archive"},
+	{mailapi.RoleJunk, "ld-alert-triangle-symbolic", "mail-folder-junk"},
+	{mailapi.RoleTrash, "ld-trash-2-symbolic", "mail-folder-trash"},
+}
+
+func roleRank(role mailapi.Role) int {
+	if i := slices.IndexFunc(folderRoles, func(r folderRole) bool { return r.role == role }); i >= 0 {
 		return i
 	}
-	return len(roleOrder)
+	return len(folderRoles)
+}
+
+func roleOf(role mailapi.Role) (folderRole, bool) {
+	if i := roleRank(role); i < len(folderRoles) {
+		return folderRoles[i], true
+	}
+	return folderRole{}, false
 }
 
 func folderOrder(a, b mailapi.Folder) int {

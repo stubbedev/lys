@@ -387,7 +387,7 @@ func TestApplyDropsStoredAccountsNoLongerConfigured(t *testing.T) {
 	}
 }
 
-func (f *followed) waitState(t *testing.T, id, state string) mailapi.Account {
+func (f *followed) waitState(t *testing.T, id string, state mailapi.State) mailapi.Account {
 	t.Helper()
 	var got mailapi.Account
 	waittest.Until(t, func() bool {

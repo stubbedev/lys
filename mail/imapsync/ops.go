@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/envelope"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -116,7 +117,7 @@ func (e *Engine) setFlag(ctx context.Context, locs []store.Location, flag imap.F
 	})
 }
 
-func (e *Engine) folderWithRole(ctx context.Context, role store.Role) (store.Folder, bool, error) {
+func (e *Engine) folderWithRole(ctx context.Context, role mailapi.Role) (store.Folder, bool, error) {
 	folders, err := e.cfg.Store.Folders(ctx, e.id)
 	if err != nil {
 		return store.Folder{}, false, e.fail("", "list the folders", err)
@@ -147,7 +148,7 @@ func (e *Engine) Archive(ctx context.Context, locs []store.Location) error {
 	if err != nil {
 		return err
 	}
-	archive, ok, err := e.folderWithRole(ctx, store.RoleArchive)
+	archive, ok, err := e.folderWithRole(ctx, mailapi.RoleArchive)
 	if err != nil {
 		return err
 	}
@@ -172,7 +173,7 @@ func (e *Engine) Delete(ctx context.Context, locs []store.Location) error {
 	if err != nil {
 		return err
 	}
-	trash, hasTrash, err := e.folderWithRole(ctx, store.RoleTrash)
+	trash, hasTrash, err := e.folderWithRole(ctx, mailapi.RoleTrash)
 	if err != nil {
 		return err
 	}
@@ -247,11 +248,11 @@ func (e *Engine) Header(ctx context.Context, loc store.Location) ([]byte, error)
 }
 
 type Destination struct {
-	role store.Role
+	role mailapi.Role
 	name string
 }
 
-func ToRole(r store.Role) Destination { return Destination{role: r} }
+func ToRole(r mailapi.Role) Destination { return Destination{role: r} }
 
 func ToFolder(name string) Destination { return Destination{name: name} }
 

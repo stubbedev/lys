@@ -40,7 +40,7 @@ type Mail interface {
 	MarkRead(ctx context.Context, ids []int64, read bool) error
 	Flag(ctx context.Context, ids []int64, flagged bool) error
 	Move(ctx context.Context, ids []int64, folder string) ([]mailapi.Moved, error)
-	MoveTo(ctx context.Context, ids []int64, role string) ([]mailapi.Moved, error)
+	MoveTo(ctx context.Context, ids []int64, role mailapi.Role) ([]mailapi.Moved, error)
 	Delete(ctx context.Context, ids []int64) error
 	Body(ctx context.Context, id int64) (mailapi.Body, error)
 	Identities(ctx context.Context) ([]mailapi.Identity, error)
@@ -300,7 +300,7 @@ func (c *Client) composed(text string) {
 		c.cfg.Host.Toast(text, nil)
 	}
 	src := c.messages.source()
-	if role := c.folderRole(src.Account(), src.Folder()); role == "drafts" || role == "sent" {
+	if role := c.folderRole(src.Account(), src.Folder()); role == mailapi.RoleDrafts || role == mailapi.RoleSent {
 		c.messages.reload()
 	}
 }

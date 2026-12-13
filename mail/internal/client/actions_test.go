@@ -89,7 +89,7 @@ func TestReadAndFlagToggleOnTheServerAndCtrlZUndoesTheLast(t *testing.T) {
 	r, _ := hs.rowOf("Dinner")
 	want := []string{"MarkRead [4] true", "Flag [4] true", "Flag [4] false"}
 	got := append(hs.mail.called("MarkRead"), hs.mail.called("Flag")...)
-	if !slices.Equal(got, want) || slices.Contains(r.Flags, flagFlagged) || r.unread {
+	if !slices.Equal(got, want) || slices.Contains(r.Flags, mailapi.FlagFlagged) || r.unread {
 		t.Fatalf("calls %v, want %v; flags %v", got, want, r.Flags)
 	}
 }

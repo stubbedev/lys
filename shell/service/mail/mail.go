@@ -146,7 +146,7 @@ type tracked struct {
 	signIn  bool
 }
 
-func (a *tracked) setState(state, msg string) {
+func (a *tracked) setState(state mailapi.State, msg string) {
 	a.err, a.signIn = accountError(a.id, state, msg), state == mailapi.StateSignIn
 }
 
@@ -345,7 +345,7 @@ func (s *Service) publish(accounts []tracked, err error) {
 	feed.Notify(s.ticks)
 }
 
-func accountError(id, state, msg string) error {
+func accountError(id string, state mailapi.State, msg string) error {
 	if state != mailapi.StateFailed {
 		return nil
 	}

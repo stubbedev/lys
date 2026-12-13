@@ -16,30 +16,12 @@ import (
 
 const iconPx = 16
 
-var roleIcons = map[string]string{
-	"inbox":   "ld-mail-symbolic",
-	"drafts":  "ld-pencil-symbolic",
-	"sent":    "ld-send-symbolic",
-	"archive": "ld-file-archive-symbolic",
-	"junk":    "ld-alert-triangle-symbolic",
-	"trash":   "ld-trash-2-symbolic",
-}
-
 const (
 	folderIcon  = "ld-folder-symbolic"
 	unifiedIcon = "ld-layers-symbolic"
 )
 
-var roleNames = map[string]string{
-	"inbox":   "mail-folder-inbox",
-	"drafts":  "mail-folder-drafts",
-	"sent":    "mail-folder-sent",
-	"archive": "mail-folder-archive",
-	"junk":    "mail-folder-junk",
-	"trash":   "mail-folder-trash",
-}
-
-var stateNames = map[string]string{
+var stateNames = map[mailapi.State]string{
 	mailapi.StateOffline: "mail-account-offline",
 	mailapi.StateSyncing: "mail-account-syncing",
 	mailapi.StateFailed:  "mail-account-failed",
@@ -47,8 +29,8 @@ var stateNames = map[string]string{
 }
 
 func folderName(f mailapi.Folder) string {
-	if key, ok := roleNames[f.Role]; ok {
-		return locale.T().Get(key)
+	if r, ok := roleOf(f.Role); ok {
+		return locale.T().Get(r.name)
 	}
 	return f.Name
 }
@@ -104,10 +86,10 @@ func (s *sidebar) label(row sideRow) (text, icon string) {
 	case sideUnified:
 		return locale.T().Get("mail-unified-inbox"), unifiedIcon
 	case sideAccount:
-		return accountName(row.account), roleIcons["inbox"]
+		return accountName(row.account), folderRoles[0].icon
 	default:
-		if icon, ok := roleIcons[row.folder.Role]; ok {
-			return folderName(row.folder), icon
+		if r, ok := roleOf(row.folder.Role); ok {
+			return folderName(row.folder), r.icon
 		}
 		return folderName(row.folder), folderIcon
 	}

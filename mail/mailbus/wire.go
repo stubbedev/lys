@@ -8,17 +8,17 @@ import (
 
 var flagNames = []struct {
 	flag store.Flags
-	name string
+	name mailapi.Flag
 }{
-	{store.FlagSeen, "seen"},
-	{store.FlagAnswered, "answered"},
-	{store.FlagFlagged, "flagged"},
-	{store.FlagDraft, "draft"},
-	{store.FlagDeleted, "deleted"},
+	{store.FlagSeen, mailapi.FlagSeen},
+	{store.FlagAnswered, mailapi.FlagAnswered},
+	{store.FlagFlagged, mailapi.FlagFlagged},
+	{store.FlagDraft, mailapi.FlagDraft},
+	{store.FlagDeleted, mailapi.FlagDeleted},
 }
 
-func flags(f store.Flags) []string {
-	out := make([]string, 0, len(flagNames))
+func flags(f store.Flags) []mailapi.Flag {
+	out := make([]mailapi.Flag, 0, len(flagNames))
 	for _, n := range flagNames {
 		if f&n.flag != 0 {
 			out = append(out, n.name)

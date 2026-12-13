@@ -10,12 +10,6 @@ import (
 	"github.com/stubbedev/lys/mail/mailapi"
 )
 
-const (
-	flagSeen    = "seen"
-	flagFlagged = "flagged"
-	flagDraft   = "draft"
-)
-
 type picked struct {
 	ids     []int64
 	account string
@@ -37,10 +31,10 @@ func (c *Client) picked() (picked, bool) {
 	return picked{ids: ids, account: src.Account(), folder: src.Folder()}, true
 }
 
-func (c *Client) folderRole(account, folder string) string {
+func (c *Client) folderRole(account, folder string) mailapi.Role {
 	at := slices.IndexFunc(c.folders[account], func(f mailapi.Folder) bool { return f.Name == folder })
 	if at < 0 {
-		return ""
+		return mailapi.RoleNone
 	}
 	return c.folders[account][at].Role
 }
@@ -75,7 +69,7 @@ func (c *Client) undo() {
 	}
 }
 
-func states(m *messageList, ids []int64, flag string) (on, off []int64) {
+func states(m *messageList, ids []int64, flag mailapi.Flag) (on, off []int64) {
 	for _, id := range ids {
 		s, ok := m.cur.summary(id)
 		if !ok {
@@ -90,10 +84,10 @@ func states(m *messageList, ids []int64, flag string) (on, off []int64) {
 	return on, off
 }
 
-func (c *Client) setFlag(ids []int64, flag string, set bool, then func()) {
+func (c *Client) setFlag(ids []int64, flag mailapi.Flag, set bool, then func()) {
 	mail := c.cfg.Mail
 	off(c, func(ctx context.Context) (struct{}, error) {
-		if flag == flagSeen {
+		if flag == mailapi.FlagSeen {
 			return struct{}{}, mail.MarkRead(ctx, ids, set)
 		}
 		return struct{}{}, mail.Flag(ctx, ids, set)
@@ -110,7 +104,7 @@ func (c *Client) setFlag(ids []int64, flag string, set bool, then func()) {
 	})
 }
 
-func (c *Client) toggle(flag, setKey, clearKey string) {
+func (c *Client) toggle(flag mailapi.Flag, setKey, clearKey string) {
 	p, ok := c.picked()
 	if !ok {
 		return
@@ -126,16 +120,18 @@ func (c *Client) toggle(flag, setKey, clearKey string) {
 	})
 }
 
-func (c *Client) toggleRead() { c.toggle(flagSeen, "mail-marked-read", "mail-marked-unread") }
+func (c *Client) toggleRead() { c.toggle(mailapi.FlagSeen, "mail-marked-read", "mail-marked-unread") }
 
-func (c *Client) toggleFlag() { c.toggle(flagFlagged, "mail-flagged-done", "mail-unflagged-done") }
+func (c *Client) toggleFlag() {
+	c.toggle(mailapi.FlagFlagged, "mail-flagged-done", "mail-unflagged-done")
+}
 
 func (c *Client) markRead(id int64) {
 	s, ok := c.messages.cur.summary(id)
-	if !ok || slices.Contains(s.Flags, flagSeen) {
+	if !ok || slices.Contains(s.Flags, mailapi.FlagSeen) {
 		return
 	}
-	c.setFlag([]int64{id}, flagSeen, true, nil)
+	c.setFlag([]int64{id}, mailapi.FlagSeen, true, nil)
 }
 
 type mover func(ctx context.Context, ids []int64) ([]mailapi.Moved, error)
@@ -182,7 +178,7 @@ func (c *Client) moveBack(moved []mailapi.Moved) {
 	})
 }
 
-func (c *Client) toRole(role, key string) {
+func (c *Client) toRole(role mailapi.Role, key string) {
 	p, ok := c.picked()
 	if !ok {
 		return
@@ -192,15 +188,15 @@ func (c *Client) toRole(role, key string) {
 	}, key)
 }
 
-func (c *Client) archive() { c.toRole("archive", "mail-archived") }
+func (c *Client) archive() { c.toRole(mailapi.RoleArchive, "mail-archived") }
 
 func (c *Client) trash(permanently bool) {
 	p, ok := c.picked()
 	if !ok {
 		return
 	}
-	if !permanently && c.folderRole(p.account, p.folder) != "trash" {
-		c.toRole("trash", "mail-trashed")
+	if !permanently && c.folderRole(p.account, p.folder) != mailapi.RoleTrash {
+		c.toRole(mailapi.RoleTrash, "mail-trashed")
 		return
 	}
 	t := locale.T()

@@ -201,9 +201,9 @@ func (f *fakeMail) Sync(_ context.Context, account string) error {
 	return f.record("Sync %s", account)
 }
 
-func summary(id, thread int64, hoursAgo int, from, subj string, flags ...string) mailapi.Summary {
+func summary(id, thread int64, hoursAgo int, from, subj string, flags ...mailapi.Flag) mailapi.Summary {
 	if flags == nil {
-		flags = []string{}
+		flags = []mailapi.Flag{}
 	}
 	return mailapi.Summary{ID: id, Thread: thread, Date: now.Add(-time.Duration(hoursAgo) * time.Hour).Unix(), FromName: from, FromAddr: strings.ToLower(from) + "@example.org", Subject: subj, Snippet: "about " + subj, Flags: flags}
 }
@@ -458,7 +458,7 @@ func (f *fakeMail) Search(_ context.Context, terms string, before int64, limit u
 	return all[:min(len(all), int(limit))], nil
 }
 
-func (f *fakeMail) setFlag(ids []int64, flag string, set bool) error {
+func (f *fakeMail) setFlag(ids []int64, flag mailapi.Flag, set bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.eachID(ids, func(src Source, at int) {
@@ -471,14 +471,14 @@ func (f *fakeMail) MarkRead(_ context.Context, ids []int64, read bool) error {
 	if err := f.record("MarkRead %v %t", ids, read); err != nil {
 		return err
 	}
-	return f.setFlag(ids, flagSeen, read)
+	return f.setFlag(ids, mailapi.FlagSeen, read)
 }
 
 func (f *fakeMail) Flag(_ context.Context, ids []int64, flagged bool) error {
 	if err := f.record("Flag %v %t", ids, flagged); err != nil {
 		return err
 	}
-	return f.setFlag(ids, flagFlagged, flagged)
+	return f.setFlag(ids, mailapi.FlagFlagged, flagged)
 }
 
 func (f *fakeMail) move(ids []int64, dest func(account string) (string, bool)) ([]mailapi.Moved, error) {
@@ -513,7 +513,7 @@ func (f *fakeMail) Move(_ context.Context, ids []int64, folder string) ([]mailap
 	return f.move(ids, func(string) (string, bool) { return folder, true })
 }
 
-func (f *fakeMail) MoveTo(_ context.Context, ids []int64, role string) ([]mailapi.Moved, error) {
+func (f *fakeMail) MoveTo(_ context.Context, ids []int64, role mailapi.Role) ([]mailapi.Moved, error) {
 	if err := f.record("MoveTo %v %s", ids, role); err != nil {
 		return nil, err
 	}

@@ -196,8 +196,8 @@ func (m methods) Move(ids []int64, folder string) ([]mailapi.Moved, *dbus.Error)
 }
 
 func (m methods) MoveTo(ids []int64, role string) ([]mailapi.Moved, *dbus.Error) {
-	r, err := store.ParseRole(role)
-	if err != nil || r == store.RoleNone {
+	r, err := mailapi.ParseRole(role)
+	if err != nil || r == mailapi.RoleNone {
 		return nil, dbusx.InvalidArgs(fmt.Sprintf("a move to the folder of role %q: want inbox, archive, trash, sent, drafts or junk", role))
 	}
 	return m.move(ids, imapsync.ToRole(r))

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/mail/mailapi"
 )
 
 func openStore(t *testing.T) *Store {
@@ -33,7 +35,7 @@ func folderOf(t *testing.T, s *Store, account, name string) Folder {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := s.UpsertFolder(ctx, a, name, RoleInbox)
+	id, err := s.UpsertFolder(ctx, a, name, mailapi.RoleInbox)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,17 +401,6 @@ func TestReopeningKeepsTheDataAndANewerSchemaIsRefused(t *testing.T) {
 	if s, err := Open(path); err == nil {
 		_ = s.Close()
 		t.Fatal("a schema newer than this lys-mail knows was opened")
-	}
-}
-
-func TestParseRoleRefusesUnknownRoles(t *testing.T) {
-	for _, r := range []string{"", "inbox", "archive", "trash", "sent", "drafts", "junk"} {
-		if _, err := ParseRole(r); err != nil {
-			t.Errorf("role %q: %v", r, err)
-		}
-	}
-	if _, err := ParseRole("spam"); err == nil {
-		t.Error("an unknown role was parsed")
 	}
 }
 

@@ -1,8 +1,9 @@
 package store
 
 import (
-	"fmt"
 	"time"
+
+	"github.com/stubbedev/lys/mail/mailapi"
 )
 
 type (
@@ -12,27 +13,6 @@ type (
 	ThreadID  int64
 	UID       uint32
 )
-
-type Role string
-
-const (
-	RoleNone    Role = ""
-	RoleInbox   Role = "inbox"
-	RoleArchive Role = "archive"
-	RoleTrash   Role = "trash"
-	RoleSent    Role = "sent"
-	RoleDrafts  Role = "drafts"
-	RoleJunk    Role = "junk"
-)
-
-func ParseRole(s string) (Role, error) {
-	switch r := Role(s); r {
-	case RoleNone, RoleInbox, RoleArchive, RoleTrash, RoleSent, RoleDrafts, RoleJunk:
-		return r, nil
-	default:
-		return "", fmt.Errorf("folder role %q: want one of inbox, archive, trash, sent, drafts, junk or none", s)
-	}
-}
 
 type Flags uint8
 
@@ -100,7 +80,7 @@ type Folder struct {
 	ID      FolderID
 	Account AccountID
 	Name    string
-	Role    Role
+	Role    mailapi.Role
 	State   FolderState
 	Unread  uint32
 }

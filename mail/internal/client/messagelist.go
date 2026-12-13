@@ -283,7 +283,7 @@ func (m *messageList) activated(i int) {
 		return
 	}
 	r := m.rows[i]
-	if slices.Contains(r.Flags, flagDraft) {
+	if slices.Contains(r.Flags, mailapi.FlagDraft) {
 		m.c.compose(Resume(r.ID))
 		return
 	}
@@ -392,7 +392,7 @@ func (m *messageList) row(r msgRow) widget.Widget {
 		subj.AddClass(css.Heading)
 		parts = append(parts, locale.T().Get("mail-unread"))
 	}
-	if slices.Contains(r.Flags, "flagged") {
+	if slices.Contains(r.Flags, mailapi.FlagFlagged) {
 		box.AddClass("flagged")
 		parts = append(parts, locale.T().Get("mail-flagged"))
 	}

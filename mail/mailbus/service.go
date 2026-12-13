@@ -39,7 +39,7 @@ type Engine interface {
 	Raw(ctx context.Context, loc store.Location) ([]byte, error)
 	Header(ctx context.Context, loc store.Location) ([]byte, error)
 	SetAnswered(ctx context.Context, locs []store.Location) error
-	Append(ctx context.Context, role store.Role, raw []byte, flags store.Flags) (store.MessageID, error)
+	Append(ctx context.Context, role mailapi.Role, raw []byte, flags store.Flags) (store.MessageID, error)
 	Expunge(ctx context.Context, locs []store.Location) error
 }
 
@@ -255,7 +255,7 @@ func (s *Service) emit(err error) {
 }
 
 func (s *Service) Status(id account.ID, st imapsync.Status) {
-	ev := mailapi.AccountEvent{Account: string(id), State: st.State.String()}
+	ev := mailapi.AccountEvent{Account: string(id), State: st.State}
 	if st.Err != nil {
 		ev.Error = st.Err.Error()
 	}
@@ -312,7 +312,7 @@ func (s *Service) list() []mailapi.Account {
 	out := make([]mailapi.Account, len(running))
 	for i, e := range running {
 		st := e.engine.Status()
-		out[i] = mailapi.Account{ID: string(e.account.ID), Name: e.account.Name, Address: e.account.Identity.Address, State: st.State.String()}
+		out[i] = mailapi.Account{ID: string(e.account.ID), Name: e.account.Name, Address: e.account.Identity.Address, State: st.State}
 		if st.Err != nil {
 			out[i].Error = st.Err.Error()
 		}
@@ -335,7 +335,7 @@ func (m methods) Folders(id string) ([]mailapi.Folder, *dbus.Error) {
 	}
 	out := make([]mailapi.Folder, len(folders))
 	for i, f := range folders {
-		out[i] = mailapi.Folder{Name: f.Name, Role: string(f.Role), Unread: f.Unread}
+		out[i] = mailapi.Folder{Name: f.Name, Role: f.Role, Unread: f.Unread}
 	}
 	return out, nil
 }
@@ -507,7 +507,7 @@ func (s *Service) finishSignIn(id account.ID, err error) {
 		return
 	}
 	s.log.Printf("lys-mail: %v", err)
-	s.emit(mailapi.AccountChanged.Emit(s.conn, mailapi.Path, mailapi.AccountEvent{Account: string(id), State: e.engine.Status().State.String(), Error: err.Error()}))
+	s.emit(mailapi.AccountChanged.Emit(s.conn, mailapi.Path, mailapi.AccountEvent{Account: string(id), State: e.engine.Status().State, Error: err.Error()}))
 }
 
 func (m methods) Sync(id string) *dbus.Error {

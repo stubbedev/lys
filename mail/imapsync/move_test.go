@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -25,7 +26,7 @@ func TestAMoveNamesTheMessagesWhereTheyLandedSoItCanBeUndone(t *testing.T) {
 	f.events.online(t)
 	ctx := context.Background()
 	imaptest.Append(t, admin, "Archive", imaptest.RFC822("arrived", "new@x", "", "body"))
-	moved, err := f.engine.Move(ctx, byUID(t, f, account.Inbox)[:2], ToRole(store.RoleArchive))
+	moved, err := f.engine.Move(ctx, byUID(t, f, account.Inbox)[:2], ToRole(mailapi.RoleArchive))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +61,7 @@ func TestAMoveNamesTheMessagesWhereTheyLandedSoItCanBeUndone(t *testing.T) {
 	if _, err := f.engine.Move(ctx, byUID(t, f, account.Inbox)[:1], ToFolder("Nope")); !errors.Is(err, ErrNoFolder) {
 		t.Fatalf("a move to a folder the account lacks: %v", err)
 	}
-	if _, err := f.engine.Move(ctx, byUID(t, f, account.Inbox)[:1], ToRole(store.RoleJunk)); !errors.Is(err, ErrNoRole) {
+	if _, err := f.engine.Move(ctx, byUID(t, f, account.Inbox)[:1], ToRole(mailapi.RoleJunk)); !errors.Is(err, ErrNoRole) {
 		t.Fatalf("a move to a role the account lacks: %v", err)
 	}
 	if got := len(uidFlags(t, admin, account.Inbox)); got != 3 {

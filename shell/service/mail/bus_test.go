@@ -120,7 +120,7 @@ func (fakeMail1) NewestUnread(id, folder string, limit uint32) ([]mailapi.Summar
 	if id != "work" {
 		return nil, dbus.NewError(mailapi.ErrNoSuchAccount, []any{"no account " + id})
 	}
-	return []mailapi.Summary{{ID: 7, Thread: 70, Date: 1700000000, FromName: "Ada", FromAddr: "ada@example.org", Subject: folder, Snippet: strconv.FormatUint(uint64(limit), 10), Flags: []string{}}}, nil
+	return []mailapi.Summary{{ID: 7, Thread: 70, Date: 1700000000, FromName: "Ada", FromAddr: "ada@example.org", Subject: folder, Snippet: strconv.FormatUint(uint64(limit), 10), Flags: []mailapi.Flag{}}}, nil
 }
 
 func (f fakeMail1) MarkRead(ids []int64, read bool) *dbus.Error {
@@ -199,7 +199,7 @@ func TestTheBusReadsLysMailAndFollowsItsSignalsAndName(t *testing.T) {
 		}
 	}
 	emit(mailapi.CountsChanged.Emit(server, mailapi.Path, mailapi.CountsEvent{Account: "work", Folder: mailapi.Inbox, Unread: 4}))
-	emit(mailapi.NewMail.Emit(server, mailapi.Path, mailapi.NewMailEvent{Account: "work", Folder: mailapi.Inbox, Messages: []mailapi.Summary{{ID: 7, Thread: 70, Subject: "hi", Flags: []string{}}}}))
+	emit(mailapi.NewMail.Emit(server, mailapi.Path, mailapi.NewMailEvent{Account: "work", Folder: mailapi.Inbox, Messages: []mailapi.Summary{{ID: 7, Thread: 70, Subject: "hi", Flags: []mailapi.Flag{}}}}))
 	emit(mailapi.AccountChanged.Emit(server, mailapi.Path, mailapi.AccountEvent{Account: "work", State: mailapi.StateFailed, Error: "refused"}))
 	if got := waittest.For(t, events, "countsChanged"); got != (CountsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 4}) {
 		t.Errorf("counts %+v", got)
@@ -244,7 +244,7 @@ func TestTheBusPeeksMarksReadAndArchivesThroughLysMail(t *testing.T) {
 	ctx := context.Background()
 
 	got, err := b.NewestUnread(ctx, "work", "Lists", 5)
-	want := []mailapi.Summary{{ID: 7, Thread: 70, Date: 1700000000, FromName: "Ada", FromAddr: "ada@example.org", Subject: "Lists", Snippet: "5", Flags: []string{}}}
+	want := []mailapi.Summary{{ID: 7, Thread: 70, Date: 1700000000, FromName: "Ada", FromAddr: "ada@example.org", Subject: "Lists", Snippet: "5", Flags: []mailapi.Flag{}}}
 	if err != nil || len(got) != 1 || fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("newest unread %+v, %v; want %+v", got, err, want)
 	}

@@ -21,33 +21,8 @@ import (
 	"github.com/stubbedev/lys/mail/store"
 )
 
-type State int
-
-const (
-	StateOffline State = iota
-	StateSyncing
-	StateOnline
-	StateFailed
-	StateSignIn
-)
-
-func (s State) String() string {
-	switch s {
-	case StateSyncing:
-		return mailapi.StateSyncing
-	case StateOnline:
-		return mailapi.StateOnline
-	case StateFailed:
-		return mailapi.StateFailed
-	case StateSignIn:
-		return mailapi.StateSignIn
-	default:
-		return mailapi.StateOffline
-	}
-}
-
 type Status struct {
-	State State
+	State mailapi.State
 	Err   error
 }
 
@@ -160,7 +135,7 @@ func New(ctx context.Context, cfg Config) (*Engine, error) {
 		return nil, &Error{Account: cfg.Account.ID, Op: "open the store", Err: err}
 	}
 	e := &Engine{cfg: cfg, id: id, requests: make(chan request), kick: make(chan struct{}, 1), stopped: make(chan struct{})}
-	e.status.Store(&Status{State: StateOffline})
+	e.status.Store(&Status{State: mailapi.StateOffline})
 	return e, nil
 }
 
@@ -193,7 +168,7 @@ func (e *Engine) Run(ctx context.Context) {
 	for {
 		healthy, err := e.session(ctx)
 		if ctx.Err() != nil {
-			e.setStatus(Status{State: StateOffline})
+			e.setStatus(Status{State: mailapi.StateOffline})
 			return
 		}
 		if healthy {
@@ -206,15 +181,15 @@ func (e *Engine) Run(ctx context.Context) {
 			if !terminal {
 				err = fmt.Errorf("%w after %d attempts: %w", ErrGaveUp, e.cfg.Backoff.Attempts, err)
 			}
-			state := StateFailed
+			state := mailapi.StateFailed
 			if signIn {
-				state = StateSignIn
+				state = mailapi.StateSignIn
 			}
 			e.cfg.Log.Printf("lys-mail: %v; waiting to be asked to sync", err)
 			e.setStatus(Status{State: state, Err: err})
 			select {
 			case <-ctx.Done():
-				e.setStatus(Status{State: StateOffline})
+				e.setStatus(Status{State: mailapi.StateOffline})
 				return
 			case <-e.kick:
 				attempt = 0
@@ -223,12 +198,12 @@ func (e *Engine) Run(ctx context.Context) {
 		}
 		delay := e.cfg.Backoff.Delay(attempt)
 		e.cfg.Log.Printf("lys-mail: %v; reconnecting in %v (attempt %d of %d)", err, delay, attempt, e.cfg.Backoff.Attempts)
-		e.setStatus(Status{State: StateOffline, Err: err})
+		e.setStatus(Status{State: mailapi.StateOffline, Err: err})
 		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			e.setStatus(Status{State: StateOffline})
+			e.setStatus(Status{State: mailapi.StateOffline})
 			return
 		case <-e.kick:
 			timer.Stop()
@@ -287,20 +262,20 @@ func (c *conn) close() {
 
 func (c *conn) caps() imap.CapSet { return c.c.Caps() }
 
-func roleOf(a account.Account, l *imap.ListData) store.Role {
+func roleOf(a account.Account, l *imap.ListData) mailapi.Role {
 	if strings.EqualFold(l.Mailbox, account.Inbox) {
-		return store.RoleInbox
+		return mailapi.RoleInbox
 	}
 	named := [...]struct {
 		name string
 		attr imap.MailboxAttr
-		role store.Role
+		role mailapi.Role
 	}{
-		{a.Archive, imap.MailboxAttrArchive, store.RoleArchive},
-		{a.Trash, imap.MailboxAttrTrash, store.RoleTrash},
-		{a.Sent, imap.MailboxAttrSent, store.RoleSent},
-		{a.Drafts, imap.MailboxAttrDrafts, store.RoleDrafts},
-		{"", imap.MailboxAttrJunk, store.RoleJunk},
+		{a.Archive, imap.MailboxAttrArchive, mailapi.RoleArchive},
+		{a.Trash, imap.MailboxAttrTrash, mailapi.RoleTrash},
+		{a.Sent, imap.MailboxAttrSent, mailapi.RoleSent},
+		{a.Drafts, imap.MailboxAttrDrafts, mailapi.RoleDrafts},
+		{"", imap.MailboxAttrJunk, mailapi.RoleJunk},
 	}
 	for _, n := range named {
 		if n.name != "" && l.Mailbox == n.name {
@@ -314,7 +289,7 @@ func roleOf(a account.Account, l *imap.ListData) store.Role {
 			}
 		}
 	}
-	return store.RoleNone
+	return mailapi.RoleNone
 }
 
 func selectable(l *imap.ListData) bool {
@@ -366,7 +341,7 @@ func (c *conn) syncFolders(ctx context.Context) ([]store.Folder, error) {
 func (e *Engine) session(ctx context.Context) (healthy bool, err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	e.setStatus(Status{State: StateSyncing})
+	e.setStatus(Status{State: mailapi.StateSyncing})
 	main, err := e.connect(ctx)
 	if err != nil {
 		return false, err
@@ -410,7 +385,7 @@ func (e *Engine) session(ctx context.Context) (healthy bool, err error) {
 		cancel()
 		wg.Wait()
 	}()
-	e.setStatus(Status{State: StateOnline})
+	e.setStatus(Status{State: mailapi.StateOnline})
 	return true, main.serve(ctx, inbox.ID, polled, errs)
 }
 
@@ -512,7 +487,7 @@ func (c *conn) idle(ctx context.Context, folder store.FolderID, poll <-chan time
 }
 
 func (e *Engine) do(ctx context.Context, op string, fn func(ctx context.Context, c *conn) error) error {
-	if s := e.Status(); s.State != StateOnline {
+	if s := e.Status(); s.State != mailapi.StateOnline {
 		err := ErrOffline
 		if s.Err != nil {
 			err = fmt.Errorf("%w: %w", ErrOffline, s.Err)

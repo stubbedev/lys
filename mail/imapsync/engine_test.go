@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/mail/account"
 	"github.com/stubbedev/lys/mail/body"
 	"github.com/stubbedev/lys/mail/imapsync/imaptest"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -59,7 +60,7 @@ func (r *recorder) waitFor(t *testing.T, what string, match func(event) bool) []
 
 func (r *recorder) online(t *testing.T) {
 	t.Helper()
-	r.waitFor(t, "the account to come online", func(ev event) bool { return ev.kind == "status" && ev.status.State == StateOnline })
+	r.waitFor(t, "the account to come online", func(ev event) bool { return ev.kind == "status" && ev.status.State == mailapi.StateOnline })
 }
 
 type excerpter struct{}
@@ -190,10 +191,10 @@ func TestFirstSyncFetchesTheNewestEnvelopesAndEveryUnreadOne(t *testing.T) {
 		t.Fatalf("archive holds %q", got)
 	}
 	inbox := f.folder(t, account.Inbox)
-	if inbox.Unread != 3 || inbox.Role != store.RoleInbox || inbox.State.UIDValidity == 0 || inbox.State.UIDNext != 31 {
+	if inbox.Unread != 3 || inbox.Role != mailapi.RoleInbox || inbox.State.UIDValidity == 0 || inbox.State.UIDNext != 31 {
 		t.Fatalf("inbox %+v", inbox)
 	}
-	if f.folder(t, "Archive").Role != store.RoleArchive || f.folder(t, "Trash").Role != store.RoleTrash {
+	if f.folder(t, "Archive").Role != mailapi.RoleArchive || f.folder(t, "Trash").Role != mailapi.RoleTrash {
 		t.Fatal("the configured archive and trash have no roles")
 	}
 	unread, err := f.store.NewestUnread(context.Background(), inbox.ID, 10)
@@ -214,7 +215,7 @@ func TestFirstSyncWithAWrongPasswordStopsAndNamesTheAccount(t *testing.T) {
 	imaptest.Append(t, srv.Admin(), account.Inbox, imaptest.RFC822("hello", "h@x", "", "x"))
 	f := newFixture(t, srv, testAccount(), password("wrong"), fastBackoff)
 	f.start(t)
-	evs := f.events.waitFor(t, "the account to fail", func(ev event) bool { return ev.kind == "status" && ev.status.State == StateFailed })
+	evs := f.events.waitFor(t, "the account to fail", func(ev event) bool { return ev.kind == "status" && ev.status.State == mailapi.StateFailed })
 	err := evs[len(evs)-1].status.Err
 	if !errors.Is(err, ErrAuth) || !strings.Contains(err.Error(), "account work") || !strings.Contains(err.Error(), "log in as "+imaptest.User) {
 		t.Fatalf("a refused login: %v", err)
@@ -222,7 +223,7 @@ func TestFirstSyncWithAWrongPasswordStopsAndNamesTheAccount(t *testing.T) {
 	if n := srv.DialCount(); n != 1 {
 		t.Fatalf("a refused login was retried: %d dials", n)
 	}
-	if got := f.engine.Status(); got.State != StateFailed {
+	if got := f.engine.Status(); got.State != mailapi.StateFailed {
 		t.Fatalf("status %+v", got)
 	}
 	if err := f.engine.SetSeen(context.Background(), nil, true); !errors.Is(err, ErrOffline) || !errors.Is(err, ErrAuth) {
@@ -394,7 +395,7 @@ func TestAConnectionLossReconnectsWithBackoff(t *testing.T) {
 	srv.Drop()
 	offline := 0
 	f.events.waitFor(t, "two failed reconnects", func(ev event) bool {
-		if ev.kind == "status" && ev.status.State == StateOffline && ev.status.Err != nil {
+		if ev.kind == "status" && ev.status.State == mailapi.StateOffline && ev.status.Err != nil {
 			offline++
 		}
 		return offline == 3
@@ -433,7 +434,7 @@ func TestReconnectingGivesUpAfterItsAttemptsUntilKicked(t *testing.T) {
 	f := newFixture(t, srv, testAccount(), password(imaptest.Password), fastBackoff)
 	srv.SetDown(true)
 	f.start(t)
-	evs := f.events.waitFor(t, "the engine to give up", func(ev event) bool { return ev.kind == "status" && ev.status.State == StateFailed })
+	evs := f.events.waitFor(t, "the engine to give up", func(ev event) bool { return ev.kind == "status" && ev.status.State == mailapi.StateFailed })
 	err := evs[len(evs)-1].status.Err
 	if !errors.Is(err, ErrGaveUp) || !strings.Contains(err.Error(), "account work: connect") {
 		t.Fatalf("giving up: %v", err)
@@ -548,7 +549,7 @@ func TestAnOperationOnAStoppedEngineFailsAtOnce(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	f.engine.Run(ctx)
-	f.engine.status.Store(&Status{State: StateOnline})
+	f.engine.status.Store(&Status{State: mailapi.StateOnline})
 	done := make(chan error, 1)
 	go func() { done <- f.engine.SetSeen(context.Background(), nil, true) }()
 	if err := waittest.For(t, done, "an operation on a stopped engine"); !errors.Is(err, ErrOffline) || !strings.Contains(err.Error(), "account work") {

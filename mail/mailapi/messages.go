@@ -104,7 +104,7 @@ func (c Client) Move(ctx context.Context, ids []int64, folder string) ([]Moved, 
 	return c.moved(ctx, fmt.Sprintf("move messages %v to folder %q", ids, folder), "Move", ids, folder)
 }
 
-func (c Client) MoveTo(ctx context.Context, ids []int64, role string) ([]Moved, error) {
+func (c Client) MoveTo(ctx context.Context, ids []int64, role Role) ([]Moved, error) {
 	return c.moved(ctx, fmt.Sprintf("move messages %v to the %s folder", ids, role), "MoveTo", ids, role)
 }
 

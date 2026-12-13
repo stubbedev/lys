@@ -29,25 +29,58 @@ func NoSuchMessage(err error) bool {
 
 const Inbox = "INBOX"
 
+type State string
+
 const (
-	StateOffline = "offline"
-	StateSyncing = "syncing"
-	StateOnline  = "online"
-	StateFailed  = "failed"
-	StateSignIn  = "sign-in"
+	StateOffline State = "offline"
+	StateSyncing State = "syncing"
+	StateOnline  State = "online"
+	StateFailed  State = "failed"
+	StateSignIn  State = "sign-in"
+)
+
+type Role string
+
+const (
+	RoleNone    Role = ""
+	RoleInbox   Role = "inbox"
+	RoleArchive Role = "archive"
+	RoleTrash   Role = "trash"
+	RoleSent    Role = "sent"
+	RoleDrafts  Role = "drafts"
+	RoleJunk    Role = "junk"
+)
+
+func ParseRole(s string) (Role, error) {
+	switch r := Role(s); r {
+	case RoleNone, RoleInbox, RoleArchive, RoleTrash, RoleSent, RoleDrafts, RoleJunk:
+		return r, nil
+	default:
+		return "", fmt.Errorf("folder role %q: want one of inbox, archive, trash, sent, drafts, junk or none", s)
+	}
+}
+
+type Flag string
+
+const (
+	FlagSeen     Flag = "seen"
+	FlagAnswered Flag = "answered"
+	FlagFlagged  Flag = "flagged"
+	FlagDraft    Flag = "draft"
+	FlagDeleted  Flag = "deleted"
 )
 
 type Account struct {
 	ID      string
 	Name    string
 	Address string
-	State   string
+	State   State
 	Error   string
 }
 
 type Folder struct {
 	Name   string
-	Role   string
+	Role   Role
 	Unread uint32
 }
 
@@ -59,7 +92,7 @@ type Summary struct {
 	FromAddr string
 	Subject  string
 	Snippet  string
-	Flags    []string
+	Flags    []Flag
 }
 
 type Address struct {
@@ -81,7 +114,7 @@ type Envelope struct {
 	Cc        []Address
 	ReplyTo   []Address
 	Size      int64
-	Flags     []string
+	Flags     []Flag
 }
 
 type Attachment struct {
@@ -111,7 +144,7 @@ type NewMailEvent struct {
 
 type AccountEvent struct {
 	Account string `dbus:"account"`
-	State   string `dbus:"state"`
+	State   State  `dbus:"state"`
 	Error   string `dbus:"error"`
 }
 

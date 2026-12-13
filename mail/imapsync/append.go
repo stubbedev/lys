@@ -6,6 +6,7 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -23,7 +24,7 @@ func (e *Engine) SetAnswered(ctx context.Context, locs []store.Location) error {
 	return e.setFlag(ctx, locs, imap.FlagAnswered, store.FlagAnswered, true, "mark answered")
 }
 
-func (e *Engine) Append(ctx context.Context, role store.Role, raw []byte, flags store.Flags) (store.MessageID, error) {
+func (e *Engine) Append(ctx context.Context, role mailapi.Role, raw []byte, flags store.Flags) (store.MessageID, error) {
 	what := fmt.Sprintf("save to the %s folder", role)
 	dest, ok, err := e.folderWithRole(ctx, role)
 	if err != nil {

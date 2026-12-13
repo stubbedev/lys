@@ -144,7 +144,7 @@ func (e *engine) SetAnswered(_ context.Context, locs []store.Location) error {
 	return e.record("answered", locs, false)
 }
 
-func (e *engine) Append(_ context.Context, role store.Role, _ []byte, _ store.Flags) (store.MessageID, error) {
+func (e *engine) Append(_ context.Context, role mailapi.Role, _ []byte, _ store.Flags) (store.MessageID, error) {
 	return 0, e.record("append "+string(role), nil, false)
 }
 
@@ -184,11 +184,11 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inboxID, err := st.UpsertFolder(ctx, a, account.Inbox, store.RoleInbox)
+	inboxID, err := st.UpsertFolder(ctx, a, account.Inbox, mailapi.RoleInbox)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.UpsertFolder(ctx, a, "Archive", store.RoleArchive); err != nil {
+	if _, err := st.UpsertFolder(ctx, a, "Archive", mailapi.RoleArchive); err != nil {
 		t.Fatal(err)
 	}
 	var msgs []store.NewMessage
@@ -221,7 +221,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	bus := dbustest.Start(t)
 	server := bus.Conn(t)
-	eng := &engine{id: a, status: imapsync.Status{State: imapsync.StateOnline}}
+	eng := &engine{id: a, status: imapsync.Status{State: mailapi.StateOnline}}
 	work := account.Account{ID: "work", Name: "Work", Identity: account.Identity{Address: "ada@example.org"}}
 	svc := mailbus.NewService(server, mailbus.Config{
 		Store: st, Parser: parser, Remote: remoteFake{}, Log: log.New(io.Discard, "", 0),
@@ -271,7 +271,7 @@ func TestAccountsAndFoldersCarryTheirUnreadCounts(t *testing.T) {
 		t.Fatalf("folders of an unknown account: %v", err)
 	}
 	f.engine.mu.Lock()
-	f.engine.status = imapsync.Status{State: imapsync.StateFailed, Err: errors.New("account work: log in: refused")}
+	f.engine.status = imapsync.Status{State: mailapi.StateFailed, Err: errors.New("account work: log in: refused")}
 	f.engine.mu.Unlock()
 	if err := f.call("Accounts").Store(&accounts); err != nil {
 		t.Fatal(err)
@@ -290,7 +290,7 @@ func TestNewestUnreadListsSenderSubjectTimeAndSnippet(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("newest unread %+v", got)
 	}
-	want := mailapi.Summary{ID: int64(f.ids[2]), Thread: got[0].Thread, Date: when.Add(3 * time.Hour).Unix(), FromName: "Grace", FromAddr: "grace@navy.example", Subject: "subject 3", Snippet: "snippet 3", Flags: []string{}}
+	want := mailapi.Summary{ID: int64(f.ids[2]), Thread: got[0].Thread, Date: when.Add(3 * time.Hour).Unix(), FromName: "Grace", FromAddr: "grace@navy.example", Subject: "subject 3", Snippet: "snippet 3", Flags: []mailapi.Flag{}}
 	if fmt.Sprint(got[0]) != fmt.Sprint(want) || got[1].Subject != "subject 1" {
 		t.Fatalf("newest unread %+v, want first %+v", got, want)
 	}
@@ -389,7 +389,7 @@ func TestSignalsAnnounceCountsNewMailAndState(t *testing.T) {
 	t.Cleanup(func() { _ = w.Stop() })
 	f.svc.Counts("work", account.Inbox, 7)
 	f.svc.NewMail("work", account.Inbox, []store.Summary{{ID: 42, Date: when, From: store.Address{Name: "Grace", Addr: "g@x"}, Subject: "hi", Snippet: "there"}})
-	f.svc.Status("work", imapsync.Status{State: imapsync.StateOffline, Err: errors.New("account work: connect: refused")})
+	f.svc.Status("work", imapsync.Status{State: mailapi.StateOffline, Err: errors.New("account work: connect: refused")})
 	if got := waittest.For(t, counts, "CountsChanged"); got != (mailapi.CountsEvent{Account: "work", Folder: account.Inbox, Unread: 7}) {
 		t.Errorf("counts %+v", got)
 	}

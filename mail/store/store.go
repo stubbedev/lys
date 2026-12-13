@@ -15,6 +15,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/stubbedev/lys/mail/mailapi"
 )
 
 const (
@@ -228,7 +230,7 @@ func (s *Store) DropAccount(ctx context.Context, name string) error {
 	})
 }
 
-func (s *Store) UpsertFolder(ctx context.Context, account AccountID, name string, role Role) (FolderID, error) {
+func (s *Store) UpsertFolder(ctx context.Context, account AccountID, name string, role mailapi.Role) (FolderID, error) {
 	var id FolderID
 	if err := s.write.QueryRowContext(ctx, folderUpsertSQL, account, name, string(role)).Scan(&id); err != nil {
 		return 0, fmt.Errorf("store folder %q: %w", name, err)
@@ -243,7 +245,7 @@ func scanFolder(row interface{ Scan(...any) error }) (Folder, error) {
 	if err := row.Scan(&f.ID, &f.Account, &f.Name, &role, &f.State.UIDValidity, &next, &f.State.HighestModSeq, &f.Unread); err != nil {
 		return Folder{}, err
 	}
-	r, err := ParseRole(role)
+	r, err := mailapi.ParseRole(role)
 	if err != nil {
 		return Folder{}, err
 	}
