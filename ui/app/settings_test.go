@@ -16,18 +16,20 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// settingsEnv points the settings file at a scratch config dir and
-// returns the app directory's parent.
-func settingsEnv(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	return dir
+// settingsApp is a test application whose environment points the
+// settings files at the config dir cfg.
+func settingsApp(cfg string) *Application {
+	a := testApp(nil)
+	a.env = mapEnv(map[string]string{"XDG_CONFIG_HOME": cfg})
+	return a
 }
 
 func testSettings(t *testing.T, a *Application, appID string) *Settings {
 	t.Helper()
-	s := NewSettings(a, appID)
+	s, err := NewSettings(a, appID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(s.stop)
 	return s
 }
@@ -48,8 +50,8 @@ var (
 // TestSettingsDefaultsBeforeAnyFile pins the first-run behavior: every
 // key reads its default and nothing is written until a Set happens.
 func TestSettingsDefaultsBeforeAnyFile(t *testing.T) {
-	cfg := settingsEnv(t)
-	s := testSettings(t, testApp(nil), "dev.stubbe.test.settings")
+	cfg := t.TempDir()
+	s := testSettings(t, settingsApp(cfg), "dev.stubbe.test.settings")
 	if got := setGreeting.Get(s); got != "hello" {
 		t.Errorf("greeting = %q, want the default", got)
 	}
@@ -65,14 +67,14 @@ func TestSettingsDefaultsBeforeAnyFile(t *testing.T) {
 // writes the JSON file, a fresh Settings over the same file serves the
 // stored values, and unknown keys in the file survive rewrites.
 func TestSettingsSetPersistsAndReloads(t *testing.T) {
-	cfg := settingsEnv(t)
-	s := testSettings(t, testApp(nil), "dev.stubbe.test.settings")
+	cfg := t.TempDir()
+	s := testSettings(t, settingsApp(cfg), "dev.stubbe.test.settings")
 	setVolume.Set(s, 0.75)
 	setDark.Set(s, true)
 	settingsFlush(t, s)
 
 	path := filepath.Join(cfg, "dev.stubbe.test.settings", "settings.json")
-	reloaded := testSettings(t, testApp(nil), "dev.stubbe.test.settings")
+	reloaded := testSettings(t, settingsApp(cfg), "dev.stubbe.test.settings")
 	if got := setVolume.Get(reloaded); got != 0.75 {
 		t.Errorf("reloaded volume = %v, want 0.75", got)
 	}
@@ -88,7 +90,7 @@ func TestSettingsSetPersistsAndReloads(t *testing.T) {
 		[]byte(`{"future-key": [1, 2], "volume": 0.75, "dark-mode": true}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s = testSettings(t, testApp(nil), "dev.stubbe.test.settings")
+	s = testSettings(t, settingsApp(cfg), "dev.stubbe.test.settings")
 	setGreeting.Set(s, "hi")
 	settingsFlush(t, s)
 	data, err := os.ReadFile(path)
@@ -109,22 +111,22 @@ func TestSettingsSetPersistsAndReloads(t *testing.T) {
 // fallback: a corrupt file serves defaults, and the next Set replaces
 // the file with a clean one.
 func TestSettingsCorruptionFallsBackToDefaults(t *testing.T) {
-	dir := settingsEnv(t)
+	cfg := t.TempDir()
 	appID := "dev.stubbe.test.corrupt"
-	if err := os.MkdirAll(filepath.Join(dir, appID), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(cfg, appID), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, appID, "settings.json")
+	path := filepath.Join(cfg, appID, "settings.json")
 	if err := os.WriteFile(path, []byte(`{"greeting": "tru`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := testSettings(t, testApp(nil), appID)
+	s := testSettings(t, settingsApp(cfg), appID)
 	if got := setGreeting.Get(s); got != "hello" {
 		t.Errorf("corrupt file yielded %q, want the default", got)
 	}
 	setVolume.Set(s, 0.25)
 	settingsFlush(t, s)
-	reloaded := testSettings(t, testApp(nil), appID)
+	reloaded := testSettings(t, settingsApp(cfg), appID)
 	if got := setVolume.Get(reloaded); got != 0.25 {
 		t.Errorf("post-repair volume = %v, want 0.25", got)
 	}
@@ -134,16 +136,16 @@ func TestSettingsCorruptionFallsBackToDefaults(t *testing.T) {
 // for a key no longer matches the schema's type: the default wins and
 // the next write repairs the entry.
 func TestSettingsTypeDriftFallsBackToDefault(t *testing.T) {
-	dir := settingsEnv(t)
+	cfg := t.TempDir()
 	appID := "dev.stubbe.test.drift"
-	if err := os.MkdirAll(filepath.Join(dir, appID), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(cfg, appID), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, appID, "settings.json")
+	path := filepath.Join(cfg, appID, "settings.json")
 	if err := os.WriteFile(path, []byte(`{"volume": "loud"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := testSettings(t, testApp(nil), appID)
+	s := testSettings(t, settingsApp(cfg), appID)
 	if got := setVolume.Get(s); got != 0.5 {
 		t.Errorf("type-drifted volume = %v, want the default", got)
 	}
@@ -162,8 +164,8 @@ func TestSettingsTypeDriftFallsBackToDefault(t *testing.T) {
 // contract: changes reach subscribers on the loop goroutine, an equal
 // Set notifies nobody and rewrites nothing.
 func TestSettingsNotifiesOnLoopAndSuppressesEqual(t *testing.T) {
-	settingsEnv(t)
-	a := testApp(nil)
+	cfg := t.TempDir()
+	a := settingsApp(cfg)
 	s := testSettings(t, a, "dev.stubbe.test.notify")
 	seen := 0
 	cancel := setVolume.Subscribe(s, func(v float64) { seen++ })
@@ -181,8 +183,8 @@ func TestSettingsNotifiesOnLoopAndSuppressesEqual(t *testing.T) {
 // key's Binding drives a widget both ways, the write persists, and
 // setting the key moves the widget with no echo loop.
 func TestSettingsBindingBridgesToWidgets(t *testing.T) {
-	settingsEnv(t)
-	a := testApp(nil)
+	cfg := t.TempDir()
+	a := settingsApp(cfg)
 	s := testSettings(t, a, "dev.stubbe.test.bind")
 	b := setDark.Binding(s)
 
@@ -241,8 +243,8 @@ func newSettingsSeams(s *Settings) *settingsSeams {
 }
 
 func TestSettingsBurstWritesOnceOffTheCaller(t *testing.T) {
-	settingsEnv(t)
-	s := testSettings(t, testApp(nil), "dev.stubbe.test.burst")
+	cfg := t.TempDir()
+	s := testSettings(t, settingsApp(cfg), "dev.stubbe.test.burst")
 	seams := newSettingsSeams(s)
 	for i := range 100 {
 		setVolume.Set(s, float64(i)/100)
@@ -268,8 +270,8 @@ func TestSettingsBurstWritesOnceOffTheCaller(t *testing.T) {
 }
 
 func TestSettingsStuckWriteBlocksNoSet(t *testing.T) {
-	settingsEnv(t)
-	s := testSettings(t, testApp(nil), "dev.stubbe.test.stuck")
+	cfg := t.TempDir()
+	s := testSettings(t, settingsApp(cfg), "dev.stubbe.test.stuck")
 	seams := newSettingsSeams(s)
 	seams.blocked = make(chan struct{})
 	setVolume.Set(s, 0.1)
@@ -295,8 +297,8 @@ func TestSettingsStuckWriteBlocksNoSet(t *testing.T) {
 }
 
 func TestSettingsFlushAtRunExit(t *testing.T) {
-	cfg := settingsEnv(t)
-	a := testApp(nil)
+	cfg := t.TempDir()
+	a := settingsApp(cfg)
 	s := testSettings(t, a, "dev.stubbe.test.exit")
 	s.arm = func(func()) func() bool { return func() bool { return true } }
 	setVolume.Set(s, 0.33)
@@ -305,18 +307,18 @@ func TestSettingsFlushAtRunExit(t *testing.T) {
 		t.Fatalf("the file exists before the exit: %v", err)
 	}
 	a.watchers.shutdown()
-	if got := setVolume.Get(testSettings(t, testApp(nil), "dev.stubbe.test.exit")); got != 0.33 {
+	if got := setVolume.Get(testSettings(t, settingsApp(cfg), "dev.stubbe.test.exit")); got != 0.33 {
 		t.Errorf("after the exit volume = %v, want 0.33", got)
 	}
 	setVolume.Set(s, 0.44)
-	if got := setVolume.Get(testSettings(t, testApp(nil), "dev.stubbe.test.exit")); got != 0.44 {
+	if got := setVolume.Get(testSettings(t, settingsApp(cfg), "dev.stubbe.test.exit")); got != 0.44 {
 		t.Errorf("a Set after the exit left volume = %v, want 0.44", got)
 	}
 }
 
 func TestSettingsFailedWriteStaysOwed(t *testing.T) {
-	settingsEnv(t)
-	s := testSettings(t, testApp(nil), "dev.stubbe.test.fail")
+	cfg := t.TempDir()
+	s := testSettings(t, settingsApp(cfg), "dev.stubbe.test.fail")
 	seams := newSettingsSeams(s)
 	failing := true
 	write := s.write
@@ -334,5 +336,27 @@ func TestSettingsFailedWriteStaysOwed(t *testing.T) {
 	settingsFlush(t, s)
 	if len(seams.writes) != 1 {
 		t.Errorf("%d writes after the retry, want one", len(seams.writes))
+	}
+}
+
+func TestSettingsNeedAConfigDirectory(t *testing.T) {
+	a := testApp(nil)
+	a.env = mapEnv(map[string]string{"XDG_CONFIG_HOME": "relative", "HOME": ""})
+	if s, err := NewSettings(a, "dev.stubbe.test.nowhere"); err == nil || s != nil || !strings.Contains(err.Error(), "dev.stubbe.test.nowhere") {
+		t.Errorf("NewSettings with no config directory = %v, %v; want an error naming the app", s, err)
+	}
+	a.env = mapEnv(map[string]string{"HOME": t.TempDir()})
+	if _, err := NewSettings(a, "dev.stubbe.test.home"); err != nil {
+		t.Errorf("NewSettings under HOME alone = %v, want ~/.config", err)
+	}
+}
+
+func TestSettingsThatCannotBeReadFail(t *testing.T) {
+	cfg := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(cfg, "dev.stubbe.test.dir", "settings.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := NewSettings(settingsApp(cfg), "dev.stubbe.test.dir"); err == nil || s != nil {
+		t.Errorf("NewSettings over an unreadable file = %v, %v; want the read error, not the defaults", s, err)
 	}
 }

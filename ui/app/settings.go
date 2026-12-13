@@ -2,7 +2,9 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -61,19 +63,20 @@ type Key[T any] struct {
 	Default T
 }
 
-// NewSettings loads the settings file for appID, falling back to
-// defaults per key. The application wires the notifications onto its
-// loop; settings outlive it harmlessly (later Sets stop notifying and
-// write at once, there being no loop left to stall or exit to flush).
-func NewSettings(a *Application, appID string) *Settings {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		debug.Log("config", "settings: no user config dir: %v", err)
-		dir = os.TempDir()
+// NewSettings loads the settings file for appID from its config
+// directory in the application's environment, falling back to defaults
+// per key; it fails when the environment names no config directory.
+// The application wires the notifications onto its loop; settings
+// outlive it harmlessly (later Sets stop notifying and write at once,
+// there being no loop left to stall or exit to flush).
+func NewSettings(a *Application, appID string) (*Settings, error) {
+	dir, ok := a.env.ConfigDir(appID)
+	if !ok {
+		return nil, fmt.Errorf("app: settings of %s: the environment names no config directory (XDG_CONFIG_HOME or HOME)", appID)
 	}
 	s := &Settings{
 		app:     a,
-		path:    filepath.Join(dir, appID, "settings.json"),
+		path:    filepath.Join(dir, "settings.json"),
 		raw:     map[string]json.RawMessage{},
 		values:  map[string]any{},
 		streams: map[string]any{},
@@ -84,8 +87,11 @@ func NewSettings(a *Application, appID string) *Settings {
 	}
 	a.OnStop(s.stop)
 	data, err := os.ReadFile(s.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return s, nil
+	}
 	if err != nil {
-		return s
+		return nil, fmt.Errorf("app: settings of %s: %w", appID, err)
 	}
 	if err := json.Unmarshal(data, &s.raw); err != nil {
 		// Corrupt file: the documented fallback is defaults per key;
@@ -96,7 +102,7 @@ func NewSettings(a *Application, appID string) *Settings {
 	if s.raw == nil {
 		s.raw = map[string]json.RawMessage{}
 	}
-	return s
+	return s, nil
 }
 
 // Get returns the key's current value: the cached Set value, else the

@@ -62,7 +62,11 @@ func main() {
 		if err := a.AddAccel("Escape", widget.NewAction("quit", a.Quit)); err != nil {
 			return nil, err
 		}
-		return &prefs{env: ui.Env{Face: face, Size: 14}, settings: app.NewSettings(a, "dev.stubbe.lys.ui.settings")}, nil
+		settings, err := app.NewSettings(a, "dev.stubbe.lys.ui.settings")
+		if err != nil {
+			return nil, err
+		}
+		return &prefs{env: ui.Env{Face: face, Size: 14}, settings: settings}, nil
 	})
 	if err != nil {
 		log.Fatal(err)
