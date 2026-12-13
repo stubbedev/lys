@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -16,13 +17,13 @@ func TestOpenLinkHandsTheLinkAndTokenToItsSchemesHandler(t *testing.T) {
 	desktop := openertest.New(t)
 	browser := desktop.Handler(t, "browser", "x-scheme-handler/https")
 	mail := desktop.Handler(t, "mail", "x-scheme-handler/mailto")
-	if err := OpenLink(opener.Scan(nil), "https://example.com/x", launcher.AppContext(testSpawner(t), launcher.FindTerminal("", os.Getenv), "tok")); err != nil {
+	if err := OpenLink(opener.Scan(xdg.OS), "https://example.com/x", launcher.AppContext(testSpawner(t), launcher.FindTerminal("", os.Getenv), "tok")); err != nil {
 		t.Fatal(err)
 	}
 	if got := browser.Ran(t); got != "https://example.com/x|tok" {
 		t.Errorf("the https handler ran with %q, want the link and the token", got)
 	}
-	if err := OpenLink(opener.Scan(nil), "mailto:a@b.example", launcher.AppContext(testSpawner(t), launcher.FindTerminal("", os.Getenv), "")); err != nil {
+	if err := OpenLink(opener.Scan(xdg.OS), "mailto:a@b.example", launcher.AppContext(testSpawner(t), launcher.FindTerminal("", os.Getenv), "")); err != nil {
 		t.Fatal(err)
 	}
 	if got := mail.Ran(t); got != "mailto:a@b.example|" {
@@ -32,7 +33,7 @@ func TestOpenLinkHandsTheLinkAndTokenToItsSchemesHandler(t *testing.T) {
 
 func TestOpenLinkWithoutAHandlerNamesTheLinkAndType(t *testing.T) {
 	openertest.New(t)
-	err := OpenLink(opener.Scan(nil), "https://example.com/x", launcher.AppContext(testSpawner(t), launcher.FindTerminal("", os.Getenv), ""))
+	err := OpenLink(opener.Scan(xdg.OS), "https://example.com/x", launcher.AppContext(testSpawner(t), launcher.FindTerminal("", os.Getenv), ""))
 	if err == nil {
 		t.Fatal("a link nothing handles opened")
 	}

@@ -3,6 +3,8 @@ package desktopentry
 import (
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestIconLookup(t *testing.T) {
@@ -48,7 +50,7 @@ func TestDirsFollowXDG(t *testing.T) {
 		t.Setenv("HOME", c.home)
 		t.Setenv("XDG_DATA_HOME", c.dataHome)
 		t.Setenv("XDG_DATA_DIRS", c.dataDirs)
-		if got := ApplicationDirs(); !slices.Equal(got, c.want) {
+		if got := ApplicationDirs(xdg.OS); !slices.Equal(got, c.want) {
 			t.Errorf("HOME=%q XDG_DATA_HOME=%q XDG_DATA_DIRS=%q: ApplicationDirs = %q, want %q", c.home, c.dataHome, c.dataDirs, got, c.want)
 		}
 	}

@@ -12,7 +12,6 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
@@ -35,19 +34,14 @@ type Index struct {
 	built chan struct{}
 }
 
-var shared = sync.OnceValue(func() *Index {
-	locales := i18n.LocalesOf(i18n.Languages(xdg.OS))
-	return watchIndex(systemSources, func() Resolver { return Scan(locales) })
-})
-
-// Shared is the process's one index of the system's resolver over the
-// application directories, the mimeapps.list directories and $PATH as
-// they stand and as they change, the apps' names read for the locales
-// the process's environment asks for, started by its first caller and kept
-// for the life of the process: every lookup of an installed app in a
-// process reads it, so the process scans once, and never on the
-// goroutine asking.
-func Shared() *Index { return shared() }
+// NewIndex is the index of env's resolver over the application
+// directories, the mimeapps.list directories and $PATH as they stand
+// and as they change, building from now on. A process builds one at its
+// edge and hands it to every lookup of an installed app, so the process
+// scans once, and never on the goroutine asking; Close stops it.
+func NewIndex(env xdg.Env) *Index {
+	return watchIndex(func() indexSources { return sourcesOf(env) }, func() Resolver { return Scan(env) })
+}
 
 // Resolver is the resolver the last build made; false before the first
 // build landed. It never waits, for a UI loop.
@@ -120,11 +114,11 @@ type indexSources struct {
 	trees, programs, lists []string
 }
 
-func systemSources() indexSources {
+func sourcesOf(env xdg.Env) indexSources {
 	return indexSources{
-		trees:    desktopentry.ApplicationDirs(),
-		programs: filepath.SplitList(os.Getenv("PATH")),
-		lists:    xdg.OS.ConfigSearchPath(),
+		trees:    desktopentry.ApplicationDirs(env),
+		programs: filepath.SplitList(env("PATH")),
+		lists:    env.ConfigSearchPath(),
 	}
 }
 

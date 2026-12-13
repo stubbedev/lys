@@ -51,11 +51,11 @@ type Link struct {
 	Icon string
 }
 
-// ApplicationDirs is the XDG applications search order: the
+// ApplicationDirs is the XDG applications search order of env: the
 // applications directory of each directory of the XDG data search path
 // ($XDG_DATA_HOME, then $XDG_DATA_DIRS).
-func ApplicationDirs() []string {
-	dirs := xdg.OS.DataSearchPath()
+func ApplicationDirs(env xdg.Env) []string {
+	dirs := env.DataSearchPath()
 	for i, dir := range dirs {
 		dirs[i] = filepath.Join(dir, "applications")
 	}
@@ -335,13 +335,13 @@ func (a App) ActionName(action string) string {
 }
 
 // ShouldShow is g_app_info_should_show: not NoDisplay, and shown in
-// the current desktop per OnlyShowIn/NotShowIn against
-// $XDG_CURRENT_DESKTOP.
-func (a App) ShouldShow() bool {
+// desktops, the current ones (CurrentDesktops), per
+// OnlyShowIn/NotShowIn.
+func (a App) ShouldShow(desktops []string) bool {
 	if a.file.Bool(DesktopGroup, "NoDisplay") {
 		return false
 	}
-	return a.ShownIn(CurrentDesktops())
+	return a.ShownIn(desktops)
 }
 
 // ShownIn is g_desktop_app_info_get_show_in over explicit desktop
@@ -365,10 +365,10 @@ func (kf *KeyFile) ShownIn(desktops []string) bool {
 	return len(only) == 0
 }
 
-// CurrentDesktops splits $XDG_CURRENT_DESKTOP.
-func CurrentDesktops() []string {
+// CurrentDesktops splits env's $XDG_CURRENT_DESKTOP.
+func CurrentDesktops(env xdg.Env) []string {
 	var out []string
-	for d := range strings.SplitSeq(os.Getenv("XDG_CURRENT_DESKTOP"), ":") {
+	for d := range strings.SplitSeq(env("XDG_CURRENT_DESKTOP"), ":") {
 		if d != "" {
 			out = append(out, d)
 		}

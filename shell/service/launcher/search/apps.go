@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shlex"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -32,12 +33,14 @@ const appWeight = 12
 type Apps struct {
 	env           Env
 	dirs, locales []string
+	// desktops are the current desktops, which decide the apps shown.
+	desktops []string
 }
 
 // NewApps searches dirs (desktopentry.ApplicationDirs), reading names
 // for locales (lib/i18n.Locales at the edge).
 func NewApps(env Env, dirs, locales []string) *Apps {
-	return &Apps{env: env, dirs: dirs, locales: locales}
+	return &Apps{env: env, dirs: dirs, locales: locales, desktops: desktopentry.CurrentDesktops(xdg.OS)}
 }
 
 // Spec implements Provider.
@@ -59,7 +62,7 @@ func (a *Apps) Load(_ context.Context, publish func([]Entry)) {
 	entries := make([]Entry, 0, len(apps)+len(links))
 	for i := range apps {
 		app := &apps[i]
-		if !app.ShouldShow() {
+		if !app.ShouldShow(a.desktops) {
 			continue
 		}
 		id := "app:" + app.ID

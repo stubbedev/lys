@@ -177,7 +177,7 @@ func launcherModes(k *kit) lister {
 var mainDesktopCategories = []string{"AudioVideo", "Audio", "Video", "Development", "Education", "Game", "Graphics", "Network", "Office", "Science", "Settings", "System", "Utility"}
 
 func desktopCategories(k *kit) lister {
-	dirs := desktopentry.ApplicationDirs()
+	dirs := desktopentry.ApplicationDirs(k.env)
 	installed := k.installedApps()
 	return func() []choice {
 		t := locale.T()

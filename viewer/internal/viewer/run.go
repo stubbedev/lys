@@ -67,7 +67,9 @@ func Run(paths []string) error {
 	db := mime.System()
 	documents := dochelper.Opener("")
 	sources := preview.Sources{MIME: db, Thumbnails: thumbnail.New(thumbnail.Defaults(xdg.OS, db)), Pictures: preview.NewPictures(preview.PictureBudget), Documents: documents}
-	h := &host{app: application, db: db, apps: opener.Shared(), spawner: spawn.New(), face: face}
+	apps := opener.NewIndex(xdg.OS)
+	defer apps.Close()
+	h := &host{app: application, db: db, apps: apps, spawner: spawn.New(), face: face}
 	defer h.work.Wait()
 	v := New(Config{
 		Font: face, MIME: db, Bin: bin, Host: h,

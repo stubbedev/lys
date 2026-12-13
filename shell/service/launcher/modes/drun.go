@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/shlex"
 	"github.com/stubbedev/lys/desktop/spawn"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
@@ -106,14 +107,16 @@ type Drun struct {
 	history *launcher.History
 	entries []drunEntry
 	// dirs is the application search path (tests point it elsewhere).
-	dirs    []string
-	resolve func() opener.Resolver
+	dirs []string
+	// desktops are the current desktops, which decide the apps shown.
+	desktops []string
+	resolve  func() opener.Resolver
 }
 
 // NewDrun builds the mode, opening a link with the default app resolve
 // gives; a nil history disables frecency and recording.
 func NewDrun(cfg DrunConfig, history *launcher.History, resolve func() opener.Resolver) *Drun {
-	return &Drun{cfg: cfg, history: history, dirs: desktopentry.ApplicationDirs(), resolve: resolve}
+	return &Drun{cfg: cfg, history: history, dirs: desktopentry.ApplicationDirs(xdg.OS), desktops: desktopentry.CurrentDesktops(xdg.OS), resolve: resolve}
 }
 
 // Name is "drun".
@@ -224,7 +227,7 @@ func categoryAllowed(categories string, cfg DrunConfig) bool {
 func (d *Drun) appRows(apps []desktopentry.App) []drunRow {
 	var rows []drunRow
 	for _, app := range apps {
-		if !app.ShouldShow() || !categoryAllowed(app.Categories(), d.cfg) {
+		if !app.ShouldShow(d.desktops) || !categoryAllowed(app.Categories(), d.cfg) {
 			continue
 		}
 		a := app

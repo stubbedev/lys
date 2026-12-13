@@ -111,7 +111,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		return d.Sources.keep(key, p, spec)
 	}
 	add(config.SearchApps, func() Provider {
-		dirs := desktopentry.ApplicationDirs()
+		dirs := desktopentry.ApplicationDirs(xdg.OS)
 		return keep("apps\x00"+strings.Join(dirs, "\x00"), wholeSource(NewApps(d.Env, dirs, libi18n.LocalesOf(libi18n.Languages(d.Getenv)))), keepSpec{paths: dirs, recursive: true})
 	})
 	add(config.SearchWindows, func() Provider { return NewWindows(d.Windows) })

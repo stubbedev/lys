@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
@@ -34,7 +35,7 @@ func defaultsRig(t *testing.T) (config string, r Resolver, store permissions.Sto
 	bus := dbustest.Start(t)
 	permstoretest.Start(t, bus, t.TempDir())
 	conn = bus.Conn(t)
-	return config, NewResolver(mime.Load([]string{data}), nil), permissions.Store{Conn: conn}, conn
+	return config, NewResolver(xdg.OS, mime.Load([]string{data}), nil), permissions.Store{Conn: conn}, conn
 }
 
 func portalChoices(t *testing.T, conn *dbus.Conn, contentType string) map[string][]string {

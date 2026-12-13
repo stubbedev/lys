@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/xdg"
+
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/fswatch"
 )
@@ -53,7 +55,7 @@ func writeEntry(t *testing.T, dir, id, exec string) {
 func countingIndex(t *testing.T) (*Index, *atomic.Int32) {
 	t.Helper()
 	builds := &atomic.Int32{}
-	ix := watchIndex(systemSources, func() Resolver { builds.Add(1); return Scan(nil) })
+	ix := watchIndex(func() indexSources { return sourcesOf(xdg.OS) }, func() Resolver { builds.Add(1); return Scan(xdg.OS) })
 	t.Cleanup(ix.Close)
 	return ix, builds
 }
@@ -148,7 +150,7 @@ func TestIndexFollowsASwappedSymlink(t *testing.T) {
 // index again; another file of a configuration directory does not.
 func TestIndexRebuildsOnlyForWhatABuildReads(t *testing.T) {
 	_, config, bin := indexDirs(t)
-	w, err := watchSources(systemSources())
+	w, err := watchSources(sourcesOf(xdg.OS))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +179,7 @@ func TestWaitWaitsForTheFirstBuildAndResolverNever(t *testing.T) {
 	apps, _, _ := indexDirs(t)
 	writeEntry(t, apps, "one", "prog")
 	release := make(chan struct{})
-	ix := watchIndex(systemSources, func() Resolver { <-release; return Scan(nil) })
+	ix := watchIndex(func() indexSources { return sourcesOf(xdg.OS) }, func() Resolver { <-release; return Scan(xdg.OS) })
 	t.Cleanup(ix.Close)
 	if _, ok := ix.Resolver(); ok {
 		t.Fatal("Resolver answered before the first build landed")
@@ -215,9 +217,21 @@ func TestOpenerOverTheIndexScansOnce(t *testing.T) {
 	}
 }
 
-func TestSharedIsOneIndexForTheProcess(t *testing.T) {
-	first := Shared()
-	if Shared() != first {
-		t.Fatal("two calls of Shared made two indexes")
+func TestAnIndexWatchesTheSourcesItsEnvironmentNames(t *testing.T) {
+	env := func(name string) string {
+		return map[string]string{
+			"HOME": "/home/ada", "PATH": "/opt/bin:/usr/bin",
+			"XDG_DATA_HOME": "/data", "XDG_DATA_DIRS": "/share",
+			"XDG_CONFIG_HOME": "/config", "XDG_CONFIG_DIRS": "/etc/xdg",
+		}[name]
+	}
+	got := sourcesOf(env)
+	want := indexSources{
+		trees:    []string{"/data/applications", "/share/applications"},
+		programs: []string{"/opt/bin", "/usr/bin"},
+		lists:    []string{"/config", "/etc/xdg"},
+	}
+	if !slices.Equal(got.trees, want.trees) || !slices.Equal(got.programs, want.programs) || !slices.Equal(got.lists, want.lists) {
+		t.Errorf("sources = %+v, want %+v", got, want)
 	}
 }

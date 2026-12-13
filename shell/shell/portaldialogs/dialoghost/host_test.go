@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
@@ -677,7 +678,7 @@ func TestCandidateAppsTakeAppIDs(t *testing.T) {
 	}
 	installApp(t, apps, "org.example.Viewer.desktop", "Image Viewer")
 	installApp(t, apps, "org.example.Editor.desktop", "Text Editor")
-	r := opener.NewResolver(mime.Load(nil), desktopentry.AllApps([]string{apps}, nil))
+	r := opener.NewResolver(xdg.OS, mime.Load(nil), desktopentry.AllApps([]string{apps}, nil))
 	var ids []string
 	for _, a := range CandidateApps(r, []string{"org.example.Editor", "org.example.Viewer"}, "") {
 		ids = append(ids, a.AppID())

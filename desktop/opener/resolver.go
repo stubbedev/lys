@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
@@ -42,16 +43,16 @@ type level struct {
 }
 
 // NewResolver resolves over apps (desktopentry.AllApps of the
-// application directories) and the mimeapps.list files the XDG
+// application directories) and the mimeapps.list files env's XDG
 // directories and $XDG_CURRENT_DESKTOP name now.
-func NewResolver(db *mime.Database, apps []desktopentry.App) Resolver {
+func NewResolver(env xdg.Env, db *mime.Database, apps []desktopentry.App) Resolver {
 	r := Resolver{
 		mime:     db,
 		apps:     apps,
 		byID:     make(map[string]int, len(apps)),
 		rank:     make([]int, len(apps)),
 		declared: map[string][]int{},
-		levels:   readLevels(db, desktopentry.CurrentDesktops()),
+		levels:   readLevels(env, db),
 	}
 	for i, a := range apps {
 		if _, dup := r.byID[a.ID]; !dup {
@@ -69,20 +70,22 @@ func NewResolver(db *mime.Database, apps []desktopentry.App) Resolver {
 }
 
 // Scan is the resolver over the system's mimetype database, its
-// installed apps, their names read for locales, and its mimeapps.list
-// files as they are now, read on the caller's goroutine: for a process
-// that resolves once, or a test. A process that resolves again, or on
-// a UI loop, reads Shared.
-func Scan(locales []string) Resolver {
-	return NewResolver(mime.System(), desktopentry.AllApps(desktopentry.ApplicationDirs(), locales))
+// installed apps, their names read for the locales env asks for, and
+// its mimeapps.list files as they are now, read on the caller's
+// goroutine: for a process that resolves once, or a test. A process
+// that resolves again, or on a UI loop, reads an Index.
+func Scan(env xdg.Env) Resolver {
+	return NewResolver(env, mime.System(), desktopentry.AllApps(desktopentry.ApplicationDirs(env), i18n.LocalesOf(i18n.Languages(env))))
 }
 
 // readLevels reads the search path's lists, highest priority first:
 // each directory of $XDG_CONFIG_HOME and $XDG_CONFIG_DIRS, then each
 // applications directory of $XDG_DATA_HOME and $XDG_DATA_DIRS; in each
-// the current desktops' $desktop-mimeapps.list before mimeapps.list.
-func readLevels(db *mime.Database, desktops []string) []level {
-	dirs := slices.Concat(xdg.OS.ConfigSearchPath(), desktopentry.ApplicationDirs())
+// the current desktops' $desktop-mimeapps.list before mimeapps.list,
+// all of env's.
+func readLevels(env xdg.Env, db *mime.Database) []level {
+	desktops := desktopentry.CurrentDesktops(env)
+	dirs := slices.Concat(env.ConfigSearchPath(), desktopentry.ApplicationDirs(env))
 	levels := make([]level, len(dirs))
 	for i, dir := range dirs {
 		l := level{dir: dir, defaults: map[string][]string{}, added: map[string][]string{}, removed: map[string][]string{}}

@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/systemd1"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestMain(m *testing.M) { testhome.Run(m) }
@@ -127,7 +128,7 @@ func newDesktop(t *testing.T) *desktop {
 	d.Write(t, "data/mime/subclasses", "text/markdown text/plain\n")
 	d.session = session{
 		resolve: func() opener.Resolver {
-			return opener.NewResolver(mime.Load([]string{os.Getenv("XDG_DATA_HOME")}), desktopentry.AllApps(desktopentry.ApplicationDirs(), nil))
+			return opener.NewResolver(xdg.OS, mime.Load([]string{os.Getenv("XDG_DATA_HOME")}), desktopentry.AllApps(desktopentry.ApplicationDirs(xdg.OS), nil))
 		},
 		terminal: func() (string, error) {
 			t.Error("the terminal was asked")

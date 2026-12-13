@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/xdg"
+
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
@@ -55,7 +57,7 @@ func (f fixture) ran(t *testing.T, name string) string {
 }
 
 func testResolver() Resolver {
-	return NewResolver(mime.Load([]string{os.Getenv("XDG_DATA_HOME")}), desktopentry.AllApps(desktopentry.ApplicationDirs(), nil))
+	return NewResolver(xdg.OS, mime.Load([]string{os.Getenv("XDG_DATA_HOME")}), desktopentry.AllApps(desktopentry.ApplicationDirs(xdg.OS), nil))
 }
 
 func TestParseTarget(t *testing.T) {

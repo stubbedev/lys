@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/lib/xdg"
+
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
@@ -31,7 +33,7 @@ func resolverOver(t *testing.T, desktop string, files map[string]string) Resolve
 	for _, rel := range slices.Sorted(maps.Keys(files)) {
 		d.Write(t, rel, files[rel])
 	}
-	return NewResolver(mime.Load([]string{filepath.Join(d.Root, "data")}), desktopentry.AllApps(desktopentry.ApplicationDirs(), nil))
+	return NewResolver(xdg.OS, mime.Load([]string{filepath.Join(d.Root, "data")}), desktopentry.AllApps(desktopentry.ApplicationDirs(xdg.OS), nil))
 }
 
 func appIDs(apps []desktopentry.App) []string {
@@ -240,7 +242,7 @@ func TestResolverReadsTheListsOfTheSearchPath(t *testing.T) {
 	t.Setenv("XDG_DATA_DIRS", filepath.Join(root, "usr"))
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
 	got := make([]string, 0, 5)
-	for _, l := range readLevels(mime.Load(nil), nil) {
+	for _, l := range readLevels(xdg.OS, mime.Load(nil)) {
 		rel, err := filepath.Rel(root, l.dir)
 		if err != nil {
 			t.Fatal(err)
@@ -252,7 +254,7 @@ func TestResolverReadsTheListsOfTheSearchPath(t *testing.T) {
 		t.Errorf("levels = %q, want %q", got, want)
 	}
 	t.Setenv("XDG_CONFIG_DIRS", "")
-	if levels := readLevels(mime.Load(nil), nil); len(levels) != 4 || levels[1].dir != "/etc/xdg" {
+	if levels := readLevels(xdg.OS, mime.Load(nil)); len(levels) != 4 || levels[1].dir != "/etc/xdg" {
 		t.Errorf("without XDG_CONFIG_DIRS the levels are %v, want /etc/xdg second", levels)
 	}
 }

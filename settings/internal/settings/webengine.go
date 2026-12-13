@@ -21,11 +21,11 @@ const (
 
 const webSearchSample = "lys desktop"
 
-// openWithDefaultApp opens a URI in its default app, started through
-// sp.
-func openWithDefaultApp(sp *spawn.Spawner) func(uri string) error {
+// openWithDefaultApp opens a URI in its default app as apps resolves
+// it, started through sp.
+func openWithDefaultApp(apps *opener.Index, sp *spawn.Spawner) func(uri string) error {
 	return func(uri string) error {
-		return opener.Shared().Wait().Open(uri, desktopentry.LaunchContext{Spawner: sp})
+		return apps.Wait().Open(uri, desktopentry.LaunchContext{Spawner: sp})
 	}
 }
 

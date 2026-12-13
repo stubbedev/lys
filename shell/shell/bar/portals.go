@@ -137,7 +137,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, focused func() (string, bool)
 	if _, err := filechooser.NewDaemon(chooser).Export(conn); err != nil {
 		log.Printf("file chooser: daemon: %v", err)
 	}
-	resolve := opener.Shared().Wait
+	resolve := ui.apps.Wait
 	dialogs := dialoghost.New(dialoghost.Deps{
 		Config: current,
 		Now:    ui.clock.Now,

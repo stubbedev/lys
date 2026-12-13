@@ -189,7 +189,9 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 		return terminal.Detect(cfg.Launcher.Terminal, os.Getenv)
 	}
 	spawner := spawn.New()
-	opts := []app.Option{app.WithOpener(opener.Opener(opener.Shared().Wait, term, spawner))}
+	apps := opener.NewIndex(xdg.OS)
+	defer apps.Close()
+	opts := []app.Option{app.WithOpener(opener.Opener(apps.Wait, term, spawner))}
 	if session != nil {
 		opts = append(opts, app.WithSessionBus(session))
 		spawner.MoveScopesOn(session)
@@ -219,7 +221,7 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 			log.Printf("bar: %v", err)
 		}
 	}()
-	s := newShellStart(application, sess, cfg, svc, session, clk, spawner)
+	s := newShellStart(application, sess, cfg, svc, session, clk, launches{spawner: spawner, apps: apps})
 	s.home = home
 	defer s.down.run()
 	wall, stopWallpaper := wallpapershell.Launch(application, sess.Outputs(), cfg, session, sess)
@@ -325,6 +327,7 @@ type shellStart struct {
 // the application and its outputs, the live config, the shell's font
 // and stylesheet, the wall clock, and the user's home directory.
 type shellUI struct {
+	apps    *opener.Index
 	app     *app.Application
 	outputs func() []*app.Output
 	config  func() *config.Config
@@ -334,7 +337,14 @@ type shellUI struct {
 	home    string
 }
 
-func newShellStart(application *app.Application, sess shellSession, cfg *config.Config, svc *config.Service, session *dbus.Conn, clk *timeclock.Wall, spawner *spawn.Spawner) *shellStart {
+// launches is how the shell starts apps and finds them: its spawner and
+// its index of the installed ones.
+type launches struct {
+	spawner *spawn.Spawner
+	apps    *opener.Index
+}
+
+func newShellStart(application *app.Application, sess shellSession, cfg *config.Config, svc *config.Service, session *dbus.Conn, clk *timeclock.Wall, l launches) *shellStart {
 	shown := newBtShown()
 	s := &shellStart{
 		application: application, sess: sess, cfg: cfg, svc: svc, session: session,
@@ -344,11 +354,11 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		ctx: ModuleContext{
 			Config: cfg, App: application, Clock: clk, Region: sessionRegion(), Compositor: compositor.Detect(os.Getenv), gen: newMountGen(), factories: builtinFactories(), Getenv: os.Getenv,
 			Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(libi18n.LocalesOf(libi18n.Languages(os.Getenv))),
-			Spawner: spawner, RunShell: spawner.Quiet, btShown: shown,
+			Spawner: l.spawner, RunShell: l.spawner.Quiet, Apps: l.apps, btShown: shown,
 		},
 		pairing:   btPairingNotifiers{shown: shown},
 		forecasts: weather.Public(),
-		vpnSignIn: openconnect.New(xdg.OS, opener.Shared().Wait, spawner),
+		vpnSignIn: openconnect.New(xdg.OS, l.apps.Wait, l.spawner),
 	}
 	s.current.Store(cfg)
 	s.down.add(s.ctx.gen.retire)
@@ -482,7 +492,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		s.sounds = announcer
 		s.down.add(stopSounds)
 	}
-	if cams, err := privacy.WatchCameras("/dev", "/proc", os.Getuid(), opener.Describer(opener.Shared().Wait)); err == nil {
+	if cams, err := privacy.WatchCameras("/dev", "/proc", os.Getuid(), opener.Describer(s.ctx.Apps.Wait)); err == nil {
 		s.ctx.Cameras = cams
 		s.down.add(func() { _ = cams.Close() })
 	} else {
@@ -724,7 +734,7 @@ func (s *shellStart) mount() {
 		Font:    font,
 	}, cfg)
 	osdRef.Store(osdSrv)
-	ui := shellUI{app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock, home: s.home}
+	ui := shellUI{apps: baseCtx.Apps, app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock, home: s.home}
 	captureSvc := newCaptureServices(ui, baseCtx.Hyprland, baseCtx.Clipboard, baseCtx.Toast)
 	s.down.add(captureSvc.close)
 	s.down.addAsync(func() func() { return captureSvc.serve(s.session) })
@@ -796,7 +806,7 @@ func (s *shellStart) mount() {
 	if s.notifSvc != nil {
 		popupHost = popups.New(popups.Deps{
 			App: application, Notifications: s.notifSvc, Config: cfg, Font: font, Sheet: theme.Sheet,
-			Outputs: primaryFirst, Look: notifyLook.Look, Spawner: s.ctx.Spawner, Now: s.ctx.Clock.Now,
+			Outputs: primaryFirst, Look: notifyLook.Look, Spawner: s.ctx.Spawner, Apps: s.ctx.Apps, Now: s.ctx.Clock.Now,
 			Terminal: engine.FindTerminal("", s.ctx.Getenv),
 		})
 		s.ctx.Go(func() { popupHost.Run(s.ctx.Life()) })

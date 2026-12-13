@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -267,7 +268,7 @@ func TestRealIconsCostOnTheLoop(t *testing.T) {
 		t.Skip("set LYS_SHELL_LAUNCHER_ICONS to measure with this host's icons")
 	}
 	var names []string
-	for _, app := range desktopentry.AllApps(desktopentry.ApplicationDirs(), nil) {
+	for _, app := range desktopentry.AllApps(desktopentry.ApplicationDirs(xdg.OS), nil) {
 		if name := app.Icon(); name != "" && !strings.HasPrefix(name, "/") && !slices.Contains(names, name) && widget.ThemeIconExists(name) {
 			names = append(names, name)
 		}

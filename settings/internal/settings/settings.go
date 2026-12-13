@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
@@ -18,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/hibernate"
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/ui/app"
@@ -75,7 +77,10 @@ func Run(page, setting string) error {
 		log.Printf("settings: monospace font: %v", err)
 		mono = face
 	}
+	apps := opener.NewIndex(xdg.OS)
+	defer apps.Close()
 	k := &kit{
+		env:  xdg.OS,
 		face: app.FontFallback(face), mono: app.FontFallback(mono), monoVariants: app.FontVariants(mono),
 		store: store{svc}, invoke: application.Invoke, parts: installed,
 		background:        func(fn func()) { go fn() },
@@ -96,7 +101,7 @@ func Run(page, setting string) error {
 		region:            system.region,
 		brightness:        func() (brightnessControl, error) { return openBrightness(dialSessionBus) },
 		vault:             func() (vaultControl, error) { return openVault(dialSessionBus) },
-		cameras:           watchCameras,
+		cameras:           watchCameras(apps),
 		sound:             connectSound,
 		alertSound:        themeAlertSound,
 		microphoneChoices: microphoneChoices,
@@ -119,7 +124,7 @@ func Run(page, setting string) error {
 		readAccounts:      accounts.ReadDatabase,
 		changeAccount:     changeAccountOver(dialSystemBus),
 		currentAccount:    useraccount.Current,
-		openURI:           openWithDefaultApp(spawn.New()),
+		openURI:           openWithDefaultApp(apps, spawn.New()),
 		i2c:               system.i2cAccess,
 		hibernation:       func() ([]hibernate.Blocker, error) { return hibernate.Blockers(os.DirFS("/")) },
 		mailAccounts:      openMailAccounts,

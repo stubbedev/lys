@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/spawn"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const emailIfaceName = "org.freedesktop.impl.portal.Email.ComposeEmail"
@@ -194,7 +195,7 @@ func TestEmailFailsForAClientWithoutAttachments(t *testing.T) {
 
 func TestEmailFailsWithoutAHandler(t *testing.T) {
 	openertest.New(t)
-	if err := composeEmail(opener.Scan(nil), mailLaunch{spawner: spawn.New(), getenv: noEnv}, Vardict{"address": dbus.MakeVariant("a@b.com")}, ""); !errors.Is(err, errNoMailClient) {
+	if err := composeEmail(systemResolver(), mailLaunch{spawner: spawn.New(), getenv: noEnv}, Vardict{"address": dbus.MakeVariant("a@b.com")}, ""); !errors.Is(err, errNoMailClient) {
 		t.Errorf("err = %v, want %v", err, errNoMailClient)
 	}
 	r := emailRig(t)
@@ -204,8 +205,8 @@ func TestEmailFailsWithoutAHandler(t *testing.T) {
 }
 
 // systemResolver is the resolver over the test's desktop, its names
-// read for no locale.
-func systemResolver() opener.Resolver { return opener.Scan(nil) }
+// read for the locales the test's environment asks for.
+func systemResolver() opener.Resolver { return opener.Scan(xdg.OS) }
 
 func emailRig(t *testing.T) *rig {
 	t.Helper()

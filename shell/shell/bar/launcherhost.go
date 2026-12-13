@@ -10,7 +10,6 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/identity"
-	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -50,6 +49,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		Getenv:        ctx.Getenv,
 		Emoji:         modes.EmojiTable(ctx.Getenv),
 		Spawner:       ctx.Spawner,
+		Apps:          ctx.Apps,
 		Invoke:        application.Invoke,
 		Wallpapers:    sh.wallpapers,
 		FocusedOutput: sh.focused,
@@ -158,7 +158,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		d := search.Deps{
 			Getenv:        ctx.Getenv,
 			Now:           extras.now,
-			Env:           search.RealEnv(ctx.Spawner, opener.Shared().Wait, engine.FindTerminal(cfg.Launcher.Terminal, ctx.Getenv), ctx.RunPower),
+			Env:           search.RealEnv(ctx.Spawner, ctx.Apps.Wait, engine.FindTerminal(cfg.Launcher.Terminal, ctx.Getenv), ctx.RunPower),
 			Windows:       extras.windows,
 			Browser:       extras.browser,
 			Toggles:       controls.toggles,

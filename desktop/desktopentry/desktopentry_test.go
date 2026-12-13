@@ -176,7 +176,7 @@ func TestAnEarlierDirWinsADesktopID(t *testing.T) {
 func TestShouldShowAndShownIn(t *testing.T) {
 	dir, _ := appsFixture(t)
 	nd, _ := FindApp([]string{dir}, "nodisplay.desktop", nil)
-	if nd.ShouldShow() {
+	if nd.ShouldShow(nil) {
 		t.Error("NoDisplay must not show")
 	}
 	kf, _ := ParseKeyFile([]byte("[Desktop Entry]\nOnlyShowIn=GNOME;\nNotShowIn=KDE;\n"), nil)

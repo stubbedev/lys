@@ -36,6 +36,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/userdb"
 	"github.com/stubbedev/lys/lib/userdb/userdbtest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/ui/app"
@@ -59,6 +60,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 	s := testStore(t, configYAML)
 	face := treetest.Font(t)
 	k := &kit{
+		env:               xdg.OS,
 		face:              face,
 		mono:              face,
 		store:             s,

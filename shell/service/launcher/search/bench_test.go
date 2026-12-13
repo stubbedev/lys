@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/launchermatch"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -94,7 +95,7 @@ func BenchmarkHighlights(b *testing.B) {
 
 // BenchmarkLoadApps reads this machine's desktop entries, off the UI loop.
 func BenchmarkLoadApps(b *testing.B) {
-	a := NewApps(Env{}, desktopentry.ApplicationDirs(), nil)
+	a := NewApps(Env{}, desktopentry.ApplicationDirs(xdg.OS), nil)
 	b.ReportAllocs()
 	for b.Loop() {
 		a.Load(context.Background(), func([]Entry) {})

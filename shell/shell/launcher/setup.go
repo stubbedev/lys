@@ -79,6 +79,8 @@ type setupDeps struct {
 	showItem func(ctx context.Context, path string) error
 	// spawner starts what the modes run.
 	spawner *spawn.Spawner
+	// apps is the index the modes find default and installed apps in.
+	apps *opener.Index
 	// home is what ~ stands for in the modes.
 	home string
 	// windows is the compositor's window IPC; nil without one.
@@ -224,7 +226,7 @@ func (b modeBuilder) build(name string) engine.Mode {
 	l := cfg.Launcher
 	switch name {
 	case "drun":
-		return modes.NewDrun(drunConfig(opts, l, deps), history, opener.Shared().Wait)
+		return modes.NewDrun(drunConfig(opts, l, deps), history, deps.apps.Wait)
 	case "run":
 		return modes.NewRun(runConfig(opts, l, deps), history)
 	case "window":
@@ -234,9 +236,9 @@ func (b modeBuilder) build(name string) engine.Mode {
 	case "ssh":
 		return modes.NewSSH(sshConfig(opts, l, deps), history)
 	case "filebrowser":
-		return modes.NewFileBrowser(fileBrowserConfig(l, deps), opener.Shared().Wait)
+		return modes.NewFileBrowser(fileBrowserConfig(l, deps), deps.apps.Wait)
 	case "recursivebrowser":
-		return modes.NewRecursiveBrowser(fileBrowserConfig(l, deps), opener.Shared().Wait)
+		return modes.NewRecursiveBrowser(fileBrowserConfig(l, deps), deps.apps.Wait)
 	case "files":
 		if deps.files == nil {
 			return nil
@@ -248,7 +250,7 @@ func (b modeBuilder) build(name string) engine.Mode {
 		return modes.NewFiles(modes.FilesConfig{
 			Spawner: deps.spawner, Index: index, Home: deps.home, Terminal: engine.FindTerminal(deref(opts.Terminal, l.Terminal), deps.getenv),
 			Negate: matcherOptions(opts, l).NegationChar, ShowItem: deps.showItem,
-		}, opener.Shared().Wait)
+		}, deps.apps.Wait)
 	case "keys":
 		return modes.NewKeys(bindings)
 	case "calc":

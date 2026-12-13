@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
@@ -59,19 +60,21 @@ func defaultAppsPage(*config.Config) pageSpec {
 type appScanner func(dirs, locales []string) []desktopentry.App
 
 type appIndex struct {
-	all     []desktopentry.App
-	byType  map[string][]desktopentry.App
-	types   []string
-	resolve opener.Resolver
-	user    desktopentry.UserAssociations
-	names   map[string]string
+	all    []desktopentry.App
+	byType map[string][]desktopentry.App
+	types  []string
+	// desktops are the current desktops, which decide the apps shown.
+	desktops []string
+	resolve  opener.Resolver
+	user     desktopentry.UserAssociations
+	names    map[string]string
 }
 
-func indexApps(scan appScanner, dirs, locales []string, describe func(mimeType string) string) appIndex {
-	all := scan(dirs, locales)
-	ix := appIndex{byType: map[string][]desktopentry.App{}, names: map[string]string{}}
+func indexApps(scan appScanner, env xdg.Env, locales []string, describe func(mimeType string) string) appIndex {
+	all := scan(desktopentry.ApplicationDirs(env), locales)
+	ix := appIndex{byType: map[string][]desktopentry.App{}, names: map[string]string{}, desktops: desktopentry.CurrentDesktops(env)}
 	for _, a := range all {
-		if !a.ShouldShow() && len(a.MimeTypes()) == 0 {
+		if !a.ShouldShow(ix.desktops) && len(a.MimeTypes()) == 0 {
 			continue
 		}
 		ix.all = append(ix.all, a)
@@ -83,7 +86,7 @@ func indexApps(scan appScanner, dirs, locales []string, describe func(mimeType s
 		ix.types = append(ix.types, t)
 		ix.names[t] = cmp.Or(describe(t), t)
 	}
-	ix.resolve = opener.NewResolver(mime.System(), ix.all)
+	ix.resolve = opener.NewResolver(env, mime.System(), ix.all)
 	slices.SortFunc(ix.types, func(a, b string) int {
 		return cmp.Or(cmp.Compare(strings.ToLower(ix.names[a]), strings.ToLower(ix.names[b])), cmp.Compare(a, b))
 	})
@@ -115,7 +118,7 @@ func (ix appIndex) candidates(types []string) []desktopentry.App {
 func (ix appIndex) terminals() []desktopentry.App {
 	var out []desktopentry.App
 	for _, a := range ix.all {
-		if _, runs := execProgram(a.Exec()); runs && a.ShouldShow() && isTerminal(a) {
+		if _, runs := execProgram(a.Exec()); runs && a.ShouldShow(ix.desktops) && isTerminal(a) {
 			out = append(out, a)
 		}
 	}
@@ -205,9 +208,8 @@ func defaultAppsFooter(k *kit) widget.Widget {
 	d.filter.OnSearchChanged = func(string) { d.showTypes() }
 	d.types = widget.NewItemGroup(newInsetRow(d.filter))
 	d.Append(newSection(k, "settings-section-default-types", d.types), false)
-	dirs := desktopentry.ApplicationDirs()
 	async(k, func() indexedApps {
-		return withUserAssociations(indexApps(k.scanApps, dirs, k.host.entryLocales(), mimeDescriber()))
+		return withUserAssociations(indexApps(k.scanApps, k.env, k.host.entryLocales(), mimeDescriber()))
 	}, d.reread)
 	return d
 }
@@ -227,7 +229,7 @@ func (d *defaultApps) write(change func(opener.Resolver) error) {
 		if err := change(ix.resolve); err != nil {
 			return indexedApps{ix, err}
 		}
-		ix.resolve = opener.NewResolver(mime.System(), ix.all)
+		ix.resolve = opener.NewResolver(d.k.env, mime.System(), ix.all)
 		return withUserAssociations(ix)
 	}, d.reread)
 }

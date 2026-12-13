@@ -154,6 +154,8 @@ type Deps struct {
 	Look func(path string, closed func()) error
 	// Spawner opens a card's links.
 	Spawner *spawn.Spawner
+	// Apps is the index a card's links find their default app in.
+	Apps *opener.Index
 	// Terminal finds the terminal a link's handler runs in when it asks
 	// for one.
 	Terminal launcher.TerminalFinder
@@ -174,7 +176,7 @@ func New(d Deps) *Popups {
 		now:     d.Now,
 		minter:  notifyui.Minter(d.App),
 		launch: func(uri, token string) error {
-			return notifyui.OpenLink(opener.Shared().Wait(), uri, launcher.AppContext(d.Spawner, d.Terminal, token))
+			return notifyui.OpenLink(d.Apps.Wait(), uri, launcher.AppContext(d.Spawner, d.Terminal, token))
 		},
 		look:  d.Look,
 		cards: make(map[uint32]*card),

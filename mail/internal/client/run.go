@@ -89,7 +89,9 @@ func Run(mode Mode, uri string) error {
 	}
 	defer svc.Close()
 	term := func() (string, error) { return terminal.Detect(svc.Config().Launcher.Terminal, os.Getenv) }
-	started, err := apptheme.Start(Program, svc, fontPx, app.WithOpener(opener.Opener(opener.Shared().Wait, term, spawn.New())))
+	apps := opener.NewIndex(xdg.OS)
+	defer apps.Close()
+	started, err := apptheme.Start(Program, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawn.New())))
 	if err != nil {
 		return fmt.Errorf("mail: %w", err)
 	}

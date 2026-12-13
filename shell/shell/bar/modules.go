@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/region"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
@@ -80,6 +81,9 @@ type ModuleContext struct {
 	DesktopIcons *desktopIconMemo
 	// Spawner starts the apps, commands and processes the shell runs.
 	Spawner *spawn.Spawner
+	// Apps is the shell's index of installed apps, which every lookup of
+	// a default or installed app reads.
+	Apps *opener.Index
 	// Getenv reads the session's environment (os.Getenv): where the
 	// terminal is looked for.
 	Getenv func(string) string

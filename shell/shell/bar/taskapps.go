@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // taskApp is what an app's desktop entry says: its name and icon, and
@@ -82,7 +83,7 @@ func lookUpApps(ids, locales []string) map[string]taskApp {
 	}
 	fileIDs = slices.Compact(fileIDs)
 	byID := map[string]desktopentry.App{}
-	for _, app := range desktopentry.FindApps(desktopentry.ApplicationDirs(), fileIDs, locales) {
+	for _, app := range desktopentry.FindApps(desktopentry.ApplicationDirs(xdg.OS), fileIDs, locales) {
 		byID[app.ID] = app
 	}
 	out := make(map[string]taskApp, len(ids))

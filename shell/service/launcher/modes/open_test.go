@@ -8,11 +8,12 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // systemResolver is the resolver over the test's desktop, its names
-// read for no locale.
-func systemResolver() opener.Resolver { return opener.Scan(nil) }
+// read for the locales the test's environment asks for.
+func systemResolver() opener.Resolver { return opener.Scan(xdg.OS) }
 
 func TestDrunLinksOpenWithTheBuiltInOpenerByDefault(t *testing.T) {
 	browser := openertest.New(t).Handler(t, "browser", "x-scheme-handler/https")

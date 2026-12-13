@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 const (
@@ -225,7 +226,7 @@ func TestFrontendOpensADefaultSetInLysWithoutAsking(t *testing.T) {
 	permstoretest.Start(t, r.bus, t.TempDir())
 	d := serveDialogs(t, r, true)
 	store := permissions.Store{Conn: r.bus.Conn(t)}
-	resolver := opener.NewResolver(mime.Load(nil), nil)
+	resolver := opener.NewResolver(xdg.OS, mime.Load(nil), nil)
 	ctx := context.Background()
 	data, opened := openDesktop(t)
 	f := startFrontend(t, r, data)

@@ -101,7 +101,7 @@ func newBackend(d Deps, shellBound time.Duration) *Backend {
 		requests: r, cfg: d.Config, sessions: newSessions(conn), spawner: d.Spawner, now: d.Now, getenv: d.Getenv,
 		settings: newSettings(d.Config, xdg.OS),
 		spawn:    detach, logind: &logind{}, notifier: newNotifier(conn),
-		account: useraccount.Current, resolve: opener.Shared().Wait,
+		account: useraccount.Current, resolve: opener.NewIndex(xdg.OS).Wait,
 	}
 	b.inhibitor = newInhibitor(conn, b.sessions, b.logind)
 	if dir, ok := xdg.OS.DataDir(identity.Name); ok {

@@ -372,7 +372,7 @@ type loginItems struct {
 }
 
 func loginItemsLead(k *kit) widget.Widget {
-	l := &loginItems{Box: sectionStack(), k: k, desktops: desktopentry.CurrentDesktops()}
+	l := &loginItems{Box: sectionStack(), k: k, desktops: desktopentry.CurrentDesktops(k.env)}
 	l.problem = k.inlineState()
 	l.Append(l.problem, false)
 	l.apps, l.appsState = widget.NewItemGroup(), k.cardState()

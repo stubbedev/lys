@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/service/backgroundapps"
@@ -101,7 +102,7 @@ func followBackgroundApps(t *testing.T, serve bool) (*fakeMonitor, *stopRecorder
 		}
 		t.Cleanup(release)
 	}
-	apps, err := backgroundapps.Follow(bus.Conn(t), opener.Describer(func() opener.Resolver { return opener.Scan(nil) }))
+	apps, err := backgroundapps.Follow(bus.Conn(t), opener.Describer(func() opener.Resolver { return opener.Scan(xdg.OS) }))
 	if err != nil {
 		t.Fatal(err)
 	}

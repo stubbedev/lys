@@ -31,12 +31,12 @@ type installedApps struct {
 	shown []desktopentry.App
 }
 
-func scanInstalled(scan appScanner, dirs, locales []string) installedApps {
+func scanInstalled(scan appScanner, dirs, locales, desktops []string) installedApps {
 	all := scan(dirs, locales)
 	ix := installedApps{byID: make(map[string]desktopentry.App, len(all))}
 	for _, a := range all {
 		ix.byID[a.AppID()] = a
-		if a.ShouldShow() {
+		if a.ShouldShow(desktops) {
 			ix.shown = append(ix.shown, a)
 		}
 	}
@@ -48,7 +48,7 @@ func scanInstalled(scan appScanner, dirs, locales []string) installedApps {
 // scanned last while the application directories stand as they did, else
 // scanned anew off the loop.
 func (k *kit) withInstalledApps(use func(installedApps)) {
-	dirs := desktopentry.ApplicationDirs()
+	dirs := desktopentry.ApplicationDirs(k.env)
 	c := k.installedApps()
 	async(k, func() installedApps { return c.get(dirs) }, use)
 }
@@ -57,7 +57,7 @@ func (k *kit) withInstalledApps(use func(installedApps)) {
 // every editor listing them reads.
 func (k *kit) installedApps() *installedCache {
 	if k.installed == nil {
-		k.installed = &installedCache{scan: k.scanApps, files: k.host.files, locales: k.host.entryLocales()}
+		k.installed = &installedCache{scan: k.scanApps, files: k.host.files, locales: k.host.entryLocales(), desktops: desktopentry.CurrentDesktops(k.env)}
 	}
 	return k.installed
 }
@@ -66,14 +66,15 @@ func (k *kit) installedApps() *installedCache {
 // for locales, the application directories' state they were scanned at,
 // and how many scans it ran.
 type installedCache struct {
-	scan    appScanner
-	files   hostFiles
-	locales []string
-	mu      sync.Mutex
-	stamp   []dirStamp
-	apps    installedApps
-	ok      bool
-	scans   int
+	scan     appScanner
+	files    hostFiles
+	locales  []string
+	desktops []string
+	mu       sync.Mutex
+	stamp    []dirStamp
+	apps     installedApps
+	ok       bool
+	scans    int
 }
 
 // dirStamp is a directory's entries' names and its last change, or that
@@ -96,7 +97,7 @@ func (c *installedCache) get(dirs []string) installedApps {
 		return apps
 	}
 	c.mu.Unlock()
-	apps := scanInstalled(c.scan, dirs, c.locales)
+	apps := scanInstalled(c.scan, dirs, c.locales, c.desktops)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.stamp, c.apps, c.ok = stamp, apps, true
@@ -184,7 +185,7 @@ func appCommand(a desktopentry.App) (string, error) {
 // appCommands are the installed apps a launcher shows as choices: each
 // app's command, named by the app.
 func (k *kit) appCommands() []choice {
-	shown := k.installedApps().get(desktopentry.ApplicationDirs()).shown
+	shown := k.installedApps().get(desktopentry.ApplicationDirs(k.env)).shown
 	out := make([]choice, 0, len(shown))
 	for _, a := range shown {
 		cmd, err := appCommand(a)

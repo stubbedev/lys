@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/spawn"
@@ -120,6 +121,8 @@ type Deps struct {
 	// Spawner starts what the launcher runs: the modes' commands and
 	// apps, and the hooks.
 	Spawner *spawn.Spawner
+	// Apps is the index the modes find default and installed apps in.
+	Apps *opener.Index
 	// QuickLook is where Quick Look opens its window
 	// (quicklook.Of), fitted to the output the session shows on;
 	// quicklook.None offers no Quick Look, and New refuses a nil one.
@@ -358,7 +361,7 @@ func (s *Surface) openSession(sess *launcheripc.Session) {
 	setup := buildSession(sess.Options, cfg, sess.Rows, setupDeps{
 		clipboard: s.d.Clipboard, vault: s.d.Vault, openHistory: s.d.OpenHistory,
 		files: func() modes.FileIndex { return s.files.get(cfg.Launcher.Search) }, showItem: s.d.ShowItem,
-		spawner: s.d.Spawner, home: s.d.Home, windows: s.d.Windows, now: s.d.Now, getenv: s.d.Getenv, emoji: s.d.Emoji,
+		spawner: s.d.Spawner, apps: s.d.Apps, home: s.d.Home, windows: s.d.Windows, now: s.d.Now, getenv: s.d.Getenv, emoji: s.d.Emoji,
 	})
 	dialog := setup.ui.errorMessage != nil
 	var esess *engine.Session

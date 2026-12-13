@@ -95,7 +95,7 @@ func newCaptureServices(ui shellUI, hypr *hyprland.Connection, clip *clipboard.C
 	s.shots = newShotUI(ui, focus.FocusedOutput, put, toast)
 	s.shots.wire(s.host)
 	windows := regionoverlay.NewWindowPick(application, gate, outputs, mono, ui.sheet)
-	s.picker = sharepicker.New(application, sharepicker.Deps{Config: current, Font: ui.font, Sheet: ui.sheet, Describe: opener.Describer(opener.Shared().Wait)}, gate, region, windows)
+	s.picker = sharepicker.New(application, sharepicker.Deps{Config: current, Font: ui.font, Sheet: ui.sheet, Describe: opener.Describer(ui.apps.Wait)}, gate, region, windows)
 	return s
 }
 

@@ -32,16 +32,20 @@ type shareSource interface {
 	Stop(ctx context.Context, session dbus.ObjectPath) error
 }
 
-func watchCameras() (cameraSource, func(), error) {
-	c, err := privacy.WatchCameras("/dev", "/proc", os.Getuid(), opener.Describer(opener.Shared().Wait))
-	if err != nil {
-		return nil, nil, err
-	}
-	return c, func() {
-		if err := c.Close(); err != nil {
-			log.Printf("settings: stop following the cameras: %v", err)
+// watchCameras follows the cameras in use, their apps described from
+// apps.
+func watchCameras(apps *opener.Index) func() (cameraSource, func(), error) {
+	return func() (cameraSource, func(), error) {
+		c, err := privacy.WatchCameras("/dev", "/proc", os.Getuid(), opener.Describer(apps.Wait))
+		if err != nil {
+			return nil, nil, err
 		}
-	}, nil
+		return c, func() {
+			if err := c.Close(); err != nil {
+				log.Printf("settings: stop following the cameras: %v", err)
+			}
+		}, nil
+	}
 }
 
 func followShares(dial func() (*dbus.Conn, error)) (shareSource, func(), error) {

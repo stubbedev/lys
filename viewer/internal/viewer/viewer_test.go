@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/fdtest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -512,7 +513,7 @@ func TestOpenWithListsEveryOtherAppForTheType(t *testing.T) {
 	writeFile(t, filepath.Join(apps, "player.desktop"), []byte("[Desktop Entry]\nType=Application\nName=Player\nExec=player %f\nMimeType=video/mp4;\n"))
 	ids := func(mimeType string) []string {
 		var out []string
-		for _, a := range opener.NewResolver(mime.Load(nil), desktopentry.AllApps([]string{apps}, nil)).AppsBesides(mimeType, AppID) {
+		for _, a := range opener.NewResolver(xdg.OS, mime.Load(nil), desktopentry.AllApps([]string{apps}, nil)).AppsBesides(mimeType, AppID) {
 			out = append(out, a.ID)
 		}
 		return out

@@ -161,7 +161,7 @@ func layerChoices() []choice {
 // those with a window open and no entry, each as the pattern matching its
 // app ID exactly.
 func ruleAppChoices(k *kit) []choice {
-	ix := k.installedApps().get(desktopentry.ApplicationDirs())
+	ix := k.installedApps().get(desktopentry.ApplicationDirs(k.env))
 	running, err := wmstate.RunningApps(k.wm.run)
 	if err != nil && !errors.Is(err, wmstate.ErrNotRunning) {
 		log.Printf("settings: the running apps for the rule editor: %v", err)

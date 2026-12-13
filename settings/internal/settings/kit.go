@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/ui/widget"
@@ -42,6 +43,9 @@ type kit struct {
 	parts        parts
 	nav          []navSection
 	openPage     func(id string)
+	// env is the environment the XDG directories and the current
+	// desktops are read in.
+	env xdg.Env
 	// invoke runs a function on the loop (the slider's trailing commit).
 	invoke func(func())
 	// clock times every delayed callback, whose work goes through invoke.

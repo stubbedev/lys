@@ -152,7 +152,7 @@ func (r Resolver) Open(target string, ctx desktopentry.LaunchContext) error {
 
 // Opener is Open as a lys app's application opens with it
 // (app.WithOpener): uri with its default app in the resolver resolve
-// gives for each open (Shared().Wait, the last build), raised by
+// gives for each open (an Index's Wait, the last build), raised by
 // token, a Terminal=true app inside the terminal terminal finds, its
 // Exec started by spawner. It reports a target no app opens as
 // unhandled, so the portal's app chooser lets the user pick one.
