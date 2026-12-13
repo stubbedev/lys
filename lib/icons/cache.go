@@ -15,7 +15,7 @@ import (
 // evicts first. A bar holds a few dozen icons at one or two sizes, so
 // the default is generous without being unbounded, and a view that
 // pages through a large icon set leaves the icons still in use cached.
-var maxEntries = 256
+const maxEntries = 256
 
 // maskMode says which sources a tint applies to.
 type maskMode uint8
@@ -99,9 +99,11 @@ const DefaultTheme = "Adwaita"
 // default chain alone (Adwaita, then hicolor).
 // Lookups search the standard XDG paths until SetSearchPaths overrides
 // them.
-func New(name string) *Cache {
+func New(name string) *Cache { return newHolding(name, maxEntries) }
+
+func newHolding(name string, entries int) *Cache {
 	c := &Cache{theme: name, scales: map[nameSize][]uint32{}, fallbacks: map[string]string{}, fsys: osFS{}}
-	c.entries = lru.NewEvicting(maxEntries, func(key cacheKey, _ *cacheEntry) { c.forgetScaleLocked(key) })
+	c.entries = lru.NewEvicting(entries, func(key cacheKey, _ *cacheEntry) { c.forgetScaleLocked(key) })
 	return c
 }
 

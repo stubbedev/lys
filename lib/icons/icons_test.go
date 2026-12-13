@@ -166,7 +166,10 @@ func newTestCache(t *testing.T, theme string) *Cache {
 
 func newTestCacheAt(t *testing.T, theme, root string) *Cache {
 	t.Helper()
-	c := New(theme)
+	return searchingIn(New(theme), root)
+}
+
+func searchingIn(c *Cache, root string) *Cache {
 	c.SetSearchPaths([]string{root})
 	return c
 }
@@ -435,13 +438,9 @@ func TestCacheInvalidation(t *testing.T) {
 }
 
 func TestCacheEviction(t *testing.T) {
-	oldCap := maxEntries
-	maxEntries = 2
-	defer func() { maxEntries = oldCap }()
-
 	// All three names resolve through one chain, giving three cache
 	// entries against a capacity of two.
-	c := newTestCache(t, "testtheme")
+	c := searchingIn(newHolding("testtheme", 2), writeTree(t))
 	first, err := c.Icon("onlytheme", 24, 120)
 	if err != nil {
 		t.Fatal(err)
@@ -462,11 +461,7 @@ func TestCacheEviction(t *testing.T) {
 }
 
 func TestCacheEvictsLeastRecentlyUsed(t *testing.T) {
-	oldCap := maxEntries
-	maxEntries = 2
-	defer func() { maxEntries = oldCap }()
-
-	c := newTestCache(t, "testtheme")
+	c := searchingIn(newHolding("testtheme", 2), writeTree(t))
 	used, err := c.Icon("onlytheme", 24, 120)
 	if err != nil {
 		t.Fatal(err)
@@ -893,10 +888,7 @@ func TestAPeekHitIsOneLookupAndAllocatesNothing(t *testing.T) {
 }
 
 func TestPeekNearestOffersOnlyTheScalesStillCached(t *testing.T) {
-	oldCap := maxEntries
-	maxEntries = 3
-	defer func() { maxEntries = oldCap }()
-	c := New("")
+	c := newHolding("", 3)
 	fillRasters(c, []string{"go"}, 120, 180, 240)
 	if r, ok := c.PeekNearest("go", 16, 170); !ok || r.entry != c.mustEntry(t, "go", 180) {
 		t.Fatal("the nearest scale, 180, was not offered for 170")
@@ -916,10 +908,7 @@ func TestPeekNearestOffersOnlyTheScalesStillCached(t *testing.T) {
 }
 
 func TestReinsertingACachedRasterKeepsOneScaleIndexed(t *testing.T) {
-	oldCap := maxEntries
-	maxEntries = 2
-	defer func() { maxEntries = oldCap }()
-	c := New("")
+	c := newHolding("", 2)
 	fillRasters(c, []string{"go"}, 120)
 	first := c.mustEntry(t, "go", 120)
 	fillRasters(c, []string{"go"}, 120)
