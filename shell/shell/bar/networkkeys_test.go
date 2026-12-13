@@ -43,7 +43,7 @@ func openNetKeys(t *testing.T) *netKeys {
 	withoutCompose(t)
 	a := apptest.Run(t)
 	apptest.On(a, func() bool { a.SetSurfaceMotion(false); return true })
-	ctx.App = a
+	ctx.App, ctx.loop = a, a
 	ctx.Network = &fakeNetworkSource{snap: network.Snapshot{WifiEnabled: true, HasWifi: true}, ticks: make(chan struct{}, 2)}
 	n := &netKeys{
 		a:     a,

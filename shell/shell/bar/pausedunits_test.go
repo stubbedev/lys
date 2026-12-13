@@ -41,7 +41,7 @@ func TestThePausedSectionListsWhatIsPausedAndWhatFailedAndHidesWhenNothingIs(t *
 	ctx.PausedUnits = src
 	v := openView(t, ctx, batteryDropdown).(*batteryView)
 	shown := func() bool { return v.paused.box.Visible() }
-	if onHeadlessLoop(shown) {
+	if onHeadlessLoop(ctx.loop, shown) {
 		t.Error("the section shows while lys-power does not serve it")
 	}
 
@@ -49,15 +49,15 @@ func TestThePausedSectionListsWhatIsPausedAndWhatFailedAndHidesWhenNothingIs(t *
 	timer, _ := pause.System("nix-gc.timer")
 	syncthing, _ := pause.User(1000, "syncthing.service")
 	src.set(pause.State{Picks: []pause.Unit{docker}}, true)
-	waitHeadless(t, "lys-power with nothing paused", func() bool { return !shown() })
+	waitHeadless(t, ctx.loop, "lys-power with nothing paused", func() bool { return !shown() })
 
 	src.set(pause.State{Picks: []pause.Unit{docker, timer, syncthing}, Entries: []pause.Entry{
 		{Unit: docker, Status: pause.StatusPaused},
 		{Unit: timer, Status: pause.StatusPauseFailed, Err: "Unit nix-gc.timer not loaded."},
 		{Unit: syncthing, Status: pause.StatusResumeFailed, Err: "Connection timed out"},
 	}}, true)
-	waitHeadless(t, "the paused units", shown)
-	labels := onHeadlessLoop(func() []string { return treetest.Labels(v.paused.box) })
+	waitHeadless(t, ctx.loop, "the paused units", shown)
+	labels := onHeadlessLoop(v.ctx.loop, func() []string { return treetest.Labels(v.paused.box) })
 	for _, want := range []string{
 		"docker.service", i18n.T("dropdown-battery-paused-now"),
 		"nix-gc.timer", i18n.T("dropdown-battery-paused-failed"),
@@ -67,12 +67,12 @@ func TestThePausedSectionListsWhatIsPausedAndWhatFailedAndHidesWhenNothingIs(t *
 			t.Errorf("labels %q lack %q", labels, want)
 		}
 	}
-	if rows := onHeadlessLoop(func() int { return len(treetest.WithClass(v, "battery-paused-unit")) }); rows != 3 {
+	if rows := onHeadlessLoop(v.ctx.loop, func() int { return len(treetest.WithClass(v, "battery-paused-unit")) }); rows != 3 {
 		t.Errorf("%d rows, want 3", rows)
 	}
 
 	src.set(pause.State{}, false)
-	waitHeadless(t, "the section gone with lys-power", func() bool { return !shown() })
+	waitHeadless(t, ctx.loop, "the section gone with lys-power", func() bool { return !shown() })
 }
 
 func TestPausedUnitsNeedTheSystemBus(t *testing.T) {

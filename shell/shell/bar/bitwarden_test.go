@@ -257,7 +257,7 @@ func bitwardenTestView(t *testing.T, v *fakeVault, cfg *config.Config) (*bitward
 	t.Helper()
 	copies := &[]copied{}
 	style := computeStyle(cfg, styling.Default())
-	ctx := ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Bitwarden: testBitwardenHost(v, cfg, copies), gen: testGen(t)}
+	ctx := headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Bitwarden: testBitwardenHost(v, cfg, copies)})
 	view := openView(t, ctx, bitwardenDropdown).(*bitwardenView)
 	doOnLoopOf(ctx, func() {
 		widget.SetSurfaceHost(view.Box, focusHost{})
@@ -281,10 +281,10 @@ func (focusHost) Focus(widget.Widget) error { return nil }
 // waitIdle waits until the view's operation has applied.
 func waitIdle(t *testing.T, v *bitwardenView) {
 	t.Helper()
-	waitHeadless(t, "the vault operation", func() bool { return !v.busy })
+	waitHeadless(t, v.ctx.loop, "the vault operation", func() bool { return !v.busy })
 }
 
-func page(v *bitwardenView) string { return onHeadlessLoop(v.pages.Visible) }
+func page(v *bitwardenView) string { return onHeadlessLoop(v.ctx.loop, v.pages.Visible) }
 
 // The list shows at most max matches in vault order and counts them
 // all.
@@ -315,7 +315,7 @@ func TestBitwardenModuleIcon(t *testing.T) {
 	cfg := config.Defaults()
 	v := &fakeVault{status: vault.Status{State: vault.StateLocked}}
 	style := computeStyle(cfg, styling.Default())
-	ctx := ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Bitwarden: testBitwardenHost(v, cfg, &[]copied{}), gen: testGen(t)}
+	ctx := headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, Bitwarden: testBitwardenHost(v, cfg, &[]copied{})})
 	t.Cleanup(ctx.gen.retire)
 	mod, err := newBitwarden(ctx)
 	if err != nil {
@@ -326,7 +326,7 @@ func TestBitwardenModuleIcon(t *testing.T) {
 		t.Errorf("locked icon = %q", got)
 	}
 	v.set(func(f *fakeVault) { f.status.State = vault.StateUnlocked })
-	onHeadlessLoop(func() struct{} { m.render(); return struct{}{} })
+	onHeadlessLoop(m.ctx.loop, func() struct{} { m.render(); return struct{}{} })
 	if got := m.icon.Name(); got != "ld-lock-open-symbolic" {
 		t.Errorf("unlocked icon = %q", got)
 	}
@@ -349,7 +349,7 @@ func TestBitwardenLoginWithSecondFactor(t *testing.T) {
 		t.Fatalf("page %s, email %q", page(view), view.email.Text())
 	}
 	typeText(view.ctx, view.password.entry, "hunter2")
-	onHeadlessLoop(func() struct{} { view.loginForm.Submit(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.loginForm.Submit(); return struct{}{} })
 	waitIdle(t, view)
 	if len(v.logins) != 1 || v.logins[0].Server.String() != "https://vault.example.com" || v.logins[0].Password != "hunter2" || v.logins[0].TwoFactor != nil {
 		t.Fatalf("logins = %+v", v.logins)
@@ -359,7 +359,7 @@ func TestBitwardenLoginWithSecondFactor(t *testing.T) {
 	}
 	v.set(func(f *fakeVault) { f.loginErr = nil })
 	typeText(view.ctx, view.code, "123456")
-	onHeadlessLoop(func() struct{} { view.submitCode(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.submitCode(); return struct{}{} })
 	waitIdle(t, view)
 	if len(v.logins) != 2 || v.logins[1].TwoFactor == nil || *v.logins[1].TwoFactor != (vault.TwoFactor{Provider: vault.TwoFactorAuthenticator, Code: "123456"}) {
 		t.Fatalf("retry = %+v", v.logins)
@@ -377,13 +377,13 @@ func TestBitwardenNewDeviceAndEmailCode(t *testing.T) {
 	view, _ := bitwardenTestView(t, v, cfg)
 	typeText(view.ctx, view.email, "ada@example.com")
 	typeText(view.ctx, view.password.entry, "hunter2")
-	onHeadlessLoop(func() struct{} { view.loginForm.Submit(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.loginForm.Submit(); return struct{}{} })
 	waitIdle(t, view)
 	if page(view) != bwPageChallenge || !view.pending.NewDevice {
 		t.Fatalf("page %s, pending %+v", page(view), view.pending)
 	}
 	typeText(view.ctx, view.code, "998877")
-	onHeadlessLoop(func() struct{} { view.submitCode(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.submitCode(); return struct{}{} })
 	waitIdle(t, view)
 	if last := v.logins[len(v.logins)-1]; last.NewDeviceOTP != "998877" || last.TwoFactor != nil {
 		t.Errorf("new device retry = %+v", last)
@@ -391,12 +391,12 @@ func TestBitwardenNewDeviceAndEmailCode(t *testing.T) {
 	v.set(func(f *fakeVault) {
 		f.loginErr = &vault.TwoFactorRequiredError{Providers: []vault.TwoFactorProvider{vault.TwoFactorEmail}}
 	})
-	onHeadlessLoop(func() struct{} { view.back(); view.loginForm.Submit(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.back(); view.loginForm.Submit(); return struct{}{} })
 	waitIdle(t, view)
 	if !view.sendEmail.Visible() || v.emails != 0 {
 		t.Fatalf("email factor: send shown %v, %d emails sent unasked", view.sendEmail.Visible(), v.emails)
 	}
-	onHeadlessLoop(func() struct{} { view.sendCode(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.sendCode(); return struct{}{} })
 	waitIdle(t, view)
 	if v.emails != 1 {
 		t.Errorf("send code sent %d emails", v.emails)
@@ -410,12 +410,12 @@ func TestBitwardenLoginRefused(t *testing.T) {
 	v := &fakeVault{loginErr: vault.ErrInvalidCredentials}
 	view, _ := bitwardenTestView(t, v, cfg)
 	typeText(view.ctx, view.email, "ada@example.com")
-	onHeadlessLoop(func() struct{} { view.loginForm.Submit(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.loginForm.Submit(); return struct{}{} })
 	if len(v.logins) != 0 {
 		t.Fatalf("an empty password reached the server: %+v", v.logins)
 	}
 	typeText(view.ctx, view.password.entry, "nope")
-	onHeadlessLoop(func() struct{} { view.loginForm.Submit(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.loginForm.Submit(); return struct{}{} })
 	waitIdle(t, view)
 	if page(view) != bwPageLogin || view.errLabel.Text() != i18n.T("dropdown-bitwarden-error-credentials") || !view.errLabel.Visible() {
 		t.Errorf("page %s, error %q", page(view), view.errLabel.Text())
@@ -427,16 +427,16 @@ func TestBitwardenAPIKeyLogin(t *testing.T) {
 	cfg := config.Defaults()
 	v := &fakeVault{}
 	view, _ := bitwardenTestView(t, v, cfg)
-	onHeadlessLoop(func() struct{} { view.toggleAPIKey(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.toggleAPIKey(); return struct{}{} })
 	typeText(view.ctx, view.email, "ada@example.com")
 	typeText(view.ctx, view.password.entry, "hunter2")
-	onHeadlessLoop(func() struct{} { view.loginForm.Submit(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.loginForm.Submit(); return struct{}{} })
 	if len(v.apiKeys) != 0 {
 		t.Fatal("an API key login without the key reached the server")
 	}
 	typeText(view.ctx, view.clientIDIn, "user.abc")
 	typeText(view.ctx, view.secretIn.entry, "s3cret")
-	onHeadlessLoop(func() struct{} { view.loginForm.Submit(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.loginForm.Submit(); return struct{}{} })
 	waitIdle(t, view)
 	if len(v.apiKeys) != 1 || v.apiKeys[0].ClientID != "user.abc" || v.apiKeys[0].Secret != "s3cret" || v.apiKeys[0].Password != "hunter2" || len(v.logins) != 0 {
 		t.Errorf("API key logins %+v, password logins %+v", v.apiKeys, v.logins)
@@ -452,12 +452,12 @@ func TestBitwardenUnlock(t *testing.T) {
 	if page(view) != bwPageUnlock {
 		t.Fatalf("page %s", page(view))
 	}
-	onHeadlessLoop(func() struct{} { view.unlock(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.unlock(); return struct{}{} })
 	if len(v.unlocks) != 0 {
 		t.Fatal("an empty password unlocked")
 	}
 	typeText(view.ctx, view.unlockPw.entry, "hunter2")
-	onHeadlessLoop(func() struct{} { view.unlock(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.unlock(); return struct{}{} })
 	waitIdle(t, view)
 	if !slices.Equal(v.unlocks, []string{"hunter2"}) || view.unlockPw.entry.Text() != "" {
 		t.Errorf("unlocks %v, box %q", v.unlocks, view.unlockPw.entry.Text())
@@ -475,7 +475,7 @@ func unlockedVault() *fakeVault {
 // to land.
 func copyAndWait(t *testing.T, view *bitwardenView, it vault.Item, f vault.Field) {
 	t.Helper()
-	onHeadlessLoop(func() struct{} { view.copyField(it, f); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.copyField(it, f); return struct{}{} })
 	waitIdle(t, view)
 }
 
@@ -521,18 +521,18 @@ func TestBitwardenReprompt(t *testing.T) {
 	if len(*copies) != 1 || page(view) != bwPageVault {
 		t.Fatalf("username behind the reprompt: %d copies, page %s", len(*copies), page(view))
 	}
-	onHeadlessLoop(func() struct{} { view.copyField(bank, vault.FieldPassword); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.copyField(bank, vault.FieldPassword); return struct{}{} })
 	if len(*copies) != 1 || page(view) != bwPageReprompt || v.readCount() != 1 {
 		t.Fatalf("password read without the reprompt: %d copies, page %s, reads %q", len(*copies), page(view), v.reads)
 	}
 	typeText(view.ctx, view.repromptPw.entry, "wrong")
-	onHeadlessLoop(func() struct{} { view.confirmReprompt(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.confirmReprompt(); return struct{}{} })
 	waitIdle(t, view)
 	if len(*copies) != 1 || page(view) != bwPageReprompt || view.errLabel.Text() != i18n.T("dropdown-bitwarden-error-wrong-password") {
 		t.Fatalf("wrong password: %d copies, page %s, error %q", len(*copies), page(view), view.errLabel.Text())
 	}
 	typeText(view.ctx, view.repromptPw.entry, "hunter2")
-	onHeadlessLoop(func() struct{} { view.confirmReprompt(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.confirmReprompt(); return struct{}{} })
 	waitIdle(t, view)
 	if len(*copies) != 2 || page(view) != bwPageVault {
 		t.Fatalf("right password: %d copies, page %s", len(*copies), page(view))
@@ -550,7 +550,7 @@ func TestBitwardenHideClearsSecrets(t *testing.T) {
 	view, _ := bitwardenTestView(t, v, cfg)
 	typeText(view.ctx, view.email, "ada@example.com")
 	typeText(view.ctx, view.password.entry, "hunter2")
-	onHeadlessLoop(func() struct{} { view.loginForm.Submit(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.loginForm.Submit(); return struct{}{} })
 	waitIdle(t, view)
 	typeText(view.ctx, view.code, "12")
 	hideView(view.ctx, view)
@@ -559,7 +559,7 @@ func TestBitwardenHideClearsSecrets(t *testing.T) {
 	}
 	u := unlockedVault()
 	uv, _ := bitwardenTestView(t, u, cfg)
-	onHeadlessLoop(func() struct{} { uv.copyField(u.entries[1].item, vault.FieldPassword); return struct{}{} })
+	onHeadlessLoop(uv.ctx.loop, func() struct{} { uv.copyField(u.entries[1].item, vault.FieldPassword); return struct{}{} })
 	typeText(uv.ctx, uv.repromptPw.entry, "hunt")
 	hideView(uv.ctx, uv)
 	if uv.copying != nil || uv.repromptPw.entry.Text() != "" || page(uv) != bwPageVault {
@@ -576,7 +576,7 @@ func TestBitwardenLockFromHeader(t *testing.T) {
 	if !view.lockBtn.Visible() || !view.logoutBtn.Visible() {
 		t.Errorf("open vault header: lock %v, logout %v", view.lockBtn.Visible(), view.logoutBtn.Visible())
 	}
-	onHeadlessLoop(func() struct{} { view.lock(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.lock(); return struct{}{} })
 	waitIdle(t, view)
 	if page(view) != bwPageUnlock || view.lockBtn.Visible() || view.syncBtn.Visible() {
 		t.Errorf("after lock: page %s, lock %v, sync %v", page(view), view.lockBtn.Visible(), view.syncBtn.Visible())
@@ -648,7 +648,7 @@ func TestBitwardenInitialFocus(t *testing.T) {
 		t.Errorf("open focuses %T", got)
 	}
 	style := computeStyle(cfg, styling.Default())
-	broken := openView(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, gen: testGen(t)}, bitwardenDropdown).(*bitwardenView)
+	broken := openView(t, headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style}), bitwardenDropdown).(*bitwardenView)
 	if got := broken.dropdownFocus(); got != nil {
 		t.Errorf("no vault focuses %T", got)
 	}
@@ -941,12 +941,12 @@ func TestBitwardenLiveTOTPRow(t *testing.T) {
 		return vault.Value{Text: codes[end.Unix()], Expires: end}
 	}
 	view, _ := bitwardenTestView(t, v, cfg)
-	onHeadlessLoop(func() bool { view.ctx.Clock = clk; view.refreshTOTP(); return true })
-	if onHeadlessLoop(func() bool { return view.totpSt.Visible() == "code" }) {
+	onHeadlessLoop(view.ctx.loop, func() bool { view.ctx.Clock = clk; view.refreshTOTP(); return true })
+	if onHeadlessLoop(view.ctx.loop, func() bool { return view.totpSt.Visible() == "code" }) {
 		t.Fatal("a live code shows before any copy")
 	}
 	caption := func() string {
-		return onHeadlessLoop(func() string { view.refreshTOTP(); return strings.Join(treetest.Labels(view.totpSt), "|") })
+		return onHeadlessLoop(view.ctx.loop, func() string { view.refreshTOTP(); return strings.Join(treetest.Labels(view.totpSt), "|") })
 	}
 	copyAndWait(t, view, v.entries[0].item, vault.FieldPassword)
 	waittest.Until(t, func() bool { return strings.Contains(caption(), "123 456") }, "the live code")
@@ -960,8 +960,8 @@ func TestBitwardenLiveTOTPRow(t *testing.T) {
 		t.Errorf("a reprompt-protected item's code shows: %q", c)
 	}
 	v.set(func(f *fakeVault) { f.status.State = vault.StateLocked })
-	onHeadlessLoop(func() bool { view.refreshTOTP(); return true })
-	if onHeadlessLoop(func() bool { return view.totpSt.Visible() == "code" }) {
+	onHeadlessLoop(view.ctx.loop, func() bool { view.refreshTOTP(); return true })
+	if onHeadlessLoop(view.ctx.loop, func() bool { return view.totpSt.Visible() == "code" }) {
 		t.Error("the live code shows on a locked vault")
 	}
 }
@@ -970,16 +970,16 @@ func TestBitwardenLogoutRunsOnlyWhenAccepted(t *testing.T) {
 	v := unlockedVault()
 	view, _ := bitwardenTestView(t, v, config.Defaults())
 	alerts := &fakeAlert{}
-	onHeadlessLoop(func() struct{} { view.ctx.Alert = alerts.ask; view.logoutBtn.OnClick(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.ctx.Alert = alerts.ask; view.logoutBtn.OnClick(); return struct{}{} })
 	if len(alerts.specs) != 1 || alerts.specs[0].message != i18n.T("dropdown-bitwarden-logout-confirm") ||
 		alerts.specs[0].accept != i18n.T("dropdown-bitwarden-logout") || alerts.specs[0].cancel != i18n.T("dropdown-bitwarden-cancel") {
 		t.Fatalf("alerts = %+v, want the logout question", alerts.specs)
 	}
-	onHeadlessLoop(func() struct{} { alerts.answers[0](false); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { alerts.answers[0](false); return struct{}{} })
 	if view.busy || v.Status().State != vault.StateUnlocked || page(view) != bwPageVault {
 		t.Fatalf("a cancelled logout: busy %v, state %v, page %s; want the vault still open", view.busy, v.Status().State, page(view))
 	}
-	onHeadlessLoop(func() struct{} { view.logoutBtn.OnClick(); alerts.answers[1](true); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.logoutBtn.OnClick(); alerts.answers[1](true); return struct{}{} })
 	waitIdle(t, view)
 	if v.Status().State != vault.StateLoggedOut || page(view) != bwPageLogin {
 		t.Errorf("an accepted logout: state %v, page %s; want logged out at the login", v.Status().State, page(view))
@@ -991,21 +991,21 @@ func TestBitwardenLockAndLogoutWaitForTheOperation(t *testing.T) {
 	v.syncGate = make(chan struct{})
 	view, _ := bitwardenTestView(t, v, config.Defaults())
 	alerts := &fakeAlert{}
-	onHeadlessLoop(func() struct{} { view.ctx.Alert = alerts.ask; return struct{}{} })
-	if !onHeadlessLoop(func() bool { return view.lockBtn.Enabled() && view.logoutBtn.Enabled() }) {
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.ctx.Alert = alerts.ask; return struct{}{} })
+	if !onHeadlessLoop(view.ctx.loop, func() bool { return view.lockBtn.Enabled() && view.logoutBtn.Enabled() }) {
 		t.Fatal("idle, lock or logout is disabled")
 	}
-	onHeadlessLoop(func() struct{} { view.sync(); return struct{}{} })
-	if onHeadlessLoop(func() bool { return view.lockBtn.Enabled() || view.logoutBtn.Enabled() }) {
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.sync(); return struct{}{} })
+	if onHeadlessLoop(view.ctx.loop, func() bool { return view.lockBtn.Enabled() || view.logoutBtn.Enabled() }) {
 		t.Error("lock or logout stays enabled while the vault is busy")
 	}
-	onHeadlessLoop(func() struct{} { view.askLogout(); return struct{}{} })
+	onHeadlessLoop(view.ctx.loop, func() struct{} { view.askLogout(); return struct{}{} })
 	if len(alerts.specs) != 0 {
 		t.Errorf("a logout asked while busy: %+v", alerts.specs)
 	}
 	close(v.syncGate)
 	waitIdle(t, view)
-	if !onHeadlessLoop(func() bool { return view.lockBtn.Enabled() && view.logoutBtn.Enabled() }) {
+	if !onHeadlessLoop(view.ctx.loop, func() bool { return view.lockBtn.Enabled() && view.logoutBtn.Enabled() }) {
 		t.Error("lock or logout stays disabled after the operation")
 	}
 }

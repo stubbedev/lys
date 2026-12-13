@@ -46,13 +46,13 @@ func entryOf(t *testing.T, m *systrayModule, key string) trayEntry {
 }
 
 // rasterID is a pixmap glyph's raster.
-func rasterID(t *testing.T, g trayGlyph) render.ImageID {
+func rasterID(t *testing.T, loop eventLoop, g trayGlyph) render.ImageID {
 	t.Helper()
 	p, ok := g.(*trayPixmap)
 	if !ok {
 		t.Fatalf("glyph %T, want a pixmap", g)
 	}
-	return onHeadlessLoop(func() render.ImageID { return p.ic.Still().ID })
+	return onHeadlessLoop(loop, func() render.ImageID { return p.ic.Still().ID })
 }
 
 // A NeedsAttention item draws its attention icon, the name before the
@@ -134,18 +134,18 @@ func TestSystrayStatusSwitchesTheIcon(t *testing.T) {
 	active := sni.Item{Bus: ":1.1", Path: "/a", ID: "app", Status: sni.StatusActive, IconPixmap: []sni.Pixmap{solidPixmap(20, red)}, AttentionIconPixmap: []sni.Pixmap{solidPixmap(20, blue)}}
 	m, _, store := newTrayForTest(t, cfg, new(active))
 	f := &forgotten{}
-	onHeadlessLoop(func() bool { m.forget = f.forget; return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { m.forget = f.forget; return true })
 	key := active.Key()
 
 	if c := paintTray(m, deviceScale{1, 1}); c != greenPx {
 		t.Fatalf("active icon center = %#x, want the red pixmap tinted green", uint32(c))
 	}
-	normalID := rasterID(t, entryOf(t, m, key).icon)
+	normalID := rasterID(t, m.ctx.loop, entryOf(t, m, key).icon)
 
 	needs := active
 	needs.Status = sni.StatusNeedsAttention
 	store.Put(&needs)
-	waitHeadless(t, "the attention pixmap", func() bool {
+	waitHeadless(t, m.ctx.loop, "the attention pixmap", func() bool {
 		p, ok := m.entries[key].icon.(*trayPixmap)
 		return ok && p.pixmap.Data[3] == 0xff && p.pixmap.Data[1] == 0
 	})
@@ -155,10 +155,10 @@ func TestSystrayStatusSwitchesTheIcon(t *testing.T) {
 	if !f.has(normalID) {
 		t.Error("the normal raster was not forgotten when the attention icon replaced it")
 	}
-	attentionID := rasterID(t, entryOf(t, m, key).icon)
+	attentionID := rasterID(t, m.ctx.loop, entryOf(t, m, key).icon)
 
 	store.Put(new(active))
-	waitHeadless(t, "the normal pixmap again", func() bool {
+	waitHeadless(t, m.ctx.loop, "the normal pixmap again", func() bool {
 		p, ok := m.entries[key].icon.(*trayPixmap)
 		return ok && p.pixmap.Data[1] == 0xff
 	})
@@ -197,7 +197,7 @@ func TestSystrayCompositesTheOverlay(t *testing.T) {
 				corner, inner render.Color
 				overlay       trayGlyph
 			}
-			p := onHeadlessLoop(func() painted {
+			p := onHeadlessLoop(m.ctx.loop, func() painted {
 				f := paintTrayFrame(m, deviceScale{1, 1})
 				e := m.entries[tc.it.Key()]
 				b := e.icon.Bounds()
@@ -219,7 +219,7 @@ func TestSystrayCompositesTheOverlay(t *testing.T) {
 			if overlay == nil || corner != greenPx {
 				t.Fatalf("overlay %T, bottom-right quarter = %#x; want the green overlay", overlay, uint32(corner))
 			}
-			ob := onHeadlessLoop(overlay.Bounds)
+			ob := onHeadlessLoop(m.ctx.loop, overlay.Bounds)
 			want := render.Rect{X: icon.X + icon.W - px/2, Y: icon.Y + icon.H - px/2, W: px / 2, H: px / 2}
 			if icon.W != px || ob != want {
 				t.Errorf("icon %+v, overlay %+v; want a %d px icon and the overlay at %+v", icon, ob, px, want)
@@ -235,13 +235,13 @@ func TestSystrayForgetsAnAttentionItemOnRemoval(t *testing.T) {
 	keep := &sni.Item{Bus: ":1.2", Path: "/b", ID: "other", IconPixmap: []sni.Pixmap{solidPixmap(20, red)}}
 	m, _, store, f := newPixmapTray(t, it)
 	store.Put(keep)
-	waitHeadless(t, "both items", func() bool { return len(m.entries) == 2 })
+	waitHeadless(t, m.ctx.loop, "both items", func() bool { return len(m.entries) == 2 })
 	e := entryOf(t, m, it.Key())
-	attentionID, overlayID := rasterID(t, e.icon), rasterID(t, e.overlay)
-	keepID := rasterID(t, entryOf(t, m, keep.Key()).icon)
+	attentionID, overlayID := rasterID(t, m.ctx.loop, e.icon), rasterID(t, m.ctx.loop, e.overlay)
+	keepID := rasterID(t, m.ctx.loop, entryOf(t, m, keep.Key()).icon)
 
 	store.Remove(it.Bus, it.Path)
-	waitHeadless(t, "the removal", func() bool { return len(m.entries) == 1 })
+	waitHeadless(t, m.ctx.loop, "the removal", func() bool { return len(m.entries) == 1 })
 	if !f.has(attentionID) || !f.has(overlayID) {
 		t.Errorf("forgot attention %v, overlay %v; want both", f.has(attentionID), f.has(overlayID))
 	}
@@ -298,7 +298,7 @@ func TestSystrayFollowsTheItemSignals(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		waitHeadless(t, what, func() bool {
+		waitHeadless(t, ctx.loop, what, func() bool {
 			i, o := drawn()
 			return i == icon && o == overlay
 		})
@@ -309,7 +309,7 @@ func TestSystrayFollowsTheItemSignals(t *testing.T) {
 	waitFor("the attention icon on NewStatus", "app-alert", "", "NewStatus", "NeedsAttention")
 
 	props.SetMust(sni.ItemIface, "AttentionIconName", "app-alert-2")
-	if i := onHeadlessLoop(func() string { i, _ := drawn(); return i }); i != "app-alert" {
+	if i := onHeadlessLoop(ctx.loop, func() string { i, _ := drawn(); return i }); i != "app-alert" {
 		t.Fatalf("drew %q before NewAttentionIcon, want app-alert", i)
 	}
 	waitFor("the new attention icon on NewAttentionIcon", "app-alert-2", "", "NewAttentionIcon")

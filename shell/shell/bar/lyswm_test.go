@@ -136,30 +136,31 @@ func TestWindowTitleFollowsLysWMFocus(t *testing.T) {
 	f.Result("activewindow", `{"id":4,"app_id":"foot","title":"~"}`)
 	cfg := config.Defaults()
 	cfg.WindowTitle.Format = "{{ app }}: {{ title }}"
-	module, err := createOnHeadlessLoop("window-title", newTestContext(t, cfg))
+	ctx := newTestContext(t, cfg)
+	module, err := createOnHeadlessLoop("window-title", ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	label := findLabel(module.Root())
-	waitForText(t, label, "foot: ~")
+	waitForText(t, ctx.loop, label, "foot: ~")
 	f.AwaitWatch(t)
 	f.Result("activewindow", `{"id":5,"app_id":"firefox","title":"Docs"}`)
 	f.Events <- `{"event":"focus","window":5}`
-	waitForText(t, label, "firefox: Docs")
+	waitForText(t, ctx.loop, label, "firefox: Docs")
 	f.Result("activewindow", `null`)
 	f.Events <- `{"event":"focus","window":null}`
-	waitForText(t, label, windowTitleLabel(cfg.WindowTitle.Format, "", ""))
+	waitForText(t, ctx.loop, label, windowTitleLabel(cfg.WindowTitle.Format, "", ""))
 }
 
 func TestKeyboardLayoutReadsLysWMsLayoutBeforeAnyEvent(t *testing.T) {
 	f := newFakeLysWM(t)
-	label := newTestKeyboardLayout(t, config.Defaults())
-	if got := onHeadlessLoop(label.Text); got != "English (US)" {
+	label, loop := newTestKeyboardLayout(t, config.Defaults())
+	if got := onHeadlessLoop(loop, label.Text); got != "English (US)" {
 		t.Errorf("before any layout event the label reads %q, want the layout request's English (US)", got)
 	}
 	f.AwaitWatch(t)
 	f.Events <- `{"event":"layout","layout":{"index":1,"name":"German"}}`
-	waitForText(t, label, "German")
+	waitForText(t, loop, label, "German")
 }
 
 func TestKeyboardLayoutLysWMUnnamedLayoutIsAnError(t *testing.T) {
@@ -174,8 +175,8 @@ func TestKeyboardLayoutLysWMUnnamedLayoutIsAnError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "layout 2 has no name") {
 		t.Errorf("read = %q, %v; want the unnamed-layout error", name, err)
 	}
-	label := newTestKeyboardLayout(t, config.Defaults())
-	if got := onHeadlessLoop(label.Text); got != unknownLayout {
+	label, loop := newTestKeyboardLayout(t, config.Defaults())
+	if got := onHeadlessLoop(loop, label.Text); got != unknownLayout {
 		t.Errorf("an unnamed layout reads %q, want %q", got, unknownLayout)
 	}
 }
@@ -199,28 +200,30 @@ func TestKeyboardLayoutLysWMWithoutALayoutAnswerFails(t *testing.T) {
 func TestKeybindModeShowsLysWMsSubmapBeforeAnyEvent(t *testing.T) {
 	f := newFakeLysWM(t)
 	f.Result("submap", `"resize"`)
-	module, err := createOnHeadlessLoop("keybind-mode", newTestContext(t, config.Defaults()))
+	ctx := newTestContext(t, config.Defaults())
+	module, err := createOnHeadlessLoop("keybind-mode", ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	waitForText(t, findLabel(module.Root()), "resize")
+	waitForText(t, ctx.loop, findLabel(module.Root()), "resize")
 }
 
 func TestKeybindModeFollowsLysWMSubmaps(t *testing.T) {
 	f := newFakeLysWM(t)
-	module, err := createOnHeadlessLoop("keybind-mode", newTestContext(t, config.Defaults()))
+	ctx := newTestContext(t, config.Defaults())
+	module, err := createOnHeadlessLoop("keybind-mode", ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	label := findLabel(module.Root())
 	defaultLabel := keybindModeLabel(config.Defaults().KeybindMode.Format, "")
-	waitForText(t, label, defaultLabel)
+	waitForText(t, ctx.loop, label, defaultLabel)
 	f.AwaitWatch(t)
 	f.Events <- `{"event":"submap","submap":"resize"}`
-	waitForText(t, label, "resize")
+	waitForText(t, ctx.loop, label, "resize")
 	f.Events <- `{"event":"submap","submap":""}`
-	waitForText(t, label, defaultLabel)
-	if strings.Contains(onHeadlessLoop(label.Text), "resize") {
+	waitForText(t, ctx.loop, label, defaultLabel)
+	if strings.Contains(onHeadlessLoop(ctx.loop, label.Text), "resize") {
 		t.Error("the default binds still read as resize")
 	}
 }
@@ -229,7 +232,8 @@ func TestKeybindModeFollowsLysWMSubmaps(t *testing.T) {
 // label follows lys-wm's event, not the click.
 func TestKeyboardLayoutClickCyclesThroughLysWM(t *testing.T) {
 	f := newFakeLysWM(t)
-	module, err := createOnHeadlessLoop("keyboard-input", newTestContext(t, config.Defaults()))
+	ctx := newTestContext(t, config.Defaults())
+	module, err := createOnHeadlessLoop("keyboard-input", ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,17 +242,18 @@ func TestKeyboardLayoutClickCyclesThroughLysWM(t *testing.T) {
 	run := module.(interface{ RunAction(config.ClickAction) })
 	run.RunAction(config.Defaults().KeyboardInput.Clicks().LeftClick)
 	f.ExpectDispatch(t, "nextlayout")
-	if got := onHeadlessLoop(label.Text); got != "English (US)" {
+	if got := onHeadlessLoop(ctx.loop, label.Text); got != "English (US)" {
 		t.Errorf("the click moved the label to %q before the compositor said so", got)
 	}
 	f.Events <- `{"event":"layout","layout":{"index":1,"name":"German"}}`
-	waitForText(t, label, "German")
+	waitForText(t, ctx.loop, label, "German")
 }
 
 // Any other action on the module is not a layout switch.
 func TestKeyboardLayoutOtherActionsDoNotCycle(t *testing.T) {
 	f := newFakeLysWM(t)
-	module, err := createOnHeadlessLoop("keyboard-input", newTestContext(t, config.Defaults()))
+	ctx := newTestContext(t, config.Defaults())
+	module, err := createOnHeadlessLoop("keyboard-input", ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

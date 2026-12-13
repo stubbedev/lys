@@ -112,27 +112,27 @@ func energyPage(v *batteryView) (bool, string) {
 func TestTheEnergySectionFollowsTheReport(t *testing.T) {
 	src := &fakeEnergy{}
 	v := openBatteryEnergy(t, src)
-	if shown, _ := onHeadlessLoop(func() pageState { return pageOf(v) }).unpack(); shown {
+	if shown, _ := onHeadlessLoop(v.ctx.loop, func() pageState { return pageOf(v) }).unpack(); shown {
 		t.Error("the energy section shows while lys-power does not serve it")
 	}
-	waitHeadless(t, "the open dropdown to ask for sampling", func() bool { n, _ := src.state(); return n == 1 })
+	waitHeadless(t, v.ctx.loop, "the open dropdown to ask for sampling", func() bool { n, _ := src.state(); return n == 1 })
 
 	src.set(energy.Report{Source: energy.SourceNone}, true)
-	waitHeadless(t, "measuring", func() bool { shown, page := energyPage(v); return shown && page == "measuring" })
+	waitHeadless(t, v.ctx.loop, "measuring", func() bool { shown, page := energyPage(v); return shown && page == "measuring" })
 
 	src.set(energy.Report{Covered: time.Minute, Source: energy.SourceNone, Apps: []energy.App{{Cgroup: "a", Command: "quiet", Impact: 0.01}}}, true)
-	waitHeadless(t, "the empty list", func() bool { shown, page := energyPage(v); return shown && page == "none" })
-	if labels := onHeadlessLoop(func() []string { return treetest.Labels(v) }); !slices.Contains(labels, i18n.T("dropdown-battery-energy-none")) || slices.Contains(labels, "quiet") {
+	waitHeadless(t, v.ctx.loop, "the empty list", func() bool { shown, page := energyPage(v); return shown && page == "none" })
+	if labels := onHeadlessLoop(v.ctx.loop, func() []string { return treetest.Labels(v) }); !slices.Contains(labels, i18n.T("dropdown-battery-energy-none")) || slices.Contains(labels, "quiet") {
 		t.Errorf("labels %q, want the empty note and no quiet app", labels)
 	}
 
 	src.set(busyReport(energy.SourcePackage), true)
-	waitHeadless(t, "the busy apps", func() bool { _, page := energyPage(v); return page == "apps" })
-	rows := onHeadlessLoop(func() []widget.Widget { return treetest.WithClass(v, "battery-energy-app") })
+	waitHeadless(t, v.ctx.loop, "the busy apps", func() bool { _, page := energyPage(v); return page == "apps" })
+	rows := onHeadlessLoop(v.ctx.loop, func() []widget.Widget { return treetest.WithClass(v, "battery-energy-app") })
 	if len(rows) != 2 {
 		t.Fatalf("%d rows, want firefox and mysqld, the quiet service left out", len(rows))
 	}
-	labels := onHeadlessLoop(func() []string { return treetest.Labels(v) })
+	labels := onHeadlessLoop(v.ctx.loop, func() []string { return treetest.Labels(v) })
 	for _, want := range []string{"mysqld", "firefox", appEnergyUsage(busyReport(energy.SourcePackage), busyReport(energy.SourcePackage).Apps[0])} {
 		if !slices.Contains(labels, want) {
 			t.Errorf("labels %q lack %q", labels, want)
@@ -140,23 +140,23 @@ func TestTheEnergySectionFollowsTheReport(t *testing.T) {
 	}
 
 	src.set(energy.Report{}, false)
-	waitHeadless(t, "the section gone with lys-power", func() bool { shown, _ := energyPage(v); return !shown })
+	waitHeadless(t, v.ctx.loop, "the section gone with lys-power", func() bool { shown, _ := energyPage(v); return !shown })
 }
 
 func TestOnlyTheUsersOwnAppsCanBeQuit(t *testing.T) {
 	src := &fakeEnergy{}
 	src.set(busyReport(energy.SourceNone), true)
 	v := openBatteryEnergy(t, src)
-	quits := onHeadlessLoop(func() []widget.Widget { return treetest.WithClass(v, "battery-energy-quit") })
+	quits := onHeadlessLoop(v.ctx.loop, func() []widget.Widget { return treetest.WithClass(v, "battery-energy-quit") })
 	if len(quits) != 1 {
 		t.Fatalf("%d quit buttons, want firefox's alone: docker's scope is the system's", len(quits))
 	}
-	onHeadlessLoop(func() bool { quits[0].(*widget.Button).ClickAt(widget.Point{}); return true })
-	waitHeadless(t, "the quit", func() bool { _, quit := src.state(); return len(quit) == 1 })
+	onHeadlessLoop(v.ctx.loop, func() bool { quits[0].(*widget.Button).ClickAt(widget.Point{}); return true })
+	waitHeadless(t, v.ctx.loop, "the quit", func() bool { _, quit := src.state(); return len(quit) == 1 })
 	if want, _ := appenergy.Quittable(busyReport(energy.SourceNone).Apps[0], 1000); quit(src)[0] != want {
 		t.Errorf("quit %+v, want firefox's scope", quit(src))
 	}
-	if shows := onHeadlessLoop(func() []widget.Widget { return treetest.WithClass(v, "battery-energy-show") }); len(shows) != 0 {
+	if shows := onHeadlessLoop(v.ctx.loop, func() []widget.Widget { return treetest.WithClass(v, "battery-energy-show") }); len(shows) != 0 {
 		t.Errorf("%d show buttons without any window", len(shows))
 	}
 }
@@ -171,12 +171,12 @@ func TestQuittingAJobInATerminalEndsThatJob(t *testing.T) {
 	src := &fakeEnergy{}
 	src.set(energy.Report{Covered: time.Minute, Source: energy.SourceNone, Apps: []energy.App{claude}}, true)
 	v := openBatteryEnergy(t, src)
-	quits := onHeadlessLoop(func() []widget.Widget { return treetest.WithClass(v, "battery-energy-quit") })
+	quits := onHeadlessLoop(v.ctx.loop, func() []widget.Widget { return treetest.WithClass(v, "battery-energy-quit") })
 	if len(quits) != 1 {
 		t.Fatalf("%d quit buttons, want claude's", len(quits))
 	}
-	onHeadlessLoop(func() bool { quits[0].(*widget.Button).ClickAt(widget.Point{}); return true })
-	waitHeadless(t, "the quit", func() bool { return len(quit(src)) == 1 })
+	onHeadlessLoop(v.ctx.loop, func() bool { quits[0].(*widget.Button).ClickAt(widget.Point{}); return true })
+	waitHeadless(t, v.ctx.loop, "the quit", func() bool { return len(quit(src)) == 1 })
 	job, _ := appenergy.Quittable(claude, 1000)
 	scope, _ := appenergy.Quittable(energy.App{Cgroup: tmuxScope}, 1000)
 	if got := quit(src)[0]; got != job || got == scope {
@@ -192,11 +192,11 @@ func TestAnAppWithAWindowCanBeShownAndIsNamedForIt(t *testing.T) {
 	src := &fakeEnergy{}
 	src.set(busyReport(energy.SourcePackage), true)
 	v := openBatteryEnergy(t, src, wmipc.Window{ID: 5, AppID: "org.mozilla.firefox", PID: 41}, wmipc.Window{ID: 6, AppID: "foot", PID: 7})
-	shows := onHeadlessLoop(func() []widget.Widget { return treetest.WithClass(v, "battery-energy-show") })
+	shows := onHeadlessLoop(v.ctx.loop, func() []widget.Widget { return treetest.WithClass(v, "battery-energy-show") })
 	if len(shows) != 1 {
 		t.Errorf("%d show buttons, want firefox's alone: mysqld has no window", len(shows))
 	}
-	labels := onHeadlessLoop(func() []string { return treetest.Labels(v) })
+	labels := onHeadlessLoop(v.ctx.loop, func() []string { return treetest.Labels(v) })
 	if !slices.Contains(labels, "org.mozilla.firefox") || slices.Contains(labels, "firefox") || !slices.Contains(labels, "mysqld") {
 		t.Errorf("labels %q, want firefox named for its window and mysqld for its command", labels)
 	}

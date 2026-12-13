@@ -90,22 +90,22 @@ func TestTheAirplaneToggleBlocksAndUnblocksEveryRadio(t *testing.T) {
 	radios := laptopRadios()
 	v, airplane := airplaneDashboard(t, radios)
 	actions := quickActionButtons(t, v)
-	if onHeadlessLoop(func() bool { return !airplane.Enabled() || airplane.HasClass("active") }) {
+	if onHeadlessLoop(v.ctx.loop, func() bool { return !airplane.Enabled() || airplane.HasClass("active") }) {
 		t.Fatal("with every radio on, the airplane toggle is not a sensitive, inactive switch")
 	}
-	onHeadlessLoop(func() bool { airplane.OnClick(); return true })
-	waitHeadless(t, "airplane mode on", func() bool { return airplane.HasClass("active") && airplane.Enabled() })
+	onHeadlessLoop(v.ctx.loop, func() bool { airplane.OnClick(); return true })
+	waitHeadless(t, v.ctx.loop, "airplane mode on", func() bool { return airplane.HasClass("active") && airplane.Enabled() })
 	for _, r := range radios.radios() {
 		transmitter := slices.Contains(rfkill.AirplaneTypes, r.Type)
 		if r.Soft != transmitter {
 			t.Errorf("after airplane on, radio %d (type %d) soft-blocked %v, want %v", r.Index, r.Type, r.Soft, transmitter)
 		}
 	}
-	if onHeadlessLoop(func() bool { return actions[0].Enabled() || actions[1].Enabled() }) {
+	if onHeadlessLoop(v.ctx.loop, func() bool { return actions[0].Enabled() || actions[1].Enabled() }) {
 		t.Error("the wifi or bluetooth toggle is sensitive in airplane mode")
 	}
-	onHeadlessLoop(func() bool { airplane.OnClick(); return true })
-	waitHeadless(t, "airplane mode off", func() bool { return !airplane.HasClass("active") && airplane.Enabled() })
+	onHeadlessLoop(v.ctx.loop, func() bool { airplane.OnClick(); return true })
+	waitHeadless(t, v.ctx.loop, "airplane mode off", func() bool { return !airplane.HasClass("active") && airplane.Enabled() })
 	for _, r := range radios.radios() {
 		if r.Soft {
 			t.Errorf("after airplane off, radio %d (type %d) is still soft-blocked", r.Index, r.Type)
@@ -121,9 +121,9 @@ func TestARefusedAirplaneSwitchSaysWhyAndShowsTheRealState(t *testing.T) {
 	radios.setErr = errors.New("open rfkill /dev/rfkill: permission denied")
 	v, airplane := airplaneDashboard(t, radios)
 	alert := quickActionAlert(t, v)
-	onHeadlessLoop(func() bool { airplane.OnClick(); return true })
-	waitHeadless(t, "the failure shown", func() bool { return alert.Visible() })
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool { airplane.OnClick(); return true })
+	waitHeadless(t, v.ctx.loop, "the failure shown", func() bool { return alert.Visible() })
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		if alert.Title() != i18n.T("dropdown-dashboard-airplane-failed") || alert.Description() != radios.setErr.Error() {
 			t.Errorf("the alert reads %q / %q", alert.Title(), alert.Description())
 		}
@@ -141,16 +141,16 @@ func TestARefusedAirplaneSwitchSaysWhyAndShowsTheRealState(t *testing.T) {
 
 func TestTheAirplaneToggleReadsTheKernelStateAfterARestart(t *testing.T) {
 	radios := laptopRadios()
-	_, first := airplaneDashboard(t, radios)
-	onHeadlessLoop(func() bool { first.OnClick(); return true })
-	waitHeadless(t, "airplane mode on", func() bool { return first.HasClass("active") })
-	_, second := airplaneDashboard(t, radios)
-	if !onHeadlessLoop(func() bool { return second.HasClass("active") }) {
+	firstView, first := airplaneDashboard(t, radios)
+	onHeadlessLoop(firstView.ctx.loop, func() bool { first.OnClick(); return true })
+	waitHeadless(t, firstView.ctx.loop, "airplane mode on", func() bool { return first.HasClass("active") })
+	secondView, second := airplaneDashboard(t, radios)
+	if !onHeadlessLoop(secondView.ctx.loop, func() bool { return second.HasClass("active") }) {
 		t.Error("a new dashboard over blocked radios shows airplane mode off")
 	}
 	unblocked := laptopRadios()
-	_, fresh := airplaneDashboard(t, unblocked)
-	if onHeadlessLoop(func() bool { return fresh.HasClass("active") }) {
+	freshView, fresh := airplaneDashboard(t, unblocked)
+	if onHeadlessLoop(freshView.ctx.loop, func() bool { return fresh.HasClass("active") }) {
 		t.Error("a new dashboard over unblocked radios shows airplane mode on")
 	}
 }
@@ -164,8 +164,8 @@ func TestTheAirplaneToggleIsInsensitiveWithoutRadios(t *testing.T) {
 		{"only receivers", &fakeRadios{snap: rfkill.Snapshot{Radios: []rfkill.Radio{{Type: rfkill.TypeGPS}}}}},
 		{"unreadable device", &fakeRadios{readErr: errors.New("open rfkill /dev/rfkill: no such file or directory")}},
 	} {
-		_, airplane := airplaneDashboard(t, tc.radios)
-		onHeadlessLoop(func() bool {
+		view, airplane := airplaneDashboard(t, tc.radios)
+		onHeadlessLoop(view.ctx.loop, func() bool {
 			if airplane.Enabled() || airplane.HasClass("active") {
 				t.Errorf("%s: enabled %v, active %v; want insensitive and off", tc.name, airplane.Enabled(), airplane.HasClass("active"))
 			}

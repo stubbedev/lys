@@ -76,12 +76,12 @@ func TestNotificationDropdownEmptyAndDND(t *testing.T) {
 	if !svc.DND() {
 		t.Fatal("the switch did not enable DND")
 	}
-	waitHeadless(t, "the muted bells", func() bool {
+	waitHeadless(t, v.ctx.loop, "the muted bells", func() bool {
 		return v.headerIcon.Name() == "ld-bell-off-symbolic" && v.emptyIcon.Name() == "ld-bell-off-symbolic"
 	})
 	// A service-side change moves the switch.
 	svc.SetDND(false)
-	waitHeadless(t, "the switch off", func() bool { return !v.dnd.On() })
+	waitHeadless(t, v.ctx.loop, "the switch off", func() bool { return !v.dnd.On() })
 	if svc.DND() {
 		t.Error("syncing the switch wrote DND back")
 	}
@@ -128,7 +128,7 @@ func TestNotificationDropdownGroups(t *testing.T) {
 	// A new mail updates the group in place, keeping its widget, and
 	// moves it to the top.
 	svc.Receive(notifications.Request{AppName: "mail", Summary: "Newest"})
-	waitHeadless(t, "the regroup", func() bool { return len(v.groups) == 2 && v.groups[0] == mail })
+	waitHeadless(t, v.ctx.loop, "the regroup", func() bool { return len(v.groups) == 2 && v.groups[0] == mail })
 	if mail.items[0].n.Summary != "Newest" || mail.count.Text() != "6" {
 		t.Errorf("updated mail group: first %q count %q", mail.items[0].n.Summary, mail.count.Text())
 	}
@@ -153,7 +153,7 @@ func TestNotificationDropdownGroups(t *testing.T) {
 	if pop.dismissed != 1 {
 		t.Error("the default action did not close the dropdown")
 	}
-	waitHeadless(t, "the chat group gone", func() bool { return len(v.groups) == 1 })
+	waitHeadless(t, v.ctx.loop, "the chat group gone", func() bool { return len(v.groups) == 1 })
 	for _, n := range notifytest.History(t, svc) {
 		if n.ID == chat {
 			t.Error("the invoked notification stayed")
@@ -162,7 +162,7 @@ func TestNotificationDropdownGroups(t *testing.T) {
 
 	// Clearing the group empties the dropdown.
 	doOnLoopOf(ctx, mail.clear)
-	waitHeadless(t, "the empty state", func() bool { return v.empty.Visible() && !v.scroll.Visible() })
+	waitHeadless(t, v.ctx.loop, "the empty state", func() bool { return v.empty.Visible() && !v.scroll.Visible() })
 	if v.clearAll.Visible() {
 		t.Error("clear all stays without notifications")
 	}
@@ -239,7 +239,7 @@ func TestNotificationGroupHeaderClickTargets(t *testing.T) {
 		}
 		routeClick(v, findByClass(g, "notification-dropdown-group-clear"))
 	})
-	waitHeadless(t, "the cleared group", func() bool { return len(v.groups) == 0 })
+	waitHeadless(t, v.ctx.loop, "the cleared group", func() bool { return len(v.groups) == 0 })
 	if !g.expanded {
 		t.Error("the clear button's click toggled the group")
 	}
@@ -279,7 +279,7 @@ func TestNotificationDropdownClearAllClick(t *testing.T) {
 	}
 
 	doOnLoopOf(v.ctx, func() { routeClick(v, v.clearAll) })
-	waitHeadless(t, "the empty state", func() bool { return v.empty.Visible() && !v.scroll.Visible() && len(v.groups) == 0 })
+	waitHeadless(t, v.ctx.loop, "the empty state", func() bool { return v.empty.Visible() && !v.scroll.Visible() && len(v.groups) == 0 })
 	if v.clearAll.Visible() {
 		t.Error("clear all stays without notifications")
 	}
@@ -305,7 +305,7 @@ func TestNotificationGroupClearRemovesOnlyItsApp(t *testing.T) {
 		}
 	}
 	doOnLoopOf(v.ctx, func() { routeClick(v, findByClass(mail, "notification-dropdown-group-clear")) })
-	waitHeadless(t, "the mail group gone", func() bool { return len(v.groups) == 1 })
+	waitHeadless(t, v.ctx.loop, "the mail group gone", func() bool { return len(v.groups) == 1 })
 	if v.groups[0].app != "chat" || len(v.groups[0].items) != 2 {
 		t.Fatalf("left group %q with %d items, want chat with 2", v.groups[0].app, len(v.groups[0].items))
 	}
@@ -401,7 +401,7 @@ func TestNotificationItemFileIconFallsBack(t *testing.T) {
 	ctx.Notifications = svc
 	var missIcon, keepIcon *widget.Icon
 	v := openView(t, ctx, notificationDropdown).(*notificationView)
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		var missing, loaded *notifItem
 		for _, g := range v.groups {
 			switch g.app {
@@ -418,7 +418,7 @@ func TestNotificationItemFileIconFallsBack(t *testing.T) {
 		keepIcon = findByClass(loaded, "notification-dropdown-item-icon").(*widget.Icon)
 		return true
 	})
-	waitHeadless(t, "the loadable file shows, as a picture", func() bool {
+	waitHeadless(t, ctx.loop, "the loadable file shows, as a picture", func() bool {
 		return keepIcon.Name() != notifyview.FallbackIcon && keepIcon.HasClass("file-icon")
 	})
 }
@@ -560,7 +560,7 @@ func TestNotificationItemActionCarriesItsToken(t *testing.T) {
 
 	seen = nil
 	second := svc.Receive(notifications.Request{AppName: "chat", Summary: "Again", Actions: []string{"reply", "Reply"}})
-	waitHeadless(t, "the new item", func() bool {
+	waitHeadless(t, v.ctx.loop, "the new item", func() bool {
 		return len(v.groups) == 1 && len(v.groups[0].items) == 1 && v.groups[0].items[0].n.ID == second
 	})
 	doOnLoopOf(ctx, func() {
@@ -580,7 +580,7 @@ func TestNotificationLongBodyStaysInItsItem(t *testing.T) {
 	ctx.Notifications = svc
 	svc.Receive(notifications.Request{AppName: "shot", Summary: "Screenshot saved", Body: "/home/stubbe/Pictures/Screenshot_2026-10-25_16-04-33_with_a_long_unbroken_name.png"})
 	v := openView(t, ctx, notificationDropdown).(*notificationView)
-	waitHeadless(t, "the item", func() bool { return v.scroll.Visible() })
+	waitHeadless(t, v.ctx.loop, "the item", func() bool { return v.scroll.Visible() })
 	checkOnLoopOf(t, ctx, func() error {
 		rev := dropdownTree(v, ctx.Config)
 		card := rev
@@ -671,7 +671,7 @@ func TestNotificationDropdownPagesTheHistory(t *testing.T) {
 		t.Errorf("past the end read %d", len(v.notifs))
 	}
 	svc.Receive(notifications.Request{AppName: "app0", Summary: "new"})
-	waitHeadless(t, "the same depth reread from the newest", func() bool {
+	waitHeadless(t, v.ctx.loop, "the same depth reread from the newest", func() bool {
 		return len(v.notifs) == sent && v.notifs[0].ID == sent+1 && v.more
 	})
 }
@@ -700,7 +700,7 @@ func TestNotificationCentreRereadsStoredEntriesWithoutBuilding(t *testing.T) {
 	reread := func() {
 		t.Helper()
 		doOnLoopOf(ctx, v.rebuild)
-		waitHeadless(t, "the reread shown", func() bool { return !v.loading })
+		waitHeadless(t, v.ctx.loop, "the reread shown", func() bool { return !v.loading })
 	}
 	before := items()
 	if len(before) != sent {
@@ -713,7 +713,7 @@ func TestNotificationCentreRereadsStoredEntriesWithoutBuilding(t *testing.T) {
 
 	stored := ids[0]
 	svc.Receive(notifications.Request{AppName: "app0", ReplacesID: stored, Summary: "replaced"})
-	waitHeadless(t, "the replacement shown", func() bool {
+	waitHeadless(t, v.ctx.loop, "the replacement shown", func() bool {
 		for it := range shownItems(v) {
 			if it.n.ID == stored {
 				return itemText(it.main, "title") == "replaced"
@@ -759,18 +759,18 @@ func TestNotificationClearsDoNotWaitForTheBus(t *testing.T) {
 			clicked := make(chan struct{})
 			go func() {
 				defer close(clicked)
-				onHeadlessLoop(func() bool {
+				onHeadlessLoop(v.ctx.loop, func() bool {
 					routeClick(v, tc.target(v))
 					return true
 				})
 			}()
 			waittest.For(t, clicked, "the click past the blocked bus")
-			waitHeadless(t, "the dropdown updated while the bus blocks", func() bool { return tc.done(v) })
+			waitHeadless(t, v.ctx.loop, "the dropdown updated while the bus blocks", func() bool { return tc.done(v) })
 			if got := closed.Load(); got != 0 {
 				t.Errorf("%d signals before the bus took any", got)
 			}
 			releaseBus()
-			waitHeadless(t, "every closed signal", func() bool { return closed.Load() == tc.closed })
+			waitHeadless(t, v.ctx.loop, "every closed signal", func() bool { return closed.Load() == tc.closed })
 			time.Sleep(quietWindow)
 			if got := closed.Load(); got != tc.closed {
 				t.Errorf("closed signals = %d, want %d", got, tc.closed)
@@ -783,24 +783,24 @@ func TestNotificationClearsDoNotWaitForTheBus(t *testing.T) {
 // popup left, and not after it closed.
 func TestNotificationDropdownRereadsOnlyTheHistory(t *testing.T) {
 	v, svc, _ := clearableDropdown(t)
-	read := onHeadlessLoop(func() *notifications.Notification { return v.notifs[0] })
-	firstRead := onHeadlessLoop(func() *[]*notifications.Notification { s := v.notifs; return &s })
+	read := onHeadlessLoop(v.ctx.loop, func() *notifications.Notification { return v.notifs[0] })
+	firstRead := onHeadlessLoop(v.ctx.loop, func() *[]*notifications.Notification { s := v.notifs; return &s })
 
 	svc.DismissPopup(read.ID)
 	svc.SetDND(true)
 	t.Cleanup(func() { svc.SetDND(false) })
-	waitHeadless(t, "the feed caught up to the DND change", func() bool { return v.dnd.On() })
-	if same := onHeadlessLoop(func() bool { return &v.notifs[0] == &(*firstRead)[0] }); !same {
+	waitHeadless(t, v.ctx.loop, "the feed caught up to the DND change", func() bool { return v.dnd.On() })
+	if same := onHeadlessLoop(v.ctx.loop, func() bool { return &v.notifs[0] == &(*firstRead)[0] }); !same {
 		t.Error("a popup leaving reread the history")
 	}
 
 	svc.Close(read.ID, notifications.Dismissed)
-	waitHeadless(t, "the reread", func() bool { return len(v.notifs) == 4 })
+	waitHeadless(t, v.ctx.loop, "the reread", func() bool { return len(v.notifs) == 4 })
 
 	closeView(v.ctx, v)
 	svc.Receive(notifications.Request{AppName: "mail", Summary: "after"})
 	time.Sleep(quietWindow)
-	if got := onHeadlessLoop(func() int { return len(v.notifs) }); got != 4 {
+	if got := onHeadlessLoop(v.ctx.loop, func() int { return len(v.notifs) }); got != 4 {
 		t.Errorf("a closed dropdown reread the history: %d notifications", got)
 	}
 }
@@ -878,25 +878,25 @@ func TestNotificationDropdownShowsAFailedRead(t *testing.T) {
 	}
 
 	broken := errors.New("store unreadable")
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		v.pageOf = func(*notifications.Key, int) ([]*notifications.Notification, error) { return nil, broken }
 		v.rebuild()
 		return true
 	})
-	waitHeadless(t, "the error page", func() bool { return v.failed.Visible() })
-	if onHeadlessLoop(func() bool { return v.empty.Visible() || v.scroll.Visible() || v.readAlert.Visible() }) {
+	waitHeadless(t, v.ctx.loop, "the error page", func() bool { return v.failed.Visible() })
+	if onHeadlessLoop(v.ctx.loop, func() bool { return v.empty.Visible() || v.scroll.Visible() || v.readAlert.Visible() }) {
 		t.Error("a failed read with nothing read shows the empty state, the list or the alert")
 	}
 	if got := itemText(v.failed, "title"); got != i18n.T("notification-dropdown-error-title") {
 		t.Errorf("the error page reads %q", got)
 	}
 
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		v.pageOf = svc.Page
 		v.rebuild()
 		return true
 	})
-	waitHeadless(t, "the list back", func() bool { return v.scroll.Visible() && !v.failed.Visible() && !v.readAlert.Visible() })
+	waitHeadless(t, v.ctx.loop, "the list back", func() bool { return v.scroll.Visible() && !v.failed.Visible() && !v.readAlert.Visible() })
 }
 
 func TestNotificationDropdownKeepsWhatItReadOverAFailedPage(t *testing.T) {
@@ -906,7 +906,7 @@ func TestNotificationDropdownKeepsWhatItReadOverAFailedPage(t *testing.T) {
 	ctx.Notifications = svc
 	v := openView(t, ctx, notificationDropdown).(*notificationView)
 	broken := errors.New("store unreadable")
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		v.pageOf = func(before *notifications.Key, limit int) ([]*notifications.Notification, error) {
 			if before != nil {
 				return nil, broken
@@ -917,8 +917,8 @@ func TestNotificationDropdownKeepsWhatItReadOverAFailedPage(t *testing.T) {
 		v.loadMore()
 		return true
 	})
-	waitHeadless(t, "the read alert", func() bool { return v.readAlert.Visible() })
-	if onHeadlessLoop(func() bool {
+	waitHeadless(t, v.ctx.loop, "the read alert", func() bool { return v.readAlert.Visible() })
+	if onHeadlessLoop(v.ctx.loop, func() bool {
 		return !v.scroll.Visible() || v.failed.Visible() || v.empty.Visible() || len(v.notifs) != 1
 	}) {
 		t.Error("a failed later page hides what was read")

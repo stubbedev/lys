@@ -360,7 +360,7 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		osdRef:     &atomic.Pointer[osd.Osd]{},
 		napReloads: make(chan struct{}, 1),
 		ctx: ModuleContext{
-			Config: cfg, App: application, Clock: clk, Region: sessionRegion(), Compositor: compositor.Detect(os.Getenv), gen: newMountGen(), factories: builtinFactories(), Getenv: os.Getenv,
+			Config: cfg, App: application, loop: application, Clock: clk, Region: sessionRegion(), Compositor: compositor.Detect(os.Getenv), gen: newMountGen(), factories: builtinFactories(), Getenv: os.Getenv,
 			Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(libi18n.LocalesOf(libi18n.Languages(os.Getenv))), FileIcons: widgets.NewFileIcons(application.Invoke),
 			Spawner: l.spawner, RunShell: l.spawner.Quiet, Apps: l.apps, MIME: l.mime, btShown: shown,
 		},

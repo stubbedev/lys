@@ -70,7 +70,7 @@ func controlCenterContext(t *testing.T, cfg *config.Config) ModuleContext {
 // controlCenterSections are the classes of the sections the main page
 // shows, top to bottom.
 func controlCenterSections(v *controlCenterView) []string {
-	return onHeadlessLoop(func() []string {
+	return onHeadlessLoop(v.ctx.loop, func() []string {
 		var shown []string
 		box := findByClass(v.main, "control-center-content-box").(*widget.Box)
 		for _, w := range box.Children() {
@@ -86,7 +86,7 @@ func controlCenterSections(v *controlCenterView) []string {
 
 // controlTileTitled is the tile on screen titled title, nil for none.
 func controlTileTitled(v *controlCenterView, title string) *widget.Box {
-	return onHeadlessLoop(func() *widget.Box {
+	return onHeadlessLoop(v.ctx.loop, func() *widget.Box {
 		var tile *widget.Box
 		walkTree(v.main, func(w widget.Widget) bool {
 			box, ok := w.(*widget.Box)
@@ -112,7 +112,9 @@ func tileButton(t *testing.T, tile *widget.Box, class string) *widget.Button {
 	return b
 }
 
-func click(b *widget.Button) { onHeadlessLoop(func() bool { b.OnClick(); return true }) }
+func click(loop eventLoop, b *widget.Button) {
+	onHeadlessLoop(loop, func() bool { b.OnClick(); return true })
+}
 
 func TestControlCenterShowsEverySectionWhileItsDeviceIsThere(t *testing.T) {
 	v := openControlCenter(t, controlCenterContext(t, config.Defaults()), laptopRadios())
@@ -166,7 +168,7 @@ func TestControlCenterHidesWhatHasNoDevice(t *testing.T) {
 			t.Error("the Bluetooth page is built without an adapter")
 		}
 	}
-	if desc := onHeadlessLoop(func() string {
+	if desc := onHeadlessLoop(v.ctx.loop, func() string {
 		return findByClass(v.main, "control-center-sound").(*widget.Box).Children()[0].(*widget.Item).Description()
 	}); desc != i18n.T("dropdown-dashboard-no-device") {
 		t.Errorf("sound without an output says %q, want the no-device text", desc)
@@ -191,44 +193,44 @@ func TestControlCenterTilesDriveTheirServices(t *testing.T) {
 	v := openControlCenter(t, ctx, radios)
 
 	btTile := controlTileTitled(v, i18n.T("dropdown-dashboard-bluetooth"))
-	click(tileButton(t, btTile, "control-tile-toggle"))
-	waitHeadless(t, "Bluetooth switched on", func() bool { return slices.Equal(bt.Calls(), []string{"enable"}) })
-	waitHeadless(t, "the Bluetooth toggle free after its write", tileButton(t, btTile, "control-tile-toggle").Enabled)
+	click(ctx.loop, tileButton(t, btTile, "control-tile-toggle"))
+	waitHeadless(t, ctx.loop, "Bluetooth switched on", func() bool { return slices.Equal(bt.Calls(), []string{"enable"}) })
+	waitHeadless(t, ctx.loop, "the Bluetooth toggle free after its write", tileButton(t, btTile, "control-tile-toggle").Enabled)
 	bt.setState(bluetooth.State{Available: true, Enabled: true, Connected: []string{"AA"}, Devices: []bluetooth.Device{{Address: "AA", Alias: "Headphones", Connected: true}}})
 	doOnLoopOf(ctx, v.refreshAll)
-	if !onHeadlessLoop(func() bool { return btTile.HasClass("active") }) {
+	if !onHeadlessLoop(ctx.loop, func() bool { return btTile.HasClass("active") }) {
 		t.Error("the Bluetooth tile is not active with the adapter on")
 	}
-	if state := onHeadlessLoop(func() string { return findByClass(btTile, "control-tile-state").(*widget.Label).Text() }); state != "Headphones" {
+	if state := onHeadlessLoop(ctx.loop, func() string { return findByClass(btTile, "control-tile-state").(*widget.Label).Text() }); state != "Headphones" {
 		t.Errorf("the Bluetooth tile says %q, want the connected device", state)
 	}
-	click(tileButton(t, btTile, "control-tile-toggle"))
-	waitHeadless(t, "Bluetooth switched off", func() bool { return slices.Equal(bt.Calls(), []string{"enable", "disable"}) })
+	click(ctx.loop, tileButton(t, btTile, "control-tile-toggle"))
+	waitHeadless(t, ctx.loop, "Bluetooth switched off", func() bool { return slices.Equal(bt.Calls(), []string{"enable", "disable"}) })
 
 	dnd := controlTileTitled(v, i18n.T("dropdown-dashboard-dnd"))
-	click(tileButton(t, dnd, "control-tile-body"))
+	click(ctx.loop, tileButton(t, dnd, "control-tile-body"))
 	if !ctx.Notifications.DND() {
 		t.Error("the Do Not Disturb tile did not turn it on")
 	}
 
 	airplane := controlTileTitled(v, i18n.T("dropdown-dashboard-airplane"))
-	click(tileButton(t, airplane, "control-tile-body"))
-	waitHeadless(t, "airplane mode on", func() bool { return airplane.HasClass("active") })
+	click(ctx.loop, tileButton(t, airplane, "control-tile-body"))
+	waitHeadless(t, ctx.loop, "airplane mode on", func() bool { return airplane.HasClass("active") })
 	if got := radios.writes(); !slices.Equal(got, []bool{true}) {
 		t.Errorf("airplane writes = %v, want [true]", got)
 	}
-	if onHeadlessLoop(tileButton(t, btTile, "control-tile-toggle").Enabled) {
+	if onHeadlessLoop(ctx.loop, tileButton(t, btTile, "control-tile-toggle").Enabled) {
 		t.Error("the Bluetooth toggle takes a press in airplane mode")
 	}
-	if !onHeadlessLoop(tileButton(t, btTile, "control-tile-body").Enabled) {
+	if !onHeadlessLoop(ctx.loop, tileButton(t, btTile, "control-tile-body").Enabled) {
 		t.Error("airplane mode closed the way to the Bluetooth page")
 	}
-	click(tileButton(t, btTile, "control-tile-toggle"))
-	click(tileButton(t, airplane, "control-tile-body"))
-	waitHeadless(t, "airplane mode off", func() bool { return !airplane.HasClass("active") })
-	waitHeadless(t, "the Bluetooth toggle free out of airplane mode", tileButton(t, btTile, "control-tile-toggle").Enabled)
-	click(tileButton(t, btTile, "control-tile-toggle"))
-	waitHeadless(t, "the Bluetooth toggle free after its write", tileButton(t, btTile, "control-tile-toggle").Enabled)
+	click(ctx.loop, tileButton(t, btTile, "control-tile-toggle"))
+	click(ctx.loop, tileButton(t, airplane, "control-tile-body"))
+	waitHeadless(t, ctx.loop, "airplane mode off", func() bool { return !airplane.HasClass("active") })
+	waitHeadless(t, ctx.loop, "the Bluetooth toggle free out of airplane mode", tileButton(t, btTile, "control-tile-toggle").Enabled)
+	click(ctx.loop, tileButton(t, btTile, "control-tile-toggle"))
+	waitHeadless(t, ctx.loop, "the Bluetooth toggle free after its write", tileButton(t, btTile, "control-tile-toggle").Enabled)
 	if got, want := bt.Calls(), []string{"enable", "disable", "disable"}; !slices.Equal(got, want) {
 		t.Errorf("BlueZ calls = %v, want %v: a press of the held toggle reached BlueZ, or the freed one did not", got, want)
 	}
@@ -288,10 +290,10 @@ func TestTheNetworkTileWearsTheAnimatedIconInTheLinksState(t *testing.T) {
 func TestControlCenterOpensASectionInItsPlaceAndGoesBack(t *testing.T) {
 	ctx := controlCenterContext(t, config.Defaults())
 	v := openControlCenter(t, ctx, laptopRadios())
-	page := func() string { return onHeadlessLoop(v.pages.Visible) }
+	page := func() string { return onHeadlessLoop(v.ctx.loop, v.pages.Visible) }
 
 	btTile := controlTileTitled(v, i18n.T("dropdown-dashboard-bluetooth"))
-	click(tileButton(t, btTile, "control-tile-body"))
+	click(ctx.loop, tileButton(t, btTile, "control-tile-body"))
 	if page() != "bluetooth" || v.shown == nil {
 		t.Fatalf("the Bluetooth tile opened page %q, want bluetooth", page())
 	}
@@ -299,7 +301,7 @@ func TestControlCenterOpensASectionInItsPlaceAndGoesBack(t *testing.T) {
 	if btPage.hide == nil {
 		t.Error("the Bluetooth page does not follow its service while shown")
 	}
-	click(v.shown.back)
+	click(v.livePanel.ctx.loop, v.shown.back)
 	if page() != controlCenterMain || v.shown != nil {
 		t.Fatalf("back left page %q, want the main page", page())
 	}
@@ -310,10 +312,10 @@ func TestControlCenterOpensASectionInItsPlaceAndGoesBack(t *testing.T) {
 	for _, tc := range []struct {
 		section, picker string
 	}{{"control-center-sound", audioOutput.page()}, {"control-center-microphone", audioInput.page()}} {
-		item := onHeadlessLoop(func() *widget.Item { return findByClass(v.main, tc.section).(*widget.Box).Children()[0].(*widget.Item) })
-		onHeadlessLoop(func() bool { item.ClickAt(widget.Point{}); return true })
-		if page() != "audio" || onHeadlessLoop(v.audio.pages.Visible) != tc.picker {
-			t.Errorf("%s opened page %q at %q, want the audio page at %q", tc.section, page(), onHeadlessLoop(v.audio.pages.Visible), tc.picker)
+		item := onHeadlessLoop(v.ctx.loop, func() *widget.Item { return findByClass(v.main, tc.section).(*widget.Box).Children()[0].(*widget.Item) })
+		onHeadlessLoop(btPage.ctx.loop, func() bool { item.ClickAt(widget.Point{}); return true })
+		if page() != "audio" || onHeadlessLoop(v.ctx.loop, v.audio.pages.Visible) != tc.picker {
+			t.Errorf("%s opened page %q at %q, want the audio page at %q", tc.section, page(), onHeadlessLoop(v.ctx.loop, v.audio.pages.Visible), tc.picker)
 		}
 		hideView(ctx, v)
 		if page() != controlCenterMain || v.audio.hide != nil {
@@ -322,10 +324,10 @@ func TestControlCenterOpensASectionInItsPlaceAndGoesBack(t *testing.T) {
 		reopenView(ctx, v)
 	}
 
-	display := onHeadlessLoop(func() *widget.Item {
+	display := onHeadlessLoop(v.ctx.loop, func() *widget.Item {
 		return findByClass(v.main, "control-center-brightness").(*widget.Box).Children()[0].(*widget.Item)
 	})
-	onHeadlessLoop(func() bool { display.ClickAt(widget.Point{}); return true })
+	onHeadlessLoop(btPage.ctx.loop, func() bool { display.ClickAt(widget.Point{}); return true })
 	if page() != "brightness" {
 		t.Errorf("the display section opened page %q, want brightness", page())
 	}
@@ -401,7 +403,7 @@ func laidOutControlCenter(t *testing.T, w int) *controlCenterView {
 // tile's body reaches the tile's edges, so its hover and its clicks do.
 func TestTheControlCenterLinesItsSectionsUp(t *testing.T) {
 	v := laidOutControlCenter(t, 360)
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		var tracks []int
 		for _, section := range []string{"control-center-brightness", "control-center-sound", "control-center-microphone"} {
 			card := findByClass(v.main, section)

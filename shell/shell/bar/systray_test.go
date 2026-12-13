@@ -145,8 +145,8 @@ func (f *fakeTray) wantedSizes() []int {
 // menu to open.
 func openTrayMenu(t *testing.T, m *systrayModule, key string) {
 	t.Helper()
-	onHeadlessLoop(func() bool { m.rightClick(key, widget.Point{}); return true })
-	waitHeadless(t, "the menu of "+key, func() bool { return m.menu != nil && m.menu.key == key })
+	onHeadlessLoop(m.ctx.loop, func() bool { m.rightClick(key, widget.Point{}); return true })
+	waitHeadless(t, m.ctx.loop, "the menu of "+key, func() bool { return m.menu != nil && m.menu.key == key })
 }
 
 func newTrayForTest(t *testing.T, cfg *config.Config, items ...*sni.Item) (*systrayModule, *fakeTray, *sni.Store) {
@@ -185,7 +185,7 @@ func TestSystrayRowIsFlushWithItsEntriesAndSpacedByTheBar(t *testing.T) {
 			{Bus: ":1.2", Path: "/b", ID: "other", IconName: "other"},
 		}
 		m, _, _ := newTrayForTest(t, cfg, items...)
-		return onHeadlessLoop(func() trayRow {
+		return onHeadlessLoop(m.ctx.loop, func() trayRow {
 			if len(m.order) != 2 {
 				t.Fatalf("the tray holds %d entries, want 2", len(m.order))
 			}
@@ -268,7 +268,7 @@ func paintTrayFrame(m *systrayModule, scale deviceScale) trayFrame {
 // paintTray paints the tray at scale, returning the pixel at the first
 // item's icon center.
 func paintTray(m *systrayModule, scale deviceScale) render.Color {
-	return onHeadlessLoop(func() render.Color {
+	return onHeadlessLoop(m.ctx.loop, func() render.Color {
 		f := paintTrayFrame(m, scale)
 		var b render.Rect
 		for _, e := range m.entries {
@@ -306,7 +306,7 @@ func newPixmapTray(t *testing.T, it *sni.Item) (*systrayModule, *fakeTray, *sni.
 	t.Helper()
 	m, tray, store := newTrayForTest(t, config.Defaults(), it)
 	f := &forgotten{}
-	onHeadlessLoop(func() bool { m.forget = f.forget; return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { m.forget = f.forget; return true })
 	return m, tray, store, f
 }
 
@@ -345,7 +345,7 @@ func TestSystrayScaleChangeRepicksWithoutABlankIcon(t *testing.T) {
 		t.Fatalf("1x icon center = %#x, want the 20 px red pixmap", uint32(c))
 	}
 	first := pixmapGlyph(t, m, it.Key())
-	firstID := onHeadlessLoop(func() render.ImageID { return first.ic.Still().ID })
+	firstID := onHeadlessLoop(m.ctx.loop, func() render.ImageID { return first.ic.Still().ID })
 
 	if c := paintTray(m, deviceScale{2, 1}); c != render.RGBA(255, 0, 0, 255) {
 		t.Fatalf("2x icon center = %#x right after the scale change, want the red pixmap re-rasterized, not blank", uint32(c))
@@ -356,7 +356,7 @@ func TestSystrayScaleChangeRepicksWithoutABlankIcon(t *testing.T) {
 	if got := tray.wantedSizes(); !slices.Equal(got, []int{40}) {
 		t.Fatalf("wanted %v at 2x, want [40] alone", got)
 	}
-	waitHeadless(t, "the 40 px pixmap", func() bool {
+	waitHeadless(t, m.ctx.loop, "the 40 px pixmap", func() bool {
 		g, ok := m.entries[it.Key()].icon.(*trayPixmap)
 		return ok && g.pixmap.Width == 40
 	})
@@ -375,9 +375,9 @@ func TestSystrayPixmapRasterIsStableAcrossFrames(t *testing.T) {
 	m, _, _, f := newPixmapTray(t, it)
 	paintTray(m, deviceScale{1, 1})
 	g := pixmapGlyph(t, m, it.Key())
-	id := onHeadlessLoop(func() render.ImageID { return g.ic.Still().ID })
+	id := onHeadlessLoop(m.ctx.loop, func() render.ImageID { return g.ic.Still().ID })
 	paintTray(m, deviceScale{1, 1})
-	if got := onHeadlessLoop(func() render.ImageID { return g.ic.Still().ID }); got != id || f.count() != 0 {
+	if got := onHeadlessLoop(m.ctx.loop, func() render.ImageID { return g.ic.Still().ID }); got != id || f.count() != 0 {
 		t.Errorf("raster %d -> %d, %d forgotten; want one raster kept", id, got, f.count())
 	}
 }
@@ -389,12 +389,12 @@ func TestSystrayForgetsRemovedAndRetiredRasters(t *testing.T) {
 	b := &sni.Item{Bus: ":1.2", Path: "/b", ID: "b", IconPixmap: []sni.Pixmap{solidPixmap(20, blue)}}
 	m, tray, store, f := newPixmapTray(t, a)
 	store.Put(b)
-	waitHeadless(t, "both items", func() bool { return len(m.entries) == 2 })
-	idA := onHeadlessLoop(func() render.ImageID { return m.entries[a.Key()].icon.(*trayPixmap).ic.Still().ID })
-	idB := onHeadlessLoop(func() render.ImageID { return m.entries[b.Key()].icon.(*trayPixmap).ic.Still().ID })
+	waitHeadless(t, m.ctx.loop, "both items", func() bool { return len(m.entries) == 2 })
+	idA := onHeadlessLoop(m.ctx.loop, func() render.ImageID { return m.entries[a.Key()].icon.(*trayPixmap).ic.Still().ID })
+	idB := onHeadlessLoop(m.ctx.loop, func() render.ImageID { return m.entries[b.Key()].icon.(*trayPixmap).ic.Still().ID })
 
 	store.Remove(a.Bus, a.Path)
-	waitHeadless(t, "a's removal", func() bool { return len(m.entries) == 1 })
+	waitHeadless(t, m.ctx.loop, "a's removal", func() bool { return len(m.entries) == 1 })
 	if !f.has(idA) {
 		t.Error("the removed item's raster was not forgotten")
 	}
@@ -402,7 +402,7 @@ func TestSystrayForgetsRemovedAndRetiredRasters(t *testing.T) {
 		t.Error("the remaining item's raster was forgotten")
 	}
 
-	onHeadlessLoop(func() bool { m.ctx.gen.retire(); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { m.ctx.gen.retire(); return true })
 	waittest.Until(t, func() bool { return f.has(idB) && len(tray.wantedSizes()) == 0 }, "the retire to forget b's raster and want no size")
 }
 
@@ -510,17 +510,17 @@ func TestSystrayRightClickFallsBackWithoutAMenu(t *testing.T) {
 	it := &sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "bare"}
 	m, tray, _ := newTrayForTest(t, cfg, it)
 	// An empty menu: the item's own ContextMenu.
-	onHeadlessLoop(func() bool { m.rightClick(it.Key(), widget.Point{}); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { m.rightClick(it.Key(), widget.Point{}); return true })
 	if calls := waitCalls(t, tray.Calls, 3); !slices.Equal(calls, []string{"menu-opening bare", "menu-layout bare", "context-menu bare"}) {
 		t.Errorf("calls = %v, want the context-menu fallback", calls)
 	}
-	if onHeadlessLoop(func() bool { return m.menu != nil }) {
+	if onHeadlessLoop(m.ctx.loop, func() bool { return m.menu != nil }) {
 		t.Error("an empty menu opened")
 	}
 	// A real menu builds its rows (headless: no popover).
 	tray.setMenu(sni.MenuItem{Children: []sni.MenuItem{{ID: 1, Label: "Open", Visible: true, Enabled: true}}})
 	openTrayMenu(t, m, it.Key())
-	if onHeadlessLoop(func() int { return len(m.menu.items) }) != 1 {
+	if onHeadlessLoop(m.ctx.loop, func() int { return len(m.menu.items) }) != 1 {
 		t.Error("a published menu built no rows")
 	}
 }
@@ -550,12 +550,12 @@ func TestSystrayTooltipFallsBackToTitleThenID(t *testing.T) {
 		}
 		return e.button.TooltipText(), e.button.AccessibleName(), e.button.Label().Text()
 	}
-	waitHeadless(t, "the title as the tooltip", func() bool {
+	waitHeadless(t, m.ctx.loop, "the title as the tooltip", func() bool {
 		tip, name, label := title()
 		return tip == "App" && name == "App" && label == ""
 	})
 	store.Put(&sni.Item{Bus: ":1.1", Path: "/StatusNotifierItem", ID: "app", Title: "App", Tooltip: sni.Tooltip{Title: "3 unread"}})
-	waitHeadless(t, "the tooltip's title", func() bool {
+	waitHeadless(t, m.ctx.loop, "the tooltip's title", func() bool {
 		tip, name, label := title()
 		return tip == "3 unread" && name == "3 unread" && label == ""
 	})
@@ -568,8 +568,8 @@ func TestSystrayWheelScrollsTheItem(t *testing.T) {
 	a := &sni.Item{Bus: ":1.1", Path: "/a", ID: "a"}
 	b := &sni.Item{Bus: ":1.2", Path: "/b", ID: "b"}
 	m, tray, _ := newTrayForTest(t, config.Defaults(), a, b)
-	waitHeadless(t, "both buttons", func() bool { return len(m.order) == 2 })
-	router := onHeadlessLoop(func() *widget.Router {
+	waitHeadless(t, m.ctx.loop, "both buttons", func() bool { return len(m.order) == 2 })
+	router := onHeadlessLoop(m.ctx.loop, func() *widget.Router {
 		widget.SizeWithin(m.root, widget.Size{W: 200, H: 40})
 		m.root.Arrange(render.Rect{W: 200, H: 40})
 		return &widget.Router{Root: m.root}
@@ -578,7 +578,7 @@ func TestSystrayWheelScrollsTheItem(t *testing.T) {
 		r := m.entries[key].button.Bounds()
 		return widget.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 	}
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(m.ctx.loop, func() bool {
 		p := center(a.Key())
 		router.Move(p)
 		router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
@@ -588,15 +588,15 @@ func TestSystrayWheelScrollsTheItem(t *testing.T) {
 	if calls := waitCalls(t, tray.Calls, 1); !slices.Equal(calls, []string{"activate a"}) {
 		t.Fatalf("a click: calls %v, want the activation alone", calls)
 	}
-	onHeadlessLoop(func() bool { router.Axis(0, 1, 0); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { router.Axis(0, 1, 0); return true })
 	if calls := waitCalls(t, tray.Calls, 2); len(calls) != 2 || calls[1] != "scroll a -120 vertical" {
 		t.Fatalf("a step down: calls %v, want a vertical scroll of -120", calls)
 	}
-	onHeadlessLoop(func() bool { router.Axis(-1, 0, 0); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { router.Axis(-1, 0, 0); return true })
 	if calls := waitCalls(t, tray.Calls, 3); len(calls) != 3 || calls[2] != "scroll a 120 horizontal" {
 		t.Fatalf("a step left: calls %v, want a horizontal scroll of 120", calls)
 	}
-	onHeadlessLoop(func() bool { router.Move(center(b.Key())); router.Axis(0, -1, 0); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { router.Move(center(b.Key())); router.Axis(0, -1, 0); return true })
 	if calls := waitCalls(t, tray.Calls, 4); len(calls) != 4 || calls[3] != "scroll b 120 vertical" {
 		t.Fatalf("a step up on the other item: calls %v, want it scrolled up", calls)
 	}
@@ -607,17 +607,17 @@ func TestSystrayFollowsTheStore(t *testing.T) {
 	cfg.Systray.Blacklist = []string{"hidden*"}
 	m, _, store := newTrayForTest(t, cfg)
 	chrome := widget.NewBox(widget.Row, 0, 0)
-	onHeadlessLoop(func() bool { m.setChrome(chrome); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { m.setChrome(chrome); return true })
 	if chrome.Visible() {
 		t.Error("an empty tray should hide its module wrapper")
 	}
 	store.Put(&sni.Item{Bus: ":1.1", Path: "/a", ID: "shown", IconName: "one"})
 	store.Put(&sni.Item{Bus: ":1.2", Path: "/b", ID: "hidden-app"})
-	waitHeadless(t, "the one button not blacklisted", func() bool { return len(m.root.Children()) == 1 })
-	if !onHeadlessLoop(chrome.Visible) {
+	waitHeadless(t, m.ctx.loop, "the one button not blacklisted", func() bool { return len(m.root.Children()) == 1 })
+	if !onHeadlessLoop(m.ctx.loop, chrome.Visible) {
 		t.Fatal("a tray with a button should show its module wrapper")
 	}
-	if !onHeadlessLoop(m.root.Visible) {
+	if !onHeadlessLoop(m.ctx.loop, m.root.Visible) {
 		t.Error("the item box itself stays visible")
 	}
 }
@@ -812,27 +812,27 @@ func TestAHiddenModuleTakesNoSpaceInItsZone(t *testing.T) {
 	ctx := newTestContext(t, cfg)
 	ctx.SNI, ctx.Tray = store, &fakeTray{}
 	items := []config.BarItem{{Module: config.ModuleClock}, {Module: config.ModuleSystray}, {Module: config.ModuleClock}}
-	zone := onHeadlessLoop(func() *widget.Box {
+	zone := onHeadlessLoop(ctx.loop, func() *widget.Box {
 		zone := widget.NewBox(widget.Row, 0, 0)
 		appendItems(zone, items, ctx)
 		return zone
 	})
-	tray := onHeadlessLoop(func() *widget.Box { return zone.Children()[1].(*widget.Box) })
-	if onHeadlessLoop(tray.Visible) {
+	tray := onHeadlessLoop(ctx.loop, func() *widget.Box { return zone.Children()[1].(*widget.Box) })
+	if onHeadlessLoop(ctx.loop, tray.Visible) {
 		t.Error("the empty tray's layout item shows")
 	}
-	if gap := onHeadlessLoop(func() int { return zoneGap(zone) }); gap != 8 {
+	if gap := onHeadlessLoop(ctx.loop, func() int { return zoneGap(zone) }); gap != 8 {
 		t.Errorf("modules around an empty tray are %d apart, want the group spacing, 8", gap)
 	}
 	store.Put(&sni.Item{Bus: ":1.1", Path: "/a", ID: "app", IconName: "app"})
-	waitHeadless(t, "the tray's layout item shows its entry", tray.Visible)
-	laid := onHeadlessLoop(func() [2]int { return [2]int{zoneGap(zone), tray.Bounds().W} })
+	waitHeadless(t, ctx.loop, "the tray's layout item shows its entry", tray.Visible)
+	laid := onHeadlessLoop(ctx.loop, func() [2]int { return [2]int{zoneGap(zone), tray.Bounds().W} })
 	gap, trayW := laid[0], laid[1]
 	if trayW == 0 || gap != trayW+16 {
 		t.Errorf("modules around a tray %d wide are %d apart, want it and the group spacing on each side, %d", trayW, gap, trayW+16)
 	}
 	store.Remove(":1.1", "/a")
-	waitHeadless(t, "the emptied tray's layout item hides", func() bool { return !tray.Visible() })
+	waitHeadless(t, ctx.loop, "the emptied tray's layout item hides", func() bool { return !tray.Visible() })
 }
 
 // traySurface is a bar surface of a fixed size for the tray's
@@ -852,7 +852,7 @@ func placedTray(t *testing.T, location config.Location, output *app.Output, surf
 	cfg := config.Defaults()
 	cfg.Bar.Location = location
 	m, tray, _ := newTrayForTest(t, cfg, it)
-	router := onHeadlessLoop(func() *widget.Router {
+	router := onHeadlessLoop(m.ctx.loop, func() *widget.Router {
 		m.ctx.Connector = "DP-2"
 		m.outputs = func() []*app.Output { return []*app.Output{{Name: "DP-1", LogicalW: 1920, LogicalH: 1080}, output} }
 		m.Attach(surface)
@@ -865,7 +865,7 @@ func placedTray(t *testing.T, location config.Location, output *app.Output, surf
 // pressOff is a point on the entry's button away from its centre, in
 // root coordinates.
 func pressOff(m *systrayModule, key string) widget.Point {
-	return onHeadlessLoop(func() widget.Point {
+	return onHeadlessLoop(m.ctx.loop, func() widget.Point {
 		b := m.entries[key].button.Bounds()
 		return widget.Point{X: b.X + 2, Y: b.Y + 3}
 	})
@@ -880,7 +880,7 @@ func TestSystrayActivationsCarryTheClickInTheLayout(t *testing.T) {
 	m, tray, router := placedTray(t, config.LocationTop, output, traySurface{w: 2560, h: 32}, it)
 	p := pressOff(m, it.Key())
 	want := trayPoint{x: 1920 + int32(p.X), y: 120 + int32(p.Y)}
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(m.ctx.loop, func() bool {
 		router.Move(p)
 		router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
 		router.Release(widget.BTNLeft, p, widget.NoInputTime)
@@ -903,7 +903,7 @@ func TestSystrayBottomBarPlacesTheClickAboveTheOutputsEnd(t *testing.T) {
 	output := &app.Output{Name: "DP-2", LogicalX: 0, LogicalY: 1080, LogicalW: 1920, LogicalH: 1080}
 	m, tray, router := placedTray(t, config.LocationBottom, output, traySurface{w: 1920, h: 40}, it)
 	p := pressOff(m, it.Key())
-	onHeadlessLoop(func() bool { router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime); return true })
 	waitCalls(t, tray.Calls, 1)
 	if got, want := tray.atOf("secondary app"), (trayPoint{x: int32(p.X), y: 1080 + 1080 - 40 + int32(p.Y)}); got != want {
 		t.Errorf("secondary at %+v, want %+v", got, want)
@@ -918,7 +918,7 @@ func TestSystrayKeyboardActivationSendsTheIconsCentre(t *testing.T) {
 	output := &app.Output{Name: "DP-2", LogicalX: 1920, LogicalY: 0, LogicalW: 2560, LogicalH: 1440}
 	m, tray, router := placedTray(t, config.LocationTop, output, traySurface{w: 2560, h: 32}, it)
 	p := pressOff(m, it.Key())
-	centre := onHeadlessLoop(func() widget.Point {
+	centre := onHeadlessLoop(m.ctx.loop, func() widget.Point {
 		b := m.entries[it.Key()].button.Bounds()
 		return widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 	})
@@ -926,13 +926,13 @@ func TestSystrayKeyboardActivationSendsTheIconsCentre(t *testing.T) {
 		t.Fatalf("the press %+v is the centre; the test cannot tell them apart", p)
 	}
 	want := trayPoint{x: 1920 + int32(centre.X), y: int32(centre.Y)}
-	onHeadlessLoop(func() bool { m.entries[it.Key()].button.KeyAction(widget.KeyEnter, 0); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { m.entries[it.Key()].button.KeyAction(widget.KeyEnter, 0); return true })
 	waitCalls(t, tray.Calls, 1)
 	if got := tray.atOf("activate app"); got != want {
 		t.Fatalf("keyboard activate at %+v, want the centre %+v", got, want)
 	}
 	away := widget.Point{X: 499, Y: 39}
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(m.ctx.loop, func() bool {
 		router.Move(p)
 		router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
 		router.Move(away)
@@ -954,12 +954,12 @@ func TestSystrayActivationOnAnUnknownOutputStillReachesTheItem(t *testing.T) {
 	output := &app.Output{Name: "DP-2", LogicalX: 1920, LogicalY: 0, LogicalW: 2560, LogicalH: 1440}
 	m, tray, router := placedTray(t, config.LocationTop, output, traySurface{w: 2560, h: 32}, it)
 	p := pressOff(m, it.Key())
-	onHeadlessLoop(func() bool { router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime); return true })
 	waitCalls(t, tray.Calls, 1)
 	if got := tray.atOf("secondary app"); got == (trayPoint{}) {
 		t.Fatal("a known place sent (0, 0)")
 	}
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(m.ctx.loop, func() bool {
 		m.ctx.Connector = "HDMI-A-1"
 		m.leftClick(it.Key(), p)
 		return true

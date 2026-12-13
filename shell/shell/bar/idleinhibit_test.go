@@ -100,16 +100,16 @@ func TestIdleInhibitModuleFollowsState(t *testing.T) {
 		t.Errorf("initial label = %q, want Off", label.Text())
 	}
 	m := module.(*idleInhibitModule)
-	if got := onHeadlessLoop(m.icon.Name); got != config.IdleInhibitAnimatedIcon {
+	if got := onHeadlessLoop(m.ctx.loop, m.icon.Name); got != config.IdleInhibitAnimatedIcon {
 		t.Errorf("icon = %q, want the animated eye", got)
 	}
 
 	// Enabling the shared state flips the label (the module's follower
 	// goroutine consumes the change ticks; poll the label).
 	state.Enable(true)
-	waitForText(t, label, i18n.T("bar-idle-inhibit-on"))
+	waitForText(t, ctx.loop, label, i18n.T("bar-idle-inhibit-on"))
 	state.Disable()
-	waitForText(t, label, i18n.T("bar-idle-inhibit-off"))
+	waitForText(t, ctx.loop, label, i18n.T("bar-idle-inhibit-off"))
 
 	// A module built without the shared state still works standalone.
 	standalone, err := createOnHeadlessLoop("idle-inhibit", newTestContext(t, cfg))
@@ -144,9 +144,9 @@ func TestIdleInhibitKeepsTheStylesheetInk(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		if on {
 			state.Enable(true)
-			waitForText(t, m.btn.Label(), i18n.T("bar-idle-inhibit-on"))
+			waitForText(t, m.ctx.loop, m.btn.Label(), i18n.T("bar-idle-inhibit-on"))
 		}
-		if ink, tint := onHeadlessLoop(func() render.Color { return m.btn.Label().Color() }), onHeadlessLoop(func() render.Color { return m.icon.Tint() }); ink != 0 || tint != 0 {
+		if ink, tint := onHeadlessLoop(m.ctx.loop, func() render.Color { return m.btn.Label().Color() }), onHeadlessLoop(m.ctx.loop, func() render.Color { return m.icon.Tint() }); ink != 0 || tint != 0 {
 			t.Errorf("active %v: label ink %#08x icon tint %#08x, want the stylesheet's", on, ink, tint)
 		}
 	}

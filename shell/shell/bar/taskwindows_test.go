@@ -137,7 +137,7 @@ func minimizedModule(t *testing.T, cfg *config.Config, src *fakeToplevels) (*min
 	ctx.Connector = "DP-1"
 	ctx.Tasks = newTaskHub(src, func(fn func()) { fn() }, nil)
 	ctx.Tasks.apps.goOff = func(func()) {}
-	m, err := onHeadlessLoop(func() moduleResult {
+	m, err := onHeadlessLoop(ctx.loop, func() moduleResult {
 		m, err := newMinimizedWindows(ctx)
 		return moduleResult{m, err}
 	}).unpack()

@@ -256,7 +256,7 @@ func newAudioOnHeadlessLoop(t *testing.T, ctx ModuleContext) (*audioModule, *wid
 	}
 	m := mod.(*audioModule)
 	chrome := widget.NewBox(widget.Row, 0, 0)
-	onHeadlessLoop(func() bool { m.setChrome(chrome); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { m.setChrome(chrome); return true })
 	return m, chrome
 }
 
@@ -264,7 +264,7 @@ func TestTheAudioModuleFollowsTheSpeakerAndNotTheMicrophone(t *testing.T) {
 	ctx, srv, cams, shares := captureFixture(t)
 	cfg := ctx.Config.Audio
 	m, chrome := newAudioOnHeadlessLoop(t, ctx)
-	waitHeadless(t, "the speaker", func() bool {
+	waitHeadless(t, m.ctx.loop, "the speaker", func() bool {
 		return chrome.Visible() && m.btn.Label().Text() == "50%" && m.icon.Name() == cfg.SpeakerIcon(50, false).Name &&
 			m.face.icon == cfg.SpeakerIcon(50, false)
 	})
@@ -278,15 +278,15 @@ func TestTheAudioModuleFollowsTheSpeakerAndNotTheMicrophone(t *testing.T) {
 	if err := applyAudioBuiltin(context.Background(), ctx.Pulse, audioBuiltin{target: audioSpeaker}); err != nil {
 		t.Fatal(err)
 	}
-	waitHeadless(t, "the speaker muted", func() bool {
+	waitHeadless(t, m.ctx.loop, "the speaker muted", func() bool {
 		return m.face.icon == cfg.SpeakerIcon(50, true) && m.icon.Name() == cfg.SpeakerIconMuted && m.btn.Label().Text() == "50%"
 	})
-	if got := onHeadlessLoop(func() string { return m.face.description }); got != i18n.T("bar-audio-muted", i18n.Str("level", "50%")) {
+	if got := onHeadlessLoop(m.ctx.loop, func() string { return m.face.description }); got != i18n.T("bar-audio-muted", i18n.Str("level", "50%")) {
 		t.Errorf("description %q, want the speaker's level alone, without the microphone or what captures", got)
 	}
 
 	srv.RemoveSink(1)
-	waitHeadless(t, "the module hidden without a speaker", func() bool { return !chrome.Visible() })
+	waitHeadless(t, ctx.loop, "the module hidden without a speaker", func() bool { return !chrome.Visible() })
 }
 
 func TestTheAudioModuleNeedsItsSourceAndHidesOnAFailedRead(t *testing.T) {
@@ -297,10 +297,10 @@ func TestTheAudioModuleNeedsItsSourceAndHidesOnAFailedRead(t *testing.T) {
 	buf := logtest.Capture(t)
 	ctx.Pulse = &fakePulseSource{err: errors.New("broken pipe"), ticks: make(chan struct{})}
 	_, chrome := newAudioOnHeadlessLoop(t, ctx)
-	if onHeadlessLoop(chrome.Visible) {
+	if onHeadlessLoop(ctx.loop, chrome.Visible) {
 		t.Error("shown after a failed read")
 	}
-	if got := onHeadlessLoop(buf.String); !strings.Contains(got, "audio: first read: ") || !strings.Contains(got, "broken pipe") {
+	if got := onHeadlessLoop(ctx.loop, buf.String); !strings.Contains(got, "audio: first read: ") || !strings.Contains(got, "broken pipe") {
 		t.Errorf("log = %q, want the failure with its module", got)
 	}
 }
@@ -340,7 +340,7 @@ func TestAudioActionsTargetTheirDevice(t *testing.T) {
 	mic := func() native.SourceInfo { d, _ := srv.Source(3); return d }
 	await := func(what string, cond func() bool) {
 		t.Helper()
-		waitHeadless(t, what, cond)
+		waitHeadless(t, ctx.loop, what, cond)
 	}
 	clicks, micClicks := ctx.Config.Audio.Clicks(), ctx.Config.Microphone.Clicks()
 
@@ -405,11 +405,11 @@ func TestAudioBuiltinsParse(t *testing.T) {
 func TestTheAudioDropdownListsWhatCapturesAndStopsAShare(t *testing.T) {
 	ctx, srv, cams, shares := captureFixture(t)
 	v := openView(t, ctx, audioDropdown).(*audioView)
-	if onHeadlessLoop(v.capture.Visible) {
+	if onHeadlessLoop(v.ctx.loop, v.capture.Visible) {
 		t.Fatal("the capture section shows with nothing capturing")
 	}
 	var signalled []int
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		v.capture.signal = func(pid int, sig syscall.Signal) error {
 			if sig == syscall.SIGTERM {
 				signalled = append(signalled, pid)
@@ -424,37 +424,37 @@ func TestTheAudioDropdownListsWhatCapturesAndStopsAShare(t *testing.T) {
 	cams.set(privacy.CameraUser{PID: 777, Name: "zoom", Device: "/dev/video0"})
 	shares.set(chromeShare)
 	labels := func() []string { return treetest.Labels(v.capture) }
-	waitHeadless(t, "every capture listed", func() bool {
+	waitHeadless(t, v.ctx.loop, "every capture listed", func() bool {
 		l := labels()
 		return v.capture.Visible() && slices.Contains(l, "Firefox") && slices.Contains(l, "zoom") && slices.Contains(l, "org.chromium.Chromium")
 	})
-	if l := onHeadlessLoop(labels); slices.Contains(l, "OBS") || !slices.ContainsFunc(l, func(s string) bool { return strings.Contains(s, "DP-1") }) {
+	if l := onHeadlessLoop(ctx.loop, labels); slices.Contains(l, "OBS") || !slices.ContainsFunc(l, func(s string) bool { return strings.Contains(s, "DP-1") }) {
 		t.Errorf("labels %q, want no monitor recording and the shared screen", l)
 	}
-	actions := onHeadlessLoop(func() []widget.Widget { return treetest.WithClass(v.capture, "audio-capture-action") })
+	actions := onHeadlessLoop(v.ctx.loop, func() []widget.Widget { return treetest.WithClass(v.capture, "audio-capture-action") })
 	if len(actions) != 3 {
 		t.Fatalf("%d actions, want mute, end and stop", len(actions))
 	}
-	onHeadlessLoop(func() bool { actions[0].(*widget.Button).OnClick(); return true })
-	waitHeadless(t, "Firefox's stream muted", func() bool { st, _ := srv.SourceOutput(42); return st.Mute })
+	onHeadlessLoop(ctx.loop, func() bool { actions[0].(*widget.Button).OnClick(); return true })
+	waitHeadless(t, ctx.loop, "Firefox's stream muted", func() bool { st, _ := srv.SourceOutput(42); return st.Mute })
 	if st, _ := srv.SourceOutput(40); st.Mute {
 		t.Error("muting Firefox muted the monitor recording too")
 	}
 	if src, _ := srv.Source(3); src.Mute {
 		t.Error("muting Firefox muted the microphone")
 	}
-	onHeadlessLoop(func() bool { actions[1].(*widget.Button).ClickAt(widget.Point{}); return true })
-	confirm := onHeadlessLoop(func() []widget.Widget { return treetest.WithClass(v.capture, "audio-capture-confirm") })
+	onHeadlessLoop(ctx.loop, func() bool { actions[1].(*widget.Button).ClickAt(widget.Point{}); return true })
+	confirm := onHeadlessLoop(v.ctx.loop, func() []widget.Widget { return treetest.WithClass(v.capture, "audio-capture-confirm") })
 	if len(confirm) != 1 {
 		t.Fatalf("%d confirm buttons after End, want the camera row's", len(confirm))
 	}
-	onHeadlessLoop(func() bool { confirm[0].(*widget.Button).ClickAt(widget.Point{}); return true })
+	onHeadlessLoop(ctx.loop, func() bool { confirm[0].(*widget.Button).ClickAt(widget.Point{}); return true })
 	if !slices.Equal(signalled, []int{777}) {
 		t.Errorf("ended %v, want the camera's process", signalled)
 	}
-	actions = onHeadlessLoop(func() []widget.Widget { return treetest.WithClass(v.capture, "audio-capture-action") })
-	onHeadlessLoop(func() bool { actions[2].(*widget.Button).OnClick(); return true })
-	waitHeadless(t, "the share stopped and its row gone", func() bool {
+	actions = onHeadlessLoop(v.ctx.loop, func() []widget.Widget { return treetest.WithClass(v.capture, "audio-capture-action") })
+	onHeadlessLoop(ctx.loop, func() bool { actions[2].(*widget.Button).OnClick(); return true })
+	waitHeadless(t, ctx.loop, "the share stopped and its row gone", func() bool {
 		return !slices.Contains(labels(), "org.chromium.Chromium")
 	})
 	if got := shares.stoppedSessions(); !slices.Equal(got, []dbus.ObjectPath{chromeShare.Session}) {
@@ -463,7 +463,7 @@ func TestTheAudioDropdownListsWhatCapturesAndStopsAShare(t *testing.T) {
 
 	srv.RemoveSourceOutput(42)
 	cams.set()
-	waitHeadless(t, "the capture section hidden", func() bool { return !v.capture.Visible() })
+	waitHeadless(t, v.ctx.loop, "the capture section hidden", func() bool { return !v.capture.Visible() })
 }
 
 func cameraDropdown(t *testing.T, fail error) (*audioView, *fakeCameras, *[]syscall.Signal) {
@@ -471,7 +471,7 @@ func cameraDropdown(t *testing.T, fail error) (*audioView, *fakeCameras, *[]sysc
 	ctx, _, cams, _ := captureFixture(t)
 	v := openView(t, ctx, audioDropdown).(*audioView)
 	var signals []syscall.Signal
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		v.capture.signal = func(pid int, sig syscall.Signal) error {
 			if pid != 777 {
 				t.Errorf("signalled pid %d, want the camera's 777", pid)
@@ -482,69 +482,69 @@ func cameraDropdown(t *testing.T, fail error) (*audioView, *fakeCameras, *[]sysc
 		return true
 	})
 	cams.set(privacy.CameraUser{PID: 777, Name: "zoom", Device: "/dev/video0"})
-	waitHeadless(t, "the camera listed", func() bool { return slices.Contains(treetest.Labels(v.capture), "zoom") })
+	waitHeadless(t, v.ctx.loop, "the camera listed", func() bool { return slices.Contains(treetest.Labels(v.capture), "zoom") })
 	return v, cams, &signals
 }
 
-func clickOnly(t *testing.T, root widget.Widget, class string) {
+func clickOnly(t *testing.T, loop eventLoop, root widget.Widget, class string) {
 	t.Helper()
-	found := onHeadlessLoop(func() []widget.Widget { return treetest.WithClass(root, class) })
+	found := onHeadlessLoop(loop, func() []widget.Widget { return treetest.WithClass(root, class) })
 	if len(found) != 1 {
 		t.Fatalf("%d widgets of class %s, want one", len(found), class)
 	}
-	onHeadlessLoop(func() bool { found[0].(*widget.Button).ClickAt(widget.Point{}); return true })
+	onHeadlessLoop(loop, func() bool { found[0].(*widget.Button).ClickAt(widget.Point{}); return true })
 }
 
-func countClass(root widget.Widget, class string) int {
-	return onHeadlessLoop(func() int { return len(treetest.WithClass(root, class)) })
+func countClass(loop eventLoop, root widget.Widget, class string) int {
+	return onHeadlessLoop(loop, func() int { return len(treetest.WithClass(root, class)) })
 }
 
 func TestEndingACameraAsksInTheRowFirst(t *testing.T) {
 	v, cams, signals := cameraDropdown(t, nil)
-	clickOnly(t, v.capture, "audio-capture-action")
+	clickOnly(t, v.ctx.loop, v.capture, "audio-capture-action")
 	if len(*signals) != 0 {
 		t.Fatalf("End alone sent %v, want nothing before the row confirms", *signals)
 	}
 	ask := i18n.T("dropdown-privacy-end-confirm", i18n.Str("app", "zoom"))
-	if l := onHeadlessLoop(func() []string { return treetest.Labels(v.capture) }); !slices.Contains(l, ask) {
+	if l := onHeadlessLoop(v.ctx.loop, func() []string { return treetest.Labels(v.capture) }); !slices.Contains(l, ask) {
 		t.Errorf("labels %q, want the row asking %q", l, ask)
 	}
 
 	cams.set(privacy.CameraUser{PID: 777, Name: "zoom", Device: "/dev/video0"}, privacy.CameraUser{PID: 900, Name: "cheese", Device: "/dev/video1"})
-	waitHeadless(t, "the second camera listed", func() bool { return slices.Contains(treetest.Labels(v.capture), "cheese") })
-	if n := countClass(v.capture, "audio-capture-confirm"); n != 1 {
+	waitHeadless(t, v.ctx.loop, "the second camera listed", func() bool { return slices.Contains(treetest.Labels(v.capture), "cheese") })
+	if n := countClass(v.ctx.loop, v.capture, "audio-capture-confirm"); n != 1 {
 		t.Fatalf("%d confirm buttons after a rebuild, want the asking row to keep asking", n)
 	}
 
-	clickOnly(t, v.capture, "audio-capture-cancel")
+	clickOnly(t, v.ctx.loop, v.capture, "audio-capture-cancel")
 	if len(*signals) != 0 {
 		t.Errorf("Cancel sent %v, want nothing", *signals)
 	}
-	if n := countClass(v.capture, "audio-capture-confirm"); n != 0 {
+	if n := countClass(v.ctx.loop, v.capture, "audio-capture-confirm"); n != 0 {
 		t.Errorf("%d confirm buttons after Cancel, want the row back to End", n)
 	}
 
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		treetest.WithClass(v.capture, "audio-capture-action")[0].(*widget.Button).ClickAt(widget.Point{})
 		return true
 	})
-	clickOnly(t, v.capture, "audio-capture-confirm")
+	clickOnly(t, v.ctx.loop, v.capture, "audio-capture-confirm")
 	if !slices.Equal(*signals, []syscall.Signal{syscall.SIGTERM}) {
 		t.Errorf("confirming sent %v, want one SIGTERM", *signals)
 	}
-	if n := countClass(v.capture, "audio-capture-confirm") + countClass(v.capture, "audio-capture-failed"); n != 0 {
+	if n := countClass(v.ctx.loop, v.capture, "audio-capture-confirm") + countClass(v.ctx.loop, v.capture, "audio-capture-failed"); n != 0 {
 		t.Errorf("the row still asks or fails after a sent signal (%d)", n)
 	}
 }
 
 func TestAPromptEndsWithItsCamera(t *testing.T) {
 	v, cams, signals := cameraDropdown(t, nil)
-	clickOnly(t, v.capture, "audio-capture-action")
+	clickOnly(t, v.ctx.loop, v.capture, "audio-capture-action")
 	cams.set()
-	waitHeadless(t, "the camera gone", func() bool { return !v.capture.Visible() })
+	waitHeadless(t, v.ctx.loop, "the camera gone", func() bool { return !v.capture.Visible() })
 	cams.set(privacy.CameraUser{PID: 777, Name: "zoom", Device: "/dev/video0"})
-	waitHeadless(t, "the camera back", func() bool { return slices.Contains(treetest.Labels(v.capture), "zoom") })
-	if n := countClass(v.capture, "audio-capture-confirm"); n != 0 {
+	waitHeadless(t, v.ctx.loop, "the camera back", func() bool { return slices.Contains(treetest.Labels(v.capture), "zoom") })
+	if n := countClass(v.ctx.loop, v.capture, "audio-capture-confirm"); n != 0 {
 		t.Errorf("%d confirm buttons on a camera that came back, want the old prompt gone", n)
 	}
 	if len(*signals) != 0 {
@@ -554,20 +554,20 @@ func TestAPromptEndsWithItsCamera(t *testing.T) {
 
 func TestAFailedEndShowsInTheDropdown(t *testing.T) {
 	v, _, signals := cameraDropdown(t, syscall.EPERM)
-	clickOnly(t, v.capture, "audio-capture-action")
-	clickOnly(t, v.capture, "audio-capture-confirm")
+	clickOnly(t, v.ctx.loop, v.capture, "audio-capture-action")
+	clickOnly(t, v.ctx.loop, v.capture, "audio-capture-confirm")
 	if len(*signals) != 1 {
 		t.Fatalf("sent %v, want one signal", *signals)
 	}
 	want := i18n.T("dropdown-privacy-end-failed", i18n.Str("app", "zoom"))
-	if l := onHeadlessLoop(func() []string { return treetest.Labels(v.capture) }); !slices.Contains(l, want) {
+	if l := onHeadlessLoop(v.ctx.loop, func() []string { return treetest.Labels(v.capture) }); !slices.Contains(l, want) {
 		t.Errorf("labels %q, want the failure %q", l, want)
 	}
-	if n := countClass(v.capture, "audio-capture-failed"); n != 1 {
+	if n := countClass(v.ctx.loop, v.capture, "audio-capture-failed"); n != 1 {
 		t.Errorf("%d failed rows, want the camera's", n)
 	}
-	clickOnly(t, v.capture, "audio-capture-action")
-	if n := countClass(v.capture, "audio-capture-confirm"); n != 1 {
+	clickOnly(t, v.ctx.loop, v.capture, "audio-capture-action")
+	if n := countClass(v.ctx.loop, v.capture, "audio-capture-confirm"); n != 1 {
 		t.Errorf("%d confirm buttons after End on a failed row, want it to ask again", n)
 	}
 	if len(*signals) != 1 {
@@ -583,8 +583,8 @@ func TestOnlyEndAndStopAreDestructive(t *testing.T) {
 	srv.PutSourceOutput(muted)
 	cams.set(privacy.CameraUser{PID: 777, Name: "zoom", Device: "/dev/video0"})
 	shares.set(chromeShare)
-	waitHeadless(t, "every capture listed", func() bool { return len(treetest.WithClass(v.capture, "audio-capture-action")) == 3 })
-	destructive := onHeadlessLoop(func() []bool {
+	waitHeadless(t, v.ctx.loop, "every capture listed", func() bool { return len(treetest.WithClass(v.capture, "audio-capture-action")) == 3 })
+	destructive := onHeadlessLoop(v.ctx.loop, func() []bool {
 		var out []bool
 		for _, b := range treetest.WithClass(v.capture, "audio-capture-action") {
 			out = append(out, widget.HasClass(b, css.DestructiveAction))
@@ -650,7 +650,7 @@ func (r *toasts) list() []string {
 	return slices.Clone(r.labels)
 }
 
-func checkStopButton(t *testing.T, root widget.Widget, rebuild func(), class string, gate *stopGate, shown *toasts, failed, rowLabel string) {
+func checkStopButton(t *testing.T, loop eventLoop, root widget.Widget, rebuild func(), class string, gate *stopGate, shown *toasts, failed, rowLabel string) {
 	t.Helper()
 	button := func() *widget.Button {
 		found := treetest.WithClass(root, class)
@@ -659,37 +659,37 @@ func checkStopButton(t *testing.T, root widget.Widget, rebuild func(), class str
 		}
 		return found[0].(*widget.Button)
 	}
-	clickOnly(t, root, class)
-	waitHeadless(t, "the stop started", func() bool { return gate.calls.Load() == 1 })
+	clickOnly(t, loop, root, class)
+	waitHeadless(t, loop, "the stop started", func() bool { return gate.calls.Load() == 1 })
 	if d := <-gate.deadlines; d <= 0 || d > offLoopTimeout {
 		t.Errorf("the stop runs with %v left, want a deadline within %v", d, offLoopTimeout)
 	}
-	if onHeadlessLoop(func() bool { return widget.IsEnabled(button()) }) {
+	if onHeadlessLoop(loop, func() bool { return widget.IsEnabled(button()) }) {
 		t.Error("the button is enabled while its stop runs")
 	}
-	onHeadlessLoop(func() bool { rebuild(); return true })
-	if onHeadlessLoop(func() bool { return widget.IsEnabled(button()) }) {
+	onHeadlessLoop(loop, func() bool { rebuild(); return true })
+	if onHeadlessLoop(loop, func() bool { return widget.IsEnabled(button()) }) {
 		t.Error("the rebuilt button is enabled while its stop runs")
 	}
-	onHeadlessLoop(func() bool { button().ClickAt(widget.Point{}); return true })
+	onHeadlessLoop(loop, func() bool { button().ClickAt(widget.Point{}); return true })
 	if n := gate.calls.Load(); n != 1 {
 		t.Errorf("%d stops after a second click while pending, want one", n)
 	}
 	gate.answers <- errors.New("no reply")
-	waitHeadless(t, "the failure toasted", func() bool { return len(shown.list()) == 1 })
+	waitHeadless(t, loop, "the failure toasted", func() bool { return len(shown.list()) == 1 })
 	if got := shown.list(); got[0] != failed {
 		t.Errorf("toasted %q, want %q", got[0], failed)
 	}
-	waitHeadless(t, "the button enabled again", func() bool { return widget.IsEnabled(button()) })
+	waitHeadless(t, loop, "the button enabled again", func() bool { return widget.IsEnabled(button()) })
 	if n := gate.calls.Load(); n != 1 {
 		t.Fatalf("%d stops once the first failed, want the click while pending to have started none", n)
 	}
 
-	clickOnly(t, root, class)
-	waitHeadless(t, "the second stop started", func() bool { return gate.calls.Load() == 2 })
+	clickOnly(t, loop, root, class)
+	waitHeadless(t, loop, "the second stop started", func() bool { return gate.calls.Load() == 2 })
 	<-gate.deadlines
 	gate.answers <- nil
-	waitHeadless(t, "the stopped row gone", func() bool { return !slices.Contains(treetest.Labels(root), rowLabel) })
+	waitHeadless(t, loop, "the stopped row gone", func() bool { return !slices.Contains(treetest.Labels(root), rowLabel) })
 	if got := shown.list(); len(got) != 1 {
 		t.Errorf("toasts %q, want none for the success", got)
 	}
@@ -703,9 +703,9 @@ func TestAScreenShareStopIsPendingToastsAndRetries(t *testing.T) {
 	ctx.Toast = shown.record
 	v := openView(t, ctx, audioDropdown).(*audioView)
 	shares.set(chromeShare)
-	waitHeadless(t, "the share listed", func() bool { return slices.Contains(treetest.Labels(v.capture), "org.chromium.Chromium") })
+	waitHeadless(t, v.ctx.loop, "the share listed", func() bool { return slices.Contains(treetest.Labels(v.capture), "org.chromium.Chromium") })
 	failed := i18n.T("dropdown-screen-share-stop-failed", i18n.Str("app", "org.chromium.Chromium"))
-	checkStopButton(t, v.capture, v.capture.render, "audio-capture-action", gate, shown, failed, "org.chromium.Chromium")
+	checkStopButton(t, v.ctx.loop, v.capture, v.capture.render, "audio-capture-action", gate, shown, failed, "org.chromium.Chromium")
 	if got := shares.stoppedSessions(); !slices.Equal(got, []dbus.ObjectPath{chromeShare.Session}) {
 		t.Errorf("stopped %v, want the share once", got)
 	}

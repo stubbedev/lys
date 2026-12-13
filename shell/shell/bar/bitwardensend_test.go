@@ -34,7 +34,7 @@ func TestBitwardenSendCreatesAndCopiesTheLink(t *testing.T) {
 	if page(view) != bwPageSends || rowCount(view.sendList) != 1 {
 		t.Fatalf("page %s with %d Sends, want the Sends page with one", page(view), rowCount(view.sendList))
 	}
-	if !onHeadlessLoop(view.sendBtn.Visible) || view.dropdownFocus() != view.sendName {
+	if !onHeadlessLoop(view.ctx.loop, view.sendBtn.Visible) || view.dropdownFocus() != view.sendName {
 		t.Errorf("the Sends button shows %v, focus on %T", view.sendBtn.Visible(), view.dropdownFocus())
 	}
 	doOnLoopOf(view.ctx, func() {
@@ -46,7 +46,7 @@ func TestBitwardenSendCreatesAndCopiesTheLink(t *testing.T) {
 		view.sendForm.Submit()
 	})
 	waitIdle(t, view)
-	waitHeadless(t, "the new Send listed", func() bool { return !view.busy && rowCount(view.sendList) == 2 })
+	waitHeadless(t, view.ctx.loop, "the new Send listed", func() bool { return !view.busy && rowCount(view.sendList) == 2 })
 	if len(v.created) != 1 {
 		t.Fatalf("created %+v", v.created)
 	}
@@ -95,7 +95,7 @@ func TestBitwardenSendRefusals(t *testing.T) {
 	if len(*copies) != 0 || view.sendName.Text() != "only name" || view.sendText.Text() != "text" {
 		t.Errorf("a refused Send copied %d, left the form %q %q", len(*copies), view.sendName.Text(), view.sendText.Text())
 	}
-	if got := onHeadlessLoop(view.errLabel.Text); got != i18n.T("dropdown-bitwarden-error-server", i18n.Str("message", "Send is too large")) {
+	if got := onHeadlessLoop(view.ctx.loop, view.errLabel.Text); got != i18n.T("dropdown-bitwarden-error-server", i18n.Str("message", "Send is too large")) {
 		t.Errorf("error %q", got)
 	}
 }
@@ -106,13 +106,13 @@ func TestBitwardenSendDelete(t *testing.T) {
 	v.sends = []vault.Send{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}}
 	view, _, _ := sendsView(t, v)
 	doOnLoopOf(view.ctx, func() { view.deleteSend("a") })
-	waitHeadless(t, "the Send gone from the list", func() bool { return !view.busy && rowCount(view.sendList) == 1 })
+	waitHeadless(t, view.ctx.loop, "the Send gone from the list", func() bool { return !view.busy && rowCount(view.sendList) == 1 })
 	if len(v.deleted) != 1 || v.deleted[0] != "a" {
 		t.Errorf("deleted %v", v.deleted)
 	}
 	doOnLoopOf(view.ctx, func() { view.deleteSend("a") })
 	waitIdle(t, view)
-	if got := onHeadlessLoop(view.errLabel.Text); got == "" {
+	if got := onHeadlessLoop(view.ctx.loop, view.errLabel.Text); got == "" {
 		t.Errorf("deleting a missing Send showed %q", got)
 	}
 }
@@ -129,7 +129,7 @@ func TestBitwardenSendFollowsTheLock(t *testing.T) {
 	})
 	v.set(func(f *fakeVault) { f.status.State = vault.StateLocked })
 	doOnLoopOf(view.ctx, view.apply)
-	if page(view) != bwPageUnlock || view.sending || onHeadlessLoop(view.sendBtn.Visible) {
+	if page(view) != bwPageUnlock || view.sending || onHeadlessLoop(view.ctx.loop, view.sendBtn.Visible) {
 		t.Errorf("locked: page %s, sending %v, button %v", page(view), view.sending, view.sendBtn.Visible())
 	}
 	if view.sendName.Text() != "" || view.sendPw.entry.Text() != "" {

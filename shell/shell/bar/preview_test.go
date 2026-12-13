@@ -252,7 +252,7 @@ func dropdownFixtures() []dropdownFixture {
 			}, nil)
 			t.Cleanup(svc.Close)
 			ctx.Weather = svc
-			waitHeadless(t, "the loaded weather", func() bool { return svc.Status().Kind == weather.Loaded })
+			waitHeadless(t, ctx.loop, "the loaded weather", func() bool { return svc.Status().Kind == weather.Loaded })
 			return openView(t, *ctx, weatherDropdown)
 		}},
 		{"treeman", "treeman", func(t *testing.T, ctx *ModuleContext) widget.Widget {

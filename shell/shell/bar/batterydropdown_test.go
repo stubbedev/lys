@@ -446,13 +446,13 @@ func TestBatteryDropdownProfiles(t *testing.T) {
 	}
 
 	// Selecting the active segment writes nothing; another one does.
-	onHeadlessLoop(func() bool { v.selectProfile(powerprofiles.ProfileBalanced); return true })
-	onHeadlessLoop(func() bool { v.selectProfile(powerprofiles.ProfilePowerSaver); return true })
-	waitHeadless(t, "the profile write", func() bool { return len(pp.sets()) == 1 })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.selectProfile(powerprofiles.ProfileBalanced); return true })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.selectProfile(powerprofiles.ProfilePowerSaver); return true })
+	waitHeadless(t, ctx.loop, "the profile write", func() bool { return len(pp.sets()) == 1 })
 	if got := pp.sets(); !slices.Equal(got, []string{powerprofiles.ProfilePowerSaver}) {
 		t.Errorf("sets = %v", got)
 	}
-	waitHeadless(t, "the saver mark", func() bool {
+	waitHeadless(t, v.ctx.loop, "the saver mark", func() bool {
 		return v.profileButtons[powerprofiles.ProfilePowerSaver].HasState(widget.StateChecked) &&
 			!v.profileButtons[powerprofiles.ProfileBalanced].HasState(widget.StateChecked)
 	})
@@ -463,7 +463,7 @@ func TestBatteryDropdownProfiles(t *testing.T) {
 	pp.snap.Active = powerprofiles.ProfileBalanced
 	pp.mu.Unlock()
 	pp.ticks <- struct{}{}
-	waitHeadless(t, "the followed profile", func() bool {
+	waitHeadless(t, v.ctx.loop, "the followed profile", func() bool {
 		return v.profileButtons[powerprofiles.ProfileBalanced].HasState(widget.StateChecked)
 	})
 	if got := pp.sets(); len(got) != 1 {
@@ -477,14 +477,14 @@ func TestBatteryDropdownProfiles(t *testing.T) {
 	if st := widget.Describe(saver); st.Role != widget.RoleToggleButton {
 		t.Errorf("segment role %s, want a toggle button", st.Role)
 	}
-	onHeadlessLoop(func() bool { saver.ClickAt(widget.Point{}); return true })
-	waitHeadless(t, "the clicked write", func() bool { return len(pp.sets()) == 2 })
-	if !onHeadlessLoop(func() bool {
+	onHeadlessLoop(ctx.loop, func() bool { saver.ClickAt(widget.Point{}); return true })
+	waitHeadless(t, ctx.loop, "the clicked write", func() bool { return len(pp.sets()) == 2 })
+	if !onHeadlessLoop(v.ctx.loop, func() bool {
 		return saver.Active() && !v.profileButtons[powerprofiles.ProfileBalanced].Active()
 	}) {
 		t.Error("the click did not move the toggle")
 	}
-	onHeadlessLoop(func() bool { saver.ClickAt(widget.Point{}); return true })
+	onHeadlessLoop(ctx.loop, func() bool { saver.ClickAt(widget.Point{}); return true })
 	time.Sleep(quietWindow)
 	if got := pp.sets(); len(got) != 2 {
 		t.Errorf("a click on the active segment wrote: %v", got)
@@ -498,7 +498,7 @@ func TestBatteryDetailsShowTheirText(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	ctx.Battery = newFakeBattery(powersupply.Device{Percentage: 64, State: powersupply.StateDischarging, IsPresent: true, EnergyRate: 9.4, Capacity: 92})
 	v := openView(t, ctx, batteryDropdown).(*batteryView)
-	waitHeadless(t, "the battery page", func() bool { return v.body.Visible() == "battery" })
+	waitHeadless(t, v.ctx.loop, "the battery page", func() bool { return v.body.Visible() == "battery" })
 	doOnLoopOf(ctx, func() {
 		ctx.Theme.Attach(v)
 		sz := widget.SizeWithin(v, widget.Size{W: 400, H: 2000})
@@ -540,7 +540,7 @@ func TestBatteryDropdownListsPeripherals(t *testing.T) {
 	mouse := powersupply.Peripheral{Name: "hidpp_battery_0", Kind: powersupply.KindMouse, Model: "MX Master 3", Percentage: 5, WarningLevel: powersupply.WarningLow}
 	pad := powersupply.Peripheral{Name: "hid-pad-battery", Kind: powersupply.KindGamingInput, Percentage: 72.6}
 	src.setPeripherals(mouse, pad)
-	waitHeadless(t, "two device rows", func() bool { return len(v.devices.Children()) == 2 })
+	waitHeadless(t, v.ctx.loop, "two device rows", func() bool { return len(v.devices.Children()) == 2 })
 	if !v.devicesSection.Visible() {
 		t.Error("peripherals listed but the section is hidden")
 	}
@@ -556,12 +556,12 @@ func TestBatteryDropdownListsPeripherals(t *testing.T) {
 	}
 
 	src.setPeripherals(pad)
-	waitHeadless(t, "the removed mouse gone", func() bool { return len(v.devices.Children()) == 1 })
+	waitHeadless(t, v.ctx.loop, "the removed mouse gone", func() bool { return len(v.devices.Children()) == 1 })
 	if got := itemText(v.devices.Children()[0].(*widget.Item), "title"); got != i18n.T("battery-device-controller") {
 		t.Errorf("remaining row = %q, want the controller", got)
 	}
 	src.setPeripherals()
-	waitHeadless(t, "the section hidden", func() bool { return !v.devicesSection.Visible() })
+	waitHeadless(t, v.ctx.loop, "the section hidden", func() bool { return !v.devicesSection.Visible() })
 }
 
 func TestABatteryHeldAtItsChargeLimitIsNotCharging(t *testing.T) {
@@ -608,10 +608,10 @@ func TestAProfileWriteHoldsTheSegmentsThenAFailureBringsTheOldOneBack(t *testing
 	pp.setErr = errors.New("net.hadess.PowerProfiles: denied")
 	ctx.PowerProfiles = pp
 	v := openView(t, ctx, batteryDropdown).(*batteryView)
-	waitHeadless(t, "the profiles read", func() bool { return v.profileSnap != nil })
+	waitHeadless(t, v.ctx.loop, "the profiles read", func() bool { return v.profileSnap != nil })
 	defer pp.reads.hold()()
-	onHeadlessLoop(func() bool { v.selectProfile(powerprofiles.ProfilePowerSaver); return true })
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool { v.selectProfile(powerprofiles.ProfilePowerSaver); return true })
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		for name, b := range v.profileButtons {
 			if b.Enabled() {
 				t.Errorf("%s is sensitive while the write runs", name)
@@ -623,8 +623,8 @@ func TestAProfileWriteHoldsTheSegmentsThenAFailureBringsTheOldOneBack(t *testing
 		return true
 	})
 	close(pp.setGate)
-	waitHeadless(t, "the failure shown", func() bool { return v.profileFailed.Visible() })
-	onHeadlessLoop(func() bool {
+	waitHeadless(t, v.ctx.loop, "the failure shown", func() bool { return v.profileFailed.Visible() })
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		if !v.profileButtons[powerprofiles.ProfileBalanced].HasState(widget.StateChecked) ||
 			v.profileButtons[powerprofiles.ProfilePowerSaver].HasState(widget.StateChecked) {
 			t.Error("the profile that was active is not marked again")
@@ -644,9 +644,9 @@ func TestAProfileWriteThatGoesThroughShowsNoAlert(t *testing.T) {
 	pp := profilesSource()
 	ctx.PowerProfiles = pp
 	v := openView(t, ctx, batteryDropdown).(*batteryView)
-	onHeadlessLoop(func() bool { v.selectProfile(powerprofiles.ProfilePowerSaver); return true })
-	waitHeadless(t, "the write settled", func() bool { return len(pp.sets()) == 1 && !v.profileBusy })
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool { v.selectProfile(powerprofiles.ProfilePowerSaver); return true })
+	waitHeadless(t, v.ctx.loop, "the write settled", func() bool { return len(pp.sets()) == 1 && !v.profileBusy })
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		if v.profileFailed.Visible() {
 			t.Error("a good write shows the alert")
 		}

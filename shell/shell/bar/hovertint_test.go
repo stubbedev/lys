@@ -58,7 +58,8 @@ func TestATrayItemTintsTheTranslucentBar(t *testing.T) {
 	if cfg.Bar.BackgroundOpacity >= 100 {
 		t.Fatalf("background-opacity %d, want the default bar translucent", cfg.Bar.BackgroundOpacity)
 	}
-	bar, e := tintBar(t, styledContext(t, cfg))
+	ctx := styledContext(t, cfg)
+	bar, e := tintBar(t, ctx)
 	box := e.button.Bounds()
 	inside := widget.Point{X: box.X + box.W/2, Y: box.Y}
 	beside := widget.Point{X: box.X - 1, Y: box.Y + box.H/2}
@@ -100,9 +101,9 @@ func TestATrayItemTintsTheTranslucentBar(t *testing.T) {
 
 	// A bar button takes no deeper fill under a press: its open dropdown
 	// is what marks it, as the tray entry's open menu marks the entry.
-	onHeadlessLoop(func() bool { e.button.SetPressed(true); return true })
+	onHeadlessLoop(ctx.loop, func() bool { e.button.SetPressed(true); return true })
 	pressed := paint(inside)
-	onHeadlessLoop(func() bool { e.button.SetPressed(false); return true })
+	onHeadlessLoop(ctx.loop, func() bool { e.button.SetPressed(false); return true })
 	if pressed != hovered {
 		t.Errorf("the pressed tray item paints %#08x, want the hovered one's %#08x", uint32(pressed), uint32(hovered))
 	}
@@ -111,7 +112,7 @@ func TestATrayItemTintsTheTranslucentBar(t *testing.T) {
 	if left := paint(inside); left != rest {
 		t.Errorf("after the pointer left the tray item paints %#08x, want the bar's %#08x", uint32(left), uint32(rest))
 	}
-	release := onHeadlessLoop(func() func() { return e.button.HoldOpen(barview.LabelFollows) })
+	release := onHeadlessLoop(ctx.loop, func() func() { return e.button.HoldOpen(barview.LabelFollows) })
 	open := paint(inside)
 	openStep := int(open.A()) - int(rest.A())
 	if openStep <= hoverStep {
@@ -120,7 +121,7 @@ func TestATrayItemTintsTheTranslucentBar(t *testing.T) {
 	if openStep > tintLimit(rest) || open.A() == 0xff {
 		t.Errorf("the open tray item paints %#08x over the bar's %#08x, more than a tint", uint32(open), uint32(rest))
 	}
-	onHeadlessLoop(func() bool { release(); return true })
+	onHeadlessLoop(ctx.loop, func() bool { release(); return true })
 	if back := paint(inside); back != rest {
 		t.Errorf("the closed menu leaves the entry painting %#08x, want the bar's %#08x", uint32(back), uint32(rest))
 	}
@@ -168,7 +169,7 @@ func TestBarItemsShareOneHoverAndPressedTint(t *testing.T) {
 		t.Errorf("the tray item carries programmatic fills %#08x and %#08x over the stylesheet's", uint32(tray.button.BgHover), uint32(tray.button.BgPressed))
 	}
 
-	hover := onHeadlessLoop(func() render.Color {
+	hover := onHeadlessLoop(ctx.loop, func() render.Color {
 		module.SetHovered(true)
 		defer module.SetHovered(false)
 		return widget.StyleBackground(module)
@@ -176,7 +177,7 @@ func TestBarItemsShareOneHoverAndPressedTint(t *testing.T) {
 	if hover.A() == 0 || hover.A() >= 0x80 {
 		t.Fatalf("the hovered module button fills %#08x, want a translucent tint", uint32(hover))
 	}
-	pressed := onHeadlessLoop(func() render.Color {
+	pressed := onHeadlessLoop(ctx.loop, func() render.Color {
 		release := module.HoldOpen(barview.LabelFollows)
 		defer release()
 		return widget.StyleBackground(module)
@@ -186,7 +187,7 @@ func TestBarItemsShareOneHoverAndPressedTint(t *testing.T) {
 	}
 
 	for name, b := range buttons {
-		fills := onHeadlessLoop(func() [3]render.Color {
+		fills := onHeadlessLoop(ctx.loop, func() [3]render.Color {
 			var out [3]render.Color
 			out[0] = widget.StyleBackground(b)
 			b.SetHovered(true)
@@ -212,7 +213,7 @@ func TestBarItemsShareOneHoverAndPressedTint(t *testing.T) {
 	// The tray entry is a bar button too: the pointer fills it as it
 	// fills the module buttons, a press adds nothing, and the open menu
 	// marks it as an open dropdown marks its button.
-	entryFills := onHeadlessLoop(func() [3]render.Color {
+	entryFills := onHeadlessLoop(ctx.loop, func() [3]render.Color {
 		var out [3]render.Color
 		tray.button.SetHovered(true)
 		out[0] = widget.StyleBackground(tray.button)

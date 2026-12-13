@@ -70,7 +70,7 @@ func newTestMango(t *testing.T, cfg *config.Config, connector string) *cwsModule
 	t.Cleanup(m.Stop)
 	backend := m.backend.(*connectingBackend).conn.(*mangoBackend)
 	waittest.Until(t, backend.watch.Ready, "the first frames")
-	if err := onHeadlessLoop(func() error { return readAndApply(m.read, m.apply) }); err != nil {
+	if err := onHeadlessLoop(m.ctx.loop, func() error { return readAndApply(m.read, m.apply) }); err != nil {
 		t.Fatal(err)
 	}
 	return m

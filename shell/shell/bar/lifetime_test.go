@@ -11,7 +11,7 @@ import (
 // retires, then unsubscribes; its Life ends with it.
 func TestRetiringAGenerationEndsItsModules(t *testing.T) {
 	gen := newMountGen()
-	ctx := ModuleContext{gen: gen}
+	ctx := ModuleContext{gen: gen, loop: newHeadlessLoop()}
 	ticks := make(chan struct{}, 1)
 	got := make(chan struct{}, 4)
 	stopped := make(chan struct{})
@@ -39,7 +39,7 @@ func TestRetiringAGenerationEndsItsModules(t *testing.T) {
 
 // A closed feed ends the follow while its generation lives on.
 func TestFollowEndsWithItsFeed(t *testing.T) {
-	ctx := ModuleContext{gen: testGen(t)}
+	ctx := headless(t, ModuleContext{})
 	ticks := make(chan struct{})
 	stopped := make(chan struct{})
 	follow(ctx, ticks, func() { close(stopped) }, func(struct{}) {})

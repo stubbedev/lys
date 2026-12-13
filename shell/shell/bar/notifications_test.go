@@ -60,15 +60,15 @@ func TestNotificationModuleFollowsService(t *testing.T) {
 
 	// A notification flips the count and the icon.
 	ctx.Notifications.Receive(notifications.Request{AppName: "app", Summary: "hello"})
-	waitForText(t, label, "1")
+	waitForText(t, ctx.loop, label, "1")
 	if got := icon.Name(); got != cfg.Notification.IconUnread {
 		t.Errorf("unread icon = %q", got)
 	}
 
 	// DND takes priority over the count and clears the popups.
 	ctx.Notifications.SetDND(true)
-	waitForText(t, label, "1")
-	waitHeadless(t, "the dnd icon", func() bool { return icon.Name() == cfg.Notification.IconDnd })
+	waitForText(t, ctx.loop, label, "1")
+	waitHeadless(t, ctx.loop, "the dnd icon", func() bool { return icon.Name() == cfg.Notification.IconDnd })
 }
 
 func TestNotificationModuleRequiresService(t *testing.T) {

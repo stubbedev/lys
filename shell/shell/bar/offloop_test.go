@@ -68,7 +68,7 @@ func TestOffLoopReadRunsOneAndCoalesces(t *testing.T) {
 	}, func(v int32) { applied = append(applied, v) })
 	reads.request()
 	apptest.Answer(t, "the first read started", h.started)
-	onHeadlessLoop(func() bool { return true })
+	onHeadlessLoop(ctx.loop, func() bool { return true })
 	for i := range int32(5) {
 		source.Store(i + 1)
 		reads.request()
@@ -78,9 +78,9 @@ func TestOffLoopReadRunsOneAndCoalesces(t *testing.T) {
 	}
 	h.free()
 	apptest.Answer(t, "the read the requests asked for", h.started)
-	waitHeadless(t, "both reads applied", func() bool { return len(applied) == 2 })
+	waitHeadless(t, ctx.loop, "both reads applied", func() bool { return len(applied) == 2 })
 	apptest.Never(t, "a read nothing asked for", h.started)
-	if got := onHeadlessLoop(func() []int32 { return slices.Clone(applied) }); got[1] != 5 {
+	if got := onHeadlessLoop(ctx.loop, func() []int32 { return slices.Clone(applied) }); got[1] != 5 {
 		t.Fatalf("applied %v, want the last value last", got)
 	}
 }
@@ -94,9 +94,7 @@ func TestOffLoopReadWaitsForTheLoop(t *testing.T) {
 		defer func() { finished <- struct{}{} }()
 		return reads.Add(1), nil
 	}, func(int32) { applied.Add(1) })
-	headlessLoop.Lock()
-	unlock := sync.OnceFunc(headlessLoop.Unlock)
-	t.Cleanup(unlock)
+	unlock := holdLoop(t, ctx.loop)
 	r.request()
 	apptest.Answer(t, "the read finished", finished)
 	r.request()
@@ -104,7 +102,7 @@ func TestOffLoopReadWaitsForTheLoop(t *testing.T) {
 	apptest.Never(t, "a second read with the first not applied", finished)
 	unlock()
 	apptest.Answer(t, "the read after the apply", finished)
-	waitHeadless(t, "two applies", func() bool { return applied.Load() == 2 })
+	waitHeadless(t, ctx.loop, "two applies", func() bool { return applied.Load() == 2 })
 }
 
 func TestOffLoopReadLogsAFailureAndGoesOn(t *testing.T) {
@@ -123,14 +121,14 @@ func TestOffLoopReadLogsAFailureAndGoesOn(t *testing.T) {
 	}, func(int) { applied++ })
 	r.request()
 	apptest.Answer(t, "the failing read", logged)
-	waitHeadless(t, "the failure logged", func() bool { return strings.Contains(buf.String(), "probe: refresh: daemon gone") })
-	if onHeadlessLoop(func() int { return applied }) != 0 {
+	waitHeadless(t, ctx.loop, "the failure logged", func() bool { return strings.Contains(buf.String(), "probe: refresh: daemon gone") })
+	if onHeadlessLoop(ctx.loop, func() int { return applied }) != 0 {
 		t.Fatal("a failed read applied")
 	}
 	fail.Store(false)
 	r.request()
 	apptest.Answer(t, "the next read", logged)
-	waitHeadless(t, "the next read applied", func() bool { return applied == 1 })
+	waitHeadless(t, ctx.loop, "the next read applied", func() bool { return applied == 1 })
 }
 
 func TestOffLoopReadEndsWithItsGeneration(t *testing.T) {
@@ -144,7 +142,7 @@ func TestOffLoopReadEndsWithItsGeneration(t *testing.T) {
 	}, func(v int) { applied <- v })
 	r.request()
 	apptest.Answer(t, "the read started", h.started)
-	onHeadlessLoop(func() bool { ctx.gen.retire(); return true })
+	onHeadlessLoop(ctx.loop, func() bool { ctx.gen.retire(); return true })
 	h.free()
 	apptest.Never(t, "an apply after the generation retired", applied)
 }
@@ -153,7 +151,7 @@ func loopContext(t *testing.T) (ModuleContext, *app.Application) {
 	t.Helper()
 	ctx := newTestContext(t, config.Defaults())
 	a := apptest.Run(t)
-	ctx.App = a
+	ctx.App, ctx.loop = a, a
 	return ctx, a
 }
 
@@ -529,7 +527,7 @@ func TestHeadlessRetiringAGenerationStopsTheWorkspacesBlink(t *testing.T) {
 func TestMountingAFullLayoutCompletesWhileEverySourceHolds(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	a := apptest.Run(t)
-	ctx.App = a
+	ctx.App, ctx.loop = a, a
 	h := &stuckCalls{release: make(chan struct{})}
 	t.Cleanup(func() { close(h.release) })
 	stuckServices(&ctx, h)

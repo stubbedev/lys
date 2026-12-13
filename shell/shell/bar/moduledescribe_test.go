@@ -43,11 +43,11 @@ func TestEveryBuiltModuleIsNamedByItsTitleAndState(t *testing.T) {
 			if !ok {
 				continue
 			}
-			got := onHeadlessLoop(func() string { return widget.Describe(b).Name })
+			got := onHeadlessLoop(m.loop, func() string { return widget.Describe(b).Name })
 			if got != title && !strings.HasPrefix(got, title+", ") {
 				t.Errorf("%s is named %q, want its title %q first", name, got, title)
 			}
-			if tip := onHeadlessLoop(b.TooltipText); tip != got {
+			if tip := onHeadlessLoop(m.loop, b.TooltipText); tip != got {
 				t.Errorf("%s shows the tooltip %q, want its name %q", name, tip, got)
 			}
 		}
@@ -62,18 +62,19 @@ func TestEveryBuiltModuleIsNamedByItsTitleAndState(t *testing.T) {
 // mountWithoutServices mounts name in a bar row as the bar does, with
 // no service behind it; ok is false for a module that needs one, which
 // refuses (an error) or reaches for it (a nil dereference).
-func mountWithoutServices(t *testing.T, name string) (row *widget.Box, ok bool) {
+func mountWithoutServices(t *testing.T, name string) (row *widget.Box, loop eventLoop, ok bool) {
 	defer func() {
 		if recover() != nil {
 			ok = false
 		}
 	}()
 	row = widget.NewBox(widget.Row, 0, 0)
-	return row, mountInto(row, newTestContext(t, config.Defaults()), name) == nil
+	ctx := newTestContext(t, config.Defaults())
+	return row, ctx.loop, mountInto(row, ctx, name) == nil
 }
 
 func mountInto(row *widget.Box, ctx ModuleContext, name string) error {
-	return onHeadlessLoop(func() error {
+	return onHeadlessLoop(ctx.loop, func() error {
 		return appendModule(row, config.BarItem{Module: config.BarModule(name)}, ctx)
 	})
 }
@@ -83,11 +84,12 @@ func mountInto(row *widget.Box, ctx ModuleContext, name string) error {
 // tooltip shows the same unless the module's tooltip key is off.
 func TestABarButtonIsNamedByItsTitleAndState(t *testing.T) {
 	cfg := config.Defaults()
-	b := newBarButton(newTestContext(t, cfg), widget.NewThemeIcon("battery-symbolic", 16), "")
+	ctx := newTestContext(t, cfg)
+	b := newBarButton(ctx, widget.NewThemeIcon("battery-symbolic", 16), "")
 	button := batteryButton(cfg)
 	button.Label = config.LabelNever
 	b.configure("Battery", button, config.ClickConfig{}, nil)
-	name := func() string { return onHeadlessLoop(func() string { return widget.Describe(b).Name }) }
+	name := func() string { return onHeadlessLoop(ctx.loop, func() string { return widget.Describe(b).Name }) }
 	if got := name(); got != "Battery" {
 		t.Errorf("before any state the name is %q, want the title", got)
 	}
@@ -149,6 +151,7 @@ func TestEnterAndSpaceRunAModulesPrimaryBinding(t *testing.T) {
 type builtModule struct {
 	name string
 	row  *widget.Box
+	loop eventLoop
 }
 
 // modulesBuiltWithoutServices mounts, in name order, every built-in
@@ -156,8 +159,8 @@ type builtModule struct {
 func modulesBuiltWithoutServices(t *testing.T) []builtModule {
 	var built []builtModule
 	for _, name := range slices.Sorted(maps.Keys(builtinFactories())) {
-		if row, ok := mountWithoutServices(t, name); ok {
-			built = append(built, builtModule{name: name, row: row})
+		if row, loop, ok := mountWithoutServices(t, name); ok {
+			built = append(built, builtModule{name: name, row: row, loop: loop})
 		}
 	}
 	return built

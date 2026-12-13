@@ -129,13 +129,13 @@ func TestBitwardenGeneratorWithoutPresets(t *testing.T) {
 	cfg.Bitwarden.GeneratorPassphrases = nil
 	view, copies := generatorTestView(t, unlockedVault(), cfg)
 	doOnLoopOf(view.ctx, view.toggleGenerator)
-	if rowCount(view.genList) != 0 || onHeadlessLoop(view.genSt.Visible) != "empty" || view.dropdownFocus() != nil || len(*copies) != 0 {
-		t.Errorf("no presets: %d rows, shows %s, focus %T, %d copies", rowCount(view.genList), onHeadlessLoop(view.genSt.Visible), view.dropdownFocus(), len(*copies))
+	if rowCount(view.genList) != 0 || onHeadlessLoop(view.ctx.loop, view.genSt.Visible) != "empty" || view.dropdownFocus() != nil || len(*copies) != 0 {
+		t.Errorf("no presets: %d rows, shows %s, focus %T, %d copies", rowCount(view.genList), onHeadlessLoop(view.ctx.loop, view.genSt.Visible), view.dropdownFocus(), len(*copies))
 	}
 	cfg.Bitwarden.GeneratorPassphrases = config.DefaultsBitwarden().GeneratorPassphrases
 	doOnLoopOf(view.ctx, func() { view.toggleGenerator(); view.toggleGenerator() })
-	if rowCount(view.genList) != 1 || onHeadlessLoop(view.genSt.Visible) != "presets" {
-		t.Errorf("a preset added while closed: %d rows, shows %s", rowCount(view.genList), onHeadlessLoop(view.genSt.Visible))
+	if rowCount(view.genList) != 1 || onHeadlessLoop(view.ctx.loop, view.genSt.Visible) != "presets" {
+		t.Errorf("a preset added while closed: %d rows, shows %s", rowCount(view.genList), onHeadlessLoop(view.ctx.loop, view.genSt.Visible))
 	}
 }
 
@@ -209,7 +209,7 @@ func TestBitwardenGeneratorIconsAreBundled(t *testing.T) {
 func TestBitwardenGeneratorNeedsTheHost(t *testing.T) {
 	cfg := config.Defaults()
 	style := computeStyle(cfg, styling.Default())
-	broken := openView(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, gen: testGen(t)}, bitwardenDropdown).(*bitwardenView)
+	broken := openView(t, headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style}), bitwardenDropdown).(*bitwardenView)
 	if broken.genBtn.Visible() {
 		t.Error("the generator is offered without a vault host")
 	}

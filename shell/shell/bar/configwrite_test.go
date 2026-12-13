@@ -113,7 +113,7 @@ func TestSetConfigHandsTheOutcomeToTheLoop(t *testing.T) {
 	for _, want := range []error{nil, failure} {
 		ctx.SetConfig = func(_ string, _ any, done func(error)) { go done(want) }
 		heard := make(chan error, 1)
-		onHeadlessLoop(func() bool {
+		onHeadlessLoop(ctx.loop, func() bool {
 			ctx.setConfig("modules.nightlight.temperature", int64(3200), func(err error) { heard <- err })
 			return true
 		})
@@ -131,7 +131,7 @@ func TestASaveIsHeardAfterItsOwnWriteRetiredTheGeneration(t *testing.T) {
 		go done(failure)
 	}
 	heard := make(chan error, 1)
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(ctx.loop, func() bool {
 		ctx.setConfig(dockPathPinned, []any{"firefox"}, func(err error) { heard <- err })
 		return true
 	})

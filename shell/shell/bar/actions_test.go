@@ -57,7 +57,7 @@ func servicedContext(t *testing.T, cfg *config.Config) ModuleContext {
 	ctx.Recorder = recorder.NewState(&recordertest.Engine{}, func() config.RecorderConfig { return cfg.Recorder }, recorder.Hooks{}, time.Now)
 	t.Cleanup(ctx.Recorder.Stop)
 	ctx.PowerProfiles = &fakePPSource{ticks: make(chan struct{})}
-	ctx.Nightlight = onHeadlessLoop(func() *nightlightService { return newNightlightService(ctx, (&fakeSunset{}).env(t), &serialWorker{}) })
+	ctx.Nightlight = onHeadlessLoop(ctx.loop, func() *nightlightService { return newNightlightService(ctx, (&fakeSunset{}).env(t), &serialWorker{}) })
 	ctx.PowerMenu = powermenu.New(powermenu.Deps{
 		Config: func() *config.Config { return cfg },
 		Open: func(lc app.LayerConfig) (powermenu.Window, error) {
@@ -75,7 +75,7 @@ func dispatch(ctx ModuleContext, module Module, action config.ClickAction) {
 	if action.Kind == config.ClickDropdown {
 		return
 	}
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(ctx.loop, func() bool {
 		if h, ok := module.(interface{ RunAction(config.ClickAction) }); ok {
 			h.RunAction(action)
 		} else {

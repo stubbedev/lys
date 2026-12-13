@@ -3,6 +3,7 @@ package bar
 import (
 	"context"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,12 +15,13 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// onHeadlessLoop reads widget state the way the loop would: under
-// headlessLoop, which every headless Invoke holds while it mutates.
-func onHeadlessLoop[T any](read func() T) T {
-	headlessLoop.Lock()
-	defer headlessLoop.Unlock()
-	return read()
+// onHeadlessLoop reads widget state the way the loop would: on loop,
+// which every headless Invoke holds while it mutates, and returns what
+// read returned once it ran.
+func onHeadlessLoop[T any](loop eventLoop, read func() T) T {
+	done := make(chan T, 1)
+	loop.Invoke(func() { done <- read() })
+	return <-done
 }
 
 func firstIn[T widget.Widget](root widget.Widget) (T, error) {
@@ -32,22 +34,33 @@ func firstIn[T widget.Widget](root widget.Widget) (T, error) {
 }
 
 func createOnHeadlessLoop(name string, ctx ModuleContext) (Module, error) {
-	return onHeadlessLoop(func() moduleResult { return createResult(name, ctx) }).unpack()
+	return onHeadlessLoop(ctx.loop, func() moduleResult { return createResult(name, ctx) }).unpack()
 }
 
 func buildRootOnHeadlessLoop(ctx ModuleContext, layout config.BarLayout, connector string) *widget.Bar {
-	return onHeadlessLoop(func() *widget.Bar { return buildRoot(ctx, layout, connector) })
+	return onHeadlessLoop(ctx.loop, func() *widget.Bar { return buildRoot(ctx, layout, connector) })
 }
 
 func newCwsModuleOnHeadlessLoop(ctx ModuleContext, spec cwsSpec, backend cwsBackend) *cwsModule {
-	return onHeadlessLoop(func() *cwsModule { return newCwsModule(ctx, spec, backend) })
+	return onHeadlessLoop(ctx.loop, func() *cwsModule { return newCwsModule(ctx, spec, backend) })
+}
+
+// holdLoop keeps loop busy, as one long piece of loop work would,
+// until the returned release runs or the test ends.
+func holdLoop(t testing.TB, loop eventLoop) (release func()) {
+	held, done := make(chan struct{}), make(chan struct{})
+	go loop.Invoke(func() { close(held); <-done })
+	<-held
+	release = sync.OnceFunc(func() { close(done) })
+	t.Cleanup(release)
+	return release
 }
 
 // waitHeadless polls cond on the headless loop until it holds
 // (followers deliver from their own goroutines).
-func waitHeadless(t testing.TB, what string, cond func() bool) {
+func waitHeadless(t testing.TB, loop eventLoop, what string, cond func() bool) {
 	t.Helper()
-	waittest.Until(t, func() bool { return onHeadlessLoop(cond) }, what)
+	waittest.Until(t, func() bool { return onHeadlessLoop(loop, cond) }, what)
 }
 
 func untilNil(t testing.TB, what string, cond func() error) {
@@ -62,26 +75,26 @@ func untilNil(t testing.TB, what string, cond func() error) {
 }
 
 // waitForText waits until the label carries want.
-func waitForText(t *testing.T, label *widget.Label, want string) {
+func waitForText(t *testing.T, loop eventLoop, label *widget.Label, want string) {
 	t.Helper()
-	waitHeadless(t, "label "+want, func() bool { return label.Text() == want })
+	waitHeadless(t, loop, "label "+want, func() bool { return label.Text() == want })
 }
 
 // Work waiting for the loop when its generation retires is dropped:
 // the retirement is read under the loop lock, as the application loop
 // reads it inside the loop.
 func TestHeadlessInvokeDropsWorkRetiredWhileQueued(t *testing.T) {
-	ctx := ModuleContext{gen: newMountGen()}
+	ctx := ModuleContext{gen: newMountGen(), loop: newHeadlessLoop()}
 	var ran atomic.Bool
 	done := make(chan struct{})
-	headlessLoop.Lock()
+	release := holdLoop(t, ctx.loop)
 	go func() {
 		ctx.Invoke(func() { ran.Store(true) })
 		close(done)
 	}()
 	time.Sleep(20 * time.Millisecond) // let the call queue on the lock
 	ctx.gen.retire()
-	headlessLoop.Unlock()
+	release()
 	<-done
 	if ran.Load() {
 		t.Fatal("work queued before the retirement ran after it")
@@ -91,7 +104,7 @@ func TestHeadlessInvokeDropsWorkRetiredWhileQueued(t *testing.T) {
 // Headless Invoke runs the work inline and serialized; a retired
 // generation's work is dropped.
 func TestHeadlessInvokeRunsInlineUntilRetired(t *testing.T) {
-	ctx := ModuleContext{gen: newMountGen()}
+	ctx := ModuleContext{gen: newMountGen(), loop: newHeadlessLoop()}
 	ran := false
 	ctx.Invoke(func() { ran = true })
 	if !ran {

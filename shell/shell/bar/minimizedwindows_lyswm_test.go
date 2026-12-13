@@ -398,7 +398,7 @@ func TestTheDockSurfaceReservesItsEdgeUnlessItAutoHides(t *testing.T) {
 	)
 	shell := liveApp(t, func(a *app.Application, out *app.Output) error {
 		ctx := newTestContext(t, config.Defaults())
-		ctx.App = a
+		ctx.App, ctx.loop = a, a
 		ctx.Tasks = newTaskHub(appToplevels{a}, a.Invoke, nil)
 		output = out
 		var err error

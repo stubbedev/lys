@@ -64,7 +64,7 @@ func autoHidingDockRevealsAtTheEdge(t *testing.T, after afterReveal) {
 	cfg.Dock.AutoHideDelayMs = 200
 	cfg.Dock.Pinned = []string{"firefox", "foot"}
 	ctx := styledContext(t, cfg)
-	ctx.App = application
+	ctx.App, ctx.loop = application, application
 	ctx.Tasks = newTaskHub(&fakeToplevels{}, application.Invoke, nil)
 	ctx.Tasks.apps.goOff = func(func()) {}
 	rt := &barRuntime{ctx: ctx, font: ctx.Font, style: *ctx.Style, moduleStyle: *ctx.Style}

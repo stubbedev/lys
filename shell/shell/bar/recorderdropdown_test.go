@@ -160,12 +160,12 @@ func TestRecorderDropdownStateAndControls(t *testing.T) {
 	}
 
 	doOnLoopOf(ctx, v.record.OnClick)
-	waitHeadless(t, "recording", func() bool { return v.status.Visible() })
+	waitHeadless(t, v.ctx.loop, "recording", func() bool { return v.status.Visible() })
 	if !v.record.HasClass(css.DestructiveAction) || v.record.HasClass(css.SuggestedAction) || recordText(v) != i18n.T("dropdown-recorder-stop") || !v.pause.Enabled() {
 		t.Error("recording: want stop, danger, pause enabled")
 	}
 	doOnLoopOf(ctx, v.pause.OnClick)
-	waitHeadless(t, "paused", func() bool { return v.statusDot.HasClass("paused") })
+	waitHeadless(t, v.ctx.loop, "paused", func() bool { return v.statusDot.HasClass("paused") })
 	if v.pauseIcon.Name() != "ld-play-symbolic" || v.pause.TooltipText() != i18n.T("dropdown-recorder-resume") {
 		t.Error("paused: want the resume button")
 	}
@@ -173,7 +173,7 @@ func TestRecorderDropdownStateAndControls(t *testing.T) {
 		t.Errorf("pause calls = %v", got)
 	}
 	doOnLoopOf(ctx, v.record.OnClick)
-	waitHeadless(t, "stopped", func() bool { return !v.status.Visible() })
+	waitHeadless(t, v.ctx.loop, "stopped", func() bool { return !v.status.Visible() })
 }
 
 func TestRecorderDropdownWritesConfig(t *testing.T) {
@@ -213,7 +213,7 @@ func TestRecorderDropdownWritesConfig(t *testing.T) {
 	// A hotplugged microphone rebuilds the picker.
 	old := v.mic.dropdown
 	srv.PutSource(pulsetest.Source(11, "usb", "USB Mic", native.InvalidIndex, ""))
-	waitHeadless(t, "the new source", func() bool { return len(v.mics) == 3 })
+	waitHeadless(t, v.ctx.loop, "the new source", func() bool { return len(v.mics) == 3 })
 	if v.mic.dropdown == old {
 		t.Error("the picker was not rebuilt")
 	}
@@ -392,7 +392,7 @@ func TestRecorderDevicePickersAreEnabledOnlyWhileTheirCaptureIsOn(t *testing.T) 
 
 	log.failWith(errors.New("config: save: no space left on device"))
 	doOnLoopOf(ctx, func() { micSwitch.SetOn(false) })
-	waitHeadless(t, "a refused switch-off puts the switch and the picker back on", func() bool {
+	waitHeadless(t, v.ctx.loop, "a refused switch-off puts the switch and the picker back on", func() bool {
 		return micSwitch.On() && v.mic.dropdown.Enabled()
 	})
 	log.failWith(nil)
@@ -413,12 +413,12 @@ func TestRecorderDropdownShowsAFailedSaveWhoseWriteRemountedTheBars(t *testing.T
 	sw := treetest.First[*widget.Switch](t, treetest.WithClass(v, "recorder-row")[0])
 	was := sw.On()
 	doOnLoopOf(ctx, func() { sw.SetOn(!was) })
-	waitHeadless(t, "the failed save shown", v.failure.Visible)
-	onHeadlessLoop(func() bool {
+	waitHeadless(t, v.ctx.loop, "the failed save shown", v.failure.Visible)
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		wantFailure(t, "a failed save", v.failure, i18n.T("recorder-setting-not-saved"), "config: save: no space left on device")
 		return true
 	})
-	if onHeadlessLoop(sw.On) != was {
+	if onHeadlessLoop(ctx.loop, sw.On) != was {
 		t.Error("the switch stays on the value that was not saved")
 	}
 }
@@ -434,12 +434,12 @@ func TestRecorderDropdownShowsAFailedSaveAndRestoresTheControl(t *testing.T) {
 	}
 	log.failWith(errors.New("config: save: no space left on device"))
 	doOnLoopOf(ctx, func() { sw.SetOn(was) })
-	waitHeadless(t, "the failed save shown", v.failure.Visible)
-	onHeadlessLoop(func() bool {
+	waitHeadless(t, v.ctx.loop, "the failed save shown", v.failure.Visible)
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		wantFailure(t, "a failed save", v.failure, i18n.T("recorder-setting-not-saved"), "config: save: no space left on device")
 		return true
 	})
-	if onHeadlessLoop(sw.On) == was {
+	if onHeadlessLoop(ctx.loop, sw.On) == was {
 		t.Error("the switch stays on the value that was not saved")
 	}
 	if got := log.get(recorderPathMic); got != !was {
@@ -463,31 +463,31 @@ func TestRecorderDropdownInstantReplay(t *testing.T) {
 		t.Errorf("replay switch wrote %v", log.get(recorderPathReplay))
 	}
 	ctx.Recorder.StartReplay()
-	waitHeadless(t, "armed", func() bool { return v.replaySave.Enabled() })
+	waitHeadless(t, v.ctx.loop, "armed", func() bool { return v.replaySave.Enabled() })
 	rp := engine.Replays()[0]
 	rp.Keyframe(3 << 20)
-	waitHeadless(t, "the ring's memory", func() bool { return v.replayMemory.Text() == i18n.Shell().ByteSize(3<<20) })
+	waitHeadless(t, v.ctx.loop, "the ring's memory", func() bool { return v.replayMemory.Text() == i18n.Shell().ByteSize(3<<20) })
 	release := rp.HoldSave()
 	doOnLoopOf(ctx, v.replaySave.OnClick)
 	if v.replaySave.Enabled() {
 		t.Error("Save stays enabled after a click")
 	}
-	waitHeadless(t, "the save writing", func() bool { return ctx.Recorder.Snapshot().ReplaySaving })
+	waitHeadless(t, ctx.loop, "the save writing", func() bool { return ctx.Recorder.Snapshot().ReplaySaving })
 	rp.Keyframe(4 << 20)
-	waitHeadless(t, "the ring's memory while saving", func() bool { return v.replayMemory.Text() == i18n.Shell().ByteSize(4<<20) })
+	waitHeadless(t, v.ctx.loop, "the ring's memory while saving", func() bool { return v.replayMemory.Text() == i18n.Shell().ByteSize(4<<20) })
 	if v.replaySave.Enabled() {
 		t.Error("a state change re-enabled Save while the save writes")
 	}
 	doOnLoopOf(ctx, func() { v.replaySave.ClickAt(widget.Point{}) })
 	release()
-	waitHeadless(t, "the save returned", func() bool { return v.replaySave.Enabled() })
+	waitHeadless(t, v.ctx.loop, "the save returned", func() bool { return v.replaySave.Enabled() })
 	if got := len(rp.Saves()); got != 1 {
 		t.Errorf("a second click while the save wrote: %d files, want 1", got)
 	}
 	doOnLoopOf(ctx, v.replaySave.OnClick)
-	waitHeadless(t, "a save after it", func() bool { return len(rp.Saves()) == 2 })
+	waitHeadless(t, ctx.loop, "a save after it", func() bool { return len(rp.Saves()) == 2 })
 	ctx.Recorder.StopReplay()
-	waitHeadless(t, "off", func() bool { return !v.replaySave.Enabled() && v.replayMemory.Text() == "-" })
+	waitHeadless(t, v.ctx.loop, "off", func() bool { return !v.replaySave.Enabled() && v.replayMemory.Text() == "-" })
 }
 
 func TestRecorderCamerasThatCannotBeListedShowWhyUntilTheyCan(t *testing.T) {
@@ -500,8 +500,8 @@ func TestRecorderCamerasThatCannotBeListedShowWhyUntilTheyCan(t *testing.T) {
 		return []devicechoice.DeviceChoice{{ID: "", Label: "Automatic"}, {ID: "/dev/video0", Label: "Cam"}}, nil
 	}
 	v := openView(t, ctx, recorderDropdown).(*recorderView)
-	waitHeadless(t, "the listing's failure in the alert", v.failure.Visible)
-	onHeadlessLoop(func() bool {
+	waitHeadless(t, v.ctx.loop, "the listing's failure in the alert", v.failure.Visible)
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		wantFailure(t, "a failed camera listing", v.failure, i18n.T("recorder-cameras-not-listed"), "list the cameras: not a directory")
 		if v.webcam.Visible() || len(v.cams) != 1 {
 			t.Errorf("a failed listing changed the picker: webcam %v, %d cameras", v.webcam.Visible(), len(v.cams))
@@ -510,5 +510,5 @@ func TestRecorderCamerasThatCannotBeListedShowWhyUntilTheyCan(t *testing.T) {
 	})
 	listed.Store(true)
 	v.camReads.request()
-	waitHeadless(t, "the cameras listed and the alert gone", func() bool { return !v.failure.Visible() && len(v.cams) == 2 })
+	waitHeadless(t, v.ctx.loop, "the cameras listed and the alert gone", func() bool { return !v.failure.Visible() && len(v.cams) == 2 })
 }

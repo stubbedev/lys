@@ -60,14 +60,14 @@ func TestBrightnessDropdownTogglesTheNightLight(t *testing.T) {
 	if d.card.toggle.On() || fake.running {
 		t.Fatal("the night light starts on")
 	}
-	onHeadlessLoop(func() bool { d.card.toggle.SetOn(true); return true })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { d.card.toggle.SetOn(true); return true })
 	if !fake.running || !d.svc.enabled || fake.applied.Temp() != 5000 {
 		t.Fatalf("switching on: running %v enabled %v at %dK, want the configured 5000K", fake.running, d.svc.enabled, fake.applied.Temp())
 	}
 	if got, want := itemText(d.card.item, "description"), i18n.T("dropdown-brightness-nightlight-on", i18n.Str("kelvin", "5000")); got != want {
 		t.Errorf("description %q, want %q", got, want)
 	}
-	onHeadlessLoop(func() bool { d.card.toggle.SetOn(false); return true })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { d.card.toggle.SetOn(false); return true })
 	if fake.running || d.svc.enabled {
 		t.Fatal("switching off left the filter on")
 	}
@@ -85,7 +85,7 @@ func TestBrightnessDropdownSetsTheNightLightTemperature(t *testing.T) {
 	if got := d.card.slider.Value(); got != 5000 {
 		t.Fatalf("slider at %v, want the configured 5000K", got)
 	}
-	onHeadlessLoop(func() bool { d.card.slider.Knob.SetValue(3240); return true })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { d.card.slider.Knob.SetValue(3240); return true })
 	if d.svc.cfg.Temperature != 3200 || d.svc.night.Temp() != 3200 {
 		t.Errorf("service at %dK, want 3200K rounded to the step", d.svc.cfg.Temperature)
 	}
@@ -96,12 +96,12 @@ func TestBrightnessDropdownSetsTheNightLightTemperature(t *testing.T) {
 	if len(*d.writes) != 1 || (*d.writes)[0] != want[0] {
 		t.Errorf("config writes %v, want %v", *d.writes, want)
 	}
-	onHeadlessLoop(func() bool { d.card.toggle.SetOn(true); return true })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { d.card.toggle.SetOn(true); return true })
 	if fake.applied.Temp() != 3200 {
 		t.Fatalf("switched on at %dK, want the new 3200K", fake.applied.Temp())
 	}
-	onHeadlessLoop(func() bool { d.card.slider.Knob.SetValue(2500); return true })
-	waitHeadless(t, "a new strength while on shown at once", func() bool { return fake.running && fake.applied.Temp() == 2500 })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { d.card.slider.Knob.SetValue(2500); return true })
+	waitHeadless(t, d.view.ctx.loop, "a new strength while on shown at once", func() bool { return fake.running && fake.applied.Temp() == 2500 })
 	if d.failure() != "" {
 		t.Errorf("an error %q after writes that landed", d.failure())
 	}
@@ -112,7 +112,7 @@ func TestBrightnessDropdownRefusedTemperatureKeepsTheServiceValue(t *testing.T) 
 	cfg.Nightlight.Gamma = 300
 	fake := &fakeSunset{clock: sunsetDay}
 	d := newNightlightDropdown(t, cfg, fake.env(t))
-	onHeadlessLoop(func() bool { d.card.slider.Knob.SetValue(3000); return true })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { d.card.slider.Knob.SetValue(3000); return true })
 	if d.svc.cfg.Temperature != 5000 {
 		t.Errorf("service at %dK after a refused write, want 5000K", d.svc.cfg.Temperature)
 	}
@@ -126,7 +126,7 @@ func TestBrightnessDropdownRefusedTemperatureKeepsTheServiceValue(t *testing.T) 
 }
 
 func dragNightlightSlider(d nightlightDropdown, to float64) {
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(d.view.ctx.loop, func() bool {
 		d.card.slider.Knob.SetPressed(true)
 		d.card.slider.Knob.SetValue(to)
 		d.card.slider.Knob.SetPressed(false)
@@ -163,30 +163,30 @@ func TestBrightnessDropdownAcceptedDragKeepsTheSlider(t *testing.T) {
 func TestBrightnessDropdownFailedSaveRestoresTheSavedTemperature(t *testing.T) {
 	fake := &fakeSunset{clock: sunsetDay}
 	d := newNightlightDropdown(t, sunsetConfig(false), fake.env(t))
-	onHeadlessLoop(func() bool { d.card.toggle.SetOn(true); return true })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { d.card.toggle.SetOn(true); return true })
 	full := errors.New("config: save: no space left on device")
-	onHeadlessLoop(func() bool { *d.saveFail = full; return true })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { *d.saveFail = full; return true })
 	dragNightlightSlider(d, 3200)
-	waitHeadless(t, "the failed save shown", func() bool { return d.failure() == full.Error() })
-	onHeadlessLoop(func() bool {
+	waitHeadless(t, d.view.ctx.loop, "the failed save shown", func() bool { return d.failure() == full.Error() })
+	onHeadlessLoop(d.view.ctx.loop, func() bool {
 		wantFailure(t, "a failed save", d.card.failure, i18n.T("dropdown-brightness-nightlight-not-saved"), full.Error())
 		return true
 	})
-	if got := onHeadlessLoop(d.card.slider.Value); got != 5000 {
+	if got := onHeadlessLoop(d.view.ctx.loop, d.card.slider.Value); got != 5000 {
 		t.Errorf("slider at %v after a failed save, want the saved 5000K", got)
 	}
-	if got := onHeadlessLoop(func() uint32 { return d.svc.cfg.Temperature }); got != 5000 {
+	if got := onHeadlessLoop(d.view.ctx.loop, func() uint32 { return d.svc.cfg.Temperature }); got != 5000 {
 		t.Errorf("service at %dK after a failed save, want the saved 5000K", got)
 	}
-	waitHeadless(t, "the display back at the saved strength", func() bool { return fake.applied.Temp() == 5000 })
+	waitHeadless(t, d.view.ctx.loop, "the display back at the saved strength", func() bool { return fake.applied.Temp() == 5000 })
 
-	onHeadlessLoop(func() bool { *d.saveFail = nil; return true })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { *d.saveFail = nil; return true })
 	dragNightlightSlider(d, 3200)
-	if got := onHeadlessLoop(d.failure); got != "" {
+	if got := onHeadlessLoop(d.view.ctx.loop, d.failure); got != "" {
 		t.Errorf("a new attempt still shows %q", got)
 	}
-	waitHeadless(t, "the saved strength recorded", func() bool { return d.svc.savedTemp == 3200 })
-	got, failure, applied := onHeadlessLoop(d.card.slider.Value), onHeadlessLoop(d.failure), onHeadlessLoop(func() int { return fake.applied.Temp() })
+	waitHeadless(t, d.view.ctx.loop, "the saved strength recorded", func() bool { return d.svc.savedTemp == 3200 })
+	got, failure, applied := onHeadlessLoop(d.view.ctx.loop, d.card.slider.Value), onHeadlessLoop(d.view.ctx.loop, d.failure), onHeadlessLoop(d.view.ctx.loop, func() int { return fake.applied.Temp() })
 	if got != 3200 || failure != "" || applied != 3200 {
 		t.Errorf("a saved write: slider %v error %q display %dK, want 3200K and no error", got, failure, applied)
 	}
@@ -196,15 +196,15 @@ func TestBrightnessDropdownFailedSaveOfAnOlderStrengthKeepsTheNewer(t *testing.T
 	fake := &fakeSunset{clock: sunsetDay}
 	d := newNightlightDropdown(t, sunsetConfig(false), fake.env(t))
 	full := errors.New("config: save: no space left on device")
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(d.view.ctx.loop, func() bool {
 		*d.saveFail = full
 		d.card.committed(3200)
 		*d.saveFail = nil
 		d.card.committed(2800)
 		return true
 	})
-	waitHeadless(t, "both saves answered", func() bool { return d.svc.savedTemp == 2800 })
-	if got := onHeadlessLoop(func() uint32 { return d.svc.cfg.Temperature }); got != 2800 {
+	waitHeadless(t, d.view.ctx.loop, "both saves answered", func() bool { return d.svc.savedTemp == 2800 })
+	if got := onHeadlessLoop(d.view.ctx.loop, func() uint32 { return d.svc.cfg.Temperature }); got != 2800 {
 		t.Errorf("service at %dK, want the newer 2800K kept", got)
 	}
 }
@@ -222,12 +222,12 @@ func TestBrightnessDropdownShowsAFailedNightLightWrite(t *testing.T) {
 	refusal := errors.New("nightlight: another program owns the display colours")
 	env.open = func(func()) (colourFilter, error) { return &refusingSunset{fake, refusal}, nil }
 	d := newNightlightDropdown(t, sunsetConfig(false), env)
-	onHeadlessLoop(func() bool { d.card.toggle.SetOn(true); return true })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { d.card.toggle.SetOn(true); return true })
 	if d.card.toggle.On() {
 		t.Error("the switch stays on although the display refused the filter")
 	}
 	wantFailure(t, "a refused filter", d.card.failure, i18n.T("bar-nightlight-refused"), refusal.Error())
-	onHeadlessLoop(func() bool { d.card.toggle.SetOn(true); return true })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { d.card.toggle.SetOn(true); return true })
 	if d.card.toggle.On() || d.failure() != refusal.Error() {
 		t.Error("a second attempt did not fail the same way")
 	}
@@ -238,12 +238,12 @@ func TestBrightnessDropdownFollowsTheNightLightModule(t *testing.T) {
 	cfg := sunsetConfig(false)
 	cfg.Nightlight.Format = "{{ status }} {{ config_temp }}"
 	d := newNightlightDropdown(t, cfg, fake.env(t))
-	m := onHeadlessLoop(func() *nightlightModule { return newNightlightModule(d.view.ctx, d.svc) })
-	onHeadlessLoop(func() bool { m.RunAction(config.ParseClickAction(":toggle")); return true })
+	m := onHeadlessLoop(d.view.ctx.loop, func() *nightlightModule { return newNightlightModule(d.view.ctx, d.svc) })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { m.RunAction(config.ParseClickAction(":toggle")); return true })
 	if !d.card.toggle.On() {
 		t.Error("the module's toggle did not show in the dropdown")
 	}
-	onHeadlessLoop(func() bool { d.card.toggle.SetOn(false); return true })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { d.card.toggle.SetOn(false); return true })
 	if m.icon.Name() != cfg.Nightlight.IconOff || m.btn.Label().Text() != i18n.T("bar-nightlight-off")+" 5000" {
 		t.Errorf("the dropdown's switch left the module at icon %q label %q", m.icon.Name(), m.btn.Label().Text())
 	}
@@ -252,7 +252,7 @@ func TestBrightnessDropdownFollowsTheNightLightModule(t *testing.T) {
 	}
 
 	hideView(d.view.ctx, d.view)
-	onHeadlessLoop(func() bool { m.RunAction(config.ParseClickAction(":toggle")); return true })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { m.RunAction(config.ParseClickAction(":toggle")); return true })
 	if d.card.toggle.On() {
 		t.Error("a hidden dropdown followed the night light")
 	}
@@ -261,7 +261,7 @@ func TestBrightnessDropdownFollowsTheNightLightModule(t *testing.T) {
 		t.Error("showing the dropdown again did not show the change it missed")
 	}
 
-	onHeadlessLoop(func() bool { d.svc.reconfigure(withTemperature(cfg, 2800).Nightlight); return true })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { d.svc.reconfigure(withTemperature(cfg, 2800).Nightlight); return true })
 	if fake.applied.Temp() != 2800 || d.card.slider.Value() != 2800 {
 		t.Errorf("a config change to 2800K shows %dK on the display and %v on the slider", fake.applied.Temp(), d.card.slider.Value())
 	}
@@ -316,17 +316,17 @@ func TestNightlightModuleNeedsTheShellsNightLight(t *testing.T) {
 func TestAnOlderFailedSaveOfTheSameStrengthDoesNotUndoANewerOne(t *testing.T) {
 	fake := &fakeSunset{clock: sunsetDay}
 	d := newNightlightDropdown(t, sunsetConfig(false), fake.env(t))
-	onHeadlessLoop(func() bool { d.card.toggle.SetOn(true); return true })
+	onHeadlessLoop(d.view.ctx.loop, func() bool { d.card.toggle.SetOn(true); return true })
 	full := errors.New("config: save: no space left on device")
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(d.view.ctx.loop, func() bool {
 		*d.saveFail = full
 		d.card.committed(3200)
 		*d.saveFail = nil
 		d.card.committed(3200)
 		return true
 	})
-	waitHeadless(t, "the newer save recorded", func() bool { return d.svc.savedTemp == 3200 })
-	got, failure, applied := onHeadlessLoop(d.card.slider.Value), onHeadlessLoop(d.failure), onHeadlessLoop(func() int { return fake.applied.Temp() })
+	waitHeadless(t, d.view.ctx.loop, "the newer save recorded", func() bool { return d.svc.savedTemp == 3200 })
+	got, failure, applied := onHeadlessLoop(d.view.ctx.loop, d.card.slider.Value), onHeadlessLoop(d.view.ctx.loop, d.failure), onHeadlessLoop(d.view.ctx.loop, func() int { return fake.applied.Temp() })
 	if got != 3200 || failure != "" || applied != 3200 {
 		t.Errorf("after an older failed and a newer saved write of 3200K: slider %v error %q display %dK, want 3200K and no error", got, failure, applied)
 	}

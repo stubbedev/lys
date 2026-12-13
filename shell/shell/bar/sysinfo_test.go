@@ -72,7 +72,7 @@ func TestSysinfoThresholdColors(t *testing.T) {
 	}
 	style := computeStyle(cfg, styling.Default())
 	cfg.Thresholds.CPU = []config.ThresholdEntry{{Above: ptrF(90), LabelColor: &cv, IconColor: &cv}}
-	ctx := ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, gen: testGen(t)}
+	ctx := headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style})
 	c := cfg.CPU
 	m := &pollModule{ctx: ctx, cfg: pollConfig{c.Format, cfg.Thresholds.CPU, c.Icon(), c.PollIntervalMs}}
 	m.icon = barview.Icon(cfg.CPU.Icon())

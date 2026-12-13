@@ -75,25 +75,25 @@ func TestWindowTitleModuleFollowsTheFocusedWindow(t *testing.T) {
 	}
 	m := module.(*windowTitleModule)
 	label := findLabel(module.Root())
-	icon := func() string { return onHeadlessLoop(func() string { return m.icon.Name() }) }
+	icon := func() string { return onHeadlessLoop(m.ctx.loop, func() string { return m.icon.Name() }) }
 	if label.Text() != "neovim" || icon() != "ld-terminal-symbolic" {
 		t.Fatalf("start: label %q icon %q, want the snapshot and foot's icon", label.Text(), icon())
 	}
 
 	f.set("j/activewindow", `{"address":"0xbb","class":"firefox","title":"Mozilla"}`)
 	f.emit(t, "activewindow>>firefox,Mozilla")
-	waitForText(t, label, "Mozilla")
+	waitForText(t, ctx.loop, label, "Mozilla")
 	if got := icon(); got != "si-firefox-symbolic" {
 		t.Errorf("firefox icon = %q", got)
 	}
 
 	f.set("j/activewindow", `{"address":"0xbb","class":"firefox","title":"Docs"}`)
 	f.emit(t, "windowtitlev2>>bb,Docs")
-	waitForText(t, label, "Docs")
+	waitForText(t, ctx.loop, label, "Docs")
 
 	f.set("j/activewindow", `{}`)
 	f.emit(t, "activewindow>>,")
-	waitForText(t, label, i18n.T("bar-window-title-empty"))
+	waitForText(t, ctx.loop, label, i18n.T("bar-window-title-empty"))
 	if got := icon(); got != cfg.WindowTitle.IconName {
 		t.Errorf("nothing focused icon = %q, want icon-name", got)
 	}

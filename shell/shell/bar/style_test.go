@@ -62,7 +62,7 @@ func isolateConfigDir(t *testing.T) string {
 }
 
 // newTestContext is a headless module context whose generation
-// retires when the test ends, under headlessLoop, and whose modules'
+// retires when the test ends, on its loop, and whose modules'
 // goroutines have all returned before the next test runs.
 func newTestContext(t *testing.T, cfg *config.Config) ModuleContext {
 	t.Helper()
@@ -70,20 +70,28 @@ func newTestContext(t *testing.T, cfg *config.Config) ModuleContext {
 	face := treetest.Font(t)
 	spawner := spawn.New()
 	t.Cleanup(spawner.Settle)
-	ctx := ModuleContext{Config: cfg, Font: face, Style: &style, Clock: testWall(t), Spawner: spawner, Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(nil), gen: testGen(t), factories: builtinFactories(), Getenv: os.Getenv, btShown: newBtShown(), Compositor: compositor.Detect(os.Getenv)}
+	ctx := headless(t, ModuleContext{Config: cfg, Font: face, Style: &style, Clock: testWall(t), Spawner: spawner, Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(nil), factories: builtinFactories(), Getenv: os.Getenv, btShown: newBtShown(), Compositor: compositor.Detect(os.Getenv)})
 	ctx.FileIcons = widgets.NewFileIcons(ctx.Invoke)
 	return ctx
 }
 
-func testGen(t *testing.T) *mountGen {
+// headless gives ctx a headless loop and a generation that retires on
+// it when the test ends.
+func headless(t *testing.T, ctx ModuleContext) ModuleContext {
+	loop := newHeadlessLoop()
+	ctx.loop, ctx.gen = loop, testGen(t, loop)
+	return ctx
+}
+
+func testGen(t *testing.T, loop eventLoop) *mountGen {
 	gen := newMountGen()
-	t.Cleanup(func() { retireAndWait(t, gen) })
+	t.Cleanup(func() { retireAndWait(t, loop, gen) })
 	return gen
 }
 
-func retireAndWait(t *testing.T, gen *mountGen) {
+func retireAndWait(t *testing.T, loop eventLoop, gen *mountGen) {
 	t.Helper()
-	onHeadlessLoop(func() bool { gen.retire(); return true })
+	onHeadlessLoop(loop, func() bool { gen.retire(); return true })
 	awaitWork(t, "the modules' work to end with their generations", gen.waitWork)
 }
 

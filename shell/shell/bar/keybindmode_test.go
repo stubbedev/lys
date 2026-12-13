@@ -100,7 +100,7 @@ func TestKeybindModeModuleFollowsSubmaps(t *testing.T) {
 		t.Fatalf("Root = %T, want the bar button with its icon and label", module.Root())
 	}
 	label := findLabel(row)
-	waitForText(t, label, "resize")
+	waitForText(t, ctx.loop, label, "resize")
 }
 
 // Under auto-hide the module root starts hidden on the default submap,
@@ -118,17 +118,17 @@ func TestKeybindModeHidesTheModuleRoot(t *testing.T) {
 	}
 	m := module.(*keybindModeModule)
 	chrome := widget.NewBox(widget.Row, 0, 0)
-	onHeadlessLoop(func() bool { m.setChrome(chrome); return true })
-	visible := func() bool { return onHeadlessLoop(func() bool { return chrome.Visible() }) }
+	onHeadlessLoop(m.ctx.loop, func() bool { m.setChrome(chrome); return true })
+	visible := func() bool { return onHeadlessLoop(ctx.loop, func() bool { return chrome.Visible() }) }
 	if visible() {
 		t.Fatal("default submap under auto-hide is shown")
 	}
 	f.emit(t, "submap>>resize")
-	waitHeadless(t, "shown in resize", chrome.Visible)
+	waitHeadless(t, ctx.loop, "shown in resize", chrome.Visible)
 	f.emit(t, "submap>>")
-	waitHeadless(t, "hidden on leaving", func() bool { return !chrome.Visible() })
+	waitHeadless(t, ctx.loop, "hidden on leaving", func() bool { return !chrome.Visible() })
 	cfg.KeybindMode.AutoHide = false
-	onHeadlessLoop(func() bool { m.render(); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { m.render(); return true })
 	if !visible() {
 		t.Error("auto-hide off hid the module")
 	}
@@ -143,7 +143,7 @@ func TestKeybindModeMountsWhileItsFirstSubmapArrives(t *testing.T) {
 	if err := mountInto(row, ctx, "keybind-mode"); err != nil {
 		t.Fatalf("mount: %v", err)
 	}
-	waitHeadless(t, "the resize submap to show the module under auto-hide", func() bool {
+	waitHeadless(t, ctx.loop, "the resize submap to show the module under auto-hide", func() bool {
 		kids := row.Children()
 		return len(kids) == 1 && widget.IsVisible(kids[0]) && findLabel(row).Text() == "resize"
 	})

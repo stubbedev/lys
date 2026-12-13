@@ -41,7 +41,7 @@ func (f *fakeNetworkSource) Subscribe(context.Context) (<-chan struct{}, func() 
 func newTestNetworkModule(t *testing.T, cfg *config.Config, snap network.Snapshot) *networkModule {
 	t.Helper()
 	style := computeStyle(cfg, styling.Default()).forModules()
-	ctx := ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, gen: testGen(t)}
+	ctx := headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style})
 	return newNetworkModule(ctx, &fakeNetworkSource{snap: snap, ticks: make(chan struct{}, 2)})
 }
 
@@ -218,8 +218,8 @@ func TestNetworkModuleRepaintsWhenConnectivityMoves(t *testing.T) {
 	strongest := cfg.Network.WifiSignalIcons[len(cfg.Network.WifiSignalIcons)-1]
 	painted := func(what, icon, label string) {
 		t.Helper()
-		onHeadlessLoop(func() struct{} { m.apply(networkRead{snap: snap}); return struct{}{} })
-		onHeadlessLoop(func() struct{} {
+		onHeadlessLoop(m.ctx.loop, func() struct{} { m.apply(networkRead{snap: snap}); return struct{}{} })
+		onHeadlessLoop(m.ctx.loop, func() struct{} {
 			if got := m.shown.link.Name; got != icon {
 				t.Errorf("%s: the link shows %q, want %q", what, got, icon)
 			}

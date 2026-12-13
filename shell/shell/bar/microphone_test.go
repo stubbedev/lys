@@ -103,7 +103,7 @@ func newMicrophoneOnHeadlessLoop(t *testing.T, ctx ModuleContext) (*microphoneMo
 	}
 	m := mod.(*microphoneModule)
 	chrome := widget.NewBox(widget.Row, 0, 0)
-	onHeadlessLoop(func() bool { m.setChrome(chrome); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { m.setChrome(chrome); return true })
 	return m, chrome
 }
 
@@ -111,30 +111,30 @@ func TestTheMicrophoneModuleFollowsTheServerAndWhatCaptures(t *testing.T) {
 	ctx, srv, cams, shares := captureFixture(t)
 	cfg := ctx.Config.Microphone
 	m, chrome := newMicrophoneOnHeadlessLoop(t, ctx)
-	waitHeadless(t, "the microphone", func() bool {
+	waitHeadless(t, m.ctx.loop, "the microphone", func() bool {
 		return chrome.Visible() && m.btn.Label().Text() == "100%" && m.mic.Visible() && m.mic.Name() == cfg.MicIcon(false).Name && m.face.micIcon == cfg.MicIcon(false)
 	})
-	if onHeadlessLoop(func() bool { return lit(m.mic) || m.camera.Visible() || m.screen.Visible() }) {
+	if onHeadlessLoop(m.ctx.loop, func() bool { return lit(m.mic) || m.camera.Visible() || m.screen.Visible() }) {
 		t.Fatal("the capture indicator lights with nothing capturing")
 	}
 
 	srv.PutSourceOutput(recording(41, 3, "lys-shell", os.Getpid()))
 	srv.PutSourceOutput(recording(40, 2, "OBS", 4242))
 	srv.PutSourceOutput(recording(42, 3, "Firefox", 4343))
-	waitHeadless(t, "the microphone lit", func() bool { return lit(m.mic) && strings.Contains(m.mic.InlineStyle(), cfg.CaptureColor.ToCSS()) })
+	waitHeadless(t, m.ctx.loop, "the microphone lit", func() bool { return lit(m.mic) && strings.Contains(m.mic.InlineStyle(), cfg.CaptureColor.ToCSS()) })
 	srv.RemoveSourceOutput(42)
-	waitHeadless(t, "the microphone out again", func() bool { return !lit(m.mic) && m.mic.InlineStyle() == "" })
-	if onHeadlessLoop(func() bool { return lit(m.mic) }) {
+	waitHeadless(t, m.ctx.loop, "the microphone out again", func() bool { return !lit(m.mic) && m.mic.InlineStyle() == "" })
+	if onHeadlessLoop(m.ctx.loop, func() bool { return lit(m.mic) }) {
 		t.Error("a monitor recording or lys-shell's own recorder lights the microphone")
 	}
 
 	cams.set(privacy.CameraUser{PID: 777, Name: "zoom", Device: "/dev/video0"})
-	waitHeadless(t, "the camera lit", func() bool { return m.camera.Visible() && !m.screen.Visible() && !lit(m.mic) })
+	waitHeadless(t, m.ctx.loop, "the camera lit", func() bool { return m.camera.Visible() && !m.screen.Visible() && !lit(m.mic) })
 	cams.set()
 	shares.set(chromeShare)
-	waitHeadless(t, "the screen lit", func() bool { return m.screen.Visible() && !m.camera.Visible() })
+	waitHeadless(t, m.ctx.loop, "the screen lit", func() bool { return m.screen.Visible() && !m.camera.Visible() })
 	shares.set()
-	waitHeadless(t, "the indicator off", func() bool { return !m.screen.Visible() && !m.camera.Visible() && !lit(m.mic) })
+	waitHeadless(t, m.ctx.loop, "the indicator off", func() bool { return !m.screen.Visible() && !m.camera.Visible() && !lit(m.mic) })
 
 	if err := applyAudioBuiltin(context.Background(), ctx.Pulse, audioBuiltin{target: audioSpeaker}); err != nil {
 		t.Fatal(err)
@@ -142,15 +142,15 @@ func TestTheMicrophoneModuleFollowsTheServerAndWhatCaptures(t *testing.T) {
 	if err := applyAudioBuiltin(context.Background(), ctx.Pulse, audioBuiltin{target: audioMic}); err != nil {
 		t.Fatal(err)
 	}
-	waitHeadless(t, "the microphone muted", func() bool {
+	waitHeadless(t, m.ctx.loop, "the microphone muted", func() bool {
 		return m.face.micIcon == cfg.MicIcon(true) && m.mic.Name() == cfg.MicIcon(true).Name && m.mic.Err() == nil &&
 			m.face.description == i18n.T("bar-audio-muted", i18n.Str("level", "100%"))
 	})
 
 	srv.RemoveSink(1)
-	waitHeadless(t, "the microphone after the speaker left", func() bool { return chrome.Visible() && m.btn.Label().Text() == "100%" })
+	waitHeadless(t, m.ctx.loop, "the microphone after the speaker left", func() bool { return chrome.Visible() && m.btn.Label().Text() == "100%" })
 	srv.RemoveSource(3)
-	waitHeadless(t, "the module hidden without a microphone", func() bool { return !chrome.Visible() })
+	waitHeadless(t, ctx.loop, "the module hidden without a microphone", func() bool { return !chrome.Visible() })
 }
 
 func TestTheMicrophoneModuleNeedsItsSourceAndHidesOnAFailedRead(t *testing.T) {
@@ -161,10 +161,10 @@ func TestTheMicrophoneModuleNeedsItsSourceAndHidesOnAFailedRead(t *testing.T) {
 	buf := logtest.Capture(t)
 	ctx.Pulse = &fakePulseSource{err: errors.New("broken pipe"), ticks: make(chan struct{})}
 	_, chrome := newMicrophoneOnHeadlessLoop(t, ctx)
-	if onHeadlessLoop(chrome.Visible) {
+	if onHeadlessLoop(ctx.loop, chrome.Visible) {
 		t.Error("shown after a failed read")
 	}
-	if got := onHeadlessLoop(buf.String); !strings.Contains(got, "microphone: first read: ") || !strings.Contains(got, "broken pipe") {
+	if got := onHeadlessLoop(ctx.loop, buf.String); !strings.Contains(got, "microphone: first read: ") || !strings.Contains(got, "broken pipe") {
 		t.Errorf("log = %q, want the failure with its module", got)
 	}
 }

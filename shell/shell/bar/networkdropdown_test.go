@@ -27,9 +27,9 @@ import (
 // under root — the real input path for a row's SetOnClickWithin and
 // its buttons. It runs on the headless loop, as input does, so a
 // refresher applying a re-read never races the layout or the click.
-func clickAt(t *testing.T, root, target widget.Widget) {
+func clickAt(t *testing.T, loop eventLoop, root, target widget.Widget) {
 	t.Helper()
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(loop, func() bool {
 		widget.SizeWithin(root, widget.Size{W: 500, H: 400})
 		root.Arrange(render.Rect{X: 0, Y: 0, W: 500, H: 400})
 		b := target.(widget.Boundser).Bounds()
@@ -360,25 +360,25 @@ func TestNetworkDropdownListsAndConnects(t *testing.T) {
 		<-refuse
 		return &network.ConnectError{Failure: network.FailureAuth}
 	})
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		v.password.secret.entry.SetText("hunter2")
 		v.password.connect()
 		return true
 	})
-	if onHeadlessLoop(func() bool { return v.state != netConnecting || itemText(v.active.wifi, "title") == "" }) {
+	if onHeadlessLoop(v.ctx.loop, func() bool { return v.state != netConnecting || itemText(v.active.wifi, "title") == "" }) {
 		t.Error("connecting state not shown")
 	}
 	close(refuse)
-	waitHeadless(t, "the re-prompt", func() bool { return v.state == netPasswordEntry && v.password.errLabel.Visible() })
+	waitHeadless(t, v.ctx.loop, "the re-prompt", func() bool { return v.state == netPasswordEntry && v.password.errLabel.Visible() })
 	<-stepped
 	settleNetReads(t, v)
-	if got := onHeadlessLoop(v.password.errLabel.Text); got != i18n.T("dropdown-network-error-wrong-password") {
+	if got := onHeadlessLoop(v.ctx.loop, v.password.errLabel.Text); got != i18n.T("dropdown-network-error-wrong-password") {
 		t.Errorf("error = %q", got)
 	}
 	if c, _, _, _, _ := wifi.calls(); len(c) != 1 || c[0].path != "/ap/1" || c[0].password != "hunter2" {
 		t.Errorf("connect = %+v", c)
 	}
-	if onHeadlessLoop(v.password.secret.entry.Text) != "" {
+	if onHeadlessLoop(v.ctx.loop, v.password.secret.entry.Text) != "" {
 		t.Error("the refused password stayed in the box")
 	}
 
@@ -387,13 +387,13 @@ func TestNetworkDropdownListsAndConnects(t *testing.T) {
 	wifi.setConnect(func(func(network.DeviceState)) error {
 		return &network.ConnectError{Failure: network.FailureTimeout}
 	})
-	onHeadlessLoop(func() bool { v.password.cancel(); return true })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.password.cancel(); return true })
 	src.setSnap(network.Snapshot{WifiEnabled: true})
 	settleNetReads(t, v)
-	onHeadlessLoop(func() bool { v.selectNetwork("cafe"); return true })
-	waitHeadless(t, "the failure", func() bool { return v.progress.err != "" })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.selectNetwork("cafe"); return true })
+	waitHeadless(t, v.ctx.loop, "the failure", func() bool { return v.progress.err != "" })
 	settleNetReads(t, v)
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		if detail := itemText(v.active.wifi, "description"); detail != i18n.T("dropdown-network-error-timeout") || !v.active.badge.Visible() || v.active.wifiSignal.glyph.Name() != "ld-wifi-off-symbolic" || v.active.wifiSignal.Value() != 0 {
 			t.Errorf("error card = %q badge %v", detail, v.active.badge.Visible())
 		}
@@ -436,28 +436,28 @@ func TestNetworkDropdownStaleSearchAndForget(t *testing.T) {
 		t.Errorf("searching: state %d step %q", v.state, v.progress.step)
 	}
 	close(scanGate)
-	waitHeadless(t, "the not-found", func() bool { return v.progress.err == i18n.T("dropdown-network-error-not-found") })
+	waitHeadless(t, v.ctx.loop, "the not-found", func() bool { return v.progress.err == i18n.T("dropdown-network-error-not-found") })
 	if c, _, _, _, _ := wifi.calls(); len(c) != 0 {
 		t.Error("a stale row connected to its dead path")
 	}
 	// A known network can be forgotten from its row.
 	doOnLoopOf(v.ctx, func() { v.forget("cafe") })
-	waitHeadless(t, "the forget", func() bool { _, f, _, _, _ := wifi.calls(); return len(f) == 1 })
+	waitHeadless(t, v.ctx.loop, "the forget", func() bool { _, f, _, _, _ := wifi.calls(); return len(f) == 1 })
 }
 
 func TestNetworkDropdownScansWhenEmptyAndToggles(t *testing.T) {
 	wifi := &fakeWifiCtl{}
 	v, _, _ := newNetTestView(t, network.Snapshot{WifiEnabled: true}, netDeps{wifiCtl: wifi})
-	waitHeadless(t, "the opening scan", func() bool { _, _, _, s, _ := wifi.calls(); return s == 1 && v.state == netNormal })
-	if onHeadlessLoop(func() bool { return !v.noNetworks.Visible() || v.listCard.Visible() }) {
+	waitHeadless(t, v.ctx.loop, "the opening scan", func() bool { _, _, _, s, _ := wifi.calls(); return s == 1 && v.state == netNormal })
+	if onHeadlessLoop(v.ctx.loop, func() bool { return !v.noNetworks.Visible() || v.listCard.Visible() }) {
 		t.Error("an empty scan: want the no-networks state")
 	}
 	// The view lives on the loop: the test drives it there, never
 	// beside a refresh the toggle's goroutine hands back.
-	onHeadlessLoop(func() bool { v.wifiSwitch.SetOn(false); return true })
-	waitHeadless(t, "the toggle", func() bool { _, _, e, _, _ := wifi.calls(); return len(e) == 1 && !e[0] })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.wifiSwitch.SetOn(false); return true })
+	waitHeadless(t, v.ctx.loop, "the toggle", func() bool { _, _, e, _, _ := wifi.calls(); return len(e) == 1 && !e[0] })
 	// A backend change moves the switch without writing back.
-	onHeadlessLoop(func() bool { v.apply(netState{snap: network.Snapshot{WifiEnabled: true}}); return true })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.apply(netState{snap: network.Snapshot{WifiEnabled: true}}); return true })
 	if _, _, e, _, _ := wifi.calls(); len(e) != 1 {
 		t.Error("syncing the switch wrote wifi state back")
 	}
@@ -520,7 +520,7 @@ func TestNetworkFormsHoldTheKeyboardWhileTheyShow(t *testing.T) {
 	ask := func(uuid string) *widget.Entry {
 		agent.setRequest(&secrets.Request{UUID: uuid, Name: "Work VPN", Fields: []secrets.Field{{Key: "password", Secret: true}}})
 		settleNetReads(t, v)
-		return onHeadlessLoop(func() *widget.Entry { return v.secret.entries[0].entry })
+		return onHeadlessLoop(v.ctx.loop, func() *widget.Entry { return v.secret.entries[0].entry })
 	}
 
 	entry := ask("u1")
@@ -612,7 +612,7 @@ func TestNetworkRowsActivateAndForget(t *testing.T) {
 	if len(treetest.WithClass(cafe, "network-item-trailing")) != 0 {
 		t.Error("an unsaved network carries the forget slot")
 	}
-	clickAt(t, cafe, security)
+	clickAt(t, v.ctx.loop, cafe, security)
 	if v.state != netPasswordEntry || pop.focused != v.password.secret.entry {
 		t.Errorf("a click on the security line did not select: state %d focus %v", v.state, pop.focused)
 	}
@@ -639,12 +639,12 @@ func TestNetworkRowsActivateAndForget(t *testing.T) {
 	}
 	alerts := &fakeAlert{}
 	doOnLoopOf(v.ctx, func() { v.ctx.Alert = alerts.ask })
-	clickAt(t, saved, forget)
+	clickAt(t, v.ctx.loop, saved, forget)
 	if len(alerts.specs) != 1 {
 		t.Fatalf("alerts = %+v, want the forget asked first", alerts.specs)
 	}
 	doOnLoopOf(v.ctx, func() { alerts.answers[0](true) })
-	waitHeadless(t, "the forget", func() bool { _, f, _, _, _ := wifi.calls(); return len(f) == 1 && f[0] == "saved" })
+	waitHeadless(t, v.ctx.loop, "the forget", func() bool { _, f, _, _, _ := wifi.calls(); return len(f) == 1 && f[0] == "saved" })
 	if v.selection != nil && v.selection.ssid == "saved" {
 		t.Error("the forget button also selected the row")
 	}
@@ -660,14 +660,14 @@ func TestNetworkRowsActivateAndForget(t *testing.T) {
 	if name == nil {
 		t.Fatal("no name label in the row")
 	}
-	clickAt(t, saved, name)
+	clickAt(t, v.ctx.loop, saved, name)
 	// The selection went straight to connecting: the watch records the
 	// connect, and its completion lands back on the loop.
-	waitHeadless(t, "the connect", func() bool {
+	waitHeadless(t, v.ctx.loop, "the connect", func() bool {
 		c, _, _, _, _ := wifi.calls()
 		return len(c) == 1 && c[0].path == "/ap/3" && c[0].password == ""
 	})
-	waitHeadless(t, "the connect finished", func() bool { return v.state == netNormal })
+	waitHeadless(t, v.ctx.loop, "the connect finished", func() bool { return v.state == netNormal })
 }
 
 // .dropdown-content is on the root content wrapper — active
@@ -711,9 +711,9 @@ func TestNetworkScanButtonGhostIcon(t *testing.T) {
 	v, _, _ := newNetTestView(t, network.Snapshot{WifiEnabled: true}, netDeps{wifiCtl: &fakeWifiCtl{}})
 	// The empty list scans on open; its completion restyles the button
 	// off the test goroutine, so read on the loop.
-	ghostIcon, filled := onHeadlessLoop(func() bool {
+	ghostIcon, filled := onHeadlessLoop(v.ctx.loop, func() bool {
 		return widget.HasClass(v.scanBtn, css.Ghost) && widget.HasClass(v.scanBtn, css.Icon) && widget.HasClass(v.scanBtn, "network-scan-btn")
-	}), onHeadlessLoop(func() bool {
+	}), onHeadlessLoop(v.ctx.loop, func() bool {
 		return widget.HasClass(v.scanBtn, css.Secondary) || widget.HasClass(v.scanBtn, css.SuggestedAction)
 	})
 	if !ghostIcon {
@@ -744,7 +744,7 @@ func TestNetworkEmptyStatesCarryTheSmIcon(t *testing.T) {
 // The wifi tile swaps wifi for error; it never wears both.
 func TestNetworkWifiTileSwapsWifiForError(t *testing.T) {
 	v, _, _ := newNetTestView(t, network.Snapshot{WifiEnabled: true}, netDeps{wifiCtl: &fakeWifiCtl{}})
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		v.progress = netProgress{err: "no answer"}
 		v.active.apply(v.cur.snap, v.progress)
 		return true
@@ -752,7 +752,7 @@ func TestNetworkWifiTileSwapsWifiForError(t *testing.T) {
 	if !v.active.wifi.HasClass("error") || v.active.wifi.HasClass("wifi") {
 		t.Error("a failed join left the tile in its wifi state")
 	}
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		v.progress = netProgress{}
 		v.active.apply(v.cur.snap, v.progress)
 		return true
@@ -791,7 +791,7 @@ func TestNetworkActiveCardSeparatesOnlyShownRows(t *testing.T) {
 	if n := shown(); n != 0 {
 		t.Errorf("wired alone: %d separators shown, want none", n)
 	}
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		v.active.apply(network.Snapshot{HasWired: true, Wired: network.StatusConnected, Wifi: network.StatusConnected, WifiSSID: "mine"}, netProgress{})
 		return true
 	})
@@ -843,7 +843,7 @@ func TestNetworkActiveStatusesEndTogether(t *testing.T) {
 	}, netDeps{wifiCtl: &fakeWifiCtl{}})
 	settleNetReads(t, v)
 	arrangeDropdown(v.ctx, v, 340, 900)
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		wired := treetest.WithClass(v.active.wired, "network-connection-status")[0].(*widget.Label).Bounds()
 		wifi := v.active.wifiStatus.Bounds()
 		if wired.X+wired.W != wifi.X+wifi.W {
@@ -942,7 +942,7 @@ func TestNetworkActiveRowActionsAreReachedByTab(t *testing.T) {
 		router.KeyAction(widget.KeyEnter, 0)
 		return nil
 	})
-	waitHeadless(t, "the disconnect", func() bool { _, _, _, _, d := wifi.calls(); return d == 1 })
+	waitHeadless(t, v.ctx.loop, "the disconnect", func() bool { _, _, _, _, d := wifi.calls(); return d == 1 })
 }
 
 func TestNetworkConnectingRowHasNoActionsForTheKeyboard(t *testing.T) {
@@ -981,15 +981,15 @@ func TestNetworkForgetRunsOnlyWhenAccepted(t *testing.T) {
 	if len(alerts.specs) != 1 || plain(alerts.specs[0].message) != "Forget saved?" || alerts.specs[0].accept != i18n.T("dropdown-network-forget") || alerts.specs[0].cancel != i18n.T("dropdown-network-cancel") {
 		t.Fatalf("alerts = %+v, want the forget question", alerts.specs)
 	}
-	onHeadlessLoop(func() bool { alerts.answers[0](false); return true })
+	onHeadlessLoop(v.ctx.loop, func() bool { alerts.answers[0](false); return true })
 	settleNetReads(t, v)
 	if _, f, _, _, _ := wifi.calls(); len(f) != 0 {
 		t.Fatalf("a cancelled forget forgot %v", f)
 	}
-	onHeadlessLoop(func() bool { v.askForget("saved", v.forget); alerts.answers[1](true); return true })
-	waitHeadless(t, "the forget", func() bool { _, f, _, _, _ := wifi.calls(); return slices.Equal(f, []string{"saved"}) })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.askForget("saved", v.forget); alerts.answers[1](true); return true })
+	waitHeadless(t, v.ctx.loop, "the forget", func() bool { _, f, _, _, _ := wifi.calls(); return slices.Equal(f, []string{"saved"}) })
 	settleNetReads(t, v)
-	if onHeadlessLoop(func() bool { return v.actionFailed.Visible() }) {
+	if onHeadlessLoop(v.ctx.loop, func() bool { return v.actionFailed.Visible() }) {
 		t.Error("a forget that went through shows an error")
 	}
 }
@@ -1002,9 +1002,9 @@ func TestNetworkRefusedForgetShowsWhy(t *testing.T) {
 	}
 	v, _, _ := newNetTestView(t, network.Snapshot{WifiEnabled: true}, netDeps{wifiCtl: wifi})
 	settleNetReads(t, v)
-	onHeadlessLoop(func() bool { v.forget("saved"); return true })
-	waitHeadless(t, "the refusal", func() bool { return v.actionFailed.Visible() })
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool { v.forget("saved"); return true })
+	waitHeadless(t, v.ctx.loop, "the refusal", func() bool { return v.actionFailed.Visible() })
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		wantFailure(t, "a refused forget", v.actionFailed, i18n.T("dropdown-network-error-forget", i18n.Str("name", "saved")), "not allowed")
 		return true
 	})
@@ -1015,7 +1015,7 @@ func TestNetworkActiveForgetAsksThenForgetsAndDisconnects(t *testing.T) {
 	v, _, _ := newNetTestView(t, network.Snapshot{WifiEnabled: true, Wifi: network.StatusConnected, WifiSSID: "home"}, netDeps{wifiCtl: wifi})
 	settleNetReads(t, v)
 	alerts := &fakeAlert{}
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		v.ctx.Alert = alerts.ask
 		findButton(v.active.trailing.Page("actions"), "network-action-forget").OnClick()
 		return true
@@ -1023,13 +1023,13 @@ func TestNetworkActiveForgetAsksThenForgetsAndDisconnects(t *testing.T) {
 	if len(alerts.specs) != 1 || plain(alerts.specs[0].message) != "Forget home?" {
 		t.Fatalf("alerts = %+v, want the forget question", alerts.specs)
 	}
-	onHeadlessLoop(func() bool { alerts.answers[0](false); return true })
+	onHeadlessLoop(v.ctx.loop, func() bool { alerts.answers[0](false); return true })
 	settleNetReads(t, v)
 	if _, f, _, _, d := wifi.calls(); len(f) != 0 || d != 0 {
 		t.Fatalf("a cancelled forget forgot %v and disconnected %d times", f, d)
 	}
-	onHeadlessLoop(func() bool { v.active.forget(); alerts.answers[1](true); return true })
-	waitHeadless(t, "the forget and disconnect", func() bool { _, f, _, _, d := wifi.calls(); return slices.Equal(f, []string{"home"}) && d == 1 })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.active.forget(); alerts.answers[1](true); return true })
+	waitHeadless(t, v.ctx.loop, "the forget and disconnect", func() bool { _, f, _, _, d := wifi.calls(); return slices.Equal(f, []string{"home"}) && d == 1 })
 }
 
 func TestNetworkActiveForgetRefusedKeepsTheConnection(t *testing.T) {
@@ -1037,8 +1037,8 @@ func TestNetworkActiveForgetRefusedKeepsTheConnection(t *testing.T) {
 	v, _, _ := newNetTestView(t, network.Snapshot{WifiEnabled: true, Wifi: network.StatusConnected, WifiSSID: "home"}, netDeps{wifiCtl: wifi})
 	settleNetReads(t, v)
 	alerts := &fakeAlert{}
-	onHeadlessLoop(func() bool { v.ctx.Alert = alerts.ask; v.active.forget(); alerts.answers[0](true); return true })
-	waitHeadless(t, "the refusal", func() bool { return v.actionFailed.Visible() })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.ctx.Alert = alerts.ask; v.active.forget(); alerts.answers[0](true); return true })
+	waitHeadless(t, v.ctx.loop, "the refusal", func() bool { return v.actionFailed.Visible() })
 	if _, _, _, _, d := wifi.calls(); d != 0 {
 		t.Error("a refused forget still disconnected")
 	}
@@ -1052,7 +1052,7 @@ func TestNetworkListKeepsItsRowsWhenNothingChanged(t *testing.T) {
 	v, _, _ := newNetTestView(t, network.Snapshot{WifiEnabled: true}, netDeps{wifiCtl: wifi})
 	settleNetReads(t, v)
 	rows := func() []widget.Widget {
-		return onHeadlessLoop(func() []widget.Widget { return treetest.WithClass(v.list, "network-ap") })
+		return onHeadlessLoop(v.ctx.loop, func() []widget.Widget { return treetest.WithClass(v.list, "network-ap") })
 	}
 	before := rows()
 	v.refresh()
@@ -1076,7 +1076,7 @@ func TestNetworkSavedEnterpriseConnectsByItsProfile(t *testing.T) {
 	}
 	v, _, _ := newNetTestView(t, network.Snapshot{WifiEnabled: true}, netDeps{wifiCtl: wifi})
 	settleNetReads(t, v)
-	titles := onHeadlessLoop(func() []string {
+	titles := onHeadlessLoop(v.ctx.loop, func() []string {
 		var out []string
 		for _, w := range treetest.WithClass(v.list, "network-ap") {
 			out = append(out, itemText(w, "title"))
@@ -1086,12 +1086,12 @@ func TestNetworkSavedEnterpriseConnectsByItsProfile(t *testing.T) {
 	if !slices.Equal(titles, []string{"corp", "eduroam"}) {
 		t.Fatalf("rows = %v, want the unsaved corp and the saved eduroam", titles)
 	}
-	onHeadlessLoop(func() bool { v.selectNetwork("eduroam"); return true })
-	waitHeadless(t, "the connect", func() bool { c, _, _, _, _ := wifi.calls(); return len(c) == 1 })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.selectNetwork("eduroam"); return true })
+	waitHeadless(t, v.ctx.loop, "the connect", func() bool { c, _, _, _, _ := wifi.calls(); return len(c) == 1 })
 	if c, _, _, _, _ := wifi.calls(); c[0].path != "/ap/7" || c[0].password != "" {
 		t.Errorf("connect = %+v, want eduroam's access point with no password, so its profile is used", c[0])
 	}
-	if onHeadlessLoop(func() bool { return v.password.Visible() || v.enterprise.Visible() }) {
+	if onHeadlessLoop(v.ctx.loop, func() bool { return v.password.Visible() || v.enterprise.Visible() }) {
 		t.Error("a saved enterprise network asked for a sign-in")
 	}
 }
@@ -1100,13 +1100,13 @@ func openHiddenForm(t *testing.T, wifi *fakeWifiCtl) (*networkView, *fakePopover
 	t.Helper()
 	v, _, pop := newNetTestView(t, network.Snapshot{WifiEnabled: true}, netDeps{wifiCtl: wifi})
 	settleNetReads(t, v)
-	row := onHeadlessLoop(func() widget.Widget {
+	row := onHeadlessLoop(v.ctx.loop, func() widget.Widget {
 		if !v.hiddenCard.Visible() || v.hidden.Visible() {
 			t.Error("at rest: want the hidden-network row, not its form")
 		}
 		return treetest.WithClass(v.hiddenCard, "network-hidden-join")[0]
 	})
-	clickAt(t, v, row)
+	clickAt(t, v.ctx.loop, v, row)
 	return v, pop
 }
 
@@ -1128,13 +1128,13 @@ func TestNetworkHiddenFormJoinsByNameAndPassword(t *testing.T) {
 		findButton(v.hidden, "network-hidden-connect").OnClick()
 		return nil
 	})
-	waitHeadless(t, "the join", func() bool { return len(wifi.hiddenJoins()) == 1 })
+	waitHeadless(t, v.ctx.loop, "the join", func() bool { return len(wifi.hiddenJoins()) == 1 })
 	j := wifi.hiddenJoins()[0]
 	if j.net.Name() != "lab" || j.net.Security() != network.SecurityWPA2 || j.password != "correct horse" {
 		t.Errorf("joined %q (%v) with %q, want lab, WPA2, the typed password", j.net.Name(), j.net.Security(), j.password)
 	}
-	waitHeadless(t, "the join finished", func() bool { return v.state == netNormal })
-	if onHeadlessLoop(func() bool { return v.hidden.Visible() || v.hidden.password.entry.Text() != "" }) {
+	waitHeadless(t, v.ctx.loop, "the join finished", func() bool { return v.state == netNormal })
+	if onHeadlessLoop(v.ctx.loop, func() bool { return v.hidden.Visible() || v.hidden.password.entry.Text() != "" }) {
 		t.Error("the form or its password outlived the join")
 	}
 }
@@ -1142,7 +1142,7 @@ func TestNetworkHiddenFormJoinsByNameAndPassword(t *testing.T) {
 func TestNetworkHiddenFormRefusesWhatCannotBeJoined(t *testing.T) {
 	wifi := &fakeWifiCtl{}
 	v, _ := openHiddenForm(t, wifi)
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		f := v.hidden
 		connect := findButton(f, "network-hidden-connect")
 		connect.OnClick()
@@ -1167,7 +1167,7 @@ func TestNetworkHiddenFormRefusesWhatCannotBeJoined(t *testing.T) {
 	if joins := wifi.hiddenJoins(); len(joins) != 0 {
 		t.Fatalf("refused forms joined %+v", joins)
 	}
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		f := v.hidden
 		f.security.SetSelected(slices.Index(hiddenSecurities, network.SecurityNone))
 		if f.passwordField.Visible() {
@@ -1176,7 +1176,7 @@ func TestNetworkHiddenFormRefusesWhatCannotBeJoined(t *testing.T) {
 		findButton(f, "network-hidden-connect").OnClick()
 		return true
 	})
-	waitHeadless(t, "the open join", func() bool { return len(wifi.hiddenJoins()) == 1 })
+	waitHeadless(t, v.ctx.loop, "the open join", func() bool { return len(wifi.hiddenJoins()) == 1 })
 	if j := wifi.hiddenJoins()[0]; j.net.Security() != network.SecurityNone || j.password != "" {
 		t.Errorf("joined %+v, want an open network with no password", j)
 	}
@@ -1185,7 +1185,7 @@ func TestNetworkHiddenFormRefusesWhatCannotBeJoined(t *testing.T) {
 func TestNetworkHiddenFormCancelGoesBack(t *testing.T) {
 	wifi := &fakeWifiCtl{}
 	v, _ := openHiddenForm(t, wifi)
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		v.hidden.password.entry.SetText("secret")
 		findButton(v.hidden, "network-hidden-cancel").OnClick()
 		if v.hidden.Visible() || !v.hiddenCard.Visible() || v.state != netNormal || v.hidden.password.entry.Text() != "" {
@@ -1201,7 +1201,7 @@ func TestNetworkHiddenFormCancelGoesBack(t *testing.T) {
 func TestNetworkHiddenFormJoinsASavedNetworkWithoutAPassword(t *testing.T) {
 	wifi := &fakeWifiCtl{known: map[string]bool{"lab": true}}
 	v, _ := openHiddenForm(t, wifi)
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		v.hidden.name.SetText("lab")
 		findButton(v.hidden, "network-hidden-connect").OnClick()
 		if v.hidden.errLabel.Visible() {
@@ -1209,7 +1209,7 @@ func TestNetworkHiddenFormJoinsASavedNetworkWithoutAPassword(t *testing.T) {
 		}
 		return true
 	})
-	waitHeadless(t, "the join", func() bool { return len(wifi.hiddenJoins()) == 1 })
+	waitHeadless(t, v.ctx.loop, "the join", func() bool { return len(wifi.hiddenJoins()) == 1 })
 	if j := wifi.hiddenJoins()[0]; j.net.Name() != "lab" || j.password != "" {
 		t.Errorf("joined %q with %q, want lab by its saved profile", j.net.Name(), j.password)
 	}
@@ -1222,7 +1222,7 @@ func TestNetworkPasswordFormRefusesAnEmptyPassword(t *testing.T) {
 	wifi := &fakeWifiCtl{aps: []network.AccessPoint{netAP("home", 80, network.SecurityWPA2, "/ap/1")}}
 	v, _, _ := newNetTestView(t, network.Snapshot{WifiEnabled: true, HasWifi: true}, netDeps{wifiCtl: wifi})
 	settleNetReads(t, v)
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		v.selectNetwork("home")
 		if v.state != netPasswordEntry || widget.IsEnabled(v.password.connectBtn) {
 			t.Errorf("an empty form: state %d, Connect enabled %v; want the form with Connect disabled", v.state, widget.IsEnabled(v.password.connectBtn))
@@ -1261,7 +1261,7 @@ func TestNetworkRowsTakeNoClicksWhileConnecting(t *testing.T) {
 	v, _, _ := newNetTestView(t, network.Snapshot{WifiEnabled: true, HasWifi: true}, netDeps{wifiCtl: wifi})
 	settleNetReads(t, v)
 	enabled := func() (list, hidden bool) {
-		onHeadlessLoop(func() bool {
+		onHeadlessLoop(v.ctx.loop, func() bool {
 			list, hidden = widget.IsEnabled(v.listCard), widget.IsEnabled(v.hiddenCard)
 			return true
 		})
@@ -1270,15 +1270,15 @@ func TestNetworkRowsTakeNoClicksWhileConnecting(t *testing.T) {
 	if list, hidden := enabled(); !list || !hidden {
 		t.Fatalf("before any connection: list %v, hidden row %v; want both taking clicks", list, hidden)
 	}
-	onHeadlessLoop(func() bool { v.selectNetwork("cafe"); return true })
-	if onHeadlessLoop(func() bool { return v.state != netConnecting }) {
+	onHeadlessLoop(v.ctx.loop, func() bool { v.selectNetwork("cafe"); return true })
+	if onHeadlessLoop(v.ctx.loop, func() bool { return v.state != netConnecting }) {
 		t.Fatal("selecting cafe did not start connecting")
 	}
 	if list, hidden := enabled(); list || hidden {
 		t.Errorf("connecting: list %v, hidden row %v; want neither taking clicks", list, hidden)
 	}
 	close(release)
-	waitHeadless(t, "the connection to settle", func() bool { return v.state == netNormal })
+	waitHeadless(t, v.ctx.loop, "the connection to settle", func() bool { return v.state == netNormal })
 	if list, hidden := enabled(); !list || !hidden {
 		t.Errorf("settled: list %v, hidden row %v; want both taking clicks again", list, hidden)
 	}
@@ -1294,26 +1294,26 @@ func TestNetworkRefusedSwitchAndDisconnectShowWhy(t *testing.T) {
 	wifi := &fakeWifiCtl{known: map[string]bool{"home": true}, enableErr: errors.New("rfkill blocked"), disconErr: errors.New("busy")}
 	v, _, _ := newNetTestView(t, network.Snapshot{WifiEnabled: true, HasWifi: true, Wifi: network.StatusConnected, WifiSSID: "home"}, netDeps{wifiCtl: wifi})
 	settleNetReads(t, v)
-	onHeadlessLoop(func() bool { v.wifiToggled(false); return true })
-	waitHeadless(t, "the refused switch", v.actionFailed.Visible)
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool { v.wifiToggled(false); return true })
+	waitHeadless(t, v.ctx.loop, "the refused switch", v.actionFailed.Visible)
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		wantFailure(t, "a refused switch", v.actionFailed, i18n.T("dropdown-network-error-wifi-off"), "rfkill blocked")
 		return true
 	})
 	settleNetReads(t, v)
-	onHeadlessLoop(func() bool { v.active.disconnect(); return true })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.active.disconnect(); return true })
 	refusedDisconnect := i18n.T("dropdown-network-error-disconnect", i18n.Str("name", "home"))
-	waitHeadless(t, "the refused disconnect", func() bool {
+	waitHeadless(t, v.ctx.loop, "the refused disconnect", func() bool {
 		return v.actionFailed.Title() == refusedDisconnect && v.actionFailed.Description() == "busy"
 	})
 	wifi.mu.Lock()
 	wifi.enableErr = nil
 	wifi.mu.Unlock()
 	settleNetReads(t, v)
-	onHeadlessLoop(func() bool { v.wifiToggled(true); return true })
-	waitHeadless(t, "the switch that goes through", func() bool { _, _, on, _, _ := wifi.calls(); return len(on) == 2 })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.wifiToggled(true); return true })
+	waitHeadless(t, v.ctx.loop, "the switch that goes through", func() bool { _, _, on, _, _ := wifi.calls(); return len(on) == 2 })
 	settleNetReads(t, v)
-	if onHeadlessLoop(v.actionFailed.Visible) {
-		t.Errorf("a switch that went through left %q", onHeadlessLoop(v.actionFailed.Title))
+	if onHeadlessLoop(v.ctx.loop, v.actionFailed.Visible) {
+		t.Errorf("a switch that went through left %q", onHeadlessLoop(v.ctx.loop, v.actionFailed.Title))
 	}
 }

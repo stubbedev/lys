@@ -99,11 +99,11 @@ func TestATrayEntryHoldsItsButtonWhileItsMenuIsOpen(t *testing.T) {
 		t.Fatal("the tray holds no entry for the item")
 	}
 	openTrayMenu(t, m, key)
-	if !onHeadlessLoop(func() bool { return m.entries[key].button.HasState(widget.StateChecked) }) {
+	if !onHeadlessLoop(m.ctx.loop, func() bool { return m.entries[key].button.HasState(widget.StateChecked) }) {
 		t.Error("the open menu left its entry unmarked, want the held button state")
 	}
-	onHeadlessLoop(func() bool { m.closeMenu(); return true })
-	if onHeadlessLoop(func() bool { return m.entries[key].button.HasState(widget.StateChecked) }) {
+	onHeadlessLoop(m.ctx.loop, func() bool { m.closeMenu(); return true })
+	if onHeadlessLoop(m.ctx.loop, func() bool { return m.entries[key].button.HasState(widget.StateChecked) }) {
 		t.Error("the closed menu kept its entry marked")
 	}
 }

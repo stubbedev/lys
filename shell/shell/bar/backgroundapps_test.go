@@ -116,7 +116,7 @@ func followBackgroundApps(t *testing.T, serve bool) (*fakeMonitor, *stopRecorder
 
 func backgroundIndicator(t *testing.T, ctx ModuleContext) (*countIndicator, *widget.Box) {
 	t.Helper()
-	m, err := onHeadlessLoop(func() moduleResult {
+	m, err := onHeadlessLoop(ctx.loop, func() moduleResult {
 		m, err := newBackgroundApps(ctx)
 		return moduleResult{m, err}
 	}).unpack()
@@ -126,21 +126,21 @@ func backgroundIndicator(t *testing.T, ctx ModuleContext) (*countIndicator, *wid
 	ind := m.(*countIndicator)
 	t.Cleanup(ind.Stop)
 	chrome := widget.NewBox(widget.Row, 0, 0)
-	onHeadlessLoop(func() bool { ind.setChrome(chrome); return true })
+	onHeadlessLoop(ctx.loop, func() bool { ind.setChrome(chrome); return true })
 	return ind, chrome
 }
 
 func TestBackgroundAppsAreListedAndStopKillsTheInstance(t *testing.T) {
 	f, rec, ctx := followBackgroundApps(t, true)
 	ind, chrome := backgroundIndicator(t, ctx)
-	if onHeadlessLoop(chrome.Visible) {
+	if onHeadlessLoop(ctx.loop, chrome.Visible) {
 		t.Fatal("the indicator shows with nothing in the background")
 	}
 	f.set(t, backgroundApp("org.gnome.Fractal", "1234", "Syncing messages"), backgroundApp("com.example.Unlisted", "77", "Playing"))
-	waitHeadless(t, "two background apps", func() bool { return chrome.Visible() && ind.btn.Label().Text() == "2" })
+	waitHeadless(t, ind.ctx.loop, "two background apps", func() bool { return chrome.Visible() && ind.btn.Label().Text() == "2" })
 
 	v := openView(t, ctx, backgroundAppsDropdown).(*backgroundAppsView)
-	labels := onHeadlessLoop(func() []string { return treetest.Labels(v) })
+	labels := onHeadlessLoop(v.ctx.loop, func() []string { return treetest.Labels(v) })
 	for _, want := range []string{"Fractal", "Syncing messages", "com.example.Unlisted", "Playing"} {
 		if !slices.Contains(labels, want) {
 			t.Errorf("dropdown labels %q lack %q", labels, want)
@@ -162,17 +162,17 @@ func TestBackgroundAppsAreListedAndStopKillsTheInstance(t *testing.T) {
 	}
 
 	f.set(t, backgroundApp("com.example.Unlisted", "77", "Playing"))
-	waitHeadless(t, "the removed app's row gone", func() bool {
+	waitHeadless(t, v.ctx.loop, "the removed app's row gone", func() bool {
 		return len(treetest.WithClass(v, "background-apps-dropdown-row")) == 1 && !slices.Contains(treetest.Labels(v), "Fractal")
 	})
-	waitHeadless(t, "one background app", func() bool { return ind.btn.Label().Text() == "1" })
+	waitHeadless(t, ind.ctx.loop, "one background app", func() bool { return ind.btn.Label().Text() == "1" })
 
-	stops := onHeadlessLoop(func() []widget.Widget { return treetest.WithClass(v, "background-apps-stop") })
+	stops := onHeadlessLoop(v.ctx.loop, func() []widget.Widget { return treetest.WithClass(v, "background-apps-stop") })
 	if len(stops) != 1 {
 		t.Fatalf("%d stop buttons, want one per app", len(stops))
 	}
-	onHeadlessLoop(func() bool { stops[0].(*widget.Button).ClickAt(widget.Point{}); return true })
-	waitHeadless(t, "the kill", func() bool { return len(rec.recorded()) == 1 })
+	onHeadlessLoop(ctx.loop, func() bool { stops[0].(*widget.Button).ClickAt(widget.Point{}); return true })
+	waitHeadless(t, ctx.loop, "the kill", func() bool { return len(rec.recorded()) == 1 })
 	if got := rec.recorded(); !slices.Equal(got, []string{"77"}) {
 		t.Errorf("Stop stopped %q, want instance 77", got)
 	}
@@ -202,9 +202,9 @@ func TestABackgroundAppStopIsPendingToastsAndRetries(t *testing.T) {
 	ctx.Toast = shown.record
 	f.set(t, backgroundApp("org.gnome.Fractal", "1234", "Syncing messages"))
 	v := openView(t, ctx, backgroundAppsDropdown).(*backgroundAppsView)
-	waitHeadless(t, "the app listed", func() bool { return slices.Contains(treetest.Labels(v), "Fractal") })
+	waitHeadless(t, v.ctx.loop, "the app listed", func() bool { return slices.Contains(treetest.Labels(v), "Fractal") })
 	failed := i18n.T("dropdown-background-apps-stop-failed", i18n.Str("app", "Fractal"))
-	checkStopButton(t, v, v.rebuild, "background-apps-stop", gate, shown, failed, "Fractal")
+	checkStopButton(t, v.ctx.loop, v, v.rebuild, "background-apps-stop", gate, shown, failed, "Fractal")
 	if got := rec.recorded(); !slices.Equal(got, []string{"1234"}) {
 		t.Errorf("stopped %q, want instance 1234 once", got)
 	}
@@ -213,11 +213,11 @@ func TestABackgroundAppStopIsPendingToastsAndRetries(t *testing.T) {
 func TestNoBackgroundMonitorShowsNoIndicator(t *testing.T) {
 	_, _, ctx := followBackgroundApps(t, false)
 	_, chrome := backgroundIndicator(t, ctx)
-	if onHeadlessLoop(chrome.Visible) {
+	if onHeadlessLoop(ctx.loop, chrome.Visible) {
 		t.Error("the indicator shows with no background monitor on the bus")
 	}
 	v := openView(t, ctx, backgroundAppsDropdown).(*backgroundAppsView)
-	if rows := onHeadlessLoop(func() []widget.Widget { return treetest.WithClass(v, "background-apps-dropdown-row") }); len(rows) != 0 {
+	if rows := onHeadlessLoop(v.ctx.loop, func() []widget.Widget { return treetest.WithClass(v, "background-apps-dropdown-row") }); len(rows) != 0 {
 		t.Errorf("%d rows with no background monitor", len(rows))
 	}
 }

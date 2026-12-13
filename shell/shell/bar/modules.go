@@ -182,6 +182,9 @@ type ModuleContext struct {
 	// gen is the mount generation the module belongs to; a config
 	// reload retires it, so the old modules' scheduled work stops.
 	gen *mountGen
+	// loop runs the modules' work: the application, or a headlessLoop
+	// in headless construction.
+	loop eventLoop
 	// factories builds the modules a layout names
 	// (builtinFactories).
 	factories map[string]Factory
@@ -208,10 +211,23 @@ type ModuleContext struct {
 	Alert func(spec alertSpec, answer func(accepted bool))
 }
 
+// eventLoop runs work on the goroutine that owns the widget trees: the
+// application, or a headlessLoop.
+type eventLoop interface{ Invoke(fn func()) }
+
 // headlessLoop stands in for the loop goroutine of a headless context
-// (tests): work Invoke would marshal runs inline under it, so widget
-// state is touched by one goroutine at a time either way.
-var headlessLoop sync.Mutex
+// (tests): work runs inline under its lock, so widget state is touched
+// by one goroutine at a time either way.
+type headlessLoop struct{ sync.Mutex }
+
+func newHeadlessLoop() *headlessLoop { return &headlessLoop{} }
+
+// Invoke runs fn inline under the loop's lock.
+func (l *headlessLoop) Invoke(fn func()) {
+	l.Lock()
+	defer l.Unlock()
+	fn()
+}
 
 // sliderLoop is the loop a slider's work runs on: Invoke, and the
 // context's clock.
@@ -219,9 +235,8 @@ func (c ModuleContext) sliderLoop() widgets.Loop {
 	return widgets.Loop{Invoke: c.Invoke, Clock: c.Clock}
 }
 
-// Invoke marshals fn onto the loop goroutine, or for a headless context
-// runs it inline under headlessLoop. A retired generation's work is
-// dropped either way.
+// Invoke marshals fn onto the context's loop. A retired generation's
+// work is dropped.
 func (c ModuleContext) Invoke(fn func()) {
 	c.onLoop(func() {
 		if !c.gen.retiredNow() {
@@ -234,18 +249,9 @@ func (c ModuleContext) Invoke(fn func()) {
 // land nowhere.
 func (c ModuleContext) fileIcons() *widgets.FileIcons { return c.FileIcons.Through(c.Invoke) }
 
-// onLoop marshals fn onto the loop goroutine, or for a headless context
-// runs it inline under headlessLoop, whether or not the context's
-// generation has retired since.
-func (c ModuleContext) onLoop(fn func()) {
-	if c.App == nil {
-		headlessLoop.Lock()
-		defer headlessLoop.Unlock()
-		fn()
-		return
-	}
-	c.App.Invoke(fn)
-}
+// onLoop marshals fn onto the context's loop, whether or not the
+// context's generation has retired since.
+func (c ModuleContext) onLoop(fn func()) { c.loop.Invoke(fn) }
 
 // configKey names what a snapshot's module samples: bars of one snapshot share
 // it, and a reload starts afresh.

@@ -42,7 +42,7 @@ func (f *fakeTimers) fire() {
 func urgentStrip(t *testing.T, hub *pollHub) (*cwsModule, *fakeTimers) {
 	t.Helper()
 	m := newTestCws(t, config.DefaultsWorkspaces().View(compositor.Sway), newFakeCws(cwsCostWorkspaces(), nil))
-	onHeadlessLoop(func() bool { m.blink.close(); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { m.blink.close(); return true })
 	timers := &fakeTimers{}
 	m.blink = newUrgentBlink(m.strip, hub, timers.Every, m.ctx.Invoke)
 	return m, timers
@@ -56,12 +56,12 @@ func TestUrgentBlinkHoldsWhileLockedOrIdle(t *testing.T) {
 	hub := newPollHub()
 	m, timers := urgentStrip(t, hub)
 	seg := m.strip.Segments().Segment(0)
-	urgentShown := func() bool { return onHeadlessLoop(func() bool { return widget.HasClass(seg, "urgent") }) }
-	onHeadlessLoop(func() bool { m.blink.set(true); return true })
+	urgentShown := func() bool { return onHeadlessLoop(m.ctx.loop, func() bool { return widget.HasClass(seg, "urgent") }) }
+	onHeadlessLoop(m.ctx.loop, func() bool { m.blink.set(true); return true })
 	if len(timers.running) != 1 || timers.every[0] != cwsBlinkInterval {
 		t.Fatalf("an urgent workspace holds %d timers every %v, want one every %v", len(timers.running), timers.every, cwsBlinkInterval)
 	}
-	onHeadlessLoop(func() bool { timers.fire(); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { timers.fire(); return true })
 	if urgentShown() {
 		t.Fatal("a pulse left the urgent mark shown")
 	}
@@ -79,17 +79,17 @@ func TestUrgentBlinkHoldsWhileLockedOrIdle(t *testing.T) {
 		if len(timers.running) != 1 {
 			t.Errorf("back from %s: %d pulse timers, want the pulse again", name, len(timers.running))
 		}
-		onHeadlessLoop(func() bool { timers.fire(); return true })
+		onHeadlessLoop(m.ctx.loop, func() bool { timers.fire(); return true })
 		if urgentShown() {
 			t.Errorf("back from %s: an interval did not pulse", name)
 		}
-		onHeadlessLoop(func() bool { timers.fire(); return true })
+		onHeadlessLoop(m.ctx.loop, func() bool { timers.fire(); return true })
 	}
-	onHeadlessLoop(func() bool { m.blink.set(false); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { m.blink.set(false); return true })
 	if len(timers.running) != 0 {
 		t.Errorf("without urgency the loop holds %d pulse timers, want none", len(timers.running))
 	}
-	onHeadlessLoop(func() bool { m.blink.close(); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { m.blink.close(); return true })
 	hub.setLocked(false)
 	hub.waitWork()
 	if len(timers.running) != 0 {
@@ -105,7 +105,7 @@ func TestUrgentBlinkDamagesOnlyTheUrgentSegment(t *testing.T) {
 	m := newCwsModuleOnHeadlessLoop(ctx, cwsSpec{kind: compositor.Sway, flavor: barview.FlavorWorkspaces, cfg: config.DefaultsWorkspaces().View(compositor.Sway)}, newFakeCws(cwsCostWorkspaces(), nil))
 	bar, size := cwsBar(t, ctx, m)
 	layout := func() []render.Rect {
-		return onHeadlessLoop(func() []render.Rect {
+		return onHeadlessLoop(ctx.loop, func() []render.Rect {
 			widget.SizeWithin(bar, availSize(size.W, size.H))
 			bar.Arrange(render.Rect{W: size.W, H: size.H})
 			rects, _ := widget.CollectDamage(bar)
@@ -115,7 +115,7 @@ func TestUrgentBlinkDamagesOnlyTheUrgentSegment(t *testing.T) {
 	layout()
 	urgent := m.strip.Segments().Segment(0).Bounds()
 	for i := range 2 {
-		onHeadlessLoop(func() bool { m.blink.tick(); return true })
+		onHeadlessLoop(m.ctx.loop, func() bool { m.blink.tick(); return true })
 		rects := layout()
 		if len(rects) == 0 {
 			t.Fatalf("pulse %d damaged nothing", i)

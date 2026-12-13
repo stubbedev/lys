@@ -331,10 +331,10 @@ func TestAToneTypedFromTheActionsBecomesTheConfiguredDefault(t *testing.T) {
 	var set [][2]any
 	refused := errors.New("config: save: read-only file system")
 	var saveErr error
-	ctx := ModuleContext{SetConfig: func(path string, value any, done func(error)) {
+	ctx := headless(t, ModuleContext{SetConfig: func(path string, value any, done func(error)) {
 		set = append(set, [2]any{path, value})
 		done(saveErr)
-	}}
+	}})
 	cfg := config.Defaults()
 	cfg.Launcher.Emoji.SkinTone = config.SkinToneMediumLight
 	d := panelDeps(func() *config.Config { return cfg }, func() ModuleContext { return ctx }, panelExtras{})()

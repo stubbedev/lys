@@ -104,7 +104,7 @@ func startEchoTray(t *testing.T, echo bool) (*systrayModule, *echoMenu, string) 
 	ctx := newTestContext(t, config.Defaults())
 	ctx.SNI, ctx.Tray = store, NewTrayService(host)
 	var module Module
-	onHeadlessLoop(func() bool { module, err = ctx.create("systray"); return true })
+	onHeadlessLoop(ctx.loop, func() bool { module, err = ctx.create("systray"); return true })
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -127,7 +127,7 @@ func startEchoTray(t *testing.T, echo bool) (*systrayModule, *echoMenu, string) 
 		t.Fatalf("register: %v", err)
 	}
 	key := conn.Names()[0] + echoItemPath
-	waitHeadless(t, "the echo item's button", func() bool { _, ok := m.entries[key]; return ok })
+	waitHeadless(t, m.ctx.loop, "the echo item's button", func() bool { _, ok := m.entries[key]; return ok })
 	return m, menu, key
 }
 
@@ -150,13 +150,13 @@ func menuLabels(m *systrayModule) []string {
 func TestSystrayMenuOpensWithOneAboutToShow(t *testing.T) {
 	m, menu, key := startEchoTray(t, true)
 	openTrayMenu(t, m, key)
-	waitHeadless(t, "the re-read of the answered layout", func() bool {
+	waitHeadless(t, m.ctx.loop, "the re-read of the answered layout", func() bool {
 		return menu.reads.Load() >= 2 && len(menuLabels(m)) == 2
 	})
 	if n := menu.shown.Load(); n != 1 {
 		t.Errorf("AboutToShow calls = %d, want 1 for one opening", n)
 	}
-	if got := onHeadlessLoop(func() []string { return menuLabels(m) }); len(got) != 2 || got[1] != "row 1" {
+	if got := onHeadlessLoop(m.ctx.loop, func() []string { return menuLabels(m) }); len(got) != 2 || got[1] != "row 1" {
 		t.Errorf("rows = %q, want the two of the answered layout", got)
 	}
 	if n := menu.reads.Load(); n != 2 {
@@ -172,7 +172,7 @@ func TestSystrayMenuLayoutUpdateSkipsAboutToShow(t *testing.T) {
 	if err := menu.relayout(func(int32) int32 { return 4 }); err != nil {
 		t.Fatalf("LayoutUpdated: %v", err)
 	}
-	waitHeadless(t, "the four rows of the new layout", func() bool { return len(menuLabels(m)) == 4 })
+	waitHeadless(t, m.ctx.loop, "the four rows of the new layout", func() bool { return len(menuLabels(m)) == 4 })
 	if n := menu.shown.Load(); n != 1 {
 		t.Errorf("AboutToShow calls = %d, want only the opening's", n)
 	}
@@ -185,23 +185,23 @@ func TestSystraySubmenuOpenSendsItsAboutToShow(t *testing.T) {
 	m, menu, key := startEchoTray(t, false)
 	menu.subRows.Store(1)
 	openTrayMenu(t, m, key)
-	waitHeadless(t, "the submenu row", func() bool {
+	waitHeadless(t, m.ctx.loop, "the submenu row", func() bool {
 		return m.menu != nil && len(m.menu.items) == 1 && len(m.menu.items[0].Items) == 1
 	})
 	if ids := menu.shownID.Load(); !slices.Equal(ids, []int32{0}) {
 		t.Fatalf("opening the menu sent AboutToShow for %v, want the root alone", ids)
 	}
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(m.ctx.loop, func() bool {
 		if open := m.menu.items[0].OnOpen; open != nil {
 			open()
 		}
 		return true
 	})
-	waitHeadless(t, "the submenu's AboutToShow", func() bool { return len(menu.shownID.Load()) == 2 })
+	waitHeadless(t, m.ctx.loop, "the submenu's AboutToShow", func() bool { return len(menu.shownID.Load()) == 2 })
 	if ids := menu.shownID.Load(); ids[1] != 1 {
 		t.Errorf("the submenu sent AboutToShow for %d, want its row's id 1", ids[1])
 	}
-	waitHeadless(t, "the submenu's new rows", func() bool {
+	waitHeadless(t, m.ctx.loop, "the submenu's new rows", func() bool {
 		return m.menu != nil && len(m.menu.items[0].Items) == 2
 	})
 }
@@ -224,7 +224,7 @@ func TestSystrayMenuShowsWithoutWaitingForAboutToShow(t *testing.T) {
 			t.Cleanup(func() { close(stall) })
 			menu.stall.Store(stall)
 			openTrayMenu(t, m, key)
-			waitHeadless(t, "the menu's rows", func() bool { return len(menuLabels(m)) == tc.rows })
+			waitHeadless(t, m.ctx.loop, "the menu's rows", func() bool { return len(menuLabels(m)) == tc.rows })
 			if n := menu.shown.Load(); n != 1 {
 				t.Errorf("AboutToShow calls = %d, want 1 for one opening", n)
 			}

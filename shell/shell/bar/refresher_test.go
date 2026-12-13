@@ -38,7 +38,7 @@ func TestRefresherOrdersAndCoalesces(t *testing.T) {
 	}
 	r := newRefresher(ctx, ctx.Life(), read, func(n int) { applied = append(applied, n) })
 	allow := func(n int32) { allowed.Store(n) }
-	appliedSoFar := func() []int { return onHeadlessLoop(func() []int { return slices.Clone(applied) }) }
+	appliedSoFar := func() []int { return onHeadlessLoop(ctx.loop, func() []int { return slices.Clone(applied) }) }
 
 	allow(1)
 	r.request()
@@ -51,14 +51,14 @@ func TestRefresherOrdersAndCoalesces(t *testing.T) {
 	close(first)
 	second := <-gates // the three requests are one more read
 	close(second)
-	waitHeadless(t, "both reads applied", func() bool { return len(applied) == 2 })
+	waitHeadless(t, ctx.loop, "both reads applied", func() bool { return len(applied) == 2 })
 	if got := appliedSoFar(); !slices.Equal(got, []int{1, 2}) {
 		t.Errorf("applied = %v, want 1 then 2", got)
 	}
 	if got := reads.Load(); got != 2 {
 		t.Errorf("reads = %d, want 2: 3 requests during a read are one more read", got)
 	}
-	if got := onHeadlessLoop(func() []int { return thenSaw }); !slices.Equal(got, []int{1, 2}) {
+	if got := onHeadlessLoop(ctx.loop, func() []int { return thenSaw }); !slices.Equal(got, []int{1, 2}) {
 		t.Errorf("then ran after %v, want after the read that started after it", got)
 	}
 

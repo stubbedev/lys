@@ -162,11 +162,11 @@ func TestTheBrightnessDropdownSetsEveryDisplayToOneLevel(t *testing.T) {
 	if v.body.Visible() != "devices" || len(brightnessCards(v)) != 1 {
 		t.Fatalf("page %q with %d rows, want one row for both displays", v.body.Visible(), len(brightnessCards(v)))
 	}
-	if got := onHeadlessLoop(v.slider.Value); got != 40 {
+	if got := onHeadlessLoop(v.ctx.loop, v.slider.Value); got != 40 {
 		t.Errorf("slider = %v, want the mean 40", got)
 	}
 	doOnLoopOf(ctx, func() { v.slider.Knob.SetValue(70) })
-	waitHeadless(t, "both writes", func() bool { return len(source.recorded()) == 2 })
+	waitHeadless(t, ctx.loop, "both writes", func() bool { return len(source.recorded()) == 2 })
 	want := []brightnessSet{{"intel_backlight", 70}, {"ddci2c-12", 70}}
 	if got := source.recorded(); !slices.Equal(got, want) {
 		t.Errorf("sets = %+v, want %+v", got, want)
@@ -197,18 +197,18 @@ func TestBrightnessDropdownFollowsLevels(t *testing.T) {
 	}
 	ctx.Brightness = source
 	v := openView(t, ctx, brightnessDropdown).(*brightnessView)
-	slider := onHeadlessLoop(func() *widgets.DebouncedSlider { return v.slider })
+	slider := onHeadlessLoop(v.ctx.loop, func() *widgets.DebouncedSlider { return v.slider })
 
 	source.setDevices([]brightness.Device{{Name: "intel_backlight", Brightness: 80, Max: 100}})
 	source.ticks <- struct{}{}
-	waitHeadless(t, "the level update", func() bool { return slider.Value() == 80 })
+	waitHeadless(t, ctx.loop, "the level update", func() bool { return slider.Value() == 80 })
 	if len(source.recorded()) != 0 {
 		t.Error("a backend level change wrote the device back")
 	}
 
 	source.setDevices(nil)
 	source.ticks <- struct{}{}
-	waitHeadless(t, "the empty page", func() bool { return v.body.Visible() == "empty" })
+	waitHeadless(t, v.ctx.loop, "the empty page", func() bool { return v.body.Visible() == "empty" })
 
 	closeView(ctx, v)
 	source.setDevices([]brightness.Device{{Name: "intel_backlight", Brightness: 5, Max: 100}})
@@ -218,7 +218,7 @@ func TestBrightnessDropdownFollowsLevels(t *testing.T) {
 	}
 	// A tick after close never lands: the page stays empty.
 	time.Sleep(quietWindow)
-	if onHeadlessLoop(func() string { return v.body.Visible() }) != "empty" {
+	if onHeadlessLoop(v.ctx.loop, func() string { return v.body.Visible() }) != "empty" {
 		t.Fatal("a tick after close rebuilt the closed dropdown")
 	}
 }
@@ -250,10 +250,10 @@ func TestBrightnessSliderHoldsWhileItsWriteRuns(t *testing.T) {
 	ctx.Brightness = source
 	v := openView(t, ctx, brightnessDropdown).(*brightnessView)
 	slider := v.slider
-	onHeadlessLoop(func() bool { slider.Knob.SetValue(70); return true })
-	waitHeadless(t, "the write to start", func() bool { return len(source.recorded()) == 1 })
-	onHeadlessLoop(func() bool { v.apply(v.read(t.Context())); return true })
-	if got := onHeadlessLoop(slider.Value); got != 70 {
+	onHeadlessLoop(ctx.loop, func() bool { slider.Knob.SetValue(70); return true })
+	waitHeadless(t, ctx.loop, "the write to start", func() bool { return len(source.recorded()) == 1 })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.apply(v.read(t.Context())); return true })
+	if got := onHeadlessLoop(ctx.loop, slider.Value); got != 70 {
 		t.Errorf("the display's stale level moved the slider to %v while its write ran", got)
 	}
 	close(gate)
@@ -279,27 +279,27 @@ func TestBrightnessDropdownShowsAndResumesAutomaticBrightness(t *testing.T) {
 	ctx.AutoBrightness = auto
 	v := openView(t, ctx, brightnessDropdown).(*brightnessView)
 	card := v.auto
-	if onHeadlessLoop(card.card.Visible) {
+	if onHeadlessLoop(card.ctx.loop, card.card.Visible) {
 		t.Fatal("the card shows while the user alone sets the backlight")
 	}
 
 	auto.set(brightness.ControlFollowing)
-	waitHeadless(t, "the following card", func() bool {
+	waitHeadless(t, card.ctx.loop, "the following card", func() bool {
 		return card.card.Visible() && itemText(card.item, "description") == i18n.T("dropdown-brightness-auto-following")
 	})
-	if onHeadlessLoop(card.resume.Visible) {
+	if onHeadlessLoop(card.ctx.loop, card.resume.Visible) {
 		t.Error("following automatic brightness offers to resume")
 	}
 
 	auto.set(brightness.ControlPaused)
-	waitHeadless(t, "the paused card", func() bool {
+	waitHeadless(t, card.ctx.loop, "the paused card", func() bool {
 		return card.resume.Visible() && itemText(card.item, "description") == i18n.T("dropdown-brightness-auto-paused")
 	})
-	onHeadlessLoop(func() bool { card.resume.OnClick(); return true })
-	waitHeadless(t, "the resume call", func() bool { return auto.resumed() == 1 })
+	onHeadlessLoop(card.ctx.loop, func() bool { card.resume.OnClick(); return true })
+	waitHeadless(t, card.ctx.loop, "the resume call", func() bool { return auto.resumed() == 1 })
 
 	auto.set(brightness.ControlManual)
-	waitHeadless(t, "the card gone", func() bool { return !card.card.Visible() })
+	waitHeadless(t, card.ctx.loop, "the card gone", func() bool { return !card.card.Visible() })
 }
 
 // A change while the dropdown is hidden does not reach it; showing it
@@ -313,11 +313,11 @@ func TestBrightnessDropdownStopsFollowingControlWhileHidden(t *testing.T) {
 	hideView(ctx, v)
 	auto.set(brightness.ControlFollowing)
 	time.Sleep(quietWindow)
-	if onHeadlessLoop(v.auto.card.Visible) {
+	if onHeadlessLoop(v.ctx.loop, v.auto.card.Visible) {
 		t.Error("a change while hidden showed the card")
 	}
 	reopenView(ctx, v)
-	if !onHeadlessLoop(v.auto.card.Visible) {
+	if !onHeadlessLoop(v.ctx.loop, v.auto.card.Visible) {
 		t.Error("showing the dropdown again did not show the control it missed")
 	}
 }

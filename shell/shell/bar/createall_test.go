@@ -109,7 +109,7 @@ func TestModulesCarryTheirIcons(t *testing.T) {
 
 // itemsZone is a bar zone holding items.
 func itemsZone(items []config.BarItem, ctx ModuleContext) *widget.Box {
-	return onHeadlessLoop(func() *widget.Box {
+	return onHeadlessLoop(ctx.loop, func() *widget.Box {
 		zone := widget.NewBox(widget.Row, 0, 0)
 		appendItems(zone, items, ctx)
 		return zone

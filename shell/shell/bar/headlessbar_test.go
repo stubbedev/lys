@@ -36,7 +36,7 @@ func openHeadlessBar(t *testing.T, cfg *config.Config, layout config.BarLayout) 
 	t.Cleanup(func() { sess.Close() })
 	application := app.NewApplication(sess)
 	ctx := styledContext(t, cfg)
-	ctx.App = application
+	ctx.App, ctx.loop = application, application
 	ctx.Polls = testPollHub(t)
 	rt := &barRuntime{ctx: ctx, font: ctx.Font, style: *ctx.Style, moduleStyle: *ctx.Style}
 	rt.ctx.Dropdowns = newDropdownRegistry(application, rt.ctx, &rt.style)

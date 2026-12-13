@@ -103,8 +103,8 @@ func TestTheChargeCardShowsLysPowersPolicyOnly(t *testing.T) {
 	ctx.Charge = src
 	ctx.Battery = newFakeBattery(presentBattery())
 	v := openView(t, ctx, batteryDropdown).(*batteryView)
-	waitHeadless(t, "the battery page", func() bool { return v.body.Visible() == "battery" })
-	onHeadlessLoop(func() bool {
+	waitHeadless(t, v.ctx.loop, "the battery page", func() bool { return v.body.Visible() == "battery" })
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		if widget.IsVisible(v.chargeCard) || !widget.IsVisible(v.chargeUnsupported) {
 			t.Error("without lys-power the charge card shows, or the note does not")
 		}
@@ -112,8 +112,8 @@ func TestTheChargeCardShowsLysPowersPolicyOnly(t *testing.T) {
 	})
 
 	src.set(charge.State{Limit: charge.Limit90, Reason: charge.ReasonHolding, Dock: charge.DockDocked}, true)
-	waitHeadless(t, "the policy shown", func() bool { return widget.IsVisible(v.chargeFull) })
-	onHeadlessLoop(func() bool {
+	waitHeadless(t, v.ctx.loop, "the policy shown", func() bool { return widget.IsVisible(v.chargeFull) })
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		if widget.IsVisible(v.chargeUnsupported) {
 			t.Error("the unsupported note shows beside lys-power's policy")
 		}
@@ -123,13 +123,13 @@ func TestTheChargeCardShowsLysPowersPolicyOnly(t *testing.T) {
 		v.chargeFull.OnClick()
 		return true
 	})
-	waitHeadless(t, "the full charge asked for", func() bool { return src.requests() == 1 })
+	waitHeadless(t, ctx.loop, "the full charge asked for", func() bool { return src.requests() == 1 })
 
 	src.set(charge.State{Limit: charge.Limit90, Reason: charge.ReasonRequested, Dock: charge.DockDocked}, true)
-	waitHeadless(t, "the button hidden while charging to full", func() bool { return !widget.IsVisible(v.chargeFull) })
+	waitHeadless(t, v.ctx.loop, "the button hidden while charging to full", func() bool { return !widget.IsVisible(v.chargeFull) })
 
 	src.set(charge.State{Limit: charge.Limit90, Reason: charge.ReasonUnmanaged, Dock: charge.DockDocked}, true)
-	waitHeadless(t, "the note back for an unmanaged battery", func() bool {
+	waitHeadless(t, v.ctx.loop, "the note back for an unmanaged battery", func() bool {
 		return !widget.IsVisible(v.chargeCard) && widget.IsVisible(v.chargeUnsupported)
 	})
 }
@@ -141,10 +141,10 @@ func TestAFailedFullChargeSaysWhy(t *testing.T) {
 	ctx.Charge = src
 	ctx.Battery = newFakeBattery(presentBattery())
 	v := openView(t, ctx, batteryDropdown).(*batteryView)
-	waitHeadless(t, "the button", func() bool { return widget.IsVisible(v.chargeFull) })
-	onHeadlessLoop(func() bool { v.chargeFull.OnClick(); return true })
-	waitHeadless(t, "the failure shown", func() bool { return v.chargeFailed.Visible() })
-	onHeadlessLoop(func() bool {
+	waitHeadless(t, v.ctx.loop, "the button", func() bool { return widget.IsVisible(v.chargeFull) })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.chargeFull.OnClick(); return true })
+	waitHeadless(t, v.ctx.loop, "the failure shown", func() bool { return v.chargeFailed.Visible() })
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		if v.chargeFailed.Title() != i18n.T("dropdown-battery-charge-full-failed") || !v.chargeFull.Enabled() {
 			t.Errorf("alert %q, button enabled %v", v.chargeFailed.Title(), v.chargeFull.Enabled())
 		}

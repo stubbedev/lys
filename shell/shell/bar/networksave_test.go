@@ -45,7 +45,7 @@ func TestNetworkSaveOfferKeepsTheSignIn(t *testing.T) {
 		t.Fatalf("card visible %v title %q", f.Visible(), itemText(f.head, "title"))
 	}
 	doOnLoopOf(v.ctx, f.save)
-	waitHeadless(t, "the save", func() bool { return !f.saving && !f.Visible() })
+	waitHeadless(t, v.ctx.loop, "the save", func() bool { return !f.saving && !f.Visible() })
 	if got := logins.list(); len(got) != 1 || got[0] != "Office ann pw" {
 		t.Errorf("saved %q", got)
 	}
@@ -62,7 +62,7 @@ func TestNetworkSaveOfferRefusals(t *testing.T) {
 	v, _, _ := newNetTestView(t, network.Snapshot{}, netDeps{agent: agent, saveLogin: logins.save})
 	f := v.saveOffer
 	doOnLoopOf(v.ctx, f.save)
-	waitHeadless(t, "the refused save", func() bool { return !f.saving })
+	waitHeadless(t, v.ctx.loop, "the refused save", func() bool { return !f.saving })
 	if !f.Visible() || !f.errText.Visible() || !errors.Is(logins.err, vault.ErrItemExists) {
 		t.Errorf("a refused save: card %v, error shown %v", f.Visible(), f.errText.Visible())
 	}

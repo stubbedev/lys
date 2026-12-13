@@ -21,7 +21,7 @@ func TestByDefaultRestingOnAWorkspaceOpensNoPreviewAndCapturesNothing(t *testing
 	if m.preview != nil || m.previewOf != nil {
 		t.Fatal("the default workspaces module built a window preview")
 	}
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(m.ctx.loop, func() bool {
 		m.Attach(fakeHost{})
 		m.hoverSegment(0, m.strip.Segments().Segment(0), true)
 		m.hoverSegment(0, m.strip.Segments().Segment(0), false)
@@ -36,7 +36,7 @@ func TestWithWindowPreviewsRestingOnAWorkspacePreviewsItsWindows(t *testing.T) {
 	}
 	r := rigPreview(m.preview)
 	m.Attach(fakeHost{})
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(m.ctx.loop, func() bool {
 		m.hoverSegment(0, m.strip.Segments().Segment(0), true)
 		return true
 	})

@@ -264,8 +264,8 @@ func TestTheDockAreaAndWhatCoversIt(t *testing.T) {
 // user's systemd.
 func TestADockLaunchesAPinnedAppFromItsDesktopEntry(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "launched")
-	clickPinned(t, "Exec=sh -c 'echo once >> "+marker+"'\n", config.Defaults())
-	waitHeadless(t, "the entry's Exec run once", func() bool {
+	loop := clickPinned(t, "Exec=sh -c 'echo once >> "+marker+"'\n", config.Defaults())
+	waitHeadless(t, loop, "the entry's Exec run once", func() bool {
 		got, err := os.ReadFile(marker)
 		return err == nil && string(got) == "once\n"
 	})
@@ -281,8 +281,8 @@ func TestADockLaunchesAPinnedTerminalAppInTheTerminal(t *testing.T) {
 	}
 	cfg := config.Defaults()
 	cfg.Launcher.Terminal = terminal
-	clickPinned(t, "Terminal=true\nExec=sh --file=%f %c\n", cfg)
-	waitHeadless(t, "the terminal run with the entry's command", func() bool {
+	loop := clickPinned(t, "Terminal=true\nExec=sh --file=%f %c\n", cfg)
+	waitHeadless(t, loop, "the terminal run with the entry's command", func() bool {
 		got, err := os.ReadFile(marker)
 		return err == nil && string(got) == "[-e][sh][--file=][Touch Probe]"
 	})
@@ -290,7 +290,7 @@ func TestADockLaunchesAPinnedTerminalAppInTheTerminal(t *testing.T) {
 
 // clickPinned pins a desktop entry with the given Exec-side lines, waits
 // for the dock to show it, and clicks it.
-func clickPinned(t *testing.T, lines string, global *config.Config) {
+func clickPinned(t *testing.T, lines string, global *config.Config) eventLoop {
 	t.Helper()
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", dbustest.Start(t).Address)
 	data := t.TempDir()
@@ -308,19 +308,20 @@ func clickPinned(t *testing.T, lines string, global *config.Config) {
 	ctx := newTestContext(t, global)
 	ctx.Tasks = newTaskHub(&fakeToplevels{}, ctx.Invoke, nil)
 	var d *dock
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(ctx.loop, func() bool {
 		d = newDock(ctx, cfg, &app.Output{Name: "DP-1"}, func(time.Duration, func()) func() {
 			t.Error("a dock that does not auto-hide started a hide timer")
 			return func() {}
 		})
 		return true
 	})
-	t.Cleanup(func() { onHeadlessLoop(func() bool { d.close(); return true }) })
-	waitHeadless(t, "the desktop entry's name and icon", func() bool {
+	t.Cleanup(func() { onHeadlessLoop(d.ctx.loop, func() bool { d.close(); return true }) })
+	waitHeadless(t, d.ctx.loop, "the desktop entry's name and icon", func() bool {
 		e := d.entries["org.example.TouchProbe"]
 		return e.TooltipText() == "Touch Probe" && e.Icon() == "touch-probe"
 	})
-	onHeadlessLoop(func() bool { d.entries["org.example.TouchProbe"].ClickAt(widget.Point{}); return true })
+	onHeadlessLoop(d.ctx.loop, func() bool { d.entries["org.example.TouchProbe"].ClickAt(widget.Point{}); return true })
+	return ctx.loop
 }
 
 // fire runs the rig's hide timers that are still live.

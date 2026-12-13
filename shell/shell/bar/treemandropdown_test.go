@@ -107,7 +107,7 @@ func TestTreemanDropdownListAndCollapse(t *testing.T) {
 	next.Repos[0].Worktrees[1].Bucket = "up"
 	src.setStatus(next)
 	src.ticks <- struct{}{}
-	waitHeadless(t, "the refresh", func() bool { return treetest.WithClass(card, "treeman-wt")[1] != rows[1] })
+	waitHeadless(t, ctx.loop, "the refresh", func() bool { return treetest.WithClass(card, "treeman-wt")[1] != rows[1] })
 	if treetest.WithClass(v.list, "treeman-repo")[0] != card || treetest.WithClass(card, "treeman-wt")[0] != rows[0] {
 		t.Error("a refresh rebuilt a card or row that did not change")
 	}
@@ -198,7 +198,7 @@ func TestTreemanDropdownDetailAndActions(t *testing.T) {
 		v.confirmReset("/w/feat")
 		alerts.answers[1](true)
 	})
-	waitHeadless(t, "the actions", func() bool { return len(src.ran()) == 2 })
+	waitHeadless(t, ctx.loop, "the actions", func() bool { return len(src.ran()) == 2 })
 	// Each action runs on its own goroutine: the order is not theirs.
 	if got := slices.Sorted(slices.Values(src.ran())); !slices.Equal(got, []string{"db reset /w/feat", "prepare --worktree /w/feat"}) {
 		t.Errorf("ran = %q", got)
@@ -209,7 +209,7 @@ func TestTreemanDropdownDetailAndActions(t *testing.T) {
 	src.actionErr = errors.New("busy")
 	src.mu.Unlock()
 	doOnLoopOf(ctx, func() { v.run(treeman.ActionTeardown, "/w/feat") })
-	waitHeadless(t, "the failure toast", func() bool {
+	waitHeadless(t, ctx.loop, "the failure toast", func() bool {
 		toastMu.Lock()
 		defer toastMu.Unlock()
 		return len(toasts) == 1
@@ -223,7 +223,7 @@ func TestTreemanDropdownDetailAndActions(t *testing.T) {
 	next.Repos[0].Worktrees = next.Repos[0].Worktrees[:1]
 	src.setStatus(next)
 	src.ticks <- struct{}{}
-	waitHeadless(t, "back to the list", func() bool { return v.pages.Visible() == "list" })
+	waitHeadless(t, v.ctx.loop, "back to the list", func() bool { return v.pages.Visible() == "list" })
 	if itemText(v.title, "title") != i18n.T("dropdown-treeman-title") || v.back.Visible() {
 		t.Error("the header kept the detail state")
 	}
@@ -240,7 +240,7 @@ func TestTreemanTeardownRunsWithoutAsking(t *testing.T) {
 	slot := treetest.First[*widget.Stack](t, row)
 	path := row.TooltipText()
 	doOnLoopOf(ctx, treetest.Button(t, slot.Page("actions"), i18n.T("dropdown-treeman-action-teardown")).OnClick)
-	waitHeadless(t, "the teardown", func() bool { return slices.Equal(src.ran(), []string{"worktree delete " + path + " --yes"}) })
+	waitHeadless(t, ctx.loop, "the teardown", func() bool { return slices.Equal(src.ran(), []string{"worktree delete " + path + " --yes"}) })
 	if len(alerts.specs) != 0 {
 		t.Fatalf("the teardown asked %+v, want it to run without a question", alerts.specs)
 	}
@@ -283,7 +283,7 @@ func TestTreemanRowKeyboardReachesItsActions(t *testing.T) {
 		router.KeyAction(widget.KeyEnter, 0)
 		return nil
 	})
-	waitHeadless(t, "Enter on teardown to run it", func() bool {
+	waitHeadless(t, ctx.loop, "Enter on teardown to run it", func() bool {
 		return slices.Equal(src.ran(), []string{"worktree delete " + row.TooltipText() + " --yes"})
 	})
 	if len(alerts.specs) != 0 {
@@ -332,7 +332,7 @@ func TestTreemanPrepareButtonFinalizesAFailedWorktree(t *testing.T) {
 			}
 			b.OnClick()
 		})
-		waitHeadless(t, "the prepare action", func() bool { return len(src.ran()) == before+1 })
+		waitHeadless(t, ctx.loop, "the prepare action", func() bool { return len(src.ran()) == before+1 })
 		if got := src.ran()[before]; got != tc.ran {
 			t.Errorf("%s: prepare ran %q, want %q", tc.path, got, tc.ran)
 		}
@@ -444,7 +444,7 @@ func TestTreemanSearchFiltersTheList(t *testing.T) {
 	next.Repos[1].Worktrees[0].State = "preparing"
 	src.setStatus(next)
 	src.ticks <- struct{}{}
-	waitHeadless(t, "the refresh", func() bool { return v.status == next })
+	waitHeadless(t, v.ctx.loop, "the refresh", func() bool { return v.status == next })
 	if v.search.Text() != "FEAT" || len(shownCards(v)) != 1 || treetest.WithClass(shell, "treeman-wt")[0] != feat {
 		t.Errorf("a refresh while filtering: query %q, %d cards, row kept %v", v.search.Text(), len(shownCards(v)), treetest.WithClass(shell, "treeman-wt")[0] == feat)
 	}

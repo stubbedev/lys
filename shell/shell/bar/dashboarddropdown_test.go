@@ -671,8 +671,8 @@ func TestTheSaverToggleHoldsWhileItsWriteRunsAndSaysWhyItFailed(t *testing.T) {
 	if !saver.Enabled() || alert.Visible() {
 		t.Fatalf("before the write: saver enabled %v, alert %v", saver.Enabled(), alert.Visible())
 	}
-	onHeadlessLoop(func() bool { saver.OnClick(); return true })
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(ctx.loop, func() bool { saver.OnClick(); return true })
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		if saver.Enabled() {
 			t.Error("the saver toggle is sensitive while its write runs")
 		}
@@ -684,8 +684,8 @@ func TestTheSaverToggleHoldsWhileItsWriteRunsAndSaysWhyItFailed(t *testing.T) {
 		return true
 	})
 	close(pp.setGate)
-	waitHeadless(t, "the failure shown", func() bool { return alert.Visible() })
-	onHeadlessLoop(func() bool {
+	waitHeadless(t, ctx.loop, "the failure shown", func() bool { return alert.Visible() })
+	onHeadlessLoop(ctx.loop, func() bool {
 		if got := pp.sets(); len(got) != 1 {
 			t.Errorf("writes = %v, want one: a click while busy writes nothing", got)
 		}
@@ -707,16 +707,16 @@ func TestAQuickActionWriteThatGoesThroughClearsTheAlert(t *testing.T) {
 	v := openDashboard(t, ctx, noRadiosDashboard)
 	btn := quickActionButtons(t, v)[1]
 	alert := quickActionAlert(t, v)
-	onHeadlessLoop(func() bool { btn.OnClick(); return true })
-	waitHeadless(t, "the failure shown", func() bool { return alert.Visible() })
-	if got := onHeadlessLoop(alert.Title); got != i18n.T("dropdown-dashboard-bluetooth-failed") {
+	onHeadlessLoop(ctx.loop, func() bool { btn.OnClick(); return true })
+	waitHeadless(t, ctx.loop, "the failure shown", func() bool { return alert.Visible() })
+	if got := onHeadlessLoop(ctx.loop, alert.Title); got != i18n.T("dropdown-dashboard-bluetooth-failed") {
 		t.Errorf("the alert reads %q", got)
 	}
 	bt.mu.Lock()
 	delete(bt.fail, "enable")
 	bt.mu.Unlock()
-	onHeadlessLoop(func() bool { btn.OnClick(); return true })
-	waitHeadless(t, "the alert cleared", func() bool { return !alert.Visible() && btn.Enabled() })
+	onHeadlessLoop(ctx.loop, func() bool { btn.OnClick(); return true })
+	waitHeadless(t, ctx.loop, "the alert cleared", func() bool { return !alert.Visible() && btn.Enabled() })
 }
 
 // writeOutcome answers every write a fake makes with err and records
@@ -809,15 +809,15 @@ func TestTheVolumeAndMediaCardsSayWhyAWriteFailed(t *testing.T) {
 		ctx.Media = failingMedia{newFakeMedia(mpris.Player{BusName: "org.mpris.MediaPlayer2.x", Title: "Song", State: mpris.StatePlaying}), src}
 		v := openDashboard(t, ctx, noRadiosDashboard)
 		alert := classedAlert(t, v, c.alert)
-		if onHeadlessLoop(alert.Visible) {
+		if onHeadlessLoop(ctx.loop, alert.Visible) {
 			t.Fatalf("%s shows before any write", c.alert)
 		}
 		clickClassed(t, ctx, v, c.button)
 		if !<-src.deadline {
 			t.Errorf("%s: the write ran without a deadline", c.button)
 		}
-		waitHeadless(t, c.alert+" shown", alert.Visible)
-		onHeadlessLoop(func() bool {
+		waitHeadless(t, ctx.loop, c.alert+" shown", alert.Visible)
+		onHeadlessLoop(ctx.loop, func() bool {
 			if alert.Title() != i18n.T(c.title) || alert.Description() != src.err.Error() {
 				t.Errorf("%s reads %q / %q", c.alert, alert.Title(), alert.Description())
 			}
@@ -826,7 +826,7 @@ func TestTheVolumeAndMediaCardsSayWhyAWriteFailed(t *testing.T) {
 		src.err = nil
 		clickClassed(t, ctx, v, c.button)
 		<-src.deadline
-		waitHeadless(t, c.alert+" cleared", func() bool { return !alert.Visible() })
+		waitHeadless(t, ctx.loop, c.alert+" cleared", func() bool { return !alert.Visible() })
 		closeView(ctx, v)
 	}
 }
@@ -855,7 +855,7 @@ func TestSwitchingThePlayerSaysWhyItFailed(t *testing.T) {
 		v := openDashboard(t, ctx, noRadiosDashboard)
 		alert := classedAlert(t, v, "media-failed")
 		clickClassed(t, ctx, v, "media-switch-btn")
-		onHeadlessLoop(func() bool {
+		onHeadlessLoop(ctx.loop, func() bool {
 			if alert.Visible() != c.failed {
 				t.Errorf("%s: alert visible %v, want %v", c.name, alert.Visible(), c.failed)
 			}

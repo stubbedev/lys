@@ -111,7 +111,7 @@ func TestBrightnessModuleShowsAverageAndRestyles(t *testing.T) {
 	}
 	style := computeStyle(cfg, styling.Default())
 	m := &brightnessModule{
-		ctx:    ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, gen: testGen(t)},
+		ctx:    headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style}),
 		source: source,
 	}
 	m.btn = newBarButton(m.ctx, m.icon, "")
@@ -142,7 +142,7 @@ func TestBrightnessNoDevicesShowsDashes(t *testing.T) {
 	source := &fakeBrightnessSource{ticks: make(chan struct{}, 1)}
 	style := computeStyle(cfg, styling.Default())
 	m := &brightnessModule{
-		ctx:    ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, gen: testGen(t)},
+		ctx:    headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style}),
 		source: source,
 	}
 	m.btn = newBarButton(m.ctx, m.icon, "")
@@ -319,15 +319,15 @@ func TestBrightnessModuleShowsWhoSetsTheBacklight(t *testing.T) {
 		}
 	}
 	manual := shows("high", []string{"90%"}, []string{following, paused})
-	if !onHeadlessLoop(manual) {
+	if !onHeadlessLoop(ctx.loop, manual) {
 		t.Fatalf("manual: icon %q tooltip %q, want the level icon and the plain level", m.icon.Name(), m.btn.TooltipText())
 	}
 	auto.set(brightness.ControlFollowing)
-	waitHeadless(t, "the automatic icon and description", shows(brightnessAutoIcon, []string{following}, []string{paused}))
+	waitHeadless(t, ctx.loop, "the automatic icon and description", shows(brightnessAutoIcon, []string{following}, []string{paused}))
 	auto.set(brightness.ControlPaused)
-	waitHeadless(t, "the level icon described as paused", shows("high", []string{paused}, []string{following}))
+	waitHeadless(t, ctx.loop, "the level icon described as paused", shows("high", []string{paused}, []string{following}))
 	auto.set(brightness.ControlManual)
-	waitHeadless(t, "the manual look again", manual)
+	waitHeadless(t, ctx.loop, "the manual look again", manual)
 }
 
 // Without automatic brightness on the bus the module looks as it

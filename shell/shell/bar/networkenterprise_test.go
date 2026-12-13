@@ -25,7 +25,7 @@ func openEnterpriseForm(t *testing.T, deps netDeps, ssid string) (*networkView, 
 	t.Helper()
 	v, _, pop := newNetTestView(t, network.Snapshot{WifiEnabled: true}, deps)
 	settleNetReads(t, v)
-	onHeadlessLoop(func() bool { v.selectNetwork(ssid); return true })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.selectNetwork(ssid); return true })
 	return v, pop
 }
 
@@ -59,12 +59,12 @@ func TestNetworkUnsavedEnterpriseJoinsThroughItsSignIn(t *testing.T) {
 		findButton(f, "network-enterprise-connect").OnClick()
 		return nil
 	})
-	waitHeadless(t, "the join", func() bool { return len(wifi.enterpriseJoins()) == 1 })
+	waitHeadless(t, v.ctx.loop, "the join", func() bool { return len(wifi.enterpriseJoins()) == 1 })
 	if j := wifi.enterpriseJoins()[0]; j.path != "/ap/8" || j.eap.Method() != network.EAPPEAP {
 		t.Errorf("joined %s with %v, want corp's access point over PEAP", j.path, j.eap.Method())
 	}
-	waitHeadless(t, "the join finished", func() bool { return v.state == netNormal })
-	if onHeadlessLoop(func() bool { return v.enterprise.Visible() || v.enterprise.password.entry.Text() != "" }) {
+	waitHeadless(t, v.ctx.loop, "the join finished", func() bool { return v.state == netNormal })
+	if onHeadlessLoop(v.ctx.loop, func() bool { return v.enterprise.Visible() || v.enterprise.password.entry.Text() != "" }) {
 		t.Error("the form or its password outlived the join")
 	}
 	if c, _, _, _, _ := wifi.calls(); len(c) != 0 {
@@ -75,7 +75,7 @@ func TestNetworkUnsavedEnterpriseJoinsThroughItsSignIn(t *testing.T) {
 func TestNetworkTLSSignInTakesOnlyItsCertificateAndKey(t *testing.T) {
 	wifi := enterpriseWifi()
 	v, _ := openEnterpriseForm(t, netDeps{wifiCtl: wifi}, "corp")
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		f := v.enterprise
 		f.password.entry.SetText("left over")
 		f.method.SetSelected(slices.Index(network.EAPMethods, network.EAPTLS))
@@ -102,7 +102,7 @@ func TestNetworkTLSSignInTakesOnlyItsCertificateAndKey(t *testing.T) {
 		findButton(f, "network-enterprise-connect").OnClick()
 		return true
 	})
-	waitHeadless(t, "the join", func() bool { return len(wifi.enterpriseJoins()) == 1 })
+	waitHeadless(t, v.ctx.loop, "the join", func() bool { return len(wifi.enterpriseJoins()) == 1 })
 	if j := wifi.enterpriseJoins()[0]; j.eap.Method() != network.EAPTLS {
 		t.Errorf("joined over %v, want TLS", j.eap.Method())
 	}
@@ -111,7 +111,7 @@ func TestNetworkTLSSignInTakesOnlyItsCertificateAndKey(t *testing.T) {
 func TestNetworkEnterpriseFormRefusesWhatCannotSignIn(t *testing.T) {
 	wifi := enterpriseWifi()
 	v, _ := openEnterpriseForm(t, netDeps{wifiCtl: wifi}, "corp")
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		f := v.enterprise
 		connect := findButton(f, "network-enterprise-connect")
 		refused := func(step, id string) {
@@ -156,9 +156,9 @@ func TestNetworkRefusedEnterpriseSignInAsksAgain(t *testing.T) {
 			}
 			v, _ := openEnterpriseForm(t, netDeps{wifiCtl: wifi}, ssid)
 			if ssid == "eduroam" {
-				waitHeadless(t, "the saved profile's attempt", func() bool { c, _, _, _, _ := wifi.calls(); return len(c) == 1 })
+				waitHeadless(t, v.ctx.loop, "the saved profile's attempt", func() bool { c, _, _, _, _ := wifi.calls(); return len(c) == 1 })
 			} else {
-				onHeadlessLoop(func() bool {
+				onHeadlessLoop(v.ctx.loop, func() bool {
 					f := v.enterprise
 					f.identity.SetText("alice")
 					f.password.entry.SetText("wrong")
@@ -167,8 +167,8 @@ func TestNetworkRefusedEnterpriseSignInAsksAgain(t *testing.T) {
 					return true
 				})
 			}
-			waitHeadless(t, "the form back", func() bool { return v.state == netEnterpriseEntry })
-			onHeadlessLoop(func() bool {
+			waitHeadless(t, v.ctx.loop, "the form back", func() bool { return v.state == netEnterpriseEntry })
+			onHeadlessLoop(v.ctx.loop, func() bool {
 				f := v.enterprise
 				if !f.Visible() || v.password.Visible() {
 					t.Errorf("after a refused sign-in: enterprise form %v, password form %v; want the enterprise form", f.Visible(), v.password.Visible())
@@ -207,17 +207,17 @@ func TestNetworkEnterpriseCertificateComesFromTheFileChooser(t *testing.T) {
 	choose := func(a answer) {
 		t.Helper()
 		answers <- a
-		onHeadlessLoop(func() bool { findButton(v.enterprise, "network-enterprise-ca-cert-browse").OnClick(); return true })
+		onHeadlessLoop(v.ctx.loop, func() bool { findButton(v.enterprise, "network-enterprise-ca-cert-browse").OnClick(); return true })
 		if title := <-opened; title != i18n.T("dropdown-network-enterprise-ca-cert") {
 			t.Errorf("chooser title %q", title)
 		}
 	}
 	choose(answer{path: "/etc/ssl/campus-ca.pem"})
-	waitHeadless(t, "the picked path", func() bool { return v.enterprise.caCert.Text() == "/etc/ssl/campus-ca.pem" })
+	waitHeadless(t, v.ctx.loop, "the picked path", func() bool { return v.enterprise.caCert.Text() == "/etc/ssl/campus-ca.pem" })
 	choose(answer{err: fmt.Errorf("open: %w", portal.ErrCancelled)})
 	choose(answer{err: errors.New("no portal")})
-	waitHeadless(t, "the chooser's failure", func() bool { return v.enterprise.browseFailed.Visible() })
-	onHeadlessLoop(func() bool {
+	waitHeadless(t, v.ctx.loop, "the chooser's failure", func() bool { return v.enterprise.browseFailed.Visible() })
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		f := v.enterprise
 		if f.caCert.Text() != "/etc/ssl/campus-ca.pem" {
 			t.Errorf("a dismissed or failed chooser changed the path to %q", f.caCert.Text())
@@ -232,14 +232,14 @@ func TestNetworkEnterpriseCertificateComesFromTheFileChooser(t *testing.T) {
 
 func TestNetworkEnterprisePathsHaveNoChooserWithoutAPortal(t *testing.T) {
 	v, _ := openEnterpriseForm(t, netDeps{wifiCtl: enterpriseWifi()}, "corp")
-	if onHeadlessLoop(func() bool { return findButton(v.enterprise, "network-enterprise-ca-cert-browse") != nil }) {
+	if onHeadlessLoop(v.ctx.loop, func() bool { return findButton(v.enterprise, "network-enterprise-ca-cert-browse") != nil }) {
 		t.Error("a chooser button with no chooser behind it")
 	}
 }
 
 func chooseHiddenEnterprise(t *testing.T, v *networkView, name string) {
 	t.Helper()
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		f := v.hidden
 		f.name.SetText(name)
 		f.security.SetSelected(slices.Index(hiddenSecurities, network.SecurityEnterprise))
@@ -273,13 +273,13 @@ func TestNetworkHiddenEnterpriseJoinsThroughItsSignIn(t *testing.T) {
 		findButton(f, "network-enterprise-connect").OnClick()
 		return nil
 	})
-	waitHeadless(t, "the join", func() bool { return len(wifi.hiddenEnterpriseJoins()) == 1 })
+	waitHeadless(t, v.ctx.loop, "the join", func() bool { return len(wifi.hiddenEnterpriseJoins()) == 1 })
 	j := wifi.hiddenEnterpriseJoins()[0]
 	if j.net.Name() != "corp" || j.net.Security() != network.SecurityEnterprise || j.eap.Method() != network.EAPPEAP {
 		t.Errorf("joined %q (%v) over %v, want the hidden corp over PEAP", j.net.Name(), j.net.Security(), j.eap.Method())
 	}
-	waitHeadless(t, "the join finished", func() bool { return v.state == netNormal })
-	if onHeadlessLoop(func() bool { return v.enterprise.Visible() || v.enterprise.password.entry.Text() != "" }) {
+	waitHeadless(t, v.ctx.loop, "the join finished", func() bool { return v.state == netNormal })
+	if onHeadlessLoop(v.ctx.loop, func() bool { return v.enterprise.Visible() || v.enterprise.password.entry.Text() != "" }) {
 		t.Error("the form or its password outlived the join")
 	}
 	if len(wifi.hiddenJoins()) != 0 || len(wifi.enterpriseJoins()) != 0 {
@@ -291,7 +291,7 @@ func TestNetworkHiddenEnterpriseWithoutANameOpensNoSignIn(t *testing.T) {
 	wifi := &fakeWifiCtl{}
 	v, _ := openHiddenForm(t, wifi)
 	chooseHiddenEnterprise(t, v, "")
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		if v.enterprise.Visible() || !v.hidden.Visible() || v.state != netHiddenEntry {
 			t.Errorf("no name: enterprise form %v, hidden form %v, state %d; want the hidden form", v.enterprise.Visible(), v.hidden.Visible(), v.state)
 		}
@@ -309,11 +309,11 @@ func TestNetworkSavedHiddenEnterpriseJoinsByItsProfile(t *testing.T) {
 	wifi := &fakeWifiCtl{known: map[string]bool{"corp": true}}
 	v, _ := openHiddenForm(t, wifi)
 	chooseHiddenEnterprise(t, v, "corp")
-	waitHeadless(t, "the join", func() bool { return len(wifi.hiddenJoins()) == 1 })
+	waitHeadless(t, v.ctx.loop, "the join", func() bool { return len(wifi.hiddenJoins()) == 1 })
 	if j := wifi.hiddenJoins()[0]; j.net.Name() != "corp" || j.net.Security() != network.SecurityEnterprise || j.password != "" {
 		t.Errorf("joined %+v, want corp by its saved profile", j)
 	}
-	if onHeadlessLoop(func() bool { return v.enterprise.Visible() }) || len(wifi.hiddenEnterpriseJoins()) != 0 {
+	if onHeadlessLoop(v.ctx.loop, func() bool { return v.enterprise.Visible() }) || len(wifi.hiddenEnterpriseJoins()) != 0 {
 		t.Error("a saved hidden enterprise network asked for a sign-in")
 	}
 }
@@ -324,14 +324,14 @@ func TestNetworkRefusedHiddenEnterpriseSignInAsksAgain(t *testing.T) {
 	}}
 	v, _ := openHiddenForm(t, wifi)
 	chooseHiddenEnterprise(t, v, "corp")
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		fillPEAP(v.enterprise, "wrong")
 		findButton(v.enterprise, "network-enterprise-connect").OnClick()
 		return true
 	})
-	waitHeadless(t, "the refusal", func() bool { return len(wifi.hiddenEnterpriseJoins()) == 1 })
-	waitHeadless(t, "the form back", func() bool { return v.state == netEnterpriseEntry })
-	onHeadlessLoop(func() bool {
+	waitHeadless(t, v.ctx.loop, "the refusal", func() bool { return len(wifi.hiddenEnterpriseJoins()) == 1 })
+	waitHeadless(t, v.ctx.loop, "the form back", func() bool { return v.state == netEnterpriseEntry })
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		f := v.enterprise
 		if !f.Visible() || f.target.ssid() != "corp" || f.errLabel.Text() != i18n.T("dropdown-network-enterprise-error-auth") {
 			t.Errorf("after a refused sign-in: form %v for %q saying %q; want corp's sign-in saying it was refused", f.Visible(), f.target.ssid(), f.errLabel.Text())
@@ -343,8 +343,8 @@ func TestNetworkRefusedHiddenEnterpriseSignInAsksAgain(t *testing.T) {
 		return true
 	})
 	wifi.setConnect(nil)
-	onHeadlessLoop(func() bool { findButton(v.enterprise, "network-enterprise-connect").OnClick(); return true })
-	waitHeadless(t, "the second join", func() bool { return len(wifi.hiddenEnterpriseJoins()) == 2 })
+	onHeadlessLoop(v.ctx.loop, func() bool { findButton(v.enterprise, "network-enterprise-connect").OnClick(); return true })
+	waitHeadless(t, v.ctx.loop, "the second join", func() bool { return len(wifi.hiddenEnterpriseJoins()) == 2 })
 	if j := wifi.hiddenEnterpriseJoins()[1]; j.net.Name() != "corp" {
 		t.Errorf("asked again, then joined %q, want the hidden corp", j.net.Name())
 	}

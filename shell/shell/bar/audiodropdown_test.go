@@ -169,13 +169,13 @@ func TestAnAppRowWritesEveryStreamOfItsProcess(t *testing.T) {
 	ctx.Pulse = svc
 	v := openView(t, ctx, audioDropdown).(*audioView)
 
-	waitHeadless(t, "a row per process", func() bool { return len(v.apps.items) == 2 })
-	firefox := onHeadlessLoop(func() *appVolumeItem { return v.apps.items[pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback}] })
+	waitHeadless(t, v.ctx.loop, "a row per process", func() bool { return len(v.apps.items) == 2 })
+	firefox := onHeadlessLoop(v.ctx.loop, func() *appVolumeItem { return v.apps.items[pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback}] })
 	if firefox == nil {
 		t.Fatal("no row for firefox's first stream")
 	}
-	onHeadlessLoop(func() bool { firefox.mute.ClickAt(widget.Point{}); return true })
-	waitHeadless(t, "both firefox streams muted", func() bool {
+	onHeadlessLoop(ctx.loop, func() bool { firefox.mute.ClickAt(widget.Point{}); return true })
+	waitHeadless(t, ctx.loop, "both firefox streams muted", func() bool {
 		a, _ := srv.SinkInput(40)
 		b, _ := srv.SinkInput(41)
 		return a.Mute && b.Mute
@@ -184,8 +184,8 @@ func TestAnAppRowWritesEveryStreamOfItsProcess(t *testing.T) {
 		t.Error("muting firefox muted mpv, another process")
 	}
 
-	onHeadlessLoop(func() bool { firefox.slider.Knob.SetValue(20); return true })
-	waitHeadless(t, "both firefox streams at the new volume", func() bool {
+	onHeadlessLoop(ctx.loop, func() bool { firefox.slider.Knob.SetValue(20); return true })
+	waitHeadless(t, ctx.loop, "both firefox streams at the new volume", func() bool {
 		a, _ := srv.SinkInput(40)
 		b, _ := srv.SinkInput(41)
 		return a.Volume[0] == b.Volume[0] && a.Volume[0] < native.VolumeNorm/2
@@ -281,25 +281,25 @@ func TestAudioDropdownSectionsAndApps(t *testing.T) {
 
 	// Mute writes to the server and the follow loop reflects it.
 	doOnLoopOf(ctx, v.output.toggleMute)
-	waitHeadless(t, "the mute", func() bool { return v.output.mute.HasClass("muted") })
+	waitHeadless(t, v.ctx.loop, "the mute", func() bool { return v.output.mute.HasClass("muted") })
 	if s, _ := srv.Sink(1); !s.Mute {
 		t.Error("the server sink is not muted")
 	}
-	if name := onHeadlessLoop(v.output.muteIcon.Name); name != "ld-volume-x-symbolic" {
+	if name := onHeadlessLoop(v.ctx.loop, v.output.muteIcon.Name); name != "ld-volume-x-symbolic" {
 		t.Errorf("muted icon = %q", name)
 	}
 
 	// A slider commit sets the device volume.
-	onHeadlessLoop(func() bool { v.output.slider.Knob.SetValue(30); return true })
-	waitHeadless(t, "the volume write", func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool { v.output.slider.Knob.SetValue(30); return true })
+	waitHeadless(t, ctx.loop, "the volume write", func() bool {
 		s, _ := srv.Sink(1)
 		return s.Volume[0] < 0x8000
 	})
 
 	// An app commit sets the stream volume; the row survives (no
 	// rebuild on a property change).
-	onHeadlessLoop(func() bool { app.slider.Knob.SetValue(40); return true })
-	waitHeadless(t, "the app volume", func() bool {
+	onHeadlessLoop(ctx.loop, func() bool { app.slider.Knob.SetValue(40); return true })
+	waitHeadless(t, ctx.loop, "the app volume", func() bool {
 		st, _ := srv.SinkInput(40)
 		return st.Volume[0] < native.VolumeNorm
 	})
@@ -308,7 +308,7 @@ func TestAudioDropdownSectionsAndApps(t *testing.T) {
 	}
 
 	// Picking the headset returns to main and changes the default.
-	page := onHeadlessLoop(func() string {
+	page := onHeadlessLoop(v.ctx.loop, func() string {
 		v.showPage("output")
 		var headsetRow *widget.Item
 		for _, c := range pickerRows(v.pickers[audioOutput]) {
@@ -322,17 +322,17 @@ func TestAudioDropdownSectionsAndApps(t *testing.T) {
 	if page != "main" {
 		t.Errorf("after pick page = %q", page)
 	}
-	waitHeadless(t, "the new default", func() bool { return itemText(v.output.item, "title") == "Headset" })
+	waitHeadless(t, v.ctx.loop, "the new default", func() bool { return itemText(v.output.item, "title") == "Headset" })
 	if sink, _ := srv.Defaults(); sink != "bt" {
 		t.Errorf("default sink = %q", sink)
 	}
-	if name := onHeadlessLoop(v.output.icon.Name); name != "ld-headset-symbolic" {
+	if name := onHeadlessLoop(v.ctx.loop, v.output.icon.Name); name != "ld-headset-symbolic" {
 		t.Errorf("headset icon = %q", name)
 	}
 
 	// The stream going away shows the no-apps state.
 	srv.RemoveSinkInput(40)
-	waitHeadless(t, "the no-apps state", func() bool { return v.apps.Visible() == "empty" })
+	waitHeadless(t, v.ctx.loop, "the no-apps state", func() bool { return v.apps.Visible() == "empty" })
 	if i18n.T("dropdown-audio-no-apps") == "" {
 		t.Error("no-apps string missing")
 	}
@@ -550,7 +550,7 @@ func TestAudioSectionIsAnItem(t *testing.T) {
 	if page := onLoopOf(ctx, func() string { v.output.mute.OnClick(); return v.pages.Visible() }); page != "main" {
 		t.Errorf("the mute button opened page %q, want main", page)
 	}
-	waitHeadless(t, "the mute", func() bool { s, _ := srv.Sink(1); return s.Mute })
+	waitHeadless(t, ctx.loop, "the mute", func() bool { s, _ := srv.Sink(1); return s.Mute })
 	if page := onLoopOf(ctx, func() string { v.input.item.ClickAt(widget.Point{}); return v.pages.Visible() }); page != "input" {
 		t.Errorf("activating the input row opened page %q, want input", page)
 	}
@@ -564,22 +564,22 @@ func TestAudioSectionChevronOpensItsPicker(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Pulse = svc
 	v := openView(t, ctx, audioDropdown).(*audioView)
-	waitHeadless(t, "both sections show their device", func() bool { return v.output.item.Visible() && v.input.item.Visible() })
+	waitHeadless(t, v.ctx.loop, "both sections show their device", func() bool { return v.output.item.Visible() && v.input.item.Visible() })
 	doOnLoopOf(ctx, func() {
 		sz := widget.SizeWithin(v, availSize(420, 700))
 		v.Arrange(render.Rect{W: sz.W, H: 700})
 	})
 	openers := map[audioKind]*widget.Button{}
 	for _, s := range []*volumeSection{v.output, v.input} {
-		opener, ok := onHeadlessLoop(func() widget.Widget { return findByClass(s.item, "audio-picker-open") }).(*widget.Button)
+		opener, ok := onHeadlessLoop(ctx.loop, func() widget.Widget { return findByClass(s.item, "audio-picker-open") }).(*widget.Button)
 		if !ok {
 			t.Fatalf("the %s section has no chevron button", s.kind.page())
 		}
 		openers[s.kind] = opener
-		if label := onHeadlessLoop(opener.TooltipText); label != s.kind.pickerTitle() {
+		if label := onHeadlessLoop(ctx.loop, opener.TooltipText); label != s.kind.pickerTitle() {
 			t.Errorf("the %s chevron is named %q, want %q", s.kind.page(), label, s.kind.pickerTitle())
 		}
-		hit := onHeadlessLoop(func() widget.Widget {
+		hit := onHeadlessLoop(v.ctx.loop, func() widget.Widget {
 			at := boundsOf(opener)
 			return v.HitTest(widget.Point{X: midX(at), Y: midY(at)})
 		})
@@ -588,8 +588,8 @@ func TestAudioSectionChevronOpensItsPicker(t *testing.T) {
 		}
 	}
 	for _, kind := range []audioKind{audioOutput, audioInput} {
-		click(openers[kind])
-		if page := onHeadlessLoop(v.pages.Visible); page != kind.page() {
+		click(ctx.loop, openers[kind])
+		if page := onHeadlessLoop(v.ctx.loop, v.pages.Visible); page != kind.page() {
 			t.Errorf("the %s chevron opened page %q", kind.page(), page)
 		}
 		doOnLoopOf(ctx, func() { v.showPage("main") })
@@ -603,14 +603,14 @@ func TestAudioRefusedWriteShowsWhy(t *testing.T) {
 	ctx.Pulse = &fakePulseSource{}
 	v := &audioView{ctx: ctx, failed: writeAlert(ctx.Font, "audio-failed")}
 	v.call("set volume", func(context.Context, pulse.Source) error { return errors.New("sink gone") })()
-	if !onHeadlessLoop(v.failed.Visible) {
+	if !onHeadlessLoop(v.ctx.loop, v.failed.Visible) {
 		t.Fatal("a refused write shows nothing")
 	}
-	if title, desc := onHeadlessLoop(v.failed.Title), onHeadlessLoop(v.failed.Description); title != i18n.T("dropdown-audio-write-failed") || desc != "set volume: sink gone" {
+	if title, desc := onHeadlessLoop(v.ctx.loop, v.failed.Title), onHeadlessLoop(v.ctx.loop, v.failed.Description); title != i18n.T("dropdown-audio-write-failed") || desc != "set volume: sink gone" {
 		t.Errorf("the alert reads %q / %q", title, desc)
 	}
 	v.call("set volume", func(context.Context, pulse.Source) error { return nil })()
-	if onHeadlessLoop(v.failed.Visible) {
+	if onHeadlessLoop(v.ctx.loop, v.failed.Visible) {
 		t.Error("a write that went through left the alert")
 	}
 	v.ctx.Pulse = nil
@@ -648,15 +648,15 @@ func TestAudioPickerOffersOnlyPluggedSinksAndTheDefault(t *testing.T) {
 		return func() bool { return slices.Equal(pickerKeys(p), want) }
 	}
 
-	waitHeadless(t, "the speakers and headset, no unplugged HDMI", listed(1, 3))
+	waitHeadless(t, ctx.loop, "the speakers and headset, no unplugged HDMI", listed(1, 3))
 	srv.PutSink(hdmiSink(native.PortAvailableYes))
-	waitHeadless(t, "the HDMI sink once its display is plugged", listed(1, 3, 5))
+	waitHeadless(t, ctx.loop, "the HDMI sink once its display is plugged", listed(1, 3, 5))
 	srv.PutSink(hdmiSink(native.PortAvailableNo))
-	waitHeadless(t, "the HDMI sink gone once its display is unplugged", listed(1, 3))
+	waitHeadless(t, ctx.loop, "the HDMI sink gone once its display is unplugged", listed(1, 3))
 
 	srv.SetDefaults("hdmi", "mic")
-	waitHeadless(t, "the unplugged default still listed", listed(1, 3, 5))
-	if !onHeadlessLoop(func() bool { return p.hasActive && p.active.Index == 5 }) {
+	waitHeadless(t, ctx.loop, "the unplugged default still listed", listed(1, 3, 5))
+	if !onHeadlessLoop(ctx.loop, func() bool { return p.hasActive && p.active.Index == 5 }) {
 		t.Error("the unplugged default is not the checked row")
 	}
 }

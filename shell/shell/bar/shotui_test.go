@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
 
@@ -103,17 +104,17 @@ func TestDeletingAScreenshotFromItsThumbnailToastsAFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.discard(shotthumb.Shot{Path: kept})
-	waitHeadless(t, "the screenshot deleted", func() bool {
+	waittest.Until(t, func() bool {
 		_, err := os.Stat(kept)
 		return errors.Is(err, os.ErrNotExist)
-	})
+	}, "the screenshot deleted")
 	if got := shown.list(); len(got) != 0 {
 		t.Fatalf("a delete that went through toasted %q", got)
 	}
 
 	gone := filepath.Join(dir, "gone.png")
 	u.discard(shotthumb.Shot{Path: gone})
-	waitHeadless(t, "the failed delete toasted", func() bool { return len(shown.list()) == 1 })
+	waittest.Until(t, func() bool { return len(shown.list()) == 1 }, "the failed delete toasted")
 	want := i18n.T("screenshot-delete-failed")
 	if got := shown.list(); got[0] != want {
 		t.Errorf("toasted %q, want %q", got[0], want)

@@ -51,7 +51,7 @@ func TestBluetoothModuleLabel(t *testing.T) {
 	style := computeStyle(cfg, styling.Default()).forModules()
 	source := newFakeBluetooth(btState("Headset"))
 	m := &bluetoothModule{
-		ctx:    ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, gen: testGen(t)},
+		ctx:    headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style}),
 		source: source,
 	}
 	m.btn = newBarButton(m.ctx, m.icon, "")
@@ -80,7 +80,7 @@ func bluetoothIconNames(t *testing.T, cfg *config.Config) []string {
 	t.Helper()
 	style := computeStyle(cfg, styling.Default())
 	source := newFakeBluetooth(btState("Headset"))
-	m := &bluetoothModule{ctx: ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style, gen: testGen(t)}, source: source}
+	m := &bluetoothModule{ctx: headless(t, ModuleContext{Config: cfg, Font: testFont(t), Clock: testWall(t), Style: &style}), source: source}
 	m.icon = barview.Icon(cfg.Bluetooth.Icon())
 	m.btn = newBarButton(m.ctx, m.icon, "")
 	if m.icon == nil {

@@ -115,7 +115,7 @@ func newNightlightWith(ctx ModuleContext, env sunsetEnv) *nightlightModule {
 func newTestNightlight(t *testing.T, cfg *config.Config, env sunsetEnv) *nightlightModule {
 	t.Helper()
 	ctx := newTestContext(t, cfg)
-	return onHeadlessLoop(func() *nightlightModule { return newNightlightWith(ctx, env) })
+	return onHeadlessLoop(ctx.loop, func() *nightlightModule { return newNightlightWith(ctx, env) })
 }
 
 // Copenhagen, where 2024-06-21 01:00 UTC is night and 12:00 day.
@@ -225,7 +225,7 @@ func TestTheNightlightBusSaysWhetherTheFilterIsOn(t *testing.T) {
 	ctx.NightlightBus = daemon
 	fake := &fakeSunset{clock: sunsetDay}
 	env := fake.env(t)
-	m := onHeadlessLoop(func() *nightlightModule { return newNightlightWith(ctx, env) })
+	m := onHeadlessLoop(ctx.loop, func() *nightlightModule { return newNightlightWith(ctx, env) })
 	if got := enabled(); got != false {
 		t.Fatalf("resting, the bus says Enabled %v", got)
 	}
@@ -450,9 +450,9 @@ func TestNightlightPinnedCoordinatesBeatTheTimeZone(t *testing.T) {
 			} else {
 				time.Sleep(quietWindow)
 			}
-			waitHeadless(t, "the filter running when it should", func() bool { return !tc.running || fake.running })
-			headlessLoop.Lock()
-			defer headlessLoop.Unlock()
+			waitHeadless(t, m.ctx.loop, "the filter running when it should", func() bool { return !tc.running || fake.running })
+			release := holdLoop(t, m.ctx.loop)
+			defer release()
 			if got := asked.Load() > 0; got != tc.lookups {
 				t.Errorf("asked the time zone = %v, want %v", got, tc.lookups)
 			}
@@ -836,21 +836,21 @@ func TestNightlightStepsOnItsTimer(t *testing.T) {
 	fake := &fakeSunset{clock: start.Add(length / 4)}
 	m := newTestNightlight(t, cfg, fake.env(t))
 	m.svc.run()
-	waitHeadless(t, "the filter to run", func() bool { return fake.running })
-	headlessLoop.Lock()
+	waitHeadless(t, m.ctx.loop, "the filter to run", func() bool { return fake.running })
+	release := holdLoop(t, m.ctx.loop)
 	fake.clock = start.Add(length / 2)
 	first := fake.applied
 	applied := fake.starts
-	headlessLoop.Unlock()
-	waitHeadless(t, "the next ease step", func() bool { return fake.applied != first && fake.starts > applied })
-	headlessLoop.Lock()
+	release()
+	waitHeadless(t, m.ctx.loop, "the next ease step", func() bool { return fake.applied != first && fake.starts > applied })
+	release = holdLoop(t, m.ctx.loop)
 	m.svc.stop()
 	stopped := fake.starts
 	fake.clock = start.Add(length * 3 / 4)
-	headlessLoop.Unlock()
+	release()
 	time.Sleep(fakeEaseStep + quietWindow)
-	headlessLoop.Lock()
-	defer headlessLoop.Unlock()
+	release = holdLoop(t, m.ctx.loop)
+	defer release()
 	if fake.starts != stopped {
 		t.Error("the module stepped after Stop")
 	}
@@ -870,23 +870,23 @@ func TestNightlightCatchesUpOnAClockJump(t *testing.T) {
 	m.svc.run()
 	t.Cleanup(m.svc.stop)
 	jump := watch.jump(t)
-	waitHeadless(t, "the schedule's timer", func() bool { return m.svc.stopTick != nil })
+	waitHeadless(t, m.ctx.loop, "the schedule's timer", func() bool { return m.svc.stopTick != nil })
 
-	headlessLoop.Lock()
+	release := holdLoop(t, m.ctx.loop)
 	fake.clock = sunsetNight.Add(24 * time.Hour)
-	headlessLoop.Unlock()
+	release()
 	jump()
-	waitHeadless(t, "the filter to run", func() bool { return fake.running })
-	headlessLoop.Lock()
+	waitHeadless(t, m.ctx.loop, "the filter to run", func() bool { return fake.running })
+	release = holdLoop(t, m.ctx.loop)
 	if fake.applied != night || fake.starts != 1 {
 		t.Errorf("after waking at night: applied %+v in %d applies, want %+v in one", fake.applied, fake.starts, night)
 	}
 	fake.clock = sunsetDay.Add(24 * time.Hour)
-	headlessLoop.Unlock()
+	release()
 	jump()
-	waitHeadless(t, "the filter to stop", func() bool { return !fake.running })
-	headlessLoop.Lock()
-	defer headlessLoop.Unlock()
+	waitHeadless(t, m.ctx.loop, "the filter to stop", func() bool { return !fake.running })
+	release = holdLoop(t, m.ctx.loop)
+	defer release()
 	if fake.stops != 1 || fake.starts != 1 {
 		t.Errorf("after waking by day: %d stops and %d applies, want one of each", fake.stops, fake.starts)
 	}
@@ -902,15 +902,15 @@ func TestNightlightWakesIntoAnEase(t *testing.T) {
 	m.svc.run()
 	t.Cleanup(m.svc.stop)
 	jump := watch.jump(t)
-	waitHeadless(t, "the schedule's timer", func() bool { return m.svc.stopTick != nil })
-	headlessLoop.Lock()
+	waitHeadless(t, m.ctx.loop, "the schedule's timer", func() bool { return m.svc.stopTick != nil })
+	release := holdLoop(t, m.ctx.loop)
 	fake.clock = start.Add(length / 2)
 	want := nightlight.TargetAt(fake.clock, nightlight.SunAt(mustLocation(t, 55.6, 12.5)), cfg.Nightlight.TransitionDuration.Transition(), m.svc.night).Setting
-	headlessLoop.Unlock()
+	release()
 	jump()
-	waitHeadless(t, "the filter to run", func() bool { return fake.running })
-	headlessLoop.Lock()
-	defer headlessLoop.Unlock()
+	waitHeadless(t, m.ctx.loop, "the filter to run", func() bool { return fake.running })
+	release = holdLoop(t, m.ctx.loop)
+	defer release()
 	if fake.applied != want {
 		t.Errorf("applied %+v, want the ease's %+v", fake.applied, want)
 	}
@@ -927,15 +927,15 @@ func TestNightlightClockJumpKeepsAToggleInItsPhase(t *testing.T) {
 	m.svc.run()
 	t.Cleanup(m.svc.stop)
 	jump := watch.jump(t)
-	waitHeadless(t, "the schedule's timer", func() bool { return m.svc.stopTick != nil })
-	headlessLoop.Lock()
+	waitHeadless(t, m.ctx.loop, "the schedule's timer", func() bool { return m.svc.stopTick != nil })
+	release := holdLoop(t, m.ctx.loop)
 	m.svc.toggle()
 	fake.clock = sunsetDay.Add(time.Hour)
-	headlessLoop.Unlock()
+	release()
 	jump()
 	time.Sleep(quietWindow)
-	headlessLoop.Lock()
-	defer headlessLoop.Unlock()
+	release = holdLoop(t, m.ctx.loop)
+	defer release()
 	if !fake.running || !m.svc.manualOverride {
 		t.Errorf("after the jump: running %v, override %v; want the toggle to hold", fake.running, m.svc.manualOverride)
 	}
@@ -973,7 +973,7 @@ func TestNightlightWithoutAClockWatchStillSchedulesAndSaysSo(t *testing.T) {
 	m := newTestNightlight(t, sunsetConfig(true), env)
 	m.svc.run()
 	t.Cleanup(m.svc.stop)
-	waitHeadless(t, "the filter to run on its timer", func() bool { return fake.running && m.svc.stopTick != nil })
+	waitHeadless(t, m.ctx.loop, "the filter to run on its timer", func() bool { return fake.running && m.svc.stopTick != nil })
 	waittest.Until(t, func() bool { return strings.Contains(logged.String(), "timerfd refused") }, "the refusal in the log")
 }
 
@@ -1095,7 +1095,7 @@ func TestRetiringTheBarLetsGoOfTheColoursBeforeTheNextMounts(t *testing.T) {
 	ctx := newTestContext(t, sunsetConfig(true))
 	ctx.gen = newMountGen()
 	env := fake.env(t)
-	m := onHeadlessLoop(func() *nightlightModule { return newNightlightWith(ctx, env) })
+	m := onHeadlessLoop(ctx.loop, func() *nightlightModule { return newNightlightWith(ctx, env) })
 	m.svc.toggle()
 	if !fake.running {
 		t.Fatal("the toggle did not start the filter")
@@ -1201,8 +1201,8 @@ func TestNightlightCustomHoursNeedNoLocation(t *testing.T) {
 	m.svc.run()
 	t.Cleanup(m.svc.stop)
 	time.Sleep(quietWindow)
-	headlessLoop.Lock()
-	defer headlessLoop.Unlock()
+	release := holdLoop(t, m.ctx.loop)
+	defer release()
 	if n := asked.Load(); n != 0 {
 		t.Errorf("the custom hours asked the time zone %d times", n)
 	}

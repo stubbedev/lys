@@ -36,14 +36,14 @@ func unnamedControls(root widget.Widget) []string {
 
 // buildDropdownWithoutServices builds a dropdown as the bar does with
 // no service behind it; ok is false for one that reaches for a service.
-func buildDropdownWithoutServices(t *testing.T, build func(ModuleContext) widget.Widget) (root widget.Widget, ok bool) {
+func buildDropdownWithoutServices(t *testing.T, build func(ModuleContext) widget.Widget) (root widget.Widget, loop eventLoop, ok bool) {
 	defer func() {
 		if recover() != nil {
 			ok = false
 		}
 	}()
 	ctx := newTestContext(t, config.Defaults())
-	return build(ctx), true
+	return build(ctx), ctx.loop, true
 }
 
 // The checker itself: a bare icon button and a bare switch are
@@ -77,12 +77,12 @@ func TestEveryDropdownControlIsNamed(t *testing.T) {
 			}
 		}
 	}) {
-		root, ok := buildDropdownWithoutServices(t, builders[name])
+		root, loop, ok := buildDropdownWithoutServices(t, builders[name])
 		if !ok {
 			continue
 		}
 		built = append(built, name)
-		if got := onHeadlessLoop(func() []string { return unnamedControls(root) }); len(got) != 0 {
+		if got := onHeadlessLoop(loop, func() []string { return unnamedControls(root) }); len(got) != 0 {
 			t.Errorf("%s dropdown: unnamed controls %v", name, got)
 		}
 	}
@@ -100,10 +100,12 @@ func TestMediaTransportButtonsAreNamedByTheirState(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Media = source
 	v := openView(t, ctx, mediaDropdown).(*mediaView)
-	name := func(b *widget.Button) string { return onHeadlessLoop(func() string { return widget.Describe(b).Name }) }
+	name := func(b *widget.Button) string {
+		return onHeadlessLoop(ctx.loop, func() string { return widget.Describe(b).Name })
+	}
 	refresh := func() { doOnLoopOf(ctx, v.refresh) }
 	refresh()
-	if got := onHeadlessLoop(func() []string { return unnamedControls(v) }); len(got) != 0 {
+	if got := onHeadlessLoop(v.ctx.loop, func() []string { return unnamedControls(v) }); len(got) != 0 {
 		t.Errorf("unnamed controls with a player: %v", got)
 	}
 	want := map[*widget.Button]string{
@@ -153,17 +155,17 @@ func TestAudioMuteLabelSaysWhatAClickDoes(t *testing.T) {
 // switches.
 func TestRadioHeadersNameTheirScanAndSwitch(t *testing.T) {
 	n := openView(t, newTestContext(t, config.Defaults()), netView(netDeps{}))
-	if got := onHeadlessLoop(func() string { return widget.Describe(n.scanBtn).Name }); got != i18n.T("dropdown-network-scan") {
+	if got := onHeadlessLoop(n.ctx.loop, func() string { return widget.Describe(n.scanBtn).Name }); got != i18n.T("dropdown-network-scan") {
 		t.Errorf("network scan button named %q", got)
 	}
-	if got := onHeadlessLoop(func() string { return widget.Describe(n.wifiSwitch).Name }); got != i18n.T("dropdown-network-wifi") {
+	if got := onHeadlessLoop(n.ctx.loop, func() string { return widget.Describe(n.wifiSwitch).Name }); got != i18n.T("dropdown-network-wifi") {
 		t.Errorf("WiFi switch named %q", got)
 	}
 	d, _ := newTestBtDropdown(t, btWorld())
-	if got := onHeadlessLoop(func() string { return widget.Describe(d.scanBtn).Name }); got != btText("dropdown-bluetooth-scan") {
+	if got := onHeadlessLoop(d.ctx.loop, func() string { return widget.Describe(d.scanBtn).Name }); got != btText("dropdown-bluetooth-scan") {
 		t.Errorf("bluetooth scan button named %q", got)
 	}
-	if got := onHeadlessLoop(func() string { return widget.Describe(d.toggle).Name }); got != btText("dropdown-bluetooth-title") {
+	if got := onHeadlessLoop(d.ctx.loop, func() string { return widget.Describe(d.toggle).Name }); got != btText("dropdown-bluetooth-title") {
 		t.Errorf("bluetooth switch named %q", got)
 	}
 }

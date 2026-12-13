@@ -37,19 +37,18 @@ func TestFollowReadsFailedFirstReadStaysHiddenAndNamesTheModule(t *testing.T) {
 	if chrome.Visible() {
 		t.Error("a failed first read showed the module")
 	}
-	if got := onHeadlessLoop(buf.String); !strings.Contains(got, "probe: first read: daemon gone") {
+	if got := onHeadlessLoop(ctx.loop, buf.String); !strings.Contains(got, "probe: first read: daemon gone") {
 		t.Errorf("log = %q, want the failure with its module", got)
 	}
 	broken.Store(false)
 	ticks <- struct{}{}
-	waitHeadless(t, "a later good read shows the module", chrome.Visible)
+	waitHeadless(t, ctx.loop, "a later good read shows the module", chrome.Visible)
 }
 
 func TestFollowReadsLogsALaterFailure(t *testing.T) {
 	buf := logtest.Capture(t)
-	logged := func() string { return onHeadlessLoop(buf.String) }
-
 	ctx := newTestContext(t, config.Defaults())
+	logged := func() string { return onHeadlessLoop(ctx.loop, buf.String) }
 	ticks := make(chan struct{})
 	var fail atomic.Pointer[error]
 	var reads atomic.Int32
@@ -63,7 +62,7 @@ func TestFollowReadsLogsALaterFailure(t *testing.T) {
 	renders := 0
 	followReads(ctx, "probe", &firstRead{}, readFollow[int]{subscribe: tickSource(ticks), read: read, apply: func(int) { renders++ }})
 	ticks <- struct{}{}
-	waitHeadless(t, "the healthy tick renders", func() bool { return renders == 2 })
+	waitHeadless(t, ctx.loop, "the healthy tick renders", func() bool { return renders == 2 })
 	if got := logged(); got != "" {
 		t.Errorf("a healthy render logged %q", got)
 	}
@@ -71,13 +70,13 @@ func TestFollowReadsLogsALaterFailure(t *testing.T) {
 	broken := errors.New("daemon gone")
 	fail.Store(&broken)
 	ticks <- struct{}{}
-	waitHeadless(t, "the failing tick is logged", func() bool {
+	waitHeadless(t, ctx.loop, "the failing tick is logged", func() bool {
 		return strings.Contains(buf.String(), "probe: refresh: daemon gone")
 	})
 
 	fail.Store(nil)
 	ticks <- struct{}{}
-	waitHeadless(t, "the module keeps following after a failure", func() bool { return renders == 3 })
+	waitHeadless(t, ctx.loop, "the module keeps following after a failure", func() bool { return renders == 3 })
 }
 
 func TestFollowReadsLogsWhatStoppingMetAndNothingElse(t *testing.T) {
@@ -98,11 +97,11 @@ func TestFollowReadsLogsWhatStoppingMetAndNothingElse(t *testing.T) {
 	}
 	close(follow("clean", nil))
 	close(follow("probe", errors.New("match rule gone")))
-	waitHeadless(t, "both subscriptions to stop", func() bool { return stops.Load() == 2 })
-	waitHeadless(t, "the failed stop is logged", func() bool {
+	waitHeadless(t, ctx.loop, "both subscriptions to stop", func() bool { return stops.Load() == 2 })
+	waitHeadless(t, ctx.loop, "the failed stop is logged", func() bool {
 		return strings.Contains(buf.String(), "probe: stop following: match rule gone")
 	})
-	if got := onHeadlessLoop(buf.String); strings.Contains(got, "clean:") {
+	if got := onHeadlessLoop(ctx.loop, buf.String); strings.Contains(got, "clean:") {
 		t.Errorf("log = %q, want nothing of the clean stop", got)
 	}
 }

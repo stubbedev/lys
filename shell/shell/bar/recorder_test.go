@@ -72,7 +72,7 @@ func TestRecorderPreparingClass(t *testing.T) {
 	// The recorder notifies after Stop returns; retiring the generation
 	// on the loop drops that late work before the next test runs.
 	ctx.gen = newMountGen()
-	t.Cleanup(func() { onHeadlessLoop(func() bool { ctx.gen.retire(); return true }) })
+	t.Cleanup(func() { onHeadlessLoop(ctx.loop, func() bool { ctx.gen.retire(); return true }) })
 	gate := make(chan struct{})
 	ctx.Recorder = recorder.NewState(&recordertest.Engine{Gate: gate}, func() config.RecorderConfig { return cfg.Recorder }, recorder.Hooks{}, time.Now)
 	module, err := createOnHeadlessLoop("recorder", ctx)
@@ -81,22 +81,22 @@ func TestRecorderPreparingClass(t *testing.T) {
 	}
 	m := module.(*recorderModule)
 	chrome := widget.NewBox(widget.Row, 0, 0)
-	onHeadlessLoop(func() bool { m.setChrome(chrome); return true })
-	if onHeadlessLoop(func() bool { return widget.HasClass(chrome, "recorder-preparing") }) {
+	onHeadlessLoop(m.ctx.loop, func() bool { m.setChrome(chrome); return true })
+	if onHeadlessLoop(ctx.loop, func() bool { return widget.HasClass(chrome, "recorder-preparing") }) {
 		t.Fatal("idle module is preparing")
 	}
 	// The gate holds the session open: the recorder stays preparing.
 	ctx.Recorder.Start()
-	waitHeadless(t, "the preparing class", func() bool { return widget.HasClass(chrome, "recorder-preparing") })
-	if ink := onHeadlessLoop(func() bool { return m.btn.Label().Color() == 0 }); !ink {
+	waitHeadless(t, ctx.loop, "the preparing class", func() bool { return widget.HasClass(chrome, "recorder-preparing") })
+	if ink := onHeadlessLoop(m.ctx.loop, func() bool { return m.btn.Label().Color() == 0 }); !ink {
 		t.Error("preparing pinned the label ink")
 	}
 	close(gate)
-	waitHeadless(t, "the class gone once recording", func() bool {
+	waitHeadless(t, ctx.loop, "the class gone once recording", func() bool {
 		return ctx.Recorder.Snapshot().Active && !widget.HasClass(chrome, "recorder-preparing")
 	})
 	ctx.Recorder.Stop()
-	waitHeadless(t, "idle", func() bool { return ctx.Recorder.Snapshot().Status == recorder.StatusIdle })
+	waitHeadless(t, ctx.loop, "idle", func() bool { return ctx.Recorder.Snapshot().Status == recorder.StatusIdle })
 }
 
 // A start that fails (a GPU without a video encoder) leaves the idle
@@ -108,7 +108,7 @@ func TestRecorderFailedState(t *testing.T) {
 	cfg.Recorder.StartDelayMs = 0
 	ctx := newTestContext(t, cfg)
 	ctx.gen = newMountGen()
-	t.Cleanup(func() { onHeadlessLoop(func() bool { ctx.gen.retire(); return true }) })
+	t.Cleanup(func() { onHeadlessLoop(ctx.loop, func() bool { ctx.gen.retire(); return true }) })
 	noEncoder := fmt.Errorf("recorder: %w: llvmpipe encodes no H.264", recorder.ErrNoVideoEncoder)
 	engine := &recordertest.Engine{StartErr: noEncoder}
 	ctx.Recorder = recorder.NewState(engine, func() config.RecorderConfig { return cfg.Recorder }, recorder.Hooks{}, time.Now)
@@ -118,22 +118,22 @@ func TestRecorderFailedState(t *testing.T) {
 	}
 	m := module.(*recorderModule)
 	chrome := widget.NewBox(widget.Row, 0, 0)
-	onHeadlessLoop(func() bool { m.setChrome(chrome); return true })
+	onHeadlessLoop(m.ctx.loop, func() bool { m.setChrome(chrome); return true })
 	failed := func() bool {
 		return widget.HasClass(chrome, "recorder-failed") && m.btn.Detail() == i18n.T("recorder-toast-failed")
 	}
-	if onHeadlessLoop(failed) || onHeadlessLoop(func() bool { return m.btn.Detail() != "" }) {
+	if onHeadlessLoop(ctx.loop, failed) || onHeadlessLoop(m.ctx.loop, func() bool { return m.btn.Detail() != "" }) {
 		t.Fatal("a fresh module shows a failure")
 	}
 	ctx.Recorder.Start()
-	waitHeadless(t, "the failed class and its reason", failed)
+	waitHeadless(t, ctx.loop, "the failed class and its reason", failed)
 	engine.StartErr = nil
 	ctx.Recorder.Start()
-	waitHeadless(t, "the failure cleared by recording", func() bool {
+	waitHeadless(t, ctx.loop, "the failure cleared by recording", func() bool {
 		return ctx.Recorder.Snapshot().Active && !widget.HasClass(chrome, "recorder-failed") && m.btn.Detail() == ""
 	})
 	ctx.Recorder.Stop()
-	waitHeadless(t, "idle", func() bool { return ctx.Recorder.Snapshot().Status == recorder.StatusIdle })
+	waitHeadless(t, ctx.loop, "idle", func() bool { return ctx.Recorder.Snapshot().Status == recorder.StatusIdle })
 }
 
 func TestLoadFileAppliesRecorder(t *testing.T) {
@@ -178,9 +178,9 @@ func TestRecorderModuleFollowsState(t *testing.T) {
 	}
 	// Drive the shared state; the module's follower picks it up.
 	ctx.Recorder.Start()
-	waitForText(t, label, "0:00")
+	waitForText(t, ctx.loop, label, "0:00")
 	ctx.Recorder.Stop()
-	waitForText(t, label, "-")
+	waitForText(t, ctx.loop, label, "-")
 }
 
 func TestRecorderModuleRequiresService(t *testing.T) {

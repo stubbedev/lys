@@ -166,7 +166,7 @@ func TestAMountedBarBuildsItsDropdownsAhead(t *testing.T) {
 	cfg := clockOnly()
 	ctx := styledContext(t, cfg)
 	a := apptest.Run(t)
-	ctx.App = a
+	ctx.App, ctx.loop = a, a
 	rt := &barRuntime{ctx: ctx, font: ctx.Font, style: *ctx.Style, moduleStyle: *ctx.Style}
 	host := &barHost{app: a, rt: rt, presented: func(string) { rt.ctx.Dropdowns.barPresented() }}
 	outputs := a.Session().Outputs()

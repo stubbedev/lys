@@ -141,13 +141,14 @@ func clearCompositorEnv(t *testing.T) {
 	}
 }
 
-func newTestKeyboardLayout(t *testing.T, cfg *config.Config) *widget.Label {
+func newTestKeyboardLayout(t *testing.T, cfg *config.Config) (*widget.Label, eventLoop) {
 	t.Helper()
-	module, err := createOnHeadlessLoop("keyboard-input", newTestContext(t, cfg))
+	ctx := newTestContext(t, cfg)
+	module, err := createOnHeadlessLoop("keyboard-input", ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	return findLabel(module.Root())
+	return findLabel(module.Root()), ctx.loop
 }
 
 func TestNewKeyboardLayoutRefusesAnUnknownCompositor(t *testing.T) {
@@ -219,17 +220,17 @@ func TestKeyboardLayoutFollowsSwayInputEvents(t *testing.T) {
 	fakeSwayInputs(t, `[{"type":"pointer"},{"type":"keyboard","xkb_active_layout_name":"German"}]`, events)
 	cfg := config.Defaults()
 	cfg.KeyboardInput.LayoutAliasMap = map[string]string{"German": "DE"}
-	label := newTestKeyboardLayout(t, cfg)
+	label, loop := newTestKeyboardLayout(t, cfg)
 	if got := label.Text(); got != "DE" {
 		t.Errorf("label = %q, want the German alias", got)
 	}
 	// An input event re-reads the inputs.
 	events <- `[{"type":"keyboard","xkb_active_layout_name":"English (US)"}]`
-	waitForText(t, label, "English (US)")
+	waitForText(t, loop, label, "English (US)")
 	// A keyboard without a layout shows the unknown layout rather than
 	// keeping the stale one.
 	events <- `[{"type":"keyboard"}]`
-	waitForText(t, label, "?")
+	waitForText(t, loop, label, "?")
 }
 
 // A session without a keyboard starts on the unknown layout, through
@@ -240,7 +241,8 @@ func TestKeyboardLayoutStartsUnknownWithoutAKeyboard(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.KeyboardInput.Format = "KB {{ alias }}"
 	cfg.KeyboardInput.LayoutAliasMap = map[string]string{"?": "none"}
-	if got := newTestKeyboardLayout(t, cfg).Text(); got != "KB none" {
+	label, loop := newTestKeyboardLayout(t, cfg)
+	if got := onHeadlessLoop(loop, label.Text); got != "KB none" {
 		t.Errorf("label = %q, want the unknown layout through format and alias", got)
 	}
 }
@@ -303,15 +305,15 @@ func fakeNiriLayouts(t *testing.T, names string, switches chan int) {
 func TestKeyboardLayoutFollowsNiriLayoutSwitches(t *testing.T) {
 	switches := make(chan int, 1)
 	fakeNiriLayouts(t, `["English (US)","German"]`, switches)
-	label := newTestKeyboardLayout(t, config.Defaults())
+	label, loop := newTestKeyboardLayout(t, config.Defaults())
 	if got := label.Text(); got != "English (US)" {
 		t.Errorf("label = %q, want the first layout", got)
 	}
 	switches <- 1
-	waitForText(t, label, "German")
+	waitForText(t, loop, label, "German")
 	// An index past the names is no layout: the unknown one.
 	switches <- 5
-	waitForText(t, label, "?")
+	waitForText(t, loop, label, "?")
 }
 
 func TestKeyboardLayoutFollowsMangosActiveMonitor(t *testing.T) {
@@ -319,9 +321,9 @@ func TestKeyboardLayoutFollowsMangosActiveMonitor(t *testing.T) {
 		`[{"name":"DP-1","active":false,"tags":[],"active_tags":[],"keyboardlayout":"German"},`+
 			`{"name":"eDP-1","active":true,"tags":[],"active_tags":[],"keyboardlayout":"English (US)"}]`,
 		`[]`)
-	label := newTestKeyboardLayout(t, config.Defaults())
+	label, loop := newTestKeyboardLayout(t, config.Defaults())
 	// The frames stream in after the module mounts.
-	waitForText(t, label, "English (US)")
+	waitForText(t, loop, label, "English (US)")
 }
 
 func TestKeyboardLayoutHidesWithLabelShowOff(t *testing.T) {

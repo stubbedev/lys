@@ -631,19 +631,19 @@ func TestMediaRefusedControlShowsWhy(t *testing.T) {
 	ctx.Media = source
 	v := openView(t, ctx, mediaDropdown).(*mediaView)
 	doOnLoopOf(ctx, v.refresh)
-	onHeadlessLoop(func() bool { v.fire("next track", v.src.Next); return true })
-	waitHeadless(t, "the refusal", v.failed.Visible)
-	if got := onHeadlessLoop(v.failed.Title); got != i18n.T("dropdown-media-control-failed") {
+	onHeadlessLoop(v.ctx.loop, func() bool { v.fire("next track", v.src.Next); return true })
+	waitHeadless(t, v.ctx.loop, "the refusal", v.failed.Visible)
+	if got := onHeadlessLoop(v.ctx.loop, v.failed.Title); got != i18n.T("dropdown-media-control-failed") {
 		t.Errorf("the alert reads %q", got)
 	}
-	if got := onHeadlessLoop(v.failed.Description); !strings.Contains(got, "next track") || !strings.Contains(got, "not supported") {
+	if got := onHeadlessLoop(v.ctx.loop, v.failed.Description); !strings.Contains(got, "next track") || !strings.Contains(got, "not supported") {
 		t.Errorf("the alert describes %q, want the command and its refusal", got)
 	}
 	source.mu.Lock()
 	source.err = nil
 	source.mu.Unlock()
-	onHeadlessLoop(func() bool { v.fire("next track", v.src.Next); return true })
-	waitHeadless(t, "the command that goes through", func() bool { return !v.failed.Visible() })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.fire("next track", v.src.Next); return true })
+	waitHeadless(t, v.ctx.loop, "the command that goes through", func() bool { return !v.failed.Visible() })
 	doOnLoopOf(ctx, v.showPicker)
 	rows := treetest.WithClass(v.sources, "media-source-option")
 	source.players = nil

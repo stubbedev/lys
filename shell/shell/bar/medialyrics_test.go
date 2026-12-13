@@ -57,7 +57,7 @@ func lyricsDropdown(t *testing.T, enabled bool, server *httptest.Server, dir str
 
 func waitLyricsPage(t *testing.T, v *mediaView, page string) {
 	t.Helper()
-	waitHeadless(t, "the lyrics panel to show "+page, func() bool { return v.lyrics.Visible() == page })
+	waitHeadless(t, v.ctx.loop, "the lyrics panel to show "+page, func() bool { return v.lyrics.Visible() == page })
 }
 
 func currentRows(v *mediaView) []int {
@@ -73,14 +73,14 @@ func currentRows(v *mediaView) []int {
 func TestSyncedLyricsFollowThePosition(t *testing.T) {
 	server, requests := fakeLRCLIB(t, http.StatusOK, syncedLRCLIB(40))
 	v := lyricsDropdown(t, true, server, t.TempDir())
-	if !onHeadlessLoop(func() bool { return widget.IsVisible(v.lyricsButton) }) {
+	if !onHeadlessLoop(v.ctx.loop, func() bool { return widget.IsVisible(v.lyricsButton) }) {
 		t.Fatal("the lyrics button is hidden with lyrics on")
 	}
-	onHeadlessLoop(func() bool { v.lyricsButton.OnClick(); return true })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.lyricsButton.OnClick(); return true })
 	waitLyricsPage(t, v, "lines")
 
-	headlessLoop.Lock()
-	defer headlessLoop.Unlock()
+	release := holdLoop(t, v.ctx.loop)
+	defer release()
 	if v.panel.Visible() != "lyrics" || !v.lyricsButton.HasClass("active") {
 		t.Fatalf("the panel shows %q, want the lyrics", v.panel.Visible())
 	}
@@ -134,9 +134,9 @@ func TestMissingLyricsShowNoLyricsOnce(t *testing.T) {
 	dir := t.TempDir()
 	for range 2 {
 		v := lyricsDropdown(t, true, server, dir)
-		onHeadlessLoop(func() bool { v.toggleLyrics(); return true })
+		onHeadlessLoop(v.ctx.loop, func() bool { v.toggleLyrics(); return true })
 		waitLyricsPage(t, v, "status")
-		waitForText(t, v.lyrics.status, i18n.T("dropdown-media-lyrics-none"))
+		waitForText(t, v.ctx.loop, v.lyrics.status, i18n.T("dropdown-media-lyrics-none"))
 		v.ctx.Lyrics.Close()
 	}
 	if n := requests.Load(); n != 1 {
@@ -147,7 +147,7 @@ func TestMissingLyricsShowNoLyricsOnce(t *testing.T) {
 func TestLyricsOffAsksNothing(t *testing.T) {
 	server, requests := fakeLRCLIB(t, http.StatusOK, syncedLRCLIB(3))
 	v := lyricsDropdown(t, false, server, t.TempDir())
-	headlessLoop.Lock()
+	release := holdLoop(t, v.ctx.loop)
 	if widget.IsVisible(v.lyricsButton) {
 		t.Error("the lyrics button shows with lyrics off")
 	}
@@ -157,7 +157,7 @@ func TestLyricsOffAsksNothing(t *testing.T) {
 	if v.panel.Visible() != "art" || v.showLyrics {
 		t.Errorf("with lyrics off the panel shows %q", v.panel.Visible())
 	}
-	headlessLoop.Unlock()
+	release()
 	if n := requests.Load(); n != 0 {
 		t.Errorf("%d LRCLIB requests with lyrics off, want none", n)
 	}
@@ -167,33 +167,33 @@ func TestPlayingLyricsAdvanceOnTheLineTime(t *testing.T) {
 	server, _ := fakeLRCLIB(t, http.StatusOK, syncedLRCLIB(5))
 	v := lyricsDropdown(t, true, server, t.TempDir())
 	clock := fakeclock.New()
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		v.lyrics.after = clock.AfterFunc
 		v.current.State = mpris.StatePlaying
 		v.toggleLyrics()
 		return true
 	})
 	waitLyricsPage(t, v, "lines")
-	onHeadlessLoop(func() bool { v.setPosition(2500 * time.Millisecond); return true })
-	if got := onHeadlessLoop(func() []int { return currentRows(v) }); len(got) != 1 || got[0] != 1 {
+	onHeadlessLoop(v.ctx.loop, func() bool { v.setPosition(2500 * time.Millisecond); return true })
+	if got := onHeadlessLoop(v.ctx.loop, func() []int { return currentRows(v) }); len(got) != 1 || got[0] != 1 {
 		t.Fatalf("at 0:02.5 current %v, want line 1", got)
 	}
 	clock.Advance(1499 * time.Millisecond)
-	if got := onHeadlessLoop(func() []int { return currentRows(v) }); got[0] != 1 {
+	if got := onHeadlessLoop(v.ctx.loop, func() []int { return currentRows(v) }); got[0] != 1 {
 		t.Fatalf("before line 2 starts current %v", got)
 	}
 	clock.Advance(time.Millisecond)
-	if got := onHeadlessLoop(func() []int { return currentRows(v) }); len(got) != 1 || got[0] != 2 {
+	if got := onHeadlessLoop(v.ctx.loop, func() []int { return currentRows(v) }); len(got) != 1 || got[0] != 2 {
 		t.Errorf("at 0:04 current %v, want line 2 without a position poll", got)
 	}
 
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		v.current.State = mpris.StatePaused
 		v.setPosition(2500 * time.Millisecond)
 		return true
 	})
 	clock.Advance(10 * time.Second)
-	if got := onHeadlessLoop(func() []int { return currentRows(v) }); got[0] != 1 {
+	if got := onHeadlessLoop(v.ctx.loop, func() []int { return currentRows(v) }); got[0] != 1 {
 		t.Errorf("paused lyrics moved on to %v", got)
 	}
 }

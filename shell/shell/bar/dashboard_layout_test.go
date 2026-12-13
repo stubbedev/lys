@@ -66,7 +66,7 @@ func TestTheOutputSwitchesToTheNextDevice(t *testing.T) {
 	if got := switchOutput.TooltipText(); got != i18n.T("dropdown-dashboard-switch-output") {
 		t.Errorf("the switch reads %q", got)
 	}
-	onHeadlessLoop(func() bool { switchOutput.OnClick(); return true })
+	onHeadlessLoop(v.ctx.loop, func() bool { switchOutput.OnClick(); return true })
 	select {
 	case key := <-src.defaulted:
 		if key != hdmi.Key {

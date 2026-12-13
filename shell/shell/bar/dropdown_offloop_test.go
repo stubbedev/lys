@@ -112,7 +112,7 @@ func TestDropdownBuildersReturnWhileEveryServiceHolds(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := styledContext(t, cfg)
 	a := apptest.Run(t)
-	ctx.App = a
+	ctx.App, ctx.loop = a, a
 	h := &stuckCalls{release: make(chan struct{})}
 	t.Cleanup(func() { close(h.release) })
 	stuckServices(&ctx, h)
@@ -152,7 +152,7 @@ func TestDropdownBuildersReturnWhileEveryServiceHolds(t *testing.T) {
 func TestRecorderCameraProbeFillsThePickerWhenItEnds(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	a := apptest.Run(t)
-	ctx.App = a
+	ctx.App, ctx.loop = a, a
 	release := make(chan struct{})
 	ctx.CameraChoices = func() ([]devicechoice.DeviceChoice, error) {
 		<-release
@@ -168,7 +168,7 @@ func TestRecorderCameraProbeFillsThePickerWhenItEnds(t *testing.T) {
 
 func onLoopOf[T any](ctx ModuleContext, fn func() T) T {
 	if ctx.App == nil {
-		return onHeadlessLoop(fn)
+		return onHeadlessLoop(ctx.loop, fn)
 	}
 	return apptest.On(ctx.App, fn)
 }
@@ -270,7 +270,7 @@ func TestClosedDropdownsAskNothingOfTheirServices(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := styledContext(t, cfg)
 	a := apptest.Run(t)
-	ctx.App = a
+	ctx.App, ctx.loop = a, a
 	media := &countedMedia{fakeMediaSource: newFakeMedia(mpris.Player{BusName: "org.mpris.MediaPlayer2.x", Title: "Song", State: mpris.StatePlaying})}
 	net := newCountedNetwork()
 	bat := &countedBattery{fakeBattery: newFakeBattery(powersupply.Device{IsPresent: true})}
@@ -319,7 +319,7 @@ func TestDashboardPollSamplesOffTheLoopAndPostsOnlyChanges(t *testing.T) {
 		<-release
 		return nil
 	})
-	v.ctx.App = a
+	v.ctx.App, v.ctx.loop = a, a
 	go v.poll()
 	apptest.Answer(t, "the held read", entered)
 	if !apptest.On(a, func() bool { return true }) {

@@ -151,7 +151,7 @@ func twoOfEach() *pickPulse {
 // carrying class.
 func sectionOpener(t *testing.T, v *controlCenterView, section string) *widget.Button {
 	t.Helper()
-	b, ok := onHeadlessLoop(func() widget.Widget { return findByClass(findByClass(v.main, section), "control-section-open") }).(*widget.Button)
+	b, ok := onHeadlessLoop(v.ctx.loop, func() widget.Widget { return findByClass(findByClass(v.main, section), "control-section-open") }).(*widget.Button)
 	if !ok {
 		t.Fatalf("the %s section has no chevron button", section)
 	}
@@ -174,7 +174,7 @@ func pickerRow(p *devicePicker, title string) *widget.Item {
 func pickRow(t *testing.T, p *devicePicker, title string) pulse.DeviceKey {
 	t.Helper()
 	var key pulse.DeviceKey
-	found := onHeadlessLoop(func() bool {
+	found := onHeadlessLoop(p.view.ctx.loop, func() bool {
 		row := pickerRow(p, title)
 		i := slices.IndexFunc(p.built, func(d audioDevice) bool { return d.description == title })
 		if row == nil || i < 0 {
@@ -220,38 +220,38 @@ func TestTheControlCenterPicksTheDefaultDevices(t *testing.T) {
 			ctx.Pulse = src
 			v := openControlCenter(t, ctx, &fakeRadios{})
 			opener := sectionOpener(t, v, tc.section)
-			if label := onHeadlessLoop(opener.TooltipText); label != tc.kind.pickerTitle() {
+			if label := onHeadlessLoop(ctx.loop, opener.TooltipText); label != tc.kind.pickerTitle() {
 				t.Errorf("the chevron is named %q, want %q", label, tc.kind.pickerTitle())
 			}
-			click(opener)
-			if page, at := onHeadlessLoop(v.pages.Visible), onHeadlessLoop(v.audio.pages.Visible); page != "audio" || at != tc.kind.page() {
+			click(ctx.loop, opener)
+			if page, at := onHeadlessLoop(v.ctx.loop, v.pages.Visible), onHeadlessLoop(v.ctx.loop, v.audio.pages.Visible); page != "audio" || at != tc.kind.page() {
 				t.Fatalf("the chevron opened page %q at %q, want the audio page at %q", page, at, tc.kind.page())
 			}
 			picker := v.audio.pickers[tc.kind]
 			want := []string{tc.current, tc.other}
-			waitHeadless(t, "the picker lists the devices", func() bool { return slices.Equal(pickerTitles(picker), want) })
-			if !onHeadlessLoop(func() bool { return pickerRow(picker, tc.current).HasClass("selected") }) {
+			waitHeadless(t, ctx.loop, "the picker lists the devices", func() bool { return slices.Equal(pickerTitles(picker), want) })
+			if !onHeadlessLoop(ctx.loop, func() bool { return pickerRow(picker, tc.current).HasClass("selected") }) {
 				t.Errorf("%s, the default, is not the selected row", tc.current)
 			}
 
 			picked := pickRow(t, picker, tc.other)
-			waitHeadless(t, tc.other+" made the default", func() bool { key, ok := src.defaultOf(tc.kind); return ok && key == picked })
-			if onHeadlessLoop(v.audio.failed.Visible) {
+			waitHeadless(t, ctx.loop, tc.other+" made the default", func() bool { key, ok := src.defaultOf(tc.kind); return ok && key == picked })
+			if onHeadlessLoop(v.ctx.loop, v.audio.failed.Visible) {
 				t.Error("a pick that went through shows a failure")
 			}
 
-			click(v.shown.back)
-			click(opener)
-			waitHeadless(t, "the reopened picker selects "+tc.other, func() bool {
+			click(v.livePanel.ctx.loop, v.shown.back)
+			click(ctx.loop, opener)
+			waitHeadless(t, ctx.loop, "the reopened picker selects "+tc.other, func() bool {
 				row := pickerRow(picker, tc.other)
 				return row != nil && row.HasClass("selected")
 			})
-			src.vanish(onHeadlessLoop(func() pulse.DeviceKey {
+			src.vanish(onHeadlessLoop(ctx.loop, func() pulse.DeviceKey {
 				return picker.built[slices.IndexFunc(picker.built, func(d audioDevice) bool { return d.description == tc.current })].key
 			}))
 			pickRow(t, picker, tc.current)
-			waitHeadless(t, "the failed pick shown", v.audio.failed.Visible)
-			if title, desc := onHeadlessLoop(v.audio.failed.Title), onHeadlessLoop(v.audio.failed.Description); title != i18n.T("dropdown-audio-write-failed") || !strings.HasPrefix(desc, "set default device: ") {
+			waitHeadless(t, v.ctx.loop, "the failed pick shown", v.audio.failed.Visible)
+			if title, desc := onHeadlessLoop(v.ctx.loop, v.audio.failed.Title), onHeadlessLoop(v.ctx.loop, v.audio.failed.Description); title != i18n.T("dropdown-audio-write-failed") || !strings.HasPrefix(desc, "set default device: ") {
 				t.Errorf("the failed pick reads %q / %q, want the audio write failure naming the pick", title, desc)
 			}
 			if key, ok := src.defaultOf(tc.kind); !ok || key != picked {
@@ -274,15 +274,15 @@ func TestTheMicrophoneSectionShowsWhileAnInputIsThereToPick(t *testing.T) {
 	if !slices.Contains(controlCenterSections(v), "microphone") {
 		t.Fatal("the microphone section is hidden while two inputs are there and none is the default")
 	}
-	click(sectionOpener(t, v, "control-center-microphone"))
-	if at := onHeadlessLoop(v.audio.pages.Visible); at != audioInput.page() {
+	click(v.livePanel.ctx.loop, sectionOpener(t, v, "control-center-microphone"))
+	if at := onHeadlessLoop(v.ctx.loop, v.audio.pages.Visible); at != audioInput.page() {
 		t.Fatalf("the microphone chevron opened the audio page at %q, want %q", at, audioInput.page())
 	}
 	picker := v.audio.pickers[audioInput]
 	want := []string{"Built-in Microphone", "Headset Microphone"}
-	waitHeadless(t, "the input picker lists the microphones", func() bool { return slices.Equal(pickerTitles(picker), want) })
+	waitHeadless(t, ctx.loop, "the input picker lists the microphones", func() bool { return slices.Equal(pickerTitles(picker), want) })
 	picked := pickRow(t, picker, "Headset Microphone")
-	waitHeadless(t, "the headset microphone made the default", func() bool {
+	waitHeadless(t, ctx.loop, "the headset microphone made the default", func() bool {
 		key, ok := src.defaultOf(audioInput)
 		return ok && key == picked
 	})

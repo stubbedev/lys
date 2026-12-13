@@ -142,7 +142,7 @@ func TestPowerProfilesModuleCycles(t *testing.T) {
 	}
 	// The :cycle shell action is the module's own.
 	pp.RunAction(config.ParseClickAction(":cycle"))
-	waitHeadless(t, "the cycle reached the daemon", func() bool { return len(src.sets()) == 1 })
+	waitHeadless(t, ctx.loop, "the cycle reached the daemon", func() bool { return len(src.sets()) == 1 })
 	if src.sets()[0] != powerprofiles.ProfilePerformance {
 		t.Errorf("set = %v, want [performance]", src.sets())
 	}
@@ -207,7 +207,7 @@ func TestPowerProfilesCycleLeavesTheLoop(t *testing.T) {
 	apptest.Answer(t, "the click returned", returned)
 	apptest.Answer(t, "the write reached the daemon", h.started)
 	h.free()
-	waitHeadless(t, "the write finished", func() bool { return len(src.sets()) == 1 })
+	waitHeadless(t, ctx.loop, "the write finished", func() bool { return len(src.sets()) == 1 })
 }
 
 func cycleModule(t *testing.T, src *fakePPSource) (*powerProfilesModule, chan string) {
@@ -241,7 +241,7 @@ func TestACycleThatGoesThroughToastsNothing(t *testing.T) {
 	src := &fakePPSource{}
 	m, toasts := cycleModule(t, src)
 	m.cycle()
-	waitHeadless(t, "the write", func() bool { return len(src.sets()) == 1 })
+	waitHeadless(t, m.ctx.loop, "the write", func() bool { return len(src.sets()) == 1 })
 	awaitWork(t, "the cycle's write", m.ctx.gen.waitWork)
 	select {
 	case got := <-toasts:

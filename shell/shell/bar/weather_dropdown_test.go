@@ -208,8 +208,8 @@ func TestWeatherModuleFollowsTheService(t *testing.T) {
 		t.Fatal(err)
 	}
 	wm := m.(*weatherModule)
-	waitForText(t, wm.btn.Label(), "20°C")
-	waitHeadless(t, "the night icon", func() bool { return wm.icon.Name() == "ld-moon-symbolic" })
+	waitForText(t, wm.ctx.loop, wm.btn.Label(), "20°C")
+	waitHeadless(t, wm.ctx.loop, "the night icon", func() bool { return wm.icon.Name() == "ld-moon-symbolic" })
 }
 
 func weatherLabelIn(t *testing.T, units config.TemperatureUnit, imperialRegion bool) string {
@@ -228,7 +228,7 @@ func weatherLabelIn(t *testing.T, units config.TemperatureUnit, imperialRegion b
 		t.Fatal(err)
 	}
 	wm := m.(*weatherModule)
-	waitHeadless(t, "a temperature", func() bool { return strings.Contains(wm.btn.Label().Text(), "°") })
+	waitHeadless(t, wm.ctx.loop, "a temperature", func() bool { return strings.Contains(wm.btn.Label().Text(), "°") })
 	return wm.btn.Label().Text()
 }
 
@@ -256,7 +256,7 @@ func TestWeatherDropdownShowsTheStatusPage(t *testing.T) {
 	defer svc.Close()
 	ctx.Weather = svc
 	var v *weatherView
-	waitHeadless(t, "the failed status", func() bool { return svc.Status().Kind == weather.Failed })
+	waitHeadless(t, ctx.loop, "the failed status", func() bool { return svc.Status().Kind == weather.Failed })
 	v = openView(t, ctx, weatherDropdown).(*weatherView)
 	if got := v.pages.Visible(); got != "error" {
 		t.Errorf("page = %q, want error", got)
@@ -273,7 +273,7 @@ func TestWeatherDropdownShowsTheStatusPage(t *testing.T) {
 	}, nil)
 	defer ok.Close()
 	ctx.Weather = ok
-	waitHeadless(t, "the loaded status", func() bool { return ok.Status().Kind == weather.Loaded })
+	waitHeadless(t, ctx.loop, "the loaded status", func() bool { return ok.Status().Kind == weather.Loaded })
 	v = openView(t, ctx, weatherDropdown).(*weatherView)
 	if got := v.pages.Visible(); got != "loaded" {
 		t.Errorf("page = %q, want loaded", got)
@@ -357,7 +357,7 @@ func TestWeatherPagesCenterTheirContent(t *testing.T) {
 
 	fail := fixedWeather(t, nil, &weather.Error{Kind: weather.ErrAPIKeyMissing, Provider: "weatherapi"})
 	defer fail.Close()
-	waitHeadless(t, "the failed status", func() bool { return fail.Status().Kind == weather.Failed })
+	waitHeadless(t, ctx.loop, "the failed status", func() bool { return fail.Status().Kind == weather.Failed })
 	ctx.Weather = fail
 	v = openView(t, ctx, weatherDropdown).(*weatherView)
 	arrangeDropdown(ctx, v, 400, 600)
@@ -405,7 +405,7 @@ func TestWeatherRefetchShowsTheLoadingPage(t *testing.T) {
 		t.Fatalf("page = %q, want loading before the first fetch lands", got)
 	}
 	close(gates[0])
-	waitHeadless(t, "the loaded status", func() bool { return svc.Status().Kind == weather.Loaded })
+	waitHeadless(t, ctx.loop, "the loaded status", func() bool { return svc.Status().Kind == weather.Loaded })
 	doOnLoopOf(ctx, v.refresh)
 	if got := v.pages.Visible(); got != "loaded" {
 		t.Fatalf("page = %q, want loaded", got)
@@ -420,13 +420,13 @@ func TestWeatherRefetchShowsTheLoadingPage(t *testing.T) {
 	}
 	// A refetch after a success shows the loading page again.
 	svc.Refresh()
-	waitHeadless(t, "the refetching status", func() bool { return svc.Status().Kind == weather.Loading })
+	waitHeadless(t, ctx.loop, "the refetching status", func() bool { return svc.Status().Kind == weather.Loading })
 	doOnLoopOf(ctx, v.refresh)
 	if got := v.pages.Visible(); got != "loading" {
 		t.Errorf("a refetch after a success kept page %q, want loading", got)
 	}
 	close(gates[1])
-	waitHeadless(t, "the reloaded status", func() bool { return svc.Status().Kind == weather.Loaded })
+	waitHeadless(t, ctx.loop, "the reloaded status", func() bool { return svc.Status().Kind == weather.Loaded })
 	doOnLoopOf(ctx, v.refresh)
 	if got := v.pages.Visible(); got != "loaded" {
 		t.Errorf("page = %q after the refetch landed, want loaded", got)
@@ -447,7 +447,7 @@ func TestWeatherHeaderAndDailyRows(t *testing.T) {
 		Astronomy: weather.Astronomy{Sunrise: weather.TimeOfDay{Hour: 6}, Sunset: weather.TimeOfDay{Hour: 18}},
 	}, nil)
 	defer svc.Close()
-	waitHeadless(t, "the loaded status", func() bool { return svc.Status().Kind == weather.Loaded })
+	waitHeadless(t, ctx.loop, "the loaded status", func() bool { return svc.Status().Kind == weather.Loaded })
 	ctx.Weather = svc
 	v := openView(t, ctx, weatherDropdown).(*weatherView)
 
@@ -497,7 +497,7 @@ func TestWeatherDropdownTrees(t *testing.T) {
 	}, nil)
 	defer ok.Close()
 	ctx.Weather = ok
-	waitHeadless(t, "the loaded status", func() bool { return ok.Status().Kind == weather.Loaded })
+	waitHeadless(t, ctx.loop, "the loaded status", func() bool { return ok.Status().Kind == weather.Loaded })
 	v := openView(t, ctx, weatherDropdown).(*weatherView)
 
 	for _, class := range []string{"weather-stats", "hourly-forecast"} {
@@ -557,7 +557,7 @@ func TestWeatherTodayIsTheLocations(t *testing.T) {
 func TestWeatherDropdownWithoutTheServiceFollowsNothing(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	a := apptest.Run(t)
-	ctx.App = a
+	ctx.App, ctx.loop = a, a
 	v := openView(t, ctx, weatherDropdown).(*weatherView)
 	if got := apptest.On(a, func() string { v.dropdownHidden(); v.dropdownOpened(); return v.pages.Visible() }); got != "loading" {
 		t.Errorf("page = %q, want loading with no service to read", got)
@@ -623,7 +623,7 @@ func TestWeatherFailedRefreshShowsTheDataUnderAnAlert(t *testing.T) {
 	followedWeather(t, svc)
 	defer svc.Close()
 	ctx.Weather = svc
-	waitHeadless(t, "the loaded status", func() bool { return svc.Status().Kind == weather.Loaded })
+	waitHeadless(t, ctx.loop, "the loaded status", func() bool { return svc.Status().Kind == weather.Loaded })
 	v := openView(t, ctx, weatherDropdown).(*weatherView)
 	if findByClass(v, "weather-stale-alert") != nil {
 		t.Error("a successful fetch shows the stale alert")
@@ -631,7 +631,7 @@ func TestWeatherFailedRefreshShowsTheDataUnderAnAlert(t *testing.T) {
 
 	script.set(nil, &weather.Error{Kind: weather.ErrAPIKeyMissing, Provider: "weatherapi"})
 	svc.Refresh()
-	waitHeadless(t, "the failed status", func() bool { return svc.Status().Kind == weather.Failed })
+	waitHeadless(t, ctx.loop, "the failed status", func() bool { return svc.Status().Kind == weather.Failed })
 	doOnLoopOf(ctx, v.refresh)
 	if got := v.pages.Visible(); got != "loaded" {
 		t.Fatalf("a failure over held data shows page %q, want loaded", got)
@@ -652,7 +652,7 @@ func TestWeatherFailedRefreshShowsTheDataUnderAnAlert(t *testing.T) {
 
 	script.set(rainyWeather(), nil)
 	svc.Refresh()
-	waitHeadless(t, "the reloaded status", func() bool { return svc.Status().Kind == weather.Loaded })
+	waitHeadless(t, ctx.loop, "the reloaded status", func() bool { return svc.Status().Kind == weather.Loaded })
 	doOnLoopOf(ctx, v.refresh)
 	if findByClass(v.loaded, "weather-stale-alert") != nil {
 		t.Error("the stale alert outlives a successful refresh")
@@ -664,7 +664,7 @@ func TestWeatherFailureWithoutDataShowsNoStaleAlert(t *testing.T) {
 	svc := fixedWeather(t, nil, &weather.Error{Kind: weather.ErrAPIKeyMissing, Provider: "weatherapi"})
 	defer svc.Close()
 	ctx.Weather = svc
-	waitHeadless(t, "the failed status", func() bool { return svc.Status().Kind == weather.Failed })
+	waitHeadless(t, ctx.loop, "the failed status", func() bool { return svc.Status().Kind == weather.Failed })
 	v := openView(t, ctx, weatherDropdown).(*weatherView)
 	if got := v.pages.Visible(); got != "error" {
 		t.Errorf("page = %q, want error", got)
@@ -684,16 +684,16 @@ func TestWeatherModuleIsStaleOnlyWhileTheRefreshFails(t *testing.T) {
 	ctx.Weather = svc
 	ctx.gen = newMountGen()
 	defer ctx.gen.retire()
-	waitHeadless(t, "the loaded status", func() bool { return svc.Status().Kind == weather.Loaded })
+	waitHeadless(t, ctx.loop, "the loaded status", func() bool { return svc.Status().Kind == weather.Loaded })
 	m, err := createOnHeadlessLoop("weather", ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	wm := m.(*weatherModule)
 	chrome := widget.NewBox(widget.Row, 0, 0)
-	onHeadlessLoop(func() bool { wm.setChrome(chrome); return true })
+	onHeadlessLoop(wm.ctx.loop, func() bool { wm.setChrome(chrome); return true })
 	stale := func() bool { return widget.HasClass(chrome, weatherStaleClass) }
-	if onHeadlessLoop(stale) || onHeadlessLoop(func() bool { return wm.btn.Detail() != "" }) {
+	if onHeadlessLoop(ctx.loop, stale) || onHeadlessLoop(wm.ctx.loop, func() bool { return wm.btn.Detail() != "" }) {
 		t.Fatal("a current reading is marked stale")
 	}
 
@@ -701,14 +701,14 @@ func TestWeatherModuleIsStaleOnlyWhileTheRefreshFails(t *testing.T) {
 	svc.Refresh()
 	reason := i18n.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi"))
 	want := i18n.T("weather-stale", i18n.Str("reading", "11°C"), i18n.Str("reason", reason))
-	waitHeadless(t, "the stale class and its reason", func() bool { return stale() && wm.btn.Detail() == want })
-	if got := onHeadlessLoop(func() string { return wm.btn.Label().Text() }); got != "11°C" {
+	waitHeadless(t, wm.ctx.loop, "the stale class and its reason", func() bool { return stale() && wm.btn.Detail() == want })
+	if got := onHeadlessLoop(wm.ctx.loop, func() string { return wm.btn.Label().Text() }); got != "11°C" {
 		t.Errorf("the stale label = %q, want the held 11°C", got)
 	}
 
 	script.set(rainyWeather(), nil)
 	svc.Refresh()
-	waitHeadless(t, "the stale class cleared", func() bool { return !stale() && wm.btn.Detail() == "" })
+	waitHeadless(t, wm.ctx.loop, "the stale class cleared", func() bool { return !stale() && wm.btn.Detail() == "" })
 }
 
 func TestWeatherModuleWithoutDataIsNotStale(t *testing.T) {
@@ -718,18 +718,18 @@ func TestWeatherModuleWithoutDataIsNotStale(t *testing.T) {
 	ctx.Weather = svc
 	ctx.gen = newMountGen()
 	defer ctx.gen.retire()
-	waitHeadless(t, "the failed status", func() bool { return svc.Status().Kind == weather.Failed })
+	waitHeadless(t, ctx.loop, "the failed status", func() bool { return svc.Status().Kind == weather.Failed })
 	m, err := createOnHeadlessLoop("weather", ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	wm := m.(*weatherModule)
 	chrome := widget.NewBox(widget.Row, 0, 0)
-	onHeadlessLoop(func() bool { wm.setChrome(chrome); return true })
-	if onHeadlessLoop(func() bool { return widget.HasClass(chrome, weatherStaleClass) }) {
+	onHeadlessLoop(wm.ctx.loop, func() bool { wm.setChrome(chrome); return true })
+	if onHeadlessLoop(ctx.loop, func() bool { return widget.HasClass(chrome, weatherStaleClass) }) {
 		t.Error("a module with no reading is marked stale")
 	}
-	if got := onHeadlessLoop(func() string { return wm.btn.Detail() }); got != i18n.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi")) {
+	if got := onHeadlessLoop(wm.ctx.loop, func() string { return wm.btn.Detail() }); got != i18n.T("dropdown-weather-error-api-key", i18n.Str("provider", "weatherapi")) {
 		t.Errorf("detail = %q, want the failure's reason", got)
 	}
 }

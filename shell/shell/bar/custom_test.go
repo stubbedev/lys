@@ -171,7 +171,7 @@ func newTestCustom(t *testing.T, def config.CustomModuleDefinition) *customModul
 	ctx.CustomUpdates = newCustomUpdates()
 	ctx.gen = newMountGen()
 	t.Cleanup(ctx.gen.retire)
-	m := onHeadlessLoop(func() *customModule {
+	m := onHeadlessLoop(ctx.loop, func() *customModule {
 		m := newCustomModule(ctx, def)
 		m.icon = widget.NewThemeIcon("x", 16)
 		m.btn = newBarButton(ctx, m.icon, "")
@@ -189,11 +189,11 @@ func TestCustomCommandOutputApplies(t *testing.T) {
 	m := newTestCustom(t, def)
 	m.runCommand(`printf '{"text":"hi","class":"c1"}'; exit 3`)
 	// A nonzero exit still delivers its output.
-	waitForText(t, m.btn.Label(), "hi")
-	waitHeadless(t, "the JSON class", func() bool { return m.btn.HasClass("c1") })
+	waitForText(t, m.ctx.loop, m.btn.Label(), "hi")
+	waitHeadless(t, m.ctx.loop, "the JSON class", func() bool { return m.btn.HasClass("c1") })
 	m.runCommand(`printf plain`)
-	waitForText(t, m.btn.Label(), "plain")
-	waitHeadless(t, "the old class to go", func() bool { return !m.btn.HasClass("c1") })
+	waitForText(t, m.ctx.loop, m.btn.Label(), "plain")
+	waitHeadless(t, m.ctx.loop, "the old class to go", func() bool { return !m.btn.HasClass("c1") })
 	// The output outlives the module: a rebuilt one starts from it.
 	m.ctx.CustomUpdates.mu.Lock()
 	got := m.ctx.CustomUpdates.last[m.def.Id]
@@ -208,8 +208,8 @@ func TestACustomCommandThatTimesOutMarksTheButtonFailedUntilTheNextOutput(t *tes
 	def.Id = "t"
 	m := newTestCustom(t, def)
 	m.deliver("hi")
-	waitForText(t, m.btn.Label(), "hi")
-	if onHeadlessLoop(func() bool { return m.btn.HasClass(barview.FailedClass) }) {
+	waitForText(t, m.ctx.loop, m.btn.Label(), "hi")
+	if onHeadlessLoop(m.ctx.loop, func() bool { return m.btn.HasClass(barview.FailedClass) }) {
 		t.Fatal("a module with output shows failed")
 	}
 
@@ -220,15 +220,15 @@ func TestACustomCommandThatTimesOutMarksTheButtonFailedUntilTheNextOutput(t *tes
 		t.Fatalf("a timed out command gave %+v (%v), want the failure %q", s, ok, want)
 	}
 	m.take(s)
-	waitHeadless(t, "the failed mark", func() bool { return m.btn.HasClass(barview.FailedClass) })
-	label, tip := onHeadlessLoop(m.btn.Label().Text), onHeadlessLoop(m.btn.TooltipText)
+	waitHeadless(t, m.ctx.loop, "the failed mark", func() bool { return m.btn.HasClass(barview.FailedClass) })
+	label, tip := onHeadlessLoop(m.ctx.loop, m.btn.Label().Text), onHeadlessLoop(m.ctx.loop, m.btn.TooltipText)
 	if label != "hi" || !strings.Contains(tip, s.failure) {
 		t.Errorf("a failed module shows %q with tooltip %q, want the last output and the failure", label, tip)
 	}
 
 	m.take(customSample{output: "hi"})
-	waitHeadless(t, "the failed mark to go", func() bool { return !m.btn.HasClass(barview.FailedClass) })
-	if tip := onHeadlessLoop(m.btn.TooltipText); strings.Contains(tip, s.failure) {
+	waitHeadless(t, m.ctx.loop, "the failed mark to go", func() bool { return !m.btn.HasClass(barview.FailedClass) })
+	if tip := onHeadlessLoop(m.ctx.loop, m.btn.TooltipText); strings.Contains(tip, s.failure) {
 		t.Errorf("the tooltip %q still says the failure once the command gave output", tip)
 	}
 
@@ -245,17 +245,17 @@ func TestAFailedCustomModuleShowsThoughHideIfEmptyHidesItsOutput(t *testing.T) {
 	def.HideIfEmpty = true
 	m := newTestCustom(t, def)
 	m.apply("")
-	if onHeadlessLoop(m.btn.Visible) {
+	if onHeadlessLoop(m.ctx.loop, m.btn.Visible) {
 		t.Fatal("an empty output left the button visible")
 	}
 	failure := i18n.T("bar-custom-command-failed")
 	m.take(customSample{failure: failure})
-	waitHeadless(t, "the failed button shown", func() bool { return m.btn.Visible() && m.btn.HasClass(barview.FailedClass) })
-	if got, want := onHeadlessLoop(m.btn.Label().Text), i18n.T("bar-module-failed"); got != want {
+	waitHeadless(t, m.ctx.loop, "the failed button shown", func() bool { return m.btn.Visible() && m.btn.HasClass(barview.FailedClass) })
+	if got, want := onHeadlessLoop(m.ctx.loop, m.btn.Label().Text), i18n.T("bar-module-failed"); got != want {
 		t.Errorf("a failed module without output shows %q, want %q", got, want)
 	}
 	m.take(customSample{})
-	waitHeadless(t, "the empty output hidden again", func() bool { return !m.btn.Visible() && !m.btn.HasClass(barview.FailedClass) })
+	waitHeadless(t, m.ctx.loop, "the empty output hidden again", func() bool { return !m.btn.Visible() && !m.btn.HasClass(barview.FailedClass) })
 }
 
 func TestCustomHideIfEmptyHidesTheButton(t *testing.T) {
@@ -279,12 +279,12 @@ func TestCustomOnActionFollowsShellBindingsOnly(t *testing.T) {
 	m := newTestCustom(t, def)
 	m.followAction(config.ClickAction{Kind: config.ClickDropdown, Dropdown: "x"}, inputPress)
 	time.Sleep(quietWindow)
-	if got := onHeadlessLoop(m.btn.Label().Text); got == "done" {
+	if got := onHeadlessLoop(m.ctx.loop, m.btn.Label().Text); got == "done" {
 		t.Fatal("a dropdown binding ran on-action")
 	}
 	m.followAction(config.ClickAction{Kind: config.ClickShell, Command: "true"}, inputScroll)
 	m.followAction(config.ClickAction{Kind: config.ClickShell, Command: "true"}, inputScroll)
-	waitForText(t, m.btn.Label(), "done")
+	waitForText(t, m.ctx.loop, m.btn.Label(), "done")
 }
 
 func TestCustomUpdatesReachEveryInstance(t *testing.T) {
@@ -388,7 +388,7 @@ func TestCustomWatchStopsItsScriptWithTheModule(t *testing.T) {
 	m := newTestCustom(t, def)
 	go m.supervise(m.life, "sleep 30 & echo $! > "+pidFile+"; wait", m.take)
 	var child int
-	waitHeadless(t, "the script's child", func() bool {
+	waitHeadless(t, m.ctx.loop, "the script's child", func() bool {
 		data, _ := os.ReadFile(pidFile)
 		child, _ = strconv.Atoi(strings.TrimSpace(string(data)))
 		return child > 0
@@ -402,7 +402,7 @@ func TestCustomWatchStopsItsScriptWithTheModule(t *testing.T) {
 		t.Fatal("the watch script's child is not running while the module is")
 	}
 	m.Stop()
-	waitHeadless(t, "the script's child to stop with the module", func() bool { return !running() })
+	waitHeadless(t, m.ctx.loop, "the script's child to stop with the module", func() bool { return !running() })
 }
 
 func TestCustomIdenticalOutputCausesNoDamage(t *testing.T) {
@@ -414,17 +414,17 @@ func TestCustomIdenticalOutputCausesNoDamage(t *testing.T) {
 	widget.SizeWithin(root, widget.Size{W: 400, H: 40})
 	line := `{"text":"hi","class":"c1"}`
 	m.deliver(line)
-	waitForText(t, m.btn.Label(), "hi")
-	onHeadlessLoop(func() bool {
+	waitForText(t, m.ctx.loop, m.btn.Label(), "hi")
+	onHeadlessLoop(m.ctx.loop, func() bool {
 		widget.CollectDamage(root)
 		return true
 	})
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(m.ctx.loop, func() bool {
 		m.apply(line)
 		return true
 	})
 	m.deliver(line)
-	if onHeadlessLoop(func() bool { _, damaged := widget.CollectDamage(root); return damaged }) {
+	if onHeadlessLoop(m.ctx.loop, func() bool { _, damaged := widget.CollectDamage(root); return damaged }) {
 		t.Error("an identical line damaged the bar")
 	}
 }

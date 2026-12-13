@@ -186,7 +186,7 @@ func TestVPNSection(t *testing.T) {
 		t.Fatalf("rows = %d, want the two profiles over the add row", len(rows))
 	}
 	doOnLoopOf(v.ctx, func() { v.vpnToggle("u2") })
-	waitHeadless(t, "the toggle", func() bool { _, _, _, tg := vpn.writes(); return slices.Equal(tg, []string{"u2"}) })
+	waitHeadless(t, v.ctx.loop, "the toggle", func() bool { _, _, _, tg := vpn.writes(); return slices.Equal(tg, []string{"u2"}) })
 }
 
 // The VPN rows are lys-ui's activatable Items: a click on the row's state glyph toggles the tunnel, the edit button
@@ -220,16 +220,16 @@ func TestVPNRowsActivate(t *testing.T) {
 	if icon == nil {
 		t.Fatal("no state glyph in the row")
 	}
-	clickAt(t, row, icon)
-	waitHeadless(t, "the row toggle", func() bool { _, _, _, tg := vpn.writes(); return slices.Equal(tg, []string{"u1"}) })
+	clickAt(t, v.ctx.loop, row, icon)
+	waitHeadless(t, v.ctx.loop, "the row toggle", func() bool { _, _, _, tg := vpn.writes(); return slices.Equal(tg, []string{"u1"}) })
 	edit := findButton(row, "network-vpn-edit")
-	clickAt(t, row, edit)
-	waitHeadless(t, "the editor", func() bool { return v.body.Visible() == netPageEdit })
+	clickAt(t, v.ctx.loop, row, edit)
+	waitHeadless(t, v.ctx.loop, "the editor", func() bool { return v.body.Visible() == netPageEdit })
 	if _, _, _, tg := vpn.writes(); len(tg) != 1 {
 		t.Errorf("the edit button also toggled: %v", tg)
 	}
 	doOnLoopOf(v.ctx, func() { v.body.Show(netPageBrowse) })
-	clickAt(t, v.vpns.add, v.vpns.add)
+	clickAt(t, v.ctx.loop, v.vpns.add, v.vpns.add)
 	if v.body.Visible() != netPageEdit {
 		t.Error("clicking the add row did not open the editor")
 	}
@@ -298,7 +298,7 @@ func TestVPNFormCreates(t *testing.T) {
 	if v.body.Visible() != netPageBrowse || f.errLabel.Visible() {
 		t.Error("a valid save did not go back")
 	}
-	waitHeadless(t, "the add", func() bool { a, _, _, _ := vpn.writes(); return len(a) == 1 })
+	waitHeadless(t, v.ctx.loop, "the add", func() bool { a, _, _, _ := vpn.writes(); return len(a) == 1 })
 	a, u, _, _ := vpn.writes()
 	want := map[string]string{"gateway": "vpn.example.com", "protocol": "gp", "mtu": "1400"}
 	if a[0].kind != testPlugin || a[0].name != "Corp" || !maps.Equal(a[0].values, want) || len(u) != 0 {
@@ -322,7 +322,7 @@ func TestVPNFormUntypedKind(t *testing.T) {
 		f.raw.SetText("remote = 1.2.3.4")
 		f.save()
 	})
-	waitHeadless(t, "the add", func() bool { a, _, _, _ := vpn.writes(); return len(a) == 1 })
+	waitHeadless(t, v.ctx.loop, "the add", func() bool { a, _, _, _ := vpn.writes(); return len(a) == 1 })
 	if a, _, _, _ := vpn.writes(); a[0].kind != "org.example.raw" || a[0].values["remote"] != "1.2.3.4" {
 		t.Errorf("added %+v", a[0])
 	}
@@ -338,7 +338,7 @@ func TestVPNFormEditsAndDeletes(t *testing.T) {
 	v, _ := newVPNTestView(t, vpn, nil)
 	f := v.vpnForm
 	doOnLoopOf(v.ctx, func() { v.vpnEdit("u1") })
-	waitHeadless(t, "the edit page", func() bool { return v.body.Visible() == netPageEdit })
+	waitHeadless(t, v.ctx.loop, "the edit page", func() bool { return v.body.Visible() == netPageEdit })
 	if f.kindField.Visible() || !f.deleteBtn.Visible() || f.name.Text() != "Corp" || itemText(f.head, "title") != i18n.T("dropdown-network-vpn-new") {
 		t.Error("editing: want no type picker, delete, the name, the shared New VPN title")
 	}
@@ -353,8 +353,8 @@ func TestVPNFormEditsAndDeletes(t *testing.T) {
 	vpn.writeErr = errors.New("permission denied")
 	vpn.mu.Unlock()
 	doOnLoopOf(v.ctx, f.save)
-	waitHeadless(t, "the refusal", func() bool { return v.body.Visible() == netPageEdit && f.failed.Visible() })
-	onHeadlessLoop(func() bool {
+	waitHeadless(t, v.ctx.loop, "the refusal", func() bool { return v.body.Visible() == netPageEdit && f.failed.Visible() })
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		wantFailure(t, "a refused save", f.failed, i18n.T("dropdown-network-vpn-error-save", i18n.Str("name", f.name.Text())), "permission denied")
 		return true
 	})
@@ -389,19 +389,19 @@ func TestVPNFormEditsAndDeletes(t *testing.T) {
 		f.askDelete()
 		alerts.answers[1](true)
 	})
-	waitHeadless(t, "the remove", func() bool { _, _, r, _ := vpn.writes(); return slices.Equal(r, []string{"u1"}) })
+	waitHeadless(t, v.ctx.loop, "the remove", func() bool { _, _, r, _ := vpn.writes(); return slices.Equal(r, []string{"u1"}) })
 	if v.body.Visible() != netPageBrowse {
 		t.Error("delete did not go back")
 	}
 
 	// A profile whose plugin is gone opens raw and keeps its type.
 	doOnLoopOf(v.ctx, func() { v.vpnEdit("u2") })
-	waitHeadless(t, "the second edit", func() bool { return v.body.Visible() == netPageEdit && f.editing == "u2" })
+	waitHeadless(t, v.ctx.loop, "the second edit", func() bool { return v.body.Visible() == netPageEdit && f.editing == "u2" })
 	if k, _ := f.kind(); k.ID != "org.gone.vpn" || f.raw.Text() != "remote = x" {
 		t.Errorf("kind %q raw %q", k.ID, f.raw.Text())
 	}
 	doOnLoopOf(v.ctx, f.save)
-	waitHeadless(t, "the update", func() bool { _, u, _, _ := vpn.writes(); return len(u) == 2 })
+	waitHeadless(t, v.ctx.loop, "the update", func() bool { _, u, _, _ := vpn.writes(); return len(u) == 2 })
 	if _, u, _, _ := vpn.writes(); u[1].kind != "org.gone.vpn" {
 		t.Errorf("saved as %q, not its own kind", u[1].kind)
 	}
@@ -412,11 +412,11 @@ func TestVPNFormEditsAndDeletes(t *testing.T) {
 		v.vpnCloseForm()
 		v.vpnEdit("missing")
 	})
-	waitHeadless(t, "the unreadable profile's reason", v.actionFailed.Visible)
+	waitHeadless(t, v.ctx.loop, "the unreadable profile's reason", v.actionFailed.Visible)
 	if v.body.Visible() != netPageBrowse {
 		t.Error("an unreadable profile opened the editor")
 	}
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		if plain(v.actionFailed.Title()) != "Could not read missing" || v.actionFailed.Description() == "" || strings.Contains(v.actionFailed.Title(), v.actionFailed.Description()) {
 			t.Errorf("the unreadable profile says %q / %q", v.actionFailed.Title(), v.actionFailed.Description())
 		}
@@ -469,7 +469,7 @@ func TestVPNFormWireGuard(t *testing.T) {
 
 	// Import fills the form and names it after the interface.
 	doOnLoopOf(v.ctx, f.importFile)
-	waitHeadless(t, "the import", func() bool { return f.name.Text() == "office" })
+	waitHeadless(t, v.ctx.loop, "the import", func() bool { return f.name.Text() == "office" })
 	if typedEntry(t, f, "peer-endpoint").Text() != "vpn.example.com:51820" || typedEntry(t, f, wireGuardPrivateKey).Text() != pair.Private {
 		t.Error("import did not fill the fields")
 	}
@@ -479,7 +479,7 @@ func TestVPNFormWireGuard(t *testing.T) {
 	next = bad
 	mu.Unlock()
 	doOnLoopOf(v.ctx, f.importFile)
-	waitHeadless(t, "the import failure", func() bool { return f.errLabel.Visible() })
+	waitHeadless(t, v.ctx.loop, "the import failure", func() bool { return f.errLabel.Visible() })
 	if f.errLabel.Text() != i18n.T("dropdown-network-vpn-import-failed") || f.name.Text() != "Mine" {
 		t.Errorf("bad file: %q name %q", f.errLabel.Text(), f.name.Text())
 	}
@@ -500,7 +500,7 @@ func TestVPNFormWireGuard(t *testing.T) {
 		t.Errorf("the error reaches the title %q or the form's line %q", f.failed.Title(), f.errLabel.Text())
 	}
 	doOnLoopOf(v.ctx, f.importFile)
-	waitHeadless(t, "the import after a failed chooser", func() bool { return !f.failed.Visible() })
+	waitHeadless(t, v.ctx.loop, "the import after a failed chooser", func() bool { return !f.failed.Visible() })
 }
 
 // vpnRows is the VPN section's rows in order, the add row last.
@@ -512,7 +512,7 @@ func TestVPNListKeepsItsRowsWhenNothingChanged(t *testing.T) {
 	vpn := &fakeVPN{entries: []network.VPN{{UUID: "u1", Name: "Corp", State: network.VPNDisconnected}}}
 	v, _ := newVPNTestView(t, vpn, nil)
 	settleNetReads(t, v)
-	rows := func() []*widget.Item { return onHeadlessLoop(func() []*widget.Item { return vpnRows(v) }) }
+	rows := func() []*widget.Item { return onHeadlessLoop(v.ctx.loop, func() []*widget.Item { return vpnRows(v) }) }
 	before := rows()
 	v.refresh()
 	settleNetReads(t, v)
@@ -539,15 +539,15 @@ func TestVPNRefusedToggleShowsWhy(t *testing.T) {
 	vpn := &fakeVPN{entries: []network.VPN{{UUID: "u1", Name: "Work", State: network.VPNDisconnected}}, toggErr: errors.New("no secrets")}
 	v, _ := newVPNTestView(t, vpn, nil)
 	doOnLoopOf(v.ctx, func() { v.apply(v.read(context.Background())) })
-	onHeadlessLoop(func() bool { v.vpnToggle("u1"); return true })
-	waitHeadless(t, "the refusal", v.actionFailed.Visible)
-	onHeadlessLoop(func() bool {
+	onHeadlessLoop(v.ctx.loop, func() bool { v.vpnToggle("u1"); return true })
+	waitHeadless(t, v.ctx.loop, "the refusal", v.actionFailed.Visible)
+	onHeadlessLoop(v.ctx.loop, func() bool {
 		wantFailure(t, "a refused toggle", v.actionFailed, i18n.T("dropdown-network-vpn-error-toggle", i18n.Str("name", "Work")), "no secrets")
 		return true
 	})
 	vpn.mu.Lock()
 	vpn.toggErr = nil
 	vpn.mu.Unlock()
-	onHeadlessLoop(func() bool { v.vpnToggle("u1"); return true })
-	waitHeadless(t, "the second toggle", func() bool { _, _, _, tg := vpn.writes(); return len(tg) == 2 && !v.actionFailed.Visible() })
+	onHeadlessLoop(v.ctx.loop, func() bool { v.vpnToggle("u1"); return true })
+	waitHeadless(t, v.ctx.loop, "the second toggle", func() bool { _, _, _, tg := vpn.writes(); return len(tg) == 2 && !v.actionFailed.Visible() })
 }
