@@ -43,3 +43,32 @@ func TestSettingsApplyThroughEveryFontKind(t *testing.T) {
 		t.Errorf("a spaced chain's settings gave %v spaced %v, want the set chain spaced %v", base, kept, sp)
 	}
 }
+
+func TestOnlyAFontWithAResolverFallsBackAndPrewarmsText(t *testing.T) {
+	primary, mono := chainTestTypefaces(t)
+	var calls int
+	resolving := NewChain(primary).WithResolver(hanPicker(mono, &calls), nil)
+	for _, c := range []struct {
+		name string
+		f    Font
+		want bool
+	}{
+		{"typeface", primary, false},
+		{"chain without a resolver", NewChain(primary, mono), false},
+		{"chain with a resolver", resolving, true},
+		{"spaced chain with a resolver", WithSpacing(resolving, Spacing{Letter: 1}), true},
+	} {
+		if got := c.f.FallsBack(); got != c.want {
+			t.Errorf("%s: FallsBack = %v, want %v", c.name, got, c.want)
+		}
+	}
+	WithSpacing(resolving, Spacing{Letter: 1}).PrewarmText("a你")
+	if calls != 1 {
+		t.Fatalf("prewarming a你 asked the resolver %d times, want once for the uncovered rune", calls)
+	}
+	resolving.PrewarmText("你")
+	if calls != 1 {
+		t.Errorf("prewarming a settled rune asked the resolver again (%d calls)", calls)
+	}
+	primary.PrewarmText("你")
+}

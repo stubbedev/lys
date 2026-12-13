@@ -87,8 +87,8 @@ func (l *eventLoop) reshapeMissed() {
 }
 
 func settleFaces(face render.Font, s string) {
-	if currentLoop() != nil {
+	if !face.FallsBack() || currentLoop() != nil {
 		return
 	}
-	face.Prewarm([]rune(s)...)
+	face.PrewarmText(s)
 }

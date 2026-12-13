@@ -15,8 +15,11 @@ func (t *Typeface) Loaded() bool { return t != nil }
 // Primary implements Font: a typeface is its own.
 func (t *Typeface) Primary() *Typeface { return t }
 
-// Prewarm implements Font: a typeface has no fallback faces.
-func (t *Typeface) Prewarm(...rune) {}
+// FallsBack implements Font: a typeface has no fallback faces.
+func (t *Typeface) FallsBack() bool { return false }
+
+// PrewarmText implements Font: a typeface has no fallback faces.
+func (t *Typeface) PrewarmText(string) {}
 
 func (t *Typeface) withVariations(vs []Variation) Font { return t.WithVariations(vs...) }
 
@@ -28,6 +31,9 @@ func (c *Chain) Loaded() bool { return c != nil }
 // Family implements Font: the primary face's.
 func (c *Chain) Family() string { return c.primary.Family() }
 
+// FallsBack implements Font.
+func (c *Chain) FallsBack() bool { return c.fallback != nil }
+
 func (c *Chain) withVariations(vs []Variation) Font { return c.WithVariations(vs...) }
 
 func (c *Chain) withFeatureSpec(spec string) Font { return c.WithFeatureSpec(spec) }
@@ -38,7 +44,9 @@ func (f spaced) Family() string { return f.font.Family() }
 
 func (f spaced) Primary() *Typeface { return f.font.Primary() }
 
-func (f spaced) Prewarm(rs ...rune) { f.font.Prewarm(rs...) }
+func (f spaced) FallsBack() bool { return f.font.FallsBack() }
+
+func (f spaced) PrewarmText(s string) { f.font.PrewarmText(s) }
 
 func (f spaced) withVariations(vs []Variation) Font {
 	return WithSpacing(f.font.withVariations(vs), f.sp)

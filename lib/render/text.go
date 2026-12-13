@@ -63,9 +63,12 @@ type Font interface {
 	Family() string
 	// Primary is the face the font's variants resolve from.
 	Primary() *Typeface
-	// Prewarm resolves now, on the calling goroutine, the fallback
-	// faces rs need; a font without fallback faces has none to resolve.
-	Prewarm(rs ...rune)
+	// FallsBack reports whether the font resolves fallback faces for
+	// runes its own faces lack, so PrewarmText has work to do.
+	FallsBack() bool
+	// PrewarmText resolves now, on the calling goroutine, the fallback
+	// faces s needs; a font without fallback faces has none to resolve.
+	PrewarmText(s string)
 	fallbackGeneration() uint64
 	withVariations(vs []Variation) Font
 	withFeatureSpec(spec string) Font
@@ -1304,14 +1307,34 @@ func (c *Chain) Prewarm(rs ...rune) {
 	}
 	changed := false
 	for _, r := range rs {
-		if c.primary.Covers(r) || slices.ContainsFunc(c.extra, func(e *Typeface) bool { return e.Covers(r) }) {
-			continue
-		}
-		changed = c.fallback.settle(r) || changed
+		changed = c.settle(r) || changed
 	}
 	if changed {
 		c.fallback.resolved()
 	}
+}
+
+// PrewarmText implements Font: Prewarm over the runes of s.
+func (c *Chain) PrewarmText(s string) {
+	if c.fallback == nil {
+		return
+	}
+	changed := false
+	for _, r := range s {
+		changed = c.settle(r) || changed
+	}
+	if changed {
+		c.fallback.resolved()
+	}
+}
+
+// settle resolves the fallback face for r unless the chain's own faces
+// cover it, reporting whether the resolution changed.
+func (c *Chain) settle(r rune) bool {
+	if c.primary.Covers(r) || slices.ContainsFunc(c.extra, func(e *Typeface) bool { return e.Covers(r) }) {
+		return false
+	}
+	return c.fallback.settle(r)
 }
 
 // Face returns the face rune r shapes with: the diagnostic view of
