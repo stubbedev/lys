@@ -89,11 +89,24 @@ func ratioTotal(children []Child) float64 {
 	return total
 }
 
-func edgeAfter(lo, span, i int, acc, total float64, n int) int {
-	if i == n-1 {
-		return lo + span
+type split struct {
+	lo, span, n int
+	total       float64
+}
+
+func splitOf(g *Group, r image.Rectangle) split {
+	s := split{lo: r.Min.X, span: r.Dx(), n: len(g.Children), total: ratioTotal(g.Children)}
+	if g.Layout == SplitV {
+		s.lo, s.span = r.Min.Y, r.Dy()
 	}
-	return lo + int(math.Round(float64(span)*acc/total))
+	return s
+}
+
+func (s split) edgeAfter(i int, acc float64) int {
+	if i == s.n-1 {
+		return s.lo + s.span
+	}
+	return s.lo + int(math.Round(float64(s.span)*acc/s.total))
 }
 
 func firstWindow(n Node) WindowID {
@@ -119,14 +132,11 @@ func appendChildRects(out []image.Rectangle, g *Group, r image.Rectangle, sp Spa
 		}
 		return out
 	}
-	lo, span := r.Min.X, r.Dx()
-	if g.Layout == SplitV {
-		lo, span = r.Min.Y, r.Dy()
-	}
-	total, acc, from := ratioTotal(g.Children), 0.0, lo
+	axis := splitOf(g, r)
+	acc, from := 0.0, axis.lo
 	for i, c := range g.Children {
 		acc += c.Ratio
-		to := edgeAfter(lo, span, i, acc, total, n)
+		to := axis.edgeAfter(i, acc)
 		lead, trail := gapAround(i, n, inner)
 		if g.Layout == SplitV {
 			out = append(out, clampRect(r.Min.X, from+lead, r.Max.X, to-trail))
@@ -149,15 +159,11 @@ func gaplessChildRect(g *Group, r image.Rectangle, target int) image.Rectangle {
 	if g.Layout == Tabbed {
 		return r
 	}
-	lo, span := r.Min.X, r.Dx()
-	if g.Layout == SplitV {
-		lo, span = r.Min.Y, r.Dy()
-	}
-	n := len(g.Children)
-	total, acc, from := ratioTotal(g.Children), 0.0, lo
+	axis := splitOf(g, r)
+	acc, from := 0.0, axis.lo
 	for i, c := range g.Children {
 		acc += c.Ratio
-		to := edgeAfter(lo, span, i, acc, total, n)
+		to := axis.edgeAfter(i, acc)
 		if i == target {
 			if g.Layout == SplitV {
 				return clampRect(r.Min.X, from, r.Max.X, to)
