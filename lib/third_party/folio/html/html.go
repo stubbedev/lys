@@ -214,10 +214,12 @@ type Document struct {
 	// chmHome is the page a CHM opens at.
 	chmHome string
 	// natural is the page size the document asks for; sections, a part's
-	// own page setup where it has one (a Word section's); and running the
-	// headers and footers a part repeats on its pages, by part.
+	// own page setup where it has one (a Word section's); zooms, the scale
+	// a part is shown at where it sets one (a sheet's view's); and running
+	// the headers and footers a part repeats on its pages, by part.
 	natural  LayoutOptions
 	sections map[string]LayoutOptions
+	zooms    map[string]float32
 	running  map[string]*runningMatter
 
 	// fontMu guards the font programs the book carries, read once each, and their metrics.

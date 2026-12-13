@@ -99,6 +99,32 @@ type laidPart struct {
 	// spans are the lines the part was paginated by, kept to paginate it
 	// again round the notes at its pages' feet.
 	spans []lineSpan
+	// zoom is the scale the part is shown at, its column laid out that
+	// much narrower and drawn that much larger; 0 is 1.
+	zoom float32
+}
+
+// scale is the scale the part is shown at.
+func (p *laidPart) scale() float32 {
+	if p == nil || p.zoom <= 0 {
+		return 1
+	}
+	return p.zoom
+}
+
+// The scales a part may be shown at, as a sheet's view sets them.
+const (
+	minZoom = 0.1
+	maxZoom = 4
+)
+
+// zoomOf is the scale the part at path is shown at: the one the
+// document gives it within minZoom and maxZoom, else 1.
+func (d *Document) zoomOf(path string) float32 {
+	if z, ok := d.zooms[path]; ok && z >= minZoom && z <= maxZoom {
+		return z
+	}
+	return 1
 }
 
 // Page is one page of a laid out book.
@@ -203,6 +229,8 @@ func (d *Document) layRoot(it Item, root *Node, opt LayoutOptions, media Media) 
 	if vertical {
 		colw, pageLen = ch, cw
 	}
+	zoom := d.zoomOf(it.Path)
+	colw, pageLen = colw/zoom, pageLen/zoom
 	l := &layout{doc: d, path: it.Path, fonts: newFontSet(d, sheets), vertical: vertical,
 		cbh: pageLen, pw: colw, ph: pageLen}
 	l.run(buildBoxes(root, st), colw)
@@ -210,7 +238,7 @@ func (d *Document) layRoot(it Item, root *Node, opt LayoutOptions, media Media) 
 		return nil, nil, l.errs
 	}
 	return &laidPart{path: it.Path, item: it, opt: opt, tops: paginate(l.spans, pageLen), spans: l.spans,
-		height: l.y, vertical: vertical, anchors: anchorsOf(root, l.root)}, l.root, l.errs
+		height: l.y, vertical: vertical, anchors: anchorsOf(root, l.root), zoom: zoom}, l.root, l.errs
 }
 
 // maxLaidParts bounds the chapters kept laid out at once.
@@ -478,20 +506,23 @@ func (p *Page) Run(dev gfx.Device, ctm raster.Matrix) error {
 	return errors.Join(errs...)
 }
 
-// pageMatrix maps the column the part was laid out in onto the page, in points.
+// pageMatrix maps the column the part was laid out in onto the page, in
+// points, scaled as the part is shown.
 func (p *Page) pageMatrix(o LayoutOptions) raster.Matrix {
 	left, top, cw, _ := o.box()
+	z := p.part.scale()
+	s := float32(pxPerPoint * z)
 	if p.part != nil && p.part.vertical {
 		// The lines run down the page and the pages run right to left: the
 		// column turns a quarter and starts at the right edge.
 		return raster.Matrix{
-			B: pxPerPoint, C: -pxPerPoint,
-			E: float32((left + cw + p.top) * pxPerPoint), F: float32(top * pxPerPoint),
+			B: s, C: -s,
+			E: float32((left + cw + float32(p.top*z)) * pxPerPoint), F: float32(top * pxPerPoint),
 		}
 	}
 	return raster.Matrix{
-		A: pxPerPoint, D: pxPerPoint,
-		E: float32(left * pxPerPoint), F: float32((top - p.top) * pxPerPoint),
+		A: s, D: s,
+		E: float32(left * pxPerPoint), F: float32((top - float32(p.top*z)) * pxPerPoint),
 	}
 }
 

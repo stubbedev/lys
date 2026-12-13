@@ -86,8 +86,13 @@ func openXLSX(o *ooxml) (*Document, error) {
 		"div.sheet{position:relative}\ndiv.drawing{position:absolute}\n" +
 		"div.notes{margin-top:12px;font-size:12px;font-family:" + cssFamily(c.defaultFont()) + "}\ndiv.notes p{margin:2px 0}\n")
 
+	d.zooms = map[string]float32{}
 	for _, s := range c.readSheets(root) {
-		c.pages[s.path] = c.sheetPart(s.part, s.name, s.path)
+		page, zoom := c.sheetPart(s.part, s.name, s.path)
+		c.pages[s.path] = page
+		if zoom != 1 {
+			d.zooms[s.path] = zoom
+		}
 		item := Item{Path: s.path, Type: "application/xhtml+xml", Linear: true}
 		d.spine = append(d.spine, item)
 		d.manifest = append(d.manifest, item)
@@ -110,6 +115,16 @@ func openXLSX(o *ooxml) (*Document, error) {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, p)
 	}
 	return d, nil
+}
+
+// sheetZoom is the scale the view of the sheet whose part is root shows
+// it at: its zoomScale, a percentage from 10 to 400, else 1.
+func sheetZoom(root *xnode) float32 {
+	z, err := strconv.Atoi(root.child("sheetViews").child("sheetView").at("zoomScale"))
+	if err != nil || z < 10 || z > 400 {
+		return 1
+	}
+	return float32(z) / 100
 }
 
 // defaultFont is the typeface cells take that name none: the theme's
@@ -295,11 +310,11 @@ func inColumnOrder(cells []*xnode) ([]*xnode, []int) {
 	return sortedCells, sortedCols
 }
 
-// sheetPart is the page a sheet becomes: its rows as a table laid out as
-// the sheet lays them out, every row between the first and the last
-// there even where the part holds none, hidden rows and columns left
-// out.
-func (c *xlsx) sheetPart(part, name, path string) []byte {
+// sheetPart is the page a sheet becomes, and the scale its view shows
+// it at: its rows as a table laid out as the sheet lays them out, every
+// row between the first and the last there even where the part holds
+// none, hidden rows and columns left out.
+func (c *xlsx) sheetPart(part, name, path string) ([]byte, float32) {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="utf-8"?>` + "\n" +
 		`<html xmlns="http://www.w3.org/1999/xhtml"><head>` +
@@ -308,7 +323,7 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 	root, err := c.o.part(part)
 	if err != nil {
 		b.WriteString("</body></html>")
-		return []byte(b.String())
+		return []byte(b.String()), 1
 	}
 	rows, lastCol := rowsOf(root)
 	notes := c.sheetNotes(part)
@@ -430,7 +445,7 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 	writeNotes(&b, notes)
 	b.WriteString("</body></html>")
 	c.o.spent += b.Len()
-	return []byte(b.String())
+	return []byte(b.String()), sheetZoom(root)
 }
 
 // visibleSpan is how many of the n rows or columns from first are not
