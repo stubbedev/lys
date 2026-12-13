@@ -25,7 +25,7 @@ func (t TextView) Show(prev *theme.State, cur theme.State) error {
 		before = *prev
 	}
 	var out []byte
-	open := before.Prompt.Kind != theme.NoPrompt
+	open := before.Prompt.Kind.Asks()
 	percent := cur.Updating && cur.Progress.Known && (!before.Updating || !before.Progress.Known || cur.Progress.Percent() != before.Progress.Percent())
 	if open && (cur.Message != before.Message || percent) {
 		out = append(out, clearLine...)
@@ -37,9 +37,9 @@ func (t TextView) Show(prev *theme.State, cur theme.State) error {
 		out = append(append(out, strconv.Itoa(int(cur.Progress.Percent()))...), "%\r\n"...)
 	}
 	switch {
-	case cur.Prompt.Kind == theme.NoPrompt && open:
+	case !cur.Prompt.Kind.Asks() && open:
 		out = append(out, "\r\n"...)
-	case cur.Prompt.Kind != theme.NoPrompt && (cur.Prompt != before.Prompt || hintsChanged(before, cur) || len(out) > 0):
+	case cur.Prompt.Kind.Asks() && (cur.Prompt != before.Prompt || hintsChanged(before, cur) || len(out) > 0):
 		out = append(append(out, clearLine...), cur.Prompt.Text...)
 		if keymap := cur.KeymapShown(); keymap != "" {
 			out = append(append(append(out, " ["...), keymap...), ']')
@@ -48,7 +48,7 @@ func (t TextView) Show(prev *theme.State, cur theme.State) error {
 			out = append(append(append(out, " ("...), caps...), ')')
 		}
 		out = append(out, ' ')
-		if cur.Prompt.Kind == theme.QuestionPrompt {
+		if !cur.Prompt.Kind.Secret() {
 			out = append(out, cur.Prompt.Shown...)
 		}
 	}

@@ -56,7 +56,7 @@ func (s State) WithPrompt(p Prompt) State {
 	prev := s.Prompt
 	s.Prompt = p
 	switch {
-	case p.Kind == NoPrompt:
+	case !p.Kind.Asks():
 		s.Ask = Ask{}
 	case p.Kind != prev.Kind || p.Text != prev.Text || p.Retry != prev.Retry:
 		s.Ask = Ask{}
@@ -70,7 +70,7 @@ func (s State) WithPrompt(p Prompt) State {
 }
 
 func (s State) Advance(n int) State {
-	if s.Prompt.Kind != NoPrompt {
+	if s.Prompt.Kind.Asks() {
 		s.Ask = s.Ask.advance(n)
 		return s
 	}
@@ -101,7 +101,7 @@ var passwordPrompts = [...]passwordPrompt{
 }
 
 func wordsOf(p Prompt) promptWords {
-	if p.Kind == QuestionPrompt {
+	if !p.Kind.Secret() {
 		return promptWords{title: p.Text, placeholder: "Answer"}
 	}
 	for _, known := range passwordPrompts {
@@ -118,6 +118,17 @@ func wordsOf(p Prompt) promptWords {
 		return w
 	}
 	return promptWords{title: p.Text, placeholder: "Password", refused: "Incorrect password"}
+}
+
+const bullet = "•"
+
+// Shown is what a prompt of kind k shows of the answer typed: a bullet per
+// character for a secret, the text otherwise.
+func (k PromptKind) Shown(typed []byte) string {
+	if k.Secret() {
+		return strings.Repeat(bullet, utf8.RuneCount(typed))
+	}
+	return string(typed)
 }
 
 func (p Prompt) typed() int {

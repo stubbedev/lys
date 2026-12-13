@@ -497,7 +497,7 @@ func (d *daemon) wakeFadeAt(t time.Time) {
 }
 
 func (d *daemon) bootClockRuns() bool {
-	return d.previous > 0 && !d.state.Updating && d.state.Prompt.Kind == theme.NoPrompt
+	return d.previous > 0 && !d.state.Updating && !d.state.Prompt.Kind.Asks()
 }
 
 func (d *daemon) nextFill() theme.Fill {
@@ -535,9 +535,9 @@ func (d *daemon) phasesToNextPicture() int {
 }
 
 func (d *daemon) showPrompt(p theme.Prompt) {
-	was := d.state.Prompt.Kind != theme.NoPrompt
+	was := d.state.Prompt.Kind.Asks()
 	d.state = d.state.WithPrompt(p)
-	is := p.Kind != theme.NoPrompt
+	is := p.Kind.Asks()
 	switch {
 	case is && !was:
 		d.askedAt = d.cfg.Clock.Now()
@@ -555,7 +555,7 @@ func (d *daemon) announcePrompt() {
 		return
 	}
 	d.announced = asked
-	if asked.Kind == theme.NoPrompt {
+	if !asked.Kind.Asks() {
 		return
 	}
 	d.cfg.Log.Info("showing a prompt", "kind", asked.Kind, "text", asked.Text, "retry", asked.Retry)
@@ -1339,7 +1339,7 @@ func (d *daemon) showKeymap() {
 }
 
 func (d *daemon) followCapsLock(typed bool) {
-	if !d.hints || d.vt == nil || d.inactive || d.state.Prompt.Kind == theme.NoPrompt {
+	if !d.hints || d.vt == nil || d.inactive || !d.state.Prompt.Kind.Asks() {
 		if d.capsWatched {
 			d.capsWatched, d.capsAt, d.rearm = false, time.Time{}, true
 		}

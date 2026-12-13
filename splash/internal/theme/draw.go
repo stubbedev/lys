@@ -28,17 +28,35 @@ const (
 	QuestionPrompt
 )
 
+type promptTraits struct {
+	name   string
+	asks   bool
+	secret bool
+}
+
+var promptKinds = [...]promptTraits{
+	NoPrompt:       {name: "none"},
+	PasswordPrompt: {name: "password", asks: true, secret: true},
+	QuestionPrompt: {name: "question", asks: true},
+}
+
 // String names the kind as the log shows it.
 func (k PromptKind) String() string {
-	switch k {
-	case NoPrompt:
-		return "none"
-	case PasswordPrompt:
-		return "password"
-	case QuestionPrompt:
-		return "question"
+	if int(k) < len(promptKinds) {
+		return promptKinds[k].name
 	}
 	return "PromptKind(" + strconv.Itoa(int(k)) + ")"
+}
+
+// Asks says a prompt of kind k shows and waits for an answer.
+func (k PromptKind) Asks() bool {
+	return promptKinds[k].asks
+}
+
+// Secret says the answer to a prompt of kind k is a secret: one bullet per
+// character on screen, never echoed as text, and cached for the next disk.
+func (k PromptKind) Secret() bool {
+	return promptKinds[k].secret
 }
 
 // Prompt is the question on screen and what is shown of the answer typed so
@@ -79,21 +97,21 @@ const (
 )
 
 func (s State) CapsLockShown() string {
-	if s.Prompt.Kind == NoPrompt || !s.Hints.CapsLock {
+	if !s.Prompt.Kind.Asks() || !s.Hints.CapsLock {
 		return ""
 	}
 	return CapsLockHint
 }
 
 func (s State) KeymapShown() string {
-	if s.Prompt.Kind == NoPrompt {
+	if !s.Prompt.Kind.Asks() {
 		return ""
 	}
 	return s.Hints.Keymap
 }
 
 func (s State) hintsShown() [3]string {
-	if s.Prompt.Kind == NoPrompt {
+	if !s.Prompt.Kind.Asks() {
 		return [3]string{}
 	}
 	return [3]string{s.CapsLockShown(), s.KeymapShown(), EscHint}
@@ -256,7 +274,7 @@ type textRow struct {
 
 func (r *Renderer) textRows(l layout, s State) [3]textRow {
 	title, secondary := textPx(tokens.Title, l.Scale), textPx(tokens.Caption, l.Scale)
-	if s.Prompt.Kind == NoPrompt {
+	if !s.Prompt.Kind.Asks() {
 		status := s.Status
 		if s.Updating {
 			status = UpdateHint
@@ -465,7 +483,7 @@ type (
 
 func indicatorOf(s State) indicator {
 	switch {
-	case s.Prompt.Kind != NoPrompt:
+	case s.Prompt.Kind.Asks():
 		return lockIndicator{}
 	case s.Progress.Known:
 		return barIndicator{}
@@ -735,7 +753,7 @@ func inside(entry image.Rectangle) image.Rectangle {
 }
 
 func (r *Renderer) field(cv *render.Canvas, l layout, s State) {
-	if s.Prompt.Kind == NoPrompt {
+	if !s.Prompt.Kind.Asks() {
 		return
 	}
 	at := l.entryAt(s.Ask)
@@ -750,7 +768,7 @@ func (r *Renderer) field(cv *render.Canvas, l layout, s State) {
 }
 
 func (r *Renderer) redrawField(cv *render.Canvas, l layout, prev, cur State, damage *kms.Damage) {
-	was, is := prev.Prompt.Kind != NoPrompt, cur.Prompt.Kind != NoPrompt
+	was, is := prev.Prompt.Kind.Asks(), cur.Prompt.Kind.Asks()
 	if !was && !is {
 		return
 	}
@@ -780,7 +798,7 @@ func (r *Renderer) typedWidth(l layout, p Prompt) int {
 	if p.Shown == "" {
 		return 0
 	}
-	if p.Kind == PasswordPrompt {
+	if p.Kind.Secret() {
 		return p.typed()*l.dotPitch() - splashframe.Space(tokens.SpaceXS, l.Scale)
 	}
 	return int(math.Ceil(r.face.Shape(p.Shown, textPx(tokens.Body, l.Scale)).Advance()))
@@ -817,7 +835,7 @@ func (r *Renderer) entryText(cv *render.Canvas, l layout, inner image.Rectangle,
 		return
 	}
 	x := c.Min.X - gap - r.typedWidth(l, s.Prompt)
-	if s.Prompt.Kind == QuestionPrompt {
+	if !s.Prompt.Kind.Secret() {
 		shaped := r.face.Shape(s.Prompt.Shown, textPx(tokens.Body, l.Scale))
 		baseline := inner.Min.Y + (inner.Dy()+int(shaped.Ascent()-shaped.Descent()))/2
 		shaped.Draw(cv, x, baseline, r.theme.Foreground)

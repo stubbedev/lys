@@ -43,8 +43,6 @@ func (Secret) GoString() string {
 // Ctrl-D.
 const interrupted = "\x03"
 
-const bullet = "•"
-
 const typedChunk = 64
 
 type entry struct {
@@ -164,7 +162,7 @@ func (a *Asker) typeRune(r rune) {
 
 func (a *Asker) submit() error {
 	e := a.next()
-	if e.kind == theme.PasswordPrompt {
+	if e.kind.Secret() {
 		a.cache = append(a.cache, slices.Clone(a.typed))
 		a.answered = e.prompt
 	}
@@ -211,11 +209,7 @@ func (a *Asker) Prompt() theme.Prompt {
 	}
 	e := a.queue[0]
 	p := theme.Prompt{Kind: e.kind, Text: e.prompt, Retry: e.retry}
-	if e.kind == theme.PasswordPrompt {
-		p.Shown = strings.Repeat(bullet, utf8.RuneCount(a.typed))
-	} else {
-		p.Shown = string(a.typed)
-	}
+	p.Shown = e.kind.Shown(a.typed)
 	return p
 }
 

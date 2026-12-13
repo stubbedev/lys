@@ -348,3 +348,38 @@ func TestTheErrorStateShowsOnlyOnARetry(t *testing.T) {
 		t.Errorf("a message under the error line damaged %v; the error line keeps the row", d.Rects())
 	}
 }
+
+func TestEachPromptKindSaysWhetherItAsksAndHidesTheAnswer(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		kind   PromptKind
+		name   string
+		asks   bool
+		secret bool
+		shown  string
+	}{
+		{NoPrompt, "none", false, false, "ab€"},
+		{PasswordPrompt, "password", true, true, "•••"},
+		{QuestionPrompt, "question", true, false, "ab€"},
+	}
+	if len(tests) != len(promptKinds) {
+		t.Fatalf("%d kinds tested, %d defined", len(tests), len(promptKinds))
+	}
+	for _, tc := range tests {
+		if got := tc.kind.String(); got != tc.name {
+			t.Errorf("kind %d is named %q, want %q", tc.kind, got, tc.name)
+		}
+		if got := tc.kind.Asks(); got != tc.asks {
+			t.Errorf("%v asks: %v, want %v", tc.kind, got, tc.asks)
+		}
+		if got := tc.kind.Secret(); got != tc.secret {
+			t.Errorf("%v is secret: %v, want %v", tc.kind, got, tc.secret)
+		}
+		if got := tc.kind.Shown([]byte("ab€")); got != tc.shown {
+			t.Errorf("%v shows %q of what was typed, want %q", tc.kind, got, tc.shown)
+		}
+	}
+	if got := PromptKind(len(promptKinds)).String(); got != "PromptKind(3)" {
+		t.Errorf("an unknown kind is named %q", got)
+	}
+}
