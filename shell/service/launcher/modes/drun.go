@@ -242,17 +242,17 @@ func appItem(app desktopentry.App, action string, cfg DrunConfig) launcher.Item 
 	if action != "" {
 		name += " (" + app.ActionName(action) + ")"
 	}
-	generic, exec, categories, comment := app.GenericName(), app.Exec(), app.Categories(), app.Comment()
+	t := drunText{name: name, generic: app.GenericName(), exec: app.Exec(), categories: app.Categories(), comment: app.Comment()}
 	keywords := strings.Join(app.Keywords(), " ")
-	display := launcher.Render(cfg.DisplayFormat, launcher.Values(drunVars(name, generic, exec, categories, comment)))
+	display := launcher.Render(cfg.DisplayFormat, launcher.Values(t.vars()))
 	item := launcher.Item{
 		Display: display,
 		MatchText: buildMatchText(cfg.MatchFields, []fieldValue{
-			{DrunFieldName, name},
-			{DrunFieldGeneric, generic},
-			{DrunFieldExec, exec},
-			{DrunFieldCategories, categories},
-			{DrunFieldComment, comment},
+			{DrunFieldName, t.name},
+			{DrunFieldGeneric, t.generic},
+			{DrunFieldExec, t.exec},
+			{DrunFieldCategories, t.categories},
+			{DrunFieldComment, t.comment},
 			{DrunFieldKeywords, keywords},
 		}),
 		Flags: launcher.FlagMarkup,
@@ -305,10 +305,17 @@ func (d *Drun) linkRows(links []desktopentry.Link) []drunRow {
 	return rows
 }
 
-func drunVars(name, generic, exec, categories, comment string) map[string]string {
+// drunText is what an app's row shows of it: its name (with the action's),
+// generic name, command line, categories and comment.
+type drunText struct {
+	name, generic, exec, categories, comment string
+}
+
+// vars are the display format's placeholders.
+func (t drunText) vars() map[string]string {
 	return map[string]string{
-		"name": pango.Escape(name), "generic": pango.Escape(generic), "exec": pango.Escape(exec),
-		"categories": pango.Escape(categories), "comment": pango.Escape(comment),
+		"name": pango.Escape(t.name), "generic": pango.Escape(t.generic), "exec": pango.Escape(t.exec),
+		"categories": pango.Escape(t.categories), "comment": pango.Escape(t.comment),
 	}
 }
 

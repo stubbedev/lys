@@ -12,7 +12,7 @@ import (
 
 func TestEveryRowTemplateRendersExactlyItsDeclaredPlaceholders(t *testing.T) {
 	for path, vars := range map[string]map[string]string{
-		"launcher.drun.display-format":  drunVars("", "", "", "", ""),
+		"launcher.drun.display-format":  drunText{}.vars(),
 		"launcher.window.format":        windowVars(WindowInfo{}),
 		"launcher.combi.display-format": combiVars("", ""),
 		"launcher.run.run-command":      runVars(""),

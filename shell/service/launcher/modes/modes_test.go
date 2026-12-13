@@ -670,19 +670,19 @@ func TestEmojiGlyphs(t *testing.T) {
 	if got := GlyphFromCodes([]uint32{0x261d, 0x1f3fb}); got != "☝️" {
 		t.Errorf("index pointing up with no tone = %q, want it kept an emoji with VS16", got)
 	}
-	if _, ok := rowToEmoji(nil, "grinning", "grinning", nil, nil); ok {
+	if _, ok := rowToEmoji(emojiRow{nameEn: "grinning", name: "grinning"}); ok {
 		t.Error("no codepoints is no emoji")
 	}
-	if _, ok := rowToEmoji([]uint32{0xd800}, "bad", "bad", nil, nil); ok {
+	if _, ok := rowToEmoji(emojiRow{codes: []uint32{0xd800}, nameEn: "bad", name: "bad"}); ok {
 		t.Error("a surrogate is no emoji")
 	}
-	if _, ok := rowToEmoji([]uint32{0x1f600}, "", "", nil, nil); ok {
+	if _, ok := rowToEmoji(emojiRow{codes: []uint32{0x1f600}}); ok {
 		t.Error("an unnamed glyph is no emoji")
 	}
 }
 
 func TestEmojiSkinTones(t *testing.T) {
-	thumbs, _ := rowToEmoji([]uint32{0x1f44d, 0x1f3fb}, "thumbs up", "", nil, nil)
+	thumbs, _ := rowToEmoji(emojiRow{codes: []uint32{0x1f44d, 0x1f3fb}, nameEn: "thumbs up"})
 	if !thumbs.Toneable() {
 		t.Fatal("thumbs up takes no tone")
 	}
@@ -692,11 +692,11 @@ func TestEmojiSkinTones(t *testing.T) {
 			t.Errorf("tone %d = %q, want %q", tone, got, glyph)
 		}
 	}
-	pair, _ := rowToEmoji([]uint32{0x1f9d1, 0x1f3fb, 0x200d, 0x1f91d, 0x200d, 0x1f9d1, 0x1f3fb}, "people holding hands", "", nil, nil)
+	pair, _ := rowToEmoji(emojiRow{codes: []uint32{0x1f9d1, 0x1f3fb, 0x200d, 0x1f91d, 0x200d, 0x1f9d1, 0x1f3fb}, nameEn: "people holding hands"})
 	if got := pair.WithTone(ToneDark); got != "🧑🏿‍🤝‍🧑🏿" {
 		t.Errorf("both people take the tone: %q", got)
 	}
-	heart, _ := rowToEmoji([]uint32{0x2764, 0}, "red heart", "", nil, nil)
+	heart, _ := rowToEmoji(emojiRow{codes: []uint32{0x2764, 0}, nameEn: "red heart"})
 	if heart.Toneable() || heart.WithTone(ToneMedium) != "❤️" {
 		t.Errorf("an emoji without a placeholder changed: toneable %v, %q", heart.Toneable(), heart.WithTone(ToneMedium))
 	}
@@ -733,15 +733,15 @@ func TestTheEmbeddedTableTonesThumbsUp(t *testing.T) {
 }
 
 func TestEmojiNamesAndKeywords(t *testing.T) {
-	e, _ := rowToEmoji([]uint32{0x1f37a}, "beer mug", "chope de bière", []string{"beer"}, []string{"bière"})
+	e, _ := rowToEmoji(emojiRow{codes: []uint32{0x1f37a}, nameEn: "beer mug", name: "chope de bière", keywordsEn: []string{"beer"}, keywords: []string{"bière"}})
 	if e.Name != "chope de bière" || !reflect.DeepEqual(e.Keywords, []string{"beer mug", "bière", "beer"}) {
 		t.Errorf("localized = %+v", e)
 	}
-	e, _ = rowToEmoji([]uint32{0x1f37a}, "beer mug", "", []string{"beer"}, nil)
+	e, _ = rowToEmoji(emojiRow{codes: []uint32{0x1f37a}, nameEn: "beer mug", keywordsEn: []string{"beer"}})
 	if e.Name != "beer mug" || !reflect.DeepEqual(e.Keywords, []string{"beer"}) {
 		t.Errorf("untranslated = %+v", e)
 	}
-	e, _ = rowToEmoji([]uint32{0x1f600}, "grin", "grin", []string{"face", "smile"}, []string{"face"})
+	e, _ = rowToEmoji(emojiRow{codes: []uint32{0x1f600}, nameEn: "grin", name: "grin", keywordsEn: []string{"face", "smile"}, keywords: []string{"face"}})
 	if !reflect.DeepEqual(e.Keywords, []string{"face", "smile"}) {
 		t.Errorf("deduped = %q", e.Keywords)
 	}

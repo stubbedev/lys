@@ -66,16 +66,25 @@ func action(r scriptResult) launcher.Action {
 	return launcher.ActionClose{}
 }
 
+// scriptCall is one run of a script: its argument (none for the list
+// it starts with), and its ROFI_RETV, ROFI_INFO and ROFI_INPUT.
+type scriptCall struct {
+	arg   *string
+	retv  int
+	info  *string
+	input string
+}
+
 // invoke runs the script and turns its stdout into the next result.
-func (s *Script) invoke(ctx context.Context, arg *string, retv int, info *string, input string) scriptResult {
+func (s *Script) invoke(ctx context.Context, call scriptCall) scriptResult {
 	var args []string
-	if arg != nil {
-		args = append(args, *arg)
+	if call.arg != nil {
+		args = append(args, *call.arg)
 	}
 	cmd := exec.CommandContext(ctx, s.script, args...) //nolint:gosec // the user's own script mode
-	cmd.Env = append(os.Environ(), "ROFI_RETV="+strconv.Itoa(retv), "ROFI_INPUT="+input)
-	if info != nil {
-		cmd.Env = append(cmd.Env, "ROFI_INFO="+*info)
+	cmd.Env = append(os.Environ(), "ROFI_RETV="+strconv.Itoa(call.retv), "ROFI_INPUT="+call.input)
+	if call.info != nil {
+		cmd.Env = append(cmd.Env, "ROFI_INFO="+*call.info)
 	}
 	if s.data != nil {
 		cmd.Env = append(cmd.Env, "ROFI_DATA="+*s.data)
@@ -160,7 +169,7 @@ func (s *Script) row(target launcher.Target) (*string, *string) {
 // Load runs the script for its initial list. An initially empty script
 // is an empty list; closing only applies after a selection.
 func (s *Script) Load(ctx context.Context) launcher.ModeState {
-	if st, ok := s.invoke(ctx, nil, 0, nil, "").(scriptState); ok {
+	if st, ok := s.invoke(ctx, scriptCall{}).(scriptState); ok {
 		return st.state
 	}
 	return launcher.ModeState{Prompt: s.name}
@@ -188,7 +197,7 @@ func (s *Script) Activate(ctx context.Context, target launcher.Target, kind laun
 		}
 		arg, retv = *text, 1
 	}
-	return action(s.invoke(ctx, &arg, retv, info, input))
+	return action(s.invoke(ctx, scriptCall{arg: &arg, retv: retv, info: info, input: input}))
 }
 
 // Delete re-runs the script with ROFI_RETV=3 for the row.
@@ -198,7 +207,7 @@ func (s *Script) Delete(ctx context.Context, index uint32) launcher.Action {
 		return launcher.ActionNothing{}
 	}
 	arg := *text
-	return action(s.invoke(ctx, &arg, 3, info, ""))
+	return action(s.invoke(ctx, scriptCall{arg: &arg, retv: 3, info: info}))
 }
 
 // parsedRow is one parsed row: the item plus the original entry text

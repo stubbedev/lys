@@ -254,9 +254,15 @@ func appendHexTail[T byte | rune](dst []T, cp rune) []T {
 	return dst
 }
 
-func appendCodes[T byte | rune](t *Table, dst []T, cp rune, at, n int) []T {
-	r := reader{data: t.data, at: at}
-	for i := range n {
+// codeSpan is n of a table's word codes, from at.
+type codeSpan struct{ at, n int }
+
+// nameSpan is the codes of e's name.
+func (e entry) nameSpan() codeSpan { return codeSpan{at: e.codes, n: e.nameCodes} }
+
+func appendCodes[T byte | rune](t *Table, dst []T, cp rune, span codeSpan) []T {
+	r := reader{data: t.data, at: span.at}
+	for i := range span.n {
 		code, _ := r.uvarint()
 		if code == HexTail {
 			dst = appendHexTail(dst, cp)
@@ -274,7 +280,7 @@ func appendCodes[T byte | rune](t *Table, dst []T, cp rune, at, n int) []T {
 func (t *Table) AppendName(dst []byte, c Char) []byte {
 	r := reader{data: t.data, at: c.at}
 	e, _ := t.entry(&r, c.Rune-1)
-	return appendCodes(t, dst, c.Rune, e.codes, e.nameCodes)
+	return appendCodes(t, dst, c.Rune, e.nameSpan())
 }
 
 // Glyph is how c shows on its own: itself, a combining mark on a dotted
@@ -512,11 +518,11 @@ func (s *Searcher) matchesWords(e entry) (inName, ok bool, exact int) {
 }
 
 func (s *Searcher) score(q *launchermatch.FuzzyQuery, e entry, inName bool, exact int) (int32, int, bool) {
-	s.hay = appendCodes(s.t, s.hay[:0], e.cp, e.codes, e.nameCodes)
+	s.hay = appendCodes(s.t, s.hay[:0], e.cp, e.nameSpan())
 	length := len(s.hay)
 	if !inName {
 		s.hay = append(s.hay, ' ')
-		s.hay = appendCodes(s.t, s.hay, e.cp, s.aliasStart(e), e.aliasCodes)
+		s.hay = appendCodes(s.t, s.hay, e.cp, codeSpan{at: s.aliasStart(e), n: e.aliasCodes})
 	}
 	score, ok := q.Score(s.hay)
 	if !ok {

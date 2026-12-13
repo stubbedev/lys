@@ -126,10 +126,18 @@ func templateFromCodes(codes []uint32) string {
 // GlyphFromCodes is the glyph a table's code points make, with no skin tone.
 func GlyphFromCodes(codes []uint32) string { return applyTone(templateFromCodes(codes), ToneNone) }
 
+// emojiRow is one row of the emoji tables: the code points, and the
+// English and the localized name and keywords.
+type emojiRow struct {
+	codes                []uint32
+	nameEn, name         string
+	keywordsEn, keywords []string
+}
+
 // rowToEmoji turns one table row into an Emoji. Both languages' names
 // and keywords are matchable; the localized name is the one shown.
-func rowToEmoji(codes []uint32, nameEn, name string, keywordsEn, keywords []string) (Emoji, bool) {
-	template := templateFromCodes(codes)
+func rowToEmoji(row emojiRow) (Emoji, bool) {
+	template := templateFromCodes(row.codes)
 	if template == "" {
 		return Emoji{}, false
 	}
@@ -137,9 +145,9 @@ func rowToEmoji(codes []uint32, nameEn, name string, keywordsEn, keywords []stri
 	if strings.ContainsRune(template, tonePlaceholder) {
 		e.toned = template
 	}
-	shown := name
+	shown := row.name
 	if shown == "" {
-		shown = nameEn
+		shown = row.nameEn
 	}
 	if shown == "" {
 		return Emoji{}, false
@@ -147,12 +155,12 @@ func rowToEmoji(codes []uint32, nameEn, name string, keywordsEn, keywords []stri
 	var all []string
 	// Compared against what is shown: an untranslated locale shows the
 	// English name, which must not also be a keyword.
-	if nameEn != "" && nameEn != shown {
-		all = append(all, nameEn)
+	if row.nameEn != "" && row.nameEn != shown {
+		all = append(all, row.nameEn)
 	}
-	all = append(all, keywords...)
-	for _, k := range keywordsEn {
-		if !slices.Contains(keywords, k) {
+	all = append(all, row.keywords...)
+	for _, k := range row.keywordsEn {
+		if !slices.Contains(row.keywords, k) {
 			all = append(all, k)
 		}
 	}
@@ -209,7 +217,7 @@ func parseEmojiTable(data []byte) ([]Emoji, error) {
 		name, _ := f[2].Str()
 		keywordsEn, _ := f[3].Strs()
 		keywords, _ := f[4].Strs()
-		if e, ok := rowToEmoji(codes, nameEn, name, keywordsEn, keywords); ok {
+		if e, ok := rowToEmoji(emojiRow{codes: codes, nameEn: nameEn, name: name, keywordsEn: keywordsEn, keywords: keywords}); ok {
 			out = append(out, e)
 		}
 	}
