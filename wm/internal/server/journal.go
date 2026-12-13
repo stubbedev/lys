@@ -197,20 +197,28 @@ func KeepFile(r wire.Resource, request string, offset int64, data []byte) error 
 }
 
 func (f *keptFile) open() (int, error) {
+	fd, err := HandoverFile(f.offset, f.data)
+	if err != nil {
+		return -1, fmt.Errorf("server: a kept file: %w", err)
+	}
+	return fd, nil
+}
+
+func HandoverFile(offset int64, data []byte) (int, error) {
 	fd, err := unix.MemfdCreate("lys-wm-handover", unix.MFD_CLOEXEC)
 	if err != nil {
-		return -1, fmt.Errorf("server: a memfd for a kept file: %w", err)
+		return -1, fmt.Errorf("create a memfd: %w", err)
 	}
-	if err := unix.Ftruncate(fd, f.offset+int64(len(f.data))); err != nil {
-		return -1, errors.Join(fmt.Errorf("server: size a kept file to %d bytes: %w", f.offset+int64(len(f.data)), err), unix.Close(fd))
+	if err := unix.Ftruncate(fd, offset+int64(len(data))); err != nil {
+		return -1, errors.Join(fmt.Errorf("size a memfd to %d bytes: %w", offset+int64(len(data)), err), unix.Close(fd))
 	}
-	for n := 0; n < len(f.data); {
-		k, err := unix.Pwrite(fd, f.data[n:], f.offset+int64(n))
+	for n := 0; n < len(data); {
+		k, err := unix.Pwrite(fd, data[n:], offset+int64(n))
 		if errors.Is(err, unix.EINTR) {
 			continue
 		}
 		if err != nil {
-			return -1, errors.Join(fmt.Errorf("server: write a kept file: %w", err), unix.Close(fd))
+			return -1, errors.Join(fmt.Errorf("write %d bytes at %d of a memfd: %w", len(data)-n, offset+int64(n), err), unix.Close(fd))
 		}
 		n += k
 	}

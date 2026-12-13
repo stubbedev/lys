@@ -267,14 +267,11 @@ func (s *Surface) bufferID(st *server.Stream, b Buffer, shown bool) (wire.Object
 }
 
 func emitPixels(st *server.Stream, size image.Point, pix []byte, stride int) (_ wire.ObjectID, err error) {
-	fd, err := unix.MemfdCreate("lys-wm-handover", unix.MFD_CLOEXEC)
+	fd, err := server.HandoverFile(0, pix)
 	if err != nil {
-		return 0, fmt.Errorf("a memfd for the pixels of a destroyed buffer: %w", err)
+		return 0, fmt.Errorf("the pixels of a destroyed buffer: %w", err)
 	}
 	defer func() { err = errors.Join(err, unix.Close(fd)) }()
-	if n, err := unix.Write(fd, pix); err != nil || n != len(pix) {
-		return 0, fmt.Errorf("write the %d bytes of a destroyed buffer's pixels: wrote %d: %w", len(pix), n, err)
-	}
 	shm, err := st.Global(sw.WlShmInterface)
 	if err != nil {
 		return 0, err
