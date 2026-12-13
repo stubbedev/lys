@@ -14,7 +14,6 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/app"
 
@@ -42,7 +41,8 @@ type launcherShell struct {
 	focused    func() (string, bool)
 }
 
-func startLauncher(application *app.Application, outputs func() []*app.Output, current func() *config.Config, live func() ModuleContext, theme *apptheme.Theme, font render.Font, sh launcherShell) (stop, open func()) {
+func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (stop, open func()) {
+	application, outputs, current, font := ui.app, ui.outputs, ui.config, ui.font
 	ctx := live()
 	deps := launcher.Deps{
 		Spawner:       ctx.Spawner,
@@ -64,7 +64,7 @@ func startLauncher(application *app.Application, outputs func() []*app.Output, c
 		Font:          font,
 		Documents:     dochelper.Opener(""),
 		Variants:      app.FontVariantsOf(font),
-		Sheet:         theme.Sheet,
+		Sheet:         ui.sheet,
 		SheetPriority: apptheme.Priority,
 		Outputs:       outputs,
 		WatchFiles:    application.WatchFiles,
@@ -84,7 +84,7 @@ func startLauncher(application *app.Application, outputs func() []*app.Output, c
 		Type:        typetext.Type,
 		Paste:       typetext.Paste,
 		OpenFile:    quicklook.Opener(application),
-		QuickLook:   quicklook.Of(application, theme.Sheet, func() *app.Output { return quicklook.FirstOutput(outputs()) }),
+		QuickLook:   quicklook.Of(application, ui.sheet, func() *app.Output { return quicklook.FirstOutput(outputs()) }),
 		OpenHistory: engine.OpenHistory,
 		OpenFrecency: func() (*search.Frecency, error) {
 			path, ok := search.FrecencyPath()

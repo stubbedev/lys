@@ -18,9 +18,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
-	"github.com/stubbedev/lys/ui/widget"
 
-	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/shell/shell/colorpicker"
 	"github.com/stubbedev/lys/shell/shell/regionoverlay"
@@ -46,17 +44,18 @@ type captureServices struct {
 // newCaptureServices builds the overlays and the host on the application;
 // serve puts the host and the share picker on the session bus, and a bus
 // failure leaves the in-process builtin working.
-func newCaptureServices(application *app.Application, outputs func() []*app.Output, current func() *config.Config, hypr *hyprland.Connection, clip *clipboard.Clipboard, sans render.Font, sheet *widget.Stylesheet, toast func(label, icon string), clk *timeclock.Wall) *captureServices {
+func newCaptureServices(ui shellUI, hypr *hyprland.Connection, clip *clipboard.Clipboard, toast func(label, icon string)) *captureServices {
+	application, outputs, current := ui.app, ui.outputs, ui.config
 	cfg := current()
-	var font render.Font
+	var mono render.Font
 	if face, err := app.FontWeighted(cfg.General.FontMono, overlayLabelPx, 700, false); err == nil {
-		font = app.FontFallback(face)
+		mono = app.FontFallback(face)
 	} else {
 		log.Printf("screenshot: overlay font %q: %v", cfg.General.FontMono, err)
 	}
 	focus := screenshot.CompositorFocus{Hyprland: hypr}
 	gate := &regionoverlay.Gate{}
-	region := regionoverlay.New(application, gate, outputs, focus.Windows, font, sheet)
+	region := regionoverlay.New(application, gate, outputs, focus.Windows, mono, ui.sheet)
 	monitors := func() []regionoverlay.Monitor {
 		outs := outputs()
 		mons := make([]regionoverlay.Monitor, len(outs))
@@ -78,13 +77,13 @@ func newCaptureServices(application *app.Application, outputs func() []*app.Outp
 		Monitors: monitors,
 		Gate:     gate,
 		Region:   region,
-		Picker:   colorpicker.New(application, gate, outputs, font, colorpicker.HistoryPath(), func() config.ColorFormat { return current().ColorPicker.Format }),
+		Picker:   colorpicker.New(application, gate, outputs, mono, colorpicker.HistoryPath(), func() config.ColorFormat { return current().ColorPicker.Format }),
 		Focus:    focus,
 		Toast:    toast,
 		Copy:     awaitLoop(application, copyImage),
 		CopyText: copyTextOffLoop(application, clip),
 		Faces:    app.UnsharedFonts,
-		Now:      clk.Now,
+		Now:      ui.clock.Now,
 		Forget: func(ids []render.ImageID) {
 			application.Invoke(func() {
 				for _, id := range ids {
@@ -93,10 +92,10 @@ func newCaptureServices(application *app.Application, outputs func() []*app.Outp
 			})
 		},
 	}}
-	s.shots = newShotUI(application, outputs, current, focus.FocusedOutput, sans, sheet, put, toast, clk)
+	s.shots = newShotUI(ui, focus.FocusedOutput, put, toast)
 	s.shots.wire(s.host)
-	windows := regionoverlay.NewWindowPick(application, gate, outputs, font, sheet)
-	s.picker = sharepicker.New(application, sharepicker.Deps{Config: current, Font: sans, Sheet: sheet, Describe: opener.Describer(opener.Shared().Wait)}, gate, region, windows)
+	windows := regionoverlay.NewWindowPick(application, gate, outputs, mono, ui.sheet)
+	s.picker = sharepicker.New(application, sharepicker.Deps{Config: current, Font: ui.font, Sheet: ui.sheet, Describe: opener.Describer(opener.Shared().Wait)}, gate, region, windows)
 	return s
 }
 

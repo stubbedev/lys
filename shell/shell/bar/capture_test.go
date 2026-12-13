@@ -22,14 +22,11 @@ import (
 	"github.com/stubbedev/lys/desktop/swaytest"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
-	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
-	"github.com/stubbedev/lys/ui/widget"
 
-	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/shell/screenshot"
 )
 
@@ -95,7 +92,7 @@ func TestHeadlessScreenshotOverDBusLandsOnTheClipboardWithoutInput(t *testing.T)
 	cfg := config.Defaults()
 	cfg.Screenshot.OutputDirectory = t.TempDir()
 	ctx := styledContext(t, cfg)
-	svc := startCapture(application, sess.Outputs, func() *config.Config { return cfg }, nil, clip, ctx.Font, ctx.Theme.Sheet, ctx.Clock)
+	svc := startCapture(testShellUI(application, sess.Outputs, cfg, ctx), nil, clip)
 	defer svc.close()
 	notices := make(chan screenshot.Notice, 1)
 	svc.host.Notify = func(n screenshot.Notice) { notices <- n }
@@ -184,7 +181,7 @@ func TestHeadlessScreenshotCopyFailureReachesTheNotification(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Screenshot.OutputDirectory = t.TempDir()
 	ctx := styledContext(t, cfg)
-	svc := startCapture(application, sess.Outputs, func() *config.Config { return cfg }, nil, nil, ctx.Font, ctx.Theme.Sheet, ctx.Clock)
+	svc := startCapture(testShellUI(application, sess.Outputs, cfg, ctx), nil, nil)
 	defer svc.close()
 	notices := make(chan screenshot.Notice, 1)
 	svc.host.Notify = func(n screenshot.Notice) { notices <- n }
@@ -208,12 +205,16 @@ func TestHeadlessScreenshotCopyFailureReachesTheNotification(t *testing.T) {
 	}
 }
 
-func startCapture(application *app.Application, outputs func() []*app.Output, current func() *config.Config, hypr *hyprland.Connection, clip *clipboard.Clipboard, sans render.Font, sheet *widget.Stylesheet, clk *timeclock.Wall) *captureServices {
-	s := newCaptureServices(application, outputs, current, hypr, clip, sans, sheet, nil, clk)
+func startCapture(ui shellUI, hypr *hyprland.Connection, clip *clipboard.Clipboard) *captureServices {
+	s := newCaptureServices(ui, hypr, clip, nil)
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		panic(err)
 	}
 	s.release = append(s.release, func() { _ = conn.Close() }, s.serve(conn))
 	return s
+}
+
+func testShellUI(application *app.Application, outputs func() []*app.Output, cfg *config.Config, ctx ModuleContext) shellUI {
+	return shellUI{app: application, outputs: outputs, config: func() *config.Config { return cfg }, font: ctx.Font, sheet: ctx.Theme.Sheet, clock: ctx.Clock}
 }

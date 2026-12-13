@@ -314,6 +314,18 @@ type shellStart struct {
 	err       error
 }
 
+// shellUI is what the shell's own surfaces are drawn with: the
+// application and its outputs, the live config, the shell's font and
+// stylesheet, and the wall clock.
+type shellUI struct {
+	app     *app.Application
+	outputs func() []*app.Output
+	config  func() *config.Config
+	font    render.Font
+	sheet   *widget.Stylesheet
+	clock   *timeclock.Wall
+}
+
 func newShellStart(application *app.Application, sess shellSession, cfg *config.Config, svc *config.Service, session *dbus.Conn, clk *timeclock.Wall, spawner *spawn.Spawner) *shellStart {
 	s := &shellStart{
 		application: application, sess: sess, cfg: cfg, svc: svc, session: session,
@@ -697,13 +709,14 @@ func (s *shellStart) mount() {
 		Font:    font,
 	}, cfg)
 	osdRef.Store(osdSrv)
-	captureSvc := newCaptureServices(application, sess.Outputs, current.Load, baseCtx.Hyprland, baseCtx.Clipboard, font, theme.Sheet, baseCtx.Toast, baseCtx.Clock)
+	ui := shellUI{app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock}
+	captureSvc := newCaptureServices(ui, baseCtx.Hyprland, baseCtx.Clipboard, baseCtx.Toast)
 	s.down.add(captureSvc.close)
 	s.down.addAsync(func() func() { return captureSvc.serve(s.session) })
 	s.down.addAsync(func() func() { return serveClipboardCopy(s.session, copyTextOffLoop(application, baseCtx.Clipboard)) })
 	focused := screenshot.CompositorFocus{Hyprland: baseCtx.Hyprland}.FocusedOutput
 	s.down.addAsync(func() func() {
-		return servePortalHosts(s.session, application, sess.Outputs, current.Load, focused, font, theme.Sheet, s.systemUp.Load, baseCtx.Clock)
+		return servePortalHosts(s.session, ui, focused, s.systemUp.Load)
 	})
 	baseCtx.Screenshot = captureSvc.trigger
 	baseCtx.ReadScreen = captureSvc.read
@@ -970,7 +983,7 @@ func (s *shellStart) mount() {
 	if s.wall != nil && baseCtx.SetConfig != nil {
 		walls = s.wall.NewPicker(current.Load, savedOnLoop(baseCtx.SetConfig, application.Invoke))
 	}
-	stopLauncher, openLauncher := startLauncher(application, sess.Outputs, current.Load, func() ModuleContext { return rt.ctx }, theme, font, launcherShell{wallpapers: walls, focused: focused})
+	stopLauncher, openLauncher := startLauncher(ui, func() ModuleContext { return rt.ctx }, launcherShell{wallpapers: walls, focused: focused})
 	s.down.add(stopLauncher)
 	if sess.GlobalShortcutsManager() != nil {
 		s.down.add(registerShellShortcuts(application.RegisterGlobalShortcut, shellShortcuts(openLauncher, func() {

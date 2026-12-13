@@ -15,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 
-	timeclock "github.com/stubbedev/lys/shell/internal/clock"
 	"github.com/stubbedev/lys/shell/shell/keys"
 	"github.com/stubbedev/lys/shell/shell/markup"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
@@ -59,9 +58,10 @@ type shotUI struct {
 
 // newShotUI shows saved captures; copyOnLoop puts content on the
 // clipboard and is called on the loop, and toast shows what failed.
-func newShotUI(application *app.Application, outputs func() []*app.Output, current func() *config.Config, focused func() (string, bool), font render.Font, sheet *widget.Stylesheet, copyOnLoop func(transfer.Content) (func(), error), toast func(label, icon string), clk *timeclock.Wall) *shotUI {
+func newShotUI(ui shellUI, focused func() (string, bool), copyOnLoop func(transfer.Content) (func(), error), toast func(label, icon string)) *shotUI {
+	application, current := ui.app, ui.config
 	u := &shotUI{
-		app: application, outputs: outputs, current: current, focused: focused, font: font, copy: copyOnLoop, toast: toast,
+		app: application, outputs: ui.outputs, current: current, focused: focused, font: ui.font, copy: copyOnLoop, toast: toast,
 		holders: map[render.ImageID]int{}, saved: map[render.ImageID]screenshot.Saved{},
 	}
 	u.thumb = shotthumb.New(shotthumb.Deps{
@@ -74,11 +74,11 @@ func newShotUI(application *app.Application, outputs func() []*app.Output, curre
 		},
 		KeySym: application.KeySym,
 		Invoke: application.Invoke,
-		Clock:  clk,
+		Clock:  ui.clock,
 		Edit:   u.edit,
 		Delete: u.discard,
 		Done:   u.release,
-		Look:   quicklook.ForApp(application, font, sheet, func() float64 { return float64(current().Styling.Scale) }).Look,
+		Look:   quicklook.ForApp(application, ui.font, ui.sheet, func() float64 { return float64(current().Styling.Scale) }).Look,
 	})
 	return u
 }

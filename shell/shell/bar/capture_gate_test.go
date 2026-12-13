@@ -37,7 +37,7 @@ func TestHeadlessCaptureServicesAdmitOneOverlaySession(t *testing.T) {
 	cfg.Screenshot.CopyToClipboard = false
 	cfg.Screenshot.Notify = false
 	ctx := styledContext(t, cfg)
-	svc := startCapture(application, sess.Outputs, func() *config.Config { return cfg }, nil, nil, ctx.Font, ctx.Theme.Sheet, ctx.Clock)
+	svc := startCapture(testShellUI(application, sess.Outputs, cfg, ctx), nil, nil)
 	defer svc.close()
 	runLoop(t, application)
 	open := func() bool {
