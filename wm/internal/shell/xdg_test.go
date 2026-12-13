@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"crypto/rand"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -154,7 +155,7 @@ func setup(t *testing.T, configure ...func(*recorder)) *env {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if e.shell, err = New(e.disp, l, e.rec); err != nil {
+	if e.shell, err = New(e.disp, l, e.rec, rand.Reader); err != nil {
 		t.Fatal(err)
 	}
 	e.shell.pingTimeout = 30 * time.Millisecond

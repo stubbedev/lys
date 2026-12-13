@@ -57,7 +57,7 @@ func (c *Compositor) shownTarget() launchTarget {
 }
 
 func (c *Compositor) mintLaunchToken(granted bool, target launchTarget) (string, error) {
-	value, err := shell.NewHandle()
+	value, err := c.shell.NewHandle()
 	if err != nil {
 		return "", fmt.Errorf("compositor: mint an activation token: %w", err)
 	}

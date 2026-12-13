@@ -1,10 +1,10 @@
 package shell
 
 import (
-	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
@@ -17,9 +17,9 @@ import (
 
 const foreignVersion = 1
 
-func NewHandle() (string, error) {
+func (sh *Shell) NewHandle() (string, error) {
 	var raw [16]byte
-	if _, err := rand.Read(raw[:]); err != nil {
+	if _, err := io.ReadFull(sh.random, raw[:]); err != nil {
 		return "", fmt.Errorf("shell: generate a handle: %w", err)
 	}
 	return hex.EncodeToString(raw[:]), nil
@@ -60,7 +60,7 @@ type imported struct {
 }
 
 func (sh *Shell) export(xs *XdgSurface) (*export, error) {
-	handle, err := NewHandle()
+	handle, err := sh.NewHandle()
 	if err != nil {
 		return nil, err
 	}

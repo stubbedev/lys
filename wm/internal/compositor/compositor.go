@@ -3,6 +3,7 @@
 package compositor
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"image"
@@ -830,7 +831,7 @@ func (c *Compositor) setup(l *loop.Loop, display *server.Display, b backend.Back
 	if c.inputMethods, err = inputmethod.New(display, c.seat, c); err != nil {
 		return err
 	}
-	if c.shell, err = shell.New(display, l, c); err != nil {
+	if c.shell, err = shell.New(display, l, c, rand.Reader); err != nil {
 		return err
 	}
 	if err := b.Start(c); err != nil {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io"
 	"slices"
 	"time"
 
@@ -99,6 +100,7 @@ type Shell struct {
 	display     *server.Display
 	loop        *loop.Loop
 	listener    Listener
+	random      io.Reader
 	subRoles    map[*surface.Surface]string
 	pingTimeout time.Duration
 	grab        []*Popup
@@ -110,8 +112,8 @@ type Shell struct {
 	kdeDecor    map[*surface.Surface]DecorationMode
 }
 
-func New(d *server.Display, l *loop.Loop, listener Listener) (*Shell, error) {
-	sh := &Shell{display: d, loop: l, listener: listener, subRoles: map[*surface.Surface]string{}, pingTimeout: PingTimeout, exports: map[string]*export{}, kdeDecor: map[*surface.Surface]DecorationMode{}}
+func New(d *server.Display, l *loop.Loop, listener Listener, random io.Reader) (*Shell, error) {
+	sh := &Shell{display: d, loop: l, listener: listener, random: random, subRoles: map[*surface.Surface]string{}, pingTimeout: PingTimeout, exports: map[string]*export{}, kdeDecor: map[*surface.Surface]DecorationMode{}}
 	if _, err := d.AddGlobal(sxdg.XdgWmBaseInterface, wmBaseVersion, sh.bind); err != nil {
 		return nil, err
 	}
