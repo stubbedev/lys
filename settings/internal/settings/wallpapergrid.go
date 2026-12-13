@@ -29,9 +29,9 @@ var wallpaperGridRow rowOpt = func(r *rowSpec) {
 	r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newWallpaperGrid(k, s) }
 }
 
-func cachedThumb(thumbs *thumbnail.Thumbnailer) func(path string) wallpaperThumb {
+func cachedThumb(thumbs *thumbnail.Thumbnailer, db *mime.Database) func(path string) wallpaperThumb {
 	return func(path string) wallpaperThumb {
-		img, err := thumbs.Image(context.Background(), path, mime.System().TypeByName(path), thumbnail.LargePx)
+		img, err := thumbs.Image(context.Background(), path, db.TypeByName(path), thumbnail.LargePx)
 		if err != nil {
 			return wallpaperThumb{err: err}
 		}
@@ -69,7 +69,7 @@ func newWallpaperGrid(k *kit, s slot) *wallpaperGrid {
 	pictures, unfound := wallpaper.PicturesDir(xdg.OS)
 	g := &wallpaperGrid{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s, pictures: pictures, unfound: unfound}
 	g.AddClass("wallpaper-grid")
-	g.thumbs = newThumbCache(k, cachedThumb(thumbnail.New(thumbnail.Defaults(xdg.OS, mime.System()))), g.paintThumbs)
+	g.thumbs = newThumbCache(k, cachedThumb(thumbnail.New(thumbnail.Defaults(xdg.OS, k.mime)), k.mime), g.paintThumbs)
 	g.path = newFileEditor(k, s)
 	g.grid = widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyStart)
 	g.grid.SetAccessibleName(locale.T().Get("settings-wallpaper-grid"))

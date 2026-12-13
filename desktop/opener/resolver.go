@@ -69,13 +69,13 @@ func NewResolver(env xdg.Env, db *mime.Database, apps []desktopentry.App) Resolv
 	return r
 }
 
-// Scan is the resolver over the system's mimetype database, its
-// installed apps, their names read for the locales env asks for, and
-// its mimeapps.list files as they are now, read on the caller's
-// goroutine: for a process that resolves once, or a test. A process
-// that resolves again, or on a UI loop, reads an Index.
-func Scan(env xdg.Env) Resolver {
-	return NewResolver(env, mime.System(), desktopentry.AllApps(desktopentry.ApplicationDirs(env), i18n.LocalesOf(i18n.Languages(env))))
+// Scan is the resolver over the mimetype database db, env's installed
+// apps, their names read for the locales env asks for, and its
+// mimeapps.list files as they are now, read on the caller's goroutine:
+// for a process that resolves once, or a test. A process that resolves
+// again, or on a UI loop, reads an Index.
+func Scan(env xdg.Env, db *mime.Database) Resolver {
+	return NewResolver(env, db, desktopentry.AllApps(desktopentry.ApplicationDirs(env), i18n.LocalesOf(i18n.Languages(env))))
 }
 
 // readLevels reads the search path's lists, highest priority first:

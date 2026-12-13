@@ -123,6 +123,8 @@ type Deps struct {
 	Spawner *spawn.Spawner
 	// Apps is the index the modes find default and installed apps in.
 	Apps *opener.Index
+	// MIME is the mimetype database previews and thumbnails type files by.
+	MIME *mime.Database
 	// QuickLook is where Quick Look opens its window
 	// (quicklook.Of), fitted to the output the session shows on;
 	// quicklook.None offers no Quick Look, and New refuses a nil one.
@@ -252,7 +254,7 @@ func New(d Deps) *Surface {
 	if d.ShowItem == nil {
 		d.ShowItem = engine.ShowItem
 	}
-	s := &Surface{d: d, sel: -1, sources: search.NewSources(d.WatchFiles, d.Now), thumbs: thumbnail.New(thumbnail.Defaults(xdg.OS, mime.System())), pictures: preview.NewPictures(preview.PictureBudget)}
+	s := &Surface{d: d, sel: -1, sources: search.NewSources(d.WatchFiles, d.Now), thumbs: thumbnail.New(thumbnail.Defaults(xdg.OS, d.MIME)), pictures: preview.NewPictures(preview.PictureBudget)}
 	s.spawn = s.work.Go
 	s.lookWindows = d.QuickLook.On(s.lookOutput)
 	s.files.open, s.files.home, s.files.getenv = d.OpenFileIndex, d.Home, d.Getenv
@@ -264,7 +266,7 @@ func New(d Deps) *Surface {
 // surface's thumbnailer and pictures, and the helper a font's specimen
 // is laid out in.
 func (s *Surface) previewSources() preview.Sources {
-	return preview.Sources{MIME: mime.System(), Thumbnails: s.thumbs, Pictures: s.pictures, Documents: s.d.Documents}
+	return preview.Sources{MIME: s.d.MIME, Thumbnails: s.thumbs, Pictures: s.pictures, Documents: s.d.Documents}
 }
 
 // Open implements launcheripc.Handler: the session moves onto the loop.
@@ -382,7 +384,7 @@ func (s *Surface) openSession(sess *launcheripc.Session) {
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &active{
 		sess: sess, ui: setup.ui, history: setup.history, dialog: dialog, dump: sess.Options.Dump,
-		thumbs: engine.NewThumbnailer(s.thumbs, mime.System()), ctx: ctx, cancel: cancel,
+		thumbs: engine.NewThumbnailer(s.thumbs, s.d.MIME), ctx: ctx, cancel: cancel,
 		keys: compileKeys(setup.ui.keybindings), mouse: compileMouse(setup.ui.mouseBindings),
 	}
 	a.quickLook = accelsFor(a.keys, keyQuickLook)

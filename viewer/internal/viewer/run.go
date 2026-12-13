@@ -64,10 +64,10 @@ func Run(paths []string) error {
 	defer started.Close()
 	application, theme, typeface := started.App, started.Theme, started.Face
 	face := app.FontFallback(typeface)
-	db := mime.System()
+	db := mime.Load(xdg.OS.DataSearchPath())
 	documents := dochelper.Opener("")
 	sources := preview.Sources{MIME: db, Thumbnails: thumbnail.New(thumbnail.Defaults(xdg.OS, db)), Pictures: preview.NewPictures(preview.PictureBudget), Documents: documents}
-	apps := opener.NewIndex(xdg.OS)
+	apps := opener.NewIndex(xdg.OS, db)
 	defer apps.Close()
 	h := &host{app: application, db: db, apps: apps, spawner: spawn.New(), face: face}
 	defer h.work.Wait()

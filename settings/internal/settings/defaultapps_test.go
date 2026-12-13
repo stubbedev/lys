@@ -15,6 +15,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -200,7 +201,7 @@ func TestPickingABrowserWritesItsThreeKeysAtOnceFromOneScan(t *testing.T) {
 	if !strings.HasPrefix(got, "# mine\n[Added Associations]\nimage/png=chromium.desktop;\n") {
 		t.Fatalf("the rest of the file changed: %q", got)
 	}
-	written := opener.Scan(xdg.OS)
+	written := opener.Scan(xdg.OS, mime.Load(xdg.OS.DataSearchPath()))
 	for _, mimeType := range []string{"x-scheme-handler/http", "x-scheme-handler/https", "text/html"} {
 		if a, ok := written.Default(mimeType); !ok || a.ID != "chromium.desktop" {
 			t.Errorf("%s resolves to %q, want chromium.desktop", mimeType, a.ID)
@@ -359,7 +360,7 @@ func TestAPickerOffersTheAppsTheListsAssociate(t *testing.T) {
 	data := os.Getenv("XDG_DATA_HOME")
 	put(t, filepath.Join(data, "applications", "okular.desktop"), "[Desktop Entry]\nType=Application\nName=Okular\nExec=true\n")
 	put(t, filepath.Join(config, "mimeapps.list"), "[Added Associations]\napplication/pdf=okular.desktop;\n[Removed Associations]\napplication/pdf=evince.desktop;\n")
-	ix := indexApps(desktopentry.AllApps, xdg.OS, nil, mimeDescriber())
+	ix := indexApps(desktopentry.AllApps, xdg.OS, nil, mime.Load(xdg.OS.DataSearchPath()))
 	var got []string
 	for _, a := range ix.candidates([]string{"application/pdf"}) {
 		got = append(got, a.ID)
@@ -376,7 +377,7 @@ func TestAFileTypeReadsAsItsDescription(t *testing.T) {
 	defaultAppsFixture(t)
 	data := os.Getenv("XDG_DATA_HOME")
 	put(t, filepath.Join(data, "mime", "application", "pdf.xml"), `<mime-type type="application/pdf"><comment>PDF document</comment><comment xml:lang="zz">ZZ</comment></mime-type>`)
-	ix := indexApps(desktopentry.AllApps, xdg.OS, nil, mimeDescriber())
+	ix := indexApps(desktopentry.AllApps, xdg.OS, nil, mime.Load(xdg.OS.DataSearchPath()))
 	if got := ix.names["application/pdf"]; got != "PDF document" {
 		t.Fatalf("application/pdf reads %q", got)
 	}

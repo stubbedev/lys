@@ -94,7 +94,8 @@ func Run(paths []string, mode Mode) error {
 	defer svc.Close()
 	term := func() (string, error) { return terminal.Detect(svc.Config().Launcher.Terminal, os.Getenv) }
 	spawner := spawn.New()
-	apps := opener.NewIndex(xdg.OS)
+	db := mime.Load(xdg.OS.DataSearchPath())
+	apps := opener.NewIndex(xdg.OS, db)
 	defer apps.Close()
 	started, err := apptheme.Start(program, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawner)))
 	if err != nil {
@@ -126,7 +127,7 @@ func Run(paths []string, mode Mode) error {
 	}()
 	network := newNetwork(home, session)
 	defer network.Close()
-	h := &host{app: application, db: mime.System(), svc: svc, apps: apps, activate: application.RequestActivationToken, spawner: spawner, start: spawner.Detached, getenv: os.Getenv}
+	h := &host{app: application, db: db, svc: svc, apps: apps, activate: application.RequestActivationToken, spawner: spawner, start: spawner.Detached, getenv: os.Getenv}
 	defer h.work.Wait()
 	shown := make(chan struct{})
 	w := &window{app: application, theme: theme, host: h, shown: shown, presented: sync.OnceFunc(func() { close(shown) })}

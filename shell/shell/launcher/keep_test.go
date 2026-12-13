@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
@@ -86,6 +88,7 @@ func TestKeptSourcesFollowTheSurfacesWatch(t *testing.T) {
 	h := newPanelHarness(t)
 	var watched [][]string
 	h.s = New(Deps{
+		MIME:   mime.Load(xdg.OS.DataSearchPath()),
 		Getenv: os.Getenv,
 		Emoji:  modes.EmojiTable(os.Getenv),
 		Now:    time.Now,

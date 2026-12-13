@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/launchermatch"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/desktop/spawn"
@@ -281,7 +282,7 @@ func iconsOpen(m *cli.Matches) error {
 		return err
 	}
 	base := registry.BasePath()
-	if err := opener.Scan(xdg.OS).Open(base, launcher.AppContext(spawn.New(), launcher.FindTerminal("", os.Getenv), "")); err != nil {
+	if err := opener.Scan(xdg.OS, mime.Load(xdg.OS.DataSearchPath())).Open(base, launcher.AppContext(spawn.New(), launcher.FindTerminal("", os.Getenv), "")); err != nil {
 		return cliError("Failed to open the icons directory: " + err.Error())
 	}
 	fmt.Fprintf(m.Stdout(), "Opened: %s\n", base)

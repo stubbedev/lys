@@ -5,7 +5,6 @@ import (
 	"slices"
 	"sync/atomic"
 
-	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
@@ -57,12 +56,10 @@ type quickLook struct {
 	gone func()
 }
 
-// newQuickLook is Quick Look over d, its files' types read from the
-// system's MIME database and its previews loaded through the sources
-// each show names.
+// newQuickLook is Quick Look over d, its previews loaded through the
+// sources each show names.
 func newQuickLook(d quicklook.Deps) *quickLook {
 	q := &quickLook{}
-	d.MIME = mime.System()
 	d.Load = func(ctx context.Context, req preview.Request) preview.Content {
 		return preview.Load(ctx, *q.sources.Load(), req)
 	}

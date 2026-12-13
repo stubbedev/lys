@@ -9,7 +9,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -82,14 +81,18 @@ type factRow struct {
 	value *widget.Label
 }
 
-func newPreviewPane(font render.Font, px func(int) int, invoke, spawn func(func())) *previewPane {
+// newPreviewPane is the preview beside the list, in d's font and typing
+// files by d's mimetype database, its work posted through d's Invoke and
+// run by spawn.
+func newPreviewPane(d Deps, px func(int) int, spawn func(func())) *previewPane {
+	font, invoke := d.Font, d.Invoke
 	p := &previewPane{box: &paneBox{Box: widget.NewBox(widget.Column, 0, px(previewPad))}, font: font, width: px(previewWidth)}
 	p.box.AddClass("launcher-preview")
 	p.box.SetInlineStyle(styling.WidthStyle(p.width))
 	inner := p.width - 2*px(previewPad) - 4*widget.Current().Padding
 	p.file = preview.New(preview.Config{
 		Font: font, Class: "launcher-preview-file", Image: image.Pt(inner, inner*3/4), Text: image.Pt(inner, px(previewTextH)),
-		IconPx: px(heroIconSize), NameChars: 28, MIME: mime.System(), Invoke: invoke, Spawn: spawn,
+		IconPx: px(heroIconSize), NameChars: 28, MIME: d.MIME, Invoke: invoke, Spawn: spawn,
 		Load: func(ctx context.Context, req preview.Request) preview.Content {
 			return preview.Load(ctx, *p.sources.Load(), req)
 		},

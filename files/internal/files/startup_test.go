@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/shell/filebrowser"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -94,7 +95,7 @@ func startupWork(home, icons string) func(t *testing.T) func() {
 		hs := newHost(t)
 		return func() {
 			hs.start(func(d *filebrowser.Deps) {
-				d.MIME = mime.System()
+				d.MIME = mime.Load(xdg.OS.DataSearchPath())
 				d.Home = home
 				d.Places = func() []filebrowser.Place { return userPlaces(home) }
 				d.Locations = filebrowser.SystemLocations(home, filebrowser.CurrentUser())

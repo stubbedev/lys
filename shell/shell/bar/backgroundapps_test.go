@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/dbustest"
@@ -102,7 +103,7 @@ func followBackgroundApps(t *testing.T, serve bool) (*fakeMonitor, *stopRecorder
 		}
 		t.Cleanup(release)
 	}
-	apps, err := backgroundapps.Follow(bus.Conn(t), opener.Describer(func() opener.Resolver { return opener.Scan(xdg.OS) }))
+	apps, err := backgroundapps.Follow(bus.Conn(t), opener.Describer(func() opener.Resolver { return opener.Scan(xdg.OS, mime.Load(xdg.OS.DataSearchPath())) }))
 	if err != nil {
 		t.Fatal(err)
 	}

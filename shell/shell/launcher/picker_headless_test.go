@@ -81,6 +81,7 @@ func TestHeadlessPickerPreviewsAndReadsItsThumbnailsBack(t *testing.T) {
 	}
 	var layers []*app.LayerWindow
 	s := New(Deps{
+		MIME:   mime.Load(xdg.OS.DataSearchPath()),
 		Getenv: os.Getenv,
 		Emoji:  modes.EmojiTable(os.Getenv),
 		Now:    time.Now,

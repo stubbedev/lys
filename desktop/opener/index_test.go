@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/fswatch"
+	"github.com/stubbedev/lys/desktop/mime"
 )
 
 // indexHang stops a test whose index never builds again; it bounds a
@@ -55,7 +56,7 @@ func writeEntry(t *testing.T, dir, id, exec string) {
 func countingIndex(t *testing.T) (*Index, *atomic.Int32) {
 	t.Helper()
 	builds := &atomic.Int32{}
-	ix := watchIndex(func() indexSources { return sourcesOf(xdg.OS) }, func() Resolver { builds.Add(1); return Scan(xdg.OS) })
+	ix := watchIndex(func() indexSources { return sourcesOf(xdg.OS) }, func() Resolver { builds.Add(1); return Scan(xdg.OS, mime.Load(xdg.OS.DataSearchPath())) })
 	t.Cleanup(ix.Close)
 	return ix, builds
 }
@@ -179,7 +180,7 @@ func TestWaitWaitsForTheFirstBuildAndResolverNever(t *testing.T) {
 	apps, _, _ := indexDirs(t)
 	writeEntry(t, apps, "one", "prog")
 	release := make(chan struct{})
-	ix := watchIndex(func() indexSources { return sourcesOf(xdg.OS) }, func() Resolver { <-release; return Scan(xdg.OS) })
+	ix := watchIndex(func() indexSources { return sourcesOf(xdg.OS) }, func() Resolver { <-release; return Scan(xdg.OS, mime.Load(xdg.OS.DataSearchPath())) })
 	t.Cleanup(ix.Close)
 	if _, ok := ix.Resolver(); ok {
 		t.Fatal("Resolver answered before the first build landed")

@@ -178,20 +178,16 @@ type Deps struct {
 	OpenFile func(path string)
 }
 
-// ForApp is Quick Look on a's windows, fitted to its first output,
-// sized by scale, opening files in their default apps through a; it
-// shows pictures, videos, text and folders, and any other file as its
-// icon.
-func ForApp(a *app.Application, font render.Font, sheet *widget.Stylesheet, scale func() float64) *QuickLook {
-	return New(Deps{
-		Windows:  Of(a, sheet, func() *app.Output { return FirstOutput(a.Session().Outputs()) }),
-		Invoke:   a.Invoke,
-		Spawn:    func(fn func()) { go fn() },
-		Font:     font,
-		Scale:    scale,
-		MIME:     mime.System(),
-		OpenFile: Opener(a),
-	})
+// ForApp is Quick Look with d's font, scale and mimetype database on
+// a's windows, styled by sheet and fitted to its first output, opening
+// files in their default apps through a; it shows pictures, videos,
+// text and folders, and any other file as its icon.
+func ForApp(a *app.Application, sheet *widget.Stylesheet, d Deps) *QuickLook {
+	d.Windows = Of(a, sheet, func() *app.Output { return FirstOutput(a.Session().Outputs()) })
+	d.Invoke = a.Invoke
+	d.Spawn = func(fn func()) { go fn() }
+	d.OpenFile = Opener(a)
+	return New(d)
 }
 
 // FirstOutput is the first of outs, nil for none.

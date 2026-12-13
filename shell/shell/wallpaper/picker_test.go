@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 )
@@ -31,7 +33,7 @@ func testPickerSaving(t *testing.T, cfg *config.Config, saveErr error, monitors 
 	p = s.NewPicker(func() *config.Config { return cfg }, func(path string, value any, done func(error)) {
 		*changes = append(*changes, recordedChange{path, value})
 		done(saveErr)
-	})
+	}, mime.Load(xdg.OS.DataSearchPath()))
 	return p, svc, changes, outcomes
 }
 

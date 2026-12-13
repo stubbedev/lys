@@ -31,7 +31,7 @@ func (s *Surface) buildViews(a *active) *views {
 		Post: s.d.Invoke, Font: s.d.Font, Variants: s.d.Variants,
 		IconPx: px(launcherview.SearchIconSize), ShowIcons: look.ShowIcons, Display: ui.display,
 	}
-	v := &views{pane: newPreviewPane(s.d.Font, px, s.d.Invoke, s.work.Go)}
+	v := &views{pane: newPreviewPane(s.d, px, s.work.Go)}
 	v.Session = launcherview.NewSession(launcherview.Spec{
 		Font: s.d.Font, Variants: s.d.Variants, Config: cfg, Look: look, Side: v.pane.box,
 		Row: func(pos int) widget.Widget { return s.makeRow(a, pos, st) },
@@ -54,7 +54,7 @@ func (s *Surface) buildViews(a *active) *views {
 	}
 	scale := float64(cfg.Styling.Scale)
 	v.ql = newQuickLook(quicklook.Deps{
-		Windows: s.lookWindows, Invoke: s.d.Invoke, Spawn: s.work.Go, Font: s.d.Font, Scale: func() float64 { return scale },
+		Windows: s.lookWindows, Invoke: s.d.Invoke, Spawn: s.work.Go, Font: s.d.Font, MIME: s.d.MIME, Scale: func() float64 { return scale },
 		OpenFile: lookOpener(s.d.OpenFile, func() {
 			if s.cur == a {
 				s.end(launcheripc.Cancelled())

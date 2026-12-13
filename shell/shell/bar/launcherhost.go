@@ -50,6 +50,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		Emoji:         modes.EmojiTable(ctx.Getenv),
 		Spawner:       ctx.Spawner,
 		Apps:          ctx.Apps,
+		MIME:          ctx.MIME,
 		Invoke:        application.Invoke,
 		Wallpapers:    sh.wallpapers,
 		FocusedOutput: sh.focused,

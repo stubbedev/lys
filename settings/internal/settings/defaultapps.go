@@ -70,7 +70,8 @@ type appIndex struct {
 	names    map[string]string
 }
 
-func indexApps(scan appScanner, env xdg.Env, locales []string, describe func(mimeType string) string) appIndex {
+func indexApps(scan appScanner, env xdg.Env, locales []string, db *mime.Database) appIndex {
+	describe := mimeDescriber(db)
 	all := scan(desktopentry.ApplicationDirs(env), locales)
 	ix := appIndex{byType: map[string][]desktopentry.App{}, names: map[string]string{}, desktops: desktopentry.CurrentDesktops(env)}
 	for _, a := range all {
@@ -86,15 +87,14 @@ func indexApps(scan appScanner, env xdg.Env, locales []string, describe func(mim
 		ix.types = append(ix.types, t)
 		ix.names[t] = cmp.Or(describe(t), t)
 	}
-	ix.resolve = opener.NewResolver(env, mime.System(), ix.all)
+	ix.resolve = opener.NewResolver(env, db, ix.all)
 	slices.SortFunc(ix.types, func(a, b string) int {
 		return cmp.Or(cmp.Compare(strings.ToLower(ix.names[a]), strings.ToLower(ix.names[b])), cmp.Compare(a, b))
 	})
 	return ix
 }
 
-func mimeDescriber() func(string) string {
-	db := mime.Load(mime.DataDirs())
+func mimeDescriber(db *mime.Database) func(string) string {
 	var langs []string
 	for _, l := range locale.T().Languages() {
 		langs = append(langs, l.String())
@@ -209,7 +209,7 @@ func defaultAppsFooter(k *kit) widget.Widget {
 	d.types = widget.NewItemGroup(newInsetRow(d.filter))
 	d.Append(newSection(k, "settings-section-default-types", d.types), false)
 	async(k, func() indexedApps {
-		return withUserAssociations(indexApps(k.scanApps, k.env, k.host.entryLocales(), mimeDescriber()))
+		return withUserAssociations(indexApps(k.scanApps, k.env, k.host.entryLocales(), k.mime))
 	}, d.reread)
 	return d
 }
@@ -229,7 +229,7 @@ func (d *defaultApps) write(change func(opener.Resolver) error) {
 		if err := change(ix.resolve); err != nil {
 			return indexedApps{ix, err}
 		}
-		ix.resolve = opener.NewResolver(d.k.env, mime.System(), ix.all)
+		ix.resolve = opener.NewResolver(d.k.env, d.k.mime, ix.all)
 		return withUserAssociations(ix)
 	}, d.reread)
 }

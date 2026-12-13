@@ -89,7 +89,8 @@ func Run(mode Mode, uri string) error {
 	}
 	defer svc.Close()
 	term := func() (string, error) { return terminal.Detect(svc.Config().Launcher.Terminal, os.Getenv) }
-	apps := opener.NewIndex(xdg.OS)
+	db := mime.Load(xdg.OS.DataSearchPath())
+	apps := opener.NewIndex(xdg.OS, db)
 	defer apps.Close()
 	started, err := apptheme.Start(Program, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawn.New())))
 	if err != nil {
@@ -119,7 +120,6 @@ func Run(mode Mode, uri string) error {
 	}()
 	h := &host{app: application, theme: theme}
 	defer h.work.Wait()
-	db := mime.System()
 	src := preview.Sources{MIME: db, Pictures: preview.NewPictures(preview.PictureBudget), Documents: dochelper.Opener("")}
 	font := app.FontFallback(typeface)
 	h.look = quicklook.New(quicklook.Deps{

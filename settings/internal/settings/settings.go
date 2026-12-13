@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
@@ -77,10 +78,12 @@ func Run(page, setting string) error {
 		log.Printf("settings: monospace font: %v", err)
 		mono = face
 	}
-	apps := opener.NewIndex(xdg.OS)
+	db := mime.Load(xdg.OS.DataSearchPath())
+	apps := opener.NewIndex(xdg.OS, db)
 	defer apps.Close()
 	k := &kit{
 		env:  xdg.OS,
+		mime: db,
 		face: app.FontFallback(face), mono: app.FontFallback(mono), monoVariants: app.FontVariants(mono),
 		store: store{svc}, invoke: application.Invoke, parts: installed,
 		background:        func(fn func()) { go fn() },

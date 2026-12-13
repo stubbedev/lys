@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/desktop/spawn"
@@ -87,7 +88,7 @@ func TestMountMakesNoBlockingBusCallOnTheLoop(t *testing.T) {
 	t.Cleanup(func() { _ = session.Close() })
 	restoreWidgetTheme(t)
 	a := apptest.Run(t)
-	s := newShellStart(a, a.Session(), config.Defaults(), nil, session, testWall(t), launches{spawner: spawn.New(), apps: opener.NewIndex(xdg.OS)})
+	s := newShellStart(a, a.Session(), config.Defaults(), nil, session, testWall(t), launches{spawner: spawn.New(), apps: opener.NewIndex(xdg.OS, mime.Load(nil)), mime: mime.Load(nil)})
 	s.forecasts = localWeather(t)
 	s.startServices(system)
 	t.Cleanup(func() {
@@ -177,7 +178,7 @@ func TestTheBarsMountWhileBlueZIsSilent(t *testing.T) {
 	}
 	restoreWidgetTheme(t)
 	a := apptest.Run(t)
-	s := newShellStart(a, a.Session(), config.Defaults(), nil, sessionBus.Conn(t), testWall(t), launches{spawner: spawn.New(), apps: opener.NewIndex(xdg.OS)})
+	s := newShellStart(a, a.Session(), config.Defaults(), nil, sessionBus.Conn(t), testWall(t), launches{spawner: spawn.New(), apps: opener.NewIndex(xdg.OS, mime.Load(nil)), mime: mime.Load(nil)})
 	s.forecasts = localWeather(t)
 	t.Cleanup(func() {
 		released()

@@ -23,15 +23,16 @@ type Picker struct {
 	setConfig func(path string, value any, done func(error))
 	pictures  func() (string, error)
 	thumbs    *thumbnail.Thumbnailer
+	mime      *mime.Database
 }
 
 // NewPicker serves the picker from the shell's service; setConfig queues
 // a config change to apply and save, and hands done its outcome on the UI
 // loop: the error that refused or lost it, or nil once it is saved.
-func (s *Shell) NewPicker(cfg func() *config.Config, setConfig func(path string, value any, done func(error))) *Picker {
+func (s *Shell) NewPicker(cfg func() *config.Config, setConfig func(path string, value any, done func(error)), db *mime.Database) *Picker {
 	return &Picker{
 		svc: s.svc, config: cfg, setConfig: setConfig, pictures: func() (string, error) { return wallpaper.PicturesDir(xdg.OS) },
-		thumbs: thumbnail.New(thumbnail.Defaults(xdg.OS, mime.System())),
+		thumbs: thumbnail.New(thumbnail.Defaults(xdg.OS, db)), mime: db,
 	}
 }
 
@@ -72,7 +73,7 @@ func (p *Picker) Commit(path, monitor string, saved func(error)) error {
 // LoadThumbnail is path's large thumbnail, from the thumbnail cache or
 // made and saved there.
 func (p *Picker) LoadThumbnail(path string) (image.Image, error) {
-	return p.thumbs.Image(context.Background(), path, mime.System().TypeByName(path), thumbnail.LargePx)
+	return p.thumbs.Image(context.Background(), path, p.mime.TypeByName(path), thumbnail.LargePx)
 }
 
 // commitChange is the config change that keeps path on monitor ("" every

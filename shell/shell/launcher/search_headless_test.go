@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -65,6 +67,7 @@ func startHeadlessPanel(t *testing.T) *headlessPanel {
 	var layer *app.LayerWindow
 	var layers []*app.LayerWindow
 	s := New(Deps{
+		MIME:   mime.Load(xdg.OS.DataSearchPath()),
 		Getenv: os.Getenv,
 		Emoji:  modes.EmojiTable(os.Getenv),
 		Now:    time.Now,

@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/fswatch"
+	"github.com/stubbedev/lys/desktop/mime"
 )
 
 // Index is the system's Resolver kept current off the caller's
@@ -34,13 +35,13 @@ type Index struct {
 	built chan struct{}
 }
 
-// NewIndex is the index of env's resolver over the application
+// NewIndex is the index of env's resolver, over db, of the application
 // directories, the mimeapps.list directories and $PATH as they stand
 // and as they change, building from now on. A process builds one at its
 // edge and hands it to every lookup of an installed app, so the process
 // scans once, and never on the goroutine asking; Close stops it.
-func NewIndex(env xdg.Env) *Index {
-	return watchIndex(func() indexSources { return sourcesOf(env) }, func() Resolver { return Scan(env) })
+func NewIndex(env xdg.Env, db *mime.Database) *Index {
+	return watchIndex(func() indexSources { return sourcesOf(env) }, func() Resolver { return Scan(env, db) })
 }
 
 // Resolver is the resolver the last build made; false before the first

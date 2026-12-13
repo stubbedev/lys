@@ -78,7 +78,7 @@ func newShotUI(ui shellUI, focused func() (string, bool), copyOnLoop func(transf
 		Edit:   u.edit,
 		Delete: u.discard,
 		Done:   u.release,
-		Look:   quicklook.ForApp(application, ui.font, ui.sheet, func() float64 { return float64(current().Styling.Scale) }).Look,
+		Look:   quicklook.ForApp(application, ui.sheet, quicklook.Deps{Font: ui.font, MIME: ui.mime, Scale: func() float64 { return float64(current().Styling.Scale) }}).Look,
 	})
 	return u
 }

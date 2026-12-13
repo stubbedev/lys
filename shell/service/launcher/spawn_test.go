@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/desktop/spawn"
@@ -66,7 +67,7 @@ func terminalDesktop(t *testing.T) (viewer, browser, term openertest.Tool) {
 
 func TestOpenRefusesATerminalHandlerWithoutATerminal(t *testing.T) {
 	viewer, browser, term := terminalDesktop(t)
-	err := opener.Scan(xdg.OS).Open("gopher://host/page", AppContext(testSpawner(t), FindTerminal("", os.Getenv), ""))
+	err := opener.Scan(xdg.OS, mime.Load(xdg.OS.DataSearchPath())).Open("gopher://host/page", AppContext(testSpawner(t), FindTerminal("", os.Getenv), ""))
 	if _, ok := errors.AsType[*terminal.NotFoundError](err); !ok {
 		t.Fatalf("a terminal handler with no terminal = %v, want a terminal.NotFoundError", err)
 	}
@@ -78,7 +79,7 @@ func TestOpenRefusesATerminalHandlerWithoutATerminal(t *testing.T) {
 	if viewer.HasRun() || term.HasRun() {
 		t.Error("the handler ran without a terminal")
 	}
-	if err := opener.Scan(xdg.OS).Open("https://example.com/", AppContext(testSpawner(t), FindTerminal("", os.Getenv), "tok")); err != nil {
+	if err := opener.Scan(xdg.OS, mime.Load(xdg.OS.DataSearchPath())).Open("https://example.com/", AppContext(testSpawner(t), FindTerminal("", os.Getenv), "tok")); err != nil {
 		t.Fatalf("a handler that needs no terminal, with none installed = %v", err)
 	}
 	if got := browser.Ran(t); got != "https://example.com/|tok" {
@@ -88,7 +89,7 @@ func TestOpenRefusesATerminalHandlerWithoutATerminal(t *testing.T) {
 
 func TestOpenRunsATerminalHandlerInTheConfiguredTerminal(t *testing.T) {
 	viewer, _, term := terminalDesktop(t)
-	if err := opener.Scan(xdg.OS).Open("gopher://host/page", AppContext(testSpawner(t), FindTerminal("term", os.Getenv), "")); err != nil {
+	if err := opener.Scan(xdg.OS, mime.Load(xdg.OS.DataSearchPath())).Open("gopher://host/page", AppContext(testSpawner(t), FindTerminal("term", os.Getenv), "")); err != nil {
 		t.Fatal(err)
 	}
 	if got := term.Ran(t); got != "-e viewer gopher://host/page|" {

@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/logging"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/region"
 	"github.com/stubbedev/lys/desktop/service/backlight"
@@ -189,7 +190,8 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 		return terminal.Detect(cfg.Launcher.Terminal, os.Getenv)
 	}
 	spawner := spawn.New()
-	apps := opener.NewIndex(xdg.OS)
+	db := mime.Load(xdg.OS.DataSearchPath())
+	apps := opener.NewIndex(xdg.OS, db)
 	defer apps.Close()
 	opts := []app.Option{app.WithOpener(opener.Opener(apps.Wait, term, spawner))}
 	if session != nil {
@@ -221,7 +223,7 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 			log.Printf("bar: %v", err)
 		}
 	}()
-	s := newShellStart(application, sess, cfg, svc, session, clk, launches{spawner: spawner, apps: apps})
+	s := newShellStart(application, sess, cfg, svc, session, clk, launches{spawner: spawner, apps: apps, mime: db})
 	s.home = home
 	defer s.down.run()
 	wall, stopWallpaper := wallpapershell.Launch(application, sess.Outputs(), cfg, session, sess)
@@ -328,6 +330,7 @@ type shellStart struct {
 // and stylesheet, the wall clock, and the user's home directory.
 type shellUI struct {
 	apps    *opener.Index
+	mime    *mime.Database
 	app     *app.Application
 	outputs func() []*app.Output
 	config  func() *config.Config
@@ -337,11 +340,13 @@ type shellUI struct {
 	home    string
 }
 
-// launches is how the shell starts apps and finds them: its spawner and
-// its index of the installed ones.
+// launches is how the shell starts apps and finds them: its spawner,
+// its index of the installed ones, and the mimetype database it types
+// files by.
 type launches struct {
 	spawner *spawn.Spawner
 	apps    *opener.Index
+	mime    *mime.Database
 }
 
 func newShellStart(application *app.Application, sess shellSession, cfg *config.Config, svc *config.Service, session *dbus.Conn, clk *timeclock.Wall, l launches) *shellStart {
@@ -354,7 +359,7 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		ctx: ModuleContext{
 			Config: cfg, App: application, Clock: clk, Region: sessionRegion(), Compositor: compositor.Detect(os.Getenv), gen: newMountGen(), factories: builtinFactories(), Getenv: os.Getenv,
 			Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(libi18n.LocalesOf(libi18n.Languages(os.Getenv))),
-			Spawner: l.spawner, RunShell: l.spawner.Quiet, Apps: l.apps, btShown: shown,
+			Spawner: l.spawner, RunShell: l.spawner.Quiet, Apps: l.apps, MIME: l.mime, btShown: shown,
 		},
 		pairing:   btPairingNotifiers{shown: shown},
 		forecasts: weather.Public(),
@@ -734,7 +739,7 @@ func (s *shellStart) mount() {
 		Font:    font,
 	}, cfg)
 	osdRef.Store(osdSrv)
-	ui := shellUI{apps: baseCtx.Apps, app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock, home: s.home}
+	ui := shellUI{apps: baseCtx.Apps, mime: baseCtx.MIME, app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock, home: s.home}
 	captureSvc := newCaptureServices(ui, baseCtx.Hyprland, baseCtx.Clipboard, baseCtx.Toast)
 	s.down.add(captureSvc.close)
 	s.down.addAsync(func() func() { return captureSvc.serve(s.session) })
@@ -784,7 +789,7 @@ func (s *shellStart) mount() {
 			return release
 		})
 	}
-	notifyLook := quicklook.ForApp(application, font, theme.Sheet, func() float64 { return float64(current.Load().Styling.Scale) })
+	notifyLook := quicklook.ForApp(application, theme.Sheet, quicklook.Deps{Font: font, MIME: s.ctx.MIME, Scale: func() float64 { return float64(current.Load().Styling.Scale) }})
 	baseCtx.NotificationLook = notifyLook.Look
 	rt.ctx = baseCtx
 	rt.mount(application, cfg)
@@ -1012,7 +1017,7 @@ func (s *shellStart) mount() {
 	// The launcher surface serves `lys-shell launcher` sessions.
 	var walls launcher.Wallpapers
 	if s.wall != nil && baseCtx.SetConfig != nil {
-		walls = s.wall.NewPicker(current.Load, savedOnLoop(baseCtx.SetConfig, application.Invoke))
+		walls = s.wall.NewPicker(current.Load, savedOnLoop(baseCtx.SetConfig, application.Invoke), baseCtx.MIME)
 	}
 	stopLauncher, openLauncher := startLauncher(ui, func() ModuleContext { return rt.ctx }, launcherShell{wallpapers: walls, focused: focused})
 	s.down.add(stopLauncher)

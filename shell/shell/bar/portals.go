@@ -10,7 +10,6 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/identity"
-	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/vfs"
@@ -107,7 +106,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, focused func() (string, bool)
 			Now:            ui.clock.Now,
 			Invoke:         application.Invoke,
 			Font:           font,
-			MIME:           mime.System(),
+			MIME:           ui.mime,
 			Home:           home,
 			Places:         func() []filebrowser.Place { return userPlaces(home) },
 			Locations:      filebrowser.SystemLocations(home, user),

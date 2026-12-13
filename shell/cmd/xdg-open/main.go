@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
@@ -92,7 +93,7 @@ type session struct {
 
 func main() {
 	os.Exit(int(run(os.Args[1:], os.Stdout, os.Stderr, session{
-		resolve:  func() opener.Resolver { return opener.Scan(xdg.OS) },
+		resolve:  func() opener.Resolver { return opener.Scan(xdg.OS, mime.Load(xdg.OS.DataSearchPath())) },
 		terminal: configuredTerminal,
 		spawner:  spawn.New(),
 		portal:   func(uri string) error { return portalOpen(context.Background(), uri) },

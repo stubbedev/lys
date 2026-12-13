@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/region"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
@@ -46,6 +47,8 @@ type kit struct {
 	// env is the environment the XDG directories and the current
 	// desktops are read in.
 	env xdg.Env
+	// mime is the mimetype database files are typed and described by.
+	mime *mime.Database
 	// invoke runs a function on the loop (the slider's trailing commit).
 	invoke func(func())
 	// clock times every delayed callback, whose work goes through invoke.

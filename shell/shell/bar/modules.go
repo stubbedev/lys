@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/region"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
@@ -84,6 +85,8 @@ type ModuleContext struct {
 	// Apps is the shell's index of installed apps, which every lookup of
 	// a default or installed app reads.
 	Apps *opener.Index
+	// MIME is the mimetype database the shell types files by.
+	MIME *mime.Database
 	// Getenv reads the session's environment (os.Getenv): where the
 	// terminal is looked for.
 	Getenv func(string) string

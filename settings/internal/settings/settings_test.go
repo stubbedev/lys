@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/fakeclock"
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/region"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/desktop/service/pulse"
@@ -61,6 +62,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 	face := treetest.Font(t)
 	k := &kit{
 		env:               xdg.OS,
+		mime:              mime.Load(xdg.OS.DataSearchPath()),
 		face:              face,
 		mono:              face,
 		store:             s,
