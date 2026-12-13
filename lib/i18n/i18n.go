@@ -34,45 +34,49 @@ type Catalog struct {
 }
 
 // Get translates id, or returns id untranslated.
-func (c *Catalog) Get(id string) string { return c.lookup(id, id, id, 1, false) }
+func (c *Catalog) Get(id string) string { return c.translated(id, 0, id) }
 
 // GetCtx translates id within ctx (msgctxt), or returns id.
 func (c *Catalog) GetCtx(ctx, id string) string {
-	return c.lookup(ctx+contextSeparator+id, id, id, 1, false)
+	return c.translated(ctx+contextSeparator+id, 0, id)
 }
 
 // GetN translates the plural pair for n, choosing the form by the
 // catalog's Plural-Forms rule, or returns singular when n is 1 and
 // plural otherwise.
 func (c *Catalog) GetN(singular, plural string, n int) string {
-	return c.lookup(singular, singular, plural, n, true)
+	return c.translatedN(singular, singular, plural, n)
 }
 
 // GetNCtx is GetN within ctx.
 func (c *Catalog) GetNCtx(ctx, singular, plural string, n int) string {
-	return c.lookup(ctx+contextSeparator+singular, singular, plural, n, true)
+	return c.translatedN(ctx+contextSeparator+singular, singular, plural, n)
 }
 
-func (c *Catalog) lookup(key, singular, plural string, n int, plurals bool) string {
+// translatedN is form n of key's plural translation, or singular or
+// plural as n is 1 or not.
+func (c *Catalog) translatedN(key, singular, plural string, n int) string {
 	fallback := singular
-	if plurals && n != 1 {
+	if n != 1 {
 		fallback = plural
 	}
 	if c == nil || c.messages == nil {
 		return fallback
 	}
-	forms, ok := c.messages[key]
-	if !ok {
+	return c.translated(key, c.plural(uint64(max(n, 0))), fallback)
+}
+
+// translated is form form of key's translation, or fallback when the
+// catalog has none.
+func (c *Catalog) translated(key string, form uint64, fallback string) string {
+	if c == nil {
 		return fallback
 	}
-	i := uint64(0)
-	if plurals {
-		i = c.plural(uint64(max(n, 0)))
-	}
-	if i >= uint64(len(forms)) || forms[i] == "" {
+	forms := c.messages[key]
+	if form >= uint64(len(forms)) || forms[form] == "" {
 		return fallback
 	}
-	return forms[i]
+	return forms[form]
 }
 
 // FromMap is a catalog from a plain English-to-translation map, for
