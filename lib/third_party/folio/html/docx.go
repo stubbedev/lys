@@ -684,8 +684,8 @@ func (c *docx) run(r *xnode) {
 		}
 		body.Reset()
 	}
-	for _, k := range r.kids {
-		k = chosen(k)
+	for _, choice := range r.kids {
+		k := chosen(choice)
 		switch k.name {
 		case "fldChar":
 			flush()
@@ -731,18 +731,13 @@ func (c *docx) run(r *xnode) {
 		case "sym":
 			body.WriteString(symbol(k.at("char")))
 		case "lastRenderedPageBreak":
-		case "drawing":
-			switch {
-			case hasTextBox(k):
-			case k.child("anchor") != nil:
-				body.WriteString(c.anchored(k.child("anchor")))
-			default:
-				body.WriteString(c.drawn(k, ""))
+		case "drawing", "pict", "object":
+			pins := len(c.pins)
+			out := c.runDrawing(k)
+			if fb := fallbackOf(choice); out == "" && len(c.pins) == pins && fb != nil {
+				out = c.runDrawing(fb)
 			}
-		case "pict", "object":
-			if !hasTextBox(k) {
-				body.WriteString(c.vml(k, ""))
-			}
+			body.WriteString(out)
 		case "footnoteReference", "endnoteReference":
 			body.WriteString(c.noteRef(strings.TrimSuffix(k.name, "Reference"), k.at("id")))
 		case "footnoteRef", "endnoteRef":
@@ -750,6 +745,22 @@ func (c *docx) run(r *xnode) {
 		}
 	}
 	flush()
+}
+
+// runDrawing writes a drawing (w:drawing) or a legacy picture (w:pict,
+// w:object) a run holds: anchored where its anchor places it, in line
+// otherwise; "" for one with a text box, which goes before its
+// paragraph, and for one that draws nothing or is pinned elsewhere.
+func (c *docx) runDrawing(k *xnode) string {
+	switch {
+	case hasTextBox(k):
+		return ""
+	case k.name != "drawing":
+		return c.vml(k, "")
+	case k.child("anchor") != nil:
+		return c.anchored(k.child("anchor"))
+	}
+	return c.drawn(k, "")
 }
 
 // The character styles and font families that mark a run as code.

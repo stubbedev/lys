@@ -188,3 +188,44 @@ func TestASlidesRegionMapFallsBackToItsPicture(t *testing.T) {
 		t.Errorf("the slide shows no fallback picture: %s", b)
 	}
 }
+
+// regionMapDoc is a Word document of a region map in line, as Word
+// writes one: a markup compatibility choice of the chart, its geography
+// cached in the clear where clear is set, and a fallback picture.
+func regionMapDoc(t *testing.T, clear bool) []byte {
+	t.Helper()
+	inline := func(graphic string) string {
+		return `<w:drawing><wp:inline><wp:extent cx="3048000" cy="1905000"/><wp:docPr id="1" name="Map"/>` + graphic + `</wp:inline></w:drawing>`
+	}
+	chart := `<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/drawing/2014/chartex"><cx:chart xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" r:id="rIdC"/></a:graphicData></a:graphic>`
+	pic := `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+		`<pic:blipFill><a:blip r:embed="rIdP"/></pic:blipFill></pic:pic></a:graphicData></a:graphic>`
+	run := `<w:r><mc:AlternateContent><mc:Choice Requires="cx4">` + inline(chart) + `</mc:Choice><mc:Fallback>` + inline(pic) + `</mc:Fallback></mc:AlternateContent></w:r>`
+	return zipOf(t, map[string]string{
+		"[Content_Types].xml":          `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
+		"word/document.xml":            `<w:document ` + wordNS + ` ` + drawingNS + ` ` + shapeNS + `><w:body><w:p>` + run + `</w:p></w:body></w:document>`,
+		"word/_rels/document.xml.rels": `<Relationships ` + relsNS + `>` + pptxRel("rIdC", "chartEx", "charts/chartEx1.xml") + pptxRel("rIdP", "image", "media/map.png") + `</Relationships>`,
+		"word/charts/chartEx1.xml":     regionMapPart(clear),
+		"word/media/map.png":           pngOf(t, 8, 8, color.NRGBA{G: 255, A: 255}),
+	})
+}
+
+// A Word document's region map draws where its geography is cached in
+// the clear, and its markup compatibility choice's fallback picture
+// where it is cached only in Bing's binary form.
+func TestAWordDocumentsRegionMapFallsBackToItsPicture(t *testing.T) {
+	for _, clear := range []bool{true, false} {
+		d, err := Load(regionMapDoc(t, clear))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := d.Read(d.Spine()[0].Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := string(b)
+		if strings.Contains(page, `src="chart1.svg"`) != clear || strings.Contains(page, `src="word/media/map.png"`) == clear {
+			t.Errorf("a region map cached in the clear %v draws %s", clear, page)
+		}
+	}
+}

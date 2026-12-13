@@ -130,6 +130,7 @@ func FuzzWordDocument(f *testing.F) {
 	f.Add(columnsDoc(&testing.T{}))
 	f.Add(notesDoc(&testing.T{}))
 	f.Add(dmlDoc(&testing.T{}))
+	f.Add(regionMapDoc(&testing.T{}, false))
 	f.Add(embeddedFontDoc(&testing.T{}, []byte(strings.Repeat("font", 32)), odttfGUID))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := Load(data)
