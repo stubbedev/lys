@@ -108,22 +108,22 @@ func Run(session *dbus.Conn) error {
 // the config. Surfaces animate their content through [animations]
 // (shell/reveal), as the Rust shell's revealers do, so lys-ui's own
 // surface motion, which would stack on top of them, stays off;
-// popovers move as animations.menu says. The bar asks for reduced
-// motion (SetReducedMotion) while the desktop or the shell's config
-// asks for it. Under lys-wm the compositor's setting replaces the key's
-// here. Stopping withdraws the request.
+// popovers move as animations.menu says. The application's motion is
+// reduced while the desktop or the shell's config asks for it: the
+// application follows the desktop itself, and the config's key is its
+// own request (SetReducedMotion). Under lys-wm the compositor's setting
+// replaces the key's here. Stopping withdraws the request.
 func followMotion(application *app.Application, cfg *config.Config, svc *config.Service) (stop func()) {
 	restore := func() { application.SetReducedMotion(false) }
 	application.SetSurfaceMotion(false)
 	apply := func(c *config.Config) {
-		application.SetReducedMotion(application.ReducedMotion() || c.Animations.Reduced())
+		application.SetReducedMotion(c.Animations.Reduced())
 		application.SetPopoverMotion(popoverMotion(c.Animations))
 	}
 	apply(cfg)
 	if svc == nil {
 		return restore
 	}
-	offDesktop := application.OnReducedMotionChange(func(bool) { apply(svc.Config()) })
 	offConfig := svc.Subscribe(func(_, next *config.Config) {
 		application.Invoke(func() { apply(next) })
 	})
@@ -135,7 +135,6 @@ func followMotion(application *app.Application, cfg *config.Config, svc *config.
 	return func() {
 		stopFollow()
 		offConfig()
-		offDesktop()
 		restore()
 	}
 }
