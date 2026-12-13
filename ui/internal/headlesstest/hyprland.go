@@ -29,12 +29,6 @@ func (hyprlandCompositor) ConfigName() string { return "hypr.lua" }
 func (hyprlandCompositor) PIDName() string    { return "hyprland.pid" }
 func (hyprlandCompositor) LogName() string    { return "hyprland.log" }
 
-// CanRestart is false: the VM boots Hyprland once, through seatd.
-func (hyprlandCompositor) CanRestart() bool { return false }
-
-// Restart is unsupported (CanRestart).
-func (hyprlandCompositor) Restart(string) error { return errors.ErrUnsupported }
-
 // CloseWindow closes the window with the given app_id (Hyprland
 // matches the class selector, a regex, against the Wayland app_id,
 // exactly the class the recipe's window rules pin).

@@ -43,15 +43,12 @@ func (swayCompositor) ConfigName() string { return "sway.cfg" }
 func (swayCompositor) PIDName() string    { return "sway.pid" }
 func (swayCompositor) LogName() string    { return "sway.log" }
 
-// CanRestart is true: the recipe's boot line is all a restart needs.
-func (swayCompositor) CanRestart() bool { return true }
-
-// Restart boots sway again on the recipe's config with the recipe's
+// restartSway boots sway again on the recipe's config with the recipe's
 // headless environment (sway from PATH, else through the dev shell,
 // as the recipe does), records its pid, and waits until its display
 // socket accepts connections. A killed sway leaves its socket name's
 // lock free, so the new one binds the same wayland-N.
-func (swayCompositor) Restart(dir string) error {
+func restartSway(dir string) error {
 	cfg := filepath.Join(dir, "sway.cfg")
 	var cmd *exec.Cmd
 	if bin, err := exec.LookPath("sway"); err == nil {

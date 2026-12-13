@@ -40,24 +40,26 @@ type Compositor interface {
 	// real xdg_toplevel.close delivery the synthetic seat cannot
 	// express. dir is the session's private runtime dir.
 	CloseWindow(dir, appID string) error
-	// CanRestart reports whether Restart is supported - asked before a
-	// test kills the compositor it could not bring back.
-	CanRestart() bool
-	// Restart boots the compositor again in dir after a kill, on the
-	// same display socket name - the reconnect scenario.
-	Restart(dir string) error
+}
+
+// driver is a compositor and how to boot it again in dir after a kill,
+// on the same display socket name (the reconnect scenario); restart is
+// nil for a compositor the harness cannot bring back.
+type driver struct {
+	Compositor
+	restart func(dir string) error
 }
 
 // driverFor picks the compositor driver named by LYS_UI_TEST_COMPOSITOR;
 // sway stays the default so existing recipes keep working.
-func driverFor(name string) (Compositor, error) {
+func driverFor(name string) (driver, error) {
 	switch name {
 	case "", "sway":
-		return swayCompositor{}, nil
+		return driver{Compositor: swayCompositor{}, restart: restartSway}, nil
 	case "hyprland":
-		return hyprlandCompositor{}, nil
+		return driver{Compositor: hyprlandCompositor{}}, nil
 	default:
-		return nil, fmt.Errorf("headlesstest: unknown LYS_UI_TEST_COMPOSITOR %q (want \"sway\" or \"hyprland\")", name)
+		return driver{}, fmt.Errorf("headlesstest: unknown LYS_UI_TEST_COMPOSITOR %q (want \"sway\" or \"hyprland\")", name)
 	}
 }
 

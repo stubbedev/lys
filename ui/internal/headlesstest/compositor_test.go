@@ -28,6 +28,19 @@ func TestDriverForPicksAndDefaults(t *testing.T) {
 	}
 }
 
+func TestOnlySwayCanBeBootedAgain(t *testing.T) {
+	if sway, _ := driverFor("sway"); sway.restart == nil {
+		t.Error("the sway driver cannot boot sway again")
+	}
+	if hyprland, _ := driverFor("hyprland"); hyprland.restart != nil {
+		t.Error("the hyprland driver claims a restart the VM's single boot cannot give")
+	}
+	e := &Env{Dir: t.TempDir(), Display: "wayland-1", compositor: hyprlandCompositor{}}
+	if e.CanRestartCompositor() || e.RestartCompositor() == nil {
+		t.Error("an env on a driver with no restart reports or performs one")
+	}
+}
+
 func TestDriverArtifactNamesMatchTheRecipes(t *testing.T) {
 	// The recipes (justfile test-env, tests/hyprland-vm.nix) write
 	// these exact names into the session dir; the drivers point the

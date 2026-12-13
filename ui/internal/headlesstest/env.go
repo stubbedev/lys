@@ -27,6 +27,7 @@ type Env struct {
 	Display string
 
 	compositor Compositor
+	restart    func(dir string) error
 }
 
 // Attach connects the harness to the compositor the caller booted:
@@ -43,11 +44,11 @@ func Attach() (*Env, error) {
 	if _, err := os.Stat(filepath.Join(dir, display)); err != nil { //nolint:gosec // the dir is the recipe's private runtime dir, the display its socket name
 		return nil, fmt.Errorf("headlesstest: compositor socket %s/%s: %w", dir, display, err)
 	}
-	compositor, err := driverFor(os.Getenv("LYS_UI_TEST_COMPOSITOR"))
+	d, err := driverFor(os.Getenv("LYS_UI_TEST_COMPOSITOR"))
 	if err != nil {
 		return nil, err
 	}
-	return &Env{Dir: dir, Display: display, compositor: compositor}, nil
+	return &Env{Dir: dir, Display: display, compositor: d.Compositor, restart: d.restart}, nil
 }
 
 // Compositor is the driver for the attached session; tests reach the
@@ -81,11 +82,16 @@ func (e *Env) KillCompositor() {
 }
 
 // CanRestartCompositor reports whether RestartCompositor works here.
-func (e *Env) CanRestartCompositor() bool { return e.compositor.CanRestart() }
+func (e *Env) CanRestartCompositor() bool { return e.restart != nil }
 
 // RestartCompositor boots the compositor again after KillCompositor,
 // on the same display.
-func (e *Env) RestartCompositor() error { return e.compositor.Restart(e.Dir) }
+func (e *Env) RestartCompositor() error {
+	if e.restart == nil {
+		return fmt.Errorf("headlesstest: the %s driver cannot boot the compositor again", e.compositor.Name())
+	}
+	return e.restart(e.Dir)
+}
 
 // strippedEnv lists the session variables that must never leak from
 // the test process into a harness child: a stray XDG_RUNTIME_DIR would
