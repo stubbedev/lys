@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/capture"
@@ -23,7 +24,7 @@ func windowShareSource(t *testing.T, id string) *extSource {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	return &extSource{stream: s}
+	return &extSource{stream: s, now: time.Now}
 }
 
 func frameHash(src *extSource) (uint64, bool) {

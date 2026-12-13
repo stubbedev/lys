@@ -155,7 +155,7 @@ func TestOutputStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 	_ = c.Close()
 
 	logged := logtest.Capture(t)
-	streams := screenStreams{openDevice: openVulkanAllocator}
+	streams := screenStreams{openDevice: openVulkanAllocator, now: time.Now}
 	zeroCopy(t, streams, output).Close()
 	region := sharepicker.Target{Kind: sharepicker.TargetRegion, Name: output.Name, X: 10, Y: 20, Width: 200, Height: 100}
 	s := zeroCopy(t, streams, region)
@@ -168,7 +168,7 @@ func TestOutputStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 	}
 
 	noVulkan := errors.New("no Vulkan device")
-	s, err = screenStreams{openDevice: func(uint64) (gpuAllocator, error) { return nil, noVulkan }}.start(output, cursorHidden, 30)
+	s, err = screenStreams{openDevice: func(uint64) (gpuAllocator, error) { return nil, noVulkan }, now: time.Now}.start(output, cursorHidden, 30)
 	if err != nil {
 		t.Fatalf("no Vulkan device failed the stream instead of falling back: %v", err)
 	}
@@ -264,7 +264,7 @@ func TestWindowStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 	window := sharepicker.Target{Kind: sharepicker.TargetWindow, Name: sharedWindow(t, a, widget.NewLabel(treetest.Font(t), 14, "shared", render.RGBA(255, 255, 255, 255)))}
 
 	logged := logtest.Capture(t)
-	streams := screenStreams{openDevice: openVulkanAllocator}
+	streams := screenStreams{openDevice: openVulkanAllocator, now: time.Now}
 	s := zeroCopy(t, streams, window)
 	w, h := s.Size()
 	if w <= 0 || h <= 0 || s.NodeID() == 0 {
@@ -282,7 +282,7 @@ func TestWindowStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 	}
 
 	noVulkan := errors.New("no Vulkan device")
-	shm, err := screenStreams{openDevice: func(uint64) (gpuAllocator, error) { return nil, noVulkan }}.start(window, cursorHidden, 30)
+	shm, err := screenStreams{openDevice: func(uint64) (gpuAllocator, error) { return nil, noVulkan }, now: time.Now}.start(window, cursorHidden, 30)
 	if err != nil {
 		t.Fatalf("no Vulkan device failed the stream instead of falling back: %v", err)
 	}
@@ -319,11 +319,11 @@ func windowGPUSource(t *testing.T, dev gpuAllocator, id string) *gpuSource {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, layouts, err := screenStreams{openDevice: func(uint64) (gpuAllocator, error) { return dev, nil }}.deviceLayouts(offered)
+	_, layouts, err := screenStreams{openDevice: func(uint64) (gpuAllocator, error) { return dev, nil }, now: time.Now}.deviceLayouts(offered)
 	if err != nil {
 		t.Fatal(err)
 	}
-	src, err := newGPUSource(&extSource{stream: shm}, dev, &castCapture{c: c, open: open}, offered, layouts, probeImport)
+	src, err := newGPUSource(&extSource{stream: shm, now: time.Now}, dev, &castCapture{c: c, open: open}, offered, layouts, probeImport)
 	if err != nil {
 		t.Fatalf("the zero-copy path declined: %v", err)
 	}

@@ -3,6 +3,7 @@ package portal
 import (
 	"os"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/pipewire/pwtest"
@@ -28,7 +29,7 @@ func TestHeadlessScreenStreams(t *testing.T) {
 		t.Fatalf("outputs = %v", outs)
 	}
 	pwtest.Start(t)
-	streams := screenStreams{openDevice: openVulkanAllocator}
+	streams := screenStreams{openDevice: openVulkanAllocator, now: time.Now}
 	for _, target := range []sharepicker.Target{
 		{Kind: sharepicker.TargetOutput, Name: outs[0].Name},
 		{Kind: sharepicker.TargetRegion, Name: outs[0].Name, X: 10, Y: 20, Width: 200, Height: 100},
@@ -72,7 +73,7 @@ func TestHeadlessGPUStream(t *testing.T) {
 		t.Fatal("no outputs")
 	}
 	pwtest.Start(t)
-	streams := screenStreams{openDevice: openVulkanAllocator}
+	streams := screenStreams{openDevice: openVulkanAllocator, now: time.Now}
 	s, err := streams.start(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: outs[0].Name}, cursorHidden, 30)
 	if err != nil {
 		t.Fatal(err)

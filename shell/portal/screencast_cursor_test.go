@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
 	"github.com/stubbedev/lys/lib/capture"
@@ -115,7 +116,7 @@ func (v *castView) take() (pwtest.Buffer, bool) {
 // start streams target in mode, closed with the test.
 func (r *cursorRig) start(target sharepicker.Target, mode cursorMode) screenStream {
 	r.t.Helper()
-	s, err := screenStreams{openDevice: openVulkanAllocator}.start(target, mode, defaultFPS)
+	s, err := screenStreams{openDevice: openVulkanAllocator, now: time.Now}.start(target, mode, defaultFPS)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -422,7 +423,7 @@ func TestAStreamsBuffersHoldTheirFrameAndItsOwnPointer(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = hidden.Close() })
-	src := &extSource{stream: s}
+	src := &extSource{stream: s, now: time.Now}
 	_, height, stride := src.Size()
 	bufs := [2][]byte{make([]byte, stride*height), make([]byte, stride*height)}
 	const moves = 8

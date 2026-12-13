@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/opener/openertest"
 	"github.com/stubbedev/lys/lib/capture"
@@ -353,7 +354,7 @@ func TestFrontendScreenCastStreamsToARealConsumer(t *testing.T) {
 	daemon := pwtest.Start(t)
 	r := newRig(t, func(b *Backend) {
 		b.screenCast = newScreenCast(b.requests, b.sessions, b.castReminder(), func(sharepicker.Target, cursorMode, uint32) (screenStream, error) {
-			return startProducer(producerGeometry{width: 64, height: 32, stride: 256, format: capture.FormatXRGB8888, fps: 30},
+			return screenStreams{now: time.Now}.startProducer(producerGeometry{width: 64, height: 32, stride: 256, format: capture.FormatXRGB8888, fps: 30},
 				pattern{}, nil, make(chan struct{}), func() {})
 		}, (&fakeStarts{}).outputs)
 	})

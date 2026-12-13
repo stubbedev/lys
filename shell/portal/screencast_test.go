@@ -491,7 +491,7 @@ func TestEffectiveFPS(t *testing.T) {
 func TestStartProducerRefusesAZeroFrameRate(t *testing.T) {
 	closed := false
 	g := producerGeometry{width: 64, height: 32, stride: 256, format: capture.FormatXRGB8888, fps: effectiveFPS(0, 60000)}
-	s, err := startProducer(g, pattern{}, nil, nil, func() { closed = true })
+	s, err := screenStreams{now: time.Now}.startProducer(g, pattern{}, nil, nil, func() { closed = true })
 	if want := "pipewire: Config.FPS is 0"; s != nil || err == nil || !strings.HasPrefix(err.Error(), want) {
 		t.Fatalf("startProducer at 0 fps = %v, %v; want an error starting %q", s, err, want)
 	}

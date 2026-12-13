@@ -83,7 +83,7 @@ func newRigBounded(t *testing.T, bus *dbustest.Bus, bound time.Duration, edit fu
 	cfg := config.Load(t.TempDir(), config.DiscardDiagnostics)
 	client := bus.Conn(t)
 	signals, _ := dbusxtest.Signals(t, client, 64, dbus.WithMatchObjectPath(ObjectPath))
-	b := newBackend(requests{conn: bus.Conn(t), shellBound: bound}, cfg, spawn.New())
+	b := newBackend(requests{conn: bus.Conn(t), shellBound: bound}, cfg, spawn.New(), time.Now)
 	b.account = userdbAccount(t, testUser(t))
 	if edit != nil {
 		edit(b)
@@ -587,7 +587,7 @@ func TestServeRefusesAnOwnedName(t *testing.T) {
 	if _, err := other.RequestName(BusName, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(bus.Conn(t), config.Load(t.TempDir(), config.DiscardDiagnostics), spawn.New()).Serve(); err == nil {
+	if _, err := New(bus.Conn(t), config.Load(t.TempDir(), config.DiscardDiagnostics), spawn.New(), time.Now).Serve(); err == nil {
 		t.Error("a second backend took an owned name")
 	}
 }
@@ -760,7 +760,7 @@ func TestAStoppedBackendLeavesItsConnectionWithoutMatchRules(t *testing.T) {
 	t.Setenv(wmipc.SocketEnv, "")
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
-	stop, err := New(conn, config.Load(t.TempDir(), config.DiscardDiagnostics), spawn.New()).Serve()
+	stop, err := New(conn, config.Load(t.TempDir(), config.DiscardDiagnostics), spawn.New(), time.Now).Serve()
 	if err != nil {
 		t.Fatal(err)
 	}

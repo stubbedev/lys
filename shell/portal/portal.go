@@ -8,6 +8,7 @@ package portal
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
@@ -66,18 +67,20 @@ type Backend struct {
 	// spawner starts the apps the portal opens (a mail client's compose
 	// window).
 	spawner *spawn.Spawner
+	// now is the clock grants age and streams pace by.
+	now func() time.Time
 }
 
 // New builds the backend over a session-bus connection and the config,
-// starting the apps it opens through spawner.
-func New(conn *dbus.Conn, cfg *config.Service, spawner *spawn.Spawner) *Backend {
-	return newBackend(requests{conn: conn, shellBound: shellAppearBound}, cfg, spawner)
+// starting the apps it opens through spawner and keeping time by now.
+func New(conn *dbus.Conn, cfg *config.Service, spawner *spawn.Spawner, now func() time.Time) *Backend {
+	return newBackend(requests{conn: conn, shellBound: shellAppearBound}, cfg, spawner, now)
 }
 
-func newBackend(r requests, cfg *config.Service, spawner *spawn.Spawner) *Backend {
+func newBackend(r requests, cfg *config.Service, spawner *spawn.Spawner, now func() time.Time) *Backend {
 	conn := r.conn
 	b := &Backend{
-		requests: r, cfg: cfg, sessions: newSessions(conn), spawner: spawner,
+		requests: r, cfg: cfg, sessions: newSessions(conn), spawner: spawner, now: now,
 		settings: newSettings(cfg, xdg.OS),
 		spawn:    detach, logind: &logind{}, notifier: newNotifier(conn),
 		account: useraccount.Current, resolve: opener.Shared().Wait,
@@ -90,7 +93,7 @@ func newBackend(r requests, cfg *config.Service, spawner *spawn.Spawner) *Backen
 	// One Wayland connection serves every interface that needs the
 	// compositor, started by the first of them.
 	loop := &waylandLoop{}
-	b.screenCast = newScreenCast(r, b.sessions, b.castReminder(), screenStreams{openDevice: openVulkanAllocator}.start, loop.outputs)
+	b.screenCast = newScreenCast(r, b.sessions, b.castReminder(), screenStreams{openDevice: openVulkanAllocator, now: now}.start, loop.outputs)
 	b.remote = newRemoteDesktop(r, b.sessions, b.screenCast, dialInput, touchOffered)
 	b.shares = newShares(conn, b.sessions)
 	b.clipboard = newClipboardBridge(conn, b.sessions, waylandClipboardStarter(loop))

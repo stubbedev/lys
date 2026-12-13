@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/gcpolicy"
@@ -47,7 +48,7 @@ func runPortal(m *cli.Matches) error {
 	} else {
 		defer stopFollow()
 	}
-	stop, err := portal.New(conn, cfg, spawn.New()).Serve()
+	stop, err := portal.New(conn, cfg, spawn.New(), time.Now).Serve()
 	if err != nil {
 		return fail(err)
 	}

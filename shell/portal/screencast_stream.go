@@ -95,6 +95,8 @@ func (s *pipewireStream) Close() {
 // imports them on.
 type screenStreams struct {
 	openDevice func(dev uint64) (gpuAllocator, error)
+	// now is the clock the producer and a still frame's refresh run on.
+	now func() time.Time
 }
 
 // start opens the capture for target, the pointer when the cursor mode
@@ -139,17 +141,17 @@ func (st screenStreams) startCapture(target sharepicker.Target, cur castCursor, 
 		width: info.Width, height: info.Height, stride: info.Stride, format: info.Format,
 		fps: effectiveFPS(fps, info.RefreshMHz), transform: uint32(info.Transform),
 	}
-	ext := &extSource{stream: shm}
+	ext := &extSource{stream: shm, now: st.now}
 	gpu, err := st.startGPU(target, cur, ext, capture.NewSharedFill(shm))
 	if errors.Is(err, errNoDmabuf) {
 		warnf("screencast: %s streams through shared memory: %v", targetName(target), err)
-		return startProducer(g, ext, cur.pointer, shm.Done(), func() { _ = shm.Close() })
+		return st.startProducer(g, ext, cur.pointer, shm.Done(), func() { _ = shm.Close() })
 	}
 	if err != nil {
 		_ = shm.Close()
 		return nil, err
 	}
-	return startProducer(g, gpu.src, cur.pointer, firstOf(shm.Done(), gpu.src.watch.ended), func() {
+	return st.startProducer(g, gpu.src, cur.pointer, firstOf(shm.Done(), gpu.src.watch.ended), func() {
 		gpu.close()
 		_ = shm.Close()
 	})
@@ -207,7 +209,7 @@ type producerGeometry struct {
 // startProducer streams src, with pointer beside the frames when it is not
 // nil. A producer that does not start closes the source, and leaves the
 // pointer to the caller; a running stream closes both.
-func startProducer(g producerGeometry, src pipewire.Source, pointer *castPointer, ended <-chan struct{}, closeSource func()) (screenStream, error) {
+func (st screenStreams) startProducer(g producerGeometry, src pipewire.Source, pointer *castPointer, ended <-chan struct{}, closeSource func()) (screenStream, error) {
 	width, errW := intconv.Exact[int32](g.width)
 	height, errH := intconv.Exact[int32](g.height)
 	uwidth, errUW := intconv.Exact[uint32](g.width)
@@ -231,7 +233,7 @@ func startProducer(g producerGeometry, src pipewire.Source, pointer *castPointer
 			pointer.close()
 		}
 	}
-	p, err := pipewire.Start(xdg.OS, time.Now, cfg)
+	p, err := pipewire.Start(xdg.OS, st.now, cfg)
 	if err != nil {
 		closeSource()
 		return nil, err
@@ -272,6 +274,8 @@ type extSource struct {
 	moves uint64
 	sent  bool
 	at    time.Time
+	// now is the clock a still frame's refresh is timed by.
+	now func() time.Time
 	// width, height and stride are the layout Size reported last, the
 	// one the producer's buffers have.
 	width, height, stride int
@@ -300,7 +304,7 @@ func (e *extSource) Fill(dst []byte) ([]pipewire.Rect, bool) {
 	if f.Width != e.width || f.Height != e.height || f.Stride != e.stride || len(dst) < f.Stride*f.Height {
 		return nil, false
 	}
-	now := time.Now()
+	now := e.now()
 	moves := e.stream.PointerMoves()
 	if e.sent && f.Seq == e.seq && moves == e.moves && now.Sub(e.at) < stillRefresh {
 		return nil, false

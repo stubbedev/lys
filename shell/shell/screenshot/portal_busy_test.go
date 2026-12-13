@@ -38,7 +38,7 @@ func TestPortalAnswersARefusedRequestAsFailed(t *testing.T) {
 	if _, err := screenshot.NewDaemon(host).Export(bus.Conn(t)); err != nil {
 		t.Fatal(err)
 	}
-	stop, err := portal.New(bus.Conn(t), config.Load(t.TempDir(), config.DiscardDiagnostics), spawn.New()).Serve()
+	stop, err := portal.New(bus.Conn(t), config.Load(t.TempDir(), config.DiscardDiagnostics), spawn.New(), time.Now).Serve()
 	if err != nil {
 		t.Fatal(err)
 	}

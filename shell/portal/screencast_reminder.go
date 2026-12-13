@@ -92,7 +92,7 @@ func (r castReminder) remind(c *call, appID string, issued time.Time) (time.Time
 func (b *Backend) castReminder() castReminder {
 	return castReminder{
 		days: func() uint32 { return b.cfg.Config().Portal.ScreenCast.ReminderDays },
-		now:  time.Now,
+		now:  b.now,
 		ask:  b.notifier.ask,
 		openSettings: func() error {
 			return b.spawn(settingspage.Page{ID: settingspage.PrivacyID}.Argv(), nil)
