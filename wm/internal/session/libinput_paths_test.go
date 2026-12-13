@@ -264,11 +264,7 @@ func fakePathReader(t *testing.T) (*inputReader, *fakePathLibinput, *fakeNodeOpe
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = r.loop.Close() })
-	callbacks.mu.Lock()
-	callbacks.next++
-	r.id = callbacks.next
-	callbacks.readers[r.id] = r
-	callbacks.mu.Unlock()
+	r.enroll()
 	t.Cleanup(func() {
 		r.work.Wait()
 		r.forget()

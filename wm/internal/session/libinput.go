@@ -341,16 +341,20 @@ func (r *inputReader) run(raise RaisePriority, opened chan<- error) {
 	r.stopErr = errors.Join(r.teardown(), r.loop.Close(), restore())
 }
 
-func (r *inputReader) open() error {
-	callbacks.once.Do(func() {
-		callbacks.iface = &libinputInterface{open: purego.NewCallback(openRestricted), close: purego.NewCallback(closeRestricted)}
-		callbacks.log = purego.NewCallback(logged)
-	})
+func (r *inputReader) enroll() {
 	callbacks.mu.Lock()
 	callbacks.next++
 	r.id = callbacks.next
 	callbacks.readers[r.id] = r
 	callbacks.mu.Unlock()
+}
+
+func (r *inputReader) open() error {
+	callbacks.once.Do(func() {
+		callbacks.iface = &libinputInterface{open: purego.NewCallback(openRestricted), close: purego.NewCallback(closeRestricted)}
+		callbacks.log = purego.NewCallback(logged)
+	})
+	r.enroll()
 	if r.li = r.fn.createContext(unsafe.Pointer(callbacks.iface), r.id); r.li == 0 { //nolint:gosec // the interface is a package-level heap object libinput may keep
 		return errors.New("session: libinput_path_create_context failed")
 	}
