@@ -98,7 +98,7 @@ func brightnessDropdown(ctx ModuleContext) widget.Widget {
 	card.AddClass("brightness-devices")
 	v.list = list
 	v.list.Append(v.displays())
-	empty := widgets.EmptyState(font, px, brightnessDeviceIcon,
+	empty := widgets.EmptyState(widgets.LabelFace{Font: font, Px: px}, brightnessDeviceIcon,
 		i18n.T("dropdown-brightness-empty-title"), i18n.T("dropdown-brightness-empty-description"))
 	empty.AddClass("brightness-empty")
 	// The content holds the device list and the empty state. No

@@ -93,7 +93,7 @@ func mailDropdown(ctx ModuleContext) widget.Widget {
 	v.pages = pageStack()
 	v.pages.Add("accounts", growingScroll(scrolledCard(v.card, "")))
 	v.pages.Add("error", v.errorPage())
-	empty := widgets.EmptyState(font, px, "ld-mail-symbolic", i18n.T("dropdown-mail-empty-title"), i18n.T("dropdown-mail-empty-description"))
+	empty := widgets.EmptyState(widgets.LabelFace{Font: font, Px: px}, "ld-mail-symbolic", i18n.T("dropdown-mail-empty-title"), i18n.T("dropdown-mail-empty-description"))
 	empty.AddClass("mail-dropdown-empty")
 	v.pages.Add("empty", empty)
 	content := dropdownContent()
@@ -103,7 +103,7 @@ func mailDropdown(ctx ModuleContext) widget.Widget {
 }
 
 func (v *mailView) errorPage() widget.Widget {
-	page := widgets.EmptyState(v.font, v.px, "ld-mail-symbolic", i18n.T("dropdown-mail-error-title"), "")
+	page := widgets.EmptyState(widgets.LabelFace{Font: v.font, Px: v.px}, "ld-mail-symbolic", i18n.T("dropdown-mail-error-title"), "")
 	page.AddClass("mail-dropdown-error")
 	v.errorText = widget.NewLabel(v.font, v.px, "", 0)
 	v.errorText.AddClass("error-text", css.DimLabel)

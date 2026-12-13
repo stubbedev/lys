@@ -147,7 +147,7 @@ func (m *messageList) settle() {
 	}
 	title, detail := m.emptyText()
 	m.empty.Clear()
-	m.empty.Append(widgets.EmptyState(m.c.cfg.Font, widgets.TextPx(styling.Body, 1), "ld-mail-symbolic", title, detail), true)
+	m.empty.Append(widgets.EmptyState(widgets.LabelFace{Font: m.c.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, "ld-mail-symbolic", title, detail), true)
 }
 
 func (m *messageList) emptyText() (title, detail string) {

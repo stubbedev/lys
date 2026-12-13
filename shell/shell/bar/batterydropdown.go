@@ -199,7 +199,7 @@ func batteryDropdown(ctx ModuleContext) widget.Widget {
 	v.Append(dropdownHeader(font, "ld-battery-full-symbolic", i18n.T("dropdown-battery-title")), false)
 	content := dropdownContent()
 	v.body = pageStack()
-	empty := widgets.EmptyState(font, px, "ld-unplug-symbolic",
+	empty := widgets.EmptyState(widgets.LabelFace{Font: font, Px: px}, "ld-unplug-symbolic",
 		i18n.T("dropdown-battery-no-battery-title"), i18n.T("dropdown-battery-no-battery-description"))
 	v.body.Add("empty", empty)
 	v.body.Add("battery", v.batterySection())

@@ -228,9 +228,9 @@ func newNetworkView(ctx ModuleContext, deps netDeps) *networkView {
 	v.hiddenCard = hiddenCard
 	v.availSection = dropdownSection(sectionLabel(v.font, i18n.T("dropdown-network-available")), v.password, v.enterprise, v.hidden, v.listCard, v.hiddenCard)
 	browse.Append(v.availSection, true)
-	noNetworks := widgets.EmptyState(font, px, "ld-wifi-off-symbolic", i18n.T("dropdown-network-no-networks-title"), i18n.T("dropdown-network-no-networks-description"))
+	noNetworks := widgets.EmptyState(widgets.LabelFace{Font: font, Px: px}, "ld-wifi-off-symbolic", i18n.T("dropdown-network-no-networks-title"), i18n.T("dropdown-network-no-networks-description"))
 	v.noNetworks = noNetworks
-	noAdapter := widgets.EmptyState(font, px, "ld-wifi-off-symbolic", i18n.T("dropdown-network-no-adapter-title"), i18n.T("dropdown-network-no-adapter-description"))
+	noAdapter := widgets.EmptyState(widgets.LabelFace{Font: font, Px: px}, "ld-wifi-off-symbolic", i18n.T("dropdown-network-no-adapter-title"), i18n.T("dropdown-network-no-adapter-description"))
 	v.noAdapter = noAdapter
 	browse.AppendAligned(v.noNetworks, true, widget.AlignCenter)
 	browse.AppendAligned(v.noAdapter, true, widget.AlignCenter)

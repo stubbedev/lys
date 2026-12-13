@@ -653,7 +653,7 @@ func page(content widget.Widget) *widget.Scroll {
 // placeholder is an empty page's lys-ui empty state, centered in the
 // page.
 func (p *Picker) placeholder(icon, text string) widget.Widget {
-	empty := widgets.EmptyState(p.d.Font, widgets.TextPx(styling.Body, p.scale), icon, text, "")
+	empty := widgets.EmptyState(widgets.LabelFace{Font: p.d.Font, Px: widgets.TextPx(styling.Body, p.scale)}, icon, text, "")
 	empty.AddClass("share-picker-placeholder")
 	empty.SetHExpand(true)
 	empty.SetVExpand(true)

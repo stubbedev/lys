@@ -102,7 +102,7 @@ func (v *bitwardenView) buildSends() widget.Widget {
 	v.sendList = list
 	v.sendSt = pageStack()
 	v.sendSt.Add("sends", scrolledCard(card, ""))
-	v.sendSt.Add("empty", widgets.EmptyState(v.font, v.px, "ld-send-symbolic", i18n.T("dropdown-bitwarden-send-none"), ""))
+	v.sendSt.Add("empty", widgets.EmptyState(widgets.LabelFace{Font: v.font, Px: v.px}, "ld-send-symbolic", i18n.T("dropdown-bitwarden-send-none"), ""))
 	page.Append(v.sendSt, true)
 	return page
 }

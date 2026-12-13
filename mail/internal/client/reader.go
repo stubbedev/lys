@@ -85,7 +85,7 @@ func newReader(c *Client) *reader {
 
 func (r *reader) placeholder(key string) {
 	r.empty.Clear()
-	r.empty.Append(widgets.EmptyState(r.c.cfg.Font, widgets.TextPx(styling.Body, 1), "ld-mail-symbolic", locale.T().Get(key), ""), true)
+	r.empty.Append(widgets.EmptyState(widgets.LabelFace{Font: r.c.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, "ld-mail-symbolic", locale.T().Get(key), ""), true)
 	r.empty.SetVisible(true)
 	r.view.Root().SetVisible(false)
 	r.actions.SetVisible(false)

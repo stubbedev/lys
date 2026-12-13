@@ -67,7 +67,7 @@ func (v *bitwardenView) buildGenerator() widget.Widget {
 	v.genList = list
 	v.genSt = pageStack()
 	v.genSt.Add("presets", scrolledCard(card, ""))
-	v.genSt.Add("empty", widgets.EmptyState(v.font, v.px, "ld-shuffle-symbolic", i18n.T("dropdown-bitwarden-generator-empty"), i18n.T("dropdown-bitwarden-generator-empty-hint")))
+	v.genSt.Add("empty", widgets.EmptyState(widgets.LabelFace{Font: v.font, Px: v.px}, "ld-shuffle-symbolic", i18n.T("dropdown-bitwarden-generator-empty"), i18n.T("dropdown-bitwarden-generator-empty-hint")))
 	page.Append(v.genSt, true)
 	v.genStatus = v.caption(css.DimLabel)
 	page.Append(v.genStatus, false)
