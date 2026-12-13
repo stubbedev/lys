@@ -53,13 +53,21 @@ func entryByID(t *testing.T, entries []autostartEntry, id string) autostartEntry
 	return entries[i]
 }
 
+// dirReads counts the directories its files list.
+type dirReads struct {
+	hostFiles
+	reads map[string]int
+}
+
+func (r dirReads) ReadDir(dir string) ([]fs.DirEntry, error) {
+	r.reads[dir]++
+	return r.hostFiles.ReadDir(dir)
+}
+
 func TestAutostartIsReadOnceADirectoryAndMergedByName(t *testing.T) {
 	d, _ := autostartFixture(t)
 	reads := map[string]int{}
-	entries, err := readAutostart(d, []string{"lys-wm"}, func(dir string) ([]fs.DirEntry, error) {
-		reads[dir]++
-		return os.ReadDir(dir)
-	})
+	entries, err := autostart{files: dirReads{osFiles{}, reads}, dirs: d}.read([]string{"lys-wm"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,11 +104,12 @@ func TestTurningASystemEntryOffWritesAHiddenUserCopyAndLeavesTheSystemOne(t *tes
 	d, _ := autostartFixture(t)
 	system := filepath.Join(d.system[0], "nm-applet.desktop")
 	before := fileText(t, system)
-	entries, err := readAutostart(d, nil, os.ReadDir)
+	a := autostart{files: osFiles{}, dirs: d}
+	entries, err := a.read(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := setAutostart(d, entryByID(t, entries, "nm-applet.desktop"), false); err != nil {
+	if err := a.set(entryByID(t, entries, "nm-applet.desktop"), false); err != nil {
 		t.Fatal(err)
 	}
 	user := filepath.Join(d.user, "nm-applet.desktop")
@@ -110,12 +119,12 @@ func TestTurningASystemEntryOffWritesAHiddenUserCopyAndLeavesTheSystemOne(t *tes
 	if fileText(t, system) != before {
 		t.Fatal("the system entry changed")
 	}
-	entries, _ = readAutostart(d, nil, os.ReadDir)
+	entries, _ = a.read(nil)
 	nm := entryByID(t, entries, "nm-applet.desktop")
 	if nm.enabled || nm.user != user {
 		t.Fatalf("%+v", nm)
 	}
-	if err := setAutostart(d, nm, true); err != nil {
+	if err := a.set(nm, true); err != nil {
 		t.Fatal(err)
 	}
 	if got := fileText(t, user); got != before+"Hidden=false\n" {
@@ -134,17 +143,18 @@ func TestAnAppIsAddedAsACopyAndOnlyYourOwnEntriesAreRemoved(t *testing.T) {
 	if !ok {
 		t.Fatal("the fixture app does not load")
 	}
-	if err := addAutostart(d, app); err != nil {
+	a := autostart{files: osFiles{}, dirs: d}
+	if err := a.add(app); err != nil {
 		t.Fatal(err)
 	}
 	if got := fileText(t, filepath.Join(d.user, "org.example.Notes.desktop")); !strings.Contains(got, "Name=Notes") {
 		t.Fatalf("%q", got)
 	}
-	entries, _ := readAutostart(d, nil, os.ReadDir)
-	if err := removeAutostart(entryByID(t, entries, "nm-applet.desktop")); err == nil {
+	entries, _ := a.read(nil)
+	if err := a.remove(entryByID(t, entries, "nm-applet.desktop")); err == nil {
 		t.Fatal("a system entry was removed")
 	}
-	if err := removeAutostart(entryByID(t, entries, "org.example.Notes.desktop")); err != nil {
+	if err := a.remove(entryByID(t, entries, "org.example.Notes.desktop")); err != nil {
 		t.Fatal(err)
 	}
 	noFile(t, filepath.Join(d.user, "org.example.Notes.desktop"))
@@ -320,18 +330,15 @@ func TestTestsNeverReadTheHostsAutostartEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var read []string
-	if _, err := readAutostart(dirs, []string{"lys-wm"}, func(dir string) ([]fs.DirEntry, error) {
-		read = append(read, dir)
-		return nil, fs.ErrNotExist
-	}); err != nil {
+	read := map[string]int{}
+	if _, err := (autostart{files: dirReads{newMemFiles(nil), read}, dirs: dirs}).read([]string{"lys-wm"}); err != nil {
 		t.Fatal(err)
 	}
 	if len(read) == 0 {
 		t.Fatal("no autostart directory was read")
 	}
 	home := os.Getenv("HOME")
-	for _, dir := range read {
+	for dir := range read {
 		if !strings.HasPrefix(dir, home+"/") && !strings.HasPrefix(dir, noHostDir+"/") {
 			t.Errorf("a test reads the host's autostart directory %s", dir)
 		}

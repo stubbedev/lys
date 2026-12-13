@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"hash/maphash"
 	"log"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -59,7 +58,7 @@ func (k *kit) withInstalledApps(use func(installedApps)) {
 // every editor listing them reads.
 func (k *kit) installedApps() *installedCache {
 	if k.installed == nil {
-		k.installed = &installedCache{scan: k.scanApps}
+		k.installed = &installedCache{scan: k.scanApps, files: k.host.files}
 	}
 	return k.installed
 }
@@ -68,6 +67,7 @@ func (k *kit) installedApps() *installedCache {
 // directories' state they were scanned at, and how many scans it ran.
 type installedCache struct {
 	scan  appScanner
+	files hostFiles
 	mu    sync.Mutex
 	stamp []dirStamp
 	apps  installedApps
@@ -87,7 +87,7 @@ type dirStamp struct {
 // get is the installed apps under dirs, scanned again only when a
 // directory's stamp moved.
 func (c *installedCache) get(dirs []string) installedApps {
-	stamp := stampDirs(dirs)
+	stamp := stampDirs(c.files, dirs)
 	c.mu.Lock()
 	if c.ok && slices.Equal(c.stamp, stamp) {
 		apps := c.apps
@@ -105,16 +105,16 @@ func (c *installedCache) get(dirs []string) installedApps {
 
 var dirStampSeed = maphash.MakeSeed()
 
-func stampDirs(dirs []string) []dirStamp {
+func stampDirs(files hostFiles, dirs []string) []dirStamp {
 	out := make([]dirStamp, len(dirs))
 	var h maphash.Hash
 	h.SetSeed(dirStampSeed)
 	for i, dir := range dirs {
-		info, err := os.Stat(dir)
+		info, err := files.Stat(dir)
 		if err != nil {
 			continue
 		}
-		entries, err := os.ReadDir(dir)
+		entries, err := files.ReadDir(dir)
 		if err != nil {
 			continue
 		}

@@ -24,7 +24,7 @@ func put(t *testing.T, path, content string) {
 
 func fakeHost(t *testing.T, env map[string]string) host {
 	t.Helper()
-	return host{root: t.TempDir(), env: func(name string) string { return env[name] }}
+	return host{root: t.TempDir(), env: func(name string) string { return env[name] }, files: osFiles{}}
 }
 
 func values(cs []choice) []string {

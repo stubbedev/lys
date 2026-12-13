@@ -83,7 +83,7 @@ func TestGreeterApplySendsTheAllowedKeys(t *testing.T) {
 	_ = k.store.set("login.lock.pam-service", "secret-service")
 	dir, daemon := serveFakeDaemon(t, dmsocket.Answer("/etc/lys-shell/runtime.yaml", nil))
 	k.greeter.runtimeDir = dir
-	if err := applyGreeter(k.store, k.greeter); err != nil {
+	if err := applyGreeter(k.host, k.store, k.greeter); err != nil {
 		t.Fatal(err)
 	}
 	c := daemon.request(t)
@@ -127,7 +127,7 @@ func TestGreeterApplyCarriesTheImageNotItsPath(t *testing.T) {
 	_ = k.store.set("login.background-image", wall)
 	dir, daemon := serveFakeDaemon(t, dmsocket.Answer("/etc/lys-shell/runtime.yaml", nil))
 	k.greeter.runtimeDir = dir
-	if err := applyGreeter(k.store, k.greeter); err != nil {
+	if err := applyGreeter(k.host, k.store, k.greeter); err != nil {
 		t.Fatal(err)
 	}
 	if c := daemon.request(t); c.Image == nil || string(c.Image.Data) != "PNGDATA" || c.Image.Ext != ".png" {
@@ -195,25 +195,12 @@ func TestGreeterApplyWithoutTheDisplayManagerOrRoot(t *testing.T) {
 	}
 }
 
-// fakePrograms puts empty programs on PATH, ones the route looks up and never
-// runs: the fake runner is what says how a run ended.
-func fakePrograms(t *testing.T, names ...string) {
-	t.Helper()
-	dir := t.TempDir()
-	for _, name := range names {
-		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Setenv("PATH", dir)
-}
-
 func TestGreeterApplyAsRootWhenNoDisplayManagerRuns(t *testing.T) {
-	fakePrograms(t, loginProgram, greeterPrivilegedProgram)
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	var argv []string
 	var staged string
 	k := testKit(t, "")
+	k.host.lookPath = func(program string) (string, error) { return filepath.Join("/fake/bin", program), nil }
 	k.greeter = greeterTarget{runtimeDir: sockdir.Dir(t), run: func(_ context.Context, args ...string) ([]byte, error) {
 		argv = args
 		data, err := os.ReadFile(args[len(args)-1])
@@ -221,17 +208,10 @@ func TestGreeterApplyAsRootWhenNoDisplayManagerRuns(t *testing.T) {
 		return nil, err
 	}}
 	_ = k.store.set("login.show-clock", false)
-	if err := applyGreeter(k.store, k.greeter); err != nil {
+	if err := applyGreeter(k.host, k.store, k.greeter); err != nil {
 		t.Fatal(err)
 	}
-	login, err := exec.LookPath(loginProgram)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pkexec, err := exec.LookPath(greeterPrivilegedProgram)
-	if err != nil {
-		t.Fatal(err)
-	}
+	login, pkexec := filepath.Join("/fake/bin", loginProgram), filepath.Join("/fake/bin", greeterPrivilegedProgram)
 	if len(argv) != 5 || argv[0] != pkexec || argv[1] != "--disable-internal-agent" || argv[2] != login || argv[3] != "apply-config" {
 		t.Fatalf("root is asked with %q, want %s --disable-internal-agent %s apply-config STAGED", argv, pkexec, login)
 	}
@@ -256,7 +236,7 @@ func TestGreeterApplyLeavesRootOutWhenTheDisplayManagerListens(t *testing.T) {
 		t.Error("a change the display manager takes was applied as root")
 		return nil, nil
 	}}
-	if err := applyGreeter(k.store, k.greeter); err != nil {
+	if err := applyGreeter(k.host, k.store, k.greeter); err != nil {
 		t.Fatal(err)
 	}
 	daemon.request(t)
@@ -323,7 +303,7 @@ func TestTheLoginScreenSaysWhetherItsSettingsWereApplied(t *testing.T) {
 	}
 	dir, daemon := serveFakeDaemon(t, dmsocket.Answer("/etc/lys-shell/runtime.yaml", nil))
 	k.greeter.runtimeDir = dir
-	if err := applyGreeter(k.store, k.greeter); err != nil {
+	if err := applyGreeter(k.host, k.store, k.greeter); err != nil {
 		t.Fatal(err)
 	}
 	daemon.request(t)

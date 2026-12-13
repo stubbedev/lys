@@ -4,26 +4,30 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/stubbedev/lys/lib/atomicfile"
 )
 
 const localeConfName = "locale.conf"
 
-func localeConfPath(h host) (string, error) {
-	config, err := h.configHome()
-	if err != nil {
-		return "", fmt.Errorf("find the user's %s: %w", localeConfName, err)
-	}
-	return filepath.Join(config, localeConfName), nil
+// localeConf is the user's locale.conf on files.
+type localeConf struct {
+	files hostFiles
+	path  string
 }
 
-func readLocaleConf(path string) (map[string]string, []string, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // the user's locale.conf
+func (h host) localeConf() (localeConf, error) {
+	config, err := h.configHome()
+	if err != nil {
+		return localeConf{}, fmt.Errorf("find the user's %s: %w", localeConfName, err)
+	}
+	return localeConf{files: h.files, path: filepath.Join(config, localeConfName)}, nil
+}
+
+func (c localeConf) read() (map[string]string, []string, error) {
+	path := c.path
+	data, err := c.files.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return map[string]string{}, nil, nil
 	}
@@ -40,8 +44,9 @@ func readLocaleConf(path string) (map[string]string, []string, error) {
 	return values, lines, nil
 }
 
-func writeLocaleConf(path, key, value string) error {
-	_, lines, err := readLocaleConf(path)
+func (c localeConf) write(key, value string) error {
+	path := c.path
+	_, lines, err := c.read()
 	if err != nil {
 		return err
 	}
@@ -58,14 +63,14 @@ func writeLocaleConf(path, key, value string) error {
 	default:
 		lines = append(lines, key+"="+value)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // ~/.config
+	if err := c.files.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", filepath.Dir(path), err)
 	}
 	text := strings.Join(lines, "\n")
 	if text != "" {
 		text += "\n"
 	}
-	if err := atomicfile.WriteFile(path, []byte(text), 0o644); err != nil {
+	if err := c.files.WriteFile(path, []byte(text), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil

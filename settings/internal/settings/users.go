@@ -10,6 +10,7 @@ import (
 	"image"
 	_ "image/jpeg"
 	"image/png"
+	"io/fs"
 	"log"
 	"os"
 	"strings"
@@ -266,20 +267,20 @@ func (p *usersPanel) showIdentity(self accounts.Account) {
 	p.identity.SetText(t.Get("settings-users-identity", i18n.Str("login", p.user), i18n.Str("type", accountTypeName(self.Kind))))
 }
 
-// loadIcon decodes the picture at path; "" or a missing file is none.
-func loadIcon(path string) (image.Image, error) {
+// loadIcon decodes the picture at path on files; "" or a missing file
+// is none.
+func loadIcon(files hostFiles, path string) (image.Image, error) {
 	if path == "" {
 		return nil, nil
 	}
-	f, err := os.Open(path) //nolint:gosec // the avatar useraccount found
-	if errors.Is(err, os.ErrNotExist) {
+	data, err := files.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("open the account picture %s: %w", path, err)
 	}
-	defer func() { _ = f.Close() }()
-	img, _, err := image.Decode(f)
+	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("decode the account picture %s: %w", path, err)
 	}
@@ -319,7 +320,7 @@ func (p *usersPanel) load() {
 			o.user, o.userErr = p.k.currentAccount()
 			return o
 		}
-		o.icon, o.iconErr = loadIcon(useraccount.FindAvatar(o.self.Name, o.self.Home))
+		o.icon, o.iconErr = loadIcon(p.k.host.files, useraccount.FindAvatar(o.self.Name, o.self.Home))
 		return o
 	}, func(o accountsOpened) {
 		p.conn = o.conn

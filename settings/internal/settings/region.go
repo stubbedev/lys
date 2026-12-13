@@ -139,7 +139,7 @@ func previewFormats(src glibclocale.Source, l formatLocales, at time.Time) (form
 func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 	t := locale.T()
 	state := k.cardState()
-	conf, err := localeConfPath(k.host)
+	conf, err := k.host.localeConf()
 	if err != nil {
 		state.Unavailable("ld-globe-symbolic", t.Get("settings-region-formats-unreadable"), err)
 		return state.lone(), func() {}
@@ -154,7 +154,7 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 	formats := widget.NewItemGroup(newInsetRow(head), state)
 	formats.SetLazy(true)
 	showPreview := func() {
-		values, _, err := readLocaleConf(conf)
+		values, _, err := conf.read()
 		if err != nil {
 			head.SetVisible(false)
 			state.Unavailable("ld-globe-symbolic", t.Get("settings-region-formats-unreadable"), err)
@@ -179,7 +179,7 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 			state.Unavailable("ld-globe-symbolic", t.Get("settings-region-locales-unreadable"), l.err)
 			return
 		}
-		values, _, err := readLocaleConf(conf)
+		values, _, err := conf.read()
 		if err != nil {
 			state.Unavailable("ld-globe-symbolic", t.Get("settings-region-formats-unreadable"), err)
 		}
@@ -192,7 +192,7 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 				if i > 0 {
 					value = l.locales.names[i-1]
 				}
-				formatsProblem.Result(t.Get("settings-region-format-not-saved"), writeLocaleConf(conf, key, value))
+				formatsProblem.Result(t.Get("settings-region-format-not-saved"), conf.write(key, value))
 				showPreview()
 			}
 			formats.AppendDeferred(func() widget.Widget {

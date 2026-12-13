@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -31,13 +32,15 @@ type choice struct {
 type lister func() []choice
 
 type host struct {
-	root    string
-	env     xdg.Env
-	locales glibclocale.Source
+	root     string
+	env      xdg.Env
+	locales  glibclocale.Source
+	files    hostFiles
+	lookPath func(program string) (string, error)
 }
 
 func osHost() host {
-	return host{root: "/", env: xdg.OS, locales: glibclocale.System(xdg.OS)}
+	return host{root: "/", env: xdg.OS, locales: glibclocale.System(xdg.OS), files: osFiles{}, lookPath: exec.LookPath}
 }
 
 var errNoConfigHome = errors.New("neither XDG_CONFIG_HOME nor HOME is an absolute path")

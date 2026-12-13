@@ -7,16 +7,12 @@ import (
 	"io/fs"
 	"log"
 	"math"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/login/greeterconfig"
 	"github.com/stubbedev/lys/ui/widget"
@@ -167,7 +163,7 @@ func newGreeterFooter(k *kit) *greeterFooter {
 	f.status = wrapped(k.label("", "settings-greeter-status", css.Caption))
 	f.outcome = k.inlineState()
 	apply := func() {
-		async(k, func() error { return applyGreeter(k.store, k.greeter) }, func(err error) {
+		async(k, func() error { return applyGreeter(k.host, k.store, k.greeter) }, func(err error) {
 			f.showOutcome(err)
 			f.configChanged()
 		})
@@ -182,7 +178,7 @@ func newGreeterFooter(k *kit) *greeterFooter {
 
 // configChanged says whether the login screen shows the config as it is.
 func (f *greeterFooter) configChanged() {
-	pending, err := greeterPendingChanges(f.k.store)
+	pending, err := greeterPendingChanges(f.k.host, f.k.store)
 	if err != nil {
 		log.Printf("settings: greeter status: %v", err)
 	}
@@ -250,24 +246,24 @@ func greeterDocument(s store) (string, error) {
 
 const greeterAppliedFile = "greeter-applied.yaml"
 
-func greeterAppliedPath() (string, error) {
-	dir, ok := xdg.OS.StateDir("lys-settings")
+func greeterAppliedPath(h host) (string, error) {
+	dir, ok := h.env.StateDir("lys-settings")
 	if !ok {
 		return "", errors.New("no state directory to remember the applied login screen settings in")
 	}
 	return filepath.Join(dir, greeterAppliedFile), nil
 }
 
-func greeterPendingChanges(s store) (bool, error) {
+func greeterPendingChanges(h host, s store) (bool, error) {
 	body, err := greeterDocument(s)
 	if err != nil {
 		return false, err
 	}
-	path, err := greeterAppliedPath()
+	path, err := greeterAppliedPath(h)
 	if err != nil {
 		return false, err
 	}
-	applied, err := os.ReadFile(path) //nolint:gosec // lys-settings's own state file
+	applied, err := h.files.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return true, nil
 	}
@@ -277,7 +273,7 @@ func greeterPendingChanges(s store) (bool, error) {
 	return body != string(applied), nil
 }
 
-func applyGreeter(s store, to greeterTarget) error {
+func applyGreeter(h host, s store, to greeterTarget) error {
 	body, err := greeterDocument(s)
 	if err != nil {
 		return err
@@ -286,17 +282,17 @@ func applyGreeter(s store, to greeterTarget) error {
 	if err != nil {
 		return fmt.Errorf("stage the login screen settings: %w", err)
 	}
-	if err := sendGreeterChange(to, c, body); err != nil {
+	if err := sendGreeterChange(h, to, c, body); err != nil {
 		return fmt.Errorf("apply the login screen settings: %w", err)
 	}
-	path, err := greeterAppliedPath()
+	path, err := greeterAppliedPath(h)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	if err := h.files.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("remember the applied login screen settings: %w", err)
 	}
-	if err := atomicfile.WriteFile(path, []byte(body), 0o600); err != nil {
+	if err := h.files.WriteFile(path, []byte(body), 0o600); err != nil {
 		return fmt.Errorf("remember the applied login screen settings: %w", err)
 	}
 	return nil
@@ -304,13 +300,13 @@ func applyGreeter(s store, to greeterTarget) error {
 
 // sendGreeterChange hands the change to the display manager listening on
 // its apply socket, or, where none runs (greetd), applies it as root.
-func sendGreeterChange(to greeterTarget, c greeterconfig.Change, body string) error {
-	switch _, err := os.Lstat(dmsocket.Apply.Path(to.runtimeDir)); {
+func sendGreeterChange(h host, to greeterTarget, c greeterconfig.Change, body string) error {
+	switch _, err := h.files.Lstat(dmsocket.Apply.Path(to.runtimeDir)); {
 	case err == nil:
 		_, err := dmsocket.Apply.Send(to.runtimeDir, c)
 		return err
 	case errors.Is(err, fs.ErrNotExist):
-		return applyGreeterAsRoot(to.run, body)
+		return applyGreeterAsRoot(h, to.run, body)
 	default:
 		return err
 	}
@@ -322,12 +318,12 @@ const greeterPrivilegedProgram = "pkexec"
 // display manager serves its socket, as under greetd: pkexec runs `lys-login
 // apply-config` as root, under the polkit action
 // dev.stubbe.lys.login.apply-config the display manager asks for too.
-func greeterPrivilegedArgv(staged string) ([]string, error) {
-	login, err := exec.LookPath(loginProgram)
+func greeterPrivilegedArgv(h host, staged string) ([]string, error) {
+	login, err := h.lookPath(loginProgram)
 	if err != nil {
 		return nil, fmt.Errorf("%w: apply as root with %s: %w", dmsocket.ErrNoDaemon, loginProgram, err)
 	}
-	pkexec, err := exec.LookPath(greeterPrivilegedProgram)
+	pkexec, err := h.lookPath(greeterPrivilegedProgram)
 	if err != nil {
 		return nil, fmt.Errorf("%w: apply as root with %s: %w", dmsocket.ErrNoDaemon, greeterPrivilegedProgram, err)
 	}
@@ -337,17 +333,17 @@ func greeterPrivilegedArgv(staged string) ([]string, error) {
 // applyGreeterAsRoot stages the document for root to apply: the change is
 // read with the rights of the user who made it, and root takes the file
 // through run.
-func applyGreeterAsRoot(run wmconfig.Runner, body string) error {
-	dir, err := os.MkdirTemp("", "lys-settings-greeter-")
+func applyGreeterAsRoot(h host, run wmconfig.Runner, body string) error {
+	dir, err := h.files.MkdirTemp("lys-settings-greeter-")
 	if err != nil {
 		return fmt.Errorf("stage the login screen settings for root: %w", err)
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
+	defer func() { _ = h.files.RemoveAll(dir) }()
 	staged := filepath.Join(dir, "staged.yaml")
-	if err := os.WriteFile(staged, []byte(body), 0o600); err != nil {
+	if err := h.files.WriteFile(staged, []byte(body), 0o600); err != nil {
 		return fmt.Errorf("stage the login screen settings for root: %w", err)
 	}
-	argv, err := greeterPrivilegedArgv(staged)
+	argv, err := greeterPrivilegedArgv(h, staged)
 	if err != nil {
 		return err
 	}

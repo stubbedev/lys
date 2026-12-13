@@ -476,13 +476,13 @@ func TestTheLocaleConfPathIsAbsoluteOrAnError(t *testing.T) {
 		"/cfg/locale.conf":             {"XDG_CONFIG_HOME": "/cfg", "HOME": "/home/me"},
 		"/home/me/.config/locale.conf": {"XDG_CONFIG_HOME": "cfg", "HOME": "/home/me"},
 	} {
-		if got, err := localeConfPath(fakeHost(t, env)); err != nil || got != want {
-			t.Errorf("%v: %q, %v, want %q", env, got, err, want)
+		if got, err := fakeHost(t, env).localeConf(); err != nil || got.path != want {
+			t.Errorf("%v: %q, %v, want %q", env, got.path, err, want)
 		}
 	}
 	for _, env := range []map[string]string{{}, {"XDG_CONFIG_HOME": "cfg", "HOME": "me"}} {
-		if got, err := localeConfPath(fakeHost(t, env)); !errors.Is(err, errNoConfigHome) || !strings.Contains(err.Error(), localeConfName) {
-			t.Errorf("%v: %q, %v, want an error naming %s and both variables", env, got, err, localeConfName)
+		if got, err := fakeHost(t, env).localeConf(); !errors.Is(err, errNoConfigHome) || !strings.Contains(err.Error(), localeConfName) {
+			t.Errorf("%v: %q, %v, want an error naming %s and both variables", env, got.path, err, localeConfName)
 		}
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -16,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/dbusx"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/render"
@@ -68,6 +66,21 @@ func (h host) autostartDirs() (autostartDirs, error) {
 	return d, nil
 }
 
+// autostart is the autostart entries on files: the user's, which the
+// page writes, over the system's.
+type autostart struct {
+	files hostFiles
+	dirs  autostartDirs
+}
+
+func (h host) autostart() (autostart, error) {
+	d, err := h.autostartDirs()
+	if err != nil {
+		return autostart{}, err
+	}
+	return autostart{files: h.files, dirs: d}, nil
+}
+
 type autostartEntry struct {
 	id, name, icon string
 	user, system   string
@@ -76,13 +89,11 @@ type autostartEntry struct {
 
 func (e autostartEntry) removable() bool { return e.user != "" && e.system == "" }
 
-type readDirFunc func(string) ([]fs.DirEntry, error)
-
-func readAutostart(d autostartDirs, desktops []string, readDir readDirFunc) ([]autostartEntry, error) {
+func (a autostart) read(desktops []string) ([]autostartEntry, error) {
 	byID := map[string]*autostartEntry{}
 	var order []string
 	scan := func(dir string, user bool) error {
-		files, err := readDir(dir)
+		files, err := a.files.ReadDir(dir)
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
@@ -110,10 +121,10 @@ func readAutostart(d autostartDirs, desktops []string, readDir readDirFunc) ([]a
 		}
 		return nil
 	}
-	if err := scan(d.user, true); err != nil {
+	if err := scan(a.dirs.user, true); err != nil {
 		return nil, err
 	}
-	for _, dir := range d.system {
+	for _, dir := range a.dirs.system {
 		if err := scan(dir, false); err != nil {
 			return nil, err
 		}
@@ -121,9 +132,14 @@ func readAutostart(d autostartDirs, desktops []string, readDir readDirFunc) ([]a
 	out := make([]autostartEntry, 0, len(order))
 	for _, id := range order {
 		e := byID[id]
-		kf, err := desktopentry.LoadKeyFile(cmp.Or(e.user, e.system), libi18n.Locales())
+		path := cmp.Or(e.user, e.system)
+		data, err := a.files.ReadFile(path)
 		if err != nil {
-			return nil, fmt.Errorf("read the autostart entry %s: %w", cmp.Or(e.user, e.system), err)
+			return nil, fmt.Errorf("read the autostart entry %s: %w", path, err)
+		}
+		kf, err := desktopentry.ParseKeyFile(data, libi18n.Locales())
+		if err != nil {
+			return nil, fmt.Errorf("read the autostart entry %s: %w", path, err)
 		}
 		e.name, _ = kf.LocaleString(desktopentry.DesktopGroup, "Name")
 		e.name = cmp.Or(e.name, strings.TrimSuffix(id, desktopSuffix))
@@ -135,40 +151,40 @@ func readAutostart(d autostartDirs, desktops []string, readDir readDirFunc) ([]a
 	return out, nil
 }
 
-func setAutostart(d autostartDirs, e autostartEntry, on bool) error {
+func (a autostart) set(e autostartEntry, on bool) error {
 	source := cmp.Or(e.user, e.system)
-	data, err := os.ReadFile(source) //nolint:gosec // an autostart entry the page listed
+	data, err := a.files.ReadFile(source)
 	if err != nil {
 		return fmt.Errorf("read the autostart entry %s: %w", source, err)
 	}
 	data = desktopentry.SetKey(data, desktopentry.DesktopGroup, keyHidden, strconv.FormatBool(!on))
-	return writeUserEntry(d, e.id, data)
+	return a.writeUserEntry(e.id, data)
 }
 
-func writeUserEntry(d autostartDirs, id string, data []byte) error {
-	if err := os.MkdirAll(d.user, 0o755); err != nil { //nolint:gosec // ~/.config/autostart, readable as any config dir
-		return fmt.Errorf("create %s: %w", d.user, err)
+func (a autostart) writeUserEntry(id string, data []byte) error {
+	if err := a.files.MkdirAll(a.dirs.user, 0o755); err != nil {
+		return fmt.Errorf("create %s: %w", a.dirs.user, err)
 	}
-	path := filepath.Join(d.user, id)
-	if err := atomicfile.WriteFile(path, data, 0o644); err != nil {
+	path := filepath.Join(a.dirs.user, id)
+	if err := a.files.WriteFile(path, data, 0o644); err != nil {
 		return fmt.Errorf("write the autostart entry %s: %w", path, err)
 	}
 	return nil
 }
 
-func addAutostart(d autostartDirs, app desktopentry.App) error {
-	data, err := os.ReadFile(app.Path)
+func (a autostart) add(app desktopentry.App) error {
+	data, err := a.files.ReadFile(app.Path)
 	if err != nil {
 		return fmt.Errorf("read the desktop entry %s: %w", app.Path, err)
 	}
-	return writeUserEntry(d, filepath.Base(app.ID), data)
+	return a.writeUserEntry(filepath.Base(app.ID), data)
 }
 
-func removeAutostart(e autostartEntry) error {
+func (a autostart) remove(e autostartEntry) error {
 	if !e.removable() {
 		return fmt.Errorf("the autostart entry %s is the system's, not yours to remove", e.id)
 	}
-	if err := os.Remove(e.user); err != nil {
+	if err := a.files.Remove(e.user); err != nil {
 		return fmt.Errorf("remove the autostart entry %s: %w", e.user, err)
 	}
 	return nil
@@ -338,7 +354,7 @@ func withUserManager[T any](open func() (userManager, func(), error), fn func(co
 type loginItems struct {
 	*widget.Box
 	k         *kit
-	dirs      autostartDirs
+	autostart autostart
 	desktops  []string
 	apps      *widget.ItemGroup
 	appsState *cardState
@@ -377,12 +393,12 @@ func loginItemsLead(k *kit) widget.Widget {
 }
 
 func (l *loginItems) openApps() {
-	dirs, err := l.k.host.autostartDirs()
+	a, err := l.k.host.autostart()
 	if err != nil {
 		l.showApps(autostartListing{err: err})
 		return
 	}
-	l.dirs = dirs
+	l.autostart = a
 	end := gapBox(widget.Column)
 	l.end = l.k.listEnd(end, "settings-login-apps-none", "settings-login-apps-add", func() { l.pickApp(l.end.add) })
 	l.add = newInsetAction(end)
@@ -404,7 +420,7 @@ type autostartListing struct {
 
 func (l *loginItems) loadApps() {
 	async(l.k, func() autostartListing {
-		entries, err := readAutostart(l.dirs, l.desktops, os.ReadDir)
+		entries, err := l.autostart.read(l.desktops)
 		return autostartListing{entries, err}
 	}, l.showApps)
 }
@@ -449,7 +465,7 @@ func (l *loginItems) appRow(e autostartEntry) widget.Widget {
 	}
 	sw := widget.NewSwitch(e.enabled)
 	sw.SetAccessibleName(e.name)
-	sw.OnChanged = func(on bool) { l.act(func() error { return setAutostart(l.dirs, e, on) }) }
+	sw.OnChanged = func(on bool) { l.act(func() error { return l.autostart.set(e, on) }) }
 	row.withControl(sw)
 	return row
 }
@@ -457,7 +473,7 @@ func (l *loginItems) appRow(e autostartEntry) widget.Widget {
 // confirmRemove asks before removing e, which deletes its file.
 func (l *loginItems) confirmRemove(e autostartEntry) {
 	err := l.k.confirm("remove the login item "+e.name, "settings-login-apps-delete", func() {
-		l.act(func() error { return removeAutostart(e) })
+		l.act(func() error { return l.autostart.remove(e) })
 	}, i18n.Str("name", e.name))
 	if err != nil {
 		l.fail(err)
@@ -474,7 +490,7 @@ func (l *loginItems) act(change func() error) {
 func (l *loginItems) pickApp(anchor widget.Widget) {
 	l.k.withInstalledApps(func(ix installedApps) {
 		openAppPicker(l.k, anchor, ix.shown, func(app desktopentry.App) {
-			l.act(func() error { return addAutostart(l.dirs, app) })
+			l.act(func() error { return l.autostart.add(app) })
 		})
 	})
 }

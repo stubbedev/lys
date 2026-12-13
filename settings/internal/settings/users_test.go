@@ -248,11 +248,11 @@ func TestTheHeaderShowsWhoYouAreAndKeepsANameTypedAndLeft(t *testing.T) {
 func TestAnAccountPictureThatCannotBeReadSaysSo(t *testing.T) {
 	broken := filepath.Join(t.TempDir(), "alice")
 	put(t, broken, "not a picture")
-	if img, err := loadIcon(broken); err == nil || img != nil {
+	if img, err := loadIcon(osFiles{}, broken); err == nil || img != nil {
 		t.Fatalf("a broken picture loaded %v, %v", img, err)
 	}
 	for _, none := range []string{"", filepath.Join(t.TempDir(), "missing")} {
-		if img, err := loadIcon(none); err != nil || img != nil {
+		if img, err := loadIcon(osFiles{}, none); err != nil || img != nil {
 			t.Errorf("no picture at %q gave %v, %v", none, img, err)
 		}
 	}
