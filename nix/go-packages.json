@@ -18068,7 +18068,6 @@
       "errors",
       "fmt",
       "image",
-      "maps",
       "math",
       "slices",
       "strconv",
@@ -18120,7 +18119,6 @@
       "wm/internal/gpu",
       "wm/internal/loop",
       "wm/internal/render",
-      "wm/internal/render/soft",
       "wm/internal/render/vulkan",
       "wm/internal/wm"
     ],
@@ -18146,6 +18144,7 @@
       "lib/fdtest",
       "lib/testhome",
       "wm/internal/looptest",
+      "wm/internal/render/soft",
       "wm/internal/testclient",
       "wm/internal/testenv"
     ],
@@ -18468,6 +18467,7 @@
     "external": [
       "bytes",
       "cmp",
+      "crypto/rand",
       "encoding/binary",
       "encoding/json",
       "errors",
@@ -20414,12 +20414,12 @@
       "wm/internal/wire"
     ],
     "external": [
-      "crypto/rand",
       "encoding/binary",
       "encoding/hex",
       "errors",
       "fmt",
       "image",
+      "io",
       "math/bits",
       "slices",
       "time"
@@ -20438,10 +20438,13 @@
       "wm/internal/wlclient"
     ],
     "testExternal": [
+      "bytes",
+      "crypto/rand",
       "golang.org/x/sys/unix",
       "os",
       "path/filepath",
-      "testing"
+      "testing",
+      "testing/iotest"
     ]
   },
   "wm/internal/shm": {
