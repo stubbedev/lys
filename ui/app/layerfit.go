@@ -106,41 +106,25 @@ func fittedSize(root widget.Widget, fit fitAxes, width, height uint32, cur [2]in
 	return width, height
 }
 
-// layerRefit is what refit asked of the compositor for the next
-// commit.
-type layerRefit uint8
-
-const (
-	// refitNone asked for nothing.
-	refitNone layerRefit = iota
-	// refitSized asked for a new size with the content where it was in
-	// the surface: the buffer at the old size stays right until the
-	// configure brings the new one.
-	refitSized
-	// refitMoved moved the paint gutter and the margins that keep the
-	// content in place on screen: the commit carrying those margins must
-	// show the content at its new offset inside the surface, where the
-	// frame moves it (hostWindow.moveGutter).
-	refitMoved
-)
-
 // refit runs before each frame of a layer surface with content-sized
 // axes: when the content's natural size or its paint gutter moved, the
 // surface asks for the new size and margins, which land with this
-// frame's commit; the compositor's configure then resizes the buffers.
-// While animating, the gutter only grows: a shrinking gutter would move
-// the content inside the surface and repaint it whole on every frame of
-// a collapse, so it waits for the first refit after the animations
-// settle. While a size transition in the content runs (holds, for a
-// surface whose clear background lets it show room around the content)
-// the content's size moves every frame: the surface keeps its size
-// while the content shrinks and grows in popoverGrowStep steps, the
-// content laid out at its own size inside it (layoutRect), and takes
-// the exact size once the transition lands, so the transition waits on
-// a configure per step, not per frame.
-func (l *LayerWindow) refit(root widget.Widget, animating, holds bool) layerRefit {
+// frame's commit, and the frame draws at that size (bufferSize). It
+// reports whether the gutter moved, which moves the content inside the
+// surface in the same commit as the margins that keep it in place on
+// screen. While animating, the gutter only grows: a shrinking gutter
+// would move the content inside the surface and repaint it whole on
+// every frame of a collapse, so it waits for the first refit after the
+// animations settle. While a size transition in the content runs (holds,
+// for a surface whose clear background lets it show room around the
+// content) the content's size moves every frame: the surface keeps its
+// size while the content shrinks and grows in popoverGrowStep steps, the
+// content laid out at its own size inside it (layoutRect), and takes the
+// exact size once the transition lands, so the transition resizes the
+// surface per step, not per frame.
+func (l *LayerWindow) refit(root widget.Widget, animating, holds bool) (gutterMoved bool) {
 	if !l.fit.any() || l.ls.Closed() {
-		return refitNone
+		return false
 	}
 	sc := l.ls.Config()
 	nw, nh, gutter := l.contentFit(root, l.fit, sc.Width, sc.Height, measureOnly)
@@ -168,33 +152,34 @@ func (l *LayerWindow) refit(root widget.Widget, animating, holds bool) layerRefi
 			debug.Log("frame", "layer gutter margins: %v", err)
 		}
 	}
-	sized, err := l.ls.SetSize(nw, nh)
-	if err != nil {
+	if _, err := l.ls.SetSize(nw, nh); err != nil {
 		debug.Log("frame", "layer content size: %v", err)
 	}
-	switch {
-	case bool(moved):
-		return refitMoved
-	case bool(sized):
-		return refitSized
-	}
-	return refitNone
+	return bool(moved)
 }
 
-// layoutRect is where the content lies in a surface buf large: the
-// size asked for along content-sized axes, and inside a surface held
-// larger than the content (refit) the content's own size against the
-// edges the surface is anchored to, centred along an axis anchored to
-// neither, where a surface of its size would show it.
-func (l *LayerWindow) layoutRect(buf render.Rect) render.Rect {
+func (l *LayerWindow) bufferSize(w, h int) (int, int) {
 	c := l.ls.Config()
 	if l.fit.w && c.Width != 0 {
-		buf.W = int(c.Width)
-		buf.X, buf.W = anchoredSpan(buf.X, buf.W, l.fitted[0], c.Anchor&layersurface.AnchorLeft != 0, c.Anchor&layersurface.AnchorRight != 0)
+		w = int(c.Width)
 	}
 	if l.fit.h && c.Height != 0 {
-		buf.H = int(c.Height)
-		buf.Y, buf.H = anchoredSpan(buf.Y, buf.H, l.fitted[1], c.Anchor&layersurface.AnchorTop != 0, c.Anchor&layersurface.AnchorBottom != 0)
+		h = int(c.Height)
+	}
+	return w, h
+}
+
+// layoutRect is where the content lies in a surface buf large: inside
+// a surface held larger than the content (refit) the content's own size
+// against the edges the surface is anchored to, centred along an axis
+// anchored to neither, where a surface of its size would show it.
+func (l *LayerWindow) layoutRect(buf render.Rect) render.Rect {
+	a := l.ls.Config().Anchor
+	if l.fit.w {
+		buf.X, buf.W = anchoredSpan(buf.X, buf.W, l.fitted[0], a&layersurface.AnchorLeft != 0, a&layersurface.AnchorRight != 0)
+	}
+	if l.fit.h {
+		buf.Y, buf.H = anchoredSpan(buf.Y, buf.H, l.fitted[1], a&layersurface.AnchorTop != 0, a&layersurface.AnchorBottom != 0)
 	}
 	return buf
 }

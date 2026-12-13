@@ -792,6 +792,9 @@ func (w *hostWindow) devNum() int {
 // so this is a client-side fallback, not the primary enforcement.
 func (w *hostWindow) layoutSize() (int, int) {
 	bw, bh := w.host.Size()
+	if w.layer != nil {
+		bw, bh = w.layer.bufferSize(bw, bh)
+	}
 	if w.limits == nil {
 		return bw, bh
 	}
@@ -838,7 +841,8 @@ func (w *hostWindow) syncMinSize(width int) error {
 	return nil
 }
 
-// syncSize picks up a configure-driven size change: the pool resizes
+// syncSize picks up a size change, a configure or a fitted layer asking
+// for its content's size (bufferSize): the pool resizes
 // (retiring the free buffers, keeping those the compositor still holds
 // until their release - Resize must run before the next Acquire) and a
 // frame schedules that commits a buffer of the new size even with
@@ -1121,10 +1125,10 @@ func (w *hostWindow) draw() bool {
 	w.input.flushMotion()
 	frame := w.pacing.Pacer.Begin(animclock.Now())
 	w.paintedPixels, w.lastDamage = 0, w.lastDamage[:0]
-	refit, gutter := refitNone, 0
+	gutterMoved, gutter := false, 0
 	if w.layer != nil && w.styleRoot != nil {
 		gutter = w.layer.gutter
-		refit = w.layer.refit(w.styleRoot, w.anim.Active(), w.cfg.background.A() == 0)
+		gutterMoved = w.layer.refit(w.styleRoot, w.anim.Active(), w.cfg.background.A() == 0)
 	}
 	// Resize before acquiring: Resize retires the free buffers at the
 	// new size and keeps the ones the compositor still holds until
@@ -1133,11 +1137,6 @@ func (w *hostWindow) draw() bool {
 	// also marks the frame dirty even without input, and the frame
 	// commits a buffer of the new size whatever it damaged.
 	w.syncSize()
-	if refit == refitSized && !w.resized && w.pool.Front() != nil {
-		debug.Log("frame", "draw held for the configure of the size asked")
-		w.dirty = true
-		return w.commitState()
-	}
 	bw, bh := w.lastW, w.lastH
 	w.reportSize(bw, bh)
 	// Publish the wire scale state on the first draw with a real size:
@@ -1159,7 +1158,7 @@ func (w *hostWindow) draw() bool {
 	w.hostRoot()
 	w.noteScale()
 	bufBounds := render.Rect{W: bw, H: bh}
-	if refit == refitMoved {
+	if gutterMoved {
 		move := w.layer.gutter - gutter
 		w.arrange(render.Rect{X: layout.X, Y: layout.Y, W: layout.W - 2*move, H: layout.H - 2*move})
 		w.moveGutter(layout, bufBounds, move)

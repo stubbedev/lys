@@ -142,32 +142,68 @@ func (h *layerRefitHarness) configure() {
 	h.wnd.host.(*fakeHost).resizeTo(int(c.Width), int(c.Height))
 }
 
-// A frame whose content's size moved asks for the new size and commits
-// it without painting a buffer at the old size; the frame after the
-// configure paints the band the surface grew by and the widget that
-// changed, not the whole surface, and shows what a whole repaint
-// would, growing and shrinking alike.
-func TestALayerRefitPaintsOnceAtTheNewSize(t *testing.T) {
+// committed is the buffer the last commit attached.
+func (h *layerRefitHarness) committed(t *testing.T) *buffer.Buffer {
+	t.Helper()
+	if len(h.surf.shown) == 0 {
+		t.Fatal("no buffer committed")
+	}
+	return h.surf.shown[len(h.surf.shown)-1]
+}
+
+// asked is the size the surface asked for.
+func (h *layerRefitHarness) asked() [2]int {
+	c := h.ls.Config()
+	return [2]int{int(c.Width), int(c.Height)}
+}
+
+// A frame whose content's size moved asks for the new size and, in the
+// same commit, attaches a buffer of that size, painting the band the
+// surface grew by and the widget that changed, not the whole surface,
+// and showing what a whole repaint would; the configure of that size
+// then repaints nothing. Before, the commit asking for the size kept
+// the old buffer, which a compositor places by the size asked: on this
+// surface, anchored to the bottom edge, the old buffer showed above
+// where the content stands until the configure.
+func TestALayerRefitCommitsABufferOfTheSizeItAsks(t *testing.T) {
 	h := newLayerRefitHarness(t, LayerConfig{OwnMotion: true}, 20)
 	h.warm(nil, 4)
 	for _, bodyH := range []int{30, 10} {
 		attaches, commits := h.surf.attaches, h.surf.commits
 		h.body.SetContentSize(200, bodyH)
-		if painted, _ := h.frame(); painted != 0 || h.surf.attaches != attaches || h.surf.commits != commits+1 {
-			t.Errorf("body %d: the refit frame painted %d px, attached %d and committed %d times, want 0 px and the size committed alone", bodyH, painted, h.surf.attaches-attaches, h.surf.commits-commits)
-		}
-		if c := h.ls.Config(); c.Width != 200 || c.Height != uint32(40+bodyH) {
-			t.Fatalf("body %d: the surface asked for %dx%d, want 200x%d", bodyH, c.Width, c.Height, 40+bodyH)
-		}
-		h.configure()
 		painted, _ := h.frame()
-		h.wholePaint(t, "after the configure")
+		if want := [2]int{200, 40 + bodyH}; h.asked() != want {
+			t.Fatalf("body %d: the surface asked for %v, want %v", bodyH, h.asked(), want)
+		}
+		if b := h.committed(t); h.surf.attaches != attaches+1 || h.surf.commits != commits+1 || [2]int{b.Width, b.Height} != h.asked() {
+			t.Errorf("body %d: the refit frame attached %d and committed %d times, the last buffer %dx%d, want one %v buffer in the commit asking for it", bodyH, h.surf.attaches-attaches, h.surf.commits-commits, b.Width, b.Height, h.asked())
+		}
+		h.wholePaint(t, "the refit frame")
 		bw, bh := h.wnd.layoutSize()
 		h.wnd.damage.Full(render.Rect{W: bw, H: bh})
 		whole, _ := h.frame()
 		if 2*painted > whole {
-			t.Errorf("body %d: the frame after the configure painted %d px, want the body and the band, at most half the %d of a whole repaint", bodyH, painted, whole)
+			t.Errorf("body %d: the refit frame painted %d px, want the body and the band, at most half the %d of a whole repaint", bodyH, painted, whole)
 		}
+		attaches = h.surf.attaches
+		h.configure()
+		if painted, _ := h.frame(); painted != 0 || h.surf.attaches != attaches {
+			t.Errorf("body %d: the configure of the size asked painted %d px and attached %d buffers, want nothing", bodyH, painted, h.surf.attaches-attaches)
+		}
+	}
+}
+
+// An axis that does not follow the content keeps the compositor's
+// size: a configure along it resizes the buffer, the fitted axis still
+// at the size asked.
+func TestALayerAxisNotFittedFollowsTheConfigure(t *testing.T) {
+	h := newLayerRefitHarness(t, LayerConfig{OwnMotion: true}, 20)
+	h.wnd.layer.fit = fitAxes{h: true}
+	h.warm(nil, 4)
+	h.wnd.host.(*fakeHost).resizeTo(240, 60)
+	h.frame()
+	if b := h.committed(t); b.Width != 240 || b.Height != h.asked()[1] {
+		t.Errorf("after a configure 240 wide the buffer is %dx%d, want 240x%d", b.Width, b.Height, h.asked()[1])
 	}
 }
 
@@ -239,10 +275,10 @@ func TestALayerRefitOnTheFirstFramePaints(t *testing.T) {
 	}
 }
 
-// A surface collapsing while an animation runs keeps the gutter it had:
-// its refit frames commit the size alone and paint nothing, where a
-// moved gutter moves the content inside the surface, and the first frame once the
-// animations settle shrinks the gutter to what the content needs.
+// A surface collapsing while an animation runs keeps the gutter it had,
+// so its refit frames draw at the size asked without moving the content
+// inside the surface, and the first frame once the animations settle
+// shrinks the gutter to what the content needs.
 func TestALayerHoldsItsGutterWhileAnimating(t *testing.T) {
 	h := newLayerRefitHarness(t, LayerConfig{}, 400)
 	h.warm(nil, 4)
@@ -255,9 +291,11 @@ func TestALayerHoldsItsGutterWhileAnimating(t *testing.T) {
 	}
 	for _, bodyH := range []int{300, 200, 100} {
 		h.body.SetContentSize(200, bodyH)
-		if painted, _ := h.frame(); painted != 0 || h.wnd.layer.gutter != held {
-			t.Errorf("body %d while animating: the refit frame painted %d px with the gutter %d, want 0 px and the gutter kept at %d", bodyH, painted, h.wnd.layer.gutter, held)
+		h.frame()
+		if b := h.committed(t); h.wnd.layer.gutter != held || [2]int{b.Width, b.Height} != h.asked() {
+			t.Errorf("body %d while animating: the gutter %d and a %dx%d buffer, want the gutter kept at %d and a buffer of the %v asked", bodyH, h.wnd.layer.gutter, b.Width, b.Height, held, h.asked())
 		}
+		h.wholePaint(t, "a refit frame while animating")
 		h.configure()
 		h.frame()
 	}
@@ -283,11 +321,10 @@ func TestALayerAtRestShrinksItsGutter(t *testing.T) {
 }
 
 // A stack growing and shrinking by whole notifications moves its paint
-// gutter on each refit: that frame lays the content out at the size it
-// asked for, so the frame after the configure finds the content where
-// it was and paints only the band the content itself changed, showing
-// what a whole repaint would.
-func TestAMovedGutterPaintsTheBandAfterConfigure(t *testing.T) {
+// gutter on each refit, and that frame draws at the size asked: the
+// configure that follows finds the content where it was and repaints
+// nothing.
+func TestAMovedGutterRepaintsNothingAfterConfigure(t *testing.T) {
 	h := newLayerRefitHarness(t, LayerConfig{}, 400)
 	h.warm(nil, 4)
 	h.configure()
@@ -299,14 +336,10 @@ func TestAMovedGutterPaintsTheBandAfterConfigure(t *testing.T) {
 		if h.wnd.layer.gutter == was {
 			t.Fatalf("body %d: the gutter stayed %d, want it moved", bodyH, was)
 		}
+		attaches := h.surf.attaches
 		h.configure()
-		painted, _ := h.frame()
-		h.wholePaint(t, "after the configure")
-		bw, bh := h.wnd.layoutSize()
-		h.wnd.damage.Full(render.Rect{W: bw, H: bh})
-		whole, _ := h.frame()
-		if 2*painted > whole {
-			t.Errorf("body %d: the frame after the configure painted %d px, want at most half the %d of a whole repaint", bodyH, painted, whole)
+		if painted, _ := h.frame(); painted != 0 || h.surf.attaches != attaches {
+			t.Errorf("body %d: the configure after the gutter moved painted %d px and attached %d buffers, want nothing", bodyH, painted, h.surf.attaches-attaches)
 		}
 	}
 }
