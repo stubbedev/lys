@@ -14,6 +14,7 @@ import (
 // first one's is kept for the rest, as a browser's style sharing hands
 // one row's style to its identical siblings and cousins.
 type matchClass struct {
+	key matchKey
 	// own marks a class no other node joins: one whose facts the key
 	// cannot hold (data attributes, attached stylesheets), which it
 	// keeps itself. It keeps no style.
@@ -54,7 +55,6 @@ type matchKey struct {
 // ownFacts are the facts of an own class's node: while they hold, its
 // restyles keep the class, so its subtree's classes stay valid.
 type ownFacts struct {
-	key    matchKey
 	attrs  []style.Attr
 	sheets []*Stylesheet
 }
@@ -80,13 +80,13 @@ func queriesUnder(c *cascade, pn *node) bool {
 
 // matchClassOf returns n's class for a compute against layers, which
 // work.self points at n; nil when n shares with nothing nor lets its
-// subtree share. pn is n's style parent, nil at the style root; prev
-// is the class n's last restyle found.
-func (t *treeState) matchClassOf(c *cascade, n, pn *node, work *styleWork, layers []style.Layer, prev *matchClass) *matchClass {
+// subtree share. pn is n's style parent, nil at the style root, and
+// parent its current class; prev is the class n's last restyle found.
+func (t *treeState) matchClassOf(c *cascade, n, pn *node, parent *matchClass, work *styleWork, layers []style.Layer, prev *matchClass) *matchClass {
 	if c.sens.sharingOff() {
 		return nil
 	}
-	if pn != nil && (pn.match == nil || pn.settled == nil || pn.animatesStyle() || queriesUnder(c, pn)) {
+	if pn != nil && !sharesUnder(c, pn, parent) {
 		return nil
 	}
 	var tgt style.Target
@@ -101,20 +101,28 @@ func (t *treeState) matchClassOf(c *cascade, n, pn *node, work *styleWork, layer
 		reval: rv,
 	}
 	if pn != nil {
-		k.parent = pn.match
+		k.parent = parent
 	} else {
 		k.root = n
 	}
 	if len(tgt.Attrs) > 0 || len(n.sheetsOf()) > 0 {
 		return ownClassOf(prev, k, tgt.Attrs, n.sheetsOf())
 	}
+	return t.classOf(k)
+}
+
+func sharesUnder(c *cascade, pn *node, parent *matchClass) bool {
+	return parent != nil && pn.settled != nil && !pn.animatesStyle() && !queriesUnder(c, pn)
+}
+
+func (t *treeState) classOf(k matchKey) *matchClass {
 	if mc := t.matches[k]; mc != nil {
 		return mc
 	}
 	if t.matches == nil || len(t.matches) >= maxMatchClasses {
 		t.matches = make(map[matchKey]*matchClass, len(t.matches))
 	}
-	mc := new(matchClass)
+	mc := &matchClass{key: k}
 	t.matches[k] = mc
 	return mc
 }
@@ -123,10 +131,45 @@ func (t *treeState) matchClassOf(c *cascade, n, pn *node, work *styleWork, layer
 // attrs and attached sheets: prev while it holds those facts, else a
 // new one.
 func ownClassOf(prev *matchClass, k matchKey, attrs []style.Attr, sheets []*Stylesheet) *matchClass {
-	if prev != nil && prev.own != nil && prev.own.key == k && slices.Equal(prev.own.attrs, attrs) && slices.Equal(prev.own.sheets, sheets) {
+	if prev != nil && prev.own != nil && prev.key == k && slices.Equal(prev.own.attrs, attrs) && slices.Equal(prev.own.sheets, sheets) {
 		return prev
 	}
-	return &matchClass{own: &ownFacts{key: k, attrs: slices.Clone(attrs), sheets: slices.Clone(sheets)}}
+	return &matchClass{key: k, own: &ownFacts{attrs: slices.Clone(attrs), sheets: slices.Clone(sheets)}}
+}
+
+func (n *node) currentMatch(c *cascade) *matchClass {
+	if !n.matchStale {
+		return n.match
+	}
+	n.matchStale = false
+	mc := n.match
+	if mc == nil || mc.key.root != nil {
+		return mc
+	}
+	pw := styleParentOf(n)
+	if pw == nil {
+		return mc
+	}
+	pn := nodeOf(pw)
+	if pn == nil {
+		return mc
+	}
+	pn.style(pw)
+	parent := pn.currentMatch(c)
+	if parent == mc.key.parent {
+		return mc
+	}
+	k := mc.key
+	k.parent = parent
+	switch {
+	case c.sens.sharingOff() || !sharesUnder(c, pn, parent):
+		n.match = nil
+	case mc.own != nil:
+		n.match = &matchClass{key: k, own: mc.own}
+	default:
+		n.match = n.scratch().classOf(k)
+	}
+	return n.match
 }
 
 // shared returns the style mc keeps for in, nil when it keeps none

@@ -2110,6 +2110,7 @@ func (n *node) restyle(w Widget) *style.Values {
 	c := cascadeOf()
 	var parent *style.Values
 	var pn *node
+	var parentMatch *matchClass
 	if pw := styleParentOf(n); pw != nil {
 		if pn = nodeOf(pw); pn != nil {
 			// The chain above must be fresh before it inherits: a stale
@@ -2119,6 +2120,7 @@ func (n *node) restyle(w Widget) *style.Values {
 				settleStyleAncestors(pn)
 			}
 			parent = pn.style(pw)
+			parentMatch = pn.currentMatch(c)
 		}
 	}
 	inherits := parent != nil && (!parent.Set.Empty() || parent.Vars != nil)
@@ -2136,7 +2138,7 @@ func (n *node) restyle(w Widget) *style.Values {
 	v := &work.next
 	var in sharedInputs
 	prevMatch := n.match
-	n.match = nil
+	n.match, n.matchStale = nil, false
 	computed := false
 	if layers := t.layersFor(c, n); len(layers) > 0 || n.inline != nil || inherits {
 		work.self.caches = true
@@ -2145,7 +2147,7 @@ func (n *node) restyle(w Widget) *style.Values {
 		if pn != nil {
 			in.parent = pn.settled
 		}
-		n.match = t.matchClassOf(c, n, pn, work, layers, prevMatch)
+		n.match = t.matchClassOf(c, n, pn, parentMatch, work, layers, prevMatch)
 		if shared := n.match.shared(in); shared != nil && !t.refreshing {
 			*v = *shared
 			n.varReads = n.match.keptReads
@@ -2693,6 +2695,7 @@ func restyleBelow(s *kidStack, w Widget, reach subtreeReach) {
 			return
 		}
 		if !n.hidden && !reach.takes(n, k) {
+			n.matchStale = true
 			restyleBelow(s, k, reach)
 			return
 		}

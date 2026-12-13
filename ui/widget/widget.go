@@ -249,6 +249,7 @@ type node struct {
 	// blanking, a style or layout change and the damage walk touch.
 	gone           bool
 	styleOwed      bool
+	matchStale     bool
 	arrangeStale   bool
 	damageStale    bool
 	subDamaged     bool
