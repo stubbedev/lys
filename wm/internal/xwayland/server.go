@@ -441,7 +441,7 @@ func (s *Server) start() error {
 	if err = errors.Join(err, wmFile.Close()); err != nil {
 		return errors.Join(fmt.Errorf("the window manager socket: %w", err), unix.Close(wayland[0]), s.kill(p))
 	}
-	go s.manage(p, conn, false)
+	go s.manage(p, conn)
 	if p.client, err = s.display.AddClient(wayland[0]); err != nil {
 		return errors.Join(err, unix.Close(wayland[0]), s.kill(p))
 	}
@@ -483,7 +483,20 @@ func (s *Server) takeOver(p *process) {
 		})
 		return
 	}
-	s.manage(p, conn, true)
+	c := s.claimWM(p, conn)
+	if c == nil {
+		return
+	}
+	if err := c.adoptWindows(); err != nil {
+		s.loop.Hand("a failed take-over of Xwayland's windows", func() error {
+			if s.proc != p {
+				return nil
+			}
+			return s.killFor(p, err)
+		})
+		return
+	}
+	s.serveWM(p, c)
 }
 
 func (s *Server) notified(p *process) error {
@@ -574,7 +587,13 @@ func (s *Server) exited(p *process, status error) error {
 	return errors.Join(append(errs, s.arm())...)
 }
 
-func (s *Server) manage(p *process, conn net.Conn, adopting bool) {
+func (s *Server) manage(p *process, conn net.Conn) {
+	if c := s.claimWM(p, conn); c != nil {
+		s.serveWM(p, c)
+	}
+}
+
+func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 	c, err := claim(conn, s.opts.Tray != nil)
 	if err != nil {
 		_ = conn.Close()
@@ -584,7 +603,7 @@ func (s *Server) manage(p *process, conn net.Conn, adopting bool) {
 			}
 			return s.killFor(p, err)
 		})
-		return
+		return nil
 	}
 	c.report = s.report
 	c.post = func(f func(*wm) error) {
@@ -624,17 +643,10 @@ func (s *Server) manage(p *process, conn net.Conn, adopting bool) {
 		}
 		return errors.Join(errs...)
 	})
-	if adopting {
-		if err := c.adoptWindows(); err != nil {
-			s.loop.Hand("a failed take-over of Xwayland's windows", func() error {
-				if s.proc != p {
-					return nil
-				}
-				return s.killFor(p, err)
-			})
-			return
-		}
-	}
+	return c
+}
+
+func (s *Server) serveWM(p *process, c *xconn) {
 	c.run()
 	s.loop.Hand("the end of the X connection", func() error {
 		if s.proc != p || s.closed {
