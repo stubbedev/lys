@@ -6,6 +6,7 @@ import (
 	"image"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -42,6 +43,22 @@ type fakeSession struct {
 	mu     sync.Mutex
 	closed chan struct{}
 	closes int
+	// tries counts the opens asked for, refused ones too.
+	tries int
+}
+
+// refuse has every open from here on fail with err.
+func (f *fakeSession) refuse(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.openErr = err
+}
+
+// opens is how many opens were asked for, and how many opened.
+func (f *fakeSession) opens() (tries, opened int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.tries, f.opened
 }
 
 func newFakeSession() *fakeSession {
@@ -52,11 +69,12 @@ func newFakeSession() *fakeSession {
 }
 
 func (f *fakeSession) Open() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.tries++
 	if f.openErr != nil {
 		return f.openErr
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
 	if f.closes > 0 {
 		f.closed = make(chan struct{})
 	}
@@ -469,8 +487,8 @@ func TestWindowSourceRefreshesAStillWindowFromTheSharedCapture(t *testing.T) {
 	if opened != 1 || closes == 0 {
 		t.Fatalf("opened %d sessions, closed %d, want the stream's one, closed by the refresh", opened, closes)
 	}
-	if fill.starts != 1 || fill.fills != 1 {
-		t.Fatalf("the shared capture started %d times and filled %d buffers, want once each", fill.starts, fill.fills)
+	if starts, _ := fill.reads(); starts != 1 || fill.fills != 1 {
+		t.Fatalf("the shared capture started %d times and filled %d buffers, want once each", starts, fill.fills)
 	}
 	waittest.Until(t, func() bool {
 		_, ok := src.FillDmabuf(a)
@@ -493,6 +511,176 @@ func TestWindowSourceRefreshesAStillWindowFromTheSharedCapture(t *testing.T) {
 		defer a.Release()
 		src.FillDmabuf(a)
 		waittest.For(t, src.watch.ended, "the stream to end for the shared capture it has none of")
+	})
+}
+
+// refreshedWindow is a GPU stream of a still window gone over to the refresh:
+// its own session took no frame within refresh, so its buffer was filled from
+// the window's shared capture, and that frame went out once.
+func refreshedWindow(t *testing.T, refresh time.Duration) (*gpuSource, *fakeSession, *fakeDevice, *fakeFill, pipewire.Dmabuf, *atomic.Int64) {
+	t.Helper()
+	dev, sess := &fakeDevice{}, newFakeSession()
+	src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(src.Close)
+	fill := shmFill()
+	src.shared = fill
+	var woken atomic.Int64
+	src.NotifyFrames(func() { woken.Add(1) })
+	src.refresh = refresh
+	buf, err := src.AllocDmabuf()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(buf.Release)
+	if _, ok := src.FillDmabuf(buf); ok {
+		t.Fatal("a buffer went out before a copy into it ran")
+	}
+	waittest.For(t, sess.started, "the copy on the window's own session")
+	var damage []pipewire.Rect
+	waittest.Until(t, func() bool {
+		var ok bool
+		damage, ok = src.FillDmabuf(buf)
+		return ok
+	}, "the still window's refresh to go out")
+	if !slices.Equal(damage, []pipewire.Rect{{X: 4, Y: 6, Width: 8, Height: 2}}) {
+		t.Fatalf("the refresh went out as %v, want the shared capture's frame", damage)
+	}
+	if from := sourceOf(src); from != fromStillRefresh {
+		t.Fatalf("a refreshed stream's frames come from %d, want the still refresh", from)
+	}
+	return src, sess, dev, fill, buf, &woken
+}
+
+// sourceOf is where src's frames come from now.
+func sourceOf(src *gpuSource) frameSource {
+	src.mu.Lock()
+	defer src.mu.Unlock()
+	return src.from
+}
+
+// A still window's stream goes back to its own session, zero-copy, with the
+// first frame the window changes in after the refresh: the stream stops
+// reading the shared capture, opens its session again, and sends the change
+// from it, once, with nothing uploaded and no buffer allocated. The session's
+// next copy waits for the next change.
+func TestAStillWindowReturnsToZeroCopyWhenItChanges(t *testing.T) {
+	src, sess, dev, fill, buf, _ := refreshedWindow(t, 10*time.Millisecond)
+	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	uploads, allocs := len(alloc.uploaded), len(dev.sizes)
+	_, opened := sess.opens()
+
+	fill.change()
+	if _, ok := src.FillDmabuf(buf); ok {
+		t.Fatal("the change went out before a copy took it")
+	}
+	sess.land(t, src, nil)
+	damage, ok := src.FillDmabuf(buf)
+	if want := []pipewire.Rect{{X: 1, Y: 2, Width: 3, Height: 4}}; !ok || !slices.Equal(damage, want) {
+		t.Fatalf("the change went out as %v, %v; want the session's frame %v", damage, ok, want)
+	}
+	if from := sourceOf(src); from != fromOwnCapture {
+		t.Fatalf("after the change the frames come from %d, want the stream's own capture", from)
+	}
+	if starts, stops := fill.reads(); starts != 1 || stops != 1 {
+		t.Fatalf("the shared capture's read began %d times and ended %d, want once each", starts, stops)
+	}
+	if _, now := sess.opens(); now != opened+1 {
+		t.Fatalf("the session opened %d times, want once more than the %d before the change", now, opened)
+	}
+	if len(alloc.uploaded) != uploads || len(dev.sizes) != allocs {
+		t.Fatalf("the change uploaded %d rects and allocated %d buffers, want none", len(alloc.uploaded)-uploads, len(dev.sizes)-allocs)
+	}
+	if _, ok := src.FillDmabuf(buf); ok {
+		t.Fatal("the change went out twice")
+	}
+	waittest.For(t, sess.started, "the next copy to wait on the session")
+	if _, ok := src.FillDmabuf(buf); ok {
+		t.Fatal("a frame went out while the session waits for the window to change")
+	}
+}
+
+// While the window stays still the stream stays on the refresh: each refresh
+// sends the frame again, once, and nothing reopens the session, reads the
+// shared capture anew, uploads or allocates a buffer.
+func TestAStillWindowStaysOnTheRefreshWhileItIsStill(t *testing.T) {
+	src, sess, dev, fill, buf, woken := refreshedWindow(t, 5*time.Millisecond)
+	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	tries, _ := sess.opens()
+	uploads, allocs := len(alloc.uploaded), len(dev.sizes)
+	for i := range 3 {
+		wakes := woken.Load()
+		if cycle(t, src, buf) {
+			t.Fatalf("refresh %d: a still frame went out before the refresh", i)
+		}
+		waittest.Until(t, func() bool { return woken.Load() > wakes }, fmt.Sprintf("refresh %d", i))
+		if cycle(t, src, buf) {
+			t.Fatalf("refresh %d went out before its copy ran", i)
+		}
+		damage, ok := src.FillDmabuf(buf)
+		if !ok || len(damage) != 0 {
+			t.Fatalf("refresh %d went out as %v, %v; want the whole frame again", i, damage, ok)
+		}
+	}
+	if now, _ := sess.opens(); now != tries {
+		t.Fatalf("a still window's refreshes asked its session open %d times", now-tries)
+	}
+	if starts, stops := fill.reads(); starts != 1 || stops != 0 {
+		t.Fatalf("a still window's refreshes began the shared capture's read %d times and ended it %d, want once and never", starts, stops)
+	}
+	if len(alloc.uploaded) != uploads || len(dev.sizes) != allocs {
+		t.Fatalf("a still window's refreshes uploaded %d rects and allocated %d buffers, want none", len(alloc.uploaded)-uploads, len(dev.sizes)-allocs)
+	}
+	if from := sourceOf(src); from != fromStillRefresh {
+		t.Fatalf("a still window's frames come from %d, want the still refresh", from)
+	}
+}
+
+// A window whose shared capture another stream reads keeps the stream on that
+// capture when it changes after the refresh: the session it would go back to
+// is refused, so the change goes out by upload, and later changes do not ask
+// for the session again. A session that fails to open another way ends the
+// stream.
+func TestAStillWindowOthersReadStaysOnTheSharedCapture(t *testing.T) {
+	src, sess, _, fill, buf, _ := refreshedWindow(t, 10*time.Millisecond)
+	src.mu.Lock()
+	src.refresh = time.Hour
+	src.mu.Unlock()
+	sess.refuse(capture.ErrSourceClaimed)
+	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	tries, _ := sess.opens()
+	uploads := len(alloc.uploaded)
+	for i := range 2 {
+		fill.change()
+		if cycle(t, src, buf) {
+			t.Fatalf("change %d went out before its copy ran", i)
+		}
+		damage, ok := src.FillDmabuf(buf)
+		if want := []pipewire.Rect{{X: 4, Y: 6, Width: 8, Height: 2}}; !ok || !slices.Equal(damage, want) {
+			t.Fatalf("change %d went out as %v, %v; want the shared capture's frame %v", i, damage, ok, want)
+		}
+	}
+	if now, _ := sess.opens(); now != tries+1 {
+		t.Fatalf("two changes asked for the session %d times, want once", now-tries)
+	}
+	if starts, stops := fill.reads(); starts != 2 || stops != 1 {
+		t.Fatalf("the shared capture's read began %d times and ended %d, want twice and once", starts, stops)
+	}
+	if len(alloc.uploaded) != uploads+2 {
+		t.Fatalf("two changes uploaded %d rects, want one each", len(alloc.uploaded)-uploads)
+	}
+	if from := sourceOf(src); from != fromSharedCapture {
+		t.Fatalf("the frames come from %d, want the shared capture", from)
+	}
+
+	t.Run("a session that fails another way ends the stream", func(t *testing.T) {
+		src, sess, _, fill, buf, _ := refreshedWindow(t, 10*time.Millisecond)
+		sess.refuse(capture.ErrUnsupported)
+		fill.change()
+		cycle(t, src, buf)
+		waittest.For(t, src.watch.ended, "the stream to end with its session")
 	})
 }
 

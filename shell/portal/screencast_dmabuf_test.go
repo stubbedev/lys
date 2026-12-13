@@ -296,19 +296,29 @@ type fakeFill struct {
 	empty bool
 	fills int
 	// formats are the dmabuf layouts the capture's session takes; asked
-	// counts the streams that took them, and starts those that had the
-	// capture take the target.
+	// counts the streams that took them.
 	formats []capture.DmabufFormat
 	asked   int
-	starts  int
 	// frame numbers the frames change has published; filled is the frame
 	// each buffer was last filled with, by its memory, which a fill of a
 	// frame it holds already reports nothing for. wake is the stream's, told
-	// of each change.
+	// of each change. last is the frame the last fill filled from, once one
+	// did. starts and stops count the reads of the capture begun and ended.
 	mu     sync.Mutex
 	frame  int
 	filled map[*byte]int
+	last   int
+	any    bool
 	wake   func()
+	starts int
+	stops  int
+}
+
+// reads is how many times the capture's read began and ended.
+func (f *fakeFill) reads() (starts, stops int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.starts, f.stops
 }
 
 // change publishes a new frame, or moves the pointer the stream paints over
@@ -339,7 +349,23 @@ func (f *fakeFill) DmabufFormats() ([]capture.DmabufFormat, error) {
 	return f.formats, nil
 }
 
-func (f *fakeFill) Start() { f.starts++ }
+func (f *fakeFill) Start() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.starts++
+}
+
+func (f *fakeFill) Stop() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stops++
+}
+
+func (f *fakeFill) Changed() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.any && f.frame != f.last
+}
 
 func (f *fakeFill) Fill(dst []byte) ([]capture.Rect, bool) {
 	f.mu.Lock()
@@ -348,6 +374,7 @@ func (f *fakeFill) Fill(dst []byte) ([]capture.Rect, bool) {
 		return nil, false
 	}
 	f.fills++
+	f.last, f.any = f.frame, true
 	if f.filled == nil {
 		f.filled = map[*byte]int{}
 	}

@@ -293,14 +293,12 @@ func TestWindowStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 	}
 }
 
-// On the host's GPU the window's session copies into the stream's own
-// GPU buffers: a buffer handed over goes out once the window painted
-// into it, in the modifier the probe took.
-func TestWindowSessionCopiesIntoTheStreamsBuffers(t *testing.T) {
-	node, _, dev := vulkanNode(t)
-	a := apptest.Run(t, "WLR_RENDERER=vulkan", "WLR_RENDER_DRM_DEVICE="+node)
-	label := widget.NewLabel(treetest.Font(t), 14, "shared", render.RGBA(255, 255, 255, 255))
-	id := sharedWindow(t, a, label)
+// windowGPUSource is the zero-copy source of the window id on dev, as
+// startGPU readies one: over a capture connection of its own, beside the
+// window's shared capture, which fills its buffers when it cannot copy the
+// window itself.
+func windowGPUSource(t *testing.T, dev gpuAllocator, id string) *gpuSource {
+	t.Helper()
 	c, err := capture.Connect()
 	if err != nil {
 		t.Fatal(err)
@@ -315,8 +313,9 @@ func TestWindowSessionCopiesIntoTheStreamsBuffers(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = shm.Close() })
+	shared := capture.NewSharedFill(shm)
 	open := sessionOpener(c, tl, false)
-	offered, err := preferredDmabufFormat(open, capture.NewSharedFill(shm))
+	offered, err := preferredDmabufFormat(open, shared)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +327,19 @@ func TestWindowSessionCopiesIntoTheStreamsBuffers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the zero-copy path declined: %v", err)
 	}
+	src.shared = shared
 	t.Cleanup(src.Close)
+	return src
+}
+
+// On the host's GPU the window's session copies into the stream's own
+// GPU buffers: a buffer handed over goes out once the window painted
+// into it, in the modifier the probe took.
+func TestWindowSessionCopiesIntoTheStreamsBuffers(t *testing.T) {
+	node, _, dev := vulkanNode(t)
+	a := apptest.Run(t, "WLR_RENDERER=vulkan", "WLR_RENDER_DRM_DEVICE="+node)
+	label := widget.NewLabel(treetest.Font(t), 14, "shared", render.RGBA(255, 255, 255, 255))
+	src := windowGPUSource(t, dev, sharedWindow(t, a, label))
 	b, err := src.AllocDmabuf()
 	if err != nil {
 		t.Fatal(err)
@@ -350,4 +361,32 @@ func TestWindowSessionCopiesIntoTheStreamsBuffers(t *testing.T) {
 		}
 		return false
 	}, "a frame to land in the stream's buffer")
+}
+
+// On the host's GPU a still window's stream sends the frame of the window's
+// shared capture at the refresh, and goes back to its own session, zero-copy,
+// with the window's next change: the shared capture has let go of the window,
+// so sway sends the session the change at once.
+func TestAStillWindowStreamReturnsToZeroCopyWhenTheWindowChanges(t *testing.T) {
+	node, _, dev := vulkanNode(t)
+	a := apptest.Run(t, "WLR_RENDERER=vulkan", "WLR_RENDER_DRM_DEVICE="+node)
+	label := widget.NewLabel(treetest.Font(t), 14, "shared", render.RGBA(255, 255, 255, 255))
+	src := windowGPUSource(t, dev, sharedWindow(t, a, label))
+	src.refresh = 100 * time.Millisecond
+	b, err := src.AllocDmabuf()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.Release)
+	sent := func(what string, want frameSource) {
+		t.Helper()
+		waittest.Until(t, func() bool {
+			_, ok := src.FillDmabuf(b)
+			return ok && sourceOf(src) == want
+		}, what)
+	}
+	sent("the window's frame from its own session", fromOwnCapture)
+	sent("the still window's refresh from the shared capture", fromStillRefresh)
+	a.Invoke(func() { label.SetText("changed") })
+	sent("the window's change from its own session again", fromOwnCapture)
 }

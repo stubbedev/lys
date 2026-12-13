@@ -220,7 +220,13 @@ var errNoDmabuf = errors.New("screencast: no dmabuf path")
 // thumbnail's and the share's, and the first took the capture's only
 // frame. A target still for stillRefresh sends the frame its shared capture
 // holds, which keeps a still share moving at about one frame a second without
-// a session of its own per second.
+// a session of its own per second, and goes on doing so while it stays still.
+// The first frame the target changes in after that goes out zero-copy again:
+// the stream stops reading the shared capture, which lets go of the target,
+// and reopens a session of its own, the target's only one, whose first frame
+// the compositor sends at once. So a stream leaves its own capture only after
+// stillRefresh without a change, and comes back with the next change: once
+// each way per refresh at most, with no frame sent twice and none skipped.
 
 // stillRefresh is how often a still source sends its frame again.
 const stillRefresh = time.Second
@@ -324,10 +330,33 @@ type sharedFiller interface {
 	// Start has the capture take the target, so that its frames are there to
 	// fill a buffer with.
 	Start()
+	// Stop ends what Start began, and returns once the capture let go of the
+	// target, unless another stream reads it.
+	Stop()
+	// Changed reports whether the capture has a frame newer than the one the
+	// last Fill filled from.
+	Changed() bool
 	// Notify has wake called, without blocking, whenever a Fill may find
 	// something new: a frame, or a move of the pointer it paints.
 	Notify(wake func())
 }
+
+// frameSource is where a gpuSource's frames come from.
+type frameSource uint8
+
+const (
+	// fromOwnCapture copies the target into the stream's buffers through a
+	// capture of its own, zero-copy.
+	fromOwnCapture frameSource = iota
+	// fromStillRefresh uploads the target's shared frames into them: the
+	// target went still for stillRefresh, and the stream's own capture has no
+	// frame to send until it changes, when the stream copies it zero-copy
+	// again.
+	fromStillRefresh
+	// fromSharedCapture uploads them for good: another stream of the target
+	// captures it, which refused or revoked the stream's own capture.
+	fromSharedCapture
+)
 
 // errNoFrame reports an upload with nothing new to fill a buffer with: the
 // target has not changed since the last one.
@@ -340,11 +369,9 @@ type gpuSource struct {
 	shm shmSource
 	dev gpuAllocator
 	cap gpuCapturer
-	// shared is the target's shared capture, for a stream that cannot copy
-	// the target itself, and fill is it from the moment that is known: nil
-	// while the stream copies zero-copy.
+	// shared is the target's shared capture, which the stream's buffers are
+	// filled from by upload unless they are its own capture's.
 	shared   sharedFiller
-	fill     sharedFiller
 	format   fourcc.Format
 	video    pipewire.VideoFormat
 	modifier fourcc.Modifier
@@ -354,6 +381,8 @@ type gpuSource struct {
 	watch *vanishWatch
 
 	mu sync.Mutex
+	// from is where the stream's frames come from now.
+	from frameSource
 	// width and height are the session's buffer size; gpu is set once
 	// the consumer took the GPU buffers.
 	width, height uint32
@@ -506,7 +535,7 @@ func (s *gpuSource) Size() (width, height, stride uint32) {
 func (s *gpuSource) AllocDmabuf() (pipewire.Dmabuf, error) {
 	s.mu.Lock()
 	if !s.gpu {
-		if s.fill == nil {
+		if s.from == fromOwnCapture {
 			err := s.cap.Open()
 			if err != nil && !errors.Is(err, capture.ErrSourceClaimed) {
 				s.mu.Unlock()
@@ -515,7 +544,7 @@ func (s *gpuSource) AllocDmabuf() (pipewire.Dmabuf, error) {
 			if errors.Is(err, capture.ErrSourceClaimed) {
 				// Another stream of the target holds its capture: the
 				// buffers are filled from that capture instead.
-				s.useFill()
+				s.useFill(fromSharedCapture)
 			}
 		}
 		s.gpu = true
@@ -587,7 +616,7 @@ func (s *gpuSource) Restart() {
 		return
 	}
 	s.copied = false
-	if s.fill != nil {
+	if s.from != fromOwnCapture {
 		// The uploads read the target's shared capture, which no buffer of
 		// them holds: nothing to reopen.
 		s.resize()
@@ -600,7 +629,7 @@ func (s *gpuSource) Restart() {
 	if errors.Is(err, capture.ErrSourceClaimed) {
 		// Another stream of the target took its capture meanwhile: the new
 		// buffers are filled from that capture.
-		s.useFill()
+		s.useFill(fromSharedCapture)
 		return
 	}
 	if err != nil {
@@ -632,8 +661,11 @@ func (s *gpuSource) wakeForRefresh(b *streamBuffer) {
 // so the copy has no frame of its own to send.
 func (s *gpuSource) capture(b *streamBuffer) (info capture.FrameInfo, refreshed bool, err error) {
 	s.mu.Lock()
-	refresh := s.refresh
+	refresh, width, height := s.refresh, s.width, s.height
 	s.mu.Unlock()
+	if b.width != width || b.height != height {
+		return capture.FrameInfo{}, false, fmt.Errorf("%w: a %dx%d buffer for a %dx%d target", capture.ErrReconfigured, b.width, b.height, width, height)
+	}
 	wake := time.AfterFunc(refresh, func() { s.wakeForRefresh(b) })
 	info, err = s.cap.Capture(b.imported)
 	wake.Stop()
@@ -650,30 +682,77 @@ func (s *gpuSource) capture(b *streamBuffer) (info capture.FrameInfo, refreshed 
 // target's shared capture holds — by uploading the target's shared frames
 // into it.
 func (s *gpuSource) copy(b *streamBuffer) (capture.FrameInfo, error) {
-	s.mu.Lock()
-	fill := s.fill
-	s.mu.Unlock()
-	if fill == nil {
+	from, err := s.source()
+	if err != nil {
+		return capture.FrameInfo{}, err
+	}
+	if from == fromOwnCapture {
 		info, refreshed, err := s.capture(b)
-		if !refreshed && !errors.Is(err, capture.ErrRevoked) && !errors.Is(err, capture.ErrSourceClaimed) {
+		switch {
+		case errors.Is(err, capture.ErrRevoked), errors.Is(err, capture.ErrSourceClaimed):
+			from = fromSharedCapture
+		case refreshed:
+			from = fromStillRefresh
+		default:
 			return info, err
 		}
 		s.mu.Lock()
-		s.useFill()
-		fill = s.fill
+		s.useFill(from)
+		filling := s.from != fromOwnCapture
 		s.mu.Unlock()
-		if fill == nil {
+		if !filling {
 			return capture.FrameInfo{}, errors.Join(err, fmt.Errorf("%w: no shared capture to fill the stream's buffers from", errNoDmabuf))
 		}
 	}
-	return s.upload(b, fill)
+	return s.upload(b)
+}
+
+// source is where the next copy takes its frame from: the stream's own
+// capture again once the target changed after a still refresh went out.
+func (s *gpuSource) source() (frameSource, error) {
+	s.mu.Lock()
+	from := s.from
+	changed := from == fromStillRefresh && s.sent && s.shared.Changed()
+	s.mu.Unlock()
+	if !changed {
+		return from, nil
+	}
+	return s.returnToOwnCapture()
+}
+
+// returnToOwnCapture has the stream copy the target itself again: the target
+// changed since the still refresh, and the session the stream opens sends the
+// change at once, zero-copy, as the target's only one, since the stream's read
+// of the shared capture ends first. Another stream that reads the shared
+// capture keeps it on the target, which refuses the session: the stream then
+// uploads from that capture for good.
+func (s *gpuSource) returnToOwnCapture() (frameSource, error) {
+	s.shared.Stop()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return s.from, fmt.Errorf("screencast: return to the stream's own capture: %w", capture.ErrClosed)
+	}
+	err := s.cap.Open()
+	switch {
+	case err == nil:
+		s.from = fromOwnCapture
+		s.resize()
+	case errors.Is(err, capture.ErrSourceClaimed):
+		s.from = fromSharedCapture
+		s.shared.Start()
+	default:
+		s.watch.end()
+		return s.from, fmt.Errorf("screencast: reopen the capture of the changed target: %w", err)
+	}
+	return s.from, nil
 }
 
 // upload fills b from the target's shared capture: the rects of the newest
 // frame that changed since b was last filled, copied out of the capture and
 // uploaded into the buffer. Nothing the consumer has not had is errNoFrame,
 // and b is left to catch up with the next change, unless the refresh is due.
-func (s *gpuSource) upload(b *streamBuffer, fill sharedFiller) (capture.FrameInfo, error) {
+func (s *gpuSource) upload(b *streamBuffer) (capture.FrameInfo, error) {
 	s.mu.Lock()
 	width, height := s.width, s.height
 	news := !s.sent || s.copyChanges != s.sentChanges
@@ -689,7 +768,7 @@ func (s *gpuSource) upload(b *streamBuffer, fill sharedFiller) (capture.FrameInf
 	if b.width != width || b.height != height {
 		return capture.FrameInfo{}, fmt.Errorf("%w: a %dx%d buffer for a %dx%d target", capture.ErrReconfigured, b.width, b.height, width, height)
 	}
-	filled, ok := fill.Fill(b.staging[:stride*int(height)])
+	filled, ok := s.shared.Fill(b.staging[:stride*int(height)])
 	if !ok {
 		return capture.FrameInfo{}, errNoFrame
 	}
@@ -757,11 +836,11 @@ func (s *gpuSource) stopRefresh() {
 }
 
 // useFill makes the target's shared capture the source of the stream's
-// frames, once the stream's own capture is gone, and ends the stream when the
-// target has none. The capture takes the target here, which the stream's own
-// session has by then given up. s.mu is held.
-func (s *gpuSource) useFill() {
-	if s.fill != nil {
+// frames, from as from says, once the stream's own capture is gone, and ends
+// the stream when the target has none. The capture takes the target here,
+// which the stream's own session has by then given up. s.mu is held.
+func (s *gpuSource) useFill(from frameSource) {
+	if s.from != fromOwnCapture {
 		return
 	}
 	if s.shared == nil {
@@ -769,14 +848,14 @@ func (s *gpuSource) useFill() {
 		s.watch.end()
 		return
 	}
-	s.fill = s.shared
+	s.from = from
 	s.sent = false
 	s.resize()
 	if err := s.cap.Close(); err != nil {
 		warnf("screencast: close the stream's capture for the shared one: %v", err)
 	}
-	s.fill.Notify(s.fillChanged)
-	s.fill.Start()
+	s.shared.Notify(s.fillChanged)
+	s.shared.Start()
 }
 
 // copyInto runs one copy into b, files its outcome, and wakes the producer
@@ -832,8 +911,8 @@ func (s *gpuSource) fileCopy(b *streamBuffer) bool {
 // uploaded, else the session's, whose constraints taking no dmabuf of the
 // stream's format end the stream, as nothing can be filled any more.
 func (s *gpuSource) resize() {
-	if fill := s.fill; fill != nil {
-		info := fill.Info()
+	if s.from != fromOwnCapture {
+		info := s.shared.Info()
 		width, errW := intconv.Exact[uint32](info.Width)
 		height, errH := intconv.Exact[uint32](info.Height)
 		if err := errors.Join(errW, errH); err != nil {
