@@ -7,10 +7,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -66,7 +66,8 @@ func run(args []string, stdout io.Writer, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := load(root)
+	tree := os.DirFS(root)
+	cfg, err := load(tree)
 	if err != nil {
 		return err
 	}
@@ -76,7 +77,7 @@ func run(args []string, stdout io.Writer, getenv func(string) string) error {
 	var names, changed []string
 	if *all {
 		names, changed = allAffected(cfg.Components)
-	} else if names, changed, err = choose(root, cfg.Components, *base); err != nil {
+	} else if names, changed, err = choose(root, tree, cfg.Components, *base); err != nil {
 		return err
 	}
 	p := plan(cfg, names, changed)
@@ -111,9 +112,11 @@ func ownerName(repo string) bool {
 	return ok && owner != "" && name != "" && !strings.Contains(name, "/")
 }
 
-func load(root string) (Config, error) {
-	path := filepath.Join(root, "ci", "components.json")
-	data, err := os.ReadFile(path) //nolint:gosec // ci/components.json under the module root
+const componentsFile = "ci/components.json"
+
+func load(tree fs.FS) (Config, error) {
+	path := componentsFile
+	data, err := fs.ReadFile(tree, path)
 	if err != nil {
 		return Config{}, fmt.Errorf("read the components: %w", err)
 	}
@@ -123,10 +126,10 @@ func load(root string) (Config, error) {
 	if err := dec.Decode(&cfg); err != nil {
 		return Config{}, fmt.Errorf("parse %s: %w", path, err)
 	}
-	if err := errors.Join(validate(cfg), checkTree(root, cfg)); err != nil {
+	if err := errors.Join(validate(cfg), checkTree(tree, cfg)); err != nil {
 		return Config{}, fmt.Errorf("%s: %w", path, err)
 	}
-	if cfg.dist, err = distInputs(root, cfg); err != nil {
+	if cfg.dist, err = distInputs(tree, cfg); err != nil {
 		return Config{}, fmt.Errorf("%s: %w", path, err)
 	}
 	return cfg, nil
@@ -141,7 +144,7 @@ func allAffected(components map[string]Component) (names, changed []string) {
 
 // choose is the components a change since base affects and the files it
 // changed; no base, or the null commit, is everything.
-func choose(root string, components map[string]Component, base string) (names, changed []string, err error) {
+func choose(root string, tree fs.FS, components map[string]Component, base string) (names, changed []string, err error) {
 	if base == "" || strings.Trim(base, "0") == "" {
 		names, changed = allAffected(components)
 		return names, changed, nil
@@ -150,7 +153,7 @@ func choose(root string, components map[string]Component, base string) (names, c
 	if err != nil {
 		return nil, nil, err
 	}
-	imports, err := componentImports(root, components)
+	imports, err := componentImports(tree, components)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -214,14 +217,14 @@ func git(root string, args ...string) ([]byte, error) {
 // import, directly or through any other package, their tests' own
 // imports included, as the Go package graphs the components name record
 // them.
-func componentImports(root string, components map[string]Component) (map[string][]string, error) {
+func componentImports(tree fs.FS, components map[string]Component) (map[string][]string, error) {
 	graph := packageGraph{}
 	for _, name := range slices.Sorted(maps.Keys(components)) {
 		path := components[name].GoPackages
 		if path == "" {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(root, path)) //nolint:gosec // a package graph ci/components.json names
+		data, err := fs.ReadFile(tree, path)
 		if err != nil {
 			return nil, fmt.Errorf("read the Go package graph: %w", err)
 		}

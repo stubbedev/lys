@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"maps"
-	"path/filepath"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -131,7 +131,7 @@ func TestAShardRunningTheRestOfAPackageTestsWhatTheOtherPartsDoNot(t *testing.T)
 // each package a shard of ci/components.json splits by name declares and
 // the race parts its component runs: every test runs in exactly one.
 func TestEveryTestOfASplitPackageRunsInExactlyOneRacePart(t *testing.T) {
-	cfg, err := load(filepath.Join("..", ".."))
+	cfg, err := load(repository())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestEveryTestOfASplitPackageRunsInExactlyOneRacePart(t *testing.T) {
 		c := cfg.Components[name]
 		for _, pkg := range c.selectedPackages() {
 			split++
-			declared, err := testsIn(filepath.Join("..", "..", name, pkg))
+			declared, err := testsIn(repository(), path.Join(name, pkg))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -235,7 +235,7 @@ func TestARunnerWithoutARaceSuitePlansNoRaceUnit(t *testing.T) {
 // with a race suite plans a race unit in every part of it on x86_64, and
 // none on aarch64, where it plans every part of the gates it runs.
 func TestARunnerPlansTheSuitesItRuns(t *testing.T) {
-	cfg, err := load(filepath.Join("..", ".."))
+	cfg, err := load(repository())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +320,7 @@ func TestGateTargetsThatRunNothingOrTwiceAreRefused(t *testing.T) {
 }
 
 func TestTheRepositorysShardedComponentsRunAsTheirParts(t *testing.T) {
-	cfg, err := load(filepath.Join("..", ".."))
+	cfg, err := load(repository())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +355,7 @@ func TestTheRepositorysShardedComponentsRunAsTheirParts(t *testing.T) {
 // runs exactly the packages its shard names, and no shard names a package
 // another shard covers, which would test it twice.
 func TestTheRepositorysShardPartsCarryWhatTheirShardsName(t *testing.T) {
-	cfg, err := load(filepath.Join("..", ".."))
+	cfg, err := load(repository())
 	if err != nil {
 		t.Fatal(err)
 	}

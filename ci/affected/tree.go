@@ -8,8 +8,7 @@ import (
 	"go/token"
 	"io/fs"
 	"maps"
-	"os"
-	"path/filepath"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,21 +22,23 @@ const (
 	testSkip     = "LYS_TEST_SKIP"
 )
 
-func checkTree(root string, cfg Config) error {
+func checkTree(tree fs.FS, cfg Config) error {
 	var errs []error
 	for _, name := range slices.Sorted(maps.Keys(cfg.Components)) {
 		c := cfg.Components[name]
-		errs = append(errs, checkGateRecipes(filepath.Join(root, name, "justfile"), name, c)...)
+		errs = append(errs, checkGateRecipes(tree, name, c)...)
 		if len(c.Shards) == 0 {
 			continue
 		}
-		errs = append(errs, checkShardPackages(filepath.Join(root, name), name, c)...)
-		errs = append(errs, checkShardedRecipes(filepath.Join(root, name, "justfile"), name, c, cfg.ShardedGates)...)
+		errs = append(errs, checkShardPackages(tree, name, c)...)
+		errs = append(errs, checkShardedRecipes(tree, name, c, cfg.ShardedGates)...)
 	}
 	return errors.Join(errs...)
 }
 
-func checkShardPackages(dir, name string, c Component) []error {
+func justfilePath(name string) string { return path.Join(name, "justfile") }
+
+func checkShardPackages(tree fs.FS, name string, c Component) []error {
 	var errs []error
 	for i, shard := range c.Shards {
 		for _, e := range shard {
@@ -46,7 +47,7 @@ func checkShardPackages(dir, name string, c Component) []error {
 				if e.Rest {
 					what = "runs the rest of"
 				}
-				has, err := holdsTests(filepath.Join(dir, e.Package))
+				has, err := holdsTests(tree, path.Join(name, e.Package))
 				if err != nil {
 					errs = append(errs, fmt.Errorf("%s shard %d %s %s: %w", name, i+1, what, e.Package, err))
 				} else if !has {
@@ -54,7 +55,7 @@ func checkShardPackages(dir, name string, c Component) []error {
 				}
 				continue
 			}
-			have, err := testsIn(filepath.Join(dir, e.Package))
+			have, err := testsIn(tree, path.Join(name, e.Package))
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s shard %d selects tests of %s: %w", name, i+1, e.Package, err))
 				continue
@@ -66,13 +67,13 @@ func checkShardPackages(dir, name string, c Component) []error {
 			}
 		}
 	}
-	return append(errs, checkSplitIsNamed(dir, name, c)...)
+	return append(errs, checkSplitIsNamed(tree, name, c)...)
 }
 
 // checkSplitIsNamed refuses a package whose tests two or more shards
 // split by name, when a test it declares is named in none of them and
 // no shard runs the rest of it: no part of the split tests that test.
-func checkSplitIsNamed(dir, name string, c Component) []error {
+func checkSplitIsNamed(tree fs.FS, name string, c Component) []error {
 	rest := c.restPackages()
 	shards := map[string][]int{}
 	for i, shard := range c.Shards {
@@ -87,7 +88,7 @@ func checkSplitIsNamed(dir, name string, c Component) []error {
 		if len(shards[pkg]) < 2 || slices.Contains(rest, pkg) {
 			continue
 		}
-		have, err := testsIn(filepath.Join(dir, pkg))
+		have, err := testsIn(tree, path.Join(name, pkg))
 		if err != nil {
 			continue // checkShardPackages reported it
 		}
@@ -108,25 +109,25 @@ func checkSplitIsNamed(dir, name string, c Component) []error {
 	return errs
 }
 
-func holdsTests(pattern string) (bool, error) {
-	dir, tree := strings.CutSuffix(pattern, "/...")
-	if !tree {
-		tests, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
+func holdsTests(tree fs.FS, pattern string) (bool, error) {
+	dir, recursive := strings.CutSuffix(pattern, "/...")
+	if !recursive {
+		tests, err := fs.Glob(tree, path.Join(dir, "*_test.go"))
 		return len(tests) > 0, err
 	}
 	found := false
-	err := filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
-		if err == nil && strings.HasSuffix(path, "_test.go") {
+	err := fs.WalkDir(tree, dir, func(p string, _ fs.DirEntry, err error) error {
+		if err == nil && strings.HasSuffix(p, "_test.go") {
 			found = true
-			return filepath.SkipAll
+			return fs.SkipAll
 		}
 		return err
 	})
 	return found, err
 }
 
-func testsIn(dir string) (map[string]bool, error) {
-	files, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
+func testsIn(tree fs.FS, dir string) (map[string]bool, error) {
+	files, err := fs.Glob(tree, path.Join(dir, "*_test.go"))
 	if err != nil {
 		return nil, err
 	}
@@ -135,10 +136,14 @@ func testsIn(dir string) (map[string]bool, error) {
 	}
 	tests := map[string]bool{}
 	fset := token.NewFileSet()
-	for _, path := range files {
-		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+	for _, file := range files {
+		src, err := fs.ReadFile(tree, file)
 		if err != nil {
-			return nil, fmt.Errorf("parse %s: %w", path, err)
+			return nil, err
+		}
+		f, err := parser.ParseFile(fset, file, src, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, fmt.Errorf("parse %s: %w", file, err)
 		}
 		for _, decl := range f.Decls {
 			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && testName.MatchString(fn.Name.Name) {
@@ -149,7 +154,7 @@ func testsIn(dir string) (map[string]bool, error) {
 	return tests, nil
 }
 
-func checkGateRecipes(path, name string, c Component) []error {
+func checkGateRecipes(tree fs.FS, name string, c Component) []error {
 	want := slices.Clone(c.Gates)
 	if c.Race {
 		want = append(want, "race")
@@ -157,7 +162,7 @@ func checkGateRecipes(path, name string, c Component) []error {
 	if len(want) == 0 {
 		return nil
 	}
-	data, err := os.ReadFile(path) //nolint:gosec // a component's justfile under the module root
+	data, err := fs.ReadFile(tree, justfilePath(name))
 	if err != nil {
 		return []error{fmt.Errorf("%s runs gates, but its justfile does not read: %w", name, err)}
 	}
@@ -171,8 +176,8 @@ func checkGateRecipes(path, name string, c Component) []error {
 	return errs
 }
 
-func checkShardedRecipes(path, name string, c Component, shardedGates []string) []error {
-	data, err := os.ReadFile(path) //nolint:gosec // a component's justfile under the module root
+func checkShardedRecipes(tree fs.FS, name string, c Component, shardedGates []string) []error {
+	data, err := fs.ReadFile(tree, justfilePath(name))
 	if err != nil {
 		return []error{fmt.Errorf("%s has shards, but its justfile does not read: %w", name, err)}
 	}
@@ -212,14 +217,14 @@ func shardedRecipes(c Component, shardedGates []string) []string {
 // builds from beyond package-inputs: each Go package it builds, as its
 // directory, and each environment file go-build-in builds in, as paths
 // under the repository.
-func distInputs(root string, cfg Config) (map[string][]string, error) {
+func distInputs(tree fs.FS, cfg Config) (map[string][]string, error) {
 	inputs := map[string][]string{}
 	var errs []error
 	for _, name := range slices.Sorted(maps.Keys(cfg.Components)) {
 		if !cfg.Components[name].Package {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(root, name, "justfile")) //nolint:gosec // a component's justfile under the module root
+		data, err := fs.ReadFile(tree, justfilePath(name))
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s is packaged, but its justfile does not read: %w", name, err))
 			continue
@@ -231,7 +236,7 @@ func distInputs(root string, cfg Config) (map[string][]string, error) {
 		}
 		paths := slices.Sorted(slices.Values(slices.Concat(dist.Envs, slashed(dist.Packages))))
 		for _, p := range paths {
-			if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(strings.TrimSuffix(p, "/")))); err != nil {
+			if _, err := fs.Stat(tree, strings.TrimSuffix(p, "/")); err != nil {
 				errs = append(errs, fmt.Errorf("%s/justfile's dist recipe builds from %s: %w", name, p, err))
 			}
 		}

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 var testComponents = map[string]Component{
@@ -319,7 +321,7 @@ func TestARunnerInGateRunnersRunsOnlyThoseGates(t *testing.T) {
 }
 
 func TestNoStaticGateRunsOnAArch64(t *testing.T) {
-	cfg, err := load(filepath.Join("..", ".."))
+	cfg, err := load(repository())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +450,7 @@ func TestValidateRefusesChecksOnAnUnknownRunnerOrOneWhoseBuildHasThemAlready(t *
 }
 
 func TestTheRepositorysModuleChecksBuildInABuildStage(t *testing.T) {
-	cfg, err := load(filepath.Join("..", ".."))
+	cfg, err := load(repository())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -779,12 +781,11 @@ func TestABrokenPackageGraphIsAnError(t *testing.T) {
 }
 
 func TestTheRepositorysImportsAreRead(t *testing.T) {
-	root := filepath.Join("..", "..")
-	cfg, err := load(root)
+	cfg, err := load(repository())
 	if err != nil {
 		t.Fatal(err)
 	}
-	imports, err := componentImports(root, cfg.Components)
+	imports, err := componentImports(repository(), cfg.Components)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -799,7 +800,7 @@ func TestTheRepositorysImportsAreRead(t *testing.T) {
 }
 
 func TestTheRepositorysComponentsAreValid(t *testing.T) {
-	cfg, err := load(filepath.Join("..", ".."))
+	cfg, err := load(repository())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -818,7 +819,7 @@ func TestTheRepositorysComponentsAreValid(t *testing.T) {
 }
 
 func TestAFlakeChangeAffectsEveryComponentOfTheRepository(t *testing.T) {
-	cfg, err := load(filepath.Join("..", ".."))
+	cfg, err := load(repository())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -831,7 +832,7 @@ func TestAFlakeChangeAffectsEveryComponentOfTheRepository(t *testing.T) {
 }
 
 func TestEveryGateIsARecipeOfItsComponent(t *testing.T) {
-	root := writeTree(t, map[string]string{
+	root := writeTree(map[string]string{
 		"a/justfile": "lint:\n    golangci-lint run\ntest *args:\n    go test ./...\nrace:\n    go test -race ./...\n",
 		"b/justfile": "lint:\n    golangci-lint run\n",
 	})
@@ -953,25 +954,20 @@ func TestValidateRefusesAShardThatCoversAPackageAnotherShardNamesWhole(t *testin
 	}
 }
 
-func writeTree(t *testing.T, files map[string]string) string {
-	t.Helper()
-	root := t.TempDir()
-	for path, body := range files {
-		full := filepath.Join(root, path)
-		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
+func repository() fs.FS { return os.DirFS(filepath.Join("..", "..")) }
+
+func writeTree(files map[string]string) fstest.MapFS {
+	tree := fstest.MapFS{}
+	for name, body := range files {
+		tree[name] = &fstest.MapFile{Data: []byte(body)}
 	}
-	return root
+	return tree
 }
 
 const splitJustfile = "test:\n    go test -run \"${LYS_TEST_RUN-}\" -skip \"${LYS_TEST_SKIP-}\" ${LYS_TEST_PACKAGES:-./...}\n"
 
 func TestTheTreeHoldsEveryTestAShardSelects(t *testing.T) {
-	root := writeTree(t, map[string]string{
+	root := writeTree(map[string]string{
 		"a/justfile":           splitJustfile,
 		"a/x/x_test.go":        "package x\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n\nfunc TestB(t *testing.T) {}\n\nfunc helper() {}\n\ntype s struct{}\n\nfunc (s) TestC(t *testing.T) {}\n",
 		"a/x/y_test.go":        "package x_test\n\nimport \"testing\"\n\nfunc TestD(t *testing.T) {}\n",
@@ -995,8 +991,8 @@ func TestTheTreeHoldsEveryTestAShardSelects(t *testing.T) {
 		"a shard 1 selects TestC of ./x, which no test file there declares",
 		"a shard 1 selects TestE of ./x, which no test file there declares",
 		"a shard 1 names ./y, which holds no test",
-		"a shard 2 selects tests of ./empty: " + filepath.Join(root, "a", "empty") + " holds no test file",
-		"a shard 2 selects tests of ./broken: parse " + filepath.Join(root, "a", "broken", "bad_test.go"),
+		"a shard 2 selects tests of ./empty: a/empty holds no test file",
+		"a shard 2 selects tests of ./broken: parse a/broken/bad_test.go",
 		"a shard 2 names ./missing/...: ",
 	})
 }
@@ -1005,7 +1001,7 @@ func TestTheTreeHoldsEveryTestAShardSelects(t *testing.T) {
 // it declares in one of them, unless a shard runs the rest of it: a test
 // named in none would run where the split did not put it.
 func TestTheTreeRefusesATestASplitNamesInNoneOfItsShards(t *testing.T) {
-	root := writeTree(t, map[string]string{
+	root := writeTree(map[string]string{
 		"a/justfile":    splitJustfile,
 		"a/x/x_test.go": "package x\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n\nfunc TestB(t *testing.T) {}\n\nfunc TestC(t *testing.T) {}\n",
 	})
@@ -1035,27 +1031,28 @@ func TestEveryShardedRecipeReadsTheShardVariables(t *testing.T) {
 	split := Component{Gates: []string{"test", "vet"}, Race: true, Shards: [][]ShardEntry{{selection("./x", "TestA")}}}
 	packagesOnly := "test:\n    go test ${LYS_TEST_PACKAGES:-./...}\nrace:\n    go test -race ${LYS_TEST_PACKAGES:-./...}\nvet:\n    go vet ./...\n"
 	both := strings.ReplaceAll(packagesOnly, "go test", "go test -run \"${LYS_TEST_RUN-}\" -skip \"${LYS_TEST_SKIP-}\"")
-	root := writeTree(t, map[string]string{"packages/justfile": packagesOnly, "both/justfile": both, "whole/justfile": "test:\n    go test ./...\nrace:\n    go test -race -run \"$LYS_TEST_RUN\" ${LYS_TEST_PACKAGES}\n"})
+	justfile := func(body string) fstest.MapFS { return writeTree(map[string]string{"a/justfile": body}) }
+	wholeJustfile := "test:\n    go test ./...\nrace:\n    go test -race -run \"$LYS_TEST_RUN\" ${LYS_TEST_PACKAGES}\n"
 	for _, tc := range []struct {
-		dir string
-		c   Component
-	}{{"packages", whole}, {"both", whole}, {"both", split}} {
-		if errs := checkShardedRecipes(filepath.Join(root, tc.dir, "justfile"), "a", tc.c, []string{"test"}); len(errs) != 0 {
-			t.Errorf("%s/justfile refused for %+v: %v", tc.dir, tc.c.Shards, errs)
+		justfile string
+		c        Component
+	}{{packagesOnly, whole}, {both, whole}, {both, split}} {
+		if errs := checkShardedRecipes(justfile(tc.justfile), "a", tc.c, []string{"test"}); len(errs) != 0 {
+			t.Errorf("%q refused for %+v: %v", tc.justfile, tc.c.Shards, errs)
 		}
 	}
-	wantErrors(t, errors.Join(checkShardedRecipes(filepath.Join(root, "packages", "justfile"), "a", split, []string{"test"})...), []string{
+	wantErrors(t, errors.Join(checkShardedRecipes(justfile(packagesOnly), "a", split, []string{"test"})...), []string{
 		"a/justfile's test recipe does not read $LYS_TEST_RUN, so a's shards would not split it",
 		"a/justfile's test recipe does not read $LYS_TEST_SKIP",
 		"a/justfile's race recipe does not read $LYS_TEST_RUN",
 		"a/justfile's race recipe does not read $LYS_TEST_SKIP",
 	})
-	wantErrors(t, errors.Join(checkShardedRecipes(filepath.Join(root, "whole", "justfile"), "a", split, []string{"test"})...), []string{
+	wantErrors(t, errors.Join(checkShardedRecipes(justfile(wholeJustfile), "a", split, []string{"test"})...), []string{
 		"a/justfile's test recipe does not read $LYS_TEST_PACKAGES",
 		"a/justfile's test recipe tests ./... rather than $LYS_TEST_PACKAGES",
 		"a/justfile's race recipe does not read $LYS_TEST_SKIP",
 	})
-	wantErrors(t, errors.Join(checkShardedRecipes(filepath.Join(root, "nowhere", "justfile"), "a", split, nil)...), []string{"a has shards, but its justfile does not read"})
+	wantErrors(t, errors.Join(checkShardedRecipes(fstest.MapFS{}, "a", split, nil)...), []string{"a has shards, but its justfile does not read"})
 }
 
 func TestAComponentIsPackagedOnlyWhenAChangeTouchesWhatItsPackagesAreBuiltFrom(t *testing.T) {
@@ -1084,7 +1081,7 @@ func TestAComponentIsPackagedOnlyWhenAChangeTouchesWhatItsPackagesAreBuiltFrom(t
 }
 
 func TestTheRepositorysPackageJobsRunForAPackagingInputOrARunOfEveryComponent(t *testing.T) {
-	cfg, err := load(filepath.Join("..", ".."))
+	cfg, err := load(repository())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1214,7 +1211,7 @@ func TestValidateRefusesAJobShellNoComponentHas(t *testing.T) {
 }
 
 func TestDistInputsReadEveryPackagedComponentsJustfileAndCheckThePathsExist(t *testing.T) {
-	root := writeTree(t, map[string]string{
+	root := writeTree(map[string]string{
 		"a/justfile":      "dist:\n    just go-build dist ./cmd/a ../b/cmd/tool\n",
 		"a/cmd/a/a.go":    "package main\n",
 		"b/cmd/tool/t.go": "package main\n",
@@ -1235,7 +1232,7 @@ func TestDistInputsReadEveryPackagedComponentsJustfileAndCheckThePathsExist(t *t
 // binary's own component's or not; a change to a package the binary
 // only imports does not.
 func TestTheRepositorysPackagesRebuildForTheBinariesTheyShip(t *testing.T) {
-	cfg, err := load(filepath.Join("..", ".."))
+	cfg, err := load(repository())
 	if err != nil {
 		t.Fatal(err)
 	}
