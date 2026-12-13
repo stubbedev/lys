@@ -6,6 +6,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 )
 
 func TestANotificationFileIconPaintsExactlyAtAFractionalScale(t *testing.T) {
@@ -13,7 +14,7 @@ func TestANotificationFileIconPaintsExactlyAtAFractionalScale(t *testing.T) {
 		t.Run(sc.Name, func(t *testing.T) {
 			path := treetest.GreenSVG(t)
 			center := treetest.FractionalFirstPaint(t, sc.Num, func(post func(func())) *widget.Icon {
-				return NewIcon(Icon{File: path}, 16, 0, post, nil)
+				return NewIcon(Icon{File: path}, 16, widgets.NewFileIcons(post), nil)
 			})
 			treetest.ExpectGreen(t, sc.Name, center)
 		})

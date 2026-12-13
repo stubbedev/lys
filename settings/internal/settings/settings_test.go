@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tzdb"
 	"github.com/stubbedev/lys/desktop/useraccount"
@@ -68,6 +69,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 		store:             s,
 		parts:             bothParts,
 		invoke:            func(fn func()) { fn() },
+		fileIcons:         widgets.NewFileIcons(func(fn func()) { fn() }),
 		wmRun:             wmconfig.Exec,
 		systemBus:         func() (*dbus.Conn, error) { return nil, errors.New("no system bus in the tests") },
 		network:           func() (netControl, error) { return nil, errors.New("no NetworkManager in the tests") },

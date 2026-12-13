@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/fileuri"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
@@ -27,17 +26,13 @@ type Icon struct {
 }
 
 // NewIcon builds the widget for a resolved icon at size pixels: a file
-// image, decoded off the loop with the generic glyph until post delivers it, or
-// a theme icon tinted when its name is symbolic. ready runs once a file shows.
-func NewIcon(icon Icon, size int, tint render.Color, post func(func()), ready func()) *widget.Icon {
+// image, shown through icons with the generic glyph until it is decoded, or
+// a theme icon. ready runs once a file shows.
+func NewIcon(icon Icon, size int, icons *widgets.FileIcons, ready func()) *widget.Icon {
 	if icon.File != "" {
-		return widgets.NewAsyncFileIcon(icon.File, FallbackIcon, size, post, ready)
+		return icons.Icon(widgets.FileIcon{Path: icon.File, Fallback: FallbackIcon, Size: size}, ready)
 	}
-	w := widget.NewThemeIconFallback(icon.Name, size)
-	if strings.HasSuffix(icon.Name, "-symbolic") {
-		w.SetTint(tint)
-	}
-	return w
+	return widget.NewThemeIconFallback(icon.Name, size)
 }
 
 // IsFileIcon reports whether an icon draws as a picture rather than a

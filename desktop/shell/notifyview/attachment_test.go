@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 )
 
 func TestAnAttachmentIsTheImagePathTheIconShows(t *testing.T) {
@@ -47,8 +48,8 @@ func TestALookButtonLooksAtTheAttachment(t *testing.T) {
 		opened := 0
 		h := Handlers{
 			Close: func() {}, Action: func(int) {}, Reply: func(string) {}, ReplyFocus: func(bool) {}, Link: func(string) {},
-			Post: func(func()) {},
-			Open: func() { opened++ },
+			Icons: widgets.NewFileIcons(func(func()) {}),
+			Open:  func() { opened++ },
 		}
 		if c.look {
 			h.Look = func(p string) { looked = append(looked, p) }

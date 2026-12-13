@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -116,6 +117,7 @@ func newHarness(t *testing.T, apps []desktopentry.App) *harness {
 			return w, nil
 		},
 		Invoke: hs.do,
+		Icons:  widgets.NewFileIcons(hs.do),
 		KeySym: treetest.KeySym,
 		Font:   face,
 		Candidates: func(choices []string, _ string) []desktopentry.App {

@@ -80,6 +80,9 @@ type ModuleContext struct {
 	// DesktopIcons looks up the desktop entries' icons the media module
 	// shows, once a session per entry.
 	DesktopIcons *desktopIconMemo
+	// FileIcons decodes the shell's icon files; a module shows them
+	// through fileIcons.
+	FileIcons *widgets.FileIcons
 	// Spawner starts the apps, commands and processes the shell runs.
 	Spawner *spawn.Spawner
 	// Apps is the shell's index of installed apps, which every lookup of
@@ -226,6 +229,10 @@ func (c ModuleContext) Invoke(fn func()) {
 		}
 	})
 }
+
+// fileIcons shows icon files through Invoke, so a retired generation's
+// land nowhere.
+func (c ModuleContext) fileIcons() *widgets.FileIcons { return c.FileIcons.Through(c.Invoke) }
 
 // onLoop marshals fn onto the loop goroutine, or for a headless context
 // runs it inline under headlessLoop, whether or not the context's

@@ -34,7 +34,7 @@ func drawNotificationOnScreen(k *kit, cfg *config.Config, font render.Font) widg
 func notificationOnScreen(k *kit, cfg *config.Config, font render.Font, content notifyview.Content) widget.Widget {
 	shown := wallpaperScreen(k, notificationPreviewScreenH)
 	inset := widget.NewBox(widget.Column, 0, widget.Current().Padding)
-	inset.Append(notifyview.Preview(cfg, font, time.Time{}, content, k.invoke), false)
+	inset.Append(notifyview.Preview(cfg, font, time.Time{}, content, k.fileIcons), false)
 	h, v := widgets.Placement(cfg.Notification.PopupPosition)
 	shown.AppendAligned(inset, h, v)
 	return overflowing(shown)

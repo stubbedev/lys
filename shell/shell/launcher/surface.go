@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/preview"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/render"
@@ -66,6 +67,8 @@ type Deps struct {
 	Getenv func(string) string
 	// Invoke runs fn on the UI loop (app.Invoke).
 	Invoke func(fn func())
+	// FileIcons shows the rows' icon files.
+	FileIcons *widgets.FileIcons
 	// After runs fn on the UI loop after d; the returned stop cancels.
 	After func(d time.Duration, fn func()) (stop func())
 	// Config is the live config.

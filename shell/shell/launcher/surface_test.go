@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -169,11 +170,12 @@ func newHarness(t *testing.T) *harness {
 	// Surfaces close at once here; TestSurfacePlaysItsExit animates.
 	h.cfg.Animations.Enabled = false
 	h.s = New(Deps{
-		MIME:   mime.Load(xdg.OS.DataSearchPath()),
-		Getenv: os.Getenv,
-		Emoji:  modes.EmojiTable(os.Getenv),
-		Now:    time.Now,
-		Invoke: h.loop.invoke,
+		MIME:      mime.Load(xdg.OS.DataSearchPath()),
+		Getenv:    os.Getenv,
+		Emoji:     modes.EmojiTable(os.Getenv),
+		Now:       time.Now,
+		Invoke:    h.loop.invoke,
+		FileIcons: widgets.NewFileIcons(h.loop.invoke),
 		After: func(d time.Duration, fn func()) func() {
 			tm := &fakeTimer{d: d, fn: fn}
 			h.timers = append(h.timers, tm)

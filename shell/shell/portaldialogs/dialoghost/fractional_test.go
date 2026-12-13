@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -12,7 +13,7 @@ func TestADialogFileIconPaintsExactlyAtAFractionalScale(t *testing.T) {
 		t.Run(sc.Name, func(t *testing.T) {
 			path := treetest.GreenSVG(t)
 			center := treetest.FractionalFirstPaint(t, sc.Num, func(post func(func())) *widget.Icon {
-				h := &Dialogs{d: Deps{Invoke: post}}
+				h := &Dialogs{d: Deps{Icons: widgets.NewFileIcons(post)}}
 				return h.icon(path, 16)
 			})
 			treetest.ExpectGreen(t, sc.Name, center)

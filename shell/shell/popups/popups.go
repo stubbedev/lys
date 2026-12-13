@@ -73,7 +73,9 @@ type Popups struct {
 	usable usableWatch
 	// post runs a function on the loop from any goroutine.
 	post func(func())
-	win  window
+	// icons shows the cards' icon files.
+	icons *widgets.FileIcons
+	win   window
 	// winOut is the output win is on.
 	winOut *app.Output
 	root   *widget.Box
@@ -161,6 +163,8 @@ type Deps struct {
 	Terminal launcher.TerminalFinder
 	// Now is the clock the cards' ages are read by.
 	Now func() time.Time
+	// FileIcons shows the cards' icon files.
+	FileIcons *widgets.FileIcons
 }
 
 // New builds the popup host; it maps when the first popup arrives.
@@ -179,6 +183,7 @@ func New(d Deps) *Popups {
 			return notifyui.OpenLink(d.Apps.Wait(), uri, launcher.AppContext(d.Spawner, d.Terminal, token))
 		},
 		look:  d.Look,
+		icons: d.FileIcons,
 		cards: make(map[uint32]*card),
 	}
 	application := d.App
@@ -571,9 +576,9 @@ func (p *Popups) newCard(n *notifications.Notification) *card {
 			}
 			p.svc.ReleasePopup(id)
 		},
-		Link: p.openLink,
-		Post: p.post,
-		Look: notifyview.Looker("notification popups", p.look),
+		Link:  p.openLink,
+		Icons: p.icons,
+		Look:  notifyview.Looker("notification popups", p.look),
 	}
 	if _, ok := n.DefaultAction(); ok {
 		h.Open = func() { p.invokeDefault(id) }

@@ -26,7 +26,7 @@ func postedIcon(t *testing.T, path string) (icon *widget.Icon, posted <-chan fun
 	t.Helper()
 	queue := make(chan func(), 4)
 	shown = new(bool)
-	icon = NewAsyncFileIcon(path, "ld-file-symbolic", 32, func(fn func()) { queue <- fn }, func() { *shown = true })
+	icon = NewFileIcons(func(fn func()) { queue <- fn }).Icon(FileIcon{Path: path, Fallback: "ld-file-symbolic", Size: 32}, func() { *shown = true })
 	paintOnce(t, icon)
 	if got := icon.Name(); got != "ld-file-symbolic" {
 		t.Errorf("icon shows %q before its load, want the fallback", got)
@@ -76,7 +76,7 @@ func TestAFileIconsFirstPaintAtAFractionalScaleIsExactAndDecodesNothing(t *testi
 		t.Run(sc.Name, func(t *testing.T) {
 			path := treetest.GreenSVG(t)
 			center := treetest.FractionalFirstPaint(t, sc.Num, func(post func(func())) *widget.Icon {
-				return NewAsyncFileIcon(path, "", 16, post, nil)
+				return NewFileIcons(post).Icon(FileIcon{Path: path, Size: 16}, nil)
 			})
 			treetest.ExpectGreen(t, sc.Name, center)
 		})

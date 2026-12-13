@@ -68,9 +68,10 @@ type Deps struct {
 	Invoke func(func())
 	KeySym keys.Translator
 	// Font shapes the text; Sheet styles the surface, the labels'
-	// and entries' ink included.
+	// and entries' ink included; Icons shows an icon file.
 	Font  render.Font
 	Sheet *widget.Stylesheet
+	Icons *widgets.FileIcons
 	// Candidates are the apps offered for a type (desktopentry's
 	// RecommendedFor, else every app), asked on the goroutine of the
 	// request, never on the loop, since it reads the application
@@ -534,7 +535,7 @@ func (h *Dialogs) label(text string, classes ...string) *widget.Label {
 
 // icon is a themed icon (or an icon file), nil for none.
 func (h *Dialogs) icon(name string, px int) *widget.Icon {
-	return widgets.NewAppIcon(name, px, h.d.Invoke)
+	return h.d.Icons.AppIcon(name, px)
 }
 
 // headerIcon is the header image slot showing a themed icon.

@@ -145,6 +145,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, focused func() (string, bool)
 		KeySym: application.KeySym,
 		Font:   font,
 		Sheet:  sheet,
+		Icons:  ui.fileIcons,
 		Candidates: func(choices []string, contentType string) []desktopentry.App {
 			return dialoghost.CandidateApps(resolve(), choices, contentType)
 		},

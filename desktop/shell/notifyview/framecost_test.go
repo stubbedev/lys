@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 )
 
 // framePopup is a notification popup surface as lys-shell's popups
@@ -35,7 +36,7 @@ func framePopup(t *testing.T, mode treetest.DrawMode, num int) (*treetest.Frames
 		Summary: "Lunch on Friday?", Body: "Are we still on for <b>noon</b> at the usual place? I booked a table for four.",
 		Actions: []Action{{Label: "Reply"}, {Label: "Mark read"}},
 	}
-	card := NewCard(cfg, treetest.Font(t), cardNow, c, Handlers{Post: func(fn func()) { fn() }})
+	card := NewCard(cfg, treetest.Font(t), cardNow, c, Handlers{Icons: widgets.NewFileIcons(func(fn func()) { fn() })})
 	rev := widget.NewRevealer(card.Root)
 	rev.SetGenieEdge(reveal.GenieEdge(true))
 	list.Append(rev, false)

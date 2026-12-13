@@ -141,9 +141,9 @@ func (z Zoom) Growth() (along, across int) {
 
 // NewEntry is a dock entry growing by zoom with its running indicator,
 // the indicator faded while minimized reports the app minimized.
-func NewEntry(zoom Zoom, invoke func(func()), minimized func() bool) (*TaskButton, *widget.DrawingArea) {
+func NewEntry(zoom Zoom, icons *widgets.FileIcons, minimized func() bool) (*TaskButton, *widget.DrawingArea) {
 	indicator := NewIndicator(zoom.Base, minimized)
-	e := newTaskButton(zoom, "task-item", invoke, indicator)
+	e := newTaskButton(zoom, "task-item", icons, indicator)
 	e.AddClass("dock-item")
 	return e, indicator
 }
@@ -157,7 +157,7 @@ type App struct {
 
 // Preview is a resting dock of apps as cfg draws it, seated at its
 // edge, growing under the pointer as the real one does.
-func Preview(cfg *config.Config, apps []App, invoke func(func())) *widget.Box {
+func Preview(cfg *config.Config, apps []App, icons *widgets.FileIcons) *widget.Box {
 	panel := NewPanel(cfg.Dock, cfg)
 	zoom := ZoomOf(cfg.Dock, cfg)
 	entries := make([]*TaskButton, len(apps))
@@ -176,7 +176,7 @@ func Preview(cfg *config.Config, apps []App, invoke func(func())) *widget.Box {
 		}
 	}
 	for i, a := range apps {
-		e, indicator := NewEntry(zoom, invoke, func() bool { return false })
+		e, indicator := NewEntry(zoom, icons, func() bool { return false })
 		e.SetIcon(a.Icon, cfg.Dock.Icon)
 		e.SetTooltip(a.Name)
 		e.SetClass("running", a.Running)
@@ -202,18 +202,18 @@ type TaskButton struct {
 	zoom   Zoom
 	target int
 	easing anim.Cancel
-	invoke func(func())
+	icons  *widgets.FileIcons
 }
 
-// NewTaskButton is an entry of px icons styled as class; invoke runs an
-// icon file's decode result on the loop, and marks sit over the icon at
-// its foot, the dock's running indicator.
-func NewTaskButton(px int, class string, invoke func(func()), marks ...widget.Widget) *TaskButton {
-	return newTaskButton(Zoom{Base: px}, class, invoke, marks...)
+// NewTaskButton is an entry of px icons styled as class; icons shows an
+// icon file, and marks sit over the icon at its foot, the dock's running
+// indicator.
+func NewTaskButton(px int, class string, icons *widgets.FileIcons, marks ...widget.Widget) *TaskButton {
+	return newTaskButton(Zoom{Base: px}, class, icons, marks...)
 }
 
-func newTaskButton(zoom Zoom, class string, invoke func(func()), marks ...widget.Widget) *TaskButton {
-	b := &TaskButton{stage: newIconStage(zoom), zoom: zoom, target: zoom.Base, invoke: invoke}
+func newTaskButton(zoom Zoom, class string, icons *widgets.FileIcons, marks ...widget.Widget) *TaskButton {
+	b := &TaskButton{stage: newIconStage(zoom), zoom: zoom, target: zoom.Base, icons: icons}
 	content := widget.NewOverlay().Append(widgets.Center(b.stage))
 	for _, m := range marks {
 		content.AppendAligned(m, widget.AlignCenter, widget.AlignEnd)
@@ -241,9 +241,9 @@ func (b *TaskButton) SetIcon(name, fallback string) {
 	b.icon = name
 	var peak *widget.Icon
 	if b.zoom.On() {
-		peak = taskIcon(name, fallback, b.zoom.Peak, b.invoke)
+		peak = b.taskIcon(name, fallback, b.zoom.Peak)
 	}
-	b.stage.setIcons(taskIcon(name, fallback, b.zoom.Base, b.invoke), peak)
+	b.stage.setIcons(b.taskIcon(name, fallback, b.zoom.Base), peak)
 }
 
 // ZoomTo eases the icon to px, clamped to the zoom's sizes, the dock's
@@ -279,9 +279,9 @@ func (z Zoom) clamp(px int) int {
 	return min(max(px, z.Base), max(z.Peak, z.Base))
 }
 
-func taskIcon(name, fallback string, px int, invoke func(func())) *widget.Icon {
+func (b *TaskButton) taskIcon(name, fallback string, px int) *widget.Icon {
 	if filepath.IsAbs(name) {
-		return widgets.NewAsyncFileIcon(name, fallback, px, invoke, nil)
+		return b.icons.Icon(widgets.FileIcon{Path: name, Fallback: fallback, Size: px}, nil)
 	}
 	return widget.NewThemeIconFallback(name, px)
 }

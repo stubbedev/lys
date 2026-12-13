@@ -513,8 +513,8 @@ type notifItem struct {
 // back to the themed bell and reports
 // whether the glyph still draws a picture, so it sits bare, without
 // the media tile, only when the file actually shows.
-func itemIcon(icon notifyview.Icon, size int, post func(func()), fileShows func()) (*widget.Icon, bool) {
-	return notifyview.NewIcon(icon, size, 0, post, fileShows), icon.File == "" && notifyview.IsFileIcon(icon)
+func itemIcon(icon notifyview.Icon, size int, icons *widgets.FileIcons, fileShows func()) (*widget.Icon, bool) {
+	return notifyview.NewIcon(icon, size, icons, fileShows), icon.File == "" && notifyview.IsFileIcon(icon)
 }
 
 func newNotifItem(v *notificationView, n *notifications.Notification) *notifItem {
@@ -531,7 +531,7 @@ func newNotifItem(v *notificationView, n *notifications.Notification) *notifItem
 		size = notifIconPx
 	}
 	var glyph *widget.Icon
-	glyph, isFile := itemIcon(icon, size, v.ctx.Invoke, func() {
+	glyph, isFile := itemIcon(icon, size, v.ctx.fileIcons(), func() {
 		if glyph != nil {
 			glyph.AddClass("file-icon")
 			it.main.SetMedia(glyph, widget.MediaBare)

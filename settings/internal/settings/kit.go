@@ -51,6 +51,8 @@ type kit struct {
 	mime *mime.Database
 	// invoke runs a function on the loop (the slider's trailing commit).
 	invoke func(func())
+	// fileIcons shows the previews' icon files through invoke.
+	fileIcons *widgets.FileIcons
 	// clock times every delayed callback, whose work goes through invoke.
 	clock widgets.Clock
 	// pickers opens popovers and dialogs; nil without a window.

@@ -12,10 +12,9 @@ import (
 )
 
 // Icon is what a row shows beside its text: an IconName or an IconFile,
-// each its own widget at px pixels, a file's decoded off the loop and
-// delivered through post.
+// each its own widget at px pixels, a file's shown through icons.
 type Icon interface {
-	widget(px int, post func(func())) *widget.Icon
+	widget(px int, icons *widgets.FileIcons) *widget.Icon
 }
 
 // IconName is an icon theme name.
@@ -24,12 +23,12 @@ type IconName string
 // IconFile is an image file's path.
 type IconFile string
 
-func (n IconName) widget(px int, _ func(func())) *widget.Icon {
+func (n IconName) widget(px int, _ *widgets.FileIcons) *widget.Icon {
 	return widget.NewThemeIconFallback(string(n), px)
 }
 
-func (f IconFile) widget(px int, post func(func())) *widget.Icon {
-	return widgets.NewAsyncFileIcon(string(f), "", px, post, nil)
+func (f IconFile) widget(px int, icons *widgets.FileIcons) *widget.Icon {
+	return icons.Icon(widgets.FileIcon{Path: string(f), Size: px}, nil)
 }
 
 // Row is what one list row shows.
@@ -99,8 +98,8 @@ type RowStyle struct {
 	IconPx    int
 	ShowIcons bool
 	Display   RowDisplay
-	// Post runs a function on the UI loop, for an icon decoded off it.
-	Post func(func())
+	// Icons shows an icon file.
+	Icons *widgets.FileIcons
 }
 
 // RowView is one list row: GTK's listview `row` element (selected rows
@@ -136,7 +135,7 @@ func NewRow(row Row, selected bool, st RowStyle) *RowView {
 	r := &RowView{Box: widget.NewBox(widget.Row, 0, 0), Content: content, iconSlot: widget.NewBox(widget.Row, 0, 0), style: st}
 	if st.ShowIcons {
 		if row.Icon != nil {
-			r.iconSlot.Append(iconWidget(row.Icon, st.IconPx, st.Post), false)
+			r.iconSlot.Append(iconWidget(row.Icon, st.IconPx, st.Icons), false)
 		}
 		content.Append(r.iconSlot, false)
 	}
@@ -155,7 +154,7 @@ func NewRow(row Row, selected bool, st RowStyle) *RowView {
 // ShowIcon replaces the row's icon, as when a thumbnail lands.
 func (r *RowView) ShowIcon(icon Icon) {
 	r.iconSlot.Clear()
-	r.iconSlot.Append(iconWidget(icon, r.style.IconPx, r.style.Post), false)
+	r.iconSlot.Append(iconWidget(icon, r.style.IconPx, r.style.Icons), false)
 }
 
 func rowLabel(row Row, st RowStyle) widget.Widget {
@@ -186,8 +185,8 @@ func secondaryLabel(text string, st RowStyle) *widget.Label {
 
 // iconWidget is the icon a row shows: a theme name, or a file decoded off
 // the loop.
-func iconWidget(icon Icon, px int, post func(func())) *widget.Icon {
-	w := icon.widget(px, post)
+func iconWidget(icon Icon, px int, icons *widgets.FileIcons) *widget.Icon {
+	w := icon.widget(px, icons)
 	w.AddClass("launcher-row-icon")
 	return w
 }

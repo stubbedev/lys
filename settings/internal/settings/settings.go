@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/hibernate"
@@ -86,7 +87,7 @@ func Run(page, setting string) error {
 		env:  env,
 		mime: db,
 		face: app.FontFallback(face), mono: app.FontFallback(mono), monoVariants: app.FontVariants(mono),
-		store: store{svc}, invoke: application.Invoke, parts: installed,
+		store: store{svc}, invoke: application.Invoke, fileIcons: widgets.NewFileIcons(application.Invoke), parts: installed,
 		background:        func(fn func()) { go fn() },
 		wmRun:             wmconfig.Exec,
 		systemBus:         dialSystemBus,

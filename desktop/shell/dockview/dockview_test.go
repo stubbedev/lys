@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 )
 
 func previewConfig(edge config.DockEdge, zoom bool) *config.Config {
@@ -46,7 +47,7 @@ func noInvoke(func()) {}
 
 func TestThePreviewShowsEachAppAtTheEdgeMarkingTheRunningOnes(t *testing.T) {
 	cfg := previewConfig(config.DockEdgeLeft, false)
-	seat := Preview(cfg, previewApps, noInvoke)
+	seat := Preview(cfg, previewApps, widgets.NewFileIcons(noInvoke))
 	if seat.Axis() != widget.Column || seat.HAlign() != widget.AlignStart || seat.VAlign() != widget.AlignCenter {
 		t.Fatalf("a left dock runs %v aligned %v/%v", seat.Axis(), seat.HAlign(), seat.VAlign())
 	}
@@ -73,7 +74,7 @@ func TestThePreviewShowsEachAppAtTheEdgeMarkingTheRunningOnes(t *testing.T) {
 }
 
 func TestAPreviewOnTheBottomRunsAlongIt(t *testing.T) {
-	seat := Preview(previewConfig(config.DockEdgeBottom, false), previewApps, noInvoke)
+	seat := Preview(previewConfig(config.DockEdgeBottom, false), previewApps, widgets.NewFileIcons(noInvoke))
 	if seat.Axis() != widget.Row || seat.HAlign() != widget.AlignCenter || seat.VAlign() != widget.AlignEnd {
 		t.Fatalf("a bottom dock runs %v aligned %v/%v", seat.Axis(), seat.HAlign(), seat.VAlign())
 	}
@@ -82,7 +83,7 @@ func TestAPreviewOnTheBottomRunsAlongIt(t *testing.T) {
 func hoverRig(t *testing.T, cfg *config.Config) (*widget.Router, []*TaskButton) {
 	t.Helper()
 	treetest.IconTheme(t)
-	seat := Preview(cfg, previewApps, noInvoke)
+	seat := Preview(cfg, previewApps, widgets.NewFileIcons(noInvoke))
 	area := render.Rect{W: 1200, H: 200}
 	widget.SizeWithin(seat, widget.Size{W: area.W, H: area.H})
 	seat.Arrange(area)

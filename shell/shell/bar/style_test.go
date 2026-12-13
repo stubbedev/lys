@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/useraccount"
@@ -69,7 +70,9 @@ func newTestContext(t *testing.T, cfg *config.Config) ModuleContext {
 	face := treetest.Font(t)
 	spawner := spawn.New()
 	t.Cleanup(spawner.Settle)
-	return ModuleContext{Config: cfg, Font: face, Style: &style, Clock: testWall(t), Spawner: spawner, Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(nil), gen: testGen(t), factories: builtinFactories(), Getenv: os.Getenv, btShown: newBtShown(), Compositor: compositor.Detect(os.Getenv)}
+	ctx := ModuleContext{Config: cfg, Font: face, Style: &style, Clock: testWall(t), Spawner: spawner, Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(nil), gen: testGen(t), factories: builtinFactories(), Getenv: os.Getenv, btShown: newBtShown(), Compositor: compositor.Detect(os.Getenv)}
+	ctx.FileIcons = widgets.NewFileIcons(ctx.Invoke)
+	return ctx
 }
 
 func testGen(t *testing.T) *mountGen {

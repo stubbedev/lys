@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 )
 
 func TestRowDisplayColumnsAndEllipsize(t *testing.T) {
@@ -30,7 +31,7 @@ func TestRowDisplayColumnsAndEllipsize(t *testing.T) {
 }
 
 func rowStyle(t *testing.T) RowStyle {
-	return RowStyle{Font: treetest.Font(t), IconPx: 24, Post: func(fn func()) { fn() }}
+	return RowStyle{Font: treetest.Font(t), IconPx: 24, Icons: widgets.NewFileIcons(func(fn func()) { fn() })}
 }
 
 // A session's rows are the search panel's row box, carrying the selected
@@ -94,11 +95,11 @@ func TestARowShowsItsIconOnlyWhenIconsShow(t *testing.T) {
 // nothing.
 func TestRowIconFallsBackAlongTheName(t *testing.T) {
 	treetest.IconTheme(t, "preferences-system")
-	post := func(fn func()) { fn() }
-	if ink := treetest.Ink(iconWidget(IconName("preferences-system-network"), 24, post)); ink == 0 {
+	icons := widgets.NewFileIcons(func(fn func()) { fn() })
+	if ink := treetest.Ink(iconWidget(IconName("preferences-system-network"), 24, icons)); ink == 0 {
 		t.Error("the row drew no icon for a name whose dash-shortened form exists")
 	}
-	if ink := treetest.Ink(iconWidget(IconName("unrelated-app"), 24, post)); ink != 0 {
+	if ink := treetest.Ink(iconWidget(IconName("unrelated-app"), 24, icons)); ink != 0 {
 		t.Error("a name with no present form drew an icon")
 	}
 }
@@ -109,7 +110,7 @@ func TestARowsFileIconPointingAtAFIFODrawsNothingAndDoesNotBlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	posted := make(chan func(), 4)
-	icon := iconWidget(IconFile(fifo), 24, func(fn func()) { posted <- fn })
+	icon := iconWidget(IconFile(fifo), 24, widgets.NewFileIcons(func(fn func()) { posted <- fn }))
 	const quietWindow = 200 * time.Millisecond
 	for quiet := false; !quiet; {
 		select {

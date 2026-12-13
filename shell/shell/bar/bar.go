@@ -36,6 +36,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/dockview"
 	"github.com/stubbedev/lys/desktop/shell/layers"
 	"github.com/stubbedev/lys/desktop/shell/lockclient"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/terminal"
@@ -338,6 +339,8 @@ type shellUI struct {
 	sheet   *widget.Stylesheet
 	clock   timeclock.Changing
 	home    string
+	// fileIcons shows the launcher's and the portal dialogs' icon files.
+	fileIcons *widgets.FileIcons
 }
 
 // launches is how the shell starts apps and finds them: its spawner,
@@ -358,7 +361,7 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		napReloads: make(chan struct{}, 1),
 		ctx: ModuleContext{
 			Config: cfg, App: application, Clock: clk, Region: sessionRegion(), Compositor: compositor.Detect(os.Getenv), gen: newMountGen(), factories: builtinFactories(), Getenv: os.Getenv,
-			Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(libi18n.LocalesOf(libi18n.Languages(os.Getenv))),
+			Kernel: sysinfo.Linux(), Account: useraccount.Current, distro: detectDistro, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(libi18n.LocalesOf(libi18n.Languages(os.Getenv))), FileIcons: widgets.NewFileIcons(application.Invoke),
 			Spawner: l.spawner, RunShell: l.spawner.Quiet, Apps: l.apps, MIME: l.mime, btShown: shown,
 		},
 		pairing:   btPairingNotifiers{shown: shown},
@@ -742,7 +745,7 @@ func (s *shellStart) mount() {
 		Font:    font,
 	}, cfg)
 	osdRef.Store(osdSrv)
-	ui := shellUI{apps: baseCtx.Apps, mime: baseCtx.MIME, app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock, home: s.home}
+	ui := shellUI{apps: baseCtx.Apps, mime: baseCtx.MIME, app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock, home: s.home, fileIcons: baseCtx.FileIcons}
 	captureSvc := newCaptureServices(ui, baseCtx.Hyprland, baseCtx.Clipboard, baseCtx.Toast)
 	s.down.add(captureSvc.close)
 	s.down.addAsync(func() func() { return captureSvc.serve(s.session) })
@@ -815,7 +818,7 @@ func (s *shellStart) mount() {
 		popupHost = popups.New(popups.Deps{
 			App: application, Notifications: s.notifSvc, Config: cfg, Font: font, Sheet: theme.Sheet,
 			Outputs: primaryFirst, Look: notifyLook.Look, Spawner: s.ctx.Spawner, Apps: s.ctx.Apps, Now: s.ctx.Clock.Now,
-			Terminal: engine.FindTerminal("", s.ctx.Getenv),
+			Terminal: engine.FindTerminal("", s.ctx.Getenv), FileIcons: s.ctx.FileIcons,
 		})
 		s.ctx.Go(func() { popupHost.Run(s.ctx.Life()) })
 		s.down.add(followClockJumps(s.ctx.Clock, s.notifSvc))

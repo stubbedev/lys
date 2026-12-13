@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -94,6 +95,7 @@ func headlessDialogs(t *testing.T, a *app.Application, clock *fakeClock, adjust 
 			return dialogsurface.Open(a, s)
 		},
 		Invoke:   a.Invoke,
+		Icons:    widgets.NewFileIcons(a.Invoke),
 		KeySym:   a.KeySym,
 		Font:     treetest.Font(t),
 		Describe: func(string) (string, string) { return "App", "" },

@@ -323,7 +323,7 @@ func (d *dock) render() {
 
 func (d *dock) newEntry() *dockEntry {
 	e := &dockEntry{}
-	e.TaskButton, e.indicator = dockview.NewEntry(d.zoom, d.ctx.Invoke, func() bool { return e.app.minimized() })
+	e.TaskButton, e.indicator = dockview.NewEntry(d.zoom, d.ctx.fileIcons(), func() bool { return e.app.minimized() })
 	e.OnClick = func() { d.activate(e.app) }
 	e.SetOnPointer(func(ev widget.PointerEvent) bool {
 		switch {

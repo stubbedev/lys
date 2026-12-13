@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/preview"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/capture"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -78,13 +79,14 @@ func startHeadlessPreview(t *testing.T) *headlessPreview {
 	cfg.Launcher.Search.Providers = []config.LauncherSearchProvider{config.SearchFiles}
 	var layers []*app.LayerWindow
 	s := New(systemEdges(Deps{
-		MIME:    mime.Load(xdg.OS.DataSearchPath()),
-		Getenv:  os.Getenv,
-		Emoji:   modes.EmojiTable(os.Getenv),
-		Now:     time.Now,
-		Home:    home,
-		Windows: modes.WindowsOn(compositor.Detect(os.Getenv)),
-		Invoke:  a.Invoke,
+		MIME:      mime.Load(xdg.OS.DataSearchPath()),
+		Getenv:    os.Getenv,
+		Emoji:     modes.EmojiTable(os.Getenv),
+		Now:       time.Now,
+		Home:      home,
+		Windows:   modes.WindowsOn(compositor.Detect(os.Getenv)),
+		Invoke:    a.Invoke,
+		FileIcons: widgets.NewFileIcons(a.Invoke),
 		After: func(d time.Duration, fn func()) func() {
 			tm := time.AfterFunc(d, func() { a.Invoke(fn) })
 			return func() { tm.Stop() }

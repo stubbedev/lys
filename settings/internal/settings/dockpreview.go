@@ -42,7 +42,7 @@ func (p *dockPreview) draw(k *kit, cfg *config.Config, _ render.Font) widget.Wid
 		return offScreen(k, screenH, "settings-dock-preview-off")
 	}
 	shown := wallpaperScreen(k, screenH)
-	dock := dockview.Preview(cfg, dockSampleApps(cfg.Dock, p.apps), k.invoke)
+	dock := dockview.Preview(cfg, dockSampleApps(cfg.Dock, p.apps), k.fileIcons)
 	shown.AppendAligned(dock, dock.HAlign(), dock.VAlign())
 	return overflowing(shown)
 }

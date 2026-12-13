@@ -92,7 +92,7 @@ func TestKeptSourcesFollowTheSurfacesWatch(t *testing.T) {
 		Getenv: os.Getenv,
 		Emoji:  modes.EmojiTable(os.Getenv),
 		Now:    time.Now,
-		Invoke: h.loop.invoke, After: h.s.d.After, Config: h.s.d.Config, Open: h.s.d.Open, Font: h.s.d.Font, QuickLook: h.s.d.QuickLook,
+		Invoke: h.loop.invoke, FileIcons: h.s.d.FileIcons, After: h.s.d.After, Config: h.s.d.Config, Open: h.s.d.Open, Font: h.s.d.Font, QuickLook: h.s.d.QuickLook,
 		Search: h.s.d.Search, MonitorWidth: h.s.d.MonitorWidth,
 		Watch: recordWatch(func(paths []string) { watched = append(watched, paths) }),
 	}))

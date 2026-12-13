@@ -119,7 +119,7 @@ func (v *backgroundAppsView) row(a backgroundapps.App) *widget.Item {
 	row.SetEllipsize(true)
 	row.AddClass("background-apps-dropdown-row")
 	var icon widget.Widget = widget.NewThemeIcon(genericAppIcon, itemIconPx)
-	if named := widgets.NewAppIcon(a.Icon, itemIconPx, v.ctx.Invoke); named != nil {
+	if named := v.ctx.fileIcons().AppIcon(a.Icon, itemIconPx); named != nil {
 		icon = named
 	}
 	row.SetMedia(icon, widget.MediaTile)

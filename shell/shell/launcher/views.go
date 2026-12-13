@@ -28,7 +28,7 @@ func (s *Surface) buildViews(a *active) *views {
 	look := ui.look
 	look.Width = s.resolveWidth(ui)
 	st := launcherview.RowStyle{
-		Post: s.d.Invoke, Font: s.d.Font, Variants: s.d.Variants,
+		Icons: s.d.FileIcons, Font: s.d.Font, Variants: s.d.Variants,
 		IconPx: px(launcherview.SearchIconSize), ShowIcons: look.ShowIcons, Display: ui.display,
 	}
 	v := &views{pane: newPreviewPane(s.d, px, s.work.Go)}

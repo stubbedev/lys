@@ -229,12 +229,12 @@ type trayGlyph interface {
 }
 
 // trayGlyphEnv is what a tray glyph is built in: the device scale the
-// tray last drew at, what a pixmap reports to the tray, and the loop a
-// file icon posts its load to.
+// tray last drew at, what a pixmap reports to the tray, and what shows
+// a file icon.
 type trayGlyphEnv struct {
 	scale deviceScale
 	hooks trayPixmapHooks
-	post  func(func())
+	icons *widgets.FileIcons
 }
 
 // buildTrayIcon makes the widget for a source at px logical pixels; a
@@ -243,7 +243,7 @@ type trayGlyphEnv struct {
 func buildTrayIcon(src trayIconSource, px int, env trayGlyphEnv) trayGlyph {
 	switch src.kind {
 	case trayIconFile:
-		return widgets.NewAsyncFileIcon(src.name, trayFallbackIcon, px, env.post, nil)
+		return env.icons.Icon(widgets.FileIcon{Path: src.name, Fallback: trayFallbackIcon, Size: px}, nil)
 	case trayIconPixmap:
 		if g, err := newTrayPixmap(src.pixmap, px, env.scale, env.hooks); err == nil {
 			return g
@@ -723,7 +723,7 @@ func (m *systrayModule) updateIcon(e *trayEntry, look trayLook) {
 // buildLook fills the entry's slot: the icon centered, and the overlay
 // at half the icon size in its bottom-right corner.
 func (m *systrayModule) buildLook(e *trayEntry, look trayLook) {
-	px, env := m.iconPx(), trayGlyphEnv{scale: m.scale, hooks: m.pixmapHooks(), post: m.ctx.Invoke}
+	px, env := m.iconPx(), trayGlyphEnv{scale: m.scale, hooks: m.pixmapHooks(), icons: m.ctx.fileIcons()}
 	e.icon = buildTrayIcon(look.icon, px, env)
 	e.slot.Clear()
 	if !look.hasOverlay {

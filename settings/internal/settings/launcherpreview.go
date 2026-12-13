@@ -88,7 +88,7 @@ func drawLauncherOnScreen(k *kit, cfg *config.Config, font render.Font, state *l
 	look.Style = cfg.Launcher.Styles[state.style]
 	px := launcherview.ScaledPx(cfg)
 	variants := app.FontVariantsOf(font)
-	st := launcherview.RowStyle{Font: font, Variants: variants, IconPx: px(launcherview.SearchIconSize), ShowIcons: look.ShowIcons, Post: k.invoke}
+	st := launcherview.RowStyle{Font: font, Variants: variants, IconPx: px(launcherview.SearchIconSize), ShowIcons: look.ShowIcons, Icons: k.fileIcons}
 	rows := launcherSampleRows(state.query, cfg.Launcher)
 	column := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
 	noMatch := k.note("", "settings-preview-state")

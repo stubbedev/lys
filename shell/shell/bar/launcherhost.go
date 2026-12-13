@@ -54,6 +54,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		Apps:          ctx.Apps,
 		MIME:          ctx.MIME,
 		Invoke:        application.Invoke,
+		FileIcons:     ui.fileIcons,
 		Wallpapers:    sh.wallpapers,
 		FocusedOutput: sh.focused,
 		After: func(d time.Duration, fn func()) func() {

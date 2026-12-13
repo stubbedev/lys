@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
@@ -67,11 +68,12 @@ func startHeadlessPanel(t *testing.T) *headlessPanel {
 	var layer *app.LayerWindow
 	var layers []*app.LayerWindow
 	s := New(systemEdges(Deps{
-		MIME:   mime.Load(xdg.OS.DataSearchPath()),
-		Getenv: os.Getenv,
-		Emoji:  modes.EmojiTable(os.Getenv),
-		Now:    time.Now,
-		Invoke: a.Invoke,
+		MIME:      mime.Load(xdg.OS.DataSearchPath()),
+		Getenv:    os.Getenv,
+		Emoji:     modes.EmojiTable(os.Getenv),
+		Now:       time.Now,
+		Invoke:    a.Invoke,
+		FileIcons: widgets.NewFileIcons(a.Invoke),
 		After: func(d time.Duration, fn func()) func() {
 			tm := time.AfterFunc(d, func() { a.Invoke(fn) })
 			return func() { tm.Stop() }
