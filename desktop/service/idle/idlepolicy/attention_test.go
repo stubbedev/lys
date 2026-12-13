@@ -47,7 +47,7 @@ func TestWithoutAttentionEveryStageIsWatchedAndNoneFollows(t *testing.T) {
 	if got, want := p.Watched(Battery), p.Arms(Battery); !slices.Equal(got, want) {
 		t.Errorf("watched %v, want every arm %v", got, want)
 	}
-	if got := p.Followers(Battery, true); got != nil {
+	if got := p.Followers(Battery, DimStep{Hurried: true}); got != nil {
 		t.Errorf("followers %v without attention", got)
 	}
 	if p.Attending(Battery) {
@@ -71,28 +71,28 @@ func TestStagesAfterTheDimFollowItAtTheirOwnDistance(t *testing.T) {
 	if got, want := p.Watched(Battery), []Arm{{KeyboardBacklight, time.Minute}, {Dim, 2 * time.Minute}, {Lock, 90 * time.Second}}; !slices.Equal(got, want) {
 		t.Errorf("watched on battery %v, want %v: a lock set before the dim keeps its own watch", got, want)
 	}
-	if got, want := p.Followers(Battery, false), []Follow{{ScreenOff, 3 * time.Minute}, {Suspend, 13 * time.Minute}}; !slices.Equal(got, want) {
+	if got, want := p.Followers(Battery, DimStep{}), []Follow{{ScreenOff, 3 * time.Minute}, {Suspend, 13 * time.Minute}}; !slices.Equal(got, want) {
 		t.Errorf("followers on battery %v, want %v", got, want)
 	}
-	if got, want := p.Followers(AC, false), []Follow{{Lock, time.Minute}, {ScreenOff, 6 * time.Minute}}; !slices.Equal(got, want) {
+	if got, want := p.Followers(AC, DimStep{}), []Follow{{Lock, time.Minute}, {ScreenOff, 6 * time.Minute}}; !slices.Equal(got, want) {
 		t.Errorf("followers on AC %v, want %v", got, want)
 	}
 	p.Timeouts[Lock] = Timeouts{AC: mustTimeout(t, 4*time.Minute), Battery: Never}
-	if got, want := p.Followers(AC, false)[0], (Follow{Lock, 0}); got != want {
+	if got, want := p.Followers(AC, DimStep{})[0], (Follow{Lock, 0}); got != want {
 		t.Errorf("a lock at the dim's own timeout follows as %v, want %v: it must not lock a reader", got, want)
 	}
 }
 
 func TestAHurriedDimBringsTheLockAndTheScreenOffWithinTheGrace(t *testing.T) {
 	p := attentionPolicy(t, AttentionSooner)
-	if got, want := p.Followers(AC, true), []Follow{{Lock, AbsentGrace}, {ScreenOff, AbsentGrace}}; !slices.Equal(got, want) {
+	if got, want := p.Followers(AC, DimStep{Hurried: true}), []Follow{{Lock, AbsentGrace}, {ScreenOff, AbsentGrace}}; !slices.Equal(got, want) {
 		t.Errorf("hurried followers on AC %v, want %v", got, want)
 	}
-	if got, want := p.Followers(Battery, true), []Follow{{ScreenOff, AbsentGrace}, {Suspend, 13 * time.Minute}}; !slices.Equal(got, want) {
+	if got, want := p.Followers(Battery, DimStep{Hurried: true}), []Follow{{ScreenOff, AbsentGrace}, {Suspend, 13 * time.Minute}}; !slices.Equal(got, want) {
 		t.Errorf("hurried followers on battery %v, want %v: suspend keeps its distance", got, want)
 	}
 	p.Timeouts[Lock] = Timeouts{AC: mustTimeout(t, 4*time.Minute+10*time.Second), Battery: Never}
-	if got := p.Followers(AC, true)[0]; got.After != 10*time.Second {
+	if got := p.Followers(AC, DimStep{Hurried: true})[0]; got.After != 10*time.Second {
 		t.Errorf("a lock 10s after the dim, hurried: %v, want it no later", got)
 	}
 }

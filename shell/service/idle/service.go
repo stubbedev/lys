@@ -265,7 +265,7 @@ func (s *Service) lookedLocked(gen, round uint64, seen idlepolicy.Presence) {
 		feed.Notify(&s.changes)
 		return
 	}
-	for _, f := range s.policy.Followers(s.source, step.Hurried) {
+	for _, f := range s.policy.Followers(s.source, step) {
 		stage := f.Stage
 		s.timers = append(s.timers, s.afterFunc(f.After, func() { s.followed(gen, round, stage) }))
 	}

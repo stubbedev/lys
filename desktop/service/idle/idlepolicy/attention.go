@@ -87,11 +87,11 @@ func (p Policy) Watched(source PowerSource) []Arm {
 	return watched
 }
 
-// Followers are the stages that wait for the dim while attending on
-// source, each at its own distance after the dim, kept when the dim is
-// postponed. Hurried, the lock and screen-off stages come within
-// AbsentGrace of the dim.
-func (p Policy) Followers(source PowerSource, hurried bool) []Follow {
+// Followers are the stages that wait for the dim step makes while
+// attending on source, each at its own distance after the dim, kept
+// when the dim is postponed. A hurried step brings the lock and
+// screen-off stages within AbsentGrace of the dim.
+func (p Policy) Followers(source PowerSource, step DimStep) []Follow {
 	if !p.Attending(source) {
 		return nil
 	}
@@ -102,7 +102,7 @@ func (p Policy) Followers(source PowerSource, hurried bool) []Follow {
 			continue
 		}
 		after := a.After - dim
-		if hurried && (a.Stage == Lock || a.Stage == ScreenOff) {
+		if step.Hurried && (a.Stage == Lock || a.Stage == ScreenOff) {
 			after = min(after, AbsentGrace)
 		}
 		out = append(out, Follow{Stage: a.Stage, After: after})
