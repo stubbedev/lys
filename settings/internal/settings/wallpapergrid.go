@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"errors"
 	"log"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -22,8 +24,6 @@ const (
 	wallpaperTileW = 144
 	wallpaperTileH = 90
 )
-
-var picturesDir = wallpaper.PicturesDir
 
 var wallpaperGridRow rowOpt = func(r *rowSpec) {
 	r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newWallpaperGrid(k, s) }
@@ -59,13 +59,15 @@ type wallpaperGrid struct {
 	thumbs   *thumbCache
 	tiles    []*wallpaperTile
 	pictures string
+	unfound  error
 	dirs     []string
 	listed   bool
 	closed   bool
 }
 
 func newWallpaperGrid(k *kit, s slot) *wallpaperGrid {
-	g := &wallpaperGrid{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s, pictures: picturesDir()}
+	pictures, unfound := wallpaper.PicturesDir(xdg.OS)
+	g := &wallpaperGrid{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s, pictures: pictures, unfound: unfound}
 	g.AddClass("wallpaper-grid")
 	g.thumbs = newThumbCache(k, cachedThumb(thumbnail.New(thumbnail.Config{})), g.paintThumbs)
 	g.path = newFileEditor(k, s)
@@ -138,10 +140,11 @@ func (g *wallpaperGrid) show(l pictureListing) {
 		g.note.SetText(t.Get("settings-wallpaper-grid-empty", i18n.Str("folders", strings.Join(g.dirs, ", "))))
 	}
 	g.note.SetVisible(len(l.images) == 0)
-	if l.err != nil {
-		log.Printf("settings: %v", l.err)
+	err := errors.Join(g.unfound, l.err)
+	if err != nil {
+		log.Printf("settings: %v", err)
 	}
-	g.problem.Result(t.Get("settings-wallpaper-grid-failed"), l.err)
+	g.problem.Result(t.Get("settings-wallpaper-grid-failed"), err)
 }
 
 func (g *wallpaperGrid) paintThumbs() {

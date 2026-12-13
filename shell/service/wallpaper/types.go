@@ -205,16 +205,12 @@ func exists(path string) bool {
 	return err == nil
 }
 
-// PicturesDir is XDG_PICTURES_DIR, "" when the user has none: the
-// pictures folder WallpaperConfig.PickerDirs falls back to.
-func PicturesDir() string { return picturesDir(xdg.OS) }
-
-func picturesDir(env xdg.Env) string {
-	dir, ok, err := env.UserDir(xdg.Pictures)
-	if err != nil || !ok {
-		return ""
-	}
-	return dir
+// PicturesDir is env's XDG_PICTURES_DIR, "" when the user has none:
+// the pictures folder WallpaperConfig.PickerDirs falls back to. The
+// error reports a user-dirs.dirs that cannot say where it is.
+func PicturesDir(env xdg.Env) (string, error) {
+	dir, _, err := env.UserDir(xdg.Pictures)
+	return dir, err
 }
 
 // PickerImages lists the supported images of every directory, sorted by

@@ -2,12 +2,14 @@ package wallpaper
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/thumbnail"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 )
@@ -19,7 +21,7 @@ type Picker struct {
 	svc       *wallpaper.Service
 	config    func() *config.Config
 	setConfig func(path string, value any, done func(error))
-	pictures  func() string
+	pictures  func() (string, error)
 	thumbs    *thumbnail.Thumbnailer
 }
 
@@ -28,14 +30,17 @@ type Picker struct {
 // loop: the error that refused or lost it, or nil once it is saved.
 func (s *Shell) NewPicker(cfg func() *config.Config, setConfig func(path string, value any, done func(error))) *Picker {
 	return &Picker{
-		svc: s.svc, config: cfg, setConfig: setConfig, pictures: wallpaper.PicturesDir,
+		svc: s.svc, config: cfg, setConfig: setConfig, pictures: func() (string, error) { return wallpaper.PicturesDir(xdg.OS) },
 		thumbs: thumbnail.New(thumbnail.Config{}),
 	}
 }
 
-// Images lists the pictures of the picker's directories.
+// Images lists the pictures of the picker's directories. A pictures
+// folder user-dirs.dirs cannot say is left out, and the error names it.
 func (p *Picker) Images() ([]string, error) {
-	return wallpaper.PickerImages(p.config().Wallpaper.PickerDirs(p.pictures()))
+	pictures, err := p.pictures()
+	images, listErr := wallpaper.PickerImages(p.config().Wallpaper.PickerDirs(pictures))
+	return images, errors.Join(err, listErr)
 }
 
 // Shown is the image monitor shows, "" for none.

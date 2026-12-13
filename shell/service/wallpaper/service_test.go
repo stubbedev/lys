@@ -599,11 +599,21 @@ func TestPicturesDirIsTheUserPicturesDirectory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(config, "user-dirs.dirs"), []byte("XDG_DOCUMENTS_DIR=\"/docs\"\nXDG_PICTURES_DIR=\"/srv/pics\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := picturesDir(fakeEnv{"XDG_CONFIG_HOME": config}.get); got != "/srv/pics" {
-		t.Errorf("pictures dir = %q, want the one user-dirs.dirs sets", got)
+	if got, err := PicturesDir(fakeEnv{"XDG_CONFIG_HOME": config}.get); err != nil || got != "/srv/pics" {
+		t.Errorf("pictures dir = %q, %v; want the one user-dirs.dirs sets", got, err)
 	}
-	if got := picturesDir(fakeEnv{"XDG_CONFIG_HOME": t.TempDir()}.get); got != "" {
-		t.Errorf("pictures dir without user-dirs.dirs = %q, want none", got)
+	if got, err := PicturesDir(fakeEnv{"XDG_CONFIG_HOME": t.TempDir()}.get); err != nil || got != "" {
+		t.Errorf("pictures dir without user-dirs.dirs = %q, %v; want none", got, err)
+	}
+}
+
+func TestPicturesDirReportsAUserDirsItCannotRead(t *testing.T) {
+	config := t.TempDir()
+	if err := os.WriteFile(filepath.Join(config, "user-dirs.dirs"), []byte("XDG_PICTURES_DIR=Pictures\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := PicturesDir(fakeEnv{"XDG_CONFIG_HOME": config}.get); err == nil || got != "" {
+		t.Errorf("pictures dir from an unquoted value = %q, %v; want no folder and the error", got, err)
 	}
 }
 

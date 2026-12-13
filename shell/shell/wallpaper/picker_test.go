@@ -145,9 +145,25 @@ func TestPickerImagesComeFromTheConfiguredFolders(t *testing.T) {
 	}
 	cfg.Wallpaper.PickerDirectories = nil
 	cfg.Wallpaper.CyclingDirectory = two
-	p.pictures = func() string { return filepath.Dir(one) }
-	if dirs := cfg.Wallpaper.PickerDirs(p.pictures()); !slices.Equal(dirs, []string{two, filepath.Join(filepath.Dir(one), "Wallpapers")}) {
-		t.Errorf("default folders %v", dirs)
+	p.pictures = func() (string, error) { return filepath.Dir(one), nil }
+	if pictures, err := p.pictures(); err != nil || !slices.Equal(cfg.Wallpaper.PickerDirs(pictures), []string{two, filepath.Join(filepath.Dir(one), "Wallpapers")}) {
+		t.Errorf("default folders %v, %v", cfg.Wallpaper.PickerDirs(pictures), err)
+	}
+}
+
+func TestPickerImagesReportAPicturesFolderItCannotFind(t *testing.T) {
+	dir := files(t, "a.png")
+	cfg := config.Defaults()
+	cfg.Wallpaper.PickerDirectories = []string{dir}
+	p, _, _ := testPicker(t, cfg)
+	unreadable := errors.New("xdg: user dir XDG_PICTURES_DIR: value Pictures is not quoted")
+	p.pictures = func() (string, error) { return "", unreadable }
+	got, err := p.Images()
+	if !errors.Is(err, unreadable) {
+		t.Errorf("images error %v, want the pictures folder's", err)
+	}
+	if want := []string{filepath.Join(dir, "a.png")}; !slices.Equal(got, want) {
+		t.Errorf("images %v, want the configured folder's %v", got, want)
 	}
 }
 

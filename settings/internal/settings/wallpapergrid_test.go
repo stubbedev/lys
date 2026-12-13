@@ -132,6 +132,23 @@ func TestTheWallpaperGridSaysWhyItShowsNoPictures(t *testing.T) {
 	}
 }
 
+func TestTheWallpaperGridSaysWhenUserDirsCannotNameThePicturesFolder(t *testing.T) {
+	config := t.TempDir()
+	if err := os.WriteFile(filepath.Join(config, "user-dirs.dirs"), []byte("XDG_PICTURES_DIR=Pictures\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", config)
+	dir := t.TempDir()
+	savePNG(t, filepath.Join(dir, "a.png"), solidImage(8, 8, color.RGBA{R: 0xff, A: 0xff}))
+	_, g := wallpaperGridOf(t, "wallpaper:\n  picker-directories: ["+dir+"]\n")
+	if got := tilePaths(g); !slices.Equal(got, []string{filepath.Join(dir, "a.png")}) {
+		t.Errorf("the grid shows %v, want the configured folder's picture", got)
+	}
+	if !failedWith(g.problem, locale.T().Get("settings-wallpaper-grid-failed"), "XDG_PICTURES_DIR") {
+		t.Errorf("an unreadable user-dirs.dirs shows the problem %q over %q (shown %v)", g.problem.Text(), g.problem.detail.Text(), g.problem.Visible())
+	}
+}
+
 func TestTheThumbnailCacheDecodesOnePictureAtATimeOffTheLoop(t *testing.T) {
 	k := testKit(t, "")
 	var jobs []func()
