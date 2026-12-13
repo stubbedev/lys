@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/shell/keys"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/mail/internal/client/locale"
@@ -41,6 +42,11 @@ type Mail interface {
 	Move(ctx context.Context, ids []int64, folder string) ([]mailapi.Moved, error)
 	MoveTo(ctx context.Context, ids []int64, role string) ([]mailapi.Moved, error)
 	Delete(ctx context.Context, ids []int64) error
+	Body(ctx context.Context, id int64) (mailapi.Body, error)
+	Identities(ctx context.Context) ([]mailapi.Identity, error)
+	Send(ctx context.Context, d mailapi.Draft) ([]string, error)
+	SaveDraft(ctx context.Context, d mailapi.Draft) (mailapi.Saved, error)
+	Draft(ctx context.Context, id int64) (mailapi.Resumed, error)
 }
 
 type Confirmation struct {
@@ -59,6 +65,24 @@ type Host interface {
 	Choose(title string, options []string, chose func(i int))
 	OpenFile(path string)
 	QuickLook(path string)
+	OpenWindow(w WindowSpec) (ChildWindow, error)
+}
+
+type WindowSpec struct {
+	Title   string
+	Root    widget.Widget
+	OnKey   func(r *widget.Router, code uint32, mods app.Mods)
+	Closing func() bool
+	Closed  func()
+}
+
+type ChildWindow interface {
+	Focus(w widget.Widget) error
+	SetTitle(title string)
+	Toast(text string)
+	Confirm(q Confirmation)
+	ChooseFiles(title string, chose func(paths []string))
+	Close()
 }
 
 type Config struct {
@@ -115,15 +139,29 @@ func (c *Client) Close() {
 	c.reader.close()
 }
 
-func off[T any](c *Client, work func(ctx context.Context) (T, error), then func(T, error)) {
-	c.cfg.Host.Spawn(func() {
-		ctx, cancel := context.WithTimeout(c.ctx, callTimeout)
+type runner interface {
+	life() context.Context
+	host() Host
+}
+
+func (c *Client) life() context.Context { return c.ctx }
+
+func (c *Client) host() Host { return c.cfg.Host }
+
+func off[T any](r runner, work func(ctx context.Context) (T, error), then func(T, error)) {
+	offFor(r, callTimeout, work, then)
+}
+
+func offFor[T any](r runner, timeout time.Duration, work func(ctx context.Context) (T, error), then func(T, error)) {
+	life, h := r.life(), r.host()
+	h.Spawn(func() {
+		ctx, cancel := context.WithTimeout(life, timeout)
 		defer cancel()
 		v, err := work(ctx)
-		if c.ctx.Err() != nil {
+		if life.Err() != nil {
 			return
 		}
-		c.cfg.Host.Invoke(func() { then(v, err) })
+		h.Invoke(func() { then(v, err) })
 	})
 }
 
@@ -250,6 +288,30 @@ func (c *Client) sync() {
 					c.fail(locale.T().Get("mail-sync-failed"), err)
 				}
 			})
+	}
+}
+
+func (c *Client) compose(s Seed) { Compose(c.cfg, s, c.composed) }
+
+func (c *Client) composed(text string) {
+	if text != "" {
+		c.cfg.Host.Toast(text, nil)
+	}
+	src := c.messages.source()
+	if role := c.folderRole(src.Account(), src.Folder()); role == "drafts" || role == "sent" {
+		c.messages.reload()
+	}
+}
+
+func (c *Client) reply(all bool) {
+	if c.reader.current != 0 {
+		c.compose(Reply(c.reader.current, all))
+	}
+}
+
+func (c *Client) forward() {
+	if c.reader.current != 0 {
+		c.compose(Forward(c.reader.current))
 	}
 }
 

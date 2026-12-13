@@ -31,3 +31,4 @@ ld-refresh-cw-symbolic
 ld-save-symbolic
 ld-send-symbolic
 ld-trash-2-symbolic
+ld-x-symbolic

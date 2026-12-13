@@ -10,6 +10,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/mailto"
 )
 
 const lookupTimeout = 30 * time.Second
@@ -17,6 +18,7 @@ const lookupTimeout = 30 * time.Second
 type Host interface {
 	Envelope(ctx context.Context, id int64) (mailapi.Envelope, error)
 	Show(env mailapi.Envelope, token string)
+	Compose(to []mailapi.Address, token string)
 }
 
 type methods struct{ host Host }
@@ -27,6 +29,22 @@ func Serve(conn *dbus.Conn, host Host) (func(), error) {
 		return nil, fmt.Errorf("serve %s: %w", mailapi.AppBusName, err)
 	}
 	return release, nil
+}
+
+func (m methods) Compose(to []string, token string) *dbus.Error {
+	if len(to) > mailto.MaxAddrs {
+		return dbusx.InvalidArgs(fmt.Sprintf("%d addresses: want at most %d", len(to), mailto.MaxAddrs))
+	}
+	list := make([]mailapi.Address, 0, len(to))
+	for _, s := range to {
+		addrs, err := mailto.Addresses(s)
+		if err != nil || len(addrs) != 1 {
+			return dbusx.InvalidArgs(fmt.Sprintf("compose to %q: want one address", s))
+		}
+		list = append(list, addrs[0])
+	}
+	m.host.Compose(list, token)
+	return nil
 }
 
 func (m methods) Open(id int64, token string) *dbus.Error {

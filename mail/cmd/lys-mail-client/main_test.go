@@ -16,11 +16,16 @@ func TestMain(m *testing.M) { testhome.Run(m) }
 
 func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
 
-func runCaptured(t *testing.T, args ...string) (stdout, stderr string, code appcli.Status, runs []client.Mode) {
+type ran struct {
+	mode client.Mode
+	uri  string
+}
+
+func runCaptured(t *testing.T, args ...string) (stdout, stderr string, code appcli.Status, runs []ran) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code = run(args, &out, &errOut, func(mode client.Mode) error {
-		runs = append(runs, mode)
+	code = run(args, &out, &errOut, func(mode client.Mode, uri string) error {
+		runs = append(runs, ran{mode: mode, uri: uri})
 		return nil
 	})
 	return out.String(), errOut.String(), code, runs
@@ -38,7 +43,7 @@ func TestHelpAndVersionShowNothing(t *testing.T) {
 }
 
 func TestWhatTheCommandDoesNotTakeIsAUsageError(t *testing.T) {
-	for _, args := range [][]string{{"--bogus"}, {"inbox"}, {"--service", "x"}} {
+	for _, args := range [][]string{{"--bogus"}, {"inbox"}, {"--service", "x"}, {"--service", "mailto:a@b"}, {"mailto:not an address"}, {"mailto:a@b", "mailto:c@d"}} {
 		stdout, stderr, code, runs := runCaptured(t, args...)
 		if code != appcli.Misused || stdout != "" || !strings.HasPrefix(stderr, "error: ") || runs != nil {
 			t.Errorf("lys-mail-client %q: code %d stdout %q stderr %q runs %v", args, code, stdout, stderr, runs)
@@ -47,17 +52,20 @@ func TestWhatTheCommandDoesNotTakeIsAUsageError(t *testing.T) {
 }
 
 func TestTheServiceWaitsAndAWindowOpensOtherwise(t *testing.T) {
-	if _, _, code, runs := runCaptured(t, "--service"); code != appcli.OK || len(runs) != 1 || runs[0] != client.Service {
+	if _, _, code, runs := runCaptured(t, "--service"); code != appcli.OK || len(runs) != 1 || runs[0] != (ran{mode: client.Service}) {
 		t.Errorf("--service: code %d ran %v", code, runs)
 	}
-	if _, _, code, runs := runCaptured(t); code != appcli.OK || len(runs) != 1 || runs[0] != client.Window {
+	if _, _, code, runs := runCaptured(t); code != appcli.OK || len(runs) != 1 || runs[0] != (ran{mode: client.Window}) {
 		t.Errorf("no argument: code %d ran %v", code, runs)
+	}
+	if _, _, code, runs := runCaptured(t, "mailto:ada@example.org?subject=Hi"); code != appcli.OK || len(runs) != 1 || runs[0] != (ran{mode: client.Window, uri: "mailto:ada@example.org?subject=Hi"}) {
+		t.Errorf("a mailto: URI: code %d ran %v", code, runs)
 	}
 }
 
 func TestAClientThatFailsSaysWhy(t *testing.T) {
 	var errOut bytes.Buffer
-	code := run(nil, &bytes.Buffer{}, &errOut, func(client.Mode) error { return errors.New("mail: connect: no compositor") })
+	code := run(nil, &bytes.Buffer{}, &errOut, func(client.Mode, string) error { return errors.New("mail: connect: no compositor") })
 	if code != appcli.Failed || errOut.String() != "lys-mail-client: mail: connect: no compositor\n" {
 		t.Errorf("code %d stderr %q", code, errOut.String())
 	}

@@ -2,11 +2,12 @@
 Type=Application
 Name=Lys Mail
 GenericName=Mail Client
-Comment=Read your mail
-Exec=lys-mail-client
+Comment=Read and write your mail
+Exec=lys-mail-client %u
 Icon=lys-mail-client
 Terminal=false
 Categories=Network;Email;
+MimeType=x-scheme-handler/mailto;
 Keywords=mail;email;inbox;message;lys;
 StartupNotify=true
 StartupWMClass=dev.stubbe.lys.mail

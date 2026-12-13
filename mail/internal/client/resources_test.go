@@ -31,13 +31,16 @@ func resource(t *testing.T, name string) *desktopentry.KeyFile {
 
 func TestTheDesktopFileStartsTheClientMatchedToItsWindow(t *testing.T) {
 	kf := resource(t, mailapi.AppID+".desktop")
-	for key, want := range map[string]string{"StartupWMClass": mailapi.AppID, "Icon": Program, "Exec": Program, "Type": "Application"} {
+	for key, want := range map[string]string{"StartupWMClass": mailapi.AppID, "Icon": Program, "Exec": Program + " %u", "Type": "Application"} {
 		if got, _ := kf.String(desktopentry.DesktopGroup, key); got != want {
 			t.Errorf("%s=%q, want %q", key, got, want)
 		}
 	}
 	if got := kf.List(desktopentry.DesktopGroup, "Categories"); !slices.Contains(got, "Email") {
 		t.Errorf("Categories= lists %v, want Email among them", got)
+	}
+	if got := kf.List(desktopentry.DesktopGroup, "MimeType"); !slices.Equal(got, []string{"x-scheme-handler/mailto"}) {
+		t.Errorf("MimeType= lists %v, want the mailto: handler alone", got)
 	}
 }
 

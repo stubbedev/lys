@@ -35,6 +35,7 @@ type reader struct {
 	c       *Client
 	root    *widget.Box
 	banner  *widget.Banner
+	actions *widget.Box
 	files   *widget.Box
 	view    *preview.View
 	empty   *widget.Box
@@ -56,6 +57,20 @@ func newReader(c *Client) *reader {
 	r.banner = widget.NewBanner(c.cfg.Font, widgets.TextPx(styling.Body, 1), locale.T().Get("mail-remote-blocked"), locale.T().Get("mail-remote-show"))
 	r.banner.AddClass("mail-remote")
 	r.banner.OnButton = r.allowRemote
+	r.actions = widget.NewBox(widget.Row, th.Spacing, th.Padding)
+	r.actions.AddClass("mail-reader-actions", css.Toolbar)
+	for _, a := range []struct {
+		key string
+		do  func()
+	}{{"mail-reply", func() { c.reply(false) }}, {"mail-reply-all", func() { c.reply(true) }}, {"mail-forward", c.forward}} {
+		b := widget.NewButton(widget.NewLabel(c.cfg.Font, widgets.TextPx(styling.Body, 1), locale.T().Get(a.key), 0), 0, 0)
+		b.AddClass(css.Flat)
+		b.SetTooltip(locale.T().Get(a.key + "-tooltip"))
+		b.SetAccessibleName(locale.T().Get(a.key))
+		b.OnClick = a.do
+		r.actions.AppendAligned(b, false, widget.AlignCenter)
+	}
+	r.actions.SetVisible(false)
 	r.files = widget.NewBox(widget.Row, th.Spacing, th.Padding)
 	r.files.AddClass("mail-attachments")
 	r.files.SetAccessibleName(locale.T().Get("mail-attachments"))
@@ -64,6 +79,7 @@ func newReader(c *Client) *reader {
 	r.empty.Append(widgets.EmptyState(c.cfg.Font, widgets.TextPx(styling.Body, 1), "ld-mail-symbolic", locale.T().Get("mail-no-message"), ""), true)
 	r.root = widget.NewBox(widget.Column, 0, 0)
 	r.root.AddClass("mail-reader")
+	r.root.Append(r.actions, false)
 	r.root.Append(r.banner, false)
 	r.root.Append(r.files, false)
 	r.root.Append(r.view.Root(), true)
@@ -115,6 +131,7 @@ func (r *reader) show(id int64, subj string) {
 		r.path = o.path
 		r.empty.SetVisible(false)
 		r.view.Root().SetVisible(true)
+		r.actions.SetVisible(true)
 		r.view.Show(o.path)
 		r.banner.SetRevealed(len(o.remote) > 0 && !remote)
 		r.attach(id, o.attachments)

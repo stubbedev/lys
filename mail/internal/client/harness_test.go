@@ -43,16 +43,17 @@ type shownMail struct {
 }
 
 type fakeMail struct {
-	t        *testing.T
-	mu       sync.Mutex
-	accounts []mailapi.Account
-	folders  map[string][]mailapi.Folder
-	lists    map[Source][]mailapi.Summary
-	threads  map[int64][]mailapi.Summary
-	shown    map[int64]shownMail
-	parts    map[string]string
-	err      error
-	calls    []string
+	t         *testing.T
+	mu        sync.Mutex
+	accounts  []mailapi.Account
+	folders   map[string][]mailapi.Folder
+	lists     map[Source][]mailapi.Summary
+	threads   map[int64][]mailapi.Summary
+	shown     map[int64]shownMail
+	parts     map[string]string
+	err       error
+	calls     []string
+	composing *composeMail
 }
 
 func newFakeMail(t *testing.T) *fakeMail {
@@ -234,6 +235,7 @@ type harness struct {
 	drained chan struct{}
 	spawned atomic.Int64
 	work    sync.WaitGroup
+	windows []*fakeWindow
 }
 
 func newHarness(t *testing.T, mail *fakeMail) *harness {
@@ -436,20 +438,6 @@ func (f *fakeMail) eachID(ids []int64, fn func(src Source, at int)) error {
 		fn(src, at)
 	}
 	return nil
-}
-
-func (f *fakeMail) Envelope(_ context.Context, id int64) (mailapi.Envelope, error) {
-	if err := f.record("Envelope %d", id); err != nil {
-		return mailapi.Envelope{}, err
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	src, at, ok := f.locate(id)
-	if !ok {
-		return mailapi.Envelope{}, dbus.Error{Name: mailapi.ErrNoSuchMessage, Body: []any{"gone"}}
-	}
-	m := f.lists[src][at]
-	return mailapi.Envelope{ID: id, Account: src.Account(), Folder: src.Folder(), Subject: m.Subject}, nil
 }
 
 func (f *fakeMail) Search(_ context.Context, terms string, before int64, limit uint32) ([]mailapi.Summary, error) {

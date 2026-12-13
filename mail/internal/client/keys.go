@@ -7,6 +7,8 @@ import (
 	"github.com/stubbedev/lys/shell/shell/keys"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/mail/mailto"
 )
 
 func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {
@@ -24,6 +26,7 @@ func typing(r *widget.Router) bool {
 func (c *Client) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	held := mods & (app.ModCtrl | app.ModAlt | app.ModSuper | app.ModShift)
 	plain, ctrl, shift := held == 0, held == app.ModCtrl, held == app.ModShift
+	ctrlShift := held == app.ModCtrl|app.ModShift
 	inList := r.Focused() == widget.Widget(c.messages.list)
 	switch {
 	case typing(r):
@@ -41,6 +44,14 @@ func (c *Client) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 		c.toggleFlag()
 	case ctrl && sym == 'm':
 		c.moveTo()
+	case ctrl && sym == 'n':
+		c.compose(NewMessage(mailto.Mail{}))
+	case ctrl && sym == 'r':
+		c.reply(false)
+	case ctrlShift && sym == 'r':
+		c.reply(true)
+	case ctrl && sym == 'l':
+		c.forward()
 	case plain && sym == xkb.KeyDelete:
 		c.trash(false)
 	case shift && sym == xkb.KeyDelete:

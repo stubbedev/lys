@@ -21,10 +21,17 @@ func TestMain(m *testing.M) { testhome.Run(m) }
 func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSession(t) }
 
 type host struct {
-	mu    sync.Mutex
-	known map[int64]mailapi.Envelope
-	err   error
-	shown []string
+	mu       sync.Mutex
+	known    map[int64]mailapi.Envelope
+	err      error
+	shown    []string
+	composed []string
+}
+
+func (h *host) Compose(to []mailapi.Address, token string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.composed = append(h.composed, fmt.Sprintf("%v %s", to, token))
 }
 
 func (h *host) Envelope(_ context.Context, id int64) (mailapi.Envelope, error) {
@@ -91,5 +98,33 @@ func TestTheNameIsServedOnce(t *testing.T) {
 	t.Cleanup(release)
 	if _, err := Serve(bus.Conn(t), &host{}); !errors.Is(err, dbusx.ErrNameTaken) {
 		t.Fatalf("a second client took the name: %v", err)
+	}
+}
+
+func TestComposeOpensAMessageToItsAddressesAndRefusesWhatIsNone(t *testing.T) {
+	bus := dbustest.Start(t)
+	h := &host{}
+	release, err := Serve(bus.Conn(t), h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	app := mailapi.NewApp(bus.Conn(t))
+	ctx := context.Background()
+	if err := app.Compose(ctx, []string{"Ada <ada@example.org>", "grace@navy.example"}, "tok"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Compose(ctx, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]string{{"ada"}, {"a@x, b@y"}, {"a@x\nBcc: b@y"}} {
+		if err := app.Compose(ctx, bad, ""); errorName(err) != dbusx.ErrInvalidArgs {
+			t.Errorf("compose to %q: %v", bad, err)
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if want := []string{"[{Ada ada@example.org} { grace@navy.example}] tok", "[] "}; fmt.Sprint(h.composed) != fmt.Sprint(want) {
+		t.Fatalf("composed %q, want %q", h.composed, want)
 	}
 }

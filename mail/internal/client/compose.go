@@ -1,0 +1,575 @@
+package client
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/desktop/styling"
+	"github.com/stubbedev/lys/lib/intconv"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/shell/shell/keys"
+	"github.com/stubbedev/lys/ui/app"
+	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
+
+	"github.com/stubbedev/lys/mail/internal/client/locale"
+	"github.com/stubbedev/lys/mail/mailapi"
+	"github.com/stubbedev/lys/mail/mailto"
+)
+
+const (
+	sendTimeout = 10 * time.Minute
+	sendIcon    = "ld-send-symbolic"
+	saveIcon    = "ld-save-symbolic"
+	attachIcon  = "ld-file-symbolic"
+	removeIcon  = "ld-x-symbolic"
+	composeIcon = "ld-pencil-symbolic"
+)
+
+type seedKind uint8
+
+const (
+	seedNew seedKind = iota
+	seedReply
+	seedReplyAll
+	seedForward
+	seedDraft
+)
+
+type Seed struct {
+	kind seedKind
+	id   int64
+	mail mailto.Mail
+}
+
+func NewMessage(m mailto.Mail) Seed { return Seed{kind: seedNew, mail: m} }
+
+func Reply(id int64, all bool) Seed {
+	if all {
+		return Seed{kind: seedReplyAll, id: id}
+	}
+	return Seed{kind: seedReply, id: id}
+}
+
+func Forward(id int64) Seed { return Seed{kind: seedForward, id: id} }
+
+func Resume(id int64) Seed { return Seed{kind: seedDraft, id: id} }
+
+type attached struct {
+	name  string
+	size  int64
+	path  string
+	media string
+	part  mailapi.Part
+}
+
+func (a attached) local() bool { return a.path != "" }
+
+type prepared struct {
+	identities []mailapi.Identity
+	identity   mailapi.Identity
+	to, cc     []mailapi.Address
+	bcc        []mailapi.Address
+	subject    string
+	text       string
+	reply      int64
+	replaces   int64
+	attached   []attached
+}
+
+var errNoIdentity = errors.New("no account to send from")
+
+func partsOf(id int64, list []mailapi.Attachment) []attached {
+	out := make([]attached, len(list))
+	for i, a := range list {
+		out[i] = attached{name: fileName(a.Name, a.Part), size: a.Size, part: mailapi.Part{Message: id, Part: a.Part}}
+	}
+	return out
+}
+
+func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prepared, error) {
+	ids, err := mail.Identities(ctx)
+	if err != nil {
+		return prepared{}, err
+	}
+	if len(ids) == 0 {
+		return prepared{}, errNoIdentity
+	}
+	p := prepared{identities: ids, identity: ids[0]}
+	mine := func(addr string) bool {
+		return slices.ContainsFunc(ids, func(id mailapi.Identity) bool { return sameAddress(id.Address, addr) })
+	}
+	switch s.kind {
+	case seedNew:
+		p.to, p.cc, p.bcc, p.subject = s.mail.To, s.mail.Cc, s.mail.Bcc, s.mail.Subject
+		p.text = s.mail.Body + signatureBlock(p.identity.Signature)
+	case seedReply, seedReplyAll, seedForward:
+		env, err := mail.Envelope(ctx, s.id)
+		if err != nil {
+			return prepared{}, err
+		}
+		b, err := mail.Body(ctx, s.id)
+		if err != nil {
+			return prepared{}, err
+		}
+		p.identity, _ = identityFor(ids, env.Account, slices.Concat(env.To, env.Cc))
+		sig := signatureBlock(p.identity.Signature)
+		if s.kind == seedForward {
+			p.subject = forwardSubject(env.Subject)
+			p.text = "\n\n" + forwardHeader(env, zone) + "\n" + strings.TrimRight(plainLines(b.Text), "\n") + "\n" + sig
+			p.attached = partsOf(s.id, b.Attachments)
+			break
+		}
+		p.to, p.cc = replyRecipients(env, mine, s.kind == seedReplyAll)
+		p.subject, p.reply = replySubject(env.Subject), s.id
+		p.text = "\n\n" + attribution(env, zone) + "\n" + quoted(b.Text) + sig
+	case seedDraft:
+		r, err := mail.Draft(ctx, s.id)
+		if err != nil {
+			return prepared{}, err
+		}
+		d := r.Draft
+		at := slices.IndexFunc(ids, func(id mailapi.Identity) bool { return id.Account == d.Account && sameAddress(id.Address, d.From) })
+		if at >= 0 {
+			p.identity = ids[at]
+		} else {
+			p.identity, _ = identityFor(ids, d.Account, nil)
+		}
+		p.to, p.cc, p.bcc, p.subject, p.text = d.To, d.Cc, d.Bcc, d.Subject, plainLines(d.Text)
+		p.reply, p.replaces = d.Reply, d.Replaces
+		p.attached = partsOf(s.id, r.Attachments)
+		for i := range p.attached {
+			if at := slices.IndexFunc(d.Parts, func(pt mailapi.Part) bool { return pt.Part == p.attached[i].part.Part }); at >= 0 {
+				p.attached[i].part = d.Parts[at]
+			}
+		}
+	}
+	return p, nil
+}
+
+type composer struct {
+	cfg        Config
+	ctx        context.Context
+	cancel     context.CancelFunc
+	after      func(text string)
+	win        ChildWindow
+	root       *widget.Box
+	from       *widget.Dropdown
+	to, cc     *widget.Entry
+	bcc        *widget.Entry
+	subject    *widget.Entry
+	text       *widget.TextArea
+	files      *widget.Box
+	identities []mailapi.Identity
+	identity   int
+	attached   []attached
+	reply      int64
+	replaces   int64
+	changed    bool
+	busy       bool
+}
+
+func (m *composer) life() context.Context { return m.ctx }
+
+func (m *composer) host() Host { return m.cfg.Host }
+
+func Compose(cfg Config, s Seed, after func(text string)) {
+	m := &composer{cfg: cfg, after: after}
+	m.ctx, m.cancel = context.WithCancel(context.Background())
+	off(m, func(ctx context.Context) (prepared, error) { return s.prepare(ctx, cfg.Mail, cfg.Zone) },
+		func(p prepared, err error) {
+			if err != nil {
+				m.cancel()
+				key := "mail-compose-failed"
+				if errors.Is(err, errNoIdentity) {
+					key = "mail-compose-no-account"
+				}
+				log.Printf("mail: compose: %v", err)
+				cfg.Host.Toast(locale.T().Get(key), nil)
+				return
+			}
+			m.open(p)
+		})
+}
+
+func (m *composer) entry(name string, value []mailapi.Address) *widget.Entry {
+	e := widget.NewEntry(m.cfg.Font, widgets.TextPx(styling.Body, 1), 0)
+	e.SetAccessibleName(name)
+	e.SetText(mailto.Format(value))
+	e.OnChanged = func(string) { m.changed = true }
+	return e
+}
+
+func (m *composer) button(icon, key string, do func()) *widget.Button {
+	b := widget.NewButton(widget.NewButtonContent(m.cfg.Font, widgets.TextPx(styling.Body, 1), icon, locale.T().Get(key)), 0, 0)
+	b.AddClass(css.Flat)
+	b.SetTooltip(locale.T().Get(key + "-tooltip"))
+	b.SetAccessibleName(locale.T().Get(key))
+	b.OnClick = do
+	return b
+}
+
+func identityLabel(id mailapi.Identity) string {
+	return mailto.Format([]mailapi.Address{{Name: id.Name, Addr: id.Address}})
+}
+
+func (m *composer) open(p prepared) {
+	t := locale.T()
+	th := widget.Current()
+	px := widgets.TextPx(styling.Body, 1)
+	m.identities, m.attached, m.reply, m.replaces = p.identities, p.attached, p.reply, p.replaces
+	m.identity = max(0, slices.Index(p.identities, p.identity))
+	labels := make([]string, len(p.identities))
+	for i, id := range p.identities {
+		labels[i] = identityLabel(id)
+	}
+	m.from = widget.NewDropdown(m.cfg.Font, px, labels, m.identity)
+	m.from.SetAccessibleName(t.Get("mail-field-from"))
+	m.from.OnSelect = m.chooseIdentity
+	m.to, m.cc, m.bcc = m.entry(t.Get("mail-field-to"), p.to), m.entry(t.Get("mail-field-cc"), p.cc), m.entry(t.Get("mail-field-bcc"), p.bcc)
+	m.subject = widget.NewEntry(m.cfg.Font, px, 0)
+	m.subject.SetAccessibleName(t.Get("mail-field-subject"))
+	m.subject.SetText(p.subject)
+	m.subject.OnChanged = func(s string) {
+		m.changed = true
+		m.win.SetTitle(m.title())
+	}
+	m.text = widget.NewTextArea(m.cfg.Font, px, 0)
+	m.text.SetWrap(true)
+	m.text.SetAccessibleName(t.Get("mail-compose-text"))
+	m.text.SetText(p.text)
+	m.text.OnChanged = func() { m.changed = true }
+	fields := widget.NewGrid(th.Spacing, th.Spacing/2)
+	for row, f := range []struct {
+		key     string
+		control widget.Widget
+	}{{"mail-field-from", m.from}, {"mail-field-to", m.to}, {"mail-field-cc", m.cc}, {"mail-field-bcc", m.bcc}, {"mail-field-subject", m.subject}} {
+		label := widget.NewLabel(m.cfg.Font, px, t.Get(f.key), 0)
+		label.AddClass(css.DimLabel)
+		fields.Attach(label, 0, row, 1, 1)
+		fields.Attach(f.control, 1, row, 1, 1)
+	}
+	bar := widget.NewBox(widget.Row, th.Spacing, th.Padding)
+	bar.AddClass("mail-compose-bar", css.Toolbar)
+	bar.AppendAligned(m.button(sendIcon, "mail-compose-send", m.send), false, widget.AlignCenter)
+	bar.AppendAligned(m.button(saveIcon, "mail-compose-save", m.save), false, widget.AlignCenter)
+	bar.AppendAligned(m.button(attachIcon, "mail-compose-attach", m.attach), false, widget.AlignCenter)
+	m.files = widget.NewBox(widget.Row, th.Spacing, 0)
+	m.files.AddClass("mail-compose-attachments")
+	m.files.SetAccessibleName(t.Get("mail-attachments"))
+	scroll := widget.NewScroll(m.text)
+	scroll.VerticalOnly, scroll.FillX, scroll.FillY = true, true, true
+	form := widget.NewBox(widget.Column, th.Spacing, th.Padding)
+	form.Append(fields, false)
+	form.Append(m.files, false)
+	form.Append(scroll, true)
+	m.root = widget.NewBox(widget.Column, 0, 0)
+	m.root.SetElement("window")
+	m.root.AddClass("mail-compose")
+	if m.cfg.Sheet != nil {
+		m.root.AttachStylesheet(m.cfg.Sheet)
+	}
+	m.root.Append(bar, false)
+	m.root.Append(widget.NewSeparator(widget.Horizontal), false)
+	m.root.Append(form, true)
+	m.relistFiles()
+	win, err := m.cfg.Host.OpenWindow(WindowSpec{
+		Title: m.title(), Root: m.root, OnKey: keys.OnKey(m.cfg.KeySym, m.key), Closing: m.closing, Closed: m.cancel,
+	})
+	if err != nil {
+		m.cancel()
+		log.Printf("mail: open the compose window: %v", err)
+		m.cfg.Host.Toast(locale.T().Get("mail-compose-failed"), nil)
+		return
+	}
+	m.win = win
+	m.changed = false
+	first := widget.Widget(m.text)
+	if len(p.to) == 0 {
+		first = m.to
+	}
+	if err := win.Focus(first); err != nil {
+		log.Printf("mail: focus the compose window: %v", err)
+	}
+}
+
+func (m *composer) title() string {
+	if s := strings.TrimSpace(m.subject.Text()); s != "" {
+		return s
+	}
+	return locale.T().Get("mail-compose-title")
+}
+
+func (m *composer) chooseIdentity(i int) {
+	if i < 0 || i >= len(m.identities) || i == m.identity {
+		return
+	}
+	old := m.identities[m.identity]
+	m.identity = i
+	m.text.SetText(withSignature(m.text.Text(), old.Signature, m.identities[i].Signature))
+	m.changed = true
+}
+
+func (m *composer) relistFiles() {
+	m.files.Clear()
+	m.files.SetVisible(len(m.attached) > 0)
+	t := locale.T()
+	font, small := m.cfg.Font, widgets.TextPx(styling.Caption, 1)
+	for i, a := range m.attached {
+		size := i18n.Shell().ByteSize(uint64(max(a.size, 0)))
+		row := widget.NewBox(widget.Row, widget.Current().Spacing/2, 0)
+		row.AppendAligned(widget.NewThemeIcon(attachmentIcon, iconPx), false, widget.AlignCenter)
+		label := widget.NewLabel(font, small, a.name+" ("+size+")", 0)
+		label.SetEllipsize(widget.EllipsizeMiddle)
+		label.SetMaxWidthChars(nameChars / 2)
+		row.AppendAligned(label, false, widget.AlignCenter)
+		remove := widget.NewButton(widget.NewThemeIcon(removeIcon, iconPx), 0, 0)
+		remove.AddClass(css.Ghost, css.Icon, css.Small)
+		remove.SetTooltip(t.Get("mail-compose-remove", i18n.Str("name", a.name)))
+		remove.SetAccessibleName(t.Get("mail-compose-remove", i18n.Str("name", a.name)))
+		remove.OnClick = func() { m.remove(i) }
+		row.AppendAligned(remove, false, widget.AlignCenter)
+		m.files.AppendAligned(row, false, widget.AlignCenter)
+	}
+}
+
+func (m *composer) remove(i int) {
+	if i < 0 || i >= len(m.attached) {
+		return
+	}
+	m.attached = slices.Delete(m.attached, i, i+1)
+	m.changed = true
+	m.relistFiles()
+}
+
+func (m *composer) attach() {
+	m.win.ChooseFiles(locale.T().Get("mail-compose-attach"), func(paths []string) {
+		off(m, func(context.Context) ([]attached, error) {
+			out := make([]attached, 0, len(paths))
+			for _, p := range paths {
+				info, err := os.Stat(p)
+				if err != nil {
+					return nil, err
+				}
+				if !info.Mode().IsRegular() {
+					return nil, fmt.Errorf("attach %s: not a file", p)
+				}
+				media, err := m.cfg.MIME.TypeOfFile(p)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, attached{name: filepath.Base(p), size: info.Size(), path: p, media: media})
+			}
+			return out, nil
+		}, func(more []attached, err error) {
+			if err != nil {
+				m.fail("mail-compose-attach-failed", err)
+				return
+			}
+			m.attached = append(m.attached, more...)
+			m.changed = true
+			m.relistFiles()
+		})
+	})
+}
+
+func (m *composer) fail(key string, err error) {
+	log.Printf("mail: %v", err)
+	m.win.Toast(locale.T().Get(key))
+}
+
+type fieldError struct {
+	field *widget.Entry
+	key   string
+	err   error
+}
+
+func (m *composer) draft() (mailapi.Draft, *fieldError) {
+	var lists [3][]mailapi.Address
+	for i, f := range [...]struct {
+		entry *widget.Entry
+		key   string
+	}{{m.to, "mail-field-to"}, {m.cc, "mail-field-cc"}, {m.bcc, "mail-field-bcc"}} {
+		list, err := mailto.Addresses(f.entry.Text())
+		if err != nil {
+			return mailapi.Draft{}, &fieldError{field: f.entry, key: f.key, err: err}
+		}
+		lists[i] = list
+	}
+	id := m.identities[m.identity]
+	d := mailapi.Draft{
+		Account: id.Account, From: id.Address, To: lists[0], Cc: lists[1], Bcc: lists[2],
+		Subject: m.subject.Text(), Text: m.text.Text(), Reply: m.reply, Replaces: m.replaces,
+		Parts: []mailapi.Part{}, Files: []mailapi.File{},
+	}
+	for _, a := range m.attached {
+		if !a.local() {
+			d.Parts = append(d.Parts, a.part)
+		}
+	}
+	return d, nil
+}
+
+func (m *composer) invalid(fe *fieldError) {
+	log.Printf("mail: compose: %v", fe.err)
+	m.win.Toast(locale.T().Get("mail-compose-bad-address", i18n.Str("field", locale.T().Get(fe.key))))
+	if err := m.win.Focus(fe.field); err != nil {
+		log.Printf("mail: %v", err)
+	}
+}
+
+func withFiles[T any](ctx context.Context, d mailapi.Draft, local []attached, call func(ctx context.Context, d mailapi.Draft) (T, error)) (T, error) {
+	var zero T
+	files := make([]*os.File, 0, len(local))
+	defer func() {
+		for _, f := range files {
+			_ = f.Close()
+		}
+	}()
+	for _, a := range local {
+		f, err := os.Open(a.path)
+		if err != nil {
+			return zero, err
+		}
+		files = append(files, f)
+		d.Files = append(d.Files, mailapi.File{Name: a.name, Type: a.media, Data: dbus.UnixFD(intconv.Must[int32](f.Fd()))})
+	}
+	return call(ctx, d)
+}
+
+func (m *composer) locals() []attached {
+	return slices.DeleteFunc(slices.Clone(m.attached), func(a attached) bool { return !a.local() })
+}
+
+func (m *composer) send() {
+	if m.busy {
+		return
+	}
+	d, fe := m.draft()
+	if fe != nil {
+		m.invalid(fe)
+		return
+	}
+	if len(d.To)+len(d.Cc)+len(d.Bcc) == 0 {
+		m.win.Toast(locale.T().Get("mail-compose-no-recipient"))
+		if err := m.win.Focus(m.to); err != nil {
+			log.Printf("mail: %v", err)
+		}
+		return
+	}
+	m.busy = true
+	local := m.locals()
+	offFor(m, sendTimeout, func(ctx context.Context) ([]string, error) {
+		return withFiles(ctx, d, local, m.cfg.Mail.Send)
+	}, func(problems []string, err error) {
+		m.busy = false
+		if err != nil {
+			m.fail("mail-compose-send-failed", err)
+			return
+		}
+		key := "mail-compose-sent"
+		if len(problems) > 0 {
+			key = "mail-compose-sent-incomplete"
+			log.Printf("mail: sent, but: %s", strings.Join(problems, "; "))
+		}
+		m.finish(locale.T().Get(key))
+	})
+}
+
+func (m *composer) save() {
+	if m.busy {
+		return
+	}
+	d, fe := m.draft()
+	if fe != nil {
+		m.invalid(fe)
+		return
+	}
+	m.busy = true
+	local := m.locals()
+	offFor(m, sendTimeout, func(ctx context.Context) (mailapi.Saved, error) {
+		return withFiles(ctx, d, local, m.cfg.Mail.SaveDraft)
+	}, func(saved mailapi.Saved, err error) {
+		m.busy = false
+		if err != nil {
+			m.fail("mail-compose-save-failed", err)
+			return
+		}
+		if len(saved.Problems) > 0 {
+			log.Printf("mail: draft saved, but: %s", strings.Join(saved.Problems, "; "))
+		}
+		if saved.ID != 0 {
+			m.replaces = saved.ID
+			if len(saved.Parts) == len(m.attached) {
+				for i := range m.attached {
+					m.attached[i].part, m.attached[i].path, m.attached[i].media = saved.Parts[i], "", ""
+				}
+			}
+		}
+		m.changed = false
+		m.win.Toast(locale.T().Get("mail-compose-saved"))
+		if m.after != nil {
+			m.after("")
+		}
+	})
+}
+
+func (m *composer) finish(text string) {
+	m.changed = false
+	m.win.Close()
+	if m.after != nil {
+		m.after(text)
+	}
+}
+
+func (m *composer) closing() bool {
+	if !m.changed {
+		return true
+	}
+	m.askDiscard()
+	return false
+}
+
+func (m *composer) askDiscard() {
+	t := locale.T()
+	m.win.Confirm(Confirmation{
+		Title: t.Get("mail-compose-discard-title"), Body: t.Get("mail-compose-discard-body"), Verb: t.Get("mail-compose-discard"),
+		Yes: func() {
+			m.changed = false
+			m.win.Close()
+		},
+	})
+}
+
+func (m *composer) close() {
+	if m.changed {
+		m.askDiscard()
+		return
+	}
+	m.win.Close()
+}
+
+func (m *composer) key(_ *widget.Router, sym xkb.Keysym, mods app.Mods) {
+	held := mods & (app.ModCtrl | app.ModAlt | app.ModSuper | app.ModShift)
+	ctrl, ctrlShift := held == app.ModCtrl, held == app.ModCtrl|app.ModShift
+	switch {
+	case ctrl && (sym == xkb.KeyReturn || sym == xkb.KeyKPEnter):
+		m.send()
+	case ctrl && sym == 's':
+		m.save()
+	case ctrlShift && sym == 'a':
+		m.attach()
+	case ctrl && sym == 'w', held == 0 && sym == xkb.KeyEscape:
+		m.close()
+	}
+}

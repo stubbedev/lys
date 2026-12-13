@@ -73,7 +73,8 @@
       test -x ${pkg}/bin/lys-mail-client
       test -x ${pkg}/bin/lys-docthumb
       grep -qxF 'Exec=${pkg}/bin/lys-mail-client --service' ${pkg}/share/dbus-1/services/dev.stubbe.lys.MailClient1.service
-      grep -qxF 'Exec=lys-mail-client' ${pkg}/share/applications/dev.stubbe.lys.mail.desktop
+      grep -qxF 'Exec=lys-mail-client %u' ${pkg}/share/applications/dev.stubbe.lys.mail.desktop
+      grep -qxF 'MimeType=x-scheme-handler/mailto;' ${pkg}/share/applications/dev.stubbe.lys.mail.desktop
       test -f ${pkg}/share/icons/hicolor/scalable/apps/lys-mail-client.svg
       touch $out
     '';
@@ -84,6 +85,7 @@
       ${fail (bare.xdg.configFile ? "lys-mail/accounts.yaml") "no accounts still writes an accounts file"}
       ${fail (configured.xdg.dataFile."dbus-1/services/dev.stubbe.lys.MailClient1.service".source != "${pkg}/share/dbus-1/services/dev.stubbe.lys.MailClient1.service") "the client's activation file is not the package's"}
       ${fail (!lib.elem pkg configured.home.packages) "the client is not in home.packages"}
+      ${fail (configured.xdg.mimeApps.defaultApplications."x-scheme-handler/mailto" != ["dev.stubbe.lys.mail.desktop"]) "the client is not the default mailto: handler"}
       grep -qxF 'accounts:' ${configured.xdg.configFile."lys-mail/accounts.yaml".source}
       grep -qF 'id: work' ${configured.xdg.configFile."lys-mail/accounts.yaml".source}
       if grep -qF 'oauth-clients' ${configured.xdg.configFile."lys-mail/accounts.yaml".source}; then echo 'no OAuth clients still writes oauth-clients' >&2; exit 1; fi
@@ -97,6 +99,7 @@
       ${fail (!lib.elem pkg nixos.environment.systemPackages) "the client is not in environment.systemPackages"}
       ${fail (!lib.elem pkg nixos.systemd.packages) "lys-mail is not in systemd.packages"}
       ${fail (!lib.elem "graphical-session.target" nixos.systemd.user.services.lys-mail.wantedBy) "the graphical session does not start lys-mail"}
+      ${fail (nixos.xdg.mime.defaultApplications."x-scheme-handler/mailto" != "dev.stubbe.lys.mail.desktop") "the client is not the default mailto: handler"}
       touch $out
     '';
   };

@@ -51,6 +51,7 @@ in {
 
   config = lib.mkIf cfg.enable {
     home.packages = [cfg.package];
+    xdg.mimeApps.defaultApplications."x-scheme-handler/mailto" = lib.mkDefault ["dev.stubbe.lys.mail.desktop"];
     xdg.dataFile.${activation}.source = "${cfg.package}/share/${activation}";
     xdg.dataFile.${clientActivation}.source = "${cfg.package}/share/${clientActivation}";
     xdg.configFile =

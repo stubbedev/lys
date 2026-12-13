@@ -13,6 +13,7 @@ import (
 const (
 	flagSeen    = "seen"
 	flagFlagged = "flagged"
+	flagDraft   = "draft"
 )
 
 type picked struct {

@@ -13,5 +13,6 @@ in {
     services.dbus.packages = [cfg.package];
     systemd.packages = [cfg.package];
     systemd.user.services.lys-mail.wantedBy = ["graphical-session.target"];
+    xdg.mime.defaultApplications."x-scheme-handler/mailto" = lib.mkDefault "dev.stubbe.lys.mail.desktop";
   };
 }

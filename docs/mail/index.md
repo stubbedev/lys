@@ -9,7 +9,9 @@ in C and runs no other program but its own body parser.
 
 lys-mail-client is the mail client, in the same package: a window of the
 accounts and their folders, the messages of the folder picked, and the message
-picked. It keeps nothing of its own; everything it shows comes from lys-mail.
+picked, and a window of its own for each message written. It keeps nothing of
+its own; everything it shows comes from lys-mail, and everything it sends goes
+through it.
 
 ## The mail client
 
@@ -72,6 +74,46 @@ closes.
 | Ctrl+Z | undo the last action |
 | F5 | check the accounts shown for new mail |
 | F6 | move between the folders and the messages |
+| Ctrl+N | write a new message |
+| Ctrl+R | reply to the sender of the message shown |
+| Ctrl+Shift+R | reply to everyone the message shown went to |
+| Ctrl+L | forward the message shown |
+| Enter, on a draft | go on writing it |
+
+### Writing mail
+
+**New Message** over the list, **Reply**, **Reply All** and **Forward** over
+the message shown, and their keys, open a window to write in: From, To, Cc,
+Bcc, Subject, the attachments and the text. Recipients are addresses separated
+by commas, each bare or with a name (`Grace Hopper <grace@navy.example>`).
+
+From lists every identity of every account (below); the message is sent by the
+account the identity belongs to. A new message starts from the first identity,
+a reply or a forward from the identity the message was addressed to, To before
+Cc, else the first of its account. Each identity's signature follows the text
+after a `-- ` line, and choosing another identity swaps it.
+
+A reply goes to the message's Reply-To, else its sender, and to the people it
+went to when that sender was you; Reply All adds everyone in its To and Cc but
+your own addresses. Its subject takes `Re: ` once, and its text quotes the
+message under a line naming its sender and date. A forward takes `Fwd: `,
+carries the message's text under its From, To, Cc, Date and Subject, and its
+attachments. **Attach**, or Ctrl+Shift+A, adds files, each shown with its size
+and an x that takes it off.
+
+**Send**, or Ctrl+Enter, sends the message; **Save Draft**, or Ctrl+S, saves it
+to the account's drafts and keeps the window open, and each later save replaces
+the draft saved before. A draft picked in the drafts folder with Enter opens to
+go on writing it, with its attachments, and sending it removes it from the
+drafts. Escape or Ctrl+W closes the window, and closing it with anything
+unsaved asks before discarding it.
+
+| Key, while writing | |
+| --- | --- |
+| Ctrl+Enter | send |
+| Ctrl+S | save the draft |
+| Ctrl+Shift+A | attach files |
+| Escape, Ctrl+W | close, asking first when anything is unsaved |
 
 Every message is in the desktop's language: English, German, Spanish, French,
 Italian, Dutch or European Portuguese.
@@ -83,6 +125,14 @@ running:
 | Method | |
 | --- | --- |
 | `Open(x id, s activation_token)` | shows the message: its folder in the sidebar, the message picked and shown, the window raised with the token. A message that is no longer there answers `dev.stubbe.lys.Mail1.Error.NoSuchMessage` |
+| `Compose(as to, s activation_token)` | opens a new message to the addresses, each one address bare or with its name, raised with the token; anything else answers `org.freedesktop.DBus.Error.InvalidArgs` |
+
+lys-mail-client is the desktop's handler for `mailto:` links: its desktop
+entry claims `x-scheme-handler/mailto`, and the NixOS and home-manager modules
+make it the default handler unless another is set. `lys-mail-client
+mailto:…` opens a new message from the link, without the main window when none
+is open: its addresses, and its `to`, `cc`, `bcc`, `subject` and `body` fields;
+any other field is left out. A link that does not read is refused with why.
 
 ## Accounts
 
@@ -105,6 +155,9 @@ accounts:
     identity:
       name: Ada Lovelace
       address: ada@example.org
+      signature: |                # put under each message from it
+        Ada Lovelace
+        Analytical Engines
     imap:
       host: imap.example.org
       port: 993                   # default 993 with tls, 143 with starttls
@@ -113,15 +166,23 @@ accounts:
     smtp:
       host: smtp.example.org
       security: starttls          # default port 465 with tls, 587 with starttls
+    aliases:                      # other addresses the account sends as
+      - name: Ada (Lists)
+        address: lists@example.org
+        signature: The list
     watch: [Lists]                # folders kept open with IDLE besides INBOX
     archive: Archive              # default the server's \Archive folder
     trash: Trash                  # default the server's \Trash folder
+    sent: Sent                    # default the server's \Sent folder
+    drafts: Drafts                # default the server's \Drafts folder
     initial-fetch: 500            # newest envelopes per folder on first sync
     poll: 15m                     # how often the other folders are synced
 ```
 
 Every connection is TLS: implicit (`tls`) or upgraded (`starttls`). There is
-no plain-text mode. `initial-fetch` is 1 to 50000; `poll` at least `1m`.
+no plain-text mode. `initial-fetch` is 1 to 50000; `poll` at least `1m`. The
+identity and each of at most 50 aliases is an address, a name and a signature
+of at most 4 KiB of text; no two of an account's addresses are the same.
 
 ### Passwords
 
@@ -224,6 +285,31 @@ attempts; then the account stays offline until `Sync`. Every error names the
 account, the folder and the operation (`account work: folder "INBOX": fetch
 the flags: …`).
 
+## Sending
+
+A message is written by lys-mail, never by the client: the client hands it
+the identity, the recipients, the subject, the text, the files to attach as
+descriptors, and which attachments of stored messages to carry, and lys-mail
+builds the MIME message (`mail/compose`): UTF-8 text, quoted-printable when it
+is not plain ASCII or has a line past 998 bytes, header fields encoded and
+folded, attachments in base64 named by their file names, a new `Message-ID`
+at the sender's domain and the date in UTC. A reply carries `In-Reply-To` and
+`References`, read from the header of the message replied to. A message is at
+most 64 MiB, what lys-mail itself reads back, and to at most 100 addresses.
+Bcc is in the draft saved, never in the message sent.
+
+It is sent over SMTP to the account's `smtp` server, TLS as above, logging in
+with the account's `smtp` password over `PLAIN` (or `LOGIN` where the server
+offers only that) or with its OAuth token as IMAP does, the token refreshed once
+when the server refuses it. A server that names a size smaller than the
+message is not sent it. Then lys-mail saves a copy, read, to the account's
+sent folder (Gmail keeps its own copy of what it sends, so a Gmail account is
+not given one), marks every copy of the message replied to `\Answered`, and
+deletes the draft it was written from for good. A draft is saved to the
+drafts folder flagged `\Draft` and `\Seen`, replacing the one it was saved
+from; a server without UIDPLUS cannot name the draft saved, nor delete the one
+replaced.
+
 ## Store
 
 The store is one sqlite file, `$XDG_DATA_HOME/lys-mail/mail.db`, holding
@@ -277,6 +363,18 @@ the date in Unix seconds and the flags among `seen`, `answered`, `flagged`,
 | `Delete(ax ids)` | | moves to the trash; in the trash, or with none, expunges |
 | `Sync(s account)` | | syncs every folder now, and reconnects an account that gave up |
 | `SignIn(s account)` | `s` | starts signing in an `oauth` account and answers with the provider's page to open; the account reconnects once it is signed in |
+| `Identities()` | `a(ssss)` | every identity of every account: account, name, address, signature |
+| `Send(draft)` | `as` | sends a message, then saves it to Sent, marks the message replied to answered and deletes the draft it replaces; answers what of those after sending failed, and fails only when nothing was sent |
+| `SaveDraft(draft)` | `xa(xs)as` | saves a draft, deletes the one it replaces, and answers its id (0 when the server cannot name it), its attachments as `(id, part)`, and what failed after saving |
+| `Draft(x id)` | `(draft)a(sssx)` | a draft saved before, to go on writing: the draft, replacing itself, with its attachments as parts, and the attachments (part, type, name, size) |
+
+A draft is `(s account, s from, a(ss) to, a(ss) cc, a(ss) bcc, s subject, s
+text, x reply, x replaces, a(xs) parts, a(ssh) files)`: the account and the
+address of one of its identities to send from, the recipients as (name,
+address), the message replied to and the draft replaced (0 for none; only a
+draft can be replaced), the attachments of stored messages to carry as
+(message, part), and the files to attach as (name, type, descriptor), read to
+their end and closed by lys-mail.
 
 | Signal | Arguments |
 | --- | --- |
@@ -286,8 +384,11 @@ the date in Unix seconds and the flags among `seen`, `answered`, `flagged`,
 | `AccountsChanged` | `accounts a(sssss)`: every account, as `Accounts()` lists them, after the accounts file changed them |
 
 Errors: `dev.stubbe.lys.Mail1.Error.NoSuchAccount`, `.NoSuchMessage`,
-`.Offline`, and `org.freedesktop.DBus.Error.InvalidArgs` for a bad limit,
-cursor, folder or part, or `SignIn` on an account with a password. A sign-in that fails after
+`.Offline`, `.NoFolder` for an account without the folder of the role asked
+for (archive, sent, drafts), and `org.freedesktop.DBus.Error.InvalidArgs` for a bad limit,
+cursor, folder or part, `SignIn` on an account with a password, or a draft
+that cannot be sent as it is (an identity not the account's, an address, no
+recipient, a replaced message that is no draft). A sign-in that fails after
 `SignIn` answered is announced as `AccountChanged` with its error.
 
 ## Running it
@@ -296,13 +397,14 @@ The package installs `lys-mail.service`, a systemd user unit started with the
 graphical session, and the D-Bus activation file that starts it on first use;
 and lys-mail-client, its desktop entry and its own activation file, with
 lys-docthumb beside it (or in `libexec/lys-mail-client`). On NixOS,
-`services.lys-mail.enable = true;`; with home-manager the same option, plus
+`services.lys-mail.enable = true;`, which also makes the client the default
+`mailto:` handler; with home-manager the same option, plus
 `services.lys-mail.accounts` and `services.lys-mail.oauthClients` to write the
 accounts file.
 
 ```
 lys-mail [-config FILE] [-store FILE] [-body-parser PATH]
-lys-mail-client [--service]
+lys-mail-client [--service] [MAILTO]
 ```
 
 `lys-mail-client --service` is how D-Bus activation starts the client: it
