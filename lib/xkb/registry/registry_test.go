@@ -10,6 +10,7 @@ import (
 	"github.com/ebitengine/purego"
 
 	"github.com/stubbedev/lys/lib/clib"
+	"github.com/stubbedev/lys/lib/xkb"
 )
 
 type cRegistry struct {
@@ -122,7 +123,7 @@ func compareRegistry(t *testing.T, flags Flags, cflags int32, dirs []string, rul
 	t.Helper()
 	c := openRegistry(t)
 	cc := c.newCtx(cflags | 1)
-	g, err := NewContext(func(string) string { return "" }, flags|NoDefaultIncludes)
+	g, err := NewContext(func(string) string { return "" }, xkb.OSFiles{}, flags|NoDefaultIncludes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +266,7 @@ func TestRegistryEdgeCasesMatchLibxkbregistry(t *testing.T) {
 
 func TestParseOnlyOnce(t *testing.T) {
 	root := dataRoot(t)
-	c, err := NewContext(func(string) string { return "" }, NoDefaultIncludes)
+	c, err := NewContext(func(string) string { return "" }, xkb.OSFiles{}, NoDefaultIncludes)
 	if err != nil {
 		t.Fatal(err)
 	}

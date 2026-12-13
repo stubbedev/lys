@@ -23,7 +23,7 @@ func keymapWithKeys(n int) string {
 }
 
 func TestParsingMoreKeysAllocatesOnlyForChunks(t *testing.T) {
-	ctx := NewContext(func(string) string { return "" })
+	ctx := NewContext(func(string) string { return "" }, OSFiles{})
 	ctx.SetLogLevel(LogCritical)
 	parse := func(text string) func() {
 		return func() {
@@ -52,7 +52,7 @@ func TestParsingMoreKeysAllocatesOnlyForChunks(t *testing.T) {
 
 func TestCompilingMoreKeysCarvesTheirGroupsAndLevelsFromChunks(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
-	ctx := NewContext(func(string) string { return "" })
+	ctx := NewContext(func(string) string { return "" }, OSFiles{})
 	ctx.SetLogLevel(LogCritical)
 	compile := func(text string) func() {
 		return func() {
@@ -87,7 +87,7 @@ func keymapWithInterprets(n int) string {
 
 func TestParsingMoreInterpretsCarvesTheirBodiesAndArgumentsFromChunks(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
-	ctx := NewContext(func(string) string { return "" })
+	ctx := NewContext(func(string) string { return "" }, OSFiles{})
 	ctx.SetLogLevel(LogCritical)
 	parse := func(text string) func() {
 		return func() {
@@ -124,7 +124,7 @@ func TestAnUnrecognizedKeysymCostsNothingUnlessItsWarningIsWanted(t *testing.T) 
 		b.WriteString("};\n};\n")
 		return b.String()
 	}
-	ctx := NewContext(func(string) string { return "" })
+	ctx := NewContext(func(string) string { return "" }, OSFiles{})
 	parse := func(text string) func() {
 		return func() {
 			pf, err := ctx.newSession(FormatTextV1).parseText("(input string)", text)

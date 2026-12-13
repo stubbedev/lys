@@ -195,7 +195,7 @@ func testData(t testing.TB) *Context {
 			return root
 		}
 		return ""
-	})
+	}, OSFiles{})
 	ctx.SetLogLevel(LogCritical)
 	return ctx
 }

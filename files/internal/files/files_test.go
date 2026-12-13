@@ -825,7 +825,7 @@ func TestLayoutAndReloadKeys(t *testing.T) {
 // types &, é, " and the rest without Shift.
 func azerty(t *testing.T) func(code uint32) xkb.Keysym {
 	t.Helper()
-	km, err := xkb.NewContext(os.Getenv).NewKeymapFromNames(xkb.Names{Layout: "fr"})
+	km, err := xkb.NewContext(os.Getenv, xkb.OSFiles{}).NewKeymapFromNames(xkb.Names{Layout: "fr"})
 	if err != nil {
 		t.Fatalf("compile the French keymap (XKB_CONFIG_ROOT %q): %v", os.Getenv("XKB_CONFIG_ROOT"), err)
 	}

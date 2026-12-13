@@ -350,7 +350,7 @@ func TestNoDataIsAnError(t *testing.T) {
 		}
 		return ""
 	}
-	ctx := NewContext(getenv)
+	ctx := NewContext(getenv, OSFiles{})
 	ctx.legacyRoot = filepath.Join(empty, "legacy")
 	ctx.SetLogLevel(LogCritical)
 	if _, err := ctx.NewKeymapFromNames(Names{}); !errors.Is(err, ErrNoData) {
@@ -359,7 +359,7 @@ func TestNoDataIsAnError(t *testing.T) {
 	if _, err := ctx.NewKeymapFromString([]byte(wtypeKeymap)); !errors.Is(err, ErrNoData) {
 		t.Errorf("wtype keymap: %v, want ErrNoData", err)
 	}
-	fallback := NewContext(getenv)
+	fallback := NewContext(getenv, OSFiles{})
 	fallback.legacyRoot = empty
 	fallback.SetLogLevel(LogCritical)
 	if got := fallback.IncludePaths(); !slices.Equal(got, []string{empty}) {
@@ -505,7 +505,7 @@ func TestSystemComposeFromLocale(t *testing.T) {
 			return dir
 		}
 		return ""
-	})
+	}, OSFiles{})
 	table, err := ctx.NewComposeTableFromLocale("en_US.UTF-8")
 	if err != nil {
 		t.Fatal(err)

@@ -183,7 +183,7 @@ func TestIncludePathAPI(t *testing.T) {
 		"XKB_CONFIG_VERSIONED_EXTENSIONS_PATH":   filepath.Join(dir, "ver"),
 		"XKB_CONFIG_UNVERSIONED_EXTENSIONS_PATH": filepath.Join(dir, "unver"),
 	}
-	c := NewContext(func(n string) string { return env[n] })
+	c := NewContext(func(n string) string { return env[n] }, OSFiles{})
 	c.SetLogLevel(LogCritical)
 	want := []string{
 		filepath.Join(xdg, "xkb"), filepath.Join(dir, "home/.xkb"), filepath.Join(dir, "extra"),
@@ -217,7 +217,7 @@ func TestIncludePathAPI(t *testing.T) {
 	if got := c.IncludePaths(); !slices.Equal(got, want) {
 		t.Errorf("after reset: %v", got)
 	}
-	none := NewContextFlags(func(n string) string { return env[n] }, ContextNoDefaultIncludes)
+	none := NewContextFlags(func(n string) string { return env[n] }, OSFiles{}, ContextNoDefaultIncludes)
 	if n := none.NumIncludePaths(); n != 0 {
 		t.Errorf("no default includes: %d", n)
 	}
@@ -225,7 +225,7 @@ func TestIncludePathAPI(t *testing.T) {
 
 func TestLogConfiguration(t *testing.T) {
 	env := map[string]string{"XKB_LOG_LEVEL": "warning", "XKB_LOG_VERBOSITY": "7"}
-	c := NewContext(func(n string) string { return env[n] })
+	c := NewContext(func(n string) string { return env[n] }, OSFiles{})
 	if c.LogLevel() != LogWarning || c.LogVerbosity() != 7 {
 		t.Errorf("from the environment: %d %d", c.LogLevel(), c.LogVerbosity())
 	}
@@ -265,7 +265,7 @@ func TestLogConfiguration(t *testing.T) {
 func TestEnvironmentNames(t *testing.T) {
 	root := os.Getenv("XKB_CONFIG_ROOT")
 	env := map[string]string{"XKB_CONFIG_ROOT": root, "XKB_DEFAULT_LAYOUT": "dk", "XKB_DEFAULT_VARIANT": "nodeadkeys", "XKB_DEFAULT_OPTIONS": "ctrl:nocaps", "XKB_DEFAULT_MODEL": "pc104", "XKB_DEFAULT_RULES": "evdev"}
-	c := NewContext(func(n string) string { return env[n] })
+	c := NewContext(func(n string) string { return env[n] }, OSFiles{})
 	names, _, err := c.ComponentsFromNames(Names{})
 	if err != nil {
 		t.Fatal(err)
@@ -276,7 +276,7 @@ func TestEnvironmentNames(t *testing.T) {
 	if names, _, _ = c.ComponentsFromNames(Names{OptionsSet: true}); names.Options != "" {
 		t.Errorf("OptionsSet did not keep empty options: %q", names.Options)
 	}
-	off := NewContextFlags(func(n string) string { return env[n] }, ContextNoEnvironmentNames)
+	off := NewContextFlags(func(n string) string { return env[n] }, OSFiles{}, ContextNoEnvironmentNames)
 	if names, _, _ = off.ComponentsFromNames(Names{}); names.Layout != "us" || names.Model != "pc105" {
 		t.Errorf("no environment names: %+v", names)
 	}
@@ -423,7 +423,7 @@ func TestUnknownComposeLocaleFails(t *testing.T) {
 		}
 		return ""
 	}
-	c := NewContext(getenv)
+	c := NewContext(getenv, OSFiles{})
 	c.SetLogLevel(LogCritical)
 	if _, err := c.NewComposeTableFromLocale("zz_ZZ.UTF-8"); err == nil {
 		t.Error("an unknown, uninstalled locale got a Compose table")

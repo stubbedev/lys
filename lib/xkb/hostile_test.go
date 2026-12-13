@@ -14,7 +14,7 @@ func hostileContext(t testing.TB) *Context {
 			return dir
 		}
 		return ""
-	})
+	}, OSFiles{})
 }
 
 func TestHostileKeymapTextFailsWithoutCrashing(t *testing.T) {

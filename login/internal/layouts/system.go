@@ -9,7 +9,7 @@ import (
 )
 
 func LabeledOnSystem(names []string) ([]Layout, error) {
-	return Labeled(names, xkb.NewContext(os.Getenv).IncludePaths())
+	return Labeled(names, xkb.NewContext(os.Getenv, xkb.OSFiles{}).IncludePaths())
 }
 
 func Switcher(mode string) func(steps int) {

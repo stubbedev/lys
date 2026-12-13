@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
+	"iter"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -37,11 +37,11 @@ func composeFile(path string) composeSource { return composeSource{path: path} }
 
 var builtinComposeSource = composeSource{path: "(built-in " + composeFallbackLocale + " Compose)", builtin: true}
 
-func (s composeSource) read() ([]byte, error) {
+func (s composeSource) read(files Files) ([]byte, error) {
 	if s.builtin {
 		return builtinCompose, nil
 	}
-	return os.ReadFile(s.path)
+	return files.ReadFile(s.path)
 }
 
 type composeNode struct {
@@ -57,55 +57,77 @@ type ComposeTable struct {
 	root *composeNode
 }
 
-func xlocaleDir(getenv func(string) string) string {
-	if dir := getenv("XLOCALEDIR"); dir != "" {
+func (c *Context) xlocaleDir() string {
+	if dir := c.getenv("XLOCALEDIR"); dir != "" {
 		return dir
 	}
 	for _, dir := range xlocaleCandidates {
-		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		if info, err := c.files.Stat(dir); err == nil && info.IsDir() {
 			return dir
 		}
 	}
 	return ""
 }
 
-func resolveLocaleFile(dir, file, name string, rightToLeft bool) string {
-	if dir == "" {
-		return ""
-	}
-	src, err := os.ReadFile(filepath.Join(dir, file)) //nolint:gosec // a locale file under the X locale directory
-	if err != nil {
-		return ""
-	}
-	for line := range strings.SplitSeq(string(src), "\n") {
-		trimmed := strings.TrimLeft(line, " \t\r\f\v")
-		if trimmed == "" || trimmed[0] == '#' {
-			continue
-		}
-		end := strings.IndexAny(trimmed, " \t\r\f\v:")
-		if end < 0 {
-			continue
-		}
-		left := trimmed[:end]
-		right := strings.TrimLeft(strings.TrimPrefix(trimmed[end:], ":"), " \t\r\f\v:")
-		if i := strings.IndexAny(right, " \t\r\f\v"); i >= 0 {
-			right = right[:i]
-		}
-		if rightToLeft && right == name {
+// localeEntryKey is the left column of the first entry of the locale file
+// file under dir whose right column is value, "" for none.
+func (c *Context) localeEntryKey(dir, file, value string) string {
+	for left, right := range c.localeEntries(dir, file) {
+		if right == value {
 			return left
 		}
-		if !rightToLeft && left == name {
+	}
+	return ""
+}
+
+// localeEntryValue is the right column of the first entry of the locale
+// file file under dir whose left column is key, "" for none.
+func (c *Context) localeEntryValue(dir, file, key string) string {
+	for left, right := range c.localeEntries(dir, file) {
+		if left == key {
 			return right
 		}
 	}
 	return ""
 }
 
+// localeEntries is each entry of the locale file file under dir, its left
+// and right column; none when dir is unknown or the file unreadable.
+func (c *Context) localeEntries(dir, file string) iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		if dir == "" {
+			return
+		}
+		src, err := c.files.ReadFile(filepath.Join(dir, file))
+		if err != nil {
+			return
+		}
+		for line := range strings.SplitSeq(string(src), "\n") {
+			trimmed := strings.TrimLeft(line, " \t\r\f\v")
+			if trimmed == "" || trimmed[0] == '#' {
+				continue
+			}
+			end := strings.IndexAny(trimmed, " \t\r\f\v:")
+			if end < 0 {
+				continue
+			}
+			left := trimmed[:end]
+			right := strings.TrimLeft(strings.TrimPrefix(trimmed[end:], ":"), " \t\r\f\v:")
+			if i := strings.IndexAny(right, " \t\r\f\v"); i >= 0 {
+				right = right[:i]
+			}
+			if !yield(left, right) {
+				return
+			}
+		}
+	}
+}
+
 func (c *Context) localeCompose(dir, locale string) (composeSource, bool) {
 	if locale == "C" {
 		locale = composeFallbackLocale
 	}
-	resolved := resolveLocaleFile(dir, "compose.dir", locale, true)
+	resolved := c.localeEntryKey(dir, "compose.dir", locale)
 	if resolved == "" && locale != composeFallbackLocale {
 		installed, err := c.localeInstalled(locale)
 		if err != nil {
@@ -116,7 +138,7 @@ func (c *Context) localeCompose(dir, locale string) (composeSource, bool) {
 			c.log(LogError, 0, invalidComposeLocale, "No Compose file for locale \"%s\": locale is either invalid or not installed\n", locale)
 			return composeSource{}, false
 		}
-		resolved = resolveLocaleFile(dir, "compose.dir", composeFallbackLocale, true)
+		resolved = c.localeEntryKey(dir, "compose.dir", composeFallbackLocale)
 		c.log(LogWarning, 0, invalidComposeLocale, "No Compose file for locale \"%s\": using locale fallback \"%s\"\n", locale, composeFallbackLocale)
 	}
 	switch {
@@ -149,8 +171,8 @@ func composeLocale(getenv func(string) string, locale string) string {
 // LC_CTYPE and LANG.
 func (c *Context) NewComposeTableFromLocale(locale string) (*ComposeTable, error) {
 	locale = composeLocale(c.getenv, locale)
-	dir := xlocaleDir(c.getenv)
-	if alias := resolveLocaleFile(dir, "locale.alias", locale, false); alias != "" {
+	dir := c.xlocaleDir()
+	if alias := c.localeEntryValue(dir, "locale.alias", locale); alias != "" {
 		locale = alias
 	}
 	var candidates []composeSource
@@ -169,7 +191,7 @@ func (c *Context) NewComposeTableFromLocale(locale string) (*ComposeTable, error
 	}
 	paths := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
-		src, err := candidate.read()
+		src, err := candidate.read(c.files)
 		if err != nil {
 			paths = append(paths, candidate.path)
 			continue
@@ -182,7 +204,7 @@ func (c *Context) NewComposeTableFromLocale(locale string) (*ComposeTable, error
 
 // NewComposeTableFromFile parses one Compose file.
 func (c *Context) NewComposeTableFromFile(path, locale string) (*ComposeTable, error) {
-	src, err := os.ReadFile(path) //nolint:gosec // the file the caller names
+	src, err := c.files.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("xkb: read Compose file: %w", err)
 	}
@@ -392,14 +414,14 @@ func (l *composeLexer) includePath(p *composeParser) (composeSource, error) {
 			}
 			b.WriteString(home)
 		case 'L':
-			src, ok := p.ctx.localeCompose(xlocaleDir(p.ctx.getenv), p.locale)
+			src, ok := p.ctx.localeCompose(p.ctx.xlocaleDir(), p.locale)
 			if !ok {
 				return composeSource{}, fmt.Errorf("%s: cannot expand %%L for locale %q", l.name, p.locale)
 			}
 			builtin = builtin || src.builtin
 			b.WriteString(src.path)
 		case 'S':
-			b.WriteString(xlocaleDir(p.ctx.getenv))
+			b.WriteString(p.ctx.xlocaleDir())
 		default:
 			return composeSource{}, fmt.Errorf("%s: unknown %%%c in an include", l.name, f)
 		}
@@ -546,7 +568,7 @@ func (p *composeParser) parseIncludeLine(l *composeLexer, depth int) error {
 	if depth >= composeMaxInclude {
 		return &composeFatal{fmt.Errorf("%s: exceeded the include depth of %d", l.name, composeMaxInclude)}
 	}
-	text, err := src.read()
+	text, err := src.read(p.ctx.files)
 	if err != nil {
 		return &composeFatal{fmt.Errorf("%s: open included file: %w", l.name, err)}
 	}

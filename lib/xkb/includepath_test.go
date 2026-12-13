@@ -22,7 +22,7 @@ func TestARelativeConfigHomeFallsBackToHome(t *testing.T) {
 		"relative config home": {map[string]string{"XDG_CONFIG_HOME": "config", "HOME": home}, filepath.Join(home, ".config", "xkb")},
 		"relative home":        {map[string]string{"HOME": "home"}, ""},
 	} {
-		ctx := NewContextFlags(func(n string) string { return c.env[n] }, ContextNoDefaultIncludes)
+		ctx := NewContextFlags(func(n string) string { return c.env[n] }, OSFiles{}, ContextNoDefaultIncludes)
 		ctx.SetLogLevel(LogCritical)
 		ctx.AppendDefaultIncludePaths()
 		first, _ := ctx.IncludePath(0)

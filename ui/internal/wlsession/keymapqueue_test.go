@@ -86,7 +86,7 @@ func keymapEvent(t *testing.T) wl.KeyboardKeymapEvent {
 func compiledLayout(t *testing.T, layout string) compiledKeymap {
 	t.Helper()
 	t.Setenv("XKB_CONFIG_ROOT", findXKBData(t))
-	km, err := xkb.NewContext(os.Getenv).NewKeymapFromNames(xkb.Names{Layout: layout})
+	km, err := xkb.NewContext(os.Getenv, xkb.OSFiles{}).NewKeymapFromNames(xkb.Names{Layout: layout})
 	if err != nil {
 		t.Skipf("%s keymap unavailable: %v", layout, err)
 	}

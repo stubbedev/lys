@@ -121,6 +121,7 @@ type LogFunc func(level LogLevel, message string)
 // find wrong. Safe for concurrent use.
 type Context struct {
 	getenv     func(string) string
+	files      Files
 	flags      ContextFlags
 	legacyRoot string
 
@@ -135,15 +136,18 @@ type Context struct {
 }
 
 // NewContext is NewContextFlags with no flags.
-func NewContext(getenv func(string) string) *Context { return NewContextFlags(getenv, 0) }
+func NewContext(getenv func(string) string, files Files) *Context {
+	return NewContextFlags(getenv, files, 0)
+}
 
 // NewContextFlags makes a context. The default include path, added on first
 // use unless ContextNoDefaultIncludes, is $XDG_CONFIG_HOME/xkb or
 // ~/.config/xkb, ~/.xkb, $XKB_CONFIG_EXTRA_PATH or /etc/xkb, the XKB extension
 // directories, then $XKB_CONFIG_ROOT or the system's xkeyboard-config data.
-// XKB_LOG_LEVEL and XKB_LOG_VERBOSITY set the logging.
-func NewContextFlags(getenv func(string) string, flags ContextFlags) *Context {
-	c := &Context{flags: flags, legacyRoot: defaultLegacyRoot, pending: flags&ContextNoDefaultIncludes == 0, logLevel: LogError}
+// XKB_LOG_LEVEL and XKB_LOG_VERBOSITY set the logging. Every file the
+// context reads, it reads from files.
+func NewContextFlags(getenv func(string) string, files Files, flags ContextFlags) *Context {
+	c := &Context{files: files, flags: flags, legacyRoot: defaultLegacyRoot, pending: flags&ContextNoDefaultIncludes == 0, logLevel: LogError}
 	c.getenv = getenv
 	if flags&ContextNoSecureGetenv == 0 && (os.Getuid() != os.Geteuid() || os.Getgid() != os.Getegid()) {
 		c.getenv = func(string) string { return "" }
@@ -314,15 +318,12 @@ func (c *Context) AppendIncludePath(path string) bool {
 }
 
 func (c *Context) appendPath(path string) bool {
-	info, err := os.Stat(path)
+	info, err := c.files.Stat(path)
 	if err == nil && !info.IsDir() {
 		err = errors.New("not a directory")
 	}
 	if err == nil {
-		var dir *os.File
-		if dir, err = os.Open(path); err == nil { //nolint:gosec // a directory the caller or the environment named, only opened to test access
-			err = dir.Close()
-		}
+		_, err = c.files.ReadDir(path)
 	}
 	c.mu.Lock()
 	if err != nil {
@@ -354,7 +355,7 @@ func (c *Context) systemPath() string {
 		return defaultRoot
 	}
 	for _, dir := range rootCandidates {
-		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		if info, err := c.files.Stat(dir); err == nil && info.IsDir() {
 			return dir
 		}
 	}
@@ -392,7 +393,7 @@ func (c *Context) appendExtensions(path string, skip map[string]bool) bool {
 	if path == "" {
 		return false
 	}
-	entries, err := os.ReadDir(path)
+	entries, err := c.files.ReadDir(path)
 	if err != nil {
 		c.log(LogDebug, 0, 0, "Include extensions path failed: %s (%v)\n", path, err)
 		return false
@@ -400,7 +401,7 @@ func (c *Context) appendExtensions(path string, skip map[string]bool) bool {
 	ok := false
 	for _, e := range entries {
 		full := filepath.Join(path, e.Name())
-		info, err := os.Stat(full)
+		info, err := c.files.Stat(full)
 		if err != nil || !info.IsDir() || skip[e.Name()] {
 			continue
 		}
@@ -665,7 +666,7 @@ func (s *session) read(path string) ([]byte, error) {
 	if f, ok := s.raw[path]; ok {
 		return f.src, f.err
 	}
-	src, err := os.ReadFile(path) //nolint:gosec // an include path from the keymap or rules, as libxkbcommon follows it
+	src, err := s.files.ReadFile(path)
 	s.raw[path] = rawFile{src, err}
 	return src, err
 }

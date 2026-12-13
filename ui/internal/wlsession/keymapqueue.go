@@ -75,7 +75,7 @@ func (s *Session) compileKeymapFd(fd uintptr, size, format uint32) compiledKeyma
 		return compiledKeymap{err: fmt.Errorf("read the keymap: %w", err)}
 	}
 	if s.xkbContext == nil {
-		s.xkbContext = xkb.NewContext(os.Getenv)
+		s.xkbContext = xkb.NewContext(os.Getenv, xkb.OSFiles{})
 	}
 	km, err := s.xkbContext.NewKeymapFromString(data)
 	if err != nil {

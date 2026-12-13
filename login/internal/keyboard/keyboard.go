@@ -187,7 +187,7 @@ func Check(names xkb.Names) error {
 	if layouts, variants := strings.Count(names.Layout, ",")+1, strings.Count(names.Variant, ",")+1; names.Layout != "" && names.Variant != "" && variants > layouts {
 		return fmt.Errorf("keyboard: %q names %d variants for %d layouts", names.Variant, variants, layouts)
 	}
-	if _, err := xkb.NewContextFlags(os.Getenv, xkb.ContextNoEnvironmentNames).NewKeymapFromNames(names); err != nil {
+	if _, err := xkb.NewContextFlags(os.Getenv, xkb.OSFiles{}, xkb.ContextNoEnvironmentNames).NewKeymapFromNames(names); err != nil {
 		return fmt.Errorf("keyboard: compile %+v: %w", names, err)
 	}
 	return nil

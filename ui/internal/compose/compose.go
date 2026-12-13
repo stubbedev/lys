@@ -40,7 +40,7 @@ type Table struct {
 // no compose file parses — and dead-key layouts simply keep producing
 // bare dead keysyms, which callers then treat like any other non-text key.
 func Load() *Table {
-	t, err := xkb.NewContext(os.Getenv).NewComposeTableFromLocale("")
+	t, err := xkb.NewContext(os.Getenv, xkb.OSFiles{}).NewComposeTableFromLocale("")
 	if err != nil || t == nil {
 		return nil
 	}
@@ -50,7 +50,7 @@ func Load() *Table {
 // NewTableFile parses one explicit Compose file — the seam tests and
 // unusual setups use instead of the Load search order.
 func NewTableFile(path string) (*Table, error) {
-	t, err := xkb.NewContext(os.Getenv).NewComposeTableFromFile(path, "")
+	t, err := xkb.NewContext(os.Getenv, xkb.OSFiles{}).NewComposeTableFromFile(path, "")
 	if err != nil {
 		return nil, err
 	}

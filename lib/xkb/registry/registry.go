@@ -74,6 +74,7 @@ type layoutKey struct{ name, variant string }
 // Context reads rulesets. Parse fills it once.
 type Context struct {
 	xkb    *xkb.Context
+	files  xkb.Files
 	exotic bool
 	state  contextState
 
@@ -97,14 +98,16 @@ const (
 // ErrNoIncludes reports a context none of whose default include paths exists.
 var ErrNoIncludes = errors.New("registry: no valid include path")
 
-// NewContext makes a context. RXKB_LOG_LEVEL sets its log level.
-func NewContext(getenv func(string) string, flags Flags) (*Context, error) {
+// NewContext makes a context reading its rules from files.
+// RXKB_LOG_LEVEL sets its log level.
+func NewContext(getenv func(string) string, files xkb.Files, flags Flags) (*Context, error) {
 	xf := xkb.ContextNoDefaultIncludes
 	if flags&NoSecureGetenv != 0 {
 		xf |= xkb.ContextNoSecureGetenv
 	}
 	c := &Context{
-		xkb:        xkb.NewContextFlags(getenv, xf),
+		xkb:        xkb.NewContextFlags(getenv, files, xf),
+		files:      files,
 		exotic:     flags&LoadExoticRules != 0,
 		seenModel:  map[string]bool{},
 		seenLayout: map[layoutKey]*Layout{},
@@ -264,14 +267,9 @@ func (c *Context) popularity(it *xmlConfigItem, def Popularity) Popularity {
 }
 
 func (c *Context) parseFile(path string, pop Popularity) error {
-	f, err := os.Open(path) //nolint:gosec // a ruleset file on the include path
+	src, err := c.files.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("registry: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-	src, err := io.ReadAll(f)
-	if err != nil {
-		return fmt.Errorf("registry: read %s: %w", path, err)
 	}
 	if err := validate(bytes.NewReader(src)); err != nil {
 		return fmt.Errorf("registry: XML error: failed to validate document at %s: %w", path, err)

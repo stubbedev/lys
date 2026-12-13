@@ -15,7 +15,7 @@ func composeEnv(t *testing.T, vars map[string]string) *Context {
 			return locpath
 		}
 		return vars[name]
-	})
+	}, OSFiles{})
 	c.SetLogLevel(LogCritical)
 	return c
 }

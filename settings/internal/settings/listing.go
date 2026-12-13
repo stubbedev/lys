@@ -338,7 +338,7 @@ type xkbLists struct {
 func (h host) xkb() xkbLists {
 	var out xkbLists
 	seen := map[string]bool{}
-	for _, dir := range xkb.NewContext(h.env).IncludePaths() {
+	for _, dir := range xkb.NewContext(h.env, xkb.OSFiles{}).IncludePaths() {
 		for _, e := range entries(filepath.Join(dir, "rules")) {
 			name, ok := strings.CutSuffix(e.Name(), ".xml")
 			if ok && !strings.HasSuffix(name, ".extras") && !seen[name] {
@@ -347,7 +347,7 @@ func (h host) xkb() xkbLists {
 			}
 		}
 	}
-	reg, err := registry.NewContext(h.env, 0)
+	reg, err := registry.NewContext(h.env, xkb.OSFiles{}, 0)
 	if err != nil || reg.ParseDefaultRuleset() != nil {
 		out.rules = sortedChoices(out.rules)
 		return out

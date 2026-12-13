@@ -179,7 +179,7 @@ func TestKeymapsFromAnXServerMatchLibxkbcommonX11(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = conn.Close() }()
-	ctx := xkb.NewContextFlags(getenv, xkb.ContextNoEnvironmentNames)
+	ctx := xkb.NewContextFlags(getenv, xkb.OSFiles{}, xkb.ContextNoEnvironmentNames)
 	x, err := xkb.SetupX11(conn, xkb.X11MinMajorVersion, xkb.X11MinMinorVersion)
 	if err != nil {
 		t.Fatal(err)

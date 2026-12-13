@@ -218,7 +218,7 @@ func keysymTable(keymap []byte) map[uint32]keysymKey {
 	if len(keymap) == 0 {
 		return table
 	}
-	km, err := xkb.NewContext(os.Getenv).NewKeymapFromString(keymap)
+	km, err := xkb.NewContext(os.Getenv, xkb.OSFiles{}).NewKeymapFromString(keymap)
 	if err != nil {
 		warnf("remotedesktop: the seat keymap does not parse: %v", err)
 		return table
