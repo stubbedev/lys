@@ -83,6 +83,10 @@
       // lib.optionalAttrs pkgs.stdenv.hostPlatform.isx86_64 {
         lys-desktop-vms-session = session "lys-desktop-vms-session" [
           (import ../shell/tests/lys-wm-vm.nix {inherit pkgs self;})
+          (import ../wm/nix/xembed-tray.nix {
+            inherit pkgs;
+            lysShell = self.nixosModules.lys-shell;
+          })
         ];
         lys-desktop-vms-idle = session "lys-desktop-vms-idle" [
           (import ./idle-vm.nix {inherit pkgs self;})

@@ -35,7 +35,9 @@ nix build -L .#checks.x86_64-linux.vm        # the module in a VM on the drm bac
 ```
 
 The other `vm-*` checks cover several GPUs, the cursor plane, the lid, rtkit,
-upgrades, Xwayland, everyday clients and screen sharing.
+upgrades, Xwayland, everyday clients and screen sharing. The XEmbed tray is
+driven beside lys-shell in `desktop-vms-session`: a GtkStatusIcon shown,
+clicked and removed through lys-shell's tray.
 [`ci.yml`](https://github.com/stubbedev/lys/blob/main/wm/.github/workflows/ci.yml)
 runs each as its own job. [Frame pacing](../frame-pacing) covers
 `lys-wm-pace` and its gate.
