@@ -14,24 +14,24 @@ type WorkspaceSwipe struct {
 	Shift    float64
 }
 
-func (s State) Neighbour(output string, id WorkspaceID, forward bool) (WorkspaceID, bool) {
+func (s State) Neighbour(output string, id WorkspaceID, step Step) (WorkspaceID, bool) {
 	var found WorkspaceID
 	for _, w := range s.workspaces {
 		if w.Output != output {
 			continue
 		}
-		if forward && w.ID > id {
+		if step == StepNext && w.ID > id {
 			return w.ID, true
 		}
-		if !forward && w.ID < id {
+		if step == StepPrev && w.ID < id {
 			found = w.ID
 		}
 	}
 	return found, found != 0
 }
 
-func (s State) EdgeWorkspace(output string, id WorkspaceID, forward bool) (WorkspaceID, bool) {
-	if next, ok := s.Neighbour(output, id, forward); ok || !forward {
+func (s State) EdgeWorkspace(output string, id WorkspaceID, step Step) (WorkspaceID, bool) {
+	if next, ok := s.Neighbour(output, id, step); ok || step == StepPrev {
 		return next, ok
 	}
 	next := id + 1
@@ -45,7 +45,7 @@ func (s State) SwipeWorkspace(output string, from WorkspaceID, at, delta float64
 	sw := WorkspaceSwipe{From: from}
 	target := at + delta
 	for {
-		to, ok := s.Neighbour(output, sw.From, target >= 0)
+		to, ok := s.Neighbour(output, sw.From, stepToward(target))
 		if !ok {
 			if (at >= 0) != (target >= 0) || sw.Shift != 0 {
 				at, delta = 0, target
@@ -77,4 +77,11 @@ func (sw WorkspaceSwipe) Rest(projected float64) (float64, WorkspaceID) {
 		return sign, sw.To
 	}
 	return 0, sw.From
+}
+
+func stepToward(target float64) Step {
+	if target < 0 {
+		return StepPrev
+	}
+	return StepNext
 }

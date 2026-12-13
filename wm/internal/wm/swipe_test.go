@@ -33,13 +33,13 @@ func TestNeighbourStaysOnTheOutputAndDoesNotWrap(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		id      WorkspaceID
-		forward bool
-		want    WorkspaceID
-	}{{1, true, 3}, {3, true, 7}, {7, false, 3}, {3, false, 1}, {7, true, 0}, {1, false, 0}, {5, true, 7}, {5, false, 3}} {
-		got, ok := s.Neighbour("A", tc.id, tc.forward)
+		id   WorkspaceID
+		step Step
+		want WorkspaceID
+	}{{1, StepNext, 3}, {3, StepNext, 7}, {7, StepPrev, 3}, {3, StepPrev, 1}, {7, StepNext, 0}, {1, StepPrev, 0}, {5, StepNext, 7}, {5, StepPrev, 3}} {
+		got, ok := s.Neighbour("A", tc.id, tc.step)
 		if got != tc.want || ok != (tc.want != 0) {
-			t.Errorf("from %d forward %v: %d %v, want %d", tc.id, tc.forward, got, ok, tc.want)
+			t.Errorf("from %d %v: %d %v, want %d", tc.id, tc.step, got, ok, tc.want)
 		}
 	}
 }
@@ -47,16 +47,16 @@ func TestNeighbourStaysOnTheOutputAndDoesNotWrap(t *testing.T) {
 func TestAnEdgeWorkspaceIsTheNeighbourOrTheNextUnusedNumberAhead(t *testing.T) {
 	s := swipeState(t, 1, 3, 4)
 	for _, tc := range []struct {
-		id      WorkspaceID
-		forward bool
-		want    WorkspaceID
-	}{{1, true, 3}, {3, false, 1}, {4, true, 5}, {1, false, 0}} {
-		got, ok := s.EdgeWorkspace("A", tc.id, tc.forward)
+		id   WorkspaceID
+		step Step
+		want WorkspaceID
+	}{{1, StepNext, 3}, {3, StepPrev, 1}, {4, StepNext, 5}, {1, StepPrev, 0}} {
+		got, ok := s.EdgeWorkspace("A", tc.id, tc.step)
 		if got != tc.want || ok != (tc.want != 0) {
-			t.Errorf("from %d forward %v: %d %v, want %d", tc.id, tc.forward, got, ok, tc.want)
+			t.Errorf("from %d %v: %d %v, want %d", tc.id, tc.step, got, ok, tc.want)
 		}
 	}
-	if got, _ := swipeState(t, 1, 2).EdgeWorkspace("B", 2, true); got != 3 {
+	if got, _ := swipeState(t, 1, 2).EdgeWorkspace("B", 2, StepNext); got != 3 {
 		t.Errorf("ahead of 2 with 1 and 2 taken: %d, want 3", got)
 	}
 }

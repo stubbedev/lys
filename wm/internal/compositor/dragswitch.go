@@ -103,15 +103,20 @@ func (c *Compositor) holdTargetAt(p point) holdTarget {
 	if c.animations.Style(anim.Workspaces).Kind == anim.SlideVert {
 		back, ahead = wm.EdgeTop, wm.EdgeBottom
 	}
-	forward := near.Has(ahead)
-	if !forward && !near.Has(back) {
+	var step wm.Step
+	switch {
+	case near.Has(ahead):
+		step = wm.StepNext
+	case near.Has(back):
+		step = wm.StepPrev
+	default:
 		return holdTarget{}
 	}
 	active, ok := c.wm.ActiveOn(o.Backend().Name())
 	if !ok {
 		return holdTarget{}
 	}
-	id, ok := c.wm.EdgeWorkspace(o.Backend().Name(), active, forward)
+	id, ok := c.wm.EdgeWorkspace(o.Backend().Name(), active, step)
 	if !ok {
 		return holdTarget{}
 	}
