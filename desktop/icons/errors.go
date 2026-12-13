@@ -24,11 +24,6 @@ func (e *FetchError) Error() string {
 	return fmt.Sprintf("cannot fetch icon '%s' from %s: HTTP %s", e.Slug, e.Source, statusText(e.Status))
 }
 
-// HTTPError is a failed request.
-type HTTPError struct{ Detail string }
-
-func (e *HTTPError) Error() string { return "HTTP request failed: " + e.Detail }
-
 // ReadError is an unreadable file.
 type ReadError struct {
 	Path string

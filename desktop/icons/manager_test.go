@@ -2,11 +2,15 @@ package icons
 
 import (
 	"context"
+	"errors"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/stubbedev/lys/desktop/icons/icontest"
 )
@@ -54,6 +58,34 @@ func TestManagerInstall(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(m.Registry().IconsDir()), "x-symbolic.svg")); err == nil {
 		t.Error("a slug escaped the icons directory")
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+// A request that cannot be sent, or a body that cannot be read, fails
+// its icon naming the icon and carrying the cause.
+func TestManagerInstallKeepsTheCauseOfAFailedFetch(t *testing.T) {
+	cause := errors.New("connection refused")
+	for _, c := range []struct {
+		name string
+		rt   roundTripFunc
+	}{
+		{"send", func(*http.Request) (*http.Response, error) { return nil, cause }},
+		{"read", func(req *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(iotest.ErrReader(cause)), Header: http.Header{}, Request: req}, nil
+		}},
+	} {
+		m := NewManagerWith(RegistryAt(t.TempDir()), &http.Client{Transport: c.rt})
+		if _, err := m.fetchAndSave(context.Background(), Tabler, "home", m.Registry().IconsDir()); !errors.Is(err, cause) || !strings.Contains(err.Error(), "icon 'home'") {
+			t.Errorf("%s: err = %v, want the cause, naming the icon", c.name, err)
+		}
+		result, err := m.Install(context.Background(), Tabler, []string{"home"})
+		if err != nil || len(result.Installed) != 0 || len(result.Failed) != 1 || !strings.Contains(result.Failed[0].Error, cause.Error()) {
+			t.Errorf("%s: install = %+v, %v, want one failure carrying %q", c.name, result, err, cause)
+		}
 	}
 }
 

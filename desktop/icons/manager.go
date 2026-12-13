@@ -100,11 +100,11 @@ func (m *Manager) fetchAndSave(ctx context.Context, source Source, slug, dir str
 	url := source.CDNURL(slug)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return "", &HTTPError{Detail: "builder error"}
+		return "", fmt.Errorf("build the request for icon '%s': %w", slug, err)
 	}
 	resp, err := m.client.Do(req)
 	if err != nil {
-		return "", &HTTPError{Detail: "error sending request for url (" + url + ")"}
+		return "", fmt.Errorf("fetch icon '%s': %w", slug, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
@@ -115,7 +115,7 @@ func (m *Manager) fetchAndSave(ctx context.Context, source Source, slug, dir str
 	}
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return "", &HTTPError{Detail: "error decoding response body"}
+		return "", fmt.Errorf("read icon '%s' from %s: %w", slug, url, err)
 	}
 	content := strings.ToValidUTF8(string(body), "�")
 	if _, err := usvg.Parse(content); err != nil {
