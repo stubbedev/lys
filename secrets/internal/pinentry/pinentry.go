@@ -298,24 +298,27 @@ func (sv *server) getPin(ctx context.Context) error {
 	if err := sv.data(pin); err != nil {
 		return err
 	}
-	if req.Remember {
-		sv.keep(ctx, pin, remember)
+	switch {
+	case !req.Remember:
+	case remember:
+		sv.remember(ctx, pin)
+	default:
+		sv.forget(ctx)
 	}
 	return sv.ok()
 }
 
-// keep stores pin in the cache when the user asked, and clears what the cache
-// held otherwise.
-func (sv *server) keep(ctx context.Context, pin []byte, remember bool) {
-	keyinfo := sv.s.keyinfo
-	if remember {
-		if err := sv.cache.Store(ctx, keyinfo, pin); err != nil {
-			fmt.Fprintf(sv.log, "pinentry: remember the passphrase of %s: %v\n", keyinfo, err)
-		}
-		return
+// remember stores pin in the cache, as the user asked.
+func (sv *server) remember(ctx context.Context, pin []byte) {
+	if err := sv.cache.Store(ctx, sv.s.keyinfo, pin); err != nil {
+		fmt.Fprintf(sv.log, "pinentry: remember the passphrase of %s: %v\n", sv.s.keyinfo, err)
 	}
-	if err := sv.cache.Clear(ctx, keyinfo); err != nil {
-		fmt.Fprintf(sv.log, "pinentry: forget the passphrase of %s: %v\n", keyinfo, err)
+}
+
+// forget clears what the cache held, as the user no longer wants it kept.
+func (sv *server) forget(ctx context.Context) {
+	if err := sv.cache.Clear(ctx, sv.s.keyinfo); err != nil {
+		fmt.Fprintf(sv.log, "pinentry: forget the passphrase of %s: %v\n", sv.s.keyinfo, err)
 	}
 }
 
