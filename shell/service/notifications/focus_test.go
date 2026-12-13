@@ -299,8 +299,13 @@ func TestTheManualToggleOverridesARuleUntilItsNextBoundary(t *testing.T) {
 func TestDoNotDisturbUntilATime(t *testing.T) {
 	s := newTestService(t)
 	s.SetFocusRules(notifypolicy.FocusRules{})
+	if err := s.SetDNDUntil(testClock(s).Now()); !errors.Is(err, ErrUntilPassed) || s.DND() {
+		t.Fatalf("an end time already reached gave %v and do-not-disturb %v, want it refused", err, s.DND())
+	}
 	until := testClock(s).Now().Add(time.Hour)
-	s.SetDNDUntil(until)
+	if err := s.SetDNDUntil(until); err != nil {
+		t.Fatal(err)
+	}
 	if f := s.Focus(); !f.On || f.Reason != FocusUntil || !f.Until.Equal(until) {
 		t.Fatalf("until focus = %+v", f)
 	}

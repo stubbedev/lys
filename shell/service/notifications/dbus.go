@@ -109,11 +109,9 @@ func (d *lysShellDaemon) SetDnd(enabled bool) *dbus.Error {
 
 // SetDndUntil turns do-not-disturb on until a Unix time in seconds.
 func (d *lysShellDaemon) SetDndUntil(until int64) *dbus.Error {
-	at := time.Unix(until, 0)
-	if !at.After(time.Now()) {
-		return dbusx.InvalidArgs("do-not-disturb until a time that has passed")
+	if err := d.svc.SetDNDUntil(time.Unix(until, 0)); err != nil {
+		return dbusx.InvalidArgs(err.Error())
 	}
-	d.svc.SetDNDUntil(at)
 	return nil
 }
 

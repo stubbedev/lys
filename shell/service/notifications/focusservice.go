@@ -1,6 +1,7 @@
 package notifications
 
 import (
+	"errors"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/service/notifications/notifypolicy"
@@ -71,12 +72,21 @@ func (s *Service) ToggleDND() bool {
 }
 
 // SetDNDUntil turns do-not-disturb on until until, after which the rules
-// and the manual state apply again.
-func (s *Service) SetDNDUntil(until time.Time) {
+// and the manual state apply again; a time the service clock has
+// reached is ErrUntilPassed and changes nothing.
+func (s *Service) SetDNDUntil(until time.Time) error {
 	s.mu.Lock()
+	if !until.After(s.clock.Now()) {
+		s.mu.Unlock()
+		return ErrUntilPassed
+	}
 	s.focus.override = &focusOverride{on: true, until: until}
 	s.refocusAnnounceUnlock()
+	return nil
 }
+
+// ErrUntilPassed is a do-not-disturb end time the clock has reached.
+var ErrUntilPassed = errors.New("do-not-disturb until a time that has passed")
 
 // SetFocusRules replaces the do-not-disturb rules.
 func (s *Service) SetFocusRules(r notifypolicy.FocusRules) {
