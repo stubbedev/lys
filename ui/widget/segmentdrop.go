@@ -43,7 +43,6 @@ type SegmentDrop struct {
 
 func newSegmentDrop(owner *SegmentIndicator) *SegmentDrop {
 	d := &SegmentDrop{owner: owner}
-	d.SetElement("indicator")
 	for i := range d.edges {
 		d.edges[i] = anim.NewSpring(d, dropTrail, []float64{0}, func([]float64) { d.place() })
 		d.edges[i].SetPrecision(layoutMotionPrecision)
@@ -51,6 +50,8 @@ func newSegmentDrop(owner *SegmentIndicator) *SegmentDrop {
 	setParents(owner, d)
 	return d
 }
+
+func (d *SegmentDrop) elementName() (Widget, string) { return d, "indicator" }
 
 // Moving reports whether the indicator is in flight. A settled or
 // hidden indicator is not, and schedules no frame.

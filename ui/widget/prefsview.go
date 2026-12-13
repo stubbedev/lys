@@ -46,9 +46,10 @@ func NewPreferencesView(face render.Font, sizePx float64) *PreferencesView {
 	body.Append(v.stack, true)
 	v.nav = NewNavigationView(face, sizePx, &NavigationPage{Title: Tr("Preferences"), W: body})
 	v.initComposite(v, v.nav)
-	v.SetElement("preferencesview")
 	return v
 }
+
+func (v *PreferencesView) elementName() (Widget, string) { return v, "preferencesview" }
 
 // Add appends a page; the switcher shows once there are two.
 func (v *PreferencesView) Add(p *PreferencesPage) {

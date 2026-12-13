@@ -234,7 +234,6 @@ func NewCalendar(face render.Font, sizePx float64, initial Date) *Calendar {
 	c.nav[1].SetAccessibleName("Next month")
 	c.nav[0].OnClick = func() { c.showMonth(c.view.AddMonths(-1)) }
 	c.nav[1].OnClick = func() { c.showMonth(c.view.AddMonths(1)) }
-	c.SetElement("calendar")
 	c.weekend[time.Saturday], c.weekend[time.Sunday] = true, true
 	c.weekendPart.AddClass("weekend")
 	setParents(c, &c.weekendPart)

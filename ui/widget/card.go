@@ -57,9 +57,10 @@ func NewCard(face render.Font, title string) *Card {
 	c.column.Append(c.header, false)
 	c.initComposite(c, c.column)
 	c.boxed = true
-	c.SetElement("card")
 	return c
 }
+
+func (c *Card) elementName() (Widget, string) { return c, "card" }
 
 // SetTitle replaces the title.
 func (c *Card) SetTitle(s string) { c.title.SetText(s) }

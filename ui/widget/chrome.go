@@ -74,7 +74,6 @@ type HeaderBar struct {
 func NewHeaderBar(face render.Font, sizePx float64) *HeaderBar {
 	face = requireFace("widget.NewHeaderBar", face)
 	h := &HeaderBar{face: face, sizePx: sizePx}
-	h.SetElement("headerbar")
 	h.title = NewLabel(face, sizePx, "", 0)
 	h.sub = NewLabel(face, sizePx-3, "", 0)
 	h.sub.AddClass(css.DimLabel)
@@ -98,6 +97,8 @@ func NewHeaderBar(face render.Font, sizePx float64) *HeaderBar {
 	h.surface = surfaceFill
 	return h
 }
+
+func (h *HeaderBar) elementName() (Widget, string) { return h, "headerbar" }
 
 // SetTitle sets the window title; SetSubtitle the line under it (an
 // empty subtitle hides the row).
@@ -257,7 +258,6 @@ type ActionBar struct {
 // NewActionBar returns an empty bottom bar.
 func NewActionBar() *ActionBar {
 	a := &ActionBar{}
-	a.SetElement("actionbar")
 	a.initPacks(a, 6)
 	row := NewBox(Row, 8, 6)
 	row.Append(a.start, false)
@@ -268,3 +268,5 @@ func NewActionBar() *ActionBar {
 	a.surface = surfaceFill
 	return a
 }
+
+func (a *ActionBar) elementName() (Widget, string) { return a, "actionbar" }

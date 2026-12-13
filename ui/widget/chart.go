@@ -83,11 +83,12 @@ type Chart struct {
 // NewChart returns a chart of kind over the categories' labels.
 func NewChart(face render.Font, kind ChartKind, labels []string, series ...ChartSeries) *Chart {
 	c := &Chart{face: requireFace("widget.NewChart", face), kind: kind, legend: true, hover: -1}
-	c.SetElement("chart")
 	c.labels, c.series = labels, series
 	c.shown = values(series)
 	return c
 }
+
+func (c *Chart) elementName() (Widget, string) { return c, "chart" }
 
 // values copies the series' values.
 func values(series []ChartSeries) [][]float64 {

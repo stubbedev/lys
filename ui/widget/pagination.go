@@ -40,12 +40,13 @@ const paginationSize = 14
 // page within 1..count, or the call panics.
 func NewPagination(face render.Font, count, page int) *Pagination {
 	p := &Pagination{row: NewBox(Row, 4, 0), face: requireFace("widget.NewPagination", face), siblings: 1}
-	p.SetElement("pagination")
 	p.initComposite(p, p.row)
 	p.boxed = true
 	p.SetCount(count, page)
 	return p
 }
+
+func (p *Pagination) elementName() (Widget, string) { return p, "pagination" }
 
 // SetCount replaces the page count and the current page; count is at
 // least 1 and page within 1..count, or the call panics.

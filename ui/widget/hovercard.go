@@ -49,12 +49,13 @@ func NewHoverCard(trigger, content Widget) *HoverCard {
 	h.body = &hoverCardBody{Box: NewBox(Column, 0, 0), hc: h}
 	h.body.AddClass("hovercard-content")
 	h.body.Append(content, true)
-	h.SetElement("hovercard")
 	h.initComposite(h, trigger)
 	h.boxed = true
 	h.timer.Bind(h, h.due)
 	return h
 }
+
+func (h *HoverCard) elementName() (Widget, string) { return h, "hovercard" }
 
 // Open reports whether the card is showing.
 func (h *HoverCard) Open() bool { return h.close != nil }

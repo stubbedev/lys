@@ -365,7 +365,6 @@ type Carousel struct {
 // NewCarousel returns an empty carousel.
 func NewCarousel(face render.Font, sizePx float64) *Carousel {
 	c := &Carousel{face: requireFace("widget.NewCarousel", face), sizePx: sizePx}
-	c.SetElement("carousel")
 	for i, kind := range [2]SymbolKind{SymbolArrowLeft, SymbolArrowRight} {
 		b := NewButton(NewSymbol(kind, 16), 0, 0)
 		b.AddClass(css.Outline)
@@ -381,6 +380,8 @@ func NewCarousel(face render.Font, sizePx float64) *Carousel {
 	c.syncNav()
 	return c
 }
+
+func (c *Carousel) elementName() (Widget, string) { return c, "carousel" }
 
 // Append adds a page at the end.
 func (c *Carousel) Append(w Widget) {

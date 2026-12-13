@@ -75,10 +75,10 @@ type GPUArea struct {
 // NewGPUArea returns an empty area; give it a size through the layout
 // (expand, a minimum size in CSS).
 func NewGPUArea() *GPUArea {
-	a := &GPUArea{}
-	a.SetElement("gpuarea")
-	return a
+	return &GPUArea{}
 }
+
+func (a *GPUArea) elementName() (Widget, string) { return a, "gpuarea" }
 
 // Err returns why the area has no surface: the compositor lacks
 // subsurfaces, or the area is not in a window.

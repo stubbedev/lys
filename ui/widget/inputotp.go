@@ -67,7 +67,6 @@ func NewInputOTP(face render.Font, charset OTPCharset, groups ...int) *InputOTP 
 	}
 	o := &InputOTP{row: NewBox(Row, 8, 0), charset: charset}
 	o.blink.Bind(o, o.repaintCaret)
-	o.SetElement("inputotp")
 	for g, n := range groups {
 		if g > 0 {
 			sep := NewSymbol(SymbolMinus, 24)
@@ -93,6 +92,8 @@ func NewInputOTP(face render.Font, charset OTPCharset, groups ...int) *InputOTP 
 	o.sync()
 	return o
 }
+
+func (o *InputOTP) elementName() (Widget, string) { return o, "inputotp" }
 
 // Len is the number of slots.
 func (o *InputOTP) Len() int { return len(o.slots) }

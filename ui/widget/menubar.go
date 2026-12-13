@@ -33,7 +33,6 @@ type MenuBarMenu struct {
 func NewMenuBar(face render.Font, sizePx float64, menus ...MenuBarMenu) *MenuBar {
 	face = requireFace("widget.NewMenuBar", face)
 	m := &MenuBar{face: face, sizePx: sizePx, menus: menus}
-	m.SetElement("menubar")
 	row := NewBox(Row, 4, 0)
 	for i, menu := range menus {
 		which := i
@@ -46,6 +45,8 @@ func NewMenuBar(face render.Font, sizePx float64, menus ...MenuBarMenu) *MenuBar
 	m.boxed = true
 	return m
 }
+
+func (m *MenuBar) elementName() (Widget, string) { return m, "menubar" }
 
 // Root returns root i's button, the anchor for its popover.
 func (m *MenuBar) Root(i int) Boundser {

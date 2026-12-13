@@ -129,10 +129,10 @@ type TabView struct {
 
 // NewTabView returns an empty tab view.
 func NewTabView() *TabView {
-	v := &TabView{}
-	v.SetElement("tabview")
-	return v
+	return &TabView{}
 }
+
+func (v *TabView) elementName() (Widget, string) { return v, "tabview" }
 
 // Pages returns the pages in tab order.
 func (v *TabView) Pages() []*TabPage { return slices.Clone(v.pages) }

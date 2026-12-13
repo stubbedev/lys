@@ -64,7 +64,6 @@ type DatePicker struct {
 func NewDatePicker(face render.Font, placeholder string) *DatePicker {
 	face = requireFace("widget.NewDatePicker", face)
 	p := &DatePicker{face: face, placeholder: placeholder}
-	p.SetElement("datepicker")
 	p.text = NewLabel(face, 14, "", 0)
 	row := NewBox(Row, 8, 0)
 	row.AppendAligned(NewSymbol(SymbolCalendar, 16), false, AlignCenter)
@@ -78,6 +77,8 @@ func NewDatePicker(face render.Font, placeholder string) *DatePicker {
 	p.sync()
 	return p
 }
+
+func (p *DatePicker) elementName() (Widget, string) { return p, "datepicker" }
 
 // SetMode switches between picking a date and a range; the picks
 // clear.

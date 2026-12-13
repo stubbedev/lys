@@ -58,10 +58,10 @@ type Pile struct {
 // NewPile returns an empty, collapsed pile peeking two cards past its
 // bottom edge.
 func NewPile() *Pile {
-	p := &Pile{peek: pilePeek, offset: pilePeekOffset, scale: pilePeekScale, opacity: pilePeekOpacity, spacing: pileSpacing, edge: EdgeBottom}
-	p.SetElement("pile")
-	return p
+	return &Pile{peek: pilePeek, offset: pilePeekOffset, scale: pilePeekScale, opacity: pilePeekOpacity, spacing: pileSpacing, edge: EdgeBottom}
 }
+
+func (p *Pile) elementName() (Widget, string) { return p, "pile" }
 
 // Append adds w behind the other cards.
 func (p *Pile) Append(w Widget) { p.Insert(len(p.kids), w) }

@@ -49,11 +49,12 @@ type ListBoxRow struct {
 // boxed list (CSS class boxedList).
 func NewListBox() *ListBox {
 	l := &ListBox{singleClick: true}
-	l.SetElement("list")
 	l.AddClass(css.BoxedList)
 	l.initSelection(l, SelectionSingle)
 	return l
 }
+
+func (l *ListBox) elementName() (Widget, string) { return l, "list" }
 
 // SetSingleClickActivate toggles whether a plain click activates a
 // row (on by default); off means activation needs a double-click.
@@ -103,7 +104,6 @@ func (l *ListBox) Append(w Widget) *ListBoxRow { return l.Insert(len(l.rows), w)
 // returns the row.
 func (l *ListBox) Insert(i int, w Widget) *ListBoxRow {
 	r := &ListBoxRow{box: l, child: w, selectable: true, activatable: true}
-	r.SetElement("row")
 	r.AddClass(css.Activatable)
 	r.cursorName = cursorPointer
 	i = min(max(i, 0), len(l.rows))
@@ -120,6 +120,8 @@ func (l *ListBox) Insert(i int, w Widget) *ListBoxRow {
 	restyleChildren(l)
 	return r
 }
+
+func (r *ListBoxRow) elementName() (Widget, string) { return r, "row" }
 
 // RemoveAt removes the row at position i, doing nothing when i is
 // out of range.

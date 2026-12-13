@@ -54,10 +54,11 @@ type SwipeDismiss struct {
 // NewSwipeDismiss wraps child.
 func NewSwipeDismiss(child Widget) *SwipeDismiss {
 	s := &SwipeDismiss{child: child}
-	s.SetElement("swipedismiss")
 	s.spring = anim.NewSpring(s, anim.SpringSnappy, []float64{0}, func(pos []float64) { s.settled(pos[0]) })
 	return s
 }
+
+func (s *SwipeDismiss) elementName() (Widget, string) { return s, "swipedismiss" }
 
 // Child is the wrapped widget.
 func (s *SwipeDismiss) Child() Widget { return s.child }

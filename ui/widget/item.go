@@ -929,7 +929,6 @@ type ButtonGroup struct {
 // NewButtonGroup joins buttons side by side.
 func NewButtonGroup(buttons ...Widget) *ButtonGroup {
 	g := &ButtonGroup{box: NewBox(Row, 0, 0)}
-	g.SetElement("buttongroup")
 	g.initComposite(g, g.box)
 	for _, b := range buttons {
 		g.Append(b)
@@ -937,6 +936,8 @@ func NewButtonGroup(buttons ...Widget) *ButtonGroup {
 	g.boxed = true
 	return g
 }
+
+func (g *ButtonGroup) elementName() (Widget, string) { return g, "buttongroup" }
 
 // SetVertical stacks the buttons.
 func (g *ButtonGroup) SetVertical(on bool) {

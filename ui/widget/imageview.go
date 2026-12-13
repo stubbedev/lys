@@ -169,10 +169,11 @@ type imageViewPinch struct {
 func NewImageView(img image.Image, o exif.Orientation) *ImageView {
 	v := &ImageView{budget: DefaultImageViewBudget, work: goWork}
 	v.play.bind(v)
-	v.SetElement("imageview")
 	v.SetImage(img, o)
 	return v
 }
+
+func (v *ImageView) elementName() (Widget, string) { return v, "imageview" }
 
 // SetImage shows img, stored in orientation o, fitted and unturned, in
 // place of the current picture, as NewImageView does.

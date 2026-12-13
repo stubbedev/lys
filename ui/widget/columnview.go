@@ -106,11 +106,12 @@ func NewColumnView[T any](face render.Font, sizePx float64, model ColumnModel[T]
 	column.Append(v.list, true)
 	v.initComposite(v, column)
 	v.boxed = true
-	v.SetElement("columnview")
 	v.buildHeader()
 	v.recompute()
 	return v
 }
+
+func (v *ColumnView[T]) elementName() (Widget, string) { return v, "columnview" }
 
 // List exposes the underlying list - selection, activation, keyboard,
 // scrolling - the same surface a plain List gives.

@@ -149,7 +149,6 @@ func NewVideo(face render.Font, sizePx float64, stream *media.Stream) *Video {
 	over.Append(v.view)
 	over.AppendAligned(v.reveal, AlignFill, AlignEnd)
 	v.initComposite(v, over)
-	v.SetElement("video")
 	v.SetOnHoverWithin(func(on bool) {
 		v.hovered = on
 		v.syncControls()
@@ -157,6 +156,8 @@ func NewVideo(face render.Font, sizePx float64, stream *media.Stream) *Video {
 	v.SetStream(stream)
 	return v
 }
+
+func (v *Video) elementName() (Widget, string) { return v, "video" }
 
 // Stream returns the stream shown.
 func (v *Video) Stream() *media.Stream { return v.view.stream }

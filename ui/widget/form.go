@@ -27,12 +27,13 @@ type formField struct {
 // NewForm returns an empty form.
 func NewForm() *Form {
 	f := &Form{group: NewFieldGroup()}
-	f.SetElement("form")
 	f.initComposite(f, f.group)
 	f.SetHExpand(true)
 	f.boxed = true
 	return f
 }
+
+func (f *Form) elementName() (Widget, string) { return f, "form" }
 
 // Add appends field, checked by validate; nil checks nothing.
 func (f *Form) Add(field *Field, validate func() string) {

@@ -76,7 +76,6 @@ type FloatingPanel struct {
 // leaves the panel without a drag region.
 func NewFloatingPanel(header, body Widget) *FloatingPanel {
 	f := &FloatingPanel{panel: NewBox(Column, 0, 0)}
-	f.SetElement("floatingpanel")
 	f.panel.SetElement("panel")
 	if header != nil {
 		f.header = &panelHandle{child: header, f: f}
@@ -87,6 +86,8 @@ func NewFloatingPanel(header, body Widget) *FloatingPanel {
 	f.grip.SetCursorName("se-resize")
 	return f
 }
+
+func (f *FloatingPanel) elementName() (Widget, string) { return f, "floatingpanel" }
 
 // SetSizeLimits bounds the panel's size: never below min, nor above
 // max on an axis where it is not zero, nor beyond the area.

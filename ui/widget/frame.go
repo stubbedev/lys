@@ -34,7 +34,6 @@ type frameBorder struct{ composite }
 func NewFrame(face render.Font, label string, child Widget) *Frame {
 	face = requireFace("widget.NewFrame", face)
 	f := &Frame{column: NewBox(Column, 6, 0), inner: NewBox(Column, 0, framePad)}
-	f.SetElement("frame")
 	f.label = NewLabel(face, 14, label, 0)
 	f.label.AddClass(css.Heading)
 	f.border = &frameBorder{}
@@ -46,6 +45,8 @@ func NewFrame(face render.Font, label string, child Widget) *Frame {
 	f.initComposite(f, f.column)
 	return f
 }
+
+func (f *Frame) elementName() (Widget, string) { return f, "frame" }
 
 // Label reports the title.
 func (f *Frame) Label() string { return f.label.Text() }
@@ -80,10 +81,11 @@ type AspectFrame struct {
 // NewAspectFrame returns a frame holding child at ratio (W/H).
 func NewAspectFrame(child Widget, ratio float64) *AspectFrame {
 	a := &AspectFrame{ratio: max(ratio, 0)}
-	a.SetElement("aspectframe")
 	a.initComposite(a, child)
 	return a
 }
+
+func (a *AspectFrame) elementName() (Widget, string) { return a, "aspectframe" }
 
 // Ratio reports the ratio (zero: the child's).
 func (a *AspectFrame) Ratio() float64 { return a.ratio }

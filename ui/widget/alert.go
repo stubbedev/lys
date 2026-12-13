@@ -38,7 +38,6 @@ type Alert struct {
 func NewAlert(face render.Font, title, description string) *Alert {
 	face = requireFace("widget.NewAlert", face)
 	a := &Alert{row: NewBox(Row, 12, 0), text: NewBox(Column, 4, 0)}
-	a.SetElement("alert")
 	a.title = NewLabel(face, 14, title, 0)
 	a.title.AddClass("title")
 	a.title.SetWrap(true)
@@ -53,6 +52,8 @@ func NewAlert(face render.Font, title, description string) *Alert {
 	a.boxed = true
 	return a
 }
+
+func (a *Alert) elementName() (Widget, string) { return a, "alert" }
 
 // SetTitle replaces the title.
 func (a *Alert) SetTitle(s string) { a.title.SetText(s) }

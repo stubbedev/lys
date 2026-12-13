@@ -92,11 +92,12 @@ func NewTabBar(face render.Font, sizePx float64, view *TabView) *TabBar {
 	b.initComposite(b, b.row)
 	b.SetHExpand(true)
 	b.boxed = true
-	b.SetElement("tabbar")
 	b.cancel = view.Subscribe(b.rebuild)
 	b.rebuild()
 	return b
 }
+
+func (b *TabBar) elementName() (Widget, string) { return b, "tabbar" }
 
 // View returns the presented TabView.
 func (b *TabBar) View() *TabView { return b.view }
@@ -272,9 +273,10 @@ func NewTabOverview(face render.Font, sizePx float64, view *TabView, child Widge
 	o.grid.SetMaxChildrenPerLine(4)
 	o.stack.Add("content", child).Add("overview", NewScroll(o.grid))
 	o.initComposite(o, o.stack)
-	o.SetElement("taboverview")
 	return o
 }
+
+func (o *TabOverview) elementName() (Widget, string) { return o, "taboverview" }
 
 // Open reports whether the overview shows.
 func (o *TabOverview) Open() bool { return o.open }

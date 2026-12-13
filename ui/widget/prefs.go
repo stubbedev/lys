@@ -30,7 +30,6 @@ type PreferencesGroup struct {
 func NewPreferencesGroup(face render.Font, sizePx float64, title string) *PreferencesGroup {
 	face = requireFace("widget.NewPreferencesGroup", face)
 	g := &PreferencesGroup{}
-	g.SetElement("rows")
 	g.title = NewLabel(face, sizePx-1, title, 0)
 	g.title.AddClass(css.DimLabel)
 	g.suffix = NewLabel(face, sizePx-1, "", 0)
@@ -50,6 +49,8 @@ func NewPreferencesGroup(face render.Font, sizePx float64, title string) *Prefer
 	g.surfaceRadius = 12
 	return g
 }
+
+func (g *PreferencesGroup) elementName() (Widget, string) { return g, "rows" }
 
 // SetTitle sets the header title.
 func (g *PreferencesGroup) SetTitle(t string) { g.title.SetText(t) }

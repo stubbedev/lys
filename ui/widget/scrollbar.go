@@ -159,10 +159,11 @@ type Scrollbar struct {
 // horizontal bar, Column for a vertical one).
 func NewScrollbar(target Adjustable, axis Axis) *Scrollbar {
 	b := &Scrollbar{target: target, axis: axis}
-	b.SetElement("scrollbar")
 	target.WatchRange(b.Invalidate)
 	return b
 }
+
+func (b *Scrollbar) elementName() (Widget, string) { return b, "scrollbar" }
 
 // Axis reports the bar's orientation.
 func (b *Scrollbar) Axis() Axis { return b.axis }

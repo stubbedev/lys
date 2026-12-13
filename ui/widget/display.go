@@ -42,7 +42,6 @@ const badgeTextPx = 12
 func NewBadge(face render.Font, text string) *Badge {
 	face = requireFace("widget.NewBadge", face)
 	b := &Badge{row: NewBox(Row, 4, 0)}
-	b.SetElement("badge")
 	b.label = NewLabel(face, badgeTextPx, text, 0)
 	// A row short of room narrows the badge down to the ellipsis.
 	b.label.SetEllipsize(EllipsizeEnd)
@@ -51,6 +50,8 @@ func NewBadge(face render.Font, text string) *Badge {
 	b.boxed = true
 	return b
 }
+
+func (b *Badge) elementName() (Widget, string) { return b, "badge" }
 
 // SetText replaces the badge's text.
 func (b *Badge) SetText(text string) { b.label.SetText(text) }

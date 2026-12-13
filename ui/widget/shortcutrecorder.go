@@ -119,7 +119,6 @@ type recorderButton struct {
 func NewShortcutRecorder(face render.Font, sizePx float64, accel string) *ShortcutRecorder {
 	face = requireFace("widget.NewShortcutRecorder", face)
 	r := &ShortcutRecorder{face: face, sizePx: sizePx, box: NewBox(Column, 4, 0), row: NewBox(Row, 6, 0), display: NewBox(Row, 0, 0), value: accel, clearable: true}
-	r.SetElement("shortcutrecorder")
 	r.button = &recorderButton{Button: NewButton(r.display, 0, 0), r: r}
 	r.button.SetElement("button")
 	r.button.AddClass(css.Outline)
@@ -145,6 +144,8 @@ func NewShortcutRecorder(face render.Font, sizePx float64, accel string) *Shortc
 	r.refresh()
 	return r
 }
+
+func (r *ShortcutRecorder) elementName() (Widget, string) { return r, "shortcutrecorder" }
 
 // Accel returns the accelerator in the label form, empty while
 // unassigned or holding a tap.

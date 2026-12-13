@@ -31,10 +31,10 @@ type DrawSurface struct {
 
 // NewDrawSurface returns a surface requesting w x h logical pixels.
 func NewDrawSurface(w, h int) *DrawSurface {
-	d := &DrawSurface{w: w, h: h}
-	d.SetElement("drawsurface")
-	return d
+	return &DrawSurface{w: w, h: h}
 }
+
+func (d *DrawSurface) elementName() (Widget, string) { return d, "drawsurface" }
 
 // SetContentSize changes the requested size.
 func (d *DrawSurface) SetContentSize(w, h int) {

@@ -43,7 +43,6 @@ type Chip struct {
 func NewChip(face render.Font, text string) *Chip {
 	face = requireFace("widget.NewChip", face)
 	c := &Chip{row: NewBox(Row, Current().Spacing/2, 0)}
-	c.SetElement("chip")
 	c.label = NewLabel(face, badgeTextPx, text, 0)
 	c.content = c.label
 	c.row.AppendAligned(c.label, false, AlignCenter)
@@ -58,6 +57,8 @@ func NewChip(face render.Font, text string) *Chip {
 	c.boxed = true
 	return c
 }
+
+func (c *Chip) elementName() (Widget, string) { return c, "chip" }
 
 // SetText replaces the text.
 func (c *Chip) SetText(text string) {
@@ -228,12 +229,13 @@ func NewChipBox() *ChipBox {
 	th := Current()
 	b := &ChipBox{flow: NewFlowBox(th.Spacing/2, th.Spacing/2), dropAt: -1}
 	b.flow.SetSelectionMode(SelectionNone)
-	b.SetElement("chipbox")
 	b.initComposite(b, b.flow)
 	b.boxed = true
 	b.SetHExpand(true)
 	return b
 }
+
+func (b *ChipBox) elementName() (Widget, string) { return b, "chipbox" }
 
 // Append adds c after the chips already there.
 func (b *ChipBox) Append(c *Chip) { b.Insert(b.flow.Len(), c) }

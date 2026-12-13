@@ -33,10 +33,10 @@ type ColorSwatch struct {
 
 // NewColorSwatch returns a swatch of c.
 func NewColorSwatch(c render.Color) *ColorSwatch {
-	s := &ColorSwatch{color: c}
-	s.SetElement("colorswatch")
-	return s
+	return &ColorSwatch{color: c}
 }
+
+func (s *ColorSwatch) elementName() (Widget, string) { return s, "colorswatch" }
 
 // Color returns the shown color.
 func (s *ColorSwatch) Color() render.Color { return s.color }
@@ -160,7 +160,6 @@ func NewSwatchPicker(face render.Font, sizePx float64, presets []render.Color, c
 		face: face, sizePx: sizePx, current: current,
 		column: NewBox(Column, th.Spacing, 2*th.Padding), presets: NewBox(Column, th.Spacing/2, 0), custom: NewBox(Column, th.Spacing/2, 0),
 	}
-	p.SetElement("swatchpicker")
 	p.fillGrid(p.presets, presets)
 	p.column.Append(p.presets, false)
 	label := NewLabel(face, sizePx, "Custom…", 0)
@@ -172,6 +171,8 @@ func NewSwatchPicker(face render.Font, sizePx float64, presets []render.Color, c
 	p.mark()
 	return p
 }
+
+func (p *SwatchPicker) elementName() (Widget, string) { return p, "swatchpicker" }
 
 // SetCustom shows colors as a row under the presets; none hides it.
 func (p *SwatchPicker) SetCustom(colors []render.Color) {

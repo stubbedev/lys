@@ -21,11 +21,12 @@ type ContextMenu struct {
 // NewContextMenu wraps child with a context menu of items.
 func NewContextMenu(face render.Font, child Widget, items ...MenuItem) *ContextMenu {
 	c := &ContextMenu{face: requireFace("widget.NewContextMenu", face), sizePx: 14, items: slices.Clone(items)}
-	c.SetElement("contextmenu")
 	c.initComposite(c, child)
 	c.boxed = true
 	return c
 }
+
+func (c *ContextMenu) elementName() (Widget, string) { return c, "contextmenu" }
 
 // SetItems replaces the menu's items.
 func (c *ContextMenu) SetItems(items ...MenuItem) { c.items = slices.Clone(items) }

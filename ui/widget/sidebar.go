@@ -138,7 +138,6 @@ type Sidebar struct {
 // canvas.
 func NewSidebar(face render.Font, content Widget) *Sidebar {
 	s := &Sidebar{face: requireFace("widget.NewSidebar", face), expanded: true, width: sidebarWidth, openWidth: sidebarWidth}
-	s.SetElement("sidebar")
 	s.header = NewBox(Column, 8, 0)
 	s.groups = NewBox(Column, 8, 0)
 	s.footer = NewBox(Column, 8, 0)
@@ -159,6 +158,8 @@ func NewSidebar(face render.Font, content Widget) *Sidebar {
 	s.boxed = true
 	return s
 }
+
+func (s *Sidebar) elementName() (Widget, string) { return s, "sidebar" }
 
 // SetHeader puts w at the panel's top.
 func (s *Sidebar) SetHeader(w Widget) {

@@ -55,12 +55,13 @@ type AccordionItem struct {
 // starts not collapsible.
 func NewAccordion(mode AccordionMode) *Accordion {
 	a := &Accordion{column: NewBox(Column, 0, 0), mode: mode}
-	a.SetElement("accordion")
 	a.initComposite(a, a.column)
 	a.SetHExpand(true)
 	a.boxed = true
 	return a
 }
+
+func (a *Accordion) elementName() (Widget, string) { return a, "accordion" }
 
 // SetCollapsible lets the open item of a single-mode accordion close,
 // leaving none open; a multiple-mode accordion always may.

@@ -217,7 +217,6 @@ const statusPageWidth = 384
 func NewStatusPage(face render.Font, iconName, title, description string) *StatusPage {
 	face = requireFace("widget.NewStatusPage", face)
 	p := &StatusPage{}
-	p.SetElement("statuspage")
 	p.column = NewBox(Column, 8, 24)
 	p.column.Append(NewSpacer(0, 0), true)
 	p.media = NewBox(Column, 0, 0)
@@ -244,6 +243,8 @@ func NewStatusPage(face render.Font, iconName, title, description string) *Statu
 	p.boxed = true
 	return p
 }
+
+func (p *StatusPage) elementName() (Widget, string) { return p, "statuspage" }
 
 // Measure is the page's content request, wanting the column's full
 // width: a page fills the space it gets up to statusPageWidth, its
@@ -304,7 +305,6 @@ type Banner struct {
 func NewBanner(face render.Font, sizePx float64, title, buttonLabel string) *Banner {
 	face = requireFace("widget.NewBanner", face)
 	b := &Banner{}
-	b.SetElement("banner")
 	b.title = NewLabel(face, sizePx, title, 0)
 	row := NewBox(Row, 12, 6)
 	row.Append(NewSpacer(0, 0), true)
@@ -329,6 +329,8 @@ func NewBanner(face render.Font, sizePx float64, title, buttonLabel string) *Ban
 	return b
 }
 
+func (b *Banner) elementName() (Widget, string) { return b, "banner" }
+
 // SetTitle replaces the message.
 func (b *Banner) SetTitle(s string) { b.title.SetText(s) }
 
@@ -352,10 +354,10 @@ type Avatar struct {
 
 // NewAvatar returns a size-pixel avatar for name.
 func NewAvatar(face render.Font, size int, name string) *Avatar {
-	a := &Avatar{face: requireFace("widget.NewAvatar", face), size: size, name: name}
-	a.SetElement("avatar")
-	return a
+	return &Avatar{face: requireFace("widget.NewAvatar", face), size: size, name: name}
 }
+
+func (a *Avatar) elementName() (Widget, string) { return a, "avatar" }
 
 // SetImage shows img instead of the initials; nil returns to them. The
 // image is handed over read-only, as to NewImage.
@@ -434,7 +436,6 @@ type SplitButton struct {
 // ButtonContent).
 func NewSplitButton(content Widget, sizePx float64) *SplitButton {
 	s := &SplitButton{}
-	s.SetElement("splitbutton")
 	s.main = NewButton(content, 6, 4)
 	s.main.OnClick = func() {
 		if s.OnClick != nil {
@@ -453,6 +454,8 @@ func NewSplitButton(content Widget, sizePx float64) *SplitButton {
 	s.initComposite(s, row)
 	return s
 }
+
+func (s *SplitButton) elementName() (Widget, string) { return s, "splitbutton" }
 
 // Arrow returns the menu half, the popover anchor.
 func (s *SplitButton) Arrow() Boundser { return s.arrow }

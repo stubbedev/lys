@@ -61,10 +61,11 @@ func NewMediaControls(face render.Font, sizePx float64, stream *media.Stream) *M
 		}
 	}
 	m.initComposite(m, m.row)
-	m.SetElement("controls")
 	m.SetStream(stream)
 	return m
 }
+
+func (m *MediaControls) elementName() (Widget, string) { return m, "controls" }
 
 // Stream returns the controlled stream.
 func (m *MediaControls) Stream() *media.Stream { return m.stream }

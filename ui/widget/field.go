@@ -60,7 +60,6 @@ type Field struct {
 func NewField(face render.Font, label string, control Widget) *Field {
 	face = requireFace("widget.NewField", face)
 	f := &Field{box: NewBox(Column, 12, 0), content: NewBox(Column, 6, 0), control: control}
-	f.SetElement("field")
 	f.title = NewLabel(face, fieldTextSize, label, 0)
 	f.title.AddClass("title")
 	f.title.SetWrap(true)
@@ -80,6 +79,8 @@ func NewField(face render.Font, label string, control Widget) *Field {
 	f.layout()
 	return f
 }
+
+func (f *Field) elementName() (Widget, string) { return f, "field" }
 
 // SetLabel replaces the label.
 func (f *Field) SetLabel(s string) {
@@ -202,7 +203,6 @@ type FieldSet struct {
 func NewFieldSet(face render.Font, legend string) *FieldSet {
 	face = requireFace("widget.NewFieldSet", face)
 	s := &FieldSet{box: NewBox(Column, 8, 0), fields: NewFieldGroup()}
-	s.SetElement("fieldset")
 	title := NewLabel(face, 16, legend, 0)
 	title.AddClass("legend")
 	s.desc = NewLabel(face, fieldTextSize, "", 0)
@@ -215,6 +215,8 @@ func NewFieldSet(face render.Font, legend string) *FieldSet {
 	s.boxed = true
 	return s
 }
+
+func (s *FieldSet) elementName() (Widget, string) { return s, "fieldset" }
 
 // SetDescription sets the text under the legend; empty hides it.
 func (s *FieldSet) SetDescription(text string) {

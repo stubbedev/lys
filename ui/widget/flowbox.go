@@ -226,7 +226,6 @@ func (f *FlowBox) Append(w Widget) *FlowBoxChild { return f.Insert(len(f.kids), 
 // Insert adds w at index i (clamped), returning its FlowBoxChild.
 func (f *FlowBox) Insert(i int, w Widget) *FlowBoxChild {
 	c := &FlowBoxChild{box: f, child: w}
-	c.SetElement("flowboxchild")
 	i = min(max(i, 0), len(f.kids))
 	f.kids = append(f.kids, nil)
 	copy(f.kids[i+1:], f.kids[i:])
@@ -238,6 +237,8 @@ func (f *FlowBox) Insert(i int, w Widget) *FlowBoxChild {
 	restyleChildren(f)
 	return c
 }
+
+func (c *FlowBoxChild) elementName() (Widget, string) { return c, "flowboxchild" }
 
 // RemoveAt detaches the child at index i; out of range does nothing.
 func (f *FlowBox) RemoveAt(i int) {

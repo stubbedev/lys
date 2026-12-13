@@ -55,7 +55,6 @@ func NewDataTable[T any](face render.Font, model ColumnModel[T], cols []TableCol
 		face: face, cols: slices.Clone(cols), hidden: make([]bool, len(cols)),
 		match: match, pageSize: dataTablePageSize, page: 1, selected: map[int]bool{},
 	}
-	t.SetElement("datatable")
 	t.headChk = NewCheckButton(false)
 	t.headChk.SetAccessibleName(Tr("Select all"))
 	t.headChk.OnChanged = t.selectPage
@@ -100,6 +99,8 @@ func NewDataTable[T any](face render.Font, model ColumnModel[T], cols []TableCol
 	t.showPage(1)
 	return t
 }
+
+func (t *DataTable[T]) elementName() (Widget, string) { return t, "datatable" }
 
 // visibleColumns is the check column and the shown data columns.
 func (t *DataTable[T]) visibleColumns() []TableColumn[T] {

@@ -130,7 +130,6 @@ type Combobox[T comparable] struct {
 func NewCombobox[T comparable](face render.Font, placeholder string, options ...ComboboxOption[T]) *Combobox[T] {
 	face = requireFace("widget.NewCombobox", face)
 	c := &Combobox[T]{placeholder: placeholder, options: slices.Clone(options), list: comboboxList{face: face, sizePx: comboboxTextSize, search: comboboxSearch}}
-	c.SetElement("combobox")
 	c.text = NewLabel(face, comboboxTextSize, "", 0)
 	row := NewBox(Row, 8, 0)
 	row.AppendAligned(c.text, true, AlignCenter)
@@ -144,6 +143,8 @@ func NewCombobox[T comparable](face render.Font, placeholder string, options ...
 	c.sync()
 	return c
 }
+
+func (c *Combobox[T]) elementName() (Widget, string) { return c, "combobox" }
 
 // SetMultiple lets the user pick any number of options.
 func (c *Combobox[T]) SetMultiple(on bool) { c.multiple = on }
@@ -247,7 +248,6 @@ type ComboboxEntry struct {
 func NewComboboxEntry(face render.Font, sizePx float64, options ...ComboboxOption[string]) *ComboboxEntry {
 	face = requireFace("widget.NewComboboxEntry", face)
 	c := &ComboboxEntry{options: slices.Clone(options), list: comboboxList{face: face, sizePx: sizePx, search: comboboxSearch}}
-	c.SetElement("combobox")
 	c.entry = NewEntry(face, sizePx, 0)
 	c.entry.setSlots(c.entry.leading, c.entry.leadingClick, newDropdownArrow(), func(Point) { c.Open() })
 	c.entry.keys = func(a KeyAction, _ Mods) bool {
@@ -263,6 +263,8 @@ func NewComboboxEntry(face render.Font, sizePx float64, options ...ComboboxOptio
 	c.boxed = true
 	return c
 }
+
+func (c *ComboboxEntry) elementName() (Widget, string) { return c, "combobox" }
 
 // Entry is the entry the text is typed in.
 func (c *ComboboxEntry) Entry() *Entry { return c.entry }

@@ -71,7 +71,6 @@ type Sheet struct {
 // content.
 func NewSheet(content, body Widget, side SheetSide) *Sheet {
 	s := &Sheet{side: side, body: body, panel: NewBox(Column, 16, 0), width: sheetWidth}
-	s.SetElement("sheet")
 	s.panel.AddClass("sheet-panel")
 	s.panel.SetPadding(render.UniformInsets(sheetPad))
 	s.panel.Append(body, true)
@@ -79,6 +78,8 @@ func NewSheet(content, body Widget, side SheetSide) *Sheet {
 	s.surfaceRadius = 12
 	return s
 }
+
+func (s *Sheet) elementName() (Widget, string) { return s, "sheet" }
 
 // NewBottomSheet returns a closed sheet sliding sheet up from the
 // bottom over content, with the grab handle (adw BottomSheet).

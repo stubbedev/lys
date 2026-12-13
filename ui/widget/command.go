@@ -125,7 +125,6 @@ func NewCommandList(face render.Font, sizePx float64, groups ...CommandGroup) *C
 func (c *Command) build(search *Box, groups []CommandGroup) {
 	c.typeAhead.bind(c)
 	c.column, c.list = NewBox(Column, 0, 0), NewBox(Column, 0, 4)
-	c.SetElement("command")
 	c.empty = NewLabel(c.face, c.sizePx, "No results found.", 0)
 	c.empty.AddClass("empty")
 	c.empty.SetAlignment(render.AlignCenter)
@@ -143,6 +142,8 @@ func (c *Command) build(search *Box, groups []CommandGroup) {
 	c.boxed = true
 	c.SetGroups(groups...)
 }
+
+func (c *Command) elementName() (Widget, string) { return c, "command" }
 
 // SetGroups replaces the groups and clears the query.
 func (c *Command) SetGroups(groups ...CommandGroup) {

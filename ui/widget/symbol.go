@@ -79,10 +79,10 @@ type Symbol struct {
 
 // NewSymbol returns a symbol of kind in a size-pixel box.
 func NewSymbol(kind SymbolKind, size int) *Symbol {
-	s := &Symbol{kind: kind, size: size}
-	s.SetElement("image")
-	return s
+	return &Symbol{kind: kind, size: size}
 }
+
+func (s *Symbol) elementName() (Widget, string) { return s, "image" }
 
 // SetKind changes the glyph (a disclosure turning, a sort flipping).
 func (s *Symbol) SetKind(kind SymbolKind) {

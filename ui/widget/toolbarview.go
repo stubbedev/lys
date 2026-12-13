@@ -54,12 +54,13 @@ func NewToolbarView(content Widget) *ToolbarView {
 	t.bottomReveal.SetRevealed(true)
 	t.topReveal.Finish()
 	t.bottomReveal.Finish()
-	t.SetElement("toolbarview")
 	t.initComposite(t, nil)
 	t.syncStyles()
 	t.layout()
 	return t
 }
+
+func (t *ToolbarView) elementName() (Widget, string) { return t, "toolbarview" }
 
 // AddTopBar appends a bar to the top stack.
 func (t *ToolbarView) AddTopBar(bar Widget) { t.top.Append(bar, false) }

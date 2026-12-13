@@ -83,7 +83,6 @@ func (v *navMenuViewport) hoverWithin(on bool) {
 // NewNavigationMenu returns a menu of items.
 func NewNavigationMenu(face render.Font, items ...NavigationMenuItem) *NavigationMenu {
 	m := &NavigationMenu{face: requireFace("widget.NewNavigationMenu", face), row: NewBox(Row, 4, 0), items: items, active: -1, pending: -1}
-	m.SetElement("navigationmenu")
 	m.viewport = &navMenuViewport{Box: NewBox(Column, 0, 0), m: m}
 	m.viewport.AddClass("viewport")
 	for i, it := range items {
@@ -116,6 +115,8 @@ func NewNavigationMenu(face render.Font, items ...NavigationMenuItem) *Navigatio
 	m.timer.Bind(m, m.due)
 	return m
 }
+
+func (m *NavigationMenu) elementName() (Widget, string) { return m, "navigationmenu" }
 
 // Active is the open panel's item, -1 for none.
 func (m *NavigationMenu) Active() int { return m.active }

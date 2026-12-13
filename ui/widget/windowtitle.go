@@ -37,9 +37,10 @@ func NewWindowTitle(face render.Font, sizePx float64, title, subtitle string) *W
 	w.column.AppendAligned(w.subtitle, false, AlignCenter)
 	w.subtitle.SetVisible(subtitle != "")
 	w.initComposite(w, w.column)
-	w.SetElement("windowtitle")
 	return w
 }
+
+func (w *WindowTitle) elementName() (Widget, string) { return w, "windowtitle" }
 
 // Title returns the title.
 func (w *WindowTitle) Title() string { return w.title.Text() }

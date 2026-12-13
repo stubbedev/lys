@@ -76,11 +76,12 @@ func NewBar(edge BarEdge) *Bar {
 	b.slide = NewRevealer(b.face)
 	b.slide.SetDuration(0)
 	b.slide.SetRevealed(true)
-	b.SetElement("bar")
 	b.initComposite(b, b.slide)
 	b.SetEdge(edge)
 	return b
 }
+
+func (b *Bar) elementName() (Widget, string) { return b, "bar" }
 
 // Revealer is what the bar's box and zones show through: revealed, it
 // shows them; hidden, they slide out to the bar's edge, the bar
@@ -325,10 +326,11 @@ type BarSeparator struct {
 // NewBarSeparator returns a bar separator.
 func NewBarSeparator() *BarSeparator {
 	s := &BarSeparator{orientation: Horizontal}
-	s.SetElement("separator")
 	s.AddClass("bar-separator")
 	return s
 }
+
+func (s *BarSeparator) elementName() (Widget, string) { return s, "separator" }
 
 // rule is the rule's thickness and length (0 to fill) from the
 // stylesheet, for its orientation.
@@ -424,11 +426,12 @@ type SegmentIndicator struct {
 func NewSegmentIndicator(n int) *SegmentIndicator {
 	s := &SegmentIndicator{box: NewBox(Row, Current().Spacing/2, 0), active: -1}
 	s.boxed = true
-	s.SetElement("segments")
 	s.initComposite(s, s.box)
 	s.SetCount(n)
 	return s
 }
+
+func (s *SegmentIndicator) elementName() (Widget, string) { return s, "segments" }
 
 // SetCount keeps n segments, the states of those kept.
 func (s *SegmentIndicator) SetCount(n int) {
