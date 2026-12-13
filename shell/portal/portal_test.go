@@ -46,6 +46,9 @@ var processDataHome = os.Getenv("XDG_DATA_HOME")
 // with it: a test that points it elsewhere keeps its own.
 var processConfigHome = os.Getenv("XDG_CONFIG_HOME")
 
+// noEnv is an empty environment.
+func noEnv(string) string { return "" }
+
 // newRig serves a backend on a private bus, its state, cache, data and
 // config directories temporary ones and its account testUser's in a
 // fake user database, so no test reads or writes the user's or asks
@@ -83,7 +86,7 @@ func newRigBounded(t *testing.T, bus *dbustest.Bus, bound time.Duration, edit fu
 	cfg := config.Load(t.TempDir(), config.DiscardDiagnostics)
 	client := bus.Conn(t)
 	signals, _ := dbusxtest.Signals(t, client, 64, dbus.WithMatchObjectPath(ObjectPath))
-	b := newBackend(requests{conn: bus.Conn(t), shellBound: bound}, cfg, spawn.New(), time.Now)
+	b := newBackend(Deps{Conn: bus.Conn(t), Config: cfg, Spawner: spawn.New(), Now: time.Now, Getenv: noEnv}, bound)
 	b.account = userdbAccount(t, testUser(t))
 	if edit != nil {
 		edit(b)
@@ -587,7 +590,7 @@ func TestServeRefusesAnOwnedName(t *testing.T) {
 	if _, err := other.RequestName(BusName, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(bus.Conn(t), config.Load(t.TempDir(), config.DiscardDiagnostics), spawn.New(), time.Now).Serve(); err == nil {
+	if _, err := New(Deps{Conn: bus.Conn(t), Config: config.Load(t.TempDir(), config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: noEnv}).Serve(); err == nil {
 		t.Error("a second backend took an owned name")
 	}
 }
@@ -760,7 +763,7 @@ func TestAStoppedBackendLeavesItsConnectionWithoutMatchRules(t *testing.T) {
 	t.Setenv(wmipc.SocketEnv, "")
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
-	stop, err := New(conn, config.Load(t.TempDir(), config.DiscardDiagnostics), spawn.New(), time.Now).Serve()
+	stop, err := New(Deps{Conn: conn, Config: config.Load(t.TempDir(), config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: noEnv}).Serve()
 	if err != nil {
 		t.Fatal(err)
 	}

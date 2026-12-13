@@ -336,7 +336,7 @@ func TestTheCaptureEndingClosesTheSession(t *testing.T) {
 
 func mountsInputCapture(t *testing.T) bool {
 	t.Helper()
-	return slices.ContainsFunc(New(nil, config.Load(t.TempDir(), config.DiscardDiagnostics), spawn.New(), time.Now).interfaces(), func(i dbusx.Interface) bool {
+	return slices.ContainsFunc(New(Deps{Config: config.Load(t.TempDir(), config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: noEnv}).interfaces(), func(i dbusx.Interface) bool {
 		return i.Name == InputCaptureIface
 	})
 }

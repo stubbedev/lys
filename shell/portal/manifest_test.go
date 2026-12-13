@@ -32,7 +32,7 @@ func mounted(t *testing.T) []string {
 	t.Helper()
 	t.Setenv(wmipc.SocketEnv, "")
 	var names []string
-	for _, iface := range New(nil, config.Load("", config.DiscardDiagnostics), spawn.New(), time.Now).interfaces() {
+	for _, iface := range New(Deps{Config: config.Load("", config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: noEnv}).interfaces() {
 		if name, ok := strings.CutPrefix(iface.Name, implPrefix); ok {
 			names = append(names, name)
 		}
@@ -149,7 +149,7 @@ func TestInputCaptureIsDeclaredForLysWMAlone(t *testing.T) {
 func TestVersionOnlyWhereTheSpecDefinesOne(t *testing.T) {
 	versioned := []string{"Clipboard", "DynamicLauncher", "GlobalShortcuts", "InputCapture", "Notification", "RemoteDesktop", "ScreenCast", "Screenshot", "Secret", "Settings", "Usb"}
 	t.Setenv(wmipc.SocketEnv, "")
-	b := New(nil, config.Load("", config.DiscardDiagnostics), spawn.New(), time.Now)
+	b := New(Deps{Config: config.Load("", config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: noEnv})
 	b.input = newInputCapture(requests{}, b.sessions, nil, nil, nil)
 	for _, iface := range b.interfaces() {
 		name := strings.TrimPrefix(iface.Name, implPrefix)

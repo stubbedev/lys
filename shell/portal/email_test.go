@@ -2,7 +2,9 @@ package portal
 
 import (
 	"errors"
+	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/opener"
@@ -192,7 +194,7 @@ func TestEmailFailsForAClientWithoutAttachments(t *testing.T) {
 
 func TestEmailFailsWithoutAHandler(t *testing.T) {
 	openertest.New(t)
-	if err := composeEmail(opener.Scan(), spawn.New(), Vardict{"address": dbus.MakeVariant("a@b.com")}, ""); !errors.Is(err, errNoMailClient) {
+	if err := composeEmail(opener.Scan(), mailLaunch{spawner: spawn.New(), getenv: noEnv}, Vardict{"address": dbus.MakeVariant("a@b.com")}, ""); !errors.Is(err, errNoMailClient) {
 		t.Errorf("err = %v, want %v", err, errNoMailClient)
 	}
 	r := emailRig(t)
@@ -204,4 +206,34 @@ func TestEmailFailsWithoutAHandler(t *testing.T) {
 func emailRig(t *testing.T) *rig {
 	t.Helper()
 	return newRig(t, func(b *Backend) { b.resolve = opener.Scan })
+}
+
+// A mail client that runs in a terminal runs in the one the backend's
+// environment names, not the one the process was started with.
+func TestEmailRunsATerminalClientInTheBackendsTerminal(t *testing.T) {
+	desktop := openertest.New(t)
+	desktop.Tool(t, "tmail")
+	given := desktop.Tool(t, "giventerm")
+	inherited := desktop.Tool(t, "processterm")
+	desktop.Write(t, "data/applications/tmail.desktop",
+		"[Desktop Entry]\nType=Application\nName=tmail\nExec=tmail %u\nTerminal=true\nMimeType="+mailtoType+";\n")
+	t.Setenv("TERMINAL", inherited.Name)
+	r := newRig(t, func(b *Backend) {
+		b.resolve = opener.Scan
+		b.getenv = func(key string) string {
+			if key == "TERMINAL" {
+				return given.Name
+			}
+			return os.Getenv(key)
+		}
+	})
+	if code, _ := r.interactive(t, emailIfaceName, handle, "org.app", "", Vardict{"address": dbus.MakeVariant("a@b.com")}); code != ResponseSuccess {
+		t.Fatalf("code = %d", code)
+	}
+	if got := given.Ran(t); !strings.Contains(got, "tmail") {
+		t.Errorf("the backend's terminal ran %q, want the mail client", got)
+	}
+	if inherited.HasRun() {
+		t.Error("the mail client ran in the process's terminal")
+	}
 }

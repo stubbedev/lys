@@ -114,13 +114,17 @@ func remoteRigStarts(t *testing.T, dialErr error, touch bool) (*rig, *fakeSink, 
 	starts := &fakeStarts{fail: map[string]bool{}}
 	r := newRig(t, func(b *Backend) {
 		b.screenCast = starts.screenCast(b)
-		b.remote = newRemoteDesktop(b.requests, b.sessions, b.screenCast, func(touch bool) (inputSink, error) {
-			if dialErr != nil {
-				return nil, dialErr
-			}
-			sink.touch.Store(touch)
-			return sink, nil
-		}, func() bool { return touch })
+		b.remote = newRemoteDesktop(b.requests, b.sessions, b.screenCast, virtualSeat{
+			dial: func(touch bool) (inputSink, error) {
+				if dialErr != nil {
+					return nil, dialErr
+				}
+				sink.touch.Store(touch)
+				return sink, nil
+			},
+			touch:  func() bool { return touch },
+			getenv: noEnv,
+		})
 		b.clipboard = newClipboardBridge(b.conn, b.sessions, func(func(selectionChange)) (clipDevice, error) {
 			return &fakeClip{data: "copied"}, nil
 		})
@@ -363,7 +367,7 @@ func TestRemoteDesktopWithoutVirtualInput(t *testing.T) {
 	if code, _ := r.remoteStart(t, Vardict{}); code != ResponseOther {
 		t.Errorf("Start = %d, want other", code)
 	}
-	if got := keysymTable([]byte("not a keymap")); len(got) != 0 {
+	if got := keysymTable([]byte("not a keymap"), noEnv); len(got) != 0 {
 		t.Errorf("a garbage keymap mapped %v", got)
 	}
 }
@@ -391,7 +395,7 @@ xkb_symbols "test" {
 // but only when the keymap puts AltGr in Mod5.
 func TestKeysymsReachLevelThree(t *testing.T) {
 	sink := &fakeSink{keymap: []byte(level3Keymap)}
-	in := &remoteInput{sink: sink, granted: deviceKeyboard}
+	in := &remoteInput{sink: sink, granted: deviceKeyboard, getenv: noEnv}
 	in.keysym(0x20ac, true) // EuroSign
 	in.keysym(0x20ac, false)
 	in.keysym(0xa2, true) // cent
@@ -400,7 +404,7 @@ func TestKeysymsReachLevelThree(t *testing.T) {
 		t.Errorf("typed %q, want %q", got, want)
 	}
 	notMod5 := strings.Replace(level3Keymap, "modifier_map Mod5 { <RALT> };", "modifier_map Mod4 { <RALT> };", 1)
-	if k, ok := keysymTable([]byte(notMod5))[0x20ac]; ok {
+	if k, ok := keysymTable([]byte(notMod5), noEnv)[0x20ac]; ok {
 		t.Errorf("AltGr outside Mod5 still types € as %+v", k)
 	}
 }
@@ -441,7 +445,7 @@ func TestRemoteDesktopFinishEndsTheScroll(t *testing.T) {
 		t.Errorf("input =\n%q\nwant\n%q", got, want)
 	}
 
-	keyboardOnly := &remoteInput{sink: sink, granted: deviceKeyboard}
+	keyboardOnly := &remoteInput{sink: sink, granted: deviceKeyboard, getenv: noEnv}
 	sink.events.Store(nil)
 	eisInput{in: keyboardOnly}.ScrollStop(true, true)
 	if got := sink.events.Load(); len(got) != 0 {

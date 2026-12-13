@@ -3,7 +3,6 @@ package portal
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -26,13 +25,20 @@ import (
 type email struct {
 	requests
 	resolve func() opener.Resolver
-	spawner *spawn.Spawner
+	launch  mailLaunch
 }
 
-func emailIface(r requests, resolve func() opener.Resolver, spawner *spawn.Spawner) dbusx.Interface {
+// mailLaunch is how a mail client starts: through spawner, in a terminal
+// looked for in getenv's environment when it asks for one.
+type mailLaunch struct {
+	spawner *spawn.Spawner
+	getenv  func(string) string
+}
+
+func emailIface(r requests, resolve func() opener.Resolver, launch mailLaunch) dbusx.Interface {
 	return dbusx.Interface{
 		Name:    "org.freedesktop.impl.portal.Email",
-		Methods: email{r, resolve, spawner},
+		Methods: email{r, resolve, launch},
 	}
 }
 
@@ -44,7 +50,7 @@ func (e email) ComposeEmail(handle dbus.ObjectPath, appID, parent string, option
 	}
 	defer c.end()
 	token, _ := optString(options, "activation_token")
-	if err := composeEmail(e.resolve(), e.spawner, options, token); err != nil {
+	if err := composeEmail(e.resolve(), e.launch, options, token); err != nil {
 		warnf("email: %v", err)
 		return ResponseOther, Vardict{}, nil
 	}
@@ -58,7 +64,7 @@ var errNoMailClient = errors.New("no application is the default for " + mailtoTy
 
 // composeEmail opens the request's compose window through sp in the
 // default mail client of r, raised by token ("" for none).
-func composeEmail(r opener.Resolver, sp *spawn.Spawner, options Vardict, token string) error {
+func composeEmail(r opener.Resolver, launch mailLaunch, options Vardict, token string) error {
 	m, err := parseMessage(options)
 	if err != nil {
 		return err
@@ -73,8 +79,8 @@ func composeEmail(r opener.Resolver, sp *spawn.Spawner, options Vardict, token s
 	}
 	ctx := desktopentry.LaunchContext{
 		ActivationToken: token,
-		Terminal:        func() (string, error) { return terminal.Detect("", os.Getenv) },
-		Spawner:         sp,
+		Terminal:        func() (string, error) { return terminal.Detect("", launch.getenv) },
+		Spawner:         launch.spawner,
 	}
 	if err := l.start(app, ctx); err != nil {
 		return fmt.Errorf("compose with %s: %w", app.ID, err)

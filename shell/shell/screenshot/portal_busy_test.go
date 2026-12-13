@@ -2,6 +2,7 @@ package screenshot_test
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
@@ -38,7 +39,7 @@ func TestPortalAnswersARefusedRequestAsFailed(t *testing.T) {
 	if _, err := screenshot.NewDaemon(host).Export(bus.Conn(t)); err != nil {
 		t.Fatal(err)
 	}
-	stop, err := portal.New(bus.Conn(t), config.Load(t.TempDir(), config.DiscardDiagnostics), spawn.New(), time.Now).Serve()
+	stop, err := portal.New(portal.Deps{Conn: bus.Conn(t), Config: config.Load(t.TempDir(), config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: os.Getenv}).Serve()
 	if err != nil {
 		t.Fatal(err)
 	}

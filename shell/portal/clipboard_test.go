@@ -66,9 +66,11 @@ func clipRig(t *testing.T, startErr error) (*rig, *fakeClip) {
 			f.changed.Store(changed)
 			return f, nil
 		})
-		b.remote = newRemoteDesktop(b.requests, b.sessions, b.screenCast, func(bool) (inputSink, error) {
-			return &fakeSink{keymap: []byte(testKeymap)}, nil
-		}, func() bool { return false })
+		b.remote = newRemoteDesktop(b.requests, b.sessions, b.screenCast, virtualSeat{
+			dial:   func(bool) (inputSink, error) { return &fakeSink{keymap: []byte(testKeymap)}, nil },
+			touch:  func() bool { return false },
+			getenv: noEnv,
+		})
 	})
 	serveDialogs(t, r, true)
 	for _, sess := range []dbus.ObjectPath{sessA, sessB} {

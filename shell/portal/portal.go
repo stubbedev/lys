@@ -69,19 +69,37 @@ type Backend struct {
 	spawner *spawn.Spawner
 	// now is the clock grants age and streams pace by.
 	now func() time.Time
+	// getenv reads the session's environment, where a mail client's
+	// terminal is looked for.
+	getenv func(string) string
 }
 
-// New builds the backend over a session-bus connection and the config,
-// starting the apps it opens through spawner and keeping time by now.
-func New(conn *dbus.Conn, cfg *config.Service, spawner *spawn.Spawner, now func() time.Time) *Backend {
-	return newBackend(requests{conn: conn, shellBound: shellAppearBound}, cfg, spawner, now)
+// Deps is what the backend is built over.
+type Deps struct {
+	// Conn is the session bus the backend serves on.
+	Conn   *dbus.Conn
+	Config *config.Service
+	// Spawner starts the apps the portal opens.
+	Spawner *spawn.Spawner
+	// Now is the clock grants age and streams pace by.
+	Now func() time.Time
+	// Getenv reads the session's environment (os.Getenv): where a
+	// terminal is looked for and the seat's keymap resolves its
+	// includes.
+	Getenv func(string) string
 }
 
-func newBackend(r requests, cfg *config.Service, spawner *spawn.Spawner, now func() time.Time) *Backend {
-	conn := r.conn
+// New builds the backend over d.
+func New(d Deps) *Backend { return newBackend(d, shellAppearBound) }
+
+// newBackend builds the backend over d, waiting up to shellBound for the
+// shell to take a dialog.
+func newBackend(d Deps, shellBound time.Duration) *Backend {
+	conn := d.Conn
+	r := requests{conn: conn, shellBound: shellBound}
 	b := &Backend{
-		requests: r, cfg: cfg, sessions: newSessions(conn), spawner: spawner, now: now,
-		settings: newSettings(cfg, xdg.OS),
+		requests: r, cfg: d.Config, sessions: newSessions(conn), spawner: d.Spawner, now: d.Now, getenv: d.Getenv,
+		settings: newSettings(d.Config, xdg.OS),
 		spawn:    detach, logind: &logind{}, notifier: newNotifier(conn),
 		account: useraccount.Current, resolve: opener.Shared().Wait,
 	}
@@ -93,8 +111,8 @@ func newBackend(r requests, cfg *config.Service, spawner *spawn.Spawner, now fun
 	// One Wayland connection serves every interface that needs the
 	// compositor, started by the first of them.
 	loop := &waylandLoop{}
-	b.screenCast = newScreenCast(r, b.sessions, b.castReminder(), screenStreams{openDevice: openVulkanAllocator, now: now}.start, loop.outputs)
-	b.remote = newRemoteDesktop(r, b.sessions, b.screenCast, dialInput, touchOffered)
+	b.screenCast = newScreenCast(r, b.sessions, b.castReminder(), screenStreams{openDevice: openVulkanAllocator, now: d.Now}.start, loop.outputs)
+	b.remote = newRemoteDesktop(r, b.sessions, b.screenCast, compositorSeat(d.Getenv))
 	b.shares = newShares(conn, b.sessions)
 	b.clipboard = newClipboardBridge(conn, b.sessions, waylandClipboardStarter(loop))
 	b.shortcuts = newGlobalShortcuts(r, b.sessions, permissions.ShortcutsPath(), waylandShortcutsStarter(loop))
@@ -111,7 +129,7 @@ func (b *Backend) interfaces() []dbusx.Interface {
 		lockdown{b.cfg}.iface(),
 		background{b.requests, b.notifier, b.windows}.iface(),
 		usbIface(b.requests),
-		emailIface(b.requests, b.resolve, b.spawner),
+		emailIface(b.requests, b.resolve, mailLaunch{spawner: b.spawner, getenv: b.getenv}),
 		secretIface(b.requests, b.cfg),
 		b.inhibitor.iface(),
 		screenshotIface(b.requests),

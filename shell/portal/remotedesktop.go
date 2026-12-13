@@ -61,26 +61,43 @@ type inputSink interface {
 	Close()
 }
 
+// virtualSeat is where a session's input devices come from: dial
+// creates them, the touchscreen when asked; touch is whether the
+// compositor takes touch; getenv is the environment the seat's keymap
+// resolves its includes in.
+type virtualSeat struct {
+	dial   func(touch bool) (inputSink, error)
+	touch  func() bool
+	getenv func(string) string
+}
+
+// compositorSeat is the compositor's virtual input, probed for touch
+// once, on first ask.
+func compositorSeat(getenv func(string) string) virtualSeat {
+	return virtualSeat{dial: dialInput, touch: sync.OnceValue(touchOffered), getenv: getenv}
+}
+
 func dialInput(touch bool) (inputSink, error) {
 	return vinput.Dial("", vinput.Options{Keyboard: true, Touch: touch})
 }
 
-// touchOffered probes the compositor once for a virtual touchscreen; a
-// failed probe offers none, with a warning naming why.
-var touchOffered = sync.OnceValue(func() bool {
+// touchOffered probes the compositor for a virtual touchscreen; a failed
+// probe offers none, with a warning naming why.
+func touchOffered() bool {
 	ok, err := vinput.TouchAvailable("")
 	if err != nil {
 		warnf("remotedesktop: cannot tell whether the compositor takes touch, so touch is not offered: %v", err)
 	}
 	return ok
-})
+}
 
 // remoteInput is a started session's devices, the device types the
-// user granted, its keysym table, and the scroll left over from hi-res
-// wheel steps.
+// user granted, its keysym table, read from the seat's keymap in getenv's
+// environment, and the scroll left over from hi-res wheel steps.
 type remoteInput struct {
 	sink    inputSink
 	granted uint32
+	getenv  func(string) string
 	once    sync.Once
 	keysyms map[uint32]keysymKey
 
@@ -165,7 +182,7 @@ type keysymKey struct {
 // and AltGr held as its level needs; one the keymap does not carry is
 // dropped.
 func (in *remoteInput) keysym(sym uint32, pressed bool) {
-	in.once.Do(func() { in.keysyms = keysymTable(in.sink.Keymap()) })
+	in.once.Do(func() { in.keysyms = keysymTable(in.sink.Keymap(), in.getenv) })
 	k, ok := in.keysyms[sym]
 	if !ok {
 		return
@@ -213,12 +230,12 @@ const keysymISOLevel3Shift = 0xfe03
 // the key carrying ISO_Level3_Shift, and only when the keymap puts
 // that key in Mod5, the modifier the levels are computed with. The xkb
 // keycode is the evdev one plus 8.
-func keysymTable(keymap []byte) map[uint32]keysymKey {
+func keysymTable(keymap []byte, getenv func(string) string) map[uint32]keysymKey {
 	table := map[uint32]keysymKey{}
 	if len(keymap) == 0 {
 		return table
 	}
-	km, err := xkb.NewContext(os.Getenv, xkb.OSFiles{}).NewKeymapFromString(keymap)
+	km, err := xkb.NewContext(getenv, xkb.OSFiles{}).NewKeymapFromString(keymap)
 	if err != nil {
 		warnf("remotedesktop: the seat keymap does not parse: %v", err)
 		return table
@@ -267,21 +284,18 @@ type remoteDesktop struct {
 	sessions *sessions
 	// cast shares the session's screens and knows its streams.
 	cast *screenCast
-	// dial creates a session's devices, the touchscreen when asked
-	// (dialInput; a fake in tests).
-	dial func(touch bool) (inputSink, error)
-	// touch is whether the compositor takes touch (touchOffered; fixed
-	// in tests).
-	touch func() bool
+	// seat is where the sessions' devices come from (compositorSeat; a
+	// fake in tests).
+	seat virtualSeat
 }
 
-func newRemoteDesktop(r requests, s *sessions, cast *screenCast, dial func(touch bool) (inputSink, error), touch func() bool) *remoteDesktop {
-	return &remoteDesktop{requests: r, sessions: s, cast: cast, dial: dial, touch: touch}
+func newRemoteDesktop(r requests, s *sessions, cast *screenCast, seat virtualSeat) *remoteDesktop {
+	return &remoteDesktop{requests: r, sessions: s, cast: cast, seat: seat}
 }
 
 // offered is the device types AvailableDeviceTypes names.
 func (r *remoteDesktop) offered() uint32 {
-	if r.touch() {
+	if r.seat.touch() {
 		return allDevices
 	}
 	return deviceKeyboard | devicePointer
@@ -487,7 +501,7 @@ func (o remoteDesktopObject) Start(handle, session dbus.ObjectPath, appID, paren
 		}
 		results["streams"] = dbus.MakeVariant(shared.streams)
 	}
-	sink, err := o.r.dial(state.types&deviceTouchscreen != 0)
+	sink, err := o.r.seat.dial(state.types&deviceTouchscreen != 0)
 	if err != nil {
 		warnf("remotedesktop: cannot start virtual input: %v", err)
 		return ResponseOther, Vardict{}, nil
@@ -499,7 +513,7 @@ func (o remoteDesktopObject) Start(handle, session dbus.ObjectPath, appID, paren
 		return ResponseCancelled, Vardict{}, nil
 	}
 	old := s.remote.input
-	s.remote.input = &remoteInput{sink: sink, granted: state.types}
+	s.remote.input = &remoteInput{sink: sink, granted: state.types, getenv: o.r.seat.getenv}
 	s.mu.Unlock()
 	if old != nil {
 		old.sink.Close()

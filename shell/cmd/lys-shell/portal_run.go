@@ -48,7 +48,7 @@ func runPortal(m *cli.Matches) error {
 	} else {
 		defer stopFollow()
 	}
-	stop, err := portal.New(conn, cfg, spawn.New(), time.Now).Serve()
+	stop, err := portal.New(portal.Deps{Conn: conn, Config: cfg, Spawner: spawn.New(), Now: time.Now, Getenv: os.Getenv}).Serve()
 	if err != nil {
 		return fail(err)
 	}
