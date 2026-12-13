@@ -192,19 +192,73 @@ func isNull(n *yaml.Node) bool { return n.Kind == yaml.ScalarNode && n.Tag == "!
 
 // collectionStyle is how a value stands in its collection: in a block
 // one, an entry a line, or in a flow one, between brackets.
-type collectionStyle int
+type collectionStyle interface {
+	stopsPlain(b byte) bool
+	plainTail(d *document, end, parentIndent int) int
+	end(d *document, n *yaml.Node) (int, error)
+	mark(n *yaml.Node)
+	lay(text string, n *yaml.Node, indent int) (string, bool)
+	insert(d *document, parent *yaml.Node, key string, v any) ([]byte, error)
+	remove(d *document, parent *yaml.Node, p pair) ([]byte, error)
+}
 
-const (
-	blockStyle collectionStyle = iota
-	flowStyle
+type (
+	blockStyle struct{}
+	flowStyle  struct{}
 )
 
 func styleOf(n *yaml.Node) collectionStyle {
 	if n.Style&yaml.FlowStyle != 0 {
-		return flowStyle
+		return flowStyle{}
 	}
-	return blockStyle
+	return blockStyle{}
 }
+
+func (blockStyle) stopsPlain(byte) bool { return false }
+
+func (flowStyle) stopsPlain(b byte) bool { return b == ',' || b == '}' || b == ']' }
+
+func (blockStyle) plainTail(d *document, end, parentIndent int) int {
+	if parentIndent < 0 {
+		return end
+	}
+	if rest := bytes.TrimSpace(d.src[end:d.lineEnd(end)]); len(rest) > 0 {
+		return end
+	}
+	return d.continuation(end, parentIndent)
+}
+
+func (flowStyle) plainTail(_ *document, end, _ int) int { return end }
+
+func (blockStyle) end(d *document, n *yaml.Node) (int, error) {
+	if len(n.Content) == 0 {
+		return 0, fmt.Errorf("line %d: an empty block value", n.Line)
+	}
+	return d.nodeEnd(n.Content[len(n.Content)-1], blockStyle{}, n.Column-1)
+}
+
+func (flowStyle) end(d *document, n *yaml.Node) (int, error) { return d.flowEnd(n) }
+
+func (blockStyle) mark(*yaml.Node) {}
+
+func (flowStyle) mark(n *yaml.Node) { setFlow(n) }
+
+func (blockStyle) lay(text string, n *yaml.Node, indent int) (string, bool) {
+	if !strings.Contains(text, "\n") && n.Kind == yaml.ScalarNode {
+		return text, false
+	}
+	if n.Kind != yaml.ScalarNode && len(n.Content) == 0 {
+		return text, false
+	}
+	pad := strings.Repeat(" ", indent)
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		lines[i] = pad + line
+	}
+	return strings.Join(lines, "\n"), true
+}
+
+func (flowStyle) lay(text string, _ *yaml.Node, _ int) (string, bool) { return text, false }
 
 func (d *document) lineStart(line int) int {
 	if line > len(d.lines) {
@@ -303,14 +357,7 @@ func (d *document) scalarEnd(n *yaml.Node, in collectionStyle, parentIndent int)
 	case '|', '>':
 		return d.continuation(d.lineEnd(start), parentIndent), nil
 	}
-	end := d.plainEnd(start, in)
-	if in == flowStyle || parentIndent < 0 {
-		return end, nil
-	}
-	if rest := bytes.TrimSpace(d.src[end:d.lineEnd(end)]); len(rest) > 0 {
-		return end, nil
-	}
-	return d.continuation(end, parentIndent), nil
+	return in.plainTail(d, d.plainEnd(start, in), parentIndent), nil
 }
 
 func (d *document) plainEnd(start int, in collectionStyle) int {
@@ -321,7 +368,7 @@ func (d *document) plainEnd(start int, in collectionStyle) int {
 			stop = i
 		case b == ':' && (i+1 == len(d.src) || d.src[i+1] == ' ' || isBreak(d.src, i+1)):
 			stop = i
-		case in == flowStyle && (b == ',' || b == '}' || b == ']'):
+		case in.stopsPlain(b):
 			stop = i
 		}
 	}
@@ -360,13 +407,7 @@ func (d *document) nodeEnd(n *yaml.Node, in collectionStyle, parentIndent int) (
 	case yaml.ScalarNode, yaml.AliasNode:
 		return d.scalarEnd(n, in, parentIndent)
 	case yaml.MappingNode, yaml.SequenceNode:
-		if styleOf(n) == flowStyle {
-			return d.flowEnd(n)
-		}
-		if len(n.Content) == 0 {
-			return 0, fmt.Errorf("line %d: an empty block value", n.Line)
-		}
-		return d.nodeEnd(n.Content[len(n.Content)-1], blockStyle, n.Column-1)
+		return styleOf(n).end(d, n)
 	}
 	return 0, fmt.Errorf("line %d: a value this program cannot read", n.Line)
 }
@@ -374,7 +415,7 @@ func (d *document) nodeEnd(n *yaml.Node, in collectionStyle, parentIndent int) (
 func (d *document) flowEnd(n *yaml.Node) (int, error) {
 	from := d.offset(n.Line, n.Column) + 1
 	if len(n.Content) > 0 {
-		last, err := d.nodeEnd(n.Content[len(n.Content)-1], flowStyle, -1)
+		last, err := d.nodeEnd(n.Content[len(n.Content)-1], flowStyle{}, -1)
 		if err != nil {
 			return 0, err
 		}
@@ -403,9 +444,7 @@ func render(v any, in collectionStyle, indent int) (string, bool, error) {
 	if err := n.Encode(v); err != nil {
 		return "", false, fmt.Errorf("encode the value: %w", err)
 	}
-	if in == flowStyle {
-		setFlow(&n)
-	}
+	in.mark(&n)
 	var out bytes.Buffer
 	enc := yaml.NewEncoder(&out)
 	enc.SetIndent(2)
@@ -415,19 +454,8 @@ func render(v any, in collectionStyle, indent int) (string, bool, error) {
 	if err := enc.Close(); err != nil {
 		return "", false, fmt.Errorf("encode the value: %w", err)
 	}
-	text := strings.TrimRight(out.String(), "\n")
-	if in == flowStyle || !strings.Contains(text, "\n") && n.Kind == yaml.ScalarNode {
-		return text, false, nil
-	}
-	if n.Kind != yaml.ScalarNode && len(n.Content) == 0 {
-		return text, false, nil
-	}
-	pad := strings.Repeat(" ", indent)
-	lines := strings.Split(text, "\n")
-	for i, line := range lines {
-		lines[i] = pad + line
-	}
-	return strings.Join(lines, "\n"), true, nil
+	text, block := in.lay(strings.TrimRight(out.String(), "\n"), &n, indent)
+	return text, block, nil
 }
 
 func setFlow(n *yaml.Node) {
@@ -458,8 +486,8 @@ func set(src []byte, path []string, value any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if d.root == nil || len(d.root.Content) == 0 && styleOf(d.root) != flowStyle {
-		return d.appendRoot(path, value)
+	if d.root == nil {
+		return d.appendRoot(nest(path, value))
 	}
 	parent := d.root
 	indent := d.root.Column - 1
@@ -469,7 +497,7 @@ func set(src []byte, path []string, value any) ([]byte, error) {
 			return nil, err
 		}
 		if !found {
-			return d.insert(parent, indent, path[i:], value)
+			return styleOf(parent).insert(d, parent, key, nest(path[i+1:], value))
 		}
 		if p.value.Anchor != "" {
 			return nil, fmt.Errorf("line %d: %s is an anchor other keys may use; change it by hand", p.key.Line, key)
@@ -490,8 +518,8 @@ func set(src []byte, path []string, value any) ([]byte, error) {
 	return nil, errors.New("an edit needs a key")
 }
 
-func (d *document) appendRoot(path []string, value any) ([]byte, error) {
-	text, _, err := render(nest(path, value), blockStyle, 0)
+func (d *document) appendRoot(entry any) ([]byte, error) {
+	text, _, err := render(entry, blockStyle{}, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -525,33 +553,32 @@ func (d *document) replace(p pair, in collectionStyle, keyIndent int, value any)
 
 func isEmptyValue(n *yaml.Node) bool { return isNull(n) && n.Value == "" }
 
-func (d *document) insert(parent *yaml.Node, indent int, path []string, value any) ([]byte, error) {
-	v := nest(path[1:], value)
-	if styleOf(parent) == flowStyle {
-		return d.insertFlow(parent, path[0], v)
+func (blockStyle) insert(d *document, parent *yaml.Node, key string, v any) ([]byte, error) {
+	if len(parent.Content) == 0 {
+		return d.appendRoot(map[string]any{key: v})
 	}
+	indent := parent.Column - 1
 	last := parent.Content[len(parent.Content)-1]
-	end, err := d.nodeEnd(last, blockStyle, indent)
+	end, err := d.nodeEnd(last, blockStyle{}, indent)
 	if err != nil {
 		return nil, err
 	}
 	if isEmptyValue(last) {
-		key := parent.Content[len(parent.Content)-2]
-		if end, err = d.colonAfter(key, blockStyle); err != nil {
+		lastKey := parent.Content[len(parent.Content)-2]
+		if end, err = d.colonAfter(lastKey, blockStyle{}); err != nil {
 			return nil, err
 		}
 	}
-	text, _, err := render(map[string]any{path[0]: v}, blockStyle, indent)
+	text, _, err := render(map[string]any{key: v}, blockStyle{}, indent)
 	if err != nil {
 		return nil, err
 	}
 	at := d.lineEnd(end)
-	out := splice(d.src, at, at, "\n"+text)
-	return out, nil
+	return splice(d.src, at, at, "\n"+text), nil
 }
 
-func (d *document) insertFlow(parent *yaml.Node, key string, v any) ([]byte, error) {
-	text, _, err := render(map[string]any{key: v}, flowStyle, 0)
+func (flowStyle) insert(d *document, parent *yaml.Node, key string, v any) ([]byte, error) {
+	text, _, err := render(map[string]any{key: v}, flowStyle{}, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -563,7 +590,7 @@ func (d *document) insertFlow(parent *yaml.Node, key string, v any) ([]byte, err
 		}
 		return splice(d.src, end-1, end-1, text), nil
 	}
-	last, err := d.nodeEnd(parent.Content[len(parent.Content)-1], flowStyle, -1)
+	last, err := d.nodeEnd(parent.Content[len(parent.Content)-1], flowStyle{}, -1)
 	if err != nil {
 		return nil, err
 	}
@@ -605,22 +632,19 @@ func unset(src []byte, path []string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if styleOf(chain[drop]) == flowStyle {
-		return d.removeFlow(chain[drop], p)
-	}
-	return d.removeBlock(chain[drop], p)
+	return styleOf(chain[drop]).remove(d, chain[drop], p)
 }
 
-func (d *document) removeBlock(parent *yaml.Node, p pair) ([]byte, error) {
+func (blockStyle) remove(d *document, parent *yaml.Node, p pair) ([]byte, error) {
 	if p.key.Column-1 != indentAt(d.src, d.lineStart(p.key.Line)) {
 		return nil, fmt.Errorf("line %d: %s does not start its line; change it by hand", p.key.Line, p.key.Value)
 	}
-	end, err := d.colonAfter(p.key, blockStyle)
+	end, err := d.colonAfter(p.key, blockStyle{})
 	if err != nil {
 		return nil, err
 	}
 	if !isEmptyValue(p.value) {
-		if end, err = d.nodeEnd(p.value, blockStyle, parent.Column-1); err != nil {
+		if end, err = d.nodeEnd(p.value, blockStyle{}, parent.Column-1); err != nil {
 			return nil, err
 		}
 	}
@@ -632,14 +656,14 @@ func (d *document) removeBlock(parent *yaml.Node, p pair) ([]byte, error) {
 	return splice(d.src, from, to, ""), nil
 }
 
-func (d *document) removeFlow(parent *yaml.Node, p pair) ([]byte, error) {
+func (flowStyle) remove(d *document, parent *yaml.Node, p pair) ([]byte, error) {
 	from := d.offset(p.key.Line, p.key.Column)
-	end, err := d.colonAfter(p.key, flowStyle)
+	end, err := d.colonAfter(p.key, flowStyle{})
 	if err != nil {
 		return nil, err
 	}
 	if !isEmptyValue(p.value) {
-		if end, err = d.nodeEnd(p.value, flowStyle, -1); err != nil {
+		if end, err = d.nodeEnd(p.value, flowStyle{}, -1); err != nil {
 			return nil, err
 		}
 	}
