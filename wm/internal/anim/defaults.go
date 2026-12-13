@@ -1,7 +1,5 @@
 package anim
 
-import "maps"
-
 var (
 	moveSpring     = mustSpring(800, 54)
 	openSpring     = mustSpring(700, 40)
@@ -11,35 +9,27 @@ var (
 	layerInSpring  = mustSpring(800, 54)
 	layerOutSpring = mustSpring(900, 58)
 	fadeSpring     = mustSpring(800, 56)
+)
 
-	defaultOpen  = Style{Kind: Popin, Percent: 92}
-	defaultClose = Style{Kind: Popin, Percent: 94}
-	layerFade    = Style{Kind: FadeStyle}
-	layerLift    = Style{Kind: Popin, Percent: 108}
-	off          = false
-
-	defaultMotion = map[Event]Setting{
+func DefaultMotion() map[Event]Setting {
+	return map[Event]Setting{
 		WindowsMove:     {Shape: moveSpring},
-		WindowsIn:       {Shape: openSpring, Style: &defaultOpen},
-		WindowsOut:      {Shape: closeSpring, Style: &defaultClose},
+		WindowsIn:       {Shape: openSpring, Style: &Style{Kind: Popin, Percent: 92}},
+		WindowsOut:      {Shape: closeSpring, Style: &Style{Kind: Popin, Percent: 94}},
 		WindowsMinimize: {Shape: minimizeSpring},
 		Fade:            {Shape: fadeSpring},
 		FadeOut:         {Shape: closeSpring},
 		Workspaces:      {Shape: switchSpring},
 		Scratchpad:      {Shape: switchSpring},
-		LayersIn:        {Shape: layerInSpring, Style: &layerFade},
-		LayersOut:       {Shape: layerOutSpring, Style: &layerLift},
-		BorderAngle:     {Enabled: &off},
+		LayersIn:        {Shape: layerInSpring, Style: &Style{Kind: FadeStyle}},
+		LayersOut:       {Shape: layerOutSpring, Style: &Style{Kind: Popin, Percent: 108}},
+		BorderAngle:     {Enabled: new(false)},
 	}
-)
-
-func DefaultMotion() map[Event]Setting {
-	return maps.Clone(defaultMotion)
 }
 
 func FrugalMotion() map[Event]Setting {
 	m := DefaultMotion()
-	m[Workspaces] = Setting{Enabled: &off}
+	m[Workspaces] = Setting{Enabled: new(false)}
 	return m
 }
 

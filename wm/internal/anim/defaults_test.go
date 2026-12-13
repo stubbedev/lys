@@ -132,3 +132,18 @@ func TestKeyTriggeredDefaultsMoveVisiblyOnTheirFirstFrame(t *testing.T) {
 		}
 	}
 }
+
+func TestTheDefaultMotionHandsOutItsOwnSettings(t *testing.T) {
+	for name, build := range map[string]func() map[Event]Setting{"default": DefaultMotion, "frugal": FrugalMotion} {
+		first := build()
+		*first[WindowsIn].Style = Style{Kind: Slide}
+		*first[BorderAngle].Enabled = true
+		second := build()
+		if got := *second[WindowsIn].Style; got != (Style{Kind: Popin, Percent: 92}) {
+			t.Errorf("%s: a change to one copy's open style reached the next copy: %v", name, got)
+		}
+		if *second[BorderAngle].Enabled {
+			t.Errorf("%s: a change to one copy's border angle switch reached the next copy", name)
+		}
+	}
+}
