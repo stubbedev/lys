@@ -324,14 +324,14 @@ func TestCwsClicksRouteThroughTheRouter(t *testing.T) {
 	if !second.Hovered {
 		t.Error("routed hover missed the segment")
 	}
-	router.Press(widget.BTNLeft, p, 0)
-	router.Release(widget.BTNLeft, p)
+	router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
+	router.Release(widget.BTNLeft, p, widget.NoInputTime)
 	f.expect(t, "focus:ws-id-2")
 
-	router.Press(widget.BTNMiddle, p, 0)
+	router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
 	f.expect(t, "last")
 	// Right click defaults to none.
-	router.Press(widget.BTNRight, p, 0)
+	router.Press(widget.BTNRight, p, 0, widget.NoInputTime)
 	f.expectNone(t)
 
 	router.Axis(0, 1, 0)

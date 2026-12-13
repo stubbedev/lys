@@ -260,8 +260,8 @@ func press(root widget.Widget, b *widget.Box, button uint32) {
 	p := widget.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2}
 	r := &widget.Router{Root: root}
 	r.Move(p)
-	r.Press(button, p, 0)
-	r.Release(button, p)
+	r.Press(button, p, 0, widget.NoInputTime)
+	r.Release(button, p, widget.NoInputTime)
 }
 
 // On a real lys-wm a preview's thumbnail click focuses that window, and

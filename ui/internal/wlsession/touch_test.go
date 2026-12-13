@@ -2,6 +2,7 @@ package wlsession
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
@@ -16,13 +17,16 @@ type touchRecorder struct {
 	gestures                     []PointerGesture
 }
 
-func (h *touchRecorder) HandleTouchDown(id int32, x, y float64, serial uint32) {
+func (h *touchRecorder) HandleTouchDown(d TouchDown) {
 	h.downs++
-	h.lastID, h.lastSerial = id, serial
+	h.lastID, h.lastSerial, h.lastAt = d.ID, d.Serial, d.Time
 }
 func (h *touchRecorder) HandleTouchMotion(id int32, x, y float64) { h.motions++; h.lastID = id }
-func (h *touchRecorder) HandleTouchUp(id int32)                   { h.ups++; h.lastID = id }
-func (h *touchRecorder) HandleTouchCancel()                       { h.cancels++ }
+func (h *touchRecorder) HandleTouchUp(id int32, at time.Duration) {
+	h.ups++
+	h.lastID, h.lastAt = id, at
+}
+func (h *touchRecorder) HandleTouchCancel() { h.cancels++ }
 func (h *touchRecorder) HandlePointerGesture(g PointerGesture) {
 	h.gestures = append(h.gestures, g)
 }
@@ -108,5 +112,21 @@ func TestPointerGestureRouting(t *testing.T) {
 	gestureEnd{s, GestureSwipe}.end(1)
 	if s.gestureSurface != nil {
 		t.Error("an ended gesture kept its surface")
+	}
+}
+
+// A contact's down and lift reach its surface with their own event
+// times, the compositor's millisecond clock as a duration.
+func TestTouchCarriesItsEventTimes(t *testing.T) {
+	s := newRoutingSession()
+	surf, h := &wl.Surface{}, &touchRecorder{}
+	s.SetSurfaceInput(surf, h)
+	s.HandleTouchDown(wl.TouchDownEvent{Serial: 7, Time: 5000, Surface: surf, Id: 1, X: 10, Y: 10})
+	if h.downs != 1 || h.lastAt != 5*time.Second {
+		t.Errorf("down %d at %v, want 1 at 5s", h.downs, h.lastAt)
+	}
+	s.HandleTouchUp(wl.TouchUpEvent{Time: 5120, Id: 1})
+	if h.ups != 1 || h.lastAt != 5120*time.Millisecond {
+		t.Errorf("up %d at %v, want 1 at 5.12s", h.ups, h.lastAt)
 	}
 }

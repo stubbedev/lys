@@ -513,7 +513,7 @@ func TestHyprlandClicksDispatch(t *testing.T) {
 		t.Errorf("next = %q", got[3])
 	}
 	m.cfg.Click.MiddleClick = config.ParseWorkspaceClickAction("focus:last")
-	router.Press(widget.BTNMiddle, p, 0)
+	router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
 	if got := wait(5); got[4] != `hl.dsp.focus({workspace = "previous"})` {
 		t.Errorf("last = %q", got[4])
 	}

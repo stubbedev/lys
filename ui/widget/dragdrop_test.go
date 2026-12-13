@@ -253,7 +253,7 @@ func TestRouterCancelPressSuppressesClick(t *testing.T) {
 	r := &Router{Root: root}
 	p := Point{X: 5, Y: 5}
 	r.Move(p)
-	r.Press(BTNLeft, p, 0)
+	r.Press(BTNLeft, p, 0, NoInputTime)
 
 	if r.Pressed() != src {
 		t.Fatalf("Pressed = %v, want the pressed stub", r.Pressed())
@@ -261,7 +261,7 @@ func TestRouterCancelPressSuppressesClick(t *testing.T) {
 
 	// A drag that started from this press must not click on release.
 	r.CancelPress()
-	r.Release(BTNLeft, p)
+	r.Release(BTNLeft, p, NoInputTime)
 
 	if src.clicks != 0 {
 		t.Errorf("stub clicked %d times after a cancelled press", src.clicks)

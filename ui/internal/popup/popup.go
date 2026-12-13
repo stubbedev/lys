@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -789,18 +790,19 @@ func (in *popupInput) route() {
 }
 
 // HandlePointerButton implements wlsession.SurfacePointerHandler.
-func (in *popupInput) HandlePointerButton(button, state, _ uint32) {
+func (in *popupInput) HandlePointerButton(button, state, _ uint32, t time.Duration) {
 	in.flushMotion()
 	if in.dismissed() {
 		return
 	}
 	pt := widget.Point{X: int(in.pointer.x), Y: int(in.pointer.y)}
 	debug.Log("input", "popup route button %d state=%d at (%d,%d)", button, state, pt.X, pt.Y)
+	at := widget.InputTime(t)
 	if state == 1 {
-		in.router.Press(button, pt, in.mods())
+		in.router.Press(button, pt, in.mods(), at)
 		in.pressed()
 	} else {
-		in.router.Release(button, pt)
+		in.router.Release(button, pt, at)
 	}
 	in.markDirty()
 }
@@ -812,10 +814,10 @@ func (in *popupInput) pressed() {
 }
 
 // HandleTouchDown implements wlsession.SurfaceTouchHandler.
-func (in *popupInput) HandleTouchDown(id int32, x, y float64, serial uint32) {
+func (in *popupInput) HandleTouchDown(d wlsession.TouchDown) {
 	in.flushMotion()
 	live := !in.dismissed()
-	in.Input.HandleTouchDown(id, x, y, serial)
+	in.Input.HandleTouchDown(d)
 	if live {
 		in.pressed()
 	}

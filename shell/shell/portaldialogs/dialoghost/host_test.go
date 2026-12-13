@@ -1259,7 +1259,7 @@ func TestConsentsDeclineByDefaultAndArmTheirGrant(t *testing.T) {
 	heldRelease := func(t *testing.T, hs *harness, c app.LayerConfig, _ *treetest.Layer, grant *widget.Button) {
 		hs.do(func() {
 			r, p := treetest.Pointer(c.Root, grant, 1280, 720)
-			r.Release(widget.BTNLeft, p)
+			r.Release(widget.BTNLeft, p, widget.NoInputTime)
 		})
 	}
 	for _, d := range keyboardDialogs() {

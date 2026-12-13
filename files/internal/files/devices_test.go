@@ -179,7 +179,7 @@ func (hs *harness) pressLocation(t *testing.T, name string) {
 		p := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 		r := &widget.Router{Root: root}
 		r.Move(p)
-		r.Press(widget.BTNLeft, p, 0)
-		r.Release(widget.BTNLeft, p)
+		r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
+		r.Release(widget.BTNLeft, p, widget.NoInputTime)
 	})
 }

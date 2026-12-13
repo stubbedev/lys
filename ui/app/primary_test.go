@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 	"golang.org/x/image/font/gofont/goregular"
@@ -93,8 +94,8 @@ func TestPastePrimaryTargetsHoveredOverFocused(t *testing.T) {
 
 	// Focus the right entry, then hover the left one: X11 pastes
 	// where the mouse is, not where the keyboard is.
-	r.Press(widget.BTNLeft, widget.Point{X: 150, Y: 15}, 0)
-	r.Release(widget.BTNLeft, widget.Point{X: 150, Y: 15})
+	r.Press(widget.BTNLeft, widget.Point{X: 150, Y: 15}, 0, widget.NoInputTime)
+	r.Release(widget.BTNLeft, widget.Point{X: 150, Y: 15}, widget.NoInputTime)
 	if r.Focused() != right {
 		t.Fatalf("focus = %v, want the right entry", r.Focused())
 	}
@@ -216,7 +217,7 @@ func TestSurfaceInputButton2Pastes(t *testing.T) {
 	e.OnChanged = func(string) { changes++ }
 	in := newPrimaryInput(r, &primarySelection{src: &fakePrimarySource{readText: "Z!"}})
 
-	in.HandlePointerButton(widget.BTNMiddle, 1, 5)
+	in.HandlePointerButton(widget.BTNMiddle, 1, 5, 0)
 	if got := e.Text(); got != "Z!abc" {
 		t.Errorf("text = %q, want the primary pasted at the caret", got)
 	}
@@ -240,7 +241,7 @@ func TestSurfaceInputButton2WithoutPrimaryIsInert(t *testing.T) {
 	e.OnChanged = func(string) { changes++ }
 	in := newPrimaryInput(r, nil)
 
-	in.HandlePointerButton(widget.BTNMiddle, 1, 5)
+	in.HandlePointerButton(widget.BTNMiddle, 1, 5, 0)
 	if got := e.Text(); got != "abc" {
 		t.Errorf("text = %q, want unchanged without a primary source", got)
 	}
@@ -259,17 +260,17 @@ func TestSurfaceInputReleaseDrivesCopyOnSelect(t *testing.T) {
 	// A plain click (press + release, no selection) claims nothing.
 	in, e := newInput()
 	e.SetText("hello")
-	in.HandlePointerButton(widget.BTNLeft, 1, 5)
-	in.HandlePointerButton(widget.BTNLeft, 0, 7)
+	first, second := time.Second, time.Second+100*time.Millisecond
+	in.HandlePointerButton(widget.BTNLeft, 1, 5, first)
+	in.HandlePointerButton(widget.BTNLeft, 0, 7, first)
 	if len(src.claims) != 0 {
 		t.Errorf("claims after a plain click = %v, want none", src.claims)
 	}
 
-	// Selecting text and releasing claims the primary with the
-	// release serial — the X11 flow.
-	e.SelectAll()
-	in.HandlePointerButton(widget.BTNLeft, 1, 8)
-	in.HandlePointerButton(widget.BTNLeft, 0, 9)
+	// A double click selects the word, and its release claims the
+	// primary with the release serial — the X11 flow.
+	in.HandlePointerButton(widget.BTNLeft, 1, 8, second)
+	in.HandlePointerButton(widget.BTNLeft, 0, 9, second)
 	if len(src.claims) != 1 {
 		t.Fatalf("claims = %v, want exactly one", src.claims)
 	}

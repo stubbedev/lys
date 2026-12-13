@@ -168,7 +168,7 @@ func TestDragGestureStartsDataDeviceDrag(t *testing.T) {
 
 	// Press on the card, then move past the threshold.
 	motionFrame(in, 5, 5)
-	in.HandlePointerButton(widget.BTNLeft, 1, 4242)
+	in.HandlePointerButton(widget.BTNLeft, 1, 4242, 0)
 	motionFrame(in, 20, 5)
 
 	if len(dnd.starts) != 1 {
@@ -197,7 +197,7 @@ func TestDragGestureStartsDataDeviceDrag(t *testing.T) {
 	}
 
 	// The drag owns the gesture: the release must not click the card.
-	in.HandlePointerButton(widget.BTNLeft, 0, 4243)
+	in.HandlePointerButton(widget.BTNLeft, 0, 4243, 0)
 	if card.clicks != 0 {
 		t.Errorf("card clicked %d times around a drag gesture", card.clicks)
 	}
@@ -216,13 +216,13 @@ func TestDragGestureGuards(t *testing.T) {
 		in := newDragTestInput(rowOf(card), dnd)
 
 		motionFrame(in, 5, 5)
-		in.HandlePointerButton(widget.BTNLeft, 1, 1)
+		in.HandlePointerButton(widget.BTNLeft, 1, 1, 0)
 		motionFrame(in, 10, 5) // 5px < the 8px threshold
 
 		if len(dnd.starts) != 0 {
 			t.Errorf("start_drag sent %d times below the threshold", len(dnd.starts))
 		}
-		in.HandlePointerButton(widget.BTNLeft, 0, 2)
+		in.HandlePointerButton(widget.BTNLeft, 0, 2, 0)
 		if card.clicks != 1 {
 			t.Errorf("card clicks = %d, want the click to survive", card.clicks)
 		}
@@ -234,7 +234,7 @@ func TestDragGestureGuards(t *testing.T) {
 		in := newDragTestInput(rowOf(card), dnd)
 
 		motionFrame(in, 5, 5)
-		in.HandlePointerButton(widget.BTNLeft, 1, 1)
+		in.HandlePointerButton(widget.BTNLeft, 1, 1, 0)
 		motionFrame(in, 30, 5)
 
 		if len(dnd.starts) != 0 {
@@ -248,12 +248,12 @@ func TestDragGestureGuards(t *testing.T) {
 		in := newDragTestInput(rowOf(card), dnd)
 
 		motionFrame(in, 5, 5)
-		in.HandlePointerButton(widget.BTNLeft, 1, 1)
+		in.HandlePointerButton(widget.BTNLeft, 1, 1, 0)
 		motionFrame(in, 15, 5) // past the threshold, still on the card
 		if len(dnd.starts) != 1 {
 			t.Fatalf("start_drag sent %d times", len(dnd.starts))
 		}
-		in.HandlePointerButton(widget.BTNLeft, 0, 2)
+		in.HandlePointerButton(widget.BTNLeft, 0, 2, 0)
 		if card.clicks != 1 {
 			t.Errorf("card clicks = %d, want the failed drag to degrade to a click", card.clicks)
 		}
@@ -427,7 +427,7 @@ func TestADragStartsAtTheMotionThatCrossesTheThreshold(t *testing.T) {
 	dnd := &fakeDnD{}
 	in := newDragTestInput(rowOf(&dragStub{}), dnd)
 	motionFrame(in, 5, 5)
-	in.HandlePointerButton(widget.BTNLeft, 1, 7)
+	in.HandlePointerButton(widget.BTNLeft, 1, 7, 0)
 	in.HandlePointerMotion(20, 5)
 	if len(dnd.starts) != 1 {
 		t.Errorf("start_drag sent %d times before the frame, want once", len(dnd.starts))
@@ -439,7 +439,7 @@ func TestAPressOnNoDragSourceRoutesMotionOncePerFrame(t *testing.T) {
 	in, cells, _ := cellRow(t)
 	in.dnd = &fakeDnD{}
 	motionFrame(in, 5, 10)
-	in.HandlePointerButton(widget.BTNLeft, 1, 1)
+	in.HandlePointerButton(widget.BTNLeft, 1, 1, 0)
 	before := hits(cells)
 	in.HandlePointerMotion(25, 10)
 	in.HandlePointerMotion(45, 10)

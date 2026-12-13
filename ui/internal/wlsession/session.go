@@ -375,8 +375,10 @@ type SurfacePointerHandler interface {
 	// a grab is active it may carry coordinates outside the surface.
 	HandlePointerMotion(x, y float64)
 	// HandlePointerButton reports a press or release: the wayland
-	// button code, 1 pressed / 0 released, and the event serial.
-	HandlePointerButton(button, state, serial uint32)
+	// button code, 1 pressed / 0 released, the event serial, and the
+	// event time on the compositor's input clock (a duration since an
+	// arbitrary base, at millisecond granularity).
+	HandlePointerButton(button, state, serial uint32, at time.Duration)
 	// HandlePointerAxis reports scroll motion: dx from the horizontal
 	// axis (tilt wheels, trackpads), dy from the vertical, both
 	// positive right/down.
@@ -1188,6 +1190,10 @@ func (s *Session) HandlePointerMotion(ev wl.PointerMotionEvent) {
 	debug.Log("input", "wire motion (%.1f,%.1f)", ev.SurfaceX, ev.SurfaceY)
 }
 
+// eventTime is an input event's wire timestamp, milliseconds on the
+// compositor's input clock, as a duration since that clock's base.
+func eventTime(ms uint32) time.Duration { return time.Duration(ms) * time.Millisecond }
+
 // HandlePointerButton implements wl.PointerButtonHandler: routed like
 // motion, and a press opens the client-side implicit grab so drags
 // keep feeding the pressed surface after the pointer leaves it. A
@@ -1198,7 +1204,7 @@ func (s *Session) HandlePointerButton(ev wl.PointerButtonEvent) {
 		s.inputSerial = ev.Serial
 	}
 	if h := s.pointerTarget(); h != nil {
-		h.HandlePointerButton(ev.Button, ev.State, ev.Serial)
+		h.HandlePointerButton(ev.Button, ev.State, ev.Serial, eventTime(ev.Time))
 	}
 	switch ev.State {
 	case 1:

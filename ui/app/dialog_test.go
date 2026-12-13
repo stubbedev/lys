@@ -156,8 +156,8 @@ func TestModalBlocksParentInput(t *testing.T) {
 
 	clickable.Arrange(render.Rect{X: 0, Y: 0, W: 100, H: 100})
 	in.HandlePointerEnter(50, 50)
-	in.HandlePointerButton(widget.BTNLeft, 1, 0)
-	in.HandlePointerButton(widget.BTNLeft, 0, 0)
+	in.HandlePointerButton(widget.BTNLeft, 1, 0, 0)
+	in.HandlePointerButton(widget.BTNLeft, 0, 0, 0)
 	in.HandlePointerAxis(0, 80)
 	if clicked != 0 {
 		t.Errorf("blocked parent received %d clicks", clicked)
@@ -166,8 +166,8 @@ func TestModalBlocksParentInput(t *testing.T) {
 	// Once the dialog closes, blocking lifts.
 	blocked = false
 	in.HandlePointerEnter(50, 50)
-	in.HandlePointerButton(widget.BTNLeft, 1, 0)
-	in.HandlePointerButton(widget.BTNLeft, 0, 0)
+	in.HandlePointerButton(widget.BTNLeft, 1, 0, 0)
+	in.HandlePointerButton(widget.BTNLeft, 0, 0, 0)
 	if clicked != 1 {
 		t.Errorf("clicks after unblock = %d, want 1", clicked)
 	}

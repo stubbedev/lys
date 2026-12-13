@@ -72,8 +72,8 @@ func TestShowcaseControlsReceivePresses(t *testing.T) {
 		show.button.OnClick = func() { before++ }
 		p := center(show.button)
 		router.Move(p)
-		router.Press(widget.BTNLeft, p, 0)
-		router.Release(widget.BTNLeft, p)
+		router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
+		router.Release(widget.BTNLeft, p, widget.NoInputTime)
 		if before != 1 {
 			t.Errorf("button clicks = %d, want 1", before)
 		}
@@ -83,8 +83,8 @@ func TestShowcaseControlsReceivePresses(t *testing.T) {
 		want := !show.sw.On()
 		p := center(show.sw)
 		router.Move(p)
-		router.Press(widget.BTNLeft, p, 0)
-		router.Release(widget.BTNLeft, p)
+		router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
+		router.Release(widget.BTNLeft, p, widget.NoInputTime)
 		if show.sw.On() != want {
 			t.Errorf("switch = %v, want toggled to %v", show.sw.On(), want)
 		}

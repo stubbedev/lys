@@ -44,3 +44,59 @@ func TestTabletBridge(t *testing.T) {
 		t.Errorf("after leaving range: hover %v serial %d", r.Hovered(), in.Serial)
 	}
 }
+
+// tapTarget is a widget that counts its clicks and double clicks.
+type tapTarget struct {
+	widget.Base
+	clicks, doubles int
+}
+
+func (w *tapTarget) Measure(widget.Axis, int) widget.Sizes { return widget.Sizes{} }
+func (w *tapTarget) Arrange(r render.Rect)                 { w.ArrangeSelf(r) }
+func (w *tapTarget) Paint(*render.Canvas)                  {}
+func (w *tapTarget) HitTest(p widget.Point) widget.Widget  { return w.HitLeaf(w, p) }
+func (w *tapTarget) ClickAt(widget.Point)                  { w.clicks++ }
+func (w *tapTarget) DoubleClickAt(widget.Point)            { w.doubles++ }
+
+// A finger's and a pen's taps reach the router with their events' own
+// times: two taps within the double-click window pair into a double
+// click, two past it click twice.
+func TestTapsPairByTheirEventTimes(t *testing.T) {
+	const first = 10 * time.Second
+	devices := []struct {
+		name string
+		tap  func(in *Input, id int32, at time.Duration)
+	}{
+		{"touch", func(in *Input, id int32, at time.Duration) {
+			in.HandleTouchDown(wlsession.TouchDown{ID: id, X: 10, Y: 10, Serial: uint32(id), Time: at})
+			in.HandleTouchUp(id, at)
+		}},
+		{"pen", func(in *Input, id int32, at time.Duration) {
+			in.HandleTabletFrame(wlsession.TabletSample{Down: true, X: 10, Y: 10, Serial: uint32(id), Time: at})
+			in.HandleTabletFrame(wlsession.TabletSample{Up: true, X: 10, Y: 10, Time: at})
+		}},
+	}
+	cases := []struct {
+		name            string
+		second          time.Duration
+		clicks, doubles int
+	}{
+		{"within the window", first + 100*time.Millisecond, 1, 1},
+		{"past the window", first + time.Second, 2, 0},
+	}
+	for _, d := range devices {
+		for _, c := range cases {
+			t.Run(d.name+" "+c.name, func(t *testing.T) {
+				target := &tapTarget{}
+				widget.SizeWithin(target, widget.Size{W: 100, H: 100})
+				target.Arrange(render.Rect{W: 100, H: 100})
+				in := Input{Tracker: widget.TouchTracker{Router: &widget.Router{Root: target}, Owner: anim.NewClock(time.Now)}}
+				d.tap(&in, 1, first)
+				d.tap(&in, 2, c.second)
+				if target.clicks != c.clicks || target.doubles != c.doubles {
+					t.Errorf("clicks = %d, doubles = %d, want %d and %d", target.clicks, target.doubles, c.clicks, c.doubles)
+				}
+			})
+		}
+	}
+}

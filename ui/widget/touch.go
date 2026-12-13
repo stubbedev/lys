@@ -93,8 +93,10 @@ func (r *Router) Gesture(g Gesture) bool {
 // sources included), or RouterPointer drives the router directly.
 type TouchPointer interface {
 	TouchMove(p Point)
-	TouchPress(p Point)
-	TouchRelease(p Point)
+	// TouchPress and TouchRelease carry the contact's event time, so
+	// two taps pair into a double click as two clicks would.
+	TouchPress(p Point, at InputTime)
+	TouchRelease(p Point, at InputTime)
 	// TouchCancel ends the emulated press without a click: a gesture
 	// took the contact over.
 	TouchCancel()
@@ -109,14 +111,14 @@ type RouterPointer struct{ R *Router }
 func (p RouterPointer) TouchMove(at Point) { p.R.Move(at) }
 
 // TouchPress implements TouchPointer.
-func (p RouterPointer) TouchPress(at Point) {
-	p.R.Move(at)
-	p.R.Press(BTNLeft, at, 0)
+func (p RouterPointer) TouchPress(pt Point, at InputTime) {
+	p.R.Move(pt)
+	p.R.Press(BTNLeft, pt, 0, at)
 }
 
 // TouchRelease implements TouchPointer.
-func (p RouterPointer) TouchRelease(at Point) {
-	p.R.Release(BTNLeft, at)
+func (p RouterPointer) TouchRelease(pt Point, at InputTime) {
+	p.R.Release(BTNLeft, pt, at)
 	p.R.Leave()
 }
 
@@ -180,8 +182,8 @@ func (t *TouchTracker) pointer() TouchPointer {
 	return RouterPointer{R: t.Router}
 }
 
-// Down adds a contact at p.
-func (t *TouchTracker) Down(id int32, p Point) {
+// Down adds a contact at p at the event's time at.
+func (t *TouchTracker) Down(id int32, p Point, at InputTime) {
 	if t.contacts == nil {
 		t.contacts = make([]contact, 0, 2)
 		t.longPress.Bind(t.Owner, t.longPressed)
@@ -193,7 +195,7 @@ func (t *TouchTracker) Down(id int32, p Point) {
 			return
 		}
 		t.mode = touchPointer
-		t.pointer().TouchPress(p)
+		t.pointer().TouchPress(p, at)
 		t.armLongPress(id)
 	case 2:
 		if t.mode == touchPointer {
@@ -247,7 +249,7 @@ func (t *TouchTracker) Motion(id int32, p Point) {
 }
 
 // Up lifts contact id.
-func (t *TouchTracker) Up(id int32) {
+func (t *TouchTracker) Up(id int32, at InputTime) {
 	c := t.contact(id)
 	if c == nil {
 		return
@@ -255,7 +257,7 @@ func (t *TouchTracker) Up(id int32) {
 	switch t.mode {
 	case touchPointer:
 		t.cancelLongPress()
-		t.pointer().TouchRelease(c.at)
+		t.pointer().TouchRelease(c.at, at)
 		t.mode = touchDone
 	case touchTwo:
 		if t.pinching {

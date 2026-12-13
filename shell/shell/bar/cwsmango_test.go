@@ -179,7 +179,7 @@ func TestMangoClicksDispatch(t *testing.T) {
 	router.Axis(0, -1, 0)
 	expect("dispatch viewtoleft")
 	// focus:last has no mango action: nothing is sent.
-	router.Press(widget.BTNMiddle, p, 0)
+	router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
 	select {
 	case got := <-dispatched:
 		t.Fatalf("focus:last dispatched %q", got)

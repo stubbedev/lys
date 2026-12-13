@@ -422,7 +422,7 @@ func TestColumnGripResizesAndRelaysRows(t *testing.T) {
 	}
 	hs.do(func() {
 		r.Move(at)
-		r.Press(widget.BTNLeft, at, 0)
+		r.Press(widget.BTNLeft, at, 0, widget.NoInputTime)
 		r.Move(widget.Point{X: at.X - 30, Y: at.Y + 9})
 	})
 	if hs.c.columns[2] != defaultColumns[2]+30 {
@@ -439,7 +439,7 @@ func TestColumnGripResizesAndRelaysRows(t *testing.T) {
 	if !slices.Equal(paint(), before) {
 		t.Error("the rows re-laid mid-drag")
 	}
-	hs.do(func() { r.Release(widget.BTNLeft, widget.Point{X: at.X - 5000, Y: at.Y}) })
+	hs.do(func() { r.Release(widget.BTNLeft, widget.Point{X: at.X - 5000, Y: at.Y}, widget.NoInputTime) })
 	if slices.Equal(paint(), before) {
 		t.Error("releasing the grip left the rows at the old widths")
 	}

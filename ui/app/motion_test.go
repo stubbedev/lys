@@ -95,7 +95,7 @@ func TestAPressRoutesAtTheMotionBeforeIt(t *testing.T) {
 	in, cells, pressed := cellRow(t)
 	motionFrame(in, 5, 10)
 	in.HandlePointerMotion(45, 10)
-	in.HandlePointerButton(widget.BTNLeft, 1, 1)
+	in.HandlePointerButton(widget.BTNLeft, 1, 1, 0)
 	if len(*pressed) != 1 || (*pressed)[0] != cells[2] {
 		t.Errorf("the press landed on %v, want the third cell", *pressed)
 	}

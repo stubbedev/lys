@@ -1,7 +1,5 @@
 package widget
 
-import "time"
-
 // PointerEvent is a pointer button press as a hook sees it.
 type PointerEvent struct {
 	// Button is the wayland button code: BTNLeft, BTNRight, BTNMiddle,
@@ -74,16 +72,15 @@ func claimPointer(hit Widget, e PointerEvent) bool {
 	return false
 }
 
-// pressCount counts a press of button on hit: one more than the last
-// when that was the same button on the same widget within the
-// double-click window, else 1.
-func (r *Router) pressCount(hit Widget, button uint32) int {
-	now := time.Now()
-	if hit == r.lastPress.w && button == r.lastPress.button && now.Sub(r.lastPress.at) < doubleClickWindow {
+// pressCount counts a press of button on hit at at: one more than the
+// last when that was the same button on the same widget within the
+// double-click window by event time, else 1.
+func (r *Router) pressCount(hit Widget, button uint32, at InputTime) int {
+	if hit == r.lastPress.w && button == r.lastPress.button && at.WithinDoubleClick(r.lastPress.at) {
 		r.lastPress.count++
 	} else {
 		r.lastPress.count = 1
 	}
-	r.lastPress.w, r.lastPress.button, r.lastPress.at = hit, button, now
+	r.lastPress.w, r.lastPress.button, r.lastPress.at = hit, button, at
 	return r.lastPress.count
 }

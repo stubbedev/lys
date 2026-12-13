@@ -64,9 +64,9 @@ func newResizable(t *testing.T, side Gravity, lo, hi widget.Size) *resizable {
 
 func (r *resizable) drag(from, to widget.Point) {
 	r.op.router.Move(from)
-	r.op.router.Press(widget.BTNLeft, from, 0)
+	r.op.router.Press(widget.BTNLeft, from, 0, widget.NoInputTime)
 	r.op.router.Move(to)
-	r.op.router.Release(widget.BTNLeft, to)
+	r.op.router.Release(widget.BTNLeft, to, widget.NoInputTime)
 }
 
 func TestDraggingTheFreeCornerResizesThePopover(t *testing.T) {
@@ -119,10 +119,10 @@ func TestAPopoverAboveItsAnchorGrowsUp(t *testing.T) {
 	}
 	from := widget.Point{X: 1, Y: 1}
 	r.op.router.Move(from)
-	r.op.router.Press(widget.BTNLeft, from, 0)
+	r.op.router.Press(widget.BTNLeft, from, 0, widget.NoInputTime)
 	r.surf.x, r.surf.y = r.surf.x-20, r.surf.y-30
 	r.op.router.Move(widget.Point{X: 1, Y: 1})
-	r.op.router.Release(widget.BTNLeft, widget.Point{X: 1, Y: 1})
+	r.op.router.Release(widget.BTNLeft, widget.Point{X: 1, Y: 1}, widget.NoInputTime)
 	if want := (widget.Size{W: 220, H: 130}); !slices.Equal(r.asked, []widget.Size{want}) {
 		t.Errorf("the drag asked for %v, want %v: the surface moved under the pointer", r.asked, want)
 	}
@@ -139,7 +139,7 @@ func TestTheSurfaceTakesInputBeyondTheContentOnlyWhileDragging(t *testing.T) {
 	r := newResizable(t, GravityBottom, widget.Size{W: 50, H: 50}, widget.Size{W: 1000, H: 1000})
 	from := widget.Point{X: 100, Y: 98}
 	r.op.router.Move(from)
-	r.op.router.Press(widget.BTNLeft, from, 0)
+	r.op.router.Press(widget.BTNLeft, from, 0, widget.NoInputTime)
 	if !r.surf.catchAll {
 		t.Error("a drag left input to the content alone")
 	}
@@ -147,7 +147,7 @@ func TestTheSurfaceTakesInputBeyondTheContentOnlyWhileDragging(t *testing.T) {
 	if n := len(r.surf.resizes); n == 0 || r.surf.resizes[n-1] != [2]int{204, 126 + resizeSlack} {
 		t.Errorf("a drag of the bottom edge resized the surface %v, want room below only", r.surf.resizes)
 	}
-	r.op.router.Release(widget.BTNLeft, widget.Point{X: 100, Y: 120})
+	r.op.router.Release(widget.BTNLeft, widget.Point{X: 100, Y: 120}, widget.NoInputTime)
 	if r.surf.catchAll {
 		t.Error("the surface took input beyond the content after the release")
 	}
@@ -171,7 +171,7 @@ func TestAResizeDragHoldsAutohide(t *testing.T) {
 	a.popovers.openOrReplace(r.op.host, p)
 	from := widget.Point{X: 100, Y: 98}
 	r.op.router.Move(from)
-	r.op.router.Press(widget.BTNLeft, from, 0)
+	r.op.router.Press(widget.BTNLeft, from, 0, widget.NoInputTime)
 	r.op.router.Move(widget.Point{X: 100, Y: 140})
 	if a.dismissAutohide(r.op.host) {
 		t.Error("a press on the host closed the popover mid-drag")
@@ -180,7 +180,7 @@ func TestAResizeDragHoldsAutohide(t *testing.T) {
 	if dismissed != 0 {
 		t.Errorf("a click away closed the popover mid-drag %d times", dismissed)
 	}
-	r.op.router.Release(widget.BTNLeft, widget.Point{X: 100, Y: 140})
+	r.op.router.Release(widget.BTNLeft, widget.Point{X: 100, Y: 140}, widget.NoInputTime)
 	p.dismissAway()
 	if dismissed != 1 {
 		t.Errorf("a click away after the drag closed it %d times, want once", dismissed)

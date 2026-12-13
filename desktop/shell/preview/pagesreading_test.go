@@ -63,8 +63,8 @@ func (f *frameLook) at(page int, box dochelper.Box) widget.Point {
 // click presses and releases the pointer at p.
 func click(r *widget.Router, p widget.Point) {
 	r.Move(p)
-	r.Press(widget.BTNLeft, p, 0)
-	r.Release(widget.BTNLeft, p)
+	r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
+	r.Release(widget.BTNLeft, p, widget.NoInputTime)
 }
 
 // marked is how many character boxes page marks.
@@ -104,9 +104,9 @@ func TestADragSelectsAPagesTextForTheWindowToCopy(t *testing.T) {
 	r := f.pointer()
 	from, to := f.at(0, text.Char(0).Box), f.at(0, text.Char(len("Reading test")-1).Box)
 	r.Move(from)
-	r.Press(widget.BTNLeft, from, 0)
+	r.Press(widget.BTNLeft, from, 0, widget.NoInputTime)
 	r.Move(to)
-	r.Release(widget.BTNLeft, to)
+	r.Release(widget.BTNLeft, to, widget.NoInputTime)
 	sel, ok := r.Focused().(widget.SelectedTexter)
 	if !ok {
 		t.Fatalf("the press focused %T, which has no selection to copy", r.Focused())
@@ -125,9 +125,9 @@ func TestADragSelectsAPagesTextForTheWindowToCopy(t *testing.T) {
 		t.Errorf("a click keeps %q selected, %d boxes marked", got, f.marked(0))
 	}
 	r.Move(from)
-	r.Press(widget.BTNLeft, from, 0)
+	r.Press(widget.BTNLeft, from, 0, widget.NoInputTime)
 	r.Move(widget.Point{X: from.X + 2, Y: from.Y})
-	r.Release(widget.BTNLeft, from)
+	r.Release(widget.BTNLeft, from, widget.NoInputTime)
 	if got, ok := sel.SelectedText(); ok {
 		t.Errorf("a press moving within the slop selected %q", got)
 	}
@@ -220,9 +220,9 @@ func TestADocumentWithNoTextLayerSelectsAndFindsNothing(t *testing.T) {
 	if c := p.slots[0].CursorName(); c != "" {
 		t.Errorf("over the scanned page the cursor is %q", c)
 	}
-	ptr.Press(widget.BTNLeft, from, 0)
+	ptr.Press(widget.BTNLeft, from, 0, widget.NoInputTime)
 	ptr.Move(to)
-	ptr.Release(widget.BTNLeft, to)
+	ptr.Release(widget.BTNLeft, to, widget.NoInputTime)
 	sel, ok := ptr.Focused().(widget.SelectedTexter)
 	if !ok {
 		t.Fatalf("the press focused %T, which has no selection to copy", ptr.Focused())

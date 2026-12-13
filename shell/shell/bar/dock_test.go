@@ -524,8 +524,8 @@ func TestTheDockClosesAnAppsWindows(t *testing.T) {
 		bounds := e.Bounds()
 		p := widget.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2}
 		pointer.Move(p)
-		pointer.Press(widget.BTNMiddle, p, 0)
-		pointer.Release(widget.BTNMiddle, p)
+		pointer.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
+		pointer.Release(widget.BTNMiddle, p, widget.NoInputTime)
 	}
 	middle(r.d.entries["mpv"])
 	if other.closes != 1 || a.closes != 1 || b.closes != 1 {

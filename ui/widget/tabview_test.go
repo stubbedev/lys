@@ -121,8 +121,8 @@ func TestTabBarCloseButtonTakesItsClick(t *testing.T) {
 	SizeWithin(bar, Size{W: 400, H: 40})
 	bar.Arrange(render.Rect{W: 400, H: 40})
 	click := func(at Point) {
-		r.Press(BTNLeft, at, 0)
-		r.Release(BTNLeft, at)
+		r.Press(BTNLeft, at, 0, NoInputTime)
+		r.Release(BTNLeft, at, NoInputTime)
 	}
 	tabB := bar.Tabs()[1].(*tabWidget)
 	title := tabB.Bounds()
@@ -153,8 +153,8 @@ func TestTabBarMiddleClickClosesATab(t *testing.T) {
 	press := func(button uint32, tab int) {
 		at := bar.Tabs()[tab].(*tabWidget).Bounds()
 		p := Point{X: at.X + 8, Y: at.Y + at.H/2}
-		r.Press(button, p, 0)
-		r.Release(button, p)
+		r.Press(button, p, 0, NoInputTime)
+		r.Release(button, p, NoInputTime)
 	}
 	press(BTNRight, 1)
 	press(BTNMiddle, 0)

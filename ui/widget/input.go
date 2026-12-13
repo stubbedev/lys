@@ -17,6 +17,32 @@ import (
 // double-click.
 const doubleClickWindow = 400 * time.Millisecond
 
+// DoubleClickSlop is how far, in surface pixels along either axis, the
+// pointer may land from the first press of a double press on a window
+// header and still pair with it.
+const DoubleClickSlop = 6
+
+// InputTime is when an input event happened, on the compositor's input
+// clock: a duration since an arbitrary base, comparable only with the
+// times of other events from the same seat. NoInputTime, the zero
+// value, is an event that carries no timestamp (a synthesized press);
+// it never pairs into a double click.
+type InputTime time.Duration
+
+// NoInputTime is the time of an event that carries none.
+const NoInputTime InputTime = 0
+
+// WithinDoubleClick reports whether an event at t follows one at prev
+// closely enough to pair into a double click. An event without a
+// timestamp on either side never does.
+func (t InputTime) WithinDoubleClick(prev InputTime) bool {
+	if t == NoInputTime || prev == NoInputTime {
+		return false
+	}
+	gap := time.Duration(t - prev)
+	return gap >= 0 && gap < doubleClickWindow
+}
+
 // BTNLeft is the wayland button code of the primary pointer button.
 const BTNLeft uint32 = 0x110
 
@@ -611,13 +637,13 @@ type Router struct {
 	pixelTarget Widget
 	// gestureTarget claimed the gesture in progress (Gesture).
 	gestureTarget   Widget
-	lastClick       time.Time
+	lastClick       InputTime
 	lastClickWidget Widget
 	// lastPress is the last press, for PointerEvent.Clicks.
 	lastPress struct {
 		w      Widget
 		button uint32
-		at     time.Time
+		at     InputTime
 		count  int
 	}
 
@@ -720,19 +746,19 @@ func (r *Router) Rehover() bool {
 	return true
 }
 
-// Press records a pointer button press, mods held. p is in root
-// coordinates. A pointer hook (SetOnPointer) sees it first and may
+// Press records a pointer button press, mods held, at the event's time
+// at. p is in root coordinates. A pointer hook (SetOnPointer) sees it first and may
 // consume it. A press on a disabled widget is swallowed whole: no
 // pressed shade, no drag, and no focus move — focus stays where it
 // was, exactly like a press on empty space outside any control leaves
 // a text field alone.
-func (r *Router) Press(button uint32, p Point, mods Mods) {
+func (r *Router) Press(button uint32, p Point, mods Mods, at InputTime) {
 	defer r.touchCaret()
 	hit := r.Root.HitTest(p)
 	if hit != nil && !IsEnabled(hit) {
 		return
 	}
-	if claimPointer(hit, PointerEvent{Button: button, Clicks: r.pressCount(hit, button), Mods: mods, At: p}) {
+	if claimPointer(hit, PointerEvent{Button: button, Clicks: r.pressCount(hit, button, at), Mods: mods, At: p}) {
 		return
 	}
 	if button != BTNLeft {
@@ -841,10 +867,12 @@ func shiftFocusWithin(w Widget, delta int) {
 	}
 }
 
-// Release finishes a press: a release over the pressed widget clicks
-// it — unless the widget was disabled between press and release, in
-// which case the click dies with the gesture.
-func (r *Router) Release(button uint32, p Point) {
+// Release finishes a press at the event's time at: a release over the
+// pressed widget clicks it — unless the widget was disabled between
+// press and release, in which case the click dies with the gesture. A
+// click on the widget the last one clicked, within the double-click
+// window of it by event time, double-clicks a DoubleClicker instead.
+func (r *Router) Release(button uint32, p Point, at InputTime) {
 	defer r.touchCaret()
 	if button != BTNLeft || r.pressed == nil {
 		return
@@ -855,7 +883,7 @@ func (r *Router) Release(button uint32, p Point) {
 	hit := r.Root.HitTest(p)
 	if !r.intercepted && hit == r.pressed && IsEnabled(hit) {
 		handled := false
-		if hit == r.lastClickWidget && time.Since(r.lastClick) < doubleClickWindow {
+		if hit == r.lastClickWidget && at.WithinDoubleClick(r.lastClick) {
 			// Only widgets with a double-click behavior consume the
 			// second click; everything else treats each release as
 			// its own click (two rapid clicks toggle twice).
@@ -867,7 +895,7 @@ func (r *Router) Release(button uint32, p Point) {
 		if !handled {
 			click(hit, p)
 		}
-		r.lastClick = time.Now()
+		r.lastClick = at
 		r.lastClickWidget = hit
 	}
 	if pe, ok := r.pressed.(PressEnder); ok {

@@ -68,8 +68,8 @@ func TestALookButtonLooksAtTheAttachment(t *testing.T) {
 			t.Fatalf("%s: %d look buttons, want one", c.name, len(buttons))
 		}
 		r, p := treetest.Pointer(k.Root, buttons[0].(widget.Boundser), 400, 300)
-		r.Press(widget.BTNLeft, p, 0)
-		r.Release(widget.BTNLeft, p)
+		r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
+		r.Release(widget.BTNLeft, p, widget.NoInputTime)
 		if !slices.Equal(looked, []string{path}) || opened != 0 {
 			t.Errorf("%s: the look button looked at %q and opened the card %d times", c.name, looked, opened)
 		}

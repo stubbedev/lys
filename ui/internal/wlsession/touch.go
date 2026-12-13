@@ -2,6 +2,7 @@ package wlsession
 
 import (
 	"log/slog"
+	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/logutil"
@@ -18,12 +19,24 @@ import (
 // widget layer turns both into pointer emulation, gestures, and
 // scrolling (widget.TouchTracker, Router.Gesture).
 
+// TouchDown is a contact landing on a surface: its id, where it landed
+// in surface-local logical coordinates, the event serial, and the event
+// time on the compositor's input clock (a duration since an arbitrary
+// base, at millisecond granularity).
+type TouchDown struct {
+	ID     int32
+	X, Y   float64
+	Serial uint32
+	Time   time.Duration
+}
+
 // SurfaceTouchHandler is a SurfacePointerHandler that takes touch:
-// contact id, surface-local logical coordinates.
+// contact id, surface-local logical coordinates. A lift carries its
+// event time on the same clock as TouchDown's.
 type SurfaceTouchHandler interface {
-	HandleTouchDown(id int32, x, y float64, serial uint32)
+	HandleTouchDown(d TouchDown)
 	HandleTouchMotion(id int32, x, y float64)
-	HandleTouchUp(id int32)
+	HandleTouchUp(id int32, at time.Duration)
 	// HandleTouchCancel ends every contact on the surface: the
 	// compositor took the touch sequence over (a system gesture).
 	HandleTouchCancel()
@@ -136,7 +149,7 @@ func (s *Session) HandleTouchDown(ev wl.TouchDownEvent) {
 	s.touchFocus[ev.Id] = ev.Surface
 	s.inputSerial = ev.Serial
 	if h := s.touchHandler(ev.Surface); h != nil {
-		h.HandleTouchDown(ev.Id, float64(ev.X), float64(ev.Y), ev.Serial)
+		h.HandleTouchDown(TouchDown{ID: ev.Id, X: float64(ev.X), Y: float64(ev.Y), Serial: ev.Serial, Time: eventTime(ev.Time)})
 	}
 }
 
@@ -152,7 +165,7 @@ func (s *Session) HandleTouchUp(ev wl.TouchUpEvent) {
 	surf := s.touchFocus[ev.Id]
 	delete(s.touchFocus, ev.Id)
 	if h := s.touchHandler(surf); h != nil {
-		h.HandleTouchUp(ev.Id)
+		h.HandleTouchUp(ev.Id, eventTime(ev.Time))
 	}
 }
 

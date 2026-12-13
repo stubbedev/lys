@@ -22,12 +22,12 @@ func TestContextMenuOpens(t *testing.T) {
 	r := &Router{Root: c}
 	b := inner.Bounds()
 	at := Point{X: b.X + 4, Y: b.Y + 4}
-	r.Press(BTNLeft, at, 0)
-	r.Release(BTNLeft, at)
+	r.Press(BTNLeft, at, 0, NoInputTime)
+	r.Release(BTNLeft, at, NoInputTime)
 	if len(host.menus) != 0 {
 		t.Fatal("a left click opened the menu")
 	}
-	r.Press(BTNRight, at, 0)
+	r.Press(BTNRight, at, 0, NoInputTime)
 	if len(host.menus) != 1 || host.menus[0][0].Label != "Back" {
 		t.Fatalf("a right click opened %v", host.menus)
 	}
@@ -54,7 +54,7 @@ func TestContextMenuYieldsToPointerHooks(t *testing.T) {
 	arrangeTree(t, c, 200, 60)
 	r := &Router{Root: c}
 	b := own.Bounds()
-	r.Press(BTNRight, Point{X: b.X + 2, Y: b.Y + 2}, 0)
+	r.Press(BTNRight, Point{X: b.X + 2, Y: b.Y + 2}, 0, NoInputTime)
 	if len(got) != 1 || len(host.menus) != 0 {
 		t.Errorf("pointer hook saw %v, menus %d", got, len(host.menus))
 	}

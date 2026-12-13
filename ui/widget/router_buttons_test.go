@@ -64,18 +64,18 @@ func TestRouterPointerHooksOnAnOutsideWidget(t *testing.T) {
 	SizeWithin(root, Size{W: 100, H: 40})
 	root.Arrange(render.Rect{W: 100, H: 40})
 
-	r.Press(BTNRight, Point{X: 2, Y: 2}, 0)
-	r.Press(BTNMiddle, Point{X: 2, Y: 2}, 0)
+	r.Press(BTNRight, Point{X: 2, Y: 2}, 0, NoInputTime)
+	r.Press(BTNMiddle, Point{X: 2, Y: 2}, 0, NoInputTime)
 	if mb.right != 1 || mb.middle != 1 {
 		t.Errorf("right=%d middle=%d, want one hook each", mb.right, mb.middle)
 	}
-	r.Press(BTNLeft, Point{X: 2, Y: 2}, 0)
-	r.Release(BTNLeft, Point{X: 2, Y: 2})
+	r.Press(BTNLeft, Point{X: 2, Y: 2}, 0, NoInputTime)
+	r.Release(BTNLeft, Point{X: 2, Y: 2}, NoInputTime)
 	if mb.right != 1 || mb.middle != 1 {
 		t.Error("left press counted as another button")
 	}
 	mb.SetEnabled(false)
-	r.Press(BTNRight, Point{X: 2, Y: 2}, 0)
+	r.Press(BTNRight, Point{X: 2, Y: 2}, 0, NoInputTime)
 	if mb.right != 1 {
 		t.Error("disabled widget's hook saw a press")
 	}
@@ -137,12 +137,12 @@ func TestRehoverFollowsTheTreeUnderARestingPointer(t *testing.T) {
 		t.Error("a Rehover with nothing moved changed the hover")
 	}
 
-	r.Press(BTNLeft, p, 0)
+	r.Press(BTNLeft, p, 0, NoInputTime)
 	layout(0)
 	if r.Rehover() || r.Hovered() != a {
 		t.Error("a Rehover moved the hover off a press in progress")
 	}
-	r.Release(BTNLeft, p)
+	r.Release(BTNLeft, p, NoInputTime)
 
 	r.Leave()
 	if r.Rehover() || r.Hovered() != nil {

@@ -1,7 +1,9 @@
 package widget
 
 import (
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 )
@@ -29,12 +31,15 @@ func TestListPointerHook(t *testing.T) {
 	r := &Router{Root: l}
 	row2 := Point{X: 50, Y: 50}
 	r.Move(row2)
-	r.Press(BTNMiddle, row2, ModShift)
-	r.Release(BTNMiddle, row2)
-	r.Press(BTNMiddle, row2, ModShift)
-	r.Release(BTNMiddle, row2)
-	r.Press(BTNLeft, row2, ModCtrl)
-	r.Release(BTNLeft, row2)
+	at := InputTime(time.Second)
+	r.Press(BTNMiddle, row2, ModShift, at)
+	r.Release(BTNMiddle, row2, at)
+	at += InputTime(100 * time.Millisecond)
+	r.Press(BTNMiddle, row2, ModShift, at)
+	r.Release(BTNMiddle, row2, at)
+	at += InputTime(100 * time.Millisecond)
+	r.Press(BTNLeft, row2, ModCtrl, at)
+	r.Release(BTNLeft, row2, at)
 	if len(l.Selection()) != 0 {
 		t.Fatalf("claimed presses selected %v", l.Selection())
 	}
@@ -44,16 +49,51 @@ func TestListPointerHook(t *testing.T) {
 	if seen[0].Mods != ModShift || seen[2].Mods != ModCtrl || rows[0] != 2 {
 		t.Errorf("saw %+v on rows %v, want shift then ctrl on row 2", seen, rows)
 	}
-	r.Press(BTNLeft, row2, 0)
-	r.Release(BTNLeft, row2)
+	r.Press(BTNLeft, row2, 0, NoInputTime)
+	r.Release(BTNLeft, row2, NoInputTime)
 	if sel := l.Selection(); len(sel) != 1 || sel[0] != 2 {
 		t.Errorf("an unclaimed click selected %v, want row 2", sel)
 	}
 	below := Point{X: 50, Y: 90}
 	r.Move(below)
-	r.Press(BTNRight, below, 0)
+	r.Press(BTNRight, below, 0, NoInputTime)
 	if rows[len(rows)-1] != -1 {
 		t.Errorf("a press below the rows reported row %d, want -1", rows[len(rows)-1])
+	}
+}
+
+// A hook's click count follows the presses' own event times: presses
+// within the double-click window count up, a press past it or without
+// a timestamp starts over at 1.
+func TestPointerHookCountsClicksByEventTime(t *testing.T) {
+	const ms = InputTime(time.Millisecond)
+	cases := []struct {
+		name  string
+		times []InputTime
+		want  []int
+	}{
+		{"within the window", []InputTime{1000 * ms, 1100 * ms, 1200 * ms}, []int{1, 2, 3}},
+		{"past the window", []InputTime{1000 * ms, 2000 * ms}, []int{1, 1}},
+		{"without timestamps", []InputTime{NoInputTime, NoInputTime, NoInputTime}, []int{1, 1, 1}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			l := arrangedList(t, 3)
+			var clicks []int
+			l.OnPointer = func(_ int, e PointerEvent) bool {
+				clicks = append(clicks, e.Clicks)
+				return true
+			}
+			r := &Router{Root: l}
+			row := Point{X: 50, Y: 30}
+			for _, at := range c.times {
+				r.Press(BTNMiddle, row, 0, at)
+				r.Release(BTNMiddle, row, at)
+			}
+			if !slices.Equal(clicks, c.want) {
+				t.Errorf("clicks = %v, want %v", clicks, c.want)
+			}
+		})
 	}
 }
 
@@ -103,9 +143,9 @@ func TestPointerHookStopsAtControls(t *testing.T) {
 		b := w.Bounds()
 		return Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 	}
-	r.Press(BTNLeft, center(btn), 0)
-	r.Release(BTNLeft, center(btn))
-	r.Press(BTNMiddle, center(plain), 0)
+	r.Press(BTNLeft, center(btn), 0, NoInputTime)
+	r.Release(BTNLeft, center(btn), NoInputTime)
+	r.Press(BTNMiddle, center(plain), 0, NoInputTime)
 	if len(inner) != 1 || len(outer) != 1 || outer[0] != BTNMiddle {
 		t.Errorf("button hook saw %v, container hook %v; want the left press and the middle press", inner, outer)
 	}

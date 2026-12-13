@@ -6,6 +6,8 @@
 package touchinput
 
 import (
+	"time"
+
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -39,12 +41,12 @@ func (in *Input) changed() {
 }
 
 // HandleTouchDown implements wlsession.SurfaceTouchHandler.
-func (in *Input) HandleTouchDown(id int32, x, y float64, serial uint32) {
+func (in *Input) HandleTouchDown(d wlsession.TouchDown) {
 	if in.blocked() {
 		return
 	}
-	in.Serial = serial
-	in.Tracker.Down(id, widget.Point{X: int(x), Y: int(y)})
+	in.Serial = d.Serial
+	in.Tracker.Down(d.ID, widget.Point{X: int(d.X), Y: int(d.Y)}, widget.InputTime(d.Time))
 	in.changed()
 }
 
@@ -58,11 +60,11 @@ func (in *Input) HandleTouchMotion(id int32, x, y float64) {
 }
 
 // HandleTouchUp implements wlsession.SurfaceTouchHandler.
-func (in *Input) HandleTouchUp(id int32) {
+func (in *Input) HandleTouchUp(id int32, at time.Duration) {
 	if in.blocked() {
 		return
 	}
-	in.Tracker.Up(id)
+	in.Tracker.Up(id, widget.InputTime(at))
 	in.changed()
 }
 
@@ -138,7 +140,7 @@ func (in *Input) HandleTabletFrame(s wlsession.TabletSample) {
 		}
 		in.Tracker.Router.Leave()
 	case s.Down:
-		ptr.TouchPress(p)
+		ptr.TouchPress(p, widget.InputTime(s.Time))
 		in.penDown = true
 		sample.Down = true
 		in.Tracker.Router.Stylus(sample)
@@ -146,7 +148,7 @@ func (in *Input) HandleTabletFrame(s wlsession.TabletSample) {
 		// The stroke's end goes to the widget holding the stroke,
 		// before the release lets go of it.
 		in.Tracker.Router.Stylus(sample)
-		ptr.TouchRelease(p)
+		ptr.TouchRelease(p, widget.InputTime(s.Time))
 		ptr.TouchMove(p) // the pen still hovers in range
 		in.penDown = false
 	default:

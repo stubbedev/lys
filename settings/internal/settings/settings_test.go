@@ -893,8 +893,8 @@ func hosted(w widget.Widget) (*widget.Box, *popoverHost) {
 // click presses and releases the left button on target in root.
 func click(root widget.Widget, target widget.Boundser) {
 	r, p := treetest.Pointer(root, target, 600, 600)
-	r.Press(widget.BTNLeft, p, 0)
-	r.Release(widget.BTNLeft, p)
+	r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
+	r.Release(widget.BTNLeft, p, widget.NoInputTime)
 }
 
 // The color editor is lys-ui's color button: a click opens its swatch

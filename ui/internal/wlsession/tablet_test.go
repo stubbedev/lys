@@ -2,6 +2,7 @@ package wlsession
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
@@ -52,5 +53,20 @@ func TestTabletFrames(t *testing.T) {
 	}
 	if !f[3].ProximityOut {
 		t.Errorf("frame 3: %+v", f[3])
+	}
+}
+
+// A tool frame carries the frame event's time, the compositor's
+// millisecond clock as a duration.
+func TestTabletFrameCarriesItsEventTime(t *testing.T) {
+	s := newRoutingSession()
+	surf, h := &wl.Surface{}, &tabletRecorder{}
+	s.SetSurfaceInput(surf, h)
+	tool := &toolState{s: s}
+	tool.HandleZwpTabletToolV2ProximityIn(wlr.ZwpTabletToolV2ProximityInEvent{Serial: 4, Surface: surf})
+	tool.HandleZwpTabletToolV2Down(wlr.ZwpTabletToolV2DownEvent{Serial: 9})
+	tool.HandleZwpTabletToolV2Frame(wlr.ZwpTabletToolV2FrameEvent{Time: 7250})
+	if len(h.frames) != 1 || h.frames[0].Time != 7250*time.Millisecond {
+		t.Errorf("frames %+v, want one at 7.25s", h.frames)
 	}
 }

@@ -204,8 +204,8 @@ func selectedCells(cells []iconCellView) []string {
 func clickAt(p *iconPicker, r render.Rect) {
 	router := &widget.Router{Root: p.root}
 	pt := widget.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
-	router.Press(widget.BTNLeft, pt, 0)
-	router.Release(widget.BTNLeft, pt)
+	router.Press(widget.BTNLeft, pt, 0, widget.NoInputTime)
+	router.Release(widget.BTNLeft, pt, widget.NoInputTime)
 }
 
 // clickIcon lays the open picker out and clicks the cell of the icon

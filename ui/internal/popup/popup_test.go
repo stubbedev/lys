@@ -188,14 +188,14 @@ func TestInputDeadDuringExit(t *testing.T) {
 		markDirty: func() { dirties++ },
 	}
 	input.HandlePointerEnter(5, 5)
-	input.HandlePointerButton(0x110, 1, 7)
+	input.HandlePointerButton(0x110, 1, 7, 0)
 	if dirties != 2 || router.Hovered() == nil {
 		t.Fatalf("sanity: live popup dropped input (dirties = %d hovered = %v)", dirties, router.Hovered())
 	}
 
 	p.Dismiss()
 	input.HandlePointerEnter(6, 6)
-	input.HandlePointerButton(0x110, 1, 8)
+	input.HandlePointerButton(0x110, 1, 8, 0)
 	input.HandlePointerLeave()
 	if dirties != 2 {
 		t.Errorf("dismissed popup took input: dirties = %d, want none extra", dirties)
@@ -353,15 +353,15 @@ func TestPopupInputHearsPresses(t *testing.T) {
 		markDirty: func() {},
 	}
 	in.Input = touchinput.Input{Tracker: widget.TouchTracker{Router: in.router, Owner: anim.NewClock(time.Now)}, Blocked: in.dismissed}
-	in.HandlePointerButton(widget.BTNLeft, 1, 0)
-	in.HandlePointerButton(widget.BTNLeft, 0, 0)
-	in.HandleTouchDown(1, 0, 0, 1)
+	in.HandlePointerButton(widget.BTNLeft, 1, 0, 0)
+	in.HandlePointerButton(widget.BTNLeft, 0, 0, 0)
+	in.HandleTouchDown(wlsession.TouchDown{ID: 1, X: 0, Y: 0, Serial: 1})
 	if presses != 2 {
 		t.Errorf("heard %d presses, want the button's and the touch's", presses)
 	}
 	dismissed = true
-	in.HandlePointerButton(widget.BTNLeft, 1, 0)
-	in.HandleTouchDown(2, 0, 0, 2)
+	in.HandlePointerButton(widget.BTNLeft, 1, 0, 0)
+	in.HandleTouchDown(wlsession.TouchDown{ID: 2, X: 0, Y: 0, Serial: 2})
 	if presses != 2 {
 		t.Errorf("a dismissed popup heard presses: %d", presses)
 	}
@@ -388,16 +388,16 @@ func TestPopupInputHearsAPressAfterTheWidgetsTookIt(t *testing.T) {
 	}
 	in.Input = touchinput.Input{Tracker: widget.TouchTracker{Router: router, Owner: anim.NewClock(time.Now)}, Blocked: in.dismissed}
 	in.HandlePointerEnter(10, 10)
-	in.HandlePointerButton(widget.BTNLeft, 1, 0)
-	in.HandlePointerButton(widget.BTNLeft, 0, 0)
+	in.HandlePointerButton(widget.BTNLeft, 1, 0, 0)
+	in.HandlePointerButton(widget.BTNLeft, 0, 0, 0)
 	if len(focused) != 1 || focused[0] != entry {
 		t.Fatalf("the listener heard the press with %v focused, want the entry it landed on", focused)
 	}
 	if err := router.SetFocus(nil); err != nil {
 		t.Fatal(err)
 	}
-	in.HandleTouchDown(1, 10, 10, 1)
-	in.HandleTouchUp(1)
+	in.HandleTouchDown(wlsession.TouchDown{ID: 1, X: 10, Y: 10, Serial: 1})
+	in.HandleTouchUp(1, 0)
 	if len(focused) != 2 || focused[1] != entry {
 		t.Errorf("the listener heard the touch with %v focused, want the entry it landed on", focused[1:])
 	}
@@ -665,7 +665,7 @@ func TestPopupMotionRoutesOnceAFrame(t *testing.T) {
 	for i := range 10 {
 		p.input.HandlePointerMotion(20, float64(i))
 	}
-	p.input.HandlePointerButton(widget.BTNLeft, 1, 0)
+	p.input.HandlePointerButton(widget.BTNLeft, 1, 0, 0)
 	if probe.at != (widget.Point{X: 20, Y: 9}) {
 		t.Errorf("the press after the motions routed the pointer to %v, want (20,9)", probe.at)
 	}

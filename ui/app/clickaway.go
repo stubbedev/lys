@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
@@ -347,7 +348,7 @@ func (c *layerCatcher) HandlePointerEnter(float64, float64) {
 func (*layerCatcher) HandlePointerMotion(float64, float64) {}
 
 // HandlePointerButton implements wlsession.SurfacePointerHandler.
-func (c *layerCatcher) HandlePointerButton(_, state, _ uint32) {
+func (c *layerCatcher) HandlePointerButton(_, state, _ uint32, _ time.Duration) {
 	if state == 1 {
 		c.press()
 		return
@@ -362,13 +363,13 @@ func (*layerCatcher) HandlePointerAxis(float64, float64) {}
 func (c *layerCatcher) HandlePointerLeave() { c.release() }
 
 // HandleTouchDown implements wlsession.SurfaceTouchHandler.
-func (c *layerCatcher) HandleTouchDown(int32, float64, float64, uint32) { c.press() }
+func (c *layerCatcher) HandleTouchDown(wlsession.TouchDown) { c.press() }
 
 // HandleTouchMotion implements wlsession.SurfaceTouchHandler.
 func (*layerCatcher) HandleTouchMotion(int32, float64, float64) {}
 
 // HandleTouchUp implements wlsession.SurfaceTouchHandler.
-func (c *layerCatcher) HandleTouchUp(int32) { c.release() }
+func (c *layerCatcher) HandleTouchUp(int32, time.Duration) { c.release() }
 
 // HandleTouchCancel implements wlsession.SurfaceTouchHandler.
 func (c *layerCatcher) HandleTouchCancel() { c.release() }

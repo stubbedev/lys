@@ -54,8 +54,8 @@ func (hs *harness) clickRow(t *testing.T, button uint32, name string) {
 			at.Y = b.Y + i*ListRowH + ListRowH/2
 		}
 		r.Move(at)
-		r.Press(button, at, 0)
-		r.Release(button, at)
+		r.Press(button, at, 0, widget.NoInputTime)
+		r.Release(button, at, widget.NoInputTime)
 	})
 }
 
@@ -513,8 +513,8 @@ func TestMiddleClickOpensAFolderInANewTab(t *testing.T) {
 		}
 		r := &widget.Router{Root: hs.cfg.Root}
 		r.Move(at)
-		r.Press(widget.BTNMiddle, at, 0)
-		r.Release(widget.BTNMiddle, at)
+		r.Press(widget.BTNMiddle, at, 0, widget.NoInputTime)
+		r.Release(widget.BTNMiddle, at, widget.NoInputTime)
 	})
 	if !slices.Equal(opened, []string{"docs"}) {
 		t.Errorf("a middle click on docs in the grid opened %v", opened)

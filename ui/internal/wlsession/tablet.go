@@ -1,6 +1,8 @@
 package wlsession
 
 import (
+	"time"
+
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
@@ -53,6 +55,9 @@ type TabletSample struct {
 	Pressed bool
 	// Serial is the frame's input serial (the down's, or proximity's).
 	Serial uint32
+	// Time is the frame's event time on the compositor's input clock
+	// (a duration since an arbitrary base, at millisecond granularity).
+	Time time.Duration
 }
 
 // SurfaceTabletHandler is a SurfacePointerHandler that takes tablet
@@ -175,7 +180,10 @@ func (t *toolState) HandleZwpTabletToolV2Button(ev wlr.ZwpTabletToolV2ButtonEven
 
 // HandleZwpTabletToolV2Frame delivers the frame to the tool's surface
 // and clears what was per-frame; leaving proximity drops the surface.
-func (t *toolState) HandleZwpTabletToolV2Frame(wlr.ZwpTabletToolV2FrameEvent) { t.frame() }
+func (t *toolState) HandleZwpTabletToolV2Frame(ev wlr.ZwpTabletToolV2FrameEvent) {
+	t.sample.Time = eventTime(ev.Time)
+	t.frame()
+}
 
 // frame routes the accumulated sample.
 func (t *toolState) frame() {

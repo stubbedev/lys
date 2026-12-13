@@ -129,7 +129,7 @@ func TestEdgePressGrabsResizeInsteadOfWidgetPress(t *testing.T) {
 	t.Run("a corner press starts the resize with the press serial", func(t *testing.T) {
 		in, grabs := resizeProbe(t, root, 300, 200)
 		motionFrame(in, 298, 198) // bottom-right handle, over the button
-		in.HandlePointerButton(widget.BTNLeft, 1, 4242)
+		in.HandlePointerButton(widget.BTNLeft, 1, 4242, 0)
 		if len(*grabs) != 1 {
 			t.Fatalf("resize grab sent %d times, want once", len(*grabs))
 		}
@@ -143,7 +143,7 @@ func TestEdgePressGrabsResizeInsteadOfWidgetPress(t *testing.T) {
 		}
 		// The grab replaces the widget press entirely: no click on
 		// release.
-		in.HandlePointerButton(widget.BTNLeft, 0, 4243)
+		in.HandlePointerButton(widget.BTNLeft, 0, 4243, 0)
 		if clicks != 0 {
 			t.Errorf("edge press clicked the button %d times", clicks)
 		}
@@ -153,8 +153,8 @@ func TestEdgePressGrabsResizeInsteadOfWidgetPress(t *testing.T) {
 		in, grabs := resizeProbe(t, root, 300, 200)
 		bb := btn.Bounds()
 		motionFrame(in, float64(bb.X+bb.W/2), float64(bb.Y+bb.H/2))
-		in.HandlePointerButton(widget.BTNLeft, 1, 1)
-		in.HandlePointerButton(widget.BTNLeft, 0, 2)
+		in.HandlePointerButton(widget.BTNLeft, 1, 1, 0)
+		in.HandlePointerButton(widget.BTNLeft, 0, 2, 0)
 		if len(*grabs) != 0 {
 			t.Errorf("interior press started %d resizes", len(*grabs))
 		}

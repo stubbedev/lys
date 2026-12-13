@@ -183,7 +183,7 @@ func TestTheMinimizedWindowsModuleOnLysWM(t *testing.T) {
 		r := &widget.Router{Root: m.root}
 		p := widget.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 		r.Move(p)
-		r.Press(widget.BTNMiddle, p, 0)
+		r.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
 	})
 	waitProbeExit(t, probe, probeID)
 	if sent := onLiveLoop(shell, func() int { return rects }); sent > 8 {

@@ -277,9 +277,9 @@ func TestADragSelectsTextAndCtrlCCopiesIt(t *testing.T) {
 	r, from := h.pointerAt(v, d.text.Char(0).Box)
 	_, to := h.pointerAt(v, d.text.Char(len("Reading test")-1).Box)
 	r.Move(from)
-	r.Press(widget.BTNLeft, from, 0)
+	r.Press(widget.BTNLeft, from, 0, widget.NoInputTime)
 	r.Move(to)
-	r.Release(widget.BTNLeft, to)
+	r.Release(widget.BTNLeft, to, widget.NoInputTime)
 	if got := d.selectedText(); got != "Reading test" {
 		t.Fatalf("the drag selected %q", got)
 	}
@@ -294,8 +294,8 @@ func TestADragSelectsTextAndCtrlCCopiesIt(t *testing.T) {
 	if err != nil || string(text) != "Reading test" {
 		t.Errorf("the clipboard holds %q, %v", text, err)
 	}
-	r.Press(widget.BTNLeft, from, 0)
-	r.Release(widget.BTNLeft, from)
+	r.Press(widget.BTNLeft, from, 0, widget.NoInputTime)
+	r.Release(widget.BTNLeft, from, widget.NoInputTime)
 	if d.selectedText() != "" {
 		t.Errorf("a click keeps %q selected", d.selectedText())
 	}
@@ -306,8 +306,8 @@ func TestALinkLeadsToItsPageOrOutOfTheDocument(t *testing.T) {
 	h.settled(v)
 	d := v.doc
 	r, plain := h.pointerAt(v, d.text.Char(0).Box)
-	r.Press(widget.BTNLeft, plain, 0)
-	r.Release(widget.BTNLeft, plain)
+	r.Press(widget.BTNLeft, plain, 0, widget.NoInputTime)
+	r.Release(widget.BTNLeft, plain, widget.NoInputTime)
 	if d.page != 0 || len(h.openedURIs) != 0 {
 		t.Fatalf("a click off the links went to page %d and opened %q", d.page+1, h.openedURIs)
 	}
@@ -316,14 +316,14 @@ func TestALinkLeadsToItsPageOrOutOfTheDocument(t *testing.T) {
 	if d.area.CursorName() != "pointer" {
 		t.Errorf("over a link the cursor is %q", d.area.CursorName())
 	}
-	r.Press(widget.BTNLeft, out, 0)
-	r.Release(widget.BTNLeft, out)
+	r.Press(widget.BTNLeft, out, 0, widget.NoInputTime)
+	r.Release(widget.BTNLeft, out, widget.NoInputTime)
 	if !slices.Equal(h.openedURIs, []string{"https://example.org/"}) {
 		t.Errorf("the link out opened %q", h.openedURIs)
 	}
 	_, in := h.pointerAt(v, d.links[0].Box)
-	r.Press(widget.BTNLeft, in, 0)
-	r.Release(widget.BTNLeft, in)
+	r.Press(widget.BTNLeft, in, 0, widget.NoInputTime)
+	r.Release(widget.BTNLeft, in, widget.NoInputTime)
 	h.settled(v)
 	if d.page != 2 {
 		t.Errorf("the link to page 3 went to page %d", d.page+1)

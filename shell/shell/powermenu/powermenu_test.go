@@ -335,7 +335,7 @@ func TestReturnRunsTheButtonThePointerFocused(t *testing.T) {
 	at := suspend.Bounds()
 	p := widget.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}
 	router.Move(p)
-	router.Press(0x110, p, 0)
+	router.Press(0x110, p, 0, widget.NoInputTime)
 	router.CancelPress()
 	if len(h.ran) != 0 || router.Focused() != widget.Widget(suspend) {
 		t.Fatalf("a cancelled press ran %v and focused %v, want nothing run and the suspend button focused", h.ran, router.Focused())

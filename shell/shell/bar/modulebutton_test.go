@@ -102,10 +102,10 @@ func TestBarButtonRoutesAllFiveBindings(t *testing.T) {
 
 	// The primary fires on the press; the release fires nothing more.
 	router, p := treetest.Pointer(button, button, 200, 40)
-	router.Press(widget.BTNLeft, p, 0)
-	router.Release(widget.BTNLeft, p)
-	router.Press(widget.BTNMiddle, p, 0)
-	router.Press(widget.BTNRight, p, 0)
+	router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
+	router.Release(widget.BTNLeft, p, widget.NoInputTime)
+	router.Press(widget.BTNMiddle, p, 0, widget.NoInputTime)
+	router.Press(widget.BTNRight, p, 0, widget.NoInputTime)
 	router.Axis(0, -1, 0)
 	router.Axis(0, 1, 0)
 	if len(rec.actions) != 5 {
@@ -136,9 +136,9 @@ func TestUnboundBarButtonConsumesScroll(t *testing.T) {
 	if reached != 0 {
 		t.Error("scroll passed through the bar button; content behind it scrolls")
 	}
-	router.Press(widget.BTNRight, p, 0)
-	router.Press(widget.BTNLeft, p, 0)
-	router.Release(widget.BTNLeft, p)
+	router.Press(widget.BTNRight, p, 0, widget.NoInputTime)
+	router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
+	router.Release(widget.BTNLeft, p, widget.NoInputTime)
 	if len(rec.actions) != 0 || button.bound() {
 		t.Errorf("unbound button dispatched %+v", rec.actions)
 	}
@@ -361,11 +361,11 @@ func TestBarButtonRoutesThroughTheRouter(t *testing.T) {
 	if !button.Hovered {
 		t.Fatal("routed hover did not reach the button")
 	}
-	router.Press(widget.BTNLeft, p, 0)
+	router.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
 	if !button.Pressed {
 		t.Fatal("routed press did not reach the button")
 	}
-	router.Release(widget.BTNLeft, p)
+	router.Release(widget.BTNLeft, p, widget.NoInputTime)
 	if len(rec.actions) != 1 || rec.actions[0].Command != "left" {
 		t.Fatalf("routed left click dispatched %+v, want the left binding", rec.actions)
 	}

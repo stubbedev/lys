@@ -861,8 +861,8 @@ func quickClick(t *testing.T, d *frames, win *window, id string) func() {
 	at := pointAtOn(t, d, win, id)
 	d.frame(t)
 	return func() {
-		d.pointer.Press(widget.BTNLeft, at, 0)
-		d.pointer.Release(widget.BTNLeft, at)
+		d.pointer.Press(widget.BTNLeft, at, 0, widget.NoInputTime)
+		d.pointer.Release(widget.BTNLeft, at, widget.NoInputTime)
 	}
 }
 

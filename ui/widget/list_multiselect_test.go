@@ -3,6 +3,7 @@ package widget
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/render"
 )
@@ -153,14 +154,14 @@ func TestListMultiplePointer(t *testing.T) {
 	pt := func(row int) Point { return Point{X: 50, Y: row*20 + 10} }
 
 	t.Run("rubber band selects the swept range once", func(t *testing.T) {
-		r.Press(BTNLeft, pt(2), 0)
+		r.Press(BTNLeft, pt(2), 0, NoInputTime)
 		r.Move(pt(3))
 		r.Move(pt(4))
 		selEquals(t, l, 2, 3, 4)
 		if len(*notifications) != 0 {
 			t.Errorf("mid-drag notifications = %d, want 0 until the gesture ends", len(*notifications))
 		}
-		r.Release(BTNLeft, pt(4))
+		r.Release(BTNLeft, pt(4), NoInputTime)
 		selEquals(t, l, 2, 3, 4)
 		if len(*notifications) != 1 {
 			t.Errorf("notifications = %d for one drag, want 1", len(*notifications))
@@ -172,14 +173,14 @@ func TestListMultiplePointer(t *testing.T) {
 
 	t.Run("clicks toggle", func(t *testing.T) {
 		*notifications = nil
-		r.Press(BTNLeft, pt(0), 0)
-		r.Release(BTNLeft, pt(0))
+		r.Press(BTNLeft, pt(0), 0, NoInputTime)
+		r.Release(BTNLeft, pt(0), NoInputTime)
 		selEquals(t, l, 0, 2, 3, 4)
-		r.Press(BTNLeft, pt(1), 0)
-		r.Release(BTNLeft, pt(1))
+		r.Press(BTNLeft, pt(1), 0, NoInputTime)
+		r.Release(BTNLeft, pt(1), NoInputTime)
 		selEquals(t, l, 0, 1, 2, 3, 4)
-		r.Press(BTNLeft, pt(0), 0)
-		r.Release(BTNLeft, pt(0))
+		r.Press(BTNLeft, pt(0), 0, NoInputTime)
+		r.Release(BTNLeft, pt(0), NoInputTime)
 		selEquals(t, l, 1, 2, 3, 4)
 		if len(*notifications) != 3 {
 			t.Errorf("notifications = %d after three toggling clicks, want 3", len(*notifications))
@@ -190,10 +191,11 @@ func TestListMultiplePointer(t *testing.T) {
 		var activated []int
 		l.OnActivate = func(i int) { activated = append(activated, i) }
 		*notifications = nil
-		r.Press(BTNLeft, pt(2), 0)
-		r.Release(BTNLeft, pt(2))
-		r.Press(BTNLeft, pt(2), 0)
-		r.Release(BTNLeft, pt(2))
+		first, second := InputTime(time.Second), InputTime(time.Second+100*time.Millisecond)
+		r.Press(BTNLeft, pt(2), 0, first)
+		r.Release(BTNLeft, pt(2), first)
+		r.Press(BTNLeft, pt(2), 0, second)
+		r.Release(BTNLeft, pt(2), second)
 		selEquals(t, l, 1, 3, 4)
 		if !reflect.DeepEqual(activated, []int{2}) {
 			t.Errorf("activated = %v, want the double-clicked row [2]", activated)
@@ -205,10 +207,10 @@ func TestListMultiplePointer(t *testing.T) {
 
 	t.Run("click after a drag ends the gesture, not a toggle", func(t *testing.T) {
 		*notifications = nil
-		r.Press(BTNLeft, pt(1), 0)
+		r.Press(BTNLeft, pt(1), 0, NoInputTime)
 		r.Move(pt(3))
 		r.Move(pt(1))
-		r.Release(BTNLeft, pt(1))
+		r.Release(BTNLeft, pt(1), NoInputTime)
 		selEquals(t, l, 1)
 		if len(*notifications) != 1 {
 			t.Errorf("notifications = %d for drag-then-release-on-anchor, want 1", len(*notifications))
@@ -217,7 +219,7 @@ func TestListMultiplePointer(t *testing.T) {
 
 	t.Run("a cancelled press still concludes the gesture", func(t *testing.T) {
 		*notifications = nil
-		r.Press(BTNLeft, pt(1), 0)
+		r.Press(BTNLeft, pt(1), 0, NoInputTime)
 		r.Move(pt(2))
 		r.CancelPress()
 		if len(*notifications) != 1 {
@@ -236,8 +238,8 @@ func TestListModifierClicks(t *testing.T) {
 	l.SetModifierClicks(true)
 	click := func(row int, mods Mods) {
 		r := &Router{Root: l}
-		r.Press(BTNLeft, Point{X: 50, Y: row*20 + 10}, mods)
-		r.Release(BTNLeft, Point{X: 50, Y: row*20 + 10})
+		r.Press(BTNLeft, Point{X: 50, Y: row*20 + 10}, mods, NoInputTime)
+		r.Release(BTNLeft, Point{X: 50, Y: row*20 + 10}, NoInputTime)
 	}
 	click(1, ModCtrl)
 	click(3, ModCtrl)
@@ -271,11 +273,11 @@ func TestListModifierClicksShiftWithoutAnchor(t *testing.T) {
 	l, _, _ := setupMultiList(t)
 	l.SetModifierClicks(true)
 	r := &Router{Root: l}
-	r.Press(BTNLeft, Point{X: 50, Y: 50}, ModShift)
-	r.Release(BTNLeft, Point{X: 50, Y: 50})
+	r.Press(BTNLeft, Point{X: 50, Y: 50}, ModShift, NoInputTime)
+	r.Release(BTNLeft, Point{X: 50, Y: 50}, NoInputTime)
 	selEquals(t, l, 2)
-	r.Press(BTNLeft, Point{X: 50, Y: 90}, ModShift)
-	r.Release(BTNLeft, Point{X: 50, Y: 90})
+	r.Press(BTNLeft, Point{X: 50, Y: 90}, ModShift, NoInputTime)
+	r.Release(BTNLeft, Point{X: 50, Y: 90}, NoInputTime)
 	selEquals(t, l, 2, 3, 4)
 }
 
@@ -294,8 +296,8 @@ func TestListModifierClicksEmptyClears(t *testing.T) {
 	below := Point{X: 50, Y: 90}
 	click := func(mods Mods) {
 		r := &Router{Root: l}
-		r.Press(BTNLeft, below, mods)
-		r.Release(BTNLeft, below)
+		r.Press(BTNLeft, below, mods, NoInputTime)
+		r.Release(BTNLeft, below, NoInputTime)
 	}
 	l.SelectAll()
 	notified = 0
@@ -318,8 +320,8 @@ func TestListModifierClicksEmptyClears(t *testing.T) {
 	frame(t, toggling, 100, 100)
 	toggling.SelectAll()
 	tr := &Router{Root: toggling}
-	tr.Press(BTNLeft, below, 0)
-	tr.Release(BTNLeft, below)
+	tr.Press(BTNLeft, below, 0, NoInputTime)
+	tr.Release(BTNLeft, below, NoInputTime)
 	selEquals(t, toggling, 0, 1, 2)
 
 	single := NewList(newCountingModel(3), 20)
@@ -327,8 +329,8 @@ func TestListModifierClicksEmptyClears(t *testing.T) {
 	frame(t, single, 100, 100)
 	single.Select(1)
 	sr := &Router{Root: single}
-	sr.Press(BTNLeft, below, 0)
-	sr.Release(BTNLeft, below)
+	sr.Press(BTNLeft, below, 0, NoInputTime)
+	sr.Release(BTNLeft, below, NoInputTime)
 	selEquals(t, single, 1)
 }
 
@@ -344,8 +346,8 @@ func TestListModifierClicksGridGapClears(t *testing.T) {
 	frame(t, l, 150, 100)
 	click := func(p Point) {
 		r := &Router{Root: l}
-		r.Press(BTNLeft, p, 0)
-		r.Release(BTNLeft, p)
+		r.Press(BTNLeft, p, 0, NoInputTime)
+		r.Release(BTNLeft, p, NoInputTime)
 	}
 	l.SelectAll()
 	cell := l.cellRect(1)
@@ -424,8 +426,8 @@ func TestListMultipleChecks(t *testing.T) {
 	}
 
 	r := &Router{Root: l}
-	r.Press(BTNLeft, Point{X: 50, Y: 10}, 0)
-	r.Release(BTNLeft, Point{X: 50, Y: 10})
+	r.Press(BTNLeft, Point{X: 50, Y: 10}, 0, NoInputTime)
+	r.Release(BTNLeft, Point{X: 50, Y: 10}, NoInputTime)
 	if !checks[0].Checked() {
 		t.Error("clicking row 0 did not reflect its new membership in the check")
 	}
@@ -459,8 +461,8 @@ func TestListModifierClicksCheckRowsToggle(t *testing.T) {
 	frame(t, l, 100, 60)
 	l.Select(1)
 	r := &Router{Root: l}
-	r.Press(BTNLeft, Point{X: 50, Y: 10}, 0)
-	r.Release(BTNLeft, Point{X: 50, Y: 10})
+	r.Press(BTNLeft, Point{X: 50, Y: 10}, 0, NoInputTime)
+	r.Release(BTNLeft, Point{X: 50, Y: 10}, NoInputTime)
 	selEquals(t, l, 0, 1)
 }
 
@@ -585,8 +587,8 @@ func TestListRubberBandAutoScroll(t *testing.T) {
 	l.Paint(cv)
 
 	r := &Router{Root: l}
-	r.Press(BTNLeft, Point{X: 50, Y: 10}, 0) // row 0
-	r.Move(Point{X: 50, Y: 50})              // bottom edge band (60-24=36)
+	r.Press(BTNLeft, Point{X: 50, Y: 10}, 0, NoInputTime) // row 0
+	r.Move(Point{X: 50, Y: 50})                           // bottom edge band (60-24=36)
 	selEquals(t, l, 0, 1, 2)
 
 	c.drive()
@@ -594,7 +596,7 @@ func TestListRubberBandAutoScroll(t *testing.T) {
 		t.Errorf("offY = %d after the pinned auto-scroll, want %d", l.offY, 12*20-60)
 	}
 	selEquals(t, l, rangeOf(0, 12)...)
-	r.Release(BTNLeft, Point{X: 50, Y: 50})
+	r.Release(BTNLeft, Point{X: 50, Y: 50}, NoInputTime)
 
 	if c.scheduled() {
 		t.Error("auto-scroll kept scheduling after the gesture ended")
@@ -625,13 +627,13 @@ func TestListAutoScrollPinsAtEnds(t *testing.T) {
 	l.Paint(cv)
 
 	r := &Router{Root: l}
-	r.Press(BTNLeft, Point{X: 50, Y: 10}, 0)
+	r.Press(BTNLeft, Point{X: 50, Y: 10}, 0, NoInputTime)
 	r.Move(Point{X: 50, Y: 50})
 	c.drive()
 	if l.offY != 4*20-60 {
 		t.Errorf("offY = %d, want pinned at %d", l.offY, 4*20-60)
 	}
-	r.Release(BTNLeft, Point{X: 50, Y: 50})
+	r.Release(BTNLeft, Point{X: 50, Y: 50}, NoInputTime)
 }
 
 // TestListAutoScrollReducedMotion pins the instant-mode contract: the
@@ -648,7 +650,7 @@ func TestListAutoScrollReducedMotion(t *testing.T) {
 	l.Paint(cv)
 
 	r := &Router{Root: l}
-	r.Press(BTNLeft, Point{X: 50, Y: 10}, 0)
+	r.Press(BTNLeft, Point{X: 50, Y: 10}, 0, NoInputTime)
 	r.Move(Point{X: 50, Y: 50})
 	if l.offY != 20 {
 		t.Errorf("offY = %d after one instant step, want 20", l.offY)
@@ -660,7 +662,7 @@ func TestListAutoScrollReducedMotion(t *testing.T) {
 	if c.scheduled() {
 		t.Error("reduced motion scheduled an auto-scroll tween")
 	}
-	r.Release(BTNLeft, Point{X: 50, Y: 50})
+	r.Release(BTNLeft, Point{X: 50, Y: 50}, NoInputTime)
 }
 
 // The cursor shows as a ring only where the selection does not already

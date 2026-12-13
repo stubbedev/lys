@@ -45,16 +45,46 @@ func TestTouchTapAndCancel(t *testing.T) {
 	clicks := 0
 	b.OnClick = func() { clicks++ }
 	tr := touchFixture(b, anim.NewClock(time.Now))
-	tr.Down(1, Point{X: 10, Y: 10})
-	tr.Up(1)
+	tr.Down(1, Point{X: 10, Y: 10}, NoInputTime)
+	tr.Up(1, NoInputTime)
 	if clicks != 1 {
 		t.Fatalf("a tap clicked %d times", clicks)
 	}
-	tr.Down(2, Point{X: 10, Y: 10})
+	tr.Down(2, Point{X: 10, Y: 10}, NoInputTime)
 	tr.Cancel()
-	tr.Up(2)
+	tr.Up(2, NoInputTime)
 	if clicks != 1 {
 		t.Error("a cancelled contact clicked")
+	}
+}
+
+// Two taps pair into a double click by their contacts' own event
+// times, as two clicks do: within the double-click window they pair,
+// past it or without timestamps each tap clicks.
+func TestTouchDoubleTapPairsByEventTime(t *testing.T) {
+	const first = InputTime(10 * time.Second)
+	cases := []struct {
+		name            string
+		at1, at2        InputTime
+		clicks, doubles int
+	}{
+		{"within the window by event time", first, first + InputTime(100*time.Millisecond), 1, 1},
+		{"past the window by event time", first, first + InputTime(time.Second), 2, 0},
+		{"without timestamps", NoInputTime, NoInputTime, 2, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := &doubleStub{inputStub: inputStub{nat: Size{W: 20, H: 20}}}
+			tr := touchFixture(a, anim.NewClock(time.Now))
+			p := Point{X: 5, Y: 5}
+			tr.Down(1, p, c.at1)
+			tr.Up(1, c.at1)
+			tr.Down(2, p, c.at2)
+			tr.Up(2, c.at2)
+			if a.clicks != c.clicks || a.doubles != c.doubles {
+				t.Errorf("clicks = %d, doubles = %d, want %d and %d", a.clicks, a.doubles, c.clicks, c.doubles)
+			}
+		})
 	}
 }
 
@@ -64,17 +94,17 @@ func TestTouchLongPress(t *testing.T) {
 	c := pinAnimClock(t)
 	probe := &gestureProbe{kind: GestureLongPress}
 	tr := touchFixture(probe, c.clock)
-	tr.Down(1, Point{X: 50, Y: 50})
+	tr.Down(1, Point{X: 50, Y: 50}, NoInputTime)
 	c.set(c.now().Add(longPressDelay + time.Millisecond))
 	c.drive()
-	tr.Up(1)
+	tr.Up(1, NoInputTime)
 	if len(probe.got) != 1 || probe.got[0].At != (Point{X: 50, Y: 50}) {
 		t.Fatalf("long presses = %+v", probe.got)
 	}
-	tr.Down(2, Point{X: 50, Y: 50})
+	tr.Down(2, Point{X: 50, Y: 50}, NoInputTime)
 	tr.Motion(2, Point{X: 80, Y: 50})
 	c.drive()
-	tr.Up(2)
+	tr.Up(2, NoInputTime)
 	if len(probe.got) != 1 {
 		t.Error("a moving contact long-pressed")
 	}
@@ -85,11 +115,11 @@ func TestTouchLongPress(t *testing.T) {
 func TestTouchPinch(t *testing.T) {
 	probe := &gestureProbe{kind: GesturePinch}
 	tr := touchFixture(probe, anim.NewClock(time.Now))
-	tr.Down(1, Point{X: 40, Y: 50})
-	tr.Down(2, Point{X: 60, Y: 50})
+	tr.Down(1, Point{X: 40, Y: 50}, NoInputTime)
+	tr.Down(2, Point{X: 60, Y: 50}, NoInputTime)
 	tr.Motion(2, Point{X: 80, Y: 50})
-	tr.Up(1)
-	tr.Up(2)
+	tr.Up(1, NoInputTime)
+	tr.Up(2, NoInputTime)
 	g := probe.got
 	if len(g) != 3 || g[0].Phase != GestureBegin || g[2].Phase != GestureEnd {
 		t.Fatalf("pinch events: %+v", g)
@@ -106,14 +136,14 @@ func TestTouchTwoFingerScroll(t *testing.T) {
 	s := NewScroll(NewSpacer(200, 2000))
 	tr := touchFixture(s, c.clock)
 	s.SetOffset(0, 500)
-	tr.Down(1, Point{X: 80, Y: 100})
-	tr.Down(2, Point{X: 120, Y: 100})
+	tr.Down(1, Point{X: 80, Y: 100}, NoInputTime)
+	tr.Down(2, Point{X: 120, Y: 100}, NoInputTime)
 	tr.Motion(1, Point{X: 80, Y: 140})
 	tr.Motion(2, Point{X: 120, Y: 140})
 	if _, y := s.Offset(); y >= 500 {
 		t.Errorf("dragging down scrolled to %d, want toward the top", y)
 	}
-	tr.Up(1)
+	tr.Up(1, NoInputTime)
 	if tr.Router.pixelTarget != nil {
 		t.Error("the scroll gesture did not end on the lift")
 	}
@@ -145,14 +175,14 @@ func TestATouchDownAllocatesNothing(t *testing.T) {
 	c.host(t, b)
 	tr := touchFixture(b, c.clock)
 	tap := func() {
-		tr.Down(1, Point{X: 10, Y: 10})
-		tr.Up(1)
+		tr.Down(1, Point{X: 10, Y: 10}, NoInputTime)
+		tr.Up(1, NoInputTime)
 	}
 	tap()
 	if allocs := testing.AllocsPerRun(100, tap); allocs != 0 {
 		t.Errorf("a touch down and up allocates %v times, want 0", allocs)
 	}
-	tr.Down(1, Point{X: 10, Y: 10})
+	tr.Down(1, Point{X: 10, Y: 10}, NoInputTime)
 	if !c.scheduled() {
 		t.Error("a touch down armed no long press")
 	}

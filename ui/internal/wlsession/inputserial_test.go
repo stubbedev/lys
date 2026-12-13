@@ -2,6 +2,7 @@ package wlsession
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
@@ -13,7 +14,7 @@ type serialProbe struct {
 	seen []uint32
 }
 
-func (h *serialProbe) HandlePointerButton(button, state, serial uint32) {
+func (h *serialProbe) HandlePointerButton(button, state, serial uint32, at time.Duration) {
 	h.seen = append(h.seen, h.s.InputSerial())
 }
 

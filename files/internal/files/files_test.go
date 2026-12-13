@@ -641,8 +641,8 @@ func TestATabsCloseButtonClosesIt(t *testing.T) {
 			t.Fatalf("%d close buttons for two tabs", len(closers))
 		}
 		r, at := treetest.Pointer(hs.f.Root(), closers[0].(*widget.Button), 900, 600)
-		r.Press(widget.BTNLeft, at, 0)
-		r.Release(widget.BTNLeft, at)
+		r.Press(widget.BTNLeft, at, 0, widget.NoInputTime)
+		r.Release(widget.BTNLeft, at, widget.NoInputTime)
 	})
 	if got := hs.tabs(); !slices.Equal(got, []string{hs.path("pics")}) || hs.closed {
 		t.Errorf("closing the first tab left %v, closed %v", got, hs.closed)
@@ -717,8 +717,8 @@ func (hs *harness) clickList(t *testing.T, button uint32, mods widget.Mods, at f
 		p := at(tb, tb.b.FileView().(widget.Boundser).Bounds())
 		r := &widget.Router{Root: root}
 		r.Move(p)
-		r.Press(button, p, mods)
-		r.Release(button, p)
+		r.Press(button, p, mods, widget.NoInputTime)
+		r.Release(button, p, widget.NoInputTime)
 	})
 }
 
@@ -767,8 +767,8 @@ func TestCtrlShiftTReopensTheTabClosed(t *testing.T) {
 	hs.do(func() {
 		tab := treetest.First[*widget.TabBar](t, hs.f.Root()).Tabs()[0].(widget.Boundser)
 		r, at := treetest.Pointer(hs.f.Root(), tab, 900, 600)
-		r.Press(widget.BTNMiddle, at, 0)
-		r.Release(widget.BTNMiddle, at)
+		r.Press(widget.BTNMiddle, at, 0, widget.NoInputTime)
+		r.Release(widget.BTNMiddle, at, widget.NoInputTime)
 	})
 	if got := hs.tabs(); !slices.Equal(got, []string{hs.path("pics")}) {
 		t.Fatalf("Ctrl+W on docs and a middle click on home left %v", got)

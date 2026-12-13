@@ -184,8 +184,8 @@ func TestQuicklookFollowsADocumentsLinks(t *testing.T) {
 	r := w.router
 	click := func(p widget.Point) {
 		r.Move(p)
-		r.Press(widget.BTNLeft, p, 0)
-		r.Release(widget.BTNLeft, p)
+		r.Press(widget.BTNLeft, p, 0, widget.NoInputTime)
+		r.Release(widget.BTNLeft, p, widget.NoInputTime)
 		h.settle(d)
 	}
 	click(pagePoint(slot, dochelper.Box{X0: 72, Y0: 40, X1: 140, Y1: 60}))
@@ -282,8 +282,8 @@ func TestQuicklookOpensAMessagesAttachment(t *testing.T) {
 	b, box, size := slot.Bounds(), links[i].Box, info.Sizes[0]
 	at := widget.Point{X: b.X + int((box.X0+box.X1)/2*float64(b.W)/size.W), Y: b.Y + int((box.Y0+box.Y1)/2*float64(b.H)/size.H)}
 	w.router.Move(at)
-	w.router.Press(widget.BTNLeft, at, 0)
-	w.router.Release(widget.BTNLeft, at)
+	w.router.Press(widget.BTNLeft, at, 0, widget.NoInputTime)
+	w.router.Release(widget.BTNLeft, at, widget.NoInputTime)
 	h.settle(d)
 	if v := h.q.View(); v.Renderer() != preview.Text || w.title != "notes.txt" {
 		t.Fatalf("the attachment shows as %v in a window titled %q, want notes.txt's text", v.Renderer(), w.title)

@@ -55,9 +55,9 @@ func lay(root widget.Widget, w, h int) {
 // drag presses at from, moves to to and releases there.
 func drag(r *widget.Router, from, to widget.Point) {
 	r.Move(from)
-	r.Press(widget.BTNLeft, from, 0)
+	r.Press(widget.BTNLeft, from, 0, widget.NoInputTime)
 	r.Move(to)
-	r.Release(widget.BTNLeft, to)
+	r.Release(widget.BTNLeft, to, widget.NoInputTime)
 }
 
 // panel is the request's floating panel, which the overlay's root

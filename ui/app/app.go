@@ -107,7 +107,7 @@ type surfaceInput struct {
 	// toplevel windows. lastPress* feeds the double-click detection
 	// that rides the same grab.
 	startMove              func(serial uint32)
-	lastPressAt            time.Time
+	lastPressAt            widget.InputTime
 	lastPressX, lastPressY float64
 	// primary carries the primary-selection behavior (middle-click
 	// paste, copy-on-select) shared by the application's windows.
@@ -205,17 +205,17 @@ func (in *surfaceInput) TouchMove(p widget.Point) {
 // TouchPress implements widget.TouchPointer: the contact's down is a
 // left press - window-frame grabs and drag sources included - with the
 // touch-down serial.
-func (in *surfaceInput) TouchPress(p widget.Point) {
+func (in *surfaceInput) TouchPress(p widget.Point, at widget.InputTime) {
 	in.flushMotion()
 	in.move(float64(p.X), float64(p.Y))
-	in.HandlePointerButton(widget.BTNLeft, 1, in.Serial)
+	in.HandlePointerButton(widget.BTNLeft, 1, in.Serial, time.Duration(at))
 }
 
 // TouchRelease implements widget.TouchPointer: the lift releases, and
 // the finger leaves - it does not hover.
-func (in *surfaceInput) TouchRelease(p widget.Point) {
+func (in *surfaceInput) TouchRelease(_ widget.Point, at widget.InputTime) {
 	in.flushMotion()
-	in.HandlePointerButton(widget.BTNLeft, 0, in.Serial)
+	in.HandlePointerButton(widget.BTNLeft, 0, in.Serial, time.Duration(at))
 	in.router.Leave()
 	in.request()
 }
@@ -274,12 +274,13 @@ func (in *surfaceInput) cursorAt(x, y float64) string {
 }
 
 // HandlePointerButton implements wlsession.SurfacePointerHandler.
-func (in *surfaceInput) HandlePointerButton(button, state, serial uint32) {
+func (in *surfaceInput) HandlePointerButton(button, state, serial uint32, t time.Duration) {
 	in.flushMotion()
 	if in.dropInput() {
 		return
 	}
 	p := widget.Point{X: int(in.x), Y: int(in.y)}
+	at := widget.InputTime(t)
 	debug.Log("input", "route button %d %s at (%.1f,%.1f) over %T",
 		button, buttonStateName(state), in.x, in.y, in.router.Hovered())
 	if state == 1 {
@@ -305,10 +306,10 @@ func (in *surfaceInput) HandlePointerButton(button, state, serial uint32) {
 		// press, and a double press maximizes - the GTK header contract.
 		if in.startMove != nil && button == widget.BTNLeft {
 			if mover, ok := in.router.Hovered().(widget.WindowMover); ok && mover.WindowMoveGrab() {
-				sameSpot := in.x-in.lastPressX < 6 && in.lastPressX-in.x < 6 &&
-					in.y-in.lastPressY < 6 && in.lastPressY-in.y < 6
-				double := time.Since(in.lastPressAt) < 400*time.Millisecond && sameSpot
-				in.lastPressAt, in.lastPressX, in.lastPressY = time.Now(), in.x, in.y
+				sameSpot := in.x-in.lastPressX < widget.DoubleClickSlop && in.lastPressX-in.x < widget.DoubleClickSlop &&
+					in.y-in.lastPressY < widget.DoubleClickSlop && in.lastPressY-in.y < widget.DoubleClickSlop
+				double := at.WithinDoubleClick(in.lastPressAt) && sameSpot
+				in.lastPressAt, in.lastPressX, in.lastPressY = at, in.x, in.y
 				if double {
 					debug.Log("input", "header double press (serial %d)", serial)
 					if clickable, ok := mover.(widget.WindowDoubleClickable); ok {
@@ -331,7 +332,7 @@ func (in *surfaceInput) HandlePointerButton(button, state, serial uint32) {
 		if l, ok := in.router.Root.(*toastLayer); ok {
 			l.pressed(p)
 		}
-		in.router.Press(button, p, in.mods())
+		in.router.Press(button, p, in.mods(), at)
 		// Remember the press for the drag gesture: the threshold is
 		// measured from here and start_drag wants this serial.
 		in.pressX, in.pressY = in.x, in.y
@@ -341,7 +342,7 @@ func (in *surfaceInput) HandlePointerButton(button, state, serial uint32) {
 			in.onPress(button, in.router.Hovered())
 		}
 	} else {
-		in.router.Release(button, p)
+		in.router.Release(button, p, at)
 		// A finished left-button selection is what copy-on-select
 		// mirrors into the primary selection.
 		if button == widget.BTNLeft {

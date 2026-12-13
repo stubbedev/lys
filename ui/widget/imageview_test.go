@@ -193,10 +193,10 @@ func TestImageViewWheelKeysAndDrag(t *testing.T) {
 	if !v.Fitted() {
 		t.Error("wheeling out past the fit did not rest fitted")
 	}
-	if r.Press(BTNLeft, Point{X: 100, Y: 75}, 0); r.Focused() != v {
+	if r.Press(BTNLeft, Point{X: 100, Y: 75}, 0, NoInputTime); r.Focused() != v {
 		t.Fatal("a press did not focus the view")
 	}
-	r.Release(BTNLeft, Point{X: 100, Y: 75})
+	r.Release(BTNLeft, Point{X: 100, Y: 75}, NoInputTime)
 
 	for _, key := range []rune{'1', '+', '-', '0'} {
 		r.Type(key)
@@ -245,12 +245,12 @@ func TestImageViewWheelKeysAndDrag(t *testing.T) {
 	}
 
 	cx, cy = v.sourceAt(centre)
-	r.Press(BTNLeft, Point{X: 100, Y: 75}, 0)
+	r.Press(BTNLeft, Point{X: 100, Y: 75}, 0, NoInputTime)
 	r.Move(Point{X: 80, Y: 65})
 	if v.CursorName() != "grabbing" {
 		t.Errorf("dragging shows cursor %q", v.CursorName())
 	}
-	r.Release(BTNLeft, Point{X: 80, Y: 65})
+	r.Release(BTNLeft, Point{X: 80, Y: 65}, NoInputTime)
 	if gx, gy := v.sourceAt(centre); gx != cx+20 || gy != cy+10 {
 		t.Errorf("a drag by (-20,-10) panned to (%v,%v) from (%v,%v)", gx, gy, cx, cy)
 	}

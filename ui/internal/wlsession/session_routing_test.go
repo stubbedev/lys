@@ -2,6 +2,7 @@ package wlsession
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 )
@@ -10,6 +11,7 @@ import (
 type recordingHandler struct {
 	enters, motions, presses, releases, axes, leaves int
 	lastX, lastY                                     float64
+	lastAt                                           time.Duration
 }
 
 func (h *recordingHandler) HandlePointerEnter(x, y float64) {
@@ -22,7 +24,8 @@ func (h *recordingHandler) HandlePointerMotion(x, y float64) {
 	h.lastX, h.lastY = x, y
 }
 
-func (h *recordingHandler) HandlePointerButton(button, state, serial uint32) {
+func (h *recordingHandler) HandlePointerButton(button, state, serial uint32, at time.Duration) {
+	h.lastAt = at
 	if state == 1 {
 		h.presses++
 	} else {
@@ -205,5 +208,25 @@ func TestRemovingAnUnfocusedSurfaceKeepsTheFocus(t *testing.T) {
 
 	if s.pointerFocus != focused || s.keyboardFocus != focused {
 		t.Error("removing another surface moved the focus")
+	}
+}
+
+// A button event reaches the surface with its own time, the
+// compositor's millisecond clock as a duration, for both its press and
+// its release.
+func TestPointerButtonCarriesItsEventTime(t *testing.T) {
+	s := newRoutingSession()
+	surf := &wl.Surface{}
+	h := &recordingHandler{}
+	s.SetSurfaceInput(surf, h)
+	s.HandlePointerEnter(wl.PointerEnterEvent{Surface: surf})
+
+	s.HandlePointerButton(wl.PointerButtonEvent{Button: 0x110, State: 1, Time: 123456})
+	if h.presses != 1 || h.lastAt != 123456*time.Millisecond {
+		t.Errorf("press %d at %v, want 1 at 2m3.456s", h.presses, h.lastAt)
+	}
+	s.HandlePointerButton(wl.PointerButtonEvent{Button: 0x110, State: 0, Time: 123789})
+	if h.releases != 1 || h.lastAt != 123789*time.Millisecond {
+		t.Errorf("release %d at %v, want 1 at 2m3.789s", h.releases, h.lastAt)
 	}
 }
