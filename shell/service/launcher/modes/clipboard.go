@@ -28,14 +28,6 @@ type ClipboardHistory interface {
 	Unpin(id uint64) error
 }
 
-// Row icons, one per clipboard.Kind.
-const (
-	iconText  = "ld-file-text-symbolic"
-	iconFiles = "ld-folder-symbolic"
-	iconImage = "ld-image-symbolic"
-	iconOther = "ld-layers-symbolic"
-)
-
 // previewChars is how much of an entry a row shows.
 const previewChars = 160
 
@@ -168,17 +160,7 @@ func (*Clipboard) AllowsCustom() bool { return false }
 // iconFor is a row's icon: one copied file is pictured by a thumbnail
 // of itself; everything else, a multi-file copy included, gets a name.
 func iconFor(e clipboard.Entry) launcher.Icon {
-	var name string
-	switch e.Kind() {
-	case clipboard.KindText:
-		name = iconText
-	case clipboard.KindFiles:
-		name = iconFiles
-	case clipboard.KindImage:
-		name = iconImage
-	default:
-		name = iconOther
-	}
+	name := KindIcon(e.Kind())
 	if e.Kind() == clipboard.KindFiles {
 		if paths := e.Paths(); len(paths) == 1 {
 			return launcher.IconThumbnail{Path: paths[0], Fallback: name}
@@ -187,23 +169,72 @@ func iconFor(e clipboard.Entry) launcher.Icon {
 	return launcher.IconName(name)
 }
 
+// kindView is how the launcher shows one clipboard.Kind: its icon, its
+// row label and its side pane.
+type kindView struct {
+	icon    string
+	label   func(l *i18n.Loader, e clipboard.Entry, maxChars int) string
+	preview func(history ClipboardHistory, e clipboard.Entry) launcher.Preview
+}
+
+// kindViews holds a kindView for every clipboard.Kind.
+var kindViews = [clipboard.KindOther + 1]kindView{
+	clipboard.KindText: {
+		icon: "ld-file-text-symbolic",
+		label: func(_ *i18n.Loader, e clipboard.Entry, maxChars int) string {
+			line, _ := e.Line(maxChars)
+			return line
+		},
+		preview: func(history ClipboardHistory, e clipboard.Entry) launcher.Preview {
+			return launcher.Preview{Load: entryLoader(history, e), LoadsText: true}
+		},
+	},
+	clipboard.KindFiles: {
+		icon: "ld-folder-symbolic",
+		label: func(l *i18n.Loader, e clipboard.Entry, maxChars int) string {
+			return filesLabel(l, e.Paths(), maxChars)
+		},
+		preview: func(_ ClipboardHistory, e clipboard.Entry) launcher.Preview {
+			paths := e.Paths()
+			if len(paths) == 1 {
+				return launcher.Preview{Path: paths[0]}
+			}
+			return launcher.Preview{Text: strings.Join(paths, "\n")}
+		},
+	},
+	clipboard.KindImage: {
+		icon:  "ld-image-symbolic",
+		label: sizedLabel("launcher-clipboard-image"),
+		preview: func(history ClipboardHistory, e clipboard.Entry) launcher.Preview {
+			return launcher.Preview{Load: entryLoader(history, e), Facts: entryFacts(e)}
+		},
+	},
+	clipboard.KindOther: {
+		icon:  "ld-layers-symbolic",
+		label: sizedLabel("launcher-clipboard-other"),
+		preview: func(_ ClipboardHistory, e clipboard.Entry) launcher.Preview {
+			return launcher.Preview{Facts: entryFacts(e)}
+		},
+	},
+}
+
+// KindIcon is the icon a clipboard entry of kind k is shown by.
+func KindIcon(k clipboard.Kind) string { return kindViews[k].icon }
+
+// sizedLabel labels an entry by its type and size in the message key
+// names.
+func sizedLabel(key string) func(*i18n.Loader, clipboard.Entry, int) string {
+	return func(l *i18n.Loader, e clipboard.Entry, _ int) string {
+		return l.Get(key, i18n.Str("mime", e.Mime), i18n.Str("size", l.ByteSize(intconv.Clamp[uint64](e.Size()))))
+	}
+}
+
 // EntryLabel is a clipboard entry's row in l's language: text folded
 // onto one line of at most maxChars characters, a copied file's name,
 // several files' names, as many as fit in maxChars, with their count,
 // and an image or anything else its type and size.
 func EntryLabel(l *i18n.Loader, e clipboard.Entry, maxChars int) string {
-	switch e.Kind() {
-	case clipboard.KindText:
-		line, _ := e.Line(maxChars)
-		return line
-	case clipboard.KindFiles:
-		return filesLabel(l, e.Paths(), maxChars)
-	}
-	args := []i18n.Arg{i18n.Str("mime", e.Mime), i18n.Str("size", l.ByteSize(intconv.Clamp[uint64](e.Size())))}
-	if e.Kind() == clipboard.KindImage {
-		return l.Get("launcher-clipboard-image", args...)
-	}
-	return l.Get("launcher-clipboard-other", args...)
+	return kindViews[e.Kind()].label(l, e, maxChars)
 }
 
 // filesLabel names copied files: one by its name, several by as many
@@ -260,27 +291,21 @@ func (c *Clipboard) RowPreview(index uint32) (launcher.Preview, bool) {
 // as their paths, and anything else its type and size. Bytes are copied
 // out of the history only when the row is selected.
 func EntryPreview(history ClipboardHistory, e clipboard.Entry) launcher.Preview {
+	return kindViews[e.Kind()].preview(history, e)
+}
+
+// entryLoader loads e's bytes once the row is selected.
+func entryLoader(history ClipboardHistory, e clipboard.Entry) func() ([]byte, error) {
 	id := e.ID
-	load := func() ([]byte, error) { return entryBytes(history, id) }
-	facts := func() []launcher.PreviewFact {
-		return []launcher.PreviewFact{
-			{Label: i18n.T("launcher-preview-type"), Value: e.Mime},
-			{Label: i18n.T("launcher-preview-size"), Value: i18n.Shell().ByteSize(intconv.Clamp[uint64](e.Size()))},
-		}
+	return func() ([]byte, error) { return entryBytes(history, id) }
+}
+
+// entryFacts are e's type and size.
+func entryFacts(e clipboard.Entry) []launcher.PreviewFact {
+	return []launcher.PreviewFact{
+		{Label: i18n.T("launcher-preview-type"), Value: e.Mime},
+		{Label: i18n.T("launcher-preview-size"), Value: i18n.Shell().ByteSize(intconv.Clamp[uint64](e.Size()))},
 	}
-	switch e.Kind() {
-	case clipboard.KindText:
-		return launcher.Preview{Load: load, LoadsText: true}
-	case clipboard.KindImage:
-		return launcher.Preview{Load: load, Facts: facts()}
-	case clipboard.KindFiles:
-		paths := e.Paths()
-		if len(paths) == 1 {
-			return launcher.Preview{Path: paths[0]}
-		}
-		return launcher.Preview{Text: strings.Join(paths, "\n")}
-	}
-	return launcher.Preview{Facts: facts()}
 }
 
 // entryBytes copies one entry's bytes out while a snapshot holds them.

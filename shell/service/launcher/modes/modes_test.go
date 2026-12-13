@@ -903,7 +903,7 @@ func TestClipboardKindsHaveTheirOwnIcons(t *testing.T) {
 		t.Errorf("two kinds share an icon: %v", seen)
 	}
 	one := iconFor(entries[0])
-	if th, ok := one.(launcher.IconThumbnail); !ok || th.Path != "/tmp/a.png" || th.Fallback != iconFiles {
+	if th, ok := one.(launcher.IconThumbnail); !ok || th.Path != "/tmp/a.png" || th.Fallback != KindIcon(clipboard.KindFiles) {
 		t.Errorf("one copied file is pictured: %#v", one)
 	}
 }
@@ -1181,5 +1181,17 @@ func TestTheRunModeListsTheSearchPathItIsGivenNotTheEnvironments(t *testing.T) {
 	r.Load(bg)
 	if !slices.Equal(r.commands, []string{"given"}) {
 		t.Errorf("the run mode lists %v, want only the given path's program", r.commands)
+	}
+}
+
+func TestEveryClipboardKindHasAnIconALabelAndAPreview(t *testing.T) {
+	for k := clipboard.KindText; k <= clipboard.KindOther; k++ {
+		v := kindViews[k]
+		if v.icon == "" || v.label == nil || v.preview == nil {
+			t.Errorf("clipboard kind %v has no full view: %+v", k, v)
+		}
+	}
+	if len(kindViews) != int(clipboard.KindOther)+1 {
+		t.Errorf("%d kind views for %d kinds", len(kindViews), clipboard.KindOther+1)
 	}
 }

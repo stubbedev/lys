@@ -57,7 +57,7 @@ func (c *Clipboard) read() []Entry {
 	for i, e := range all {
 		// The label folds a text's lines into one, so the title is what is searched.
 		entries[i] = Entry{
-			ID: "clipboard:" + strconv.FormatUint(e.ID, 10), Title: modes.EntryLabel(i18n.Shell(), e, clipboardPreviewChars), Icon: clipboardIcon(e), Data: clipboardData{id: e.ID, kind: e.Kind(), paths: e.Paths(), pinned: e.Pinned},
+			ID: "clipboard:" + strconv.FormatUint(e.ID, 10), Title: modes.EntryLabel(i18n.Shell(), e, clipboardPreviewChars), Icon: launcher.IconName(modes.KindIcon(e.Kind())), Data: clipboardData{id: e.ID, kind: e.Kind(), paths: e.Paths(), pinned: e.Pinned},
 		}
 		if e.Pinned {
 			entries[i].Hint = i18n.T("launcher-clipboard-pinned")
@@ -67,18 +67,6 @@ func (c *Clipboard) read() []Entry {
 		}
 	}
 	return entries
-}
-
-func clipboardIcon(e clipboard.Entry) launcher.Icon {
-	switch e.Kind() {
-	case clipboard.KindText:
-		return launcher.IconName("ld-file-text-symbolic")
-	case clipboard.KindFiles:
-		return launcher.IconName("ld-folder-symbolic")
-	case clipboard.KindImage:
-		return launcher.IconName("ld-image-symbolic")
-	}
-	return launcher.IconName("ld-layers-symbolic")
 }
 
 type clipboardData struct {
