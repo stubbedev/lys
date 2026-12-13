@@ -66,8 +66,8 @@ func ReserveForDrag(res *sw.WlDataSource, refuse func() error) error {
 }
 
 func (d *Drag) Carries(res *sw.WlDataSource) bool {
-	s, ok := d.source.(*dataSource)
-	return ok && s.resource == res
+	s, err := sourceOf(res)
+	return err == nil && s != nil && d.source == DragSource(s)
 }
 
 func (s *dataSource) version() uint32 {
