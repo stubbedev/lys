@@ -700,9 +700,9 @@ func TestADamagedSoundFileShowsItsIcon(t *testing.T) {
 	h := newHarness(t)
 	v := h.view(nil)
 	wav := soundFile(t, demuxtest.WAV, lpcm.S16LE, demux.Tags{})
-	alac := soundFile(t, demuxtest.CAF, lpcm.S16BE, demux.Tags{})
-	copy(alac[bytes.Index(alac, []byte("lpcm")):], "alac")
-	for name, data := range map[string][]byte{"cut.wav": wav[:len(wav)/2], "alac.caf": alac} {
+	ima4 := soundFile(t, demuxtest.CAF, lpcm.S16BE, demux.Tags{})
+	copy(ima4[bytes.Index(ima4, []byte("lpcm")):], "ima4")
+	for name, data := range map[string][]byte{"cut.wav": wav[:len(wav)/2], "ima4.caf": ima4} {
 		showIn(t, h, v, name, data)
 		if want := i18n.T("preview-failed-undecodable"); v.Renderer() != Failed || v.shown.failure != Undecodable || v.message.Text() != want {
 			t.Errorf("%s shows as %v (%v) saying %q, want its icon saying %q", name, v.Renderer(), v.shown.failure, v.message.Text(), want)
