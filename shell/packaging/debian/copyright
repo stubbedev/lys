@@ -2436,6 +2436,19 @@ License: Apache-2.0 and BSD-3-Clause and BSD-2-Clause and MIT and Unicode-3.0
  decomposition, Indic syllable and vertical orientation tables are derived from
  the Unicode Character Database, Copyright Unicode, Inc., licensed under the
  Unicode License.
+ .
+ The built-in Excel table styles (html/tablestyles.xml) are the table styles of
+ ECMA-376 Part 1's presetTableStyles.xml, Copyright Ecma International, as
+ carried by Apache POI (https://poi.apache.org), licensed under the Apache
+ License, Version 2.0.
+ .
+ The preset text warps (html/textwarps.xml) are ECMA-376 Part 1's
+ presetTextWarpDefinitions.xml, Copyright Ecma International, from the
+ standard's DrawingML geometries.
+ .
+ The built-in Excel pivot table styles (html/pivotstyles.xml) are the pivot
+ styles of ECMA-376 Part 1's presetTableStyles.xml, Copyright Ecma
+ International, from the standard's SpreadsheetML styles.
 
 Files: github.com/stubbedev/lys/lib/third_party/folio/font/*
 Copyright: XPDF, Copyright 1996-2003 Glyph & Cog, LLC, and made available under the same
@@ -2665,6 +2678,19 @@ License: Apache-2.0 and BSD-3-Clause and BSD-2-Clause and MIT and Unicode-3.0 an
  decomposition, Indic syllable and vertical orientation tables are derived from
  the Unicode Character Database, Copyright Unicode, Inc., licensed under the
  Unicode License.
+ .
+ The built-in Excel table styles (html/tablestyles.xml) are the table styles of
+ ECMA-376 Part 1's presetTableStyles.xml, Copyright Ecma International, as
+ carried by Apache POI (https://poi.apache.org), licensed under the Apache
+ License, Version 2.0.
+ .
+ The preset text warps (html/textwarps.xml) are ECMA-376 Part 1's
+ presetTextWarpDefinitions.xml, Copyright Ecma International, from the
+ standard's DrawingML geometries.
+ .
+ The built-in Excel pivot table styles (html/pivotstyles.xml) are the pivot
+ styles of ECMA-376 Part 1's presetTableStyles.xml, Copyright Ecma
+ International, from the standard's SpreadsheetML styles.
  .
  Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
  Copyright 2024 The Noto Project Authors (https://github.com/notofonts/hebrew)
