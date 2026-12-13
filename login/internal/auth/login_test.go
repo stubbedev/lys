@@ -44,10 +44,10 @@ func TestLoginTakeSecret(t *testing.T) {
 	if conv.secret != nil {
 		t.Errorf("the conversation still holds %q", conv.secret)
 	}
-	if got := l.TakeSecret(); string(got) != "pw" {
+	if got := l.TakeSecret().Password; string(got) != "pw" {
 		t.Errorf("TakeSecret = %q, want the password", got)
 	}
-	if got := l.TakeSecret(); got != nil {
+	if got := l.TakeSecret().Password; got != nil {
 		t.Errorf("a second TakeSecret = %q, want nil", got)
 	}
 	if err := l.Close(); err != nil {
@@ -59,11 +59,11 @@ func TestLoginTakeSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept := l.secret
+	kept := l.secret.Password
 	if err := l.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if string(kept) != "\x00\x00" || l.TakeSecret() != nil {
+	if string(kept) != "\x00\x00" || l.TakeSecret().Password != nil {
 		t.Errorf("after Close the secret is %q, want it cleared", kept)
 	}
 
@@ -108,4 +108,17 @@ func TestLoginFailuresEndTheTransaction(t *testing.T) {
 	if _, err := l.OpenSession([]string{"NOEQUALS"}); err == nil {
 		t.Error("an environment entry without = was handed to PAM")
 	}
+}
+
+func TestASecretsCopyIsClearedApartFromIt(t *testing.T) {
+	s := Secret{Password: []byte("new"), Previous: []byte("old")}
+	own := s.clone()
+	own.Clear()
+	if string(s.Password) != "new" || string(s.Previous) != "old" {
+		t.Errorf("clearing a copy cleared %q, %q", s.Password, s.Previous)
+	}
+	if string(own.Password) != "\x00\x00\x00" || string(own.Previous) != "\x00\x00\x00" {
+		t.Errorf("a cleared secret keeps %q, %q", own.Password, own.Previous)
+	}
+	Secret{}.Clear()
 }

@@ -7,6 +7,19 @@ import (
 	"strings"
 )
 
+type Secret struct {
+	Password, Previous []byte
+}
+
+func (s Secret) Clear() {
+	clear(s.Password)
+	clear(s.Previous)
+}
+
+func (s Secret) clone() Secret {
+	return Secret{Password: bytes.Clone(s.Password), Previous: bytes.Clone(s.Previous)}
+}
+
 // Login is a display manager's PAM login: one transaction from the
 // authentication through the session it opens, ended by Close. PAM
 // keeps per-thread state, and pam_loginuid writes /proc/self/loginuid,
@@ -14,12 +27,9 @@ import (
 // come from the process's main thread; a session worker stays on it for
 // its whole life.
 type Login struct {
-	txn  pamTxn
-	user string
-	// secret is the last secret the authentication was answered with,
-	// until TakeSecret or Close.
-	secret   []byte
-	previous []byte
+	txn    pamTxn
+	user   string
+	secret Secret
 	// last is the status pam_end receives.
 	last         int32
 	credentialed bool
@@ -47,7 +57,7 @@ func passwordless(lib pamLib, service, user string, disk diskPassphraseFunc) (*L
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("passwordless login of %s through %s: %w", user, service, err), l.Close())
 	}
-	l.secret = secret
+	l.secret = Secret{Password: secret}
 	return l, nil
 }
 
@@ -85,7 +95,7 @@ func authenticate(lib pamLib, service, user string, conv *pamConversation) (*Log
 			txn.end(l.last)
 			return nil, err
 		}
-		l.previous = previous
+		l.secret.Previous = previous
 	}
 	if l.last != pamSuccess {
 		err := &RefusedError{Call: "pam_acct_mgmt", Code: pamCodeName(l.last)}
@@ -93,28 +103,22 @@ func authenticate(lib pamLib, service, user string, conv *pamConversation) (*Log
 		txn.end(l.last)
 		return nil, err
 	}
-	l.secret, conv.secret = conv.secret, nil
+	l.secret.Password, conv.secret = conv.secret, nil
 	return l, nil
 }
 
 // TakeSecret hands over the last secret the user authenticated with
-// (the password, for a password login), nil without one, and forgets
-// it: the caller clears it after use.
-func (l *Login) TakeSecret() []byte {
+// (the password, for a password login) and the password a change
+// replaced, and forgets them: the caller clears them after use.
+func (l *Login) TakeSecret() Secret {
 	secret := l.secret
-	l.secret = nil
+	l.secret = Secret{}
 	return secret
 }
 
-func (l *Login) HasSecret() bool { return l.secret != nil }
+func (l *Login) HasSecret() bool { return l.secret.Password != nil }
 
 func (l *Login) Typed() bool { return l.typed }
-
-func (l *Login) TakePrevious() []byte {
-	previous := l.previous
-	l.previous = nil
-	return previous
-}
 
 // User is the account the login is for.
 func (l *Login) User() string { return l.user }
@@ -147,10 +151,8 @@ func (l *Login) OpenSession(env []string) ([]string, error) {
 // Close closes an opened session, deletes the credentials it
 // established, and ends the transaction.
 func (l *Login) Close() error {
-	clear(l.secret)
-	l.secret = nil
-	clear(l.previous)
-	l.previous = nil
+	l.secret.Clear()
+	l.secret = Secret{}
 	var errs []string
 	if l.opened {
 		if rc := l.txn.closeSession(); rc != pamSuccess {

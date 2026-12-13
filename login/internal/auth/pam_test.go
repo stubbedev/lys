@@ -248,7 +248,7 @@ func TestNewPAMRunsHooksBeforeTheKeyring(t *testing.T) {
 	}
 }
 
-func noKeyring(_, _ []byte) {}
+func noKeyring(Secret) {}
 
 func TestAnExpiredPasswordIsChangedAndTheKeyringMoved(t *testing.T) {
 	f := &fakePAM{
@@ -257,7 +257,7 @@ func TestAnExpiredPasswordIsChangedAndTheKeyringMoved(t *testing.T) {
 		changeBatches: [][]pamMessage{{{style: pamPromptEchoOff, text: "New password: "}}, {{style: pamPromptEchoOff, text: "Retype new password: "}}},
 	}
 	var moved []string
-	p := &PAM{Service: "lys-shell", lib: f, verified: &Verified{keyring: func(pw, previous []byte) { moved = append(moved, string(previous)+" -> "+string(pw)) }}}
+	p := &PAM{Service: "lys-shell", lib: f, verified: &Verified{keyring: func(s Secret) { moved = append(moved, string(s.Previous)+" -> "+string(s.Password)) }}}
 	answers := map[string]string{"Password: ": "old", "New password: ": "new", "Retype new password: ": "new"}
 	if err := p.Run("alice", func(pr Prompt) (string, bool) { return answers[pr.Text], true }); err != nil {
 		t.Fatal(err)

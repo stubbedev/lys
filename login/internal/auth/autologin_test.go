@@ -20,7 +20,7 @@ func TestAutologinTakesTheDiskPassphraseAsTheSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(l.TakeSecret()); got != "luks passphrase" {
+	if got := string(l.TakeSecret().Password); got != "luks passphrase" {
 		t.Errorf("the secret is %q, want the passphrase systemd-cryptsetup cached", got)
 	}
 	if f.service != "lys-login-autologin" || f.user != "alice" {
@@ -33,7 +33,7 @@ func TestAutologinWithoutAKeyHasNoSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if secret := l.TakeSecret(); secret != nil {
+	if secret := l.TakeSecret().Password; secret != nil {
 		t.Errorf("no key left a secret %q", secret)
 	}
 }

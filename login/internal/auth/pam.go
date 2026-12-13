@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"log"
@@ -90,7 +89,7 @@ type PAM struct {
 // keyring would never hear of the password.
 type Verified struct {
 	hooks   []func(password []byte)
-	keyring func(password, previous []byte)
+	keyring func(Secret)
 	wg      sync.WaitGroup
 }
 
@@ -101,15 +100,14 @@ func NewVerified(hooks ...func(password []byte)) *Verified {
 }
 
 // start runs the hooks on their own copy of the password, zeroed after them.
-func (v *Verified) start(password, previous []byte) {
-	own, was := bytes.Clone(password), bytes.Clone(previous)
+func (v *Verified) start(secret Secret) {
+	own := secret.clone()
 	v.wg.Go(func() {
-		defer clear(own)
-		defer clear(was)
+		defer own.Clear()
 		for _, fn := range v.hooks {
-			fn(own)
+			fn(own.Password)
 		}
-		v.keyring(own, was)
+		v.keyring(own)
 	})
 }
 
@@ -145,14 +143,13 @@ func (p *PAM) Run(username string, ask Ask) error {
 		log.Printf("auth: PAM %s: %v", p.Service, err)
 		return err
 	}
-	secret, previous := l.TakeSecret(), l.TakePrevious()
-	defer clear(secret)
-	defer clear(previous)
+	secret := l.TakeSecret()
+	defer secret.Clear()
 	if err := l.Close(); err != nil {
 		log.Printf("auth: PAM %s: %v", p.Service, err)
 	}
-	if secret != nil {
-		p.verified.start(secret, previous)
+	if secret.Password != nil {
+		p.verified.start(secret)
 	}
 	return nil
 }

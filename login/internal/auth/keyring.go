@@ -44,10 +44,10 @@ const (
 // unlock the user already earned.
 // A previous password, the one a password change replaced, first moves the
 // login collection to the new one.
-func unlockOrRekey(password, previous []byte) {
+func unlockOrRekey(secret Secret) {
 	ctx, cancel := context.WithTimeout(context.Background(), unlockKeyringWait)
 	defer cancel()
-	if err := awaitKeyring(ctx, xdg.OS, password, previous, waitForActivation); err != nil {
+	if err := awaitKeyring(ctx, xdg.OS, secret, waitForActivation); err != nil {
 		log.Printf("keyring: could not unlock the login keyring: %v", err)
 	}
 }
@@ -60,8 +60,8 @@ const keyringPoll = 250 * time.Millisecond
 // session's bus and tries until lys-secrets or gnome-keyring answers,
 // and returns what that keyring said, or what it found instead when
 // none answered before ctx ended.
-func AwaitLoginKeyring(ctx context.Context, env xdg.Env, password, previous []byte) error {
-	return awaitKeyring(ctx, env, password, previous, waitForSession)
+func AwaitLoginKeyring(ctx context.Context, env xdg.Env, secret Secret) error {
+	return awaitKeyring(ctx, env, secret, waitForSession)
 }
 
 const unlockKeyringWait = 3 * time.Second
@@ -73,12 +73,12 @@ const (
 	waitForActivation
 )
 
-func awaitKeyring(ctx context.Context, env xdg.Env, password, previous []byte, patience keyringPatience) error {
+func awaitKeyring(ctx context.Context, env xdg.Env, secret Secret, patience keyringPatience) error {
 	secrets, gnome, err := keyringSockets(env)
 	if err != nil {
 		return err
 	}
-	absent := unlockLoginKeyring(secrets, gnome, password, previous)
+	absent := unlockLoginKeyring(secrets, gnome, secret)
 	if !errors.Is(absent, errNoKeyring) {
 		return absent
 	}
@@ -99,7 +99,7 @@ func awaitKeyring(ctx context.Context, env xdg.Env, password, previous []byte, p
 			return bus.giveUp(ctx, absent)
 		case <-tick.C:
 		}
-		absent = unlockLoginKeyring(secrets, gnome, password, previous)
+		absent = unlockLoginKeyring(secrets, gnome, secret)
 		if !errors.Is(absent, errNoKeyring) {
 			return absent
 		}
@@ -111,15 +111,15 @@ var errNoKeyring = errors.New("neither lys-secrets nor gnome-keyring is running"
 
 // unlockLoginKeyring tries lys-secrets at secretsSock, then gnome-keyring
 // at gnomeSock when lys-secrets is not running.
-func unlockLoginKeyring(secretsSock, gnomeSock string, password, previous []byte) error {
-	err := lysSecretsUnlock(secretsSock, password, previous)
+func unlockLoginKeyring(secretsSock, gnomeSock string, secret Secret) error {
+	err := lysSecretsUnlock(secretsSock, secret)
 	if err == nil {
 		return nil
 	}
 	if !errors.Is(err, control.ErrNotRunning) {
 		return fmt.Errorf("lys-secrets: %w", err)
 	}
-	if err := gnomeKeyringUnlock(gnomeSock, password, previous); err != nil {
+	if err := gnomeKeyringUnlock(gnomeSock, secret); err != nil {
 		if errors.Is(err, errKeyringAbsent) {
 			return fmt.Errorf("%w: %w", errNoKeyring, err)
 		}
@@ -128,24 +128,24 @@ func unlockLoginKeyring(secretsSock, gnomeSock string, password, previous []byte
 	return nil
 }
 
-func lysSecretsUnlock(sock string, password, previous []byte) error {
-	if previous != nil {
-		if err := control.Rekey(sock, previous, password); err != nil {
+func lysSecretsUnlock(sock string, secret Secret) error {
+	if secret.Previous != nil {
+		if err := control.Rekey(sock, secret.Previous, secret.Password); err != nil {
 			return fmt.Errorf("move the login collection to the new password: %w", err)
 		}
 		log.Printf("keyring: lys-secrets moved the login collection to the new password")
 	}
-	return control.Unlock(sock, password)
+	return control.Unlock(sock, secret.Password)
 }
 
-func gnomeKeyringUnlock(sock string, password, previous []byte) error {
-	if previous != nil {
-		if err := keyringRequest(sock, keyringOpChange, previous, password); err != nil {
+func gnomeKeyringUnlock(sock string, secret Secret) error {
+	if secret.Previous != nil {
+		if err := keyringRequest(sock, keyringOpChange, secret.Previous, secret.Password); err != nil {
 			return fmt.Errorf("move the login keyring to the new password: %w", err)
 		}
 		log.Printf("keyring: gnome-keyring moved the login keyring to the new password")
 	}
-	return keyringRequest(sock, keyringOpUnlock, password)
+	return keyringRequest(sock, keyringOpUnlock, secret.Password)
 }
 
 // keyringSockets are the lys-secrets control socket and gnome-keyring

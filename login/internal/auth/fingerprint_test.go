@@ -87,7 +87,7 @@ func TestAPasswordTypedWhileTheReaderListensLogsInAndStopsTheScan(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !l.Typed() || string(l.TakeSecret()) != "pw" {
+	if !l.Typed() || string(l.TakeSecret().Password) != "pw" {
 		t.Errorf("typed %v; want the typed password as the secret", l.Typed())
 	}
 	if !scan.wasHalted() || scan.user != "alice" {
@@ -147,7 +147,7 @@ func TestAFingerprintLoginTakesTheDiskKeyForTheKeyring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(l.TakeSecret()); got != "luks passphrase" {
+	if got := string(l.TakeSecret().Password); got != "luks passphrase" {
 		t.Errorf("the secret is %q, want the disk passphrase that unlocks the keyring", got)
 	}
 }
@@ -160,7 +160,7 @@ func TestAFingerprintLoginWithoutADiskKeyLeavesTheKeyringLocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	if l.HasSecret() {
-		t.Errorf("a secret %q with no disk key; nothing may be handed to the keyring", l.TakeSecret())
+		t.Errorf("a secret %q with no disk key; nothing may be handed to the keyring", l.TakeSecret().Password)
 	}
 }
 
