@@ -158,7 +158,7 @@ func TestChoosingAProfileIsOneSetCardProfileAndThePageFollowsTheServer(t *testin
 	}
 	r.srv.PutCard(headsetCard("off"))
 	r.l.until("the server's profile change shown", func() bool { return r.p.output.profile == "off" })
-	if got := checkedRows(deviceMenu(r.p.output.ports, r.p.output.port, r.p.output.profiles, r.p.output.profile, nil, nil)); !slices.Equal(got, []string{"Off"}) {
+	if got := checkedRows(deviceMenu(deviceChoices{options: r.p.output.ports, active: r.p.output.port}, deviceChoices{options: r.p.output.profiles, active: r.p.output.profile})); !slices.Equal(got, []string{"Off"}) {
 		t.Fatalf("checked rows after the server's change %q", got)
 	}
 	if n := calls(r.srv, native.CmdSetCardProfile); n != 1 {
@@ -176,7 +176,7 @@ func TestADeviceWithOnePortAndNoCardHasNoMenu(t *testing.T) {
 	if r.p.output.more.Visible() {
 		t.Fatalf("a device with ports %v and profiles %v offers a menu", r.p.output.ports, r.p.output.profiles)
 	}
-	if items := deviceMenu([]deviceOption{{"a", "A"}}, "a", nil, "", nil, nil); len(items) != 0 {
+	if items := deviceMenu(deviceChoices{options: []deviceOption{{"a", "A"}}, active: "a"}, deviceChoices{}); len(items) != 0 {
 		t.Fatalf("one port makes menu rows %+v", items)
 	}
 }

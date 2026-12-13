@@ -461,36 +461,44 @@ func (c *deviceControls) showProfiles(current pulse.Device, cards []pulse.Card) 
 
 func (c *deviceControls) openMenu() {
 	key, card := c.current.Key, c.card
-	items := deviceMenu(c.ports, c.port, c.profiles, c.profile,
-		func(port string) {
+	items := deviceMenu(
+		deviceChoices{options: c.ports, active: c.port, choose: func(port string) {
 			c.p.act(func(ctx context.Context, svc *pulse.Service) error { return svc.SetDevicePort(ctx, key, port) })
-		},
-		func(profile string) {
+		}},
+		deviceChoices{options: c.profiles, active: c.profile, choose: func(profile string) {
 			c.p.act(func(ctx context.Context, svc *pulse.Service) error { return svc.SetCardProfile(ctx, card, profile) })
-		})
+		}})
 	widget.OpenMenu(c.more, c.more, c.p.k.face, c.p.k.textPx(), items, widget.MenuOptions{Gap: widget.PopoverGap})
 }
 
 type deviceOption struct{ name, label string }
 
-func deviceMenu(ports []deviceOption, port string, profiles []deviceOption, profile string, onPort, onProfile func(string)) []widget.MenuItem {
+// deviceChoices are a device's options of one kind, the active one's name
+// and what choosing one does.
+type deviceChoices struct {
+	options []deviceOption
+	active  string
+	choose  func(name string)
+}
+
+func deviceMenu(ports, profiles deviceChoices) []widget.MenuItem {
 	t := locale.T()
 	var items []widget.MenuItem
-	group := func(titleKey string, options []deviceOption, active string, choose func(string)) {
-		if len(options) < 2 {
+	group := func(titleKey string, c deviceChoices) {
+		if len(c.options) < 2 {
 			return
 		}
 		if len(items) > 0 {
 			items = append(items, widget.MenuSeparator())
 		}
 		items = append(items, widget.MenuItem{Label: t.Get(titleKey), Kind: widget.ItemHeader})
-		for _, o := range options {
+		for _, o := range c.options {
 			name := o.name
-			items = append(items, widget.MenuItem{Label: o.label, Kind: widget.ItemRadio, Group: titleKey, Checked: name == active, OnClick: func() { choose(name) }})
+			items = append(items, widget.MenuItem{Label: o.label, Kind: widget.ItemRadio, Group: titleKey, Checked: name == c.active, OnClick: func() { c.choose(name) }})
 		}
 	}
-	group("settings-sound-port", ports, port, onPort)
-	group("settings-sound-profile", profiles, profile, onProfile)
+	group("settings-sound-port", ports)
+	group("settings-sound-profile", profiles)
 	return items
 }
 
