@@ -12,7 +12,7 @@ vet:
     go vet ./...
 
 # Lint every package; settings live in .golangci.yml.
-lint:
+lint: fmt-check
     golangci-lint run
 
 # Run the test suite for every package.
@@ -23,6 +23,15 @@ test:
 build:
     go build -o /dev/null ./...
 
-# Format every Go source in place with gofmt.
+# Round every float product that reaches an addition or subtraction, as
+# no-fused requires (ci/fusefix), then format every Go source in place.
 fmt:
-    gofmt -w .
+    go run ../ci/fusefix ./...
+    golangci-lint fmt
+
+# The formatting gate: fail, naming each product, when a float product reaches
+# an addition unrounded, and, showing the diff, when any source is not
+# formatted.
+fmt-check:
+    go run ../ci/fusefix -check ./...
+    golangci-lint fmt --diff
