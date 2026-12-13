@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"syscall"
 
@@ -99,6 +100,8 @@ func say(err error) {
 	}
 }
 
+var sessionOps = []session.HolderOp{session.OpTake, session.OpInhibit, session.OpLid, session.OpPower, session.OpSwitchTo}
+
 func (h *holder) handle(w *holderWorker, m session.HolderMsg, fds []int) error {
 	if m.Op == session.OpPauseDone {
 		d := session.Device{Major: m.Major, Minor: m.Minor}
@@ -108,6 +111,10 @@ func (h *holder) handle(w *holderWorker, m session.HolderMsg, fds []int) error {
 		return h.lg.CompletePause(d)
 	}
 	reply := session.HolderMsg{Op: session.OpReply, ID: m.ID}
+	if h.lg == nil && slices.Contains(sessionOps, m.Op) {
+		reply.Err = fmt.Sprintf("%s before a logind session is open", m.Op)
+		return session.SendHolder(w.fd, reply)
+	}
 	var out []int
 	var err error
 	switch m.Op {

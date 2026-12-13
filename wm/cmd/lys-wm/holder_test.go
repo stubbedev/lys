@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/logind"
@@ -172,5 +173,33 @@ func TestTheHolderSaysWhetherTheSessionWasActiveForEachTake(t *testing.T) {
 	fake.SetActive(t, holderSession, false)
 	if m := h.takeOverTheSocket(t, lysWM, os.DevNull); !m.Inactive {
 		t.Fatal("a fresh take from logind while the session is inactive was marked active")
+	}
+}
+
+func TestTheHolderRefusesSessionRequestsBeforeASessionIsOpen(t *testing.T) {
+	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_SEQPACKET|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = unix.Close(pair[0]); _ = unix.Close(pair[1]) })
+	w := &holderWorker{pid: -1, fd: pair[0]}
+	h := &holder{current: w, workers: map[int]*holderWorker{w.pid: w}, devices: map[session.Device]heldDevice{}}
+	for i, op := range sessionOps {
+		if err := h.handle(w, session.HolderMsg{Op: op, ID: uint64(i + 1), Path: os.DevNull}, nil); err != nil {
+			t.Fatalf("%s: %v", op, err)
+		}
+		m, fds, err := session.RecvHolder(pair[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.Op != session.OpReply || len(fds) != 0 || !strings.Contains(m.Err, "before a logind session is open") {
+			t.Errorf("%s with no session got %+v with %d fds, want a refusal", op, m, len(fds))
+		}
+	}
+	if err := h.handle(w, session.HolderMsg{Op: session.OpHello, ID: 99}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if m, _, err := session.RecvHolder(pair[1]); err != nil || m.Err != "" || m.Protocol != session.HolderProtocol {
+		t.Errorf("hello with no session got %+v, %v; want the protocol", m, err)
 	}
 }
