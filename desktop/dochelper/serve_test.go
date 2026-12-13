@@ -518,7 +518,7 @@ func fakeClient(t *testing.T, timeout time.Duration) (*Client, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := NewClient(Starter(path, Serving{Memory: fakeMemory}), "/doc.pdf", timeout)
+	c := NewClient(Starter(path, Serving{Memory: fakeMemory}), "/doc.pdf", timeout, time.Now)
 	t.Cleanup(func() { _ = c.Close() })
 	return c, path
 }
@@ -660,7 +660,7 @@ func TestADocumentThatDoesNotOpenFailsEveryRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := NewClient(Starter(path, Serving{Memory: fakeMemory}), "/damaged.pdf", RequestTimeout)
+	c := NewClient(Starter(path, Serving{Memory: fakeMemory}), "/damaged.pdf", RequestTimeout, time.Now)
 	defer func() { _ = c.Close() }()
 	for range 2 {
 		if _, err := c.Info(); !errors.Is(err, ErrDamaged) {

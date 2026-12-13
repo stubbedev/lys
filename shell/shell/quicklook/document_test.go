@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
@@ -263,7 +264,7 @@ func TestQuicklookOpensAMessagesAttachment(t *testing.T) {
 	w := h.open(eml)
 	d := drawn(t, w, treetest.DrawRaster)
 	h.settle(d)
-	c := dochelper.NewClient(dochelper.Starter(dochelpertest.Installed(t), dochelper.Serving{Memory: dochelper.ReadingMemory}), eml, dochelper.RequestTimeout)
+	c := dochelper.NewClient(dochelper.Starter(dochelpertest.Installed(t), dochelper.Serving{Memory: dochelper.ReadingMemory}), eml, dochelper.RequestTimeout, time.Now)
 	defer c.Close()
 	info, err := c.Info()
 	if err != nil {

@@ -201,7 +201,7 @@ func reader(t *testing.T, file string, memory dochelper.Memory) *dochelper.Clien
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := dochelper.NewClient(dochelper.Starter(helperPath, dochelper.Serving{Memory: memory}), doc, dochelper.RequestTimeout)
+	c := dochelper.NewClient(dochelper.Starter(helperPath, dochelper.Serving{Memory: memory}), doc, dochelper.RequestTimeout, time.Now)
 	t.Cleanup(func() { _ = c.Close() })
 	return c
 }
@@ -246,7 +246,7 @@ func TestTheHelperServesAFontsSpecimen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := dochelper.NewClient(dochelper.Starter(helperPath, dochelper.Serving{Memory: dochelper.ReadingMemory}), quicksand, dochelper.RequestTimeout)
+	c := dochelper.NewClient(dochelper.Starter(helperPath, dochelper.Serving{Memory: dochelper.ReadingMemory}), quicksand, dochelper.RequestTimeout, time.Now)
 	t.Cleanup(func() { _ = c.Close() })
 	info, err := c.Info()
 	if err != nil {
@@ -276,7 +276,7 @@ func TestTheHelperServesAFontsSpecimen(t *testing.T) {
 	if err := os.WriteFile(damaged, []byte("\x00\x01\x00\x00 and nothing a font holds"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	bad := dochelper.NewClient(dochelper.Starter(helperPath, dochelper.Serving{Memory: dochelper.ReadingMemory}), damaged, dochelper.RequestTimeout)
+	bad := dochelper.NewClient(dochelper.Starter(helperPath, dochelper.Serving{Memory: dochelper.ReadingMemory}), damaged, dochelper.RequestTimeout, time.Now)
 	t.Cleanup(func() { _ = bad.Close() })
 	if _, err := bad.Info(); !errors.Is(err, dochelper.ErrDamaged) {
 		t.Errorf("opening a damaged font = %v, want ErrDamaged", err)

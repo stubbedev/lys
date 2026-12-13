@@ -76,7 +76,7 @@ func (h docHelper) thumbnail(ctx context.Context, c *core, input string, size in
 	defer func() { _ = os.RemoveAll(dir) }()
 	output := filepath.Join(dir, outputName)
 	d := h.drawing()
-	req := dochelper.Request{Input: input, Output: output, Size: size, Memory: DocumentMemory, FontDirs: d.fontDirs, Zone: d.zone, Languages: d.languages, Now: time.Now()}
+	req := dochelper.Request{Input: input, Output: output, Size: size, Memory: DocumentMemory, FontDirs: d.fontDirs, Zone: d.zone, Languages: d.languages, Now: c.now()}
 	if err := dochelper.Run(ctx, h.path, req.Args(), c.runTimeout); err != nil {
 		return made{}, fmt.Errorf("%s on %s: %w", dochelper.Program, input, err)
 	}

@@ -619,7 +619,7 @@ func TestAFontThatCrashesOrHangsTheParserShowsItsIcon(t *testing.T) {
 		h := fontHarness(t)
 		faulty := dochelper.Starter(dochelpertest.Faulty(t, tc.fault), dochelper.Serving{Memory: dochelper.ReadingMemory, Zone: time.UTC})
 		sound := h.src.Documents
-		h.src.Documents = func(path string) *dochelper.Client { return dochelper.NewClient(faulty, path, tc.timeout) }
+		h.src.Documents = func(path string) *dochelper.Client { return dochelper.NewClient(faulty, path, tc.timeout, time.Now) }
 		v := h.view(nil)
 		showFont(t, h, v, "Hostile.ttf", lysinter.Regular)
 		if want := i18n.T(tc.say); v.Renderer() != Icon || v.Pages() != 0 || v.message.Text() != want {

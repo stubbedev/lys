@@ -101,11 +101,11 @@ func Opener(path string) func(path string) *Client {
 	if err != nil {
 		log.Printf("%s: documents cannot be read: %v", Program, err)
 		return func(doc string) *Client {
-			return NewClient(func() (*Process, error) { return nil, err }, doc, RequestTimeout)
+			return NewClient(func() (*Process, error) { return nil, err }, doc, RequestTimeout, time.Now)
 		}
 	}
 	start := Starter(helper, Serving{Memory: ReadingMemory, FontDirs: FontDirs(), Zone: Zone(), Languages: i18n.RequestedLanguages()})
-	return func(doc string) *Client { return NewClient(start, doc, RequestTimeout) }
+	return func(doc string) *Client { return NewClient(start, doc, RequestTimeout, time.Now) }
 }
 
 // Kill kills the helper's process group, unless it was reaped.
@@ -157,6 +157,7 @@ type Client struct {
 	start   func() (*Process, error)
 	path    string
 	timeout time.Duration
+	now     func() time.Time
 
 	mu     sync.Mutex
 	proc   *Process
@@ -165,9 +166,10 @@ type Client struct {
 }
 
 // NewClient is a client reading the document at path through the
-// helpers start starts, each request within timeout.
-func NewClient(start func() (*Process, error), path string, timeout time.Duration) *Client {
-	return &Client{start: start, path: path, timeout: timeout}
+// helpers start starts, each request within timeout, a document's
+// current time (a date field) read from now as it opens.
+func NewClient(start func() (*Process, error), path string, timeout time.Duration, now func() time.Time) *Client {
+	return &Client{start: start, path: path, timeout: timeout, now: now}
 }
 
 // errClosed is a request to a closed client.
@@ -293,7 +295,7 @@ func (c *Client) ensure() error {
 		return err
 	}
 	c.proc = p
-	body, err := c.request(kindOpen, openRequest{Path: c.path, Now: time.Now()})
+	body, err := c.request(kindOpen, openRequest{Path: c.path, Now: c.now()})
 	if err == nil {
 		var info Info
 		if err = readJSON(kindOpen, body, &info); err == nil {

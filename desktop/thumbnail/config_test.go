@@ -34,7 +34,8 @@ func TestAConfigMissingWhatItMustHaveIsRefused(t *testing.T) {
 		"no budget":      full.budget(nil),
 		"no run timeout": full.timeout(0),
 		"no database":    full.db(nil),
-		"no environment": {Budget: full.Budget, RunTimeout: full.RunTimeout, MIME: full.MIME},
+		"no environment": {Budget: full.Budget, RunTimeout: full.RunTimeout, MIME: full.MIME, Now: full.Now},
+		"no clock":       {Budget: full.Budget, RunTimeout: full.RunTimeout, MIME: full.MIME, Env: full.Env},
 	} {
 		func() {
 			defer func() {

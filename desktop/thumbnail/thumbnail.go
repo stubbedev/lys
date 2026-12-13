@@ -83,8 +83,9 @@ type Raster struct {
 // Config is what a Thumbnailer runs with: the decode budget it shares,
 // how long lys-docthumb runs (and a video's frame decodes on the GPU),
 // where lys-docthumb is installed, the database whose lineage says which
-// types are documents, and the environment whose cache home holds the
-// freedesktop thumbnail cache and whose GPU decodes video. An empty
+// types are documents, the environment whose cache home holds the
+// freedesktop thumbnail cache and whose GPU decodes video, and the
+// clock a document's current time (a date field) is read from. An empty
 // DocumentHelper is the running program's lys-docthumb as
 // dochelper.Beside finds it, next to the program or in
 // <prefix>/libexec/<program>/; a set one must be an absolute path to a
@@ -96,13 +97,14 @@ type Config struct {
 	DocumentHelper string
 	MIME           *mime.Database
 	Env            xdg.Env
+	Now            func() time.Time
 }
 
 // Defaults is the Config of a session with env and db: a budget of
 // DecodeBudget bytes of its own, DefaultRunTimeout, and the running
-// program's lys-docthumb.
+// program's lys-docthumb, and the wall clock.
 func Defaults(env xdg.Env, db *mime.Database) Config {
-	return Config{Budget: NewBudget(DecodeBudget), RunTimeout: DefaultRunTimeout, MIME: db, Env: env}
+	return Config{Budget: NewBudget(DecodeBudget), RunTimeout: DefaultRunTimeout, MIME: db, Env: env, Now: time.Now}
 }
 
 // Thumbnailer makes thumbnails off the loop: at most Workers at once,
@@ -126,6 +128,7 @@ type core struct {
 	store      func(path string, data []byte) error
 	runTimeout time.Duration
 	mime       *mime.Database
+	now        func() time.Time
 	// cacheRoot is the freedesktop thumbnail cache, "" when the
 	// environment names no cache home.
 	cacheRoot string
@@ -146,11 +149,13 @@ func New(cfg Config) *Thumbnailer {
 		panic("thumbnail: a Thumbnailer needs a MIME database")
 	case cfg.Env == nil:
 		panic("thumbnail: a Thumbnailer needs an environment")
+	case cfg.Now == nil:
+		panic("thumbnail: a Thumbnailer needs a clock")
 	}
 	env := cfg.Env
 	c := &core{
 		workers: make(chan struct{}, Workers), budget: cfg.Budget,
-		store: storeThumbnail, runTimeout: cfg.RunTimeout, mime: cfg.MIME,
+		store: storeThumbnail, runTimeout: cfg.RunTimeout, mime: cfg.MIME, now: cfg.Now,
 		cacheRoot: cacheRootOf(env),
 		frames:    newGPUWorker(func() (*gpu.Device, error) { return gpu.Open(env) }, gpuIdle),
 	}
