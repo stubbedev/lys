@@ -58,6 +58,7 @@ type PropertyChanges struct {
 }
 
 type queued interface {
+	dequeue(*PropertyChanges)
 	send(*PropertyChanges) error
 }
 
@@ -157,18 +158,19 @@ func (c *PropertyChanges) next() queued {
 	q := c.queued[0]
 	c.queued[0] = nil
 	c.queued = c.queued[1:]
-	switch q := q.(type) {
-	case signal:
-		c.sends--
-	case *announcement:
-		if c.open[q.announced] == q {
-			delete(c.open, q.announced)
-		}
-	}
+	q.dequeue(c)
 	return q
 }
 
+func (signal) dequeue(c *PropertyChanges) { c.sends-- }
+
 func (s signal) send(*PropertyChanges) error { return s() }
+
+func (a *announcement) dequeue(c *PropertyChanges) {
+	if c.open[a.announced] == a {
+		delete(c.open, a.announced)
+	}
+}
 
 func (a *announcement) send(c *PropertyChanges) error {
 	if err := c.settle(a.path, a.iface); err != nil {
