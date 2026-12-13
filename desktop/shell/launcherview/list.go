@@ -27,11 +27,17 @@ type List struct {
 	rows  map[int]widget.Widget
 }
 
+// Rows is how many rows a list shows, Visible (at least one), and
+// whether it is always that tall (Fixed) or only up to it.
+type Rows struct {
+	Visible int
+	Fixed   bool
+}
+
 // NewList is an empty list of rows rowH tall inside margin, built by
-// factory as they come into view, showing visibleRows (at least one)
-// and, when fixed, always that tall.
-func NewList(rowH int, margin render.Insets, visibleRows int, fixed bool, factory func(i int) widget.Widget) *List {
-	l := &List{rowH: rowH, margin: margin, factory: factory, rows: map[int]widget.Widget{}, visibleRows: max(visibleRows, 1), fixed: fixed, selected: -1}
+// factory as they come into view, showing rows.
+func NewList(rowH int, margin render.Insets, rows Rows, factory func(i int) widget.Widget) *List {
+	l := &List{rowH: rowH, margin: margin, factory: factory, rows: map[int]widget.Widget{}, visibleRows: max(rows.Visible, 1), fixed: rows.Fixed, selected: -1}
 	l.SetElement("listview")
 	l.AddClass("launcher-listview")
 	return l

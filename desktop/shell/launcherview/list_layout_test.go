@@ -19,7 +19,7 @@ import (
 func TestAListArrangesTheWindowOnceAFrame(t *testing.T) {
 	st := rowStyle(t)
 	text := "row"
-	l := NewList(40, render.Insets{}, 8, true, func(i int) widget.Widget {
+	l := NewList(40, render.Insets{}, Rows{Visible: 8, Fixed: true}, func(i int) widget.Widget {
 		return NewRow(Row{Text: fmt.Sprintf("%s %d", text, i)}, i == 0, st)
 	})
 	l.Reset(20)

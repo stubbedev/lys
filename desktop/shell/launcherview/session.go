@@ -40,7 +40,7 @@ func NewSession(spec Spec) *Session {
 	th := widget.Current()
 	s := &Session{Chrome: NewChrome(spec.Font, spec.Variants, spec.Config, spec.OnQuery), look: spec.Look, font: spec.Font}
 	s.SearchIcon.Show(SearchIconName)
-	s.List = NewList(px(SearchRowHeight), RowMargin(px), spec.Look.Lines, spec.Look.Fixed, spec.Row)
+	s.List = NewList(px(SearchRowHeight), RowMargin(px), Rows{Visible: spec.Look.Lines, Fixed: spec.Look.Fixed}, spec.Row)
 	s.Frame = widget.NewBox(widget.Column, 0, 0)
 	s.Frame.AddClass("launcher-list")
 	s.Frame.Append(s.List, true)
