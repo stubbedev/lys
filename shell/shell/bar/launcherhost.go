@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/settingspage"
@@ -163,15 +164,16 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		controls := controlSourcesOf(ctx)
 		controls.wallpaper = extras.openWallpapers
 		d := search.Deps{
-			Getenv:        ctx.Getenv,
-			Now:           extras.now,
-			Env:           search.RealEnv(ctx.Spawner, ctx.Apps.Wait, engine.FindTerminal(cfg.Launcher.Terminal, ctx.Getenv), ctx.RunPower),
-			Windows:       extras.windows,
-			Browser:       extras.browser,
-			Toggles:       controls.toggles,
-			Media:         controls.mediaControls,
-			Capture:       controls.captureControls,
-			SettingsPages: settingsPages,
+			Getenv:          ctx.Getenv,
+			Now:             extras.now,
+			Env:             search.RealEnv(ctx.Spawner, ctx.Apps.Wait, engine.FindTerminal(cfg.Launcher.Terminal, ctx.Getenv), ctx.RunPower),
+			Windows:         extras.windows,
+			Browser:         extras.browser,
+			Toggles:         controls.toggles,
+			Media:           controls.mediaControls,
+			Capture:         controls.captureControls,
+			SettingsPages:   settingsPages,
+			ApplicationDirs: desktopentry.ApplicationDirs(xdg.OS),
 		}
 		d.SkinTone = search.SkinToneOf(cfg.Launcher.Emoji.SkinTone)
 		if set := ctx.SetConfig; set != nil {

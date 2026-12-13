@@ -91,3 +91,26 @@ func TestTheRootReadsTheEnvironmentItIsGivenWithItsHome(t *testing.T) {
 		t.Errorf("HOME reads %q, want the root's home over the environment's", got)
 	}
 }
+
+// The apps source reads the applications directories it is given, and
+// without any it is left out and logged rather than reading the
+// process's own XDG data path.
+func TestTheAppsSourceReadsTheApplicationDirsItIsGiven(t *testing.T) {
+	logged := logtest.Capture(t)
+	cfg := config.DefaultsLauncher().Search
+	cfg.Providers = []config.LauncherSearchProvider{config.SearchApps}
+	if root := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Env: Env{}}, t.TempDir()); len(root.Providers) != 0 {
+		t.Errorf("%d providers without applications directories, want none", len(root.Providers))
+	}
+	if want := "launcher: no apps: no applications directories"; !strings.Contains(logged.String(), want) {
+		t.Errorf("logged %q, want %q", logged.String(), want)
+	}
+	data := t.TempDir()
+	writeDesktop(t, data, "given.desktop", "Given App")
+	dir := filepath.Join(data, "applications")
+	s := &sink{}
+	root := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Env: Env{}, ApplicationDirs: []string{dir}}, t.TempDir())
+	root.Query = "given"
+	session(t, s, root, nil)
+	until(t, s, "#"+SectionApps.Title(), "Given App")
+}

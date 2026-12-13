@@ -919,7 +919,7 @@ func TestAModesAnswerAPanelLevelCannotDoFails(t *testing.T) {
 
 func TestNewRootHonoursTheProviderList(t *testing.T) {
 	cfg := config.DefaultsLauncher().Search
-	root := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Env: Env{}}, t.TempDir())
+	root := NewRoot(cfg, config.DefaultsPower(), Deps{Getenv: os.Getenv, Now: time.Now, Env: Env{}, ApplicationDirs: []string{t.TempDir()}}, t.TempDir())
 	if len(root.Providers) < 7 {
 		t.Errorf("defaults gave %d providers", len(root.Providers))
 	}

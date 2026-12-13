@@ -15,12 +15,14 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -79,8 +81,9 @@ func newPanelHarness(t *testing.T) *panelHarness {
 					return nil
 				},
 			},
-			Windows: ph.windows,
-			Emoji:   h.s.d.Emoji,
+			Windows:         ph.windows,
+			Emoji:           h.s.d.Emoji,
+			ApplicationDirs: desktopentry.ApplicationDirs(xdg.OS),
 		}
 	}
 	h.s.d.OpenFrecency = func() (*search.Frecency, error) {

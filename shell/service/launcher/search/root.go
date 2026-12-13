@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
@@ -60,6 +59,10 @@ type Deps struct {
 	Getenv func(string) string
 	// Now is the clock the calculator's dates are read by.
 	Now func() time.Time
+	// ApplicationDirs are the applications directories the apps source
+	// reads, in XDG search order (desktopentry.ApplicationDirs); none
+	// leaves the source out.
+	ApplicationDirs []string
 }
 
 // frecencyFileName is where the session remembers uses, under the state
@@ -110,10 +113,13 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		keys = append(keys, key)
 		return d.Sources.keep(key, p, spec)
 	}
-	add(config.SearchApps, func() Provider {
-		dirs := desktopentry.ApplicationDirs(xdg.OS)
-		return keep("apps\x00"+strings.Join(dirs, "\x00"), wholeSource(NewApps(d.Env, dirs, libi18n.LocalesOf(libi18n.Languages(d.Getenv)))), keepSpec{watch: treesAt(dirs)})
-	})
+	if dirs := d.ApplicationDirs; len(dirs) == 0 && has(config.SearchApps) {
+		log.Print("launcher: no apps: no applications directories")
+	} else {
+		add(config.SearchApps, func() Provider {
+			return keep("apps\x00"+strings.Join(dirs, "\x00"), wholeSource(NewApps(d.Env, dirs, libi18n.LocalesOf(libi18n.Languages(d.Getenv)))), keepSpec{watch: treesAt(dirs)})
+		})
+	}
 	add(config.SearchWindows, func() Provider { return NewWindows(d.Windows) })
 	add(config.SearchSystem, func() Provider { return NewSystem(d.Env, power) })
 	add(config.SearchLinks, func() Provider { return NewLinks(d.Env, cfg.Quicklinks, cfg.Snippets, cfg.Previews) })
