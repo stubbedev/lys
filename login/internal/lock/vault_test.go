@@ -93,7 +93,7 @@ func (*fakeVault) DeleteSend(context.Context, vault.SendID) error { return vault
 func serveVault(t *testing.T, f *fakeVault) {
 	t.Helper()
 	bus := dbustest.Session(t)
-	release, err := vault.NewDaemon(t.Context(), f).Export(bus.Conn(t))
+	release, err := vault.NewDaemon(t.Context(), f, uint32(os.Getuid()), time.Now).Export(bus.Conn(t))
 	if err != nil {
 		t.Fatal(err)
 	}

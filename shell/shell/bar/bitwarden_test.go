@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -785,7 +786,7 @@ func serveVault(t *testing.T, host vault.Host) *vault.Daemon {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	d := vault.NewDaemon(context.Background(), host)
+	d := vault.NewDaemon(context.Background(), host, uint32(os.Getuid()), time.Now)
 	release, err := d.Export(conn)
 	if err != nil {
 		t.Fatal(err)

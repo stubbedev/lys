@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"os"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/secrets/vault"
 )
@@ -111,7 +113,7 @@ func vaultRig(t *testing.T, state vault.State, yes bool) (*rig, *portalVault, *f
 	withKeyring(t, r)
 	dialogs := serveDialogs(t, r, yes)
 	host := &portalVault{state: state, logins: map[string]vault.NewLogin{}}
-	release, err := vault.NewDaemon(context.Background(), host).Export(r.bus.Conn(t))
+	release, err := vault.NewDaemon(context.Background(), host, uint32(os.Getuid()), time.Now).Export(r.bus.Conn(t))
 	if err != nil {
 		t.Fatal(err)
 	}
