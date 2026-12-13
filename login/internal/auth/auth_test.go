@@ -126,9 +126,33 @@ func TestCurrentUsername(t *testing.T) {
 }
 
 func TestPromptWantsInput(t *testing.T) {
-	for kind, want := range map[PromptKind]bool{PromptSecret: true, PromptVisible: true, PromptInfo: false, PromptError: false} {
+	for kind, want := range map[PromptKind]bool{PromptSecret: true, PromptVisible: true, PromptInfo: false, PromptError: false, PromptFingerprint: false, PromptFingerprint + 1: false} {
 		if got := (Prompt{Kind: kind}).WantsInput(); got != want {
 			t.Errorf("%v WantsInput = %v", kind, got)
+		}
+	}
+}
+
+func TestOnlyAnErrorPromptFailed(t *testing.T) {
+	for kind, want := range map[PromptKind]bool{PromptSecret: false, PromptVisible: false, PromptInfo: false, PromptError: true, PromptFingerprint: false, PromptFingerprint + 1: false} {
+		if got := kind.Failed(); got != want {
+			t.Errorf("%v Failed = %v", kind, got)
+		}
+	}
+}
+
+func TestOnlyAnEchoOffPromptIsSecret(t *testing.T) {
+	for kind, want := range map[PromptKind]bool{PromptSecret: true, PromptVisible: false, PromptInfo: false, PromptError: false, PromptFingerprint: false, PromptFingerprint + 1: false} {
+		if got := kind.secret(); got != want {
+			t.Errorf("%v secret = %v", kind, got)
+		}
+	}
+}
+
+func TestEveryPromptKindHasItsName(t *testing.T) {
+	for kind, want := range map[PromptKind]string{PromptSecret: "secret", PromptVisible: "visible", PromptInfo: "info", PromptError: "error", PromptFingerprint: "fingerprint", PromptFingerprint + 1: "unknown"} {
+		if got := kind.String(); got != want {
+			t.Errorf("kind %d is named %q, want %q", uint8(kind), got, want)
 		}
 	}
 }

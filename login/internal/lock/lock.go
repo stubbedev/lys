@@ -579,7 +579,7 @@ func (s *Screen) onAuthEvent(ev auth.Event) {
 // only show their text.
 func (s *Screen) onPrompt(p auth.Prompt) {
 	if !p.WantsInput() {
-		if p.Kind == auth.PromptError {
+		if p.Kind.Failed() {
 			s.moduleError = p.Text
 		}
 		s.setMessage(p.Text)

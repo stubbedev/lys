@@ -35,22 +35,39 @@ const (
 	PromptFingerprint
 )
 
+type answer uint8
+
+const (
+	noAnswer answer = iota
+	shownAnswer
+	hiddenAnswer
+)
+
+var promptKinds = [...]struct {
+	name   string
+	answer answer
+	failed bool
+}{
+	PromptSecret:      {name: "secret", answer: hiddenAnswer},
+	PromptVisible:     {name: "visible", answer: shownAnswer},
+	PromptInfo:        {name: "info"},
+	PromptError:       {name: "error", failed: true},
+	PromptFingerprint: {name: "fingerprint"},
+}
+
+func (k PromptKind) known() bool { return int(k) < len(promptKinds) }
+
 // String names the kind for logs.
 func (k PromptKind) String() string {
-	switch k {
-	case PromptSecret:
-		return "secret"
-	case PromptVisible:
-		return "visible"
-	case PromptInfo:
-		return "info"
-	case PromptError:
-		return "error"
-	case PromptFingerprint:
-		return "fingerprint"
+	if !k.known() {
+		return "unknown"
 	}
-	return "unknown"
+	return promptKinds[k].name
 }
+
+func (k PromptKind) Failed() bool { return k.known() && promptKinds[k].failed }
+
+func (k PromptKind) secret() bool { return k.known() && promptKinds[k].answer == hiddenAnswer }
 
 // Prompt is one thing a backend wants from the user.
 type Prompt struct {
@@ -60,7 +77,7 @@ type Prompt struct {
 }
 
 // WantsInput reports whether the prompt expects a typed answer.
-func (p Prompt) WantsInput() bool { return p.Kind == PromptSecret || p.Kind == PromptVisible }
+func (p Prompt) WantsInput() bool { return p.Kind.known() && promptKinds[p.Kind].answer != noAnswer }
 
 // EventKind is what an Event reports.
 type EventKind uint8

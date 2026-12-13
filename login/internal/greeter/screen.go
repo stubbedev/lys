@@ -499,7 +499,7 @@ func (s *screen) onPrompt(p auth.Prompt) {
 		return
 	}
 	if !p.WantsInput() {
-		if p.Kind == auth.PromptError {
+		if p.Kind.Failed() {
 			s.moduleError = p.Text
 		}
 		s.prompt.SetMessage(p.Text)

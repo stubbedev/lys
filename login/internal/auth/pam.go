@@ -157,6 +157,20 @@ func (p *PAM) Run(username string, ask Ask) error {
 	return nil
 }
 
+func pamPromptKind(style int32) (PromptKind, bool) {
+	switch style {
+	case pamPromptEchoOff:
+		return PromptSecret, true
+	case pamPromptEchoOn:
+		return PromptVisible, true
+	case pamTextInfo:
+		return PromptInfo, true
+	case pamErrorMsg:
+		return PromptError, true
+	}
+	return 0, false
+}
+
 // pamConversation bridges PAM's conversation callback to an Ask.
 type pamConversation struct {
 	ask Ask
@@ -179,30 +193,26 @@ var errUnsupportedStyle = errors.New("unsupported PAM message style")
 func (c *pamConversation) handle(msgs []pamMessage) ([]pamReply, int32) {
 	replies := make([]pamReply, len(msgs))
 	for i, m := range msgs {
-		switch m.style {
-		case pamPromptEchoOff, pamPromptEchoOn:
-			kind := PromptSecret
-			if m.style == pamPromptEchoOn {
-				kind = PromptVisible
-			}
-			answer, ok := c.ask(Prompt{Kind: kind, Text: m.text})
-			if !ok {
-				c.err = ErrCancelled
-				return nil, pamConvErr
-			}
-			if kind == PromptSecret {
-				clear(c.secret)
-				c.secret = []byte(answer)
-			}
-			replies[i] = pamReply{text: answer, set: true}
-		case pamTextInfo:
-			c.ask(Prompt{Kind: PromptInfo, Text: m.text})
-		case pamErrorMsg:
-			c.ask(Prompt{Kind: PromptError, Text: m.text})
-		default:
+		kind, ok := pamPromptKind(m.style)
+		if !ok {
 			c.err = fmt.Errorf("%w %d", errUnsupportedStyle, m.style)
 			return nil, pamConvErr
 		}
+		p := Prompt{Kind: kind, Text: m.text}
+		if !p.WantsInput() {
+			c.ask(p)
+			continue
+		}
+		answer, ok := c.ask(p)
+		if !ok {
+			c.err = ErrCancelled
+			return nil, pamConvErr
+		}
+		if kind.secret() {
+			clear(c.secret)
+			c.secret = []byte(answer)
+		}
+		replies[i] = pamReply{text: answer, set: true}
 	}
 	return replies, pamSuccess
 }
