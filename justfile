@@ -168,15 +168,16 @@ build-jobs select:
 
 # Evaluate the derivations a nix-eval-jobs selection of the flake picks and
 # print them as JSON lines; any evaluation error fails it, naming the
-# attribute. Its workers share one 6 GiB budget whatever the machine, so it fits
-# beside a desktop session: two workers of 3 GiB at most, the largest NixOS
-# test evaluations running alone in the whole budget.
+# attribute. Its workers share one 8 GiB budget whatever the machine, so it fits
+# beside a desktop session and, with the repository check's other parts, on a
+# 16 GB runner: four workers of 2 GiB at most, a worker past its share starting
+# afresh after the attribute it is evaluating.
 [private]
 [script("bash")]
 eval-jobs select *flags:
     set -euo pipefail
-    budget=6144
-    workers=$(( $(nproc) < 2 ? $(nproc) : 2 ))
+    budget=8192
+    workers=$(( $(nproc) < 4 ? $(nproc) : 4 ))
     out=$(mktemp)
     trap 'rm -f "$out"' EXIT
     nix run --inputs-from . nixpkgs#nix-eval-jobs -- --flake . --force-recurse --workers "$workers" --max-memory-size "$(( budget / workers ))" {{ flags }} --select {{ quote(select) }} > "$out"
