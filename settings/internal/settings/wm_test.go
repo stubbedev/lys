@@ -1200,7 +1200,7 @@ func TestOuterGapsWriteOneNumberOrFour(t *testing.T) {
 func TestSidesThatTakeNoSingleNumberWriteFourEvenWhenEqual(t *testing.T) {
 	k, _, _, _ := wmKit(t, "")
 	var stored any
-	c := newSidesEditor(k, slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() { stored = nil }}, false)
+	c := newSidesEditor(k, slot{get: func() any { return stored }, set: func(v any) error { stored = v; return nil }, unset: func() { stored = nil }}, fourSides)
 	if !c.diagram.Visible() {
 		t.Fatal("a key with no single number hides its sides")
 	}
@@ -1221,7 +1221,7 @@ func TestTheSplitIsTheStoredFormAndARefusalReturnsToIt(t *testing.T) {
 		}
 		stored = v
 		return nil
-	}, unset: func() {}}, true)
+	}, unset: func() {}}, oneOrFourSides)
 	refuse = true
 	c.same.OnChanged(false)
 	c.refresh()

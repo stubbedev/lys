@@ -81,7 +81,7 @@ func TestWideDisplayControlsStackUnderTheirText(t *testing.T) {
 		styledLayOut(k, box, 900)
 		return row, field
 	}
-	sides := newSidesEditor(k, empty(), false)
+	sides := newSidesEditor(k, empty(), fourSides)
 	row, field := laidOut("reserved space", sides)
 	if fit := row.ControlFit(); fit != widget.ItemControlWide {
 		t.Fatalf("the reserved space row holds its control at fit %d, want under its text", fit)

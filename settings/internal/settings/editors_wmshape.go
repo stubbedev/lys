@@ -23,6 +23,15 @@ import (
 // sideKeys label gaps.outer's sides in the order lys-wm lists them.
 var sideKeys = [4]string{"wm-side-top", "wm-side-right", "wm-side-bottom", "wm-side-left"}
 
+// sidesForm is what a sides key stores: four numbers always, or one
+// number while every side is the same.
+type sidesForm int
+
+const (
+	fourSides sidesForm = iota
+	oneOrFourSides
+)
+
 type sidesEditor struct {
 	*widget.Box
 	slot    slot
@@ -31,13 +40,13 @@ type sidesEditor struct {
 	allIn   *widget.InputGroup
 	same    *widget.Switch
 	diagram *widget.Box
-	one     bool
+	form    sidesForm
 	syncing bool
 }
 
-func newSidesEditor(k *kit, s slot, one bool) *sidesEditor {
+func newSidesEditor(k *kit, s slot, form sidesForm) *sidesEditor {
 	t := locale.T()
-	c := &sidesEditor{Box: gapBox(widget.Column), slot: s, one: one}
+	c := &sidesEditor{Box: gapBox(widget.Column), slot: s, form: form}
 	c.AddClass("sides-editor")
 	spin := func(name string) *widget.SpinButton {
 		sb := widget.NewSpinButton(k.face, k.textPx(), 0, 0, math.MaxInt32, 1, 0)
@@ -62,7 +71,7 @@ func newSidesEditor(k *kit, s slot, one bool) *sidesEditor {
 	head.AppendAligned(c.same, false, widget.AlignCenter)
 	c.allIn = k.inUnit(c.all, unitPixels)
 	head.AppendAligned(c.allIn, false, widget.AlignCenter)
-	head.SetVisible(one)
+	head.SetVisible(form == oneOrFourSides)
 	c.diagram = c.sideDiagram(k)
 	c.Append(head, false)
 	c.Append(c.diagram, false)
@@ -104,7 +113,7 @@ func (c *sidesEditor) writeAll(v float64) {
 	for _, s := range c.spins {
 		s.SetValue(v)
 	}
-	if c.one {
+	if c.form == oneOrFourSides {
 		_ = c.slot.set(int64(math.Round(v)))
 		return
 	}
@@ -130,7 +139,7 @@ func (c *sidesEditor) refresh() {
 			s.Clear()
 		}
 		c.all.Clear()
-		c.show(c.one)
+		c.show(c.form == oneOrFourSides)
 		return
 	}
 	sides := [4]float64{}
@@ -149,7 +158,7 @@ func (c *sidesEditor) refresh() {
 		s.SetValue(sides[i])
 	}
 	c.all.SetValue(sides[0])
-	c.show(c.one && !split)
+	c.show(c.form == oneOrFourSides && !split)
 }
 
 func (c *sidesEditor) show(same bool) {
@@ -279,7 +288,7 @@ func (c *borderEditor) refresh() {
 func outerGaps() rowSpec {
 	return wmField("gaps.outer", func(r *rowSpec) {
 		r.fullWidth = true
-		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newSidesEditor(k, s, true) }
+		r.editor = func(k *kit, s slot, _ config.FieldMeta) control { return newSidesEditor(k, s, oneOrFourSides) }
 	})
 }
 
@@ -404,8 +413,8 @@ func wmPathText(k *kit, s slot, _ []string) control {
 // wmItemEditors are the editors, by schema path, of the item keys whose
 // form the schema's types alone do not settle.
 var wmItemEditors = map[string]func(k *kit, s slot, path []string) control{
-	"outputs.[].reserved":      func(k *kit, s slot, _ []string) control { return newSidesEditor(k, s, false) },
-	"workspaces.[].gaps.outer": func(k *kit, s slot, _ []string) control { return newSidesEditor(k, s, true) },
+	"outputs.[].reserved":      func(k *kit, s slot, _ []string) control { return newSidesEditor(k, s, fourSides) },
+	"workspaces.[].gaps.outer": func(k *kit, s slot, _ []string) control { return newSidesEditor(k, s, oneOrFourSides) },
 	"workspaces.[].output":     wmDisplayEditor,
 	"outputs.[].mirror":        wmDisplayEditor,
 	"outputs.[].icc":           wmPathText,
