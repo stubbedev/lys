@@ -117,7 +117,7 @@ func Write(c Checked, runtimePath string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		login["background-image"] = dest
+		login[backgroundImageKey] = dest
 	}
 	root, err := readTree(runtimePath)
 	if errors.Is(err, os.ErrNotExist) {
@@ -169,7 +169,7 @@ func Migrate(configPath, runtimePath string) (bool, error) {
 	}
 	image := ""
 	if login, ok := root["login"].(map[string]any); ok {
-		if path, _ := login["background-image"].(string); isWrittenBackground(path, filepath.Dir(former)) {
+		if path, _ := login[backgroundImageKey].(string); isWrittenBackground(path, filepath.Dir(former)) {
 			data, err := os.ReadFile(path) //nolint:gosec // the background lys-login wrote beside the system config
 			if err != nil {
 				return false, fmt.Errorf("move %s: the background it names: %w", former, err)
@@ -178,7 +178,7 @@ func Migrate(configPath, runtimePath string) (bool, error) {
 			if err := atomicfile.WriteFile(dest, data, 0o644); err != nil {
 				return false, fmt.Errorf("move %s: write %s: %w", path, dest, err)
 			}
-			login["background-image"], image = dest, path
+			login[backgroundImageKey], image = dest, path
 		}
 	}
 	if err := writeTree(runtimePath, root); err != nil {
@@ -254,11 +254,14 @@ func imagePath(login map[string]any) (string, bool) {
 	if mode, _ := login["background-mode"].(string); mode != "image" {
 		return "", false
 	}
-	src, _ := login["background-image"].(string)
+	src, _ := login[backgroundImageKey].(string)
 	return src, src != ""
 }
 
-const backgroundName = "greeter-background"
+const (
+	backgroundName     = "greeter-background"
+	backgroundImageKey = "background-image"
+)
 
 var imageExt = regexp.MustCompile(`^(\.[A-Za-z0-9]{1,8})?$`)
 
