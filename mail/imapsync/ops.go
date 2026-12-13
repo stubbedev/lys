@@ -10,6 +10,7 @@ import (
 	"github.com/emersion/go-imap/v2"
 
 	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/envelope"
 	"github.com/stubbedev/lys/mail/store"
 )
 
@@ -211,13 +212,12 @@ func (e *Engine) expunge(ctx context.Context, c *conn, g group) error {
 	return e.counts(ctx, g.folder)
 }
 
-func (e *Engine) Raw(ctx context.Context, loc store.Location) ([]byte, error) {
+func (e *Engine) fetch(ctx context.Context, loc store.Location, section *imap.FetchItemBodySection, what string) ([]byte, error) {
 	if loc.Account != e.id {
 		return nil, &Error{Account: e.cfg.Account.ID, Folder: loc.Name, Op: fmt.Sprintf("read message %d", loc.ID), Err: ErrForeign}
 	}
-	section := &imap.FetchItemBodySection{Peek: true, Partial: &imap.SectionPartial{Size: body.MaxMessage + 1}}
 	var raw []byte
-	err := e.do(ctx, "read a message", func(_ context.Context, c *conn) error {
+	err := e.do(ctx, what, func(_ context.Context, c *conn) error {
 		if _, err := c.selectFolder(loc.Name, true); err != nil {
 			return err
 		}
@@ -229,12 +229,21 @@ func (e *Engine) Raw(ctx context.Context, loc store.Location) ([]byte, error) {
 			return e.fail(loc.Name, fmt.Sprintf("fetch uid %d", loc.UID), store.ErrNotFound)
 		}
 		raw = bufs[0].FindBodySection(section)
-		if len(raw) > body.MaxMessage {
-			return e.fail(loc.Name, fmt.Sprintf("fetch uid %d", loc.UID), body.ErrTooLarge)
-		}
 		return nil
 	})
 	return raw, err
+}
+
+func (e *Engine) Raw(ctx context.Context, loc store.Location) ([]byte, error) {
+	raw, err := e.fetch(ctx, loc, &imap.FetchItemBodySection{Peek: true, Partial: &imap.SectionPartial{Size: body.MaxMessage + 1}}, "read a message")
+	if err == nil && len(raw) > body.MaxMessage {
+		return nil, e.fail(loc.Name, fmt.Sprintf("fetch uid %d", loc.UID), body.ErrTooLarge)
+	}
+	return raw, err
+}
+
+func (e *Engine) Header(ctx context.Context, loc store.Location) ([]byte, error) {
+	return e.fetch(ctx, loc, &imap.FetchItemBodySection{Specifier: imap.PartSpecifierHeader, Peek: true, Partial: &imap.SectionPartial{Size: envelope.MaxHeader}}, "read a message's header")
 }
 
 type Destination struct {

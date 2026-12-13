@@ -76,6 +76,9 @@ const (
 	locationsSQL = `SELECT m.id, f.account, m.folder, f.name, m.uid, m.flags
 		FROM messages m JOIN folders f ON f.id = m.folder
 		WHERE m.id IN (SELECT value FROM json_each(?)) ORDER BY m.id`
+	copiesSQL = `SELECT m.id, f.account, m.folder, f.name, m.uid, m.flags
+		FROM messages m JOIN folders f ON f.id = m.folder
+		WHERE m.message_id = ? AND f.account = ? ORDER BY m.id LIMIT ?`
 )
 
 type Store struct {
@@ -639,30 +642,44 @@ func (s *Store) Message(ctx context.Context, id MessageID) (Message, error) {
 	return m, nil
 }
 
+func (s *Store) locations(ctx context.Context, what string, capacity int, query string, args ...any) ([]Location, error) {
+	rows, err := s.read.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := make([]Location, 0, capacity)
+	for rows.Next() {
+		var l Location
+		var uid uint32
+		var flags uint8
+		if err := rows.Scan(&l.ID, &l.Account, &l.Folder, &l.Name, &uid, &flags); err != nil {
+			return nil, fmt.Errorf("%s: %w", what, err)
+		}
+		l.UID, l.Flags = UID(uid), Flags(flags)
+		out = append(out, l)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	return out, nil
+}
+
+const MaxCopies = 50
+
+func (s *Store) Copies(ctx context.Context, account AccountID, messageID string) ([]Location, error) {
+	return s.locations(ctx, fmt.Sprintf("the copies of message <%s> in account %d", messageID, account), 1, copiesSQL, messageID, account, MaxCopies)
+}
+
 func (s *Store) Locate(ctx context.Context, ids []MessageID) ([]Location, error) {
 	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
 	list, err := jsonList(ids)
 	if err != nil {
 		return nil, fmt.Errorf("locate messages %v: %w", ids, err)
 	}
-	rows, err := s.read.QueryContext(ctx, locationsSQL, list)
+	out, err := s.locations(ctx, fmt.Sprintf("locate messages %v", ids), len(ids), locationsSQL, list)
 	if err != nil {
-		return nil, fmt.Errorf("locate messages %v: %w", ids, err)
-	}
-	defer func() { _ = rows.Close() }()
-	out := make([]Location, 0, len(ids))
-	for rows.Next() {
-		var l Location
-		var uid uint32
-		var flags uint8
-		if err := rows.Scan(&l.ID, &l.Account, &l.Folder, &l.Name, &uid, &flags); err != nil {
-			return nil, fmt.Errorf("locate messages %v: %w", ids, err)
-		}
-		l.UID, l.Flags = UID(uid), Flags(flags)
-		out = append(out, l)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("locate messages %v: %w", ids, err)
+		return nil, err
 	}
 	if len(out) != len(ids) {
 		return nil, fmt.Errorf("locate messages %v: %d of them are not stored: %w", ids, len(ids)-len(out), ErrNotFound)

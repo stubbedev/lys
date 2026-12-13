@@ -525,6 +525,7 @@ func TestEveryQueryUsesItsIndexAtMailboxSize(t *testing.T) {
 		{"search", searchSQL, []any{`"subject"`, int64(1 << 62), 50}, []string{"SCAN message_text VIRTUAL TABLE INDEX", "SEARCH m USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"message", messageSQL, []any{1}, []string{"SEARCH m USING INTEGER PRIMARY KEY (rowid=?)", "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"locations", locationsSQL, []any{`[1,2]`}, []string{"SEARCH m USING INTEGER PRIMARY KEY (rowid=?)", "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)"}},
+		{"copies", copiesSQL, []any{"id7", 1, MaxCopies}, []string{"SEARCH m USING INDEX messages_by_message_id (message_id=?)", "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"unread trigger", `UPDATE folders SET unread = unread + 1 WHERE id = 1`, nil, []string{"SEARCH folders USING INTEGER PRIMARY KEY (rowid=?)"}},
 		{"text trigger", `DELETE FROM message_text WHERE rowid = 1`, nil, []string{"SCAN message_text VIRTUAL TABLE INDEX"}},
 	} {
@@ -570,5 +571,25 @@ func TestFlagsByUIDListsEveryMessageInUIDOrder(t *testing.T) {
 	}
 	if want := []FlagUpdate{{UID: 3, Flags: FlagSeen}, {UID: 9, Flags: FlagFlagged}}; !slices.Equal(got, want) {
 		t.Fatalf("flags %+v, want %+v", got, want)
+	}
+}
+
+func TestCopiesAreTheAccountsMessagesOfOneMessageID(t *testing.T) {
+	s := openStore(t)
+	ctx := context.Background()
+	inbox := folderOf(t, s, "work", "INBOX")
+	archive := folderOf(t, s, "work", "Archive")
+	other := folderOf(t, s, "home", "INBOX")
+	want := append(add(t, s, inbox, message(1, FlagSeen, "a@x"), message(2, 0, "b@x")), add(t, s, archive, message(7, 0, "a@x"))...)
+	add(t, s, other, message(1, 0, "a@x"))
+	got, err := s.Copies(ctx, inbox.Account, "a@x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ID != want[0] || got[1].ID != want[2] || got[0].Name != "INBOX" || got[1].Name != "Archive" || got[1].UID != 7 || got[0].Flags != FlagSeen {
+		t.Fatalf("copies %+v", got)
+	}
+	if got, err := s.Copies(ctx, inbox.Account, "nobody@x"); err != nil || len(got) != 0 {
+		t.Fatalf("the copies of an unknown message: %+v %v", got, err)
 	}
 }

@@ -288,26 +288,30 @@ func (c *conn) close() {
 func (c *conn) caps() imap.CapSet { return c.c.Caps() }
 
 func roleOf(a account.Account, l *imap.ListData) store.Role {
-	switch {
-	case strings.EqualFold(l.Mailbox, account.Inbox):
+	if strings.EqualFold(l.Mailbox, account.Inbox) {
 		return store.RoleInbox
-	case a.Archive != "" && l.Mailbox == a.Archive:
-		return store.RoleArchive
-	case a.Trash != "" && l.Mailbox == a.Trash:
-		return store.RoleTrash
+	}
+	named := [...]struct {
+		name string
+		attr imap.MailboxAttr
+		role store.Role
+	}{
+		{a.Archive, imap.MailboxAttrArchive, store.RoleArchive},
+		{a.Trash, imap.MailboxAttrTrash, store.RoleTrash},
+		{a.Sent, imap.MailboxAttrSent, store.RoleSent},
+		{a.Drafts, imap.MailboxAttrDrafts, store.RoleDrafts},
+		{"", imap.MailboxAttrJunk, store.RoleJunk},
+	}
+	for _, n := range named {
+		if n.name != "" && l.Mailbox == n.name {
+			return n.role
+		}
 	}
 	for _, attr := range l.Attrs {
-		switch {
-		case attr == imap.MailboxAttrArchive && a.Archive == "":
-			return store.RoleArchive
-		case attr == imap.MailboxAttrTrash && a.Trash == "":
-			return store.RoleTrash
-		case attr == imap.MailboxAttrSent:
-			return store.RoleSent
-		case attr == imap.MailboxAttrDrafts:
-			return store.RoleDrafts
-		case attr == imap.MailboxAttrJunk:
-			return store.RoleJunk
+		for _, n := range named {
+			if n.name == "" && attr == n.attr {
+				return n.role
+			}
 		}
 	}
 	return store.RoleNone

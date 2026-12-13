@@ -80,4 +80,5 @@ var migrations = []string{
 	BEGIN
 		DELETE FROM message_text WHERE rowid = OLD.id;
 	END;`,
+	`CREATE INDEX messages_by_message_id ON messages (message_id);`,
 }
