@@ -255,12 +255,20 @@ func accepting(socket string) bool {
 	return true
 }
 
-func (c *compositor) stop(ask bool) error {
-	if ask && c.socket != "" {
-		_, _ = ipc.Do(c.socket, ipc.Request{Request: wmipc.KindDispatch, Action: "exit"})
-	} else {
-		_ = c.cmd.Process.Signal(syscall.SIGTERM)
+func (c *compositor) exit() error {
+	if c.socket == "" {
+		return c.terminate()
 	}
+	_, _ = ipc.Do(c.socket, ipc.Request{Request: wmipc.KindDispatch, Action: "exit"})
+	return c.awaitExit()
+}
+
+func (c *compositor) terminate() error {
+	_ = c.cmd.Process.Signal(syscall.SIGTERM)
+	return c.awaitExit()
+}
+
+func (c *compositor) awaitExit() error {
 	select {
 	case err := <-c.exited:
 		c.exited <- err
@@ -394,7 +402,7 @@ func measure(o options, stdout io.Writer, getenv func(string) string) error {
 	c, err := startCompositor(o, binary, run)
 	if err != nil {
 		if c != nil {
-			_ = c.stop(false)
+			_ = c.terminate()
 		}
 		return err
 	}
@@ -403,14 +411,14 @@ func measure(o options, stdout io.Writer, getenv func(string) string) error {
 		err = errors.Join(softwareRefusal(o, h), allocsRefusal(c.trace, h))
 	}
 	if err != nil {
-		_ = c.stop(true)
+		_ = c.exit()
 		return err
 	}
 	marks, growth, driveErr := drive(o, c, run, stdout)
 	if driveErr != nil {
 		driveErr = fmt.Errorf("drive the animations: %w. The compositor's log:\n%s", driveErr, tail(c.logPath))
 	}
-	if err := errors.Join(driveErr, c.stop(true)); err != nil {
+	if err := errors.Join(driveErr, c.exit()); err != nil {
 		return err
 	}
 	h, frames, err := readTrace(c.trace)
