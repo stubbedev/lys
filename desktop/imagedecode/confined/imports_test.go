@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-// confinedPaths are the packages only the helper links: this one, and
-// the colour transform of profile tables.
-var confinedPaths = []string{"github.com/stubbedev/lys/desktop/imagedecode/confined", "github.com/stubbedev/lys/lib/icc/lut"}
+// confinedPaths are the packages only the helper links: this one, the
+// colour transform of profile tables, and the 3D model readers.
+var confinedPaths = []string{"github.com/stubbedev/lys/desktop/imagedecode/confined", "github.com/stubbedev/lys/lib/icc/lut", "github.com/stubbedev/lys/desktop/model"}
 
 // deps are the packages pkg links.
 func deps(t *testing.T, pkg string) []string {
@@ -29,11 +29,11 @@ func deps(t *testing.T, pkg string) []string {
 	return strings.Fields(string(out))
 }
 
-// Only lys-docthumb links the confined decoders and the colour
-// transform of profile tables (lib/icc/lut): the preview, the
-// thumbnailer and the programs that show pictures do not, so no
-// long-running process parses these formats, or a profile past a matrix
-// and curves.
+// Only lys-docthumb links the confined decoders, the colour transform
+// of profile tables (lib/icc/lut) and the 3D model readers
+// (desktop/model): the preview, the thumbnailer, dochelper and the
+// programs that show pictures do not, so no long-running process parses
+// these formats, a profile past a matrix and curves, or a model.
 func TestOnlyTheHelperLinksTheConfinedDecoders(t *testing.T) {
 	helper := deps(t, "github.com/stubbedev/lys/desktop/cmd/lys-docthumb")
 	for _, confined := range confinedPaths {
@@ -44,6 +44,7 @@ func TestOnlyTheHelperLinksTheConfinedDecoders(t *testing.T) {
 	for _, pkg := range []string{
 		"github.com/stubbedev/lys/desktop/shell/preview",
 		"github.com/stubbedev/lys/desktop/thumbnail",
+		"github.com/stubbedev/lys/desktop/dochelper",
 		"github.com/stubbedev/lys/desktop/imagedecode",
 		"github.com/stubbedev/lys/desktop/imagedecode/helped",
 		"github.com/stubbedev/lys/settings/cmd/lys-settings",

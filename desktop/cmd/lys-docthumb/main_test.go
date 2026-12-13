@@ -353,3 +353,69 @@ func TestTheHelperDecodesAPhotoshopDocument(t *testing.T) {
 
 // heapRaster makes a raster on the Go heap, as a test's alloc.
 func heapRaster(w, h int) (*image.RGBA, error) { return image.NewRGBA(image.Rect(0, 0, w, h)), nil }
+
+// The helper draws a 3D model asked for as a picture, framed in its own
+// shape, and says which texture it drew it without; a damaged model is
+// ErrDamaged, a model of a form it does not read (a glTF file of
+// compressed geometry) ErrUnsupported, and a picture past the pixels
+// asked for is drawn smaller rather than refused.
+func TestTheHelperDrawsAModel(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, data string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	write("tri.mtl", "newmtl Red\nKd 1 0 0\nmap_Kd missing.png\n")
+	tri := write("tri.obj", "mtllib tri.mtl\nusemtl Red\nv -1 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nf 1/1 2/1 3/1\n")
+	ctx := context.Background()
+	pix, err := dochelper.DecodePicture(ctx, helperPath, tri, 1<<22, dochelper.RequestTimeout, heapRaster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if size := pix.Bounds().Size(); size.X != 1600 || size.Y >= size.X {
+		t.Errorf("the triangle draws %v, want 1600 wide and less tall", size)
+	}
+	small, err := dochelper.DecodePicture(ctx, helperPath, tri, 100*100, dochelper.RequestTimeout, heapRaster)
+	if err != nil || small.Bounds().Dx() != 100 {
+		t.Errorf("within 100x100 pixels the triangle draws %v, %v", small.Bounds().Size(), err)
+	}
+	for name, c := range map[string]struct {
+		data string
+		want error
+	}{
+		"damaged.obj": {"v 0 0 0\nf 1 2 3\n", dochelper.ErrDamaged},
+		"draco.gltf":  {`{"asset":{"version":"2.0"},"extensionsRequired":["KHR_draco_mesh_compression"]}`, dochelper.ErrUnsupported},
+	} {
+		if _, err := dochelper.DecodePicture(ctx, helperPath, write(name, c.data), 1<<20, dochelper.RequestTimeout, heapRaster); !errors.Is(err, c.want) {
+			t.Errorf("%s = %v, want %v", name, err, c.want)
+		}
+	}
+}
+
+// The thumbnailer has the helper draw a 3D model's thumbnail, framed in
+// the model's shape within the box; a damaged model's thumbnail fails
+// as ErrDamaged.
+func TestTheThumbnailerRunsTheHelperForAModel(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	dir := t.TempDir()
+	tri, damaged := filepath.Join(dir, "tri.obj"), filepath.Join(dir, "damaged.obj")
+	for path, data := range map[string]string{tri: "v -1 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", damaged: "v 0 0 0\nf 1 2 3\n"} {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	th := thumbnail.New(thumbnail.Config{DocumentHelper: helperPath})
+	img, err := th.Image(context.Background(), tri, "model/obj", 64)
+	if err != nil {
+		t.Fatalf("the thumbnail of a model: %v", err)
+	}
+	if got := img.Bounds().Size(); got.X != 64 || got.Y >= 64 {
+		t.Errorf("the thumbnail of a wide triangle is %v, want 64 px wide and less tall", got)
+	}
+	if _, err := th.Image(context.Background(), damaged, "model/obj", 64); !errors.Is(err, dochelper.ErrDamaged) {
+		t.Errorf("the thumbnail of a damaged model = %v, want ErrDamaged", err)
+	}
+}

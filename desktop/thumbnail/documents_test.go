@@ -372,6 +372,29 @@ func TestAConfinedPictureIsThumbnailedByTheHelper(t *testing.T) {
 	}
 }
 
+// A 3D model is thumbnailed by lys-docthumb, typed or known by its name
+// where the MIME database has no type for it; a file of a model's type
+// and another name, or of a model's name and another type, is not.
+func TestAModelIsThumbnailedByTheHelper(t *testing.T) {
+	th := New(Config{MIME: mime.Load([]string{t.TempDir()})})
+	for _, c := range []struct {
+		path, mimeType string
+		want           bool
+	}{
+		{"cube.obj", "model/obj", true},
+		{"cube.glb", "model/gltf-binary", true},
+		{"scan.ply", mime.Unknown, true},
+		{"pkg.usdz", "application/zip", true},
+		{"layer.usda", "text/plain", true},
+		{"cube", "model/obj", false},
+		{"cube.obj", "application/x-object", false},
+	} {
+		if got := th.Makes(c.path, c.mimeType); got != c.want {
+			t.Errorf("Makes(%s, %s) = %v, want %v", c.path, c.mimeType, got, c.want)
+		}
+	}
+}
+
 // A raster image whose colour profile only lys-docthumb converts by (a
 // profile of tables), or a CMYK TIFF, is no picture decoded here; one
 // of a matrix profile is.

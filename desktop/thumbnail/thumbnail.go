@@ -358,17 +358,18 @@ type made struct {
 
 // Makes reports whether th makes thumbnails of the file at path of
 // mimeType: a raster image, a document lys-docthumb draws (as
-// dochelper.ReadsFile says, by th's MIME database) or a picture it
-// decodes (imagedecode.ConfinedTypes), a video.
+// dochelper.ReadsFile says, by th's MIME database), a picture it
+// decodes (imagedecode.ConfinedTypes) or a 3D model it draws
+// (dochelper.ModelFile), a video.
 func (th *Thumbnailer) Makes(path, mimeType string) bool {
 	return isRaster(path) || th.core.byHelper(path, mimeType) || isVideo(mimeType)
 }
 
 // byHelper reports whether lys-docthumb makes the thumbnail of the file
-// at path of mimeType: a document it draws, or a picture it alone
-// decodes.
+// at path of mimeType: a document it draws, a picture it alone decodes,
+// or a 3D model it draws (dochelper.ModelFile).
 func (c *core) byHelper(path, mimeType string) bool {
-	return dochelper.ReadsFile(c.mime, path, mimeType) || IsConfined(c.mime, mimeType)
+	return dochelper.ReadsFile(c.mime, path, mimeType) || IsConfined(c.mime, mimeType) || dochelper.ModelFile(c.mime, path, mimeType)
 }
 
 // IsConfined reports whether files of mimeType, by db's lineage, are

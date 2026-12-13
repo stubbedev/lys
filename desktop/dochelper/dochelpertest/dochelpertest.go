@@ -17,9 +17,11 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/docrender"
 	"github.com/stubbedev/lys/desktop/imagedecode/confined"
+	"github.com/stubbedev/lys/desktop/model"
 )
 
-// RunIfServing serves documents, or answers a picture request, and exits
+// RunIfServing serves documents, or answers a picture request (a
+// model's drawn among them), and exits
 // when the test binary was started as lys-docthumb's serving or picture
 // command (Installed's); TestMain calls it first. Any other start
 // returns at once. It does not hold itself to the serving memory: a test binary is built with the Green
@@ -33,7 +35,7 @@ func RunIfServing() {
 	}
 	if req, ok, err := dochelper.ParsePicture(os.Args[1:]); ok {
 		if err == nil {
-			err = confined.Answer(req)
+			err = answerPicture(req)
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -55,6 +57,15 @@ func RunIfServing() {
 		fmt.Fprintln(os.Stderr, err)
 	}
 	os.Exit(dochelper.ExitCode(err))
+}
+
+// answerPicture answers a picture request as lys-docthumb does: a
+// model drawn, else a picture decoded.
+func answerPicture(req dochelper.PictureRequest) error {
+	if f, ok := dochelper.ModelFormatOf(req.Input); ok {
+		return model.Answer(req, f, os.Stdout)
+	}
+	return confined.Answer(req)
 }
 
 // Installed is the test binary installed as lys-docthumb in a fresh

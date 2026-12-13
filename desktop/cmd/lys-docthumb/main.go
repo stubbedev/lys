@@ -1,14 +1,16 @@
-// Command lys-docthumb writes the first page of a document, or a picture
-// of a format decoded only here (imagedecode/confined), as a PNG
-// thumbnail, for the thumbnailer that runs it as a child process of its
-// own; run with dochelper.ServeCommand, serves one document, or a font
-// file's specimen, to a reader over the protocol of dochelper on its
-// standard input and output; and run with dochelper.PictureCommand,
-// writes such a picture's pixels for a viewer. It parses untrusted input
-// with folio and lys's font parser, so it caps its own memory before it
-// opens the file and leaves its deadlines to the program running it,
-// which kills its process group whole. Its command lines, protocol,
-// memory caps and exit statuses are dochelper's.
+// Command lys-docthumb writes the first page of a document, a picture
+// of a format decoded only here (imagedecode/confined), or a 3D model
+// drawn (package model), as a PNG thumbnail, for the thumbnailer that
+// runs it as a child process of its own; run with
+// dochelper.ServeCommand, serves one document, or a font file's
+// specimen, to a reader over the protocol of dochelper on its standard
+// input and output; and run with dochelper.PictureCommand, writes such
+// a picture's pixels, or a 3D model's drawn, for a viewer. It parses
+// untrusted input with folio, lys's font parser and the model readers,
+// so it caps its own memory before it opens the file and leaves its
+// deadlines to the program running it, which kills its process group
+// whole. Its command lines, protocol, memory caps and exit statuses are
+// dochelper's.
 package main
 
 import (
@@ -24,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/docrender"
 	"github.com/stubbedev/lys/desktop/imagedecode/confined"
+	"github.com/stubbedev/lys/desktop/model"
 )
 
 func main() {
@@ -50,7 +53,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			err = dochelper.LimitMemory(req.Memory)
 		}
 		if err == nil {
-			err = confined.Answer(req)
+			err = answerPicture(req, stdout)
 		}
 		if err != nil {
 			_, _ = fmt.Fprintln(stderr, err)
@@ -66,8 +69,18 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return dochelper.ExitCode(err)
 }
 
+// answerPicture answers a picture request: a model drawn
+// (dochelper.ModelFormatOf its name), else a picture decoded.
+func answerPicture(req dochelper.PictureRequest, stdout io.Writer) error {
+	if f, ok := dochelper.ModelFormatOf(req.Input); ok {
+		return model.Answer(req, f, stdout)
+	}
+	return confined.Answer(req)
+}
+
 // makeThumbnail writes the thumbnail args ask for, or fails with err; left
-// is what a page drawn in part left out.
+// is what a page drawn in part, or a model drawn without a texture it
+// names, left out.
 func makeThumbnail(args []string) (left, err error) {
 	req, err := dochelper.ParseRequest(args)
 	if err != nil {
@@ -82,6 +95,13 @@ func makeThumbnail(args []string) (left, err error) {
 		return nil, err
 	}
 	o.Now = req.Now
+	if f, ok := dochelper.ModelFormatOf(req.Input); ok {
+		img, parts, err := model.Draw(req.Input, f, req.Size)
+		if err != nil {
+			return nil, err
+		}
+		return errors.Join(parts...), writePNG(req.Output, img)
+	}
 	if picture, err := confined.IsFile(req.Input); err != nil || picture {
 		if err != nil {
 			return nil, err
