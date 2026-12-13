@@ -75,17 +75,19 @@ func WatchMounts(changed func()) (stop func()) {
 	}
 }
 
-// SystemLocations reads the mount table for OtherLocations.
-func SystemLocations(home string) func() []Place {
-	return func() []Place { return OtherLocations(readMounts(), home, os.Getenv("USER")) }
+// SystemLocations reads the mount table for OtherLocations, as user
+// with home sees it.
+func SystemLocations(home, user string) func() []Place {
+	return func() []Place { return OtherLocations(readMounts(), home, user) }
 }
 
 // SystemTrashDirs reads the data home and the mount table for
-// fileops.Dirs: the home trash, then the user-visible mounts' trashes.
-func SystemTrashDirs(home string) func() []string {
+// fileops.Dirs: the home trash, then the trashes of the mounts user
+// with home sees.
+func SystemTrashDirs(home, user string) func() []string {
 	return func() []string {
 		data, _ := xdg.OS.DataHome()
-		return fileops.Dirs(data, VisibleMounts(readMounts(), home, os.Getenv("USER")), os.Getuid())
+		return fileops.Dirs(data, VisibleMounts(readMounts(), home, user), os.Getuid())
 	}
 }
 

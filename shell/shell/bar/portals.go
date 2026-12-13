@@ -88,7 +88,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, focused func() (string, bool)
 		return func() {}
 	}
 	application, outputs, current, font, sheet := ui.app, ui.outputs, ui.config, ui.font, ui.sheet
-	home := ui.home
+	home, user := ui.home, currentUser()
 	viewFile, presetsFile := "", ""
 	var device func(context.Context, string) (ipp.Printer, error)
 	if dir, ok := xdg.OS.StateDir(identity.Name); ok {
@@ -110,7 +110,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, focused func() (string, bool)
 			MIME:           mime.System(),
 			Home:           home,
 			Places:         func() []filebrowser.Place { return userPlaces(home) },
-			Locations:      filebrowser.SystemLocations(home),
+			Locations:      filebrowser.SystemLocations(home, user),
 			WatchLocations: filebrowser.WatchMounts,
 			Drives: func() *udisks.Client {
 				if conn := system(); conn != nil {
@@ -121,7 +121,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, focused func() (string, bool)
 			ViewFile:      viewFile,
 			BookmarksFile: filebrowser.BookmarksFile(xdg.OS),
 			RecentFile:    filebrowser.RecentFile(),
-			TrashDirs:     filebrowser.SystemTrashDirs(home),
+			TrashDirs:     filebrowser.SystemTrashDirs(home, user),
 			ForgetImage:   application.ForgetImage,
 			OpenFile:      quicklook.Opener(application),
 			QuickLook:     quicklook.Of(application, sheet, func() *app.Output { return dialogOutput(outputs(), focused) }),
@@ -179,7 +179,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, focused func() (string, bool)
 		Device:     device,
 		PickOutput: func(suggested string, chosen func(string)) { pickOutput(application, chooser, suggested, chosen) },
 		Home:       home,
-		User:       currentUser(),
+		User:       user,
 	})
 	if _, err := printdialog.NewDaemon(printer).Export(conn); err != nil {
 		log.Printf("print: daemon: %v", err)
