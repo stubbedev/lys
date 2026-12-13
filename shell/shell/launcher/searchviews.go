@@ -56,7 +56,7 @@ func newPanelViews(d Deps, windows *quicklook.Windows, cfg *config.Config, spawn
 		}
 	})
 
-	v.list = newSearchList(v, cfg, d.Font, d.Variants, px(launcherview.SearchRowHeight), px(launcherview.HeaderRowHeight), px(launcherview.SearchIconSize))
+	v.list = newSearchList(v, d.Variants)
 	v.list.bindAsync(v.SearchIcon, launcherview.SearchIconName)
 	v.pane = newPreviewPane(d.Font, px, 0, d.Invoke, spawn)
 	v.body = widget.NewBox(widget.Row, 0, 0)
@@ -259,8 +259,14 @@ type searchList struct {
 	openColor render.Color
 }
 
-func newSearchList(v *panelViews, cfg *config.Config, font render.Font, variants widget.VariantFunc, rowH, headerH, iconSize int) *searchList {
-	l := &searchList{v: v, font: font, variants: variants, rowH: rowH, headerH: headerH, margin: launcherview.RowMargin(launcherview.ScaledPx(cfg)), iconSize: iconSize, icons: cfg.Launcher.ShowIcons, selected: -1, bound: map[int]*searchRow{}}
+// newSearchList is v's list, its rows sized at v's scale.
+func newSearchList(v *panelViews, variants widget.VariantFunc) *searchList {
+	px := launcherview.ScaledPx(v.cfg)
+	rowH := px(launcherview.SearchRowHeight)
+	l := &searchList{
+		v: v, font: v.font, variants: variants, rowH: rowH, headerH: px(launcherview.HeaderRowHeight), margin: launcherview.RowMargin(px),
+		iconSize: px(launcherview.SearchIconSize), icons: v.cfg.Launcher.ShowIcons, selected: -1, bound: map[int]*searchRow{},
+	}
 	l.SetElement("listview")
 	l.AddClass("launcher-search-list")
 	l.scroll = anim.NewSpring(l, anim.SpringParams{Response: 160 * time.Millisecond, Damping: 1}, []float64{0}, func(pos []float64) {
