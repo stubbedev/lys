@@ -48,7 +48,7 @@ func speedRow() rowSpec {
 				values[i], labels[i] = sp.name, locale.T().Get("settings-animations-speed-"+sp.name)
 				pictures[sp.name] = speedPicture(sp.factor)
 			}
-			return newCards(k, speedSlot(k), values, labels, pictures)
+			return newCards(k, speedSlot(k), cardChoices{values: values, labels: labels, pictures: pictures})
 		},
 	}
 }

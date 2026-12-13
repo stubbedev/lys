@@ -143,7 +143,7 @@ func (c *sourceSwatches) show(o sourceOffer) {
 			pictures[values[i]] = drawn(func(cv *render.Canvas, r render.Rect) { cv.RoundedRect(r, tileRadius/2, fill) })
 		}
 	}
-	c.shown = newCards(c.k, c.indexSlot(count), values, labels, pictures)
+	c.shown = newCards(c.k, c.indexSlot(count), cardChoices{values: values, labels: labels, pictures: pictures})
 	c.cards.Clear()
 	c.cards.Append(c.shown, false)
 	c.note.SetVisible(o.err == nil && len(o.colors) == 0)

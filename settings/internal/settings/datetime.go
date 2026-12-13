@@ -77,7 +77,7 @@ func weekStartPictures(k *kit, s slot, meta config.FieldMeta) control {
 		day := mondayFirst(config.WeekStart(v).Weekday(regional.WeekStart))
 		pictures[v] = drawn(func(cv *render.Canvas, r render.Rect) { weekGrid(cv, r, day) })
 	}
-	return newCards(k, s, values, labels, pictures)
+	return newCards(k, s, cardChoices{values: values, labels: labels, pictures: pictures})
 }
 
 func mondayFirst(d time.Weekday) int { return (int(d) + weekDays - 1) % weekDays }

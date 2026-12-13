@@ -24,6 +24,6 @@ var windowTitleShow = func(r *rowSpec) {
 			values[i], labels[i] = show.format, locale.T().Get(show.key)
 			pictures[show.format] = picture{icon: show.icon}
 		}
-		return newCards(k, s, values, labels, pictures)
+		return newCards(k, s, cardChoices{values: values, labels: labels, pictures: pictures})
 	}
 }

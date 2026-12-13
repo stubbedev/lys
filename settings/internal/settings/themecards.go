@@ -115,7 +115,7 @@ func themeCards(k *kit) *choiceCards {
 			return applyTheme(k.store, th)
 		},
 		unset: func() {},
-	}, names, titles, pictures)
+	}, cardChoices{values: names, labels: titles, pictures: pictures})
 	c.AddClass("theme-cards")
 	return c
 }

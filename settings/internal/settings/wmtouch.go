@@ -185,13 +185,15 @@ func newTouchGestures(k *kit, s slot, check func(items []any) func() error) *car
 	}
 	fingers := touchField(w, "fingers")
 	actions := touchField(w, "action").Actions
-	target := touchTargetSpec{actions: actions, drives: drives, driveNames: touchLabels("drive", drives), drivePics: driveCards}
+	target := touchTargetSpec{actions: actions, drives: cardChoices{values: drives, labels: touchLabels("drive", drives), pictures: driveCards}}
 	start := touchStartSpec{
-		starts:     append(slices.Clone(edges), touchFingers),
-		startNames: append(touchLabels("edge", edges), locale.T().Get("wm-gestures-touch-fingers-anywhere")),
-		startPics:  edgeCards,
-		directions: directions, directionNames: touchLabels("direction", directions), directionPics: directionCards,
-		fewest: fingers.Min, most: fingers.Max,
+		starts: cardChoices{
+			values:   append(slices.Clone(edges), touchFingers),
+			labels:   append(touchLabels("edge", edges), locale.T().Get("wm-gestures-touch-fingers-anywhere")),
+			pictures: edgeCards,
+		},
+		directions: cardChoices{values: directions, labels: touchLabels("direction", directions), pictures: directionCards},
+		fewest:     fingers.Min, most: fingers.Max,
 	}
 	return newCardList(k, s, cardSpec{
 		check: check,
@@ -252,11 +254,8 @@ func (p *touchPicture) show(item map[string]any) {
 }
 
 type touchStartSpec struct {
-	starts, startNames         []string
-	startPics                  map[string]picture
-	directions, directionNames []string
-	directionPics              map[string]picture
-	fewest, most               float64
+	starts, directions cardChoices
+	fewest, most       float64
 }
 
 type touchStart struct {
@@ -272,9 +271,9 @@ type touchStart struct {
 func newTouchStart(k *kit, field func(key string) slot, spec touchStartSpec) *touchStart {
 	t := locale.T()
 	c := &touchStart{Box: gapBox(widget.Column), edge: field("edge"), fingers: wholeSlot(field("fingers")), direction: field("direction"), fewest: int64(spec.fewest)}
-	c.starts = newCards(k, slot{get: c.start, set: c.setStart, unset: c.edge.unset}, spec.starts, spec.startNames, spec.startPics)
+	c.starts = newCards(k, slot{get: c.start, set: c.setStart, unset: c.edge.unset}, spec.starts)
 	c.count = newSlider(k, c.fingers, sliderSpec{lo: spec.fewest, hi: spec.most, precision: wholeNumbers, format: bareCount.format(0)})
-	c.directions = newCards(k, c.direction, spec.directions, spec.directionNames, spec.directionPics)
+	c.directions = newCards(k, c.direction, spec.directions)
 	grid := k.formGrid()
 	c.swipe = gapBox(widget.Column)
 	c.swipe.Append(grid.row(grid.label(t.Get("wm-gestures-touch-fingers")), c.count, true), false)
@@ -349,9 +348,8 @@ type touchTarget struct {
 // touchTargetSpec is what a touch gesture can do: run one of actions, or
 // follow the finger driving one of drives, named and pictured.
 type touchTargetSpec struct {
-	actions            []wmconfig.Action
-	drives, driveNames []string
-	drivePics          map[string]picture
+	actions []wmconfig.Action
+	drives  cardChoices
 }
 
 func newTouchTarget(k *kit, field func(key string) slot, spec touchTargetSpec) *touchTarget {
@@ -360,7 +358,7 @@ func newTouchTarget(k *kit, field func(key string) slot, spec touchTargetSpec) *
 	c.mode = newChoicePick(k, []string{t.Get("wm-gestures-touch-run"), t.Get("wm-gestures-touch-follow")}, touchRun)
 	c.mode.OnSelect = c.choose
 	c.run = newWMActionEditor(k, c.action, spec.actions)
-	c.drives = newCards(k, c.drive, spec.drives, spec.driveNames, spec.drivePics)
+	c.drives = newCards(k, c.drive, spec.drives)
 	c.AppendAligned(c.mode, false, widget.AlignStart)
 	c.Append(c.run, false)
 	c.Append(c.drives, false)

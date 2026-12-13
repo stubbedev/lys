@@ -437,7 +437,7 @@ func (p *powerPanel) modeRows() widget.Widget {
 			p.run(powerActionProfile, func(ctx context.Context, ctl powerControl) error { return ctl.setProfile(ctx, profile) })
 			return nil
 		},
-	}, values, labels, powerModePictures)))
+	}, cardChoices{values: values, labels: labels, pictures: powerModePictures})))
 }
 
 type batteryPresence struct {

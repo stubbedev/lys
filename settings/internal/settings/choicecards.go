@@ -49,10 +49,18 @@ type choiceCard struct {
 }
 
 func newChoiceCards(k *kit, s slot, meta config.FieldMeta, pictures map[string]picture) *choiceCards {
-	return newCards(k, s, meta.Variants, enumLabels(meta), pictures)
+	return newCards(k, s, cardChoices{values: meta.Variants, labels: enumLabels(meta), pictures: pictures})
 }
 
-func newCards(k *kit, s slot, values, labels []string, pictures map[string]picture) *choiceCards {
+// cardChoices are the values cards offer, each value's label at its
+// index and its picture by the value.
+type cardChoices struct {
+	values, labels []string
+	pictures       map[string]picture
+}
+
+func newCards(k *kit, s slot, choices cardChoices) *choiceCards {
+	values, labels, pictures := choices.values, choices.labels, choices.pictures
 	c := &choiceCards{FlowBox: widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyStart), slot: s}
 	c.SetMaxChildrenPerLineFor(c.perLine)
 	c.AddClass("choice-cards")
