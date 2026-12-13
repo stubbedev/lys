@@ -394,16 +394,15 @@ func (s *Service) unlock(c *collection, password []byte) error {
 		s.mu.Unlock()
 		return nil
 	}
-	legacy := c.kr.Legacy()
 	opening, err := c.kr.BeginUnlock()
 	s.mu.Unlock()
 	if err != nil {
 		return err
 	}
-	return s.finishUnlock(c, password, opening, legacy)
+	return s.finishUnlock(c, password, opening)
 }
 
-func (s *Service) finishUnlock(c *collection, password []byte, opening *keyring.Opening, legacy bool) error {
+func (s *Service) finishUnlock(c *collection, password []byte, opening *keyring.Opening) error {
 	opened, err := opening.Open(password, s.cfg.Stretch)
 	if err != nil {
 		return err
@@ -419,7 +418,7 @@ func (s *Service) finishUnlock(c *collection, password []byte, opening *keyring.
 		return err
 	}
 	var rewrite []byte
-	if legacy {
+	if opening.Legacy() {
 		if rewrite, err = c.kr.Marshal(); err != nil {
 			log.Printf("secrets: rewrite collection %s in the current format: %v", c.id, err)
 		}

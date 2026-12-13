@@ -277,6 +277,10 @@ type openedItem struct {
 	sealed []byte
 }
 
+// Legacy reports a file of the first format, which unlocking rewrites in
+// the current one.
+func (o *Opening) Legacy() bool { return o.check == nil }
+
 // Open derives the key from password and opens the body. A wrong password is
 // ErrWrongPassword and a changed file ErrTampered. No plain secret outlives it,
 // whatever happens.
@@ -415,9 +419,6 @@ func (c *Collection) forget() {
 
 // Locked reports whether the key is gone.
 func (c *Collection) Locked() bool { return c.key == nil }
-
-// Legacy reports a parsed file of the first format, not unlocked yet.
-func (c *Collection) Legacy() bool { return c.check == nil }
 
 // sealBody encrypts the unlocked state under the key.
 func (c *Collection) sealBody() ([]byte, error) {

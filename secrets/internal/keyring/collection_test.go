@@ -372,12 +372,21 @@ func legacyBytes(t *testing.T) []byte {
 	return data
 }
 
+func opensLegacy(t *testing.T, c *Collection) bool {
+	t.Helper()
+	o, err := c.BeginUnlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return o.Legacy()
+}
+
 func TestAFileOfTheFirstFormatOpensAndBecomesCurrent(t *testing.T) {
 	c, err := Parse(legacyBytes(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.Legacy() {
+	if !opensLegacy(t, c) {
 		t.Error("the first format is not reported as legacy")
 	}
 	if err := c.Unlock([]byte("wrong")); !errors.Is(err, ErrWrongPassword) {
@@ -386,14 +395,14 @@ func TestAFileOfTheFirstFormatOpensAndBecomesCurrent(t *testing.T) {
 	if err := c.Unlock([]byte("hunter2")); err != nil {
 		t.Fatal(err)
 	}
-	if c.Legacy() {
-		t.Error("an unlocked collection is still legacy")
-	}
 	if got := secretOf(t, c, 1); got != "tok-1" {
 		t.Errorf("secret = %q", got)
 	}
 	if err := c.Lock(); err != nil {
 		t.Fatal(err)
+	}
+	if opensLegacy(t, c) {
+		t.Error("a collection unlocked once still opens as legacy")
 	}
 	if err := c.Unlock([]byte("hunter2")); err != nil {
 		t.Fatalf("Unlock after relocking the upgraded collection: %v", err)
