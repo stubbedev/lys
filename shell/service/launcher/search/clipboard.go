@@ -133,14 +133,14 @@ func (c *Clipboard) pinAction(d clipboardData) Action {
 	if d.pinned {
 		return Action{Title: i18n.T("launcher-action-unpin"), Icon: "ld-x-symbolic", Run: func(context.Context) Outcome {
 			if err := c.history.Unpin(d.id); err != nil {
-				return Failed{Summary: modes.PinFailure(err, false), Err: err}
+				return Failed{Summary: modes.UnpinFailure(err), Err: err}
 			}
 			return Reload{}
 		}}
 	}
 	return Action{Title: i18n.T("launcher-action-pin"), Icon: "ld-bookmark-symbolic", Run: func(context.Context) Outcome {
 		if err := c.history.Pin(d.id); err != nil {
-			return Failed{Summary: modes.PinFailure(err, true), Err: err}
+			return Failed{Summary: modes.PinFailure(err), Err: err}
 		}
 		return Reload{}
 	}}

@@ -340,10 +340,10 @@ func readFirefox(ctx context.Context, dir string) (browserPages, error) {
 	var pages browserPages
 	err := withDatabaseCopy(ctx, filepath.Join(dir, databaseOf(browserFirefox)), func(db *sql.DB) error {
 		var err error
-		if pages.bookmarks, err = queryPages(ctx, db, firefoxBookmarksQuery, false); err != nil {
+		if pages.bookmarks, err = queryPages(ctx, db, firefoxBookmarksQuery); err != nil {
 			return fmt.Errorf("bookmarks: %w", err)
 		}
-		if pages.visited, err = queryPages(ctx, db, firefoxVisited, true); err != nil {
+		if pages.visited, err = queryVisits(ctx, db, firefoxVisited); err != nil {
 			return fmt.Errorf("history: %w", err)
 		}
 		return nil
@@ -367,7 +367,7 @@ func readChromium(ctx context.Context, dir string) (browserPages, error) {
 	}
 	err = withDatabaseCopy(ctx, filepath.Join(dir, databaseOf(browserChromium)), func(db *sql.DB) error {
 		var err error
-		if pages.visited, err = queryPages(ctx, db, chromeVisited, true); err != nil {
+		if pages.visited, err = queryVisits(ctx, db, chromeVisited); err != nil {
 			return fmt.Errorf("history: %w", err)
 		}
 		return nil
@@ -423,8 +423,19 @@ func copyFile(from, to string) (err error) {
 	return err
 }
 
-// queryPages reads rows of url and title, and visits when counted.
-func queryPages(ctx context.Context, db *sql.DB, query string, counted bool) (_ []browserPage, err error) {
+// queryPages reads rows of url and title.
+func queryPages(ctx context.Context, db *sql.DB, query string) ([]browserPage, error) {
+	return scanPages(ctx, db, query, func(p *browserPage) []any { return []any{&p.url, &p.title} })
+}
+
+// queryVisits reads rows of url, title and visits.
+func queryVisits(ctx context.Context, db *sql.DB, query string) ([]browserPage, error) {
+	return scanPages(ctx, db, query, func(p *browserPage) []any { return []any{&p.url, &p.title, &p.visits} })
+}
+
+// scanPages reads query's rows into pages, each through the columns
+// dest names.
+func scanPages(ctx context.Context, db *sql.DB, query string, dest func(*browserPage) []any) (_ []browserPage, err error) {
 	rows, err := db.QueryContext(ctx, query, browserListMax)
 	if err != nil {
 		return nil, err
@@ -433,11 +444,7 @@ func queryPages(ctx context.Context, db *sql.DB, query string, counted bool) (_ 
 	var pages []browserPage
 	for rows.Next() {
 		var p browserPage
-		dest := []any{&p.url, &p.title}
-		if counted {
-			dest = append(dest, &p.visits)
-		}
-		if err := rows.Scan(dest...); err != nil {
+		if err := rows.Scan(dest(&p)...); err != nil {
 			return nil, err
 		}
 		pages = append(pages, p)

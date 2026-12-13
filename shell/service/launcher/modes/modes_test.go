@@ -1022,17 +1022,18 @@ func TestClipboardARefusedPinIsSaidInTheLaunchersWords(t *testing.T) {
 
 func TestPinFailureSaysWhatWasRefused(t *testing.T) {
 	for _, c := range []struct {
-		err     error
-		pinning bool
-		want    string
+		say  func(error) string
+		err  error
+		want string
 	}{
-		{fmt.Errorf("clipboard: pin entry 3: %w", clipboard.ErrPinnedFull), true, "launcher-clipboard-pinned-full"},
-		{fmt.Errorf("clipboard: pin entry 3: %w", clipboard.ErrEntryGone), true, "launcher-clipboard-gone"},
-		{errors.New("disk full"), true, "launcher-clipboard-pin-failed"},
-		{errors.New("disk full"), false, "launcher-clipboard-unpin-failed"},
+		{PinFailure, fmt.Errorf("clipboard: pin entry 3: %w", clipboard.ErrPinnedFull), "launcher-clipboard-pinned-full"},
+		{PinFailure, fmt.Errorf("clipboard: pin entry 3: %w", clipboard.ErrEntryGone), "launcher-clipboard-gone"},
+		{UnpinFailure, fmt.Errorf("clipboard: unpin entry 3: %w", clipboard.ErrEntryGone), "launcher-clipboard-gone"},
+		{PinFailure, errors.New("disk full"), "launcher-clipboard-pin-failed"},
+		{UnpinFailure, errors.New("disk full"), "launcher-clipboard-unpin-failed"},
 	} {
-		if got := PinFailure(c.err, c.pinning); got != i18n.T(c.want) {
-			t.Errorf("PinFailure(%v, %v) = %q, want %s", c.err, c.pinning, got, c.want)
+		if got := c.say(c.err); got != i18n.T(c.want) {
+			t.Errorf("failure of %v = %q, want %s", c.err, got, c.want)
 		}
 	}
 }

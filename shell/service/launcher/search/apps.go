@@ -88,15 +88,17 @@ func (a *Apps) Load(_ context.Context, publish func([]Entry)) {
 	publish(entries)
 }
 
-// launch runs app, in the env's terminal when it asks for one, or in it
-// regardless when the action says so.
-func (a *Apps) launch(app *desktopentry.App, terminal bool) Outcome {
-	if !terminal || app.Terminal() {
-		if err := app.Launch(launcher.AppContext(a.env.Spawner, a.env.Terminal, "")); err != nil {
-			return failed(app.DisplayName(), err)
-		}
-		return Close{}
+// start runs app, in the env's terminal when it asks for one.
+func (a *Apps) start(app *desktopentry.App) Outcome {
+	if err := app.Launch(launcher.AppContext(a.env.Spawner, a.env.Terminal, "")); err != nil {
+		return failed(app.DisplayName(), err)
 	}
+	return Close{}
+}
+
+// startInTerminal runs app, which does not ask for a terminal, in the
+// env's terminal.
+func (a *Apps) startInTerminal(app *desktopentry.App) Outcome {
 	argv, err := app.ExpandExec(app.Exec())
 	if err != nil {
 		return failed(app.DisplayName(), err)
@@ -117,7 +119,7 @@ func (a *Apps) Actions(e Entry) []Action {
 	}
 	app := d.app
 	out := []Action{{Title: i18n.T("launcher-action-open"), Icon: "ld-external-link-symbolic", Run: func(context.Context) Outcome {
-		return a.launch(app, false)
+		return a.start(app)
 	}}}
 	for _, action := range app.Actions() {
 		out = append(out, Action{Title: app.ActionName(action), Icon: "ld-play-symbolic", Run: func(context.Context) Outcome {
@@ -129,7 +131,7 @@ func (a *Apps) Actions(e Entry) []Action {
 	}
 	if !app.Terminal() {
 		out = append(out, Action{Title: i18n.T("launcher-action-run-in-terminal"), Icon: "ld-terminal-symbolic", Run: func(context.Context) Outcome {
-			return a.launch(app, true)
+			return a.startInTerminal(app)
 		}})
 	}
 	return append(out, copyAction(i18n.T("launcher-action-copy-name"), app.DisplayName()))

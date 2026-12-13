@@ -138,8 +138,8 @@ func (c *Clipboard) Activate(_ context.Context, target launcher.Target, kind lau
 			c.history.ClearUnpinned()
 			return launcher.ActionReload{State: c.state()}
 		case togglePin:
-			if pinning, err := c.togglePin(row); err != nil {
-				return failed(c.state(), PinFailure(err, pinning), err)
+			if summary, err := c.togglePin(row); err != nil {
+				return failed(c.state(), summary, err)
 			}
 			return launcher.ActionReload{State: c.state()}
 		}
@@ -295,25 +295,34 @@ func entryBytes(history ClipboardHistory, id uint64) ([]byte, error) {
 	return nil, clipboard.ErrEntryGone
 }
 
-// PinFailure is what the launcher says of a pin, or with pinning
-// false an unpin, that err refused.
-func PinFailure(err error, pinning bool) string {
+// PinFailure is what the launcher says of a pin that err refused.
+func PinFailure(err error) string { return pinFailure(err, "launcher-clipboard-pin-failed") }
+
+// UnpinFailure is what the launcher says of an unpin that err refused.
+func UnpinFailure(err error) string { return pinFailure(err, "launcher-clipboard-unpin-failed") }
+
+// pinFailure says err's own refusal, else the message key names.
+func pinFailure(err error, key string) string {
 	switch {
 	case errors.Is(err, clipboard.ErrPinnedFull):
 		return i18n.T("launcher-clipboard-pinned-full")
 	case errors.Is(err, clipboard.ErrEntryGone):
 		return i18n.T("launcher-clipboard-gone")
-	case pinning:
-		return i18n.T("launcher-clipboard-pin-failed")
 	}
-	return i18n.T("launcher-clipboard-unpin-failed")
+	return i18n.T(key)
 }
 
-// togglePin pins the row's entry, or unpins a pinned one, saying
-// which it tried.
-func (c *Clipboard) togglePin(row clipboardRow) (pinning bool, err error) {
+// togglePin pins the row's entry, or unpins a pinned one; a refusal
+// comes with what the launcher says of it.
+func (c *Clipboard) togglePin(row clipboardRow) (string, error) {
 	if row.pinned {
-		return false, c.history.Unpin(row.id)
+		if err := c.history.Unpin(row.id); err != nil {
+			return UnpinFailure(err), err
+		}
+		return "", nil
 	}
-	return true, c.history.Pin(row.id)
+	if err := c.history.Pin(row.id); err != nil {
+		return PinFailure(err), err
+	}
+	return "", nil
 }
