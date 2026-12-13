@@ -309,20 +309,24 @@ func (g greeted) why(err error) string {
 	return "its worker ended"
 }
 
-type greeterRequests struct {
+type greeterSeat struct {
 	vt       int
-	method   loginMethod
 	upgrades <-chan *pendingUpgrade
 	drain    time.Duration
 	existing func(user string) bool
 }
 
+type greeterRequests struct {
+	greeterSeat
+	method loginMethod
+}
+
 // greet runs the greeter until a user is authenticated and asks for a
 // session, or an upgrade replaces this program, then stops it.
-func (o Options) greet(ctx context.Context, vt int, upgrades <-chan *pendingUpgrade, drain time.Duration, existing func(user string) bool, handOff func()) (greeted, error) {
+func (o Options) greet(ctx context.Context, seat greeterSeat, handOff func()) (greeted, error) {
 	sources := o.kiosk()
 	settings := sources.Settings()
-	req := greeterRequests{vt: vt, method: greeterLoginMethod(settings), upgrades: upgrades, drain: drain, existing: existing}
+	req := greeterRequests{greeterSeat: seat, method: greeterLoginMethod(settings)}
 	sock := filepath.Join(o.RuntimeDir, "greeter.sock")
 	ln, err := o.listen(sock)
 	if err != nil {
@@ -334,7 +338,7 @@ func (o Options) greet(ctx context.Context, vt int, upgrades <-chan *pendingUpgr
 	if err != nil {
 		return greeted{}, err
 	}
-	gw := exec.Command(o.Self, o.greeterWorkerArgs(sock, cfg, vt)...) //nolint:gosec // lys-login itself
+	gw := exec.Command(o.Self, o.greeterWorkerArgs(sock, cfg, seat.vt)...) //nolint:gosec // lys-login itself
 	tail := newOutputTail(os.Stderr)
 	gw.Stdout, gw.Stderr, gw.WaitDelay = tail, tail, greeterOutputDrain
 	if err := gw.Start(); err != nil {

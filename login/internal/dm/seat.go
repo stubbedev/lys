@@ -275,7 +275,7 @@ func (d *seat) startGreeter(vt int) {
 	g := &greeterRun{vt: vt, read: d.c.cards.scanouts(), started: d.c.clock.now(), done: make(chan greetResult, 1), upgrades: make(chan *pendingUpgrade), cancel: cancel, unseen: time.After(greeterShowWait)}
 	d.greeter = g
 	go func() {
-		res, err := d.o.greet(ctx, vt, g.upgrades, d.u.drain, func(user string) bool { return d.sessionOf(user) != nil }, func() { d.handOff(g) })
+		res, err := d.o.greet(ctx, greeterSeat{vt: vt, upgrades: g.upgrades, drain: d.u.drain, existing: func(user string) bool { return d.sessionOf(user) != nil }}, func() { d.handOff(g) })
 		g.done <- greetResult{res, err}
 	}()
 }

@@ -149,7 +149,7 @@ func appendTo(path, line string) {
 }
 
 func testRequests() greeterRequests {
-	return greeterRequests{vt: 7, method: passwordOrFingerprintLogin, existing: func(string) bool { return false }}
+	return greeterRequests{vt: 7, existing: func(string) bool { return false }, method: passwordOrFingerprintLogin}
 }
 
 func TestAWorkerThatCannotBeReapedHasItsHandleReleased(t *testing.T) {
