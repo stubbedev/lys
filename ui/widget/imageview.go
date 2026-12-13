@@ -55,6 +55,8 @@ type ImageView struct {
 	turned exif.Orientation
 	budget int
 	gen    uint64
+	// work runs the view's off-loop work.
+	work func(func())
 
 	fit    bool
 	zoom   float64
@@ -165,7 +167,7 @@ type imageViewPinch struct {
 // holds off the Go heap through render.Retire. Treat it as read-only. A
 // nil img shows nothing.
 func NewImageView(img image.Image, o exif.Orientation) *ImageView {
-	v := &ImageView{budget: DefaultImageViewBudget}
+	v := &ImageView{budget: DefaultImageViewBudget, work: goWork}
 	v.play.bind(v)
 	v.SetElement("imageview")
 	v.SetImage(img, o)
@@ -1038,7 +1040,7 @@ func (v *ImageView) prepare(l *eventLoop, shrink int, base image.Image, key stri
 			redraw()
 		})
 	}
-	imageViewWork(func() {
+	v.work(func() {
 		defer unhold()
 		if level != nil {
 			defer level.release()
@@ -1080,8 +1082,7 @@ func (v *ImageView) prepare(l *eventLoop, shrink int, base image.Image, key stri
 	})
 }
 
-// imageViewWork runs a view's off-loop work.
-var imageViewWork = func(work func()) { go work() }
+func goWork(work func()) { go work() }
 
 // viewTile is one tile of a level on the device: its level pixels and
 // imageViewPad past them, and the device pixels it covers.

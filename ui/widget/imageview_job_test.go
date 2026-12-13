@@ -35,14 +35,19 @@ func newImageViewLoop(t *testing.T) *imageViewLoop {
 		l.queued = append(l.queued, fn)
 		l.mu.Unlock()
 	})
-	prev := imageViewWork
-	t.Cleanup(func() { imageViewWork = prev })
-	imageViewWork = func(work func()) {
+	return l
+}
+
+// newView is NewImageView with its off-loop work held for the test to
+// run.
+func (l *imageViewLoop) newView(img image.Image, o exif.Orientation) *ImageView {
+	v := NewImageView(img, o)
+	v.work = func(work func()) {
 		l.mu.Lock()
 		l.work = append(l.work, work)
 		l.mu.Unlock()
 	}
-	return l
+	return v
 }
 
 // drain runs what reached the loop and reports how much.
@@ -140,7 +145,7 @@ func TestImageViewTileWorkHoldsThePictureItReads(t *testing.T) {
 	t.Cleanup(imgcache.Default().Reset)
 	loop := newImageViewLoop(t)
 	src := newHeldPicture(largeGray(1200, 900))
-	v := NewImageView(src, exif.TopLeft)
+	v := loop.newView(src, exif.TopLeft)
 	settledView(t, loop, v, 400, 300)
 	settleRetires(t)
 	v.ZoomActualSize()
@@ -185,7 +190,7 @@ func TestImageViewTileWorkHoldsTheLevelItReads(t *testing.T) {
 	t.Cleanup(imgcache.Default().Reset)
 	loop := newImageViewLoop(t)
 	baseline := imageViewPixels.Stats().Live
-	v := NewImageView(largeGray(2400, 1800), exif.TopLeft)
+	v := loop.newView(largeGray(2400, 1800), exif.TopLeft)
 	settledView(t, loop, v, 400, 300)
 	fitted := v.shown
 	if fitted <= 0 || v.level == nil {
@@ -303,7 +308,7 @@ func firstPaintOffTheLoop(t *testing.T, o exif.Orientation) {
 	src := &countedPicture{Gray: largeGray(2400, 1800)}
 	want := wholeView(t, src.Gray, o, func(*ImageView) {}, 400, 300)
 	loop := newImageViewLoop(t)
-	v := NewImageView(src, o)
+	v := loop.newView(src, o)
 	first := paintView(t, v, 400, 300)
 	if reads := src.reads.Load(); reads > 4*400*300 {
 		t.Errorf("orientation %d: the first paint read %d of the picture's pixels, want at most 4 a device pixel", o, reads)
@@ -355,7 +360,7 @@ func TestImageViewCrossingBetweenCopiesMakesTheNewOneOffTheLoop(t *testing.T) {
 	}
 	loop := newImageViewLoop(t)
 	baseline := imageViewPixels.Stats().Live
-	v := NewImageView(src, exif.TopLeft)
+	v := loop.newView(src, exif.TopLeft)
 	settledView(t, loop, v, 400, 300)
 	coarse := v.shown
 	for _, step := range steps {
@@ -408,7 +413,7 @@ func TestImageViewCrossingBackStopsTheWorkMakingANewCopy(t *testing.T) {
 	t.Cleanup(imgcache.Default().Reset)
 	loop := newImageViewLoop(t)
 	baseline := imageViewPixels.Stats().Live
-	v := NewImageView(largeGray(2400, 1800), exif.TopLeft)
+	v := loop.newView(largeGray(2400, 1800), exif.TopLeft)
 	settledView(t, loop, v, 400, 300)
 	fitted := v.shown
 	v.SetZoom(0.2)

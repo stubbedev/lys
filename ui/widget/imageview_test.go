@@ -432,7 +432,7 @@ func TestImageViewMakesANewLevelOffTheLoop(t *testing.T) {
 	t.Cleanup(imgcache.Default().Reset)
 	loop := newImageViewLoop(t)
 	src := largeGray(2400, 1800)
-	v := NewImageView(src, exif.TopLeft)
+	v := loop.newView(src, exif.TopLeft)
 	settledView(t, loop, v, 400, 300)
 	if v.shown != v.shrinkFor(v.current().zoom) || v.shown == 0 {
 		t.Fatalf("the fitted view shows level %d", v.shown)
@@ -484,7 +484,7 @@ func TestImageViewRefinesAStandInWithoutAJump(t *testing.T) {
 
 	src := largeGray(2400, 1800)
 	small := largeGray(300, 225)
-	v := NewImageView(nil, exif.TopLeft)
+	v := loop.newView(nil, exif.TopLeft)
 	v.SetStandIn(small, image.Pt(2400, 1800), exif.TopLeft)
 	paintView(t, v, 400, 300)
 	v.SetZoom(0.5)
