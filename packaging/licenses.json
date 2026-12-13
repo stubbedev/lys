@@ -25,6 +25,7 @@
     "github.com/emersion/go-imap/v2": {"spdx": "MIT", "texts": ["LICENSE"]},
     "github.com/emersion/go-message": {"spdx": "MIT", "texts": ["LICENSE"]},
     "github.com/emersion/go-sasl": {"spdx": "MIT", "texts": ["LICENSE"]},
+    "github.com/emersion/go-smtp": {"spdx": "MIT", "texts": ["LICENSE"]},
     "github.com/gen2brain/h265": {"spdx": "MIT", "texts": ["LICENSE"]},
     "github.com/gen2brain/jxl": {"spdx": "BSD-3-Clause", "texts": ["LICENSE", "PATENTS"]},
     "github.com/geoffgarside/ber": {"spdx": "BSD-3-Clause", "texts": ["LICENSE"]},
