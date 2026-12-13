@@ -576,7 +576,7 @@ func (o *Output) Present(damage render.Region) error {
 
 func (o *Output) frameDone() error {
 	o.callbackPending = false
-	p := backend.Presentation{Time: o.presentedAt(loop.Monotonic()), Refresh: o.host.refresh, Seq: o.seq, Idle: !o.presentPending}
+	p := backend.Presentation{Time: o.presentedAt(o.backend.loop.Now()), Refresh: o.host.refresh, Seq: o.seq, Idle: !o.presentPending}
 	if o.presentPending {
 		if o.aimedAt != 0 && p.Time > o.aimedAt+o.host.refresh/2 {
 			o.budget.Missed(o.host.refresh)

@@ -190,26 +190,41 @@ func TestNestedInSway(t *testing.T) {
 }
 
 type recorder struct {
-	events []backend.Event
+	events        []backend.Event
+	presentations []backend.Presentation
 }
 
-func (r *recorder) OutputAdded(backend.Output) error                     { return nil }
-func (r *recorder) OutputRemoved(backend.Output) error                   { return nil }
-func (r *recorder) OutputChanged(backend.Output) error                   { return nil }
-func (r *recorder) OutputDamaged(backend.Output) error                   { return nil }
-func (r *recorder) Frame(backend.Output) error                           { return nil }
-func (r *recorder) Presented(backend.Output, backend.Presentation) error { return nil }
-func (r *recorder) DeviceAdded(backend.Device) error                     { return nil }
-func (r *recorder) DeviceRemoved(backend.Device) error                   { return nil }
+func (r *recorder) OutputAdded(backend.Output) error   { return nil }
+func (r *recorder) OutputRemoved(backend.Output) error { return nil }
+func (r *recorder) OutputChanged(backend.Output) error { return nil }
+func (r *recorder) OutputDamaged(backend.Output) error { return nil }
+func (r *recorder) Frame(backend.Output) error         { return nil }
+func (r *recorder) DeviceAdded(backend.Device) error   { return nil }
+func (r *recorder) DeviceRemoved(backend.Device) error { return nil }
+
+func (r *recorder) Presented(_ backend.Output, p backend.Presentation) error {
+	r.presentations = append(r.presentations, p)
+	return nil
+}
+
 func (r *recorder) Input(_ backend.Device, e backend.Event) error {
 	r.events = append(r.events, e)
 	return nil
 }
 
-func inputRig() (*Backend, *Output, *recorder) {
+const rigStart = 42 * time.Second
+
+func inputRig(t *testing.T) (*Backend, *Output, *recorder) {
+	t.Helper()
+	l, _, err := loop.NewManual(rigStart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
 	r := &recorder{}
-	b := &Backend{handler: r}
+	b := &Backend{loop: l, handler: r}
 	o := &Output{backend: b, surface: &cw.WlSurface{}, size: image.Pt(200, 100)}
+	o.clock = backend.NewFrameClock(l.Compose, func() bool { return false }, func() error { return nil }, nil)
 	b.outputs = []*Output{o}
 	return b, o, r
 }
@@ -217,7 +232,7 @@ func inputRig() (*Backend, *Output, *recorder) {
 func fixed(v float64) wire.Fixed { return wire.FixedFromFloat(v) }
 
 func TestPointerEventsAreNormalisedToTheOutput(t *testing.T) {
-	b, o, r := inputRig()
+	b, o, r := inputRig(t)
 	p := pointerEvents{&Pointer{backend: b, value120: map[cw.WlPointerAxis]int32{}}}
 	for _, err := range []error{
 		p.Motion(nil, 0, fixed(10), fixed(10)),
@@ -254,7 +269,7 @@ func TestPointerEventsAreNormalisedToTheOutput(t *testing.T) {
 }
 
 func TestKeyboardReleasesHeldKeysOnLeave(t *testing.T) {
-	b, _, r := inputRig()
+	b, _, r := inputRig(t)
 	k := keyboardEvents{&Keyboard{backend: b, pressed: map[uint32]bool{}}}
 	for _, err := range []error{
 		k.Key(nil, 0, 0, 30, cw.WlKeyboardKeyStatePressed),
@@ -278,7 +293,7 @@ func TestKeyboardReleasesHeldKeysOnLeave(t *testing.T) {
 }
 
 func TestKeymapIsReadFromTheHost(t *testing.T) {
-	b, _, _ := inputRig()
+	b, _, _ := inputRig(t)
 	k := keyboardEvents{&Keyboard{backend: b, pressed: map[uint32]bool{}}}
 	fd, err := unix.MemfdCreate("keymap", unix.MFD_CLOEXEC)
 	if err != nil {
@@ -301,7 +316,7 @@ func TestKeymapIsReadFromTheHost(t *testing.T) {
 }
 
 func TestRepeatInfoIsTheHostsLast(t *testing.T) {
-	b, _, _ := inputRig()
+	b, _, _ := inputRig(t)
 	k := keyboardEvents{&Keyboard{backend: b, pressed: map[uint32]bool{}}}
 	if rate, delay, advertised := k.Keyboard.RepeatInfo(); advertised {
 		t.Fatalf("a keyboard whose host sent no repeat_info reports %d,%d as advertised", rate, delay)
@@ -321,7 +336,7 @@ func TestRepeatInfoIsTheHostsLast(t *testing.T) {
 }
 
 func TestAHostRepeatRateOfZeroReportsNoRepeat(t *testing.T) {
-	b, _, _ := inputRig()
+	b, _, _ := inputRig(t)
 	k := keyboardEvents{&Keyboard{backend: b, pressed: map[uint32]bool{}}}
 	if err := k.RepeatInfo(nil, 0, 250); err != nil {
 		t.Fatal(err)
@@ -332,7 +347,7 @@ func TestAHostRepeatRateOfZeroReportsNoRepeat(t *testing.T) {
 }
 
 func TestTouchTracksPointsPerOutput(t *testing.T) {
-	b, o, r := inputRig()
+	b, o, r := inputRig(t)
 	tc := touchEvents{&Touch{backend: b, outputs: map[int32]*Output{}}}
 	for _, err := range []error{
 		tc.Down(nil, 0, 0, o.surface, 1, fixed(100), fixed(50)),
@@ -358,6 +373,44 @@ func TestTouchTracksPointsPerOutput(t *testing.T) {
 	}
 	if c := r.events[5].(backend.TouchCancel); c.ID != 2 {
 		t.Errorf("cancel = %+v, want the remaining point 2", c)
+	}
+}
+
+func TestHostInputAndPresentationsAreStampedByTheLoopClock(t *testing.T) {
+	b, o, r := inputRig(t)
+	p := pointerEvents{&Pointer{backend: b, value120: map[cw.WlPointerAxis]int32{}}}
+	p.output = o
+	k := keyboardEvents{&Keyboard{backend: b, pressed: map[uint32]bool{}}}
+	tc := touchEvents{&Touch{backend: b, outputs: map[int32]*Output{}}}
+	for _, err := range []error{
+		p.Motion(nil, 0, fixed(50), fixed(25)),
+		p.Button(nil, 0, 0, 272, cw.WlPointerButtonStatePressed),
+		p.Axis(nil, 0, cw.WlPointerAxisVerticalScroll, fixed(15)),
+		p.Frame(nil),
+		k.Key(nil, 0, 0, 30, cw.WlKeyboardKeyStatePressed),
+		k.Leave(nil, 0, nil),
+		tc.Down(nil, 0, 0, o.surface, 1, fixed(100), fixed(50)),
+		tc.Motion(nil, 0, 1, fixed(150), fixed(50)),
+		tc.Up(nil, 0, 0, 1),
+		tc.Frame(nil),
+		tc.Down(nil, 0, 0, o.surface, 2, fixed(100), fixed(50)),
+		tc.Cancel(nil),
+		o.frameDone(),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(r.events) != 12 {
+		t.Fatalf("events = %#v, want twelve", r.events)
+	}
+	for _, e := range r.events {
+		if got := e.Timestamp(); got != rigStart {
+			t.Errorf("%T stamped %v, want the loop's %v", e, got, rigStart)
+		}
+	}
+	if len(r.presentations) != 1 || r.presentations[0].Time != rigStart {
+		t.Fatalf("presentations = %+v, want one at the loop's %v", r.presentations, rigStart)
 	}
 }
 
