@@ -45,7 +45,7 @@ func showFailure(alert *widget.Alert, title string, err error) {
 // failurePage is a page saying title, what failed in the shell's
 // words, with err's own text as its description.
 func failurePage(font render.Font, px float64, icon, title string, err error) *widget.StatusPage {
-	return widgets.EmptyState(widgets.LabelFace{Font: font, Px: px}, icon, title, err.Error())
+	return widgets.EmptyState(widget.TextFace{Font: font, Px: px}, icon, title, err.Error())
 }
 
 // showFailureDetail puts err's own text in detail, the line a failure

@@ -39,12 +39,6 @@ type Range struct{ Min, Max float64 }
 // lys-shell slider but a few is.
 func percent() Range { return Range{Min: 0, Max: 100} }
 
-// LabelFace is the face and size a slider's value label shows in.
-type LabelFace struct {
-	Font render.Font
-	Px   float64
-}
-
 // DebouncedSlider is a slider read by a value label, by a field of the
 // caller's, or by nothing, that commits (backend writes) at most every
 // 100ms while dragged, with a trailing commit of the last value and one
@@ -127,12 +121,12 @@ func (s *pressSlider) SetPressed(on bool) {
 // NewDebouncedSlider builds a 0-100 slider read by a value label in
 // face (SetFormat, default whole percent). loop's clock times the
 // throttle and its invoke runs the trailing commit.
-func NewDebouncedSlider(value float64, face LabelFace, loop Loop) *DebouncedSlider {
+func NewDebouncedSlider(value float64, face widget.TextFace, loop Loop) *DebouncedSlider {
 	return NewRangedSlider(percent(), value, face, loop)
 }
 
 // NewRangedSlider is NewDebouncedSlider over r.
-func NewRangedSlider(r Range, value float64, face LabelFace, loop Loop) *DebouncedSlider {
+func NewRangedSlider(r Range, value float64, face widget.TextFace, loop Loop) *DebouncedSlider {
 	if face.Font == nil {
 		panic("widgets: a slider's value label needs a font; NewUnlabeledSlider builds one without a label")
 	}
@@ -222,7 +216,7 @@ type ValueText struct {
 	shown *widget.Label
 }
 
-func newValueText(face LabelFace) *ValueText {
+func newValueText(face widget.TextFace) *ValueText {
 	v := &ValueText{shown: widget.NewLabel(widget.TextFace{Font: face.Font, Px: face.Px}, "", 0)}
 	v.shown.SetAlignment(render.AlignEnd)
 	return v

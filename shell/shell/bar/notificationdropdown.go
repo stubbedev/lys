@@ -105,7 +105,7 @@ func notificationDropdown(ctx ModuleContext) widget.Widget {
 	dnd.AddAction(v.dnd)
 	dndGroup.Append(dnd)
 
-	empty, emptyIcon := widgets.EmptyStateIcon(widgets.LabelFace{Font: font, Px: px}, "ld-bell-symbolic", i18n.T("notification-dropdown-empty-title"), i18n.T("notification-dropdown-empty-description"))
+	empty, emptyIcon := widgets.EmptyStateIcon(widget.TextFace{Font: font, Px: px}, "ld-bell-symbolic", i18n.T("notification-dropdown-empty-title"), i18n.T("notification-dropdown-empty-description"))
 	v.emptyIcon = emptyIcon
 	v.empty = empty
 	v.list = widget.NewBox(widget.Column, widget.Current().Spacing, 0)
@@ -113,7 +113,7 @@ func notificationDropdown(ctx ModuleContext) widget.Widget {
 	scroll := dropdownScroll(v.list, "notification-dropdown-scroll")
 	v.scroll = scroll
 	scroll.WatchRange(v.scrolled)
-	v.failed = widgets.EmptyState(widgets.LabelFace{Font: font, Px: px}, "ld-bell-symbolic", i18n.T("notification-dropdown-error-title"), i18n.T("notification-dropdown-error-description"))
+	v.failed = widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-bell-symbolic", i18n.T("notification-dropdown-error-title"), i18n.T("notification-dropdown-error-description"))
 	v.failed.AddClass("notification-dropdown-error")
 	v.failed.SetVisible(false)
 	v.readAlert = widget.NewAlert(font, i18n.T("notification-dropdown-error-title"), "")

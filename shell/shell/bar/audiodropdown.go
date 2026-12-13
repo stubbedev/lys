@@ -344,7 +344,7 @@ func newAudioView(ctx ModuleContext) *audioView {
 	content.Append(apps, true)
 	v.main = pageStack()
 	v.main.Add("devices", content)
-	v.main.Add("empty", widgets.EmptyState(widgets.LabelFace{Font: font, Px: px}, "ld-volume-x-symbolic", i18n.T("dropdown-audio-no-devices-title"), i18n.T("dropdown-audio-no-devices-description")))
+	v.main.Add("empty", widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-volume-x-symbolic", i18n.T("dropdown-audio-no-devices-title"), i18n.T("dropdown-audio-no-devices-description")))
 
 	v.pickers[audioOutput] = newDevicePicker(v, audioOutput)
 	v.pickers[audioInput] = newDevicePicker(v, audioInput)
@@ -473,7 +473,7 @@ func newVolumeSection(v *audioView, kind audioKind) *volumeSection {
 	s.item.AddAction(ghostIconButton(widget.NewThemeIcon("ld-chevron-right-symbolic", itemIconPx), kind.pickerTitle(), openPicker, "audio-picker-open"))
 	s.Append(s.item, false)
 
-	s.slider = widgets.NewDebouncedSlider(0, widgets.LabelFace{Font: v.font, Px: v.px}, v.ctx.sliderLoop())
+	s.slider = widgets.NewDebouncedSlider(0, widget.TextFace{Font: v.font, Px: v.px}, v.ctx.sliderLoop())
 	s.slider.ValueLabel().AddClass("audio-slider-value", css.Numeric)
 	s.slider.Write = s.volumeWrite
 	s.slider.OnValue = func(float64) { s.syncMuteIcon() }
@@ -617,7 +617,7 @@ func newAppVolumes(v *audioView) *appVolumes {
 	card.AddClass("audio-app-list")
 	a.list = list
 	a.Add("apps", scrolledCard(card, "app-volumes-scroll"))
-	a.Add("empty", widgets.EmptyState(widgets.LabelFace{Font: v.font, Px: v.px}, "ld-volume-x-symbolic", i18n.T("dropdown-audio-no-apps"), ""))
+	a.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, "ld-volume-x-symbolic", i18n.T("dropdown-audio-no-apps"), ""))
 	return a
 }
 

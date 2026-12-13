@@ -237,7 +237,7 @@ func (p *livePanel) volumeControl(kind audioKind, written func(error)) *volumeCo
 	}, css.Ghost, css.Icon, css.Small)
 	c.mute.AddClass("dashboard-volume-icon")
 	c.row.AppendAligned(c.mute, false, widget.AlignCenter)
-	c.slider = widgets.NewDebouncedSlider(0, widgets.LabelFace{Font: p.font, Px: p.px}, p.ctx.sliderLoop())
+	c.slider = widgets.NewDebouncedSlider(0, widget.TextFace{Font: p.font, Px: p.px}, p.ctx.sliderLoop())
 	c.slider.ValueLabel().AddClass("dashboard-slider-value", css.Numeric)
 	c.slider.Knob.AddClass("dashboard-slider")
 	c.slider.Write = func(pct float64) func() {

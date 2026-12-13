@@ -502,7 +502,7 @@ func (v *controlCenterView) brightness() *widget.Box {
 	d := v.detail("brightness", brightnessDropdown(v.ctx))
 	failed := writeAlert(v.font, "brightness-failed")
 	var devices []brightness.Device
-	slider := widgets.NewDebouncedSlider(0, widgets.LabelFace{Font: v.font, Px: v.px}, v.ctx.sliderLoop())
+	slider := widgets.NewDebouncedSlider(0, widget.TextFace{Font: v.font, Px: v.px}, v.ctx.sliderLoop())
 	slider.ValueLabel().AddClass("dashboard-slider-value", css.Numeric)
 	slider.Knob.AddClass("dashboard-slider")
 	slider.Write = func(pct float64) func() {

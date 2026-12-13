@@ -199,7 +199,7 @@ func vcentered(col *widget.Box, kids ...widget.Widget) *widget.Box {
 
 // loadingPage is the status page the fetch shows.
 func (v *weatherView) loadingPage() widget.Widget {
-	page := widgets.EmptyState(widgets.LabelFace{Font: v.font, Px: v.px}, "ld-sun-symbolic", i18n.T("dropdown-weather-loading"), "")
+	page := widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, "ld-sun-symbolic", i18n.T("dropdown-weather-loading"), "")
 	page.AddClass("loading-weather")
 	return vcentered(widget.NewBox(widget.Column, 0, 0), page)
 }
@@ -207,7 +207,7 @@ func (v *weatherView) loadingPage() widget.Widget {
 // errorPage is the failure's status page: its reason and a retry as
 // the page's child.
 func (v *weatherView) errorPage() widget.Widget {
-	page := widgets.EmptyState(widgets.LabelFace{Font: v.font, Px: v.px}, "ld-info-symbolic", i18n.T("dropdown-weather-error-title"), "")
+	page := widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, "ld-info-symbolic", i18n.T("dropdown-weather-error-title"), "")
 	page.AddClass("error-weather")
 	v.errorText = v.label("", styling.Body, "error-text")
 	v.errorText.AddClass(css.DimLabel)

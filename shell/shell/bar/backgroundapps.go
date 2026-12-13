@@ -88,7 +88,7 @@ func backgroundAppsDropdown(ctx ModuleContext) widget.Widget {
 	v.list = list
 	v.pages = pageStack()
 	v.pages.Add("apps", growingScroll(scrolledCard(card, "")))
-	v.pages.Add("empty", widgets.EmptyState(widgets.LabelFace{Font: font, Px: px}, icon, i18n.T("dropdown-background-apps-empty"), ""))
+	v.pages.Add("empty", widgets.EmptyState(widget.TextFace{Font: font, Px: px}, icon, i18n.T("dropdown-background-apps-empty"), ""))
 	content := dropdownContent()
 	content.Append(v.pages, true)
 	v.Append(content, true)

@@ -108,7 +108,7 @@ func (r *btDropdownRoot) dropdownHidden() {
 func btNoAdapterDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
 	col := dropdownContent("bluetooth-content")
-	empty := widgets.EmptyState(widgets.LabelFace{Font: font, Px: px}, "ld-bluetooth-off-symbolic",
+	empty := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-bluetooth-off-symbolic",
 		btText("dropdown-bluetooth-no-adapter-title"), btText("dropdown-bluetooth-no-adapter-description"))
 	col.AppendAligned(empty, true, widget.AlignCenter)
 	return btShell(font, "ld-bluetooth-off-symbolic", dropdownScroll(col, "bluetooth-scroll"))
@@ -175,11 +175,11 @@ func newBtDropdown(ctx ModuleContext, src bluetooth.Source) *btDropdown {
 	d.scanningHint.AddClass(css.DimLabel)
 	d.availSection = dropdownSection(sectionLabel(font, btText("dropdown-bluetooth-available-devices")), d.availCard, d.scanningHint)
 	col.Append(d.availSection, false)
-	d.emptyNoDevices = widgets.EmptyState(widgets.LabelFace{Font: font, Px: px}, "ld-bluetooth-searching-symbolic",
+	d.emptyNoDevices = widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-bluetooth-searching-symbolic",
 		btText("dropdown-bluetooth-no-devices-title"), btText("dropdown-bluetooth-no-devices-description"))
-	d.emptyOff = widgets.EmptyState(widgets.LabelFace{Font: font, Px: px}, "ld-bluetooth-off-symbolic",
+	d.emptyOff = widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-bluetooth-off-symbolic",
 		btText("dropdown-bluetooth-off-title"), btText("dropdown-bluetooth-off-description"))
-	d.emptyNoAdapter = widgets.EmptyState(widgets.LabelFace{Font: font, Px: px}, "ld-bluetooth-off-symbolic",
+	d.emptyNoAdapter = widgets.EmptyState(widget.TextFace{Font: font, Px: px}, "ld-bluetooth-off-symbolic",
 		btText("dropdown-bluetooth-no-adapter-title"), btText("dropdown-bluetooth-no-adapter-description"))
 	// The empty state expands and centers itself.
 	col.AppendAligned(d.emptyNoDevices, true, widget.AlignCenter)

@@ -18,7 +18,7 @@ import (
 func TestEmptyStateCentersInItsPage(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	font, px := dropdownFont(ctx)
-	state, glyph := widgets.EmptyStateIcon(widgets.LabelFace{Font: font, Px: px}, "ld-play-symbolic", "No Media Playing", "Start playing media in any app to control it here, or pick a player from the list")
+	state, glyph := widgets.EmptyStateIcon(widget.TextFace{Font: font, Px: px}, "ld-play-symbolic", "No Media Playing", "Start playing media in any app to control it here, or pick a player from the list")
 	page := widget.NewBox(widget.Column, 0, 0)
 	page.Append(state, true)
 	ctx.Theme.Attach(page)

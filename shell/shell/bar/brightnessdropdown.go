@@ -98,7 +98,7 @@ func brightnessDropdown(ctx ModuleContext) widget.Widget {
 	card.AddClass("brightness-devices")
 	v.list = list
 	v.list.Append(v.displays())
-	empty := widgets.EmptyState(widgets.LabelFace{Font: font, Px: px}, brightnessDeviceIcon,
+	empty := widgets.EmptyState(widget.TextFace{Font: font, Px: px}, brightnessDeviceIcon,
 		i18n.T("dropdown-brightness-empty-title"), i18n.T("dropdown-brightness-empty-description"))
 	empty.AddClass("brightness-empty")
 	// The content holds the device list and the empty state. No
@@ -159,7 +159,7 @@ func (v *brightnessView) displays() widget.Widget {
 	v.item.SetMedia(widget.NewThemeIcon(brightnessDeviceIcon, itemIconPx), widget.MediaTile)
 	card.Append(v.item, false)
 
-	v.slider = widgets.NewDebouncedSlider(0, widgets.LabelFace{Font: v.font, Px: v.px}, v.ctx.sliderLoop())
+	v.slider = widgets.NewDebouncedSlider(0, widget.TextFace{Font: v.font, Px: v.px}, v.ctx.sliderLoop())
 	v.slider.ValueLabel().AddClass("brightness-slider-value", css.Numeric)
 	v.slider.Write = func(pct float64) func() { return v.write(v.devices, pct) }
 	body := itemBody()

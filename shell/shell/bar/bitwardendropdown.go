@@ -509,7 +509,7 @@ func (v *bitwardenView) buildVault() widget.Widget {
 	v.list = list
 	v.listSt = pageStack()
 	v.listSt.Add("items", scrolledCard(card, ""))
-	v.listSt.Add("empty", widgets.EmptyState(widgets.LabelFace{Font: v.font, Px: v.px}, "ld-shield-check-symbolic", i18n.T("dropdown-bitwarden-no-items"), ""))
+	v.listSt.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, "ld-shield-check-symbolic", i18n.T("dropdown-bitwarden-no-items"), ""))
 	page.Append(v.listSt, true)
 	v.more = v.caption(css.DimLabel)
 	page.Append(v.more, false)

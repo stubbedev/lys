@@ -281,7 +281,7 @@ func (k *kit) sliderLoop() widgets.Loop { return widgets.Loop{Invoke: k.invoke, 
 // valueSlider is the window's slider over [lo, hi], read by its value
 // label in format.
 func (k *kit) valueSlider(lo, hi float64, format func(float64) string) *widgets.DebouncedSlider {
-	d := widgets.NewRangedSlider(widgets.Range{Min: lo, Max: hi}, lo, widgets.LabelFace{Font: k.face, Px: k.textPx()}, k.sliderLoop())
+	d := widgets.NewRangedSlider(widgets.Range{Min: lo, Max: hi}, lo, widget.TextFace{Font: k.face, Px: k.textPx()}, k.sliderLoop())
 	d.ValueLabel().AddClass(css.Numeric)
 	d.SetFormat(format)
 	return k.readOf(d)
