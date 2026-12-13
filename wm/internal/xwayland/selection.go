@@ -252,26 +252,29 @@ func (m *wm) receive(src *xSource, mime string, fd int) error {
 
 func (m *wm) convert() {
 	if len(m.incoming) == 0 {
-		m.watchTransfer(false)
+		m.unwatchTransfer()
 		return
 	}
 	in := m.incoming[0]
 	xproto.ConvertSelection(m.x, m.sel, in.src.sel.atom, in.atom, m.atoms[atomWLSelection], xproto.TimeCurrentTime)
-	m.watchTransfer(true)
+	m.watchTransfer()
 }
 
-func (m *wm) watchTransfer(on bool) {
+func (m *wm) watchTransfer() {
 	if m.stall == nil {
 		return
 	}
-	var err error
-	if on {
-		err = m.stall.Arm(m.transfer)
-	} else {
-		err = m.stall.Disarm()
-	}
-	if err != nil {
+	if err := m.stall.Arm(m.transfer); err != nil {
 		m.report(fmt.Errorf("xwayland: watch an X selection transfer: %w", err))
+	}
+}
+
+func (m *wm) unwatchTransfer() {
+	if m.stall == nil {
+		return
+	}
+	if err := m.stall.Disarm(); err != nil {
+		m.report(fmt.Errorf("xwayland: stop watching an X selection transfer: %w", err))
 	}
 }
 
@@ -306,7 +309,7 @@ func (m *wm) converted(target xproto.Atom, typ xproto.Atom, value []byte, ok boo
 		xproto.DeleteProperty(m.x, m.sel, m.atoms[atomWLSelection])
 		return nil
 	}
-	return m.write(in, value, true)
+	return m.write(in, value, func() { m.finishIncoming(nil) })
 }
 
 func (m *wm) chunk(typ xproto.Atom, value []byte) error {
@@ -318,10 +321,14 @@ func (m *wm) chunk(typ xproto.Atom, value []byte) error {
 		m.finishIncoming(nil)
 		return nil
 	}
-	return m.write(in, value, false)
+	return m.write(in, value, m.nextChunk)
 }
 
-func (m *wm) write(in *incoming, value []byte, last bool) error {
+func (m *wm) nextChunk() {
+	xproto.DeleteProperty(m.x, m.sel, m.atoms[atomWLSelection])
+}
+
+func (m *wm) write(in *incoming, value []byte, written func()) error {
 	in.busy = true
 	out := in.out
 	go func() {
@@ -334,12 +341,12 @@ func (m *wm) write(in *incoming, value []byte, last bool) error {
 				return nil
 			}
 			in.busy = false
-			m.watchTransfer(true)
-			if err != nil || last {
+			m.watchTransfer()
+			if err != nil {
 				m.finishIncoming(err)
 				return nil
 			}
-			xproto.DeleteProperty(m.x, m.sel, m.atoms[atomWLSelection])
+			written()
 			return nil
 		})
 	}()
@@ -436,34 +443,41 @@ func (m *wm) requested(e xproto.SelectionRequestEvent) error {
 	}
 	m.reading++
 	go func() {
-		chunk, ended, err := readChunk(in, m.transfer)
+		r := readChunk(in, m.transfer)
 		m.loop.Hand("the first chunk of a Wayland selection", func() error {
 			m.reading--
-			return m.firstChunk(e, property, in, chunk, ended, err)
+			return m.firstChunk(e, property, in, r)
 		})
 	}()
 	return nil
 }
 
-func readChunk(in *os.File, timeout time.Duration) ([]byte, bool, error) {
+type chunkRead struct {
+	data  []byte
+	ended bool
+	err   error
+}
+
+func readChunk(in *os.File, timeout time.Duration) chunkRead {
 	if err := in.SetReadDeadline(time.Now().Add(timeout)); err != nil {
-		return nil, false, err
+		return chunkRead{err: err}
 	}
 	chunk := make([]byte, incrChunk)
 	n, err := io.ReadFull(in, chunk)
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-		return chunk[:n], true, nil
+		return chunkRead{data: chunk[:n], ended: true}
 	}
-	return chunk, false, err
+	return chunkRead{data: chunk, err: err}
 }
 
-func (m *wm) firstChunk(e xproto.SelectionRequestEvent, property xproto.Atom, in *os.File, chunk []byte, ended bool, err error) error {
-	if err != nil {
+func (m *wm) firstChunk(e xproto.SelectionRequestEvent, property xproto.Atom, in *os.File, r chunkRead) error {
+	if r.err != nil {
 		m.notifySelection(e, 0)
-		m.report(errors.Join(fmt.Errorf("xwayland: copy the Wayland selection to X: %w", err), in.Close()))
+		m.report(errors.Join(fmt.Errorf("xwayland: copy the Wayland selection to X: %w", r.err), in.Close()))
 		return nil
 	}
-	if ended {
+	chunk := r.data
+	if r.ended {
 		xproto.ChangeProperty(m.x, xproto.PropModeReplace, e.Requestor, property, e.Target, 8, uint32(len(chunk)), chunk) //nolint:gosec // at most one chunk
 		m.notifySelection(e, property)
 		if err := in.Close(); err != nil {
@@ -513,13 +527,14 @@ func (m *wm) readMore(key outKey, o *outgoing) {
 	o.reading = true
 	src := o.src
 	go func() {
-		chunk, ended, err := readChunk(src, m.transfer)
+		r := readChunk(src, m.transfer)
 		m.loop.Hand("a further chunk of the Wayland selection", func() error {
 			o.reading = false
 			if m.outgoing[key] != o {
 				return nil
 			}
-			o.total += len(chunk)
+			o.total += len(r.data)
+			err := r.err
 			if err == nil && o.total > maxSelection {
 				err = fmt.Errorf("the selection is larger than %d bytes", maxSelection)
 			}
@@ -528,8 +543,8 @@ func (m *wm) readMore(key outKey, o *outgoing) {
 				m.report(fmt.Errorf("xwayland: copy the Wayland selection to X: %w", err))
 				return nil
 			}
-			o.pending = chunk
-			if ended {
+			o.pending = r.data
+			if r.ended {
 				if err := o.close(); err != nil {
 					m.report(fmt.Errorf("xwayland: close a selection transfer to X: %w", err))
 				}
