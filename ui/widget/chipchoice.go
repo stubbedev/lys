@@ -56,9 +56,6 @@ func (c *ChoiceChip) Role() Role {
 // a11yPressed implements a11yPresser.
 func (c *ChoiceChip) a11yPressed() bool { return c.checked && c.group.mode == ChooseMany }
 
-// a11yChecked is the radio state Describe reports.
-func (c *ChoiceChip) a11yChecked() bool { return c.checked && c.group.mode == ChooseOne }
-
 // tabStandIn implements tabSkipper: in a ChooseOne row every chip
 // stands for the row's one stop, and for the row itself while no chip
 // can be that stop.

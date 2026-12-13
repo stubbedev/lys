@@ -294,9 +294,9 @@ func Describe(w Widget) A11yState {
 	if b, ok := w.(Boundser); ok {
 		st.Bounds = b.Bounds()
 	}
-	// The derived name goes through an interface, not the type switch
-	// below, so a consumer type embedding a Button (a toggle that adds
-	// behavior) keeps the name GTK would give it.
+	// The derived name and content go through interfaces, so a consumer
+	// type embedding a Button (a toggle that adds behavior) keeps the
+	// name GTK would give it.
 	if n, ok := w.(a11yNamer); ok && st.Name == "" {
 		st.Name = n.a11yName()
 	}
@@ -309,51 +309,90 @@ func Describe(w Widget) A11yState {
 	if l, ok := w.(AccessibleLeveler); ok {
 		st.Level = l.AccessibleLevel()
 	}
-	switch v := w.(type) {
-	case *Label:
-		st.Text = v.Text()
-	case *RichLabel:
-		st.Text = v.Text()
-	case *Entry:
-		st.Editable = v.editable()
-		st.Text = v.Text()
-		st.Caret = v.Cursor()
-		st.SelStart, st.SelEnd, st.HasSelection = v.Selection()
-	case *TextArea:
-		st.Editable = v.editable()
-		st.Multiline = true
-		st.Text = v.Text()
-		st.Caret, st.SelStart, st.SelEnd, st.HasSelection = textAreaOffsets(v)
-	case *CodeLines:
-		st.Multiline = true
-		st.Text = v.Text().Text()
-	case *InputOTP:
-		st.Editable = IsEnabled(v)
-		st.Text = v.Code()
-		st.Caret = v.caret
-	case *Slider:
-		st.Min, st.Max, st.Value, st.Step = v.min, v.max, v.value, v.step
-	case *Switch:
-		st.Checked = v.On()
-	case *CheckButton:
-		st.Checked = v.Checked()
-	case *ChoiceChip:
-		st.Checked = v.a11yChecked()
-	case *ProgressBar:
-		st.Min, st.Max, st.Value = 0, 1, v.Value()
-	case *LevelBar:
-		st.Min, st.Max, st.Value = 0, 1, v.Value()
-	case *ProgressRing:
-		st.Min, st.Max, st.Value = 0, 1, v.Value()
-	case *Scroll:
-		st.Role = RoleScrollArea
-	case *List:
-		st.Role = RoleList
-	case *Menu:
-		st.Role = RoleMenu
-	case *Notebook:
-		st.Role = RoleTabList
+	if c, ok := w.(a11yContenter); ok {
+		st = c.a11yContent(st)
 	}
+	return st
+}
+
+// a11yContenter is a widget whose content assistive technology reads:
+// its text, value or checked state, promoted like a11yNamer to the
+// types that embed one, so a spin button or a search entry reads as
+// the entry it is.
+type a11yContenter interface{ a11yContent(st A11yState) A11yState }
+
+func (l *Label) a11yContent(st A11yState) A11yState {
+	st.Text = l.Text()
+	return st
+}
+
+func (l *RichLabel) a11yContent(st A11yState) A11yState {
+	st.Text = l.Text()
+	return st
+}
+
+func (e *Entry) a11yContent(st A11yState) A11yState {
+	st.Editable = e.editable()
+	st.Text = e.Text()
+	st.Caret = e.Cursor()
+	st.SelStart, st.SelEnd, st.HasSelection = e.Selection()
+	return st
+}
+
+func (t *TextArea) a11yContent(st A11yState) A11yState {
+	st.Editable = t.editable()
+	st.Multiline = true
+	st.Text = t.Text()
+	st.Caret, st.SelStart, st.SelEnd, st.HasSelection = textAreaOffsets(t)
+	return st
+}
+
+func (c *CodeLines) a11yContent(st A11yState) A11yState {
+	st.Multiline = true
+	st.Text = c.Text().Text()
+	return st
+}
+
+func (o *InputOTP) a11yContent(st A11yState) A11yState {
+	st.Editable = IsEnabled(o)
+	st.Text = o.Code()
+	st.Caret = o.caret
+	return st
+}
+
+func (s *Slider) a11yContent(st A11yState) A11yState {
+	st.Min, st.Max, st.Value, st.Step = s.min, s.max, s.value, s.step
+	return st
+}
+
+func (s *Switch) a11yContent(st A11yState) A11yState {
+	st.Checked = s.On()
+	return st
+}
+
+func (c *CheckButton) a11yContent(st A11yState) A11yState {
+	st.Checked = c.Checked()
+	return st
+}
+
+// A chip reads as a checked radio button in a choose-one group.
+func (c *ChoiceChip) a11yContent(st A11yState) A11yState {
+	st.Checked = c.checked && c.group.mode == ChooseOne
+	return st
+}
+
+func (p *ProgressBar) a11yContent(st A11yState) A11yState {
+	st.Min, st.Max, st.Value = 0, 1, p.Value()
+	return st
+}
+
+func (l *LevelBar) a11yContent(st A11yState) A11yState {
+	st.Min, st.Max, st.Value = 0, 1, l.Value()
+	return st
+}
+
+func (p *ProgressRing) a11yContent(st A11yState) A11yState {
+	st.Min, st.Max, st.Value = 0, 1, p.Value()
 	return st
 }
 

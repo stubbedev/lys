@@ -342,3 +342,29 @@ func TestAnimationFramesLeaveTheA11yGeneration(t *testing.T) {
 		t.Error("a label's new text left the accessibility generation")
 	}
 }
+
+// A widget built on an Entry reads as that entry: its text, caret and
+// editability reach assistive technology; a label reads as text but
+// takes none.
+func TestEntryWrappersDescribeTheirText(t *testing.T) {
+	face := goldenFace(t)
+	search := NewSearchEntry(face, 14, "Search")
+	search.SetText("lys")
+	spin := NewSpinButton(face, 14, render.RGB(0, 0, 0), 0, 10, 1, 0)
+	spin.SetValue(7)
+	edit := NewEditableLabel(face, 14, render.RGB(0, 0, 0), "name")
+	edit.StartEditing()
+	for _, c := range []struct {
+		name string
+		w    Widget
+		text string
+	}{{"search entry", search, "lys"}, {"spin button", spin, "7"}, {"editable label", edit, "name"}} {
+		st := Describe(c.w)
+		if st.Text != c.text || !st.Editable || st.Caret != len([]rune(c.text)) {
+			t.Errorf("%s: text %q editable %v caret %d, want %q editable with the caret at its end", c.name, st.Text, st.Editable, st.Caret, c.text)
+		}
+	}
+	if st := Describe(NewLabel(face, 14, "plain", 0)); st.Text != "plain" || st.Editable {
+		t.Errorf("label: text %q editable %v, want its text and not editable", st.Text, st.Editable)
+	}
+}
