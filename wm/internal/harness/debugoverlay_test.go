@@ -81,7 +81,7 @@ func tracing(cfg *compositor.Config) {
 		if err != nil {
 			return nil, err
 		}
-		return frametrace.Create(out, frametrace.Header{Backend: "headless", Renderer: "soft"}, nil, frametrace.Clock{Now: now}, cfg.Report)
+		return frametrace.Create(out, frametrace.Header{Backend: "headless", Renderer: "soft"}, frametrace.Env{Clock: frametrace.Clock{Now: now}, Process: frametrace.Self(), Report: cfg.Report})
 	}
 }
 

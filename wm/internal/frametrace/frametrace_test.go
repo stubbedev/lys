@@ -2,6 +2,8 @@ package frametrace
 
 import (
 	"errors"
+	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -91,20 +93,21 @@ func newTraceRig(t *testing.T, h Header, sync func(r *rig) Sync) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := Create(out, h, s, Clock{
+	process := Self()
+	process.ReadMem = func(m *runtime.MemStats) {
+		g.mems++
+		runtime.ReadMemStats(m)
+	}
+	r, err := Create(out, h, Env{Sync: s, Clock: Clock{
 		Now: func() time.Duration { return g.now },
 		Signal: func(fd int) (time.Duration, bool, error) {
 			g.last = fd
 			at, ok := g.signal[0]
 			return at, ok, nil
 		},
-	}, func(err error) { g.errs = append(g.errs, err) })
+	}, Process: process, Report: func(err error) { g.errs = append(g.errs, err) }})
 	if err != nil {
 		t.Fatal(err)
-	}
-	r.readMem = func(m *runtime.MemStats) {
-		g.mems++
-		runtime.ReadMemStats(m)
 	}
 	g.r = r
 	return g
@@ -650,5 +653,75 @@ func TestWorkBetweenFramesCountsForItsRunButNoFrame(t *testing.T) {
 	}
 	if s.Frames != 2 || s.CPU.Samples != 2 || s.Presented != 2 {
 		t.Fatalf("summary = %+v, want the work between frames counted as no frame", s)
+	}
+}
+
+type fakeThreadIO struct {
+	reads  uint64
+	writes uint64
+}
+
+func (f *fakeThreadIO) ReadAt(p []byte, off int64) (int, error) {
+	f.reads += ownIOReads
+	n := copy(p, fmt.Sprintf("rchar: 1\nsyscr: %d\nsyscw: %d\n", f.reads, f.writes))
+	return n, io.EOF
+}
+
+func (f *fakeThreadIO) Close() error { return nil }
+
+func TestAFrameCountsTheFileIOTheInjectedThreadCountersReport(t *testing.T) {
+	runtime.LockOSThread()
+	t.Cleanup(runtime.UnlockOSThread)
+	counters := &fakeThreadIO{}
+	opened := 0
+	process := Self()
+	process.ThreadIO = func() (ThreadCounters, error) {
+		opened++
+		return counters, nil
+	}
+	now := time.Second
+	var errs []error
+	out, err := os.Create(filepath.Join(t.TempDir(), "trace"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := Create(out, Header{}, Env{Clock: Clock{Now: func() time.Duration { return now }}, Process: process, Report: func(err error) { errs = append(errs, err) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ reads, writes uint64 }{{3, 2}, {0, 0}} {
+		r.Begin("A", Cost{})
+		counters.reads += c.reads
+		counters.writes += c.writes
+		r.End("A", true, Cost{})
+		now += refresh
+		r.Presented("A", backend.Presentation{Time: now, Refresh: refresh})
+	}
+	if err := r.Close(); err != nil || len(errs) > 0 {
+		t.Fatalf("closing the trace = %v, reported %v", err, errs)
+	}
+	f, err := os.Open(out.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	_, frames, err := Read(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(frames) != 2 || frames[0].Cost.FileIO != 5 || frames[1].Cost.FileIO != 0 || opened != 1 {
+		t.Fatalf("frames %+v after opening the counters %d times, want 5 then 0 I/O calls from one open", frames, opened)
+	}
+}
+
+func TestATraceWithoutThreadCountersIsRefused(t *testing.T) {
+	out, err := os.Create(filepath.Join(t.TempDir(), "trace"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	process := Self()
+	process.ThreadIO = nil
+	if _, err := Create(out, Header{}, Env{Clock: Clock{Now: func() time.Duration { return 0 }}, Process: process, Report: func(error) {}}); err == nil {
+		t.Fatal("a trace without thread I/O counters was created")
 	}
 }

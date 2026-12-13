@@ -104,6 +104,31 @@ type Clock struct {
 	Signal func(fd int) (time.Duration, bool, error)
 }
 
+type ThreadCounters interface {
+	io.ReaderAt
+	io.Closer
+}
+
+type Process struct {
+	ThreadIO func() (ThreadCounters, error)
+	ReadMem  func(*runtime.MemStats)
+}
+
+func Self() Process {
+	return Process{ThreadIO: openThreadIO, ReadMem: runtime.ReadMemStats}
+}
+
+func openThreadIO() (ThreadCounters, error) {
+	return os.Open(ioStatPath)
+}
+
+type Env struct {
+	Sync    Sync
+	Clock   Clock
+	Process Process
+	Report  func(error)
+}
+
 type pending struct {
 	Frame
 	fd        int
@@ -142,20 +167,23 @@ type Recorder struct {
 	free    chan []Frame
 	done    chan error
 	out     io.WriteCloser
-	ioStat  *os.File
+	ioStat  ThreadCounters
 	ioTid   int
 	ioBuf   [ioStatSize]byte
 	mem     runtime.MemStats
 	stats   *runtimeStats
 	allocs  bool
-	readMem func(*runtime.MemStats)
+	process Process
 	// ownWaits counts the GPU waits the recorder made itself, timing a
 	// frame where the renderer has no fence to hand, not yet taken out of
 	// a frame's cost.
 	ownWaits uint64
 }
 
-func Create(out io.WriteCloser, h Header, sync Sync, clock Clock, report func(error)) (*Recorder, error) {
+func Create(out io.WriteCloser, h Header, env Env) (*Recorder, error) {
+	if env.Clock.Now == nil || env.Process.ThreadIO == nil || env.Process.ReadMem == nil || env.Report == nil {
+		return nil, errors.Join(errors.New("frametrace: Env needs Clock.Now, Process.ThreadIO, Process.ReadMem and Report"), out.Close())
+	}
 	line, err := json.Marshal(h)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("frametrace: encode the header: %w", err), out.Close())
@@ -164,8 +192,8 @@ func Create(out io.WriteCloser, h Header, sync Sync, clock Clock, report func(er
 		return nil, errors.Join(fmt.Errorf("frametrace: write the header: %w", err), out.Close())
 	}
 	r := &Recorder{
-		clock: clock, sync: sync, report: report, out: out, tracks: map[string]*track{}, stats: newRuntimeStats(),
-		allocs: h.Allocs, readMem: runtime.ReadMemStats,
+		clock: env.Clock, sync: env.Sync, report: env.Report, out: out, tracks: map[string]*track{}, stats: newRuntimeStats(),
+		allocs: h.Allocs, process: env.Process,
 		chunk: make([]Frame, 0, chunkFrames), full: make(chan []Frame, writerChunks), free: make(chan []Frame, writerChunks), done: make(chan error, 1),
 	}
 	go r.write()
@@ -198,7 +226,7 @@ func (r *Recorder) write() {
 
 func (r *Recorder) usage(output string) (allocs, fileIO uint64) {
 	if r.allocs {
-		r.readMem(&r.mem)
+		r.process.ReadMem(&r.mem)
 		allocs = r.mem.Mallocs
 	}
 	if err := r.followThread(output); err != nil {
@@ -226,7 +254,7 @@ func (r *Recorder) followThread(output string) error {
 		moved = errors.Join(moved, r.ioStat.Close())
 		r.ioStat = nil
 	}
-	ioStat, err := os.Open(ioStatPath)
+	ioStat, err := r.process.ThreadIO()
 	if err != nil {
 		return errors.Join(moved, fmt.Errorf("frametrace: open the I/O counters of thread %d for %s: %w", tid, output, err))
 	}

@@ -549,5 +549,5 @@ func (r *startup) openFrameTrace(path string, now func() time.Duration) (*framet
 	if err != nil {
 		return nil, fmt.Errorf("frame trace: create %s: %w", path, err)
 	}
-	return frametrace.Create(out, h, sync, frametrace.Clock{Now: now, Signal: kdrm.SyncFileSignalTime}, r.cfg.Report)
+	return frametrace.Create(out, h, frametrace.Env{Sync: sync, Clock: frametrace.Clock{Now: now, Signal: kdrm.SyncFileSignalTime}, Process: frametrace.Self(), Report: r.cfg.Report})
 }

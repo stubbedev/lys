@@ -62,7 +62,7 @@ func newCostScene(t *testing.T, start gpuStarter) *costScene {
 			if err != nil {
 				return nil, err
 			}
-			return frametrace.Create(out, frametrace.Header{Backend: "headless", Allocs: true}, nil, frametrace.Clock{Now: func() time.Duration { return time.Since(began) }}, cfg.Report)
+			return frametrace.Create(out, frametrace.Header{Backend: "headless", Allocs: true}, frametrace.Env{Clock: frametrace.Clock{Now: func() time.Duration { return time.Since(began) }}, Process: frametrace.Self(), Report: cfg.Report})
 		}
 	}, benchMode)
 	s.c = testclient.Connect(t, s.h.Socket())

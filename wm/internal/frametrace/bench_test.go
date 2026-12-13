@@ -26,10 +26,10 @@ func BenchmarkRecorderFrame(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	r, err := Create(out, Header{}, benchSync{}, Clock{
+	r, err := Create(out, Header{}, Env{Sync: benchSync{}, Clock: Clock{
 		Now:    func() time.Duration { return now },
 		Signal: func(int) (time.Duration, bool, error) { return now, true, nil },
-	}, func(err error) { b.Error(err) })
+	}, Process: Self(), Report: func(err error) { b.Error(err) }})
 	if err != nil {
 		b.Fatal(err)
 	}
