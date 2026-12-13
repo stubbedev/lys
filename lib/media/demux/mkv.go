@@ -206,6 +206,7 @@ type mkvFile struct {
 	infos        []Track
 	firstCluster int64
 	meta         metadata
+	names        mkvTags
 
 	cur       mkvCursor
 	blk       mkvBlock
@@ -268,7 +269,7 @@ func openMKV(src *source) (*mkvFile, bool, error) {
 
 func (m *mkvFile) readMetadata() error {
 	seeks := map[matroska.ID]int64{}
-	var info, tracks, cues, attachments bool
+	var info, tracks, cues, attachments, tags bool
 	m.firstCluster = m.segEnd
 	parse := func(e element) error {
 		if e.size == unknownSize {
@@ -294,6 +295,9 @@ func (m *mkvFile) readMetadata() error {
 		case matroska.Cues:
 			cues = true
 			return m.parseCues(b)
+		case matroska.Tags:
+			tags = true
+			return m.names.parseTags(b)
 		}
 		return nil
 	}
@@ -310,7 +314,7 @@ func (m *mkvFile) readMetadata() error {
 			return fmt.Errorf("element %x at offset %d of unknown size: %w", uint32(e.id), off, ErrMalformed)
 		}
 		switch e.id {
-		case matroska.SeekHead, matroska.Info, matroska.Tracks, matroska.Cues, matroska.Attachments:
+		case matroska.SeekHead, matroska.Info, matroska.Tracks, matroska.Cues, matroska.Attachments, matroska.Tags:
 			if err := parse(e); err != nil {
 				return err
 			}
@@ -320,7 +324,7 @@ func (m *mkvFile) readMetadata() error {
 	for _, want := range []struct {
 		id   matroska.ID
 		done *bool
-	}{{matroska.Info, &info}, {matroska.Tracks, &tracks}, {matroska.Cues, &cues}, {matroska.Attachments, &attachments}} {
+	}{{matroska.Info, &info}, {matroska.Tracks, &tracks}, {matroska.Cues, &cues}, {matroska.Attachments, &attachments}, {matroska.Tags, &tags}} {
 		pos, ok := seeks[want.id]
 		if *want.done || !ok {
 			continue
@@ -339,6 +343,7 @@ func (m *mkvFile) readMetadata() error {
 	if !tracks {
 		return fmt.Errorf("no Tracks element: %w", ErrMalformed)
 	}
+	m.names.offer(&m.meta)
 	m.infos = make([]Track, len(m.trs))
 	for i, t := range m.trs {
 		sortCues(t.cues)
@@ -461,6 +466,8 @@ func (m *mkvFile) parseInfo(b []byte) error {
 			m.scale, err = ebmlUint(p)
 		case matroska.Duration:
 			dur, err = ebmlFloat(p)
+		case mkvTitle:
+			m.names.segmentTitle = validUTF8(p)
 		}
 		return err
 	})

@@ -432,8 +432,11 @@ func (f *File) Cover() []byte {
 // the file gives: from an ID3v2 tag (of an MP3 file, or the ID3 chunk
 // of a WAV or AIFF file), an ID3v1 tag ending an MP3 or FLAC file,
 // Vorbis comments (of FLAC, Vorbis and Opus), an MP4 item list, a WAV
-// file's LIST INFO chunk, an AIFF file's NAME and AUTH chunks or a CAF
-// file's info chunk. A Matroska file's tags are not read.
+// file's LIST INFO chunk, an AIFF file's NAME and AUTH chunks, a CAF
+// file's info chunk or a Matroska file's Tags and segment title: a
+// track's TITLE and ARTIST before the album's, the album's TITLE its
+// album where it is not the title, and a tag naming an edition, chapter
+// or attachment not at all.
 func (f *File) Tags() Tags {
 	return f.c.metadata().tags
 }
