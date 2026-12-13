@@ -673,7 +673,8 @@ func (a *Application) openWindow(w *Window, cfg WindowConfig) (*hostWindow, erro
 		keyCapture:  cfg.KeyCapture,
 		blur:        cfg.BackgroundBlur,
 		onPresented: cfg.OnPresented,
-	}, cfg.OnClosed, w.kind)
+		onClosed:    cfg.OnClosed,
+	}, w.kind)
 	if err != nil {
 		return nil, err
 	}
@@ -782,7 +783,8 @@ func (a *Application) openLayer(l *LayerWindow, cfg LayerConfig) (*hostWindow, e
 		keyCapture:  cfg.KeyCapture,
 		blur:        cfg.BackgroundBlur,
 		onPresented: cfg.OnPresented,
-	}, cfg.OnClosed, layerMotion(cfg))
+		onClosed:    cfg.OnClosed,
+	}, layerMotion(cfg))
 	if err != nil {
 		return nil, err
 	}
@@ -833,11 +835,10 @@ func (h *layerHost) Size() (int, int) {
 // toplevels open and close instantly — while KindOverlay (layer
 // surfaces) and KindDialog get enter/exit tweens whose exit keeps the
 // loop alive until it lands.
-func (a *Application) newWindow(host surfaceOwner, scale int, root widget.Widget, hooks windowHooks, onClosed func(), animKind surfx.Kind) (*hostWindow, error) {
-	hooks.onClosed = onClosed
+func (a *Application) newWindow(host surfaceOwner, scale int, root widget.Widget, hooks windowHooks, animKind surfx.Kind) (*hostWindow, error) {
 	ov := windowRoot(root)
 	ov.SetOn(a.inspectOn)
-	w, err := newHostWindow(a.sess, host, scale, ov, hooks, a.dnd, a.primary, &a.anim, animKind)
+	w, err := a.newHostWindow(host, scale, ov, hooks, animKind)
 	if err != nil {
 		return nil, err
 	}
@@ -1364,11 +1365,10 @@ func (a *Application) updateTip(tip *tooltipCtl, router *widget.Router, now time
 		if !ok {
 			return nil, nil
 		}
-		at := pointer()
 		// A nil *popup.Popup must not be wrapped: the interface
 		// would carry a typed nil that the nil checks below let
 		// through to a dereference.
-		tp, pc := openTooltip(a.sess, &a.anim, a.popupRenderer(), p, a.resolveFace(nil), a.tooltipOpts, frac120, at.X, at.Y, h, text)
+		tp, pc := a.openTooltip(p, frac120, pointer(), h, text)
 		if tp == nil {
 			return nil, nil
 		}

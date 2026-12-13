@@ -264,7 +264,11 @@ func opaqueFor(background render.Color, opaque bool) bool {
 	return opaque || background.A() == 255
 }
 
-func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int, root widget.Widget, hooks windowHooks, dnd *dragdrop.Controller, primary *primarySelection, clock *anim.Clock, animKind surfx.Kind) (*hostWindow, error) {
+// newHostWindow builds the loop state of one window on host, joined to
+// the application's session, drag-and-drop, primary selection and
+// animation clock.
+func (a *Application) newHostWindow(host surfaceOwner, initialScale int, root widget.Widget, hooks windowHooks, animKind surfx.Kind) (*hostWindow, error) {
+	sess, dnd := a.sess, a.dnd
 	if initialScale < 1 {
 		initialScale = 1
 	}
@@ -275,7 +279,7 @@ func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int,
 		scale:     initialScale,
 		router:    &widget.Router{Root: root},
 		dnd:       dnd,
-		anim:      clock,
+		anim:      &a.anim,
 		tip:       &tooltipCtl{since: time.Now()},
 		dirty:     true,
 	}
@@ -297,7 +301,7 @@ func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int,
 	if animKind != surfx.KindStill {
 		w.morph = widget.NewMorph(root)
 		w.router.Root = w.morph
-		w.fx = surfx.NewCoordinator(clock, animKind, w, func() bool { return widget.Current().Moves() })
+		w.fx = surfx.NewCoordinator(w.anim, animKind, w, func() bool { return widget.Current().Moves() })
 	}
 	// Toplevel hosts carry the size limits, the resize grab, and the
 	// decoration state; layer surfaces implement none of it.
@@ -354,7 +358,7 @@ func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int,
 		startResize: w.startResize,
 		startMove:   w.startMove,
 		entered:     w.oweSpare,
-		primary:     primary,
+		primary:     a.primary,
 	}
 	// The edge probe exists only where the resize grab does (toplevels);
 	// layer surfaces stay pure widgets.

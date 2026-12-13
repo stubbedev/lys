@@ -7,10 +7,8 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/xdg"
 
-	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/popup"
 	"github.com/stubbedev/lys/ui/internal/surfx"
-	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -228,7 +226,8 @@ func tooltipAnchor(hover widget.Widget, pointerX, pointerY int, window render.Re
 // use, without a second wayland dispatcher. Tooltips are ungrabbed
 // (NoGrab), so the fades never hold input hostage. A hovered widget
 // with markup (SetTooltipMarkup) renders through a RichLabel.
-func openTooltip(sess *wlsession.Session, clock *anim.Clock, gpu popup.Renderer, parent tooltipParent, face *render.Typeface, opts TooltipOptions, frac120 uint32, pointerX, pointerY int, hover widget.Widget, text string) (*popup.Popup, *popup.Painter) {
+func (a *Application) openTooltip(parent tooltipParent, frac120 uint32, pointer widget.Point, hover widget.Widget, text string) (*popup.Popup, *popup.Painter) {
+	face, opts := a.resolveFace(nil), a.tooltipOpts
 	if face == nil {
 		debug.Log("input", "tooltip unavailable: no face")
 		return nil, nil
@@ -244,8 +243,8 @@ func openTooltip(sess *wlsession.Session, clock *anim.Clock, gpu popup.Renderer,
 	size := widget.SizeWithin(box, widget.Size{W: maxW, H: maxH})
 	widget.ArrangeAsChild(box, render.Rect{W: size.W, H: size.H})
 	gutter := popup.MotionOutset(surfx.KindTooltip, popup.GravityBottom, size, widget.PaintReach(box)).Max()
-	anchor := tooltipAnchor(hover, pointerX, pointerY, render.Rect{W: parent.w, H: parent.h})
-	tp, err := popup.New(sess, clock, popup.Config{
+	anchor := tooltipAnchor(hover, pointer.X, pointer.Y, render.Rect{W: parent.w, H: parent.h})
+	tp, err := popup.New(a.sess, &a.anim, popup.Config{
 		Parent:       parent.xdg,
 		LayerParent:  parent.layer,
 		ParentMargin: parent.margin,
@@ -267,7 +266,7 @@ func openTooltip(sess *wlsession.Session, clock *anim.Clock, gpu popup.Renderer,
 	// the state machine re-seals on dismissal, and later commits keep
 	// the region (double-buffered state persists until changed).
 	tp.SealInput()
-	painter := tp.NewPainter(sess, gpu, frac120, box, widget.Current().Surface)
+	painter := tp.NewPainter(a.sess, a.popupRenderer(), frac120, box, widget.Current().Surface)
 	debug.Log("input", "tooltip open %q under %+v", text, anchor)
 	return tp, painter
 }

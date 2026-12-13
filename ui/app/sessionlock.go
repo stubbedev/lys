@@ -305,7 +305,8 @@ func (a *Application) newLockWindow(lock *sessionlock.Lock, out *Output, content
 		onPress:    content.OnPress,
 		onMove:     content.OnPointerMove,
 		onKey:      content.OnKey,
-	}, content.OnClosed, surfx.KindStill)
+		onClosed:   content.OnClosed,
+	}, surfx.KindStill)
 	if err != nil {
 		return nil, err
 	}
