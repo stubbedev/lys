@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/ui/app"
 
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
+	"github.com/stubbedev/lys/shell/service/fileindex"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/answer"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -91,6 +92,11 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		OpenFile:    quicklook.Opener(application),
 		QuickLook:   quicklook.Of(application, ui.sheet, func() *app.Output { return quicklook.FirstOutput(outputs()) }),
 		OpenHistory: func() (*engine.History, error) { return engine.OpenHistory(ui.clock.Now) },
+		FireHook: func(command string, hook engine.HookContext) {
+			engine.FireHook(ctx.Spawner, command, hook)
+		},
+		OpenFileIndex: fileindex.Open,
+		ShowItem:      engine.ShowItem,
 		OpenFrecency: func() (*search.Frecency, error) {
 			path, ok := search.FrecencyPath()
 			if !ok {
@@ -184,8 +190,8 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 // panelExtras is what the search panel draws on beyond the module
 // context: the browsers' bookmarks and history, the currency rates and
 // the compositor's windows (each nil without one), the clipboard history
-// and the vault mode (nil without them), the clock, and how to open the wallpaper
-// picker (nil without one).
+// and the vault mode (nil without them), the clock, how to open the wallpaper
+// picker (nil without one), and the desktop's app index.
 type panelExtras struct {
 	browser        *search.BrowserIndex
 	rates          *answer.Rates

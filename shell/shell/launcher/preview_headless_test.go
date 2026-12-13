@@ -77,7 +77,7 @@ func startHeadlessPreview(t *testing.T) *headlessPreview {
 	}
 	cfg.Launcher.Search.Providers = []config.LauncherSearchProvider{config.SearchFiles}
 	var layers []*app.LayerWindow
-	s := New(Deps{
+	s := New(systemEdges(Deps{
 		MIME:    mime.Load(xdg.OS.DataSearchPath()),
 		Getenv:  os.Getenv,
 		Emoji:   modes.EmojiTable(os.Getenv),
@@ -102,7 +102,7 @@ func startHeadlessPreview(t *testing.T) *headlessPreview {
 		Search: func() search.Deps {
 			return search.Deps{Getenv: os.Getenv, Now: time.Now, Env: search.Env{Spawn: func([]string) {}, SpawnShell: func(string) {}, Open: func(string) error { return nil }}}
 		},
-	})
+	}))
 	var editor *widget.Label
 	var win *app.Window
 	if err := apptest.On(a, func() (err error) {

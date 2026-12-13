@@ -66,7 +66,7 @@ func startHeadlessPanel(t *testing.T) *headlessPanel {
 	focused := make(chan string, 1)
 	var layer *app.LayerWindow
 	var layers []*app.LayerWindow
-	s := New(Deps{
+	s := New(systemEdges(Deps{
 		MIME:   mime.Load(xdg.OS.DataSearchPath()),
 		Getenv: os.Getenv,
 		Emoji:  modes.EmojiTable(os.Getenv),
@@ -89,7 +89,7 @@ func startHeadlessPanel(t *testing.T) *headlessPanel {
 		Search: func() search.Deps {
 			return search.Deps{Getenv: os.Getenv, Now: time.Now, Env: search.Env{Spawn: func([]string) {}, SpawnShell: func(string) {}}, Windows: headlessWindows{focused: focused}}
 		},
-	})
+	}))
 	mode := SearchMode
 	rows := make(chan []string)
 	close(rows)

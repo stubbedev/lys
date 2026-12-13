@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
+	"github.com/stubbedev/lys/shell/service/fileindex"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
@@ -224,6 +225,8 @@ func newHarness(t *testing.T) *harness {
 				h.hookInputs = append(h.hookInputs, ctx.Input)
 			}
 		},
+		OpenFileIndex: fileindex.Open,
+		ShowItem:      engine.ShowItem,
 	})
 	t.Cleanup(h.stop)
 	return h

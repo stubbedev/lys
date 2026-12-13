@@ -87,7 +87,7 @@ func TestTheFrecencyStoreOpensOnceAcrossPanels(t *testing.T) {
 func TestKeptSourcesFollowTheSurfacesWatch(t *testing.T) {
 	h := newPanelHarness(t)
 	var watched [][]string
-	h.s = New(Deps{
+	h.s = New(systemEdges(Deps{
 		MIME:   mime.Load(xdg.OS.DataSearchPath()),
 		Getenv: os.Getenv,
 		Emoji:  modes.EmojiTable(os.Getenv),
@@ -95,7 +95,7 @@ func TestKeptSourcesFollowTheSurfacesWatch(t *testing.T) {
 		Invoke: h.loop.invoke, After: h.s.d.After, Config: h.s.d.Config, Open: h.s.d.Open, Font: h.s.d.Font, QuickLook: h.s.d.QuickLook,
 		Search: h.s.d.Search, MonitorWidth: h.s.d.MonitorWidth,
 		Watch: recordWatch(func(paths []string) { watched = append(watched, paths) }),
-	})
+	}))
 	h.cfg.Launcher.Search.Providers = append(h.cfg.Launcher.Search.Providers, config.SearchScripts)
 	for range 2 {
 		h.openPanel()

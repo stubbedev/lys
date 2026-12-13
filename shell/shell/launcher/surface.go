@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -115,8 +116,8 @@ type Deps struct {
 	// Emoji is the emoji table the grid and the emoji mode show
 	// (modes.EmojiTable).
 	Emoji func() []modes.Emoji
-	// FireHook runs a -on-* hook (engine.FireHook through Spawner by
-	// default; a test seam).
+	// FireHook runs a -on-* hook (engine.FireHook through the shell's
+	// spawner); New refuses a nil one.
 	FireHook func(command string, ctx engine.HookContext)
 	// Spawner starts what the launcher runs: the modes' commands and
 	// apps, and the hooks.
@@ -132,11 +133,11 @@ type Deps struct {
 	// OpenFile opens a file in its default app (app.OpenPath), from Quick
 	// Look's Open button; nil shows no button.
 	OpenFile func(path string)
-	// OpenFileIndex opens the index combi's files search (fileindex.Open;
-	// a test seam).
+	// OpenFileIndex opens the index combi's files search
+	// (fileindex.Open); New refuses a nil one.
 	OpenFileIndex func(fileindex.Config) (*fileindex.Index, error)
-	// ShowItem shows a file in the file manager (engine.ShowItem; a test
-	// seam).
+	// ShowItem shows a file in the file manager (engine.ShowItem); New
+	// refuses a nil one.
 	ShowItem func(ctx context.Context, path string) error
 	// Documents opens a font for its preview's specimen in the document
 	// helper (dochelper.Opener); nil shows a font's icon.
@@ -241,18 +242,8 @@ type Surface struct {
 
 // New builds the surface over its collaborators.
 func New(d Deps) *Surface {
-	if err := d.QuickLook.Check(); err != nil {
-		panic(fmt.Sprintf("launcher: Deps.QuickLook: %v", err))
-	}
-	if d.FireHook == nil {
-		sp := d.Spawner
-		d.FireHook = func(command string, ctx engine.HookContext) { engine.FireHook(sp, command, ctx) }
-	}
-	if d.OpenFileIndex == nil {
-		d.OpenFileIndex = fileindex.Open
-	}
-	if d.ShowItem == nil {
-		d.ShowItem = engine.ShowItem
+	if err := d.check(); err != nil {
+		panic(err)
 	}
 	s := &Surface{d: d, sel: -1, sources: search.NewSources(d.Watch, d.Now), thumbs: thumbnail.New(thumbnail.Defaults(xdg.OS, d.MIME)), pictures: preview.NewPictures(preview.PictureBudget)}
 	s.spawn = s.work.Go
@@ -260,6 +251,30 @@ func New(d Deps) *Surface {
 	s.files.open, s.files.home, s.files.getenv = d.OpenFileIndex, d.Home, d.Getenv
 	s.openFrecency = s.sources.Frecency(func() (*search.Frecency, error) { return s.d.OpenFrecency() })
 	return s
+}
+
+// errMissingDep is a collaborator New cannot run without.
+var errMissingDep = errors.New("launcher: a required Deps field is nil")
+
+// check refuses Deps that lack a collaborator the surface reaches the
+// system through.
+func (d Deps) check() error {
+	if err := d.QuickLook.Check(); err != nil {
+		return fmt.Errorf("launcher: Deps.QuickLook: %w", err)
+	}
+	for _, f := range []struct {
+		name    string
+		missing bool
+	}{
+		{"FireHook", d.FireHook == nil},
+		{"OpenFileIndex", d.OpenFileIndex == nil},
+		{"ShowItem", d.ShowItem == nil},
+	} {
+		if f.missing {
+			return fmt.Errorf("%w: %s", errMissingDep, f.name)
+		}
+	}
+	return nil
 }
 
 // previewSources are what a session's file previews load through: the

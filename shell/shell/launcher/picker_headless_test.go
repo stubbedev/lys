@@ -80,7 +80,7 @@ func TestHeadlessPickerPreviewsAndReadsItsThumbnailsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	var layers []*app.LayerWindow
-	s := New(Deps{
+	s := New(systemEdges(Deps{
 		MIME:   mime.Load(xdg.OS.DataSearchPath()),
 		Getenv: os.Getenv,
 		Emoji:  modes.EmojiTable(os.Getenv),
@@ -101,7 +101,7 @@ func TestHeadlessPickerPreviewsAndReadsItsThumbnailsBack(t *testing.T) {
 		QuickLook:     quicklook.Of(a, sheet, func() *app.Output { return nil }),
 		Wallpapers:    walls,
 		FocusedOutput: func() (string, bool) { return "HEADLESS-1", true },
-	})
+	}))
 	open := func(id uint64) <-chan launcheripc.ServerFrame {
 		mode := WallpaperMode
 		sess, reply := launcheripc.NewSession(id, launcheripc.SessionOptions{Mode: &mode}, false, nil)
