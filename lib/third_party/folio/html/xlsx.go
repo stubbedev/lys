@@ -341,9 +341,14 @@ func (c *xlsx) sheetPart(part, name, path string) ([]byte, float32) {
 		markRow = max(markRow, min(at[1], lastRow+xlsxMaxGap))
 	}
 	anchors := c.anchors(part)
-	if len(anchors) > 0 {
-		g := xlsxGridOf(layoutOf(root, xlsxMaxCols), rows)
+	full := xlsxGridOf(layoutOf(root, xlsxMaxCols), rows)
+	controls := c.sheetControls(part, root, vals, full)
+	if len(anchors) > 0 || len(controls) > 0 {
+		g := full
 		right, bottom := g.extent(anchors)
+		for _, k := range controls {
+			right, bottom = max(right, k.box.x+k.box.w), max(bottom, k.box.y+k.box.h)
+		}
 		for x := g.x(lastCol + 1); x < right && lastCol+1 < xlsxMaxCols; {
 			lastCol++
 			x += g.colWidth(lastCol)
@@ -454,7 +459,9 @@ func (c *xlsx) sheetPart(part, name, path string) ([]byte, float32) {
 		blanks.row(&b, at)
 	}
 	b.WriteString("</table>")
-	c.writeDrawings(&b, path, anchors, xlsxGridOf(l, rows))
+	grid := xlsxGridOf(l, rows)
+	c.writeDrawings(&b, path, anchors, grid)
+	c.writeControls(&b, controls)
 	b.WriteString("</div>")
 	writeNotes(&b, notes)
 	b.WriteString("</body></html>")

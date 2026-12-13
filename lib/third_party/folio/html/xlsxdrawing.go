@@ -80,13 +80,7 @@ func xlsxGridOf(l xlsxSheetLayout, rows []xlsxRow) xlsxGrid {
 // anchorBox is where an anchor of a sheet's drawing puts what it holds:
 // between two cells, from one cell at a size, or at a place and size.
 func (g xlsxGrid) anchorBox(a *xnode) (xlsxBox, bool) {
-	at := func(n *xnode) (int, int) {
-		col, _ := strconv.Atoi(strings.TrimSpace(n.child("col").content()))
-		row, _ := strconv.Atoi(strings.TrimSpace(n.child("row").content()))
-		dx, _ := strconv.ParseInt(strings.TrimSpace(n.child("colOff").content()), 10, 64)
-		dy, _ := strconv.ParseInt(strings.TrimSpace(n.child("rowOff").content()), 10, 64)
-		return g.x(max(col, 0)) + int(dx/emuPerPixel), g.y(max(row, 0)) + int(dy/emuPerPixel)
-	}
+	at := g.markerAt
 	ext := func(n *xnode) (int, int) {
 		cx, _ := strconv.ParseInt(n.at("cx"), 10, 64)
 		cy, _ := strconv.ParseInt(n.at("cy"), 10, 64)
@@ -95,9 +89,7 @@ func (g xlsxGrid) anchorBox(a *xnode) (xlsxBox, bool) {
 	var b xlsxBox
 	switch a.name {
 	case "twoCellAnchor":
-		x0, y0 := at(a.child("from"))
-		x1, y1 := at(a.child("to"))
-		b = xlsxBox{x0, y0, x1 - x0, y1 - y0}
+		b = g.cellBox(a.child("from"), a.child("to"))
 	case "oneCellAnchor":
 		b.x, b.y = at(a.child("from"))
 		b.w, b.h = ext(a.child("ext"))
@@ -148,6 +140,23 @@ func (g xlsxGrid) extent(anchors []xlsxAnchor) (right, bottom int) {
 		}
 	}
 	return right, bottom
+}
+
+// markerAt is where a cell marker (from, to: a column and row, from
+// zero, and offsets into them in EMU) lies on the sheet's page.
+func (g xlsxGrid) markerAt(n *xnode) (int, int) {
+	col, _ := strconv.Atoi(strings.TrimSpace(n.child("col").content()))
+	row, _ := strconv.Atoi(strings.TrimSpace(n.child("row").content()))
+	dx, _ := strconv.ParseInt(strings.TrimSpace(n.child("colOff").content()), 10, 64)
+	dy, _ := strconv.ParseInt(strings.TrimSpace(n.child("rowOff").content()), 10, 64)
+	return g.x(max(col, 0)) + int(dx/emuPerPixel), g.y(max(row, 0)) + int(dy/emuPerPixel)
+}
+
+// cellBox is the box between two cell markers.
+func (g xlsxGrid) cellBox(from, to *xnode) xlsxBox {
+	x0, y0 := g.markerAt(from)
+	x1, y1 := g.markerAt(to)
+	return xlsxBox{x0, y0, x1 - x0, y1 - y0}
 }
 
 // writeDrawings places the drawings of the sheet at path, its anchors,
