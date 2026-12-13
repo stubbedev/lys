@@ -160,7 +160,7 @@ func (d *daemon) hibernate(t *testing.T, at time.Time, s sleepcheck.Snapshot, he
 	t.Helper()
 	hook := func(step sleepcheck.HookStep, shots []sleepcheck.Snapshot, now time.Time, suspended time.Duration) {
 		t.Helper()
-		if err := sleepcheck.Hook(step, &script{shots: shots}, d.files.Hibernating, now, suspended); err != nil {
+		if err := sleepcheck.Hook(step, &script{shots: shots}, d.files.Hibernating, sleepcheck.Moment{At: now, Suspended: suspended}); err != nil {
 			t.Fatal(err)
 		}
 	}

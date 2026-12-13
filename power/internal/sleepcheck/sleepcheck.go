@@ -153,7 +153,7 @@ func Assess(before, after Snapshot) sleep.Report {
 	if r.Depth.TriedDeep() {
 		r.Blockers = blockers(before, after)
 	}
-	r.Wake = wake(before.Wakeups, after.Wakeups, before.GPEs, after.GPEs, r.Depth)
+	r.Wake = wake(before, after, r.Depth)
 	if before.OnBattery && after.OnBattery && before.Energy != nil && after.Energy != nil && *after.Energy <= *before.Energy {
 		r.Drain = sleep.Drew(drainMilliwatts(*before.Energy-*after.Energy, asleep))
 	}
@@ -161,20 +161,20 @@ func Assess(before, after Snapshot) sleep.Report {
 }
 
 // wake is what woke the sleep whose wakeup counts and ACPI GPE counts went
-// from before to after while it slept at depth: the wakeup sources whose
+// from those in before to those in after while it slept at depth: the wakeup sources whose
 // counts rose, else the GPEs that fired, else, where none did and the
 // platform never entered its deepest state, that no counted source accounts
 // for the wake. A GPE is named rather than left out because a wake can
 // arrive on one without any device's wakeup count moving, which is what a
 // platform whose only GPE fires through the whole sleep looks like.
-func wake(before, after, gpesBefore, gpesAfter map[string]uint64, depth sleep.Depth) sleep.Wake {
-	if before == nil {
+func wake(before, after Snapshot, depth sleep.Depth) sleep.Wake {
+	if before.Wakeups == nil {
 		return sleep.Wake{}
 	}
-	if sources := risen(before, after); len(sources) > 0 {
+	if sources := risen(before.Wakeups, after.Wakeups); len(sources) > 0 {
 		return sleep.Woken(sources...)
 	}
-	if fired := firedGPEs(gpesBefore, gpesAfter); len(fired) > 0 {
+	if fired := firedGPEs(before.GPEs, after.GPEs); len(fired) > 0 {
 		return sleep.Woken(fired...)
 	}
 	if depth.Kind() == sleep.DepthNeverDeep {

@@ -72,24 +72,30 @@ type hookRecord struct {
 	Resuspended *Snapshot
 }
 
-// Hook takes step at now, when the kernel had spent suspended in all
-// since boot, CLOCK_BOOTTIME less CLOCK_MONOTONIC: as the system is about
-// to hibernate it keeps, at path, a snapshot taken by probe and
-// suspended; as the attempt is over it adds how long the attempt held the
-// kernel suspended, the time hibernated; as a hibernation failed it adds
-// the snapshot as the system suspends again, so the report leaves the
-// attempt out.
-func Hook(step HookStep, probe Prober, path string, now time.Time, suspended time.Duration) error {
+// Moment is when a hook step runs: the wall clock, and how long the
+// kernel had spent suspended in all since boot, CLOCK_BOOTTIME less
+// CLOCK_MONOTONIC.
+type Moment struct {
+	At        time.Time
+	Suspended time.Duration
+}
+
+// Hook takes step at m: as the system is about to hibernate it keeps, at
+// path, a snapshot taken by probe and the time suspended; as the attempt
+// is over it adds how long the attempt held the kernel suspended, the
+// time hibernated; as a hibernation failed it adds the snapshot as the
+// system suspends again, so the report leaves the attempt out.
+func Hook(step HookStep, probe Prober, path string, m Moment) error {
 	var rec hookRecord
 	switch step {
 	case HookNothing:
 		return nil
 	case HookHibernating:
-		s, err := probe.Snapshot(now)
+		s, err := probe.Snapshot(m.At)
 		if err != nil {
 			return fmt.Errorf("measuring the machine as it hibernates: %w", err)
 		}
-		rec = hookRecord{Hibernating: s, Suspended: suspended}
+		rec = hookRecord{Hibernating: s, Suspended: m.Suspended}
 	case HookHibernated:
 		var err error
 		if rec, err = readRecord(path, "the hibernation attempt is over"); err != nil {
@@ -98,9 +104,9 @@ func Hook(step HookStep, probe Prober, path string, now time.Time, suspended tim
 		if rec.Held != nil {
 			return fmt.Errorf("the hibernation from %s in %s ended a second time", rec.Hibernating.At, path)
 		}
-		held := suspended - rec.Suspended
+		held := m.Suspended - rec.Suspended
 		if held < 0 {
-			return fmt.Errorf("the kernel was suspended %s since boot as the hibernation ended, less than the %s as it began, in %s", suspended, rec.Suspended, path)
+			return fmt.Errorf("the kernel was suspended %s since boot as the hibernation ended, less than the %s as it began, in %s", m.Suspended, rec.Suspended, path)
 		}
 		rec.Held = &held
 	case HookHibernationFailed:
@@ -114,7 +120,7 @@ func Hook(step HookStep, probe Prober, path string, now time.Time, suspended tim
 		if rec.Resuspended != nil {
 			return fmt.Errorf("a second failed hibernation in %s, after the one at %s", path, rec.Resuspended.At)
 		}
-		s, err := probe.Snapshot(now)
+		s, err := probe.Snapshot(m.At)
 		if err != nil {
 			return fmt.Errorf("measuring the machine as it suspends after a failed hibernation: %w", err)
 		}

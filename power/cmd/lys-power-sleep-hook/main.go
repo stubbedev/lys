@@ -31,7 +31,7 @@ func hook() error {
 	if err != nil {
 		return err
 	}
-	return run(os.Args[1:], os.Getenv("SYSTEMD_SLEEP_ACTION"), config.LoadPaths(os.Getenv), time.Now(), suspended)
+	return run(os.Args[1:], os.Getenv("SYSTEMD_SLEEP_ACTION"), config.LoadPaths(os.Getenv), sleepcheck.Moment{At: time.Now(), Suspended: suspended})
 }
 
 func kernelSuspended() (time.Duration, error) {
@@ -45,11 +45,11 @@ func kernelSuspended() (time.Duration, error) {
 	return time.Duration(boot.Nano() - mono.Nano()), nil
 }
 
-func run(args []string, action string, paths config.Paths, now time.Time, suspended time.Duration) error {
+func run(args []string, action string, paths config.Paths, at sleepcheck.Moment) error {
 	step, err := sleepcheck.ParseHook(args, action)
 	if err != nil {
 		return err
 	}
 	probe := sleepcheck.Probe{Sys: paths.SysDir, Kmsg: paths.KmsgPath(), Supply: supply.Supply{Dir: paths.SupplyDir}}
-	return sleepcheck.Hook(step, probe, paths.HibernatingPath(), now, suspended)
+	return sleepcheck.Hook(step, probe, paths.HibernatingPath(), at)
 }

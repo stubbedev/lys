@@ -66,13 +66,13 @@ const bootSuspended = 3 * time.Minute
 func TestTheSnapshotAsTheMachineHibernatesIsKeptForTheReport(t *testing.T) {
 	probe := hookProbe(t)
 	path := filepath.Join(t.TempDir(), "state", "hibernating")
-	if err := Hook(HookHibernating, probe, path, slept, bootSuspended); err != nil {
+	if err := Hook(HookHibernating, probe, path, Moment{At: slept, Suspended: bootSuspended}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Hook(HookHibernated, probe, path, slept.Add(2*time.Hour), bootSuspended+2*time.Hour-time.Minute); err != nil {
+	if err := Hook(HookHibernated, probe, path, Moment{At: slept.Add(2 * time.Hour), Suspended: bootSuspended + 2*time.Hour - time.Minute}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Hook(HookHibernated, probe, path, slept.Add(2*time.Hour), bootSuspended+2*time.Hour); err == nil {
+	if err := Hook(HookHibernated, probe, path, Moment{At: slept.Add(2 * time.Hour), Suspended: bootSuspended + 2*time.Hour}); err == nil {
 		t.Error("a hibernation ended twice")
 	}
 	want, err := probe.Snapshot(slept)
@@ -94,16 +94,16 @@ func TestTheSnapshotAsTheMachineHibernatesIsKeptForTheReport(t *testing.T) {
 func TestAHibernationThatNeverEndedIsAnError(t *testing.T) {
 	probe := hookProbe(t)
 	path := filepath.Join(t.TempDir(), "hibernating")
-	if err := Hook(HookHibernated, probe, path, slept, bootSuspended); err == nil {
+	if err := Hook(HookHibernated, probe, path, Moment{At: slept, Suspended: bootSuspended}); err == nil {
 		t.Error("the end of a hibernation that never began succeeded")
 	}
-	if err := Hook(HookHibernating, probe, path, slept, bootSuspended); err != nil {
+	if err := Hook(HookHibernating, probe, path, Moment{At: slept, Suspended: bootSuspended}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Hook(HookHibernationFailed, probe, path, slept.Add(time.Minute), bootSuspended); err == nil {
+	if err := Hook(HookHibernationFailed, probe, path, Moment{At: slept.Add(time.Minute), Suspended: bootSuspended}); err == nil {
 		t.Error("a suspend after a hibernation that never ended succeeded")
 	}
-	if err := Hook(HookHibernated, probe, path, slept.Add(time.Minute), bootSuspended-time.Second); err == nil {
+	if err := Hook(HookHibernated, probe, path, Moment{At: slept.Add(time.Minute), Suspended: bootSuspended - time.Second}); err == nil {
 		t.Error("a hibernation the kernel was suspended less after than before succeeded")
 	}
 	if got, err := TakeHibernation(path); err == nil || !strings.Contains(err.Error(), "never ended") {
@@ -117,26 +117,26 @@ func TestAHibernationThatNeverEndedIsAnError(t *testing.T) {
 func TestAFailedHibernationKeepsTheSnapshotAsTheSystemSuspendsAgain(t *testing.T) {
 	probe := hookProbe(t)
 	path := filepath.Join(t.TempDir(), "hibernating")
-	if err := Hook(HookNothing, probe, path, slept, bootSuspended); err != nil {
+	if err := Hook(HookNothing, probe, path, Moment{At: slept, Suspended: bootSuspended}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a suspend kept a snapshot: %v", err)
 	}
-	if err := Hook(HookHibernationFailed, probe, path, slept, bootSuspended); err == nil {
+	if err := Hook(HookHibernationFailed, probe, path, Moment{At: slept, Suspended: bootSuspended}); err == nil {
 		t.Error("a failed hibernation with no snapshot of its start succeeded")
 	}
 	resuspended := slept.Add(time.Minute)
-	if err := Hook(HookHibernating, probe, path, slept, bootSuspended); err != nil {
+	if err := Hook(HookHibernating, probe, path, Moment{At: slept, Suspended: bootSuspended}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Hook(HookHibernated, probe, path, resuspended, bootSuspended); err != nil {
+	if err := Hook(HookHibernated, probe, path, Moment{At: resuspended, Suspended: bootSuspended}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Hook(HookHibernationFailed, probe, path, resuspended, bootSuspended); err != nil {
+	if err := Hook(HookHibernationFailed, probe, path, Moment{At: resuspended, Suspended: bootSuspended}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Hook(HookHibernationFailed, probe, path, resuspended.Add(time.Minute), bootSuspended); err == nil {
+	if err := Hook(HookHibernationFailed, probe, path, Moment{At: resuspended.Add(time.Minute), Suspended: bootSuspended}); err == nil {
 		t.Error("a second failed hibernation of one sleep succeeded")
 	}
 	got, err := TakeHibernation(path)
@@ -149,7 +149,7 @@ func TestAFailedHibernationKeepsTheSnapshotAsTheSystemSuspendsAgain(t *testing.T
 	if got.Resuspended.Energy == nil || *got.Resuspended.Energy != 47_600_000 {
 		t.Errorf("the snapshot as the system suspended again reads %+v, want the machine's", got.Resuspended)
 	}
-	if err := Hook(0, probe, path, slept, bootSuspended); err == nil {
+	if err := Hook(0, probe, path, Moment{At: slept, Suspended: bootSuspended}); err == nil {
 		t.Error("Hook of no step succeeded")
 	}
 }
