@@ -430,7 +430,14 @@ func TestPairingRequestDevicePath(t *testing.T) {
 			t.Errorf("%T.DevicePath() = %q", r, r.DevicePath())
 		}
 	}
-	if !asksYesNo(RequestConfirmation{}) || asksYesNo(RequestPasskey{}) || asksYesNo(DisplayPinCode{}) {
-		t.Error("asksYesNo misclassifies")
+	for _, r := range reqs {
+		want := errCanceled
+		switch r.(type) {
+		case RequestConfirmation, RequestAuthorization, RequestServiceAuthorization:
+			want = errRejected
+		}
+		if got := r.withdrawn().err.Name; got != want {
+			t.Errorf("%T withdrawn = %s, want %s", r, got, want)
+		}
 	}
 }

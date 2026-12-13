@@ -37,7 +37,10 @@ const (
 type PairingRequest interface {
 	// DevicePath is the device the request is about.
 	DevicePath() dbus.ObjectPath
-	pairingRequest()
+	// withdrawn is what the blocked agent call gets when the user
+	// dismisses the request: a rejection for the yes/no requests, a
+	// cancellation for the value and display ones.
+	withdrawn() agentAnswer
 }
 
 // RequestPinCode asks for a legacy PIN (answer with ProvidePin).
@@ -101,13 +104,13 @@ func (r RequestAuthorization) DevicePath() dbus.ObjectPath { return r.Device }
 // DevicePath implements PairingRequest.
 func (r RequestServiceAuthorization) DevicePath() dbus.ObjectPath { return r.Device }
 
-func (RequestPinCode) pairingRequest()              {}
-func (DisplayPinCode) pairingRequest()              {}
-func (RequestPasskey) pairingRequest()              {}
-func (DisplayPasskey) pairingRequest()              {}
-func (RequestConfirmation) pairingRequest()         {}
-func (RequestAuthorization) pairingRequest()        {}
-func (RequestServiceAuthorization) pairingRequest() {}
+func (RequestPinCode) withdrawn() agentAnswer              { return canceled() }
+func (DisplayPinCode) withdrawn() agentAnswer              { return canceled() }
+func (RequestPasskey) withdrawn() agentAnswer              { return canceled() }
+func (DisplayPasskey) withdrawn() agentAnswer              { return canceled() }
+func (RequestConfirmation) withdrawn() agentAnswer         { return rejected() }
+func (RequestAuthorization) withdrawn() agentAnswer        { return rejected() }
+func (RequestServiceAuthorization) withdrawn() agentAnswer { return rejected() }
 
 // agentAnswer resolves one blocked agent call: the value BlueZ gets, or
 // err when the user refused or the request went away.
@@ -131,17 +134,6 @@ func canceled() agentAnswer {
 type pending struct {
 	request PairingRequest
 	answer  chan agentAnswer
-}
-
-// asksYesNo reports whether the request's refusal is a rejection rather
-// than a cancellation: a cancel sends false to the yes/no responders and
-// drops the value ones.
-func asksYesNo(r PairingRequest) bool {
-	switch r.(type) {
-	case RequestConfirmation, RequestAuthorization, RequestServiceAuthorization:
-		return true
-	}
-	return false
 }
 
 // agent is the exported org.bluez.Agent1. Each method
@@ -341,12 +333,7 @@ func (s *Service) ProvideServiceAuthorization(allowed bool) error {
 // requests are rejected, the PIN/passkey entries cancelled, a display
 // request just cleared.
 func (s *Service) CancelPendingRequest() {
-	s.withdraw(func(p pending) agentAnswer {
-		if asksYesNo(p.request) {
-			return rejected()
-		}
-		return canceled()
-	})
+	s.withdraw(func(p pending) agentAnswer { return p.request.withdrawn() })
 }
 
 func verdict(accepted bool) agentAnswer {
