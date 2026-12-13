@@ -953,3 +953,18 @@ func TestASectionKeepsItsCapHoweverManyProvidersFillIt(t *testing.T) {
 		t.Errorf("the expected rows assume a cap of 4, not %d", SectionSettings.rowCap())
 	}
 }
+
+func TestEveryEngineCommandKindRunsAndOnlyQueriesAndPublishesAreOvertaken(t *testing.T) {
+	for k := cmdQuery; k <= cmdPublish; k++ {
+		if cmdKinds[k].run == nil {
+			t.Errorf("command kind %d does not run", k)
+		}
+		if overtakes := cmdKinds[k].overtaken != nil; overtakes != (k == cmdQuery || k == cmdPublish) {
+			t.Errorf("command kind %d overtaken by later commands: %v", k, overtakes)
+		}
+	}
+	a := engineCmd{kind: cmdActivate, id: "x"}
+	if overtaken(&a, []engineCmd{a}) {
+		t.Error("an accept is never overtaken")
+	}
+}

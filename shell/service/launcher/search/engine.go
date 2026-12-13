@@ -259,20 +259,62 @@ func (e *Engine) next(ctx context.Context) (engineCmd, bool) {
 	}
 }
 
+// overtaken reports whether a command still queued makes c moot.
 func overtaken(c *engineCmd, rest []engineCmd) bool {
-	switch c.kind {
-	case cmdQuery:
-		// Only an adjacent query: anything between (an accept) must see
-		// the text it was typed after.
-		return len(rest) > 0 && rest[0].kind == cmdQuery
-	case cmdPublish:
-		for i := range rest {
-			if rest[i].kind == cmdPublish && rest[i].corpus == c.corpus && rest[i].load >= c.load {
-				return true
-			}
-		}
+	if o := cmdKinds[c.kind].overtaken; o != nil {
+		return o(c, rest)
 	}
 	return false
+}
+
+// cmdKindOf is what the engine does with a command of one kind, and
+// what overtakes it (nil: nothing does).
+type cmdKindOf struct {
+	run       func(e *Engine, ctx context.Context, c *engineCmd, loads *sync.WaitGroup)
+	overtaken func(c *engineCmd, rest []engineCmd) bool
+}
+
+// cmdKinds holds a cmdKindOf for every cmdKind.
+var cmdKinds = [cmdPublish + 1]cmdKindOf{
+	cmdQuery: {
+		run: func(e *Engine, _ context.Context, c *engineCmd, _ *sync.WaitGroup) {
+			e.seq = c.seq
+			e.top().query = c.text
+			e.frame(frameOpts{})
+		},
+		// Only an adjacent query: anything between (an accept) must see
+		// the text it was typed after.
+		overtaken: func(_ *engineCmd, rest []engineCmd) bool { return len(rest) > 0 && rest[0].kind == cmdQuery },
+	},
+	cmdActivate: {run: func(e *Engine, ctx context.Context, c *engineCmd, loads *sync.WaitGroup) { e.activate(ctx, c, loads) }},
+	cmdSubmit: {run: func(e *Engine, ctx context.Context, c *engineCmd, loads *sync.WaitGroup) {
+		if s := e.top().level.Submit; s != nil {
+			e.apply(ctx, s(ctx, c.text), loads)
+		}
+	}},
+	cmdActions: {run: func(e *Engine, ctx context.Context, c *engineCmd, loads *sync.WaitGroup) {
+		e.pushActions(ctx, c.id, loads)
+	}},
+	cmdBack: {run: func(e *Engine, _ context.Context, _ *engineCmd, _ *sync.WaitGroup) { e.back() }},
+	cmdPublish: {
+		run: func(e *Engine, _ context.Context, c *engineCmd, _ *sync.WaitGroup) {
+			if c.load != c.state.load {
+				return
+			}
+			c.corpus.set(c.entries, e.boost)
+			if c.state == e.top() {
+				e.frame(frameOpts{late: true})
+			}
+		},
+		overtaken: func(c *engineCmd, rest []engineCmd) bool {
+			for i := range rest {
+				if rest[i].kind == cmdPublish && rest[i].corpus == c.corpus && rest[i].load >= c.load {
+					return true
+				}
+			}
+			return false
+		},
+	},
 }
 
 func (e *Engine) run(ctx context.Context, root *Level, openFrecency func() (*Frecency, error)) {
@@ -294,30 +336,7 @@ func (e *Engine) run(ctx context.Context, root *Level, openFrecency func() (*Fre
 		if !ok {
 			return
 		}
-		switch c.kind {
-		case cmdQuery:
-			e.seq = c.seq
-			e.top().query = c.text
-			e.frame(frameOpts{})
-		case cmdPublish:
-			if c.load != c.state.load {
-				continue
-			}
-			c.corpus.set(c.entries, e.boost)
-			if c.state == e.top() {
-				e.frame(frameOpts{late: true})
-			}
-		case cmdActivate:
-			e.activate(ctx, c, &loads)
-		case cmdSubmit:
-			if s := e.top().level.Submit; s != nil {
-				e.apply(ctx, s(ctx, c.text), &loads)
-			}
-		case cmdActions:
-			e.pushActions(ctx, c.id, &loads)
-		case cmdBack:
-			e.back()
-		}
+		cmdKinds[c.kind].run(e, ctx, &c, &loads)
 	}
 }
 
@@ -406,7 +425,7 @@ func (e *Engine) record(learn, query string) {
 	}
 }
 
-func (e *Engine) activate(ctx context.Context, c engineCmd, loads *sync.WaitGroup) {
+func (e *Engine) activate(ctx context.Context, c *engineCmd, loads *sync.WaitGroup) {
 	row, ok := e.rowByID(c.id)
 	if !ok {
 		return
