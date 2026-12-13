@@ -160,32 +160,39 @@ func TestPentaxRawImagesCropAsLibRawCropsThem(t *testing.T) {
 	}
 }
 
-// A Fujifilm Bayer raw image's adjustment is LibRaw 0.22.3's for its raw
+// A Fujifilm raw image's adjustment is LibRaw 0.22.3's for its raw
 // width, with RAFData's size table or not (raw-identify -v on RAFs of
-// these widths), its directory's crop telling the HS50EXR's apart; a
-// width of none has none.
+// these widths), its directory's crop telling the HS50EXR's apart, its
+// crop mode and model the X-Trans X-H2's, X-H2S's, X-S20's and X-T3's
+// line's; a width of none has none.
 func TestFujiRawImagesCropAsLibRawCropsThem(t *testing.T) {
 	for _, c := range []struct {
-		rafData  bool
-		w, inset int
-		want     libraw.FujiCrop
+		raw  libraw.FujiRaw
+		want libraw.FujiCrop
 	}{
-		{true, 2944, 0, libraw.FujiCrop{RAFData: true, RawWidths: []int{2944}, CFA: libraw.PatternBGGR}},
-		{true, 11808, 0, libraw.FujiCrop{RAFData: true, RawWidths: []int{9696, 11808}, SetsLeft: true, SetsTop: true, Top: 2, TrimWidth: 146, TrimHeight: 8, White16: true}},
-		{false, 3328, 8, libraw.FujiCrop{RawWidths: []int{3328}, InsetLeft: 8, SetsLeft: true, TrimWidth: 64, CFA: libraw.PatternBGGR}},
-		{false, 3328, 0, libraw.FujiCrop{RawWidths: []int{3328}, SetsLeft: true, Left: 34, TrimWidth: 66}},
+		{libraw.FujiRaw{RAFData: true, Width: 2944}, libraw.FujiCrop{RAFData: true, RawWidths: []int{2944}, CFA: libraw.PatternBGGR}},
+		{libraw.FujiRaw{RAFData: true, Width: 11808}, libraw.FujiCrop{RAFData: true, RawWidths: []int{9696, 11808}, SetsLeft: true, SetsTop: true, Top: 2, TrimWidth: 146, TrimHeight: 8, White16: true}},
+		{libraw.FujiRaw{Width: 3328, InsetLeft: 8}, libraw.FujiCrop{RawWidths: []int{3328}, InsetLeft: 8, SetsLeft: true, TrimWidth: 64, CFA: libraw.PatternBGGR}},
+		{libraw.FujiRaw{Width: 3328}, libraw.FujiCrop{RawWidths: []int{3328}, SetsLeft: true, Left: 34, TrimWidth: 66}},
+		{libraw.FujiRaw{RAFData: true, Width: 7872, Model: "X-H2"}, libraw.FujiCrop{RAFData: true, RawWidths: []int{7872}, CropModes: []int{0}, SetsTop: true, Top: 6, SetsLeft: true, Width: 7752, Height: 5178}},
+		{libraw.FujiRaw{RAFData: true, Width: 7872, CropMode: 2, Model: "X-H2"}, libraw.FujiCrop{RAFData: true, RawWidths: []int{7872}, Inset: true}},
+		{libraw.FujiRaw{RAFData: true, Width: 6336, Model: "x-s20"}, libraw.FujiCrop{RAFData: true, RawWidths: []int{6336}, CropModes: []int{0}, Model: "X-S20", SetsTop: true, Top: 6, SetsLeft: true, Width: 6252, Height: 4176}},
+		{libraw.FujiRaw{RAFData: true, Width: 6336, Model: "X-H2S"}, libraw.FujiCrop{RAFData: true, RawWidths: []int{6336}, CropModes: []int{0}, SetsTop: true, Top: 6, SetsLeft: true, Width: 6264, Height: 4176}},
+		{libraw.FujiRaw{RAFData: true, Width: 6336, CropMode: 4, Model: "X-H2S"}, libraw.FujiCrop{RAFData: true, RawWidths: []int{6336}, CropModes: []int{2, 4}, SetsLeft: true, Left: 630, SetsTop: true, Height: 3348, Width: 5004}},
+		{libraw.FujiRaw{RAFData: true, Width: 6336, CropMode: 1, Model: "X-H2S"}, libraw.FujiCrop{RAFData: true, RawWidths: []int{6336}, Inset: true}},
+		{libraw.FujiRaw{RAFData: true, Width: 6384, Model: "X-T3"}, libraw.FujiCrop{RAFData: true, RawWidths: []int{6384}, CropModes: []int{0}, SetsLeft: true, SetsTop: true, Top: 6, Width: 6246, Height: 4170}},
+		{libraw.FujiRaw{RAFData: true, Width: 6384, CropMode: 2, Model: "X-T3"}, libraw.FujiCrop{RAFData: true, RawWidths: []int{6384}, CropModes: []int{2}, SetsLeft: true, Left: 624, SetsTop: true, Width: 5004, FullHeight: true}},
+		{libraw.FujiRaw{RAFData: true, Width: 6384, CropMode: 4, Model: "X-T3"}, libraw.FujiCrop{RAFData: true, RawWidths: []int{6384}, CropModes: []int{4}, SetsLeft: true, Left: 624, SetsTop: true, Width: 5004}},
+		{libraw.FujiRaw{RAFData: true, Width: 6384, CropMode: 1, Model: "X-T3"}, libraw.FujiCrop{RAFData: true, RawWidths: []int{6384}, SetsTop: true}},
 	} {
-		got, ok := libraw.FujiCropOf(c.rafData, c.w, c.inset)
+		got, ok := libraw.FujiCropOf(c.raw)
 		if !ok || !reflect.DeepEqual(got, c.want) {
-			t.Errorf("%v %d %d: %+v, %v; want %+v", c.rafData, c.w, c.inset, got, ok, c.want)
+			t.Errorf("%+v: %+v, %v; want %+v", c.raw, got, ok, c.want)
 		}
 	}
-	for _, c := range []struct {
-		rafData bool
-		w       int
-	}{{false, 2944}, {true, 3328}, {true, 6000}} {
-		if got, ok := libraw.FujiCropOf(c.rafData, c.w, 0); ok {
-			t.Errorf("%v %d crops as %+v", c.rafData, c.w, got)
+	for _, raw := range []libraw.FujiRaw{{Width: 2944}, {RAFData: true, Width: 3328}, {RAFData: true, Width: 6000}, {Width: 7872}} {
+		if got, ok := libraw.FujiCropOf(raw); ok {
+			t.Errorf("%+v crops as %+v", raw, got)
 		}
 	}
 }

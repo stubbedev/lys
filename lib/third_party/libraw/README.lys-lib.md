@@ -23,9 +23,10 @@ raw size (`identify_finetune_dcr`'s `pana` table, `PanasonicMarginOf`);
 and the Pentax crops by the maker note's camera id and raw size
 (`identify_finetune_pentax` and the Pentax section of
 `identify_finetune_dcr`, with the CFA patterns they set,
-`PentaxCropOf`); and the Fujifilm Bayer adjustments by raw width (the
-Bayer cases of the Fujifilm section of `identify_finetune_dcr`,
-`FujiCropOf`); each other maker's join with
+`PentaxCropOf`); and the Fujifilm adjustments by raw width, crop mode
+and model (the cases of the Fujifilm section of `identify_finetune_dcr`,
+the X-Trans sizes of raw widths 7872, 6336 and 6384 by crop mode among
+them, `FujiCropOf`); each other maker's join with
 lys's support for its raw images. LibRaw sets no Sony white level per
 model beyond its colour table's; of the Olympus white levels it sets
 per camera type, only the Stylus 1's applies to the coding lys reads,

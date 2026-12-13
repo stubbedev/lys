@@ -385,10 +385,25 @@ func (b sr2Block) balance() ([3]float64, bool) {
 }
 
 // rawLevels are a raw image's black level by colour, red, green on
-// red's rows, green on blue's, blue (RGGB order), and its white level.
+// red's rows, green on blue's, blue (RGGB order), or else by pixel, and
+// its white level.
 type rawLevels struct {
-	black [4]float64
-	white float64
+	black  [4]float64
+	pixels blackBlock
+	white  float64
+}
+
+// blackBlock is a black level for each pixel of a square block of side
+// pixels (0 none), row by row, repeating from origin.
+type blackBlock struct {
+	side   int
+	v      []float64
+	origin image.Point
+}
+
+// at is the black level of pixel (x, y).
+func (b blackBlock) at(x, y int) float64 {
+	return b.v[((y-b.origin.Y)%b.side+b.side)%b.side*b.side+((x-b.origin.X)%b.side+b.side)%b.side]
 }
 
 // levels are the raw image's levels: the colour table's black where it
@@ -436,9 +451,10 @@ func (s sonySource) levels(raw dngRaw, sr2 sr2Block, cam libraw.Camera) rawLevel
 	return l
 }
 
-// linearize is raw's samples less the black of their colour (a green's
-// by whether red or blue shares its row of c), scaled to the white,
-// clipped to 0..1.
+// linearize is raw's samples less the black of their pixel, else of
+// their colour (a green's of a 2x2 pattern by whether red or blue shares
+// its row of c, of another the green on red's rows), scaled to the
+// white, clipped to 0..1.
 func (l rawLevels) linearize(raw dngRaw, c cfa) (samplePlane, error) {
 	black := make([]float64, c.rows*c.cols)
 	for y := range c.rows {
@@ -454,7 +470,7 @@ func (l rawLevels) linearize(raw dngRaw, c cfa) (samplePlane, error) {
 				black[y*c.cols+x] = l.black[3]
 			default:
 				black[y*c.cols+x] = l.black[1]
-				if !redRow {
+				if c.rows == 2 && c.cols == 2 && !redRow {
 					black[y*c.cols+x] = l.black[2]
 				}
 			}
@@ -464,6 +480,9 @@ func (l rawLevels) linearize(raw dngRaw, c cfa) (samplePlane, error) {
 	for y := range raw.h {
 		for x := range raw.w {
 			b := black[(y%c.rows)*c.cols+x%c.cols]
+			if l.pixels.side > 0 {
+				b = l.pixels.at(x, y)
+			}
 			span := l.white - b
 			if !(span > 0) {
 				return samplePlane{}, fmt.Errorf("%w: a white level %v at or below its black level %v", ErrDamaged, l.white, b)

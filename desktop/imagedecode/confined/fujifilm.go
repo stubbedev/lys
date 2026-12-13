@@ -99,8 +99,9 @@ const (
 )
 
 // rafRaw is a RAF's raw image, as LibRaw reads it: its maker note's crop
-// mode, model as LibRaw names it, the Fujifilm directory's sizes,
-// crop, layout, levels and RAFData, and the raw IFD's.
+// mode, model as LibRaw names it, the Fujifilm directory's sizes, crop,
+// layout, X-Trans pattern from the raw image's origin (none of a Bayer
+// sensor), levels and RAFData, and the raw IFD's.
 type rafRaw struct {
 	b           []byte
 	model       string
@@ -118,7 +119,7 @@ type rafRaw struct {
 	insetW      int
 	insetH      int
 	sensorFlags [2]byte
-	xtrans      bool
+	xtrans      cfa
 	generation  int
 	sizes       [2]int
 	black       [4]int
@@ -223,6 +224,7 @@ func (r *rafRaw) readDir(off uint32) error {
 	}
 	at := uint64(off) + 4
 	hasRawSize := false
+	var err error
 	for range n {
 		if at+4 > uint64(len(r.b)) {
 			return fmt.Errorf("%w: a Fujifilm directory entry at %d past the file", ErrDamaged, at)
@@ -260,7 +262,9 @@ func (r *rafRaw) readDir(off uint32) error {
 				r.sensorFlags = [2]byte{v[0], v[1]}
 			}
 		case tagFujiXTrans:
-			r.xtrans = true
+			if r.xtrans, err = xtransPattern(v); err != nil {
+				return err
+			}
 		case tagFujiWB:
 			grgb := [4]int{short(0), short(1), short(2), short(3)}
 			if size == 16 {
@@ -285,6 +289,24 @@ func (r *rafRaw) readDir(off uint32) error {
 		}
 	}
 	return nil
+}
+
+// xtransPattern is the 6x6 X-Trans pattern of the directory's tag
+// 0x0131, as LibRaw reads it: its 36 colours last first, each clipped
+// to 0..2; damaged unless of 36 and a pattern Markesteijn's demosaic
+// takes (isXTrans), as LibRaw's xtrans_interpolate throws.
+func xtransPattern(v []byte) (cfa, error) {
+	if len(v) != 36 {
+		return cfa{}, fmt.Errorf("%w: an X-Trans pattern of %d colours", ErrDamaged, len(v))
+	}
+	c := cfa{rows: 6, cols: 6, colour: make([]int, 36)}
+	for i, b := range v {
+		c.colour[35-i] = min(int(b), 2)
+	}
+	if !isXTrans(c) {
+		return cfa{}, fmt.Errorf("%w: an X-Trans pattern %v Markesteijn's demosaic does not take", ErrDamaged, c.colour)
+	}
+	return c, nil
 }
 
 // readRAFData reads RAFData as LibRaw does: of 4096 bytes, the X-A
@@ -412,17 +434,26 @@ func rafStoringOf(packed bool, n, w, h int) rafStoring {
 	return rafOther
 }
 
-// area is LibRaw's visible area, the pixel it anchors its CFA pattern
-// at (its origin before an odd margin is made even), and the crop
-// table's entry (whose pattern is the one anchored; RGGB where it sets
-// none): the image size (the directory's,
+// rafArea is a RAF's visible area, the CFA pattern of its raw image from
+// its origin, and the crop table's entry for it.
+type rafArea struct {
+	rect image.Rectangle
+	cfa  cfa
+	crop libraw.FujiCrop
+}
+
+// area is LibRaw's visible area, its CFA pattern and the crop table's
+// entry: the image size (the directory's,
 // the size table's where RAFData has one and no crop mode, the raw
 // image's in the full-frame crop, its height in the electronic shutter's)
 // centred in the raw image on even margins; then the crop table's
-// adjustment for its raw width; else, of a file of no RAFData, the
-// directory's crop; its left and top made even by a column and a row
-// less.
-func (r rafRaw) area() (image.Rectangle, image.Point, libraw.FujiCrop, error) {
+// adjustment for its raw width, crop mode and model; else, of a file of
+// no RAFData, the directory's crop. Of an X-Trans sensor (where the crop
+// table sets no Bayer pattern) its left and top are made multiples of
+// six by as many columns and rows less, its pattern the directory's;
+// else they are made even by a column and a row less, its pattern the
+// crop table's (RGGB where it sets none) at the area's origin before.
+func (r rafRaw) area() (rafArea, error) {
 	w, h := r.width, r.height
 	if w == 0 {
 		w = r.rawW
@@ -448,17 +479,26 @@ func (r rafRaw) area() (image.Rectangle, image.Point, libraw.FujiCrop, error) {
 	var crop libraw.FujiCrop
 	if r.generation != rafData4096 {
 		var ok bool
-		crop, ok = libraw.FujiCropOf(r.generation != rafDataNone, r.rawW, r.insetLeft)
+		crop, ok = libraw.FujiCropOf(libraw.FujiRaw{RAFData: r.generation != rafDataNone, Width: r.rawW, InsetLeft: r.insetLeft, CropMode: r.cropMode, Model: r.model})
 		switch {
 		case ok:
 			if crop.Unsupported {
-				return image.Rectangle{}, image.Point{}, crop, fmt.Errorf("%w: a Fujifilm raw image of %d columns", ErrUnsupported, r.rawW)
+				return rafArea{}, fmt.Errorf("%w: a Fujifilm raw image of %d columns", ErrUnsupported, r.rawW)
 			}
 			if crop.SetsLeft {
 				left = crop.Left
 			}
 			if crop.SetsTop {
 				top = crop.Top
+			}
+			if crop.Width > 0 {
+				w = crop.Width
+			}
+			if crop.Height > 0 {
+				h = crop.Height
+			}
+			if crop.FullHeight {
+				h = r.rawH
 			}
 			if crop.TrimWidth > 0 {
 				w = r.rawW - crop.TrimWidth
@@ -467,23 +507,37 @@ func (r rafRaw) area() (image.Rectangle, image.Point, libraw.FujiCrop, error) {
 				h = r.rawH - crop.TrimHeight
 			}
 			h -= crop.HeightLess
-		case r.generation == rafDataNone && !strings.HasPrefix(r.model, "S6000") && !strings.HasPrefix(r.model, "S6500") &&
-			r.insetW > 0 && r.insetW <= r.rawW && r.insetH > 0 && r.insetH <= r.rawH:
+			if crop.Inset && r.insetFits() {
+				top, left, w, h = r.insetTop, r.insetLeft, r.insetW, r.insetH
+			}
+		case r.generation == rafDataNone && !strings.HasPrefix(r.model, "S6000") && !strings.HasPrefix(r.model, "S6500") && r.insetFits():
 			top, left, w, h = r.insetTop, r.insetLeft, r.insetW, r.insetH
 		}
 	}
-	anchor := image.Pt(left, top)
-	if top%2 == 1 {
-		top, h = top+1, h-1
+	area := rafArea{crop: crop}
+	step := 2
+	if r.xtrans.rows != 0 && crop.CFA == libraw.PatternNone {
+		step, area.cfa = 6, r.xtrans
+	} else {
+		area.cfa = rafCFA(crop, image.Pt(left, top))
 	}
-	if left%2 == 1 {
-		left, w = left+1, w-1
+	if d := (step - top%step) % step; d > 0 {
+		top, h = top+d, h-d
 	}
-	a := image.Rect(left, top, left+w, top+h)
-	if a.Empty() || !a.In(image.Rect(0, 0, r.rawW, r.rawH)) {
-		return image.Rectangle{}, image.Point{}, crop, fmt.Errorf("%w: a visible area %v of a %dx%d raw image", ErrDamaged, a, r.rawW, r.rawH)
+	if d := (step - left%step) % step; d > 0 {
+		left, w = left+d, w-d
 	}
-	return a, anchor, crop, nil
+	area.rect = image.Rect(left, top, left+w, top+h)
+	if area.rect.Empty() || !area.rect.In(image.Rect(0, 0, r.rawW, r.rawH)) {
+		return rafArea{}, fmt.Errorf("%w: a visible area %v of a %dx%d raw image", ErrDamaged, area.rect, r.rawW, r.rawH)
+	}
+	return area, nil
+}
+
+// insetFits reports whether the directory's crop is of a size within
+// the raw image's, as LibRaw takes it.
+func (r rafRaw) insetFits() bool {
+	return r.insetW > 0 && r.insetW <= r.rawW && r.insetH > 0 && r.insetH <= r.rawH
 }
 
 // rafCFA is the CFA pattern LibRaw anchors at anchor: crop's, else
@@ -500,20 +554,17 @@ func (r rafRaw) size() (image.Point, error) {
 	if err := r.supported(); err != nil {
 		return image.Point{}, err
 	}
-	a, _, _, err := r.area()
-	return a.Size(), err
+	a, err := r.area()
+	return a.rect.Size(), err
 }
 
-// supported is ErrUnsupported for a raw image lys does not develop: an
-// X-Trans sensor's, a SuperCCD's (its layout's second byte lacking bit
-// 3, or its first's top bit set), bit-packed or lossy compressed
-// samples, or compressed samples of another size than the raw IFD's;
-// ErrDamaged for compressed samples of another layout than the
-// directory's.
+// supported is ErrUnsupported for a raw image lys does not develop: a
+// SuperCCD's (its layout's second byte lacking bit 3, or its first's top
+// bit set), bit-packed or lossy compressed samples, or compressed
+// samples of another size than the raw IFD's; ErrDamaged for compressed
+// samples of another layout than the directory's.
 func (r rafRaw) supported() error {
 	switch c := r.compressed; {
-	case r.xtrans:
-		return fmt.Errorf("%w: an X-Trans raw image", ErrUnsupported)
 	case r.sensorFlags[0]>>7 != 0 || r.sensorFlags[1]&8 == 0:
 		return fmt.Errorf("%w: a SuperCCD raw image", ErrUnsupported)
 	case r.storing == rafBitPacked:
@@ -525,7 +576,7 @@ func (r rafRaw) supported() error {
 		return fmt.Errorf("%w: a lossy compressed Fujifilm raw image", ErrUnsupported)
 	case c.w != r.rawW || c.h != r.rawH:
 		return fmt.Errorf("%w: a compressed Fujifilm raw image of %dx%d for %dx%d", ErrUnsupported, c.w, c.h, r.rawW, r.rawH)
-	case c.xtrans != r.xtrans:
+	case c.xtrans != (r.xtrans.rows != 0):
 		return fmt.Errorf("%w: a compressed Fujifilm raw image of another layout than its directory's", ErrDamaged)
 	}
 	return nil
@@ -535,8 +586,8 @@ func (r rafRaw) supported() error {
 // (the raw IFD's, else the directory's, else the colour table's), scaled
 // to their white level (0x3e00 for a camera not of the X series, full
 // scale for the bits for one of it; 0xffff for the GFX 100's 16 bits;
-// the colour table's where it gives one), through the CFA pattern LibRaw
-// anchors at the visible area, white balanced as shot, through the
+// the colour table's where it gives one), through the visible area's
+// CFA pattern (area), white balanced as shot, through the
 // camera's matrix of LibRaw's colour table to sRGB, cropped to the
 // visible area. A camera the table does not list is ErrUnsupported.
 func (r rafRaw) develop(maxPixels int) (image.Image, error) {
@@ -547,7 +598,7 @@ func (r rafRaw) develop(maxPixels int) (image.Image, error) {
 	if !ok || cam.Colours() != 3 {
 		return nil, fmt.Errorf("%w: no colour matrix for the Fujifilm %q", ErrUnsupported, r.model)
 	}
-	area, anchor, crop, err := r.area()
+	area, err := r.area()
 	if err != nil {
 		return nil, err
 	}
@@ -555,22 +606,21 @@ func (r rafRaw) develop(maxPixels int) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := rafCFA(crop, anchor)
-	levels, err := r.levelsOf(cam, crop, c, area.Min)
+	levels, err := r.levelsOf(cam, area)
 	if err != nil {
 		return nil, err
 	}
-	plane, err := levels.linearize(raw, c)
+	plane, err := levels.linearize(raw, area.cfa)
 	if err != nil {
 		return nil, err
 	}
-	return developCamera(plane, c, cam, r.wb, r.hasWB && r.wb[0] > 0 && r.wb[1] > 0 && r.wb[2] > 0, area, exif.TopLeft)
+	return developCamera(plane, area.cfa, cam, r.wb, r.hasWB && r.wb[0] > 0 && r.wb[1] > 0 && r.wb[2] > 0, area.rect, exif.TopLeft)
 }
 
 // samples are the raw image's samples: 16 bits each in the byte order
 // of the preview's EXIF block, 14 bits each packed (fuji14Bit), or
-// compressed (fujiDecompress), its pixels' colours by the CFA pattern
-// LibRaw anchors at the visible area.
+// compressed (fujiDecompress), its pixels' colours by the visible
+// area's CFA pattern, X-Trans or Bayer.
 func (r rafRaw) samples(maxPixels int) (dngRaw, error) {
 	if err := r.supported(); err != nil {
 		return dngRaw{}, err
@@ -583,11 +633,15 @@ func (r rafRaw) samples(maxPixels int) (dngRaw, error) {
 	case rafPacked14:
 		fuji14Bit(raw.samples, r.strip, r.rawW, r.rawH)
 	case rafCompressed:
-		_, anchor, crop, err := r.area()
+		area, err := r.area()
 		if err != nil {
 			return dngRaw{}, err
 		}
-		if err := fujiDecompress(raw.samples, r.strip, r.compressed, fujiBayer{rafCFA(crop, anchor)}); err != nil {
+		var layout fujiLayout = fujiBayer{area.cfa}
+		if r.compressed.xtrans {
+			layout = fujiXTrans{area.cfa}
+		}
+		if err := fujiDecompress(raw.samples, r.strip, r.compressed, layout); err != nil {
 			return dngRaw{}, err
 		}
 	default:
@@ -626,11 +680,13 @@ func fuji14Bit(dst []uint16, strip []byte, w, h int) {
 }
 
 // levelsOf are the raw image's levels: the raw IFD's black levels (one
-// for all, added to the directory's; or one for each of a 2x2 block from
-// the visible area's origin, its colours by c), else the directory's
-// (GRGB), else the colour table's (its magnitude where it is negative);
-// the white level develop names.
-func (r rafRaw) levelsOf(cam libraw.Camera, crop libraw.FujiCrop, c cfa, origin image.Point) (rawLevels, error) {
+// for all, added to the directory's; or one for each pixel of a 2x2
+// block from the visible area's origin, of a Bayer sensor by their
+// colours; or one for each of a 6x6 block from it), else the
+// directory's (GRGB), else the colour table's (its magnitude where it is
+// negative); the white level develop names.
+func (r rafRaw) levelsOf(cam libraw.Camera, area rafArea) (rawLevels, error) {
+	crop, c, origin := area.crop, area.cfa, area.rect.Min
 	var l rawLevels
 	switch {
 	case !strings.HasPrefix(r.model, "X-"):
@@ -650,13 +706,22 @@ func (r rafRaw) levelsOf(cam libraw.Camera, crop libraw.FujiCrop, c cfa, origin 
 		b := float64(max(cam.Black, -cam.Black))
 		l.black = [4]float64{b, b, b, b}
 	}
-	switch len(r.levels) {
-	case 0:
-	case 1:
+	switch n := len(r.levels); {
+	case n == 0:
+	case n == 1:
 		for i := range l.black {
 			l.black[i] += float64(r.levels[0])
 		}
-	case 4:
+	case n == 6*6 || n == 2*2 && c.rows == 6:
+		side := 2
+		if n == 6*6 {
+			side = 6
+		}
+		l.black, l.pixels = [4]float64{}, blackBlock{side: side, v: make([]float64, n), origin: origin}
+		for k, v := range r.levels {
+			l.pixels.v[k] = float64(v)
+		}
+	case n == 2*2:
 		l.black = [4]float64{}
 		for k, v := range r.levels {
 			x, y := origin.X+k%2, origin.Y+k/2

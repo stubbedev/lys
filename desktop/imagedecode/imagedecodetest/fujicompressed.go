@@ -45,15 +45,26 @@ const (
 // even positions, and the table of gradients both use.
 type fcPass struct{ a, b, evenA, evenB, grads int }
 
-// fcBayerPasses are LibRaw's fuji_bayer_decode_block's passes.
-var fcBayerPasses = [6]fcPass{
-	{fcR2, fcG2, fcCoded, fcCoded, 0},
-	{fcG3, fcB2, fcCoded, fcCoded, 1},
-	{fcR3, fcG4, fcCoded, fcCoded, 2},
-	{fcG5, fcB3, fcCoded, fcCoded, 0},
-	{fcR4, fcG6, fcCoded, fcCoded, 1},
-	{fcG7, fcB4, fcCoded, fcCoded, 2},
-}
+// The passes of LibRaw's fuji_bayer_decode_block and
+// xtrans_decode_block.
+var (
+	fcBayerPasses = [6]fcPass{
+		{fcR2, fcG2, fcCoded, fcCoded, 0},
+		{fcG3, fcB2, fcCoded, fcCoded, 1},
+		{fcR3, fcG4, fcCoded, fcCoded, 2},
+		{fcG5, fcB3, fcCoded, fcCoded, 0},
+		{fcR4, fcG6, fcCoded, fcCoded, 1},
+		{fcG7, fcB4, fcCoded, fcCoded, 2},
+	}
+	fcXTransPasses = [6]fcPass{
+		{fcR2, fcG2, fcInterpolated, fcCoded, 0},
+		{fcG3, fcB2, fcCoded, fcInterpolated, 1},
+		{fcR3, fcG4, fcCodedUnless0, fcInterpolated, 2},
+		{fcG5, fcB3, fcCoded, fcCodedUnless2, 0},
+		{fcR4, fcG6, fcCodedUnless2, fcCoded, 1},
+		{fcG7, fcB4, fcInterpolated, fcCodedUnless0, 2},
+	}
+)
 
 // fcEncoder codes one block of Fujifilm's lossless compression, as
 // LibRaw's decoder reads it back: the samples' bits, the line buffers,
@@ -199,6 +210,9 @@ func (e *fcEncoder) even1(line, mode, pos, grads int) {
 	i := e.at(line, pos)
 	pred, grad := e.evenPrediction(i)
 	if mode == fcInterpolated || mode == fcCodedUnless0 && pos&3 == 0 || mode == fcCodedUnless2 && pos&3 == 2 {
+		if t := e.target[i]; t >= 0 && t != pred>>2 {
+			panic(fmt.Sprintf("a pixel of %d at an interpolated position of %d", t, pred>>2))
+		}
 		e.buf[i] = pred >> 2
 		return
 	}
@@ -270,35 +284,46 @@ func (e *fcEncoder) carry() {
 	}
 }
 
-// fcLineOf is the line and position a block's pixel x of row (of six)
-// of colour is coded in, for a Bayer layout.
-func fcLineOf(colour, x, row int) (int, int) {
+// fcLineOf is the line a block's pixel of row (of six) of colour is
+// coded in.
+func fcLineOf(colour, row int) int {
 	switch colour {
 	case 0:
-		return fcR2 + row>>1, x >> 1
+		return fcR2 + row>>1
 	case 2:
-		return fcB2 + row>>1, x >> 1
+		return fcB2 + row>>1
 	}
-	return fcG2 + row, x >> 1
+	return fcG2 + row
 }
 
 // FujiCompressed is a w x h raw image of samples within bits coded as
-// Fujifilm's lossless compressed strip of a Bayer sensor, as LibRaw's
-// fuji_compressed_load_raw reads it, its pixels' colours colourAt from
-// the raw image's origin: a 16-byte header (signature "IS", lossless,
+// Fujifilm's lossless compressed strip, as LibRaw's
+// fuji_compressed_load_raw reads it, its pixels' colours pattern's from
+// the raw image's origin, row by row: a Bayer sensor's of 2x2, its
+// pixels a line's every position; or an X-Trans sensor's of 6x6, its
+// six pixels four of a line's positions (where its decoder
+// interpolates the positions no pixel takes, a pixel must be what it
+// interpolates): a 16-byte header (signature "IS", lossless,
 // the layout, the bits, the height, the width rounded up to blocks of
 // 768 columns, the width, the block's width, the blocks and the lines
 // of six rows), each block's length (four bytes), all big-endian,
 // padded to 16 bytes, then the blocks. w is a multiple of 24, at least
 // 768; h a multiple of 6.
-func FujiCompressed(values []uint16, w, h, bits int, colourAt func(x, y int) int) []byte {
+func FujiCompressed(values []uint16, w, h, bits int, pattern []int) []byte {
 	bo := binary.BigEndian
 	const blockWidth = 768
 	blocks := (w + blockWidth - 1) / blockWidth
 	lines := h / 6
+	xtrans := len(pattern) == 36
+	side, lw, passes, rawType := 2, blockWidth/2, &fcBayerPasses, byte(0)
+	index := func(x int) int { return x >> 1 }
+	if xtrans {
+		side, lw, passes, rawType = 6, blockWidth*2/3, &fcXTransPasses, 16
+		index = func(x int) int { return ((x*2/3)&^1 | x%3&1) + x%3>>1 }
+	}
 	coded := make([][]byte, blocks)
 	for b := range blocks {
-		e := newFCEncoder(bits, blockWidth/2)
+		e := newFCEncoder(bits, lw)
 		width := min(blockWidth, w-b*blockWidth)
 		for line := range lines {
 			for i := range e.target {
@@ -306,17 +331,17 @@ func FujiCompressed(values []uint16, w, h, bits int, colourAt func(x, y int) int
 			}
 			for row := range 6 {
 				for x := range width {
-					l, pos := fcLineOf(colourAt(x, row), x, row)
-					e.target[e.at(l, pos)] = int(values[(6*line+row)*w+b*blockWidth+x])
+					l := fcLineOf(pattern[row%side*side+x%side], row)
+					e.target[e.at(l, index(x))] = int(values[(6*line+row)*w+b*blockWidth+x])
 				}
 			}
-			e.line(&fcBayerPasses)
+			e.line(passes)
 			e.carry()
 		}
 		coded[b] = e.out
 	}
 	head := bo.AppendUint16(nil, 0x4953)
-	head = append(head, 1, 0, intconv.Must[byte](bits))
+	head = append(head, 1, rawType, intconv.Must[byte](bits))
 	head = bo.AppendUint16(head, intconv.Must[uint16](h))
 	head = bo.AppendUint16(head, intconv.Must[uint16](blocks*blockWidth))
 	head = bo.AppendUint16(head, intconv.Must[uint16](w))

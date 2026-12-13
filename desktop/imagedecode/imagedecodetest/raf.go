@@ -20,10 +20,11 @@ const (
 	RAFCompressed        // Fujifilm's lossless compression (FujiCompressed)
 )
 
-// RAFOptions describe a Fujifilm RAF file of a Bayer sensor: its model,
-// its raw image's size, bits, samples and their storing (compressed, by
-// Pattern, the colours of its 2x2 CFA pattern from the raw image's
-// origin, row by row; nil RGGB), the image size and crop its directory gives (0 for
+// RAFOptions describe a Fujifilm RAF file: its model, its raw image's
+// size, bits, samples and their storing (compressed, by Pattern, the
+// colours of its 2x2 CFA pattern from the raw image's origin, row by
+// row, nil RGGB; or by XTrans), its X-Trans sensor's 6x6 pattern from
+// the raw image's origin, row by row (nil a Bayer sensor), the image size and crop its directory gives (0 for
 // none), its RAFData, its black levels (GRGB order; nil none) and as-shot
 // white balance (GRGB; nil none), its raw IFD's black levels (tag
 // 0xF00A; nil none), its EXIF CFA pattern (nil none) and
@@ -36,6 +37,7 @@ type RAFOptions struct {
 	Values           []uint16
 	Storing          int
 	Pattern          []int
+	XTrans           []int
 	W, H             int
 	CropTop          int
 	CropLeft         int
@@ -49,14 +51,15 @@ type RAFOptions struct {
 	BigEndianEXIF    bool
 }
 
-// RAFBayer is a RAF file as o describes it, as LibRaw reads one: its
-// header (the model at 0x1C; the preview, the directory and the raw
-// block placed at 84, 92 and 100), the preview with its EXIF block, the
+// RAFRaw is a RAF file as o describes it, as LibRaw reads one: its header
+// (the model at 0x1C; the preview, the directory and the raw block
+// placed at 84, 92 and 100), the preview with its EXIF block, the
 // Fujifilm directory (big-endian: raw size, crop, image size, layout,
-// white balance, black levels, RAFData), and the raw block, a TIFF whose
+// X-Trans pattern (its 36 colours last first), white balance, black
+// levels, RAFData), and the raw block, a TIFF whose
 // tag 0xF000 leads to Fujifilm's raw IFD (size, bits, strip, black
 // levels, white balance), its offsets the block's.
-func RAFBayer(o RAFOptions) []byte {
+func RAFRaw(o RAFOptions) []byte {
 	be := binary.BigEndian
 	exifOrder := "II*\x00"
 	var sampleOrder binary.AppendByteOrder = binary.LittleEndian
@@ -101,6 +104,14 @@ func RAFBayer(o RAFOptions) []byte {
 	}
 	entry(0x0130, []byte{0, 8, 0, 0})
 	n++
+	if o.XTrans != nil {
+		pattern := make([]byte, len(o.XTrans))
+		for i, c := range o.XTrans {
+			pattern[len(pattern)-1-i] = intconv.Must[byte](c)
+		}
+		entry(0x0131, pattern)
+		n++
+	}
 	if o.WB != nil {
 		entry(0x2FF0, shorts(be, int(o.WB[0]), int(o.WB[1]), int(o.WB[2]), int(o.WB[3])))
 		n++
@@ -129,11 +140,15 @@ func RAFBayer(o RAFOptions) []byte {
 	case RAF14Bit:
 		strip = fuji14Bit(o.Values, o.RawW, o.RawH)
 	case RAFCompressed:
-		pattern := o.Pattern
-		if pattern == nil {
+		pattern := o.XTrans
+		switch {
+		case pattern != nil:
+		case o.Pattern != nil:
+			pattern = o.Pattern
+		default:
 			pattern = []int{0, 1, 1, 2}
 		}
-		strip = FujiCompressed(o.Values, o.RawW, o.RawH, o.Bits, func(x, y int) int { return pattern[(y&1)*2+x&1] })
+		strip = FujiCompressed(o.Values, o.RawW, o.RawH, o.Bits, pattern)
 	default:
 		for _, v := range o.Values {
 			strip = sampleOrder.AppendUint16(strip, v)

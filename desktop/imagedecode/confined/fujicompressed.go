@@ -113,15 +113,26 @@ type fujiPass struct {
 	grads        int
 }
 
-// fujiBayerPasses are the passes of LibRaw's fuji_bayer_decode_block.
-var fujiBayerPasses = [6]fujiPass{
-	{fujiR2, fujiG2, fujiCoded, fujiCoded, 0},
-	{fujiG3, fujiB2, fujiCoded, fujiCoded, 1},
-	{fujiR3, fujiG4, fujiCoded, fujiCoded, 2},
-	{fujiG5, fujiB3, fujiCoded, fujiCoded, 0},
-	{fujiR4, fujiG6, fujiCoded, fujiCoded, 1},
-	{fujiG7, fujiB4, fujiCoded, fujiCoded, 2},
-}
+// The passes of LibRaw's fuji_bayer_decode_block and
+// xtrans_decode_block.
+var (
+	fujiBayerPasses = [6]fujiPass{
+		{fujiR2, fujiG2, fujiCoded, fujiCoded, 0},
+		{fujiG3, fujiB2, fujiCoded, fujiCoded, 1},
+		{fujiR3, fujiG4, fujiCoded, fujiCoded, 2},
+		{fujiG5, fujiB3, fujiCoded, fujiCoded, 0},
+		{fujiR4, fujiG6, fujiCoded, fujiCoded, 1},
+		{fujiG7, fujiB4, fujiCoded, fujiCoded, 2},
+	}
+	fujiXTransPasses = [6]fujiPass{
+		{fujiR2, fujiG2, fujiInterpolated, fujiCoded, 0},
+		{fujiG3, fujiB2, fujiCoded, fujiInterpolated, 1},
+		{fujiR3, fujiG4, fujiCodedUnless0, fujiInterpolated, 2},
+		{fujiG5, fujiB3, fujiCoded, fujiCodedUnless2, 0},
+		{fujiR4, fujiG6, fujiCodedUnless2, fujiCoded, 1},
+		{fujiG7, fujiB4, fujiInterpolated, fujiCodedUnless0, 2},
+	}
+)
 
 // fujiGroup is the first and last decoded line of one colour.
 type fujiGroup struct{ first, last fujiLine }
@@ -496,6 +507,16 @@ func (f fujiBayer) colourAt(x, row int) int { return f.c.at(x, row) }
 func (fujiBayer) index(x int) int           { return x >> 1 }
 func (fujiBayer) passes() *[6]fujiPass      { return &fujiBayerPasses }
 func (fujiBayer) lineWidth() int            { return fujiBlockWidth / 2 }
+
+// fujiXTrans is an X-Trans strip's layout, by its 6x6 pattern from the
+// raw image's origin (whose blocks begin at multiples of six columns):
+// each six pixels of a row four positions of their colours' lines.
+type fujiXTrans struct{ c cfa }
+
+func (f fujiXTrans) colourAt(x, row int) int { return f.c.at(x, row) }
+func (fujiXTrans) index(x int) int           { return ((x*2/3)&^1 | x%3&1) + x%3>>1 }
+func (fujiXTrans) passes() *[6]fujiPass      { return &fujiXTransPasses }
+func (fujiXTrans) lineWidth() int            { return fujiBlockWidth * 2 / 3 }
 
 // fujiDecompress decodes a compressed strip of header h (its block
 // sizes big-endian) into dst (h.w x h.h samples), its rows' pixels
