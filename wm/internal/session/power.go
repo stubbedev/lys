@@ -37,18 +37,13 @@ func LidActions() []LidAction {
 	return out
 }
 
+var lidNames = [...]string{lidDesktop: "desktop", lidIgnore: "ignore", lidLogind: "logind"}
+
 func (a LidAction) String() string {
-	switch a.kind {
-	case lidDesktop:
-		return "desktop"
-	case lidIgnore:
-		return "ignore"
-	case lidLogind:
-		return "logind"
-	case lidSleep:
+	if a.kind == lidSleep {
 		return a.sleep.String()
 	}
-	panic(fmt.Sprintf("session: lid action kind %d", a.kind))
+	return lidNames[a.kind]
 }
 
 func (a LidAction) Sleep(desktop logind.PowerAction) (logind.PowerAction, bool) {
