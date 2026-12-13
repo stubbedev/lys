@@ -180,24 +180,31 @@ func (p *panelBox) capWrapping() {
 	}
 	p.cappedRoom = room
 	walkPages(p.child, func(w widget.Widget) {
-		switch l := w.(type) {
-		case *widget.Label:
-			if l.Wrap() {
-				l.SetMaxWidthChars(l.CharsWithin(room))
-			}
-		case *widget.RichLabel:
-			if l.Wrap() {
-				l.SetMaxWidthChars(l.CharsWithin(room))
-			}
+		if l, ok := w.(wrappingText); ok && l.Wrap() {
+			l.SetMaxWidthChars(l.CharsWithin(room))
 		}
 	})
+}
+
+// wrappingText is text that may wrap, capped at a width in characters:
+// a label or a rich label.
+type wrappingText interface {
+	Wrap() bool
+	CharsWithin(px int) int
+	SetMaxWidthChars(n int)
+}
+
+// pagedWidget lists every page it holds, not only the visible one.
+type pagedWidget interface {
+	Order() []string
+	Page(name string) widget.Widget
 }
 
 // walkPages visits w and everything under it, every page of a stack
 // included (a lys-ui Stack lists only its visible page).
 func walkPages(w widget.Widget, visit func(widget.Widget)) {
 	visit(w)
-	if s, ok := w.(*widget.Stack); ok {
+	if s, ok := w.(pagedWidget); ok {
 		for _, name := range s.Order() {
 			walkPages(s.Page(name), visit)
 		}
