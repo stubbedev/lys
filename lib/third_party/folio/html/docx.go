@@ -132,7 +132,7 @@ func openDOCX(o *ooxml) (*Document, error) {
 	c.sheet.WriteString("body{margin:0}\n" + docxParagraphs + "{margin:0;font-size:1em;font-weight:normal}\ntable{border-collapse:collapse}\n" +
 		"td,th{border:none;padding:0 7.2px;vertical-align:top}\n" +
 		"a.ref{color:inherit;text-decoration:none}\n" +
-		textBoxSheet + mathSheet + reviewSheet + noteSheet)
+		textBoxSheet + dmlTextSheet + mathSheet + reviewSheet + noteSheet)
 	c.readEmbeddedFonts()
 	c.writeStyles()
 	c.readSettings()

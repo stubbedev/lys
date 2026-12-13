@@ -41,9 +41,12 @@ func (c *docx) textBoxDrawing(d *xnode) string {
 	return c.drawn(d, "display:block")
 }
 
-// drawn writes what a drawing holds, styled style: a Word shape, a
-// chart or a picture.
+// drawn writes what a drawing holds, styled style: a diagram, a Word
+// shape or group, a chart or a picture.
 func (c *docx) drawn(n *xnode, style string) string {
+	if tree := c.o.diagramDrawing(c.part, findChild(n, "relIds", 0)); tree != nil {
+		return c.wordDiagram(n, tree, style)
+	}
 	if grp := findChild(n, "wgp", 0); grp != nil {
 		return c.wordGroup(n, grp, style)
 	}
@@ -83,12 +86,15 @@ func drawingBox(inner string, text bool, w, h float64, style string) string {
 // text box laid out in it as its body properties say, in the colour of
 // its style's font by default; and whether it has a text box.
 func (c *docx) shapeContent(sp *xnode, w, h float64) (string, bool) {
+	box := sp.child("txbx").child("txbxContent")
+	if svg, ok := warpSVG(sp.child("bodyPr").child("prstTxWarp").at("prst"), c.warpRuns(box), c.bodyFamily(), w, h); ok {
+		return `<img src="` + c.drawing("wordart", []byte(svg)) + `" style="position:absolute;left:0;top:0;width:` + px(round2(w)) + "px;height:" + px(round2(h)) + `px"/>`, false
+	}
 	var b strings.Builder
 	if pic, ok := c.theme.shapePicture(sp.child("spPr"), sp.child("style"), w, h); ok {
 		b.WriteString(`<img src="` + c.drawing("shape", []byte(pic.svg)) + `" style="position:absolute;left:` + px(round2(pic.dx)) + "px;top:" +
 			px(round2(pic.dy)) + "px;width:" + px(round2(pic.bw)) + "px;height:" + px(round2(pic.bh)) + `px"/>`)
 	}
-	box := sp.child("txbx").child("txbxContent")
 	if box == nil {
 		return b.String(), false
 	}
@@ -98,6 +104,75 @@ func (c *docx) shapeContent(sp *xnode, w, h float64) (string, bool) {
 	}
 	b.WriteString(c.textBoxTable(box, cell))
 	return b.String(), true
+}
+
+// wordDiagram writes a diagram (SmartArt) at the size its drawing n
+// declares, styled style, as its drawing caches it (tree): each shape's
+// geometry where it lies, and its DrawingML text in its text frame.
+func (c *docx) wordDiagram(n, tree *xnode, style string) string {
+	ext := findChild(n, "extent", 0)
+	w, h := emu(ext.at("cx")), emu(ext.at("cy"))
+	var b strings.Builder
+	for _, sp := range tree.all("sp") {
+		if c.o.full(b.Len()) {
+			break
+		}
+		f := frameOf(sp)
+		if !f.ok {
+			continue
+		}
+		if pic, ok := c.theme.shapePicture(sp.child("spPr"), sp.child("style"), f.w, f.h); ok {
+			b.WriteString(`<img src="` + c.drawing("shape", []byte(pic.svg)) + `" style="position:absolute;left:` + px(round2(f.x+pic.dx)) + "px;top:" +
+				px(round2(f.y+pic.dy)) + "px;width:" + px(round2(pic.bw)) + "px;height:" + px(round2(pic.bh)) + `px"/>`)
+		}
+		if tf := xfrmFrame(sp.child("txXfrm")); tf.ok {
+			f = tf
+		}
+		b.WriteString(dmlText(c.o, c.theme, c.part, sp, f))
+	}
+	return drawingBox(b.String(), true, w, h, style)
+}
+
+// bodyFamily is the typeface of the document's theme's body text, Word's
+// where the theme names none.
+func (c *docx) bodyFamily() string {
+	if c.theme.minor == "" {
+		return "Calibri, sans-serif"
+	}
+	return c.theme.family(c.theme.minor)
+}
+
+// warpRuns are the runs of a Word text box's paragraphs, as WordArt
+// draws them: each in its own size (eleven points where it sets none),
+// weight, slant and typeface, filled in its text fill (w14:textFill) or
+// its colour, black where it sets neither, outlined as its text outline
+// (w14:textOutline) says.
+func (c *docx) warpRuns(box *xnode) []warpRun {
+	var out []warpRun
+	for _, p := range box.all("p") {
+		for _, r := range p.all("r") {
+			var text strings.Builder
+			for _, t := range r.all("t") {
+				text.WriteString(t.text)
+			}
+			rPr := r.child("rPr")
+			run := warpRun{text: text.String(), size: float64(11*4) / 3, fill: "#000000", bold: rPr.on("b"), italic: rPr.on("i")}
+			if v, ok := chartNumber(rPr.child("sz").at("val")); ok && v > 0 && v < 3200 {
+				run.size = float64(v*2) / 3
+			}
+			if col, _ := c.theme.drawingColor(rPr.child("textFill").child("solidFill")); col != "" {
+				run.fill = col
+			} else if col := ooxmlColor(rPr.child("color").at("val")); col != "" {
+				run.fill = col
+			}
+			if f := rPr.child("rFonts").at("ascii"); f != "" {
+				run.family = cssFamily(f)
+			}
+			run.stroke, run.strokeWidth = c.theme.textOutline(rPr.child("textOutline"))
+			out = append(out, run)
+		}
+	}
+	return out
 }
 
 // textBoxSheet styles the tables text boxes are laid out in.

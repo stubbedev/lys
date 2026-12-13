@@ -126,7 +126,7 @@ func slidesSheet(w, h float64) []byte {
 		".slide{position:relative;width:%spx;height:%spx;overflow:hidden;"+
 		"page-break-after:always}\n"+
 		".shape{position:absolute}\n.shape p{margin:0}\n.shape img{display:block}\n"+
-		"table.text{border-collapse:collapse;border-spacing:0}\ntable.text td{border:none}\n"+
+		dmlTextSheet+
 		"a.shape-link{color:inherit;text-decoration:none}\n"+
 		".notes{padding:%spx;border-top:1px solid #bfbfbf;background:#ffffff;color:#262626;"+
 		"font-size:%spx;line-height:%s}\n.notes p{margin:0}\n"+textBoxSheet,

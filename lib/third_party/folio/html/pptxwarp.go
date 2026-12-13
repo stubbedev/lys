@@ -54,51 +54,67 @@ func wave(periods, phase float64) func(t, w, h, e float64) (float64, float64) {
 	}
 }
 
-// wordArt writes a shape's text that its body warps along a path (a
-// WordArt), as a picture of its frame f: its runs in their size,
-// weight, colour and outline along the warp, centred on it and shrunk
-// to fit it; false for a body that warps none, or as a warp drawn as
-// plain text.
-func (c *pptx) wordArt(b *strings.Builder, part string, sp *xnode, k pptxCascade, f pptxFrame) bool {
-	at, ok := textWarps[k.bodyChild("prstTxWarp").at("prst")]
-	if !ok || f.w < 1 || f.h < 1 {
-		return false
+// warpRun is a run of WordArt text: its text, its size in pixels, its
+// fill, its outline and that outline's width, its weight and slant, and
+// its typeface, "" for the WordArt's.
+type warpRun struct {
+	text         string
+	size         float64
+	fill, stroke string
+	strokeWidth  float64
+	bold, italic bool
+	family       string
+}
+
+// tspan is the run as an SVG text span.
+func (r warpRun) tspan() string {
+	attrs := ` font-size="` + f2(r.size) + `" fill="` + r.fill + `"`
+	if r.bold {
+		attrs += ` font-weight="bold"`
 	}
-	t := c.newText(part, k)
-	color, _ := c.th.drawingColor(sp.child("style").child("fontRef"))
-	if color == "" {
-		color = "#000000"
+	if r.italic {
+		attrs += ` font-style="italic"`
 	}
-	var runs strings.Builder
+	if r.family != "" {
+		attrs += ` font-family="` + esc(r.family) + `"`
+	}
+	if r.stroke != "" {
+		attrs += ` stroke="` + r.stroke + `" stroke-width="` + f2(r.strokeWidth) + `"`
+	}
+	return `<tspan` + attrs + `>` + esc(r.text) + `</tspan>`
+}
+
+// warpSVG is WordArt, its runs laid along the path of the preset warp
+// prst in a box w by h, as a picture: centred on the path and shrunk to
+// fit it, in family where a run names no typeface of its own; false for
+// a warp drawn as plain text, or no text.
+func warpSVG(prst string, runs []warpRun, family string, w, h float64) (string, bool) {
+	at, ok := textWarps[prst]
+	if !ok || w < 1 || h < 1 {
+		return "", false
+	}
+	var spans strings.Builder
 	chars, largest := 0, 0.0
-	for _, p := range sp.child("txBody").all("p") {
-		pPr := p.child("pPr")
-		lvl, _ := strconv.Atoi(pPr.at("lvl"))
-		l := append(pptxLevel{pPr}, k.levels[max(0, min(lvl, 8))]...)
-		for _, r := range p.all("r") {
-			text := r.child("t").content()
-			if text == "" {
-				continue
-			}
-			if chars > 0 {
-				text = " " + text
-			}
-			chars += len([]rune(text))
-			rp := l.runProps(r.child("rPr"))
-			size := t.size(rp)
-			largest = max(largest, size)
-			runs.WriteString(c.warpRun(rp, text, size, color))
+	for _, r := range runs {
+		if r.text == "" {
+			continue
 		}
+		if chars > 0 {
+			r.text = " " + r.text
+		}
+		chars += len([]rune(r.text))
+		largest = max(largest, r.size)
+		spans.WriteString(r.tspan())
 	}
 	if chars == 0 {
-		return false
+		return "", false
 	}
 	var path strings.Builder
 	length := 0.0
-	px0, py0 := at(0, f.w, f.h, largest)
+	px0, py0 := at(0, w, h, largest)
 	path.WriteString("M" + f2(px0) + " " + f2(py0))
 	for i := 1; i <= warpSamples; i++ {
-		x, y := at(float64(i)/warpSamples, f.w, f.h, largest)
+		x, y := at(float64(i)/warpSamples, w, h, largest)
 		length += gomath.Hypot(x-px0, y-py0)
 		path.WriteString("L" + f2(x) + " " + f2(y))
 		px0, py0 = x, y
@@ -107,39 +123,65 @@ func (c *pptx) wordArt(b *strings.Builder, part string, sp *xnode, k pptxCascade
 	if float64(float64(chars)*largest)*0.6 > length {
 		fit = ` textLength="` + f2(float64(length*0.98)) + `" lengthAdjust="spacingAndGlyphs"`
 	}
-	w, h := f2(f.w), f2(f.h)
-	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="` + w + `" height="` + h + `" viewBox="0 0 ` + w + " " + h + `">` +
-		`<path id="warp" d="` + path.String() + `" fill="none"/><text font-family="` + esc(c.th.family(c.th.minor)) + `">` +
-		`<textPath href="#warp" startOffset="50%" text-anchor="middle"` + fit + `>` + runs.String() + `</textPath></text></svg>`
+	sw, sh := f2(w), f2(h)
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="` + sw + `" height="` + sh + `" viewBox="0 0 ` + sw + " " + sh + `">` +
+		`<path id="warp" d="` + path.String() + `" fill="none"/><text font-family="` + esc(family) + `">` +
+		`<textPath href="#warp" startOffset="50%" text-anchor="middle"` + fit + `>` + spans.String() + `</textPath></text></svg>`, true
+}
+
+// wordArt writes a shape's text that its body warps along a path (a
+// WordArt), as a picture of its frame f: its runs in their size,
+// weight, colour and outline along the warp (warpSVG); false for a body
+// that warps none, or as a warp drawn as plain text.
+func (c *pptx) wordArt(b *strings.Builder, part string, sp *xnode, k pptxCascade, f pptxFrame) bool {
+	svg, ok := warpSVG(k.bodyChild("prstTxWarp").at("prst"), c.warpRuns(part, sp, k), c.th.family(c.th.minor), f.w, f.h)
+	if !ok {
+		return false
+	}
 	c.picture(b, dmlPicture{svg: svg, bw: f.w, bh: f.h}, f)
 	return true
 }
 
-// warpRun is a run of a WordArt, of run properties rp, size pixels high,
-// in color where they name none.
-func (c *pptx) warpRun(rp pptxLevel, text string, size float64, color string) string {
-	attrs := ` font-size="` + f2(size) + `"`
-	if col, _ := c.th.drawingColor(rp.child("solidFill")); col != "" {
-		color = col
+// warpRuns are the runs of a shape's DrawingML text under cascade k, in
+// its style's font colour where they name none.
+func (c *pptx) warpRuns(part string, sp *xnode, k pptxCascade) []warpRun {
+	t := c.newText(part, k)
+	color, _ := c.th.drawingColor(sp.child("style").child("fontRef"))
+	if color == "" {
+		color = "#000000"
 	}
-	attrs += ` fill="` + color + `"`
-	if rp.at("b") == "1" {
-		attrs += ` font-weight="bold"`
-	}
-	if rp.at("i") == "1" {
-		attrs += ` font-style="italic"`
-	}
-	if f := rp.child("latin").at("typeface"); f != "" {
-		attrs += ` font-family="` + esc(c.th.family(f)) + `"`
-	}
-	if ln := rp.child("ln"); ln != nil {
-		if col, _ := c.th.drawingColor(ln.child("solidFill")); col != "" {
-			width := 0.75
-			if v, ok := chartNumber(ln.at("w")); ok && v > 0 && v < 20*emuPerPixel {
-				width = v / emuPerPixel
+	var out []warpRun
+	for _, p := range sp.child("txBody").all("p") {
+		pPr := p.child("pPr")
+		lvl, _ := strconv.Atoi(pPr.at("lvl"))
+		l := append(pptxLevel{pPr}, k.levels[max(0, min(lvl, 8))]...)
+		for _, r := range p.all("r") {
+			rp := l.runProps(r.child("rPr"))
+			run := warpRun{text: r.child("t").content(), size: t.size(rp), fill: color, bold: rp.at("b") == "1", italic: rp.at("i") == "1"}
+			if col, _ := c.th.drawingColor(rp.child("solidFill")); col != "" {
+				run.fill = col
 			}
-			attrs += ` stroke="` + col + `" stroke-width="` + f2(width) + `"`
+			if f := rp.child("latin").at("typeface"); f != "" {
+				run.family = c.th.family(f)
+			}
+			run.stroke, run.strokeWidth = c.th.textOutline(rp.child("ln"))
+			out = append(out, run)
 		}
 	}
-	return `<tspan` + attrs + `>` + esc(text) + `</tspan>`
+	return out
+}
+
+// textOutline is the colour and width of a text outline (a:ln, w14's
+// textOutline), "" for none: its solid fill, three quarters of a pixel
+// wide where it says no width, within 20 pixels.
+func (t ooxmlTheme) textOutline(ln *xnode) (string, float64) {
+	col, _ := t.drawingColor(ln.child("solidFill"))
+	if col == "" {
+		return "", 0
+	}
+	width := 0.75
+	if v, ok := chartNumber(ln.at("w")); ok && v > 0 && v < 20*emuPerPixel {
+		width = v / emuPerPixel
+	}
+	return col, width
 }
