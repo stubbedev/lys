@@ -16765,7 +16765,8 @@
       "fmt",
       "io",
       "os",
-      "slices"
+      "slices",
+      "time"
     ],
     "testImports": [
       "lib/fdtest",
@@ -16775,8 +16776,7 @@
       "golang.org/x/sys/unix",
       "strings",
       "syscall",
-      "testing",
-      "time"
+      "testing"
     ]
   },
   "ui/internal/dragdrop": {
@@ -16790,7 +16790,8 @@
     "external": [
       "errors",
       "fmt",
-      "io"
+      "io",
+      "time"
     ],
     "testImports": [
       "lib/fdtest",
@@ -16799,8 +16800,7 @@
     "testExternal": [
       "bytes",
       "strconv",
-      "testing",
-      "time"
+      "testing"
     ]
   },
   "ui/internal/emoji": {
@@ -16917,6 +16917,7 @@
       "sync"
     ],
     "testExternal": [
+      "bytes",
       "golang.org/x/image/font/gofont/goregular",
       "testing"
     ]
