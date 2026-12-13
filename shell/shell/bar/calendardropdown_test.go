@@ -83,7 +83,7 @@ func TestCalendarTodayFollowsTheClock(t *testing.T) {
 	}
 	tomorrow := time.Now().AddDate(0, 0, 1)
 	doOnLoopOf(ctx, func() {
-		v.now = func() time.Time { return tomorrow }
+		v.ctx.Clock = fakeWallAt(tomorrow)
 		v.tick()
 	})
 	if v.today != widget.DateOf(tomorrow) {
@@ -186,11 +186,9 @@ func TestCalendarHeroAndAgendaShowTheSameHour(t *testing.T) {
 		cfg := config.Defaults()
 		cfg.Clock.Format = mustStrftimeFormat(t, c.format)
 		ctx := newTestContext(t, cfg)
+		ctx.Clock = fakeWallAt(at)
 		v := openView(t, ctx, calendarDropdown).(*calendarView)
-		doOnLoopOf(ctx, func() {
-			v.now = func() time.Time { return at }
-			v.tick()
-		})
+		doOnLoopOf(ctx, v.tick)
 		if got := v.hours.Text(); got != c.hero {
 			t.Errorf("%s: the hero shows the hour %q, want %q", c.format, got, c.hero)
 		}

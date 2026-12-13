@@ -27,7 +27,7 @@ func calendarSources(cfg config.ClockConfig) []calendar.Source {
 	return out
 }
 
-func startCalendar(cfg config.ClockConfig, current func() *config.Config, clk *timeclock.Wall) (*calendar.Store, func()) {
+func startCalendar(cfg config.ClockConfig, current func() *config.Config, clk timeclock.Changing) (*calendar.Store, func()) {
 	store := calendar.NewStore(clk, clk.Now().Location())
 	if err := store.Configure(calendarSources(cfg)); err != nil {
 		log.Print(err)

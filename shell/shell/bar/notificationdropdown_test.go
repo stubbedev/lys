@@ -206,7 +206,7 @@ func TestNotificationItemBodyIconAndUrgency(t *testing.T) {
 		t.Errorf("time = %q", ff.time.Text())
 	}
 	doOnLoopOf(ctx, func() {
-		v.now = func() time.Time { return time.Now().Add(2 * time.Hour) }
+		v.ctx.Clock = fakeWallAt(time.Now().Add(2 * time.Hour))
 		v.refreshTimes()
 	})
 	if ff.time.Text() != i18n.T("notification-dropdown-time-hours-ago", i18n.Str("hours", "2")) {

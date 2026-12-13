@@ -105,12 +105,11 @@ type calendarView struct {
 	today widget.Date
 
 	*openFollow
-	now func() time.Time
 }
 
 func calendarDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
-	v := &calendarView{ctx: ctx, font: font, px: px, now: ctx.Clock.Now}
+	v := &calendarView{ctx: ctx, font: font, px: px}
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "calendar-dropdown")
@@ -181,7 +180,7 @@ func (v *calendarView) calendar() widget.Widget {
 	header.Append(widget.NewSpacer(0, 0), true)
 	header.Append(today, false)
 	col.Append(header, false)
-	v.today = widget.DateOf(v.now())
+	v.today = widget.DateOf(v.ctx.Clock.Now())
 	v.cal = widget.NewCalendar(v.font, v.px, v.today)
 	v.names = calendarNames{weekStart: v.ctx.Config.Clock.CalendarWeekdayStart.Weekday(v.ctx.Region.WeekStart)}
 	v.cal.SetNames(v.names)
@@ -198,7 +197,7 @@ func (v *calendarView) goToToday() { v.cal.Select(v.today) }
 
 // tick refreshes the hero's fields and, across midnight, today.
 func (v *calendarView) tick() {
-	now := v.now()
+	now := v.ctx.Clock.Now()
 	clock := v.ctx.Config.Clock
 	times := clockTimesOf(clock.Format.String())
 	names := shellClockNames()
@@ -244,7 +243,7 @@ func (v *calendarView) follow(life context.Context) {
 	}
 	seconds := v.ctx.Config.Clock.DropdownShowSeconds
 	v.ctx.Go(func() {
-		timer := time.NewTimer(calendarTickDelay(v.now(), seconds))
+		timer := time.NewTimer(calendarTickDelay(v.ctx.Clock.Now(), seconds))
 		defer timer.Stop()
 		for {
 			select {
@@ -252,7 +251,7 @@ func (v *calendarView) follow(life context.Context) {
 				return
 			case <-timer.C:
 				v.ctx.Invoke(v.tick)
-				timer.Reset(calendarTickDelay(v.now(), seconds))
+				timer.Reset(calendarTickDelay(v.ctx.Clock.Now(), seconds))
 			}
 		}
 	})

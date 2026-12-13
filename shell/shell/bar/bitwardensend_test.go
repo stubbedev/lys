@@ -17,7 +17,7 @@ func sendsView(t *testing.T, v *fakeVault) (*bitwardenView, *[]copied, time.Time
 	t.Helper()
 	view, copies := bitwardenTestView(t, v, config.Defaults())
 	at := time.Now()
-	doOnLoopOf(view.ctx, func() { view.now = func() time.Time { return at } })
+	doOnLoopOf(view.ctx, func() { view.ctx.Clock = fakeWallAt(at) })
 	doOnLoopOf(view.ctx, view.toggleSends)
 	waitIdle(t, view)
 	return view, copies, at

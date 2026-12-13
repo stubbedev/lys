@@ -145,7 +145,6 @@ type bitwardenView struct {
 	vault  bwVault
 	font   render.Font
 	px     float64
-	now    func() time.Time
 	random io.Reader
 
 	*openFollow
@@ -226,7 +225,7 @@ type bitwardenView struct {
 
 func bitwardenDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
-	v := &bitwardenView{ctx: ctx, host: ctx.Bitwarden, font: font, px: px, now: ctx.Clock.Now, random: rand.Reader}
+	v := &bitwardenView{ctx: ctx, host: ctx.Bitwarden, font: font, px: px, random: rand.Reader}
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "bitwarden-dropdown")
@@ -327,7 +326,7 @@ func (v *bitwardenView) refreshTOTP() {
 		v.totpSt.Show("none")
 		return
 	}
-	now := v.now()
+	now := v.ctx.Clock.Now()
 	if !now.Before(v.totpCode.Expires) {
 		v.totpSt.Show("none")
 		v.readTOTP(it.ID)
@@ -364,10 +363,10 @@ func (v *bitwardenView) readTOTP(id string) {
 
 // copyLiveTOTP copies the live row's code.
 func (v *bitwardenView) copyLiveTOTP() {
-	if _, ok := v.liveTOTPItem(); !ok || !v.now().Before(v.totpCode.Expires) {
+	if _, ok := v.liveTOTPItem(); !ok || !v.ctx.Clock.Now().Before(v.totpCode.Expires) {
 		return
 	}
-	ttl, err := v.host.copyValue(vault.FieldTOTP, v.totpCode, v.now())
+	ttl, err := v.host.copyValue(vault.FieldTOTP, v.totpCode, v.ctx.Clock.Now())
 	reportCopy(v.status, bwFieldName(vault.FieldTOTP), ttl, err)
 }
 
@@ -872,7 +871,7 @@ func (v *bitwardenView) copyNow(it vault.Item, f vault.Field, password string) {
 			return
 		}
 		v.copying = nil
-		ttl, err := v.host.copyValue(f, value, v.now())
+		ttl, err := v.host.copyValue(f, value, v.ctx.Clock.Now())
 		reportCopy(v.status, bwFieldName(f), ttl, err)
 		if err == nil && slices.Contains(it.Fields, vault.FieldTOTP) && !it.Reprompt {
 			v.totpID, v.totpCode = it.ID, vault.Value{}

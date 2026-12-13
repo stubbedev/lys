@@ -44,7 +44,7 @@ type sunsetEnv struct {
 	clockJumps func(ctx context.Context, onJump func()) error
 }
 
-func liveSunsetEnv(vars xdg.Env, clock *timeclock.Wall) (sunsetEnv, error) {
+func liveSunsetEnv(vars xdg.Env, clock timeclock.Clock) (sunsetEnv, error) {
 	dir, ok := vars.StateDir(identity.Name)
 	if !ok {
 		return sunsetEnv{}, errors.New("nightlight: no state directory: neither XDG_STATE_HOME nor HOME is an absolute path")

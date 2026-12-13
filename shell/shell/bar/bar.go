@@ -331,7 +331,7 @@ type shellUI struct {
 	config  func() *config.Config
 	font    render.Font
 	sheet   *widget.Stylesheet
-	clock   *timeclock.Wall
+	clock   timeclock.Changing
 	home    string
 }
 

@@ -26,7 +26,7 @@ func (s *sharingSignals) set(apply func()) {
 	s.svc.SetSharing(on)
 }
 
-func followFocusInputs(application *app.Application, clk *timeclock.Wall, svc *notifications.Service, shares shareSource, rec *recorder.State) func() {
+func followFocusInputs(application *app.Application, clk timeclock.Changing, svc *notifications.Service, shares shareSource, rec *recorder.State) func() {
 	life, cancel := context.WithCancel(context.Background())
 	var done sync.WaitGroup
 	jumps, stopJumps := clk.Changes()

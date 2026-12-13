@@ -46,7 +46,6 @@ type notificationView struct {
 	svc  *notifications.Service
 	font render.Font
 	px   float64
-	now  func() time.Time
 	// minter mints the activation tokens action presses carry.
 	minter notifyui.TokenMinter
 	popoverHook
@@ -82,7 +81,7 @@ type notificationView struct {
 
 func notificationDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
-	v := &notificationView{ctx: ctx, svc: ctx.Notifications, font: font, px: px, now: ctx.Clock.Now, minter: notifyui.Minter(ctx.App)}
+	v := &notificationView{ctx: ctx, svc: ctx.Notifications, font: font, px: px, minter: notifyui.Minter(ctx.App)}
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	if v.svc != nil {
 		v.pageOf = v.svc.Page
@@ -640,7 +639,7 @@ func (it *notifItem) invokeDefault() {
 }
 
 func (it *notifItem) refreshTime() {
-	it.time.SetText(notifTimeLabel(notifyview.RelativeTime(it.view.now(), it.n.Added)))
+	it.time.SetText(notifTimeLabel(notifyview.RelativeTime(it.view.ctx.Clock.Now(), it.n.Added)))
 }
 
 // openLink opens a body link with a token from the click; only web and

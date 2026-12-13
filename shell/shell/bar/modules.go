@@ -61,7 +61,7 @@ type ModuleContext struct {
 	Brightness brightness.Source
 	Pulse      pulse.Source
 	Media      mpris.Source
-	Clock      *timeclock.Wall
+	Clock      timeclock.Changing
 	// Kernel is where the cpu, ram, storage and netstat modules and the
 	// dashboard read the kernel's counters.
 	Kernel sysinfo.Kernel

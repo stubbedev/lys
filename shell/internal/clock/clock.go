@@ -23,6 +23,14 @@ type Clock interface {
 	At(at time.Time, fn func()) (stop func() bool)
 }
 
+// Changing is a Clock whose zone and setting can change under it:
+// Changes ticks after every change of the time zone and every jump;
+// stop ends the feed.
+type Changing interface {
+	Clock
+	Changes() (ticks <-chan struct{}, stop func())
+}
+
 var never = time.Unix(0, math.MaxInt64)
 
 // Wall is the machine's wall clock: Now reads it in the time zone set now, not

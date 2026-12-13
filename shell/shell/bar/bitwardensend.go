@@ -160,7 +160,7 @@ func (v *bitwardenView) newTextSend() vault.NewTextSend {
 	life := bwSendLifetimes[min(max(v.sendLife.Selected(), 0), len(bwSendLifetimes)-1)]
 	return vault.NewTextSend{
 		Name: v.sendName.Text(), Text: v.sendText.Text(),
-		Deletion:       v.now().Add(life),
+		Deletion:       v.ctx.Clock.Now().Add(life),
 		MaxAccessCount: uint32(v.sendMax.Value()),
 		Password:       v.sendPw.entry.Text(),
 	}

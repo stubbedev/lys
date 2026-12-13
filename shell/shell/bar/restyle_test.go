@@ -68,7 +68,7 @@ func TestReloadRecompilesTheThemeAndUpdatesTheSharedPalette(t *testing.T) {
 func TestMountGivesModulesTheUnsetInk(t *testing.T) {
 	isolateConfigDir(t)
 	cfg := config.Defaults()
-	rt := &barRuntime{theme: newAppTheme(t, cfg), palette: new(styling.Palette)}
+	rt := &barRuntime{theme: newAppTheme(t, cfg), palette: new(styling.Palette), ctx: ModuleContext{Clock: testWall(t)}}
 	if err := rt.derive(cfg); err != nil {
 		t.Fatal(err)
 	}

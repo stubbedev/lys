@@ -928,9 +928,8 @@ func TestBitwardenTOTPCopyClearsAtExpiry(t *testing.T) {
 // the vault locks; an item behind the reprompt never shows it.
 func TestBitwardenLiveTOTPRow(t *testing.T) {
 	cfg := config.Defaults()
-	at := time.Unix(1_700_000_020, 0)
-	var clock sync.Mutex
-	now := func() time.Time { clock.Lock(); defer clock.Unlock(); return at }
+	clk := fakeWallAt(time.Unix(1_700_000_020, 0))
+	now := clk.Now
 	period := func(t time.Time) time.Time { return t.Truncate(30 * time.Second).Add(30 * time.Second) }
 	codes := map[int64]string{1_700_000_040: "123456", 1_700_000_070: "654321"}
 	v := &fakeVault{status: vault.Status{State: vault.StateUnlocked}, master: "master", entries: []fakeEntry{
@@ -942,7 +941,7 @@ func TestBitwardenLiveTOTPRow(t *testing.T) {
 		return vault.Value{Text: codes[end.Unix()], Expires: end}
 	}
 	view, _ := bitwardenTestView(t, v, cfg)
-	onHeadlessLoop(func() bool { view.now = now; view.refreshTOTP(); return true })
+	onHeadlessLoop(func() bool { view.ctx.Clock = clk; view.refreshTOTP(); return true })
 	if onHeadlessLoop(func() bool { return view.totpSt.Visible() == "code" }) {
 		t.Fatal("a live code shows before any copy")
 	}
@@ -954,9 +953,7 @@ func TestBitwardenLiveTOTPRow(t *testing.T) {
 	if c := caption(); !strings.Contains(c, "Mail") || !strings.Contains(c, "20") {
 		t.Errorf("live row = %q, want Mail, 123 456 and 20 s", c)
 	}
-	clock.Lock()
-	at = at.Add(30 * time.Second)
-	clock.Unlock()
+	clk.Advance(30 * time.Second)
 	waittest.Until(t, func() bool { return strings.Contains(caption(), "654 321") }, "the next period's code")
 	copyAndWait(t, view, v.entries[1].item, vault.FieldUsername)
 	if c := caption(); strings.Contains(c, "Bank") {
