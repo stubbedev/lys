@@ -555,6 +555,7 @@
     ],
     "testImports": [
       "desktop/docrender/specimentest",
+      "lib/iwa/iwatest",
       "lib/render/fonttest",
       "lib/third_party/folio/html/mailtest",
       "lib/third_party/typesetting/font",
@@ -1240,6 +1241,7 @@
       "encoding/base64",
       "encoding/binary",
       "encoding/json",
+      "encoding/xml",
       "errors",
       "fmt",
       "image",
@@ -1247,6 +1249,7 @@
       "io",
       "io/fs",
       "iter",
+      "maps",
       "math",
       "net/url",
       "os",
@@ -1262,7 +1265,6 @@
     "testExternal": [
       "image/color",
       "image/png",
-      "maps",
       "reflect",
       "testing"
     ]
@@ -4963,20 +4965,29 @@
   },
   "lib/iwa": {
     "imports": [
-      "lib/intconv"
+      "lib/intconv",
+      "lib/third_party/gomath"
     ],
     "external": [
+      "archive/zip",
+      "bytes",
       "encoding/binary",
       "errors",
-      "fmt"
+      "fmt",
+      "io",
+      "math",
+      "path",
+      "slices",
+      "strconv",
+      "strings",
+      "time"
     ],
     "testImports": [
       "lib/iwa/iwatest"
     ],
     "testExternal": [
-      "bytes",
-      "slices",
-      "strings",
+      "maps",
+      "reflect",
       "testing"
     ]
   },
@@ -4994,6 +5005,7 @@
       "image/draw",
       "image/jpeg",
       "maps",
+      "math",
       "slices",
       "strconv"
     ]
@@ -6757,8 +6769,11 @@
       "image/jpeg",
       "image/png",
       "io",
+      "io/fs",
+      "maps",
       "os",
       "path/filepath",
+      "slices",
       "strconv",
       "strings",
       "time",
@@ -6856,6 +6871,7 @@
   "lib/third_party/folio/html": {
     "imports": [
       "lib/cfb",
+      "lib/iwa",
       "lib/metafile",
       "lib/plist",
       "lib/third_party/folio/font",
