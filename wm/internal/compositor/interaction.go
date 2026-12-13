@@ -28,6 +28,12 @@ type buttonInput struct{ code uint32 }
 
 func (buttonInput) at(c *Compositor) point { return c.cursor }
 
+func (buttonInput) pointer() bool { return true }
+
+func (buttonInput) touch() (int32, bool) { return 0, false }
+
+func (b buttonInput) button() (uint32, bool) { return b.code, true }
+
 var ErrNotFromMouseBind = errors.New("only a mouse bind can start a drag")
 
 func (c *Compositor) beginDrag(mode wm.DragMode, trigger binds.Trigger) error {
@@ -67,8 +73,8 @@ func (c *Compositor) clientDrag(w *window, mode wm.DragMode, by dragInput, edges
 	if err := c.startDrag(w, mode, by, edges); err != nil || c.interaction == nil {
 		return err
 	}
-	if b, ok := by.(buttonInput); ok {
-		c.consumed = append(c.consumed, b.code)
+	if code, ok := by.button(); ok {
+		c.consumed = append(c.consumed, code)
 	}
 	return nil
 }
@@ -92,7 +98,7 @@ func (c *Compositor) startDrag(w *window, mode wm.DragMode, by dragInput, edges 
 	if err := c.focusWindow(w, wm.FocusClick); err != nil {
 		return err
 	}
-	if _, ok := by.(buttonInput); !ok {
+	if _, ok := by.button(); !ok {
 		return nil
 	}
 	return errors.Join(c.seat.SetPointerFocus(nil, 0, 0), c.seat.PointerFrame())

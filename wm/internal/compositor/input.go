@@ -563,7 +563,7 @@ func (c *Compositor) touchCancel() error {
 		err = errors.Join(err, c.drag.Cancel())
 	}
 	if c.interaction != nil {
-		if _, ok := c.interaction.by.(touchInput); ok {
+		if _, ok := c.interaction.by.touch(); ok {
 			err = errors.Join(err, c.endDrag())
 		}
 	}

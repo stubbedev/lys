@@ -178,7 +178,7 @@ func (c *Compositor) enterTile(w *window) error {
 	if err := errors.Join(c.activate(w, wm.FocusOther), c.closeOverview()); err != nil {
 		return err
 	}
-	if _, ok := c.drag.by.(pointerInput); !ok {
+	if !c.drag.by.pointer() {
 		return nil
 	}
 	r := w.rect

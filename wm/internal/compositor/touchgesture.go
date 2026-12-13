@@ -31,6 +31,12 @@ type touchCentroid struct{}
 
 func (touchCentroid) at(c *Compositor) point { return c.touchGesture.centroid }
 
+func (touchCentroid) pointer() bool { return false }
+
+func (touchCentroid) touch() (int32, bool) { return 0, false }
+
+func (touchCentroid) button() (uint32, bool) { return 0, false }
+
 func (tg *touchGesture) holds(id int32) bool {
 	return tg.claimed && tg.index(id) >= 0
 }

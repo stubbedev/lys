@@ -148,6 +148,12 @@ type swipeInput struct{}
 
 func (swipeInput) at(c *Compositor) point { return c.gesture.dragAt }
 
+func (swipeInput) pointer() bool { return false }
+
+func (swipeInput) touch() (int32, bool) { return 0, false }
+
+func (swipeInput) button() (uint32, bool) { return 0, false }
+
 type windowDrive struct {
 	c  *Compositor
 	by dragInput

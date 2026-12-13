@@ -52,6 +52,9 @@ type dragging struct {
 
 type dragInput interface {
 	at(c *Compositor) point
+	pointer() bool
+	touch() (id int32, ok bool)
+	button() (code uint32, ok bool)
 }
 
 type pointerInput struct{}
@@ -60,7 +63,19 @@ type touchInput struct{ id int32 }
 
 func (pointerInput) at(c *Compositor) point { return c.cursor }
 
+func (pointerInput) pointer() bool { return true }
+
+func (pointerInput) touch() (int32, bool) { return 0, false }
+
+func (pointerInput) button() (uint32, bool) { return 0, false }
+
 func (t touchInput) at(c *Compositor) point { return c.touches[t.id].at }
+
+func (touchInput) pointer() bool { return false }
+
+func (t touchInput) touch() (int32, bool) { return t.id, true }
+
+func (touchInput) button() (uint32, bool) { return 0, false }
 
 type touchAt struct {
 	area screenArea
@@ -99,23 +114,22 @@ func (c *Compositor) pointerDrag() bool {
 	if c.drag == nil {
 		return false
 	}
-	_, ok := c.drag.by.(pointerInput)
-	return ok
+	return c.drag.by.pointer()
 }
 
 func (c *Compositor) touchDrag(id int32) bool {
 	if c.drag == nil {
 		return false
 	}
-	t, ok := c.drag.by.(touchInput)
-	return ok && t.id == id
+	t, ok := c.drag.by.touch()
+	return ok && t == id
 }
 
 func (c *Compositor) touchDragging() bool {
 	if c.drag == nil {
 		return false
 	}
-	_, ok := c.drag.by.(touchInput)
+	_, ok := c.drag.by.touch()
 	return ok
 }
 
