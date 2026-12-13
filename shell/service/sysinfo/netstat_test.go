@@ -72,9 +72,9 @@ func TestReadNetTotals(t *testing.T) {
 		" broken: nope 5 0 0 0 0 0 0 4096 6 0 0 0 0 0 0\n"+
 		" badtx: 1 5 0 0 0 0 0 0 nope 6 0 0 0 0 0 0\n"+
 		" short: 1 2 3\n")
-	totals, err := k.ReadNetTotals()
+	totals, err := k.NetReader().Read()
 	if err != nil {
-		t.Fatalf("ReadNetTotals: %v", err)
+		t.Fatalf("read the totals: %v", err)
 	}
 	want := map[string]NetTotals{
 		"lo":     {Rx: 100, Tx: 10},
@@ -87,7 +87,7 @@ func TestReadNetTotals(t *testing.T) {
 }
 
 func TestReadNetTotalsWithoutTheFile(t *testing.T) {
-	if _, err := procOnly(t, "", "").ReadNetTotals(); err == nil {
+	if _, err := procOnly(t, "", "").NetReader().Read(); err == nil {
 		t.Error("missing net/dev: want an error")
 	}
 }

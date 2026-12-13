@@ -29,6 +29,26 @@ func fakeProc(t *testing.T, stat, meminfo string) string {
 	return dir
 }
 
+// readStat parses the kernel's /proc/stat cpu lines once.
+func readStat(k Kernel) (CPUStat, error) {
+	file := keptFile{path: filepath.Join(k.proc, "stat")}
+	defer file.Close()
+	return readCPUStat(&file, nil)
+}
+
+// readMemory parses the kernel's meminfo totals once.
+func readMemory(k Kernel) (Memory, error) {
+	r := k.MemoryReader()
+	defer r.Close()
+	return r.Read()
+}
+
+// cpuTemperature is the reading of the sensor k's lookup settles on.
+func cpuTemperature(k Kernel, sensor string) (float32, bool) {
+	_, temp, ok := k.findSensor(sensor)
+	return temp, ok
+}
+
 // procOnly is the kernel of a fake procfs tree over an empty sysfs.
 func procOnly(t *testing.T, stat, meminfo string) Kernel {
 	t.Helper()
@@ -40,7 +60,7 @@ func procOnly(t *testing.T, stat, meminfo string) Kernel {
 // idle, iowait, steal, and the guest time once.
 func TestReadCPUStatTakesGuestOutOfUserAndNice(t *testing.T) {
 	k := procOnly(t, "cpu  100 20 200 1000 50 7 3 9 40 10\ncpu0 60 0 100 500 0 0 0 0 0 0\ncpu1 40 0 100 500 0 0 0 0 0\nintr 1\n", "")
-	stat, err := k.ReadCPUStat()
+	stat, err := readStat(k)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,20 +76,20 @@ func TestReadCPUStatTakesGuestOutOfUserAndNice(t *testing.T) {
 
 func TestReadCPUStatErrors(t *testing.T) {
 	k := procOnly(t, "", "")
-	if _, err := k.ReadCPUStat(); err == nil {
+	if _, err := readStat(k); err == nil {
 		t.Error("missing stat file: want an error")
 	}
 	k = procOnly(t, "intr 123\n", "")
-	if _, err := k.ReadCPUStat(); err == nil {
+	if _, err := readStat(k); err == nil {
 		t.Error("no cpu line: want an error")
 	}
 	k = procOnly(t, "cpu  1 x\n", "")
-	if _, err := k.ReadCPUStat(); err == nil {
+	if _, err := readStat(k); err == nil {
 		t.Error("a non-numeric field: want an error")
 	}
 	// Missing trailing fields read as zero, as sysinfo does.
 	k = procOnly(t, "cpu  1 2\n", "")
-	if stat, err := k.ReadCPUStat(); err != nil || stat.Global != (CPUTimes{Work: 3, Total: 3}) {
+	if stat, err := readStat(k); err != nil || stat.Global != (CPUTimes{Work: 3, Total: 3}) {
 		t.Errorf("short line = %+v, %v", stat.Global, err)
 	}
 }
@@ -113,21 +133,25 @@ func sysOnly(t *testing.T, files map[string]string) Kernel {
 	return Mounted(t.TempDir(), fakeSys(t, files))
 }
 
-// A core's frequency is its cpufreq reading, and only a core without
-// one asks the cpuinfo fallback, which is the first MHz line of
-// /proc/cpuinfo, else 0.
+// A core's frequency is its cpufreq reading, and a core without one
+// reads the first MHz line of /proc/cpuinfo, else 0.
 func TestCoreFrequencyFromCpufreqThenCpuinfo(t *testing.T) {
-	k := Mounted(fakeProc(t, "", ""), fakeSys(t, map[string]string{"devices/system/cpu/cpu0/cpufreq/scaling_cur_freq": "3400123\n"}))
+	k := Mounted(fakeProc(t, "cpu  1 0 1 10 0 0 0 0 0 0\ncpu0 1 0 1 10 0 0 0 0 0 0\ncpu1 1 0 1 10 0 0 0 0 0 0\n", ""),
+		fakeSys(t, map[string]string{"devices/system/cpu/cpu0/cpufreq/scaling_cur_freq": "3400123\n"}))
 	if err := os.WriteFile(filepath.Join(k.proc, "cpuinfo"), []byte("processor\t: 0\ncpu MHz\t\t: 1999.7\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	asked := 0
-	fallback := func() uint64 { asked++; return k.cpuinfoMHz() }
-	if got := k.CoreFrequencyMHz(0, fallback); got != 3400 || asked != 0 {
-		t.Errorf("cpufreq = %d (cpuinfo asked %d times), want 3400 without asking", got, asked)
+	r := k.CPUReader(CPUConfig{OmitTemperature: true})
+	defer r.Close()
+	cpu, err := r.Read()
+	if err != nil || len(cpu.Cores) != 2 {
+		t.Fatalf("read %+v, %v", cpu, err)
 	}
-	if got := k.CoreFrequencyMHz(1, fallback); got != 1999 || asked != 1 {
-		t.Errorf("cpuinfo = %d (asked %d times), want 1999 asked once", got, asked)
+	if got := cpu.Cores[0].FrequencyMHz; got != 3400 {
+		t.Errorf("cpufreq = %d, want 3400", got)
+	}
+	if got := cpu.Cores[1].FrequencyMHz; got != 1999 {
+		t.Errorf("cpuinfo = %d, want 1999", got)
 	}
 	if err := os.Remove(filepath.Join(k.proc, "cpuinfo")); err != nil {
 		t.Fatal(err)
@@ -142,7 +166,7 @@ func TestCoreFrequencyFromCpufreqThenCpuinfo(t *testing.T) {
 // number is an error naming its field.
 func TestReadCPUStatParsesTheCPULines(t *testing.T) {
 	k := procOnly(t, "cpu  10 1 10 80 2 0 0 0 0 0\ncpu0 4 0 6 40 0 0 0 0\nintr 123 4 5\ncpu1 6 1 4 40 2 0 0 0 0 0\nctxt 99\n", "")
-	stat, err := k.ReadCPUStat()
+	stat, err := readStat(k)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,11 +175,11 @@ func TestReadCPUStatParsesTheCPULines(t *testing.T) {
 		t.Errorf("stat = %+v, want %+v", stat, want)
 	}
 	k = procOnly(t, "cpu  10 x 10 80\n", "")
-	if _, err := k.ReadCPUStat(); err == nil || !strings.Contains(err.Error(), "field 1") {
+	if _, err := readStat(k); err == nil || !strings.Contains(err.Error(), "field 1") {
 		t.Errorf("a non-numeric counter: %v, want an error naming field 1", err)
 	}
 	k = procOnly(t, "intr 1\n", "")
-	if _, err := k.ReadCPUStat(); err == nil {
+	if _, err := readStat(k); err == nil {
 		t.Error("a stat without a cpu line parsed")
 	}
 }
@@ -204,13 +228,13 @@ func TestSensorsLabelLikeSysinfoAndAutoPicksByPattern(t *testing.T) {
 	if strings.Join(labels, ",") != "nvme temp1,Tctl,Tccd1" {
 		t.Fatalf("labels = %v", labels)
 	}
-	if temp, ok := k.CPUTemperature("auto"); !ok || temp != 55.125 {
+	if temp, ok := cpuTemperature(k, "auto"); !ok || temp != 55.125 {
 		t.Errorf("auto = %v %v, want Tctl's 55.125", temp, ok)
 	}
-	if temp, ok := k.CPUTemperature("tccd"); !ok || temp != 50 {
+	if temp, ok := cpuTemperature(k, "tccd"); !ok || temp != 50 {
 		t.Errorf("named = %v %v, want 50", temp, ok)
 	}
-	if _, ok := k.CPUTemperature("nonexistent"); ok {
+	if _, ok := cpuTemperature(k, "nonexistent"); ok {
 		t.Error("an unknown sensor matched")
 	}
 }
@@ -244,10 +268,10 @@ func TestCPUTemperatureReadsOnlyTheMatchedInput(t *testing.T) {
 	}
 	got := make(chan result, 1)
 	go func() {
-		temp, ok := k.CPUTemperature("auto")
+		temp, ok := cpuTemperature(k, "auto")
 		got <- result{temp, ok}
 	}()
-	if r := waittest.For(t, got, "CPUTemperature to skip the unmatched nvme input"); !r.ok || r.temp != 61 {
+	if r := waittest.For(t, got, "the lookup to skip the unmatched nvme input"); !r.ok || r.temp != 61 {
 		t.Errorf("auto = %v %v, want the second Package id 0 input's 61", r.temp, r.ok)
 	}
 
@@ -256,10 +280,10 @@ func TestCPUTemperatureReadsOnlyTheMatchedInput(t *testing.T) {
 		"class/hwmon/hwmon0/temp1_input":   "unreadable\n",
 		"class/thermal/thermal_zone0/temp": "45000\n",
 	})
-	if temp, ok := k.CPUTemperature(""); !ok || temp != 45 {
+	if temp, ok := cpuTemperature(k, ""); !ok || temp != 45 {
 		t.Errorf("unlabeled lookup without a hwmon sensor = %v %v, want thermal_zone0's 45", temp, ok)
 	}
-	if _, ok := k.CPUTemperature("auto"); ok {
+	if _, ok := cpuTemperature(k, "auto"); ok {
 		t.Error("auto matched thermal_zone0, which carries no label")
 	}
 }
@@ -331,7 +355,7 @@ func TestDisksSkipPseudoFilesystems(t *testing.T) {
 
 func TestReadMemory(t *testing.T) {
 	k := procOnly(t, "", "MemTotal:       16000000 kB\nMemAvailable:    8000000 kB\nSwapTotal:       4000000 kB\nSwapFree:        1000000 kB\n")
-	mem, err := k.ReadMemory()
+	mem, err := readMemory(k)
 	if err != nil {
 		t.Fatalf("ReadMemory: %v", err)
 	}
@@ -352,11 +376,11 @@ func TestReadMemory(t *testing.T) {
 
 func TestReadMemoryErrors(t *testing.T) {
 	k := procOnly(t, "", "")
-	if _, err := k.ReadMemory(); err == nil {
+	if _, err := readMemory(k); err == nil {
 		t.Error("missing meminfo: want an error")
 	}
 	k = procOnly(t, "", "MemTotal: 100 kB\n")
-	if _, err := k.ReadMemory(); err == nil {
+	if _, err := readMemory(k); err == nil {
 		t.Error("missing keys: want an error")
 	}
 	// A zero-total memory reads as 0%, not NaN.
@@ -464,15 +488,15 @@ func TestCPUReaderReusesItsCoreStorage(t *testing.T) {
 
 func TestReadMemoryNamesWhatIsWrong(t *testing.T) {
 	k := procOnly(t, "", "MemTotal: 100 kB\nMemAvailable: 50 kB\nSwapFree: 1 kB\n")
-	if _, err := k.ReadMemory(); err == nil || !strings.Contains(err.Error(), "misses SwapTotal") {
+	if _, err := readMemory(k); err == nil || !strings.Contains(err.Error(), "misses SwapTotal") {
 		t.Errorf("missing line: %v", err)
 	}
 	k = procOnly(t, "", "MemTotal: lots kB\n")
-	if _, err := k.ReadMemory(); err == nil || !strings.Contains(err.Error(), "MemTotal") {
+	if _, err := readMemory(k); err == nil || !strings.Contains(err.Error(), "MemTotal") {
 		t.Errorf("bad number: %v", err)
 	}
 	k = procOnly(t, "", "MemTotalish: 1 kB\nMemTotal:\nMemAvailable: 2 kB\nSwapTotal: 3 kB\nSwapFree: 4 kB\n")
-	if _, err := k.ReadMemory(); err == nil || !strings.Contains(err.Error(), "misses MemTotal") {
+	if _, err := readMemory(k); err == nil || !strings.Contains(err.Error(), "misses MemTotal") {
 		t.Errorf("a line with no value, or a longer name, counted as MemTotal: %v", err)
 	}
 }
@@ -493,12 +517,14 @@ func TestReadUint(t *testing.T) {
 		if err := os.WriteFile(path, []byte(tc.body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		got, err := readUint(path)
+		attr := keptAttr{path: path}
+		got, err := attr.readUint()
+		attr.Close()
 		if (err == nil) != tc.ok || got != tc.want {
 			t.Errorf("readUint(%q) = %d, %v", tc.body, got, err)
 		}
 	}
-	if _, err := readUint(path + ".missing"); err == nil {
+	if _, err := (&keptAttr{path: path + ".missing"}).readUint(); err == nil {
 		t.Error("missing attribute: want an error")
 	}
 }

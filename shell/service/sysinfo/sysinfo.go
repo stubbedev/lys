@@ -42,13 +42,6 @@ var memFields = [...]struct {
 	{"SwapFree", func(m *Memory) *uint64 { return &m.SwapFree }},
 }
 
-// ReadMemory parses the meminfo totals once.
-func (k Kernel) ReadMemory() (Memory, error) {
-	r := k.MemoryReader()
-	defer r.Close()
-	return r.Read()
-}
-
 // MemoryReader polls the meminfo totals through a kept descriptor.
 type MemoryReader struct{ file keptFile }
 

@@ -62,13 +62,6 @@ func NetRate(name string, prev, now NetTotals, elapsed float64) (Rate, error) {
 	}, nil
 }
 
-// ReadNetTotals reads every interface's rx/tx byte totals once.
-func (k Kernel) ReadNetTotals() (map[string]NetTotals, error) {
-	r := k.NetReader()
-	defer r.Close()
-	return r.Read()
-}
-
 // NetReader polls /proc/net/dev through a kept descriptor: one file
 // however many interfaces there are, rather than two per interface in
 // sysfs.

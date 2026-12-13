@@ -27,18 +27,11 @@ type CPUStat struct {
 	Cores  []CPUTimes
 }
 
-// ReadCPUStat parses /proc/stat's cpu lines.
-func (k Kernel) ReadCPUStat() (CPUStat, error) {
-	file := keptFile{path: filepath.Join(k.proc, "stat")}
-	defer file.Close()
-	return readCPUStat(&file, nil)
-}
-
 // statPastCPUs is what follows the cpu lines in /proc/stat; the rest of
 // the file is not read.
 var statPastCPUs = []byte("\nintr ")
 
-// readCPUStat is ReadCPUStat through file, with cores' storage to
+// readCPUStat parses /proc/stat's cpu lines through file, with cores' storage to
 // reuse: the poll runs every couple of seconds for the life of the bar,
 // so it costs one pread and no allocation.
 func readCPUStat(file *keptFile, cores []CPUTimes) (CPUStat, error) {
@@ -142,24 +135,8 @@ func Usage(prev, cur CPUTimes) float32 {
 	return min(work/total*100, 100)
 }
 
-// CoreFrequencyMHz is the core's cpufreq
-// scaling_cur_freq (kHz), else cpuinfo, the first MHz line of
-// /proc/cpuinfo (cpuinfoMHz), else 0. Read passes one cpuinfo for all
-// its cores, so a machine without cpufreq reads /proc/cpuinfo once per
-// poll, not once per core.
-func (k Kernel) CoreFrequencyMHz(core int, cpuinfo func() uint64) uint64 {
-	return frequencyMHz(k.coreFrequencyPath(core), cpuinfo)
-}
-
 func (k Kernel) coreFrequencyPath(core int) string {
 	return filepath.Join(k.sys, "devices/system/cpu", "cpu"+strconv.Itoa(core), "cpufreq/scaling_cur_freq")
-}
-
-func frequencyMHz(path string, cpuinfo func() uint64) uint64 {
-	if khz, err := readUint(path); err == nil {
-		return khz / 1000
-	}
-	return cpuinfo()
 }
 
 // cpuinfoMHz is the first MHz line of /proc/cpuinfo, 0 without one.
@@ -367,17 +344,11 @@ func (k Kernel) sensorInputs() []sensorInput {
 	return out
 }
 
-// CPUTemperature reads a named sensor by label
-// substring (case-insensitive), or for "auto" the first sensor matching
-// each pattern in turn. A sensor is an input that reads; of inputs
-// sharing a label the first that reads is the sensor. Without any
-// hwmon sensor, thermal_zone0 stands in, unlabeled.
-func (k Kernel) CPUTemperature(sensor string) (float32, bool) {
-	_, temp, ok := k.findSensor(sensor)
-	return temp, ok
-}
-
-// findSensor is CPUTemperature, also naming the input that answered.
+// findSensor reads a named sensor by label substring (case-insensitive),
+// or for "auto" the first sensor matching each pattern in turn, naming
+// the input that answered. A sensor is an input that reads; of inputs
+// sharing a label the first that reads is the sensor. Without any hwmon
+// sensor, thermal_zone0 stands in, unlabeled.
 func (k Kernel) findSensor(sensor string) (path string, temp float32, ok bool) {
 	inputs := k.sensorInputs()
 	find := func(pattern string) (string, float32, bool) {
@@ -444,20 +415,6 @@ func readInto(path string, buf []byte) (int, error) {
 		n += m
 	}
 	return n, nil
-}
-
-// readUint reads a sysfs attribute holding one decimal number.
-func readUint(path string) (uint64, error) {
-	var buf [32]byte
-	n, err := readInto(path, buf[:])
-	if err != nil {
-		return 0, err
-	}
-	line := bytes.TrimSpace(buf[:n])
-	if len(line) == 0 {
-		return 0, fmt.Errorf("%s is empty", path)
-	}
-	return parseDecimal(line)
 }
 
 // readLineOK reads a small sysfs or procfs attribute, trailing
