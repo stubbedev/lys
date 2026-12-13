@@ -312,6 +312,12 @@ type roleObject interface {
 	unmapped() error
 	inert() bool
 	placedAt() image.Point
+	popupRoot() PopupRoot
+	popupOffset() image.Point
+	geometryChanged() error
+	survivesHandover() bool
+	toplevel() *Toplevel
+	popup() *Popup
 }
 
 type XdgSurface struct {
@@ -445,9 +451,7 @@ func (xs *XdgSurface) Committed(s *surface.Surface) error {
 		return r.mapped()
 	}
 	if xs.geometry != was {
-		if t, ok := r.(*Toplevel); ok {
-			return xs.base.shell.listener.ToplevelChanged(t, ChangedGeometry)
-		}
+		return r.geometryChanged()
 	}
 	return nil
 }
@@ -465,7 +469,7 @@ func (xs *XdgSurface) HandoverPrelude(st *server.Stream, res *sw.WlSurface) (boo
 	if xs.role == nil || xs.role.inert() || !xs.life.initialSent() {
 		return false, nil
 	}
-	if _, popup := xs.role.(*Popup); popup {
+	if !xs.role.survivesHandover() {
 		return false, nil
 	}
 	return true, emitInitial(st, res, xs.resource.Base().ID(), sxdg.XdgSurfaceInterface)
@@ -497,7 +501,7 @@ func (sh *Shell) markRetiredRoles(c *server.Client, st *server.Stream) error {
 		if !ok {
 			return fmt.Errorf("shell: xdg_surface@%d has handler %T", res.Base().ID(), res.Handler())
 		}
-		if _, popup := xs.role.(*Popup); popup {
+		if xs.role != nil && !xs.role.survivesHandover() {
 			st.MarkInert(res)
 		}
 	}

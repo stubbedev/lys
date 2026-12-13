@@ -243,6 +243,30 @@ func (t *Toplevel) inert() bool {
 	return false
 }
 
+func (t *Toplevel) popupRoot() PopupRoot {
+	return t
+}
+
+func (t *Toplevel) popupOffset() image.Point {
+	return image.Point{}
+}
+
+func (t *Toplevel) geometryChanged() error {
+	return t.xs.base.shell.listener.ToplevelChanged(t, ChangedGeometry)
+}
+
+func (t *Toplevel) survivesHandover() bool {
+	return true
+}
+
+func (t *Toplevel) toplevel() *Toplevel {
+	return t
+}
+
+func (t *Toplevel) popup() *Popup {
+	return nil
+}
+
 func (t *Toplevel) Popups() []*Popup {
 	return t.xs.Popups()
 }

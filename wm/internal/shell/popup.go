@@ -108,8 +108,7 @@ func (p *Popup) parentPopup() *Popup {
 	if !ok {
 		return nil
 	}
-	parent, _ := xs.role.(*Popup)
-	return parent
+	return xs.popup()
 }
 
 func (p *Popup) Root() PopupRoot {
@@ -127,20 +126,55 @@ func (p *Popup) parentOffset() image.Point {
 }
 
 func (xs *XdgSurface) root() PopupRoot {
-	switch r := xs.role.(type) {
-	case *Toplevel:
-		return r
-	case *Popup:
-		return r.Root()
+	if xs.role == nil {
+		return nil
 	}
-	return nil
+	return xs.role.popupRoot()
 }
 
 func (xs *XdgSurface) offset() image.Point {
-	if p, ok := xs.role.(*Popup); ok {
-		return p.parentOffset().Add(p.box.Min)
+	if xs.role == nil {
+		return image.Point{}
 	}
-	return image.Point{}
+	return xs.role.popupOffset()
+}
+
+func (xs *XdgSurface) toplevel() *Toplevel {
+	if xs.role == nil {
+		return nil
+	}
+	return xs.role.toplevel()
+}
+
+func (xs *XdgSurface) popup() *Popup {
+	if xs.role == nil {
+		return nil
+	}
+	return xs.role.popup()
+}
+
+func (p *Popup) popupRoot() PopupRoot {
+	return p.Root()
+}
+
+func (p *Popup) popupOffset() image.Point {
+	return p.parentOffset().Add(p.box.Min)
+}
+
+func (p *Popup) geometryChanged() error {
+	return nil
+}
+
+func (p *Popup) survivesHandover() bool {
+	return false
+}
+
+func (p *Popup) toplevel() *Toplevel {
+	return nil
+}
+
+func (p *Popup) popup() *Popup {
+	return p
 }
 
 func (p *Popup) ack(serial uint32) bool {

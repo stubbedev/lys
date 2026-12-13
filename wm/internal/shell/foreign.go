@@ -39,8 +39,7 @@ func toplevelOf(wl *sw.WlSurface) (*Toplevel, error) {
 	if err != nil || xs == nil {
 		return nil, err
 	}
-	top, _ := xs.role.(*Toplevel)
-	return top, nil
+	return xs.toplevel(), nil
 }
 
 type export struct {
@@ -50,8 +49,7 @@ type export struct {
 }
 
 func (e *export) toplevel() *Toplevel {
-	top, _ := e.xs.role.(*Toplevel)
-	return top
+	return e.xs.toplevel()
 }
 
 type imported struct {
