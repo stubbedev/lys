@@ -1,0 +1,348 @@
+package imapsync
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/emersion/go-imap/v2"
+	"github.com/emersion/go-imap/v2/imapclient"
+	"github.com/stubbedev/lys/lib/intconv"
+
+	"github.com/stubbedev/lys/mail/body"
+	"github.com/stubbedev/lys/mail/envelope"
+	"github.com/stubbedev/lys/mail/store"
+)
+
+const (
+	fetchChunk   = 100
+	MaxUnseen    = 5000
+	snippetRunes = 200
+	excerptBytes = body.MaxExcerptInput - envelope.MaxHeader/4
+)
+
+var (
+	headerSection = &imap.FetchItemBodySection{
+		Specifier:    imap.PartSpecifierHeader,
+		HeaderFields: []string{"References", "Content-Type", "Content-Transfer-Encoding"},
+		Peek:         true,
+	}
+	textSection = &imap.FetchItemBodySection{
+		Specifier: imap.PartSpecifierText,
+		Peek:      true,
+		Partial:   &imap.SectionPartial{Size: excerptBytes},
+	}
+	messageOptions = &imap.FetchOptions{
+		UID: true, Flags: true, Envelope: true, InternalDate: true, RFC822Size: true,
+		BodySection: []*imap.FetchItemBodySection{headerSection, textSection},
+	}
+)
+
+var imapFlags = []struct {
+	imap  imap.Flag
+	store store.Flags
+}{
+	{imap.FlagSeen, store.FlagSeen},
+	{imap.FlagAnswered, store.FlagAnswered},
+	{imap.FlagFlagged, store.FlagFlagged},
+	{imap.FlagDraft, store.FlagDraft},
+	{imap.FlagDeleted, store.FlagDeleted},
+}
+
+func flagsOf(list []imap.Flag) store.Flags {
+	var f store.Flags
+	for _, fl := range list {
+		for _, m := range imapFlags {
+			if strings.EqualFold(string(fl), string(m.imap)) {
+				f |= m.store
+			}
+		}
+	}
+	return f
+}
+
+func (c *conn) selectFolder(name string, readOnly bool) (*imap.SelectData, error) {
+	c.mailbox = ""
+	data, err := c.c.Select(name, &imap.SelectOptions{ReadOnly: readOnly, CondStore: c.caps().Has(imap.CapCondStore)}).Wait()
+	if err != nil {
+		return nil, c.e.fail(name, "select", err)
+	}
+	c.mailbox = name
+	return data, nil
+}
+
+func (c *conn) sync(ctx context.Context, id store.FolderID) error {
+	e := c.e
+	f, err := e.cfg.Store.Folder(ctx, id)
+	if err != nil {
+		return e.fail("", "read the folder", err)
+	}
+	sel, err := c.selectFolder(f.Name, false)
+	if err != nil {
+		return err
+	}
+	initial := f.State.UIDValidity != sel.UIDValidity
+	if initial && f.State.UIDValidity != 0 {
+		e.cfg.Log.Printf("lys-mail: account %s: folder %q: UIDVALIDITY changed from %d to %d; fetching it again", e.cfg.Account.ID, f.Name, f.State.UIDValidity, sel.UIDValidity)
+		if err := e.cfg.Store.ResetFolder(ctx, f.ID, store.FolderState{}); err != nil {
+			return e.fail(f.Name, "forget the folder's old messages", err)
+		}
+	}
+	var added []store.Summary
+	if initial {
+		err = c.initialFetch(ctx, f, sel)
+	} else {
+		added, err = c.incremental(ctx, f, sel)
+	}
+	if err != nil {
+		return err
+	}
+	state := store.FolderState{UIDValidity: sel.UIDValidity, UIDNext: store.UID(sel.UIDNext)}
+	if c.caps().Has(imap.CapCondStore) {
+		state.HighestModSeq = sel.HighestModSeq
+	}
+	if state.UIDNext == 0 {
+		if _, hi, ok, err := e.cfg.Store.UIDBounds(ctx, f.ID); err != nil {
+			return e.fail(f.Name, "read the highest uid", err)
+		} else if ok {
+			state.UIDNext = hi + 1
+		}
+	}
+	if err := e.cfg.Store.SetFolderState(ctx, f.ID, state); err != nil {
+		return e.fail(f.Name, "store the folder state", err)
+	}
+	after, err := e.cfg.Store.Folder(ctx, f.ID)
+	if err != nil {
+		return e.fail(f.Name, "read the folder", err)
+	}
+	if initial || after.Unread != f.Unread {
+		e.cfg.Events.Counts(e.cfg.Account.ID, f.Name, after.Unread)
+	}
+	if len(added) > 0 {
+		e.cfg.Events.NewMail(e.cfg.Account.ID, f.Name, added)
+	}
+	return nil
+}
+
+func newestFirst(uids []imap.UID, limit int) []imap.UID {
+	slices.SortFunc(uids, func(a, b imap.UID) int { return cmp.Compare(b, a) })
+	return uids[:min(len(uids), limit)]
+}
+
+func (c *conn) searchUIDs(f store.Folder, criteria *imap.SearchCriteria) ([]imap.UID, error) {
+	data, err := c.c.UIDSearch(criteria, nil).Wait()
+	if err != nil {
+		return nil, c.e.fail(f.Name, "search", err)
+	}
+	return data.AllUIDs(), nil
+}
+
+func (c *conn) fetchUIDs(ctx context.Context, f store.Folder, uids []imap.UID) ([]store.Summary, error) {
+	var added []store.Summary
+	for chunk := range slices.Chunk(uids, fetchChunk) {
+		got, err := c.fetchMessages(ctx, f, imap.UIDSetNum(chunk...))
+		if err != nil {
+			return nil, err
+		}
+		added = append(added, got...)
+	}
+	return added, nil
+}
+
+func (c *conn) initialFetch(ctx context.Context, f store.Folder, sel *imap.SelectData) error {
+	e := c.e
+	n := sel.NumMessages
+	window := min(n, intconv.Clamp[uint32](e.cfg.Account.InitialFetch))
+	for top := n; top > n-window; {
+		bottom := max(n-window+1, top-min(top, fetchChunk)+1)
+		var set imap.SeqSet
+		set.AddRange(bottom, top)
+		if _, err := c.fetchMessages(ctx, f, set); err != nil {
+			return err
+		}
+		top = bottom - 1
+	}
+	unseen, err := c.searchUIDs(f, &imap.SearchCriteria{NotFlag: []imap.Flag{imap.FlagSeen}})
+	if err != nil {
+		return err
+	}
+	lo, _, ok, err := e.cfg.Store.UIDBounds(ctx, f.ID)
+	if err != nil {
+		return e.fail(f.Name, "read the lowest uid", err)
+	}
+	if ok {
+		unseen = slices.DeleteFunc(unseen, func(u imap.UID) bool { return store.UID(u) >= lo })
+	}
+	_, err = c.fetchUIDs(ctx, f, newestFirst(unseen, MaxUnseen))
+	return err
+}
+
+func (c *conn) incremental(ctx context.Context, f store.Folder, sel *imap.SelectData) ([]store.Summary, error) {
+	e := c.e
+	lo, hi, ok, err := e.cfg.Store.UIDBounds(ctx, f.ID)
+	if err != nil {
+		return nil, e.fail(f.Name, "read the uid range", err)
+	}
+	next := f.State.UIDNext
+	if ok && hi+1 > next {
+		next = hi + 1
+	}
+	next = max(next, 1)
+	var added []store.Summary
+	if sel.UIDNext == 0 || store.UID(sel.UIDNext) > next {
+		var since imap.UIDSet
+		since.AddRange(imap.UID(next), 0)
+		fresh, err := c.searchUIDs(f, &imap.SearchCriteria{UID: []imap.UIDSet{since}})
+		if err != nil {
+			return nil, err
+		}
+		fresh = slices.DeleteFunc(fresh, func(u imap.UID) bool { return store.UID(u) < next })
+		pick := newestFirst(slices.Clone(fresh), e.cfg.Account.InitialFetch)
+		if len(fresh) > len(pick) {
+			unseen, err := c.searchUIDs(f, &imap.SearchCriteria{UID: []imap.UIDSet{since}, NotFlag: []imap.Flag{imap.FlagSeen}})
+			if err != nil {
+				return nil, err
+			}
+			picked := make(map[imap.UID]bool, len(pick))
+			for _, u := range pick {
+				picked[u] = true
+			}
+			for _, u := range newestFirst(unseen, MaxUnseen) {
+				if store.UID(u) >= next && !picked[u] {
+					pick = append(pick, u)
+				}
+			}
+		}
+		got, err := c.fetchUIDs(ctx, f, pick)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range got {
+			if !m.Flags.Seen() {
+				added = append(added, m)
+			}
+		}
+	}
+	if !ok {
+		return added, nil
+	}
+	if err := c.reconcile(ctx, f, sel, lo, hi); err != nil {
+		return nil, err
+	}
+	return added, nil
+}
+
+func (c *conn) reconcile(ctx context.Context, f store.Folder, sel *imap.SelectData, lo, hi store.UID) error {
+	e := c.e
+	local, err := e.cfg.Store.FlagsByUID(ctx, f.ID)
+	if err != nil {
+		return e.fail(f.Name, "read the stored flags", err)
+	}
+	var span imap.UIDSet
+	span.AddRange(imap.UID(lo), imap.UID(hi))
+	condstore := c.caps().Has(imap.CapCondStore) && f.State.HighestModSeq > 0 && sel.HighestModSeq > 0
+	if !condstore || sel.HighestModSeq != f.State.HighestModSeq {
+		opts := &imap.FetchOptions{UID: true, Flags: true}
+		if condstore {
+			opts.ChangedSince = f.State.HighestModSeq
+		}
+		bufs, err := c.c.Fetch(span, opts).Collect()
+		if err != nil {
+			return e.fail(f.Name, "fetch the flags", err)
+		}
+		var changed []store.FlagUpdate
+		for _, b := range bufs {
+			i, found := slices.BinarySearchFunc(local, store.UID(b.UID), func(u store.FlagUpdate, uid store.UID) int { return cmp.Compare(u.UID, uid) })
+			if !found {
+				continue
+			}
+			if flags := flagsOf(b.Flags); flags != local[i].Flags {
+				changed = append(changed, store.FlagUpdate{UID: local[i].UID, Flags: flags})
+			}
+		}
+		if len(changed) > 0 {
+			if err := e.cfg.Store.SetFlags(ctx, f.ID, changed); err != nil {
+				return e.fail(f.Name, "store the flags", err)
+			}
+		}
+	}
+	present, err := c.searchUIDs(f, &imap.SearchCriteria{UID: []imap.UIDSet{span}})
+	if err != nil {
+		return err
+	}
+	slices.Sort(present)
+	var gone []store.UID
+	for _, l := range local {
+		if _, found := slices.BinarySearch(present, imap.UID(l.UID)); !found {
+			gone = append(gone, l.UID)
+		}
+	}
+	if len(gone) > 0 {
+		if err := e.cfg.Store.RemoveUIDs(ctx, f.ID, gone); err != nil {
+			return e.fail(f.Name, "remove the messages the server expunged", err)
+		}
+	}
+	return nil
+}
+
+func excerptInput(header, text []byte) []byte {
+	raw := make([]byte, 0, len(header)+len(text)+4)
+	raw = append(raw, header...)
+	switch {
+	case len(header) == 0:
+		raw = append(raw, "\r\n"...)
+	case !bytes.HasSuffix(header, []byte("\r\n\r\n")) && !bytes.HasSuffix(header, []byte("\n\n")):
+		if !bytes.HasSuffix(header, []byte("\n")) {
+			raw = append(raw, "\r\n"...)
+		}
+		raw = append(raw, "\r\n"...)
+	}
+	return append(raw, text...)
+}
+
+func (c *conn) fetchMessages(ctx context.Context, f store.Folder, set imap.NumSet) ([]store.Summary, error) {
+	e := c.e
+	bufs, err := c.c.Fetch(set, messageOptions).Collect()
+	if err != nil {
+		return nil, e.fail(f.Name, "fetch messages "+set.String(), err)
+	}
+	if len(bufs) == 0 {
+		return nil, nil
+	}
+	slices.SortFunc(bufs, func(a, b *imapclient.FetchMessageBuffer) int { return cmp.Compare(b.UID, a.UID) })
+	raws := make([][]byte, len(bufs))
+	for i, b := range bufs {
+		header := b.FindBodySection(headerSection)
+		if len(header) > envelope.MaxHeader {
+			header = header[:envelope.MaxHeader]
+		}
+		raws[i] = excerptInput(header, b.FindBodySection(textSection))
+	}
+	excerpts, err := e.cfg.Excerpts.Excerpts(ctx, raws)
+	if err != nil {
+		e.cfg.Log.Printf("lys-mail: %v; storing messages %s without their text", e.fail(f.Name, "excerpt messages "+set.String(), err), set)
+		excerpts = make([]string, len(bufs))
+	}
+	msgs := make([]store.NewMessage, len(bufs))
+	for i, b := range bufs {
+		msgs[i] = store.NewMessage{
+			UID:      store.UID(b.UID),
+			Flags:    flagsOf(b.Flags),
+			Size:     b.RFC822Size,
+			Envelope: envelope.FromIMAP(b.Envelope, b.InternalDate, b.FindBodySection(headerSection)),
+			Snippet:  envelope.Text(excerpts[i], snippetRunes),
+			Text:     excerpts[i],
+		}
+	}
+	ids, err := e.cfg.Store.AddMessages(ctx, f.ID, msgs)
+	if err != nil {
+		return nil, e.fail(f.Name, "store messages "+set.String(), err)
+	}
+	out := make([]store.Summary, len(msgs))
+	for i, m := range msgs {
+		out[i] = store.Summary{ID: ids[i], Date: m.Envelope.Date, From: m.Envelope.From, Subject: m.Envelope.Subject, Snippet: m.Snippet, Flags: m.Flags}
+	}
+	return out, nil
+}
