@@ -19,8 +19,6 @@ import (
 const (
 	columnPresetsPath = "scroll.presets"
 	presetScreenPx    = 1920
-	presetCardW       = choiceCardW
-	presetPicH        = choicePicH - choiceCardGap
 	percentPerShare   = 100
 )
 
@@ -189,16 +187,24 @@ func (c *columnPresets) refresh() {
 	c.showAddable()
 }
 
+// card is width i as a removable choice card: a choice card's size and
+// picture, its name centred on the name line with the remove button at
+// the line's end, so the widths stand as the page's choice cards do.
 func (c *columnPresets) card(i int, w columnWidth) widget.Widget {
-	th := widget.Current()
-	card := widget.NewBox(widget.Column, th.Spacing/2, choiceCardGap)
+	inset := choiceCardGap - hairline
+	card := widget.NewBox(widget.Column, 0, 0)
 	card.AddClass(css.Card, "column-preset")
-	pic := widget.NewDrawingArea(presetCardW, presetPicH)
+	card.SetPadding(render.Insets{Top: inset, Right: inset, Left: inset})
+	card.SetSizeRequest(choiceCardW, c.k.choiceCardH())
+	pic := widget.NewDrawingArea(choiceCardW-2*choiceCardGap, choicePicH-choiceCardGap)
 	bd := c.k.backdropFor(pic)
 	pic.OnDraw = func(cv *render.Canvas, r render.Rect) { drawColumn(cv, r, w, bd) }
 	card.SetAccessibleName(w.label())
+	name := c.k.label(w.label(), "column-preset-label")
+	name.SetAlignment(render.AlignCenter)
+	name.SetEllipsize(widget.EllipsizeEnd)
 	row := gapBox(widget.Row)
-	row.AppendAligned(c.k.label(w.label(), "column-preset-label"), true, widget.AlignCenter)
+	row.AppendAligned(name, true, widget.AlignCenter)
 	remove := c.k.removeButton("wm-scroll-presets-remove", func() { c.remove(i) })
 	remove.SetEnabled(len(c.widths) > 1)
 	c.removes = append(c.removes, remove)

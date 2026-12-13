@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
@@ -104,5 +106,29 @@ func TestTheLayoutIsPickedFromPictures(t *testing.T) {
 	cards.choose("scroll")
 	if got := k.wm.value("layout"); got != "scroll" {
 		t.Errorf("picking the scrolling card wrote %v", got)
+	}
+}
+
+// The column width cards were about 124px wide, a left-aligned name
+// beside the remove button, next to the 106px choice cards of the
+// layout above them. They are removable choice cards: a choice card's
+// size and picture, the name on its name line.
+func TestAColumnWidthCardStandsAsAChoiceCard(t *testing.T) {
+	win := laidOutPage(t, "", "wm-tiling", sweepW)
+	choice := treetest.First[*choiceCard](t, win.page).Bounds()
+	c := treetest.First[*columnPresets](t, win.page)
+	cards := c.cards.Children()
+	if len(cards) == 0 {
+		t.Fatal("no column width card")
+	}
+	for _, w := range cards {
+		b := boundsOf(w)
+		if b.W != choice.W || b.H != choice.H {
+			t.Errorf("a width card is %dx%d, a choice card %dx%d", b.W, b.H, choice.W, choice.H)
+		}
+		pic := boundsOf(treetest.First[*widget.DrawingArea](t, w))
+		if want := (render.Rect{X: b.X + choiceCardGap, Y: b.Y + choiceCardGap, W: b.W - 2*choiceCardGap, H: choicePicH - choiceCardGap}); pic != want {
+			t.Errorf("a width card draws its picture at %v, a choice card at %v", pic, want)
+		}
 	}
 }
