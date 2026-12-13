@@ -54,7 +54,7 @@ func Open(ctx context.Context, t Transport, loc *time.Location, timeout time.Dur
 		return nil, errors.Join(err, t.Close())
 	}
 	var b bytes.Buffer
-	if err := c.run(ctx, OpGetDeviceInfo, nil, nil, 0, &b); err != nil {
+	if err := c.run(ctx, operation{code: OpGetDeviceInfo}, payload{}, &b); err != nil {
 		return nil, errors.Join(err, t.Close())
 	}
 	info, err := ParseDeviceInfo(b.Bytes())
@@ -66,15 +66,15 @@ func Open(ctx context.Context, t Transport, loc *time.Location, timeout time.Dur
 }
 
 func (c *Conn) openSession(ctx context.Context) error {
-	err := c.run(ctx, OpOpenSession, []uint32{sessionID}, nil, 0, nil)
+	err := c.run(ctx, operation{code: OpOpenSession, params: []uint32{sessionID}}, payload{}, nil)
 	var re *ResponseError
 	if !errors.As(err, &re) || re.Code != RespSessionAlreadyOpen {
 		return err
 	}
-	if err := c.run(ctx, OpCloseSession, nil, nil, 0, nil); err != nil {
+	if err := c.run(ctx, operation{code: OpCloseSession}, payload{}, nil); err != nil {
 		return fmt.Errorf("ptp: close the session left open: %w", err)
 	}
-	err = c.run(ctx, OpOpenSession, []uint32{sessionID}, nil, 0, nil)
+	err = c.run(ctx, operation{code: OpOpenSession, params: []uint32{sessionID}}, payload{}, nil)
 	return err
 }
 
@@ -88,7 +88,7 @@ func (c *Conn) Location() *time.Location { return c.loc }
 func (c *Conn) Close(ctx context.Context) error {
 	var err error
 	if c.usable() {
-		err = c.run(ctx, OpCloseSession, nil, nil, 0, nil)
+		err = c.run(ctx, operation{code: OpCloseSession}, payload{}, nil)
 	}
 	c.mu.Lock()
 	c.broken = fs.ErrClosed
@@ -105,7 +105,7 @@ func (c *Conn) usable() bool {
 // StorageIDs are the stores the device offers now.
 func (c *Conn) StorageIDs(ctx context.Context) ([]StorageID, error) {
 	var b bytes.Buffer
-	if err := c.run(ctx, OpGetStorageIDs, nil, nil, 0, &b); err != nil {
+	if err := c.run(ctx, operation{code: OpGetStorageIDs}, payload{}, &b); err != nil {
 		return nil, err
 	}
 	return ParseArray[StorageID](b.Bytes())
@@ -114,7 +114,7 @@ func (c *Conn) StorageIDs(ctx context.Context) ([]StorageID, error) {
 // StorageInfo describes the store id.
 func (c *Conn) StorageInfo(ctx context.Context, id StorageID) (StorageInfo, error) {
 	var b bytes.Buffer
-	if err := c.run(ctx, OpGetStorageInfo, []uint32{uint32(id)}, nil, 0, &b); err != nil {
+	if err := c.run(ctx, operation{code: OpGetStorageInfo, params: []uint32{uint32(id)}}, payload{}, &b); err != nil {
 		return StorageInfo{}, err
 	}
 	return ParseStorageInfo(b.Bytes())
@@ -123,7 +123,7 @@ func (c *Conn) StorageInfo(ctx context.Context, id StorageID) (StorageInfo, erro
 // ObjectHandles are the objects in the folder in.
 func (c *Conn) ObjectHandles(ctx context.Context, in Folder) ([]ObjectHandle, error) {
 	var b bytes.Buffer
-	if err := c.run(ctx, OpGetObjectHandles, []uint32{uint32(in.Storage), 0, uint32(in.Handle)}, nil, 0, &b); err != nil {
+	if err := c.run(ctx, operation{code: OpGetObjectHandles, params: []uint32{uint32(in.Storage), 0, uint32(in.Handle)}}, payload{}, &b); err != nil {
 		return nil, err
 	}
 	return ParseArray[ObjectHandle](b.Bytes())
@@ -133,7 +133,7 @@ func (c *Conn) ObjectHandles(ctx context.Context, in Folder) ([]ObjectHandle, er
 // has Root for its Parent.
 func (c *Conn) ObjectInfo(ctx context.Context, h ObjectHandle) (ObjectInfo, error) {
 	var b bytes.Buffer
-	if err := c.run(ctx, OpGetObjectInfo, []uint32{uint32(h)}, nil, 0, &b); err != nil {
+	if err := c.run(ctx, operation{code: OpGetObjectInfo, params: []uint32{uint32(h)}}, payload{}, &b); err != nil {
 		return ObjectInfo{}, err
 	}
 	info, err := ParseObjectInfo(b.Bytes(), c.loc)
@@ -148,7 +148,7 @@ func (c *Conn) ObjectInfo(ctx context.Context, h ObjectHandle) (ObjectInfo, erro
 
 // Object streams the content of the object h into w.
 func (c *Conn) Object(ctx context.Context, h ObjectHandle, w io.Writer) error {
-	err := c.run(ctx, OpGetObject, []uint32{uint32(h)}, nil, 0, w)
+	err := c.run(ctx, operation{code: OpGetObject, params: []uint32{uint32(h)}}, payload{}, w)
 	return err
 }
 
@@ -171,9 +171,9 @@ func (c *Conn) PartialObject(ctx context.Context, h ObjectHandle, off int64, p [
 		return 0, fmt.Errorf("ptp: read object %d at negative offset %d", h, off)
 	case c.info.Supports(OpGetPartialObject64):
 		lo, hi := intconv.Must[uint32](off&math.MaxUint32), intconv.Must[uint32](off>>32)
-		err = c.run(ctx, OpGetPartialObject64, []uint32{uint32(h), lo, hi, n}, nil, 0, w)
+		err = c.run(ctx, operation{code: OpGetPartialObject64, params: []uint32{uint32(h), lo, hi, n}}, payload{}, w)
 	case c.info.Supports(OpGetPartialObject) && off <= math.MaxUint32:
-		err = c.run(ctx, OpGetPartialObject, []uint32{uint32(h), intconv.Must[uint32](off), n}, nil, 0, w)
+		err = c.run(ctx, operation{code: OpGetPartialObject, params: []uint32{uint32(h), intconv.Must[uint32](off), n}}, payload{}, w)
 	default:
 		return 0, fmt.Errorf("ptp: read object %d at %d: %w", h, off, errors.ErrUnsupported)
 	}
@@ -196,7 +196,7 @@ func (w *fixedWriter) Write(b []byte) (int, error) {
 // DeleteObject deletes the object h, and everything in it if it is a
 // folder.
 func (c *Conn) DeleteObject(ctx context.Context, h ObjectHandle) error {
-	err := c.run(ctx, OpDeleteObject, []uint32{uint32(h), 0}, nil, 0, nil)
+	err := c.run(ctx, operation{code: OpDeleteObject, params: []uint32{uint32(h), 0}}, payload{}, nil)
 	return err
 }
 
@@ -217,7 +217,7 @@ func (c *Conn) SendObject(ctx context.Context, info ObjectInfo, size int64, cont
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	params, err := c.runLocked(ctx, OpSendObjectInfo, []uint32{uint32(info.StorageID), uint32(info.Parent)}, bytes.NewReader(dataset), int64(len(dataset)), nil)
+	params, err := c.runLocked(ctx, operation{code: OpSendObjectInfo, params: []uint32{uint32(info.StorageID), uint32(info.Parent)}}, payload{r: bytes.NewReader(dataset), size: int64(len(dataset))}, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -228,7 +228,7 @@ func (c *Conn) SendObject(ctx context.Context, info ObjectInfo, size int64, cont
 	if content == nil {
 		return h, nil
 	}
-	if _, err := c.runLocked(ctx, OpSendObject, nil, content, size, nil); err != nil {
+	if _, err := c.runLocked(ctx, operation{code: OpSendObject}, payload{r: content, size: size}, nil); err != nil {
 		return 0, errors.Join(err, c.discard(ctx, h))
 	}
 	return h, nil
@@ -240,7 +240,7 @@ func (c *Conn) discard(ctx context.Context, h ObjectHandle) error {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.timeout)
 	defer cancel()
-	_, err := c.runLocked(ctx, OpDeleteObject, []uint32{uint32(h), 0}, nil, 0, nil)
+	_, err := c.runLocked(ctx, operation{code: OpDeleteObject, params: []uint32{uint32(h), 0}}, payload{}, nil)
 	if err == nil || errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -253,7 +253,7 @@ func (c *Conn) MoveObject(ctx context.Context, h ObjectHandle, to Folder) error 
 	if parent == Root {
 		parent = 0
 	}
-	err := c.run(ctx, OpMoveObject, []uint32{uint32(h), uint32(to.Storage), uint32(parent)}, nil, 0, nil)
+	err := c.run(ctx, operation{code: OpMoveObject, params: []uint32{uint32(h), uint32(to.Storage), uint32(parent)}}, payload{}, nil)
 	return err
 }
 
@@ -261,7 +261,7 @@ func (c *Conn) MoveObject(ctx context.Context, h ObjectHandle, to Folder) error 
 // object h.
 func (c *Conn) ObjectPropValue(ctx context.Context, h ObjectHandle, prop PropCode) ([]byte, error) {
 	var b bytes.Buffer
-	if err := c.run(ctx, OpGetObjectPropValue, []uint32{uint32(h), uint32(prop)}, nil, 0, &b); err != nil {
+	if err := c.run(ctx, operation{code: OpGetObjectPropValue, params: []uint32{uint32(h), uint32(prop)}}, payload{}, &b); err != nil {
 		return nil, err
 	}
 	return b.Bytes(), nil
@@ -270,7 +270,7 @@ func (c *Conn) ObjectPropValue(ctx context.Context, h ObjectHandle, prop PropCod
 // SetObjectPropValue sets the property prop of the object h to the
 // encoded value.
 func (c *Conn) SetObjectPropValue(ctx context.Context, h ObjectHandle, prop PropCode, value []byte) error {
-	err := c.run(ctx, OpSetObjectPropValue, []uint32{uint32(h), uint32(prop)}, bytes.NewReader(value), int64(len(value)), nil)
+	err := c.run(ctx, operation{code: OpSetObjectPropValue, params: []uint32{uint32(h), uint32(prop)}}, payload{r: bytes.NewReader(value), size: int64(len(value))}, nil)
 	return err
 }
 
@@ -304,14 +304,28 @@ func (c *Conn) Event(ctx context.Context) (Event, error) {
 	return ev, nil
 }
 
-func (c *Conn) run(ctx context.Context, op OpCode, params []uint32, out io.Reader, outSize int64, in io.Writer) error {
+// operation is an operation request: its code and its parameters.
+type operation struct {
+	code   OpCode
+	params []uint32
+}
+
+// payload is a data phase sent with an operation: size bytes read from
+// r, none for a nil r.
+type payload struct {
+	r    io.Reader
+	size int64
+}
+
+func (c *Conn) run(ctx context.Context, o operation, out payload, in io.Writer) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	_, err := c.runLocked(ctx, op, params, out, outSize, in)
+	_, err := c.runLocked(ctx, o, out, in)
 	return err
 }
 
-func (c *Conn) runLocked(ctx context.Context, op OpCode, params []uint32, out io.Reader, outSize int64, in io.Writer) ([]uint32, error) {
+func (c *Conn) runLocked(ctx context.Context, o operation, out payload, in io.Writer) ([]uint32, error) {
+	op := o.code
 	if c.broken != nil {
 		return nil, fmt.Errorf("ptp: %v: %w", op, c.broken)
 	}
@@ -319,11 +333,11 @@ func (c *Conn) runLocked(ctx context.Context, op OpCode, params []uint32, out io
 		return nil, fmt.Errorf("ptp: %v: %w", op, err)
 	}
 	tx := c.next(op)
-	if err := c.send(ctx, AppendParams(c.buf[:0], TypeCommand, uint16(op), tx, params), true); err != nil {
+	if err := c.send(ctx, AppendParams(c.buf[:0], TypeCommand, uint16(op), tx, o.params), true); err != nil {
 		return nil, c.breaks(op, err)
 	}
-	if out != nil {
-		if err := c.sendData(ctx, op, tx, out, outSize); err != nil {
+	if out.r != nil {
+		if err := c.sendData(ctx, op, tx, out); err != nil {
 			return nil, c.abort(op, tx, err)
 		}
 	}
@@ -371,7 +385,8 @@ func (c *Conn) recv(ctx context.Context) (int, error) {
 	return c.t.Receive(ctx, c.buf)
 }
 
-func (c *Conn) sendData(ctx context.Context, op OpCode, tx uint32, r io.Reader, size int64) error {
+func (c *Conn) sendData(ctx context.Context, op OpCode, tx uint32, out payload) error {
+	r, size := out.r, out.size
 	length := UnknownLength
 	if l, err := intconv.Exact[uint32](size + HeaderSize); err == nil {
 		length = l
