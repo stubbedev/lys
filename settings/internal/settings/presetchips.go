@@ -71,65 +71,44 @@ func storedAs[T presetValue](f float64) T {
 	return T(f)
 }
 
-type timeUnit int
+// timeUnit is the unit a duration key stores: the span of one, and the
+// custom field typing it.
+type timeUnit struct {
+	span   time.Duration
+	custom customUnit
+}
 
-const (
-	inMilliseconds timeUnit = iota
-	inSeconds
-	inMinutes
-	inDays
+var (
+	inMilliseconds = timeUnit{span: time.Millisecond, custom: customUnit{per: float64(time.Second / time.Millisecond), digits: 2, unit: unitSeconds, least: shortestPeriod.Seconds()}}
+	inSeconds      = timeUnit{span: time.Second, custom: customUnit{per: 1, unit: unitSeconds, least: 1}}
+	inMinutes      = timeUnit{span: time.Minute, custom: customUnit{per: 1, unit: unitMinutes, least: 1}}
+	inDays         = timeUnit{span: day, custom: customUnit{per: 1, unit: unitDays, least: 1}}
 )
 
-func (u timeUnit) span() time.Duration {
-	switch u {
-	case inMilliseconds:
-		return time.Millisecond
-	case inSeconds:
-		return time.Second
-	case inMinutes:
-		return time.Minute
-	case inDays:
-		return day
-	}
-	panic(fmt.Sprintf("settings: time unit %d", u))
-}
-
-func (u timeUnit) custom() customUnit {
-	switch u {
-	case inMilliseconds:
-		return customUnit{per: float64(time.Second / time.Millisecond), digits: 2, unit: unitSeconds, least: shortestPeriod.Seconds()}
-	case inSeconds:
-		return customUnit{per: 1, unit: unitSeconds, least: 1}
-	case inMinutes:
-		return customUnit{per: 1, unit: unitMinutes, least: 1}
-	case inDays:
-		return customUnit{per: 1, unit: unitDays, least: 1}
-	}
-	panic(fmt.Sprintf("settings: time unit %d", u))
-}
-
 func (u timeUnit) count(d time.Duration) int64 {
-	if d%u.span() != 0 {
-		panic(fmt.Sprintf("settings: a %v chip is not a whole number of %v", d, u.span()))
+	if d%u.span != 0 {
+		panic(fmt.Sprintf("settings: a %v chip is not a whole number of %v", d, u.span))
 	}
-	return int64(d / u.span())
+	return int64(d / u.span)
 }
 
-type countUnit int
+// countUnit is what a count key counts: the message a chip of it reads,
+// compactCount's for none, and the custom field typing it.
+type countUnit struct {
+	wordsKey string
+	custom   customUnit
+}
 
-const (
-	inPixels countUnit = iota
-	inEntries
-	inFrames
-	inVideoLines
+var (
+	inPixels     = countUnit{custom: customUnit{per: 1, unit: unitPixels, least: 1}}
+	inEntries    = countUnit{custom: customUnit{per: 1, unit: unitEntries, least: 1}}
+	inFrames     = countUnit{wordsKey: "settings-framerate", custom: customUnit{per: 1, unit: unitFrames, least: 1}}
+	inVideoLines = countUnit{wordsKey: "settings-video-height", custom: customUnit{per: 1, unit: unitPixels, least: 1}}
 )
 
 func (u countUnit) words(n int64) string {
-	switch u {
-	case inFrames:
-		return locale.T().Get("settings-framerate", i18n.Int("n", n))
-	case inVideoLines:
-		return locale.T().Get("settings-video-height", i18n.Int("n", n))
+	if u.wordsKey != "" {
+		return locale.T().Get(u.wordsKey, i18n.Int("n", n))
 	}
 	return compactCount(locale.T(), n)
 }
@@ -145,18 +124,6 @@ func compactCount(tr *i18n.Loader, n int64) string {
 	default:
 		return strconv.FormatInt(n, 10)
 	}
-}
-
-func (u countUnit) custom() customUnit {
-	switch u {
-	case inPixels, inVideoLines:
-		return customUnit{per: 1, unit: unitPixels, least: 1}
-	case inEntries:
-		return customUnit{per: 1, unit: unitEntries, least: 1}
-	case inFrames:
-		return customUnit{per: 1, unit: unitFrames, least: 1}
-	}
-	panic(fmt.Sprintf("settings: count unit %d", u))
 }
 
 type zeroWord string
@@ -200,7 +167,7 @@ func durationChips(u timeUnit, choices ...durationChoice) rowOpt {
 	for i, c := range choices {
 		presets[i] = preset[int64]{value: u.count(c.span), label: c.label}
 	}
-	return presetChips(u.custom(), presets)
+	return presetChips(u.custom, presets)
 }
 
 func countChips(u countUnit, values ...int64) rowOpt {
@@ -208,7 +175,7 @@ func countChips(u countUnit, values ...int64) rowOpt {
 	for i, v := range values {
 		presets[i] = preset[int64]{value: v, label: func() string { return u.words(v) }}
 	}
-	return presetChips(u.custom(), presets)
+	return presetChips(u.custom, presets)
 }
 
 func presetChips[T presetValue](unit customUnit, presets []preset[T]) rowOpt {
