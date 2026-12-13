@@ -69,7 +69,7 @@ func (e *env) handOver() *env {
 		e.t.Fatal(err)
 	}
 	next := &env{t: e.t, loop: l, dir: e.dir, keymap: e.keymap, surf: &surfaces{}}
-	if next.disp, err = server.Adopt(l, server.Options{Report: func(err error) { e.t.Error(err) }}, display, fds); err != nil {
+	if next.disp, err = server.Adopt(l, server.Options{Now: time.Now, Report: func(err error) { e.t.Error(err) }}, display, fds); err != nil {
 		e.t.Fatal(err)
 	}
 	if _, err := surface.New(next.disp, next.surf); err != nil {

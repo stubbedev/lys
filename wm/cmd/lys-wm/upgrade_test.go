@@ -1040,7 +1040,7 @@ func TestAFailedAckPutsTheSurvivingLysWMBackInTheXDisplayLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = l.Close() })
-	d, err := server.New(l, server.Options{RuntimeDir: testenv.SocketDir(t), Report: func(err error) { t.Error(err) }})
+	d, err := server.New(l, server.Options{Now: time.Now, RuntimeDir: testenv.SocketDir(t), Report: func(err error) { t.Error(err) }})
 	if err != nil {
 		t.Fatal(err)
 	}

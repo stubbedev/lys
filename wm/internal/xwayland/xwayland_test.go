@@ -377,7 +377,7 @@ func startShell(t *testing.T) *shellRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	disp, err := server.New(l, server.Options{RuntimeDir: testenv.SocketDir(t), Report: func(err error) { t.Error(err) }})
+	disp, err := server.New(l, server.Options{Now: time.Now, RuntimeDir: testenv.SocketDir(t), Report: func(err error) { t.Error(err) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -552,7 +552,7 @@ func TestAnXwaylandThatCannotStartIsTriedAgainNextTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	d, err := server.New(l, server.Options{RuntimeDir: testenv.SocketDir(t), Report: func(err error) { t.Error(err) }})
+	d, err := server.New(l, server.Options{Now: time.Now, RuntimeDir: testenv.SocketDir(t), Report: func(err error) { t.Error(err) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -614,7 +614,7 @@ func TestXwaylandIsNotStartedWithoutASpawner(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	d, err := server.New(l, server.Options{RuntimeDir: testenv.SocketDir(t), Report: func(err error) { t.Error(err) }})
+	d, err := server.New(l, server.Options{Now: time.Now, RuntimeDir: testenv.SocketDir(t), Report: func(err error) { t.Error(err) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -633,7 +633,7 @@ func TestXwaylandStartsFromTheSpawnerWithItsLogAndItsExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	d, err := server.New(l, server.Options{RuntimeDir: testenv.SocketDir(t), Report: func(err error) { t.Error(err) }})
+	d, err := server.New(l, server.Options{Now: time.Now, RuntimeDir: testenv.SocketDir(t), Report: func(err error) { t.Error(err) }})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -190,7 +190,7 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	dir := testenv.SocketDir(t)
-	d, err := server.New(l, server.Options{RuntimeDir: dir, Report: func(err error) { t.Error(err) }})
+	d, err := server.New(l, server.Options{Now: time.Now, RuntimeDir: dir, Report: func(err error) { t.Error(err) }})
 	if err != nil {
 		t.Fatal(err)
 	}

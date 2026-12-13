@@ -61,7 +61,7 @@ func startNestedOn(t *testing.T, host *Harness, renderer nested.Renderer, config
 		t.Fatal(err)
 	}
 	n.backend = b
-	display, err := server.New(n.loop, server.Options{RuntimeDir: n.dir, Report: func(err error) { t.Error(err) }})
+	display, err := server.New(n.loop, server.Options{Now: time.Now, RuntimeDir: n.dir, Report: func(err error) { t.Error(err) }})
 	if err != nil {
 		t.Fatal(err)
 	}

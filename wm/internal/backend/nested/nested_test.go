@@ -132,7 +132,7 @@ func TestNestedInSway(t *testing.T) {
 	}
 	defer b.Close()
 	runtime := testenv.SocketDir(t)
-	display, err := server.New(l, server.Options{RuntimeDir: runtime, Report: func(err error) { t.Error(err) }})
+	display, err := server.New(l, server.Options{Now: time.Now, RuntimeDir: runtime, Report: func(err error) { t.Error(err) }})
 	if err != nil {
 		t.Fatal(err)
 	}

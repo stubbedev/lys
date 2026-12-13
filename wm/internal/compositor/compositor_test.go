@@ -5,6 +5,7 @@ import (
 	"image"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/sys/unix"
@@ -145,7 +146,7 @@ func boot(t *testing.T, open func(*loop.Loop, server.Options) (*server.Display, 
 		t.Fatal(err)
 	}
 	r := &rig{t: t, loop: l, renderer: &spyRenderer{Renderer: soft.New()}, configure: configure}
-	disp, err := open(l, server.Options{Report: func(err error) { t.Error(err) }})
+	disp, err := open(l, server.Options{Now: time.Now, Report: func(err error) { t.Error(err) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -405,7 +406,7 @@ func TestAFailedStartReturnsItsError(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	disp, err := server.New(l, server.Options{RuntimeDir: testenv.SocketDir(t), Report: func(err error) { t.Error(err) }})
+	disp, err := server.New(l, server.Options{Now: time.Now, RuntimeDir: testenv.SocketDir(t), Report: func(err error) { t.Error(err) }})
 	if err != nil {
 		t.Fatal(err)
 	}

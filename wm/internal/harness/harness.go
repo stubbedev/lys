@@ -254,7 +254,7 @@ func start(t testing.TB, s setup, modes ...backend.Mode) *Harness {
 		h.composed = h.composed[:0]
 		return nil
 	})
-	opts := server.Options{RuntimeDir: dir, Report: func(err error) { t.Errorf("server reported: %v", err) }}
+	opts := server.Options{Now: time.Now, RuntimeDir: dir, Report: func(err error) { t.Errorf("server reported: %v", err) }}
 	if s.traced {
 		opts.Trace = h.trace
 	}

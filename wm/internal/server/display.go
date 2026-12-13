@@ -27,6 +27,17 @@ type Options struct {
 	RuntimeDir string
 	Trace      io.Writer
 	Report     func(error)
+	Now        func() time.Time
+}
+
+func (o Options) check() error {
+	switch {
+	case o.Report == nil:
+		return errors.New("server: Options.Report is required")
+	case o.Now == nil:
+		return errors.New("server: Options.Now is required")
+	}
+	return nil
 }
 
 type Display struct {
@@ -34,6 +45,7 @@ type Display struct {
 	onClose    []func() error
 	trace      io.Writer
 	traceBuf   []byte
+	now        func() time.Time
 	start      time.Time
 	name       string
 	socketPath string
@@ -70,10 +82,10 @@ func New(l *loop.Loop, opts Options) (*Display, error) {
 	if opts.RuntimeDir == "" {
 		return nil, errors.New("server: no runtime directory: XDG_RUNTIME_DIR is not set")
 	}
-	if opts.Report == nil {
-		return nil, errors.New("server: Options.Report is required")
+	if err := opts.check(); err != nil {
+		return nil, err
 	}
-	d := &Display{loop: l, trace: opts.Trace, report: opts.Report, start: time.Now(), listenFD: -1, lockFD: -1, spare: -1, policies: map[*wire.Interface]*objectPolicy{}}
+	d := &Display{loop: l, trace: opts.Trace, report: opts.Report, now: opts.Now, start: opts.Now(), listenFD: -1, lockFD: -1, spare: -1, policies: map[*wire.Interface]*objectPolicy{}}
 	if err := d.bind(opts.RuntimeDir); err != nil {
 		return nil, err
 	}

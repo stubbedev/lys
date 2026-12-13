@@ -84,7 +84,7 @@ func appendMessage(b []byte, at time.Duration, c *Client, incoming bool, iface *
 
 func (c *Client) observe(incoming bool, id wire.ObjectID, opcode wire.Opcode, body []byte) {
 	d := c.display
-	at := time.Since(d.start)
+	at := d.now().Sub(d.start)
 	var iface *wire.Interface
 	if r, ok := c.objects[id]; ok {
 		iface = r.Base().Interface()

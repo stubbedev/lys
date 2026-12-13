@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -445,8 +444,8 @@ func (d *Display) restoreFailed(c *Client, err error) {
 }
 
 func Adopt(l *loop.Loop, opts Options, st *State, t *handover.FDs) (*Display, error) {
-	if opts.Report == nil {
-		return nil, errors.New("server: Options.Report is required")
+	if err := opts.check(); err != nil {
+		return nil, err
 	}
 	listenFD, err := t.Get(st.ListenFD)
 	if err != nil {
@@ -457,7 +456,7 @@ func Adopt(l *loop.Loop, opts Options, st *State, t *handover.FDs) (*Display, er
 		return nil, err
 	}
 	d := &Display{
-		loop: l, trace: opts.Trace, report: opts.Report, start: time.Now(), listenFD: listenFD, lockFD: lockFD, spare: -1,
+		loop: l, trace: opts.Trace, report: opts.Report, now: opts.Now, start: opts.Now(), listenFD: listenFD, lockFD: lockFD, spare: -1,
 		policies: map[*wire.Interface]*objectPolicy{}, name: st.Name, socketPath: st.Path, lockPath: st.Path + ".lock", serial: st.Serial, journaling: true,
 	}
 	if d.spare, err = openSpare(); err != nil {

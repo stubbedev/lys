@@ -710,9 +710,9 @@ func run(args []string) (err error) {
 	defer leave(func() error { return frames.Close() })
 	var display *server.Display
 	if incoming != nil {
-		display, err = server.Adopt(l, server.Options{Trace: trace, Report: cfg.Report}, incoming.state.Compositor.Display, incoming.fds)
+		display, err = server.Adopt(l, server.Options{Now: time.Now, Trace: trace, Report: cfg.Report}, incoming.state.Compositor.Display, incoming.fds)
 	} else {
-		display, err = server.New(l, server.Options{RuntimeDir: os.Getenv("XDG_RUNTIME_DIR"), Trace: trace, Report: cfg.Report})
+		display, err = server.New(l, server.Options{Now: time.Now, RuntimeDir: os.Getenv("XDG_RUNTIME_DIR"), Trace: trace, Report: cfg.Report})
 	}
 	if err != nil {
 		return err

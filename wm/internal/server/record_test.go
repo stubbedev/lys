@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 var recordedLine = regexp.MustCompile(`^\[ *([0-9.]+)\] \{([0-9]+)/([0-9]+)\} (.*)$`)
@@ -144,6 +145,39 @@ func TestRecordedMessagesKeepTheirNamesAfterTheObjectIsGone(t *testing.T) {
 	for _, l := range lines {
 		if strings.Contains(l.message, "unknown@") {
 			t.Errorf("%q lost its interface once its object was deleted", l.message)
+		}
+	}
+}
+
+func TestProtocolRecordTimesMessagesByTheInjectedClock(t *testing.T) {
+	epoch := time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC)
+	clock := epoch
+	h := startClocked(t, func() time.Time { return clock })
+	h.on(func() {
+		h.disp.RecordProtocol(true)
+		clock = clock.Add(1500 * time.Millisecond)
+	})
+	d := h.connect()
+	if err := d.Roundtrip(); err != nil {
+		t.Fatal(err)
+	}
+	var text []byte
+	var err error
+	h.on(func() { text, err = h.disp.AppendProtocol(nil) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, _, _ := strings.Cut(string(text), "\n")
+	if want := epoch.Format(time.RFC3339Nano); !strings.HasSuffix(header, "counts from "+want) {
+		t.Errorf("header %q, want it to count from the clock's start %s", header, want)
+	}
+	lines := h.dump()
+	if len(lines) == 0 {
+		t.Fatal("the roundtrip recorded nothing")
+	}
+	for _, l := range lines {
+		if l.ms != 1500 {
+			t.Errorf("%q at %v ms, want 1500 ms after the start by the injected clock", l.message, l.ms)
 		}
 	}
 }

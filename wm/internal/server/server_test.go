@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/sys/unix"
@@ -38,12 +39,17 @@ type harness struct {
 
 func start(t *testing.T) *harness {
 	t.Helper()
+	return startClocked(t, time.Now)
+}
+
+func startClocked(t *testing.T, now func() time.Time) *harness {
+	t.Helper()
 	l, err := loop.New()
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := &harness{t: t, loop: l, dir: testenv.SocketDir(t), trace: &bytes.Buffer{}, report: func(err error) { t.Error(err) }, stopped: make(chan struct{})}
-	if h.disp, err = New(l, Options{RuntimeDir: h.dir, Trace: h.trace, Report: func(err error) { h.report(err) }}); err != nil {
+	if h.disp, err = New(l, Options{Now: now, RuntimeDir: h.dir, Trace: h.trace, Report: func(err error) { h.report(err) }}); err != nil {
 		t.Fatal(err)
 	}
 	go func() {
@@ -178,11 +184,11 @@ func TestSocketLockAndCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	first, err := New(l, Options{RuntimeDir: dir, Report: func(err error) { t.Error(err) }})
+	first, err := New(l, Options{Now: time.Now, RuntimeDir: dir, Report: func(err error) { t.Error(err) }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := New(l, Options{RuntimeDir: dir, Report: func(err error) { t.Error(err) }})
+	second, err := New(l, Options{Now: time.Now, RuntimeDir: dir, Report: func(err error) { t.Error(err) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,21 +208,24 @@ func TestSocketLockAndCleanup(t *testing.T) {
 	if err != nil || len(left) != 0 {
 		t.Fatalf("Close left %v behind (%v)", left, err)
 	}
-	if _, err := New(l, Options{Report: func(error) {}}); err == nil || !strings.Contains(err.Error(), "XDG_RUNTIME_DIR") {
+	if _, err := New(l, Options{Now: time.Now, Report: func(error) {}}); err == nil || !strings.Contains(err.Error(), "XDG_RUNTIME_DIR") {
 		t.Fatalf("New without a runtime dir = %v", err)
 	}
-	if _, err := New(l, Options{RuntimeDir: dir}); err == nil || !strings.Contains(err.Error(), "Report is required") {
+	if _, err := New(l, Options{Now: time.Now, RuntimeDir: dir}); err == nil || !strings.Contains(err.Error(), "Report is required") {
 		t.Fatalf("New without a report hook = %v", err)
 	}
+	if _, err := New(l, Options{RuntimeDir: dir, Report: func(error) {}}); err == nil || !strings.Contains(err.Error(), "Now is required") {
+		t.Fatalf("New without a clock = %v", err)
+	}
 	long := filepath.Join(dir, strings.Repeat("x", 100))
-	if _, err := New(l, Options{RuntimeDir: long, Report: func(error) {}}); err == nil || !strings.Contains(err.Error(), "a Unix socket allows 107") {
+	if _, err := New(l, Options{Now: time.Now, RuntimeDir: long, Report: func(error) {}}); err == nil || !strings.Contains(err.Error(), "a Unix socket allows 107") {
 		t.Fatalf("New with an overlong path = %v", err)
 	}
 }
 
 func handOverDisplay(t *testing.T, l *loop.Loop, dir string) (old, next *Display) {
 	t.Helper()
-	old, err := New(l, Options{RuntimeDir: dir, Report: func(err error) { t.Error(err) }})
+	old, err := New(l, Options{Now: time.Now, RuntimeDir: dir, Report: func(err error) { t.Error(err) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +252,7 @@ func handOverDisplay(t *testing.T, l *loop.Loop, dir string) (old, next *Display
 	if err != nil {
 		t.Fatal(err)
 	}
-	if next, err = Adopt(l, Options{Report: func(err error) { t.Error(err) }}, got, fds); err != nil {
+	if next, err = Adopt(l, Options{Now: time.Now, Report: func(err error) { t.Error(err) }}, got, fds); err != nil {
 		t.Fatal(err)
 	}
 	return old, next
@@ -863,7 +872,7 @@ func TestRunningOutOfFDsRefusesAClientAndKeepsServing(t *testing.T) {
 	}
 	defer l.Close()
 	var reported []error
-	d, err := New(l, Options{RuntimeDir: testenv.SocketDir(t), Report: func(err error) { reported = append(reported, err) }})
+	d, err := New(l, Options{Now: time.Now, RuntimeDir: testenv.SocketDir(t), Report: func(err error) { reported = append(reported, err) }})
 	if err != nil {
 		t.Fatal(err)
 	}
