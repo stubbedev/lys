@@ -12,6 +12,8 @@ github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
 github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5MLg=
 github.com/ebitengine/purego v0.11.3/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
+github.com/emersion/go-imap/v2 v2.0.0-beta.10 h1:Njx9WXkbHFvyoD/a17HOprGdHGOrLEzwjMIxpIRGGPU=
+github.com/emersion/go-imap/v2 v2.0.0-beta.10/go.mod h1:dhoFe2Q0PwLrMD7oZw8ODuaD0vLYPe5uj2wcOMnvh48=
 github.com/gen2brain/h265 v0.3.0 h1:0i5fMqqzsu9eL4o6F1Dp/HBChIQfK+nhuw1/u/ir/TQ=
 github.com/gen2brain/h265 v0.3.0/go.mod h1:xR/WG8zUmzFC4GpeiRwBX/ERtlu3hamQcAgD76/8rcI=
 github.com/gen2brain/jxl v0.2.2 h1:Lq2F88CkWIPmhUIANthY3W2UfYMeq7NjciKnNC9c6qU=
