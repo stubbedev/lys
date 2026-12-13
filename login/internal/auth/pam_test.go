@@ -342,16 +342,19 @@ func TestPAMStartFailure(t *testing.T) {
 	}
 }
 
-func TestPAMEmptyUserIsSessionUser(t *testing.T) {
+func TestPAMOpensTheTransactionForTheUserGivenAlone(t *testing.T) {
 	t.Setenv("USER", "carol")
-	f := &fakePAM{password: "pw", batches: [][]pamMessage{{{style: pamPromptEchoOff}}}}
-	var unlocked []string
-	var seen []Prompt
-	p := newTestPAM(f, &unlocked)
-	_ = p.Run("", answering("pw", &seen))
-	p.verified.Wait()
-	if f.user != "carol" {
-		t.Errorf("transaction user = %q, want the session user", f.user)
+	t.Setenv("LOGNAME", "carol")
+	for _, user := range []string{"alice", ""} {
+		f := &fakePAM{password: "pw", batches: [][]pamMessage{{{style: pamPromptEchoOff}}}}
+		var unlocked []string
+		var seen []Prompt
+		p := newTestPAM(f, &unlocked)
+		_ = p.Run(user, answering("pw", &seen))
+		p.verified.Wait()
+		if f.user != user {
+			t.Errorf("Run(%q) opened the transaction for %q, not the user it was given", user, f.user)
+		}
 	}
 }
 

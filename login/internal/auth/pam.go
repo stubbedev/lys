@@ -124,8 +124,8 @@ func NewPAM(service string, verified *Verified) *PAM {
 	return &PAM{Service: service, lib: systemPAM{}, verified: verified}
 }
 
-// Run implements Conversation. The transaction opens for username (the
-// session user when empty), authenticates, then checks the account
+// Run implements Conversation. The transaction opens for username, which
+// PAM asks for when empty, authenticates, then checks the account
 // (pam_authenticate + pam_acct_mgmt), and always ends with pam_end
 // carrying the last call's status, as nonstick's transaction does; it
 // sets no credentials, an unlock needs none. On success the last secret
@@ -133,9 +133,6 @@ func NewPAM(service string, verified *Verified) *PAM {
 // session keyring's login collection (lys-secrets, else gnome-keyring), best
 // effort, and reports its own failures.
 func (p *PAM) Run(username string, ask Ask) error {
-	if username == "" {
-		username = CurrentUsername()
-	}
 	// PAM modules keep per-thread state and the conversation callback
 	// fires on the calling thread: pin the goroutine for the whole
 	// transaction.
