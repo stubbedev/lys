@@ -146,7 +146,6 @@ response)` before shutdown.
 | `ForwardTo(sender, f)` | outputs mapped by `f` into another component |
 | `Detach()` | outlive the owner, until the loop stops |
 | `Shutdown()`, `Alive()` | stop; check whether running |
-| `State()` | the `*StateWatcher` for the model |
 
 ## Children
 
@@ -164,22 +163,6 @@ child's message types are inferred.
 A parent's shutdown stops its children (last launched first), then
 runs its own `Shutdown`, then its `OnShutdown` hooks. Top-level
 components stop with the loop. `Detach` hands a child to the loop.
-
-### Observing a child's model
-
-```go
-unwatch := child.State().Subscribe(func(c *Counter) {
-	p.total.Set(c.n)
-})
-```
-
-- The callback runs on the loop once per batch of the child's updates,
-  with the live model. It must only read it.
-- A `Send` from the callback runs on the next pass.
-- There is no initial call.
-- The unsubscribe function is idempotent and safe from any goroutine;
-  the child's shutdown releases all subscriptions.
-- `State().Model[T]()` returns the current model; read it on the loop.
 
 ## Commands and async
 

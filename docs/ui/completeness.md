@@ -14,7 +14,7 @@ Details: [Application model](application-model.md),
 | --- | --- |
 | `relm4::Application`, `ApplicationWindow` | `app.Application` (one loop for every window), `app.Window`, `app.LayerWindow` |
 | main-thread contract, `glib::timeout_add` | one loop goroutine; `Application.Invoke`, `Every`; the off-loop mutation guard |
-| `Component`, `Controller`, `RelmApp::run`, dialog components | `component.Component[In, Out]`, `Context`, `Controller` (`Forward`, `ForwardTo`, `Detach`, `State()`), `component.Run`/`Window`/`Layer`/`Dialog`/`Popover`; headless tests with `componenttest.Loop` |
+| `Component`, `Controller`, `RelmApp::run`, dialog components | `component.Component[In, Out]`, `Context`, `Controller` (`Forward`, `ForwardTo`, `Detach`), `component.Run`/`Window`/`Layer`/`Dialog`/`Popover`; headless tests with `componenttest.Loop` |
 | `view!`, `#[name]`, `#[watch]` setters, `#[relm4::widget_template]` | `ui`: a generated typed builder per widget (setters, `Watch*`, hooks, `Bind*`, adders), `Ref`, `Column`/`Row`, `If`, `Match`, `Each`, `Use`; templates are functions; `ui.Mount`/`ui.Build` |
 | `Command`, `oneshot_command`, `spawn_command`, `AsyncComponent` | `Context.Oneshot`, `Spawn`, `Context()` (cancelled at shutdown); `Loader` (loading view, `Load` off the loop, held input); `Context.Await`/`Busy` for awaiting updates |
 | `FactoryVecDeque`, `FactoryHashMap`, `FactoryComponent`, `AsyncFactoryComponent`, `DynamicIndex`, `FactoryView`, `FixedPosition` | `component.Factory[C, In, Out]` of item components with in-place edits (async items through `Loader`), `KeyedFactory[K, ...]`, `Index`, `BoxView`/`FlowBoxView`/`StackView`/`NotebookView`/`GridView`/`FixedView`/`ListBoxView` |
