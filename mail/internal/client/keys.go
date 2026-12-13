@@ -15,21 +15,13 @@ func (c *Client) OnKey() func(r *widget.Router, code uint32, mods app.Mods) {
 	return keys.OnKey(c.cfg.KeySym, c.key)
 }
 
-func typing(r *widget.Router) bool {
-	switch r.Focused().(type) {
-	case *widget.Entry, *widget.SearchEntry, *widget.TextArea:
-		return true
-	}
-	return false
-}
-
 func (c *Client) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	held := mods & (app.ModCtrl | app.ModAlt | app.ModSuper | app.ModShift)
 	plain, ctrl, shift := held == 0, held == app.ModCtrl, held == app.ModShift
 	ctrlShift := held == app.ModCtrl|app.ModShift
 	inList := r.Focused() == widget.Widget(c.messages.list)
 	switch {
-	case typing(r):
+	case widget.Editable(r.Focused()):
 	case ctrl && sym == 't':
 		c.messages.flip()
 	case ctrl && sym == 'f':

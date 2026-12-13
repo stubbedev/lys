@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
+	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -399,22 +400,25 @@ func TestRenameEditsTheNameInItsRow(t *testing.T) {
 	}
 }
 
-// The text fields take keys as text; the file views do not.
+// The text fields take keys as text, the location entry and the search
+// box alike; the file views do not.
 func TestTypingIsTheTextFields(t *testing.T) {
 	hs := newHarness(t, "")
-	hs.open(t, openFiles)
-	hs.run(func() {
-		r := &widget.Router{Root: hs.cfg.Root}
-		if hs.c.Typing(r) {
-			t.Error("nothing focused reads as typing")
-		}
-		if err := r.SetFocus(hs.c.ui.search); err != nil {
-			t.Fatal(err)
-		}
-		if !hs.c.Typing(r) {
-			t.Error("the search box does not read as typing")
-		}
-	})
+	docs := filepath.Join(hs.root, "docs")
+	hs.open(t, in(openFiles, docs))
+	hs.key('l', app.ModCtrl, nil)
+	hs.key(xkb.KeyBackSpace, 0, hs.c.ui.location)
+	if hs.dir() != docs {
+		t.Error("Backspace in the location entry went up")
+	}
+	hs.key(xkb.KeyBackSpace, 0, hs.c.ui.search)
+	if hs.dir() != docs {
+		t.Error("Backspace in the search box went up")
+	}
+	hs.key(xkb.KeyBackSpace, 0, nil)
+	if hs.dir() != hs.root {
+		t.Errorf("Backspace with no field focused left %s, want the parent", hs.dir())
+	}
 }
 
 // stem keeps a folder's and a dotfile's whole name and drops a file's

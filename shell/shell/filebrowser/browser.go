@@ -470,16 +470,6 @@ func (c *Browser) Reveal(dir string, paths []string) {
 	}
 }
 
-// Typing reports whether the widget r has focused takes text: a key
-// there is the field's, not the browse's.
-func (c *Browser) Typing(r *widget.Router) bool {
-	switch r.Focused().(type) {
-	case *widget.Entry, *widget.SearchEntry, *locationEntry:
-		return true
-	}
-	return false
-}
-
 // SetFiles makes files the type filter (Options.Files).
 func (c *Browser) SetFiles(files func(name string) bool) {
 	c.s.setFiles(files)
@@ -701,7 +691,7 @@ func (c *Browser) Key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	if !c.active {
 		return
 	}
-	typing := c.Typing(r)
+	typing := widget.Editable(r.Focused())
 	ctrl, alt := mods&app.ModCtrl != 0, mods&app.ModAlt != 0
 	held := mods & (app.ModCtrl | app.ModAlt | app.ModSuper | app.ModShift)
 	plain := held == 0

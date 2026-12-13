@@ -393,8 +393,8 @@ func (f *Files) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 		f.view.SelectNext()
 	case ctrlShift && (sym == xkb.KeyTab || sym == xkb.KeyISOLeftTab), ctrl && sym == xkb.KeyPageUp:
 		f.view.SelectPrevious()
-	case t.b.Typing(r) && sym == xkb.KeyEscape:
-	case t.b.Typing(r):
+	case widget.Editable(r.Focused()) && sym == xkb.KeyEscape:
+	case widget.Editable(r.Focused()):
 		t.b.Key(r, sym, mods)
 	case ctrlShift && sym == 't':
 		f.reopenClosed()
