@@ -115,7 +115,6 @@ func (c *screenCast) announceVirtual(changes *dbusx.PropertyChanges, offered boo
 type virtualStream struct {
 	screenStream
 	name   string
-	size   virtualSize
 	remove func(name string) error
 }
 
@@ -124,13 +123,6 @@ func (v *virtualStream) Close() {
 	if err := v.remove(v.name); err != nil {
 		warnf("screencast: remove virtual output %s: %v", v.name, err)
 	}
-}
-
-// virtualOf is the virtual output a stream shows; false for a monitor or
-// a window.
-func virtualOf(st startedStream) (*virtualStream, bool) {
-	v, ok := st.stream.(*virtualStream)
-	return v, ok
 }
 
 // shareVirtual extends the desktop onto a new output and streams it: of
@@ -153,13 +145,17 @@ func (c *screenCast) shareVirtual(call *call, s *session, cfg castState) (shared
 		return sharedScreens{}, ResponseOther
 	}
 	target := sharepicker.Target{Kind: sharepicker.TargetOutput, Name: name}
-	streams, err := c.beginWith(s, []sharepicker.Target{target}, cfg.cursorMode, func(t sharepicker.Target, cursor cursorMode, fps uint32) (screenStream, error) {
+	streams, err := startStreams([]sharepicker.Target{target}, cfg.cursorMode, func(t sharepicker.Target, cursor cursorMode, fps uint32) (screenStream, error) {
 		st, err := c.start(t, cursor, fps)
 		if err != nil {
 			return nil, err
 		}
-		return &virtualStream{screenStream: st, name: name, size: size, remove: c.removeVirtual}, nil
+		return &virtualStream{screenStream: st, name: name, remove: c.removeVirtual}, nil
 	})
+	if err == nil {
+		streams[0].virtual = &size
+		streams, err = c.adopt(s, streams)
+	}
 	switch {
 	case errors.Is(err, errSessionClosed):
 		return sharedScreens{}, ResponseCancelled

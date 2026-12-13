@@ -85,8 +85,11 @@ type screenCast struct {
 // stopped closes when the session stops it on purpose, so its end is
 // not taken for the source vanishing.
 type startedStream struct {
-	stream  screenStream
-	target  sharepicker.Target
+	stream screenStream
+	target sharepicker.Target
+	// virtual is the size of the virtual output the stream shows, nil
+	// for a monitor or a window.
+	virtual *virtualSize
 	node    uint32
 	serial  uint64
 	stopped chan struct{}
@@ -285,7 +288,7 @@ func (c *screenCast) sharing(s *session) {
 			streams := s.cast.streams
 			s.cast.streams = nil
 			s.mu.Unlock()
-			c.stopStreams(streams)
+			stopStreams(streams)
 			if len(streams) > 0 {
 				c.sessions.notifyShares()
 			}
@@ -293,7 +296,8 @@ func (c *screenCast) sharing(s *session) {
 	}
 }
 
-func (c *screenCast) stopStreams(streams []startedStream) {
+// stopStreams stops streams the session no longer runs.
+func stopStreams(streams []startedStream) {
 	for _, s := range streams {
 		close(s.stopped)
 		s.stream.Close()
@@ -359,24 +363,35 @@ var errSessionClosed = errors.New("the session closed")
 // ended meanwhile. A stream that ends by itself (its window closed, its
 // output unplugged) ends the session.
 func (c *screenCast) begin(session *session, targets []sharepicker.Target, cursor cursorMode) ([]startedStream, error) {
-	return c.beginWith(session, targets, cursor, c.start)
+	started, err := startStreams(targets, cursor, c.start)
+	if err != nil {
+		return nil, err
+	}
+	return c.adopt(session, started)
 }
 
-// beginWith is begin starting each stream with start.
-func (c *screenCast) beginWith(session *session, targets []sharepicker.Target, cursor cursorMode, start func(sharepicker.Target, cursorMode, uint32) (screenStream, error)) ([]startedStream, error) {
+// startStreams starts a stream per target with start; one that fails
+// stops the ones started before it.
+func startStreams(targets []sharepicker.Target, cursor cursorMode, start func(sharepicker.Target, cursorMode, uint32) (screenStream, error)) ([]startedStream, error) {
 	var started []startedStream
 	for _, t := range targets {
 		s, err := start(t, cursor, defaultFPS)
 		if err != nil {
-			c.stopStreams(started)
+			stopStreams(started)
 			return nil, err
 		}
 		started = append(started, startedStream{stream: s, target: t, node: s.NodeID(), serial: s.Serial(), stopped: make(chan struct{})})
 	}
+	return started, nil
+}
+
+// adopt runs started on session, until the session stops them or one
+// ends; a session that ended meanwhile stops them instead.
+func (c *screenCast) adopt(session *session, started []startedStream) ([]startedStream, error) {
 	session.mu.Lock()
 	if session.cleanups == nil {
 		session.mu.Unlock()
-		c.stopStreams(started)
+		stopStreams(started)
 		return nil, errSessionClosed
 	}
 	session.cast.streams = append(session.cast.streams, started...)
@@ -420,7 +435,7 @@ type castStream struct {
 // none of the last three.
 func streamProps(st startedStream, outputs []outputGeometry) Vardict {
 	sourceType := sourceTypeOf(st.target)
-	if _, ok := virtualOf(st); ok {
+	if st.virtual != nil {
 		sourceType = sourceVirtual
 	}
 	props := Vardict{
@@ -624,8 +639,8 @@ func (c *screenCast) reply(streams []startedStream, targets []sharepicker.Target
 	shared := sharedScreens{streams: make([]castStream, 0, len(streams)), targets: targets, allowToken: allowToken}
 	for _, st := range streams {
 		shared.streams = append(shared.streams, castStream{st.node, streamProps(st, outputs)})
-		if v, ok := virtualOf(st); ok {
-			shared.virtual = append(shared.virtual, v.size)
+		if st.virtual != nil {
+			shared.virtual = append(shared.virtual, *st.virtual)
 		}
 	}
 	return shared
