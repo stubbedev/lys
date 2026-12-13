@@ -136,12 +136,14 @@ func readChart(root *xnode, theme ooxmlTheme) chart {
 		p := chartPlot{kind: strings.TrimSuffix(k.name, "Chart"), grouping: k.child("grouping").at("val"), n: k}
 		p.horiz = k.child("barDir").at("val") == "bar"
 		p.vary = on(k.child("varyColors"))
-		if h, err := strconv.ParseFloat(k.child("holeSize").at("val"), 64); err == nil {
-			p.hole = float64(h / 100)
+		if h, ok := chartNumber(k.child("holeSize").at("val")); ok && h >= 1 && h <= 90 {
+			p.hole = h / 100
 		} else if p.kind == "doughnut" {
 			p.hole = 0.5
 		}
-		p.firstAng, _ = strconv.ParseFloat(k.child("firstSliceAng").at("val"), 64)
+		if a, ok := chartNumber(k.child("firstSliceAng").at("val")); ok && a >= 0 && a <= 360 {
+			p.firstAng = a
+		}
 		p.labels = readLabels(k.child("dLbls"))
 		p.radarStyle = k.child("radarStyle").at("val")
 		for _, id := range k.all("axId") {
@@ -231,7 +233,7 @@ func readAxis(v *xnode) chartAxis {
 	if f, ok := chartNumber(v.child("scaling").child("max").at("val")); ok {
 		a.max = &f
 	}
-	if b, err := strconv.ParseFloat(v.child("scaling").child("logBase").at("val"), 64); err == nil && b >= 2 && b <= 1000 {
+	if b, ok := chartNumber(v.child("scaling").child("logBase").at("val")); ok && b >= 2 && b <= 1000 {
 		a.logBase = b
 	}
 	return a
@@ -690,11 +692,6 @@ func (d *chartDraw) cartesian() {
 				ncats, cats = len(s.vals), s.cats
 			}
 		}
-		for _, s := range p.series {
-			for _, t := range s.trends {
-				ncats = max(ncats, len(s.vals)+int(math.Ceil(t.forward)))
-			}
-		}
 		side := 0
 		if p.secondary {
 			side = 1
@@ -705,6 +702,7 @@ func (d *chartDraw) cartesian() {
 	if ncats == 0 || math.IsInf(lo[0], 0) && math.IsInf(lo[1], 0) {
 		return
 	}
+	ncats = categoryCount(d.c.plots, ncats)
 	axes := [2]*chartAxis{&d.c.axis, d.c.secondary}
 	var ticks [2][]float64
 	var labelW [2]float64
@@ -808,6 +806,20 @@ func (d *chartDraw) cartesian() {
 		}
 	}
 	d.b.WriteString(`<line x1="` + f2(frame.x) + `" y1="` + f2(frame.y+frame.h) + `" x2="` + f2(frame.x+frame.w) + `" y2="` + f2(frame.y+frame.h) + `" stroke="#bfbfbf"/>`)
+}
+
+// categoryCount is how many categories a cartesian chart's plots of n
+// categories span, widened for as far as their trendlines reach, within
+// chartMaxPoints.
+func categoryCount(plots []chartPlot, n int) int {
+	for _, p := range plots {
+		for _, s := range p.series {
+			for _, t := range s.trends {
+				n = max(n, min(len(s.vals)+int(math.Ceil(math.Min(t.forward, chartMaxPoints))), chartMaxPoints))
+			}
+		}
+	}
+	return n
 }
 
 // farLabels writes a secondary value axis's labels on the plot's far
@@ -1018,8 +1030,8 @@ func (d *chartDraw) category(c string) string {
 	if d.c.catFormat == "" {
 		return c
 	}
-	v, err := strconv.ParseFloat(strings.TrimSpace(c), 64)
-	if err != nil {
+	v, ok := chartNumber(c)
+	if !ok {
 		return c
 	}
 	return parseNumFormat(d.c.catFormat, nil).number(v, d.c.epoch).text
@@ -1507,8 +1519,8 @@ func (d *chartDraw) ofPie(p chartPlot) {
 		return
 	}
 	size := 0.75
-	if v, err := strconv.ParseFloat(p.n.child("secondPieSize").at("val"), 64); err == nil && v > 0 {
-		size = float64(math.Min(v, 200) / 100)
+	if v, ok := chartNumber(p.n.child("secondPieSize").at("val")); ok && v >= 5 && v <= 200 {
+		size = v / 100
 	}
 	r := math.Min(d.pw/(float64(2*(1+size))+0.6), float64(d.ph/2)) - 4
 	cx, cy := d.x+r+4, d.y+float64(d.ph/2)
@@ -1558,11 +1570,13 @@ func (d *chartDraw) ofPie(p chartPlot) {
 }
 
 // splitPoints are the points a bar of pie or pie of pie splits off its
-// main pie: its last splitPos points (the default), those of a value
-// or a percentage under splitPos, or those it names.
+// main pie: its last splitPos points (the default, two where splitPos
+// is no number within chartMaxValue or below 0), those of a value or a
+// percentage under splitPos (none where it is no such number), or
+// those it names.
 func splitPoints(n *xnode, vals []float64) map[int]bool {
 	out := map[int]bool{}
-	pos, err := strconv.ParseFloat(n.child("splitPos").at("val"), 64)
+	pos, ok := chartNumber(n.child("splitPos").at("val"))
 	total := 0.0
 	for _, v := range vals {
 		if v > 0 {
@@ -1572,22 +1586,22 @@ func splitPoints(n *xnode, vals []float64) map[int]bool {
 	switch n.child("splitType").at("val") {
 	case "val":
 		for i, v := range vals {
-			out[i] = err == nil && v < pos
+			out[i] = ok && v < pos
 		}
 	case "percent":
 		for i, v := range vals {
-			out[i] = err == nil && total > 0 && float64(v/total*100) < pos
+			out[i] = ok && total > 0 && float64(v/total*100) < pos
 		}
 	case "cust":
 		for _, pt := range n.child("custSplit").all("secondPiePt") {
-			if i, err := strconv.Atoi(pt.at("val")); err == nil {
+			if i, err := strconv.Atoi(pt.at("val")); err == nil && i >= 0 && i < len(vals) {
 				out[i] = true
 			}
 		}
 	default:
 		k := 2
-		if err == nil && pos >= 0 {
-			k = int(pos)
+		if ok && pos >= 0 {
+			k = int(math.Min(pos, float64(len(vals))))
 		}
 		for i := max(0, len(vals)-k); i < len(vals); i++ {
 			out[i] = true

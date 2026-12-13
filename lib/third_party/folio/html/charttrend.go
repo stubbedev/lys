@@ -10,7 +10,8 @@ import (
 
 // chartTrend is a series' trendline: its kind, a polynomial's order or
 // a moving average's period, how far it reaches past the series either
-// way (in x units), and its colour.
+// way (in x units, never below 0 nor past chartMaxValue), and its
+// colour.
 type chartTrend struct {
 	kind              string
 	order, period     int
@@ -28,15 +29,23 @@ func (c chart) readTrends(s *xnode, color string) []chartTrend {
 		tr.order = max(2, min(tr.order, 6))
 		tr.period, _ = strconv.Atoi(t.child("period").at("val"))
 		tr.period = max(2, min(tr.period, 255))
-		tr.forward, _ = strconv.ParseFloat(t.child("forward").at("val"), 64)
-		tr.backward, _ = strconv.ParseFloat(t.child("backward").at("val"), 64)
-		tr.forward, tr.backward = math.Max(0, math.Min(tr.forward, 1e6)), math.Max(0, math.Min(tr.backward, 1e6))
+		tr.forward, tr.backward = trendReach(t.child("forward")), trendReach(t.child("backward"))
 		if col, _ := c.theme.drawingColor(t.child("spPr").child("ln").child("solidFill")); col != "" {
 			tr.color = col
 		}
 		out = append(out, tr)
 	}
 	return out
+}
+
+// trendReach is how far a trendline's forward or backward element
+// reaches: its value, 0 for none, for one below 0 and for one past
+// chartMaxValue.
+func trendReach(n *xnode) float64 {
+	if v, ok := chartNumber(n.at("val")); ok && v > 0 {
+		return v
+	}
+	return 0
 }
 
 // fit is the curve a trendline of kind fits to the points xs, ys, as

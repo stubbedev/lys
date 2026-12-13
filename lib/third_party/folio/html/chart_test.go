@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/draw"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -231,7 +232,20 @@ func TestValueAxisTicksAreRound(t *testing.T) {
 	}
 }
 
-// A malformed chart draws what it can and never fails.
+// nonFiniteAttr is the first attribute of an SVG drawing that writes
+// NaN or an infinity, "" for none.
+func nonFiniteAttr(svg string) string {
+	return nonFiniteAttrRE.FindString(svg)
+}
+
+var nonFiniteAttrRE = regexp.MustCompile(`[\w-]+="[^"]*(?:NaN|Inf)[^"]*"`)
+
+// chartNumbersPastDrawing are numbers a chart part may write that no
+// chart draws: NaN, the infinities, and one past chartMaxValue.
+var chartNumbersPastDrawing = []string{"NaN", "Inf", "-Inf", "1e309", "-1e301"}
+
+// A malformed chart draws what it can, never fails, and never writes a
+// coordinate that is no number.
 func FuzzChart(f *testing.F) {
 	for _, c := range goldenCharts {
 		f.Add([]byte(c))
@@ -241,8 +255,101 @@ func FuzzChart(f *testing.F) {
 		if err != nil {
 			return
 		}
-		chartSVG(root, ooxmlTheme{colors: map[string]string{}}, 200, 120)
+		if bad := nonFiniteAttr(chartSVG(root, ooxmlTheme{colors: map[string]string{}}, 200, 120)); bad != "" {
+			t.Errorf("the chart draws %s", bad)
+		}
 	})
+}
+
+// A trendline's reach, an error bar's value, a doughnut's hole, a pie's
+// first angle and a pie of pie's split position that are no number a
+// chart draws, or out of their range, read as none: no reach, no error,
+// the default hole, angle and split; and the chart draws no coordinate
+// that is no number. An error bar's value may be below 0, reaching as
+// far as its magnitude.
+func TestAChartReadsNoNumberPastDrawingOrRange(t *testing.T) {
+	for _, bad := range append(slices.Clone(chartNumbersPastDrawing), "-3") {
+		line := chartPart("", `<c:lineChart><c:grouping val="standard"/>`+strings.Replace(series(0, "S", quarters, []float64{1, 2, 3, 4}, ""), "</c:ser>",
+			`<c:trendline><c:trendlineType val="linear"/><c:forward val="`+bad+`"/><c:backward val="`+bad+`"/></c:trendline>`+
+				`<c:errBars><c:errValType val="fixedVal"/><c:val val="`+bad+`"/></c:errBars></c:ser>`, 1)+
+			`</c:lineChart><c:catAx/><c:valAx/>`, "")
+		pies := chartPart("", `<c:doughnutChart>`+series(0, "S", quarters, []float64{1, 2, 3, 4}, "")+
+			`<c:firstSliceAng val="`+bad+`"/><c:holeSize val="`+bad+`"/></c:doughnutChart><c:ofPieChart><c:ofPieType val="pie"/>`+
+			series(1, "T", []string{"a", "b", "c", "d", "e"}, []float64{5, 4, 3, 2, 1}, "")+`<c:splitType val="pos"/><c:splitPos val="`+bad+`"/></c:ofPieChart>`, "")
+		for _, part := range []string{line, pies} {
+			root, err := parseXML([]byte(part))
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := readChart(root, ooxmlTheme{})
+			p := c.plots[0]
+			switch p.kind {
+			case "line":
+				s := p.series[0]
+				if tr := s.trends[0]; tr.forward != 0 || tr.backward != 0 {
+					t.Errorf("a trendline reaching %s reads %g forward and %g back, want neither", bad, tr.forward, tr.backward)
+				}
+				if e := s.errors[0]; e.val != 0 && bad != "-3" {
+					t.Errorf("an error bar of %s reads %g, want none", bad, e.val)
+				}
+			case "doughnut":
+				if p.hole != 0.5 || p.firstAng != 0 {
+					t.Errorf("a doughnut of hole and angle %s reads hole %g and angle %g, want 0.5 and 0", bad, p.hole, p.firstAng)
+				}
+				var split []int
+				for i, on := range splitPoints(c.plots[1].n, c.plots[1].series[0].vals) {
+					if on {
+						split = append(split, i)
+					}
+				}
+				slices.Sort(split)
+				if !slices.Equal(split, []int{3, 4}) {
+					t.Errorf("a split position %s splits %v, want the last two", bad, split)
+				}
+			}
+			if attr := nonFiniteAttr(c.svg(320, 240)); attr != "" {
+				t.Errorf("a chart of %s draws %s", bad, attr)
+			}
+		}
+	}
+}
+
+// A trendline widens a category axis for its reach only as far as a
+// chart reads points, however far it reaches; a split position past
+// the points splits them all.
+func TestAFarReachStaysWithinTheChartsPoints(t *testing.T) {
+	plots := []chartPlot{{series: []chartSeries{{vals: make([]float64, 4), trends: []chartTrend{{forward: 1e300}}}}}}
+	if n := categoryCount(plots, 4); n != chartMaxPoints {
+		t.Errorf("a trendline reaching 1e300 spans %d categories, want %d", n, chartMaxPoints)
+	}
+	plots[0].series[0].trends[0].forward = 2.5
+	if n := categoryCount(plots, 4); n != 7 {
+		t.Errorf("a trendline reaching 2.5 spans %d categories, want 7", n)
+	}
+	n, err := parseXML([]byte(`<c:ofPieChart ` + chartNS + `><c:splitPos val="1e20"/><c:custSplit/></c:ofPieChart>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := splitPoints(n, []float64{1, 2, 3}); len(got) != 3 || !got[0] || !got[1] || !got[2] {
+		t.Errorf("a split position of 1e20 splits %v, want all three", got)
+	}
+}
+
+// Error bars that would reach past chartMaxValue say nothing of their
+// point.
+func TestErrorBarsPastDrawingSayNothing(t *testing.T) {
+	for _, c := range []struct {
+		e    chartErrors
+		vals []float64
+	}{
+		{chartErrors{kind: "percentage", sides: "both", val: 1e300}, []float64{1e300, 1}},
+		{chartErrors{kind: "fixedVal", sides: "plus", val: 1e300}, []float64{1e300, 1}},
+		{chartErrors{kind: "stdDev", sides: "both", val: 1}, []float64{1e300, -1e300}},
+	} {
+		if lo, hi, _ := c.e.span(c.vals, 0, c.vals[0]); !math.IsNaN(lo) || !math.IsNaN(hi) {
+			t.Errorf("%+v over %v reaches %g to %g, want nothing", c.e, c.vals, lo, hi)
+		}
+	}
 }
 
 // A chart a sheet's drawing anchors draws over the sheet at the

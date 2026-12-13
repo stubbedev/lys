@@ -1,9 +1,6 @@
 package html
 
-import (
-	"math"
-	"strconv"
-)
+import "math"
 
 // chartErrors are a series' error bars in one direction: which way they
 // run (x or y), which sides they reach (both, plus, minus), how long
@@ -30,7 +27,9 @@ func (c chart) readErrors(s *xnode) []chartErrors {
 		if er.sides == "" {
 			er.sides = "both"
 		}
-		er.val, _ = strconv.ParseFloat(e.child("val").at("val"), 64)
+		if v, ok := chartNumber(e.child("val").at("val")); ok {
+			er.val = v
+		}
 		er.noCap = on(e.child("noEndCap"))
 		er.plus = cachedNumbers(e.child("plus").child("numRef").child("numCache"))
 		if er.plus == nil {
@@ -49,9 +48,9 @@ func (c chart) readErrors(s *xnode) []chartErrors {
 }
 
 // span is how far error bars reach below and above value v, point i of
-// vals: NaN where they say nothing of the point. Standard deviation bars
-// stand about the series' mean rather than the point, and center says
-// where.
+// vals: NaN where they say nothing of the point, or reach past
+// chartMaxValue. Standard deviation bars stand about the series' mean
+// rather than the point, and center says where.
 func (e chartErrors) span(vals []float64, i int, v float64) (lo, hi, center float64) {
 	center = v
 	var down, up float64
@@ -88,7 +87,11 @@ func (e chartErrors) span(vals []float64, i int, v float64) (lo, hi, center floa
 	if math.IsNaN(down) {
 		down = 0
 	}
-	return center - math.Abs(down), center + math.Abs(up), center
+	lo, hi = center-math.Abs(down), center+math.Abs(up)
+	if !(math.Abs(lo) <= chartMaxValue && math.Abs(hi) <= chartMaxValue) {
+		return math.NaN(), math.NaN(), v
+	}
+	return lo, hi, center
 }
 
 // at is vals[i], 0 past its end or where it has none.

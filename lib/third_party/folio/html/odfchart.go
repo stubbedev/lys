@@ -277,13 +277,13 @@ func (r *odfChart) plot(kind, class, plotStyle string, secondary bool) chartPlot
 	case "pie", "doughnut":
 		p.vary = true
 		offset := 90.0
-		if v, err := strconv.ParseFloat(prop("angle-offset"), 64); err == nil {
+		if v, ok := chartNumber(prop("angle-offset")); ok {
 			offset = v
 		}
 		p.firstAng = math.Mod(450-offset, 360)
 		if kind == "doughnut" {
 			p.hole = 0.5
-			if v, err := strconv.ParseFloat(strings.TrimSuffix(prop("hole-size"), "%"), 64); err == nil && v > 0 && v < 100 {
+			if v, ok := chartNumber(strings.TrimSuffix(prop("hole-size"), "%")); ok && v > 0 && v < 100 {
 				p.hole = v / 100
 			}
 		}

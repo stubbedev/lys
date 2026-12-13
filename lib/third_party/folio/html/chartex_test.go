@@ -6,6 +6,7 @@ import (
 	"image/draw"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -144,6 +145,44 @@ func TestHistogramBinsCountTheirValues(t *testing.T) {
 	}
 }
 
+// A histogram's underflow and overflow that are no number it draws, an
+// overflow not above its underflow, and a bin size that is none make no
+// bins of their own; a bin size too small for its values widens to keep
+// within histogramMaxBins; every value is counted, in bins that are
+// numbers and cover them.
+func TestHistogramBinsOfNumbersPastDrawing(t *testing.T) {
+	for _, bin := range []string{
+		`<cx:underflow>NaN</cx:underflow><cx:overflow>Inf</cx:overflow>`,
+		`<cx:underflow>-Inf</cx:underflow><cx:overflow>1e309</cx:overflow><cx:binSize val="NaN"/>`,
+		`<cx:underflow>auto</cx:underflow><cx:overflow>auto</cx:overflow><cx:binSize val="Inf"/>`,
+		`<cx:underflow>90</cx:underflow><cx:overflow>60</cx:overflow>`,
+		`<cx:binSize val="1e-300"/>`,
+	} {
+		pr, err := parseXML([]byte(`<cx:layoutPr ` + chartexNS + `><cx:binning intervalClosed="r">` + bin + `</cx:binning></cx:layoutPr>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cats, counts := histogramBins(chartexSeries{pr: pr, data: chartexData{vals: scores}})
+		total := 0.0
+		for _, c := range counts {
+			total += c
+		}
+		if total != float64(len(scores)) || len(counts) > histogramMaxBins+2 || len(cats) != len(counts) {
+			t.Errorf("%s: %d bins hold %g of %d values", bin, len(counts), total, len(scores))
+		}
+		for _, c := range cats {
+			if strings.Contains(c, "NaN") || strings.Contains(c, "Inf") || strings.HasPrefix(c, "≤") || strings.HasPrefix(c, ">") {
+				t.Errorf("%s: a bin %q", bin, c)
+			}
+		}
+		last := cats[len(cats)-1]
+		_, upper, _ := strings.Cut(strings.Trim(last, "[]()"), ", ")
+		if v, err := strconv.ParseFloat(upper, 64); err != nil || v < 97 {
+			t.Errorf("%s: the last bin %q stops short of 97", bin, last)
+		}
+	}
+}
+
 // A squarified treemap gives each node an area as large as its share
 // of the whole, and the tiles fill the rectangle.
 func TestATreemapsTilesAreTheirShare(t *testing.T) {
@@ -161,17 +200,23 @@ func TestATreemapsTilesAreTheirShare(t *testing.T) {
 	}
 }
 
-// A malformed chartex part draws what it can and never fails.
+// A malformed chartex part draws what it can, never fails, and never
+// writes a coordinate that is no number.
 func FuzzChartex(f *testing.F) {
 	for _, c := range goldenChartex {
 		f.Add([]byte(c))
 	}
+	f.Add([]byte(chartexPart("", nil, scores, "", cxSeries("clusteredColumn", "S",
+		`<cx:binning intervalClosed="l"><cx:binCount val="7"/><cx:underflow>60</cx:underflow><cx:overflow>NaN</cx:overflow></cx:binning>`))))
+	f.Add([]byte(chartexPart("", nil, scores, "", cxSeries("clusteredColumn", "S", `<cx:binning><cx:binSize val="1e-300"/><cx:underflow>auto</cx:underflow></cx:binning>`))))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		root, err := parseXML(data)
 		if err != nil {
 			return
 		}
-		chartexSVG(root, ooxmlTheme{colors: map[string]string{}}, 200, 120)
+		if bad := nonFiniteAttr(chartexSVG(root, ooxmlTheme{colors: map[string]string{}}, 200, 120)); bad != "" {
+			t.Errorf("the chart draws %s", bad)
+		}
 	})
 }
 

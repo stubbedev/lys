@@ -332,8 +332,16 @@ func (d *chartDraw) histogram(s chartexSeries, pareto bool) {
 	}
 }
 
+// histogramMaxBins bounds the bins a histogram counts its values into
+// between its underflow and overflow bins.
+const histogramMaxBins = 256
+
 // histogramBins are a histogram's bins and how many values fall in
-// each, or a categorical one's categories and their values.
+// each, or a categorical one's categories and their values. An
+// underflow or overflow that is no number within chartMaxValue ("auto"
+// among them) makes no bin, nor do both where the overflow is not above
+// the underflow; a bin size that is no such number counts as none; and
+// bins are widened to keep within histogramMaxBins.
 func histogramBins(s chartexSeries) ([]string, []float64) {
 	bin := s.pr.child("binning")
 	if len(s.data.cats) > 0 && bin == nil {
@@ -355,33 +363,38 @@ func histogramBins(s chartexSeries) ([]string, []float64) {
 	}
 	slices.Sort(vals)
 	lo, hi := vals[0], vals[len(vals)-1]
-	under, overOK := math.Inf(-1), false
-	over := math.Inf(1)
-	if u, err := strconv.ParseFloat(bin.child("underflow").content(), 64); err == nil {
-		under = u
+	under, underOK := chartNumber(bin.child("underflow").content())
+	over, overOK := chartNumber(bin.child("overflow").content())
+	if underOK && overOK && over <= under {
+		underOK, overOK = false, false
 	}
-	if o, err := strconv.ParseFloat(bin.child("overflow").content(), 64); err == nil {
-		over, overOK = o, true
+	start, end := lo, hi
+	if underOK {
+		start = math.Max(lo, under)
 	}
-	start, end := math.Max(lo, under), math.Min(hi, over)
+	if overOK {
+		end = math.Min(hi, over)
+	}
+	end = math.Max(start, end)
 	width := 0.0
-	if v, err := strconv.ParseFloat(bin.child("binSize").at("val"), 64); err == nil && v > 0 {
+	if v, ok := chartNumber(bin.child("binSize").at("val")); ok && v > 0 {
 		width = v
 	} else if n, err := strconv.Atoi(bin.child("binCount").at("val")); err == nil && n > 0 {
-		width = (end - start) / float64(min(n, 256))
+		width = (end - start) / float64(min(n, histogramMaxBins))
 	} else {
 		_, sd, n := meanDev(vals)
 		width = float64(3.5*sd) / gomath.Cbrt(float64(n))
 	}
-	if !(width > 0) {
+	if !(width > 0) || math.IsInf(width, 0) {
 		width = 1
 	}
-	n := max(1, min(256, int(math.Ceil((end-start)/width))))
+	width = math.Max(width, (end-start)/histogramMaxBins)
+	n := max(1, min(histogramMaxBins, int(math.Ceil((end-start)/width))))
 	rightClosed := bin.at("intervalClosed") != "l"
 	var cats []string
 	counts := make([]float64, n)
 	extra := 0
-	if !math.IsInf(under, 0) {
+	if underOK {
 		extra = 1
 	}
 	counts = append(make([]float64, extra), counts...)
@@ -390,7 +403,7 @@ func histogramBins(s chartexSeries) ([]string, []float64) {
 	}
 	for _, v := range vals {
 		switch {
-		case !math.IsInf(under, 0) && v <= under:
+		case underOK && v <= under:
 			counts[0]++
 		case overOK && v > over:
 			counts[len(counts)-1]++

@@ -415,7 +415,8 @@ func TestODFTextsAndPresentationsDrawTheirCharts(t *testing.T) {
 	}
 }
 
-// A malformed chart object reads what it can and never fails.
+// A malformed chart object reads what it can, never fails, and never
+// draws a coordinate that is no number.
 func FuzzODFChart(f *testing.F) {
 	f.Add([]byte(barSpec().content()))
 	f.Add([]byte(odfChartSpec{class: "bubble", series: odfSeries(3, 3, "", `<chart:domain table:cell-range-address="local-table.C2:.C4"/>`),
@@ -429,7 +430,9 @@ func FuzzODFChart(f *testing.F) {
 		if err != nil {
 			return
 		}
-		c.svg(200, 120)
+		if bad := nonFiniteAttr(c.svg(200, 120)); bad != "" {
+			t.Errorf("the chart draws %s", bad)
+		}
 	})
 }
 
