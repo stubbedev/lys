@@ -32,10 +32,10 @@ func openInputThread(t *testing.T, bus string) (in *session.Libinput, tid int) {
 	}
 	t.Cleanup(func() { _ = l.Close() })
 	path := session.LibinputPath(os.Getenv)
-	in, err = session.OpenLibinput(l, path, noDevices{}, session.DefaultInputConfig(), func(err error) { t.Errorf("reported: %v", err) }, func(hand func(string, func() error)) func() error {
+	in, err = session.OpenLibinput(l, session.LibinputOptions{Path: path, Opener: noDevices{}, Config: session.DefaultInputConfig(), Report: func(err error) { t.Errorf("reported: %v", err) }, Raise: func(hand func(string, func() error)) func() error {
 		tid = unix.Gettid()
 		return raise(inputThread, bus, hand).Restore
-	})
+	}})
 	testenv.Library(t, "libinput", path, err)
 	return in, tid
 }

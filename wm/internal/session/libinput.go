@@ -303,7 +303,16 @@ func logged(li uintptr, priority int32, format *byte, args uintptr) {
 
 type RaisePriority func(hand func(what string, job func() error)) (restore func() error)
 
-func OpenLibinput(l *loop.Loop, path string, opener Opener, config InputConfig, report func(error), raise RaisePriority) (*Libinput, error) {
+type LibinputOptions struct {
+	Path   string
+	Opener Opener
+	Config InputConfig
+	Report func(error)
+	Raise  RaisePriority
+}
+
+func OpenLibinput(l *loop.Loop, o LibinputOptions) (*Libinput, error) {
+	path, opener, config, report := o.Path, o.Opener, o.Config, o.Report
 	lib, err := purego.Dlopen(path, purego.RTLD_NOW|purego.RTLD_LOCAL)
 	if err != nil {
 		return nil, fmt.Errorf("session: load libinput from %s (set %s to its path): %w", path, LibinputEnv, err)
@@ -318,7 +327,7 @@ func OpenLibinput(l *loop.Loop, path string, opener Opener, config InputConfig, 
 		return nil, errors.Join(fmt.Errorf("session: the input reader's loop: %w", err), purego.Dlclose(lib))
 	}
 	opened := make(chan error, 1)
-	go r.run(raise, opened)
+	go r.run(o.Raise, opened)
 	if err := <-opened; err != nil {
 		<-r.done
 		return nil, errors.Join(err, purego.Dlclose(lib))

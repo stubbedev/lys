@@ -164,9 +164,10 @@ func openNative(l *loop.Loop, getenv func(string) string, opts nativeOptions, re
 			n.addSecondary(c)
 		}
 	}
-	if n.input, err = session.OpenLibinput(l, session.LibinputPath(getenv), n.logind, opts.input, report, func(hand func(string, func() error)) func() error {
+	raiseInput := func(hand func(string, func() error)) func() error {
 		return raise(inputThread, dbusx.SystemBusAddress(getenv), hand).Restore
-	}); err != nil {
+	}
+	if n.input, err = session.OpenLibinput(l, session.LibinputOptions{Path: session.LibinputPath(getenv), Opener: n.logind, Config: opts.input, Report: report, Raise: raiseInput}); err != nil {
 		return nil, err
 	}
 	lidSubsystems, err := n.takeLid(opts.lid)

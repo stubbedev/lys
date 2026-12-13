@@ -45,7 +45,7 @@ func openLibinput(t testing.TB, opener Opener, report func(error), raise RaisePr
 	}
 	t.Cleanup(func() { _ = l.Close() })
 	path := LibinputPath(os.Getenv)
-	in, err := OpenLibinput(l, path, opener, DefaultInputConfig(), report, raise)
+	in, err := OpenLibinput(l, LibinputOptions{Path: path, Opener: opener, Config: DefaultInputConfig(), Report: report, Raise: raise})
 	testenv.Library(t, "libinput", path, err)
 	return in
 }
@@ -115,7 +115,7 @@ func TestLibinputRejectsNonInputDevices(t *testing.T) {
 		t.Fatalf("the decline of /dev/null gives no reason: %v", err)
 	}
 	t.Logf("libinput declines /dev/null: %v", err)
-	if _, err := OpenLibinput(nil, "/nonexistent/libinput.so.10", PlainOpener{}, DefaultInputConfig(), nil, keepPriority); err == nil || !strings.Contains(err.Error(), LibinputEnv) {
+	if _, err := OpenLibinput(nil, LibinputOptions{Path: "/nonexistent/libinput.so.10", Opener: PlainOpener{}, Config: DefaultInputConfig(), Raise: keepPriority}); err == nil || !strings.Contains(err.Error(), LibinputEnv) {
 		t.Fatalf("a missing library: %v", err)
 	}
 }
