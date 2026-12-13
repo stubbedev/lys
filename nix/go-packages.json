@@ -1063,7 +1063,9 @@
       "bytes",
       "compress/zlib",
       "encoding/binary",
+      "errors",
       "fmt",
+      "github.com/gen2brain/h265/hevc",
       "github.com/klauspost/compress/zstd",
       "hash/crc32",
       "image",
@@ -6953,7 +6955,8 @@
       "unicode/utf8"
     ],
     "embeds": [
-      "lib/third_party/folio/html/tablestyles.xml"
+      "lib/third_party/folio/html/tablestyles.xml",
+      "lib/third_party/folio/html/textwarps.xml"
     ],
     "testImports": [
       "lib/cfb/cfbtest",
