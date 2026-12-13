@@ -354,8 +354,8 @@ func fieldsForPlugin(service string) []VPNField {
 				"cisco-udp", "Cisco UDP",
 				"none", "Disabled",
 			)).section("cipher"),
-			field("IKE DH Group", "IKE DH group", "").choices(dhGroups(false)).section("cipher"),
-			field("Perfect Forward Secrecy", "Forward secrecy", "").choices(dhGroups(true)).section("cipher"),
+			field("IKE DH Group", "IKE DH group", "").choices(dhGroups()).section("cipher"),
+			field("Perfect Forward Secrecy", "Forward secrecy", "").choices(pfsGroups()).section("cipher"),
 		}
 	case "org.freedesktop.NetworkManager.strongswan":
 		fields = []VPNField{
@@ -453,14 +453,15 @@ func choices(pairs ...string) []VPNChoice {
 
 func yesNo() []VPNChoice { return choices("yes", "Enabled", "no", "Disabled") }
 
-// dhGroups are vpnc's Diffie-Hellman groups; forward secrecy also takes
-// "leave it to the server" and "off".
-func dhGroups(forwardSecrecy bool) []VPNChoice {
-	var groups []VPNChoice
-	if forwardSecrecy {
-		groups = choices("server", "Server decides", "nopfs", "Disabled")
-	}
-	return append(groups, choices(
+// pfsGroups are vpnc's forward secrecy choices: "leave it to the
+// server", "off", and every Diffie-Hellman group.
+func pfsGroups() []VPNChoice {
+	return append(choices("server", "Server decides", "nopfs", "Disabled"), dhGroups()...)
+}
+
+// dhGroups are vpnc's Diffie-Hellman groups.
+func dhGroups() []VPNChoice {
+	return choices(
 		"dh1", "Group 1",
 		"dh2", "Group 2",
 		"dh5", "Group 5",
@@ -469,7 +470,7 @@ func dhGroups(forwardSecrecy bool) []VPNChoice {
 		"dh16", "Group 16",
 		"dh17", "Group 17",
 		"dh18", "Group 18",
-	)...)
+	)
 }
 
 // openconnectProtocols are the openconnect protocols as picker
