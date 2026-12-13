@@ -40,10 +40,6 @@ func TestLowRefreshModeTakesTheSlowestModeOfTheSizeAtOrAboveTheRate(t *testing.T
 	}
 }
 
-// The power profile read before the first output lights picks the
-// internal panel's first mode: under power saver it lights in its slow
-// mode at once, so taking over a greeter's frame left in that mode needs
-// no modeset; without power saver it lights in its fastest.
 func TestThePowerSaverAtStartPicksTheFirstMode(t *testing.T) {
 	big := image.Pt(2880, 1800)
 	for _, tc := range []struct {
@@ -66,12 +62,6 @@ func TestThePowerSaverAtStartPicksTheFirstMode(t *testing.T) {
 	}
 }
 
-// Changing the internal panel's mode is a full modeset that blanks the
-// panel for a moment, and the xe laptop's 60 Hz mode is its 120 Hz one
-// with a long vertical blank, which no seamless update reaches: every
-// plug and unplug blanked the screen. Power saver now caps the frame
-// rate at once and changes the lit panel's mode only when it next
-// lights (power on after idle, lid open), where the modeset is unseen.
 func TestPowerSaverChangesTheLitPanelsModeOnlyWhenItNextLights(t *testing.T) {
 	big := image.Pt(2880, 1800)
 	var b *headless.Backend
@@ -126,11 +116,6 @@ func TestPowerSaverChangesTheLitPanelsModeOnlyWhenItNextLights(t *testing.T) {
 	}
 }
 
-// A panel that took over the frame the last master left (the greeter's,
-// or the session's at logout) is lit: under power saver at start it
-// keeps the mode the frame is in, so taking the frame over is no
-// modeset, and changes mode only when it next lights. Picking the slow
-// mode there modeset over the frame on every login on battery (#348).
 func TestAPanelThatInheritedItsFrameStartsInTheFramesMode(t *testing.T) {
 	big := image.Pt(2880, 1800)
 	var b *headless.Backend

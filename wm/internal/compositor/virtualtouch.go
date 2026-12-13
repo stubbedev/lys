@@ -12,13 +12,8 @@ import (
 
 const virtualTouchVersion = 1
 
-// virtualTouchIDs is how many touch points a virtual touch device may
-// number; each device's ids map into a block of their own above the
-// ids a touchscreen uses.
 const virtualTouchIDs = 1 << 16
 
-// virtualTouchBase is the first id of the blocks virtual touch devices
-// map their points into.
 const virtualTouchBase = 1 << 30
 
 func (c *Compositor) addVirtualTouch(d *server.Display) error {

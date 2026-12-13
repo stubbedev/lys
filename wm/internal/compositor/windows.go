@@ -501,10 +501,6 @@ func (c *Compositor) open(t toplevel, id wm.WindowID, op opening) (wm.State, err
 		if t.AppID() != wmipc.QuickLookAppID {
 			return c.wm.Open(id, o)
 		}
-		// Quick Look frames each item for itself: of the remembered
-		// rect only the place carries over, as the centre the last one
-		// was left at, so the client is never configured to the size the
-		// previous item took.
 		opened, err := c.wm.Open(id, o)
 		if err != nil {
 			return wm.State{}, err
@@ -600,8 +596,6 @@ func (c *Compositor) floatRect(t toplevel, d wm.Decision, insets frameInsets, ar
 	return c.centredOn(area, size)
 }
 
-// usableArea is the room a window may take on the output named name,
-// and nothing when that output is gone.
 func (c *Compositor) usableArea(name string) image.Rectangle {
 	if o := c.outputByName(name); o != nil {
 		return c.usable[o].Add(o.Position())
@@ -695,11 +689,6 @@ func (c *Compositor) recentred(s wm.State, w *window, was image.Rectangle) (wm.S
 	return s, nil
 }
 
-// refitContent resizes the floating Quick Look window to the size its
-// client drew at, keeping the centre where it was: a floating window
-// without a ruled size picks its own, at its first commit and again
-// whenever what it shows takes another shape, and Quick Look does on
-// every item. The window stays on its output, inside it.
 func (c *Compositor) refitContent(t toplevel) error {
 	if t.AppID() != wmipc.QuickLookAppID {
 		return nil
