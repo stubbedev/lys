@@ -178,7 +178,7 @@ func (m *Monitor) ask(ctx context.Context, n Notifier, units []pause.Unit) {
 		{Key: ActionKeep, Label: i18n.T("battery-paused-keep")},
 	}
 	key, pressed, err := n.Ask(ctx, desktopnotify.Question{
-		Notice:  desktopnotify.Notice{AppName: appName, Summary: i18n.T("battery-paused"), Body: i18n.T("battery-paused-body", i18n.Str("units", strings.Join(names, ", "))), Icon: icon},
+		AppName: appName, Summary: i18n.T("battery-paused"), Body: i18n.T("battery-paused-body", i18n.Str("units", strings.Join(names, ", "))), Icon: icon,
 		Actions: actions,
 	})
 	if err != nil {

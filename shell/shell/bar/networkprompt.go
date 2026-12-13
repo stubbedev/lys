@@ -191,10 +191,8 @@ func (p *netPrompts) notice(req secrets.Request) {
 	go func() {
 		defer withdraw()
 		pressed, ok, err := p.notifier.AskWhile(asking, desktopnotify.Question{
-			Notice: desktopnotify.Notice{
-				AppName: i18n.T("notification-source-network"), Summary: i18n.T("dropdown-network-secret-title"),
-				Body: i18n.T("dropdown-network-notify-body", i18n.Str("name", req.Name)), Icon: "ld-lock-symbolic",
-			},
+			AppName: i18n.T("notification-source-network"), Summary: i18n.T("dropdown-network-secret-title"),
+			Body: i18n.T("dropdown-network-notify-body", i18n.Str("name", req.Name)), Icon: "ld-lock-symbolic",
 			Actions: actions,
 		})
 		if err != nil {

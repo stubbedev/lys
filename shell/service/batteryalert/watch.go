@@ -157,7 +157,7 @@ func (w *watcher) stepOffer(life, call context.Context, notify bool, cur Reading
 func (w *watcher) offerLowPower(ctx context.Context, cur Reading) {
 	actions := []desktopnotify.Action{{Key: lowPowerAction, Label: i18n.T("battery-offer-low-power-action")}}
 	key, pressed, err := w.notifier.Ask(ctx, desktopnotify.Question{
-		Notice:  desktopnotify.Notice{AppName: appName, Summary: i18n.T("battery-offer-low-power"), Body: i18n.T("battery-offer-low-power-body", percentArg(cur)), Icon: "ld-battery-low-symbolic"},
+		AppName: appName, Summary: i18n.T("battery-offer-low-power"), Body: i18n.T("battery-offer-low-power-body", percentArg(cur)), Icon: "ld-battery-low-symbolic",
 		Actions: actions,
 	})
 	if err != nil {
