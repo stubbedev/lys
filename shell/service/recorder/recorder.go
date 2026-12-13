@@ -487,14 +487,6 @@ func (s *State) showError(summary string) {
 	}
 }
 
-// cursorMode is the capture cursor mode for the config's show-cursor.
-func cursorMode(show bool) capture.CursorMode {
-	if show {
-		return capture.CursorPainted
-	}
-	return capture.CursorHidden
-}
-
 // BuildOptions is the recording's options from the
 // config, the output named for now.
 func BuildOptions(cfg config.RecorderConfig, now time.Time) Options {
@@ -502,7 +494,7 @@ func BuildOptions(cfg config.RecorderConfig, now time.Time) Options {
 		OutputPath:       OutputPath(cfg.OutputDirectory, cfg.OutputFormat, now),
 		Format:           cfg.OutputFormat,
 		Framerate:        cfg.Framerate,
-		Cursor:           cursorMode(cfg.ShowCursor),
+		Cursor:           cfg.Cursor.Mode(),
 		Microphone:       cfg.Microphone,
 		MicrophoneDevice: cfg.MicrophoneDevice,
 		SystemAudio:      cfg.SystemAudio,

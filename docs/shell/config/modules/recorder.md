@@ -46,7 +46,7 @@ bar:
 | `webcam-size` | [`Percentage`](/shell/config/types#percentage) | `20` | Webcam frame width as a percentage of the recording width. |
 | `output-directory` | [`Directory`](/shell/config/types#directory) | `""` | Output directory for recordings. Empty uses the XDG Videos directory. |
 | `output-format` | [`RecorderFormat`](/shell/config/types#recorder-format) | `"mkv"` | Container format / codec preset. |
-| `show-cursor` | bool | `true` | Draw the mouse cursor in the recording. |
+| `show-cursor` | [`RecorderCursor`](/shell/config/types#recorder-cursor) | `true` | Draw the mouse cursor in the recording. |
 | `start-delay-ms` | u32 | `1400` | Delay between choosing the capture source and the recording actually starting, in milliseconds. Gives on-screen UI (the start toast) time to clear so it isn't captured in the video. |
 | `replay` | [`RecorderReplayConfig`](/shell/config/types#recorder-replay-config) | `{...}` | Instant replay: keep the last seconds of an output encoded in memory and save them on demand. |
 | `border-show` | bool | `false` | Display border around button. |

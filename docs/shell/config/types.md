@@ -1405,6 +1405,12 @@ Number in `[1.0, 21.0]`.
 
 Serialises as `double`.
 
+## RecorderCursor {#recorder-cursor}
+
+Draw the mouse cursor in the recording.
+
+See the schema for valid values.
+
 ## RecorderFormat {#recorder-format}
 
 Container format / codec preset for recordings.

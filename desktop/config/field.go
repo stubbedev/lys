@@ -140,7 +140,7 @@ func describeType(t reflect.Type) FieldMeta {
 	switch {
 	case enumVariants(t) != nil:
 		m.Kind, m.Variants = FieldEnum, enumVariants(t)
-	case t.Kind() == reflect.Bool:
+	case t.Kind() == reflect.Bool || encodesAsBool(t):
 		m.Kind = FieldBool
 	case isInt(t.Kind()) || encodesAsInteger(t):
 		m.Kind = FieldInt
@@ -201,6 +201,12 @@ func schemaRange(t reflect.Type, lo, hi float64) (float64, float64) {
 		hi = min(hi, v)
 	}
 	return lo, hi
+}
+
+// encodesAsBool reports whether t's schema is a boolean: its value is a
+// switch.
+func encodesAsBool(t reflect.Type) bool {
+	return newSchemaGen().plainSchema(t)["type"] == "boolean"
 }
 
 // encodesAsInteger reports whether t's schema is an integer: a

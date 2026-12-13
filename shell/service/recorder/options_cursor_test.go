@@ -2,15 +2,18 @@ package recorder
 
 import (
 	"testing"
+	"time"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/capture"
 )
 
-func TestShowCursorPaintsThePointerAndItsAbsenceHidesIt(t *testing.T) {
-	if got := cursorMode(true); got != capture.CursorPainted {
-		t.Errorf("show-cursor on captures %v, want the pointer painted", got)
-	}
-	if got := cursorMode(false); got != capture.CursorHidden {
-		t.Errorf("show-cursor off captures %v, want the pointer hidden", got)
+func TestTheRecordingCapturesTheCursorModeTheConfigSets(t *testing.T) {
+	for _, mode := range []capture.CursorMode{capture.CursorPainted, capture.CursorHidden} {
+		cfg := config.Defaults().Recorder
+		cfg.Cursor = config.RecorderCursorOf(mode)
+		if got := BuildOptions(cfg, time.Unix(0, 0)).Cursor; got != mode {
+			t.Errorf("a config of %v records with %v", mode, got)
+		}
 	}
 }

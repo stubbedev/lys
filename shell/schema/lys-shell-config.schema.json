@@ -8813,7 +8813,7 @@
           "description": "Action on scroll up."
         },
         "show-cursor": {
-          "$ref": "#/$defs/boolean",
+          "$ref": "#/$defs/RecorderCursor",
           "default": true,
           "description": "Draw the mouse cursor in the recording."
         },
@@ -8859,6 +8859,10 @@
         }
       },
       "type": "object"
+    },
+    "RecorderCursor": {
+      "description": "Draw the mouse cursor in the recording.",
+      "type": "boolean"
     },
     "RecorderFormat": {
       "description": "Container format / codec preset for recordings.",

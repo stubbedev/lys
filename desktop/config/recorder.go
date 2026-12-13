@@ -1,6 +1,11 @@
 package config
 
-import "time"
+import (
+	"reflect"
+	"time"
+
+	"github.com/stubbedev/lys/lib/capture"
+)
 
 // RecorderConfig configures the recorder module.
 //
@@ -51,7 +56,7 @@ type RecorderConfig struct {
 	// Container format / codec preset.
 	OutputFormat RecorderFormat `cfg:"output-format"`
 	// Draw the mouse cursor in the recording.
-	ShowCursor bool `cfg:"show-cursor"`
+	Cursor RecorderCursor `cfg:"show-cursor"`
 	// Delay between choosing the capture source and the recording actually
 	// starting, in milliseconds. Gives on-screen UI (the start toast) time to
 	// clear so it isn't captured in the video.
@@ -110,7 +115,7 @@ func DefaultsRecorder() RecorderConfig {
 		WebcamSize:       20,
 		OutputDirectory:  "",
 		OutputFormat:     RecorderFormatMkv,
-		ShowCursor:       true,
+		Cursor:           RecorderCursorOf(capture.CursorPainted),
 		StartDelayMs:     1400,
 		Replay:           DefaultsRecorderReplay(),
 		BorderShow:       false,
@@ -150,6 +155,39 @@ const (
 )
 
 var _ = registerEnum(RecorderFormatMp4, RecorderFormatMkv)
+
+// RecorderCursor is whether a recording paints the pointer, set by the
+// show-cursor switch.
+//
+// Draw the mouse cursor in the recording.
+type RecorderCursor struct{ mode capture.CursorMode }
+
+// RecorderCursorOf is the switch set to mode.
+func RecorderCursorOf(mode capture.CursorMode) RecorderCursor { return RecorderCursor{mode: mode} }
+
+// Mode is the capture's cursor mode.
+func (c RecorderCursor) Mode() capture.CursorMode { return c.mode }
+
+// UnmarshalConfig implements Unmarshaler: true paints the pointer,
+// false leaves it out.
+func (c *RecorderCursor) UnmarshalConfig(v any) error {
+	var show bool
+	if err := decodeInto(reflect.ValueOf(&show).Elem(), v); err != nil {
+		return err
+	}
+	c.mode = capture.CursorHidden
+	if show {
+		c.mode = capture.CursorPainted
+	}
+	return nil
+}
+
+// MarshalConfig implements Marshaler.
+func (c RecorderCursor) MarshalConfig() any { return c.mode == capture.CursorPainted }
+
+func (RecorderCursor) configSchema(*schemaGen) Schema {
+	return Schema{"description": typeDoc(typeOf[RecorderCursor]()), "type": "boolean"}
+}
 
 // ReplayOutputFocused is the replay output that follows focus: the
 // output focused when the replay is armed.
