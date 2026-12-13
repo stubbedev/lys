@@ -83,9 +83,9 @@ func (v *verdicts[K, P]) remember(k K, at P, passed bool) {
 	(*v)[k] = got
 }
 
-type overlayUses [backend.MaxOverlayPlanes]*overlayUse
+type overlayUses = backend.OverlayLayers[*overlayUse]
 
-func (u *overlayUses) set() overlaySet {
+func overlaySetOf(u *overlayUses) overlaySet {
 	var s overlaySet
 	for i, use := range u {
 		if use != nil {
@@ -280,27 +280,29 @@ func (o *Output) SetOverlays(layers []backend.Overlay) error {
 		next[i] = &overlayUse{client: cf, test: t, release: l.Release}
 	}
 	err := o.dropUnsent()
-	o.overlayNext = next
+	o.overlay.Next = next
 	return err
 }
 
 func (o *Output) dropUnsent() error {
-	var errs []error
-	for i, u := range o.overlayNext {
-		if u != nil && u != o.overlayShown[i] && u != o.overlayQueued[i] {
-			errs = append(errs, u.release())
-		}
-	}
-	o.overlayNext = o.overlayShown
-	return errors.Join(errs...)
+	return o.overlay.DropUnsent((*overlayUse).drop)
+}
+
+func (u *overlayUse) drop() error {
+	return u.release()
+}
+
+func (u *overlayUse) leave() error {
+	u.client.leave()
+	return u.release()
 }
 
 func (o *Output) addOverlay() {
 	r := &o.b.req
 	for i, p := range o.overlays {
-		next := o.overlayNext[i]
+		next := o.overlay.Next[i]
 		switch {
-		case next == o.overlayShown[i]:
+		case next == o.overlay.Shown[i]:
 		case next != nil:
 			o.placeOverlay(p, next.test)
 		default:
@@ -310,12 +312,12 @@ func (o *Output) addOverlay() {
 }
 
 func (o *Output) sentOverlay() {
-	if o.overlayNext == o.overlayShown {
+	if o.overlay.Next == o.overlay.Shown {
 		return
 	}
-	o.overlayQueued = o.overlayNext
-	for i, u := range o.overlayQueued {
-		if u != nil && u != o.overlayShown[i] {
+	o.overlay.Queued = o.overlay.Next
+	for i, u := range o.overlay.Queued {
+		if u != nil && u != o.overlay.Shown[i] {
 			u.client.shown++
 		}
 	}
@@ -340,42 +342,21 @@ func (o *Output) FlipOverlays() (backend.OverlayFlip, error) {
 }
 
 func (o *Output) overlayFlipped() overlayFlip {
-	if o.overlayQueued == o.overlayShown {
+	if o.overlay.Queued == o.overlay.Shown {
 		return overlayFlip{}
 	}
-	var errs []error
-	for i, old := range o.overlayShown {
-		if old != nil && old != o.overlayQueued[i] {
-			old.client.leave()
-			errs = append(errs, old.release())
-		}
-	}
-	o.overlayShown = o.overlayQueued
-	return overlayFlip{err: errors.Join(errs...), changed: true}
+	return overlayFlip{err: o.overlay.Flipped((*overlayUse).leave), changed: true}
 }
 
 func (o *Output) dropOverlays() error {
-	errs := []error{o.dropUnsent()}
-	for i := range o.overlays {
-		shown, queued := o.overlayShown[i], o.overlayQueued[i]
-		if shown != nil {
-			shown.client.leave()
-			errs = append(errs, shown.release())
-		}
-		if queued != nil && queued != shown {
-			queued.client.leave()
-			errs = append(errs, queued.release())
-		}
-	}
-	o.overlayShown, o.overlayQueued, o.overlayNext = overlayUses{}, overlayUses{}, overlayUses{}
-	return errors.Join(errs...)
+	return errors.Join(o.dropUnsent(), o.overlay.DropSent((*overlayUse).leave))
 }
 
 func (o *Output) overlayRefused() error {
-	if o.overlayNext == o.overlayShown {
+	if o.overlay.Next == o.overlay.Shown {
 		return nil
 	}
-	set := o.overlayNext.set()
+	set := overlaySetOf(&o.overlay.Next)
 	if layers := slices.DeleteFunc(slices.Clone(set[:]), func(t overlayTest) bool { return t.fb == 0 }); len(layers) == 1 {
 		o.overlayTested.remember(layers[0].shape, layers[0].at, false)
 	} else {

@@ -1103,9 +1103,7 @@ type Output struct {
 	adding        uint32
 	spare         []*scanout
 	overlays      []*plane
-	overlayNext   overlayUses
-	overlayQueued overlayUses
-	overlayShown  overlayUses
+	overlay       backend.OverlayFlight[*overlayUse]
 	overlayTested verdicts[overlayShape, backend.Placement]
 	overlaySets   verdicts[overlayShapes, overlayPlacements]
 	damageBlob    uint32
@@ -1809,7 +1807,7 @@ func (b *Backend) modesetBlockingIfBusy(r *kdrm.Request, nonblocking error) erro
 
 func (o *Output) detach() {
 	for i, ov := range o.overlays {
-		if o.overlayShown[i] != nil {
+		if o.overlay.Shown[i] != nil {
 			ov.detach(&o.b.req)
 		}
 	}
@@ -2273,7 +2271,7 @@ func (o *Output) asyncFormat(d gpu.DMABUF) bool {
 }
 
 func (o *Output) tearable(fb uint32, at backend.Placement, flags uint32, fence backend.Fence) bool {
-	if at != o.primaryAt || !o.b.async || o.tiled() || o.front == nil || o.color.dirty() || o.contentDirty || o.vrrDirty() || o.cursor != nil && o.cursor.dirty || o.overlayNext != o.overlayShown {
+	if at != o.primaryAt || !o.b.async || o.tiled() || o.front == nil || o.color.dirty() || o.contentDirty || o.vrrDirty() || o.cursor != nil && o.cursor.dirty || o.overlay.Next != o.overlay.Shown {
 		return false
 	}
 	key := planeKey{primary: fb, flags: flags, primaryAt: o.primaryAt}
@@ -2313,7 +2311,7 @@ const testedPlaneStates = 16
 
 func (o *Output) planeKey(fb, flags uint32) planeKey {
 	k := planeKey{primary: fb, flags: flags, primaryAt: o.primaryNext}
-	set := o.overlayNext.set()
+	set := overlaySetOf(&o.overlay.Next)
 	k.overlay = set.shapes()
 	if c := o.cursor; c != nil && c.visible {
 		k.cursor, k.cursorClipped, k.hotspot = c.pending.fb, c.clipped(), c.hotspot

@@ -49,7 +49,7 @@ func (o *Output) Shown() (*soft.Buffer, error) {
 	if err != nil {
 		return nil, err
 	}
-	for i, l := range o.overlayShown {
+	for i, l := range o.overlay.Shown {
 		if l == nil {
 			continue
 		}

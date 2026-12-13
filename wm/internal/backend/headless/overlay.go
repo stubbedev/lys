@@ -11,8 +11,6 @@ import (
 
 var _ backend.OverlayPlanes = (*Output)(nil)
 
-type overlayLayers [backend.MaxOverlayPlanes]*backend.Overlay
-
 func (b *Backend) SetOverlayPlanes(n int, t gpu.ScanoutTarget) error {
 	if n < 0 || n > backend.MaxOverlayPlanes {
 		return fmt.Errorf("headless: %d overlay planes, want 0 to %d", n, backend.MaxOverlayPlanes)
@@ -51,7 +49,7 @@ func (o *Output) SetOverlays(layers []backend.Overlay) error {
 	if len(layers) > o.backend.overlayPlanes {
 		return fmt.Errorf("headless: %d overlays on %s, which has %d overlay planes", len(layers), o.name, o.backend.overlayPlanes)
 	}
-	var next overlayLayers
+	var next backend.OverlayLayers[*backend.Overlay]
 	for i, l := range layers {
 		if l.Key == nil {
 			continue
@@ -62,19 +60,16 @@ func (o *Output) SetOverlays(layers []backend.Overlay) error {
 		next[i] = &l
 	}
 	err := o.dropUnsent()
-	o.overlayNext = next
+	o.overlay.Next = next
 	return err
 }
 
 func (o *Output) dropUnsent() error {
-	var errs []error
-	for i, l := range o.overlayNext {
-		if l != nil && l != o.overlayShown[i] && l != o.overlayQueued[i] {
-			errs = append(errs, l.Release())
-		}
-	}
-	o.overlayNext = o.overlayShown
-	return errors.Join(errs...)
+	return o.overlay.DropUnsent(releaseOverlay)
+}
+
+func releaseOverlay(l *backend.Overlay) error {
+	return l.Release()
 }
 
 func (o *Output) FlipOverlays() (backend.OverlayFlip, error) {
@@ -96,7 +91,7 @@ func (o *Output) OverlayFlips() uint64 {
 
 func (o *Output) ShownOverlays() []backend.Placement {
 	var at []backend.Placement
-	for _, l := range o.overlayShown {
+	for _, l := range o.overlay.Shown {
 		if l != nil {
 			at = append(at, l.At)
 		}
@@ -105,7 +100,7 @@ func (o *Output) ShownOverlays() []backend.Placement {
 }
 
 func (o *Output) latchOverlays() {
-	o.overlayQueued, o.overlayLatched = o.overlayNext, true
+	o.overlay.Queued, o.overlayLatched = o.overlay.Next, true
 }
 
 func (o *Output) overlaysFlipped() error {
@@ -113,27 +108,10 @@ func (o *Output) overlaysFlipped() error {
 		return nil
 	}
 	o.overlayLatched = false
-	var errs []error
-	for i, old := range o.overlayShown {
-		if old != nil && old != o.overlayQueued[i] {
-			errs = append(errs, old.Release())
-		}
-	}
-	o.overlayShown = o.overlayQueued
-	return errors.Join(errs...)
+	return o.overlay.Flipped(releaseOverlay)
 }
 
 func (o *Output) releaseOverlays() error {
-	errs := []error{o.dropUnsent()}
-	for i := range o.overlayShown {
-		shown, queued := o.overlayShown[i], o.overlayQueued[i]
-		if shown != nil {
-			errs = append(errs, shown.Release())
-		}
-		if queued != nil && queued != shown {
-			errs = append(errs, queued.Release())
-		}
-	}
-	o.overlayShown, o.overlayQueued, o.overlayNext, o.overlayLatched = overlayLayers{}, overlayLayers{}, overlayLayers{}, false
-	return errors.Join(errs...)
+	o.overlayLatched = false
+	return errors.Join(o.dropUnsent(), o.overlay.DropSent(releaseOverlay))
 }

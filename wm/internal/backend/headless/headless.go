@@ -291,9 +291,7 @@ type Output struct {
 	degamma        []uint16
 	colorSets      ColorSets
 	scannedAt      backend.Placement
-	overlayNext    overlayLayers
-	overlayQueued  overlayLayers
-	overlayShown   overlayLayers
+	overlay        backend.OverlayFlight[*backend.Overlay]
 	overlayLatched bool
 	overlayFlips   uint64
 	hardwareClock  bool
