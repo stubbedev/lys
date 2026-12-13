@@ -93,7 +93,7 @@ type energySection struct {
 
 func (v *batteryView) energySection() widget.Widget {
 	s := &energySection{ctx: v.ctx, view: v}
-	s.quits = newStopButtons[appenergy.Target](v.ctx, "energy", s.apply)
+	s.quits = newStopButtons[appenergy.Target](v.ctx, "energy", "battery-energy-quit", s.apply)
 	card, list := itemCard()
 	card.AddClass("battery-energy")
 	s.list = list
@@ -162,7 +162,7 @@ func (s *energySection) row(r energy.Report, a energy.App, windows []wmipc.Windo
 	}
 	src := s.ctx.AppEnergy
 	if target, ok := src.Quittable(a); ok {
-		row.AddAction(s.quits.button(v.font, v.px, i18n.T("dropdown-battery-energy-quit"), target, "battery-energy-quit",
+		row.AddAction(s.quits.button(i18n.T("dropdown-battery-energy-quit"), target,
 			i18n.T("dropdown-battery-energy-quit-failed", i18n.Str("app", name)),
 			func(ctx context.Context) error { return src.Quit(ctx, target) }))
 	}

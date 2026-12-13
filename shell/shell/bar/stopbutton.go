@@ -3,7 +3,6 @@ package bar
 import (
 	"context"
 
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -15,16 +14,18 @@ import (
 type stopButtons[K comparable] struct {
 	ctx     ModuleContext
 	module  string
+	class   string
 	pending map[K]struct{}
 	done    func()
 }
 
-func newStopButtons[K comparable](ctx ModuleContext, module string, done func()) *stopButtons[K] {
-	return &stopButtons[K]{ctx: ctx, module: module, pending: map[K]struct{}{}, done: done}
+func newStopButtons[K comparable](ctx ModuleContext, module, class string, done func()) *stopButtons[K] {
+	return &stopButtons[K]{ctx: ctx, module: module, class: class, pending: map[K]struct{}{}, done: done}
 }
 
-func (s *stopButtons[K]) button(font render.Font, px float64, label string, key K, class string, failed string, stop func(context.Context) error) *widget.Button {
-	b := dropdownButton(widget.NewLabel(font, px, label, 0), nil, class, css.DestructiveAction, css.Small)
+func (s *stopButtons[K]) button(label string, key K, failed string, stop func(context.Context) error) *widget.Button {
+	font, px := dropdownFont(s.ctx)
+	b := dropdownButton(widget.NewLabel(font, px, label, 0), nil, s.class, css.DestructiveAction, css.Small)
 	_, running := s.pending[key]
 	b.SetEnabled(!running)
 	b.OnClick = func() {

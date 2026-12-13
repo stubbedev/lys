@@ -102,7 +102,7 @@ type cameraPrompt struct {
 }
 
 func newCaptureSection(ctx ModuleContext, font render.Font, px float64, refresh func()) *captureSection {
-	c := &captureSection{ctx: ctx, font: font, px: px, signal: syscall.Kill, shareStops: newStopButtons[dbus.ObjectPath](ctx, "audio", refresh)}
+	c := &captureSection{ctx: ctx, font: font, px: px, signal: syscall.Kill, shareStops: newStopButtons[dbus.ObjectPath](ctx, "audio", "audio-capture-action", refresh)}
 	card, list := itemCard()
 	card.AddClass("audio-capture-list")
 	c.list = list
@@ -148,7 +148,7 @@ func (c *captureSection) render() {
 	for _, sh := range s.shares {
 		session, app := sh.Session, shareApp(sh)
 		row := c.row(app, shareTargets(sh), cfg.CaptureScreenIcon)
-		row.AddAction(c.shareStops.button(c.font, c.px, i18n.T("dropdown-screen-share-stop"), session, "audio-capture-action",
+		row.AddAction(c.shareStops.button(i18n.T("dropdown-screen-share-stop"), session,
 			i18n.T("dropdown-screen-share-stop-failed", i18n.Str("app", app)),
 			func(ctx context.Context) error { return c.ctx.ScreenShares.Stop(ctx, session) }))
 		c.list.Append(row)

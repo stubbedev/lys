@@ -78,7 +78,7 @@ func backgroundAppsDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
 	v := &backgroundAppsView{ctx: ctx, src: ctx.BackgroundApps, font: font, px: px}
 	v.openFollow = newOpenFollow(ctx, v.follow)
-	v.stops = newStopButtons[backgroundapps.InstanceID](ctx, "background-apps", v.rebuild)
+	v.stops = newStopButtons[backgroundapps.InstanceID](ctx, "background-apps", "background-apps-stop", v.rebuild)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "background-apps-dropdown")
 	icon := ctx.Config.BackgroundApps.Icon
@@ -124,7 +124,7 @@ func (v *backgroundAppsView) row(a backgroundapps.App) *widget.Item {
 	}
 	row.SetMedia(icon, false)
 	instance, name := a.Instance, a.Name
-	stop := v.stops.button(v.font, v.px, i18n.T("dropdown-background-apps-stop"), instance, "background-apps-stop",
+	stop := v.stops.button(i18n.T("dropdown-background-apps-stop"), instance,
 		i18n.T("dropdown-background-apps-stop-failed", i18n.Str("app", name)),
 		func(ctx context.Context) error { return v.src.Stop(ctx, instance) })
 	row.AddAction(stop)
