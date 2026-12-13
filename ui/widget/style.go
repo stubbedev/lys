@@ -1074,7 +1074,7 @@ func SetFaceResolver(f func(family string, weight int) (render.Font, bool)) {
 // to the resolver's idea of no family.
 func resolveFace(family string, weight int, base render.Font) (render.Font, bool) {
 	if family == "" {
-		family = fontFamilyOf(base)
+		family = base.Family()
 	}
 	if f := fontFaceOf(family, weight); f != nil {
 		return f, true
@@ -1083,21 +1083,6 @@ func resolveFace(family string, weight int, base render.Font) (render.Font, bool
 		return (*f)(family, weight)
 	}
 	return nil, false
-}
-
-// fontFamilyOf is the family f shapes with: a typeface's own, a
-// fallback chain's primary's; "" for anything else.
-func fontFamilyOf(f render.Font) string {
-	f, _ = render.SpacingOf(f)
-	switch f := f.(type) {
-	case *render.Typeface:
-		return f.Family()
-	case *render.Chain:
-		if p := f.Primary(); p != nil {
-			return p.Family()
-		}
-	}
-	return ""
 }
 
 // fontFaceEntry is one loaded @font-face: the family it serves, its
@@ -3059,15 +3044,7 @@ func styledFace(f render.Font, v *style.Values, weight, px int) render.Font {
 		word = v.WordSpacing
 	}
 	base, _ := render.SpacingOf(f)
-	switch t := base.(type) {
-	case *render.Typeface:
-		base = t.WithVariations(vars...).WithFeatureSpec(feats)
-	case *render.Chain:
-		base = t.WithVariations(vars...).WithFeatureSpec(feats)
-	default:
-		return f
-	}
-	return render.WithSpacing(base, render.Spacing{Letter: letter, Word: word})
+	return render.WithSpacing(render.WithFeatureSpec(render.WithVariations(base, vars...), feats), render.Spacing{Letter: letter, Word: word})
 }
 
 // faceKey is what a cascade-styled face depends on.

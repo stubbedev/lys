@@ -56,7 +56,19 @@ type Font interface {
 	DrawAligned(cv *Canvas, s string, box Rect, px float64, col Color, h Alignment) *ShapedText
 	// DrawAlignedDir is DrawAligned under an explicit base direction.
 	DrawAlignedDir(cv *Canvas, s string, box Rect, px float64, col Color, h Alignment, d text.Direction) *ShapedText
+	// Loaded reports whether the font holds a face: false for a nil
+	// *Typeface or *Chain inside the interface.
+	Loaded() bool
+	// Family is the family the font shapes with: its primary face's.
+	Family() string
+	// Primary is the face the font's variants resolve from.
+	Primary() *Typeface
+	// Prewarm resolves now, on the calling goroutine, the fallback
+	// faces rs need; a font without fallback faces has none to resolve.
+	Prewarm(rs ...rune)
 	fallbackGeneration() uint64
+	withVariations(vs []Variation) Font
+	withFeatureSpec(spec string) Font
 }
 
 var (

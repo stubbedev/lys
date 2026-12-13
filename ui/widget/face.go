@@ -14,17 +14,8 @@ import (
 // are just as unusable, and used to fail exactly the deep way this
 // contract exists to prevent.
 func requireFace(constructor string, face render.Font) render.Font {
-	switch f := face.(type) {
-	case nil:
+	if face == nil || !face.Loaded() {
 		panic(constructor + ": nil face")
-	case *render.Typeface:
-		if f == nil {
-			panic(constructor + ": nil face")
-		}
-	case *render.Chain:
-		if f == nil {
-			panic(constructor + ": nil face")
-		}
 	}
 	return face
 }

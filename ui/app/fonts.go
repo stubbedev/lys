@@ -81,18 +81,10 @@ func FontVariants(base *render.Typeface) widget.VariantFunc {
 // fallback chain resolves from its primary face, a bare typeface from
 // itself. nil yields nil (a rich label without variants).
 func FontVariantsOf(face render.Font) widget.VariantFunc {
-	var base *render.Typeface
-	face, _ = render.SpacingOf(face)
-	switch f := face.(type) {
-	case *render.Chain:
-		base = f.Primary()
-	case *render.Typeface:
-		base = f
-	}
-	if base == nil {
+	if face == nil || !face.Loaded() {
 		return nil
 	}
-	return FontVariants(base)
+	return FontVariants(face.Primary())
 }
 
 // FontFallback wraps a face in the glyph fallback chain, so glyphs the
