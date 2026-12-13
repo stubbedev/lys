@@ -60,34 +60,7 @@ func Paint(cv *render.Canvas, marks []Mark, v View, font render.Font) {
 // PaintMark draws one mark over the image placed by v. A crop draws
 // nothing: it decides what is kept, not what is drawn.
 func PaintMark(cv *render.Canvas, m Mark, v View, font render.Font) {
-	switch m.Tool {
-	case ToolRect:
-		cv.BorderRect(v.rect(m.Rect()), v.stroke(m.Size), m.Color)
-	case ToolHighlight:
-		cv.FillRect(v.rect(m.Rect()), highlight(m.Color))
-	case ToolEllipse:
-		cv.FillPath(ellipseRing(v, m.Rect(), v.length(float64(m.Size))), m.Color)
-	case ToolArrow:
-		paintArrow(cv, m, v)
-	case ToolFreehand:
-		for i := 1; i < len(m.Points); i++ {
-			x0, y0 := v.point(m.Points[i-1])
-			x1, y1 := v.point(m.Points[i])
-			cv.Line(x0, y0, x1, y1, v.stroke(m.Size), m.Color)
-		}
-	case ToolText:
-		if font == nil {
-			return
-		}
-		x, y := v.point(m.Points[0])
-		st := font.Shape(m.Text, v.length(TextPx(m.Size)))
-		st.Draw(cv, x, y+int(math.Round(st.Ascent())), m.Color)
-	case ToolMarker:
-		paintMarker(cv, m, v, font)
-	case ToolPixelate:
-		paintCells(cv, m, v)
-	case ToolCrop:
-	}
+	m.Tool.spec().paint(cv, m, v, font)
 }
 
 // TextPx is the font size a text mark of stroke size draws at, in image pixels.
@@ -98,7 +71,7 @@ func highlight(c render.Color) render.Color {
 	return render.RGBA(s[0], s[1], s[2], 96)
 }
 
-func paintArrow(cv *render.Canvas, m Mark, v View) {
+func paintArrow(cv *render.Canvas, m Mark, v View, _ render.Font) {
 	from, to := m.Points[0], m.Points[len(m.Points)-1]
 	fx, fy := v.at(from)
 	tx, ty := v.at(to)
@@ -201,7 +174,7 @@ func average(img *image.RGBA, r image.Rectangle) render.Color {
 	return render.Color(mean(sa)<<24 | mean(sr)<<16 | mean(sg)<<8 | mean(sb))
 }
 
-func paintCells(cv *render.Canvas, m Mark, v View) {
+func paintCells(cv *render.Canvas, m Mark, v View, _ render.Font) {
 	r := m.Rect()
 	cols, rows := cellGrid(r)
 	if len(m.cells) != cols*rows {

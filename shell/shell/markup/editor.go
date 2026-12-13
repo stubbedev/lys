@@ -245,8 +245,8 @@ func (e *Editor) toolbar() widget.Widget {
 	px := int(e.d.Px * 1.25)
 	var first *widget.ToggleButton
 	for _, t := range Tools {
-		b := widget.NewToggleButton(widget.NewThemeIcon(toolIcons[t], px), 6, 6)
-		b.SetTooltip(i18n.T(toolLabels[t]))
+		b := widget.NewToggleButton(widget.NewThemeIcon(t.spec().icon, px), 6, 6)
+		b.SetTooltip(i18n.T(t.spec().label))
 		b.OnToggled = func(on bool) {
 			if on && e.tool != t {
 				e.SetTool(t)
@@ -308,30 +308,6 @@ func (e *Editor) toolbar() widget.Widget {
 	bar.Append(e.status, true)
 	bar.Append(actionButton("ld-save-symbolic", "screenshot-editor-save", px, e.Save), false)
 	return bar
-}
-
-var toolIcons = map[Tool]string{
-	ToolCrop:      "ld-crop-symbolic",
-	ToolArrow:     "ld-move-up-right-symbolic",
-	ToolRect:      "ld-square-symbolic",
-	ToolEllipse:   "ld-circle-symbolic",
-	ToolFreehand:  "ld-pencil-symbolic",
-	ToolText:      "ld-type-symbolic",
-	ToolHighlight: "ld-highlighter-symbolic",
-	ToolMarker:    "ld-list-ordered-symbolic",
-	ToolPixelate:  "ld-grid-3x3-symbolic",
-}
-
-var toolLabels = map[Tool]string{
-	ToolCrop:      "screenshot-tool-crop",
-	ToolArrow:     "screenshot-tool-arrow",
-	ToolRect:      "screenshot-tool-rectangle",
-	ToolEllipse:   "screenshot-tool-ellipse",
-	ToolFreehand:  "screenshot-tool-freehand",
-	ToolText:      "screenshot-tool-text",
-	ToolHighlight: "screenshot-tool-highlight",
-	ToolMarker:    "screenshot-tool-marker",
-	ToolPixelate:  "screenshot-tool-pixelate",
 }
 
 func actionButton(icon, tooltip string, px int, fn func()) *widget.Button {
@@ -397,10 +373,10 @@ func (c *canvasView) HitTest(p widget.Point) widget.Widget { return c.HitLeaf(c,
 // CursorName is the caret for typing a text mark and the crosshair for
 // placing every other mark.
 func (c *canvasView) CursorName() string {
-	if c.e != nil && c.e.tool == ToolText {
-		return "text"
+	if c.e == nil {
+		return spanGesture.cursor
 	}
-	return "crosshair"
+	return c.e.tool.spec().gesture.cursor
 }
 
 // HoverMove follows the pointer over the image, where a marker shows the
@@ -419,7 +395,7 @@ func (c *canvasView) HoverMove(p widget.Point) {
 	}
 	if c.hover == nil || *c.hover != ip {
 		c.hover = &ip
-		if c.e.tool == ToolMarker {
+		if c.e.tool.spec().gesture.preview {
 			c.Invalidate()
 		}
 	}
@@ -505,20 +481,15 @@ func (c *canvasView) PressAt(p widget.Point) {
 		return
 	}
 	c.commitText()
-	ip := c.imagePoint(p)
-	m := Mark{Tool: c.e.tool, Points: []image.Point{ip, ip}, Color: c.e.color, Size: c.e.size}
-	switch c.e.tool {
-	case ToolText:
-		m.Points = m.Points[:1]
+	g := c.e.tool.spec().gesture
+	m := Mark{Tool: c.e.tool, Points: g.points(c.imagePoint(p)), Color: c.e.color, Size: c.e.size}
+	switch g.pressed {
+	case pressedPending:
+		c.pending = &m
+	case pressedTyping:
 		c.typing = &m
-	case ToolMarker:
-		m.Points = m.Points[:1]
+	case pressedApplied:
 		c.e.push(m)
-	case ToolFreehand:
-		m.Points = m.Points[:1]
-		c.pending = &m
-	default:
-		c.pending = &m
 	}
 	c.Invalidate()
 }
@@ -528,13 +499,7 @@ func (c *canvasView) DragMove(p widget.Point) {
 		return
 	}
 	ip := c.imagePoint(p)
-	if c.pending.Tool == ToolFreehand {
-		if c.pending.Points[len(c.pending.Points)-1] != ip {
-			c.pending.Points = append(c.pending.Points, ip)
-		}
-	} else {
-		c.pending.Points[1] = ip
-	}
+	c.pending.Tool.spec().gesture.drag(c.pending, ip)
 	c.Invalidate()
 }
 
@@ -550,10 +515,10 @@ func (c *canvasView) PressEnd() {
 
 // ghost is the marker a click would place under the pointer.
 func (c *canvasView) ghost() (Mark, bool) {
-	if c.e.tool != ToolMarker || c.hover == nil || c.pending != nil {
+	if !c.e.tool.spec().gesture.preview || c.hover == nil || c.pending != nil {
 		return Mark{}, false
 	}
-	return c.e.doc.Prepare(Mark{Tool: ToolMarker, Points: []image.Point{*c.hover}, Color: c.e.color, Size: c.e.size}), true
+	return c.e.doc.Prepare(Mark{Tool: c.e.tool, Points: []image.Point{*c.hover}, Color: c.e.color, Size: c.e.size}), true
 }
 
 func (c *canvasView) Paint(cv *render.Canvas) {
@@ -565,7 +530,7 @@ func (c *canvasView) Paint(cv *render.Canvas) {
 	base := doc.Base()
 	cv.DrawImageRect(base, v.rect(base.Bounds()))
 	Paint(cv, doc.Marks(), v, c.e.d.Font)
-	if c.pending != nil && c.pending.Tool != ToolCrop {
+	if c.pending != nil {
 		PaintMark(cv, doc.Prepare(*c.pending), v, c.e.d.Font)
 	}
 	if g, ok := c.ghost(); ok {

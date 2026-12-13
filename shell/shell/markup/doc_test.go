@@ -222,3 +222,20 @@ func TestPixelationLeavesNoneOfTheSecret(t *testing.T) {
 		t.Fatalf("a cell over the secret is %v, want its average", c)
 	}
 }
+
+// Every tool on the toolbar is a whole tool: an icon, a label, a
+// gesture and its prepare, visible and paint, and the toolbar lists each
+// tool once.
+func TestEveryToolIsSpelledOutOnce(t *testing.T) {
+	if len(Tools) != len(toolSpecs) {
+		t.Fatalf("the toolbar lists %d tools of %d", len(Tools), len(toolSpecs))
+	}
+	seen := map[Tool]bool{}
+	for _, tool := range Tools {
+		s := tool.spec()
+		if seen[tool] || s.icon == "" || s.label == "" || s.gesture == nil || s.prepare == nil || s.visible == nil || s.paint == nil {
+			t.Errorf("tool %d is listed twice or missing a part: %+v", tool, *s)
+		}
+		seen[tool] = true
+	}
+}

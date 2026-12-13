@@ -84,15 +84,7 @@ func (d *Doc) Push(m Mark) bool {
 // Prepare is m as Push would apply it: numbered and sampled.
 func (d *Doc) Prepare(m Mark) Mark {
 	m.Points = slices.Clone(m.Points)
-	switch m.Tool {
-	case ToolMarker:
-		m.Number = d.nextNumber()
-	case ToolPixelate:
-		r := m.Rect().Intersect(d.base.Bounds())
-		m.Points = []image.Point{r.Min, r.Max}
-		m.cells = pixelCells(d.base.RGBA, r)
-	}
-	return m
+	return m.Tool.spec().prepare(d, m)
 }
 
 func (d *Doc) nextNumber() int {
@@ -140,17 +132,4 @@ func (d *Doc) Crop() image.Rectangle {
 	return b
 }
 
-func visible(m Mark) bool {
-	switch m.Tool {
-	case ToolText:
-		return m.Text != "" && len(m.Points) > 0
-	case ToolMarker:
-		return len(m.Points) > 0
-	case ToolFreehand:
-		return len(m.Points) > 1
-	case ToolArrow:
-		return len(m.Points) > 1 && m.Points[0] != m.Points[len(m.Points)-1]
-	}
-	r := m.Rect()
-	return r.Dx() > 0 && r.Dy() > 0
-}
+func visible(m Mark) bool { return m.Tool.spec().visible(m) }
