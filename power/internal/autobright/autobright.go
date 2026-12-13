@@ -247,7 +247,7 @@ func (d *Daemon) lowPower(ctx context.Context, on bool) error {
 	if err != nil {
 		return err
 	}
-	d.retarget(devices, true)
+	d.retarget(devices)
 	return nil
 }
 
@@ -328,7 +328,7 @@ func (d *Daemon) observe(ctx context.Context, pub Publisher) ([]backlight.Device
 	} else {
 		d.log.Info("the backlight is back at its automatic level, following the room again")
 		if d.aimed != d.saver {
-			d.retarget(devices, true)
+			d.retarget(devices)
 		}
 	}
 	if err := pub.Publish(state); err != nil {
@@ -376,26 +376,43 @@ func (d *Daemon) sample(ctx context.Context, pub Publisher) error {
 	if err != nil {
 		return err
 	}
-	d.retarget(devices, false)
+	d.follow(devices)
 	return nil
 }
 
 // retarget starts a transition to the curve's level for the smoothed
-// light when it lies outside the band around the current level, or
-// whenever forced.
-func (d *Daemon) retarget(devices []backlight.Device, force bool) {
+// light.
+func (d *Daemon) retarget(devices []backlight.Device) {
+	if current, target, ok := d.aim(devices); ok {
+		d.move(current, target)
+	}
+}
+
+// follow retargets when the curve's level lies outside the band around
+// the current level.
+func (d *Daemon) follow(devices []backlight.Device) {
+	if current, target, ok := d.aim(devices); ok && ambient.Outside(current, target, d.params.Band) {
+		d.move(current, target)
+	}
+}
+
+// aim is the current level and the curve's level for the smoothed light,
+// none before the first sample.
+func (d *Daemon) aim(devices []backlight.Device) (current, target float64, ok bool) {
 	lux, ok := d.smooth.Lux()
 	if !ok {
-		return
+		return 0, 0, false
 	}
-	current, _ := backlight.AveragePercentage(devices)
-	target := d.params.Curve.Percent(lux)
+	current, _ = backlight.AveragePercentage(devices)
+	target = d.params.Curve.Percent(lux)
 	if d.saver {
 		target = d.params.LowPower.Of(target)
 	}
-	if !force && !ambient.Outside(current, target, d.params.Band) {
-		return
-	}
+	return current, target, true
+}
+
+func (d *Daemon) move(current, target float64) {
+	lux, _ := d.smooth.Lux()
 	d.log.Debug("moving the backlight", "lux", float64(lux), "from", current, "to", target)
 	d.steps, d.aimed = ambient.Steps(current, target, d.params.Steps), d.saver
 }
@@ -442,6 +459,6 @@ func (d *Daemon) resume(ctx context.Context, pub Publisher) error {
 	if err != nil || !fg {
 		return err
 	}
-	d.retarget(devices, true)
+	d.retarget(devices)
 	return nil
 }
