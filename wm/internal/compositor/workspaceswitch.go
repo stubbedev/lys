@@ -52,35 +52,30 @@ func (sw *workspaceSwitch) travelled(now time.Duration) float64 {
 	return float64(sw.pos.At(now) * sw.sign())
 }
 
-func (sw *workspaceSwitch) view(area image.Rectangle, incoming bool, now time.Duration) view {
+func (sw *workspaceSwitch) views(area image.Rectangle, now time.Duration) (incoming, outgoing view) {
 	p := sw.travelled(now)
-	shift := func(span int) int {
-		if incoming {
-			return int(math.Round(float64(float64(sw.sign())*float64(span)) * (1 - p)))
-		}
-		return -int(math.Round(float64(float64(sw.sign())*float64(span)) * p))
+	slid := func(span int) (in, out int) {
+		d := float64(float64(sw.sign()) * float64(span))
+		return int(math.Round(d * (1 - p))), -int(math.Round(d * p))
 	}
 	switch sw.style.Kind {
 	case anim.Slide:
-		return view{offset: image.Pt(shift(area.Dx()), 0), scale: 1, alpha: 1}
+		in, out := slid(area.Dx())
+		return view{offset: image.Pt(in, 0), scale: 1, alpha: 1}, view{offset: image.Pt(out, 0), scale: 1, alpha: 1}
 	case anim.SlideVert:
-		return view{offset: image.Pt(0, shift(area.Dy())), scale: 1, alpha: 1}
+		in, out := slid(area.Dy())
+		return view{offset: image.Pt(0, in), scale: 1, alpha: 1}, view{offset: image.Pt(0, out), scale: 1, alpha: 1}
 	}
 	p = min(max(p, 0), 1)
+	outgoing = view{scale: 1, alpha: 1 - p}
 	if sw.style.Kind == anim.Popin {
-		if incoming {
-			return view{scale: sw.style.Percent/100 + float64((1-sw.style.Percent/100)*p), alpha: p}
-		}
-		return view{scale: 1, alpha: 1 - p}
+		return view{scale: sw.style.Percent/100 + float64((1-sw.style.Percent/100)*p), alpha: p}, outgoing
 	}
-	if incoming {
-		return view{scale: 1, alpha: p}
-	}
-	return view{scale: 1, alpha: 1 - p}
+	return view{scale: 1, alpha: p}, outgoing
 }
 
 func (sw *workspaceSwitch) prepare(area image.Rectangle, now time.Duration) {
-	sw.incoming, sw.outgoing = sw.view(area, true, now), sw.view(area, false, now)
+	sw.incoming, sw.outgoing = sw.views(area, now)
 }
 
 func (sw *workspaceSwitch) viewOf(ws wm.WorkspaceID) (view, bool) {

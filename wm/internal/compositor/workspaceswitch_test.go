@@ -30,11 +30,12 @@ func TestWorkspaceSwitchStylesHalfway(t *testing.T) {
 	for _, tc := range cases {
 		sw := &workspaceSwitch{forward: tc.forward, style: tc.style, pos: anim.NewProgress(0)}
 		sw.pos.Set(sw.sign(), 0, c)
-		if got := sw.view(area, true, mid); got != tc.incoming {
-			t.Errorf("%v forward %v: incoming %+v, want %+v", tc.style, tc.forward, got, tc.incoming)
+		in, out := sw.views(area, mid)
+		if in != tc.incoming {
+			t.Errorf("%v forward %v: incoming %+v, want %+v", tc.style, tc.forward, in, tc.incoming)
 		}
-		if got := sw.view(area, false, mid); got != tc.out {
-			t.Errorf("%v forward %v: outgoing %+v, want %+v", tc.style, tc.forward, got, tc.out)
+		if out != tc.out {
+			t.Errorf("%v forward %v: outgoing %+v, want %+v", tc.style, tc.forward, out, tc.out)
 		}
 	}
 	if got := (view{scale: 0.5, alpha: 1}).rect(image.Rect(0, 0, 1000, 600), area); got != image.Rect(250, 150, 750, 450) {
