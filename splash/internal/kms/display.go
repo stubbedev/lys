@@ -54,10 +54,9 @@ type Event struct {
 // one goroutine opens it, handles its events and draws, while a worker per card
 // does whatever could keep that goroutine waiting.
 type Display struct {
-	paths       Paths
-	open        func(path string) (device, error)
+	paths Paths
+	system
 	log         *slog.Logger
-	clock       clock
 	scaler      Scaler
 	cards       map[string]*Card
 	workers     map[string]*cardWorker
@@ -80,21 +79,28 @@ type Display struct {
 // for a while; with none at all, Outputs is empty and the splash has no
 // graphical output.
 func Open(paths Paths, log *slog.Logger) (*Display, error) {
-	return open(paths, func(path string) (device, error) { return drm.Open(path) }, true, systemClock, log)
+	return open(paths, system{open: func(path string) (device, error) { return drm.Open(path) }, followUevents: true, clock: systemClock}, log)
 }
 
-func open(paths Paths, opener func(string) (device, error), uevents bool, clk clock, log *slog.Logger) (*Display, error) {
+// system is how a display reaches the kernel: how it opens a card node,
+// whether it follows the uevents of cards coming and going, and its clock.
+type system struct {
+	open          func(path string) (device, error)
+	followUevents bool
+	clock         clock
+}
+
+func open(paths Paths, sys system, log *slog.Logger) (*Display, error) {
 	d := &Display{
 		paths:   paths,
-		open:    opener,
+		system:  sys,
 		log:     log,
-		clock:   clk,
 		cards:   map[string]*Card{},
 		workers: map[string]*cardWorker{},
 		events:  make(chan Event, 16),
 		done:    make(chan struct{}),
 	}
-	if uevents {
+	if sys.followUevents {
 		s, err := udevmonitor.Listen(subsystems)
 		if err != nil {
 			return nil, fmt.Errorf("kms: follow the cards: %w", err)

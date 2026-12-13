@@ -275,7 +275,7 @@ func TestBlitCopiesOnlyTheRectangleTurned(t *testing.T) {
 
 func openFake(t *testing.T, d *fakeDevice, firmware bool, scaler *Scaler) *Card {
 	t.Helper()
-	c, err := openCard(d, "card0", firmware, scaler, quiet)
+	c, err := openCard(node{dev: d, name: "card0", firmware: firmware}, scaler, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -607,7 +607,7 @@ func TestTooFewCRTCsLightsWhatFits(t *testing.T) {
 	d := newFakeDevice("/dev/dri/card0", 1)
 	d.connect(40, [2]uint32{531, 299}, mode(64, 32, true))
 	d.connect(41, [2]uint32{531, 299}, mode(64, 32, true))
-	c, err := openCard(d, "card0", false, &Scaler{}, quiet)
+	c, err := openCard(node{dev: d, name: "card0"}, &Scaler{}, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -623,7 +623,7 @@ func TestOpenCardWithoutMaster(t *testing.T) {
 	t.Parallel()
 	d := newFakeDevice("/dev/dri/card0", 1)
 	d.masterErr = errors.New("busy")
-	if _, err := openCard(d, "card0", false, &Scaler{}, quiet); err == nil {
+	if _, err := openCard(node{dev: d, name: "card0"}, &Scaler{}, quiet); err == nil {
 		t.Error("openCard succeeded without master")
 	}
 }
@@ -659,13 +659,13 @@ func fakeDisplayAt(t *testing.T, devs map[string]*fakeDevice, drivers map[string
 			t.Fatal(err)
 		}
 	}
-	disp, err := open(paths, func(path string) (device, error) {
+	disp, err := open(paths, system{open: func(path string) (device, error) {
 		d, ok := devs[filepath.Base(path)]
 		if !ok {
 			return nil, os.ErrNotExist
 		}
 		return d, nil
-	}, false, clk, quiet)
+	}, clock: clk}, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -909,7 +909,7 @@ func TestDisplayWithoutCards(t *testing.T) {
 	if err := disp.Close(); err != nil {
 		t.Fatal(err)
 	}
-	missing, err := open(Paths{Dev: filepath.Join(t.TempDir(), "none"), Sysfs: t.TempDir()}, nil, false, systemClock, quiet)
+	missing, err := open(Paths{Dev: filepath.Join(t.TempDir(), "none"), Sysfs: t.TempDir()}, system{clock: systemClock}, quiet)
 	if err != nil || len(missing.Outputs()) != 0 {
 		t.Errorf("a missing /dev/dri: %v, %v", missing, err)
 	}
@@ -1024,10 +1024,10 @@ func TestDisplayBacksOffACardThatStaysBusyAndGivesUp(t *testing.T) {
 	d, devs := busyFake()
 	wc := newWaitedClock()
 	var opens atomic.Int32
-	disp, err := open(Paths{Dev: t.TempDir(), Sysfs: t.TempDir()}, func(string) (device, error) {
+	disp, err := open(Paths{Dev: t.TempDir(), Sysfs: t.TempDir()}, system{open: func(string) (device, error) {
 		opens.Add(1)
 		return devs["card0"], nil
-	}, false, wc.clock(), quiet)
+	}, clock: wc.clock()}, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1402,7 +1402,7 @@ func TestAMissingAtomicPropertyFailsTheCard(t *testing.T) {
 	t.Parallel()
 	d := newFakeDevice("/dev/dri/card0", 1)
 	delete(d.objects[20], "SRC_W")
-	if _, err := openCard(d, "card0", false, &Scaler{}, quiet); err == nil || !strings.Contains(err.Error(), "SRC_W") {
+	if _, err := openCard(node{dev: d, name: "card0"}, &Scaler{}, quiet); err == nil || !strings.Contains(err.Error(), "SRC_W") {
 		t.Errorf("opening a plane without SRC_W: %v", err)
 	}
 }
@@ -1410,7 +1410,7 @@ func TestAMissingAtomicPropertyFailsTheCard(t *testing.T) {
 func BenchmarkFlip(b *testing.B) {
 	d := newFakeDevice("/dev/dri/card0", 1)
 	d.connect(40, [2]uint32{531, 299}, mode(1920, 1080, true))
-	c, err := openCard(d, "card0", false, &Scaler{}, quiet)
+	c, err := openCard(node{dev: d, name: "card0"}, &Scaler{}, quiet)
 	if err != nil {
 		b.Fatal(err)
 	}

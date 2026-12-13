@@ -73,9 +73,8 @@ type cardWorker struct {
 	// waiting is the node opened while another process is master of it, kept
 	// open so that only a master letting go or a timer costs an ioctl, and so
 	// that trying again closes nothing the watch would report.
-	waiting  device
-	firmware bool
-	closes   *closeWatch
+	waiting *node
+	closes  *closeWatch
 }
 
 type cardJobs struct {
@@ -198,7 +197,7 @@ func (w *cardWorker) stopLighting() {
 	w.closes.stop()
 	w.closes = nil
 	if w.waiting != nil {
-		if err := w.waiting.Close(); err != nil {
+		if err := w.waiting.dev.Close(); err != nil {
 			w.d.log.Warn("closing a busy card", "card", w.name, "err", err)
 		}
 		w.waiting = nil
@@ -262,17 +261,18 @@ func (w *cardWorker) closeCard(release func(*Card) error) error {
 // in waiting, and the error says EBUSY.
 func (w *cardWorker) openNode() (*Card, *os.File, error) {
 	if w.waiting == nil {
-		dev, firmware, err := w.d.prepareNode(w.name)
+		n, err := w.d.prepareNode(w.name)
 		if err != nil {
 			return nil, nil, err
 		}
-		w.waiting, w.firmware = dev, firmware
+		w.waiting = &n
 	}
-	dev := w.waiting
+	n := *w.waiting
+	dev := n.dev
 	if err := takeMaster(dev); err != nil {
 		return nil, nil, err
 	}
-	c, err := newCard(dev, w.name, w.firmware, &w.d.scaler, w.d.log)
+	c, err := newCard(n, &w.d.scaler, w.d.log)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -283,19 +283,19 @@ func (w *cardWorker) openNode() (*Card, *os.File, error) {
 	return c, r, nil
 }
 
-func (d *Display) prepareNode(name string) (device, bool, error) {
+func (d *Display) prepareNode(name string) (node, error) {
 	firmware, err := d.firmware(name)
 	if err != nil {
-		return nil, false, err
+		return node{}, err
 	}
 	dev, err := d.open(filepath.Join(d.paths.Dev, name))
 	if err != nil {
-		return nil, false, err
+		return node{}, err
 	}
 	if err := atomicCaps(dev); err != nil {
-		return nil, false, errors.Join(err, dev.Close())
+		return node{}, errors.Join(err, dev.Close())
 	}
-	return dev, firmware, nil
+	return node{dev: dev, name: name, firmware: firmware}, nil
 }
 
 // closeWatch reports someone closing a file opened for writing, which is how a

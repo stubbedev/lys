@@ -130,18 +130,16 @@ type scanResult struct {
 // the outputs it holds buffers for and retired those the loop still has to stop
 // drawing on.
 type Card struct {
-	dev      device
-	name     string
-	firmware bool
-	scaler   *Scaler
-	log      *slog.Logger
-	crtcs    []*crtc
-	planes   []*plane
-	outputs  []*Output
-	built    []*Output
-	retired  []*Output
-	req      drm.Request
-	paused   bool
+	node
+	scaler  *Scaler
+	log     *slog.Logger
+	crtcs   []*crtc
+	planes  []*plane
+	outputs []*Output
+	built   []*Output
+	retired []*Output
+	req     drm.Request
+	paused  bool
 }
 
 // atomicCaps asks dev for the client capabilities the display drives it with.
@@ -161,9 +159,18 @@ func takeMaster(dev device) error {
 	return nil
 }
 
-// newCard reads the CRTCs and primary planes of dev, which holds master.
-func newCard(dev device, name string, firmware bool, scaler *Scaler, log *slog.Logger) (*Card, error) {
-	c := &Card{dev: dev, name: name, firmware: firmware, scaler: scaler, log: log.With("card", name)}
+// node is an open card node: its device, its name, such as "card0", and
+// whether it is a firmware framebuffer's.
+type node struct {
+	dev      device
+	name     string
+	firmware bool
+}
+
+// newCard reads the CRTCs and primary planes of n, which holds master.
+func newCard(n node, scaler *Scaler, log *slog.Logger) (*Card, error) {
+	c := &Card{node: n, scaler: scaler, log: log.With("card", n.name)}
+	dev := n.dev
 	res, err := dev.Resources()
 	if err != nil {
 		return nil, err

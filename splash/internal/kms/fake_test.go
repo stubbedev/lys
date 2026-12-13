@@ -370,12 +370,12 @@ func (d *fakeDevice) triesAtMaster() int {
 }
 
 // openCard is opening a card with master free, as a worker does.
-func openCard(dev device, name string, firmware bool, scaler *Scaler, log *slog.Logger) (*Card, error) {
-	if err := atomicCaps(dev); err != nil {
+func openCard(n node, scaler *Scaler, log *slog.Logger) (*Card, error) {
+	if err := atomicCaps(n.dev); err != nil {
 		return nil, err
 	}
-	if err := takeMaster(dev); err != nil {
+	if err := takeMaster(n.dev); err != nil {
 		return nil, err
 	}
-	return newCard(dev, name, firmware, scaler, log)
+	return newCard(n, scaler, log)
 }
