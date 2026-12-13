@@ -166,13 +166,11 @@ type Dialog struct {
 
 	mu   sync.Mutex
 	jobs map[uint32]prepared
-	// now is the clock tokens expire by (time.Now; a fake in tests).
-	now func() time.Time
 }
 
 // New builds the host; nothing maps until a request.
 func New(d Deps) *Dialog {
-	return &Dialog{d: d, jobs: map[uint32]prepared{}, now: time.Now, presets: loadPresets(d.PresetsFile)}
+	return &Dialog{d: d, jobs: map[uint32]prepared{}, presets: loadPresets(d.PresetsFile)}
 }
 
 // Prepare shows the printer picker and settings form for the request;
@@ -220,7 +218,7 @@ func (h *Dialog) stash(appID string, p prepared) (uint32, error) {
 	var b [4]byte
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	now := h.now()
+	now := h.d.Clock.Now()
 	for t, job := range h.jobs {
 		if now.After(job.expires) {
 			delete(h.jobs, t)
@@ -308,7 +306,7 @@ func (h *Dialog) claim(appID string, token uint32) (prepared, bool) {
 		return prepared{}, false
 	}
 	delete(h.jobs, token)
-	if h.now().After(job.expires) {
+	if h.d.Clock.Now().After(job.expires) {
 		log.Printf("print: token %d expired", token)
 		return prepared{}, false
 	}

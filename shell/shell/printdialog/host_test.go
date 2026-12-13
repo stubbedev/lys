@@ -458,7 +458,7 @@ func TestTokensBelongToTheirApp(t *testing.T) {
 	if !hs.h.Print(testCaller, "Doc", document(t, "x"), first) {
 		t.Error("the preparing app could not print")
 	}
-	hs.h.now = func() time.Time { return time.Now().Add(tokenLifetime + time.Minute) }
+	hs.clock.Advance(tokenLifetime + time.Minute)
 	if hs.h.Print(testCaller, "Doc", document(t, "x"), second) {
 		t.Error("an expired token printed")
 	}
