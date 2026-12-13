@@ -20,7 +20,10 @@ Olympus ones (the section `makeIs(LIBRAW_CAMERAMAKER_Olympus)` of
 `identify`): the trims by raw width and those by the maker note's
 camera type, which add up (`OlympusCrop`); and the Panasonic margins by
 raw size (`identify_finetune_dcr`'s `pana` table, `PanasonicMarginOf`);
-each other maker's join with
+and the Pentax crops by the maker note's camera id and raw size
+(`identify_finetune_pentax` and the Pentax section of
+`identify_finetune_dcr`, with the CFA patterns they set,
+`PentaxCropOf`); each other maker's join with
 lys's support for its raw images. LibRaw sets no Sony white level per
 model beyond its colour table's; of the Olympus white levels it sets
 per camera type, only the Stylus 1's applies to the coding lys reads,
@@ -31,7 +34,7 @@ same commit (so far Olympus's and Panasonic's), by which LibRaw names a camera f
 colour table from its EXIF model.
 
 Only data is carried, no LibRaw code: `Lookup`, `CropOf`, `OlympusCrop`,
-`PanasonicMarginOf` and `NormalizedModel` are lys's own, finding an entry as LibRaw reads
+`PanasonicMarginOf`, `PentaxCropOf` and `NormalizedModel` are lys's own, finding an entry as LibRaw reads
 its table and tests its cameras (the first that matches, in order).
 
 ## Licence

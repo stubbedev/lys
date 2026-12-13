@@ -35,8 +35,8 @@ func LosslessJPEG() []byte {
 // compression (0 for no tag), a JPEG interchange format picture, a
 // single strip, Panasonic's JpgFromRaw, strips or tiles (Segments,
 // their tags Tiled says), other tags, its SubIFDs, IFDs other tags
-// point to, data whose bytes depend on where it lies, and the IFD after
-// it.
+// point to, data whose bytes depend on where it lies, the IFD after
+// it, and bytes written just before its entries (a maker note's head).
 type RawIFD struct {
 	Orientation, Compression uint16
 	JPEG, Strip, RW2         []byte
@@ -48,6 +48,7 @@ type RawIFD struct {
 	MakerNotes               []MakerNote
 	Placed                   []PlacedData
 	Next                     *RawIFD
+	Prefix                   []byte
 }
 
 // IFDPointer is a tag (a LONG) holding the offset of an IFD.
@@ -57,7 +58,8 @@ type IFDPointer struct {
 }
 
 // MakerNote is an IFD written whole as an UNDEFINED tag's bytes, its
-// offsets the file's, as Canon's maker note is.
+// offsets the file's, as Canon's maker note is (its IFD's Prefix
+// leading it).
 type MakerNote struct {
 	Tag uint16
 	IFD *RawIFD
@@ -161,13 +163,13 @@ func (w *tiffWriter) ifd(d *RawIFD) uint32 {
 		tags = append(tags, TIFFTag{p.Tag, 4, []float64{float64(w.ifd(p.IFD))}})
 	}
 	for _, m := range d.MakerNotes {
-		off := w.ifd(m.IFD)
-		size := w.b.Len() - int(off)
+		off := int(w.ifd(m.IFD)) - len(m.IFD.Prefix)
+		size := w.b.Len() - off
 		tags = append(tags, TIFFTag{m.Tag, 7, nil})
 		notes = append(notes, struct {
 			tag       uint16
 			off, size int
-		}{m.Tag, int(off), size})
+		}{m.Tag, off, size})
 	}
 	for _, p := range d.Placed {
 		off := intconv.Must[uint32](w.b.Len())
@@ -210,6 +212,7 @@ func (w *tiffWriter) ifd(d *RawIFD) uint32 {
 			entries[i].data = w.bo.AppendUint32(nil, w.blob(e.data))
 		}
 	}
+	w.b.Write(d.Prefix)
 	off := intconv.Must[uint32](w.b.Len())
 	w.b.Write(w.bo.AppendUint16(nil, intconv.Must[uint16](len(entries))))
 	for _, e := range entries {

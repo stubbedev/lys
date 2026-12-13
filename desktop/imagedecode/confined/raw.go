@@ -309,7 +309,7 @@ type rawSource interface {
 
 // rawSource is the raw image of a DNG or of a camera maker's raw format
 // lys reads (Sony's ARW, Canon's CR2, Nikon's NEF, Olympus's ORF,
-// Panasonic's RW2);
+// Panasonic's RW2, Pentax's PEF);
 // errNoRawSource for another.
 func (t rawTIFF) rawSource() (rawSource, error) {
 	ifd0, ifd, err := t.dngRawIFD()
@@ -334,6 +334,8 @@ func (t rawTIFF) rawSource() (rawSource, error) {
 		return t.olympusSource(ifd0)
 	case strings.EqualFold(maker, "Panasonic"):
 		return t.panasonicSource(ifd0)
+	case isPentax(maker, t.text(ifd0, tagModel)):
+		return t.pentaxSource(ifd0, subs)
 	}
 	return nil, errNoRawSource
 }
@@ -371,6 +373,16 @@ func developCamera(plane samplePlane, c cfa, cam libraw.Camera, wb [3]float64, a
 		return nil, err
 	}
 	return render(plane, rendering{cfa: &c, crop: crop, colour: colour, orientation: orientation})
+}
+
+// bayerPatterns are the 2x2 CFA patterns of red, green and blue, row by
+// row: RGGB, GRBG, GBRG and BGGR.
+var bayerPatterns = [4][4]int{{0, 1, 1, 2}, {1, 0, 2, 1}, {1, 2, 0, 1}, {2, 1, 1, 0}}
+
+// bayer is the CFA of bayerPatterns[i].
+func bayer(i int) cfa {
+	p := bayerPatterns[i]
+	return cfa{rows: 2, cols: 2, colour: p[:]}
 }
 
 // dngSource is a DNG's raw image: IFD0 and the raw image's IFD.

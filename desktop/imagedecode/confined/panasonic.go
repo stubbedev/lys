@@ -55,10 +55,6 @@ const (
 	panaRows    = 16
 )
 
-// panaPatterns are the CFA patterns Panasonic's CFA tag names, from its
-// value less one: RGGB, GRBG, GBRG and BGGR.
-var panaPatterns = [4][]int{{0, 1, 1, 2}, {1, 0, 2, 1}, {1, 2, 0, 1}, {2, 1, 1, 0}}
-
 // panasonicSource is a Panasonic RW2 file's raw image: its IFD0 and its
 // model as LibRaw names it.
 type panasonicSource struct {
@@ -164,7 +160,8 @@ func (s panasonicSource) develop(maxPixels int) (image.Image, error) {
 	return developCamera(plane, c, cam, wb, asShot, area, orientationOf(s.t, s.ifd0))
 }
 
-// cfa is the CFA pattern the CFA tag names (GBRG where it names none),
+// cfa is the CFA pattern the CFA tag names, its value less one a
+// bayerPatterns index (GBRG where it names none),
 // as LibRaw takes it: of the sensor, which the visible area's even
 // origin keeps; the DC-LX100M2's 3 of its 4816x3568 raw image read as 4.
 func (s panasonicSource) cfa(w, h int) cfa {
@@ -176,7 +173,7 @@ func (s panasonicSource) cfa(w, h int) cfa {
 	if v != 0 {
 		i = (v - 1) & 3
 	}
-	return cfa{rows: 2, cols: 2, colour: panaPatterns[i]}
+	return bayer(i)
 }
 
 // bits are the raw image's bits as its tag gives them, within 8 to 16.

@@ -126,3 +126,35 @@ func TestPanasonicMarginsAreLibRaws(t *testing.T) {
 		t.Errorf("a size of no margins has %+v", got)
 	}
 }
+
+// A Pentax raw image's crop is LibRaw 0.22.3's for its camera id and
+// raw size (raw-identify -v on PEFs of these): its area, the pattern it
+// sets and whether its sensor is monochrome; a size of none, or a
+// camera of no id, has none.
+func TestPentaxRawImagesCropAsLibRawCropsThem(t *testing.T) {
+	for _, c := range []struct {
+		id                uint64
+		w, h              int
+		left, top, vw, vh int
+		cfa               libraw.Pattern
+		mono              bool
+	}{
+		{0, 3936, 2624, 0, 0, 3896, 2616, libraw.PatternNone, false},
+		{0x12e76, 4992, 3284, 10, 0, 4950, 3284, libraw.PatternBGGR, false},
+		{0x1322c, 6112, 4060, 54, 28, 6028, 4032, libraw.PatternNone, false},
+		{0x12e08, 7424, 5552, 48, 29, 7328, 5502, libraw.PatternGRBG, false},
+		{0x13092, 7392, 4950, 6, 18, 7376, 4932, libraw.PatternNone, false},
+		{0x132d6, 6304, 4220, 26, 34, 6224, 4160, libraw.PatternNone, true},
+	} {
+		crop, ok := libraw.PentaxCropOf(c.id, c.w, c.h)
+		vw, vh := crop.Size(c.w, c.h)
+		if !ok || crop.Left != c.left || crop.Top != c.top || vw != c.vw || vh != c.vh || crop.CFA != c.cfa || crop.Monochrome != c.mono {
+			t.Errorf("%#x %dx%d crops as %+v (%dx%d), %v", c.id, c.w, c.h, crop, vw, vh, ok)
+		}
+	}
+	for _, c := range [][3]int{{0x12fc0, 6000, 4000}, {0, 6080, 4064}} {
+		if crop, ok := libraw.PentaxCropOf(uint64(c[0]), c[1], c[2]); ok {
+			t.Errorf("%#x %dx%d crops as %+v", c[0], c[1], c[2], crop)
+		}
+	}
+}

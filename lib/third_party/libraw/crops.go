@@ -1,39 +1,65 @@
 package libraw
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Crop is the visible area LibRaw 0.22.3's identify.cpp gives the raw
 // images of a maker's cameras: those of the models listed (all, where
 // none is; a model's name or, with ModelContains, a part of it; an
-// Olympus's camera type, OlympusCrop) whose
-// raw image is RawWidth wide (any, where 0) and, with RawHeight, that
-// high; with MinHeight or MaxHeight, of at least or at most that many
-// rows. The area is Width x Height from the top left corner, each 0 for
-// the raw image's own less TrimWidth and TrimHeight columns and rows;
-// SetsBlack gives the black level Black.
+// Olympus's camera type, OlympusCrop), or of the camera ids listed (a
+// Pentax's, PentaxCropOf), whose raw image is RawWidth wide (any, where
+// 0) and, with RawHeight, that high; with MinWidth, at least that wide;
+// with MinHeight or MaxHeight, of at least or at most that many rows. The area is Width x Height from
+// Left and Top, each 0 for the raw image's own less TrimWidth and
+// TrimHeight columns and rows; SetsBlack gives the black level Black;
+// CFA the CFA pattern at Left and Top it sets (PatternNone none); and
+// Monochrome a sensor of no colour filter.
 type Crop struct {
 	Maker         string
 	Models        []string
+	IDs           []uint64
 	ModelContains []string
 	RawWidth      int
 	RawHeight     int
+	MinWidth      int
 	MinHeight     int
 	MaxHeight     int
 	Width         int
 	Height        int
 	TrimWidth     int
 	TrimHeight    int
+	Left          int
+	Top           int
 	SetsBlack     bool
 	Black         int
+	CFA           Pattern
+	Monochrome    bool
 }
 
-// matches reports whether the crop is of the raw image of model, w x h.
-func (c Crop) matches(maker, model string, w, h int) bool {
+// Pattern is a 2x2 CFA pattern a crop sets, read row by row.
+type Pattern uint8
+
+// The patterns a crop sets.
+const (
+	PatternNone Pattern = iota
+	PatternRGGB
+	PatternGRBG
+	PatternGBRG
+	PatternBGGR
+)
+
+// matches reports whether the crop is of the raw image of model (or
+// camera id, 0 none), w x h.
+func (c Crop) matches(maker, model string, id uint64, w, h int) bool {
 	switch {
 	case c.Maker != maker,
 		len(c.Models) > 0 && !containsFold(c.Models, model),
+		len(c.IDs) > 0 && !slices.Contains(c.IDs, id),
 		len(c.ModelContains) > 0 && !anyIn(c.ModelContains, model),
 		c.RawWidth != 0 && c.RawWidth != w,
+		c.MinWidth != 0 && w < c.MinWidth,
 		c.RawHeight != 0 && c.RawHeight != h,
 		c.MinHeight != 0 && h < c.MinHeight,
 		c.MaxHeight != 0 && h > c.MaxHeight:
@@ -42,7 +68,8 @@ func (c Crop) matches(maker, model string, w, h int) bool {
 	return true
 }
 
-// Size is the visible width and height of a w x h raw image.
+// Size is the visible width and height of a w x h raw image, from Left
+// and Top.
 func (c Crop) Size(w, h int) (int, int) {
 	vw, vh := w-c.TrimWidth, h-c.TrimHeight
 	if c.Width != 0 {
@@ -51,15 +78,26 @@ func (c Crop) Size(w, h int) (int, int) {
 	if c.Height != 0 {
 		vh = c.Height
 	}
-	return min(vw, w), min(vh, h)
+	return min(vw, w-c.Left), min(vh, h-c.Top)
 }
 
 // CropOf is the first crop of crops matching maker's model of a w x h
 // raw image, as identify.cpp tests its cameras in order; false where
 // none does, and the raw image shows whole.
 func CropOf(maker, model string, w, h int) (Crop, bool) {
+	return cropOf(maker, model, 0, w, h)
+}
+
+// PentaxCropOf is the first Pentax crop of a camera whose maker note
+// gives it id (0 none) and of a w x h raw image, as identify.cpp tests
+// them in order; false where none does, and the raw image shows whole.
+func PentaxCropOf(id uint64, w, h int) (Crop, bool) {
+	return cropOf("Pentax", "", id, w, h)
+}
+
+func cropOf(maker, model string, id uint64, w, h int) (Crop, bool) {
 	for _, c := range crops {
-		if c.matches(maker, model, w, h) {
+		if c.matches(maker, model, id, w, h) {
 			return c, true
 		}
 	}
@@ -207,4 +245,41 @@ var crops = [...]Crop{
 	{Maker: "Olympus", Models: []string{"S0003"}, TrimWidth: 30},
 	{Maker: "Olympus", Models: []string{"D4586"}, TrimWidth: 16},
 	{Maker: "Olympus", Models: []string{"D4593", "D4603", "D4605"}, TrimWidth: 26},
+	{Maker: "Pentax", RawWidth: 3936, RawHeight: 2624, Width: 3896, Height: 2616},
+	{Maker: "Pentax", RawWidth: 4864, RawHeight: 3136, Width: 4688, Height: 3124, CFA: PatternBGGR},
+	{Maker: "Pentax", IDs: []uint64{pentaxKr, pentaxKx}, RawWidth: 4352, Width: 4309, CFA: PatternBGGR},
+	{Maker: "Pentax", IDs: []uint64{pentaxK5, pentaxK5II, pentaxK5IIs}, MinWidth: 4960, Left: 10, Width: 4950, CFA: PatternBGGR},
+	{Maker: "Pentax", IDs: []uint64{pentaxK70}, RawWidth: 6080, Top: 32, Height: 4016, Left: 60, Width: 6020},
+	{Maker: "Pentax", IDs: []uint64{pentaxK7}, RawWidth: 4736, Top: 2, Height: 3122, Width: 4684, CFA: PatternBGGR},
+	{Maker: "Pentax", IDs: []uint64{pentaxKF}, RawWidth: 6080, Top: 28, Height: 4024, Left: 56, Width: 6024},
+	{Maker: "Pentax", IDs: []uint64{pentaxK3II}, RawWidth: 6080, Left: 4, Width: 6040},
+	{Maker: "Pentax", IDs: []uint64{pentaxK3III}, RawWidth: 6304, Left: 26, Width: 6224, Top: 34, Height: 4160},
+	{Maker: "Pentax", IDs: []uint64{pentaxK3IIIMono}, RawWidth: 6304, Left: 26, Width: 6224, Top: 34, Height: 4160, Monochrome: true},
+	{Maker: "Pentax", IDs: []uint64{pentaxK3IIIMono}, Monochrome: true},
+	{Maker: "Pentax", IDs: []uint64{pentaxKP}, RawWidth: 6112, Left: 54, Top: 28, Width: 6028, TrimHeight: 28},
+	{Maker: "Pentax", IDs: []uint64{pentaxK3}, RawWidth: 6080, Left: 4, Width: 6040},
+	{Maker: "Pentax", IDs: []uint64{pentax645D}, RawWidth: 7424, Height: 5502, Width: 7328, CFA: PatternGRBG, Top: 29, Left: 48},
+	{Maker: "Pentax", IDs: []uint64{pentaxK1, pentaxK1II}, RawWidth: 7392, Top: 18, TrimHeight: 18, Left: 6, Width: 7376},
+	{Maker: "Pentax", IDs: []uint64{pentaxK1, pentaxK1II}, Top: 18, TrimHeight: 18},
 }
+
+// The camera ids of Pentax's maker notes (tag 0x0005) that crops name,
+// LibRaw's PentaxID_ values.
+const (
+	pentaxK7        = 0x12db8
+	pentaxKx        = 0x12dfe
+	pentax645D      = 0x12e08
+	pentaxKr        = 0x12e6c
+	pentaxK5        = 0x12e76
+	pentaxK5II      = 0x12f70
+	pentaxK5IIs     = 0x12f71
+	pentaxK3        = 0x12fc0
+	pentaxK1        = 0x13092
+	pentaxK3II      = 0x1309c
+	pentaxK70       = 0x13222
+	pentaxKP        = 0x1322c
+	pentaxK1II      = 0x13240
+	pentaxK3III     = 0x13254
+	pentaxKF        = 0x132b8
+	pentaxK3IIIMono = 0x132d6
+)

@@ -54,24 +54,24 @@ type ORFOptions struct {
 // offsets from its own head) holds the image processing IFD.
 func ORF(o ORFOptions) []byte {
 	le := binary.LittleEndian
-	sub := []olympusTag{}
+	sub := []noteTag{}
 	if o.WB != nil {
-		sub = append(sub, olympusTag{0x0100, 3, le.AppendUint16(le.AppendUint16(nil, o.WB[0]), o.WB[1])})
+		sub = append(sub, noteTag{0x0100, 3, le.AppendUint16(le.AppendUint16(nil, o.WB[0]), o.WB[1])})
 	}
 	if o.Black != nil {
 		var b []byte
 		for _, v := range o.Black {
 			b = le.AppendUint16(b, v)
 		}
-		sub = append(sub, olympusTag{0x0600, 3, b})
+		sub = append(sub, noteTag{0x0600, 3, b})
 	}
-	sub = append(sub, olympusTag{0x0611, 3, le.AppendUint16(nil, intconv.Must[uint16](o.Bits))})
+	sub = append(sub, noteTag{0x0611, 3, le.AppendUint16(nil, intconv.Must[uint16](o.Bits))})
 	for i, p := range o.Params {
-		sub = append(sub, olympusTag{ORFParamTag(i), 3, le.AppendUint16(nil, p)})
+		sub = append(sub, noteTag{ORFParamTag(i), 3, le.AppendUint16(nil, p)})
 	}
-	var main []olympusTag
+	var main []noteTag
 	if o.CameraType != "" {
-		main = append(main, olympusTag{0x0207, 2, append([]byte(o.CameraType), 0)})
+		main = append(main, noteTag{0x0207, 2, append([]byte(o.CameraType), 0)})
 	}
 	exif := []TIFFTag{{0x927C, 7, byteValues(olympusMakerNote(main, sub))}}
 	if o.CFA != nil {
@@ -93,8 +93,8 @@ func ORF(o ORFOptions) []byte {
 	return TIFFRaw("IIRO", ifd0)
 }
 
-// olympusTag is a tag of an Olympus maker note IFD and its value bytes.
-type olympusTag struct {
+// noteTag is a tag of a maker note's IFD and its value bytes.
+type noteTag struct {
 	tag, typ uint16
 	value    []byte
 }
@@ -103,32 +103,31 @@ type olympusTag struct {
 // and version, and an IFD of the main tags and a last one (0x2040, an
 // IFD) leading to the image processing IFD of sub's tags, every offset
 // counted from the note's head.
-func olympusMakerNote(main, sub []olympusTag) []byte {
+func olympusMakerNote(main, sub []noteTag) []byte {
 	const head = 12
 	mainSize := 2 + 12*(len(main)+1) + 4
 	subAt := head + mainSize
-	subIFD := olympusIFD(sub, subAt+2+12*len(sub)+4)
-	mainIFD := olympusIFD(append(main, olympusTag{0x2040, 13, binary.LittleEndian.AppendUint32(nil, intconv.Must[uint32](subAt))}), subAt+len(subIFD))
+	subIFD := noteIFD(binary.LittleEndian, sub, subAt+2+12*len(sub)+4)
+	mainIFD := noteIFD(binary.LittleEndian, append(main, noteTag{0x2040, 13, binary.LittleEndian.AppendUint32(nil, intconv.Must[uint32](subAt))}), subAt+len(subIFD))
 	return append(append(append([]byte("OLYMPUS\x00II\x03\x00"), mainIFD[:mainSize]...), subIFD...), mainIFD[mainSize:]...)
 }
 
-// olympusIFD is an IFD of tags, then the values that do not fit their
-// entries, which are to lie at dataAt.
-func olympusIFD(tags []olympusTag, dataAt int) []byte {
-	le := binary.LittleEndian
-	ifd := le.AppendUint16(nil, intconv.Must[uint16](len(tags)))
+// noteIFD is an IFD of tags in byte order bo, then the values that do
+// not fit their entries, which are to lie at dataAt.
+func noteIFD(bo binary.AppendByteOrder, tags []noteTag, dataAt int) []byte {
+	ifd := bo.AppendUint16(nil, intconv.Must[uint16](len(tags)))
 	start := dataAt
 	var data []byte
 	for _, t := range tags {
-		size := map[uint16]int{2: 1, 3: 2, 7: 1, 13: 4}[t.typ]
-		ifd = le.AppendUint16(ifd, t.tag)
-		ifd = le.AppendUint16(ifd, t.typ)
-		ifd = le.AppendUint32(ifd, intconv.Must[uint32](len(t.value)/size))
+		size := map[uint16]int{2: 1, 3: 2, 4: 4, 7: 1, 13: 4}[t.typ]
+		ifd = bo.AppendUint16(ifd, t.tag)
+		ifd = bo.AppendUint16(ifd, t.typ)
+		ifd = bo.AppendUint32(ifd, intconv.Must[uint32](len(t.value)/size))
 		if len(t.value) <= 4 {
 			ifd = append(ifd, append(t.value, make([]byte, 4-len(t.value))...)...)
 			continue
 		}
-		ifd = le.AppendUint32(ifd, intconv.Must[uint32](start+len(data)))
+		ifd = bo.AppendUint32(ifd, intconv.Must[uint32](start+len(data)))
 		data = append(data, t.value...)
 	}
 	return append(append(ifd, 0, 0, 0, 0), data...)
