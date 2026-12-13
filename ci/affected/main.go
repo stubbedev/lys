@@ -311,7 +311,7 @@ func writeText(w io.Writer, p Plan) error {
 }
 
 func writeGates(w io.Writer, cfg Config, r Runner, args []string) error {
-	if _, ok := runnerLabels[r]; !ok {
+	if !r.known() {
 		return fmt.Errorf("-gates names %q, which is no runner", r)
 	}
 	if len(args) == 0 {

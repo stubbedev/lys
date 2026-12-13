@@ -26,6 +26,15 @@ var goJobRunners = []Runner{AArch64, X86_64}
 
 var runnerLabels = map[Runner]string{X86_64: "ubuntu-latest", AArch64: "ubuntu-24.04-arm"}
 
+func (r Runner) known() bool {
+	_, ok := runnerLabels[r]
+	return ok
+}
+
+func (r Runner) label() string { return runnerLabels[r] }
+
+func (r Runner) runs(m Matrix) bool { return m.Runner == r.label() }
+
 const (
 	vmRunner      = X86_64
 	raceRunner    = X86_64
@@ -355,7 +364,7 @@ func validate(cfg Config) error {
 				errs = append(errs, fmt.Errorf("%s / %s runs after its component's build, in its lane, so it cannot cover others", name, j.Name))
 			}
 			for _, r := range j.Runners {
-				if _, ok := runnerLabels[r]; !ok {
+				if !r.known() {
 					errs = append(errs, fmt.Errorf("%s / %s runs on %q, which is no runner", name, j.Name, r))
 				}
 			}
@@ -383,7 +392,7 @@ func (cfg Config) validateChecks(name string, c Component) []error {
 	var errs []error
 	for _, r := range c.Checks {
 		switch {
-		case runnerLabels[r] == "":
+		case !r.known():
 			errs = append(errs, fmt.Errorf("%s builds its checks on %q, which is no runner", name, r))
 		case len(c.vmChecks(r)) > 0:
 			errs = append(errs, fmt.Errorf("%s builds its checks on %s, where its lane's build builds them already", name, r))
@@ -419,7 +428,7 @@ func validateGateRunners(cfg Config) []error {
 		}
 	}
 	for _, r := range slices.Sorted(maps.Keys(cfg.GateRunners)) {
-		if _, ok := runnerLabels[r]; !ok {
+		if !r.known() {
 			errs = append(errs, fmt.Errorf("gate-runners names %q, which is no runner", r))
 		}
 		if len(cfg.GateRunners[r]) == 0 {
@@ -592,7 +601,7 @@ type suiteOf struct {
 func validateGoJobs(cfg Config) []error {
 	var errs []error
 	for _, r := range slices.Sorted(maps.Keys(cfg.GoJobs)) {
-		if _, ok := runnerLabels[r]; !ok {
+		if !r.known() {
 			errs = append(errs, fmt.Errorf("go-jobs runs on %q, which is no runner", r))
 		}
 	}
@@ -836,9 +845,8 @@ func plan(cfg Config, names, changed []string) Plan {
 // another build entry: its cold path measured 2m56s to 6m58s locally on eight
 // cores, against the six minutes every other entry gets.
 func caches(p Plan, r Runner) (Matrix, bool) {
-	on := func(m Matrix) bool { return m.Runner == runnerLabels[r] }
-	if !slices.ContainsFunc(p.Jobs, on) && !slices.ContainsFunc(p.Shells, on) && !slices.ContainsFunc(p.Builds, on) &&
-		!slices.ContainsFunc(p.Lanes, func(l Lane) bool { return on(l.Build) }) {
+	if !slices.ContainsFunc(p.Jobs, r.runs) && !slices.ContainsFunc(p.Shells, r.runs) && !slices.ContainsFunc(p.Builds, r.runs) &&
+		!slices.ContainsFunc(p.Lanes, func(l Lane) bool { return r.runs(l.Build) }) {
 		return Matrix{}, false
 	}
 	m := matrix("caches", "Go build caches", r, "just build-caches")
@@ -870,7 +878,7 @@ func componentJob(name string, j Job, r Runner) Matrix {
 }
 
 func (cfg Config) shells(p Plan, names []string, r Runner) (Matrix, bool) {
-	if !slices.ContainsFunc(p.Jobs, func(m Matrix) bool { return m.Runner == runnerLabels[r] }) {
+	if !slices.ContainsFunc(p.Jobs, r.runs) {
 		return Matrix{}, false
 	}
 	var shells []string
@@ -959,7 +967,7 @@ func matrix(id, name string, r Runner, run string) Matrix {
 	return Matrix{
 		ID:     matrixID(id, r),
 		Name:   fmt.Sprintf("%s (%s)", name, r),
-		Runner: runnerLabels[r],
+		Runner: r.label(),
 		Run:    run,
 	}
 }

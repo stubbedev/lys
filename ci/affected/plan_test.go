@@ -348,7 +348,7 @@ func TestNoStaticGateRunsOnAArch64(t *testing.T) {
 		}
 	}
 	p := plan(cfg, []string{"wm"}, []string{"wm/internal/session/power.go"})
-	if !slices.ContainsFunc(p.Jobs, func(m Matrix) bool { return m.Runner == runnerLabels[AArch64] && m.Run == "just gates wm:gates" }) {
+	if !slices.ContainsFunc(p.Jobs, func(m Matrix) bool { return AArch64.runs(m) && m.Run == "just gates wm:gates" }) {
 		t.Errorf("a change to wm's Go code plans no Go job for it on aarch64, its gates %+v", p.Jobs)
 	}
 }
@@ -455,7 +455,7 @@ func TestTheRepositorysModuleChecksBuildInABuildStage(t *testing.T) {
 	names := affected(cfg.Components, nil, []string{"nix/module-checks.nix"}, nil)
 	p := plan(cfg, names, []string{"nix/module-checks.nix"})
 	if !slices.ContainsFunc(p.Builds, func(m Matrix) bool {
-		return m.Runner == runnerLabels[X86_64] && slices.Contains(strings.Fields(m.Run), "modules")
+		return X86_64.runs(m) && slices.Contains(strings.Fields(m.Run), "modules")
 	}) {
 		t.Fatalf("a change to the module checks builds %+v, none of which builds modules' checks on x86_64, and no job after a build stage that pushed may build them", p.Builds)
 	}
@@ -649,7 +649,7 @@ func TestAPartThatRunsNoGateOnARunnerIsNeitherNamedNorNeeded(t *testing.T) {
 	}
 	var runs []string
 	for _, m := range plan(cfg, []string{"a", "b", "c"}, everything).Jobs {
-		if m.Runner == runnerLabels[X86_64] {
+		if X86_64.runs(m) {
 			runs = append(runs, m.Run)
 		}
 	}
