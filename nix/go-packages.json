@@ -20095,6 +20095,7 @@
     "testImports": [
       "lib/fdtest",
       "lib/testhome",
+      "lib/waittest",
       "wm/internal/protocol/client/wayland",
       "wm/internal/protocol/client/xwaylandshell",
       "wm/internal/testenv",
