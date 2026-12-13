@@ -88,8 +88,11 @@ type ModuleContext struct {
 	Calendar *calendar.Store
 	// Lyrics looks up the media dropdown's lyrics; nil when the cache
 	// directory is unknown.
-	Lyrics        *lyrics.Service
-	Bluetooth     bluetooth.Source
+	Lyrics    *lyrics.Service
+	Bluetooth bluetooth.Source
+	// btShown counts the open bluetooth dropdowns, which the pairing
+	// notifier stays quiet for.
+	btShown       *btShown
 	Network       network.Source
 	Networking    *network.Service // secret agent, VPNs, wifi; nil without NM
 	PowerProfiles powerprofiles.Source

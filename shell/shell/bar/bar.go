@@ -334,6 +334,7 @@ type shellUI struct {
 }
 
 func newShellStart(application *app.Application, sess shellSession, cfg *config.Config, svc *config.Service, session *dbus.Conn, clk *timeclock.Wall, spawner *spawn.Spawner) *shellStart {
+	shown := newBtShown()
 	s := &shellStart{
 		application: application, sess: sess, cfg: cfg, svc: svc, session: session,
 		current:    &atomic.Pointer[config.Config]{},
@@ -342,8 +343,9 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		ctx: ModuleContext{
 			Config: cfg, App: application, Clock: clk, Region: sessionRegion(), gen: newMountGen(), factories: builtinFactories(), Getenv: os.Getenv,
 			Kernel: sysinfo.Linux(), Account: useraccount.Current, CameraChoices: devicechoice.Cameras, DesktopIcons: systemDesktopIcons(),
-			Spawner: spawner, RunShell: spawner.Quiet,
+			Spawner: spawner, RunShell: spawner.Quiet, btShown: shown,
 		},
+		pairing:   btPairingNotifiers{shown: shown},
 		forecasts: weather.Public(),
 		vpnSignIn: openconnect.New(xdg.OS, opener.Shared().Wait, spawner),
 	}

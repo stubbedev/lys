@@ -21,30 +21,34 @@ import (
 // are dead.
 const btAgentTimeout = 60 * time.Second
 
-// btOpen counts the open bluetooth dropdowns per source.
-var btOpen = struct {
-	sync.Mutex
-	n map[bluetooth.Source]int
-}{n: map[bluetooth.Source]int{}}
-
-func btDropdownOpened(src bluetooth.Source) {
-	btOpen.Lock()
-	btOpen.n[src]++
-	btOpen.Unlock()
+// btShown counts the open bluetooth dropdowns per source across the
+// bar's outputs: a pairing request one of them shows needs no
+// notification.
+type btShown struct {
+	mu sync.Mutex
+	n  map[bluetooth.Source]int
 }
 
-func btDropdownClosed(src bluetooth.Source) {
-	btOpen.Lock()
-	if btOpen.n[src] > 0 {
-		btOpen.n[src]--
+func newBtShown() *btShown { return &btShown{n: map[bluetooth.Source]int{}} }
+
+func (s *btShown) opened(src bluetooth.Source) {
+	s.mu.Lock()
+	s.n[src]++
+	s.mu.Unlock()
+}
+
+func (s *btShown) closed(src bluetooth.Source) {
+	s.mu.Lock()
+	if s.n[src] > 0 {
+		s.n[src]--
 	}
-	btOpen.Unlock()
+	s.mu.Unlock()
 }
 
-func btDropdownVisible(src bluetooth.Source) bool {
-	btOpen.Lock()
-	defer btOpen.Unlock()
-	return btOpen.n[src] > 0
+func (s *btShown) visible(src bluetooth.Source) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.n[src] > 0
 }
 
 // btNotifySender is the desktop-notification seam (desktopnotify on the
@@ -58,6 +62,8 @@ type btNotifySender interface {
 type btPairingNotifier struct {
 	src    bluetooth.Source
 	sender btNotifySender
+	// shown is what the open dropdowns show.
+	shown *btShown
 	// spawn runs a notification off the watcher (go; inline in tests).
 	spawn func(func())
 	// last is the request last seen, so each change notifies once.
@@ -65,8 +71,11 @@ type btPairingNotifier struct {
 }
 
 // btPairingNotifiers keeps one notifier per source across the bar's
-// outputs.
-type btPairingNotifiers struct{ started sync.Map }
+// outputs, quiet while one of the dropdowns shown shows the request.
+type btPairingNotifiers struct {
+	started sync.Map
+	shown   *btShown
+}
 
 // start starts the source's notifier once; the bar runtime calls it
 // with the BlueZ source, placed module or not.
@@ -78,7 +87,7 @@ func (n *btPairingNotifiers) start(src bluetooth.Source, conn *dbus.Conn) {
 		log.Print("bluetooth: pairing notifications off: no session bus")
 		return
 	}
-	notifier := &btPairingNotifier{src: src, sender: desktopnotify.NewSender(conn), spawn: func(fn func()) { go fn() }}
+	notifier := &btPairingNotifier{src: src, sender: desktopnotify.NewSender(conn), shown: n.shown, spawn: func(fn func()) { go fn() }}
 	ticks, _ := src.Subscribe()
 	go func() {
 		for range ticks {
@@ -95,7 +104,7 @@ func (n *btPairingNotifier) check() {
 		return
 	}
 	n.last = req
-	if req == nil || btDropdownVisible(n.src) {
+	if req == nil || n.shown.visible(n.src) {
 		return
 	}
 	display := unknownDisplay

@@ -136,7 +136,7 @@ func bluetoothDropdown(ctx ModuleContext) widget.Widget {
 	}
 	d := newBtDropdown(ctx, ctx.Bluetooth)
 	d.openFollow = newOpenFollow(ctx, d.follow)
-	d.stopped = func() { btDropdownClosed(d.src) }
+	d.stopped = func() { ctx.btShown.closed(d.src) }
 	return d.root
 }
 
@@ -199,7 +199,7 @@ func newBtDropdown(ctx ModuleContext, src bluetooth.Source) *btDropdown {
 func (d *btDropdown) follow(life context.Context) {
 	d.sync()
 	ticks, stop := d.src.Subscribe()
-	btDropdownOpened(d.src)
+	d.ctx.btShown.opened(d.src)
 	d.ctx.Go(func() {
 		defer stop()
 		for {

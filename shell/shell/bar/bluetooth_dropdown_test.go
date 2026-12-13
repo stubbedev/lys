@@ -545,20 +545,30 @@ func TestBtDropdownClosedStopsFollowing(t *testing.T) {
 	if !ok {
 		t.Fatal("the bluetooth dropdown does not release its subscription")
 	}
-	if !btDropdownVisible(src) {
+	if !ctx.btShown.visible(src) {
 		t.Error("an open dropdown reads as closed")
 	}
 	closeView(ctx, closer)
-	if btDropdownVisible(src) {
+	if ctx.btShown.visible(src) {
 		t.Error("a closed dropdown reads as open")
 	}
 	// Closing twice does not underflow.
 	closeView(ctx, closer)
-	btDropdownOpened(src)
-	if !btDropdownVisible(src) {
+	ctx.btShown.opened(src)
+	if !ctx.btShown.visible(src) {
 		t.Error("the open count underflowed")
 	}
-	btDropdownClosed(src)
+}
+
+func TestBtDropdownOpenInAnotherShellLeavesTheNotifierSpeaking(t *testing.T) {
+	st := btWorld()
+	st.Pairing = bluetooth.RequestAuthorization{Device: pathSpeaker}
+	n, src, sender := newTestNotifier(st, "allow", true)
+	newBtShown().opened(src)
+	n.check()
+	if len(sender.asked)+len(sender.sent) != 1 {
+		t.Error("a dropdown counted by another shell silenced this one's notifier")
+	}
 }
 
 func TestBtDropdownWithoutServiceShowsNoAdapter(t *testing.T) {
@@ -597,7 +607,7 @@ func (f *fakeNotifier) Ask(_ context.Context, _, _, body, _ string, actions []de
 func newTestNotifier(st bluetooth.State, key string, answered bool) (*btPairingNotifier, *fakeBluetooth, *fakeNotifier) {
 	src := newFakeBluetooth(st)
 	sender := &fakeNotifier{key: key, answered: answered}
-	return &btPairingNotifier{src: src, sender: sender, spawn: func(fn func()) { fn() }}, src, sender
+	return &btPairingNotifier{src: src, sender: sender, shown: newBtShown(), spawn: func(fn func()) { fn() }}, src, sender
 }
 
 func TestBtNotifierAsksForConfirmation(t *testing.T) {
@@ -660,8 +670,7 @@ func TestBtNotifierQuietWhileTheDropdownIsOpen(t *testing.T) {
 	st := btWorld()
 	st.Pairing = bluetooth.RequestAuthorization{Device: pathSpeaker}
 	n, src, sender := newTestNotifier(st, "allow", true)
-	btDropdownOpened(src)
-	defer btDropdownClosed(src)
+	n.shown.opened(src)
 	n.check()
 	if len(sender.asked)+len(sender.sent) != 0 {
 		t.Error("notified while the dropdown shows the request")
