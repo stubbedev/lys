@@ -360,7 +360,7 @@ func serveVault(ctx context.Context, conn *dbus.Conn, dir string, policy bitward
 	if err != nil {
 		return nil, nil, err
 	}
-	d = vault.NewDaemon(ctx, bw)
+	d = vault.NewDaemon(ctx, bw, uint32(os.Getuid()), time.Now) //nolint:gosec // a uid fits 32 bits
 	release, err := d.Export(conn)
 	if err != nil {
 		return nil, nil, err

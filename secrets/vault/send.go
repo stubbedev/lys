@@ -52,7 +52,21 @@ const (
 	MaxSendLifetime      = 31 * 24 * time.Hour
 )
 
+// Validate checks the Send's content and that its deletion date lies within
+// MinSendLifetime and MaxSendLifetime of now.
 func (s NewTextSend) Validate(now time.Time) error {
+	if err := s.validContent(); err != nil {
+		return err
+	}
+	if !s.Deletion.After(now.Add(MinSendLifetime)) || s.Deletion.After(now.Add(MaxSendLifetime)) {
+		return fmt.Errorf("%w: the deletion date %s is not within %s and %s from now", ErrInvalidInput, s.Deletion.UTC().Format(time.RFC3339), MinSendLifetime, MaxSendLifetime)
+	}
+	return nil
+}
+
+// validContent checks what of the Send holds whatever the time: its name,
+// text, password and maximum access count.
+func (s NewTextSend) validContent() error {
 	if err := validName("name", s.Name, maxEncryptedSendName); err != nil {
 		return err
 	}
@@ -64,9 +78,6 @@ func (s NewTextSend) Validate(now time.Time) error {
 	}
 	if s.MaxAccessCount > math.MaxInt32 {
 		return fmt.Errorf("%w: a maximum access count of %d exceeds %d", ErrInvalidInput, s.MaxAccessCount, math.MaxInt32)
-	}
-	if !s.Deletion.After(now.Add(MinSendLifetime)) || s.Deletion.After(now.Add(MaxSendLifetime)) {
-		return fmt.Errorf("%w: the deletion date %s is not within %s and %s from now", ErrInvalidInput, s.Deletion.UTC().Format(time.RFC3339), MinSendLifetime, MaxSendLifetime)
 	}
 	return nil
 }

@@ -2,7 +2,9 @@ package vault
 
 import (
 	"context"
+	"os"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -17,7 +19,7 @@ func TestWatchFollowsTheVaultAcrossARestart(t *testing.T) {
 	if err := NewClient(bus.conn()).Watch(ctx(t), Watcher{Changed: func(s Status) { statuses <- s }, SyncFailed: func(err error) { t.Errorf("sync failed: %v", err) }}); err != nil {
 		t.Fatal(err)
 	}
-	first := NewDaemon(context.Background(), &fakeHost{status: Status{State: StateLocked, Email: "ada@example.com"}})
+	first := NewDaemon(context.Background(), &fakeHost{status: Status{State: StateLocked, Email: "ada@example.com"}}, uint32(os.Getuid()), time.Now)
 	release, err := first.Export(bus.conn())
 	if err != nil {
 		t.Fatal(err)
@@ -26,7 +28,7 @@ func TestWatchFollowsTheVaultAcrossARestart(t *testing.T) {
 		t.Errorf("the vault appeared as %+v, want the first daemon's status", s)
 	}
 	release()
-	second := NewDaemon(context.Background(), &fakeHost{status: Status{State: StateLoggedOut}})
+	second := NewDaemon(context.Background(), &fakeHost{status: Status{State: StateLoggedOut}}, uint32(os.Getuid()), time.Now)
 	releaseSecond, err := second.Export(bus.conn())
 	if err != nil {
 		t.Fatal(err)

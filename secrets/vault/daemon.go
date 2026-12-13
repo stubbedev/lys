@@ -3,7 +3,6 @@ package vault
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
@@ -177,13 +176,14 @@ type Daemon struct {
 	host Host
 	life context.Context
 	uid  uint32
+	now  func() time.Time
 	conn *dbus.Conn
 }
 
-// NewDaemon wraps host for export; life bounds the operations callers
-// start.
-func NewDaemon(life context.Context, host Host) *Daemon {
-	return &Daemon{host: host, life: life, uid: uint32(os.Getuid())} //nolint:gosec // a uid fits 32 bits
+// NewDaemon wraps host for export to callers running as uid, telling the
+// time by now; life bounds the operations callers start.
+func NewDaemon(life context.Context, host Host, uid uint32, now func() time.Time) *Daemon {
+	return &Daemon{host: host, life: life, uid: uid, now: now}
 }
 
 // Export serves the interface under its name on conn; the returned
@@ -389,7 +389,7 @@ func (m methods) CreateTextSend(sender dbus.Sender, name, text string, deletion 
 	s := NewTextSend{Name: name, Text: text, Deletion: time.Unix(deletion, 0), MaxAccessCount: maxAccessCount, Password: password}
 	var created CreatedSend
 	derr := m.run(sender, func() error {
-		if err := s.Validate(time.Now()); err != nil {
+		if err := s.Validate(m.d.now()); err != nil {
 			return fmt.Errorf("CreateTextSend: %w", err)
 		}
 		var err error

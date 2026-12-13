@@ -187,15 +187,15 @@ func (b testBus) conn() *dbus.Conn {
 // with a client on another connection of the same bus, and the bus.
 func serveOn(t *testing.T, host Host) (*Daemon, *Client, *dbus.Conn, testBus) {
 	t.Helper()
-	return serveAs(t, host, uint32(os.Getuid()))
+	return serveAs(t, host, uint32(os.Getuid()), time.Now)
 }
 
-// serveAs is serveOn with the daemon serving the user uid.
-func serveAs(t *testing.T, host Host, uid uint32) (*Daemon, *Client, *dbus.Conn, testBus) {
+// serveAs is serveOn with the daemon serving the user uid and telling the
+// time by now.
+func serveAs(t *testing.T, host Host, uid uint32, now func() time.Time) (*Daemon, *Client, *dbus.Conn, testBus) {
 	t.Helper()
 	bus := testBus{t, dbustest.Start(t).Address}
-	d := NewDaemon(context.Background(), host)
-	d.uid = uid
+	d := NewDaemon(context.Background(), host, uid, now)
 	release, err := d.Export(bus.conn())
 	if err != nil {
 		t.Fatal(err)
@@ -418,7 +418,7 @@ func TestNetworkLogin(t *testing.T) {
 // asked anything.
 func TestAnotherUserIsRefused(t *testing.T) {
 	host := &fakeHost{value: Value{Text: "hunter2"}}
-	_, c, _, _ := serveAs(t, host, uint32(os.Getuid())+1)
+	_, c, _, _ := serveAs(t, host, uint32(os.Getuid())+1, time.Now)
 	if _, err := c.Field(ctx(t), "a", FieldPassword, ""); !errors.Is(err, ErrAccessDenied) {
 		t.Errorf("another user's Field = %v", err)
 	}
@@ -481,7 +481,7 @@ func TestWatch(t *testing.T) {
 func TestExportRefusesATakenName(t *testing.T) {
 	_, _, other, bus := serveOn(t, &fakeHost{})
 	second := bus.conn()
-	if _, err := NewDaemon(context.Background(), &fakeHost{}).Export(second); !errors.Is(err, dbusx.ErrNameTaken) {
+	if _, err := NewDaemon(context.Background(), &fakeHost{}, uint32(os.Getuid()), time.Now).Export(second); !errors.Is(err, dbusx.ErrNameTaken) {
 		t.Errorf("second export = %v", err)
 	}
 	var st wireStatus

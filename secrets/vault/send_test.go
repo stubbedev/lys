@@ -3,6 +3,7 @@ package vault
 import (
 	"errors"
 	"math"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -123,5 +124,17 @@ func TestNewTextSendValidate(t *testing.T) {
 		if err != nil && (strings.Contains(err.Error(), "secret text") || strings.Contains(err.Error(), "pw")) {
 			t.Errorf("%s: the error holds a value: %v", what, err)
 		}
+	}
+}
+
+func TestTheDaemonJudgesADeletionDateByItsOwnClock(t *testing.T) {
+	then := time.Date(2020, time.March, 1, 12, 0, 0, 0, time.UTC)
+	host := &fakeHost{}
+	_, c, _, _ := serveAs(t, host, uint32(os.Getuid()), func() time.Time { return then })
+	if _, err := c.CreateTextSend(ctx(t), NewTextSend{Name: "Wifi", Text: "t", Deletion: then.Add(24 * time.Hour)}); err != nil {
+		t.Errorf("a deletion a day after the daemon's now = %v, want it created", err)
+	}
+	if _, err := c.CreateTextSend(ctx(t), NewTextSend{Name: "Wifi", Text: "t", Deletion: time.Now().Add(24 * time.Hour)}); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("a deletion years past the daemon's now = %v, want ErrInvalidInput", err)
 	}
 }

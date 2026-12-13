@@ -251,7 +251,7 @@ func (c *Client) Sends(ctx context.Context) ([]Send, error) {
 }
 
 func (c *Client) CreateTextSend(ctx context.Context, s NewTextSend) (CreatedSend, error) {
-	if err := s.Validate(time.Now()); err != nil {
+	if err := s.validContent(); err != nil {
 		return CreatedSend{}, fmt.Errorf("vault: CreateTextSend: %w", err)
 	}
 	var id, link string
