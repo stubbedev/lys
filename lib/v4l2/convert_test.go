@@ -2,6 +2,7 @@ package v4l2
 
 import (
 	"bytes"
+	"encoding/binary"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -75,12 +76,13 @@ func TestMJPEGToRGBA(t *testing.T) {
 		t.Errorf("padding = %v, want opaque black", got)
 	}
 	// UVC cameras leave the standard Huffman tables out of their frames.
-	dht, ok := dhtSegment(buf.Bytes())
-	if !ok {
+	seg := bytes.Index(buf.Bytes(), []byte{0xff, 0xc4})
+	if seg < 0 {
 		t.Fatal("the encoded JPEG has no DHT segment")
 	}
+	dht := buf.Bytes()[seg : seg+2+int(binary.BigEndian.Uint16(buf.Bytes()[seg+2:]))]
 	bare := bytes.Replace(buf.Bytes(), dht, nil, 1)
-	if _, ok := dhtSegment(bare); ok {
+	if bytes.Contains(bare, []byte{0xff, 0xc4}) {
 		t.Fatal("the DHT segment was not cut")
 	}
 	clear(img.Pix)

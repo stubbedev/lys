@@ -11,6 +11,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/media/mjpeg"
 )
 
 // VIDIOC_ENUM_FMT, VIDIOC_ENUM_FRAMESIZES and the one frame size kind
@@ -258,7 +259,7 @@ func lumaInto(f cameraFrame, data []byte, dst *image.Gray) error {
 		}
 		return nil
 	case pixMJPG:
-		data, err := withHuffmanTables(data)
+		data, err := mjpeg.WithHuffmanTables(data)
 		if err != nil {
 			return err
 		}

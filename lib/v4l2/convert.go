@@ -7,6 +7,8 @@ import (
 	"image"
 	"image/draw"
 	"image/jpeg"
+
+	"github.com/stubbedev/lys/lib/media/mjpeg"
 )
 
 // Camera pixel formats, V4L2 fourccs.
@@ -52,7 +54,7 @@ func decodeFrame(img *image.RGBA, at image.Point, f cameraFrame, data []byte) er
 	case pixYUYV:
 		return yuyvToRGBA(img, at, f, data)
 	case pixMJPG:
-		data, err := withHuffmanTables(data)
+		data, err := mjpeg.WithHuffmanTables(data)
 		if err != nil {
 			return err
 		}
