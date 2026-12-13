@@ -65,6 +65,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/shellipc"
 	"github.com/stubbedev/lys/shell/service/sni"
 	"github.com/stubbedev/lys/shell/service/sounds"
+	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/shell/service/treeman"
 	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/shell/shell/launcher"
@@ -316,7 +317,7 @@ func newShellStart(application *app.Application, sess shellSession, cfg *config.
 		osdRef:     &atomic.Pointer[osd.Osd]{},
 		napReloads: make(chan struct{}, 1),
 		ctx: ModuleContext{
-			Config: cfg, App: application, Clock: clk, Region: sessionRegion(), gen: newMountGen(),
+			Config: cfg, App: application, Clock: clk, Kernel: sysinfo.Linux(), Region: sessionRegion(), gen: newMountGen(),
 			Spawner: spawner, RunShell: spawner.Quiet,
 		},
 		vpnSignIn: openconnect.New(xdg.OS, opener.Shared().Wait, spawner),

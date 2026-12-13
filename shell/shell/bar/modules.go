@@ -38,6 +38,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/recorder"
 	"github.com/stubbedev/lys/shell/service/sni"
+	"github.com/stubbedev/lys/shell/service/sysinfo"
 	"github.com/stubbedev/lys/shell/service/treeman"
 	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/shell/shell/powermenu"
@@ -59,6 +60,9 @@ type ModuleContext struct {
 	Pulse      pulse.Source
 	Media      mpris.Source
 	Clock      *timeclock.Wall
+	// Kernel is where the cpu, ram, storage and netstat modules and the
+	// dashboard read the kernel's counters.
+	Kernel sysinfo.Kernel
 	// Spawner starts the apps, commands and processes the shell runs.
 	Spawner *spawn.Spawner
 	// RunShell runs a user's shell command line, detached and quiet

@@ -51,7 +51,7 @@ func newNetstat(ctx ModuleContext) (Module, error) {
 	if cfg.PollIntervalMs == 0 {
 		return m, nil
 	}
-	sampling := &netstatSampling{cfg: cfg, last: time.Now()}
+	sampling := &netstatSampling{cfg: cfg, reader: ctx.Kernel.NetReader(), last: time.Now()}
 	spec := samplerSpec[string]{
 		key:       configKey("netstat", ctx.Config),
 		source:    pollGrid(intconv.Duration(cfg.PollIntervalMs, time.Millisecond)),
@@ -67,7 +67,7 @@ func newNetstat(ctx ModuleContext) (Module, error) {
 
 type netstatSampling struct {
 	cfg    config.NetstatConfig
-	reader sysinfo.NetReader
+	reader *sysinfo.NetReader
 	prev   map[string]sysinfo.NetTotals
 	last   time.Time
 }

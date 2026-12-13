@@ -99,7 +99,7 @@ func Run(page, setting string) error {
 		alertSound:        themeAlertSound,
 		microphoneChoices: microphoneChoices,
 		cameraChoices:     devicechoice.Cameras,
-		disks:             sysinfo.Disks,
+		disks:             sysinfo.Linux().Disks,
 		trayItems:         runningTrayItems,
 		iconNames:         installedIconNames,
 		themes:            loadThemes,

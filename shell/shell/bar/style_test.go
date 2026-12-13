@@ -16,6 +16,8 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/shell/service/sysinfo"
 )
 
 func testStyle(t *testing.T, mutate func(b *config.BarConfig)) barStyle {
@@ -63,7 +65,7 @@ func newTestContext(t *testing.T, cfg *config.Config) ModuleContext {
 	face := treetest.Font(t)
 	spawner := spawn.New()
 	t.Cleanup(spawner.Settle)
-	return ModuleContext{Config: cfg, Font: face, Style: &style, Clock: testWall(t), Spawner: spawner, gen: testGen(t)}
+	return ModuleContext{Config: cfg, Font: face, Style: &style, Clock: testWall(t), Spawner: spawner, Kernel: sysinfo.Linux(), gen: testGen(t)}
 }
 
 func testGen(t *testing.T) *mountGen {

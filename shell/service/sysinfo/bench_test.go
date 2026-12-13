@@ -3,7 +3,7 @@ package sysinfo
 import "testing"
 
 func BenchmarkCPURead(b *testing.B) {
-	r := &CPUReader{Sensor: "auto"}
+	r := Linux().CPUReader(CPUConfig{Sensor: "auto"})
 	b.ReportAllocs()
 	for b.Loop() {
 		if _, err := r.Read(); err != nil {
@@ -14,7 +14,7 @@ func BenchmarkCPURead(b *testing.B) {
 
 func BenchmarkReadMemory(b *testing.B) {
 	b.ReportAllocs()
-	var r MemoryReader
+	r := Linux().MemoryReader()
 	defer r.Close()
 	for b.Loop() {
 		if _, err := r.Read(); err != nil {
@@ -25,7 +25,7 @@ func BenchmarkReadMemory(b *testing.B) {
 
 func BenchmarkReadNetTotals(b *testing.B) {
 	b.ReportAllocs()
-	var r NetReader
+	r := Linux().NetReader()
 	defer r.Close()
 	for b.Loop() {
 		if _, err := r.Read(); err != nil {
@@ -35,7 +35,7 @@ func BenchmarkReadNetTotals(b *testing.B) {
 }
 
 func BenchmarkCPUReadUsageOnly(b *testing.B) {
-	r := CPUReader{OmitFrequency: true, OmitTemperature: true}
+	r := Linux().CPUReader(CPUConfig{OmitFrequency: true, OmitTemperature: true})
 	defer r.Close()
 	b.ReportAllocs()
 	for b.Loop() {

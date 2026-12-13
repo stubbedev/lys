@@ -63,8 +63,8 @@ func NetRate(name string, prev, now NetTotals, elapsed float64) (Rate, error) {
 }
 
 // ReadNetTotals reads every interface's rx/tx byte totals once.
-func ReadNetTotals() (map[string]NetTotals, error) {
-	var r NetReader
+func (k Kernel) ReadNetTotals() (map[string]NetTotals, error) {
+	r := k.NetReader()
 	defer r.Close()
 	return r.Read()
 }
@@ -74,15 +74,17 @@ func ReadNetTotals() (map[string]NetTotals, error) {
 // sysfs.
 type NetReader struct{ file keptFile }
 
+// NetReader polls the kernel's /proc/net/dev.
+func (k Kernel) NetReader() *NetReader {
+	return &NetReader{file: keptFile{path: filepath.Join(k.proc, "net/dev")}}
+}
+
 // Close releases the descriptor; a later Read opens it again.
 func (r *NetReader) Close() { r.file.Close() }
 
 // Read parses the totals in place. A line that does not parse skips its
 // interface.
 func (r *NetReader) Read() (map[string]NetTotals, error) {
-	if r.file.path == "" {
-		r.file.path = filepath.Join(ProcRoot, "net/dev")
-	}
 	content, err := r.file.read(nil)
 	if err != nil {
 		return nil, err

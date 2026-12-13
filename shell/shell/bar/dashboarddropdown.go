@@ -395,7 +395,7 @@ func (v *dashboardView) network() (widget.Widget, *widget.Box) {
 		connected = r.networkOK && dashboardConnected(r.network)
 		show(lastRx, lastTx)
 	})
-	reader := &sysinfo.NetReader{}
+	reader := v.ctx.Kernel.NetReader()
 	v.closers = append(v.closers, reader.Close)
 	var postedRx, postedTx uint64
 	v.pollers = append(v.pollers, func() func() {
@@ -474,8 +474,8 @@ func (v *dashboardView) systemStats() widget.Widget {
 	usage := func(r *statRing, pct float32, entries []config.ThresholdEntry) {
 		r.set(float64(pct/100), strconv.FormatFloat(float64(pct), 'f', 0, 32), config.EvaluateThresholds(float64(pct), entries).Color())
 	}
-	cpuReader := &sysinfo.CPUReader{Sensor: v.ctx.Config.CPU.TempSensor, OmitFrequency: true}
-	memReader := &sysinfo.MemoryReader{}
+	cpuReader := v.ctx.Kernel.CPUReader(sysinfo.CPUConfig{Sensor: v.ctx.Config.CPU.TempSensor, OmitFrequency: true})
+	memReader := v.ctx.Kernel.MemoryReader()
 	v.closers = append(v.closers, cpuReader.Close, memReader.Close)
 	var posted, sampled dashboardStats
 	v.pollers = append(v.pollers, func() func() {
@@ -499,7 +499,7 @@ func (v *dashboardView) systemStats() widget.Widget {
 			v.diskIn--
 		} else {
 			v.diskIn = dashboardDiskPolls - 1
-			for _, d := range sysinfo.DisksAt(dashboardRootMount) {
+			for _, d := range v.ctx.Kernel.DisksAt(dashboardRootMount) {
 				sampled.disk = roundedPercent(float32(d.UsedBytes) / float32(d.TotalBytes) * 100)
 			}
 		}

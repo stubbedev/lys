@@ -9,12 +9,19 @@ import (
 	"strconv"
 )
 
-// ProcRoot and SysRoot are the procfs and sysfs mounts; tests repoint
-// them at fake trees.
-var (
-	ProcRoot = "/proc"
-	SysRoot  = "/sys"
-)
+// Kernel is where the counters are read: the procfs and sysfs mounts,
+// and how a mounted filesystem's size is asked for.
+type Kernel struct {
+	proc, sys string
+	statfs    func(path string) (total, available uint64, ok bool)
+}
+
+// Linux is the running kernel's procfs and sysfs.
+func Linux() Kernel { return Mounted("/proc", "/sys") }
+
+// Mounted is the kernel whose procfs and sysfs are mounted at proc and
+// sys.
+func Mounted(proc, sys string) Kernel { return Kernel{proc: proc, sys: sys, statfs: statfs} }
 
 // Memory is one /proc/meminfo snapshot, in bytes.
 type Memory struct {
@@ -36,14 +43,19 @@ var memFields = [...]struct {
 }
 
 // ReadMemory parses the meminfo totals once.
-func ReadMemory() (Memory, error) {
-	var r MemoryReader
+func (k Kernel) ReadMemory() (Memory, error) {
+	r := k.MemoryReader()
 	defer r.Close()
 	return r.Read()
 }
 
 // MemoryReader polls the meminfo totals through a kept descriptor.
 type MemoryReader struct{ file keptFile }
+
+// MemoryReader polls the kernel's meminfo.
+func (k Kernel) MemoryReader() *MemoryReader {
+	return &MemoryReader{file: keptFile{path: filepath.Join(k.proc, "meminfo")}}
+}
 
 // Close releases the descriptor; a later Read opens it again.
 func (r *MemoryReader) Close() { r.file.Close() }
@@ -54,9 +66,6 @@ var meminfoLast = []byte("\nSwapFree:")
 // Read parses the totals in place; a missing line is an error, not a
 // zero.
 func (r *MemoryReader) Read() (Memory, error) {
-	if r.file.path == "" {
-		r.file.path = filepath.Join(ProcRoot, "meminfo")
-	}
 	content, err := r.file.read(meminfoLast)
 	if err != nil {
 		return Memory{}, err

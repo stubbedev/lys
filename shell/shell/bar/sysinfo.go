@@ -203,11 +203,11 @@ func (m *pollModule) show(s shown) {
 // newCpu builds the cpu module.
 func newCpu(ctx ModuleContext) (Module, error) {
 	c := ctx.Config.CPU
-	reader := &sysinfo.CPUReader{
+	reader := ctx.Kernel.CPUReader(sysinfo.CPUConfig{
 		Sensor:          c.TempSensor,
 		OmitFrequency:   !strings.Contains(c.Format, "freq"),
 		OmitTemperature: !strings.Contains(c.Format, "temp"),
-	}
+	})
 	read := func() (reading, error) {
 		cpu, err := reader.Read()
 		if err != nil {
@@ -222,7 +222,7 @@ func newCpu(ctx ModuleContext) (Module, error) {
 // newRam builds the ram module.
 func newRam(ctx ModuleContext) (Module, error) {
 	c := ctx.Config.RAM
-	reader := &sysinfo.MemoryReader{}
+	reader := ctx.Kernel.MemoryReader()
 	read := func() (reading, error) {
 		mem, err := reader.Read()
 		if err != nil {
@@ -241,7 +241,7 @@ func newStorage(ctx ModuleContext) (Module, error) {
 	c := ctx.Config.Storage
 	paths := c.MountPoint.Paths
 	read := func() (reading, error) {
-		s, ok := sysinfo.AggregateStorage(sysinfo.DisksAt(paths), paths)
+		s, ok := sysinfo.AggregateStorage(ctx.Kernel.DisksAt(paths), paths)
 		if !ok {
 			return reading{}, nil
 		}

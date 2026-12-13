@@ -28,8 +28,8 @@ type CPUStat struct {
 }
 
 // ReadCPUStat parses /proc/stat's cpu lines.
-func ReadCPUStat() (CPUStat, error) {
-	file := keptFile{path: filepath.Join(ProcRoot, "stat")}
+func (k Kernel) ReadCPUStat() (CPUStat, error) {
+	file := keptFile{path: filepath.Join(k.proc, "stat")}
 	defer file.Close()
 	return readCPUStat(&file, nil)
 }
@@ -147,12 +147,12 @@ func Usage(prev, cur CPUTimes) float32 {
 // /proc/cpuinfo (cpuinfoMHz), else 0. Read passes one cpuinfo for all
 // its cores, so a machine without cpufreq reads /proc/cpuinfo once per
 // poll, not once per core.
-func CoreFrequencyMHz(core int, cpuinfo func() uint64) uint64 {
-	return frequencyMHz(coreFrequencyPath(core), cpuinfo)
+func (k Kernel) CoreFrequencyMHz(core int, cpuinfo func() uint64) uint64 {
+	return frequencyMHz(k.coreFrequencyPath(core), cpuinfo)
 }
 
-func coreFrequencyPath(core int) string {
-	return filepath.Join(SysRoot, "devices/system/cpu", "cpu"+strconv.Itoa(core), "cpufreq/scaling_cur_freq")
+func (k Kernel) coreFrequencyPath(core int) string {
+	return filepath.Join(k.sys, "devices/system/cpu", "cpu"+strconv.Itoa(core), "cpufreq/scaling_cur_freq")
 }
 
 func frequencyMHz(path string, cpuinfo func() uint64) uint64 {
@@ -163,8 +163,8 @@ func frequencyMHz(path string, cpuinfo func() uint64) uint64 {
 }
 
 // cpuinfoMHz is the first MHz line of /proc/cpuinfo, 0 without one.
-func cpuinfoMHz() uint64 {
-	data, err := os.ReadFile(filepath.Join(ProcRoot, "cpuinfo"))
+func (k Kernel) cpuinfoMHz() uint64 {
+	data, err := os.ReadFile(filepath.Join(k.proc, "cpuinfo"))
 	if err != nil {
 		return 0
 	}
@@ -202,9 +202,21 @@ type CPU struct {
 	Cores          []Core
 }
 
+// CPUConfig is what a CPUReader reads.
+type CPUConfig struct {
+	// Sensor is the temp-sensor key: "auto" or a label substring.
+	Sensor string
+	// OmitFrequency and OmitTemperature leave out what the caller does
+	// not show, which is most of a read's cost: a file per core and a
+	// query of the sensor.
+	OmitFrequency, OmitTemperature bool
+}
+
 // CPUReader keeps the previous counters between polls.
 type CPUReader struct {
-	prev CPUStat
+	kernel Kernel
+	config CPUConfig
+	prev   CPUStat
 	// spare is the older counters' storage, for the next read.
 	spare []CPUTimes
 	// frequencies are the cores' cpufreq attributes, held open.
@@ -213,12 +225,11 @@ type CPUReader struct {
 	// costs hundreds of syscalls, so only a failed read scans again.
 	sensorPath string
 	stat       keptFile
-	// Sensor is the temp-sensor key: "auto" or a label substring.
-	Sensor string
-	// OmitFrequency and OmitTemperature leave out what the caller does
-	// not show, which is most of a read's cost: a file per core and a
-	// query of the sensor.
-	OmitFrequency, OmitTemperature bool
+}
+
+// CPUReader polls the kernel's CPU counters for what config asks.
+func (k Kernel) CPUReader(config CPUConfig) *CPUReader {
+	return &CPUReader{kernel: k, config: config, stat: keptFile{path: filepath.Join(k.proc, "stat")}}
 }
 
 // Close releases what the reader keeps open; a later Read opens it again.
@@ -231,15 +242,12 @@ func (r *CPUReader) Close() {
 
 // Read samples the counters, frequencies, and temperature.
 func (r *CPUReader) Read() (CPU, error) {
-	if r.stat.path == "" {
-		r.stat.path = filepath.Join(ProcRoot, "stat")
-	}
 	stat, err := readCPUStat(&r.stat, r.spare)
 	if err != nil {
 		return CPU{}, err
 	}
 	out := CPU{UsagePercent: Usage(r.prev.Global, stat.Global), Cores: make([]Core, 0, len(stat.Cores))}
-	var cpuinfo lazyMHz
+	cpuinfo := lazyMHz{kernel: r.kernel}
 	var sum uint64
 	busiest := -1
 	for i, cur := range stat.Cores {
@@ -248,7 +256,7 @@ func (r *CPUReader) Read() (CPU, error) {
 			prev = r.prev.Cores[i]
 		}
 		core := Core{UsagePercent: Usage(prev, cur)}
-		if !r.OmitFrequency {
+		if !r.config.OmitFrequency {
 			core.FrequencyMHz = r.frequencyMHz(i, &cpuinfo)
 		}
 		out.Cores = append(out.Cores, core)
@@ -264,7 +272,7 @@ func (r *CPUReader) Read() (CPU, error) {
 		out.BusiestCoreFreqMHz = out.Cores[busiest].FrequencyMHz
 	}
 	r.spare, r.prev = r.prev.Cores, stat
-	if !r.OmitTemperature {
+	if !r.config.OmitTemperature {
 		out.TemperatureC, out.HasTemperature = r.temperature()
 	}
 	return out, nil
@@ -272,7 +280,7 @@ func (r *CPUReader) Read() (CPU, error) {
 
 func (r *CPUReader) frequencyMHz(core int, cpuinfo *lazyMHz) uint64 {
 	for len(r.frequencies) <= core {
-		r.frequencies = append(r.frequencies, keptAttr{path: coreFrequencyPath(len(r.frequencies))})
+		r.frequencies = append(r.frequencies, keptAttr{path: r.kernel.coreFrequencyPath(len(r.frequencies))})
 	}
 	if khz, err := r.frequencies[core].readUint(); err == nil {
 		return khz / 1000
@@ -282,13 +290,14 @@ func (r *CPUReader) frequencyMHz(core int, cpuinfo *lazyMHz) uint64 {
 
 // lazyMHz is cpuinfoMHz read at most once, when a core first needs it.
 type lazyMHz struct {
-	read bool
-	mhz  uint64
+	kernel Kernel
+	read   bool
+	mhz    uint64
 }
 
 func (l *lazyMHz) get() uint64 {
 	if !l.read {
-		l.read, l.mhz = true, cpuinfoMHz()
+		l.read, l.mhz = true, l.kernel.cpuinfoMHz()
 	}
 	return l.mhz
 }
@@ -303,7 +312,7 @@ func (r *CPUReader) temperature() (float32, bool) {
 	}
 	var temp float32
 	var ok bool
-	r.sensorPath, temp, ok = findSensor(r.Sensor)
+	r.sensorPath, temp, ok = r.kernel.findSensor(r.config.Sensor)
 	return temp, ok
 }
 
@@ -322,9 +331,9 @@ type sensorInput struct {
 // input number. Only the labels are read: reading an input queries its
 // device (an NVMe drive or a Wi-Fi card wakes to answer), so that waits
 // for the one input a lookup settles on.
-func sensorInputs() []sensorInput {
+func (k Kernel) sensorInputs() []sensorInput {
 	var out []sensorInput
-	dirs, _ := filepath.Glob(filepath.Join(SysRoot, "class/hwmon/hwmon*"))
+	dirs, _ := filepath.Glob(filepath.Join(k.sys, "class/hwmon/hwmon*"))
 	sort.Strings(dirs)
 	for _, dir := range dirs {
 		chip := readLine(filepath.Join(dir, "name"))
@@ -363,14 +372,14 @@ func sensorInputs() []sensorInput {
 // each pattern in turn. A sensor is an input that reads; of inputs
 // sharing a label the first that reads is the sensor. Without any
 // hwmon sensor, thermal_zone0 stands in, unlabeled.
-func CPUTemperature(sensor string) (float32, bool) {
-	_, temp, ok := findSensor(sensor)
+func (k Kernel) CPUTemperature(sensor string) (float32, bool) {
+	_, temp, ok := k.findSensor(sensor)
 	return temp, ok
 }
 
 // findSensor is CPUTemperature, also naming the input that answered.
-func findSensor(sensor string) (path string, temp float32, ok bool) {
-	inputs := sensorInputs()
+func (k Kernel) findSensor(sensor string) (path string, temp float32, ok bool) {
+	inputs := k.sensorInputs()
 	find := func(pattern string) (string, float32, bool) {
 		for _, in := range inputs {
 			if !strings.Contains(strings.ToLower(in.label), pattern) {
@@ -381,7 +390,7 @@ func findSensor(sensor string) (path string, temp float32, ok bool) {
 			}
 		}
 		if pattern == "" {
-			zone := filepath.Join(SysRoot, "class/thermal/thermal_zone0/temp")
+			zone := filepath.Join(k.sys, "class/thermal/thermal_zone0/temp")
 			if temp, ok := readMilliCelsius(zone); ok {
 				return zone, temp, true
 			}

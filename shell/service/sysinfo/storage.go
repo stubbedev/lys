@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/procstat"
 	"golang.org/x/sys/unix"
 )
@@ -30,19 +31,19 @@ var ignoredFilesystems = map[string]bool{
 // Disks reads /proc/mounts: the
 // ignored filesystems and mount points under /sys, /proc, and /run
 // (except /run/media) are skipped, one disk per mount point, and a
-// filesystem statvfs reports as empty is left out.
-func Disks() []Disk { return disks(func(string) bool { return true }) }
+// filesystem statfs reports as empty is left out.
+func (k Kernel) Disks() []Disk { return k.disks(func(string) bool { return true }) }
 
-// DisksAt is Disks for the mount points in paths: statvfs on any other
+// DisksAt is Disks for the mount points in paths: statfs on any other
 // mount would only cost a syscall, and can wake a sleeping or remote one.
-func DisksAt(paths []string) []Disk {
-	return disks(func(mount string) bool {
+func (k Kernel) DisksAt(paths []string) []Disk {
+	return k.disks(func(mount string) bool {
 		return slices.ContainsFunc(paths, func(p string) bool { return mount == p || mount == filepath.Clean(p) })
 	})
 }
 
-func disks(wanted func(mount string) bool) []Disk {
-	data, err := os.ReadFile(filepath.Join(ProcRoot, "mounts"))
+func (k Kernel) disks(wanted func(mount string) bool) []Disk {
+	data, err := os.ReadFile(filepath.Join(k.proc, "mounts"))
 	if err != nil {
 		return nil
 	}
@@ -64,7 +65,7 @@ func disks(wanted func(mount string) bool) []Disk {
 		if !wanted(file) {
 			continue
 		}
-		total, available, ok := statvfs(file)
+		total, available, ok := k.statfs(file)
 		if !ok {
 			continue
 		}
@@ -74,14 +75,17 @@ func disks(wanted func(mount string) bool) []Disk {
 	return out
 }
 
-// statvfs is block size times blocks and times
+// statfs is block size times blocks and times
 // available blocks; a zero total is no disk.
-var statvfs = func(path string) (total, available uint64, ok bool) {
+func statfs(path string) (total, available uint64, ok bool) {
 	var st unix.Statfs_t
 	if err := unix.Statfs(path, &st); err != nil {
 		return 0, 0, false
 	}
-	bsize := uint64(st.Bsize)
+	bsize, err := intconv.Exact[uint64](st.Bsize)
+	if err != nil {
+		return 0, 0, false
+	}
 	total = bsize * st.Blocks
 	if total == 0 {
 		return 0, 0, false

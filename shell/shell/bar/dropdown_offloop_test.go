@@ -311,8 +311,8 @@ func TestClosedDropdownsAskNothingOfTheirServices(t *testing.T) {
 }
 
 func TestDashboardPollSamplesOffTheLoopAndPostsOnlyChanges(t *testing.T) {
-	fixedProc(t)
 	ctx := styledContext(t, config.Defaults())
+	ctx.Kernel = fixedProc(t)
 	a := apptest.Run(t)
 	v := openView(t, ctx, dashboardDropdown).(*dashboardView)
 	v.sample()

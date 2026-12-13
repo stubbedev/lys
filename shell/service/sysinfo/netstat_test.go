@@ -51,27 +51,28 @@ func TestNetRate(t *testing.T) {
 	}
 }
 
-func fakeNetDev(t *testing.T, body string) {
+func fakeNetDev(t *testing.T, body string) Kernel {
 	t.Helper()
-	fakeProc(t, "", "")
-	path := filepath.Join(ProcRoot, "net/dev")
+	k := procOnly(t, "", "")
+	path := filepath.Join(k.proc, "net/dev")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	return k
 }
 
 func TestReadNetTotals(t *testing.T) {
-	fakeNetDev(t, "Inter-|   Receive\n face |bytes    packets\n"+
+	k := fakeNetDev(t, "Inter-|   Receive\n face |bytes    packets\n"+
 		"    lo: 100 1 0 0 0 0 0 0 10 2 0 0 0 0 0 0\n"+
 		" wlan0:2048 5 0 0 0 0 0 0 4096 6 0 0 0 0 0 0\n"+
 		"eth0:1: 7 0 0 0 0 0 0 0 8 0 0 0 0 0 0 0\n"+
 		" broken: nope 5 0 0 0 0 0 0 4096 6 0 0 0 0 0 0\n"+
 		" badtx: 1 5 0 0 0 0 0 0 nope 6 0 0 0 0 0 0\n"+
 		" short: 1 2 3\n")
-	totals, err := ReadNetTotals()
+	totals, err := k.ReadNetTotals()
 	if err != nil {
 		t.Fatalf("ReadNetTotals: %v", err)
 	}
@@ -86,8 +87,7 @@ func TestReadNetTotals(t *testing.T) {
 }
 
 func TestReadNetTotalsWithoutTheFile(t *testing.T) {
-	fakeProc(t, "", "")
-	if _, err := ReadNetTotals(); err == nil {
+	if _, err := procOnly(t, "", "").ReadNetTotals(); err == nil {
 		t.Error("missing net/dev: want an error")
 	}
 }

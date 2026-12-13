@@ -342,8 +342,8 @@ func TestDashboardPollCounts(t *testing.T) {
 	if raceEnabled {
 		t.Skip("the race detector's own allocations and reads swamp the count")
 	}
-	fixedProc(t)
 	ctx := styledContext(t, config.Defaults())
+	ctx.Kernel = fixedProc(t)
 	v := openView(t, ctx, noRadiosDashboard).(*dashboardView)
 	v.poll()
 	v.diskIn = 0
@@ -363,7 +363,7 @@ func TestDashboardPollCounts(t *testing.T) {
 	}
 }
 
-func fixedProc(t *testing.T) {
+func fixedProc(t *testing.T) sysinfo.Kernel {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "net"), 0o700); err != nil {
@@ -379,9 +379,7 @@ func fixedProc(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	proc, sys := sysinfo.ProcRoot, sysinfo.SysRoot
-	sysinfo.ProcRoot, sysinfo.SysRoot = dir, t.TempDir()
-	t.Cleanup(func() { sysinfo.ProcRoot, sysinfo.SysRoot = proc, sys })
+	return sysinfo.Mounted(dir, t.TempDir())
 }
 
 func procReads(t *testing.T, fn func()) int64 {
