@@ -253,7 +253,7 @@ func TestFollowDirWaitsForTheLoopToApply(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		followDir(src, testMounts, dir, FilesAndFolders, func(u dirUpdate) <-chan struct{} {
+		followDir(src, watchedDir{testMounts, dir, FilesAndFolders}, func(u dirUpdate) <-chan struct{} {
 			ran := make(chan struct{})
 			loop.invoke(func() {
 				names += len(u.changes)
@@ -301,7 +301,7 @@ func TestFollowDirEndsWhileTheLoopHoldsItsUpdate(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		followDir(src, testMounts, browsertest.Tree(t), FilesAndFolders, func(dirUpdate) <-chan struct{} { return make(chan struct{}) })
+		followDir(src, watchedDir{testMounts, browsertest.Tree(t), FilesAndFolders}, func(dirUpdate) <-chan struct{} { return make(chan struct{}) })
 	}()
 	src.note("a.txt")
 	waittest.Until(t, func() bool { return len(src.ticks) == 0 }, "the follower to take the burst")

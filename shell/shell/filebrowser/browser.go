@@ -876,7 +876,7 @@ func (c *Browser) watch(dir string) {
 }
 
 func (c *Browser) followWatched(w watchSource, dir string, s *session) {
-	followDir(w, c.mounts, dir, s.kinds, func(u dirUpdate) <-chan struct{} {
+	followDir(w, watchedDir{c.mounts, dir, s.kinds}, func(u dirUpdate) <-chan struct{} {
 		ran := make(chan struct{})
 		c.d.Invoke(func() {
 			defer close(ran)
@@ -912,16 +912,16 @@ type dirUpdate struct {
 	rescan  bool
 }
 
-// followDir states every burst of changes src reports in dir, off the
+// followDir states every burst of changes src reports in w, off the
 // loop, and hands it to apply, until src closes. It takes the next
 // burst only once the channel apply returns closes, the update applied:
 // changes coming meanwhile merge in src, so a stream of them is applied
 // at the rate the loop applies them, never queued one apply each.
-func followDir(src changeSource, mounts *vfs.Mounts, dir string, kinds Kinds, apply func(dirUpdate) <-chan struct{}) {
+func followDir(src changeSource, w watchedDir, apply func(dirUpdate) <-chan struct{}) {
 	ticks := src.Changed()
 	for range ticks {
 		for {
-			u, ok := stateBatch(src.Take(), mounts, dir, kinds)
+			u, ok := w.stateBatch(src.Take())
 			if !ok {
 				break
 			}
@@ -937,7 +937,7 @@ func followDir(src changeSource, mounts *vfs.Mounts, dir string, kinds Kinds, ap
 }
 
 // stateBatch is the update a batch makes, false for an empty one.
-func stateBatch(b fswatch.Batch, mounts *vfs.Mounts, dir string, kinds Kinds) (dirUpdate, bool) {
+func (w watchedDir) stateBatch(b fswatch.Batch) (dirUpdate, bool) {
 	switch {
 	case b.Rescan:
 		return dirUpdate{rescan: true}, true
@@ -946,7 +946,7 @@ func stateBatch(b fswatch.Batch, mounts *vfs.Mounts, dir string, kinds Kinds) (d
 		for i, e := range b.Events {
 			names[i] = e.Name
 		}
-		return dirUpdate{changes: statChanges(mounts, dir, names, kinds)}, true
+		return dirUpdate{changes: w.statChanges(names)}, true
 	}
 	return dirUpdate{}, false
 }
@@ -1193,7 +1193,7 @@ func (c *Browser) views(u *ui) widget.Widget {
 		grips[i], cols[i] = c.columnGrip(i), c.sortButton(u, intconv.Clamp[SortColumn](i+1))
 	}
 	u.columns = cols
-	u.colHeader = newColumnRow("file-chooser-colheader", rowShape{pad: viewsInset() + th.Padding, spacing: columnGap()}, nil, lead, cols, grips, c.columns)
+	u.colHeader = newColumnRow("file-chooser-colheader", rowShape{pad: viewsInset() + th.Padding, spacing: columnGap()}, rowCells{lead: lead, cols: cols, gaps: grips}, c.columns)
 
 	u.list = widget.NewList[widget.Widget](rows{c, false}, ListRowH)
 	u.list.AddClass("file-chooser-list")
@@ -1389,7 +1389,7 @@ func (c *Browser) fileRow(e Entry) widget.Widget {
 	shape := rowShape{pad: th.Padding, spacing: columnGap(), iconPx: rowIconPx, iconGap: th.Spacing}
 	var row *columnRow
 	icon := c.entryIcon(e, rowIconPx, func(w widget.Widget) { row.setIcon(w) })
-	row = newColumnRow("file-chooser-row", shape, icon, lead, cells, [3]widget.Widget{}, c.columns)
+	row = newColumnRow("file-chooser-row", shape, rowCells{icon: icon, lead: lead, cols: cells}, c.columns)
 	return row
 }
 
@@ -1430,7 +1430,7 @@ func (c *Browser) entryIcon(e Entry, px int, set func(widget.Widget)) widget.Wid
 	}
 	mimeType := c.d.MIME.TypeByName(e.Name())
 	if !vfs.IsRemote(e.Path) {
-		return c.thumb(e.Path, px, c.d.MIME.FileIcon(mimeType), set, func(ctx context.Context, th *thumbnail.Thumbnailer, px int) (thumbnail.Raster, error) {
+		return c.thumb(thumbKey{e.Path, px}, c.d.MIME.FileIcon(mimeType), set, func(ctx context.Context, th *thumbnail.Thumbnailer, px int) (thumbnail.Raster, error) {
 			return th.Square(ctx, e.Path, mimeType, px)
 		})
 	}
@@ -1440,7 +1440,7 @@ func (c *Browser) entryIcon(e Entry, px int, set func(widget.Widget)) widget.Wid
 	r := thumbnail.Remote{URI: vfs.URI(e.Path), Modified: e.Modified, Size: e.Size, Fetch: func(ctx context.Context) (string, error) {
 		return c.fetchCopy(ctx, e)
 	}}
-	return c.thumb(e.Path, px, c.d.MIME.FileIcon(mimeType), set, func(ctx context.Context, th *thumbnail.Thumbnailer, px int) (thumbnail.Raster, error) {
+	return c.thumb(thumbKey{e.Path, px}, c.d.MIME.FileIcon(mimeType), set, func(ctx context.Context, th *thumbnail.Thumbnailer, px int) (thumbnail.Raster, error) {
 		return th.SquareRemote(ctx, r, mimeType, px)
 	})
 }

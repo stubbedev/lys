@@ -127,23 +127,22 @@ func (s *thumbSlot) Paint(cv *render.Canvas) {
 	s.want(s)
 }
 
-// thumb is the file at path's thumbnail, a px square, when a lookup
-// found it, else the themed icon named fallback, which set replaces
+// thumb is key's thumbnail, the file at its path a px square, when a
+// lookup found it, else the themed icon named fallback, which set replaces
 // with the thumbnail when it lands; each file is looked up once per
 // browse however often its row is rebuilt, and every row draws the one
 // raster. The lookups run thumbnail.Workers at a time, those of the
 // rows in view first and only theirs: a lookup whose row left the view
 // is let go of, and one running is stopped. A lookup that ends after
 // its browse did lands nowhere: its raster is freed at once.
-func (c *Browser) thumb(path string, px int, fallback string, set func(widget.Widget), make thumbMaker) widget.Widget {
-	key := thumbKey{path, px}
+func (c *Browser) thumb(key thumbKey, fallback string, set func(widget.Widget), make thumbMaker) widget.Widget {
 	ts := c.thumbs
-	again := func() { set(c.thumb(path, px, fallback, set, make)) }
+	again := func() { set(c.thumb(key, fallback, set, make)) }
 	done, landed := ts.found.Get(key)
 	if landed && done != nil {
 		return c.thumbPicture(ts, key, done.Image, again)
 	}
-	icon := widget.NewThemeIcon(fallback, px)
+	icon := widget.NewThemeIcon(fallback, key.px)
 	if landed || ts.ctx.Err() != nil {
 		return icon
 	}

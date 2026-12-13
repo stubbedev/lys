@@ -133,7 +133,7 @@ func follow(t *testing.T, dir string) followCount {
 	f := followCount{updates: make(chan dirUpdate, 1024)}
 	done := make(chan struct{})
 	go func() {
-		followDir(w, testMounts, dir, FilesAndFolders, func(u dirUpdate) <-chan struct{} {
+		followDir(w, watchedDir{testMounts, dir, FilesAndFolders}, func(u dirUpdate) <-chan struct{} {
 			f.updates <- u
 			return applied
 		})
@@ -222,7 +222,7 @@ func TestChangesWaitForTheListing(t *testing.T) {
 	s.request = func(string) {}
 	s.reload()
 	browsertest.Touch(t, root, "late.txt")
-	if s.applyChanges(root, statChanges(testMounts, root, []string{"late.txt"}, s.kinds)) {
+	if s.applyChanges(root, watchedDir{testMounts, root, s.kinds}.statChanges([]string{"late.txt"})) {
 		t.Error("a change applied while the listing was read")
 	}
 	if !s.setListing(root, listing{entries: slices.Clone(s.all), hidden: s.hiddenNames}) {
@@ -234,7 +234,7 @@ func TestChangesWaitForTheListing(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".hidden"), []byte("late.txt\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s.applyChanges(root, statChanges(testMounts, root, []string{".hidden"}, s.kinds))
+	s.applyChanges(root, watchedDir{testMounts, root, s.kinds}.statChanges([]string{".hidden"}))
 	if slices.Contains(names(s.entries), "late.txt") {
 		t.Errorf("a name .hidden lists is shown: %v", names(s.entries))
 	}
@@ -261,7 +261,7 @@ func TestLostChangesRescanOnce(t *testing.T) {
 	}
 	close(src.ticks)
 	var updates []dirUpdate
-	followDir(src, testMounts, browsertest.Tree(t), FilesAndFolders, func(u dirUpdate) <-chan struct{} {
+	followDir(src, watchedDir{testMounts, browsertest.Tree(t), FilesAndFolders}, func(u dirUpdate) <-chan struct{} {
 		updates = append(updates, u)
 		return applied
 	})

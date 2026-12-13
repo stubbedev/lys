@@ -264,15 +264,23 @@ type dirChange struct {
 	hidden  map[string]bool
 }
 
-// statChanges states the names of a change batch in dir; safe off the
+// watchedDir is a folder followed on disk: where it is, the
+// filesystems it lies on, and the kinds of entry it lists.
+type watchedDir struct {
+	mounts *vfs.Mounts
+	dir    string
+	kinds  Kinds
+}
+
+// statChanges states the names of a change batch in w; safe off the
 // loop.
-func statChanges(mounts *vfs.Mounts, dir string, names []string, kinds Kinds) []dirChange {
+func (w watchedDir) statChanges(names []string) []dirChange {
 	changes := make([]dirChange, len(names))
 	for i, name := range names {
-		e, ok := statEntry(mounts, vfs.Join(dir, name), kinds)
+		e, ok := statEntry(w.mounts, vfs.Join(w.dir, name), w.kinds)
 		changes[i] = dirChange{name: name, entry: e, present: ok}
 		if name == ".hidden" {
-			changes[i].hidden = hiddenNames(mounts, dir)
+			changes[i].hidden = hiddenNames(w.mounts, w.dir)
 		}
 	}
 	return changes

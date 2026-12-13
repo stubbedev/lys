@@ -140,13 +140,19 @@ func shownColumns(w, spacing int, widths [3]int) [3]bool {
 // lead's width; pad insets the contents on both sides.
 type columnRow struct {
 	widget.Base
-	icon   widget.Widget
-	lead   widget.Widget
-	cols   [3]widget.Widget
-	gaps   [3]widget.Widget
+	rowCells
 	widths [3]int
 	shape  rowShape
 	kids   []widget.Widget
+}
+
+// rowCells are a columnRow's cells: the icon (nil for none), the lead,
+// the three columns and the gaps before them (nil for none).
+type rowCells struct {
+	icon widget.Widget
+	lead widget.Widget
+	cols [3]widget.Widget
+	gaps [3]widget.Widget
 }
 
 // rowShape is a columnRow's fixed geometry: its inset on both sides,
@@ -157,8 +163,8 @@ type rowShape struct {
 	iconPx, iconGap int
 }
 
-func newColumnRow(class string, shape rowShape, icon, lead widget.Widget, cols, gaps [3]widget.Widget, widths [3]int) *columnRow {
-	r := &columnRow{icon: icon, lead: lead, cols: cols, gaps: gaps, widths: widths, shape: shape, kids: make([]widget.Widget, 0, 2+2*len(cols))}
+func newColumnRow(class string, shape rowShape, cells rowCells, widths [3]int) *columnRow {
+	r := &columnRow{rowCells: cells, widths: widths, shape: shape, kids: make([]widget.Widget, 0, 2+2*len(cells.cols))}
 	r.AddClass(class)
 	r.relink()
 	return r
