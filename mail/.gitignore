@@ -1,0 +1,9 @@
+/lys-mail
+/lys-mail-body
+/dist
+/result
+*.test
+/.direnv
+/debbuild
+/rpmbuild
+/lys-mail-*-linux.tar.gz
