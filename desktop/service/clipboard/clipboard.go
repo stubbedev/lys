@@ -158,10 +158,10 @@ func Start(a *app.Application, history *History, stores Stores) (*Clipboard, err
 func start(dev selectionDevice, invoke func(func()), history *History, stores Stores) *Clipboard {
 	c := &Clipboard{history: history, dev: dev, invoke: invoke, pins: stores.Pinned, serving: map[app.Selection]*serving{}}
 	if stores.Pinned != nil {
-		history.restore(stores.Pinned.Records(), true)
+		history.restore(stores.Pinned.Records(), pinnedShelf)
 	}
 	if stores.History != nil {
-		history.restore(stores.History.Records(), false)
+		history.restore(stores.History.Records(), historyShelf)
 		c.startSaver(stores.History)
 	}
 	dev.watch(c.selectionChanged)
@@ -187,7 +187,7 @@ func (c *Clipboard) Forget(id uint64) bool {
 	c.changedLocked()
 	c.mu.Unlock()
 	if pinned {
-		if err := c.store(c.pins, true); err != nil {
+		if err := c.store(c.pins, pinnedShelf); err != nil {
 			log.Printf("clipboard: forgetting pinned entry %d: %v", id, err)
 		}
 	}
@@ -399,8 +399,10 @@ func (c *Clipboard) Close() {
 		r.discard()
 	}
 	c.reads = nil
-	if err := c.stopSaver(true); err != nil {
-		log.Printf("clipboard: saving the history on close: %v", err)
+	if sv := c.stopSaver(); sv != nil {
+		if err := c.store(sv.store, historyShelf); err != nil {
+			log.Printf("clipboard: saving the history on close: %v", err)
+		}
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()

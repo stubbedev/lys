@@ -31,7 +31,7 @@ func (c *Clipboard) Pin(id uint64) error {
 	if err != nil {
 		return fmt.Errorf("clipboard: pin entry %d: %w", id, err)
 	}
-	if err := c.store(c.pins, true); err != nil {
+	if err := c.store(c.pins, pinnedShelf); err != nil {
 		c.mu.Lock()
 		c.history.Unpin(id)
 		c.mu.Unlock()
@@ -54,7 +54,7 @@ func (c *Clipboard) Unpin(id uint64) error {
 		return nil
 	}
 	c.changed()
-	if err := c.store(c.pins, true); err != nil {
+	if err := c.store(c.pins, pinnedShelf); err != nil {
 		return fmt.Errorf("clipboard: unpin entry %d: %w", id, err)
 	}
 	return nil
@@ -111,14 +111,13 @@ func (c *Clipboard) load(id uint64) {
 	}
 }
 
-// store writes the pinned or the unpinned entries to s as they stand.
-// One store runs at a time, so a later state never lands under an
-// earlier one.
-func (c *Clipboard) store(s *Store, pinned bool) error {
+// store writes the entries on one shelf to s as they stand. One store
+// runs at a time, so a later state never lands under an earlier one.
+func (c *Clipboard) store(s *Store, on shelf) error {
 	c.storing.Lock()
 	defer c.storing.Unlock()
 	c.mu.Lock()
-	held := c.history.held(pinned)
+	held := c.history.held(on)
 	c.mu.Unlock()
 	defer func() {
 		for _, e := range held {
@@ -174,7 +173,9 @@ func (c *Clipboard) SetPersist(store *Store) error {
 		c.mu.Lock()
 		c.history.dropUnloaded()
 		c.mu.Unlock()
-		return c.stopSaver(false)
+		if sv := c.stopSaver(); sv != nil {
+			return sv.store.Sync(nil)
+		}
 	}
 	return nil
 }
@@ -187,16 +188,16 @@ func (c *Clipboard) startSaver(store *Store) {
 	go func() {
 		defer close(sv.done)
 		for range sv.dirty {
-			if err := c.store(sv.store, false); err != nil {
+			if err := c.store(sv.store, historyShelf); err != nil {
 				log.Printf("clipboard: saving the history: %v", err)
 			}
 		}
 	}()
 }
 
-// stopSaver ends the saver, then either saves the history one last
-// time (keep) or empties its store.
-func (c *Clipboard) stopSaver(keep bool) error {
+// stopSaver ends the saver, if one runs, and hands it back for its
+// store to be saved to one last time or emptied.
+func (c *Clipboard) stopSaver() *saver {
 	c.mu.Lock()
 	sv := c.saver
 	c.saver = nil
@@ -204,14 +205,10 @@ func (c *Clipboard) stopSaver(keep bool) error {
 		close(sv.dirty)
 	}
 	c.mu.Unlock()
-	if sv == nil {
-		return nil
+	if sv != nil {
+		<-sv.done
 	}
-	<-sv.done
-	if keep {
-		return c.store(sv.store, false)
-	}
-	return sv.store.Sync(nil)
+	return sv
 }
 
 func (c *Clipboard) changed() {

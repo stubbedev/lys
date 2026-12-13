@@ -125,7 +125,7 @@ func TestRecopyingAPinnedEntryKeepsItsPinAndID(t *testing.T) {
 func TestARestoredEntryIsMatchedByItsDigest(t *testing.T) {
 	h := defaultHistory(t)
 	data := []byte("restored")
-	h.restore([]Record{{Digest: DigestOf(data), Mime: textMime, Size: len(data)}}, true)
+	h.restore([]Record{{Digest: DigestOf(data), Mime: textMime, Size: len(data)}}, pinnedShelf)
 	if got := pinnedTexts(h); len(got) != 0 {
 		t.Fatalf("an entry without its bytes is listed: %v", got)
 	}

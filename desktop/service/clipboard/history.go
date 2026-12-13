@@ -552,9 +552,9 @@ func (h *History) SetPinnedBudget(budget int) error {
 // each most recent first, each held until the snapshot is released.
 func (h *History) Entries() *Snapshot {
 	s := &Snapshot{entries: make([]Entry, 0, len(h.entries))}
-	for _, pinned := range [...]bool{true, false} {
+	for _, on := range shelves {
 		for _, e := range h.entries {
-			if e.pinned != pinned || e.p == nil {
+			if e.shelf() != on || e.p == nil {
 				continue
 			}
 			e.p.hold()
@@ -672,10 +672,30 @@ func (h *History) Unpin(id uint64) bool {
 	return true
 }
 
-// restore adds entries a Store holds, oldest last, without their bytes.
-func (h *History) restore(records []Record, pinned bool) {
+// shelf is where an entry stands: in the history, or with the pinned
+// entries, each kept in a Store of its own.
+type shelf uint8
+
+const (
+	historyShelf shelf = iota
+	pinnedShelf
+)
+
+// shelves are both, in the order a snapshot lists them.
+var shelves = [...]shelf{pinnedShelf, historyShelf}
+
+func (e stored) shelf() shelf {
+	if e.pinned {
+		return pinnedShelf
+	}
+	return historyShelf
+}
+
+// restore adds entries the Store of on holds, oldest last, without
+// their bytes.
+func (h *History) restore(records []Record, on shelf) {
 	for _, r := range records {
-		e := stored{id: h.nextID, mime: r.Mime, size: r.Size, digest: r.Digest, summed: true, pinned: pinned}
+		e := stored{id: h.nextID, mime: r.Mime, size: r.Size, digest: r.Digest, summed: true, pinned: on == pinnedShelf}
 		h.nextID++
 		h.entries = append(h.entries, e)
 		h.account(e, 1)
@@ -724,12 +744,12 @@ type heldEntry struct {
 	summed bool
 }
 
-// held lists the pinned or the unpinned entries in order, holding the
-// bytes of those in memory.
-func (h *History) held(pinned bool) []heldEntry {
+// held lists the entries on one shelf in order, holding the bytes of
+// those in memory.
+func (h *History) held(on shelf) []heldEntry {
 	var out []heldEntry
 	for _, e := range h.entries {
-		if e.pinned != pinned {
+		if e.shelf() != on {
 			continue
 		}
 		if e.p != nil {
