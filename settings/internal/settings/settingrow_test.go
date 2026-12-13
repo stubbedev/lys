@@ -563,3 +563,37 @@ func TestASizeSlidersRowLeavesItsDescriptionItsLine(t *testing.T) {
 		}
 	}
 }
+
+// Popup Layer's description ran four narrow rows beside its segments at
+// the default width, where its whole line takes two: the item counted
+// the rows its control cut as if the control stood at the top, while it
+// stands centred on the text. A row's control beside its text costs the
+// description one row at most, on every row of the page.
+func TestARowsControlBesideItsTextCostsItsDescriptionOneRowAtMost(t *testing.T) {
+	win := laidOutPage(t, "", "notifications", windowWidth)
+	for _, d := range win.page.advanced {
+		d.setOpen(true)
+	}
+	layOut(win, windowWidth)
+	checked := 0
+	for _, r := range win.page.rows {
+		if !shown(r) || r.Description() == "" || r.ControlFit() == widget.ItemControlWide {
+			continue
+		}
+		label := rowDescription(r)
+		desc, ctl := label.Bounds(), boundsOf(r.ctl)
+		if ctl.Y >= desc.Y+desc.H {
+			continue
+		}
+		checked++
+		bare := win.k.row(r.Title(), r.Description())
+		themed(win.k, bare).Arrange(render.Rect{W: r.Bounds().W, H: 600})
+		line := label.Measure(widget.Column, 1<<20).Nat
+		if rows, whole := desc.H/line, rowDescription(bare).Bounds().H/line; rows > whole+1 {
+			t.Errorf("%s's description takes %d rows beside its control, %d on its whole line", r.path, rows, whole)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no row of the page stands its control beside its description")
+	}
+}

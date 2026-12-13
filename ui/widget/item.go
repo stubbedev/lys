@@ -177,7 +177,7 @@ func (l *itemLine) lay(w int) itemLineBoxes {
 		b.media = render.Rect{W: mw, H: mediaH}
 		x = mw + itemLineGap
 	}
-	aw, place := l.actionsWidth(w - x)
+	aw, place := l.actionsWidth(w-x, mediaH)
 	under := place != actionsBeside
 	actH := 0
 	if aw > 0 {
@@ -190,28 +190,16 @@ func (l *itemLine) lay(w int) itemLineBoxes {
 		besideH = actH
 	}
 	textW, fullW := max(0, end-x), max(0, w-x)
-	title := it.titleWidget()
-	lineH := measureChild(l, title, Column, textW).Nat
-	titleH := l.titleHeight(textW, lineH)
+	h := l.headAt(textW, fullW, besideH, mediaH)
 	descOn := IsVisible(it.desc)
-	head := titleH
-	if descOn {
-		it.desc.setFlow(labelFlow{})
-		head += itemTextGap + measureChild(l, it.desc, Column, textW).Nat
-	}
-	rowH := max(head, besideH, mediaH)
-	headY := (rowH - head) / 2
-	b.media.Y = (rowH - mediaH) / 2
-	b.actions.Y = (rowH - besideH) / 2
+	b.media.Y = (h.rowH - mediaH) / 2
+	b.actions.Y = (h.rowH - besideH) / 2
 	actBottom := b.actions.Y + besideH
-	b.title = render.Rect{X: x, Y: headY - (lineH-titleH)/2, W: textW, H: lineH}
-	y := headY + titleH
+	b.title = render.Rect{X: x, Y: h.headY - (h.lineH-h.titleH)/2, W: textW, H: h.lineH}
+	y := h.headY + h.titleH
 	if descOn {
 		y += itemTextGap
-		if beside := actBottom - y; besideH > 0 && beside > 0 {
-			lh := it.desc.lineBox(it.desc.style(it.desc))
-			b.flow = labelFlow{cut: fullW - textW, rows: (beside + lh - 1) / max(lh, 1)}
-		}
+		b.flow = h.flow
 		it.desc.setFlow(b.flow)
 		dh := measureChild(l, it.desc, Column, fullW).Nat
 		b.desc = render.Rect{X: x, Y: y, W: fullW, H: dh}
@@ -237,6 +225,41 @@ func (l *itemLine) lay(w int) itemLineBoxes {
 	}
 	b.h = max(y, actBottom, b.media.Y+mediaH)
 	return b
+}
+
+// itemHead is the head of a line laid out with its text textW wide:
+// the title's line and the height it takes, the head (the title over
+// the description wrapped at textW), the line's height with the actions
+// and the media centred on it, where the head starts, and how the
+// description runs around the actions.
+type itemHead struct {
+	lineH, titleH, rowH, headY int
+	flow                       labelFlow
+}
+
+// headAt is the head of the line with its text textW of fullW wide,
+// actions besideH tall beside the text and media mediaH tall: the
+// description's rows down to the actions' bottom, the actions centred on
+// the head, break short of them; the rest take the line's width.
+func (l *itemLine) headAt(textW, fullW, besideH, mediaH int) itemHead {
+	it := l.it
+	var h itemHead
+	h.lineH = measureChild(l, it.titleWidget(), Column, textW).Nat
+	h.titleH = l.titleHeight(textW, h.lineH)
+	head := h.titleH
+	descOn := IsVisible(it.desc)
+	if descOn {
+		it.desc.setFlow(labelFlow{})
+		head += itemTextGap + measureChild(l, it.desc, Column, textW).Nat
+	}
+	h.rowH = max(head, besideH, mediaH)
+	h.headY = (h.rowH - head) / 2
+	actBottom := (h.rowH-besideH)/2 + besideH
+	if beside := actBottom - (h.headY + h.titleH + itemTextGap); descOn && besideH > 0 && beside > 0 {
+		lh := max(it.desc.lineBox(it.desc.style(it.desc)), 1)
+		h.flow = labelFlow{cut: fullW - textW, rows: (beside + lh - 1) / lh}
+	}
+	return h
 }
 
 // titleHeight is the height the title's line takes in the line's
@@ -281,7 +304,7 @@ const (
 // beside it they would squeeze the description (squeezes), so they keep
 // the control edge the actions of the items beside it end on; 0 without
 // shown actions.
-func (l *itemLine) actionsWidth(avail int) (int, actionsPlace) {
+func (l *itemLine) actionsWidth(avail, mediaH int) (int, actionsPlace) {
 	if !IsVisible(l.it.actions) {
 		return 0, actionsBeside
 	}
@@ -294,7 +317,7 @@ func (l *itemLine) actionsWidth(avail int) (int, actionsPlace) {
 	if s.Min > beside {
 		return max(s.Min, min(s.Nat, avail)), actionsUnder
 	}
-	if l.squeezes(s.Nat, avail, text) {
+	if l.squeezes(s.Nat, avail, mediaH, text) {
 		return s.Nat, actionsUnderAtEnd
 	}
 	return min(s.Nat, beside), actionsBeside
@@ -302,17 +325,16 @@ func (l *itemLine) actionsWidth(avail int) (int, actionsPlace) {
 
 // squeezes reports whether actions nat wide beside the text, in avail,
 // would cost the description more than one row: whether, running
-// around them as the layout runs it, it wraps into more than one row
-// more than on the whole line.
-func (l *itemLine) squeezes(nat, avail int, text Sizes) bool {
+// around them as the layout runs it (headAt), centred on the head, it
+// wraps into more than one row more than on the whole line.
+func (l *itemLine) squeezes(nat, avail, mediaH int, text Sizes) bool {
 	room := avail - itemLineGap - nat
 	desc := l.it.desc
 	if !IsVisible(desc) || room >= text.Nat || room <= 0 {
 		return false
 	}
-	lh := max(desc.lineBox(desc.style(desc)), 1)
 	actH := measureChild(l, l.it.actions, Column, nat).Nat
-	around := labelFlow{cut: avail - room, rows: (actH + lh - 1) / lh}
+	around := l.headAt(room, avail, actH, mediaH).flow
 	return desc.rowsAt(avail, around) > desc.rowsAt(avail, labelFlow{})+1
 }
 

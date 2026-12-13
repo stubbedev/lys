@@ -864,3 +864,36 @@ func TestAnItemsBelowPartSitsAsAWideControlDoes(t *testing.T) {
 		t.Errorf("a wide control set after the part below stands at %v, the part at %v, want the control first", later.Bounds(), part.Bounds())
 	}
 }
+
+// A row whose actions stand centred on a description wrapped beside
+// them cut more of its rows than the squeeze check counted, which took
+// the actions to stand at the top: Popup Layer's description ran four
+// narrow rows beside its segments where it takes two on the whole line.
+// At every width a control beside the text costs the description one
+// row at most, as it is laid out.
+func TestAControlBesideTheTextCostsItsDescriptionOneRowAtMost(t *testing.T) {
+	face := testFace(t)
+	const description = "Layer-shell layer popup notifications are placed on. Tearing mode demotes overlay to top."
+	checked := 0
+	for width := 360; width <= 760; width += 4 {
+		it := NewItem(face, "Popup Layer", description)
+		it.SetSmall(true)
+		it.SetLines(1, 8)
+		control := NewSpacer(250, 30)
+		it.SetControl(control, ItemControlNatural)
+		layOutItems(it, width)
+		desc, c := it.desc.Bounds(), control.Bounds()
+		if c.Y >= desc.Y+desc.H {
+			continue
+		}
+		checked++
+		lh := it.desc.lineBox(it.desc.style(it.desc))
+		whole := it.desc.rowsAt(it.line.Bounds().W, labelFlow{})
+		if rows := (desc.H + lh - 1) / lh; rows > whole+1 {
+			t.Errorf("at %dpx the description takes %d rows beside the control and %d on the whole line", width, rows, whole)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("at no width did the control stand beside the text")
+	}
+}
