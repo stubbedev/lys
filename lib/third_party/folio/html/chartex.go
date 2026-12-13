@@ -16,12 +16,13 @@ import (
 // same drawing as the DrawingML charts.
 
 // chartexData is one data set of a chartex part: its categories, each
-// a level of a hierarchy, the innermost (the leaves) first, and its
-// values.
+// a level of a hierarchy, the innermost (the leaves) first, its values,
+// and, for a region map, its points' geographical entities.
 type chartexData struct {
 	cats   [][]string
 	vals   []float64
 	format string
+	ids    []string
 }
 
 // chartexSeries is one series of a chartex plot: its layout, its name,
@@ -44,10 +45,16 @@ func readChartexData(root *xnode) map[string]chartexData {
 			lvls := dim.all("lvl")
 			switch dim.name {
 			case "strDim", "numDim":
-				if dim.at("type") == "val" || dim.at("type") == "size" {
+				switch dim.at("type") {
+				case "val", "size", "colorVal":
 					if len(lvls) > 0 {
 						cd.vals = chartexNumbers(lvls[0])
 						cd.format = lvls[0].at("formatCode")
+					}
+					continue
+				case "entityId":
+					if len(lvls) > 0 {
+						cd.ids = chartexTexts(lvls[0])
 					}
 					continue
 				}
@@ -90,7 +97,7 @@ func chartexNumbers(lvl *xnode) []float64 {
 
 // chartexSVG draws the chartex part root, coloured by theme, w by h
 // pixels.
-func chartexSVG(root *xnode, theme ooxmlTheme, w, h int) string {
+func chartexSVG(root *xnode, theme ooxmlTheme, w, h int) (string, bool) {
 	ch := root.child("chart")
 	c := chart{theme: theme, epoch: time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC), title: chartexTitle(ch.child("title"))}
 	if l := ch.child("legend"); l != nil {
@@ -118,9 +125,11 @@ func chartexSVG(root *xnode, theme ooxmlTheme, w, h int) string {
 	d.b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(h) +
 		`" viewBox="0 0 ` + strconv.Itoa(w) + " " + strconv.Itoa(h) + `" font-family="Calibri, sans-serif" font-size="` + strconv.Itoa(chartFontPx) + `">`)
 	d.b.WriteString(`<rect width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(h) + `" fill="#ffffff" stroke="#d9d9d9"/>`)
-	d.chartex(series)
+	if !d.chartex(series) {
+		return "", false
+	}
 	d.b.WriteString("</svg>")
-	return d.b.String()
+	return d.b.String(), true
 }
 
 // readChartexAxes reads the titles of a chartex plot area's axes: its
@@ -155,8 +164,9 @@ func chartexTitle(t *xnode) string {
 }
 
 // chartex draws a chartex plot's series by their layout, the frame
-// taken from what the title and legend leave.
-func (d *chartDraw) chartex(series []chartexSeries) {
+// taken from what the title and legend leave; false for a region map
+// that carries no geography to draw.
+func (d *chartDraw) chartex(series []chartexSeries) bool {
 	const pad = 8
 	d.x, d.y, d.pw, d.ph = pad, pad, d.w-2*pad, d.h-2*pad
 	d.title()
@@ -171,9 +181,11 @@ func (d *chartDraw) chartex(series []chartexSeries) {
 		}
 	}
 	if main == nil {
-		return
+		return true
 	}
 	switch main.layout {
+	case "regionMap":
+		return d.regionMap(*main)
 	case "waterfall":
 		d.legendEntries = []legendEntry{{"Increase", d.c.theme.accent(0)}, {"Decrease", d.c.theme.accent(1)}, {"Total", d.c.theme.accent(2)}}
 		d.legendRoom()
@@ -204,6 +216,7 @@ func (d *chartDraw) chartex(series []chartexSeries) {
 		d.sunburst(*main)
 	}
 	d.legend()
+	return true
 }
 
 // columnFrame is a frame of category bands under a value axis from lo
@@ -815,7 +828,8 @@ func (d *chartDraw) sunburst(s chartexSeries) {
 
 // chartPart draws the chart part, DrawingML or chartex, a chart
 // element (c:chart or cx:chart) of the part from names, w by h pixels
-// in theme; false for one the archive does not hold.
+// in theme; false for one the archive does not hold, or a region map
+// that carries no geography, which its replacement shows instead.
 func (o *ooxml) chartPart(from string, chart *xnode, theme ooxmlTheme, w, h int) ([]byte, bool) {
 	part := o.target(from, chart.rel("id"))
 	if part == "" || w <= 0 || h <= 0 {
@@ -826,7 +840,8 @@ func (o *ooxml) chartPart(from string, chart *xnode, theme ooxmlTheme, w, h int)
 		return nil, false
 	}
 	if root.child("chartData") != nil {
-		return []byte(chartexSVG(root, theme, w, h)), true
+		svg, ok := chartexSVG(root, theme, w, h)
+		return []byte(svg), ok
 	}
 	return []byte(chartSVG(root, theme, w, h)), true
 }

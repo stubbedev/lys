@@ -187,6 +187,7 @@ func FuzzWorkbook(f *testing.F) {
 	f.Add(zoomedWorkbook(&testing.T{}, "250"))
 	f.Add(shapeWorkbook(&testing.T{}))
 	f.Add(diagramWorkbook(&testing.T{}))
+	f.Add(regionMapWorkbook(&testing.T{}, true))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := Load(data)
 		if err != nil {

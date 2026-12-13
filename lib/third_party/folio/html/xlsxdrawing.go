@@ -113,10 +113,11 @@ func (g xlsxGrid) anchorBox(a *xnode) (xlsxBox, bool) {
 }
 
 // xlsxAnchor is an anchor of a sheet's drawing: the drawing part d it
-// is in, and the anchor, its markup compatibility choice made.
+// is in, the anchor, its markup compatibility choice made, and the
+// anchor the choice falls back on, nil for none.
 type xlsxAnchor struct {
-	d string
-	a *xnode
+	d           string
+	a, fallback *xnode
 }
 
 // anchors are the anchors of the drawings of the sheet at part, at most
@@ -132,7 +133,7 @@ func (c *xlsx) anchors(part string) []xlsxAnchor {
 			if len(out) >= xlsxMaxDrawings {
 				return out
 			}
-			out = append(out, xlsxAnchor{d: d, a: chosen(a)})
+			out = append(out, xlsxAnchor{d: d, a: chosen(a), fallback: fallbackOf(a)})
 		}
 	}
 	return out
@@ -151,14 +152,19 @@ func (g xlsxGrid) extent(anchors []xlsxAnchor) (right, bottom int) {
 
 // writeDrawings places the drawings of the sheet at path, its anchors,
 // over its table: its pictures, each a link where it carries one, its
-// charts, shapes and diagrams.
+// charts, shapes and diagrams; an anchor that draws nothing, its
+// fallback.
 func (c *xlsx) writeDrawings(b *strings.Builder, path string, anchors []xlsxAnchor, g xlsxGrid) {
 	for _, a := range anchors {
 		if c.o.full(b.Len()) {
 			return
 		}
-		if box, ok := g.anchorBox(a.a); ok {
-			c.writeDrawing(b, a.d, path, a.a, box)
+		box, ok := g.anchorBox(a.a)
+		if ok && c.writeDrawing(b, a.d, path, a.a, box) || a.fallback == nil {
+			continue
+		}
+		if box, ok := g.anchorBox(a.fallback); ok {
+			c.writeDrawing(b, a.d, path, a.fallback, box)
 		}
 	}
 }
@@ -231,6 +237,20 @@ func (c *xlsx) writeChart(b *strings.Builder, d string, frame *xnode, box xlsxBo
 		"px;height:" + strconv.Itoa(box.h) + `px"><img src="` + name + `" alt="` + esc(frame.child("nvGraphicFramePr").child("cNvPr").at("name")) +
 		`" style="width:` + strconv.Itoa(box.w) + "px;height:" + strconv.Itoa(box.h) + `px"/></div>`)
 	return true
+}
+
+// fallbackOf is what a markup compatibility choice falls back on where
+// its Choice draws nothing: its Fallback's content; nil for any other
+// element, and for a choice with no Choice, which chosen gives the
+// Fallback already.
+func fallbackOf(n *xnode) *xnode {
+	if n.name != "AlternateContent" || len(n.child("Choice").children()) == 0 {
+		return nil
+	}
+	if k := n.child("Fallback").children(); len(k) > 0 {
+		return k[0]
+	}
+	return nil
 }
 
 // chosen is what an element stands for: itself, or, for a markup

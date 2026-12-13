@@ -386,19 +386,28 @@ func (c *pptx) shapes(b *strings.Builder, tree *xnode, part string, depth int) {
 		if c.o.full(b.Len()) {
 			return
 		}
-		sp = chosen(sp)
-		switch sp.name {
-		case "sp", "cxnSp":
-			c.shape(b, sp, part)
-		case "pic":
-			c.pic(b, sp, part)
-		case "grpSp":
-			c.groups = append(c.groups, groupOf(sp))
-			c.shapes(b, sp, part, depth+1)
-			c.groups = c.groups[:len(c.groups)-1]
-		case "graphicFrame":
-			c.graphic(b, sp, part)
+		before := b.Len()
+		c.member(b, chosen(sp), part, depth)
+		if fb := fallbackOf(sp); fb != nil && b.Len() == before {
+			c.member(b, fb, part, depth)
 		}
+	}
+}
+
+// member writes a member of a shape tree: a shape, a picture, a group
+// or a graphic frame.
+func (c *pptx) member(b *strings.Builder, sp *xnode, part string, depth int) {
+	switch sp.name {
+	case "sp", "cxnSp":
+		c.shape(b, sp, part)
+	case "pic":
+		c.pic(b, sp, part)
+	case "grpSp":
+		c.groups = append(c.groups, groupOf(sp))
+		c.shapes(b, sp, part, depth+1)
+		c.groups = c.groups[:len(c.groups)-1]
+	case "graphicFrame":
+		c.graphic(b, sp, part)
 	}
 }
 

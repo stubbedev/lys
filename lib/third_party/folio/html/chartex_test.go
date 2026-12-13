@@ -97,7 +97,11 @@ func TestChartexChartsDrawAsTheirGoldens(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		checkChartGolden(t, name, chartexSVG(root, ooxmlTheme{colors: map[string]string{}}, 360, 240))
+		drawing, ok := chartexSVG(root, ooxmlTheme{colors: map[string]string{}}, 360, 240)
+		if !ok {
+			t.Fatalf("%s draws nothing", name)
+		}
+		checkChartGolden(t, name, drawing)
 	}
 }
 
@@ -200,12 +204,14 @@ func FuzzChartex(f *testing.F) {
 	f.Add([]byte(chartexPart("", nil, scores, "", cxSeries("clusteredColumn", "S",
 		`<cx:binning intervalClosed="l"><cx:binCount val="7"/><cx:underflow>60</cx:underflow><cx:overflow>NaN</cx:overflow></cx:binning>`))))
 	f.Add([]byte(chartexPart("", nil, scores, "", cxSeries("clusteredColumn", "S", `<cx:binning><cx:binSize val="1e-300"/><cx:underflow>auto</cx:underflow></cx:binning>`))))
+	f.Add([]byte(regionMapPart(true)))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		root, err := parseXML(data)
 		if err != nil {
 			return
 		}
-		if bad := nonFiniteAttr(chartexSVG(root, ooxmlTheme{colors: map[string]string{}}, 200, 120)); bad != "" {
+		drawing, _ := chartexSVG(root, ooxmlTheme{colors: map[string]string{}}, 200, 120)
+		if bad := nonFiniteAttr(drawing); bad != "" {
 			t.Errorf("the chart draws %s", bad)
 		}
 	})
