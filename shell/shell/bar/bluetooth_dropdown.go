@@ -597,19 +597,19 @@ func trustPaired(ctx context.Context, src bluetooth.Source, path dbus.ObjectPath
 func (d *btDropdown) onPairingOutput(out pairingOutput) {
 	d.card.clear()
 	d.shownPairing = nil
-	if out.kind == outputCancelled {
+	if out.answer == nil {
 		d.src.CancelPendingRequest()
 		d.sync()
 		return
 	}
 	// Captured before answering: the answer clears the request.
-	var serviceAuthPath dbus.ObjectPath
-	if out.kind == outputServiceAuthorizationAccepted {
+	var trustPath dbus.ObjectPath
+	if out.trusts {
 		if req := d.src.State().Pairing; req != nil {
-			serviceAuthPath = req.DevicePath()
+			trustPath = req.DevicePath()
 		}
 	}
-	if err := provide(d.src, out); err != nil {
+	if err := out.answer(d.src); err != nil {
 		log.Printf("pairing response failed: %v", err)
 		d.sync()
 		return
@@ -617,24 +617,7 @@ func (d *btDropdown) onPairingOutput(out pairingOutput) {
 	d.sync()
 	// Allowing a service is consent for the device: persist it as trust
 	// so BlueZ stops re-prompting on every reconnect.
-	if serviceAuthPath != "" {
-		d.async(func() { trustPaired(context.Background(), d.src, serviceAuthPath) }, nil)
+	if trustPath != "" {
+		d.async(func() { trustPaired(context.Background(), d.src, trustPath) }, nil)
 	}
-}
-
-// provide routes one card answer to its service provider.
-func provide(src bluetooth.Source, out pairingOutput) error {
-	switch out.kind {
-	case outputLegacyPinSubmitted:
-		return src.ProvidePin(out.pin)
-	case outputPasskeySubmitted:
-		return src.ProvidePasskey(out.passkey)
-	case outputPasskeyConfirmed, outputPasskeyRejected:
-		return src.ProvideConfirmation(out.kind == outputPasskeyConfirmed)
-	case outputAuthorizationAccepted, outputAuthorizationRejected:
-		return src.ProvideAuthorization(out.kind == outputAuthorizationAccepted)
-	case outputServiceAuthorizationAccepted, outputServiceAuthorizationRejected:
-		return src.ProvideServiceAuthorization(out.kind == outputServiceAuthorizationAccepted)
-	}
-	return nil
 }

@@ -25,25 +25,80 @@ const (
 	variantRequestPinCode
 )
 
-type pairingOutputKind uint8
-
-const (
-	outputCancelled pairingOutputKind = iota
-	outputPasskeySubmitted
-	outputPasskeyConfirmed
-	outputPasskeyRejected
-	outputAuthorizationAccepted
-	outputAuthorizationRejected
-	outputServiceAuthorizationAccepted
-	outputServiceAuthorizationRejected
-	outputLegacyPinSubmitted
-)
-
-// pairingOutput is one answer from the card.
+// pairingOutput is one answer from the card: what it tells the agent,
+// nil for a cancel, and whether it is consent BlueZ should keep as the
+// device's trust.
 type pairingOutput struct {
-	kind    pairingOutputKind
-	pin     string
-	passkey uint32
+	answer func(bluetooth.Source) error
+	trusts bool
+}
+
+// pairingPrompt is how the card asks a variant: the message keys of its
+// left and right actions; for a yes/no prompt the agent call its answer
+// goes to; for a prompt the user types into, the answer the typed text
+// gives, false while incomplete; whether an allow is consent to trust
+// the device; and whether a notification shows the request's code.
+type pairingPrompt struct {
+	left, right string
+	yesNo       func(bluetooth.Source) func(bool) error
+	entered     func(c *btPairingCard) (func(bluetooth.Source) error, bool)
+	trusts      bool
+	notifyCode  bool
+}
+
+// pairingPrompts holds every variant's prompt; the display variants and
+// none have no confirm action, only a cancel.
+var pairingPrompts = [...]pairingPrompt{
+	variantNone:           {left: "dropdown-bluetooth-cancel", right: "dropdown-bluetooth-confirm"},
+	variantDisplayPin:     {left: "dropdown-bluetooth-cancel", right: "dropdown-bluetooth-confirm"},
+	variantDisplayPasskey: {left: "dropdown-bluetooth-cancel", right: "dropdown-bluetooth-confirm"},
+	variantRequestPasskey: {left: "dropdown-bluetooth-reject", right: "dropdown-bluetooth-pair", entered: (*btPairingCard).enteredPasskey},
+	variantRequestPinCode: {left: "dropdown-bluetooth-cancel", right: "dropdown-bluetooth-pair", entered: (*btPairingCard).enteredPin},
+	variantRequestConfirmation: {
+		left: "dropdown-bluetooth-reject", right: "dropdown-bluetooth-confirm", notifyCode: true,
+		yesNo: func(src bluetooth.Source) func(bool) error { return src.ProvideConfirmation },
+	},
+	variantRequestAuthorization: {
+		left: "dropdown-bluetooth-deny", right: "dropdown-bluetooth-allow",
+		yesNo: func(src bluetooth.Source) func(bool) error { return src.ProvideAuthorization },
+	},
+	variantRequestServiceAuthorization: {
+		left: "dropdown-bluetooth-deny", right: "dropdown-bluetooth-allow", trusts: true,
+		yesNo: func(src bluetooth.Source) func(bool) error { return src.ProvideServiceAuthorization },
+	},
+}
+
+// pairingAsked is what a request asks: the card's variant, the code it
+// shows (the PIN or the passkey, "" for none), the passkey digits
+// entered on the device so far, and the service a service authorization
+// names.
+type pairingAsked struct {
+	variant pairingVariant
+	code    string
+	entered uint16
+	service string
+}
+
+// pairingAskedBy is req's ask; every variant of the sealed request type
+// is matched here and nowhere else.
+func pairingAskedBy(req bluetooth.PairingRequest) pairingAsked {
+	switch r := req.(type) {
+	case bluetooth.DisplayPinCode:
+		return pairingAsked{variant: variantDisplayPin, code: r.PinCode}
+	case bluetooth.RequestPasskey:
+		return pairingAsked{variant: variantRequestPasskey}
+	case bluetooth.DisplayPasskey:
+		return pairingAsked{variant: variantDisplayPasskey, code: bluetooth.FormatPasskey(r.Passkey), entered: r.Entered}
+	case bluetooth.RequestConfirmation:
+		return pairingAsked{variant: variantRequestConfirmation, code: bluetooth.FormatPasskey(r.Passkey)}
+	case bluetooth.RequestAuthorization:
+		return pairingAsked{variant: variantRequestAuthorization}
+	case bluetooth.RequestServiceAuthorization:
+		return pairingAsked{variant: variantRequestServiceAuthorization, service: r.UUID}
+	case bluetooth.RequestPinCode:
+		return pairingAsked{variant: variantRequestPinCode}
+	}
+	return pairingAsked{variant: variantNone}
 }
 
 // passkeyTotal is the passkey's digit count.
@@ -87,7 +142,7 @@ func newBtPairingCard(ctx ModuleContext) *btPairingCard {
 	font, px := dropdownFont(ctx)
 	c := &btPairingCard{}
 	th := widget.Current()
-	card := newFormCard(font, px, config.IconChoice{Name: "ld-bluetooth-symbolic"}, btText("dropdown-bluetooth-cancel"), func() { c.emit(pairingOutput{kind: outputCancelled}) }, "bluetooth-pairing-card")
+	card := newFormCard(font, px, config.IconChoice{Name: "ld-bluetooth-symbolic"}, btText("dropdown-bluetooth-cancel"), func() { c.emit(pairingOutput{}) }, "bluetooth-pairing-card")
 	c.device, c.icon = card.head, card.icon
 	c.icon.AddClass("bluetooth-icon")
 	col := card.body
@@ -200,32 +255,12 @@ func (c *btPairingCard) set(req bluetooth.PairingRequest, display deviceDisplay)
 	c.icon.SetThemeName(display.icon)
 	c.passkey.SetCode("")
 	c.legacyPinEntry.SetText("")
-	code := ""
-	switch r := req.(type) {
-	case bluetooth.DisplayPinCode:
-		c.variant = variantDisplayPin
-		code = r.PinCode
-	case bluetooth.RequestPasskey:
-		c.variant = variantRequestPasskey
-	case bluetooth.DisplayPasskey:
-		c.variant = variantDisplayPasskey
-		code = bluetooth.FormatPasskey(r.Passkey)
-		c.progress.SetText(btText("dropdown-bluetooth-pairing-entering", "entered", r.Entered, "total", passkeyTotal))
-	case bluetooth.RequestConfirmation:
-		c.variant = variantRequestConfirmation
-		code = bluetooth.FormatPasskey(r.Passkey)
-	case bluetooth.RequestAuthorization:
-		c.variant = variantRequestAuthorization
-	case bluetooth.RequestServiceAuthorization:
-		c.variant = variantRequestServiceAuthorization
-		c.serviceName.SetText(btText(serviceNameKey(r.UUID)))
-	case bluetooth.RequestPinCode:
-		c.variant = variantRequestPinCode
-	default:
-		c.variant = variantNone
-	}
+	asked := pairingAskedBy(req)
+	c.variant = asked.variant
+	c.progress.SetText(btText("dropdown-bluetooth-pairing-entering", "entered", asked.entered, "total", passkeyTotal))
+	c.serviceName.SetText(btText(serviceNameKey(asked.service)))
 	for _, l := range c.pinCode {
-		l.SetText(code)
+		l.SetText(asked.code)
 	}
 	c.apply()
 }
@@ -250,74 +285,56 @@ func (c *btPairingCard) apply() {
 			setter.SetVisible(shown)
 		}
 	}
-	c.leftLabel.SetText(btText(c.leftActionKey()))
-	c.rightLabel.SetText(btText(c.rightActionKey()))
+	c.leftLabel.SetText(btText(c.prompt().left))
+	c.rightLabel.SetText(btText(c.prompt().right))
 	c.right.SetVisible(c.hasConfirmAction())
 }
 
-func (c *btPairingCard) leftActionKey() string {
-	switch c.variant {
-	case variantRequestConfirmation, variantRequestPasskey:
-		return "dropdown-bluetooth-reject"
-	case variantRequestAuthorization, variantRequestServiceAuthorization:
-		return "dropdown-bluetooth-deny"
-	}
-	return "dropdown-bluetooth-cancel"
-}
-
-func (c *btPairingCard) rightActionKey() string {
-	switch c.variant {
-	case variantRequestPasskey, variantRequestPinCode:
-		return "dropdown-bluetooth-pair"
-	case variantRequestAuthorization, variantRequestServiceAuthorization:
-		return "dropdown-bluetooth-allow"
-	}
-	return "dropdown-bluetooth-confirm"
-}
+func (c *btPairingCard) prompt() pairingPrompt { return pairingPrompts[c.variant] }
 
 // hasConfirmAction is false for the display requests, which only have
 // a cancel.
 func (c *btPairingCard) hasConfirmAction() bool {
-	switch c.variant {
-	case variantDisplayPin, variantDisplayPasskey, variantNone:
-		return false
-	}
-	return true
+	p := c.prompt()
+	return p.yesNo != nil || p.entered != nil
 }
 
-// confirmOutput is the card's answer. The code input answers
-// RequestPasskey with the number it spells; an incomplete passkey has
-// nothing to send.
+// confirmOutput is the card's answer: a yes/no prompt's yes, or what was
+// typed; an incomplete passkey has nothing to send.
 func (c *btPairingCard) confirmOutput() (pairingOutput, bool) {
-	switch c.variant {
-	case variantRequestPasskey:
-		passkey, err := strconv.ParseUint(c.passkey.Code(), 10, 32)
-		if err != nil {
-			return pairingOutput{}, false
-		}
-		return pairingOutput{kind: outputPasskeySubmitted, passkey: uint32(passkey)}, true
-	case variantRequestConfirmation:
-		return pairingOutput{kind: outputPasskeyConfirmed}, true
-	case variantRequestAuthorization:
-		return pairingOutput{kind: outputAuthorizationAccepted}, true
-	case variantRequestServiceAuthorization:
-		return pairingOutput{kind: outputServiceAuthorizationAccepted}, true
-	case variantRequestPinCode:
-		return pairingOutput{kind: outputLegacyPinSubmitted, pin: c.legacyPinEntry.Text()}, true
+	p := c.prompt()
+	if p.yesNo != nil {
+		return pairingOutput{answer: func(src bluetooth.Source) error { return p.yesNo(src)(true) }, trusts: p.trusts}, true
 	}
-	return pairingOutput{}, false
+	if p.entered == nil {
+		return pairingOutput{}, false
+	}
+	answer, ok := p.entered(c)
+	return pairingOutput{answer: answer}, ok
 }
 
-// rejectOutput is the yes/no prompts reject, the
-// rest cancel.
-func (c *btPairingCard) rejectOutput() pairingOutput {
-	switch c.variant {
-	case variantRequestConfirmation:
-		return pairingOutput{kind: outputPasskeyRejected}
-	case variantRequestAuthorization:
-		return pairingOutput{kind: outputAuthorizationRejected}
-	case variantRequestServiceAuthorization:
-		return pairingOutput{kind: outputServiceAuthorizationRejected}
+// enteredPasskey answers RequestPasskey with the number the code input
+// spells.
+func (c *btPairingCard) enteredPasskey() (func(bluetooth.Source) error, bool) {
+	passkey, err := strconv.ParseUint(c.passkey.Code(), 10, 32)
+	if err != nil {
+		return nil, false
 	}
-	return pairingOutput{kind: outputCancelled}
+	key := uint32(passkey)
+	return func(src bluetooth.Source) error { return src.ProvidePasskey(key) }, true
+}
+
+// enteredPin answers RequestPinCode with the legacy PIN typed.
+func (c *btPairingCard) enteredPin() (func(bluetooth.Source) error, bool) {
+	pin := c.legacyPinEntry.Text()
+	return func(src bluetooth.Source) error { return src.ProvidePin(pin) }, true
+}
+
+// rejectOutput is the yes/no prompts' no; the rest cancel.
+func (c *btPairingCard) rejectOutput() pairingOutput {
+	p := c.prompt()
+	if p.yesNo == nil {
+		return pairingOutput{}
+	}
+	return pairingOutput{answer: func(src bluetooth.Source) error { return p.yesNo(src)(false) }}
 }

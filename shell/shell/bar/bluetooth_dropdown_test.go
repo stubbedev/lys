@@ -401,7 +401,7 @@ func TestBtPairingRejectAndClose(t *testing.T) {
 		}
 		// The close button always cancels.
 		d2, src2 := newTestBtDropdown(t, st)
-		d2.card.emit(pairingOutput{kind: outputCancelled})
+		d2.card.emit(pairingOutput{})
 		if got := src2.Calls(); len(got) != 1 || got[0] != "cancel" {
 			t.Errorf("%T close: calls = %v", c.req, got)
 		}

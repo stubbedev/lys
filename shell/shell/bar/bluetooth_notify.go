@@ -120,8 +120,8 @@ func btNotifyBody(req bluetooth.PairingRequest, display deviceDisplay) string {
 	if device == "" || device == "-" {
 		device = btText("dropdown-bluetooth-new-device")
 	}
-	if c, ok := req.(bluetooth.RequestConfirmation); ok {
-		return btText("dropdown-bluetooth-notify-passkey", "device", device, "passkey", bluetooth.FormatPasskey(c.Passkey))
+	if asked := pairingAskedBy(req); pairingPrompts[asked.variant].notifyCode {
+		return btText("dropdown-bluetooth-notify-passkey", "device", device, "passkey", asked.code)
 	}
 	return btText("dropdown-bluetooth-notify-body", "device", device)
 }
@@ -130,15 +130,11 @@ func btNotifyBody(req bluetooth.PairingRequest, display deviceDisplay) string {
 // button; nil for the PIN/passkey prompts, which need the dropdown's
 // inputs.
 func btNotifyResponder(src bluetooth.Source, req bluetooth.PairingRequest) func(bool) error {
-	switch req.(type) {
-	case bluetooth.RequestConfirmation:
-		return src.ProvideConfirmation
-	case bluetooth.RequestAuthorization:
-		return src.ProvideAuthorization
-	case bluetooth.RequestServiceAuthorization:
-		return src.ProvideServiceAuthorization
+	yesNo := pairingPrompts[pairingAskedBy(req).variant].yesNo
+	if yesNo == nil {
+		return nil
 	}
-	return nil
+	return yesNo(src)
 }
 
 // notify posts the notification; yes/no prompts get Deny/Allow buttons
