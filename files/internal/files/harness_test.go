@@ -138,6 +138,7 @@ func (hs *harness) start(tweak func(*filebrowser.Deps)) {
 	conf.Animations.Enabled = false
 	theme := apptheme.New(conf)
 	deps := filebrowser.Deps{
+		Now:         time.Now,
 		Invoke:      hs.Invoke,
 		Font:        treetest.Font(hs.t),
 		Home:        hs.root,

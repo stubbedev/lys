@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
@@ -84,6 +85,7 @@ func headlessChooser(t *testing.T, a *app.Application, home string) *Chooser {
 		Open:   func(s dialogsurface.Spec) (Window, error) { return dialogsurface.Open(a, s) },
 		KeySym: a.KeySym,
 		Browser: filebrowser.Deps{
+			Now:    time.Now,
 			Invoke: a.Invoke,
 			Font:   treetest.Font(t),
 			MIME:   browsertest.MIME(t),

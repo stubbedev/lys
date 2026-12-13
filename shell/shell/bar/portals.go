@@ -104,6 +104,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, focused func() (string, bool)
 		Sheet:  sheet,
 		Target: func() *app.Output { return dialogOutput(outputs(), focused) },
 		Browser: filebrowser.Deps{
+			Now:            ui.clock.Now,
 			Invoke:         application.Invoke,
 			Font:           font,
 			MIME:           mime.System(),

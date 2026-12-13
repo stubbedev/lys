@@ -148,6 +148,7 @@ func newHarness(t *testing.T, viewFile string, browse ...func(*filebrowser.Deps)
 	// chooser closes, answering what it was asked.
 	t.Cleanup(hs.end)
 	bd := filebrowser.Deps{
+		Now:    time.Now,
 		Invoke: hs.invoke,
 		Font:   face,
 		MIME:   browsertest.MIME(t),

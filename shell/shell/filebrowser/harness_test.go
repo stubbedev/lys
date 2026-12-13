@@ -122,6 +122,7 @@ func newHarnessWith(t *testing.T, viewFile string, tweak func(*Deps)) *harness {
 	// browser closes.
 	t.Cleanup(hs.end)
 	d := Deps{
+		Now:       time.Now,
 		Invoke:    hs.invoke,
 		Font:      treetest.Font(t),
 		MIME:      browsertest.MIME(t),

@@ -131,6 +131,7 @@ func Run(paths []string, mode Mode) error {
 	w.cfg = Config{
 		Host: h, Bin: bin, KeySym: application.KeySym, Sheet: theme.Sheet, FetchDir: cacheDir("network"), BrowseDir: cacheDir("archives"),
 		Browser: filebrowser.Deps{
+			Now:            time.Now,
 			Invoke:         application.Invoke,
 			Font:           app.FontFallback(typeface),
 			MIME:           h.db,

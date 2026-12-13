@@ -109,6 +109,8 @@ const countWorkers = 4
 type Deps struct {
 	// Invoke runs on the UI loop.
 	Invoke func(func())
+	// Now is the time the Modified column reads days against.
+	Now func() time.Time
 	// Font shapes the text.
 	Font render.Font
 	// MIME guesses types for icons and previews.
@@ -302,8 +304,6 @@ type Browser struct {
 	// kinds names the types the Kind column shows; items are the
 	// browse's folder counts the Size column shows, counted
 	// countWorkers at a time through countSlots.
-	// now is the time the Modified column reads days against.
-	now        func() time.Time
 	kinds      kindNamer
 	items      *itemSet
 	countSlots chan struct{}
@@ -323,7 +323,7 @@ func New(d Deps, setFocus func(widget.Widget) error) *Browser {
 	c := &Browser{
 		d: d, setFocus: setFocus, view: defaultView, columns: defaultColumns, thumbnailer: thumbnail.New(thumbnail.Config{}), thumbs: newThumbSet("", defaultThumbBudget), thumbBudget: defaultThumbBudget,
 		mounts: d.Mounts, viewFile: statefile.File{Path: d.ViewFile}, pictures: preview.NewPictures(preview.PictureBudget),
-		now: time.Now, kinds: newKindNamer(d.MIME), items: newItemSet(), countSlots: make(chan struct{}, countWorkers),
+		kinds: newKindNamer(d.MIME), items: newItemSet(), countSlots: make(chan struct{}, countWorkers),
 	}
 	c.previewLoader = c.loadPreview
 	c.spawnThumb = c.offLoop.Go
@@ -1375,7 +1375,7 @@ func (c *Browser) fileRow(e Entry) widget.Widget {
 	}
 	var labels [3]*widget.Label
 	var cells [3]widget.Widget
-	for i, text := range []string{size, FormatModified(e.Modified, c.now()), c.s.cols.kind(e)} {
+	for i, text := range []string{size, FormatModified(e.Modified, c.d.Now()), c.s.cols.kind(e)} {
 		labels[i] = c.Label(text, "file-chooser-cell", css.DimLabel)
 		labels[i].SetEllipsize(widget.EllipsizeEnd)
 		labels[i].SetAlignment(cellAlignment(intconv.Clamp[SortColumn](i + 1)))

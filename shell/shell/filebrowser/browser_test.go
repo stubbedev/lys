@@ -1480,8 +1480,8 @@ func (hs *harness) rowTexts(t *testing.T, name string) [3]string {
 // that cannot be read shows none, not 0; Modified reads against today;
 // Kind is the type's description, Folder for a folder.
 func TestListRowsReadCountsDaysAndKinds(t *testing.T) {
-	hs := newHarness(t, "")
 	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.Local)
+	hs := newHarnessWith(t, "", func(d *Deps) { d.Now = func() time.Time { return now } })
 	browsertest.Touch(t, hs.root, "locked/x")
 	locked := filepath.Join(hs.root, "locked")
 	if err := os.Chmod(locked, 0); err != nil {
@@ -1493,7 +1493,6 @@ func TestListRowsReadCountsDaysAndKinds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	hs.c.now = func() time.Time { return now }
 	hs.open(t, openFile)
 	l := i18n.Shell()
 	for name, want := range map[string][3]string{
