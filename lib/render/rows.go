@@ -204,8 +204,8 @@ func (l *List) clearIn(on *Layer, r Rect) bool {
 	}
 	for i := len(l.ops) - 1; i >= 0; i-- {
 		o := &l.ops[i]
+		//exhaustive:enforce
 		switch o.kind {
-		case opGlyph:
 		case opLayer, opScratch:
 			if a := &l.args[o.args]; a.layer == on && on != nil {
 				return a.r.Intersect(r) == r
@@ -215,14 +215,15 @@ func (l *List) clearIn(on *Layer, r Rect) bool {
 			if a := &l.args[o.args]; a.layer == on && !a.r.Intersect(r).Empty() {
 				return false
 			}
-		case opRelease, opComposite, opProjective, opDrawLayer, opCrossFadeOver:
-		default:
-			if o.kind >= opLayer {
-				if a := &l.args[o.args]; a.layer == on && !o.bounds.Intersect(r).Empty() {
-					return false
-				}
-				continue
+		case opCrossFade, opMaskLayer, opPathMask, opFilters:
+			if a := &l.args[o.args]; a.layer == on && !o.bounds.Intersect(r).Empty() {
+				return false
 			}
+			continue
+		case opClear, opFill, opRetained, opLayerAt, opRoundedRect, opLine, opShadow, opImage, opImageCover,
+			opImageDevice, opImageRect, opImageMapped, opIcon, opArc, opBoxShadow, opGrain, opBorder, opRRect,
+			opGradient, opGradientTiles, opImageTiles, opPath, opGlyph,
+			opRelease, opComposite, opProjective, opDrawLayer, opCrossFadeOver:
 		}
 		if l.states[o.state].layer != on || o.bounds.Intersect(r).Empty() {
 			continue

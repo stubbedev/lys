@@ -151,7 +151,7 @@ func TestListPaintMatchesDirect(t *testing.T) {
 			}
 		}
 		for k := range numOpKinds {
-			if !seen[k] {
+			if !seen[opKind(k)] {
 				t.Errorf("scale %d/%d: the scene never records op kind %d", sc[0], sc[1], k)
 			}
 		}
@@ -180,7 +180,7 @@ func TestListBoundsHoldEveryPixel(t *testing.T) {
 				}
 				before := bytes.Clone(target.data)
 				(&List{ops: l.ops[i : i+1], states: l.states, args: l.args, glyphs: l.glyphs}).Play(rasterPlayer{dst: dst})
-				if o.kind >= opLayer && o.kind != opComposite && o.kind != opProjective && o.kind != opDrawLayer && o.kind != opCrossFadeOver {
+				if !o.kind.draws() && o.kind != opComposite && o.kind != opProjective && o.kind != opDrawLayer && o.kind != opCrossFadeOver {
 					continue
 				}
 				for y := target.area.Y; y < target.area.Y+target.area.H; y++ {

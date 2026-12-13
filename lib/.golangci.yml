@@ -10,6 +10,7 @@ linters:
     - bodyclose
     - copyloopvar
     - errorlint
+    - exhaustive
     - forbidigo
     - gosec
     - intrange
@@ -30,6 +31,11 @@ linters:
           msg: its result depends on the architecture; use third_party/gomath
         - pattern: ^runtime\.MemStats\.(Mallocs|TotalAlloc|Frees)$
           msg: a MemStats delta counts every goroutine's allocations; measure with lys-lib's testbuild.Allocated
+    exhaustive:
+      # A switch marked //exhaustive:enforce names every member of its
+      # closed kind, default or not: a kind added later fails the lint at
+      # every place that decides by it (#884).
+      explicit-exhaustive: true
     errcheck:
       check-type-assertions: true
       exclude-functions:
@@ -61,6 +67,7 @@ linters:
           - copyloopvar
           - errcheck
           - errorlint
+          - exhaustive
           - gosec
           - govet
           - ineffassign

@@ -1,13 +1,18 @@
 package render
 
-import "image"
+import (
+	"fmt"
+	"image"
+)
 
 // bounds is the device rect o's call can touch on c, before the clip:
 // what a player draws it within and what culls it when it misses the
-// clip. Layer lifecycle and in-place layer calls report their region.
+// clip. Layer lifecycle and in-place layer calls report their region; a
+// glyph's bounds are its raster's (glyphOp.bounds), never asked here.
 func (c *Canvas) bounds(o *opArgs) Rect {
+	//exhaustive:enforce
 	switch o.kind {
-	case opClear, opFill:
+	case opClear, opFill, opLayer, opScratch, opSnapshot, opRelease, opDrawLayer, opCrossFadeOver, opCrossFade, opMaskLayer, opPathMask, opFilters:
 		return o.r
 	case opRetained:
 		return Rect{X: o.i[0], Y: o.i[1], W: o.retained.cv.w, H: o.retained.cv.h}
@@ -36,8 +41,9 @@ func (c *Canvas) bounds(o *opArgs) Rect {
 		return o.aff.MapBounds(o.r)
 	case opProjective:
 		return o.m3.MapBounds(o.r)
+	case opGlyph:
 	}
-	return o.r
+	panic(fmt.Sprintf("render: bounds of op kind %d, recorded apart", o.kind))
 }
 
 // imageAt is img's rect with its top-left at (x, y).

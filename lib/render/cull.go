@@ -66,13 +66,13 @@ func (l *List) cull() {
 	l.culled = true
 	for i := len(l.ops) - 1; i >= 0; i-- {
 		o := &l.ops[i]
-		on := l.states[o.state].layer
-		if o.kind == opGlyph {
-			l.cullDraw(o, on)
-			continue
-		}
-		a := &l.args[o.args]
+		on, a := l.states[o.state].layer, l.argsOf(o)
+		//exhaustive:enforce
 		switch o.kind {
+		case opClear, opFill, opRetained, opRoundedRect, opLine, opShadow, opImage, opImageCover, opImageDevice,
+			opImageRect, opImageMapped, opIcon, opArc, opBoxShadow, opGrain, opBorder, opRRect, opGradient,
+			opGradientTiles, opImageTiles, opPath, opGlyph:
+			l.cullDraw(o, on)
 		case opRelease:
 			a.layer.needing, a.layer.need = true, Rect{}
 		case opLayer:
@@ -111,8 +111,6 @@ func (l *List) cull() {
 			a.r = filterRegion(a.layer.wanted(), region, reach, align)
 			o.skip = a.r.Empty()
 			a.layer.want(a.r)
-		default:
-			l.cullDraw(o, on)
 		}
 	}
 }

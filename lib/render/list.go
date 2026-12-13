@@ -133,8 +133,6 @@ const (
 	opImageTiles
 	opPath
 	opGlyph
-	// The kinds from opLayer on manage or rework layers rather than
-	// draw, and are recorded whatever their bounds.
 	opLayer
 	opScratch
 	opSnapshot
@@ -147,9 +145,28 @@ const (
 	opMaskLayer
 	opPathMask
 	opFilters
-	// numOpKinds counts the kinds above.
-	numOpKinds
 )
+
+// numOpKinds counts the op kinds.
+const numOpKinds = int(opFilters) + 1
+
+// draws reports a kind that paints onto the canvas it is recorded on and
+// nothing else, so a call of it whose bounds miss the clip paints
+// nothing; the other kinds manage or rework layers, and are recorded
+// whatever their bounds.
+func (k opKind) draws() bool {
+	//exhaustive:enforce
+	switch k {
+	case opClear, opFill, opRetained, opLayerAt, opRoundedRect, opLine, opShadow, opImage, opImageCover,
+		opImageDevice, opImageRect, opImageMapped, opIcon, opArc, opBoxShadow, opGrain, opBorder, opRRect,
+		opGradient, opGradientTiles, opImageTiles, opPath, opGlyph:
+		return true
+	case opLayer, opScratch, opSnapshot, opRelease, opComposite, opProjective, opDrawLayer, opCrossFadeOver,
+		opCrossFade, opMaskLayer, opPathMask, opFilters:
+		return false
+	}
+	panic(fmt.Sprintf("render: op kind %d", k))
+}
 
 // op is one recorded call: its kind, the state it ran under and its
 // arguments, both by index, and the device rect it can touch.
@@ -307,7 +324,7 @@ func (c *Canvas) opOf(kind opKind, bounds Rect) (op, bool) {
 		panic("render: recording into an ended List")
 	}
 	bounds = c.clip.Intersect(bounds)
-	if kind < opLayer && bounds.Empty() {
+	if kind.draws() && bounds.Empty() {
 		return op{}, false
 	}
 	return op{kind: kind, state: rec.stateOf(opState{layer: c.owner, clip: c.clip, round: c.round, alpha: c.alpha, bright: c.bright}), bounds: bounds}, true
@@ -405,87 +422,97 @@ func (l *List) Play(p Player) {
 		if o.skip {
 			continue
 		}
-		s := l.stateAt(o)
-		if o.kind == opGlyph {
-			g := &l.glyphs[o.args]
-			p.Glyph(s, g.pen(), g.col, g.raster)
-			continue
-		}
-		a := &l.args[o.args]
-		switch a.kind {
-		case opClear:
-			p.ClearDevice(s, a.r, a.col)
-		case opFill:
-			p.FillRectDevice(s, a.r, a.col)
-		case opRetained:
-			p.DrawRetained(s, a.retained, a.i[0], a.i[1])
-		case opLayerAt:
-			p.DrawLayerAt(s, a.layer, a.i[0], a.i[1])
-		case opRoundedRect:
-			p.RoundedRect(s, a.r, a.i[0], a.col)
-		case opLine:
-			p.Line(s, a.i[0], a.i[1], a.i[2], a.i[3], a.i[4], a.col)
-		case opShadow:
-			p.Shadow(s, a.r, a.i[0], a.i[1], a.col)
-		case opImage:
-			p.DrawImage(s, a.img, a.i[0], a.i[1])
-		case opImageCover:
-			p.DrawImageCover(s, a.img, a.r, a.radii)
-		case opImageDevice:
-			p.DrawImageDevice(s, a.img, a.i[0], a.i[1])
-		case opImageRect:
-			p.DrawImageRect(s, a.img, a.r)
-		case opImageMapped:
-			p.DrawImageMapped(s, a.img, a.r, a.aff)
-		case opIcon:
-			p.DrawIcon(s, a.icon, a.i[0], a.i[1], a.aff)
-		case opArc:
-			p.Arc(s, a.f[0], a.f[1], a.f[2], a.f[3], a.f[4], a.f[5], a.col)
-		case opBoxShadow:
-			p.BoxShadow(s, a.r, a.radii, a.sh)
-		case opGrain:
-			p.PaintGrain(s, a.r, a.radii, a.f[0], a.i[0], a.i[1])
-		case opBorder:
-			p.RoundedBorderSides(s, a.r, a.radii, a.ins, a.cols)
-		case opRRect:
-			p.RoundedRectCorners(s, a.r, a.radii, a.col)
-		case opGradient:
-			p.PaintGradient(s, a.r, a.radii, a.grad)
-		case opGradientTiles:
-			p.PaintGradientTiles(s, a.grad, a.tile, a.r, a.radii)
-		case opImageTiles:
-			p.PaintImageTiles(s, a.img, a.tile, a.r, a.radii)
-		case opPath:
-			p.FillPath(s, a.path, a.col)
-		case opLayer:
-			p.Layer(s, a.layer, a.r)
-			a.layer.ready = a.layer.cv.geom()
-		case opScratch:
-			p.ScratchLayer(s, a.layer, a.r)
-		case opSnapshot:
-			p.Snapshot(s, a.layer, a.r)
-		case opRelease:
-			p.Release(a.layer)
-		case opComposite:
-			p.Composite(s, a.layer, a.r, a.aff, a.f[0])
-		case opProjective:
-			p.CompositeProjective(s, a.layer, a.r, a.m3, a.f[0])
-		case opDrawLayer:
-			p.DrawLayer(s, a.layer, a.r, a.mode)
-		case opCrossFadeOver:
-			p.CompositeCrossFade(s, a.layer, a.other, a.r, a.f[0])
-		case opCrossFade:
-			p.CrossFade(a.layer, a.other, a.r, a.f[0])
-		case opMaskLayer:
-			p.ApplyMaskLayer(a.layer, a.other, a.r, a.maskMode)
-		case opPathMask:
-			p.ApplyPathMask(a.layer, a.path, a.r)
-		case opFilters:
-			p.ApplyFilters(a.layer, a.r, a.filt, a.shape)
-		default:
-			panic(fmt.Sprintf("render: play of unknown op %d", a.kind))
-		}
+		l.play(p, o)
 	}
+}
+
+// play hands the call o to p.
+func (l *List) play(p Player, o *op) {
+	s, a := l.stateAt(o), l.argsOf(o)
+	//exhaustive:enforce
+	switch o.kind {
+	case opGlyph:
+		g := &l.glyphs[o.args]
+		p.Glyph(s, g.pen(), g.col, g.raster)
+	case opClear:
+		p.ClearDevice(s, a.r, a.col)
+	case opFill:
+		p.FillRectDevice(s, a.r, a.col)
+	case opRetained:
+		p.DrawRetained(s, a.retained, a.i[0], a.i[1])
+	case opLayerAt:
+		p.DrawLayerAt(s, a.layer, a.i[0], a.i[1])
+	case opRoundedRect:
+		p.RoundedRect(s, a.r, a.i[0], a.col)
+	case opLine:
+		p.Line(s, a.i[0], a.i[1], a.i[2], a.i[3], a.i[4], a.col)
+	case opShadow:
+		p.Shadow(s, a.r, a.i[0], a.i[1], a.col)
+	case opImage:
+		p.DrawImage(s, a.img, a.i[0], a.i[1])
+	case opImageCover:
+		p.DrawImageCover(s, a.img, a.r, a.radii)
+	case opImageDevice:
+		p.DrawImageDevice(s, a.img, a.i[0], a.i[1])
+	case opImageRect:
+		p.DrawImageRect(s, a.img, a.r)
+	case opImageMapped:
+		p.DrawImageMapped(s, a.img, a.r, a.aff)
+	case opIcon:
+		p.DrawIcon(s, a.icon, a.i[0], a.i[1], a.aff)
+	case opArc:
+		p.Arc(s, a.f[0], a.f[1], a.f[2], a.f[3], a.f[4], a.f[5], a.col)
+	case opBoxShadow:
+		p.BoxShadow(s, a.r, a.radii, a.sh)
+	case opGrain:
+		p.PaintGrain(s, a.r, a.radii, a.f[0], a.i[0], a.i[1])
+	case opBorder:
+		p.RoundedBorderSides(s, a.r, a.radii, a.ins, a.cols)
+	case opRRect:
+		p.RoundedRectCorners(s, a.r, a.radii, a.col)
+	case opGradient:
+		p.PaintGradient(s, a.r, a.radii, a.grad)
+	case opGradientTiles:
+		p.PaintGradientTiles(s, a.grad, a.tile, a.r, a.radii)
+	case opImageTiles:
+		p.PaintImageTiles(s, a.img, a.tile, a.r, a.radii)
+	case opPath:
+		p.FillPath(s, a.path, a.col)
+	case opLayer:
+		p.Layer(s, a.layer, a.r)
+		a.layer.ready = a.layer.cv.geom()
+	case opScratch:
+		p.ScratchLayer(s, a.layer, a.r)
+	case opSnapshot:
+		p.Snapshot(s, a.layer, a.r)
+	case opRelease:
+		p.Release(a.layer)
+	case opComposite:
+		p.Composite(s, a.layer, a.r, a.aff, a.f[0])
+	case opProjective:
+		p.CompositeProjective(s, a.layer, a.r, a.m3, a.f[0])
+	case opDrawLayer:
+		p.DrawLayer(s, a.layer, a.r, a.mode)
+	case opCrossFadeOver:
+		p.CompositeCrossFade(s, a.layer, a.other, a.r, a.f[0])
+	case opCrossFade:
+		p.CrossFade(a.layer, a.other, a.r, a.f[0])
+	case opMaskLayer:
+		p.ApplyMaskLayer(a.layer, a.other, a.r, a.maskMode)
+	case opPathMask:
+		p.ApplyPathMask(a.layer, a.path, a.r)
+	case opFilters:
+		p.ApplyFilters(a.layer, a.r, a.filt, a.shape)
+	}
+}
+
+// argsOf is the arguments of the call o, nil for a glyph's, which are
+// recorded apart.
+func (l *List) argsOf(o *op) *opArgs {
+	if o.kind == opGlyph {
+		return nil
+	}
+	return &l.args[o.args]
 }
 
 // Raster rasterizes l onto dst, a raster canvas of the recording's size
