@@ -7,13 +7,14 @@ import (
 	"github.com/stubbedev/lys/polkit/internal/locale"
 )
 
-func TestEmbeddedGermanTranslatesEveryMessage(t *testing.T) {
-	t.Setenv("LANGUAGE", "")
-	t.Setenv("LC_ALL", "")
-	t.Setenv("LC_MESSAGES", "")
-	t.Setenv("LANG", "de_DE.UTF-8")
+func env(vars map[string]string) func(string) string {
+	return func(k string) string { return vars[k] }
+}
 
-	c, err := locale.Load(locale.Embedded)
+func TestEmbeddedGermanTranslatesEveryMessage(t *testing.T) {
+	t.Parallel()
+
+	c, err := locale.Load(locale.Embedded, env(map[string]string{"LANG": "de_DE.UTF-8"}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -25,12 +26,9 @@ func TestEmbeddedGermanTranslatesEveryMessage(t *testing.T) {
 }
 
 func TestUnknownLocaleIsEnglish(t *testing.T) {
-	t.Setenv("LANGUAGE", "")
-	t.Setenv("LC_ALL", "")
-	t.Setenv("LC_MESSAGES", "")
-	t.Setenv("LANG", "xx_XX.UTF-8")
+	t.Parallel()
 
-	c, err := locale.Load(locale.Embedded)
+	c, err := locale.Load(locale.Embedded, env(map[string]string{"LANG": "xx_XX.UTF-8"}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -42,11 +40,10 @@ func TestUnknownLocaleIsEnglish(t *testing.T) {
 }
 
 func TestBrokenCatalogFails(t *testing.T) {
-	t.Setenv("LANGUAGE", "")
-	t.Setenv("LC_ALL", "de_DE.UTF-8")
+	t.Parallel()
 
 	fsys := fstest.MapFS{"de/LC_MESSAGES/" + locale.Domain + ".po": {Data: []byte("msgstr \"orphan\"\n\"dangling\n")}}
-	if _, err := locale.Load(fsys); err == nil {
+	if _, err := locale.Load(fsys, env(map[string]string{"LC_ALL": "de_DE.UTF-8"})); err == nil {
 		t.Error("Load accepted a catalog that does not parse")
 	}
 }

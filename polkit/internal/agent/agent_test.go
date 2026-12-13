@@ -545,10 +545,6 @@ func TestGoneCallerShowsItsPID(t *testing.T) {
 }
 
 func TestLabelsFollowTheCatalog(t *testing.T) {
-	t.Setenv("LANGUAGE", "")
-	t.Setenv("LC_ALL", "")
-	t.Setenv("LC_MESSAGES", "")
-	t.Setenv("LANG", "de_DE.UTF-8")
 	po := `msgid ""
 msgstr "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
@@ -570,7 +566,9 @@ msgstr "Befehlszeile (Test)"
 msgid "Caller"
 msgstr "Aufrufer (Test)"
 `
-	catalog, err := locale.Load(fstest.MapFS{"de/LC_MESSAGES/" + locale.Domain + ".po": {Data: []byte(po)}})
+	catalog, err := locale.Load(fstest.MapFS{"de/LC_MESSAGES/" + locale.Domain + ".po": {Data: []byte(po)}}, func(k string) string {
+		return map[string]string{"LANG": "de_DE.UTF-8"}[k]
+	})
 	if err != nil {
 		t.Fatalf("load the fixture catalog: %v", err)
 	}

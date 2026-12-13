@@ -29,8 +29,8 @@ var Embedded embed.FS
 
 type Catalog struct{ c *i18n.Catalog }
 
-func Load(fsys fs.FS) (Catalog, error) {
-	c, err := i18n.Load(fsys, Domain, i18n.Locales())
+func Load(fsys fs.FS, getenv func(string) string) (Catalog, error) {
+	c, err := i18n.Load(fsys, Domain, i18n.LocalesOf(i18n.Languages(getenv)))
 	if err != nil {
 		return Catalog{}, fmt.Errorf("load the %s message catalog: %w", Domain, err)
 	}

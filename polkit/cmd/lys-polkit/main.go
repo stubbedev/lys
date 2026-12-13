@@ -151,7 +151,7 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	catalog, err := locale.Load(locale.Embedded)
+	catalog, err := locale.Load(locale.Embedded, os.Getenv)
 	if err != nil {
 		return err
 	}
