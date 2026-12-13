@@ -181,6 +181,31 @@ func TestACratePathTreeThatLoopsIsDamaged(t *testing.T) {
 	}
 }
 
+// A crate layer composes as a USDA one does: a prim's references, by
+// prim path and to the default prim of a layer beside it, and its
+// selected variant, whose specs the crate names in braces, holding a
+// prim of its own.
+func TestACrateLayerComposes(t *testing.T) {
+	w := newCrateWriter(0, 8)
+	def := w.specifier(0)
+	w.spec("/", cratePseudoRoot, field("primChildren", w.tokenVector("Ref", "Default", "V")))
+	w.spec("/Ref", cratePrim, field("specifier", def), field("references", w.refListOp([2]string{"asset.usda", "/Asset"})))
+	w.spec("/Default", cratePrim, field("specifier", def), field("references", w.refListOp([2]string{"asset.usda", ""})))
+	w.spec("/V", cratePrim, field("specifier", def), field("variantSelection", w.variantSelection("shape", "big")))
+	w.spec("/V{shape=}", 11)
+	w.spec("/V{shape=big}", crateVariant, field("primChildren", w.tokenVector("Tri")))
+	w.spec("/V{shape=small}", crateVariant)
+	w.spec("/V{shape=big}Tri", cratePrim, field("specifier", def), field("typeName", w.tok("Mesh")))
+	w.spec("/V{shape=big}Tri.points", crateAttribute, field("default", w.floatArray(24, 7, 0, 0, 8, 0, 0, 7, 1, 0)))
+	w.spec("/V{shape=big}Tri.faceVertexCounts", crateAttribute, field("default", w.intArray(3)))
+	w.spec("/V{shape=big}Tri.faceVertexIndices", crateAttribute, field("default", w.intArray(0, 1, 2)))
+	asset := "#usda 1.0\n(\n    defaultPrim = \"Asset\"\n)\ndef \"Asset\"\n{\n" + usdaTriangle("Tri", 0, [3]float64{1, 0, 0}, "") + "}\n"
+	m := read(t, dochelper.USD, w.bytes(), files(map[string][]byte{"asset.usda": []byte(asset)}))
+	if got := triangleColours(m); len(got) != 2 || m.Triangles() != 3 || len(m.LeftOut()) != 0 {
+		t.Errorf("%d triangles at %v, left out %v; want both references' and the variant's", m.Triangles(), got, m.LeftOut())
+	}
+}
+
 func FuzzUSDC(f *testing.F) {
 	f.Add(crateCube([3]float64{1, 0.5, 0}, "tex.png", 0, 8))
 	f.Add(crateCube([3]float64{1, 0.5, 0}, "tex.png", 0, 4))

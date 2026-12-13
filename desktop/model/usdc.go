@@ -26,6 +26,7 @@ const (
 	cratePrim         = 6
 	cratePseudoRoot   = 7
 	crateRelationship = 8
+	crateVariant      = 10
 )
 
 // The value types of a crate layer (crateDataTypes.h).
@@ -49,12 +50,16 @@ const (
 	crateVec2d       = 19
 	crateVec4i       = 30
 	cratePathListOp  = 34
+	crateRefListOp   = 35
 	cratePathVector  = 40
 	crateTokenVector = 41
 	crateSpecifier   = 42
+	crateVariantSel  = 45
 	crateTimeSamples = 46
+	crateOnePayload  = 47
 	crateDoubleVec   = 48
 	crateStringVec   = 50
+	cratePayloadList = 55
 )
 
 // The bits of a value's rep: an array, inlined, compressed; its type
@@ -92,11 +97,9 @@ type crateSpec struct {
 	path, fieldSet, kind uint32
 }
 
-// atLeast reports whether the layer's version is at least
-// major.minor.0.
-func (c *crate) atLeast(major, minor byte) bool {
-	return c.ver[0] > major || (c.ver[0] == major && c.ver[1] >= minor)
-}
+// atLeast reports whether the layer's version, of major version 0, is
+// at least 0.minor.0.
+func (c *crate) atLeast(minor byte) bool { return c.ver[1] >= minor }
 
 // crateCursor reads a crate layer's bytes from where it is.
 type crateCursor struct {
@@ -177,7 +180,7 @@ func parseUSDC(data []byte, lim limits) (*usdLayer, error) {
 	}
 	c := &crate{data: data, lim: lim}
 	copy(c.ver[:], data[8:11])
-	if !c.atLeast(0, 4) || c.ver[0] != 0 {
+	if c.ver[0] != 0 || !c.atLeast(4) {
 		return nil, fmt.Errorf("%w: crate version %d.%d.%d", ErrUnsupported, c.ver[0], c.ver[1], c.ver[2])
 	}
 	sections, err := c.toc(binary.LittleEndian.Uint64(data[16:]))
@@ -518,7 +521,9 @@ func (c *crate) readPaths(r *crateCursor) error {
 }
 
 // pathOf is the path of the element elem under parent: the root where
-// there is no parent, a property where elem is negative, else a child.
+// there is no parent, a property where elem is negative, else a child,
+// a variant selection and a prim in a variant following their parent
+// with no slash, as Sdf writes them (/A{set=variant}Child).
 func (c *crate) pathOf(parent string, elem int64) (string, error) {
 	if parent == "" {
 		return "/", nil
@@ -536,7 +541,7 @@ func (c *crate) pathOf(parent string, elem int64) (string, error) {
 		return parent + "." + name, nil
 	case parent == "/":
 		return "/" + name, nil
-	case strings.HasPrefix(name, "{"):
+	case strings.HasPrefix(name, "{"), strings.HasSuffix(parent, "}"):
 		return parent + name, nil
 	}
 	return parent + "/" + name, nil
@@ -580,21 +585,24 @@ func (c *crate) specFields(s crateSpec) map[string]uint64 {
 }
 
 // layer is the layer the specs make: the pseudo-root's metadata, the
-// prims, in the order their parents' primChildren give, and their
-// attributes and relationships.
+// prims, in the order their parents' primChildren give, their
+// attributes and relationships, and their variants, each a prim of its
+// owner's path holding what selecting it adds (its own specs' paths
+// name it in braces: /A{set=variant}Child).
 func (c *crate) layer() (*usdLayer, error) {
 	l := &usdLayer{meta: make(map[string]usdValue), byPath: make(map[string]*usdPrim)}
-	var order []*usdPrim
+	specs := make(map[string]*usdPrim)
 	childOrder := make(map[string][]string)
-	type property struct {
-		path   string
-		kind   uint32
-		fields map[string]uint64
+	type owned struct {
+		owner, name string
+		kind        uint32
+		fields      map[string]uint64
+		prim        *usdPrim
 	}
-	var props []property
+	var prims, variants, props []owned
 	for _, s := range c.specs {
-		path := c.paths[s.path]
-		if path == "" || strings.Contains(path, "{") {
+		raw := c.paths[s.path]
+		if raw == "" {
 			continue
 		}
 		fields := c.specFields(s)
@@ -607,40 +615,77 @@ func (c *crate) layer() (*usdLayer, error) {
 				childOrder["/"] = names
 			}
 		case cratePrim:
-			p, err := c.prim(path, fields)
+			p, err := c.prim(stripVariants(raw), fields)
 			if err != nil {
-				return nil, fmt.Errorf("the prim %s: %w", path, err)
+				return nil, fmt.Errorf("the prim %s: %w", raw, err)
 			}
-			l.byPath[path] = p
-			order = append(order, p)
+			specs[raw] = p
+			if !strings.Contains(raw, "{") {
+				l.byPath[raw] = p
+			}
+			owner, _ := splitPrimPath(raw)
+			prims = append(prims, owned{owner: owner, prim: p})
 			if names, err := c.texts(fields, "primChildren"); err == nil {
-				childOrder[path] = names
+				childOrder[raw] = names
+			}
+		case crateVariant:
+			open := strings.LastIndexByte(raw, '{')
+			set, sel, ok := strings.Cut(strings.TrimSuffix(raw[open+1:], "}"), "=")
+			if open < 0 || !ok || !strings.HasSuffix(raw, "}") {
+				return nil, fmt.Errorf("%w: the variant path %s", ErrDamaged, raw)
+			}
+			v := &usdPrim{spec: "over", path: stripVariants(raw), props: make(map[string]*usdProp), meta: make(map[string]usdValue)}
+			if err := c.meta(fields, v.meta); err != nil {
+				return nil, fmt.Errorf("the variant %s: %w", raw, err)
+			}
+			specs[raw] = v
+			variants = append(variants, owned{owner: raw[:open], name: set + "=" + sel, prim: v})
+			if names, err := c.texts(fields, "primChildren"); err == nil {
+				childOrder[raw] = names
 			}
 		case crateAttribute, crateRelationship:
-			props = append(props, property{path: path, kind: s.kind, fields: fields})
+			dot := strings.LastIndexByte(raw, '.')
+			if dot < 0 {
+				return nil, fmt.Errorf("%w: the property path %s", ErrDamaged, raw)
+			}
+			props = append(props, owned{owner: raw[:dot], name: raw[dot+1:], kind: s.kind, fields: fields})
 		}
 	}
 	for _, p := range props {
-		prim, name, ok := strings.Cut(p.path, ".")
-		owner := l.byPath[prim]
-		if !ok || owner == nil {
+		owner := specs[p.owner]
+		if owner == nil {
 			continue
 		}
 		prop, err := c.property(p.fields, p.kind == crateRelationship)
 		if err != nil {
-			return nil, fmt.Errorf("the property %s: %w", p.path, err)
+			return nil, fmt.Errorf("the property %s.%s: %w", p.owner, p.name, err)
 		}
-		owner.props[name] = prop
+		owner.props[p.name] = prop
+	}
+	for _, v := range variants {
+		owner := specs[v.owner]
+		if owner == nil {
+			continue
+		}
+		set, sel, _ := strings.Cut(v.name, "=")
+		if owner.variantSets == nil {
+			owner.variantSets = make(map[string]map[string]*usdPrim)
+		}
+		if owner.variantSets[set] == nil {
+			owner.variantSets[set] = make(map[string]*usdPrim)
+		}
+		owner.variantSets[set][sel] = v.prim
 	}
 	children := make(map[string][]*usdPrim)
-	for _, p := range order {
-		parent := p.path[:strings.LastIndexByte(p.path, '/')]
-		if parent == "" {
-			parent = "/"
+	var parents []string
+	for _, p := range prims {
+		if _, ok := children[p.owner]; !ok {
+			parents = append(parents, p.owner)
 		}
-		children[parent] = append(children[parent], p)
+		children[p.owner] = append(children[p.owner], p.prim)
 	}
-	for parent, kids := range children {
+	for _, parent := range parents {
+		kids := children[parent]
 		if names, ok := childOrder[parent]; ok {
 			slices.SortStableFunc(kids, func(a, b *usdPrim) int {
 				return orderOf(names, a.path) - orderOf(names, b.path)
@@ -648,11 +693,49 @@ func (c *crate) layer() (*usdLayer, error) {
 		}
 		if parent == "/" {
 			l.roots = kids
-		} else if p := l.byPath[parent]; p != nil {
+		} else if p := specs[parent]; p != nil {
 			p.children = kids
 		}
 	}
 	return l, nil
+}
+
+// splitPrimPath is the spec path a prim's spec path raw is under (a
+// prim's, a variant's, or the root) and its name.
+func splitPrimPath(raw string) (string, string) {
+	i := strings.LastIndexAny(raw, "/}")
+	switch {
+	case i < 0:
+		return "/", raw
+	case raw[i] == '}':
+		return raw[:i+1], raw[i+1:]
+	case i == 0:
+		return "/", raw[1:]
+	}
+	return raw[:i], raw[i+1:]
+}
+
+// stripVariants is the spec path raw without the variant selections
+// in it: the path of the prim it composes into.
+func stripVariants(raw string) string {
+	var b strings.Builder
+	for len(raw) > 0 {
+		open := strings.IndexByte(raw, '{')
+		if open < 0 {
+			b.WriteString(raw)
+			break
+		}
+		b.WriteString(raw[:open])
+		end := strings.IndexByte(raw[open:], '}')
+		if end < 0 {
+			break
+		}
+		raw = raw[open+end+1:]
+		if len(raw) > 0 && raw[0] != '.' && raw[0] != '{' {
+			b.WriteByte('/')
+		}
+	}
+	return b.String()
 }
 
 // orderOf is where the prim at path stands among its parent's names,
@@ -664,18 +747,34 @@ func orderOf(names []string, path string) int {
 	return len(names)
 }
 
-// meta reads the layer's or a prim's metadata a model is drawn with.
+// crateMeta are the fields of the metadata a model is drawn with, each
+// by the name USDA gives it.
+var crateMeta = []struct{ field, name string }{
+	{"upAxis", "upAxis"},
+	{"active", "active"},
+	{"defaultPrim", "defaultPrim"},
+	{"subLayers", "subLayers"},
+	{"references", "references"},
+	{"payload", "payload"},
+	{"variantSelection", "variants"},
+}
+
+// meta reads the layer's or a prim's metadata a model is drawn with:
+// its sublayers as assets, as USDA has them.
 func (c *crate) meta(fields map[string]uint64, into map[string]usdValue) error {
-	for _, name := range []string{"upAxis", "active"} {
-		rep, ok := fields[name]
+	for _, m := range crateMeta {
+		rep, ok := fields[m.field]
 		if !ok {
 			continue
 		}
 		v, err := c.value(rep)
 		if err != nil {
-			return fmt.Errorf("%s: %w", name, err)
+			return fmt.Errorf("%s: %w", m.field, err)
 		}
-		into[name] = v
+		if m.name == "subLayers" && v.kind == usdText {
+			v = usdValue{kind: usdAsset, array: true, strs: v.strs, prims: make([]string, len(v.strs))}
+		}
+		into[m.name] = v
 	}
 	return nil
 }
@@ -830,6 +929,12 @@ func (c *crate) value(rep uint64) (usdValue, error) {
 		return c.indexVector(t, payload)
 	case cratePathListOp:
 		return c.pathListOp(payload)
+	case crateRefListOp, cratePayloadList:
+		return c.arcListOp(payload, t == crateRefListOp)
+	case crateOnePayload:
+		return c.arcs(payload, false, 1)
+	case crateVariantSel:
+		return c.selections(payload)
 	case crateDoubleVec:
 		return c.doubles(payload)
 	case crateTimeSamples:
@@ -915,13 +1020,13 @@ func (c *crate) array(t int, rep uint64) (usdValue, error) {
 	if err != nil {
 		return usdValue{}, err
 	}
-	if !c.atLeast(0, 5) {
+	if !c.atLeast(5) {
 		if _, err := r.u32(); err != nil {
 			return usdValue{}, err
 		}
 	}
 	var n64 uint64
-	if c.atLeast(0, 7) {
+	if c.atLeast(7) {
 		n64, err = r.u64()
 	} else {
 		var n32 uint32
@@ -1138,6 +1243,143 @@ func (c *crate) pathListOp(off uint64) (usdValue, error) {
 	}
 	if head[0]&listExplicit != 0 {
 		out.strs = explicit
+	}
+	return out, nil
+}
+
+// arcListOp is a list op of references (ref) or payloads at off: the
+// assets and prim paths of its explicit items, else of those it
+// prepends, adds and appends.
+func (c *crate) arcListOp(off uint64, ref bool) (usdValue, error) {
+	r, err := c.cursor(off)
+	if err != nil {
+		return usdValue{}, err
+	}
+	head, err := r.bytes(1)
+	if err != nil {
+		return usdValue{}, err
+	}
+	out := usdValue{kind: usdAsset, array: true}
+	var explicit usdValue
+	for _, bit := range []byte{listExplicit, listAdded, listPrepend, listAppend, listDeleted, listOrdered} {
+		if head[0]&bit == 0 {
+			continue
+		}
+		n, err := r.count(8)
+		if err != nil {
+			return usdValue{}, err
+		}
+		items, err := c.readArcs(r, ref, n)
+		if err != nil {
+			return usdValue{}, err
+		}
+		switch bit {
+		case listExplicit:
+			explicit = items
+		case listAdded, listPrepend, listAppend:
+			out.strs, out.prims = append(out.strs, items.strs...), append(out.prims, items.prims...)
+		}
+	}
+	if head[0]&listExplicit != 0 {
+		explicit.kind, explicit.array = usdAsset, true
+		return explicit, nil
+	}
+	return out, nil
+}
+
+// arcs is n references (ref) or payloads at off.
+func (c *crate) arcs(off uint64, ref bool, n int) (usdValue, error) {
+	r, err := c.cursor(off)
+	if err != nil {
+		return usdValue{}, err
+	}
+	out, err := c.readArcs(r, ref, n)
+	out.kind = usdAsset
+	return out, err
+}
+
+// readArcs reads n references (ref) or payloads: each an asset path (a
+// string), a prim path (empty for the layer's default prim) and a layer
+// offset (for a payload from version 0.8.0), a reference then its
+// custom data, read past.
+func (c *crate) readArcs(r *crateCursor, ref bool, n int) (usdValue, error) {
+	out := usdValue{kind: usdAsset}
+	for range n {
+		a, err := r.u32()
+		if err != nil {
+			return usdValue{}, err
+		}
+		asset, err := c.text(crateString, a)
+		if err != nil {
+			return usdValue{}, err
+		}
+		p, err := r.u32()
+		if err != nil {
+			return usdValue{}, err
+		}
+		if int64(p) >= int64(len(c.paths)) {
+			return usdValue{}, fmt.Errorf("%w: path %d of %d", ErrDamaged, p, len(c.paths))
+		}
+		if ref || c.atLeast(8) {
+			if _, err := r.bytes(16); err != nil {
+				return usdValue{}, err
+			}
+		}
+		if ref {
+			if err := r.skipDictionary(); err != nil {
+				return usdValue{}, err
+			}
+		}
+		out.strs, out.prims = append(out.strs, asset), append(out.prims, c.paths[p])
+	}
+	return out, nil
+}
+
+// skipDictionary reads past a dictionary: a count, then each entry's
+// key (a string) and value (a jump to its rep, and the rep).
+func (r *crateCursor) skipDictionary() error {
+	n, err := r.count(12)
+	if err != nil {
+		return err
+	}
+	for range n {
+		if _, err := r.u32(); err != nil {
+			return err
+		}
+		if err := r.jump(); err != nil {
+			return err
+		}
+		if _, err := r.u64(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// selections are the variant selections at off: a count, then each
+// set's name and the variant selected, both strings.
+func (c *crate) selections(off uint64) (usdValue, error) {
+	r, err := c.cursor(off)
+	if err != nil {
+		return usdValue{}, err
+	}
+	n, err := r.count(8)
+	if err != nil {
+		return usdValue{}, err
+	}
+	out := usdValue{kind: usdDict, dict: make(map[string]usdValue, n)}
+	for range n {
+		var kv [2]string
+		for k := range kv {
+			i, err := r.u32()
+			if err != nil {
+				return usdValue{}, err
+			}
+			if kv[k], err = c.text(crateString, i); err != nil {
+				return usdValue{}, err
+			}
+		}
+		out.dict[kv[0]] = usdValue{kind: usdText, strs: []string{kv[1]}}
 	}
 	return out, nil
 }

@@ -16,13 +16,6 @@ import (
 	"testing"
 )
 
-// cubeCorners are a unit cube's corners, cubeFaces its six faces,
-// counter-clockwise from outside: -Z, +Z, -Y, +Y, -X, +X.
-var (
-	cubeCorners = [8]vec3{{-1, -1, -1}, {1, -1, -1}, {1, 1, -1}, {-1, 1, -1}, {-1, -1, 1}, {1, -1, 1}, {1, 1, 1}, {-1, 1, 1}}
-	cubeFaces   = [6][4]int{{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {3, 7, 6, 2}, {0, 4, 7, 3}, {1, 2, 6, 5}}
-)
-
 // cubeTriangles are the cube's faces as triangles, two each.
 func cubeTriangles() [][3]vec3 {
 	var out [][3]vec3

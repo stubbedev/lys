@@ -68,13 +68,15 @@ func sphere(rings, segments int) []byte {
 
 // The pictures each renderer's model draws as are pinned: an OBJ cube
 // lit flat in its MTL colours, a PLY sphere lit smooth in its vertices'
-// colours, and a GLB square in its checkered texture.
+// colours, a GLB square in its checkered texture, and the USD gprims
+// tessellated in a row, each in its display colour.
 func TestModelsDrawAsTheirGoldens(t *testing.T) {
 	tex := pngOf(t, checker(8, color.NRGBA{230, 40, 40, 255}, color.NRGBA{240, 240, 240, 255}))
 	for name, m := range map[string]*Mesh{
 		"obj-cube":     read(t, dochelper.OBJ, objCube(), files(map[string][]byte{"cube.mtl": []byte(cubeMTL)})),
 		"ply-sphere":   read(t, dochelper.PLY, sphere(12, 16), NoFiles),
 		"glb-textured": read(t, dochelper.GLTF, newGLTFQuad(tex).glb(t), NoFiles),
+		"usd-gprims":   read(t, dochelper.USD, []byte(usdGprimScene), NoFiles),
 	} {
 		golden.Check(t, "testdata/golden", name, render(t, m, goldenSide), golden.Tolerance{})
 	}
@@ -223,3 +225,34 @@ func TestAModelPastItsLimitsIsTooLarge(t *testing.T) {
 		t.Errorf("a texture past the pixels allowed: %v, %d textures, left out %v", err, len(m.textures), m.LeftOut())
 	}
 }
+
+// usdGprimScene is each USD gprim in a row along X, in its own colour.
+const usdGprimScene = `#usda 1.0
+def Cube "Cube" {
+    color3f[] primvars:displayColor = [(0.8, 0.2, 0.2)]
+    double3 xformOp:translate = (-6, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+def Sphere "Sphere" {
+    color3f[] primvars:displayColor = [(0.2, 0.8, 0.2)]
+    double3 xformOp:translate = (-3, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+def Cylinder "Cylinder" {
+    uniform token axis = "Y"
+    color3f[] primvars:displayColor = [(0.2, 0.2, 0.8)]
+}
+def Cone "Cone" {
+    uniform token axis = "Y"
+    color3f[] primvars:displayColor = [(0.8, 0.8, 0.2)]
+    double3 xformOp:translate = (3, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+def Capsule "Capsule" {
+    uniform token axis = "Y"
+    double radius = 0.8
+    color3f[] primvars:displayColor = [(0.8, 0.2, 0.8)]
+    double3 xformOp:translate = (6, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+`

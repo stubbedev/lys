@@ -26,41 +26,51 @@ const (
 	usdText
 	usdAsset
 	usdPath
+	usdDict
 )
 
 // usdValue is a USDA value as far as a model is drawn from it: numbers
 // (a number, a tuple flattened, or an array of either, each element
-// width numbers), or text (strings and tokens), asset paths or prim
-// paths, one or an array; anything else (a dictionary, a list op of
-// references) is usdOther.
+// width numbers), or text (strings and tokens), asset paths (each with
+// the prim path a reference or payload names after it, "" for none) or
+// prim paths, one or an array, or a dictionary of such values (a
+// prim's variant selections); anything else is usdOther.
 type usdValue struct {
 	kind  usdKind
 	nums  []float64
 	width int
 	strs  []string
+	prims []string
+	dict  map[string]usdValue
 	array bool
 }
 
 // usdProp is a property of a prim: its value (its earliest time sample
-// where it has no default), what it connects to or targets, and the
-// interpolation and element size its metadata give.
+// where it has no default), what it connects to or targets, the
+// interpolation and element size its metadata give, and, composed, the
+// directory of the layer it came from, which its asset paths are
+// relative to.
 type usdProp struct {
 	value       usdValue
 	connect     []string
 	sampled     bool
 	interp      string
 	elementSize int
+	dir         string
 }
 
 // usdPrim is a prim of a layer: how it is specified (def, over or
-// class), its type, path, properties, metadata and children in order.
+// class), its type, path, properties, metadata, children in order, and
+// its variant sets, each variant a prim of the same path holding what
+// selecting it adds.
 type usdPrim struct {
-	spec     string
-	typeName string
-	path     string
-	props    map[string]*usdProp
-	meta     map[string]usdValue
-	children []*usdPrim
+	spec        string
+	typeName    string
+	path        string
+	props       map[string]*usdProp
+	meta        map[string]usdValue
+	children    []*usdPrim
+	variantSets map[string]map[string]*usdPrim
 }
 
 // usdLayer is a USDA layer: its metadata, its root prims, and every
@@ -73,10 +83,12 @@ type usdLayer struct {
 
 // usdLexer reads a USDA layer's tokens.
 type usdLexer struct {
-	data  []byte
-	at    int
-	line  int
-	peekd *usdToken
+	data      []byte
+	at        int
+	line      int
+	peekd     *usdToken
+	inMeta    int
+	inVariant int
 }
 
 type usdTokKind uint8
@@ -364,7 +376,9 @@ func (l *usdLexer) prim(layer *usdLayer, spec, parent string, depth int) (*usdPr
 	if err := l.primBody(layer, p, depth); err != nil {
 		return nil, err
 	}
-	layer.byPath[p.path] = p
+	if l.inVariant == 0 {
+		layer.byPath[p.path] = p
+	}
 	return p, nil
 }
 
@@ -395,7 +409,7 @@ func (l *usdLexer) primBody(layer *usdLayer, p *usdPrim, depth int) error {
 			}
 			p.children = append(p.children, c)
 		case t.kind == usdIdent && t.text == "variantSet":
-			err = l.skipVariantSet(depth)
+			err = l.variantSet(layer, p, depth)
 		case t.kind == usdIdent && t.text == "reorder":
 			err = l.skipStatement(depth)
 		case t.kind == usdIdent:
@@ -409,16 +423,57 @@ func (l *usdLexer) primBody(layer *usdLayer, p *usdPrim, depth int) error {
 	}
 }
 
-// skipVariantSet reads past a variant set: its name, = and its
-// variants.
-func (l *usdLexer) skipVariantSet(depth int) error {
-	if _, err := l.next(); err != nil {
+// variantSet parses a variant set of p: its name, = and its variants,
+// each a name, its metadata and a body that, selected, adds to p.
+func (l *usdLexer) variantSet(layer *usdLayer, p *usdPrim, depth int) error {
+	name, err := l.next()
+	if err != nil {
 		return err
+	}
+	if name.kind != usdString {
+		return l.errorf("%q where a variant set's name belongs", name.text)
 	}
 	if err := l.expect("="); err != nil {
 		return err
 	}
-	return l.skipBalanced(depth)
+	if err := l.expect("{"); err != nil {
+		return err
+	}
+	if p.variantSets == nil {
+		p.variantSets = make(map[string]map[string]*usdPrim)
+	}
+	variants := make(map[string]*usdPrim)
+	p.variantSets[name.text] = variants
+	for {
+		t, err := l.next()
+		if err != nil {
+			return err
+		}
+		if t.kind == usdPunct && t.text == "}" {
+			return nil
+		}
+		if t.kind != usdString {
+			return l.errorf("%q where a variant's name belongs", t.text)
+		}
+		v := &usdPrim{spec: "over", path: p.path, props: make(map[string]*usdProp)}
+		if nt, err := l.peek(); err != nil {
+			return err
+		} else if nt.kind == usdPunct && nt.text == "(" {
+			if v.meta, err = l.metadata(depth + 1); err != nil {
+				return err
+			}
+		}
+		if err := l.expect("{"); err != nil {
+			return err
+		}
+		l.inVariant++
+		err = l.primBody(layer, v, depth+1)
+		l.inVariant--
+		if err != nil {
+			return err
+		}
+		variants[t.text] = v
+	}
 }
 
 // skipStatement reads past a reorder statement: its word, = and value.
@@ -601,11 +656,15 @@ func (l *usdLexer) firstSample(depth int) (usdValue, bool, error) {
 }
 
 // metadata parses a metadata block, ( ... ): each entry key = value,
-// a list edit of one, or a bare string (its doc).
+// or a bare string (its doc); a list edit adds to what an entry holds
+// but for one that deletes, which is read past, and the variants
+// selected are a dictionary.
 func (l *usdLexer) metadata(depth int) (map[string]usdValue, error) {
 	if err := l.expect("("); err != nil {
 		return nil, err
 	}
+	l.inMeta++
+	defer func() { l.inMeta-- }()
 	meta := make(map[string]usdValue)
 	for {
 		t, err := l.next()
@@ -620,7 +679,9 @@ func (l *usdLexer) metadata(depth int) (map[string]usdValue, error) {
 		case t.kind != usdIdent:
 			return nil, l.errorf("%q in metadata", t.text)
 		}
+		op := ""
 		if usdListOps[t.text] || t.text == "reorder" {
+			op = t.text
 			if t, err = l.next(); err != nil {
 				return nil, err
 			}
@@ -633,17 +694,80 @@ func (l *usdLexer) metadata(depth int) (map[string]usdValue, error) {
 		if err := l.expect("="); err != nil {
 			return nil, err
 		}
-		v, err := l.value(depth + 1)
+		var v usdValue
+		if t.text == "variants" {
+			v, err = l.dictionary(depth + 1)
+		} else {
+			v, err = l.value(depth + 1)
+		}
 		if err != nil {
 			return nil, err
+		}
+		if op == "delete" || op == "reorder" {
+			continue
+		}
+		if old, ok := meta[t.text]; ok && old.kind == usdAsset && v.kind == usdAsset {
+			v.strs, v.prims = append(old.strs, v.strs...), append(old.prims, v.prims...)
 		}
 		meta[t.text] = v
 	}
 }
 
+// dictionary parses a dictionary, { type name = value ... }, of the
+// values it holds by name, a nested dictionary among them read past.
+func (l *usdLexer) dictionary(depth int) (usdValue, error) {
+	if depth > maxUSDADepth {
+		return usdValue{}, l.errorf("values nested past %d", maxUSDADepth)
+	}
+	if err := l.expect("{"); err != nil {
+		return usdValue{}, err
+	}
+	out := usdValue{kind: usdDict, dict: make(map[string]usdValue)}
+	for {
+		t, err := l.next()
+		if err != nil {
+			return usdValue{}, err
+		}
+		if t.kind == usdPunct && t.text == "}" {
+			return out, nil
+		}
+		if t.kind != usdIdent {
+			return usdValue{}, l.errorf("%q where a dictionary entry's type belongs", t.text)
+		}
+		if nt, err := l.peek(); err != nil {
+			return usdValue{}, err
+		} else if nt.kind == usdPunct && nt.text == "[" {
+			if err := l.expect("["); err != nil {
+				return usdValue{}, err
+			}
+			if err := l.expect("]"); err != nil {
+				return usdValue{}, err
+			}
+		}
+		name, err := l.next()
+		if err != nil {
+			return usdValue{}, err
+		}
+		if name.kind != usdIdent && name.kind != usdString {
+			return usdValue{}, l.errorf("%q where a dictionary entry's name belongs", name.text)
+		}
+		if err := l.expect("="); err != nil {
+			return usdValue{}, err
+		}
+		v, err := l.value(depth + 1)
+		if err != nil {
+			return usdValue{}, err
+		}
+		out.dict[name.text] = v
+	}
+}
+
 // value parses a value: a number, a word (true, None, a token), a
-// string, an asset path (a prim path after it, as a reference has, read
-// past), a prim path, a tuple, an array or a dictionary.
+// string, an asset path (the prim path after it a reference or payload
+// names kept), a prim path, a tuple, an array or a dictionary (read
+// past). In metadata, a prim path alone is a reference within the
+// layer, an asset with no path, and the layer offset after a reference
+// is read past.
 func (l *usdLexer) value(depth int) (usdValue, error) {
 	if depth > maxUSDADepth {
 		return usdValue{}, l.errorf("values nested past %d", maxUSDADepth)
@@ -671,18 +795,37 @@ func (l *usdLexer) value(depth int) (usdValue, error) {
 	case usdIdent:
 		return usdValue{kind: usdText, strs: []string{t.text}}, nil
 	case usdPathTok:
-		return usdValue{kind: usdPath, strs: []string{t.text}}, nil
+		if l.inMeta == 0 {
+			return usdValue{kind: usdPath, strs: []string{t.text}}, nil
+		}
+		return usdValue{kind: usdAsset, strs: []string{""}, prims: []string{t.text}}, l.skipLayerOffset(depth)
 	case usdAssetTok:
+		prim := ""
 		if nt, err := l.peek(); err != nil {
 			return usdValue{}, err
 		} else if nt.kind == usdPathTok {
 			if _, err := l.next(); err != nil {
 				return usdValue{}, err
 			}
+			prim = nt.text
 		}
-		return usdValue{kind: usdAsset, strs: []string{t.text}}, nil
+		if l.inMeta > 0 {
+			if err := l.skipLayerOffset(depth); err != nil {
+				return usdValue{}, err
+			}
+		}
+		return usdValue{kind: usdAsset, strs: []string{t.text}, prims: []string{prim}}, nil
 	}
 	return usdValue{}, l.errorf("%q where a value belongs", t.text)
+}
+
+// skipLayerOffset reads past the layer offset, ( ... ), a reference may
+// have after it.
+func (l *usdLexer) skipLayerOffset(depth int) error {
+	if nt, err := l.peek(); err != nil || nt.kind != usdPunct || nt.text != "(" {
+		return err
+	}
+	return l.skipBalanced(depth)
 }
 
 // tuple parses a tuple, ( ... ): its numbers flattened, nested tuples
@@ -763,7 +906,7 @@ func (l *usdLexer) array(depth int) (usdValue, error) {
 		case v.kind == usdNumbers:
 			out.nums = append(out.nums, v.nums...)
 		default:
-			out.strs = append(out.strs, v.strs...)
+			out.strs, out.prims = append(out.strs, v.strs...), append(out.prims, v.prims...)
 		}
 	}
 }

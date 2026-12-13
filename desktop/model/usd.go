@@ -14,13 +14,13 @@ import (
 )
 
 // usd reads a USD layer, of the directory dir within what the model's
-// files are read from: USDA text or USDC (crate) binary, its defined
-// prims' transforms and meshes (points, faces, normals, display colours
-// and texture coordinates, primvars indexed or not) and the
-// UsdPreviewSurface materials bound to them, whole or by GeomSubset
-// (diffuse colour and texture); Z up where it says so. What a layer
-// composes from others (sublayers, references, payloads, variants) is
-// not read, nor gprims other than meshes.
+// files are read from: USDA text or USDC (crate) binary, the stage it
+// composes (compose), its defined prims' transforms, meshes (points,
+// faces, normals, display colours and texture coordinates, primvars
+// indexed or not) and gprims (cubes, spheres, cylinders, cones and
+// capsules, tessellated), and the UsdPreviewSurface materials bound to
+// them, whole or by GeomSubset (diffuse colour and texture); Z up where
+// it says so.
 func (r *reader) usd(data []byte, dir string) error {
 	var layer *usdLayer
 	var err error
@@ -35,7 +35,10 @@ func (r *reader) usd(data []byte, dir string) error {
 	if err != nil {
 		return err
 	}
-	s := &usdScene{r: r, layer: layer, dir: dir, mats: make(map[string]usdMaterial)}
+	if layer, err = r.compose(layer, dir); err != nil {
+		return err
+	}
+	s := &usdScene{r: r, layer: layer, mats: make(map[string]usdMaterial)}
 	if v, ok := layer.meta["upAxis"]; ok && v.kind == usdText && len(v.strs) == 1 && v.strs[0] == "Z" {
 		r.m.up = ZUp
 	}
@@ -48,12 +51,11 @@ func (r *reader) usd(data []byte, dir string) error {
 	return nil
 }
 
-// usdScene is a USD layer being drawn: the reader, the layer, the
-// directory its assets are relative to, and its materials as added.
+// usdScene is a composed USD stage being drawn: the reader, the stage,
+// and its materials as added.
 type usdScene struct {
 	r        *reader
 	layer    *usdLayer
-	dir      string
 	mats     map[string]usdMaterial
 	fallback usdMaterial
 }
@@ -87,6 +89,11 @@ func (s *usdScene) prim(p *usdPrim, parent xform, bound string) error {
 	if p.typeName == "Mesh" {
 		if err := s.mesh(p, xf, bound); err != nil {
 			return fmt.Errorf("the mesh %s: %w", p.path, err)
+		}
+	}
+	if _, ok := usdGprims[p.typeName]; ok {
+		if err := s.gprim(p, xf, bound); err != nil {
+			return fmt.Errorf("the %s %s: %w", p.typeName, p.path, err)
 		}
 	}
 	for _, c := range p.children {
@@ -435,7 +442,7 @@ func (s *usdScene) readMaterial(matPath string) usdMaterial {
 	if reader := s.shader(tex.path, tex.props["inputs:st"]); reader != nil {
 		st = reader.text("inputs:varname")
 	}
-	t := s.r.textureFile(path.Join(s.dir, strings.TrimPrefix(file.value.strs[0], "./")))
+	t := s.r.textureFile(path.Join(file.dir, strings.TrimPrefix(file.value.strs[0], "./")))
 	if t < 0 {
 		return usdMaterial{index: s.r.m.material(c, -1), st: st}
 	}

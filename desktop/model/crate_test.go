@@ -39,9 +39,7 @@ func newCrateWriter(major, minor byte) *crateWriter {
 	return w
 }
 
-func (w *crateWriter) atLeast(major, minor byte) bool {
-	return w.ver[0] > major || (w.ver[0] == major && w.ver[1] >= minor)
-}
+func (w *crateWriter) atLeast(minor byte) bool { return w.ver[1] >= minor }
 
 func (w *crateWriter) token(s string) uint32 {
 	if i, ok := w.tokIdx[s]; ok {
@@ -57,7 +55,7 @@ func (w *crateWriter) path(p string) uint32 {
 	if i, ok := w.pathIx[p]; ok {
 		return i
 	}
-	if p != "/" {
+	if p != "/" && p != "" {
 		w.path(parentOf(p))
 	}
 	w.pathIx[p] = uint32(len(w.paths))
@@ -65,15 +63,35 @@ func (w *crateWriter) path(p string) uint32 {
 	return w.pathIx[p]
 }
 
-// parentOf is the path p is under: a property's prim, a prim's parent.
+// parentOf is the path p is under: a property's owner, a variant's
+// prim, a prim's parent (a variant, for a prim in one).
 func parentOf(p string) string {
-	if before, _, ok := strings.CutLast(p, "."); ok {
-		return before
+	end := strings.LastIndexAny(p, "/}")
+	if dot := strings.LastIndexByte(p, '.'); dot > end {
+		return p[:dot]
 	}
-	if i := strings.LastIndexByte(p, '/'); i > 0 {
-		return p[:i]
+	switch {
+	case strings.HasSuffix(p, "}"):
+		return p[:strings.LastIndexByte(p, '{')]
+	case end < 0, end == 0:
+		return "/"
+	case p[end] == '}':
+		return p[:end+1]
 	}
-	return "/"
+	return p[:end]
+}
+
+// elementOf is the last element of p: a property's name, a variant
+// selection in braces, a prim's name.
+func elementOf(p string) string {
+	end := strings.LastIndexAny(p, "/}")
+	if dot := strings.LastIndexByte(p, '.'); dot > end {
+		return p[dot+1:]
+	}
+	if strings.HasSuffix(p, "}") {
+		return p[strings.LastIndexByte(p, '{'):]
+	}
+	return p[end+1:]
 }
 
 func (w *crateWriter) spec(path string, kind uint32, fields ...namedRep) {
@@ -135,10 +153,10 @@ func (w *crateWriter) doubles(t int, vs ...float64) uint64 {
 // count writes an array's count as the version stores it.
 func (w *crateWriter) count(n int) {
 	switch {
-	case !w.atLeast(0, 5):
+	case !w.atLeast(5):
 		w.u32(1)
 		w.u32(uint32(n))
-	case !w.atLeast(0, 7):
+	case !w.atLeast(7):
 		w.u32(uint32(n))
 	default:
 		w.u64(uint64(n))
@@ -161,7 +179,7 @@ func (w *crateWriter) floatArray(t int, vs ...float32) uint64 {
 func (w *crateWriter) intArray(vs ...int64) uint64 {
 	at := w.at()
 	w.count(len(vs))
-	if !w.atLeast(0, 5) || len(vs) < crateMinCompressed {
+	if !w.atLeast(5) || len(vs) < crateMinCompressed {
 		for _, v := range vs {
 			w.u32(uint32(v))
 		}
@@ -217,6 +235,35 @@ func (w *crateWriter) pathListOp(explicit bool, ps ...string) uint64 {
 		w.u32(w.path(p))
 	}
 	return crateRep(cratePathListOp, 0, at)
+}
+
+// refListOp is a list op prepending references, each an asset and a
+// prim path ("" for the layer's default prim), with no layer offset or
+// custom data.
+func (w *crateWriter) refListOp(arcs ...[2]string) uint64 {
+	at := w.at()
+	w.blob = append(w.blob, listPrepend)
+	w.u64(uint64(len(arcs)))
+	for _, a := range arcs {
+		w.strs = append(w.strs, w.token(a[0]))
+		w.u32(uint32(len(w.strs) - 1))
+		w.u32(w.path(a[1]))
+		w.u64(0)
+		w.u64(0)
+		w.u64(0)
+	}
+	return crateRep(crateRefListOp, 0, at)
+}
+
+// variantSelection is a map of variant sets to the variants selected.
+func (w *crateWriter) variantSelection(kv ...string) uint64 {
+	at := w.at()
+	w.u64(uint64(len(kv) / 2))
+	for _, s := range kv {
+		w.strs = append(w.strs, w.token(s))
+		w.u32(uint32(len(w.strs) - 1))
+	}
+	return crateRep(crateVariantSel, 0, at)
 }
 
 // timeSamples is values at times, as OpenUSD writes them: the times as
@@ -328,7 +375,9 @@ func ints32(vs []uint32) []int64 {
 func (w *crateWriter) tree() (idx, elems, jumps []int64) {
 	kids := map[string][]string{}
 	for _, p := range w.paths[1:] {
-		kids[parentOf(p)] = append(kids[parentOf(p)], p)
+		if p != "" {
+			kids[parentOf(p)] = append(kids[parentOf(p)], p)
+		}
 	}
 	size := map[string]int{}
 	var measure func(p string) int
@@ -346,9 +395,8 @@ func (w *crateWriter) tree() (idx, elems, jumps []int64) {
 		idx = append(idx, int64(w.pathIx[p]))
 		var elem int64
 		if p != "/" {
-			name := p[strings.LastIndexAny(p, "/.")+1:]
-			elem = int64(w.token(name))
-			if strings.LastIndexByte(p, '.') > strings.LastIndexByte(p, '/') {
+			elem = int64(w.token(elementOf(p)))
+			if strings.LastIndexByte(p, '.') > strings.LastIndexAny(p, "/}") {
 				elem = -elem
 			}
 		}
