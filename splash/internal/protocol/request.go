@@ -9,6 +9,7 @@
 package protocol
 
 import (
+	"slices"
 	"strconv"
 )
 
@@ -61,6 +62,19 @@ type Update struct{ Status string }
 
 // ChangeMode switches the splash's mode, such as "updates" or "shutdown".
 type ChangeMode struct{ Mode string }
+
+var updatingModes = [...]string{"updates", "system-upgrade", "firmware-upgrade"}
+
+// ChangeModes are the modes plymouth's change-mode names, in the order
+// the client prefers them when several are given.
+func ChangeModes() []string {
+	return slices.Concat([]string{"boot-up", "shutdown", "reboot"}, updatingModes[:], []string{"system-reset"})
+}
+
+// Updating reports whether the mode shows an update's progress.
+func (r ChangeMode) Updating() bool {
+	return slices.Contains(updatingModes[:], r.Mode)
+}
 
 // SystemUpdate reports an offline update's progress.
 type SystemUpdate struct{ Progress Percent }

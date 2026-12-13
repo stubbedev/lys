@@ -949,7 +949,7 @@ func (d *daemon) apply(req protocol.Request) error {
 			d.state.Status = r.Status
 		}
 	case protocol.ChangeMode:
-		if updating := slices.Contains(updatingModes, r.Mode); updating != d.state.Updating {
+		if updating := r.Updating(); updating != d.state.Updating {
 			d.state.Updating, d.state.Progress = updating, theme.Progress{}
 		}
 	case protocol.SystemUpdate:

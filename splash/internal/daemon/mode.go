@@ -3,7 +3,10 @@ package daemon
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/intconv"
 )
 
 // Mode is what the splash is shown for.
@@ -18,22 +21,20 @@ const (
 	Updates
 )
 
-var modeNames = map[string]Mode{"boot": Boot, "shutdown": Shutdown, "reboot": Reboot, "kexec": Kexec, "updates": Updates}
+var modeNames = [...]string{Boot: "boot", Shutdown: "shutdown", Reboot: "reboot", Kexec: "kexec", Updates: "updates"}
 
 // ParseMode reads a --mode value.
 func ParseMode(s string) (Mode, error) {
-	m, ok := modeNames[s]
-	if !ok {
-		return 0, fmt.Errorf("daemon: mode %q is none of boot, shutdown, reboot, kexec and updates", s)
+	m := slices.Index(modeNames[:], s)
+	if m < 0 {
+		return 0, fmt.Errorf("daemon: mode %q is none of %s", s, strings.Join(modeNames[:], ", "))
 	}
-	return m, nil
+	return intconv.Must[Mode](m), nil
 }
 
 func (m Mode) String() string {
-	for name, v := range modeNames {
-		if v == m {
-			return name
-		}
+	if int(m) < len(modeNames) {
+		return modeNames[m]
 	}
 	return fmt.Sprintf("Mode(%d)", m)
 }
@@ -43,9 +44,6 @@ func (m Mode) String() string {
 func (m Mode) Stopping() bool {
 	return m == Shutdown || m == Reboot || m == Kexec
 }
-
-// updatingModes are change-mode values that show the update progress bar.
-var updatingModes = []string{"updates", "system-upgrade", "firmware-upgrade"}
 
 // InitrdRelease is the file whose presence marks the initrd.
 const InitrdRelease = "/etc/initrd-release"

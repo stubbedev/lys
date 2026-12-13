@@ -340,3 +340,23 @@ func FuzzReadResponse(f *testing.F) {
 		}
 	})
 }
+
+func TestOnlyTheUpdateModesShowProgress(t *testing.T) {
+	want := map[string]bool{"updates": true, "system-upgrade": true, "firmware-upgrade": true, "boot-up": false, "shutdown": false, "reboot": false, "system-reset": false}
+	modes := ChangeModes()
+	if len(modes) != len(want) {
+		t.Errorf("change modes %q, want %d", modes, len(want))
+	}
+	for _, m := range modes {
+		updating, known := want[m]
+		if !known {
+			t.Errorf("change mode %q is unknown", m)
+		}
+		if got := (ChangeMode{Mode: m}).Updating(); got != updating {
+			t.Errorf("%q updating = %v, want %v", m, got, updating)
+		}
+	}
+	if (ChangeMode{Mode: "suspend"}).Updating() {
+		t.Error("a mode plymouth does not name shows progress")
+	}
+}

@@ -243,8 +243,6 @@ func waitQuit(s *session) (int, error) {
 	return ExitFailed, errors.New("client: the daemon sent data while waiting for it to quit")
 }
 
-var changeModes = []string{"boot-up", "shutdown", "reboot", "updates", "system-upgrade", "firmware-upgrade", "system-reset"}
-
 func (c *Client) subcommand(name string, args []string) (*action, error) {
 	fs := newFlags("plymouth "+name, c.Stderr)
 	ack := func(req func() protocol.Request) *action {
@@ -263,6 +261,7 @@ func (c *Client) subcommand(name string, args []string) (*action, error) {
 		text := fs.String("text", "", "the message")
 		cmd = ack(func() protocol.Request { return protocol.HideMessage{Text: *text} })
 	case "change-mode":
+		changeModes := protocol.ChangeModes()
 		modes := make(map[string]*bool, len(changeModes))
 		for _, m := range changeModes {
 			modes[m] = fs.Bool(m, false, "switch to "+m)
