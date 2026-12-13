@@ -9769,7 +9769,6 @@
     ],
     "external": [
       "fmt",
-      "os",
       "path/filepath",
       "strings",
       "time"
@@ -9801,6 +9800,7 @@
       "power/internal/sleepd",
       "power/internal/statefile",
       "power/internal/supply",
+      "power/internal/sysfs",
       "power/internal/wakesource",
       "power/nap",
       "power/profile"
@@ -10089,7 +10089,6 @@
   "power/internal/profiles": {
     "imports": [
       "lib/third_party/godbus",
-      "power/internal/sysfs",
       "power/profile"
     ],
     "external": [
@@ -10104,7 +10103,8 @@
     ],
     "testImports": [
       "lib/dbustest",
-      "lib/testhome"
+      "lib/testhome",
+      "power/internal/sysfs"
     ],
     "testExternal": [
       "syscall",
