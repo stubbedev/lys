@@ -90,6 +90,8 @@ type Application struct {
 	stalled    bool
 	frameClock animclock.FrameClock
 	anim       *anim.Clock
+	noAnim     bool
+	ownReduced bool
 	surfaces   surfx.Profile
 	// clip enables ctrl+c/x/v via routeKey; primary carries the
 	// primary-selection behavior (middle-click paste, copy-on-select).
@@ -242,6 +244,13 @@ func WithSessionBus(conn *dbus.Conn) Option {
 	return func(a *Application) { a.sessionBus = conn }
 }
 
+// WithoutMotion runs the application under anim.MotionNone whatever the
+// desktop asks, as LYS_UI_NO_ANIM=1 does: for a host that screenshots
+// or tests what it shows settled.
+func WithoutMotion() Option {
+	return func(a *Application) { a.noAnim = true }
+}
+
 // NewApplication binds an application to a connected session and starts
 // opening its GPU renderer, so that the device is there, or nearly, by
 // the first window.
@@ -249,6 +258,7 @@ func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 	a := &Application{
 		sess:         sess,
 		anim:         anim.NewClock(time.Now),
+		noAnim:       os.Getenv("LYS_UI_NO_ANIM") == "1",
 		accels:       newAccelTable(time.Now),
 		primary:      &primarySelection{},
 		rep:          newKeyRepeater(sess.RepeatInfo, sess.KeyRepeats, sess.AfterSync),

@@ -80,10 +80,10 @@ func TestCaretBlinks(t *testing.T) {
 
 // Reduced motion keeps the caret solid.
 func TestCaretDoesNotBlinkUnderReducedMotion(t *testing.T) {
-	t.Cleanup(anim.SetInstant(true))
 	e := NewEntry(testFace(t), 14, render.RGB(255, 255, 255))
 	root := NewBox(Column, 0, 0)
 	root.Append(e, false)
+	t.Cleanup(Host(root, motionClock(anim.MotionReduced)))
 	SizeWithin(root, Size{W: 160, H: 40})
 	root.Arrange(render.Rect{W: 160, H: 40})
 	if err := (&Router{Root: root}).SetFocus(e); err != nil {

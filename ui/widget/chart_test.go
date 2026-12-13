@@ -2,8 +2,6 @@ package widget
 
 import (
 	"testing"
-
-	"github.com/stubbedev/lys/ui/anim"
 )
 
 var (
@@ -52,8 +50,8 @@ func TestChartHover(t *testing.T) {
 
 // SetData eases to the new values and the summary reads them.
 func TestChartDataAndSummary(t *testing.T) {
-	t.Cleanup(anim.SetInstant(true))
 	c := NewChart(goldenFace(t), ChartLine, []string{"Q1", "Q2"}, ChartSeries{Name: "Sales", Values: []float64{1, 2}})
+	hostStill(t, c)
 	c.SetData([]string{"Q1", "Q2"}, ChartSeries{Name: "Sales", Values: []float64{5, 7.5}})
 	if c.value(0, 0) != 5 || c.value(0, 1) != 7.5 {
 		t.Fatalf("shown %v after the transition", c.shown)

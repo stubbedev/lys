@@ -607,6 +607,7 @@ func assertRoomBelow(t *testing.T, what string, hl, list render.Rect) {
 func searchPanelOf(t *testing.T, rows int) (*panelHarness, *panel) {
 	t.Helper()
 	h := newPanelHarness(t)
+	h.runMotion(anim.MotionNone)
 	h.s.d.Sheet = apptheme.New(h.cfg).Sheet
 	h.cfg.Launcher.Lines = 4
 	h.cfg.Launcher.Search.Previews = false
@@ -647,8 +648,6 @@ func (p *panel) selectedHighlight(t *testing.T, data []byte) (hl, list render.Re
 }
 
 func TestASearchHighlightHasRoomOnEverySideThroughAScroll(t *testing.T) {
-	restore := anim.SetInstant(true)
-	defer restore()
 	const rows = 12
 	h, p := searchPanelOf(t, rows)
 	p.showFlat(h, rows)

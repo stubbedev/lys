@@ -52,16 +52,14 @@ func TestAnOpeningPanelIsReadableFromItsFirstFrame(t *testing.T) {
 }
 
 func TestAReducedMotionFadeStartsReadableAndAClosedPanelEndsAtZero(t *testing.T) {
-	anim.SetReduced(true)
-	defer anim.SetReduced(false)
 	h := newPanelHarness(t)
+	h.runMotion(anim.MotionReduced)
 	h.cfg.Animations.Enabled = true
 	p, _ := h.openPanel()
 	if r := p.v.motion.reveal; r < reveal.FadeFrom {
 		t.Errorf("reduced motion fades in from %v, want %v", r, reveal.FadeFrom)
 	}
 
-	anim.SetReduced(false)
 	h = newPanelHarness(t)
 	h.cfg.Animations.Enabled = true
 	p, _ = h.openPanel()

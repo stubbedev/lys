@@ -9,7 +9,6 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
-	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -31,10 +30,10 @@ func mappedSurface(t *testing.T, ncfg config.NotificationConfig, outputH int32) 
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	p.sheet = apptheme.New(p.cfg).Sheet
 	p.cfg.Animations.Enabled = false
-	t.Cleanup(anim.SetInstant(true))
 	p.outputs = func() []*app.Output { return []*app.Output{{Name: "DP-1", LogicalW: surfaceW, LogicalH: outputH}} }
 	p.open = func(app.LayerConfig) (window, error) { return &fakeWindow{}, nil }
 	p.host, p.list = p.newHost()
+	hostStill(t, p.host)
 	s := &surface{t: t, p: p, svc: svc, clock: clock, host: p.host, r: &widget.Router{Root: p.host}}
 	widget.SetRemovedHook(s.r.Forget)
 	t.Cleanup(func() { widget.SetRemovedHook(nil) })

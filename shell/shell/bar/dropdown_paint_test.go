@@ -78,8 +78,6 @@ func countColor(data []byte, col func(render.Color) bool) int {
 func TestBatteryGaugePaintsFromTheLevelbarRules(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	v := openView(t, ctx, batteryDropdown).(*batteryView)
-	restore := widget.SetAnimationsInstant(true)
-	t.Cleanup(restore)
 	sz := onLoopOf(ctx, func() widget.Size {
 		sz0 := widget.SizeWithin(v, widget.Size{W: 400, H: 600})
 		v.Arrange(render.Rect{W: sz0.W, H: 600})
@@ -135,8 +133,6 @@ func TestBatteryGaugePaintsFromTheLevelbarRules(t *testing.T) {
 // threshold's color recolors the sweep, and without one the ring shows
 // success.
 func TestStatRingPaintsTheThresholdColor(t *testing.T) {
-	restore := widget.SetAnimationsInstant(true)
-	defer restore()
 	ctx := styledContext(t, config.Defaults())
 	var r *statRing
 	fresh := func() {

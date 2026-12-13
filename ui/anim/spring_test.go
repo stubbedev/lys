@@ -121,7 +121,7 @@ func TestSpringRetargetKeepsMotion(t *testing.T) {
 // Under reduced motion a spring lands on its target at once.
 func TestSpringInstant(t *testing.T) {
 	c, _ := fakeClock(t)
-	t.Cleanup(SetInstant(true))
+	c.SetMotion(MotionReduced)
 	got := 0.0
 	s := NewSpring(c, SpringBouncy, []float64{0}, func(pos []float64) { got = pos[0] })
 	s.SetTarget(42)

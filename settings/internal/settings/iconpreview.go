@@ -43,7 +43,7 @@ func newIconPreview(name string, size int) *iconPreview {
 // motion returns it to its initial state.
 func (p *iconPreview) Paint(cv *render.Canvas) {
 	p.Icon.Paint(cv)
-	if anim.Instant() {
+	if !anim.MotionOf(p).Travels() {
 		p.rest()
 		return
 	}
@@ -77,7 +77,7 @@ func (p *iconPreview) arm() {
 }
 
 func (p *iconPreview) step() {
-	if anim.Instant() {
+	if !anim.MotionOf(p).Travels() {
 		p.rest()
 		return
 	}

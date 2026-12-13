@@ -99,7 +99,7 @@ func (n *node) transitionValues(old, v *style.Values, firstStyle bool) {
 	if fresh && v.Starting != nil {
 		from, fresh = v.Starting, false
 	}
-	if !v.Transition.Active() || anim.Instant() || fresh || (n.bounds.Empty() && v.Starting == nil) {
+	if !v.Transition.Active() || fresh || (n.bounds.Empty() && v.Starting == nil) || !anim.MotionOf(n).Travels() {
 		return
 	}
 	n.startTransitions(from, v)

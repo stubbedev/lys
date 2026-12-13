@@ -578,7 +578,6 @@ func TestAllocBudgetDrivePopovers(t *testing.T) {
 // its fade, and a revealer inside the content is no surface's root.
 func TestAPopoversRevealerFadesThroughItsSurface(t *testing.T) {
 	now := time.Unix(1750000000, 0)
-	t.Cleanup(widget.SetAnimationsInstant(false))
 	clock := anim.NewClock(func() time.Time { return now })
 	card := widget.NewBox(widget.Column, 0, 0)
 	inner := widget.NewRevealer(widget.NewSpacer(50, 20))
@@ -627,7 +626,6 @@ func TestAPopoversRevealerFadesThroughItsSurface(t *testing.T) {
 // closes: the shape the painter publishes is the revealer's frame.
 func TestAPopoversBlurShrinksWithItsZoomingCard(t *testing.T) {
 	now := time.Unix(1750000000, 0)
-	t.Cleanup(widget.SetAnimationsInstant(false))
 	clock := anim.NewClock(func() time.Time { return now })
 	rev := widget.NewRevealer(widget.NewSpacer(100, 60))
 	rev.SetTransition(widget.RevealZoom)

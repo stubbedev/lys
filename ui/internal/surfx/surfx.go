@@ -164,8 +164,8 @@ var Defaults = map[Kind]Style{
 	},
 }
 
-// reducedMotion is the profile every kind degrades to when the theme
-// turns motion off: a short fade, no movement.
+// reducedMotion is the profile every kind degrades to under a motion
+// that does not travel: a short fade, no movement.
 var reducedMotion = Style{
 	Enter: Spec{Duration: anim.DurationShort * 3 / 4, Easing: anim.Linear},
 	Exit:  Spec{Duration: anim.DurationShort / 2, Easing: anim.Linear},
@@ -207,24 +207,22 @@ func (p *Profile) SetEnabled(on bool) {
 	p.mu.Unlock()
 }
 
-// Plan resolves a kind's effective profile. KindStill and
-// LYS_UI_NO_ANIM collapse it to zero-duration tweens, which deliver
-// their end state once at launch, so the state machine's shape is
-// identical either way; so does SetEnabled(false) for a kind the app
-// did not style. A caller's reduced-motion source such as the theme
-// (motion false) or the desktop's preference (anim.Reduced) degrades
-// a default profile to a short fade with no movement, and an app's
-// profile to a fade over its own durations - which is why callers
-// pass their theme state here instead of consulting it twice.
-func (p *Profile) Plan(k Kind, motion bool) Style {
-	if k == KindStill || anim.NoFades() {
+// Plan resolves a kind's effective profile under motion m. KindStill
+// and a motion that does not fade collapse it to zero-duration tweens,
+// which deliver their end state once at launch, so the state machine's
+// shape is identical either way; so does SetEnabled(false) for a kind
+// the app did not style. A motion that does not travel degrades a
+// default profile to a short fade with no movement, and an app's
+// profile to a fade over its own durations.
+func (p *Profile) Plan(k Kind, m anim.Motion) Style {
+	if k == KindStill || !m.Fades() {
 		return Style{}
 	}
 	p.mu.Lock()
 	own, styled := p.overrides[k]
 	still := p.still
 	p.mu.Unlock()
-	reduced := !motion || anim.Reduced()
+	reduced := !m.Travels()
 	switch {
 	case styled && reduced:
 		own.Enter.Visual, own.Exit.Visual = anim.VisualFade, anim.VisualFade
@@ -280,7 +278,7 @@ type Coordinator struct {
 	profile *Profile
 	kind    Kind
 	drv     Driver
-	motion  func() bool // nil: the profile alone
+	motion  func() anim.Motion
 
 	mp     sync.Mutex
 	ph     phase
@@ -299,10 +297,13 @@ type Coordinator struct {
 }
 
 // NewCoordinator builds the machine for one surface of kind k, whose
-// tweens o owns and whose motion p plans. motion, when non-nil, is consulted at every launch so a live theme change
-// applies to the next tween; callers typically pass their theme's
-// animation flag there.
-func NewCoordinator(o anim.Owner, p *Profile, k Kind, drv Driver, motion func() bool) *Coordinator {
+// tweens o owns and whose motion p plans under the motion that motion
+// reports, consulted at every launch so a live theme or motion change
+// applies to the next tween.
+func NewCoordinator(o anim.Owner, p *Profile, k Kind, drv Driver, motion func() anim.Motion) *Coordinator {
+	if motion == nil {
+		panic("surfx: NewCoordinator: nil motion")
+	}
 	return &Coordinator{owner: o, profile: p, kind: k, drv: drv, motion: motion}
 }
 
@@ -346,11 +347,6 @@ func (c *Coordinator) Visual() (reveal float64, visual anim.Visual) {
 	return c.reveal, c.visual
 }
 
-// motionOn resolves the motion decision for a launch.
-func (c *Coordinator) motionOn() bool {
-	return c.motion == nil || c.motion()
-}
-
 // Enter starts the enter tween: the first frame sits at the style's
 // From, progress 0 for the defaults (applied synchronously, so a
 // surface's very first paint is hidden or offset — never a flash of the
@@ -369,7 +365,7 @@ func (c *Coordinator) Enter() {
 		return
 	}
 	c.ph = phaseOpen
-	st := c.profile.Plan(c.kind, c.motionOn())
+	st := c.profile.Plan(c.kind, c.motion())
 	c.visual = st.Enter.Visual
 	c.reveal = st.From
 	c.mp.Unlock()
@@ -403,7 +399,7 @@ func (c *Coordinator) Dismiss() bool {
 		c.cancelEnter()
 		c.cancelEnter = nil
 	}
-	st := c.profile.Plan(c.kind, c.motionOn())
+	st := c.profile.Plan(c.kind, c.motion())
 	c.visual = st.Exit.Visual
 	c.mp.Unlock()
 	// Input dies before the first exit frame: the seal is the whole

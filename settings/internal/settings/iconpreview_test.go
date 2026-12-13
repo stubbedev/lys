@@ -198,9 +198,8 @@ func TestAnIconPreviewStartsOverWithANewIcon(t *testing.T) {
 // the icon's initial state.
 func TestAStatefulIconPreviewHoldsUnderReducedMotion(t *testing.T) {
 	bundledIcons(t)
-	anim.SetReduced(true)
-	t.Cleanup(func() { anim.SetReduced(false) })
 	h := newHostedPreview(t, config.WifiAnimatedIcon)
+	h.clock.SetMotion(anim.MotionReduced)
 	for range 3 {
 		h.paint()
 		h.wait(iconStatePeriod)
@@ -218,7 +217,6 @@ func TestAStatefulIconPreviewHoldsUnderReducedMotion(t *testing.T) {
 // draws it, and it steps no more.
 func TestAStatefulIconPreviewReturnsToItsInitialStateWhenMotionIsReduced(t *testing.T) {
 	bundledIcons(t)
-	t.Cleanup(func() { anim.SetReduced(false) })
 	h := newHostedPreview(t, config.WifiAnimatedIcon)
 	h.paint()
 	initial, _ := h.initial(t)
@@ -231,7 +229,7 @@ func TestAStatefulIconPreviewReturnsToItsInitialStateWhenMotionIsReduced(t *test
 	}
 	h.wait(iconStatePeriod)
 	toured := h.paint()
-	anim.SetReduced(true)
+	h.clock.SetMotion(anim.MotionReduced)
 	h.paint()
 	got := h.paint()
 	if h.p.at != -1 || h.p.next.Pending() {

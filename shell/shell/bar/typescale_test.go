@@ -15,8 +15,6 @@ const desktopRem = 10.0 * 96 / 72
 // and section headers alike, renders at a size of the type scale at
 // the styling scale, on a desktop whose rem is not lys-ui's 14px.
 func TestDropdownTextIsOnTheTypeScale(t *testing.T) {
-	restore := widget.SetAnimationsInstant(true)
-	t.Cleanup(restore)
 	rem := widget.RootFontSize()
 	widget.SetRootFontSize(desktopRem)
 	t.Cleanup(func() { widget.SetRootFontSize(rem) })

@@ -106,7 +106,7 @@ func (n *node) animNow(na *nodeAnim) time.Time {
 // new one starts now, a dropped one stops. It then writes the current
 // frame over the cascade's values and drives the next frames.
 func (n *node) syncAnimation(v *style.Values) {
-	if anim.Instant() || len(v.Animation) == 0 {
+	if len(v.Animation) == 0 || !anim.MotionOf(n).Travels() {
 		n.stopAnimations()
 		return
 	}

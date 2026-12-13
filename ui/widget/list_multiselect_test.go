@@ -5,8 +5,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
-
-	"github.com/stubbedev/lys/ui/anim"
 )
 
 // setupMultiList builds a 20-row multiple-mode list in a 100x100
@@ -639,9 +637,7 @@ func TestListAutoScrollPinsAtEnds(t *testing.T) {
 // TestListAutoScrollReducedMotion pins the instant-mode contract: the
 // edge band steps one row per motion event, no tween scheduled.
 func TestListAutoScrollReducedMotion(t *testing.T) {
-	restore := anim.SetInstant(true)
-	defer restore()
-	c := pinAnimClock(t)
+	c := pinAnimClock(t).still()
 	model := newCountingModel(12)
 	l := NewList(model, 20)
 	c.host(t, l)

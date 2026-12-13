@@ -83,11 +83,13 @@ func TestGoldenMeters(t *testing.T) {
 // indicator under reduced motion lands once and schedules nothing,
 // instead of relaunching itself at every landing.
 func TestLoopUnderReducedMotion(t *testing.T) {
-	t.Cleanup(anim.SetInstant(true))
+	reduced := motionClock(anim.MotionReduced)
 	p := NewProgressBar(0)
+	t.Cleanup(Host(p, reduced))
 	p.SetPulsing(true)
 	p.Arrange(render.Rect{W: 160, H: 10})
 	s := NewSpinner(24)
+	t.Cleanup(Host(s, reduced))
 	s.SetSpinning(true)
 	s.Arrange(render.Rect{W: 24, H: 24})
 	if p.pulse.cancel != nil || s.spin.cancel != nil || p.pos != 0 || s.angle != 0 {

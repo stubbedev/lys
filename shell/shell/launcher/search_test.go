@@ -458,9 +458,8 @@ func TestListHeightIsCappedByLinesAndScrollsToTheSelection(t *testing.T) {
 }
 
 func TestReducedMotionLandsAtOnce(t *testing.T) {
-	restore := anim.SetInstant(true)
-	defer restore()
 	h := newPanelHarness(t)
+	h.runMotion(anim.MotionNone)
 	h.cfg.Animations.Enabled = true
 	p, _ := h.openPanel()
 	if p.v.motion.reveal != 1 {
@@ -888,9 +887,8 @@ func TestLoaderStopsWithThePanel(t *testing.T) {
 }
 
 func TestReducedMotionFadesAndNothingMoves(t *testing.T) {
-	anim.SetReduced(true)
-	defer anim.SetReduced(false)
 	h := newPanelHarness(t)
+	h.runMotion(anim.MotionReduced)
 	h.cfg.Animations.Enabled = true
 	p, _ := h.openPanel()
 	m := p.v.motion
@@ -941,7 +939,8 @@ func TestFramesAndBindsAllocateLittleOnceWarm(t *testing.T) {
 }
 
 // animations.reduced-motion, the shell's own key, as the shell applies it:
-// the toolkit's preference on, and every transition resolving to a fade.
+// the application's motion reduced, and every transition resolving to a
+// fade.
 func TestReducedMotionConfigKeyFadesThePanel(t *testing.T) {
 	h := newPanelHarness(t)
 	h.cfg.Animations.Enabled = true
@@ -951,8 +950,7 @@ func TestReducedMotionConfigKeyFadesThePanel(t *testing.T) {
 	if got := h.cfg.Animations.TransitionFor(config.AnimLauncher, config.Entering); got != config.AnimationFade {
 		t.Fatalf("transition %v, want the fade the key promises", got)
 	}
-	widget.SetReducedMotion(h.cfg.Animations.Reduced())
-	defer widget.SetReducedMotion(false)
+	h.runMotion(anim.MotionReduced)
 	p, _ := h.openPanel()
 	m := p.v.motion
 	if m.style != (panelStyle{}) {

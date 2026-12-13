@@ -148,7 +148,7 @@ func (b *Button) revealLabel(eased bool) {
 		return
 	}
 	duration, transition := time.Duration(0), widget.RevealNone
-	if eased && b.cfg != nil && !anim.Reduced() {
+	if eased && b.cfg != nil && anim.MotionOf(b).Travels() {
 		duration = time.Duration(b.cfg.Animations.InteractionDurationMs()) * time.Millisecond
 		transition = widget.RevealSlideLeft
 		if b.cfg.Bar.ButtonIconPosition == config.IconEnd {

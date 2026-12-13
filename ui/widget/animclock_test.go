@@ -25,6 +25,11 @@ func pinAnimClock(t *testing.T) *animClock {
 	return c
 }
 
+func (c *animClock) still() *animClock {
+	c.clock.SetMotion(anim.MotionNone)
+	return c
+}
+
 func (c *animClock) host(t *testing.T, root Widget) {
 	t.Helper()
 	t.Cleanup(Host(root, c.clock))

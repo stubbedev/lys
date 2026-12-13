@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 
-	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/imgcache"
 )
 
@@ -385,7 +384,7 @@ func TestImageViewAnimationPlaysWhileZoomed(t *testing.T) {
 		t.Error("a still picture kept the animation's frames")
 	}
 
-	t.Cleanup(anim.SetInstant(true))
+	c.still()
 	still := NewImageView(a, exif.TopLeft)
 	c.host(t, still)
 	still.Arrange(render.Rect{W: 64, H: 64})

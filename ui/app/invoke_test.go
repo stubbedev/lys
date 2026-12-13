@@ -357,11 +357,11 @@ func TestIconResetRepaints(t *testing.T) {
 func TestSetSurfaceMotion(t *testing.T) {
 	a := testApp(nil)
 	a.SetSurfaceMotion(false)
-	if st := a.surfaces.Plan(surfx.KindOverlay, true); st.Enter.Duration != 0 || st.Enter.Spring != nil {
+	if st := a.surfaces.Plan(surfx.KindOverlay, anim.MotionFull); st.Enter.Duration != 0 || st.Enter.Spring != nil {
 		t.Error("surface motion off left the overlay motion running")
 	}
 	a.SetSurfaceMotion(true)
-	if st := a.surfaces.Plan(surfx.KindOverlay, true); st.Enter.Spring == nil {
+	if st := a.surfaces.Plan(surfx.KindOverlay, anim.MotionFull); st.Enter.Spring == nil {
 		t.Error("surface motion on did not restore the overlay spring")
 	}
 }
@@ -373,19 +373,19 @@ func TestSurfaceMotionIsPerApplication(t *testing.T) {
 	still, styled, plain := testApp(nil), testApp(nil), testApp(nil)
 	still.SetSurfaceMotion(false)
 	styled.SetPopoverMotion(PopoverMotion{Enter: 300 * time.Millisecond, EnterVisual: anim.VisualGrow})
-	if st := still.surfaces.Plan(surfx.KindOverlay, true); st.Enter.Duration != 0 || st.Enter.Spring != nil {
+	if st := still.surfaces.Plan(surfx.KindOverlay, anim.MotionFull); st.Enter.Duration != 0 || st.Enter.Spring != nil {
 		t.Errorf("the application that turned surface motion off plans its overlay as %+v, want no motion", st)
 	}
 	for name, a := range map[string]*Application{"styled": styled, "plain": plain} {
-		if st := a.surfaces.Plan(surfx.KindOverlay, true); st.Enter.Spring == nil {
+		if st := a.surfaces.Plan(surfx.KindOverlay, anim.MotionFull); st.Enter.Spring == nil {
 			t.Errorf("the %s application lost its overlay spring to another application's SetSurfaceMotion(false): %+v", name, st)
 		}
 	}
-	if st := styled.surfaces.Plan(surfx.KindMenu, true); st.Enter.Duration != 300*time.Millisecond {
+	if st := styled.surfaces.Plan(surfx.KindMenu, anim.MotionFull); st.Enter.Duration != 300*time.Millisecond {
 		t.Errorf("the styled application plans its popover as %+v, want its own 300ms enter", st)
 	}
 	for name, a := range map[string]*Application{"still": still, "plain": plain} {
-		if st := a.surfaces.Plan(surfx.KindMenu, true); st.Enter.Duration == 300*time.Millisecond {
+		if st := a.surfaces.Plan(surfx.KindMenu, anim.MotionFull); st.Enter.Duration == 300*time.Millisecond {
 			t.Errorf("the %s application took another application's popover motion: %+v", name, st)
 		}
 	}
@@ -399,19 +399,19 @@ func TestSetPopoverMotion(t *testing.T) {
 	a := testApp(nil)
 	a.SetSurfaceMotion(false)
 	a.SetPopoverMotion(PopoverMotion{Enter: 300 * time.Millisecond, Exit: 100 * time.Millisecond, EnterVisual: anim.VisualGrow, ExitVisual: anim.VisualLift})
-	st := a.surfaces.Plan(surfx.KindMenu, true)
+	st := a.surfaces.Plan(surfx.KindMenu, anim.MotionFull)
 	if st.Enter.Duration != 300*time.Millisecond || st.Exit.Duration != 100*time.Millisecond || st.Enter.Spring != nil || st.Enter.Visual != anim.VisualGrow || st.Exit.Visual != anim.VisualLift || st.From <= 0 {
 		t.Errorf("timed popover motion = %+v, want a 300ms growing tween starting above 0 and a lifting exit", st)
 	}
-	if st := a.surfaces.Plan(surfx.KindMenu, false); st.Enter.Visual != anim.VisualFade || st.Exit.Visual != anim.VisualFade || st.Enter.Duration != 300*time.Millisecond {
+	if st := a.surfaces.Plan(surfx.KindMenu, anim.MotionReduced); st.Enter.Visual != anim.VisualFade || st.Exit.Visual != anim.VisualFade || st.Enter.Duration != 300*time.Millisecond {
 		t.Errorf("reduced popover motion = %+v, want the 300ms as a plain fade", st)
 	}
-	if st := a.surfaces.Plan(surfx.KindOverlay, true); st.Enter.Duration != 0 || st.Enter.Spring != nil {
+	if st := a.surfaces.Plan(surfx.KindOverlay, anim.MotionFull); st.Enter.Duration != 0 || st.Enter.Spring != nil {
 		t.Errorf("popover motion turned the overlay motion back on: %+v", st)
 	}
 	a.SetSurfaceMotion(true)
 	a.SetPopoverMotion(PopoverMotion{Enter: -time.Second})
-	if st := a.surfaces.Plan(surfx.KindMenu, true); st.Enter.Duration != 0 || st.Exit.Duration != 0 || st.Enter.Spring != nil {
+	if st := a.surfaces.Plan(surfx.KindMenu, anim.MotionFull); st.Enter.Duration != 0 || st.Exit.Duration != 0 || st.Enter.Spring != nil {
 		t.Errorf("zero popover motion = %+v, want no motion with surface motion on", st)
 	}
 }

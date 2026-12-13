@@ -133,7 +133,6 @@ type styledRoot interface {
 // paint tests need.
 func batteryArrangeStyled(t *testing.T, ctx ModuleContext, v styledRoot, w int) {
 	t.Helper()
-	t.Cleanup(widget.SetAnimationsInstant(true))
 	doOnLoopOf(ctx, func() {
 		sz := widget.SizeWithin(v, widget.Size{W: w, H: 1 << 14})
 		v.Arrange(render.Rect{W: w, H: max(sz.H, 1)})

@@ -110,7 +110,6 @@ func TestHoveringAPreviewEntryZoomsItAndItsNeighbors(t *testing.T) {
 // lays out strictly between its resting and zoomed width, painting from
 // the icons it had at rest, and settles at the zoomed width.
 func TestAPreviewEntryEasesIntoItsZoom(t *testing.T) {
-	t.Cleanup(widget.SetAnimationsInstant(false))
 	cfg := previewConfig(config.DockEdgeBottom, true)
 	cfg.Animations.InteractionDuration = 1000
 	r, entries := hoverRig(t, cfg)

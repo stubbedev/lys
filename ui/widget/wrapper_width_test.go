@@ -6,8 +6,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
-
-	"github.com/stubbedev/lys/ui/anim"
 )
 
 // longEllipsizing is a single-line label far wider than any test box,
@@ -50,10 +48,10 @@ func TestButtonGivesWayToItsEllipsizingLabel(t *testing.T) {
 // revealed or collapsed, so a page holding one fits a narrow scroll
 // (#378).
 func TestRevealerGivesWayToItsChild(t *testing.T) {
-	t.Cleanup(anim.SetInstant(true))
 	for _, revealed := range []bool{true, false} {
 		label, ell := longEllipsizing(t)
 		r := NewRevealer(label)
+		hostStill(t, r)
 		r.SetTransition(RevealSlideDown)
 		r.SetRevealed(revealed)
 		page := NewBox(Column, 0, 0)
@@ -73,6 +71,7 @@ func TestRevealerGivesWayToItsChild(t *testing.T) {
 	// A sideways slide keeps its child's natural width.
 	label, _ := longEllipsizing(t)
 	r := NewRevealer(label)
+	hostStill(t, r)
 	r.SetTransition(RevealSlideRight)
 	r.SetCollapse(true)
 	r.SetRevealed(true)

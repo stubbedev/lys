@@ -102,12 +102,12 @@ func (f *Crossfade) runWaiting() {
 // paint on: the frame stays on top, fading out, while the child paints
 // under it as it changes. A fade under way gives way to the new one,
 // whose kept frame showed it part done. Nothing fades without a kept
-// frame, for a zero d, or with fades off (anim.NoFades).
+// frame, for a zero d, or on a clock whose motion does not fade.
 func (f *Crossfade) Fade(d time.Duration) {
 	if f.kept.layer == nil {
 		return
 	}
-	if d <= 0 || anim.NoFades() {
+	if d <= 0 || !anim.MotionOf(f).Fades() {
 		f.release(&f.kept)
 		return
 	}

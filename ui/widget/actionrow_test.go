@@ -213,12 +213,13 @@ func TestGoldenRows(t *testing.T) {
 
 	group := NewPreferencesGroup(face, 14, "General")
 	sw := NewSwitchRow(face, 14, "Dark style", "Follow the night", nil)
-	sw.Set(true)
 	group.Add(sw)
 	exp := NewExpanderRow(face, 14, "Advanced", "")
 	exp.Add(NewActionRow(face, 14, "Inner", ""))
-	exp.Expand()
 	group.Add(exp)
+	arrangeStill(t, group, 320, 240)
+	sw.Set(true)
+	exp.Expand()
 	NewGolden(t, group, "preferences-group", goldenTheme(th), goldenFrame(320, 240))
 }
 

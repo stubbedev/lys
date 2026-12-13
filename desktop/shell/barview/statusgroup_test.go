@@ -239,10 +239,11 @@ type hoverDriver struct {
 	router *widget.Router
 }
 
-func hostStatusBar(t *testing.T, cfg *config.Config) *hoverDriver {
+func hostStatusBar(t *testing.T, cfg *config.Config, motion anim.Motion) *hoverDriver {
 	t.Helper()
 	bar := statusBar(t, cfg)
 	d := &hoverDriver{bar: bar, frames: treetest.NewFrames(treetest.DrawRaster), router: &widget.Router{Root: bar}}
+	d.frames.SetMotion(motion)
 	d.frames.Start(t, bar, statusBarWidth, statusBarHeight, 120, render.RGB(0, 0, 0))
 	d.frames.Frame(t)
 	if !d.frames.SettleIdle(t, 60) {
@@ -298,9 +299,8 @@ func damagedWithin(t *testing.T, what string, st treetest.FrameStat, bounds, hit
 // beside its icon; the frames paint the group alone, nothing outside it
 // repainting. Leaving shrinks it back to its width at rest.
 func TestHoveringAMemberGrowsItAloneAndLeavingShrinksItBack(t *testing.T) {
-	anim.SetReduced(false)
 	cfg := config.Defaults()
-	d := hostStatusBar(t, cfg)
+	d := hostStatusBar(t, cfg, anim.MotionFull)
 	rest := memberBounds(t, d.bar)
 	groupRest := group(t, d.bar).Bounds()
 	battery := sampleButton(t, d.bar, string(config.ModuleBattery))
@@ -389,11 +389,10 @@ func checkValueEasesTogether(t *testing.T, widths, opacities []float64) {
 // With the label shown always the value shows at rest and the pointer
 // changes nothing; with it never shown the pointer shows nothing either.
 func TestTheLabelModeDecidesWhatTheHoverShows(t *testing.T) {
-	anim.SetReduced(false)
 	for _, mode := range []config.LabelMode{config.LabelAlways, config.LabelNever} {
 		cfg := config.Defaults()
 		cfg.Battery.Label = mode
-		d := hostStatusBar(t, cfg)
+		d := hostStatusBar(t, cfg, anim.MotionFull)
 		battery := sampleButton(t, d.bar, string(config.ModuleBattery))
 		shown := mode == config.LabelAlways
 		if battery.LabelShown() != shown {
@@ -414,9 +413,7 @@ func TestTheLabelModeDecidesWhatTheHoverShows(t *testing.T) {
 // The dropdown open shows the value as the pointer does, and closing it
 // hides the value again.
 func TestAnOpenDropdownShowsTheValue(t *testing.T) {
-	anim.SetReduced(true)
-	defer anim.SetReduced(false)
-	d := hostStatusBar(t, config.Defaults())
+	d := hostStatusBar(t, config.Defaults(), anim.MotionReduced)
 	battery := sampleButton(t, d.bar, string(config.ModuleBattery))
 	release := battery.HoldOpen(false)
 	if !battery.LabelShown() {
@@ -431,9 +428,7 @@ func TestAnOpenDropdownShowsTheValue(t *testing.T) {
 // Under reduced motion the hovered value lands at once: no frame
 // animates its width or its opacity.
 func TestUnderReducedMotionTheHoverLandsAtOnce(t *testing.T) {
-	anim.SetReduced(true)
-	defer anim.SetReduced(false)
-	d := hostStatusBar(t, config.Defaults())
+	d := hostStatusBar(t, config.Defaults(), anim.MotionReduced)
 	rest := memberBounds(t, d.bar)
 	battery := sampleButton(t, d.bar, string(config.ModuleBattery))
 	d.pointAt(t, config.ModuleBattery)
@@ -479,10 +474,11 @@ var statusIconSteps = []iconStep{
 // stepIcon draws a module's bundled icon in step's first state, moves it
 // to the second through ShowIcon as the modules do, and reports whether
 // the move scheduled frames.
-func stepIcon(t *testing.T, step iconStep) bool {
+func stepIcon(t *testing.T, step iconStep, motion anim.Motion) bool {
 	t.Helper()
 	icon := bundledIcon(t, step.icon, step.from)
 	frames := treetest.NewFrames(treetest.DrawRaster)
+	frames.SetMotion(motion)
 	frames.Start(t, icon, IconPx, IconPx, 120, render.RGB(0, 0, 0))
 	frames.Frame(t)
 	if !frames.SettleIdle(t, 240) {
@@ -499,13 +495,11 @@ func stepIcon(t *testing.T, step iconStep) bool {
 // Each status icon animates its state changes, and under reduced motion
 // the same changes land at once without a frame.
 func TestStatusIconsAnimateTheirStatesUnlessMotionIsReduced(t *testing.T) {
-	for _, reduced := range []bool{false, true} {
-		anim.SetReduced(reduced)
+	for _, motion := range []anim.Motion{anim.MotionFull, anim.MotionReduced} {
 		for _, step := range statusIconSteps {
-			if animates := stepIcon(t, step); animates == reduced {
-				t.Errorf("reduced motion %v: %s from %s to %s animates %v", reduced, step.icon, step.from, step.to, animates)
+			if animates := stepIcon(t, step, motion); animates != motion.Travels() {
+				t.Errorf("motion %d: %s from %s to %s animates %v", motion, step.icon, step.from, step.to, animates)
 			}
 		}
 	}
-	anim.SetReduced(false)
 }

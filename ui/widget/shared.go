@@ -203,7 +203,7 @@ func (n *node) startShared(from sharedShot) {
 	if tr := n.sharedTransition(); tr != nil {
 		tr.stop()
 	}
-	tr := &sharedTransition{from: from, geometry: Current().Moves()}
+	tr := &sharedTransition{from: from, geometry: ThemedMotion(n).Travels()}
 	n.setSharedTransition(tr)
 	step := func(p float64) {
 		tr.progress = p
@@ -212,7 +212,7 @@ func (n *node) startShared(from sharedShot) {
 			n.setSharedTransition(nil)
 		}
 	}
-	if anim.Instant() {
+	if !anim.MotionOf(n).Travels() {
 		n.setSharedTransition(nil)
 		return
 	}

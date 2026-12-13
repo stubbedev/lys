@@ -204,6 +204,10 @@ func NewFrames(mode DrawMode) *Frames {
 // Now is the driver's time.
 func (d *Frames) Now() time.Time { return frameNow() }
 
+// SetMotion runs the tree's animations under m from now on, as an
+// application's clock runs them under its anim.Motion.
+func (d *Frames) SetMotion(m anim.Motion) { d.clock.SetMotion(m) }
+
 // After is the window's timer: fn runs in the frame dur from now. The
 // returned func cancels it.
 func (d *Frames) After(dur time.Duration, fn func()) func() {

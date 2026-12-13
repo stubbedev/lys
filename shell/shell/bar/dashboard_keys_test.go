@@ -442,8 +442,6 @@ func regionDiffers(a, b []byte, w int, r render.Rect) bool {
 }
 
 func TestDashboardFocusShowsOnEveryControl(t *testing.T) {
-	restore := widget.SetAnimationsInstant(true)
-	t.Cleanup(restore)
 	ctx := withPowerMenu(lookContext(t))
 	v := openView(t, ctx, noRadiosDashboard).(*dashboardView)
 	data, w, h, root := paintPreview(ctx, v, "dashboard")

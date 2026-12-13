@@ -28,10 +28,9 @@ func searchFace(t *testing.T) render.Font {
 // OnComplete fire, the list closes), Esc closes without changing the
 // text, an exact single match and an empty prefix never open.
 func TestEntryCompletionLifecycle(t *testing.T) {
-	defer anim.SetInstant(true)()
-	anim.SetInstant(true)
 	face := searchFace(t)
 	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	hostStill(t, e)
 	all := []string{"apple", "apricot", "avocado"}
 	e.Completion = func(prefix string) []string {
 		var out []string
@@ -204,9 +203,9 @@ func hostSearch(t *testing.T, s *SearchEntry) (wait func(d time.Duration)) {
 }
 
 func TestADelayedSearchWaitsItsDelayUnderInstantMotion(t *testing.T) {
-	defer anim.SetInstant(true)()
 	s := NewSearchEntry(searchFace(t), 14, "find")
 	wait := hostSearch(t, s)
+	s.AnimationClock().SetMotion(anim.MotionNone)
 	var seen []string
 	s.OnSearchChanged = func(text string) { seen = append(seen, text) }
 

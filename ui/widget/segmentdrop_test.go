@@ -306,12 +306,12 @@ func TestDropTargetRemovedWithNothingActiveHidesIt(t *testing.T) {
 func TestDropLandsAtOnceWithoutMotion(t *testing.T) {
 	r := newDropRig(t, BarTop, 4)
 	r.activate(0)
-	SetReducedMotion(true)
-	t.Cleanup(func() { SetReducedMotion(false) })
+	clock := r.clock.clock
+	clock.SetMotion(anim.MotionReduced)
 	r.activate(3)
 	r.settled()
 	r.onSegment(3)
-	SetReducedMotion(false)
+	clock.SetMotion(anim.MotionFull)
 
 	SetTheme(DarkTheme().WithAnimations(false))
 	r.activate(1)
@@ -319,7 +319,7 @@ func TestDropLandsAtOnceWithoutMotion(t *testing.T) {
 	r.onSegment(1)
 	SetTheme(DarkTheme().WithAnimations(true))
 
-	defer SetAnimationsInstant(true)()
+	clock.SetMotion(anim.MotionNone)
 	r.activate(2)
 	r.settled()
 	r.onSegment(2)

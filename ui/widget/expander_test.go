@@ -6,7 +6,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 
-	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -275,7 +274,6 @@ func TestExpanderTitleAndArrowNodes(t *testing.T) {
 // TestGoldenExpander pins the collapsible trigger: the title at
 // the start and the chevron at the end, down when closed, up when open.
 func TestGoldenExpander(t *testing.T) {
-	t.Cleanup(anim.SetInstant(true))
 	face := goldenFace(t)
 	for _, shot := range bothPalettes("expander") {
 		col := NewBox(Column, 8, 0)

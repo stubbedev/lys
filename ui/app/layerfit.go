@@ -5,6 +5,7 @@ import (
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/layersurface"
 	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -260,7 +261,7 @@ func paintGutter(motion *surfx.Profile, root widget.Widget, size widget.Size, fi
 	if !fit.w || !fit.h || cfg.ExclusiveZone > 0 || cfg.OwnMotion {
 		return 0
 	}
-	visuals, peak := motion.Plan(layerMotion(cfg), true).Reach()
+	visuals, peak := motion.Plan(layerMotion(cfg), anim.MotionFull).Reach()
 	return widget.MorphOutset(size, widget.PaintReach(root), 0.5, 0.5, peak, visuals[:]...).Max()
 }
 

@@ -9,8 +9,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
-
-	"github.com/stubbedev/lys/ui/anim"
 )
 
 // animatedGIF encodes a 3-frame 8x8 GIF, 100ms per frame, playing
@@ -79,8 +77,9 @@ func TestImagePlayback(t *testing.T) {
 		t.Errorf("a one-shot animation rests on frame %d, want the last", once.Frame())
 	}
 
-	t.Cleanup(anim.SetInstant(true))
+	c.still()
 	still := NewBytesImage(animatedGIF(t, 0), "still.gif")
+	c.host(t, still)
 	still.Arrange(render.Rect{W: 8, H: 8})
 	if c.step() || still.Frame() != 0 {
 		t.Error("reduced motion animated")

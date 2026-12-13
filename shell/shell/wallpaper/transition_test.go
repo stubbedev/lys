@@ -45,16 +45,16 @@ func TestTheTransitionStepsOnceEveryFrame(t *testing.T) {
 
 func TestAnInstantSwapTakesNoSteps(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		kind    config.AnimationType
-		instant bool
+		name   string
+		kind   config.AnimationType
+		motion anim.Motion
 	}{
-		{"no transition", config.AnimationNone, false},
-		{"reduced motion", config.AnimationFade, true},
+		{"no transition", config.AnimationNone, anim.MotionFull},
+		{"no motion", config.AnimationFade, anim.MotionNone},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			defer anim.SetInstant(tc.instant)()
 			h := newHarness(t, tc.kind, "DP-1")
+			h.clock.SetMotion(tc.motion)
 			h.plug("DP-1", 64, 36)
 			h.settle()
 			lastFor(h, 100*time.Millisecond)

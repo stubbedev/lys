@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -115,9 +116,11 @@ func newDashboardRig(t *testing.T) *dashboardRig {
 	ctx := styledContext(t, cfg)
 	withoutCompose(t)
 	a := apptest.Run(t)
-	apptest.On(a, func() bool { a.SetSurfaceMotion(false); return true })
-	restore := widget.SetAnimationsInstant(true)
-	t.Cleanup(restore)
+	apptest.On(a, func() bool {
+		a.SetSurfaceMotion(false)
+		a.AnimationClock().SetMotion(anim.MotionNone)
+		return true
+	})
 	ctx.App = a
 	warmDashboard(t)
 	rig := &dashboardRig{

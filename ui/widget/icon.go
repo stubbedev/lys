@@ -469,7 +469,7 @@ func xformed(v *style.Values) bool {
 }
 
 func (i *Icon) paintState(cv *render.Canvas, x, y int, v *style.Values) {
-	i.play.player.Settle(anim.Instant())
+	i.play.player.Settle(!anim.MotionOf(i).Travels())
 	dst := i.retint.target(i.base.Image().Rect)
 	i.play.moving = i.play.player.Draw(i.play.icon, dst, i.play.elapsed(i.AnimationClock()), i.resolvedTint)
 	i.retint.commit()

@@ -3,8 +3,6 @@ package widget
 import (
 	"slices"
 	"testing"
-
-	"github.com/stubbedev/lys/ui/anim"
 )
 
 func newTestNavMenu(t *testing.T) (*NavigationMenu, *fakeSurfaceHost, *int) {
@@ -14,8 +12,7 @@ func newTestNavMenu(t *testing.T) (*NavigationMenu, *fakeSurfaceHost, *int) {
 
 func newTestNavMenuClock(t *testing.T) (*NavigationMenu, *fakeSurfaceHost, *int, *animClock) {
 	t.Helper()
-	t.Cleanup(anim.SetInstant(true))
-	c := pinAnimClock(t)
+	c := pinAnimClock(t).still()
 	face := goldenFace(t)
 	docs := 0
 	m := NewNavigationMenu(face,

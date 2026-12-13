@@ -328,10 +328,10 @@ func (s *Stack) invalidateSwitch() {
 	}
 }
 
-// shownTransition is the transition drawn: under the desktop's
-// reduced-motion preference a slide becomes a cross-fade.
+// shownTransition is the transition drawn: under anim.MotionReduced a
+// slide becomes a cross-fade.
 func (s *Stack) shownTransition() StackTransition {
-	if s.transition == StackSlideLeftRight && anim.Reduced() {
+	if s.transition == StackSlideLeftRight && anim.MotionOf(s) == anim.MotionReduced {
 		return StackCrossfade
 	}
 	return s.transition

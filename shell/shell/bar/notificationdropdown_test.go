@@ -576,8 +576,6 @@ func TestNotificationItemActionCarriesItsToken(t *testing.T) {
 // A body with no spaces to wrap at (a file path) wraps and ellipsizes
 // inside its item instead of running out past the card.
 func TestNotificationLongBodyStaysInItsItem(t *testing.T) {
-	restore := widget.SetAnimationsInstant(true)
-	defer restore()
 	ctx := styledContext(t, config.Defaults())
 	svc := newNotifTestService(t)
 	ctx.Notifications = svc

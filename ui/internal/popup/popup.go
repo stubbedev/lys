@@ -217,7 +217,7 @@ func New(sess *wlsession.Session, clock *anim.Clock, motion *surfx.Profile, cfg 
 		_ = surf.Destroy()
 		return nil, fmt.Errorf("popup: %w", err)
 	}
-	p.fx = surfx.NewCoordinator(clock, motion, cfg.Kind, p, func() bool { return widget.Current().Moves() })
+	p.fx = surfx.NewCoordinator(clock, motion, cfg.Kind, p, func() anim.Motion { return widget.ThemedMotion(clock) })
 	// The gutter is display-only: clicks in it route to whatever is
 	// beneath instead of landing on a shadow pixel. Sealed at open (and
 	// at each resize); the dismissal state machine re-seals it empty,

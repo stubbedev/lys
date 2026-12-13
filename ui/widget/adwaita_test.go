@@ -19,7 +19,7 @@ func TestThemeSheetParsesClean(t *testing.T) {
 	logs := captureLog(t, slog.LevelWarn)
 	for _, th := range []*Theme{DarkTheme(), LightTheme(), HighContrastTheme()} {
 		logs.reset()
-		style.Parse(themeCSS(th))
+		style.Parse(themeCSS(th, false))
 		if warns := logs.messages(); len(warns) != 0 {
 			t.Errorf("theme sheet warned: %v", warns)
 		}

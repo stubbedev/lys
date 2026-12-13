@@ -24,7 +24,6 @@ type exitStage struct {
 
 func newExitStage(t *testing.T, exit config.AnimationType, d time.Duration) *exitStage {
 	t.Helper()
-	t.Cleanup(widget.SetAnimationsInstant(false))
 	cfg := config.Defaults()
 	cfg.Bar.DropdownShadow = true
 	cfg.Bar.DropdownOpacity = 100

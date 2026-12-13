@@ -9,46 +9,37 @@
 // goroutine, so a tween may mutate widgets directly.
 package anim
 
-import (
-	"os"
-	"sync/atomic"
-	"time"
+import "time"
+
+// Motion is how much an application's interface moves, a policy its
+// Clock carries: MotionFull runs every animation; MotionReduced, the
+// desktop's reduced-motion preference, lands what travels at once
+// (springs, smooth scrolling, keyframes, spinners) and keeps tweens so
+// that a surface can fade; MotionNone lands tweens at once as well,
+// while delays keep their durations, so timing survives.
+type Motion uint32
+
+// The motion policies, from most to least moving.
+const (
+	MotionFull Motion = iota
+	MotionReduced
+	MotionNone
 )
 
-var (
-	instant atomic.Bool
-	reduced atomic.Bool
-)
+// Travels reports whether things that move run under m: MotionFull.
+func (m Motion) Travels() bool { return m == MotionFull }
 
-func init() {
-	instant.Store(os.Getenv("LYS_UI_NO_ANIM") == "1")
-}
+// Fades reports whether tweens run under m: anything but MotionNone.
+func (m Motion) Fades() bool { return m != MotionNone }
 
-// Instant reports whether things that move land at once: springs,
-// smooth scrolling, keyframes, spinners. It is true with LYS_UI_NO_ANIM=1
-// or SetInstant, under which tweens collapse as well (delays keep their
-// durations, so timing survives), and under SetReduced, the desktop's
-// reduced-motion preference, under which tweens still run so that a
-// surface can fade.
-func Instant() bool { return instant.Load() || reduced.Load() }
-
-// NoFades reports whether even fades collapse: LYS_UI_NO_ANIM=1 or
-// SetInstant.
-func NoFades() bool { return instant.Load() }
-
-// Reduced reports the desktop's reduced-motion preference: SetReduced.
-func Reduced() bool { return reduced.Load() }
-
-// SetReduced records the desktop's reduced-motion preference, which
-// app.Application follows. Use widget.SetReducedMotion, which also
-// restyles, from anything that draws.
-func SetReduced(on bool) { reduced.Store(on) }
-
-// SetInstant turns reduced motion on or off for later launches and
-// returns the restore function.
-func SetInstant(on bool) (restore func()) {
-	old := instant.Swap(on)
-	return func() { instant.Store(old) }
+// MotionOf is the motion policy of the clock o's animations run on now.
+// An owner with no clock reads MotionFull: what it launches waits for a
+// clock, and the clock it starts on applies its own policy then.
+func MotionOf(o Owner) Motion {
+	if c := o.AnimationClock(); c != nil {
+		return c.Motion()
+	}
+	return MotionFull
 }
 
 // Cancel stops a launched timeline: every piece not yet finished never
@@ -88,11 +79,7 @@ func (t *Tween) expand(off time.Duration, out *[]piece) time.Duration {
 		if easing == nil {
 			easing = EaseOutCubic
 		}
-		dur := t.dur
-		if instant.Load() {
-			dur = 0
-		}
-		*out = append(*out, piece{at: off, dur: dur, fn: t.fn, easing: easing})
+		*out = append(*out, piece{at: off, dur: t.dur, fn: t.fn, easing: easing})
 	}
 	return off + t.dur
 }
@@ -138,12 +125,17 @@ func (p parallel) expand(off time.Duration, out *[]piece) time.Duration {
 
 // Play launches steps as one timeline owned by o, several steps running
 // in sequence, and returns its Cancel. A step with no duration at the
-// timeline's start lands at once, inside Play; the rest start on o's
-// clock, at once or once o has one. The schedule is fixed at that
-// start, so ticks land on exact offsets however frames arrive.
+// timeline's start lands at once, inside Play, and so does every tween
+// at the start of a timeline whose owner's clock runs MotionNone; the
+// rest start on o's clock, at once or once o has one. The schedule is
+// fixed at that start, so ticks land on exact offsets however frames
+// arrive.
 func Play(o Owner, steps ...Step) Cancel {
 	var pieces []piece
 	_ = sequence(steps).expand(0, &pieces)
+	if !MotionOf(o).Fades() {
+		still(pieces)
+	}
 	timed := pieces[:0]
 	for _, p := range pieces {
 		if p.instant() {
@@ -156,6 +148,12 @@ func Play(o Owner, steps ...Step) Cancel {
 		return func() {}
 	}
 	return schedule(o, func(c *Clock) func() { return c.launch(timed) })
+}
+
+func still(pieces []piece) {
+	for i := range pieces {
+		pieces[i].dur = 0
+	}
 }
 
 // Start runs fn once per frame for dur with EaseOutCubic progress from

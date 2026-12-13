@@ -340,9 +340,9 @@ func TestAScrolledViewBeneathAToastRepaintsWhole(t *testing.T) {
 // cut lines through it, as a Related row's description did on Privacy
 // (#370).
 func TestAToastLeavingItsStackOwesThePixelsItPainted(t *testing.T) {
-	defer anim.SetInstant(true)()
 	var owed []render.Rect
 	l := newToastLayerForTest(&spyRoot{nat: widget.Size{W: 300, H: 200}})
+	l.clock.SetMotion(anim.MotionNone)
 	l.owe = func(r render.Rect) { owed = append(owed, r) }
 	l.max = 1
 	win := render.Rect{W: 300, H: 200}

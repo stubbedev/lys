@@ -43,7 +43,7 @@ func (p *imagePlayback) stop() { p.next.Stop() }
 // and stops otherwise.
 func (p *imagePlayback) sync(w animatedImage) {
 	a := w.animation()
-	if a == nil || anim.Instant() || a.Loops > 0 && p.plays >= a.Loops {
+	if a == nil || !anim.MotionOf(nodeOf(w)).Travels() || a.Loops > 0 && p.plays >= a.Loops {
 		p.next.Stop()
 		return
 	}

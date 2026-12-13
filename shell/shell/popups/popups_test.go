@@ -64,9 +64,8 @@ func newPopupsAhead(t *testing.T, ncfg config.NotificationConfig, ahead time.Dur
 
 // surface is a popup host mounted in the tree its window shows, the
 // shell's stylesheet at its priority attached, under a router: the
-// real input path, hit testing and the hover chain included. Motion
-// lands at once (reduced motion), so every frame shows the laid-out
-// state.
+// real input path, hit testing and the hover chain included, on a
+// clock that runs no motion.
 type surface struct {
 	t     *testing.T
 	p     *Popups
@@ -89,16 +88,26 @@ func newSurface(t *testing.T, ncfg config.NotificationConfig) *surface {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	p.sheet = apptheme.New(p.cfg).Sheet
 	p.cfg.Animations.Enabled = false
-	t.Cleanup(anim.SetInstant(true))
 	s := &surface{t: t, p: p, svc: svc, clock: clock}
 	s.mount()
 	return s
+}
+
+// hostStill hosts root on a clock that runs no motion, as a shell
+// started without motion hosts its windows: every frame shows the
+// laid-out state.
+func hostStill(t *testing.T, root widget.Widget) {
+	t.Helper()
+	clock := anim.NewClock(time.Now)
+	clock.SetMotion(anim.MotionNone)
+	t.Cleanup(widget.Host(root, clock))
 }
 
 // mount builds the window's tree for the host, as a newly mapped
 // surface does.
 func (s *surface) mount() {
 	host, list := s.p.newHost()
+	hostStill(s.t, host)
 	s.p.root = list
 	s.p.layout()
 	s.host = host

@@ -9,7 +9,7 @@ import "time"
 // timer that fired and is restarted allocates once its owner has a
 // clock. A timer restarted while its owner has no clock counts its time
 // from when the owner gets one, as every animation waiting for a clock
-// does. Delays keep their durations under SetInstant, like every
+// does. Delays keep their durations under every Motion, like every
 // Delay. Bind it once before the first Restart. Its zero value is
 // stopped.
 type Timer struct {

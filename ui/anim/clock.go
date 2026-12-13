@@ -96,12 +96,14 @@ type Clock struct {
 	lastTick time.Time
 	launched time.Time
 	stopped  bool
+	motion   atomic.Uint32
 }
 
 // NewClock is an empty clock whose launches, deadlines and frame
 // deadlines read the instant now gives: time.Now for an application, a
 // test's own instant for a test that draws its frames itself and must
-// see every animation land at the same frame on every run.
+// see every animation land at the same frame on every run. It runs
+// MotionFull until SetMotion.
 func NewClock(now func() time.Time) *Clock {
 	if now == nil {
 		panic("anim: NewClock: nil time source")
@@ -111,6 +113,13 @@ func NewClock(now func() time.Time) *Clock {
 
 // Now is the instant c launches and schedules at.
 func (c *Clock) Now() time.Time { return c.now() }
+
+// Motion is the motion policy c runs its animations under.
+func (c *Clock) Motion() Motion { return Motion(c.motion.Load()) }
+
+// SetMotion sets the motion policy for what launches on c from now on;
+// what already runs keeps its schedule.
+func (c *Clock) SetMotion(m Motion) { c.motion.Store(uint32(m)) }
 
 // ScheduleAnimation starts l on c.
 func (c *Clock) ScheduleAnimation(l *Launch) { l.Start(c) }
@@ -162,6 +171,9 @@ func (c *Clock) clearAlarm(a *alarm) {
 }
 
 func (c *Clock) launch(pieces []piece) (cancel func()) {
+	if !c.Motion().Fades() {
+		still(pieces)
+	}
 	g := &group{}
 	now := c.Now()
 	launch := make([]*step, 0, len(pieces))

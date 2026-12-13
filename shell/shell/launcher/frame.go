@@ -195,9 +195,9 @@ func (s *panelStage) HitTest(p widget.Point) widget.Widget {
 
 // panelMotion is the panel's movement: a spring for how far open it is
 // and one for its size, each carrying its velocity when retargeted, so a
-// close during an open or a list that changes mid-grow flows on. Reduced
-// motion and disabled animations land at once (anim.Instant, the
-// animations config).
+// close during an open or a list that changes mid-grow flows on. Under
+// reduced motion the panel only fades; disabled animations, in the
+// config or on the clock (anim.MotionNone), land at once.
 type panelMotion struct {
 	f     *panelFrame
 	alive bool
@@ -287,12 +287,13 @@ func (m *panelMotion) open(anims config.AnimationsConfig) {
 	t := anims.TransitionFor(config.AnimLauncher, config.Entering)
 	m.style = panelStyleFor(t)
 	d := anims.DurationFor(config.AnimLauncher, config.Entering)
-	m.instant = t == config.AnimationNone || d == 0 || anim.NoFades()
+	motion := anim.MotionOf(m.f.root)
+	m.instant = t == config.AnimationNone || d == 0 || !motion.Fades()
 	if m.instant {
 		m.revS.Snap(1)
 		return
 	}
-	if anim.Reduced() {
+	if !motion.Travels() {
 		m.fade(reveal.FadeFrom, 1, d, nil)
 		return
 	}
@@ -306,13 +307,14 @@ func (m *panelMotion) open(anims config.AnimationsConfig) {
 func (m *panelMotion) close(anims config.AnimationsConfig, done func()) {
 	t := anims.TransitionFor(config.AnimLauncher, config.Exiting)
 	d := anims.DurationFor(config.AnimLauncher, config.Exiting)
-	if t == config.AnimationNone || d == 0 || anim.NoFades() {
+	motion := anim.MotionOf(m.f.root)
+	if t == config.AnimationNone || d == 0 || !motion.Fades() {
 		m.stop()
 		m.alive = false
 		done()
 		return
 	}
-	if anim.Reduced() {
+	if !motion.Travels() {
 		m.fade(m.reveal, 0, d, func() {
 			m.alive = false
 			done()

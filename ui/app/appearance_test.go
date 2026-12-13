@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/appearance"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/gtksettings"
 )
 
@@ -71,6 +72,22 @@ func TestReducedMotionComesFromThePortalThenSettingsIni(t *testing.T) {
 	} {
 		if got := resolveReducedMotion(c.portal, c.ini); got != c.want {
 			t.Errorf("portal %v, ini %v: %v", c.portal, c.ini, got)
+		}
+	}
+}
+
+func TestMotionIsNoneWithNoAnimThenReducedWithTheDesktopsPreference(t *testing.T) {
+	for _, c := range []struct {
+		noAnim, reduced bool
+		want            anim.Motion
+	}{
+		{false, false, anim.MotionFull},
+		{false, true, anim.MotionReduced},
+		{true, false, anim.MotionNone},
+		{true, true, anim.MotionNone},
+	} {
+		if got := resolveMotion(c.noAnim, c.reduced); got != c.want {
+			t.Errorf("no-anim %v, reduced %v: motion %d, want %d", c.noAnim, c.reduced, got, c.want)
 		}
 	}
 }

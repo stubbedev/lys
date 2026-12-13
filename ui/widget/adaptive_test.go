@@ -5,8 +5,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"golang.org/x/image/font/gofont/goregular"
-
-	"github.com/stubbedev/lys/ui/anim"
 )
 
 // adaptiveFace builds the test font.
@@ -113,10 +111,10 @@ func TestViewSwitcher(t *testing.T) {
 // pans the offset clamped to the page range, release snaps to the
 // nearest page (instant clock), and SetPage jumps.
 func TestCarousel(t *testing.T) {
-	defer anim.SetInstant(true)()
 	face := adaptiveFace(t)
 	th := DarkTheme()
 	c := NewCarousel(face, 14)
+	hostStill(t, c)
 	for i := range 3 {
 		c.Append(NewLabel(face, 20, string(rune('A'+i)), th.Text))
 	}
@@ -160,13 +158,12 @@ func TestCarousel(t *testing.T) {
 // and disable at the ends, Left and Right on them step too, and the
 // pages and buttons are the carousel's children.
 func TestCarouselNav(t *testing.T) {
-	defer anim.SetInstant(true)()
 	face := adaptiveFace(t)
 	c := NewCarousel(face, 14)
 	for i := range 3 {
 		c.Append(NewLabel(face, 20, string(rune('A'+i)), 0))
 	}
-	arrangeTree(t, c, 300, 120)
+	arrangeStill(t, c, 300, 120)
 	prev, next := c.nav[0], c.nav[1]
 	if IsEnabled(prev) || !IsEnabled(next) {
 		t.Fatalf("on the first page: previous %v next %v, want only next enabled", IsEnabled(prev), IsEnabled(next))

@@ -5,15 +5,12 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
-
-	"github.com/stubbedev/lys/ui/anim"
 )
 
 // newTestAccordion builds a three-item accordion in mode, arranged so
 // its triggers can take focus.
 func newTestAccordion(t *testing.T, mode AccordionMode) (*Accordion, []*Button) {
 	t.Helper()
-	t.Cleanup(anim.SetInstant(true))
 	face := goldenFace(t)
 	a := NewAccordion(mode)
 	var inner []*Button
@@ -22,7 +19,7 @@ func newTestAccordion(t *testing.T, mode AccordionMode) (*Accordion, []*Button) 
 		inner = append(inner, b)
 		a.Append(NewAccordionItem(face, title, b))
 	}
-	arrangeTree(t, a, 300, 400)
+	arrangeStill(t, a, 300, 400)
 	return a, inner
 }
 
@@ -118,7 +115,6 @@ func TestGoldenAccordion(t *testing.T) {
 		th   *Theme
 	}{{"dark", DarkTheme()}, {"light", LightTheme()}} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Cleanup(anim.SetInstant(true))
 			SetTheme(tc.th)
 			defer SetTheme(nil)
 			a := NewAccordion(AccordionSingle)
@@ -132,6 +128,7 @@ func TestGoldenAccordion(t *testing.T) {
 				body.SetWrap(true)
 				a.Append(NewAccordionItem(face, s[0], body))
 			}
+			arrangeStill(t, a, 400, 200)
 			a.Items()[1].SetOpen(true)
 			NewGolden(t, a, "accordion-"+tc.name, goldenTheme(tc.th), goldenFrame(400, 200))
 		})
@@ -142,8 +139,8 @@ func TestGoldenAccordion(t *testing.T) {
 // last open one appended stays open.
 func TestAccordionAppendOpen(t *testing.T) {
 	face := goldenFace(t)
-	t.Cleanup(anim.SetInstant(true))
 	a := NewAccordion(AccordionSingle)
+	hostStill(t, a)
 	for range 2 {
 		it := NewAccordionItem(face, "x", NewLabel(face, 14, "y", 0))
 		it.SetOpen(true)
@@ -194,9 +191,9 @@ func triggerRow(it *AccordionItem) []Widget { return it.row.Children() }
 // one before the chevron; setting either again replaces it, nil removes
 // it, and the hover underline marks the title alone.
 func TestAccordionItemLeadingAndTrailing(t *testing.T) {
-	t.Cleanup(anim.SetInstant(true))
 	face := goldenFace(t)
 	a := NewAccordion(AccordionMultiple)
+	hostStill(t, a)
 	it := NewAccordionItem(face, "Work", NewLabel(face, 14, "body", 0))
 	a.Append(it)
 	plain := triggerRow(it)

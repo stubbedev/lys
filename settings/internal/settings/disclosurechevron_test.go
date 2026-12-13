@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -11,6 +12,18 @@ import (
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
 )
+
+// hostStill hosts root on a clock that runs no motion, as an
+// application started without motion hosts its windows, and lands what
+// waited for a clock.
+func hostStill(t *testing.T, root widget.Widget) {
+	t.Helper()
+	clock := anim.NewClock(time.Now)
+	clock.SetMotion(anim.MotionNone)
+	t.Cleanup(widget.Host(root, clock))
+	widget.AttachAnimations(clock)
+	clock.Tick(clock.Now())
+}
 
 // pointerIcon is a theme whose chevron is a wedge filling the top half
 // of its square, so which way it points shows in where it paints.
@@ -42,12 +55,12 @@ func pointerIcon(t *testing.T) {
 // which an icon does not take, so it pointed down open and closed
 // alike. Open, it is turned over; closed, it is not.
 func TestAnOpenDisclosuresChevronIsTurnedOver(t *testing.T) {
-	defer anim.SetInstant(true)()
 	pointerIcon(t)
 	k := testKit(t, "")
 	d := k.headerDisclosure(k.label("Title"), false, func(bool) {})
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.Append(d.button, false)
+	hostStill(t, root)
 	apptheme.New(k.store.svc.Config()).Attach(root)
 	topHeavy := func() bool {
 		root.Arrange(render.Rect{W: 300, H: 60})

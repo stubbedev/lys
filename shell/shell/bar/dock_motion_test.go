@@ -24,7 +24,6 @@ type dockStage struct {
 
 func newDockStage(t *testing.T, ease time.Duration, tweak func(*config.Config), windows ...*fakeWindow) *dockStage {
 	t.Helper()
-	t.Cleanup(widget.SetAnimationsInstant(false))
 	cfg := config.Defaults()
 	cfg.Animations.InteractionDuration = config.AnimationMS(ease / time.Millisecond)
 	cfg.Dock.AutoHide = true
@@ -137,7 +136,7 @@ func TestTheDockSlidesToItsEdgeAndBack(t *testing.T) {
 		t.Fatalf("the revealed panel starts at row %d, want %d", got, shown)
 	}
 
-	widget.SetAnimationsInstant(true)
+	s.clock.SetMotion(anim.MotionNone)
 	s.hide()
 	if !s.d.folded() || !s.d.reveal.Visible() {
 		t.Fatal("with animations instant the dock did not fold in the hide's frame")
@@ -234,7 +233,7 @@ func TestADockEntryEasesIntoItsZoomWithoutRebuildingItsIcon(t *testing.T) {
 		t.Fatal("zooming built the entry's icons again")
 	}
 
-	widget.SetAnimationsInstant(true)
+	s.clock.SetMotion(anim.MotionNone)
 	s.d.hoverEntry("c", true)
 	if got := s.d.entries["c"].Shown(); got != 80 {
 		t.Fatalf("with animations instant the hovered entry shows %v, want 80 at once", got)

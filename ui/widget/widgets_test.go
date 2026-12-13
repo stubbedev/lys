@@ -236,7 +236,7 @@ func TestSwitchSlidesItsKnob(t *testing.T) {
 	if s.progress != 1 || onX <= offX {
 		t.Fatalf("landed at progress %v, knob %d; want 1 at the end", s.progress, onX)
 	}
-	t.Cleanup(anim.SetInstant(true))
+	c.clock.SetMotion(anim.MotionReduced)
 	s.SetOn(false)
 	c.step()
 	if s.progress != 0 || s.knob.Bounds().X != offX {

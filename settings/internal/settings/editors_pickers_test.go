@@ -571,9 +571,8 @@ var searchPickerOpeners = map[string]func(t *testing.T) (*kit, *searchPicker){
 // popover shows it.
 func styledSearchPicker(t *testing.T, open func(t *testing.T) (*kit, *searchPicker)) *searchPicker {
 	t.Helper()
-	restore := widget.SetAnimationsInstant(true)
-	t.Cleanup(restore)
 	k, p := open(t)
+	hostStill(t, p.root)
 	layOutPicker(apptheme.New(k.store.svc.Config()), p.root)
 	return p
 }

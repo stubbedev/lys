@@ -71,7 +71,7 @@ func (l *loop) start() {
 	if l.cancel != nil {
 		l.cancel()
 	}
-	if anim.Instant() {
+	if !anim.MotionOf(nodeOf(l.owner)).Travels() {
 		l.cancel = nil
 		l.step(0)
 		return

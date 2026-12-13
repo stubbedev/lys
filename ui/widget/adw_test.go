@@ -9,7 +9,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 
-	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -452,13 +451,13 @@ func TestWrapBoxJustifyEqual(t *testing.T) {
 // springs back, a long one dismisses (OnClosed fires), and a backdrop
 // click and Escape close it too.
 func TestBottomSheet(t *testing.T) {
-	defer anim.SetInstant(true)()
 	face := adaptiveFace(t)
 	th := DarkTheme()
 	content := NewLabel(face, 14, "content", th.Text)
 	body := NewBox(Column, 0, 0)
 	body.Append(NewSpacer(10, 120), false)
 	b := NewBottomSheet(content, body)
+	hostStill(t, b)
 	closed := 0
 	b.OnClosed = func() { closed++ }
 	layout := func() {
@@ -528,12 +527,14 @@ func TestGoldenAdw(t *testing.T) {
 	NewGolden(t, NewStatusPage(face, "", "No results", "Try a different search term or clear the filters."), "statuspage", goldenTheme(th), goldenFrame(320, 220))
 
 	b := NewBanner(face, 14, "You are offline", "Retry")
+	arrangeStill(t, b, 320, 48)
 	b.SetRevealed(true)
 	NewGolden(t, b, "banner", goldenTheme(th), goldenFrame(320, 48))
 
 	NewGolden(t, NewSplitButton(NewLabel(face, 14, "Save", th.Text), 14), "splitbutton", goldenTheme(th))
 
 	sheet := NewBottomSheet(NewLabel(face, 14, "content", th.Text), NewLabel(face, 14, "Sheet body", th.Text))
+	arrangeStill(t, sheet, 240, 200)
 	sheet.SetOpen(true)
 	NewGolden(t, sheet, "bottomsheet", goldenTheme(th), goldenFrame(240, 200))
 }
@@ -542,10 +543,10 @@ func TestGoldenAdw(t *testing.T) {
 // width at most: its content ran edge to edge, the title flush with
 // the window's side (#281).
 func TestBottomSheetPadsAndCentersItsPanel(t *testing.T) {
-	t.Cleanup(anim.SetInstant(true))
 	body := NewBox(Column, 0, 0)
 	body.Append(NewSpacer(10, 40), false)
 	b := NewBottomSheet(NewSpacer(0, 0), body)
+	hostStill(t, b)
 	SizeWithin(b, Size{W: 1000, H: 600})
 	b.Arrange(render.Rect{W: 1000, H: 600})
 	b.SetOpen(true)

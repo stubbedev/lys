@@ -25,7 +25,6 @@ type barStage struct {
 
 func newBarStage(t *testing.T, ease time.Duration, tweak func(*config.Config)) *barStage {
 	t.Helper()
-	t.Cleanup(widget.SetAnimationsInstant(false))
 	cfg := config.Defaults()
 	cfg.Animations.InteractionDuration = config.AnimationMS(ease / time.Millisecond)
 	if tweak != nil {
@@ -176,7 +175,7 @@ func TestABarFoldsAtOnceWithoutMotion(t *testing.T) {
 			s := newBarStage(t, time.Second, tc.tweak)
 			shown := s.bottom()
 			if tc.tweak == nil {
-				widget.SetAnimationsInstant(true)
+				s.clock.SetMotion(anim.MotionNone)
 			}
 			s.w.hide.setHovered(false)
 			if !s.folded() || s.layout() != revealPx {

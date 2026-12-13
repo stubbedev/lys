@@ -31,12 +31,14 @@ type dockRig struct {
 	launchErr error
 }
 
-// newDockRig is a dock on DP-1 with animations instant, each change
+// newDockRig is a dock on DP-1 on a clock without motion, each change
 // landing at once.
 func newDockRig(t *testing.T, cfg config.DockConfig, windows ...*fakeWindow) *dockRig {
 	t.Helper()
-	t.Cleanup(widget.SetAnimationsInstant(true))
-	return newDockRigIn(t, newTestContext(t, config.Defaults()), cfg, windows...)
+	ctx := newTestContext(t, config.Defaults())
+	r := newDockRigIn(t, ctx, cfg, windows...)
+	hostStill(t, ctx, r.d.surface)
+	return r
 }
 
 func newDockRigIn(t *testing.T, ctx ModuleContext, cfg config.DockConfig, windows ...*fakeWindow) *dockRig {

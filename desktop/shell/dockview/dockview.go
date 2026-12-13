@@ -247,9 +247,9 @@ func (b *TaskButton) SetIcon(name, fallback string) {
 }
 
 // ZoomTo eases the icon to px, clamped to the zoom's sizes, the dock's
-// hover zoom: at once without an ease or with animations instant, else
-// from the size it shows over the zoom's ease, a change mid-way turning
-// from where it is.
+// hover zoom: at once without an ease or on a clock whose motion does
+// not travel, else from the size it shows over the zoom's ease, a
+// change mid-way turning from where it is.
 func (b *TaskButton) ZoomTo(px int) {
 	px = b.zoom.clamp(px)
 	if px == b.target {
@@ -261,7 +261,7 @@ func (b *TaskButton) ZoomTo(px int) {
 		b.easing = nil
 	}
 	to := float64(px)
-	if b.zoom.Ease <= 0 || anim.Instant() {
+	if b.zoom.Ease <= 0 || !anim.MotionOf(b.Button).Travels() {
 		b.stage.show(to)
 		return
 	}

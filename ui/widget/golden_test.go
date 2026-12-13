@@ -27,7 +27,6 @@ import (
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 
-	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -93,10 +92,7 @@ func NewGolden(t *testing.T, w Widget, name string, opts ...goldenOption) {
 		o(&cfg)
 	}
 
-	// Deterministic motion: every tween collapses to its end state, so
-	// scroll-bar fades and enter/exit animations paint their settled
-	// frame regardless of wall-clock timing.
-	t.Cleanup(anim.SetInstant(true))
+	t.Cleanup(Host(w, stillClock()))
 
 	// Pin the theme per shot: a golden must never depend on what a
 	// previous test left in the global.

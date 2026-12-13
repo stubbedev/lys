@@ -4,15 +4,13 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
-
-	"github.com/stubbedev/lys/ui/anim"
 )
 
 // pileOf is a pile of n cards, each a stub h tall, the pile 200 wide.
 func pileOf(t *testing.T, h ...int) (*Pile, []*stub) {
 	t.Helper()
-	t.Cleanup(anim.SetInstant(true))
 	p := NewPile()
+	hostStill(t, p)
 	var cards []*stub
 	for _, hh := range h {
 		c := newStub(200, hh)
@@ -95,8 +93,8 @@ func TestPileExpanded(t *testing.T) {
 // does.
 func TestPilePeeksPaintTheirBoxOnly(t *testing.T) {
 	loadCSS(t, `.card { background-color: #0000ff; }`)
-	t.Cleanup(anim.SetInstant(true))
 	p := NewPile()
+	hostStill(t, p)
 	for range 2 {
 		card := NewBox(Column, 0, 0)
 		card.AddClass("card")
@@ -118,8 +116,8 @@ func TestPilePeeksPaintTheirBoxOnly(t *testing.T) {
 // around a Revealer around the card) shows the card's box inside them.
 func TestPilePeekShowsTheBoxInsideWrappers(t *testing.T) {
 	loadCSS(t, `.card { background-color: #0000ff; }`)
-	t.Cleanup(anim.SetInstant(true))
 	p := NewPile()
+	hostStill(t, p)
 	for range 2 {
 		card := NewBox(Column, 0, 0)
 		card.AddClass("card")
@@ -196,9 +194,9 @@ func TestPileBuriedCardsUnfoldFromUnderThePile(t *testing.T) {
 // opacity however many cards lie under it.
 func TestPileBuriedCardsPaintNothingAtRest(t *testing.T) {
 	loadCSS(t, `.card { background-color: #0000ff; }`)
-	t.Cleanup(anim.SetInstant(true))
 	shape := func(n int) render.Color {
 		p := NewPile()
+		hostStill(t, p)
 		for range n {
 			card := NewBox(Column, 0, 0)
 			card.AddClass("card")

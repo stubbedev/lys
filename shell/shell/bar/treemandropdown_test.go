@@ -130,8 +130,6 @@ func TestTreemanDropdownListAndCollapse(t *testing.T) {
 // Hovering a worktree row swaps its state badge for the action cluster;
 // leaving it brings the badge back.
 func TestTreemanRowHoverSwapsTheActions(t *testing.T) {
-	restore := widget.SetAnimationsInstant(true)
-	t.Cleanup(restore)
 	ctx := styledContext(t, config.Defaults())
 	ctx.Treeman = &fakeTreeman{status: treemanFixture()}
 	v := openView(t, ctx, treemanDropdown).(*treemanView)

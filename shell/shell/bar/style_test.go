@@ -141,14 +141,14 @@ func TestAThemeATestBuildsLeavesWithTheTest(t *testing.T) {
 	still.Animations.Enabled = false
 	t.Run("still", func(t *testing.T) {
 		newAppTheme(t, still)
-		if widget.Current().Moves() {
+		if widget.Current().Animations {
 			t.Fatal("a theme built with animations off moves")
 		}
 	})
 	if *widget.Current() != *widget.DarkTheme() {
 		t.Errorf("the still theme outlived its test: %+v", *widget.Current())
 	}
-	if !widget.Current().Moves() {
+	if !widget.Current().Animations {
 		t.Error("after a test with animations off, the default theme does not move")
 	}
 }

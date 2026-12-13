@@ -5,8 +5,6 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
-
-	"github.com/stubbedev/lys/ui/anim"
 )
 
 var (
@@ -167,12 +165,11 @@ func TestHoverChainRestylesNestedDescendant(t *testing.T) {
 }
 
 func TestAccordionTriggerHoverUnderlinesTitle(t *testing.T) {
-	t.Cleanup(anim.SetInstant(true))
 	face := goldenFace(t)
 	a := NewAccordion(AccordionMultiple)
 	it := NewAccordionItem(face, "Work", NewLabel(face, 14, "body", 0))
 	a.Append(it)
-	arrangeTree(t, a, 300, 200)
+	arrangeStill(t, a, 300, 200)
 	underlined := func() bool {
 		CollectDamage(a)
 		return cssDecoration(it.title.style(it.title)).Lines&render.Underline != 0

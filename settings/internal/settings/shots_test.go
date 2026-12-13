@@ -21,7 +21,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/secrets/vault"
-	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -110,7 +109,7 @@ func TestShots(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sess.Close()
-	application := app.NewApplication(sess)
+	application := app.NewApplication(sess, app.WithoutMotion())
 	if shell := os.Getenv("LYS_SETTINGS_SHOTS_SHELL_ICONS"); shell != "" {
 		dir := filepath.Join(os.Getenv("XDG_DATA_HOME"), "lys-shell")
 		if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -163,7 +162,6 @@ func TestShots(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer dev.Close()
-	defer anim.SetInstant(true)()
 
 	sh := &shooter{t: t, app: application, w: w, cp: cp, out: outs[0], dev: dev, dir: dir, only: os.Getenv("LYS_SETTINGS_SHOTS_PAGES"), clicked: map[string]int{}}
 	release := application.Hold()

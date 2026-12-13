@@ -9,7 +9,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 
-	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -110,8 +109,7 @@ func TestCSSAnimationInactive(t *testing.T) {
 
 	loadCSS(t, `@keyframes fade { from { opacity: 1; } to { opacity: 0.4; } }
 		box { animation: fade 100ms linear infinite; }`)
-	restore := anim.SetInstant(true)
-	defer restore()
+	c.still()
 	b2 := NewBox(Column, 0, 0)
 	c.frame(t, b2, 50, 50)
 	if b2.style(b2).Has(style.PropOpacity) {

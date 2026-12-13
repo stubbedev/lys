@@ -92,8 +92,7 @@ func TestACrossfadeWithNothingToFadeSwitchesAtOnce(t *testing.T) {
 		{"nothing kept", false, func(f *Crossfade) { f.Fade(100 * time.Millisecond) }},
 		{"no time", true, func(f *Crossfade) { f.Fade(0) }},
 		{"fades off", true, func(f *Crossfade) {
-			restore := anim.SetInstant(true)
-			defer restore()
+			f.AnimationClock().SetMotion(anim.MotionNone)
 			f.Fade(100 * time.Millisecond)
 		}},
 	} {

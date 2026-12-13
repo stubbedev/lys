@@ -3,15 +3,14 @@ package widget
 import (
 	"testing"
 
-	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 // The value clamps, the sweep follows it, and assistive technology
 // reads it as a progress bar.
 func TestProgressRingValue(t *testing.T) {
-	t.Cleanup(anim.SetInstant(true))
 	r := NewProgressRing(1.5)
+	hostStill(t, r)
 	if r.Value() != 1 {
 		t.Fatalf("value %v, want it clamped to 1", r.Value())
 	}

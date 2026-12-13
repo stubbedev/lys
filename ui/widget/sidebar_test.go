@@ -4,15 +4,12 @@ import (
 	"fmt"
 	"slices"
 	"testing"
-
-	"github.com/stubbedev/lys/ui/anim"
 )
 
 // newTestSidebar builds a sidebar of a group with an active item, a
 // badge and a submenu, over a content label, laid out width wide.
 func newTestSidebar(t *testing.T, width int) (*Sidebar, *[]string) {
 	t.Helper()
-	t.Cleanup(anim.SetInstant(true))
 	face := goldenFace(t)
 	var picked []string
 	pick := func(s string) func() { return func() { picked = append(picked, s) } }
@@ -27,8 +24,8 @@ func newTestSidebar(t *testing.T, width int) (*Sidebar, *[]string) {
 		}},
 	)
 	s.SetFooter(NewLabel(face, 14, "lys", 0))
-	arrangeTree(t, s, width, 400)
-	arrangeTree(t, s, width, 400)
+	arrangeStill(t, s, width, 400)
+	arrangeStill(t, s, width, 400)
 	return s, &picked
 }
 
@@ -59,19 +56,19 @@ func TestSidebarCollapses(t *testing.T) {
 		t.Fatalf("expanded dock %d wide", s.dock.Bounds().W)
 	}
 	s.ToggleAction().Activate()
-	arrangeTree(t, s, 900, 400)
+	arrangeStill(t, s, 900, 400)
 	if s.Expanded() || s.dock.Visible() {
 		t.Fatal("an off-canvas collapse left the dock showing")
 	}
 	s.Toggle()
 	s.SetCollapse(SidebarIcon)
 	s.Toggle()
-	arrangeTree(t, s, 900, 400)
+	arrangeStill(t, s, 900, 400)
 	if s.dock.Bounds().W != sidebarRail || s.rows[0].label.Visible() {
 		t.Errorf("the icon rail is %d wide with labels %v", s.dock.Bounds().W, s.rows[0].label.Visible())
 	}
 	s.Toggle()
-	arrangeTree(t, s, 900, 400)
+	arrangeStill(t, s, 900, 400)
 	if !s.rows[0].label.Visible() || s.dock.Bounds().W != sidebarWidth {
 		t.Error("expanding did not bring the labels and width back")
 	}
@@ -93,7 +90,7 @@ func TestSidebarNarrow(t *testing.T) {
 		t.Error("a pick left the sheet open")
 	}
 	s.SetNarrowWidth(400)
-	arrangeTree(t, s, 500, 400)
+	arrangeStill(t, s, 500, 400)
 	if s.Narrow() || !s.dock.Visible() {
 		t.Error("a lower narrow width did not dock the sidebar at 500px")
 	}
@@ -129,7 +126,7 @@ func TestSidebarSettingsApp(t *testing.T) {
 		SidebarItem{Label: "Developer", ID: "dev"},
 		SidebarItem{Label: "Experimental", Items: []SidebarItem{{Label: "Flags", ID: "flags"}}},
 	)
-	arrangeTree(t, s, 900, 600)
+	arrangeStill(t, s, 900, 600)
 	dev := s.rows[len(s.rows)-3]
 	if dev.id != "dev" || IsVisible(dev.group) {
 		t.Fatalf("collapsed group: row %q visible %v", dev.id, IsVisible(dev.group))
@@ -156,7 +153,7 @@ func TestSidebarSettingsApp(t *testing.T) {
 	}
 
 	s.SetWidth(300)
-	arrangeTree(t, s, 900, 600)
+	arrangeStill(t, s, 900, 600)
 	if got := s.dock.Bounds().W; got != 300 {
 		t.Fatalf("docked width %d after SetWidth(300)", got)
 	}
@@ -192,7 +189,6 @@ func sidebarScroll(t *testing.T, s *Sidebar) *Scroll {
 // each open when open, laid out width by height.
 func newGroupedSidebar(t *testing.T, n int, open bool, width, height int) (*Sidebar, []*Button) {
 	t.Helper()
-	t.Cleanup(anim.SetInstant(true))
 	face := goldenFace(t)
 	s := NewSidebar(face, NewLabel(face, 14, "Content", 0))
 	s.SetCollapse(SidebarNone)
@@ -202,8 +198,8 @@ func newGroupedSidebar(t *testing.T, n int, open bool, width, height int) (*Side
 			SidebarItem{Label: "One"}, SidebarItem{Label: "Two"}, SidebarItem{Label: "Three"})
 		heads = append(heads, s.labels[len(s.labels)-1].(*Button))
 	}
-	arrangeTree(t, s, width, height)
-	arrangeTree(t, s, width, height)
+	arrangeStill(t, s, width, height)
+	arrangeStill(t, s, width, height)
 	return s, heads
 }
 
@@ -235,7 +231,7 @@ func TestSidebarFoldedGroupsSitAtTheTop(t *testing.T) {
 		t.Errorf("the first header is at y=%d, want the viewport's top %d", got, want)
 	}
 	heads[0].OnClick()
-	arrangeTree(t, s, 900, 600)
+	arrangeStill(t, s, 900, 600)
 	if got, want := heads[0].Bounds().Y, sc.view.Y; got != want {
 		t.Errorf("after opening a group the first header is at y=%d, want %d", got, want)
 	}
@@ -244,9 +240,9 @@ func TestSidebarFoldedGroupsSitAtTheTop(t *testing.T) {
 // A collapsible group's icon leads its header; without one the header
 // is its label and chevron alone.
 func TestSidebarGroupIconLeadsItsHeader(t *testing.T) {
-	t.Cleanup(anim.SetInstant(true))
 	face := goldenFace(t)
 	s := NewSidebar(face, NewLabel(face, 14, "Content", 0))
+	hostStill(t, s)
 	icon := NewSymbol(SymbolSearch, 16)
 	s.AddCollapsibleGroup("With", icon, true, SidebarItem{Label: "One"})
 	s.AddCollapsibleGroup("Without", nil, true, SidebarItem{Label: "Two"})
@@ -263,7 +259,6 @@ func TestSidebarGroupIconLeadsItsHeader(t *testing.T) {
 // keyboard focus is on it: OnHighlight hears it once on and once off,
 // however the two overlap, and never for another row.
 func TestSidebarItemHighlightFollowsThePointerAndTheFocus(t *testing.T) {
-	t.Cleanup(anim.SetInstant(true))
 	face := goldenFace(t)
 	var heard []string
 	tell := func(id string) func(bool) {
@@ -275,7 +270,7 @@ func TestSidebarItemHighlightFollowsThePointerAndTheFocus(t *testing.T) {
 		SidebarItem{Label: "Inbox", OnActivate: func() {}, OnHighlight: tell("inbox")},
 		SidebarItem{Label: "Plain", OnActivate: func() {}},
 	)
-	arrangeTree(t, s, 900, 400)
+	arrangeStill(t, s, 900, 400)
 	home, inbox, plain := s.rows[0].button, s.rows[1].button, s.rows[2].button
 	r := &Router{Root: s}
 	at := func(b *Button) Point { c := b.Bounds(); return Point{X: c.X + c.W/2, Y: c.Y + c.H/2} }

@@ -78,6 +78,9 @@ func (s *Switch) animate() {
 	}
 	from := s.progress
 	_, medium, _ := Current().MotionDurations()
+	if !ThemedMotion(s).Travels() {
+		medium = 0
+	}
 	s.cancel = anim.Play(s, anim.Animate(medium, func(t float64) {
 		s.progress = from + float64((to-from)*t)
 		if t >= 1 {

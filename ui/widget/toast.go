@@ -181,9 +181,8 @@ func (t *Toast) HoverMove(p Point) {
 func (t *Toast) SetMotionProfile(p *surfx.Profile) { t.motion = p }
 
 // plan resolves the toast kind's tween profile: the toast's motion
-// profile gated by the theme's motion switch (the profile's toggle and
-// anim's reduced-motion state fold in inside Plan).
-func (t *Toast) plan() surfx.Style { return t.motion.Plan(surfx.KindToast, Current().Moves()) }
+// profile under the toast's ThemedMotion.
+func (t *Toast) plan() surfx.Style { return t.motion.Plan(surfx.KindToast, ThemedMotion(t)) }
 
 // armTimer schedules the exit: hold for the timeout minus the fade,
 // then fade out. It launches only on a visible toast — a hidden one

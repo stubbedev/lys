@@ -105,14 +105,14 @@ func TestLayoutMotionInsertionGrowsIn(t *testing.T) {
 // stylesheet outranks the programmatic motion.
 func TestLayoutMotionOffOrInstant(t *testing.T) {
 	for name, tc := range map[string]struct {
-		setup func(t *testing.T, w *Box)
+		setup func(s *motionScene, w *Box)
 	}{
-		"no motion": {func(*testing.T, *Box) {}},
-		"instant": {func(t *testing.T, w *Box) {
+		"no motion": {func(*motionScene, *Box) {}},
+		"instant": {func(s *motionScene, w *Box) {
 			w.AddClass("moving")
-			t.Cleanup(anim.SetInstant(true))
+			s.clock.SetMotion(anim.MotionNone)
 		}},
-		"stylesheet none over programmatic": {func(t *testing.T, w *Box) {
+		"stylesheet none over programmatic": {func(_ *motionScene, w *Box) {
 			w.SetLayoutMotion(LayoutMotionBouncy)
 			w.SetInlineStyle("-lys-layout-motion: none;")
 		}},
@@ -120,7 +120,7 @@ func TestLayoutMotionOffOrInstant(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := newMotionScene(t)
 			w := swatch()
-			tc.setup(t, w)
+			tc.setup(s, w)
 			s.root.Append(w, false)
 			s.frame()
 			s.root.InsertAt(0, swatch("new"), false)

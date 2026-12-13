@@ -57,7 +57,7 @@ func originOf(g Gravity) (float64, float64) {
 // of its enter and exit at full motion as motion plans them, so no
 // frame of either meets the surface's edge.
 func MotionOutset(motion *surfx.Profile, kind surfx.Kind, g Gravity, size widget.Size, ink render.Insets) render.Insets {
-	visuals, peak := motion.Plan(kind, true).Reach()
+	visuals, peak := motion.Plan(kind, anim.MotionFull).Reach()
 	fx, fy := originOf(g)
 	return widget.MorphOutset(size, ink, fx, fy, peak, visuals[:]...)
 }

@@ -208,7 +208,7 @@ func TestAHiddenBarOwesNoFrameForItsModules(t *testing.T) {
 	b.Start().Append(clock, false)
 	b.Arrange(render.Rect{W: 800, H: 30})
 	widget.CollectDamage(b)
-	t.Cleanup(widget.SetAnimationsInstant(true))
+	hostStill(t, ctx, b)
 	w := &barWindow{bar: b, hide: &autoHide{hidden: true}, thickness: 30}
 	w.startSlide(time.Second)
 	w.slide.apply(true)

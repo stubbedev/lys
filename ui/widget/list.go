@@ -948,7 +948,7 @@ func (l *List) scrollMax() int {
 // updateAutoScroll runs or stops the edge auto-scroll for the current
 // drag point: one row per step while the pointer sits in an edge band
 // (or beyond it), nothing elsewhere or when the offset is already
-// pinned at that end. Under reduced motion (anim.Instant) each call
+// pinned at that end. On a clock whose motion does not travel each call
 // steps one row discretely instead of animating, so no tween runs.
 func (l *List) updateAutoScroll() {
 	if !l.dragging {
@@ -967,7 +967,7 @@ func (l *List) updateAutoScroll() {
 		l.stopAutoScroll()
 		return
 	}
-	if anim.Instant() {
+	if !anim.MotionOf(l).Travels() {
 		l.setOffset(l.offY + dir*row)
 		l.applyDragSelection()
 		return

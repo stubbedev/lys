@@ -85,15 +85,16 @@ func (s *Spring) SetParams(p SpringParams) { s.params = p }
 
 // SetTarget retargets the spring, keeping its position and velocity,
 // and runs it on its owner's clock until it settles; it counts as
-// running while it waits for that clock. Under reduced motion (Instant)
-// it lands on the target at once, with one onFrame. target has one
+// running while it waits for that clock. On a clock whose Motion does
+// not travel it lands on the target at once, with one onFrame: inside
+// this call when the owner has that clock, else once it starts on it. target has one
 // value per component; a different count is a caller bug and panics.
 func (s *Spring) SetTarget(target ...float64) {
 	if len(target) != len(s.pos) {
 		panic("anim: Spring.SetTarget: component count differs from the spring's")
 	}
 	copy(s.target, target)
-	if Instant() {
+	if !MotionOf(s.owner).Travels() {
 		s.Snap(target...)
 		return
 	}
@@ -101,6 +102,10 @@ func (s *Spring) SetTarget(target ...float64) {
 		return // running: the next frame steps toward the new target
 	}
 	s.cancel = schedule(s.owner, func(c *Clock) func() {
+		if !c.Motion().Travels() {
+			s.Snap(s.target...)
+			return func() {}
+		}
 		s.last = c.Now()
 		return c.drive(s.step)
 	})

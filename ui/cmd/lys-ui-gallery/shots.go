@@ -21,7 +21,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/vinput"
 
-	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/ui"
 	"github.com/stubbedev/lys/ui/widget"
@@ -118,8 +117,7 @@ func runShots(dir string) error {
 	}
 	defer pointer.Close()
 
-	defer anim.SetInstant(true)()
-	application := app.NewApplication(sess)
+	application := app.NewApplication(sess, app.WithoutMotion())
 	defer application.Close()
 	widget.LoadStylesheet(galleryCSS)
 	s := &shooter{

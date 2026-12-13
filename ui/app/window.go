@@ -301,7 +301,7 @@ func (a *Application) newHostWindow(host surfaceOwner, initialScale int, root wi
 	if animKind != surfx.KindStill {
 		w.morph = widget.NewMorph(root)
 		w.router.Root = w.morph
-		w.fx = surfx.NewCoordinator(w.anim, &a.surfaces, animKind, w, func() bool { return widget.Current().Moves() })
+		w.fx = surfx.NewCoordinator(w.anim, &a.surfaces, animKind, w, func() anim.Motion { return widget.ThemedMotion(w.anim) })
 	}
 	// Toplevel hosts carry the size limits, the resize grab, and the
 	// decoration state; layer surfaces implement none of it.

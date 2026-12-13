@@ -77,7 +77,7 @@ func (d *SegmentDrop) follow(seg *Button) {
 	r.Y -= at.Y
 	switch {
 	case r == d.rest && !travel:
-	case !d.rest.Empty() && (travel || d.Moving()) && Current().Moves():
+	case !d.rest.Empty() && (travel || d.Moving()) && ThemedMotion(d.owner).Travels():
 		d.head(r)
 	default:
 		d.snap(r)

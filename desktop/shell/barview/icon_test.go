@@ -75,7 +75,6 @@ func TestShowIconMovesTheNameThenTheState(t *testing.T) {
 func TestAModulesIconChangeStaysInsideItsModule(t *testing.T) {
 	const w, h = 240, 40
 	for _, reduced := range []bool{false, true} {
-		anim.SetReduced(reduced)
 		icon := bundledIcon(t, config.MicAnimatedIcon, config.MicOn)
 		button := NewButton(config.Defaults(), treetest.Font(t), icon, "")
 		beside := widget.NewLabel(treetest.Font(t), 14, "beside", 0)
@@ -83,6 +82,9 @@ func TestAModulesIconChangeStaysInsideItsModule(t *testing.T) {
 		root.Append(button, false)
 		root.Append(beside, false)
 		frames := treetest.NewFrames(treetest.DrawRaster)
+		if reduced {
+			frames.SetMotion(anim.MotionReduced)
+		}
 		frames.Start(t, root, w, h, 120, render.RGB(0, 0, 0))
 		frames.Frame(t)
 		if !frames.SettleIdle(t, 60) {
@@ -129,7 +131,6 @@ func TestAModulesIconChangeStaysInsideItsModule(t *testing.T) {
 			draw(frame, false)
 		}
 	}
-	anim.SetReduced(false)
 }
 
 // The bar builds the icon a view names and none for a hidden or unnamed

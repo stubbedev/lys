@@ -43,8 +43,6 @@ const previewBackdrop = 0xff
 // check for surfaces the harness cannot fill (devices, notifications).
 func TestDropdownPreviews(t *testing.T) {
 	// A preview is a still: every transition lands at once.
-	restore := widget.SetAnimationsInstant(true)
-	t.Cleanup(restore)
 	dir := os.Getenv(previewDirEnv)
 	for _, p := range dropdownFixtures() {
 		t.Run(p.name, func(t *testing.T) {
@@ -91,7 +89,11 @@ func dropdownFixtures() []dropdownFixture {
 		{"audio-picker", "audio", func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			_, ctx.Pulse = audioFixture(t)
 			v := openView(t, *ctx, audioDropdown).(*audioView)
-			doOnLoopOf(*ctx, func() { v.showPage("output") })
+			hostStill(t, *ctx, v)
+			doOnLoopOf(*ctx, func() {
+				settleRoot(v)
+				v.showPage("output")
+			})
 			return v
 		}},
 		{"battery", "battery", func(t *testing.T, ctx *ModuleContext) widget.Widget {
@@ -164,7 +166,11 @@ func dropdownFixtures() []dropdownFixture {
 				mpris.Player{BusName: "org.mpris.MediaPlayer2.mpv", Identity: "mpv"},
 			)
 			v := openView(t, *ctx, mediaDropdown).(*mediaView)
-			doOnLoopOf(*ctx, v.showPicker)
+			hostStill(t, *ctx, v)
+			doOnLoopOf(*ctx, func() {
+				settleRoot(v)
+				v.showPicker()
+			})
 			return v
 		}},
 		{"network", "network", func(t *testing.T, ctx *ModuleContext) widget.Widget {

@@ -237,8 +237,6 @@ func TestCwsUnderlinesTheActiveWorkspace(t *testing.T) {
 // A segment shades in a little active-color under the pointer and
 // returns to rest when it leaves; the active one keeps its fill.
 func TestCwsSegmentShadesUnderThePointer(t *testing.T) {
-	restore := widget.SetAnimationsInstant(true)
-	t.Cleanup(restore)
 	cfg := config.Defaults()
 	ctx := styledContext(t, cfg)
 	ctx.Connector = "DP-1"
@@ -246,6 +244,7 @@ func TestCwsSegmentShadesUnderThePointer(t *testing.T) {
 	active.Active = true
 	m := newCwsModuleOnHeadlessLoop(ctx, compositor.Niri, barview.FlavorWorkspaces, config.DefaultsWorkspaces().View(compositor.Niri), newFakeCws([]barview.Workspace{active, occupiedWS(2, 2, "DP-1")}, nil))
 	bar, size := cwsBar(t, ctx, m)
+	hostStill(t, ctx, bar)
 	_, rest := paintCwsBar(m, bar, size)
 	before, activeRest := rest(1), rest(0)
 	router, _ := treetest.Pointer(bar, m.strip.Segments().Segment(1), size.W, size.H)
@@ -522,6 +521,8 @@ func TestCwsSwitchMovesTheLabelColors(t *testing.T) {
 	f := newFakeCws([]barview.Workspace{one, two}, nil)
 	m := newCwsModuleOnHeadlessLoop(ctx, compositor.Niri, barview.FlavorWorkspaces, wcfg, f)
 	bar, size := cwsBar(t, ctx, m)
+	clock := anim.NewClock(time.Now)
+	t.Cleanup(widget.Host(bar, clock))
 	has, _ := paintCwsBar(m, bar, size)
 	occupied := resolve(wcfg.OccupiedColor)
 	if has(0, occupied) || !has(1, occupied) {
@@ -539,8 +540,7 @@ func TestCwsSwitchMovesTheLabelColors(t *testing.T) {
 	if has(0, occupied) || !has(1, occupied) {
 		t.Error("the labels flipped as the switch began")
 	}
-	restore := anim.SetInstant(true)
-	defer restore()
+	clock.SetMotion(anim.MotionNone)
 	switchTo(true)
 	paintCwsBar(m, bar, size)
 	switchTo(false)

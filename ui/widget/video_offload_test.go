@@ -7,7 +7,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 
-	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/media"
 )
 
@@ -46,7 +45,6 @@ func withVideoHost(t *testing.T, host VideoHost) {
 
 func offloadedVideo(t *testing.T) (*Video, *fakeVideoSurface) {
 	t.Helper()
-	t.Cleanup(anim.SetInstant(true))
 	s := y4mStream(t, 32, 16, 40)
 	fake := &fakeVideoSurface{stream: s}
 	withVideoHost(t, func(v *Video, f VideoFormat, wake func()) (VideoSurface, error) {
@@ -54,6 +52,7 @@ func offloadedVideo(t *testing.T) (*Video, *fakeVideoSurface) {
 		return fake, nil
 	})
 	v := NewVideo(goldenFace(t), 13, s)
+	hostStill(t, v)
 	pumpUntil(t, func() bool { return s.FrameYUV() != nil })
 	SizeWithin(v, Size{W: 80, H: 80})
 	v.Arrange(render.Rect{X: 10, Y: 20, W: 80, H: 80})

@@ -39,7 +39,7 @@ func ensureThemeSheet() {
 	themeSheetMu.Lock()
 	defer themeSheetMu.Unlock()
 	if themeSheet.Load() == nil {
-		syncThemeSheetLocked(ParseStylesheet(themeCSS(Current())))
+		syncThemeSheetLocked(ParseStylesheet(themeCSS(Current(), environ().reducedMotion)))
 	}
 }
 
@@ -63,7 +63,7 @@ func installTheme(p *PreparedTheme) {
 func refreshTheme() {
 	themeSheetMu.Lock()
 	defer themeSheetMu.Unlock()
-	themeChangedLocked(ParseStylesheet(themeCSS(Current())))
+	themeChangedLocked(ParseStylesheet(themeCSS(Current(), environ().reducedMotion)))
 }
 
 func themeChangedLocked(layer *ParsedStylesheet) {
@@ -480,8 +480,11 @@ var partRules = [][2]string{
 // and friends to share one motion language: the durations, the
 // standard and emphasized curves, and the springs the surfaces use as
 // duration-filling -lys-spring() easings.
-func motionTokens(t *Theme) [][2]string {
-	short, medium, long := t.MotionDurations()
+func motionTokens(t *Theme, moves bool) [][2]string {
+	var short, medium, long time.Duration
+	if moves {
+		short, medium, long = t.MotionDurations()
+	}
 	ms := func(d time.Duration) string { return strconv.FormatInt(d.Milliseconds(), 10) + "ms" }
 	bez := func(b anim.Bezier) string {
 		f := func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
@@ -553,7 +556,8 @@ func radiusStep(s string) (d, n int, ok bool) {
 }
 
 // themeCSS renders the theme layer for t.
-func themeCSS(t *Theme) string {
+func themeCSS(t *Theme, reducedMotion bool) string {
+	moves := t.Animations && !reducedMotion
 	var b strings.Builder
 	pair := func(head, a, mid, z, tail string) {
 		b.WriteString(head)
@@ -563,7 +567,7 @@ func themeCSS(t *Theme) string {
 		b.WriteString(tail)
 	}
 	rule := func(r [2]string) { pair("", r[0], " { ", r[1], " }\n") }
-	for _, tok := range motionTokens(t) {
+	for _, tok := range motionTokens(t, moves) {
 		pair("@-lys-define ", tok[0], " ", tok[1], ";\n")
 	}
 	for _, nc := range namedColors(t) {
@@ -580,7 +584,7 @@ func themeCSS(t *Theme) string {
 			rule(r)
 		}
 	}
-	if t.Moves() {
+	if moves {
 		// The skeleton's pulse; reduced motion regenerates the layer
 		// without it.
 		b.WriteString("@keyframes lys-pulse { 50% { opacity: 0.5; } }\nskeleton { animation: lys-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }\n")

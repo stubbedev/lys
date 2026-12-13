@@ -3,6 +3,7 @@ package app
 import (
 	"github.com/stubbedev/lys/lib/render"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -81,7 +82,7 @@ func (f *dialogFrame) fitMargin(motion *surfx.Profile, width int) {
 	naturalSize(f.pad, avail, false)
 	card := f.card.Bounds()
 	size := widget.Size{W: card.W, H: card.H}
-	visuals, peak := motion.Plan(surfx.KindDialog, true).Reach()
+	visuals, peak := motion.Plan(surfx.KindDialog, anim.MotionFull).Reach()
 	reach := widget.MorphOutset(size, widget.PaintReach(f.card), 0.5, 0.5, peak, visuals[:]...)
 	f.margin = max(f.margin, reach.Max())
 	f.pad.SetPadding(render.UniformInsets(f.margin))

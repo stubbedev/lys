@@ -469,14 +469,13 @@ func TestRevealerCollapseLeavesOtherTransitionsTheirSlot(t *testing.T) {
 
 // Tab skips a hidden revealer's content and reaches a shown one's.
 func TestHiddenRevealerContentTakesNoFocus(t *testing.T) {
-	t.Cleanup(anim.SetInstant(true))
 	face := goldenFace(t)
 	before := NewButton(NewLabel(face, 14, "before", 0), 4, 4)
 	inner := NewButton(NewLabel(face, 14, "inner", 0), 4, 4)
 	after := NewButton(NewLabel(face, 14, "after", 0), 4, 4)
 	rv := NewRevealer(inner)
 	root := NewBox(Column, 0, 0).Append(before, false).Append(rv, false).Append(after, false)
-	arrangeTree(t, root, 200, 200)
+	arrangeStill(t, root, 200, 200)
 	r := &Router{Root: root}
 	r.SetFocus(before)
 	r.FocusNext()
@@ -752,8 +751,7 @@ func TestRevealerFadeFromLeavesTransformsAndReversalsAlone(t *testing.T) {
 	if p := r.Progress(); p != 0 {
 		t.Errorf("a zoom starts at progress %v, want 0", p)
 	}
-	t.Cleanup(func() { SetReducedMotion(false) })
-	SetReducedMotion(true)
+	c.clock.SetMotion(anim.MotionReduced)
 	r.Finish()
 	r.SetRevealed(false)
 	advance(c, 80*time.Millisecond)
@@ -894,9 +892,8 @@ func TestRevealerLiftLeavesEnlargingWhileItFades(t *testing.T) {
 }
 
 func TestRevealerLiftUnderReducedMotionOnlyFades(t *testing.T) {
-	t.Cleanup(func() { SetReducedMotion(false) })
-	SetReducedMotion(true)
 	c := pinAnimClock(t)
+	c.clock.SetMotion(anim.MotionReduced)
 	r, _ := revealerAt(t, c, RevealLift)
 	r.SetDuration(0)
 	r.SetRevealed(true)

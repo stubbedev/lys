@@ -137,8 +137,8 @@ func SetTheme(t *Theme) { SetPreparedTheme(PrepareTheme(t)) }
 type PreparedTheme struct {
 	theme *Theme
 	layer *ParsedStylesheet
-	// reduced is the reduced-motion preference the layer's motion
-	// tokens were derived under.
+	// reduced is the prefers-reduced-motion media feature the layer's
+	// motion tokens were derived under.
 	reduced bool
 }
 
@@ -148,14 +148,14 @@ func PrepareTheme(t *Theme) *PreparedTheme {
 	if t == nil {
 		t = DarkTheme()
 	}
-	reduced := anim.Reduced()
-	return &PreparedTheme{theme: t, layer: ParseStylesheet(themeCSS(t)), reduced: reduced}
+	reduced := environ().reducedMotion
+	return &PreparedTheme{theme: t, layer: ParseStylesheet(themeCSS(t, reduced)), reduced: reduced}
 }
 
 // SetPreparedTheme is SetTheme with the theme layer already parsed. A
 // reduced-motion change since PrepareTheme re-derives the layer.
 func SetPreparedTheme(p *PreparedTheme) {
-	if p.reduced != anim.Reduced() {
+	if p.reduced != environ().reducedMotion {
 		p = PrepareTheme(p.theme)
 	}
 	installTheme(p)
@@ -390,30 +390,39 @@ const titleStep = 1.125
 // dialog's or a window's heading.
 func (t *Theme) TitleSize() float64 { return t.TextSize * titleStep }
 
-// Moves reports whether this theme's motion runs: Animations, unless
-// the desktop asks for reduced motion (SetReducedMotion).
-func (t *Theme) Moves() bool { return t.Animations && !anim.Reduced() }
+// ThemedMotion is the motion of what o owns as the theme shapes it:
+// the motion of the clock it runs on (anim.MotionOf), and at most
+// anim.MotionReduced while the active theme's Animations is off.
+func ThemedMotion(o anim.Owner) anim.Motion {
+	m := anim.MotionOf(o)
+	if m == anim.MotionFull && !Current().Animations {
+		return anim.MotionReduced
+	}
+	return m
+}
 
-// SetReducedMotion applies the desktop's reduced-motion preference: what
-// moves stops moving and surfaces fade instead, the
-// prefers-reduced-motion media feature turns on, and every Theme's Moves
-// answers false, whatever its Animations says. app.Application calls it
-// from the portal's reduced-motion setting, so apps need not.
-func SetReducedMotion(on bool) {
-	if on == anim.Reduced() {
+// SetMediaReducedMotion turns the prefers-reduced-motion media feature
+// on or off and, with it, the theme layer's motion: its duration tokens
+// read zero and the skeleton's pulse goes: the desktop's reduced-motion
+// preference as the stylesheets see it, while animations follow the
+// anim.Motion of their clock. app.Application sets both from the
+// desktop's preference, so apps need not. The whole tree restyles on a
+// change.
+func SetMediaReducedMotion(on bool) {
+	if !changeEnviron(func(e *environment) bool {
+		changed := e.reducedMotion != on
+		e.reducedMotion = on
+		return changed
+	}) {
 		return
 	}
-	anim.SetReduced(on)
 	refreshTheme()
 	bumpStyleGen("reduced motion")
 }
 
-// MotionDurations returns the motion tokens in effect: the theme's, the
-// toolkit's where unset, and zero throughout when Moves is false.
+// MotionDurations returns the theme's motion tokens: its own, the
+// toolkit's where unset.
 func (t *Theme) MotionDurations() (short, medium, long time.Duration) {
-	if !t.Moves() {
-		return 0, 0, 0
-	}
 	return cmp.Or(t.MotionShort, anim.DurationShort), cmp.Or(t.MotionMedium, anim.DurationMedium), cmp.Or(t.MotionLong, anim.DurationLong)
 }
 

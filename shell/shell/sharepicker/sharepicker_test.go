@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -18,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
@@ -530,12 +532,14 @@ func TestPickerTakesLysUiParts(t *testing.T) {
 // The focused choice's card takes the hover look, so the keyboard
 // focus shows; focus on another card leaves this one as it was.
 func TestFocusedChoiceIsHighlighted(t *testing.T) {
-	t.Cleanup(widget.SetAnimationsInstant(true))
 	cfg := config.DefaultsSharePicker()
 	cfg.DefaultPage = config.SharePickerOutputs
 	p, _ := testPicker(t, cfg, false, false)
 	p.d.Sheet = apptheme.New(config.Defaults()).Sheet
 	root := p.root(dialogsurface.OnOverlay)
+	still := anim.NewClock(time.Now)
+	still.SetMotion(anim.MotionNone)
+	t.Cleanup(widget.Host(root, still))
 	const w, h = 1000, 500
 	root.Arrange(render.Rect{W: w, H: h})
 	choices := p.choices[pageOutputs]

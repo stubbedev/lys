@@ -12,13 +12,13 @@ type labelledButton struct {
 }
 
 func TestAWidgetBuiltOnAButtonHoversAsTheButtonDoes(t *testing.T) {
-	defer SetAnimationsInstant(true)()
 	sheet := NewStylesheet(`
 		:root { --tint: #3366cc80; }
 		.entry:hover { background-color: var(--tint); }
 		.entry:active { background-color: #993366cc; }
 	`, StylePriorityApplication)
 	root := NewBox(Row, 0, 0)
+	hostStill(t, root)
 	SetStyleRoot(root)
 	root.AttachStylesheet(sheet)
 	t.Cleanup(func() { root.DetachStylesheet(sheet) })

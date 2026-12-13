@@ -539,7 +539,14 @@ type environment struct {
 	viewport struct{ w, h int }
 	contrast bool
 	dpi      float64
+	// reducedMotion is the prefers-reduced-motion media feature
+	// (SetMediaReducedMotion).
+	reducedMotion bool
 }
+
+// moves reports whether the theme layer's motion runs: the theme's
+// Animations, without the prefers-reduced-motion media feature.
+func (e *environment) moves() bool { return e.theme.Animations && !e.reducedMotion }
 
 func themedEnvironment(e environment, t *Theme) environment {
 	e.theme, e.dark, e.system = t, t.IsDark(), systemColorsOf(t)
@@ -690,7 +697,7 @@ func envNow(e *environment) style.Env {
 	env := style.Env{Rem: e.rem, FontPx: e.rem, Font: m, Media: style.Media{
 		Width: float64(e.viewport.w), Height: float64(e.viewport.h),
 		DPI: e.dpi, Dark: e.dark, HighContrast: e.contrast,
-		ReducedMotion: !e.theme.Moves(),
+		ReducedMotion: !e.moves(),
 	}, System: &e.system, InlineContainerUnits: cascadeOf().inline.Container}
 	env.RootLineHeight = env.Rem * ratioOr(m.LineHeight, 1.2)
 	return env

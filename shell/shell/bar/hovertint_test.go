@@ -129,7 +129,6 @@ func TestATrayItemTintsTheTranslucentBar(t *testing.T) {
 // module buttons take their hover and pressed fills from one place,
 // the stylesheet, which no programmatic color outranks.
 func TestBarItemsShareOneHoverAndPressedTint(t *testing.T) {
-	t.Cleanup(widget.SetAnimationsInstant(true))
 	cfg := config.Defaults()
 	if cfg.Bar.ButtonVariant != config.ButtonBasic {
 		t.Fatalf("button-variant %s, want the basic buttons the tint applies to", cfg.Bar.ButtonVariant)
@@ -152,6 +151,7 @@ func TestBarItemsShareOneHoverAndPressedTint(t *testing.T) {
 	ctx.Theme.Attach(dockRoot)
 	dockRoot.Append(rig.d.surface, true)
 	settleRoot(dockRoot)
+	hostStill(t, ctx, dockRoot)
 	entry, ok := rig.d.entries["a"]
 	if !ok {
 		t.Fatal("the dock shows no entry for the pinned app")

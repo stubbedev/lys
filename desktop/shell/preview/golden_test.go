@@ -110,6 +110,7 @@ func goldenShot(t *testing.T, name string, appearance config.Appearance, edit fu
 	v.markdown.SetVariants(goldenVariants(t))
 	root := v.Root()
 	root.AttachStylesheet(sheet)
+	hosted(t, v).SetMotion(anim.MotionNone)
 	h.show(v, path)
 	size := widget.SizeWithin(root, widget.Size{W: 1200, H: 1600})
 	for range 4 {
@@ -131,7 +132,6 @@ func goldenShot(t *testing.T, name string, appearance config.Appearance, edit fu
 // Markdown file laid out whole in a text box that holds it, its code
 // colored as the code view colors code.
 func TestTheRenderersInEitherTheme(t *testing.T) {
-	t.Cleanup(anim.SetInstant(true))
 	files := goldenFiles(t)
 	tall := func(c *Config) { c.Text = image.Pt(560, 1400) }
 	for _, renderer := range []string{"image", "text", "folder", "fallback", "markdown"} {

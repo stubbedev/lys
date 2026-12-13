@@ -215,12 +215,12 @@ func TestCwsIndicatorEndsOnTheActiveSegment(t *testing.T) {
 		t.Run(string(location), func(t *testing.T) {
 			ctx := cwsDropContext(t, location, 1)
 			m, f, bar, size := cwsDropModule(t, ctx, config.DefaultsWorkspaces().View(compositor.Niri), threeWorkspaces(0))
+			clock := hostOnClock(t, ctx, bar)
 			relayCwsBar(bar, size)
 			assertDropOn(t, m.strip.Segments(), 0)
 			assertDropAtRest(t, m.strip.Segments())
 
-			restore := widget.SetAnimationsInstant(true)
-			defer restore()
+			clock.SetMotion(anim.MotionNone)
 			f.workspaces = threeWorkspaces(2)
 			if err := readAndApply(m.read, m.apply); err != nil {
 				t.Fatal(err)
@@ -324,6 +324,7 @@ func TestCwsWorkspaceRemovedBeforeTheActiveDoesNotAnimate(t *testing.T) {
 func TestCwsWorkspaceRemovedMidFlightLandsOnTheRightSegment(t *testing.T) {
 	ctx := cwsDropContext(t, config.LocationTop, 1)
 	m, f, bar, size := cwsDropModule(t, ctx, config.DefaultsWorkspaces().View(compositor.Niri), threeWorkspaces(0))
+	clock := hostOnClock(t, ctx, bar)
 	relayCwsBar(bar, size)
 	f.workspaces = threeWorkspaces(2)
 	if err := readAndApply(m.read, m.apply); err != nil {
@@ -333,8 +334,7 @@ func TestCwsWorkspaceRemovedMidFlightLandsOnTheRightSegment(t *testing.T) {
 	if !m.strip.Segments().EnableDrop().Moving() {
 		t.Fatal("the switch did not start the indicator")
 	}
-	restore := widget.SetAnimationsInstant(true)
-	defer restore()
+	clock.SetMotion(anim.MotionNone)
 	f.workspaces = f.workspaces[1:]
 	if err := readAndApply(m.read, m.apply); err != nil {
 		t.Fatal(err)
@@ -353,13 +353,13 @@ func TestCwsWorkspaceMapTintsTheIndicator(t *testing.T) {
 	red, _ := config.ParseColorValue("#ff0000")
 	wcfg.WorkspaceMap = map[string]config.WorkspaceStyle{"1": {Color: &red}}
 	m, f, bar, size := cwsDropModule(t, ctx, wcfg, threeWorkspaces(0))
+	clock := hostOnClock(t, ctx, bar)
 	data := paintCwsPixels(bar, size)
 	seg := m.strip.Segments().Segment(0).Bounds()
 	if got := pixelAt(data, size.W, seg.X+2, seg.Y+seg.H/2); got != render.RGB(0xff, 0, 0) {
 		t.Errorf("the mapped active workspace's indicator paints %#08x, want its color", uint32(got))
 	}
-	restore := widget.SetAnimationsInstant(true)
-	defer restore()
+	clock.SetMotion(anim.MotionNone)
 	f.workspaces = threeWorkspaces(1)
 	if err := readAndApply(m.read, m.apply); err != nil {
 		t.Fatal(err)
@@ -417,6 +417,7 @@ func TestCwsUnderlineTravelsAsTheIndicator(t *testing.T) {
 			wcfg.ActiveIndicator = config.ActiveUnderline
 			accent, _ := styling.ResolveColor(wcfg.ActiveColor, ctx.Theme.RenderPalette())
 			m, f, bar, size := cwsDropModule(t, ctx, wcfg, threeWorkspaces(0))
+			clock := hostOnClock(t, ctx, bar)
 			mark := func(r render.Rect) (x, y int) {
 				if location == config.LocationLeft {
 					return r.X, r.Y + r.H/2
@@ -440,8 +441,7 @@ func TestCwsUnderlineTravelsAsTheIndicator(t *testing.T) {
 			if !m.strip.Segments().EnableDrop().Moving() {
 				t.Error("the underline did not start travelling")
 			}
-			restore := widget.SetAnimationsInstant(true)
-			defer restore()
+			clock.SetMotion(anim.MotionNone)
 			f.workspaces = threeWorkspaces(2)
 			if err := readAndApply(m.read, m.apply); err != nil {
 				t.Fatal(err)
@@ -533,13 +533,15 @@ func TestHyprlandWorkspaceDestroyedBeforeTheActiveDoesNotAnimate(t *testing.T) {
 	f.set("j/workspaces", `[{"id":1,"name":"1","monitor":"DP-1","windows":1},{"id":2,"name":"2","monitor":"DP-1","windows":1},{"id":4,"name":"4","monitor":"DP-1","windows":1}]`)
 	f.set("j/monitors", `[{"id":0,"name":"DP-1","activeWorkspace":{"id":2,"name":"2"},"focused":true}]`)
 	layout := hostHyprRow(t, m.strip.Segments())
-	defer widget.SetAnimationsInstant(true)()
+	layout()
+	clock := m.strip.Segments().AnimationClock()
+	clock.SetMotion(anim.MotionNone)
 	handleNow(t, m, hyprland.Event{Kind: hyprland.EventCreateWspcV2, ID: 4, Name: "4"})
 	layout()
 	if m.strip.Segments().Active() != 1 {
 		t.Fatalf("active %d of %d, want workspace 2 at index 1", m.strip.Segments().Active(), m.strip.Segments().Count())
 	}
-	widget.SetAnimationsInstant(false)
+	clock.SetMotion(anim.MotionFull)
 	f.set("j/workspaces", `[{"id":2,"name":"2","monitor":"DP-1","windows":1},{"id":4,"name":"4","monitor":"DP-1","windows":1}]`)
 	handleNow(t, m, hyprland.Event{Kind: hyprland.EventDestroyWspcV2, ID: 1, Name: "1"})
 	layout()

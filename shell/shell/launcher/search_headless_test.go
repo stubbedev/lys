@@ -156,11 +156,11 @@ func TestHeadlessDesktopReducedMotionReachesThePanel(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	t.Cleanup(func() { widget.SetReducedMotion(false) })
+	t.Cleanup(func() { widget.SetMediaReducedMotion(false) })
 	h := startHeadlessPanel(t)
 	a, s := h.a, h.s
-	if !anim.Reduced() {
-		t.Fatal("the application did not take the preference from settings.ini")
+	if m := apptest.On(a, a.Motion); m != anim.MotionReduced {
+		t.Fatalf("the application runs motion %d, want it reduced from settings.ini", m)
 	}
 	// The panel and its motion belong to the loop: everything about them
 	// is read there.

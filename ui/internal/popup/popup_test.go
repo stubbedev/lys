@@ -130,7 +130,7 @@ func wireFreePopup(t *testing.T, kind surfx.Kind) (*Popup, func()) {
 		}
 	}
 	p := &Popup{clock: clock}
-	p.fx = surfx.NewCoordinator(clock, &surfx.Profile{}, kind, p, nil)
+	p.fx = surfx.NewCoordinator(clock, &surfx.Profile{}, kind, p, clock.Motion)
 	p.fx.Enter()
 	drive()
 	return p, drive
@@ -437,7 +437,7 @@ func TestTheFirstFrameStartsTheEnter(t *testing.T) {
 	base := time.Unix(1750000000, 0)
 	clock := anim.NewClock(func() time.Time { return base })
 	p := &Popup{clock: clock}
-	p.fx = surfx.NewCoordinator(clock, &surfx.Profile{}, surfx.KindMenu, p, func() bool { return true })
+	p.fx = surfx.NewCoordinator(clock, &surfx.Profile{}, surfx.KindMenu, p, clock.Motion)
 	painter := &Painter{p: p, clock: clock, pacing: presentpace.NewSurface(clock.Now)}
 	painter.dirty.Store(true)
 
@@ -494,7 +494,7 @@ func TestFirstFrameFollowsThePopoverStyle(t *testing.T) {
 		motion.SetStyle(surfx.KindMenu, style)
 		clock := anim.NewClock(func() time.Time { return base })
 		p := &Popup{clock: clock}
-		p.fx = surfx.NewCoordinator(clock, &motion, kind, p, func() bool { return true })
+		p.fx = surfx.NewCoordinator(clock, &motion, kind, p, clock.Motion)
 		p.HandleSurfaceConfigure(xdg.SurfaceConfigureEvent{Serial: 1})
 		p.enterIfDue()
 		return p, clock
@@ -520,7 +520,7 @@ func TestPopupDismissedBeforeItsConfigure(t *testing.T) {
 	base := time.Unix(1750000000, 0)
 	clock := anim.NewClock(func() time.Time { return base })
 	p := &Popup{clock: clock}
-	p.fx = surfx.NewCoordinator(clock, &surfx.Profile{}, surfx.KindMenu, p, nil)
+	p.fx = surfx.NewCoordinator(clock, &surfx.Profile{}, surfx.KindMenu, p, clock.Motion)
 	closed := 0
 	p.SetOnClosed(func() { closed++ })
 	p.Close()
@@ -564,7 +564,7 @@ func TestAPacedPopupFrameWaitsForItsStart(t *testing.T) {
 	base := time.Unix(1750000000, 0)
 	clock := anim.NewClock(func() time.Time { return base })
 	p := &Popup{clock: clock}
-	p.fx = surfx.NewCoordinator(clock, &surfx.Profile{}, surfx.KindMenu, p, func() bool { return true })
+	p.fx = surfx.NewCoordinator(clock, &surfx.Profile{}, surfx.KindMenu, p, clock.Motion)
 	p.HandleSurfaceConfigure(xdg.SurfaceConfigureEvent{Serial: 1})
 	painter := &Painter{p: p, clock: clock, pacing: presentpace.NewSurface(clock.Now)}
 	if _, held := painter.Deadline(); held {
@@ -592,7 +592,7 @@ func TestAnIdlePopupHoldsNoFrame(t *testing.T) {
 	base := time.Unix(1750000000, 0)
 	clock := anim.NewClock(func() time.Time { return base })
 	p := &Popup{clock: clock}
-	p.fx = surfx.NewCoordinator(clock, &surfx.Profile{}, surfx.KindMenu, p, func() bool { return true })
+	p.fx = surfx.NewCoordinator(clock, &surfx.Profile{}, surfx.KindMenu, p, clock.Motion)
 	p.HandleSurfaceConfigure(xdg.SurfaceConfigureEvent{Serial: 1})
 	p.dirty.Store(false)
 	painter := &Painter{p: p, clock: clock, pacing: presentpace.NewSurface(clock.Now)}

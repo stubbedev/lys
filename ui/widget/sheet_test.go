@@ -5,7 +5,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 
-	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
 
@@ -13,7 +12,6 @@ import (
 // footer over a content button.
 func newTestSheet(t *testing.T, side SheetSide) (*Sheet, *Button, *Entry, *Button) {
 	t.Helper()
-	t.Cleanup(anim.SetInstant(true))
 	face := goldenFace(t)
 	behind := NewButton(NewLabel(face, 14, "Open", 0), 8, 8)
 	field := NewEntry(face, 14, 0)
@@ -22,7 +20,7 @@ func newTestSheet(t *testing.T, side SheetSide) (*Sheet, *Button, *Entry, *Butto
 	s := NewSheet(NewBox(Column, 0, 24).Append(behind, false), NewField(face, "Name", field), side)
 	s.SetHeader(face, "Edit profile", "Make changes to your profile here.")
 	s.SetFooter(save)
-	arrangeTree(t, s, 600, 400)
+	arrangeStill(t, s, 600, 400)
 	return s, behind, field, save
 }
 

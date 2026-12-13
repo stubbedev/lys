@@ -363,8 +363,6 @@ func sameWidgets(a, b []widget.Widget) bool {
 // Both empty states sit centered in their stack page, the app one's
 // icon carries the sm size modifier and the main one does not.
 func TestAudioEmptyStatesCenterVertically(t *testing.T) {
-	restore := widget.SetAnimationsInstant(true)
-	t.Cleanup(restore)
 	ctx := newTestContext(t, config.Defaults())
 	v := openView(t, ctx, audioDropdown).(*audioView)
 	doOnLoopOf(ctx, func() {
@@ -562,8 +560,6 @@ func TestAudioSectionIsAnItem(t *testing.T) {
 // a click on it lands on it, not on a glyph that takes no click, and
 // opens that picker.
 func TestAudioSectionChevronOpensItsPicker(t *testing.T) {
-	restore := widget.SetAnimationsInstant(true)
-	t.Cleanup(restore)
 	_, svc := audioFixture(t)
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Pulse = svc

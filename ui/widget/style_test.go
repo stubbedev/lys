@@ -99,6 +99,22 @@ func arrangeTree(t *testing.T, root Widget, w, h int) {
 	arrangeTreeOn(t, anim.NewClock(time.Now), root, w, h)
 }
 
+func stillClock() *anim.Clock {
+	c := anim.NewClock(time.Now)
+	c.SetMotion(anim.MotionNone)
+	return c
+}
+
+func arrangeStill(t *testing.T, root Widget, w, h int) {
+	t.Helper()
+	arrangeTreeOn(t, stillClock(), root, w, h)
+}
+
+func hostStill(t *testing.T, root Widget) {
+	t.Helper()
+	t.Cleanup(Host(root, stillClock()))
+}
+
 func arrangeTreeOn(t *testing.T, clock *anim.Clock, root Widget, w, h int) {
 	t.Helper()
 	t.Cleanup(Host(root, clock))

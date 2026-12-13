@@ -45,14 +45,14 @@ func paintMotionFrame(m *widget.Morph) motionFrame {
 	return f
 }
 
-func recordPopoverMotion(t *testing.T, style surfx.Style, motion bool) (enter, exit []motionFrame) {
+func recordPopoverMotion(t *testing.T, style surfx.Style, motion anim.Motion) (enter, exit []motionFrame) {
 	t.Helper()
 	now := time.Unix(1750000000, 0)
 	var profile surfx.Profile
 	profile.SetStyle(surfx.KindMenu, style)
 	clock := anim.NewClock(func() time.Time { return now })
 	p := &Popup{clock: clock}
-	p.fx = surfx.NewCoordinator(clock, &profile, surfx.KindMenu, p, func() bool { return motion })
+	p.fx = surfx.NewCoordinator(clock, &profile, surfx.KindMenu, p, func() anim.Motion { return motion })
 	p.anim = newAnimView(&inkProbe{}, 0, anim.VisualFade, GravityBottom, motionGutter, nil)
 	m := p.anim.morph
 	widget.SizeWithin(m, widget.Size{W: 100, H: 100})
@@ -95,7 +95,7 @@ func shown(frames []motionFrame) []motionFrame {
 // it fades, never shrinking or brightening on the way, and lands
 // hidden.
 func TestALiftingPopoverExitGrowsAndFades(t *testing.T) {
-	_, exit := recordPopoverMotion(t, popoverStyle(anim.VisualFade, anim.VisualLift), true)
+	_, exit := recordPopoverMotion(t, popoverStyle(anim.VisualFade, anim.VisualLift), anim.MotionFull)
 	frames := shown(exit)
 	if len(frames) < 2 {
 		t.Fatalf("exit showed %d frames, want a few", len(frames))
@@ -123,8 +123,8 @@ func TestALiftingPopoverExitGrowsAndFades(t *testing.T) {
 // The exit's lift leaves the enter alone: frame for frame it is the
 // growing popover's.
 func TestALiftingExitLeavesTheEnterUnchanged(t *testing.T) {
-	lift, _ := recordPopoverMotion(t, popoverStyle(anim.VisualGrow, anim.VisualLift), true)
-	grow, _ := recordPopoverMotion(t, popoverStyle(anim.VisualGrow, anim.VisualGrow), true)
+	lift, _ := recordPopoverMotion(t, popoverStyle(anim.VisualGrow, anim.VisualLift), anim.MotionFull)
+	grow, _ := recordPopoverMotion(t, popoverStyle(anim.VisualGrow, anim.VisualGrow), anim.MotionFull)
 	if !slices.Equal(lift, grow) {
 		t.Errorf("enter before a lifting exit %v, want the growing popover's %v", lift, grow)
 	}
@@ -136,7 +136,7 @@ func TestALiftingExitLeavesTheEnterUnchanged(t *testing.T) {
 // A growing popover still shrinks back into its anchor: below it, the
 // top edge stays put while the rest draws in.
 func TestAGrowingPopoverShrinksIntoItsAnchor(t *testing.T) {
-	_, exit := recordPopoverMotion(t, popoverStyle(anim.VisualGrow, anim.VisualGrow), true)
+	_, exit := recordPopoverMotion(t, popoverStyle(anim.VisualGrow, anim.VisualGrow), anim.MotionFull)
 	frames := shown(exit)
 	for i, f := range frames {
 		if f.ink.Y != motionContent.Y || f.ink.H > motionContent.H || f.ink.W > motionContent.W {
@@ -154,7 +154,7 @@ func TestAGrowingPopoverShrinksIntoItsAnchor(t *testing.T) {
 // Under reduced motion a lifting or growing popover only fades: every
 // shown frame covers the content exactly, and only its opacity moves.
 func TestReducedMotionPopoverOnlyFades(t *testing.T) {
-	enter, exit := recordPopoverMotion(t, popoverStyle(anim.VisualGrow, anim.VisualLift), false)
+	enter, exit := recordPopoverMotion(t, popoverStyle(anim.VisualGrow, anim.VisualLift), anim.MotionReduced)
 	for i, f := range append(shown(enter), shown(exit)...) {
 		if f.ink != motionContent {
 			t.Errorf("frame %d: ink %v, want the content %v unmoved", i, f.ink, motionContent)

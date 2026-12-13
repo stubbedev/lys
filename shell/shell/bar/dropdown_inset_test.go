@@ -109,8 +109,6 @@ func uniformInset(in render.Insets) (int, bool) {
 // card's foot - no configured height left empty below the content, no
 // hidden page's height, no trailing margin.
 func TestDropdownContentInsetsAreUniform(t *testing.T) {
-	restore := widget.SetAnimationsInstant(true)
-	t.Cleanup(restore)
 	want := 2 * widget.Current().Padding
 	for _, p := range dropdownFixtures() {
 		t.Run(p.name, func(t *testing.T) {
@@ -127,8 +125,6 @@ func TestDropdownContentInsetsAreUniform(t *testing.T) {
 // The inset check sees a trailing margin: the same dropdown with a
 // margin under its last section reports a deeper foot than its top.
 func TestDropdownContentInsetsSeeATrailingMargin(t *testing.T) {
-	restore := widget.SetAnimationsInstant(true)
-	t.Cleanup(restore)
 	ctx := fixtureContext(t)
 	v := openView(t, ctx, brightnessDropdown).(*brightnessView)
 	doOnLoopOf(ctx, func() {

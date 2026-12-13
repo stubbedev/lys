@@ -45,15 +45,27 @@ application.OnContrastChange(func(c appearance.Contrast) {
 
 Reduced motion is applied automatically. The portal's `reduced-motion`
 key, or `gtk-enable-animations = false` in GTK's `settings.ini` when the
-key is absent, sets `widget.SetReducedMotion`:
+key is absent, puts the application's animation clock under
+`anim.MotionReduced`:
 
 - springs, smooth scrolling, keyframes, spinners and caret blink stop;
 - surface enter and exit become a short fade;
-- `Theme.Moves` is false, the motion tokens are zero, and
+- the motion tokens are zero, the skeleton stops pulsing, and
   `prefers-reduced-motion` matches.
 
-`Application.ReducedMotion` and `OnReducedMotionChange` report it.
-`LYS_UI_NO_ANIM=1` also removes the fades.
+`Application.ReducedMotion` and `OnReducedMotionChange` report the
+desktop's preference. `Application.SetReducedMotion(true)` asks for
+reduced motion on the application's own account, for an app setting
+that turns motion down whatever the desktop says. `Application.Motion`
+is the policy in effect.
+
+`LYS_UI_NO_ANIM=1` or `app.WithoutMotion()` runs the application under
+`anim.MotionNone`, which also removes the fades; delays keep their
+durations. The policy belongs to the clock, so a test hosts a tree on
+an `anim.Clock` set with `SetMotion`; only the `prefers-reduced-motion`
+media feature is the process's (`widget.SetMediaReducedMotion`). Code that decides whether to move reads
+`anim.MotionOf(owner)`, or `widget.ThemedMotion(owner)` where a theme
+with `Animations` off also counts.
 
 ## Failure behaviour
 

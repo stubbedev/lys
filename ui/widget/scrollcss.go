@@ -78,7 +78,7 @@ func (s *Scroll) scrollTo(x, y int) (int, int) {
 	if x == s.offX && y == s.offY {
 		return x, y
 	}
-	if !s.smoothStyle() || anim.Instant() {
+	if !s.smoothStyle() || !anim.MotionOf(s).Travels() {
 		s.SetOffset(x, y)
 		return x, y
 	}

@@ -173,8 +173,6 @@ func TestMailMessageTime(t *testing.T) {
 }
 
 func TestMailAccordionExpandsAndCollapsesAndKeepsWhatWasLeftOpen(t *testing.T) {
-	restore := widget.SetAnimationsInstant(true)
-	t.Cleanup(restore)
 	ctx, _ := mailContext(t, peekedMail)
 	v := openView(t, ctx, mailDropdown).(*mailView)
 	toggle(ctx, sectionNamed(t, v, "Work"))

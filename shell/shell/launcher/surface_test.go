@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -125,6 +126,16 @@ type harness struct {
 	// Quick Look waited out, run by the test.
 	looks     []*lookWindow
 	lookWaits []func()
+	// clock, once runMotion sets it, hosts the tree of every window
+	// opened after, as the shell application's clock hosts its windows.
+	clock *anim.Clock
+}
+
+// runMotion hosts every window the surface opens from now on on a clock
+// that runs m.
+func (h *harness) runMotion(m anim.Motion) {
+	h.clock = anim.NewClock(time.Now)
+	h.clock.SetMotion(m)
 }
 
 // lookWindow is a Quick Look window the launcher opened.
@@ -184,6 +195,9 @@ func newHarness(t *testing.T) *harness {
 				return nil, h.openErr
 			}
 			w := &fakeWindow{cfg: cfg, router: &widget.Router{Root: cfg.Root}, refuse: h.focusErr}
+			if h.clock != nil {
+				h.own(widget.Host(cfg.Root, h.clock))
+			}
 			h.windows = append(h.windows, w)
 			return w, nil
 		},

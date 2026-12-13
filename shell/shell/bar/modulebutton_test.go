@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -492,8 +493,8 @@ func TestADigitChangeDamagesTheLabelAlone(t *testing.T) {
 // pointer and hides it once the pointer leaves; a module labelled always
 // shows it throughout.
 func TestALiveStatusButtonShowsItsLabelUnderThePointer(t *testing.T) {
-	anim.SetReduced(true)
-	defer anim.SetReduced(false)
+	reduced := anim.NewClock(time.Now)
+	reduced.SetMotion(anim.MotionReduced)
 	for _, mode := range []config.LabelMode{config.LabelHover, config.LabelAlways} {
 		cfg := config.Defaults()
 		bc, _ := cfg.ModuleButton("battery")
@@ -502,6 +503,7 @@ func TestALiveStatusButtonShowsItsLabelUnderThePointer(t *testing.T) {
 		}
 		bc.Label = mode
 		b := newBarButton(newTestContext(t, cfg), widget.NewThemeIcon("x", 16), "42%")
+		t.Cleanup(widget.Host(b, reduced))
 		b.configure("Battery", bc, config.ClickConfig{}, nil)
 		size := widget.SizeWithin(b, widget.Size{W: 400, H: 40})
 		b.Arrange(render.Rect{W: size.W, H: size.H})

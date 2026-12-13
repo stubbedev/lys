@@ -33,6 +33,7 @@ const (
 
 // CaretBlink is a caret's blink phase and the one timer toggling it.
 type CaretBlink struct {
+	owner  anim.Owner
 	hidden bool
 	dirty  func()
 	flip   anim.Timer
@@ -43,7 +44,7 @@ type CaretBlink struct {
 // repaint that damages the caret on each flip; a field binds them once,
 // at construction.
 func (b *CaretBlink) Bind(owner anim.Owner, repaint func()) {
-	b.dirty = repaint
+	b.owner, b.dirty = owner, repaint
 	b.flip.Bind(owner, b.flipped)
 }
 
@@ -55,7 +56,7 @@ func (b *CaretBlink) Hidden() bool { return b.hidden }
 // only moves the next flip, so a keystroke launches nothing. Reduced motion
 // keeps the caret solid.
 func (b *CaretBlink) Restart() {
-	if anim.Instant() {
+	if !anim.MotionOf(b.owner).Travels() {
 		b.Stop()
 		return
 	}

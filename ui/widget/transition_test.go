@@ -56,8 +56,7 @@ func TestBackgroundTransitionOff(t *testing.T) {
 	}
 
 	loadCSS(t, `button { background-color: #000000; transition: background-color 200ms; } button:hover { background-color: #ffffff; }`)
-	restore := anim.SetInstant(true)
-	defer restore()
+	b.AnimationClock().SetMotion(anim.MotionNone)
 	b.SetHovered(false)
 	if got := b.style(b).Background; got != render.RGB(0, 0, 0) {
 		t.Fatalf("instant-mode rest background %#08x, want black at once", uint32(got))

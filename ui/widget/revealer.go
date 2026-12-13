@@ -154,10 +154,10 @@ func (r *Revealer) SetTransition(t RevealTransition) {
 // Transition returns the transition style.
 func (r *Revealer) Transition() RevealTransition { return r.transition }
 
-// shownTransition is the transition drawn: under the desktop's
-// reduced-motion preference everything that moves becomes a fade.
+// shownTransition is the transition drawn: under anim.MotionReduced
+// everything that moves becomes a fade.
 func (r *Revealer) shownTransition() RevealTransition {
-	if r.transition != RevealNone && anim.Reduced() {
+	if r.transition != RevealNone && anim.MotionOf(r) == anim.MotionReduced {
 		return RevealFade
 	}
 	return r.transition

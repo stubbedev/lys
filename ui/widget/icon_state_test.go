@@ -60,10 +60,9 @@ func TestIconStateFadesBetweenStates(t *testing.T) {
 }
 
 func TestIconStateUnderReducedMotionLandsAtOnce(t *testing.T) {
-	defer anim.SetInstant(true)()
 	red := render.RGB(0xff, 0, 0)
 	w := NewSVGIcon([]byte(testStatefulSVG), 16)
-	hostPinned(t, w)
+	t.Cleanup(Host(w, motionClock(anim.MotionReduced)))
 	w.SetTint(red)
 	w.SetIconState("on")
 	data, dev := paintIcon(w, 16, 1, 1)
