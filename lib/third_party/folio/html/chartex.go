@@ -159,11 +159,7 @@ func chartexTitle(t *xnode) string {
 func (d *chartDraw) chartex(series []chartexSeries) {
 	const pad = 8
 	d.x, d.y, d.pw, d.ph = pad, pad, d.w-2*pad, d.h-2*pad
-	if d.c.title != "" {
-		d.text(float64(d.w/2), d.y+chartTitlePx, d.c.title, "middle", chartTitlePx, "#404040")
-		d.y += chartTitlePx + 8
-		d.ph -= chartTitlePx + 8
-	}
+	d.title()
 	var main *chartexSeries
 	pareto := false
 	for i := range series {

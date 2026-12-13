@@ -437,11 +437,7 @@ type legendEntry struct{ name, color string }
 func (d *chartDraw) draw() {
 	const pad = 8
 	d.x, d.y, d.pw, d.ph = pad, pad, d.w-2*pad, d.h-2*pad
-	if d.c.title != "" {
-		d.text(float64(d.w/2), d.y+chartTitlePx, d.c.title, "middle", chartTitlePx, "#404040")
-		d.y += chartTitlePx + 8
-		d.ph -= chartTitlePx + 8
-	}
+	d.title()
 	d.legendEntries = d.entries()
 	d.legendRoom()
 	for _, p := range d.c.plots {
@@ -479,6 +475,19 @@ func (d *chartDraw) draw() {
 		d.cartesian()
 	}
 	d.legend()
+}
+
+// title draws the chart's title, a line for each of its lines, at the
+// top, and takes their room from the plot.
+func (d *chartDraw) title() {
+	if d.c.title == "" {
+		return
+	}
+	d.text(float64(d.w/2), d.y+chartTitlePx, d.c.title, "middle", chartTitlePx, "#404040")
+	lines := float64(strings.Count(d.c.title, "\n"))
+	room := chartTitlePx + lines*(chartTitlePx+2) + 8
+	d.y += room
+	d.ph -= room
 }
 
 // entries are the legend's entries: each series, or each point of a

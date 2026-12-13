@@ -297,6 +297,34 @@ func TestAnODFCategoryAxisHidesItsLabelsInAnyOrder(t *testing.T) {
 	}
 }
 
+// A title and subtitle take room for both their lines: the plot's top
+// gridline lies under the subtitle, as under a title of one line.
+func TestATitleTakesRoomForEachOfItsLines(t *testing.T) {
+	baselines := regexp.MustCompile(`<text x="[0-9.]+" y="([0-9.]+)"[^>]*font-size="16"`)
+	gridlines := regexp.MustCompile(`<line x1="[0-9.]+" y1="([0-9.]+)" x2="[0-9.]+" y2="[0-9.]+" stroke="#d9d9d9"/>`)
+	for _, title := range []string{`<chart:title><text:p>Sales</text:p></chart:title><chart:subtitle><text:p>2026</text:p></chart:subtitle>`, odfTitle("Sales")} {
+		s := barSpec()
+		s.title = title
+		c, err := readSpec(t, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		drawing := c.svg(360, 240)
+		last, top := 0.0, math.Inf(1)
+		for _, m := range baselines.FindAllStringSubmatch(drawing, -1) {
+			v, _ := strconv.ParseFloat(m[1], 64)
+			last = math.Max(last, v)
+		}
+		for _, m := range gridlines.FindAllStringSubmatch(drawing, -1) {
+			v, _ := strconv.ParseFloat(m[1], 64)
+			top = math.Min(top, v)
+		}
+		if last == 0 || top < last+4 {
+			t.Errorf("%s: the title's last line stands at %g and the plot's top gridline at %g", c.title, last, top)
+		}
+	}
+}
+
 // odfTitle is an axis's or a chart's title of text.
 func odfTitle(text string) string {
 	return `<chart:title><text:p>` + text + `</text:p></chart:title>`
