@@ -2,6 +2,7 @@ package render
 
 import (
 	"encoding/binary"
+	"fmt"
 	"math"
 
 	"github.com/stubbedev/lys/lib/third_party/gomath"
@@ -196,7 +197,15 @@ func (g Gradient) DeviceMap(r Rect, radii Corners, num, denom int) (GradientMap,
 func (g Gradient) mapping(b frect, scale float32) (GradientMap, bool) {
 	w, h := b.x1-b.x0, b.y1-b.y0
 	m := GradientMap{Kind: g.Kind, CX: b.x0 + float32(float32(g.CenterX)*w), CY: b.y0 + float32(float32(g.CenterY)*h), From: float32(g.Angle)}
+	//exhaustive:enforce
 	switch g.Kind {
+	case GradientLinear:
+		rad := g.Angle * math.Pi / 180
+		m.DX, m.DY = float32(gomath.Sin(rad)), float32(-gomath.Cos(rad))
+		m.Length = abs(float32(w*m.DX)) + abs(float32(h*m.DY))
+		m.CX, m.CY = (b.x0+b.x1)/2, (b.y0+b.y1)/2
+		m.InvLength = Reciprocal(m.Length)
+		return m, m.Length != 0
 	case GradientRadial:
 		m.RX, m.RY = g.radii(b, m.CX, m.CY, scale)
 		m.InvRX, m.InvRY = Reciprocal(m.RX), Reciprocal(m.RY)
@@ -204,12 +213,7 @@ func (g Gradient) mapping(b frect, scale float32) (GradientMap, bool) {
 	case GradientConic:
 		return m, true
 	}
-	rad := g.Angle * math.Pi / 180
-	m.DX, m.DY = float32(gomath.Sin(rad)), float32(-gomath.Cos(rad))
-	m.Length = abs(float32(w*m.DX)) + abs(float32(h*m.DY))
-	m.CX, m.CY = (b.x0+b.x1)/2, (b.y0+b.y1)/2
-	m.InvLength = Reciprocal(m.Length)
-	return m, m.Length != 0
+	panic(fmt.Sprintf("render: gradient kind %d", g.Kind))
 }
 
 // LineLength is the length in logical pixels of g's gradient line over
@@ -219,13 +223,19 @@ func (g Gradient) mapping(b frect, scale float32) (GradientMap, bool) {
 func (g Gradient) LineLength(r Rect) float32 {
 	b := frect{float32(r.X), float32(r.Y), float32(r.X + r.W), float32(r.Y + r.H)}
 	m, ok := g.mapping(b, 1)
-	switch {
-	case !ok, g.Kind == GradientConic:
+	if !ok {
 		return 0
-	case g.Kind == GradientRadial:
-		return m.RX
 	}
-	return m.Length
+	//exhaustive:enforce
+	switch g.Kind {
+	case GradientLinear:
+		return m.Length
+	case GradientRadial:
+		return m.RX
+	case GradientConic:
+		return 0
+	}
+	panic(fmt.Sprintf("render: gradient kind %d", g.Kind))
 }
 
 // At is the gradient position of the device point (px, py). It runs in
@@ -235,7 +245,11 @@ func (g Gradient) LineLength(r Rect) float32 {
 // and divide round alike, leaving only a GPU's looser sqrt and atan.
 func (m GradientMap) At(x, y float32) float32 {
 	cx, cy := m.CX, m.CY
+	//exhaustive:enforce
 	switch m.Kind {
+	case GradientLinear:
+		d := float32((x-cx)*m.DX) + float32((y-cy)*m.DY)
+		return float32(d*m.InvLength) + 0.5
 	case GradientRadial:
 		dx := (x - cx) * m.InvRX
 		dy := (y - cy) * m.InvRY
@@ -244,8 +258,7 @@ func (m GradientMap) At(x, y float32) float32 {
 		a := float32(atan2f(x-cx, -(y-cy)) * float32(180/math.Pi))
 		return modFloor(a-m.From, 360, inv360) * inv360
 	}
-	d := float32((x-cx)*m.DX) + float32((y-cy)*m.DY)
-	return float32(d*m.InvLength) + 0.5
+	panic(fmt.Sprintf("render: gradient kind %d", m.Kind))
 }
 
 // radii resolves a radial gradient's ending-shape radii in device

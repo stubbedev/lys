@@ -24,7 +24,9 @@ func (f *Filters) reach(num, denom int) (px, align int) {
 	align = 1
 	for i := range f.N {
 		op := &f.Ops[i]
+		//exhaustive:enforce
 		switch op.Kind {
+		case FilterBrightness, FilterContrast, FilterGrayscale, FilterHueRotate, FilterInvert, FilterOpacity, FilterSaturate, FilterSepia:
 		case FilterBlur:
 			if pl, ok := BlurPlanOf(op.Amount * scale); ok {
 				px += pl.D * (pl.Boxes[0] + pl.Boxes[1] + pl.Boxes[2] + 3)

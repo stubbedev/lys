@@ -32,7 +32,9 @@ func (p gpaPath) motion() gpaMotion {
 	none4 := gpaKeyframe{dash: []float64{0, 0, 0, 2}, offset: -o}
 	split := gpaKeyframe{dash: []float64{o, 0, 1 - o, 2}}
 	gone := gpaKeyframe{dash: []float64{0, 1, 0, 2}}
+	//exhaustive:enforce
 	switch p.animation.direction {
+	case gpaDirectionNone:
 	case gpaDirectionNormal:
 		return gpaMotion{cycles: 1, frames: []gpaKeyframe{empty, full}}
 	case gpaDirectionReverse:
@@ -58,7 +60,9 @@ func (p gpaPath) motion() gpaMotion {
 
 func (p gpaPath) movingPoints(attach float64) []float64 {
 	o, s := p.origin, p.animation.segment
+	//exhaustive:enforce
 	switch p.animation.direction {
+	case gpaDirectionNone:
 	case gpaDirectionNormal:
 		return []float64{o, attach}
 	case gpaDirectionAlternate:

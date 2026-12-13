@@ -1607,6 +1607,7 @@ func (f *frame) ApplyFilters(l *render.Layer, region render.Rect, fl *render.Fil
 	if f.gpuSteps(f.filterSteps, region) {
 		for i := range f.filterSteps {
 			st := &f.filterSteps[i]
+			//exhaustive:enforce
 			switch st.Kind {
 			case render.StepMatrix:
 				f.matrixStep(s, region, st.Matrix)
@@ -1632,28 +1633,37 @@ func (f *frame) ApplyFilters(l *render.Layer, region render.Rect, fl *render.Fil
 // device can make.
 func (f *frame) gpuSteps(steps []render.FilterStep, region render.Rect) bool {
 	for _, st := range steps {
+		//exhaustive:enforce
 		switch st.Kind {
 		case render.StepBlur:
-			continue
 		case render.StepRefract:
 			if !f.filterRoom(region.X+region.W, region.Y+region.H) {
 				return false
 			}
-			continue
 		case render.StepShadow:
 			if w, h := st.Shadow.Size(region); !f.filterRoom(w, h) {
 				return false
 			}
-			continue
-		}
-		for row := range 3 {
-			var sum int64
-			for _, k := range st.Matrix.K[row*3 : row*3+3] {
-				sum += max(int64(k), -int64(k)) * 255
-			}
-			if sum+32768 >= 1<<31 {
+		case render.StepMatrix:
+			if !fixedPointHolds(&st.Matrix) {
 				return false
 			}
+		}
+	}
+	return true
+}
+
+// fixedPointHolds reports whether the shader's int32 fixed point holds
+// st: a channel's three weighted products and the rounding half stay
+// below 2^31.
+func fixedPointHolds(st *render.MatrixStep) bool {
+	for row := range 3 {
+		var sum int64
+		for _, k := range st.K[row*3 : row*3+3] {
+			sum += max(int64(k), -int64(k)) * 255
+		}
+		if sum+32768 >= 1<<31 {
+			return false
 		}
 	}
 	return true

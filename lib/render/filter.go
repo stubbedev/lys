@@ -109,7 +109,9 @@ func (f *Filters) Extent() Insets {
 	var out Insets
 	for i := range f.N {
 		op := &f.Ops[i]
+		//exhaustive:enforce
 		switch op.Kind {
+		case FilterBrightness, FilterContrast, FilterGrayscale, FilterHueRotate, FilterInvert, FilterOpacity, FilterSaturate, FilterSepia:
 		case FilterBlur:
 			r := int(math.Ceil(op.Amount * 1.5))
 			out.Top, out.Right = max(out.Top, r), max(out.Right, r)
@@ -239,25 +241,24 @@ func ApplyFilters(l *Layer, region Rect, f *Filters, shape FilterShape) {
 	if region.Empty() {
 		return
 	}
-	// The lengths are CSS pixels; the layer is device pixels.
-	scale := float64(l.cv.num) / float64(l.cv.denom)
-	for i := range f.N {
-		op := &f.Ops[i]
-		switch op.Kind {
-		case FilterBlur:
-			blurRegion(l, region, op.Amount*scale)
-		case FilterDropShadow:
-			dropShadowRegion(l, region, ShadowPlanOf(op.Shadow, scale))
-		case FilterRefract:
-			if p, ok := RefractPlanOf(shape, op.Bezel*scale, op.Amount*scale, l.cv.num, l.cv.denom); ok {
-				refractRegion(l, region, p)
-			}
-		default:
-			// Each color function applies on its own: the spec clamps
-			// every function's output, and composing the matrices would
-			// let a saturating function pass its overshoot to the next.
-			applyMatrixRegion(l, region, stepOf(filterMatrix(op.Kind, op.Amount)))
-		}
+	var steps [MaxFilters]FilterStep
+	for _, st := range f.Steps(steps[:0], shape, l.cv.num, l.cv.denom) {
+		st.apply(l, region)
+	}
+}
+
+// apply runs st on l's device region in place.
+func (st *FilterStep) apply(l *Layer, region Rect) {
+	//exhaustive:enforce
+	switch st.Kind {
+	case StepMatrix:
+		applyMatrixRegion(l, region, st.Matrix)
+	case StepBlur:
+		blurRegion(l, region, st.Blur)
+	case StepShadow:
+		dropShadowRegion(l, region, st.Shadow)
+	case StepRefract:
+		refractRegion(l, region, st.Refract)
 	}
 }
 
@@ -312,12 +313,16 @@ func stepOf(m colorMatrix) MatrixStep {
 }
 
 // Steps is f's functions as filter steps over shape, in order, at
-// device scale num/denom; a function that changes nothing (a refract
-// with no bezel) has none.
+// device scale num/denom (the ops' lengths are CSS pixels); a function
+// that changes nothing (a refract with no bezel) has none. Each color
+// function is a step of its own: the spec clamps every function's
+// output, and composing the matrices would let a saturating function
+// pass its overshoot to the next.
 func (f *Filters) Steps(steps []FilterStep, shape FilterShape, num, denom int) []FilterStep {
 	scale := float64(num) / float64(denom)
 	for i := range f.N {
 		op := &f.Ops[i]
+		//exhaustive:enforce
 		switch op.Kind {
 		case FilterRefract:
 			if p, ok := RefractPlanOf(shape, op.Bezel*scale, op.Amount*scale, num, denom); ok {
@@ -329,7 +334,7 @@ func (f *Filters) Steps(steps []FilterStep, shape FilterShape, num, denom int) [
 			if pl, ok := BlurPlanOf(op.Amount * scale); ok {
 				steps = append(steps, FilterStep{Kind: StepBlur, Blur: pl})
 			}
-		default:
+		case FilterBrightness, FilterContrast, FilterGrayscale, FilterHueRotate, FilterInvert, FilterOpacity, FilterSaturate, FilterSepia:
 			steps = append(steps, FilterStep{Kind: StepMatrix, Matrix: stepOf(filterMatrix(op.Kind, op.Amount))})
 		}
 	}
@@ -430,19 +435,15 @@ func blurBoxes(sigma float64) [3]int {
 	return out
 }
 
-// blurRegion blurs region in place with a three-pass separable box
-// convolution whose sigma is radius/2, CSS blur()'s definition. The
+// blurRegion blurs region in place by pl (BlurPlanOf), a three-pass
+// separable box convolution whose sigma is the radius/2 of CSS blur(). The
 // passes run over premultiplied channels, so translucent edges blur
 // without picking up color from nothing; pixels outside the region
 // read as transparent. A heavy blur (blurScale) runs on an
 // area-averaged copy at a fraction of the resolution and is sampled
 // back bilinearly: at that radius the difference is below what the
 // blur leaves visible, and the passes cost a fraction.
-func blurRegion(l *Layer, region Rect, radius float64) {
-	pl, ok := BlurPlanOf(radius)
-	if !ok {
-		return
-	}
+func blurRegion(l *Layer, region Rect, pl BlurPlan) {
 	n := region.W * region.H
 	l.blurA = growColors(l.blurA, n)
 	full := l.blurA[:n]
