@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"net"
 	"slices"
@@ -65,7 +66,7 @@ func TestGreetdServerErrorsReachTheClient(t *testing.T) {
 	cancelled := make(chan GreetdRequest, 1)
 	go func() {
 		_, _ = ReadGreetdRequest(server)
-		_ = WriteGreetdError(server, true, "Authentication failure")
+		_ = WriteGreetdAuthFailure(server, "Authentication failure")
 		req, _ := ReadGreetdRequest(server)
 		cancelled <- req
 		_ = WriteGreetdSuccess(server)
@@ -128,5 +129,46 @@ func TestAnOversizedGreetdLengthIsRefusedWithoutAllocatingIt(t *testing.T) {
 	}
 	if grew := a.Bytes; grew >= maxGreetdFrame {
 		t.Errorf("refusing the length allocated %d bytes", grew)
+	}
+}
+
+func TestEveryPromptTheServerWritesIsReadBackAsItsKind(t *testing.T) {
+	for _, kind := range []PromptKind{PromptSecret, PromptVisible, PromptInfo, PromptError} {
+		var b bytes.Buffer
+		if err := WriteGreetdPrompt(&b, Prompt{Kind: kind, Text: "Password:"}); err != nil {
+			t.Fatalf("write a %v prompt: %v", kind, err)
+		}
+		var resp greetdResponse
+		if err := readGreetdFrame(&b, &resp); err != nil {
+			t.Fatalf("read the %v prompt: %v", kind, err)
+		}
+		if err := resp.validate(); err != nil {
+			t.Errorf("the %v prompt is invalid: %v", kind, err)
+		}
+		if got, err := greetdPrompt(resp.AuthMessageType, resp.AuthMessage); err != nil || got != (Prompt{Kind: kind, Text: "Password:"}) {
+			t.Errorf("the %v prompt reads back as %+v, %v", kind, got, err)
+		}
+	}
+	if err := WriteGreetdPrompt(io.Discard, Prompt{Kind: PromptFingerprint}); err == nil {
+		t.Error("a fingerprint prompt was written as an auth message")
+	}
+}
+
+func TestBothServerErrorsAreValidAndOnlyTheAuthFailureIsOne(t *testing.T) {
+	for _, c := range []struct {
+		write func(io.Writer, string) error
+		want  string
+	}{{WriteGreetdAuthFailure, greetdAuthError}, {WriteGreetdError, greetdOtherError}} {
+		var b bytes.Buffer
+		if err := c.write(&b, "no"); err != nil {
+			t.Fatal(err)
+		}
+		var resp greetdResponse
+		if err := readGreetdFrame(&b, &resp); err != nil {
+			t.Fatal(err)
+		}
+		if err := resp.validate(); err != nil || resp.ErrorType != c.want || resp.Description != "no" {
+			t.Errorf("the error written is %+v, %v; want error_type %q", resp, err, c.want)
+		}
 	}
 }

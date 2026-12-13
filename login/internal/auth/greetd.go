@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"slices"
 
 	"github.com/stubbedev/lys/lib/intconv"
 
@@ -127,6 +128,13 @@ type greetdResponse struct {
 
 const greetdFingerprint = "fingerprint"
 
+const (
+	greetdAuthError  = "auth_error"
+	greetdOtherError = "error"
+)
+
+var greetdAuthMessageTypes = [PromptFingerprint]string{PromptSecret: "secret", PromptVisible: "visible", PromptInfo: "info", PromptError: "error"}
+
 // validate rejects what serde's enums would: unknown variants and
 // unknown error or message kinds.
 func (r greetdResponse) validate() error {
@@ -134,7 +142,7 @@ func (r greetdResponse) validate() error {
 	case "success":
 		return nil
 	case "error":
-		if r.ErrorType != "auth_error" && r.ErrorType != "error" {
+		if r.ErrorType != greetdAuthError && r.ErrorType != greetdOtherError {
 			return fmt.Errorf("greetd: unknown error_type %q", r.ErrorType)
 		}
 		return nil
@@ -161,17 +169,11 @@ func checkFingerprintStatus(r fprint.Result) error {
 
 // greetdPrompt maps an auth message to the UI prompt.
 func greetdPrompt(kind, text string) (Prompt, error) {
-	switch kind {
-	case "visible":
-		return Prompt{Kind: PromptVisible, Text: text}, nil
-	case "secret":
-		return Prompt{Kind: PromptSecret, Text: text}, nil
-	case "info":
-		return Prompt{Kind: PromptInfo, Text: text}, nil
-	case "error":
-		return Prompt{Kind: PromptError, Text: text}, nil
+	i := slices.Index(greetdAuthMessageTypes[:], kind)
+	if i < 0 {
+		return Prompt{}, fmt.Errorf("greetd: unknown auth_message_type %q", kind)
 	}
-	return Prompt{}, fmt.Errorf("greetd: unknown auth_message_type %q", kind)
+	return Prompt{Kind: intconv.Must[PromptKind](i), Text: text}, nil
 }
 
 // maxGreetdFrame bounds a frame's length: greetd messages are small,

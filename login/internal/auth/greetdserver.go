@@ -44,24 +44,29 @@ func WriteGreetdSuccess(w io.Writer) error {
 	return writeGreetdFrame(w, greetdSuccess{Type: "success"})
 }
 
-// WriteGreetdError answers with an error: an authentication failure, or
-// any other.
-func WriteGreetdError(w io.Writer, authFailure bool, description string) error {
-	kind := "error"
-	if authFailure {
-		kind = "auth_error"
-	}
-	return writeGreetdFrame(w, greetdError{Type: "error", ErrorType: kind, Description: description})
+// WriteGreetdAuthFailure answers with the error of a failed
+// authentication.
+func WriteGreetdAuthFailure(w io.Writer, description string) error {
+	return writeGreetdError(w, greetdAuthError, description)
+}
+
+// WriteGreetdError answers with an error other than a failed
+// authentication.
+func WriteGreetdError(w io.Writer, description string) error {
+	return writeGreetdError(w, greetdOtherError, description)
+}
+
+func writeGreetdError(w io.Writer, errorType, description string) error {
+	return writeGreetdFrame(w, greetdError{Type: "error", ErrorType: errorType, Description: description})
 }
 
 // WriteGreetdPrompt sends a PAM prompt for the greeter to show and
 // answer.
 func WriteGreetdPrompt(w io.Writer, p Prompt) error {
-	kind := map[PromptKind]string{PromptVisible: "visible", PromptSecret: "secret", PromptInfo: "info", PromptError: "error"}[p.Kind]
-	if kind == "" {
+	if int(p.Kind) >= len(greetdAuthMessageTypes) {
 		return fmt.Errorf("greetd: no auth_message_type for prompt kind %d", p.Kind)
 	}
-	return writeGreetdFrame(w, greetdAuthMessage{Type: "auth_message", AuthMessageType: kind, AuthMessage: p.Text})
+	return writeGreetdFrame(w, greetdAuthMessage{Type: "auth_message", AuthMessageType: greetdAuthMessageTypes[p.Kind], AuthMessage: p.Text})
 }
 
 func WriteGreetdFingerprint(w io.Writer, r fprint.Result) error {

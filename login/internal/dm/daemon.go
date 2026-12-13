@@ -580,7 +580,7 @@ func (o Options) serveGreeter(conn net.Conn, r greeterRequests, underWay func(bo
 				}
 				w, err := o.startSessionWorker(req.Username, r.vt, r.method)
 				if err != nil {
-					if err := auth.WriteGreetdError(conn, false, err.Error()); err != nil {
+					if err := auth.WriteGreetdError(conn, err.Error()); err != nil {
 						return nil, err
 					}
 					continue
@@ -593,7 +593,7 @@ func (o Options) serveGreeter(conn net.Conn, r greeterRequests, underWay func(bo
 				case state == endedEarly:
 					state = endedLogin
 				case l == nil || state != awaitingAnswer:
-					if err := auth.WriteGreetdError(conn, false, "no login is waiting for an answer"); err != nil {
+					if err := auth.WriteGreetdError(conn, "no login is waiting for an answer"); err != nil {
 						return nil, err
 					}
 				default:
@@ -614,7 +614,7 @@ func (o Options) serveGreeter(conn net.Conn, r greeterRequests, underWay func(bo
 				}
 			case auth.GreetdStartSession:
 				if !state.authenticated() || len(req.Cmd) == 0 {
-					if err := auth.WriteGreetdError(conn, false, "no authenticated login to start, or no command"); err != nil {
+					if err := auth.WriteGreetdError(conn, "no authenticated login to start, or no command"); err != nil {
 						return nil, err
 					}
 					continue
@@ -625,7 +625,7 @@ func (o Options) serveGreeter(conn net.Conn, r greeterRequests, underWay func(bo
 						l.cancel()
 						l, state = nil, endedLogin
 						mark(false)
-						if err := auth.WriteGreetdError(conn, false, err.Error()); err != nil {
+						if err := auth.WriteGreetdError(conn, err.Error()); err != nil {
 							return nil, err
 						}
 						continue
@@ -758,7 +758,7 @@ func (w *worker) authEvents(stop <-chan struct{}) <-chan workerEvent {
 func relay(conn net.Conn, l *authenticating, state loginState, we workerEvent) (loginState, error) {
 	if we.err != nil {
 		l.cancel()
-		return state.outcome(endedLogin, endedEarly), auth.WriteGreetdError(conn, false, "the login ended: "+we.err.Error())
+		return state.outcome(endedLogin, endedEarly), auth.WriteGreetdError(conn, "the login ended: "+we.err.Error())
 	}
 	switch ev := we.ev; ev.Kind {
 	case evPrompt:
@@ -773,7 +773,7 @@ func relay(conn net.Conn, l *authenticating, state loginState, we workerEvent) (
 		return state.outcome(authenticatedLogin, authenticatedEarly), auth.WriteGreetdSuccess(conn)
 	case evFailed:
 		l.end()
-		return state.outcome(endedLogin, endedEarly), auth.WriteGreetdError(conn, true, ev.Text)
+		return state.outcome(endedLogin, endedEarly), auth.WriteGreetdAuthFailure(conn, ev.Text)
 	default:
 		l.cancel()
 		return endedLogin, fmt.Errorf("dm: unexpected event %q while authenticating", ev.Kind)
