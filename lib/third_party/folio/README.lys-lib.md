@@ -185,8 +185,7 @@ with `lumMod`, `lumOff`, `tint`, `shade`, `alpha`) are read once for
 every format. A sheet's charts lie where their anchors put them. The
 renderer is shared: a Word document's charts draw inline at their
 extent, and a slide's at their frame, each in its document's theme (a
-slide's through its layout's master); 3D views, region maps and ODF
-charts are later patches.
+slide's through its layout's master); 3D views are drawn flat.
 
 ### Office 2016 charts draw from their data
 
@@ -197,10 +196,13 @@ size, bin count or Scott's rule; underflow and overflow bins; bins
 closed as the part says) and Pareto charts (sorted, the cumulative
 percentage on a second axis), funnels, box and whisker plots (exclusive
 or inclusive quartiles, mean, whiskers to 1.5 box lengths, outliers),
-treemaps (squarified) and sunbursts. A drawing's `mc:AlternateContent`
-stands for its Choice, so the chartex anchor Office writes beside its
-fallback picture draws. Region maps, which need geography the part
-does not hold, are not drawn.
+treemaps (squarified) and sunbursts, and region maps (`html/regionmap.go`)
+as choropleths from the geography their cache keeps in the clear
+(`cx:clear`, its polygons in Bing's Point Compression Algorithm). A
+drawing's `mc:AlternateContent` stands for its Choice, so the chartex
+anchor Office writes beside its fallback picture draws; where the
+Choice draws nothing (a region map cached only in Bing's unpublished
+binary form), its Fallback draws instead.
 
 ### A slide draws its background, its master's shapes and its themed shapes
 
@@ -555,6 +557,24 @@ logicals, errors, formulas' cached results), rows, columns, gridlines,
 merged ranges and hyperlinks as a worksheet part. The document is
 `KindXLS`, its title from its summary information. An Excel 5 workbook
 and an encrypted one are unsupported.
+
+### Embedded fonts, obfuscated and compressed
+
+`font/mtx.go`, `font/sfntbuild.go`, `html/eot.go`, `html/docxfont.go`:
+a Word document's embedded fonts (`.odttf`) are de-obfuscated with the
+GUID key their font table names (ECMA-376 Part 1, 17.8.1), and a
+presentation's (`.fntdata`) read as Embedded OpenType (W3C
+SUBM-EOT-20080305), XORed back where flagged. An Embedded OpenType font
+compressed with MicroType Express (W3C SUBM-MTX-20080305) is
+decompressed in Go: its LZCOMP blocks (adaptive Huffman trees, the
+preloaded history, copy items, one-byte copies and run-length data)
+and its Compact Table Format rebuilt into a TrueType font, its glyphs
+from their triplets (WOFF2's triplet code), a long glyph index and its
+control values; its hinting instructions and its hdmx and VDMX tables,
+which only a hinting rasterizer reads, are left out. Both readers
+declare the fonts as `@font-face` rules, through the font path every
+book font takes. The sfnt assembly WOFF2 and MTX share is
+`buildSFNT`.
 
 ### A glyph by every name it goes by
 
