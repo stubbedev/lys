@@ -202,10 +202,24 @@ func (c *Compositor) layersAt(o *output.Output, levels []shell.Layer) iter.Seq[*
 	}
 }
 
-func (c *Compositor) overlaysAt(o *output.Output, spanning bool) iter.Seq[*layer] {
+type overlayBand uint8
+
+const (
+	overlayUnderRaised overlayBand = iota
+	overlayOverRaised
+)
+
+func bandOf(e *layer) overlayBand {
+	if e.surface.Current().Spans() {
+		return overlayUnderRaised
+	}
+	return overlayOverRaised
+}
+
+func (c *Compositor) overlaysIn(o *output.Output, band overlayBand) iter.Seq[*layer] {
 	return func(yield func(*layer) bool) {
 		for e := range c.layersAt(o, overlay) {
-			if e.surface.Current().Spans() == spanning && !yield(e) {
+			if bandOf(e) == band && !yield(e) {
 				return
 			}
 		}
@@ -228,7 +242,7 @@ func (c *Compositor) drawLayers(pass *frame, o *output.Output, levels []shell.La
 }
 
 func (c *Compositor) drawOverlay(pass *frame, o *output.Output, shown []*surface.Surface) []*surface.Surface {
-	for e := range c.overlaysAt(o, true) {
+	for e := range c.overlaysIn(o, overlayUnderRaised) {
 		shown = c.drawLayer(pass, o, e, shown)
 	}
 	for _, w := range c.stack {
@@ -237,7 +251,7 @@ func (c *Compositor) drawOverlay(pass *frame, o *output.Output, shown []*surface
 			shown = c.drawWindowPopups(pass, o, w, shown)
 		}
 	}
-	for e := range c.overlaysAt(o, false) {
+	for e := range c.overlaysIn(o, overlayOverRaised) {
 		shown = c.drawLayer(pass, o, e, shown)
 	}
 	c.drawClosing(pass, o, level{layer: overlay[0]})

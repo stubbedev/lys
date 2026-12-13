@@ -725,7 +725,7 @@ func (c *Compositor) surfaceAt(p point) (*surface.Surface, point, *window) {
 		}
 	}
 	o := c.outputAt(p)
-	if s, local := hitTopmost(c.overlaysAt(o, false), p); s != nil {
+	if s, local := hitTopmost(c.overlaysIn(o, overlayOverRaised), p); s != nil {
 		return s, local, nil
 	}
 	for _, w := range slices.Backward(c.stack) {
@@ -735,7 +735,7 @@ func (c *Compositor) surfaceAt(p point) (*surface.Surface, point, *window) {
 			}
 		}
 	}
-	if s, local := hitTopmost(c.overlaysAt(o, true), p); s != nil {
+	if s, local := hitTopmost(c.overlaysIn(o, overlayUnderRaised), p); s != nil {
 		return s, local, nil
 	}
 	for _, layer := range slices.Backward(scratchLayers) {
