@@ -896,6 +896,7 @@
       "sync/atomic",
       "syscall",
       "testing",
+      "testing/iotest",
       "time"
     ]
   },
@@ -1260,9 +1261,6 @@
     ]
   },
   "desktop/mime": {
-    "imports": [
-      "lib/xdg"
-    ],
     "external": [
       "bufio",
       "bytes",
@@ -12064,6 +12062,7 @@
       "io/fs",
       "log",
       "math",
+      "net/http",
       "os",
       "os/exec",
       "os/signal",
@@ -15014,6 +15013,7 @@
       "desktop/compositor",
       "desktop/desktopentry",
       "desktop/icons",
+      "desktop/mime/mimetest",
       "desktop/resources",
       "desktop/service/clipboard",
       "desktop/service/clipboard/historybudget",
@@ -17419,13 +17419,15 @@
       "ui/internal/wlsession",
       "ui/widget"
     ],
+    "external": [
+      "time"
+    ],
     "testImports": [
       "lib/render",
       "ui/anim"
     ],
     "testExternal": [
-      "testing",
-      "time"
+      "testing"
     ]
   },
   "ui/internal/uifont": {
