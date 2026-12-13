@@ -45,10 +45,13 @@ func newLJ92Table(counts []byte, values []byte) lj92Table {
 }
 
 // lj92Bits reads entropy-coded bits, skipping the zero byte stuffed
-// after 0xff and stopping at a marker; past it, it reads zeros and
-// notes, in over, that the data ran short.
+// after 0xff and stopping at a marker (or, raw, neither); past them, it
+// reads zeros and notes, in over, that the data ran short.
 type lj92Bits struct {
-	b    []byte
+	b []byte
+	// raw reads every byte as data, no zero stuffed after 0xff and no
+	// marker, as Nikon's Huffman coding is written.
+	raw  bool
 	at   int
 	acc  uint64
 	n    int
@@ -64,7 +67,7 @@ func (r *lj92Bits) fill() {
 		data := false
 		if !r.stop && r.at < len(r.b) {
 			c, data = r.b[r.at], true
-			if c == 0xff {
+			if c == 0xff && !r.raw {
 				if r.at+1 < len(r.b) && r.b[r.at+1] == 0 {
 					r.at += 2
 				} else {

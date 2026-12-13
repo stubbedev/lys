@@ -104,7 +104,7 @@ func TestTheSR2BlockGivesLevelsAndBalance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := s.levels(dngRaw{w: 64, h: 32}, sr2, cameraOf(t, "ILCE-7M3"))
+	l := s.levels(dngRaw{w: 64, h: 32}, sr2, cameraOfMaker(t, "Sony", "ILCE-7M3"))
 	if l.black != [4]float64{512, 510, 511, 513} || l.white != 16300 {
 		t.Errorf("the levels are %+v, want black 512 510 511 513 and white 16300", l)
 	}
@@ -168,11 +168,11 @@ func TestAnARWOfAnotherSizeThanItsStorageIsRefused(t *testing.T) {
 	}
 }
 
-func cameraOf(t *testing.T, model string) libraw.Camera {
+func cameraOfMaker(t *testing.T, maker, model string) libraw.Camera {
 	t.Helper()
-	c, ok := libraw.Lookup("Sony", model)
+	c, ok := libraw.Lookup(maker, model)
 	if !ok {
-		t.Fatalf("no Sony %s in the colour table", model)
+		t.Fatalf("no %s %s in the colour table", maker, model)
 	}
 	return c
 }
