@@ -121,7 +121,7 @@ func (w *waylandLoop) outputs() ([]outputGeometry, error) {
 		sess := w.sess
 		w.mu.Unlock()
 		for _, o := range sess.Outputs() {
-			out = append(out, outputGeometry{name: o.Name, x: o.LogicalX, y: o.LogicalY, width: o.LogicalW, height: o.LogicalH, scale: physicalScale(o.ModeW, o.ModeH, o.LogicalW, o.LogicalH, o.Transform)})
+			out = append(out, outputGeometry{name: o.Name, x: o.LogicalX, y: o.LogicalY, width: o.LogicalW, height: o.LogicalH, scale: physicalScale(o)})
 		}
 		return nil
 	})
@@ -131,9 +131,10 @@ func (w *waylandLoop) outputs() ([]outputGeometry, error) {
 // physicalScale is an output's pixels per logical pixel: its mode width
 // over its logical width, the mode turned first when the output is
 // rotated a quarter turn (an odd wl_output.transform).
-func physicalScale(modeW, modeH int, logicalW, logicalH int32, transform int32) float32 {
-	if transform%2 == 1 {
-		modeW, logicalW = modeH, logicalH
+func physicalScale(o *app.Output) float32 {
+	modeW, logicalW := o.ModeW, o.LogicalW
+	if o.Transform%2 == 1 {
+		modeW, logicalW = o.ModeH, o.LogicalH
 	}
 	if modeW <= 0 || logicalW <= 0 {
 		return 0
