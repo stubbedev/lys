@@ -458,7 +458,7 @@ func (v *treemanView) worktreeRow(wt treeman.Worktree) widget.Widget {
 	}
 	path := wt.Path
 	cluster := v.actions(wt)
-	cluster.InsertAt(0, ghostIconButton("ld-info-symbolic", itemIconPx, i18n.T("dropdown-treeman-action-info"), func() { v.openDetail(path) }), false)
+	cluster.InsertAt(0, ghostIconButton(widget.NewThemeIcon("ld-info-symbolic", itemIconPx), i18n.T("dropdown-treeman-action-info"), func() { v.openDetail(path) }), false)
 	slot := widget.NewStack()
 	slot.SetTransition(widget.StackCrossfade, hoverTransition)
 	slot.Add("state", atEnd(state))
@@ -476,12 +476,9 @@ func (v *treemanView) actions(wt treeman.Worktree) *widget.Box {
 	prepare := wt.PrepareAction()
 	row := widget.NewBox(widget.Row, widget.Current().Spacing/2, 0)
 	row.AddClass("treeman-actions")
-	row.Append(ghostIconButton("ld-refresh-cw-symbolic", itemIconPx, treemanPrepareLabel(prepare),
-		func() { v.run(prepare, path) }, "treeman-prepare"), false)
-	row.Append(ghostIconButton("ld-rotate-ccw-symbolic", itemIconPx, i18n.T("dropdown-treeman-action-reset"),
-		func() { v.confirmReset(path) }), false)
-	row.Append(ghostIconButton("ld-trash-2-symbolic", itemIconPx, i18n.T("dropdown-treeman-action-teardown"),
-		func() { v.run(treeman.ActionTeardown, path) }), false)
+	row.Append(ghostIconButton(widget.NewThemeIcon("ld-refresh-cw-symbolic", itemIconPx), treemanPrepareLabel(prepare), func() { v.run(prepare, path) }, "treeman-prepare"), false)
+	row.Append(ghostIconButton(widget.NewThemeIcon("ld-rotate-ccw-symbolic", itemIconPx), i18n.T("dropdown-treeman-action-reset"), func() { v.confirmReset(path) }), false)
+	row.Append(ghostIconButton(widget.NewThemeIcon("ld-trash-2-symbolic", itemIconPx), i18n.T("dropdown-treeman-action-teardown"), func() { v.run(treeman.ActionTeardown, path) }), false)
 	return row
 }
 

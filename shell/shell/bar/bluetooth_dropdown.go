@@ -374,8 +374,8 @@ func (d *btDropdown) buildRow(s deviceSnapshot) *btDeviceRow {
 		if s.connected {
 			toggleKey, toggleIcon = "dropdown-bluetooth-disconnect", "ld-unplug-symbolic"
 		}
-		toggle := ghostIconButton(toggleIcon, int(px), btText(toggleKey), func() { d.onDeviceClick(s) }, "bluetooth-action-toggle")
-		forget := ghostIconButton("ld-trash-2-symbolic", int(px), btText("dropdown-bluetooth-forget"), func() { d.onForget(s) }, "bluetooth-forget")
+		toggle := ghostIconButton(widget.NewThemeIcon(toggleIcon, int(px)), btText(toggleKey), func() { d.onDeviceClick(s) }, "bluetooth-action-toggle")
+		forget := ghostIconButton(widget.NewThemeIcon("ld-trash-2-symbolic", int(px)), btText("dropdown-bluetooth-forget"), func() { d.onForget(s) }, "bluetooth-forget")
 		toggle.SetEnabled(pending == 0)
 		forget.SetEnabled(pending == 0)
 		actions.Append(toggle, false)

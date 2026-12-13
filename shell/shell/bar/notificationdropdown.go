@@ -551,7 +551,7 @@ func newNotifItem(v *notificationView, n *notifications.Notification) *notifItem
 		it.main.AddAction(look)
 	}
 	id := n.ID
-	dismiss := ghostIconButton("ld-x-symbolic", itemIconPx, i18n.T("notification-dropdown-item-dismiss"), func() { v.dismiss(id) }, "notification-dropdown-item-dismiss")
+	dismiss := ghostIconButton(widget.NewThemeIcon("ld-x-symbolic", itemIconPx), i18n.T("notification-dropdown-item-dismiss"), func() { v.dismiss(id) }, "notification-dropdown-item-dismiss")
 	it.main.AddAction(dismiss)
 	// A default action makes the item open on a click anywhere its
 	// buttons and body links do not take, and on the title row's

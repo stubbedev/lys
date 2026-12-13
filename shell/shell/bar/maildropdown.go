@@ -297,8 +297,8 @@ func (v *mailView) messageRow(m mailapi.Summary) *widget.Item {
 			})
 		}
 	}
-	markRead = ghostIconButton(mailMarkReadIcon, itemIconPx, i18n.T("mail-mark-read"), act(v.ctx.Mail.MarkRead, i18n.T("dropdown-mail-mark-read-failed")), "mail-mark-read")
-	archive = ghostIconButton(mailArchiveIcon, itemIconPx, i18n.T("mail-archive"), act(v.ctx.Mail.Archive, i18n.T("dropdown-mail-archive-failed")), "mail-archive")
+	markRead = ghostIconButton(widget.NewThemeIcon(mailMarkReadIcon, itemIconPx), i18n.T("mail-mark-read"), act(v.ctx.Mail.MarkRead, i18n.T("dropdown-mail-mark-read-failed")), "mail-mark-read")
+	archive = ghostIconButton(widget.NewThemeIcon(mailArchiveIcon, itemIconPx), i18n.T("mail-archive"), act(v.ctx.Mail.Archive, i18n.T("dropdown-mail-archive-failed")), "mail-archive")
 	row.AddAction(at)
 	row.AddAction(markRead)
 	row.AddAction(archive)

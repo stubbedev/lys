@@ -470,7 +470,7 @@ func newVolumeSection(v *audioView, kind audioKind) *volumeSection {
 	s.muteIcon = widget.NewThemeIcon("", itemIconPx)
 	s.mute = iconButton(s.muteIcon, audioMuteLabel(false), s.toggleMute, "audio-mute-btn", css.Ghost, css.Icon, css.Small)
 	s.item.AddAction(s.mute)
-	s.item.AddAction(ghostIconButton("ld-chevron-right-symbolic", itemIconPx, kind.pickerTitle(), openPicker, "audio-picker-open"))
+	s.item.AddAction(ghostIconButton(widget.NewThemeIcon("ld-chevron-right-symbolic", itemIconPx), kind.pickerTitle(), openPicker, "audio-picker-open"))
 	s.Append(s.item, false)
 
 	s.slider = widgets.NewDebouncedSlider(0, widgets.LabelFace{Font: v.font, Px: v.px}, v.ctx.sliderLoop())

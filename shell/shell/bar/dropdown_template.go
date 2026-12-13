@@ -149,7 +149,13 @@ type formCard struct {
 	body *widget.Box
 }
 
-func newFormCard(font render.Font, px float64, icon config.IconChoice, closeLabel string, onClose func(), classes ...string) *formCard {
+// cardAction is a card's button: its label and what it does.
+type cardAction struct {
+	label string
+	run   func()
+}
+
+func newFormCard(font render.Font, px float64, icon config.IconChoice, closing cardAction, classes ...string) *formCard {
 	f := &formCard{Box: widget.NewBox(widget.Column, 0, 0)}
 	f.AddClass(append([]string{css.Card}, classes...)...)
 	f.head = widget.NewItem(font, "", "")
@@ -157,7 +163,7 @@ func newFormCard(font render.Font, px float64, icon config.IconChoice, closeLabe
 	f.head.SetEllipsize(true)
 	f.icon = barview.ChoiceIcon(icon, itemIconPx)
 	f.head.SetMedia(f.icon, false)
-	closeBtn := iconButton(widget.NewThemeIcon("ld-x-symbolic", int(px)), closeLabel, onClose, css.Ghost, css.Icon, css.Small, "form-close")
+	closeBtn := iconButton(widget.NewThemeIcon("ld-x-symbolic", int(px)), closing.label, closing.run, css.Ghost, css.Icon, css.Small, "form-close")
 	f.head.AddAction(closeBtn)
 	f.Append(f.head, false)
 	f.body = itemBody()
@@ -422,10 +428,10 @@ func iconButton(icon *widget.Icon, label string, onClick func(), classes ...stri
 	return b
 }
 
-// ghostIconButton is a row action: a small ghost button of the theme
-// icon named icon at px, whose tooltip and accessible name are label.
-func ghostIconButton(icon string, px int, label string, onClick func(), classes ...string) *widget.Button {
-	return iconButton(widget.NewThemeIcon(icon, px), label, onClick, append([]string{css.Ghost, css.Icon, css.Small}, classes...)...)
+// ghostIconButton is a row action: a small ghost button of icon, whose
+// tooltip and accessible name are label.
+func ghostIconButton(icon *widget.Icon, label string, onClick func(), classes ...string) *widget.Button {
+	return iconButton(icon, label, onClick, append([]string{css.Ghost, css.Icon, css.Small}, classes...)...)
 }
 
 func flatButton(child widget.Widget, onClick func(), classes []string) *widget.Button {

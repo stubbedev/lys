@@ -447,7 +447,7 @@ func (v *controlCenterView) sliderCard(title, label string, page sectionPage, ro
 	item.AddClass("control-section-title")
 	item.SetOnActivate(func() { open(item) })
 	var opener *widget.Button
-	opener = ghostIconButton("ld-chevron-right-symbolic", itemIconPx, label, func() { open(opener) }, "control-section-open")
+	opener = ghostIconButton(widget.NewThemeIcon("ld-chevron-right-symbolic", itemIconPx), label, func() { open(opener) }, "control-section-open")
 	item.AddAction(opener)
 	card := dashboardCard()
 	card.Append(item, false)

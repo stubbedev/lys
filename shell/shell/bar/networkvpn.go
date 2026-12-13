@@ -239,9 +239,9 @@ func newNetVPNForm(v *networkView) *netVPNForm {
 	// share it.
 	f.head = widget.NewItem(v.font, i18n.T("dropdown-network-vpn-new"), "")
 	f.head.SetSmall(true)
-	backBtn := ghostIconButton("ld-arrow-left-symbolic", int(v.px), i18n.T("dropdown-network-vpn-back"), f.cancel, "network-vpn-back")
+	backBtn := ghostIconButton(widget.NewThemeIcon("ld-arrow-left-symbolic", int(v.px)), i18n.T("dropdown-network-vpn-back"), f.cancel, "network-vpn-back")
 	f.head.SetMedia(backBtn, true)
-	f.importBtn = ghostIconButton("ld-folder-open-symbolic", int(v.px), i18n.T("dropdown-network-vpn-import"), f.importFile, "network-vpn-import")
+	f.importBtn = ghostIconButton(widget.NewThemeIcon("ld-folder-open-symbolic", int(v.px)), i18n.T("dropdown-network-vpn-import"), f.importFile, "network-vpn-import")
 	f.head.AddAction(f.importBtn)
 	f.Append(f.head, false)
 

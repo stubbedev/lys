@@ -87,7 +87,7 @@ type netEnterpriseForm struct {
 
 func newNetEnterpriseForm(v *networkView) *netEnterpriseForm {
 	f := &netEnterpriseForm{v: v}
-	f.formCard = newFormCard(v.font, v.px, signalStrengthIcon(0), i18n.T("dropdown-network-cancel"), f.cancel, "network-password-card", "network-enterprise-card")
+	f.formCard = newFormCard(v.font, v.px, signalStrengthIcon(0), cardAction{label: i18n.T("dropdown-network-cancel"), run: f.cancel}, "network-password-card", "network-enterprise-card")
 	methods := make([]widget.DropdownItem[network.EAPMethod], len(network.EAPMethods))
 	for i, m := range network.EAPMethods {
 		methods[i] = widget.DropdownItem[network.EAPMethod]{Label: m.String(), Value: m}
@@ -168,7 +168,7 @@ func (f *netEnterpriseForm) pathField(label, class string) (*widget.Entry, *widg
 	}
 	row := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 	row.Append(e, true)
-	row.Append(ghostIconButton("ld-folder-open-symbolic", int(f.v.px), i18n.T("dropdown-network-enterprise-browse"), func() { f.browse(e, label) }, class+"-browse"), false)
+	row.Append(ghostIconButton(widget.NewThemeIcon("ld-folder-open-symbolic", int(f.v.px)), i18n.T("dropdown-network-enterprise-browse"), func() { f.browse(e, label) }, class+"-browse"), false)
 	return e, widget.NewField(f.v.font, label, row)
 }
 

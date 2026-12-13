@@ -225,11 +225,11 @@ func bitwardenDropdown(ctx ModuleContext) widget.Widget {
 	v.AddClass("dropdown", "bitwarden-dropdown")
 	v.spinner = widget.NewSpinner(int(px))
 	v.spinner.SetVisible(false)
-	v.genBtn = ghostIconButton("ld-shuffle-symbolic", int(v.px), i18n.T("dropdown-bitwarden-generator"), v.toggleGenerator)
-	v.sendBtn = ghostIconButton("ld-send-symbolic", int(v.px), i18n.T("dropdown-bitwarden-sends"), v.toggleSends)
-	v.syncBtn = ghostIconButton("ld-refresh-cw-symbolic", int(v.px), i18n.T("dropdown-bitwarden-sync"), v.sync)
-	v.lockBtn = ghostIconButton("ld-lock-symbolic", int(v.px), i18n.T("dropdown-bitwarden-lock"), v.lock)
-	v.logoutBtn = ghostIconButton("ld-log-out-symbolic", int(v.px), i18n.T("dropdown-bitwarden-logout"), v.askLogout)
+	v.genBtn = ghostIconButton(widget.NewThemeIcon("ld-shuffle-symbolic", int(v.px)), i18n.T("dropdown-bitwarden-generator"), v.toggleGenerator)
+	v.sendBtn = ghostIconButton(widget.NewThemeIcon("ld-send-symbolic", int(v.px)), i18n.T("dropdown-bitwarden-sends"), v.toggleSends)
+	v.syncBtn = ghostIconButton(widget.NewThemeIcon("ld-refresh-cw-symbolic", int(v.px)), i18n.T("dropdown-bitwarden-sync"), v.sync)
+	v.lockBtn = ghostIconButton(widget.NewThemeIcon("ld-lock-symbolic", int(v.px)), i18n.T("dropdown-bitwarden-lock"), v.lock)
+	v.logoutBtn = ghostIconButton(widget.NewThemeIcon("ld-log-out-symbolic", int(v.px)), i18n.T("dropdown-bitwarden-logout"), v.askLogout)
 	v.Append(dropdownHeader(font, "ld-shield-check-symbolic", i18n.T("dropdown-bitwarden-title"), v.spinner, v.genBtn, v.sendBtn, v.syncBtn, v.lockBtn, v.logoutBtn), false)
 	content := dropdownContent()
 	v.errLabel = v.caption(css.Error)
@@ -829,7 +829,7 @@ func (v *bitwardenView) row(it vault.Item) widget.Widget {
 		row.SetOnActivate(func() { v.copyField(it, it.Fields[0]) })
 	}
 	for _, f := range it.Fields {
-		b := ghostIconButton(bwFieldIcon(f), int(v.px), i18n.T("dropdown-bitwarden-copy-field", i18n.Str("field", bwFieldName(f))), func() { v.copyField(it, f) })
+		b := ghostIconButton(widget.NewThemeIcon(bwFieldIcon(f), int(v.px)), i18n.T("dropdown-bitwarden-copy-field", i18n.Str("field", bwFieldName(f))), func() { v.copyField(it, f) })
 		row.AddAction(b)
 	}
 	return row

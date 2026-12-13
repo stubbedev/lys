@@ -78,7 +78,7 @@ func userSessionSection(ctx ModuleContext) widget.Widget {
 	row.SetMedia(tile, true)
 	for _, action := range cfg.UserSession.Actions {
 		power := sessionPowerAction(action)
-		row.AddAction(ghostIconButton(power.Icon(), itemIconPx, power.Label(), func() { ctx.PowerMenu.Request(power) }, "session-btn"))
+		row.AddAction(ghostIconButton(widget.NewThemeIcon(power.Icon(), itemIconPx), power.Label(), func() { ctx.PowerMenu.Request(power) }, "session-btn"))
 	}
 	card.Append(row, false)
 	return card

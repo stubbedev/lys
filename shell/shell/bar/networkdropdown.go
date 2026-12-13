@@ -928,7 +928,7 @@ type netPasswordForm struct {
 
 func newNetPasswordForm(v *networkView) *netPasswordForm {
 	f := &netPasswordForm{v: v}
-	f.formCard = newFormCard(v.font, v.px, signalStrengthIcon(0), i18n.T("dropdown-network-cancel"), f.cancel, "network-password-card")
+	f.formCard = newFormCard(v.font, v.px, signalStrengthIcon(0), cardAction{label: i18n.T("dropdown-network-cancel"), run: f.cancel}, "network-password-card")
 	f.secret = newSecretEntry(v.font, v.px)
 	f.secret.entry.AddClass("network-password-input")
 	f.secret.entry.SetPlaceholder(i18n.T("dropdown-network-password-placeholder"))
@@ -1010,7 +1010,7 @@ type netSecretField struct {
 
 func newNetSecretForm(font render.Font, px float64, agent secretAgent, keys formKeys) *netSecretForm {
 	f := &netSecretForm{font: font, px: px, agent: agent, keys: keys}
-	f.formCard = newFormCard(font, px, config.IconChoice{Name: "ld-lock-symbolic"}, i18n.T("dropdown-network-cancel"), f.cancel, "network-password-card", "network-secret-card")
+	f.formCard = newFormCard(font, px, config.IconChoice{Name: "ld-lock-symbolic"}, cardAction{label: i18n.T("dropdown-network-cancel"), run: f.cancel}, "network-password-card", "network-secret-card")
 	f.head.SetDescription(i18n.T("dropdown-network-secret-title"))
 	f.message = widget.NewLabel(font, px, "", 0)
 	f.message.AddClass("network-secret-message", css.DimLabel)
