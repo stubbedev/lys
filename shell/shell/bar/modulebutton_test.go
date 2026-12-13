@@ -83,7 +83,7 @@ func newWrappedModule(t *testing.T, binding config.ClickConfig) (*barButton, *re
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
 	button := newBarButton(ctx, nil, "x")
-	button.configure("", batteryButton(cfg), binding, func(action config.ClickAction, _ bool) {
+	button.configure("", batteryButton(cfg), binding, func(action config.ClickAction, _ bindingInput) {
 		rec.actions = append(rec.actions, action)
 	})
 	return button, rec

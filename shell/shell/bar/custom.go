@@ -509,12 +509,12 @@ func (m *customModule) watchOnce(ctx context.Context, command string, sample fun
 // followAction is the on-action hook: after a shell
 // binding, the on-action command runs and its output applies; scrolls
 // debounce it by 50ms.
-func (m *customModule) followAction(action config.ClickAction, scroll bool) {
+func (m *customModule) followAction(action config.ClickAction, input bindingInput) {
 	if action.Kind != config.ClickShell || m.def.OnAction == nil {
 		return
 	}
 	onAction := *m.def.OnAction
-	if !scroll {
+	if input == inputPress {
 		m.runCommand(onAction)
 		return
 	}

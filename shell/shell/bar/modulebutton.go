@@ -13,7 +13,7 @@ type barButton struct {
 	*barview.Button
 
 	binding config.ClickConfig
-	onRun   func(action config.ClickAction, scroll bool)
+	onRun   func(action config.ClickAction, input bindingInput)
 	// onHold hears the button's dropdown open and close; nil for a
 	// module that does not show it.
 	onHold func(open bool)
@@ -41,7 +41,7 @@ func withBindings(button *barview.Button) *barButton {
 // configure applies a module's title, button config and bindings;
 // appendModule calls it once it knows which module the button belongs
 // to.
-func (b *barButton) configure(title string, button config.ButtonConfig, binding config.ClickConfig, onRun func(action config.ClickAction, scroll bool)) {
+func (b *barButton) configure(title string, button config.ButtonConfig, binding config.ClickConfig, onRun func(action config.ClickAction, input bindingInput)) {
 	b.binding, b.onRun = binding, onRun
 	b.Configure(title, button)
 }
@@ -60,13 +60,22 @@ func (b *barButton) HoldOpen(freezeLabel bool) func() {
 	}
 }
 
-// run fires one binding; scroll marks the scroll-up/down ones (the custom
-// module debounces its on-action for those).
-func (b *barButton) run(action config.ClickAction, scroll bool) {
+// bindingInput is what fired a binding: a press (a click, Enter or
+// Space) or a scroll step, which come in bursts the custom module
+// debounces its on-action over.
+type bindingInput uint8
+
+const (
+	inputPress bindingInput = iota
+	inputScroll
+)
+
+// run fires one binding.
+func (b *barButton) run(action config.ClickAction, input bindingInput) {
 	if action.Kind == config.ClickNone || b.onRun == nil {
 		return
 	}
-	b.onRun(action, scroll)
+	b.onRun(action, input)
 }
 
 // bound reports whether any of the five bindings is set.
@@ -94,7 +103,7 @@ func (b *barButton) SetPressed(on bool) {
 	was := b.Pressed
 	b.BarButton.SetPressed(on)
 	if on && !was {
-		b.run(b.binding.LeftClick, false)
+		b.run(b.binding.LeftClick, inputPress)
 	}
 }
 
@@ -102,7 +111,7 @@ func (b *barButton) SetPressed(on bool) {
 // walked by keyboard opens a module's dropdown from its focused button.
 func (b *barButton) KeyAction(a widget.KeyAction, _ widget.Mods) {
 	if a == widget.KeyEnter {
-		b.run(b.binding.LeftClick, false)
+		b.run(b.binding.LeftClick, inputPress)
 	}
 }
 
@@ -110,7 +119,7 @@ func (b *barButton) KeyAction(a widget.KeyAction, _ widget.Mods) {
 // activation pair.
 func (b *barButton) InsertRune(r rune) {
 	if r == ' ' {
-		b.run(b.binding.LeftClick, false)
+		b.run(b.binding.LeftClick, inputPress)
 	}
 }
 
@@ -119,9 +128,9 @@ func (b *barButton) InsertRune(r rune) {
 func (b *barButton) pointer(e widget.PointerEvent) bool {
 	switch e.Button {
 	case widget.BTNMiddle:
-		b.run(b.binding.MiddleClick, false)
+		b.run(b.binding.MiddleClick, inputPress)
 	case widget.BTNRight:
-		b.run(b.binding.RightClick, false)
+		b.run(b.binding.RightClick, inputPress)
 	default:
 		return false
 	}
@@ -134,9 +143,9 @@ func (b *barButton) pointer(e widget.PointerEvent) bool {
 func (b *barButton) scroll(e widget.ScrollEvent) bool {
 	switch {
 	case e.DY > 0:
-		b.run(b.binding.ScrollDown, true)
+		b.run(b.binding.ScrollDown, inputScroll)
 	case e.DY < 0:
-		b.run(b.binding.ScrollUp, true)
+		b.run(b.binding.ScrollUp, inputScroll)
 	default:
 		return false
 	}

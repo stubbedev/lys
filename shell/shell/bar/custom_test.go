@@ -277,13 +277,13 @@ func TestCustomOnActionFollowsShellBindingsOnly(t *testing.T) {
 	onAction := "printf done"
 	def.OnAction = &onAction
 	m := newTestCustom(t, def)
-	m.followAction(config.ClickAction{Kind: config.ClickDropdown, Dropdown: "x"}, false)
+	m.followAction(config.ClickAction{Kind: config.ClickDropdown, Dropdown: "x"}, inputPress)
 	time.Sleep(quietWindow)
 	if got := onHeadlessLoop(m.btn.Label().Text); got == "done" {
 		t.Fatal("a dropdown binding ran on-action")
 	}
-	m.followAction(config.ClickAction{Kind: config.ClickShell, Command: "true"}, true)
-	m.followAction(config.ClickAction{Kind: config.ClickShell, Command: "true"}, true)
+	m.followAction(config.ClickAction{Kind: config.ClickShell, Command: "true"}, inputScroll)
+	m.followAction(config.ClickAction{Kind: config.ClickShell, Command: "true"}, inputScroll)
 	waitForText(t, m.btn.Label(), "done")
 }
 

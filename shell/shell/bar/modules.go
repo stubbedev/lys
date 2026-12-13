@@ -472,9 +472,9 @@ func mountModule(row *widget.Box, item config.BarItem, module Module, ctx Module
 		ctx.Dropdowns.setAnchor(string(item.Module), ctx.Connector, btn)
 	}
 	follower, _ := module.(interface {
-		followAction(action config.ClickAction, scroll bool)
+		followAction(action config.ClickAction, input bindingInput)
 	})
-	btn.configure(barview.ModuleTitle(string(item.Module), ctx.Config), barview.ModuleButton(string(item.Module), ctx.Config), moduleBinding(string(item.Module), ctx.Config), func(action config.ClickAction, scroll bool) {
+	btn.configure(barview.ModuleTitle(string(item.Module), ctx.Config), barview.ModuleButton(string(item.Module), ctx.Config), moduleBinding(string(item.Module), ctx.Config), func(action config.ClickAction, input bindingInput) {
 		switch {
 		case action.Kind == config.ClickDropdown && ctx.Dropdowns != nil:
 			// Dropdown bindings anchor to this module's own button; the
@@ -488,7 +488,7 @@ func mountModule(row *widget.Box, item config.BarItem, module Module, ctx Module
 		// A module that reacts after the binding (the custom module's
 		// on-action) hears every one.
 		if follower != nil {
-			follower.followAction(action, scroll)
+			follower.followAction(action, input)
 		}
 	})
 	wrap.Append(btn, false)

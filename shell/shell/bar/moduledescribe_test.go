@@ -135,7 +135,7 @@ func TestEnterAndSpaceRunAModulesPrimaryBinding(t *testing.T) {
 	b := newBarButton(newTestContext(t, cfg), nil, "")
 	var ran []config.ClickAction
 	open := config.ParseClickAction("dropdown:calendar")
-	b.configure("Clock", barview.ModuleButton("clock", cfg), config.ClickConfig{LeftClick: open, RightClick: config.ParseClickAction("true")}, func(a config.ClickAction, _ bool) { ran = append(ran, a) })
+	b.configure("Clock", barview.ModuleButton("clock", cfg), config.ClickConfig{LeftClick: open, RightClick: config.ParseClickAction("true")}, func(a config.ClickAction, _ bindingInput) { ran = append(ran, a) })
 	b.KeyAction(widget.KeyEnter, 0)
 	b.InsertRune(' ')
 	b.KeyAction(widget.KeyLeft, 0)
