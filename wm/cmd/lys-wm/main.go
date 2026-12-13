@@ -192,16 +192,17 @@ type opened struct {
 
 func hostInput(session.InputConfig) error { return nil }
 
-func openBackend(kind backendKind, renderer rendererKind, l *loop.Loop, opts nativeOptions, report func(error)) (opened, error) {
-	if kind == drmBackend {
-		opts.renderer = drmRenderer(renderer)
-		n, err := openNative(l, os.Getenv, opts, report)
+func (r *startup) openedBackend() (opened, error) {
+	if r.kind == drmBackend {
+		opts := r.first.native
+		opts.renderer = drmRenderer(r.renderer)
+		n, err := openNative(r.l, os.Getenv, opts, r.cfg.Report)
 		if err != nil {
 			return opened{}, err
 		}
 		return opened{Backend: n, switchVT: n.switchVT, configureInput: n.input.Reconfigure, lid: n.lidPolicy(), lidClosed: n.lidClosed, onPower: n.onPower, native: n}, nil
 	}
-	b, err := openOther(kind, renderer, l, report)
+	b, err := openOther(r.kind, r.renderer, r.l, r.cfg.Report)
 	return opened{Backend: b, configureInput: hostInput}, err
 }
 
@@ -529,20 +530,20 @@ func startCPUProfile(path string) (func() error, error) {
 	}, nil
 }
 
-func openFrameTrace(path string, kind backendKind, renderer rendererKind, b backend.Backend, allocs bool, now func() time.Duration, report func(error)) (*frametrace.Recorder, error) {
+func (r *startup) openFrameTrace(path string, now func() time.Duration) (*frametrace.Recorder, error) {
 	if path == "" {
 		return nil, nil
 	}
-	r := b.Renderer()
-	named, ok := r.(render.NamedDevice)
+	rend := r.b.Renderer()
+	named, ok := rend.(render.NamedDevice)
 	if !ok {
-		return nil, fmt.Errorf("frame trace: the %s renderer does not name its device", renderer)
+		return nil, fmt.Errorf("frame trace: the %s renderer does not name its device", r.renderer)
 	}
-	h := frametrace.Header{Backend: kind.String(), Renderer: renderer.String(), Device: named.DeviceName(), Software: render.SoftwareDevice(named.DeviceName()), Vsync: kind == drmBackend, Allocs: allocs}
-	sync, _ := r.(frametrace.Sync)
+	h := frametrace.Header{Backend: r.kind.String(), Renderer: r.renderer.String(), Device: named.DeviceName(), Software: render.SoftwareDevice(named.DeviceName()), Vsync: r.kind == drmBackend, Allocs: r.opts.frameAllocs}
+	sync, _ := rend.(frametrace.Sync)
 	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // the path comes from the command line
 	if err != nil {
 		return nil, fmt.Errorf("frame trace: create %s: %w", path, err)
 	}
-	return frametrace.Create(out, h, sync, frametrace.Clock{Now: now, Signal: kdrm.SyncFileSignalTime}, report)
+	return frametrace.Create(out, h, sync, frametrace.Clock{Now: now, Signal: kdrm.SyncFileSignalTime}, r.cfg.Report)
 }

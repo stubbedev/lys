@@ -248,18 +248,16 @@ func (r *startup) openLoop() error {
 
 func (r *startup) openBackend() error {
 	r.first.native.holder = r.hold
-	b, err := openBackend(r.kind, r.renderer, r.l, r.first.native, r.cfg.Report)
+	b, err := r.openedBackend()
 	if err != nil {
 		return err
 	}
 	r.b = b
 	r.cfg.Hooks.SwitchVT, r.cfg.Hooks.Lid, r.s.configureInput = b.switchVT, b.lid, b.configureInput
 	r.cfg.LidClosedAtStart = b.lidClosed
-	r.cfg.Hooks.OpenFrameTrace = func(path string, now func() time.Duration) (*frametrace.Recorder, error) {
-		return openFrameTrace(path, r.kind, r.renderer, b, r.opts.frameAllocs, now, r.cfg.Report)
-	}
+	r.cfg.Hooks.OpenFrameTrace = r.openFrameTrace
 	r.held(func() error { return b.Close() })
-	if r.frames, err = openFrameTrace(r.opts.framesPath, r.kind, r.renderer, b, r.opts.frameAllocs, r.l.Now, r.cfg.Report); err != nil {
+	if r.frames, err = r.openFrameTrace(r.opts.framesPath, r.l.Now); err != nil {
 		return err
 	}
 	r.held(func() error { return r.frames.Close() })
