@@ -55,18 +55,25 @@ type Plan struct {
 	prev []float64
 
 	noiseReduction float64
-	autosens       bool
 }
 
 const bassCutoffHz = 100.0
 
-// NewPlan initializes the analyzer: bars per channel over [lowCutoff,
-// highCutoff] Hz at the given sample rate, for one channel or two
-// (stereo, the samples interleaved). noiseReduction is cava's
-// 0..1 filter strength and autosens enables the feedback that keeps
-// bars in 0..1. The validations mirror cava_init's; each failure is an
-// error naming the bad value.
-func NewPlan(bars, rate, channels int, noiseReduction float64, autosens bool, lowCutoff, highCutoff int) (*Plan, error) {
+// Layout is what a plan analyzes: Bars per channel over [LowCutoff,
+// HighCutoff] Hz at the sample Rate, for one channel or two (stereo,
+// the samples interleaved), with cava's 0..1 NoiseReduction filter
+// strength.
+type Layout struct {
+	Bars, Rate, Channels  int
+	NoiseReduction        float64
+	LowCutoff, HighCutoff int
+}
+
+// NewPlan initializes the analyzer for l, with cava's autosens feedback
+// keeping the bars in 0..1. The validations mirror cava_init's; each
+// failure is an error naming the bad value.
+func NewPlan(l Layout) (*Plan, error) {
+	bars, rate, channels, lowCutoff, highCutoff := l.Bars, l.Rate, l.Channels, l.LowCutoff, l.HighCutoff
 	switch {
 	case channels < 1 || channels > 2:
 		return nil, fmt.Errorf("cava: %d channels, only 1 and 2 are supported", channels)
@@ -130,8 +137,7 @@ func NewPlan(bars, rate, channels int, noiseReduction float64, autosens bool, lo
 		mem:            make([]float64, bars*channels),
 		peak:           make([]float64, bars*channels),
 		prev:           make([]float64, bars*channels),
-		noiseReduction: noiseReduction,
-		autosens:       autosens,
+		noiseReduction: l.NoiseReduction,
 	}
 	p.computeBands()
 	return p, nil

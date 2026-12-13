@@ -63,10 +63,8 @@ func (p *Plan) Execute(dst, samples []float64) []float64 {
 		}
 	}
 
-	if p.autosens {
-		for n := range out {
-			out[n] *= p.sens
-		}
+	for n := range out {
+		out[n] *= p.sens
 	}
 
 	overshoot := false
@@ -90,7 +88,7 @@ func (p *Plan) Execute(dst, samples []float64) []float64 {
 
 		out[n] = float64(p.mem[n]*p.noiseReduction) + out[n]
 		p.mem[n] = out[n]
-		if p.autosens && out[n] > 1.0 {
+		if out[n] > 1.0 {
 			// The C clamps the output after the integrator stored it, so
 			// the memory keeps the unclamped value and the feedback loop
 			// sees the overshoot.
@@ -99,15 +97,13 @@ func (p *Plan) Execute(dst, samples []float64) []float64 {
 		}
 	}
 
-	if p.autosens {
-		if overshoot {
-			p.sens *= 0.98
-			p.sensInit = false
-		} else if !silence {
-			p.sens *= 1.001
-			if p.sensInit {
-				p.sens *= 1.1
-			}
+	if overshoot {
+		p.sens *= 0.98
+		p.sensInit = false
+	} else if !silence {
+		p.sens *= 1.001
+		if p.sensInit {
+			p.sens *= 1.1
 		}
 	}
 	return out

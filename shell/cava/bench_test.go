@@ -3,7 +3,7 @@ package cava
 import "testing"
 
 func benchmarkExecute(b *testing.B, channels int) {
-	p, err := NewPlan(20/channels, 44100, channels, 0.77, true, 50, 10000)
+	p, err := NewPlan(Layout{Bars: 20 / channels, Rate: 44100, Channels: channels, NoiseReduction: 0.77, LowCutoff: 50, HighCutoff: 10000})
 	if err != nil {
 		b.Fatal(err)
 	}

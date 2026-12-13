@@ -82,7 +82,7 @@ func TestExecuteMatchesTheCOracle(t *testing.T) {
 		{"oracle_stereo.txt", 10, 2},
 	} {
 		want := readOracle(t, tc.name)
-		p, err := NewPlan(tc.bars, 44100, tc.channels, 0.77, true, 50, 10000)
+		p, err := NewPlan(Layout{Bars: tc.bars, Rate: 44100, Channels: tc.channels, NoiseReduction: 0.77, LowCutoff: 50, HighCutoff: 10000})
 		if err != nil {
 			t.Fatal(err)
 		}
