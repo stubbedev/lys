@@ -8,7 +8,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 
-	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
@@ -19,7 +18,7 @@ func TestEveryBuiltinModeNamedToSettingsIsBuilt(t *testing.T) {
 	deps := setupDeps{getenv: os.Getenv, vault: func() engine.Mode { return modes.NewCalc() }, files: emptyFiles, emoji: modes.EmojiTable(os.Getenv)}
 	aliases := []string{VaultModeName, "windowcd", "recursivebrowser"}
 	for _, name := range config.LauncherBuiltinModes {
-		m := buildMode(name, launcheripc.SessionOptions{}, cfg, nil, nil, deps)
+		m := modeBuilder{cfg: cfg, deps: deps}.build(name)
 		if m == nil {
 			t.Errorf("%s is listed as a built-in mode but builds none", name)
 			continue
@@ -28,7 +27,7 @@ func TestEveryBuiltinModeNamedToSettingsIsBuilt(t *testing.T) {
 			t.Errorf("%s builds the %s mode", name, m.Name())
 		}
 	}
-	if m := buildMode("no-such-mode", launcheripc.SessionOptions{}, cfg, nil, nil, deps); m != nil {
+	if m := (modeBuilder{cfg: cfg, deps: deps}).build("no-such-mode"); m != nil {
 		t.Errorf("an unlisted name without a script built %s", m.Name())
 	}
 }
@@ -42,7 +41,7 @@ func emptyFiles() modes.FileIndex { return fixedFiles{snap: &fileindex.Snapshot{
 // combiOf builds the combi mode cfg describes.
 func combiOf(t *testing.T, cfg *config.Config, deps setupDeps) *modes.Combi {
 	t.Helper()
-	m, ok := buildMode("combi", launcheripc.SessionOptions{}, cfg, nil, nil, deps).(*modes.Combi)
+	m, ok := modeBuilder{cfg: cfg, deps: deps}.build("combi").(*modes.Combi)
 	if !ok {
 		t.Fatal("combi built no combi mode")
 	}
@@ -85,11 +84,11 @@ func TestTheWindowModesSwitchThroughTheWindowsTheyAreGiven(t *testing.T) {
 	cfg := config.Defaults()
 	given := listedWindows{{ID: "1", Title: "given", OnCurrentWorkspace: true}}
 	for _, name := range []string{"window", "windowcd"} {
-		m := buildMode(name, launcheripc.SessionOptions{}, cfg, nil, nil, setupDeps{getenv: os.Getenv, windows: given})
+		m := modeBuilder{cfg: cfg, deps: setupDeps{getenv: os.Getenv, windows: given}}.build(name)
 		if items := m.Load(context.Background()).Items; len(items) != 1 {
 			t.Errorf("%s lists %d windows, want the one given", name, len(items))
 		}
-		if items := buildMode(name, launcheripc.SessionOptions{}, cfg, nil, nil, setupDeps{getenv: os.Getenv}).Load(context.Background()).Items; len(items) != 0 {
+		if items := (modeBuilder{cfg: cfg, deps: setupDeps{getenv: os.Getenv}}).build(name).Load(context.Background()).Items; len(items) != 0 {
 			t.Errorf("%s without windows lists %d", name, len(items))
 		}
 	}

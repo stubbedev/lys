@@ -112,8 +112,9 @@ func buildSession(opts launcheripc.SessionOptions, cfg *config.Config, rows <-ch
 	if opts.Dmenu {
 		ms = append(ms, modes.NewDmenu(dmenuConfig(opts), rows))
 	} else {
+		builder := modeBuilder{opts: opts, cfg: cfg, history: history, bindings: bindings, deps: deps}
 		for _, name := range requestedModes(opts, l) {
-			if m := buildMode(name, opts, cfg, history, bindings, deps); m != nil {
+			if m := builder.build(name); m != nil {
 				ms = append(ms, m)
 			} else {
 				log.Printf("launcher: mode %q not available; skipped", name)
@@ -205,7 +206,20 @@ func requestedModes(opts launcheripc.SessionOptions, l config.LauncherConfig) []
 	return names
 }
 
-func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config, history *engine.History, bindings []config.LauncherBinding, deps setupDeps) engine.Mode {
+// modeBuilder builds the modes a session names: from its options, the
+// live config, the session's history and key bindings, and the
+// surface's collaborators.
+type modeBuilder struct {
+	opts     launcheripc.SessionOptions
+	cfg      *config.Config
+	history  *engine.History
+	bindings []config.LauncherBinding
+	deps     setupDeps
+}
+
+// build is the mode name, nil when it is not available.
+func (b modeBuilder) build(name string) engine.Mode {
+	opts, cfg, history, bindings, deps := b.opts, b.cfg, b.history, b.bindings, b.deps
 	l := cfg.Launcher
 	switch name {
 	case "drun":
@@ -257,7 +271,7 @@ func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config,
 			if child == "combi" || (child == "files" && !l.Combi.Files) {
 				continue
 			}
-			if m := buildMode(child, opts, cfg, history, bindings, deps); m != nil {
+			if m := b.build(child); m != nil {
 				children = append(children, m)
 			}
 		}

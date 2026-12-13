@@ -88,21 +88,22 @@ func (s *Surface) openPanel(sess *launcheripc.Session) {
 	}
 	s.panel = p
 	p.v = s.panelViewsFor(p, cfg)
-	win, err := s.d.Open(panelLayer(cfg.Styling.Translucent(), s.outputFor(cfg.Launcher.Monitor), p.v.panelFrame, p.keyCaptured,
-		func() {
+	win, err := s.d.Open(p.v.panelFrame.layer(s.outputFor(cfg.Launcher.Monitor), cfg.Styling.Translucent(), panelInput{
+		keys: p.keyCaptured,
+		outside: func() {
 			if p.v.ql.shown() {
 				p.v.ql.close()
 				return
 			}
 			p.dismiss()
 		},
-		func() {
+		closed: func() {
 			if s.panel == p {
 				p.win = nil
 				p.dismiss()
 			}
 		},
-	))
+	}))
 	if err != nil {
 		log.Printf("launcher: cannot map the surface: %v", err)
 		p.dismiss()

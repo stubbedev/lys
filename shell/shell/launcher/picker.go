@@ -118,12 +118,12 @@ func (s *Surface) openPicker(sess *launcheripc.Session) {
 	p.build(cfg)
 	p.thumbs = newThumbQueue(pickerColumns*(pickerLines+1), p.walls.LoadThumbnail, s.spawn, s.d.Invoke)
 	s.picker = p
-	win, err := s.d.Open(panelLayer(cfg.Styling.Translucent(), s.outputFor(monitor), p.frame, p.keyCaptured, func() { p.dismiss() }, func() {
+	win, err := s.d.Open(p.frame.layer(s.outputFor(monitor), cfg.Styling.Translucent(), panelInput{keys: p.keyCaptured, outside: p.dismiss, closed: func() {
 		if s.picker == p {
 			p.win = nil
 			p.dismiss()
 		}
-	}))
+	}}))
 	if err != nil {
 		log.Printf("launcher: cannot map the surface: %v", err)
 		p.dismiss()
@@ -170,7 +170,7 @@ func (p *picker) build(cfg *config.Config) {
 	content.Append(p.chrome.Footer, false)
 	width := pickerColumns*p.cellPx[0] + px(2*launcherview.RowEdgeGap)
 	height := px(launcherview.InputRowHeight) + pickerLines*p.cellPx[1] + px(launcherview.FooterHeight)
-	p.frame = newPanelFrame(p.s.d, content, width, height, func() Window { return p.win })
+	p.frame = newPanelFrame(p.s.d.Sheet, content, widget.Size{W: width, H: height}, func() Window { return p.win })
 	p.frame.target = func(out render.Rect) (int, int) { return launcherview.WidthIn(out, width), height }
 	p.frame.place = func(out render.Rect, w, h int) render.Rect {
 		return launcherview.Place(out, w, h, config.LauncherCenter, 0, 0)

@@ -64,12 +64,12 @@ func (s *Surface) openEmojiGrid(sess *launcheripc.Session) {
 	}
 	g.build(cfg)
 	s.emojiGrid = g
-	win, err := s.d.Open(panelLayer(cfg.Styling.Translucent(), s.outputFor(cfg.Launcher.Monitor), g.frame, g.keyCaptured, func() { g.dismiss() }, func() {
+	win, err := s.d.Open(g.frame.layer(s.outputFor(cfg.Launcher.Monitor), cfg.Styling.Translucent(), panelInput{keys: g.keyCaptured, outside: g.dismiss, closed: func() {
 		if s.emojiGrid == g {
 			g.win = nil
 			g.dismiss()
 		}
-	}))
+	}}))
 	if err != nil {
 		log.Printf("launcher: cannot map the surface: %v", err)
 		g.dismiss()
@@ -114,7 +114,7 @@ func (g *emojiGrid) build(cfg *config.Config) {
 	content.Append(g.chrome.Footer, false)
 	width := emojiColumns*cell + px(2*launcherview.RowEdgeGap)
 	height := px(launcherview.InputRowHeight) + emojiLines*cell + px(launcherview.FooterHeight)
-	g.frame = newPanelFrame(g.s.d, content, width, height, func() Window { return g.win })
+	g.frame = newPanelFrame(g.s.d.Sheet, content, widget.Size{W: width, H: height}, func() Window { return g.win })
 	g.frame.target = func(out render.Rect) (int, int) { return launcherview.WidthIn(out, width), height }
 	g.frame.place = func(out render.Rect, w, h int) render.Rect {
 		return launcherview.Place(out, w, h, config.LauncherCenter, 0, 0)

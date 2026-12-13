@@ -6,6 +6,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
+	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
 // views is one session's widget tree: the frame every session has,
@@ -30,7 +31,7 @@ func (s *Surface) buildViews(a *active) *views {
 		Post: s.d.Invoke, Font: s.d.Font, Variants: s.d.Variants,
 		IconPx: px(launcherview.SearchIconSize), ShowIcons: look.ShowIcons, Display: ui.display,
 	}
-	v := &views{pane: newPreviewPane(s.d.Font, px, 0, s.d.Invoke, s.work.Go)}
+	v := &views{pane: newPreviewPane(s.d.Font, px, s.d.Invoke, s.work.Go)}
 	v.Session = launcherview.NewSession(launcherview.Spec{
 		Font: s.d.Font, Variants: s.d.Variants, Config: cfg, Look: look, Side: v.pane.box,
 		Row: func(pos int) widget.Widget { return s.makeRow(a, pos, st) },
@@ -47,15 +48,19 @@ func (s *Surface) buildViews(a *active) *views {
 	v.pane.box.height = previewMinRows*v.List.RowH() + 2*v.List.Edge()
 	v.List.SetOnScroll(func(e widget.ScrollEvent) bool { return s.listScrolled(e.DY, mouseMods(e.Mods)) })
 
-	v.panelFrame = newPanelFrame(s.d, v.Content, launcherview.WidthIn(render.Rect{}, v.Width()), px(launcherview.InputRowHeight), func() Window { return a.win })
+	v.panelFrame = newPanelFrame(s.d.Sheet, v.Content, widget.Size{W: launcherview.WidthIn(render.Rect{}, v.Width()), H: px(launcherview.InputRowHeight)}, func() Window { return a.win })
 	if sheet, ok := look.Stylesheet(s.d.SheetPriority); ok {
 		v.root.AttachStylesheet(sheet)
 	}
-	v.ql = newQuickLook(s.lookWindows, s.d.Font, float64(cfg.Styling.Scale), s.d.Invoke, s.work.Go, lookOpener(s.d.OpenFile, func() {
-		if s.cur == a {
-			s.end(launcheripc.Cancelled())
-		}
-	}))
+	scale := float64(cfg.Styling.Scale)
+	v.ql = newQuickLook(quicklook.Deps{
+		Windows: s.lookWindows, Invoke: s.d.Invoke, Spawn: s.work.Go, Font: s.d.Font, Scale: func() float64 { return scale },
+		OpenFile: lookOpener(s.d.OpenFile, func() {
+			if s.cur == a {
+				s.end(launcheripc.Cancelled())
+			}
+		}),
+	})
 	v.ql.gone = func() { a.lookWanted = false }
 	v.target = v.targetIn
 	v.place = v.PlaceIn
@@ -83,7 +88,7 @@ func (s *Surface) makeRow(a *active, pos int, st launcherview.RowStyle) widget.W
 		return true
 	})
 	if path := thumbnailPending(it.Icon); path != "" && st.ShowIcons {
-		generateThumbnail(a.ctx, s.work.Go, a.thumbs, path, func(made string) {
+		a.generateThumbnail(s.work.Go, path, func(made string) {
 			s.d.Invoke(func() {
 				if shown, ok := a.views.List.Row(pos); s.cur != a || !ok || shown != widget.Widget(row) {
 					return

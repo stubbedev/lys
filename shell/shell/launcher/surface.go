@@ -1055,22 +1055,23 @@ func (s *Surface) lookOutput() *app.Output {
 // reveal maps the surface, focuses the entry and plays the panel's enter.
 func (s *Surface) reveal(a *active) {
 	cfg := s.d.Config()
-	win, err := s.d.Open(panelLayer(cfg.Styling.Translucent(), s.outputFor(cfg.Launcher.Monitor), a.views.panelFrame, s.keyCaptured,
-		func() {
+	win, err := s.d.Open(a.views.panelFrame.layer(s.outputFor(cfg.Launcher.Monitor), cfg.Styling.Translucent(), panelInput{
+		keys: s.keyCaptured,
+		outside: func() {
 			if s.cur == a && a.lookWanted {
 				s.closeQuickLook()
 				return
 			}
 			s.onKey(keyBinding{action: keyCancel})
 		},
-		func() {
+		closed: func() {
 			// The compositor took the surface away (output gone).
 			if s.cur == a {
 				a.win = nil
 				s.end(launcheripc.Cancelled())
 			}
 		},
-	))
+	}))
 	if err != nil {
 		log.Printf("launcher: cannot map the surface: %v", err)
 		s.end(launcheripc.Cancelled())

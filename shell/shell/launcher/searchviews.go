@@ -58,7 +58,7 @@ func newPanelViews(d Deps, windows *quicklook.Windows, cfg *config.Config, spawn
 
 	v.list = newSearchList(v, d.Variants)
 	v.list.bindAsync(v.SearchIcon, launcherview.SearchIconName)
-	v.pane = newPreviewPane(d.Font, px, 0, d.Invoke, spawn)
+	v.pane = newPreviewPane(d.Font, px, d.Invoke, spawn)
 	v.body = widget.NewBox(widget.Row, 0, 0)
 	v.body.Append(v.list, true)
 	v.body.Append(v.pane.box, false)
@@ -70,17 +70,20 @@ func newPanelViews(d Deps, windows *quicklook.Windows, cfg *config.Config, spawn
 	content.Append(v.body, true)
 	content.Append(v.Footer, false)
 
-	v.panelFrame = newPanelFrame(d, content, v.baseW, v.fieldH(), func() Window {
+	v.panelFrame = newPanelFrame(d.Sheet, content, widget.Size{W: v.baseW, H: v.fieldH()}, func() Window {
 		if v.p == nil {
 			return nil
 		}
 		return v.p.win
 	})
-	v.ql = newQuickLook(windows, d.Font, scale, d.Invoke, spawn, lookOpener(d.OpenFile, func() {
-		if p := v.p; p != nil {
-			p.dismiss()
-		}
-	}))
+	v.ql = newQuickLook(quicklook.Deps{
+		Windows: windows, Invoke: d.Invoke, Spawn: spawn, Font: d.Font, Scale: func() float64 { return scale },
+		OpenFile: lookOpener(d.OpenFile, func() {
+			if p := v.p; p != nil {
+				p.dismiss()
+			}
+		}),
+	})
 	v.target = func(render.Rect) (int, int) { return v.targetW(), v.targetH() }
 	v.place = func(out render.Rect, w, h int) render.Rect {
 		return launcherview.Place(out, w, h, config.LauncherCenter, 0, 0)
@@ -217,7 +220,7 @@ func (v *panelViews) showPreview(c engine.PreviewContent, err error, entry *sear
 	if v.pane.show(facts, c, err) || entry == nil {
 		return
 	}
-	v.pane.showSummary(v.list.bindAsync, iconSource(entry.Icon), entry.Glyph, entry.Title, entry.Subtitle)
+	v.pane.showSummary(v.list.bindAsync, rowSays{icon: iconSource(entry.Icon), glyph: entry.Glyph, title: entry.Title, subtitle: entry.Subtitle})
 }
 
 // searchList is the virtualized result list: a fixed height per row kind,

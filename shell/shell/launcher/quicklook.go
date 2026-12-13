@@ -7,7 +7,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/preview"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 
@@ -58,17 +57,16 @@ type quickLook struct {
 	gone func()
 }
 
-// newQuickLook is Quick Look on windows, its sizes scaled by scale,
-// opening a file through open.
-func newQuickLook(windows *quicklook.Windows, font render.Font, scale float64, invoke, spawn func(func()), open func(string)) *quickLook {
+// newQuickLook is Quick Look over d, its files' types read from the
+// system's MIME database and its previews loaded through the sources
+// each show names.
+func newQuickLook(d quicklook.Deps) *quickLook {
 	q := &quickLook{}
-	q.look = quicklook.New(quicklook.Deps{
-		Windows: windows, Invoke: invoke, Spawn: spawn, Font: font, MIME: mime.System(), OpenFile: open,
-		Scale: func() float64 { return scale },
-		Load: func(ctx context.Context, req preview.Request) preview.Content {
-			return preview.Load(ctx, *q.sources.Load(), req)
-		},
-	})
+	d.MIME = mime.System()
+	d.Load = func(ctx context.Context, req preview.Request) preview.Content {
+		return preview.Load(ctx, *q.sources.Load(), req)
+	}
+	q.look = quicklook.New(d)
 	return q
 }
 

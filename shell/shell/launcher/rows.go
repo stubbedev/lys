@@ -1,8 +1,6 @@
 package launcher
 
 import (
-	"context"
-
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 
 	engine "github.com/stubbedev/lys/shell/service/launcher"
@@ -61,11 +59,11 @@ func thumbnailPending(icon engine.Icon) string {
 }
 
 // generateThumbnail finds or makes path's thumbnail off the loop, on a
-// goroutine spawn starts, and hands the file to done (nothing when none
-// could be made).
-func generateThumbnail(ctx context.Context, spawn func(func()), t engine.Thumbnailer, path string, done func(string)) {
+// goroutine spawn starts, for as long as the session lasts, and hands
+// the file to done (nothing when none could be made).
+func (a *active) generateThumbnail(spawn func(func()), path string, done func(string)) {
 	spawn(func() {
-		if made, ok := t.Generate(ctx, path); ok {
+		if made, ok := a.thumbs.Generate(a.ctx, path); ok {
 			done(made)
 		}
 	})

@@ -82,8 +82,8 @@ type factRow struct {
 	value *widget.Label
 }
 
-func newPreviewPane(font render.Font, px func(int) int, height int, invoke, spawn func(func())) *previewPane {
-	p := &previewPane{box: &paneBox{Box: widget.NewBox(widget.Column, 0, px(previewPad)), height: height}, font: font, width: px(previewWidth)}
+func newPreviewPane(font render.Font, px func(int) int, invoke, spawn func(func())) *previewPane {
+	p := &previewPane{box: &paneBox{Box: widget.NewBox(widget.Column, 0, px(previewPad))}, font: font, width: px(previewWidth)}
 	p.box.AddClass("launcher-preview")
 	p.box.SetInlineStyle(styling.WidthStyle(p.width))
 	inner := p.width - 2*px(previewPad) - 4*widget.Current().Padding
@@ -176,10 +176,16 @@ func (p *previewPane) showFacts(facts []engine.PreviewFact) {
 }
 
 // showSummary shows what a row says of itself, in place of content.
-func (p *previewPane) showSummary(bind func(*launcherview.AsyncIcon, string), icon, glyph, title, subtitle string) {
+func (p *previewPane) showSummary(bind func(*launcherview.AsyncIcon, string), says rowSays) {
 	p.show(nil, engine.PreviewContent{}, nil)
 	p.summary.box.SetVisible(true)
-	p.summary.show(bind, icon, glyph, title, subtitle)
+	p.summary.show(bind, says)
+}
+
+// rowSays is what a row says of itself: the icon or the glyph it is
+// pictured by, its title and its subtitle.
+type rowSays struct {
+	icon, glyph, title, subtitle string
 }
 
 // rowSummary is the pane for a row with nothing to load: its picture
@@ -213,16 +219,16 @@ func newRowSummary(font render.Font, px func(int) int) *rowSummary {
 	return s
 }
 
-func (s *rowSummary) show(bind func(*launcherview.AsyncIcon, string), icon, glyph, title, subtitle string) {
-	s.glyph.SetVisible(glyph != "")
-	s.glyph.SetText(glyph)
-	s.icon.Slot.SetVisible(glyph == "")
-	if glyph == "" {
-		bind(s.icon, icon)
+func (s *rowSummary) show(bind func(*launcherview.AsyncIcon, string), says rowSays) {
+	s.glyph.SetVisible(says.glyph != "")
+	s.glyph.SetText(says.glyph)
+	s.icon.Slot.SetVisible(says.glyph == "")
+	if says.glyph == "" {
+		bind(s.icon, says.icon)
 	}
-	s.title.SetText(title)
-	s.subtitle.SetText(subtitle)
-	s.subtitle.SetVisible(subtitle != "")
+	s.title.SetText(says.title)
+	s.subtitle.SetText(says.subtitle)
+	s.subtitle.SetVisible(says.subtitle != "")
 }
 
 // previewLoader waits for the selection to rest and loads the selected

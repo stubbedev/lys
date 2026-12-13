@@ -30,7 +30,7 @@ type panelFrame struct {
 	place func(out render.Rect, w, h int) render.Rect
 }
 
-func newPanelFrame(d Deps, content *widget.Box, w, h int, win func() Window) *panelFrame {
+func newPanelFrame(sheet *widget.Stylesheet, content *widget.Box, size widget.Size, win func() Window) *panelFrame {
 	f := &panelFrame{win: win, content: content}
 	f.box = launcherview.NewPanelBox()
 	stage := &panelStage{f: f}
@@ -40,10 +40,10 @@ func newPanelFrame(d Deps, content *widget.Box, w, h int, win func() Window) *pa
 	f.root.SetPaintsOnlyChildren(true)
 	f.root.SetElement("window")
 	f.root.AddClass("launcher-window")
-	if d.Sheet != nil {
-		f.root.AttachStylesheet(d.Sheet)
+	if sheet != nil {
+		f.root.AttachStylesheet(sheet)
 	}
-	f.motion = newPanelMotion(f, w, h)
+	f.motion = newPanelMotion(f, size)
 	return f
 }
 
@@ -57,10 +57,17 @@ func (f *panelFrame) retarget() {
 	f.motion.resize(f.target(f.root.bounds()))
 }
 
-// panelLayer is every session's layer surface over root, blurring behind
-// it while translucent surfaces are allowed; a press outside
-// the panel runs outside.
-func panelLayer(translucent bool, output *app.Output, f *panelFrame, keys func(app.Accel) bool, outside, closed func()) app.LayerConfig {
+// panelInput is what a session's surface hands its owner: the keys it
+// captures, a press outside the panel, and the surface going.
+type panelInput struct {
+	keys    func(app.Accel) bool
+	outside func()
+	closed  func()
+}
+
+// layer is every session's layer surface over the frame's root on
+// output, blurring behind it while translucent surfaces are allowed.
+func (f *panelFrame) layer(output *app.Output, translucent bool, in panelInput) app.LayerConfig {
 	return app.LayerConfig{
 		Layer:          app.LayerOverlay,
 		Anchor:         app.AnchorTop | app.AnchorBottom | app.AnchorLeft | app.AnchorRight,
@@ -71,13 +78,13 @@ func panelLayer(translucent bool, output *app.Output, f *panelFrame, keys func(a
 		Output:         output,
 		OwnMotion:      true,
 		BackgroundBlur: translucent,
-		KeyCapture:     keys,
+		KeyCapture:     in.keys,
 		OnPress: func(_ uint32, over widget.Widget) {
 			if over == widget.Widget(f.root) {
-				outside()
+				in.outside()
 			}
 		},
-		OnClosed: closed,
+		OnClosed: in.closed,
 	}
 }
 
@@ -247,7 +254,7 @@ func panelStyleFor(t config.AnimationType) panelStyle {
 // typing, and a slow height reads as lag.
 var panelSizeSpring = anim.SpringParams{Response: 220 * time.Millisecond, Damping: 1}
 
-func newPanelMotion(f *panelFrame, w, h int) *panelMotion {
+func newPanelMotion(f *panelFrame, size widget.Size) *panelMotion {
 	m := &panelMotion{f: f, alive: true, compositorFade: true}
 	m.revS = anim.NewSpring(f.root, anim.SpringSnappy, []float64{0}, func(pos []float64) {
 		m.reveal = pos[0]
