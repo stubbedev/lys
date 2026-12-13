@@ -98,6 +98,7 @@ type Config struct {
 	OpenURI func(uri string)
 	Zone    *time.Location
 	Now     func() time.Time
+	Log     *log.Logger
 }
 
 type Client struct {
@@ -167,7 +168,7 @@ func offFor[T any](r runner, timeout time.Duration, work func(ctx context.Contex
 }
 
 func (c *Client) fail(what string, err error) {
-	log.Printf("mail: %v", err)
+	c.cfg.Log.Printf("mail: %v", err)
 	c.cfg.Host.Toast(what, nil)
 }
 
@@ -242,7 +243,7 @@ func (c *Client) refreshFolders(account string) {
 	off(c, func(ctx context.Context) ([]mailapi.Folder, error) { return c.cfg.Mail.Folders(ctx, account) },
 		func(folders []mailapi.Folder, err error) {
 			if err != nil {
-				log.Printf("mail: %v", err)
+				c.cfg.Log.Printf("mail: %v", err)
 				return
 			}
 			c.folders[account] = folders

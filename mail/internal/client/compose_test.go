@@ -520,6 +520,9 @@ func TestWithoutAnAccountNoMessageCanBeWritten(t *testing.T) {
 	if len(hs.windows) != 0 || hs.toasts[len(hs.toasts)-1] != locale.T().Get("mail-compose-no-account") {
 		t.Fatalf("windows %d, toasts %q", len(hs.windows), hs.toasts)
 	}
+	if got := hs.logged.String(); got != "mail: compose: "+errNoIdentity.Error()+"\n" {
+		t.Fatalf("logged %q, want why no message can be written", got)
+	}
 	hs.key(nil, 'r', app.ModCtrl)
 	if len(hs.mail.called("Envelope")) != 0 {
 		t.Fatalf("a reply with no message shown fetched %v", hs.mail.called("Envelope"))

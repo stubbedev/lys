@@ -1,8 +1,6 @@
 package client
 
 import (
-	"log"
-
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/shell/shell/keys"
 	"github.com/stubbedev/lys/ui/app"
@@ -73,6 +71,6 @@ func (c *Client) cycleFocus(inList bool) {
 
 func (c *Client) focus(w widget.Widget) {
 	if err := c.cfg.Host.Focus(w); err != nil {
-		log.Printf("mail: move the keyboard focus: %v", err)
+		c.cfg.Log.Printf("mail: move the keyboard focus: %v", err)
 	}
 }

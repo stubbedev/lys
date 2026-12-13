@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"fmt"
-	"log"
 	"os"
 
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -159,7 +158,7 @@ func (r *reader) show(id int64, subj string) {
 
 func (r *reader) failed(err error) {
 	if mailapi.NoSuchMessage(err) {
-		log.Printf("mail: %v", err)
+		r.c.cfg.Log.Printf("mail: %v", err)
 		r.gone()
 		return
 	}
@@ -172,7 +171,7 @@ func (r *reader) discard(path string) {
 	}
 	r.c.cfg.Host.Spawn(func() {
 		if err := os.Remove(path); err != nil {
-			log.Printf("mail: %v", err)
+			r.c.cfg.Log.Printf("mail: %v", err)
 		}
 	})
 }

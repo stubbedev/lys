@@ -128,7 +128,7 @@ func Run(mode Mode, uri string) error {
 	w := &window{app: application, theme: theme, host: h, cfg: Config{
 		Host: h, Mail: mail, Shelf: shelf, Font: font, Sheet: theme.Sheet, KeySym: application.KeySym, MIME: db,
 		Load:    func(ctx context.Context, req preview.Request) preview.Content { return preview.Load(ctx, src, req) },
-		OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now,
+		OpenURI: h.OpenURI, Zone: time.Local, Now: time.Now, Log: log.Default(),
 	}}
 	defer w.close()
 	h.opened = w.opened

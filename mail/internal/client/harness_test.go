@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -225,6 +227,7 @@ type choice struct {
 type harness struct {
 	t       *testing.T
 	c       *Client
+	logged  *logtest.Log
 	mail    *fakeMail
 	shelf   *Shelf
 	focus   widget.Widget
@@ -253,7 +256,7 @@ func newHarness(t *testing.T, mail *fakeMail) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hs := &harness{t: t, mail: mail, shelf: shelf, mime: browsertest.MIME(t), queue: make(chan func(), 1024), drained: make(chan struct{})}
+	hs := &harness{t: t, logged: &logtest.Log{}, mail: mail, shelf: shelf, mime: browsertest.MIME(t), queue: make(chan func(), 1024), drained: make(chan struct{})}
 	go func() {
 		defer close(hs.drained)
 		for fn := range hs.queue {
@@ -267,7 +270,7 @@ func newHarness(t *testing.T, mail *fakeMail) *harness {
 	hs.run(func() {
 		hs.c = New(Config{
 			Host: hs, Mail: mail, Shelf: shelf, Font: treetest.Font(t), Sheet: theme.Sheet, KeySym: treetest.KeySym,
-			MIME: hs.mime, Load: hs.load, Zone: time.UTC, Now: func() time.Time { return now },
+			MIME: hs.mime, Load: hs.load, Zone: time.UTC, Now: func() time.Time { return now }, Log: log.New(hs.logged, "", 0),
 		})
 	})
 	return hs

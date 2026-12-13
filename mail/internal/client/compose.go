@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -194,7 +193,7 @@ func Compose(cfg Config, s Seed, after func(text string)) {
 				if errors.Is(err, errNoIdentity) {
 					key = "mail-compose-no-account"
 				}
-				log.Printf("mail: compose: %v", err)
+				cfg.Log.Printf("mail: compose: %v", err)
 				cfg.Host.Toast(locale.T().Get(key), nil)
 				return
 			}
@@ -288,7 +287,7 @@ func (m *composer) open(p prepared) {
 	})
 	if err != nil {
 		m.cancel()
-		log.Printf("mail: open the compose window: %v", err)
+		m.cfg.Log.Printf("mail: open the compose window: %v", err)
 		m.cfg.Host.Toast(locale.T().Get("mail-compose-failed"), nil)
 		return
 	}
@@ -299,7 +298,7 @@ func (m *composer) open(p prepared) {
 		first = m.to
 	}
 	if err := win.Focus(first); err != nil {
-		log.Printf("mail: focus the compose window: %v", err)
+		m.cfg.Log.Printf("mail: focus the compose window: %v", err)
 	}
 }
 
@@ -384,7 +383,7 @@ func (m *composer) attach() {
 }
 
 func (m *composer) fail(key string, err error) {
-	log.Printf("mail: %v", err)
+	m.cfg.Log.Printf("mail: %v", err)
 	m.win.Toast(locale.T().Get(key))
 }
 
@@ -421,10 +420,10 @@ func (m *composer) draft() (mailapi.Draft, *fieldError) {
 }
 
 func (m *composer) invalid(fe *fieldError) {
-	log.Printf("mail: compose: %v", fe.err)
+	m.cfg.Log.Printf("mail: compose: %v", fe.err)
 	m.win.Toast(locale.T().Get("mail-compose-bad-address", i18n.Str("field", locale.T().Get(fe.key))))
 	if err := m.win.Focus(fe.field); err != nil {
-		log.Printf("mail: %v", err)
+		m.cfg.Log.Printf("mail: %v", err)
 	}
 }
 
@@ -471,7 +470,7 @@ func (m *composer) send() {
 	if len(d.To)+len(d.Cc)+len(d.Bcc) == 0 {
 		m.win.Toast(locale.T().Get("mail-compose-no-recipient"))
 		if err := m.win.Focus(m.to); err != nil {
-			log.Printf("mail: %v", err)
+			m.cfg.Log.Printf("mail: %v", err)
 		}
 		return
 	}
@@ -488,7 +487,7 @@ func (m *composer) send() {
 		key := "mail-compose-sent"
 		if len(problems) > 0 {
 			key = "mail-compose-sent-incomplete"
-			log.Printf("mail: sent, but: %s", strings.Join(problems, "; "))
+			m.cfg.Log.Printf("mail: sent, but: %s", strings.Join(problems, "; "))
 		}
 		m.finish(locale.T().Get(key))
 	})
@@ -510,7 +509,7 @@ func (m *composer) save() {
 			return
 		}
 		if len(saved.Problems) > 0 {
-			log.Printf("mail: draft saved, but: %s", strings.Join(saved.Problems, "; "))
+			m.cfg.Log.Printf("mail: draft saved, but: %s", strings.Join(saved.Problems, "; "))
 		}
 		if saved.ID != 0 {
 			m.replaces = saved.ID
