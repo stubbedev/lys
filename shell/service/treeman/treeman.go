@@ -137,18 +137,18 @@ type Status struct {
 // socketName is treeman's socket in the directory it is found in.
 const socketName = "treeman.sock"
 
-// SocketPath mirrors treeman's own lookup order: $TREEMAN_SOCKET →
+// socketPath mirrors treeman's own lookup order in env: $TREEMAN_SOCKET →
 // $XDG_RUNTIME_DIR/treeman.sock → $XDG_DATA_HOME/treeman/treeman.sock
 // → ~/.local/share/treeman/treeman.sock, the XDG directories as the
 // specification reads them: one that is not an absolute path is unset.
-func SocketPath() (string, bool) {
-	if p := os.Getenv("TREEMAN_SOCKET"); p != "" {
+func socketPath(env xdg.Env) (string, bool) {
+	if p := env("TREEMAN_SOCKET"); p != "" {
 		return p, true
 	}
-	if dir, ok := xdg.OS.RuntimeHome(); ok {
+	if dir, ok := env.RuntimeHome(); ok {
 		return filepath.Join(dir, socketName), true
 	}
-	dir, ok := xdg.OS.DataDir("treeman")
+	dir, ok := env.DataDir("treeman")
 	if !ok {
 		return "", false
 	}
@@ -182,7 +182,9 @@ const (
 
 // System is the real client, built by New.
 type System struct {
-	binary string
+	binary    string
+	socket    string
+	hasSocket bool
 	// retry is reconnectDelay (shorter under test).
 	retry time.Duration
 
@@ -195,12 +197,15 @@ type System struct {
 	stopped chan struct{}
 }
 
-// New builds the client for the given treeman binary.
-func New(binary string) *System {
+// New builds the client for the given treeman binary, finding the
+// daemon's socket where env places it.
+func New(binary string, env xdg.Env) *System {
 	if binary == "" {
 		binary = "treeman"
 	}
-	return &System{binary: binary, retry: reconnectDelay, stopped: make(chan struct{})}
+	s := &System{binary: binary, retry: reconnectDelay, stopped: make(chan struct{})}
+	s.socket, s.hasSocket = socketPath(env)
+	return s
 }
 
 // Status implements Source.
@@ -289,7 +294,7 @@ func (s *System) run() {
 		<-s.stopped
 		cancel()
 	}()
-	socket, appeared := watchSocket()
+	socket, appeared := s.watchSocket()
 	if socket != nil {
 		defer func() { _ = socket.Close() }()
 	}
@@ -306,9 +311,8 @@ func (s *System) run() {
 
 // watchSocket watches the directory the daemon's socket appears in; a
 // nil channel when it cannot be watched, which leaves the periodic look.
-func watchSocket() (*fswatch.Watcher, <-chan struct{}) {
-	path, ok := SocketPath()
-	if !ok {
+func (s *System) watchSocket() (*fswatch.Watcher, <-chan struct{}) {
+	if !s.hasSocket {
 		return nil, nil
 	}
 	watcher, err := fswatch.New(unix.IN_CREATE|unix.IN_MOVED_TO, false)
@@ -316,7 +320,7 @@ func watchSocket() (*fswatch.Watcher, <-chan struct{}) {
 		log.Printf("treeman: cannot watch for the daemon: %v", err)
 		return nil, nil
 	}
-	if err := watcher.Add(filepath.Dir(path)); err != nil {
+	if err := watcher.Add(filepath.Dir(s.socket)); err != nil {
 		log.Printf("treeman: cannot watch for the daemon: %v", err)
 		_ = watcher.Close()
 		return nil, nil
@@ -340,10 +344,8 @@ func (s *System) awaitDaemon(ctx context.Context, appeared <-chan struct{}) bool
 				appeared = nil
 				continue
 			}
-			if path, ok := SocketPath(); ok {
-				if _, err := os.Stat(path); err == nil {
-					return true
-				}
+			if _, err := os.Stat(s.socket); err == nil {
+				return true
 			}
 		}
 	}
@@ -353,11 +355,10 @@ func (s *System) awaitDaemon(ctx context.Context, appeared <-chan struct{}) bool
 // burst, until the stream ends or ctx does. An absent daemon returns
 // at once.
 func (s *System) consume(ctx context.Context) {
-	path, ok := SocketPath()
-	if !ok {
+	if !s.hasSocket {
 		return
 	}
-	conn, err := ipcsock.Standard.Stream(path, []byte(subscribeRequest))
+	conn, err := ipcsock.Standard.Stream(s.socket, []byte(subscribeRequest))
 	if err != nil {
 		return
 	}

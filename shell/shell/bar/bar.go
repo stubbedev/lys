@@ -440,7 +440,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	// session bus for the `lys-shell idle` CLI.
 	s.inhibitState = idleinhibit.NewState(s.cfg.IdleInhibit.StartupDuration.Duration())
 	s.ctx.IdleInhibit = s.inhibitState
-	s.ctx.Treeman = treeman.New("treeman")
+	s.ctx.Treeman = treeman.New("treeman", xdg.OS)
 	s.weatherSvc = weather.New(weatherSettings(s.cfg.Weather), s.forecasts)
 	s.down.add(s.weatherSvc.Close)
 	s.ctx.Weather = s.weatherSvc

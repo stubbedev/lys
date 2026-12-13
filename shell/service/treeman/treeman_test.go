@@ -14,26 +14,35 @@ import (
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
+// envOf is an environment holding vars and nothing else.
+func envOf(vars map[string]string) xdg.Env {
+	return func(name string) string { return vars[name] }
+}
+
+// socketAt is an environment naming socket as the daemon's.
+func socketAt(socket string) xdg.Env { return envOf(map[string]string{"TREEMAN_SOCKET": socket}) }
+
 func TestSocketPathLookup(t *testing.T) {
-	t.Setenv("TREEMAN_SOCKET", "/custom/treeman.sock")
-	t.Setenv("XDG_RUNTIME_DIR", "/run/user/1000")
-	if p, ok := SocketPath(); !ok || p != "/custom/treeman.sock" {
+	vars := map[string]string{"TREEMAN_SOCKET": "/custom/treeman.sock", "XDG_RUNTIME_DIR": "/run/user/1000"}
+	env := envOf(vars)
+	if p, ok := socketPath(env); !ok || p != "/custom/treeman.sock" {
 		t.Errorf("env override = %q ok=%v", p, ok)
 	}
-	os.Unsetenv("TREEMAN_SOCKET")
-	if p, ok := SocketPath(); !ok || p != "/run/user/1000/treeman.sock" {
+	delete(vars, "TREEMAN_SOCKET")
+	if p, ok := socketPath(env); !ok || p != "/run/user/1000/treeman.sock" {
 		t.Errorf("runtime dir = %q ok=%v", p, ok)
 	}
-	os.Unsetenv("XDG_RUNTIME_DIR")
-	t.Setenv("XDG_DATA_HOME", "/data")
-	if p, _ := SocketPath(); p != "/data/treeman/treeman.sock" {
+	delete(vars, "XDG_RUNTIME_DIR")
+	vars["XDG_DATA_HOME"] = "/data"
+	if p, _ := socketPath(env); p != "/data/treeman/treeman.sock" {
 		t.Errorf("data home = %q", p)
 	}
-	os.Unsetenv("XDG_DATA_HOME")
-	t.Setenv("HOME", "/home/u")
-	if p, _ := SocketPath(); p != "/home/u/.local/share/treeman/treeman.sock" {
+	delete(vars, "XDG_DATA_HOME")
+	vars["HOME"] = "/home/u"
+	if p, _ := socketPath(env); p != "/home/u/.local/share/treeman/treeman.sock" {
 		t.Errorf("home fallback = %q", p)
 	}
 }
@@ -42,20 +51,18 @@ func TestSocketPathLookup(t *testing.T) {
 // specification reads it: the lookup moves on instead of naming a socket
 // relative to the working directory, and ends without a path.
 func TestSocketPathIgnoresRelativeXDGDirectories(t *testing.T) {
-	t.Setenv("TREEMAN_SOCKET", "")
-	t.Setenv("XDG_RUNTIME_DIR", "run")
-	t.Setenv("XDG_DATA_HOME", "data")
-	t.Setenv("HOME", "/home/u")
-	if p, ok := SocketPath(); !ok || p != "/home/u/.local/share/treeman/treeman.sock" {
+	vars := map[string]string{"XDG_RUNTIME_DIR": "run", "XDG_DATA_HOME": "data", "HOME": "/home/u"}
+	env := envOf(vars)
+	if p, ok := socketPath(env); !ok || p != "/home/u/.local/share/treeman/treeman.sock" {
 		t.Errorf("relative XDG directories = %q ok=%v, want the home fallback", p, ok)
 	}
-	t.Setenv("XDG_RUNTIME_DIR", "/run/user/1000")
-	if p, ok := SocketPath(); !ok || p != "/run/user/1000/treeman.sock" {
+	vars["XDG_RUNTIME_DIR"] = "/run/user/1000"
+	if p, ok := socketPath(env); !ok || p != "/run/user/1000/treeman.sock" {
 		t.Errorf("an absolute runtime dir = %q ok=%v", p, ok)
 	}
-	t.Setenv("XDG_RUNTIME_DIR", "")
-	t.Setenv("HOME", "home")
-	if p, ok := SocketPath(); ok {
+	vars["XDG_RUNTIME_DIR"] = ""
+	vars["HOME"] = "home"
+	if p, ok := socketPath(env); ok {
 		t.Errorf("nothing absolute = %q, want no path", p)
 	}
 }
@@ -97,8 +104,7 @@ func waitStatus(t *testing.T, s *System, ticks <-chan struct{}, total uint32) {
 const quietWindow = 100 * time.Millisecond
 
 func TestStatusComesFromTheJSONStatusCommand(t *testing.T) {
-	t.Setenv("TREEMAN_SOCKET", filepath.Join(sockdir.Dir(t), "absent.sock"))
-	s := New(fakeTreemanBin(t, `{"total":3,"stable":1,"up":1,"down":0,"failed":1,"class":"failed"}`))
+	s := New(fakeTreemanBin(t, `{"total":3,"stable":1,"up":1,"down":0,"failed":1,"class":"failed"}`), socketAt(filepath.Join(sockdir.Dir(t), "absent.sock")))
 	defer s.Stop()
 	if s.Status() != nil {
 		t.Fatal("a status before the first fetch")
@@ -116,11 +122,11 @@ func TestStatusComesFromTheJSONStatusCommand(t *testing.T) {
 // Without the binary the service idles: no status, no ticks, and no
 // re-spawning.
 func TestAMissingTreemanIdles(t *testing.T) {
-	s := New(filepath.Join(t.TempDir(), "missing-treeman"))
+	s := New(filepath.Join(t.TempDir(), "missing-treeman"), envOf(nil))
 	if _, outcome := s.fetch(context.Background()); outcome != fetchUnavailable {
 		t.Errorf("missing binary outcome = %v, want unavailable", outcome)
 	}
-	if !New("true").refresh(context.Background()) {
+	if !New("true", envOf(nil)).refresh(context.Background()) {
 		t.Error("an installed treeman reported unavailable")
 	}
 	if s.refresh(context.Background()) {
@@ -134,7 +140,7 @@ func TestAMissingTreemanIdles(t *testing.T) {
 // A failed or unparsable run keeps the last status and publishes
 // nothing.
 func TestAFailedRunKeepsTheLastStatus(t *testing.T) {
-	s := New(fakeTreemanBin(t, `{"total":2}`, "FAIL", "not json", `{"total":2}`))
+	s := New(fakeTreemanBin(t, `{"total":2}`, "FAIL", "not json", `{"total":2}`), envOf(nil))
 	ticks, stop := s.changes.Subscribe()
 	defer stop()
 	for range 4 {
@@ -155,8 +161,7 @@ func TestAFailedRunKeepsTheLastStatus(t *testing.T) {
 
 // With the daemon down the service polls the CLI every retry.
 func TestPollsWithoutTheDaemon(t *testing.T) {
-	t.Setenv("TREEMAN_SOCKET", filepath.Join(sockdir.Dir(t), "absent.sock"))
-	s := New(fakeTreemanBin(t, `{"total":1}`, `{"total":2}`))
+	s := New(fakeTreemanBin(t, `{"total":1}`, `{"total":2}`), socketAt(filepath.Join(sockdir.Dir(t), "absent.sock")))
 	s.retry = 20 * time.Millisecond
 	defer s.Stop()
 	ticks, _, err := s.Subscribe(context.Background())
@@ -195,8 +200,7 @@ func TestDaemonEventsRefetch(t *testing.T) {
 		}
 	}()
 
-	t.Setenv("TREEMAN_SOCKET", sock)
-	s := New(fakeTreemanBin(t, `{"total":1}`, `{"total":5}`))
+	s := New(fakeTreemanBin(t, `{"total":1}`, `{"total":5}`), socketAt(sock))
 	s.retry = time.Hour
 	defer s.Stop()
 	ticks, _, err := s.Subscribe(context.Background())
@@ -211,8 +215,7 @@ func TestDaemonEventsRefetch(t *testing.T) {
 // Every subscriber sees every change (one bar per output), and Stop
 // returns and closes them all.
 func TestEverySubscriberTicksAndStopClosesThem(t *testing.T) {
-	t.Setenv("TREEMAN_SOCKET", filepath.Join(sockdir.Dir(t), "absent.sock"))
-	s := New("true")
+	s := New("true", socketAt(filepath.Join(sockdir.Dir(t), "absent.sock")))
 	a, _, err := s.Subscribe(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +255,7 @@ func TestRunActionReportsStderr(t *testing.T) {
 	bin := filepath.Join(dir, "treeman")
 	script := "#!/bin/sh\necho \"$@\" > " + log + "\nif [ \"$1\" = db ]; then echo 'no such worktree' >&2; exit 3; fi\n"
 	fdtest.WriteExecutable(t, bin, []byte(script))
-	s := New(bin)
+	s := New(bin, envOf(nil))
 	if err := s.RunAction(context.Background(), ActionPrepare, "/w/x"); err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +266,7 @@ func TestRunActionReportsStderr(t *testing.T) {
 	if err == nil || err.Error() != "no such worktree" {
 		t.Errorf("err = %v, want the stderr", err)
 	}
-	if err := New(filepath.Join(dir, "missing")).RunAction(context.Background(), ActionPrepare, "/w"); err == nil {
+	if err := New(filepath.Join(dir, "missing"), envOf(nil)).RunAction(context.Background(), ActionPrepare, "/w"); err == nil {
 		t.Error("a missing binary: want an error")
 	}
 }
@@ -289,8 +292,7 @@ func TestParseBucketAndFindWorktree(t *testing.T) {
 func TestTheDaemonSocketAppearingIsSeenAtOnce(t *testing.T) {
 	dir := sockdir.Dir(t)
 	socket := filepath.Join(dir, "treeman.sock")
-	t.Setenv("TREEMAN_SOCKET", socket)
-	s := New(fakeTreemanBin(t, `{"total":1}`, `{"total":2}`))
+	s := New(fakeTreemanBin(t, `{"total":1}`, `{"total":2}`), socketAt(socket))
 	s.retry = time.Hour
 	defer s.Stop()
 	ticks, _, err := s.Subscribe(context.Background())
