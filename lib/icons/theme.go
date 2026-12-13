@@ -248,35 +248,34 @@ func dirFromSection(sec *indexSection, path string) (Dir, bool) {
 	return d, true
 }
 
-// matches reports whether d accepts an icon of the requested logical
-// size at integer directory scale scale, per the spec's
-// DirectoryMatchesSize. Only directories at the requested scale match.
-func (d Dir) matches(size, scale int) bool {
-	if d.Scale != scale {
-		return false
-	}
+// accepts is the range of logical sizes d serves, per the spec's
+// DirectoryMatchesSize: its size, its MinSize to MaxSize, or its size
+// give or take its Threshold.
+func (d Dir) accepts() (lo, hi int) {
 	switch d.Type {
 	case Fixed:
-		return d.Size == size
+		return d.Size, d.Size
 	case Scalable:
-		return d.MinSize <= size && size <= d.MaxSize
+		return d.MinSize, d.MaxSize
 	default:
-		return d.Size-d.Threshold <= size && size <= d.Size+d.Threshold
+		return d.Size - d.Threshold, d.Size + d.Threshold
 	}
+}
+
+// matches reports whether d accepts an icon of the requested logical
+// size at integer directory scale scale. Only directories at the
+// requested scale match.
+func (d Dir) matches(size, scale int) bool {
+	lo, hi := d.accepts()
+	return d.Scale == scale && lo <= size && size <= hi
 }
 
 // distance returns how far d is from the requested size, per the spec's
 // DirectorySizeDistance: zero inside the accepted range, the shortfall
 // or overshoot outside it.
 func (d Dir) distance(size int) int {
-	switch d.Type {
-	case Fixed:
-		return abs(d.Size - size)
-	case Scalable:
-		return max(d.MinSize-size, size-d.MaxSize, 0)
-	default:
-		return max(d.Size-d.Threshold-size, size-(d.Size+d.Threshold), 0)
-	}
+	lo, hi := d.accepts()
+	return max(lo-size, size-hi, 0)
 }
 
 // themeChain walks the inheritance chain of themeName: the theme
@@ -361,12 +360,4 @@ func dirScale(frac120 uint32) int {
 		frac120 = fracDenom
 	}
 	return max(int((frac120+fracDenom/2)/fracDenom), 1)
-}
-
-// abs returns |v|.
-func abs(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
 }

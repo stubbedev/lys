@@ -933,3 +933,33 @@ func (c *Cache) mustEntry(t *testing.T, name string, frac uint32) *cacheEntry {
 	}
 	return r.entry
 }
+
+func TestADirectoryMatchesAndMeasuresBySizesItsTypeAccepts(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		dir   Dir
+		size  int
+		match bool
+		dist  int
+	}{
+		{"fixed at its size", Dir{Type: Fixed, Size: 24, Scale: 1}, 24, true, 0},
+		{"fixed below its size", Dir{Type: Fixed, Size: 24, Scale: 1}, 20, false, 4},
+		{"fixed above its size", Dir{Type: Fixed, Size: 24, Scale: 1}, 30, false, 6},
+		{"scalable inside", Dir{Type: Scalable, MinSize: 16, MaxSize: 256, Scale: 1}, 48, true, 0},
+		{"scalable below", Dir{Type: Scalable, MinSize: 16, MaxSize: 256, Scale: 1}, 8, false, 8},
+		{"scalable above", Dir{Type: Scalable, MinSize: 16, MaxSize: 256, Scale: 1}, 512, false, 256},
+		{"threshold at its edge", Dir{Type: Threshold, Size: 32, Threshold: 2, Scale: 1}, 34, true, 0},
+		{"threshold past its edge", Dir{Type: Threshold, Size: 32, Threshold: 2, Scale: 1}, 37, false, 3},
+		{"threshold short of its edge", Dir{Type: Threshold, Size: 32, Threshold: 2, Scale: 1}, 27, false, 3},
+	} {
+		if got := c.dir.matches(c.size, 1); got != c.match {
+			t.Errorf("%s: matches(%d) = %v, want %v", c.name, c.size, got, c.match)
+		}
+		if got := c.dir.matches(c.size, 2); got {
+			t.Errorf("%s: matches(%d) at scale 2 for a scale 1 directory", c.name, c.size)
+		}
+		if got := c.dir.distance(c.size); got != c.dist {
+			t.Errorf("%s: distance(%d) = %d, want %d", c.name, c.size, got, c.dist)
+		}
+	}
+}
