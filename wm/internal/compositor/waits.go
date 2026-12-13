@@ -120,11 +120,16 @@ func (c *Compositor) stillStalled(k waitKey) bool {
 	return true
 }
 
-func (c *Compositor) stall(k waitKey, subject string, sweeps uint64) {
+func (c *Compositor) reportsStall(k waitKey, sweeps uint64) bool {
+	return sweeps >= waitStalled && !c.stillStalled(k)
+}
+
+func (c *Compositor) stall(k waitKey, subject string, sweeps uint64, report string) {
 	if c.waits.stalled == nil {
 		c.waits.stalled = map[waitKey]waitEpisode{}
 	}
 	c.waits.stalled[k] = waitEpisode{subject: subject, born: c.waits.sweeps - sweeps, seen: c.waits.sweeps}
+	c.report(fmt.Errorf("compositor: %s%s", report, c.protocolAtStall()))
 }
 
 func (c *Compositor) protocolAtStall() string {
@@ -156,32 +161,29 @@ func (c *Compositor) stallDumpPath(n uint64) (string, error) {
 
 func (c *Compositor) acquireWaiting(s *surface.Surface, acquire, sweeps uint64) {
 	k := waitKey{kind: waitAcquire, surface: s}
-	if sweeps < waitStalled || c.stillStalled(k) {
+	if !c.reportsStall(k, sweeps) {
 		return
 	}
 	subject := c.describeSurface(s)
-	c.stall(k, subject, sweeps)
-	c.report(fmt.Errorf("compositor: %s has waited over %v for acquire point %d of its syncobj timeline; none of its commits since apply until the client's GPU work signals it%s", subject, waitedOver(sweeps), acquire, c.protocolAtStall()))
+	c.stall(k, subject, sweeps, fmt.Sprintf("%s has waited over %v for acquire point %d of its syncobj timeline; none of its commits since apply until the client's GPU work signals it", subject, waitedOver(sweeps), acquire))
 }
 
 func (c *Compositor) writerWaiting(b *dmabuf.Buffer, s *surface.Surface, sweeps uint64) {
 	k := waitKey{kind: waitWriter, surface: s, buffer: b}
-	if sweeps < waitStalled || c.stillStalled(k) {
+	if !c.reportsStall(k, sweeps) {
 		return
 	}
 	subject := fmt.Sprintf("%s on %s", b, c.describeSurface(s))
-	c.stall(k, subject, sweeps)
-	c.report(fmt.Errorf("compositor: a commit of %s has waited over %v for its writer's implicit fence; it and every later commit of its surface apply only once the fence signals%s", subject, waitedOver(sweeps), c.protocolAtStall()))
+	c.stall(k, subject, sweeps, fmt.Sprintf("a commit of %s has waited over %v for its writer's implicit fence; it and every later commit of its surface apply only once the fence signals", subject, waitedOver(sweeps)))
 }
 
 func (c *Compositor) releaseOwed(r syncobj.Release, sweeps uint64) {
 	k := waitKey{kind: waitReleasePoint, release: r}
-	if sweeps < waitStalled || c.stillStalled(k) {
+	if !c.reportsStall(k, sweeps) {
 		return
 	}
 	subject := fmt.Sprintf("%s of %s on %s", r, r.Buffer(), c.describeSurface(r.Surface()))
-	c.stall(k, subject, sweeps)
-	c.report(fmt.Errorf("compositor: %s has not signalled over %v after lys-wm let the buffer go; it waits for %s, and until it signals the client cannot reuse the buffer%s", subject, waitedOver(sweeps), r.Awaits(), c.protocolAtStall()))
+	c.stall(k, subject, sweeps, fmt.Sprintf("%s has not signalled over %v after lys-wm let the buffer go; it waits for %s, and until it signals the client cannot reuse the buffer", subject, waitedOver(sweeps), r.Awaits()))
 }
 
 func (c *Compositor) sweepWithheld() bool {
@@ -191,21 +193,18 @@ func (c *Compositor) sweepWithheld() bool {
 			continue
 		}
 		busy = true
-		if sweeps := c.waits.sweeps - held.owedSince; sweeps >= waitStalled {
-			c.withheld(b, held, sweeps)
-		}
+		c.withheld(b, held, c.waits.sweeps-held.owedSince)
 	}
 	return busy
 }
 
 func (c *Compositor) withheld(b *dmabuf.Buffer, held *scannedOut, sweeps uint64) {
 	k := waitKey{kind: waitRelease, buffer: b}
-	if c.stillStalled(k) {
+	if !c.reportsStall(k, sweeps) {
 		return
 	}
 	subject := fmt.Sprintf("%s, last shown on %s", b, c.describeSurface(held.surface))
-	c.stall(k, subject, sweeps)
-	c.report(fmt.Errorf("compositor: %s, has left its surface over %v ago but not the screen: its %s waits for a display plane to retire it%s", subject, waitedOver(sweeps), held.owes(), c.protocolAtStall()))
+	c.stall(k, subject, sweeps, fmt.Sprintf("%s, has left its surface over %v ago but not the screen: its %s waits for a display plane to retire it", subject, waitedOver(sweeps), held.owes()))
 }
 
 func (c *Compositor) describeSurface(s *surface.Surface) string {
