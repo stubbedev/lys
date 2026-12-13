@@ -229,22 +229,22 @@ func TestWithUserGroupsANewAccountGetsAGroupOfItsOwnByItsUserID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defs := defaults{userGroups: true, gids: pwfiles.Range{Min: 1000, Max: 60000}}
-	gid, aerr := m.primaryGroup(t.Context(), files, fakeDirectory{}, defs, "zoe", 4242)
+	l := locked{files: files, defs: defaults{userGroups: true, gids: pwfiles.Range{Min: 1000, Max: 60000}}}
+	gid, aerr := l.primaryGroup(t.Context(), fakeDirectory{}, "zoe", 4242)
 	if aerr != nil || gid != 4242 || !strings.Contains(files.Text(pwfiles.Group), "zoe:x:4242:\n") {
 		t.Fatalf("gid %d, %v, group %q", gid, aerr, files.Text(pwfiles.Group))
 	}
-	if _, aerr := m.primaryGroup(t.Context(), files, fakeDirectory{}, defs, "zoe", 4243); aerr == nil || aerr.Kind != accounts.ErrTaken {
+	if _, aerr := l.primaryGroup(t.Context(), fakeDirectory{}, "zoe", 4243); aerr == nil || aerr.Kind != accounts.ErrTaken {
 		t.Errorf("a group of the name: %v", aerr)
 	}
-	if _, aerr := m.primaryGroup(t.Context(), files, fakeDirectory{groups: map[string]bool{"yan": true}}, defs, "yan", 4243); aerr == nil || aerr.Kind != accounts.ErrTaken {
+	if _, aerr := l.primaryGroup(t.Context(), fakeDirectory{groups: map[string]bool{"yan": true}}, "yan", 4243); aerr == nil || aerr.Kind != accounts.ErrTaken {
 		t.Errorf("a group the user database holds: %v", aerr)
 	}
-	gid, aerr = m.primaryGroup(t.Context(), files, fakeDirectory{gids: map[uint32]bool{4243: true, 4244: true}}, defs, "wen", 4243)
+	gid, aerr = l.primaryGroup(t.Context(), fakeDirectory{gids: map[uint32]bool{4243: true, 4244: true}}, "wen", 4243)
 	if aerr != nil || gid != 4245 || !strings.Contains(files.Text(pwfiles.Group), "wen:x:4245:\n") {
 		t.Errorf("a group ID the user database holds: gid %d, %v, group %q", gid, aerr, files.Text(pwfiles.Group))
 	}
-	if _, aerr := m.primaryGroup(t.Context(), files, fakeDirectory{}, defaults{}, "xia", 4244); aerr == nil || aerr.Kind != accounts.ErrFailed {
+	if _, aerr := (locked{files: files}).primaryGroup(t.Context(), fakeDirectory{}, "xia", 4244); aerr == nil || aerr.Kind != accounts.ErrFailed {
 		t.Errorf("neither user groups nor GROUP: %v", aerr)
 	}
 }

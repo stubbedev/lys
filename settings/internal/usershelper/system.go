@@ -48,6 +48,16 @@ func liveSystem(n *nixos) system {
 	return system{etc: "/etc", avatars: useraccount.AvatarsDir, proc: "/proc", nscd: nscdSocket, nixos: n, directory: dialUserDB, now: time.Now}
 }
 
+// locked is what a request reads under the hold on the account files:
+// the files, the defaults they set, the accounts they hold and the
+// caller among them.
+type locked struct {
+	files  *pwfiles.Files
+	defs   defaults
+	db     accounts.Database
+	caller accounts.Account
+}
+
 func failed(err error) *accounts.Error {
 	if e, ok := errors.AsType[*accounts.Error](err); ok {
 		return e
@@ -93,6 +103,7 @@ func (s system) change(ctx context.Context, uid uint32, r accounts.Request) *acc
 	if !ok {
 		return accounts.Errorf(accounts.ErrUnknownUser, "the caller, uid %d, is in no passwd entry", uid)
 	}
+	l := locked{files: files, defs: defs, db: db, caller: caller}
 	switch r := r.(type) {
 	case accounts.SetPicture:
 		return s.writeAvatar(caller.Name, r.Picture)
@@ -105,11 +116,11 @@ func (s system) change(ctx context.Context, uid uint32, r accounts.Request) *acc
 		}
 		return s.commit(ctx, files)
 	case accounts.Create:
-		return s.create(ctx, files, db, defs, caller, r)
+		return s.create(ctx, l, r)
 	case accounts.Edit:
-		return s.edit(ctx, files, db, caller, r)
+		return s.edit(ctx, l, r)
 	case accounts.Delete:
-		return s.delete(ctx, files, db, defs, caller, r)
+		return s.delete(ctx, l, r)
 	}
 	return accounts.Errorf(accounts.ErrInvalid, "no way to make a %T", r)
 }
@@ -127,17 +138,17 @@ func (s system) commit(ctx context.Context, files *pwfiles.Files) *accounts.Erro
 
 func (s system) day() int64 { return s.now().UTC().Unix() / int64(24*time.Hour/time.Second) }
 
-func (s system) create(ctx context.Context, files *pwfiles.Files, db accounts.Database, defs defaults, caller accounts.Account, r accounts.Create) *accounts.Error {
+func (s system) create(ctx context.Context, l locked, r accounts.Create) *accounts.Error {
 	login := string(r.Login)
-	if aerr := s.nixos.refuse(caller, accounts.Account{}, r); aerr != nil {
+	if aerr := s.nixos.refuse(l.caller, accounts.Account{}, r); aerr != nil {
 		return aerr
 	}
-	if files.HasUser(login) {
+	if l.files.HasUser(login) {
 		return accounts.Errorf(accounts.ErrTaken, "%s is already an account", login)
 	}
 	var admins accounts.Group
 	if r.Kind == accounts.Admin {
-		g, err := db.AdminGroup()
+		g, err := l.db.AdminGroup()
 		if err != nil {
 			return accounts.Errorf(accounts.ErrNoAdmins, "make %s an administrator: %v", login, err)
 		}
@@ -151,33 +162,33 @@ func (s system) create(ctx context.Context, files *pwfiles.Files, db accounts.Da
 	if taken, err := found(dir.UserByName(ctx, login)); err != nil || taken {
 		return takenOrFailed(err, "the user database holds an account %s", login)
 	}
-	uid, err := files.FreeUID(defs.uids, func(id uint32) (bool, error) { return found(dir.UserByUID(ctx, userdb.UID(id))) })
+	uid, err := l.files.FreeUID(l.defs.uids, func(id uint32) (bool, error) { return found(dir.UserByUID(ctx, userdb.UID(id))) })
 	if err != nil {
 		return failed(err)
 	}
-	gid, aerr := s.primaryGroup(ctx, files, dir, defs, login, uid)
+	gid, aerr := l.primaryGroup(ctx, dir, login, uid)
 	if aerr != nil {
 		return aerr
 	}
-	home := filepath.Join(defs.homeBase, login)
-	if err := files.AddUser(pwfiles.NewUser{
-		Name: login, UID: uid, GID: gid, GECOS: string(r.RealName), Home: home, Shell: defs.shell,
-		Hash: string(r.Hash), LastChange: s.day(), Min: defs.passMin, Max: defs.passMax, Warn: defs.passWarn,
+	home := filepath.Join(l.defs.homeBase, login)
+	if err := l.files.AddUser(pwfiles.NewUser{
+		Name: login, UID: uid, GID: gid, GECOS: string(r.RealName), Home: home, Shell: l.defs.shell,
+		Hash: string(r.Hash), LastChange: s.day(), Min: l.defs.passMin, Max: l.defs.passMax, Warn: l.defs.passWarn,
 	}); err != nil {
 		return failed(err)
 	}
-	if err := s.addSubIDs(files, defs, login, uid); err != nil {
+	if err := s.addSubIDs(l.files, l.defs, login, uid); err != nil {
 		return failed(err)
 	}
 	if admins.Name != "" {
-		if err := files.AddMember(admins.Name, login); err != nil {
+		if err := l.files.AddMember(admins.Name, login); err != nil {
 			return failed(err)
 		}
 	}
-	if err := makeHome(filepath.Join(s.etc, skelName), home, int(uid), int(gid), defs.homeMode); err != nil {
+	if err := makeHome(filepath.Join(s.etc, skelName), home, int(uid), int(gid), l.defs.homeMode); err != nil {
 		return failed(err)
 	}
-	if err := files.Commit(); err != nil {
+	if err := l.files.Commit(); err != nil {
 		aerr := failed(err)
 		if err := removeTree(home); err != nil {
 			aerr.Detail += "; and the new home folder stays: " + err.Error()
@@ -197,31 +208,31 @@ func takenOrFailed(err error, format string, args ...any) *accounts.Error {
 	return accounts.Errorf(accounts.ErrTaken, format, args...)
 }
 
-func (s system) primaryGroup(ctx context.Context, files *pwfiles.Files, dir directory, defs defaults, login string, uid uint32) (uint32, *accounts.Error) {
-	if !defs.userGroups {
-		if defs.group == "" {
+func (l locked) primaryGroup(ctx context.Context, dir directory, login string, uid uint32) (uint32, *accounts.Error) {
+	if !l.defs.userGroups {
+		if l.defs.group == "" {
 			return 0, accounts.Errorf(accounts.ErrFailed, "%s sets no USERGROUPS_ENAB and %s no GROUP: nothing says which group %s is in", loginDefsName, useraddName, login)
 		}
-		if gid, err := strconv.ParseUint(defs.group, 10, 32); err == nil {
+		if gid, err := strconv.ParseUint(l.defs.group, 10, 32); err == nil {
 			return uint32(gid), nil
 		}
-		gid, err := files.GroupGID(defs.group)
+		gid, err := l.files.GroupGID(l.defs.group)
 		if err != nil {
 			return 0, failed(fmt.Errorf("%s GROUP: %w", useraddName, err))
 		}
 		return gid, nil
 	}
-	if files.HasGroup(login) {
+	if l.files.HasGroup(login) {
 		return 0, accounts.Errorf(accounts.ErrTaken, "%s is already a group", login)
 	}
 	if taken, err := found(dir.GroupByName(ctx, login)); err != nil || taken {
 		return 0, takenOrFailed(err, "the user database holds a group %s", login)
 	}
-	gid, err := files.FreeGID(defs.gids, uid, func(id uint32) (bool, error) { return found(dir.GroupByGID(ctx, userdb.GID(id))) })
+	gid, err := l.files.FreeGID(l.defs.gids, uid, func(id uint32) (bool, error) { return found(dir.GroupByGID(ctx, userdb.GID(id))) })
 	if err != nil {
 		return 0, failed(err)
 	}
-	if err := files.AddGroup(login, gid); err != nil {
+	if err := l.files.AddGroup(login, gid); err != nil {
 		return 0, failed(err)
 	}
 	return gid, nil
@@ -238,49 +249,49 @@ func person(db accounts.Database, login accounts.Name) (accounts.Account, *accou
 	return a, nil
 }
 
-func (s system) edit(ctx context.Context, files *pwfiles.Files, db accounts.Database, caller accounts.Account, r accounts.Edit) *accounts.Error {
-	a, aerr := person(db, r.Login)
+func (s system) edit(ctx context.Context, l locked, r accounts.Edit) *accounts.Error {
+	a, aerr := person(l.db, r.Login)
 	if aerr != nil {
 		return aerr
 	}
-	if aerr := s.nixos.refuse(caller, a, r); aerr != nil {
+	if aerr := s.nixos.refuse(l.caller, a, r); aerr != nil {
 		return aerr
 	}
 	if r.RealName != nil {
-		if err := files.SetGECOS(a.Name, string(*r.RealName)); err != nil {
+		if err := l.files.SetGECOS(a.Name, string(*r.RealName)); err != nil {
 			return failed(err)
 		}
 	}
 	if r.Kind != nil && *r.Kind != a.Kind {
-		g, err := db.AdminGroup()
+		g, err := l.db.AdminGroup()
 		if err != nil {
 			return accounts.Errorf(accounts.ErrNoAdmins, "change what %s may do: %v", a.Name, err)
 		}
-		change := files.RemoveMember
+		change := l.files.RemoveMember
 		if *r.Kind == accounts.Admin {
-			change = files.AddMember
+			change = l.files.AddMember
 		}
 		if err := change(g.Name, a.Name); err != nil {
 			return failed(err)
 		}
 	}
 	if r.Hash != nil {
-		if err := files.SetPassword(a.Name, string(*r.Hash), s.day()); err != nil {
+		if err := l.files.SetPassword(a.Name, string(*r.Hash), s.day()); err != nil {
 			return failed(err)
 		}
 	}
-	return s.commit(ctx, files)
+	return s.commit(ctx, l.files)
 }
 
-func (s system) delete(ctx context.Context, files *pwfiles.Files, db accounts.Database, defs defaults, caller accounts.Account, r accounts.Delete) *accounts.Error {
-	a, aerr := person(db, r.Login)
+func (s system) delete(ctx context.Context, l locked, r accounts.Delete) *accounts.Error {
+	a, aerr := person(l.db, r.Login)
 	if aerr != nil {
 		return aerr
 	}
-	if a.UID == caller.UID {
+	if a.UID == l.caller.UID {
 		return accounts.Errorf(accounts.ErrOwnAccount, "%s is the account asking", a.Name)
 	}
-	if aerr := s.nixos.refuse(caller, a, r); aerr != nil {
+	if aerr := s.nixos.refuse(l.caller, a, r); aerr != nil {
 		return aerr
 	}
 	running, err := runsAs(s.proc, a.UID)
@@ -295,17 +306,17 @@ func (s system) delete(ctx context.Context, files *pwfiles.Files, db accounts.Da
 		if removeHome, err = checkHome(a.Home, a.UID); err != nil {
 			return failed(err)
 		}
-		if defs.mailDir != "" {
-			spool = filepath.Join(defs.mailDir, a.Name)
+		if l.defs.mailDir != "" {
+			spool = filepath.Join(l.defs.mailDir, a.Name)
 			if removeSpool, err = checkSpool(spool, a.UID); err != nil {
 				return failed(err)
 			}
 		}
 	}
-	if err := files.DeleteUser(a.Name); err != nil {
+	if err := l.files.DeleteUser(a.Name); err != nil {
 		return failed(err)
 	}
-	if err := files.Commit(); err != nil {
+	if err := l.files.Commit(); err != nil {
 		return failed(err)
 	}
 	errs := []error{forgetCached(ctx, s.nscd)}
