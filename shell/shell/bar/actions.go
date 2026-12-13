@@ -8,7 +8,6 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/pulse"
-	"github.com/stubbedev/lys/desktop/spawn"
 
 	"github.com/stubbedev/lys/shell/internal/audiolevel"
 	"github.com/stubbedev/lys/shell/service/brightness"
@@ -16,9 +15,6 @@ import (
 	"github.com/stubbedev/lys/shell/service/sessionctl"
 	"github.com/stubbedev/lys/shell/shell/powermenu"
 )
-
-// spawnQuiet runs a user's shell command line (a seam for tests).
-var spawnQuiet = spawn.Quiet
 
 // runClickAction dispatches one binding: brightness steps and toggles
 // drive every backlight natively, the shell's builtins run in-process,
@@ -107,11 +103,13 @@ type powerRunner struct {
 	sleep  func() config.SleepAction
 	invoke func(func())
 	toast  func(label, icon string)
+	// runShell runs a user's command line (ModuleContext.RunShell).
+	runShell func(line string)
 }
 
 func (r powerRunner) run(a powermenu.Action, cmd config.PowerCommand) {
 	if line, ok := cmd.Shell(); ok {
-		spawnQuiet(line)
+		r.runShell(line)
 		return
 	}
 	b, ok := cmd.Builtin()
@@ -146,7 +144,7 @@ func runShellBuiltin(ctx ModuleContext, cmd string) {
 		runAudioBuiltin(ctx, cmd, b)
 		return
 	}
-	spawnQuiet(cmd)
+	ctx.RunShell(cmd)
 }
 
 // splitBuiltin reports the verb of a `lys-shell <area> <verb> …` command,

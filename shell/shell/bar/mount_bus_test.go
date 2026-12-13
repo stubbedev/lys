@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -85,7 +86,7 @@ func TestMountMakesNoBlockingBusCallOnTheLoop(t *testing.T) {
 	t.Cleanup(func() { _ = session.Close() })
 	restoreWidgetTheme(t)
 	a := apptest.Run(t)
-	s := newShellStart(a, a.Session(), config.Defaults(), nil, session, testWall(t))
+	s := newShellStart(a, a.Session(), config.Defaults(), nil, session, testWall(t), spawn.New())
 	s.startServices(system)
 	t.Cleanup(func() {
 		apptest.On(a, func() bool { s.down.run(); return true })
@@ -180,7 +181,7 @@ func TestTheBarsMountWhileBlueZIsSilent(t *testing.T) {
 	}
 	restoreWidgetTheme(t)
 	a := apptest.Run(t)
-	s := newShellStart(a, a.Session(), config.Defaults(), nil, sessionBus.Conn(t), testWall(t))
+	s := newShellStart(a, a.Session(), config.Defaults(), nil, sessionBus.Conn(t), testWall(t), spawn.New())
 	t.Cleanup(func() {
 		released()
 		apptest.On(a, func() bool { s.down.run(); return true })

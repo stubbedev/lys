@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/shlex"
+	"github.com/stubbedev/lys/desktop/spawn"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -37,6 +38,8 @@ var AllDrunFields = []DrunField{
 
 // DrunConfig is drun's knobs (rofi's -drun-* family).
 type DrunConfig struct {
+	// Spawner starts what the mode runs.
+	Spawner *spawn.Spawner
 	// Categories shows only apps in these categories (empty = all).
 	Categories []string
 	// ExcludeCategories hides apps in these.
@@ -58,9 +61,11 @@ type DrunConfig struct {
 	IgnoredPrefixes []string
 }
 
-// DefaultDrunConfig is the drun mode without any flag or config.
-func DefaultDrunConfig() DrunConfig {
+// DefaultDrunConfig is the drun mode without any flag or config,
+// starting what it runs through sp.
+func DefaultDrunConfig(sp *spawn.Spawner) DrunConfig {
 	return DrunConfig{
+		Spawner:       sp,
 		MatchFields:   []DrunField{DrunFieldName, DrunFieldGeneric, DrunFieldExec, DrunFieldCategories, DrunFieldKeywords},
 		DisplayFormat: "{name} [<span weight='light' size='small'><i>({generic})</i></span>]",
 		MaxHistory:    25,
@@ -125,9 +130,9 @@ func (d *Drun) launch(e drunEntry) error {
 	case e.isLink:
 		return d.openLink(e.url)
 	case e.action != "":
-		return e.app.LaunchAction(e.action, launcher.AppContext(d.cfg.Terminal, ""))
+		return e.app.LaunchAction(e.action, launcher.AppContext(d.cfg.Spawner, d.cfg.Terminal, ""))
 	}
-	return e.app.Launch(launcher.AppContext(d.cfg.Terminal, ""))
+	return e.app.Launch(launcher.AppContext(d.cfg.Spawner, d.cfg.Terminal, ""))
 }
 
 // Load lists the apps (and links), frecency first, then by name.
@@ -172,7 +177,7 @@ func (d *Drun) Activate(ctx context.Context, target launcher.Target, kind launch
 		return launcher.ActionClose{}
 	}
 	if custom, ok := kind.(launcher.ActivateCustom); ok {
-		launcher.RunShell(custom.Text)
+		launcher.RunShell(d.cfg.Spawner, custom.Text)
 		return launcher.ActionClose{}
 	}
 	return launcher.ActionNothing{}
@@ -307,8 +312,8 @@ func drunVars(name, generic, exec, categories, comment string) map[string]string
 
 func (d *Drun) openLink(url string) error {
 	if strings.TrimSpace(d.cfg.URLLauncher) != "" {
-		launcher.RunShell(d.cfg.URLLauncher + " " + shlex.MustQuote(url))
+		launcher.RunShell(d.cfg.Spawner, d.cfg.URLLauncher+" "+shlex.MustQuote(url))
 		return nil
 	}
-	return launcher.Open(d.resolve(), url, d.cfg.Terminal, "")
+	return d.resolve().Open(url, launcher.AppContext(d.cfg.Spawner, d.cfg.Terminal, ""))
 }

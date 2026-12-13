@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/preview"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
@@ -101,8 +102,12 @@ type Deps struct {
 	FocusedOutput func() (string, bool)
 	// Emoji is the emoji table the grid shows (modes.AvailableEmoji).
 	Emoji func() []modes.Emoji
-	// FireHook runs a -on-* hook (engine.FireHook; a test seam).
+	// FireHook runs a -on-* hook (engine.FireHook through Spawner by
+	// default; a test seam).
 	FireHook func(command string, ctx engine.HookContext)
+	// Spawner starts what the launcher runs: the modes' commands and
+	// apps, and the hooks.
+	Spawner *spawn.Spawner
 	// QuickLook is where Quick Look opens its window
 	// (quicklook.Of), fitted to the output the session shows on;
 	// quicklook.None offers no Quick Look, and New refuses a nil one.
@@ -223,7 +228,8 @@ func New(d Deps) *Surface {
 		panic(fmt.Sprintf("launcher: Deps.QuickLook: %v", err))
 	}
 	if d.FireHook == nil {
-		d.FireHook = engine.FireHook
+		sp := d.Spawner
+		d.FireHook = func(command string, ctx engine.HookContext) { engine.FireHook(sp, command, ctx) }
 	}
 	if d.Emoji == nil {
 		d.Emoji = modes.AvailableEmoji
@@ -337,6 +343,7 @@ func (s *Surface) openSession(sess *launcheripc.Session) {
 	setup := buildSession(sess.Options, cfg, sess.Rows, setupDeps{
 		clipboard: s.d.Clipboard, vault: s.d.Vault, openHistory: s.d.OpenHistory,
 		files: func() modes.FileIndex { return s.files.get(cfg.Launcher.Search) }, showItem: s.d.ShowItem,
+		spawner: s.d.Spawner,
 	})
 	dialog := setup.ui.errorMessage != nil
 	var esess *engine.Session

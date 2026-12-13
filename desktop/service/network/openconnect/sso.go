@@ -24,6 +24,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/spawn"
 )
 
 // AnyConnect single sign-on through the system browser: the
@@ -377,8 +378,8 @@ func ssoWaitEnded(ctx context.Context) error {
 // openInBrowser opens the URL with the user's default browser of r, its
 // scheme's handler, rather than a configured one: the sign-in has to
 // land in the browser the user is already signed into their IdP with.
-func openInBrowser(r opener.Resolver, url string) error {
-	if err := r.Open(url, desktopentry.LaunchContext{}); err != nil {
+func openInBrowser(r opener.Resolver, spawner *spawn.Spawner, url string) error {
+	if err := r.Open(url, desktopentry.LaunchContext{Spawner: spawner}); err != nil {
 		log.Printf("vpn: cannot open a browser for the VPN sign-in: %v", err)
 		return authError("cannot open a browser to sign in with")
 	}

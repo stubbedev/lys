@@ -186,10 +186,11 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 		}
 		return terminal.Detect(cfg.Launcher.Terminal, os.Getenv)
 	}
-	opts := []app.Option{app.WithOpener(opener.Opener(opener.Shared().Wait, term))}
+	spawner := spawn.New()
+	opts := []app.Option{app.WithOpener(opener.SpawningOpener(opener.Shared().Wait, term, spawner))}
 	if session != nil {
 		opts = append(opts, app.WithSessionBus(session))
-		spawn.MoveScopesOn(session)
+		spawner.MoveScopesOn(session)
 	}
 	application := app.NewApplication(sess, opts...)
 	// lys-ui's Run serves the tree on the accessibility bus while the
@@ -212,7 +213,7 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 			log.Printf("bar: %v", err)
 		}
 	}()
-	s := newShellStart(application, sess, cfg, svc, session, clk)
+	s := newShellStart(application, sess, cfg, svc, session, clk, spawner)
 	defer s.down.run()
 	wall, stopWallpaper := wallpapershell.Launch(application, sess.Outputs(), cfg, session, sess)
 	defer stopWallpaper()
@@ -308,14 +309,17 @@ type shellStart struct {
 	err       error
 }
 
-func newShellStart(application *app.Application, sess shellSession, cfg *config.Config, svc *config.Service, session *dbus.Conn, clk *timeclock.Wall) *shellStart {
+func newShellStart(application *app.Application, sess shellSession, cfg *config.Config, svc *config.Service, session *dbus.Conn, clk *timeclock.Wall, spawner *spawn.Spawner) *shellStart {
 	s := &shellStart{
 		application: application, sess: sess, cfg: cfg, svc: svc, session: session,
 		current:    &atomic.Pointer[config.Config]{},
 		osdRef:     &atomic.Pointer[osd.Osd]{},
 		napReloads: make(chan struct{}, 1),
-		ctx:        ModuleContext{Config: cfg, App: application, Clock: clk, Region: sessionRegion(), gen: newMountGen()},
-		vpnSignIn:  openconnect.New(xdg.OS, opener.Shared().Wait),
+		ctx: ModuleContext{
+			Config: cfg, App: application, Clock: clk, Region: sessionRegion(), gen: newMountGen(),
+			Spawner: spawner, RunShell: spawner.Quiet,
+		},
+		vpnSignIn: openconnect.New(xdg.OS, opener.Shared().Wait, spawner),
 	}
 	s.current.Store(cfg)
 	s.down.add(s.ctx.gen.retire)
@@ -621,7 +625,7 @@ func (s *shellStart) mount() {
 			o.ShowToast(widgetipc.ToastRequest{Label: &label, Icon: &icon})
 		}
 	}
-	power := powerRunner{system: sessionctl.On(s.system), sleep: func() config.SleepAction { return current.Load().Idle.SuspendAction }, invoke: application.Invoke, toast: baseCtx.Toast}
+	power := powerRunner{system: sessionctl.On(s.system), sleep: func() config.SleepAction { return current.Load().Idle.SuspendAction }, invoke: application.Invoke, toast: baseCtx.Toast, runShell: baseCtx.RunShell}
 	baseCtx.RunPower = power.builtin
 	baseCtx.PowerMenu = powermenu.New(powermenu.Deps{
 		Config: current.Load,
@@ -755,7 +759,7 @@ func (s *shellStart) mount() {
 	// Notification popups render on one monitor, bar or not.
 	var popupHost *popups.Popups
 	if s.notifSvc != nil {
-		popupHost = popups.New(application, s.notifSvc, cfg, font, theme.Sheet, primaryFirst, notifyLook.Look)
+		popupHost = popups.New(application, s.notifSvc, cfg, font, theme.Sheet, primaryFirst, notifyLook.Look, s.ctx.Spawner)
 		s.ctx.Go(func() { popupHost.Run(s.ctx.Life()) })
 		s.down.add(followFocusInputs(application, s.ctx.Clock, s.notifSvc, s.ctx.ScreenShares, s.ctx.Recorder))
 	}
@@ -792,14 +796,17 @@ func (s *shellStart) mount() {
 	// The lock triggers (logind, lock-on-start, and `lys-shell lock`
 	// through Shell1) start `lys-login lock`, the login screen in its
 	// lock mode, as a process of its own.
-	locker, stopLock := lockclient.Start(s.system, current.Load, func() {
-		polls.setLocked(true)
-		if current.Load().Bitwarden.LockWithSession {
-			baseCtx.Bitwarden.lockVault()
-		}
-	}, func() {
-		polls.setLocked(false)
-		application.Invoke(prompts.unlocked)
+	locker, stopLock := lockclient.Start(s.system, s.ctx.Spawner, current.Load, lockclient.Events{
+		Locked: func() {
+			polls.setLocked(true)
+			if current.Load().Bitwarden.LockWithSession {
+				baseCtx.Bitwarden.lockVault()
+			}
+		},
+		Unlocked: func() {
+			polls.setLocked(false)
+			application.Invoke(prompts.unlocked)
+		},
 	})
 	s.down.add(stopLock)
 	s.starting.await(startupParts(bars.connectors(), s.ctx.Tray != nil), func() {

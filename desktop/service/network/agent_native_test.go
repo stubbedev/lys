@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/network/openconnect"
 	"github.com/stubbedev/lys/desktop/service/network/openconnect/openconnecttest"
+	"github.com/stubbedev/lys/desktop/spawn"
 )
 
 // The agent's withdrawal and budget contracts against the real
@@ -23,7 +24,7 @@ func serveNative(t *testing.T, budget time.Duration) (*agentFixture, *openconnec
 			return state
 		}
 		return ""
-	}, func() opener.Resolver { t.Error("a browser was opened"); return opener.Resolver{} })
+	}, func() opener.Resolver { t.Error("a browser was opened"); return opener.Resolver{} }, spawn.New())
 	f := startFakeNM(t)
 	conn := f.client()
 	agent := NewAgent()

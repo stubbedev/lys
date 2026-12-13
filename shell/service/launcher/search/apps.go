@@ -92,7 +92,7 @@ func (a *Apps) Load(_ context.Context, publish func([]Entry)) {
 // regardless when the action says so.
 func (a *Apps) launch(app *desktopentry.App, terminal bool) Outcome {
 	if !terminal || app.Terminal() {
-		if err := app.Launch(launcher.AppContext(a.env.Terminal, "")); err != nil {
+		if err := app.Launch(launcher.AppContext(a.env.Spawner, a.env.Terminal, "")); err != nil {
 			return failed(app.DisplayName(), err)
 		}
 		return Close{}
@@ -121,7 +121,7 @@ func (a *Apps) Actions(e Entry) []Action {
 	}}}
 	for _, action := range app.Actions() {
 		out = append(out, Action{Title: app.ActionName(action), Icon: "ld-play-symbolic", Run: func(context.Context) Outcome {
-			if err := app.LaunchAction(action, launcher.AppContext(a.env.Terminal, "")); err != nil {
+			if err := app.LaunchAction(action, launcher.AppContext(a.env.Spawner, a.env.Terminal, "")); err != nil {
 				return failed(app.ActionName(action), err)
 			}
 			return Close{}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fileuri"
@@ -25,12 +26,13 @@ import (
 type email struct {
 	conn    *dbus.Conn
 	resolve func() opener.Resolver
+	spawner *spawn.Spawner
 }
 
-func emailIface(conn *dbus.Conn, resolve func() opener.Resolver) dbusx.Interface {
+func emailIface(conn *dbus.Conn, resolve func() opener.Resolver, spawner *spawn.Spawner) dbusx.Interface {
 	return dbusx.Interface{
 		Name:    "org.freedesktop.impl.portal.Email",
-		Methods: email{conn, resolve},
+		Methods: email{conn, resolve, spawner},
 	}
 }
 
@@ -42,7 +44,7 @@ func (e email) ComposeEmail(handle dbus.ObjectPath, appID, parent string, option
 	}
 	defer c.end()
 	token, _ := optString(options, "activation_token")
-	if err := composeEmail(e.resolve(), options, token); err != nil {
+	if err := composeEmail(e.resolve(), e.spawner, options, token); err != nil {
 		warnf("email: %v", err)
 		return ResponseOther, Vardict{}, nil
 	}
@@ -54,9 +56,9 @@ const mailtoType = "x-scheme-handler/mailto"
 // errNoMailClient is a session with no default app for mailto: URIs.
 var errNoMailClient = errors.New("no application is the default for " + mailtoType)
 
-// composeEmail opens the request's compose window in the default mail
-// client of r, raised by token ("" for none).
-func composeEmail(r opener.Resolver, options Vardict, token string) error {
+// composeEmail opens the request's compose window through sp in the
+// default mail client of r, raised by token ("" for none).
+func composeEmail(r opener.Resolver, sp *spawn.Spawner, options Vardict, token string) error {
 	m, err := parseMessage(options)
 	if err != nil {
 		return err
@@ -72,6 +74,7 @@ func composeEmail(r opener.Resolver, options Vardict, token string) error {
 	ctx := desktopentry.LaunchContext{
 		ActivationToken: token,
 		Terminal:        func() (string, error) { return terminal.Detect("", os.Getenv) },
+		Spawner:         sp,
 	}
 	if err := l.start(app, ctx); err != nil {
 		return fmt.Errorf("compose with %s: %w", app.ID, err)

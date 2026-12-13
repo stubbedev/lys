@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/fileuri"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/spawn"
 )
 
 // Target is what Open opens: an absolute local path, or a URI with a
@@ -149,18 +150,24 @@ func (r Resolver) Open(target string, ctx desktopentry.LaunchContext) error {
 	return nil
 }
 
-// Opener is Open as a lys app's application opens with it
+// SpawningOpener is Open as a lys app's application opens with it
 // (app.WithOpener): uri with its default app in the resolver resolve
 // gives for each open (Shared().Wait, the last build), raised by
-// token, a Terminal=true app inside the terminal terminal finds. It
-// reports a target no app opens as unhandled, so the portal's app
-// chooser lets the user pick one.
-func Opener(resolve func() Resolver, terminal func() (string, error)) func(uri, token string) (bool, error) {
+// token, a Terminal=true app inside the terminal terminal finds, its
+// Exec started by spawner. It reports a target no app opens as
+// unhandled, so the portal's app chooser lets the user pick one.
+func SpawningOpener(resolve func() Resolver, terminal func() (string, error), spawner *spawn.Spawner) func(uri, token string) (bool, error) {
 	return func(uri, token string) (bool, error) {
-		err := resolve().Open(uri, desktopentry.LaunchContext{ActivationToken: token, Terminal: terminal})
+		err := resolve().Open(uri, desktopentry.LaunchContext{ActivationToken: token, Terminal: terminal, Spawner: spawner})
 		if _, none := errors.AsType[*NoHandlerError](err); none {
 			return false, nil
 		}
 		return true, err
 	}
+}
+
+// Opener is SpawningOpener with a Spawner of its own, for the mail
+// client, which builds none at its edge yet.
+func Opener(resolve func() Resolver, terminal func() (string, error)) func(uri, token string) (bool, error) {
+	return SpawningOpener(resolve, terminal, spawn.New())
 }

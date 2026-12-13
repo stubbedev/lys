@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/spawn"
 
 	"github.com/stubbedev/lys/shell/service/fileindex"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -28,7 +29,9 @@ type FileIndex interface {
 
 // FilesConfig is the files mode's knobs.
 type FilesConfig struct {
-	Index FileIndex
+	// Spawner starts what the mode runs.
+	Spawner *spawn.Spawner
+	Index   FileIndex
 	// Home shortens the folders shown to ~.
 	Home string
 	// Terminal runs a Terminal=true opener; empty autodetects.
@@ -56,8 +59,8 @@ type Files struct {
 // NewFiles builds the mode over cfg.Index.
 func NewFiles(cfg FilesConfig, resolve func() opener.Resolver) *Files {
 	if cfg.Open == nil {
-		terminal := cfg.Terminal
-		cfg.Open = func(path string) error { return openFile(resolve(), path, "", terminal) }
+		ctx := launcher.AppContext(cfg.Spawner, cfg.Terminal, "")
+		cfg.Open = func(path string) error { return openFile(resolve(), path, "", ctx) }
 	}
 	return &Files{cfg: cfg}
 }

@@ -65,7 +65,7 @@ func TestFireHookRunsDetachedWithoutAShell(t *testing.T) {
 	// have split it at the space and expanded nothing.
 	c := hookCtx()
 	c.Entry = out
-	FireHook("touch {entry}", c)
+	FireHook(testSpawner(t), "touch {entry}", c)
 	waittest.Until(t, func() bool {
 		_, err := os.Stat(out)
 		return err == nil

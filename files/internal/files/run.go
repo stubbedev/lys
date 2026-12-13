@@ -93,7 +93,8 @@ func Run(paths []string, mode Mode) error {
 	}
 	defer svc.Close()
 	term := func() (string, error) { return terminal.Detect(svc.Config().Launcher.Terminal, os.Getenv) }
-	started, err := apptheme.Start(program, svc, fontPx, app.WithOpener(opener.Opener(opener.Shared().Wait, term)))
+	spawner := spawn.New()
+	started, err := apptheme.Start(program, svc, fontPx, app.WithOpener(opener.SpawningOpener(opener.Shared().Wait, term, spawner)))
 	if err != nil {
 		return fmt.Errorf("files: %w", err)
 	}
@@ -123,7 +124,7 @@ func Run(paths []string, mode Mode) error {
 	}()
 	network := newNetwork(home, session)
 	defer network.Close()
-	h := &host{app: application, db: mime.System(), svc: svc, apps: opener.Shared(), activate: application.RequestActivationToken, start: spawn.Detached, getenv: os.Getenv}
+	h := &host{app: application, db: mime.System(), svc: svc, apps: opener.Shared(), activate: application.RequestActivationToken, spawner: spawner, start: spawner.Detached, getenv: os.Getenv}
 	defer h.work.Wait()
 	shown := make(chan struct{})
 	w := &window{app: application, theme: theme, host: h, shown: shown, presented: sync.OnceFunc(func() { close(shown) })}
@@ -360,10 +361,12 @@ type host struct {
 	svc *config.Service
 	// apps is the installed apps, indexed off the loop; activate mints
 	// an activation token for a launch, handing it to done on the loop;
-	// start starts a detached program; getenv reads the environment the
+	// spawner starts the apps it opens files in, start a detached
+	// program (spawner.Detached); getenv reads the environment the
 	// terminal is found in.
 	apps     *opener.Index
 	activate func(done func(token string, err error))
+	spawner  *spawn.Spawner
 	start    func(cmd *exec.Cmd, name string) error
 	getenv   func(string) string
 	work     sync.WaitGroup
@@ -447,7 +450,7 @@ func (h *host) Launch(a desktopentry.App, paths []string) {
 			log.Printf("files: open in %s without an activation token: %v", a.ID, err)
 		}
 		configured := h.svc.Config().Launcher.Terminal
-		ctx := desktopentry.LaunchContext{ActivationToken: token, Terminal: func() (string, error) { return terminal.Detect(configured, h.getenv) }}
+		ctx := desktopentry.LaunchContext{ActivationToken: token, Terminal: func() (string, error) { return terminal.Detect(configured, h.getenv) }, Spawner: h.spawner}
 		uris := make([]string, len(paths))
 		for i, p := range paths {
 			uris[i] = fileuri.FromPath(p)

@@ -3,6 +3,8 @@ package launcher
 import (
 	"log"
 	"strings"
+
+	"github.com/stubbedev/lys/desktop/spawn"
 )
 
 // Hooks are the commands run when something happens in the menu (rofi
@@ -82,9 +84,10 @@ func HookArgv(command string, ctx HookContext) []string {
 	return nil
 }
 
-// FireHook runs command with ctx substituted, detached. A blank command
-// does nothing; an unparseable one is logged and does nothing.
-func FireHook(command string, ctx HookContext) {
+// FireHook runs command with ctx substituted, detached through sp. A
+// blank command does nothing; an unparseable one is logged and does
+// nothing.
+func FireHook(sp *spawn.Spawner, command string, ctx HookContext) {
 	if command == "" {
 		return
 	}
@@ -95,5 +98,5 @@ func FireHook(command string, ctx HookContext) {
 		}
 		return
 	}
-	RunArgv(argv)
+	RunArgv(sp, argv)
 }

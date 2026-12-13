@@ -28,18 +28,15 @@ import (
 	"github.com/stubbedev/lys/shell/shell/powermenu"
 )
 
-// spawns records what reaches the shell instead of starting it.
-func spawns(t *testing.T) func() []string {
-	t.Helper()
+// spawns has run record what reaches the shell instead of starting it.
+func spawns(run *func(line string)) func() []string {
 	var mu sync.Mutex
 	var got []string
-	old := spawnQuiet
-	spawnQuiet = func(line string) {
+	*run = func(line string) {
 		mu.Lock()
 		defer mu.Unlock()
 		got = append(got, line)
 	}
-	t.Cleanup(func() { spawnQuiet = old })
 	return func() []string {
 		mu.Lock()
 		defer mu.Unlock()
@@ -100,10 +97,10 @@ func defaultBindingModule(ctx ModuleContext, name string) (Module, error) {
 
 func TestNoDefaultBindingStartsAProcess(t *testing.T) {
 	logtest.Capture(t)
-	spawned := spawns(t)
 	cfg := config.Defaults()
 	cfg.Recorder.OutputDirectory = t.TempDir()
 	ctx := servicedContext(t, cfg)
+	spawned := spawns(&ctx.RunShell)
 	for _, name := range config.BuiltinModules {
 		clicks := moduleBinding(string(name), cfg)
 		actions := []config.ClickAction{clicks.LeftClick, clicks.RightClick, clicks.MiddleClick, clicks.ScrollUp, clicks.ScrollDown}
@@ -124,10 +121,10 @@ func TestNoDefaultBindingStartsAProcess(t *testing.T) {
 }
 
 func TestNoDefaultPowerCommandStartsAProcess(t *testing.T) {
-	spawned := spawns(t)
 	t.Setenv(wmipc.SocketEnv, "")
 	fake := logindtest.Start(t, logindtest.Config{Display: "2"})
 	r := powerRunner{system: sessionctl.On(fake.Bus.Conn(t)), sleep: func() config.SleepAction { return config.SleepActionSuspend }, invoke: func(fn func()) { fn() }}
+	spawned := spawns(&r.runShell)
 	p := config.DefaultsPower()
 	for _, a := range []powermenu.Action{powermenu.Lock, powermenu.LogOut, powermenu.Suspend, powermenu.Reboot, powermenu.ShutDown} {
 		b, ok := a.Command(p).Builtin()
@@ -168,8 +165,8 @@ func TestThePowerMenusSuspendSleepsTheWayTheLiveIdleConfigSays(t *testing.T) {
 }
 
 func TestAUserPowerCommandRunsThroughTheShell(t *testing.T) {
-	spawned := spawns(t)
 	r := powerRunner{system: sessionctl.On(nil), invoke: func(fn func()) { fn() }}
+	spawned := spawns(&r.runShell)
 	r.run(powermenu.Lock, config.ShellPowerCommand("swaylock -f"))
 	r.run(powermenu.Lock, config.PowerCommand{})
 	if got := spawned(); !slices.Equal(got, []string{"swaylock -f"}) {
@@ -234,9 +231,9 @@ func TestTheRecorderBuiltinsDriveTheRecorder(t *testing.T) {
 }
 
 func TestABuiltinWithoutItsServiceDoesNothing(t *testing.T) {
-	spawned := spawns(t)
 	log := logtest.Capture(t)
 	ctx := newTestContext(t, config.Defaults())
+	spawned := spawns(&ctx.RunShell)
 	for _, b := range config.ShellBuiltins() {
 		runBuiltin(ctx, b)
 	}

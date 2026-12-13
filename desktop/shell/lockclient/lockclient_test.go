@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/spawn"
 )
 
 const quietWindow = 50 * time.Millisecond
@@ -76,7 +77,7 @@ type rig struct {
 func newRig(t *testing.T, enabled bool, plan ...string) *rig {
 	t.Helper()
 	r := &rig{plan: plan, ended: make(chan error, 16), hint: true}
-	r.c = New(func() bool { return enabled }, func() { r.locked.Add(1) }, func() (bool, error) {
+	r.c = New(spawn.New(), func() bool { return enabled }, func() { r.locked.Add(1) }, func() (bool, error) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		return r.hint, nil
@@ -254,7 +255,7 @@ func TestStartReturnsWhileLogindIsSilent(t *testing.T) {
 	cfg.Login.Lock.LockOnStart = false
 	current := func() *config.Config { return cfg }
 	system := bus.Conn(t)
-	_, stop := Start(system, current, func() {}, func() {})
+	_, stop := Start(system, spawn.New(), current, Events{})
 	stop()
 	if err := system.BusObject().Call("org.freedesktop.DBus.GetId", 0).Err; err != nil {
 		t.Fatalf("the lock client closed the shared connection: %v", err)
@@ -267,7 +268,7 @@ func TestLogindLockSignalStartsTheLock(t *testing.T) {
 	cfg.Login.Lock.Enabled = true
 	cfg.Login.Lock.LockOnStart = false
 	r := &rig{plan: []string{"unlock"}, ended: make(chan error, 16)}
-	c, stop := Start(fake.Bus.Conn(t), func() *config.Config { return cfg }, func() {}, func() {})
+	c, stop := Start(fake.Bus.Conn(t), spawn.New(), func() *config.Config { return cfg }, Events{})
 	t.Cleanup(stop)
 	c.mu.Lock()
 	c.program = os.Args[0]
@@ -362,7 +363,7 @@ func TestStartKeepsNoStandbyUntilItsCallerWarms(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	cfg := config.Defaults()
 	cfg.Login.Lock.LockOnStart = false
-	c, stop := Start(nil, func() *config.Config { return cfg }, func() {}, func() {})
+	c, stop := Start(nil, spawn.New(), func() *config.Config { return cfg }, Events{})
 	t.Cleanup(stop)
 	time.Sleep(quietWindow)
 	if got, err := os.ReadFile(calls); err == nil {

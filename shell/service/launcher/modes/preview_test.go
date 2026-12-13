@@ -28,7 +28,7 @@ func factValues(p launcher.Preview) map[string]string {
 // A window row previews its picture with its title, application and
 // workspace beside it; a row past the list has none.
 func TestAWindowRowPreviewsItsPictureTitleAppAndWorkspace(t *testing.T) {
-	w := &Window{cfg: DefaultWindowConfig(), windows: []WindowInfo{{ID: "1", Title: "notes.md", Class: "foot", Workspace: "3"}}}
+	w := &Window{cfg: DefaultWindowConfig(testSpawner(t)), windows: []WindowInfo{{ID: "1", Title: "notes.md", Class: "foot", Workspace: "3"}}}
 	p, ok := w.RowPreview(0)
 	if !ok || p.Image == nil {
 		t.Fatalf("preview %+v, %v: want a capture", p, ok)

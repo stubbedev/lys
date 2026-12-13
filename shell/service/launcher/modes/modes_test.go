@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/desktop/pango"
 	"github.com/stubbedev/lys/desktop/service/clipboard"
 	"github.com/stubbedev/lys/desktop/service/clipboard/historybudget"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/wmipc"
@@ -195,7 +196,7 @@ func TestRunLoadForAnEndedSessionScansAndAsksNothing(t *testing.T) {
 		return nil, errors.New("the history of an ended session")
 	})
 	defer func() { _ = h.Close() }()
-	cfg := DefaultRunConfig()
+	cfg := DefaultRunConfig(testSpawner(t))
 	cfg.ListCommand = "touch " + listed
 	ctx, cancel := context.WithCancel(bg)
 	cancel()
@@ -208,7 +209,7 @@ func TestRunLoadForAnEndedSessionScansAndAsksNothing(t *testing.T) {
 	if _, err := os.Stat(listed); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("an ended session's load ran the list command: %v", err)
 	}
-	live := NewRun(DefaultRunConfig(), nil)
+	live := NewRun(DefaultRunConfig(testSpawner(t)), nil)
 	live.Load(bg)
 	if !slices.Contains(live.commands, "mytool") {
 		t.Errorf("a live session's load listed %v, want mytool among them", live.commands)
@@ -228,7 +229,7 @@ func TestRunRecordsLaunchesUnlessIgnored(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = h.Close() }()
-	cfg := DefaultRunConfig()
+	cfg := DefaultRunConfig(testSpawner(t))
 	cfg.RunCommand = "true {cmd}"
 	cfg.IgnoredPrefixes = []string{"secret"}
 	r := NewRun(cfg, h)
@@ -243,7 +244,7 @@ func TestRunRecordsLaunchesUnlessIgnored(t *testing.T) {
 }
 
 func TestDrunCategoryFiltering(t *testing.T) {
-	cfg := DefaultDrunConfig()
+	cfg := DefaultDrunConfig(testSpawner(t))
 	if !categoryAllowed("Network;WebBrowser;", cfg) {
 		t.Error("no filter allows all")
 	}
@@ -281,7 +282,7 @@ func TestDrunListsAppsAndLinks(t *testing.T) {
 	write("b.desktop", "[Desktop Entry]\nType=Application\nName=Beta & Co\nGenericName=Tool\nExec=mytool\nIcon=beta\n")
 	write("a.desktop", "[Desktop Entry]\nType=Application\nName=Alpha\nExec=mytool\nNoDisplay=true\n")
 	write("link.desktop", "[Desktop Entry]\nType=Link\nName=Example\nURL=https://example.com\n")
-	d := NewDrun(DefaultDrunConfig(), nil, opener.Scan)
+	d := NewDrun(DefaultDrunConfig(testSpawner(t)), nil, opener.Scan)
 	d.dirs = []string{dir}
 	st := d.Load(bg)
 	if len(st.Items) != 2 || !st.MarkupRows {
@@ -333,14 +334,14 @@ func TestHyprlandClientsParse(t *testing.T) {
 }
 
 func TestWindowFormatAndMatchText(t *testing.T) {
-	item := windowItem(WindowInfo{ID: "0x1", Title: "README.md - vim", Class: "foot", Workspace: "3"}, DefaultWindowConfig())
+	item := windowItem(WindowInfo{ID: "0x1", Title: "README.md - vim", Class: "foot", Workspace: "3"}, DefaultWindowConfig(testSpawner(t)))
 	if item.Display != "3   foot   README.md - vim" || item.MatchText != "README.md - vim foot" || item.Icon != launcher.IconName("foot") {
 		t.Errorf("item = %+v", item)
 	}
 }
 
 func TestWindowModeWithoutACompositorIsEmpty(t *testing.T) {
-	w := &Window{cfg: DefaultWindowConfig()}
+	w := &Window{cfg: DefaultWindowConfig(testSpawner(t))}
 	st := w.Load(bg)
 	if len(st.Items) != 0 || !st.NoCustom || st.Prompt != "window" {
 		t.Errorf("state = %+v", st)
@@ -479,7 +480,7 @@ func TestHiddenFilesShownWhenEnabled(t *testing.T) {
 
 func TestFileBrowserNavigates(t *testing.T) {
 	dir := fbFixture(t)
-	cfg := DefaultFileBrowserConfig()
+	cfg := DefaultFileBrowserConfig(testSpawner(t))
 	cfg.Directory = dir
 	f := NewFileBrowser(cfg, opener.Scan)
 	st := f.Load(bg)
@@ -507,7 +508,7 @@ func TestFileBrowserExpandsAndShowsHomeByWholeElements(t *testing.T) {
 		}
 	}
 	t.Setenv("HOME", home)
-	cfg := DefaultFileBrowserConfig()
+	cfg := DefaultFileBrowserConfig(testSpawner(t))
 	cfg.Directory = "~/docs"
 	if got := NewFileBrowser(cfg, opener.Scan).Load(bg).Prompt; got != "~/docs" {
 		t.Errorf("~/docs shows as %q", got)
@@ -1055,4 +1056,11 @@ func TestCalcResultsKeepTenDecimalsShownAndPlain(t *testing.T) {
 			t.Errorf("de ShowResult(%v) = %q, want %q", c.v, got, c.shown)
 		}
 	}
+}
+
+func testSpawner(t *testing.T) *spawn.Spawner {
+	t.Helper()
+	sp := spawn.New()
+	t.Cleanup(sp.Settle)
+	return sp
 }

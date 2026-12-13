@@ -21,7 +21,15 @@ import (
 
 const scopeTimeout = 5 * time.Second
 
-var scopes = &scopeMover{timeout: scopeTimeout}
+// Spawner starts a process's commands, each in a session and a systemd
+// scope of its own. It keeps the session bus connection the scope
+// moves ask on, so a process makes one and starts everything through
+// it.
+type Spawner struct{ scopes *scopeMover }
+
+// New is a Spawner whose scope moves open a session bus connection of
+// their own when first needed (MoveScopesOn hands it one instead).
+func New() *Spawner { return &Spawner{scopes: &scopeMover{timeout: scopeTimeout}} }
 
 // Slice is the systemd user slice a scope runs under: AppSlice for the
 // user's applications, SessionSlice for the session's own components.
@@ -45,9 +53,9 @@ func (s Slice) String() string {
 
 // Detached starts cmd with no stdio in a session and a systemd scope of its
 // own under AppSlice, named for name, and reaps it in the background.
-func Detached(cmd *exec.Cmd, name string) error {
+func (s *Spawner) Detached(cmd *exec.Cmd, name string) error {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
-	if err := Scoped(cmd, name, AppSlice); err != nil {
+	if err := s.Scoped(cmd, name, AppSlice); err != nil {
 		return err
 	}
 	go func() { _ = cmd.Wait() }()
@@ -58,7 +66,7 @@ func Detached(cmd *exec.Cmd, name string) error {
 // slice in the background, for the caller to wait on; the error is a
 // failure to start, or a test binary lib/testhome did not isolate, whose
 // programs and session bus would be the host's.
-func Scoped(cmd *exec.Cmd, name string, slice Slice) error {
+func (s *Spawner) Scoped(cmd *exec.Cmd, name string, slice Slice) error {
 	if err := isolation.Check(); err != nil {
 		return fmt.Errorf("spawn: start %s: %w", name, err)
 	}
@@ -67,8 +75,8 @@ func Scoped(cmd *exec.Cmd, name string, slice Slice) error {
 		return err
 	}
 	pid := cmd.Process.Pid
-	scopes.moves.Go(func() {
-		if err := scopes.move(pid, name, slice); err != nil {
+	s.scopes.moves.Go(func() {
+		if err := s.scopes.move(pid, name, slice); err != nil {
 			log.Printf("spawn: %s runs in the shell's cgroup and stops with it: %v", name, err)
 		}
 	})
@@ -78,13 +86,13 @@ func Scoped(cmd *exec.Cmd, name string, slice Slice) error {
 // Settle waits for the scope moves of every command started so far to
 // end, each within its own deadline: for a program that exits once it
 // started them, so they are in scopes of their own before it ends.
-func Settle() { scopes.moves.Wait() }
+func (s *Spawner) Settle() { s.scopes.moves.Wait() }
 
-// MoveScopesOn has the scope moves of the commands this process starts
-// from now on ask on conn, a session bus connection the process already
-// holds, instead of on a connection of their own. Should conn close, the
-// next move opens one.
-func MoveScopesOn(conn *dbus.Conn) { scopes.use(conn) }
+// MoveScopesOn has the scope moves of the commands s starts from now on
+// ask on conn, a session bus connection the process already holds,
+// instead of on a connection of their own. Should conn close, the next
+// move opens one.
+func (s *Spawner) MoveScopesOn(conn *dbus.Conn) { s.scopes.use(conn) }
 
 type scopeMover struct {
 	timeout time.Duration

@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/barview"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/hibernate"
 	"github.com/stubbedev/lys/lib/render"
@@ -116,7 +117,7 @@ func Run(page, setting string) error {
 		readAccounts:      accounts.ReadDatabase,
 		changeAccount:     changeAccountOver(dialSystemBus),
 		currentAccount:    useraccount.Current,
-		openURI:           openWithDefaultApp,
+		openURI:           openWithDefaultApp(spawn.New()),
 		i2c:               system.i2cAccess,
 		hibernation:       func() ([]hibernate.Blocker, error) { return hibernate.Blockers(os.DirFS("/")) },
 		mailAccounts:      openMailAccounts,

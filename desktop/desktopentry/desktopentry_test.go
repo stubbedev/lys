@@ -13,6 +13,8 @@ import (
 	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/waittest"
+
+	"github.com/stubbedev/lys/desktop/spawn"
 )
 
 func write(t *testing.T, dir, rel, body string) string {
@@ -262,6 +264,7 @@ func TestExpandExecOverFiles(t *testing.T) {
 // cannot take fails that launch alone, named in the error.
 func TestOpenAllRunsOnceForAListAndOnceAFileOtherwise(t *testing.T) {
 	dbustest.Session(t)
+	sp := testSpawner(t)
 	bin, out := t.TempDir(), t.TempDir()
 	fdtest.WriteExecutable(t, filepath.Join(bin, "rectool"), []byte("#!/bin/sh\nfor a; do printf '[%s]' \"$a\"; done > \""+out+"/$$\"\n"))
 	t.Setenv("PATH", bin+":/bin:/usr/bin:"+os.Getenv("PATH"))
@@ -296,22 +299,57 @@ func TestOpenAllRunsOnceForAListAndOnceAFileOtherwise(t *testing.T) {
 	}
 	uris := []string{"file:///tmp/a", "file:///tmp/b%20c"}
 	list, _ := FindApp([]string{dir}, "list.desktop", nil)
-	if err := list.OpenAll(uris, LaunchContext{}); err != nil {
+	if err := list.OpenAll(uris, LaunchContext{Spawner: sp}); err != nil {
 		t.Fatal(err)
 	}
 	if got := runs(1); !slices.Equal(got, []string{"[/tmp/a][/tmp/b c]"}) {
 		t.Errorf("a list Exec ran %q, want one run with both files", got)
 	}
 	single, _ := FindApp([]string{dir}, "single.desktop", nil)
-	err := single.OpenAll(append(uris, "https://example.com/x"), LaunchContext{})
+	err := single.OpenAll(append(uris, "https://example.com/x"), LaunchContext{Spawner: sp})
 	if err == nil || !strings.Contains(err.Error(), "https://example.com/x") {
 		t.Errorf("a single-file Exec given a remote URI = %v, want an error naming it", err)
 	}
 	if got := runs(2); !slices.Equal(got, []string{"[/tmp/a]", "[/tmp/b c]"}) {
 		t.Errorf("a single-file Exec ran %q, want one run per local file", got)
 	}
-	if err := single.OpenAll(nil, LaunchContext{}); err == nil {
+	if err := single.OpenAll(nil, LaunchContext{Spawner: sp}); err == nil {
 		t.Error("opening nothing ran the app")
+	}
+}
+
+func testSpawner(t *testing.T) *spawn.Spawner {
+	t.Helper()
+	sp := spawn.New()
+	t.Cleanup(sp.Settle)
+	return sp
+}
+
+// An entry that has to run its Exec opens nothing with no Spawner to
+// start it, and says so.
+func TestLaunchWithNoSpawnerRunsNothing(t *testing.T) {
+	dbustest.Session(t)
+	bin := t.TempDir()
+	marker := filepath.Join(t.TempDir(), "ran")
+	fdtest.WriteExecutable(t, filepath.Join(bin, "marktool"), []byte("#!/bin/sh\ntouch \""+marker+"\"\n"))
+	t.Setenv("PATH", bin+":/bin:/usr/bin:"+os.Getenv("PATH"))
+	dir := t.TempDir()
+	write(t, dir, "mark.desktop", "[Desktop Entry]\nType=Application\nName=Mark\nExec=marktool\n")
+	a, ok := FindApp([]string{dir}, "mark.desktop", nil)
+	if !ok {
+		t.Fatal("fixture app not found")
+	}
+	for name, launch := range map[string]func() error{
+		"Launch":     func() error { return a.Launch(LaunchContext{}) },
+		"LaunchArgs": func() error { return a.LaunchArgs([]string{"-x"}, LaunchContext{}) },
+		"OpenAll":    func() error { return a.OpenAll([]string{"file:///tmp/a"}, LaunchContext{}) },
+	} {
+		if err := launch(); !errors.Is(err, ErrNoSpawner) || !strings.Contains(err.Error(), "mark.desktop") {
+			t.Errorf("%s with no spawner = %v, want ErrNoSpawner naming the entry", name, err)
+		}
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Errorf("an entry with no spawner ran: %v", err)
 	}
 }
 
@@ -355,6 +393,7 @@ func TestInstalledListsAppsAndLinks(t *testing.T) {
 
 func TestLaunchRunsTheExecDetached(t *testing.T) {
 	dbustest.Session(t)
+	sp := testSpawner(t)
 	bin := t.TempDir()
 	marker := filepath.Join(t.TempDir(), "ran")
 	script := filepath.Join(bin, "marktool")
@@ -366,7 +405,7 @@ func TestLaunchRunsTheExecDetached(t *testing.T) {
 	if !ok {
 		t.Fatal("fixture app not found")
 	}
-	if err := a.Launch(LaunchContext{}); err != nil {
+	if err := a.Launch(LaunchContext{Spawner: sp}); err != nil {
 		t.Fatal(err)
 	}
 	waittest.Until(t, func() bool {
@@ -381,6 +420,7 @@ func TestLaunchRunsTheExecDetached(t *testing.T) {
 // never run bare.
 func TestLaunchRunsATerminalEntryInTheTerminal(t *testing.T) {
 	dbustest.Session(t)
+	sp := testSpawner(t)
 	bin := t.TempDir()
 	work := t.TempDir()
 	marker := filepath.Join(t.TempDir(), "ran")
@@ -392,7 +432,7 @@ func TestLaunchRunsATerminalEntryInTheTerminal(t *testing.T) {
 	if !ok {
 		t.Fatal("fixture app not found")
 	}
-	ctx := LaunchContext{ActivationToken: "tok", Terminal: func() (string, error) { return "termtool", nil }}
+	ctx := LaunchContext{Spawner: sp, ActivationToken: "tok", Terminal: func() (string, error) { return "termtool", nil }}
 	if err := a.Launch(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -402,11 +442,11 @@ func TestLaunchRunsATerminalEntryInTheTerminal(t *testing.T) {
 		return err == nil && string(data) == want
 	}, "the terminal to record the expanded command")
 
-	if err := a.Launch(LaunchContext{}); err == nil {
+	if err := a.Launch(LaunchContext{Spawner: sp}); err == nil {
 		t.Error("a terminal entry ran with no terminal to run in")
 	}
 	refused := errors.New("no terminal here")
-	if err := a.Launch(LaunchContext{Terminal: func() (string, error) { return "", refused }}); !errors.Is(err, refused) {
+	if err := a.Launch(LaunchContext{Spawner: sp, Terminal: func() (string, error) { return "", refused }}); !errors.Is(err, refused) {
 		t.Errorf("a terminal that cannot be found launched with %v, want %v", err, refused)
 	}
 }
@@ -417,6 +457,7 @@ func TestLaunchRunsATerminalEntryInTheTerminal(t *testing.T) {
 // action runs bare.
 func TestLaunchActionRunsATerminalEntrysActionInTheTerminal(t *testing.T) {
 	dbustest.Session(t)
+	sp := testSpawner(t)
 	bin := t.TempDir()
 	work := t.TempDir()
 	marker := filepath.Join(t.TempDir(), "ran")
@@ -441,17 +482,17 @@ func TestLaunchActionRunsATerminalEntrysActionInTheTerminal(t *testing.T) {
 	if !ok {
 		t.Fatal("fixture app not found")
 	}
-	ctx := LaunchContext{ActivationToken: "tok", Terminal: func() (string, error) { return "termtool", nil }}
+	ctx := LaunchContext{Spawner: sp, ActivationToken: "tok", Terminal: func() (string, error) { return "termtool", nil }}
 	if err := a.LaunchAction("tree", ctx); err != nil {
 		t.Fatal(err)
 	}
 	ran("[-e][top][--tree]|"+work+"|tok\n", "the terminal to record the action's command")
 
-	if err := a.LaunchAction("tree", LaunchContext{}); err == nil || !strings.Contains(err.Error(), "none was given to run its action tree in") {
+	if err := a.LaunchAction("tree", LaunchContext{Spawner: sp}); err == nil || !strings.Contains(err.Error(), "none was given to run its action tree in") {
 		t.Errorf("a terminal entry's action ran with no terminal to run in: %v", err)
 	}
 	refused := errors.New("no terminal here")
-	if err := a.LaunchAction("tree", LaunchContext{Terminal: func() (string, error) { return "", refused }}); !errors.Is(err, refused) {
+	if err := a.LaunchAction("tree", LaunchContext{Spawner: sp, Terminal: func() (string, error) { return "", refused }}); !errors.Is(err, refused) {
 		t.Errorf("a terminal that cannot be found ran the action with %v, want %v", err, refused)
 	}
 
@@ -470,6 +511,7 @@ func TestLaunchActionRunsATerminalEntrysActionInTheTerminal(t *testing.T) {
 // terminal entry with no terminal to run in is refused, never run bare.
 func TestLaunchArgsAppendsArgumentsToTheExec(t *testing.T) {
 	dbustest.Session(t)
+	sp := testSpawner(t)
 	bin := t.TempDir()
 	marker := filepath.Join(t.TempDir(), "ran")
 	fdtest.WriteExecutable(t, filepath.Join(bin, "argtool"), []byte("#!/bin/sh\nfor a; do printf '[%s]' \"$a\"; done > \""+marker+"\"\necho \"|$XDG_ACTIVATION_TOKEN\" >> \""+marker+"\"\n"))
@@ -481,7 +523,7 @@ func TestLaunchArgsAppendsArgumentsToTheExec(t *testing.T) {
 	if !ok {
 		t.Fatal("fixture app not found")
 	}
-	if err := a.LaunchArgs([]string{"-compose", "to='a b',x=1"}, LaunchContext{ActivationToken: "tok"}); err != nil {
+	if err := a.LaunchArgs([]string{"-compose", "to='a b',x=1"}, LaunchContext{Spawner: sp, ActivationToken: "tok"}); err != nil {
 		t.Fatal(err)
 	}
 	want := "[--name][x][-compose][to='a b',x=1]|tok\n"
@@ -494,7 +536,7 @@ func TestLaunchArgsAppendsArgumentsToTheExec(t *testing.T) {
 	if !ok {
 		t.Fatal("terminal fixture app not found")
 	}
-	if err := term.LaunchArgs([]string{"-x"}, LaunchContext{}); err == nil {
+	if err := term.LaunchArgs([]string{"-x"}, LaunchContext{Spawner: sp}); err == nil {
 		t.Error("a terminal entry ran with no terminal to run in")
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx/dbusxtest"
@@ -70,7 +71,7 @@ func newRigOn(t *testing.T, bus *dbustest.Bus, edit func(*Backend)) *rig {
 	cfg := config.Load(t.TempDir(), config.DiscardDiagnostics)
 	client := bus.Conn(t)
 	signals, _ := dbusxtest.Signals(t, client, 64, dbus.WithMatchObjectPath(ObjectPath))
-	b := New(bus.Conn(t), cfg)
+	b := New(bus.Conn(t), cfg, spawn.New())
 	b.account = userdbAccount(t, testUser(t))
 	if edit != nil {
 		edit(b)
@@ -574,7 +575,7 @@ func TestServeRefusesAnOwnedName(t *testing.T) {
 	if _, err := other.RequestName(BusName, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(bus.Conn(t), config.Load(t.TempDir(), config.DiscardDiagnostics)).Serve(); err == nil {
+	if _, err := New(bus.Conn(t), config.Load(t.TempDir(), config.DiscardDiagnostics), spawn.New()).Serve(); err == nil {
 		t.Error("a second backend took an owned name")
 	}
 }
@@ -747,7 +748,7 @@ func TestAStoppedBackendLeavesItsConnectionWithoutMatchRules(t *testing.T) {
 	t.Setenv(wmipc.SocketEnv, "")
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
-	stop, err := New(conn, config.Load(t.TempDir(), config.DiscardDiagnostics)).Serve()
+	stop, err := New(conn, config.Load(t.TempDir(), config.DiscardDiagnostics), spawn.New()).Serve()
 	if err != nil {
 		t.Fatal(err)
 	}

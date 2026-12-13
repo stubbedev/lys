@@ -42,7 +42,6 @@ func untouched(t *testing.T) session {
 			t.Error("the terminal was asked")
 			return "", errors.New("no terminal")
 		},
-		settle: func() { t.Error("a started app was waited for") },
 		portal: func(string) error {
 			t.Error("the portal was asked")
 			return nil
@@ -134,7 +133,7 @@ func newDesktop(t *testing.T) *desktop {
 			t.Error("the terminal was asked")
 			return "", errors.New("no terminal")
 		},
-		settle: spawn.Settle,
+		spawner: spawn.New(),
 		portal: func(uri string) error {
 			d.portaled = append(d.portaled, uri)
 			return nil

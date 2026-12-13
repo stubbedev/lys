@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/wmipc"
 
@@ -30,7 +31,7 @@ func mounted(t *testing.T) []string {
 	t.Helper()
 	t.Setenv(wmipc.SocketEnv, "")
 	var names []string
-	for _, iface := range New(nil, config.Load("", config.DiscardDiagnostics)).interfaces() {
+	for _, iface := range New(nil, config.Load("", config.DiscardDiagnostics), spawn.New()).interfaces() {
 		if name, ok := strings.CutPrefix(iface.Name, implPrefix); ok {
 			names = append(names, name)
 		}
@@ -147,7 +148,7 @@ func TestInputCaptureIsDeclaredForLysWMAlone(t *testing.T) {
 func TestVersionOnlyWhereTheSpecDefinesOne(t *testing.T) {
 	versioned := []string{"Clipboard", "DynamicLauncher", "GlobalShortcuts", "InputCapture", "Notification", "RemoteDesktop", "ScreenCast", "Screenshot", "Secret", "Settings", "Usb"}
 	t.Setenv(wmipc.SocketEnv, "")
-	b := New(nil, config.Load("", config.DiscardDiagnostics))
+	b := New(nil, config.Load("", config.DiscardDiagnostics), spawn.New())
 	b.input = newInputCapture(nil, b.sessions, nil, nil, nil)
 	for _, iface := range b.interfaces() {
 		name := strings.TrimPrefix(iface.Name, implPrefix)

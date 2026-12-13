@@ -8,11 +8,15 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/spawn"
+
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
 // SSHConfig is the ssh mode's knobs (rofi's -ssh-* family).
 type SSHConfig struct {
+	// Spawner starts what the mode runs.
+	Spawner *spawn.Spawner
 	// Client is the ssh binary.
 	Client string
 	// Command is the connect template ({terminal}, {ssh-client},
@@ -27,9 +31,10 @@ type SSHConfig struct {
 	MaxHistory uint32
 }
 
-// DefaultSSHConfig is the ssh mode without any flag or config.
-func DefaultSSHConfig() SSHConfig {
-	return SSHConfig{Client: "ssh", Command: "{terminal} -e {ssh-client} {host}", ParseKnownHosts: true, MaxHistory: 25}
+// DefaultSSHConfig is the ssh mode without any flag or config, starting
+// its connections through sp.
+func DefaultSSHConfig(sp *spawn.Spawner) SSHConfig {
+	return SSHConfig{Spawner: sp, Client: "ssh", Command: "{terminal} -e {ssh-client} {host}", ParseKnownHosts: true, MaxHistory: 25}
 }
 
 // SSH connects to known hosts in a terminal.
@@ -54,7 +59,7 @@ func (s *SSH) connect(host string) error {
 	if err != nil {
 		return fmt.Errorf("connect to %s in a terminal: %w", host, err)
 	}
-	launcher.RunShell(command)
+	launcher.RunShell(s.cfg.Spawner, command)
 	if s.history == nil {
 		return nil
 	}

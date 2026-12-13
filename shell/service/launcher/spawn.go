@@ -7,29 +7,28 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
-	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
 )
 
-// RunShell spawns `sh -c command`, detached.
+// RunShell spawns `sh -c command` through sp, detached.
 // Failures are logged, not returned: the surface has already closed by
 // the time a child could fail. A blank command runs nothing.
-func RunShell(command string) {
+func RunShell(sp *spawn.Spawner, command string) {
 	if strings.TrimSpace(command) == "" {
 		return
 	}
-	if err := spawn.Detached(exec.Command("sh", "-c", command), strings.Fields(command)[0]); err != nil { //nolint:gosec // the user's own launcher command
+	if err := sp.Detached(exec.Command("sh", "-c", command), strings.Fields(command)[0]); err != nil { //nolint:gosec // the user's own launcher command
 		log.Printf("launcher: spawn %q failed: %v", command, err)
 	}
 }
 
-// RunArgv spawns an argv directly, no shell, detached.
-func RunArgv(argv []string) {
+// RunArgv spawns an argv through sp directly, no shell, detached.
+func RunArgv(sp *spawn.Spawner, argv []string) {
 	if len(argv) == 0 {
 		return
 	}
-	if err := spawn.Detached(exec.Command(argv[0], argv[1:]...), argv[0]); err != nil { //nolint:gosec // an argv the user configured
+	if err := sp.Detached(exec.Command(argv[0], argv[1:]...), argv[0]); err != nil { //nolint:gosec // an argv the user configured
 		log.Printf("launcher: spawn %q failed: %v", argv, err)
 	}
 }
@@ -67,22 +66,15 @@ func RenderInTerminal(template, configured string, values map[string]string) (st
 	return rendered, nil
 }
 
-// Open opens target, an absolute path or a URI, with the default app r
-// resolves for its mimetype, handing the app token to raise its window ("" hands
-// none). A Terminal=true app runs inside the terminal terminal.Detect
-// resolves from configured, which is asked only for such an app: with no terminal the
-// error wraps its *terminal.NotFoundError.
-func Open(r opener.Resolver, target, configured, token string) error {
-	return r.Open(target, AppContext(configured, token))
-}
-
-// AppContext is what the shell starts a desktop entry with: token raises
-// its window ("" hands none), and a Terminal=true entry runs inside
-// the terminal terminal.Detect resolves from configured, asked only for
-// such an entry.
-func AppContext(configured, token string) desktopentry.LaunchContext {
+// AppContext is what the shell starts a desktop entry or a file's
+// default app with: sp starts it, token raises its window ("" hands
+// none), and a Terminal=true entry runs inside the terminal
+// terminal.Detect resolves from configured, asked only for such an
+// entry: with no terminal the error wraps its *terminal.NotFoundError.
+func AppContext(sp *spawn.Spawner, configured, token string) desktopentry.LaunchContext {
 	return desktopentry.LaunchContext{
 		ActivationToken: token,
 		Terminal:        func() (string, error) { return terminal.Detect(configured, os.Getenv) },
+		Spawner:         sp,
 	}
 }

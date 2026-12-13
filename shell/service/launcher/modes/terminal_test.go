@@ -51,7 +51,7 @@ func terminalApp(t *testing.T) *Drun {
 		t.Fatal(err)
 	}
 	t.Setenv("XDG_CURRENT_DESKTOP", "")
-	d := NewDrun(DefaultDrunConfig(), nil, opener.Scan)
+	d := NewDrun(DefaultDrunConfig(testSpawner(t)), nil, opener.Scan)
 	d.dirs = []string{dir}
 	return d
 }
@@ -63,7 +63,7 @@ func TestRunInATerminalWithoutOneStaysAndSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = h.Close() }()
-	r := NewRun(DefaultRunConfig(), h)
+	r := NewRun(DefaultRunConfig(testSpawner(t)), h)
 	if st := r.Load(bg); len(st.Items) != 1 {
 		t.Fatalf("items = %+v, want the one program on the path", st.Items)
 	}
@@ -80,7 +80,7 @@ func TestRunInATerminalWithoutOneStaysAndSaysSo(t *testing.T) {
 func TestRunInATerminalUsesTheConfiguredOne(t *testing.T) {
 	desktop := openertest.New(t)
 	term := desktop.Tool(t, "term")
-	cfg := DefaultRunConfig()
+	cfg := DefaultRunConfig(testSpawner(t))
 	cfg.Terminal = "term"
 	r := NewRun(cfg, nil)
 	r.commands = []string{"mytool"}
@@ -98,7 +98,7 @@ func TestSSHWithoutATerminalStaysAndSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = h.Close() }()
-	s := NewSSH(DefaultSSHConfig(), h)
+	s := NewSSH(DefaultSSHConfig(testSpawner(t)), h)
 	wantNoTerminalMessage(t, s.Activate(bg, launcher.NoRow, launcher.ActivateCustom{Text: "build.example"}, ""), "build.example")
 	if got, _ := h.Recent("ssh"); len(got) != 0 {
 		t.Errorf("history = %v, want nothing recorded of a host not connected to", got)
@@ -108,7 +108,7 @@ func TestSSHWithoutATerminalStaysAndSaysSo(t *testing.T) {
 func TestSSHConnectsInTheConfiguredTerminal(t *testing.T) {
 	desktop := openertest.New(t)
 	term := desktop.Tool(t, "term")
-	cfg := DefaultSSHConfig()
+	cfg := DefaultSSHConfig(testSpawner(t))
 	cfg.Terminal = "term"
 	wantClosed(t, NewSSH(cfg, nil).Activate(bg, launcher.NoRow, launcher.ActivateCustom{Text: "build.example"}, ""))
 	if got := term.Ran(t); got != "-e ssh build.example|" {
@@ -155,7 +155,7 @@ func TestFileBrowserTerminalHandlerWithoutATerminalStaysAndSaysSo(t *testing.T) 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	cfg := DefaultFileBrowserConfig()
+	cfg := DefaultFileBrowserConfig(testSpawner(t))
 	cfg.Directory = filepath.Dir(dir)
 	wantNoTerminalMessage(t, NewFileBrowser(cfg, opener.Scan).open(bg, dir), "a dir")
 	if files.HasRun() {

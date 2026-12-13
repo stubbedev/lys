@@ -44,8 +44,9 @@ func fileFixture(t *testing.T) (home string, idx fixedIndex) {
 	return home, fixedIndex{snap: snap}
 }
 
-func newFilesMode(home string, idx FileIndex, show func(context.Context, string) error) *Files {
-	return NewFiles(FilesConfig{Index: idx, Home: home, Negate: '-', ShowItem: show}, opener.Scan)
+func newFilesMode(t *testing.T, home string, idx FileIndex, show func(context.Context, string) error) *Files {
+	t.Helper()
+	return NewFiles(FilesConfig{Spawner: testSpawner(t), Index: idx, Home: home, Negate: '-', ShowItem: show}, opener.Scan)
 }
 
 func infos(items []launcher.Item) []string {
@@ -58,7 +59,7 @@ func infos(items []launcher.Item) []string {
 
 func TestFilesFindRecentFilesFirstWithTheirFolderAndThumbnail(t *testing.T) {
 	home, idx := fileFixture(t)
-	m := newFilesMode(home, idx, nil)
+	m := newFilesMode(t, home, idx, nil)
 	if st := m.Load(bg); !slices.Equal(infos(st.Items), []string{home + "/notes/overbudget.md"}) {
 		t.Errorf("an empty query lists %v, want the recent file", infos(st.Items))
 	}
@@ -94,7 +95,7 @@ func TestFilesFindRecentFilesFirstWithTheirFolderAndThumbnail(t *testing.T) {
 
 func TestFilesKeepTheirListWhenANewerQueryEndsTheSearch(t *testing.T) {
 	home, idx := fileFixture(t)
-	m := newFilesMode(home, idx, nil)
+	m := newFilesMode(t, home, idx, nil)
 	m.Query(bg, "budget")
 	ctx, cancel := context.WithCancel(bg)
 	cancel()
@@ -110,7 +111,7 @@ func TestEnterOpensAFileInItsDefaultAppAndAltShowsItInTheFileManager(t *testing.
 	home, idx := fileFixture(t)
 	var opened, shown []string
 	m := NewFiles(FilesConfig{
-		Index: idx, Home: home, Negate: '-',
+		Spawner: testSpawner(t), Index: idx, Home: home, Negate: '-',
 		ShowItem: func(_ context.Context, path string) error {
 			shown = append(shown, path)
 			return nil
@@ -144,7 +145,7 @@ func TestEnterOpensAFileInItsDefaultAppAndAltShowsItInTheFileManager(t *testing.
 // message, as a failed show does.
 func TestAFileThatCannotBeOpenedLeavesTheListWithAMessage(t *testing.T) {
 	home, idx := fileFixture(t)
-	m := NewFiles(FilesConfig{Index: idx, Home: home, Negate: '-', Open: func(string) error { return errors.New("no app opens it") }}, opener.Scan)
+	m := NewFiles(FilesConfig{Spawner: testSpawner(t), Index: idx, Home: home, Negate: '-', Open: func(string) error { return errors.New("no app opens it") }}, opener.Scan)
 	m.Query(bg, "budget.ods")
 	r, ok := m.Activate(bg, launcher.RowTarget(0), launcher.ActivateDefault{}, "").(launcher.ActionReload)
 	if !ok || r.State.Message == nil || len(r.State.Items) != 1 {
@@ -154,7 +155,7 @@ func TestAFileThatCannotBeOpenedLeavesTheListWithAMessage(t *testing.T) {
 
 func TestAFileManagerThatFailsLeavesTheListWithAMessage(t *testing.T) {
 	home, idx := fileFixture(t)
-	m := newFilesMode(home, idx, func(context.Context, string) error { return errors.New("no FileManager1") })
+	m := newFilesMode(t, home, idx, func(context.Context, string) error { return errors.New("no FileManager1") })
 	m.Query(bg, "budget.ods")
 	r, ok := m.Activate(bg, launcher.RowTarget(0), launcher.ActivateAlt{}, "").(launcher.ActionReload)
 	if !ok || r.State.Message == nil || len(r.State.Items) != 1 {
@@ -168,7 +169,7 @@ func combiWithFiles(t *testing.T) (*launcher.Session, string) {
 	home, idx := fileFixture(t)
 	c := NewCombi([]launcher.Mode{
 		&staticChild{name: "drun", entries: []string{"Budgeting App for Teams", "Notes"}},
-		newFilesMode(home, idx, nil),
+		newFilesMode(t, home, idx, nil),
 	}, "{text}")
 	opts := launchermatch.DefaultOptions()
 	opts.Sort = true

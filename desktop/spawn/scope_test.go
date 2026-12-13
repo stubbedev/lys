@@ -68,10 +68,11 @@ func (m *fakeManager) scope(name string) (map[string]dbus.Variant, bool) {
 	return s, ok
 }
 
-func onBus(t *testing.T, manager *fakeManager) {
+func onBus(t *testing.T, manager *fakeManager) *Spawner {
 	t.Helper()
 	bus := dbustest.Start(t)
-	t.Cleanup(scopes.moves.Wait)
+	s := New()
+	t.Cleanup(s.Settle)
 	if manager != nil {
 		conn := bus.Conn(t)
 		if err := conn.Export(manager, systemd1.Path, systemd1.ManagerInterface); err != nil {
@@ -82,23 +83,24 @@ func onBus(t *testing.T, manager *fakeManager) {
 		}
 	}
 	bus.UseAsSessionBus(t)
+	return s
 }
 
-func running(t *testing.T, name string) *exec.Cmd {
+func running(t *testing.T, s *Spawner, name string) *exec.Cmd {
 	t.Helper()
 	cmd := exec.Command("sleep", "30")
-	if err := Detached(cmd, name); err != nil {
+	if err := s.Detached(cmd, name); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill() })
-	scopes.moves.Wait()
+	s.Settle()
 	return cmd
 }
 
 func TestDetachedRunsInItsOwnScope(t *testing.T) {
 	m := &fakeManager{scopes: map[string]map[string]dbus.Variant{}}
-	onBus(t, m)
-	cmd := running(t, "/usr/bin/my-app")
+	s := onBus(t, m)
+	cmd := running(t, s, "/usr/bin/my-app")
 	name := scopeName(shellLauncher, "my-app", cmd.Process.Pid, AppSlice)
 	scope, ok := m.scope(name)
 	if !ok {
@@ -114,14 +116,14 @@ func TestDetachedRunsInItsOwnScope(t *testing.T) {
 
 func TestScopedRunsUnderTheSliceItIsGiven(t *testing.T) {
 	m := &fakeManager{scopes: map[string]map[string]dbus.Variant{}}
-	onBus(t, m)
+	s := onBus(t, m)
 	for _, slice := range []Slice{SessionSlice, AppSlice} {
 		cmd := exec.Command("sleep", "30")
-		if err := Scoped(cmd, "lys-login", slice); err != nil {
+		if err := s.Scoped(cmd, "lys-login", slice); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-		scopes.moves.Wait()
+		s.Settle()
 		want := map[Slice]string{AppSlice: "app-", SessionSlice: "session-"}[slice] + `lys\x2dshell-lys\x2dlogin-` + strconv.Itoa(cmd.Process.Pid) + ".scope"
 		scope, ok := m.scope(want)
 		if !ok {
@@ -142,9 +144,9 @@ func TestSliceNames(t *testing.T) {
 }
 
 func TestDetachedWithoutSystemdJustStarts(t *testing.T) {
-	onBus(t, nil)
+	s := onBus(t, nil)
 	logs := logtest.Capture(t)
-	cmd := running(t, "my-app")
+	cmd := running(t, s, "my-app")
 	if cmd.Process == nil {
 		t.Fatal("the app did not start")
 	}
@@ -154,9 +156,9 @@ func TestDetachedWithoutSystemdJustStarts(t *testing.T) {
 }
 
 func TestDetachedLogsARefusedScope(t *testing.T) {
-	onBus(t, &fakeManager{fail: true})
+	s := onBus(t, &fakeManager{fail: true})
 	logs := logtest.Capture(t)
-	cmd := running(t, "my-app")
+	cmd := running(t, s, "my-app")
 	if cmd.Process == nil {
 		t.Fatal("the app did not start")
 	}
@@ -167,18 +169,18 @@ func TestDetachedLogsARefusedScope(t *testing.T) {
 
 func TestQuietReturnsWhileTheBusHolds(t *testing.T) {
 	m := &fakeManager{scopes: map[string]map[string]dbus.Variant{}, hold: make(chan struct{}), entered: make(chan struct{}, 8)}
-	onBus(t, m)
+	s := onBus(t, m)
 	release := sync.OnceFunc(func() { close(m.hold) })
 	t.Cleanup(release)
 	const commands = 3
 	for range commands {
-		Quiet("true")
+		s.Quiet("true")
 	}
 	for range commands {
 		waittest.For(t, m.entered, "the commands' scopes to reach the manager")
 	}
 	release()
-	scopes.moves.Wait()
+	s.Settle()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if got := len(m.senders); got != 1 {
@@ -310,11 +312,11 @@ func TestProgramIsTheFirstWordOfTheCommand(t *testing.T) {
 
 func TestSettleReturnsOnceEveryStartedCommandIsInItsScope(t *testing.T) {
 	m := &fakeManager{scopes: map[string]map[string]dbus.Variant{}, hold: make(chan struct{}), entered: make(chan struct{}, 1)}
-	onBus(t, m)
+	s := onBus(t, m)
 	release := sync.OnceFunc(func() { close(m.hold) })
 	t.Cleanup(release)
 	cmd := exec.Command("sleep", "30")
-	if err := Detached(cmd, "held"); err != nil {
+	if err := s.Detached(cmd, "held"); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill() })
@@ -322,7 +324,7 @@ func TestSettleReturnsOnceEveryStartedCommandIsInItsScope(t *testing.T) {
 		<-m.entered
 		release()
 	}()
-	Settle()
+	s.Settle()
 	if _, ok := m.scope(scopeName(shellLauncher, "held", cmd.Process.Pid, AppSlice)); !ok {
 		t.Error("Settle returned before the scope of the started command was made")
 	}

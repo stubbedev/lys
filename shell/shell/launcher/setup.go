@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/launchermatch"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
@@ -75,6 +76,8 @@ type setupDeps struct {
 	files func() modes.FileIndex
 	// showItem shows a file in the file manager (engine.ShowItem).
 	showItem func(ctx context.Context, path string) error
+	// spawner starts what the modes run.
+	spawner *spawn.Spawner
 }
 
 // deref returns *p or fallback.
@@ -196,19 +199,19 @@ func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config,
 	l := cfg.Launcher
 	switch name {
 	case "drun":
-		return modes.NewDrun(drunConfig(opts, l), history, opener.Shared().Wait)
+		return modes.NewDrun(drunConfig(opts, l, deps.spawner), history, opener.Shared().Wait)
 	case "run":
-		return modes.NewRun(runConfig(opts, l), history)
+		return modes.NewRun(runConfig(opts, l, deps.spawner), history)
 	case "window":
-		return modes.NewWindow(windowConfig(opts, l, false))
+		return modes.NewWindow(windowConfig(opts, l, false, deps.spawner))
 	case "windowcd":
-		return modes.NewWindow(windowConfig(opts, l, true))
+		return modes.NewWindow(windowConfig(opts, l, true, deps.spawner))
 	case "ssh":
-		return modes.NewSSH(sshConfig(opts, l), history)
+		return modes.NewSSH(sshConfig(opts, l, deps.spawner), history)
 	case "filebrowser":
-		return modes.NewFileBrowser(fileBrowserConfig(l, false), opener.Shared().Wait)
+		return modes.NewFileBrowser(fileBrowserConfig(l, false, deps.spawner), opener.Shared().Wait)
 	case "recursivebrowser":
-		return modes.NewFileBrowser(fileBrowserConfig(l, true), opener.Shared().Wait)
+		return modes.NewFileBrowser(fileBrowserConfig(l, true, deps.spawner), opener.Shared().Wait)
 	case "files":
 		if deps.files == nil {
 			return nil
@@ -218,7 +221,7 @@ func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config,
 			return nil
 		}
 		return modes.NewFiles(modes.FilesConfig{
-			Index: index, Home: os.Getenv("HOME"), Terminal: deref(opts.Terminal, l.Terminal),
+			Spawner: deps.spawner, Index: index, Home: os.Getenv("HOME"), Terminal: deref(opts.Terminal, l.Terminal),
 			Negate: matcherOptions(opts, l).NegationChar, ShowItem: deps.showItem,
 		}, opener.Shared().Wait)
 	case "keys":
@@ -284,7 +287,7 @@ var windowFieldNames = map[string][]modes.WindowField{
 	"all":     {modes.WindowFieldTitle, modes.WindowFieldClass, modes.WindowFieldName, modes.WindowFieldRole, modes.WindowFieldDesktop},
 }
 
-func windowConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, currentOnly bool) modes.WindowConfig {
+func windowConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, currentOnly bool, sp *spawn.Spawner) modes.WindowConfig {
 	var fields []modes.WindowField
 	if opts.WindowMatchFields != nil {
 		for _, raw := range opts.WindowMatchFields {
@@ -296,6 +299,7 @@ func windowConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, curr
 		}
 	}
 	return modes.WindowConfig{
+		Spawner:            sp,
 		Format:             deref(opts.WindowFormat, l.Window.Format),
 		MatchFields:        fields,
 		HideActive:         deref(opts.HideActiveWindow, l.Window.HideActive),
@@ -305,8 +309,9 @@ func windowConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, curr
 	}
 }
 
-func sshConfig(opts launcheripc.SessionOptions, l config.LauncherConfig) modes.SSHConfig {
+func sshConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, sp *spawn.Spawner) modes.SSHConfig {
 	return modes.SSHConfig{
+		Spawner:         sp,
 		Client:          deref(opts.SSHClient, l.SSH.Client),
 		Command:         deref(opts.SSHCommand, l.SSH.Command),
 		ParseHosts:      deref(opts.ParseHosts, l.SSH.ParseHosts),
@@ -323,8 +328,9 @@ var fileSorts = map[config.LauncherFileSort]modes.FileSort{
 	config.FileSortCtime: modes.FileSortCtime,
 }
 
-func fileBrowserConfig(l config.LauncherConfig, recursive bool) modes.FileBrowserConfig {
+func fileBrowserConfig(l config.LauncherConfig, recursive bool, sp *spawn.Spawner) modes.FileBrowserConfig {
 	return modes.FileBrowserConfig{
+		Spawner:          sp,
 		Directory:        l.Filebrowser.Directory,
 		Sorting:          fileSorts[l.Filebrowser.SortingMethod],
 		DirectoriesFirst: l.Filebrowser.DirectoriesFirst,
@@ -344,7 +350,7 @@ var drunFieldNames = map[string]modes.DrunField{
 	"keywords":   modes.DrunFieldKeywords,
 }
 
-func drunConfig(opts launcheripc.SessionOptions, l config.LauncherConfig) modes.DrunConfig {
+func drunConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, sp *spawn.Spawner) modes.DrunConfig {
 	var fields []modes.DrunField
 	switch {
 	case opts.DrunMatchFields != nil && slices.Contains(opts.DrunMatchFields, "all"):
@@ -369,6 +375,7 @@ func drunConfig(opts launcheripc.SessionOptions, l config.LauncherConfig) modes.
 		exclude = opts.DrunExcludeCategories
 	}
 	return modes.DrunConfig{
+		Spawner:           sp,
 		Categories:        categories,
 		ExcludeCategories: exclude,
 		MatchFields:       fields,
@@ -382,8 +389,9 @@ func drunConfig(opts launcheripc.SessionOptions, l config.LauncherConfig) modes.
 	}
 }
 
-func runConfig(opts launcheripc.SessionOptions, l config.LauncherConfig) modes.RunConfig {
+func runConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, sp *spawn.Spawner) modes.RunConfig {
 	return modes.RunConfig{
+		Spawner:         sp,
 		RunCommand:      deref(opts.RunCommand, l.Run.RunCommand),
 		ShellCommand:    deref(opts.RunShellCommand, l.Run.ShellCommand),
 		ListCommand:     deref(opts.RunListCommand, l.Run.ListCommand),

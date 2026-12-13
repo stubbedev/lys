@@ -45,6 +45,7 @@ type launcherShell struct {
 func startLauncher(application *app.Application, outputs func() []*app.Output, current func() *config.Config, live func() ModuleContext, theme *apptheme.Theme, font render.Font, sh launcherShell) (stop, open func()) {
 	ctx := live()
 	deps := launcher.Deps{
+		Spawner:       ctx.Spawner,
 		Invoke:        application.Invoke,
 		Wallpapers:    sh.wallpapers,
 		FocusedOutput: sh.focused,
@@ -147,7 +148,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, browser
 			controls.wallpaper = openPicker
 		}
 		d := search.Deps{
-			Env:           search.RealEnv(opener.Shared().Wait, cfg.Launcher.Terminal, ctx.RunPower),
+			Env:           search.RealEnv(ctx.Spawner, opener.Shared().Wait, cfg.Launcher.Terminal, ctx.RunPower),
 			Windows:       modes.DetectWindows(),
 			Browser:       browser,
 			Toggles:       controls.toggles,

@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/vinput"
 	"github.com/stubbedev/lys/ui/app"
@@ -43,7 +44,7 @@ func openHeadlessStack(t *testing.T, position config.ScreenPosition) *headlessSt
 	h := &headlessStack{t: t, a: a, pointer: pointer}
 	h.moveTo(widget.Point{})
 	apptest.On(a, func() struct{} {
-		h.p = New(a, svc, cfg, testFont(t), sheet, func() []*app.Output { return a.Session().Outputs() }, nil)
+		h.p = New(a, svc, cfg, testFont(t), sheet, func() []*app.Output { return a.Session().Outputs() }, nil, spawn.New())
 		for i := range 3 {
 			svc.Notify("mail", 0, "", "Mail "+strconv.Itoa(i), "body of mail "+strconv.Itoa(i), []string{"default", "Open"}, -1)
 		}

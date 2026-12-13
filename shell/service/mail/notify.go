@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
-	"github.com/stubbedev/lys/desktop/spawn"
 
 	"github.com/stubbedev/lys/shell/internal/desktopnotify"
 )
@@ -15,6 +14,8 @@ import (
 // session's notification daemon.
 type DesktopNotifier struct {
 	Sender *desktopnotify.Sender
+	// RunShell runs a clicked notification's command line.
+	RunShell func(line string)
 }
 
 const notifyTimeout = 5 * time.Second
@@ -43,7 +44,7 @@ func (d DesktopNotifier) Notify(summary, body, icon, click string) {
 			return
 		}
 		if ok && key == "default" {
-			spawn.Quiet(click)
+			d.RunShell(click)
 		}
 	}()
 }

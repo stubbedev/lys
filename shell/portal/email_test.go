@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/opener/openertest"
+	"github.com/stubbedev/lys/desktop/spawn"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
 
@@ -191,7 +192,7 @@ func TestEmailFailsForAClientWithoutAttachments(t *testing.T) {
 
 func TestEmailFailsWithoutAHandler(t *testing.T) {
 	openertest.New(t)
-	if err := composeEmail(opener.Scan(), Vardict{"address": dbus.MakeVariant("a@b.com")}, ""); !errors.Is(err, errNoMailClient) {
+	if err := composeEmail(opener.Scan(), spawn.New(), Vardict{"address": dbus.MakeVariant("a@b.com")}, ""); !errors.Is(err, errNoMailClient) {
 		t.Errorf("err = %v, want %v", err, errNoMailClient)
 	}
 	r := emailRig(t)

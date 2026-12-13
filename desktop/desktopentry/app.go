@@ -502,11 +502,16 @@ func (a App) expandExec(execLine string, targets []launchTarget) ([]string, int,
 // Terminal, which names the terminal emulator a Terminal=true entry runs
 // in, as `<terminal> -e <command>`. It is asked only when such an entry is
 // about to run, and its error is why the entry does not open; nil refuses
-// such an entry.
+// such an entry. Spawner starts the entry's Exec; with none, an entry
+// that has to run its Exec does not open (ErrNoSpawner).
 type LaunchContext struct {
 	ActivationToken string
 	Terminal        func() (string, error)
+	Spawner         *spawn.Spawner
 }
+
+// ErrNoSpawner is an Exec to run with no Spawner to start it.
+var ErrNoSpawner = errors.New("no spawner to start it")
 
 // Launch starts the application with no files (g_app_info_launch). A
 // DBusActivatable entry is activated over the session bus
@@ -609,7 +614,7 @@ func (a App) runIn(argv []string, ctx LaunchContext, purpose string) error {
 		}
 		argv = append([]string{terminal, "-e"}, argv...)
 	}
-	return a.run(argv, ctx.ActivationToken)
+	return a.run(argv, ctx)
 }
 
 // LaunchAction runs a desktop action (g_desktop_app_info_launch_action):
@@ -639,12 +644,17 @@ func (a App) LaunchAction(action string, ctx LaunchContext) error {
 	return a.runIn(argv, ctx, "run its action "+action)
 }
 
-// run starts argv detached, in the entry's Path, with gio's
-// GIO_LAUNCHED_DESKTOP_FILE marker and the activation token, if any.
-func (a App) run(argv []string, activationToken string) error {
+// run starts argv detached through ctx's Spawner, in the entry's Path,
+// with gio's GIO_LAUNCHED_DESKTOP_FILE marker and ctx's activation
+// token, if any.
+func (a App) run(argv []string, ctx LaunchContext) error {
 	if len(argv) == 0 {
 		return fmt.Errorf("desktopentry: %s: empty Exec", a.ID)
 	}
+	if ctx.Spawner == nil {
+		return fmt.Errorf("desktopentry: run %s: %w", a.ID, ErrNoSpawner)
+	}
+	activationToken := ctx.ActivationToken
 	cmd := exec.Command(argv[0], argv[1:]...) //nolint:gosec // the entry's own command
 	if dir, _ := a.file.String(DesktopGroup, "Path"); dir != "" {
 		cmd.Dir = dir
@@ -653,7 +663,7 @@ func (a App) run(argv []string, activationToken string) error {
 	if activationToken != "" {
 		cmd.Env = append(cmd.Env, "XDG_ACTIVATION_TOKEN="+activationToken)
 	}
-	return spawn.Detached(cmd, a.AppID())
+	return ctx.Spawner.Detached(cmd, a.AppID())
 }
 
 // errNotActivatable is an id with no D-Bus name form.

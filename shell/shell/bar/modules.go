@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -58,6 +59,11 @@ type ModuleContext struct {
 	Pulse      pulse.Source
 	Media      mpris.Source
 	Clock      *timeclock.Wall
+	// Spawner starts the apps, commands and processes the shell runs.
+	Spawner *spawn.Spawner
+	// RunShell runs a user's shell command line, detached and quiet
+	// (Spawner.Quiet; a test records it instead).
+	RunShell func(line string)
 	// Region is the session locale's units and clock, which settings
 	// left to follow the region take.
 	Region region.Prefs

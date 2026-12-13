@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/identity"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logutil"
@@ -62,12 +63,16 @@ type Backend struct {
 	// a fake user database in tests).
 	account func() (useraccount.Account, error)
 	resolve func() opener.Resolver
+	// spawner starts the apps the portal opens (a mail client's compose
+	// window).
+	spawner *spawn.Spawner
 }
 
-// New builds the backend over a session-bus connection and the config.
-func New(conn *dbus.Conn, cfg *config.Service) *Backend {
+// New builds the backend over a session-bus connection and the config,
+// starting the apps it opens through spawner.
+func New(conn *dbus.Conn, cfg *config.Service, spawner *spawn.Spawner) *Backend {
 	b := &Backend{
-		conn: conn, cfg: cfg, sessions: newSessions(conn),
+		conn: conn, cfg: cfg, sessions: newSessions(conn), spawner: spawner,
 		settings: newSettings(cfg, xdg.OS),
 		spawn:    detach, logind: &logind{}, notifier: newNotifier(conn),
 		account: useraccount.Current, resolve: opener.Shared().Wait,
@@ -98,7 +103,7 @@ func (b *Backend) interfaces() []dbusx.Interface {
 		lockdown{b.cfg}.iface(),
 		background{b.conn, b.notifier, b.windows}.iface(),
 		usbIface(b.conn),
-		emailIface(b.conn, b.resolve),
+		emailIface(b.conn, b.resolve, b.spawner),
 		secretIface(b.conn, b.cfg),
 		b.inhibitor.iface(),
 		screenshotIface(b.conn),

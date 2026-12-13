@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/preview"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/render"
@@ -65,7 +66,7 @@ func Run(paths []string) error {
 	db := mime.System()
 	documents := dochelper.Opener("")
 	sources := preview.Sources{MIME: db, Thumbnails: thumbnail.New(thumbnail.Config{}), Pictures: preview.NewPictures(preview.PictureBudget), Documents: documents}
-	h := &host{app: application, db: db, apps: opener.Shared(), face: face}
+	h := &host{app: application, db: db, apps: opener.Shared(), spawner: spawn.New(), face: face}
 	defer h.work.Wait()
 	v := New(Config{
 		Font: face, MIME: db, Bin: bin, Host: h,
@@ -105,8 +106,10 @@ type host struct {
 	win  *app.Window
 	db   *mime.Database
 	apps *opener.Index
-	face render.Font
-	work sync.WaitGroup
+	// spawner starts the apps a picture or a link opens in.
+	spawner *spawn.Spawner
+	face    render.Font
+	work    sync.WaitGroup
 }
 
 func (h *host) Invoke(fn func()) { h.app.Invoke(fn) }
@@ -179,7 +182,7 @@ func (h *host) OpenURI(uri string) {
 			log.Printf("viewer: open %s without an activation token: %v", uri, err)
 		}
 		h.Spawn(func() {
-			err := h.apps.Wait().Open(uri, desktopentry.LaunchContext{ActivationToken: token})
+			err := h.apps.Wait().Open(uri, desktopentry.LaunchContext{ActivationToken: token, Spawner: h.spawner})
 			if err == nil {
 				return
 			}
@@ -195,7 +198,7 @@ func (h *host) launch(a desktopentry.App, path string) {
 			log.Printf("viewer: open %s in %s without an activation token: %v", path, a.ID, err)
 		}
 		h.Spawn(func() {
-			err := a.Open(fileuri.FromPath(path), desktopentry.LaunchContext{ActivationToken: token})
+			err := a.Open(fileuri.FromPath(path), desktopentry.LaunchContext{ActivationToken: token, Spawner: h.spawner})
 			if err == nil {
 				return
 			}

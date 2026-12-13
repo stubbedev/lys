@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/pango"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/terminal"
 
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -54,6 +55,8 @@ func IsIgnored(entry string, prefixes []string) bool {
 
 // RunConfig is the run mode's knobs (rofi's -run-* family).
 type RunConfig struct {
+	// Spawner starts what the mode runs.
+	Spawner *spawn.Spawner
 	// RunCommand is the plain accept template ({cmd}).
 	RunCommand string
 	// ShellCommand is the alt accept template ({terminal}, {cmd}).
@@ -68,9 +71,10 @@ type RunConfig struct {
 	IgnoredPrefixes []string
 }
 
-// DefaultRunConfig is the run mode without any flag or config.
-func DefaultRunConfig() RunConfig {
-	return RunConfig{RunCommand: "{cmd}", ShellCommand: "{terminal} -e {cmd}", MaxHistory: 25}
+// DefaultRunConfig is the run mode without any flag or config, starting
+// what it runs through sp.
+func DefaultRunConfig(sp *spawn.Spawner) RunConfig {
+	return RunConfig{Spawner: sp, RunCommand: "{cmd}", ShellCommand: "{terminal} -e {cmd}", MaxHistory: 25}
 }
 
 // Run executes commands found on $PATH.
@@ -100,7 +104,7 @@ func (r *Run) execute(command string, inTerminal bool) error {
 	} else {
 		rendered = launcher.Render(r.cfg.RunCommand, launcher.Values(runVars(command)))
 	}
-	launcher.RunShell(rendered)
+	launcher.RunShell(r.cfg.Spawner, rendered)
 	if IsIgnored(command, r.cfg.IgnoredPrefixes) || r.history == nil {
 		return nil
 	}

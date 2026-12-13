@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/lyswm/lyswmtest"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/eis/eistest"
@@ -334,7 +335,7 @@ func TestTheCaptureEndingClosesTheSession(t *testing.T) {
 
 func mountsInputCapture(t *testing.T) bool {
 	t.Helper()
-	return slices.ContainsFunc(New(nil, config.Load(t.TempDir(), config.DiscardDiagnostics)).interfaces(), func(i dbusx.Interface) bool {
+	return slices.ContainsFunc(New(nil, config.Load(t.TempDir(), config.DiscardDiagnostics), spawn.New()).interfaces(), func(i dbusx.Interface) bool {
 		return i.Name == InputCaptureIface
 	})
 }

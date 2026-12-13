@@ -9,8 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/shlex"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/xdg"
 	"golang.org/x/sys/unix"
 
@@ -35,6 +37,8 @@ const (
 
 // FileBrowserConfig is the file browser's knobs.
 type FileBrowserConfig struct {
+	// Spawner starts what the mode runs.
+	Spawner *spawn.Spawner
 	// Directory is the start directory; empty is $HOME.
 	Directory        string
 	Sorting          FileSort
@@ -48,9 +52,10 @@ type FileBrowserConfig struct {
 	Recursive bool
 }
 
-// DefaultFileBrowserConfig is the file browser without any flag or config.
-func DefaultFileBrowserConfig() FileBrowserConfig {
-	return FileBrowserConfig{DirectoriesFirst: true}
+// DefaultFileBrowserConfig is the file browser without any flag or
+// config, starting what it opens through sp.
+func DefaultFileBrowserConfig(sp *spawn.Spawner) FileBrowserConfig {
+	return FileBrowserConfig{Spawner: sp, DirectoriesFirst: true}
 }
 
 type fileEntryKind uint8
@@ -123,20 +128,20 @@ func (f *FileBrowser) state(ctx context.Context) launcher.ModeState {
 }
 
 func (f *FileBrowser) open(ctx context.Context, path string) launcher.Action {
-	if err := openFile(f.resolve(), path, f.cfg.Command, f.cfg.Terminal); err != nil {
+	if err := openFile(f.resolve(), path, f.cfg.Command, launcher.AppContext(f.cfg.Spawner, f.cfg.Terminal, "")); err != nil {
 		return failed(f.state(ctx), RanFailed(filepath.Base(path), err), err)
 	}
 	return launcher.ActionClose{}
 }
 
 // openFile opens path with command, or in its default app of r when
-// command is blank.
-func openFile(r opener.Resolver, path, command, terminal string) error {
+// command is blank, started in ctx.
+func openFile(r opener.Resolver, path, command string, ctx desktopentry.LaunchContext) error {
 	if strings.TrimSpace(command) != "" {
-		launcher.RunShell(command + " " + shlex.MustQuote(path))
+		launcher.RunShell(ctx.Spawner, command+" "+shlex.MustQuote(path))
 		return nil
 	}
-	return launcher.Open(r, path, terminal, "")
+	return r.Open(path, ctx)
 }
 
 // Load lists the current directory.

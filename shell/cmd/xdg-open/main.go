@@ -77,13 +77,14 @@ EXIT CODES
 `
 
 // session is what xdg-open opens with: the opener's resolver, the
-// terminal a Terminal=true app runs in, the wait for a started app to
-// reach a systemd scope of its own, the OpenURI portal, and the working
-// directory a relative path is taken under.
+// terminal a Terminal=true app runs in, the spawner that starts the app
+// and is waited on for it to reach a systemd scope of its own, the
+// OpenURI portal, and the working directory a relative path is taken
+// under.
 type session struct {
 	resolve  func() opener.Resolver
 	terminal func() (string, error)
-	settle   func()
+	spawner  *spawn.Spawner
 	portal   func(uri string) error
 	dir      func() (string, error)
 }
@@ -92,7 +93,7 @@ func main() {
 	os.Exit(int(run(os.Args[1:], os.Stdout, os.Stderr, session{
 		resolve:  opener.Scan,
 		terminal: configuredTerminal,
-		settle:   spawn.Settle,
+		spawner:  spawn.New(),
 		portal:   func(uri string) error { return portalOpen(context.Background(), uri) },
 		dir:      os.Getwd,
 	})))
@@ -189,8 +190,8 @@ func open(args []string, s session) *failure {
 	if err != nil {
 		return fail(statusFailed, err)
 	}
-	err = app.Open(target.URI(), desktopentry.LaunchContext{Terminal: s.terminal})
-	s.settle()
+	err = app.Open(target.URI(), desktopentry.LaunchContext{Terminal: s.terminal, Spawner: s.spawner})
+	s.spawner.Settle()
 	if err != nil {
 		return fail(statusFailed, fmt.Errorf("open %s (%s) with %s: %w", target, mimeType, app.ID, err))
 	}

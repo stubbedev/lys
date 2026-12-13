@@ -302,7 +302,7 @@ func (v *mailView) messageRow(m mailapi.Summary) *widget.Item {
 	row.AddAction(markRead)
 	row.AddAction(archive)
 	if open := v.ctx.Mail.OpenCommand(m.Thread); open != "" {
-		row.SetOnActivate(func() { spawnQuiet(open) })
+		row.SetOnActivate(func() { v.ctx.RunShell(open) })
 	}
 	return row
 }

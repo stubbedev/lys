@@ -653,7 +653,7 @@ func (it *notifItem) openLink(href string) {
 	it.view.popdown()
 	notifyui.WithActivationToken(it.view.minter, func(token string) {
 		mountOffLoop(it.view.ctx, func() {
-			if err := notifyui.OpenLink(opener.Shared().Wait(), href, token); err != nil {
+			if err := notifyui.OpenLink(it.view.ctx.Spawner, opener.Shared().Wait(), href, token); err != nil {
 				log.Printf("notifications: open %s: %v", href, err)
 			}
 		})

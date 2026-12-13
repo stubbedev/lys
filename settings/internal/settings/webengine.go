@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
@@ -20,8 +21,12 @@ const (
 
 const webSearchSample = "lys desktop"
 
-func openWithDefaultApp(uri string) error {
-	return opener.Shared().Wait().Open(uri, desktopentry.LaunchContext{})
+// openWithDefaultApp opens a URI in its default app, started through
+// sp.
+func openWithDefaultApp(sp *spawn.Spawner) func(uri string) error {
+	return func(uri string) error {
+		return opener.Shared().Wait().Open(uri, desktopentry.LaunchContext{Spawner: sp})
+	}
 }
 
 type webEngine struct{ name, url string }

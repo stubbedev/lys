@@ -292,10 +292,10 @@ func TestMailMessageActionsGoThroughTheService(t *testing.T) {
 }
 
 func TestMailMessageOpensItsThreadThroughNotifyClick(t *testing.T) {
-	ran := spawns(t)
 	cfg := config.Defaults()
 	cfg.Mail.NotifyClick = "mail-open thread:{{ thread }}"
 	ctx := newTestContext(t, cfg)
+	ran := spawns(&ctx.RunShell)
 	ctx.Mail, _ = liveMailService(t, cfg.Mail, peekedMail(ctx.Clock.Now()))
 	v := openView(t, ctx, mailDropdown).(*mailView)
 	doOnLoopOf(ctx, func() { messageRows(sectionNamed(t, v, "Work"))[2].ClickAt(widget.Point{}) })

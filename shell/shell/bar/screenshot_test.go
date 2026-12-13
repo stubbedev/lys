@@ -17,7 +17,7 @@ func TestScreenshotBindingRunsInProcess(t *testing.T) {
 	var reads []config.ScreenReading
 	ctx.Screenshot = func(mode config.ScreenshotMode, output string) { shots = append(shots, string(mode)+"|"+output) }
 	ctx.ReadScreen = func(kind config.ScreenReading) { reads = append(reads, kind) }
-	spawned := spawns(t)
+	spawned := spawns(&ctx.RunShell)
 	runClickAction(ctx, ctx.Config.Screenshot.Clicks().RightClick)
 	for _, line := range []string{"lys-shell screenshot output HDMI-A-1", "lys-shell screenshot", "lys-shell screenshot screen", "lys-shell screenshot text", "lys-shell screenshot qr"} {
 		runClickAction(ctx, config.ParseClickAction(line))
@@ -38,7 +38,7 @@ func TestScreenshotBindingRunsInProcess(t *testing.T) {
 func TestAScreenshotBindingWithoutTheHostIsLogged(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	logs := logtest.Capture(t)
-	spawned := spawns(t)
+	spawned := spawns(&ctx.RunShell)
 	runClickAction(ctx, config.ParseClickAction("lys-shell screenshot window"))
 	runClickAction(ctx, config.ParseClickAction("lys-shell screenshot qr"))
 	for _, want := range []string{"click: lys-shell screenshot window: no screenshot host", "click: lys-shell screenshot qr: no screenshot host"} {

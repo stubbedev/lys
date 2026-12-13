@@ -105,24 +105,25 @@ type standby struct {
 }
 
 // New is a client for the lys-login on the PATH, which lys-login's own
-// package installs.
-func New(enabled func() bool, onLocked func(), locked func() (bool, error)) *Client {
+// package installs, started through spawner.
+func New(spawner *spawn.Spawner, enabled func() bool, onLocked func(), locked func() (bool, error)) *Client {
 	return &Client{
 		program: "lys-login", enabled: enabled, onLocked: onLocked, locked: locked,
-		start: startScoped, now: time.Now,
+		start: func(cmd *exec.Cmd) (io.Reader, error) { return startScoped(spawner, cmd) }, now: time.Now,
 	}
 }
 
-// startScoped starts cmd in a scope of its own under the session slice, so
-// restarting the shell's unit does not end the lock and memory pressure on
-// the user's apps does not end it either; its log goes to the shell's.
-func startScoped(cmd *exec.Cmd) (io.Reader, error) {
+// startScoped starts cmd through spawner in a scope of its own under the
+// session slice, so restarting the shell's unit does not end the lock and
+// memory pressure on the user's apps does not end it either; its log goes
+// to the shell's.
+func startScoped(spawner *spawn.Spawner, cmd *exec.Cmd) (io.Reader, error) {
 	cmd.Stderr = os.Stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
 	}
-	if err := spawn.Scoped(cmd, "lys-login", spawn.SessionSlice); err != nil {
+	if err := spawner.Scoped(cmd, "lys-login", spawn.SessionSlice); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -341,22 +342,29 @@ func (c *Client) mayRespawn() bool {
 	return true
 }
 
+// Events is what a shell hears of its locks: Locked once the compositor
+// confirms one, Unlocked once the lock process is gone for good.
+type Events struct {
+	Locked, Unlocked func()
+}
+
 // Start runs the triggers for a shell: logind's Lock signal, a lock found
 // held at startup (a lock client that died with the session locked), and
 // lock-on-start once per login session, over the system bus connection
-// system, which stays the caller's (nil leaves logind's triggers off). It
-// returns at once with the client, for `lys-shell lock`, and the stop that
-// ends the logind listener.
-func Start(system *dbus.Conn, current func() *config.Config, onLocked, onUnlocked func()) (*Client, func()) {
+// system, which stays the caller's (nil leaves logind's triggers off),
+// starting the lock processes through spawner and telling on of each
+// lock and unlock. It returns at once with the client, for `lys-shell
+// lock`, and the stop that ends the logind listener.
+func Start(system *dbus.Conn, spawner *spawn.Spawner, current func() *config.Config, on Events) (*Client, func()) {
 	var session atomic.Pointer[logind.Session]
-	c := New(func() bool { return current().Login.Lock.Enabled }, onLocked, func() (bool, error) {
+	c := New(spawner, func() bool { return current().Login.Lock.Enabled }, on.Locked, func() (bool, error) {
 		s := session.Load()
 		if s == nil {
 			return false, errNoLogind
 		}
 		return s.LockedHint(context.Background())
 	})
-	c.onUnlocked = onUnlocked
+	c.onUnlocked = on.Unlocked
 	c.stamp = func() any { return current() }
 	life, cancel := context.WithCancel(context.Background())
 	stop := func() {

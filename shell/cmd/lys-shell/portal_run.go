@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/gcpolicy"
 	"github.com/stubbedev/lys/desktop/service/lyswm"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
@@ -46,7 +47,7 @@ func runPortal(m *cli.Matches) error {
 	} else {
 		defer stopFollow()
 	}
-	stop, err := portal.New(conn, cfg).Serve()
+	stop, err := portal.New(conn, cfg, spawn.New()).Serve()
 	if err != nil {
 		return fail(err)
 	}

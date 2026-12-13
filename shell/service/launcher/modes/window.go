@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/service/niri"
 	"github.com/stubbedev/lys/desktop/service/sway"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/wmipc"
 
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -40,6 +41,8 @@ const (
 
 // WindowConfig is the window mode's knobs (rofi's -window-* family).
 type WindowConfig struct {
+	// Spawner starts what the mode runs.
+	Spawner *spawn.Spawner
 	// Format is the row template: {w} workspace, {c} class, {t} title,
 	// {n} name, {r} role.
 	Format      string
@@ -55,9 +58,11 @@ type WindowConfig struct {
 	CurrentDesktopOnly bool
 }
 
-// DefaultWindowConfig is the window mode without any flag or config.
-func DefaultWindowConfig() WindowConfig {
+// DefaultWindowConfig is the window mode without any flag or config,
+// running its window command through sp.
+func DefaultWindowConfig(sp *spawn.Spawner) WindowConfig {
 	return WindowConfig{
+		Spawner:       sp,
 		Format:        "{w}   {c}   {t}",
 		MatchFields:   []WindowField{WindowFieldTitle, WindowFieldClass},
 		CloseOnDelete: true,
@@ -212,7 +217,7 @@ func (w *Window) Activate(ctx context.Context, target launcher.Target, kind laun
 	}
 	win := w.windows[i]
 	if _, alt := kind.(launcher.ActivateAlt); alt && w.cfg.WindowCommand != "" {
-		launcher.RunShell(launcher.Render(w.cfg.WindowCommand, launcher.Values(map[string]string{"window": win.ID})))
+		launcher.RunShell(w.cfg.Spawner, launcher.Render(w.cfg.WindowCommand, launcher.Values(map[string]string{"window": win.ID})))
 		return launcher.ActionClose{}
 	}
 	if err := w.backend.Focus(ctx, win.ID); err != nil {

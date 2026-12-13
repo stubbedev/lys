@@ -21,6 +21,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/reveal"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
@@ -136,8 +137,9 @@ type card struct {
 // when the first popup arrives. The service's popup countdowns take the
 // configured popup-duration; sheet is the shell's stylesheet, which
 // styles the cards (nil leaves them unstyled); look previews a card's
-// attachment in Quick Look (nil offers no look button).
-func New(application *app.Application, svc *notifications.Service, cfg *config.Config, font render.Font, sheet *widget.Stylesheet, outputs func() []*app.Output, look func(path string, closed func()) error) *Popups {
+// attachment in Quick Look (nil offers no look button); a card's links
+// open through spawner.
+func New(application *app.Application, svc *notifications.Service, cfg *config.Config, font render.Font, sheet *widget.Stylesheet, outputs func() []*app.Output, look func(path string, closed func()) error, spawner *spawn.Spawner) *Popups {
 	svc.SetPopupDuration(time.Duration(cfg.Notification.PopupDuration) * time.Millisecond)
 	p := &Popups{
 		app:     application,
@@ -148,7 +150,7 @@ func New(application *app.Application, svc *notifications.Service, cfg *config.C
 		outputs: outputs,
 		now:     time.Now,
 		minter:  notifyui.Minter(application),
-		launch:  func(uri, token string) error { return notifyui.OpenLink(opener.Shared().Wait(), uri, token) },
+		launch:  func(uri, token string) error { return notifyui.OpenLink(spawner, opener.Shared().Wait(), uri, token) },
 		look:    look,
 		cards:   make(map[uint32]*card),
 	}

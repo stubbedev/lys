@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -49,7 +50,7 @@ func newClockedPopups(t *testing.T, ncfg config.NotificationConfig) (*Popups, *n
 	svc.UseClock(clock)
 	cfg := config.Defaults()
 	cfg.Notification = ncfg
-	p := New(nil, svc, cfg, testFont(t), nil, nil, nil)
+	p := New(nil, svc, cfg, testFont(t), nil, nil, nil, spawn.New())
 	p.now = clock.Now
 	p.post = func(func()) {}
 	return p, svc, clock

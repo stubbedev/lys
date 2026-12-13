@@ -13,7 +13,6 @@ import (
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/service/rfkill"
 	"github.com/stubbedev/lys/desktop/settingspage"
-	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/power/charge"
 	"github.com/stubbedev/lys/ui/app"
@@ -128,7 +127,7 @@ func quickActionTile(icon *widget.Icon, label widget.Widget) *widget.Box {
 // header is the dropdown header with the open-settings action.
 func (v *dashboardView) header() widget.Widget {
 	settings := iconButton(widget.NewThemeIcon("ld-settings-symbolic", itemIconPx), i18n.T("dropdown-dashboard-open-settings"), func() {
-		spawn.Quiet(settingspage.Program)
+		v.ctx.RunShell(settingspage.Program)
 	}, css.Ghost, css.Icon)
 	settings.AddClass("dashboard-settings-btn")
 	return dropdownHeader(v.font, "ld-layout-dashboard-symbolic", i18n.T("dropdown-dashboard-title"), settings)

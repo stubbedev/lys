@@ -10,7 +10,6 @@ import (
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
-	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/ui/widget"
@@ -188,7 +187,7 @@ func (m *cwsView) dispatchScroll(action config.WorkspaceClickAction) {
 			}
 		}
 	case config.WorkspaceClickShell:
-		spawn.Quiet(action.Arg)
+		m.ctx.RunShell(action.Arg)
 	}
 }
 
