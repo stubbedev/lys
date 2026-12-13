@@ -473,10 +473,8 @@ func (s *stroker) cubicQuadEnds(cubic *[4]Point, qp *quadConstruct) {
 func (s *stroker) join(beforeUnit, pivot, afterUnit Point, currIsLine bool) {
 	b := swappable{inner: s.inner, outer: s.outer}
 	switch s.joiner {
-	case JoinMiter:
-		miterJoinerInner(beforeUnit, pivot, afterUnit, s.radius, s.invMiterLimit, false, s.prevIsLine, currIsLine, b)
-	case JoinMiterClip:
-		miterJoinerInner(beforeUnit, pivot, afterUnit, s.radius, s.invMiterLimit, true, s.prevIsLine, currIsLine, b)
+	case JoinMiter, JoinMiterClip:
+		s.miterJoin(beforeUnit, pivot, afterUnit, currIsLine, b)
 	case JoinRound:
 		roundJoiner(beforeUnit, pivot, afterUnit, s.radius, b)
 	case JoinBevel:
@@ -808,7 +806,10 @@ func roundJoiner(beforeUnit, pivot, afterUnit Point, radius float32, b swappable
 	handleInnerJoin(pivot, after, b.inner)
 }
 
-func miterJoinerInner(beforeUnit, pivot, afterUnit Point, radius, invMiterLimit float32, miterClip, prevIsLine, currIsLine bool, b swappable) {
+// miterJoin joins with s's miter, clipped past the miter limit for
+// JoinMiterClip and blunted for JoinMiter.
+func (s *stroker) miterJoin(beforeUnit, pivot, afterUnit Point, currIsLine bool, b swappable) {
+	radius, invMiterLimit, prevIsLine, miterClip := s.radius, s.invMiterLimit, s.prevIsLine, s.joiner == JoinMiterClip
 	doBluntOrClipped := func(b swappable, currIsLine bool, before, mid, after Point) {
 		after.scale(radius)
 		if miterClip {
