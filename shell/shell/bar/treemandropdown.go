@@ -15,29 +15,22 @@ import (
 	"github.com/stubbedev/lys/shell/service/treeman"
 )
 
-func treemanBucketLabel(b treeman.Bucket) string {
-	switch b {
-	case treeman.BucketUp:
-		return i18n.T("dropdown-treeman-bucket-up")
-	case treeman.BucketDown:
-		return i18n.T("dropdown-treeman-bucket-down")
-	case treeman.BucketFailed:
-		return i18n.T("dropdown-treeman-bucket-failed")
-	}
-	return i18n.T("dropdown-treeman-bucket-stable")
+// treemanLook is how a bucket shows: its name and the status-dot and
+// badge color class.
+type treemanLook struct {
+	label, variant string
 }
 
-// treemanVariant is the status-dot and badge color class.
-func treemanVariant(b treeman.Bucket) string {
+func treemanLookOf(b treeman.Bucket) treemanLook {
 	switch b {
 	case treeman.BucketUp:
-		return "info"
+		return treemanLook{label: "dropdown-treeman-bucket-up", variant: "info"}
 	case treeman.BucketDown:
-		return "warning"
+		return treemanLook{label: "dropdown-treeman-bucket-down", variant: "warning"}
 	case treeman.BucketFailed:
-		return "error"
+		return treemanLook{label: "dropdown-treeman-bucket-failed", variant: "error"}
 	}
-	return "success"
+	return treemanLook{label: "dropdown-treeman-bucket-stable", variant: "success"}
 }
 
 // treemanShown is a status as a query shows it: the repos with a
@@ -284,7 +277,7 @@ func (v *treemanView) worktreeItem(wt treeman.Worktree) *widget.Item {
 	it := widget.NewItem(v.font, wt.Branch, "")
 	it.SetSmall(true)
 	it.SetEllipsize(true)
-	it.SetMedia(statusDot(treemanVariant(bucket)), true)
+	it.SetMedia(statusDot(treemanLookOf(bucket).variant), true)
 	if wt.IsMain {
 		it.AddAction(v.mainBadge())
 	}
@@ -352,8 +345,8 @@ func (v *treemanView) renderSummary(counts [treeman.BucketFailed + 1]uint32) {
 		bucket := treeman.Bucket(b)
 		chip := widget.NewBox(widget.Row, th.Spacing/2, 0)
 		chip.AddClass("treeman-stat")
-		chip.AppendAligned(statusDot(treemanVariant(bucket)), false, widget.AlignCenter)
-		label := widget.NewLabel(v.font, v.px, strconv.FormatUint(uint64(n), 10)+" "+treemanBucketLabel(bucket), 0)
+		chip.AppendAligned(statusDot(treemanLookOf(bucket).variant), false, widget.AlignCenter)
+		label := widget.NewLabel(v.font, v.px, strconv.FormatUint(uint64(n), 10)+" "+i18n.T(treemanLookOf(bucket).label), 0)
 		label.AddClass("treeman-stat-label", css.Caption, css.DimLabel)
 		chip.AppendAligned(label, false, widget.AlignCenter)
 		v.summary.Append(chip, false)
@@ -458,7 +451,7 @@ func (v *treemanView) worktreeRow(wt treeman.Worktree) widget.Widget {
 	row := v.worktreeItem(wt)
 	row.AddClass("treeman-wt")
 	row.SetTooltip(wt.Path)
-	state := v.badge(wt.State, treemanVariant(bucket))
+	state := v.badge(wt.State, treemanLookOf(bucket).variant)
 	if wt.Path == "" {
 		row.AddAction(state)
 		return row
@@ -539,10 +532,10 @@ func (v *treemanView) renderDetail(repo treeman.Repo, wt treeman.Worktree) {
 	card.AddClass("treeman-detail-fields")
 	head := v.worktreeItem(wt)
 	head.AddClass("treeman-detail-head")
-	head.AddAction(v.badge(wt.State, treemanVariant(bucket)))
+	head.AddAction(v.badge(wt.State, treemanLookOf(bucket).variant))
 	group.Append(head)
 	group.Append(v.field(i18n.T("dropdown-treeman-detail-repo"), repo.Repo, false))
-	group.Append(v.field(i18n.T("dropdown-treeman-detail-bucket"), treemanBucketLabel(bucket), false))
+	group.Append(v.field(i18n.T("dropdown-treeman-detail-bucket"), i18n.T(treemanLookOf(bucket).label), false))
 	if wt.Slug != "" {
 		group.Append(v.field(i18n.T("dropdown-treeman-detail-slug"), wt.Slug, false))
 	}

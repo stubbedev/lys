@@ -32,11 +32,11 @@ func TestTreemanBucketHelpers(t *testing.T) {
 	for b, want := range map[treeman.Bucket]string{
 		treeman.BucketStable: "success", treeman.BucketUp: "info", treeman.BucketDown: "warning", treeman.BucketFailed: "error",
 	} {
-		if got := treemanVariant(b); got != want {
+		if got := treemanLookOf(b).variant; got != want {
 			t.Errorf("variant(%v) = %q", b, got)
 		}
 	}
-	if treemanBucketLabel(treeman.BucketDown) != i18n.T("dropdown-treeman-bucket-down") {
+	if i18n.T(treemanLookOf(treeman.BucketDown).label) != i18n.T("dropdown-treeman-bucket-down") {
 		t.Error("bucket label")
 	}
 }
