@@ -38,8 +38,8 @@ func At(t time.Time) Entry {
 }
 
 // Load reads the unplug log. A missing file is an empty history, not an
-// error; malformed lines are skipped so a truncated write cannot poison
-// the model.
+// error; a malformed line is one, naming the line, since Add writes the
+// whole log atomically and never leaves one.
 func Load(path string) ([]Entry, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -52,10 +52,10 @@ func Load(path string) ([]Entry, error) {
 
 	var entries []Entry
 	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		entry, ok := parse(scanner.Text())
-		if !ok {
-			continue
+	for line := 1; scanner.Scan(); line++ {
+		entry, err := parse(scanner.Text())
+		if err != nil {
+			return nil, fmt.Errorf("reading %s: line %d: %w", path, line, err)
 		}
 		entries = append(entries, entry)
 	}
@@ -88,20 +88,19 @@ func Add(path string, entry Entry, keep int) error {
 	return statefile.Write(path, buf)
 }
 
-func parse(line string) (Entry, bool) {
+func parse(line string) (Entry, error) {
 	fields := strings.Fields(line)
 	docked := len(fields) == 3 && fields[2] == dockedMark
 	if len(fields) != 2 && !docked {
-		return Entry{}, false
+		return Entry{}, fmt.Errorf("%q is not a weekday, a minute and an optional %q", line, dockedMark)
 	}
-	dow, minute := fields[0], fields[1]
-	d, err := strconv.Atoi(dow)
+	d, err := strconv.Atoi(fields[0])
 	if err != nil || d < 1 || d > 7 {
-		return Entry{}, false
+		return Entry{}, fmt.Errorf("weekday %q is not 1 to 7", fields[0])
 	}
-	m, err := strconv.Atoi(minute)
+	m, err := strconv.Atoi(fields[1])
 	if err != nil || m < 0 || m >= MinutesPerDay {
-		return Entry{}, false
+		return Entry{}, fmt.Errorf("minute %q is not 0 to %d", fields[1], MinutesPerDay-1)
 	}
-	return Entry{Dow: d, Minute: m, Docked: docked}, true
+	return Entry{Dow: d, Minute: m, Docked: docked}, nil
 }

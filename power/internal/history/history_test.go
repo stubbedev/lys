@@ -3,6 +3,7 @@ package history
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -68,27 +69,35 @@ func TestAddAppendsAndTrims(t *testing.T) {
 	}
 }
 
-func TestLoadSkipsMalformedLines(t *testing.T) {
+func TestLoadRefusesAMalformedLineNamingIt(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "unplugs")
-	content := "1 600\nnot a record\n9 700\n2 -5\n3 2500\n4 1030\n"
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-	entries, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-	want := []Entry{{Dow: 1, Minute: 600}, {Dow: 4, Minute: 1030}}
-	if len(entries) != 2 || entries[0] != want[0] || entries[1] != want[1] {
-		t.Errorf("Load() = %v, want %v", entries, want)
+	for _, tc := range []struct{ line, want string }{
+		{"not a record", `line 2: "not a record" is not a weekday`},
+		{"9 700", `line 2: weekday "9" is not 1 to 7`},
+		{"x 700", `line 2: weekday "x" is not 1 to 7`},
+		{"2 -5", `line 2: minute "-5" is not 0 to 1439`},
+		{"3 2500", `line 2: minute "2500" is not 0 to 1439`},
+		{"3 620 undocked", `line 2: "3 620 undocked" is not a weekday`},
+		{"4 630 docked extra", `line 2: "4 630 docked extra" is not a weekday`},
+	} {
+		path := filepath.Join(t.TempDir(), "unplugs")
+		if err := os.WriteFile(path, []byte("1 600\n"+tc.line+"\n4 1030\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		entries, err := Load(path)
+		if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("Load with %q = %v, %v; want an error naming %s and %s", tc.line, entries, err, path, tc.want)
+		}
+		if err := Add(path, Entry{Dow: 5, Minute: 640}, 10); err == nil {
+			t.Errorf("Add over %q succeeded, rewriting the log without it", tc.line)
+		}
 	}
 }
 
 func TestDockedUnplugsRoundTripBesideOlderLines(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "unplugs")
-	if err := os.WriteFile(path, []byte("1 600\n2 610 docked\n3 620 undocked\n4 630 docked extra\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("1 600\n2 610 docked\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := Add(path, Entry{Dow: 5, Minute: 640, Docked: true}, 10); err != nil {
