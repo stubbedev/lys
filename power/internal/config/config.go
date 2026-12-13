@@ -5,7 +5,6 @@ package config
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -160,8 +159,14 @@ type Config struct {
 	USBWake wakesource.Mode
 }
 
-// LoadPaths reads the paths, applying LYS_POWER_*_DIR overrides.
-func LoadPaths() Paths {
+// Getenv is the value of an environment variable, "" when unset, as
+// os.Getenv reads it.
+type Getenv func(key string) string
+
+// LoadPaths reads the paths, applying LYS_POWER_*_DIR overrides from
+// getenv.
+func LoadPaths(getenv Getenv) Paths {
+	env := getenv.or
 	return Paths{
 		SupplyDir:   env("LYS_POWER_SUPPLY_DIR", powersupply.Dir),
 		StateDir:    env("LYS_POWER_STATE_DIR", DefaultStateDir),
@@ -178,26 +183,27 @@ func LoadPaths() Paths {
 }
 
 // Load reads the device and wake policy beside paths, from
-// LYS_POWER_DEVICE_POLICY, LYS_POWER_DEVICE_DENY and LYS_POWER_USB_WAKE.
-func Load(paths Paths) (Config, error) {
-	devices, err := loadDevices()
+// LYS_POWER_DEVICE_POLICY, LYS_POWER_DEVICE_DENY and LYS_POWER_USB_WAKE in
+// getenv.
+func Load(paths Paths, getenv Getenv) (Config, error) {
+	devices, err := loadDevices(getenv)
 	if err != nil {
 		return Config{}, err
 	}
-	usbWake, err := wakesource.ParseMode(env("LYS_POWER_USB_WAKE", wakesource.ModeKeep.String()))
+	usbWake, err := wakesource.ParseMode(getenv.or("LYS_POWER_USB_WAKE", wakesource.ModeKeep.String()))
 	if err != nil {
 		return Config{}, fmt.Errorf("reading LYS_POWER_USB_WAKE: %w", err)
 	}
 	return Config{Paths: paths, Devices: devices, USBWake: usbWake}, nil
 }
 
-func loadDevices() (devicepower.Overrides, error) {
-	mode, err := devicepower.ParseMode(env("LYS_POWER_DEVICE_POLICY", devicepower.ModeBattery.String()))
+func loadDevices(getenv Getenv) (devicepower.Overrides, error) {
+	mode, err := devicepower.ParseMode(getenv.or("LYS_POWER_DEVICE_POLICY", devicepower.ModeBattery.String()))
 	if err != nil {
 		return devicepower.Overrides{}, fmt.Errorf("reading LYS_POWER_DEVICE_POLICY: %w", err)
 	}
 	ov := devicepower.Overrides{Mode: mode}
-	for entry := range strings.FieldsSeq(os.Getenv("LYS_POWER_DEVICE_DENY")) {
+	for entry := range strings.FieldsSeq(getenv("LYS_POWER_DEVICE_DENY")) {
 		denied, err := devicepower.ParseDenied(entry)
 		if err != nil {
 			return devicepower.Overrides{}, fmt.Errorf("reading LYS_POWER_DEVICE_DENY: %w", err)
@@ -284,8 +290,8 @@ func (p Paths) Meter(conn *dbus.Conn) meter.Meter {
 	}
 }
 
-func env(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
+func (getenv Getenv) or(key, fallback string) string {
+	if v := getenv(key); v != "" {
 		return v
 	}
 	return fallback

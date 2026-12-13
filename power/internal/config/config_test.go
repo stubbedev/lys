@@ -6,10 +6,14 @@ import (
 	"github.com/stubbedev/lys/power/internal/devicepower"
 )
 
+func load(vars map[string]string) (Config, error) {
+	getenv := func(key string) string { return vars[key] }
+	return Load(LoadPaths(getenv), getenv)
+}
+
 func TestDevicePolicyDefaultsToBatteryWithNothingDenied(t *testing.T) {
-	t.Setenv("LYS_POWER_DEVICE_POLICY", "")
-	t.Setenv("LYS_POWER_DEVICE_DENY", "")
-	cfg, err := Load(LoadPaths())
+	t.Parallel()
+	cfg, err := load(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -19,9 +23,11 @@ func TestDevicePolicyDefaultsToBatteryWithNothingDenied(t *testing.T) {
 }
 
 func TestDevicePolicyReadsTheModeAndDenylist(t *testing.T) {
-	t.Setenv("LYS_POWER_DEVICE_POLICY", "always")
-	t.Setenv("LYS_POWER_DEVICE_DENY", "pci:8086:a840  usb:046d:c52b")
-	cfg, err := Load(LoadPaths())
+	t.Parallel()
+	cfg, err := load(map[string]string{
+		"LYS_POWER_DEVICE_POLICY": "always",
+		"LYS_POWER_DEVICE_DENY":   "pci:8086:a840  usb:046d:c52b",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,13 +41,14 @@ func TestDevicePolicyReadsTheModeAndDenylist(t *testing.T) {
 }
 
 func TestABadDevicePolicyFailsTheLoad(t *testing.T) {
+	t.Parallel()
 	for env, value := range map[string]string{
 		"LYS_POWER_DEVICE_POLICY": "sometimes",
 		"LYS_POWER_DEVICE_DENY":   "8086:a840",
 	} {
 		t.Run(env, func(t *testing.T) {
-			t.Setenv(env, value)
-			if _, err := Load(LoadPaths()); err == nil {
+			t.Parallel()
+			if _, err := load(map[string]string{env: value}); err == nil {
 				t.Errorf("%s=%s loaded", env, value)
 			}
 		})

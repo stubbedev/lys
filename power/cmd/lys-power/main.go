@@ -79,7 +79,7 @@ func main() {
 	}
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	err := dispatch(os.Args[1:], config.LoadPaths(), log)
+	err := dispatch(os.Args[1:], os.Getenv, log)
 	switch {
 	case err == nil:
 	case errors.Is(err, errUnknownCommand):
@@ -103,15 +103,16 @@ var (
 	errConfiguration = errors.New("configuration")
 )
 
-func loadConfig(paths config.Paths) (config.Config, error) {
-	cfg, err := config.Load(paths)
+func loadConfig(paths config.Paths, getenv config.Getenv) (config.Config, error) {
+	cfg, err := config.Load(paths, getenv)
 	if err != nil {
 		return config.Config{}, fmt.Errorf("%w: %w", errConfiguration, err)
 	}
 	return cfg, nil
 }
 
-func dispatch(args []string, paths config.Paths, log *slog.Logger) error {
+func dispatch(args []string, getenv config.Getenv, log *slog.Logger) error {
+	paths := config.LoadPaths(getenv)
 	command := args[0]
 	switch command {
 	case "version", "--version":
@@ -121,13 +122,13 @@ func dispatch(args []string, paths config.Paths, log *slog.Logger) error {
 		fmt.Print(usage)
 		return nil
 	case "run":
-		cfg, err := loadConfig(paths)
+		cfg, err := loadConfig(paths, getenv)
 		if err != nil {
 			return err
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		defer stop()
-		return daemon.Run(ctx, cfg, log, func() error { return sdnotify.Notify(os.Getenv(sdnotify.Env), "READY=1") })
+		return daemon.Run(ctx, cfg, log, func() error { return sdnotify.Notify(getenv(sdnotify.Env), "READY=1") })
 	case "brightness":
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		defer stop()
@@ -137,7 +138,7 @@ func dispatch(args []string, paths config.Paths, log *slog.Logger) error {
 		defer stop()
 		return attend.Run(ctx, paths, log)
 	case "once":
-		cfg, err := loadConfig(paths)
+		cfg, err := loadConfig(paths, getenv)
 		if err != nil {
 			return err
 		}
@@ -165,7 +166,7 @@ func dispatch(args []string, paths config.Paths, log *slog.Logger) error {
 	case "full":
 		return requestFull(paths)
 	case "status":
-		cfg, err := loadConfig(paths)
+		cfg, err := loadConfig(paths, getenv)
 		if err != nil {
 			return err
 		}

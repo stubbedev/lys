@@ -31,7 +31,7 @@ func hook() error {
 	if err != nil {
 		return err
 	}
-	return run(os.Args[1:], os.Getenv("SYSTEMD_SLEEP_ACTION"), config.LoadPaths(), time.Now(), suspended)
+	return run(os.Args[1:], os.Getenv("SYSTEMD_SLEEP_ACTION"), config.LoadPaths(os.Getenv), time.Now(), suspended)
 }
 
 func kernelSuspended() (time.Duration, error) {

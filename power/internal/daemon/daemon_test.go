@@ -49,6 +49,7 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	root := t.TempDir()
+	vars := map[string]string{}
 	for dir, env := range map[string]string{
 		"ps":    "LYS_POWER_SUPPLY_DIR",
 		"state": "LYS_POWER_STATE_DIR",
@@ -58,9 +59,10 @@ func newFixture(t *testing.T) *fixture {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		t.Setenv(env, filepath.Join(root, dir))
+		vars[env] = filepath.Join(root, dir)
 	}
-	cfg, err := config.Load(config.LoadPaths())
+	getenv := func(key string) string { return vars[key] }
+	cfg, err := config.Load(config.LoadPaths(getenv), getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
