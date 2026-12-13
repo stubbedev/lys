@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -32,13 +31,14 @@ func Path(env xdg.Env, name string) (string, error) {
 
 // Listener accepts the user's own connections on a socket.
 type Listener struct {
-	ln  *net.UnixListener
-	uid int
+	ln   *net.UnixListener
+	uid  int
+	logf func(format string, args ...any)
 }
 
 // Listen binds the socket at path in a 0700 directory, replacing a stale
 // socket a dead server left, and refusing one a live server holds.
-func Listen(path string) (*Listener, error) {
+func Listen(path string, logf func(format string, args ...any)) (*Listener, error) {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create %s: %w", dir, err)
@@ -57,7 +57,7 @@ func Listen(path string) (*Listener, error) {
 	if err != nil {
 		return nil, fmt.Errorf("listen on %s: %w", path, err)
 	}
-	return &Listener{ln: ln, uid: os.Getuid()}, nil
+	return &Listener{ln: ln, uid: os.Getuid(), logf: logf}, nil
 }
 
 // Close stops listening and removes the socket.
@@ -66,7 +66,7 @@ func (l *Listener) Close() error { return l.ln.Close() }
 // Serve hands each connection of the user's own processes to handle, in a
 // goroutine of its own that closes it afterwards, until ctx ends; name says
 // whose socket it is in the log.
-func (l *Listener) Serve(ctx context.Context, name string, handle func(*net.UnixConn)) {
+func (l *Listener) Serve(ctx context.Context, name string, handle func(*net.UnixConn) error) {
 	go func() {
 		<-ctx.Done()
 		_ = l.ln.Close()
@@ -75,17 +75,19 @@ func (l *Listener) Serve(ctx context.Context, name string, handle func(*net.Unix
 		conn, err := l.ln.AcceptUnix()
 		if err != nil {
 			if ctx.Err() == nil {
-				log.Printf("%s: accept: %v", name, err)
+				l.logf("%s: accept: %v", name, err)
 			}
 			return
 		}
 		go func() {
 			defer func() { _ = conn.Close() }()
 			if err := l.own(conn); err != nil {
-				log.Printf("%s: refused a connection: %v", name, err)
+				l.logf("%s: refused a connection: %v", name, err)
 				return
 			}
-			handle(conn)
+			if err := handle(conn); err != nil {
+				l.logf("%s: %v", name, err)
+			}
 		}()
 	}
 }

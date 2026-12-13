@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"net"
 	"syscall"
 	"time"
@@ -74,8 +73,8 @@ type Login interface {
 
 // Listen binds the socket at path in a 0700 directory, replacing a stale
 // socket a dead server left.
-func Listen(path string) (*usersock.Listener, error) {
-	ln, err := usersock.Listen(path)
+func Listen(path string, logf func(format string, args ...any)) (*usersock.Listener, error) {
+	ln, err := usersock.Listen(path, logf)
 	if err != nil {
 		return nil, fmt.Errorf("control: %w", err)
 	}
@@ -84,22 +83,21 @@ func Listen(path string) (*usersock.Listener, error) {
 
 // Serve answers requests on ln until ctx ends.
 func Serve(ctx context.Context, ln *usersock.Listener, l Login) {
-	ln.Serve(ctx, "control", func(conn *net.UnixConn) { handle(conn, l) })
+	ln.Serve(ctx, "control", func(conn *net.UnixConn) error { return handle(conn, l) })
 }
 
-func handle(conn *net.UnixConn, l Login) {
+func handle(conn *net.UnixConn, l Login) error {
 	_ = conn.SetDeadline(time.Now().Add(timeout))
 	err := answer(conn, l)
 	status := statusOK
 	switch {
 	case errors.Is(err, ErrWrongPassword):
 		status = statusWrongPassword
-		log.Printf("control: %v", err)
 	case err != nil:
 		status = statusFailed
-		log.Printf("control: %v", err)
 	}
 	_, _ = conn.Write([]byte{status})
+	return err
 }
 
 func answer(r io.Reader, l Login) error {

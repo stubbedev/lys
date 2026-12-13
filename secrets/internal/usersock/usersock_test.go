@@ -2,10 +2,14 @@ package usersock
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -18,9 +22,10 @@ func serve(t *testing.T, l *Listener, handled *atomic.Int32) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		l.Serve(ctx, "test", func(conn *net.UnixConn) {
+		l.Serve(ctx, "test", func(conn *net.UnixConn) error {
 			handled.Add(1)
 			_, _ = conn.Write([]byte{1})
+			return nil
 		})
 		close(done)
 	}()
@@ -44,7 +49,7 @@ func answer(t *testing.T, path string) []byte {
 
 func TestTheUsersOwnProcessIsServed(t *testing.T) {
 	path := filepath.Join(sockdir.Dir(t), "d", "sock")
-	l, err := Listen(path)
+	l, err := Listen(path, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +66,7 @@ func TestTheUsersOwnProcessIsServed(t *testing.T) {
 
 func TestAnotherUidIsRefusedUnheard(t *testing.T) {
 	path := filepath.Join(sockdir.Dir(t), "sock")
-	l, err := Listen(path)
+	l, err := Listen(path, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,13 +80,13 @@ func TestAnotherUidIsRefusedUnheard(t *testing.T) {
 
 func TestListenRefusesALiveServerAndReplacesAStaleSocket(t *testing.T) {
 	path := filepath.Join(sockdir.Dir(t), "sock")
-	l, err := Listen(path)
+	l, err := Listen(path, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var handled atomic.Int32
 	serve(t, l, &handled)
-	if _, err := Listen(path); err == nil {
+	if _, err := Listen(path, t.Logf); err == nil {
 		t.Error("a second server took a live socket")
 	}
 	stale := filepath.Join(sockdir.Dir(t), "stale")
@@ -91,9 +96,47 @@ func TestListenRefusesALiveServerAndReplacesAStaleSocket(t *testing.T) {
 	}
 	ln.SetUnlinkOnClose(false)
 	_ = ln.Close()
-	l2, err := Listen(stale)
+	l2, err := Listen(stale, t.Logf)
 	if err != nil {
 		t.Fatalf("a stale socket blocked Listen: %v", err)
 	}
 	_ = l2.Close()
+}
+
+func TestAHandlersErrorIsLoggedUnderTheSocketsName(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		want []string
+	}{
+		"failed":   {errors.New("broken request"), []string{"test: broken request"}},
+		"answered": {nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(sockdir.Dir(t), "sock")
+			var mu sync.Mutex
+			var logged []string
+			l, err := Listen(path, func(format string, args ...any) {
+				mu.Lock()
+				defer mu.Unlock()
+				logged = append(logged, fmt.Sprintf(format, args...))
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan struct{})
+			go func() {
+				l.Serve(ctx, "test", func(*net.UnixConn) error { return tc.err })
+				close(done)
+			}()
+			answer(t, path)
+			cancel()
+			<-done
+			mu.Lock()
+			defer mu.Unlock()
+			if !slices.Equal(logged, tc.want) {
+				t.Errorf("logged %q, want %q", logged, tc.want)
+			}
+		})
+	}
 }

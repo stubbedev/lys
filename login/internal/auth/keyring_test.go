@@ -134,7 +134,7 @@ func (u secretsUnlocker) UnlockLogin(pw []byte) error {
 // asked; without it gnome-keyring is.
 func TestLoginKeyringPrefersLysSecrets(t *testing.T) {
 	secrets := filepath.Join(sockdir.Dir(t), "lys-secrets", "control")
-	ln, err := control.Listen(secrets)
+	ln, err := control.Listen(secrets, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func serveSecrets(t *testing.T, env xdg.Env, u control.Login) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ln, err := control.Listen(path)
+	ln, err := control.Listen(path, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ func TestAwaitLoginKeyringGivesUp(t *testing.T) {
 
 func TestAChangedPasswordMovesTheLoginCollectionThenUnlocksIt(t *testing.T) {
 	secrets := filepath.Join(sockdir.Dir(t), "lys-secrets", "control")
-	ln, err := control.Listen(secrets)
+	ln, err := control.Listen(secrets, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}

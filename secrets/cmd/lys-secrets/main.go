@@ -219,7 +219,7 @@ func run(o options) error {
 		defer stop()
 	}
 
-	ln, err := control.Listen(sock)
+	ln, err := control.Listen(sock, log.Printf)
 	if err != nil {
 		return err
 	}
@@ -241,7 +241,7 @@ func serveAgent(ctx context.Context, conn *dbus.Conn, svc *service.Service, dial
 	if err != nil {
 		return nil, fmt.Errorf("the SSH agent: %w", err)
 	}
-	ln, err := usersock.Listen(path)
+	ln, err := usersock.Listen(path, log.Printf)
 	if err != nil {
 		return nil, fmt.Errorf("the SSH agent: %w", err)
 	}

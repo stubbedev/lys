@@ -51,7 +51,7 @@ func (f *fakeLogin) RekeyLogin(old, next []byte) error {
 func serve(t *testing.T, u Login) string {
 	t.Helper()
 	path := filepath.Join(sockdir.Dir(t), "lys-secrets", "control")
-	ln, err := Listen(path)
+	ln, err := Listen(path, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}

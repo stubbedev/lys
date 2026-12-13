@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"os"
 	"os/exec"
@@ -66,7 +67,7 @@ func fakeKeyringMain(kind, answer string) error {
 		if err != nil {
 			return err
 		}
-		ln, err := control.Listen(sock)
+		ln, err := control.Listen(sock, log.Printf)
 		if err != nil {
 			return err
 		}

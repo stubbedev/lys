@@ -120,7 +120,7 @@ func writeKey(t *testing.T, dir, passphrase string) (ssh.PublicKey, string) {
 func serve(t *testing.T, a *Agent) string {
 	t.Helper()
 	path := filepath.Join(sockdir.Dir(t), "ssh")
-	ln, err := usersock.Listen(path)
+	ln, err := usersock.Listen(path, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func loginService(t *testing.T, bus *dbustest.Bus, dir string, a *atomic.Pointer
 	t.Helper()
 	svc, err := service.Start(bus.Conn(t), service.Config{
 		Dir: dir, KDF: keyring.KDF{Time: 1, MemKiB: 64, Threads: 1}, Stretch: keyring.Argon2id, Prompter: nil,
-		Now: time.Now, Proc: "/proc", Self: "/usr/libexec/lys-secrets",
+		Now: time.Now, Proc: "/proc", Self: "/usr/libexec/lys-secrets", Logf: t.Logf,
 		Locked: func(id string) {
 			if agent := a.Load(); agent != nil && id == service.LoginID {
 				agent.Forget()

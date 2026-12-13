@@ -99,10 +99,11 @@ func New(dir string, prompter Prompter, passphrases Passphrases, logf func(forma
 
 // Serve answers agent requests on ln until ctx ends.
 func (a *Agent) Serve(ctx context.Context, ln *usersock.Listener) {
-	ln.Serve(ctx, "ssh-agent", func(conn *net.UnixConn) {
+	ln.Serve(ctx, "ssh-agent", func(conn *net.UnixConn) error {
 		if err := agent.ServeAgent(a, conn); !errors.Is(err, net.ErrClosed) && !errors.Is(err, io.EOF) {
-			a.logf("ssh-agent: %v", err)
+			return err
 		}
+		return nil
 	})
 }
 
