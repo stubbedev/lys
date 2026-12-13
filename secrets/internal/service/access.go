@@ -174,34 +174,74 @@ func flatpakApp(info []byte) (string, error) {
 	return "", errors.New(".flatpak-info names no application")
 }
 
-// reader is who sender is when reads are confirmed; otherwise it asks the
-// bus nothing and is false.
-func (s *Service) reader(sender dbus.Sender) (peer, bool) {
-	if !s.cfg.ConfirmForeignReads {
-		return peer{}, false
-	}
-	return s.peers.identify(string(sender)), true
+// reader is the caller of a read, which decides what it may read without
+// asking.
+type reader interface {
+	// mayReadLocked reports whether the reader may read item id of the
+	// unlocked c without asking.
+	mayReadLocked(s *Service, c *collection, id uint32) bool
+	// unlocked splits items whose collections were just unlocked into
+	// those the reader may now read and those whose reads it must confirm.
+	unlocked(items []dbus.ObjectPath) (done, confirm []dbus.ObjectPath)
+	// confirmRead reports whether the reader may read ref, asking the user
+	// when it must.
+	confirmRead(ctx context.Context, s *Service, ref itemRef) bool
+	// claimsLocked are the items among read that nobody owned, which the
+	// reader owns from now on as their first reader.
+	claimsLocked(s *Service, read []itemRef) []itemRef
+	// claim makes the reader the owner of each of refs.
+	claim(s *Service, refs []itemRef)
 }
 
-// mayReadLocked reports whether cl may read item id of the unlocked c
-// without asking: it owns the item, the user allowed this connection, or
-// nobody owns it yet.
-func (s *Service) mayReadLocked(sender dbus.Sender, cl peer, c *collection, id uint32) bool {
+// reader is the caller behind sender: one whose reads are confirmed when
+// the configuration says so, asking the bus who it is only then.
+func (s *Service) reader(sender dbus.Sender) reader {
+	if !s.cfg.ConfirmForeignReads {
+		return anyReader{}
+	}
+	return confirmedReader{sender: sender, peer: s.peers.identify(string(sender))}
+}
+
+// anyReader reads any unlocked item without asking.
+type anyReader struct{}
+
+func (anyReader) mayReadLocked(*Service, *collection, uint32) bool { return true }
+
+func (anyReader) unlocked(items []dbus.ObjectPath) (done, confirm []dbus.ObjectPath) {
+	return items, nil
+}
+
+func (anyReader) confirmRead(context.Context, *Service, itemRef) bool { return true }
+
+func (anyReader) claimsLocked(*Service, []itemRef) []itemRef { return nil }
+
+func (anyReader) claim(*Service, []itemRef) {}
+
+// confirmedReader reads without asking only what its program owns, what
+// nobody owns yet and what the user allowed its connection.
+type confirmedReader struct {
+	sender dbus.Sender
+	peer   peer
+}
+
+func (r confirmedReader) mayReadLocked(s *Service, c *collection, id uint32) bool {
 	it, err := c.kr.Item(id)
 	if err != nil {
 		return false
 	}
-	if len(it.Owners) == 0 || cl.program != "" && it.Owned(cl.program) {
+	if len(it.Owners) == 0 || r.peer.program != "" && it.Owned(r.peer.program) {
 		return true
 	}
-	_, granted := s.grants[string(sender)][itemRef{c.id, id}]
+	_, granted := s.grants[string(r.sender)][itemRef{c.id, id}]
 	return granted
 }
 
-// claimsLocked are the items among read that nobody owned, which cl now owns
-// as their first reader.
-func (s *Service) claimsLocked(cl peer, read []itemRef) []itemRef {
-	if cl.program == "" {
+func (confirmedReader) unlocked(items []dbus.ObjectPath) (done, confirm []dbus.ObjectPath) {
+	return nil, items
+}
+
+func (r confirmedReader) claimsLocked(s *Service, read []itemRef) []itemRef {
+	if r.peer.program == "" {
 		return nil
 	}
 	var out []itemRef
@@ -213,8 +253,8 @@ func (s *Service) claimsLocked(cl peer, read []itemRef) []itemRef {
 	return out
 }
 
-// claim makes cl the owner of each of refs, as its first reader.
-func (s *Service) claim(cl peer, refs []itemRef) {
+func (r confirmedReader) claim(s *Service, refs []itemRef) {
+	cl := r.peer
 	for _, ref := range refs {
 		if err := s.addOwner(ref, cl.program); err != nil {
 			log.Printf("secrets: make %s the owner of item %s/%d: %v", cl.program, ref.collection, ref.id, err)
@@ -234,16 +274,18 @@ func (s *Service) addOwner(ref itemRef, owner keyring.Owner) error {
 	return s.change(c, func(kr *keyring.Collection) error { return kr.AddOwner(ref.id, owner) }, nothingToAnnounce)
 }
 
-// confirmRead asks the user whether cl, behind sender, may read ref, and
-// remembers a yes: for the connection, or as an owner of the item.
-func (s *Service) confirmRead(ctx context.Context, sender dbus.Sender, cl peer, ref itemRef) bool {
+// confirmRead asks the user whether the reader may read ref, unless it may
+// already, and remembers a yes: for the connection, or as an owner of the
+// item.
+func (r confirmedReader) confirmRead(ctx context.Context, s *Service, ref itemRef) bool {
+	cl, sender := r.peer, r.sender
 	s.mu.Lock()
 	c, ok := s.colls[ref.collection]
 	if !ok || c.kr.Locked() {
 		s.mu.Unlock()
 		return false
 	}
-	if s.mayReadLocked(sender, cl, c, ref.id) {
+	if r.mayReadLocked(s, c, ref.id) {
 		s.mu.Unlock()
 		return true
 	}

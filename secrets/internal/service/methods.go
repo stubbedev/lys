@@ -112,14 +112,14 @@ func (m serviceMethods) CreateCollection(props map[string]dbus.Variant, alias st
 // locked to it.
 func (m serviceMethods) SearchItems(sender dbus.Sender, attrs map[string]string) ([]dbus.ObjectPath, []dbus.ObjectPath, *dbus.Error) {
 	s := m.s
-	cl, confirm := s.reader(sender)
+	r := s.reader(sender)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	unlocked, locked := []dbus.ObjectPath{}, []dbus.ObjectPath{}
 	for _, id := range slices.Sorted(maps.Keys(s.colls)) {
 		c := s.colls[id]
 		for _, iid := range c.kr.Search(attrs) {
-			if c.kr.Locked() || confirm && !s.mayReadLocked(sender, cl, c, iid) {
+			if c.kr.Locked() || !r.mayReadLocked(s, c, iid) {
 				locked = append(locked, itemPath(id, iid))
 			} else {
 				unlocked = append(unlocked, itemPath(id, iid))
@@ -135,7 +135,7 @@ func (m serviceMethods) SearchItems(sender dbus.Sender, attrs map[string]string)
 // user's leave for each item the caller does not own.
 func (m serviceMethods) Unlock(sender dbus.Sender, objects []dbus.ObjectPath) ([]dbus.ObjectPath, dbus.ObjectPath, *dbus.Error) {
 	s := m.s
-	cl, confirm := s.reader(sender)
+	r := s.reader(sender)
 	s.mu.Lock()
 	unlocked := []dbus.ObjectPath{}
 	pending := map[string][]dbus.ObjectPath{}
@@ -154,7 +154,7 @@ func (m serviceMethods) Unlock(sender dbus.Sender, objects []dbus.ObjectPath) ([
 		case !ok:
 		case c.kr.Locked():
 			pending[c.id] = append(pending[c.id], p)
-		case confirm && iid != 0 && !s.mayReadLocked(sender, cl, c, iid):
+		case iid != 0 && !r.mayReadLocked(s, c, iid):
 			pendingReads = append(pendingReads, p)
 		default:
 			unlocked = append(unlocked, p)
@@ -171,11 +171,8 @@ func (m serviceMethods) Unlock(sender dbus.Sender, objects []dbus.ObjectPath) ([
 			if !s.promptUnlock(ctx, id) {
 				return true, dbus.MakeVariant(done)
 			}
-			if confirm {
-				reads = append(reads, pending[id]...)
-			} else {
-				done = append(done, pending[id]...)
-			}
+			readable, confirm := r.unlocked(pending[id])
+			done, reads = append(done, readable...), append(reads, confirm...)
 		}
 		if len(pendingVault) > 0 {
 			if !s.promptVaultUnlock(ctx) {
@@ -187,7 +184,7 @@ func (m serviceMethods) Unlock(sender dbus.Sender, objects []dbus.ObjectPath) ([
 			s.mu.Lock()
 			c, iid, ok := s.resolveLocked(p)
 			s.mu.Unlock()
-			if ok && iid != 0 && !s.confirmRead(ctx, sender, cl, itemRef{c.id, iid}) {
+			if ok && iid != 0 && !r.confirmRead(ctx, s, itemRef{c.id, iid}) {
 				return true, dbus.MakeVariant(done)
 			}
 			done = append(done, p)
@@ -301,13 +298,13 @@ func (m serviceMethods) ChangeLock(collection dbus.ObjectPath) (dbus.ObjectPath,
 // the caller owns those nobody owned before.
 func (m serviceMethods) GetSecrets(sender dbus.Sender, items []dbus.ObjectPath, sessPath dbus.ObjectPath) (map[dbus.ObjectPath]Secret, *dbus.Error) {
 	s := m.s
-	cl, confirm := s.reader(sender)
-	out, claims, derr := s.getSecrets(sender, cl, confirm, items, sessPath)
-	s.claim(cl, claims)
+	r := s.reader(sender)
+	out, claims, derr := s.getSecrets(sender, r, items, sessPath)
+	r.claim(s, claims)
 	return out, derr
 }
 
-func (s *Service) getSecrets(sender dbus.Sender, cl peer, confirm bool, items []dbus.ObjectPath, sessPath dbus.ObjectPath) (map[dbus.ObjectPath]Secret, []itemRef, *dbus.Error) {
+func (s *Service) getSecrets(sender dbus.Sender, r reader, items []dbus.ObjectPath, sessPath dbus.ObjectPath) (map[dbus.ObjectPath]Secret, []itemRef, *dbus.Error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sess, derr := s.sessionLocked(sessPath, sender)
@@ -329,7 +326,7 @@ func (s *Service) getSecrets(sender dbus.Sender, cl peer, confirm bool, items []
 			continue
 		}
 		c, id, ok := s.resolveLocked(p)
-		if !ok || id == 0 || c.kr.Locked() || confirm && !s.mayReadLocked(sender, cl, c, id) {
+		if !ok || id == 0 || c.kr.Locked() || !r.mayReadLocked(s, c, id) {
 			continue
 		}
 		secret, derr := s.secretLocked(c, id, sessPath, sess)
@@ -339,10 +336,7 @@ func (s *Service) getSecrets(sender dbus.Sender, cl peer, confirm bool, items []
 		out[p] = secret
 		read = append(read, itemRef{c.id, id})
 	}
-	if !confirm {
-		return out, nil, nil
-	}
-	return out, s.claimsLocked(cl, read), nil
+	return out, r.claimsLocked(s, read), nil
 }
 
 // ReadAlias is the collection an alias names, "/" for none.
@@ -611,9 +605,9 @@ func (m itemMethods) Delete() (dbus.ObjectPath, *dbus.Error) {
 // it, and the caller owns one nobody owned before.
 func (m itemMethods) GetSecret(sender dbus.Sender, sessPath dbus.ObjectPath) (Secret, *dbus.Error) {
 	s := m.s
-	cl, confirm := s.reader(sender)
-	secrets, claims, derr := s.getSecrets(sender, cl, confirm, []dbus.ObjectPath{itemPath(m.cid, m.id)}, sessPath)
-	s.claim(cl, claims)
+	r := s.reader(sender)
+	secrets, claims, derr := s.getSecrets(sender, r, []dbus.ObjectPath{itemPath(m.cid, m.id)}, sessPath)
+	r.claim(s, claims)
 	if derr != nil {
 		return Secret{}, derr
 	}
