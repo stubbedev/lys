@@ -124,9 +124,9 @@ type touchKey struct {
 // touchscreen's id range.
 const maxTouches = 64
 
-// touchDown puts a new point down at (x, y) of extent (w, h); a point
-// already down, or one past maxTouches, is dropped.
-func (in *remoteInput) touchDown(k touchKey, x, y, w, h uint32) {
+// touchDown puts a new point down at p; a point already down, or one
+// past maxTouches, is dropped.
+func (in *remoteInput) touchDown(k touchKey, p absolutePoint) {
 	in.touchMu.Lock()
 	defer in.touchMu.Unlock()
 	if _, down := in.touches[k]; down || len(in.touches) >= maxTouches {
@@ -138,14 +138,14 @@ func (in *remoteInput) touchDown(k touchKey, x, y, w, h uint32) {
 	id := intconv.Must[uint32](bits.TrailingZeros64(^in.touchIDs))
 	in.touches[k] = id
 	in.touchIDs |= 1 << id
-	_ = in.sink.TouchDown(id, x, y, w, h)
+	_ = in.sink.TouchDown(id, p.x, p.y, p.width, p.height)
 }
 
-func (in *remoteInput) touchMotion(k touchKey, x, y, w, h uint32) {
+func (in *remoteInput) touchMotion(k touchKey, p absolutePoint) {
 	in.touchMu.Lock()
 	defer in.touchMu.Unlock()
 	if id, down := in.touches[k]; down {
-		_ = in.sink.TouchMotion(id, x, y, w, h)
+		_ = in.sink.TouchMotion(id, p.x, p.y, p.width, p.height)
 	}
 }
 
@@ -750,7 +750,7 @@ func (o remoteDesktopObject) NotifyTouchDown(session dbus.ObjectPath, _ Vardict,
 	if derr != nil {
 		return derr
 	}
-	return o.with(session, deviceTouchscreen, func(in *remoteInput) { in.touchDown(touchKey{id: slot}, p.x, p.y, p.width, p.height) })
+	return o.with(session, deviceTouchscreen, func(in *remoteInput) { in.touchDown(touchKey{id: slot}, p) })
 }
 
 // NotifyTouchMotion moves touch point slot to (x, y) of a stream.
@@ -759,7 +759,7 @@ func (o remoteDesktopObject) NotifyTouchMotion(session dbus.ObjectPath, _ Vardic
 	if derr != nil {
 		return derr
 	}
-	return o.with(session, deviceTouchscreen, func(in *remoteInput) { in.touchMotion(touchKey{id: slot}, p.x, p.y, p.width, p.height) })
+	return o.with(session, deviceTouchscreen, func(in *remoteInput) { in.touchMotion(touchKey{id: slot}, p) })
 }
 
 // NotifyTouchUp lifts touch point slot.
@@ -789,14 +789,14 @@ func (e eisInput) MotionAbsolute(x, y float64) {
 func (e eisInput) TouchDown(id uint32, x, y float64) {
 	if e.touch() {
 		p := layoutPoint(e.box, x, y)
-		e.in.touchDown(touchKey{eis: true, id: id}, p.x, p.y, p.width, p.height)
+		e.in.touchDown(touchKey{eis: true, id: id}, p)
 	}
 }
 
 func (e eisInput) TouchMotion(id uint32, x, y float64) {
 	if e.touch() {
 		p := layoutPoint(e.box, x, y)
-		e.in.touchMotion(touchKey{eis: true, id: id}, p.x, p.y, p.width, p.height)
+		e.in.touchMotion(touchKey{eis: true, id: id}, p)
 	}
 }
 
