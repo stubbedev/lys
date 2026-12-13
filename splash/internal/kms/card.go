@@ -294,7 +294,7 @@ func (c *Card) releaseRetired(outputs []*Output) error {
 			continue
 		}
 		c.retired = slices.DeleteFunc(c.retired, func(x *Output) bool { return x == o })
-		if err := o.release(false); err != nil {
+		if err := o.release(); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -417,7 +417,7 @@ func (c *Card) add(conn drm.Connector) (*Output, error) {
 	cr.taken, pl.taken = true, true
 	if err := o.allocate(); err != nil {
 		cr.taken, pl.taken = false, false
-		return nil, errors.Join(err, o.release(false))
+		return nil, errors.Join(err, o.release())
 	}
 	c.built = append(c.built, o)
 	c.log.Info("lit an output", "connector", o.name, "size", size, "scale", o.scale, "rotation", o.rotation, "kept the lit mode", lit != nil)
@@ -472,17 +472,22 @@ func (c *Card) Reactivate() error {
 	return errors.Join(errs...)
 }
 
-// Release frees every output's buffers. With retain, the framebuffer on
-// screen is closed with CLOSEFB so the frame outlives the process; an error
+// Release frees every output's buffers.
+func (c *Card) Release() error { return c.free((*Output).release) }
+
+// ReleaseRetained frees every output's buffers but closes the framebuffer
+// on screen with CLOSEFB, so the frame outlives the process; an error
 // wrapping drm.ErrNoCloseFB says the kernel could not keep it.
-func (c *Card) Release(retain bool) error {
+func (c *Card) ReleaseRetained() error { return c.free((*Output).releaseRetained) }
+
+func (c *Card) free(release func(*Output) error) error {
 	var errs []error
 	for _, o := range c.built {
-		errs = append(errs, o.release(retain))
+		errs = append(errs, release(o))
 		o.crtc.taken, o.plane.taken = false, false
 	}
 	for _, o := range c.retired {
-		errs = append(errs, o.release(false))
+		errs = append(errs, o.release())
 	}
 	c.outputs, c.built, c.retired = nil, nil, nil
 	return errors.Join(errs...)
@@ -552,18 +557,27 @@ func (o *Output) allocate() error {
 	return nil
 }
 
-func (o *Output) release(retain bool) error {
+func (o *Output) release() error { return o.free(o.card.dev.RemoveFB) }
+
+func (o *Output) releaseRetained() error {
+	if !o.committed {
+		return o.release()
+	}
+	return o.free(o.card.dev.CloseFB)
+}
+
+func (o *Output) free(freeFront func(fb uint32) error) error {
 	dev := o.card.dev
 	var errs []error
 	front := 1 - o.back
 	for i := range o.bufs {
 		b := &o.bufs[i]
 		if b.fb != 0 {
-			if retain && o.committed && i == front {
-				errs = append(errs, dev.CloseFB(b.fb))
-			} else {
-				errs = append(errs, dev.RemoveFB(b.fb))
+			freeFB := dev.RemoveFB
+			if i == front {
+				freeFB = freeFront
 			}
+			errs = append(errs, freeFB(b.fb))
 			b.fb = 0
 		}
 		if b.dumb.Pix != nil {

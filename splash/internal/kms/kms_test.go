@@ -184,7 +184,7 @@ func TestUeventReaderPostsOnlyDRMEvents(t *testing.T) {
 	if n := len(disp.Events()); n != 0 {
 		t.Errorf("%d more events posted", n)
 	}
-	if err := disp.Close(false); err != nil {
+	if err := disp.Close(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -557,7 +557,11 @@ func TestReleaseRetainsTheFrameOnScreen(t *testing.T) {
 			t.Fatal(err)
 		}
 		shown := uint32(d.real()[0].values[20]["FB_ID"])
-		if err := c.Release(retain); err != nil {
+		release := c.Release
+		if retain {
+			release = c.ReleaseRetained
+		}
+		if err := release(); err != nil {
 			t.Fatal(err)
 		}
 		if retain && !slices.Equal(d.closedFBs, []uint32{shown}) {
@@ -820,7 +824,7 @@ func TestANativeCardThatFailsToLightEndsTheWaitForIt(t *testing.T) {
 	if got := len(disp.Outputs()); got != 0 {
 		t.Errorf("%d outputs after the native driver's card failed to light", got)
 	}
-	if err := disp.Close(false); err != nil {
+	if err := disp.Close(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -849,7 +853,7 @@ func TestOnlyTheFirmwaresLastOutputGoingAwaitsANativeCard(t *testing.T) {
 			if disp.AwaitingNative() {
 				t.Errorf("the display awaits a native card with %d outputs left", len(disp.Outputs()))
 			}
-			if err := disp.Close(false); err != nil {
+			if err := disp.Close(); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -871,7 +875,7 @@ func TestDisplayFollowsTheDriverSwitch(t *testing.T) {
 	if _, err := disp.Handle(Event{card: outs[0].card, flip: drm.FlipEvent{UserData: 10}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := disp.Close(true); err != nil {
+	if err := disp.CloseRetained(); err != nil {
 		t.Fatal(err)
 	}
 	if !native.closed {
@@ -891,7 +895,7 @@ func TestDriverSwitchToAnotherModeKeepsTheScale(t *testing.T) {
 	if len(outs) != 1 || outs[0].Frame().Size != image.Pt(1800, 1200) || outs[0].Scale() != 1 {
 		t.Fatalf("outputs on the native driver: %v, want one at 1800x1200 with simpledrm's scale 1", outs)
 	}
-	if err := disp.Close(false); err != nil {
+	if err := disp.Close(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -902,7 +906,7 @@ func TestDisplayWithoutCards(t *testing.T) {
 	if len(disp.Outputs()) != 0 {
 		t.Error("outputs without a card")
 	}
-	if err := disp.Close(false); err != nil {
+	if err := disp.Close(); err != nil {
 		t.Fatal(err)
 	}
 	missing, err := open(Paths{Dev: filepath.Join(t.TempDir(), "none"), Sysfs: t.TempDir()}, nil, false, systemClock, quiet)
@@ -1010,7 +1014,7 @@ func TestDisplayLightsACardOnceItsMasterLetsGo(t *testing.T) {
 		t.Error("the card lit without master")
 	}
 	wc.assertNoWait(t)
-	if err := disp.Close(false); err != nil {
+	if err := disp.Close(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1056,7 +1060,7 @@ func TestDisplayBacksOffACardThatStaysBusyAndGivesUp(t *testing.T) {
 	if !d.isClosed() {
 		t.Error("giving up left the busy card open")
 	}
-	if err := disp.Close(false); err != nil {
+	if err := disp.Close(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1084,7 +1088,7 @@ func TestAMasterThatClosesTheCardLightsItWithoutAnyTimer(t *testing.T) {
 	if moved {
 		t.Error("the card waited on a timer firing")
 	}
-	if err := disp.Close(false); err != nil {
+	if err := disp.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if !d.isClosed() {
@@ -1101,7 +1105,7 @@ func TestDisplayStopsTryingABusyCardWhileDeactivated(t *testing.T) {
 		t.Fatal(err)
 	}
 	wc.assertNoWaitAfterOne(t)
-	if err := disp.Close(false); err != nil {
+	if err := disp.Close(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1123,7 +1127,7 @@ func TestDisplayDoesNotRetryOtherFailures(t *testing.T) {
 		t.Fatal("a card without master has outputs")
 	}
 	wc.assertNoWait(t)
-	if err := disp.Close(false); err != nil {
+	if err := disp.Close(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1192,7 +1196,7 @@ func TestProbingAndLightingNeverHoldTheFlips(t *testing.T) {
 	if got := onLoop.Load(); got != 0 {
 		t.Errorf("%d connector probes and buffer allocations on the loop's goroutine", got)
 	}
-	if err := disp.Close(false); err != nil {
+	if err := disp.Close(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1227,7 +1231,7 @@ func TestACardRemovedWhileBeingLitIsClosedAndNeverShown(t *testing.T) {
 	if got := len(disp.Outputs()); got != 0 {
 		t.Errorf("a card removed while being lit shows %d outputs", got)
 	}
-	if err := disp.Close(false); err != nil {
+	if err := disp.Close(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1261,7 +1265,7 @@ func TestAnUnpluggedOutputIsFreedOnlyAfterTheLoopDropsIt(t *testing.T) {
 		defer d.mu.Unlock()
 		return d.destroyed == 2
 	})
-	if err := disp.Close(false); err != nil {
+	if err := disp.Close(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1315,7 +1319,7 @@ func TestDamageClipsBlobIsReusedWhileTheDamageStays(t *testing.T) {
 	if got := len(d.blobs); got != base+damageBlobs {
 		t.Errorf("%d blobs live, want %d more than the %d before", got, damageBlobs, base)
 	}
-	if err := c.Release(false); err != nil {
+	if err := c.Release(); err != nil {
 		t.Fatal(err)
 	}
 	if len(d.blobs) != 0 {
@@ -1586,7 +1590,7 @@ func TestLostUeventsListTheCardsAgain(t *testing.T) {
 		outs := disp.Outputs()
 		return len(outs) == 1 && outs[0].card.name == "card1"
 	})
-	if err := disp.Close(false); err != nil {
+	if err := disp.Close(); err != nil {
 		t.Fatal(err)
 	}
 }

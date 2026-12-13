@@ -72,7 +72,9 @@ type Display interface {
 	AwaitingNative() bool
 	Deactivate() error
 	Reactivate() error
-	Close(retain bool) error
+	Close() error
+	// CloseRetained is Close leaving the last frame on screen.
+	CloseRetained() error
 }
 
 // Terminal is the VT the splash took over.
@@ -341,7 +343,7 @@ func Run(ctx context.Context, cfg Config, t theme.Theme, bgrt *splashframe.BGRT,
 	d.loadKeymap()
 	defer func() {
 		if !d.quitted {
-			err = errors.Join(err, d.quit(false), d.recordDuration())
+			err = errors.Join(err, d.quit(), d.recordDuration())
 		}
 	}()
 	served := make(chan error, 1)
@@ -595,7 +597,7 @@ func (d *daemon) loop(ctx context.Context) error {
 		case <-stopped:
 			stopped = nil
 			if !d.cfg.Mode.Stopping() {
-				return errors.Join(d.quit(false), d.recordDuration())
+				return errors.Join(d.quit(), d.recordDuration())
 			}
 			d.leaveFor(func(l *leave) { l.stop = true })
 		case e := <-d.inbox:
@@ -604,7 +606,7 @@ func (d *daemon) loop(ctx context.Context) error {
 				q, quit := e.call.Request.(protocol.Quit)
 				switch {
 				case quit && !q.Retain:
-					return errors.Join(d.quit(false), e.call.Reply(protocol.Ack{}), d.recordDuration())
+					return errors.Join(d.quit(), e.call.Reply(protocol.Ack{}), d.recordDuration())
 				case quit && d.cfg.Mode.Stopping():
 					d.cfg.Log.Info("fading the status group out for the reset", "mode", d.cfg.Mode)
 					d.leaveFor(func(l *leave) { l.holds = append(l.holds, e.call) })
@@ -835,7 +837,7 @@ func (d *daemon) finishLeave() (bool, error) {
 	if !l.ends() {
 		return false, errors.Join(errs...)
 	}
-	errs = append(errs, d.quit(true))
+	errs = append(errs, d.quitRetained())
 	errs = append(errs, ack(l.quits)...)
 	return true, errors.Join(append(errs, d.recordDuration())...)
 }
@@ -1245,9 +1247,33 @@ func (d *daemon) showMessages() {
 	})
 }
 
-func (d *daemon) quit(retain bool) error {
+// ending is how the devices are given back when the splash quits.
+type ending struct {
+	retain  bool
+	display func(Display) error
+	vt      func(Terminal) error
+	console func(Console) error
+}
+
+func (d *daemon) quit() error {
+	return d.end(ending{
+		display: Display.Close,
+		vt:      Terminal.Restore,
+		console: func(c Console) error { return c.Restore(d.messages.Lines()) },
+	})
+}
+
+func (d *daemon) quitRetained() error {
+	vt := Terminal.Restore
+	if d.graphics {
+		vt = Terminal.Leave
+	}
+	return d.end(ending{retain: true, display: Display.CloseRetained, vt: vt, console: Console.Leave})
+}
+
+func (d *daemon) end(e ending) error {
 	d.quitted = true
-	d.cfg.Log.Info("quitting", "mode", d.cfg.Mode, "retain", retain)
+	d.cfg.Log.Info("quitting", "mode", d.cfg.Mode, "retain", e.retain)
 	errs := []error{d.asker.Close()}
 	for _, c := range d.reloads {
 		errs = append(errs, c.Reply(protocol.Nak{}))
@@ -1256,7 +1282,7 @@ func (d *daemon) quit(retain bool) error {
 		errs = append(errs, ack(slices.Concat(d.leave.deactivations, d.leave.quits, d.leave.holds))...)
 		d.leave = nil
 	}
-	if err := d.display.Close(retain); errors.Is(err, drm.ErrNoCloseFB) {
+	if err := e.display(d.display); errors.Is(err, drm.ErrNoCloseFB) {
 		d.cfg.Log.Warn("this kernel has no CLOSEFB, so the splash's last frame goes away with it", "err", err)
 	} else {
 		errs = append(errs, err)
@@ -1265,18 +1291,10 @@ func (d *daemon) quit(retain bool) error {
 		if d.vtq != nil {
 			d.vtq.drain(time.After(vtDrainWait))
 		}
-		if retain && d.graphics {
-			errs = append(errs, d.vt.Leave())
-		} else {
-			errs = append(errs, d.vt.Restore())
-		}
+		errs = append(errs, e.vt(d.vt))
 	}
 	if d.console != nil {
-		if retain {
-			errs = append(errs, d.console.Leave())
-		} else {
-			errs = append(errs, d.console.Restore(d.messages.Lines()))
-		}
+		errs = append(errs, e.console(d.console))
 	}
 	return errors.Join(append(errs, d.cfg.ForgetLastFrame())...)
 }

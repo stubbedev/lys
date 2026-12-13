@@ -104,7 +104,7 @@ func open(paths Paths, opener func(string) (device, error), uevents bool, clk cl
 	}
 	entries, err := os.ReadDir(paths.Dev)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, errors.Join(fmt.Errorf("kms: list %s: %w", paths.Dev, err), d.Close(false))
+		return nil, errors.Join(fmt.Errorf("kms: list %s: %w", paths.Dev, err), d.Close())
 	}
 	for _, e := range entries {
 		if isCard(e.Name()) {
@@ -435,9 +435,14 @@ func (d *Display) Reactivate() error {
 	return errors.Join(errs...)
 }
 
-// Close releases every card and stops following uevents. With retain, the
-// frames on screen stay there after the process exits (see Card.Release).
-func (d *Display) Close(retain bool) error {
+// Close releases every card and stops following uevents.
+func (d *Display) Close() error { return d.close((*Card).Release) }
+
+// CloseRetained is Close leaving the frames on screen after the process
+// exits (see Card.ReleaseRetained).
+func (d *Display) CloseRetained() error { return d.close((*Card).ReleaseRetained) }
+
+func (d *Display) close(release func(*Card) error) error {
 	close(d.done)
 	d.workersDone.Wait()
 	var errs []error
@@ -446,7 +451,7 @@ func (d *Display) Close(retain bool) error {
 	}
 	names := slices.Sorted(maps.Keys(d.workers))
 	for _, name := range names {
-		errs = append(errs, d.workers[name].closeCard(retain))
+		errs = append(errs, d.workers[name].closeCard(release))
 	}
 	clear(d.cards)
 	d.outs = nil

@@ -172,10 +172,14 @@ func (d *fakeDisplay) Reactivate() error {
 	return nil
 }
 
-func (d *fakeDisplay) Close(retain bool) error {
+func (d *fakeDisplay) Close() error { return d.close(false) }
+
+func (d *fakeDisplay) CloseRetained() error { return d.close(true) }
+
+func (d *fakeDisplay) close(retained bool) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.closed, d.retained = true, retain
+	d.closed, d.retained = true, retained
 	return d.closeErr
 }
 

@@ -100,7 +100,11 @@ func TestRealCardFlipsDeactivatesAndRetains(t *testing.T) {
 		if got := planeShows(t, other, o); got != shown {
 			t.Fatalf("the plane shows framebuffer %d, want the splash's %d", got, shown)
 		}
-		if err := d.Close(retain); err != nil {
+		closeDisplay := d.Close
+		if retain {
+			closeDisplay = d.CloseRetained
+		}
+		if err := closeDisplay(); err != nil {
 			t.Fatal(err)
 		}
 		want := map[bool]uint64{true: shown, false: 0}[retain]

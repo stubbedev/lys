@@ -161,7 +161,7 @@ func (w *cardWorker) run() {
 func (w *cardWorker) work(jobs cardJobs, paused bool, gen uint64, attempt bool) {
 	if jobs.remove {
 		w.stopLighting()
-		if err := w.closeCard(false); err != nil {
+		if err := w.closeCard((*Card).Release); err != nil {
 			w.d.send(Event{err: err})
 		}
 	}
@@ -247,14 +247,14 @@ func (w *cardWorker) watchCloses() {
 	w.closes = watch
 }
 
-func (w *cardWorker) closeCard(retain bool) error {
+func (w *cardWorker) closeCard(release func(*Card) error) error {
 	w.stopLighting()
 	if w.card == nil {
 		return nil
 	}
 	c, r := w.card, w.reader
 	w.card, w.reader = nil, nil
-	return errors.Join(r.Close(), c.Release(retain), c.dev.Close())
+	return errors.Join(r.Close(), release(c), c.dev.Close())
 }
 
 // openNode opens the card node unless it is waiting on it, takes master and
