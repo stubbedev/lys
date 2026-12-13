@@ -96,9 +96,9 @@ func TestACardListBuildsEachCardWhenALayoutReachesIt(t *testing.T) {
 // at the header's start with some 390px empty before the trash, while
 // the card's Color sits in the control column. An identity that does not
 // fill sits at the header's end as a field below sits at its row's; one
-// that fills, as an account's name, still takes the header's width.
+// that fills, as an account's id, still takes the header's width.
 func TestACardsIdentitySitsWhereItsFieldsWould(t *testing.T) {
-	k := testKit(t, "modules:\n  clock:\n    calendars:\n      - path: /tmp/calendar\n  mail:\n    accounts:\n      - name: Work\n        query: tag:inbox\n")
+	k := testKit(t, "modules:\n  clock:\n    calendars:\n      - path: /tmp/calendar\n  mail:\n    accounts:\n      - id: work\n")
 	for _, tc := range []struct{ page, path string }{
 		{"clock", "modules.clock.calendars"},
 		{"mail", "modules.mail.accounts"},

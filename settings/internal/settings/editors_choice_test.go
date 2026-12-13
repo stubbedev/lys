@@ -493,12 +493,12 @@ func pageRow(t *testing.T, page, path string) rowSpec {
 	}
 	for _, sec := range p.sections {
 		for _, r := range sec.flatRows() {
-			if r.path == path {
+			if r.path == path && !r.action {
 				return r
 			}
 		}
 	}
-	t.Fatalf("no row %q on page %q", path, page)
+	t.Fatalf("no row holding %q on page %q", path, page)
 	return rowSpec{}
 }
 
