@@ -49,13 +49,20 @@ func (s *Seat) Ungrab(g KeyboardGrab) error {
 	return errors.Join(errs...)
 }
 
-func (s *Seat) grabKey(code uint32, pressed, modsChanged bool, at time.Duration) (bool, error) {
+type keyStroke struct {
+	code        uint32
+	pressed     bool
+	modsChanged bool
+	at          time.Duration
+}
+
+func (s *Seat) grabKey(ks keyStroke) (bool, error) {
 	k := &s.keyboard
-	i := slices.Index(k.grabbed, code)
+	i := slices.Index(k.grabbed, ks.code)
 	switch {
-	case pressed && k.grab != nil:
-		k.grabbed = append(k.grabbed, code)
-	case !pressed && i >= 0:
+	case ks.pressed && k.grab != nil:
+		k.grabbed = append(k.grabbed, ks.code)
+	case !ks.pressed && i >= 0:
 		k.grabbed = slices.Delete(k.grabbed, i, i+1)
 		if k.grab == nil {
 			return true, nil
@@ -63,8 +70,8 @@ func (s *Seat) grabKey(code uint32, pressed, modsChanged bool, at time.Duration)
 	default:
 		return false, nil
 	}
-	err := k.grab.Key(s.display.NextSerial(), wire.Millis(at), code, pressed)
-	if modsChanged {
+	err := k.grab.Key(s.display.NextSerial(), wire.Millis(ks.at), ks.code, ks.pressed)
+	if ks.modsChanged {
 		err = errors.Join(err, k.grab.Modifiers(s.display.NextSerial(), s.state.Modifiers()))
 	}
 	return true, err
@@ -83,7 +90,10 @@ func (s *Seat) keysArray() []byte {
 }
 
 func (s *Seat) sendModifiers(kb *sw.WlKeyboard) error {
-	m := s.state.Modifiers()
+	return s.sendModifierState(kb, s.state.Modifiers())
+}
+
+func (s *Seat) sendModifierState(kb *sw.WlKeyboard, m xkb.Modifiers) error {
 	return kb.SendModifiers(s.display.NextSerial(), m.Depressed, m.Latched, m.Locked, m.Group)
 }
 
@@ -192,10 +202,11 @@ func (s *Seat) Key(code uint32, pressed bool, at time.Duration) error {
 	if k.suspended && (pressed || !slices.Contains(k.grabbed, code)) {
 		return nil
 	}
-	if grabbed, err := s.grabKey(code, pressed, modsChanged, at); grabbed {
+	ks := keyStroke{code: code, pressed: pressed, modsChanged: modsChanged, at: at}
+	if grabbed, err := s.grabKey(ks); grabbed {
 		return err
 	}
-	return s.sendKey(nil, code, pressed, modsChanged, at)
+	return s.sendKey(nil, ks)
 }
 
 func (s *Seat) stick(code uint32, pressed bool, before xkb.Modifiers) bool {
@@ -221,21 +232,21 @@ func (s *Seat) SetStickyKeys(on bool) {
 	s.keyboard.sticky = 0
 }
 
-func (s *Seat) sendKey(v *VirtualKeyboard, code uint32, pressed, modsChanged bool, at time.Duration) error {
+func (s *Seat) sendKey(v *VirtualKeyboard, ks keyStroke) error {
 	c, r := s.resourcesAt(s.receiver())
 	if r == nil {
 		return nil
 	}
 	state := sw.WlKeyboardKeyStateReleased
-	if pressed {
+	if ks.pressed {
 		state = sw.WlKeyboardKeyStatePressed
 	}
-	ms := wire.Millis(at)
-	serial := s.eventSerial(c, pressed)
+	ms := wire.Millis(ks.at)
+	serial := s.eventSerial(c, ks.pressed)
 	var errs error
 	for _, kb := range r.keyboards {
-		errs = errors.Join(errs, s.useKeymap(kb, v), kb.SendKey(serial, ms, code, state))
-		if modsChanged {
+		errs = errors.Join(errs, s.useKeymap(kb, v), kb.SendKey(serial, ms, ks.code, state))
+		if ks.modsChanged {
 			errs = errors.Join(errs, s.sendModifiers(kb))
 		}
 	}

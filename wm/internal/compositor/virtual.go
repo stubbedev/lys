@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/seat"
 	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/wire"
+	"github.com/stubbedev/lys/wm/internal/xkb"
 )
 
 const (
@@ -81,7 +82,7 @@ func (v *virtualKeyboard) Modifiers(obj *svk.ZwpVirtualKeyboardV1, depressed, la
 	if !v.kb.HasKeymap() {
 		return obj.ProtocolError(svk.ZwpVirtualKeyboardV1ErrorNoKeymap, "modifiers before keymap")
 	}
-	return v.c.seat.VirtualModifiers(v.kb, depressed, latched, locked, group)
+	return v.c.seat.VirtualModifiers(v.kb, xkb.Modifiers{Depressed: depressed, Latched: latched, Locked: locked, Group: group})
 }
 
 func (*virtualKeyboard) Destroy(*svk.ZwpVirtualKeyboardV1) error {

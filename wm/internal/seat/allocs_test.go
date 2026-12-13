@@ -12,6 +12,7 @@ import (
 	cw "github.com/stubbedev/lys/wm/internal/protocol/client/wayland"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/wire"
+	"github.com/stubbedev/lys/wm/internal/xkb"
 )
 
 const (
@@ -206,8 +207,8 @@ func TestKeysAllocateNothing(t *testing.T) {
 	e.do(func() error { return e.seat.VirtualKey(v, keyA, true, time.Second) }, func() error { return e.seat.VirtualKey(v, keyA, false, time.Second) })
 	e.sendsWithoutAllocating(c, seen, 2+2*key, "a virtual key pressed and released under a modifier", func() error {
 		return errors.Join(
-			e.seat.VirtualModifiers(v, 1, 0, 0, 0), e.seat.VirtualKey(v, keyA, true, time.Second),
-			e.seat.VirtualKey(v, keyA, false, time.Second), e.seat.VirtualModifiers(v, 0, 0, 0, 0),
+			e.seat.VirtualModifiers(v, xkb.Modifiers{Depressed: 1}), e.seat.VirtualKey(v, keyA, true, time.Second),
+			e.seat.VirtualKey(v, keyA, false, time.Second), e.seat.VirtualModifiers(v, xkb.Modifiers{}),
 		)
 	})
 }

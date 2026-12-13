@@ -15,7 +15,7 @@ import (
 type VirtualKeyboard struct {
 	fd         int
 	size       uint32
-	mods       [4]uint32
+	mods       xkb.Modifiers
 	version    uint64
 	keysyms    *xkb.ClientKeymap
 	unreadable bool
@@ -82,11 +82,7 @@ func (s *Seat) useKeymap(kb *sw.WlKeyboard, v *VirtualKeyboard) error {
 	case v == nil:
 		return s.sendModifiers(kb)
 	}
-	return v.sendModifiers(s, kb)
-}
-
-func (v *VirtualKeyboard) sendModifiers(s *Seat, kb *sw.WlKeyboard) error {
-	return kb.SendModifiers(s.display.NextSerial(), v.mods[0], v.mods[1], v.mods[2], v.mods[3])
+	return s.sendModifierState(kb, v.mods)
 }
 
 func (s *Seat) focusedKeyboards() []*sw.WlKeyboard {
@@ -100,15 +96,15 @@ func (s *Seat) VirtualKey(v *VirtualKeyboard, code uint32, pressed bool, at time
 	if !v.HasKeymap() {
 		return errors.New("seat: a virtual key without a keymap")
 	}
-	return s.sendKey(v, code, pressed, false, at)
+	return s.sendKey(v, keyStroke{code: code, pressed: pressed, at: at})
 }
 
-func (s *Seat) VirtualModifiers(v *VirtualKeyboard, depressed, latched, locked, group uint32) error {
-	v.mods = [4]uint32{depressed, latched, locked, group}
+func (s *Seat) VirtualModifiers(v *VirtualKeyboard, mods xkb.Modifiers) error {
+	v.mods = mods
 	var errs error
 	for _, kb := range s.focusedKeyboards() {
 		if s.keymaps[kb].v == v {
-			errs = errors.Join(errs, v.sendModifiers(s, kb))
+			errs = errors.Join(errs, s.sendModifierState(kb, v.mods))
 		}
 	}
 	return errs
@@ -157,19 +153,15 @@ func (s *Seat) virtualKeysyms(v *VirtualKeyboard) *xkb.ClientKeymap {
 	return v.keysyms
 }
 
-func (v *VirtualKeyboard) modifiers() xkb.Modifiers {
-	return xkb.Modifiers{Depressed: v.mods[0], Latched: v.mods[1], Locked: v.mods[2], Group: v.mods[3]}
-}
-
 func (s *Seat) VirtualBareEscape(v *VirtualKeyboard, code uint32) bool {
 	km := s.virtualKeysyms(v)
-	return km != nil && km.BareEscape(code, v.modifiers())
+	return km != nil && km.BareEscape(code, v.mods)
 }
 
 func (s *Seat) VirtualBareKeysym(v *VirtualKeyboard, code uint32) (uint32, bool) {
 	km := s.virtualKeysyms(v)
-	if km == nil || v.mods[0] != 0 || v.mods[1] != 0 {
+	if km == nil || v.mods.Depressed != 0 || v.mods.Latched != 0 {
 		return 0, false
 	}
-	return km.Keysym(code, v.modifiers()), true
+	return km.Keysym(code, v.mods), true
 }
