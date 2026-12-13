@@ -143,6 +143,12 @@ func (c *xlsx) writeDrawing(b *strings.Builder, d, path string, a *xnode, box xl
 	if frame := a.child("graphicFrame"); frame != nil {
 		return c.writeChart(b, d, frame, box)
 	}
+	if sp := a.child("sp"); sp != nil {
+		return c.writeShape(b, d, sp, box)
+	}
+	if sp := a.child("cxnSp"); sp != nil {
+		return c.writeShape(b, d, sp, box)
+	}
 	pic := a.child("pic")
 	if pic == nil {
 		return false

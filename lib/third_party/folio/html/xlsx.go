@@ -83,7 +83,8 @@ func openXLSX(o *ooxml) (*Document, error) {
 		"table.grid td{border:0.75px solid " + xlsxGridColor + "}\n" +
 		"table{table-layout:fixed}\ntr.widths td{border:none;padding:0}\n" +
 		"h1{font-size:14px;margin:8px 0 4px}\na[href]{color:#0563c1}\n" +
-		"div.sheet{position:relative}\ndiv.drawing{position:absolute}\n" +
+		"div.sheet{position:relative}\ndiv.drawing{position:absolute}\ndiv.drawing p{margin:0}\ndiv.drawing img{display:block}\n" +
+		"table.text{border-collapse:collapse;border-spacing:0}\ntable.text td{border:none}\n" + mathSheet +
 		"div.notes{margin-top:12px;font-size:12px;font-family:" + cssFamily(c.defaultFont()) + "}\ndiv.notes p{margin:2px 0}\n")
 
 	d.zooms = map[string]float32{}
