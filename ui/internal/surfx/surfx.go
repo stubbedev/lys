@@ -373,9 +373,9 @@ func (c *Coordinator) Enter() {
 	// whatever the duration, so the driver's very first paint is the
 	// hidden/offset one (or, for a From above 0, an already readable
 	// one) — never a flash of the finished surface. (A zero duration
-	// then lands 1 inside play, on the same call stack.)
+	// then lands 1 inside rise, on the same call stack.)
 	c.drv.ApplyVisual(st.From, st.Enter.Visual)
-	cancel := c.play(st.Enter, true, st.From)
+	cancel := c.rise(st.Enter, st.From)
 	c.mp.Lock()
 	if c.ph == phaseOpen && !c.destroyed {
 		c.cancelEnter = cancel
@@ -407,7 +407,7 @@ func (c *Coordinator) Dismiss() bool {
 	// also turns the next outside press into a popup_done that Dismiss
 	// absorbs as its no-op second call.
 	c.drv.SealInput()
-	cancel := c.play(st.Exit, false, start)
+	cancel := c.fall(st.Exit, start)
 	c.mp.Lock()
 	if !c.destroyed {
 		c.cancelExit = cancel
@@ -417,40 +417,39 @@ func (c *Coordinator) Dismiss() bool {
 	return true
 }
 
-// play launches one motion. Rising ones run reveal from 0 to 1 - a
-// spring from wherever it is, through any overshoot, until it settles;
-// the exit runs from start down to 0, so an exit interrupting an enter
-// reverses from the current state. Zero durations (instant motion)
-// land the end state — and for the exit that means Destroy —
-// synchronously inside this call.
-func (c *Coordinator) play(spec Spec, rising bool, start float64) anim.Cancel {
-	fn := func(p float64) {
-		c.mp.Lock()
-		if c.destroyed {
-			// Teardown won the race against this callback: the driver is
-			// gone and must not be touched again.
-			c.mp.Unlock()
-			return
-		}
-		var reveal float64
-		if rising {
-			reveal = p
-		} else {
-			reveal = start * (1 - p)
-		}
-		c.reveal = reveal
-		visual := c.visual
-		c.mp.Unlock()
-		c.drv.ApplyVisual(reveal, visual)
-		c.drv.MarkFrame()
-		if !rising && p >= 1 {
+// rise launches the enter: reveal runs from start to 1, a spring from
+// wherever it is, through any overshoot, until it settles. A zero
+// duration (instant motion) lands 1 synchronously inside this call.
+func (c *Coordinator) rise(spec Spec, start float64) anim.Cancel {
+	return Rise(c.owner, spec, start, func(reveal float64) { c.show(reveal) })
+}
+
+// fall launches the exit: reveal runs from start down to 0, so an exit
+// interrupting an enter reverses from the current state. A zero
+// duration lands 0, and with it Destroy, synchronously inside this call.
+func (c *Coordinator) fall(spec Spec, start float64) anim.Cancel {
+	return spec.play(c.owner, func(p float64) {
+		if c.show(start*(1-p)) && p >= 1 {
 			c.finishExit()
 		}
+	})
+}
+
+// show applies one frame's reveal and marks it for paint; false when
+// teardown won the race against the frame and the driver is gone, so
+// it must not be touched again.
+func (c *Coordinator) show(reveal float64) bool {
+	c.mp.Lock()
+	if c.destroyed {
+		c.mp.Unlock()
+		return false
 	}
-	if rising {
-		return Rise(c.owner, spec, start, fn)
-	}
-	return spec.play(c.owner, fn)
+	c.reveal = reveal
+	visual := c.visual
+	c.mp.Unlock()
+	c.drv.ApplyVisual(reveal, visual)
+	c.drv.MarkFrame()
+	return true
 }
 
 // finishExit runs when the exit tween landed: the last frame has been
