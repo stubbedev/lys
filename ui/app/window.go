@@ -280,7 +280,7 @@ func (a *Application) newHostWindow(host surfaceOwner, initialScale int, root wi
 		dnd:       dnd,
 		anim:      a.anim,
 		pacing:    presentpace.NewSurface(a.anim.Now),
-		tip:       &tooltipCtl{since: time.Now()},
+		tip:       &tooltipCtl{},
 		dirty:     true,
 	}
 	// Wire the scale state before anything can commit: with the

@@ -32,7 +32,7 @@ func everyKeyRepeats(uint32) bool { return true }
 // newTestRepeater builds a repeater over a keymap that repeats every
 // key, for the tests whose keymap is not what they check.
 func newTestRepeater(info repeatInfo, sync func(func()) error) *keyRepeater {
-	return newKeyRepeater(info, everyKeyRepeats, sync)
+	return newKeyRepeater(time.Now, info, everyKeyRepeats, sync)
 }
 
 // answeredAtOnce is a compositor that answers a display sync before
@@ -178,8 +178,7 @@ func TestKeyRepeater(t *testing.T) {
 
 	t.Run("late handling keeps the configured rate", func(t *testing.T) {
 		clock := time.Unix(1000, 0)
-		r := newTestRepeater(advertisedRepeat(20, 400), answeredAtOnce)
-		r.now = func() time.Time { return clock }
+		r := newKeyRepeater(func() time.Time { return clock }, advertisedRepeat(20, 400), everyKeyRepeats, answeredAtOnce)
 		start := clock
 		r.press(30, 0)
 		const n = 10
@@ -198,8 +197,7 @@ func TestKeyRepeater(t *testing.T) {
 
 	t.Run("repeats that fell behind are skipped, not burst", func(t *testing.T) {
 		clock := time.Unix(1000, 0)
-		r := newTestRepeater(advertisedRepeat(20, 400), answeredAtOnce)
-		r.now = func() time.Time { return clock }
+		r := newKeyRepeater(func() time.Time { return clock }, advertisedRepeat(20, 400), everyKeyRepeats, answeredAtOnce)
 		start := clock
 		r.press(30, 0)
 		clock = start.Add(r.delay + 3*r.period + r.period/2)
@@ -302,7 +300,7 @@ func TestKeyRepeater(t *testing.T) {
 	t.Run("a key the keymap says never repeats arms no repeat", func(t *testing.T) {
 		km := &fakeKeymap{repeat: map[uint32]bool{30: true}}
 		var c deferredSync
-		r := newKeyRepeater(advertisedRepeat(20, 400), km.repeats, c.sync)
+		r := newKeyRepeater(time.Now, advertisedRepeat(20, 400), km.repeats, c.sync)
 		r.press(50, wlsession.ModShift)
 		if got := km.asked; len(got) != 1 || got[0] != 50 {
 			t.Fatalf("keymap asked about %v, want the pressed key 50", got)
@@ -322,7 +320,7 @@ func TestKeyRepeater(t *testing.T) {
 	t.Run("a key the keymap repeats still repeats", func(t *testing.T) {
 		km := &fakeKeymap{repeat: map[uint32]bool{30: true}}
 		var c deferredSync
-		r := newKeyRepeater(advertisedRepeat(20, 400), km.repeats, c.sync)
+		r := newKeyRepeater(time.Now, advertisedRepeat(20, 400), km.repeats, c.sync)
 		r.press(30, 0)
 		if got := km.asked; len(got) != 1 || got[0] != 30 {
 			t.Fatalf("keymap asked about %v, want the pressed key 30", got)

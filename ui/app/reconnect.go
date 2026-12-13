@@ -123,24 +123,25 @@ func (a *Application) reconnectAfter(err error) bool {
 	return true
 }
 
-// redial connects until the compositor answers or the timeout passes,
-// backing off from 50ms to a second between attempts.
+// redial connects until the compositor answers or the timeout passes on
+// the application's clock, backing off from 50ms to a second between
+// attempts.
 func (a *Application) redial() (*wlsession.Session, error) {
 	connect := a.reconnect.Connect
 	if connect == nil {
 		connect = Connect
 	}
-	deadline := time.Now().Add(orDefault(a.reconnect.Timeout, defaultReconnectTimeout))
+	deadline := a.anim.Now().Add(orDefault(a.reconnect.Timeout, defaultReconnectTimeout))
 	backoff := 50 * time.Millisecond
 	for {
 		sess, err := connect()
 		if err == nil {
 			return sess, nil
 		}
-		if time.Now().Add(backoff).After(deadline) {
+		if a.anim.Now().Add(backoff).After(deadline) {
 			return nil, fmt.Errorf("app: no compositor within the reconnect timeout: %w", err)
 		}
-		time.Sleep(backoff)
+		a.sleep(backoff)
 		backoff = min(2*backoff, time.Second)
 	}
 }
@@ -154,7 +155,7 @@ func (a *Application) adoptSession(sess *wlsession.Session) {
 	a.dnd.Stop()
 	a.dnd = dragdrop.New(sess, a.Invoke)
 	a.ime = newIMEController(sess)
-	a.rep = newKeyRepeater(sess.RepeatInfo, sess.KeyRepeats, sess.AfterSync)
+	a.rep = newKeyRepeater(a.anim.Now, sess.RepeatInfo, sess.KeyRepeats, sess.AfterSync)
 	a.frameClock = animclock.FrameClock{}
 	if a.clip != nil {
 		a.clip.Reset(sess)

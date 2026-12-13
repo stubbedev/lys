@@ -191,7 +191,7 @@ func (a *Application) Every(d time.Duration, fn func()) (cancel func()) {
 	if fn == nil {
 		return func() {}
 	}
-	t := &loopTimer{every: d, fn: fn, next: time.Now().Add(d)}
+	t := &loopTimer{every: d, fn: fn, next: a.anim.Now().Add(d)}
 	if a.queues.addTimer(t) && a.wake != nil {
 		a.wake(d)
 	}

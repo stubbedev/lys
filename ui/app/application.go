@@ -160,9 +160,11 @@ type Application struct {
 	// sessionBus is WithSessionBus's connection, nil to dial our own.
 	sessionBus *dbus.Conn
 	// reconnect is SetReconnect's policy (nil: clean exit);
-	// rebuildPlan holds the windows a disconnect planned to rebuild.
+	// rebuildPlan holds the windows a disconnect planned to rebuild;
+	// sleep is how redial waits between attempts.
 	reconnect   *ReconnectOptions
 	rebuildPlan []*hostWindow
+	sleep       func(time.Duration)
 	// carriedToasts are the planned windows' toasts, set aside for the
 	// rebuilt windows.
 	carriedToasts map[*hostWindow]movedToasts
@@ -258,10 +260,9 @@ func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 	a := &Application{
 		sess:         sess,
 		anim:         anim.NewClock(time.Now),
+		sleep:        time.Sleep,
 		noAnim:       os.Getenv("LYS_UI_NO_ANIM") == "1",
-		accels:       newAccelTable(time.Now),
 		primary:      &primarySelection{},
-		rep:          newKeyRepeater(sess.RepeatInfo, sess.KeyRepeats, sess.AfterSync),
 		ime:          newIMEController(sess),
 		wake:         sess.WakeAfter,
 		arm:          sess.SetDeadline,
@@ -293,6 +294,8 @@ func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 	for _, opt := range opts {
 		opt(a)
 	}
+	a.accels = newAccelTable(a.anim.Now)
+	a.rep = newKeyRepeater(a.anim.Now, sess.RepeatInfo, sess.KeyRepeats, sess.AfterSync)
 	a.OnStop(startFontWarm(a.warmFonts))
 	if a.sessionBus != nil {
 		a.portal = portalsettings.NewOn(a.sessionBus)
@@ -996,7 +999,7 @@ func (a *Application) loop() error {
 		if a.done() {
 			return ErrClosed
 		}
-		if err := a.tick(a.stepFn(), time.Now()); err != nil {
+		if err := a.tick(a.stepFn(), a.anim.Now()); err != nil {
 			// A planned reconnect (SetReconnect) rebuilds on a new
 			// session and the loop goes on.
 			if a.reconnectAfter(err) {

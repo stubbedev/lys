@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -54,9 +55,15 @@ func TestReconnectPlanning(t *testing.T) {
 
 // Without a plan, or for an error that is not a disconnect, the loop
 // does not go on; a compositor that never comes back fails the
-// reconnect within the timeout and leaves no plan behind.
+// reconnect within the timeout, measured on the application's clock,
+// and leaves no plan behind.
 func TestReconnectAfter(t *testing.T) {
-	a := &Application{anim: anim.NewClock(time.Now)}
+	now := time.Unix(1000, 0)
+	var slept []time.Duration
+	a := &Application{anim: anim.NewClock(func() time.Time { return now }), sleep: func(d time.Duration) {
+		slept = append(slept, d)
+		now = now.Add(d)
+	}}
 	if a.reconnectAfter(ErrDisconnected) {
 		t.Error("reconnected with nothing planned")
 	}
@@ -70,11 +77,13 @@ func TestReconnectAfter(t *testing.T) {
 		t.Error("an unrelated error reconnected or kept the plan")
 	}
 	a.rebuildPlan = []*hostWindow{}
-	start := time.Now()
 	if a.reconnectAfter(ErrDisconnected) {
 		t.Error("reconnected to nothing")
 	}
-	if d := time.Since(start); d > 2*time.Second || dials < 2 {
-		t.Errorf("redial took %s over %d attempts, want retries within the timeout", d, dials)
+	if want := []time.Duration{50 * time.Millisecond, 100 * time.Millisecond}; dials != 3 || !slices.Equal(slept, want) {
+		t.Errorf("redial dialed %d times, waiting %v; want 3 dials backing off %v within the 200ms timeout", dials, slept, want)
+	}
+	if a.rebuildPlan != nil {
+		t.Error("a failed reconnect kept its plan")
 	}
 }

@@ -881,9 +881,10 @@ type heldKey struct {
 // newKeyRepeater builds a repeater that reads the compositor's repeat
 // info and its keymap at every press, so a repeat_info sent after the
 // application started, or after a compositor reload, applies to the
-// next key held, and that confirms each repeat through sync.
-func newKeyRepeater(info repeatInfo, repeats keyRepeats, sync func(func()) error) *keyRepeater {
-	r := &keyRepeater{info: info, repeats: repeats, sync: sync, now: time.Now}
+// next key held, that confirms each repeat through sync, and that
+// times repeats by now.
+func newKeyRepeater(now func() time.Time, info repeatInfo, repeats keyRepeats, sync func(func()) error) *keyRepeater {
+	r := &keyRepeater{info: info, repeats: repeats, sync: sync, now: now}
 	r.answer = r.answered
 	return r
 }

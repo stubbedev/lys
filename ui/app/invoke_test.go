@@ -250,21 +250,18 @@ func TestEveryWakesTheParkedLoopByItsFirstTick(t *testing.T) {
 	}
 }
 
-// TestEveryAnchorsAtFireTime checks that a late pass fires one tick
-// and rolls the deadline from the fire time, instead of bursting to
-// catch up the missed intervals. The timer's first fire is seeded on
-// the test's fake timeline (Every seeds from the wall clock).
+// TestEveryAnchorsAtFireTime checks that the first tick is due one
+// interval after Every on the application's clock, and that a late pass
+// fires one tick and rolls the deadline from the fire time, instead of
+// bursting to catch up the missed intervals.
 func TestEveryAnchorsAtFireTime(t *testing.T) {
-	a := testApp(nil)
-	ticks := 0
 	base := time.Unix(0, 0)
-	t2 := &loopTimer{
-		every: 100 * time.Millisecond,
-		fn:    func() { ticks++ },
-		next:  base.Add(100 * time.Millisecond),
+	a := &Application{anim: anim.NewClock(func() time.Time { return base }), wake: func(time.Duration) {}}
+	ticks := 0
+	defer a.Every(100*time.Millisecond, func() { ticks++ })()
+	if d := a.queues.nextDeadline().Sub(base); d != 100*time.Millisecond {
+		t.Fatalf("first tick due %v past the clock, want +100ms", d)
 	}
-	a.queues.addTimer(t2)
-	defer a.queues.killTimer(t2)
 
 	a.pump(base.Add(350 * time.Millisecond)) // a pass landing 250ms late
 	if ticks != 1 {
