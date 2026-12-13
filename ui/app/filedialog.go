@@ -237,7 +237,7 @@ func (a *Application) recentsManager() (*recentfiles.Manager, bool) {
 		debug.Log("config", "recents: %v", err)
 		return nil, false
 	}
-	m := recentfiles.New(path)
+	m := recentfiles.New(path, time.Now)
 	a.recentFiles = m
 	a.OnStop(func() {
 		if !m.Stop(recentsStopTimeout) {

@@ -40,7 +40,7 @@ func sharedRecents(t *testing.T) *recentfiles.Manager {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return recentfiles.New(path)
+	return recentfiles.New(path, time.Now)
 }
 
 func openButtonFiles(t *testing.T, names ...string) []string {

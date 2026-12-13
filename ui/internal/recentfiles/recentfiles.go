@@ -36,6 +36,7 @@ const queueDepth = 64
 // concurrent use: whoever posts to it touches it only through Post.
 type Manager struct {
 	path    string
+	now     func() time.Time
 	entries []Entry
 	work    *worker.Queue
 }
@@ -45,9 +46,9 @@ type Manager struct {
 func DefaultPath(env xdg.Env) (string, error) { return recentfiles.DefaultPath(env) }
 
 // New returns the manager for the given xbel path (DefaultPath for the
-// desktop's shared list).
-func New(path string) *Manager {
-	return &Manager{path: path, work: worker.New(queueDepth)}
+// desktop's shared list), stamping what it adds with now.
+func New(path string, now func() time.Time) *Manager {
+	return &Manager{path: path, now: now, work: worker.New(queueDepth)}
 }
 
 // Post queues work to run off the caller's goroutine, in order, and
@@ -69,7 +70,7 @@ func (m *Manager) List() []Entry {
 // first, stamps them now, and persists once. Errors persisting are
 // reported once here; a failed write never loses the in-memory list.
 func (m *Manager) Add(app string, paths ...string) error {
-	now := time.Now()
+	now := m.now()
 	for _, path := range paths {
 		path = filepath.Clean(path)
 		m.entries = slices.DeleteFunc(m.entries, func(e Entry) bool { return e.Path == path })
