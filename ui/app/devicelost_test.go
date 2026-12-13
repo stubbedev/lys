@@ -209,6 +209,23 @@ func TestADeviceLostTooOftenLeavesTheWindowsOnTheCPU(t *testing.T) {
 	}
 }
 
+// Losses are counted against the window on the application's clock:
+// losses each a window apart are each recovered from, past the limit.
+func TestDeviceLossesAWindowApartOnTheApplicationsClockAreEachRecovered(t *testing.T) {
+	rig := newLossRig(t)
+	now := time.Unix(1750000000, 0)
+	rig.a.anim = anim.NewClock(func() time.Time { return now })
+	for i := range gpu.LossLimit + 2 {
+		rig.loseFrame(float64(i) / 10)
+		rig.drain()
+		rig.land()
+		now = now.Add(gpu.LossWindow)
+	}
+	if rig.a.gpu == nil || rig.opens != gpu.LossLimit+3 {
+		t.Errorf("after %d losses a window apart: renderer %v, %d devices opened; want every loss recovered", gpu.LossLimit+2, rig.a.gpu, rig.opens)
+	}
+}
+
 type videoStub struct {
 	rig         *lossRig
 	s           *textureSurface

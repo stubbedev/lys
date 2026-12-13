@@ -576,7 +576,7 @@ func (a *Application) loseRenderer(r *gpuRenderer, err error) {
 	}
 	a.detachVideos(r)
 	a.releaseRenderer()
-	if !a.gpuLosses.Record(time.Now(), err) {
+	if !a.gpuLosses.Record(a.anim.Now(), err) {
 		logutil.L().Error("app: the GPU device was lost too often; every window draws on the CPU from now on",
 			"device", r.name, "losses", a.gpuLosses.Count(), "window", gpu.LossWindow, "err", a.gpuLosses.Err())
 		a.wakeGPUWaiting()
