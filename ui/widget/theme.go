@@ -160,16 +160,9 @@ func SetPreparedTheme(p *PreparedTheme) {
 	}
 	installTheme(p)
 	for _, w := range p.theme.contrastWarnings() {
-		themeWarn(w)
+		logutil.L().Warn(w)
 	}
 }
-
-// themeWarn is the contrast-warning sink: warnings route to the
-// injected library logger at Warn level — the one app-facing event the
-// widget package emits, so an application that opts into lys-ui's
-// logging learns its palette is hard to read even in prod builds.
-// Tests swap it to capture warnings.
-var themeWarn = func(msg string) { logutil.L().Warn(msg) }
 
 // DarkTheme returns the default dark palette: a neutral one, a light
 // primary on near-black, translucent hairlines.

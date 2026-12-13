@@ -371,7 +371,7 @@ func (im *Image) detach() {
 }
 
 // imageWarn reports an image that could not paint this frame.
-var imageWarn = func(err error) { logutil.L().Warn("widget: image paint", "err", err) }
+func imageWarn(err error) { logutil.L().Warn("widget: image paint", "err", err) }
 
 // placement is the scale policy and position the image draws by in
 // the device rect box: object-fit and object-position where the

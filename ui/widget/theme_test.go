@@ -438,27 +438,24 @@ func TestThemeContrastGuard(t *testing.T) {
 	defer SetTheme(DarkTheme())
 	SetTheme(DarkTheme())
 
-	var warns []string
-	orig := themeWarn
-	themeWarn = func(msg string) { warns = append(warns, msg) }
-	defer func() { themeWarn = orig }()
+	logs := captureLog(t, slog.LevelWarn)
 
 	t.Run("clean palettes stay silent", func(t *testing.T) {
-		warns = nil
+		logs.reset()
 		SetTheme(DarkTheme())
 		SetTheme(LightTheme())
 		SetTheme(nil)
-		if len(warns) != 0 {
-			t.Errorf("preset palettes warned: %v", warns)
+		if len(logs.messages()) != 0 {
+			t.Errorf("preset palettes warned: %v", logs.messages())
 		}
 	})
 
 	t.Run("text below AA warns but still applies", func(t *testing.T) {
-		warns = nil
+		logs.reset()
 		low := DarkTheme().WithText(DarkTheme().Surface) // text on its own surface color
 		SetTheme(low)
-		if len(warns) != 1 || !strings.Contains(warns[0], "Text/Bg") || !strings.Contains(warns[0], "WCAG AA") {
-			t.Fatalf("warns = %v, want one Text/Bg WCAG AA warning", warns)
+		if len(logs.messages()) != 1 || !strings.Contains(logs.messages()[0], "Text/Bg") || !strings.Contains(logs.messages()[0], "WCAG AA") {
+			t.Fatalf("warns = %v, want one Text/Bg WCAG AA warning", logs.messages())
 		}
 		if Current() != low {
 			t.Error("the warning rejected the theme; the guard must warn, not fail")
@@ -466,18 +463,18 @@ func TestThemeContrastGuard(t *testing.T) {
 	})
 
 	t.Run("muted text below AA warns", func(t *testing.T) {
-		warns = nil
+		logs.reset()
 		SetTheme(DarkTheme().WithTextMuted(DarkTheme().Surface))
-		if len(warns) != 1 || !strings.Contains(warns[0], "TextMuted/Bg") {
-			t.Fatalf("warns = %v, want one TextMuted/Bg warning", warns)
+		if len(logs.messages()) != 1 || !strings.Contains(logs.messages()[0], "TextMuted/Bg") {
+			t.Fatalf("warns = %v, want one TextMuted/Bg warning", logs.messages())
 		}
 	})
 
 	t.Run("unset roles are skipped", func(t *testing.T) {
-		warns = nil
+		logs.reset()
 		SetTheme(&Theme{Bg: render.RGB(0x10, 0x10, 0x10)}) // Text unset: falls back at paint time
-		if len(warns) != 0 {
-			t.Errorf("unset roles warned: %v", warns)
+		if len(logs.messages()) != 0 {
+			t.Errorf("unset roles warned: %v", logs.messages())
 		}
 	})
 }
@@ -541,14 +538,12 @@ func TestScaleAlphaPerChannel(t *testing.T) {
 // (#88): installing HighContrastTheme raises no contrast warnings -
 // the WCAG guard is the theme's test by construction.
 func TestHighContrastThemePassesItsOwnGuard(t *testing.T) {
-	orig := themeWarn
-	var warns []string
-	themeWarn = func(msg string) { warns = append(warns, msg) }
-	defer func() { themeWarn = orig; SetTheme(nil) }()
+	logs := captureLog(t, slog.LevelWarn)
+	defer SetTheme(nil)
 
 	SetTheme(HighContrastTheme())
-	if len(warns) != 0 {
-		t.Errorf("high-contrast warnings = %v", warns)
+	if len(logs.messages()) != 0 {
+		t.Errorf("high-contrast warnings = %v", logs.messages())
 	}
 }
 

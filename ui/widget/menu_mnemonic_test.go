@@ -1,23 +1,13 @@
 package widget
 
 import (
+	"log/slog"
 	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xkb"
 )
-
-// captureMenuDebug swaps the mnemonic-conflict sink for the test's run
-// and returns the recorder.
-func captureMenuDebug(t *testing.T) *strings.Builder {
-	t.Helper()
-	var b strings.Builder
-	old := menuDebug
-	menuDebug = func(msg string) { b.WriteString(msg + "\n") }
-	t.Cleanup(func() { menuDebug = old })
-	return &b
-}
 
 // TestMenuMnemonicResolution pins how rows earn their Alt-letter:
 // explicit Mnemonic letters win in item order, conflicts drop with a
@@ -50,7 +40,7 @@ func TestMenuMnemonicResolution(t *testing.T) {
 	}
 
 	// The dropped duplicate logs Debug, naming the letter and the row.
-	logs := captureMenuDebug(t)
+	logs := captureLog(t, slog.LevelDebug)
 	NewMenu(entryFace(t), 14,
 		MenuItem{Label: "Rename", Mnemonic: 'r'},
 		MenuItem{Label: "Reverse", Mnemonic: 'r'},

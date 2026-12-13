@@ -320,11 +320,6 @@ func (m *Menu) syncHovered() {
 	}
 }
 
-// menuDebug is the mnemonic-conflict sink: conflicts route to the
-// injected library logger at Debug level (the rows still render; only
-// the duplicate shortcut is dropped). Tests swap it to capture.
-var menuDebug = func(msg string) { logutil.L().Debug(msg) }
-
 // SetDirection selects the base paragraph direction the row labels
 // resolve and lay out with: DirectionAuto (the default) reads it off
 // each label's first strong character, and a right-to-left label hugs
@@ -363,7 +358,7 @@ func resolveMnemonics(items []MenuItem) (rows map[rune]int, runes []int) {
 		explicit[i] = true
 		letter := unicode.ToLower(it.Mnemonic)
 		if _, taken := rows[letter]; taken {
-			menuDebug("menu mnemonic drop: '" + string(letter) + "' on \"" + it.Label + "\" duplicates an earlier row")
+			logutil.L().Debug("menu mnemonic drop: '" + string(letter) + "' on \"" + it.Label + "\" duplicates an earlier row")
 			continue
 		}
 		claim(letter, i)
