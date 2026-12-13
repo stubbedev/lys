@@ -1,6 +1,9 @@
 package aac
 
-import "github.com/stubbedev/lys/lib/intconv"
+import (
+	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/media/internal/msb"
+)
 
 // huffEntry is one slot of a two-level Huffman lookup: a symbol and
 // its code length, or (sub > 0) the offset and width of the second
@@ -56,15 +59,15 @@ func newHuffman[C uint16 | uint32](codes []C, lens []uint8, root uint) *huffman 
 }
 
 // decode reads one symbol, -1 for a bit pattern that is no code.
-func (h *huffman) decode(r *bitReader) int32 {
-	e := h.table[r.peek(h.root)]
+func (h *huffman) decode(r *msb.Reader) int32 {
+	e := h.table[r.Peek(h.root)]
 	if e.sub != 0 {
-		r.skip(h.root)
-		e = h.table[uint32(e.sym)+r.peek(uint(e.sub))]
+		r.Skip(h.root)
+		e = h.table[uint64(e.sym)+r.Peek(uint(e.sub))]
 	}
 	if e.len == 0 {
 		return -1
 	}
-	r.skip(uint(e.len))
+	r.Skip(uint(e.len))
 	return int32(e.sym)
 }

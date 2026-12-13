@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/media/internal/msb"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
@@ -149,18 +150,18 @@ type channelStream struct {
 }
 
 // readInfo reads ics_info.
-func (d *Decoder) readInfo(r *bitReader, info *icsInfo) error {
-	if r.bit() {
+func (d *Decoder) readInfo(r *msb.Reader, info *icsInfo) error {
+	if r.Flag() {
 		return fmt.Errorf("ics_info reserved bit set: %w", ErrInvalid)
 	}
-	info.seq = windowSequence(r.read(2) & 3)
-	info.shape = uint8(r.read(1) & 1)
+	info.seq = windowSequence(r.Read(2) & 3)
+	info.shape = uint8(r.Read(1) & 1)
 	info.groups = 1
 	info.groupLen = [maxWindows]int{1}
 	if info.seq == eightShort {
 		info.layout = d.short
-		info.maxSFB = r.readInt(4)
-		grouping := r.read(7)
+		info.maxSFB = r.Int(4)
+		grouping := r.Read(7)
 		for i := 6; i >= 0; i-- {
 			if grouping>>uint(i)&1 != 0 {
 				info.groupLen[info.groups-1]++
@@ -171,8 +172,8 @@ func (d *Decoder) readInfo(r *bitReader, info *icsInfo) error {
 		}
 	} else {
 		info.layout = d.long
-		info.maxSFB = r.readInt(6)
-		if r.bit() {
+		info.maxSFB = r.Int(6)
+		if r.Flag() {
 			return fmt.Errorf("predictor data in an AAC-LC frame: %w", ErrInvalid)
 		}
 	}
@@ -184,8 +185,8 @@ func (d *Decoder) readInfo(r *bitReader, info *icsInfo) error {
 
 // readStream reads an individual_channel_stream's side information
 // and quantised spectrum into cs.
-func (d *Decoder) readStream(r *bitReader, cs *channelStream, common bool) error {
-	cs.globalGain = r.readInt(8)
+func (d *Decoder) readStream(r *msb.Reader, cs *channelStream, common bool) error {
+	cs.globalGain = r.Int(8)
 	if !common {
 		if err := d.readInfo(r, &cs.info); err != nil {
 			return err
@@ -199,7 +200,7 @@ func (d *Decoder) readStream(r *bitReader, cs *channelStream, common bool) error
 	}
 	clear(cs.q[:])
 	var pulses pulseData
-	if r.bit() {
+	if r.Flag() {
 		if cs.info.seq == eightShort {
 			return fmt.Errorf("pulse data in a short-window frame: %w", ErrInvalid)
 		}
@@ -207,27 +208,27 @@ func (d *Decoder) readStream(r *bitReader, cs *channelStream, common bool) error
 			return err
 		}
 	}
-	cs.tns.present = r.bit()
+	cs.tns.present = r.Flag()
 	if cs.tns.present {
 		if err := cs.readTNS(r); err != nil {
 			return err
 		}
 	}
-	if r.bit() {
+	if r.Flag() {
 		return fmt.Errorf("gain control data (AAC SSR): %w", ErrUnsupported)
 	}
 	if err := cs.readSpectrum(r, &d.tables.spectralHuffman); err != nil {
 		return err
 	}
 	pulses.apply(&cs.q)
-	if r.overrun {
+	if r.Overrun() {
 		return fmt.Errorf("channel stream past the end: %w", ErrInvalid)
 	}
 	return nil
 }
 
 // readSections reads section_data: each band's codebook.
-func (cs *channelStream) readSections(r *bitReader) error {
+func (cs *channelStream) readSections(r *msb.Reader) error {
 	info := &cs.info
 	bits := uint(5)
 	if info.seq == eightShort {
@@ -236,15 +237,15 @@ func (cs *channelStream) readSections(r *bitReader) error {
 	esc := 1<<bits - 1
 	for g := range info.groups {
 		for k := 0; k < info.maxSFB; {
-			cb := uint8(r.read(4) & 15)
+			cb := uint8(r.Read(4) & 15)
 			if cb == reservedHCB {
 				return fmt.Errorf("reserved codebook 12: %w", ErrInvalid)
 			}
 			end := k
 			for {
-				inc := r.readInt(bits)
+				inc := r.Int(bits)
 				end += inc
-				if r.overrun || end > info.maxSFB {
+				if r.Overrun() || end > info.maxSFB {
 					return fmt.Errorf("section past max_sfb %d: %w", info.maxSFB, ErrInvalid)
 				}
 				if inc != esc {
@@ -261,7 +262,7 @@ func (cs *channelStream) readSections(r *bitReader) error {
 
 // readScaleFactors reads scale_factor_data: each band's scale factor,
 // intensity position or noise energy.
-func (cs *channelStream) readScaleFactors(r *bitReader, sfHuffman *huffman) error {
+func (cs *channelStream) readScaleFactors(r *msb.Reader, sfHuffman *huffman) error {
 	info := &cs.info
 	global, noise, is := cs.globalGain, cs.globalGain-noiseOffset, 0
 	firstNoise := true
@@ -276,7 +277,7 @@ func (cs *channelStream) readScaleFactors(r *bitReader, sfHuffman *huffman) erro
 				cs.sf[i] = is
 			case noiseHCB:
 				if firstNoise {
-					noise += r.readInt(9) - 256
+					noise += r.Int(9) - 256
 					firstNoise = false
 				} else {
 					noise += int(sfHuffman.decode(r)) - sfDiffZero
@@ -302,20 +303,20 @@ type pulseData struct {
 	amp [4]int32
 }
 
-func (p *pulseData) read(r *bitReader, layout *bandLayout) error {
-	p.n = r.readInt(2) + 1
-	start := r.readInt(6)
+func (p *pulseData) read(r *msb.Reader, layout *bandLayout) error {
+	p.n = r.Int(2) + 1
+	start := r.Int(6)
 	if start >= layout.numBands() {
 		return fmt.Errorf("pulse start band %d: %w", start, ErrInvalid)
 	}
 	pos := int(layout.offsets[start])
 	for i := range p.n {
-		pos += r.readInt(5)
+		pos += r.Int(5)
 		if pos >= FrameSize {
 			return fmt.Errorf("pulse at %d: %w", pos, ErrInvalid)
 		}
 		p.pos[i] = pos
-		p.amp[i] = int32(r.read(4) & 15)
+		p.amp[i] = int32(r.Read(4) & 15)
 	}
 	return nil
 }
@@ -331,7 +332,7 @@ func (p *pulseData) apply(q *[FrameSize]int32) {
 }
 
 // readTNS reads tns_data.
-func (cs *channelStream) readTNS(r *bitReader) error {
+func (cs *channelStream) readTNS(r *msb.Reader) error {
 	short := cs.info.seq == eightShort
 	nBits, lenBits, orderBits, maxOrder := uint(2), uint(6), uint(5), maxTNSLong
 	if short {
@@ -339,27 +340,27 @@ func (cs *channelStream) readTNS(r *bitReader) error {
 	}
 	t := &cs.tns
 	for w := range cs.info.windows() {
-		t.nFilt[w] = r.readInt(nBits)
+		t.nFilt[w] = r.Int(nBits)
 		if t.nFilt[w] == 0 {
 			continue
 		}
-		res := r.readInt(1)
+		res := r.Int(1)
 		for f := range t.nFilt[w] {
 			flt := &t.filters[w][f]
-			flt.length = r.readInt(lenBits)
-			flt.order = r.readInt(orderBits)
+			flt.length = r.Int(lenBits)
+			flt.order = r.Int(orderBits)
 			if flt.order > maxOrder {
 				return fmt.Errorf("TNS order %d: %w", flt.order, ErrInvalid)
 			}
 			if flt.order == 0 {
 				continue
 			}
-			flt.backward = r.bit()
-			compress := r.readInt(1)
+			flt.backward = r.Flag()
+			compress := r.Int(1)
 			table := tnsCoefs[2*compress+res]
 			var parcor [maxTNSLong]float32
 			for i := range flt.order {
-				parcor[i] = table[r.read(uint(res+3-compress))]
+				parcor[i] = table[r.Read(uint(res+3-compress))]
 			}
 			flt.lpc = parcorToLPC(&parcor, flt.order)
 		}
@@ -384,7 +385,7 @@ func parcorToLPC(parcor *[maxTNSLong]float32, order int) (lpc [maxTNSLong]float3
 
 // readSpectrum reads spectral_data into the quantised values q, laid
 // out window by window.
-func (cs *channelStream) readSpectrum(r *bitReader, spectralHuffman *[12]*huffman) error {
+func (cs *channelStream) readSpectrum(r *msb.Reader, spectralHuffman *[12]*huffman) error {
 	info := &cs.info
 	offsets := info.layout.offsets
 	win := 0
@@ -420,7 +421,7 @@ func (cs *channelStream) readSpectrum(r *bitReader, spectralHuffman *[12]*huffma
 						continue
 					}
 					for j := range v {
-						if v[j] != 0 && r.bit() {
+						if v[j] != 0 && r.Flag() {
 							v[j] = -v[j]
 						}
 					}
@@ -447,15 +448,15 @@ func (cs *channelStream) readSpectrum(r *bitReader, spectralHuffman *[12]*huffma
 }
 
 // readEscape reads an escape sequence's magnitude (4.6.3.3).
-func readEscape(r *bitReader) (int32, error) {
+func readEscape(r *msb.Reader) (int32, error) {
 	n := uint(4)
-	for r.bit() {
+	for r.Flag() {
 		n++
 		if n > 12 {
 			return 0, fmt.Errorf("escape sequence of more than 8 prefix bits: %w", ErrInvalid)
 		}
 	}
-	return 1<<n + int32(r.read(n)&0xfff), nil
+	return 1<<n + int32(r.Read(n)&0xfff), nil
 }
 
 // dequantise turns the quantised values into the spectrum: each

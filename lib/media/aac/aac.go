@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/media/internal/mp4audio"
+	"github.com/stubbedev/lys/lib/media/internal/msb"
 	"github.com/stubbedev/lys/lib/media/internal/pcm"
 )
 
@@ -105,17 +106,18 @@ type Config struct {
 // ParseConfig reads an AudioSpecificConfig, as MP4's esds and
 // Matroska's CodecPrivate carry it.
 func ParseConfig(asc []byte) (Config, error) {
-	r := bitReader{data: asc}
-	aot := r.readInt(5)
+	var r msb.Reader
+	r.Reset(asc)
+	aot := r.Int(5)
 	if aot == 31 {
-		aot = 32 + r.readInt(6)
+		aot = 32 + r.Int(6)
 	}
-	rateIndex := r.readInt(4)
+	rateIndex := r.Int(4)
 	if rateIndex == mp4audio.ExplicitRate {
-		r.skip(24)
+		r.Skip(24)
 	}
-	channelConfig := r.readInt(4)
-	if r.overrun {
+	channelConfig := r.Int(4)
+	if r.Overrun() {
 		return Config{}, fmt.Errorf("aac: AudioSpecificConfig of %d bytes: %w", len(asc), ErrInvalid)
 	}
 	if aot != 2 {
@@ -125,13 +127,13 @@ func ParseConfig(asc []byte) (Config, error) {
 	if !ok {
 		return Config{}, fmt.Errorf("aac: sampling frequency index %d: %w", rateIndex, ErrUnsupported)
 	}
-	if r.bit() {
+	if r.Flag() {
 		return Config{}, fmt.Errorf("aac: 960-sample frames: %w", ErrUnsupported)
 	}
-	if r.bit() {
-		r.skip(14)
+	if r.Flag() {
+		r.Skip(14)
 	}
-	if r.bit() {
+	if r.Flag() {
 		return Config{}, fmt.Errorf("aac: GASpecificConfig extension flag set for AAC-LC: %w", ErrInvalid)
 	}
 	if channelConfig == 0 {
@@ -140,12 +142,12 @@ func ParseConfig(asc []byte) (Config, error) {
 	if channelConfig >= len(channelElements) {
 		return Config{}, fmt.Errorf("aac: channel configuration %d: %w", channelConfig, ErrUnsupported)
 	}
-	if r.overrun {
+	if r.Overrun() {
 		return Config{}, fmt.Errorf("aac: AudioSpecificConfig of %d bytes: %w", len(asc), ErrInvalid)
 	}
-	if r.left() >= 16 && r.peek(11) == 0x2b7 {
-		r.skip(11)
-		if ext := r.readInt(5); ext == 5 && r.bit() {
+	if r.Left() >= 16 && r.Peek(11) == 0x2b7 {
+		r.Skip(11)
+		if ext := r.Int(5); ext == 5 && r.Flag() {
 			return Config{}, fmt.Errorf("aac: audio object type 5 (SBR (HE-AAC)) signalled as an extension: %w", ErrUnsupported)
 		}
 	}
@@ -213,12 +215,13 @@ func (d *Decoder) Reset() {
 // per channel, interleaved, to dst. After an error the decoder's
 // history is unchanged.
 func (d *Decoder) Decode(dst []int16, packet []byte) ([]int16, error) {
-	r := bitReader{data: packet}
+	var r msb.Reader
+	r.Reset(packet)
 	seed := d.seed
 	next, ch := 0, 0
 	for {
-		kind := elementKind(r.read(3) & 7)
-		if r.overrun {
+		kind := elementKind(r.Read(3) & 7)
+		if r.Overrun() {
 			return dst, d.invalid(packet, "no END element")
 		}
 		if kind == elemEND {
@@ -229,7 +232,7 @@ func (d *Decoder) Decode(dst []int16, packet []byte) ([]int16, error) {
 			if next >= len(d.cfg.elements) || d.cfg.elements[next] != kind {
 				return dst, d.invalid(packet, "element %d is a %s, the configuration has %d elements", next, kindNames[kind], len(d.cfg.elements))
 			}
-			r.skip(4)
+			r.Skip(4)
 			var err error
 			if kind == elemCPE {
 				err = d.decodePair(&r, &seed, ch)
@@ -244,26 +247,26 @@ func (d *Decoder) Decode(dst []int16, packet []byte) ([]int16, error) {
 		case elemCCE:
 			return dst, fmt.Errorf("aac: frame of %d bytes: coupling channel element: %w", len(packet), ErrUnsupported)
 		case elemDSE:
-			r.skip(4)
-			align := r.bit()
-			n := r.readInt(8)
+			r.Skip(4)
+			align := r.Flag()
+			n := r.Int(8)
 			if n == 255 {
-				n += r.readInt(8)
+				n += r.Int(8)
 			}
 			if align {
-				r.align()
+				r.Align()
 			}
-			r.skip(uint(8 * n))
+			r.Skip(uint(8 * n))
 		case elemPCE:
 			skipPCE(&r)
 		case elemFIL:
-			n := r.readInt(4)
+			n := r.Int(4)
 			if n == 15 {
-				n += r.readInt(8) - 1
+				n += r.Int(8) - 1
 			}
-			r.skip(uint(8 * n))
+			r.Skip(uint(8 * n))
 		}
-		if r.overrun {
+		if r.Overrun() {
 			return dst, d.invalid(packet, "%s element past the end", kindNames[kind])
 		}
 	}
@@ -294,7 +297,7 @@ func (d *Decoder) invalid(packet []byte, why string, args ...any) error {
 }
 
 // decodeSingle decodes a single channel or LFE element into channel ch.
-func (d *Decoder) decodeSingle(r *bitReader, seed *uint32, ch int) error {
+func (d *Decoder) decodeSingle(r *msb.Reader, seed *uint32, ch int) error {
 	cs := &d.streams[0]
 	cs.coef = &d.channels[ch].coef
 	if err := d.readStream(r, cs, false); err != nil {
@@ -307,22 +310,22 @@ func (d *Decoder) decodeSingle(r *bitReader, seed *uint32, ch int) error {
 
 // decodePair decodes a channel pair element into channels ch and
 // ch+1, undoing mid/side and intensity stereo.
-func (d *Decoder) decodePair(r *bitReader, seed *uint32, ch int) error {
+func (d *Decoder) decodePair(r *msb.Reader, seed *uint32, ch int) error {
 	l, rt := &d.streams[0], &d.streams[1]
 	l.coef, rt.coef = &d.channels[ch].coef, &d.channels[ch+1].coef
-	common := r.bit()
+	common := r.Flag()
 	var ms msMask
 	if common {
 		if err := d.readInfo(r, &l.info); err != nil {
 			return err
 		}
 		rt.info = l.info
-		ms.present = r.readInt(2)
+		ms.present = r.Int(2)
 		switch ms.present {
 		case 1:
 			for g := range l.info.groups {
 				for sfb := range l.info.maxSFB {
-					ms.used[g*l.info.maxSFB+sfb] = r.bit()
+					ms.used[g*l.info.maxSFB+sfb] = r.Flag()
 				}
 			}
 		case 3:
@@ -365,20 +368,20 @@ func b2i(b bool) int {
 }
 
 // skipPCE reads past a program_config_element (4.4.1.1).
-func skipPCE(r *bitReader) {
-	r.skip(4 + 2 + 4)
-	front, side, back := r.readInt(4), r.readInt(4), r.readInt(4)
-	lfe, assoc, cc := r.readInt(2), r.readInt(3), r.readInt(4)
-	if r.bit() {
-		r.skip(4)
+func skipPCE(r *msb.Reader) {
+	r.Skip(4 + 2 + 4)
+	front, side, back := r.Int(4), r.Int(4), r.Int(4)
+	lfe, assoc, cc := r.Int(2), r.Int(3), r.Int(4)
+	if r.Flag() {
+		r.Skip(4)
 	}
-	if r.bit() {
-		r.skip(4)
+	if r.Flag() {
+		r.Skip(4)
 	}
-	if r.bit() {
-		r.skip(3)
+	if r.Flag() {
+		r.Skip(3)
 	}
-	r.skip(uint(5*(front+side+back) + 4*lfe + 4*assoc + 5*cc))
-	r.align()
-	r.skip(uint(8 * r.readInt(8)))
+	r.Skip(uint(5*(front+side+back) + 4*lfe + 4*assoc + 5*cc))
+	r.Align()
+	r.Skip(uint(8 * r.Int(8)))
 }

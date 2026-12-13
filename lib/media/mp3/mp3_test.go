@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/media/internal/mpa"
+	"github.com/stubbedev/lys/lib/media/internal/msb"
 	"github.com/stubbedev/lys/lib/testbuild"
 )
 
@@ -160,7 +161,7 @@ func usage(t *testing.T, path string) coding {
 		if m.intensity {
 			c.intensity++
 		}
-		if _, err := d.readSideInfo(&bitReader{b: body[:h.SideInfoSize()]}, m, len(body)-h.SideInfoSize()); err != nil {
+		if _, err := d.readSideInfo(sideReader(body[:h.SideInfoSize()]), m, len(body)-h.SideInfoSize()); err != nil {
 			t.Fatal(err)
 		}
 		granules := 1
@@ -360,30 +361,36 @@ func withHeader(frame []byte, b2, b3 byte) []byte {
 
 // sideInfo rewrites the first granule's side information of an MPEG-1
 // stereo frame without a CRC through set.
-func sideInfo(frame []byte, set func(w *bitWriter, r *bitReader)) []byte {
+func sideInfo(frame []byte, set func(w *bitWriter, r *msb.Reader)) []byte {
 	f := bytes.Clone(frame)
-	r := &bitReader{b: f[mpa.HeaderSize : mpa.HeaderSize+32]}
+	r := sideReader(f[mpa.HeaderSize : mpa.HeaderSize+32])
 	var w bitWriter
-	w.put(r.get(20), 20)
+	w.put(r.Int(20), 20)
 	set(&w, r)
-	for r.pos < 32*8 {
-		w.put(r.get(1), 1)
+	for r.Pos() < 32*8 {
+		w.put(r.Int(1), 1)
 	}
 	copy(f[mpa.HeaderSize:], w.b)
 	return f
 }
 
+func sideReader(b []byte) *msb.Reader {
+	var r msb.Reader
+	r.Reset(b)
+	return &r
+}
+
 func withBigValues(frame []byte, n int) []byte {
-	return sideInfo(frame, func(w *bitWriter, r *bitReader) {
-		w.put(r.get(12), 12)
-		r.get(9)
+	return sideInfo(frame, func(w *bitWriter, r *msb.Reader) {
+		w.put(r.Int(12), 12)
+		r.Int(9)
 		w.put(n, 9)
 	})
 }
 
 func withPart23(frame []byte, n int) []byte {
-	return sideInfo(frame, func(w *bitWriter, r *bitReader) {
-		r.get(12)
+	return sideInfo(frame, func(w *bitWriter, r *msb.Reader) {
+		r.Int(12)
 		w.put(n, 12)
 	})
 }

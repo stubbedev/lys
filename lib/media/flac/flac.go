@@ -17,6 +17,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/media/internal/flacstream"
+	"github.com/stubbedev/lys/lib/media/internal/msb"
 )
 
 // ErrInvalidFrame is a frame that breaks the format or its checksums;
@@ -34,7 +35,7 @@ const (
 // goroutine.
 type Decoder struct {
 	info flacstream.StreamInfo
-	r    bitReader
+	r    msb.Reader
 	// chans holds each channel's samples of the frame decoding, at
 	// their coded depth.
 	chans [flacstream.MaxChannels][]int64
@@ -133,7 +134,7 @@ func (d *Decoder) decode(frame []byte) (n, bps int, err error) {
 	}
 	n = h.BlockSize
 	r := &d.r
-	r.reset(frame[h.Size : len(frame)-flacstream.FooterSize])
+	r.Reset(frame[h.Size : len(frame)-flacstream.FooterSize])
 	for ch := range h.Channels {
 		depth := bps
 		switch {
@@ -146,14 +147,14 @@ func (d *Decoder) decode(frame []byte) (n, bps int, err error) {
 			return 0, 0, fmt.Errorf("subframe %d: %w", ch, err)
 		}
 	}
-	if r.short {
+	if r.Overrun() {
 		return 0, 0, invalid("subframes run past the frame")
 	}
-	if pad := r.read(r.n % 8); pad != 0 {
+	if pad := r.Read(uint(r.Left() & 7)); pad != 0 {
 		return 0, 0, invalid("nonzero padding")
 	}
-	if used := r.bytePosition(); used != len(r.b) {
-		return 0, 0, invalid("subframes end %d bytes before the CRC-16", len(r.b)-used)
+	if left := r.Left(); left != 0 {
+		return 0, 0, invalid("subframes end %d bytes before the CRC-16", left/8)
 	}
 	if h.Assignment != flacstream.Independent {
 		decorrelate(h.Assignment, d.chans[0][:n], d.chans[1][:n])
@@ -189,13 +190,13 @@ const (
 // subframe decodes one channel's subframe into out at depth bits.
 func (d *Decoder) subframe(out []int64, depth int) error {
 	r := &d.r
-	if r.read(1) != 0 {
+	if r.Read(1) != 0 {
 		return invalid("subframe padding bit set")
 	}
-	kind := int(r.read(6)) //nolint:gosec // six bits
+	kind := int(r.Read(6)) //nolint:gosec // six bits
 	wasted := 0
-	if r.read(1) == 1 {
-		zeros := r.unary()
+	if r.Read(1) == 1 {
+		zeros := uint64(r.Unary())    //nolint:gosec // a count of bits
 		if zeros+1 >= uint64(depth) { //nolint:gosec // a depth is at most 33 bits
 			return invalid("%d wasted bits of %d", zeros+1, depth)
 		}
@@ -205,13 +206,13 @@ func (d *Decoder) subframe(out []int64, depth int) error {
 	k := uint(depth)
 	switch {
 	case kind == typeConstant:
-		v := r.signed(k)
+		v := r.Signed(k)
 		for i := range out {
 			out[i] = v
 		}
 	case kind == typeVerbatim:
 		for i := range out {
-			out[i] = r.signed(k)
+			out[i] = r.Signed(k)
 		}
 	case kind >= typeFixed && kind <= typeFixed+maxFixedOrder:
 		order := kind - typeFixed
@@ -227,17 +228,17 @@ func (d *Decoder) subframe(out []int64, depth int) error {
 		if err := d.warmup(out, order, k); err != nil {
 			return err
 		}
-		precision := r.read(4)
+		precision := r.Read(4)
 		if precision == lpcBadPrecis {
 			return invalid("LPC precision code 15")
 		}
-		shift := r.signed(5)
+		shift := r.Signed(5)
 		if shift < 0 {
 			return invalid("LPC shift %d", shift)
 		}
 		coefs := d.coefs[:order]
 		for i := range coefs {
-			coefs[i] = r.signed(uint(precision) + 1)
+			coefs[i] = r.Signed(uint(precision) + 1)
 		}
 		if err := d.residual(out, order); err != nil {
 			return err
@@ -259,7 +260,7 @@ func (d *Decoder) warmup(out []int64, order int, k uint) error {
 		return invalid("predictor of order %d for %d samples", order, len(out))
 	}
 	for i := range order {
-		out[i] = d.r.signed(k)
+		out[i] = d.r.Signed(k)
 	}
 	return nil
 }
@@ -267,7 +268,7 @@ func (d *Decoder) warmup(out []int64, order int, k uint) error {
 // residual decodes the Rice-coded residual after the warm-up samples.
 func (d *Decoder) residual(out []int64, order int) error {
 	r := &d.r
-	method := r.read(2)
+	method := r.Read(2)
 	if method > 1 {
 		return invalid("reserved residual coding method %d", method)
 	}
@@ -275,7 +276,7 @@ func (d *Decoder) residual(out []int64, order int) error {
 	if method == 1 {
 		paramBits, escape = 5, 31
 	}
-	partOrder := uint(r.read(4))
+	partOrder := uint(r.Read(4))
 	parts := 1 << partOrder
 	if len(out)%parts != 0 || len(out)>>partOrder < order {
 		return invalid("%d residual partitions of a %d-sample block after %d warm-up samples", parts, len(out), order)
@@ -284,19 +285,19 @@ func (d *Decoder) residual(out []int64, order int) error {
 	i := order
 	for p := range parts {
 		end := (p + 1) * per
-		param := r.read(paramBits)
+		param := r.Read(paramBits)
 		if param == escape {
-			raw := uint(r.read(5))
+			raw := uint(r.Read(5))
 			for ; i < end; i++ {
-				out[i] = r.signed(raw)
+				out[i] = r.Signed(raw)
 			}
 			continue
 		}
 		for ; i < end; i++ {
-			v := r.unary()<<param | r.read(uint(param))
+			v := uint64(r.Unary())<<param | r.Read(uint(param)) //nolint:gosec // a count of bits
 			out[i] = int64(v>>1) ^ -int64(v&1)
 		}
-		if r.short {
+		if r.Overrun() {
 			return invalid("residual runs past the frame")
 		}
 	}

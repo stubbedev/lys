@@ -1,5 +1,7 @@
 package mp3
 
+import "github.com/stubbedev/lys/lib/media/internal/msb"
+
 const (
 	maxBigValues = granuleSize / 2
 	shortBlock   = 2
@@ -96,20 +98,20 @@ func bandSet(rate int) (int, bool) {
 // readSideInfo reads a frame's side information into d.granules and
 // returns where its main data begins, in bytes before the frame's
 // own frameData bytes of it.
-func (d *Decoder) readSideInfo(r *bitReader, m frameMode, frameData int) (int, error) {
+func (d *Decoder) readSideInfo(r *msb.Reader, m frameMode, frameData int) (int, error) {
 	var mainDataBegin, granules int
 	var scfsi [maxChannels]int
 	if m.mpeg1 {
 		granules = 2
-		mainDataBegin = r.get(9)
-		r.get(5 - 2*(m.channels-1))
+		mainDataBegin = r.Int(9)
+		r.Int(uint(5 - 2*(m.channels-1)))
 		for ch := range m.channels {
-			scfsi[ch] = r.get(4)
+			scfsi[ch] = r.Int(4)
 		}
 	} else {
 		granules = 1
-		mainDataBegin = r.get(8)
-		r.get(m.channels)
+		mainDataBegin = r.Int(8)
+		r.Int(uint(m.channels))
 	}
 	bits := 0
 	for g := range granules {
@@ -130,28 +132,28 @@ func (d *Decoder) readSideInfo(r *bitReader, m frameMode, frameData int) (int, e
 	return mainDataBegin, nil
 }
 
-func (d *Decoder) readGranule(r *bitReader, gr *granule, mpeg1 bool) error {
-	gr.part23 = r.get(12)
-	gr.bigValues = r.get(9)
+func (d *Decoder) readGranule(r *msb.Reader, gr *granule, mpeg1 bool) error {
+	gr.part23 = r.Int(12)
+	gr.bigValues = r.Int(9)
 	if gr.bigValues > maxBigValues {
 		return invalid("%d big values", gr.bigValues)
 	}
-	gr.globalGain = r.get(8)
+	gr.globalGain = r.Int(8)
 	if mpeg1 {
-		gr.scalefacCompress = r.get(4)
+		gr.scalefacCompress = r.Int(4)
 	} else {
-		gr.scalefacCompress = r.get(9)
+		gr.scalefacCompress = r.Int(9)
 	}
 	gr.bands = scfLong[d.bandSet][:]
 	gr.longBands, gr.shortBands = len(scfLong[0])-1, 0
 	gr.scfsi = 0
 	var tables int
-	if r.flag() {
-		gr.blockType = r.get(2)
+	if r.Flag() {
+		gr.blockType = r.Int(2)
 		if gr.blockType == 0 {
 			return invalid("window switching to block type 0")
 		}
-		gr.mixed = r.flag()
+		gr.mixed = r.Flag()
 		gr.regionCount = [3]int{7, 255}
 		if gr.blockType == shortBlock {
 			if gr.mixed {
@@ -163,23 +165,23 @@ func (d *Decoder) readGranule(r *bitReader, gr *granule, mpeg1 bool) error {
 				gr.longBands, gr.shortBands = 0, len(scfShort[0])-1
 			}
 		}
-		tables = r.get(10) << 5
+		tables = r.Int(10) << 5
 		for w := range gr.subblockGain {
-			gr.subblockGain[w] = r.get(3)
+			gr.subblockGain[w] = r.Int(3)
 		}
 	} else {
 		gr.blockType, gr.mixed = 0, false
-		tables = r.get(15)
-		gr.regionCount = [3]int{r.get(4), r.get(3), 255}
+		tables = r.Int(15)
+		gr.regionCount = [3]int{r.Int(4), r.Int(3), 255}
 	}
 	gr.tableSelect = [3]int{tables >> 10, tables >> 5 & 31, tables & 31}
 	if mpeg1 {
-		gr.preflag = r.flag()
+		gr.preflag = r.Flag()
 	} else {
 		gr.preflag = gr.scalefacCompress >= lsfPreflagAt
 	}
-	gr.scalefacScale = r.get(1)
-	gr.count1Table = r.flag()
+	gr.scalefacScale = r.Int(1)
+	gr.count1Table = r.Flag()
 	return nil
 }
 
@@ -187,12 +189,13 @@ func (d *Decoder) readGranule(r *bitReader, gr *granule, mpeg1 bool) error {
 // at bit pos into d.spec, joins its stereo, and returns the position
 // after it.
 func (d *Decoder) decodeGranule(main []byte, pos int, gr []granule, m frameMode) int {
-	r := bitReader{b: main}
+	var r msb.Reader
+	r.Reset(main)
 	for ch := range m.channels {
 		limit := pos + gr[ch].part23
-		r.pos = pos
+		r.Seek(pos)
 		d.scalefactors(&r, &gr[ch], ch, m)
-		d.huffman(d.spec[ch*granuleSize:(ch+1)*granuleSize], main, r.pos, &gr[ch], limit)
+		d.huffman(d.spec[ch*granuleSize:(ch+1)*granuleSize], &r, &gr[ch], limit)
 		pos = limit
 	}
 	switch {
@@ -206,7 +209,7 @@ func (d *Decoder) decodeGranule(main []byte, pos int, gr []granule, m frameMode)
 
 // scalefactors reads a channel's scale factors and sets d.scf to the
 // gain of each band.
-func (d *Decoder) scalefactors(r *bitReader, gr *granule, ch int, m frameMode) {
+func (d *Decoder) scalefactors(r *msb.Reader, gr *granule, ch int, m frameMode) {
 	row := 0
 	switch {
 	case gr.longBands == 0:
@@ -255,7 +258,7 @@ func (d *Decoder) scalefactors(r *bitReader, gr *granule, ch int, m frameMode) {
 				largest = 1<<size[i] - 1
 			}
 			for k := range n {
-				s := r.get(size[i])
+				s := r.Int(uint(size[i]))
 				iscf[at+k], read[at+k] = uint8(s), uint8(s) //nolint:gosec // at most 5 bits
 				if s == largest {
 					read[at+k] = istIllegal
@@ -286,13 +289,13 @@ func (d *Decoder) scalefactors(r *bitReader, gr *granule, ch int, m frameMode) {
 	}
 }
 
-// huffman decodes a channel's spectrum from main at bit pos up to
-// limit into dst, scaled by d.scf band by band: the big values in pairs
+// huffman decodes a channel's spectrum from src, read through a copy
+// of its own, up to bit limit into dst, scaled by d.scf band by band: the big values in pairs
 // through the region's table, then quadruples of zeros and ones up to
 // limit.
-func (d *Decoder) huffman(dst []float32, main []byte, pos int, gr *granule, limit int) {
+func (d *Decoder) huffman(dst []float32, src *msb.Reader, gr *granule, limit int) {
 	pow43 := &d.t.pow43
-	r := newHuffReader(main, pos)
+	r := *src
 	band, scf := 0, 0
 	var one float32
 	o := 0
@@ -300,7 +303,7 @@ func (d *Decoder) huffman(dst []float32, main []byte, pos int, gr *granule, limi
 	for region := 0; left > 0; region++ {
 		table := gr.tableSelect[region]
 		tree := huffTrees[huffTreeAt[table]:]
-		escape := int(linbits[table])
+		escape := uint(linbits[table])
 		for count := gr.regionCount[region]; ; count-- {
 			pairs := int(gr.bands[band]) / 2
 			band++
@@ -310,29 +313,28 @@ func (d *Decoder) huffman(dst []float32, main []byte, pos int, gr *granule, limi
 			one = d.scf[scf]
 			scf++
 			for range min(left, pairs) {
-				r.refill()
-				w := 5
-				leaf := int(tree[r.peek(w)])
+				w := uint(5)
+				leaf := int(tree[r.Peek(w)])
 				for leaf < 0 {
-					r.skip(w)
-					w = leaf & 7
-					leaf = int(tree[r.peek(w)-leaf>>3])
+					r.Skip(w)
+					w = uint(leaf & 7)
+					leaf = int(tree[int(r.Peek(w))-leaf>>3]) //nolint:gosec // at most 5 bits
 				}
-				r.skip(leaf >> 8)
+				r.Skip(uint(leaf >> 8))
 				for range 2 {
 					v := leaf & 15
 					if v == 15 && escape > 0 {
-						v += r.peek(escape)
-						r.skip(escape)
+						v += int(r.Peek(escape)) //nolint:gosec // at most 13 bits
+						r.Skip(escape)
 					}
 					x := pow43[v] * one
-					if r.sign() {
+					if r.Peek(1) == 1 {
 						x = -x
 					}
 					dst[o] = x
 					o++
 					if v != 0 {
-						r.skip(1)
+						r.Skip(1)
 					}
 					leaf >>= 4
 				}
@@ -365,22 +367,21 @@ func (d *Decoder) huffman(dst []float32, main []byte, pos int, gr *granule, limi
 			return
 		}
 		dst[at] = one
-		if r.sign() {
+		if r.Peek(1) == 1 {
 			dst[at] = -one
 		}
-		r.skip(1)
+		r.Skip(1)
 	}
 	for ; ; o += 4 {
-		r.refill()
-		leaf := int(quad[r.peek(4)])
+		leaf := int(quad[r.Peek(4)])
 		if leaf&8 == 0 {
-			r.skip(4)
-			leaf = int(quad[leaf>>3+r.peek(leaf&3)])
-			r.skip(leaf&7 - 4)
+			r.Skip(4)
+			leaf = int(quad[leaf>>3+int(r.Peek(uint(leaf&3)))]) //nolint:gosec // at most 3 bits
+			r.Skip(uint(leaf&7 - 4))
 		} else {
-			r.skip(leaf & 7)
+			r.Skip(uint(leaf & 7))
 		}
-		if r.pos() > limit || !next() {
+		if r.Pos() > limit || !next() {
 			return
 		}
 		value(leaf&128 != 0, o)

@@ -19,6 +19,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/media/internal/alacconfig"
+	"github.com/stubbedev/lys/lib/media/internal/msb"
 )
 
 // ErrInvalidPacket is a packet that breaks the format or the stream's
@@ -51,7 +52,7 @@ const (
 // goroutine.
 type Decoder struct {
 	cfg alacconfig.Config
-	r   bitReader
+	r   msb.Reader
 	// pred holds a channel's residuals, mix an element's channels
 	// before they unmix, and shift their low bits, interleaved.
 	pred  []int32
@@ -114,10 +115,10 @@ func invalid(why string, args ...any) error {
 // elements in order until every channel has its samples.
 func (d *Decoder) decode(packet []byte) (int, error) {
 	r := &d.r
-	r.reset(packet)
+	r.Reset(packet)
 	frames := -1
 	for ch := 0; ch < d.cfg.Channels; {
-		switch typ := r.read(3); typ {
+		switch typ := r.Read(3); typ {
 		case elemSingle, elemLFE, elemPair:
 			width := 1
 			if typ == elemPair {
@@ -136,28 +137,28 @@ func (d *Decoder) decode(packet []byte) (int, error) {
 			frames = n
 			ch += width
 		case elemData:
-			r.skip(4)
-			aligned := r.read(1) == 1
-			count := r.read(8)
+			r.Skip(4)
+			aligned := r.Read(1) == 1
+			count := r.Read(8)
 			if count == dataEscape {
-				count += r.read(8)
+				count += r.Read(8)
 			}
 			if aligned {
-				r.align()
+				r.Align()
 			}
-			r.skip(8 * int(count))
+			r.Skip(uint(8 * count))
 		case elemFill:
-			count := int(r.read(4))
+			count := r.Int(4)
 			if count == fillEscape {
-				count += int(r.read(8)) - 1
+				count += r.Int(8) - 1
 			}
-			r.skip(8 * count)
+			r.Skip(uint(8 * count))
 		case elemEnd:
 			return 0, invalid("the packet ends after %d of its %d channels", ch, d.cfg.Channels)
 		default:
 			return 0, invalid("element type %d", typ)
 		}
-		if r.overrun() {
+		if r.Overrun() {
 			return 0, invalid("its elements run past it")
 		}
 	}
@@ -178,17 +179,17 @@ type channelCoding struct {
 // the frames it holds.
 func (d *Decoder) element(ch, width int) (int, error) {
 	r := &d.r
-	r.skip(4)
-	if unused := r.read(12); unused != 0 {
+	r.Skip(4)
+	if unused := r.Read(12); unused != 0 {
 		return 0, invalid("header bits %#x set where none are", unused)
 	}
-	partial := r.read(1) == 1
-	shiftBytes := int(r.read(2))
-	escaped := r.read(1) == 1
+	partial := r.Read(1) == 1
+	shiftBytes := r.Int(2)
+	escaped := r.Read(1) == 1
 	n := d.cfg.FrameLength
 	if partial {
-		if v := r.read(32); int64(v) <= int64(n) {
-			n = int(v)
+		if v := r.Int(32); v <= n {
+			n = v
 		} else {
 			return 0, invalid("a frame of %d samples past the stream's %d", v, n)
 		}
@@ -201,17 +202,17 @@ func (d *Decoder) element(ch, width int) (int, error) {
 	if shiftBytes > maxShiftBytes {
 		return 0, invalid("%d bytes shifted out", shiftBytes)
 	}
-	mixBits := r.read(8)
-	mixRes := int32(int8(r.read(8))) //nolint:gosec // a signed byte
+	mixBits := uint32(r.Read(8))     //nolint:gosec // a byte
+	mixRes := int32(int8(r.Read(8))) //nolint:gosec // a signed byte
 	var codings [2]channelCoding
 	for i := range codings[:width] {
 		c := &codings[i]
-		h := r.read(8)
+		h := uint32(r.Read(8)) //nolint:gosec // a byte
 		c.mode, c.denShift = h>>4, h&0xf
-		h = r.read(8)
+		h = uint32(r.Read(8)) //nolint:gosec // a byte
 		c.pbFactor, c.order = h>>5, int(h&0x1f)
 		for k := range c.order {
-			c.coefs[k] = int16(r.read(16)) //nolint:gosec // a coefficient's two's complement bits
+			c.coefs[k] = int16(r.Read(16)) //nolint:gosec // a coefficient's two's complement bits
 		}
 		if c.denShift == 0 && c.order != 0 && c.order != firstOrder {
 			return 0, invalid("coefficients of no fractional bits")
@@ -221,13 +222,13 @@ func (d *Decoder) element(ch, width int) (int, error) {
 	if chanBits < 1 || chanBits > 32 {
 		return 0, invalid("%d-bit samples in a %d-bit stream of %d bytes shifted out", chanBits, d.cfg.BitDepth, shiftBytes)
 	}
-	shiftAt := r.pos
-	r.skip(8 * shiftBytes * width * n)
+	shiftAt := r.Pos()
+	r.Skip(uint(8 * shiftBytes * width * n))
 	for i := range codings[:width] {
 		c := &codings[i]
 		pred := d.pred[:n]
 		params := riceParams{historyMult: d.cfg.HistoryMult * c.pbFactor / 4, initialHistory: d.cfg.InitialHistory, limit: d.cfg.RiceLimit}
-		if !r.decompress(pred, params, uint(chanBits)) {
+		if !decompress(r, pred, params, uint(chanBits)) {
 			return 0, invalid("the residuals of channel %d run past the packet or the frame", ch+i)
 		}
 		if c.mode != 0 {
@@ -236,12 +237,12 @@ func (d *Decoder) element(ch, width int) (int, error) {
 		unpredict(pred, d.mix[i][:n], c.coefs[:], c.order, uint(chanBits), uint(c.denShift))
 	}
 	if shiftBytes > 0 {
-		end := r.pos
-		r.pos = shiftAt
+		end := r.Pos()
+		r.Seek(shiftAt)
 		for i := range width * n {
-			d.shift[i] = uint16(r.read(uint(8 * shiftBytes))) //nolint:gosec // at most 16 bits
+			d.shift[i] = uint16(r.Read(uint(8 * shiftBytes))) //nolint:gosec // at most 16 bits
 		}
-		r.pos = end
+		r.Seek(end)
 	}
 	d.place(ch, width, n, uint(8*shiftBytes), mixBits, mixRes)
 	return n, nil
@@ -253,7 +254,7 @@ func (d *Decoder) verbatim(width, n int) {
 	depth := uint(d.cfg.BitDepth)
 	for j := range n {
 		for i := range width {
-			d.mix[i][j] = d.r.signed(depth)
+			d.mix[i][j] = int32(d.r.Signed(depth)) //nolint:gosec // a sample of at most 32 bits
 		}
 	}
 }

@@ -325,3 +325,16 @@ func FuzzDecode(f *testing.F) {
 		}
 	})
 }
+
+func BenchmarkDecode(b *testing.B) {
+	s := alactest.Stream{FrameLength: 4096, BitDepth: 16, Channels: 2, SampleRate: 44100}
+	packet := encode(b, s, alactest.Coding{Order: 8, Coefs: []int16{900, -200}, DenShift: 9, PBFactor: 4, MixBits: 2, MixRes: 2}, signal(4096, 2, 16, 6, 4096, 60))
+	d := newDecoder(b, s)
+	dst := make([]int16, 0, 2*4096)
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := d.Decode(dst[:0], packet); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/lib/media/internal/mpa"
+	"github.com/stubbedev/lys/lib/media/internal/msb"
 )
 
 //go:generate go run ./internal/genminimp3 -in minimp3.h -out tables_gen.go
@@ -160,7 +161,9 @@ func (d *Decoder) decodeFrame(dst []int16, h mpa.Header, frame []byte) ([]int16,
 	if len(body) < side {
 		return dst, invalid("%d bytes after the header, %d of side information", len(body), side)
 	}
-	mainDataBegin, err := d.readSideInfo(&bitReader{b: body[:side]}, m, len(body)-side)
+	var r msb.Reader
+	r.Reset(body[:side])
+	mainDataBegin, err := d.readSideInfo(&r, m, len(body)-side)
 	if err != nil {
 		return dst, err
 	}

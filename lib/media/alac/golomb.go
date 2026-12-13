@@ -1,6 +1,10 @@
 package alac
 
-import "math/bits"
+import (
+	"math/bits"
+
+	"github.com/stubbedev/lys/lib/media/internal/msb"
+)
 
 // The adaptive Golomb coding of the residuals, as Apple's ag_dec.c
 // decodes it, its arithmetic in uint32 as there.
@@ -33,16 +37,16 @@ type riceParams struct {
 // decompress decodes the residuals of one channel of an element into
 // pred, each of escapeBits bits where it is escaped. It fails a run of
 // zeros past the samples, or a run's code past its bound, with false.
-func (r *bitReader) decompress(pred []int32, p riceParams, escapeBits uint) bool {
+func decompress(r *msb.Reader, pred []int32, p riceParams, escapeBits uint) bool {
 	mb := p.initialHistory
 	wb := uint32(1)<<p.limit - 1
 	zmode := uint32(0)
 	for c := 0; c < len(pred); {
-		if r.atEnd() {
+		if r.Left() <= 0 {
 			return false
 		}
 		k := min(lg3a(mb>>qbShift), p.limit)
-		n := r.golomb(uint32(1)<<k-1, k, escapeBits)
+		n := golomb(r, uint32(1)<<k-1, k, escapeBits)
 		nd := n + zmode
 		sign := uint32(-int32(nd&1) | 1)        //nolint:gosec // the sign's two's complement bits
 		pred[c] = int32(((nd + 1) >> 1) * sign) //nolint:gosec // the residual's two's complement bits
@@ -61,7 +65,7 @@ func (r *bitReader) decompress(pred []int32, p riceParams, escapeBits uint) bool
 			return false
 		}
 		k = uint32(runK)
-		run := int(r.golomb((uint32(1)<<k-1)&wb, k, runBits))
+		run := int(golomb(r, (uint32(1)<<k-1)&wb, k, runBits))
 		if run > len(pred)-c {
 			return false
 		}
@@ -79,18 +83,19 @@ func (r *bitReader) decompress(pred []int32, p riceParams, escapeBits uint) bool
 // its 2^k-1: up to maxPrefix ones, then a zero and k bits holding the
 // remainder plus one, or k-1 zero bits for a remainder of zero; or
 // maxPrefix ones and the value in escapeBits bits.
-func (r *bitReader) golomb(m, k uint32, escapeBits uint) uint32 {
-	pre := r.ones(maxPrefix)
+func golomb(r *msb.Reader, m, k uint32, escapeBits uint) uint32 {
+	pre := uint32(min(bits.LeadingZeros64(^(r.Peek(maxPrefix) << (64 - maxPrefix))), maxPrefix)) //nolint:gosec // at most maxPrefix
+	r.Skip(uint(pre))
 	if pre >= maxPrefix {
-		return r.read(escapeBits)
+		return uint32(r.Read(escapeBits)) //nolint:gosec // at most 32 bits
 	}
-	r.skip(1)
-	v := r.peek(uint(k))
+	r.Skip(1)
+	v := uint32(r.Peek(uint(k))) //nolint:gosec // k is at most 23
 	if v < 2 {
-		r.skip(int(k) - 1)
+		r.Skip(uint(k) - 1)
 		return pre * m
 	}
-	r.skip(int(k))
+	r.Skip(uint(k))
 	return pre*m + v - 1
 }
 
