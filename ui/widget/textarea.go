@@ -1679,3 +1679,7 @@ func (t *TextArea) KeyAction(a KeyAction, mods Mods) {
 		}
 	}
 }
+
+func (t *TextArea) hasTextContent() bool {
+	return len(t.lines) > 1 || len(t.lines) == 1 && len(t.lines[0]) > 0
+}

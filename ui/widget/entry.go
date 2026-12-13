@@ -1670,3 +1670,5 @@ func (e *Entry) KeyAction(a KeyAction, mods Mods) {
 		}
 	}
 }
+
+func (e *Entry) hasTextContent() bool { return len(e.runes) > 0 }

@@ -1269,3 +1269,5 @@ func (l *Label) pseudoFace() (render.Font, float64) {
 func (l *Label) HitTest(p Point) Widget {
 	return l.HitLeaf(l, p)
 }
+
+func (l *Label) hasTextContent() bool { return l.text != "" }

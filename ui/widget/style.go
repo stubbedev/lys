@@ -1836,20 +1836,17 @@ func (n *node) fillTarget(t *style.Target, w Widget) {
 	t.InlinePriority = n.inlinePrio
 }
 
-// hasTextContent reports whether w shows text of its own — the text
-// child that keeps a DOM element from matching :empty.
+// textHolder is a widget that can show text of its own — the text
+// child that keeps a DOM element from matching :empty. A widget
+// embedding one, a wrapper of an Entry say, shares its node and is
+// :empty exactly when the embedded widget is.
+type textHolder interface {
+	hasTextContent() bool
+}
+
 func hasTextContent(w Widget) bool {
-	switch t := w.(type) {
-	case *Label:
-		return t.text != ""
-	case *RichLabel:
-		return t.text != ""
-	case *Entry:
-		return len(t.runes) > 0
-	case *TextArea:
-		return len(t.lines) > 1 || len(t.lines) == 1 && len(t.lines[0]) > 0
-	}
-	return false
+	t, ok := w.(textHolder)
+	return ok && t.hasTextContent()
 }
 
 // roleAttr is the widget's semantic role as an attribute value: the
