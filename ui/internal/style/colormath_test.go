@@ -49,9 +49,8 @@ func TestColorSpaceRoundTrips(t *testing.T) {
 		{r: 0.5, g: 0.25, b: 0.75, a: 1},
 		{r: 0.9, g: 0.1, b: 0.4, a: 0.5},
 	}
-	spaces := []space{spSrgb, spSrgbLinear, spLab, spLch, spOklab, spOklch, spHsl, spHwb}
 	for _, c := range colors {
-		for _, sp := range spaces {
+		for sp := range spaceCount {
 			out := fromComps(toComps(c, sp), sp)
 			for _, ch := range []float64{out.r, out.g, out.b, out.a} {
 				if math.IsNaN(ch) {
@@ -289,5 +288,27 @@ func TestCurrentColorInColorFunctions(t *testing.T) {
 	}
 	if v.OutlineColor == 0 {
 		t.Errorf("currentColor through color-mix: %08x", uint32(v.OutlineColor))
+	}
+}
+
+func TestAPowerlessHueTakesTheOtherColorsHue(t *testing.T) {
+	red, grey := rgbaf{r: 1, a: 1}, rgbaf{r: 0.5, g: 0.5, b: 0.5, a: 1}
+	for _, sp := range []space{spLch, spOklch, spHsl, spHwb} {
+		hi := spaces[sp].hue
+		want := toComps(red, sp)[hi]
+		if got := toComps(mixSpace(red, grey, 0.5, sp, hueShorter, 1), sp)[hi]; !approx(got, want, 1e-3) {
+			t.Errorf("space %v: red mixed with grey has hue %v, want red's %v", sp, got, want)
+		}
+	}
+}
+
+func TestTwoChromaticHuesInterpolate(t *testing.T) {
+	red, blue := rgbaf{r: 1, a: 1}, rgbaf{b: 1, a: 1}
+	for _, sp := range []space{spLch, spOklch, spHsl, spHwb} {
+		hi := spaces[sp].hue
+		hr, hb := toComps(red, sp)[hi], toComps(blue, sp)[hi]
+		if got := toComps(mixSpace(red, blue, 0.5, sp, hueShorter, 1), sp)[hi]; approx(got, hr, 1) || approx(got, hb, 1) {
+			t.Errorf("space %v: red and blue mixed kept hue %v, one end's (%v, %v)", sp, got, hr, hb)
+		}
 	}
 }

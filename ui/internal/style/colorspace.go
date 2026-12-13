@@ -13,7 +13,7 @@ import (
 type space uint8
 
 // The interpolation spaces: CSS Color 5's whole set. Polar spaces
-// carry a hue angle in the channel hueIdx; hsl/hwb hold it first,
+// carry a hue angle in their spaceDef.hue channel; hsl/hwb hold it first,
 // lch/oklch third. The predefined RGB and XYZ spaces interpolate in
 // their own encoded coordinates (predefinedSpaces).
 const (
@@ -34,8 +34,107 @@ const (
 	spaceCount
 )
 
-// hueIdx is the hue channel's index per space, -1 when rectangular.
-var hueIdx = [spaceCount]int{-1, -1, -1, 2, -1, 2, 0, 0, -1, -1, -1, -1, -1, -1}
+// spaceDef is what one interpolation space is: the channel holding its
+// hue (-1 when rectangular), when that hue is powerless, and the
+// conversions between a color and its three components.
+type spaceDef struct {
+	hue     int
+	hueless func(cs [4]float64) bool
+	to      func(c rgbaf) [3]float64
+	from    func(cs [3]float64) rgbaf
+}
+
+// rectangular is a space without a hue channel.
+func rectangular(to func(rgbaf) [3]float64, from func([3]float64) rgbaf) spaceDef {
+	return spaceDef{hue: -1, to: to, from: from}
+}
+
+// spaces are the interpolation spaces' definitions, by space.
+var spaces = [spaceCount]spaceDef{
+	spSrgb: rectangular(
+		func(c rgbaf) [3]float64 { return [3]float64{c.r, c.g, c.b} },
+		func(cs [3]float64) rgbaf { return rgbaf{cs[0], cs[1], cs[2], 1} }),
+	spSrgbLinear: rectangular(
+		func(c rgbaf) [3]float64 { return [3]float64{srgbDecode(c.r), srgbDecode(c.g), srgbDecode(c.b)} },
+		func(cs [3]float64) rgbaf { return rgbaf{srgbEncode(cs[0]), srgbEncode(cs[1]), srgbEncode(cs[2]), 1} }),
+	spLab: rectangular(
+		func(c rgbaf) [3]float64 {
+			l, a, b := xyzToLab(rgbToXYZ(c))
+			return [3]float64{l, a, b}
+		},
+		func(cs [3]float64) rgbaf { return xyzToRGB(labToXYZ(cs[0], cs[1], cs[2])) }),
+	spLch: {
+		hue:     2,
+		hueless: func(cs [4]float64) bool { return cs[1] < powerlessLchC },
+		to: func(c rgbaf) [3]float64 {
+			l, ch, h := labToLch(xyzToLab(rgbToXYZ(c)))
+			return [3]float64{l, ch, h}
+		},
+		from: func(cs [3]float64) rgbaf { return xyzToRGB(labToXYZ(lchToLab(cs[0], cs[1], cs[2]))) },
+	},
+	spOklab: rectangular(
+		func(c rgbaf) [3]float64 {
+			l, a, b := srgbToOklab(c)
+			return [3]float64{l, a, b}
+		},
+		func(cs [3]float64) rgbaf { return oklabToSRGB(cs[0], cs[1], cs[2]) }),
+	spOklch: {
+		hue:     2,
+		hueless: func(cs [4]float64) bool { return cs[1] < powerlessOklchC },
+		to: func(c rgbaf) [3]float64 {
+			l, ch, h := labToLch(srgbToOklab(c))
+			return [3]float64{l, ch, h}
+		},
+		from: func(cs [3]float64) rgbaf { return oklabToSRGB(lchToLab(cs[0], cs[1], cs[2])) },
+	},
+	spHsl: {
+		hue:     0,
+		hueless: func(cs [4]float64) bool { return cs[1] < powerlessHslS || cs[2] <= 0 || cs[2] >= 1 },
+		to: func(c rgbaf) [3]float64 {
+			h, l, s := toHLS(c)
+			return [3]float64{h, s, l}
+		},
+		from: func(cs [3]float64) rgbaf { return fromHLS(cs[0], cs[2], cs[1]) },
+	},
+	spHwb: {
+		hue:     0,
+		hueless: func(cs [4]float64) bool { return cs[1]+cs[2] >= 1-powerlessHslS },
+		to: func(c rgbaf) [3]float64 {
+			h, _, _ := toHLS(c)
+			return [3]float64{h, math.Min(c.r, math.Min(c.g, c.b)), 1 - math.Max(c.r, math.Max(c.g, c.b))}
+		},
+		from: func(cs [3]float64) rgbaf { return hwbToRGB(cs[0], cs[1], cs[2]) },
+	},
+	spDisplayP3: predefinedDef("display-p3"),
+	spA98:       predefinedDef("a98-rgb"),
+	spProphoto:  predefinedDef("prophoto-rgb"),
+	spRec2020:   predefinedDef("rec2020"),
+	spXyzD65:    predefinedDef("xyz-d65"),
+	spXyzD50:    predefinedDef("xyz-d50"),
+}
+
+// predefinedDef is the interpolation space of color()'s predefined
+// space name: its own encoded coordinates.
+func predefinedDef(name string) spaceDef {
+	p := predefinedSpaces[name]
+	return rectangular(
+		func(c rgbaf) [3]float64 {
+			lin := matApply(p.fromLinearSRGB, xyz{srgbDecode(c.r), srgbDecode(c.g), srgbDecode(c.b)})
+			return [3]float64{p.encode(lin.x), p.encode(lin.y), p.encode(lin.z)}
+		},
+		func(cs [3]float64) rgbaf { return p.toSRGB(cs[0], cs[1], cs[2]) })
+}
+
+// srgbToOklab is c's oklab components.
+func srgbToOklab(c rgbaf) (l, a, b float64) {
+	return linearToOklab(rgbaf{srgbDecode(c.r), srgbDecode(c.g), srgbDecode(c.b), 1})
+}
+
+// oklabToSRGB is the opaque sRGB color of oklab components.
+func oklabToSRGB(l, a, b float64) rgbaf {
+	lin := oklabToLinear(l, a, b)
+	return rgbaf{srgbEncode(lin.r), srgbEncode(lin.g), srgbEncode(lin.b), 1}
+}
 
 // spaceNames are the interpolation spaces by their color-mix() name;
 // xyz is xyz-d65.
@@ -45,17 +144,6 @@ var spaceNames = map[string]space{
 	"display-p3": spDisplayP3, "a98-rgb": spA98, "prophoto-rgb": spProphoto,
 	"rec2020": spRec2020, "xyz": spXyzD65, "xyz-d65": spXyzD65, "xyz-d50": spXyzD50,
 }
-
-// predefinedNames are the color() spaces the predefined interpolation
-// spaces stand for.
-var predefinedNames = map[space]string{
-	spDisplayP3: "display-p3", spA98: "a98-rgb", spProphoto: "prophoto-rgb",
-	spRec2020: "rec2020", spXyzD65: "xyz-d65", spXyzD50: "xyz-d50",
-}
-
-// predefinedOf is the color() space the predefined interpolation space
-// sp stands for.
-func predefinedOf(sp space) predefined { return predefinedSpaces[predefinedNames[sp]] }
 
 // mixSpace is CSS Color 5's color-mix() arithmetic generalized over
 // every interpolation space: both colors convert to the space, the
@@ -68,7 +156,7 @@ func mixSpace(a, b rgbaf, wa float64, sp space, hue hueMethod, scale float64) rg
 	var out [4]float64
 	out[3] = float64(ca[3]*wa) + float64(cb[3]*(1-wa))
 	for i := range 3 {
-		if i == hueIdx[sp] {
+		if i == spaces[sp].hue {
 			continue
 		}
 		pa, pb := ca[i]*ca[3], cb[i]*cb[3]
@@ -78,8 +166,8 @@ func mixSpace(a, b rgbaf, wa float64, sp space, hue hueMethod, scale float64) rg
 		}
 		out[i] = v
 	}
-	if hi := hueIdx[sp]; hi >= 0 {
-		pa, pb := hueless(ca, sp), hueless(cb, sp)
+	if hi := spaces[sp].hue; hi >= 0 {
+		pa, pb := spaces[sp].hueless(ca), spaces[sp].hueless(cb)
 		switch {
 		case pa && pb:
 			out[hi] = 0
@@ -104,23 +192,6 @@ const (
 	powerlessOklchC = 1e-4
 	powerlessHslS   = 1e-9
 )
-
-// hueless reports whether the polar components cs carry a powerless
-// hue: zero chroma in lch/oklch, zero saturation (or a white or black
-// lightness) in hsl, whiteness and blackness filling hwb.
-func hueless(cs [4]float64, sp space) bool {
-	switch sp {
-	case spLch:
-		return cs[1] < powerlessLchC
-	case spOklch:
-		return cs[1] < powerlessOklchC
-	case spHsl:
-		return cs[1] < powerlessHslS || cs[2] <= 0 || cs[2] >= 1
-	case spHwb:
-		return cs[1]+cs[2] >= 1-powerlessHslS
-	}
-	return false
-}
 
 // interpHue interpolates two hue angles by t toward h2 under the CSS
 // Color 5 hue interpolation method.
@@ -169,68 +240,13 @@ const (
 // oklab in 0..1 (lab L in 0..100), polar spaces with the hue in
 // degrees and saturation/chroma/lightness in their natural units.
 func toComps(c rgbaf, sp space) [4]float64 {
-	switch sp {
-	case spSrgb:
-		return [4]float64{c.r, c.g, c.b, c.a}
-	case spSrgbLinear:
-		return [4]float64{srgbDecode(c.r), srgbDecode(c.g), srgbDecode(c.b), c.a}
-	case spLab:
-		l, a, b := xyzToLab(rgbToXYZ(c))
-		return [4]float64{l, a, b, c.a}
-	case spLch:
-		l, a, b := xyzToLab(rgbToXYZ(c))
-		l2, ch, h := labToLch(l, a, b)
-		return [4]float64{l2, ch, h, c.a}
-	case spOklab:
-		l, a, b := linearToOklab(rgbaf{srgbDecode(c.r), srgbDecode(c.g), srgbDecode(c.b), 1})
-		return [4]float64{l, a, b, c.a}
-	case spOklch:
-		l, a, b := linearToOklab(rgbaf{srgbDecode(c.r), srgbDecode(c.g), srgbDecode(c.b), 1})
-		l2, ch, h := labToLch(l, a, b)
-		return [4]float64{l2, ch, h, c.a}
-	case spHsl:
-		h, l, s := toHLS(c)
-		return [4]float64{h, s, l, c.a}
-	case spHwb:
-		h, _, _ := toHLS(c)
-		mx := math.Max(c.r, math.Max(c.g, c.b))
-		mn := math.Min(c.r, math.Min(c.g, c.b))
-		return [4]float64{h, mn, 1 - mx, c.a}
-	}
-	p := predefinedOf(sp)
-	lin := matApply(p.fromLinearSRGB, xyz{srgbDecode(c.r), srgbDecode(c.g), srgbDecode(c.b)})
-	return [4]float64{p.encode(lin.x), p.encode(lin.y), p.encode(lin.z), c.a}
+	cs := spaces[sp].to(c)
+	return [4]float64{cs[0], cs[1], cs[2], c.a}
 }
 
 // fromComps converts sp's components plus alpha back to a color.
 func fromComps(cs [4]float64, sp space) rgbaf {
-	var c rgbaf
-	c.a = cs[3]
-	switch sp {
-	case spSrgb:
-		c.r, c.g, c.b = cs[0], cs[1], cs[2]
-	case spSrgbLinear:
-		c.r, c.g, c.b = srgbEncode(cs[0]), srgbEncode(cs[1]), srgbEncode(cs[2])
-	case spLab:
-		c = xyzToRGB(labToXYZ(cs[0], cs[1], cs[2]))
-	case spLch:
-		l, a, b := lchToLab(cs[0], cs[1], cs[2])
-		c = xyzToRGB(labToXYZ(l, a, b))
-	case spOklab:
-		lin := oklabToLinear(cs[0], cs[1], cs[2])
-		c = rgbaf{srgbEncode(lin.r), srgbEncode(lin.g), srgbEncode(lin.b), 1}
-	case spOklch:
-		l, a, b := lchToLab(cs[0], cs[1], cs[2])
-		lin := oklabToLinear(l, a, b)
-		c = rgbaf{srgbEncode(lin.r), srgbEncode(lin.g), srgbEncode(lin.b), 1}
-	case spHsl:
-		c = fromHLS(cs[0], cs[2], cs[1])
-	case spHwb:
-		c = hwbToRGB(cs[0], cs[1], cs[2])
-	default:
-		p := predefinedOf(sp)
-		c = p.toSRGB(cs[0], cs[1], cs[2])
-	}
+	c := spaces[sp].from([3]float64{cs[0], cs[1], cs[2]})
 	c.a = cs[3]
 	return c
 }
