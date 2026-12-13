@@ -9,6 +9,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/stubbedev/lys/desktop/mime/mimetest"
 )
 
 type testRule struct {
@@ -212,6 +214,46 @@ func TestLineage(t *testing.T) {
 	} {
 		if got := db.Lineage(mimeType); !slices.Equal(got, want) {
 			t.Errorf("Lineage(%s) = %q, want %q", mimeType, got, want)
+		}
+	}
+}
+
+func TestAFontCollectionIsTypedByNameAndContentsWhateverSharedMimeInfoSays(t *testing.T) {
+	const (
+		chart = "application/vnd.oasis.opendocument.chart-template"
+		ico   = "image/vnd.microsoft.icon"
+	)
+	magic := magicFile(map[string][]testRule{
+		"70:" + chart: {
+			{value: "PK\x03\x04"},
+			{indent: 1, offset: 30, value: "mimetype"},
+			{indent: 2, offset: 38, value: chart},
+		},
+		"50:" + ico: {{value: "\x00\x00\x01\x00"}},
+	}, "70:"+chart, "50:"+ico)
+	db := Load([]string{mimetest.Dir(t, map[string]string{"magic": magic, "subclasses": chart + " application/zip\n"})})
+	for _, name := range []string{"Fonts.otc", "Fonts.dfont", "Fonts.ttc", "FONTS.OTC"} {
+		if got := db.TypeByName(name); got != FontCollection {
+			t.Errorf("TypeByName(%s) = %s, want %s", name, got, FontCollection)
+		}
+	}
+	dir := t.TempDir()
+	for _, c := range []struct {
+		name, data, want string
+	}{
+		{"Fonts.otc", "ttcf\x00\x01\x00\x00", FontCollection},
+		{"Fonts.dfont", "\x00\x00\x01\x00\x00\x00\x02\x00", FontCollection},
+		{"fonts", "ttcf\x00\x02\x00\x00", FontCollection},
+		{"chart.otc", "PK\x03\x04" + strings.Repeat("\x00", 26) + "mimetype" + chart, chart},
+		{"picture.ico", "\x00\x00\x01\x00\x00\x00\x02\x00", ico},
+		{"picture", "\x00\x00\x01\x00\x00\x00\x02\x00", ico},
+	} {
+		path := filepath.Join(dir, c.name)
+		if err := os.WriteFile(path, []byte(c.data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := db.TypeOfFile(path); err != nil || got != c.want {
+			t.Errorf("TypeOfFile(%s) = %s, %v, want %s", c.name, got, err, c.want)
 		}
 	}
 }

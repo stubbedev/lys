@@ -6,9 +6,9 @@ import (
 	lysinter "github.com/stubbedev/lys/lib/inter"
 	"github.com/stubbedev/lys/lib/render/fonttest"
 
-	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/docrender/specimentest"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/mime"
 )
 
 // typeOne is a PostScript Type 1 font of one glyph, A, besides .notdef.
@@ -26,7 +26,7 @@ var typeOne = specimentest.Type1{
 // and a PFB, is a font.
 func TestAType1FontIsAFont(t *testing.T) {
 	db := testDB(t)
-	for _, mimeType := range []string{"application/x-font-type1", dochelper.FontCollectionType} {
+	for _, mimeType := range []string{"application/x-font-type1", mime.FontCollection} {
 		if got := RendererFor(db, mimeType); got != Font {
 			t.Errorf("RendererFor(%s) = %v, want %v", mimeType, got, Font)
 		}
@@ -34,12 +34,11 @@ func TestAType1FontIsAFont(t *testing.T) {
 }
 
 // A Type 1 font shows its specimen as a PFB and as a PFA. A collection
-// of fonts shows a page for each face whatever the MIME database types
-// it as: a .otc it types as an OpenDocument chart template, and a Mac
-// suitcase (.dfont), which it has no type for. A file named .dfont that
-// does not begin as a suitcase is no font, and a chart template named
-// .otc is no collection; a file that begins as a Type 1 font and holds
-// none shows its icon saying the font is damaged.
+// of fonts shows a page for each face, a .otc and a Mac suitcase
+// (.dfont) too, which the MIME layer types as font collections. A file
+// named .dfont that does not begin as a suitcase shows no specimen, and
+// a chart template named .otc is no collection; a file that begins as a
+// Type 1 font and holds none shows its icon saying the font is damaged.
 func TestAType1FontAndACollectionTypedOtherwiseShowTheirSpecimens(t *testing.T) {
 	h := fontHarness(t)
 	v := h.view(nil)

@@ -422,36 +422,3 @@ func TestAFontFileIsKnownByHowItBegins(t *testing.T) {
 		}
 	}
 }
-
-// A file that begins as a TrueType or OpenType collection holds a
-// collection of fonts, whatever it is called (a .otc the MIME database
-// types as a chart template), and so does a suitcase; a single font,
-// an ICO picture beginning as a suitcase does, a file shorter than the
-// tag and one that cannot be read do not.
-func TestAFontCollectionIsKnownByHowItBegins(t *testing.T) {
-	dir := t.TempDir()
-	write := func(name, data string) string {
-		p := filepath.Join(dir, name)
-		if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return p
-	}
-	for _, c := range []struct {
-		path string
-		want bool
-	}{
-		{write("a.otc", "ttcf\x00\x01\x00\x00"), true},
-		{write("a.ttc", "ttcf\x00\x02\x00\x00"), true},
-		{write("a.dfont", "\x00\x00\x01\x00\x00\x00\x02\x00"), true},
-		{write("a.ttf", "\x00\x01\x00\x00rest"), false},
-		{write("a.ico", "\x00\x00\x01\x00\x00\x00\x02\x00"), false},
-		{write("b.otc", "PK\x03\x04mimetype"), false},
-		{write("c.otc", "ttc"), false},
-		{filepath.Join(dir, "missing.otc"), false},
-	} {
-		if got := FontCollection(c.path); got != c.want {
-			t.Errorf("FontCollection(%s) = %v, want %v", filepath.Base(c.path), got, c.want)
-		}
-	}
-}

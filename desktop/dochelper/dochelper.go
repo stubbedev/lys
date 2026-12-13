@@ -503,13 +503,10 @@ func PictureFile(path, mimeType string) bool {
 	return string(head) == untypedPictures[i].magic
 }
 
-// collectionMagic begins a TrueType or OpenType collection.
-const collectionMagic = "ttcf"
-
 // fontMagics are what a font file begins with: a TrueType font, an
 // OpenType font, Apple's TrueType and PostScript fonts, a collection, a
 // WOFF and a WOFF2 font.
-var fontMagics = [...]string{"\x00\x01\x00\x00", "OTTO", "true", "typ1", collectionMagic, "wOFF", "wOF2"}
+var fontMagics = [...]string{"\x00\x01\x00\x00", "OTTO", "true", "typ1", mime.FontCollectionMagic, "wOFF", "wOF2"}
 
 // What a PostScript Type 1 font's clear text begins with.
 const (
@@ -552,12 +549,6 @@ const (
 // first segment header and the longest of type1Magics.
 const fontHead = pfbHead + max(len(adobeFontMagic), len(fontType1Magic))
 
-// FontCollectionType is the MIME type of a font file holding several
-// fonts. The MIME database gives it to a file named .ttc alone: it types
-// a collection named .otc as an OpenDocument chart template, and a
-// suitcase by its first bytes as an ICO picture.
-const FontCollectionType = "font/collection"
-
 // FontFile reports whether the file at path begins as a font file does,
 // which the helper serves as its specimen rather than as a document: a
 // TrueType, OpenType, WOFF or WOFF2 font or a collection by its first
@@ -567,15 +558,6 @@ const FontCollectionType = "font/collection"
 func FontFile(path string) bool {
 	head := fontHeadOf(path)
 	return len(head) >= 4 && slices.Contains(fontMagics[:], string(head[:4])) || Type1Font(head) || suitcase(path, head)
-}
-
-// FontCollection reports whether the file at path holds a collection of
-// fonts, whatever the MIME database types it as: a TrueType or OpenType
-// collection by its first bytes, or a suitcase by its name and first
-// bytes. One that cannot be read is none.
-func FontCollection(path string) bool {
-	head := fontHeadOf(path)
-	return bytes.HasPrefix(head, []byte(collectionMagic)) || suitcase(path, head)
 }
 
 // suitcase reports whether the file at path, beginning with head, is a

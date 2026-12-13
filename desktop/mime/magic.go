@@ -39,7 +39,7 @@ func (db *Database) magicTable() magicTable {
 }
 
 func loadMagic(dirs []string) magicTable {
-	var t magicTable
+	t := magicTable{sections: slices.Clone(lysMagic)}
 	for _, dir := range dirs {
 		path := filepath.Join(dir, "mime", "magic")
 		data, err := os.ReadFile(path) //nolint:gosec // a system data file

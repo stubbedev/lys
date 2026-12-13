@@ -8,6 +8,7 @@ package mime
 import (
 	"bufio"
 	"encoding/xml"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -73,7 +74,7 @@ func Load(dirs []string) *Database {
 		dirs: dirs,
 	}
 	seen := map[string]bool{}
-	var globs []glob
+	globs := db.parseGlobs(strings.NewReader(lysGlobs), seen, nil)
 	for _, dir := range dirs {
 		globs = db.readGlobs(filepath.Join(dir, "mime", "globs2"), seen, globs)
 		db.readIcons(filepath.Join(dir, "mime", "generic-icons"))
@@ -96,7 +97,11 @@ func (db *Database) readGlobs(path string, seen map[string]bool, globs []glob) [
 		return globs
 	}
 	defer func() { _ = f.Close() }()
-	sc := bufio.NewScanner(f)
+	return db.parseGlobs(f, seen, globs)
+}
+
+func (db *Database) parseGlobs(r io.Reader, seen map[string]bool, globs []glob) []glob {
+	sc := bufio.NewScanner(r)
 	for sc.Scan() {
 		line := sc.Text()
 		if line == "" || strings.HasPrefix(line, "#") {

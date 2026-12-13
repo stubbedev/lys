@@ -105,7 +105,7 @@ const (
 // fontTypes are the font formats a specimen shows: single TrueType,
 // OpenType, WOFF and WOFF2 fonts, collections of them, and PostScript
 // Type 1 fonts.
-var fontTypes = []string{"font/ttf", "font/otf", "font/woff", "font/woff2", dochelper.FontCollectionType, "application/x-font-type1"}
+var fontTypes = []string{"font/ttf", "font/otf", "font/woff", "font/woff2", mime.FontCollection, "application/x-font-type1"}
 
 // RendererFor is the renderer a file of mimeType is shown with first:
 // Image for a picture imagedecode decodes, for an SVG drawing and for a
