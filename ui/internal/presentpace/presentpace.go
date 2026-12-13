@@ -13,7 +13,6 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/framepace"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 )
@@ -22,11 +21,12 @@ import (
 // wp_presentation.
 var ErrNoPresentation = errors.New("presentpace: compositor has no wp_presentation")
 
-// Surface is one surface's pacing. Its zero value paces with no lead and
-// runs no callbacks when a commit is shown.
+// Surface is one surface's pacing. NewSurface makes one, which paces
+// with no lead and runs no callbacks when a commit is shown.
 type Surface struct {
 	// Pacer places the surface's frames.
 	Pacer    framepace.Pacer
+	now      func() time.Time
 	shown    func(waiters []func(), shown bool)
 	free     []*Commit
 	deadline *wlr.LysCommitDeadlineV1
@@ -40,6 +40,16 @@ type Commit struct {
 	sess    *wlsession.Session
 	frame   framepace.Frame
 	Waiters []func()
+}
+
+// NewSurface is the pacing of a surface whose frames are planned on the
+// clock now reads: a presentation's time teaches the pacer how far that
+// clock was when the compositor's answer was heard.
+func NewSurface(now func() time.Time) Surface {
+	if now == nil {
+		panic("presentpace: NewSurface: nil time source")
+	}
+	return Surface{now: now}
 }
 
 // OnShown sets what runs with a commit's waiters once it was presented
@@ -126,7 +136,7 @@ func (c *Commit) Presented(at time.Time, refresh time.Duration, ok bool) {
 	s := c.s
 	if ok {
 		s.Pacer.Presented(c.frame, at, refresh)
-		s.Pacer.Heard(at, animclock.Now())
+		s.Pacer.Heard(at, s.now())
 	}
 	s.answer(c, true)
 }

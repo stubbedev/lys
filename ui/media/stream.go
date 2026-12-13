@@ -13,7 +13,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/worker"
 )
 
@@ -95,7 +94,7 @@ func newStream(owner anim.Owner, src Source, name string, openOut openAudioFunc)
 	s := &Stream{owner: owner, name: name, src: src, info: src.Info(), openOut: openOut, curGen: -1, eofGen: -1, volume: 1, audioWork: worker.New(audioQueueDepth)}
 	s.seeker, _ = src.(Seeker)
 	s.audible, _ = src.(Audible)
-	s.due.Bind(owner, func() { s.advance(animclock.Now()) })
+	s.due.Bind(owner, s.advanceNow)
 	switch v := src.(type) {
 	case TextureSource:
 		s.tex = newTextureVideo(v)
@@ -355,7 +354,9 @@ func (s *Stream) Pause() {
 	if !s.playing {
 		return
 	}
-	s.advanceClock(animclock.Now())
+	if clock := s.owner.AnimationClock(); clock != nil {
+		s.advanceClock(clock.Now())
+	}
 	s.playing = false
 	s.onAudio(func(out audioOut) error {
 		out.Pause()
@@ -675,6 +676,14 @@ func (s *Stream) awaitingFrame() bool {
 	return s.curGen != s.gen && s.eofGen != s.gen
 }
 
+// advanceNow advances to the instant on the clock the owner runs on; an
+// owner in no window holds the stream where it is.
+func (s *Stream) advanceNow() {
+	if clock := s.owner.AnimationClock(); clock != nil {
+		s.advance(clock.Now())
+	}
+}
+
 func (s *Stream) advance(now time.Time) {
 	if s.closed {
 		return
@@ -754,7 +763,7 @@ func (s *Stream) stopTicker() {
 
 func (s *Stream) launchTicker() {
 	s.ticker = anim.Drive(s.owner, func(time.Time) bool {
-		s.advance(animclock.Now())
+		s.advanceNow()
 		return true
 	})
 }

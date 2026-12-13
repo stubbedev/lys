@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/layersurface"
 	"github.com/stubbedev/lys/ui/internal/window"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -12,12 +13,12 @@ import (
 
 func TestHandlesResolveToTheirWindows(t *testing.T) {
 	face := testFace(t)
-	a := &Application{sess: &wlsession.Session{}}
+	a := &Application{anim: new(anim.Clock), sess: &wlsession.Session{}}
 	win := &Window{app: a, win: &window.Window{}}
 	layer := &LayerWindow{app: a, ls: &layersurface.Surface{}}
 	winRoot, layerRoot := &spyRoot{}, &spyRoot{}
-	whw := &hostWindow{host: win.win, win: win, anim: &a.anim, frac120: 240, input: &surfaceInput{}, router: &widget.Router{Root: winRoot}}
-	lhw := &hostWindow{host: &layerHost{ls: layer.ls}, layer: layer, anim: &a.anim, frac120: 150, input: &surfaceInput{}, router: &widget.Router{Root: layerRoot}}
+	whw := &hostWindow{host: win.win, win: win, anim: a.anim, frac120: 240, input: &surfaceInput{}, router: &widget.Router{Root: winRoot}}
+	lhw := &hostWindow{host: &layerHost{ls: layer.ls}, layer: layer, anim: a.anim, frac120: 150, input: &surfaceInput{}, router: &widget.Router{Root: layerRoot}}
 	a.windows = []*hostWindow{lhw, whw}
 
 	if got := a.fracFor(win); got != 240 {
@@ -52,9 +53,9 @@ func TestHandlesResolveToTheirWindows(t *testing.T) {
 // A layer change the compositor already holds owes no frame; one it
 // sent marks the surface for the commit that applies it.
 func TestOnlyASentLayerChangeOwesACommit(t *testing.T) {
-	a := &Application{sess: &wlsession.Session{}}
+	a := &Application{anim: new(anim.Clock), sess: &wlsession.Session{}}
 	layer := &LayerWindow{app: a, ls: &layersurface.Surface{}}
-	lhw := &hostWindow{host: &layerHost{ls: layer.ls}, layer: layer, anim: &a.anim, input: &surfaceInput{}, router: &widget.Router{Root: &spyRoot{}}}
+	lhw := &hostWindow{host: &layerHost{ls: layer.ls}, layer: layer, anim: a.anim, input: &surfaceInput{}, router: &widget.Router{Root: &spyRoot{}}}
 	a.windows = []*hostWindow{lhw}
 
 	if err := layer.commit(false, nil); err != nil || lhw.dirty || lhw.stateOwed {

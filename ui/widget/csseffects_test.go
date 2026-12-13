@@ -103,11 +103,11 @@ func TestAnimationFillForwardsHolds(t *testing.T) {
 
 // A negative delay starts the animation mid-flight.
 func TestAnimationNegativeDelayStartsMidFlight(t *testing.T) {
-	pinAnimClock(t)
+	c := pinAnimClock(t)
 	loadCSS(t, `@keyframes dim { from { opacity: 1; } to { opacity: 0; } }
 		box { animation: dim 100ms linear -50ms; }`)
 	b := NewBox(Column, 0, 0)
-	frame(t, b, 40, 40)
+	c.frame(t, b, 40, 40)
 	if got := b.style(b).Opacity; got != 0.5 {
 		t.Errorf("opacity after a -50ms delay %v, want the midpoint 0.5", got)
 	}

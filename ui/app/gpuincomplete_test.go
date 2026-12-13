@@ -7,7 +7,6 @@ import (
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/render"
 
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -19,7 +18,8 @@ func TestAnIncompleteGPUFrameGoesOutAndStaysOwed(t *testing.T) {
 	w := h.wnd
 	incomplete := false
 	w.renderer = &gpuRenderer{
-		name: "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
+		dmabufs: buffer.NewDmabufs(time.Now),
+		name:    "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
 		render: func(*render.List, *gpu.Target, []gpu.Carry, bool) (gpuFrame, error) {
 			return gpuFrame{incomplete: incomplete}, nil
 		},
@@ -73,15 +73,16 @@ func (c *countingLeaf) HitTest(p widget.Point) widget.Widget { return c.HitLeaf(
 
 func TestARevealerLayerRecordedInAnIncompleteGPUFrameIsRecordedAgain(t *testing.T) {
 	base := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
 	leaf := &countingLeaf{}
 	rev := widget.NewRevealer(leaf)
 	rev.SetTransition(widget.RevealZoom)
 	h := newPaintHarness(rev, 120, 60)
+	h.pinClock(func() time.Time { return base })
 	w := h.wnd
 	incomplete := false
 	w.renderer = &gpuRenderer{
-		name: "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
+		dmabufs: buffer.NewDmabufs(time.Now),
+		name:    "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
 		render: func(l *render.List, _ *gpu.Target, _ []gpu.Carry, _ bool) (gpuFrame, error) {
 			l.Raster(render.NewScaled(make([]byte, render.Stride(120)*60), render.Stride(120), 120, 60, scale.Denom, scale.Denom))
 			return gpuFrame{incomplete: incomplete}, nil

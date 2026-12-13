@@ -21,7 +21,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/anim/animtest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/memory-go"
@@ -136,9 +135,10 @@ func newHarness(t *testing.T, kind config.AnimationType, monitors ...string) *ha
 	h := &harness{
 		t: t, dir: files(t, "a.png", "b.png", "c.png"),
 		decodable: map[string]bool{}, decodes: map[string]int{},
-		closed: map[string]int{}, onClosed: map[string]func(){}, clock: new(anim.Clock), now: pinnedAnimNow(t),
+		closed: map[string]int{}, onClosed: map[string]func(){}, now: pinnedAnimNow(t),
 		opened: map[string]int{}, paint: map[string]func(){},
 	}
+	h.clock = anim.NewClock(func() time.Time { return *h.now })
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, photo(120, 80), nil); err != nil {
 		t.Fatal(err)
@@ -205,19 +205,18 @@ func newHarness(t *testing.T, kind config.AnimationType, monitors ...string) *ha
 	return h
 }
 
-// pinnedNows are the animation instants each running test pinned, so
-// that every harness of a test shares one.
+// pinnedNows are the animation instants of each running test, so that
+// every harness of a test shares one.
 var pinnedNows = map[testing.TB]*time.Time{}
 
-// pinnedAnimNow pins the animation clock for t, once, at an instant the
-// harnesses of t advance frame by frame.
+// pinnedAnimNow is the animation instant of t, which the harnesses of t
+// advance frame by frame.
 func pinnedAnimNow(t testing.TB) *time.Time {
 	if now, ok := pinnedNows[t]; ok {
 		return now
 	}
 	now := new(time.Time)
 	*now = time.Unix(1_000_000, 0)
-	animtest.PinClock(t, func() time.Time { return *now })
 	pinnedNows[t] = now
 	t.Cleanup(func() { delete(pinnedNows, t) })
 	return now

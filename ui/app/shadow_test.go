@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -47,9 +46,9 @@ func TestToastShadowDamageInWindow(t *testing.T) {
 	widget.SetTheme(widget.DarkTheme())
 
 	base := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
 	root := widget.NewBox(widget.Row, 0, 0)
 	h := newPaintHarness(root, 320, 200)
+	h.pinClock(func() time.Time { return base })
 	layer := &toastLayer{hw: h.wnd, root: root, clock: h.wnd.anim, margin: 16, max: 3}
 	h.wnd.router.Root = layer
 	h.warm(nil, 3) // present the empty frame; the toast frame lands in a clean, presented buffer

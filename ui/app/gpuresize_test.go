@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/window"
@@ -29,7 +28,8 @@ func newGPUHarness(root widget.Widget, w, hgt int) *gpuHarness {
 	g := &gpuHarness{paintHarness: newPaintHarness(root, w, hgt)}
 	wnd := g.wnd
 	wnd.renderer = &gpuRenderer{
-		name: "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
+		dmabufs: buffer.NewDmabufs(time.Now),
+		name:    "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
 		render: func(_ *render.List, _ *gpu.Target, carry []gpu.Carry, _ bool) (gpuFrame, error) {
 			g.carried = append(g.carried[:0], carry...)
 			return gpuFrame{}, nil
@@ -124,7 +124,8 @@ func newDragRigOf(t *testing.T, root widget.Widget, w, hgt int) *dragRig {
 	wnd := r.wnd
 	wnd.host, wnd.sc = r.host, r.sc
 	wnd.renderer = &gpuRenderer{
-		name: "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
+		dmabufs: buffer.NewDmabufs(time.Now),
+		name:    "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
 		render: func(*render.List, *gpu.Target, []gpu.Carry, bool) (gpuFrame, error) { return gpuFrame{}, nil },
 	}
 	wnd.newBuffer = func(ext buffer.Extent) (*buffer.Buffer, error) {
@@ -280,7 +281,6 @@ func TestADragsFramesMatchAWholeRepaint(t *testing.T) {
 // its end allocates exact ones.
 func TestALayerInATransitionReusesBuffers(t *testing.T) {
 	now := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
 	stack := widget.NewStack().Add("short", widget.NewSpacer(200, 40)).Add("tall", widget.NewSpacer(200, 200))
 	stack.SetHomogeneous(false)
 	stack.SetInterpolateSize(true)
@@ -288,8 +288,9 @@ func TestALayerInATransitionReusesBuffers(t *testing.T) {
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.Append(stack, false)
 	r := newDragRigOf(t, root, 200, 40)
+	r.pinClock(func() time.Time { return now })
 	ls := socketLayer(t, 200, 40)
-	r.wnd.layer = &LayerWindow{app: &Application{sess: &wlsession.Session{}}, ls: ls, cfg: LayerConfig{OwnMotion: true}, fit: fitAxes{w: true, h: true}}
+	r.wnd.layer = &LayerWindow{app: &Application{anim: new(anim.Clock), sess: &wlsession.Session{}}, ls: ls, cfg: LayerConfig{OwnMotion: true}, fit: fitAxes{w: true, h: true}}
 	t.Cleanup(widget.Host(root, r.wnd.anim))
 	frame := func() {
 		r.frame()

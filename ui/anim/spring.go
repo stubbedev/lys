@@ -6,8 +6,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/motion"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
-
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 // SpringParams shapes a physics spring the way SwiftUI's springs are
@@ -103,7 +101,7 @@ func (s *Spring) SetTarget(target ...float64) {
 		return // running: the next frame steps toward the new target
 	}
 	s.cancel = schedule(s.owner, func(c *Clock) func() {
-		s.last = animclock.Now()
+		s.last = c.Now()
 		return c.drive(s.step)
 	})
 }

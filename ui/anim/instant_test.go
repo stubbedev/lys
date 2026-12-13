@@ -13,10 +13,9 @@ func TestInstantKeepsDelayedLandings(t *testing.T) {
 	restore := SetInstant(true)
 	defer restore()
 	t0 := time.Unix(1750000000, 0)
-	pinClock(t, t0)
-	var c Clock
+	c := pinnedClock(t0)
 	fired := 0
-	cancel := Play(&c, Sequence(
+	cancel := Play(c, Sequence(
 		Delay(50*time.Millisecond),
 		Animate(0, func(p float64) {
 			if p >= 1 {

@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/recentfiles"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -22,7 +23,7 @@ func openButtonApp(t *testing.T) *Application {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &Application{}
+	a := &Application{anim: new(anim.Clock)}
 	a.SetTooltipFace(face)
 	t.Cleanup(func() {
 		a.watchers.shutdown()

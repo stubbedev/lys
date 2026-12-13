@@ -11,7 +11,7 @@ func hostedScroll(t *testing.T, c *animClock) *Scroll {
 	t.Helper()
 	s := newScrollFixture(t)
 	c.host(t, s)
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	return s
 }
 
@@ -23,7 +23,7 @@ func TestScrollBarsFadeAtRestWithNoOtherPaint(t *testing.T) {
 	s := hostedScroll(t, c)
 	start := c.now()
 	s.ScrollBy(0, 1)
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	c.drive()
 	if s.alpha != 0 {
 		t.Fatalf("the bars stand at alpha %v once the clock drained, want faded out", s.alpha)
@@ -39,10 +39,10 @@ func TestScrollBarsDwellFromTheLastScroll(t *testing.T) {
 	c := pinAnimClock(t)
 	s := hostedScroll(t, c)
 	s.ScrollBy(0, 1)
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	c.tick(c.now().Add(barDwell - 100*time.Millisecond))
 	s.ScrollBy(0, 1)
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	last := c.now()
 	c.tick(last.Add(barDwell - 100*time.Millisecond))
 	if s.alpha != 1 {
@@ -60,14 +60,14 @@ func TestHoveredScrollBarsStayUntilThePointerLeaves(t *testing.T) {
 	c := pinAnimClock(t)
 	s := hostedScroll(t, c)
 	s.SetHovered(true)
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	c.drive()
 	c.tick(c.now().Add(10 * barDwell))
 	if s.alpha != 1 {
 		t.Fatalf("hovered bars stand at alpha %v, want shown", s.alpha)
 	}
 	s.SetHovered(false)
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	left := c.now()
 	c.drive()
 	if s.alpha != 0 || c.now().Sub(left) < barDwell+barFade {

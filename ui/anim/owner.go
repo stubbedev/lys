@@ -15,6 +15,9 @@ type Owner interface {
 	// ScheduleAnimation starts l on the owner's clock, now or once the
 	// owner has one, or never.
 	ScheduleAnimation(l *Launch)
+	// AnimationClock is the clock the owner's animations run on now, nil
+	// while it has none: a widget in no window.
+	AnimationClock() *Clock
 }
 
 // Launch is one animation on its way to a clock: an Owner starts it on

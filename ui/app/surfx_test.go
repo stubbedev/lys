@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -21,13 +20,13 @@ import (
 // outside the anim package).
 type animClock struct {
 	cur   time.Time
-	clock anim.Clock
+	clock *anim.Clock
 }
 
 func pinAnimClock(t *testing.T) *animClock {
 	t.Helper()
 	c := &animClock{cur: time.Unix(1750000000, 0)}
-	t.Cleanup(animclock.SetClock(func() time.Time { return c.cur }))
+	c.clock = anim.NewClock(func() time.Time { return c.cur })
 	return c
 }
 
@@ -80,7 +79,7 @@ func newExitHarness(t *testing.T, c *animClock, kind surfx.Kind) *exitHarness {
 	host.w, host.h = 200, 100
 	root := widget.NewBox(widget.Row, 4, 4)
 	ph := newPaintHarness(root, 200, 100)
-	ph.wnd.anim = &c.clock
+	ph.wnd.anim = c.clock
 	ph.wnd.host = host
 	ph.wnd.lastW, ph.wnd.lastH = 200, 100
 	h := &exitHarness{ph: ph, host: host}

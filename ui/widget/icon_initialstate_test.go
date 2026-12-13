@@ -6,7 +6,6 @@ import (
 )
 
 func TestInitialIconStateIsTheDecodedIconsDeclaredState(t *testing.T) {
-	pinnedClock(t)
 	for _, tc := range []struct {
 		name, svg, want string
 	}{

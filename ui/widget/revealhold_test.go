@@ -40,7 +40,7 @@ func revealedCard(t *testing.T) (c *animClock, rev *Revealer, root *Box, card *s
 func pass(c *animClock, root Widget, cv *render.Canvas) {
 	c.tick(c.now().Add(16 * time.Millisecond))
 	root.Paint(cv)
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 }
 
 // blank is a w x h canvas to paint a tree on.

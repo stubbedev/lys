@@ -9,7 +9,6 @@ import (
 	"github.com/stubbedev/lys/lib/testbuild"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -95,14 +94,13 @@ func TestAllocBudgetWireFrame(t *testing.T) {
 func spinnerRig(t *testing.T) (*Application, *paintHarness, *time.Time) {
 	t.Helper()
 	clk := time.Unix(1000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return clk }))
 	root := widget.NewBox(widget.Column, 8, 8)
 	sp := widget.NewSpinner(24)
 	sp.SetSpinning(true)
 	root.Append(sp, false)
 	h := newPaintHarness(root, 640, 470)
-	a := idleBudgetApp(t)
-	h.wnd.anim = &a.anim
+	a := idleBudgetApp(t, pinnedClock(func() time.Time { return clk }))
+	h.wnd.anim = a.anim
 	a.windows = []*hostWindow{h.wnd}
 	return a, h, &clk
 }

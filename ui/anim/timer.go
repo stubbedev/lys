@@ -1,17 +1,15 @@
 package anim
 
-import (
-	"time"
-
-	"github.com/stubbedev/lys/ui/internal/animclock"
-)
+import "time"
 
 // Timer runs a bound callback once, a set time after it was last
 // restarted, on its owner's clock: a dwell, a debounce, a hover delay, a
 // frame's hold. It is one alarm on that clock, which parks until it is
 // due: a restart only moves the deadline, and neither a restart nor a
 // timer that fired and is restarted allocates once its owner has a
-// clock. Delays keep their durations under SetInstant, like every
+// clock. A timer restarted while its owner has no clock counts its time
+// from when the owner gets one, as every animation waiting for a clock
+// does. Delays keep their durations under SetInstant, like every
 // Delay. Bind it once before the first Restart. Its zero value is
 // stopped.
 type Timer struct {
@@ -21,7 +19,7 @@ type Timer struct {
 	alarm   alarm
 	clock   *Clock
 	detach  func()
-	due     time.Time
+	after   time.Duration
 	pending bool
 }
 
@@ -34,23 +32,25 @@ func (t *Timer) Bind(owner Owner, fire func()) {
 	}
 }
 
-// Restart makes the timer due after from now, dropping any deadline it
-// had: zero or less runs the callback on the clock's next tick, once
-// however many restarts that tick takes.
+// Restart makes the timer due after from now on its owner's clock,
+// dropping any deadline it had: zero or less runs the callback on the
+// clock's next tick, once however many restarts that tick takes.
 func (t *Timer) Restart(after time.Duration) {
 	if t.fire == nil {
 		panic("anim: Timer.Restart before Bind")
 	}
-	t.due = animclock.Now().Add(max(0, after))
+	t.after = max(0, after)
 	switch {
 	case !t.pending:
 		t.pending = true
 		t.launch.rewind()
 		t.owner.ScheduleAnimation(&t.launch)
 	case t.clock != nil:
-		t.clock.setAlarm(&t.alarm, t.due)
+		t.arm()
 	}
 }
+
+func (t *Timer) arm() { t.clock.setAlarm(&t.alarm, t.after) }
 
 // Stop drops the pending deadline; the callback does not run.
 func (t *Timer) Stop() {
@@ -66,7 +66,7 @@ func (t *Timer) Pending() bool { return t.pending }
 
 func (t *Timer) attach(c *Clock) func() {
 	t.clock = c
-	c.setAlarm(&t.alarm, t.due)
+	t.arm()
 	return t.detach
 }
 

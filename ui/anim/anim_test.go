@@ -3,15 +3,13 @@ package anim
 import (
 	"testing"
 	"time"
-
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 func TestTweenProgress(t *testing.T) {
-	var c Clock
+	c := NewClock(time.Now)
 	calls := 0
 	last := -1.0
-	Start(&c, 100*time.Millisecond, func(p float64) {
+	Start(c, 100*time.Millisecond, func(p float64) {
 		calls++
 		last = p
 	})
@@ -49,9 +47,9 @@ func TestTweenProgress(t *testing.T) {
 }
 
 func TestZeroDurationRunsOnce(t *testing.T) {
-	var c Clock
+	c := NewClock(time.Now)
 	ran := 0
-	Start(&c, 0, func(p float64) {
+	Start(c, 0, func(p float64) {
 		ran++
 		if p != 1 {
 			t.Errorf("progress = %v, want 1 immediately", p)
@@ -66,10 +64,10 @@ func TestZeroDurationRunsOnce(t *testing.T) {
 }
 
 func TestMultipleTweensIndependent(t *testing.T) {
-	var c Clock
+	c := NewClock(time.Now)
 	aDone, bDone := false, false
-	Start(&c, 50*time.Millisecond, func(float64) { aDone = true })
-	Start(&c, 10*time.Second, func(float64) {})
+	Start(c, 50*time.Millisecond, func(float64) { aDone = true })
+	Start(c, 10*time.Second, func(float64) {})
 	c.Tick(time.Now().Add(time.Second))
 	if !aDone {
 		t.Error("short tween did not fire")
@@ -78,7 +76,7 @@ func TestMultipleTweensIndependent(t *testing.T) {
 		t.Error("long tween pruned alongside the short one")
 	}
 
-	Start(&c, time.Second, func(float64) { bDone = true })
+	Start(c, time.Second, func(float64) { bDone = true })
 	c.Tick(time.Now().Add(3 * time.Second))
 	if !bDone {
 		t.Error("the one-second tween never finished")
@@ -94,19 +92,17 @@ func TestMultipleTweensIndependent(t *testing.T) {
 }
 
 func TestNilFunctionIgnored(t *testing.T) {
-	var c Clock
-	Start(&c, time.Second, nil)
+	c := NewClock(time.Now)
+	Start(c, time.Second, nil)
 	if c.Active() {
 		t.Error("nil tween registered")
 	}
 }
 
-// pinClock stops the launch/deadline clock at t0 for the test's run.
-// Tick still takes its instant explicitly, so a pinned clock pins the
-// whole schedule.
-func pinClock(t *testing.T, t0 time.Time) {
-	t.Helper()
-	t.Cleanup(animclock.SetClock(func() time.Time { return t0 }))
+// pinnedClock is a clock whose launches and deadlines read t0. Tick
+// still takes its instant explicitly, so it pins the whole schedule.
+func pinnedClock(t0 time.Time) *Clock {
+	return NewClock(func() time.Time { return t0 })
 }
 
 // TestTickDeterminism drives a tween over an injected clock: every
@@ -115,12 +111,11 @@ func pinClock(t *testing.T, t0 time.Time) {
 // callback is exactly 1 at the tween's end.
 func TestTickDeterminism(t *testing.T) {
 	t0 := time.Unix(0, 0)
-	pinClock(t, t0)
-	var c Clock
+	c := pinnedClock(t0)
 
 	var got []float64
 	end := t0.Add(100 * time.Millisecond)
-	Start(&c, 100*time.Millisecond, func(p float64) { got = append(got, p) })
+	Start(c, 100*time.Millisecond, func(p float64) { got = append(got, p) })
 
 	for i := 0; c.Active(); i++ {
 		wake, ok := c.Next(PaceTimer)
@@ -158,11 +153,10 @@ func TestTickDeterminism(t *testing.T) {
 // tween from Active and Next, and is safe to repeat.
 func TestCancelMidFlight(t *testing.T) {
 	t0 := time.Unix(0, 0)
-	pinClock(t, t0)
-	var c Clock
+	c := pinnedClock(t0)
 
 	calls, last := 0, -1.0
-	cancel := Start(&c, time.Second, func(p float64) {
+	cancel := Start(c, time.Second, func(p float64) {
 		calls++
 		last = p
 	})
@@ -193,11 +187,10 @@ func TestCancelMidFlight(t *testing.T) {
 // the later tween must never start.
 func TestCancelStopsTimeline(t *testing.T) {
 	t0 := time.Unix(0, 0)
-	pinClock(t, t0)
-	var c Clock
+	c := pinnedClock(t0)
 
 	ran := false
-	cancel := Play(&c, Sequence(
+	cancel := Play(c, Sequence(
 		Delay(500*time.Millisecond),
 		Animate(100*time.Millisecond, func(float64) { ran = true }),
 	))
@@ -220,8 +213,7 @@ func TestCancelStopsTimeline(t *testing.T) {
 // callbacks, and the second only starts after the hold.
 func TestSequenceOrdering(t *testing.T) {
 	t0 := time.Unix(0, 0)
-	pinClock(t, t0)
-	var c Clock
+	c := pinnedClock(t0)
 
 	var order []string
 	land := func(name string) func(float64) {
@@ -231,7 +223,7 @@ func TestSequenceOrdering(t *testing.T) {
 			}
 		}
 	}
-	Play(&c, Sequence(
+	Play(c, Sequence(
 		Animate(100*time.Millisecond, land("a")),
 		Delay(50*time.Millisecond),
 		Animate(100*time.Millisecond, land("b")),
@@ -259,11 +251,10 @@ func TestSequenceOrdering(t *testing.T) {
 // long one keeps the timeline (and the wake schedule) alive.
 func TestParallel(t *testing.T) {
 	t0 := time.Unix(0, 0)
-	pinClock(t, t0)
-	var c Clock
+	c := pinnedClock(t0)
 
 	aDone, bDone := false, false
-	Play(&c, Parallel(
+	Play(c, Parallel(
 		Animate(50*time.Millisecond, func(float64) { aDone = true }),
 		Animate(150*time.Millisecond, func(float64) { bDone = true }),
 	))
@@ -292,10 +283,9 @@ func TestParallel(t *testing.T) {
 // tick nothing.
 func TestNextWakesForStepStarts(t *testing.T) {
 	t0 := time.Unix(0, 0)
-	pinClock(t, t0)
-	var c Clock
+	c := pinnedClock(t0)
 
-	Play(&c, Sequence(Delay(100*time.Millisecond), Animate(50*time.Millisecond, func(float64) {})))
+	Play(c, Sequence(Delay(100*time.Millisecond), Animate(50*time.Millisecond, func(float64) {})))
 	wake, ok := c.Next(PaceTimer)
 	if !ok || wake != t0.Add(100*time.Millisecond) {
 		t.Fatalf("wake = %v, %v; want the next step's start", wake, ok)
@@ -312,11 +302,10 @@ func TestNextWakesForStepStarts(t *testing.T) {
 // end state once at launch, never through ticks.
 func TestZeroDurationInsideTimeline(t *testing.T) {
 	t0 := time.Unix(0, 0)
-	pinClock(t, t0)
-	var c Clock
+	c := pinnedClock(t0)
 
 	ran := 0
-	cancel := Play(&c, Animate(0, func(p float64) {
+	cancel := Play(c, Animate(0, func(p float64) {
 		ran++
 		if p != 1 {
 			t.Errorf("progress = %v, want 1", p)
@@ -335,13 +324,13 @@ func TestZeroDurationInsideTimeline(t *testing.T) {
 // TestPlayWithoutSteps: an empty timeline launches, cancels, and
 // animates nothing.
 func TestPlayWithoutSteps(t *testing.T) {
-	var c Clock
-	cancel := Play(&c)
+	c := NewClock(time.Now)
+	cancel := Play(c)
 	if c.Active() {
 		t.Error("empty timeline is active")
 	}
 	cancel()
-	cancel = Play(&c, nil)
+	cancel = Play(c, nil)
 	cancel()
 }
 
@@ -352,7 +341,6 @@ func TestPlayWithoutSteps(t *testing.T) {
 // group still stops the group's later steps in that same tick.
 func TestCallbackReentrancy(t *testing.T) {
 	t0 := time.Unix(0, 0)
-	pinClock(t, t0)
 
 	t.Run("a landing tick may relaunch", func(t *testing.T) {
 		// A mutable clock, not a constant pin: a relaunch reads the
@@ -360,20 +348,18 @@ func TestCallbackReentrancy(t *testing.T) {
 		// landing single (a curve's eased value can touch 1 a frame
 		// before the raw end).
 		cur := t0
-		restore := animclock.SetClock(func() time.Time { return cur })
-		t.Cleanup(restore)
-		var c Clock
+		c := NewClock(func() time.Time { return cur })
 		generations := 0
 		var spin *Tween
 		spin = Animate(50*time.Millisecond, func(p float64) {
 			if p >= 1 {
 				generations++
 				if generations < 3 {
-					Play(&c, spin) // launches at cur
+					Play(c, spin) // launches at cur
 				}
 			}
 		}).Easing(Linear)
-		Play(&c, spin)
+		Play(c, spin)
 		for c.Active() {
 			wake, ok := c.Next(PaceTimer)
 			if !ok {
@@ -388,16 +374,16 @@ func TestCallbackReentrancy(t *testing.T) {
 	})
 
 	t.Run("a landing tick may cancel", func(t *testing.T) {
-		var c Clock
+		c := pinnedClock(t0)
 		finished := false
 		var cancelMid Cancel
-		Start(&c, 100*time.Millisecond, func(p float64) {
+		Start(c, 100*time.Millisecond, func(p float64) {
 			if p >= 1 {
 				finished = true
 				cancelMid() // teardown from inside the tick
 			}
 		})
-		cancelMid = Start(&c, 10*time.Second, func(float64) {})
+		cancelMid = Start(c, 10*time.Second, func(float64) {})
 		c.Tick(t0.Add(100 * time.Millisecond))
 		if !finished {
 			t.Fatal("the landing never ran")
@@ -408,10 +394,10 @@ func TestCallbackReentrancy(t *testing.T) {
 	})
 
 	t.Run("canceling from a callback stops later steps in the same tick", func(t *testing.T) {
-		var c Clock
+		c := pinnedClock(t0)
 		second := 0
 		var cancelTimeline Cancel
-		cancelTimeline = Play(&c, Sequence(
+		cancelTimeline = Play(c, Sequence(
 			Animate(50*time.Millisecond, func(p float64) {
 				if p >= 1 {
 					cancelTimeline()

@@ -16,7 +16,7 @@ import (
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
+	"github.com/stubbedev/lys/ui/internal/presentpace"
 	"github.com/stubbedev/lys/ui/internal/scale"
 	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/internal/touchinput"
@@ -112,8 +112,7 @@ func TestAnimViewRestMatchesContentRect(t *testing.T) {
 func wireFreePopup(t *testing.T, kind surfx.Kind) (*Popup, func()) {
 	t.Helper()
 	base := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
-	var clock anim.Clock
+	clock := anim.NewClock(func() time.Time { return base })
 	now := base
 	drive := func() {
 		for i := 0; ; i++ {
@@ -130,8 +129,8 @@ func wireFreePopup(t *testing.T, kind surfx.Kind) (*Popup, func()) {
 			clock.Tick(now)
 		}
 	}
-	p := &Popup{clock: &clock}
-	p.fx = surfx.NewCoordinator(&clock, kind, p, nil)
+	p := &Popup{clock: clock}
+	p.fx = surfx.NewCoordinator(clock, kind, p, nil)
 	p.fx.Enter()
 	drive()
 	return p, drive
@@ -436,11 +435,10 @@ func TestDetachReachesTheDestroyedSurface(t *testing.T) {
 
 func TestTheFirstFrameStartsTheEnter(t *testing.T) {
 	base := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
-	var clock anim.Clock
-	p := &Popup{clock: &clock}
-	p.fx = surfx.NewCoordinator(&clock, surfx.KindMenu, p, func() bool { return true })
-	painter := &Painter{p: p}
+	clock := anim.NewClock(func() time.Time { return base })
+	p := &Popup{clock: clock}
+	p.fx = surfx.NewCoordinator(clock, surfx.KindMenu, p, func() bool { return true })
+	painter := &Painter{p: p, clock: clock, pacing: presentpace.NewSurface(clock.Now)}
 	painter.dirty.Store(true)
 
 	if err := p.EnsureUsable(); err == nil {
@@ -490,11 +488,10 @@ func TestTheFirstFrameStartsTheEnter(t *testing.T) {
 // KindStill ignores the style.
 func TestFirstFrameFollowsThePopoverStyle(t *testing.T) {
 	base := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
 	configured := func(kind surfx.Kind, style surfx.Style) (*Popup, *anim.Clock) {
 		t.Helper()
 		t.Cleanup(surfx.SetStyle(surfx.KindMenu, style))
-		clock := &anim.Clock{}
+		clock := anim.NewClock(func() time.Time { return base })
 		p := &Popup{clock: clock}
 		p.fx = surfx.NewCoordinator(clock, kind, p, func() bool { return true })
 		p.HandleSurfaceConfigure(xdg.SurfaceConfigureEvent{Serial: 1})
@@ -520,10 +517,9 @@ func TestFirstFrameFollowsThePopoverStyle(t *testing.T) {
 
 func TestPopupDismissedBeforeItsConfigure(t *testing.T) {
 	base := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
-	var clock anim.Clock
-	p := &Popup{clock: &clock}
-	p.fx = surfx.NewCoordinator(&clock, surfx.KindMenu, p, nil)
+	clock := anim.NewClock(func() time.Time { return base })
+	p := &Popup{clock: clock}
+	p.fx = surfx.NewCoordinator(clock, surfx.KindMenu, p, nil)
 	closed := 0
 	p.SetOnClosed(func() { closed++ })
 	p.Close()
@@ -565,12 +561,11 @@ func TestPopupInputAppliesTheHoveredCursor(t *testing.T) {
 // says when that is for the loop to wake.
 func TestAPacedPopupFrameWaitsForItsStart(t *testing.T) {
 	base := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
-	var clock anim.Clock
-	p := &Popup{clock: &clock}
-	p.fx = surfx.NewCoordinator(&clock, surfx.KindMenu, p, func() bool { return true })
+	clock := anim.NewClock(func() time.Time { return base })
+	p := &Popup{clock: clock}
+	p.fx = surfx.NewCoordinator(clock, surfx.KindMenu, p, func() bool { return true })
 	p.HandleSurfaceConfigure(xdg.SurfaceConfigureEvent{Serial: 1})
-	painter := &Painter{p: p}
+	painter := &Painter{p: p, clock: clock, pacing: presentpace.NewSurface(clock.Now)}
 	if _, held := painter.Deadline(); held {
 		t.Fatal("a painter owing nothing holds a frame")
 	}
@@ -594,13 +589,12 @@ func TestAPacedPopupFrameWaitsForItsStart(t *testing.T) {
 // even with presentations heard.
 func TestAnIdlePopupHoldsNoFrame(t *testing.T) {
 	base := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
-	var clock anim.Clock
-	p := &Popup{clock: &clock}
-	p.fx = surfx.NewCoordinator(&clock, surfx.KindMenu, p, func() bool { return true })
+	clock := anim.NewClock(func() time.Time { return base })
+	p := &Popup{clock: clock}
+	p.fx = surfx.NewCoordinator(clock, surfx.KindMenu, p, func() bool { return true })
 	p.HandleSurfaceConfigure(xdg.SurfaceConfigureEvent{Serial: 1})
 	p.dirty.Store(false)
-	painter := &Painter{p: p}
+	painter := &Painter{p: p, clock: clock, pacing: presentpace.NewSurface(clock.Now)}
 	for range 8 {
 		f := painter.pacing.Pacer.Begin(base)
 		painter.pacing.Pacer.Committed(&f, base)

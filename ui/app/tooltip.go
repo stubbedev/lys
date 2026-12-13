@@ -244,7 +244,7 @@ func (a *Application) openTooltip(parent tooltipParent, frac120 uint32, pointer 
 	widget.ArrangeAsChild(box, render.Rect{W: size.W, H: size.H})
 	gutter := popup.MotionOutset(surfx.KindTooltip, popup.GravityBottom, size, widget.PaintReach(box)).Max()
 	anchor := tooltipAnchor(hover, pointer.X, pointer.Y, render.Rect{W: parent.w, H: parent.h})
-	tp, err := popup.New(a.sess, &a.anim, popup.Config{
+	tp, err := popup.New(a.sess, a.anim, popup.Config{
 		Parent:       parent.xdg,
 		LayerParent:  parent.layer,
 		ParentMargin: parent.margin,

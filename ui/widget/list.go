@@ -1347,7 +1347,7 @@ func (l *List) ScrollPixels(_, dy float64) {
 	if !IsEnabled(l) {
 		return
 	}
-	l.kin.sample(0, dy)
+	l.kin.sample(l, 0, dy)
 	l.movePixels(dy)
 }
 

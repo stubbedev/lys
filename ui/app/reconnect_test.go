@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/window"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 )
@@ -17,7 +18,7 @@ func TestReconnectPlanning(t *testing.T) {
 	verdict := &wlsession.DisconnectError{Reason: DisconnectProtocol, Err: errors.New("bad")}
 	mk := func(windows ...*hostWindow) (*Application, *[]DisconnectedEvent) {
 		var events []DisconnectedEvent
-		a := &Application{windows: windows}
+		a := &Application{anim: new(anim.Clock), windows: windows}
 		a.OnDisconnect(func(ev DisconnectedEvent) { events = append(events, ev) })
 		return a, &events
 	}
@@ -55,7 +56,7 @@ func TestReconnectPlanning(t *testing.T) {
 // does not go on; a compositor that never comes back fails the
 // reconnect within the timeout and leaves no plan behind.
 func TestReconnectAfter(t *testing.T) {
-	a := &Application{}
+	a := &Application{anim: new(anim.Clock)}
 	if a.reconnectAfter(ErrDisconnected) {
 		t.Error("reconnected with nothing planned")
 	}

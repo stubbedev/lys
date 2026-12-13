@@ -6,17 +6,14 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/motion"
-
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
-// fakeClock pins the time animations read and returns a clock with the
+// fakeClock is a clock on a pinned instant, with the
 // step that moves that time on and ticks the clock there.
 func fakeClock(t *testing.T) (*Clock, func(d time.Duration)) {
 	t.Helper()
 	now := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
-	c := &Clock{}
+	c := NewClock(func() time.Time { return now })
 	return c, func(d time.Duration) {
 		now = now.Add(d)
 		c.Tick(now)

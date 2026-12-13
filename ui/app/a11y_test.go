@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stubbedev/lys/ui/anim"
 )
 
 func serveResult(t *testing.T, app *Application, opts A11YOptions) error {
@@ -76,7 +78,7 @@ func TestServeAccessibilityRefusesNegativePoll(t *testing.T) {
 
 // LYS_UI_A11Y overrides the application's accessibility mode.
 func TestA11yModeEnv(t *testing.T) {
-	a := &Application{}
+	a := &Application{anim: new(anim.Clock)}
 	a.SetAccessibility(A11yOn)
 	t.Setenv("LYS_UI_A11Y", "")
 	if a.effectiveA11yMode() != A11yOn {

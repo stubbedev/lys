@@ -46,7 +46,7 @@ func TestATimerRestartedWhileUnhostedWaitsAsOneLaunch(t *testing.T) {
 		t.Errorf("an unhosted widget holds %d launches of one timer, want 1", n)
 	}
 	c.host(t, w)
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	c.drive()
 	if fired != 1 {
 		t.Errorf("the timer fired %d times once hosted, want 1", fired)

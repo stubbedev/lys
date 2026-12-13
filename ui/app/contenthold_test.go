@@ -8,7 +8,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -42,14 +41,13 @@ type contentHoldRig struct {
 func newContentHoldRig(t *testing.T) *contentHoldRig {
 	t.Helper()
 	r := &contentHoldRig{t: t, now: time.Unix(1750000000, 0)}
-	t.Cleanup(animclock.SetClock(func() time.Time { return r.now }))
 	r.root = widget.NewBox(widget.Column, 0, 0)
 	r.h = newPaintHarness(r.root, 64, 48)
-	r.a = NewTestApplication(t, &wlsession.Session{})
+	r.a = NewTestApplication(t, &wlsession.Session{}, pinnedClock(func() time.Time { return r.now }))
 	r.a.step = func() error { return nil }
 	r.a.wake = func(time.Duration) {}
 	r.a.arm = func(time.Time) {}
-	r.h.wnd.anim = &r.a.anim
+	r.h.wnd.anim = r.a.anim
 	r.a.windows = []*hostWindow{r.h.wnd}
 	t.Cleanup(widget.SetInvoker(r.held.add))
 	r.h.wnd.rescale(120)

@@ -36,7 +36,6 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/blursync"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/dragdrop"
@@ -279,7 +278,8 @@ func (a *Application) newHostWindow(host surfaceOwner, initialScale int, root wi
 		scale:     initialScale,
 		router:    &widget.Router{Root: root},
 		dnd:       dnd,
-		anim:      &a.anim,
+		anim:      a.anim,
+		pacing:    presentpace.NewSurface(a.anim.Now),
 		tip:       &tooltipCtl{since: time.Now()},
 		dirty:     true,
 	}
@@ -382,7 +382,7 @@ func (a *Application) newHostWindow(host surfaceOwner, initialScale int, root wi
 const spareKeep = 30 * time.Second
 
 func (w *hostWindow) active() bool {
-	return animclock.Now().Sub(w.activeAt) < spareKeep
+	return w.anim.Now().Sub(w.activeAt) < spareKeep
 }
 
 func (w *hostWindow) trimPool() {
@@ -859,7 +859,7 @@ func (w *hostWindow) syncSize() bool {
 	}
 	w.lastW, w.lastH = bw, bh
 	w.resized = true
-	w.activeAt = animclock.Now()
+	w.activeAt = w.anim.Now()
 	if bucketing != w.cropping || !bucketing || !w.pool.Reshape(w.content()) {
 		w.pool.Resize(w.allocator(), buffer.KeepContent)
 	}
@@ -1121,7 +1121,7 @@ func (w *hostWindow) blurActive() bool { return w.blur.Active() }
 // failure.
 func (w *hostWindow) draw() bool {
 	w.input.flushMotion()
-	frame := w.pacing.Pacer.Begin(animclock.Now())
+	frame := w.pacing.Pacer.Begin(w.anim.Now())
 	w.paintedPixels, w.lastDamage = 0, w.lastDamage[:0]
 	gutterMoved, gutter := false, 0
 	if w.layer != nil && w.styleRoot != nil {
@@ -1303,7 +1303,7 @@ func (w *hostWindow) draw() bool {
 		w.drawErr = fmt.Errorf("app: commit: %w", err)
 		return false
 	}
-	w.pacing.Pacer.Committed(&frame, animclock.Now())
+	w.pacing.Pacer.Committed(&frame, w.anim.Now())
 	if pc != nil {
 		pc.Plan(frame)
 	}
@@ -1317,7 +1317,7 @@ func (w *hostWindow) draw() bool {
 		w.dirty = true
 	}
 	if w.anim.Active() {
-		w.activeAt = animclock.Now()
+		w.activeAt = w.anim.Now()
 	} else if w.layer != nil && w.layer.gutterHeld {
 		w.dirty = true
 	}

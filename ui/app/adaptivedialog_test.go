@@ -9,7 +9,7 @@ import (
 
 func TestAdaptiveDialogAsABottomSheetWrapsAndRestoresTheParent(t *testing.T) {
 	defer anim.SetInstant(true)()
-	a := &Application{}
+	a := &Application{anim: new(anim.Clock)}
 	parent := &Window{app: a}
 	root := widget.NewSpacer(100, 100)
 	hw := &hostWindow{router: &widget.Router{Root: root}, win: parent}

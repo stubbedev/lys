@@ -17,7 +17,6 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/wlclient"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/blursync"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/framepace"
@@ -119,6 +118,7 @@ func (p *Popup) NewPainter(sess *wlsession.Session, gpu Renderer, frac120 uint32
 	pc := &Painter{
 		p:       p,
 		clock:   p.clock,
+		pacing:  presentpace.NewSurface(p.clock.Now),
 		sess:    sess,
 		gpu:     gpu,
 		surf:    p.WLSurface,
@@ -315,7 +315,7 @@ func (pc *Painter) Pass(now time.Time) (bool, error) {
 // owed, and commit. It reports whether a frame went out, and live as
 // Pass does.
 func (pc *Painter) frame() (committed, live bool, err error) {
-	plan := pc.pacing.Pacer.Begin(animclock.Now())
+	plan := pc.pacing.Pacer.Begin(pc.clock.Now())
 	p := pc.p
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -400,7 +400,7 @@ func (pc *Painter) frame() (committed, live bool, err error) {
 	if err := pc.surf.Commit(); err != nil {
 		return false, false, err
 	}
-	pc.pacing.Pacer.Committed(&plan, animclock.Now())
+	pc.pacing.Pacer.Committed(&plan, pc.clock.Now())
 	if feedback != nil {
 		feedback.Plan(plan)
 	}

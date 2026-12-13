@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 // loop is a repeating linear phase that runs only while on and on
@@ -65,7 +64,8 @@ func (l *loop) park() {
 	}
 }
 
-// start runs the phase from 0 until the loop stops or goes off screen.
+// start runs the phase from 0 until the loop stops or goes off screen;
+// it runs only on screen, so on a clock.
 // Under reduced motion it parks at phase 0.
 func (l *loop) start() {
 	if l.cancel != nil {
@@ -76,7 +76,7 @@ func (l *loop) start() {
 		l.step(0)
 		return
 	}
-	started := animclock.Now()
+	started := nodeOf(l.owner).AnimationClock().Now()
 	l.cancel = anim.Drive(nodeOf(l.owner), func(now time.Time) bool {
 		if !onScreen(l.owner) {
 			l.cancel = nil

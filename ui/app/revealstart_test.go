@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -122,7 +121,6 @@ func TestAPopoverClosedAfterItsFirstFramePlaysItsExit(t *testing.T) {
 
 func TestARevealInAWindowNotYetShownStartsWithItsFirstFrame(t *testing.T) {
 	r := newFirstFrameRig(t)
-	t.Cleanup(animclock.SetClock(func() time.Time { return r.now }))
 	rev := fadingCard()
 	r.h.content.(*widget.Box).Append(rev, false)
 	r.tick(0)

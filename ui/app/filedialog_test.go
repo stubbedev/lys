@@ -2,13 +2,15 @@ package app
 
 import (
 	"testing"
+
+	"github.com/stubbedev/lys/ui/anim"
 )
 
 // TestDialogValidateResponseVeto pins the file-dialog veto mechanism:
 // a refused response leaves the dialog open and retryable, the next
 // valid one responds and closes.
 func TestDialogValidateResponseVeto(t *testing.T) {
-	a := &Application{}
+	a := &Application{anim: new(anim.Clock)}
 	responses := 0
 	vetoes := 0
 	d := &Dialog{

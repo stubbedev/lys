@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 // A style's reach is the furthest past rest it carries a surface: a
@@ -86,12 +85,10 @@ func sameStyle(a, b Style) bool {
 func last[T any](s []T) T { return s[len(s)-1] }
 
 func TestDismissFiresOnceAndDestroysAfterLastFrame(t *testing.T) {
-	restore := animclock.SetClock(func() time.Time { return time.Unix(1750000000, 0) })
-	defer restore()
-	var clock anim.Clock
+	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 
 	d := &recDriver{}
-	fx := NewCoordinator(&clock, KindMenu, d, func() bool { return true })
+	fx := NewCoordinator(clock, KindMenu, d, func() bool { return true })
 	closed := 0
 	fx.SetOnDismissed(func() { closed++ })
 
@@ -149,12 +146,10 @@ func TestDismissFiresOnceAndDestroysAfterLastFrame(t *testing.T) {
 }
 
 func TestTeardownInterruptsTweenWithoutLeaks(t *testing.T) {
-	restore := animclock.SetClock(func() time.Time { return time.Unix(1750000000, 0) })
-	defer restore()
-	var clock anim.Clock
+	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 
 	d := &recDriver{}
-	fx := NewCoordinator(&clock, KindMenu, d, func() bool { return true })
+	fx := NewCoordinator(clock, KindMenu, d, func() bool { return true })
 	closed := 0
 	fx.SetOnDismissed(func() { closed++ })
 
@@ -193,12 +188,10 @@ func TestTeardownWithoutDismissFiresOnce(t *testing.T) {
 }
 
 func TestEnterFirstFrameAtZeroAndRestAtCompletion(t *testing.T) {
-	restore := animclock.SetClock(func() time.Time { return time.Unix(1750000000, 0) })
-	defer restore()
-	var clock anim.Clock
+	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 
 	d := &recDriver{}
-	fx := NewCoordinator(&clock, KindMenu, d, func() bool { return true })
+	fx := NewCoordinator(clock, KindMenu, d, func() bool { return true })
 	fx.Enter()
 	// The first frame is at progress 0 — hidden or offset — applied
 	// synchronously, so the surface's first paint can never flash the
@@ -329,22 +322,21 @@ func driveClock(t *testing.T, clock *anim.Clock, onFrame func()) {
 // A menu's spring enter swells past rest, settles exactly at it, and
 // morphs all the way; reduced motion only fades.
 func TestSpringEnterOvershootsAndSettles(t *testing.T) {
-	t.Cleanup(animclock.SetClock(func() time.Time { return time.Unix(1750000000, 0) }))
-	var clock anim.Clock
+	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 	d := &recDriver{}
-	fx := NewCoordinator(&clock, KindMenu, d, func() bool { return true })
+	fx := NewCoordinator(clock, KindMenu, d, func() bool { return true })
 	fx.Enter()
 	peak := 0.0
-	driveClock(t, &clock, func() { peak = max(peak, d.reveal) })
+	driveClock(t, clock, func() { peak = max(peak, d.reveal) })
 	if peak <= 1 || d.reveal != 1 || d.visual != anim.VisualGrow {
 		t.Errorf("peak %v, rest %v, visual %v: want an overshoot settling at exactly 1, growing", peak, d.reveal, d.visual)
 	}
 
-	var reduced anim.Clock
+	reduced := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 	d = &recDriver{}
-	fx = NewCoordinator(&reduced, KindMenu, d, func() bool { return false })
+	fx = NewCoordinator(reduced, KindMenu, d, func() bool { return false })
 	fx.Enter()
-	driveClock(t, &reduced, nil)
+	driveClock(t, reduced, nil)
 	if d.reveal != 1 || d.visual != anim.VisualFade || d.frames < 3 {
 		t.Errorf("reduced motion: rest %v, visual %v over %d frames; want a plain fade over a few frames", d.reveal, d.visual, d.frames)
 	}
@@ -353,10 +345,9 @@ func TestSpringEnterOvershootsAndSettles(t *testing.T) {
 // Dismissing mid-enter reverses from where the surface is: the exit's
 // first frame starts at the enter's last reveal, not at rest.
 func TestDismissMidEnterReverses(t *testing.T) {
-	t.Cleanup(animclock.SetClock(func() time.Time { return time.Unix(1750000000, 0) }))
-	var clock anim.Clock
+	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 	d := &recDriver{}
-	fx := NewCoordinator(&clock, KindDialog, d, func() bool { return true })
+	fx := NewCoordinator(clock, KindDialog, d, func() bool { return true })
 	fx.Enter()
 	now := time.Unix(1750000000, 0)
 	for range 4 {
@@ -373,7 +364,7 @@ func TestDismissMidEnterReverses(t *testing.T) {
 	if d.reveal >= mid || d.reveal <= 0 {
 		t.Errorf("first exit frame at %v from %v: want it heading down from the mid-enter reveal", d.reveal, mid)
 	}
-	driveClock(t, &clock, nil)
+	driveClock(t, clock, nil)
 	if d.destroyed != 1 {
 		t.Errorf("destroyed %d times, want once", d.destroyed)
 	}
@@ -438,17 +429,16 @@ func TestStyledPlanUnderReducedMotionAndStill(t *testing.T) {
 // frame: synchronously at From, rising to rest over the duration; a
 // zero duration lands at rest before Enter returns.
 func TestStyledEnterStartsAtFrom(t *testing.T) {
-	t.Cleanup(animclock.SetClock(func() time.Time { return time.Unix(1750000000, 0) }))
 	t.Cleanup(SetStyle(KindMenu, Style{Enter: Spec{Duration: 400 * time.Millisecond, Easing: anim.Linear, Visual: anim.VisualGrow}, From: 0.4}))
-	var clock anim.Clock
+	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 	d := &recDriver{}
-	fx := NewCoordinator(&clock, KindMenu, d, func() bool { return true })
+	fx := NewCoordinator(clock, KindMenu, d, func() bool { return true })
 	fx.Enter()
 	if d.events[0] != "frame 0.400" || fx.Reveal() != 0.4 {
 		t.Fatalf("first frame %v reveal %v, want 0.4", d.events, fx.Reveal())
 	}
 	frames := 0
-	driveClock(t, &clock, func() {
+	driveClock(t, clock, func() {
 		frames++
 		if d.reveal < 0.4 {
 			t.Errorf("a frame fell below From: %v", d.reveal)
@@ -471,16 +461,15 @@ func TestStyledEnterStartsAtFrom(t *testing.T) {
 // frame, the lifting exit lifts on every frame from the first, and the
 // visual a driver reads back follows the direction running.
 func TestEachDirectionAppliesItsOwnVisual(t *testing.T) {
-	t.Cleanup(animclock.SetClock(func() time.Time { return time.Unix(1750000000, 0) }))
 	t.Cleanup(SetStyle(KindMenu, Style{
 		Enter: Spec{Duration: 100 * time.Millisecond, Easing: anim.Linear, Visual: anim.VisualGrow},
 		Exit:  Spec{Duration: 100 * time.Millisecond, Easing: anim.Linear, Visual: anim.VisualLift},
 	}))
-	var clock anim.Clock
+	clock := anim.NewClock(func() time.Time { return time.Unix(1750000000, 0) })
 	d := &recDriver{}
-	fx := NewCoordinator(&clock, KindMenu, d, func() bool { return true })
+	fx := NewCoordinator(clock, KindMenu, d, func() bool { return true })
 	fx.Enter()
-	driveClock(t, &clock, func() {
+	driveClock(t, clock, func() {
 		if d.visual != anim.VisualGrow {
 			t.Errorf("an enter frame drew %v, want the enter's growth", d.visual)
 		}
@@ -493,7 +482,7 @@ func TestEachDirectionAppliesItsOwnVisual(t *testing.T) {
 		t.Errorf("dismissed: visual %v, want the exit's lift", v)
 	}
 	exitFrames := 0
-	driveClock(t, &clock, func() {
+	driveClock(t, clock, func() {
 		exitFrames++
 		if d.visual != anim.VisualLift {
 			t.Errorf("an exit frame drew %v, want the exit's lift", d.visual)

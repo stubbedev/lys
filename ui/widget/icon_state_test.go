@@ -8,7 +8,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/anim/animtest"
 )
 
 const testStatefulSVG = `<svg xmlns='http://www.w3.org/2000/svg' xmlns:gpa='https://www.gtk.org/grappa'
@@ -18,18 +17,18 @@ const testStatefulSVG = `<svg xmlns='http://www.w3.org/2000/svg' xmlns:gpa='http
         gpa:states='on' gpa:transition-type='fade' gpa:transition-duration='100ms'/>
 </svg>`
 
-func pinnedClock(t *testing.T) *time.Time {
+func hostPinned(t *testing.T, w Widget) *time.Time {
 	t.Helper()
 	now := time.Unix(1000, 0)
-	animtest.PinClock(t, func() time.Time { return now })
+	t.Cleanup(Host(w, anim.NewClock(func() time.Time { return now })))
 	return &now
 }
 
 func TestIconStateFadesBetweenStates(t *testing.T) {
-	now := pinnedClock(t)
 	red := render.RGB(0xff, 0, 0)
 	black := render.RGB(0, 0, 0)
 	w := NewSVGIcon([]byte(testStatefulSVG), 16)
+	now := hostPinned(t, w)
 	w.SetTint(red)
 
 	data, dev := paintIcon(w, 16, 1, 1)
@@ -61,10 +60,10 @@ func TestIconStateFadesBetweenStates(t *testing.T) {
 }
 
 func TestIconStateUnderReducedMotionLandsAtOnce(t *testing.T) {
-	pinnedClock(t)
 	defer anim.SetInstant(true)()
 	red := render.RGB(0xff, 0, 0)
 	w := NewSVGIcon([]byte(testStatefulSVG), 16)
+	hostPinned(t, w)
 	w.SetTint(red)
 	w.SetIconState("on")
 	data, dev := paintIcon(w, 16, 1, 1)
@@ -77,9 +76,9 @@ func TestIconStateUnderReducedMotionLandsAtOnce(t *testing.T) {
 }
 
 func TestIconStateSetBeforeDecodeApplies(t *testing.T) {
-	pinnedClock(t)
 	red := render.RGB(0xff, 0, 0)
 	w := NewSVGIcon([]byte(testStatefulSVG), 16)
+	hostPinned(t, w)
 	w.SetTint(red)
 	w.SetIconState("on")
 	paintIcon(w, 16, 1, 1)
@@ -89,8 +88,8 @@ func TestIconStateSetBeforeDecodeApplies(t *testing.T) {
 }
 
 func TestIconStateUnknownNameSurfaces(t *testing.T) {
-	pinnedClock(t)
 	w := NewSVGIcon([]byte(testStatefulSVG), 16)
+	hostPinned(t, w)
 	paintIcon(w, 16, 1, 1)
 	w.SetIconState("sideways")
 	if err := w.Err(); err == nil || !strings.Contains(err.Error(), `"sideways"`) {
@@ -111,9 +110,9 @@ func TestIconStateOnAPlainIconDrawsItWhole(t *testing.T) {
 }
 
 func TestIconStateFollowsDeviceScale(t *testing.T) {
-	now := pinnedClock(t)
 	red := render.RGB(0xff, 0, 0)
 	w := NewSVGIcon([]byte(testStatefulSVG), 16)
+	now := hostPinned(t, w)
 	w.SetTint(red)
 	w.SetIconState("on")
 	paintIcon(w, 16, 1, 1)
@@ -129,8 +128,8 @@ func TestIconStateFollowsDeviceScale(t *testing.T) {
 }
 
 func TestIconStatesAreTheDecodedIcons(t *testing.T) {
-	pinnedClock(t)
 	w := NewSVGIcon([]byte(testStatefulSVG), 16)
+	hostPinned(t, w)
 	if got := w.IconStates(); got != nil {
 		t.Fatalf("states before the decode = %v, want none", got)
 	}
@@ -146,9 +145,9 @@ func TestIconStatesAreTheDecodedIcons(t *testing.T) {
 }
 
 func TestIconStateShownFirstLandsWithoutATransition(t *testing.T) {
-	pinnedClock(t)
 	red := render.RGB(0xff, 0, 0)
 	w := NewSVGIcon([]byte(testStatefulSVG), 16)
+	hostPinned(t, w)
 	w.SetTint(red)
 	w.SetIconState("on")
 	data, dev := paintIcon(w, 16, 1, 1)

@@ -180,7 +180,7 @@ func TestToastLayerRemoveUnwraps(t *testing.T) {
 }
 
 func TestShowToastWithoutAWindowIsNil(t *testing.T) {
-	a := &Application{}
+	a := &Application{anim: new(anim.Clock)}
 	if got, err := a.ShowToast("hi", time.Second, nil); got != nil || !errors.Is(err, ErrNoToastWindow) {
 		t.Errorf("ShowToast without windows = %v, %v; want nil, ErrNoToastWindow", got, err)
 	}
@@ -195,9 +195,9 @@ func TestToastsMoveOffAClosingWindow(t *testing.T) {
 	face := testFace(t)
 	h1, h2 := &fakeHost{w: 400, h: 300}, &fakeHost{w: 400, h: 300}
 	root1, root2 := &spyRoot{}, &spyRoot{}
-	a := &Application{sess: &wlsession.Session{}}
-	w1 := &hostWindow{host: h1, router: &widget.Router{Root: root1}, anim: &a.anim}
-	w2 := &hostWindow{host: h2, router: &widget.Router{Root: root2}, anim: &a.anim}
+	a := &Application{anim: new(anim.Clock), sess: &wlsession.Session{}}
+	w1 := &hostWindow{host: h1, router: &widget.Router{Root: root1}, anim: a.anim}
+	w2 := &hostWindow{host: h2, router: &widget.Router{Root: root2}, anim: a.anim}
 	a.windows = []*hostWindow{w1, w2}
 	a.SetToastHost(h1)
 	toast, err := a.ShowToast("saved", time.Minute, &ToastConfig{Face: face, Position: ToastTop})

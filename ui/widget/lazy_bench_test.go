@@ -7,7 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 
-	"github.com/stubbedev/lys/ui/internal/animclock"
+	"github.com/stubbedev/lys/ui/anim"
 )
 
 // lazyBenchPage is newLazyPage for a benchmark: a scroll over a lazy
@@ -20,9 +20,8 @@ func lazyBenchPage(b *testing.B, n int) (*Scroll, *Box) {
 	col.SetLazy(true)
 	sc := NewScroll(col)
 	sc.VerticalOnly = true
-	clock := &animClock{cur: time.Unix(1750000000, 0)}
-	b.Cleanup(animclock.SetClock(func() time.Time { return clock.cur }))
-	b.Cleanup(Host(sc, &clock.clock))
+	cur := time.Unix(1750000000, 0)
+	b.Cleanup(Host(sc, anim.NewClock(func() time.Time { return cur })))
 	for i := range n {
 		row := NewBox(Row, 0, 2)
 		row.AddClass("row")

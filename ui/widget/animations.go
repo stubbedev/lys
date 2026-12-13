@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -48,13 +47,18 @@ type nodeAnim struct {
 	// driveID numbers the tweens drive has run, so a tween can tell
 	// whether it is still the one driving.
 	driveID uint64
+	// at is the last instant the animations read on the node's clock,
+	// where they stand while the node is in no window; zero until the
+	// node first has a clock.
+	at time.Time
 }
 
 // animRunner is one computed animation's timeline.
 type animRunner struct {
 	a style.Animation
-	// start is the instant local time zero sits at; held is the local
-	// time a paused animation holds.
+	// start is the instant local time zero sits at, zero until the node
+	// has a clock to start it on; held is the local time a paused
+	// animation holds.
 	start time.Time
 	held  float64
 }
@@ -64,7 +68,36 @@ func (r *animRunner) local(now time.Time) float64 {
 	if !r.a.Running {
 		return r.held
 	}
+	if r.start.IsZero() {
+		return r.held
+	}
 	return now.Sub(r.start).Seconds()
+}
+
+// startedAt is the start that puts local time held at now, zero for no
+// now: the animation waits for a clock.
+func startedAt(now time.Time, held float64) time.Time {
+	if now.IsZero() {
+		return time.Time{}
+	}
+	return now.Add(-time.Duration(held * float64(time.Second)))
+}
+
+// animNow is the instant the node's animations stand at: its clock's,
+// which starts the ones that waited for a clock, or, in no window, the
+// last one they read.
+func (n *node) animNow(na *nodeAnim) time.Time {
+	c := n.AnimationClock()
+	if c == nil {
+		return na.at
+	}
+	na.at = c.Now()
+	for i := range na.runs {
+		if r := &na.runs[i]; r.start.IsZero() {
+			r.start = startedAt(na.at, r.held)
+		}
+	}
+	return na.at
 }
 
 // syncAnimation aligns the runners with the node's freshly computed
@@ -77,12 +110,12 @@ func (n *node) syncAnimation(v *style.Values) {
 		n.stopAnimations()
 		return
 	}
-	now := animclock.Now()
 	na := n.anims
 	if na == nil {
 		na = &nodeAnim{}
 		n.anims = na
 	}
+	now := n.animNow(na)
 	runs := make([]animRunner, 0, len(v.Animation))
 	na.props = style.PropSet{}
 	for _, a := range v.Animation {
@@ -93,7 +126,7 @@ func (n *node) syncAnimation(v *style.Values) {
 			case old.a.Running && !a.Running:
 				r.held = old.local(now)
 			case !old.a.Running && a.Running:
-				r.start = now.Add(-time.Duration(old.held * float64(time.Second)))
+				r.start = startedAt(now, old.held)
 			}
 		}
 		runs = append(runs, r)
@@ -109,7 +142,7 @@ func (n *node) resumeAnimations() {
 	if !n.anims.parked || !onScreen(n.self) {
 		return
 	}
-	now := animclock.Now()
+	now := n.animNow(n.anims)
 	n.animFrame(now)
 	n.driveAnimations(now)
 }
@@ -302,7 +335,7 @@ func (n *node) driveAnimations(now time.Time) {
 			n.parkUnseen()
 			return
 		}
-		at := animclock.Now()
+		at := n.animNow(na)
 		n.animFrame(at)
 		if t >= 1 || n.animHold(at) >= animHoldMin {
 			na.drive()

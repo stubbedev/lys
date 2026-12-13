@@ -90,7 +90,7 @@ type Application struct {
 	ime        *imeController
 	stalled    bool
 	frameClock animclock.FrameClock
-	anim       anim.Clock
+	anim       *anim.Clock
 	// clip enables ctrl+c/x/v via routeKey; primary carries the
 	// primary-selection behavior (middle-click paste, copy-on-select).
 	// SetClipboard fills both from one clipboard.
@@ -248,6 +248,7 @@ func WithSessionBus(conn *dbus.Conn) Option {
 func NewApplication(sess *wlsession.Session, opts ...Option) *Application {
 	a := &Application{
 		sess:         sess,
+		anim:         new(anim.Clock),
 		accels:       newAccelTable(time.Now),
 		primary:      &primarySelection{},
 		rep:          newKeyRepeater(sess.RepeatInfo, sess.KeyRepeats, sess.AfterSync),
@@ -1163,7 +1164,7 @@ func (a *Application) tick(step func() error, now time.Time) error {
 	if err := a.drivePopovers(now); err != nil {
 		return a.loopError(err)
 	}
-	widget.AttachAnimations(&a.anim)
+	widget.AttachAnimations(a.anim)
 	if a.quit {
 		return ErrClosed
 	}
@@ -1212,6 +1213,9 @@ func (a *Application) tick(step func() error, now time.Time) error {
 // application has closed: anim.Owner, for an animation that belongs to
 // the application rather than to one of its widgets.
 func (a *Application) ScheduleAnimation(l *anim.Launch) { a.anim.ScheduleAnimation(l) }
+
+// AnimationClock is the application's clock: anim.Owner.
+func (a *Application) AnimationClock() *anim.Clock { return a.anim }
 
 // Animating reports whether any animation on the application's clock is
 // still running or scheduled: a tween, a timeline holding in a delay, a
@@ -1313,7 +1317,7 @@ func (a *Application) trimBuffers() {
 	}
 	spares = spares || buffer.Reclaimable()
 	if a.gpu != nil {
-		a.gpu.dmabufs.Expire(animclock.Now())
+		a.gpu.dmabufs.Expire(a.anim.Now())
 		spares = spares || a.gpu.dmabufs.Kept() > 0
 		if a.gpu.trimIdle() {
 			spares = true

@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -43,7 +44,7 @@ func newLossRig(t *testing.T) *lossRig {
 	}
 	rig := &lossRig{t: t, bar: widget.NewProgressBar(0), woke: make(chan struct{}, 8)}
 	rig.h = newPaintHarness(rig.bar, 40, 30)
-	rig.a = &Application{windows: []*hostWindow{rig.h.wnd}}
+	rig.a = &Application{anim: new(anim.Clock), windows: []*hostWindow{rig.h.wnd}}
 	rig.a.wake = func(time.Duration) { rig.woke <- struct{}{} }
 	t.Cleanup(rig.a.closeRenderer)
 	w := rig.h.wnd

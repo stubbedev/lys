@@ -24,7 +24,7 @@ func newSizeScene(t *testing.T) sizeScene {
 func (s sizeScene) frame() {
 	SizeWithin(s.root, Size{W: 400, H: 400})
 	s.root.Arrange(render.Rect{W: 400, H: 400})
-	AttachAnimations(&s.clock)
+	AttachAnimations(s.clock)
 	CollectDamage(s.root)
 	s.cv.Clear(s.cv.Rect(), 0)
 	s.root.Paint(s.cv)
@@ -80,8 +80,8 @@ func TestSizeTransitioningIsTheTransitionsThatMoveASize(t *testing.T) {
 	other := switchingStack(true)
 	outside.Append(other, false)
 	s.frame()
-	t.Cleanup(Host(outside, &s.clock))
-	frameOn(t, &s.clock, outside, 400, 400)
+	t.Cleanup(Host(outside, s.clock))
+	frameOn(t, s.clock, outside, 400, 400)
 
 	cases := []struct {
 		name   string

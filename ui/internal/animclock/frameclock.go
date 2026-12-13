@@ -1,3 +1,5 @@
+// Package animclock converts a frame callback's timestamp onto the local
+// clock. The clocks that schedule animations live in package anim.
 package animclock
 
 import "time"

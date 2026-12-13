@@ -19,7 +19,6 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/inspect"
 	"github.com/stubbedev/lys/ui/internal/presentpace"
@@ -170,6 +169,7 @@ func newPaintHarness(root widget.Widget, w, hgt int) *paintHarness {
 		},
 	}
 	ph.wnd.surf = ph.surf
+	ph.wnd.pacing = presentpace.NewSurface(func() time.Time { return ph.wnd.anim.Now() })
 	ph.wnd.pacing.OnShown(ph.wnd.notePresented)
 	ph.wnd.input = &surfaceInput{router: ph.wnd.router, entered: ph.wnd.oweSpare}
 	// The fake allocator hangs off newBuffer, not the pool, so a live
@@ -185,6 +185,9 @@ func newPaintHarness(root widget.Widget, w, hgt int) *paintHarness {
 	ph.wnd.pool = buffer.New(ph.wnd.allocator(), 3)
 	return ph
 }
+
+// pinClock runs the window's animations on the instants now gives.
+func (h *paintHarness) pinClock(now func() time.Time) { h.wnd.anim = anim.NewClock(now) }
 
 // frame draws once and releases the buffers the compositor would have
 // handed back by now (every buffer busy before this frame). It returns
@@ -475,7 +478,7 @@ func TestIdleTimerWakesNoWindow(t *testing.T) {
 	root.Append(widget.NewProgressBar(0.5), false)
 	h := newPaintHarness(root, 200, 100)
 	h.frame()
-	a := &Application{windows: []*hostWindow{h.wnd}}
+	a := &Application{anim: new(anim.Clock), windows: []*hostWindow{h.wnd}}
 	var touch func()
 	a.Every(time.Millisecond, func() {
 		if touch != nil {
@@ -515,7 +518,7 @@ func TestIdleWindowFreesItsSpareBuffers(t *testing.T) {
 	for _, b := range h.bufs {
 		b.Release()
 	}
-	a := &Application{windows: []*hostWindow{h.wnd}}
+	a := &Application{anim: new(anim.Clock), windows: []*hostWindow{h.wnd}}
 	a.armTrim()
 	if a.stopTrim == nil {
 		t.Fatal("a window holding spare buffers armed no trim")
@@ -572,10 +575,10 @@ func TestFarApartBarsCopyForwardOnlyTheirStrips(t *testing.T) {
 func spinnerHarness(t *testing.T) (*paintHarness, *widget.Spinner, *int, func(time.Duration)) {
 	t.Helper()
 	clock := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return clock }))
 	sp := widget.NewSpinner(24)
 	root := widget.NewBox(widget.Column, 0, 0).Append(sp, false)
 	h := newPaintHarness(root, 200, 100)
+	h.pinClock(func() time.Time { return clock })
 	made := 0
 	inner := h.wnd.newBuffer
 	h.wnd.newBuffer = func(ext buffer.Extent) (*buffer.Buffer, error) {
@@ -893,7 +896,8 @@ func TestAGPUScrollStepCarriesItsPixels(t *testing.T) {
 	var carried []gpu.Carry
 	busy := false
 	w.renderer = &gpuRenderer{
-		name: "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
+		dmabufs: buffer.NewDmabufs(time.Now),
+		name:    "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
 		render: func(_ *render.List, _ *gpu.Target, carry []gpu.Carry, _ bool) (gpuFrame, error) {
 			if busy {
 				return gpuFrame{}, gpu.ErrBusy
@@ -1259,7 +1263,7 @@ func TestAGPUWindowHoldingInputKeepsASpareThroughIdle(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h, sp, made, advance := spinnerHarness(t)
-			h.wnd.renderer = &gpuRenderer{name: "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {}}
+			h.wnd.renderer = &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), name: "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {}}
 			h.wnd.input.request = func() {}
 			c.holds(h)
 			h.frame()
@@ -1302,7 +1306,7 @@ func TestAGPUWindowPreparesASpareWhenThePointerEnters(t *testing.T) {
 	for _, gpuDrawn := range []bool{true, false} {
 		h, _, _, advance := spinnerHarness(t)
 		if gpuDrawn {
-			h.wnd.renderer = &gpuRenderer{name: "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {}}
+			h.wnd.renderer = &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), name: "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {}}
 		}
 		h.wnd.input.request = func() {}
 		h.frame()
@@ -1334,7 +1338,7 @@ func TestTheArenaKeepsFreedPagesWhileAWindowResizes(t *testing.T) {
 		t.Fatal(err)
 	}
 	buffer.Cancel(freed)
-	a := &Application{windows: []*hostWindow{h.wnd}, stopTrim: func() {}}
+	a := &Application{anim: new(anim.Clock), windows: []*hostWindow{h.wnd}, stopTrim: func() {}}
 	host.resizeTo(210, 100)
 	h.wnd.syncSize()
 	for range 3 {

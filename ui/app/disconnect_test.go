@@ -52,7 +52,7 @@ func disconnectApp(t *testing.T, sess *wlsession.Session, opts ...Option) (*Appl
 	h := newPaintHarness(root, 320, 200)
 	h.wnd.sess = sess
 	a := NewTestApplication(t, sess, opts...)
-	h.wnd.anim = &a.anim
+	h.wnd.anim = a.anim
 	a.windows = append(a.windows, h.wnd)
 	t.Cleanup(func() { widget.SetInvoker(nil) })
 	return a, h.wnd, h

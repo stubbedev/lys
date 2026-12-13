@@ -194,12 +194,12 @@ func TestSearchEntry(t *testing.T) {
 // the clock on by d and ticks it.
 func hostSearch(t *testing.T, s *SearchEntry) (wait func(d time.Duration)) {
 	t.Helper()
-	now := pinnedClock(t)
-	clock := new(anim.Clock)
+	now := time.Unix(1000, 0)
+	clock := anim.NewClock(func() time.Time { return now })
 	t.Cleanup(Host(s, clock))
 	return func(d time.Duration) {
-		*now = now.Add(d)
-		clock.Tick(*now)
+		now = now.Add(d)
+		clock.Tick(now)
 	}
 }
 

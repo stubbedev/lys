@@ -58,6 +58,7 @@ func TestKineticGlide(t *testing.T) {
 	}
 
 	caught := kineticScroll()
+	c.host(t, caught)
 	flick(c, caught, 5, 10)
 	caught.ScrollEnd()
 	c.step()
@@ -127,4 +128,26 @@ func TestGoldenOvershootGlow(t *testing.T) {
 	s.Arrange(render.Rect{W: 120, H: 80})
 	s.ScrollPixels(0, -120)
 	NewGolden(t, s, "overshoot", goldenTheme(th), goldenFrame(120, 80))
+}
+
+// A flick on a scroll in no window has no clock to time it by, so it
+// glides nowhere; once the scroll is hosted, the same flick glides.
+func TestAFlickInNoWindowDoesNotGlide(t *testing.T) {
+	c := pinAnimClock(t)
+	s := kineticScroll()
+	flick(c, s, 5, 10)
+	_, lifted := s.Offset()
+	s.ScrollEnd()
+	c.host(t, s)
+	c.drive()
+	if _, y := s.Offset(); y != lifted {
+		t.Errorf("a flick made in no window glided %d px once hosted", y-lifted)
+	}
+	flick(c, s, 5, 10)
+	_, lifted = s.Offset()
+	s.ScrollEnd()
+	c.drive()
+	if _, y := s.Offset(); y-lifted < 250 {
+		t.Errorf("the hosted flick glided %d px, want about 325", y-lifted)
+	}
 }

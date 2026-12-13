@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/dmabufwl"
 	"github.com/stubbedev/lys/lib/fourcc"
@@ -92,7 +93,8 @@ func newScanoutHarness(t *testing.T, c *feedbackClient) *scanoutHarness {
 	h := &scanoutHarness{paintHarness: newPaintHarness(widget.NewSpacer(40, 30), 40, 30)}
 	w := h.wnd
 	w.renderer = &gpuRenderer{
-		name: "test", rec: render.NewRecorder(1, 1, 1, 1),
+		dmabufs: buffer.NewDmabufs(time.Now),
+		name:    "test", rec: render.NewRecorder(1, 1, 1, 1),
 		plan: rendererPlan{node: feedbackDevice, hasNode: true}, modifiers: []fourcc.Modifier{fourcc.Linear, feedbackTiled},
 		render: func(*render.List, *gpu.Target, []gpu.Carry, bool) (gpuFrame, error) { return gpuFrame{}, nil },
 	}
@@ -181,7 +183,7 @@ func TestAFeedbackResentUnchangedReallocatesNothing(t *testing.T) {
 }
 
 func TestATargetIsPreparedInTheModifiersAsked(t *testing.T) {
-	r := &gpuRenderer{modifiers: []fourcc.Modifier{feedbackTiled, fourcc.Linear}, invoke: func(fn func()) { fn() }}
+	r := &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), modifiers: []fourcc.Modifier{feedbackTiled, fourcc.Linear}, invoke: func(fn func()) { fn() }}
 	var asked [][]fourcc.Modifier
 	r.prepare = func(_, _ int, mods []fourcc.Modifier) (*gpu.Target, error) {
 		asked = append(asked, mods)

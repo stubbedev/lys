@@ -148,10 +148,10 @@ func TestCommandListOverflowingRowsAreCentered(t *testing.T) {
 // navigates past disabled items on its own keys, picks on Enter, Space
 // or a click, and jumps by type-ahead.
 func TestCommandList(t *testing.T) {
-	pinAnimClock(t)
+	clock := pinAnimClock(t)
 	var picked []string
 	c := NewCommandList(goldenFace(t), 14, testCommandGroups(&picked)...)
-	arrangeTree(t, c, 400, 400)
+	clock.arrangeTree(t, c, 400, 400)
 	if c.input != nil || len(c.column.Children()) != 1 {
 		t.Fatal("the list has a search row")
 	}

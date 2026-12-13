@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/xdg"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/popup"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
@@ -161,7 +162,7 @@ func TestADragStopsAtTheBounds(t *testing.T) {
 
 func TestAResizeDragHoldsAutohide(t *testing.T) {
 	r := newResizable(t, GravityBottom, widget.Size{W: 50, H: 50}, widget.Size{W: 1000, H: 1000})
-	a := &Application{openPopovers: []*openPopover{r.op}}
+	a := &Application{anim: new(anim.Clock), openPopovers: []*openPopover{r.op}}
 	p := r.op.popover
 	p.host, p.autohide = r.op.host, true
 	dismissed := 0

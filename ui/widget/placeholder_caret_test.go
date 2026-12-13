@@ -20,13 +20,13 @@ type placeholderCaretField struct {
 // focused, and the placeholder drawn under both.
 func assertPlaceholderCaret(t *testing.T, f placeholderCaretField) {
 	t.Helper()
-	pinAnimClock(t)
+	c := pinAnimClock(t)
 	loadCSS(t, `entry, textview { caret-color: #ff0000; } text > placeholder { color: #00ff00; }`)
 	const w, h = 200, 80
 	other := newFocusTarget()
 	root := NewBox(Column, 0, 0)
 	root.Append(f.w, false).Append(other, false)
-	arrangeTree(t, root, w, h)
+	c.arrangeTree(t, root, w, h)
 	r := &Router{Root: root}
 	shot := func() []byte {
 		data := make([]byte, render.Stride(w)*h)

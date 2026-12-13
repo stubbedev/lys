@@ -26,7 +26,6 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/anim/animtest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -335,8 +334,7 @@ func TestWallpaperPreviewShowsTheImage(t *testing.T) {
 func hostedSearch(t *testing.T, hs *harness, root widget.Widget, search *widget.SearchEntry, delay time.Duration) (wait func(d time.Duration)) {
 	t.Helper()
 	now := time.Unix(1000, 0)
-	animtest.PinClock(t, func() time.Time { return now })
-	clock := new(anim.Clock)
+	clock := anim.NewClock(func() time.Time { return now })
 	hs.do(func() {
 		search.SetDelay(delay)
 		size := widget.SizeWithin(root, widget.Size{W: 640, H: 480})

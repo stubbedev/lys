@@ -5,8 +5,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 // FrameInterval is the period the timer paces a running clock at while no
@@ -85,8 +83,10 @@ type firing struct {
 // alone ticks it; a widget's animations land on the clock of the
 // application whose window shows the widget. A Clock is an Owner of its
 // own: what is scheduled on it starts on it at once. Stop ends it for good.
-// The zero Clock is empty and ready.
+// The zero Clock is empty and ready, on the local clock; NewClock makes
+// one on another time source.
 type Clock struct {
+	now      func() time.Time
 	mu       sync.Mutex
 	active   []*step
 	drivers  []*driver
@@ -99,8 +99,30 @@ type Clock struct {
 	stopped  bool
 }
 
+// NewClock is an empty clock whose launches, deadlines and frame
+// deadlines read the instant now gives: a test's own instant, for a test
+// that draws its frames itself and must see every animation land at the
+// same frame on every run, however slow the machine.
+func NewClock(now func() time.Time) *Clock {
+	if now == nil {
+		panic("anim: NewClock: nil time source")
+	}
+	return &Clock{now: now}
+}
+
+// Now is the instant c launches and schedules at.
+func (c *Clock) Now() time.Time {
+	if c.now == nil {
+		return time.Now()
+	}
+	return c.now()
+}
+
 // ScheduleAnimation starts l on c.
 func (c *Clock) ScheduleAnimation(l *Launch) { l.Start(c) }
+
+// AnimationClock is c itself: anim.Owner.
+func (c *Clock) AnimationClock() *Clock { return c }
 
 // Stop drops every timeline and driver on c and refuses every later
 // launch: the clock of an application that closed runs nothing again.
@@ -116,15 +138,16 @@ func (c *Clock) Stop() {
 	c.stopped = true
 }
 
-func (c *Clock) setAlarm(a *alarm, at time.Time) {
+func (c *Clock) setAlarm(a *alarm, after time.Duration) {
+	now := c.Now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.stopped {
 		return
 	}
-	a.at = at
+	a.at = now.Add(after)
 	a.gen++
-	c.launched = animclock.Now()
+	c.launched = now
 	if !a.set {
 		a.set = true
 		c.alarms = append(c.alarms, a)
@@ -146,7 +169,7 @@ func (c *Clock) clearAlarm(a *alarm) {
 
 func (c *Clock) launch(pieces []piece) (cancel func()) {
 	g := &group{}
-	now := animclock.Now()
+	now := c.Now()
 	launch := make([]*step, 0, len(pieces))
 	for _, p := range pieces {
 		start := now.Add(p.at)
@@ -199,7 +222,7 @@ func (c *Clock) Active() bool {
 // step's end counts too, so its last frame lands on time. False means
 // nothing runs and the loop may park.
 func (c *Clock) Next(pace Pace) (time.Time, bool) {
-	now := animclock.Now()
+	now := c.Now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.lastTick.After(now) {

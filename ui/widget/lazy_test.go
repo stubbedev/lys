@@ -53,7 +53,7 @@ func (p *lazyPage) layout() {
 		}
 	}
 	if p.clock != nil {
-		AttachAnimations(&p.clock.clock)
+		AttachAnimations(p.clock.clock)
 	}
 	CollectDamage(p.sc)
 }

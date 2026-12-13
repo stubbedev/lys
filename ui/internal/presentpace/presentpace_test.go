@@ -3,14 +3,13 @@ package presentpace
 import (
 	"testing"
 	"time"
-
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 const refresh = time.Second / 60
 
 func TestAShownCommitRunsItsWaitersAndTeachesThePacer(t *testing.T) {
-	var s Surface
+	base := time.Unix(1000, 0)
+	s := NewSurface(func() time.Time { return base })
 	var heard []bool
 	s.OnShown(func(waiters []func(), shown bool) {
 		for _, fn := range waiters {
@@ -19,8 +18,6 @@ func TestAShownCommitRunsItsWaitersAndTeachesThePacer(t *testing.T) {
 		heard = append(heard, shown)
 	})
 	ran := 0
-	base := time.Unix(1000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
 	for range 8 {
 		f := s.Pacer.Begin(base)
 		s.Pacer.Committed(&f, base)
@@ -48,7 +45,7 @@ func TestAShownCommitRunsItsWaitersAndTeachesThePacer(t *testing.T) {
 }
 
 func TestADiscardedCommitHandsItsWaitersBackUnshown(t *testing.T) {
-	var s Surface
+	s := NewSurface(time.Now)
 	var heard []bool
 	s.OnShown(func(_ []func(), shown bool) { heard = append(heard, shown) })
 	s.Commit([]func(){func() {}}).Discarded()
@@ -59,7 +56,7 @@ func TestADiscardedCommitHandsItsWaitersBackUnshown(t *testing.T) {
 }
 
 func TestATimeOffTheLocalClockLeavesThePacerUntaught(t *testing.T) {
-	var s Surface
+	s := NewSurface(time.Now)
 	s.Commit(nil).Presented(time.Unix(1000, 0), refresh, false)
 	if _, wait := s.Pacer.Wake(time.Unix(1000, 0).Add(time.Millisecond)); wait {
 		t.Error("a presentation off the local clock paced the next frame")

@@ -211,7 +211,6 @@ func TestElevationRingDamage(t *testing.T) {
 func TestToastShadowHitTestAndRing(t *testing.T) {
 	defer SetTheme(DarkTheme())
 	SetTheme(DarkTheme())
-	pinAnimClock(t)
 
 	toast := NewToast(testFace(t), "Saved", 0)
 	SizeWithin(toast, Size{W: 400, H: 100})

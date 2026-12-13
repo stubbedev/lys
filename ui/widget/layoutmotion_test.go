@@ -7,13 +7,12 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 // motionScene is a column of 20px swatches over a 100x120 canvas, with
 // a pinned animation clock the test steps.
 type motionScene struct {
-	clock anim.Clock
+	clock *anim.Clock
 	root  *Box
 	data  []byte
 	cv    *render.Canvas
@@ -24,8 +23,8 @@ func newMotionScene(t *testing.T) *motionScene {
 	t.Helper()
 	loadCSS(t, `.sw { min-width: 100px; min-height: 20px; background-color: #ff0000; } .new { background-color: #0000ff; } .moving { -lys-layout-motion: smooth; }`)
 	s := &motionScene{root: NewBox(Column, 0, 0), now: time.Unix(1750000000, 0)}
-	t.Cleanup(animclock.SetClock(func() time.Time { return s.now }))
-	t.Cleanup(Host(s.root, &s.clock))
+	s.clock = anim.NewClock(func() time.Time { return s.now })
+	t.Cleanup(Host(s.root, s.clock))
 	s.data = make([]byte, render.Stride(100)*120)
 	s.cv = render.New(s.data, render.Stride(100), 100, 120)
 	return s
@@ -40,7 +39,7 @@ func swatch(classes ...string) *Box {
 func (s *motionScene) frame() {
 	SizeWithin(s.root, Size{W: 100, H: 120})
 	s.root.Arrange(render.Rect{W: 100, H: 120})
-	AttachAnimations(&s.clock)
+	AttachAnimations(s.clock)
 	CollectDamage(s.root)
 	s.cv.Clear(s.cv.Rect(), 0)
 	s.root.Paint(s.cv)
@@ -325,7 +324,7 @@ func TestLayoutMotionRidesAnAncestorsMove(t *testing.T) {
 		s.frame()
 		before := mover.Bounds()
 		s.root.Arrange(render.Rect{W: 80, H: 120})
-		AttachAnimations(&s.clock)
+		AttachAnimations(s.clock)
 		CollectDamage(s.root)
 		if mover.Bounds().X == before.X {
 			t.Fatal("the resize did not move the centred column")

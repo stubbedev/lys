@@ -83,7 +83,8 @@ func explicitHarness(t *testing.T, explicit bool) (*paintHarness, *pointsSurface
 	var calls [2]int
 	tl := newFakeTimelines()
 	w.renderer = &gpuRenderer{
-		name: "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
+		dmabufs: buffer.NewDmabufs(time.Now),
+		name:    "test", rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {},
 		render: func(_ *render.List, _ *gpu.Target, _ []gpu.Carry, explicit bool) (gpuFrame, error) {
 			if explicit {
 				calls[1]++

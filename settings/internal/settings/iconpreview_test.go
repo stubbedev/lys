@@ -15,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/anim/animtest"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -72,8 +71,8 @@ type hostedPreview struct {
 
 func newHostedPreview(t *testing.T, name string) *hostedPreview {
 	t.Helper()
-	h := &hostedPreview{p: newIconPreview(name, iconPreviewPx), root: widget.NewBox(widget.Column, 0, 0), clock: &anim.Clock{}, now: time.Unix(1000, 0)}
-	animtest.PinClock(t, func() time.Time { return h.now })
+	h := &hostedPreview{p: newIconPreview(name, iconPreviewPx), root: widget.NewBox(widget.Column, 0, 0), now: time.Unix(1000, 0)}
+	h.clock = anim.NewClock(func() time.Time { return h.now })
 	h.root.Append(h.p, false)
 	t.Cleanup(widget.Host(h.root, h.clock))
 	return h

@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -16,7 +17,7 @@ import (
 // accelApp builds an application with just the accelerator table so
 // tests exercise binding and routing without a session.
 func accelApp() *Application {
-	return &Application{accels: newAccelTable(time.Now)}
+	return &Application{anim: new(anim.Clock), accels: newAccelTable(time.Now)}
 }
 
 // accelFixture is a focused entry plus a fake translator: press feeds

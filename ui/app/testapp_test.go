@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/sysfont"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 )
@@ -22,6 +24,12 @@ func NewTestApplication(tb testing.TB, sess *wlsession.Session, opts ...Option) 
 	a := NewApplication(sess, opts...)
 	tb.Cleanup(a.Close)
 	return a
+}
+
+// pinnedClock is the option that runs the application's animations on
+// the instants now gives, for a test that draws its frames itself.
+func pinnedClock(now func() time.Time) Option {
+	return func(a *Application) { a.anim = anim.NewClock(now) }
 }
 
 func TestEveryTestApplicationIsBuiltToBeClosed(t *testing.T) {

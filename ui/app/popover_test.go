@@ -252,7 +252,7 @@ func TestSetFocusSettlesTheKeyboard(t *testing.T) {
 }
 
 func TestPressOnTheHostDismissesAnAutohidePopover(t *testing.T) {
-	a := &Application{}
+	a := &Application{anim: new(anim.Clock)}
 	host := &fakeHost{w: 100, h: 100}
 	dismissed := 0
 	pop := &Popover{host: host, autohide: true}
@@ -346,7 +346,7 @@ func TestHoldsFocusIsTheChainsSurfaces(t *testing.T) {
 // keyPopover hands keys to a grabbing popover whatever the focus, and to
 // one without the grab only while it holds focus.
 func TestKeyPopoverSkipsAnUnfocusedNoGrabPopover(t *testing.T) {
-	a := &Application{}
+	a := &Application{anim: new(anim.Clock)}
 	noGrab := &openPopover{pop: &fakePopSurface{}, popover: &Popover{host: &fakeHost{}, noGrab: true}}
 	a.openPopovers = []*openPopover{noGrab}
 	if got := a.keyPopover(); got != nil {
@@ -617,7 +617,7 @@ func TestPassivePopoverNeverTakesTheKeyboardNorAPress(t *testing.T) {
 	if PopoverPassive.autohides() {
 		t.Error("a press elsewhere closes a passive popover")
 	}
-	a := &Application{}
+	a := &Application{anim: new(anim.Clock)}
 	_, err := a.OpenPopover(&fakeHost{w: 10, h: 10}, PopoverConfig{
 		Anchor: AnchorAt(0, 0), Content: widget.NewBox(widget.Row, 0, 0),
 		Dismissal: PopoverPassive, Focus: widget.NewBox(widget.Row, 0, 0),
@@ -639,7 +639,7 @@ func TestAPopoverWithItsOwnMotionRevealsItsWholeCard(t *testing.T) {
 	if got := popoverCard(card); got != widget.Widget(card) {
 		t.Errorf("the card of a plain box is %T, want the box itself", got)
 	}
-	a := &Application{}
+	a := &Application{anim: new(anim.Clock)}
 	_, err := a.OpenPopover(&fakeHost{w: 10, h: 10}, PopoverConfig{
 		Anchor: AnchorAt(0, 0), Content: card, Dismissal: PopoverSticky, OwnMotion: true,
 	})

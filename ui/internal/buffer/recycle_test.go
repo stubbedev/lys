@@ -9,14 +9,12 @@ import (
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/xdg"
-
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 type dmabufRig struct {
 	t      *testing.T
 	dev    *gpu.Device
-	d      Dmabufs
+	d      *Dmabufs
 	asked  int
 	landed []func()
 	now    time.Time
@@ -35,7 +33,7 @@ func newDmabufRig(t *testing.T) *dmabufRig {
 		t.Skipf("no GPU: %v", err)
 	}
 	r := &dmabufRig{t: t, dev: dev, now: time.Unix(1750000000, 0)}
-	t.Cleanup(animclock.SetClock(func() time.Time { return r.now }))
+	r.d = NewDmabufs(func() time.Time { return r.now })
 	t.Cleanup(func() {
 		r.d.Close()
 		dev.Close()

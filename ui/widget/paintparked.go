@@ -16,7 +16,7 @@ type seenResumer interface{ resumeSeen() }
 
 func onScreen(w Widget) bool {
 	n := nodeOf(w)
-	if n == nil || n.bounds.Empty() || !shown(w) || n.hostClock() == nil {
+	if n == nil || n.bounds.Empty() || !shown(w) || n.AnimationClock() == nil {
 		return false
 	}
 	ink := n.ink.Grow(n.bounds)
@@ -71,7 +71,7 @@ type parkedUnseen struct {
 }
 
 func (n *node) parkUnseen() {
-	c := n.hostClock()
+	c := n.AnimationClock()
 	if c == nil {
 		return
 	}
@@ -96,7 +96,7 @@ func (p *parkedUnseen) wake(clock *anim.Clock) {
 	for _, wp := range parked {
 		n := wp.Value()
 		switch {
-		case n == nil || n.self == nil || n.hostClock() != clock:
+		case n == nil || n.self == nil || n.AnimationClock() != clock:
 		case onScreen(n.self):
 			due = append(due, n)
 		default:

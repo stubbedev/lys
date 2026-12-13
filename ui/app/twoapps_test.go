@@ -44,7 +44,7 @@ func newTwoAppWindow(t *testing.T, pads [2]int) *twoAppWindow {
 	sheet := widget.NewStylesheet(twoAppSheet(pads[0]), widget.StylePriorityApplication)
 	root.AttachStylesheet(sheet)
 	h := newPaintHarness(root, 400, 300)
-	h.wnd.anim = &a.anim
+	h.wnd.anim = a.anim
 	a.windows = append(a.windows, h.wnd)
 	h.frame()
 	return &twoAppWindow{h: h, sc: sc, last: last, sheet: sheet, pads: pads}

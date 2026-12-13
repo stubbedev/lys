@@ -127,7 +127,6 @@ func TestDropdownTypeAheadClosed(t *testing.T) {
 // no matching rows interferes with nothing: the chain, the highlight,
 // and the selection stay put, and the navigation keys keep working.
 func TestDropdownTypeAheadUnmatchedKeysPassThrough(t *testing.T) {
-	pinAnimClock(t)
 	dd, host := newDropdown(t, "apple", "banana")
 	dd.InsertRune('q')
 	if len(dd.typeAhead.typed) != 0 || dd.Selected() != 0 {

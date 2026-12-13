@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
@@ -136,12 +135,26 @@ type iconPlay struct {
 	icon   *render.StatefulIcon
 	player *render.IconPlayer
 	epoch  time.Time
+	at     time.Duration
 	gen    uint64
 	moving bool
 	cancel anim.Cancel
 }
 
-func (p *iconPlay) now() time.Duration { return animclock.Now().Sub(p.epoch) }
+// elapsed is the playback's time on clock, counted from the first
+// reading on a clock after the icon resolved; with no clock, the icon in
+// no window, it holds where it was.
+func (p *iconPlay) elapsed(clock *anim.Clock) time.Duration {
+	if clock == nil {
+		return p.at
+	}
+	now := clock.Now()
+	if p.epoch.IsZero() {
+		p.epoch = now
+	}
+	p.at = now.Sub(p.epoch)
+	return p.at
+}
 
 func (p *iconPlay) stop() {
 	if p.cancel != nil {
@@ -343,13 +356,13 @@ func (i *Icon) InitialIconState() string {
 
 func (i *Icon) enterState() {
 	if state, ok := i.namedState(); ok {
-		i.play.player.SetState(i.play.icon, state, i.play.now())
+		i.play.player.SetState(i.play.icon, state, i.play.elapsed(i.AnimationClock()))
 	}
 }
 
 func (i *Icon) restInState() {
 	if state, ok := i.namedState(); ok {
-		i.play.player.Rest(state, i.play.now())
+		i.play.player.Rest(state, i.play.elapsed(i.AnimationClock()))
 	}
 }
 
@@ -458,7 +471,7 @@ func xformed(v *style.Values) bool {
 func (i *Icon) paintState(cv *render.Canvas, x, y int, v *style.Values) {
 	i.play.player.Settle(anim.Instant())
 	dst := i.retint.target(i.base.Image().Rect)
-	i.play.moving = i.play.player.Draw(i.play.icon, dst, i.play.now(), i.resolvedTint)
+	i.play.moving = i.play.player.Draw(i.play.icon, dst, i.play.elapsed(i.AnimationClock()), i.resolvedTint)
 	i.retint.commit()
 	if i.play.moving && i.play.cancel == nil {
 		i.play.cancel = anim.Drive(nodeOf(i), func(time.Time) bool {
@@ -617,7 +630,6 @@ func (i *Icon) applyStateful(base *render.Icon, st *render.StatefulIcon) {
 	if fresh {
 		i.play.stop()
 		i.play.gen = i.resolvedGen
-		i.play.epoch = animclock.Now()
 		i.play.player = render.NewIconPlayer(st, 0)
 	}
 	i.play.icon = st

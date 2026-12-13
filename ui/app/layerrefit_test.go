@@ -14,7 +14,6 @@ import (
 	"github.com/stubbedev/lys/lib/wlr"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/layersurface"
 	"github.com/stubbedev/lys/ui/internal/surfx"
@@ -127,7 +126,7 @@ func newLayerRefitHarness(t *testing.T, cfg LayerConfig, bodyH int) *layerRefitH
 	}
 	ls := socketLayer(t, 200, uint32(h))
 	ph.wnd.layer = &LayerWindow{
-		app: &Application{sess: &wlsession.Session{}},
+		app: &Application{anim: new(anim.Clock), sess: &wlsession.Session{}},
 		ls:  ls,
 		cfg: cfg,
 		fit: fitAxes{w: true, h: true},
@@ -355,7 +354,7 @@ func TestAnUndamagedDrawOfACenterBoxLayerAllocatesNothing(t *testing.T) {
 	ph := newPaintHarness(root, 200, 30)
 	ls := socketLayer(t, 200, 30)
 	ph.wnd.layer = &LayerWindow{
-		app: &Application{sess: &wlsession.Session{}},
+		app: &Application{anim: new(anim.Clock), sess: &wlsession.Session{}},
 		ls:  ls,
 		fit: fitAxes{h: true},
 	}
@@ -379,7 +378,6 @@ func newTransitionLayer(t *testing.T, background render.Color) *transitionLayer 
 	t.Helper()
 	now := time.Unix(1750000000, 0)
 	l := &transitionLayer{now: &now}
-	t.Cleanup(animclock.SetClock(func() time.Time { return *l.now }))
 	l.stack = widget.NewStack().Add("short", widget.NewSpacer(200, 40)).Add("tall", widget.NewSpacer(260, 200))
 	l.stack.SetHomogeneous(false)
 	l.stack.SetInterpolateSize(true)
@@ -387,9 +385,10 @@ func newTransitionLayer(t *testing.T, background render.Color) *transitionLayer 
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.Append(l.stack, false)
 	l.paintHarness = newPaintHarness(root, 200, 40)
+	l.pinClock(func() time.Time { return *l.now })
 	l.wnd.cfg.background = background
 	l.ls = socketLayer(t, 200, 40)
-	l.wnd.layer = &LayerWindow{app: &Application{sess: &wlsession.Session{}}, ls: l.ls, cfg: LayerConfig{OwnMotion: true}, fit: fitAxes{w: true, h: true}}
+	l.wnd.layer = &LayerWindow{app: &Application{anim: new(anim.Clock), sess: &wlsession.Session{}}, ls: l.ls, cfg: LayerConfig{OwnMotion: true}, fit: fitAxes{w: true, h: true}}
 	t.Cleanup(widget.Host(root, l.wnd.anim))
 	return l
 }

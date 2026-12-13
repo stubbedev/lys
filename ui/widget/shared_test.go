@@ -7,7 +7,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 // A tagged widget that takes over from another with its tag morphs out
@@ -18,19 +17,18 @@ func TestSharedElementMorphs(t *testing.T) {
 	loadCSS(t, `.small { min-width: 20px; min-height: 20px; margin: 10px; background-color: #ff0000; border-radius: 10px; }
 		.big { min-width: 60px; min-height: 60px; margin-left: 40px; margin-top: 40px; background-color: #0000ff; border-radius: 4px; }`)
 	now := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
-	var clock anim.Clock
+	clock := anim.NewClock(func() time.Time { return now })
 	t.Cleanup(sharedShots.reset)
 
 	const w, h = 120, 120
 	data := make([]byte, render.Stride(w)*h)
 	cv := render.New(data, render.Stride(w), w, h)
 	root := NewBox(Column, 0, 0)
-	t.Cleanup(Host(root, &clock))
+	t.Cleanup(Host(root, clock))
 	frame := func() {
 		SizeWithin(root, Size{W: w, H: h})
 		root.Arrange(render.Rect{W: w, H: h})
-		AttachAnimations(&clock)
+		AttachAnimations(clock)
 		CollectDamage(root)
 		cv.Clear(cv.Rect(), 0)
 		root.Paint(cv)
@@ -87,18 +85,17 @@ func TestSharedElementReducedMotionCrossFades(t *testing.T) {
 	SetTheme(DarkTheme().WithAnimations(false))
 	t.Cleanup(func() { SetTheme(nil) })
 	now := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
-	var clock anim.Clock
+	clock := anim.NewClock(func() time.Time { return now })
 	t.Cleanup(sharedShots.reset)
 	const w, h = 120, 120
 	data := make([]byte, render.Stride(w)*h)
 	cv := render.New(data, render.Stride(w), w, h)
 	root := NewBox(Column, 0, 0)
-	t.Cleanup(Host(root, &clock))
+	t.Cleanup(Host(root, clock))
 	frame := func() {
 		SizeWithin(root, Size{W: w, H: h})
 		root.Arrange(render.Rect{W: w, H: h})
-		AttachAnimations(&clock)
+		AttachAnimations(clock)
 		CollectDamage(root)
 		cv.Clear(cv.Rect(), 0)
 		root.Paint(cv)
@@ -130,8 +127,6 @@ func TestSharedElementReducedMotionCrossFades(t *testing.T) {
 // surface's own reveal stands in (#226).
 func TestSharedElementAcrossSurfaces(t *testing.T) {
 	loadCSS(t, `.hero { min-width: 20px; min-height: 20px; margin: 10px; background-color: #ff0000; }`)
-	now := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
 	t.Cleanup(sharedShots.reset)
 	window, popover := NewBox(Column, 0, 0), NewBox(Column, 0, 0)
 	placed := true

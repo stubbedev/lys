@@ -11,7 +11,6 @@ import (
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/popup"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
@@ -110,7 +109,7 @@ func TestDrivePopoversPaintsOnDamageAndReapsDestroyed(t *testing.T) {
 	op, surf, painter, closed := newLoopPopover(label)
 	op.keyRoot.Arrange(render.Rect{W: 100, H: 30})
 	widget.CollectDamage(op.keyRoot)
-	a := &Application{openPopovers: []*openPopover{op}}
+	a := &Application{anim: new(anim.Clock), openPopovers: []*openPopover{op}}
 	a.popovers.openOrReplace(op.host, op.popover)
 
 	// Nothing changed: a pass, no repaint request.
@@ -152,7 +151,7 @@ func TestDrivePopoversPaintsOnDamageAndReapsDestroyed(t *testing.T) {
 func TestDrivePopoversSurfacesPaintErrors(t *testing.T) {
 	op, _, painter, _ := newLoopPopover(widget.NewSpacer(1, 1))
 	painter.err = errors.New("wire")
-	a := &Application{openPopovers: []*openPopover{op}}
+	a := &Application{anim: new(anim.Clock), openPopovers: []*openPopover{op}}
 	if err := a.drivePopovers(time.Now()); err == nil {
 		t.Error("a paint failure was swallowed")
 	}
@@ -174,7 +173,7 @@ func TestPopoverKeysReachAFocusedEntry(t *testing.T) {
 		text: map[uint32]string{30: "a", 48: "b"},
 		syms: map[uint32]xkb.Keysym{30: xkb.Keysym('a'), 48: xkb.Keysym('b'), 14: xkb.KeyBackSpace, 1: xkb.KeyEscape},
 	}
-	a := &Application{accels: newAccelTable(time.Now)}
+	a := &Application{anim: new(anim.Clock), accels: newAccelTable(time.Now)}
 
 	// Unfocused: a printable key does not type.
 	a.deliverPopoverKey(tr, op, 30, 0)
@@ -217,7 +216,7 @@ func TestPopoverEscClearsAFocusedSearchFirst(t *testing.T) {
 	}
 	search.SetText("feat")
 	tr := &fakeTranslator{syms: map[uint32]xkb.Keysym{1: xkb.KeyEscape}}
-	a := &Application{accels: newAccelTable(time.Now)}
+	a := &Application{anim: new(anim.Clock), accels: newAccelTable(time.Now)}
 	a.deliverPopoverKey(tr, op, 1, 0)
 	if search.Text() != "" || dismissed != 0 {
 		t.Fatalf("Esc on a query: text %q, dismissed %d, want it cleared and the popover open", search.Text(), dismissed)
@@ -231,7 +230,7 @@ func TestPopoverEscClearsAFocusedSearchFirst(t *testing.T) {
 func TestKeyPopoverIsTheNewestLiveOne(t *testing.T) {
 	older, oldSurf, _, _ := newLoopPopover(widget.NewSpacer(1, 1))
 	newer, newSurf, _, _ := newLoopPopover(widget.NewSpacer(1, 1))
-	a := &Application{}
+	a := &Application{anim: new(anim.Clock)}
 	if a.keyPopover() != nil {
 		t.Error("no popovers: a key target")
 	}
@@ -379,7 +378,7 @@ func TestDrivePopoversReapsChildrenFirst(t *testing.T) {
 		return op
 	}
 	parent, child := mk("parent"), mk("child")
-	a := &Application{openPopovers: []*openPopover{parent, child}}
+	a := &Application{anim: new(anim.Clock), openPopovers: []*openPopover{parent, child}}
 	if err := a.drivePopovers(time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +398,7 @@ func TestDrivePopoversReapsChildrenFirst(t *testing.T) {
 // TestHeldModsReadsTheSession pins HeldMods to the session's keyboard
 // state: nothing held is no modifiers.
 func TestHeldModsReadsTheSession(t *testing.T) {
-	a := &Application{sess: &wlsession.Session{}}
+	a := &Application{anim: new(anim.Clock), sess: &wlsession.Session{}}
 	if a.HeldMods() != 0 {
 		t.Errorf("held = %v with no keyboard state", a.HeldMods())
 	}
@@ -416,7 +415,7 @@ func TestDrivePopoversFitsGrowingContent(t *testing.T) {
 	surf.w, surf.h = 44, 24 // 40x20 plus the gutter
 	op.keyRoot.Arrange(render.Rect{W: 40, H: 20})
 	widget.CollectDamage(op.keyRoot)
-	a := &Application{openPopovers: []*openPopover{op}}
+	a := &Application{anim: new(anim.Clock), openPopovers: []*openPopover{op}}
 
 	if err := a.drivePopovers(time.Now()); err != nil {
 		t.Fatal(err)
@@ -457,7 +456,7 @@ func TestPopoverFitHonorsTheContentsSizeRequest(t *testing.T) {
 	surf.w, surf.h = 44, 24
 	op.keyRoot.Arrange(render.Rect{W: 40, H: 20})
 	widget.CollectDamage(op.keyRoot)
-	a := &Application{openPopovers: []*openPopover{op}}
+	a := &Application{anim: new(anim.Clock), openPopovers: []*openPopover{op}}
 	box.SetSizeRequest(100, 80)
 	if err := a.drivePopovers(time.Now()); err != nil {
 		t.Fatal(err)
@@ -484,15 +483,14 @@ func TestPopoverFitHonorsTheContentsSizeRequest(t *testing.T) {
 // growing one grows at once (#225).
 func TestPopoverShrinkWaitsForTheContent(t *testing.T) {
 	now := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
-	var clock anim.Clock
+	clock := anim.NewClock(func() time.Time { return now })
 	content := widget.NewBox(widget.Column, 0, 0)
 	content.SetLayoutMotion(widget.LayoutMotionSmooth)
 	content.Append(widget.NewSpacer(50, 60), false)
 	op, surf, _, _ := newLoopPopover(content)
-	t.Cleanup(widget.Host(content, &clock))
+	t.Cleanup(widget.Host(content, clock))
 	surf.w, surf.h = 54, 64
-	a := &Application{openPopovers: []*openPopover{op}}
+	a := &Application{anim: new(anim.Clock), openPopovers: []*openPopover{op}}
 	a.popovers.openOrReplace(op.host, op.popover)
 	buf := make([]byte, render.Stride(100)*100)
 	cv := render.New(buf, render.Stride(100), 100, 100)
@@ -502,7 +500,7 @@ func TestPopoverShrinkWaitsForTheContent(t *testing.T) {
 			t.Fatal(err)
 		}
 		op.keyRoot.Arrange(render.Rect{X: 2, Y: 2, W: surf.w - 4, H: surf.h - 4})
-		widget.AttachAnimations(&clock)
+		widget.AttachAnimations(clock)
 		widget.CollectDamage(op.keyRoot)
 		op.keyRoot.Paint(cv)
 	}
@@ -539,7 +537,7 @@ func TestAPopoverOpenedFromACloseHookSurvivesThePass(t *testing.T) {
 	}
 	old, surf, _, _ := newLoopPopover(widget.NewLabel(face, 14, "old", render.RGB(255, 255, 255)))
 	next, _, _, _ := newLoopPopover(widget.NewLabel(face, 14, "next", render.RGB(255, 255, 255)))
-	a := &Application{openPopovers: []*openPopover{old}}
+	a := &Application{anim: new(anim.Clock), openPopovers: []*openPopover{old}}
 	old.fireClosed = func() { a.openPopovers = append(a.openPopovers, next) }
 	surf.destroyed = true
 	if err := a.drivePopovers(time.Now()); err != nil {
@@ -563,7 +561,7 @@ func TestAllocBudgetDrivePopovers(t *testing.T) {
 	op, _, _, _ := newLoopPopover(widget.NewLabel(face, 14, "a", render.RGB(255, 255, 255)))
 	op.keyRoot.Arrange(render.Rect{W: 100, H: 30})
 	op.painter = &quietPopPainter{}
-	a := &Application{openPopovers: []*openPopover{op}}
+	a := &Application{anim: new(anim.Clock), openPopovers: []*openPopover{op}}
 	if allocs := testing.AllocsPerRun(100, func() {
 		if err := a.drivePopovers(time.Now()); err != nil {
 			t.Fatal(err)
@@ -580,9 +578,8 @@ func TestAllocBudgetDrivePopovers(t *testing.T) {
 // its fade, and a revealer inside the content is no surface's root.
 func TestAPopoversRevealerFadesThroughItsSurface(t *testing.T) {
 	now := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
 	t.Cleanup(widget.SetAnimationsInstant(false))
-	var clock anim.Clock
+	clock := anim.NewClock(func() time.Time { return now })
 	card := widget.NewBox(widget.Column, 0, 0)
 	inner := widget.NewRevealer(widget.NewSpacer(50, 20))
 	card.Append(inner, false)
@@ -590,9 +587,9 @@ func TestAPopoversRevealerFadesThroughItsSurface(t *testing.T) {
 	rev.SetDuration(100 * time.Millisecond)
 	op, _, painter, _ := newLoopPopover(rev)
 	painter.canFade = true
-	a := &Application{openPopovers: []*openPopover{op}}
+	a := &Application{anim: new(anim.Clock), openPopovers: []*openPopover{op}}
 	t.Cleanup(widget.SetSurfaceFade(a.fadeSurface))
-	t.Cleanup(widget.Host(rev, &clock))
+	t.Cleanup(widget.Host(rev, clock))
 	op.keyRoot.Arrange(render.Rect{W: 50, H: 20})
 	rev.SetRevealed(true)
 	rev.Finish()
@@ -600,7 +597,7 @@ func TestAPopoversRevealerFadesThroughItsSurface(t *testing.T) {
 
 	rev.SetRevealed(false)
 	for range 20 {
-		widget.AttachAnimations(&clock)
+		widget.AttachAnimations(clock)
 		now = now.Add(anim.FrameInterval)
 		clock.Tick(now)
 	}
@@ -630,14 +627,13 @@ func TestAPopoversRevealerFadesThroughItsSurface(t *testing.T) {
 // closes: the shape the painter publishes is the revealer's frame.
 func TestAPopoversBlurShrinksWithItsZoomingCard(t *testing.T) {
 	now := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
 	t.Cleanup(widget.SetAnimationsInstant(false))
-	var clock anim.Clock
+	clock := anim.NewClock(func() time.Time { return now })
 	rev := widget.NewRevealer(widget.NewSpacer(100, 60))
 	rev.SetTransition(widget.RevealZoom)
 	rev.SetDuration(100 * time.Millisecond)
 	op, _, _, _ := newLoopPopover(rev)
-	t.Cleanup(widget.Host(rev, &clock))
+	t.Cleanup(widget.Host(rev, clock))
 	op.keyRoot.Arrange(render.Rect{W: 100, H: 60})
 	rev.SetRevealed(true)
 	rev.Finish()
@@ -653,7 +649,7 @@ func TestAPopoversBlurShrinksWithItsZoomingCard(t *testing.T) {
 	}
 	rev.SetRevealed(false)
 	for range 3 {
-		widget.AttachAnimations(&clock)
+		widget.AttachAnimations(clock)
 		now = now.Add(anim.FrameInterval)
 		clock.Tick(now)
 	}
@@ -670,8 +666,7 @@ func TestAPopoversBlurShrinksWithItsZoomingCard(t *testing.T) {
 // its own size would show it, and each frame arranges a widget once.
 func TestAPopoverFollowsASizeTransitionInSteps(t *testing.T) {
 	now := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
-	var clock anim.Clock
+	clock := anim.NewClock(func() time.Time { return now })
 	stack := widget.NewStack().Add("short", widget.NewSpacer(200, 80)).Add("tall", widget.NewSpacer(320, 300))
 	stack.SetHomogeneous(false)
 	stack.SetInterpolateSize(true)
@@ -680,9 +675,9 @@ func TestAPopoverFollowsASizeTransitionInSteps(t *testing.T) {
 	card.SetLayoutMotion(widget.LayoutMotionSmooth)
 	card.Append(stack, false)
 	op, surf, painter, _ := newLoopPopover(card)
-	t.Cleanup(widget.Host(card, &clock))
+	t.Cleanup(widget.Host(card, clock))
 	surf.w, surf.h = 204, 84
-	a := &Application{openPopovers: []*openPopover{op}}
+	a := &Application{anim: new(anim.Clock), openPopovers: []*openPopover{op}}
 	a.popovers.openOrReplace(op.host, op.popover)
 	buf := make([]byte, render.Stride(600)*600)
 	cv := render.New(buf, render.Stride(600), 600, 600)
@@ -693,7 +688,7 @@ func TestAPopoverFollowsASizeTransitionInSteps(t *testing.T) {
 			t.Fatal(err)
 		}
 		op.keyRoot.Arrange(render.Rect{X: 2, Y: 2, W: surf.w - 4, H: surf.h - 4})
-		widget.AttachAnimations(&clock)
+		widget.AttachAnimations(clock)
 		widget.CollectDamage(op.keyRoot)
 		op.keyRoot.Paint(cv)
 	}

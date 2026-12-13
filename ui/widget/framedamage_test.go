@@ -42,7 +42,7 @@ func newFrameAudit(t *testing.T, c *animClock, root Widget, w, h int) *frameAudi
 	a := &frameAudit{t: t, c: c, root: root, w: w, h: h}
 	c.host(t, root)
 	a.prev = a.render()
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	return a
 }
 

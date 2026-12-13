@@ -307,7 +307,7 @@ func TestAGPUAreaFrameWaitsForItsStart(t *testing.T) {
 	frames := 0
 	area := widget.NewGPUArea()
 	area.OnFrame = func(widget.GPUFrame) { frames++ }
-	s := &gpuSurface{hw: r.h.wnd, area: area, bounds: render.Rect{W: 32, H: 32}}
+	s := &gpuSurface{hw: r.h.wnd, area: area, bounds: render.Rect{W: 32, H: 32}, pacing: presentpace.NewSurface(r.h.wnd.anim.Now)}
 	r.h.wnd.gpu = append(r.h.wnd.gpu, s)
 	s.offer(r.now)
 	if frames != 1 {
@@ -363,7 +363,7 @@ func TestAnIdleWindowRequestsNoFeedbackAndArmsNoPacer(t *testing.T) {
 	r := newPacingRig(t)
 	r.h.surf.presentation = true
 	area := widget.NewGPUArea()
-	s := &gpuSurface{hw: r.h.wnd, area: area, bounds: render.Rect{W: 32, H: 32}}
+	s := &gpuSurface{hw: r.h.wnd, area: area, bounds: render.Rect{W: 32, H: 32}, pacing: presentpace.NewSurface(r.h.wnd.anim.Now)}
 	r.h.wnd.gpu = append(r.h.wnd.gpu, s)
 	r.pass(time.Second)
 	warmPacer(&r.h.wnd.pacing.Pacer, r.now)

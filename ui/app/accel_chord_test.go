@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/xkb"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -14,7 +15,7 @@ import (
 // pinnedAccelApp is accelApp on a chord clock the test moves.
 func pinnedAccelApp() (*Application, *time.Time) {
 	now := time.Unix(1750000000, 0)
-	return &Application{accels: newAccelTable(func() time.Time { return now })}, &now
+	return &Application{anim: new(anim.Clock), accels: newAccelTable(func() time.Time { return now })}, &now
 }
 
 // TestChords pins multi-key shortcuts: a chord fires after its last

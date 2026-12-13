@@ -10,6 +10,8 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
+
+	"github.com/stubbedev/lys/ui/anim"
 )
 
 // weightPortal publishes weight as lys-shell's icon weight.
@@ -34,7 +36,7 @@ func TestAnAppDrawsItsIconsAtThePublishedWeight(t *testing.T) {
 	}
 	m := portalsettings.NewOn(bus.Conn(t))
 	t.Cleanup(m.Close)
-	a := &Application{portal: m}
+	a := &Application{anim: new(anim.Clock), portal: m}
 	cache := icons.New(xdg.OS, "hicolor")
 	a.followIconWeight(cache)
 	if got := cache.StrokeWeight(); got != render.StrokeBold {

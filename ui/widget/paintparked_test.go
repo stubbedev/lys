@@ -68,7 +68,7 @@ func TestLoopingAnimationsParkWhileNoPaintReachesThem(t *testing.T) {
 			c.host(t, root)
 			for range 2 {
 				unseenFrame(root)
-				AttachAnimations(&c.clock)
+				AttachAnimations(c.clock)
 			}
 
 			gen := DamageGeneration()
@@ -82,7 +82,7 @@ func TestLoopingAnimationsParkWhileNoPaintReachesThem(t *testing.T) {
 
 			reveal()
 			unseenFrame(root)
-			AttachAnimations(&c.clock)
+			AttachAnimations(c.clock)
 			if !c.scheduled() {
 				t.Fatal("revealed animations did not restart the clock")
 			}
@@ -133,12 +133,12 @@ func TestALeavingStackPageAnimatesUntilTheSwitchEnds(t *testing.T) {
 	s.Show("leaving")
 	c.host(t, s)
 	unseenFrame(s)
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 
 	s.Show("shown")
 	for s.Switching() {
 		unseenFrame(s)
-		AttachAnimations(&c.clock)
+		AttachAnimations(c.clock)
 		angle := sp.angle
 		if !c.step() {
 			t.Fatal("the switch stopped scheduling before it ended")
@@ -149,7 +149,7 @@ func TestALeavingStackPageAnimatesUntilTheSwitchEnds(t *testing.T) {
 	}
 
 	unseenFrame(s)
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	if onScreen(sp) {
 		t.Error("onScreen holds for the left page once the switch ended")
 	}

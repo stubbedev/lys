@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/xdg"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -399,7 +400,7 @@ func TestAPopoverTooltipGoesAtOnceWithItsPopover(t *testing.T) {
 	op.tip.hover, op.tip.text = target, "hover text"
 	tip := &stub{}
 	op.tip.open = tip
-	a := &Application{openPopovers: []*openPopover{op}}
+	a := &Application{anim: new(anim.Clock), openPopovers: []*openPopover{op}}
 	a.updateTips(time.Now())
 	if tip.closed != 0 {
 		t.Fatalf("an open popover's tooltip closed %d times", tip.closed)
@@ -431,7 +432,7 @@ func TestAPopoverTooltipWaitsForItsDwell(t *testing.T) {
 	op.router = &widget.Router{Root: target}
 	op.router.Move(widget.Point{X: 5, Y: 5})
 	op.pointer = func() widget.Point { return widget.Point{X: 5, Y: 5} }
-	a := &Application{openPopovers: []*openPopover{op}}
+	a := &Application{anim: new(anim.Clock), openPopovers: []*openPopover{op}}
 	start := time.Now()
 	a.updateTips(start)
 	at, ok := op.tip.next()
@@ -455,7 +456,7 @@ func TestAWindowAModalDialogBlocksShowsNoTooltip(t *testing.T) {
 	router.Move(widget.Point{X: 5, Y: 5})
 	tip := &stub{}
 	hw := &hostWindow{router: router, input: &surfaceInput{}, tip: &tooltipCtl{open: tip, hover: target, text: "hover text"}}
-	a := &Application{windows: []*hostWindow{hw}}
+	a := &Application{anim: new(anim.Clock), windows: []*hostWindow{hw}}
 	a.updateTips(time.Now())
 	if tip.closed != 0 {
 		t.Fatalf("an unblocked window's tooltip closed %d times", tip.closed)

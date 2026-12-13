@@ -7,7 +7,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 // Swipe thresholds: the travel, in logical pixels, a drag must make
@@ -183,13 +182,22 @@ func (s *SwipeDismiss) begin(x float64) {
 	s.spring.Stop()
 	s.swiping, s.out = true, 0
 	s.grab = x - s.dx
-	s.vel, s.lastX, s.lastT = 0, s.dx, animclock.Now()
+	s.vel, s.lastX, s.lastT = 0, s.dx, s.swipeNow()
+}
+
+// swipeNow is the instant on the swipe's clock, zero in no window: a
+// swipe there gathers no speed.
+func (s *SwipeDismiss) swipeNow() time.Time {
+	if c := s.AnimationClock(); c != nil {
+		return c.Now()
+	}
+	return time.Time{}
 }
 
 // drag moves the child to offset dx and samples the swipe's speed.
 func (s *SwipeDismiss) drag(dx float64) {
-	now := animclock.Now()
-	if dt := now.Sub(s.lastT).Seconds(); dt > 0 {
+	now := s.swipeNow()
+	if dt := now.Sub(s.lastT).Seconds(); dt > 0 && !s.lastT.IsZero() {
 		s.vel = (dx - s.lastX) / dt
 	}
 	s.lastX, s.lastT = dx, now

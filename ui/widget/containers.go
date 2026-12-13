@@ -1511,7 +1511,7 @@ func (s *Scroll) ScrollPixels(dx, dy float64) {
 	if !IsEnabled(s) {
 		return
 	}
-	s.kin.sample(dx, dy)
+	s.kin.sample(s, dx, dy)
 	s.movePixels(dx, dy)
 	s.showBars()
 }

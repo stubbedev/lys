@@ -8,7 +8,6 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -49,11 +48,10 @@ func paintMotionFrame(m *widget.Morph) motionFrame {
 func recordPopoverMotion(t *testing.T, style surfx.Style, motion bool) (enter, exit []motionFrame) {
 	t.Helper()
 	now := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
 	t.Cleanup(surfx.SetStyle(surfx.KindMenu, style))
-	var clock anim.Clock
-	p := &Popup{clock: &clock}
-	p.fx = surfx.NewCoordinator(&clock, surfx.KindMenu, p, func() bool { return motion })
+	clock := anim.NewClock(func() time.Time { return now })
+	p := &Popup{clock: clock}
+	p.fx = surfx.NewCoordinator(clock, surfx.KindMenu, p, func() bool { return motion })
 	p.anim = newAnimView(&inkProbe{}, 0, anim.VisualFade, GravityBottom, motionGutter, nil)
 	m := p.anim.morph
 	widget.SizeWithin(m, widget.Size{W: 100, H: 100})

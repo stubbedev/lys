@@ -24,7 +24,7 @@ func TestAWidgetsAnimationWaitsForAHostedTreeAndRunsOnItsClock(t *testing.T) {
 	}
 	SizeWithin(root, Size{W: 100, H: 100})
 	root.Arrange(render.Rect{W: 100, H: 100})
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	if !c.active() {
 		t.Fatal("the widget's animation did not start once its tree was hosted and laid out")
 	}
@@ -39,7 +39,7 @@ func TestAnUnhostedTreesLaunchNeverRunsAndACancelledOneNeverStarts(t *testing.T)
 	root := NewBox(Column, 0, 0)
 	leaf := NewBox(Row, 0, 0)
 	root.Append(leaf, false)
-	unhost := Host(root, &c.clock)
+	unhost := Host(root, c.clock)
 	SizeWithin(root, Size{W: 100, H: 100})
 	root.Arrange(render.Rect{W: 100, H: 100})
 	unhost()
@@ -47,12 +47,12 @@ func TestAnUnhostedTreesLaunchNeverRunsAndACancelledOneNeverStarts(t *testing.T)
 	anim.Start(leaf, time.Second, func(p float64) { waited = p })
 	cancel := anim.Start(root, time.Second, func(float64) { cancelled++ })
 	cancel()
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	if c.active() {
 		t.Fatal("a tree whose host ended launched onto the clock")
 	}
 	c.host(t, root)
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	c.drive()
 	if waited != 1 {
 		t.Errorf("the launch waiting on the unhosted tree stands at %v once it was hosted again, want it landed", waited)
@@ -94,7 +94,7 @@ func TestAnAttachOnOneClockLeavesAnotherClocksTreesWaiting(t *testing.T) {
 	}
 	c.host(t, roots[0])
 	t.Cleanup(Host(roots[1], &other))
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	if !c.active() {
 		t.Fatal("attaching the first clock started nothing on it")
 	}
@@ -125,13 +125,13 @@ func TestALaunchWaitingInAMovedSubtreeFollowsItIntoAHostedTree(t *testing.T) {
 	hosted := NewBox(Column, 0, 0)
 	c.host(t, hosted)
 	layout(hosted, 100, 100)
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	if c.active() {
 		t.Fatal("a launch in a subtree no hosted tree holds started")
 	}
 	hosted.Append(branch, false)
 	layout(hosted, 100, 100)
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	c.drive()
 	if landed != 1 {
 		t.Errorf("the launch that waited in the moved subtree stands at %v, want it landed", landed)
@@ -151,8 +151,8 @@ func TestAWidgetUnderANodelessRootWaitsForThatRootsHost(t *testing.T) {
 	if c.active() {
 		t.Fatal("a launch under an unhosted nodeless root started")
 	}
-	unhost := Host(root, &c.clock)
-	AttachAnimations(&c.clock)
+	unhost := Host(root, c.clock)
+	AttachAnimations(c.clock)
 	c.drive()
 	if landed != 1 {
 		t.Errorf("the launch under the nodeless root stands at %v once it was hosted, want it landed", landed)
@@ -176,7 +176,7 @@ func TestAHostEndedWhileALookupRunsLeavesNoTornOwner(t *testing.T) {
 	leaf := NewBox(Row, 0, 0)
 	root.Append(leaf, false)
 	layout(root, 100, 100)
-	unhost := Host(root, &c.clock)
+	unhost := Host(root, c.clock)
 	key := topKey(nodeOf(leaf))
 	if lookupTop(key) == nil {
 		t.Fatal("a hosted tree has no animation owner to look its widgets up on")

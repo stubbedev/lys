@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/lib/xkb"
 	"golang.org/x/image/font/gofont/goregular"
 
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 )
@@ -14,7 +15,7 @@ import (
 // TestDialogRespondOnce pins the once-guard: the first Respond fires
 // OnResponse and closes the dialog; further Responds are ignored.
 func TestDialogRespondOnce(t *testing.T) {
-	app := &Application{}
+	app := &Application{anim: new(anim.Clock)}
 	responses := 0
 	d := &Dialog{
 		app: app,
@@ -104,7 +105,7 @@ func TestMessageBoxConfig(t *testing.T) {
 		t.Errorf("default, cancel = %q, %q, want discard, cancel", cfg.DefaultResponse, cfg.CancelResponse)
 	}
 
-	app := &Application{}
+	app := &Application{anim: new(anim.Clock)}
 	d := &Dialog{app: app, win: &Window{app: app}, cfg: cfg}
 	d.Respond("keep")
 	d.Respond("discard")
@@ -130,7 +131,7 @@ func TestMessageBoxConfigPositional(t *testing.T) {
 	if empty.DefaultResponse != "" || empty.CancelResponse != "" {
 		t.Errorf("default, cancel = %q, %q without buttons, want neither key bound", empty.DefaultResponse, empty.CancelResponse)
 	}
-	app := &Application{}
+	app := &Application{anim: new(anim.Clock)}
 	d := &Dialog{app: app, win: &Window{app: app}, cfg: empty}
 	d.Respond("ok")
 	if !d.Closed() {
@@ -200,7 +201,7 @@ func TestDialogRootBare(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &Application{tooltipFace: face}
+	a := &Application{anim: new(anim.Clock), tooltipFace: face}
 	content := widget.NewBox(widget.Column, 0, 0)
 	bare, err := a.dialogRoot(DialogConfig{Content: content, Bare: true, Background: render.RGB(1, 2, 3)}, func(string) {})
 	if err != nil || bare != (dialogFrame{root: content, background: render.RGB(1, 2, 3)}) {
@@ -235,7 +236,7 @@ func TestDialogRootBare(t *testing.T) {
 }
 
 func TestDialogCloseSkipsTheResponse(t *testing.T) {
-	app := &Application{}
+	app := &Application{anim: new(anim.Clock)}
 	responses := 0
 	d := &Dialog{app: app, win: &Window{app: app}, cfg: DialogConfig{OnResponse: func(string) { responses++ }}}
 	d.Close()
@@ -274,7 +275,7 @@ func TestDialogHeaderPairsTitleAndDescription(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &Application{tooltipFace: face}
+	a := &Application{anim: new(anim.Clock), tooltipFace: face}
 	frame, err := a.dialogRoot(DialogConfig{Title: "Are you absolutely sure?", Description: "This action cannot be undone."}, func(string) {})
 	if err != nil {
 		t.Fatal(err)
@@ -336,7 +337,7 @@ func TestADialogTakesItsParentWindowsStylesheets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &Application{tooltipFace: face}
+	a := &Application{anim: new(anim.Clock), tooltipFace: face}
 	titleH := func(inherit bool) int {
 		frame, err := a.dialogRoot(DialogConfig{Title: "Change Password", Description: "Twice."}, func(string) {})
 		if err != nil {

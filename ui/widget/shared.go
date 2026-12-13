@@ -100,7 +100,7 @@ type sharedTransition struct {
 // rendering for the tag, and through a running morph when it has
 // just appeared after another widget with the tag.
 func (n *node) paintShared(cv *render.Canvas, w Widget) {
-	key := sharedShotKey{clock: n.hostClock(), tag: n.sharedTagOf()}
+	key := sharedShotKey{clock: n.AnimationClock(), tag: n.sharedTagOf()}
 	shot := sharedShots.get(key)
 	root := RootOf(w)
 	// Another widget's rendering under the tag means it was shown since

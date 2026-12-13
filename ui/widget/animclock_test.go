@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 // animClock is the injected animation clock the anim-driven widget
@@ -14,31 +13,31 @@ import (
 // exact. Its clock runs what the trees hosted on it launch.
 type animClock struct {
 	cur   time.Time
-	clock anim.Clock
+	clock *anim.Clock
 }
 
-// pinAnimClock stops the animation time at a fixed epoch and returns a
-// fresh clock for the test's run.
+// pinAnimClock is a fresh clock on a test instant stopped at a fixed
+// epoch.
 func pinAnimClock(t *testing.T) *animClock {
 	t.Helper()
 	c := &animClock{cur: time.Unix(1750000000, 0)}
-	t.Cleanup(animclock.SetClock(func() time.Time { return c.cur }))
+	c.clock = anim.NewClock(func() time.Time { return c.cur })
 	return c
 }
 
 func (c *animClock) host(t *testing.T, root Widget) {
 	t.Helper()
-	t.Cleanup(Host(root, &c.clock))
+	t.Cleanup(Host(root, c.clock))
 }
 
 func (c *animClock) frame(t *testing.T, root Widget, w, h int) {
 	t.Helper()
-	frameOn(t, &c.clock, root, w, h)
+	frameOn(t, c.clock, root, w, h)
 }
 
 func (c *animClock) arrangeTree(t *testing.T, root Widget, w, h int) {
 	t.Helper()
-	arrangeTreeOn(t, &c.clock, root, w, h)
+	arrangeTreeOn(t, c.clock, root, w, h)
 }
 
 func (c *animClock) scheduled() bool {

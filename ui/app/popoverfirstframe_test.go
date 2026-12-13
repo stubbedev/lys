@@ -9,7 +9,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -73,7 +72,6 @@ type popoverFrameRig struct {
 func newPopoverFrameRig(t *testing.T, content widget.Widget) *popoverFrameRig {
 	t.Helper()
 	r := &popoverFrameRig{t: t, now: time.Unix(1000, 0)}
-	t.Cleanup(animclock.SetClock(func() time.Time { return r.now }))
 	r.surf = &configuredLater{}
 	root := &popoverKeyRoot{onDismiss: func() {}, content: content}
 	r.painter = &framePainter{root: root, surf: r.surf}
@@ -88,7 +86,7 @@ func newPopoverFrameRig(t *testing.T, content widget.Widget) *popoverFrameRig {
 		}
 	}
 	r.surf.onClosed = r.op.fireClosed
-	r.a = NewTestApplication(t, &wlsession.Session{})
+	r.a = NewTestApplication(t, &wlsession.Session{}, pinnedClock(func() time.Time { return r.now }))
 	t.Cleanup(widget.SetInvoker(r.held.add))
 	r.a.openPopovers = []*openPopover{r.op}
 	return r
@@ -101,7 +99,7 @@ func (r *popoverFrameRig) pass(after time.Duration) {
 	if err := r.a.drivePopovers(r.now); err != nil {
 		r.t.Fatalf("drive popovers: %v", err)
 	}
-	widget.AttachAnimations(&r.a.anim)
+	widget.AttachAnimations(r.a.anim)
 }
 
 func (r *popoverFrameRig) answer() {

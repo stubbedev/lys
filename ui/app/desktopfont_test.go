@@ -9,6 +9,8 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portalsettings"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+
+	"github.com/stubbedev/lys/ui/anim"
 )
 
 // fontPortal answers the two interface keys DesktopFontSize reads.
@@ -51,7 +53,7 @@ func desktopFontApp(t *testing.T, p fontPortal, ini string) *Application {
 	}
 	m := portalsettings.NewOn(bus.Conn(t))
 	t.Cleanup(m.Close)
-	return &Application{portal: m}
+	return &Application{anim: new(anim.Clock), portal: m}
 }
 
 func variant(v any) *dbus.Variant {

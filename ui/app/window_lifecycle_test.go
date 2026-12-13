@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/ui/internal/animclock"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -94,7 +94,7 @@ func TestWindowCloseWithNothingHeldSendsNoSync(t *testing.T) {
 func budgetWindow(a *Application, host *fakeHost) *hostWindow {
 	router := &widget.Router{Root: widget.NewBox(widget.Column, 8, 0)}
 	return &hostWindow{
-		host: host, sess: a.sess, router: router, anim: &a.anim,
+		host: host, sess: a.sess, router: router, anim: a.anim,
 		input: &surfaceInput{router: router}, tip: &tooltipCtl{since: time.Now()},
 		frac120: 120, scale: 1, lastW: host.w, lastH: host.h,
 		pool: buffer.New(func() (*buffer.Buffer, error) { return fakeBuffer(host.w, host.h), nil }, 3),
@@ -159,7 +159,7 @@ func TestAClosedWindowGivesTheArenasFreedPagesBackOnceItsBuffersReturn(t *testin
 		t.Fatal(h.wnd.drawErr)
 	}
 	freedArenaPages(t)
-	a := &Application{}
+	a := &Application{anim: new(anim.Clock)}
 	h.wnd.release(a.purgeArenas)
 	if answer == nil {
 		t.Fatal("the window closed holding a buffer sent no sync")
@@ -180,9 +180,9 @@ func TestAClosedWindowKeepsTheArenasFreedPagesWhileAnotherWindowIsActive(t *test
 		b.Release()
 	}
 	other, _, _, _ := spinnerHarness(t)
-	other.wnd.activeAt = animclock.Now()
+	other.wnd.activeAt = other.wnd.anim.Now()
 	freedArenaPages(t)
-	a := &Application{windows: []*hostWindow{other.wnd}}
+	a := &Application{anim: new(anim.Clock), windows: []*hostWindow{other.wnd}}
 	h.wnd.release(a.purgeArenas)
 	if !buffer.Reclaimable() {
 		t.Error("a window closed while another resized gave back the freed pages a drag takes back")

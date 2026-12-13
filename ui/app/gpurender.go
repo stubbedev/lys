@@ -78,7 +78,7 @@ type gpuRenderer struct {
 	// closed, after which a target landing is dropped.
 	workers sync.WaitGroup
 	closed  bool
-	dmabufs buffer.Dmabufs
+	dmabufs *buffer.Dmabufs
 	// drawn marks a frame since the buffer trim last looked, and
 	// trimmed a device trimmed since its last frame (trimIdle).
 	drawn, trimmed bool
@@ -263,6 +263,9 @@ type rendererPlan struct {
 	hasNode bool
 	imports []fourcc.Modifier
 	syncobj *wlr.WpDrmSyncobjManagerV1
+	// now is the application's clock, which the renderer's let-go
+	// buffers wait out their recycling on.
+	now func() time.Time
 }
 
 func (a *Application) rendererPlan() (rendererPlan, error) {
@@ -270,7 +273,7 @@ func (a *Application) rendererPlan() (rendererPlan, error) {
 		return rendererPlan{}, errors.New("the compositor has no linux-dmabuf")
 	}
 	node, hasNode := a.sess.DmabufDevice()
-	return rendererPlan{node: node, hasNode: hasNode, imports: a.sess.DmabufModifiers(fourcc.ARGB8888), syncobj: a.sess.SyncobjManager()}, nil
+	return rendererPlan{node: node, hasNode: hasNode, imports: a.sess.DmabufModifiers(fourcc.ARGB8888), syncobj: a.sess.SyncobjManager(), now: a.anim.Now}, nil
 }
 
 func (a *Application) startRenderer(plan rendererPlan, open func(rendererPlan) (*gpuRenderer, error)) {
@@ -342,7 +345,7 @@ func openRenderer(plan rendererPlan) (*gpuRenderer, error) {
 		dev.Close()
 		return nil, err
 	}
-	r := &gpuRenderer{dev: dev, name: dev.Name(), modifiers: mods, rec: render.NewRecorder(1, 1, 1, 1), plan: plan}
+	r := &gpuRenderer{dev: dev, name: dev.Name(), modifiers: mods, rec: render.NewRecorder(1, 1, 1, 1), plan: plan, dmabufs: buffer.NewDmabufs(plan.now)}
 	r.render, r.prepare, r.video = r.deviceFrame, r.deviceTarget, r.deviceVideo
 	if err := r.prepareDraw(); err != nil {
 		dev.Close()

@@ -46,10 +46,10 @@ func TestBackgroundTransition(t *testing.T) {
 // A change without a transition applies at once, and so does every
 // change while animations are off (the reduced-motion switch).
 func TestBackgroundTransitionOff(t *testing.T) {
-	pinAnimClock(t)
+	c := pinAnimClock(t)
 	loadCSS(t, `button { background-color: #000000; } button:hover { background-color: #ffffff; }`)
 	b := NewButton(NewSpacer(0, 0), 0, 0)
-	arrangeTree(t, b, 100, 40)
+	c.arrangeTree(t, b, 100, 40)
 	b.SetHovered(true)
 	if got := b.style(b).Background; got != render.RGB(255, 255, 255) {
 		t.Fatalf("unstyled hover background %#08x, want white at once", uint32(got))

@@ -3,8 +3,6 @@ package anim
 import (
 	"testing"
 	"time"
-
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 func linearPiece(at, dur time.Duration, fn func(float64)) []piece {
@@ -12,7 +10,7 @@ func linearPiece(at, dur time.Duration, fn func(float64)) []piece {
 }
 
 func TestTickKeepsNoDriverReachableFromItsSnapshot(t *testing.T) {
-	var c Clock
+	c := NewClock(time.Now)
 	ticks := 0
 	cancel := c.drive(func(time.Time) bool {
 		ticks++
@@ -42,8 +40,7 @@ func TestTickKeepsNoDriverReachableFromItsSnapshot(t *testing.T) {
 
 func TestTickTimeNeverRunsBack(t *testing.T) {
 	base := time.Unix(1000, 0)
-	pinClock(t, base)
-	var c Clock
+	c := pinnedClock(base)
 	var seen []float64
 	c.launch(linearPiece(0, time.Second, func(p float64) { seen = append(seen, p) }))
 	c.Tick(base.Add(500 * time.Millisecond))
@@ -55,8 +52,7 @@ func TestTickTimeNeverRunsBack(t *testing.T) {
 
 func TestAPieceFiresOnAFrameTimestampBehindItsLaunch(t *testing.T) {
 	base := time.Unix(1000, 0)
-	pinClock(t, base)
-	var c Clock
+	c := pinnedClock(base)
 	fired := false
 	c.launch(linearPiece(0, time.Second, func(float64) { fired = true }))
 	c.Tick(base.Add(-5 * time.Millisecond))
@@ -67,8 +63,7 @@ func TestAPieceFiresOnAFrameTimestampBehindItsLaunch(t *testing.T) {
 
 func TestPaceSetsTheDeadline(t *testing.T) {
 	base := time.Unix(1000, 0)
-	pinClock(t, base)
-	var c Clock
+	c := pinnedClock(base)
 	c.launch(linearPiece(0, 10*time.Second, func(float64) {}))
 	c.Tick(base)
 	if at, ok := c.Next(PaceTimer); !ok || !at.Equal(base.Add(FrameInterval)) {
@@ -93,8 +88,7 @@ func TestPaceSetsTheDeadline(t *testing.T) {
 
 func TestADelayedPieceWakesAtItsStartWhateverThePace(t *testing.T) {
 	base := time.Unix(1000, 0)
-	pinClock(t, base)
-	var c Clock
+	c := pinnedClock(base)
 	c.launch(linearPiece(5*time.Second, time.Second, func(float64) {}))
 	c.Tick(base)
 	for _, pace := range []Pace{PaceTimer, PaceFallback} {
@@ -105,10 +99,10 @@ func TestADelayedPieceWakesAtItsStartWhateverThePace(t *testing.T) {
 }
 
 func TestAStoppedClockDropsWhatRunsAndRefusesLaterLaunches(t *testing.T) {
-	var c Clock
+	c := NewClock(time.Now)
 	fired := 0
-	Start(&c, time.Second, func(float64) { fired++ })
-	Drive(&c, func(time.Time) bool { fired++; return true })
+	Start(c, time.Second, func(float64) { fired++ })
+	Drive(c, func(time.Time) bool { fired++; return true })
 	if !c.Active() {
 		t.Fatal("what was launched on the clock does not run on it")
 	}
@@ -116,12 +110,12 @@ func TestAStoppedClockDropsWhatRunsAndRefusesLaterLaunches(t *testing.T) {
 	if c.Active() {
 		t.Error("the stopped clock still runs what was launched on it")
 	}
-	Start(&c, time.Second, func(float64) { fired++ })
-	NewSpring(&c, SpringSnappy, []float64{0}, func([]float64) { fired++ }).SetTarget(1)
+	Start(c, time.Second, func(float64) { fired++ })
+	NewSpring(c, SpringSnappy, []float64{0}, func([]float64) { fired++ }).SetTarget(1)
 	if c.Active() {
 		t.Error("the stopped clock took a later launch")
 	}
-	c.Tick(animclock.Now().Add(time.Hour))
+	c.Tick(c.Now().Add(time.Hour))
 	if fired != 0 {
 		t.Errorf("%d callbacks ran on a stopped clock", fired)
 	}
@@ -131,20 +125,21 @@ type heldOwner struct{ held []*Launch }
 
 func (o *heldOwner) ScheduleAnimation(l *Launch) { o.held = append(o.held, l) }
 
+func (o *heldOwner) AnimationClock() *Clock { return nil }
+
 func TestAnAnimationWaitsForItsOwnersClockAndStartsFromThere(t *testing.T) {
 	base := time.Unix(1000, 0)
 	now := base
-	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
 	var owner heldOwner
-	var c Clock
+	c := NewClock(func() time.Time { return now })
 	var seen []float64
 	Play(&owner, Animate(time.Second, func(p float64) { seen = append(seen, p) }).Easing(Linear))
 	if len(owner.held) != 1 || c.Active() {
 		t.Fatalf("the owner holds %d launches and the clock runs %v, want the launch held off every clock", len(owner.held), c.Active())
 	}
 	now = base.Add(time.Minute)
-	owner.held[0].Start(&c)
-	owner.held[0].Start(&c)
+	owner.held[0].Start(c)
+	owner.held[0].Start(c)
 	c.Tick(now.Add(500 * time.Millisecond))
 	if len(seen) != 1 || seen[0] != 0.5 {
 		t.Errorf("progress %v half a second after the owner started it, want one step at 0.5", seen)
@@ -153,13 +148,13 @@ func TestAnAnimationWaitsForItsOwnersClockAndStartsFromThere(t *testing.T) {
 
 func TestACancelledLaunchNeverStarts(t *testing.T) {
 	var owner heldOwner
-	var c Clock
+	c := NewClock(time.Now)
 	cancel := Start(&owner, time.Second, func(float64) {})
 	cancel()
 	if !owner.held[0].Cancelled() {
 		t.Error("the cancelled launch does not report it")
 	}
-	owner.held[0].Start(&c)
+	owner.held[0].Start(c)
 	if c.Active() {
 		t.Error("a launch cancelled while it waited started on the clock")
 	}

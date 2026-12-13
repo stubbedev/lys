@@ -106,7 +106,6 @@ func TestSpinnerAngleWraps(t *testing.T) {
 }
 
 func TestSpinnerPaint(t *testing.T) {
-	pinAnimClock(t)
 	cv := render.New(make([]byte, render.Stride(24)*24), render.Stride(24), 24, 24)
 
 	t.Run("at rest and mid-rotation", func(t *testing.T) {
@@ -248,7 +247,7 @@ func TestDetachedIndicatorsScheduleNoFrames(t *testing.T) {
 			l.AddClass("pulse")
 			card := NewBox(Column, 0, 0).Append(s, false).Append(l, false)
 			box := NewBox(Column, 0, 0).Append(card, false)
-			unhost := Host(box, &c.clock)
+			unhost := Host(box, c.clock)
 			defer func() { unhost() }()
 			layout(box, 200, 100)
 			if !c.step() {
@@ -269,7 +268,7 @@ func TestDetachedIndicatorsScheduleNoFrames(t *testing.T) {
 			if len(box.child) == 0 {
 				box.Append(card, false)
 			}
-			unhost = Host(box, &c.clock)
+			unhost = Host(box, c.clock)
 			layout(box, 200, 100)
 			if !c.scheduled() {
 				t.Error("attached again, the indicators did not resume")
@@ -288,7 +287,7 @@ func TestUnhostedTreeSchedulesNoFrames(t *testing.T) {
 	l.AddClass("pulse")
 	page := NewScroll(NewBox(Column, 0, 0).Append(s, false).Append(l, false))
 	layout(page, 200, 100)
-	AttachAnimations(&c.clock)
+	AttachAnimations(c.clock)
 	if c.scheduled() {
 		t.Error("a tree arranged without a host schedules frames")
 	}

@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -13,7 +12,7 @@ func idleSecondApp(t *testing.T) (*Application, *paintHarness) {
 	t.Helper()
 	second := idleBudgetApp(t)
 	idle := newPaintHarness(widget.NewBox(widget.Row, 0, 0), 200, 100)
-	idle.wnd.anim = &second.anim
+	idle.wnd.anim = second.anim
 	idle.frame()
 	second.windows = []*hostWindow{idle.wnd}
 	return second, idle
@@ -77,7 +76,7 @@ func TestAClosedApplicationsWidgetLaunchesNothingOnTheNext(t *testing.T) {
 			late := widget.NewBox(widget.Row, 0, 0)
 			root := widget.NewBox(widget.Column, 0, 0).Append(late, false)
 			h := newPaintHarness(root, 200, 100)
-			h.wnd.anim = &first.anim
+			h.wnd.anim = first.anim
 			first.windows = append(first.windows, h.wnd)
 			h.frame()
 			first.Close()
@@ -106,18 +105,17 @@ func TestAClosedApplicationsWidgetLaunchesNothingOnTheNext(t *testing.T) {
 
 func TestAWidgetBuiltBeforeItsApplicationAnimatesOnceItsWindowShowsIt(t *testing.T) {
 	now := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
 	early := widget.NewBox(widget.Row, 0, 0)
 	root := widget.NewBox(widget.Column, 0, 0).Append(early, false)
 	landed := 0.0
 	anim.Play(early, anim.Animate(100*time.Millisecond, func(p float64) { landed = p }).Easing(anim.Linear))
 
-	a := idleBudgetApp(t)
+	a := idleBudgetApp(t, pinnedClock(func() time.Time { return now }))
 	if a.Animating() {
 		t.Fatal("the application took an animation of a widget no window of its shows")
 	}
 	h := newPaintHarness(root, 200, 100)
-	h.wnd.anim = &a.anim
+	h.wnd.anim = a.anim
 	a.windows = []*hostWindow{h.wnd}
 	if err := a.tick(a.step, now); err != nil {
 		t.Fatal(err)
@@ -142,8 +140,7 @@ func TestAWidgetBuiltBeforeItsApplicationAnimatesOnceItsWindowShowsIt(t *testing
 
 func TestAnimatingHoldsForTheAnimationAndNoLonger(t *testing.T) {
 	now := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
-	a := idleBudgetApp(t)
+	a := idleBudgetApp(t, pinnedClock(func() time.Time { return now }))
 	if a.Animating() {
 		t.Fatal("a fresh application reports an animation")
 	}

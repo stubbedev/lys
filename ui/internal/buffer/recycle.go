@@ -7,8 +7,6 @@ import (
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wlr"
-
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 // RecycleFor is how long Dmabufs keeps a buffer a surface let go before
@@ -21,10 +19,20 @@ const RecycleFor = 10 * time.Second
 // surfaces let go, imported and with their targets, for RecycleFor:
 // a surface of the same size and modifiers made in that time takes one
 // back instead of waiting for an allocation and an import. It keeps at
-// most SurfaceBuffers, the oldest going first. The zero value is ready.
+// most SurfaceBuffers, the oldest going first. NewDmabufs makes one.
 type Dmabufs struct {
+	now    func() time.Time
 	kept   []*Buffer
 	closed bool
+}
+
+// NewDmabufs keeps the buffers let go for RecycleFor on the clock now
+// reads, the one Expire is handed instants of.
+func NewDmabufs(now func() time.Time) *Dmabufs {
+	if now == nil {
+		panic("buffer: NewDmabufs: nil time source")
+	}
+	return &Dmabufs{now: now}
 }
 
 // New returns a buffer of ext for modifiers mods: one let go of that
@@ -83,7 +91,7 @@ func (d *Dmabufs) keep(b *Buffer) bool {
 		d.kept = slices.Delete(d.kept, 0, 1)
 	}
 	b.busy, b.pinned, b.used, b.freed, b.pool = false, false, false, false, nil
-	b.keptAt = animclock.Now()
+	b.keptAt = d.now()
 	d.kept = append(d.kept, b)
 	return true
 }

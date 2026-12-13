@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+
+	"github.com/stubbedev/lys/ui/anim"
 )
 
 // TestDialogButtonRoles pins the role-aware key mapping: an explicit
@@ -40,7 +42,7 @@ func TestDialogButtonRoles(t *testing.T) {
 // the confirming application's palette only, deduped and most recent
 // first, capped.
 func TestPaletteScopedPerApplication(t *testing.T) {
-	one, two := &Application{}, &Application{}
+	one, two := &Application{anim: new(anim.Clock)}, &Application{anim: new(anim.Clock)}
 	red, green := render.RGB(255, 0, 0), render.RGB(0, 255, 0)
 
 	one.palette.remember(red)

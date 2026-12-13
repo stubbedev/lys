@@ -150,7 +150,9 @@ func dropIfIdle(t *treeTop) {
 	}
 }
 
-func (n *node) hostClock() *anim.Clock {
+// AnimationClock is the clock of the host whose tree holds the widget,
+// nil while no hosted tree holds it: anim.Owner.
+func (n *node) AnimationClock() *anim.Clock {
 	if t := lookupTop(topKey(n)); t != nil {
 		if h := t.host.Load(); h != nil {
 			return h.clock

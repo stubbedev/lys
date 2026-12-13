@@ -20,7 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 	"golang.org/x/sys/unix"
 
-	"github.com/stubbedev/lys/ui/internal/animclock"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
@@ -40,7 +40,7 @@ func TestRendererModes(t *testing.T) {
 		{mode: "vulkan", err: `LYS_UI_RENDERER="vulkan": want cpu, gpu or auto`},
 	} {
 		t.Setenv(rendererEnv, tc.mode)
-		a := &Application{sess: &wlsession.Session{}}
+		a := &Application{anim: new(anim.Clock), sess: &wlsession.Session{}}
 		r, err := a.renderer()
 		switch {
 		case r != nil:
@@ -77,7 +77,8 @@ func TestGPUFrameFailureFallsBackToCPU(t *testing.T) {
 		w := h.wnd
 		lost := errors.New("device lost")
 		w.renderer = &gpuRenderer{
-			name: dev.Name(), rec: render.NewRecorder(1, 1, 1, 1), required: required,
+			dmabufs: buffer.NewDmabufs(time.Now),
+			name:    dev.Name(), rec: render.NewRecorder(1, 1, 1, 1), required: required,
 			render: func(*render.List, *gpu.Target, []gpu.Carry, bool) (gpuFrame, error) { return gpuFrame{}, lost },
 		}
 		fakes := w.newBuffer
@@ -133,7 +134,7 @@ func TestReconnectReagreesRenderer(t *testing.T) {
 			}
 			t.Skipf("no GPU: %v", err)
 		}
-		a := &Application{sess: &wlsession.Session{}, gpu: &gpuRenderer{dev: dev, name: dev.Name(), required: required}, gpuTried: true}
+		a := &Application{anim: new(anim.Clock), sess: &wlsession.Session{}, gpu: &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), dev: dev, name: dev.Name(), required: required}, gpuTried: true}
 		err = a.reagreeRenderer()
 		switch {
 		case required && (err == nil || a.gpu == nil):
@@ -158,7 +159,7 @@ func TestRendererFallbackIsLogged(t *testing.T) {
 	var log bytes.Buffer
 	logutil.Set(slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	t.Cleanup(func() { logutil.Set(nil) })
-	a := &Application{sess: &wlsession.Session{}}
+	a := &Application{anim: new(anim.Clock), sess: &wlsession.Session{}}
 	for range 2 {
 		if r, err := a.renderer(); r != nil || err != nil {
 			t.Fatalf("renderer = %v, %v; want the CPU", r, err)
@@ -174,12 +175,12 @@ func TestRendererFallbackIsLogged(t *testing.T) {
 // fails the next buffer with the refusal (#365).
 func TestRefusedImportFallsBackToCPU(t *testing.T) {
 	refusal := errors.New("refused")
-	r := &gpuRenderer{name: "test"}
+	r := &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), name: "test"}
 	r.refuse(refusal)
 	if !r.Failed() {
 		t.Error("a refused import left the windows on the GPU")
 	}
-	r = &gpuRenderer{name: "test", required: true}
+	r = &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), name: "test", required: true}
 	r.refuse(refusal)
 	if r.Failed() {
 		t.Error("required GPU: a refused import sent the windows to the CPU")
@@ -214,7 +215,7 @@ func TestRefusedImportIsLoggedAsARefusal(t *testing.T) {
 	for _, named := range []bool{false, true} {
 		var log bytes.Buffer
 		logutil.Set(slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelInfo})))
-		r := &gpuRenderer{name: "llvmpipe", plan: rendererPlan{hasNode: named}}
+		r := &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), name: "llvmpipe", plan: rendererPlan{hasNode: named}}
 		r.refuse(errors.New("refused"))
 		r.refuse(errors.New("refused again"))
 		logutil.Set(nil)
@@ -303,7 +304,7 @@ func TestGPUReusedBufferCopiesForward(t *testing.T) {
 // ForgetImage drops a raster's GPU copy where there is a GPU and does
 // nothing on the CPU; a raster without an identity is a caller bug.
 func TestForgetImage(t *testing.T) {
-	a := &Application{}
+	a := &Application{anim: new(anim.Clock)}
 	a.ForgetImage(render.NewImageID())
 	defer func() {
 		if recover() == nil {
@@ -337,7 +338,7 @@ func TestGPUTrimWaitsForAnIdleDevice(t *testing.T) {
 	if ok, err := r.Frame(b, 120, nil, func(cv *render.Canvas) { cv.Clear(cv.Rect(), render.RGB(1, 2, 3)) }); ok != buffer.FrameDrawn || err != nil {
 		t.Fatalf("frame: %v, %v", ok, err)
 	}
-	a := &Application{gpu: r}
+	a := &Application{anim: new(anim.Clock), gpu: r}
 	a.armTrim()
 	if a.stopTrim == nil {
 		t.Fatal("a GPU frame armed no trim")
@@ -366,7 +367,8 @@ func TestAFrameTheGPURefusedStaysOwedAndWakesTheLoop(t *testing.T) {
 	var carried []gpu.Carry
 	var wakes []time.Duration
 	r := &gpuRenderer{
-		name: "test", rec: render.NewRecorder(1, 1, 1, 1), required: true,
+		dmabufs: buffer.NewDmabufs(time.Now),
+		name:    "test", rec: render.NewRecorder(1, 1, 1, 1), required: true,
 		wake: func(d time.Duration) { wakes = append(wakes, d) },
 		render: func(_ *render.List, _ *gpu.Target, carry []gpu.Carry, _ bool) (gpuFrame, error) {
 			carried = append(carried[:0], carry...)
@@ -446,7 +448,7 @@ func TestAFrameTheGPURefusedStaysOwedAndWakesTheLoop(t *testing.T) {
 }
 
 func deviceRenderer(dev *gpu.Device) *gpuRenderer {
-	r := &gpuRenderer{dev: dev, name: dev.Name(), rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {}}
+	r := &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), dev: dev, name: dev.Name(), rec: render.NewRecorder(1, 1, 1, 1), wake: func(time.Duration) {}}
 	r.render, r.prepare, r.video = r.deviceFrame, r.deviceTarget, r.deviceVideo
 	return r
 }
@@ -481,7 +483,7 @@ func openPreparedRenderer(t *testing.T) *gpuRenderer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := openRenderer(rendererPlan{imports: mods})
+	r, err := openRenderer(rendererPlan{imports: mods, now: time.Now})
 	if err != nil {
 		if gputest.Enabled() {
 			t.Fatal(err)
@@ -500,11 +502,11 @@ func TestAWidgetFirstOpenedAndFirstClickedAwayBuildsNoPipelineInsideItsFrame(t *
 	r := openPreparedRenderer(t)
 	dev := r.dev
 	base := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return base }))
 	const w, hgt = 40, 30
 	leaf := &countingLeaf{}
 	rev := widget.NewRevealer(leaf)
 	h := newPaintHarness(rev, w, hgt)
+	h.pinClock(func() time.Time { return base })
 	wnd := h.wnd
 	wnd.renderer = r
 	wnd.newBuffer = func(buffer.Extent) (*buffer.Buffer, error) {
@@ -667,7 +669,7 @@ func TestATargetIsAllocatedOffTheLoopAndLandsThroughIt(t *testing.T) {
 	} else {
 		r.prepare = func(w, h int, _ []fourcc.Modifier) (*gpu.Target, error) { return dev.PrepareOffscreen(w, h) }
 	}
-	a := &Application{gpu: r}
+	a := &Application{anim: new(anim.Clock), gpu: r}
 	var got *gpu.Target
 	answers := 0
 	r.allocate(64, 32, nil, func(tg *gpu.Target, err error) {

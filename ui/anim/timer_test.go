@@ -3,12 +3,10 @@ package anim
 import (
 	"testing"
 	"time"
-
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 type timerRig struct {
-	clock Clock
+	clock *Clock
 	now   time.Time
 	fired []time.Time
 	timer Timer
@@ -17,8 +15,8 @@ type timerRig struct {
 func newTimerRig(t *testing.T) *timerRig {
 	t.Helper()
 	r := &timerRig{now: time.Unix(1750000000, 0)}
-	t.Cleanup(animclock.SetClock(func() time.Time { return r.now }))
-	r.timer.Bind(&r.clock, func() { r.fired = append(r.fired, r.now) })
+	r.clock = NewClock(func() time.Time { return r.now })
+	r.timer.Bind(r.clock, func() { r.fired = append(r.fired, r.now) })
 	return r
 }
 
@@ -120,7 +118,7 @@ func TestTimerRestartBeforeBindPanics(t *testing.T) {
 func TestATimerRearmedFromItsCallbackAllocatesNothing(t *testing.T) {
 	r := newTimerRig(t)
 	fires := 0
-	r.timer.Bind(&r.clock, func() {
+	r.timer.Bind(r.clock, func() {
 		fires++
 		r.timer.Restart(100 * time.Millisecond)
 	})
@@ -161,8 +159,8 @@ func TestATimerStoppedByAnotherInTheSameTickDoesNotFire(t *testing.T) {
 	r := newTimerRig(t)
 	var other Timer
 	otherFired := false
-	other.Bind(&r.clock, func() { otherFired = true })
-	r.timer.Bind(&r.clock, func() { other.Stop() })
+	other.Bind(r.clock, func() { otherFired = true })
+	r.timer.Bind(r.clock, func() { other.Stop() })
 	r.timer.Restart(100 * time.Millisecond)
 	other.Restart(100 * time.Millisecond)
 	r.settle()
@@ -193,9 +191,27 @@ func TestATimerWaitsForItsOwnersClock(t *testing.T) {
 	r.timer.Restart(200 * time.Millisecond)
 	start := r.now
 	for _, l := range o.held {
-		l.Start(&r.clock)
+		l.Start(r.clock)
 	}
 	if wakes := r.settle(); wakes != 1 || len(r.fired) != 1 || r.fired[0] != start.Add(200*time.Millisecond) {
 		t.Errorf("woke %d times and fired at %v, want once at %v", wakes, r.fired, start.Add(200*time.Millisecond))
+	}
+}
+
+func TestATimerRestartedBeforeItsOwnerHasAClockCountsFromThatClock(t *testing.T) {
+	r := newTimerRig(t)
+	o := &heldOwner{}
+	r.timer.Bind(o, func() { r.fired = append(r.fired, r.now) })
+	r.timer.Restart(200 * time.Millisecond)
+	r.now = r.now.Add(time.Second)
+	attached := r.now
+	for _, l := range o.held {
+		l.Start(r.clock)
+	}
+	if !r.timer.Pending() {
+		t.Fatal("the timer fired as its owner's clock took it, before its 200ms on that clock")
+	}
+	if wakes := r.settle(); wakes != 1 || len(r.fired) != 1 || r.fired[0] != attached.Add(200*time.Millisecond) {
+		t.Errorf("woke %d times and fired at %v, want once at %v, 200ms after the clock took it", wakes, r.fired, attached.Add(200*time.Millisecond))
 	}
 }

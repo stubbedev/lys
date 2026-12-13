@@ -43,9 +43,9 @@ func statefulIconTheme(t *testing.T) {
 }
 
 func TestAnIconSwitchedToAnotherStatefulIconStartsInItsInitialState(t *testing.T) {
-	pinnedClock(t)
 	statefulIconTheme(t)
 	w := NewThemeIcon("toggle-symbolic", 16)
+	hostPinned(t, w)
 	paintIcon(w, 16, 1, 1)
 	w.SetIconState("on")
 	paintIcon(w, 16, 1, 1)
@@ -75,9 +75,9 @@ func TestAnIconSwitchedToAnotherStatefulIconStartsInItsInitialState(t *testing.T
 }
 
 func TestAnIconSetToItsOwnNameKeepsItsState(t *testing.T) {
-	pinnedClock(t)
 	statefulIconTheme(t)
 	w := NewThemeIcon("levels-symbolic", 16)
+	hostPinned(t, w)
 	paintIcon(w, 16, 1, 1)
 	w.SetIconState("high")
 	w.SetThemeName("levels-symbolic")

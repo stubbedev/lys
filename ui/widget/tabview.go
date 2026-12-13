@@ -399,7 +399,7 @@ func tabPageByID(id uint64) *TabPage {
 
 func pageDroppedOn(v *TabView, id uint64) *TabPage {
 	p := tabPageByID(id)
-	if p == nil || p.view == nil || p.view.hostClock() != v.hostClock() {
+	if p == nil || p.view == nil || p.view.AnimationClock() != v.AnimationClock() {
 		return nil
 	}
 	return p

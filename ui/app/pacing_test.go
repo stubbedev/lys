@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -24,11 +23,10 @@ type pacingRig struct {
 func newPacingRig(t *testing.T) *pacingRig {
 	t.Helper()
 	r := &pacingRig{t: t, now: time.Unix(1000, 0)}
-	t.Cleanup(animclock.SetClock(func() time.Time { return r.now }))
 	area := widget.NewDrawingArea(64, 48)
 	r.h = newPaintHarness(area, 64, 48)
 	r.h.surf.withholdFrames = true
-	r.a = NewTestApplication(t, &wlsession.Session{})
+	r.a = NewTestApplication(t, &wlsession.Session{}, pinnedClock(func() time.Time { return r.now }))
 	r.a.step = func() error { return nil }
 	r.a.wake = func(time.Duration) {}
 	r.a.arm = func(at time.Time) {
@@ -38,7 +36,7 @@ func newPacingRig(t *testing.T) *pacingRig {
 		}
 	}
 	r.a.windows = []*hostWindow{r.h.wnd}
-	r.h.wnd.anim = &r.a.anim
+	r.h.wnd.anim = r.a.anim
 	return r
 }
 

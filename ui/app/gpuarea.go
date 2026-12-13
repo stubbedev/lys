@@ -16,7 +16,6 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/wlr"
 
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/framepace"
 	"github.com/stubbedev/lys/ui/internal/presentpace"
@@ -71,7 +70,7 @@ func (a *Application) gpuSurfaceFor(area *widget.GPUArea) (widget.GPUSurface, er
 		ss.destroy()
 		return nil, fmt.Errorf("app: GPUArea: %w", err)
 	}
-	s := &gpuSurface{app: a, hw: hw, area: area, subsurface: ss, scale: sc}
+	s := &gpuSurface{app: a, hw: hw, area: area, subsurface: ss, scale: sc, pacing: presentpace.NewSurface(hw.anim.Now)}
 	s.pacing.Follow(a.sess, ss.surf)
 	hw.gpu = append(hw.gpu, s)
 	debug.Log("frame", "GPUArea surface %d below %d", ss.surf.Id(), parent.Id())
@@ -169,7 +168,7 @@ func (s *gpuSurface) deliver() {
 	if s.closed || s.bounds.Empty() || s.area.OnFrame == nil {
 		return
 	}
-	s.plan, s.planned = s.pacing.Pacer.Begin(animclock.Now()), true
+	s.plan, s.planned = s.pacing.Pacer.Begin(s.hw.anim.Now()), true
 	s.area.OnFrame(widget.GPUFrame{Size: s.deviceSize()})
 }
 
@@ -196,7 +195,7 @@ func (s *gpuSurface) HandleCallbackDone(ev wl.CallbackDoneEvent) {
 	ev.C.Unregister()
 	s.armed = false
 	if !s.owed {
-		s.offer(animclock.Now())
+		s.offer(s.hw.anim.Now())
 	}
 }
 
@@ -229,7 +228,7 @@ func (s *gpuSurface) commit(b *wl.Buffer, w, h int) error {
 	}
 	if s.planned {
 		s.planned = false
-		s.pacing.Pacer.Committed(&s.plan, animclock.Now())
+		s.pacing.Pacer.Committed(&s.plan, s.hw.anim.Now())
 		if feedback != nil {
 			feedback.Plan(s.plan)
 		}

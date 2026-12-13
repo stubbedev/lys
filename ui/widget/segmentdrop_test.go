@@ -41,7 +41,7 @@ func newDropRig(t *testing.T, edge BarEdge, n int) *dropRig {
 func (r *dropRig) frame() {
 	SizeWithin(r.bar, Size{W: r.w, H: r.h})
 	r.bar.Arrange(render.Rect{W: r.w, H: r.h})
-	AttachAnimations(&r.clock.clock)
+	AttachAnimations(r.clock.clock)
 	CollectDamage(r.bar)
 }
 
@@ -507,7 +507,7 @@ func TestDropRidesAScrollStep(t *testing.T) {
 	frame := func() ([]render.Rect, []ScrollMove) {
 		SizeWithin(root, Size{W: 200, H: 200})
 		root.Arrange(render.Rect{W: 200, H: 200})
-		AttachAnimations(&clock.clock)
+		AttachAnimations(clock.clock)
 		rects, moves, _ := damage.CollectFrame(root)
 		return rects, moves
 	}

@@ -5,19 +5,18 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
 func TestClosedWindowStopsItsAnimations(t *testing.T) {
 	t.Setenv(rendererEnv, "cpu")
 	now := time.Unix(1750000000, 0)
-	t.Cleanup(animclock.SetClock(func() time.Time { return now }))
 	spinner := widget.NewSpinner(24)
 	spinner.SetSpinning(true)
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.Append(spinner, false)
 	h := newPaintHarness(root, 120, 80)
+	h.pinClock(func() time.Time { return now })
 	h.frame()
 	if !h.wnd.anim.Active() {
 		t.Fatal("a spinner in a drawn window schedules no frame")

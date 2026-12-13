@@ -781,9 +781,9 @@ func (a *Application) OpenPopover(host Host, cfg PopoverConfig) (*Popover, error
 	if parent != nil {
 		_, basePlaced = a.originOf(parent)
 	}
-	pcfg.NoEnter = basePlaced && widget.SharedMorphPending(cfg.Content, &a.anim)
+	pcfg.NoEnter = basePlaced && widget.SharedMorphPending(cfg.Content, a.anim)
 	pcfg.Kind = popoverMotion(cfg)
-	pop, err := popup.New(a.sess, &a.anim, pcfg)
+	pop, err := popup.New(a.sess, a.anim, pcfg)
 	if err != nil {
 		restoreKeys()
 		unanchor()
@@ -1148,7 +1148,7 @@ func (a *Application) drivePopovers(now time.Time) error {
 			op.pop.MarkFrame()
 		}
 		if !a.stalled && !op.holdsFirstFrame(now) {
-			op.hostForFirstFrame(&a.anim)
+			op.hostForFirstFrame(a.anim)
 			if _, err := op.painter.Pass(now); err != nil {
 				return fmt.Errorf("app: popover paint: %w", err)
 			}

@@ -6,7 +6,6 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/internal/animclock"
 )
 
 const (
@@ -40,10 +39,17 @@ type kinetic struct {
 	cancel anim.Cancel
 }
 
-// sample records a delta of the gesture in flight, stopping any glide.
-func (k *kinetic) sample(dx, dy float64) {
+// sample records a delta of the gesture in flight on owner's clock,
+// stopping any glide. An owner with no clock is in no window, where
+// nothing glides, and forgets the gesture.
+func (k *kinetic) sample(owner anim.Owner, dx, dy float64) {
 	k.halt()
-	k.ring[k.n%kineticSamples] = kineticSample{animclock.Now(), [2]float64{dx, dy}}
+	clock := owner.AnimationClock()
+	if clock == nil {
+		k.n = 0
+		return
+	}
+	k.ring[k.n%kineticSamples] = kineticSample{clock.Now(), [2]float64{dx, dy}}
 	k.n++
 }
 
@@ -64,8 +70,7 @@ func (k *kinetic) stop() {
 
 // velocity is the gesture's recent speed per axis in pixels per second:
 // the deltas inside the window over the time they span.
-func (k *kinetic) velocity() [2]float64 {
-	now := animclock.Now()
+func (k *kinetic) velocity(now time.Time) [2]float64 {
 	var sum [2]float64
 	var first time.Time
 	count := 0
@@ -94,7 +99,13 @@ func (k *kinetic) velocity() [2]float64 {
 // (an edge), which ends the glide. done runs when the glide stops,
 // however it stopped short of being halted.
 func (k *kinetic) fling(owner anim.Owner, move func(dx, dy float64) bool, done func()) {
-	v := k.velocity()
+	clock := owner.AnimationClock()
+	if clock == nil {
+		k.n = 0
+		done()
+		return
+	}
+	v := k.velocity(clock.Now())
 	k.n = 0
 	speed := gomath.Hypot(v[0], v[1])
 	if speed < kineticMinSpeed {

@@ -63,7 +63,7 @@ func TestTouchTapAndCancel(t *testing.T) {
 func TestTouchLongPress(t *testing.T) {
 	c := pinAnimClock(t)
 	probe := &gestureProbe{kind: GestureLongPress}
-	tr := touchFixture(probe, &c.clock)
+	tr := touchFixture(probe, c.clock)
 	tr.Down(1, Point{X: 50, Y: 50})
 	c.set(c.now().Add(longPressDelay + time.Millisecond))
 	c.drive()
@@ -102,9 +102,9 @@ func TestTouchPinch(t *testing.T) {
 // Without a pinch claimer two fingers scroll: content follows the
 // fingers, and the lift hands the gesture to the kinetic glide.
 func TestTouchTwoFingerScroll(t *testing.T) {
-	pinAnimClock(t)
+	c := pinAnimClock(t)
 	s := NewScroll(NewSpacer(200, 2000))
-	tr := touchFixture(s, new(anim.Clock))
+	tr := touchFixture(s, c.clock)
 	s.SetOffset(0, 500)
 	tr.Down(1, Point{X: 80, Y: 100})
 	tr.Down(2, Point{X: 120, Y: 100})
@@ -121,7 +121,6 @@ func TestTouchTwoFingerScroll(t *testing.T) {
 
 // A touchpad swipe pans a carousel and snaps.
 func TestCarouselSwipe(t *testing.T) {
-	pinAnimClock(t)
 	face := goldenFace(t)
 	car := NewCarousel(face, 14)
 	for range 3 {
@@ -144,7 +143,7 @@ func TestATouchDownAllocatesNothing(t *testing.T) {
 	c := pinAnimClock(t)
 	b := NewButton(NewLabel(goldenFace(t), 14, "Tap", DarkTheme().Text), 8, 4)
 	c.host(t, b)
-	tr := touchFixture(b, &c.clock)
+	tr := touchFixture(b, c.clock)
 	tap := func() {
 		tr.Down(1, Point{X: 10, Y: 10})
 		tr.Up(1)

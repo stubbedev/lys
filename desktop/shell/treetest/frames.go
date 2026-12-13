@@ -17,7 +17,6 @@ import (
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/anim"
-	"github.com/stubbedev/lys/ui/anim/animtest"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -66,9 +65,9 @@ func (s ReportSize) Tag(mode DrawMode) string {
 // draws them: layout, the damage drain, each scroll move at a whole
 // device step copied in place, and the owed regions painted over the
 // window background. Every frame is one refresh at 120 Hz on a clock
-// the drivers of a test share and animations read (animtest.PinClock),
-// so an animation lands at the same frame on every run, however slow
-// the machine; a timer handed to After fires once its frame comes. A
+// the drivers of a test share and the tree's animations run on, so an
+// animation lands at the same frame on every run, however slow the
+// machine; a timer handed to After fires once its frame comes. A
 // test that starts a driver must not run in parallel with another.
 type Frames struct {
 	root widget.Widget
@@ -167,7 +166,7 @@ func (f FrameStat) CPU() time.Duration {
 }
 
 // frameClock is the time the drivers of the running test draw at, in
-// Unix nanoseconds, and whether a test pinned the animations to it.
+// Unix nanoseconds, and whether a running test started it.
 var frameClock struct {
 	ns     atomic.Int64
 	pinned atomic.Bool
@@ -178,12 +177,10 @@ func frameNow() time.Time {
 	return time.Unix(0, frameClock.ns.Load())
 }
 
-// PinFrameClock pins the animations to the frame clock for t, unless a
-// test still running pinned them, starting it no earlier than now.
-// Start calls it; a test calls it first when it builds the tree before
-// it starts a driver, so what the build launches (a CSS animation, a
-// tween a first reading starts) runs on the frame clock from its first
-// instant and lands at the same frame on every run.
+// PinFrameClock starts the frame clock for t no earlier than now, unless
+// a test still running started it. Start calls it; what a tree launches
+// before its driver starts waits for the driver's clock, and starts on
+// it once Start hosts the tree.
 func PinFrameClock(t testing.TB) {
 	t.Helper()
 	if !frameClock.pinned.CompareAndSwap(false, true) {
@@ -196,13 +193,12 @@ func PinFrameClock(t testing.TB) {
 			break
 		}
 	}
-	animtest.PinClock(t, frameNow)
 	t.Cleanup(func() { frameClock.pinned.Store(false) })
 }
 
 // NewFrames is a driver drawing in mode. Host a tree with Start.
 func NewFrames(mode DrawMode) *Frames {
-	return &Frames{mode: mode, clock: new(anim.Clock)}
+	return &Frames{mode: mode, clock: anim.NewClock(frameNow)}
 }
 
 // Now is the driver's time.
