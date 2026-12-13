@@ -12,8 +12,9 @@ import (
 // they stay off the UI loop - and talks to the surface over a command
 // channel in and delivered closures out.
 
-// engineCmd is a surface -> engine command.
-type engineCmd interface{ isEngineCmd() }
+// engineCmd is a surface -> engine command, which the actor runs on
+// its goroutine.
+type engineCmd interface{ run(r *actorRun) }
 
 type (
 	cmdSetQuery struct{ query string }
@@ -37,15 +38,54 @@ type (
 	}
 )
 
-func (cmdSetQuery) isEngineCmd()      {}
-func (cmdActivate) isEngineCmd()      {}
-func (cmdActivateMulti) isEngineCmd() {}
-func (cmdDelete) isEngineCmd()        {}
-func (cmdModeNext) isEngineCmd()      {}
-func (cmdModePrevious) isEngineCmd()  {}
-func (cmdModeTo) isEngineCmd()        {}
-func (cmdModeComplete) isEngineCmd()  {}
-func (cmdPreview) isEngineCmd()       {}
+func (c cmdSetQuery) run(r *actorRun) {
+	qctx, done, ok := r.a.startQuery(r.ctx)
+	if !ok {
+		return
+	}
+	r.sess.SetQuery(qctx, c.query)
+	superseded := qctx.Err() != nil
+	done()
+	if !superseded {
+		r.pushMatches()
+	}
+}
+
+func (c cmdActivate) run(r *actorRun) { r.dispatch(r.sess.Activate(r.ctx, c.target, c.kind)) }
+
+func (c cmdActivateMulti) run(r *actorRun) { r.dispatch(r.sess.ActivateMany(r.ctx, c.indices)) }
+
+func (c cmdDelete) run(r *actorRun) { r.dispatch(r.sess.Delete(r.ctx, c.index)) }
+
+func (cmdModeNext) run(r *actorRun) {
+	r.sess.SwitchNext(r.ctx)
+	r.refresh()
+}
+
+func (cmdModePrevious) run(r *actorRun) {
+	r.sess.SwitchPrevious(r.ctx)
+	r.refresh()
+}
+
+func (c cmdModeTo) run(r *actorRun) {
+	r.sess.SwitchTo(r.ctx, c.index)
+	r.refresh()
+}
+
+func (c cmdPreview) run(r *actorRun) {
+	p, ok := r.sess.RowPreview(c.index)
+	ev := enginePreview{key: c.key, preview: p, ok: ok}
+	r.out.deliver(func() { r.out.sink.onPreview(ev) })
+}
+
+func (cmdModeComplete) run(r *actorRun) {
+	if r.sess.Completing() {
+		r.sess.CancelCompleter(r.ctx)
+	} else if !r.sess.OpenCompleter(r.ctx) {
+		return
+	}
+	r.refresh()
+}
 
 // engineState is a (re)loaded mode's state for the surface.
 type engineState struct {
@@ -109,13 +149,26 @@ type actor struct {
 	cancel   context.CancelFunc
 }
 
-// startActor runs the session's engine on a goroutine spawn starts,
-// mode initial loaded and matched against query before the first
-// matches go out; deliver hops onto the UI loop.
-func startActor(spawn func(func()), sess *engine.Session, initial int, query string, sink engineSink, deliver func(func())) *actor {
+// actorStart is where a session starts: the mode loaded and the query
+// matched before the first matches go out.
+type actorStart struct {
+	mode  int
+	query string
+}
+
+// actorOut is where the actor's events go: sink, reached through
+// deliver, which hops onto the UI loop.
+type actorOut struct {
+	sink    engineSink
+	deliver func(func())
+}
+
+// startActor runs the session's engine on a goroutine spawn starts.
+func startActor(spawn func(func()), sess *engine.Session, start actorStart, out actorOut) *actor {
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &actor{wake: make(chan struct{}, 1), cancel: cancel}
-	spawn(func() { a.run(ctx, sess, initial, query, sink, deliver) })
+	r := &actorRun{a: a, ctx: ctx, sess: sess, out: out}
+	spawn(func() { r.run(start) })
 	return a
 }
 
@@ -174,84 +227,62 @@ func (a *actor) stop() {
 	a.cancel()
 }
 
-func (a *actor) run(ctx context.Context, sess *engine.Session, initial int, query string, sink engineSink, deliver func(func())) {
-	sendState := func(afterActivate bool) {
-		st := sess.State()
-		ev := engineState{
-			prompt: st.Prompt, message: st.Message, activeMode: sess.ActiveIndex(), modeNames: sess.ModeNames(),
-			multi: st.MultiSelect, afterActivate: afterActivate, keepFilter: st.KeepFilter,
-			keepSelection: st.KeepSelection, newSelection: st.NewSelection, password: st.Password,
-			previews: sess.Previews(),
-		}
-		deliver(func() { sink.onState(ev) })
+// actorRun is one actor's goroutine: the session it owns and where
+// its events go.
+type actorRun struct {
+	a    *actor
+	ctx  context.Context
+	sess *engine.Session
+	out  actorOut
+}
+
+func (r *actorRun) run(start actorStart) {
+	r.sess.SwitchTo(r.ctx, start.mode)
+	if start.query != "" {
+		r.sess.SetQuery(r.ctx, start.query)
 	}
-	pushMatches := func() {
-		ev := engineMatches{items: sess.Items(), matched: sess.Matched()}
-		deliver(func() { sink.onMatches(ev) })
-	}
-	dispatch := func(action engine.Action) {
-		if _, nothing := action.(engine.ActionNothing); nothing {
-			// The session already resolved reloads and switches; refresh
-			// the surface on anything non-terminal.
-			sendState(true)
-			pushMatches()
-			return
-		}
-		deliver(func() { sink.onAction(action) })
-	}
-	sess.SwitchTo(ctx, initial)
-	if query != "" {
-		sess.SetQuery(ctx, query)
-	}
-	sendState(false)
-	pushMatches()
+	r.refresh()
 	for {
-		cmd, ok := a.next(ctx)
+		cmd, ok := r.a.next(r.ctx)
 		if !ok {
 			return
 		}
-		switch c := cmd.(type) {
-		case cmdSetQuery:
-			qctx, done, ok := a.startQuery(ctx)
-			if !ok {
-				continue
-			}
-			sess.SetQuery(qctx, c.query)
-			superseded := qctx.Err() != nil
-			done()
-			if !superseded {
-				pushMatches()
-			}
-		case cmdActivate:
-			dispatch(sess.Activate(ctx, c.target, c.kind))
-		case cmdActivateMulti:
-			dispatch(sess.ActivateMany(ctx, c.indices))
-		case cmdDelete:
-			dispatch(sess.Delete(ctx, c.index))
-		case cmdModeNext:
-			sess.SwitchNext(ctx)
-			sendState(false)
-			pushMatches()
-		case cmdModePrevious:
-			sess.SwitchPrevious(ctx)
-			sendState(false)
-			pushMatches()
-		case cmdModeTo:
-			sess.SwitchTo(ctx, c.index)
-			sendState(false)
-			pushMatches()
-		case cmdPreview:
-			p, ok := sess.RowPreview(c.index)
-			ev := enginePreview{key: c.key, preview: p, ok: ok}
-			deliver(func() { sink.onPreview(ev) })
-		case cmdModeComplete:
-			if sess.Completing() {
-				sess.CancelCompleter(ctx)
-			} else if !sess.OpenCompleter(ctx) {
-				continue
-			}
-			sendState(false)
-			pushMatches()
-		}
+		cmd.run(r)
 	}
+}
+
+// sendState sends the session's state; afterActivate marks the reload
+// of an activation.
+func (r *actorRun) sendState(afterActivate bool) {
+	st := r.sess.State()
+	ev := engineState{
+		prompt: st.Prompt, message: st.Message, activeMode: r.sess.ActiveIndex(), modeNames: r.sess.ModeNames(),
+		multi: st.MultiSelect, afterActivate: afterActivate, keepFilter: st.KeepFilter,
+		keepSelection: st.KeepSelection, newSelection: st.NewSelection, password: st.Password,
+		previews: r.sess.Previews(),
+	}
+	r.out.deliver(func() { r.out.sink.onState(ev) })
+}
+
+func (r *actorRun) pushMatches() {
+	ev := engineMatches{items: r.sess.Items(), matched: r.sess.Matched()}
+	r.out.deliver(func() { r.out.sink.onMatches(ev) })
+}
+
+// refresh sends the state and the matches after a mode change.
+func (r *actorRun) refresh() {
+	r.sendState(false)
+	r.pushMatches()
+}
+
+// dispatch hands a terminal action to the surface, or refreshes it.
+func (r *actorRun) dispatch(action engine.Action) {
+	if _, nothing := action.(engine.ActionNothing); nothing {
+		// The session already resolved reloads and switches; refresh
+		// the surface on anything non-terminal.
+		r.sendState(true)
+		r.pushMatches()
+		return
+	}
+	r.out.deliver(func() { r.out.sink.onAction(action) })
 }

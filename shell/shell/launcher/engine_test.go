@@ -69,7 +69,7 @@ func TestANewerQueryEndsTheOneInFlight(t *testing.T) {
 	}
 	sink := &matchSink{}
 	var wg sync.WaitGroup
-	a := startActor(wg.Go, sess, 0, "", sink, func(fn func()) { fn() })
+	a := startActor(wg.Go, sess, actorStart{}, actorOut{sink: sink, deliver: func(fn func()) { fn() }})
 	defer func() {
 		a.stop()
 		wg.Wait()
@@ -105,7 +105,7 @@ func TestTheFirstMatchesAnswerTheQueryTheActorStartsWith(t *testing.T) {
 			}
 			sink := &matchSink{}
 			var wg sync.WaitGroup
-			a := startActor(wg.Go, sess, 0, tc.query, sink, func(fn func()) { fn() })
+			a := startActor(wg.Go, sess, actorStart{query: tc.query}, actorOut{sink: sink, deliver: func(fn func()) { fn() }})
 			defer func() {
 				a.stop()
 				wg.Wait()

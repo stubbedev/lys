@@ -388,7 +388,7 @@ func (s *Surface) openSession(sess *launcheripc.Session) {
 	s.sel = -1
 	s.cur = a
 	if esess != nil {
-		a.act = startActor(s.work.Go, esess, setup.initialMode, deref(setup.ui.filter, ""), &sessionSink{s: s, a: a}, s.d.Invoke)
+		a.act = startActor(s.work.Go, esess, actorStart{mode: setup.initialMode, query: deref(setup.ui.filter, "")}, actorOut{sink: &sessionSink{s: s, a: a}, deliver: s.d.Invoke})
 	}
 	a.views = s.buildViews(a)
 	if a.dump {
