@@ -35,33 +35,51 @@ func launcherActionLabel(action string) string {
 
 type launcherBindings struct {
 	*widget.Box
-	k        *kit
-	slot     slot
+	k      *kit
+	slot   slot
+	input  launcherInput
+	rows   []func()
+	resets []resetButton
+}
+
+// launcherInput is what a launcher binding is made with: its actions'
+// default bindings, the editor picking an action's first binding, and
+// how a binding's parts read.
+type launcherInput struct {
 	defaults []config.LauncherBinding
-	mouse    bool
-	rows     []func()
-	resets   []resetButton
+	pick     func(b *launcherBindings, d config.LauncherBinding) (widget.Widget, func(first string))
+	labels   func(parts []string) []string
 }
 
 var (
-	launcherKeysRow  = launcherBindingsRow(config.LauncherDefaultKeybindings, false)
-	launcherMouseRow = launcherBindingsRow(config.LauncherDefaultMouseBindings, true)
+	launcherKeyInput = launcherInput{
+		defaults: config.LauncherDefaultKeybindings,
+		pick:     (*launcherBindings).keyRecorder,
+		labels:   func(parts []string) []string { return parts },
+	}
+	launcherMouseInput = launcherInput{
+		defaults: config.LauncherDefaultMouseBindings,
+		pick:     (*launcherBindings).mousePick,
+		labels:   launcherMouseLabels,
+	}
+	launcherKeysRow  = launcherBindingsRow(launcherKeyInput)
+	launcherMouseRow = launcherBindingsRow(launcherMouseInput)
 )
 
-func launcherBindingsRow(defaults []config.LauncherBinding, mouse bool) rowOpt {
+func launcherBindingsRow(input launcherInput) rowOpt {
 	return func(r *rowSpec) {
 		r.fullWidth = true
 		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			return newLauncherBindings(k, s, defaults, mouse)
+			return newLauncherBindings(k, s, input)
 		}
 	}
 }
 
-func newLauncherBindings(k *kit, s slot, defaults []config.LauncherBinding, mouse bool) *launcherBindings {
-	b := &launcherBindings{Box: gapBox(widget.Column), k: k, slot: s, defaults: defaults, mouse: mouse}
+func newLauncherBindings(k *kit, s slot, input launcherInput) *launcherBindings {
+	b := &launcherBindings{Box: gapBox(widget.Column), k: k, slot: s, input: input}
 	b.AddClass("launcher-bindings")
 	list := widget.NewItemGroup()
-	for _, d := range defaults {
+	for _, d := range input.defaults {
 		list.Append(b.row(d))
 	}
 	b.Append(list, false)
@@ -97,13 +115,7 @@ func (b *launcherBindings) write(action string, keys *string) {
 func (b *launcherBindings) row(d config.LauncherBinding) widget.Widget {
 	reset := b.k.resetButton("settings-launcher-kb-reset", func() { b.write(d.Action, nil) })
 	b.resets = append(b.resets, reset)
-	var editor widget.Widget
-	var sync func(first string)
-	if b.mouse {
-		editor, sync = b.mousePick(d)
-	} else {
-		editor, sync = b.keyRecorder(d)
-	}
+	editor, sync := b.input.pick(b, d)
 	row := b.k.row(launcherActionLabel(d.Action), "").withActions(reset.Button).withControl(editor)
 	also := gapBox(widget.Row)
 	row.AddDetail(also)
@@ -182,11 +194,7 @@ func (b *launcherBindings) mousePick(d config.LauncherBinding) (widget.Widget, f
 func (b *launcherBindings) showAlso(also *widget.Box, more []string) {
 	also.AppendAligned(b.k.label(locale.T().Get("settings-launcher-kb-also"), css.Caption, css.DimLabel), false, widget.AlignCenter)
 	for _, key := range more {
-		labels := keys.Rofi.Labels(strings.TrimSpace(key))
-		if b.mouse {
-			labels = launcherMouseLabels(labels)
-		}
-		also.AppendAligned(b.k.keycaps(labels), false, widget.AlignCenter)
+		also.AppendAligned(b.k.keycaps(b.input.labels(keys.Rofi.Labels(strings.TrimSpace(key)))), false, widget.AlignCenter)
 	}
 }
 
