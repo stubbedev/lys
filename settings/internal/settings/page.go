@@ -150,7 +150,7 @@ func buildPageIn(k *kit, spec pageSpec, landing pageLanding) *settingsPage {
 		if len(s.rows) == 0 && len(s.links) == 0 {
 			continue
 		}
-		content.Append(p.placeSection(spec, s, be, conditional), false)
+		content.Append(p.placeSection(sectionPlan{page: spec, section: s, be: be, conditional: conditional}), false)
 	}
 	if landing == landWhole {
 		p.landAll()
@@ -177,11 +177,21 @@ func buildPageIn(k *kit, spec pageSpec, landing pageLanding) *settingsPage {
 	return p
 }
 
+// sectionPlan is what a section is built from: its page's spec and its
+// own, the backend its rows read and write, and what a change of one
+// runs.
+type sectionPlan struct {
+	page        pageSpec
+	section     sectionSpec
+	be          backend
+	conditional func()
+}
+
 // placeSection holds a section out of the tree until the layout reaches
 // it.
-func (p *settingsPage) placeSection(spec pageSpec, s sectionSpec, be backend, conditional func()) *pagePlace {
+func (p *settingsPage) placeSection(plan sectionPlan) *pagePlace {
 	return p.place(func(box *widget.Box) {
-		if section := p.buildSection(spec, s, be, conditional, box); section != nil {
+		if section := p.buildSection(plan, box); section != nil {
 			box.Append(section, false)
 		}
 	})
@@ -192,8 +202,8 @@ func (p *settingsPage) placeSection(spec pageSpec, s sectionSpec, be backend, co
 // after its links is none. A folded section's rows take their places in
 // the page's targets now and build the first time its disclosure opens,
 // so the frame that shows the page pays for its header alone.
-func (p *settingsPage) buildSection(spec pageSpec, s sectionSpec, be backend, conditional func(), box shownBox) *widget.Box {
-	k := p.k
+func (p *settingsPage) buildSection(plan sectionPlan, box shownBox) *widget.Box {
+	k, s := p.k, plan.section
 	rows := widget.NewItemGroup()
 	rows.SetWidths(p.widths)
 	rows.SetLazy(true)
@@ -221,7 +231,7 @@ func (p *settingsPage) buildSection(spec pageSpec, s sectionSpec, be backend, co
 		return nil
 	}
 	if s.hardware != "" && p.pointers == nil {
-		log.Panicf("settings: section %q of %q follows lys-wm's devices, but the page is not lys-wm's", s.title, spec.id)
+		log.Panicf("settings: section %q of %q follows lys-wm's devices, but the page is not lys-wm's", s.title, plan.page.id)
 	}
 	first := len(p.targets)
 	p.targets = append(p.targets, make([]*fieldRow, sectionTargets(s.rows))...)
@@ -235,7 +245,7 @@ func (p *settingsPage) buildSection(spec pageSpec, s sectionSpec, be backend, co
 		if late {
 			p.held--
 		}
-		p.buildRows(spec, s, be, conditional, rows, first)
+		p.buildRows(plan, rows, first)
 		if late {
 			p.governDependents()
 			p.showSections()
@@ -272,8 +282,8 @@ func (p *settingsPage) buildSection(spec pageSpec, s sectionSpec, be backend, co
 // page reserved for them from first: the frame that first opens a folded
 // section builds them, and a jump or a reveal into one of them builds them
 // before it lands.
-func (p *settingsPage) buildRows(spec pageSpec, s sectionSpec, be backend, conditional func(), rows *widget.ItemGroup, first int) {
-	k := p.k
+func (p *settingsPage) buildRows(plan sectionPlan, rows *widget.ItemGroup, first int) {
+	k, s := p.k, plan.section
 	defer k.buildingOn(p.spins)()
 	defer buildingPage(k, p)()
 	outer, outerAt, outerEnd := p.placing, p.at, p.end
@@ -281,8 +291,8 @@ func (p *settingsPage) buildRows(spec pageSpec, s sectionSpec, be backend, condi
 	defer func() { p.placing, p.at, p.end = outer, outerAt, outerEnd }()
 	var wmMissing *cardState
 	for _, rs := range s.rows {
-		var rowBackend backend = notifyingBackend{be, conditional}
-		if rs.wm && !spec.wm {
+		var rowBackend backend = notifyingBackend{plan.be, plan.conditional}
+		if rs.wm && !plan.page.wm {
 			w, err := k.wmBackend()
 			if err != nil {
 				if wmMissing == nil {
@@ -292,7 +302,7 @@ func (p *settingsPage) buildRows(spec pageSpec, s sectionSpec, be backend, condi
 				p.takeTargets(len(rs.flat()))
 				continue
 			}
-			rowBackend = notifyingBackend{w, conditional}
+			rowBackend = notifyingBackend{w, plan.conditional}
 		}
 		row := newFieldRow(k, rowBackend, rs)
 		p.follow(row, rowBackend, rs.enabledWhen, unmetDisables)
