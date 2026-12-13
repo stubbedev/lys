@@ -799,7 +799,9 @@ func (s *shellStart) mount() {
 			Terminal: engine.FindTerminal("", s.ctx.Getenv),
 		})
 		s.ctx.Go(func() { popupHost.Run(s.ctx.Life()) })
-		s.down.add(followFocusInputs(application, s.ctx.Clock, s.notifSvc, s.ctx.ScreenShares, s.ctx.Recorder))
+		s.down.add(followClockJumps(s.ctx.Clock, s.notifSvc))
+		s.down.add(followSharing(s.notifSvc, s.ctx.ScreenShares, s.ctx.Recorder))
+		s.down.add(followFullscreen(application, s.notifSvc))
 	}
 	host := &barHost{app: application, rt: rt, holder: holder, presented: func(connector string) {
 		rt.ctx.Dropdowns.barPresented()

@@ -26,11 +26,25 @@ func (s *sharingSignals) set(apply func()) {
 	s.svc.SetSharing(on)
 }
 
-func followFocusInputs(application *app.Application, clk timeclock.Changing, svc *notifications.Service, shares shareSource, rec *recorder.State) func() {
+// followClockJumps tells svc each time clk jumps, until the returned
+// stop.
+func followClockJumps(clk timeclock.Changing, svc *notifications.Service) func() {
 	life, cancel := context.WithCancel(context.Background())
 	var done sync.WaitGroup
 	jumps, stopJumps := clk.Changes()
 	done.Go(func() { fireOnTicks(life, jumps, stopJumps, svc.ClockJumped) })
+	return func() {
+		cancel()
+		done.Wait()
+	}
+}
+
+// followSharing tells svc whether the screen is shared, through the
+// portal's shares or the recorder (either nil when absent), until the
+// returned stop.
+func followSharing(svc *notifications.Service, shares shareSource, rec *recorder.State) func() {
+	life, cancel := context.WithCancel(context.Background())
+	var done sync.WaitGroup
 	signals := &sharingSignals{svc: svc}
 	if src := shares; src != nil {
 		ticks, stop := src.Subscribe()
@@ -65,17 +79,23 @@ func followFocusInputs(application *app.Application, clk timeclock.Changing, svc
 			}
 		})
 	}
-	stopToplevels := func() {}
-	if application.ToplevelsAvailable() {
-		follow := func() { svc.SetFullscreen(anyFullscreen(application.Toplevels())) }
-		stopToplevels = application.OnToplevelsChanged(follow)
-		follow()
-	}
 	return func() {
-		stopToplevels()
 		cancel()
 		done.Wait()
 	}
+}
+
+// followFullscreen tells svc whether a window is fullscreen, on the
+// loop, while the compositor lists its windows; the returned stop ends
+// it.
+func followFullscreen(application *app.Application, svc *notifications.Service) func() {
+	if !application.ToplevelsAvailable() {
+		return func() {}
+	}
+	follow := func() { svc.SetFullscreen(anyFullscreen(application.Toplevels())) }
+	stop := application.OnToplevelsChanged(follow)
+	follow()
+	return stop
 }
 
 func anyFullscreen(toplevels []app.Toplevel) bool {

@@ -22,9 +22,8 @@ func TestAFullscreenWindowTurnsDoNotDisturbOnWhileItIs(t *testing.T) {
 		stop   func()
 		window *app.Window
 	)
-	wall := testWall(t)
 	err := apptest.On(a, func() error {
-		stop = followFocusInputs(a, wall, svc, nil, nil)
+		stop = followFullscreen(a, svc)
 		var err error
 		window, err = a.NewWindow(app.WindowConfig{Title: "video", AppID: "org.example.Player", Root: widget.NewDrawingArea(64, 64)})
 		return err
@@ -53,8 +52,7 @@ func TestAPortalShareTurnsDoNotDisturbOnAndItsEndRestoresIt(t *testing.T) {
 	svc := notifytest.NewService(t)
 	svc.SetFocusRules(notifypolicy.FocusRules{WhileSharing: true})
 	var stop func()
-	wall := testWall(t)
-	doOn(a, func() { stop = followFocusInputs(a, wall, svc, shares, nil) })
+	doOn(a, func() { stop = followSharing(svc, shares, nil) })
 	t.Cleanup(func() { doOn(a, stop) })
 	if svc.DND() {
 		t.Fatal("do-not-disturb on with nothing shared")
