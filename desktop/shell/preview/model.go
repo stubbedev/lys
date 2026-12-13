@@ -20,12 +20,13 @@ type shownModel struct {
 	view dochelper.ModelView
 }
 
-// loadModel is the 3D model at path shown as the picture lys-docthumb
+// loadModel is the 3D model f shown as the picture lys-docthumb
 // draws of it (dochelper.ModelFormat) seen as view, framed whole and
 // lit, as src's thumbnailer has the helper draw it. The picture's pixel
 // size is the drawing's, not the model's, so the detail line leaves it
 // out; a model past what the helper draws is ModelTooLarge.
-func loadModel(ctx context.Context, src Sources, path string, info Info, view dochelper.ModelView) Content {
+func loadModel(ctx context.Context, src Sources, f shownFile, view dochelper.ModelView) Content {
+	path, info := f.path, f.info
 	c := loadHelped(ctx, src, helped{path: path, info: info, orient: exif.TopLeft, decode: func(maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
 		return src.Thumbnails.ModelPicture(ctx, path, view, maxPixels, alloc)
 	}})

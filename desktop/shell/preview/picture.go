@@ -121,10 +121,18 @@ func localPicture(dir, destination string) string {
 	return filepath.Join(dir, path)
 }
 
-// loadPicture decodes the picture at path whole within the budget, an
-// animated GIF, APNG, AVIF or HEIF as every frame of its animation, in the
-// orientation its file records.
-func loadPicture(ctx context.Context, p *Pictures, path string, fit image.Point, info Info) Content {
+// shownFile is a file a view shows: its path, or a picture in memory's
+// name, and what the view says of it.
+type shownFile struct {
+	path string
+	info Info
+}
+
+// loadPicture decodes the picture f whole within the budget, an
+// animated GIF, APNG, AVIF or HEIF as every frame of its animation, in
+// the orientation its file records, a stand-in fitting fit first.
+func loadPicture(ctx context.Context, p *Pictures, f shownFile, fit image.Point) Content {
+	path, info := f.path, f.info
 	orient := func() exif.Orientation { return imagedecode.Orientation(path) }
 	need, animated, err := fileAnimationBytes(path)
 	if err != nil {
@@ -150,14 +158,15 @@ func loadPicture(ctx context.Context, p *Pictures, path string, fit image.Point,
 	return p.hold(ctx, d)
 }
 
-// loadConfined is the picture at path of a type decoded only in
+// loadConfined is the picture f of a type decoded only in
 // lys-docthumb (thumbnail.IsConfined), or one it alone converts
 // (imagedecode.ErrNeedsHelper), as src's thumbnailer has the helper
 // decode it, shown as orient says (a confined type comes as it shows), of at most as many pixels as the budget holds: read
 // into a raster off the Go heap once the budget holds its bytes. Without
 // a thumbnailer, or a helper, it does not decode.
-func loadConfined(ctx context.Context, src Sources, path string, info Info, orient exif.Orientation) Content {
-	return loadHelped(ctx, src, helped{path: path, info: info, orient: orient, decode: func(maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
+func loadConfined(ctx context.Context, src Sources, f shownFile, orient exif.Orientation) Content {
+	path := f.path
+	return loadHelped(ctx, src, helped{path: path, info: f.info, orient: orient, decode: func(maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
 		return src.Thumbnails.Picture(ctx, path, maxPixels, alloc)
 	}})
 }
@@ -264,12 +273,13 @@ func loadMemory(ctx context.Context, src Sources, m Memory, page int) Content {
 	if page > 0 {
 		return b.counted(b.loadPage(ctx, src, info, page))
 	}
-	return b.counted(loadWholeMemory(ctx, src, m.Name, data, info))
+	return b.counted(loadWholeMemory(ctx, src, shownFile{path: m.Name, info: info}, data))
 }
 
-// loadWholeMemory decodes the picture data holds, named name, whole, as
+// loadWholeMemory decodes the picture data holds, named as f, whole, as
 // loadPicture decodes a file.
-func loadWholeMemory(ctx context.Context, src Sources, name string, data []byte, info Info) Content {
+func loadWholeMemory(ctx context.Context, src Sources, f shownFile, data []byte) Content {
+	name, info := f.path, f.info
 	orient := func() exif.Orientation { return imagedecode.OrientationOf(data, name) }
 	if imagedecode.NeedsHelper(bytes.NewReader(data)) {
 		return loadWrittenConfined(ctx, src, bytes.NewReader(data), info, orient())
@@ -317,7 +327,7 @@ func loadWrittenConfined(ctx context.Context, src Sources, picture io.WriterTo, 
 	if err := f.Close(); err != nil {
 		return failed(info, Unreadable, fmt.Errorf("preview: writing %s for the helper: %w", f.Name(), err))
 	}
-	return loadConfined(ctx, src, f.Name(), info, orient)
+	return loadConfined(ctx, src, shownFile{path: f.Name(), info: info}, orient)
 }
 
 // fileAnimationBytes is what decoding every frame of the animation at

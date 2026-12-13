@@ -274,10 +274,10 @@ func Load(ctx context.Context, src Sources, req Request) Content {
 		return failed(info, Unreadable, err)
 	}
 	if dochelper.PictureFile(req.Path, info.Type) {
-		return loadConfined(ctx, src, req.Path, info, exif.TopLeft)
+		return loadConfined(ctx, src, shownFile{path: req.Path, info: info}, exif.TopLeft)
 	}
 	if dochelper.ModelFile(src.MIME, req.Path, info.Type) {
-		return loadModel(ctx, src, req.Path, info, req.View)
+		return loadModel(ctx, src, shownFile{path: req.Path, info: info}, req.View)
 	}
 	if req.Pages && src.Documents != nil && dochelper.ReadsFile(src.MIME, req.Path, info.Type) {
 		return loadPages(ctx, src, req, info, Document)
@@ -295,7 +295,7 @@ func loadFolder(ctx context.Context, _ Sources, req Request, info Info) Content 
 
 func loadImage(ctx context.Context, src Sources, req Request, info Info) Content {
 	if thumbnail.IsConfined(src.MIME, info.Type) {
-		return loadConfined(ctx, src, req.Path, info, exif.TopLeft)
+		return loadConfined(ctx, src, shownFile{path: req.Path, info: info}, exif.TopLeft)
 	}
 	if !src.MIME.IsA(info.Type, svgType) {
 		return loadPictureFile(ctx, src, req, info)

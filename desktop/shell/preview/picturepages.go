@@ -33,11 +33,11 @@ func loadPictureFile(ctx context.Context, src Sources, req Request, info Info) C
 // helper where only it decodes it.
 func loadFirstPage(ctx context.Context, src Sources, req Request, info Info) Content {
 	if !imagedecode.NeedsHelperFile(req.Path) {
-		if c := loadPicture(ctx, src.Pictures, req.Path, req.Fit, info); !errors.Is(c.err, imagedecode.ErrNeedsHelper) {
+		if c := loadPicture(ctx, src.Pictures, shownFile{path: req.Path, info: info}, req.Fit); !errors.Is(c.err, imagedecode.ErrNeedsHelper) {
 			return c
 		}
 	}
-	return loadConfined(ctx, src, req.Path, info, imagedecode.Orientation(req.Path))
+	return loadConfined(ctx, src, shownFile{path: req.Path, info: info}, imagedecode.Orientation(req.Path))
 }
 
 // pictureBytes is a picture's bytes: size of them r holds, named name.
