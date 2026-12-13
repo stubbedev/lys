@@ -43,6 +43,13 @@ func TestEditableLabel(t *testing.T) {
 	if l.Editing() || l.Text() != "Q" || len(changes) != 2 {
 		t.Errorf("blur: editing=%v text=%q changes=%v", l.Editing(), l.Text(), changes)
 	}
+
+	l.SetText("rest")
+	l.CommitEditing()
+	l.CancelEditing()
+	if l.Editing() || l.Text() != "rest" || len(changes) != 2 {
+		t.Errorf("commit and cancel at rest: editing=%v text=%q changes=%v, want nothing done", l.Editing(), l.Text(), changes)
+	}
 }
 
 // TestGoldenEditableLabel pins the resting look (plain text) beside

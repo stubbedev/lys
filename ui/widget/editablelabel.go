@@ -26,17 +26,17 @@ func NewEditableLabel(face render.Font, sizePx float64, color render.Color, s st
 	l := &EditableLabel{Entry: NewEntry(face, sizePx, color)}
 	l.SetElement("editablelabel")
 	l.SetText(s)
-	l.OnActivate = func(string) { l.StopEditing(true) }
+	l.OnActivate = func(string) { l.CommitEditing() }
 	l.OnEscape = func() bool {
 		if !l.editing {
 			return false
 		}
-		l.StopEditing(false)
+		l.CancelEditing()
 		return true
 	}
 	l.SetOnFocusChanged(func(focused bool) {
 		if !focused {
-			l.StopEditing(true)
+			l.CommitEditing()
 		}
 	})
 	l.rest()
@@ -59,20 +59,27 @@ func (l *EditableLabel) StartEditing() {
 	l.SelectAll()
 }
 
-// StopEditing leaves edit mode, keeping the edit when commit (firing
-// OnChanged if the text differs) and restoring the old text otherwise.
-func (l *EditableLabel) StopEditing(commit bool) {
+// CommitEditing leaves edit mode keeping the edit, firing OnChanged
+// when the text differs from before.
+func (l *EditableLabel) CommitEditing() {
 	if !l.editing {
 		return
 	}
 	l.editing = false
-	if !commit {
-		l.SetText(l.before)
-	}
 	l.rest()
-	if commit && l.Text() != l.before && l.OnChanged != nil {
+	if l.Text() != l.before && l.OnChanged != nil {
 		l.OnChanged(l.Text())
 	}
+}
+
+// CancelEditing leaves edit mode restoring the text from before.
+func (l *EditableLabel) CancelEditing() {
+	if !l.editing {
+		return
+	}
+	l.editing = false
+	l.SetText(l.before)
+	l.rest()
 }
 
 // rest applies the resting look.
