@@ -77,13 +77,15 @@ type document struct {
 	query   string
 	matches []pagetext.Span
 	match   int
-	land    int
+	land    landing
 	search  atomic.Uint64
 	typing  int
 }
 
+type landing uint8
+
 const (
-	landNone = iota
+	landNone landing = iota
 	landFirst
 	landLast
 )
