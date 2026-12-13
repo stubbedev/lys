@@ -3066,10 +3066,13 @@
       "desktop/compositor",
       "desktop/styling/material",
       "lib/logtest",
+      "lib/logutil",
       "ui/widget/css"
     ],
     "testExternal": [
+      "context",
       "golang.org/x/image/font/gofont/goregular",
+      "log/slog",
       "path",
       "regexp",
       "slices",
@@ -3802,7 +3805,6 @@
       "os",
       "path",
       "path/filepath",
-      "regexp",
       "slices",
       "sort",
       "strconv",
@@ -3811,6 +3813,9 @@
       "time",
       "unicode/utf16",
       "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/testbuild"
     ],
     "testExternal": [
       "encoding/hex",
@@ -5044,7 +5049,8 @@
       "time"
     ],
     "testImports": [
-      "lib/iwa/iwatest"
+      "lib/iwa/iwatest",
+      "lib/testbuild"
     ],
     "testExternal": [
       "maps",
@@ -5775,6 +5781,9 @@
       "sync",
       "unsafe"
     ],
+    "testImports": [
+      "lib/testbuild"
+    ],
     "testExternal": [
       "os",
       "path/filepath",
@@ -5923,7 +5932,8 @@
       "unicode/utf8"
     ],
     "testImports": [
-      "lib/plist/plisttest"
+      "lib/plist/plisttest",
+      "lib/testbuild"
     ],
     "testExternal": [
       "reflect",
@@ -6086,6 +6096,9 @@
   "lib/ppmd": {
     "external": [
       "encoding/binary"
+    ],
+    "testImports": [
+      "lib/testbuild"
     ],
     "testExternal": [
       "crypto/sha256",
@@ -17269,6 +17282,8 @@
       "lib/testbuild"
     ],
     "testExternal": [
+      "context",
+      "log/slog",
       "testing",
       "unsafe"
     ]
