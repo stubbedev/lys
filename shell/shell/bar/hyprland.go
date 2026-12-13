@@ -493,7 +493,7 @@ func (m *hyprlandWorkspaces) classes(id int, state string, urgent bool) []string
 	if id < 0 {
 		classes = append(classes, "special")
 	}
-	if m.strip.Vertical() {
+	if m.strip.Orientation() == widget.Vertical {
 		classes = append(classes, "vertical")
 	}
 	classes = append(classes, barview.HyprIDClass(id), state)

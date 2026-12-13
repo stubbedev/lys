@@ -65,7 +65,7 @@ func TestEveryOfferedNameHidesItsWorkspaceInTheBar(t *testing.T) {
 	} {
 		other := ws
 		other.ID, other.Num, other.Name = ws.ID+100, ws.Num+100, ws.Name+"-other"
-		shown := barview.WorkspaceButtons(barview.FlavorWorkspaces, []barview.Workspace{ws, other}, nil, config.CompositorWorkspacesConfig{WorkspaceIgnore: []string{ws.IgnoreName()}}, "", false)
+		shown := barview.WorkspaceButtons(barview.WorkspaceBar{Flavor: barview.FlavorWorkspaces, Config: config.CompositorWorkspacesConfig{WorkspaceIgnore: []string{ws.IgnoreName()}}}, []barview.Workspace{ws, other}, nil)
 		if len(shown) != 1 || shown[0].WS.ID != other.ID {
 			t.Errorf("ignoring %q leaves %v", ws.IgnoreName(), shown)
 		}

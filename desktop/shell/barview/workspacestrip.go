@@ -36,15 +36,15 @@ type WorkspaceHandlers struct {
 //	      ├ box: label.workspace-label, the mapped icon, label.workspace-divider
 //	      └ box.workspace-icons > image.workspace-icon...
 type WorkspaceStrip struct {
-	segs     *widget.SegmentIndicator
-	cfg      config.CompositorWorkspacesConfig
-	vertical bool
-	face     render.Font
-	sizes    workspaceSizes
-	circle   int
-	handlers WorkspaceHandlers
-	shown    []WorkspaceButton
-	segShown []segmentShown
+	segs        *widget.SegmentIndicator
+	cfg         config.CompositorWorkspacesConfig
+	orientation widget.Orientation
+	face        render.Font
+	sizes       workspaceSizes
+	circle      int
+	handlers    WorkspaceHandlers
+	shown       []WorkspaceButton
+	segShown    []segmentShown
 	// urgentOff is the pulse's off phase: the urgent marks hidden.
 	urgentOff bool
 }
@@ -83,7 +83,7 @@ func WorkspaceFace(font render.Font) render.Font {
 // color, nil elsewhere.
 func NewWorkspaceStrip(cfg *config.Config, c config.CompositorWorkspacesConfig, kind compositor.Kind, otherMonitor *config.ColorValue, face render.Font, h WorkspaceHandlers) *WorkspaceStrip {
 	s := &WorkspaceStrip{
-		segs: widget.NewSegmentIndicator(0), cfg: c, vertical: cfg.Bar.Location.IsVertical(), face: face,
+		segs: widget.NewSegmentIndicator(0), cfg: c, orientation: cfg.Bar.Location.Orientation(), face: face,
 		sizes: newWorkspaceSizes(c, float64(cfg.Bar.Scale)), handlers: h,
 	}
 	if h.Select != nil {
@@ -100,7 +100,7 @@ func NewWorkspaceStrip(cfg *config.Config, c config.CompositorWorkspacesConfig, 
 	s.segs.SetInlineStyle(InlineDecls(styling.WorkspacesCSS(c, otherMonitor, cfg.Bar)) + " --ws-circle: " + strconv.Itoa(s.circle) + "px;")
 	drop := s.segs.EnableDrop()
 	drop.AddClass(c.ActiveIndicator.CSSClass())
-	drop.SetClass("vertical", s.vertical)
+	drop.SetClass("vertical", s.orientation == widget.Vertical)
 	return s
 }
 
@@ -110,8 +110,8 @@ func (s *WorkspaceStrip) Segments() *widget.SegmentIndicator { return s.segs }
 // Shown is the buttons the strip shows, in order.
 func (s *WorkspaceStrip) Shown() []WorkspaceButton { return s.shown }
 
-// Vertical reports a strip down a side bar.
-func (s *WorkspaceStrip) Vertical() bool { return s.vertical }
+// Orientation is the way the strip's bar runs.
+func (s *WorkspaceStrip) Orientation() widget.Orientation { return s.orientation }
 
 func (s *WorkspaceStrip) measureCircle() int {
 	digit := s.measureLabel("8")
@@ -268,7 +268,7 @@ func (s *WorkspaceStrip) segmentContent(model WorkspaceButton, shown *segmentSho
 	shown.showLabel, shown.showIcon, shown.showDivider = model.ShowLabel(cfg.DisplayMode), model.ShowIcon(cfg.DisplayMode), model.ShowDivider(cfg)
 	shown.appNames, shown.appIcons = shown.appNames[:0], shown.appIcons[:0]
 	axis := widget.Row
-	if s.vertical {
+	if s.orientation == widget.Vertical {
 		axis = widget.Column
 	}
 	content := widget.NewBox(axis, 0, 0)
@@ -320,7 +320,7 @@ func (s *WorkspaceStrip) segmentContent(model WorkspaceButton, shown *segmentSho
 	}
 	padded := widget.NewBox(widget.Row, 0, 0)
 	padded.Append(content, true)
-	if s.vertical {
+	if s.orientation == widget.Vertical {
 		padded.SetPadding(render.Insets{Top: s.sizes.inset, Bottom: s.sizes.inset})
 	} else {
 		padded.SetPadding(render.Insets{Left: s.sizes.inset, Right: s.sizes.inset})

@@ -155,7 +155,7 @@ type cwsTitleFilter interface {
 // rebuild recomputes the button models from the cached snapshot and
 // shows them; models equal to those shown touch no widget.
 func (m *cwsModule) rebuild() {
-	models := barview.WorkspaceButtons(m.flavor, m.workspaces, m.shown, m.cfg, m.ctx.Connector, m.strip.Vertical())
+	models := barview.WorkspaceButtons(barview.WorkspaceBar{Flavor: m.flavor, Config: m.cfg, Monitor: m.ctx.Connector, Orientation: m.strip.Orientation()}, m.workspaces, m.shown)
 	displayed := make([]barview.Workspace, len(models))
 	for i, model := range models {
 		displayed[i] = model.WS

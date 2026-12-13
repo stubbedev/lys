@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/ui/widget"
+
 	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 )
@@ -229,19 +231,19 @@ func TestWorkspaceBuildModelsCarryUrgencyWhateverThePulse(t *testing.T) {
 	urgent.Urgent = true
 	all := []Workspace{urgent}
 	windows := []WorkspaceWindow{{ID: 2, Workspace: 1, HasWorkspace: true, Icon: "chat", Urgent: true}}
-	m := WorkspaceButtons(FlavorWorkspaces, all, windows, cfg, "DP-1", false)
+	m := WorkspaceButtons(WorkspaceBar{Flavor: FlavorWorkspaces, Config: cfg, Monitor: "DP-1"}, all, windows)
 	if !hasClass(m[0].Classes, "urgent") || !m[0].Urgent || !m[0].AppIcons[0].Urgent {
 		t.Errorf("an urgent workspace: classes %v, urgent %v, icon urgent %v; want all marked", m[0].Classes, m[0].Urgent, m[0].AppIcons[0].Urgent)
 	}
-	if again := WorkspaceButtons(FlavorWorkspaces, all, windows, cfg, "DP-1", false); !slices.EqualFunc(m, again, WorkspaceButton.Same) {
+	if again := WorkspaceButtons(WorkspaceBar{Flavor: FlavorWorkspaces, Config: cfg, Monitor: "DP-1"}, all, windows); !slices.EqualFunc(m, again, WorkspaceButton.Same) {
 		t.Error("the same snapshot built buttons that differ")
 	}
 	cfg.UrgentShow = false
-	if m := WorkspaceButtons(FlavorWorkspaces, all, windows, cfg, "DP-1", false); hasClass(m[0].Classes, "urgent") || m[0].AppIcons[0].Urgent {
+	if m := WorkspaceButtons(WorkspaceBar{Flavor: FlavorWorkspaces, Config: cfg, Monitor: "DP-1"}, all, windows); hasClass(m[0].Classes, "urgent") || m[0].AppIcons[0].Urgent {
 		t.Errorf("urgent-show = false still marks: classes %v, icon urgent %v", m[0].Classes, m[0].AppIcons[0].Urgent)
 	}
 	cfg.UrgentShow, cfg.UrgentMode = true, config.UrgentApplication
-	if m := WorkspaceButtons(FlavorWorkspaces, all, windows, cfg, "DP-1", false); !hasClass(m[0].Classes, "urgent-application") {
+	if m := WorkspaceButtons(WorkspaceBar{Flavor: FlavorWorkspaces, Config: cfg, Monitor: "DP-1"}, all, windows); !hasClass(m[0].Classes, "urgent-application") {
 		t.Error("urgent-mode application misses its class")
 	}
 }
@@ -250,7 +252,7 @@ func TestWorkspaceClassesMatchComputeCSSClasses(t *testing.T) {
 	cfg := config.DefaultsWorkspaces().View(compositor.Niri)
 	ws := occupiedWS(5, 2, "DP-1")
 	ws.Active, ws.Focused, ws.Name, ws.HasName = true, true, "web", true
-	m := WorkspaceButtons(FlavorWorkspaces, []Workspace{ws}, nil, cfg, "", true)
+	m := WorkspaceButtons(WorkspaceBar{Flavor: FlavorWorkspaces, Config: cfg, Orientation: widget.Vertical}, []Workspace{ws}, nil)
 	want := []string{"workspace", "active", "focused", "indicator-background", "vertical", "ws-id-5", "ws-name-web"}
 	if !reflect.DeepEqual(m[0].Classes, want) {
 		t.Errorf("classes = %v, want %v", m[0].Classes, want)

@@ -133,11 +133,11 @@ func SampleWorkspaces(cfg *config.Config, font render.Font, on compositor.Kind) 
 	strip := NewWorkspaceStrip(cfg, c, compositor.Unknown, nil, WorkspaceFace(font), WorkspaceHandlers{})
 	switch on {
 	case compositor.Mango:
-		strip.Set(WorkspaceButtons(FlavorTags, sampleWorkspaces, sampleWindows(c, 0), c, "", strip.Vertical()))
+		strip.Set(WorkspaceButtons(WorkspaceBar{Flavor: FlavorTags, Config: c, Orientation: strip.Orientation()}, sampleWorkspaces, sampleWindows(c, 0)))
 	case compositor.Hyprland:
-		strip.Set(sampleHyprland(cfg.Workspaces, c, strip.Vertical()))
+		strip.Set(sampleHyprland(cfg.Workspaces, c, strip.Orientation()))
 	default:
-		strip.Set(WorkspaceButtons(FlavorWorkspaces, sampleWorkspaces, sampleWindows(c, 0), c, "", strip.Vertical()))
+		strip.Set(WorkspaceButtons(WorkspaceBar{Flavor: FlavorWorkspaces, Config: c, Orientation: strip.Orientation()}, sampleWorkspaces, sampleWindows(c, 0)))
 	}
 	return strip
 }
@@ -161,7 +161,7 @@ const (
 	sampleHyprShift   = 3
 )
 
-func sampleHyprland(workspaces config.WorkspacesConfig, c config.CompositorWorkspacesConfig, vertical bool) []WorkspaceButton {
+func sampleHyprland(workspaces config.WorkspacesConfig, c config.CompositorWorkspacesConfig, orientation widget.Orientation) []WorkspaceButton {
 	shifted := make([]Workspace, len(sampleWorkspaces))
 	rules := make(map[int]string, len(sampleWorkspaces))
 	for i, ws := range sampleWorkspaces {
@@ -171,7 +171,7 @@ func sampleHyprland(workspaces config.WorkspacesConfig, c config.CompositorWorks
 		shifted[i] = ws
 		rules[ws.Num] = sampleHyprMonitor
 	}
-	buttons := WorkspaceButtons(FlavorHyprland, shifted, sampleWindows(c, sampleHyprShift), c, sampleHyprMonitor, vertical)
+	buttons := WorkspaceButtons(WorkspaceBar{Flavor: FlavorHyprland, Config: c, Monitor: sampleHyprMonitor, Orientation: orientation}, shifted, sampleWindows(c, sampleHyprShift))
 	numbering := NewHyprNumbering(workspaces, sampleHyprMonitor, rules)
 	for i, b := range buttons {
 		buttons[i].Label, buttons[i].HasLabel = numbering.Label(b.WS.Num, b.WS.Name), true

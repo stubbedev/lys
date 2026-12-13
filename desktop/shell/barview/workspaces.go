@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/lys/ui/widget"
+
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/glob"
 )
@@ -345,10 +347,21 @@ func AnyUrgentWorkspace(displayed []Workspace, windows []WorkspaceWindow) bool {
 	return false
 }
 
-// WorkspaceButtons is one button per workspace the config displays on
-// barMonitor's bar, in order. Tags arrive already selected and
-// ordered.
-func WorkspaceButtons(flavor WorkspaceFlavor, all []Workspace, windows []WorkspaceWindow, cfg config.CompositorWorkspacesConfig, barMonitor string, vertical bool) []WorkspaceButton {
+// WorkspaceBar is the bar workspace buttons are made for: the flavor of
+// its compositor's workspaces, the workspaces config, the monitor it is
+// on and the way it runs.
+type WorkspaceBar struct {
+	Flavor      WorkspaceFlavor
+	Config      config.CompositorWorkspacesConfig
+	Monitor     string
+	Orientation widget.Orientation
+}
+
+// WorkspaceButtons is one button per workspace of all the bar's config
+// displays on its monitor, in order, with the app icons of windows.
+// Tags arrive already selected and ordered.
+func WorkspaceButtons(bar WorkspaceBar, all []Workspace, windows []WorkspaceWindow) []WorkspaceButton {
+	flavor, cfg, barMonitor := bar.Flavor, bar.Config, bar.Monitor
 	displayed := all
 	if flavor == FlavorWorkspaces {
 		displayed = collectDisplayed(all, workspaceFilter{
@@ -382,13 +395,13 @@ func WorkspaceButtons(flavor WorkspaceFlavor, all []Workspace, windows []Workspa
 		if styled && style.Icon != nil {
 			m.Icon = *style.Icon
 		}
-		m.Classes = workspaceClasses(m, cfg, vertical)
+		m.Classes = workspaceClasses(m, cfg, bar.Orientation)
 		out = append(out, m)
 	}
 	return out
 }
 
-func workspaceClasses(m WorkspaceButton, cfg config.CompositorWorkspacesConfig, vertical bool) []string {
+func workspaceClasses(m WorkspaceButton, cfg config.CompositorWorkspacesConfig, orientation widget.Orientation) []string {
 	classes := []string{"workspace", workspaceState(m.WS)}
 	if m.WS.Focused && m.Flavor == FlavorWorkspaces {
 		classes = append(classes, "focused")
@@ -400,7 +413,7 @@ func workspaceClasses(m WorkspaceButton, cfg config.CompositorWorkspacesConfig, 
 		}
 	}
 	classes = append(classes, cfg.ActiveIndicator.CSSClass())
-	if vertical {
+	if orientation == widget.Vertical {
 		classes = append(classes, "vertical")
 	}
 	if m.Flavor == FlavorTags {
