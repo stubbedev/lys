@@ -13,6 +13,7 @@ import (
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
+	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
 	"github.com/stubbedev/lys/secrets/internal/service"
 )
@@ -86,15 +87,17 @@ func (p *prompts) next() ([]byte, bool, error) {
 	return []byte(a), a != "", nil
 }
 
-func (p *prompts) Password(context.Context, string, bool) ([]byte, bool, error) {
+func (p *prompts) Password(context.Context, string, attempt.Attempt) ([]byte, bool, error) {
 	return p.next()
 }
 
 func (p *prompts) NewPassword(context.Context, string) ([]byte, bool, error) { return p.next() }
 
-func (p *prompts) MasterPassword(context.Context, bool) ([]byte, bool, error) { return p.next() }
+func (p *prompts) MasterPassword(context.Context, attempt.Attempt) ([]byte, bool, error) {
+	return p.next()
+}
 
-func (p *prompts) PreviousLoginPassword(context.Context, bool) ([]byte, bool, error) {
+func (p *prompts) PreviousLoginPassword(context.Context, attempt.Attempt) ([]byte, bool, error) {
 	return p.next()
 }
 

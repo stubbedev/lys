@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
+	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/vault"
 )
@@ -257,7 +258,7 @@ func (s *Service) vaultSecretLocked(p dbus.ObjectPath, sessPath dbus.ObjectPath,
 // promptVaultUnlock asks for the master password until the vault opens
 // or the user gives up.
 func (s *Service) promptVaultUnlock(ctx context.Context) bool {
-	retry := false
+	try := attempt.First
 	for {
 		s.mu.Lock()
 		open := s.vault.open
@@ -265,7 +266,7 @@ func (s *Service) promptVaultUnlock(ctx context.Context) bool {
 		if open {
 			return true
 		}
-		password, ok, err := s.cfg.Prompter.MasterPassword(ctx, retry)
+		password, ok, err := s.cfg.Prompter.MasterPassword(ctx, try)
 		if err != nil || !ok {
 			s.logPromptErr("unlock the vault", err)
 			return false
@@ -277,7 +278,7 @@ func (s *Service) promptVaultUnlock(ctx context.Context) bool {
 			s.VaultChanged()
 			return true
 		case errors.Is(err, vault.ErrWrongPassword):
-			retry = true
+			try = attempt.Retry
 		default:
 			s.cfg.Logf("secrets: unlock the vault: %v", err)
 			return false

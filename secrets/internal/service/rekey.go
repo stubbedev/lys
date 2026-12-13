@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/secrets/control"
+	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
 	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 )
@@ -92,9 +93,9 @@ func (o *rekeyOffer) close() {
 // password apart.
 func (s *Service) askRekey(ctx context.Context) {
 	defer s.rekey.close()
-	retry := false
+	try := attempt.First
 	for {
-		old, ok, err := s.cfg.Prompter.PreviousLoginPassword(ctx, retry)
+		old, ok, err := s.cfg.Prompter.PreviousLoginPassword(ctx, try)
 		if err != nil || !ok {
 			s.logPromptErr("re-key the login collection", err)
 			return
@@ -113,7 +114,7 @@ func (s *Service) askRekey(ctx context.Context) {
 			return
 		case errors.Is(err, control.ErrWrongPassword):
 			s.rekey.giveBack(next)
-			retry = true
+			try = attempt.Retry
 		default:
 			next.Destroy()
 			s.cfg.Logf("secrets: re-key the login collection: %v", err)

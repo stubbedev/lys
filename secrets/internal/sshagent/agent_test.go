@@ -24,6 +24,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
+	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
 	"github.com/stubbedev/lys/secrets/internal/service"
 	"github.com/stubbedev/lys/secrets/internal/usersock"
@@ -39,10 +40,10 @@ type fakePrompter struct {
 	asked      []string
 }
 
-func (f *fakePrompter) KeyPassphrase(_ context.Context, k Key, retry bool) ([]byte, bool, bool, error) {
+func (f *fakePrompter) KeyPassphrase(_ context.Context, k Key, try attempt.Attempt) ([]byte, bool, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.asked = append(f.asked, fmt.Sprintf("passphrase %s retry=%v", filepath.Base(k.Path), retry))
+	f.asked = append(f.asked, fmt.Sprintf("passphrase %s retry=%v", filepath.Base(k.Path), try == attempt.Retry))
 	if f.passphrase == "" {
 		return nil, false, false, nil
 	}
@@ -350,8 +351,8 @@ type scriptedPrompter struct {
 	retries []bool
 }
 
-func (s *scriptedPrompter) KeyPassphrase(_ context.Context, _ Key, retry bool) ([]byte, bool, bool, error) {
-	s.retries = append(s.retries, retry)
+func (s *scriptedPrompter) KeyPassphrase(_ context.Context, _ Key, try attempt.Attempt) ([]byte, bool, bool, error) {
+	s.retries = append(s.retries, try == attempt.Retry)
 	if len(s.answers) == 0 {
 		return nil, false, false, nil
 	}

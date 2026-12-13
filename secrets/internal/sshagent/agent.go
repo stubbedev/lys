@@ -28,6 +28,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
+	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/lockedmem"
 	"github.com/stubbedev/lys/secrets/internal/usersock"
 )
@@ -50,9 +51,9 @@ type Key struct {
 // Prompter asks the user about keys.
 type Prompter interface {
 	// KeyPassphrase asks for an encrypted key's passphrase and whether to
-	// remember it; ok is false when they dismissed the dialog. retry says
-	// the previous attempt was wrong.
-	KeyPassphrase(ctx context.Context, k Key, retry bool) (passphrase []byte, remember, ok bool, err error)
+	// remember it; ok is false when they dismissed the dialog. try says
+	// whether the previous one was wrong.
+	KeyPassphrase(ctx context.Context, k Key, try attempt.Attempt) (passphrase []byte, remember, ok bool, err error)
 	// ConfirmUse asks whether a key added with ssh-add -c may sign.
 	ConfirmUse(ctx context.Context, k Key) (bool, error)
 }
@@ -328,9 +329,9 @@ func (a *Agent) decrypt(f fileKey) (*privateKey, error) {
 func (a *Agent) ask(pem []byte, info Key, attrs map[string]string) (*privateKey, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
 	defer cancel()
-	retry := false
+	try := attempt.First
 	for {
-		passphrase, remember, ok, err := a.prompter.KeyPassphrase(ctx, info, retry)
+		passphrase, remember, ok, err := a.prompter.KeyPassphrase(ctx, info, try)
 		if err != nil {
 			return nil, fmt.Errorf("ask for the passphrase of %s: %w", info.Path, err)
 		}
@@ -340,7 +341,7 @@ func (a *Agent) ask(pem []byte, info Key, attrs map[string]string) (*privateKey,
 		raw, err := ssh.ParseRawPrivateKeyWithPassphrase(pem, passphrase)
 		if errors.Is(err, x509.IncorrectPasswordError) {
 			clear(passphrase)
-			retry = true
+			try = attempt.Retry
 			continue
 		}
 		if err != nil {

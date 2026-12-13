@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/secrets/control"
+	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
 	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/transport"
@@ -52,9 +53,9 @@ func (f *fakePrompter) next(kind string) ([]byte, bool, error) {
 	return []byte(a), a != "", nil
 }
 
-func (f *fakePrompter) Password(_ context.Context, collection string, retry bool) ([]byte, bool, error) {
+func (f *fakePrompter) Password(_ context.Context, collection string, try attempt.Attempt) ([]byte, bool, error) {
 	kind := "password " + collection
-	if retry {
+	if try == attempt.Retry {
 		kind += " retry"
 	}
 	return f.next(kind)
@@ -64,17 +65,17 @@ func (f *fakePrompter) NewPassword(_ context.Context, collection string) ([]byte
 	return f.next("new " + collection)
 }
 
-func (f *fakePrompter) MasterPassword(_ context.Context, retry bool) ([]byte, bool, error) {
+func (f *fakePrompter) MasterPassword(_ context.Context, try attempt.Attempt) ([]byte, bool, error) {
 	kind := "master"
-	if retry {
+	if try == attempt.Retry {
 		kind += " retry"
 	}
 	return f.next(kind)
 }
 
-func (f *fakePrompter) PreviousLoginPassword(_ context.Context, retry bool) ([]byte, bool, error) {
+func (f *fakePrompter) PreviousLoginPassword(_ context.Context, try attempt.Attempt) ([]byte, bool, error) {
 	kind := "previous login"
-	if retry {
+	if try == attempt.Retry {
 		kind += " retry"
 	}
 	return f.next(kind)

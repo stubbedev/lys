@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbustest"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 
+	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/dialogtest"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
 	"github.com/stubbedev/lys/secrets/internal/pinentry"
@@ -25,7 +26,7 @@ func TestOverlappingPromptsGetTheirOwnHandles(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 16 {
 		wg.Go(func() {
-			if _, ok, err := d.Password(ctx, "login", false); err == nil || ok {
+			if _, ok, err := d.Password(ctx, "login", attempt.First); err == nil || ok {
 				t.Errorf("asked with no dialog host on the bus: ok %v, err %v", ok, err)
 			}
 		})
@@ -75,6 +76,24 @@ func TestConfirmReadNamesTheProgramAndReadsTheAnswer(t *testing.T) {
 	}
 }
 
+func TestOnlyARetrySaysThePreviousPasswordWasWrong(t *testing.T) {
+	bus := dbustest.Session(t)
+	host := &dialogtest.Host{Password: func(portaldialogs.PasswordRequest) (bool, string, []portaldialogs.Selection) {
+		return true, "pw", nil
+	}}
+	dialogtest.Serve(t, bus.Conn(t), host)
+	d := New(bus.Conn(t))
+	for _, try := range []attempt.Attempt{attempt.First, attempt.Retry} {
+		if _, ok, err := d.MasterPassword(t.Context(), try); err != nil || !ok {
+			t.Fatalf("MasterPassword(%v) = %v, %v", try, ok, err)
+		}
+	}
+	asked, _ := host.Asked()
+	if len(asked) != 2 || asked[0].Retry || !asked[1].Retry {
+		t.Errorf("the dialogs showed %+v, want only the second as a retry", asked)
+	}
+}
+
 func TestKeyPassphraseOffersToRememberIt(t *testing.T) {
 	bus := dbustest.Session(t)
 	host := &dialogtest.Host{Password: func(r portaldialogs.PasswordRequest) (bool, string, []portaldialogs.Selection) {
@@ -83,7 +102,7 @@ func TestKeyPassphraseOffersToRememberIt(t *testing.T) {
 	dialogtest.Serve(t, bus.Conn(t), host)
 	d := New(bus.Conn(t))
 	k := sshagent.Key{Path: "/home/u/.ssh/id_ed25519", Fingerprint: "SHA256:abc", Comment: "u@host"}
-	passphrase, remember, ok, err := d.KeyPassphrase(t.Context(), k, true)
+	passphrase, remember, ok, err := d.KeyPassphrase(t.Context(), k, attempt.Retry)
 	if err != nil || !ok || !remember || string(passphrase) != "phrase" {
 		t.Fatalf("KeyPassphrase = %q, %v, %v, %v", passphrase, remember, ok, err)
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 
 	"github.com/stubbedev/lys/secrets/control"
+	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
 )
 
@@ -131,7 +132,7 @@ type heldPrompter struct {
 	answers chan string
 }
 
-func (h *heldPrompter) PreviousLoginPassword(ctx context.Context, _ bool) ([]byte, bool, error) {
+func (h *heldPrompter) PreviousLoginPassword(ctx context.Context, _ attempt.Attempt) ([]byte, bool, error) {
 	h.shown <- struct{}{}
 	select {
 	case a := <-h.answers:

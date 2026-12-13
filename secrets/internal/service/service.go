@@ -28,6 +28,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/secrets/control"
+	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
 	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/transport"
@@ -61,21 +62,21 @@ type Secret struct {
 // Prompter asks the user for passwords. ok is false when they dismissed
 // the prompt; ctx ends when the client dismisses it.
 type Prompter interface {
-	// Password asks for an existing collection's password; retry says
-	// the previous attempt was wrong.
-	Password(ctx context.Context, collection string, retry bool) (password []byte, ok bool, err error)
+	// Password asks for an existing collection's password; try says
+	// whether the previous one was wrong.
+	Password(ctx context.Context, collection string, try attempt.Attempt) (password []byte, ok bool, err error)
 	// NewPassword asks for a new password for a collection, typed twice.
 	NewPassword(ctx context.Context, collection string) (password []byte, ok bool, err error)
 	// MasterPassword asks for the Bitwarden vault's master password;
-	// retry says the previous attempt was wrong.
-	MasterPassword(ctx context.Context, retry bool) (password []byte, ok bool, err error)
+	// try says whether the previous one was wrong.
+	MasterPassword(ctx context.Context, try attempt.Attempt) (password []byte, ok bool, err error)
 	// ConfirmRead asks whether a program may read an item it does not own.
 	ConfirmRead(ctx context.Context, r ReadRequest) (Access, error)
 	// PreviousLoginPassword asks for the login password from before it
 	// changed, to move the login collection to the new one; ok is false
-	// when the user keeps the old password apart. retry says the previous
-	// attempt was wrong.
-	PreviousLoginPassword(ctx context.Context, retry bool) (password []byte, ok bool, err error)
+	// when the user keeps the old password apart. try says whether the
+	// previous one was wrong.
+	PreviousLoginPassword(ctx context.Context, try attempt.Attempt) (password []byte, ok bool, err error)
 }
 
 // Config is what Start needs.

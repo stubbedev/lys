@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
+	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
 	"github.com/stubbedev/lys/secrets/secretbus"
 	"github.com/stubbedev/lys/secrets/transport"
@@ -199,7 +200,7 @@ func (m serviceMethods) Unlock(sender dbus.Sender, objects []dbus.ObjectPath) ([
 // promptUnlock asks for collection id's password until it unlocks or the
 // user gives up.
 func (s *Service) promptUnlock(ctx context.Context, id string) bool {
-	retry := false
+	try := attempt.First
 	for {
 		s.mu.Lock()
 		c, ok := s.colls[id]
@@ -211,7 +212,7 @@ func (s *Service) promptUnlock(ctx context.Context, id string) bool {
 		if done {
 			return true
 		}
-		password, ok, err := s.cfg.Prompter.Password(ctx, id, retry)
+		password, ok, err := s.cfg.Prompter.Password(ctx, id, try)
 		if err != nil || !ok {
 			s.logPromptErr("unlock "+id, err)
 			return false
@@ -222,7 +223,7 @@ func (s *Service) promptUnlock(ctx context.Context, id string) bool {
 		case err == nil:
 			return true
 		case errors.Is(err, keyring.ErrWrongPassword):
-			retry = true
+			try = attempt.Retry
 		default:
 			s.cfg.Logf("secrets: unlock %s: %v", id, err)
 			return false

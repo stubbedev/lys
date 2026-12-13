@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
+	"github.com/stubbedev/lys/secrets/internal/attempt"
 	"github.com/stubbedev/lys/secrets/internal/keyring"
 	"github.com/stubbedev/lys/secrets/internal/pinentry"
 	"github.com/stubbedev/lys/secrets/internal/service"
@@ -80,12 +81,12 @@ func remembered(picked []portaldialogs.Selection) bool {
 }
 
 // KeyPassphrase asks for an SSH key's passphrase, and whether to remember it.
-func (d *Dialogs) KeyPassphrase(ctx context.Context, k sshagent.Key, retry bool) ([]byte, bool, bool, error) {
+func (d *Dialogs) KeyPassphrase(ctx context.Context, k sshagent.Key, try attempt.Attempt) ([]byte, bool, bool, error) {
 	name := cmp.Or(k.Comment, k.Path)
 	passphrase, picked, ok, err := d.askChoosing(ctx, portaldialogs.PasswordRequest{
 		Title:       "Unlock SSH key",
 		Body:        fmt.Sprintf("Enter the passphrase of the SSH key “%s” (%s) to sign with it.", name, k.Fingerprint),
-		Retry:       retry,
+		Retry:       try == attempt.Retry,
 		AcceptLabel: "Unlock",
 		Choices:     []portaldialogs.Choice{rememberChoice},
 	})
@@ -111,11 +112,11 @@ func (d *Dialogs) ConfirmUse(ctx context.Context, k sshagent.Key) (bool, error) 
 }
 
 // Password asks for an existing collection's password.
-func (d *Dialogs) Password(ctx context.Context, collection string, retry bool) ([]byte, bool, error) {
+func (d *Dialogs) Password(ctx context.Context, collection string, try attempt.Attempt) ([]byte, bool, error) {
 	return d.ask(ctx, portaldialogs.PasswordRequest{
 		Title: "Unlock keyring",
 		Body:  fmt.Sprintf("An application wants to use the “%s” keyring, which is locked.", collection),
-		Retry: retry,
+		Retry: try == attempt.Retry,
 	})
 }
 
@@ -129,20 +130,20 @@ func (d *Dialogs) NewPassword(ctx context.Context, collection string) ([]byte, b
 }
 
 // MasterPassword asks for the Bitwarden vault's master password.
-func (d *Dialogs) MasterPassword(ctx context.Context, retry bool) ([]byte, bool, error) {
+func (d *Dialogs) MasterPassword(ctx context.Context, try attempt.Attempt) ([]byte, bool, error) {
 	return d.ask(ctx, portaldialogs.PasswordRequest{
 		Title: "Unlock Bitwarden",
 		Body:  "An application wants a password from your Bitwarden vault, which is locked. Enter your master password.",
-		Retry: retry,
+		Retry: try == attempt.Retry,
 	})
 }
 
 // PreviousLoginPassword asks for the login password from before it changed.
-func (d *Dialogs) PreviousLoginPassword(ctx context.Context, retry bool) ([]byte, bool, error) {
+func (d *Dialogs) PreviousLoginPassword(ctx context.Context, try attempt.Attempt) ([]byte, bool, error) {
 	return d.ask(ctx, portaldialogs.PasswordRequest{
 		Title:       "Your login password changed",
 		Body:        "Enter your previous password to update the login keyring. To keep the keyring on its old password, apart from your login, keep the old password; it then asks for that password when an application needs it.",
-		Retry:       retry,
+		Retry:       try == attempt.Retry,
 		AcceptLabel: "Update",
 		CancelLabel: "Keep the old password",
 	})
