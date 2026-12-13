@@ -23,6 +23,7 @@ import (
 type texture interface {
 	texture() render.Texture
 	opaque() bool
+	release(c *Compositor, s *surface.Surface) error
 }
 
 type uploaded struct {
@@ -57,6 +58,19 @@ type filled struct {
 func (filled) texture() render.Texture { return nil }
 
 func (t filled) opaque() bool { return t.color.A() == 0xff }
+
+func (filled) release(*Compositor, *surface.Surface) error { return nil }
+
+func (t imported) release(c *Compositor, s *surface.Surface) error {
+	return c.releaseBuffer(t.buffer, s.Client())
+}
+
+func (t uploaded) release(c *Compositor, s *surface.Surface) error {
+	if err := c.destroyTexture(t.tex); err != nil {
+		return fmt.Errorf("compositor: destroy the texture of wl_surface@%d: %w", s.Resource().Base().ID(), err)
+	}
+	return nil
+}
 
 type dmabufRenderer interface {
 	dmabuf.Importer
@@ -379,16 +393,7 @@ func (c *Compositor) dropTexture(s *surface.Surface) error {
 		return nil
 	}
 	delete(c.textures, s)
-	switch t := t.(type) {
-	case filled:
-		return nil
-	case imported:
-		return c.releaseBuffer(t.buffer, s.Client())
-	}
-	if err := c.destroyTexture(t.texture()); err != nil {
-		return fmt.Errorf("compositor: destroy the texture of wl_surface@%d: %w", s.Resource().Base().ID(), err)
-	}
-	return nil
+	return t.release(c, s)
 }
 
 func (c *Compositor) BufferDestroyed(b *dmabuf.Buffer) error {
