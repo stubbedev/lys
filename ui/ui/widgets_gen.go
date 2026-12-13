@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/media"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -9513,6 +9514,18 @@ func (b *ToastBuilder) Description(desc string) *ToastBuilder {
 // WatchDescription re-applies SetDescription with get's value after every update.
 func (b *ToastBuilder) WatchDescription(get func() string) *ToastBuilder {
 	b.watch(func(w *widget.Toast) { w.SetDescription(get()) })
+	return b
+}
+
+// MotionProfile calls (*widget.Toast).SetMotionProfile.
+func (b *ToastBuilder) MotionProfile(p *surfx.Profile) *ToastBuilder {
+	b.do(func(s *Scope, w *widget.Toast) { w.SetMotionProfile(p) })
+	return b
+}
+
+// WatchMotionProfile re-applies SetMotionProfile with get's value after every update.
+func (b *ToastBuilder) WatchMotionProfile(get func() *surfx.Profile) *ToastBuilder {
+	b.watch(func(w *widget.Toast) { w.SetMotionProfile(get()) })
 	return b
 }
 
