@@ -125,6 +125,8 @@ const (
 	ALAC
 	// ProRes is Apple ProRes, of any profile; CodecName tells which.
 	ProRes
+	// MJPEG is Motion JPEG, each packet a JPEG picture or two fields.
+	MJPEG
 )
 
 var codecNames = [...]string{
@@ -142,6 +144,7 @@ var codecNames = [...]string{
 	PCM:     "PCM",
 	ALAC:    "ALAC",
 	ProRes:  "ProRes",
+	MJPEG:   "Motion JPEG",
 }
 
 func (c Codec) String() string {

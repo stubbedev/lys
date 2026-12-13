@@ -17,17 +17,34 @@ const (
 
 // ProResMKV is a Matroska file of v, ProRes frames whose profile v's
 // Codec names as MOV does: one V_PRORES track whose CodecPrivate is
-// that FourCC, its frames one keyframe SimpleBlock each in one cluster,
-// stored without the 8-byte frame header as the codec mapping says,
-// or with it if keepHeader.
+// that FourCC, its frames stored without the 8-byte frame header as the
+// codec mapping says, or with it if keepHeader.
 func ProResMKV(v Video, keepHeader bool) []byte {
+	if !keepHeader {
+		frames := make([][]byte, len(v.Frames))
+		for i, f := range v.Frames {
+			frames[i] = f[proresFrameHeader:]
+		}
+		v.Frames = frames
+	}
+	return mkv(v, matroska.CodecProRes, []byte(v.Codec))
+}
+
+// MotionJPEGMKV is a Matroska file of v, Motion JPEG frames: one
+// V_MJPEG track.
+func MotionJPEGMKV(v Video) []byte { return mkv(v, matroska.CodecMJPEG, nil) }
+
+// mkv is a Matroska file of v: one video track of codecID and private
+// for its CodecPrivate, v's frames one keyframe SimpleBlock each in one
+// cluster.
+func mkv(v Video, codecID string, private []byte) []byte {
 	frameNs := uint64(v.Duration) * uint64(time1s) / uint64(v.Timescale)
 	entry := bytes.Join([][]byte{
 		ebml(matroska.TrackNumber, uintBytes(1)),
 		ebml(matroska.TrackUID, uintBytes(1)),
 		ebml(matroska.TrackType, uintBytes(matroska.TrackVideo)),
-		ebml(matroska.CodecID, []byte(matroska.CodecProRes)),
-		ebml(matroska.CodecPrivate, []byte(v.Codec)),
+		ebml(matroska.CodecID, []byte(codecID)),
+		ebml(matroska.CodecPrivate, private),
 		ebml(matroska.DefaultDuration, uintBytes(frameNs)),
 		ebml(matroska.Video, append(ebml(matroska.PixelWidth, uintBytes(uint64(intconv.Must[uint32](v.Width)))), ebml(matroska.PixelHeight, uintBytes(uint64(intconv.Must[uint32](v.Height))))...)),
 	}, nil)
@@ -35,9 +52,6 @@ func ProResMKV(v Video, keepHeader bool) []byte {
 	info := append(ebml(matroska.TimestampScale, uintBytes(mkvTimestampScale)), ebml(matroska.Duration, binary.BigEndian.AppendUint64(nil, math.Float64bits(duration)))...)
 	cluster := ebml(matroska.Timestamp, uintBytes(0))
 	for i, f := range v.Frames {
-		if !keepHeader {
-			f = f[proresFrameHeader:]
-		}
 		block := []byte{0x81}
 		block = binary.BigEndian.AppendUint16(block, intconv.Must[uint16](uint64(i)*frameNs/mkvTimestampScale))
 		block = append(block, matroska.FlagKeyframe)

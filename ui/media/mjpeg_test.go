@@ -1,0 +1,115 @@
+package media
+
+import (
+	"bytes"
+	"errors"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/jpeg"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/stubbedev/lys/lib/media/demux/demuxtest"
+	"github.com/stubbedev/lys/lib/media/mjpeg"
+)
+
+// jpegFrame is a w x h JPEG of a colour of seed's over a gradient, and
+// the RGBA image/jpeg decodes it to.
+func jpegFrame(t *testing.T, w, h, seed int) ([]byte, *image.RGBA) {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			img.SetRGBA(x, y, color.RGBA{uint8(seed * 60), uint8(x * 255 / w), uint8(y * 255 / h), 255})
+		}
+	}
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, img, &jpeg.Options{Quality: 85}); err != nil {
+		t.Fatal(err)
+	}
+	dec, err := jpeg.Decode(bytes.NewReader(b.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := image.NewRGBA(img.Rect)
+	draw.Draw(want, want.Rect, dec, dec.Bounds().Min, draw.Src)
+	return b.Bytes(), want
+}
+
+// A Motion JPEG video in MOV or Matroska decodes in Go, a FrameSource
+// that seeks: each frame as image/jpeg decodes its picture, at its time.
+func TestAMotionJPEGFilePlaysOnTheCPU(t *testing.T) {
+	var frames [][]byte
+	var want []*image.RGBA
+	for i := range 3 {
+		f, w := jpegFrame(t, 40, 24, i)
+		frames, want = append(frames, f), append(want, w)
+	}
+	v := demuxtest.Video{Codec: "jpeg", Width: 40, Height: 24, Frames: frames, Duration: 1, Timescale: 25}
+	for name, data := range map[string][]byte{"clip.mov": demuxtest.MOV(v), "clip.mkv": demuxtest.MotionJPEGMKV(v)} {
+		src := openSoundAt(t, writeSound(t, name, data, nil))
+		if _, ok := src.(TextureSource); ok {
+			t.Fatalf("%s decodes on the GPU", name)
+		}
+		fs := src.(FrameSource)
+		dst := image.NewRGBA(image.Rect(0, 0, 40, 24))
+		for i := range frames {
+			pts, err := fs.ReadFrame(dst)
+			if err != nil || pts != time.Duration(i)*40*time.Millisecond || !slices.Equal(dst.Pix, want[i].Pix) {
+				t.Errorf("%s: frame %d at %v: %v, as image/jpeg decodes it %v", name, i, pts, err, slices.Equal(dst.Pix, want[i].Pix))
+			}
+		}
+		if err := src.(Seeker).Seek(85 * time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+		if pts, err := fs.ReadFrame(dst); err != nil || pts != 80*time.Millisecond {
+			t.Errorf("%s: after a seek to 85ms the frame at %v: %v", name, pts, err)
+		}
+	}
+}
+
+// A Motion JPEG-A frame of two fields decodes them woven, the first on
+// top.
+func TestAMotionJPEGAFrameOfFieldsIsWoven(t *testing.T) {
+	top, wantTop := jpegFrame(t, 40, 12, 1)
+	bottom, wantBottom := jpegFrame(t, 40, 12, 3)
+	v := demuxtest.Video{Codec: "mjpa", Width: 40, Height: 24, Frames: [][]byte{slices.Concat(top, bottom)}, Duration: 1, Timescale: 25}
+	fs := openSoundAt(t, writeSound(t, "fields.mov", demuxtest.MOV(v), nil)).(FrameSource)
+	dst := image.NewRGBA(image.Rect(0, 0, 40, 24))
+	if _, err := fs.ReadFrame(dst); err != nil {
+		t.Fatal(err)
+	}
+	for y := range 24 {
+		half := wantTop
+		if y%2 == 1 {
+			half = wantBottom
+		}
+		if !slices.Equal(dst.Pix[y*dst.Stride:(y+1)*dst.Stride], half.Pix[y/2*half.Stride:(y/2+1)*half.Stride]) {
+			t.Fatalf("row %d is not row %d of field %d", y, y/2, y%2)
+		}
+	}
+}
+
+// A damaged Motion JPEG frame fails as it decodes with the decoder's
+// error; a track past the decoder's bound fails to open as unsupported.
+func TestBrokenMotionJPEGFails(t *testing.T) {
+	good, _ := jpegFrame(t, 40, 24, 0)
+	v := demuxtest.Video{Codec: "jpeg", Width: 40, Height: 24, Frames: [][]byte{good, good[:len(good)/2]}, Duration: 1, Timescale: 25}
+	fs := openSoundAt(t, writeSound(t, "cut.mov", demuxtest.MOV(v), nil)).(FrameSource)
+	dst := image.NewRGBA(image.Rect(0, 0, 40, 24))
+	if _, err := fs.ReadFrame(dst); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fs.ReadFrame(dst); !errors.Is(err, mjpeg.ErrInvalidFrame) {
+		t.Errorf("a cut frame: %v, want mjpeg.ErrInvalidFrame", err)
+	}
+	v.Width, v.Height = 9000, 9000
+	if src, err := OpenFile(writeSound(t, "huge.mov", demuxtest.MOV(v), nil)); !errors.Is(err, errors.ErrUnsupported) {
+		if err == nil {
+			_ = src.Close()
+		}
+		t.Errorf("a 9000x9000 track: %v, want ErrUnsupported", err)
+	}
+}

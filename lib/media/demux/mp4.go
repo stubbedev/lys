@@ -440,6 +440,8 @@ func mp4Codec(sampleEntry string) Codec {
 		return ALAC
 	case "apco", "apcs", "apcn", "apch", "ap4h", "ap4x":
 		return ProRes
+	case "jpeg", "mjpa", "AVDJ", "dmb1":
+		return MJPEG
 	}
 	return Unknown
 }

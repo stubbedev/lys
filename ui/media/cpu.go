@@ -30,6 +30,8 @@ func cpuCodecOf(c demux.Codec) (cpuCodec, bool) {
 	switch c {
 	case demux.ProRes:
 		return proresCodec, true
+	case demux.MJPEG:
+		return mjpegCodec, true
 	}
 	return cpuCodec{}, false
 }
