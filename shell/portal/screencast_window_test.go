@@ -148,7 +148,7 @@ func (f *fakeSession) land(t *testing.T, s *gpuSource, err error) {
 func newWindowHarness(t *testing.T) (*gpuSource, *fakeSession, *fakeDevice) {
 	t.Helper()
 	dev, sess := &fakeDevice{}, newFakeSession()
-	src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+	src, err := newGPUSource(gpuDepsOf(shm64x32(), dev, sess), linearOffer(probeImport))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +311,7 @@ func TestWindowSourceFreesABufferReleasedMidCopyWhenTheCopyEnds(t *testing.T) {
 // declines a session format of another size or not packed 32-bit.
 func TestWindowSourceProbe(t *testing.T) {
 	dev, sess := &fakeDevice{echo: true}, newFakeSession()
-	src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+	src, err := newGPUSource(gpuDepsOf(shm64x32(), dev, sess), linearOffer(probeImport))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,13 +322,13 @@ func TestWindowSourceProbe(t *testing.T) {
 		{Fourcc: fourcc.XRGB8888, Width: 65, Height: 32},
 		{Fourcc: capture.FormatBGR888.Fourcc(), Width: 64, Height: 32},
 	} {
-		if _, err := newGPUSource(shm64x32(), dev, newFakeSession(), offered, []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport); !errors.Is(err, errNoDmabuf) {
+		if _, err := newGPUSource(gpuDepsOf(shm64x32(), dev, newFakeSession()), dmabufOffer{format: offered, layouts: []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probe: probeImport}); !errors.Is(err, errNoDmabuf) {
 			t.Errorf("%+v: err = %v, want errNoDmabuf", offered, err)
 		}
 	}
 	rejecting := newFakeSession()
 	rejecting.rejectImport = true
-	if _, err := newGPUSource(shm64x32(), dev, rejecting, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport); !errors.Is(err, errNoDmabuf) {
+	if _, err := newGPUSource(gpuDepsOf(shm64x32(), dev, rejecting), linearOffer(probeImport)); !errors.Is(err, errNoDmabuf) {
 		t.Errorf("every import rejected: err = %v, want errNoDmabuf", err)
 	}
 }
@@ -462,13 +462,12 @@ func TestWindowSourcePreparesTheNextCopy(t *testing.T) {
 // from the one session it is alone on, which the shared capture then holds.
 func TestWindowSourceRefreshesAStillWindowFromTheSharedCapture(t *testing.T) {
 	dev, sess := &fakeDevice{}, newFakeSession()
-	src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+	fill := shmFill()
+	src, err := newGPUSource(gpuDepsOf(shm64x32(), dev, sess).fedBy(fill), linearOffer(probeImport))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(src.Close)
-	fill := shmFill()
-	src.shared = fill
 	woken, wake := copyEnded()
 	src.NotifyFrames(wake)
 	src.refresh = 10 * time.Millisecond
@@ -520,13 +519,12 @@ func TestWindowSourceRefreshesAStillWindowFromTheSharedCapture(t *testing.T) {
 func refreshedWindow(t *testing.T, refresh time.Duration) (*gpuSource, *fakeSession, *fakeDevice, *fakeFill, pipewire.Dmabuf, *atomic.Int64) {
 	t.Helper()
 	dev, sess := &fakeDevice{}, newFakeSession()
-	src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+	fill := shmFill()
+	src, err := newGPUSource(gpuDepsOf(shm64x32(), dev, sess).fedBy(fill), linearOffer(probeImport))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(src.Close)
-	fill := shmFill()
-	src.shared = fill
 	var woken atomic.Int64
 	src.NotifyFrames(func() { woken.Add(1) })
 	src.refresh = refresh

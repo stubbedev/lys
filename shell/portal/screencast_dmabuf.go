@@ -175,14 +175,20 @@ type importer interface {
 	Import(dmabuf.Buffer) (importedBuffer, error)
 }
 
-// allocImported allocates a width x height buffer in layout on dev and
-// imports it on imp.
-func allocImported(dev gpuAllocator, imp importer, width, height uint32, format fourcc.Format, layout dmabufprobe.Layout) (*gpuBuffer, error) {
+// bufferShape is a stream buffer's size and pixel format.
+type bufferShape struct {
+	width, height uint32
+	format        fourcc.Format
+}
+
+// allocImported allocates a buffer of shape in layout on dev and imports
+// it on imp.
+func allocImported(dev gpuAllocator, imp importer, shape bufferShape, layout dmabufprobe.Layout) (*gpuBuffer, error) {
 	allocate := dev.NewBuffer
 	if layout.Render {
 		allocate = dev.NewTarget
 	}
-	t, err := allocate(int(width), int(height), format, []fourcc.Modifier{layout.Modifier})
+	t, err := allocate(int(shape.width), int(shape.height), shape.format, []fourcc.Modifier{layout.Modifier})
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +259,7 @@ type gpuCapturer interface {
 // Close wakes that wait.
 type castCapture struct {
 	c    *capture.Client
-	open func() (capture.DmabufCapture, error)
+	open dmabufOpen
 	mu   sync.Mutex
 	s    capture.DmabufCapture
 }
@@ -389,9 +395,9 @@ type gpuSource struct {
 	// takes no buffer of the stream's.
 	watch *vanishWatch
 
-	// clock is the time, when the stream left its own capture and when it may
-	// go back.
-	clock func() time.Time
+	// now is the clock that times when the stream left its own capture and
+	// when it may go back.
+	now func() time.Time
 
 	mu sync.Mutex
 	// from is where the stream's frames come from now, and leftOwn when they
@@ -486,35 +492,65 @@ func copyFirstFrame(c gpuCapturer, b *gpuBuffer) error {
 	return errors.Join(err, c.Close())
 }
 
+// castFeeds is what a target's frames reach its consumers through besides
+// a GPU source: shm, the source of its shared-memory consumers, and
+// shared, the capture the GPU buffers are filled from by upload when the
+// stream cannot capture the target itself.
+type castFeeds struct {
+	shm    shmSource
+	shared sharedFiller
+}
+
+// gpuDeps is what a GPU source streams from and by: the target's feeds,
+// the device its buffers are allocated on, the capture that fills them,
+// and the clock it paces by.
+type gpuDeps struct {
+	castFeeds
+	dev     gpuAllocator
+	capture gpuCapturer
+	now     func() time.Time
+}
+
+// dmabufOffer is what the zero-copy path is offered: the capture's
+// preferred dmabuf format, the layouts to try in order, and how a
+// layout is probed.
+type dmabufOffer struct {
+	format  capture.DmabufFormat
+	layouts []dmabufprobe.Layout
+	probe   copyProbe
+}
+
 // newGPUSource readies the zero-copy path for a target whose shm frames
-// are shm's: the capture's preferred packed 32-bit format must have the
-// shm frames' size (the format may differ: a GPU compositor's shm is
-// 24-bit, its dmabufs 32-bit), and the first of layouts that probe sets
-// the modifier the stream offers.
-func newGPUSource(shm shmSource, dev gpuAllocator, c gpuCapturer, offered capture.DmabufFormat, layouts []dmabufprobe.Layout, probe copyProbe) (*gpuSource, error) {
+// are deps.shm's: the offer's packed 32-bit format must have the shm
+// frames' size (the format may differ: a GPU compositor's shm is
+// 24-bit, its dmabufs 32-bit), and the first of the offer's layouts that
+// probes sets the modifier the stream offers.
+func newGPUSource(deps gpuDeps, offer dmabufOffer) (*gpuSource, error) {
+	offered := offer.format
 	format := capture.FormatFromFourcc(offered.Fourcc)
 	width, errW := intconv.Exact[uint32](offered.Width)
 	height, errH := intconv.Exact[uint32](offered.Height)
 	if err := errors.Join(errW, errH); err != nil {
 		return nil, fmt.Errorf("%w: a %dx%d dmabuf: %w", errNoDmabuf, offered.Width, offered.Height, err)
 	}
-	if shmWidth, shmHeight, _ := shm.Size(); width != shmWidth || height != shmHeight || format.BytesPerPixel() != 4 {
+	if shmWidth, shmHeight, _ := deps.shm.Size(); width != shmWidth || height != shmHeight || format.BytesPerPixel() != 4 {
 		return nil, fmt.Errorf("%w: a %v %dx%d dmabuf for a %dx%d stream", errNoDmabuf, format, width, height, shmWidth, shmHeight)
 	}
 	s := &gpuSource{
-		shm: shm, dev: dev, cap: c, format: offered.Fourcc, video: videoFormat(format),
+		shm: deps.shm, shared: deps.shared, dev: deps.dev, cap: deps.capture, format: offered.Fourcc, video: videoFormat(format),
 		width: width, height: height, watch: newVanishWatch(),
 		ready: map[*streamBuffer][]pipewire.Rect{}, orphaned: map[*streamBuffer]bool{},
-		refresh: stillRefresh, clock: time.Now,
+		refresh: stillRefresh, now: deps.now,
 	}
-	modifier, layout, err := dmabufprobe.First(layouts, func(l dmabufprobe.Layout) (fourcc.Modifier, error) {
-		b, err := allocImported(dev, c, width, height, s.format, l)
+	shape := bufferShape{width: width, height: height, format: s.format}
+	modifier, layout, err := dmabufprobe.First(offer.layouts, func(l dmabufprobe.Layout) (fourcc.Modifier, error) {
+		b, err := allocImported(deps.dev, deps.capture, shape, l)
 		if err != nil {
 			return 0, err
 		}
 		defer b.Release()
-		if probe == probeFirstFrame {
-			if err := copyFirstFrame(c, b); err != nil {
+		if offer.probe == probeFirstFrame {
+			if err := copyFirstFrame(deps.capture, b); err != nil {
 				return 0, fmt.Errorf("copy a frame into the probe buffer: %w", err)
 			}
 		}
@@ -567,7 +603,7 @@ func (s *gpuSource) AllocDmabuf() (pipewire.Dmabuf, error) {
 	}
 	width, height := s.width, s.height
 	s.mu.Unlock()
-	b, err := allocImported(s.dev, s.cap, width, height, s.format, dmabufprobe.Layout{Modifier: s.modifier, Render: s.render})
+	b, err := allocImported(s.dev, s.cap, bufferShape{width: width, height: height, format: s.format}, dmabufprobe.Layout{Modifier: s.modifier, Render: s.render})
 	if err != nil {
 		return nil, err
 	}
@@ -746,7 +782,7 @@ func (s *gpuSource) settleSource() bool {
 	if s.from == fromOwnCapture || !s.sent || !s.shared.Changed() {
 		return false
 	}
-	if s.from == fromSharedCapture && s.clock().Sub(s.leftOwn) < s.refresh {
+	if s.from == fromSharedCapture && s.now().Sub(s.leftOwn) < s.refresh {
 		return false
 	}
 	if !s.shared.Alone() {
@@ -776,7 +812,7 @@ func (s *gpuSource) returnToOwnCapture() (frameSource, error) {
 		s.from = fromOwnCapture
 		s.resize()
 	case errors.Is(err, capture.ErrSourceClaimed):
-		s.from, s.leftOwn = fromSharedCapture, s.clock()
+		s.from, s.leftOwn = fromSharedCapture, s.now()
 		s.shared.Start()
 	default:
 		s.watch.end()
@@ -885,7 +921,7 @@ func (s *gpuSource) useFill(from frameSource) {
 		s.watch.end()
 		return
 	}
-	s.from, s.leftOwn = from, s.clock()
+	s.from, s.leftOwn = from, s.now()
 	s.sent = false
 	s.resize()
 	if err := s.cap.Close(); err != nil {

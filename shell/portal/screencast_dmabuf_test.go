@@ -147,6 +147,23 @@ func (fixedShm) Fill([]byte) ([]pipewire.Rect, bool) { return nil, true }
 
 func (fixedShm) Restart() {}
 
+// gpuDepsOf is a GPU source's deps over shm, dev and c, on the wall clock
+// and with no shared capture.
+func gpuDepsOf(shm shmSource, dev gpuAllocator, c gpuCapturer) gpuDeps {
+	return gpuDeps{shm: shm, dev: dev, capture: c, now: time.Now}
+}
+
+// fedBy is d with shared as the target's shared capture.
+func (d gpuDeps) fedBy(shared sharedFiller) gpuDeps {
+	d.shared = shared
+	return d
+}
+
+// linearOffer is offer() in the linear layout alone, probed by probe.
+func linearOffer(probe copyProbe) dmabufOffer {
+	return dmabufOffer{format: offer(), layouts: []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probe: probe}
+}
+
 func offer() capture.DmabufFormat {
 	return capture.DmabufFormat{Fourcc: fourcc.XRGB8888, Width: 64, Height: 32}
 }
@@ -162,7 +179,7 @@ func probing(fails int) *fakeSession {
 func TestProbeTakesTheModifierAndReleasesTheProbe(t *testing.T) {
 	for _, probe := range []copyProbe{probeImport, probeFirstFrame} {
 		dev, sess := &fakeDevice{}, probing(0)
-		src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probe)
+		src, err := newGPUSource(gpuDepsOf(shm64x32(), dev, sess), linearOffer(probe))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -197,7 +214,7 @@ func TestProbeDeclines(t *testing.T) {
 		"a rejected import": {offer(), &fakeDevice{}, rejecting},
 		"a failed copy":     {offer(), &fakeDevice{}, probing(1)},
 	} {
-		_, err := newGPUSource(shm64x32(), c.dev, c.sess, c.offered, []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeFirstFrame)
+		_, err := newGPUSource(gpuDepsOf(shm64x32(), c.dev, c.sess), dmabufOffer{format: c.offered, layouts: []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probe: probeFirstFrame})
 		if !errors.Is(err, errNoDmabuf) {
 			t.Errorf("%s: err = %v, want errNoDmabuf (stay on shm)", name, err)
 		}
@@ -221,7 +238,7 @@ func TestProbeFallsBackFromLinearToTheTiling(t *testing.T) {
 	const tiled fourcc.Modifier = 0x300000000606012
 	layouts := []dmabufprobe.Layout{{Modifier: fourcc.Linear}, {Modifier: tiled, Render: true}}
 	dev, sess := &fakeDevice{echo: true}, probing(1)
-	src, err := newGPUSource(shm64x32(), dev, sess, offer(), layouts, probeFirstFrame)
+	src, err := newGPUSource(gpuDepsOf(shm64x32(), dev, sess), dmabufOffer{format: offer(), layouts: layouts, probe: probeFirstFrame})
 	if err != nil {
 		t.Fatalf("a failed linear copy declined the GPU: %v", err)
 	}
@@ -231,12 +248,12 @@ func TestProbeFallsBackFromLinearToTheTiling(t *testing.T) {
 	if sess.imported != sess.destroyed {
 		t.Errorf("%d probes imported, %d destroyed", sess.imported, sess.destroyed)
 	}
-	if src, err := newGPUSource(shm64x32(), &fakeDevice{echo: true}, probing(1), offer(), layouts, probeImport); err != nil || src.Modifier() != fourcc.Linear {
+	if src, err := newGPUSource(gpuDepsOf(shm64x32(), &fakeDevice{echo: true}, probing(1)), dmabufOffer{format: offer(), layouts: layouts, probe: probeImport}); err != nil || src.Modifier() != fourcc.Linear {
 		t.Errorf("a probe that only imports took %v, %v; want linear", src, err)
 	}
 
 	dev = &fakeDevice{echo: true}
-	_, err = newGPUSource(shm64x32(), dev, probing(2), offer(), layouts, probeFirstFrame)
+	_, err = newGPUSource(gpuDepsOf(shm64x32(), dev, probing(2)), dmabufOffer{format: offer(), layouts: layouts, probe: probeFirstFrame})
 	if !errors.Is(err, errNoDmabuf) || !strings.Contains(err.Error(), "modifier linear:") || !strings.Contains(err.Error(), "modifier 0x0300000000606012:") {
 		t.Errorf("every layout failing gave %v, want errNoDmabuf naming both", err)
 	}
@@ -245,7 +262,7 @@ func TestProbeFallsBackFromLinearToTheTiling(t *testing.T) {
 			t.Error("a declined probe leaked its buffer")
 		}
 	}
-	if _, err := newGPUSource(shm64x32(), &fakeDevice{}, probing(0), offer(), nil, probeImport); !errors.Is(err, errNoDmabuf) {
+	if _, err := newGPUSource(gpuDepsOf(shm64x32(), &fakeDevice{}, probing(0)), dmabufOffer{format: offer(), probe: probeImport}); !errors.Is(err, errNoDmabuf) {
 		t.Errorf("no layout at all gave %v, want errNoDmabuf", err)
 	}
 }
@@ -262,7 +279,7 @@ func (otherDmabuf) Release()       {}
 func TestProbeTakesADmabufFormatOtherThanTheShmOne(t *testing.T) {
 	shm24 := fixedShm{64, 32, 192}
 	offered := capture.DmabufFormat{Fourcc: capture.FormatABGR8888.Fourcc(), Width: 64, Height: 32}
-	src, err := newGPUSource(shm24, &fakeDevice{}, probing(0), offered, []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeFirstFrame)
+	src, err := newGPUSource(gpuDepsOf(shm24, &fakeDevice{}, probing(0)), dmabufOffer{format: offered, layouts: []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probe: probeFirstFrame})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -472,12 +489,11 @@ func TestAJoiningStreamOffersTheSharedCapturesDmabufFormats(t *testing.T) {
 	// session takes a 32-bit dmabuf of frames the compositor puts in 24-bit shm.
 	dev, sess := &fakeDevice{}, newFakeSession()
 	sess.openErr = capture.ErrSourceClaimed
-	src, err := newGPUSource(fixedShm{64, 32, 192}, dev, sess, offered, []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+	src, err := newGPUSource(gpuDepsOf(fixedShm{64, 32, 192}, dev, sess).fedBy(shared), dmabufOffer{format: offered, layouts: []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probe: probeImport})
 	if err != nil {
 		t.Fatalf("a joined stream took no GPU buffers: %v", err)
 	}
 	t.Cleanup(src.Close)
-	src.shared = shared
 	b, err := src.AllocDmabuf()
 	if err != nil {
 		t.Fatalf("a joined stream allocated no buffer: %v", err)
@@ -523,13 +539,12 @@ func copyEnded() (<-chan struct{}, func()) {
 func TestAClaimedTargetIsFilledFromTheSharedCapture(t *testing.T) {
 	dev, sess := &fakeDevice{}, newFakeSession()
 	sess.openErr = capture.ErrSourceClaimed
-	src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+	fill := shmFill()
+	src, err := newGPUSource(gpuDepsOf(shm64x32(), dev, sess).fedBy(fill), linearOffer(probeImport))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer src.Close()
-	fill := shmFill()
-	src.shared = fill
 	woken, wake := copyEnded()
 	src.NotifyFrames(wake)
 
@@ -563,12 +578,11 @@ func TestAClaimedTargetIsFilledFromTheSharedCapture(t *testing.T) {
 	t.Run("a capture that fails another way is no upload", func(t *testing.T) {
 		sess := newFakeSession()
 		sess.openErr = capture.ErrUnsupported
-		src, err := newGPUSource(shm64x32(), &fakeDevice{}, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+		src, err := newGPUSource(gpuDepsOf(shm64x32(), &fakeDevice{}, sess).fedBy(shmFill()), linearOffer(probeImport))
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer src.Close()
-		src.shared = shmFill()
 		if _, err := src.AllocDmabuf(); !errors.Is(err, capture.ErrUnsupported) {
 			t.Fatalf("AllocDmabuf = %v, want the capture's own error", err)
 		}
@@ -577,7 +591,7 @@ func TestAClaimedTargetIsFilledFromTheSharedCapture(t *testing.T) {
 	t.Run("a capture with no frame yet fills no buffer until its first", func(t *testing.T) {
 		fill := shmFill()
 		fill.empty = true
-		src, woken := claimedSource(t, fill)
+		src, woken := claimedSource(t, fill, time.Now)
 		src.refresh = time.Hour
 		buf, err := src.AllocDmabuf()
 		if err != nil {
@@ -606,13 +620,12 @@ func TestAClaimedTargetIsFilledFromTheSharedCapture(t *testing.T) {
 // buffer from the target's shared capture.
 func TestARevokedTargetIsFilledFromTheSharedCapture(t *testing.T) {
 	dev, sess := &fakeDevice{}, newFakeSession()
-	src, err := newGPUSource(shm64x32(), dev, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+	fill := shmFill()
+	src, err := newGPUSource(gpuDepsOf(shm64x32(), dev, sess).fedBy(fill), linearOffer(probeImport))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer src.Close()
-	fill := shmFill()
-	src.shared = fill
 	woken, wake := copyEnded()
 	src.NotifyFrames(wake)
 
@@ -643,16 +656,17 @@ func TestARevokedTargetIsFilledFromTheSharedCapture(t *testing.T) {
 
 // claimedSource is a GPU stream of a target another stream holds the capture
 // of, filled from fill, with the producer's wakes counted.
-func claimedSource(t *testing.T, fill *fakeFill) (*gpuSource, *atomic.Int64) {
+func claimedSource(t *testing.T, fill *fakeFill, now func() time.Time) (*gpuSource, *atomic.Int64) {
 	t.Helper()
 	sess := newFakeSession()
 	sess.openErr = capture.ErrSourceClaimed
-	src, err := newGPUSource(shm64x32(), &fakeDevice{}, sess, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Linear}}, probeImport)
+	deps := gpuDepsOf(shm64x32(), &fakeDevice{}, sess).fedBy(fill)
+	deps.now = now
+	src, err := newGPUSource(deps, linearOffer(probeImport))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(src.Close)
-	src.shared = fill
 	var woken atomic.Int64
 	src.NotifyFrames(func() { woken.Add(1) })
 	return src, &woken
@@ -680,7 +694,7 @@ func cycle(t *testing.T, src *gpuSource, buf pipewire.Dmabuf) bool {
 // with the change's damage, before the stream is quiet again.
 func TestAStillSharedTargetSendsNothingUntilItChanges(t *testing.T) {
 	fill := shmFill()
-	src, woken := claimedSource(t, fill)
+	src, woken := claimedSource(t, fill, time.Now)
 	src.refresh = time.Hour
 	buf, err := src.AllocDmabuf()
 	if err != nil {
@@ -736,7 +750,7 @@ func TestAStillSharedTargetSendsNothingUntilItChanges(t *testing.T) {
 // first, though the others are behind it.
 func TestAChangeGoesOutInOneBuffer(t *testing.T) {
 	fill := shmFill()
-	src, _ := claimedSource(t, fill)
+	src, _ := claimedSource(t, fill, time.Now)
 	src.refresh = time.Hour
 	var bufs []pipewire.Dmabuf
 	for range 3 {
@@ -769,7 +783,7 @@ func TestAChangeGoesOutInOneBuffer(t *testing.T) {
 // frames.
 func TestAStillSharedTargetSendsItsFrameAgainAtTheRefresh(t *testing.T) {
 	fill := shmFill()
-	src, woken := claimedSource(t, fill)
+	src, woken := claimedSource(t, fill, time.Now)
 	src.refresh = 5 * time.Millisecond
 	buf, err := src.AllocDmabuf()
 	if err != nil {
@@ -804,10 +818,9 @@ func TestAStillSharedTargetSendsItsFrameAgainAtTheRefresh(t *testing.T) {
 // test's. Its own session opens from here on unless refused.
 func sharedSource(t *testing.T, fill *fakeFill) (*gpuSource, *fakeSession, *fakeDevice, *fakeClock, pipewire.Dmabuf) {
 	t.Helper()
-	src, _ := claimedSource(t, fill)
-	src.refresh = time.Hour
 	clock := &fakeClock{now: time.Unix(1_000_000, 0).UTC()}
-	src.clock = clock.time
+	src, _ := claimedSource(t, fill, clock.time)
+	src.refresh = time.Hour
 	buf, err := src.AllocDmabuf()
 	if err != nil {
 		t.Fatal(err)

@@ -69,7 +69,7 @@ func TestVulkanBuffersAreLinearXRGBDmabufs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src, err := newGPUSource(shm64x32(), dev, cp, offer(), dmabufprobe.Layouts(mods, rendered, mods), probeFirstFrame)
+	src, err := newGPUSource(gpuDepsOf(shm64x32(), dev, cp), dmabufOffer{format: offer(), layouts: dmabufprobe.Layouts(mods, rendered, mods), probe: probeFirstFrame})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestVulkanBuffersAreLinearXRGBDmabufs(t *testing.T) {
 // naming both lists, with nothing left imported.
 func TestVulkanDeclinesWithoutASharedModifier(t *testing.T) {
 	dev, cp := realDevice(t), probing(0)
-	_, err := newGPUSource(shm64x32(), dev, cp, offer(), []dmabufprobe.Layout{{Modifier: fourcc.Invalid, Render: true}}, probeFirstFrame)
+	_, err := newGPUSource(gpuDepsOf(shm64x32(), dev, cp), dmabufOffer{format: offer(), layouts: []dmabufprobe.Layout{{Modifier: fourcc.Invalid, Render: true}}, probe: probeFirstFrame})
 	if !errors.Is(err, errNoDmabuf) || !strings.Contains(err.Error(), "none of the modifiers") {
 		t.Fatalf("err = %v, want errNoDmabuf naming the modifier lists", err)
 	}
@@ -323,11 +323,10 @@ func windowGPUSource(t *testing.T, dev gpuAllocator, id string) *gpuSource {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src, err := newGPUSource(&extSource{stream: shm, now: time.Now}, dev, &castCapture{c: c, open: open}, offered, layouts, probeImport)
+	src, err := newGPUSource(gpuDepsOf(&extSource{stream: shm, now: time.Now}, dev, &castCapture{c: c, open: open}).fedBy(shared), dmabufOffer{format: offered, layouts: layouts, probe: probeImport})
 	if err != nil {
 		t.Fatalf("the zero-copy path declined: %v", err)
 	}
-	src.shared = shared
 	t.Cleanup(src.Close)
 	return src
 }
