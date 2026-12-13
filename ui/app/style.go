@@ -79,7 +79,7 @@ func (f *dialogFrame) fitMargin(motion *surfx.Profile, width int) {
 		avail.W = width
 	}
 	widget.SetStyleRoot(f.pad)
-	naturalSize(f.pad, avail, false)
+	naturalSize(f.pad, avail, contentWidth)
 	card := f.card.Bounds()
 	size := widget.Size{W: card.W, H: card.H}
 	visuals, peak := motion.Plan(surfx.KindDialog, anim.MotionFull).Reach()

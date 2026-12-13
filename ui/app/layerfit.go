@@ -51,14 +51,14 @@ func fitBounds(out *wlsession.Output, all []*wlsession.Output) widget.Size {
 // naturalSize measures root within limit (sizeIn), arranging and
 // re-measuring while the tree settles: a subtree first measured without
 // its ancestors resolves its scoped stylesheet only once arranged.
-func naturalSize(root widget.Widget, limit widget.Size, pinW bool) widget.Size {
-	size := sizeIn(root, limit, pinW)
+func naturalSize(root widget.Widget, limit widget.Size, width widthBasis) widget.Size {
+	size := sizeIn(root, limit, width)
 	for range maxLayoutPasses {
 		widget.ArrangeOwn(root, render.Rect{W: size.W, H: size.H})
 		if !widget.LayoutPending(root) {
 			break
 		}
-		size = sizeIn(root, limit, pinW)
+		size = sizeIn(root, limit, width)
 	}
 	return size
 }
@@ -66,22 +66,32 @@ func naturalSize(root widget.Widget, limit widget.Size, pinW bool) widget.Size {
 // measureOnly is a settled tree's size within limit (sizeIn): its
 // styles resolved in an earlier frame, so the cached measures answer
 // without disturbing the arrangement the frame is about to make.
-func measureOnly(root widget.Widget, limit widget.Size, pinW bool) widget.Size {
-	return sizeIn(root, limit, pinW)
+func measureOnly(root widget.Widget, limit widget.Size, width widthBasis) widget.Size {
+	return sizeIn(root, limit, width)
 }
 
-// sizeIn is root's size within limit: its width pinned to limit's when
-// pinW (a surface whose width does not follow the content), and its
-// height at that width.
-func sizeIn(root widget.Widget, limit widget.Size, pinW bool) widget.Size {
-	if !pinW {
+// widthBasis is where a measured tree's width comes from.
+type widthBasis uint8
+
+const (
+	// contentWidth is the content's own width within the limit.
+	contentWidth widthBasis = iota
+	// pinnedWidth is the limit's width: a surface whose width does not
+	// follow the content.
+	pinnedWidth
+)
+
+// sizeIn is root's size within limit, its width taken as width says
+// and its height at that width.
+func sizeIn(root widget.Widget, limit widget.Size, width widthBasis) widget.Size {
+	if width == contentWidth {
 		return widget.SizeWithin(root, limit)
 	}
 	return widget.Size{W: limit.W, H: root.Measure(widget.Column, limit.W).Within(limit.H)}
 }
 
 func leastSize(root widget.Widget, width int) widget.Size {
-	return widget.Size{W: sizeIn(root, widget.Size{}, false).W, H: sizeIn(root, widget.Size{W: width}, true).H}
+	return widget.Size{W: sizeIn(root, widget.Size{}, contentWidth).W, H: sizeIn(root, widget.Size{W: width}, pinnedWidth).H}
 }
 
 // fitRequest is what a surface sized to its content is fitted against:
@@ -93,7 +103,7 @@ type fitRequest struct {
 	size    [2]uint32
 	cur     [2]int
 	bounds  widget.Size
-	measure func(root widget.Widget, limit widget.Size, pinW bool) widget.Size
+	measure func(root widget.Widget, limit widget.Size, width widthBasis) widget.Size
 	motion  *surfx.Profile
 }
 
@@ -103,22 +113,22 @@ type fitRequest struct {
 // other axis at its current size when that one is fixed.
 func fittedSize(root widget.Widget, r fitRequest) (uint32, uint32) {
 	limit := r.bounds
-	pinW := !r.axes.w && r.cur[0] > 0
-	if pinW {
-		limit.W = r.cur[0]
+	width := contentWidth
+	if !r.axes.w && r.cur[0] > 0 {
+		limit.W, width = r.cur[0], pinnedWidth
 	}
 	if !r.axes.h && r.cur[1] > 0 {
 		limit.H = r.cur[1]
 	}
-	size := r.measure(root, limit, pinW)
-	width, height := r.size[0], r.size[1]
+	size := r.measure(root, limit, width)
+	w, h := r.size[0], r.size[1]
 	if r.axes.w {
-		width = intconv.Clamp[uint32](max(size.W, 1))
+		w = intconv.Clamp[uint32](max(size.W, 1))
 	}
 	if r.axes.h {
-		height = intconv.Clamp[uint32](max(size.H, 1))
+		h = intconv.Clamp[uint32](max(size.H, 1))
 	}
-	return width, height
+	return w, h
 }
 
 // refit runs before each frame of a layer surface with content-sized
@@ -219,7 +229,7 @@ func anchoredSpan(at, size, want int, start, end bool) (int, int) {
 // contentFit resolves the requested size against the content as
 // fittedSize does, then grows it by the content's paint gutter, which
 // it reports too.
-func (l *LayerWindow) contentFit(root widget.Widget, fit fitAxes, size [2]uint32, measure func(widget.Widget, widget.Size, bool) widget.Size) (uint32, uint32, int) {
+func (l *LayerWindow) contentFit(root widget.Widget, fit fitAxes, size [2]uint32, measure func(widget.Widget, widget.Size, widthBasis) widget.Size) (uint32, uint32, int) {
 	w, h := l.ls.Size()
 	return fitLayer(root, fitRequest{
 		axes:    fit,
