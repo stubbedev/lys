@@ -61,7 +61,7 @@ func Bind(sess *wlsession.Session, invoke func(func())) (*Device, error) {
 		return nil, ErrUnavailable
 	}
 	if mgr := sess.ExtDataControlManager(); mgr != nil {
-		d := newDevice(ProtocolExt, true, extManager{mgr}, invoke, sess.AfterSync)
+		d := newDevice(binding{proto: ProtocolExt, carried: setOf(Clipboard, Primary), mgr: extManager{mgr}}, invoke, sess.AfterSync)
 		dev, err := mgr.GetDataDevice(seat)
 		if err != nil {
 			return nil, err
@@ -70,7 +70,7 @@ func Bind(sess *wlsession.Session, invoke func(func())) (*Device, error) {
 		return d, nil
 	}
 	if mgr, version := sess.WlrDataControlManager(); mgr != nil {
-		d := newDevice(ProtocolWlr, version >= 2, wlrManager{mgr}, invoke, sess.AfterSync)
+		d := newDevice(binding{proto: ProtocolWlr, carried: wlrSelections(version), mgr: wlrManager{mgr}}, invoke, sess.AfterSync)
 		dev, err := mgr.GetDataDevice(seat)
 		if err != nil {
 			return nil, err
@@ -285,4 +285,13 @@ func (o wlrOffer) destroy() error                        { return o.p.Destroy() 
 
 func (o wlrOffer) HandleZwlrDataControlOfferV1Offer(ev wlr.ZwlrDataControlOfferV1OfferEvent) {
 	o.sink.offerMime(o, ev.MimeType)
+}
+
+// wlrSelections is what wlr-data-control carries at version: the
+// primary selection from version 2.
+func wlrSelections(version uint32) selectionSet {
+	if version >= 2 {
+		return setOf(Clipboard, Primary)
+	}
+	return setOf(Clipboard)
 }

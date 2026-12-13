@@ -100,7 +100,7 @@ var (
 // is not safe for concurrent use — call it from the loop goroutine.
 type Device struct {
 	proto   Protocol
-	primary bool
+	carried selectionSet
 	mgr     wireManager
 	dev     wireDevice
 	invoke  func(func())
@@ -125,13 +125,34 @@ type selectionHandler struct {
 	fn func(Selection, *Offer)
 }
 
-// newDevice builds the device core over a manager; the wire adapter
+// binding is the bound protocol: which one, the selections it carries
+// and its manager.
+type binding struct {
+	proto   Protocol
+	carried selectionSet
+	mgr     wireManager
+}
+
+// selectionSet is a set of selections, one bit per Selection.
+type selectionSet uint8
+
+func setOf(ss ...Selection) selectionSet {
+	var set selectionSet
+	for _, s := range ss {
+		set |= 1 << s
+	}
+	return set
+}
+
+func (set selectionSet) has(s Selection) bool { return set&(1<<s) != 0 }
+
+// newDevice builds the device core over a binding; the wire adapter
 // creates the protocol device with the core as its event sink.
-func newDevice(proto Protocol, primary bool, mgr wireManager, invoke func(func()), sync func(func()) error) *Device {
+func newDevice(b binding, invoke func(func()), sync func(func()) error) *Device {
 	return &Device{
-		proto:   proto,
-		primary: primary,
-		mgr:     mgr,
+		proto:   b.proto,
+		carried: b.carried,
+		mgr:     b.mgr,
 		invoke:  invoke,
 		sync:    sync,
 		timeout: xfer.DefaultTimeout,
@@ -146,7 +167,7 @@ func (d *Device) Protocol() Protocol { return d.proto }
 // PrimaryAvailable reports whether the device can watch and claim the
 // primary selection: always with ext-data-control, from version 2 of
 // wlr-data-control.
-func (d *Device) PrimaryAvailable() bool { return d.primary && !d.finished }
+func (d *Device) PrimaryAvailable() bool { return d.carried.has(Primary) && !d.finished }
 
 // Finished reports whether the compositor retired the device.
 func (d *Device) Finished() bool { return d.finished }
@@ -298,7 +319,7 @@ func (d *Device) usable(sel Selection) error {
 		return fmt.Errorf("datacontrol: unknown selection %d", uint8(sel))
 	case d.finished:
 		return ErrFinished
-	case sel == Primary && !d.primary:
+	case !d.carried.has(sel):
 		return ErrPrimaryUnavailable
 	}
 	return nil

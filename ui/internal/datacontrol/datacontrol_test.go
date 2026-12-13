@@ -102,10 +102,10 @@ func (o *fakeOffer) destroy() error {
 
 // newTestDevice builds a core over fakes; invoke runs inline on the
 // reading goroutine, so tests synchronize through channels.
-func newTestDevice(primary bool) (*Device, *fakeManager, *fakeDevice) {
+func newTestDevice(carried selectionSet) (*Device, *fakeManager, *fakeDevice) {
 	mgr := &fakeManager{}
 	dev := &fakeDevice{}
-	d := newDevice(ProtocolExt, primary, mgr, func(fn func()) { fn() }, func(fn func()) error {
+	d := newDevice(binding{proto: ProtocolExt, carried: carried, mgr: mgr}, func(fn func()) { fn() }, func(fn func()) error {
 		dev.syncs = append(dev.syncs, fn)
 		return nil
 	})
@@ -128,7 +128,7 @@ func textSource(payload string, mimes ...string) Source {
 }
 
 func TestSelectionCarriesTheOwnersMimesInOrder(t *testing.T) {
-	d, _, _ := newTestDevice(true)
+	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
 	var got []*Offer
 	var sels []Selection
 	d.OnSelection(func(sel Selection, o *Offer) {
@@ -154,7 +154,7 @@ func TestSelectionCarriesTheOwnersMimesInOrder(t *testing.T) {
 }
 
 func TestTheTwoSelectionsStayIndependent(t *testing.T) {
-	d, _, _ := newTestDevice(true)
+	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
 	clip, prim := &fakeOffer{}, &fakeOffer{}
 
 	announce(d, Clipboard, clip, "text/plain")
@@ -172,7 +172,7 @@ func TestTheTwoSelectionsStayIndependent(t *testing.T) {
 }
 
 func TestReplacedAndOrphanedOffersAreDestroyed(t *testing.T) {
-	d, _, _ := newTestDevice(true)
+	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
 	first, orphan, second := &fakeOffer{}, &fakeOffer{}, &fakeOffer{}
 
 	announce(d, Clipboard, first, "text/plain")
@@ -195,7 +195,7 @@ func TestReplacedAndOrphanedOffersAreDestroyed(t *testing.T) {
 }
 
 func TestAClearedSelectionReportsNil(t *testing.T) {
-	d, _, _ := newTestDevice(true)
+	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
 	announce(d, Clipboard, &fakeOffer{}, "text/plain")
 	var cleared bool
 	d.OnSelection(func(sel Selection, o *Offer) { cleared = sel == Clipboard && o == nil })
@@ -208,7 +208,7 @@ func TestAClearedSelectionReportsNil(t *testing.T) {
 }
 
 func TestRemovedHandlersStopFiring(t *testing.T) {
-	d, _, _ := newTestDevice(true)
+	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
 	calls := 0
 	remove := d.OnSelection(func(Selection, *Offer) { calls++ })
 
@@ -244,7 +244,7 @@ func writer(payload []byte) func(*os.File) {
 }
 
 func TestReadDeliversTheOwnersBytesUnderTheAskedMime(t *testing.T) {
-	d, _, _ := newTestDevice(true)
+	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
 	owner := &fakeOffer{write: writer([]byte("\x89PNG data"))}
 	announce(d, Clipboard, owner, "text/plain", "image/png")
 
@@ -258,7 +258,7 @@ func TestReadDeliversTheOwnersBytesUnderTheAskedMime(t *testing.T) {
 }
 
 func TestReadRefusesAnOversizedPayloadWhole(t *testing.T) {
-	d, _, _ := newTestDevice(true)
+	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
 	announce(d, Clipboard, &fakeOffer{write: writer(make([]byte, 64))}, "text/plain")
 
 	data, err := readSync(t, d.Offer(Clipboard), "text/plain", 16)
@@ -275,7 +275,7 @@ func TestReadRefusesAnOversizedPayloadWhole(t *testing.T) {
 }
 
 func TestReadCutsOffAStalledOwner(t *testing.T) {
-	d, _, _ := newTestDevice(true)
+	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
 	d.timeout = 50 * time.Millisecond
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
@@ -291,7 +291,7 @@ func TestReadCutsOffAStalledOwner(t *testing.T) {
 }
 
 func TestReadRejectsWhatCannotBeNegotiated(t *testing.T) {
-	d, _, _ := newTestDevice(true)
+	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
 	owner := &fakeOffer{}
 	announce(d, Clipboard, owner, "text/plain")
 	o := d.Offer(Clipboard)
@@ -312,7 +312,7 @@ func TestReadRejectsWhatCannotBeNegotiated(t *testing.T) {
 }
 
 func TestSetSelectionOffersTheSourceInOrder(t *testing.T) {
-	d, mgr, dev := newTestDevice(true)
+	d, mgr, dev := newTestDevice(setOf(Clipboard, Primary))
 
 	c, err := d.SetSelection(Clipboard, textSource("hi", "text/plain;charset=utf-8", "STRING"))
 	if err != nil {
@@ -337,7 +337,7 @@ func TestSetSelectionOffersTheSourceInOrder(t *testing.T) {
 }
 
 func TestSetSelectionRejectsInvalidSources(t *testing.T) {
-	d, mgr, _ := newTestDevice(true)
+	d, mgr, _ := newTestDevice(setOf(Clipboard, Primary))
 	cases := map[string]Source{
 		"no mimes":   textSource("x"),
 		"empty mime": textSource("x", "text/plain", ""),
@@ -373,7 +373,7 @@ func TestSetSelectionRejectsInvalidSources(t *testing.T) {
 }
 
 func TestPrimaryNeedsAProtocolThatCarriesIt(t *testing.T) {
-	d, mgr, dev := newTestDevice(false)
+	d, mgr, dev := newTestDevice(setOf(Clipboard))
 
 	if d.PrimaryAvailable() {
 		t.Fatal("PrimaryAvailable on a device without it")
@@ -394,7 +394,7 @@ func TestPrimaryNeedsAProtocolThatCarriesIt(t *testing.T) {
 }
 
 func TestOurOwnClaimComesBackMarkedOwn(t *testing.T) {
-	d, mgr, _ := newTestDevice(true)
+	d, mgr, _ := newTestDevice(setOf(Clipboard, Primary))
 	if _, err := d.SetSelection(Clipboard, textSource("x", "text/plain")); err != nil {
 		t.Fatal(err)
 	}
@@ -417,7 +417,7 @@ func TestOurOwnClaimComesBackMarkedOwn(t *testing.T) {
 }
 
 func TestAPrimaryClaimDoesNotMarkClipboardOffersOwn(t *testing.T) {
-	d, _, _ := newTestDevice(true)
+	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
 	if _, err := d.SetSelection(Primary, textSource("x", "text/plain")); err != nil {
 		t.Fatal(err)
 	}
@@ -436,7 +436,7 @@ func sendSync(t *testing.T, d *Device, src wireSource, mime string) string {
 }
 
 func TestAClaimServesItsPayloadPerMime(t *testing.T) {
-	d, mgr, _ := newTestDevice(true)
+	d, mgr, _ := newTestDevice(setOf(Clipboard, Primary))
 	var asked []string
 	_, err := d.SetSelection(Clipboard, Source{
 		Mimes: []string{"text/plain", "text/html"},
@@ -469,7 +469,7 @@ func TestAClaimServesItsPayloadPerMime(t *testing.T) {
 }
 
 func TestReplacingAClaimCancelsTheOldOne(t *testing.T) {
-	d, mgr, _ := newTestDevice(true)
+	d, mgr, _ := newTestDevice(setOf(Clipboard, Primary))
 	first, err := d.SetSelection(Clipboard, textSource("a", "text/plain"))
 	if err != nil {
 		t.Fatal(err)
@@ -502,7 +502,7 @@ func TestReplacingAClaimCancelsTheOldOne(t *testing.T) {
 }
 
 func TestReleaseGivesUpQuietly(t *testing.T) {
-	d, mgr, _ := newTestDevice(true)
+	d, mgr, _ := newTestDevice(setOf(Clipboard, Primary))
 	c, err := d.SetSelection(Clipboard, textSource("a", "text/plain"))
 	if err != nil {
 		t.Fatal(err)
@@ -522,7 +522,7 @@ func TestReleaseGivesUpQuietly(t *testing.T) {
 }
 
 func TestClearSelectionSendsANullSource(t *testing.T) {
-	d, _, dev := newTestDevice(true)
+	d, _, dev := newTestDevice(setOf(Clipboard, Primary))
 	c, err := d.SetSelection(Clipboard, textSource("a", "text/plain"))
 	if err != nil {
 		t.Fatal(err)
@@ -541,7 +541,7 @@ func TestClearSelectionSendsANullSource(t *testing.T) {
 }
 
 func TestFinishedRetiresEverything(t *testing.T) {
-	d, _, dev := newTestDevice(true)
+	d, _, dev := newTestDevice(setOf(Clipboard, Primary))
 	announce(d, Clipboard, &fakeOffer{}, "text/plain")
 	announce(d, Primary, &fakeOffer{}, "text/plain")
 	c, err := d.SetSelection(Clipboard, textSource("a", "text/plain"))
@@ -571,7 +571,7 @@ func TestFinishedRetiresEverything(t *testing.T) {
 }
 
 func TestSourceCreationFailureReachesNoWire(t *testing.T) {
-	d, mgr, dev := newTestDevice(true)
+	d, mgr, dev := newTestDevice(setOf(Clipboard, Primary))
 	mgr.fail = errors.New("boom")
 
 	if _, err := d.SetSelection(Clipboard, textSource("a", "text/plain")); err == nil {
@@ -592,7 +592,7 @@ func TestNames(t *testing.T) {
 }
 
 func TestASendSourceGetsTheReceiversPipe(t *testing.T) {
-	d, mgr, _ := newTestDevice(true)
+	d, mgr, _ := newTestDevice(setOf(Clipboard, Primary))
 	var asked []string
 	_, err := d.SetSelection(Clipboard, Source{
 		Mimes: []string{"text/plain"},
@@ -619,7 +619,7 @@ func TestASendSourceGetsTheReceiversPipe(t *testing.T) {
 }
 
 func TestAPassSourceGetsTheRawPipe(t *testing.T) {
-	d, mgr, _ := newTestDevice(true)
+	d, mgr, _ := newTestDevice(setOf(Clipboard, Primary))
 	var asked []string
 	var blocking []bool
 	_, err := d.SetSelection(Clipboard, Source{
@@ -652,7 +652,7 @@ func TestAPassSourceGetsTheRawPipe(t *testing.T) {
 // ReadTo streams the owner's bytes into a writer the caller owns, and
 // over the cap leaves the first limit bytes there with ErrTooLarge.
 func TestReadToStreamsIntoTheCallersWriter(t *testing.T) {
-	d, _, _ := newTestDevice(true)
+	d, _, _ := newTestDevice(setOf(Clipboard, Primary))
 	readTo := func(limit int64, into *bytes.Buffer) (int64, error) {
 		t.Helper()
 		type result struct {
@@ -687,7 +687,7 @@ func TestReadToStreamsIntoTheCallersWriter(t *testing.T) {
 // offered, a claim cancelled, a Send or Pass source that closes what it
 // is handed, and a source the device does not know.
 func TestSendRequestsCloseTheirFds(t *testing.T) {
-	d, mgr, _ := newTestDevice(true)
+	d, mgr, _ := newTestDevice(setOf(Clipboard, Primary))
 	var served []string
 	request := func(send func(fd uintptr)) {
 		t.Helper()
@@ -740,7 +740,7 @@ func TestSendRequestsCloseTheirFds(t *testing.T) {
 // AfterSync hands fn to the session's sync while the device lives, and
 // fails with ErrFinished, queueing nothing, once it was retired.
 func TestAfterSyncWaitsForTheCompositorUntilTheDeviceFinished(t *testing.T) {
-	d, _, dev := newTestDevice(true)
+	d, _, dev := newTestDevice(setOf(Clipboard, Primary))
 	ran := false
 	if err := d.AfterSync(func() { ran = true }); err != nil {
 		t.Fatalf("AfterSync on a live device: %v", err)
