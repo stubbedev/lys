@@ -79,7 +79,7 @@ func (d *Display) Conn() *wire.Conn {
 
 func (d *Display) Get(id wire.ObjectID) (wire.Resource, bool) {
 	r, ok := d.objects[id]
-	if _, dead := r.(*zombie); dead {
+	if isZombie(r) {
 		return nil, true
 	}
 	return r, ok
@@ -91,7 +91,7 @@ func (d *Display) Add(r wire.Resource) error {
 		return fmt.Errorf("wlclient: add %s@0: %w", r.Base().Interface().Name, wire.ErrInvalidNewID)
 	}
 	if prev, ok := d.objects[id]; ok {
-		if _, dead := prev.(*zombie); !dead || !id.ServerSide() {
+		if !isZombie(prev) || !id.ServerSide() {
 			return fmt.Errorf("wlclient: add %s@%d: id in use: %w", r.Base().Interface().Name, id, wire.ErrInvalidNewID)
 		}
 	}
