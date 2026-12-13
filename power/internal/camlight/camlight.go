@@ -31,9 +31,7 @@ type Params struct {
 	Brackets      int
 	Frame         time.Duration
 	MaxExposure   int32
-	LumaLow       float64
-	LumaTarget    float64
-	LumaHigh      float64
+	Luma          ambient.LumaWindow
 	LuxScale      float64
 }
 
@@ -144,7 +142,7 @@ func (c Camera) measure(ctx context.Context, m Meter) (lux ambient.Lux, err erro
 	if err != nil {
 		return 0, err
 	}
-	bracket, err := ambient.NewBracket(max(exposure.Min, 1), min(exposure.Max, c.params.MaxExposure), c.params.LumaLow, c.params.LumaTarget, c.params.LumaHigh)
+	bracket, err := ambient.NewBracket(max(exposure.Min, 1), min(exposure.Max, c.params.MaxExposure), c.params.Luma)
 	if err != nil {
 		return 0, fmt.Errorf("camera %s: %w", c.device, err)
 	}

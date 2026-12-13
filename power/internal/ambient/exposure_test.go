@@ -4,7 +4,7 @@ import "testing"
 
 func mustBracket(t *testing.T) Bracket {
 	t.Helper()
-	b, err := NewBracket(3, 2000, 30, 110, 210)
+	b, err := NewBracket(3, 2000, LumaWindow{Low: 30, Target: 110, High: 210})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,17 +56,17 @@ func TestBracketConvergesOnALinearCamera(t *testing.T) {
 
 func TestNewBracketRefusesAnInvalidWindow(t *testing.T) {
 	for _, tc := range []struct {
-		lo, hi            int32
-		low, target, high float64
+		lo, hi int32
+		luma   LumaWindow
 	}{
-		{0, 100, 30, 110, 210},
-		{100, 10, 30, 110, 210},
-		{1, 100, 110, 30, 210},
-		{1, 100, 30, 110, 255},
-		{1, 100, 0, 110, 210},
+		{0, 100, LumaWindow{30, 110, 210}},
+		{100, 10, LumaWindow{30, 110, 210}},
+		{1, 100, LumaWindow{110, 30, 210}},
+		{1, 100, LumaWindow{30, 110, 255}},
+		{1, 100, LumaWindow{0, 110, 210}},
 	} {
-		if _, err := NewBracket(tc.lo, tc.hi, tc.low, tc.target, tc.high); err == nil {
-			t.Errorf("NewBracket(%d, %d, %v, %v, %v) accepted", tc.lo, tc.hi, tc.low, tc.target, tc.high)
+		if _, err := NewBracket(tc.lo, tc.hi, tc.luma); err == nil {
+			t.Errorf("NewBracket(%d, %d, %+v) accepted", tc.lo, tc.hi, tc.luma)
 		}
 	}
 }

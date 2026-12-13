@@ -22,9 +22,7 @@ var params = Params{
 	Brackets:      6,
 	Frame:         time.Second,
 	MaxExposure:   2000,
-	LumaLow:       30,
-	LumaTarget:    110,
-	LumaHigh:      210,
+	Luma:          ambient.LumaWindow{Low: 30, Target: 110, High: 210},
 	LuxScale:      900,
 }
 

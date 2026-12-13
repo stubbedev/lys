@@ -103,9 +103,7 @@ func findLight(cfg config.Paths, log *slog.Logger) (Light, time.Duration, error)
 		Brackets:      config.CameraBrackets,
 		Frame:         config.CameraFrame,
 		MaxExposure:   config.CameraMaxExposure,
-		LumaLow:       config.CameraLumaLow,
-		LumaTarget:    config.CameraLumaTarget,
-		LumaHigh:      config.CameraLumaHigh,
+		Luma:          ambient.LumaWindow{Low: config.CameraLumaLow, Target: config.CameraLumaTarget, High: config.CameraLumaHigh},
 		LuxScale:      config.CameraLuxScale,
 	})
 	if camErr != nil {
