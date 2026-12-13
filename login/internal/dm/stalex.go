@@ -74,10 +74,11 @@ func clearStaleX(tmp string, uid uint32, alive func(int) bool) ([]int, error) {
 	if sockets != nil {
 		defer func() { _ = sockets.Close() }()
 	}
+	x := staleX{tmp: dir, sockets: sockets, uid: uid, alive: alive}
 	var cleared []int
 	var errs []error
 	for _, n := range displays {
-		ok, err := clearDisplay(dir, sockets, n, uid, alive)
+		ok, err := x.clearDisplay(n)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("clear X display :%d of uid %d: %w", n, uid, err))
 		}
@@ -120,8 +121,14 @@ func openSocketDir(tmp *os.File) (*os.File, error) {
 	return os.NewFile(uintptr(fd), path), nil
 }
 
-func clearDisplay(tmp, sockets *os.File, n int, uid uint32, alive func(int) bool) (bool, error) {
-	held, st, err := openOwned(tmp, xLockName(n), unix.S_IFREG, uid)
+type staleX struct {
+	tmp, sockets *os.File
+	uid          uint32
+	alive        func(pid int) bool
+}
+
+func (x staleX) clearDisplay(n int) (bool, error) {
+	held, st, err := openOwned(x.tmp, xLockName(n), unix.S_IFREG, x.uid)
 	if err != nil || held == nil {
 		return false, err
 	}
@@ -131,14 +138,14 @@ func clearDisplay(tmp, sockets *os.File, n int, uid uint32, alive func(int) bool
 		return false, err
 	}
 	pid, ok := xLockPID(content)
-	if len(content) > xLockMaxBytes || !ok || alive(pid) {
+	if len(content) > xLockMaxBytes || !ok || x.alive(pid) {
 		return false, nil
 	}
 	var errs []error
-	if sockets != nil {
-		errs = append(errs, clearSocket(sockets, xSocketName(n), uid))
+	if x.sockets != nil {
+		errs = append(errs, clearSocket(x.sockets, xSocketName(n), x.uid))
 	}
-	errs = append(errs, removeVerified(tmp, xLockName(n), st))
+	errs = append(errs, removeVerified(x.tmp, xLockName(n), st))
 	if err := errors.Join(errs...); err != nil {
 		return false, err
 	}
