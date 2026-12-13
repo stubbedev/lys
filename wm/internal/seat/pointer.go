@@ -71,6 +71,15 @@ type fixedPoint struct {
 	x, y wire.Fixed
 }
 
+type SurfacePoint struct {
+	Surface *surface.Surface
+	X, Y    float64
+}
+
+func (p SurfacePoint) fixed() fixedPoint {
+	return fixedAt(p.X, p.Y)
+}
+
 func fixedAt(x, y float64) fixedPoint {
 	return fixedPoint{wire.FixedFromFloat(x), wire.FixedFromFloat(y)}
 }
@@ -257,7 +266,8 @@ type TapAxis struct {
 func (TapButton) pointerTap() {}
 func (TapAxis) pointerTap()   {}
 
-func (s *Seat) TapPointer(at time.Duration, target *surface.Surface, x, y float64, tap PointerTap) error {
+func (s *Seat) TapPointer(at time.Duration, on SurfacePoint, tap PointerTap) error {
+	target := on.Surface
 	p := &s.pointer
 	if p.tap != nil {
 		return errors.New("seat: tap a surface while another tap is under way")
@@ -279,7 +289,7 @@ func (s *Seat) TapPointer(at time.Duration, target *surface.Surface, x, y float6
 	if focused {
 		t.leave(s.display.NextSerial(), p.focus)
 	}
-	t.enter(s.display.NextSerial(), target, fixedAt(x, y))
+	t.enter(s.display.NextSerial(), target, on.fixed())
 	switch tap := tap.(type) {
 	case TapButton:
 		t.button(s.eventSerial(c, true), at, tap.Code, sw.WlPointerButtonStatePressed)

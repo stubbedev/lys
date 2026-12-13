@@ -400,7 +400,7 @@ func (c *Compositor) XTrayTap(s *surface.Surface, at image.Point, b xwayland.Tra
 	if err != nil {
 		return err
 	}
-	if err := c.seat.TapPointer(c.clock(), s, float64(at.X), float64(at.Y), tap); err != nil {
+	if err := c.seat.TapPointer(c.clock(), seat.SurfacePoint{Surface: s, X: float64(at.X), Y: float64(at.Y)}, tap); err != nil {
 		return err
 	}
 	return s.Client().Flush()

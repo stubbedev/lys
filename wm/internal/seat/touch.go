@@ -78,12 +78,12 @@ func (s *Seat) touchesOf(target *surface.Surface) (*server.Client, []*sw.WlTouch
 	return c, nil
 }
 
-func (s *Seat) TouchDown(at time.Duration, id int32, target *surface.Surface, x, y float64) error {
+func (s *Seat) TouchDown(at time.Duration, id int32, on SurfacePoint) error {
 	if s.touch.point(id) != nil {
 		return nil
 	}
-	c, touches := s.touchesOf(target)
-	p := touchPoint{id: id, surface: target, serial: s.eventSerial(c, true), at: wire.Millis(at), local: fixedAt(x, y)}
+	c, touches := s.touchesOf(on.Surface)
+	p := touchPoint{id: id, surface: on.Surface, serial: s.eventSerial(c, true), at: wire.Millis(at), local: on.fixed()}
 	s.touch.points = append(s.touch.points, p)
 	var errs error
 	for _, t := range touches {

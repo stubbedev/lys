@@ -159,7 +159,7 @@ func TestTabletToolAndPadEventsAllocateNothing(t *testing.T) {
 		}
 		toolAllocs = testing.AllocsPerRun(runs, func() {
 			check(
-				e.seat.TabletToolMotion(time.Second, device, tool, target, 1, 2),
+				e.seat.TabletToolMotion(time.Second, device, tool, SurfacePoint{Surface: target, X: 1, Y: 2}),
 				e.seat.TabletToolAxes(tool, axes),
 				e.seat.TabletToolTip(tool, true),
 				e.seat.TabletToolButton(tool, stylusButton, true),
@@ -229,7 +229,9 @@ func TestAToolStaysOutOfProximityOfATabletItsClientDestroyed(t *testing.T) {
 	stroke := func(at time.Duration, x, y float64) {
 		t.Helper()
 		e.do(
-			func() error { return e.seat.TabletToolMotion(at, device, tool, e.surf.list[0], x, y) },
+			func() error {
+				return e.seat.TabletToolMotion(at, device, tool, SurfacePoint{Surface: e.surf.list[0], X: x, Y: y})
+			},
 			func() error { return e.seat.TabletToolFrame(at, tool) },
 		)
 		e.on(func() { focused = e.seat.TabletToolFocus(tool) != nil })
@@ -268,7 +270,9 @@ func TestAToolWhoseLastResourceInProximityIsDestroyedLosesItsFocus(t *testing.T)
 	)
 	seat := c.tabletSeat(manager)
 	e.do(
-		func() error { return e.seat.TabletToolMotion(time.Second, device, tool, e.surf.list[0], 1, 2) },
+		func() error {
+			return e.seat.TabletToolMotion(time.Second, device, tool, SurfacePoint{Surface: e.surf.list[0], X: 1, Y: 2})
+		},
 		func() error { return e.seat.TabletToolFrame(time.Second, tool) },
 	)
 	c.roundtrip()

@@ -137,7 +137,7 @@ func TestAHandoverToASeatWhoseDevicesComeLaterKeepsEveryInputObjectWorking(t *te
 		target := next.surf.list[0]
 		for _, err := range []error{
 			next.seat.SetPointerFocus(target, 1, 1), next.seat.PointerFrame(),
-			next.seat.TouchDown(time.Second, 7, target, 1, 1), next.seat.TouchFrame(),
+			next.seat.TouchDown(time.Second, 7, SurfacePoint{Surface: target, X: 1, Y: 1}), next.seat.TouchFrame(),
 		} {
 			if err != nil {
 				t.Error(err)

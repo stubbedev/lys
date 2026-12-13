@@ -303,7 +303,8 @@ func (s *Seat) enterToolResource(t *tabletTool, r *toolResource) error {
 	return errs
 }
 
-func (s *Seat) TabletToolMotion(at time.Duration, key any, tool *tabletinput.Tool, target *surface.Surface, x, y float64) error {
+func (s *Seat) TabletToolMotion(at time.Duration, key any, tool *tabletinput.Tool, on SurfacePoint) error {
+	target := on.Surface
 	t := s.toolState(tool)
 	t.at = at
 	i := slices.IndexFunc(s.tablet.tablets, func(d *tabletDevice) bool { return d.key == key })
@@ -315,7 +316,7 @@ func (s *Seat) TabletToolMotion(at time.Duration, key any, tool *tabletinput.Too
 		errs = errors.Join(s.leaveTool(t), s.enterTool(t, d, target))
 	}
 	return errors.Join(errs, t.each(func(res *tablet.ZwpTabletToolV2) error {
-		return res.SendMotion(wire.FixedFromFloat(x), wire.FixedFromFloat(y))
+		return res.SendMotion(wire.FixedFromFloat(on.X), wire.FixedFromFloat(on.Y))
 	}))
 }
 

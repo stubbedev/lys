@@ -248,8 +248,12 @@ func TestATouchMadeWhileItsClientIsTouchedSeesThePointsDown(t *testing.T) {
 	held.surface()
 	away.surface()
 	e.do(
-		func() error { return e.seat.TouchDown(time.Second, 7, e.surf.list[0], 1, 2) },
-		func() error { return e.seat.TouchDown(time.Second, 8, e.surf.list[1], 1, 2) },
+		func() error {
+			return e.seat.TouchDown(time.Second, 7, SurfacePoint{Surface: e.surf.list[0], X: 1, Y: 2})
+		},
+		func() error {
+			return e.seat.TouchDown(time.Second, 8, SurfacePoint{Surface: e.surf.list[1], X: 1, Y: 2})
+		},
 		e.seat.TouchFrame,
 		func() error { return e.seat.TouchMotion(2*time.Second, 7, 5, 6) },
 		e.seat.TouchFrame,
@@ -339,7 +343,9 @@ func TestATabletSeatMadeWhileAToolIsOverItsClientSeesTheToolIn(t *testing.T) {
 	)
 	first := c.tabletSeat(manager)
 	e.do(
-		func() error { return e.seat.TabletToolMotion(time.Second, device, tool, e.surf.list[0], 1, 2) },
+		func() error {
+			return e.seat.TabletToolMotion(time.Second, device, tool, SurfacePoint{Surface: e.surf.list[0], X: 1, Y: 2})
+		},
 		func() error { return e.seat.TabletToolTip(tool, true) },
 		func() error { return e.seat.TabletToolFrame(time.Second, tool) },
 	)
@@ -353,7 +359,9 @@ func TestATabletSeatMadeWhileAToolIsOverItsClientSeesTheToolIn(t *testing.T) {
 	}
 
 	e.do(
-		func() error { return e.seat.TabletToolMotion(2*time.Second, device, tool, e.surf.list[0], 3, 4) },
+		func() error {
+			return e.seat.TabletToolMotion(2*time.Second, device, tool, SurfacePoint{Surface: e.surf.list[0], X: 3, Y: 4})
+		},
 		func() error { return e.seat.TabletToolFrame(2*time.Second, tool) },
 	)
 	c.roundtrip()

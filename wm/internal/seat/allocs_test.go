@@ -227,7 +227,7 @@ func TestTouchesAllocateNothing(t *testing.T) {
 	e.sendsWithoutAllocating(c, got.count, down+moved+lifted+cancelled, "two touch points going down, moving, lifting and being cancelled", func() error {
 		target := e.surf.list[0]
 		return errors.Join(
-			e.seat.TouchDown(time.Second, 1, target, 1, 1), e.seat.TouchDown(time.Second, 2, target, 2, 2), e.seat.TouchFrame(),
+			e.seat.TouchDown(time.Second, 1, SurfacePoint{Surface: target, X: 1, Y: 1}), e.seat.TouchDown(time.Second, 2, SurfacePoint{Surface: target, X: 2, Y: 2}), e.seat.TouchFrame(),
 			e.seat.TouchMotion(time.Second, 1, 3, 3), e.seat.TouchMotion(time.Second, 2, 4, 4), e.seat.TouchFrame(),
 			e.seat.TouchUp(time.Second, 1), e.seat.TouchFrame(),
 			e.seat.TouchCancel(),
@@ -236,7 +236,7 @@ func TestTouchesAllocateNothing(t *testing.T) {
 
 	ids := []int32{1}
 	e.sendsWithoutAllocating(c, got.count, 3, "a touch point taken from its client", func() error {
-		return errors.Join(e.seat.TouchDown(time.Second, 1, e.surf.list[0], 1, 1), e.seat.TouchFrame(), e.seat.CancelTouches(ids))
+		return errors.Join(e.seat.TouchDown(time.Second, 1, SurfacePoint{Surface: e.surf.list[0], X: 1, Y: 1}), e.seat.TouchFrame(), e.seat.CancelTouches(ids))
 	})
 }
 

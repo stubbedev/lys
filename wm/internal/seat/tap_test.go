@@ -97,7 +97,7 @@ func (c *tapClient) took() []string {
 func (e *env) tapPointer(target *surface.Surface, tap PointerTap) error {
 	e.t.Helper()
 	var err error
-	e.on(func() { err = e.seat.TapPointer(time.Second, target, 16, 8, tap) })
+	e.on(func() { err = e.seat.TapPointer(time.Second, SurfacePoint{Surface: target, X: 16, Y: 8}, tap) })
 	return err
 }
 

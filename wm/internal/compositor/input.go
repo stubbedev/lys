@@ -489,7 +489,7 @@ func (c *Compositor) touchDown(d backend.Device, e backend.TouchDown) error {
 	c.touches[e.ID] = touchAt{area: area, at: p}
 	var err error
 	if s != nil {
-		err = c.seat.TouchDown(e.Time, e.ID, s, local.X, local.Y)
+		err = c.seat.TouchDown(e.Time, e.ID, seat.SurfacePoint{Surface: s, X: local.X, Y: local.Y})
 	}
 	c.touchGestureAdd(e.ID, area.rect, p, w)
 	return err

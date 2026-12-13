@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
+	"github.com/stubbedev/lys/wm/internal/seat"
 	"github.com/stubbedev/lys/wm/internal/tabletinput"
 )
 
@@ -97,7 +98,7 @@ func (c *Compositor) tabletMove(d backend.Device, at time.Duration, tool *tablet
 		target = nil
 	}
 	local := org.local(c.cursor)
-	return errors.Join(err, c.seat.TabletToolMotion(at, d, tool, target, local.X, local.Y), c.seat.TabletToolAxes(tool, axes))
+	return errors.Join(err, c.seat.TabletToolMotion(at, d, tool, seat.SurfacePoint{Surface: target, X: local.X, Y: local.Y}), c.seat.TabletToolAxes(tool, axes))
 }
 
 func (c *Compositor) tabletTip(at time.Duration, tool *tabletinput.Tool, down bool) error {
