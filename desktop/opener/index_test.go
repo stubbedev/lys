@@ -204,7 +204,7 @@ func TestOpenerOverTheIndexScansOnce(t *testing.T) {
 	apps, _, _ := indexDirs(t)
 	writeEntry(t, apps, "one", "prog")
 	ix, builds := countingIndex(t)
-	open := Opener(ix.Wait, func() (string, error) { return "", os.ErrNotExist })
+	open := Opener(ix.Wait, func() (string, error) { return "", os.ErrNotExist }, testSpawner(t))
 	for range 3 {
 		if handled, err := open("gopher://example.com", ""); handled || err != nil {
 			t.Fatalf("a scheme no app declares = %v %v, want unhandled", handled, err)

@@ -189,7 +189,7 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 		return terminal.Detect(cfg.Launcher.Terminal, os.Getenv)
 	}
 	spawner := spawn.New()
-	opts := []app.Option{app.WithOpener(opener.SpawningOpener(opener.Shared().Wait, term, spawner))}
+	opts := []app.Option{app.WithOpener(opener.Opener(opener.Shared().Wait, term, spawner))}
 	if session != nil {
 		opts = append(opts, app.WithSessionBus(session))
 		spawner.MoveScopesOn(session)

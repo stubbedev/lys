@@ -266,7 +266,7 @@ func TestOpenRefusesAURIForAnAppTakingOnlyFiles(t *testing.T) {
 func TestOpenerLeavesWhatNoAppOpensToThePortal(t *testing.T) {
 	sp := testSpawner(t)
 	f := newFixture(t)
-	open := SpawningOpener(testResolver, func() (string, error) { return "", errors.New("no terminal installed") }, sp)
+	open := Opener(testResolver, func() (string, error) { return "", errors.New("no terminal installed") }, sp)
 	if handled, err := open("https://example.com", "tok"); !handled || err != nil {
 		t.Fatalf("an https link = %v %v, want opened", handled, err)
 	}

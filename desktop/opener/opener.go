@@ -150,13 +150,13 @@ func (r Resolver) Open(target string, ctx desktopentry.LaunchContext) error {
 	return nil
 }
 
-// SpawningOpener is Open as a lys app's application opens with it
+// Opener is Open as a lys app's application opens with it
 // (app.WithOpener): uri with its default app in the resolver resolve
 // gives for each open (Shared().Wait, the last build), raised by
 // token, a Terminal=true app inside the terminal terminal finds, its
 // Exec started by spawner. It reports a target no app opens as
 // unhandled, so the portal's app chooser lets the user pick one.
-func SpawningOpener(resolve func() Resolver, terminal func() (string, error), spawner *spawn.Spawner) func(uri, token string) (bool, error) {
+func Opener(resolve func() Resolver, terminal func() (string, error), spawner *spawn.Spawner) func(uri, token string) (bool, error) {
 	return func(uri, token string) (bool, error) {
 		err := resolve().Open(uri, desktopentry.LaunchContext{ActivationToken: token, Terminal: terminal, Spawner: spawner})
 		if _, none := errors.AsType[*NoHandlerError](err); none {
@@ -164,10 +164,4 @@ func SpawningOpener(resolve func() Resolver, terminal func() (string, error), sp
 		}
 		return true, err
 	}
-}
-
-// Opener is SpawningOpener with a Spawner of its own, for the mail
-// client, which builds none at its edge yet.
-func Opener(resolve func() Resolver, terminal func() (string, error)) func(uri, token string) (bool, error) {
-	return SpawningOpener(resolve, terminal, spawn.New())
 }
