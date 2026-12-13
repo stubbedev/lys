@@ -219,7 +219,7 @@ type cursorHarness struct {
 
 func newCursorHarness(t *testing.T, cursors map[string]*themedCursor) *cursorHarness {
 	t.Helper()
-	h := &cursorHarness{s: &Session{}}
+	h := &cursorHarness{s: Unconnected()}
 	s := h.s
 	s.pointer = wirePointer{p: &wl.Pointer{}}
 	s.pointerEnterSerial = 1

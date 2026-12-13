@@ -398,7 +398,7 @@ func TestDrivePopoversReapsChildrenFirst(t *testing.T) {
 // TestHeldModsReadsTheSession pins HeldMods to the session's keyboard
 // state: nothing held is no modifiers.
 func TestHeldModsReadsTheSession(t *testing.T) {
-	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}
+	a := &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected()}
 	if a.HeldMods() != 0 {
 		t.Errorf("held = %v with no keyboard state", a.HeldMods())
 	}

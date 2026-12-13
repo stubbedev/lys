@@ -38,7 +38,7 @@ func TestHeldKeyRepeat(t *testing.T) {
 			box.Append(e, false)
 		}
 		router := &widget.Router{Root: box}
-		a := NewTestApplication(t, &wlsession.Session{})
+		a := NewTestApplication(t, wlsession.Unconnected())
 		a.rep.repeats = everyKeyRepeats
 		a.rep.sync = answeredAtOnce
 		clock := time.Unix(1000, 0)

@@ -59,7 +59,7 @@ func TestAttachHeaderFollowsCapabilities(t *testing.T) {
 // error bell finds no window to ring and stays harmless.
 func TestSurfaceHintsWithoutProtocol(t *testing.T) {
 	a := accelApp()
-	a.sess = &wlsession.Session{}
+	a.sess = wlsession.Unconnected()
 	win := &Window{app: a, win: &window.Window{}}
 	if err := win.SetContentType(ContentGame); !errors.Is(err, wlsession.ErrProtocolUnavailable) {
 		t.Errorf("content type: %v", err)

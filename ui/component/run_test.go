@@ -22,7 +22,7 @@ func TestRunClosesItsApplicationWhenSetupOrTheWindowFails(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			closed := 0
-			a := app.NewApplication(&wlsession.Session{})
+			a := app.NewApplication(wlsession.Unconnected())
 			err := runOn(a, c.cfg, func(a *app.Application) (*titled, error) {
 				a.OnStop(func() { closed++ })
 				return &titled{applied: new([]string)}, c.setupErr

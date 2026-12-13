@@ -37,7 +37,7 @@ func TestSetSizePicksTheWindowSize(t *testing.T) {
 
 func TestBeginMoveUsesTheLatestInputSerial(t *testing.T) {
 	a := accelApp()
-	a.sess = &wlsession.Session{}
+	a.sess = wlsession.Unconnected()
 	a.sess.HandlePointerButton(wl.PointerButtonEvent{Button: 272, State: 1, Serial: 70})
 	a.sess.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: 30, State: 1, Serial: 77})
 	a.sess.HandleKeyboardKey(wl.KeyboardKeyEvent{Key: 30, State: 0, Serial: 78})

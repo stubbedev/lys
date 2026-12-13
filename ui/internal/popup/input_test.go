@@ -27,7 +27,7 @@ func TestAPopupTakesInputOnlyWhereItsContentShows(t *testing.T) {
 	p, _ := wireFreePopup(t, surfx.KindMenu)
 	p.w, p.h, p.gutter = 300, 200, 8
 	root := &shownRoot{Spacer: widget.NewSpacer(284, 184), shown: render.Rect{X: 58, Y: 8, W: 184, H: 90}}
-	pc := p.NewPainter(&wlsession.Session{}, nil, 0, root, render.RGB(0, 0, 0))
+	pc := p.NewPainter(wlsession.Unconnected(), nil, 0, root, render.RGB(0, 0, 0))
 	pc.arrange(300, 200)
 	if p.inputRect != root.shown {
 		t.Errorf("held larger than its content, the popup takes input on %v, want the content's %v", p.inputRect, root.shown)

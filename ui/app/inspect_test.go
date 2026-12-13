@@ -110,7 +110,7 @@ func TestOverlayWrappingIsTransparent(t *testing.T) {
 // the required lines of what it prints.
 func TestNewApplicationPrintsDoctorOnEnv(t *testing.T) {
 	var out strings.Builder
-	app := NewTestApplication(t, &wlsession.Session{}, withEnv(mapEnv(map[string]string{"LYS_UI_DOCTOR": "1"})), withStdout(&out))
+	app := NewTestApplication(t, wlsession.Unconnected(), withEnv(mapEnv(map[string]string{"LYS_UI_DOCTOR": "1"})), withStdout(&out))
 	got := out.String()
 	for _, want := range []string{
 		"lys-ui doctor\n",

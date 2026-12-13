@@ -295,7 +295,8 @@ func newCursorRig(t *testing.T) *cursorRig {
 	t.Helper()
 	loaded := loadedTheme(t, t.TempDir(), "T")
 	r := &cursorRig{reads: make(chan string, 64), release: make(chan struct{})}
-	s := &Session{pointerEnterSerial: 1, pointer: &fakePointer{}}
+	s := Unconnected()
+	s.pointerEnterSerial, s.pointer = 1, &fakePointer{}
 	t.Cleanup(s.stopBackground)
 	s.crs.pool = loaded.cursorTheme
 	s.crs.surface = &wl.Surface{}

@@ -142,7 +142,7 @@ func (t *recordingTarget) Drop(x, y float64, action transfer.Action, own bool) {
 // session; the routing state machine is pure client logic.
 func newTestController() *Controller {
 	return &Controller{
-		sess:    &wlsession.Session{},
+		sess:    wlsession.Unconnected(),
 		invoke:  func(fn func()) { fn() },
 		timeout: xfer.DefaultTimeout,
 		version: minActionVersion,
@@ -599,7 +599,7 @@ func TestReadPayloadRequiresADrag(t *testing.T) {
 }
 
 func TestBindRoutesThroughSession(t *testing.T) {
-	sess := &wlsession.Session{}
+	sess := wlsession.Unconnected()
 	c := New(sess, func(fn func()) { fn() })
 	target := &recordingTarget{accept: "a/b", motionRe: "a/b"}
 	surf := &wl.Surface{}

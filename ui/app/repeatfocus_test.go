@@ -29,7 +29,7 @@ func TestHeldKeyStopsRepeatingWhenFocusMoves(t *testing.T) {
 		"destroy": func(s *wlsession.Session, focused *wl.Surface) { s.SetSurfaceInput(focused, nil) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			sess := &wlsession.Session{}
+			sess := wlsession.Unconnected()
 			a := NewTestApplication(t, sess)
 			a.rep.sync = answeredAtOnce
 			a.wireSession()

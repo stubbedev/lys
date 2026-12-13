@@ -254,7 +254,7 @@ func TestIMEFollowsPopover(t *testing.T) {
 	op.router = popRouter
 	label := widget.NewLabel(testFace(t), 14, "w", render.RGB(255, 255, 255))
 	win := &hostWindow{router: &widget.Router{Root: label}}
-	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}, ime: newIMEController(wire), windows: []*hostWindow{win}, openPopovers: []*openPopover{op}}
+	a := &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected(), ime: newIMEController(wire), windows: []*hostWindow{win}, openPopovers: []*openPopover{op}}
 
 	a.ime.sync(a.keyboardRouter(), true)
 	if len(wire.updates) != 1 || !wire.updates[0].Enabled || wire.updates[0].Surrounding != "ab" {

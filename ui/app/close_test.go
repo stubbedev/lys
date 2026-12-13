@@ -43,7 +43,7 @@ func TestCloseStopsWhatAnApplicationThatNeverRanStarted(t *testing.T) {
 	hold, entered, returned := holdFontWarm()
 	baseline := runtime.NumGoroutine()
 
-	a := NewTestApplication(t, &wlsession.Session{}, hold)
+	a := NewTestApplication(t, wlsession.Unconnected(), hold)
 	stops := 0
 	a.OnStop(func() { stops++ })
 	<-entered

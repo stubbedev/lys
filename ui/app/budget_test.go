@@ -29,7 +29,7 @@ var budgetNow = time.Unix(1_700_000_000, 0).UTC()
 // real tick, no compositor.
 func idleBudgetApp(tb testing.TB, opts ...Option) *Application {
 	tb.Helper()
-	a := NewTestApplication(tb, &wlsession.Session{}, opts...)
+	a := NewTestApplication(tb, wlsession.Unconnected(), opts...)
 	a.step = func() error { return nil }
 	a.wake = func(time.Duration) {}
 	a.windows = append(a.windows, budgetWindow(a, &fakeHost{w: 640, h: 470}))

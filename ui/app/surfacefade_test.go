@@ -11,7 +11,7 @@ import (
 )
 
 func TestSurfaceFadeTakesOnlyASurfaceRootTheCompositorCanFade(t *testing.T) {
-	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}
+	a := &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected()}
 	win := &Window{app: a, win: &window.Window{}}
 	root, tree := widget.NewBox(widget.Column, 0, 0), widget.NewBox(widget.Column, 0, 0)
 	hw := &hostWindow{host: win.win, win: win, input: &surfaceInput{}, router: &widget.Router{Root: root}, styleRoot: tree}

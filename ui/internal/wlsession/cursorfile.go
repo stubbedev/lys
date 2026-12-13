@@ -1,7 +1,6 @@
 package wlsession
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -85,20 +84,7 @@ func (s *Session) pushFileCursorLocked(fc fileCursor) error {
 		debug.Log("input", "file cursor %q: %v", fc.path, err)
 		return s.applyNamedCursorLocked(fc.fallback)
 	}
-	if s.crs.push != nil {
-		return s.crs.push(ib)
-	}
-	if err := s.crs.surface.Attach(ib.buffer, 0, 0); err != nil {
-		return fmt.Errorf("cursor attach: %w", err)
-	}
-	if err := s.crs.surface.DamageBuffer(0, 0, ib.width, ib.height); err != nil {
-		return fmt.Errorf("cursor damage: %w", err)
-	}
-	if err := s.crs.surface.Commit(); err != nil {
-		return fmt.Errorf("cursor commit: %w", err)
-	}
-	if err := s.pointer.SetCursor(s.pointerEnterSerial, s.crs.surface, fc.hx, fc.hy); err != nil {
-		return fmt.Errorf("set cursor: %w", err)
-	}
-	return nil
+	img := *ib
+	img.hotspotX, img.hotspotY = fc.hx, fc.hy
+	return s.crs.push(&img)
 }

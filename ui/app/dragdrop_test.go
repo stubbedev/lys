@@ -413,10 +413,10 @@ func TestRenderDragIconToleratesMissingPieces(t *testing.T) {
 	if got := renderDragIcon(nil, &dragStub{}, 1); got != nil {
 		t.Error("icon rendered without a session")
 	}
-	if got := renderDragIcon(&wlsession.Session{}, &dragStub{}, 1); got != nil {
+	if got := renderDragIcon(wlsession.Unconnected(), &dragStub{}, 1); got != nil {
 		t.Error("icon rendered without a compositor")
 	}
-	if got := renderDragIcon(&wlsession.Session{}, nil, 1); got != nil {
+	if got := renderDragIcon(wlsession.Unconnected(), nil, 1); got != nil {
 		t.Error("icon rendered for a nil widget")
 	}
 }

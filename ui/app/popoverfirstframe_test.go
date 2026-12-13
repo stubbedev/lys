@@ -87,7 +87,7 @@ func newPopoverFrameRig(t *testing.T, content widget.Widget) *popoverFrameRig {
 		}
 	}
 	r.surf.onClosed = r.op.fireClosed
-	r.a = NewTestApplication(t, &wlsession.Session{}, pinnedClock(func() time.Time { return r.now }))
+	r.a = NewTestApplication(t, wlsession.Unconnected(), pinnedClock(func() time.Time { return r.now }))
 	t.Cleanup(widget.SetInvoker(r.held.add))
 	r.a.openPopovers = []*openPopover{r.op}
 	return r

@@ -10,7 +10,7 @@ import (
 )
 
 func TestARepeatInfoThatArrivesAfterTheApplicationStartedGovernsItsRepeat(t *testing.T) {
-	sess := &wlsession.Session{}
+	sess := wlsession.Unconnected()
 	a := NewTestApplication(t, sess)
 	sess.HandleKeyboardRepeatInfo(wl.KeyboardRepeatInfoEvent{Rate: 50, Delay: 300})
 	a.rep.press(30, 0)
@@ -21,7 +21,7 @@ func TestARepeatInfoThatArrivesAfterTheApplicationStartedGovernsItsRepeat(t *tes
 }
 
 func TestARepeatInfoWithRateZeroStopsTheApplicationRepeating(t *testing.T) {
-	sess := &wlsession.Session{}
+	sess := wlsession.Unconnected()
 	a := NewTestApplication(t, sess)
 	sess.HandleKeyboardRepeatInfo(wl.KeyboardRepeatInfoEvent{Rate: 0, Delay: 300})
 	a.rep.press(30, 0)

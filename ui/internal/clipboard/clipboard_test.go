@@ -37,7 +37,7 @@ func TestPickTextMime(t *testing.T) {
 
 func TestClipboardUnavailableWithoutOffer(t *testing.T) {
 	c := testClipboard(t)
-	c.sess = &wlsession.Session{}
+	c.sess = wlsession.Unconnected()
 	if _, err := collectText(t, c.ReadText); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("ReadText = %v, want ErrUnavailable", err)
 	}
@@ -51,7 +51,7 @@ func TestClipboardUnavailableWithoutOffer(t *testing.T) {
 // advertising a non-text mime.
 func TestSelectionSurvivesDragOffers(t *testing.T) {
 	c := testClipboard(t)
-	c.sess, c.offers = &wlsession.Session{}, make(map[*wl.DataOffer]*offerMimes)
+	c.sess, c.offers = wlsession.Unconnected(), make(map[*wl.DataOffer]*offerMimes)
 	sel := &wl.DataOffer{} // opaque identity; never driven on the wire here
 	selectionMimes := &offerMimes{mimes: make(map[string]bool)}
 	selectionMimes.HandleDataOfferOffer(wl.DataOfferOfferEvent{MimeType: "text/plain;charset=utf-8"})

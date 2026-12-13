@@ -11,7 +11,6 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wltest"
 
-	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -66,7 +65,7 @@ func TestEventBurstCostsOneTickAndOneDraw(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer srv.Close()
-	sess := &wlsession.Session{Display: d}
+	sess := sessionOn(d)
 	a, wnd, h := disconnectApp(t, sess)
 	target := h.content.(*widget.Box)
 	a.wake = func(time.Duration) {}

@@ -126,7 +126,7 @@ func shortcutApp(t *testing.T) (*Application, *mockDesktop, *mockShortcuts) {
 		t.Fatal(err)
 	}
 	a := testApp(nil)
-	a.sess = &wlsession.Session{}
+	a.sess = wlsession.Unconnected()
 	t.Cleanup(a.shortcuts.shutdown)
 	t.Cleanup(m.release)
 	return a, d, m

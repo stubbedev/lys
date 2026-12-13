@@ -78,7 +78,7 @@ type seatFixture struct {
 
 func newSeatFixture() *seatFixture {
 	f := &seatFixture{
-		s:    &Session{surfaceHandlers: make(map[*wl.Surface]SurfacePointerHandler)},
+		s:    Unconnected(),
 		seat: &fakeSeatDev{},
 	}
 	f.s.seatDev = f.seat

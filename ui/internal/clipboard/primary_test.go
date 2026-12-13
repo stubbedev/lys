@@ -17,7 +17,7 @@ func TestPrimaryUnavailableWithoutOffer(t *testing.T) {
 	// No protocol device, no offer: reading the primary selection is
 	// ErrUnavailable, the same contract ReadText has.
 	c := testClipboard(t)
-	c.sess = &wlsession.Session{}
+	c.sess = wlsession.Unconnected()
 	if _, err := collectText(t, c.ReadPrimary); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("ReadPrimary = %v, want ErrUnavailable", err)
 	}
@@ -41,7 +41,7 @@ func TestPrimaryUnavailableWithoutOffer(t *testing.T) {
 // exactly like the drag offers in TestSelectionSurvivesDragOffers.
 func TestPrimaryOfferTrackingIsolatesSelections(t *testing.T) {
 	c := testClipboard(t)
-	c.sess = &wlsession.Session{}
+	c.sess = wlsession.Unconnected()
 	c.offers = make(map[*wl.DataOffer]*offerMimes)
 	c.primaryOffers = make(map[*wlr.ZwpPrimarySelectionOfferV1]*offerMimes)
 
@@ -144,7 +144,7 @@ func TestWritePrimaryWithoutProtocol(t *testing.T) {
 	// A compositor without the primary selection manager: claiming
 	// the primary is ErrUnavailable, the same contract as WriteText
 	// without a data device.
-	c := &Clipboard{sess: &wlsession.Session{}}
+	c := &Clipboard{sess: wlsession.Unconnected()}
 	if err := c.WritePrimary("text", 1); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("WritePrimary = %v, want ErrUnavailable", err)
 	}

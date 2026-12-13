@@ -73,8 +73,8 @@ func hooksOf(t *testing.T, a *Application) widgetHooks {
 }
 
 func TestCloseTakesOutTheWidgetHooksOfItsApplicationAndNoOther(t *testing.T) {
-	first := NewTestApplication(t, &wlsession.Session{})
-	second := NewTestApplication(t, &wlsession.Session{})
+	first := NewTestApplication(t, wlsession.Unconnected())
+	second := NewTestApplication(t, wlsession.Unconnected())
 	if got := hooksOf(t, second); got != allWidgetHooks {
 		t.Fatalf("with two applications the widgets reach the second through %+v, want every hook", got)
 	}
@@ -133,7 +133,7 @@ func newHookedApp(t *testing.T) *hookedApp {
 	t.Helper()
 	s := &hookedApp{loop: newAppLoop(t)}
 	s.loop.do(t, func() {
-		s.app = NewTestApplication(t, &wlsession.Session{})
+		s.app = NewTestApplication(t, wlsession.Unconnected())
 		s.target = newTipTarget("")
 		s.box = widget.NewBox(widget.Row, 0, 0)
 		s.box.Append(s.target, false)

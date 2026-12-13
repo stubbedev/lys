@@ -518,7 +518,7 @@ func TestIdleWindowFreesItsSpareBuffers(t *testing.T) {
 	for _, b := range h.bufs {
 		b.Release()
 	}
-	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}, windows: []*hostWindow{h.wnd}}
+	a := &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected(), windows: []*hostWindow{h.wnd}}
 	a.armTrim()
 	if a.stopTrim == nil {
 		t.Fatal("a window holding spare buffers armed no trim")
@@ -1331,7 +1331,7 @@ func TestTheArenaKeepsFreedPagesWhileAWindowResizes(t *testing.T) {
 	host := &fakeHost{w: 200, h: 100}
 	h.wnd.host = host
 	h.frame()
-	sess := &wlsession.Session{}
+	sess := wlsession.Unconnected()
 	t.Cleanup(sess.Close)
 	freedArenaPages(t, sess)
 	a := &Application{anim: anim.NewClock(time.Now), sess: sess, windows: []*hostWindow{h.wnd}, stopTrim: func() {}}

@@ -93,7 +93,7 @@ func TestGetenvReadsTheEnvironmentTheSessionWasConnectedUnder(t *testing.T) {
 	if got := s.Getenv("HOME"); got != "" {
 		t.Errorf("Getenv of an unset name = %q, want empty", got)
 	}
-	if got := (&Session{}).Getenv("LYS_UI_A11Y"); got != "" {
+	if got := Unconnected().Getenv("LYS_UI_A11Y"); got != "" {
 		t.Errorf("an unconnected session's Getenv = %q, want empty", got)
 	}
 }

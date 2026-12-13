@@ -43,7 +43,7 @@ func newContentHoldRig(t *testing.T) *contentHoldRig {
 	r := &contentHoldRig{t: t, now: time.Unix(1750000000, 0)}
 	r.root = widget.NewBox(widget.Column, 0, 0)
 	r.h = newPaintHarness(r.root, 64, 48)
-	r.a = NewTestApplication(t, &wlsession.Session{}, pinnedClock(func() time.Time { return r.now }))
+	r.a = NewTestApplication(t, wlsession.Unconnected(), pinnedClock(func() time.Time { return r.now }))
 	r.a.step = func() error { return nil }
 	r.a.wake = func(time.Duration) {}
 	r.a.arm = func(time.Time) {}

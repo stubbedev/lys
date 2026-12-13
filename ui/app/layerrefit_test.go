@@ -126,7 +126,7 @@ func newLayerRefitHarness(t *testing.T, cfg LayerConfig, bodyH int) *layerRefitH
 	}
 	ls := socketLayer(t, 200, uint32(h))
 	ph.wnd.layer = &LayerWindow{
-		app: &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}},
+		app: &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected()},
 		ls:  ls,
 		cfg: cfg,
 		fit: fitAxes{w: true, h: true},
@@ -354,7 +354,7 @@ func TestAnUndamagedDrawOfACenterBoxLayerAllocatesNothing(t *testing.T) {
 	ph := newPaintHarness(root, 200, 30)
 	ls := socketLayer(t, 200, 30)
 	ph.wnd.layer = &LayerWindow{
-		app: &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}},
+		app: &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected()},
 		ls:  ls,
 		fit: fitAxes{h: true},
 	}
@@ -388,7 +388,7 @@ func newTransitionLayer(t *testing.T, background render.Color) *transitionLayer 
 	l.pinClock(func() time.Time { return *l.now })
 	l.wnd.cfg.background = background
 	l.ls = socketLayer(t, 200, 40)
-	l.wnd.layer = &LayerWindow{app: &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}, ls: l.ls, cfg: LayerConfig{OwnMotion: true}, fit: fitAxes{w: true, h: true}}
+	l.wnd.layer = &LayerWindow{app: &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected()}, ls: l.ls, cfg: LayerConfig{OwnMotion: true}, fit: fitAxes{w: true, h: true}}
 	t.Cleanup(widget.Host(root, l.wnd.anim))
 	return l
 }

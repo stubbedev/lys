@@ -36,7 +36,7 @@ func deadPeerSession(t *testing.T) (*wlsession.Session, string) {
 	}
 	ln.Close()
 	t.Cleanup(func() { _ = d.Context().Close() })
-	return &wlsession.Session{Display: d}, sock
+	return sessionOn(d), sock
 }
 
 // disconnectApp builds an Application over the dead session carrying
@@ -217,7 +217,7 @@ func TestRunPanicSkipsTheWireSettle(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Context().Close() })
-	a, _, _ := disconnectApp(t, &wlsession.Session{Display: d})
+	a, _, _ := disconnectApp(t, sessionOn(d))
 	a.step = func() error { panic("loop panic") }
 	got := make(chan any, 1)
 	go func() {

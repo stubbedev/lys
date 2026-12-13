@@ -13,7 +13,7 @@ import (
 
 func TestHandlesResolveToTheirWindows(t *testing.T) {
 	face := testFace(t)
-	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}
+	a := &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected()}
 	win := &Window{app: a, win: &window.Window{}}
 	layer := &LayerWindow{app: a, ls: &layersurface.Surface{}}
 	winRoot, layerRoot := &spyRoot{}, &spyRoot{}
@@ -53,7 +53,7 @@ func TestHandlesResolveToTheirWindows(t *testing.T) {
 // A layer change the compositor already holds owes no frame; one it
 // sent marks the surface for the commit that applies it.
 func TestOnlyASentLayerChangeOwesACommit(t *testing.T) {
-	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}
+	a := &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected()}
 	layer := &LayerWindow{app: a, ls: &layersurface.Surface{}}
 	lhw := &hostWindow{host: &layerHost{ls: layer.ls}, layer: layer, anim: a.anim, input: &surfaceInput{}, router: &widget.Router{Root: &spyRoot{}}}
 	a.windows = []*hostWindow{lhw}

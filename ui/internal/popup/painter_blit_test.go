@@ -24,7 +24,7 @@ func popupScrollStep(t *testing.T, bg render.Color) []widget.ScrollMove {
 		col.Append(widget.NewLabel(face, 14, fmt.Sprintf("row %d", i), 0), false)
 	}
 	sc := widget.NewScroll(col)
-	pc := p.NewPainter(&wlsession.Session{}, nil, 0, sc, bg)
+	pc := p.NewPainter(wlsession.Unconnected(), nil, 0, sc, bg)
 	r := render.Rect{W: 300, H: 400}
 	widget.SizeWithin(pc.visual, widget.Size{W: 300, H: 400})
 	pc.visual.Arrange(r)

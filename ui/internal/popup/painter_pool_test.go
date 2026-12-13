@@ -16,7 +16,7 @@ import (
 func TestAPopupFrameDrawsWhileTheLastReleaseIsOnItsWay(t *testing.T) {
 	p, _ := wireFreePopup(t, surfx.KindMenu)
 	p.w, p.h = 40, 20
-	pc := p.NewPainter(&wlsession.Session{}, nil, 0, widget.NewSpacer(40, 20), render.RGB(0, 0, 0))
+	pc := p.NewPainter(wlsession.Unconnected(), nil, 0, widget.NewSpacer(40, 20), render.RGB(0, 0, 0))
 	var held []*buffer.Buffer
 	for frame := range 2 {
 		b, err := pc.pool.Acquire()
@@ -59,7 +59,7 @@ func TestAGPUPopupAllocatesItsFirstBufferBeforeItsConfigure(t *testing.T) {
 		if onGPU {
 			r = buffers
 		}
-		pc := p.NewPainter(&wlsession.Session{}, r, 0, widget.NewSpacer(40, 20), render.RGB(0, 0, 0))
+		pc := p.NewPainter(wlsession.Unconnected(), r, 0, widget.NewSpacer(40, 20), render.RGB(0, 0, 0))
 		if p.configured {
 			t.Fatal("the popup came configured")
 		}
@@ -84,7 +84,7 @@ func (*refusingBuffers) NewBuffer(*wlsession.Session, buffer.Extent, int) (*buff
 func TestAPopupWhoseFirstBufferFailedEndsAtItsFirstPass(t *testing.T) {
 	p, _ := wireFreePopup(t, surfx.KindMenu)
 	p.w, p.h = 40, 20
-	pc := p.NewPainter(&wlsession.Session{}, &refusingBuffers{}, 0, widget.NewSpacer(40, 20), render.RGB(0, 0, 0))
+	pc := p.NewPainter(wlsession.Unconnected(), &refusingBuffers{}, 0, widget.NewSpacer(40, 20), render.RGB(0, 0, 0))
 	if live, err := pc.Pass(time.Now()); live || !errors.Is(err, errNoBuffer) {
 		t.Errorf("the first pass = %v, %v; want the popup ended by the buffer's failure", live, err)
 	}
@@ -106,7 +106,7 @@ func TestAStreamingPopupReusesItsBuffersWithinABucket(t *testing.T) {
 	p, _ := wireFreePopup(t, surfx.KindMenu)
 	p.w, p.h = 200, 100
 	buffers := &countingBuffers{}
-	pc := p.NewPainter(&wlsession.Session{}, buffers, 0, widget.NewSpacer(200, 100), render.RGB(0, 0, 0))
+	pc := p.NewPainter(wlsession.Unconnected(), buffers, 0, widget.NewSpacer(200, 100), render.RGB(0, 0, 0))
 	pc.sc = &fakeCrop{}
 	frame := func() *buffer.Buffer {
 		t.Helper()
@@ -152,7 +152,7 @@ func TestAStreamingPopupReusesItsBuffersWithinABucket(t *testing.T) {
 func TestAStreamingCPUPopupReusesItsBuffersWithinABucket(t *testing.T) {
 	p, _ := wireFreePopup(t, surfx.KindMenu)
 	p.w, p.h = 200, 100
-	pc := p.NewPainter(&wlsession.Session{}, nil, 0, widget.NewSpacer(200, 100), render.RGB(0, 0, 0))
+	pc := p.NewPainter(wlsession.Unconnected(), nil, 0, widget.NewSpacer(200, 100), render.RGB(0, 0, 0))
 	pc.sc = &fakeCrop{}
 	seen := map[*buffer.Buffer]bool{}
 	frame := func() *buffer.Buffer {

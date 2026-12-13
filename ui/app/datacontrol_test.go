@@ -8,7 +8,7 @@ import (
 )
 
 func TestDataControlWithoutTheProtocolIsUnavailable(t *testing.T) {
-	a := NewTestApplication(t, &wlsession.Session{})
+	a := NewTestApplication(t, wlsession.Unconnected())
 
 	d, err := a.DataControl()
 

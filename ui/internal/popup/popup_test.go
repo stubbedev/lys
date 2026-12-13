@@ -302,7 +302,7 @@ func TestPopupWheelScrolls(t *testing.T) {
 }
 
 func TestGrabWithoutAnInputEventIsRefused(t *testing.T) {
-	sess := &wlsession.Session{}
+	sess := wlsession.Unconnected()
 	if _, err := New(sess, anim.NewClock(time.Now), &surfx.Profile{}, Config{Width: 10, Height: 10}); !errors.Is(err, wlsession.ErrNoInputEvent) {
 		t.Errorf("grabbing popup before any input: err = %v, want ErrNoInputEvent", err)
 	}
@@ -631,7 +631,7 @@ func TestPopupMotionRoutesOnceAFrame(t *testing.T) {
 	p, _ := wireFreePopup(t, surfx.KindMenu)
 	p.w, p.h = 40, 20
 	visual := widget.NewSpacer(40, 20)
-	pc := p.NewPainter(&wlsession.Session{}, nil, 0, visual, render.RGB(0, 0, 0))
+	pc := p.NewPainter(wlsession.Unconnected(), nil, 0, visual, render.RGB(0, 0, 0))
 	p.HandleSurfaceConfigure(xdg.SurfaceConfigureEvent{Serial: 1})
 	p.sc = &scale.Controller{}
 	for {

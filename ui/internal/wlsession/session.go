@@ -421,13 +421,24 @@ type SurfaceDropHandler interface {
 }
 
 // Getenv reads name from the environment the session was connected
-// under: an xdg.Env for what the session's users configure from it. A
-// Session that was never connected has an empty environment.
-func (s *Session) Getenv(name string) string {
-	if s.env == nil {
-		return ""
+// under: an xdg.Env for what the session's users configure from it.
+func (s *Session) Getenv(name string) string { return s.env(name) }
+
+// Unconnected is a session with no compositor behind it: an empty
+// environment, no globals, no seat, and the real cursor effects. It is
+// what an application built without a display (a test drawing its own
+// frames) runs on.
+func Unconnected() *Session {
+	s := &Session{
+		globals:         make(map[string]bool),
+		globalVersions:  make(map[string]uint32),
+		ifaceNames:      make(map[uint32]string),
+		surfaceHandlers: make(map[*wl.Surface]SurfacePointerHandler),
+		dropHandlers:    make(map[*wl.Surface]SurfaceDropHandler),
+		env:             func(string) string { return "" },
 	}
-	return s.env(name)
+	s.installCursorEffects()
+	return s
 }
 
 // Connect binds the display, waits for the initial registry burst and the
@@ -452,6 +463,7 @@ func Connect(env xdgenv.Env) (*Session, error) {
 		cursorPrefs:     cursorPrefsFrom(env),
 		noCursorShape:   env("LYS_UI_NO_CURSOR_SHAPE") == "1",
 	}
+	s.installCursorEffects()
 	d.Context().SetBuffered(true)
 	s.loadCompose(func() *compose.Table { return compose.Load(env) })
 

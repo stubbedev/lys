@@ -41,7 +41,7 @@ func newWireFixture(t *testing.T, name string) *wireFixture {
 		t.Fatalf("accept the client: %v", err)
 	}
 	t.Cleanup(func() { _ = peer.Close() })
-	sess := &wlsession.Session{Display: d}
+	sess := sessionOn(d)
 	t.Cleanup(sess.Close)
 	reg, err := d.GetRegistry()
 	if err != nil {

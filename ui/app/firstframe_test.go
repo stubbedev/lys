@@ -77,7 +77,7 @@ func newFirstFrameRigOf(t *testing.T, icons int) *firstFrameRig {
 		root.Append(widget.NewThemeIcon(path, 16), false)
 	}
 	r.h = newPaintHarness(root, 64, 48)
-	r.a = NewTestApplication(t, &wlsession.Session{}, pinnedClock(func() time.Time { return r.now }))
+	r.a = NewTestApplication(t, wlsession.Unconnected(), pinnedClock(func() time.Time { return r.now }))
 	r.a.step = func() error { return nil }
 	r.a.wake = func(time.Duration) {}
 	r.a.arm = func(time.Time) {}

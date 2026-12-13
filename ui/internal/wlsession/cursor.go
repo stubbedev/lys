@@ -57,9 +57,10 @@ type cursorState struct {
 	reader    *cursorReader
 	waiting   bool
 
-	// now, after, theme, push, readFrames and readFile stand in for the
+	// now, after, theme, push, readFrames and readFile are the
 	// animation clock, the frame timer, the xcursor theme, the wire push
-	// and the file reads in tests; nil in production.
+	// and the file reads: Connect and Unconnected install the real ones
+	// (installCursorEffects), tests their fakes.
 	now        func() time.Time
 	after      func(time.Duration, func())
 	theme      func(desired string) (*themedCursor, string, error)
@@ -213,9 +214,9 @@ func (s *Session) applyNamedCursorLocked(desired string) error {
 	}
 	if desired == CursorHidden {
 		c.shown, c.cur = CursorHidden, nil
-		return s.pushCursorLocked(nil)
+		return s.crs.push(nil)
 	}
-	cur, name, err := s.themeCursor(desired)
+	cur, name, err := s.crs.theme(desired)
 	if errors.Is(err, errCursorPending) {
 		c.waiting = true
 		return nil
@@ -229,10 +230,10 @@ func (s *Session) applyNamedCursorLocked(desired string) error {
 	if c.shown != name || c.cur != cur {
 		c.shown, c.cur = name, cur
 		c.delays, c.totalMs = cursorDelays(cur)
-		c.start = s.cursorClock()
+		c.start = s.crs.now()
 	}
-	img, rest := c.frame(s.cursorClock)
-	if err := s.pushCursorLocked(img); err != nil {
+	img, rest := c.frame(s.crs.now)
+	if err := s.crs.push(img); err != nil {
 		return err
 	}
 	debug.Log("input", "cursor %q -> %q (%d frames, %dms loop)", desired, name, len(cur.images), c.totalMs)
@@ -248,9 +249,6 @@ func (s *Session) applyNamedCursorLocked(desired string) error {
 // and the apply runs again when the shape arrives. Called with
 // cursorState.mu held.
 func (s *Session) themeCursor(desired string) (*themedCursor, string, error) {
-	if s.crs.theme != nil {
-		return s.crs.theme(desired)
-	}
 	theme, err := s.cursorPoolLocked()
 	if err != nil {
 		return nil, "", fmt.Errorf("cursor theme: %w", err)
@@ -291,7 +289,7 @@ func (s *Session) requestCursorLocked(theme *cursorTheme, desired string) {
 	c.requested[desired] = true
 	posted := s.background().Post(func() {
 		for _, name := range names {
-			frames, err := s.readCursorFrames(name)
+			frames, err := s.crs.readFrames(name)
 			s.postToLoop(func() { s.cursorRead(func(t *cursorTheme) { t.addCursor(name, frames, err) }) })
 			if err == nil && name != defaultCursor {
 				return
@@ -315,7 +313,7 @@ func (s *Session) requestFileCursorLocked(path string) {
 	}
 	c.requested[key] = true
 	posted := s.background().Post(func() {
-		img, err := s.readCursorFile(path)
+		img, err := s.crs.readFile(path)
 		s.postToLoop(func() { s.cursorRead(func(t *cursorTheme) { t.addFile(path, img, err) }) })
 	})
 	if !posted {
@@ -343,20 +341,10 @@ func (s *Session) cursorRead(add func(*cursorTheme)) {
 }
 
 func (s *Session) readCursorFrames(name string) ([]xcursor.Image, error) {
-	if s.crs.readFrames != nil {
-		return s.crs.readFrames(name)
-	}
 	if s.crs.reader == nil {
 		s.crs.reader = newCursorReader(s.cursorPrefs)
 	}
 	return s.crs.reader.frames(name)
-}
-
-func (s *Session) readCursorFile(path string) (xcursor.Image, error) {
-	if s.crs.readFile != nil {
-		return s.crs.readFile(path)
-	}
-	return xcursor.ReadWidest(path)
 }
 
 var preloadedCursors = []string{"", "pointer", "text", "resize_n", "resize_s", "resize_e", "resize_w", "resize_nw", "resize_ne", "resize_sw", "resize_se"}
@@ -391,9 +379,6 @@ func (s *Session) closeCursorPool() {
 // cursor surface and hands it to the compositor for the current enter
 // serial. Called with cursorState.mu held.
 func (s *Session) pushCursorLocked(img *cursorImage) error {
-	if s.crs.push != nil {
-		return s.crs.push(img)
-	}
 	if img == nil {
 		// Hidden: set_cursor with a null surface. The zero Surface has
 		// id 0, which is how the wire spells null; a nil *wl.Surface
@@ -416,14 +401,6 @@ func (s *Session) pushCursorLocked(img *cursorImage) error {
 		return fmt.Errorf("set cursor: %w", err)
 	}
 	return nil
-}
-
-// cursorClock is the animation clock; tests inject a fixed one.
-func (s *Session) cursorClock() time.Time {
-	if s.crs.now != nil {
-		return s.crs.now()
-	}
-	return time.Now()
 }
 
 // advanceCursor shows the frame due now for the animated cursor armed
@@ -452,11 +429,11 @@ func (s *Session) pushNextCursorFrame(gen uint64) bool {
 		return false
 	}
 	c.armed = false
-	img, rest := c.frame(s.cursorClock)
+	img, rest := c.frame(s.crs.now)
 	if img == nil {
 		return false
 	}
-	if err := s.pushCursorLocked(img); err != nil {
+	if err := s.crs.push(img); err != nil {
 		return false
 	}
 	s.armCursorLocked(rest)
@@ -498,12 +475,20 @@ func (s *Session) armCursorLocked(rest time.Duration) {
 	}
 	gen := c.gen
 	c.armed = true
-	fire := func() { s.advanceCursor(gen) }
-	if c.after != nil {
-		c.after(rest, fire)
-		return
-	}
-	c.timer = time.AfterFunc(rest, fire)
+	c.after(rest, func() { s.advanceCursor(gen) })
+}
+
+// installCursorEffects puts the real cursor effects in place: the wall
+// clock, a frame timer the cursor state can stop, the session's theme,
+// the wire push and the xcursor files.
+func (s *Session) installCursorEffects() {
+	c := &s.crs
+	c.now = time.Now
+	c.after = func(d time.Duration, fire func()) { c.timer = time.AfterFunc(d, fire) }
+	c.theme = s.themeCursor
+	c.push = s.pushCursorLocked
+	c.readFrames = s.readCursorFrames
+	c.readFile = xcursor.ReadWidest
 }
 
 // stopTimer drops a pending frame timer. Called with the mutex held.

@@ -39,7 +39,7 @@ func TestRendererModes(t *testing.T) {
 		{mode: "gpu", err: "LYS_UI_RENDERER=gpu: the compositor has no linux-dmabuf"},
 		{mode: "vulkan", err: `LYS_UI_RENDERER="vulkan": want cpu, gpu or auto`},
 	} {
-		a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}, env: mapEnv(map[string]string{rendererEnv: tc.mode})}
+		a := &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected(), env: mapEnv(map[string]string{rendererEnv: tc.mode})}
 		r, err := a.renderer()
 		switch {
 		case r != nil:
@@ -133,7 +133,7 @@ func TestReconnectReagreesRenderer(t *testing.T) {
 			}
 			t.Skipf("no GPU: %v", err)
 		}
-		a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}, gpu: &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), dev: dev, name: dev.Name(), required: required}, gpuTried: true}
+		a := &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected(), gpu: &gpuRenderer{dmabufs: buffer.NewDmabufs(time.Now), dev: dev, name: dev.Name(), required: required}, gpuTried: true}
 		err = a.reagreeRenderer()
 		switch {
 		case required && (err == nil || a.gpu == nil):
@@ -157,7 +157,7 @@ func TestRendererFallbackIsLogged(t *testing.T) {
 	var log bytes.Buffer
 	logutil.Set(slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	t.Cleanup(func() { logutil.Set(nil) })
-	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}, env: mapEnv(map[string]string{rendererEnv: "auto"})}
+	a := &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected(), env: mapEnv(map[string]string{rendererEnv: "auto"})}
 	for range 2 {
 		if r, err := a.renderer(); r != nil || err != nil {
 			t.Fatalf("renderer = %v, %v; want the CPU", r, err)
@@ -336,7 +336,7 @@ func TestGPUTrimWaitsForAnIdleDevice(t *testing.T) {
 	if ok, err := r.Frame(b, 120, nil, func(cv *render.Canvas) { cv.Clear(cv.Rect(), render.RGB(1, 2, 3)) }); ok != buffer.FrameDrawn || err != nil {
 		t.Fatalf("frame: %v, %v", ok, err)
 	}
-	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}, gpu: r}
+	a := &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected(), gpu: r}
 	a.armTrim()
 	if a.stopTrim == nil {
 		t.Fatal("a GPU frame armed no trim")

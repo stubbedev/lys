@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/ui/anim"
@@ -92,4 +93,12 @@ func callee(fun ast.Expr) string {
 		return f.Sel.Name
 	}
 	return ""
+}
+
+// sessionOn is an unconnected session over the display d: the wire the
+// test drives, with nothing bound on it.
+func sessionOn(d *wl.Display) *wlsession.Session {
+	s := wlsession.Unconnected()
+	s.Display = d
+	return s
 }

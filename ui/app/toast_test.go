@@ -195,7 +195,7 @@ func TestToastsMoveOffAClosingWindow(t *testing.T) {
 	face := testFace(t)
 	h1, h2 := &fakeHost{w: 400, h: 300}, &fakeHost{w: 400, h: 300}
 	root1, root2 := &spyRoot{}, &spyRoot{}
-	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}
+	a := &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected()}
 	w1 := &hostWindow{host: h1, router: &widget.Router{Root: root1}, anim: a.anim}
 	w2 := &hostWindow{host: h2, router: &widget.Router{Root: root2}, anim: a.anim}
 	a.windows = []*hostWindow{w1, w2}
@@ -404,7 +404,7 @@ func painted(t *testing.T, toast *widget.Toast, win render.Rect) render.Rect {
 func TestShowToastPlaysItsApplicationsSurfaceMotion(t *testing.T) {
 	face := testFace(t)
 	show := func(motion bool) *widget.Toast {
-		a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}
+		a := &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected()}
 		a.SetSurfaceMotion(motion)
 		h := &fakeHost{w: 400, h: 300}
 		a.windows = []*hostWindow{{host: h, router: &widget.Router{Root: &spyRoot{}}, anim: a.anim}}

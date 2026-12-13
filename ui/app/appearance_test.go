@@ -95,10 +95,10 @@ func TestMotionIsNoneWithNoAnimThenReducedWithTheDesktopsPreference(t *testing.T
 
 func TestNoAnimComesFromTheSessionsEnvironmentNotTheProcesss(t *testing.T) {
 	t.Setenv("LYS_UI_NO_ANIM", "1")
-	if m := NewTestApplication(t, &wlsession.Session{}).Motion(); m == anim.MotionNone {
+	if m := NewTestApplication(t, wlsession.Unconnected()).Motion(); m == anim.MotionNone {
 		t.Error("LYS_UI_NO_ANIM in the process, outside the session's environment, stilled the application")
 	}
-	if m := NewTestApplication(t, &wlsession.Session{}, withEnv(mapEnv(map[string]string{"LYS_UI_NO_ANIM": "1"}))).Motion(); m != anim.MotionNone {
+	if m := NewTestApplication(t, wlsession.Unconnected(), withEnv(mapEnv(map[string]string{"LYS_UI_NO_ANIM": "1"}))).Motion(); m != anim.MotionNone {
 		t.Errorf("LYS_UI_NO_ANIM=1 in the session's environment left motion %d, want none", m)
 	}
 }

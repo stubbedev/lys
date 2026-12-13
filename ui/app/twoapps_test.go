@@ -27,7 +27,7 @@ func twoAppSheet(pad int) string {
 
 func newTwoAppWindow(t *testing.T, pads [2]int) *twoAppWindow {
 	t.Helper()
-	a := NewTestApplication(t, &wlsession.Session{})
+	a := NewTestApplication(t, wlsession.Unconnected())
 	face, err := render.LoadFont(goregular.TTF)
 	if err != nil {
 		t.Fatal(err)

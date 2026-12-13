@@ -19,11 +19,11 @@ import (
 // without a data device reports the clipboard unavailable instead of
 // crashing on a programmatic copy.
 func TestClipboardInstalledAndUnavailable(t *testing.T) {
-	a := NewTestApplication(t, &wlsession.Session{})
+	a := NewTestApplication(t, wlsession.Unconnected())
 	if a.Clipboard() != nil {
 		t.Fatal("a fresh application has a clipboard")
 	}
-	c := NewClipboard(&wlsession.Session{})
+	c := NewClipboard(wlsession.Unconnected())
 	a.SetClipboard(c)
 	if a.Clipboard() != c {
 		t.Fatal("Clipboard does not return the installed clipboard")

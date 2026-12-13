@@ -18,7 +18,7 @@ import (
 func TestLockSessionPreconditions(t *testing.T) {
 	surface := func(*Output) LockSurface { return LockSurface{} }
 
-	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}
+	a := &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected()}
 	if a.SessionLockAvailable() {
 		t.Error("SessionLockAvailable = true without the manager global")
 	}

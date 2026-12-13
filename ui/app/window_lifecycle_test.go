@@ -157,7 +157,7 @@ func TestAClosedWindowGivesTheArenasFreedPagesBackOnceItsBuffersReturn(t *testin
 	if !h.wnd.draw() {
 		t.Fatal(h.wnd.drawErr)
 	}
-	sess := &wlsession.Session{}
+	sess := wlsession.Unconnected()
 	t.Cleanup(sess.Close)
 	freedArenaPages(t, sess)
 	a := &Application{anim: anim.NewClock(time.Now), sess: sess}
@@ -182,7 +182,7 @@ func TestAClosedWindowKeepsTheArenasFreedPagesWhileAnotherWindowIsActive(t *test
 	}
 	other, _, _, _ := spinnerHarness(t)
 	other.wnd.activeAt = other.wnd.anim.Now()
-	sess := &wlsession.Session{}
+	sess := wlsession.Unconnected()
 	t.Cleanup(sess.Close)
 	freedArenaPages(t, sess)
 	a := &Application{anim: anim.NewClock(time.Now), sess: sess, windows: []*hostWindow{other.wnd}}
@@ -206,7 +206,7 @@ func TestAClosedWindowKeepsTheArenasFreedPagesWhileAnotherWindowIsActive(t *test
 // freed pages: one purging after a window closed leaves the other's
 // pages resident for its next drag.
 func TestAnApplicationPurgesOnlyItsOwnArena(t *testing.T) {
-	mine, theirs := &wlsession.Session{}, &wlsession.Session{}
+	mine, theirs := wlsession.Unconnected(), wlsession.Unconnected()
 	t.Cleanup(mine.Close)
 	t.Cleanup(theirs.Close)
 	freedArenaPages(t, mine)
