@@ -261,7 +261,7 @@ func newTrayRig(t *testing.T) *trayRig {
 	}
 	r.m = &wm{
 		x: r.x.x, root: testRoot, rootVisual: testRootVisual, atoms: a, ids: idSpace{base: testWMBase, mask: testMask}, windows: map[xproto.Window]*Window{},
-		listener: r.shown, report: func(err error) { r.reports = append(r.reports, err) },
+		windowEvents: r.shown, trayTaps: r.shown, report: func(err error) { r.reports = append(r.reports, err) },
 		tray: newTray(r.host, testOwner),
 	}
 	r.m.post = func(f func(*wm) error) { r.posted <- f }

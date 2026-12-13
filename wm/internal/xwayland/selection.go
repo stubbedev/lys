@@ -198,7 +198,7 @@ func (m *wm) selectionOwned(atom xproto.Atom, owner xproto.Window, at xproto.Tim
 			return nil
 		}
 		sel.x = nil
-		return m.listener.SetSelection(sel.kind, nil)
+		return m.selectionEvents.SetSelection(sel.kind, nil)
 	}
 	sel.owned = false
 	if m.focused == 0 {
@@ -215,7 +215,7 @@ func (m *wm) targetsOffered(atom xproto.Atom, offered map[string]xproto.Atom) er
 	}
 	src := &xSource{m: m, sel: sel, mimes: slices.Sorted(maps.Keys(offered)), atoms: offered}
 	sel.x = src
-	return m.listener.SetSelection(sel.kind, src)
+	return m.selectionEvents.SetSelection(sel.kind, src)
 }
 
 func pollable(fd int, name string) (*os.File, error) {

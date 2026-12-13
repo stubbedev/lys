@@ -18,21 +18,37 @@ import (
 	"github.com/stubbedev/lys/wm/third_party/xgb/xproto"
 )
 
-type Listener interface {
+type WindowListener interface {
 	XWindowMapped(w *Window) error
 	XWindowUnmapped(w *Window) error
 	XWindowChanged(w *Window) error
 	XWindowRequest(w *Window, r Request) error
 	XWindowResponsive(w *Window, responsive bool) error
 	XWindowSynced(w *Window) error
+	WorkArea() image.Rectangle
+}
+
+type SelectionListener interface {
 	CurrentSelection(k data.Kind) data.Source
 	SetSelection(k data.Kind, src data.Source) error
+}
+
+type DragListener interface {
 	ForeignDrag(src data.DragSource) (*data.Drag, error)
 	XDragOver(over func(*surface.Surface, bool) error) error
 	XDragTarget() (*surface.Surface, float64, float64)
-	WorkArea() image.Rectangle
+}
+
+type TrayListener interface {
 	XTrayTap(s *surface.Surface, at image.Point, b TrayButton) error
 	XTrayTapDone() error
+}
+
+type Listener interface {
+	WindowListener
+	SelectionListener
+	DragListener
+	TrayListener
 }
 
 const (
@@ -159,38 +175,41 @@ type Window struct {
 }
 
 type wm struct {
-	x          *xgb.Conn
-	root       xproto.Window
-	rootVisual xproto.Visualid
-	sel        xproto.Window
-	atoms      atoms
-	ids        idSpace
-	windows    map[xproto.Window]*Window
-	shell      *Shell
-	listener   Listener
-	loop       *loop.Loop
-	stamps     uint32
-	client     *server.Client
-	report     func(error)
-	post       func(func(*wm) error)
-	tray       *tray
-	transfer   time.Duration
-	stall      *loop.Timer
-	reap       *loop.Timer
-	focused    xproto.Window
-	clients    []xproto.Window
-	stacking   []xproto.Window
-	selections [2]*selection
-	dndSel     *selection
-	dnd        *dndOut
-	dndStall   *loop.Timer
-	proxy      xproto.Window
-	proxyShown bool
-	xDragging  bool
-	in         *dndIn
-	incoming   []*incoming
-	outgoing   map[outKey]*outgoing
-	reading    int
+	x               *xgb.Conn
+	root            xproto.Window
+	rootVisual      xproto.Visualid
+	sel             xproto.Window
+	atoms           atoms
+	ids             idSpace
+	windows         map[xproto.Window]*Window
+	shell           *Shell
+	windowEvents    WindowListener
+	selectionEvents SelectionListener
+	drags           DragListener
+	trayTaps        TrayListener
+	loop            *loop.Loop
+	stamps          uint32
+	client          *server.Client
+	report          func(error)
+	post            func(func(*wm) error)
+	tray            *tray
+	transfer        time.Duration
+	stall           *loop.Timer
+	reap            *loop.Timer
+	focused         xproto.Window
+	clients         []xproto.Window
+	stacking        []xproto.Window
+	selections      [2]*selection
+	dndSel          *selection
+	dnd             *dndOut
+	dndStall        *loop.Timer
+	proxy           xproto.Window
+	proxyShown      bool
+	xDragging       bool
+	in              *dndIn
+	incoming        []*incoming
+	outgoing        map[outKey]*outgoing
+	reading         int
 }
 
 func (w *Window) Surface() *surface.Surface {
@@ -375,7 +394,7 @@ func (m *wm) alarmed(e xsync.AlarmNotify) error {
 		if !w.shown {
 			return nil
 		}
-		return m.listener.XWindowSynced(w)
+		return m.windowEvents.XWindowSynced(w)
 	}
 	return nil
 }
@@ -426,7 +445,7 @@ func (w *Window) pingTimedOut() error {
 		return nil
 	}
 	w.hung = true
-	return w.wm.listener.XWindowResponsive(w, false)
+	return w.wm.windowEvents.XWindowResponsive(w, false)
 }
 
 func (m *wm) pong(id xproto.Window, stamp uint32) error {
@@ -442,7 +461,7 @@ func (m *wm) pong(id xproto.Window, stamp uint32) error {
 		return nil
 	}
 	w.hung = false
-	return m.listener.XWindowResponsive(w, true)
+	return m.windowEvents.XWindowResponsive(w, true)
 }
 
 func (m *wm) activate(w *Window, on bool) {
@@ -612,7 +631,7 @@ func (m *wm) configured(id xproto.Window, rect image.Rectangle) error {
 	if !w.shown || !w.override {
 		return nil
 	}
-	return m.listener.XWindowChanged(w)
+	return m.windowEvents.XWindowChanged(w)
 }
 
 func (m *wm) configureRequested(id xproto.Window, rect image.Rectangle, mask uint16) error {
@@ -626,7 +645,7 @@ func (m *wm) configureRequested(id xproto.Window, rect image.Rectangle, mask uin
 			[]uint32{uint32(int32(rect.Min.X)), uint32(int32(rect.Min.Y)), uint32(rect.Dx()), uint32(rect.Dy())}) //nolint:gosec // X geometry is 16-bit and travels as 32-bit words
 		return nil
 	}
-	if err := m.listener.XWindowRequest(w, Configure{Rect: rect}); err != nil {
+	if err := m.windowEvents.XWindowRequest(w, Configure{Rect: rect}); err != nil {
 		return err
 	}
 	m.notifyGeometry(w)
@@ -660,7 +679,7 @@ func (m *wm) propertyChanged(id xproto.Window, a atom, value []byte) error {
 	if !w.shown {
 		return nil
 	}
-	return m.listener.XWindowChanged(w)
+	return m.windowEvents.XWindowChanged(w)
 }
 
 func (m *wm) serialSet(id xproto.Window, serial uint64) error {
@@ -735,7 +754,7 @@ func (m *wm) stateChange(w *Window, on bool, r Request, states ...atom) error {
 		w.setState(on, states...)
 		return nil
 	}
-	return m.listener.XWindowRequest(w, r)
+	return m.windowEvents.XWindowRequest(w, r)
 }
 
 func (m *wm) iconifyRequested(id xproto.Window, state uint32) error {
@@ -743,7 +762,7 @@ func (m *wm) iconifyRequested(id xproto.Window, state uint32) error {
 	if !ok || !w.shown || xproto.Atom(state) != icccmIconicState {
 		return nil
 	}
-	return m.listener.XWindowRequest(w, Minimize{})
+	return m.windowEvents.XWindowRequest(w, Minimize{})
 }
 
 func evdevButton(x uint32) (uint32, bool) {
@@ -764,16 +783,16 @@ func (m *wm) moveResizeRequested(id xproto.Window, direction, xButton uint32) er
 		return nil
 	}
 	if direction == netWMMoveResizeCancel {
-		return m.listener.XWindowRequest(w, CancelMoveResize{})
+		return m.windowEvents.XWindowRequest(w, CancelMoveResize{})
 	}
 	button, ok := evdevButton(xButton)
 	switch {
 	case !ok:
 		return nil
 	case direction < uint32(edgeCount):
-		return m.listener.XWindowRequest(w, Resize{Button: button, Edge: Edge(direction)})
+		return m.windowEvents.XWindowRequest(w, Resize{Button: button, Edge: Edge(direction)})
 	case direction == netWMMoveResizeMove:
-		return m.listener.XWindowRequest(w, Move{Button: button})
+		return m.windowEvents.XWindowRequest(w, Move{Button: button})
 	}
 	return nil
 }
@@ -783,7 +802,7 @@ func (m *wm) activeRequested(id xproto.Window) error {
 	if !ok || !w.shown {
 		return nil
 	}
-	return m.listener.XWindowRequest(w, Activate{})
+	return m.windowEvents.XWindowRequest(w, Activate{})
 }
 
 func (m *wm) show(w *Window) error {
@@ -796,7 +815,7 @@ func (m *wm) show(w *Window) error {
 		m.changeWindows(m.root, atomNetClientList, m.clients)
 		m.raiseStacked(w.id)
 	}
-	return m.listener.XWindowMapped(w)
+	return m.windowEvents.XWindowMapped(w)
 }
 
 func (m *wm) raiseStacked(id xproto.Window) {
@@ -823,7 +842,7 @@ func (m *wm) hide(w *Window) error {
 		m.changeWindows(m.root, atomNetClientList, m.clients)
 		m.unstack(w.id)
 	}
-	err := m.listener.XWindowUnmapped(w)
+	err := m.windowEvents.XWindowUnmapped(w)
 	w.applied = State{}
 	return err
 }
@@ -841,8 +860,8 @@ func (m *wm) close() error {
 		if sel.x == nil {
 			continue
 		}
-		if m.listener.CurrentSelection(sel.kind) == data.Source(sel.x) {
-			errs = append(errs, m.listener.SetSelection(sel.kind, nil))
+		if m.selectionEvents.CurrentSelection(sel.kind) == data.Source(sel.x) {
+			errs = append(errs, m.selectionEvents.SetSelection(sel.kind, nil))
 		}
 		sel.x = nil
 	}

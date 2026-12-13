@@ -621,7 +621,7 @@ func (s *Server) claimWM(p *process, conn net.Conn) *xconn {
 		}
 		m := &wm{
 			x: c.x, root: c.root, rootVisual: c.visual, sel: c.sel, proxy: c.proxy, atoms: c.atoms, ids: c.ids, windows: map[xproto.Window]*Window{}, shell: s.shell,
-			listener: s.opts.Listener, loop: s.loop, client: s.clientOf(p), outgoing: map[outKey]*outgoing{},
+			windowEvents: s.opts.Listener, selectionEvents: s.opts.Listener, drags: s.opts.Listener, trayTaps: s.opts.Listener, loop: s.loop, client: s.clientOf(p), outgoing: map[outKey]*outgoing{},
 			report: s.report, post: c.post, tray: newTray(s.opts.Tray, c.tray), transfer: s.opts.TransferTimeout,
 		}
 		var err error

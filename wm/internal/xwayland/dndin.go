@@ -73,7 +73,7 @@ func (m *wm) xDragOwned(owner xproto.Window) error {
 	}
 	m.xDragging = dragging
 	if dragging {
-		return m.listener.XDragOver(m.pointerOver)
+		return m.drags.XDragOver(m.pointerOver)
 	}
 	m.showProxy(false)
 	var err error
@@ -81,7 +81,7 @@ func (m *wm) xDragOwned(owner xproto.Window) error {
 		m.in = nil
 		err = in.drag.Cancel()
 	}
-	return errors.Join(err, m.listener.XDragOver(nil))
+	return errors.Join(err, m.drags.XDragOver(nil))
 }
 
 func (m *wm) pointerOver(s *surface.Surface, held bool) error {
@@ -116,7 +116,7 @@ func (m *wm) dndInEnter(from xproto.Window, offered map[string]xproto.Atom) erro
 	in := &dndIn{from: from, offered: sw.WlDataDeviceManagerDndActionCopy}
 	src := &xDragSource{xSource: &xSource{m: m, sel: m.dndSel, mimes: slices.Sorted(maps.Keys(offered)), atoms: offered}, in: in}
 	in.src = src
-	drag, err := m.listener.ForeignDrag(src)
+	drag, err := m.drags.ForeignDrag(src)
 	if err != nil {
 		return err
 	}
@@ -133,7 +133,7 @@ func (m *wm) dndInPosition(from xproto.Window, at time.Duration, action xproto.A
 		return nil
 	}
 	in.offered = m.dataAction(action)
-	target, x, y := m.listener.XDragTarget()
+	target, x, y := m.drags.XDragTarget()
 	if target != nil && target.Client() == m.client {
 		target = nil
 	}

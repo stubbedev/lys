@@ -344,7 +344,7 @@ func (m *wm) trayTap(raised error) error {
 	}
 	err := errors.New("its container has no Wayland surface")
 	if c := m.windows[ti.container]; c != nil && c.surface != nil {
-		err = m.listener.XTrayTap(c.surface, w.rect.Min.Add(w.rect.Size().Div(2)), p.button)
+		err = m.trayTaps.XTrayTap(c.surface, w.rect.Min.Add(w.rect.Size().Div(2)), p.button)
 	}
 	if err != nil {
 		m.lowerContainer(ti)
@@ -359,7 +359,7 @@ func (m *wm) trayTap(raised error) error {
 
 func (m *wm) trayTapped(processed error) error {
 	p := m.tray.presses[0]
-	if err := errors.Join(processed, m.listener.XTrayTapDone()); err != nil {
+	if err := errors.Join(processed, m.trayTaps.XTrayTapDone()); err != nil {
 		m.report(fmt.Errorf("xwayland: end the press of tray icon %#x with button %d: %w", p.icon, p.button, err))
 	}
 	m.nextPress()
@@ -434,7 +434,7 @@ func (m *wm) closeTray() error {
 	clear(t.icons)
 	var err error
 	if len(t.presses) > 0 && t.presses[0].tapped {
-		err = m.listener.XTrayTapDone()
+		err = m.trayTaps.XTrayTapDone()
 	}
 	t.presses = nil
 	return err
