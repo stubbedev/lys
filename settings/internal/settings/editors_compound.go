@@ -80,6 +80,61 @@ func (c *optionalNumber) refresh() {
 const (
 	sizeScale = iota
 	sizePx
+)
+
+// sizeMode is what a size is shown in: a scale of the base rem, or
+// whole pixels.
+type sizeMode interface {
+	// precision is what the spin edits the size in.
+	precision() precision
+	// unit is what the spin's addon reads.
+	unit() unit
+	// descriptionAttr is the attribute of a row's message that
+	// describes a size shown in the mode.
+	descriptionAttr() string
+	// stored is what a size shown at v writes.
+	stored(v float64) any
+	// ofPixels is px pixels shown in the mode.
+	ofPixels(px, basePx float64) float64
+	// switched is v, shown in the other mode, shown in this one.
+	switched(v, basePx float64) float64
+}
+
+// sizeModes are the size editor's modes by their index among its
+// choices.
+var sizeModes = [...]sizeMode{sizeScale: scaleSize{}, sizePx: pixelSize{}}
+
+// scaleSize shows a size as a scale of the base rem, in hundredths.
+type scaleSize struct{}
+
+func (scaleSize) precision() precision                { return hundredths }
+func (scaleSize) unit() unit                          { return bareCount }
+func (scaleSize) descriptionAttr() string             { return "description" }
+func (scaleSize) stored(v float64) any                { return v }
+func (scaleSize) ofPixels(px, basePx float64) float64 { return px / basePx }
+
+func (scaleSize) switched(v, basePx float64) float64 {
+	if basePx > 0 {
+		return v / basePx
+	}
+	return v
+}
+
+// pixelSize shows a size in whole pixels, stored as a "<n>px" string.
+type pixelSize struct{}
+
+func (pixelSize) precision() precision           { return wholeNumbers }
+func (pixelSize) unit() unit                     { return unitPixels }
+func (pixelSize) descriptionAttr() string        { return pixelsDescription }
+func (pixelSize) ofPixels(px, _ float64) float64 { return px }
+
+func (pixelSize) stored(v float64) any {
+	return strconv.FormatFloat(math.Round(v), 'f', 0, 64) + "px"
+}
+
+func (pixelSize) switched(v, basePx float64) float64 { return math.Round(v * basePx) }
+
+const (
 	// remBasePx is REM_BASE_PX, the rem a scale multiplies.
 	remBasePx = 16.0
 	// maxPixels bounds a size in pixels; pixelsFallback is where an optional
@@ -107,7 +162,7 @@ type sizeEditor struct {
 	hold func()
 	// described hears the mode the size is shown in, pixels or not, for
 	// a row whose description follows it; nil while nothing listens.
-	described func(px bool)
+	described func(sizeMode)
 	// slide, nil for a size without one, is a slider over loPx to hiPx
 	// pixels, or the scales that make them, read by the spin, which
 	// takes a value past them.
@@ -151,7 +206,7 @@ func newSizeParts(k *kit, s slot, baseRem float64) *sizeEditor {
 	t := locale.T()
 	c := &sizeEditor{reflow: newReflow(widget.Current().Spacing), k: k, slot: s, basePx: baseRem * remBasePx}
 	c.mode = newChoicePick(k, []string{t.Get("settings-size-scale"), t.Get("settings-size-px")}, sizeScale)
-	c.spin = k.spinButton(spinRange{hi: maxPixels, step: 0.05, digits: 2})
+	c.spin = k.spinButton(spinRange{hi: maxPixels, step: hundredths.step(), digits: hundredths.digits()})
 	c.unit = k.label("")
 	c.unit.SetWidthChars(len([]rune(unitPixels.addon())))
 	c.spin.SetWidthChars(sizeChars, sizeChars)
@@ -170,17 +225,12 @@ func newSizeParts(k *kit, s slot, baseRem float64) *sizeEditor {
 			return
 		}
 		defer c.syncSlide()
+		mode := sizeModes[i]
 		if c.spin.Empty() {
-			c.step(i == sizePx)
+			c.step(mode)
 			return
 		}
-		v := c.spin.Value()
-		if i == sizePx {
-			v = math.Round(v * c.basePx)
-		} else if c.basePx > 0 {
-			v /= c.basePx
-		}
-		c.configure(i == sizePx, v)
+		c.configure(mode, mode.switched(c.spin.Value(), c.basePx))
 		c.commit()
 	}
 	c.spin.OnValueChanged = func(float64) {
@@ -198,46 +248,40 @@ func (c *sizeEditor) fit() widget.ItemControlFit { return widget.ItemControlNatu
 
 // configure sets the spin for a mode (configure_spin_for_mode): whole
 // pixels, or a scale in hundredths, then shows v.
-func (c *sizeEditor) configure(px bool, v float64) {
-	c.step(px)
+func (c *sizeEditor) configure(mode sizeMode, v float64) {
+	c.step(mode)
 	c.spin.SetValue(v)
 }
 
 // step sets the spin's step, digits and unit for a mode: whole pixels,
 // or a scale in hundredths, the spin keeping its width in either.
-func (c *sizeEditor) step(px bool) {
+func (c *sizeEditor) step(mode sizeMode) {
 	defer c.hold()
 	if c.described != nil {
-		defer c.described(px)
+		defer c.described(mode)
 	}
-	if px {
-		c.spin.SetStep(1)
-		c.spin.SetDigits(0)
-		c.unit.SetText(unitPixels.addon())
-		return
-	}
-	c.spin.SetStep(0.05)
-	c.spin.SetDigits(2)
-	c.unit.SetText("")
+	c.spin.SetStep(mode.precision().step())
+	c.spin.SetDigits(mode.precision().digits())
+	c.unit.SetText(mode.unit().addon())
 }
+
+func (c *sizeEditor) fieldAtEnd() {}
+
+// shown is the mode the size is shown in.
+func (c *sizeEditor) shown() sizeMode { return sizeModes[c.mode.Selected()] }
 
 // describeModes has describe hear the mode the size is shown in, now
 // and at every change.
-func (c *sizeEditor) describeModes(describe func(px bool)) {
+func (c *sizeEditor) describeModes(describe func(sizeMode)) {
 	c.described = describe
-	describe(c.mode.Selected() == sizePx)
+	describe(c.shown())
 }
 
 // sizeChars is the widest a size reads: the largest scale, in hundredths.
 var sizeChars = len(strconv.FormatFloat(maxPixels, 'f', 2, 64))
 
 func (c *sizeEditor) commit() {
-	v := c.spin.Value()
-	if c.mode.Selected() == sizePx {
-		_ = c.slot.set(strconv.FormatFloat(math.Round(v), 'f', 0, 64) + "px")
-		return
-	}
-	_ = c.slot.set(v)
+	_ = c.slot.set(c.shown().stored(c.spin.Value()))
 }
 
 // refresh shows the stored size: a number is a scale, a "<n>px" string
@@ -251,21 +295,21 @@ func (c *sizeEditor) refresh() {
 	switch v := c.slot.get().(type) {
 	case nil:
 		c.mode.show(sizeScale)
-		c.configure(false, 1)
+		c.configure(scaleSize{}, 1)
 		c.spin.Clear()
 	case float64:
 		c.mode.show(sizeScale)
-		c.configure(false, v)
+		c.configure(scaleSize{}, v)
 	case int64:
 		c.mode.show(sizeScale)
-		c.configure(false, float64(v))
+		c.configure(scaleSize{}, float64(v))
 	case string:
 		px, err := strconv.ParseFloat(strings.TrimSuffix(v, "px"), 64)
 		if err != nil {
 			return
 		}
 		c.mode.show(sizePx)
-		c.configure(true, math.Round(px))
+		c.configure(pixelSize{}, math.Round(px))
 	}
 }
 
@@ -275,10 +319,8 @@ func (c *sizeEditor) syncSlide() {
 	if c.slide == nil {
 		return
 	}
-	lo, hi := c.loPx, c.hiPx
-	if c.mode.Selected() != sizePx {
-		lo, hi = lo/c.basePx, hi/c.basePx
-	}
+	mode := c.shown()
+	lo, hi := mode.ofPixels(c.loPx, c.basePx), mode.ofPixels(c.hiPx, c.basePx)
 	was := c.syncing
 	c.syncing = true
 	defer func() { c.syncing = was }()

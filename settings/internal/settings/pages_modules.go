@@ -324,7 +324,7 @@ const (
 )
 
 var gammaPercent = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-	return newSlider(k, s, 0, gammaMost, true, unitPercent.format(0))
+	return newSlider(k, s, sliderSpec{lo: 0, hi: gammaMost, precision: wholeNumbers, format: unitPercent.format(0)})
 })
 
 // idleInhibitPage is pages/modules/idle_inhibit.

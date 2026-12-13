@@ -218,7 +218,7 @@ func newIdleTable(k *kit) *idleTable {
 		head.AppendAligned(k.icon(idleSources[c].icon()), false, widget.AlignCenter)
 		head.AppendAligned(k.label(idleSources[c].name(), css.Caption, css.DimLabel), false, widget.AlignCenter)
 		return head
-	}, choiceCardGap*2, choiceCardGap, false)}
+	}, choiceCardGap*2, choiceCardGap, headsBeside)}
 	g.AddClass("cell-grid")
 	for _, stage := range idleStages {
 		cells := make([]aligned, len(idleSources))

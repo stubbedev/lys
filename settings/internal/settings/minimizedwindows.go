@@ -6,7 +6,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-func twoDisplays(cv *render.Canvas, r render.Rect, everywhere bool) {
+func twoDisplays(cv *render.Canvas, r render.Rect, scope config.WindowScope) {
 	th := widget.Current()
 	gap := max(4, r.W/16)
 	w := (r.W - gap) / 2
@@ -14,7 +14,7 @@ func twoDisplays(cv *render.Canvas, r render.Rect, everywhere bool) {
 	y := r.Y + (r.H-h)/2
 	for i := range 2 {
 		screen := render.Rect{X: r.X + i*(w+gap), Y: y, W: w, H: h}
-		listed := everywhere || i == 0
+		listed := scope == config.WindowScopeAll || i == 0
 		screenFrame(cv, screen, func(cv *render.Canvas, s render.Rect) {
 			bar := render.Rect{X: s.X, Y: s.Y, W: s.W, H: max(3, s.H/6)}
 			ink := th.Border
@@ -35,6 +35,6 @@ func twoDisplays(cv *render.Canvas, r render.Rect, everywhere bool) {
 }
 
 var windowScopePictures = map[string]picture{
-	string(config.WindowScopeOutput): drawn(func(cv *render.Canvas, r render.Rect) { twoDisplays(cv, r, false) }),
-	string(config.WindowScopeAll):    drawn(func(cv *render.Canvas, r render.Rect) { twoDisplays(cv, r, true) }),
+	string(config.WindowScopeOutput): drawn(func(cv *render.Canvas, r render.Rect) { twoDisplays(cv, r, config.WindowScopeOutput) }),
+	string(config.WindowScopeAll):    drawn(func(cv *render.Canvas, r render.Rect) { twoDisplays(cv, r, config.WindowScopeAll) }),
 }

@@ -60,7 +60,7 @@ type choicePick struct {
 
 // newChoicePick is the choice over labels, selected the one shown.
 func newChoicePick(k *kit, labels []string, selected int) *choicePick {
-	p := dropdownPick(k, labels, selected, false)
+	p := dropdownPick(k, labels, selected)
 	if !fitsSegments(labels) {
 		return p
 	}
@@ -76,12 +76,14 @@ func newChoicePick(k *kit, labels []string, selected int) *choicePick {
 // number: a list read from the system, which can grow and shrink while
 // the window is open.
 func newDropdownPick(k *kit, labels []string, selected int) *choicePick {
-	return dropdownPick(k, labels, selected, true)
+	p := dropdownPick(k, labels, selected)
+	p.live = true
+	return p
 }
 
-// dropdownPick is the choice over labels as a dropdown, live or not.
-func dropdownPick(k *kit, labels []string, selected int, live bool) *choicePick {
-	p := &choicePick{Box: widget.NewBox(widget.Row, 0, 0), k: k, drop: widget.NewDropdown(k.face, k.textPx(), nil, -1), live: live}
+// dropdownPick is the choice over labels as a dropdown.
+func dropdownPick(k *kit, labels []string, selected int) *choicePick {
+	p := &choicePick{Box: widget.NewBox(widget.Row, 0, 0), k: k, drop: widget.NewDropdown(k.face, k.textPx(), nil, -1)}
 	p.drop.OnSelect = p.picked
 	p.AppendAligned(p.drop, true, widget.AlignCenter)
 	p.setLabels(labels, selected)

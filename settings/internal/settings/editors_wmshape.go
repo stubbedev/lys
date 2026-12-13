@@ -205,7 +205,7 @@ func newBorderEditor(k *kit, s slot, colors wmconfig.Field) *borderEditor {
 	c.angle = newSlider(k, slot{
 		get: func() any { _, angle := c.parts(); return angle },
 		set: func(v any) error { colors, _ := c.parts(); return c.write(colors, toFloat(v)) },
-	}, 0, maxBorderAngle, true, unitDegrees.format(0))
+	}, sliderSpec{lo: 0, hi: maxBorderAngle, precision: wholeNumbers, format: unitDegrees.format(0)})
 	c.angled = gapBox(widget.Row)
 	c.angled.AppendAligned(k.label(locale.T().Get("wm-border-angle"), css.DimLabel), false, widget.AlignCenter)
 	c.angled.Append(c.angle, true)

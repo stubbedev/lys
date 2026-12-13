@@ -70,7 +70,7 @@ func TestTheWindowPagesPreviewTheDecorationTheirDraftSets(t *testing.T) {
 		if want := (borderLook{colors: []render.Color{render.RGB(0xff, 0, 0), render.RGB(0, 0, 0xff)}, angle: 45}); !reflect.DeepEqual(l.border[windowFocused], want) {
 			t.Errorf("the gradient previews as %+v, want %+v", l.border[windowFocused], want)
 		}
-		if !l.titlebar.shown || l.titlebar.buttonsLeft || !slices.Equal(l.titlebar.buttons, []string{"close"}) {
+		if !l.titlebar.shown || l.titlebar.side != buttonsRight || !slices.Equal(l.titlebar.buttons, []string{"close"}) {
 			t.Errorf("the title bar previews as %+v", l.titlebar)
 		}
 		if reflect.DeepEqual(before, l) {

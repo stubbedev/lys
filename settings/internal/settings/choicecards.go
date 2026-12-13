@@ -338,19 +338,28 @@ var themeProviderPictures = map[string]picture{
 	string(config.ThemeProviderWallpaper): {icon: "ld-image-symbolic"},
 }
 
-func titlebarMock(cv *render.Canvas, r render.Rect, buttonsLeft bool) {
+// titlebarSide is the side of a titlebar its buttons sit on, as lys-wm's
+// titlebars.side names it.
+type titlebarSide string
+
+const (
+	buttonsLeft  titlebarSide = "left"
+	buttonsRight titlebarSide = "right"
+)
+
+func titlebarMock(cv *render.Canvas, r render.Rect, side titlebarSide) {
 	th := widget.Current()
 	cv.RoundedRect(r, tileRadius/2, th.MutedColor())
 	bar := render.Rect{X: r.X, Y: r.Y, W: r.W, H: max(8, r.H/4)}
 	cv.RoundedRect(bar, tileRadius/2, th.Border)
-	titlebarDots(cv, bar, buttonsLeft, []render.Color{th.Text, th.Text, th.Text})
+	titlebarDots(cv, bar, side, []render.Color{th.Text, th.Text, th.Text})
 }
 
-func titlebarDots(cv *render.Canvas, bar render.Rect, left bool, dots []render.Color) {
+func titlebarDots(cv *render.Canvas, bar render.Rect, side titlebarSide, dots []render.Color) {
 	dot := bar.H / 2
 	gap := dot / 2
 	x := bar.X + bar.W - gap - len(dots)*dot - (len(dots)-1)*gap
-	if left {
+	if side == buttonsLeft {
 		x = bar.X + gap
 	}
 	for _, c := range dots {
@@ -360,8 +369,8 @@ func titlebarDots(cv *render.Canvas, bar render.Rect, left bool, dots []render.C
 }
 
 var titlebarSidePictures = map[string]picture{
-	"left":  drawn(func(cv *render.Canvas, r render.Rect) { titlebarMock(cv, r, true) }),
-	"right": drawn(func(cv *render.Canvas, r render.Rect) { titlebarMock(cv, r, false) }),
+	string(buttonsLeft):  drawn(func(cv *render.Canvas, r render.Rect) { titlebarMock(cv, r, buttonsLeft) }),
+	string(buttonsRight): drawn(func(cv *render.Canvas, r render.Rect) { titlebarMock(cv, r, buttonsRight) }),
 }
 
 func popupMock(cv *render.Canvas, r render.Rect, behind int) {

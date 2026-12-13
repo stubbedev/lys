@@ -73,15 +73,14 @@ func numberEditor(k *kit, s slot, meta config.FieldMeta, u unit) control {
 	if meta.Optional || (meta.Kind != config.FieldInt && meta.Kind != config.FieldFloat) {
 		log.Panicf("settings: a %s is no required number to edit in %q", meta.Type, u)
 	}
-	whole := meta.Kind == config.FieldInt
-	digits, step := 2, 0.05
-	if whole {
-		digits, step = 0, 1
+	p := hundredths
+	if meta.Kind == config.FieldInt {
+		p = wholeNumbers
 	}
 	if fitsSlider(meta) {
-		return newSlider(k, s, meta.Min, meta.Max, whole, u.format(digits))
+		return newSlider(k, s, sliderSpec{lo: meta.Min, hi: meta.Max, precision: p, format: u.format(p.digits())})
 	}
-	return k.numberField(newNumber(k, s, spinRange{lo: meta.Min, hi: meta.Max, step: step, digits: digits}), u)
+	return k.numberField(newNumber(k, s, spinRange{lo: meta.Min, hi: meta.Max, step: p.step(), digits: p.digits()}), u)
 }
 
 // measuredIn edits a number field in u.
@@ -294,7 +293,7 @@ func (k *kit) fieldSlider(lo, hi float64, field widget.Widget) *widgets.Debounce
 }
 
 // slider is SliderControl: a debounced slider writing what it commits
-// to its slot, whole numbers or hundredths.
+// to its slot at its precision.
 type slider struct {
 	*widgets.DebouncedSlider
 	slot slot
@@ -304,21 +303,46 @@ type slider struct {
 // shows, so a drag does not store float noise.
 const sliderPrecision = 100
 
-// newSlider is a slider over [lo, hi] read in format.
-func newSlider(k *kit, s slot, lo, hi float64, whole bool, format func(float64) string) *slider {
-	return bindSlider(k.valueSlider(lo, hi, format), s, whole)
+// precision is what a number is edited in: whole numbers, or hundredths.
+type precision int
+
+const (
+	wholeNumbers precision = iota
+	hundredths
+)
+
+// precisions is each precision's spin step and digits, and the value it
+// writes for a number: an int64, or a float64 rounded to hundredths.
+var precisions = [...]struct {
+	step   float64
+	digits int
+	value  func(float64) any
+}{
+	wholeNumbers: {step: 1, digits: 0, value: func(v float64) any { return int64(math.Round(v)) }},
+	hundredths:   {step: 0.05, digits: 2, value: func(v float64) any { return roundHundredths(v) }},
 }
 
-// bindSlider has d show s and write what it commits to it.
-func bindSlider(d *widgets.DebouncedSlider, s slot, whole bool) *slider {
+func (p precision) step() float64       { return precisions[p].step }
+func (p precision) digits() int         { return precisions[p].digits }
+func (p precision) value(v float64) any { return precisions[p].value(v) }
+
+// sliderSpec is a slider's range, the precision it writes in and the
+// format reading its value.
+type sliderSpec struct {
+	lo, hi    float64
+	precision precision
+	format    func(float64) string
+}
+
+// newSlider is a slider over the spec's range, read in its format.
+func newSlider(k *kit, s slot, spec sliderSpec) *slider {
+	return bindSlider(k.valueSlider(spec.lo, spec.hi, spec.format), s, spec.precision)
+}
+
+// bindSlider has d show s and write what it commits to it in p.
+func bindSlider(d *widgets.DebouncedSlider, s slot, p precision) *slider {
 	c := &slider{DebouncedSlider: d, slot: s}
-	c.OnCommit = func(v float64) {
-		if whole {
-			_ = c.slot.set(int64(math.Round(v)))
-			return
-		}
-		_ = c.slot.set(math.Round(v*sliderPrecision) / sliderPrecision)
-	}
+	c.OnCommit = func(v float64) { _ = c.slot.set(p.value(v)) }
 	c.refresh()
 	return c
 }
@@ -331,12 +355,12 @@ func (c *slider) refresh() {
 
 // normalized is a 0-1 slider labeled with two decimals.
 var normalized = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-	return newSlider(k, s, 0, 1, false, bareCount.format(2))
+	return newSlider(k, s, sliderSpec{lo: 0, hi: 1, precision: hundredths, format: bareCount.format(2)})
 })
 
 // signedNormalized is a -1-1 slider labeled with two decimals.
 var signedNormalized = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-	return newSlider(k, s, -1, 1, false, bareCount.format(2))
+	return newSlider(k, s, sliderSpec{lo: -1, hi: 1, precision: hundredths, format: bareCount.format(2)})
 })
 
 // fraction is a 0-1 value shown and set as a whole percent.
@@ -356,7 +380,7 @@ var fraction = withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
 			return s.set(float64(pct) / 100)
 		},
 		unset: s.unset,
-	}, 0, 100, true, unitPercent.format(0))
+	}, sliderSpec{lo: 0, hi: 100, precision: wholeNumbers, format: unitPercent.format(0)})
 })
 
 // wholePixels is a pixel length lys-wm stores as a number with a
@@ -407,7 +431,7 @@ type softRange struct {
 func newSoftRange(k *kit, s slot, meta config.FieldMeta, span softSpan) *softRange {
 	n := newNumber(k, s, spinRange{lo: meta.Min, hi: meta.Max, step: span.step})
 	n.SetFitRange(span.lo, span.hi)
-	c := &softRange{slider: bindSlider(k.fieldSlider(span.lo, span.hi, k.numberField(n, span.unit)), s, true), number: n}
+	c := &softRange{slider: bindSlider(k.fieldSlider(span.lo, span.hi, k.numberField(n, span.unit)), s, wholeNumbers), number: n}
 	c.OnValue = n.SetValue
 	n.refresh()
 	return c
@@ -428,6 +452,6 @@ func (c *softRange) refresh() {
 
 func countSlider(lo, hi float64) rowOpt {
 	return withEditor(func(k *kit, s slot, _ config.FieldMeta) control {
-		return newSlider(k, s, lo, hi, true, bareCount.format(0))
+		return newSlider(k, s, sliderSpec{lo: lo, hi: hi, precision: wholeNumbers, format: bareCount.format(0)})
 	})
 }

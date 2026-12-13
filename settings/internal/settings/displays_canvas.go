@@ -173,18 +173,25 @@ func (c *displaysCanvas) FocusMoved(_, to widget.Widget) {
 	c.Invalidate()
 }
 
-func (c *displaysCanvas) nudge(i, dx, dy int, toEdge bool) {
+// nudgeStep is where a key moves rects[i] in the direction of dx, dy;
+// false when it does not move.
+type nudgeStep func(rects []displays.Rect, i, dx, dy int) (displays.Rect, bool)
+
+// byPixel moves a display by dx, dy pixels.
+func byPixel(rects []displays.Rect, i, dx, dy int) (displays.Rect, bool) {
+	r := rects[i]
+	r.X += dx
+	r.Y += dy
+	return r, true
+}
+
+func (c *displaysCanvas) nudge(i, dx, dy int, step nudgeStep) {
 	rects := append([]displays.Rect(nil), c.rects...)
-	if toEdge {
-		next, ok := displays.NextEdge(rects, i, dx, dy)
-		if !ok {
-			return
-		}
-		rects[i] = next
-	} else {
-		rects[i].X += dx
-		rects[i].Y += dy
+	next, ok := step(rects, i, dx, dy)
+	if !ok {
+		return
 	}
+	rects[i] = next
 	c.p.moved(c.index, displays.Settle(rects, i))
 }
 
@@ -197,15 +204,18 @@ func (h *outputHandle) HitTest(widget.Point) widget.Widget { return nil }
 func (h *outputHandle) Role() widget.Role { return widget.RoleButton }
 
 func (h *outputHandle) KeyAction(a widget.KeyAction, mods widget.Mods) {
-	toEdge := mods&widget.ModShift != 0
+	step := nudgeStep(byPixel)
+	if mods&widget.ModShift != 0 {
+		step = displays.NextEdge
+	}
 	switch a {
 	case widget.KeyLeft:
-		h.c.nudge(h.at, -1, 0, toEdge)
+		h.c.nudge(h.at, -1, 0, step)
 	case widget.KeyRight:
-		h.c.nudge(h.at, 1, 0, toEdge)
+		h.c.nudge(h.at, 1, 0, step)
 	case widget.KeyUp:
-		h.c.nudge(h.at, 0, -1, toEdge)
+		h.c.nudge(h.at, 0, -1, step)
 	case widget.KeyDown:
-		h.c.nudge(h.at, 0, 1, toEdge)
+		h.c.nudge(h.at, 0, 1, step)
 	}
 }

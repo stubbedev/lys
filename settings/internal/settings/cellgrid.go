@@ -141,6 +141,10 @@ func newStrip(k *kit, headings []string, rows int, cell func(column, row int) wi
 // their fields end, over the field rather than the Scale or Pixels
 // choice before it. A folded row's cells carry their column's heading
 // as their caption.
+// fieldAtEnd is a control whose field ends it, after a choice: a size's
+// spin after its Scale or Pixels choice.
+type fieldAtEnd interface{ fieldAtEnd() }
+
 func (g *cellGrid) table(k *kit, columns []string, rows []gridRow) {
 	sized := make([]bool, len(columns))
 	cells := make([][]aligned, len(rows))
@@ -152,8 +156,8 @@ func (g *cellGrid) table(k *kit, columns []string, rows []gridRow) {
 			}
 			cell := alignedOf(g.control(k, spec))
 			cell.SetHAlign(widget.AlignCenter)
-			_, isSize := cell.(*sizeEditor)
-			sized[c] = sized[c] || isSize
+			_, endsField := cell.(fieldAtEnd)
+			sized[c] = sized[c] || endsField
 			cells[i][c] = cell
 		}
 	}
@@ -164,7 +168,7 @@ func (g *cellGrid) table(k *kit, columns []string, rows []gridRow) {
 			l.SetAlignment(render.AlignEnd)
 		}
 		return l
-	}, choiceCardGap, choiceCardGap, false)
+	}, choiceCardGap, choiceCardGap, headsBeside)
 	for i, r := range rows {
 		head := widget.Widget(widget.NewBox(widget.Row, 0, 0))
 		if r.withHeader() {

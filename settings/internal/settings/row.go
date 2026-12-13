@@ -267,14 +267,10 @@ func newSettingRow(k *kit, be backend, spec rowSpec, ctl control) *fieldRow {
 	}
 	r.setControl(ctl, fit)
 	k.spinOf(ctl)
-	if m, ok := ctl.(interface{ describeModes(func(px bool)) }); ok {
+	if m, ok := ctl.(interface{ describeModes(func(sizeMode)) }); ok {
 		if key := spec.labelKey(); locale.T().HasAttr(key, pixelsDescription) {
-			m.describeModes(func(px bool) {
-				attr := "description"
-				if px {
-					attr = pixelsDescription
-				}
-				r.SetDescription(locale.T().Attr(key, attr))
+			m.describeModes(func(mode sizeMode) {
+				r.SetDescription(locale.T().Attr(key, mode.descriptionAttr()))
 			})
 		}
 	}

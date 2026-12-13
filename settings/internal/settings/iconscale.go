@@ -32,7 +32,7 @@ func iconScale(baseRem, lo, hi float64) rowOpt {
 func newIconScale(k *kit, s slot, basePx, lo, hi float64) *iconScaleControl {
 	c := &iconScaleControl{Box: gapBox(widget.Row)}
 	px := unitPixels.format(0)
-	c.slider = newSlider(k, scaleOfSize(s, basePx), lo, hi, false, func(v float64) string { return px(v * basePx) })
+	c.slider = newSlider(k, scaleOfSize(s, basePx), sliderSpec{lo: lo, hi: hi, precision: hundredths, format: func(v float64) string { return px(v * basePx) }})
 	c.AppendAligned(widget.NewThemeIcon(iconCapName, iconCapSmall), false, widget.AlignCenter)
 	c.Append(c.slider, true)
 	c.AppendAligned(widget.NewThemeIcon(iconCapName, iconCapLarge), false, widget.AlignCenter)

@@ -33,13 +33,13 @@ type borderLook struct {
 }
 
 type titlebarLook struct {
-	shown       bool
-	height      int
-	buttonsLeft bool
-	buttons     []string
-	background  [windowFocusStates]render.Color
-	lights      map[string]render.Color
-	unlit       render.Color
+	shown      bool
+	height     int
+	side       titlebarSide
+	buttons    []string
+	background [windowFocusStates]render.Color
+	lights     map[string]render.Color
+	unlit      render.Color
 }
 
 type shadowLook struct {
@@ -231,16 +231,15 @@ func (r *lookReader) words(path string) []string {
 	return out
 }
 
-func (r *lookReader) side(path string) bool {
+func (r *lookReader) side(path string) titlebarSide {
 	v := r.value(path)
-	switch v {
-	case "left":
-		return true
-	case "right":
-		return false
+	name, _ := v.(string)
+	switch side := titlebarSide(name); side {
+	case buttonsLeft, buttonsRight:
+		return side
 	}
 	r.fail(path, v)
-	return false
+	return buttonsRight
 }
 
 // readWindowLook is the decoration lys-wm's values describe, or the
@@ -255,13 +254,13 @@ func readWindowLook(value func(path string) any, colour func(text string) (rende
 		rounding:    r.pixels("decoration.rounding"),
 		opacity:     [windowFocusStates]float64{r.fraction("decoration.active_opacity"), r.fraction("decoration.inactive_opacity")},
 		titlebar: titlebarLook{
-			shown:       r.flag("titlebars.floating"),
-			height:      r.pixels("titlebars.height"),
-			buttonsLeft: r.side("titlebars.side"),
-			buttons:     r.words("titlebars.buttons"),
-			background:  [windowFocusStates]render.Color{r.color("titlebars.active.background"), r.color("titlebars.inactive.background")},
-			lights:      map[string]render.Color{},
-			unlit:       r.color("titlebars.inactive.text"),
+			shown:      r.flag("titlebars.floating"),
+			height:     r.pixels("titlebars.height"),
+			side:       r.side("titlebars.side"),
+			buttons:    r.words("titlebars.buttons"),
+			background: [windowFocusStates]render.Color{r.color("titlebars.active.background"), r.color("titlebars.inactive.background")},
+			lights:     map[string]render.Color{},
+			unlit:      r.color("titlebars.inactive.text"),
 		},
 		shadow: shadowLook{
 			enabled: r.flag("decoration.shadow.enabled"),
@@ -376,7 +375,7 @@ func paintWindow(cv *render.Canvas, l windowLook, f windowFocus, frame, screen r
 				dots[i] = l.titlebar.lights[b]
 			}
 		}
-		titlebarDots(cv, bar, l.titlebar.buttonsLeft, dots)
+		titlebarDots(cv, bar, l.titlebar.side, dots)
 		content = render.Rect{X: inner.X, Y: bar.Y + bar.H, W: inner.W, H: inner.H - bar.H}
 	}
 	windowLines(cv, content, th.Border)

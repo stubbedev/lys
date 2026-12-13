@@ -418,7 +418,7 @@ func newEventTable(k *kit, s slot) *eventTable {
 		log.Panicf("settings: lys-wm publishes no animation events on %s", eventsPath)
 	}
 	heading := func(c int) aligned { return k.label(t.Get(eventColumns[c]), css.Caption, css.DimLabel) }
-	g := &eventTable{foldTable: newFoldTable(len(eventColumns), heading, choiceCardGap*2, choiceCardGap, true), k: k, rows: make(map[string]*eventRow, len(f.Events))}
+	g := &eventTable{foldTable: newFoldTable(len(eventColumns), heading, choiceCardGap*2, choiceCardGap, headsAbove), k: k, rows: make(map[string]*eventRow, len(f.Events))}
 	g.AddClass("cell-grid", "event-table")
 	enabled := wmLeafEditor(k.wm, wmPath(eventsPath+"."+wmconfig.Each+".enabled"))
 	duration := wmLeafEditor(k.wm, wmPath(eventsPath+"."+wmconfig.Each+".duration"))

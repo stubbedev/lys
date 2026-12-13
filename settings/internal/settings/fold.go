@@ -178,6 +178,27 @@ func shownPart(w widget.Widget) bool {
 	return !ok || v.Visible()
 }
 
+// rowHeads is where a standing table's rows show their heads: beside
+// their cells, in a column of their own, or stacked above them.
+type rowHeads int
+
+const (
+	headsBeside rowHeads = iota
+	headsAbove
+)
+
+// stacked reports whether the heads stand over their cells.
+func (h rowHeads) stacked() bool { return h == headsAbove }
+
+// standing is what a standing table asks for across with heads its
+// rows' heads and cols its columns, gap apart.
+func (h rowHeads) standing(heads, cols widget.Sizes, gap int) widget.Sizes {
+	if h.stacked() {
+		return widestOf(heads, cols)
+	}
+	return widget.Sizes{Min: heads.Min + gap + cols.Min, Nat: heads.Nat + gap + cols.Nat}
+}
+
 type foldTable struct {
 	*widget.Box
 	header   *widget.Box
@@ -185,7 +206,7 @@ type foldTable struct {
 	heading  func(c int) aligned
 	columns  []foldColumn
 	rows     []*foldRow
-	above    bool
+	heads    rowHeads
 	gap      int
 	folded   bool
 }
@@ -207,9 +228,9 @@ type foldTile struct {
 	cell, caption, member aligned
 }
 
-func newFoldTable(columns int, heading func(c int) aligned, gap, rowGap int, above bool) *foldTable {
-	t := &foldTable{Box: widget.NewBox(widget.Column, rowGap, 0), header: widget.NewBox(widget.Row, gap, 0), headings: widget.NewBox(widget.Row, gap, 0), heading: heading, above: above, gap: gap}
-	if !above {
+func newFoldTable(columns int, heading func(c int) aligned, gap, rowGap int, heads rowHeads) *foldTable {
+	t := &foldTable{Box: widget.NewBox(widget.Column, rowGap, 0), header: widget.NewBox(widget.Row, gap, 0), headings: widget.NewBox(widget.Row, gap, 0), heading: heading, heads: heads, gap: gap}
+	if !heads.stacked() {
 		t.header.Append(widget.NewBox(widget.Row, 0, 0), true)
 	}
 	t.header.Append(t.headings, false)
@@ -281,7 +302,7 @@ func (t *foldTable) placeRow(r *foldRow) {
 	r.line.Clear()
 	r.row.Clear()
 	r.flow.Clear()
-	stacked := t.above || t.folded
+	stacked := t.heads.stacked() || t.folded
 	r.line.SetAxis(widget.Row)
 	r.line.SetSpacing(t.gap)
 	if stacked {
@@ -332,10 +353,7 @@ func (t *foldTable) sizes() (standing, folded widget.Sizes) {
 	}
 	gaps := t.gap * max(0, len(t.columns)-1)
 	cols = widget.Sizes{Min: cols.Min + gaps, Nat: cols.Nat + gaps}
-	if t.above {
-		return widestOf(heads, cols), folded
-	}
-	return widget.Sizes{Min: heads.Min + t.gap + cols.Min, Nat: heads.Nat + t.gap + cols.Nat}, folded
+	return t.heads.standing(heads, cols, t.gap), folded
 }
 
 // cellSizes is what a table's cell asks for across: a cell that reads a
@@ -382,7 +400,7 @@ func (t *foldTable) Arrange(r render.Rect) {
 // or folded table lets its lines take their own widths.
 func (t *foldTable) holdColumns(w int, standing widget.Sizes) {
 	block := 0
-	if !t.above && !t.folded {
+	if !t.heads.stacked() && !t.folded {
 		var heads widget.Sizes
 		for _, r := range t.rows {
 			heads = widestOf(heads, widget.MeasureAsChild(r.head, widget.Row, widget.Unknown))

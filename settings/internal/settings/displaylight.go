@@ -262,7 +262,7 @@ type kelvinEditor struct {
 func newKelvinEditor(k *kit, s slot) *kelvinEditor {
 	t := locale.T()
 	e := &kelvinEditor{Box: gapBox(widget.Column), k: k}
-	e.slider = newSlider(k, s, warmestKelvin, coolestKelvin, true, unitKelvin.format(0))
+	e.slider = newSlider(k, s, sliderSpec{lo: warmestKelvin, hi: coolestKelvin, precision: wholeNumbers, format: unitKelvin.format(0)})
 	e.slider.Knob.SetTrack(kelvinTrack()...)
 	e.label = k.label(t.Get("settings-nightlight-preview"))
 	e.button = k.roleButton(roleSecondary, e.label, e.preview)
