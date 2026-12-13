@@ -284,9 +284,11 @@
     ],
     "testImports": [
       "desktop/imagedecode/imagedecodetest",
+      "desktop/mime",
       "desktop/thumbnail",
       "lib/buildtest",
-      "lib/testhome"
+      "lib/testhome",
+      "lib/xdg"
     ],
     "testExternal": [
       "bytes",
@@ -350,7 +352,8 @@
       "lib/vaultserver",
       "lib/xdg",
       "mail/mailapi",
-      "power/profile"
+      "power/profile",
+      "ui/widget"
     ],
     "external": [
       "bufio",
@@ -882,7 +885,6 @@
       "strconv",
       "strings",
       "sync",
-      "sync/atomic",
       "unicode/utf8"
     ],
     "testImports": [
@@ -891,6 +893,7 @@
     ],
     "testExternal": [
       "bytes",
+      "sync/atomic",
       "syscall",
       "testing",
       "time"
@@ -2075,6 +2078,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "desktop/mime",
       "desktop/opener/openertest",
       "desktop/service/network/openconnect/openconnecttest",
       "lib/testhome",
@@ -2355,6 +2359,7 @@
       "desktop/config",
       "desktop/identity",
       "desktop/styling/material",
+      "desktop/tokens",
       "lib/atomicfile",
       "lib/xdg"
     ],
@@ -2469,6 +2474,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/tokens",
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest",
@@ -2844,7 +2850,8 @@
       "lib/third_party/folio/html/wordtest",
       "lib/third_party/folio/html/xlsbtest",
       "lib/third_party/folio/html/xlstest",
-      "lib/waittest"
+      "lib/waittest",
+      "lib/xdg"
     ],
     "testExternal": [
       "archive/tar",
@@ -3105,6 +3112,7 @@
   },
   "desktop/styling/material": {
     "imports": [
+      "desktop/tokens",
       "lib/intconv",
       "lib/third_party/gomath"
     ],
@@ -3408,7 +3416,8 @@
       "net",
       "net/textproto",
       "path",
-      "sync"
+      "sync",
+      "time"
     ],
     "testImports": [
       "desktop/vfs/ftpfs/ftptest",
@@ -3417,8 +3426,7 @@
     "testExternal": [
       "crypto/x509",
       "sync/atomic",
-      "testing",
-      "time"
+      "testing"
     ]
   },
   "desktop/vfs/ftpfs/ftptest": {
@@ -3603,14 +3611,14 @@
       "os",
       "path",
       "strings",
-      "sync"
+      "sync",
+      "time"
     ],
     "testExternal": [
       "encoding/asn1",
       "encoding/binary",
       "strconv",
-      "testing",
-      "time"
+      "testing"
     ]
   },
   "desktop/vfs/vfstest": {
@@ -9363,6 +9371,7 @@
       "desktop/shell/apptheme",
       "desktop/shell/preview",
       "desktop/shell/widgets",
+      "desktop/spawn",
       "desktop/styling",
       "desktop/terminal",
       "lib/dbusx",
@@ -12001,6 +12010,7 @@
       "desktop/identity",
       "desktop/launchermatch",
       "desktop/logging",
+      "desktop/mime",
       "desktop/opener",
       "desktop/portal/permissions",
       "desktop/resources",
@@ -12015,10 +12025,10 @@
       "lib/buildinfo",
       "lib/capture",
       "lib/dbusx",
-      "lib/i18n",
       "lib/logind",
       "lib/portaldialogs",
       "lib/third_party/godbus",
+      "lib/xdg",
       "shell/internal/audiolevel",
       "shell/internal/cli",
       "shell/internal/configdocs",
@@ -12118,14 +12128,15 @@
     "imports": [
       "desktop/config",
       "desktop/desktopentry",
+      "desktop/mime",
       "desktop/opener",
       "desktop/spawn",
       "desktop/terminal",
       "lib/buildinfo",
       "lib/dbusx",
-      "lib/i18n",
       "lib/portalrequest",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "lib/xdg"
     ],
     "external": [
       "context",
@@ -12137,7 +12148,6 @@
       "slices"
     ],
     "testImports": [
-      "desktop/mime",
       "desktop/opener/openertest",
       "lib/dbustest",
       "lib/fileuri",
@@ -12750,6 +12760,7 @@
       "desktop/identity",
       "desktop/imagedecode/helped",
       "desktop/logging",
+      "desktop/mime",
       "desktop/opener",
       "desktop/portal/permissions",
       "desktop/service/lyswm",
@@ -12829,7 +12840,6 @@
     ],
     "testImports": [
       "desktop/fakeclock",
-      "desktop/mime",
       "desktop/opener/openertest",
       "desktop/portal/permissions/permstoretest",
       "desktop/resources",
@@ -13543,6 +13553,7 @@
     "testImports": [
       "desktop/i18n/locales/shell",
       "desktop/launchermatch",
+      "desktop/mime",
       "desktop/opener/openertest",
       "desktop/service/clipboard/historybudget",
       "lib/fdtest",
@@ -15115,9 +15126,11 @@
     "testImports": [
       "desktop/i18n",
       "desktop/identity",
+      "desktop/mime",
       "desktop/opener/openertest",
       "desktop/spawn",
       "lib/testhome",
+      "lib/xdg",
       "shell/service/launcher"
     ],
     "testExternal": [
@@ -15250,6 +15263,7 @@
       "desktop/shell/treetest",
       "lib/testhome",
       "lib/waittest",
+      "lib/xdg",
       "lib/xkb",
       "shell/internal/apptest",
       "shell/internal/keytest",
@@ -17849,6 +17863,7 @@
       "lib/fileuri",
       "lib/media/demux",
       "lib/render",
+      "lib/xdg",
       "shell/shell/filebrowser",
       "ui/app",
       "ui/media",
