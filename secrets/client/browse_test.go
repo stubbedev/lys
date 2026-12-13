@@ -254,3 +254,33 @@ func TestAnEncryptedSessionAcceptsAProviderKeyInRange(t *testing.T) {
 	}
 	c.Close()
 }
+
+type wrongProps struct{}
+
+func (wrongProps) GetAll(string) (map[string]dbus.Variant, *dbus.Error) {
+	return map[string]dbus.Variant{
+		"Label":      dbus.MakeVariant(uint32(7)),
+		"Attributes": dbus.MakeVariant(map[string]string{}),
+		"Created":    dbus.MakeVariant(uint64(1)),
+		"Modified":   dbus.MakeVariant(uint64(1)),
+		"Locked":     dbus.MakeVariant(false),
+	}, nil
+}
+
+func TestAnItemWhosePropertiesAreOfTheWrongTypeIsNotDescribed(t *testing.T) {
+	bus := dbustest.Start(t)
+	provider := bus.Conn(t)
+	secretstest.Start(t, provider, "login-pw")
+	const bad = dbus.ObjectPath("/org/freedesktop/secrets/collection/login/bad")
+	if err := provider.Export(wrongProps{}, bad, "org.freedesktop.DBus.Properties"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := client.Open(t.Context(), bus.Conn(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	if got, err := c.Describe(t.Context(), []dbus.ObjectPath{bad}); err == nil || !strings.Contains(err.Error(), "Label") {
+		t.Errorf("an item whose Label is a uint32 = %+v, %v; want an error naming Label", got, err)
+	}
+}

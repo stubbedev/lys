@@ -67,19 +67,37 @@ func (c *Client) Collections(ctx context.Context) ([]Collection, error) {
 	if err != nil {
 		return nil, fmt.Errorf("secrets: list the collections: %w", err)
 	}
-	paths, _ := v.Value().([]dbus.ObjectPath)
+	paths, err := variant[[]dbus.ObjectPath](v, "Collections")
+	if err != nil {
+		return nil, fmt.Errorf("secrets: list the collections: %w", err)
+	}
 	props, err := c.getAll(ctx, paths, secretbus.CollectionInterface)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Collection, len(paths))
 	for i, p := range paths {
-		label, _ := props[i]["Label"].Value().(string)
-		locked, _ := props[i]["Locked"].Value().(bool)
-		items, _ := props[i]["Items"].Value().([]dbus.ObjectPath)
-		out[i] = Collection{Path: p, Label: label, Locked: locked, Items: len(items)}
+		if out[i], err = parseCollection(p, props[i]); err != nil {
+			return nil, fmt.Errorf("secrets: describe %s: %w", p, err)
+		}
 	}
 	return out, nil
+}
+
+func parseCollection(path dbus.ObjectPath, props map[string]dbus.Variant) (Collection, error) {
+	label, err := property[string](props, "Label")
+	if err != nil {
+		return Collection{}, err
+	}
+	locked, err := property[bool](props, "Locked")
+	if err != nil {
+		return Collection{}, err
+	}
+	items, err := property[[]dbus.ObjectPath](props, "Items")
+	if err != nil {
+		return Collection{}, err
+	}
+	return Collection{Path: path, Label: label, Locked: locked, Items: len(items)}, nil
 }
 
 // AddItem stores a new item in coll beside any with the same attributes,
@@ -106,15 +124,52 @@ func (c *Client) Describe(ctx context.Context, items []dbus.ObjectPath) ([]Item,
 	}
 	out := make([]Item, len(items))
 	for i, p := range items {
-		it := Item{Path: p}
-		it.Label, _ = props[i]["Label"].Value().(string)
-		it.Attributes, _ = props[i]["Attributes"].Value().(map[string]string)
-		it.Created, _ = props[i]["Created"].Value().(uint64)
-		it.Modified, _ = props[i]["Modified"].Value().(uint64)
-		it.Locked, _ = props[i]["Locked"].Value().(bool)
-		out[i] = it
+		if out[i], err = parseItem(p, props[i]); err != nil {
+			return nil, fmt.Errorf("secrets: describe %s: %w", p, err)
+		}
 	}
 	return out, nil
+}
+
+func parseItem(path dbus.ObjectPath, props map[string]dbus.Variant) (Item, error) {
+	it := Item{Path: path}
+	var err error
+	if it.Label, err = property[string](props, "Label"); err != nil {
+		return Item{}, err
+	}
+	if it.Attributes, err = property[map[string]string](props, "Attributes"); err != nil {
+		return Item{}, err
+	}
+	if it.Created, err = property[uint64](props, "Created"); err != nil {
+		return Item{}, err
+	}
+	if it.Modified, err = property[uint64](props, "Modified"); err != nil {
+		return Item{}, err
+	}
+	if it.Locked, err = property[bool](props, "Locked"); err != nil {
+		return Item{}, err
+	}
+	return it, nil
+}
+
+// property is the property name among props as a T; a missing property,
+// or one of another type, is an error.
+func property[T any](props map[string]dbus.Variant, name string) (T, error) {
+	v, ok := props[name]
+	if !ok {
+		var zero T
+		return zero, fmt.Errorf("no %s property", name)
+	}
+	return variant[T](v, name)
+}
+
+// variant is v, the value named name, as a T.
+func variant[T any](v dbus.Variant, name string) (T, error) {
+	t, ok := v.Value().(T)
+	if !ok {
+		return t, fmt.Errorf("%s is of signature %s, not a %T", name, v.Signature(), t)
+	}
+	return t, nil
 }
 
 func (c *Client) getAll(ctx context.Context, paths []dbus.ObjectPath, iface string) ([]map[string]dbus.Variant, error) {

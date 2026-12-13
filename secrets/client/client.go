@@ -137,7 +137,10 @@ func (c *Client) Store(ctx context.Context, label string, attrs map[string]strin
 			if err != nil {
 				return fmt.Errorf("secrets: create the default collection: %w", err)
 			}
-			if coll, _ = result.Value().(dbus.ObjectPath); coll == "" || coll == secretbus.NoObject {
+			if coll, err = variant[dbus.ObjectPath](result, "the created collection"); err != nil {
+				return fmt.Errorf("secrets: create the default collection: %w", err)
+			}
+			if coll == secretbus.NoObject {
 				return errors.New("secrets: the provider created no default collection")
 			}
 		}
