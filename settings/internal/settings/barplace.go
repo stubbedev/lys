@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
@@ -124,7 +123,7 @@ func newBarItemHead(k *kit, module barModuleOf, preview previewWidget) *barItemH
 // controls of the cards under it end: a page's head stands outside any
 // card, a custom module card's in a row that ends there already.
 func (h *barItemHead) onPage() *barItemHead {
-	h.placement.SetPadding(render.Insets{Right: controlEdgeInset()})
+	h.placement.SetPadding(pageLeadInsets())
 	return h
 }
 

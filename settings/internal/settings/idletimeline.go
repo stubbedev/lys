@@ -27,6 +27,12 @@ const hairline = 1
 // controls end: the card's border, the row's border and its padding.
 func controlEdgeInset() int { return 2*hairline + cardInsets().Right }
 
+// pageLeadInsets inset a part drawn straight onto the page over a
+// section's card (the When Idle timeline, a bar item's placement): it
+// starts on the section header's column and ends on the control edge,
+// where the controls of the card under it end.
+func pageLeadInsets() render.Insets { return render.Insets{Right: controlEdgeInset()} }
+
 type idleMark struct {
 	stage idleStage
 	after time.Duration
@@ -145,7 +151,7 @@ type idleTimeline struct {
 func idleTimelinePreview(k *kit) widget.Widget {
 	t := locale.T()
 	tl := &idleTimeline{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k, battery: true}
-	tl.SetPadding(render.Insets{Right: controlEdgeInset()})
+	tl.SetPadding(pageLeadInsets())
 	tl.SetAccessibleName(t.Get("settings-idle-timeline"))
 	tl.off = k.note(t.Get("settings-idle-timeline-off"), "settings-preview-state")
 	tl.Append(tl.off, false)
