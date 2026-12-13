@@ -421,6 +421,7 @@ type Compositor struct {
 	overlayWork        overlayWork
 	lookPath           func(string) (string, error)
 	environ            func() []string
+	readFile           func(path string) ([]byte, error)
 	execOutput         ExecOutput
 	execs              loop.Serial
 	cursorLoader       func(theme *xcursor.Theme, name string, px int) (xcursor.Image, error)
@@ -653,6 +654,7 @@ func New(l *loop.Loop, display *server.Display, b backend.Backend, cfg Config) (
 		scannedOut:     map[*dmabuf.Buffer]*scannedOut{},
 		lookPath:       exec.LookPath,
 		environ:        os.Environ,
+		readFile:       os.ReadFile,
 		cursorLoader:   loadCursorImage,
 		labelsPending:  map[labelJob]struct{}{},
 		labelSlots:     map[*output.Output]map[labelSlot]labelKey{},

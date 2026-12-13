@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"image"
 	"math"
-	"os"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/output"
@@ -24,7 +23,7 @@ type screenShader struct {
 
 func (c *Compositor) loadShader(path string) *screenShader {
 	s := &screenShader{path: path}
-	src, err := os.ReadFile(path) //nolint:gosec // the user's own config names the file
+	src, err := c.readFile(path)
 	if err != nil {
 		s.err = fmt.Errorf("read: %w", err)
 		return s
