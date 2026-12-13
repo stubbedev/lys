@@ -7,9 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -41,8 +39,8 @@ func buildRootOnHeadlessLoop(ctx ModuleContext, layout config.BarLayout, connect
 	return onHeadlessLoop(func() *widget.Bar { return buildRoot(ctx, layout, connector) })
 }
 
-func newCwsModuleOnHeadlessLoop(ctx ModuleContext, kind compositor.Kind, flavor barview.WorkspaceFlavor, cfg config.CompositorWorkspacesConfig, backend cwsBackend) *cwsModule {
-	return onHeadlessLoop(func() *cwsModule { return newCwsModule(ctx, kind, flavor, cfg, backend) })
+func newCwsModuleOnHeadlessLoop(ctx ModuleContext, spec cwsSpec, backend cwsBackend) *cwsModule {
+	return onHeadlessLoop(func() *cwsModule { return newCwsModule(ctx, spec, backend) })
 }
 
 // waitHeadless polls cond on the headless loop until it holds

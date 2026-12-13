@@ -266,7 +266,7 @@ func TestHeadlessLoopRunsWhileAReadIsBlocked(t *testing.T) {
 			return ctx.create("battery")
 		}},
 		{name: "workspaces", create: func(ctx ModuleContext, h *heldRead, ticks chan struct{}) (Module, error) {
-			return newCwsModule(ctx, compositor.Niri, barview.FlavorWorkspaces, config.DefaultsWorkspaces().View(compositor.Niri), heldCws{newFakeCws(nil, nil), h, ticks}), nil
+			return newCwsModule(ctx, cwsSpec{kind: compositor.Niri, flavor: barview.FlavorWorkspaces, cfg: config.DefaultsWorkspaces().View(compositor.Niri)}, heldCws{newFakeCws(nil, nil), h, ticks}), nil
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

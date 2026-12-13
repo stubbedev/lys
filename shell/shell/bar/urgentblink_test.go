@@ -102,7 +102,7 @@ func TestUrgentBlinkHoldsWhileLockedOrIdle(t *testing.T) {
 func TestUrgentBlinkDamagesOnlyTheUrgentSegment(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	ctx.Connector = "DP-1"
-	m := newCwsModuleOnHeadlessLoop(ctx, compositor.Sway, barview.FlavorWorkspaces, config.DefaultsWorkspaces().View(compositor.Sway), newFakeCws(cwsCostWorkspaces(), nil))
+	m := newCwsModuleOnHeadlessLoop(ctx, cwsSpec{kind: compositor.Sway, flavor: barview.FlavorWorkspaces, cfg: config.DefaultsWorkspaces().View(compositor.Sway)}, newFakeCws(cwsCostWorkspaces(), nil))
 	bar, size := cwsBar(t, ctx, m)
 	layout := func() []render.Rect {
 		return onHeadlessLoop(func() []render.Rect {

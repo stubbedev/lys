@@ -73,10 +73,19 @@ type cwsModule struct {
 	firstRead
 }
 
+// cwsSpec is which workspaces a module shows: its compositor's, drawn
+// in the flavor, under the compositor's view of the workspaces config.
+type cwsSpec struct {
+	kind   compositor.Kind
+	flavor barview.WorkspaceFlavor
+	cfg    config.CompositorWorkspacesConfig
+}
+
 // newCwsModule builds the module over a connected backend and, with a
 // live loop, subscribes to its events.
-func newCwsModule(ctx ModuleContext, kind compositor.Kind, flavor barview.WorkspaceFlavor, cfg config.CompositorWorkspacesConfig, backend cwsBackend) *cwsModule {
-	m := &cwsModule{ctx: ctx, cfg: cfg, kind: kind, flavor: flavor, backend: backend}
+func newCwsModule(ctx ModuleContext, spec cwsSpec, backend cwsBackend) *cwsModule {
+	kind := spec.kind
+	m := &cwsModule{ctx: ctx, cfg: spec.cfg, kind: kind, flavor: spec.flavor, backend: backend}
 	m.actions = cwsActions{
 		focus: func(ws barview.Workspace) cwsAction {
 			return func(ctx context.Context) error { return backend.focus(ctx, ws) }
