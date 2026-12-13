@@ -457,7 +457,7 @@ func pwqualityStack(t *testing.T) (passwordChanger, *fakeLogin) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(sock) })
 	path := filepath.Join(sock, "control")
-	ln, err := secrets.Listen(path)
+	ln, err := secrets.Listen(path, t.Logf)
 	if err != nil {
 		t.Fatal(err)
 	}
