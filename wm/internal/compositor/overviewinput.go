@@ -39,9 +39,7 @@ const (
 )
 
 type overviewPress struct {
-	button   uint32
-	touch    int32
-	touched  bool
+	by       dragInput
 	at       point
 	target   overviewTarget
 	item     *overviewItem
@@ -93,12 +91,12 @@ func (c *Compositor) overviewTargetAt(p point) overviewTarget {
 	return nil
 }
 
-func (c *Compositor) overviewPressed(button uint32, touch int32, touched bool, at point) error {
+func (c *Compositor) overviewPressed(by dragInput, at point) error {
 	ov := c.overview
-	if ov.press != nil || !touched && button != overviewButton {
+	if code, clicked := by.button(); ov.press != nil || clicked && code != overviewButton {
 		return nil
 	}
-	pr := &overviewPress{button: button, touch: touch, touched: touched, at: at, target: c.overviewTargetAt(at)}
+	pr := &overviewPress{by: by, at: at, target: c.overviewTargetAt(at)}
 	if t, ok := pr.target.(overviewWindow); ok {
 		pr.item = c.overviewItemOf(t.w)
 	}
@@ -420,7 +418,7 @@ func (c *Compositor) overviewTouching(id int32) bool {
 		return false
 	}
 	pr := c.overview.press
-	return pr != nil && pr.touched && pr.touch == id
+	return pr != nil && pr.by == touchInput{id}
 }
 
 func (c *Compositor) overviewKey(code uint32) (bool, error) {

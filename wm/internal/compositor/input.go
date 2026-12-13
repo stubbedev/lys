@@ -386,7 +386,7 @@ func (c *Compositor) inputButton(e backend.PointerButton) error {
 	if i := slices.Index(c.consumed, e.Button); !e.Pressed && i >= 0 {
 		c.consumed = slices.Delete(c.consumed, i, i+1)
 		released := errors.Join(c.releaseShortcuts(binds.Button{Code: e.Button}), c.releaseHotkeys(binds.Button{Code: e.Button}))
-		if c.overviewHolds() && c.overview.press != nil && !c.overview.press.touched && c.overview.press.button == e.Button {
+		if c.overviewHolds() && c.overview.press != nil && c.overview.press.by == (buttonInput{e.Button}) {
 			return errors.Join(released, c.overviewReleased(c.cursor))
 		}
 		if c.draggedBy(buttonInput{e.Button}) {
@@ -420,7 +420,7 @@ func (c *Compositor) inputButton(e backend.PointerButton) error {
 	}
 	if e.Pressed && c.overviewHolds() && c.seat.PointerFocus() == nil {
 		c.consumed = append(c.consumed, e.Button)
-		return c.overviewPressed(e.Button, 0, false, c.cursor)
+		return c.overviewPressed(buttonInput{e.Button}, c.cursor)
 	}
 	if e.Pressed {
 		if err := errors.Join(c.clickFocus(c.seat.PointerFocus()), c.clickWindow()); err != nil {
@@ -484,7 +484,7 @@ func (c *Compositor) touchDown(d backend.Device, e backend.TouchDown) error {
 	}
 	if s == nil && c.overviewHolds() {
 		c.touches[e.ID] = touchAt{area: area, at: p}
-		return c.overviewPressed(0, e.ID, true, p)
+		return c.overviewPressed(touchInput{e.ID}, p)
 	}
 	c.touches[e.ID] = touchAt{area: area, at: p}
 	var err error
