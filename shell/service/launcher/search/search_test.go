@@ -100,7 +100,7 @@ func start(t *testing.T, s *sink, freq *Frecency, providers ...Provider) *Engine
 
 func startLevel(t *testing.T, s *sink, level *Level, open func() (*Frecency, error)) *Engine {
 	t.Helper()
-	e := Start(func(run func()) { go run() }, level, open, s, func(fn func()) { fn() })
+	e := Start(EngineDeps{Spawn: func(run func()) { go run() }, Root: level, OpenFrecency: open, Sink: s, Deliver: func(fn func()) { fn() }})
 	t.Cleanup(func() { stopped(t, e) })
 	return e
 }
@@ -582,7 +582,7 @@ func TestStopCancelsProvidersAndLeavesNothingRunning(t *testing.T) {
 	s := &sink{}
 	gate := make(chan struct{})
 	defer close(gate)
-	e := Start(func(run func()) { go run() }, &Level{Providers: []Provider{&fakeProvider{spec: Spec{Section: SectionApps}, gate: gate}}}, nil, s, func(fn func()) { fn() })
+	e := Start(EngineDeps{Spawn: func(run func()) { go run() }, Root: &Level{Providers: []Provider{&fakeProvider{spec: Spec{Section: SectionApps}, gate: gate}}}, Sink: s, Deliver: func(fn func()) { fn() }})
 	e.Stop()
 	waittest.For(t, e.Done(), "a provider to let the engine stop")
 }

@@ -168,15 +168,25 @@ type Engine struct {
 	emptyCand []ranked
 }
 
-// Start runs the engine over root on a goroutine spawn starts, which
-// ends once the engine and its providers have all returned.
-// openFrecency runs on that goroutine, as it reads the disk; nil learns
-// nothing. deliver hops onto the UI loop.
-func Start(spawn func(func()), root *Level, openFrecency func() (*Frecency, error), sink Sink, deliver func(func())) *Engine {
+// EngineDeps is what an engine runs over and through: Spawn starts the
+// goroutine it works on, which ends once the engine and its providers
+// have all returned; Root is the level it answers; OpenFrecency runs on
+// that goroutine, as it reads the disk, and nil learns nothing; Sink
+// takes its frames, which Deliver hops onto the UI loop.
+type EngineDeps struct {
+	Spawn        func(func())
+	Root         *Level
+	OpenFrecency func() (*Frecency, error)
+	Sink         Sink
+	Deliver      func(func())
+}
+
+// Start runs the engine d describes.
+func Start(d EngineDeps) *Engine {
 	ctx, cancel := context.WithCancel(context.Background())
 	e := newEngine()
-	e.sink, e.deliver, e.cancel = sink, deliver, cancel
-	spawn(func() { e.run(ctx, root, openFrecency) })
+	e.sink, e.deliver, e.cancel = d.Sink, d.Deliver, cancel
+	d.Spawn(func() { e.run(ctx, d.Root, d.OpenFrecency) })
 	return e
 }
 

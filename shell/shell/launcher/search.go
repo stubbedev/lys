@@ -139,7 +139,7 @@ func (s *Surface) openPanel(sess *launcheripc.Session) {
 		openFrecency = s.openFrecency
 	}
 	p.v.Entry.SetPlaceholder(root.Placeholder)
-	p.eng = search.Start(s.work.Go, root, openFrecency, panelSink{p}, s.d.Invoke)
+	p.eng = search.Start(search.EngineDeps{Spawn: s.work.Go, Root: root, OpenFrecency: openFrecency, Sink: panelSink{p}, Deliver: s.d.Invoke})
 	p.v.motion.open(cfg.Animations)
 }
 

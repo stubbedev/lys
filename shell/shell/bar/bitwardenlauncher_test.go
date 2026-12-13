@@ -191,7 +191,7 @@ func startVaultSearch(t *testing.T, v *fakeVault) (*search.Engine, *searchSink, 
 	m, copies := vaultModeOver(v)
 	pickers := search.NewPickers(nil, search.PickerLevels{Vault: func() *search.Level { return search.ModeLevel(m, "Vault") }}, false)
 	s := &searchSink{}
-	e := search.Start(func(run func()) { go run() }, &search.Level{Providers: []search.Provider{pickers}}, nil, s, func(fn func()) { fn() })
+	e := search.Start(search.EngineDeps{Spawn: func(run func()) { go run() }, Root: &search.Level{Providers: []search.Provider{pickers}}, Sink: s, Deliver: func(fn func()) { fn() }})
 	t.Cleanup(func() {
 		e.Stop()
 		waittest.For(t, e.Done(), "the search engine to stop")
