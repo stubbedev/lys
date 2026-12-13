@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
+	"github.com/stubbedev/lys/lib/wlr"
 	"github.com/stubbedev/lys/lib/xkb"
 
 	"github.com/stubbedev/lys/ui/anim"
@@ -820,6 +821,10 @@ func (h *layerHost) Closed() bool             { return h.ls.Closed() }
 func (h *layerHost) HostSurface() *wl.Surface { return h.ls.HostSurface() }
 func (h *layerHost) Close()                   { h.ls.Close() }
 func (h *layerHost) DestroySurface()          { h.ls.DestroySurface() }
+
+// LayerPopupSurface implements LayerSurfacer: the window's popups and
+// tooltips hang from its layer surface.
+func (h *layerHost) LayerPopupSurface() *wlr.ZwlrLayerSurfaceV1 { return h.ls.LayerPopupSurface() }
 
 // Size returns the configured size, substituting the output mode for
 // automatic axes so the buffer is never zero-sized.

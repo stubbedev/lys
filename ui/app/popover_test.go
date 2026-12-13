@@ -10,9 +10,11 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/third_party/wayland/xdg"
+	"github.com/stubbedev/lys/lib/wlr"
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/internal/layersurface"
 	"github.com/stubbedev/lys/ui/internal/surfx"
 	"github.com/stubbedev/lys/ui/internal/window"
 	"github.com/stubbedev/lys/ui/internal/wlsession"
@@ -643,5 +645,16 @@ func TestAPopoverWithItsOwnMotionRevealsItsWholeCard(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "*widget.Box") {
 		t.Errorf("a box with its own motion opened with %v, want it refused naming the box", err)
+	}
+}
+
+// A layer window's tooltips hang from its layer surface, the parent its
+// popovers take too: the window's host is a layer host, which carries
+// popups through the layer surface it adapts.
+func TestATooltipOnALayerWindowHangsFromItsLayerSurface(t *testing.T) {
+	surface := &wlr.ZwlrLayerSurfaceV1{}
+	from, ok := hostTooltipParent(&layerHost{ls: &layersurface.Surface{Layer: surface}})
+	if !ok || from.layer != surface || from.xdg != nil {
+		t.Errorf("tooltip parent %+v ok %v, want the layer surface", from, ok)
 	}
 }
