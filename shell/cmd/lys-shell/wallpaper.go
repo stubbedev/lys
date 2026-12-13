@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/stubbedev/lys/shell/internal/cli"
+	"github.com/stubbedev/lys/shell/internal/dbuscli"
 	"github.com/stubbedev/lys/shell/service/wallpaper"
 )
 
@@ -86,7 +87,7 @@ func withWallpaper(run func(context.Context, *cli.Matches, *wallpaper.Client, io
 
 func wallpaperCall(op string, err error) error {
 	if err != nil {
-		return dbusError(wallpaperService, op, err, false)
+		return dbuscli.FormatError(wallpaperService, op, err)
 	}
 	return nil
 }
@@ -165,15 +166,15 @@ func wallpaperInfo(ctx context.Context, m *cli.Matches, client *wallpaper.Client
 	monitor, hasMonitor := cli.Value[string](m, "monitor")
 	path, err := client.WallpaperForMonitor(ctx, monitor)
 	if err != nil {
-		return dbusError(wallpaperService, "get wallpaper", err, false)
+		return dbuscli.FormatError(wallpaperService, "get wallpaper", err)
 	}
 	fit, err := client.GetFitMode(ctx, monitor)
 	if err != nil {
-		return dbusError(wallpaperService, "get fit mode", err, false)
+		return dbuscli.FormatError(wallpaperService, "get fit mode", err)
 	}
 	cycling, err := client.GetIsCycling(ctx)
 	if err != nil {
-		return dbusError(wallpaperService, "get cycling state", err, false)
+		return dbuscli.FormatError(wallpaperService, "get cycling state", err)
 	}
 	if hasMonitor {
 		fmt.Fprintf(out, "Wallpaper Information (%s)\n-----------------------------\n", monitor)

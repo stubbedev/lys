@@ -16,6 +16,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/shell/internal/cli"
+	"github.com/stubbedev/lys/shell/internal/dbuscli"
 	"github.com/stubbedev/lys/shell/portal"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
@@ -74,7 +75,7 @@ func runSharePicker(m *cli.Matches) error {
 		WindowList: os.Getenv("XDPH_WINDOW_SHARING_LIST"), Sources: sharepicker.AllSources, AllowToken: m.Flag("allow_token"),
 	})
 	if err != nil {
-		_, _ = fmt.Fprintln(m.Stderr(), dbusError("SharePicker", "open share picker", err, false))
+		_, _ = fmt.Fprintln(m.Stderr(), dbuscli.FormatError("SharePicker", "open share picker", err))
 		return cli.ExitError{Code: 1}
 	}
 	if selection != "" {

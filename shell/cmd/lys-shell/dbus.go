@@ -61,7 +61,7 @@ func (p *daemonProxy) call(op, method string, out []any, args ...any) error {
 		err = c.Store(out...)
 	}
 	if err != nil {
-		return dbusError(p.label, op, err, false)
+		return dbuscli.FormatError(p.label, op, err)
 	}
 	return nil
 }
@@ -72,16 +72,7 @@ func (p *daemonProxy) prop(op, name string, out any) error {
 	defer cancel()
 	err := p.obj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, p.iface, name).Store(out)
 	if err != nil {
-		return dbusError(p.label, op, err, true)
+		return dbuscli.FormatPropertyError(p.label, op, err)
 	}
 	return nil
-}
-
-// dbusError describes a failed method call (property false) or
-// a property read.
-func dbusError(service, op string, err error, property bool) error {
-	if property {
-		return dbuscli.FormatPropertyError(service, op, err)
-	}
-	return dbuscli.FormatError(service, op, err)
 }
