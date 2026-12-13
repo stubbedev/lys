@@ -388,6 +388,14 @@ type paragraph struct {
 // their copyright (as their texts state it, else the registry's), their
 // licence, and the text in full.
 func debianCopyright(head []byte, reg registry, used map[string]use) ([]byte, error) {
+	paragraphs, err := licenceParagraphs(reg, used)
+	if err != nil {
+		return nil, err
+	}
+	return renderCopyright(head, reg, paragraphs), nil
+}
+
+func licenceParagraphs(reg registry, used map[string]use) ([]*paragraph, error) {
 	var paragraphs []*paragraph
 	byText := map[string]*paragraph{}
 	for _, key := range sortedKeys(used) {
@@ -446,6 +454,10 @@ func debianCopyright(head []byte, reg registry, used map[string]use) ([]byte, er
 			}
 		}
 	}
+	return paragraphs, nil
+}
+
+func renderCopyright(head []byte, reg registry, paragraphs []*paragraph) []byte {
 	var b bytes.Buffer
 	b.Write(bytes.TrimRight(head, "\n"))
 	b.WriteString("\n")
@@ -463,7 +475,7 @@ func debianCopyright(head []byte, reg registry, used map[string]use) ([]byte, er
 		}
 		fmt.Fprintf(&b, "License: %s\n%s", debianExpression(p.spdx), p.body)
 	}
-	return b.Bytes(), nil
+	return b.Bytes()
 }
 
 // xmlCopyright is a Wayland protocol's <copyright> element's text, its
