@@ -51,11 +51,38 @@ func startNestedWith(t *testing.T, host *Harness, configure func(*compositor.Con
 
 func startNestedOn(t *testing.T, host *Harness, renderer nested.Renderer, configure func(*compositor.Config)) *nestedLysWM {
 	t.Helper()
-	n := &nestedLysWM{t: t, host: host, dir: testenv.SocketDir(t)}
-	var err error
-	if n.loop, err = loop.New(); err != nil {
+	l, err := loop.New()
+	if err != nil {
 		t.Fatal(err)
 	}
+	return startNestedIn(t, host, l, renderer, configure)
+}
+
+type heldNestedLysWM struct {
+	*nestedLysWM
+	clock *loop.Manual
+}
+
+func startNestedHeld(t *testing.T, host *Harness, configure func(*compositor.Config)) heldNestedLysWM {
+	t.Helper()
+	l, clock, err := loop.NewManual(loop.Monotonic())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return heldNestedLysWM{startNestedIn(t, host, l, nested.Soft, configure), clock}
+}
+
+func (n heldNestedLysWM) advance(d time.Duration) {
+	n.t.Helper()
+	n.do(func(*compositor.Compositor) error {
+		n.clock.Set(n.clock.Now() + d)
+		return nil
+	})
+}
+
+func startNestedIn(t *testing.T, host *Harness, l *loop.Loop, renderer nested.Renderer, configure func(*compositor.Config)) *nestedLysWM {
+	t.Helper()
+	n := &nestedLysWM{t: t, host: host, loop: l, dir: testenv.SocketDir(t)}
 	b, err := nested.New(n.loop, host.Socket(), nested.Options{Renderer: renderer})
 	if err != nil {
 		t.Fatal(err)
@@ -142,37 +169,59 @@ func nestedToplevels(want int) func(c *compositor.Compositor) bool {
 
 func TestNestedKeyboardRepeatComesFromTheHost(t *testing.T) {
 	t.Parallel()
-	log := filepath.Join(t.TempDir(), "log")
+	const rate, delayMS = 30, 250
+	delay, interval := delayMS*time.Millisecond, time.Second/rate
 	var off compositor.Config
 	host := StartWith(t, func(cfg *compositor.Config) {
-		cfg.Seat.RepeatRate, cfg.Seat.RepeatDelay = 30, 250
+		cfg.Seat.RepeatRate, cfg.Seat.RepeatDelay = rate, delayMS
 		off = *cfg
 		off.Seat.RepeatRate = 0
 	}, small)
-	n := startNestedWith(t, host, func(cfg *compositor.Config) {
-		withBinds(t, bindSpec{chord: "SUPER + L", action: "exec echo grow >> " + log, flags: binds.Flags{Repeating: true}})(cfg)
+	fired := 0
+	n := startNestedHeld(t, host, func(cfg *compositor.Config) {
+		withBinds(t, bindSpec{chord: "SUPER + L", action: "reload", flags: binds.Flags{Repeating: true}})(cfg)
+		cfg.Hooks.Reload = func() func() error {
+			return func() error {
+				fired++
+				return nil
+			}
+		}
 	})
 	host.EventuallySlow("the nested lys-wm window", mappedToplevels(1))
 	c := testclient.Connect(t, filepath.Join(n.dir, n.display))
 	_, in := c.Seat()
-	c.DispatchUntil("the host's repeat info", func() bool { return in.Repeat == [2]int32{30, 250} })
+	c.DispatchUntil("the host's repeat info", func() bool { return in.Repeat == [2]int32{rate, delayMS} })
+	firedTimes := func(want int) {
+		t.Helper()
+		n.eventually(fmt.Sprintf("the bind's %d firing", want), func(*compositor.Compositor) bool { return fired >= want })
+		n.do(func(c *compositor.Compositor) error {
+			if fired != want || c.ReloadPending() {
+				return fmt.Errorf("the bind fired %d times, pending %v, want %d", fired, c.ReloadPending(), want)
+			}
+			return nil
+		})
+	}
 
 	host.key(keySuper, true)
 	host.key(keyL, true)
-	eventuallyLines(t, log, func(n int) bool { return n >= 3 })
+	firedTimes(1)
+	n.advance(delay - time.Millisecond)
+	firedTimes(1)
+	n.advance(time.Millisecond)
+	firedTimes(2)
+	n.advance(interval)
+	firedTimes(3)
 	host.key(keyL, false)
 	host.key(keySuper, false)
 
 	host.Do(func(_ *headless.Backend, comp *compositor.Compositor) error { return comp.Reconfigure(off) })
-	c.DispatchUntil("the host turning key repeat off", func() bool { return in.Repeat == [2]int32{0, 250} })
-	grown := lines(t, log)
+	c.DispatchUntil("the host turning key repeat off", func() bool { return in.Repeat == [2]int32{0, delayMS} })
 	host.key(keySuper, true)
 	host.key(keyL, true)
-	eventuallyLines(t, log, func(n int) bool { return n == grown+1 })
-	time.Sleep(time.Second)
-	if n := lines(t, log); n != grown+1 {
-		t.Fatalf("a bind repeated %d times with the host's key repeat off", n-grown-1)
-	}
+	firedTimes(4)
+	n.advance(delay)
+	n.advance(time.Second)
+	firedTimes(4)
 	host.key(keyL, false)
 	host.key(keySuper, false)
 }
