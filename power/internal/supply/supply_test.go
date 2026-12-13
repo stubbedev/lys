@@ -40,6 +40,24 @@ func sourceFixture(t *testing.T, dir, name, typ, online string) {
 	}
 }
 
+func TestSourceIsTheBatteryAndWhetherACIsOnline(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	sup := Supply{Dir: dir}
+	sourceFixture(t, dir, "AC", "Mains", "1")
+	if got, err := sup.Source(); err != nil || got != NoBattery {
+		t.Errorf("without a battery: %s, %v; want no battery", got, err)
+	}
+	batteryFixture(t, dir, "BAT0", "75", "80")
+	if got, err := sup.Source(); err != nil || got != OnAC {
+		t.Errorf("plugged in: %s, %v; want AC", got, err)
+	}
+	sourceFixture(t, dir, "AC", "Mains", "0")
+	if got, err := sup.Source(); err != nil || got != OnBattery {
+		t.Errorf("unplugged: %s, %v; want battery", got, err)
+	}
+}
+
 func TestOnAC(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

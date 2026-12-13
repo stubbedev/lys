@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/power/energy"
 	"github.com/stubbedev/lys/power/internal/meter"
+	"github.com/stubbedev/lys/power/internal/supply"
 )
 
 var errFeedClosed = errors.New("the power source feed closed")
@@ -22,11 +23,11 @@ type Sampler interface {
 	Sample(now func() time.Time) (energy.Sample, meter.Gaps, error)
 }
 
-func Cadence(now, lease time.Time, discharging bool) (time.Duration, bool) {
+func Cadence(now, lease time.Time, source supply.Source) (time.Duration, bool) {
 	switch {
 	case now.Before(lease):
 		return energy.WatchedInterval, true
-	case discharging:
+	case source == supply.OnBattery:
 		return energy.BatteryInterval, true
 	}
 	return 0, false
@@ -41,7 +42,7 @@ type state struct {
 	intervals []energy.Interval
 }
 
-func Run(ctx context.Context, conn *dbus.Conn, sampler Sampler, discharging <-chan bool, log *slog.Logger) error {
+func Run(ctx context.Context, conn *dbus.Conn, sampler Sampler, sources <-chan supply.Source, log *slog.Logger) error {
 	watches := make(chan struct{}, 1)
 	server, release, err := energy.Serve(conn, func() {
 		select {
@@ -54,17 +55,17 @@ func Run(ctx context.Context, conn *dbus.Conn, sampler Sampler, discharging <-ch
 	}
 	defer release()
 	s := &state{sampler: sampler, server: server, log: log, now: time.Now}
-	return s.run(ctx, watches, discharging)
+	return s.run(ctx, watches, sources)
 }
 
-func (s *state) run(ctx context.Context, watches <-chan struct{}, discharging <-chan bool) error {
+func (s *state) run(ctx context.Context, watches <-chan struct{}, sources <-chan supply.Source) error {
 	var lease time.Time
-	onBattery := false
+	source := supply.NoBattery
 	timer := time.NewTimer(0)
 	timer.Stop()
 	defer timer.Stop()
 	for {
-		interval, sampling := Cadence(s.now(), lease, onBattery)
+		interval, sampling := Cadence(s.now(), lease, source)
 		var wake <-chan time.Time
 		switch {
 		case !sampling:
@@ -83,11 +84,11 @@ func (s *state) run(ctx context.Context, watches <-chan struct{}, discharging <-
 		case <-watches:
 			lease = s.now().Add(energy.WatchLease)
 			s.publish()
-		case on, ok := <-discharging:
+		case next, ok := <-sources:
 			if !ok {
 				return errFeedClosed
 			}
-			onBattery = on
+			source = next
 		case <-wake:
 			s.sample()
 			s.publish()

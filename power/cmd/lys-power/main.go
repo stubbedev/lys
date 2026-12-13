@@ -157,7 +157,7 @@ func dispatch(args []string, getenv config.Getenv, log *slog.Logger) error {
 				log.Warn("device power left alone", "err", daemon.ErrNoBus)
 				return err
 			}
-			source, serr := daemon.DeviceSource(supply.Supply{Dir: cfg.SupplyDir})
+			source, serr := supply.Supply{Dir: cfg.SupplyDir}.Source()
 			if serr != nil {
 				return errors.Join(err, serr)
 			}

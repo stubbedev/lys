@@ -43,6 +43,56 @@ func (s Supply) OnAC() (bool, error) {
 	return powersupply.OnAC(s.Dir)
 }
 
+// Source is what powers the machine.
+type Source uint8
+
+const (
+	NoBattery Source = iota
+	OnAC
+	OnBattery
+)
+
+func (s Source) String() string {
+	switch s {
+	case OnAC:
+		return "AC"
+	case OnBattery:
+		return "battery"
+	default:
+		return "no battery"
+	}
+}
+
+// Source is what powers the machine: no battery, or a battery with AC
+// online or without.
+func (s Supply) Source() (Source, error) {
+	battery, err := s.Battery()
+	if err != nil {
+		return NoBattery, fmt.Errorf("finding battery: %w", err)
+	}
+	if battery == nil {
+		return NoBattery, nil
+	}
+	onAC, err := s.OnAC()
+	if err != nil {
+		return NoBattery, fmt.Errorf("reading power supplies: %w", err)
+	}
+	return SourceOf(battery, onAC), nil
+}
+
+// SourceOf is the source of a machine with battery, nil for none, and AC
+// online or not.
+func SourceOf(battery *Battery, onAC bool) Source {
+	switch {
+	case battery == nil:
+		return NoBattery
+	case onAC:
+		return OnAC
+	default:
+		return OnBattery
+	}
+}
+
 // Battery finds the battery to manage: BAT0 when it powers the machine,
 // else the first battery that does. A peripheral's battery, a mouse's or
 // a keyboard's, is never one. It returns nil, nil on machines without a

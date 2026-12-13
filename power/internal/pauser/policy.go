@@ -7,6 +7,7 @@ package pauser
 import (
 	"slices"
 
+	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/pause"
 )
 
@@ -15,7 +16,11 @@ type Plan struct {
 	Resume []pause.Unit
 }
 
-func Holding(onBattery, resumed bool) bool { return onBattery && !resumed }
+// Holding reports whether the chosen units stay paused: on battery, unless
+// the user resumed them since the unplug.
+func Holding(source supply.Source, resumed bool) bool {
+	return source == supply.OnBattery && !resumed
+}
 
 func Decide(picks, paused []pause.Unit, holding bool, running map[pause.Unit]bool) Plan {
 	var p Plan

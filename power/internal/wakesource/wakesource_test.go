@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/power/internal/supply"
 )
 
 const thinkPadWakeup = "Device\tS-state\t  Status   Sysfs node\n" +
@@ -79,13 +81,16 @@ var (
 
 func TestOnBatteryOnlyRemovableDevicesLoseWakeAndOnlyWhenOptedIn(t *testing.T) {
 	all := []USBDevice{mouse, keyboard, unplaced, hub, quiet}
-	if got := Plan(all, ModeBattery, true); !reflect.DeepEqual(got, []Change{{Device: mouse, Want: "disabled"}}) {
+	if got := Plan(all, ModeBattery, supply.OnBattery); !reflect.DeepEqual(got, []Change{{Device: mouse, Want: "disabled"}}) {
 		t.Errorf("Plan on battery = %+v, want only the mouse disabled", got)
 	}
-	if got := Plan(all, ModeBattery, false); got != nil {
+	if got := Plan(all, ModeBattery, supply.OnAC); got != nil {
 		t.Errorf("Plan on AC = %+v", got)
 	}
-	if got := Plan(all, ModeKeep, true); got != nil {
+	if got := Plan(all, ModeBattery, supply.NoBattery); got != nil {
+		t.Errorf("Plan without a battery = %+v", got)
+	}
+	if got := Plan(all, ModeKeep, supply.OnBattery); got != nil {
 		t.Errorf("Plan without opting in = %+v", got)
 	}
 }
@@ -157,7 +162,7 @@ func TestSysfsReadsTheWakeSourcesAndApplyWritesThem(t *testing.T) {
 	if !reflect.DeepEqual(usb, want) {
 		t.Fatalf("USB = %+v, want %+v", usb, want)
 	}
-	if err := Apply(Plan(usb, ModeBattery, true)); err != nil {
+	if err := Apply(Plan(usb, ModeBattery, supply.OnBattery)); err != nil {
 		t.Fatal(err)
 	}
 	if raw, err := os.ReadFile(want[0].Path); err != nil || string(raw) != "disabled" {

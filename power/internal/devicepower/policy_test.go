@@ -3,6 +3,8 @@ package devicepower
 import (
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/power/internal/supply"
 )
 
 func wifiCard() PCIDevice {
@@ -49,7 +51,7 @@ func TestTheTableGivesEveryKnobItsBatteryAndACValue(t *testing.T) {
 		RuntimePM: ControlOn, USBAutosuspend: ControlOn, WiFiPowerSave: PowerSaveOff,
 		ASPMPolicy: ASPMDefault, SATALinkPower: LinkMaxPerformance, AudioPowerSave: AudioIdleAC,
 	}
-	for source, want := range map[Source]map[Kind]Value{OnBattery: wantBattery, OnAC: wantAC} {
+	for source, want := range map[supply.Source]map[Kind]Value{supply.OnBattery: wantBattery, supply.OnAC: wantAC} {
 		ds := Plan(inv, source, nil, Overrides{})
 		if len(ds) != len(want) {
 			t.Fatalf("on %s: %d decisions for %d knobs", source, len(ds), len(want))
@@ -68,7 +70,7 @@ func TestAlwaysKeepsDevicesAsleepOnAC(t *testing.T) {
 		USB:   []USBDevice{usbDevice("1-3", 0x0001, 0x08)},
 		Audio: []Attr{{Path: "power_save", Value: AudioIdleBattery}},
 	}
-	for _, d := range Plan(inv, OnAC, nil, Overrides{Mode: ModeAlways}) {
+	for _, d := range Plan(inv, supply.OnAC, nil, Overrides{Mode: ModeAlways}) {
 		want := ControlAuto
 		if d.Kind == AudioPowerSave {
 			want = AudioIdleAC
@@ -95,7 +97,7 @@ func TestInputAudioAndExcludedUSBDevicesAreNeverAutosuspended(t *testing.T) {
 		{"unconfigured", usbDevice("1-9", 0x0004), Unconfigured},
 		{"hub", USBDevice{Name: "usb1", Class: usbClassHub, Interfaces: []uint8{0x09}}, Hub},
 	} {
-		d := only(t, Plan(Inventory{USB: []USBDevice{tc.device}}, OnBattery, nil, Overrides{}))
+		d := only(t, Plan(Inventory{USB: []USBDevice{tc.device}}, supply.OnBattery, nil, Overrides{}))
 		if d.Reason != tc.want || d.Pending() {
 			t.Errorf("%s: reason %q pending %v, want %q and untouched", tc.name, d.Reason, d.Pending(), tc.want)
 		}
@@ -119,7 +121,7 @@ func TestRuntimePMOnlyForAllowlistedDrivers(t *testing.T) {
 		{"mei", mei, NotAllowlisted},
 		{"allowlisted driver in another class", wrongClass, NotAllowlisted},
 	} {
-		d := only(t, Plan(Inventory{PCI: []PCIDevice{tc.device}}, OnBattery, nil, Overrides{}))
+		d := only(t, Plan(Inventory{PCI: []PCIDevice{tc.device}}, supply.OnBattery, nil, Overrides{}))
 		if d.Reason != tc.want {
 			t.Errorf("%s: reason %q, want %q", tc.name, d.Reason, tc.want)
 		}
@@ -132,7 +134,7 @@ func TestDenylistedDevicesAreUntouched(t *testing.T) {
 		{Bus: BusPCI, ID: DeviceID{Vendor: 0x8086, Product: 0xa840}},
 		{Bus: BusUSB, ID: DeviceID{Vendor: 0x046d, Product: 0x0001}},
 	}}
-	for _, d := range Plan(inv, OnBattery, nil, ov) {
+	for _, d := range Plan(inv, supply.OnBattery, nil, ov) {
 		if d.Reason != Denylisted || d.Pending() {
 			t.Errorf("%s: reason %q pending %v, want denylisted and untouched", d.Subject, d.Reason, d.Pending())
 		}
@@ -141,7 +143,7 @@ func TestDenylistedDevicesAreUntouched(t *testing.T) {
 
 func TestADenyEntryNamesItsBus(t *testing.T) {
 	ov := Overrides{Deny: []Denied{{Bus: BusUSB, ID: DeviceID{Vendor: 0x8086, Product: 0xa840}}}}
-	if d := only(t, Plan(Inventory{PCI: []PCIDevice{wifiCard()}}, OnBattery, nil, ov)); d.Reason != Managed {
+	if d := only(t, Plan(Inventory{PCI: []PCIDevice{wifiCard()}}, supply.OnBattery, nil, ov)); d.Reason != Managed {
 		t.Errorf("a USB deny entry stopped a PCI device with the same ID: %q", d.Reason)
 	}
 }
@@ -154,14 +156,14 @@ func TestGlobalConditionsStopEveryWrite(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name   string
-		source Source
+		source supply.Source
 		rivals []Rival
 		ov     Overrides
 		want   Reason
 	}{
-		{"off", OnBattery, nil, Overrides{Mode: ModeOff}, Disabled},
-		{"TLP", OnBattery, []Rival{TLP}, Overrides{}, RivalActive},
-		{"no battery", NoBattery, nil, Overrides{}, WithoutBattery},
+		{"off", supply.OnBattery, nil, Overrides{Mode: ModeOff}, Disabled},
+		{"TLP", supply.OnBattery, []Rival{TLP}, Overrides{}, RivalActive},
+		{"no battery", supply.NoBattery, nil, Overrides{}, WithoutBattery},
 	} {
 		for _, d := range Plan(inv, tc.source, tc.rivals, tc.ov) {
 			if d.Reason != tc.want || d.Pending() {
@@ -173,7 +175,7 @@ func TestGlobalConditionsStopEveryWrite(t *testing.T) {
 
 func TestNVMeAPSTIsReportedNeverWritten(t *testing.T) {
 	inv := Inventory{NVMe: []NVMeController{{"nvme0", APSTEnabled}, {"nvme1", APSTDisabled}, {"nvme2", APSTUnsupported}}}
-	got := Plan(inv, OnBattery, nil, Overrides{})
+	got := Plan(inv, supply.OnBattery, nil, Overrides{})
 	want := []Reason{APSTOn, APSTOff, APSTAbsent}
 	for i, d := range got {
 		if d.Reason != want[i] || d.Pending() {
@@ -185,7 +187,7 @@ func TestNVMeAPSTIsReportedNeverWritten(t *testing.T) {
 func TestAKnobAlreadyInPlaceIsNotPending(t *testing.T) {
 	card := wifiCard()
 	card.Control.Value = ControlAuto
-	if d := only(t, Plan(Inventory{PCI: []PCIDevice{card}}, OnBattery, nil, Overrides{})); d.Pending() {
+	if d := only(t, Plan(Inventory{PCI: []PCIDevice{card}}, supply.OnBattery, nil, Overrides{})); d.Pending() {
 		t.Errorf("a device already at auto is pending: %+v", d)
 	}
 }

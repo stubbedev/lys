@@ -12,26 +12,9 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/lib/intconv"
+
+	"github.com/stubbedev/lys/power/internal/supply"
 )
-
-type Source uint8
-
-const (
-	NoBattery Source = iota
-	OnAC
-	OnBattery
-)
-
-func (s Source) String() string {
-	switch s {
-	case OnAC:
-		return "AC"
-	case OnBattery:
-		return "battery"
-	default:
-		return "no battery"
-	}
-}
 
 type Mode uint8
 
@@ -160,9 +143,9 @@ var tunables = [...]tunable{
 	AudioPowerSave: {ac: AudioIdleAC, battery: AudioIdleBattery},
 }
 
-func want(kind Kind, source Source, mode Mode) Value {
+func want(kind Kind, source supply.Source, mode Mode) Value {
 	t := tunables[kind]
-	if source == OnBattery || (mode == ModeAlways && t.sleepsOnAC) {
+	if source == supply.OnBattery || (mode == ModeAlways && t.sleepsOnAC) {
 		return t.battery
 	}
 	return t.ac
@@ -323,7 +306,7 @@ type Decision struct {
 
 func (d Decision) Pending() bool { return d.Reason == Managed && d.Current != d.Want }
 
-func Plan(inv Inventory, source Source, rivals []Rival, ov Overrides) []Decision {
+func Plan(inv Inventory, source supply.Source, rivals []Rival, ov Overrides) []Decision {
 	var out []Decision
 	add := func(kind Kind, subject string, target Target, current Value, reason Reason) {
 		d := Decision{Kind: kind, Subject: subject, Target: target, Current: current, Reason: reason}
@@ -333,7 +316,7 @@ func Plan(inv Inventory, source Source, rivals []Rival, ov Overrides) []Decision
 				d.Reason = Disabled
 			case len(rivals) > 0:
 				d.Reason = RivalActive
-			case source == NoBattery:
+			case source == supply.NoBattery:
 				d.Reason = WithoutBattery
 			default:
 				d.Want = want(kind, source, ov.Mode)

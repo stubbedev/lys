@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/power/internal/daemon"
 	"github.com/stubbedev/lys/power/internal/devicepower"
+	"github.com/stubbedev/lys/power/internal/supply"
 )
 
 func TestStatusListsEachKnobWithItsValueAndWhy(t *testing.T) {
@@ -21,7 +22,7 @@ func TestStatusListsEachKnobWithItsValueAndWhy(t *testing.T) {
 		}},
 		NVMe: []devicepower.NVMeController{{Name: "nvme0", APST: devicepower.APSTEnabled}},
 	}
-	state := daemon.DeviceState{Source: devicepower.OnBattery, Decisions: devicepower.Plan(inv, devicepower.OnBattery, nil, devicepower.Overrides{})}
+	state := daemon.DeviceState{Source: supply.OnBattery, Decisions: devicepower.Plan(inv, supply.OnBattery, nil, devicepower.Overrides{})}
 	out := string(appendDevices(nil, devicepower.ModeBattery, state, nil))
 	for _, want := range []string{
 		"policy battery, power source battery",
@@ -40,7 +41,7 @@ func TestStatusListsEachKnobWithItsValueAndWhy(t *testing.T) {
 }
 
 func TestStatusNamesTheRivalAndTheFailure(t *testing.T) {
-	out := string(appendDevices(nil, devicepower.ModeBattery, daemon.DeviceState{Source: devicepower.OnAC, Rivals: []devicepower.Rival{devicepower.TLP}}, nil))
+	out := string(appendDevices(nil, devicepower.ModeBattery, daemon.DeviceState{Source: supply.OnAC, Rivals: []devicepower.Rival{devicepower.TLP}}, nil))
 	if !strings.Contains(out, "[TLP] active, device power is left to it") {
 		t.Errorf("status with TLP:\n%s", out)
 	}

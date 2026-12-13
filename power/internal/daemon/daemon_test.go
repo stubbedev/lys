@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/power/internal/config"
 	"github.com/stubbedev/lys/power/internal/daemon"
+	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/profile"
 )
 
@@ -351,19 +352,19 @@ func TestSteadyStateWritesNothing(t *testing.T) {
 	}
 }
 
-func TestDischargingNeedsABatteryOffMains(t *testing.T) {
+func TestTheSourceNeedsABatteryOffMains(t *testing.T) {
 	f := newFixture(t)
-	if f.eval(t, 1, 16, 0).Discharging() {
-		t.Error("discharging on mains")
+	if got := f.eval(t, 1, 16, 0).Source; got != supply.OnAC {
+		t.Errorf("on mains: %s, want AC", got)
 	}
 	f.unplug(t)
-	if !f.eval(t, 1, 16, 1).Discharging() {
-		t.Error("not discharging on battery")
+	if got := f.eval(t, 1, 16, 1).Source; got != supply.OnBattery {
+		t.Errorf("unplugged: %s, want battery", got)
 	}
 	if err := os.RemoveAll(filepath.Join(f.root, "ps", "BAT0")); err != nil {
 		t.Fatal(err)
 	}
-	if f.eval(t, 1, 16, 2).Discharging() {
-		t.Error("discharging off mains without a battery")
+	if got := f.eval(t, 1, 16, 2).Source; got != supply.NoBattery {
+		t.Errorf("off mains without a battery: %s, want no battery", got)
 	}
 }

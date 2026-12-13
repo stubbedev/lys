@@ -8,6 +8,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/stubbedev/lys/power/internal/supply"
 )
 
 type fakeRadio struct {
@@ -113,7 +115,7 @@ func (tr tree) kernelASPM() {
 	tr.file("module/pcie_aspm/parameters/policy", strings.Join(policies, " "))
 }
 
-func (tr tree) enforce(radio Radio, source Source, rivals []Rival, ov Overrides) Applied {
+func (tr tree) enforce(radio Radio, source supply.Source, rivals []Rival, ov Overrides) Applied {
 	tr.t.Helper()
 	applied, err := Enforce(Sysfs{Root: tr.root}, radio, source, rivals, ov)
 	if err != nil {
@@ -143,7 +145,7 @@ func TestBatteryAndACEdgesSetAndRestoreEveryAttribute(t *testing.T) {
 		"bus/usb/devices/usb1/power/control":         "on",
 	}
 
-	applied := tr.enforce(radio, OnBattery, nil, Overrides{})
+	applied := tr.enforce(radio, supply.OnBattery, nil, Overrides{})
 	tr.check("on battery", expect{
 		"bus/pci/devices/0000:00:14.3/power/control":         "auto",
 		"bus/usb/devices/1-2/power/control":                  "auto",
@@ -160,7 +162,7 @@ func TestBatteryAndACEdgesSetAndRestoreEveryAttribute(t *testing.T) {
 		t.Errorf("on battery: wrote %d knobs, want 7: %+v", len(applied.Written), applied.Written)
 	}
 
-	tr.enforce(radio, OnAC, nil, Overrides{})
+	tr.enforce(radio, supply.OnAC, nil, Overrides{})
 	tr.check("back on AC", expect{
 		"bus/pci/devices/0000:00:14.3/power/control":         "on",
 		"bus/usb/devices/1-2/power/control":                  "on",
@@ -178,8 +180,8 @@ func TestBatteryAndACEdgesSetAndRestoreEveryAttribute(t *testing.T) {
 func TestEnforcingTwiceWritesNothingTheSecondTime(t *testing.T) {
 	tr := newTree(t)
 	radio := &fakeRadio{stations: []Station{{Name: "wlan0", Index: 3, PowerSave: PowerSaveOff}}}
-	tr.enforce(radio, OnBattery, nil, Overrides{})
-	if again := tr.enforce(radio, OnBattery, nil, Overrides{}); len(again.Written) != 0 {
+	tr.enforce(radio, supply.OnBattery, nil, Overrides{})
+	if again := tr.enforce(radio, supply.OnBattery, nil, Overrides{}); len(again.Written) != 0 {
 		t.Errorf("the second battery edge rewrote %+v", again.Written)
 	}
 }
@@ -190,7 +192,7 @@ func TestDenylistedDevicesKeepTheirSysfsValues(t *testing.T) {
 		{Bus: BusPCI, ID: DeviceID{Vendor: 0x8086, Product: 0xa840}},
 		{Bus: BusUSB, ID: DeviceID{Vendor: 0x0781, Product: 0x5581}},
 	}}
-	tr.enforce(nil, OnBattery, nil, ov)
+	tr.enforce(nil, supply.OnBattery, nil, ov)
 	tr.check("denylisted on battery", expect{
 		"bus/pci/devices/0000:00:14.3/power/control": "on",
 		"bus/usb/devices/1-2/power/control":          "on",
@@ -201,7 +203,7 @@ func TestDenylistedDevicesKeepTheirSysfsValues(t *testing.T) {
 func TestAnActiveTLPLeavesEveryAttributeAlone(t *testing.T) {
 	tr := newTree(t)
 	radio := &fakeRadio{stations: []Station{{Name: "wlan0", Index: 3, PowerSave: PowerSaveOff}}}
-	applied := tr.enforce(radio, OnBattery, []Rival{TLP}, Overrides{})
+	applied := tr.enforce(radio, supply.OnBattery, []Rival{TLP}, Overrides{})
 	if len(applied.Written) != 0 {
 		t.Errorf("wrote %+v with TLP active", applied.Written)
 	}
@@ -245,7 +247,7 @@ func TestAMachineWithoutTheModulesHasNoSuchKnobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ds := Plan(inv, OnBattery, nil, Overrides{}); len(ds) != 0 {
+	if ds := Plan(inv, supply.OnBattery, nil, Overrides{}); len(ds) != 0 {
 		t.Errorf("an empty sysfs planned %+v", ds)
 	}
 }

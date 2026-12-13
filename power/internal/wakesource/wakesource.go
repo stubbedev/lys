@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/intconv"
 
+	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/internal/sysfs"
 )
 
@@ -134,12 +135,13 @@ type Change struct {
 	Want   string
 }
 
-// Plan is the changes on battery under mode: wakeup disabled on every
-// removable USB device that has it, never on a hub, whose wakeup carries
-// that of the built-in devices behind it, nor on a device the firmware
-// places as fixed or does not place at all.
-func Plan(devices []USBDevice, mode Mode, onBattery bool) []Change {
-	if mode != ModeBattery || !onBattery {
+// Plan is the changes from source under mode: on battery under
+// ModeBattery, wakeup disabled on every removable USB device that has it,
+// never on a hub, whose wakeup carries that of the built-in devices behind
+// it, nor on a device the firmware places as fixed or does not place at
+// all.
+func Plan(devices []USBDevice, mode Mode, source supply.Source) []Change {
+	if mode != ModeBattery || source != supply.OnBattery {
 		return nil
 	}
 	var out []Change

@@ -17,32 +17,14 @@ import (
 
 var ErrNoBus = errors.New("without the system bus, TLP, auto-cpufreq and tuned cannot be ruled out")
 
-func DeviceSource(sup supply.Supply) (devicepower.Source, error) {
-	battery, err := sup.Battery()
-	if err != nil {
-		return devicepower.NoBattery, fmt.Errorf("finding battery: %w", err)
-	}
-	if battery == nil {
-		return devicepower.NoBattery, nil
-	}
-	onAC, err := sup.OnAC()
-	if err != nil {
-		return devicepower.NoBattery, fmt.Errorf("reading power supplies: %w", err)
-	}
-	if onAC {
-		return devicepower.OnAC, nil
-	}
-	return devicepower.OnBattery, nil
-}
-
 type DeviceState struct {
-	Source    devicepower.Source
+	Source    supply.Source
 	Rivals    []devicepower.Rival
 	Decisions []devicepower.Decision
 }
 
 func PlanDevices(ctx context.Context, cfg config.Config, conn *dbus.Conn) (DeviceState, error) {
-	source, err := DeviceSource(supply.Supply{Dir: cfg.SupplyDir})
+	source, err := supply.Supply{Dir: cfg.SupplyDir}.Source()
 	if err != nil {
 		return DeviceState{}, err
 	}
@@ -62,8 +44,8 @@ func PlanDevices(ctx context.Context, cfg config.Config, conn *dbus.Conn) (Devic
 	return state, err
 }
 
-func ApplyDevices(ctx context.Context, cfg config.Config, conn *dbus.Conn, log *slog.Logger, source devicepower.Source) error {
-	if cfg.Devices.Mode == devicepower.ModeOff || source == devicepower.NoBattery {
+func ApplyDevices(ctx context.Context, cfg config.Config, conn *dbus.Conn, log *slog.Logger, source supply.Source) error {
+	if cfg.Devices.Mode == devicepower.ModeOff || source == supply.NoBattery {
 		return nil
 	}
 	rivals, err := rivalsOn(ctx, conn)
@@ -94,7 +76,7 @@ type deviceFollower struct {
 	conn    *dbus.Conn
 	log     *slog.Logger
 	wake    USBWake
-	at      devicepower.Source
+	at      supply.Source
 	applied bool
 }
 
@@ -113,7 +95,7 @@ func NewUSBWake(cfg config.Config) USBWake {
 }
 
 // Follow applies the policy for source and returns what it changed.
-func (w USBWake) Follow(source devicepower.Source) ([]wakesource.Change, error) {
+func (w USBWake) Follow(source supply.Source) ([]wakesource.Change, error) {
 	if w.mode == wakesource.ModeKeep {
 		return nil, nil
 	}
@@ -122,12 +104,12 @@ func (w USBWake) Follow(source devicepower.Source) ([]wakesource.Change, error) 
 		return nil, fmt.Errorf("listing the USB wake sources: %w", err)
 	}
 	changes := wakesource.Restore(usb, w.taken)
-	if source == devicepower.OnBattery {
-		changes = wakesource.Plan(usb, w.mode, true)
+	if source == supply.OnBattery {
+		changes = wakesource.Plan(usb, w.mode, source)
 	}
 	err = wakesource.Apply(changes)
 	for _, c := range changes {
-		if source == devicepower.OnBattery {
+		if source == supply.OnBattery {
 			w.taken[c.Device.Path] = true
 		} else {
 			delete(w.taken, c.Device.Path)
@@ -137,7 +119,7 @@ func (w USBWake) Follow(source devicepower.Source) ([]wakesource.Change, error) 
 }
 
 func (f *deviceFollower) follow(ctx context.Context) {
-	source, err := DeviceSource(supply.Supply{Dir: f.cfg.SupplyDir})
+	source, err := supply.Supply{Dir: f.cfg.SupplyDir}.Source()
 	if err != nil {
 		f.log.Error("reading the power source for device power", "err", err)
 		return

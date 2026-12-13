@@ -37,8 +37,7 @@ import (
 
 // Result reports what one evaluation observed and changed.
 type Result struct {
-	OnAC       bool
-	HasBattery bool
+	Source supply.Source
 	// ProfileSet is the profile an AC edge switched to, "" when none
 	// was; ProfileDrift the knobs found moved off the active profile
 	// between edges and set back; ProfileErr why either failed.
@@ -58,8 +57,6 @@ type Result struct {
 }
 
 // Changed reports whether the evaluation altered any state.
-func (r Result) Discharging() bool { return r.HasBattery && !r.OnAC }
-
 func (r Result) Changed() bool {
 	return r.ProfileSet != "" || len(r.ProfileDrift) > 0 || r.RecordedUnplug || r.ClearedFullNow || r.Applied != nil
 }
@@ -67,7 +64,7 @@ func (r Result) Changed() bool {
 // LogValue renders the result for structured logs.
 func (r Result) LogValue() slog.Value {
 	attrs := []slog.Attr{
-		slog.Bool("on_ac", r.OnAC),
+		slog.String("source", r.Source.String()),
 		slog.String("profile", string(r.ProfileSet)),
 		slog.Bool("recorded_unplug", r.RecordedUnplug),
 		slog.Bool("cleared_full_now", r.ClearedFullNow),
@@ -115,7 +112,7 @@ func Eval(cfg config.Config, log *slog.Logger, now time.Time, pc ProfileSetter) 
 	if err != nil {
 		return Result{}, err
 	}
-	result := Result{OnAC: onAC}
+	var result Result
 
 	in, err := ChargeInput(cfg, now, onAC)
 	if err != nil {
@@ -156,10 +153,10 @@ func Eval(cfg config.Config, log *slog.Logger, now time.Time, pc ProfileSetter) 
 	if err != nil {
 		return result, fmt.Errorf("finding battery: %w", err)
 	}
+	result.Source = supply.SourceOf(battery, onAC)
 	if battery == nil {
 		return result, nil
 	}
-	result.HasBattery = true
 	writable, err := battery.Writable()
 	if err != nil {
 		return result, fmt.Errorf("checking %s charge thresholds: %w", battery.Name, err)
@@ -225,7 +222,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 		adoptLegacyHistory(cfg.HistoryPath(), config.LegacyStateDirs[:], log)
 	}
 
-	var discharging chan bool
+	var sources chan supply.Source
 	var pz *pauser.Pauser
 	var pauses <-chan struct{}
 	var chargeChanges *charges
@@ -262,12 +259,12 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 		}
 	}
 	if conn != nil {
-		discharging = make(chan bool, 1)
+		sources = make(chan supply.Source, 1)
 		energyDone := make(chan struct{})
 		energyCtx, stopEnergy := context.WithCancel(ctx)
 		go func() {
 			defer close(energyDone)
-			if err := energyd.Run(energyCtx, conn, cfg.Meter(conn), discharging, log); err != nil {
+			if err := energyd.Run(energyCtx, conn, cfg.Meter(conn), sources, log); err != nil {
 				log.Error("energy attribution stopped", "err", err)
 			}
 		}()
@@ -374,10 +371,10 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 		if err == nil && chargeChanges != nil {
 			chargeChanges.publish(result.Charge)
 		}
-		if err == nil && discharging != nil {
-			latest(discharging, result.Discharging())
+		if err == nil && sources != nil {
+			latest(sources, result.Source)
 		}
-		if err == nil && pz != nil && applyPause(ctx, pz, result.Discharging(), log) {
+		if err == nil && pz != nil && applyPause(ctx, pz, result.Source, log) {
 			next = earliest(next, now.Add(config.Tick))
 		}
 		if supplies == nil {
@@ -411,17 +408,17 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func() 
 	}
 }
 
-func applyPause(ctx context.Context, pz *pauser.Pauser, onBattery bool, log *slog.Logger) (retry bool) {
+func applyPause(ctx context.Context, pz *pauser.Pauser, source supply.Source, log *slog.Logger) (retry bool) {
 	ctx, cancel := context.WithTimeout(ctx, config.PauseTimeout)
 	defer cancel()
-	failing, err := pz.Apply(ctx, onBattery)
+	failing, err := pz.Apply(ctx, source)
 	if err != nil {
 		log.Error("pausing units on battery", "err", err)
 	}
 	return failing || err != nil
 }
 
-func latest(ch chan bool, v bool) {
+func latest[T any](ch chan T, v T) {
 	select {
 	case <-ch:
 	default:

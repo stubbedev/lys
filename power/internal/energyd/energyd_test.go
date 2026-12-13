@@ -16,25 +16,27 @@ import (
 	"github.com/stubbedev/lys/power/energy"
 	"github.com/stubbedev/lys/power/internal/energyd"
 	"github.com/stubbedev/lys/power/internal/meter"
+	"github.com/stubbedev/lys/power/internal/supply"
 )
 
 func TestCadence(t *testing.T) {
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
-		name        string
-		lease       time.Time
-		discharging bool
-		every       time.Duration
-		sampling    bool
+		name     string
+		lease    time.Time
+		source   supply.Source
+		every    time.Duration
+		sampling bool
 	}{
-		{"watched on mains", now.Add(time.Second), false, energy.WatchedInterval, true},
-		{"watched on battery", now.Add(time.Second), true, energy.WatchedInterval, true},
-		{"unwatched on battery", time.Time{}, true, energy.BatteryInterval, true},
-		{"a lapsed lease on battery", now, true, energy.BatteryInterval, true},
-		{"unwatched on mains", time.Time{}, false, 0, false},
-		{"a lapsed lease on mains", now.Add(-time.Second), false, 0, false},
+		{"watched on mains", now.Add(time.Second), supply.OnAC, energy.WatchedInterval, true},
+		{"watched on battery", now.Add(time.Second), supply.OnBattery, energy.WatchedInterval, true},
+		{"unwatched on battery", time.Time{}, supply.OnBattery, energy.BatteryInterval, true},
+		{"a lapsed lease on battery", now, supply.OnBattery, energy.BatteryInterval, true},
+		{"unwatched on mains", time.Time{}, supply.OnAC, 0, false},
+		{"a lapsed lease on mains", now.Add(-time.Second), supply.OnAC, 0, false},
+		{"unwatched without a battery", time.Time{}, supply.NoBattery, 0, false},
 	} {
-		every, sampling := energyd.Cadence(now, tc.lease, tc.discharging)
+		every, sampling := energyd.Cadence(now, tc.lease, tc.source)
 		if every != tc.every || sampling != tc.sampling {
 			t.Errorf("%s: every %s sampling %v, want %s %v", tc.name, every, sampling, tc.every, tc.sampling)
 		}
@@ -64,12 +66,12 @@ func (f *fakeSampler) Sample(func() time.Time) (energy.Sample, meter.Gaps, error
 func TestAWatchStartsSamplingAndOnMainsNothingSamplesBefore(t *testing.T) {
 	bus := dbustest.Start(t)
 	sampler := &fakeSampler{}
-	discharging := make(chan bool, 1)
-	discharging <- false
+	sources := make(chan supply.Source, 1)
+	sources <- supply.OnAC
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- energyd.Run(ctx, bus.Conn(t), sampler, discharging, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		done <- energyd.Run(ctx, bus.Conn(t), sampler, sources, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	}()
 	t.Cleanup(func() {
 		cancel()

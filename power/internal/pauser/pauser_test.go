@@ -24,6 +24,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/power/internal/pauser"
+	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/pause"
 )
 
@@ -220,9 +221,9 @@ func pick(t *testing.T, p *pauser.Pauser) {
 	}
 }
 
-func apply(t *testing.T, p *pauser.Pauser, onBattery, wantFailing bool) {
+func apply(t *testing.T, p *pauser.Pauser, source supply.Source, wantFailing bool) {
 	t.Helper()
-	failing, err := p.Apply(context.Background(), onBattery)
+	failing, err := p.Apply(context.Background(), source)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,11 +256,11 @@ func TestPickedUnitsFreezeOnBatteryAndThawOnACAndUnpickedOnesAreUntouched(t *tes
 	client := served(t, p)
 	pick(t, p)
 
-	apply(t, p, false, false)
+	apply(t, p, supply.OnAC, false)
 	expectCalls(t, m.system)
 	expectCalls(t, m.user)
 
-	apply(t, p, true, false)
+	apply(t, p, supply.OnBattery, false)
 	expectCalls(t, m.system, "FreezeUnit docker.service", "StopUnit nix-gc.timer")
 	expectCalls(t, m.user, "FreezeUnit syncthing.service")
 	if m.system.state("mysqld.service").freezer != "running" {
@@ -280,11 +281,11 @@ func TestPickedUnitsFreezeOnBatteryAndThawOnACAndUnpickedOnesAreUntouched(t *tes
 		t.Errorf("paused %q, want %q: an inactive pick is not paused", paused, want)
 	}
 
-	apply(t, p, true, false)
+	apply(t, p, supply.OnBattery, false)
 	expectCalls(t, m.system)
 	expectCalls(t, m.user)
 
-	apply(t, p, false, false)
+	apply(t, p, supply.OnAC, false)
 	expectCalls(t, m.system, "ThawUnit docker.service", "StartUnit nix-gc.timer")
 	expectCalls(t, m.user, "ThawUnit syncthing.service")
 	if st, _ := client.State(context.Background()); len(st.Entries) != 0 {
@@ -304,7 +305,7 @@ func TestAFailedFreezeIsReportedWithTheUnitAndSystemdsError(t *testing.T) {
 	pick(t, p)
 	m.system.failNext("FreezeUnit", "docker.service", "Unit docker.service does not support freezing.")
 
-	apply(t, p, true, true)
+	apply(t, p, supply.OnBattery, true)
 	st, err := client.State(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -322,7 +323,7 @@ func TestAFailedFreezeIsReportedWithTheUnitAndSystemdsError(t *testing.T) {
 	}
 
 	m.system.took()
-	apply(t, p, true, false)
+	apply(t, p, supply.OnBattery, false)
 	expectCalls(t, m.system, "FreezeUnit docker.service")
 }
 
@@ -330,16 +331,16 @@ func TestRestartingOnBatteryNeitherFreezesTwiceNorLeavesUnitsFrozenAfterAC(t *te
 	m := newMachine(t)
 	first := m.load(t)
 	pick(t, first)
-	apply(t, first, true, false)
+	apply(t, first, supply.OnBattery, false)
 	m.system.took()
 	m.user.took()
 
 	second := m.load(t)
-	apply(t, second, true, false)
+	apply(t, second, supply.OnBattery, false)
 	expectCalls(t, m.system)
 	expectCalls(t, m.user)
 
-	apply(t, second, false, false)
+	apply(t, second, supply.OnAC, false)
 	expectCalls(t, m.system, "ThawUnit docker.service", "StartUnit nix-gc.timer")
 	expectCalls(t, m.user, "ThawUnit syncthing.service")
 }
@@ -349,11 +350,11 @@ func TestAFailedThawStaysShownAndIsRetried(t *testing.T) {
 	p := m.load(t)
 	client := served(t, p)
 	pick(t, p)
-	apply(t, p, true, false)
+	apply(t, p, supply.OnBattery, false)
 	m.system.took()
 	m.system.failNext("ThawUnit", "docker.service", "Connection timed out")
 
-	apply(t, p, false, true)
+	apply(t, p, supply.OnAC, true)
 	st, _ := client.State(context.Background())
 	if len(st.Entries) != 1 || st.Entries[0].Unit.Name() != "docker.service" || st.Entries[0].Status != pause.StatusResumeFailed {
 		t.Fatalf("%+v", st.Entries)
@@ -364,7 +365,7 @@ func TestAFailedThawStaysShownAndIsRetried(t *testing.T) {
 
 	m.system.took()
 	reloaded := m.load(t)
-	apply(t, reloaded, false, false)
+	apply(t, reloaded, supply.OnAC, false)
 	expectCalls(t, m.system, "ThawUnit docker.service")
 	if m.system.state("docker.service").freezer != "running" {
 		t.Error("the retried thaw left it frozen")
@@ -375,7 +376,7 @@ func TestResumingHoldsOffUntilTheNextUnplug(t *testing.T) {
 	m := newMachine(t)
 	p := m.load(t)
 	pick(t, p)
-	apply(t, p, true, false)
+	apply(t, p, supply.OnBattery, false)
 	m.system.took()
 	m.user.took()
 
@@ -387,14 +388,14 @@ func TestResumingHoldsOffUntilTheNextUnplug(t *testing.T) {
 	default:
 		t.Error("resuming did not wake the daemon")
 	}
-	apply(t, p, true, false)
+	apply(t, p, supply.OnBattery, false)
 	expectCalls(t, m.system, "ThawUnit docker.service", "StartUnit nix-gc.timer")
 	expectCalls(t, m.user, "ThawUnit syncthing.service")
-	apply(t, m.load(t), true, false)
+	apply(t, m.load(t), supply.OnBattery, false)
 	expectCalls(t, m.system)
 
-	apply(t, p, false, false)
-	apply(t, p, true, false)
+	apply(t, p, supply.OnAC, false)
+	apply(t, p, supply.OnBattery, false)
 	expectCalls(t, m.system, "FreezeUnit docker.service", "StopUnit nix-gc.timer")
 }
 
@@ -402,12 +403,12 @@ func TestUnpickingOnBatteryResumesAtOnce(t *testing.T) {
 	m := newMachine(t)
 	p := m.load(t)
 	pick(t, p)
-	apply(t, p, true, false)
+	apply(t, p, supply.OnBattery, false)
 	m.system.took()
 	if err := p.PickSystem(context.Background(), root(), units(t, pause.System, "nix-gc.timer")); err != nil {
 		t.Fatal(err)
 	}
-	apply(t, p, true, false)
+	apply(t, p, supply.OnBattery, false)
 	expectCalls(t, m.system, "ThawUnit docker.service")
 }
 
@@ -430,7 +431,7 @@ func TestOnlyAnAuthorizedCallerPicksSystemUnitsAndAUserOnlyTheirOwn(t *testing.T
 	if err := p.PickUser(ctx, pause.Caller{UID: 1001}, nil); err != nil {
 		t.Fatal(err)
 	}
-	apply(t, p, true, false)
+	apply(t, p, supply.OnBattery, false)
 	expectCalls(t, m.system)
 	expectCalls(t, m.user, "FreezeUnit syncthing.service")
 }
@@ -440,28 +441,28 @@ func TestAUserWithoutAManagerHasNothingToPauseAndTheirFreezeEndsWithIt(t *testin
 	p := m.load(t)
 	client := served(t, p)
 	pick(t, p)
-	apply(t, p, true, false)
+	apply(t, p, supply.OnBattery, false)
 	m.user.took()
 	userConn := m.managers.users[user]
 	delete(m.managers.users, user)
 
-	apply(t, p, false, false)
+	apply(t, p, supply.OnAC, false)
 	if st, _ := client.State(context.Background()); len(st.Entries) != 0 {
 		t.Errorf("a unit whose manager is gone is still %+v", st.Entries)
 	}
-	apply(t, p, true, false)
+	apply(t, p, supply.OnBattery, false)
 	expectCalls(t, m.user)
 
 	m.user.restart("syncthing.service")
 	m.managers.users[user] = userConn
-	apply(t, p, true, false)
+	apply(t, p, supply.OnBattery, false)
 	expectCalls(t, m.user, "FreezeUnit syncthing.service")
 }
 
 func TestNothingIsPausedUntilSomethingIsPicked(t *testing.T) {
 	m := newMachine(t)
 	p := m.load(t)
-	apply(t, p, true, false)
+	apply(t, p, supply.OnBattery, false)
 	expectCalls(t, m.system)
 	expectCalls(t, m.user)
 	if _, err := os.Stat(m.state); err == nil {
@@ -525,7 +526,7 @@ func TestPlans(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
 		}
 	}
-	if pauser.Holding(true, true) || pauser.Holding(false, false) || !pauser.Holding(true, false) {
+	if pauser.Holding(supply.OnBattery, true) || pauser.Holding(supply.OnAC, false) || pauser.Holding(supply.NoBattery, false) || !pauser.Holding(supply.OnBattery, false) {
 		t.Error("holding is on battery and not resumed")
 	}
 }

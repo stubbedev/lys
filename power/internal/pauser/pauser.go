@@ -17,6 +17,7 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/power/internal/statefile"
+	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/pause"
 )
 
@@ -86,13 +87,13 @@ func (p *Pauser) wake() {
 	}
 }
 
-func (p *Pauser) Apply(ctx context.Context, onBattery bool) (failing bool, err error) {
+func (p *Pauser) Apply(ctx context.Context, source supply.Source) (failing bool, err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if !onBattery {
+	if source != supply.OnBattery {
 		p.stored.Resumed = false
 	}
-	holding := Holding(onBattery, p.stored.Resumed)
+	holding := Holding(source, p.stored.Resumed)
 	conns := &connections{ctx: ctx, managers: p.managers, users: map[uint32]userManager{}}
 	defer conns.close(p.log)
 

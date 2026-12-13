@@ -14,32 +14,6 @@ import (
 	"github.com/stubbedev/lys/power/internal/wakesource"
 )
 
-func (f *fixture) deviceSource(t *testing.T) devicepower.Source {
-	t.Helper()
-	source, err := daemon.DeviceSource(supply.Supply{Dir: f.cfg.SupplyDir})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return source
-}
-
-func TestDevicePowerFollowsTheBattery(t *testing.T) {
-	f := newFixture(t)
-	if got := f.deviceSource(t); got != devicepower.OnAC {
-		t.Errorf("plugged in: %s, want AC", got)
-	}
-	f.unplug(t)
-	if got := f.deviceSource(t); got != devicepower.OnBattery {
-		t.Errorf("unplugged: %s, want battery", got)
-	}
-	if err := os.RemoveAll(filepath.Join(f.root, "ps", "BAT0")); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.deviceSource(t); got != devicepower.NoBattery {
-		t.Errorf("without a battery: %s, want no battery", got)
-	}
-}
-
 func (f *fixture) audio(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(f.cfg.SysDir, "module/snd_hda_intel/parameters/power_save")
@@ -66,11 +40,11 @@ func unchanged(t *testing.T, path string) {
 func TestDevicePowerNeedsNothingWithoutABatteryOrWhenOff(t *testing.T) {
 	f := newFixture(t)
 	path := f.audio(t)
-	if err := daemon.ApplyDevices(context.Background(), f.cfg, nil, f.log, devicepower.NoBattery); err != nil {
+	if err := daemon.ApplyDevices(context.Background(), f.cfg, nil, f.log, supply.NoBattery); err != nil {
 		t.Errorf("without a battery: %v", err)
 	}
 	f.cfg.Devices.Mode = devicepower.ModeOff
-	if err := daemon.ApplyDevices(context.Background(), f.cfg, nil, f.log, devicepower.OnBattery); err != nil {
+	if err := daemon.ApplyDevices(context.Background(), f.cfg, nil, f.log, supply.OnBattery); err != nil {
 		t.Errorf("turned off: %v", err)
 	}
 	unchanged(t, path)
@@ -103,18 +77,18 @@ func TestUSBWakeIsTakenOnBatteryAndGivenBackOnACOnlyWhenOptedIn(t *testing.T) {
 	f := newFixture(t)
 	mouse := f.usbDevice(t, "3-2", "removable")
 	keyboard := f.usbDevice(t, "3-8", "fixed")
-	if changes, err := daemon.NewUSBWake(f.cfg).Follow(devicepower.OnBattery); err != nil || changes != nil || wakeup(t, mouse) != "enabled" {
+	if changes, err := daemon.NewUSBWake(f.cfg).Follow(supply.OnBattery); err != nil || changes != nil || wakeup(t, mouse) != "enabled" {
 		t.Fatalf("without opting in: %v, %v; the mouse wakes %s", changes, err, wakeup(t, mouse))
 	}
 	f.cfg.USBWake = wakesource.ModeBattery
 	w := daemon.NewUSBWake(f.cfg)
-	if _, err := w.Follow(devicepower.OnBattery); err != nil {
+	if _, err := w.Follow(supply.OnBattery); err != nil {
 		t.Fatal(err)
 	}
 	if wakeup(t, mouse) != "disabled" || wakeup(t, keyboard) != "enabled" {
 		t.Errorf("on battery the mouse wakes %s and the built-in keyboard %s", wakeup(t, mouse), wakeup(t, keyboard))
 	}
-	if _, err := w.Follow(devicepower.OnAC); err != nil {
+	if _, err := w.Follow(supply.OnAC); err != nil {
 		t.Fatal(err)
 	}
 	if wakeup(t, mouse) != "enabled" {
@@ -124,7 +98,7 @@ func TestUSBWakeIsTakenOnBatteryAndGivenBackOnACOnlyWhenOptedIn(t *testing.T) {
 	if err := os.WriteFile(quiet, []byte("disabled"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.Follow(devicepower.OnAC); err != nil || wakeup(t, quiet) != "disabled" {
+	if _, err := w.Follow(supply.OnAC); err != nil || wakeup(t, quiet) != "disabled" {
 		t.Errorf("on AC a device lys-power never touched wakes %s, %v", wakeup(t, quiet), err)
 	}
 }
@@ -132,7 +106,7 @@ func TestUSBWakeIsTakenOnBatteryAndGivenBackOnACOnlyWhenOptedIn(t *testing.T) {
 func TestDevicePowerWithoutTheBusLeavesEveryKnobAlone(t *testing.T) {
 	f := newFixture(t)
 	path := f.audio(t)
-	err := daemon.ApplyDevices(context.Background(), f.cfg, nil, f.log, devicepower.OnBattery)
+	err := daemon.ApplyDevices(context.Background(), f.cfg, nil, f.log, supply.OnBattery)
 	if !errors.Is(err, daemon.ErrNoBus) {
 		t.Errorf("without the system bus: %v, want an error saying TLP cannot be ruled out", err)
 	}

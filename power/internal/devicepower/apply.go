@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/stubbedev/lys/power/internal/supply"
 	"github.com/stubbedev/lys/power/internal/sysfs"
 )
 
@@ -32,7 +33,7 @@ type Applied struct {
 	Refused   []error
 }
 
-func Enforce(sys Sysfs, radio Radio, source Source, rivals []Rival, ov Overrides) (Applied, error) {
+func Enforce(sys Sysfs, radio Radio, source supply.Source, rivals []Rival, ov Overrides) (Applied, error) {
 	inv, err := Survey(sys, radio)
 	if err != nil {
 		return Applied{}, err
