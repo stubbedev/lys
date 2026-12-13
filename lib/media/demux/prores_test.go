@@ -63,3 +63,28 @@ func TestReadsProRes(t *testing.T) {
 		t.Errorf("an apcx sample entry: track %+v", other)
 	}
 }
+
+// A Matroska file of ProRes, its frames stored without their header as
+// the codec mapping says or with it as old muxers left it, is a ProRes
+// track whose config is the FourCC of its profile and whose packets are
+// the frames as MOV holds them.
+func TestReadsProResInMatroska(t *testing.T) {
+	frames := proresFrames(t)
+	for _, keep := range []bool{false, true} {
+		v := demuxtest.Video{Codec: "apcn", Width: 64, Height: 32, Frames: frames, Duration: 1, Timescale: 25}
+		f := open(t, demuxtest.ProResMKV(v, keep), "clip.mkv")
+		tr := f.Tracks()
+		if len(tr) != 1 || tr[0].Kind != demux.Video || tr[0].Codec != demux.ProRes || tr[0].CodecName != "V_PRORES" || string(tr[0].Config) != "apcn" || tr[0].Width != 64 || tr[0].Height != 32 {
+			t.Fatalf("header kept %v: tracks %+v", keep, tr)
+		}
+		got := packets(t, f)
+		if len(got) != len(frames) {
+			t.Fatalf("header kept %v: %d packets, want %d", keep, len(got), len(frames))
+		}
+		for i, p := range got {
+			if !bytes.Equal(p.Data, frames[i]) || !p.Key || p.PTS != time.Duration(i)*40*time.Millisecond {
+				t.Errorf("header kept %v: packet %d of %d bytes at %v, want the %d-byte frame at %v", keep, i, len(p.Data), p.PTS, len(frames[i]), time.Duration(i)*40*time.Millisecond)
+			}
+		}
+	}
+}

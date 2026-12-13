@@ -503,6 +503,8 @@ func mkvCodec(id string) Codec {
 		return FLAC
 	case matroska.CodecMP3:
 		return MP3
+	case matroska.CodecProRes:
+		return ProRes
 	}
 	if strings.HasPrefix(id, matroska.CodecAAC) {
 		return AAC
@@ -1092,9 +1094,20 @@ func (m *mkvFile) wanted(t *mkvTrack, pts time.Duration) bool {
 }
 
 func (m *mkvFile) frameData(t *mkvTrack, fr mkvFrame, buf []byte) ([]byte, error) {
-	if fr.size+int64(len(t.strip)) > maxPacketBytes {
+	if fr.size+int64(len(t.strip))+proresFrameHeader > maxPacketBytes {
 		return nil, fmt.Errorf("frame of %d bytes is past the %d-byte bound: %w", fr.size, maxPacketBytes, ErrMalformed)
 	}
+	at := len(buf)
+	data, err := m.decodedFrame(t, fr, buf)
+	if err != nil || t.info.Codec != ProRes {
+		return data, err
+	}
+	return withProResHeader(data, at), nil
+}
+
+// decodedFrame appends the frame at fr, its content encodings undone,
+// to buf.
+func (m *mkvFile) decodedFrame(t *mkvTrack, fr mkvFrame, buf []byte) ([]byte, error) {
 	if !t.inflate {
 		return m.src.appendAt(append(buf, t.strip...), fr.off, fr.size)
 	}
@@ -1107,6 +1120,25 @@ func (m *mkvFile) frameData(t *mkvTrack, fr mkvFrame, buf []byte) ([]byte, error
 		return nil, err
 	}
 	return append(append(buf, t.strip...), out...), nil
+}
+
+// proresFrameHeader is the size of the frame size and proresFrameID
+// that open a ProRes frame in MOV and MP4, which Matroska stores the
+// frame without.
+const (
+	proresFrameHeader = 8
+	proresFrameID     = "icpf"
+)
+
+// withProResHeader is data with the ProRes frame from at on given the
+// header a frame has in MOV, unless the muxer kept it.
+func withProResHeader(data []byte, at int) []byte {
+	frame := data[at:]
+	if len(frame) >= proresFrameHeader && string(frame[4:8]) == proresFrameID {
+		return data
+	}
+	header := binary.BigEndian.AppendUint32(make([]byte, 0, proresFrameHeader), uint32(proresFrameHeader+len(frame))) //nolint:gosec // bounded by maxPacketBytes
+	return slices.Insert(data, at, append(header, proresFrameID...)...)
 }
 
 func (m *mkvFile) seek(track int, at time.Duration, selected []bool) (time.Duration, error) {

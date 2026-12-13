@@ -169,7 +169,9 @@ type Track struct {
 	// (see XiphHeaders), the AudioSpecificConfig for AAC, the body
 	// of the STREAMINFO block for FLAC and the magic cookie for ALAC
 	// (the ALACSpecificConfig, which a CAF file may put after frma and
-	// alac atoms).
+	// alac atoms). A Matroska ProRes track's is the FourCC naming its
+	// profile; its packets are frames as MOV holds them, the frame
+	// header the Matroska codec mapping leaves out put back.
 	Config []byte
 	// Width and Height are a video track's coded frame size.
 	Width, Height int

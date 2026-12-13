@@ -180,3 +180,20 @@ func TestADamagedProResFrameFails(t *testing.T) {
 		}
 	}
 }
+
+// ProRes in Matroska plays as in MOV: the same frames, decoded on the
+// CPU.
+func TestAProResMatroskaFilePlays(t *testing.T) {
+	frames, _ := proresClip(t, false)
+	v := demuxtest.Video{Codec: "apch", Width: 48, Height: 32, Frames: frames, Duration: 1, Timescale: 25}
+	mov := openSoundAt(t, writeSound(t, "clip.mov", demuxtest.MOV(v), nil)).(FrameSource)
+	mkv := openSoundAt(t, writeSound(t, "clip.mkv", demuxtest.ProResMKV(v, false), nil)).(FrameSource)
+	a, b := image.NewRGBA(image.Rect(0, 0, 48, 32)), image.NewRGBA(image.Rect(0, 0, 48, 32))
+	for i := range frames {
+		pa, errA := mov.ReadFrame(a)
+		pb, errB := mkv.ReadFrame(b)
+		if errA != nil || errB != nil || pa != pb || !slices.Equal(a.Pix, b.Pix) {
+			t.Fatalf("frame %d: MOV at %v (%v), Matroska at %v (%v), same pixels %v", i, pa, errA, pb, errB, slices.Equal(a.Pix, b.Pix))
+		}
+	}
+}

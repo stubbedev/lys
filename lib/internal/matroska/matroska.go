@@ -109,4 +109,5 @@ const (
 	CodecFLAC   = "A_FLAC"
 	CodecMP3    = "A_MPEG/L3"
 	CodecAAC    = "A_AAC"
+	CodecProRes = "V_PRORES"
 )
