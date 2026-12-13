@@ -70,7 +70,7 @@ func run(args []string) error {
 		}
 	}
 	if len(stale) > 0 {
-		return fmt.Errorf("%s do not match packaging/licenses.json and what the packages link: run go run ./ci/licenses", strings.Join(stale, ", "))
+		return fmt.Errorf("%s do not match %s and what the packages link: run go run ./ci/licenses", strings.Join(stale, ", "), registryFile)
 	}
 	return nil
 }
@@ -116,15 +116,17 @@ func protocolKey(name string) string { return "protocol " + name }
 // ownLicense is the licence of this repository's own code.
 const ownLicense = "MIT"
 
+const registryFile = "packaging/licenses.json"
+
 // plan is every file the registry writes, by path from the root.
 func plan(root, module string) (map[string][]byte, error) {
-	data, err := os.ReadFile(filepath.Join(root, "packaging", "licenses.json")) //nolint:gosec // the repository's registry
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(registryFile))) //nolint:gosec // the repository's registry
 	if err != nil {
 		return nil, err
 	}
 	var reg registry
 	if err := json.Unmarshal(data, &reg); err != nil {
-		return nil, fmt.Errorf("packaging/licenses.json: %w", err)
+		return nil, fmt.Errorf("%s: %w", registryFile, err)
 	}
 	if err := reg.addProtocols(root); err != nil {
 		return nil, err
@@ -175,6 +177,8 @@ func plan(root, module string) (map[string][]byte, error) {
 // subPackages is a Nix package's subPackages list.
 var subPackages = regexp.MustCompile(`subPackages\s*=\s*\[([^\]]*)\]`)
 
+var quoted = regexp.MustCompile(`"([^"]+)"`)
+
 // nixSubPackages are the Go packages the Nix package file builds, its
 // subPackages.
 func nixSubPackages(root, module, file string) ([]string, error) {
@@ -187,7 +191,7 @@ func nixSubPackages(root, module, file string) ([]string, error) {
 		return nil, fmt.Errorf("%s names no subPackages", file)
 	}
 	var out []string
-	for _, q := range regexp.MustCompile(`"([^"]+)"`).FindAllSubmatch(m[1], -1) {
+	for _, q := range quoted.FindAllSubmatch(m[1], -1) {
 		out = append(out, module+"/"+string(q[1]))
 	}
 	if len(out) == 0 {
@@ -209,7 +213,7 @@ func (reg *registry) addProtocols(root string) error {
 	}
 	for name := range reg.Protocols.SPDX {
 		if !slices.Contains(files, filepath.Join(root, reg.Protocols.Dir, name)) {
-			return fmt.Errorf("packaging/licenses.json names the protocol %s, which %s does not hold", name, reg.Protocols.Dir)
+			return fmt.Errorf("%s names the protocol %s, which %s does not hold", registryFile, name, reg.Protocols.Dir)
 		}
 	}
 	for _, f := range files {
@@ -311,7 +315,7 @@ func linked(root, module string, reg registry, mains, extra []string) (map[strin
 		case ok:
 			used[key] = use{key, modDir}
 		case mod != module:
-			return nil, fmt.Errorf("the package %s of the module %s has no licence in packaging/licenses.json", pkg, mod)
+			return nil, fmt.Errorf("the package %s of the module %s has no licence in %s", pkg, mod, registryFile)
 		}
 		if mod != module {
 			continue
@@ -323,7 +327,7 @@ func linked(root, module string, reg registry, mains, extra []string) (map[strin
 		for _, x := range xmls {
 			k := protocolKey(x)
 			if _, ok := reg.Licenses[k]; !ok {
-				return nil, fmt.Errorf("%s is generated from %s, which packaging/licenses.json's protocols do not hold", pkg, x)
+				return nil, fmt.Errorf("%s is generated from %s, which %s's protocols do not hold", pkg, x, registryFile)
 			}
 			used[k] = use{k, root}
 		}
@@ -331,7 +335,7 @@ func linked(root, module string, reg registry, mains, extra []string) (map[strin
 	for _, e := range extra {
 		key, ok := keyOf(reg, e)
 		if !ok {
-			return nil, fmt.Errorf("%s, which the package ships, has no licence in packaging/licenses.json", e)
+			return nil, fmt.Errorf("%s, which the package ships, has no licence in %s", e, registryFile)
 		}
 		used[key] = use{key, root}
 	}
@@ -424,7 +428,7 @@ func debianCopyright(head []byte, reg registry, used map[string]use) ([]byte, er
 		}
 		if len(holders) == 0 {
 			if e.Copyright == "" {
-				return nil, fmt.Errorf("%s states no copyright: give one in packaging/licenses.json", key)
+				return nil, fmt.Errorf("%s states no copyright: give one in %s", key, registryFile)
 			}
 			holders = []string{e.Copyright}
 		}
@@ -541,12 +545,12 @@ func checkTree(root, module string, reg registry) error {
 			continue
 		}
 		if !listed[p] {
-			errs = append(errs, fmt.Errorf("the licence file %s is in no entry of packaging/licenses.json", p))
+			errs = append(errs, fmt.Errorf("the licence file %s is in no entry of %s", p, registryFile))
 		}
 	}
 	for _, d := range sortedKeys(dirs) {
 		if _, ok := reg.Licenses[module+"/"+d]; !ok {
-			errs = append(errs, fmt.Errorf("the third-party directory %s has no licence in packaging/licenses.json", d))
+			errs = append(errs, fmt.Errorf("the third-party directory %s has no licence in %s", d, registryFile))
 		}
 	}
 	return errors.Join(errs...)
