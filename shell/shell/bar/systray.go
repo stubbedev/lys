@@ -491,7 +491,7 @@ func newSystray(ctx ModuleContext) (Module, error) {
 	m.reads.on(ticks, stop)
 	ctx.Go(func() {
 		<-ctx.gen.ended()
-		m.onLoop(m.retire)
+		m.ctx.onLoop(m.retire)
 	})
 	return m, nil
 }
@@ -537,18 +537,6 @@ func (m *systrayModule) forgetImage(id render.ImageID) {
 	case m.ctx.App != nil:
 		m.ctx.App.ForgetImage(id)
 	}
-}
-
-// onLoop runs fn on the event loop even once the generation retired,
-// which ctx.Invoke skips.
-func (m *systrayModule) onLoop(fn func()) {
-	if m.ctx.App == nil {
-		headlessLoop.Lock()
-		defer headlessLoop.Unlock()
-		fn()
-		return
-	}
-	m.ctx.App.Invoke(fn)
 }
 
 // retire releases the wanted pixmap size and forgets every raster as
