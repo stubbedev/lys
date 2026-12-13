@@ -58,33 +58,52 @@ func parseLoginName(s string, taken []string) (accounts.Login, error) {
 	return login, nil
 }
 
-func parseNewAccount(full, login string, kind accounts.Kind, password, confirm []byte, taken []string) (accounts.Create, error) {
-	if !slices.Contains(accounts.Kinds, kind) {
-		return accounts.Create{}, fmt.Errorf("settings: %s", kind)
+// accountForm is what an account's dialog was filled in with.
+type accountForm struct {
+	fullName string
+	kind     accounts.Kind
+	password typedPassword
+}
+
+// typedPassword is a password as typed twice.
+type typedPassword struct {
+	password, repeat []byte
+}
+
+func (p typedPassword) typed() bool { return len(p.password) != 0 || len(p.repeat) != 0 }
+
+func (p typedPassword) hash() (accounts.Hash, error) {
+	if string(p.password) != string(p.repeat) {
+		return "", errPasswordDiffs
+	}
+	return accounts.HashPassword(p.password), nil
+}
+
+func (p typedPassword) wipe() {
+	clear0(p.password)
+	clear0(p.repeat)
+}
+
+func parseNewAccount(f accountForm, login string, taken []string) (accounts.Create, error) {
+	if !slices.Contains(accounts.Kinds, f.kind) {
+		return accounts.Create{}, fmt.Errorf("settings: %s", f.kind)
 	}
 	name, err := parseLoginName(login, taken)
 	if err != nil {
 		return accounts.Create{}, err
 	}
-	real, err := accounts.ParseRealName(full)
+	real, err := accounts.ParseRealName(f.fullName)
 	if err != nil {
 		return accounts.Create{}, err
 	}
-	if len(password) == 0 {
+	if len(f.password.password) == 0 {
 		return accounts.Create{}, errPasswordEmpty
 	}
-	hash, err := hashPassword(password, confirm)
+	hash, err := f.password.hash()
 	if err != nil {
 		return accounts.Create{}, err
 	}
-	return accounts.Create{Login: name, RealName: real, Kind: kind, Hash: hash}, nil
-}
-
-func hashPassword(password, confirm []byte) (accounts.Hash, error) {
-	if string(password) != string(confirm) {
-		return "", errPasswordDiffs
-	}
-	return accounts.HashPassword(password), nil
+	return accounts.Create{Login: name, RealName: real, Kind: f.kind, Hash: hash}, nil
 }
 
 // passwordPair is a password asked for twice, with the strength meter.
@@ -104,8 +123,8 @@ func (p *usersPanel) newPasswordPair(into *widget.ItemGroup, passwordKey, confir
 }
 
 // take is what the entries hold, for the caller to wipe once used.
-func (pp passwordPair) take() (password, repeat []byte) {
-	return []byte(pp.password.Text()), []byte(pp.repeat.Text())
+func (pp passwordPair) take() typedPassword {
+	return typedPassword{password: []byte(pp.password.Text()), repeat: []byte(pp.repeat.Text())}
 }
 
 func (pp passwordPair) clear() {
@@ -210,10 +229,9 @@ func (p *usersPanel) addUser(f *addUserForm, done func()) {
 		f.messages.Error(locale.T().Get("settings-users-add-failed"), err, nil)
 		return
 	}
-	password, repeat := f.take()
-	account, err := parseNewAccount(f.full.Text(), f.login.Text(), kind, password, repeat, p.taken)
-	clear0(password)
-	clear0(repeat)
+	password := f.take()
+	account, err := parseNewAccount(accountForm{fullName: f.full.Text(), kind: kind, password: password}, f.login.Text(), p.taken)
+	password.wipe()
 	if err != nil {
 		sayAccountProblem(f.messages, err, f.login.Text(), "settings-users-add-failed")
 		return

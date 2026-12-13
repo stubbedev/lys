@@ -27,7 +27,7 @@ func TestALoginNameMustBeFree(t *testing.T) {
 }
 
 func TestANewAccountHoldsAHashOfItsPasswordAndNeverThePassword(t *testing.T) {
-	a, err := parseNewAccount("  Zoë Smith ", "zoe", accounts.Admin, []byte("pw-9"), []byte("pw-9"), nil)
+	a, err := parseNewAccount(accountForm{fullName: "  Zoë Smith ", kind: accounts.Admin, password: typedPassword{[]byte("pw-9"), []byte("pw-9")}}, "zoe", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,11 +48,11 @@ func TestANewAccountHoldsAHashOfItsPasswordAndNeverThePassword(t *testing.T) {
 		{"Zoe", accounts.Standard, "a", "a", accounts.ErrLoginStart},
 		{"bob", accounts.Standard, "a", "a", errLoginTaken},
 	} {
-		if _, err := parseNewAccount("", c.login, c.kind, []byte(c.pw), []byte(c.confirm), []string{"bob"}); !errors.Is(err, c.want) {
+		if _, err := parseNewAccount(accountForm{kind: c.kind, password: typedPassword{[]byte(c.pw), []byte(c.confirm)}}, c.login, []string{"bob"}); !errors.Is(err, c.want) {
 			t.Errorf("%+v: %v", c, err)
 		}
 	}
-	if _, err := parseNewAccount("", "zoe", 7, []byte("a"), []byte("a"), nil); err == nil {
+	if _, err := parseNewAccount(accountForm{kind: 7, password: typedPassword{[]byte("a"), []byte("a")}}, "zoe", nil); err == nil {
 		t.Error("an account kind lys does not define was taken")
 	}
 }

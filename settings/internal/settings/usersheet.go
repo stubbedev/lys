@@ -13,7 +13,8 @@ import (
 
 const responseRemove = "remove"
 
-func parseAccountEdit(u accounts.Account, full string, kind accounts.Kind, password, confirm []byte) (*accounts.Edit, error) {
+func parseAccountEdit(u accounts.Account, f accountForm) (*accounts.Edit, error) {
+	kind := f.kind
 	if !slices.Contains(accounts.Kinds, kind) {
 		return nil, fmt.Errorf("settings: %s", kind)
 	}
@@ -21,7 +22,7 @@ func parseAccountEdit(u accounts.Account, full string, kind accounts.Kind, passw
 	if err != nil {
 		return nil, err
 	}
-	name, err := accounts.ParseRealName(full)
+	name, err := accounts.ParseRealName(f.fullName)
 	if err != nil {
 		return nil, err
 	}
@@ -33,8 +34,8 @@ func parseAccountEdit(u accounts.Account, full string, kind accounts.Kind, passw
 	if kind != u.Kind {
 		edit.Kind, changed = &kind, true
 	}
-	if len(password) != 0 || len(confirm) != 0 {
-		hash, err := hashPassword(password, confirm)
+	if f.password.typed() {
+		hash, err := f.password.hash()
 		if err != nil {
 			return nil, err
 		}
@@ -121,10 +122,9 @@ func (p *usersPanel) editUser(f *userSheet, done func()) {
 		f.messages.Error(locale.T().Get("settings-users-edit-failed"), err, nil)
 		return
 	}
-	password, repeat := f.take()
-	edit, err := parseAccountEdit(f.user, f.full.Text(), kind, password, repeat)
-	clear0(password)
-	clear0(repeat)
+	password := f.take()
+	edit, err := parseAccountEdit(f.user, accountForm{fullName: f.full.Text(), kind: kind, password: password})
+	password.wipe()
 	if err != nil {
 		sayAccountProblem(f.messages, err, f.user.Name, "settings-users-edit-failed")
 		return

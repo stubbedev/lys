@@ -16,30 +16,30 @@ import (
 func TestAnAccountEditAsksOnlyWhatDiffers(t *testing.T) {
 	bobAccount := accounts.Account{Kind: accounts.Standard}
 	bobAccount.Name, bobAccount.FullName = "bob", "Bob"
-	if e, err := parseAccountEdit(bobAccount, " Bob ", accounts.Standard, nil, nil); err != nil || e != nil {
+	if e, err := parseAccountEdit(bobAccount, accountForm{fullName: " Bob ", kind: accounts.Standard}); err != nil || e != nil {
 		t.Fatalf("an unchanged sheet asks %#v, %v", e, err)
 	}
-	e, err := parseAccountEdit(bobAccount, "  Bob Builder ", accounts.Admin, nil, nil)
+	e, err := parseAccountEdit(bobAccount, accountForm{fullName: "  Bob Builder ", kind: accounts.Admin})
 	if err != nil || e.Login != "bob" || *e.RealName != "Bob Builder" || *e.Kind != accounts.Admin || e.Hash != nil {
 		t.Fatalf("no password reads %#v, %v; want the trimmed name and kind and no hash", e, err)
 	}
-	e, err = parseAccountEdit(bobAccount, "Bob", accounts.Standard, []byte("hunter2"), []byte("hunter2"))
+	e, err = parseAccountEdit(bobAccount, accountForm{fullName: "Bob", kind: accounts.Standard, password: typedPassword{[]byte("hunter2"), []byte("hunter2")}})
 	if err != nil || e.RealName != nil || e.Kind != nil {
 		t.Fatalf("a password alone asks %#v, %v", e, err)
 	}
 	if ok, verr := shacrypt.Verify([]byte("hunter2"), string(*e.Hash)); !ok || verr != nil || strings.Contains(string(*e.Hash), "hunter2") {
 		t.Fatalf("a new password reads %v, %v", ok, verr)
 	}
-	if _, err := parseAccountEdit(bobAccount, "Bob", accounts.Standard, []byte("a"), []byte("b")); !errors.Is(err, errPasswordDiffs) {
+	if _, err := parseAccountEdit(bobAccount, accountForm{fullName: "Bob", kind: accounts.Standard, password: typedPassword{[]byte("a"), []byte("b")}}); !errors.Is(err, errPasswordDiffs) {
 		t.Errorf("differing passwords: %v, want %v", err, errPasswordDiffs)
 	}
-	if _, err := parseAccountEdit(bobAccount, "Bob", accounts.Standard, nil, []byte("b")); !errors.Is(err, errPasswordDiffs) {
+	if _, err := parseAccountEdit(bobAccount, accountForm{fullName: "Bob", kind: accounts.Standard, password: typedPassword{nil, []byte("b")}}); !errors.Is(err, errPasswordDiffs) {
 		t.Errorf("a repetition alone: %v, want %v", err, errPasswordDiffs)
 	}
-	if _, err := parseAccountEdit(bobAccount, "Bob", 7, nil, nil); err == nil {
+	if _, err := parseAccountEdit(bobAccount, accountForm{fullName: "Bob", kind: 7}); err == nil {
 		t.Error("an account kind lys does not define was taken")
 	}
-	if _, err := parseAccountEdit(bobAccount, "Bob:0", accounts.Standard, nil, nil); !errors.Is(err, accounts.ErrRealName) {
+	if _, err := parseAccountEdit(bobAccount, accountForm{fullName: "Bob:0", kind: accounts.Standard}); !errors.Is(err, accounts.ErrRealName) {
 		t.Errorf("a name with a colon: %v", err)
 	}
 }
