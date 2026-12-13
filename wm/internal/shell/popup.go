@@ -40,6 +40,7 @@ type popupParent interface {
 	children() *[]*Popup
 	root() PopupRoot
 	offset() image.Point
+	popup() *Popup
 }
 
 type Popup struct {
@@ -104,11 +105,10 @@ func (p *Popup) adopt(parent popupParent) {
 }
 
 func (p *Popup) parentPopup() *Popup {
-	xs, ok := p.parent.(*XdgSurface)
-	if !ok {
+	if p.parent == nil {
 		return nil
 	}
-	return xs.popup()
+	return p.parent.popup()
 }
 
 func (p *Popup) Root() PopupRoot {

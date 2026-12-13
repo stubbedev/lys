@@ -142,6 +142,10 @@ func (l *LayerSurface) offset() image.Point {
 	return image.Point{}
 }
 
+func (*LayerSurface) popup() *Popup {
+	return nil
+}
+
 func (l *LayerSurface) Configure(size image.Point) error {
 	if last, sent := l.configures.last(); l.closed || l.destroyed || !l.life.initialSent() || (sent && last == size) {
 		return nil
