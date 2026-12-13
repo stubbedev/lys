@@ -536,7 +536,7 @@ func (o Options) serveGreeter(conn net.Conn, r greeterRequests, underWay func(bo
 	defer close(done)
 	requests := greeterRequestsFrom(conn, done)
 	var l *authenticating
-	state := endedLogin
+	state := loginState{stage: endedLogin}
 	user, existing := "", ""
 	asksInput, busy := false, false
 	mark := func(b bool) {
@@ -569,11 +569,11 @@ func (o Options) serveGreeter(conn net.Conn, r greeterRequests, underWay func(bo
 				if l != nil {
 					l.cancel()
 				}
-				l, user, existing, state = nil, req.Username, "", endedLogin
+				l, user, existing, state = nil, req.Username, "", loginState{stage: endedLogin}
 				mark(false)
 				if r.existing(req.Username) {
 					log.Printf("dm: %s already has a session: the greeter switches to it", req.Username)
-					existing, state = req.Username, authenticatedLogin
+					existing, state = req.Username, loginState{stage: authenticatedLogin}
 					mark(true)
 					if err := auth.WriteGreetdSuccess(conn); err != nil {
 						return nil, err
@@ -587,14 +587,12 @@ func (o Options) serveGreeter(conn net.Conn, r greeterRequests, underWay func(bo
 					}
 					continue
 				}
-				l, state = authenticate(w), workingLogin
+				l, state = authenticate(w), loginState{stage: workingLogin}
 			case auth.GreetdPostResponse:
 				switch {
-				case state == authenticatedEarly:
-					state = authenticatedLogin
-				case state == endedEarly:
-					state = endedLogin
-				case l == nil || state != awaitingAnswer:
+				case state.unanswered:
+					state.unanswered = false
+				case l == nil || !state.awaiting():
 					if err := auth.WriteGreetdError(conn, "no login is waiting for an answer"); err != nil {
 						return nil, err
 					}
@@ -603,13 +601,13 @@ func (o Options) serveGreeter(conn net.Conn, r greeterRequests, underWay func(bo
 					if err := l.w.ch.send(request{Op: opAnswer, Answer: req.Response}); err != nil {
 						return nil, err
 					}
-					state = workingLogin
+					state = loginState{stage: workingLogin}
 				}
 			case auth.GreetdCancelSession:
 				if l != nil {
 					l.cancel()
 				}
-				l, state, existing = nil, endedLogin, ""
+				l, state, existing = nil, loginState{stage: endedLogin}, ""
 				mark(false)
 				if err := auth.WriteGreetdSuccess(conn); err != nil {
 					return nil, err
@@ -625,7 +623,7 @@ func (o Options) serveGreeter(conn net.Conn, r greeterRequests, underWay func(bo
 				if l != nil {
 					if err := l.w.prepare(req.Cmd, req.Env); err != nil {
 						l.cancel()
-						l, state = nil, endedLogin
+						l, state = nil, loginState{stage: endedLogin}
 						mark(false)
 						if err := auth.WriteGreetdError(conn, err.Error()); err != nil {
 							return nil, err
@@ -687,29 +685,32 @@ func greeterRequestsFrom(conn net.Conn, done <-chan struct{}) <-chan greeterRequ
 	return out
 }
 
-// loginState is where a login stands after its worker's last event.
-type loginState int
+type loginStage uint8
 
 const (
 	// awaitingAnswer: a prompt is with the greeter.
-	awaitingAnswer loginState = iota
+	awaitingAnswer loginStage = iota
 	workingLogin
 	authenticatedLogin
-	authenticatedEarly
 	// endedLogin: the login failed and its worker is gone.
 	endedLogin
-	endedEarly
 )
 
-func (s loginState) authenticated() bool { return s == authenticatedLogin || s == authenticatedEarly }
+type loginState struct {
+	stage      loginStage
+	unanswered bool
+}
 
-func (s loginState) ended() bool { return s == endedLogin || s == endedEarly }
+func (s loginState) awaiting() bool { return s.stage == awaitingAnswer }
 
-func (s loginState) outcome(replied, early loginState) loginState {
-	if s == awaitingAnswer {
-		return early
-	}
-	return replied
+func (s loginState) working() bool { return s.stage == workingLogin }
+
+func (s loginState) authenticated() bool { return s.stage == authenticatedLogin }
+
+func (s loginState) ended() bool { return s.stage == endedLogin }
+
+func (s loginState) settle(stage loginStage) loginState {
+	return loginState{stage: stage, unanswered: s.awaiting()}
 }
 
 type authenticating struct {
@@ -760,25 +761,25 @@ func (w *worker) authEvents(stop <-chan struct{}) <-chan workerEvent {
 func relay(conn net.Conn, l *authenticating, state loginState, we workerEvent) (loginState, error) {
 	if we.err != nil {
 		l.cancel()
-		return state.outcome(endedLogin, endedEarly), auth.WriteGreetdError(conn, "the login ended: "+we.err.Error())
+		return state.settle(endedLogin), auth.WriteGreetdError(conn, "the login ended: "+we.err.Error())
 	}
 	switch ev := we.ev; ev.Kind {
 	case evPrompt:
-		if ev.Prompt == nil || state != workingLogin {
+		if ev.Prompt == nil || !state.working() {
 			l.cancel()
-			return endedLogin, fmt.Errorf("dm: a prompt event %+v while the login stands at %d", ev.Prompt, state)
+			return loginState{stage: endedLogin}, fmt.Errorf("dm: a prompt event %+v while the login stands at %+v", ev.Prompt, state)
 		}
-		return awaitingAnswer, auth.WriteGreetdPrompt(conn, *ev.Prompt)
+		return loginState{stage: awaitingAnswer}, auth.WriteGreetdPrompt(conn, *ev.Prompt)
 	case evFingerprint:
 		return state, auth.WriteGreetdFingerprint(conn, ev.Fingerprint)
 	case evAuthenticated:
-		return state.outcome(authenticatedLogin, authenticatedEarly), auth.WriteGreetdSuccess(conn)
+		return state.settle(authenticatedLogin), auth.WriteGreetdSuccess(conn)
 	case evFailed:
 		l.end()
-		return state.outcome(endedLogin, endedEarly), auth.WriteGreetdAuthFailure(conn, ev.Text)
+		return state.settle(endedLogin), auth.WriteGreetdAuthFailure(conn, ev.Text)
 	default:
 		l.cancel()
-		return endedLogin, fmt.Errorf("dm: unexpected event %q while authenticating", ev.Kind)
+		return loginState{stage: endedLogin}, fmt.Errorf("dm: unexpected event %q while authenticating", ev.Kind)
 	}
 }
 

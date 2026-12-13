@@ -1028,3 +1028,14 @@ func TestTheGreeterStopsForTheReasonItsRunEnded(t *testing.T) {
 		}
 	}
 }
+
+func TestALoginSettledUnderAPromptStillOwesTheGreetersAnswer(t *testing.T) {
+	for _, stage := range []loginStage{authenticatedLogin, endedLogin} {
+		if got := (loginState{stage: awaitingAnswer}).settle(stage); got != (loginState{stage: stage, unanswered: true}) {
+			t.Errorf("settled at %d under a prompt: %+v", stage, got)
+		}
+		if got := (loginState{stage: workingLogin}).settle(stage); got != (loginState{stage: stage}) {
+			t.Errorf("settled at %d while working: %+v", stage, got)
+		}
+	}
+}
