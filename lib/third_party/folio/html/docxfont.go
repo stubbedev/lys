@@ -44,13 +44,22 @@ func (c *docx) readEmbeddedFonts() {
 				continue
 			}
 			c.fonts[part] = key
-			style := "normal"
-			if e.italic {
-				style = "italic"
-			}
-			c.sheet.WriteString(`@font-face{font-family:` + cssFamily(name) + `;src:url("` + part + `");font-weight:` + e.weight + `;font-style:` + style + "}\n")
+			c.sheet.WriteString(fontFaceRule(name, part, e.weight == "700", e.italic))
 		}
 	}
+}
+
+// fontFaceRule is a @font-face rule declaring the font part at part a
+// face of the family name, bold and italic as they say.
+func fontFaceRule(name, part string, bold, italic bool) string {
+	weight, style := "400", "normal"
+	if bold {
+		weight = "700"
+	}
+	if italic {
+		style = "italic"
+	}
+	return `@font-face{font-family:` + cssFamily(name) + `;src:url("` + part + `");font-weight:` + weight + `;font-style:` + style + "}\n"
 }
 
 // odttfKey is the key an obfuscated embedded font is scrambled with, as

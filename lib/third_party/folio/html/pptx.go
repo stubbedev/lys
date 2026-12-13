@@ -44,7 +44,10 @@ type pptx struct {
 	defaultText *xnode
 	media       map[string]string
 	pages       map[string][]byte
-	sheet       []byte
+	// fonts are the Embedded OpenType font parts the presentation
+	// embeds.
+	fonts map[string]bool
+	sheet []byte
 	// themes are the themes of the slide masters, by master part, and
 	// th the theme of the slide being written, its colour map applied.
 	themes map[string]ooxmlTheme
@@ -60,7 +63,7 @@ func openPPTX(o *ooxml) (*Document, error) {
 		return nil, err
 	}
 	c := &pptx{o: o, w: 960, h: 720, place: map[string]map[string]*xnode{},
-		media: map[string]string{}, pages: map[string][]byte{}}
+		media: map[string]string{}, pages: map[string][]byte{}, fonts: map[string]bool{}}
 	c.defaultText = root.child("defaultTextStyle")
 	if sz := root.child("sldSz"); sz != nil {
 		if v := emu(sz.at("cx")); v > 0 {
@@ -84,7 +87,7 @@ func openPPTX(o *ooxml) (*Document, error) {
 		return nil, fmt.Errorf("%w: the presentation has no slides", ErrInvalid)
 	}
 
-	c.sheet = slidesSheet(c.w, c.h)
+	c.sheet = append(slidesSheet(c.w, c.h), c.embeddedFonts(root)...)
 
 	d := &Document{kind: KindPPTX, sections: map[string]LayoutOptions{}}
 	d.natural = LayoutOptions{Width: float32(c.w), Height: float32(c.h)}
@@ -115,9 +118,46 @@ func openPPTX(o *ooxml) (*Document, error) {
 		if _, ok := c.media[p]; ok {
 			return o.read(p)
 		}
+		if c.fonts[p] {
+			b, err := o.read(p)
+			if err != nil {
+				return nil, err
+			}
+			return eotFont(b)
+		}
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, p)
 	}
 	return d, nil
+}
+
+// pptxMaxFonts bounds the embedded font faces a presentation lists that
+// are read.
+const pptxMaxFonts = 64
+
+// embeddedFonts are the @font-face rules of the faces the presentation
+// embeds (embeddedFontLst): each face of each font, its regular, bold,
+// italic and bold italic parts, Embedded OpenType fonts (.fntdata) kept
+// to read back as their font programs.
+func (c *pptx) embeddedFonts(root *xnode) string {
+	var b strings.Builder
+	for _, f := range root.child("embeddedFontLst").all("embeddedFont") {
+		name := f.child("font").at("typeface")
+		if name == "" {
+			continue
+		}
+		for _, face := range [...]struct {
+			name         string
+			bold, italic bool
+		}{{"regular", false, false}, {"bold", true, false}, {"italic", false, true}, {"boldItalic", true, true}} {
+			part := c.o.target("ppt/presentation.xml", f.child(face.name).rel("id"))
+			if part == "" || !c.o.has(part) || len(c.fonts) >= pptxMaxFonts {
+				continue
+			}
+			c.fonts[part] = true
+			b.WriteString(fontFaceRule(name, part, face.bold, face.italic))
+		}
+	}
+	return b.String()
 }
 
 // slidesSheet is the stylesheet of a presentation's slides, w by h.
