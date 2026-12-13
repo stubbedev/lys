@@ -1297,3 +1297,5 @@ func (l *RichLabel) AccessibleLevel() int { return l.level }
 func (l *RichLabel) HitTest(p Point) Widget {
 	return l.HitLeaf(l, p)
 }
+
+func (l *RichLabel) hoverState() style.State { return stateIf(l.hoverValid, style.Hover) }

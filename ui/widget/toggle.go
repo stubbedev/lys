@@ -529,3 +529,9 @@ func (s *Spacer) HitTest(Point) Widget { return nil }
 
 // appendStyleKids is the knob (styleKids).
 func (s *Switch) appendStyleKids(buf []Widget) []Widget { return append(buf, &s.knob) }
+
+func (s *Switch) hoverState() style.State { return stateIf(s.On(), style.Checked) }
+
+func (c *CheckButton) hoverState() style.State {
+	return stateIf(c.Checked(), style.Checked) | stateIf(c.Inconsistent(), style.Indeterminate)
+}

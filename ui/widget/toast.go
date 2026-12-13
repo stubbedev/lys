@@ -469,3 +469,5 @@ func (t *Toast) CursorName() string {
 	}
 	return ""
 }
+
+func (t *Toast) hoverState() style.State { return stateIf(t.hovered, style.Hover) }

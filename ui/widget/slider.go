@@ -564,3 +564,7 @@ func (l *SliderLook) KnobSize() Size {
 func (l *SliderLook) TroughThickness() int {
 	return l.slider.troughThickness()
 }
+
+func (s *Slider) hoverState() style.State {
+	return stateIf(s.hovered, style.Hover) | stateIf(s.Pressed, style.Active)
+}

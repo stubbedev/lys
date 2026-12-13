@@ -813,3 +813,5 @@ func (n *Notebook) KeyAction(a KeyAction, mods Mods) {
 		n.selectIndex((n.selected + 1) % len(n.tabs))
 	}
 }
+
+func (p *notebookTabPart) hoverState() style.State { return stateIf(p.hovered, style.Hover) }

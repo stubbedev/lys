@@ -889,3 +889,7 @@ func (m *Menu) CursorName() string {
 	}
 	return ""
 }
+
+func (m *Menu) hoverState() style.State { return stateIf(m.hovered >= 0, style.Hover) }
+
+func (r *menuRow) hoverState() style.State { return stateIf(r.hovered, style.Hover) }

@@ -1616,3 +1616,7 @@ func (s *Scroll) paintGlow(cv *render.Canvas) {
 
 // CursorName asks for no shape of its own: only part of it is clickable.
 func (*Scroll) CursorName() string { return "" }
+
+func (s *Scroll) hoverState() style.State {
+	return stateIf(s.hovered, style.Hover) | stateIf(s.dragV || s.dragH, style.Active)
+}

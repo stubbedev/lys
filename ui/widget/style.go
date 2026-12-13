@@ -1979,86 +1979,29 @@ func SetStyleRoot(w Widget) {
 // parentNodeOf returns the node behind n's recorded parent.
 func parentNodeOf(n *node) *node { return n.parentNode }
 
-// hoverStateTeller is a widget that carries its hover and press state
-// in fields of its own, wrappers of a Button included: a widget built
-// on a Button holds the same fields, so the teller sees them wherever
-// the widget is embedded.
+// hoverStateTeller is a widget that carries its hover and press
+// visuals in fields of its own, so the plain fields the router drives
+// stay the one source of truth for :hover and :active, plus the
+// intrinsic :checked of toggles. A widget embedding one, a wrapper of
+// a Button say, holds the same fields, so the teller sees them
+// wherever the widget is embedded.
 type hoverStateTeller interface {
 	hoverState() style.State
 }
 
-// hoverActiveOf reads the hover and press visuals a widget tracks in
-// its own fields, so the plain fields the router drives stay the one
-// source of truth for :hover and :active, plus the intrinsic :checked
-// of toggles.
+// stateIf is s when on holds, else no state.
+func stateIf(on bool, s style.State) style.State {
+	if on {
+		return s
+	}
+	return 0
+}
+
 func hoverActiveOf(w Widget) style.State {
-	var s style.State
 	if h, ok := w.(hoverStateTeller); ok {
-		s |= h.hoverState()
+		return h.hoverState()
 	}
-	switch t := w.(type) {
-	case *Dropdown:
-		if t.hovered {
-			s |= style.Hover
-		}
-	case *Expander:
-		if t.hovered {
-			s |= style.Hover
-		}
-	case *Menu:
-		if t.hovered >= 0 {
-			s |= style.Hover
-		}
-	case *menuRow:
-		if t.hovered {
-			s |= style.Hover
-		}
-	case *notebookTabPart:
-		if t.hovered {
-			s |= style.Hover
-		}
-	case *Paned:
-		if t.hovered {
-			s |= style.Hover
-		}
-		if t.pressed {
-			s |= style.Active
-		}
-	case *RichLabel:
-		if t.hoverValid {
-			s |= style.Hover
-		}
-	case *Scroll:
-		if t.hovered {
-			s |= style.Hover
-		}
-		if t.dragV || t.dragH {
-			s |= style.Active
-		}
-	case *Slider:
-		if t.hovered {
-			s |= style.Hover
-		}
-		if t.Pressed {
-			s |= style.Active
-		}
-	case *Toast:
-		if t.hovered {
-			s |= style.Hover
-		}
-	case *Switch:
-		if t.On() {
-			s |= style.Checked
-		}
-	case *CheckButton:
-		if t.Checked() {
-			s |= style.Checked
-		}
-		if t.Inconsistent() {
-			s |= style.Indeterminate
-		}
-	}
-	return s
+	return 0
 }
 
 // style returns the widget's computed style — the paint path's entry

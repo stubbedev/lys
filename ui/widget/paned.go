@@ -429,3 +429,7 @@ func (p *Paned) CursorName() string {
 	}
 	return "col-resize"
 }
+
+func (p *Paned) hoverState() style.State {
+	return stateIf(p.hovered, style.Hover) | stateIf(p.pressed, style.Active)
+}
