@@ -8,15 +8,16 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/lib/buildinfo"
 
 	"github.com/stubbedev/lys/shell/internal/cli"
 )
 
 // rootCommand is the CLI: the subcommands in the order help and
-// completions list them.
-func rootCommand() *cli.Command {
-	return &cli.Command{
+// completions list them, the icons commands working through icons.
+func rootCommand(icons iconManager) *cli.Command {
+	root := &cli.Command{
 		Name:    "lys-shell",
 		About:   "Wayland services CLI",
 		Version: buildinfo.Version(),
@@ -24,7 +25,7 @@ func rootCommand() *cli.Command {
 			audioCommand(),
 			brightnessCommand(),
 			configCommand(),
-			iconsCommand(),
+			iconsCommand(icons),
 			mediaCommand(),
 			notifyCommand(),
 			panelCommand(),
@@ -43,21 +44,22 @@ func rootCommand() *cli.Command {
 			toastCommand(),
 			portalCommand(),
 			shellCommand(),
-			completionsCommand(),
 		},
 	}
+	root.Subcommands = append(root.Subcommands, completionsCommand(root))
+	return root
 }
 
 func main() {
-	os.Exit(run(os.Args, cli.StdOutput()))
+	os.Exit(run(os.Args, cli.StdOutput(), rootCommand(icons.NewManager)))
 }
 
 // run is main without the process exit. Invoked as `rofi` (a symlink
 // or hardlink), the whole argument vector is rofi-style launcher flags.
-func run(argv []string, out cli.Output) int {
+func run(argv []string, out cli.Output, root *cli.Command) int {
 	args := argv[1:]
 	if len(argv) > 0 && filepath.Base(argv[0]) == "rofi" {
 		args = append([]string{"launcher"}, args...)
 	}
-	return cli.Run(withCLIMode(rootCommand()), args, out)
+	return cli.Run(withCLIMode(root), args, out)
 }

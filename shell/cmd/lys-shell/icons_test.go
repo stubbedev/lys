@@ -93,16 +93,16 @@ func TestIconsInstallAndSync(t *testing.T) {
 		icons.Lucide.CDNURL("bell"):       svg,
 		icons.SimpleIcons.CDNURL("gmail"): svg,
 	})
-	newIconManager = func() (*icons.Manager, error) {
+	var fromCDN iconManager = func() (*icons.Manager, error) {
 		r, err := icons.NewRegistry()
 		if err != nil {
 			return nil, err
 		}
 		return icons.NewManagerWith(r, cdn.Client()), nil
 	}
-	t.Cleanup(func() { newIconManager = icons.NewManager })
+	commands := rootCommand(fromCDN)
 
-	stdout, stderr, code := runCaptured(t, false, "icons", "install", "tabler", "home", "gone")
+	stdout, stderr, code := runCapturedOn(t, commands, false, "icons", "install", "tabler", "home", "gone")
 	if code != 0 || stdout != "Installed: tb-home-symbolic\n" ||
 		stderr != "Failed: gone - cannot fetch icon 'gone' from cdn: HTTP 404 Not Found\n\n1 installed, 1 failed\n" {
 		t.Errorf("install: code %d\nstdout %q\nstderr %q", code, stdout, stderr)
@@ -117,7 +117,7 @@ func TestIconsInstallAndSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := len(cdn.Requested())
-	stdout, _, code = runCaptured(t, false, "icons", "sync")
+	stdout, _, code = runCapturedOn(t, commands, false, "icons", "sync")
 	if code != 0 || !strings.Contains(stdout, "Installed: ld-bell-symbolic\n") {
 		t.Errorf("sync: code %d\n%s", code, stdout)
 	}
@@ -126,7 +126,7 @@ func TestIconsInstallAndSync(t *testing.T) {
 			t.Error("sync refetched an installed icon")
 		}
 	}
-	m, _ := newIconManager()
+	m, _ := fromCDN()
 	if !m.IsInstalled("ld-bell-symbolic") {
 		t.Error("sync did not install the referenced icon")
 	}

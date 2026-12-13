@@ -35,7 +35,7 @@ const iconsSyncHelp = examplesHeader + "\n" +
 	"Useful when sharing dotfiles across machines. User-imported `cm-` icons\n" +
 	"cannot be auto-installed and are listed as skipped."
 
-func iconsCommand() *cli.Command {
+func iconsCommand(open iconManager) *cli.Command {
 	return &cli.Command{
 		Name:  "icons",
 		About: "Icon management commands",
@@ -49,7 +49,7 @@ func iconsCommand() *cli.Command {
 					{ID: "source", Required: true, Help: "Source name (run 'lys-shell icons sources' to see available sources)"},
 					{ID: "slugs", Required: true, Multiple: true, Help: "Icon slugs to install (e.g., home settings bell)"},
 				},
-				Run: iconsInstall,
+				Run: open.install,
 			},
 			{
 				Name:          "import",
@@ -59,7 +59,7 @@ func iconsCommand() *cli.Command {
 					{ID: "path", Required: true, Value: cli.Path, Help: "Path to SVG file or directory"},
 					{ID: "name", Help: "Icon name (required for single file, ignored for directory)"},
 				},
-				Run: iconsImport,
+				Run: open.importIcons,
 			},
 			{
 				Name:  "remove",
@@ -67,7 +67,7 @@ func iconsCommand() *cli.Command {
 				Args: []*cli.Arg{
 					{ID: "names", Required: true, Multiple: true, Help: "Icon names to remove (e.g., tb-home-symbolic si-firefox-symbolic)"},
 				},
-				Run: iconsRemove,
+				Run: open.remove,
 			},
 			{Name: "sources", About: "List available icon sources", Run: iconsSources},
 			{
@@ -77,7 +77,7 @@ func iconsCommand() *cli.Command {
 					{ID: "source", Short: 's', Long: "source", Value: cli.String, Help: "Filter by source prefix (e.g., tb, si, md)"},
 					{ID: "interactive", Short: 'i', Long: "interactive", Help: "Interactive fuzzy search"},
 				},
-				Run: iconsList,
+				Run: open.list,
 			},
 			{Name: "open", About: "Open the icons directory in file manager", Run: iconsOpen},
 			{
@@ -86,7 +86,7 @@ func iconsCommand() *cli.Command {
 				Args: []*cli.Arg{
 					{ID: "destination", Required: true, Value: cli.Path, Help: "Destination directory for exported icons"},
 				},
-				Run: iconsExport,
+				Run: open.export,
 			},
 			{
 				Name:          "sync",
@@ -95,7 +95,7 @@ func iconsCommand() *cli.Command {
 				Args: []*cli.Arg{
 					{ID: "dry_run", Long: "dry-run", Help: "Preview what would be installed without making changes"},
 				},
-				Run: iconsSync,
+				Run: open.sync,
 			},
 		},
 	}

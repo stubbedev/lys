@@ -22,8 +22,8 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher"
 )
 
-// newIconManager is a variable so tests can point it at a fake CDN.
-var newIconManager = icons.NewManager
+// iconManager opens the icon manager the icons commands work through.
+type iconManager func() (*icons.Manager, error)
 
 // cliError is an error whose text is printed verbatim after "Error: ".
 type cliError string
@@ -65,13 +65,13 @@ func iconsSetup(m *cli.Matches) error {
 	return nil
 }
 
-func iconsInstall(m *cli.Matches) error {
+func (open iconManager) install(m *cli.Matches) error {
 	name, _ := cli.Value[string](m, "source")
 	source, err := icons.SourceByCLIName(name)
 	if err != nil {
 		return err
 	}
-	manager, err := newIconManager()
+	manager, err := open()
 	if err != nil {
 		return err
 	}
@@ -91,9 +91,9 @@ func iconsInstall(m *cli.Matches) error {
 	return nil
 }
 
-func iconsImport(m *cli.Matches) error {
+func (open iconManager) importIcons(m *cli.Matches) error {
 	src, _ := cli.Value[string](m, "path")
-	manager, err := newIconManager()
+	manager, err := open()
 	if err != nil {
 		return err
 	}
@@ -130,9 +130,9 @@ func iconsImport(m *cli.Matches) error {
 	return nil
 }
 
-// iconsRemove stops at the first failure.
-func iconsRemove(m *cli.Matches) error {
-	manager, err := newIconManager()
+// remove stops at the first failure.
+func (open iconManager) remove(m *cli.Matches) error {
+	manager, err := open()
 	if err != nil {
 		return err
 	}
@@ -155,8 +155,8 @@ func iconsSources(m *cli.Matches) error {
 	return nil
 }
 
-func iconsList(m *cli.Matches) error {
-	manager, err := newIconManager()
+func (open iconManager) list(m *cli.Matches) error {
+	manager, err := open()
 	if err != nil {
 		return err
 	}
@@ -287,11 +287,11 @@ func iconsOpen(m *cli.Matches) error {
 	return nil
 }
 
-// iconsExport lists system icons too but copies from the user
+// export lists system icons too but copies from the user
 // directory, so those report a failed copy.
-func iconsExport(m *cli.Matches) error {
+func (open iconManager) export(m *cli.Matches) error {
 	dest, _ := cli.Value[string](m, "destination")
-	manager, err := newIconManager()
+	manager, err := open()
 	if err != nil {
 		return err
 	}
@@ -345,12 +345,12 @@ func copyFile(from, to string) error {
 	return out.Close()
 }
 
-func iconsSync(m *cli.Matches) error {
+func (open iconManager) sync(m *cli.Matches) error {
 	referenced, err := referencedIcons()
 	if err != nil {
 		return err
 	}
-	manager, err := newIconManager()
+	manager, err := open()
 	if err != nil {
 		return err
 	}
