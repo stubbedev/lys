@@ -6,7 +6,6 @@ import (
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
 	"github.com/stubbedev/lys/shell/service/screenshare"
-	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
 
 // shares is dev.stubbe.lys.ScreenShares1: the sessions streaming the
@@ -80,19 +79,13 @@ func (sh *shares) list() []screenshare.Share {
 		streams := s.cast.streams
 		s.mu.Unlock()
 		for _, st := range streams {
-			t := screenshare.Target{Name: st.target.Name}
-			switch st.target.Kind {
-			case sharepicker.TargetWindow:
+			kind := kindOf(st.target)
+			t := screenshare.Target{Kind: kind.share, Name: st.target.Name}
+			if kind.windowed {
 				if titles == nil {
 					titles = sh.titles()
 				}
-				t.Kind, t.Title = screenshare.TargetWindow, titles[st.target.Name]
-			case sharepicker.TargetRegion:
-				t.Kind = screenshare.TargetRegion
-			case sharepicker.TargetDynamic:
-				t.Kind = screenshare.TargetDynamic
-			default:
-				t.Kind = screenshare.TargetOutput
+				t.Title = titles[st.target.Name]
 			}
 			share.Targets = append(share.Targets, t)
 		}

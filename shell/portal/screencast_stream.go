@@ -162,29 +162,11 @@ func (st screenStreams) startCapture(target sharepicker.Target, cur castCursor, 
 // stream itself over the target's shared capture, which carries none, or
 // by the compositor into a region's own.
 func openTargetStream(target sharepicker.Target, cursor capture.CursorMode) (*capture.Stream, error) {
-	switch target.Kind {
-	case sharepicker.TargetWindow:
-		return capture.OpenToplevelStream(target.Name, cursor)
-	case sharepicker.TargetDynamic:
-		return capture.OpenDynamicStream(cursor)
-	case sharepicker.TargetRegion:
-		return capture.OpenRegionStream(target.Name, *regionOf(target), cursor)
-	}
-	return capture.OpenOutputStream(target.Name, cursor)
+	return kindOf(target).openStream(target, cursor)
 }
 
 // targetName names a target in the log.
-func targetName(t sharepicker.Target) string {
-	switch t.Kind {
-	case sharepicker.TargetWindow:
-		return "window " + t.Name
-	case sharepicker.TargetDynamic:
-		return "the cast target"
-	case sharepicker.TargetRegion:
-		return "a region of output " + t.Name
-	}
-	return "output " + t.Name
-}
+func targetName(t sharepicker.Target) string { return kindOf(t).describe(t) }
 
 // firstOf closes once a or b does.
 func firstOf(a, b <-chan struct{}) <-chan struct{} {
@@ -336,20 +318,11 @@ type castPointer struct {
 
 // openCastPointer follows the pointer over target's output or window.
 func openCastPointer(target sharepicker.Target) (*castPointer, error) {
-	var k *capture.Cursor
-	var err error
-	switch target.Kind {
-	case sharepicker.TargetWindow:
-		k, err = capture.OpenToplevelCursor(target.Name)
-	case sharepicker.TargetDynamic:
-		k, err = capture.OpenDynamicCursor()
-	default:
-		k, err = capture.OpenOutputCursor(target.Name)
-	}
+	p, err := kindOf(target).openCursor(target)
 	if err != nil {
 		return nil, fmt.Errorf("screencast: follow the pointer over %s: %w", target.Payload(), err)
 	}
-	return &castPointer{cursor: k, region: regionOf(target)}, nil
+	return p, nil
 }
 
 // fit places a region's pointer in its frames of width x height.
@@ -434,16 +407,6 @@ func findToplevel(c *capture.Client, id string) (capture.Toplevel, bool) {
 	return capture.Toplevel{}, false
 }
 
-// regionOf is a region target's rectangle of its output; nil for a whole
-// output.
-func regionOf(t sharepicker.Target) *image.Rectangle {
-	if t.Kind != sharepicker.TargetRegion {
-		return nil
-	}
-	r := image.Rect(int(t.X), int(t.Y), int(t.X+t.Width), int(t.Y+t.Height))
-	return &r
-}
-
 // deviceLayouts opens the device the compositor names for offered and
 // lists the layouts to probe, the compositor's modifiers the device
 // renders or exports.
@@ -524,28 +487,11 @@ func (st screenStreams) openGPU(c *capture.Client, target sharepicker.Target, cu
 // a layout is probed: an ext-image-copy session on a window or the cast
 // target, the output's capture for an output, and screencopy for a
 // region.
-func dmabufOpener(c *capture.Client, target sharepicker.Target, cursor capture.CursorMode) (func() (capture.DmabufCapture, error), copyProbe, error) {
-	switch target.Kind {
-	case sharepicker.TargetWindow:
-		t, ok := findToplevel(c, target.Name)
-		if !ok {
-			return nil, 0, fmt.Errorf("window '%s' is gone", target.Name)
-		}
-		return sessionOpener(c, t, cursor), probeImport, nil
-	case sharepicker.TargetDynamic:
-		return sessionOpener(c, capture.Dynamic{}, cursor), probeImport, nil
-	}
-	o, ok := findOutput(c, target.Name)
-	if !ok {
-		return nil, 0, fmt.Errorf("output '%s' is gone", target.Name)
-	}
-	if r := regionOf(target); r != nil {
-		return func() (capture.DmabufCapture, error) { return c.OpenRegionDmabufCapture(o, *r, cursor) }, probeFirstFrame, nil
-	}
-	return func() (capture.DmabufCapture, error) { return c.OpenOutputDmabufCapture(o, cursor) }, probeFirstFrame, nil
+func dmabufOpener(c *capture.Client, target sharepicker.Target, cursor capture.CursorMode) (dmabufOpen, copyProbe, error) {
+	return kindOf(target).openDmabuf(c, target, cursor)
 }
 
-func sessionOpener(c *capture.Client, src capture.Source, cursor capture.CursorMode) func() (capture.DmabufCapture, error) {
+func sessionOpener(c *capture.Client, src capture.Source, cursor capture.CursorMode) dmabufOpen {
 	return func() (capture.DmabufCapture, error) {
 		s, err := c.OpenDmabufSession(src, cursor)
 		if err != nil {
@@ -561,7 +507,7 @@ func sessionOpener(c *capture.Client, src capture.Source, cursor capture.CursorM
 // capture refuses — the target is shared, and the capture holds its one
 // session — takes the layouts of that capture's own session instead, which
 // the stream fills its buffers by upload into.
-func preferredDmabufFormat(open func() (capture.DmabufCapture, error), shared sharedFiller) (capture.DmabufFormat, error) {
+func preferredDmabufFormat(open dmabufOpen, shared sharedFiller) (capture.DmabufFormat, error) {
 	formats, err := probedDmabufFormats(open, shared)
 	if err != nil {
 		return capture.DmabufFormat{}, err
@@ -575,7 +521,7 @@ func preferredDmabufFormat(open func() (capture.DmabufCapture, error), shared sh
 // probedDmabufFormats are the layouts the captures open take, in their
 // preference order: from the probe, or from the target's shared capture when
 // the probe is refused the target.
-func probedDmabufFormats(open func() (capture.DmabufCapture, error), shared sharedFiller) ([]capture.DmabufFormat, error) {
+func probedDmabufFormats(open dmabufOpen, shared sharedFiller) ([]capture.DmabufFormat, error) {
 	probe, err := open()
 	if errors.Is(err, capture.ErrSourceClaimed) {
 		return shared.DmabufFormats()

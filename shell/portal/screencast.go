@@ -106,7 +106,7 @@ func newScreenCast(r requests, s *sessions, reminder castReminder, start func(sh
 func (c *screenCast) sources(targets []sharepicker.Target) (sources, error) {
 	var now sources
 	var errs []error
-	if slices.ContainsFunc(targets, func(t sharepicker.Target) bool { return t.Kind == sharepicker.TargetWindow }) {
+	if slices.ContainsFunc(targets, windowed) {
 		windows, err := c.toplevels()
 		now.windows = windows
 		errs = append(errs, err)

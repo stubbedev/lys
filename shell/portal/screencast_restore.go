@@ -244,12 +244,7 @@ func resolve(kept []restoreTarget, now sources) ([]sharepicker.Target, error) {
 	for i, k := range kept {
 		t := k.picked
 		var err error
-		switch t.Kind {
-		case sharepicker.TargetWindow:
-			t.Name, err = resolveWindow(k, now.windows)
-		case sharepicker.TargetOutput, sharepicker.TargetRegion:
-			t.Name, err = resolveOutput(k, now)
-		}
+		t.Name, err = kindOf(t).resolve(k, now)
 		if err != nil {
 			return nil, fmt.Errorf("restore %s: %w", k.picked.Payload(), err)
 		}
@@ -326,7 +321,7 @@ func describe(targets []sharepicker.Target, now sources) []restoreTarget {
 		if onOutput(t) {
 			out[i].display = now.displays[t.Name]
 		}
-		if t.Kind != sharepicker.TargetWindow {
+		if !windowed(t) {
 			continue
 		}
 		for _, w := range now.windows {

@@ -32,6 +32,7 @@ func (c *screenCast) offersDynamic() bool {
 func isDynamic(t sharepicker.Target) bool { return t.Kind == sharepicker.TargetDynamic }
 
 // onOutput reports whether t is a whole output or a region of one.
-func onOutput(t sharepicker.Target) bool {
-	return t.Kind == sharepicker.TargetOutput || t.Kind == sharepicker.TargetRegion
-}
+func onOutput(t sharepicker.Target) bool { return kindOf(t).place != nil }
+
+// windowed reports whether t is a window.
+func windowed(t sharepicker.Target) bool { return kindOf(t).windowed }

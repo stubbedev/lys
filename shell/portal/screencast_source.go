@@ -70,30 +70,23 @@ func pickerSources(types uint32, dynamic bool) sharepicker.Sources {
 
 // sourceTypeOf is the target's AvailableSourceTypes bit: a region and
 // the cast target stream as a monitor.
-func sourceTypeOf(t sharepicker.Target) uint32 {
-	if t.Kind == sharepicker.TargetWindow {
-		return sourceWindow
-	}
-	return sourceMonitor
-}
+func sourceTypeOf(t sharepicker.Target) uint32 { return kindOf(t).sourceType }
 
 // targetGeometry is the target's place in the compositor's logical
 // space: an output's, or a region's within its output; false for a
 // window, whose place the capture does not know, the cast target, which
 // moves, or an output not listed.
 func targetGeometry(t sharepicker.Target, outputs []outputGeometry) (x, y, width, height int32, ok bool) {
-	if t.Kind == sharepicker.TargetWindow || t.Kind == sharepicker.TargetDynamic {
+	place := kindOf(t).place
+	if place == nil {
 		return 0, 0, 0, 0, false
 	}
 	i := slices.IndexFunc(outputs, func(o outputGeometry) bool { return o.name == t.Name })
 	if i < 0 {
 		return 0, 0, 0, 0, false
 	}
-	o := outputs[i]
-	if t.Kind == sharepicker.TargetRegion {
-		return o.x + t.X, o.y + t.Y, t.Width, t.Height, true
-	}
-	return o.x, o.y, o.width, o.height, true
+	x, y, width, height = place(t, outputs[i])
+	return x, y, width, height, true
 }
 
 // effectiveFPS clamps the requested rate to the output's refresh
