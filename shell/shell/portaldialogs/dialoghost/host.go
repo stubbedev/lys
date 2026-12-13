@@ -210,7 +210,7 @@ func (h *Dialogs) Access(c portaldialogs.Caller, r portaldialogs.AccessRequest) 
 			}
 			answer(ok, s)
 		}
-		return h.confirm(grant, h.headerIcon(r.Icon), r.Title, detail, r.DenyLabel, r.GrantLabel, rows...)
+		return h.confirm(grant, h.headerIcon(r.Icon), consentText{title: r.Title, body: detail, decline: r.DenyLabel, grant: r.GrantLabel}, rows...)
 	})
 	if !ok {
 		return false, nil
@@ -260,7 +260,7 @@ func (h *Dialogs) Account(c portaldialogs.Caller, reason string, info portaldial
 		pictureRow.Append(choose, false)
 		pictureRow.Append(remove, false)
 		pictureRow.Append(widget.NewSpacer(0, 0), true)
-		return h.confirm(share, picture, "Share account information?", reason, "Cancel", "Share", name, pictureRow)
+		return h.confirm(share, picture, consentText{title: "Share account information?", body: reason, decline: "Cancel", grant: "Share"}, name, pictureRow)
 	})
 	if !ok {
 		return false, portaldialogs.AccountInfo{}
@@ -334,7 +334,7 @@ func (h *Dialogs) passwordEntry(placeholder string) *widget.Entry {
 func (h *Dialogs) ConfirmWallpaper(c portaldialogs.Caller, uri string) bool {
 	ok, _ := h.ask(c, func(answer func(bool, string)) *widget.Card {
 		path, _ := fileuri.Path(uri)
-		return h.confirm(answer, h.headerFile(path, wallpaperPx), "Set as wallpaper?", "", "Cancel", "Set wallpaper")
+		return h.confirm(answer, h.headerFile(path, wallpaperPx), consentText{title: "Set as wallpaper?", decline: "Cancel", grant: "Set wallpaper"})
 	})
 	return ok
 }
@@ -366,8 +366,10 @@ func (h *Dialogs) ChooseDevices(c portaldialogs.Caller, devices []portaldialogs.
 			}
 			answer(ok, s)
 		}
-		return h.confirm(allow, h.headerIcon("ld-usb-symbolic"), "Allow access to USB devices?",
-			"The app can use the devices you leave checked until you revoke it.", "Deny", "Allow", rows...)
+		return h.confirm(allow, h.headerIcon("ld-usb-symbolic"), consentText{
+			title: "Allow access to USB devices?", body: "The app can use the devices you leave checked until you revoke it.",
+			decline: "Deny", grant: "Allow",
+		}, rows...)
 	})
 	if !ok {
 		return false, nil
@@ -449,7 +451,7 @@ func (h *Dialogs) ConfirmInstall(c portaldialogs.Caller, r portaldialogs.Launche
 			}
 			answer(ok, s)
 		}
-		return h.confirm(install, h.headerBytes(r.Icon), title, body, "Cancel", "Install", extra...)
+		return h.confirm(install, h.headerBytes(r.Icon), consentText{title: title, body: body, decline: "Cancel", grant: "Install"}, extra...)
 	})
 	if !ok {
 		return false, ""
@@ -609,21 +611,28 @@ func (h *Dialogs) surface(title, body string, rows []widget.Widget, buttons ...*
 // consentArming after the dialog maps. A press that began before it
 // mapped never becomes a click on it: the pointer's implicit grab keeps
 // the release with the surface pressed.
-func (h *Dialogs) confirm(answer func(bool, string), header widget.Widget, title, body, cancel, confirm string, extra ...widget.Widget) *widget.Card {
+func (h *Dialogs) confirm(answer func(bool, string), header widget.Widget, text consentText, extra ...widget.Widget) *widget.Card {
 	var rows []widget.Widget
 	if header != nil {
 		rows = append(rows, widgets.Center(header))
 	}
 	rows = append(rows, extra...)
-	decline := h.cancel(cancel, answer)
-	grant := h.accept(confirm, func() {
+	decline := h.cancel(text.decline, answer)
+	grant := h.accept(text.grant, func() {
 		if h.d.Now().Before(h.armedAt) {
 			return
 		}
 		answer(true, "")
 	})
 	h.focus = decline
-	return h.surface(title, body, rows, decline, grant)
+	return h.surface(text.title, text.body, rows, decline, grant)
+}
+
+// consentText is what a consent says: its title and body, and the
+// labels of its declining and granting buttons.
+type consentText struct {
+	title, body    string
+	decline, grant string
 }
 
 // cancel is the outline button that declines.
