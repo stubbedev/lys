@@ -55,10 +55,10 @@ func (v *Viewer) bindings() map[app.Accel]func() bool {
 		{[]string{"F3", "ctrl+g"}, func() bool { return d.findNext(1) }},
 		{[]string{"shift+F3", "ctrl+shift+g"}, func() bool { return d.findNext(-1) }},
 		{[]string{"F9"}, d.toggleOutline},
-		{[]string{"plus", "shift+plus", "equal", "KP_Add"}, func() bool { return d.zoom('+') || v.zoom('+') }},
-		{[]string{"minus", "KP_Subtract"}, func() bool { return d.zoom('-') || v.zoom('-') }},
-		{[]string{"0", "KP_0"}, func() bool { return d.zoom('0') || v.zoom('0') }},
-		{[]string{"1", "KP_1"}, func() bool { return d.zoom('1') || v.zoom('1') }},
+		{[]string{"plus", "shift+plus", "equal", "KP_Add"}, func() bool { return d.zoom(zoomIn) || v.zoom(zoomIn) }},
+		{[]string{"minus", "KP_Subtract"}, func() bool { return d.zoom(zoomOut) || v.zoom(zoomOut) }},
+		{[]string{"0", "KP_0"}, func() bool { return d.zoom(zoomFit) || v.zoom(zoomFit) }},
+		{[]string{"1", "KP_1"}, func() bool { return d.zoom(zoomActual) || v.zoom(zoomActual) }},
 	}
 	keys := make(map[app.Accel]func() bool, 2*len(table))
 	for _, b := range table {
@@ -100,12 +100,12 @@ func (v *Viewer) pan(k widget.KeyAction) bool {
 	return true
 }
 
-func (v *Viewer) zoom(r rune) bool {
+func (v *Viewer) zoom(k zoomKey) bool {
 	p := v.picture()
 	if p == nil {
 		return false
 	}
-	p.InsertRune(r)
+	p.InsertRune(k.picture())
 	return true
 }
 

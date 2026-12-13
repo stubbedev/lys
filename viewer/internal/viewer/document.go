@@ -488,22 +488,36 @@ func (d *document) scrollKey(x, y int) bool {
 
 func (d *document) scrollScreen() bool { return d.scroll(0, d.box.Y) }
 
-func (d *document) zoom(r rune) bool {
+type zoomKey uint8
+
+const (
+	zoomIn zoomKey = iota
+	zoomOut
+	zoomFit
+	zoomActual
+)
+
+func (k zoomKey) picture() rune {
+	return [...]rune{zoomIn: '+', zoomOut: '-', zoomFit: '0', zoomActual: '1'}[k]
+}
+
+func (k zoomKey) page(d *document) pageView {
+	switch k {
+	case zoomIn:
+		return d.view.zoomed(zoomStep, d.centre(), d.box)
+	case zoomOut:
+		return d.view.zoomed(1/zoomStep, d.centre(), d.box)
+	case zoomFit:
+		return fittedView(d.view.size)
+	}
+	return d.view.zoomedAt(actualScale*d.deviceScale(), d.centre(), d.box)
+}
+
+func (d *document) zoom(k zoomKey) bool {
 	if !d.active() {
 		return false
 	}
-	switch r {
-	case '+':
-		d.setView(d.view.zoomed(zoomStep, d.centre(), d.box))
-	case '-':
-		d.setView(d.view.zoomed(1/zoomStep, d.centre(), d.box))
-	case '0':
-		d.setView(fittedView(d.view.size))
-	case '1':
-		d.setView(d.view.zoomedAt(actualScale*d.deviceScale(), d.centre(), d.box))
-	default:
-		return false
-	}
+	d.setView(k.page(d))
 	return true
 }
 
