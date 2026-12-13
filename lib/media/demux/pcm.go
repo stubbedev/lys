@@ -26,6 +26,7 @@ type pcmStream struct {
 	sample   lpcm.Format
 	rate     int
 	channels int
+	speakers Speakers
 	// data is where the first frame starts, frames how many there
 	// are; zero for a coding no decoder reads.
 	data   int64
@@ -61,7 +62,7 @@ func newPCMFile(src *source, s pcmStream, size int64, meta metadata) (*pcmFile, 
 		return nil, err
 	}
 	p := &pcmFile{src: src, stream: s, meta: meta}
-	track := Track{Kind: Audio, Codec: Unknown, CodecName: s.codecName, SampleRate: s.rate, Channels: s.channels}
+	track := Track{Kind: Audio, Codec: Unknown, CodecName: s.codecName, SampleRate: s.rate, Channels: s.channels, Speakers: s.speakers}
 	if s.sample.Valid() {
 		p.frame = int64(s.sample.Size()) * int64(s.channels)
 		if p.stream.frames == 0 {

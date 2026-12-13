@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -102,6 +103,36 @@ func TestUncompressedStereoPlaysLeftThenRight(t *testing.T) {
 	pcm := readPCM(t, a, 0)
 	if len(pcm) != len(samples) || pcm[0] != 8192 || pcm[1] != -8192 {
 		t.Errorf("%d samples starting %v, want %d alternating 8192 and -8192", len(pcm), pcm[:2], len(samples))
+	}
+}
+
+// A WAV file whose WAVE_FORMAT_EXTENSIBLE header places its channels
+// plays them to those speakers in the order of the mask's bits: the
+// channels past the mask's to unnamed ones, the mask's past the
+// channels to none, and a file of no mask in WAVE order.
+func TestAWAVFilePlaysToTheSpeakersItsChannelMaskNames(t *testing.T) {
+	const (
+		fl, fr, fc, lfe, bl, br, sl, sr demux.Speakers = 1 << 0, 1 << 1, 1 << 2, 1 << 3, 1 << 4, 1 << 5, 1 << 9, 1 << 10
+		topBackRight                    demux.Speakers = 1 << 17
+	)
+	for _, c := range []struct {
+		channels int
+		mask     demux.Speakers
+		want     native.ChannelMap
+	}{
+		{6, fl | fr | fc | lfe | sl | sr, native.ChannelMap{native.ChannelFrontLeft, native.ChannelFrontRight, native.ChannelFrontCenter, native.ChannelLFE, native.ChannelSideLeft, native.ChannelSideRight}},
+		{6, fl | fr | fc | lfe | bl | br, native.ChannelMap{native.ChannelFrontLeft, native.ChannelFrontRight, native.ChannelFrontCenter, native.ChannelLFE, native.ChannelRearLeft, native.ChannelRearRight}},
+		{2, fc | topBackRight, native.ChannelMap{native.ChannelFrontCenter, native.ChannelTopRearRight}},
+		{3, fl | fr, native.ChannelMap{native.ChannelFrontLeft, native.ChannelFrontRight, native.ChannelAux0}},
+		{1, fc | lfe, native.ChannelMap{native.ChannelFrontCenter}},
+		{6, 0, native.ChannelMap{native.ChannelFrontLeft, native.ChannelFrontRight, native.ChannelFrontCenter, native.ChannelLFE, native.ChannelRearLeft, native.ChannelRearRight}},
+	} {
+		samples := make([]float64, c.channels*800)
+		data, err := demuxtest.WAV(demuxtest.Sound{Coding: lpcm.S16LE, Rate: 8000, Channels: c.channels, Samples: samples, Speakers: c.mask})
+		a := openSoundAt(t, writeSound(t, "surround.wav", data, err)).(Audible)
+		if got := a.AudioFormat().Layout; !slices.Equal(got, c.want) {
+			t.Errorf("%d channels placed by %#x play to %v, want %v", c.channels, c.mask, got, c.want)
+		}
 	}
 }
 

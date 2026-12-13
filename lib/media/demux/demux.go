@@ -169,6 +169,10 @@ type Track struct {
 	// Sample is how a PCM track codes its samples, interleaved a
 	// frame at a time; zero for any other codec.
 	Sample lpcm.Format
+	// Speakers places the channels of a WAV track whose
+	// WAVE_FORMAT_EXTENSIBLE header names their positions; zero where
+	// the file names none.
+	Speakers Speakers
 	// Duration is the track's length; zero when the file does not
 	// say.
 	Duration time.Duration
@@ -183,6 +187,13 @@ type Track struct {
 	// to start to converge (80 ms for Opus).
 	SeekPreRoll time.Duration
 }
+
+// Speakers is a WAVE channel mask (dwChannelMask): bit i set places a
+// channel at the i-th WAVE speaker position (front left, front right,
+// front centre, LFE, back left, back right, front left and right of
+// centre, back centre, side left and right, then the seven top
+// positions), the channels in the order of their bits.
+type Speakers uint32
 
 // Packet is one access unit or audio frame of a track.
 type Packet struct {

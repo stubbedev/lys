@@ -119,7 +119,7 @@ func openSoundCodec(track demux.Track) (soundCodec, error) {
 		if err != nil {
 			return soundCodec{}, err
 		}
-		layout, err := waveLayout(d.Channels())
+		layout, err := pcmLayout(track.Speakers, d.Channels())
 		return soundCodec{codec: d, format: AudioFormat{Rate: track.SampleRate, Layout: layout}}, err
 	}
 	return soundCodec{}, errNoSoundDecoder
@@ -158,6 +158,15 @@ var (
 			native.ChannelRearLeft, native.ChannelRearRight, native.ChannelSideLeft, native.ChannelSideRight,
 		},
 	}
+	// waveSpeakers are the speakers of the bits of a WAVE channel mask,
+	// lowest first.
+	waveSpeakers = [...]native.ChannelPosition{
+		native.ChannelFrontLeft, native.ChannelFrontRight, native.ChannelFrontCenter, native.ChannelLFE,
+		native.ChannelRearLeft, native.ChannelRearRight, native.ChannelFrontLeftOfCenter, native.ChannelFrontRightOfCenter,
+		native.ChannelRearCenter, native.ChannelSideLeft, native.ChannelSideRight, native.ChannelTopCenter,
+		native.ChannelTopFrontLeft, native.ChannelTopFrontCenter, native.ChannelTopFrontRight,
+		native.ChannelTopRearLeft, native.ChannelTopRearCenter, native.ChannelTopRearRight,
+	}
 	vorbisLayouts = [...]native.ChannelMap{
 		1: {native.ChannelMono},
 		2: {native.ChannelFrontLeft, native.ChannelFrontRight},
@@ -194,6 +203,25 @@ func waveLayout(channels int) (native.ChannelMap, error) {
 		return nil, fmt.Errorf("no speaker layout for %d channels in WAVE order", channels)
 	}
 	return waveLayouts[channels], nil
+}
+
+// pcmLayout is the speakers of a PCM stream's channels: those its
+// WAVE channel mask names, in the order of its bits, the channels past
+// them unnamed; with no mask, WAVE order.
+func pcmLayout(mask demux.Speakers, channels int) (native.ChannelMap, error) {
+	if mask == 0 {
+		return waveLayout(channels)
+	}
+	l := make(native.ChannelMap, 0, channels)
+	for bit, speaker := range waveSpeakers {
+		if len(l) < channels && mask&(1<<bit) != 0 {
+			l = append(l, speaker)
+		}
+	}
+	for aux := range channels - len(l) {
+		l = append(l, native.ChannelAux0+native.ChannelPosition(aux))
+	}
+	return l, nil
 }
 
 // vorbisLayout is the speakers of n channels in Vorbis order, which

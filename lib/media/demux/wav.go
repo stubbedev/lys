@@ -26,6 +26,7 @@ const (
 	waveExtensible   = 0xfffe
 	waveFmtSize      = 16
 	waveExtFmtSize   = 40
+	waveChannelsAt   = 20
 	waveSubFormatAt  = 24
 	waveUnknownSize  = math.MaxUint32
 	waveInfoListType = "INFO"
@@ -57,6 +58,7 @@ type waveFormat struct {
 	channels   int
 	rate       int
 	blockAlign int
+	speakers   Speakers
 }
 
 // sample is the coding of the format's samples, zero for one no
@@ -98,7 +100,11 @@ func parseWaveFormat(b []byte) (waveFormat, error) {
 		rate:       int(binary.LittleEndian.Uint32(b[4:])),
 		blockAlign: int(binary.LittleEndian.Uint16(b[12:])),
 	}
-	if w.tag == waveExtensible && len(b) >= waveExtFmtSize && string(b[waveSubFormatAt+2:waveSubFormatAt+16]) == waveSubFormatTail {
+	if w.tag != waveExtensible || len(b) < waveExtFmtSize {
+		return w, nil
+	}
+	w.speakers = Speakers(binary.LittleEndian.Uint32(b[waveChannelsAt:]))
+	if string(b[waveSubFormatAt+2:waveSubFormatAt+16]) == waveSubFormatTail {
 		w.tag = binary.LittleEndian.Uint16(b[waveSubFormatAt:])
 	}
 	return w, nil
@@ -287,6 +293,7 @@ func openWAV(src *source, rf64 bool) (*pcmFile, error) {
 		sample:    format.sample(),
 		rate:      format.rate,
 		channels:  format.channels,
+		speakers:  format.speakers,
 		data:      data.data,
 	}, data.size, meta)
 }

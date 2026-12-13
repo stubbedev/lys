@@ -364,3 +364,21 @@ func TestABrokenRF64FileFails(t *testing.T) {
 		}
 	}
 }
+
+// A WAV file whose WAVE_FORMAT_EXTENSIBLE header places its channels
+// gives its track those speakers; a plain WAV file, and an AIFF or CAF
+// file, none.
+func TestAWAVFileNamesTheSpeakersOfItsChannelMask(t *testing.T) {
+	const mask demux.Speakers = 0x60f
+	samples := make([]float64, 6*100)
+	s := demuxtest.Sound{Coding: lpcm.S24LE, Rate: 48000, Channels: 6, Samples: samples, Speakers: mask}
+	if tr := open(t, build(t, soundBuilders[0], s), "5.1").Tracks()[0]; tr.Speakers != mask || tr.Codec != demux.PCM || tr.Sample != lpcm.S24LE || tr.Channels != 6 {
+		t.Errorf("an extensible WAV file placing its channels by %#x: track %+v", mask, tr)
+	}
+	s.Speakers = 0
+	for _, b := range soundBuilders {
+		if tr := open(t, build(t, b, s), "plain").Tracks()[0]; tr.Speakers != 0 {
+			t.Errorf("%v: a file naming no speakers places its channels by %#x", b.format, tr.Speakers)
+		}
+	}
+}
