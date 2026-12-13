@@ -118,7 +118,7 @@ func TestAFlipDrawsNothing(t *testing.T) {
 		inbox:    make(chan event, 1),
 		done:     make(chan struct{}),
 		paused:   true,
-		timer:    SystemClock{}.NewTimer(),
+		frames:   schedule{timer: SystemClock{}.NewTimer()},
 	}
 	if err := d.redraw(); err != nil {
 		t.Fatal(err)
@@ -209,9 +209,8 @@ func TestTheLoopWakesOnlyForAPictureThatChanges(t *testing.T) {
 				drawn:    map[Screen]drawnScreen{},
 				inbox:    make(chan event, 1),
 				done:     make(chan struct{}),
-				timer:    clock,
-				started:  clock.Now(),
-				previous: tc.previous,
+				frames:   schedule{timer: clock},
+				boot:     bootClock{started: clock.Now(), previous: tc.previous},
 			}
 			d.estimate(clock.Now())
 			if err := d.redraw(); err != nil {
@@ -287,9 +286,9 @@ func TestAFailingScreenBacksOffAndLogsOnce(t *testing.T) {
 				drawn:    map[Screen]drawnScreen{},
 				inbox:    make(chan event, 1),
 				done:     make(chan struct{}),
-				timer:    clock,
-				started:  clock.Now(),
 				paused:   paused,
+				frames:   schedule{timer: clock},
+				boot:     bootClock{started: clock.Now()},
 			}
 			d.stale = true
 			ctx, cancel := context.WithCancel(t.Context())
@@ -324,26 +323,26 @@ func TestAFrameBackOffEndsWhenAPresentSucceeds(t *testing.T) {
 		t.Fatal("the first failure was not reported")
 	}
 	first := failing.presents
-	if d.retryAt.IsZero() {
+	if d.frames.retryAt.IsZero() {
 		t.Fatal("a failing screen has no retry")
 	}
 	if err := d.redraw(); err != nil || failing.presents != first {
 		t.Errorf("before its retry: %v, %d presents after %d", err, failing.presents, first)
 	}
 	clock.mu.Lock()
-	clock.now = d.retryAt
+	clock.now = d.frames.retryAt
 	clock.mu.Unlock()
 	if err := d.redraw(); err != nil || failing.presents != first+1 {
 		t.Errorf("a repeated failure: %v, %d presents after %d", err, failing.presents, first)
 	}
 	clock.mu.Lock()
-	clock.now = d.retryAt
+	clock.now = d.frames.retryAt
 	clock.mu.Unlock()
 	failing.err = nil
 	if err := d.redraw(); err != nil || failing.presents != first+2 {
 		t.Errorf("the retry that works: %v, %d presents after %d", err, failing.presents, first)
 	}
-	if !d.retryAt.IsZero() {
+	if !d.frames.retryAt.IsZero() {
 		t.Error("a screen that works still has a retry")
 	}
 	if err := d.redraw(); err != nil || failing.presents != first+2 {
@@ -389,11 +388,10 @@ func TestALogoIsRasterizedOffTheLoopAndTheScreenWaitsForIt(t *testing.T) {
 		drawn:    map[Screen]drawnScreen{},
 		inbox:    make(chan event, 4),
 		done:     make(chan struct{}),
-		timer:    clock,
-		started:  clock.Now(),
-		looping:  true,
+		frames:   schedule{timer: clock},
+		boot:     bootClock{started: clock.Now()},
+		logos:    logoRequests{looping: true, asked: map[int]bool{}},
 	}
-	d.logos = map[int]bool{}
 	logo, err := theme.RasterizeLogo(1, r.LogoColor())
 	if err != nil {
 		t.Fatal(err)

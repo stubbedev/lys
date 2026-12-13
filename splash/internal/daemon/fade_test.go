@@ -501,10 +501,8 @@ func TestACardSwitchRedrawsWhatTheOldCardShowed(t *testing.T) {
 					drawn:    map[Screen]drawnScreen{},
 					state:    tc.state(r, phase),
 					paused:   tc.paused,
-					ticking:  true,
-					phaseAt:  clock.Now(),
-					fadeAt:   clock.Now(),
-					started:  clock.Now(),
+					frames:   schedule{ticking: true, phaseAt: clock.Now(), fadeAt: clock.Now()},
+					boot:     bootClock{started: clock.Now()},
 				}
 				frame := func() {
 					t.Helper()
@@ -615,7 +613,7 @@ func TestALeaveFadesOneFramePerVblankWithAMonotonicBlend(t *testing.T) {
 				drawn:    map[Screen]drawnScreen{},
 				state:    theme.State{Message: "Starting"},
 				paused:   true,
-				started:  clock.Now(),
+				boot:     bootClock{started: clock.Now()},
 			}
 			if err := d.redraw(); err != nil {
 				t.Fatal(err)

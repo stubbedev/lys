@@ -48,7 +48,7 @@ func TestAnEasedBarDrawsOnlyWhileItMoves(t *testing.T) {
 	if err := d.redraw(); err != nil {
 		t.Fatal(err)
 	}
-	d.ticking, d.phaseAt = true, clock.Now()
+	d.frames.ticking, d.frames.phaseAt = true, clock.Now()
 	first, wakes := s.presents, 0
 	for d.animating() {
 		clock.advance(d.untilNextChange())

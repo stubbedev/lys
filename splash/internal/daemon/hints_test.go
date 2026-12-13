@@ -174,8 +174,8 @@ func TestAKeymapLoadKeepsWhatTheKernelHasLoaded(t *testing.T) {
 	t.Parallel()
 	d := &daemon{hints: true, cfg: Config{Log: slog.New(slog.DiscardHandler)}}
 	load := func(name string, err error) {
-		d.keymaps++
-		d.keymapLoaded(&keymapLoad{serial: d.keymaps, name: name, err: err})
+		d.keyboard.serial++
+		d.keymapLoaded(&keymapLoad{serial: d.keyboard.serial, name: name, err: err})
 	}
 	load("us", nil)
 	load("", nil)
@@ -183,7 +183,7 @@ func TestAKeymapLoadKeepsWhatTheKernelHasLoaded(t *testing.T) {
 		t.Errorf("after a root without a keymap the hint is %q, want the loaded us", got)
 	}
 	load("de", nil)
-	d.keymapLoaded(&keymapLoad{serial: d.keymaps - 1, name: "fr"})
+	d.keymapLoaded(&keymapLoad{serial: d.keyboard.serial - 1, name: "fr"})
 	if got := d.state.Hints.Keymap; got != "de" {
 		t.Errorf("after a stale load the hint is %q, want de", got)
 	}

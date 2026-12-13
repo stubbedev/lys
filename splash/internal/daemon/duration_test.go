@@ -278,11 +278,11 @@ func TestBootShowsProgressOnlyWithAPreviousBoot(t *testing.T) {
 	}
 	quiet := slog.New(slog.DiscardHandler)
 	for path, want := range map[string]bool{recorded: true, filepath.Join(dir, "missing"): false} {
-		d := &daemon{cfg: Config{BootDuration: path, Log: quiet, Clock: SystemClock{}}, started: time.Now()}
+		d := &daemon{cfg: Config{BootDuration: path, Log: quiet, Clock: SystemClock{}}, boot: bootClock{started: time.Now()}}
 		total, err := LoadBootDuration(path)
 		d.previousLoaded(&previousBoot{total: total, err: err})
-		if d.state.Progress.Known != want || d.previous > 0 != want {
-			t.Errorf("%s: progress known %v with previous %v, want %v", path, d.state.Progress.Known, d.previous, want)
+		if d.state.Progress.Known != want || d.boot.previous > 0 != want {
+			t.Errorf("%s: progress known %v with previous %v, want %v", path, d.state.Progress.Known, d.boot.previous, want)
 		}
 	}
 }

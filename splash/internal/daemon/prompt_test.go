@@ -38,8 +38,8 @@ func clockedDaemon(t *testing.T, clock *fakeClock) (*daemon, *quietScreen) {
 		drawn:    map[Screen]drawnScreen{},
 		inbox:    make(chan event, 1),
 		done:     make(chan struct{}),
-		timer:    clock,
-		started:  clock.Now(),
+		frames:   schedule{timer: clock},
+		boot:     bootClock{started: clock.Now()},
 	}
 	return d, s
 }
@@ -82,7 +82,7 @@ func TestAPromptWakesTheLoopOnlyForItsCaretAndBreath(t *testing.T) {
 func TestAPromptDoesNotAnimateWhileHiddenPausedOrInactive(t *testing.T) {
 	clock := newFakeClock()
 	d, _ := clockedDaemon(t, clock)
-	d.graphics = true
+	d.term.graphics = true
 	d.showPrompt(diskPrompt)
 	if err := d.redraw(); err != nil {
 		t.Fatal(err)
@@ -94,7 +94,7 @@ func TestAPromptDoesNotAnimateWhileHiddenPausedOrInactive(t *testing.T) {
 		"hidden":   func(d *daemon) { d.state.Hidden = true },
 		"paused":   func(d *daemon) { d.paused = true },
 		"inactive": func(d *daemon) { d.inactive = true },
-		"text":     func(d *daemon) { d.graphics = false },
+		"text":     func(d *daemon) { d.term.graphics = false },
 	} {
 		halted := *d
 		stop(&halted)
@@ -107,7 +107,7 @@ func TestAPromptDoesNotAnimateWhileHiddenPausedOrInactive(t *testing.T) {
 func TestBootProgressHoldsWhileAPromptWaits(t *testing.T) {
 	clock := newFakeClock()
 	d, _ := clockedDaemon(t, clock)
-	d.previous, d.ticking, d.phaseAt = 10*time.Second, true, clock.Now()
+	d.boot.previous, d.frames.ticking, d.frames.phaseAt = 10*time.Second, true, clock.Now()
 	at := func(what string, want protocol.Percent) {
 		t.Helper()
 		d.step()

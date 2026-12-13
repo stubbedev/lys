@@ -344,7 +344,7 @@ func (r *run) vtSettled(t *testing.T) {
 		return
 	}
 	reached := make(chan struct{})
-	r.d.vtq.do(func(Terminal) error {
+	r.d.term.vtq.do(func(Terminal) error {
 		close(reached)
 		return nil
 	})
