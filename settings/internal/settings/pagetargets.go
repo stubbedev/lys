@@ -129,7 +129,7 @@ func (p *settingsPage) shown(row *fieldRow) *fieldRow {
 // hidden as having no effect, the row in use among those that hide it.
 func (p *settingsPage) inUse(row *fieldRow) *fieldRow {
 	for _, d := range p.dependent {
-		if d.row == row && d.hides && !p.inEffect(row) {
+		if d.row == row && d.hides() && !p.inEffect(row) {
 			return p.inUse(d.governing)
 		}
 	}

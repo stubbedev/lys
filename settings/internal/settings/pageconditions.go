@@ -26,13 +26,23 @@ func (p *settingsPage) edited() {
 // dependentRow is a row that follows another field: enabled, or shown
 // when it hides, while its condition holds; governing is the row editing
 // that field.
+// unmetCondition is what a row does while its condition does not hold.
+type unmetCondition uint8
+
+const (
+	unmetDisables unmetCondition = iota
+	unmetHides
+)
+
 type dependentRow struct {
 	row       *fieldRow
 	on        rowCondition
 	value     slot
-	hides     bool
+	unmet     unmetCondition
 	governing *fieldRow
 }
+
+func (d dependentRow) hides() bool { return d.unmet == unmetHides }
 
 func (d dependentRow) holds() bool { return d.on.holds(d.value.get()) }
 
@@ -68,7 +78,7 @@ func (p *settingsPage) showSections() {
 		c.box.SetVisible((c.when == nil || c.when(p.k.store)) && (c.revealed || p.pointers.allows(c.hardware)))
 	}
 	for _, d := range p.dependent {
-		if d.hides {
+		if d.hides() {
 			if d.governing == nil {
 				continue
 			}
@@ -81,18 +91,18 @@ func (p *settingsPage) showSections() {
 
 func (p *settingsPage) inEffect(row *fieldRow) bool {
 	for _, d := range p.dependent {
-		if d.row == row && d.hides && (!d.holds() || !p.inEffect(d.governing)) {
+		if d.row == row && d.hides() && (!d.holds() || !p.inEffect(d.governing)) {
 			return false
 		}
 	}
 	return true
 }
 
-func (p *settingsPage) follow(row *fieldRow, be backend, c rowCondition, hides bool) {
+func (p *settingsPage) follow(row *fieldRow, be backend, c rowCondition, unmet unmetCondition) {
 	if !c.set() {
 		return
 	}
-	p.dependent = append(p.dependent, dependentRow{row: row, on: c, value: be.slot(c.path), hides: hides})
+	p.dependent = append(p.dependent, dependentRow{row: row, on: c, value: be.slot(c.path), unmet: unmet})
 }
 
 // governDependents finds, for each dependent row, the row editing the

@@ -295,8 +295,8 @@ func (p *settingsPage) buildRows(spec pageSpec, s sectionSpec, be backend, condi
 			rowBackend = notifyingBackend{w, conditional}
 		}
 		row := newFieldRow(k, rowBackend, rs)
-		p.follow(row, rowBackend, rs.enabledWhen, false)
-		p.follow(row, rowBackend, rs.shownWhen, true)
+		p.follow(row, rowBackend, rs.enabledWhen, unmetDisables)
+		p.follow(row, rowBackend, rs.shownWhen, unmetHides)
 		p.own(row.ctl)
 		rows.Append(row)
 		p.rows = append(p.rows, row)
