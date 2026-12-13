@@ -30,15 +30,15 @@ func listCells(root *xnode, vals map[[2]int]xlsxValue) [][2]int {
 	return out
 }
 
-// xlsxListButton is the most a list's drop-down button is wide and
-// high, and a cell's text stays clear of it.
-const xlsxListButton = 15
+// xlsxDropDown is the most a drop-down button is wide and high, and a
+// cell's text stays clear of it.
+const xlsxDropDown = 15
 
-// drawListButton draws a list's drop-down button at the right edge of a
-// w by h pixel cell, as Excel draws it: a grey square with a dark arrow
-// pointing down.
-func drawListButton(b *strings.Builder, w, h int) {
-	side := min(h-2, xlsxListButton, w-2)
+// drawDropDown draws a drop-down button at the right edge of a w by h
+// pixel cell, as Excel draws a list's or a filter's: a grey square with
+// a dark arrow pointing down.
+func drawDropDown(b *strings.Builder, w, h int) {
+	side := min(h-2, xlsxDropDown, w-2)
 	if side < 6 {
 		return
 	}

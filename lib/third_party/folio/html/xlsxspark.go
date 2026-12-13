@@ -15,27 +15,28 @@ const (
 )
 
 // xlsxMark is what a sheet marks a cell with beside its value: a note's
-// marker, a list's drop-down button and a sparkline.
+// marker, a drop-down button (a list's or a filter's) and a sparkline.
 type xlsxMark struct {
-	note, list bool
-	spark      *xlsxSparkline
+	note, dropDown bool
+	spark          *xlsxSparkline
 }
 
 // none reports a cell with no mark.
-func (m xlsxMark) none() bool { return !m.note && !m.list && m.spark == nil }
+func (m xlsxMark) none() bool { return !m.note && !m.dropDown && m.spark == nil }
 
 // sheetMarks are the marks on the cells of the sheet at root, whose
-// rows hold vals: its notes', its lists' and its sparklines.
-func (c *xlsx) sheetMarks(root *xnode, notes []xlsxNote, vals map[[2]int]xlsxValue) map[[2]int]xlsxMark {
+// rows hold vals and which holds tables: its notes', its lists' and its
+// filters' and its sparklines.
+func (c *xlsx) sheetMarks(root *xnode, notes []xlsxNote, vals map[[2]int]xlsxValue, tables []xlsxTable) map[[2]int]xlsxMark {
 	marks := make(map[[2]int]xlsxMark, len(notes))
 	for _, n := range notes {
 		m := marks[[2]int{n.x, n.y}]
 		m.note = true
 		marks[[2]int{n.x, n.y}] = m
 	}
-	for _, at := range listCells(root, vals) {
+	for _, at := range append(listCells(root, vals), filterCells(root, tables)...) {
 		m := marks[at]
-		m.list = true
+		m.dropDown = true
 		marks[at] = m
 	}
 	for at, s := range c.sparklines(root, vals) {

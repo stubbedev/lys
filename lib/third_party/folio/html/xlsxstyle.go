@@ -85,13 +85,14 @@ func argbColor(v string) string {
 }
 
 // xlsxStyle is one entry of the cell style table: its number format,
-// the CSS its font, fill, borders and alignment come to, and whether it
-// aligns its text across the cell itself (rather than by the value's
-// kind, as General does).
+// the CSS its font, borders and alignment come to, whether its font is
+// one of its own rather than the workbook's first, which a table's
+// style gives way to, and whether it aligns its text across the cell
+// itself (rather than by the value's kind, as General does).
 type xlsxStyle struct {
-	format  numFormat
-	css     string
-	aligned bool
+	format              numFormat
+	font, border, align string
+	ownFont, aligned    bool
 	// fill is the cell's fill, and diag its diagonal border, nil for
 	// none, which draws over the fill in a picture of the cell's size.
 	fill xlsxFill
@@ -99,13 +100,17 @@ type xlsxStyle struct {
 }
 
 // background is the CSS of a w by h pixel cell's background: its fill,
-// or the fill its conditional formats give it, or, for a cell with
-// diagonals, marks or a data bar, a picture of its own of its fill
-// under them.
-func (c *xlsx) background(st xlsxStyle, cf xlsxCF, mark xlsxMark, w, h int) string {
+// or the fill its conditional formats give it, else its table's, or,
+// for a cell with diagonals, marks or a data bar, a picture of its own
+// of its fill under them.
+func (c *xlsx) background(st xlsxStyle, d xlsxDress, w, h int) string {
+	cf, mark := d.cf, d.mark
 	fill := st.fill
-	if cf.fill != "" {
+	switch {
+	case cf.fill != "":
 		fill = xlsxFill{css: "background-color:" + cf.fill, paint: cf.fill}
+	case fill.css == "" && d.table.fill != "":
+		fill = xlsxFill{css: "background-color:" + d.table.fill, paint: d.table.fill}
 	}
 	if st.diag == nil && mark.none() && cf.barColor == "" || w <= 0 || h <= 0 {
 		return fill.css
@@ -151,6 +156,7 @@ func (c *xlsx) readStyles() {
 		borders = append(borders, c.border(b))
 	}
 	c.readDXFs(root)
+	c.readTableStyles(root)
 	for _, xf := range root.child("cellXfs").all("xf") {
 		code, ok := codes[xf.at("numFmtId")]
 		if !ok {
@@ -162,9 +168,9 @@ func (c *xlsx) readStyles() {
 			st.fill = pickOf(fills, xf.at("fillId"))
 		}
 		st.diag = border.diag
-		var align string
-		align, st.aligned = c.alignCSS(xf.child("alignment"))
-		st.css = joinCSS(pickOf(fonts, xf.at("fontId")), border.css, align)
+		st.align, st.aligned = c.alignCSS(xf.child("alignment"))
+		st.font, st.border = pickOf(fonts, xf.at("fontId")), border.css
+		st.ownFont = xf.at("fontId") != "" && xf.at("fontId") != "0"
 		c.styles = append(c.styles, st)
 	}
 }
@@ -430,8 +436,8 @@ func (c *xlsx) border(b *xnode) xlsxBorder {
 
 // cellPicture is a w by h pixel cell's background as an SVG drawing:
 // its fill, a data bar's, its sparkline, its diagonals over them, a
-// list's drop-down button at its right, and a note's marker in its top
-// right corner, each if it has one.
+// drop-down button at its right, and a note's marker in its top right
+// corner, each if it has one.
 func cellPicture(f xlsxFill, d *xlsxDiagonal, mark xlsxMark, cf xlsxCF, w, h int) string {
 	var b strings.Builder
 	sw, sh := strconv.Itoa(w), strconv.Itoa(h)
@@ -466,8 +472,8 @@ func cellPicture(f xlsxFill, d *xlsxDiagonal, mark xlsxMark, cf xlsxCF, w, h int
 			b.WriteString(`<line x1="0" y1="` + sh + `" x2="` + sw + `" y2="0` + stroke + "/>")
 		}
 	}
-	if mark.list {
-		drawListButton(&b, w, h)
+	if mark.dropDown {
+		drawDropDown(&b, w, h)
 	}
 	if mark.note {
 		m := min(xlsxNoteMarker, w, h)

@@ -33,26 +33,65 @@ type xlsxCF struct {
 	icon       string
 }
 
-// xlsxDXF is a differential format, a rule's style: its font's CSS and
-// its fill's colour.
-type xlsxDXF struct{ font, fill string }
+// xlsxDXF is a differential format, a rule's or a table style's: its
+// font's CSS, its fill's colour and its borders by side, each a CSS
+// border's value, "" for none.
+type xlsxDXF struct {
+	font, fill string
+	border     [xlsxSides]string
+}
+
+// xlsxSide is a side of a cell's border a differential format sets: one
+// of its four, or, over a range, the lines between its rows
+// (horizontal) and its columns (vertical).
+type xlsxSide int
+
+const (
+	sideLeft xlsxSide = iota
+	sideRight
+	sideTop
+	sideBottom
+	sideHorizontal
+	sideVertical
+	xlsxSides
+)
+
+// xlsxSideNames are the sides' elements in a border.
+var xlsxSideNames = [xlsxSides]string{"left", "right", "top", "bottom", "horizontal", "vertical"}
 
 // readDXFs reads the differential formats of the style table at root.
 func (c *xlsx) readDXFs(root *xnode) {
 	for _, d := range root.child("dxfs").all("dxf") {
-		var f xlsxDXF
-		if n := d.child("font"); n != nil {
-			f.font = c.fontCSS(n)
-		}
-		if p := d.child("fill").child("patternFill"); p != nil {
-			if col := c.color(p.child("bgColor")); col != "" {
-				f.fill = col
-			} else {
-				f.fill = c.color(p.child("fgColor"))
-			}
-		}
-		c.dxfs = append(c.dxfs, f)
+		c.dxfs = append(c.dxfs, c.dxf(d))
 	}
+}
+
+// dxf reads a differential format.
+func (c *xlsx) dxf(d *xnode) xlsxDXF {
+	var f xlsxDXF
+	if n := d.child("font"); n != nil {
+		f.font = c.fontCSS(n)
+	}
+	if p := d.child("fill").child("patternFill"); p != nil {
+		if col := c.color(p.child("bgColor")); col != "" {
+			f.fill = col
+		} else {
+			f.fill = c.color(p.child("fgColor"))
+		}
+	}
+	for side, name := range xlsxSideNames {
+		n := d.child("border").child(name)
+		style, ok := xlsxBorderStyles[n.at("style")]
+		if !ok {
+			continue
+		}
+		col := c.color(n.child("color"))
+		if col == "" {
+			col = "#000000"
+		}
+		f.border[side] = style + " " + col
+	}
+	return f
 }
 
 // sheetValues are what the cells of a sheet's rows hold, by column and

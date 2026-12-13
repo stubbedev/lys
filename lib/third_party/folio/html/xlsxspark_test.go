@@ -2,6 +2,7 @@ package html
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"strings"
@@ -32,20 +33,31 @@ func sparkGroupOf(attrs, colors string, lines ...[2]string) string {
 // part's markup, those named with a leading "~" hidden.
 func workbookOf(t *testing.T, sheets ...[2]string) []byte {
 	t.Helper()
+	return workbookWith(t, nil, "", sheets...)
+}
+
+// workbookWith is workbookOf with the parts files besides, and the
+// workbook's relationships rels besides its sheets'.
+func workbookWith(t *testing.T, files map[string]string, rels string, sheets ...[2]string) []byte {
+	t.Helper()
 	const ws = `Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"`
-	var list, rels strings.Builder
-	files := map[string]string{"[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`}
+	var list strings.Builder
+	files = maps.Clone(files)
+	if files == nil {
+		files = map[string]string{}
+	}
+	files["[Content_Types].xml"] = `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`
 	for i, s := range sheets {
 		name, state := s[0], ""
 		if strings.HasPrefix(name, "~") {
 			name, state = name[1:], ` state="hidden"`
 		}
 		fmt.Fprintf(&list, `<sheet name="%s" sheetId="%d" r:id="rId%d"%s/>`, name, i+1, i+1, state)
-		fmt.Fprintf(&rels, `<Relationship Id="rId%d" %s Target="worksheets/sheet%d.xml"/>`, i+1, ws, i+1)
+		rels += fmt.Sprintf(`<Relationship Id="rId%d" %s Target="worksheets/sheet%d.xml"/>`, i+1, ws, i+1)
 		files[fmt.Sprintf("xl/worksheets/sheet%d.xml", i+1)] = `<worksheet ` + xlsxMain + `>` + s[1] + `</worksheet>`
 	}
 	files["xl/workbook.xml"] = `<workbook ` + xlsxMain + `><sheets>` + list.String() + `</sheets></workbook>`
-	files["xl/_rels/workbook.xml.rels"] = `<Relationships ` + relsNS + `>` + rels.String() + `</Relationships>`
+	files["xl/_rels/workbook.xml.rels"] = `<Relationships ` + relsNS + `>` + rels + `</Relationships>`
 	return zipOf(t, files)
 }
 

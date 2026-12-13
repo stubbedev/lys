@@ -35,8 +35,11 @@ type xlsx struct {
 	o      *ooxml
 	shared []string
 	styles []xlsxStyle
-	// dxfs are the styles conditional formats give.
-	dxfs []xlsxDXF
+	// dxfs are the styles conditional formats and table styles give,
+	// and tableStyles the table styles by name, the workbook's own and
+	// the built-in ones it uses.
+	dxfs        []xlsxDXF
+	tableStyles map[string]xlsxTableStyle
 	// indexed is the workbook's own palette, theme its theme.
 	indexed []string
 	theme   ooxmlTheme
@@ -65,7 +68,7 @@ func openXLSX(o *ooxml) (*Document, error) {
 	}
 	c := &xlsx{o: o, epoch: time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC),
 		pages: map[string][]byte{}, paths: map[string]string{}, parts: map[string]string{}, names: map[string]string{},
-		values: map[string]map[[2]int]xlsxValue{}}
+		values: map[string]map[[2]int]xlsxValue{}, tableStyles: map[string]xlsxTableStyle{}}
 	if pr := root.child("workbookPr"); pr != nil && attrOn(pr.at("date1904")) {
 		c.epoch = time.Date(1904, 1, 1, 0, 0, 0, 0, time.UTC)
 	}
@@ -296,7 +299,8 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 	rows, lastCol := rowsOf(root)
 	notes := c.sheetNotes(part)
 	vals := c.sheetValues(rows)
-	marks := c.sheetMarks(root, notes, vals)
+	tables := c.tables(part, root)
+	marks := c.sheetMarks(root, notes, vals, tables)
 	lastRow := 0
 	if len(rows) > 0 {
 		lastRow = rows[len(rows)-1].at
@@ -308,9 +312,11 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 	}
 	l := layoutOf(root, lastCol+1)
 	cfs := c.conditionalFormats(root, vals)
+	dressed := tableDress(tables)
+	dress := func(at [2]int) xlsxDress { return xlsxDress{mark: marks[at], cf: cfs[at], table: dressed[at]} }
 	merged, spans := xlsxMerges(root)
 	links := c.sheetLinks(part, path, root)
-	blanks := xlsxBlanks{c: c, l: l, merged: merged, marks: marks, cfs: cfs}
+	blanks := xlsxBlanks{c: c, l: l, merged: merged, dress: dress}
 	hiddenRows, rowPx := map[int]bool{}, map[int]int{}
 	for _, r := range rows {
 		switch {
@@ -391,7 +397,7 @@ func (c *xlsx) sheetPart(part, name, path string) []byte {
 			if href == "" {
 				href = c.formulaLink(cell, path)
 			}
-			c.cell(&b, cell, span, href, marks[[2]int{x, row.at}], cfs[[2]int{x, row.at}], w, h)
+			c.cell(&b, cell, span, href, dress([2]int{x, row.at}), w, h)
 		}
 		for ; col <= lastCol; col++ {
 			blanks.cell(&b, col, row.at, height)
@@ -428,8 +434,7 @@ type xlsxBlanks struct {
 	c      *xlsx
 	l      xlsxSheetLayout
 	merged map[[2]int]bool
-	marks  map[[2]int]xlsxMark
-	cfs    map[[2]int]xlsxCF
+	dress  func([2]int) xlsxDress
 }
 
 // row writes row number at, which the part holds nothing in.
@@ -447,12 +452,12 @@ func (k xlsxBlanks) cell(b *strings.Builder, col, at, h int) {
 	if col >= len(k.l.colHidden) || k.l.colHidden[col] || k.merged[[2]int{col, at}] {
 		return
 	}
-	mark, cf := k.marks[[2]int{col, at}], k.cfs[[2]int{col, at}]
-	if mark.none() && cf == (xlsxCF{}) {
+	d := k.dress([2]int{col, at})
+	if d.none() {
 		b.WriteString("<td></td>")
 		return
 	}
-	b.WriteString(`<td style="` + esc(k.c.background(xlsxStyle{}, cf, mark, k.l.colPx[col], h)) + `"></td>`)
+	b.WriteString(`<td style="` + esc(joinCSS(d.table.borderCSS(), k.c.background(xlsxStyle{}, d, k.l.colPx[col], h))) + `"></td>`)
 }
 
 // xlsxMerges is which cells a merged range covers and how far the first goes.
@@ -511,10 +516,22 @@ const (
 // xlsxGeneral is the format of a cell that names none.
 var xlsxGeneral = parseNumFormat("General", nil)
 
+// xlsxDress is what dresses a cell beyond its own style: its marks, its
+// conditional formats and its table's style.
+type xlsxDress struct {
+	mark  xlsxMark
+	cf    xlsxCF
+	table xlsxTableCell
+}
+
+// none reports a cell nothing dresses.
+func (d xlsxDress) none() bool { return d.mark.none() && d.cf == (xlsxCF{}) && d.table == (xlsxTableCell{}) }
+
 // cell writes a cell spanning span, w by h pixels, its text a link to
-// href unless that is "", with its marks, dressed as its conditional
-// formats cf say.
-func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string, mark xlsxMark, cf xlsxCF, w, h int) {
+// href unless that is "", dressed as d says: its table's style under
+// its own, which gives way to its conditional formats.
+func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string, d xlsxDress, w, h int) {
+	cf, mark := d.cf, d.mark
 	style := xlsxStyle{format: xlsxGeneral}
 	if i, err := strconv.Atoi(cell.at("s")); err == nil && i >= 0 && i < len(c.styles) {
 		style = c.styles[i]
@@ -527,7 +544,11 @@ func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string,
 		b.WriteString(` rowspan="` + strconv.Itoa(span.rows) + `"`)
 	}
 	markup, color, kind := c.value(cell, style.format)
-	css := []string{style.css, c.background(style, cf, mark, w, h)}
+	font := style.font
+	if !style.ownFont {
+		font = joinCSS(font, d.table.font)
+	}
+	css := []string{font, d.table.borderCSS(), style.border, style.align, c.background(style, d, w, h)}
 	if !style.aligned {
 		switch kind {
 		case xlsxNumber:
@@ -540,8 +561,8 @@ func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string,
 		css = append(css, "color:"+color)
 	}
 	css = append(css, cf.font)
-	if mark.list {
-		css = append(css, "padding-right:"+strconv.Itoa(xlsxListButton+3)+"px")
+	if mark.dropDown {
+		css = append(css, "padding-right:"+strconv.Itoa(xlsxDropDown+3)+"px")
 	}
 	if v := joinCSS(css...); v != "" {
 		b.WriteString(` style="` + esc(v) + `"`)

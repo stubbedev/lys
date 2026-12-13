@@ -35,3 +35,8 @@ The line breaking, bidirectional, Arabic shaping, combining mark, canonical
 decomposition, Indic syllable and vertical orientation tables are derived from
 the Unicode Character Database, Copyright Unicode, Inc., licensed under the
 Unicode License.
+
+The built-in Excel table styles (html/tablestyles.xml) are the table styles of
+ECMA-376 Part 1's presetTableStyles.xml, Copyright Ecma International, as
+carried by Apache POI (https://poi.apache.org), licensed under the Apache
+License, Version 2.0.

@@ -182,6 +182,7 @@ func FuzzWorkbook(f *testing.F) {
 	f.Add(pictureWorkbook(&testing.T{}))
 	f.Add(sparkWorkbook(&testing.T{}))
 	f.Add(listWorkbook(&testing.T{}))
+	f.Add(tableWorkbook(&testing.T{}))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := Load(data)
 		if err != nil {
