@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"context"
+	"os"
 	"slices"
 	"testing"
 
@@ -15,7 +16,7 @@ import (
 
 func TestEveryBuiltinModeNamedToSettingsIsBuilt(t *testing.T) {
 	cfg := config.Defaults()
-	deps := setupDeps{vault: func() engine.Mode { return modes.NewCalc() }, files: emptyFiles}
+	deps := setupDeps{vault: func() engine.Mode { return modes.NewCalc() }, files: emptyFiles, emoji: modes.EmojiTable(os.Getenv)}
 	aliases := []string{VaultModeName, "windowcd", "recursivebrowser"}
 	for _, name := range config.LauncherBuiltinModes {
 		m := buildMode(name, launcheripc.SessionOptions{}, cfg, nil, nil, deps)

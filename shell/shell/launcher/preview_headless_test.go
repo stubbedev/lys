@@ -76,6 +76,7 @@ func startHeadlessPreview(t *testing.T) *headlessPreview {
 	cfg.Launcher.Search.Providers = []config.LauncherSearchProvider{config.SearchFiles}
 	var layers []*app.LayerWindow
 	s := New(Deps{
+		Emoji:   modes.EmojiTable(os.Getenv),
 		Now:     time.Now,
 		Home:    home,
 		Windows: modes.WindowsOn(compositor.Detect(os.Getenv)),

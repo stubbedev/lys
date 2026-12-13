@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"fmt"
+	"os"
 	"strconv"
 	"testing"
 
@@ -102,7 +103,7 @@ func BenchmarkLoadApps(b *testing.B) {
 
 // BenchmarkLoadEmoji decompresses and prepares the emoji table.
 func BenchmarkLoadEmoji(b *testing.B) {
-	e := NewEmoji(modes.AvailableEmoji, modes.ToneNone, nil)
+	e := NewEmoji(modes.EmojiTable(os.Getenv), modes.ToneNone, nil)
 	b.ReportAllocs()
 	for b.Loop() {
 		e.Load(context.Background(), func([]Entry) {})

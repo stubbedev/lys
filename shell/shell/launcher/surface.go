@@ -110,7 +110,8 @@ type Deps struct {
 	// FocusedOutput is the compositor's focused output, false when it
 	// cannot tell.
 	FocusedOutput func() (string, bool)
-	// Emoji is the emoji table the grid shows (modes.AvailableEmoji).
+	// Emoji is the emoji table the grid and the emoji mode show
+	// (modes.EmojiTable).
 	Emoji func() []modes.Emoji
 	// FireHook runs a -on-* hook (engine.FireHook through Spawner by
 	// default; a test seam).
@@ -241,9 +242,6 @@ func New(d Deps) *Surface {
 		sp := d.Spawner
 		d.FireHook = func(command string, ctx engine.HookContext) { engine.FireHook(sp, command, ctx) }
 	}
-	if d.Emoji == nil {
-		d.Emoji = modes.AvailableEmoji
-	}
 	if d.OpenFileIndex == nil {
 		d.OpenFileIndex = fileindex.Open
 	}
@@ -353,7 +351,7 @@ func (s *Surface) openSession(sess *launcheripc.Session) {
 	setup := buildSession(sess.Options, cfg, sess.Rows, setupDeps{
 		clipboard: s.d.Clipboard, vault: s.d.Vault, openHistory: s.d.OpenHistory,
 		files: func() modes.FileIndex { return s.files.get(cfg.Launcher.Search) }, showItem: s.d.ShowItem,
-		spawner: s.d.Spawner, home: s.d.Home, windows: s.d.Windows, now: s.d.Now, getenv: s.d.Getenv,
+		spawner: s.d.Spawner, home: s.d.Home, windows: s.d.Windows, now: s.d.Now, getenv: s.d.Getenv, emoji: s.d.Emoji,
 	})
 	dialog := setup.ui.errorMessage != nil
 	var esess *engine.Session

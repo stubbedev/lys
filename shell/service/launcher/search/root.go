@@ -46,6 +46,8 @@ type Deps struct {
 	// picked from an emoji's actions as the new default (nil keeps none).
 	SkinTone    modes.SkinTone
 	SetSkinTone KeepSkinTone
+	// Emoji is the emoji table (modes.EmojiTable).
+	Emoji func() []modes.Emoji
 	// Rates are the currency reference rates, kept across sessions; nil
 	// answers no currencies.
 	Rates *answer.Rates
@@ -130,7 +132,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		root.Providers = append(root.Providers, NewClipboard(d.Clipboard, cfg.Previews))
 	}
 	add(config.SearchEmoji, func() Provider {
-		return keep(fmt.Sprintf("emoji\x00%d", d.SkinTone), wholeSource(NewEmoji(modes.AvailableEmoji, d.SkinTone, d.SetSkinTone)), keepSpec{})
+		return keep(fmt.Sprintf("emoji\x00%d", d.SkinTone), wholeSource(NewEmoji(d.Emoji, d.SkinTone, d.SetSkinTone)), keepSpec{})
 	})
 	add(config.SearchCharacters, func() Provider { return NewCharacters(charnames.Shared) })
 	for _, group := range []struct {
@@ -160,7 +162,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 		history = d.Clipboard
 	}
 	if has(config.SearchEmoji) {
-		levels.Emoji = func() *Level { return EmojiLevel(modes.AvailableEmoji, d.SkinTone, d.SetSkinTone) }
+		levels.Emoji = func() *Level { return EmojiLevel(d.Emoji, d.SkinTone, d.SetSkinTone) }
 	}
 	if has(config.SearchCharacters) {
 		levels.Characters = func() *Level { return CharactersLevel(charnames.Shared) }

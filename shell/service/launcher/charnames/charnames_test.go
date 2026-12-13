@@ -164,7 +164,7 @@ func TestMeasureHelper(t *testing.T) {
 	var tb *Table
 	var emoji []modes.Emoji
 	chars := heapAfter(func() { tb, _ = Shared() })
-	emojis := heapAfter(func() { emoji = modes.AvailableEmoji() })
+	emojis := heapAfter(func() { emoji = modes.EmojiTable(os.Getenv)() })
 	runtime.KeepAlive(tb)
 	runtime.KeepAlive(emoji)
 	os.Stdout.WriteString("chars=" + strconv.FormatUint(chars, 10) + " emoji=" + strconv.FormatUint(emojis, 10) + "\n")

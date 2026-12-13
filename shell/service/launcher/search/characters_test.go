@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"errors"
+	"os"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -118,7 +119,7 @@ func TestACharacterSearchBuildsOnlyTheRowsItShows(t *testing.T) {
 }
 
 func TestToneableEmojiOfferEveryToneAndRememberThePick(t *testing.T) {
-	table := func() []modes.Emoji { return modes.AvailableEmoji() }
+	table := func() []modes.Emoji { return modes.EmojiTable(os.Getenv)() }
 	var kept []modes.SkinTone
 	p := NewEmoji(table, modes.ToneMedium, func(tone modes.SkinTone, saved func(error)) {
 		kept = append(kept, tone)
@@ -172,7 +173,7 @@ func thumbsUp(t *testing.T, p *Emoji) Entry {
 
 func TestAToneThatIsNotSavedTypesNothingAndSaysWhy(t *testing.T) {
 	refused := errors.New("config: save: read-only file system")
-	p := NewEmoji(modes.AvailableEmoji, modes.ToneNone, func(_ modes.SkinTone, saved func(error)) { saved(refused) })
+	p := NewEmoji(modes.EmojiTable(os.Getenv), modes.ToneNone, func(_ modes.SkinTone, saved func(error)) { saved(refused) })
 	actions := p.Actions(thumbsUp(t, p))
 	if f, ok := actions[3].Run(ctx).(Failed); !ok || f.Summary != i18n.T("launcher-skin-tone-not-saved") || !errors.Is(f.Err, refused) {
 		t.Errorf("a refused tone ran %#v, want it said instead of typed, the error apart", actions[3].Run(ctx))
@@ -183,7 +184,7 @@ func TestAToneThatIsNotSavedTypesNothingAndSaysWhy(t *testing.T) {
 }
 
 func TestAToneSavingWhenTheSessionEndsTypesNothing(t *testing.T) {
-	p := NewEmoji(modes.AvailableEmoji, modes.ToneNone, func(modes.SkinTone, func(error)) {})
+	p := NewEmoji(modes.EmojiTable(os.Getenv), modes.ToneNone, func(modes.SkinTone, func(error)) {})
 	actions := p.Actions(thumbsUp(t, p))
 	ended, cancel := context.WithCancel(ctx)
 	cancel()

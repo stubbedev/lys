@@ -86,6 +86,8 @@ type setupDeps struct {
 	now func() time.Time
 	// getenv reads the environment the terminal is found in.
 	getenv func(string) string
+	// emoji is the emoji table the emoji mode picks from.
+	emoji func() []modes.Emoji
 }
 
 // deref returns *p or fallback.
@@ -239,7 +241,7 @@ func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config,
 	case "clipboard":
 		return modes.NewClipboard(deps.clipboard)
 	case "emoji":
-		return modes.NewEmoji(search.SkinToneOf(l.Emoji.SkinTone))
+		return modes.NewEmoji(deps.emoji, search.SkinToneOf(l.Emoji.SkinTone))
 	case VaultModeName:
 		if deps.vault == nil {
 			return nil

@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"fmt"
+	"os"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -28,7 +29,7 @@ func gridEmoji() []modes.Emoji {
 
 // thumbsUp is the real table's thumbs up, which takes a tone.
 func thumbsUp() modes.Emoji {
-	for _, e := range modes.AvailableEmoji() {
+	for _, e := range modes.EmojiTable(os.Getenv)() {
 		if e.Name == "thumbs up" {
 			return e
 		}

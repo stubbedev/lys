@@ -7,7 +7,6 @@ import (
 	"embed"
 	"io"
 	"log"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -217,34 +216,30 @@ func parseEmojiTable(data []byte) ([]Emoji, error) {
 	return out, nil
 }
 
-var (
-	emojiOnce  sync.Once
-	emojiTable []Emoji
-)
+// EmojiTable is the table for the locale getenv reads, widening to
+// English, parsed on its first read and kept.
+func EmojiTable(getenv func(string) string) func() []Emoji {
+	return sync.OnceValue(func() []Emoji { return loadEmoji(getenv) })
+}
 
-// AvailableEmoji reads the table for the current locale, widening to
-// English. It is parsed once per process.
-func AvailableEmoji() []Emoji {
-	emojiOnce.Do(func() {
-		for _, lang := range emojiLanguages(os.Getenv) {
-			f, err := emojiData.Open("emojidata/" + lang + ".data.gz")
-			if err != nil {
-				continue
-			}
-			table, err := readGzip(f)
-			_ = f.Close()
-			if err != nil {
-				log.Printf("launcher: emoji table %s: %v", lang, err)
-				continue
-			}
-			if emojis, err := parseEmojiTable(table); err == nil && len(emojis) > 0 {
-				emojiTable = emojis
-				return
-			}
+func loadEmoji(getenv func(string) string) []Emoji {
+	for _, lang := range emojiLanguages(getenv) {
+		f, err := emojiData.Open("emojidata/" + lang + ".data.gz")
+		if err != nil {
+			continue
 		}
-		log.Printf("launcher: no emoji data found; the emoji mode has nothing to show")
-	})
-	return emojiTable
+		table, err := readGzip(f)
+		_ = f.Close()
+		if err != nil {
+			log.Printf("launcher: emoji table %s: %v", lang, err)
+			continue
+		}
+		if emojis, err := parseEmojiTable(table); err == nil && len(emojis) > 0 {
+			return emojis
+		}
+	}
+	log.Printf("launcher: no emoji data found; the emoji mode has nothing to show")
+	return nil
 }
 
 func readGzip(r io.Reader) ([]byte, error) {
@@ -277,9 +272,11 @@ type EmojiMode struct {
 	tone   SkinTone
 }
 
-// NewEmoji reads the table (once per process); emoji that take a skin tone
-// show and enter it in tone.
-func NewEmoji(tone SkinTone) *EmojiMode { return &EmojiMode{emojis: AvailableEmoji(), tone: tone} }
+// NewEmoji picks from table; emoji that take a skin tone show and enter
+// it in tone.
+func NewEmoji(table func() []Emoji, tone SkinTone) *EmojiMode {
+	return &EmojiMode{emojis: table(), tone: tone}
+}
 
 // Name is "emoji".
 func (*EmojiMode) Name() string { return "emoji" }

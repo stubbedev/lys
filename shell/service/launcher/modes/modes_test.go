@@ -700,7 +700,7 @@ func TestEmojiSkinTones(t *testing.T) {
 
 func TestTheEmbeddedTableTonesThumbsUp(t *testing.T) {
 	englishLocale(t)
-	for _, e := range AvailableEmoji() {
+	for _, e := range EmojiTable(os.Getenv)() {
 		switch e.Name {
 		case "thumbs up":
 			if e.Glyph != "👍" || e.WithTone(ToneMedium) != "👍🏽" {
@@ -712,7 +712,7 @@ func TestTheEmbeddedTableTonesThumbsUp(t *testing.T) {
 			}
 		}
 	}
-	m := NewEmoji(ToneDark)
+	m := NewEmoji(EmojiTable(os.Getenv), ToneDark)
 	for i, e := range m.emojis {
 		if e.Name != "thumbs up" {
 			continue
@@ -793,7 +793,7 @@ func englishLocale(t *testing.T) {
 
 func TestTheEmbeddedEmojiTableLoads(t *testing.T) {
 	englishLocale(t)
-	emojis := AvailableEmoji()
+	emojis := EmojiTable(os.Getenv)()
 	if len(emojis) < 1000 {
 		t.Fatalf("only %d emoji", len(emojis))
 	}
@@ -807,7 +807,7 @@ func TestTheEmbeddedEmojiTableLoads(t *testing.T) {
 	if !found {
 		t.Error("grinning face missing from GTK's table")
 	}
-	m := NewEmoji(ToneNone)
+	m := NewEmoji(EmojiTable(os.Getenv), ToneNone)
 	if c, ok := m.Activate(bg, launcher.RowTarget(0), launcher.ActivateDefault{}, "").(launcher.ActionType); !ok || c.Text != emojis[0].Glyph {
 		t.Errorf("accept copies the glyph: %#v", c)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
+	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
@@ -153,6 +155,7 @@ func newHarness(t *testing.T) *harness {
 	// Surfaces close at once here; TestSurfacePlaysItsExit animates.
 	h.cfg.Animations.Enabled = false
 	h.s = New(Deps{
+		Emoji:  modes.EmojiTable(os.Getenv),
 		Now:    time.Now,
 		Invoke: h.loop.invoke,
 		After: func(d time.Duration, fn func()) func() {

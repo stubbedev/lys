@@ -159,7 +159,7 @@ type Emoji struct {
 	flat    bool
 }
 
-// NewEmoji offers load's emoji (modes.AvailableEmoji) in skin tone tone.
+// NewEmoji offers load's emoji (modes.EmojiTable) in skin tone tone.
 // Typing a tone picked from an emoji's actions hands it to setTone, which
 // keeps it as the new default; the emoji is typed once the tone is saved,
 // and a tone that is not saved says why instead. Load decompresses a

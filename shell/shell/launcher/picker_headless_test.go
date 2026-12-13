@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/keytest"
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
+	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
 
@@ -78,6 +79,7 @@ func TestHeadlessPickerPreviewsAndReadsItsThumbnailsBack(t *testing.T) {
 	}
 	var layers []*app.LayerWindow
 	s := New(Deps{
+		Emoji:  modes.EmojiTable(os.Getenv),
 		Now:    time.Now,
 		Invoke: a.Invoke,
 		After: func(d time.Duration, fn func()) func() {

@@ -48,6 +48,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		Windows:       modes.WindowsOn(detectCompositor()),
 		Now:           ui.clock.Now,
 		Getenv:        ctx.Getenv,
+		Emoji:         modes.EmojiTable(ctx.Getenv),
 		Spawner:       ctx.Spawner,
 		Invoke:        application.Invoke,
 		Wallpapers:    sh.wallpapers,
@@ -107,7 +108,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 	}
 	extras := panelExtras{
 		browser: newBrowserIndex(ui.home), rates: newCurrencyRates(ui.clock.Now), windows: deps.Windows,
-		clipboard: deps.Clipboard, vault: deps.Vault,
+		clipboard: deps.Clipboard, vault: deps.Vault, emoji: deps.Emoji,
 	}
 	if sh.wallpapers != nil {
 		extras.openWallpapers = func() { surface.Open(sessions.open(launcher.WallpaperMode)) }
@@ -172,7 +173,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 		if cfg.Launcher.Search.CurrencyRates && extras.rates != nil {
 			d.Rates = extras.rates
 		}
-		d.Clipboard, d.Vault = extras.clipboard, extras.vault
+		d.Clipboard, d.Vault, d.Emoji = extras.clipboard, extras.vault, extras.emoji
 		return d
 	}
 }
@@ -188,6 +189,7 @@ type panelExtras struct {
 	windows        modes.WindowBackend
 	clipboard      modes.ClipboardHistory
 	vault          func() engine.Mode
+	emoji          func() []modes.Emoji
 	openWallpapers func()
 }
 

@@ -77,6 +77,7 @@ func newPanelHarness(t *testing.T) *panelHarness {
 				},
 			},
 			Windows: ph.windows,
+			Emoji:   h.s.d.Emoji,
 		}
 	}
 	h.s.d.OpenFrecency = func() (*search.Frecency, error) {
