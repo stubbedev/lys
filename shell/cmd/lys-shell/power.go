@@ -30,7 +30,7 @@ func powerCommand() *cli.Command {
 
 // withPower connects to lys-shell's power profile service around a handler.
 func withPower(run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) error {
-	return withDaemon("Power profiles", powerprofiles.ServiceName, powerprofiles.ServicePath, powerprofiles.ServiceName, run)
+	return withDaemon(daemon{label: "Power profiles", name: powerprofiles.ServiceName, path: powerprofiles.ServicePath, iface: powerprofiles.ServiceName}, run)
 }
 
 func powerStatus(m *cli.Matches, p *daemonProxy) error {

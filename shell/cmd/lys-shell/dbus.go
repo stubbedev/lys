@@ -27,21 +27,30 @@ type daemonProxy struct {
 	obj   dbus.BusObject
 }
 
+// daemon is where one of the shell's daemons answers: the name the CLI's
+// errors call it by, its bus name, object path and interface.
+type daemon struct {
+	label string
+	name  string
+	path  dbus.ObjectPath
+	iface string
+}
+
 // connectDaemon connects to the session bus and makes the proxy.
-func connectDaemon(label, name string, path dbus.ObjectPath, iface string) (*daemonProxy, error) {
+func connectDaemon(d daemon) (*daemonProxy, error) {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		return nil, cliMessage("Failed to connect to D-Bus session bus: " + err.Error())
 	}
-	return &daemonProxy{label: label, iface: iface, conn: conn, obj: conn.Object(name, path)}, nil
+	return &daemonProxy{label: d.label, iface: d.iface, conn: conn, obj: conn.Object(d.name, d.path)}, nil
 }
 
 func (p *daemonProxy) Close() { _ = p.conn.Close() }
 
 // withDaemon connects to one daemon around a handler.
-func withDaemon(label, name string, path dbus.ObjectPath, iface string, run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) error {
+func withDaemon(d daemon, run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) error {
 	return func(m *cli.Matches) error {
-		p, err := connectDaemon(label, name, path, iface)
+		p, err := connectDaemon(d)
 		if err != nil {
 			return err
 		}

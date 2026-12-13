@@ -41,7 +41,7 @@ func idleCommand() *cli.Command {
 }
 
 func withIdle(run func(*cli.Matches, *daemonProxy) error) func(*cli.Matches) error {
-	return withDaemon("IdleInhibit", idleinhibit.ServiceName, idleinhibit.ServicePath, idleinhibit.ServiceName, run)
+	return withDaemon(daemon{label: "IdleInhibit", name: idleinhibit.ServiceName, path: idleinhibit.ServicePath, iface: idleinhibit.ServiceName}, run)
 }
 
 // idleEnable enables idle inhibit and reports it; the duration read is

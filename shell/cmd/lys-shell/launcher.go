@@ -173,11 +173,13 @@ func runLauncherSession(inv launcherInvocation, stdin io.Reader, stdout, stderr 
 	// closing it is the EOF the shell reads as the client dying.
 	defer func() { _ = client.Close() }()
 	if inv.options.Dmenu {
-		separator := "\n"
-		if inv.rowSeparator != nil {
-			separator = *inv.rowSeparator
-		}
-		go pumpRows(client, inv.inputFile, separator, stdin, stderr)
+		go func() {
+			rows, err := readRows(inv, stdin)
+			if err != nil {
+				fmt.Fprintf(stderr, "lys-shell launcher: reading input failed: %v\n", err)
+			}
+			pumpRows(client, rows)
+		}()
 	}
 	interrupt := make(chan os.Signal, 1)
 	signal.Notify(interrupt, os.Interrupt, syscall.SIGTERM)
@@ -212,7 +214,7 @@ func runLauncherSession(inv launcherInvocation, stdin io.Reader, stdout, stderr 
 			fmt.Fprintln(stderr, "lys-shell launcher: another session is active (use -replace)")
 			return 1
 		case launcheripc.FrameResult:
-			printLauncherResult(stdout, inv.format, f.Selected, f.Filter, prompt)
+			printLauncherResult(stdout, inv.format, f, prompt)
 			return f.Code
 		case launcheripc.FrameCancelled:
 			return f.Code
@@ -233,23 +235,29 @@ type frameOrErr struct {
 	err   error
 }
 
-// pumpRows reads the dmenu rows (stdin or -input), splits them on the
-// separator, and streams them in chunks, then rows-done. The writer is
-// deliberately left open afterwards.
-func pumpRows(client *launcheripc.Client, inputFile *string, separator string, stdin io.Reader, stderr io.Writer) {
+// readRows reads the dmenu rows, from -input or stdin, split on the
+// separator.
+func readRows(inv launcherInvocation, stdin io.Reader) ([]string, error) {
 	var raw []byte
 	var err error
-	if inputFile != nil {
-		raw, err = os.ReadFile(*inputFile)
+	if inv.inputFile != nil {
+		raw, err = os.ReadFile(*inv.inputFile)
 	} else {
 		raw, err = io.ReadAll(stdin)
 	}
-	var rows []string
 	if err != nil {
-		fmt.Fprintf(stderr, "lys-shell launcher: reading input failed: %v\n", err)
-	} else {
-		rows = splitRows(string(raw), separator)
+		return nil, err
 	}
+	separator := "\n"
+	if inv.rowSeparator != nil {
+		separator = *inv.rowSeparator
+	}
+	return splitRows(string(raw), separator), nil
+}
+
+// pumpRows streams rows in chunks, then rows-done. The writer is
+// deliberately left open afterwards.
+func pumpRows(client *launcheripc.Client, rows []string) {
 	for start := 0; start < len(rows); start += launcheripc.RowChunk {
 		end := min(start+launcheripc.RowChunk, len(rows))
 		if client.SendRows(rows[start:end]) != nil {
@@ -280,35 +288,35 @@ func splitRows(raw, separator string) []string {
 // printLauncherResult is rofi -format: s text, i 0-based index, d
 // 1-based, q quoted text, p prompt, f filter, F quoted filter. The
 // filter and prompt formats still print once when nothing was selected.
-func printLauncherResult(w io.Writer, format string, selected []launcheripc.Selected, filter, prompt string) {
-	for _, row := range selected {
-		line := row.Text
-		switch format {
-		case "i":
-			line = strconv.FormatInt(row.Index, 10)
-		case "d":
-			line = strconv.FormatInt(row.Index+1, 10)
-		case "q":
-			line = shlex.MustQuote(row.Text)
-		case "p":
-			line = prompt
-		case "f":
-			line = filter
-		case "F":
-			line = shlex.MustQuote(filter)
-		}
-		fmt.Fprintln(w, line)
+func printLauncherResult(w io.Writer, format string, result launcheripc.ServerFrame, prompt string) {
+	field, ok := rofiFields[format]
+	if !ok {
+		field = rofiFields["s"]
 	}
-	if len(selected) == 0 {
-		switch format {
-		case "p":
-			fmt.Fprintln(w, prompt)
-		case "F":
-			fmt.Fprintln(w, shlex.MustQuote(filter))
-		case "f":
-			fmt.Fprintln(w, filter)
-		}
+	for _, row := range result.Selected {
+		fmt.Fprintln(w, field.of(row, result.Filter, prompt))
 	}
+	if len(result.Selected) == 0 && field.rowless {
+		fmt.Fprintln(w, field.of(launcheripc.Selected{}, result.Filter, prompt))
+	}
+}
+
+// rofiField is what a -format prints of a selected row, the session's
+// filter and its prompt; a rowless one prints once with no row too.
+type rofiField struct {
+	of      func(row launcheripc.Selected, filter, prompt string) string
+	rowless bool
+}
+
+// rofiFields are the -format letters; any other prints the text.
+var rofiFields = map[string]rofiField{
+	"s": {of: func(row launcheripc.Selected, _, _ string) string { return row.Text }},
+	"i": {of: func(row launcheripc.Selected, _, _ string) string { return strconv.FormatInt(row.Index, 10) }},
+	"d": {of: func(row launcheripc.Selected, _, _ string) string { return strconv.FormatInt(row.Index+1, 10) }},
+	"q": {of: func(row launcheripc.Selected, _, _ string) string { return shlex.MustQuote(row.Text) }},
+	"p": {of: func(_ launcheripc.Selected, _, prompt string) string { return prompt }, rowless: true},
+	"f": {of: func(_ launcheripc.Selected, filter, _ string) string { return filter }, rowless: true},
+	"F": {of: func(_ launcheripc.Selected, filter, _ string) string { return shlex.MustQuote(filter) }, rowless: true},
 }
 
 // launcherCommand passes every argument, flags

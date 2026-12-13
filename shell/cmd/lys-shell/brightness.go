@@ -57,7 +57,7 @@ func brightnessCommand() *cli.Command {
 }
 
 func (s setLevel) run(m *cli.Matches) error {
-	return withDaemon("Brightness", brightness.ServiceName, brightness.ServicePath, brightness.ServiceName, func(m *cli.Matches, p *daemonProxy) error {
+	return withDaemon(daemon{label: "Brightness", name: brightness.ServiceName, path: brightness.ServicePath, iface: brightness.ServiceName}, func(m *cli.Matches, p *daemonProxy) error {
 		output, _ := cli.Value[string](m, "output")
 		var name string
 		var level float64

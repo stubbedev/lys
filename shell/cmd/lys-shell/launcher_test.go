@@ -311,18 +311,18 @@ func TestFormatOutput(t *testing.T) {
 		"s": "my file\n", "i": "2\n", "d": "3\n", "q": "'my file'\n", "p": "pick\n", "f": "fi\n", "F": "fi\n",
 	} {
 		var out bytes.Buffer
-		printLauncherResult(&out, format, sel, "fi", "pick")
+		printLauncherResult(&out, format, launcheripc.Result(0, sel, "fi"), "pick")
 		if out.String() != want {
 			t.Errorf("-format %s = %q, want %q", format, out.String(), want)
 		}
 	}
 	var out bytes.Buffer
-	printLauncherResult(&out, "F", nil, "a b", "pick")
+	printLauncherResult(&out, "F", launcheripc.Result(0, nil, "a b"), "pick")
 	if out.String() != "'a b'\n" {
 		t.Errorf("an empty selection still prints the filter: %q", out.String())
 	}
 	out.Reset()
-	printLauncherResult(&out, "s", nil, "a b", "pick")
+	printLauncherResult(&out, "s", launcheripc.Result(0, nil, "a b"), "pick")
 	if out.Len() != 0 {
 		t.Errorf("an empty selection prints no rows: %q", out.String())
 	}
