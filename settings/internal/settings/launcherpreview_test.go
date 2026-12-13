@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
@@ -48,7 +49,7 @@ func TestTheLauncherPagePreviewsTheLauncherItsDraftDraws(t *testing.T) {
 	if len(rows) == 0 || rows[0] != sampleName(launcherSamples[0].key) {
 		t.Fatalf("the launcher previews rows %v, want the sample apps", rows)
 	}
-	if at.W != 720 || at.X != (previewScreenW-720)/2 || at.Y != launcherview.Place(render.Rect{H: launcherPreviewScreenH}, 0, 0, "center", 0, 0).Y {
+	if at.W != 720 || at.X != (previewScreenW-720)/2 || at.Y != launcherview.Place(render.Rect{H: launcherPreviewScreenH}, 0, 0, launcherview.Placement{Location: config.LauncherCenter}).Y {
 		t.Errorf("the default launcher previews at %+v, want 720 wide, centred above the middle", at)
 	}
 	if tabs := treetest.WithClass(panel, "launcher-tabs"); len(tabs) != 1 || widget.IsVisible(tabs[0]) {

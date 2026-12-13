@@ -130,7 +130,7 @@ func Sample(cfg *config.Config, font render.Font, item config.BarItem, on compos
 // bound to a second monitor.
 func SampleWorkspaces(cfg *config.Config, font render.Font, on compositor.Kind) *WorkspaceStrip {
 	c := cfg.Workspaces.View(on)
-	strip := NewWorkspaceStrip(cfg, c, compositor.Unknown, nil, WorkspaceFace(font), WorkspaceHandlers{})
+	strip := NewWorkspaceStrip(cfg, c, StripCompositor{}, WorkspaceFace(font), WorkspaceHandlers{})
 	switch on {
 	case compositor.Mango:
 		strip.Set(WorkspaceButtons(WorkspaceBar{Flavor: FlavorTags, Config: c, Orientation: strip.Orientation()}, sampleWorkspaces, sampleWindows(c, 0)))

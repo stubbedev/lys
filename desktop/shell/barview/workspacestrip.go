@@ -77,11 +77,18 @@ func WorkspaceFace(font render.Font) render.Font {
 	return app.FontFallback(variants(true, false))
 }
 
-// NewWorkspaceStrip is an empty strip under cfg's bar and the
-// workspaces config c, its labels in face. kind names the compositor
-// as a class (none for compositor.Unknown); otherMonitor is Hyprland's active-on-other-monitor
-// color, nil elsewhere.
-func NewWorkspaceStrip(cfg *config.Config, c config.CompositorWorkspacesConfig, kind compositor.Kind, otherMonitor *config.ColorValue, face render.Font, h WorkspaceHandlers) *WorkspaceStrip {
+// StripCompositor is the compositor a strip shows the workspaces of:
+// Kind names it as a class (none for compositor.Unknown), OtherMonitor
+// is Hyprland's active-on-other-monitor color, nil elsewhere.
+type StripCompositor struct {
+	Kind         compositor.Kind
+	OtherMonitor *config.ColorValue
+}
+
+// NewWorkspaceStrip is an empty strip of on's workspaces under cfg's
+// bar and the workspaces config c, its labels in face.
+func NewWorkspaceStrip(cfg *config.Config, c config.CompositorWorkspacesConfig, on StripCompositor, face render.Font, h WorkspaceHandlers) *WorkspaceStrip {
+	kind, otherMonitor := on.Kind, on.OtherMonitor
 	s := &WorkspaceStrip{
 		segs: widget.NewSegmentIndicator(0), cfg: c, orientation: cfg.Bar.Location.Orientation(), face: face,
 		sizes: newWorkspaceSizes(c, float64(cfg.Bar.Scale)), handlers: h,

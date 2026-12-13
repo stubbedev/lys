@@ -74,11 +74,18 @@ func NewPanelBox() *widget.Box {
 	return b
 }
 
-// Place is where a location puts a panel: centre is the search panel's
-// place, above the middle with its top fixed so it grows down; the rest
-// sit against their edges, offset by x and y (a positive x moves right, a
-// positive y down).
-func Place(out render.Rect, w, h int, loc config.LauncherLocation, x, y int) render.Rect {
+// Placement is where a panel goes in an output: at a location, offset
+// by X and Y (a positive X moves right, a positive Y down).
+type Placement struct {
+	Location config.LauncherLocation
+	X, Y     int
+}
+
+// Place is where at puts a panel w by h in out: centre is the search
+// panel's place, above the middle with its top fixed so it grows down;
+// the rest sit against their edges, offset.
+func Place(out render.Rect, w, h int, at Placement) render.Rect {
+	loc, x, y := at.Location, at.X, at.Y
 	r := render.Rect{X: out.X + (out.W-w)/2, Y: out.Y + (out.H-h)/2, W: w, H: h}
 	switch loc {
 	case config.LauncherCenter:

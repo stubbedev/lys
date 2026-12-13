@@ -173,9 +173,14 @@ func (c canvasSpace) point(u, v float64) (float64, float64) {
 	return float64(c.r.X) + u, float64(c.r.Y) + v
 }
 
+// canvasRect is a rect in canvas space: from u along the bar and v
+// across it, w along and h across.
+type canvasRect struct{ u, v, w, h float64 }
+
 // fillRect fills a canvas rect as a path, so fractional bar geometry
 // lands as cairo would put it.
-func (c canvasSpace) fillRect(cv *render.Canvas, u, v, w, h float64, col render.Color) {
+func (c canvasSpace) fillRect(cv *render.Canvas, r canvasRect, col render.Color) {
+	u, v, w, h := r.u, r.v, r.w, r.h
 	var p render.Path
 	p.MoveTo(c.point(u, v))
 	p.LineTo(c.point(u+w, v))
@@ -216,7 +221,7 @@ func (s *Spectrum) paintBars(cv *render.Canvas, c canvasSpace) {
 	for i, amp := range s.frame.values {
 		u := s.pad + float64(float64(i)*stride)
 		h := math.Min(math.Max(amp*c.h, minBarHeight), c.h)
-		c.fillRect(cv, u, barOrigin(s.dir, h, c.h), s.width, h, s.color)
+		c.fillRect(cv, canvasRect{u, barOrigin(s.dir, h, c.h), s.width, h}, s.color)
 		if s.frame.style != config.CavaStylePeaks {
 			continue
 		}
@@ -227,13 +232,13 @@ func (s *Spectrum) paintBars(cv *render.Canvas, c canvasSpace) {
 		capH := math.Min(peakCap, c.h)
 		switch s.dir {
 		case config.CavaDirectionReverse:
-			c.fillRect(cv, u, peak, s.width, capH, s.color)
+			c.fillRect(cv, canvasRect{u, peak, s.width, capH}, s.color)
 		case config.CavaDirectionMirror:
 			center := float64(c.h / 2)
-			c.fillRect(cv, u, center-float64(peak/2)-capH, s.width, capH, s.color)
-			c.fillRect(cv, u, center+float64(peak/2), s.width, capH, s.color)
+			c.fillRect(cv, canvasRect{u, center - float64(peak/2) - capH, s.width, capH}, s.color)
+			c.fillRect(cv, canvasRect{u, center + float64(peak/2), s.width, capH}, s.color)
 		default:
-			c.fillRect(cv, u, c.h-peak-capH, s.width, capH, s.color)
+			c.fillRect(cv, canvasRect{u, c.h - peak - capH, s.width, capH}, s.color)
 		}
 	}
 }

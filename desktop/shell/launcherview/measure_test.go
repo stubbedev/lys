@@ -23,11 +23,11 @@ func TestPlace(t *testing.T) {
 		{config.LauncherSouthEast, -10, -20, render.Rect{X: 790, Y: 880, W: 200, H: 100}},
 		{config.LauncherWest, 10, 20, render.Rect{X: 10, Y: 450, W: 200, H: 100}},
 	} {
-		if got := Place(out, 200, 100, c.loc, c.x, c.y); got != c.want {
+		if got := Place(out, 200, 100, Placement{Location: c.loc, X: c.x, Y: c.y}); got != c.want {
 			t.Errorf("%s offset %d,%d: %v, want %v", c.loc, c.x, c.y, got, c.want)
 		}
 	}
-	if a, b := Place(out, 200, 100, config.LauncherCenter, 0, 0), Place(out, 200, 500, config.LauncherCenter, 0, 0); a.Y != b.Y {
+	if a, b := Place(out, 200, 100, Placement{Location: config.LauncherCenter}), Place(out, 200, 500, Placement{Location: config.LauncherCenter}); a.Y != b.Y {
 		t.Errorf("the field moved as the panel grew: %d, %d", a.Y, b.Y)
 	}
 }

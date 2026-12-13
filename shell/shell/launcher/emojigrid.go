@@ -117,7 +117,7 @@ func (g *emojiGrid) build(cfg *config.Config) {
 	g.frame = newPanelFrame(g.s.d.Sheet, content, widget.Size{W: width, H: height}, func() Window { return g.win })
 	g.frame.target = func(out render.Rect) (int, int) { return launcherview.WidthIn(out, width), height }
 	g.frame.place = func(out render.Rect, w, h int) render.Rect {
-		return launcherview.Place(out, w, h, config.LauncherCenter, 0, 0)
+		return launcherview.Place(out, w, h, launcherview.Placement{Location: config.LauncherCenter})
 	}
 }
 

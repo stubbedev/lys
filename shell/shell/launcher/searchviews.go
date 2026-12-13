@@ -86,7 +86,7 @@ func newPanelViews(d Deps, windows *quicklook.Windows, cfg *config.Config, spawn
 	})
 	v.target = func(render.Rect) (int, int) { return v.targetW(), v.targetH() }
 	v.place = func(out render.Rect, w, h int) render.Rect {
-		return launcherview.Place(out, w, h, config.LauncherCenter, 0, 0)
+		return launcherview.Place(out, w, h, launcherview.Placement{Location: config.LauncherCenter})
 	}
 	return v
 }

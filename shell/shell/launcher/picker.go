@@ -173,7 +173,7 @@ func (p *picker) build(cfg *config.Config) {
 	p.frame = newPanelFrame(p.s.d.Sheet, content, widget.Size{W: width, H: height}, func() Window { return p.win })
 	p.frame.target = func(out render.Rect) (int, int) { return launcherview.WidthIn(out, width), height }
 	p.frame.place = func(out render.Rect, w, h int) render.Rect {
-		return launcherview.Place(out, w, h, config.LauncherCenter, 0, 0)
+		return launcherview.Place(out, w, h, launcherview.Placement{Location: config.LauncherCenter})
 	}
 }
 

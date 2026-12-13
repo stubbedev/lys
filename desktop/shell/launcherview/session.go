@@ -120,5 +120,5 @@ func (s *Session) TargetIn(out render.Rect, extra int) (w, h int) {
 
 // PlaceIn is where the look puts a panel w by h in an output.
 func (s *Session) PlaceIn(out render.Rect, w, h int) render.Rect {
-	return Place(out, w, h, s.look.Location, s.look.OffsetX, s.look.OffsetY)
+	return Place(out, w, h, Placement{Location: s.look.Location, X: s.look.OffsetX, Y: s.look.OffsetY})
 }
