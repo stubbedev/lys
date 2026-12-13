@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/buffer"
@@ -51,7 +52,7 @@ func openGPU(t *testing.T) *gpu.Device {
 	if _, err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
-	dev, err := gpu.Open()
+	dev, err := gpu.Open(xdg.OS)
 	if err != nil {
 		if gputest.Enabled() {
 			t.Fatal(err)

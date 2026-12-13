@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // firstVideoFrame decodes the first frame of path's video on dev.
@@ -80,7 +81,7 @@ func newVideoDraw(t *testing.T, w, h int) videoDraw {
 	if _, err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
-	dev, err := gpu.Open()
+	dev, err := gpu.Open(xdg.OS)
 	if err != nil {
 		t.Fatal(err)
 	}

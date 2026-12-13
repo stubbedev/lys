@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/ui/anim"
 )
@@ -28,7 +29,7 @@ func gpuDevice(t *testing.T) *gpu.Device {
 	if _, err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
-	dev, err := gpu.Open()
+	dev, err := gpu.Open(xdg.OS)
 	if err != nil {
 		t.Fatalf("GPU for LYS_TEST_GPU: %v", err)
 	}
@@ -250,7 +251,7 @@ func TestAVideoCodecTheGPUDoesNotDecodeSaysSo(t *testing.T) {
 
 func TestAStreamResumesAtItsPositionOnANewGPUDevice(t *testing.T) {
 	first := gpuDevice(t)
-	second, err := gpu.Open()
+	second, err := gpu.Open(xdg.OS)
 	if err != nil {
 		t.Fatalf("a second GPU device: %v", err)
 	}

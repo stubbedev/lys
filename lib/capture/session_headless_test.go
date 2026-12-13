@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wltest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // showWindow puts a painted toplevel on screen and finds it in c's
@@ -57,7 +58,7 @@ type gpuTarget struct {
 func allocate(t *testing.T, c *capture.Client, formats []capture.DmabufFormat) gpuTarget {
 	t.Helper()
 	f := formats[0]
-	d, err := gpu.OpenNode(f.Device)
+	d, err := gpu.OpenNode(xdg.OS, f.Device)
 	if errors.Is(err, gpu.ErrNoVulkan) {
 		t.Skipf("no Vulkan: %v", err)
 	}

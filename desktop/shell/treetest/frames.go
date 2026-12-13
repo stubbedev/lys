@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/anim/animtest"
 	"github.com/stubbedev/lys/ui/app"
@@ -225,7 +226,7 @@ func (d *Frames) Start(t testing.TB, root widget.Widget, w, h, num int, bg rende
 		if _, err := gputest.SetupTest(t); err != nil {
 			t.Fatalf("GPU for LYS_TEST_GPU=%s: %v", os.Getenv("LYS_TEST_GPU"), err)
 		}
-		dev, err := gpu.Open()
+		dev, err := gpu.Open(xdg.OS)
 		if err != nil {
 			t.Fatalf("open the GPU: %v", err)
 		}

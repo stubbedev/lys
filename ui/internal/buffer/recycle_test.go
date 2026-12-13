@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/gputest"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/ui/internal/animclock"
 )
@@ -26,7 +27,7 @@ func newDmabufRig(t *testing.T) *dmabufRig {
 	if _, err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
-	dev, err := gpu.Open()
+	dev, err := gpu.Open(xdg.OS)
 	if err != nil {
 		if gputest.Enabled() {
 			t.Fatal(err)

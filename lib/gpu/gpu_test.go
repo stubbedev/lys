@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/third_party/vk"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestMain(m *testing.M) {
@@ -29,11 +30,20 @@ func TestMain(m *testing.M) {
 }
 
 // openDevice opens the test's device (TestMain has gputest pick the
-// driver); with none the test skips, unless LYS_TEST_GPU asks for
-// one.
+// driver), keeping no pipeline cache; with none the test skips, unless
+// LYS_TEST_GPU asks for one.
 func openDevice(t testing.TB) *Device {
 	t.Helper()
-	d, err := Open()
+	return openDeviceIn(t, noEnv)
+}
+
+func noEnv(string) string { return "" }
+
+// openDeviceIn is openDevice keeping its pipeline cache under env's
+// cache directory.
+func openDeviceIn(t testing.TB, env xdg.Env) *Device {
+	t.Helper()
+	d, err := Open(env)
 	if errors.Is(err, ErrNoVulkan) || errors.Is(err, ErrNoDevice) {
 		if gputest.Enabled() {
 			t.Fatalf("no GPU device for LYS_TEST_GPU=%s: %v", os.Getenv("LYS_TEST_GPU"), err)
@@ -169,7 +179,7 @@ func TestTargetModifiersMeetTheDevices(t *testing.T) {
 func TestOpenNode(t *testing.T) {
 	render, _ := filepath.Glob("/dev/dri/renderD*")
 	primary, _ := filepath.Glob("/dev/dri/card*")
-	if _, err := OpenNode(0); err == nil {
+	if _, err := OpenNode(noEnv, 0); err == nil {
 		t.Error("device number 0 opened a device")
 	}
 	opened, present := 0, 0
@@ -186,7 +196,7 @@ func TestOpenNode(t *testing.T) {
 			if err := unix.Stat(n, &st); err != nil {
 				t.Fatal(err)
 			}
-			d, err := OpenNode(st.Rdev)
+			d, err := OpenNode(noEnv, st.Rdev)
 			if err != nil {
 				reasons = append(reasons, err)
 				continue
@@ -287,7 +297,7 @@ func TestExportsIsProven(t *testing.T) {
 		if d.Exports() {
 			t.Errorf("%s exports with /dev/udmabuf hidden", d.Name())
 		}
-		if cpu, err := OpenCPU(); !errors.Is(err, ErrNoDevice) {
+		if cpu, err := OpenCPU(noEnv); !errors.Is(err, ErrNoDevice) {
 			if err == nil {
 				cpu.Close()
 			}
@@ -323,7 +333,7 @@ func TestExportsIsProven(t *testing.T) {
 // the call though C sees them only as integers (it crashed in
 // vkCreateInstance before).
 func TestDevicesOpenConcurrently(t *testing.T) {
-	if d, err := Open(); err != nil {
+	if d, err := Open(noEnv); err != nil {
 		t.Skipf("no Vulkan device: %v", err)
 	} else {
 		d.Close()
@@ -344,7 +354,7 @@ func TestDevicesOpenConcurrently(t *testing.T) {
 	for g := range 4 {
 		wg.Go(func() {
 			for range 2 {
-				d, err := Open()
+				d, err := Open(noEnv)
 				if err != nil {
 					t.Errorf("goroutine %d: %v", g, err)
 					return
@@ -363,7 +373,7 @@ func TestDevicesShareTheProcessInstance(t *testing.T) {
 	first := openDevice(t)
 	name, instance := first.Name(), first.instance
 	for i := range 2 {
-		d, err := Open()
+		d, err := Open(noEnv)
 		if err != nil {
 			t.Fatalf("open %d: %v", i, err)
 		}
@@ -382,7 +392,7 @@ func TestDevicesShareTheProcessInstance(t *testing.T) {
 // loading every driver, so a card's driver loaded first never hides
 // lavapipe from a later CPU open (#380).
 func TestEachDriverSetHasItsOwnProcessInstance(t *testing.T) {
-	cpuDevice, err := OpenCPU()
+	cpuDevice, err := OpenCPU(noEnv)
 	if errors.Is(err, ErrNoDevice) && os.Getenv("LYS_TEST_GPU") != "lavapipe" {
 		t.Skipf("no Vulkan device on the CPU exports dmabufs here: %v", err)
 	}
@@ -417,7 +427,7 @@ func TestEachDriverSetHasItsOwnProcessInstance(t *testing.T) {
 }
 
 func TestOpenCPUOpensOnlyADeviceOnTheCPU(t *testing.T) {
-	d, err := OpenCPU()
+	d, err := OpenCPU(noEnv)
 	if errors.Is(err, ErrNoDevice) && os.Getenv("LYS_TEST_GPU") != "lavapipe" {
 		t.Skipf("no Vulkan device on the CPU exports dmabufs here: %v", err)
 	}

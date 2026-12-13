@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/fourcc"
 	lgpu "github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/gpu"
@@ -246,7 +247,7 @@ func (a *blitAllocator) openCopier() error {
 	if err != nil {
 		return err
 	}
-	d, err := lgpu.OpenNode(main)
+	d, err := lgpu.OpenNode(xdg.OS, main)
 	if err != nil {
 		return fmt.Errorf("open the primary GPU with Vulkan: %w", err)
 	}

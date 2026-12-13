@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/pipewire"
+	"github.com/stubbedev/lys/lib/xdg"
 	"golang.org/x/sys/unix"
 )
 
@@ -59,7 +60,7 @@ type vulkanAllocator struct {
 // numbered dev, the one the compositor imports buffers on.
 func openVulkanAllocator(dev uint64) (gpuAllocator, error) {
 	node := fmt.Sprintf("DRM device %d:%d", unix.Major(dev), unix.Minor(dev))
-	d, err := gpu.OpenNode(dev)
+	d, err := gpu.OpenNode(xdg.OS, dev)
 	if err != nil {
 		return nil, fmt.Errorf("screencast: open the Vulkan device behind %s: %w", node, err)
 	}

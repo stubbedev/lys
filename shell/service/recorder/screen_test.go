@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/pulse/native"
 	"github.com/stubbedev/lys/lib/pulse/pulsetest"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/shell/internal/gpuhost"
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
@@ -244,7 +245,7 @@ func TestEncodingLine(t *testing.T) {
 func TestWebcamOverlayIsEncodedIntoTheFrame(t *testing.T) {
 	requireFFmpeg(t)
 	output := gpuSway(t)
-	s, err := openScreen(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: output}, false, noLogical, gpu.OpenNode)
+	s, err := openScreen(sharepicker.Target{Kind: sharepicker.TargetOutput, Name: output}, false, noLogical, func(dev uint64) (*gpu.Device, error) { return gpu.OpenNode(xdg.OS, dev) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +348,7 @@ func TestNoH264EncoderIsTheDefinedError(t *testing.T) {
 	if _, err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
-	d, err := gpu.Open()
+	d, err := gpu.Open(xdg.OS)
 	if errors.Is(err, gpu.ErrNoVulkan) || errors.Is(err, gpu.ErrNoDevice) {
 		gpuhost.Absent(t, "no Vulkan device at all: %v", err)
 	}

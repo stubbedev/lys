@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/gputest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"golang.org/x/sys/unix"
 )
 
@@ -39,7 +40,7 @@ func Node(t testing.TB) (path string, dev uint64, d *gpu.Device) {
 	if err := unix.Stat(nodes[0], &st); err != nil {
 		t.Fatalf("stat %s: %v", nodes[0], err)
 	}
-	d, err = gpu.OpenNode(st.Rdev)
+	d, err = gpu.OpenNode(xdg.OS, st.Rdev)
 	switch {
 	case errors.Is(err, gpu.ErrNoVulkan), errors.Is(err, gpu.ErrNoDevice):
 		Absent(t, "no Vulkan device behind %s: %v", nodes[0], err)

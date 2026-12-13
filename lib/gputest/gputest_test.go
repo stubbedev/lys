@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func TestParseModeRefusesAnUnknownDevice(t *testing.T) {
@@ -84,7 +85,7 @@ func TestHostModeOpensADeviceOffTheCPU(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := gpu.Open()
+	d, err := gpu.Open(xdg.OS)
 	if err != nil {
 		t.Fatal(err)
 	}

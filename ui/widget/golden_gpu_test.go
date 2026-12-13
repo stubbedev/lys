@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // goldenDevice is the GPU the goldens also render on when
@@ -20,7 +21,7 @@ var goldenDevice = sync.OnceValues(func() (*gpu.Device, error) {
 	if _, err := gputest.Setup(os.Setenv); err != nil {
 		return nil, err
 	}
-	return gpu.Open()
+	return gpu.Open(xdg.OS)
 })
 
 // checkGoldenGPU renders the recorded golden on the GPU and fails on

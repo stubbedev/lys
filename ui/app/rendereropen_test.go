@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/widget"
@@ -26,7 +27,7 @@ func TestTheGPUDeviceOpensOffTheLoopAndTheWindowsMoveToIt(t *testing.T) {
 	opened := 0
 	a.startRenderer(rendererPlan{}, func(rendererPlan) (*gpuRenderer, error) {
 		<-release
-		dev, err := gpu.Open()
+		dev, err := gpu.Open(xdg.OS)
 		if err != nil {
 			return nil, err
 		}
@@ -80,7 +81,7 @@ func TestARendererLandingAfterTheLoopEndedIsClosed(t *testing.T) {
 	a.wake = func(time.Duration) {}
 	var dev *gpu.Device
 	a.startRenderer(rendererPlan{}, func(rendererPlan) (*gpuRenderer, error) {
-		d, err := gpu.Open()
+		d, err := gpu.Open(xdg.OS)
 		if err != nil {
 			return nil, err
 		}
@@ -120,7 +121,7 @@ func TestAnEntranceWaitsForTheRendererToReachTheWindows(t *testing.T) {
 	release := make(chan struct{})
 	a.startRenderer(rendererPlan{}, func(rendererPlan) (*gpuRenderer, error) {
 		<-release
-		dev, err := gpu.Open()
+		dev, err := gpu.Open(xdg.OS)
 		if err != nil {
 			return nil, err
 		}

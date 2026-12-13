@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/fourcc"
 	lgpu "github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/xdg"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/wm/internal/gpu"
@@ -226,7 +227,7 @@ func (r *Renderer) Recover() error {
 }
 
 func Open(node uint64) (*Renderer, error) {
-	return opened(source{reopen: func() (*lgpu.Device, error) { return lgpu.OpenNode(node) }, node: node, main: node})
+	return opened(source{reopen: func() (*lgpu.Device, error) { return lgpu.OpenNode(xdg.OS, node) }, node: node, main: node})
 }
 
 var ErrNoCard = errors.New("vulkan: a device on the CPU needs the card it renders for")
@@ -235,7 +236,7 @@ func OpenCPU(card uint64) (*Renderer, error) {
 	if card == 0 {
 		return nil, ErrNoCard
 	}
-	return opened(source{reopen: lgpu.OpenCPU, main: card})
+	return opened(source{reopen: func() (*lgpu.Device, error) { return lgpu.OpenCPU(xdg.OS) }, main: card})
 }
 
 func opened(s source) (*Renderer, error) {
@@ -257,7 +258,7 @@ func OpenDefault() (*Renderer, error) {
 			return r, nil
 		}
 	}
-	return opened(source{reopen: lgpu.Open})
+	return opened(source{reopen: func() (*lgpu.Device, error) { return lgpu.Open(xdg.OS) }})
 }
 
 func OpenRenderNode(path string) (*Renderer, error) {

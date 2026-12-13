@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/widget"
@@ -66,7 +67,7 @@ func newLossRig(t *testing.T) *lossRig {
 }
 
 func (rig *lossRig) open(rendererPlan) (*gpuRenderer, error) {
-	dev, err := gpu.Open()
+	dev, err := gpu.Open(xdg.OS)
 	if err != nil {
 		rig.openErr = err
 		return nil, err

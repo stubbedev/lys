@@ -20,6 +20,7 @@ import (
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/portaldialogs"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
@@ -75,7 +76,7 @@ type GPUEngine struct {
 // sound), regions measured by logical, the focused output named by
 // focused, remembering the pick in stateDir ("" remembers nothing).
 func NewGPUEngine(picker Picker, audio *pulse.Service, logical LogicalSize, focused func() (string, bool), stateDir string) *GPUEngine {
-	return &GPUEngine{picker: picker, audio: audio, logical: logical, focused: focused, stateDir: stateDir, openDevice: gpu.OpenNode, wall: systemClock{}}
+	return &GPUEngine{picker: picker, audio: audio, logical: logical, focused: focused, stateDir: stateDir, openDevice: func(dev uint64) (*gpu.Device, error) { return gpu.OpenNode(xdg.OS, dev) }, wall: systemClock{}}
 }
 
 // OpenSession implements Engine: the remembered output or region, else

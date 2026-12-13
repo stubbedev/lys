@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/lib/gpu"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // recorder is a testing.TB that records how a test ended instead of
@@ -58,7 +59,7 @@ func TestDevicesReopenedOnTheNodeStayOnTheGPU(t *testing.T) {
 		t.Skip("no GPU behind the render node")
 	}
 	for i := range reopens {
-		d, err := gpu.OpenNode(dev)
+		d, err := gpu.OpenNode(xdg.OS, dev)
 		if err != nil {
 			t.Fatalf("open %d of %d: %v", i+1, reopens, err)
 		}

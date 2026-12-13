@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/memory-go"
 	"golang.org/x/image/draw"
 
@@ -135,7 +136,7 @@ func New(cfg Config) *Thumbnailer {
 	c := &core{
 		workers: make(chan struct{}, Workers), budget: cfg.Budget,
 		store: storeThumbnail, runTimeout: cfg.RunTimeout, mime: cfg.MIME,
-		frames: newGPUWorker(gpu.Open, gpuIdle),
+		frames: newGPUWorker(func() (*gpu.Device, error) { return gpu.Open(xdg.OS) }, gpuIdle),
 	}
 	c.decode = func(ctx context.Context, path string, side int) (imagedecode.Scaled, error) {
 		return imagedecode.OpenAtLeast(ctx, &c.decodes, path, side)

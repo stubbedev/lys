@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/ui/internal/animclock"
@@ -63,7 +64,7 @@ func TestGPUFrameFailureFallsBackToCPU(t *testing.T) {
 	if _, err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
-	dev, err := gpu.Open()
+	dev, err := gpu.Open(xdg.OS)
 	if err != nil {
 		if gputest.Enabled() {
 			t.Fatal(err)
@@ -125,7 +126,7 @@ func TestReconnectReagreesRenderer(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, required := range []bool{false, true} {
-		dev, err := gpu.Open()
+		dev, err := gpu.Open(xdg.OS)
 		if err != nil {
 			if gputest.Enabled() {
 				t.Fatal(err)
@@ -233,7 +234,7 @@ func TestGPUReusedBufferCopiesForward(t *testing.T) {
 	if _, err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
-	dev, err := gpu.Open()
+	dev, err := gpu.Open(xdg.OS)
 	if err != nil {
 		if gputest.Enabled() {
 			t.Fatal(err)
@@ -319,7 +320,7 @@ func TestGPUTrimWaitsForAnIdleDevice(t *testing.T) {
 	if _, err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
-	dev, err := gpu.Open()
+	dev, err := gpu.Open(xdg.OS)
 	if err != nil {
 		if gputest.Enabled() {
 			t.Fatal(err)
@@ -468,7 +469,7 @@ func openPreparedRenderer(t *testing.T) *gpuRenderer {
 	if _, err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
-	probe, err := gpu.Open()
+	probe, err := gpu.Open(xdg.OS)
 	if err != nil {
 		if gputest.Enabled() {
 			t.Fatal(err)
@@ -568,7 +569,7 @@ func TestAGPUScrollMatchesAWholeRepaint(t *testing.T) {
 	if _, err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
-	dev, err := gpu.Open()
+	dev, err := gpu.Open(xdg.OS)
 	if err != nil {
 		if gputest.Enabled() {
 			t.Fatal(err)
@@ -648,7 +649,7 @@ func TestATargetIsAllocatedOffTheLoopAndLandsThroughIt(t *testing.T) {
 	if _, err := gputest.SetupTest(t); err != nil {
 		t.Fatal(err)
 	}
-	dev, err := gpu.Open()
+	dev, err := gpu.Open(xdg.OS)
 	if err != nil {
 		if gputest.Enabled() {
 			t.Fatal(err)

@@ -32,6 +32,7 @@ import (
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/third_party/vk"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // ErrNoVulkan reports that the Vulkan loader (libvulkan) is missing.
@@ -152,21 +153,24 @@ type Device struct {
 }
 
 // Open picks the first Vulkan device with a graphics queue that
-// exports dmabufs, else the first with a graphics queue.
-func Open() (*Device, error) { return open(selection{}) }
+// exports dmabufs, else the first with a graphics queue. Its pipeline
+// cache lives under env's cache directory, none when env has none.
+func Open(env xdg.Env) (*Device, error) { return open(env, selection{}) }
 
 // OpenNode opens the Vulkan device behind the DRM node dev, its device
 // number (st_rdev, as of /dev/dri/renderD128 or /dev/dri/card0): the
 // device a dmabuf consumer negotiated, which must export dmabufs.
-// linux-dmabuf's main device may name either node of a GPU.
-func OpenNode(dev uint64) (*Device, error) {
-	return open(selection{node: &drmNode{major: int64(unix.Major(dev)), minor: int64(unix.Minor(dev))}})
+// linux-dmabuf's main device may name either node of a GPU. The
+// pipeline cache lives under env's cache directory, as with Open.
+func OpenNode(env xdg.Env, dev uint64) (*Device, error) {
+	return open(env, selection{node: &drmNode{major: int64(unix.Major(dev)), minor: int64(unix.Minor(dev))}})
 }
 
 // OpenCPU opens a Vulkan device that runs on the CPU (lavapipe) and
 // exports dmabufs: it renders into dmabufs another device allocates,
 // for a display whose card has no Vulkan driver. It never opens a GPU.
-func OpenCPU() (*Device, error) { return open(selection{cpu: true}) }
+// The pipeline cache lives under env's cache directory, as with Open.
+func OpenCPU(env xdg.Env) (*Device, error) { return open(env, selection{cpu: true}) }
 
 // drmNode is a DRM render node's major and minor device number.
 type drmNode struct{ major, minor int64 }
@@ -270,7 +274,7 @@ func physicalDeviceCount(cmds *vk.Commands, instance vk.Instance) uint32 {
 // open picks the first device sel names with a graphics queue that
 // exports dmabufs, else, with none named, the first with a graphics
 // queue.
-func open(sel selection) (*Device, error) {
+func open(env xdg.Env, sel selection) (*Device, error) {
 	instance, cmds, err := processInstance(driverGlob(sysDevChar, sel, os.Getenv))
 	if err != nil {
 		return nil, err
@@ -278,6 +282,9 @@ func open(sel selection) (*Device, error) {
 	d := &Device{cmds: cmds, instance: instance, targets: map[*Target]struct{}{}, buffers: map[*Buffer]struct{}{}, textures: map[*Texture]struct{}{}, linears: map[*Linear]struct{}{}, readbacks: map[*Readback]struct{}{}, decoders: map[*VideoDecoder]struct{}{}, hosts: map[*HostBuffer]struct{}{}}
 	d.masks.texels, d.stills.texels = maskTexels, stillTexels
 	d.waitLimit = fenceTimeout
+	if dir, ok := env.CacheDir("lys-lib"); ok {
+		d.prep.dir = dir
+	}
 	d.inflight = make([]inflight, 0, queryRing)
 	d.spareFences = make([]vk.Fence, 0, queryRing)
 	d.spareBuffers = make([]vk.CommandBuffer, 0, queryRing)

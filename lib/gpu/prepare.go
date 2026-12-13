@@ -16,7 +16,6 @@ import (
 	"github.com/stubbedev/lys/lib/debug"
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/third_party/vk"
-	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // pipelineKey names a pipeline being built: which of owner's, for which
@@ -44,6 +43,7 @@ type builtPipeline struct {
 // at the next Begin, and until then Pass.Incomplete reports what it skipped.
 type preparer struct {
 	cache  vk.PipelineCache
+	dir    string
 	path   string
 	builds atomic.Uint64
 	// async is whether Prepare was called; queued is what is on its way,
@@ -348,12 +348,8 @@ func (d *Device) stopPipelines() {
 	}
 }
 
-func pipelineCachePath(uuid [16]uint8) (string, bool) {
-	dir, ok := xdg.OS.CacheDir("lys-lib")
-	if !ok {
-		return "", false
-	}
-	return filepath.Join(dir, "vulkan-pipelines-"+hex.EncodeToString(uuid[:])+".bin"), true
+func pipelineCachePath(dir string, uuid [16]uint8) string {
+	return filepath.Join(dir, "vulkan-pipelines-"+hex.EncodeToString(uuid[:])+".bin")
 }
 
 // openPipelineCache starts the cache from what an earlier run saved for this
@@ -362,7 +358,8 @@ func pipelineCachePath(uuid [16]uint8) (string, bool) {
 func (d *Device) openPipelineCache(uuid [16]uint8) error {
 	pr := &d.prep
 	var data []byte
-	if path, ok := pipelineCachePath(uuid); ok {
+	if pr.dir != "" {
+		path := pipelineCachePath(pr.dir, uuid)
 		pr.path = path
 		var err error
 		if data, err = os.ReadFile(path); err != nil && !errors.Is(err, os.ErrNotExist) { //nolint:gosec // the path is the user's own cache directory

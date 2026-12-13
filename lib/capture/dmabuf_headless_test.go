@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/udmabuf"
 	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/wltest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func newUdmabuf(t *testing.T, size int) (int, []byte) {
@@ -150,7 +151,7 @@ func TestHeadlessDmabufCaptureWaitsOnAnIdleOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	format := formats[0]
-	d, err := gpu.OpenNode(format.Device)
+	d, err := gpu.OpenNode(xdg.OS, format.Device)
 	if errors.Is(err, gpu.ErrNoVulkan) {
 		t.Skipf("no Vulkan: %v", err)
 	}
@@ -205,7 +206,7 @@ func TestHeadlessDmabufCaptureIntoGPUBuffer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := gpu.OpenNode(format.Device)
+	d, err := gpu.OpenNode(xdg.OS, format.Device)
 	if errors.Is(err, gpu.ErrNoVulkan) {
 		t.Skipf("no Vulkan: %v", err)
 	}
@@ -294,7 +295,7 @@ func TestHeadlessDmabufTransformedOutput(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				d, err := gpu.OpenNode(format.Device)
+				d, err := gpu.OpenNode(xdg.OS, format.Device)
 				if err != nil {
 					return err
 				}

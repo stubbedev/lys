@@ -335,14 +335,9 @@ func TestAPassBeforeItsPipelineExistsSkipsTheDrawAndSaysSo(t *testing.T) {
 }
 
 func TestThePipelineCachePersistsAcrossDevices(t *testing.T) {
-	d := openDevice(t)
 	dir := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", dir)
-	path, ok := pipelineCachePath(d.cacheUUID)
-	if !ok {
-		t.Fatal("no cache path with XDG_CACHE_HOME set")
-	}
-	d.prep.path = path
+	d := openDeviceIn(t, func(name string) string { return map[string]string{"XDG_CACHE_HOME": dir}[name] })
+	path := d.prep.path
 	if err := d.Prepare(fourcc.ARGB8888); err != nil {
 		t.Fatal(err)
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/lib/logutil"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wlr"
+	"github.com/stubbedev/lys/lib/xdg"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/ui/internal/buffer"
@@ -361,9 +362,9 @@ func openRenderer(plan rendererPlan) (*gpuRenderer, error) {
 // compositor named it, else the first that exports.
 func openDevice(dev uint64, named bool) (*gpu.Device, error) {
 	if !named {
-		return gpu.Open()
+		return gpu.Open(xdg.OS)
 	}
-	d, err := gpu.OpenNode(dev)
+	d, err := gpu.OpenNode(xdg.OS, dev)
 	if err != nil {
 		return nil, fmt.Errorf("the compositor's main device %d:%d: %w", unix.Major(dev), unix.Minor(dev), err)
 	}
