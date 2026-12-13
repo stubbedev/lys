@@ -74,7 +74,7 @@ func TestTouchDoubleTapPairsByEventTime(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			a := &doubleStub{inputStub: inputStub{nat: Size{W: 20, H: 20}}}
+			a := &doubleStub{nat: Size{W: 20, H: 20}}
 			tr := touchFixture(a, anim.NewClock(time.Now))
 			p := Point{X: 5, Y: 5}
 			tr.Down(1, p, c.at1)

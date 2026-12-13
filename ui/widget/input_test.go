@@ -133,7 +133,7 @@ func TestRouterDoubleClickByEventTime(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			a := &doubleStub{inputStub: inputStub{nat: Size{W: 20, H: 20}}}
+			a := &doubleStub{nat: Size{W: 20, H: 20}}
 			box := NewBox(Row, 0, 0).Append(a, false)
 			SizeWithin(box, Size{W: 100, H: 100})
 			box.Arrange(render.Rect{X: 0, Y: 0, W: 40, H: 20})
