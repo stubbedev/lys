@@ -1,10 +1,13 @@
 package sysfont
 
 import (
+	"bytes"
+	"context"
 	"sync/atomic"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
 	"github.com/stubbedev/lys/lib/waittest"
 	"golang.org/x/image/font/gofont/gomono"
 	"golang.org/x/image/font/gofont/goregular"
@@ -15,21 +18,19 @@ func TestAFallbackReadsNoFontWhereItShapes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mono, err := render.LoadFont(gomono.TTF)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var opened atomic.Int32
 	release := make(chan struct{})
-	prev := storeFallback
-	storeFallback = func([]string, rune) (*render.Typeface, error) {
+	s := testStore(func(context.Context) (*fontscan.FontMap, error) {
 		<-release
+		fm := fontscan.NewFontMap(quietLogger{})
+		if err := fm.AddFont(bytes.NewReader(gomono.TTF), "test:gomono", "Go Mono"); err != nil {
+			return nil, err
+		}
 		opened.Add(1)
-		return mono, nil
-	}
-	t.Cleanup(func() { storeFallback = prev })
+		return fm, nil
+	})
 	heard := resolvedListener(make(chan struct{}, 1))
-	ch := Fallback(primary, heard)
+	ch := s.fallback(primary, heard)
 	first := ch.Shape("a你", 14)
 	if n := opened.Load(); n != 0 {
 		t.Errorf("shaping an uncovered rune resolved %d faces on its goroutine, want 0", n)

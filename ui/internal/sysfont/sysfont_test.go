@@ -264,7 +264,7 @@ func TestFallbackChain(t *testing.T) {
 			// script hint, then verify actual coverage - ResolveFace
 			// returns an arbitrary face when nothing covers, so
 			// coverage is the check, and its absence a skip reason.
-			tf, err := fallbackFace([]string{primary.Family()}, r)
+			tf, err := system.fallbackFace([]string{primary.Family()}, r)
 			if err != nil {
 				t.Skipf("store lookup failed for %q: %v", r, err)
 			}
@@ -387,12 +387,12 @@ func TestMonospaceNeverResolvesProportional(t *testing.T) {
 // three cells, is the monospace answer itself: the generic keeps it
 // instead of parsing it and swapping in the embedded mono (#428).
 func TestMonospaceKeepsADualWidthFace(t *testing.T) {
-	fm, err := fontmap(context.Background())
+	fm, err := system.fontmap(context.Background())
 	if err != nil {
 		t.Skipf("no system font store: %v", err)
 	}
-	storeMu.Lock()
-	defer storeMu.Unlock()
+	system.mu.Lock()
+	defer system.mu.Unlock()
 	loc, ok := fm.FindSystemFont("Noto Sans Mono")
 	if !ok {
 		t.Skip("Noto Sans Mono is not installed")
@@ -411,14 +411,14 @@ func TestMonospaceKeepsADualWidthFace(t *testing.T) {
 // one script never pulls in a CJK collection or an emoji font.
 func TestFallbackLoadsFacesOnlyOnDemand(t *testing.T) {
 	sans := mustSans(t)
-	storeMu.Lock()
-	loaded := len(typefaces)
-	storeMu.Unlock()
+	system.mu.Lock()
+	loaded := len(system.typefaces)
+	system.mu.Unlock()
 	ch := Fallback(sans, nil)
 	ch.Shape("plain latin text", 14)
-	storeMu.Lock()
-	defer storeMu.Unlock()
-	if n := len(typefaces) - loaded; n != 0 {
+	system.mu.Lock()
+	defer system.mu.Unlock()
+	if n := len(system.typefaces) - loaded; n != 0 {
 		t.Errorf("a chain over covered text loaded %d faces", n)
 	}
 }
@@ -435,62 +435,71 @@ func liveHeap() uint64 {
 // whichever name reaches it: the alias resolves to the very typeface
 // the matcher handed out for the generic (#427).
 func TestTwoNamesOfAFileShareOneTypeface(t *testing.T) {
-	sans := mustSans(t)
-	storeMu.Lock()
+	s := scannedStore(t)
+	sans, err := s.lookup(fontscan.SansSerif, regAspect)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var loc fontscan.Location
-	for l, tf := range typefaces {
+	for l, tf := range s.typefaces {
 		if tf == sans {
 			loc = l
 		}
 	}
-	saved, savedBuilt := aliasIndex, aliasIndexBuilt
-	aliasIndex = map[string][]systemFace{"lystestsharedfamily": {{loc, regAspect}}}
-	aliasIndexBuilt = true
-	storeMu.Unlock()
-	t.Cleanup(func() {
-		storeMu.Lock()
-		aliasIndex, aliasIndexBuilt = saved, savedBuilt
-		storeMu.Unlock()
-	})
 	if loc == (fontscan.Location{}) {
-		t.Fatal("Sans() is not among the store's typefaces")
+		t.Fatal("sans-serif is not among the store's typefaces")
 	}
-	tf, err := lookup("Lys Test Shared Family", regAspect)
+	s.aliases = aliasIndex{byName: map[string][]systemFace{"lystestsharedfamily": {{loc, regAspect}}}, built: true}
+	tf, err := s.lookup("Lys Test Shared Family", regAspect)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if tf != sans {
-		t.Errorf("the alias of %s resolved to another typeface than Sans()", loc.File)
+		t.Errorf("the alias of %s resolved to another typeface than sans-serif", loc.File)
 	}
+}
+
+// scannedStore is a fresh store over the installed fonts; the test
+// skips where none are.
+func scannedStore(t *testing.T) *store {
+	t.Helper()
+	s := newStore(scanSystem, systemFootprints)
+	if _, err := s.fontmap(context.Background()); err != nil {
+		t.Skipf("no system font store: %v", err)
+	}
+	return s
 }
 
 // A face a name lookup parsed is the matcher's face for that file too:
 // resolving the generic to the same file afterwards parses nothing
 // (#427), where it used to parse the file a second time.
 func TestAFileReachedByNameThenMatcherIsParsedOnce(t *testing.T) {
-	sans := mustSans(t)
+	s := scannedStore(t)
+	sans, err := s.lookup(fontscan.SansSerif, regAspect)
+	if err != nil {
+		t.Fatal(err)
+	}
 	family := FamilyKey(sans.Family())
-	storeMu.Lock()
+	installed := s.db.installed[family]
 	var pick systemFace
 	var found bool
-	for _, f := range installed[family] {
-		if _, loaded := typefaces[f.loc]; !loaded && closestFace(installed[family], f.aspect) == f {
+	for _, f := range installed {
+		if _, loaded := s.typefaces[f.loc]; !loaded && closestFace(installed, f.aspect) == f {
 			pick, found = f, true
 			break
 		}
 	}
-	storeMu.Unlock()
 	if !found {
 		t.Skipf("every face of %s is already loaded", sans.Family())
 	}
 	before := liveHeap()
-	named, err := lookup(sans.Family(), pick.aspect)
+	named, err := s.lookup(sans.Family(), pick.aspect)
 	if err != nil {
 		t.Fatal(err)
 	}
 	parsed := liveHeap() - before
 	before = liveHeap()
-	generic, err := lookup(fontscan.SansSerif, pick.aspect)
+	generic, err := s.lookup(fontscan.SansSerif, pick.aspect)
 	if err != nil {
 		t.Fatal(err)
 	}

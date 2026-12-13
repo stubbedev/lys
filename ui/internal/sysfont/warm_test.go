@@ -8,22 +8,18 @@ import (
 	"github.com/stubbedev/lys/lib/third_party/typesetting/fontscan"
 )
 
-func swapStore(t *testing.T, build func(context.Context) (*fontscan.FontMap, error)) {
-	t.Helper()
-	storeInitMu.Lock()
-	prevFM, prevErr, prevBuild := storeFM, storeErr, buildStore
-	storeFM, storeErr, buildStore = nil, nil, build
-	storeInitMu.Unlock()
-	t.Cleanup(func() {
-		storeInitMu.Lock()
-		storeFM, storeErr, buildStore = prevFM, prevErr, prevBuild
-		storeInitMu.Unlock()
-	})
+// testStore is a store over build's font map that indexes no installed
+// face and declares no alias.
+func testStore(build func(context.Context) (*fontscan.FontMap, error)) *store {
+	return newStore(func(ctx context.Context) (scanned, error) {
+		fm, err := build(ctx)
+		return scanned{fm: fm}, err
+	}, func(context.Context) ([]fontscan.Footprint, error) { return nil, nil })
 }
 
 func TestWarmReturnsOnceItsContextIsDone(t *testing.T) {
 	entered := make(chan struct{})
-	swapStore(t, func(ctx context.Context) (*fontscan.FontMap, error) {
+	s := testStore(func(ctx context.Context) (*fontscan.FontMap, error) {
 		close(entered)
 		<-ctx.Done()
 		return nil, ctx.Err()
@@ -32,7 +28,7 @@ func TestWarmReturnsOnceItsContextIsDone(t *testing.T) {
 	warmed := make(chan struct{})
 	go func() {
 		defer close(warmed)
-		Warm(ctx)
+		s.warm(ctx)
 	}()
 	<-entered
 	cancel()
@@ -42,7 +38,7 @@ func TestWarmReturnsOnceItsContextIsDone(t *testing.T) {
 func TestACancelledWarmLeavesTheStoreToTheNextCaller(t *testing.T) {
 	builds := 0
 	want := fontscan.NewFontMap(quietLogger{})
-	swapStore(t, func(ctx context.Context) (*fontscan.FontMap, error) {
+	s := testStore(func(ctx context.Context) (*fontscan.FontMap, error) {
 		builds++
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -51,8 +47,8 @@ func TestACancelledWarmLeavesTheStoreToTheNextCaller(t *testing.T) {
 	})
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	Warm(cancelled)
-	fm, err := fontmap(context.Background())
+	s.warm(cancelled)
+	fm, err := s.fontmap(context.Background())
 	if err != nil || fm != want {
 		t.Fatalf("the store after a cancelled warm-up = %p, %v, want the built store", fm, err)
 	}
@@ -64,12 +60,12 @@ func TestACancelledWarmLeavesTheStoreToTheNextCaller(t *testing.T) {
 func TestAFailedStoreBuildSticks(t *testing.T) {
 	builds := 0
 	failure := errors.New("no fonts")
-	swapStore(t, func(context.Context) (*fontscan.FontMap, error) {
+	s := testStore(func(context.Context) (*fontscan.FontMap, error) {
 		builds++
 		return nil, failure
 	})
 	for range 2 {
-		if _, err := fontmap(context.Background()); !errors.Is(err, failure) {
+		if _, err := s.fontmap(context.Background()); !errors.Is(err, failure) {
 			t.Fatalf("fontmap = %v, want the build's failure", err)
 		}
 	}

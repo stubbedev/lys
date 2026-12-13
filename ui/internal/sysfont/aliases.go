@@ -19,23 +19,23 @@ type systemFace struct {
 // record wins), so a family fontconfig matches - JetBrainsMono Nerd
 // Font, whose en-US typographic record is shadowed by an en-GB
 // "JetBrainsMono NF" - is only an alias there. Built once, on the first
-// lookup the store cannot answer by family; guarded by storeMu.
-var (
-	aliasIndex      map[string][]systemFace
-	aliasIndexBuilt bool
-)
+// lookup the store cannot answer by family; guarded by the store's mu.
+type aliasIndex struct {
+	byName map[string][]systemFace
+	built  bool
+}
 
 // aliasFaces returns the faces declaring family among their name
-// records. Caller holds storeMu.
-func aliasFaces(family string) []systemFace {
-	if !aliasIndexBuilt {
-		aliasIndexBuilt = true
-		footprints, err := fontscan.SystemFonts(context.Background(), quietLogger{}, "")
+// records. Caller holds s.mu.
+func (s *store) aliasFaces(family string) []systemFace {
+	if !s.aliases.built {
+		s.aliases.built = true
+		footprints, err := s.footprints(context.Background())
 		if err == nil {
-			aliasIndex = buildAliasIndex(footprints)
+			s.aliases.byName = buildAliasIndex(footprints)
 		}
 	}
-	return aliasIndex[font.NormalizeFamily(family)]
+	return s.aliases.byName[font.NormalizeFamily(family)]
 }
 
 // buildAliasIndex indexes footprints by their aliases.

@@ -36,24 +36,47 @@ func (quietLogger) Printf(string, ...any) {}
 // regAspect is the regular aspect every default resolution asks for.
 var regAspect = font.Aspect{Style: font.StyleNormal, Weight: font.WeightNormal}
 
-// The process-wide font store: one fontscan scan, one typeface per
-// font file. The FontMap is stateful (query, script, LRU) and not safe
-// for concurrent use, so every lookup holds the mutex; like
-// render.Typeface, the resolved fonts are for single-threaded UI use.
-var (
-	storeInitMu sync.Mutex
-	storeFM     *fontscan.FontMap
-	storeErr    error
-	storeMu     sync.Mutex
+// scanned is what a store's scan finds: the matcher's font map and the
+// installed faces by the normalized family fontscan files each under.
+type scanned struct {
+	fm        *fontscan.FontMap
+	installed map[string][]systemFace
+}
+
+// store is a font database: one scan, one typeface per font file. The
+// FontMap is stateful (query, script, LRU) and not safe for concurrent
+// use, so every lookup holds mu; like render.Typeface, the resolved
+// fonts are for single-threaded UI use.
+type store struct {
+	// scan builds the database; footprints lists the installed faces
+	// for the alias index (aliases.go).
+	scan       func(ctx context.Context) (scanned, error)
+	footprints func(ctx context.Context) ([]fontscan.Footprint, error)
+
+	initMu sync.Mutex
+	db     scanned
+	err    error
+
+	mu sync.Mutex
 	// typefaces holds the typeface of every face the store has handed
 	// out, keyed by its file location, whichever path loaded it: a
 	// family resolved by name, the matcher, or a fallback chain. A
 	// file reached by two paths is parsed and wrapped once.
-	typefaces = map[fontscan.Location]*render.Typeface{}
-	// installed indexes the system faces by the normalized family
-	// fontscan files each under.
-	installed map[string][]systemFace
-)
+	typefaces map[fontscan.Location]*render.Typeface
+	aliases   aliasIndex
+}
+
+func newStore(scan func(context.Context) (scanned, error), footprints func(context.Context) ([]fontscan.Footprint, error)) *store {
+	return &store{scan: scan, footprints: footprints, typefaces: map[fontscan.Location]*render.Typeface{}}
+}
+
+// system is the process's store over the installed fonts, scanned on
+// first use.
+var system = newStore(scanSystem, systemFootprints)
+
+func systemFootprints(ctx context.Context) ([]fontscan.Footprint, error) {
+	return fontscan.SystemFonts(ctx, quietLogger{}, "")
+}
 
 // matcherFamilies are the normalized families only the CSS matcher
 // resolves: the generics, which name no face.
@@ -97,46 +120,45 @@ func embeddedFamily(family string) (embeddedFont, bool) {
 	return embeddedFont{}, false
 }
 
-// fontmap builds the shared store once; the first error sticks. A build
-// cancelled through ctx records nothing, so the next caller builds it.
-func fontmap(ctx context.Context) (*fontscan.FontMap, error) {
-	storeInitMu.Lock()
-	defer storeInitMu.Unlock()
-	if storeFM != nil || storeErr != nil {
-		return storeFM, storeErr
+// fontmap scans the store once; the first error sticks. A scan
+// cancelled through ctx records nothing, so the next caller scans.
+func (s *store) fontmap(ctx context.Context) (*fontscan.FontMap, error) {
+	s.initMu.Lock()
+	defer s.initMu.Unlock()
+	if s.db.fm != nil || s.err != nil {
+		return s.db.fm, s.err
 	}
-	fm, err := buildStore(ctx)
+	db, err := s.scan(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
-			storeErr = err
+			s.err = err
 		}
 		return nil, err
 	}
-	storeFM = fm
-	return fm, nil
+	s.db = db
+	return db.fm, nil
 }
 
-var buildStore = scanStore
-
-func scanStore(ctx context.Context) (*fontscan.FontMap, error) {
-	fm := fontscan.NewFontMap(quietLogger{})
-	err := fm.UseSystemFonts(ctx, "")
+// scanSystem scans the installed fonts and registers the embedded ones.
+func scanSystem(ctx context.Context) (scanned, error) {
+	db := scanned{fm: fontscan.NewFontMap(quietLogger{})}
+	err := db.fm.UseSystemFonts(ctx, "")
 	if err != nil && !errors.Is(err, fontscan.ErrNoFontDirectories) {
-		return nil, fmt.Errorf("sysfont: scan system fonts: %w", err)
+		return scanned{}, fmt.Errorf("sysfont: scan system fonts: %w", err)
 	}
 	if err == nil {
-		footprints, err := fontscan.SystemFonts(ctx, quietLogger{}, "")
+		footprints, err := systemFootprints(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("sysfont: index system fonts: %w", err)
+			return scanned{}, fmt.Errorf("sysfont: index system fonts: %w", err)
 		}
-		installed = indexFamilies(footprints)
+		db.installed = indexFamilies(footprints)
 	}
 	for _, e := range []embeddedFont{embeddedSans, embeddedMono} {
-		if err := fm.AddFont(opentype.NewMapped(e.data), e.location().File, e.family); err != nil {
-			return nil, fmt.Errorf("sysfont: register embedded %s: %w", e.family, err)
+		if err := db.fm.AddFont(opentype.NewMapped(e.data), e.location().File, e.family); err != nil {
+			return scanned{}, fmt.Errorf("sysfont: register embedded %s: %w", e.family, err)
 		}
 	}
-	return fm, nil
+	return db, nil
 }
 
 // indexFamilies groups footprints by their family.
@@ -158,18 +180,18 @@ func indexFamilies(footprints []fontscan.Footprint) map[string][]systemFace {
 // embedded families and families not installed go through the CSS
 // matcher, whose fallback rules honor the user's font configuration;
 // an empty database errors.
-func lookup(family string, aspect font.Aspect) (*render.Typeface, error) {
+func (s *store) lookup(family string, aspect font.Aspect) (*render.Typeface, error) {
 	if e, ok := embeddedFamily(family); ok {
-		return embeddedTypeface(e)
+		return s.embeddedTypeface(e)
 	}
-	fm, err := fontmap(context.Background())
+	fm, err := s.fontmap(context.Background())
 	if err != nil {
 		return nil, err
 	}
-	storeMu.Lock()
-	defer storeMu.Unlock()
-	if faces := installedFaces(family); len(faces) > 0 {
-		return typefaceAt(fm, closestFace(faces, aspect).loc)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if faces := s.installedFaces(family); len(faces) > 0 {
+		return s.typefaceAt(fm, closestFace(faces, aspect).loc)
 	}
 	fm.SetQuery(fontscan.Query{Families: []string{family}, Aspect: aspect})
 	fm.SetScript(0)
@@ -180,28 +202,28 @@ func lookup(family string, aspect font.Aspect) (*render.Typeface, error) {
 	if font.NormalizeFamily(family) == fontscan.Monospace {
 		face = monospaced(fm, face, aspect, 'x')
 	}
-	return typeface(fm, face)
+	return s.typeface(fm, face)
 }
 
 // installedFaces returns the system faces of family, nil for a family
 // the matcher resolves (see matcherFamilies) or one not installed.
-// Caller holds storeMu.
-func installedFaces(family string) []systemFace {
+// Caller holds s.mu.
+func (s *store) installedFaces(family string) []systemFace {
 	key := font.NormalizeFamily(family)
 	if matcherFamilies[key] {
 		return nil
 	}
-	if faces := installed[key]; len(faces) > 0 {
+	if faces := s.db.installed[key]; len(faces) > 0 {
 		return faces
 	}
-	return aliasFaces(key)
+	return s.aliasFaces(key)
 }
 
 // monospaced keeps face, the store's answer to the monospace generic,
 // when it is monospaced, else resolves the embedded mono instead: the
 // generic falls through to any face when no family the matcher knows
 // as monospace is installed, and text set in monospace must line up.
-// Caller holds storeMu.
+// Caller holds s.mu.
 func monospaced(fm *fontscan.FontMap, face *font.Face, aspect font.Aspect, r rune) *font.Face {
 	if face.IsMonospace() {
 		return face
@@ -213,18 +235,18 @@ func monospaced(fm *fontscan.FontMap, face *font.Face, aspect font.Aspect, r run
 	return face
 }
 
-func embeddedTypeface(e embeddedFont) (*render.Typeface, error) {
-	storeMu.Lock()
-	defer storeMu.Unlock()
+func (s *store) embeddedTypeface(e embeddedFont) (*render.Typeface, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	loc := e.location()
-	if tf, ok := typefaces[loc]; ok {
+	if tf, ok := s.typefaces[loc]; ok {
 		return tf, nil
 	}
 	face, err := parseFace(e.data, loc.File, loc.Index)
 	if err != nil {
 		return nil, err
 	}
-	return remember(loc, face)
+	return s.remember(loc, face)
 }
 
 // typefaceAt returns the typeface of the system face at loc, parsing
@@ -232,8 +254,8 @@ func embeddedTypeface(e embeddedFont) (*render.Typeface, error) {
 // under its own location and description, so a later match or
 // fallback that resolves to the same file reuses it instead of
 // parsing the file again. Caller holds storeMu.
-func typefaceAt(fm *fontscan.FontMap, loc fontscan.Location) (*render.Typeface, error) {
-	if tf, ok := typefaces[loc]; ok {
+func (s *store) typefaceAt(fm *fontscan.FontMap, loc fontscan.Location) (*render.Typeface, error) {
+	if tf, ok := s.typefaces[loc]; ok {
 		return tf, nil
 	}
 	face, err := faceFromFile(loc.File, loc.Index)
@@ -241,27 +263,27 @@ func typefaceAt(fm *fontscan.FontMap, loc fontscan.Location) (*render.Typeface, 
 		return nil, err
 	}
 	fm.AddFace(face, loc, face.Describe())
-	return remember(loc, face)
+	return s.remember(loc, face)
 }
 
 // typeface returns the typeface of face, a face fm resolved, sharing
 // the one already handed out for its file. Caller holds storeMu.
-func typeface(fm *fontscan.FontMap, face *font.Face) (*render.Typeface, error) {
+func (s *store) typeface(fm *fontscan.FontMap, face *font.Face) (*render.Typeface, error) {
 	loc := fm.FontLocation(face.Font)
-	if tf, ok := typefaces[loc]; ok {
+	if tf, ok := s.typefaces[loc]; ok {
 		return tf, nil
 	}
-	return remember(loc, face)
+	return s.remember(loc, face)
 }
 
 // remember wraps face, loaded from loc, and caches the typeface.
-// Caller holds storeMu.
-func remember(loc fontscan.Location, face *font.Face) (*render.Typeface, error) {
+// Caller holds s.mu.
+func (s *store) remember(loc fontscan.Location, face *font.Face) (*render.Typeface, error) {
 	tf, err := render.NewTypeface(face)
 	if err != nil {
 		return nil, err
 	}
-	typefaces[loc] = tf
+	s.typefaces[loc] = tf
 	return tf, nil
 }
 
@@ -305,25 +327,25 @@ const FileLimit = 512 << 20
 // Sans returns the system's default sans-serif face, resolved with the
 // same rules a browser applies to font-family: sans-serif.
 func Sans() (*render.Typeface, error) {
-	return lookup(fontscan.SansSerif, regAspect)
+	return system.lookup(fontscan.SansSerif, regAspect)
 }
 
 // UI returns the face lys-ui's default look is drawn in: Geist,
 // embedded in the binary, so every desktop renders the same UI face.
-func UI() (*render.Typeface, error) { return embeddedTypeface(embeddedSans) }
+func UI() (*render.Typeface, error) { return system.embeddedTypeface(embeddedSans) }
 
 // UIMono returns the default look's monospace face: Geist Mono,
 // embedded beside UI.
-func UIMono() (*render.Typeface, error) { return embeddedTypeface(embeddedMono) }
+func UIMono() (*render.Typeface, error) { return system.embeddedTypeface(embeddedMono) }
 
 // Monospace returns the system's default monospace face.
 func Monospace() (*render.Typeface, error) {
-	return lookup(fontscan.Monospace, regAspect)
+	return system.lookup(fontscan.Monospace, regAspect)
 }
 
 // Serif returns the system's default serif face.
 func Serif() (*render.Typeface, error) {
-	return lookup(fontscan.Serif, regAspect)
+	return system.lookup(fontscan.Serif, regAspect)
 }
 
 // The typefaces FaceFile loaded, by path. A file's mapping lasts as long
@@ -376,24 +398,28 @@ func PeekFaceFile(path string) (*render.Typeface, bool) {
 // UI loop's first look at a font finds them ready. It belongs off the
 // loop, and returns soon after ctx is done, leaving the store to whoever
 // asks next. An error sticks for whoever asks next, who reports it.
-func Warm(ctx context.Context) {
-	if _, err := fontmap(ctx); ctx.Err() != nil || err != nil {
+func Warm(ctx context.Context) { system.warm(ctx) }
+
+func (s *store) warm(ctx context.Context) {
+	if _, err := s.fontmap(ctx); ctx.Err() != nil || err != nil {
 		return
 	}
-	_, _ = UI()
-	_, _ = UIMono()
+	_, _ = s.embeddedTypeface(embeddedSans)
+	_, _ = s.embeddedTypeface(embeddedMono)
 }
 
 // RegularFace is where the face of an installed family closest to its
 // regular one lies. A generic, an embedded family or one not installed
 // has no such face of its own, and is an error.
-func RegularFace(family string) (fontscan.Location, error) {
-	if _, err := fontmap(context.Background()); err != nil {
+func RegularFace(family string) (fontscan.Location, error) { return system.regularFace(family) }
+
+func (s *store) regularFace(family string) (fontscan.Location, error) {
+	if _, err := s.fontmap(context.Background()); err != nil {
 		return fontscan.Location{}, err
 	}
-	storeMu.Lock()
-	defer storeMu.Unlock()
-	faces := installedFaces(family)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	faces := s.installedFaces(family)
 	if len(faces) == 0 {
 		return fontscan.Location{}, fmt.Errorf("sysfont: %q is no installed font family", family)
 	}
@@ -411,7 +437,7 @@ func Best(family string, size float64) (*render.Typeface, error) {
 	if size <= 0 {
 		return nil, fmt.Errorf("sysfont: Best(%q, %v): size must be positive", family, size)
 	}
-	return lookup(family, regAspect)
+	return system.lookup(family, regAspect)
 }
 
 // Variant resolves a bold, italic, or bold-italic face of the same
@@ -427,7 +453,7 @@ func Variant(base *render.Typeface, bold, italic bool) (*render.Typeface, error)
 	if italic {
 		aspect.Style = font.StyleItalic
 	}
-	tf, err := lookup(base.Family(), aspect)
+	tf, err := system.lookup(base.Family(), aspect)
 	if err != nil {
 		return nil, fmt.Errorf("sysfont: no %s variant (bold=%v, italic=%v) found", base.Family(), bold, italic)
 	}
@@ -465,6 +491,10 @@ func instantiate(tf *render.Typeface, aspect font.Aspect) *render.Typeface {
 // style, with the same closest-face fallback as Variant: a family
 // without that weight returns its nearest face. Size follows Best.
 func Weighted(family string, size float64, weight int, italic bool) (*render.Typeface, error) {
+	return system.weighted(family, size, weight, italic)
+}
+
+func (s *store) weighted(family string, size float64, weight int, italic bool) (*render.Typeface, error) {
 	if size <= 0 {
 		return nil, fmt.Errorf("sysfont: Weighted(%q, %v): size must be positive", family, size)
 	}
@@ -475,7 +505,7 @@ func Weighted(family string, size float64, weight int, italic bool) (*render.Typ
 	if italic {
 		aspect.Style = font.StyleItalic
 	}
-	tf, err := lookup(family, aspect)
+	tf, err := s.lookup(family, aspect)
 	if err != nil {
 		return nil, err
 	}
@@ -503,9 +533,13 @@ var fallbackFamilies = []string{"Noto Sans CJK JP", "Noto Color Emoji"}
 // hears the lines that shaped before an answer and the answers that change
 // the shaping (render.FallbackListener).
 func Fallback(base *render.Typeface, listener render.FallbackListener) *render.Chain {
+	return system.fallback(base, listener)
+}
+
+func (s *store) fallback(base *render.Typeface, listener render.FallbackListener) *render.Chain {
 	families := append([]string{base.Family()}, fallbackFamilies...)
 	return render.NewChain(base).WithResolver(func(r rune) *render.Typeface {
-		tf, err := storeFallback(families, r)
+		tf, err := s.fallbackFace(families, r)
 		if err != nil {
 			return nil
 		}
@@ -513,25 +547,23 @@ func Fallback(base *render.Typeface, listener render.FallbackListener) *render.C
 	}, listener)
 }
 
-var storeFallback = fallbackFace
-
 // fallbackFace resolves the store's face for r under families, with
 // r's script as the matcher's hint. The face need not cover r: the
 // matcher returns an arbitrary face when nothing does.
-func fallbackFace(families []string, r rune) (*render.Typeface, error) {
-	fm, err := fontmap(context.Background())
+func (s *store) fallbackFace(families []string, r rune) (*render.Typeface, error) {
+	fm, err := s.fontmap(context.Background())
 	if err != nil {
 		return nil, err
 	}
-	storeMu.Lock()
-	defer storeMu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	fm.SetQuery(fontscan.Query{Families: families, Aspect: regAspect})
 	fm.SetScript(language.LookupScript(r))
 	face := fm.ResolveFace(r)
 	if face == nil {
 		return nil, fmt.Errorf("sysfont: no face for %U", r)
 	}
-	return typeface(fm, face)
+	return s.typeface(fm, face)
 }
 
 // FallbackFamilies returns the standard Linux fallback family names
@@ -539,14 +571,15 @@ func fallbackFace(families []string, r rune) (*render.Typeface, error) {
 // preference order. Diagnostics (the doctor block) use it to show
 // what mixed-script text falls back to; it loads no face.
 func FallbackFamilies() []string {
-	if _, err := fontmap(context.Background()); err != nil {
+	fm, err := system.fontmap(context.Background())
+	if err != nil {
 		return nil
 	}
-	storeMu.Lock()
-	defer storeMu.Unlock()
+	system.mu.Lock()
+	defer system.mu.Unlock()
 	var out []string
 	for _, fam := range fallbackFamilies {
-		if _, ok := storeFM.FindSystemFont(fam); ok {
+		if _, ok := fm.FindSystemFont(fam); ok {
 			out = append(out, fam)
 		}
 	}
@@ -572,11 +605,11 @@ func FamilyKey(name string) string { return font.NormalizeFamily(name) }
 // the disk index this reads.
 func Families() ([]string, error) {
 	familiesOnce.Do(func() {
-		if _, err := fontmap(context.Background()); err != nil {
+		if _, err := system.fontmap(context.Background()); err != nil {
 			familiesErr = err
 			return
 		}
-		footprints, err := fontscan.SystemFonts(context.Background(), quietLogger{}, "")
+		footprints, err := system.footprints(context.Background())
 		if err != nil {
 			familiesErr = fmt.Errorf("sysfont: enumerate families: %w", err)
 			return
@@ -600,7 +633,7 @@ func Families() ([]string, error) {
 // face loads. Chooser rows and previews call this lazily, so a long
 // family list never parses more than the faces actually shown.
 func FamilyDisplay(family string) string {
-	tf, err := lookup(family, regAspect)
+	tf, err := system.lookup(family, regAspect)
 	if err != nil {
 		return family
 	}

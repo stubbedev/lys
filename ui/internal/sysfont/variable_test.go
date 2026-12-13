@@ -88,9 +88,9 @@ func TestTheDefaultLookScansNoFontDirectory(t *testing.T) {
 	if _, err := Weighted(uifont.MonoFamily, 14, 500, false); err != nil {
 		t.Fatal(err)
 	}
-	storeInitMu.Lock()
-	built := storeFM != nil
-	storeInitMu.Unlock()
+	system.initMu.Lock()
+	built := system.db.fm != nil
+	system.initMu.Unlock()
 	if built {
 		t.Error("resolving the embedded families built the system font store")
 	}

@@ -1,6 +1,7 @@
 package sysfont
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/third_party/typesetting/font"
@@ -66,28 +67,20 @@ func TestBuildAliasIndexFilesFacesUnderTheirAliases(t *testing.T) {
 // to its own face instead of the matcher's substitute.
 func TestWeightedResolvesAFamilyByAnotherOfItsNames(t *testing.T) {
 	mustSans(t)
-	storeMu.Lock()
-	saved, savedBuilt := aliasIndex, aliasIndexBuilt
-	aliasIndex = map[string][]systemFace{
+	s := newStore(scanSystem, systemFootprints)
+	s.aliases = aliasIndex{byName: map[string][]systemFace{
 		"lystestaliasfamily": faces(aspect(400, font.StyleNormal)),
-	}
-	aliasIndex["lystestaliasfamily"][0].loc = fontscan.Location{File: "testdata/Cantarell-Regular.ttf"}
-	aliasIndexBuilt = true
-	storeMu.Unlock()
-	t.Cleanup(func() {
-		storeMu.Lock()
-		aliasIndex, aliasIndexBuilt = saved, savedBuilt
-		storeMu.Unlock()
-	})
+	}, built: true}
+	s.aliases.byName["lystestaliasfamily"][0].loc = fontscan.Location{File: "testdata/Cantarell-Regular.ttf"}
 
-	tf, err := Weighted("Lys Test Alias Family", 14, 400, false)
+	tf, err := s.weighted("Lys Test Alias Family", 14, 400, false)
 	if err != nil {
 		t.Fatalf("Weighted: %v", err)
 	}
 	if got := font.NormalizeFamily(tf.Family()); got != "cantarell" {
 		t.Errorf("alias resolved to %q, want the aliased cantarell face", tf.Family())
 	}
-	tf, err = Weighted("lys-ui Unknown Family", 14, 400, false)
+	tf, err = s.weighted("lys-ui Unknown Family", 14, 400, false)
 	if err != nil {
 		t.Fatalf("Weighted(unknown): %v", err)
 	}
@@ -113,24 +106,15 @@ func TestFamilyKeyMatchesFamilies(t *testing.T) {
 }
 
 func TestRegularFaceIsWhereAnInstalledFamilysRegularFaceLies(t *testing.T) {
-	mustSans(t)
 	regular := fontscan.Location{File: "/fonts/LysTest-Regular.ttf"}
 	bold := fontscan.Location{File: "/fonts/LysTest-Bold.ttf"}
-	storeMu.Lock()
-	saved, savedBuilt := aliasIndex, aliasIndexBuilt
-	aliasIndex = map[string][]systemFace{"lystestregularfamily": {{bold, aspect(font.WeightBold, font.StyleNormal)}, {regular, aspect(font.WeightNormal, font.StyleNormal)}}}
-	aliasIndexBuilt = true
-	storeMu.Unlock()
-	t.Cleanup(func() {
-		storeMu.Lock()
-		aliasIndex, aliasIndexBuilt = saved, savedBuilt
-		storeMu.Unlock()
-	})
-	if got, err := RegularFace("Lys Test Regular Family"); err != nil || got != regular {
+	s := testStore(func(context.Context) (*fontscan.FontMap, error) { return fontscan.NewFontMap(quietLogger{}), nil })
+	s.aliases = aliasIndex{byName: map[string][]systemFace{"lystestregularfamily": {{bold, aspect(font.WeightBold, font.StyleNormal)}, {regular, aspect(font.WeightNormal, font.StyleNormal)}}}, built: true}
+	if got, err := s.regularFace("Lys Test Regular Family"); err != nil || got != regular {
 		t.Errorf("the family's regular face is at %v, %v; want %v", got, err, regular)
 	}
 	for _, family := range []string{fontscan.Monospace, "Lys Test No Such Family"} {
-		if got, err := RegularFace(family); err == nil {
+		if got, err := s.regularFace(family); err == nil {
 			t.Errorf("%s has a face of its own at %v", family, got)
 		}
 	}
