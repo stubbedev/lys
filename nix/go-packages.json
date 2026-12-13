@@ -9083,7 +9083,7 @@
       "lib/xdg",
       "mail/mailapi",
       "mail/oauth",
-      "mail/transport"
+      "mail/security"
     ],
     "external": [
       "bytes",
@@ -9320,7 +9320,7 @@
       "lib/waittest",
       "mail/imapsync/imaptest",
       "mail/oauth/oauthtest",
-      "mail/transport"
+      "mail/security"
     ],
     "testExternal": [
       "io",
@@ -9454,7 +9454,7 @@
   "mail/internal/tlsdial": {
     "imports": [
       "mail/account",
-      "mail/transport"
+      "mail/security"
     ],
     "external": [
       "context",
@@ -9555,7 +9555,7 @@
   },
   "mail/oauth": {
     "imports": [
-      "mail/transport"
+      "mail/security"
     ],
     "external": [
       "context",
@@ -9636,6 +9636,14 @@
       "testing"
     ]
   },
+  "mail/security": {
+    "external": [
+      "strings"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "mail/store": {
     "imports": [
       "mail/mailapi"
@@ -9678,8 +9686,8 @@
     "testImports": [
       "lib/intconv",
       "mail/oauth/oauthtest",
-      "mail/submit/smtptest",
-      "mail/transport"
+      "mail/security",
+      "mail/submit/smtptest"
     ],
     "testExternal": [
       "bytes",
@@ -9702,14 +9710,6 @@
       "net",
       "slices",
       "sync",
-      "testing"
-    ]
-  },
-  "mail/transport": {
-    "external": [
-      "strings"
-    ],
-    "testExternal": [
       "testing"
     ]
   },
@@ -11697,7 +11697,7 @@
       "mail/account",
       "mail/mailapi",
       "mail/oauth",
-      "mail/transport",
+      "mail/security",
       "power/charge",
       "power/pause",
       "secrets/client",
@@ -11818,7 +11818,8 @@
       "path",
       "runtime",
       "syscall",
-      "testing"
+      "testing",
+      "testing/fstest"
     ]
   },
   "settings/internal/usershelper": {
