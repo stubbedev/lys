@@ -148,7 +148,7 @@ func (ix *Index) Close() {
 
 func (ix *Index) run(ctx context.Context, t *tree) {
 	defer close(ix.done)
-	if t.refreshRecent(false) {
+	if t.refreshRecent() {
 		ix.publish(&Snapshot{Recent: t.recent})
 	}
 	t.update(ctx, fswatch.Batch{})
@@ -203,10 +203,25 @@ type tree struct {
 	recent      []string
 }
 
-// update applies what the watch saw: roots not indexed yet are walked,
-// the directories it names listed again, or with a rescan every one
-// whose modification time moved. It reports whether anything changed.
+// update applies what the watch saw to the tree, then reads the recent
+// files again when their list or any directory changed, since a recent
+// file deleted leaves them. It reports whether anything changed.
 func (t *tree) update(ctx context.Context, b fswatch.Batch) bool {
+	changed := t.updateTree(ctx, b)
+	if ctx.Err() != nil {
+		return changed
+	}
+	if changed {
+		t.rereadRecent()
+		return true
+	}
+	return t.refreshRecent()
+}
+
+// updateTree walks the roots not indexed yet and lists again the
+// directories b names, or with a rescan every one whose modification
+// time moved. It reports whether the tree changed.
+func (t *tree) updateTree(ctx context.Context, b fswatch.Batch) bool {
 	if b.Rescan {
 		return t.sweep(ctx)
 	}
@@ -219,14 +234,12 @@ func (t *tree) update(ctx context.Context, b fswatch.Batch) bool {
 			changed = t.relist(ctx, p, n) || changed
 		}
 	}
-	return t.refreshRecent(changed) || changed
+	return changed
 }
 
 // sweep brings the whole tree up to the disk: roots not indexed yet are
 // walked, directories whose modification time moved are listed again
-// and what they gained or lost applied, and the recent files read again
-// when their list or any directory changed, since a recent file deleted
-// leaves them. It reports whether anything did.
+// and what they gained or lost applied. It reports whether anything did.
 func (t *tree) sweep(ctx context.Context) bool {
 	changed := t.walkMissingRoots(ctx)
 	paths := make([]string, 0, len(t.dirs))
@@ -253,7 +266,7 @@ func (t *tree) sweep(ctx context.Context) bool {
 		}
 		changed = t.relist(ctx, p, n) || changed
 	}
-	return t.refreshRecent(changed) || changed
+	return changed
 }
 
 func (t *tree) walkMissingRoots(ctx context.Context) bool {
@@ -266,18 +279,35 @@ func (t *tree) walkMissingRoots(ctx context.Context) bool {
 	return changed
 }
 
-func (t *tree) refreshRecent(force bool) bool {
+// refreshRecent reads the recent files again when their list moved and
+// reports whether they changed.
+func (t *tree) refreshRecent() bool {
+	mtime, followed := t.recentListMtime()
+	if !followed || mtime == t.recentMtime && t.recent != nil {
+		return false
+	}
+	return t.readRecent(mtime)
+}
+
+// rereadRecent reads the recent files again.
+func (t *tree) rereadRecent() {
+	if mtime, followed := t.recentListMtime(); followed {
+		t.readRecent(mtime)
+	}
+}
+
+func (t *tree) recentListMtime() (mtime int64, followed bool) {
 	if t.cfg.RecentPath == "" {
-		return false
+		return 0, false
 	}
-	var mtime int64
 	var st unix.Stat_t
-	if err := unix.Stat(t.cfg.RecentPath, &st); err == nil {
-		mtime = st.Mtim.Nano()
+	if err := unix.Stat(t.cfg.RecentPath, &st); err != nil {
+		return 0, true
 	}
-	if mtime == t.recentMtime && t.recent != nil && !force {
-		return false
-	}
+	return st.Mtim.Nano(), true
+}
+
+func (t *tree) readRecent(mtime int64) bool {
 	if t.recent == nil {
 		t.watchDir(filepath.Dir(t.cfg.RecentPath))
 	}
