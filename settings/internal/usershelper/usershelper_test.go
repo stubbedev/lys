@@ -490,7 +490,7 @@ func TestASkeletonWithADeviceOrFifoLeavesNoHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	home := filepath.Join(t.TempDir(), "zoe")
-	if err := makeHome(skel, home, int(me), int(myGID), 0o700); err == nil || !strings.Contains(err.Error(), "neither a file") {
+	if err := makeHome(skel, home, owner{uid: int(me), gid: int(myGID)}, 0o700); err == nil || !strings.Contains(err.Error(), "neither a file") {
 		t.Fatalf("a fifo in the skeleton: %v", err)
 	}
 	if _, err := os.Stat(home); !errors.Is(err, os.ErrNotExist) {

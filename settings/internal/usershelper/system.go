@@ -185,7 +185,7 @@ func (s system) create(ctx context.Context, l locked, r accounts.Create) *accoun
 			return failed(err)
 		}
 	}
-	if err := makeHome(filepath.Join(s.etc, skelName), home, int(uid), int(gid), l.defs.homeMode); err != nil {
+	if err := makeHome(filepath.Join(s.etc, skelName), home, owner{uid: int(uid), gid: int(gid)}, l.defs.homeMode); err != nil {
 		return failed(err)
 	}
 	if err := l.files.Commit(); err != nil {

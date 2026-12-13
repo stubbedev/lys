@@ -19,7 +19,10 @@ import (
 // another account's, or a removed one's, and never handed over. Until
 // the last step home is root's and closed to everyone else, so nothing
 // is created where the account could have moved it.
-func makeHome(skel, home string, uid, gid int, mode fs.FileMode) (err error) {
+// owner is the account that owns what a new home holds.
+type owner struct{ uid, gid int }
+
+func makeHome(skel, home string, own owner, mode fs.FileMode) (err error) {
 	if err := os.Mkdir(home, 0o700); err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return accounts.Errorf(accounts.ErrTaken, "the home folder %s exists already", home)
@@ -36,19 +39,19 @@ func makeHome(skel, home string, uid, gid int, mode fs.FileMode) (err error) {
 		return fmt.Errorf("open the home folder %s: %w", home, err)
 	}
 	defer func() { _ = root.Close() }()
-	if err := copySkel(skel, root, uid, gid); err != nil {
+	if err := copySkel(skel, root, own); err != nil {
 		return fmt.Errorf("fill the home folder %s from %s: %w", home, skel, err)
 	}
 	if err := root.Chmod(".", mode); err != nil {
 		return fmt.Errorf("set the mode of the home folder %s: %w", home, err)
 	}
-	if err := root.Lchown(".", uid, gid); err != nil {
+	if err := root.Lchown(".", own.uid, own.gid); err != nil {
 		return fmt.Errorf("give the home folder %s to its account: %w", home, err)
 	}
 	return nil
 }
 
-func copySkel(skel string, root *os.Root, uid, gid int) error {
+func copySkel(skel string, root *os.Root, own owner) error {
 	src, err := os.OpenRoot(skel)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -84,7 +87,7 @@ func copySkel(skel string, root *os.Root, uid, gid int) error {
 		if err != nil {
 			return err
 		}
-		return root.Lchown(path, uid, gid)
+		return root.Lchown(path, own.uid, own.gid)
 	})
 }
 
