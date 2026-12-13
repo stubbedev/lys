@@ -391,7 +391,7 @@ func TestAdapterControlErrors(t *testing.T) {
 		t.Errorf("Enable = %v, want org.bluez.Error.Blocked", err)
 	}
 	// A read-only property cannot be written.
-	if err := setProperty(ctx, s.conn, hci1, adapterIface, "set address", "Address", "x"); err == nil {
+	if err := s.Adapter(hci1).set(ctx, "set address", "Address", "x"); err == nil {
 		t.Error("read-only Address write: want an error")
 	}
 }

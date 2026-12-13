@@ -20,18 +20,19 @@ func (s *Service) Adapter(path dbus.ObjectPath) AdapterRef {
 	return AdapterRef{conn: s.conn, Path: path}
 }
 
+// object is the adapter as a BlueZ Adapter1 object.
+func (a AdapterRef) object() bluezObject {
+	return bluezObject{conn: a.conn, path: a.Path, iface: adapterIface}
+}
+
 // call runs one Adapter1 method, wrapping a failure as operation.
 func (a AdapterRef) call(ctx context.Context, operation, method string, args ...any) *dbus.Call {
-	call := a.conn.Object(BusName, a.Path).CallWithContext(ctx, adapterIface+"."+method, 0, args...)
-	if call.Err != nil {
-		call.Err = &OperationError{Operation: operation, Err: call.Err}
-	}
-	return call
+	return a.object().call(ctx, operation, method, args...)
 }
 
 // set writes one Adapter1 property.
 func (a AdapterRef) set(ctx context.Context, operation, name string, value any) error {
-	return setProperty(ctx, a.conn, a.Path, adapterIface, operation, name, value)
+	return a.object().set(ctx, operation, name, value)
 }
 
 // SetAlias sets the friendly name; empty reverts to the system name.
@@ -131,16 +132,17 @@ func (s *Service) Device(path dbus.ObjectPath) DeviceRef {
 	return DeviceRef{conn: s.conn, Path: path}
 }
 
+// object is the device as a BlueZ Device1 object.
+func (d DeviceRef) object() bluezObject {
+	return bluezObject{conn: d.conn, path: d.Path, iface: deviceIface}
+}
+
 func (d DeviceRef) call(ctx context.Context, operation, method string, args ...any) *dbus.Call {
-	call := d.conn.Object(BusName, d.Path).CallWithContext(ctx, deviceIface+"."+method, 0, args...)
-	if call.Err != nil {
-		call.Err = &OperationError{Operation: operation, Err: call.Err}
-	}
-	return call
+	return d.object().call(ctx, operation, method, args...)
 }
 
 func (d DeviceRef) set(ctx context.Context, operation, name string, value any) error {
-	return setProperty(ctx, d.conn, d.Path, deviceIface, operation, name, value)
+	return d.object().set(ctx, operation, name, value)
 }
 
 // Connect connects every auto-connectable profile.
@@ -223,9 +225,27 @@ func (d DeviceRef) Forget(ctx context.Context) error {
 	return AdapterRef{conn: d.conn, Path: adapter}.RemoveDevice(ctx, d.Path)
 }
 
-// setProperty writes one BlueZ property through org.freedesktop.DBus.Properties.
-func setProperty(ctx context.Context, conn *dbus.Conn, path dbus.ObjectPath, iface, operation, name string, value any) error {
-	call := conn.Object(BusName, path).CallWithContext(ctx, dbusx.PropertiesInterface+".Set", 0, iface, name, dbus.MakeVariant(value))
+// bluezObject is one interface of a BlueZ object on conn.
+type bluezObject struct {
+	conn  *dbus.Conn
+	path  dbus.ObjectPath
+	iface string
+}
+
+// call runs one of the interface's methods, wrapping a failure as
+// operation.
+func (o bluezObject) call(ctx context.Context, operation, method string, args ...any) *dbus.Call {
+	call := o.conn.Object(BusName, o.path).CallWithContext(ctx, o.iface+"."+method, 0, args...)
+	if call.Err != nil {
+		call.Err = &OperationError{Operation: operation, Err: call.Err}
+	}
+	return call
+}
+
+// set writes one of the interface's properties through
+// org.freedesktop.DBus.Properties.
+func (o bluezObject) set(ctx context.Context, operation, name string, value any) error {
+	call := o.conn.Object(BusName, o.path).CallWithContext(ctx, dbusx.PropertiesInterface+".Set", 0, o.iface, name, dbus.MakeVariant(value))
 	if call.Err != nil {
 		return &OperationError{Operation: operation, Err: call.Err}
 	}
