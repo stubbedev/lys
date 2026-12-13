@@ -282,11 +282,11 @@ type anode struct {
 	index  int
 	st     widget.A11yState
 	w      widget.Widget
-	// iface flags: which AT-SPI subinterfaces the node serves beyond
+	// ifaces are the AT-SPI subinterfaces the node serves beyond
 	// Accessible (Component is always served — every arranged widget
 	// has bounds).
-	text, action, value bool
-	children            []int32
+	ifaces   ifaceSet
+	children []int32
 }
 
 // noParent is the application root's parent.
@@ -351,7 +351,7 @@ func Serve(scene Scene, opts Options) (*Bridge, error) {
 	// gain theirs as sampling first sees them.
 	b.cur.nodes[0] = b.cur.root
 	b.last = b.cur
-	b.exportNode(0, false, false, false, true)
+	b.exportNode(0, ifApplication)
 	b.exportCache()
 	go b.emitter()
 
@@ -539,7 +539,7 @@ func (b *Bridge) apply(nt *tree) {
 	cache := b.cacheEvents(nt)
 	b.mu.Unlock()
 	for _, ex := range export {
-		b.exportNode(ex.id, ex.text, ex.action, ex.value, false)
+		b.exportNode(ex.id, ex.ifaces)
 	}
 	for _, ev := range cache {
 		b.send(ev)
@@ -593,8 +593,8 @@ func (tr *tree) newNode() *anode {
 
 // exportJob describes a node the pass saw for the first time.
 type exportJob struct {
-	id                  int32
-	text, action, value bool
+	id     int32
+	ifaces ifaceSet
 }
 
 // build snapshots the scene into a tree against the last pass's,
@@ -677,12 +677,23 @@ func (b *Bridge) place(tr *tree, w widget.Widget, id, parent int32, index int, s
 	}
 	n := tr.newNode()
 	n.id, n.parent, n.index, n.st, n.w = id, parent, index, st, w
-	n.text = st.Role == widget.RoleLabel || st.Role == widget.RoleEntry || st.Role == widget.RoleTextArea || st.Role == widget.RoleHeading || st.Role == widget.RoleParagraph
-	n.action = st.Role == widget.RoleButton || st.Role == widget.RoleToggleButton || st.Role == widget.RoleSwitch || st.Role == widget.RoleCheckBox || st.Role == widget.RoleRadio
-	n.value = st.Role == widget.RoleSlider || st.Role == widget.RoleProgressBar
+	n.ifaces = ifacesForRole(st.Role)
 	n.children = append(n.children, kids...)
 	tr.nodes[id] = n
 	return n
+}
+
+// ifacesForRole is the subinterfaces a widget of role serves.
+func ifacesForRole(role widget.Role) ifaceSet {
+	switch role {
+	case widget.RoleLabel, widget.RoleEntry, widget.RoleTextArea, widget.RoleHeading, widget.RoleParagraph:
+		return ifText
+	case widget.RoleButton, widget.RoleToggleButton, widget.RoleSwitch, widget.RoleCheckBox, widget.RoleRadio:
+		return ifAction
+	case widget.RoleSlider, widget.RoleProgressBar:
+		return ifValue
+	}
+	return 0
 }
 
 // exportJobs lists the nodes of nt that have no tables yet: the
@@ -694,7 +705,7 @@ func exportJobs(nt *tree) []exportJob {
 			continue
 		}
 		n := nt.nodes[id]
-		out = append(out, exportJob{id: id, text: n.text, action: n.action, value: n.value})
+		out = append(out, exportJob{id: id, ifaces: n.ifaces})
 	}
 	return out
 }
@@ -782,16 +793,16 @@ func diff(old, cur *tree, busName string) []event {
 		if now.st.Description != before.st.Description {
 			out = append(out, propertyEvent(now, "accessible-description", dbus.MakeVariant(now.st.Description)))
 		}
-		if now.value && now.st.Value != before.st.Value {
+		if now.ifaces.has(ifValue) && now.st.Value != before.st.Value {
 			out = append(out, propertyEvent(now, "accessible-value", dbus.MakeVariant(now.st.Value)))
 		}
-		if now.text && now.st.Text != before.st.Text {
+		if now.ifaces.has(ifText) && now.st.Text != before.st.Text {
 			out = append(out, textChangedEvents(now, before.st.Text, now.st.Text)...)
 		}
-		if now.text && selectionOf(now.st) != selectionOf(before.st) {
+		if now.ifaces.has(ifText) && selectionOf(now.st) != selectionOf(before.st) {
 			out = append(out, event{path: pathOf(now), name: eventObject("TextSelectionChanged"), args: plainArgs()})
 		}
-		if now.text && now.st.Caret != before.st.Caret {
+		if now.ifaces.has(ifText) && now.st.Caret != before.st.Caret {
 			out = append(out, event{
 				path: pathOf(now), name: eventObject("TextCaretMoved"),
 				args: []any{"", intconv.Clamp[int32](now.st.Caret), int32(0), dbus.MakeVariant(int32(0)), map[string]dbus.Variant{}},

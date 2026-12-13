@@ -195,17 +195,14 @@ func ifacesOf(n *anode) []string {
 	if n == nil {
 		return out
 	}
-	if n.text {
-		out = append(out, ifaceText)
-	}
-	if n.action {
-		out = append(out, ifaceAction)
-	}
-	if n.value {
-		out = append(out, ifaceValue)
-	}
+	ifaces := n.ifaces
 	if n.id == 0 {
-		out = append(out, proto.IfaceApplication)
+		ifaces |= ifApplication
+	}
+	for _, o := range optionalIfaces {
+		if ifaces.has(o.bit) {
+			out = append(out, o.name)
+		}
 	}
 	return out
 }
@@ -505,21 +502,14 @@ func max32(a, b int32) int32 {
 // interface set. The XML mirrors the at-spi2-core specs the tables
 // implement, so real AT tooling (which introspects before calling)
 // marshals correctly.
-func introspectionXML(text, action, value, app bool) string {
-	ifaces := []string{xmlAccessible, xmlComponent}
-	if text {
-		ifaces = append(ifaces, xmlText)
+func introspectionXML(ifaces ifaceSet) string {
+	docs := []string{xmlAccessible, xmlComponent}
+	for _, o := range optionalIfaces {
+		if ifaces.has(o.bit) {
+			docs = append(docs, o.xml)
+		}
 	}
-	if action {
-		ifaces = append(ifaces, xmlAction)
-	}
-	if value {
-		ifaces = append(ifaces, xmlValue)
-	}
-	if app {
-		ifaces = append(ifaces, xmlApplication)
-	}
-	return introspectionDoc(ifaces...)
+	return introspectionDoc(docs...)
 }
 
 // introspectionDoc is a node document holding ifaces plus the standard

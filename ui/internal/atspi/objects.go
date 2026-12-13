@@ -44,6 +44,35 @@ const (
 	ifaceValue     = "org.a11y.atspi.Value"
 )
 
+// ifaceSet is the AT-SPI interfaces a node serves beyond Accessible,
+// Component, Properties and Introspectable, which every node serves.
+type ifaceSet uint8
+
+const (
+	ifText ifaceSet = 1 << iota
+	ifAction
+	ifValue
+	ifApplication
+)
+
+func (s ifaceSet) has(i ifaceSet) bool { return s&i != 0 }
+
+// optionalIface is one member of an ifaceSet: its bus name, its
+// introspection XML and the table that serves it on a node.
+type optionalIface struct {
+	bit   ifaceSet
+	name  string
+	xml   string
+	table func(b *Bridge, id int32) any
+}
+
+var optionalIfaces = [...]optionalIface{
+	{ifText, ifaceText, xmlText, func(b *Bridge, id int32) any { return &textIface{b: b, id: id} }},
+	{ifAction, ifaceAction, xmlAction, func(b *Bridge, id int32) any { return &actionIface{b: b, id: id} }},
+	{ifValue, ifaceValue, xmlValue, func(b *Bridge, id int32) any { return &valueIface{b: b, id: id} }},
+	{ifApplication, proto.IfaceApplication, xmlApplication, func(b *Bridge, _ int32) any { return &applicationIface{b: b} }},
+}
+
 // nullPath is the AT-SPI null object reference's path.
 const nullPath dbus.ObjectPath = "/org/a11y/atspi/null"
 
@@ -51,39 +80,37 @@ const nullPath dbus.ObjectPath = "/org/a11y/atspi/null"
 // above applications; the application root's parent.
 var desktopRef = objRef{Name: proto.RegistryName, Path: proto.RootPath}
 
-// exportNode wires one object's interfaces on the bus. id 0 is the
-// application root; text/action/value select the subinterfaces; app
-// adds the Application interface (root only). Called under the bridge
-// mutex (exportNew) or from Serve.
-func (b *Bridge) exportNode(id int32, text, action, value, app bool) {
+// exportNode wires one object's interfaces on the bus: the ones every
+// node serves and those of ifaces. id 0 is the application root.
+// Called under the bridge mutex (exportNew) or from Serve.
+func (b *Bridge) exportNode(id int32, ifaces ifaceSet) {
 	path := proto.RootPath
 	if id != 0 {
 		path = widgetPath(id)
 	}
 	mustExport(b, path, proto.IfaceAccessible, &accessibleIface{b: b, id: id})
 	mustExport(b, path, ifaceComponent, &componentIface{b: b, id: id})
-	if text {
-		mustExport(b, path, ifaceText, &textIface{b: b, id: id})
-	}
-	if action {
-		mustExport(b, path, ifaceAction, &actionIface{b: b, id: id})
-	}
-	if value {
-		mustExport(b, path, ifaceValue, &valueIface{b: b, id: id})
-	}
-	if app {
-		mustExport(b, path, proto.IfaceApplication, &applicationIface{b: b})
+	for _, o := range optionalIfaces {
+		if ifaces.has(o.bit) {
+			mustExport(b, path, o.name, o.table(b, id))
+		}
 	}
 	mustExport(b, path, dbusx.PropertiesInterface, &propertiesIface{b: b, id: id})
-	mustExport(b, path, dbusx.IntrospectableInterface, &introspectIface{text: text, action: action, value: value, app: app})
+	mustExport(b, path, dbusx.IntrospectableInterface, &introspectIface{ifaces: ifaces})
 }
 
 func (b *Bridge) unexportNode(id int32) {
 	path := widgetPath(id)
-	for _, iface := range []string{proto.IfaceAccessible, ifaceComponent, ifaceText, ifaceAction, ifaceValue, dbusx.PropertiesInterface, dbusx.IntrospectableInterface} {
+	unexport := func(iface string) {
 		if err := b.conn.Export(nil, path, iface); err != nil {
 			debug.Log("a11y", "unexport %s on %s: %v", iface, path, err)
 		}
+	}
+	for _, iface := range []string{proto.IfaceAccessible, ifaceComponent, dbusx.PropertiesInterface, dbusx.IntrospectableInterface} {
+		unexport(iface)
+	}
+	for _, o := range optionalIfaces {
+		unexport(o.name)
 	}
 }
 
@@ -456,11 +483,11 @@ func (o *propertiesIface) Set(iface, prop string, val dbus.Variant) *dbus.Error 
 // interface set, so real AT tooling (which introspects before calling)
 // marshals correctly.
 type introspectIface struct {
-	text, action, value, app bool
+	ifaces ifaceSet
 }
 
 func (o *introspectIface) Introspect() (string, *dbus.Error) {
-	return introspectionXML(o.text, o.action, o.value, o.app), nil
+	return introspectionXML(o.ifaces), nil
 }
 
 // xmlIntrospect answers Introspect with a fixed document.

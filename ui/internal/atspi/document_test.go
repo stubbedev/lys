@@ -55,13 +55,13 @@ func TestADocumentReadsAsADocument(t *testing.T) {
 		t.Fatalf("the document reads as %d children, want its heading and paragraph", len(n.children))
 	}
 	h, p := tr.nodes[n.children[0]], tr.nodes[n.children[1]]
-	if h.st.Role != widget.RoleHeading || h.st.Level != 2 || !h.text || h.st.Text != "Title" {
-		t.Errorf("the heading reads as %+v, text served %v", h.st, h.text)
+	if h.st.Role != widget.RoleHeading || h.st.Level != 2 || !h.ifaces.has(ifText) || h.st.Text != "Title" {
+		t.Errorf("the heading reads as %+v, text served %v", h.st, h.ifaces.has(ifText))
 	}
 	if got := b.attributesOf(h.id); got["level"] != "2" {
 		t.Errorf("the heading's attributes are %v, want level 2", got)
 	}
-	if got := b.attributesOf(p.id); len(got) != 0 || p.st.Role != widget.RoleParagraph || !p.text {
+	if got := b.attributesOf(p.id); len(got) != 0 || p.st.Role != widget.RoleParagraph || !p.ifaces.has(ifText) {
 		t.Errorf("the paragraph reads as %+v with attributes %v", p.st, got)
 	}
 	heading.SetAccessibleRole(widget.RoleNone, 0)
