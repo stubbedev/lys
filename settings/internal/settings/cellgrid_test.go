@@ -247,3 +247,60 @@ func TestAStripsColumnsArePackedAtTheLineStart(t *testing.T) {
 		t.Fatal("Workspaces shows no strip of two or more columns")
 	}
 }
+
+// Given less than its columns ask for but more than its least, Power
+// Profiles' table shrank its header and its rows by different rules: the
+// header's lead gave way first, a row's heading less, so the cells left
+// their headings. The header and every row share one column solution:
+// each column starts and ends at one x down the table.
+func TestASqueezedTablesColumnsStayUnderTheirHeadings(t *testing.T) {
+	win := laidOutPage(t, "", "power-profiles", sweepW)
+	ft := treetest.First[*cellGrid](t, win.page)
+	tables := treetest.All[*foldTable](ft)
+	if len(tables) != 1 {
+		t.Fatalf("Power Profiles' grid holds %d tables", len(tables))
+	}
+	table := tables[0]
+	standing, _ := table.sizes()
+	if standing.Nat-standing.Min < 40 {
+		t.Fatalf("test premise: the table asks %d..%dpx, no room to squeeze it", standing.Min, standing.Nat)
+	}
+	for _, w := range []int{standing.Min, (standing.Min + standing.Nat) / 2, standing.Nat - 1} {
+		layOutAt(table, w)
+		if table.folded {
+			t.Fatalf("in %dpx the table folded, its least %d", w, standing.Min)
+		}
+		for c, col := range table.columns {
+			head := boundsOf(col.member)
+			for i, r := range table.rows {
+				if r.tiles[c].cell == nil {
+					continue
+				}
+				if cell := boundsOf(r.tiles[c].member); cell.X != head.X || cell.W != head.W {
+					t.Errorf("in %dpx row %d's column %d spans x=%d+%d, its heading %d+%d", w, i, c, cell.X, cell.W, head.X, head.W)
+				}
+			}
+		}
+	}
+}
+
+// Squeezed, Power Profiles' table kept its colour pickers at their full
+// width and cut its row headings to an ellipsis. The headings keep
+// their width while the columns can give way, the columns giving way
+// first.
+func TestASqueezedTableKeepsItsRowHeadingsWhole(t *testing.T) {
+	win := laidOutPage(t, "", "power-profiles", windowWidth)
+	table := treetest.First[*foldTable](t, treetest.First[*cellGrid](t, win.page))
+	if table.folded {
+		t.Fatal("test premise: the table folded at the default width")
+	}
+	for i, r := range table.rows {
+		head, ok := r.head.(*widget.Label)
+		if !ok {
+			continue
+		}
+		if got, want := head.Bounds().W, head.Measure(widget.Row, widget.Unknown).Nat; got < want {
+			t.Errorf("row %d's heading %q is %dpx wide, %dpx whole", i, head.Text(), got, want)
+		}
+	}
+}

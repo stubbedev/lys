@@ -303,8 +303,44 @@ func (t *foldTable) Measure(axis widget.Axis, forSize int) widget.Sizes {
 	return widget.Sizes{Min: folded.Min, Nat: standing.Nat}
 }
 
+// Arrange folds the table where its columns do not fit beside the
+// headings, and otherwise gives the header and every row one column
+// solution (holdColumns) before laying them out.
 func (t *foldTable) Arrange(r render.Rect) {
 	standing, _ := t.sizes()
 	t.fold(r.W < standing.Min)
+	t.holdColumns(r.W, standing)
 	t.Box.Arrange(r)
+}
+
+// holdColumns sizes the headings and every row's cells to one width in
+// a standing table of width w: the columns' natural width, or what the
+// rows' headings at their natural width leave them where w is narrower,
+// down to the columns' least, past which the headings give way. The
+// header and every row split that width alike, their columns one size
+// group each. A stacked or folded table lets its lines take their own
+// widths.
+func (t *foldTable) holdColumns(w int, standing widget.Sizes) {
+	block := 0
+	if !t.above && !t.folded {
+		var heads widget.Sizes
+		for _, r := range t.rows {
+			heads = widestOf(heads, widget.MeasureAsChild(r.head, widget.Row, widget.Unknown))
+		}
+		cols := widget.Sizes{Min: standing.Min - heads.Min - t.gap, Nat: standing.Nat - heads.Nat - t.gap}
+		block = max(cols.Min, min(cols.Nat, w-t.gap-heads.Nat))
+	}
+	for _, b := range append([]*widget.Box{t.headings}, t.rowBoxes()...) {
+		b.SetSizeRequest(block, 0)
+		b.SetMaximumSize(block, 0)
+	}
+}
+
+// rowBoxes are the boxes holding each row's cells.
+func (t *foldTable) rowBoxes() []*widget.Box {
+	out := make([]*widget.Box, len(t.rows))
+	for i, r := range t.rows {
+		out[i] = r.row
+	}
+	return out
 }
