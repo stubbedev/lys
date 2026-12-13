@@ -39,10 +39,20 @@ type Announcer struct {
 	decodes int
 }
 
-// NewAnnouncer plays notification sounds of svc through player, sound
-// names resolving in theme; muted reports the default sink muted.
-func NewAnnouncer(svc *notifications.Service, player Player, theme Theme, muted func() bool, policy soundpolicy.Policy) *Announcer {
-	return &Announcer{svc: svc, player: player, theme: theme, muted: muted, decode: Decode, policy: policy, found: map[string]string{}, missed: map[string]bool{}}
+// Deps is what an Announcer plays by: the notifications whose sounds it
+// plays, the player, the theme sound names resolve in, whether the
+// default sink is muted, and the sound policy it starts with.
+type Deps struct {
+	Notifications *notifications.Service
+	Player        Player
+	Theme         Theme
+	Muted         func() bool
+	Policy        soundpolicy.Policy
+}
+
+// NewAnnouncer plays notification sounds by d.
+func NewAnnouncer(d Deps) *Announcer {
+	return &Announcer{svc: d.Notifications, player: d.Player, theme: d.Theme, muted: d.Muted, decode: Decode, policy: d.Policy, found: map[string]string{}, missed: map[string]bool{}}
 }
 
 // SetPolicy replaces the sound configuration.

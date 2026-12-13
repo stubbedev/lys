@@ -59,7 +59,7 @@ func newRig(t *testing.T, policy soundpolicy.Policy) *rig {
 	svc := notifytest.NewService(t)
 	svc.UseClock(fakeclock.New())
 	r := &rig{svc: svc, srv: srv, theme: theme}
-	r.a = NewAnnouncer(svc, audio, NewTheme("", []string{data}), func() bool { return r.muted }, policy)
+	r.a = NewAnnouncer(Deps{Notifications: svc, Player: audio, Theme: NewTheme("", []string{data}), Muted: func() bool { return r.muted }, Policy: policy})
 	r.logs = logtest.Capture(t)
 	return r
 }

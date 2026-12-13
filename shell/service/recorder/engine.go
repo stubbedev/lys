@@ -72,12 +72,22 @@ type GPUEngine struct {
 	picks      atomic.Uint64
 }
 
-// NewGPUEngine records through picker, with audio from audio (nil when
-// there is no audio server, which fails a recording that asks for
-// sound), regions measured by logical, the focused output named by
-// focused, remembering the pick in stateDir ("" remembers nothing).
-func NewGPUEngine(picker Picker, audio *pulse.Service, logical LogicalSize, focused func() (string, bool), stateDir string) *GPUEngine {
-	return &GPUEngine{picker: picker, audio: audio, logical: logical, focused: focused, stateDir: stateDir, openDevice: func(dev uint64) (*gpu.Device, error) { return gpu.OpenNode(xdg.OS, dev) }, wall: systemClock{}}
+// GPUEngineDeps is what a GPUEngine records by: the share picker, the
+// audio service (nil when there is no audio server, which fails a
+// recording that asks for sound), what regions are measured in, the
+// focused output's name, and the directory the pick is remembered in
+// ("" remembers nothing).
+type GPUEngineDeps struct {
+	Picker   Picker
+	Audio    *pulse.Service
+	Logical  LogicalSize
+	Focused  func() (string, bool)
+	StateDir string
+}
+
+// NewGPUEngine records by d.
+func NewGPUEngine(d GPUEngineDeps) *GPUEngine {
+	return &GPUEngine{picker: d.Picker, audio: d.Audio, logical: d.Logical, focused: d.Focused, stateDir: d.StateDir, openDevice: func(dev uint64) (*gpu.Device, error) { return gpu.OpenNode(xdg.OS, dev) }, wall: systemClock{}}
 }
 
 // OpenSession implements Engine: the remembered output or region, else

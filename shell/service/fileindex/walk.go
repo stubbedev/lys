@@ -143,26 +143,41 @@ type start struct {
 	dev   uint64
 }
 
-// Walk lists roots breadth first, up to limit children in all, handing
-// each directory to visit. It follows no symlink and stays on each
-// root's filesystem, so a network mount cannot hang it.
-func Walk(ctx context.Context, roots []string, rules Rules, limit int, visit func(Dir)) End {
+// Bound is what a walk lists: what its rules show, up to Limit children
+// in all.
+type Bound struct {
+	Rules Rules
+	Limit int
+}
+
+// Walk lists roots breadth first within b, handing each directory to
+// visit. It follows no symlink and stays on each root's filesystem, so a
+// network mount cannot hang it.
+func Walk(ctx context.Context, roots []string, b Bound, visit func(Dir)) End {
 	starts := make([]start, len(roots))
 	for i, r := range roots {
 		starts[i] = start{path: r}
 	}
-	return walk(ctx, starts, rules.List, limit, visit)
+	return walker{list: b.Rules.List, limit: b.Limit, visit: visit}.walk(ctx, starts)
 }
 
-func walk(ctx context.Context, queue []start, list func(string) (Listing, error), limit int, visit func(Dir)) End {
-	left := limit
+// walker lists directories through list, up to limit children in all,
+// handing each to visit.
+type walker struct {
+	list  func(string) (Listing, error)
+	limit int
+	visit func(Dir)
+}
+
+func (w walker) walk(ctx context.Context, queue []start) End {
+	left := w.limit
 	for len(queue) > 0 {
 		if ctx.Err() != nil {
 			return Cut
 		}
 		s := queue[0]
 		queue = queue[1:]
-		l, err := list(s.path)
+		l, err := w.list(s.path)
 		if err != nil || (s.dev != 0 && l.Dev != s.dev) {
 			continue
 		}
@@ -171,7 +186,7 @@ func walk(ctx context.Context, queue []start, list func(string) (Listing, error)
 			l.Children = l.Children[:left]
 		}
 		left -= len(l.Children)
-		visit(Dir{Path: s.path, Depth: s.depth, Listing: l})
+		w.visit(Dir{Path: s.path, Depth: s.depth, Listing: l})
 		if s.depth+1 < MaxDepth {
 			for _, c := range l.Children {
 				if c.Dir {

@@ -112,7 +112,7 @@ func TestRecordsAnOutputOnTheGPU(t *testing.T) {
 	for i, format := range []config.RecorderFormat{config.RecorderFormatMp4, config.RecorderFormatMkv} {
 		t.Run(string(format), func(t *testing.T) {
 			p := &fakePicker{reply: "r/screen:" + output}
-			e := NewGPUEngine(p, audio, noLogical, noFocus, stateDir)
+			e := NewGPUEngine(GPUEngineDeps{Picker: p, Audio: audio, Logical: noLogical, Focused: noFocus, StateDir: stateDir})
 			period := time.Second / 30
 			wall := newFakeWall(time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC), period, audioFrameTime)
 			e.wall = wall
@@ -175,7 +175,7 @@ func TestRecordsAnOutputOnTheGPU(t *testing.T) {
 func TestReplayOnTheGPU(t *testing.T) {
 	requireFFmpeg(t)
 	output := gpuSway(t)
-	e := NewGPUEngine(&fakePicker{}, nil, noLogical, func() (string, bool) { return output, true }, "")
+	e := NewGPUEngine(GPUEngineDeps{Picker: &fakePicker{}, Logical: noLogical, Focused: func() (string, bool) { return output, true }})
 	const fps = 30
 	period := time.Second / fps
 	wall := newFakeWall(time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC), period, audioFrameTime)
@@ -297,7 +297,7 @@ func TestWebcamOverlayIsEncodedIntoTheFrame(t *testing.T) {
 func TestClosingASessionEndsItsCaptureFirst(t *testing.T) {
 	requireFFmpeg(t)
 	output := gpuSway(t)
-	e := NewGPUEngine(&fakePicker{reply: "/screen:" + output}, nil, noLogical, noFocus, "")
+	e := NewGPUEngine(GPUEngineDeps{Picker: &fakePicker{reply: "/screen:" + output}, Logical: noLogical, Focused: noFocus})
 	period := time.Second / 30
 	wall := newFakeWall(time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC), period)
 	e.wall = wall

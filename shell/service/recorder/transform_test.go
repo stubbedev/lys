@@ -93,7 +93,7 @@ func TestRecordsTransformedOutputsAndRegionsUpright(t *testing.T) {
 				if target.Kind == sharepicker.TargetRegion {
 					want = image.Rect(int(target.X)*2, int(target.Y)*2, int(target.X+target.Width)*2, int(target.Y+target.Height)*2)
 				}
-				e := NewGPUEngine(&fakePicker{reply: "/" + target.Payload()}, nil, layout, noFocus, "")
+				e := NewGPUEngine(GPUEngineDeps{Picker: &fakePicker{reply: "/" + target.Payload()}, Logical: layout, Focused: noFocus})
 				wall := newFakeWall(time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC), transformPeriod)
 				e.wall = wall
 				s, err := e.OpenSession(context.Background(), capture.CursorHidden)

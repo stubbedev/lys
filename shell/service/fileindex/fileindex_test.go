@@ -34,7 +34,7 @@ func touch(t *testing.T, root string, paths ...string) {
 func walked(t *testing.T, ctx context.Context, root string, rules Rules, limit int) ([]string, End) {
 	t.Helper()
 	var got []string
-	end := Walk(ctx, []string{root}, rules, limit, func(d Dir) {
+	end := Walk(ctx, []string{root}, Bound{Rules: rules, Limit: limit}, func(d Dir) {
 		for _, c := range d.Children {
 			rel, err := filepath.Rel(root, join(d.Path, c.Name))
 			if err != nil {

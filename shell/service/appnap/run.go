@@ -89,30 +89,40 @@ func (s Sources) Inputs(ctx context.Context) (Inputs, error) {
 	return in, err
 }
 
-// Run plans and applies on every tick until ctx ends or ticks close,
+// Deps is what Run naps by: the napper that applies a plan, the sources
+// a plan is made from, the ticks that ask for a new one, and where the
+// errors go.
+type Deps struct {
+	Napper  *Napper
+	Sources Sources
+	Ticks   <-chan struct{}
+	Report  func(error)
+}
+
+// Run plans and applies on every tick until ctx ends or the ticks close,
 // then wakes every app it napped.
-func Run(ctx context.Context, n *Napper, src Sources, ticks <-chan struct{}, report func(error)) {
+func Run(ctx context.Context, d Deps) {
 	defer func() {
 		wake, cancel := context.WithTimeout(context.WithoutCancel(ctx), wakeTimeout)
 		defer cancel()
-		if err := n.WakeAll(wake); err != nil {
-			report(fmt.Errorf("wake the napping apps: %w", err))
+		if err := d.Napper.WakeAll(wake); err != nil {
+			d.Report(fmt.Errorf("wake the napping apps: %w", err))
 		}
 	}()
 	for {
-		in, err := src.Inputs(ctx)
+		in, err := d.Sources.Inputs(ctx)
 		if err != nil {
-			report(err)
+			d.Report(err)
 		}
 		if err == nil || in.Units != nil {
-			if err := n.Reconcile(ctx, Plan(in)); err != nil {
-				report(err)
+			if err := d.Napper.Reconcile(ctx, Plan(in)); err != nil {
+				d.Report(err)
 			}
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case _, ok := <-ticks:
+		case _, ok := <-d.Ticks:
 			if !ok {
 				return
 			}

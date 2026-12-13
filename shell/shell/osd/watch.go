@@ -115,14 +115,22 @@ type Tracks interface {
 // on or off until stop, which waits for the last call.
 type LockKeys func(fn func(keytoggles.Event)) (stop func(), err error)
 
-// Watch follows the audio, brightness, keyboard layout, track
-// change, and lock-key sources until ctx ends. A nil source is skipped.
+// Sources are what the OSD follows; a nil one is skipped.
+type Sources struct {
+	Audio      pulse.Source
+	Brightness brightness.Source
+	Layouts    Layouts
+	Tracks     Tracks
+	LockKeys   LockKeys
+}
+
+// Watch follows s until ctx ends.
 // The levels at start seed the dedupe without flashing. The lock-key
 // source runs only
 // while the OSD is enabled, since it holds input devices open.
-func (o *Osd) Watch(ctx context.Context, audio pulse.Source, light brightness.Source, layouts Layouts, tracks Tracks, locks LockKeys) {
-	if tracks != nil {
-		changes, stop := tracks.TrackChanges()
+func (o *Osd) Watch(ctx context.Context, s Sources) {
+	if s.Tracks != nil {
+		changes, stop := s.Tracks.TrackChanges()
 		defer stop()
 		go func() {
 			for c := range changes {
@@ -130,30 +138,30 @@ func (o *Osd) Watch(ctx context.Context, audio pulse.Source, light brightness.So
 			}
 		}()
 	}
-	if audio != nil {
-		if ticks, stop, err := audio.Subscribe(ctx); err == nil {
+	if s.Audio != nil {
+		if ticks, stop, err := s.Audio.Subscribe(ctx); err == nil {
 			defer stop()
 			go func() {
 				var a audioEvents
-				a.next(ctx, audio)
+				a.next(ctx, s.Audio)
 				for range ticks {
-					for _, ev := range a.next(ctx, audio) {
+					for _, ev := range a.next(ctx, s.Audio) {
 						o.Show(ev)
 					}
 				}
 			}()
 		} else {
-			log.Printf("osd: audio: %v", err)
+			log.Printf("osd: s.Audio: %v", err)
 		}
 	}
-	if light != nil {
-		if ticks, stop, err := light.Subscribe(ctx); err == nil {
+	if s.Brightness != nil {
+		if ticks, stop, err := s.Brightness.Subscribe(ctx); err == nil {
 			defer stop()
 			go func() {
 				var b brightnessEvents
-				b.next(ctx, light)
+				b.next(ctx, s.Brightness)
 				for range ticks {
-					if ev, ok := b.next(ctx, light); ok {
+					if ev, ok := b.next(ctx, s.Brightness); ok {
 						o.Show(ev)
 					}
 				}
@@ -162,16 +170,16 @@ func (o *Osd) Watch(ctx context.Context, audio pulse.Source, light brightness.So
 			log.Printf("osd: brightness: %v", err)
 		}
 	}
-	if layouts != nil {
-		if ticks, stop, err := layouts.Subscribe(ctx); err == nil {
+	if s.Layouts != nil {
+		if ticks, stop, err := s.Layouts.Subscribe(ctx); err == nil {
 			if stop != nil {
 				defer stop()
 			}
 			go func() {
 				var l layoutEvents
-				l.next(layouts)
+				l.next(s.Layouts)
 				for range ticks {
-					if ev, ok := l.next(layouts); ok {
+					if ev, ok := l.next(s.Layouts); ok {
 						o.Show(ev)
 					}
 				}
@@ -180,11 +188,11 @@ func (o *Osd) Watch(ctx context.Context, audio pulse.Source, light brightness.So
 			log.Printf("osd: keyboard layout: %v", err)
 		}
 	}
-	if locks == nil {
+	if s.LockKeys == nil {
 		<-ctx.Done()
 		return
 	}
-	o.followLockKeys(ctx, locks)
+	o.followLockKeys(ctx, s.LockKeys)
 }
 
 // followLockKeys keeps the lock-key source running exactly while the

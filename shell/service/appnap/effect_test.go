@@ -214,7 +214,7 @@ func TestTheSessionEndingWakesEveryNappingApp(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		appnap.Run(context.Background(), n, src, ticks, func(err error) { t.Error(err) })
+		appnap.Run(context.Background(), appnap.Deps{Napper: n, Sources: src, Ticks: ticks, Report: func(err error) { t.Error(err) }})
 	}()
 	ticks <- struct{}{}
 	close(ticks)

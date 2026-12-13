@@ -110,7 +110,7 @@ func startPressing(t *testing.T, display powersupply.Device, cfg batteryalert.Co
 	r.fake = powersupplytest.New(display)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	if err := batteryalert.Watch(ctx, r.fake, r.profiles, r.notifier, func() batteryalert.Config { return cfg }); err != nil {
+	if err := batteryalert.Watch(ctx, batteryalert.Deps{Battery: r.fake, Profiles: r.profiles, Notifier: r.notifier, Config: func() batteryalert.Config { return cfg }}); err != nil {
 		t.Fatal(err)
 	}
 	r.waitReads(1)

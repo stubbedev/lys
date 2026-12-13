@@ -343,12 +343,12 @@ func (t *tree) walkFrom(ctx context.Context, starts []start) bool {
 		return false
 	}
 	added := false
-	end := walk(ctx, starts, t.disk.list, left, func(d Dir) {
+	end := walker{list: t.disk.list, limit: left, visit: func(d Dir) {
 		t.dirs[d.Path] = &node{depth: d.Depth, dev: d.Dev, mtime: d.Mtime, children: d.Children}
 		t.count += len(d.Children)
 		t.watchDir(d.Path)
 		added = true
-	})
+	}}.walk(ctx, starts)
 	if end == Full {
 		t.noteFull()
 	}

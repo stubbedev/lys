@@ -538,7 +538,10 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 		if err != nil {
 			log.Printf("%v; a recording without one fails", err)
 		}
-		recState := recorder.NewState(recorder.NewGPUEngine(sharepicker.NewClient(conn), audio, logicalOutputSize(s.application, s.sess.Outputs), focus.FocusedOutput, stateDir),
+		recState := recorder.NewState(recorder.NewGPUEngine(recorder.GPUEngineDeps{
+			Picker: sharepicker.NewClient(conn), Audio: audio, Logical: logicalOutputSize(s.application, s.sess.Outputs),
+			Focused: focus.FocusedOutput, StateDir: stateDir,
+		}),
 			func() config.RecorderConfig { return recorder.WithVideosDir(s.current.Load().Recorder, videos) },
 			recorder.Hooks{Toast: func(label, icon string, ms uint32) {
 				if o := s.osdRef.Load(); o != nil {
@@ -991,7 +994,7 @@ func (s *shellStart) mount() {
 		if s.media != nil {
 			tracks = s.media
 		}
-		osdSrv.Watch(osdCtx, baseCtx.Pulse, baseCtx.Brightness, layouts, tracks, lockKeySource(baseCtx.Compositor))
+		osdSrv.Watch(osdCtx, osd.Sources{Audio: baseCtx.Pulse, Brightness: baseCtx.Brightness, Layouts: layouts, Tracks: tracks, LockKeys: lockKeySource(baseCtx.Compositor)})
 	})
 	s.down.addAsync(func() func() {
 		return serveShellIPC(s.session, application, visibility, shellipc.Hooks{

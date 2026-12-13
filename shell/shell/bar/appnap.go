@@ -90,7 +90,7 @@ func runAppNap(ctx context.Context, d appNapDeps) error {
 	}
 	n := appnap.NewNapper(appnap.NewSystemd(d.session, nap.NewClient(d.system), sysDir))
 	ticks := mergeTicks(ctx, windows.Ticks(), audio, inhibits, supply, d.reloads)
-	appnap.Run(ctx, n, src, ticks, logutil.Logged("app nap"))
+	appnap.Run(ctx, appnap.Deps{Napper: n, Sources: src, Ticks: ticks, Report: logutil.Logged("app nap")})
 	return nil
 }
 

@@ -156,7 +156,7 @@ func TestANotificationSoundPlaysOnAPrivatePipeWire(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := notifytest.NewService(t)
-	a := NewAnnouncer(svc, audio, NewTheme("", []string{data}), func() bool { return false }, soundpolicy.Policy{Mode: soundpolicy.All, Default: "message-new-instant"})
+	a := NewAnnouncer(Deps{Notifications: svc, Player: audio, Theme: NewTheme("", []string{data}), Muted: func() bool { return false }, Policy: soundpolicy.Policy{Mode: soundpolicy.All, Default: "message-new-instant"}})
 	a.Announce(&notifications.Notification{ID: 1, AppName: "chat", SoundName: "message-new-instant"})
 	a.Announce(&notifications.Notification{ID: 2, AppName: "chat", SoundName: "message-new-instant"})
 	waittest.Until(t, func() bool {

@@ -48,8 +48,12 @@ func startCharge(ctx *ModuleContext, system *dbus.Conn) func() {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		monitor.PassDepartures(life, clk, func(now time.Time) time.Time { return departure(store, now) }, changes,
-			logutil.Logged("charge policy: pass the next departure"))
+		monitor.PassDepartures(life, chargestate.DepartureDeps{
+			Clock:   clk,
+			Next:    func(now time.Time) time.Time { return departure(store, now) },
+			Changes: changes,
+			Failed:  logutil.Logged("charge policy: pass the next departure"),
+		})
 	}()
 	return closeCharge(monitor, func() {
 		cancel()

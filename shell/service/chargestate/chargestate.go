@@ -46,12 +46,22 @@ func Follow(conn *dbus.Conn, failed func(error)) *Monitor {
 // ChargeFull asks for a full charge until the next unplug.
 func (m *Monitor) ChargeFull(ctx context.Context) error { return m.client.ChargeFull(ctx) }
 
-// PassDepartures keeps lys-power told of next(now), the next departure or
-// the zero time, until life ends: again whenever changes ticks, lys-power
-// comes onto the bus, or the departure passed lys-power arrives. A
-// departure is passed once each time lys-power comes onto the bus, however
-// briefly it was gone; failed is told of one it would not take.
-func (m *Monitor) PassDepartures(life context.Context, clk clock.Clock, next func(now time.Time) time.Time, changes <-chan struct{}, failed func(error)) {
+// DepartureDeps is what PassDepartures passes departures by: the clock,
+// Next, the next departure after a time or the zero time, the ticks that
+// say it may have changed, and Failed, told of a departure lys-power
+// would not take.
+type DepartureDeps struct {
+	Clock   clock.Clock
+	Next    func(now time.Time) time.Time
+	Changes <-chan struct{}
+	Failed  func(error)
+}
+
+// PassDepartures keeps lys-power told of the next departure, until life
+// ends: again whenever d's changes tick, lys-power comes onto the bus, or
+// the departure passed lys-power arrives. A departure is passed once each
+// time lys-power comes onto the bus, however briefly it was gone.
+func (m *Monitor) PassDepartures(life context.Context, d DepartureDeps) {
 	ticks, stop := m.Subscribe()
 	defer stop()
 	arrived := make(chan struct{}, 1)
@@ -62,7 +72,7 @@ func (m *Monitor) PassDepartures(life context.Context, clk clock.Clock, next fun
 	)
 	defer func() { stopWait() }()
 	for {
-		at := next(clk.Now())
+		at := d.Next(d.Clock.Now())
 		_, running := m.Value()
 		arrival := m.arrivals.Load()
 		if running && (arrival != toldAt || !at.Equal(sent)) {
@@ -70,14 +80,14 @@ func (m *Monitor) PassDepartures(life context.Context, clk clock.Clock, next fun
 			err := m.client.SetDeparture(ctx, at)
 			cancel()
 			if err != nil && life.Err() == nil {
-				failed(err)
+				d.Failed(err)
 			}
 			sent, toldAt = at, arrival
 		}
 		stopWait()
 		stopWait = func() bool { return false }
 		if !at.IsZero() {
-			stopWait = clk.At(at, func() {
+			stopWait = d.Clock.At(at, func() {
 				select {
 				case arrived <- struct{}{}:
 				default:
@@ -87,7 +97,7 @@ func (m *Monitor) PassDepartures(life context.Context, clk clock.Clock, next fun
 		select {
 		case <-life.Done():
 			return
-		case <-changes:
+		case <-d.Changes:
 		case <-ticks:
 		case <-arrived:
 		}

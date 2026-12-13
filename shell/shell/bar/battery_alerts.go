@@ -18,8 +18,11 @@ import (
 // module is placed: a battery running flat matters either way.
 func startBatteryAlerts(battery powersupply.Source, profiles powerprofiles.Source, session *dbus.Conn, current func() *config.Config) func() {
 	ctx, cancel := context.WithCancel(context.Background())
-	err := batteryalert.Watch(ctx, battery, profiles, desktopnotify.NewSender(session), func() batteryalert.Config {
-		return batteryAlertConfig(current())
+	err := batteryalert.Watch(ctx, batteryalert.Deps{
+		Battery:  battery,
+		Profiles: profiles,
+		Notifier: desktopnotify.NewSender(session),
+		Config:   func() batteryalert.Config { return batteryAlertConfig(current()) },
 	})
 	if err != nil {
 		log.Printf("battery alerts: off: %v", err)

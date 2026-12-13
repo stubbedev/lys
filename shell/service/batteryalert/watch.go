@@ -54,24 +54,33 @@ type watcher struct {
 	asking      sync.WaitGroup
 }
 
+// Deps is what Watch alerts by: the battery and its peripherals, the
+// power profiles (nil leaves the profile alone), the notifier, and the
+// live config, read at every step.
+type Deps struct {
+	Battery  powersupply.Source
+	Profiles powerprofiles.Source
+	Notifier Notifier
+	Config   func() Config
+}
+
 // Watch follows the battery and the peripherals until ctx ends: each
 // PropertiesChanged, DeviceAdded and DeviceRemoved is read and stepped
 // through Next, the saver and the Low Power offer. Nothing runs between
-// signals but an offer waiting for its answer. profiles
-// may be nil, which leaves the power profile alone.
-func Watch(ctx context.Context, battery powersupply.Source, profiles powerprofiles.Source, notifier Notifier, config func() Config) error {
-	displayTicks, stopDisplay, err := battery.Subscribe(ctx)
+// signals but an offer waiting for its answer.
+func Watch(ctx context.Context, d Deps) error {
+	displayTicks, stopDisplay, err := d.Battery.Subscribe(ctx)
 	if err != nil {
-		return fmt.Errorf("battery alerts: follow the battery: %w", err)
+		return fmt.Errorf("d.Battery alerts: follow the d.Battery: %w", err)
 	}
-	peripheralTicks, stopPeripherals, err := battery.SubscribePeripherals(ctx)
+	peripheralTicks, stopPeripherals, err := d.Battery.SubscribePeripherals(ctx)
 	if err != nil {
-		return errors.Join(fmt.Errorf("battery alerts: follow the peripherals: %w", err), stopDisplay())
+		return errors.Join(fmt.Errorf("d.Battery alerts: follow the peripherals: %w", err), stopDisplay())
 	}
-	w := &watcher{battery: battery, profiles: profiles, notifier: notifier, config: config, peripherals: map[string]Reading{}}
+	w := &watcher{battery: d.Battery, profiles: d.Profiles, notifier: d.Notifier, config: d.Config, peripherals: map[string]Reading{}}
 	go func() {
 		defer w.asking.Wait()
-		defer stopping("the battery", stopDisplay)
+		defer stopping("the d.Battery", stopDisplay)
 		defer stopping("the peripherals", stopPeripherals)
 		w.readDisplay(ctx)
 		w.readPeripherals(ctx)

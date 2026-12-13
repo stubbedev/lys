@@ -81,7 +81,7 @@ func startNowPlayingOSD(t *testing.T, mode config.OsdMedia, tracks osd.Tracks) *
 	watchDone := make(chan struct{})
 	go func() {
 		defer close(watchDone)
-		h.osd.Watch(ctx, nil, nil, nil, tracks, nil)
+		h.osd.Watch(ctx, osd.Sources{Tracks: tracks})
 	}()
 	t.Cleanup(func() { cancel(); <-watchDone; <-loopDone })
 	return h

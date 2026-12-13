@@ -65,15 +65,20 @@ func TestDeparturesArePassedOnceEachAndAgainWhenLysPowerReturns(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		m.PassDepartures(life, clk, func(now time.Time) time.Time {
-			switch {
-			case now.Before(meeting):
-				return meeting
-			case now.Before(flight):
-				return flight
-			}
-			return time.Time{}
-		}, changes, func(err error) { t.Errorf("passing: %v", err) })
+		m.PassDepartures(life, chargestate.DepartureDeps{
+			Clock: clk,
+			Next: func(now time.Time) time.Time {
+				switch {
+				case now.Before(meeting):
+					return meeting
+				case now.Before(flight):
+					return flight
+				}
+				return time.Time{}
+			},
+			Changes: changes,
+			Failed:  func(err error) { t.Errorf("passing: %v", err) },
+		})
 	}()
 	stop := func() { cancel(); <-done }
 	t.Cleanup(stop)

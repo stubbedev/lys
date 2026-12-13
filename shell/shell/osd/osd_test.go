@@ -410,7 +410,7 @@ func TestWatchShowsLayoutSwitches(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		h.osd.Watch(ctx, nil, nil, src, nil, nil)
+		h.osd.Watch(ctx, Sources{Layouts: src})
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 	tick := func() {
@@ -451,7 +451,7 @@ func TestWatchShowsLockKeysFromItsSource(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		h.osd.Watch(ctx, nil, nil, nil, nil, locks)
+		h.osd.Watch(ctx, Sources{LockKeys: locks})
 	}()
 	report := waittest.For(t, reports, "Watch to start the lock-key source")
 	expectNoSignal(t, "starting the lock-key source showed something", calls)
@@ -478,9 +478,9 @@ func TestWatchSurvivesAFailedLockKeySource(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		h.osd.Watch(ctx, nil, nil, nil, nil, func(func(keytoggles.Event)) (func(), error) {
+		h.osd.Watch(ctx, Sources{LockKeys: func(func(keytoggles.Event)) (func(), error) {
 			return nil, errors.New("no lys-wm")
-		})
+		}})
 	}()
 	expectNoSignal(t, "Watch ended before ctx", done)
 	cancel()
@@ -521,7 +521,7 @@ func startWatch(t *testing.T, h *harness, locks LockKeys) (finish func()) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		h.osd.Watch(ctx, nil, nil, nil, nil, locks)
+		h.osd.Watch(ctx, Sources{LockKeys: locks})
 	}()
 	return func() {
 		cancel()

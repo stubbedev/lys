@@ -21,7 +21,7 @@ func startSounds(env xdg.Env, svc *notifications.Service, audio *pulse.Service, 
 		out, ok := audio.DefaultOutput()
 		return ok && out.Muted
 	}
-	a := sounds.NewAnnouncer(svc, audio, sounds.NewTheme(gtk.SoundThemeName, env.DataSearchPath()), muted, cfg.SoundPolicy())
+	a := sounds.NewAnnouncer(sounds.Deps{Notifications: svc, Player: audio, Theme: sounds.NewTheme(gtk.SoundThemeName, env.DataSearchPath()), Muted: muted, Policy: cfg.SoundPolicy()})
 	events, stop := svc.Subscribe()
 	done := make(chan struct{})
 	go func() {
