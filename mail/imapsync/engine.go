@@ -41,8 +41,6 @@ type Backoff struct {
 	Attempts     int
 }
 
-var DefaultBackoff = Backoff{Initial: 2 * time.Second, Max: 5 * time.Minute, Attempts: 20}
-
 func (b Backoff) Delay(attempt int) time.Duration {
 	d := b.Initial
 	for i := 1; i < attempt && d < b.Max; i++ {

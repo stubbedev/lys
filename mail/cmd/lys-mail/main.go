@@ -128,6 +128,7 @@ func run(o options) error {
 	defer func() { _ = conn.Close() }()
 	keyring := client.NewKeychain(conn)
 
+	backoff := imapsync.Backoff{Initial: 2 * time.Second, Max: 5 * time.Minute, Attempts: 20}
 	fx := oauth.Effects{Keyring: keyring, HTTP: &http.Client{Timeout: oauth.RequestTimeout}, Now: time.Now, Random: rand.Reader}
 	fetcher := remote.New(remote.Public)
 	defer fetcher.Close()
@@ -141,7 +142,7 @@ func run(o options) error {
 				Store:       st,
 				Excerpts:    parser,
 				Events:      events,
-				Backoff:     imapsync.DefaultBackoff,
+				Backoff:     backoff,
 				IdleRefresh: imapsync.DefaultIdleRefresh,
 				Log:         logger,
 			})
