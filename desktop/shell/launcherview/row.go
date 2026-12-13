@@ -11,8 +11,12 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 )
 
-// Icon is what a row shows beside its text: an IconName or an IconFile.
-type Icon interface{ rowIcon() }
+// Icon is what a row shows beside its text: an IconName or an IconFile,
+// each its own widget at px pixels, a file's decoded off the loop and
+// delivered through post.
+type Icon interface {
+	widget(px int, post func(func())) *widget.Icon
+}
 
 // IconName is an icon theme name.
 type IconName string
@@ -20,8 +24,13 @@ type IconName string
 // IconFile is an image file's path.
 type IconFile string
 
-func (IconName) rowIcon() {}
-func (IconFile) rowIcon() {}
+func (n IconName) widget(px int, _ func(func())) *widget.Icon {
+	return widget.NewThemeIconFallback(string(n), px)
+}
+
+func (f IconFile) widget(px int, post func(func())) *widget.Icon {
+	return widgets.NewAsyncFileIcon(string(f), "", px, post, nil)
+}
 
 // Row is what one list row shows.
 type Row struct {
@@ -178,13 +187,7 @@ func secondaryLabel(text string, st RowStyle) *widget.Label {
 // iconWidget is the icon a row shows: a theme name, or a file decoded off
 // the loop.
 func iconWidget(icon Icon, px int, post func(func())) *widget.Icon {
-	var w *widget.Icon
-	switch ic := icon.(type) {
-	case IconName:
-		w = widget.NewThemeIconFallback(string(ic), px)
-	case IconFile:
-		w = widgets.NewAsyncFileIcon(string(ic), "", px, post, nil)
-	}
+	w := icon.widget(px, post)
 	w.AddClass("launcher-row-icon")
 	return w
 }
