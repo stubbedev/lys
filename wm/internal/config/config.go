@@ -582,27 +582,29 @@ type rawOverview struct {
 }
 
 type rawTabs struct {
-	Height      *At[int]      `yaml:"height"`
-	Padding     *At[int]      `yaml:"padding"`
-	TextHeight  *At[int]      `yaml:"text_height"`
-	TextPadding *At[int]      `yaml:"text_padding"`
-	Font        *At[string]   `yaml:"font"`
-	IconTheme   *At[string]   `yaml:"icon_theme"`
-	Active      *rawTabColors `yaml:"active"`
-	Inactive    *rawTabColors `yaml:"inactive"`
-	Urgent      *rawTabColors `yaml:"urgent"`
+	Height         *At[int]    `yaml:"height"`
+	Padding        *At[int]    `yaml:"padding"`
+	TextHeight     *At[int]    `yaml:"text_height"`
+	TextPadding    *At[int]    `yaml:"text_padding"`
+	Font           *At[string] `yaml:"font"`
+	IconTheme      *At[string] `yaml:"icon_theme"`
+	rawStateColors `yaml:",inline"`
+}
+
+type rawStateColors struct {
+	Active   *rawTabColors `yaml:"active"`
+	Inactive *rawTabColors `yaml:"inactive"`
+	Urgent   *rawTabColors `yaml:"urgent"`
 }
 
 type rawTitlebars struct {
-	Floating    *bool         `yaml:"floating"`
-	Height      *At[int]      `yaml:"height"`
-	Buttons     *At[[]string] `yaml:"buttons"`
-	Side        *At[string]   `yaml:"side"`
-	DoubleClick *At[string]   `yaml:"double_click"`
-	Active      *rawTabColors `yaml:"active"`
-	Inactive    *rawTabColors `yaml:"inactive"`
-	Urgent      *rawTabColors `yaml:"urgent"`
-	Lights      rawLights     `yaml:"lights"`
+	Floating       *bool         `yaml:"floating"`
+	Height         *At[int]      `yaml:"height"`
+	Buttons        *At[[]string] `yaml:"buttons"`
+	Side           *At[string]   `yaml:"side"`
+	DoubleClick    *At[string]   `yaml:"double_click"`
+	rawStateColors `yaml:",inline"`
+	Lights         rawLights `yaml:"lights"`
 }
 
 type rawLights struct {
@@ -636,21 +638,24 @@ type rawGestures struct {
 	EdgeWidth *At[int]              `yaml:"edge_width"`
 }
 
+type rawGestureTarget struct {
+	Action *At[string] `yaml:"action"`
+	Drive  *At[string] `yaml:"drive"`
+}
+
 type rawTouchGesture struct {
-	Edge      *At[string] `yaml:"edge"`
-	Fingers   *At[int]    `yaml:"fingers"`
-	Direction *At[string] `yaml:"direction"`
-	Action    *At[string] `yaml:"action"`
-	Drive     *At[string] `yaml:"drive"`
+	Edge             *At[string] `yaml:"edge"`
+	Fingers          *At[int]    `yaml:"fingers"`
+	Direction        *At[string] `yaml:"direction"`
+	rawGestureTarget `yaml:",inline"`
 }
 
 type rawGesture struct {
-	Fingers   *At[int]    `yaml:"fingers"`
-	Modifiers *At[string] `yaml:"modifiers"`
-	Direction *At[string] `yaml:"direction"`
-	Action    *At[string] `yaml:"action"`
-	Drive     *At[string] `yaml:"drive"`
-	Scope     *At[string] `yaml:"scope"`
+	Fingers          *At[int]    `yaml:"fingers"`
+	Modifiers        *At[string] `yaml:"modifiers"`
+	Direction        *At[string] `yaml:"direction"`
+	rawGestureTarget `yaml:",inline"`
+	Scope            *At[string] `yaml:"scope"`
 }
 
 type rawMatch struct {
@@ -1634,11 +1639,11 @@ func (p *parser) tabColors(r *rawTabColors, key string, fallback compositor.TabC
 	return compositor.TabColors{Background: p.optColor(r.Background, key+".background", fallback.Background), Text: p.optColor(r.Text, key+".text", fallback.Text)}
 }
 
-func (p *parser) stateColors(active, inactive, urgent *rawTabColors, key string, def compositor.StateColors) compositor.StateColors {
+func (p *parser) stateColors(r rawStateColors, key string, def compositor.StateColors) compositor.StateColors {
 	return compositor.StateColors{
-		Active:   p.tabColors(active, key+".active", def.Active),
-		Inactive: p.tabColors(inactive, key+".inactive", def.Inactive),
-		Urgent:   p.tabColors(urgent, key+".urgent", def.Urgent),
+		Active:   p.tabColors(r.Active, key+".active", def.Active),
+		Inactive: p.tabColors(r.Inactive, key+".inactive", def.Inactive),
+		Urgent:   p.tabColors(r.Urgent, key+".urgent", def.Urgent),
 	}
 }
 
@@ -1699,8 +1704,16 @@ var (
 	touchEdges    = map[string]binds.Edge{"top": binds.EdgeTop, "bottom": binds.EdgeBottom, "left": binds.EdgeLeft, "right": binds.EdgeRight}
 )
 
-func (p *parser) gesture(kind backend.Gesture, name string, minFingers, i int, at At[rawGesture], directions map[string]binds.GestureDirection) (binds.GestureBind, bool) {
+type gestureKind struct {
+	kind       backend.Gesture
+	name       string
+	minFingers int
+	directions map[string]binds.GestureDirection
+}
+
+func (p *parser) gesture(k gestureKind, i int, at At[rawGesture]) (binds.GestureBind, bool) {
 	r := at.V
+	kind, name, minFingers, directions := k.kind, k.name, k.minFingers, k.directions
 	key := fmt.Sprintf("gestures.%s[%d]", name, i)
 	failures := len(p.errs)
 	b := binds.GestureBind{Kind: kind}
@@ -1723,7 +1736,7 @@ func (p *parser) gesture(kind backend.Gesture, name string, minFingers, i int, a
 			b.Direction = *d
 		}
 	}
-	p.gestureTarget(&b, r.Action, r.Drive, at.Line, key)
+	p.gestureTarget(&b, r.rawGestureTarget, at.Line, key)
 	if r.Scope != nil {
 		scope, ok := wm.ParseOverviewScope(r.Scope.V)
 		switch {
@@ -1738,7 +1751,8 @@ func (p *parser) gesture(kind backend.Gesture, name string, minFingers, i int, a
 	return b, len(p.errs) == failures
 }
 
-func (p *parser) gestureTarget(b *binds.GestureBind, action, drive *At[string], line int, key string) {
+func (p *parser) gestureTarget(b *binds.GestureBind, r rawGestureTarget, line int, key string) {
+	action, drive := r.Action, r.Drive
 	switch {
 	case (action == nil) == (drive == nil):
 		p.fail(line, key, "takes exactly one of action and drive")
@@ -1798,19 +1812,16 @@ func (p *parser) gestures(r rawGestures, input rawInput, workspaces anim.Style) 
 		g.Binds = compositor.DefaultGestureBinds(workspaces)
 	}
 	kinds := []struct {
-		kind       backend.Gesture
-		name       string
-		minFingers int
-		raw        []At[rawGesture]
-		directions map[string]binds.GestureDirection
+		gestureKind
+		raw []At[rawGesture]
 	}{
-		{backend.Swipe, "swipe", 3, r.Swipe, swipeDirections},
-		{backend.Pinch, "pinch", 2, r.Pinch, pinchDirections},
-		{backend.Hold, "hold", 1, r.Hold, nil},
+		{gestureKind{backend.Swipe, "swipe", 3, swipeDirections}, r.Swipe},
+		{gestureKind{backend.Pinch, "pinch", 2, pinchDirections}, r.Pinch},
+		{gestureKind{backend.Hold, "hold", 1, nil}, r.Hold},
 	}
 	for _, k := range kinds {
 		for i, raw := range k.raw {
-			b, ok := p.gesture(k.kind, k.name, k.minFingers, i, raw, k.directions)
+			b, ok := p.gesture(k.gestureKind, i, raw)
 			if !ok {
 				continue
 			}
@@ -1864,7 +1875,7 @@ func (p *parser) touchGesture(i int, at At[rawTouchGesture]) (binds.GestureBind,
 			b.Direction = *d
 		}
 	}
-	p.gestureTarget(&b, r.Action, r.Drive, at.Line, key)
+	p.gestureTarget(&b, r.rawGestureTarget, at.Line, key)
 	return b, len(p.errs) == failures
 }
 
@@ -1965,7 +1976,7 @@ func (p *parser) decor(raw rawConfig, def compositor.Decor) compositor.Decor {
 			Padding:     p.nonNegative(raw.Tabs.Padding, "tabs.padding", def.Tab.Padding),
 			TextHeight:  p.positive(raw.Tabs.TextHeight, "tabs.text_height", def.Tab.TextHeight),
 			TextPadding: p.nonNegative(raw.Tabs.TextPadding, "tabs.text_padding", def.Tab.TextPadding),
-			StateColors: p.stateColors(raw.Tabs.Active, raw.Tabs.Inactive, raw.Tabs.Urgent, "tabs", def.Tab.StateColors),
+			StateColors: p.stateColors(raw.Tabs.rawStateColors, "tabs", def.Tab.StateColors),
 		},
 		DragPreview: p.dragPreview(raw.DragPreview, def.DragPreview),
 		Titlebar:    p.titlebars(raw.Titlebars, def.Titlebar),
@@ -2677,7 +2688,7 @@ func (p *parser) titlebars(raw rawTitlebars, def compositor.Titlebars) composito
 		t.Floating = *raw.Floating
 	}
 	t.Height = p.positive(raw.Height, "titlebars.height", def.Height)
-	t.StateColors = p.stateColors(raw.Active, raw.Inactive, raw.Urgent, "titlebars", def.StateColors)
+	t.StateColors = p.stateColors(raw.rawStateColors, "titlebars", def.StateColors)
 	t.Lights = compositor.TitlebarLights{
 		Close:    p.optColor(raw.Lights.Close, "titlebars.lights.close", def.Lights.Close),
 		Minimize: p.optColor(raw.Lights.Minimize, "titlebars.lights.minimize", def.Lights.Minimize),
