@@ -190,10 +190,10 @@ func fakeDaemon() int {
 	}
 	var err error
 	if os.Args[1] == ResumeMode {
-		err = fakeResume(ctx, o, c, may)
+		err = fakeResume(ctx, host{o: o, c: c, mayUpgrade: may})
 	} else {
 		appendLine("daemon-pid", strconv.Itoa(os.Getpid()))
-		err = runDaemon(ctx, o, c, may, nil, alreadyReady)
+		err = host{o: o, c: c, mayUpgrade: may}.run(ctx, nil, alreadyReady)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "fake daemon:", err)
@@ -202,7 +202,7 @@ func fakeDaemon() int {
 	return 0
 }
 
-func fakeResume(ctx context.Context, o Options, c console, may func(uint32) bool) error {
+func fakeResume(ctx context.Context, dh host) error {
 	args := os.Args[2:]
 	check := args[0] == "--"+ResumeCheckFlag
 	if check {
@@ -216,15 +216,15 @@ func fakeResume(ctx context.Context, o Options, c console, may func(uint32) bool
 		return err
 	}
 	if check {
-		return CheckResume(fd, o, os.Stdout)
+		return CheckResume(fd, dh.o, os.Stdout)
 	}
 	if os.Getenv(fakeBreakEnv) != "" {
-		o.RuntimeDir = filepath.Join(o.RuntimeDir, "elsewhere")
+		dh.o.RuntimeDir = filepath.Join(dh.o.RuntimeDir, "elsewhere")
 	}
 	if os.Getenv(fakePanicEnv) != "" {
-		c.cards.fromFD = func(int, string) openCard { panic("the new build trips over a card") }
+		dh.c.cards.fromFD = func(int, string) openCard { panic("the new build trips over a card") }
 	}
-	return resume(ctx, o, c, may, fd)
+	return dh.resume(ctx, fd)
 }
 
 func fakeGreeterWorker() int {
@@ -1396,7 +1396,7 @@ func stoppedDaemon(t *testing.T, dir string, ready func() error) ([]int, error) 
 		warnings: newWarningLogger(os.Stderr, ""),
 	}
 	o := Options{UserDB: fakeGreeterAccount(t), RuntimeDir: dir, GreeterUser: fakeGreeterUser, HandOverDir: filepath.Join(dir, "handover"), Greeter: greeter.Options{ConfigPath: filepath.Join(dir, "config.yaml"), RuntimePath: filepath.Join(dir, "greeter", "runtime.yaml")}}
-	err := runDaemon(ctx, o, c, rootOnly, nil, ready)
+	err := host{o: o, c: c, mayUpgrade: rootOnly}.run(ctx, nil, ready)
 	return stopped, err
 }
 

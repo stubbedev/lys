@@ -449,22 +449,22 @@ type resumption struct {
 }
 
 func Resume(ctx context.Context, o Options, stateFD int) error {
-	return resume(ctx, o, systemConsole(), rootOnly, stateFD)
+	return systemHost(o).resume(ctx, stateFD)
 }
 
-func resume(ctx context.Context, o Options, c console, may func(uint32) bool, stateFD int) error {
+func (dh host) resume(ctx context.Context, stateFD int) error {
 	h, err := readHandover(stateFD)
 	if err != nil {
 		return fmt.Errorf("resume: %w", err)
 	}
-	r, err := adoptFor(h, o, c.cards)
+	r, err := adoptFor(h, dh.o, dh.c.cards)
 	if err != nil {
 		if h.Failure != "" {
 			return fmt.Errorf("resume the old daemon after %q: %w", h.Failure, err)
 		}
-		return rollBack(h, o.Self, err)
+		return rollBack(h, dh.o.Self, err)
 	}
-	return runDaemon(ctx, o, c, may, r, alreadyReady)
+	return dh.run(ctx, r, alreadyReady)
 }
 
 func rollBack(h handover, self string, cause error) error {
@@ -648,13 +648,13 @@ func parentOf(stat []byte) (int, error) {
 
 func (r *resumption) finish(o Options) {
 	if r.failure != "" {
-		log.Printf("dm: rolled back to %s: %s", o.Self, r.failure) //nolint:gosec // this daemon's own state
+		log.Printf("dm: rolled back to %s: %s", o.Self, r.failure)
 		if err := answerUpgrade(r.client, "", errors.New(r.failure)); err != nil {
 			log.Printf("dm: tell the upgrade's client: %v", err)
 		}
 		return
 	}
-	log.Printf("dm: upgraded in place from %s to %s", r.from, o.Self) //nolint:gosec // this daemon's own state
+	log.Printf("dm: upgraded in place from %s to %s", r.from, o.Self)
 	if err := answerUpgrade(r.client, o.Self, nil); err != nil {
 		log.Printf("dm: tell the upgrade's client: %v", err)
 	}

@@ -94,7 +94,7 @@ var StopSignals = []os.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP}
 // that session's cursor on CursorSocket. ready runs once the sockets
 // listen, before the first greeter or session starts.
 func Run(ctx context.Context, o Options, ready func() error) error {
-	return runDaemon(ctx, o, systemConsole(), rootOnly, nil, ready)
+	return systemHost(o).run(ctx, nil, ready)
 }
 
 // handOverDir creates the directory the greeter records the frame it hands
@@ -253,7 +253,7 @@ func sayOnVT(vt int, text string) error {
 }
 
 func writeVT(vt int, s string) error {
-	tty, err := os.OpenFile(fmt.Sprintf("/dev/tty%d", vt), os.O_WRONLY|syscall.O_NOCTTY, 0) //nolint:gosec // the VT the daemon was told to run on
+	tty, err := os.OpenFile(fmt.Sprintf("/dev/tty%d", vt), os.O_WRONLY|syscall.O_NOCTTY, 0)
 	if err != nil {
 		return fmt.Errorf("open VT %d: %w", vt, err)
 	}

@@ -60,7 +60,16 @@ type seat struct {
 	orphans  []int
 }
 
-func runDaemon(ctx context.Context, o Options, c console, may func(uint32) bool, r *resumption, ready func() error) error {
+type host struct {
+	o          Options
+	c          console
+	mayUpgrade func(uid uint32) bool
+}
+
+func systemHost(o Options) host { return host{o: o, c: systemConsole(), mayUpgrade: rootOnly} }
+
+func (dh host) run(ctx context.Context, r *resumption, ready func() error) error {
+	o, c := dh.o, dh.c
 	if r == nil {
 		if err := o.migrateGreeterRuntime(); err != nil {
 			return err
@@ -93,7 +102,7 @@ func runDaemon(ctx context.Context, o Options, c console, may func(uint32) bool,
 		}
 	}
 	gate := &sync.RWMutex{}
-	d.u = &upgrader{o: o, requests: make(chan *pendingUpgrade), listeners: l, cards: c.cards, gate: gate, mayUpgrade: may, drain: loginDrain}
+	d.u = &upgrader{o: o, requests: make(chan *pendingUpgrade), listeners: l, cards: c.cards, gate: gate, mayUpgrade: dh.mayUpgrade, drain: loginDrain}
 	go ApplySocket.serve(l.apply, applyChange(d.owners.authorizeApply(askPolkit), gate, o.Greeter.RuntimePath))
 	go CursorSocket.serve(l.cursor, gated(gate, recordCursor(d.owners, o.CursorDir)))
 	go SplashSocket.serve(l.splash, greeterOnScreen(o.isGreeter, d.splash, d.greeterShown))
@@ -127,9 +136,9 @@ func (d *seat) adopt(s *session) {
 	d.mu.Unlock()
 	if s.uid != nil {
 		d.owners.add(*s.uid)
-		log.Printf("dm: following the session of %s (uid %d) on VT %d, worker %d", s.user, *s.uid, s.vt, s.w.proc.Pid) //nolint:gosec // the daemon's own state
+		log.Printf("dm: following the session of %s (uid %d) on VT %d, worker %d", s.user, *s.uid, s.vt, s.w.proc.Pid)
 	} else {
-		log.Printf("dm: following the session of %s starting on VT %d, worker %d", s.user, s.vt, s.w.proc.Pid) //nolint:gosec // the daemon's own state
+		log.Printf("dm: following the session of %s starting on VT %d, worker %d", s.user, s.vt, s.w.proc.Pid)
 	}
 	d.read(s)
 }
