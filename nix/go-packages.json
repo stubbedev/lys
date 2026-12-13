@@ -4541,7 +4541,6 @@
       "lib/media/demux",
       "lib/render",
       "lib/third_party/gomath",
-      "lib/third_party/typesetting/font",
       "lib/third_party/vk",
       "lib/xdg"
     ],
@@ -8368,6 +8367,7 @@
       "fmt",
       "github.com/stubbedev/memory-go/heapslab",
       "io",
+      "io/fs",
       "iter",
       "math",
       "math/bits",
@@ -8398,6 +8398,7 @@
       "regexp",
       "runtime",
       "testing",
+      "testing/fstest",
       "time"
     ]
   },
@@ -9061,7 +9062,9 @@
       "slices",
       "strconv",
       "strings",
-      "time"
+      "time",
+      "unicode",
+      "unicode/utf8"
     ],
     "testImports": [
       "lib/waittest"
@@ -9127,6 +9130,7 @@
       "mail/oauth",
       "mail/remote",
       "mail/store",
+      "mail/submit",
       "secrets/client"
     ],
     "external": [
@@ -9174,7 +9178,8 @@
     "imports": [
       "desktop/appcli",
       "desktop/gcpolicy",
-      "mail/internal/client"
+      "mail/internal/client",
+      "mail/mailto"
     ],
     "external": [
       "fmt",
@@ -9191,6 +9196,34 @@
       "testing"
     ]
   },
+  "mail/compose": {
+    "imports": [
+      "mail/body",
+      "mail/envelope"
+    ],
+    "external": [
+      "bytes",
+      "crypto/sha256",
+      "encoding/base64",
+      "encoding/hex",
+      "errors",
+      "fmt",
+      "io",
+      "mime",
+      "mime/quotedprintable",
+      "net/mail",
+      "slices",
+      "strconv",
+      "strings",
+      "time",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "testing",
+      "testing/iotest"
+    ]
+  },
   "mail/envelope": {
     "imports": [
       "mail/store"
@@ -9202,6 +9235,7 @@
       "golang.org/x/text/encoding/htmlindex",
       "io",
       "mime",
+      "net/mail",
       "strings",
       "time",
       "unicode",
@@ -9231,7 +9265,6 @@
       "fmt",
       "github.com/emersion/go-imap/v2",
       "github.com/emersion/go-imap/v2/imapclient",
-      "github.com/emersion/go-sasl",
       "log",
       "net",
       "slices",
@@ -9254,10 +9287,10 @@
   "mail/imapsync/imaptest": {
     "imports": [
       "lib/intconv",
-      "lib/waittest"
+      "lib/waittest",
+      "mail/oauth/oauthtest"
     ],
     "external": [
-      "bytes",
       "context",
       "errors",
       "fmt",
@@ -9289,6 +9322,7 @@
       "desktop/styling",
       "desktop/terminal",
       "lib/dbusx",
+      "lib/intconv",
       "lib/render",
       "lib/third_party/godbus",
       "lib/xdg",
@@ -9296,6 +9330,7 @@
       "mail/internal/client/clientbus",
       "mail/internal/client/locale",
       "mail/mailapi",
+      "mail/mailto",
       "shell/shell/keys",
       "shell/shell/quicklook",
       "ui/app",
@@ -9339,7 +9374,8 @@
     "imports": [
       "lib/dbusx",
       "lib/third_party/godbus",
-      "mail/mailapi"
+      "mail/mailapi",
+      "mail/mailto"
     ],
     "external": [
       "context",
@@ -9387,17 +9423,23 @@
       "lib/third_party/godbus",
       "mail/account",
       "mail/body",
+      "mail/compose",
+      "mail/envelope",
       "mail/imapsync",
       "mail/mailapi",
       "mail/oauth",
-      "mail/store"
+      "mail/store",
+      "mail/submit"
     ],
     "external": [
       "context",
+      "crypto/rand",
       "errors",
       "fmt",
+      "io",
       "log",
       "net/http",
+      "net/mail",
       "os",
       "slices",
       "strings",
@@ -9412,14 +9454,33 @@
       "lib/third_party/godbus/introspect",
       "lib/waittest",
       "mail/imapsync/imaptest",
-      "mail/oauth/oauthtest"
+      "mail/oauth/oauthtest",
+      "mail/submit/smtptest"
     ],
     "testExternal": [
       "bytes",
       "encoding/xml",
+      "github.com/emersion/go-imap/v2",
       "github.com/emersion/go-imap/v2/imapclient",
-      "io",
       "path/filepath",
+      "testing"
+    ]
+  },
+  "mail/mailto": {
+    "imports": [
+      "mail/mailapi"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "net/mail",
+      "net/url",
+      "strings",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -9433,6 +9494,7 @@
       "encoding/json",
       "errors",
       "fmt",
+      "github.com/emersion/go-sasl",
       "io",
       "net",
       "net/http",
@@ -9456,11 +9518,13 @@
       "mail/oauth"
     ],
     "external": [
+      "bytes",
       "context",
       "crypto/sha256",
       "encoding/base64",
       "encoding/json",
       "fmt",
+      "github.com/emersion/go-sasl",
       "maps",
       "net/http",
       "net/http/httptest",
@@ -9516,6 +9580,50 @@
       "time"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "mail/submit": {
+    "imports": [
+      "mail/account",
+      "mail/oauth"
+    ],
+    "external": [
+      "context",
+      "crypto/tls",
+      "errors",
+      "fmt",
+      "github.com/emersion/go-sasl",
+      "github.com/emersion/go-smtp",
+      "net",
+      "time"
+    ],
+    "testImports": [
+      "lib/intconv",
+      "mail/oauth/oauthtest",
+      "mail/submit/smtptest"
+    ],
+    "testExternal": [
+      "bytes",
+      "slices",
+      "strings",
+      "testing"
+    ]
+  },
+  "mail/submit/smtptest": {
+    "imports": [
+      "mail/oauth/oauthtest"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "github.com/emersion/go-sasl",
+      "github.com/emersion/go-smtp",
+      "io",
+      "log",
+      "net",
+      "slices",
+      "sync",
       "testing"
     ]
   },
