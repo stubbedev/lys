@@ -328,3 +328,72 @@ func (f *vpnForm) close() {
 	f.row.SetVisible(false)
 	f.editing = ""
 }
+
+func (p *networkPanel) showVPNs() {
+	p.vpn.Clear()
+	t := locale.T()
+	p.vpnSec.SetVisible(true)
+	if len(p.state.vpns) == 0 {
+		return
+	}
+	list := widget.NewItemGroup()
+	for _, v := range p.state.vpns {
+		on := widget.NewSwitch(v.up && v.state != network.ActiveDeactivating)
+		on.SetAccessibleName(v.profile.ID)
+		on.OnChanged = func(up bool) {
+			p.run(func(ctx context.Context) error {
+				if up {
+					return p.ctl.activate(ctx, v.profile.Path)
+				}
+				return p.ctl.deactivate(ctx, v.profile.UUID)
+			})
+		}
+		edit := p.k.linkButton(i18n.T("dropdown-network-vpn-edit"), func() { p.editVPN(v.profile) })
+		remove := p.k.removeButton("settings-vpn-remove", func() {
+			p.run(func(ctx context.Context) error { return p.ctl.remove(ctx, v.profile.Path) })
+		})
+		list.Append(p.k.row(v.profile.ID, vpnDetail(v)).withActions(edit, remove).withControl(on))
+	}
+	p.vpn.Append(list, false)
+	p.vpn.Append(newInsetRow(p.k.note(t.Get("settings-vpn-secrets"))), false)
+}
+
+func (p *networkPanel) editVPN(prof network.Profile) {
+	ctl := p.ctl
+	type read struct {
+		prof vpnProfile
+		err  error
+	}
+	async(p.k, func() read {
+		got, err := callWithin(networkCallWait, func(ctx context.Context) (vpnProfile, error) { return ctl.readVPN(ctx, prof.Path) })
+		return read{got, err}
+	}, func(r read) {
+		if p.closed {
+			return
+		}
+		if r.err != nil {
+			p.problem.Error(locale.T().Get("settings-network-vpn-unreadable", i18n.Str("name", prof.ID)), r.err, nil)
+			return
+		}
+		p.fail(nil)
+		p.vpnForm.open(prof.UUID, prof.ID, r.prof)
+	})
+}
+
+func vpnDetail(v vpnRow) string {
+	t := locale.T()
+	kind := t.Get("settings-vpn-kind-vpn")
+	if v.wireguard() {
+		kind = t.Get("settings-vpn-kind-wireguard")
+	}
+	state := "settings-vpn-off"
+	switch {
+	case v.up && v.state == network.ActiveActivated:
+		state = "settings-vpn-on"
+	case v.up && v.state == network.ActiveActivating:
+		state = "settings-vpn-connecting"
+	case v.up && v.state == network.ActiveDeactivating:
+		state = "settings-vpn-disconnecting"
+	}
+	return kind + " · " + t.Get(state)
+}
