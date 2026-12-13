@@ -51,6 +51,9 @@ type Window interface {
 
 // Deps are what the shell hands the surface.
 type Deps struct {
+	// Home is the user's home directory: what ~ stands for, and where
+	// the file modes and the file search start.
+	Home string
 	// Invoke runs fn on the UI loop (app.Invoke).
 	Invoke func(fn func())
 	// After runs fn on the UI loop after d; the returned stop cancels.
@@ -243,7 +246,7 @@ func New(d Deps) *Surface {
 	s := &Surface{d: d, sel: -1, sources: search.NewSources(d.WatchFiles, time.Now), thumbs: thumbnail.New(thumbnail.Config{}), pictures: preview.NewPictures(preview.PictureBudget)}
 	s.spawn = s.work.Go
 	s.lookWindows = d.QuickLook.On(s.lookOutput)
-	s.files.open = d.OpenFileIndex
+	s.files.open, s.files.home = d.OpenFileIndex, d.Home
 	s.openFrecency = s.sources.Frecency(func() (*search.Frecency, error) { return s.d.OpenFrecency() })
 	return s
 }
@@ -343,7 +346,7 @@ func (s *Surface) openSession(sess *launcheripc.Session) {
 	setup := buildSession(sess.Options, cfg, sess.Rows, setupDeps{
 		clipboard: s.d.Clipboard, vault: s.d.Vault, openHistory: s.d.OpenHistory,
 		files: func() modes.FileIndex { return s.files.get(cfg.Launcher.Search) }, showItem: s.d.ShowItem,
-		spawner: s.d.Spawner,
+		spawner: s.d.Spawner, home: s.d.Home,
 	})
 	dialog := setup.ui.errorMessage != nil
 	var esess *engine.Session

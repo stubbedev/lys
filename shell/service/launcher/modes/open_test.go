@@ -43,7 +43,7 @@ func TestFileBrowserOpensFilesWithTheBuiltInOpenerByDefault(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	wantClosed(t, NewFileBrowser(DefaultFileBrowserConfig(testSpawner(t)), opener.Scan).open(bg, dir))
+	wantClosed(t, NewFileBrowser(DefaultFileBrowserConfig(testSpawner(t), t.TempDir()), opener.Scan).open(bg, dir))
 	if got := files.Ran(t); got != fileuri.FromPath(dir)+"|" {
 		t.Errorf("the directory handler ran with %q, want the directory's file URI", got)
 	}

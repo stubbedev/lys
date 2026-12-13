@@ -207,6 +207,10 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 	if application.Clipboard() == nil {
 		application.SetClipboard(app.NewClipboard(sess))
 	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return fmt.Errorf("bar: %w", err)
+	}
 	clk, err := timeclock.NewWall(wallclock.LocaltimePath)
 	if err != nil {
 		return fmt.Errorf("bar: %w", err)
@@ -217,6 +221,7 @@ func run(cfg *config.Config, svc *config.Service, session *dbus.Conn) error {
 		}
 	}()
 	s := newShellStart(application, sess, cfg, svc, session, clk, spawner)
+	s.home = home
 	defer s.down.run()
 	wall, stopWallpaper := wallpapershell.Launch(application, sess.Outputs(), cfg, session, sess)
 	defer stopWallpaper()
@@ -302,10 +307,12 @@ type shellStart struct {
 	weatherSvc   *weather.Service
 	notifSvc     *notifications.Service
 	media        *mpris.Service
-	sounds       *sounds.Announcer
-	customUpd    *customUpdates
-	wall         *wallpapershell.Shell
-	polls        *pollHub
+	// home is the user's home directory.
+	home      string
+	sounds    *sounds.Announcer
+	customUpd *customUpdates
+	wall      *wallpapershell.Shell
+	polls     *pollHub
 	// vpnSignIn runs the native VPN sign-ins: the network service's
 	// agent signs in through it, and the shell's IPC hands it the browser
 	// callbacks.
@@ -315,9 +322,9 @@ type shellStart struct {
 	err       error
 }
 
-// shellUI is what the shell's own surfaces are drawn with: the
-// application and its outputs, the live config, the shell's font and
-// stylesheet, and the wall clock.
+// shellUI is what the shell's own surfaces are drawn with and from:
+// the application and its outputs, the live config, the shell's font
+// and stylesheet, the wall clock, and the user's home directory.
 type shellUI struct {
 	app     *app.Application
 	outputs func() []*app.Output
@@ -325,6 +332,7 @@ type shellUI struct {
 	font    render.Font
 	sheet   *widget.Stylesheet
 	clock   *timeclock.Wall
+	home    string
 }
 
 func newShellStart(application *app.Application, sess shellSession, cfg *config.Config, svc *config.Service, session *dbus.Conn, clk *timeclock.Wall, spawner *spawn.Spawner) *shellStart {
@@ -711,7 +719,7 @@ func (s *shellStart) mount() {
 		Font:    font,
 	}, cfg)
 	osdRef.Store(osdSrv)
-	ui := shellUI{app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock}
+	ui := shellUI{app: application, outputs: sess.Outputs, config: current.Load, font: font, sheet: theme.Sheet, clock: baseCtx.Clock, home: s.home}
 	captureSvc := newCaptureServices(ui, baseCtx.Hyprland, baseCtx.Clipboard, baseCtx.Toast)
 	s.down.add(captureSvc.close)
 	s.down.addAsync(func() func() { return captureSvc.serve(s.session) })

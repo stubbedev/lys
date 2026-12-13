@@ -29,12 +29,14 @@ type SSHConfig struct {
 	// Terminal is the terminal emulator; empty autodetects.
 	Terminal   string
 	MaxHistory uint32
+	// Home is the home directory whose ~/.ssh the hosts are read from.
+	Home string
 }
 
-// DefaultSSHConfig is the ssh mode without any flag or config, starting
-// its connections through sp.
-func DefaultSSHConfig(sp *spawn.Spawner) SSHConfig {
-	return SSHConfig{Spawner: sp, Client: "ssh", Command: "{terminal} -e {ssh-client} {host}", ParseKnownHosts: true, MaxHistory: 25}
+// DefaultSSHConfig is the ssh mode without any flag or config, reading
+// the hosts under home and starting its connections through sp.
+func DefaultSSHConfig(sp *spawn.Spawner, home string) SSHConfig {
+	return SSHConfig{Spawner: sp, Client: "ssh", Command: "{terminal} -e {ssh-client} {host}", ParseKnownHosts: true, MaxHistory: 25, Home: home}
 }
 
 // SSH connects to known hosts in a terminal.
@@ -72,9 +74,9 @@ func (s *SSH) connect(host string) error {
 // Load lists ~/.ssh/config hosts (plus known_hosts and /etc/hosts when
 // enabled), recently used first, then alphabetically.
 func (s *SSH) Load(context.Context) launcher.ModeState {
-	home := os.Getenv("HOME")
+	home := s.cfg.Home
 	hosts := map[string]bool{}
-	parseSSHConfig(filepath.Join(home, ".ssh", "config"), hosts)
+	parseSSHConfig(filepath.Join(home, ".ssh", "config"), home, hosts)
 	if s.cfg.ParseKnownHosts {
 		parseKnownHosts(filepath.Join(home, ".ssh", "known_hosts"), hosts)
 	}
@@ -145,13 +147,13 @@ func keyword(line string) (string, string, bool) {
 	return line[:i], line[i+1:], true
 }
 
-// parseSSHConfig reads Host entries, following Include one level deep.
-func parseSSHConfig(path string, hosts map[string]bool) {
+// parseSSHConfig reads Host entries, following Include one level deep,
+// ~ and relative includes resolved under home.
+func parseSSHConfig(path, home string, hosts map[string]bool) {
 	data, err := os.ReadFile(path) //nolint:gosec // the user's own ssh config
 	if err != nil {
 		return
 	}
-	home := os.Getenv("HOME")
 	for line := range strings.SplitSeq(string(data), "\n") {
 		kw, rest, ok := keyword(strings.TrimSpace(line))
 		if !ok {

@@ -7,7 +7,6 @@ package launcher
 import (
 	"context"
 	"log"
-	"os"
 	"slices"
 	"strings"
 
@@ -78,6 +77,8 @@ type setupDeps struct {
 	showItem func(ctx context.Context, path string) error
 	// spawner starts what the modes run.
 	spawner *spawn.Spawner
+	// home is what ~ stands for in the modes.
+	home string
 }
 
 // deref returns *p or fallback.
@@ -207,11 +208,11 @@ func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config,
 	case "windowcd":
 		return modes.NewCurrentWorkspaceWindow(windowConfig(opts, l, deps.spawner))
 	case "ssh":
-		return modes.NewSSH(sshConfig(opts, l, deps.spawner), history)
+		return modes.NewSSH(sshConfig(opts, l, deps), history)
 	case "filebrowser":
-		return modes.NewFileBrowser(fileBrowserConfig(l, deps.spawner), opener.Shared().Wait)
+		return modes.NewFileBrowser(fileBrowserConfig(l, deps), opener.Shared().Wait)
 	case "recursivebrowser":
-		return modes.NewRecursiveBrowser(fileBrowserConfig(l, deps.spawner), opener.Shared().Wait)
+		return modes.NewRecursiveBrowser(fileBrowserConfig(l, deps), opener.Shared().Wait)
 	case "files":
 		if deps.files == nil {
 			return nil
@@ -221,7 +222,7 @@ func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config,
 			return nil
 		}
 		return modes.NewFiles(modes.FilesConfig{
-			Spawner: deps.spawner, Index: index, Home: os.Getenv("HOME"), Terminal: deref(opts.Terminal, l.Terminal),
+			Spawner: deps.spawner, Index: index, Home: deps.home, Terminal: deref(opts.Terminal, l.Terminal),
 			Negate: matcherOptions(opts, l).NegationChar, ShowItem: deps.showItem,
 		}, opener.Shared().Wait)
 	case "keys":
@@ -258,10 +259,10 @@ func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config,
 	}
 	// Custom script modes: name:script inline, or a [launcher.scripts] key.
 	if n, script, ok := strings.Cut(name, ":"); ok {
-		return modes.NewScript(n, xdg.ExpandHome(script, os.Getenv("HOME")))
+		return modes.NewScript(n, xdg.ExpandHome(script, deps.home))
 	}
 	if script, ok := l.Scripts[name]; ok {
-		return modes.NewScript(name, xdg.ExpandHome(script, os.Getenv("HOME")))
+		return modes.NewScript(name, xdg.ExpandHome(script, deps.home))
 	}
 	return nil
 }
@@ -308,9 +309,10 @@ func windowConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, sp *
 	}
 }
 
-func sshConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, sp *spawn.Spawner) modes.SSHConfig {
+func sshConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, deps setupDeps) modes.SSHConfig {
 	return modes.SSHConfig{
-		Spawner:         sp,
+		Spawner:         deps.spawner,
+		Home:            deps.home,
 		Client:          deref(opts.SSHClient, l.SSH.Client),
 		Command:         deref(opts.SSHCommand, l.SSH.Command),
 		ParseHosts:      deref(opts.ParseHosts, l.SSH.ParseHosts),
@@ -327,9 +329,10 @@ var fileSorts = map[config.LauncherFileSort]modes.FileSort{
 	config.FileSortCtime: modes.FileSortCtime,
 }
 
-func fileBrowserConfig(l config.LauncherConfig, sp *spawn.Spawner) modes.FileBrowserConfig {
+func fileBrowserConfig(l config.LauncherConfig, deps setupDeps) modes.FileBrowserConfig {
 	return modes.FileBrowserConfig{
-		Spawner:    sp,
+		Spawner:    deps.spawner,
+		Home:       deps.home,
 		Directory:  l.Filebrowser.Directory,
 		Order:      modes.FileOrder{By: fileSorts[l.Filebrowser.SortingMethod], DirectoriesFirst: l.Filebrowser.DirectoriesFirst},
 		ShowHidden: l.Filebrowser.ShowHidden,

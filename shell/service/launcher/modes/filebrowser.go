@@ -45,7 +45,9 @@ type FileOrder struct {
 type FileBrowserConfig struct {
 	// Spawner starts what the mode runs.
 	Spawner *spawn.Spawner
-	// Directory is the start directory; empty is $HOME.
+	// Home is the home directory ~ stands for.
+	Home string
+	// Directory is the start directory; empty is Home.
 	Directory  string
 	Order      FileOrder
 	ShowHidden bool
@@ -56,9 +58,9 @@ type FileBrowserConfig struct {
 }
 
 // DefaultFileBrowserConfig is the file browser without any flag or
-// config, starting what it opens through sp.
-func DefaultFileBrowserConfig(sp *spawn.Spawner) FileBrowserConfig {
-	return FileBrowserConfig{Spawner: sp, Order: FileOrder{DirectoriesFirst: true}}
+// config, starting at home and what it opens through sp.
+func DefaultFileBrowserConfig(sp *spawn.Spawner, home string) FileBrowserConfig {
+	return FileBrowserConfig{Spawner: sp, Home: home, Order: FileOrder{DirectoriesFirst: true}}
 }
 
 type fileEntryKind uint8
@@ -96,9 +98,9 @@ func NewRecursiveBrowser(cfg FileBrowserConfig, resolve func() opener.Resolver) 
 }
 
 func newFileBrowser(cfg FileBrowserConfig, listing fileListing, resolve func() opener.Resolver) *FileBrowser {
-	current := os.Getenv("HOME")
+	current := cfg.Home
 	if cfg.Directory != "" {
-		current = xdg.ExpandHome(cfg.Directory, os.Getenv("HOME"))
+		current = xdg.ExpandHome(cfg.Directory, cfg.Home)
 	}
 	return &FileBrowser{cfg: cfg, listing: listing, resolve: resolve, current: current}
 }
@@ -159,7 +161,7 @@ func (f *FileBrowser) state(ctx context.Context) launcher.ModeState {
 		}
 		f.entries = append(f.entries, fileEntry{kind: kind, path: e.path})
 	}
-	return launcher.ModeState{Items: items, Prompt: xdg.CollapseHome(f.current, os.Getenv("HOME"))}
+	return launcher.ModeState{Items: items, Prompt: xdg.CollapseHome(f.current, f.cfg.Home)}
 }
 
 func (f *FileBrowser) open(ctx context.Context, path string) launcher.Action {
@@ -196,8 +198,8 @@ func (f *FileBrowser) Activate(ctx context.Context, target launcher.Target, kind
 	if !ok {
 		return launcher.ActionNothing{}
 	}
-	path := xdg.ExpandHome(strings.TrimSpace(custom.Text), os.Getenv("HOME"))
-	st, err := os.Stat(path) //nolint:gosec // the path the user typed into the browser
+	path := xdg.ExpandHome(strings.TrimSpace(custom.Text), f.cfg.Home)
+	st, err := os.Stat(path)
 	switch {
 	case err != nil:
 		return launcher.ActionNothing{}

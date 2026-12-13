@@ -400,7 +400,7 @@ func TestSSHConfigHostsSkipWildcards(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config")
 	_ = os.WriteFile(path, []byte("Host github.com\n  User git\nHost *.internal !bad prod-1 prod-2\nHost ?\n"), 0o600)
 	hosts := map[string]bool{}
-	parseSSHConfig(path, hosts)
+	parseSSHConfig(path, t.TempDir(), hosts)
 	if !reflect.DeepEqual(hosts, map[string]bool{"github.com": true, "prod-1": true, "prod-2": true}) {
 		t.Errorf("hosts = %v", hosts)
 	}
@@ -408,12 +408,11 @@ func TestSSHConfigHostsSkipWildcards(t *testing.T) {
 
 func TestSSHIncludeIsFollowedOneLevel(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
 	_ = os.MkdirAll(filepath.Join(home, ".ssh", "conf.d"), 0o700)
 	_ = os.WriteFile(filepath.Join(home, ".ssh", "conf.d", "work"), []byte("Host work-box\nInclude deeper\n"), 0o600)
 	_ = os.WriteFile(filepath.Join(home, ".ssh", "config"), []byte("Include conf.d/*\n"), 0o600)
 	hosts := map[string]bool{}
-	parseSSHConfig(filepath.Join(home, ".ssh", "config"), hosts)
+	parseSSHConfig(filepath.Join(home, ".ssh", "config"), home, hosts)
 	if !reflect.DeepEqual(hosts, map[string]bool{"work-box": true}) {
 		t.Errorf("hosts = %v", hosts)
 	}
@@ -525,7 +524,7 @@ func TestHiddenFilesShownWhenEnabled(t *testing.T) {
 
 func TestFileBrowserNavigates(t *testing.T) {
 	dir := fbFixture(t)
-	cfg := DefaultFileBrowserConfig(testSpawner(t))
+	cfg := DefaultFileBrowserConfig(testSpawner(t), t.TempDir())
 	cfg.Directory = dir
 	f := NewFileBrowser(cfg, opener.Scan)
 	st := f.Load(bg)
@@ -543,7 +542,7 @@ func TestFileBrowserNavigates(t *testing.T) {
 
 func TestTheRecursiveBrowserListsFilesBelowByTheirPathAndTheFileBrowserOneLevel(t *testing.T) {
 	dir := fbFixture(t)
-	cfg := DefaultFileBrowserConfig(testSpawner(t))
+	cfg := DefaultFileBrowserConfig(testSpawner(t), t.TempDir())
 	cfg.Directory = dir
 	displays := func(st launcher.ModeState) []string {
 		var out []string
@@ -579,8 +578,7 @@ func TestFileBrowserExpandsAndShowsHomeByWholeElements(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("HOME", home)
-	cfg := DefaultFileBrowserConfig(testSpawner(t))
+	cfg := DefaultFileBrowserConfig(testSpawner(t), home)
 	cfg.Directory = "~/docs"
 	if got := NewFileBrowser(cfg, opener.Scan).Load(bg).Prompt; got != "~/docs" {
 		t.Errorf("~/docs shows as %q", got)
@@ -1135,4 +1133,24 @@ func testSpawner(t *testing.T) *spawn.Spawner {
 	sp := spawn.New()
 	t.Cleanup(sp.Settle)
 	return sp
+}
+
+func TestTheFileBrowserAndSSHReadTheHomeTheyAreGivenNotTheEnvironment(t *testing.T) {
+	given := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	if err := os.MkdirAll(filepath.Join(given, ".ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(given, ".ssh", "config"), []byte("Host given-box\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := NewFileBrowser(DefaultFileBrowserConfig(testSpawner(t), given), opener.Scan).Load(bg).Prompt; got != "~" {
+		t.Errorf("the file browser starts at %q, want the given home", got)
+	}
+	ssh := DefaultSSHConfig(testSpawner(t), given)
+	ssh.ParseKnownHosts = false
+	items := NewSSH(ssh, nil).Load(bg).Items
+	if len(items) != 1 || items[0].Display != "given-box" {
+		t.Errorf("ssh lists %v, want the given home's host", items)
+	}
 }

@@ -74,6 +74,7 @@ func startHeadlessPreview(t *testing.T) *headlessPreview {
 	cfg.Launcher.Search.Providers = []config.LauncherSearchProvider{config.SearchFiles}
 	var layers []*app.LayerWindow
 	s := New(Deps{
+		Home:   home,
 		Invoke: a.Invoke,
 		After: func(d time.Duration, fn func()) func() {
 			tm := time.AfterFunc(d, func() { a.Invoke(fn) })

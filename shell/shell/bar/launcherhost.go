@@ -3,7 +3,6 @@ package bar
 import (
 	"errors"
 	"log"
-	"os"
 	"path/filepath"
 	"sync/atomic"
 	"time"
@@ -45,6 +44,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 	application, outputs, current, font := ui.app, ui.outputs, ui.config, ui.font
 	ctx := live()
 	deps := launcher.Deps{
+		Home:          ui.home,
 		Spawner:       ctx.Spawner,
 		Invoke:        application.Invoke,
 		Wallpapers:    sh.wallpapers,
@@ -97,7 +97,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 	var surface *launcher.Surface
 	var sessions inProcessSessions
 	openPicker := func() { surface.Open(sessions.open(launcher.WallpaperMode)) }
-	deps.Search = panelDeps(current, live, newBrowserIndex(), &deps, openPicker)
+	deps.Search = panelDeps(current, live, newBrowserIndex(ui.home), &deps, openPicker)
 	if ctx.Clipboard != nil {
 		deps.Clipboard = ctx.Clipboard
 	}
@@ -125,10 +125,9 @@ func (s *inProcessSessions) open(mode string) *launcheripc.Session {
 
 // newBrowserIndex reads the browsers of this home directory; without one
 // the panel offers neither bookmarks nor history.
-func newBrowserIndex() *search.BrowserIndex {
+func newBrowserIndex(home string) *search.BrowserIndex {
 	configDir, configOK := xdg.OS.ConfigDir(identity.Name)
 	cacheDir, cacheOK := xdg.OS.CacheDir(identity.Name)
-	home := os.Getenv("HOME")
 	if !configOK || !cacheOK || !filepath.IsAbs(home) {
 		log.Print("launcher: XDG_CONFIG_HOME, XDG_CACHE_HOME and HOME are not absolute paths: browser bookmarks and history are unavailable")
 		return nil

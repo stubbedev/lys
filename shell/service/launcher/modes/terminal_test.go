@@ -92,13 +92,12 @@ func TestRunInATerminalUsesTheConfiguredOne(t *testing.T) {
 
 func TestSSHWithoutATerminalStaysAndSaysSo(t *testing.T) {
 	launchertest.OnlyOnPath(t)
-	t.Setenv("HOME", t.TempDir())
 	h, err := launcher.OpenHistoryAt(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = h.Close() }()
-	s := NewSSH(DefaultSSHConfig(testSpawner(t)), h)
+	s := NewSSH(DefaultSSHConfig(testSpawner(t), t.TempDir()), h)
 	wantNoTerminalMessage(t, s.Activate(bg, launcher.NoRow, launcher.ActivateCustom{Text: "build.example"}, ""), "build.example")
 	if got, _ := h.Recent("ssh"); len(got) != 0 {
 		t.Errorf("history = %v, want nothing recorded of a host not connected to", got)
@@ -108,7 +107,7 @@ func TestSSHWithoutATerminalStaysAndSaysSo(t *testing.T) {
 func TestSSHConnectsInTheConfiguredTerminal(t *testing.T) {
 	desktop := openertest.New(t)
 	term := desktop.Tool(t, "term")
-	cfg := DefaultSSHConfig(testSpawner(t))
+	cfg := DefaultSSHConfig(testSpawner(t), t.TempDir())
 	cfg.Terminal = "term"
 	wantClosed(t, NewSSH(cfg, nil).Activate(bg, launcher.NoRow, launcher.ActivateCustom{Text: "build.example"}, ""))
 	if got := term.Ran(t); got != "-e ssh build.example|" {
@@ -155,7 +154,7 @@ func TestFileBrowserTerminalHandlerWithoutATerminalStaysAndSaysSo(t *testing.T) 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	cfg := DefaultFileBrowserConfig(testSpawner(t))
+	cfg := DefaultFileBrowserConfig(testSpawner(t), t.TempDir())
 	cfg.Directory = filepath.Dir(dir)
 	wantNoTerminalMessage(t, NewFileBrowser(cfg, opener.Scan).open(bg, dir), "a dir")
 	if files.HasRun() {

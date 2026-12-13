@@ -88,7 +88,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, focused func() (string, bool)
 		return func() {}
 	}
 	application, outputs, current, font, sheet := ui.app, ui.outputs, ui.config, ui.font, ui.sheet
-	home, _ := os.UserHomeDir()
+	home := ui.home
 	viewFile, presetsFile := "", ""
 	var device func(context.Context, string) (ipp.Printer, error)
 	if dir, ok := xdg.OS.StateDir(identity.Name); ok {
