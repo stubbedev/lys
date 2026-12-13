@@ -44,9 +44,9 @@ type lateClient struct {
 }
 
 // watch follows the names on conn until ctx ends, and starts every
-// client of starts at once. invoke runs on the UI loop; rebuild gets the
-// client to apply, nil when there is none.
-func (l *lateServices) watch(ctx context.Context, conn *dbus.Conn, starts map[string]lateStart, invoke func(func()), rebuild func(apply func(*ModuleContext))) error {
+// client of starts at once. landed hears each appearance, off the UI
+// loop, with the client to apply, nil when there is none.
+func (l *lateServices) watch(ctx context.Context, conn *dbus.Conn, starts map[string]lateStart, landed func(apply func(*ModuleContext))) error {
 	clients := make(map[string]*lateClient, len(starts))
 	for name, start := range starts {
 		clients[name] = &lateClient{start: start}
@@ -54,8 +54,7 @@ func (l *lateServices) watch(ctx context.Context, conn *dbus.Conn, starts map[st
 	for _, name := range lateServiceNames {
 		c := clients[name]
 		unwatch, err := dbusx.WatchOwner(ctx, conn, name, func(dbus.Sequence) {
-			apply := l.bring(ctx, name, c)
-			invoke(func() { rebuild(apply) })
+			landed(l.bring(ctx, name, c))
 		})
 		if err != nil {
 			return err
@@ -71,7 +70,7 @@ func (l *lateServices) watch(ctx context.Context, conn *dbus.Conn, starts map[st
 		}
 		l.starting.Go(func() {
 			if apply := l.bring(ctx, name, c); apply != nil {
-				invoke(func() { rebuild(apply) })
+				landed(apply)
 			}
 		})
 	}

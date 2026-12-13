@@ -29,7 +29,7 @@ func TestLateServicesStartTheirClientAndRebuild(t *testing.T) {
 			}
 			return func(*ModuleContext) { applied++ }, func() { stops++ }, nil
 		},
-	}, func(fn func()) { fn() }, func(apply func(*ModuleContext)) {
+	}, func(apply func(*ModuleContext)) {
 		if apply != nil {
 			apply(&ModuleContext{})
 		}
@@ -97,7 +97,7 @@ func TestLateServicesStartTheirClientsWithoutHoldingTheShell(t *testing.T) {
 			<-ctx.Done()
 			return nil, nil, ctx.Err()
 		},
-	}, func(fn func()) { fn() }, func(apply func(*ModuleContext)) { rebuilt <- apply != nil })
+	}, func(apply func(*ModuleContext)) { rebuilt <- apply != nil })
 	if err != nil {
 		t.Fatal(err)
 	}

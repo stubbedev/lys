@@ -593,7 +593,7 @@ func (s *shellStart) watchLateServices() {
 	s.down.add(late.stop)
 	lateCtx, stopLate := context.WithCancel(context.Background())
 	s.down.add(stopLate)
-	if err := late.watch(lateCtx, s.system, s.lateStarts, s.application.Invoke, s.lateAppeared); err != nil {
+	if err := late.watch(lateCtx, s.system, s.lateStarts, func(apply func(*ModuleContext)) { s.application.Invoke(func() { s.lateAppeared(apply) }) }); err != nil {
 		log.Printf("bar: %v; modules of services that start later will not appear", err)
 	}
 }
