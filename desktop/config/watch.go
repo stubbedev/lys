@@ -34,7 +34,7 @@ type watcher struct {
 }
 
 func (s *Service) startWatcher(getenv func(string) string) error {
-	tree, err := fswatch.NewRecursiveNamed(fswatch.Changes)
+	tree, err := fswatch.NewNamed(fswatch.Changes, fswatch.Recursive)
 	if err != nil {
 		return &LoadError{msg: "cannot initialize file watcher", err: err}
 	}
@@ -57,7 +57,7 @@ func (s *Service) startWatcher(getenv func(string) string) error {
 // watchParent watches the real directory of a symlinked main config on
 // its own, not the tree below it; nil (logged) when it cannot.
 func watchParent(dir string) *fswatch.Watcher {
-	w, err := fswatch.NewNamed(fswatch.Changes)
+	w, err := fswatch.NewNamed(fswatch.Changes, fswatch.Flat)
 	if err != nil {
 		log.Printf("config: failed to watch canonical config folder %s: %v", dir, err)
 		return nil

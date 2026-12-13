@@ -144,11 +144,11 @@ type sourceWatch struct {
 }
 
 func watchSources(src indexSources) (*sourceWatch, error) {
-	trees, err := fswatch.New(fswatch.Changes, true)
+	trees, err := fswatch.New(fswatch.Changes, fswatch.Recursive)
 	if err != nil {
 		return nil, fmt.Errorf("opener: watch the application directories: %w", err)
 	}
-	flat, err := fswatch.NewNamed(fswatch.Changes)
+	flat, err := fswatch.NewNamed(fswatch.Changes, fswatch.Flat)
 	if err != nil {
 		_ = trees.Close()
 		return nil, fmt.Errorf("opener: watch the mimeapps.list and $PATH directories: %w", err)

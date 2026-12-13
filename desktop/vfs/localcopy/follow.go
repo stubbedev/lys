@@ -99,7 +99,7 @@ func Follow(local string, reach Reach, want Expect, report func(Report)) (*Follo
 	if err != nil {
 		return nil, fmt.Errorf("follow %s: %w", local, err)
 	}
-	w, err := fswatch.NewNamed(saved)
+	w, err := fswatch.NewNamed(saved, fswatch.Flat)
 	if err != nil {
 		return nil, fmt.Errorf("follow %s: %w", local, err)
 	}

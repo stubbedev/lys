@@ -191,11 +191,11 @@ const dirEvents = unix.IN_CREATE | unix.IN_DELETE
 // WatchCameras starts following the cameras of devDir (/dev) held by
 // uid's processes under procRoot (/proc), named by describe.
 func WatchCameras(devDir, procRoot string, uid int, describe func(appID string) (name, icon string)) (*Cameras, error) {
-	dir, err := fswatch.New(dirEvents, false)
+	dir, err := fswatch.New(dirEvents, fswatch.Flat)
 	if err != nil {
 		return nil, fmt.Errorf("privacy: watching %s: %w", devDir, err)
 	}
-	nodes, err := fswatch.New(nodeEvents, false)
+	nodes, err := fswatch.New(nodeEvents, fswatch.Flat)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("privacy: watching the camera nodes: %w", err), dir.Close())
 	}

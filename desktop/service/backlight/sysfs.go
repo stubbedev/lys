@@ -56,7 +56,7 @@ func newSysfs(class Class, bus *dbus.Conn, w watching) *Sysfs {
 	if bus != nil {
 		s.logind = &logindBacklight{manager: logind.NewManager(bus)}
 	}
-	if fw, err := fswatch.New(unix.IN_MODIFY, false); err == nil {
+	if fw, err := fswatch.New(unix.IN_MODIFY, fswatch.Flat); err == nil {
 		s.watch = fw
 	} else {
 		log.Printf("backlight: %v", err)

@@ -315,7 +315,7 @@ func (s *System) watchSocket() (*fswatch.Watcher, <-chan struct{}) {
 	if !s.hasSocket {
 		return nil, nil
 	}
-	watcher, err := fswatch.New(unix.IN_CREATE|unix.IN_MOVED_TO, false)
+	watcher, err := fswatch.New(unix.IN_CREATE|unix.IN_MOVED_TO, fswatch.Flat)
 	if err != nil {
 		log.Printf("treeman: cannot watch for the daemon: %v", err)
 		return nil, nil

@@ -123,7 +123,7 @@ type followCount struct {
 // follow runs followDir over a named watch of dir for the test.
 func follow(t *testing.T, dir string) followCount {
 	t.Helper()
-	w, err := fswatch.NewNamed(fswatch.Changes)
+	w, err := fswatch.NewNamed(fswatch.Changes, fswatch.Flat)
 	if err != nil {
 		t.Fatal(err)
 	}

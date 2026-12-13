@@ -28,7 +28,7 @@ func Watch(path string, quiet time.Duration, report func(error)) (*Watcher, erro
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("watch %s: %w", path, err)
 	}
-	fw, err := fswatch.NewNamed(fswatch.Changes)
+	fw, err := fswatch.NewNamed(fswatch.Changes, fswatch.Flat)
 	if err != nil {
 		return nil, fmt.Errorf("watch %s: %w", path, err)
 	}

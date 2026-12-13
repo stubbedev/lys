@@ -16,9 +16,9 @@ import (
 
 const quietWindow = 150 * time.Millisecond
 
-func newWatcher(t *testing.T, mask uint32, recursive bool, root string) *Watcher {
+func newWatcher(t *testing.T, mask uint32, d Depth, root string) *Watcher {
 	t.Helper()
-	w, err := New(mask, recursive)
+	w, err := New(mask, d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestRecursiveWatchSeesNestedAndLaterDirectories(t *testing.T) {
 	if err := os.MkdirAll(nested, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	w := newWatcher(t, Changes, true, root)
+	w := newWatcher(t, Changes, Recursive, root)
 
 	write(t, filepath.Join(nested, "1:2,"), "mail")
 	expectTick(t, w, "file in an existing subdirectory")
@@ -95,7 +95,7 @@ func TestNonRecursiveWatchIgnoresSubdirectoriesAndOtherEvents(t *testing.T) {
 	if err := os.Mkdir(sub, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	w := newWatcher(t, unix.IN_MODIFY, false, root)
+	w := newWatcher(t, unix.IN_MODIFY, Flat, root)
 
 	write(t, filepath.Join(sub, "deep"), "x")
 	expectQuiet(t, w, "write below a non-recursive watch")
@@ -115,7 +115,7 @@ func TestNonRecursiveWatchIgnoresSubdirectoriesAndOtherEvents(t *testing.T) {
 
 func TestCloseEndsTheChannelAndRefusesAdds(t *testing.T) {
 	root := t.TempDir()
-	w, err := New(Changes, true)
+	w, err := New(Changes, Recursive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,10 +134,10 @@ func TestCloseEndsTheChannelAndRefusesAdds(t *testing.T) {
 }
 
 func TestBadArgumentsError(t *testing.T) {
-	if _, err := New(0, false); err == nil {
+	if _, err := New(0, Flat); err == nil {
 		t.Error("empty mask: want an error")
 	}
-	w, err := New(Changes, true)
+	w, err := New(Changes, Recursive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestBadArgumentsError(t *testing.T) {
 
 func newNamed(t *testing.T, root string) *Watcher {
 	t.Helper()
-	w, err := NewNamed(Changes)
+	w, err := NewNamed(Changes, Flat)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +328,7 @@ func TestEventsNameTheDirectoryTheyHappenedIn(t *testing.T) {
 	mkdirs(t, a, b, quiet)
 	write(t, filepath.Join(a, "moving"), "x")
 	write(t, filepath.Join(b, "doomed"), "x")
-	w, err := NewNamed(Changes)
+	w, err := NewNamed(Changes, Flat)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +385,7 @@ func TestATickWatcherNamesTheDirectoriesThatChanged(t *testing.T) {
 	below := filepath.Join(quiet, "below")
 	mkdirs(t, a, b, below, gone)
 	write(t, filepath.Join(a, "moving"), "x")
-	w, err := New(unix.IN_CREATE|unix.IN_DELETE|unix.IN_MOVED_FROM|unix.IN_MOVED_TO|unix.IN_DELETE_SELF|unix.IN_MOVE_SELF, false)
+	w, err := New(unix.IN_CREATE|unix.IN_DELETE|unix.IN_MOVED_FROM|unix.IN_MOVED_TO|unix.IN_DELETE_SELF|unix.IN_MOVE_SELF, Flat)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,7 +420,7 @@ func TestATickWatcherNamesTheDirectoriesThatChanged(t *testing.T) {
 
 func TestARecursiveWatchNamesTheNestedDirectory(t *testing.T) {
 	root := t.TempDir()
-	w := newWatcher(t, Changes, true, root)
+	w := newWatcher(t, Changes, Recursive, root)
 	later := filepath.Join(root, "later")
 	mkdirs(t, later)
 	takeDirsUntil(t, w, func(d []string) bool { return slices.Contains(d, root) })
@@ -437,7 +437,7 @@ func TestARecursiveWatchNamesTheNestedDirectory(t *testing.T) {
 
 func TestTickWatcherKeepsNoNames(t *testing.T) {
 	root := t.TempDir()
-	w := newWatcher(t, Changes, false, root)
+	w := newWatcher(t, Changes, Flat, root)
 	write(t, filepath.Join(root, "x"), "1")
 	expectTick(t, w, "create")
 	if b := w.Take(); b.Rescan || len(b.Events) != 0 || !slices.Equal(b.Dirs, []string{root}) {
@@ -449,7 +449,7 @@ func TestTickWatcherKeepsNoNames(t *testing.T) {
 // after Add by that directory, as it names one at the root.
 func TestARecursiveNamedWatchNamesChangesInLaterDirectories(t *testing.T) {
 	root := t.TempDir()
-	w, err := NewRecursiveNamed(Changes)
+	w, err := NewNamed(Changes, Recursive)
 	if err != nil {
 		t.Fatal(err)
 	}

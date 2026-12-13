@@ -862,7 +862,7 @@ func (c *Browser) watch(dir string) {
 		c.offLoop.Go(func() { c.followWatched(w, dir, s) })
 		return
 	}
-	w, err := fswatch.NewNamed(fswatch.Changes)
+	w, err := fswatch.NewNamed(fswatch.Changes, fswatch.Flat)
 	if err != nil {
 		log.Printf("file browser: cannot follow %s: %v", dir, err)
 		return

@@ -21,7 +21,7 @@ const watchMask = unix.IN_CREATE | unix.IN_DELETE | unix.IN_MOVED_FROM | unix.IN
 // watchDirectory starts a watch on dir; nil (logged) when the watch
 // cannot be set up, which leaves cycling running without rescans.
 func watchDirectory(dir string) *dirWatcher {
-	w, err := fswatch.NewNamed(watchMask)
+	w, err := fswatch.NewNamed(watchMask, fswatch.Flat)
 	if err != nil {
 		log.Printf("wallpaper: cannot create directory watcher: %v", err)
 		return nil

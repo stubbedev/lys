@@ -111,7 +111,7 @@ func open(cfg Config, d disk) (*Index, error) {
 	if cfg.Max <= 0 {
 		cfg.Max = DefaultMax
 	}
-	w, err := fswatch.New(watchedChanges, false)
+	w, err := fswatch.New(watchedChanges, fswatch.Flat)
 	if err != nil {
 		return nil, fmt.Errorf("fileindex: watch %v: %w", cfg.Roots, err)
 	}

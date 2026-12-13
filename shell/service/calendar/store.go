@@ -132,7 +132,7 @@ func (s *Store) Configure(sources []Source) error {
 			errs = append(errs, err)
 			continue
 		}
-		w, err := fswatch.NewNamed(fswatch.Changes)
+		w, err := fswatch.NewNamed(fswatch.Changes, fswatch.Flat)
 		if err == nil {
 			err = w.Add(dir)
 		}

@@ -440,7 +440,7 @@ func (s *settings) watch(conn *dbus.Conn) (stop func()) {
 // directory that does not exist yet is waited for in its parent, so a
 // settings.ini written into a new gtk-4.0 directory is still seen.
 func watchFiles(paths []string, changed func()) (stop func(), err error) {
-	w, err := fswatch.New(fswatch.Changes, false)
+	w, err := fswatch.New(fswatch.Changes, fswatch.Flat)
 	if err != nil {
 		return nil, err
 	}

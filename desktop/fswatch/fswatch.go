@@ -31,12 +31,31 @@ const Changes uint32 = unix.IN_CREATE | unix.IN_MODIFY | unix.IN_DELETE |
 	unix.IN_MOVED_FROM | unix.IN_MOVED_TO | unix.IN_ATTRIB |
 	unix.IN_DELETE_SELF | unix.IN_MOVE_SELF
 
+// Depth is how much of a tree a watcher's Add watches: the directory
+// alone (Flat), or it and every directory below it, those created later
+// included, as a recursive notify watcher does (Recursive).
+type Depth uint8
+
+// The two depths.
+const (
+	Flat Depth = iota
+	Recursive
+)
+
+// naming is whether a watcher keeps the names that changed for Take.
+type naming uint8
+
+const (
+	dirsOnly naming = iota
+	withNames
+)
+
 // Watcher is one inotify instance.
 type Watcher struct {
-	fd        int
-	wake      int
-	mask      uint32
-	recursive bool
+	fd    int
+	wake  int
+	mask  uint32
+	depth Depth
 
 	mu     sync.Mutex
 	dirs   map[int]string
@@ -94,26 +113,18 @@ type Batch struct {
 	Rescan bool
 }
 
-// New starts a watcher for mask. With recursive set, Add walks the
-// whole tree and directories created later are watched as they
-// appear, which is what a recursive notify watcher does.
-func New(mask uint32, recursive bool) (*Watcher, error) {
-	return start(mask, recursive, false)
+// New starts a watcher for mask whose Add watches to depth d.
+func New(mask uint32, d Depth) (*Watcher, error) {
+	return start(mask, d, dirsOnly)
 }
 
-// NewNamed starts a watcher for mask on single directories that also
-// keeps the names that changed for Take.
-func NewNamed(mask uint32) (*Watcher, error) {
-	return start(mask, false, true)
+// NewNamed starts a watcher for mask, as New does, that also keeps the
+// names that changed for Take.
+func NewNamed(mask uint32, d Depth) (*Watcher, error) {
+	return start(mask, d, withNames)
 }
 
-// NewRecursiveNamed starts a recursive watcher for mask, as New with
-// recursive set, that also keeps the names that changed for Take.
-func NewRecursiveNamed(mask uint32) (*Watcher, error) {
-	return start(mask, true, true)
-}
-
-func start(mask uint32, recursive, named bool) (*Watcher, error) {
+func start(mask uint32, d Depth, n naming) (*Watcher, error) {
 	if mask == 0 {
 		return nil, errors.New("fswatch: empty event mask")
 	}
@@ -133,16 +144,16 @@ func start(mask uint32, recursive, named bool) (*Watcher, error) {
 		return nil, err
 	}
 	w := &Watcher{
-		fd:        fd,
-		wake:      wake,
-		mask:      mask,
-		recursive: recursive,
-		named:     named,
-		seen:      map[string]bool{},
-		index:     map[place]int{},
-		dirs:      map[int]string{},
-		ticks:     make(chan struct{}, 1),
-		done:      make(chan struct{}),
+		fd:    fd,
+		wake:  wake,
+		mask:  mask,
+		depth: d,
+		named: n == withNames,
+		seen:  map[string]bool{},
+		index: map[place]int{},
+		dirs:  map[int]string{},
+		ticks: make(chan struct{}, 1),
+		done:  make(chan struct{}),
 	}
 	go w.loop(polls)
 	return w, nil
@@ -166,7 +177,7 @@ func (w *Watcher) Take() Batch {
 
 // Add watches path (and, recursively, every directory below it).
 func (w *Watcher) Add(path string) error {
-	if !w.recursive {
+	if w.depth == Flat {
 		return w.addOne(path)
 	}
 	return filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
@@ -192,7 +203,7 @@ func (w *Watcher) addOne(path string) error {
 		return errors.New("fswatch: watcher closed")
 	}
 	mask := w.mask
-	if w.recursive {
+	if w.depth == Recursive {
 		// New subdirectories must be seen to be watched, whatever
 		// the caller asked for.
 		mask |= unix.IN_CREATE | unix.IN_MOVED_TO
@@ -330,7 +341,7 @@ func (w *Watcher) handle(buf []byte) bool {
 		name := cString(buf[nameStart:nameEnd])
 		off = nameEnd
 
-		if w.recursive && mask&unix.IN_ISDIR != 0 && mask&(unix.IN_CREATE|unix.IN_MOVED_TO) != 0 {
+		if w.depth == Recursive && mask&unix.IN_ISDIR != 0 && mask&(unix.IN_CREATE|unix.IN_MOVED_TO) != 0 {
 			w.mu.Lock()
 			parent, ok := w.dirs[wd]
 			w.mu.Unlock()

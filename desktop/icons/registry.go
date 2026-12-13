@@ -120,7 +120,7 @@ const iconChanges = unix.IN_CREATE | unix.IN_DELETE | unix.IN_MOVED_FROM | unix.
 // until stop; once stop returns, onChange never runs again, so stop must
 // not be called from onChange. The directory must exist (EnsureSetup).
 func (r *Registry) Watch(onChange func()) (stop func(), err error) {
-	w, err := fswatch.New(iconChanges, false)
+	w, err := fswatch.New(iconChanges, fswatch.Flat)
 	if err != nil {
 		return nil, err
 	}
