@@ -108,7 +108,7 @@ func (s system) change(ctx context.Context, uid uint32, r accounts.Request) *acc
 	case accounts.SetPicture:
 		return s.writeAvatar(caller.Name, r.Picture)
 	case accounts.Rename:
-		if aerr := s.nixos.refuse(caller, caller, r); aerr != nil {
+		if aerr := s.nixos.refuse(caller.Name, "full name"); aerr != nil {
 			return aerr
 		}
 		if err := files.SetGECOS(caller.Name, string(r.RealName)); err != nil {
@@ -140,7 +140,7 @@ func (s system) day() int64 { return s.now().UTC().Unix() / int64(24*time.Hour/t
 
 func (s system) create(ctx context.Context, l locked, r accounts.Create) *accounts.Error {
 	login := string(r.Login)
-	if aerr := s.nixos.refuse(l.caller, accounts.Account{}, r); aerr != nil {
+	if aerr := s.nixos.refuse(login, "account"); aerr != nil {
 		return aerr
 	}
 	if l.files.HasUser(login) {
@@ -249,12 +249,24 @@ func person(db accounts.Database, login accounts.Name) (accounts.Account, *accou
 	return a, nil
 }
 
+// editedFields are the fields of a, in passwd and group, that r changes.
+func editedFields(a accounts.Account, r accounts.Edit) []string {
+	var fields []string
+	if r.RealName != nil {
+		fields = append(fields, "full name")
+	}
+	if r.Kind != nil && *r.Kind != a.Kind {
+		fields = append(fields, "groups")
+	}
+	return fields
+}
+
 func (s system) edit(ctx context.Context, l locked, r accounts.Edit) *accounts.Error {
 	a, aerr := person(l.db, r.Login)
 	if aerr != nil {
 		return aerr
 	}
-	if aerr := s.nixos.refuse(l.caller, a, r); aerr != nil {
+	if aerr := s.nixos.refuse(a.Name, editedFields(a, r)...); aerr != nil {
 		return aerr
 	}
 	if r.RealName != nil {
@@ -291,7 +303,7 @@ func (s system) delete(ctx context.Context, l locked, r accounts.Delete) *accoun
 	if a.UID == l.caller.UID {
 		return accounts.Errorf(accounts.ErrOwnAccount, "%s is the account asking", a.Name)
 	}
-	if aerr := s.nixos.refuse(l.caller, a, r); aerr != nil {
+	if aerr := s.nixos.refuse(a.Name, "account"); aerr != nil {
 		return aerr
 	}
 	running, err := runsAs(s.proc, a.UID)

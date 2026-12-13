@@ -76,15 +76,12 @@ func (n *nixos) declares(login string, field string) *accounts.Error {
 	return accounts.Errorf(accounts.ErrDeclarative, "the NixOS configuration declares %s, and sets its %s on every activation: change users.users.%s there", login, field, login)
 }
 
-// refuse is the refusal of r, made by caller about target (the caller
-// for a request of its own, nobody yet for a new account), that the
-// configuration would undo; nil where it would not, and always off
-// NixOS.
-func (n *nixos) refuse(caller, target accounts.Account, r accounts.Request) *accounts.Error {
+// refuse is the refusal of a change to login's fields, in order, that
+// the configuration would undo: every change while it declares every
+// account, and one to a field of an account it declares; nil where it
+// would not, and always off NixOS.
+func (n *nixos) refuse(login string, fields ...string) *accounts.Error {
 	if n == nil {
-		return nil
-	}
-	if _, ok := r.(accounts.SetPicture); ok {
 		return nil
 	}
 	if !n.configured {
@@ -93,20 +90,10 @@ func (n *nixos) refuse(caller, target accounts.Account, r accounts.Request) *acc
 	if !n.mutable {
 		return accounts.Errorf(accounts.ErrDeclarative, "users.mutableUsers is false: the NixOS configuration declares every account, so change it there")
 	}
-	switch r := r.(type) {
-	case accounts.Rename:
-		return n.declares(caller.Name, "full name")
-	case accounts.Create:
-		return n.declares(string(r.Login), "account")
-	case accounts.Edit:
-		if r.RealName != nil {
-			return n.declares(string(r.Login), "full name")
+	for _, field := range fields {
+		if aerr := n.declares(login, field); aerr != nil {
+			return aerr
 		}
-		if r.Kind != nil && *r.Kind != target.Kind {
-			return n.declares(string(r.Login), "groups")
-		}
-	case accounts.Delete:
-		return n.declares(string(r.Login), "account")
 	}
 	return nil
 }
