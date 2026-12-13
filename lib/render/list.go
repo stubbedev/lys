@@ -332,29 +332,45 @@ func (c *Canvas) keepGradient(g *Gradient) Gradient {
 	}
 }
 
-// recordLayer is Layer or, scratch, ScratchLayer on a recording canvas:
-// old when it is a recorded layer, else a new one or a released scratch
-// one, sized like c and drawing into c's List.
-func (c *Canvas) recordLayer(old *Layer, region Rect, scratch bool) *Layer {
+// recordLayer is Layer on a recording canvas: old when it is a recorded
+// layer, else a new one, sized like c and drawing into c's List.
+func (c *Canvas) recordLayer(old *Layer, region Rect) *Layer {
 	l := old
-	switch {
-	case scratch && len(c.rec.free) > 0:
-		l = c.rec.free[len(c.rec.free)-1]
-		c.rec.free = c.rec.free[:len(c.rec.free)-1]
-	case scratch || l == nil || l.cv.rec == nil:
-		l = &Layer{cv: &Canvas{}}
-		l.cv.owner = l
+	if l == nil || l.cv.rec == nil {
+		l = newRecordedLayer()
 	}
-	l.scratch = scratch
+	l.scratch = false
+	return c.recordInto(l, region, opLayer)
+}
+
+// recordScratchLayer is ScratchLayer on a recording canvas: a released
+// scratch layer, else a new one, sized like c and drawing into c's List.
+func (c *Canvas) recordScratchLayer(region Rect) *Layer {
+	var l *Layer
+	if n := len(c.rec.free); n > 0 {
+		l = c.rec.free[n-1]
+		c.rec.free = c.rec.free[:n-1]
+	} else {
+		l = newRecordedLayer()
+	}
+	l.scratch = true
+	c.rec.scratchLayers = true
+	return c.recordInto(l, region, opScratch)
+}
+
+func newRecordedLayer() *Layer {
+	l := &Layer{cv: &Canvas{}}
+	l.cv.owner = l
+	return l
+}
+
+// recordInto readies the recorded layer l over region and records it as
+// kind, opLayer or opScratch.
+func (c *Canvas) recordInto(l *Layer, region Rect, kind opKind) *Layer {
 	l.ready = layerGeom{}
-	c.rec.scratchLayers = c.rec.scratchLayers || scratch
 	l.cv.rec = c.rec
 	l.cv.resetFrame(c.w, c.h, c.num, c.denom)
 	l.cv.clip = l.cv.Rect().Intersect(region)
-	kind := opLayer
-	if scratch {
-		kind = opScratch
-	}
 	c.record(opArgs{kind: kind, layer: l, r: region})
 	return l
 }

@@ -53,7 +53,7 @@ func (c *Canvas) DrawLayer(l *Layer, src Rect, mode BlendMode) {
 		return
 	}
 	if mode == BlendNormal {
-		c.overShifted(l.cv, src, 0, 0, false)
+		c.overShifted(l.cv, src, 0, 0)
 		return
 	}
 	if c.alphaScale == 0 {

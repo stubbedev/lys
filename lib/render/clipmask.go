@@ -290,15 +290,7 @@ func (l *Layer) ApplyPathMask(p *Path, region Rect) {
 			if pix != nil && x >= box.X && x < box.X+box.W && y >= box.Y && y < box.Y+box.H {
 				cov = pix[(y-box.Y)*stride+x-box.X]
 			}
-			if cov == 255 {
-				continue
-			}
-			col := l.cv.get(x, y)
-			if cov == 0 {
-				l.cv.set(x, y, 0)
-				continue
-			}
-			l.cv.set(x, y, col.Scale(cov))
+			l.scaleAt(x, y, cov)
 		}
 	}
 }
@@ -314,16 +306,19 @@ func (l *Layer) applyRoundedMask(r Rect, radii Corners, region Rect) {
 				x += solid.W - 1
 				continue
 			}
-			cov := CoverageByte(EdgeCoverage(BoxDistance(float32(x)+0.5, py, b, rc)))
-			if cov == 255 {
-				continue
-			}
-			if cov == 0 {
-				l.cv.set(x, y, 0)
-				continue
-			}
-			l.cv.set(x, y, l.cv.get(x, y).Scale(cov))
+			l.scaleAt(x, y, CoverageByte(EdgeCoverage(BoxDistance(float32(x)+0.5, py, b, rc))))
 		}
+	}
+}
+
+// scaleAt scales l's pixel at (x, y) by the coverage cov.
+func (l *Layer) scaleAt(x, y int, cov uint8) {
+	switch cov {
+	case 255:
+	case 0:
+		l.cv.set(x, y, 0)
+	default:
+		l.cv.set(x, y, l.cv.get(x, y).Scale(cov))
 	}
 }
 
@@ -361,15 +356,7 @@ func (l *Layer) ApplyMaskLayer(mask *Layer, region Rect, mode MaskMode) {
 				s := m.Straight()
 				cov = unorm.Mul(uint8((uint32(s[0])*77+uint32(s[1])*151+uint32(s[2])*28)/256), s[3]) //nolint:gosec // the weights sum to 256
 			}
-			if cov == 255 {
-				continue
-			}
-			col := l.cv.get(x, y)
-			if cov == 0 {
-				l.cv.set(x, y, 0)
-				continue
-			}
-			l.cv.set(x, y, col.Scale(cov))
+			l.scaleAt(x, y, cov)
 		}
 	}
 }

@@ -71,27 +71,7 @@ func (m M3) Invert() (M3, bool) {
 }
 
 // MapBounds is the smallest pixel rect covering r's image.
-func (m M3) MapBounds(r Rect) Rect {
-	if r.Empty() {
-		return Rect{}
-	}
-	x0, y0 := math.Inf(1), math.Inf(1)
-	x1, y1 := math.Inf(-1), math.Inf(-1)
-	for _, p := range [4][2]float64{
-		{float64(r.X), float64(r.Y)},
-		{float64(r.X + r.W), float64(r.Y)},
-		{float64(r.X), float64(r.Y + r.H)},
-		{float64(r.X + r.W), float64(r.Y + r.H)},
-	} {
-		x, y := m.Apply(p[0], p[1])
-		x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
-	}
-	if math.IsNaN(x0) || math.IsNaN(y0) || math.IsNaN(x1) || math.IsNaN(y1) {
-		return Rect{}
-	}
-	l, t := int(math.Floor(x0)), int(math.Floor(y0))
-	return Rect{X: l, Y: t, W: int(math.Ceil(x1)) - l, H: int(math.Ceil(y1)) - t}
-}
+func (m M3) MapBounds(r Rect) Rect { return mapBounds(m, r) }
 
 // Flat reports a map whose third row leaves w untouched: the purely
 // affine case, which composites without the divide.

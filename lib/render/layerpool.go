@@ -27,7 +27,7 @@ var scratchLayers struct {
 // while a pooled buffer is big enough.
 func (c *Canvas) ScratchLayer(region Rect) *Layer {
 	if c.rec != nil {
-		return c.recordLayer(nil, region, true)
+		return c.recordScratchLayer(region)
 	}
 	r := region.Intersect(c.Rect())
 	need := max(Stride(r.W)*r.H, 4)

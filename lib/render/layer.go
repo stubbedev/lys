@@ -71,7 +71,15 @@ func (m Affine) Invert() (Affine, bool) {
 }
 
 // MapBounds is the smallest pixel rect covering r's image under m.
-func (m Affine) MapBounds(r Rect) Rect {
+func (m Affine) MapBounds(r Rect) Rect { return mapBounds(m, r) }
+
+// pointMap is a map of the plane a rect's bounds are taken under.
+type pointMap interface {
+	Apply(x, y float64) (float64, float64)
+}
+
+// mapBounds is the smallest pixel rect covering r's image under m.
+func mapBounds[M pointMap](m M, r Rect) Rect {
 	if r.Empty() {
 		return Rect{}
 	}
@@ -157,7 +165,7 @@ func (b rasterBacking) Holds(w, h int, region Rect) bool {
 // only when it grows.
 func (c *Canvas) Layer(old *Layer, region Rect) *Layer {
 	if c.rec != nil {
-		return c.recordLayer(old, region, false)
+		return c.recordLayer(old, region)
 	}
 	region = region.Intersect(c.Rect())
 	stride := Stride(region.W)
@@ -315,7 +323,7 @@ func (c *Canvas) Composite(l *Layer, src Rect, m Affine, alpha float64) {
 		return
 	}
 	if dx, dy, ok := m.isTranslate(); ok {
-		c.overShifted(l.cv, dst.Intersect(Rect{X: src.X + dx, Y: src.Y + dy, W: src.W, H: src.H}), dx, dy, true)
+		c.overShiftedBright(l.cv, dst.Intersect(Rect{X: src.X + dx, Y: src.Y + dy, W: src.W, H: src.H}), dx, dy)
 		return
 	}
 	mp, ok := MappedOf(Affine3(m))
@@ -340,22 +348,29 @@ func (l *Layer) CrossFade(other *Layer, region Rect, t float64) {
 	}
 }
 
-// overShifted blends the pixels of src over c's device rect r, each
-// from src's pixel (dx, dy) back, through c's opacity, and through its
-// brightness when withBright. Callers keep r inside c, its clip and
-// src's shifted bounds.
-func (c *Canvas) overShifted(src *Canvas, r Rect, dx, dy int, withBright bool) {
+// overShiftedBright is overShifted through c's brightness as well.
+func (c *Canvas) overShiftedBright(src *Canvas, r Rect, dx, dy int) {
+	if c.neutralBright() {
+		c.overShifted(src, r, dx, dy)
+		return
+	}
 	if r.Empty() || c.alphaScale == 0 {
 		return
 	}
-	if withBright && !c.neutralBright() {
-		for y := r.Y; y < r.Y+r.H; y++ {
-			for x := r.X; x < r.X+r.W; x++ {
-				if col := src.get(x-dx, y-dy); col != 0 {
-					c.blend(x, y, col)
-				}
+	for y := r.Y; y < r.Y+r.H; y++ {
+		for x := r.X; x < r.X+r.W; x++ {
+			if col := src.get(x-dx, y-dy); col != 0 {
+				c.blend(x, y, col)
 			}
 		}
+	}
+}
+
+// overShifted blends the pixels of src over c's device rect r, each
+// from src's pixel (dx, dy) back, through c's opacity. Callers keep r
+// inside c, its clip and src's shifted bounds.
+func (c *Canvas) overShifted(src *Canvas, r Rect, dx, dy int) {
+	if r.Empty() || c.alphaScale == 0 {
 		return
 	}
 	for y := r.Y; y < r.Y+r.H; y++ {

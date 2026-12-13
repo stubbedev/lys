@@ -99,15 +99,14 @@ func (c *trackCollector) QuadBezier(b, d fixed.Point26_6) {
 }
 
 func (c *trackCollector) CubeBezier(b, d, e fixed.Point26_6) {
-	x0, y0 := c.x, c.y
-	x1, y1 := c.point(b)
-	x2, y2 := c.point(d)
-	x3, y3 := c.point(e)
+	p0 := [2]float64{c.x, c.y}
+	var ctrl [3][2]float64
+	ctrl[0][0], ctrl[0][1] = c.point(b)
+	ctrl[1][0], ctrl[1][1] = c.point(d)
+	ctrl[2][0], ctrl[2][1] = c.point(e)
 	for k := 1; k <= gpaFlattenSteps; k++ {
-		t := float64(float64(k) / gpaFlattenSteps)
-		u := 1 - t
-		a, b, d, f := float64(u*u*u), float64(3*u*u*t), float64(3*u*t*t), float64(t*t*t)
-		c.lineTo(float64(a*x0)+float64(b*x1)+float64(d*x2)+float64(f*x3), float64(a*y0)+float64(b*y1)+float64(d*y2)+float64(f*y3))
+		p := cubicAt(p0, ctrl, float64(float64(k)/gpaFlattenSteps))
+		c.lineTo(p[0], p[1])
 	}
 }
 
