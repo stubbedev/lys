@@ -306,9 +306,9 @@ func newHostWindow(sess *wlsession.Session, host surfaceOwner, initialScale int,
 		minW, minH, _, _ := sl.SizeLimits()
 		w.minSent = widget.Size{W: minW, H: minH}
 	}
-	if tl, ok := host.(*window.Window); ok && tl.Toplevel != nil {
+	if mp, ok := host.(minPublisher); ok {
 		w.publishMin = func(s widget.Size) error {
-			return tl.PublishMinSize(intconv.Clamp[uint32](s.W), intconv.Clamp[uint32](s.H))
+			return mp.PublishMinSize(intconv.Clamp[uint32](s.W), intconv.Clamp[uint32](s.H))
 		}
 	}
 	if rz, ok := host.(resizer); ok {

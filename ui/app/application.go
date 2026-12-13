@@ -1595,13 +1595,15 @@ func (a *Application) hostWindowOf(h Host) *hostWindow {
 }
 
 func (w *hostWindow) hosts(h Host) bool {
-	switch handle := h.(type) {
-	case *Window:
-		return handle != nil && w.win == handle
-	case *LayerWindow:
-		return handle != nil && w.layer == handle
+	switch {
+	case h == nil:
+		return false
+	case w.host == h:
+		return true
+	case w.win != nil && Host(w.win) == h:
+		return true
 	}
-	return w.host == h
+	return w.layer != nil && Host(w.layer) == h
 }
 
 // Window is the application's handle on one toplevel window.

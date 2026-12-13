@@ -16,7 +16,10 @@ import (
 // surfaces have no edges and never implement it.
 // A real toplevel must be one: a method renamed out of the interface
 // would silently drop both grabs (it did, from #91 to #115).
-var _ resizer = (*window.Window)(nil)
+var (
+	_ resizer      = (*window.Window)(nil)
+	_ minPublisher = (*window.Window)(nil)
+)
 
 type resizer interface {
 	// Resize starts an interactive compositor-driven resize.
@@ -30,6 +33,13 @@ type resizer interface {
 // surfaces are compositor-sized and never implement it.
 type sizeLimiter interface {
 	SizeLimits() (minW, minH, maxW, maxH int)
+}
+
+// minPublisher hosts tell the compositor the smallest size it may
+// resize them to without recording it as their limit: toplevels, which
+// the content's least size keeps from being squeezed.
+type minPublisher interface {
+	PublishMinSize(width, height uint32) error
 }
 
 type margined interface {
