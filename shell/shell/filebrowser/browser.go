@@ -1535,7 +1535,7 @@ func (c *Browser) landItems(set *itemSet, key itemKey, n int) {
 			show(n)
 		}
 	}
-	if c.s.view.sort == SortSize && len(set.waiting) == 0 && !c.s.searching() {
+	if c.s.view.order.column == SortSize && len(set.waiting) == 0 && !c.s.searching() {
 		c.selectNext = c.selectedPaths()
 		c.s.resort()
 		c.relistKeeping("")
@@ -1546,7 +1546,7 @@ func (c *Browser) landItems(set *itemSet, key itemKey, n int) {
 // countFolders counts every folder listed, which sorting by Size
 // needs, not only those whose rows were built.
 func (c *Browser) countFolders() {
-	if c.s.view.sort != SortSize {
+	if c.s.view.order.column != SortSize {
 		return
 	}
 	for _, e := range c.s.entries {
@@ -1945,9 +1945,9 @@ func (c *Browser) sortBy(col SortColumn) {
 	c.sorted()
 }
 
-// setSort sorts by col, ascending when asc.
-func (c *Browser) setSort(col SortColumn, asc bool) {
-	c.s.setSort(col, asc)
+// setSort sorts in order.
+func (c *Browser) setSort(order sortOrder) {
+	c.s.setSort(order)
 	c.sorted()
 }
 
@@ -1973,12 +1973,8 @@ var columnTitles = [...]string{"file-chooser-column-name", "file-chooser-column-
 func (c *Browser) updateSortLabels() {
 	for col, l := range c.ui.sortLabels {
 		text := i18n.T(columnTitles[col])
-		if SortColumn(col) == c.s.view.sort {
-			if c.s.view.asc {
-				text += " ↑"
-			} else {
-				text += " ↓"
-			}
+		if SortColumn(col) == c.s.view.order.column {
+			text += " " + c.s.view.order.direction.arrow()
 		}
 		l.SetText(text)
 	}

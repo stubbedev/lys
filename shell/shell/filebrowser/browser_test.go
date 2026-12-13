@@ -1227,7 +1227,7 @@ func TestHiddenAndSort(t *testing.T) {
 	}
 	hs.c.viewFile.Wait()
 	again := newHarness(t, viewFile)
-	if again.c.view != (view{SortName, false, true}) {
+	if again.c.view != (view{sortOrder{column: SortName, direction: descending}, true}) {
 		t.Errorf("reloaded view = %+v", again.c.view)
 	}
 	hs.hide()

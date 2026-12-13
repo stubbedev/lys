@@ -52,23 +52,23 @@ func TestSortEntriesKeepsDirsFirst(t *testing.T) {
 	if got := names(entries); !slices.Equal(got, []string{"Adir", "Zdir", "a.txt", "b.txt"}) {
 		t.Errorf("name asc = %v", got)
 	}
-	sortEntries(entries, SortName, false, cols)
+	sortEntries(entries, sortOrder{column: SortName, direction: descending}, cols)
 	if got := names(entries); !slices.Equal(got, []string{"Zdir", "Adir", "b.txt", "a.txt"}) {
 		t.Errorf("name desc = %v (folders stay first)", got)
 	}
-	sortEntries(entries, SortSize, true, cols)
+	sortEntries(entries, sortOrder{column: SortSize, direction: ascending}, cols)
 	if got := names(entries); !entries[0].IsDir || !entries[1].IsDir || !slices.Equal(got[2:], []string{"b.txt", "a.txt"}) {
 		t.Errorf("size asc = %v", got)
 	}
 	kinds := []Entry{entry("b.png", false, 0), entry("a.txt", false, 0), entry("a.png", false, 0)}
-	sortEntries(kinds, SortKind, true, cols)
+	sortEntries(kinds, sortOrder{column: SortKind, direction: ascending}, cols)
 	if got := names(kinds); !slices.Equal(got, []string{"a.txt", "a.png", "b.png"}) {
 		t.Errorf("kind asc = %v, want grouped by the type's description (plain text document before PNG image), then name", got)
 	}
 	old, newer := entry("old", false, 0), entry("new", false, 0)
 	old.Modified, newer.Modified = time.Unix(100, 0), time.Unix(200, 0)
 	byTime := []Entry{newer, old}
-	sortEntries(byTime, SortModified, true, cols)
+	sortEntries(byTime, sortOrder{column: SortModified, direction: ascending}, cols)
 	if got := names(byTime); !slices.Equal(got, []string{"old", "new"}) {
 		t.Errorf("modified asc = %v", got)
 	}
@@ -113,11 +113,11 @@ func TestSizeSortsFoldersByTheirItems(t *testing.T) {
 		entry("/x/many", true, 0), entry("/x/big.txt", false, 50), entry("/x/few", true, 0), entry("/x/unread", true, 0),
 		entry("/x/empty", true, 0), entry("/x/small.txt", false, 5), entry("/x/also-few", true, 0),
 	}
-	sortEntries(entries, SortSize, true, cols)
+	sortEntries(entries, sortOrder{column: SortSize, direction: ascending}, cols)
 	if got, want := names(entries), []string{"unread", "empty", "also-few", "few", "many", "small.txt", "big.txt"}; !slices.Equal(got, want) {
 		t.Errorf("size asc = %v, want %v", got, want)
 	}
-	sortEntries(entries, SortSize, false, cols)
+	sortEntries(entries, sortOrder{column: SortSize, direction: descending}, cols)
 	if got, want := names(entries), []string{"many", "few", "also-few", "empty", "unread", "big.txt", "small.txt"}; !slices.Equal(got, want) {
 		t.Errorf("size desc = %v, want %v", got, want)
 	}
@@ -413,7 +413,7 @@ func TestCrumbsCollapseHomeAndDepth(t *testing.T) {
 }
 
 func TestViewRoundTripsAndDefaults(t *testing.T) {
-	for _, v := range []view{defaultView, {SortSize, false, true}, {SortKind, true, false}, {SortModified, false, false}} {
+	for _, v := range []view{defaultView, {sortOrder{column: SortSize, direction: descending}, true}, {sortOrder{column: SortKind, direction: ascending}, false}, {sortOrder{column: SortModified, direction: descending}, false}} {
 		if got := parseView(v.String()); got != v {
 			t.Errorf("round trip %+v = %+v", v, got)
 		}
@@ -486,7 +486,7 @@ func TestListRecent(t *testing.T) {
 // file without an extension by the label it shows.
 func TestKindSortOrdersFoldersByNameAndUnnamedFilesByTheirLabel(t *testing.T) {
 	entries := []Entry{entry("z.d", true, 0), entry("a.x", true, 0), entry("b.zip", false, 0), entry("Makefile", false, 0), entry("a.bin", false, 0)}
-	sortEntries(entries, SortKind, true, testColumns(t))
+	sortEntries(entries, sortOrder{column: SortKind, direction: ascending}, testColumns(t))
 	want := []string{"a.x", "z.d", "a.bin", "Makefile", "b.zip"}
 	if got := names(entries); !slices.Equal(got, want) {
 		t.Errorf("kind asc = %v, want %v (a file without an extension sorts as %q)", got, want, i18n.T("file-chooser-kind-file"))

@@ -171,11 +171,11 @@ func TestSessionDroppedRevealsFilesAndEntersFolders(t *testing.T) {
 func TestSessionSortToggles(t *testing.T) {
 	s := open(t, FilesAndFolders, browsertest.Tree(t), nil)
 	s.sortBy(SortName)
-	if s.view.asc {
+	if s.view.order.direction != descending {
 		t.Error("sorting by the sort column did not flip the direction")
 	}
 	s.sortBy(SortSize)
-	if s.view.sort != SortSize || !s.view.asc {
+	if s.view.order != (sortOrder{column: SortSize, direction: ascending}) {
 		t.Errorf("a new column = %+v, want it ascending", s.view)
 	}
 }

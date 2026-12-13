@@ -83,7 +83,7 @@ func TestListingABigFolderIsCounted(t *testing.T) {
 	queries := []string{"f", "fi", "fil", "file-0", "file-00", "file-000", "FILE-0001"}
 	i := 0
 	for _, sort := range []SortColumn{SortName, SortSize, SortModified, SortKind} {
-		s.view.sort = sort
+		s.view.order.column = sort
 		perKey := testing.AllocsPerRun(len(queries), func() {
 			s.setSearch(queries[i%len(queries)])
 			i++

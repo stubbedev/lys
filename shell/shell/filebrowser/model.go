@@ -245,19 +245,46 @@ const (
 
 var sortNames = [...]string{"name", "size", "modified", "kind"}
 
+// sortDirection is which way a column sorts.
+type sortDirection int8
+
+const (
+	ascending  sortDirection = 1
+	descending sortDirection = -1
+)
+
+// reversed is the other direction.
+func (d sortDirection) reversed() sortDirection { return -d }
+
+// arrow marks a column header sorting this way.
+func (d sortDirection) arrow() string {
+	if d == ascending {
+		return "↑"
+	}
+	return "↓"
+}
+
+// sortOrder is the column entries sort by and which way.
+type sortOrder struct {
+	column    SortColumn
+	direction sortDirection
+}
+
 // SortByName orders directories first, then each by name.
-func SortByName(entries []Entry) { sortEntries(entries, SortName, true, columns{}) }
+func SortByName(entries []Entry) {
+	sortEntries(entries, sortOrder{column: SortName, direction: ascending}, columns{})
+}
 
 // sortEntries orders entries as compareEntries does.
-func sortEntries(entries []Entry, key SortColumn, asc bool, cols columns) {
-	slices.SortFunc(entries, func(a, b Entry) int { return compareEntries(a, b, key, asc, cols) })
+func sortEntries(entries []Entry, order sortOrder, cols columns) {
+	slices.SortFunc(entries, func(a, b Entry) int { return compareEntries(a, b, order, cols) })
 }
 
 // compareEntries orders directories first, then by the column as cols
 // read it: folders by their item count under Size, and by name under
 // Kind, which is one for them all; entries the column ties keep path
 // order whichever the direction, so the order is total.
-func compareEntries(a, b Entry, key SortColumn, asc bool, cols columns) int {
+func compareEntries(a, b Entry, order sortOrder, cols columns) int {
 	if a.IsDir != b.IsDir {
 		if a.IsDir {
 			return -1
@@ -265,6 +292,7 @@ func compareEntries(a, b Entry, key SortColumn, asc bool, cols columns) int {
 		return 1
 	}
 	byName := func() int { return compareFold(a.Name(), b.Name()) }
+	key := order.column
 	var c int
 	switch {
 	case key == SortSize && a.IsDir:
@@ -278,10 +306,7 @@ func compareEntries(a, b Entry, key SortColumn, asc bool, cols columns) int {
 	default:
 		c = byName()
 	}
-	if !asc {
-		c = -c
-	}
-	return cmp.Or(c, strings.Compare(a.Path, b.Path))
+	return cmp.Or(c*int(order.direction), strings.Compare(a.Path, b.Path))
 }
 
 // searchRank scores a recursive hit, lower first: an exact name before
@@ -698,12 +723,11 @@ func Crumbs(dir, home string) []Crumb {
 
 // view is the sticky view preference: the sort and the list or grid.
 type view struct {
-	sort SortColumn
-	asc  bool
-	grid bool
+	order sortOrder
+	grid  bool
 }
 
-var defaultView = view{sort: SortName, asc: true}
+var defaultView = view{order: sortOrder{column: SortName, direction: ascending}}
 
 // parseView reads "<sort> <asc|desc> <list|grid>", defaulting a
 // missing or unknown token.
@@ -718,11 +742,13 @@ func parseView(text string) view {
 	}
 	for col := range SortColumn(len(sortNames)) {
 		if sortNames[col] == tok(0) {
-			v.sort = col
+			v.order.column = col
 			break
 		}
 	}
-	v.asc = tok(1) != "desc"
+	if tok(1) == "desc" {
+		v.order.direction = descending
+	}
 	v.grid = tok(2) == "grid"
 	return v
 }
@@ -730,13 +756,13 @@ func parseView(text string) view {
 // String is the persisted form parseView reads.
 func (v view) String() string {
 	dir, layout := "asc", "list"
-	if !v.asc {
+	if v.order.direction == descending {
 		dir = "desc"
 	}
 	if v.grid {
 		layout = "grid"
 	}
-	return sortNames[v.sort] + " " + dir + " " + layout + "\n"
+	return sortNames[v.order.column] + " " + dir + " " + layout + "\n"
 }
 
 // countItemsOn counts the items of the folder at loc: a local one as

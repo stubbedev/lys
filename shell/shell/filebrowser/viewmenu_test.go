@@ -77,7 +77,7 @@ func TestTheViewMenuSetsTheView(t *testing.T) {
 	var v view
 	var shownHidden bool
 	hs.run(func() { v, shownHidden = hs.c.s.view, hs.c.hidden })
-	if !v.grid || v.sort != SortSize || v.asc || !shownHidden {
+	if !v.grid || v.order != (sortOrder{column: SortSize, direction: descending}) || !shownHidden {
 		t.Errorf("after Grid, Descending, Size and Show Hidden the view is %+v with hidden %v, want a grid by size descending showing hidden files", v, shownHidden)
 	}
 	items = hs.viewMenu(t, host)
@@ -86,7 +86,7 @@ func TestTheViewMenuSetsTheView(t *testing.T) {
 	}
 	hs.clickItem(t, items, size)
 	hs.run(func() { v = hs.c.s.view })
-	if v.sort != SortSize || v.asc {
+	if v.order != (sortOrder{column: SortSize, direction: descending}) {
 		t.Errorf("picking the sort column again left %+v, want size descending still", v)
 	}
 	if !slices.Contains(hs.shown(), ".dot.txt") {

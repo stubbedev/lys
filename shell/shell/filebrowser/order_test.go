@@ -57,7 +57,7 @@ func randomEntry(r *rand.Rand) Entry {
 func requireViewOrder(t *testing.T, s *session, what string) {
 	t.Helper()
 	want := slices.Clone(s.all)
-	sortEntries(want, s.view.sort, s.view.asc, s.cols)
+	sortEntries(want, s.view.order, s.cols)
 	if !slices.Equal(s.ordered, want) {
 		t.Fatalf("%s: the view order is %v, want the listing sorted whole: %v", what, names(s.ordered), names(want))
 	}
@@ -78,7 +78,7 @@ func requireViewOrder(t *testing.T, s *session, what string) {
 func TestChangesKeepTheViewOrderAWholeSortMakes(t *testing.T) {
 	r := rand.New(rand.NewPCG(1, 2))
 	for _, col := range []SortColumn{SortName, SortSize, SortModified, SortKind} {
-		for _, asc := range []bool{true, false} {
+		for _, direction := range []sortDirection{ascending, descending} {
 			seen := map[string]bool{}
 			var entries []Entry
 			for len(entries) < 60 {
@@ -89,8 +89,8 @@ func TestChangesKeepTheViewOrderAWholeSortMakes(t *testing.T) {
 				}
 			}
 			s, root := listedSession(t, entries)
-			s.setSort(col, asc)
-			requireViewOrder(t, s, fmt.Sprintf("sorted by %s asc=%v", sortNames[col], asc))
+			s.setSort(sortOrder{column: col, direction: direction})
+			requireViewOrder(t, s, fmt.Sprintf("sorted by %s direction %d", sortNames[col], direction))
 			for step := range 200 {
 				var changes []dirChange
 				for range 1 + r.IntN(3) {
@@ -106,11 +106,11 @@ func TestChangesKeepTheViewOrderAWholeSortMakes(t *testing.T) {
 				if !s.applyChanges(root, changes) {
 					t.Fatal("the changes did not apply")
 				}
-				requireViewOrder(t, s, fmt.Sprintf("by %s asc=%v, step %d", sortNames[col], asc, step))
+				requireViewOrder(t, s, fmt.Sprintf("by %s direction %d, step %d", sortNames[col], direction, step))
 			}
 			s.setSearch("a")
 			requireViewOrder(t, s, "filtered")
-			s.setSort((col+1)%4, !asc)
+			s.setSort(sortOrder{column: (col + 1) % 4, direction: direction.reversed()})
 			requireViewOrder(t, s, "sorted by another column")
 		}
 	}
@@ -138,7 +138,7 @@ func TestAChangeAndAKeystrokeSortNothing(t *testing.T) {
 		entries[i] = Entry{Path: fmt.Sprintf("file-%05d.txt", i), Size: int64(i % 97)}
 	}
 	s, root := listedSession(t, entries)
-	s.setSort(SortKind, true)
+	s.setSort(sortOrder{column: SortKind, direction: ascending})
 	reads := countKinds(s)
 	for i := range added {
 		name := fmt.Sprintf("new-%03d.png", i)

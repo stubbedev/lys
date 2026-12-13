@@ -198,7 +198,7 @@ func (s *session) setListing(dir string, l listing) bool {
 func (s *session) sortListing() {
 	clear(s.itemsCache)
 	s.ordered = append(s.ordered[:0], s.all...)
-	sortEntries(s.ordered, s.view.sort, s.view.asc, s.cols)
+	sortEntries(s.ordered, s.view.order, s.cols)
 }
 
 // resort sorts the listing whole again and recomputes entries: the
@@ -210,7 +210,7 @@ func (s *session) resort() {
 
 // compare is the view's order.
 func (s *session) compare(a, b Entry) int {
-	return compareEntries(a, b, s.view.sort, s.view.asc, s.cols)
+	return compareEntries(a, b, s.view.order, s.cols)
 }
 
 // place puts e where the view's order has it.
@@ -414,14 +414,19 @@ func (s *session) setFiles(files func(string) bool) {
 	s.refresh()
 }
 
-// sortBy sorts by column, flipping the direction when it already is.
+// sortBy sorts by column, ascending, or flipping the direction when it
+// already sorts by it.
 func (s *session) sortBy(column SortColumn) {
-	s.setSort(column, column != s.view.sort || !s.view.asc)
+	if column == s.view.order.column {
+		s.setSort(sortOrder{column: column, direction: s.view.order.direction.reversed()})
+		return
+	}
+	s.setSort(sortOrder{column: column, direction: ascending})
 }
 
-// setSort sorts by column, ascending when asc.
-func (s *session) setSort(column SortColumn, asc bool) {
-	s.view.sort, s.view.asc = column, asc
+// setSort sorts in order.
+func (s *session) setSort(order sortOrder) {
+	s.view.order = order
 	s.resort()
 }
 

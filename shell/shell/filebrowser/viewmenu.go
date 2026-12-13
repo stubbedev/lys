@@ -61,14 +61,14 @@ func (c *Browser) viewMenu() []widget.MenuItem {
 	for col, title := range columnTitles {
 		col := SortColumn(col)
 		items = append(items, widget.MenuItem{
-			Label: i18n.T(title), Kind: widget.ItemRadio, Group: "sort", Checked: v.sort == col,
-			OnClick: func() { c.setSort(col, c.s.view.asc) },
+			Label: i18n.T(title), Kind: widget.ItemRadio, Group: "sort", Checked: v.order.column == col,
+			OnClick: func() { c.setSort(sortOrder{column: col, direction: c.s.view.order.direction}) },
 		})
 	}
 	items = append(items,
 		widget.MenuSeparator(),
-		widget.MenuItem{Label: i18n.T("file-chooser-menu-ascending"), Kind: widget.ItemRadio, Group: "order", Checked: v.asc, OnClick: func() { c.setSort(c.s.view.sort, true) }},
-		widget.MenuItem{Label: i18n.T("file-chooser-menu-descending"), Kind: widget.ItemRadio, Group: "order", Checked: !v.asc, OnClick: func() { c.setSort(c.s.view.sort, false) }},
+		widget.MenuItem{Label: i18n.T("file-chooser-menu-ascending"), Kind: widget.ItemRadio, Group: "order", Checked: v.order.direction == ascending, OnClick: func() { c.setSort(sortOrder{column: c.s.view.order.column, direction: ascending}) }},
+		widget.MenuItem{Label: i18n.T("file-chooser-menu-descending"), Kind: widget.ItemRadio, Group: "order", Checked: v.order.direction == descending, OnClick: func() { c.setSort(sortOrder{column: c.s.view.order.column, direction: descending}) }},
 		widget.MenuSeparator(),
 		widget.MenuItem{Label: i18n.T("file-chooser-menu-hidden"), Kind: widget.ItemCheck, Checked: c.hidden, Accel: "Ctrl+H", OnClick: c.flipHidden},
 		widget.MenuItem{Label: i18n.T("file-chooser-menu-reload"), Accel: "F5", OnClick: c.Reload, Disabled: c.s.loading},
