@@ -852,8 +852,27 @@ in
         switch = BASE + "/specialisation/{}/bin/switch-to-configuration test"
         holder = int(machine.succeed("pgrep -x -o -u ${user} lys-wm").strip())
 
-        def compositor():
-            return int(machine.succeed(f"pgrep -x -P {holder} lys-wm").strip())
+        def compositors():
+            code, out = machine.execute(f"pgrep -x -P {holder} lys-wm")
+            return [int(pid) for pid in out.split()] if code == 0 else []
+
+        running = {"compositor": None}
+
+        def compositor(handed_over, why):
+            old = running["compositor"]
+            found = []
+
+            def settled():
+                found[:] = compositors()
+                return len(found) == 1 and (found[0] != old) == handed_over
+
+            want = "the new lys-wm alone, the old one gone" if handed_over else "the same lys-wm alone"
+            try:
+                wait(f"{why}: {want} under the session's holder", settled, tries=60)
+            except Exception as e:
+                raise Exception(f"{e}: the holder's lys-wm children are {found}, the compositor was {old}") from e
+            running["compositor"] = found[0]
+            return found[0]
 
         def exe(pid):
             return machine.succeed(f"readlink /proc/{pid}/exe").strip()
@@ -871,9 +890,9 @@ in
             r = first["rect"]
             return " b0 20 20" in run(f"grim -t ppm -g \"{r['x']},{r['y'] + 5} {r['width']}x1\" - | tail -n +4 | od -An -v -tx1 -w3 | sort -u")
 
-        def agree(wm, shell, why):
+        def agree(wm, shell, why, handed_over):
             wait(f"{why}: the shell to run", lambda: shell_state() == "active" and shell_pid() != 0, tries=60)
-            got = (exe(compositor()), exe(shell_pid()))
+            got = (exe(compositor(handed_over, why)), exe(shell_pid()))
             print(f"{why}: the compositor runs {got[0]}, the shell {got[1]}")
             if not got[0].startswith(wm + "/") or not got[1].startswith(shell + "/"):
                 raise Exception(f"{why}: the compositor runs {got[0]} and the shell {got[1]}, want both from {wm} and {shell}")
@@ -888,14 +907,14 @@ in
             for o in (first, second):
                 wait(f"{why}: the bar on {o['name']}", lambda o=o: colors(*bar_strip(o)) > 2)
 
-        agree("${packages.lys-wm}", "${packages.lys-shell}", "the login")
+        agree("${packages.lys-wm}", "${packages.lys-shell}", "the login", True)
         if upgrade_unit() != "active":
             raise Exception(f"the upgrade unit is {upgrade_unit()} at the login, where the session runs the system's lys-wm")
         before = layout()
         print("windows before the switches:", before)
 
         machine.succeed(switch.format("lys-shell-next"))
-        agree("${nextWM}", "${nextShell}", "the switch to the next generation")
+        agree("${nextWM}", "${nextShell}", "the switch to the next generation", True)
         survived(before, "the switch to the next generation")
         if upgrade_unit() != "active":
             raise Exception(f"the upgrade unit is {upgrade_unit()} after the handover")
@@ -919,7 +938,7 @@ in
             wait("lys-wmctl's journal to name the X11 window that refused the handover", lambda: named in refusal(), tries=30)
         except Exception as e:
             raise Exception(f"{e}:\n{refusal()}") from e
-        agree("${nextWM}", "${nextShell}", "the refused switch back")
+        agree("${nextWM}", "${nextShell}", "the refused switch back", False)
         machine.succeed(f"kill -0 {xterm}")
         wait("the notice of the refused upgrade", notice_shown, tries=30)
         shot("20-refused-upgrade-notice")
@@ -928,7 +947,7 @@ in
 
         run("systemctl --user stop lys-wm-upgrade.service")
         run("timeout 60 systemctl --user start lys-wm-session.target")
-        agree("${packages.lys-wm}", "${packages.lys-shell}", "the retried upgrade once nothing refuses it")
+        agree("${packages.lys-wm}", "${packages.lys-shell}", "the retried upgrade once nothing refuses it", True)
         machine.fail("pgrep -x -u ${user} Xwayland")
         survived(before, "the retried upgrade")
         if upgrade_unit() != "active":
