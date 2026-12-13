@@ -690,16 +690,20 @@ file read the pictures and stylesheets it names relatively from its own
 directory, through an `os.Root` of it; `doc.Open` of an HTML file does
 so. Nothing is fetched from the network.
 
-### iWork documents show their preview
+### iWork documents show their content
 
-`doc/iwork.go`, `doc/doc.go`: a zip or a package directory holding an
-iWork document (Pages, Numbers, Keynote) opens as the preview it
-carries: the full `QuickLook/Preview.pdf` of older versions as a PDF,
-else `preview.jpg` (or `QuickLook/Thumbnail.jpg`) as a one-page drawing
-of its size; its `Index/Document.iwa` is first read whole through
-`lib/iwa` (Snappy chunks, the object stream), and one that does not read
-is damaged. Reading the document's own text and tables waits for real
-samples.
+`doc/iwork.go`, `doc/doc.go`, `html/iwork.go`, `html/html.go`: a zip or
+a package directory holding an iWork document (Pages, Numbers, Keynote)
+opens as its own content, its archives (the `Index` folder, or
+`Index.zip`) read through `lib/iwa`: a Pages document's body text in its
+paragraph and character styles on its page (`KindPages`), a Numbers
+document's tables as the worksheets of a workbook laid out by the XLSX
+reader (`KindNumbers`), a Keynote document's slides with their text boxes
+and pictures where they are placed (`KindKeynote`). A document of a kind
+or form `lib/iwa` does not read, or one that shows nothing, opens as the
+preview it carries: the full `QuickLook/Preview.pdf` of older versions as
+a PDF, else `preview.jpg` (or `QuickLook/Thumbnail.jpg`) as a one-page
+drawing of its size; one whose archives do not read is damaged.
 
 ### Web archives
 

@@ -58,9 +58,9 @@ func (d *Document) Info() (_ dochelper.Info, err error) {
 // workbook's are its sheets, a presentation's its slides.
 func layoutOf(kind html.Kind) dochelper.Layout {
 	switch kind {
-	case html.KindXLSX, html.KindXLS, html.KindXLSB, html.KindODS:
+	case html.KindXLSX, html.KindXLS, html.KindXLSB, html.KindODS, html.KindNumbers:
 		return dochelper.Sheets
-	case html.KindPPTX, html.KindPPT, html.KindODP:
+	case html.KindPPTX, html.KindPPT, html.KindODP, html.KindKeynote:
 		return dochelper.Slides
 	}
 	return dochelper.Paged

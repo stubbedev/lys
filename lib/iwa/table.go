@@ -1,0 +1,657 @@
+package iwa
+
+import (
+	"encoding/binary"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/third_party/gomath"
+)
+
+// The objects a Numbers document's sheets and tables are kept in.
+const (
+	typeSheet        = 2
+	typeTabularInfo  = 6000
+	typeTabularModel = 6001
+	typeTile         = 6002
+	typeDataList     = 6005
+	typeHeaders      = 6006
+)
+
+// The bounds of a table read: its rows and columns, and the cells it
+// holds in all.
+const (
+	MaxTableRows  = 1 << 16
+	MaxTableCols  = 1 << 10
+	MaxTableCells = 1 << 22
+)
+
+// numbers reads a Numbers document: each sheet (field 1) its name and
+// the tables its drawables are.
+func (d *docReading) numbers(m Msg) *Document {
+	doc := &Document{Kind: Numbers}
+	cells := 0
+	for _, id := range d.refs(m, 1) {
+		sm, ok := d.s.object(id)
+		if !ok || sm.Type != typeSheet {
+			continue
+		}
+		name, _ := d.str(Msg(sm.Data), 1)
+		sheet := Sheet{Name: name}
+		for _, ref := range d.refs(Msg(sm.Data), 2) {
+			info, ok := d.s.object(ref)
+			if !ok || info.Type != typeTabularInfo {
+				continue
+			}
+			model, ok := d.ref(Msg(info.Data), 2)
+			if !ok {
+				continue
+			}
+			if t, ok := d.table(model, &cells); ok {
+				sheet.Tables = append(sheet.Tables, t)
+			}
+		}
+		doc.Sheets = append(doc.Sheets, sheet)
+	}
+	return doc
+}
+
+// tableReading is a table being read: its lists of texts, formats and
+// formatted texts, by index.
+type tableReading struct {
+	texts, formatted map[uint64]string
+	formats          map[uint64]Msg
+}
+
+// table reads the table model id: its size (fields 6 and 7), name (8),
+// its columns' and rows' sizes, and its tiles' cells, within the
+// bounds, counting the cells read into cells.
+func (d *docReading) table(id uint64, cells *int) (Table, bool) {
+	m, ok := d.s.object(id)
+	if !ok || m.Type != typeTabularModel {
+		return Table{}, false
+	}
+	tm := Msg(m.Data)
+	rows, rok := d.uint(tm, 6)
+	cols, cok := d.uint(tm, 7)
+	if !rok || !cok || rows == 0 || cols == 0 || rows > MaxTableRows || cols > MaxTableCols {
+		return Table{}, false
+	}
+	t := Table{Rows: int(rows), Cols: int(cols)}
+	t.Name, _ = d.str(tm, 8)
+	grid, ok := d.sub(tm, 4)
+	if !ok {
+		return t, true
+	}
+	tr := tableReading{texts: map[uint64]string{}, formatted: map[uint64]string{}, formats: map[uint64]Msg{}}
+	d.dataList(grid, 4, func(i uint64, e Msg) {
+		if s, ok := d.str(e, 3); ok {
+			tr.texts[i] = s
+		}
+	})
+	for _, list := range []int{11, 22} {
+		d.dataList(grid, list, func(i uint64, e Msg) {
+			if f, ok := d.sub(e, 6); ok {
+				tr.formats[i] = f
+			}
+		})
+	}
+	d.dataList(grid, 17, func(i uint64, e Msg) {
+		if text, ok := d.ref(e, 9); ok {
+			tr.formatted[i] = plainText(d.text(text))
+		}
+	})
+	if rh, ok := d.sub(grid, 1); ok {
+		if ref, ok := d.ref(rh, 2); ok {
+			t.RowHeights = d.headerSizes(ref, t.Rows)
+		}
+	}
+	if ref, ok := d.ref(grid, 2); ok {
+		t.ColWidths = d.headerSizes(ref, t.Cols)
+	}
+	decal := map[uint64]uint64{}
+	if dm, ok := d.sub(grid, 9); ok {
+		for _, e := range d.subs(dm, 1) {
+			row, rok := d.uint(e, 1)
+			key, kok := d.uint(e, 2)
+			if rok && kok {
+				decal[key] = row
+			}
+		}
+	}
+	if tiles, ok := d.sub(grid, 3); ok {
+		for _, e := range d.subs(tiles, 1) {
+			key, kok := d.uint(e, 1)
+			tile, tok := d.ref(e, 2)
+			if kok && tok {
+				d.tile(&t, &tr, tile, decal[key], cells)
+			}
+		}
+	}
+	return t, true
+}
+
+// dataList calls fn with each entry of the data list field n of grid
+// refers to: its index (field 1) and the entry (field 3 of the list).
+func (d *docReading) dataList(grid Msg, n int, fn func(uint64, Msg)) {
+	id, ok := d.ref(grid, n)
+	if !ok {
+		return
+	}
+	m, ok := d.s.object(id)
+	if !ok || m.Type != typeDataList {
+		return
+	}
+	for _, e := range d.subs(Msg(m.Data), 3) {
+		if i, ok := d.uint(e, 1); ok {
+			fn(i, e)
+		}
+	}
+}
+
+// headerSizes are the sizes the headers id give n columns or rows,
+// each entry an index (field 1) and a size in points (field 2).
+func (d *docReading) headerSizes(id uint64, n int) []float32 {
+	m, ok := d.s.object(id)
+	if !ok || m.Type != typeHeaders {
+		return nil
+	}
+	out := make([]float32, n)
+	for _, e := range d.subs(Msg(m.Data), 2) {
+		i, iok := d.uint(e, 1)
+		size, sok := d.float(e, 2)
+		if iok && sok && i < intconv.Clamp[uint64](n) && size >= 0 {
+			out[i] = size
+		}
+	}
+	return out
+}
+
+// tile reads the cells of the tile id, its rows (field 5) moved down by
+// decal: each row's index (field 1) and its cells' records and their
+// offsets by column, of the current layout (fields 6 and 7, offsets in
+// four-byte units where field 8 says) else the older one (3 and 4).
+func (d *docReading) tile(t *Table, tr *tableReading, id uint64, decal uint64, cells *int) {
+	m, ok := d.s.object(id)
+	if !ok || m.Type != typeTile {
+		return
+	}
+	for _, row := range d.subs(Msg(m.Data), 5) {
+		r, ok := d.uint(row, 1)
+		if !ok || r+decal >= intconv.Clamp[uint64](t.Rows) {
+			continue
+		}
+		data, offsets, factor, current := d.rowStorage(row)
+		if data == nil {
+			continue
+		}
+		for col := 0; col*2+2 <= len(offsets) && col < t.Cols; col++ {
+			off := int(binary.LittleEndian.Uint16(offsets[col*2:]))
+			if off == 0xffff {
+				continue
+			}
+			off *= factor
+			if off >= len(data) {
+				continue
+			}
+			if *cells >= MaxTableCells {
+				return
+			}
+			end := len(data)
+			for next := col + 1; next*2+2 <= len(offsets); next++ {
+				if o := int(binary.LittleEndian.Uint16(offsets[next*2:])); o != 0xffff && o*factor > off {
+					end = min(end, o*factor)
+					break
+				}
+			}
+			c, ok := tr.cell(data[off:end], current)
+			if !ok {
+				continue
+			}
+			c.Row, c.Col = intconv.Clamp[int](r+decal), col
+			t.Cells = append(t.Cells, c)
+			*cells++
+		}
+	}
+}
+
+// rowStorage is a tile row's cell records and their offsets, the unit
+// the offsets count in, and whether they are of the current layout.
+func (d *docReading) rowStorage(row Msg) ([]byte, []byte, int, bool) {
+	if data, ok := d.bytes(row, 6); ok {
+		if offsets, ok := d.bytes(row, 7); ok {
+			factor := 1
+			if wide, _ := d.boolean(row, 8); wide {
+				factor = 4
+			}
+			return data, offsets, factor, true
+		}
+	}
+	if data, ok := d.bytes(row, 3); ok {
+		if offsets, ok := d.bytes(row, 4); ok {
+			return data, offsets, 1, false
+		}
+	}
+	return nil, nil, 0, false
+}
+
+// bytes is the bytes field n holds.
+func (r *reading) bytes(m Msg, n int) ([]byte, bool) {
+	f, ok := r.last(m, n)
+	if !ok || f.Wire != Bytes {
+		return nil, false
+	}
+	return f.Data, true
+}
+
+// The kinds of a cell, its record's second byte.
+const (
+	cellEmpty    = 0
+	cellNumber   = 2
+	cellText     = 3
+	cellDate     = 5
+	cellBool     = 6
+	cellDuration = 7
+	cellError    = 8
+	cellRichText = 9
+	cellCurrency = 10
+)
+
+// cellValue is what a cell record holds.
+type cellValue struct {
+	kind                  byte
+	number                float64
+	hasNumber             bool
+	text, formatted       uint64
+	hasText, hasFormatted bool
+	format                uint64
+	hasFormat             bool
+}
+
+// cell is the cell record rec says, as text, false for one that shows
+// nothing.
+func (tr *tableReading) cell(rec []byte, current bool) (Cell, bool) {
+	v, ok := parseCell(rec, current)
+	if !ok {
+		return Cell{}, false
+	}
+	switch {
+	case v.hasFormatted:
+		s, ok := tr.formatted[v.formatted]
+		return Cell{Text: s}, ok && s != ""
+	case v.hasText:
+		s, ok := tr.texts[v.text]
+		return Cell{Text: s}, ok && s != ""
+	case v.kind == cellError:
+		return Cell{Text: "#ERROR", Numeric: true}, true
+	case !v.hasNumber:
+		return Cell{}, false
+	}
+	var format Msg
+	if v.hasFormat {
+		format = tr.formats[v.format]
+	}
+	return Cell{Text: formatValue(v, format), Numeric: true}, true
+}
+
+// parseCell reads a cell record: its kind (byte 1) and, after its flags
+// (a 32-bit word at byte 8 of the current layout, a 16-bit one at byte
+// 4 of the older), the values the flags say it holds, in their order.
+func parseCell(rec []byte, current bool) (cellValue, bool) {
+	if len(rec) < 12 {
+		return cellValue{}, false
+	}
+	v := cellValue{kind: rec[1]}
+	at := 12
+	u32 := func() (uint64, bool) {
+		if at+4 > len(rec) {
+			return 0, false
+		}
+		x := binary.LittleEndian.Uint32(rec[at:])
+		at += 4
+		return uint64(x), true
+	}
+	f64 := func() (float64, bool) {
+		if at+8 > len(rec) {
+			return 0, false
+		}
+		x := math.Float64frombits(binary.LittleEndian.Uint64(rec[at:]))
+		at += 8
+		return x, !math.IsNaN(x) && !math.IsInf(x, 0)
+	}
+	if !current {
+		flags := binary.LittleEndian.Uint16(rec[4:])
+		ok := true
+		take := func(bit uint16, read func() bool) {
+			if ok && flags&bit != 0 {
+				ok = read()
+			}
+		}
+		skip := func() bool { _, ok := u32(); return ok }
+		take(0x2, skip)
+		take(0x80, skip)
+		take(0x800, skip)
+		take(0x400, skip)
+		take(0x4, func() bool { v.format, v.hasFormat = u32(); return v.hasFormat })
+		take(0x8, skip)
+		take(0x1000, skip)
+		take(0x10, func() bool { v.text, v.hasText = u32(); return v.hasText })
+		take(0x20, func() bool { v.number, v.hasNumber = f64(); return v.hasNumber })
+		take(0x40, func() bool { v.number, v.hasNumber = f64(); return v.hasNumber })
+		take(0x200, func() bool { v.formatted, v.hasFormatted = u32(); return v.hasFormatted })
+		return v, ok
+	}
+	flags := binary.LittleEndian.Uint32(rec[8:])
+	if flags&1 != 0 {
+		if at+16 > len(rec) {
+			return v, false
+		}
+		v.number, v.hasNumber = decimal128(rec[at:at+16]), true
+		at += 16
+	}
+	for _, bit := range []uint32{2, 4} {
+		if flags&bit != 0 {
+			n, ok := f64()
+			if !ok {
+				return v, false
+			}
+			v.number, v.hasNumber = n, true
+		}
+	}
+	read := func(dst *uint64, has *bool) bool { *dst, *has = u32(); return *has }
+	var skipped uint64
+	var seen bool
+	for _, f := range []struct {
+		bit uint32
+		dst *uint64
+		has *bool
+	}{
+		{0x8, &v.text, &v.hasText},
+		{0x10, &v.formatted, &v.hasFormatted},
+		{0x20, &skipped, &seen},
+		{0x40, &skipped, &seen},
+		{0x80, &skipped, &seen},
+		{0x100, &skipped, &seen},
+		{0x200, &skipped, &seen},
+		{0x400, &skipped, &seen},
+		{0x800, &skipped, &seen},
+	} {
+		if flags&f.bit != 0 && !read(f.dst, f.has) {
+			return v, false
+		}
+	}
+	result := uint64(0)
+	if flags&0x1000 != 0 {
+		var ok bool
+		if result, ok = u32(); !ok {
+			return v, false
+		}
+	}
+	for w := range uint64(6) {
+		if flags&(0x2000<<w) == 0 {
+			continue
+		}
+		id, ok := u32()
+		if !ok {
+			return v, false
+		}
+		if w+1 == result || (result == 0 && !v.hasFormat) {
+			v.format, v.hasFormat = id, true
+		}
+	}
+	return v, true
+}
+
+// decimal128 is the decimal a current cell keeps a number as: a
+// mantissa of seven little-endian 16-bit words and the low bit of the
+// eighth, the rest of which is a sign (its top bit) and twice a power
+// of ten biased by 6176.
+func decimal128(b []byte) float64 {
+	var mantissa float64
+	scale := 1.0
+	for i := range 7 {
+		mantissa += scale * float64(binary.LittleEndian.Uint16(b[2*i:]))
+		scale *= 65536
+	}
+	e := binary.LittleEndian.Uint16(b[14:])
+	if e&1 != 0 {
+		mantissa += scale
+	}
+	if e&0x8000 != 0 {
+		mantissa = -mantissa
+	}
+	exp := (int(e&0x7ffe) - 12352) / 2
+	return mantissa * gomath.Pow(10, float64(exp))
+}
+
+// The format types a cell's number is shown in.
+const (
+	formatNumber     = 256
+	formatCurrency   = 257
+	formatPercentage = 258
+	formatScientific = 259
+	formatDateTime   = 261
+	formatCheckbox   = 263
+	formatControl    = 265
+	formatTimeSpan   = 268
+)
+
+// iworkEpoch is the moment a cell's dates count seconds from.
+var iworkEpoch = time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// formatValue is the text of a cell's value in its format: a number in
+// its decimal places, with thousands separated, a currency's symbol or
+// as a percentage or in scientific notation; a date in its pattern; a
+// truth value as TRUE or FALSE; a duration as hours, minutes and
+// seconds.
+func formatValue(v cellValue, f Msg) string {
+	var r reading
+	typ, _ := r.uint(f, 1)
+	if typ == formatControl {
+		typ, _ = r.uint(f, 24)
+	}
+	switch {
+	case v.kind == cellBool || typ == formatCheckbox:
+		if v.number != 0 {
+			return "TRUE"
+		}
+		return "FALSE"
+	case v.kind == cellDate || typ == formatDateTime:
+		pattern, _ := r.str(f, 14)
+		return formatDate(iworkEpoch.Add(time.Duration(v.number*float64(time.Second))), pattern)
+	case v.kind == cellDuration || typ == formatTimeSpan:
+		return formatDuration(v.number)
+	}
+	decimals := -1
+	if n, ok := r.uint(f, 2); ok && n <= 20 {
+		decimals = int(n)
+	} else if n, ok := r.uint(f, 9); ok && n <= 20 {
+		decimals = int(n)
+	}
+	thousands, _ := r.boolean(f, 4)
+	switch typ {
+	case formatPercentage:
+		return formatNumberText(v.number*100, decimals, thousands) + "%"
+	case formatScientific:
+		return strconv.FormatFloat(v.number, 'E', max(decimals, 2), 64)
+	case formatCurrency:
+		code, _ := r.str(f, 3)
+		return currencySymbol(code) + formatNumberText(v.number, max(decimals, 2), thousands)
+	}
+	if v.kind == cellCurrency {
+		return formatNumberText(v.number, max(decimals, 2), thousands)
+	}
+	return formatNumberText(v.number, decimals, thousands)
+}
+
+// formatNumberText is n in decimals places (-1 for as few as it takes,
+// to 12 significant digits), its thousands separated by commas where
+// thousands says.
+func formatNumberText(n float64, decimals int, thousands bool) string {
+	var s string
+	if decimals < 0 {
+		s = strconv.FormatFloat(n, 'g', 12, 64)
+		if strings.ContainsAny(s, "e") {
+			return s
+		}
+	} else {
+		s = strconv.FormatFloat(n, 'f', decimals, 64)
+	}
+	if !thousands {
+		return s
+	}
+	sign := ""
+	if strings.HasPrefix(s, "-") {
+		sign, s = "-", s[1:]
+	}
+	whole, frac, hasFrac := strings.Cut(s, ".")
+	var b strings.Builder
+	for i, c := range whole {
+		if i > 0 && (len(whole)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(c)
+	}
+	if hasFrac {
+		return sign + b.String() + "." + frac
+	}
+	return sign + b.String()
+}
+
+// currencySymbol is the symbol a currency code is written with, else
+// the code and a space.
+func currencySymbol(code string) string {
+	switch code {
+	case "", "USD":
+		return "$"
+	case "EUR":
+		return "€"
+	case "GBP":
+		return "£"
+	case "JPY", "CNY":
+		return "¥"
+	}
+	return code + " "
+}
+
+// formatDuration is seconds as hours, minutes and seconds.
+func formatDuration(seconds float64) string {
+	sign := ""
+	if seconds < 0 {
+		sign, seconds = "-", -seconds
+	}
+	s := int64(seconds + 0.5)
+	return sign + strconv.FormatInt(s/3600, 10) + ":" + twoDigits(int(s/60%60)) + ":" + twoDigits(int(s%60))
+}
+
+func twoDigits(n int) string {
+	if n < 10 {
+		return "0" + strconv.Itoa(n)
+	}
+	return strconv.Itoa(n)
+}
+
+// formatDate is t in the date pattern (Unicode's: y, M, d, H, h, m, s,
+// a, E, and text in quotes), its date as year, month and day for none.
+func formatDate(t time.Time, pattern string) string {
+	if pattern == "" {
+		if t.Hour() == 0 && t.Minute() == 0 && t.Second() == 0 {
+			return t.Format("2006-01-02")
+		}
+		return t.Format("2006-01-02 15:04:05")
+	}
+	var b strings.Builder
+	for i := 0; i < len(pattern); {
+		c := pattern[i]
+		n := 1
+		for i+n < len(pattern) && pattern[i+n] == c {
+			n++
+		}
+		switch c {
+		case '\'':
+			end := strings.IndexByte(pattern[i+1:], '\'')
+			if end < 0 {
+				b.WriteString(pattern[i+1:])
+				return b.String()
+			}
+			b.WriteString(pattern[i+1 : i+1+end])
+			i += end + 2
+			continue
+		case 'y':
+			if n == 2 {
+				b.WriteString(twoDigits(t.Year() % 100))
+			} else {
+				b.WriteString(strconv.Itoa(t.Year()))
+			}
+		case 'M':
+			switch {
+			case n >= 4:
+				b.WriteString(t.Month().String())
+			case n == 3:
+				b.WriteString(t.Month().String()[:3])
+			case n == 2:
+				b.WriteString(twoDigits(int(t.Month())))
+			default:
+				b.WriteString(strconv.Itoa(int(t.Month())))
+			}
+		case 'd':
+			if n >= 2 {
+				b.WriteString(twoDigits(t.Day()))
+			} else {
+				b.WriteString(strconv.Itoa(t.Day()))
+			}
+		case 'E':
+			if n >= 4 {
+				b.WriteString(t.Weekday().String())
+			} else {
+				b.WriteString(t.Weekday().String()[:3])
+			}
+		case 'H':
+			b.WriteString(digits(t.Hour(), n))
+		case 'h':
+			h := t.Hour() % 12
+			if h == 0 {
+				h = 12
+			}
+			b.WriteString(digits(h, n))
+		case 'm':
+			b.WriteString(digits(t.Minute(), n))
+		case 's':
+			b.WriteString(digits(t.Second(), n))
+		case 'a':
+			if t.Hour() < 12 {
+				b.WriteString("AM")
+			} else {
+				b.WriteString("PM")
+			}
+		default:
+			b.WriteString(pattern[i : i+n])
+		}
+		i += n
+	}
+	return b.String()
+}
+
+// digits is v, two digits for n of two or more.
+func digits(v, n int) string {
+	if n >= 2 {
+		return twoDigits(v)
+	}
+	return strconv.Itoa(v)
+}
+
+// plainText is paragraphs' text, a line each.
+func plainText(paras []Paragraph) string {
+	lines := make([]string, len(paras))
+	for i, p := range paras {
+		var b strings.Builder
+		for _, r := range p.Runs {
+			b.WriteString(r.Text)
+		}
+		lines[i] = b.String()
+	}
+	return strings.Join(lines, "\n")
+}

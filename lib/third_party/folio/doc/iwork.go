@@ -10,10 +10,14 @@ import (
 	_ "image/jpeg" // the previews iWork documents carry
 	_ "image/png"  // and those of other versions
 	"io"
+	"io/fs"
+	"maps"
 	"os"
+	"slices"
 	"strconv"
 
 	"github.com/stubbedev/lys/lib/iwa"
+	"github.com/stubbedev/lys/lib/third_party/folio/html"
 	"github.com/stubbedev/lys/lib/third_party/folio/pdf"
 	"github.com/stubbedev/lys/lib/third_party/folio/svg"
 )
@@ -30,19 +34,19 @@ const (
 	iworkThumbnail  = "QuickLook/Thumbnail.jpg"
 )
 
-// iworkMaxPart bounds a part of an iWork document read, and
-// iworkMaxArchive the document's archive decompressed.
-const (
-	iworkMaxPart    = 1 << 28
-	iworkMaxArchive = 1 << 28
-)
+// iworkMaxPart bounds a part of an iWork document read.
+const iworkMaxPart = 1 << 28
 
 // iworkParts are the parts of an iWork document, in its zip or its
-// package directory: whether it holds one, and its bytes.
+// package directory: their names, whether it holds one, and its bytes.
 type iworkParts struct {
-	has  func(name string) bool
-	read func(name string) ([]byte, error)
+	names func() []string
+	has   func(name string) bool
+	read  func(name string) ([]byte, error)
 }
+
+// iworkMaxNames bounds the parts of a package directory listed.
+const iworkMaxNames = 1 << 14
 
 // isIWork reports parts that are an iWork document's: its document's
 // archive, its archives' zip, or a preview where an iWork document keeps
@@ -60,7 +64,8 @@ func zipParts(z *zip.Reader) iworkParts {
 		}
 	}
 	return iworkParts{
-		has: func(name string) bool { return files[name] != nil },
+		names: func() []string { return slices.Sorted(maps.Keys(files)) },
+		has:   func(name string) bool { return files[name] != nil },
 		read: func(name string) ([]byte, error) {
 			f := files[name]
 			if f == nil {
@@ -82,6 +87,21 @@ func zipParts(z *zip.Reader) iworkParts {
 // rootParts are the parts of a package directory, read through root.
 func rootParts(root *os.Root) iworkParts {
 	return iworkParts{
+		names: func() []string {
+			var out []string
+			_ = fs.WalkDir(root.FS(), ".", func(p string, e fs.DirEntry, err error) error {
+				switch {
+				case err != nil:
+					return nil
+				case len(out) >= iworkMaxNames:
+					return fs.SkipAll
+				case e.Type().IsRegular():
+					out = append(out, p)
+				}
+				return nil
+			})
+			return out
+		},
 		has: func(name string) bool {
 			fi, err := root.Stat(name)
 			return err == nil && fi.Mode().IsRegular()
@@ -104,22 +124,30 @@ func rootParts(root *os.Root) iworkParts {
 	}
 }
 
-// openIWork opens an iWork document as the preview it carries, its
-// document's archive checked whole first: the full Preview.pdf older
-// versions keep, else the picture of its first page; a document of
-// neither is unsupported, and one whose archive does not read damaged.
+// openIWork opens an iWork document: its content, as lib/iwa reads its
+// archives (Pages text, Numbers tables, Keynote slides) and html lays
+// it out; else, for a document of a kind or form iwa does not read or
+// one that shows nothing, the preview it carries: the full Preview.pdf
+// older versions keep, else the picture of its first page. A document
+// of neither is unsupported, and one whose archive does not read
+// damaged.
 func openIWork(p iworkParts) (Document, error) {
-	if p.has(iworkDocument) {
-		b, err := p.read(iworkDocument)
-		if err != nil {
-			return nil, err
+	if p.has(iworkDocument) || p.has(iworkIndex) {
+		store, err := iwa.Open(iwa.Parts{Names: p.names(), Read: p.read})
+		if err == nil {
+			var d *iwa.Document
+			if d, err = iwa.Read(store); err == nil {
+				book, err := html.NewIWork(d)
+				if err == nil {
+					return bookDoc{book, nil}, nil
+				}
+				if !errors.Is(err, html.ErrInvalid) {
+					return nil, err
+				}
+			}
 		}
-		data, err := iwa.Decompress(b, iworkMaxArchive)
-		if err != nil {
-			return nil, fmt.Errorf("reading %s: %w", iworkDocument, err)
-		}
-		if _, err := iwa.Objects(data); err != nil {
-			return nil, fmt.Errorf("reading %s: %w", iworkDocument, err)
+		if err != nil && !errors.Is(err, iwa.ErrUnsupported) {
+			return nil, fmt.Errorf("reading the iWork document: %w", err)
 		}
 	}
 	if p.has(iworkPreviewPDF) {

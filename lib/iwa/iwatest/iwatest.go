@@ -12,6 +12,7 @@ import (
 	"image/draw"
 	"image/jpeg"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 
@@ -40,6 +41,18 @@ func Bytes(number int, b []byte) []byte {
 	out := binary.AppendUvarint(binary.AppendUvarint(nil, intconv.Must[uint64](number)<<3|2), intconv.Must[uint64](len(b)))
 	return append(out, b...)
 }
+
+// Float is a field of a 32-bit float.
+func Float(number int, v float32) []byte {
+	key := binary.AppendUvarint(nil, intconv.Must[uint64](number)<<3|5)
+	return binary.LittleEndian.AppendUint32(key, math.Float32bits(v))
+}
+
+// Ref is a field of a reference to the object id.
+func Ref(number int, id uint64) []byte { return Bytes(number, Varint(1, id)) }
+
+// Msg is fields, concatenated, as a message.
+func Msg(fields ...[]byte) []byte { return slices.Concat(fields...) }
 
 // Stream is objects as an archive's data: each one's ArchiveInfo, its
 // length before it, then its messages.
@@ -167,4 +180,153 @@ func Zip(files map[string][]byte) []byte {
 		panic(err)
 	}
 	return b.Bytes()
+}
+
+// Obj is an object of one message.
+func Obj(id uint64, typ uint32, data []byte) Object {
+	return Object{ID: id, Messages: []Message{{Type: typ, Data: data}}}
+}
+
+// Document is the files of a document whose Index/Document.iwa holds
+// objects, with extra beside it.
+func Document(objects []Object, extra map[string][]byte) map[string][]byte {
+	files := map[string][]byte{"Index/Document.iwa": Archive(Stream(objects...), 1<<10)}
+	maps.Copy(files, extra)
+	return files
+}
+
+// AttrTable is a text's attribute table of entries, each a character
+// and a style (0 for none).
+func AttrTable(n int, entries ...[2]uint64) []byte {
+	var e []byte
+	for _, en := range entries {
+		f := Varint(1, en[0])
+		if en[1] != 0 {
+			f = Msg(f, Ref(2, en[1]))
+		}
+		e = append(e, Bytes(1, f)...)
+	}
+	return Bytes(n, e)
+}
+
+// PagesObjects are a Pages document: an A4 page, and a body of a title
+// centred and bold in its style, which a parent style sizes and sets
+// in Times, and a paragraph whose second word is italic and red through
+// a character style and its parent, with a line break.
+func PagesObjects() []Object {
+	text := "Title\nPlain italic\rnext\n"
+	return []Object{
+		Obj(1, 10000, Msg(Ref(4, 10), Float(30, 595), Float(31, 842), Float(32, 50), Float(33, 40), Float(34, 30), Float(35, 20))),
+		Obj(10, 2001, Msg(Bytes(3, []byte(text)), AttrTable(5, [2]uint64{0, 20}, [2]uint64{6, 21}), AttrTable(8, [2]uint64{6, 0}, [2]uint64{12, 30}))),
+		Obj(21, 2022, Msg(Bytes(11, Msg(Float(3, 14), Bytes(5, []byte("Times")))), Bytes(12, Msg(Float(21, 3))))),
+		Obj(20, 2022, Msg(Bytes(1, Ref(3, 21)), Bytes(11, Varint(1, 1)), Bytes(12, Msg(Varint(1, 2), Float(20, 6))))),
+		Obj(31, 2021, Msg(Bytes(11, Bytes(7, Msg(Float(3, 1), Float(4, 0), Float(5, 0)))))),
+		Obj(30, 2021, Msg(Bytes(1, Ref(3, 31)), Bytes(11, Varint(2, 1)))),
+	}
+}
+
+// decimal is a number as a current Numbers cell keeps it.
+func decimal(mantissa uint64, exp10 int, negative bool) []byte {
+	out := make([]byte, 16)
+	for i := range 4 {
+		binary.LittleEndian.PutUint16(out[2*i:], uint16(mantissa>>(16*i)&0xffff))
+	}
+	e := intconv.Must[uint16]((exp10 + 6176) * 2)
+	if negative {
+		e |= 0x8000
+	}
+	binary.LittleEndian.PutUint16(out[14:], e)
+	return out
+}
+
+// cellRecord is a cell of the current layout: its kind, flags and the
+// values after them.
+func cellRecord(kind byte, flags uint32, values ...[]byte) []byte {
+	rec := make([]byte, 12)
+	rec[0], rec[1] = 5, kind
+	binary.LittleEndian.PutUint32(rec[8:], flags)
+	return slices.Concat(append([][]byte{rec}, values...)...)
+}
+
+// oldCellRecord is a cell of the older layout.
+func oldCellRecord(kind byte, flags uint16, values ...[]byte) []byte {
+	rec := make([]byte, 12)
+	rec[0], rec[1] = 4, kind
+	binary.LittleEndian.PutUint16(rec[4:], flags)
+	return slices.Concat(append([][]byte{rec}, values...)...)
+}
+
+func u32(v uint32) []byte  { return binary.LittleEndian.AppendUint32(nil, v) }
+func f64(v float64) []byte { return binary.LittleEndian.AppendUint64(nil, math.Float64bits(v)) }
+
+// tileRow is a tile's row of cells, by column (nil for none), in the
+// current layout or the older one.
+func tileRow(row uint64, current bool, cells ...[]byte) []byte {
+	var data, offsets []byte
+	for _, c := range cells {
+		if c == nil {
+			offsets = binary.LittleEndian.AppendUint16(offsets, 0xffff)
+			continue
+		}
+		offsets = binary.LittleEndian.AppendUint16(offsets, intconv.Must[uint16](len(data)))
+		data = append(data, c...)
+	}
+	if current {
+		return Bytes(5, Msg(Varint(1, row), Bytes(6, data), Bytes(7, offsets)))
+	}
+	return Bytes(5, Msg(Varint(1, row), Bytes(3, data), Bytes(4, offsets)))
+}
+
+// NumbersObjects are a Numbers document of one sheet of one table of
+// three rows and two columns: a header row of texts, a number with its
+// thousands separated and a percentage, and a date and a truth value
+// in the older layout.
+func NumbersObjects() []Object {
+	date := float64((18*365 + 4) * 24 * 3600)
+	return []Object{
+		Obj(1, 1, Ref(1, 10)),
+		Obj(10, 2, Msg(Bytes(1, []byte("Budget")), Ref(2, 11))),
+		Obj(11, 6000, Ref(2, 12)),
+		Obj(12, 6001, Msg(Varint(6, 3), Varint(7, 2), Bytes(8, []byte("Table 1")), Bytes(4, Msg(
+			Ref(4, 13), Ref(11, 14), Ref(2, 16),
+			Bytes(3, Bytes(1, Msg(Varint(1, 7), Ref(2, 15)))),
+			Bytes(9, Bytes(1, Msg(Varint(1, 0), Varint(2, 7)))),
+		)))),
+		Obj(13, 6005, Msg(Varint(1, 1), Bytes(3, Msg(Varint(1, 0), Bytes(3, []byte("Item")))), Bytes(3, Msg(Varint(1, 1), Bytes(3, []byte("Share")))))),
+		Obj(14, 6005, Msg(Varint(1, 2),
+			Bytes(3, Msg(Varint(1, 1), Bytes(6, Msg(Varint(1, 256), Varint(2, 1), Varint(4, 1))))),
+			Bytes(3, Msg(Varint(1, 2), Bytes(6, Msg(Varint(1, 258), Varint(2, 0))))),
+		)),
+		Obj(15, 6002, Msg(
+			tileRow(0, true, cellRecord(3, 8, u32(0)), cellRecord(3, 8, u32(1))),
+			tileRow(1, true, cellRecord(2, 1|0x2000, decimal(12345678, -2, false), u32(1)), cellRecord(2, 1|0x2000, decimal(25, -2, false), u32(2))),
+			tileRow(2, false, oldCellRecord(5, 0x40, f64(date)), oldCellRecord(6, 0x20, f64(1))),
+		)),
+		Obj(16, 6006, Bytes(2, Msg(Varint(1, 1), Float(2, 90)))),
+	}
+}
+
+// KeynoteObjects are a Keynote document of an 800 by 600 slide: its
+// title placeholder's text, a text box, a text box in a group, and a
+// picture its package keeps in Data.
+func KeynoteObjects() ([]Object, map[string][]byte) {
+	shape := func(x, y, w, h float32, text uint64) []byte {
+		geometry := Msg(Bytes(1, Msg(Float(1, x), Float(2, y))), Bytes(2, Msg(Float(1, w), Float(2, h))))
+		return Msg(Bytes(1, Bytes(1, Bytes(1, geometry))), Ref(2, text))
+	}
+	text := func(id uint64, s string) Object { return Obj(id, 2001, Bytes(3, []byte(s))) }
+	objects := []Object{
+		Obj(1, 1, Ref(2, 20)),
+		Obj(20, 2, Msg(Bytes(3, Ref(1, 21)), Bytes(4, Msg(Float(1, 800), Float(2, 600))))),
+		Obj(21, 4, Ref(2, 22)),
+		Obj(22, 5, Msg(Ref(5, 23), Ref(7, 24), Ref(7, 25), Ref(7, 26))),
+		Obj(23, 7, Msg(Varint(2, 2), Bytes(1, shape(50, 40, 700, 80, 30)))),
+		Obj(24, 2011, shape(50, 200, 300, 100, 31)),
+		Obj(25, 3005, Msg(Bytes(1, Bytes(1, Msg(Bytes(1, Msg(Float(1, 400), Float(2, 200))), Bytes(2, Msg(Float(1, 300), Float(2, 200)))))), Ref(11, 70))),
+		Obj(26, 3008, Ref(2, 27)),
+		Obj(27, 2011, shape(50, 400, 300, 50, 32)),
+		text(30, "A Title"), text(31, "A box"), text(32, "Grouped"),
+	}
+	meta := Archive(Stream(Obj(2, 11006, Bytes(4, Msg(Varint(1, 70), Bytes(3, []byte("pic.png")))))), 1<<10)
+	return objects, map[string][]byte{"Index/Metadata.iwa": meta, "Data/pic.png": []byte("png bytes")}
 }

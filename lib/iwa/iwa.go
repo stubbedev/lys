@@ -2,9 +2,20 @@
 // Numbers, Keynote) keep a document's objects in, the .iwa files of a
 // document's Index: their chunks of Snappy-compressed data, and the
 // stream of objects those hold, each an identifier and the protocol
-// buffer messages it is stored as. It knows no message's schema: it
-// reads the wire format every message shares, and leaves what the
-// fields mean to its caller.
+// buffer messages it is stored as (Decompress, Objects, Walk). Read
+// turns a document's objects into what it shows: a Pages document's
+// styled body text, a Numbers document's tables, a Keynote document's
+// slides.
+//
+// Provenance: Apple publishes no schema for these messages, and the
+// package carries none of Apple's files or schemas. The object types
+// and field numbers it reads are facts recorded in libetonyek
+// (https://git.libreoffice.org/libetonyek, MPL-2.0; IWAObjectType.h,
+// IWAObjectIndex.cpp, IWAParser.cpp, IWAText.cpp, PAG5Parser.cpp,
+// NUM3Parser.cpp and KEY6Parser.cpp), which reverse engineered them
+// from documents; the package was written from those facts, and no
+// code of libetonyek is copied into it. Its tests' documents are
+// written by package iwatest from the same facts.
 package iwa
 
 import (

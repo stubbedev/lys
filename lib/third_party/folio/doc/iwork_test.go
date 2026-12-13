@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -93,5 +94,48 @@ func TestAnIWorkDocumentWithoutItsPreviewOrWholeArchiveFails(t *testing.T) {
 	delete(bare, "preview.jpg")
 	if _, err := Load(iwatest.Zip(bare)); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("a document of no preview opens with %v, want unsupported", err)
+	}
+}
+
+// An iWork document whose archives read shows its own content, as a zip
+// or a package directory: a Pages document its text on its page, a
+// Numbers document a sheet for each table, a Keynote document its
+// slides with their text and pictures, each read and found.
+func TestAnIWorkDocumentShowsItsContent(t *testing.T) {
+	keynote, data := iwatest.KeynoteObjects()
+	for name, c := range map[string]struct {
+		files map[string][]byte
+		kind  html.Kind
+		pages int
+		text  string
+	}{
+		"pages":   {iwatest.Document(iwatest.PagesObjects(), nil), html.KindPages, 1, "Plain italic"},
+		"numbers": {iwatest.Document(iwatest.NumbersObjects(), nil), html.KindNumbers, 1, "123,456.8"},
+		"keynote": {iwatest.Document(keynote, data), html.KindKeynote, 1, "Grouped"},
+	} {
+		dir := filepath.Join(t.TempDir(), "doc."+name)
+		writeFiles(t, dir, c.files)
+		for how, open := range map[string]func() (Document, error){
+			"zip":     func() (Document, error) { return Load(iwatest.Zip(c.files)) },
+			"package": func() (Document, error) { return Open(dir, html.Plain) },
+		} {
+			d, err := open()
+			if err != nil {
+				t.Fatalf("%s %s: %v", name, how, err)
+			}
+			book, ok := d.Underlying().(*html.Document)
+			if !ok || book.Kind() != c.kind || d.NumPages() != c.pages {
+				t.Errorf("%s %s: a %v document of %d pages, want %v of %d", name, how, d.Kind(), d.NumPages(), c.kind, c.pages)
+				d.Close()
+				continue
+			}
+			if text, err := book.Text(); err != nil || !strings.Contains(text, c.text) {
+				t.Errorf("%s %s: the text is %q (%v), want %q among it", name, how, text, err, c.text)
+			}
+			if c.kind == html.KindKeynote && !slices.ContainsFunc(book.Manifest(), func(i html.Item) bool { return i.Type == "image/png" }) {
+				t.Errorf("%s %s: no picture among %v", name, how, book.Manifest())
+			}
+			d.Close()
+		}
 	}
 }

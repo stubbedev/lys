@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/lib/iwa/iwatest"
 	"github.com/stubbedev/lys/lib/third_party/folio/html"
 	"github.com/stubbedev/lys/lib/third_party/folio/html/mailtest"
 
@@ -290,5 +291,28 @@ func TestAReaderOpensOneDocument(t *testing.T) {
 	}
 	if _, err := r.Open(filepath.Join("testdata", "encrypted.pdf"), reading); !errors.Is(err, dochelper.ErrEncrypted) {
 		t.Errorf("opening an encrypted PDF = %v, want ErrEncrypted", err)
+	}
+}
+
+// A Numbers document's pages are its sheets and a Keynote document's
+// its slides, as a Pages document's are pages.
+func TestAnIWorkDocumentSaysHowItsPagesMakeItUp(t *testing.T) {
+	keynote, data := iwatest.KeynoteObjects()
+	for name, c := range map[string]struct {
+		files map[string][]byte
+		want  dochelper.Layout
+	}{
+		"doc.pages":   {iwatest.Document(iwatest.PagesObjects(), nil), dochelper.Paged},
+		"doc.numbers": {iwatest.Document(iwatest.NumbersObjects(), nil), dochelper.Sheets},
+		"doc.key":     {iwatest.Document(keynote, data), dochelper.Slides},
+	} {
+		path := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(path, iwatest.Zip(c.files), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		info, err := open(t, path).Info()
+		if err != nil || info.Layout != c.want {
+			t.Errorf("%s is laid out as %v (%v), want %v", name, info.Layout, err, c.want)
+		}
 	}
 }

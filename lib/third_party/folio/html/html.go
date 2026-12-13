@@ -79,6 +79,9 @@ const (
 	KindLink
 	KindCertificate
 	KindPropertyList
+	KindPages
+	KindNumbers
+	KindKeynote
 )
 
 // String returns the name of the container.
@@ -134,6 +137,12 @@ func (k Kind) String() string {
 		return "certificate"
 	case KindPropertyList:
 		return "property list"
+	case KindPages:
+		return "Pages"
+	case KindNumbers:
+		return "Numbers"
+	case KindKeynote:
+		return "Keynote"
 	}
 	return "unknown"
 }
