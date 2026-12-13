@@ -12,25 +12,34 @@ import (
 	"github.com/stubbedev/lys/desktop/jinja"
 )
 
-// Preview is the bar connector's layout gives on compositor on, every
-// module a Sample; false when the config shows no bar there.
-func Preview(cfg *config.Config, font render.Font, connector string, on compositor.Kind) (*widget.Bar, bool) {
-	layout, ok := LayoutFor(cfg, connector)
+// Sampler draws the bar under Config in Font as compositor On reads it,
+// every module holding sample state instead of what a service would
+// report, or the state one of States is for.
+type Sampler struct {
+	Config *config.Config
+	Font   render.Font
+	On     compositor.Kind
+	States []State
+}
+
+// Preview is the bar connector's layout gives, every module a sample;
+// false when the config shows no bar there.
+func (s Sampler) Preview(connector string) (*widget.Bar, bool) {
+	layout, ok := LayoutFor(s.Config, connector)
 	if !ok {
 		return nil, false
 	}
-	return SampleBar(cfg, font, layout, on), true
+	return s.Bar(layout), true
 }
 
-// SampleBar is a bar of layout's items on compositor on, every module a
-// Sample in the state states give it.
-func SampleBar(cfg *config.Config, font render.Font, layout config.BarLayout, on compositor.Kind, states ...State) *widget.Bar {
-	return NewBar(cfg, layout, "", func(row *widget.Box, item config.BarItem) {
-		row.Append(Sample(cfg, font, item, on, states...), false)
+// Bar is a bar of layout's items, every module a sample.
+func (s Sampler) Bar(layout config.BarLayout) *widget.Bar {
+	return NewBar(s.Config, layout, "", func(row *widget.Box, item config.BarItem) {
+		row.Append(s.item(item), false)
 	})
 }
 
-// State is a real state of one module for its Sample to show in place of
+// State is a real state of one module for its sample to show in place of
 // its sample placeholders, and what a press on its button does.
 type State struct {
 	module  config.BarModule
@@ -85,32 +94,32 @@ func stateOf(m config.BarModule, states []State) (State, bool) {
 	return State{}, false
 }
 
-// Sample is item's module as the bar draws it, holding sample state
-// instead of what a service would report: the separator's rule, the
-// workspace strip of SampleWorkspaces on compositor on, or the module's
-// button in its module box with the icon the module starts with and a
-// sample label, under the module's button config. A module with no
-// icon of its own shows its title. A module one of states is for shows
-// that state instead.
-func Sample(cfg *config.Config, font render.Font, item config.BarItem, on compositor.Kind, states ...State) widget.Widget {
+// item is item's module as the bar draws it, holding sample state:
+// the separator's rule, the workspace strip of workspaces, or the
+// module's button in its module box with the icon the module starts
+// with and a sample label, under the module's button config. A module
+// with no icon of its own shows its title. A module one of States is
+// for shows that state instead.
+func (s Sampler) item(item config.BarItem) widget.Widget {
+	cfg := s.Config
 	switch item.Module {
 	case config.ModuleSeparator:
 		rule := NewSeparator(cfg)
 		OwnChrome(rule, item, cfg)
 		return rule
 	case config.ModuleWorkspaces:
-		strip := SampleWorkspaces(cfg, font, on)
+		strip := s.workspaces()
 		OwnChrome(strip.Segments(), item, cfg)
 		return strip.Segments()
 	}
 	name := string(item.Module)
 	icon, hasIcon := cfg.SampleIcon(item.Module)
 	label, failure := sampleLabel(cfg, item.Module, hasIcon)
-	state, live := stateOf(item.Module, states)
+	state, live := stateOf(item.Module, s.States)
 	if live {
 		label = jinja.RenderOr(moduleFormats[item.Module](cfg), state.vars)
 	}
-	b := NewButton(cfg, font, Icon(icon), label)
+	b := NewButton(cfg, s.Font, Icon(icon), label)
 	b.Configure(ModuleTitle(name, cfg), ModuleButton(name, cfg))
 	if failure != "" {
 		b.SetFailure(failure)
@@ -123,15 +132,15 @@ func Sample(cfg *config.Config, font render.Font, item config.BarItem, on compos
 	return wrap
 }
 
-// SampleWorkspaces is the workspace strip under cfg as compositor on
-// reads it, holding sample workspaces: the active one named and holding
-// two windows, one more holding a window, and an empty last one; mango
-// shows them as its tags, and Hyprland numbers them as the workspaces
-// bound to a second monitor.
-func SampleWorkspaces(cfg *config.Config, font render.Font, on compositor.Kind) *WorkspaceStrip {
-	c := cfg.Workspaces.View(on)
-	strip := NewWorkspaceStrip(cfg, c, StripCompositor{}, WorkspaceFace(font), WorkspaceHandlers{})
-	switch on {
+// workspaces is the workspace strip holding sample workspaces: the
+// active one named and holding two windows, one more holding a window,
+// and an empty last one; mango shows them as its tags, and Hyprland
+// numbers them as the workspaces bound to a second monitor.
+func (s Sampler) workspaces() *WorkspaceStrip {
+	cfg := s.Config
+	c := cfg.Workspaces.View(s.On)
+	strip := NewWorkspaceStrip(cfg, c, StripCompositor{}, WorkspaceFace(s.Font), WorkspaceHandlers{})
+	switch s.On {
 	case compositor.Mango:
 		strip.Set(WorkspaceButtons(WorkspaceBar{Flavor: FlavorTags, Config: c, Orientation: strip.Orientation()}, sampleWorkspaces, sampleWindows(c, 0)))
 	case compositor.Hyprland:

@@ -65,7 +65,7 @@ func (p *steppedPreview) draw(k *kit, cfg *config.Config, font render.Font) widg
 	if p.at < len(p.states) {
 		states = append(states, p.states[p.at].state.OnPress(p.next))
 	}
-	return moduleSample(k.parts.session, cfg, font, p.module, states...)
+	return moduleSample(barview.Sampler{Config: cfg, Font: font, On: k.parts.session, States: states}, p.module)
 }
 
 func (p *steppedPreview) readStates() {

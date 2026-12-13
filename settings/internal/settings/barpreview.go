@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
 	"github.com/stubbedev/lys/lib/render"
@@ -67,7 +66,7 @@ func drawBarOnScreen(k *kit, cfg *config.Config, font render.Font, monitor strin
 		screenH = barPreviewVerticalScreenH
 	}
 	shown := wallpaperScreen(k, screenH)
-	bar, ok := barview.Preview(cfg, font, monitor, k.parts.session)
+	bar, ok := barview.Sampler{Config: cfg, Font: font, On: k.parts.session}.Preview(monitor)
 	if !ok {
 		none := previewState(k)
 		none.Empty("", locale.T().Get("settings-bar-preview-none"))
@@ -175,14 +174,15 @@ func overflowing(w widget.Widget) *widget.Scroll {
 	return s
 }
 
-// moduleSample is module's button alone on a strip of the bar under
-// cfg, in the first of states it is for. The strip stands on no screen,
+// moduleSample is module's button alone on a strip of the bar as s
+// samples it, in the first of s.States it is for. The strip stands on no screen,
 // so the bar's insets from a screen's edges leave it spanning the
 // column it sits in.
-func moduleSample(on compositor.Kind, cfg *config.Config, font render.Font, module config.BarModule, states ...barview.State) widget.Widget {
-	strip := *cfg
+func moduleSample(s barview.Sampler, module config.BarModule) widget.Widget {
+	strip := *s.Config
 	strip.Bar.InsetEdge, strip.Bar.InsetEnds = config.Scale(0), config.Scale(0)
-	return barview.SampleBar(&strip, font, config.BarLayout{Monitor: barview.AllMonitors, Show: true, Center: []config.BarItem{{Module: module}}}, on, states...)
+	s.Config = &strip
+	return s.Bar(config.BarLayout{Monitor: barview.AllMonitors, Show: true, Center: []config.BarItem{{Module: module}}})
 }
 
 // barItemPreview is the button of the module that module names, on a
@@ -193,7 +193,7 @@ func barItemPreview(k *kit, module barModuleOf) *livePreview {
 		if !ok {
 			return widget.NewBox(widget.Column, 0, 0)
 		}
-		return moduleSample(k.parts.session, cfg, font, m)
+		return moduleSample(barview.Sampler{Config: cfg, Font: font, On: k.parts.session}, m)
 	})
 }
 

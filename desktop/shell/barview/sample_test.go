@@ -37,7 +37,7 @@ func TestThePreviewDrawsEveryItemOfTheLayout(t *testing.T) {
 			{Group: &config.BarGroup{Name: "status", Modules: []config.BarItem{{Module: config.ModuleNetwork}, {Module: config.ModuleAudio}}}},
 		},
 	}}
-	bar, ok := Preview(cfg, treetest.Font(t), AllMonitors, compositor.Niri)
+	bar, ok := Sampler{Config: cfg, Font: treetest.Font(t), On: compositor.Niri}.Preview(AllMonitors)
 	if !ok {
 		t.Fatal("the default layout shows no bar")
 	}
@@ -73,19 +73,19 @@ func TestThePreviewDrawsEveryItemOfTheLayout(t *testing.T) {
 
 func TestThePreviewFollowsTheConfig(t *testing.T) {
 	cfg := config.Defaults()
-	before, _ := Preview(cfg, treetest.Font(t), AllMonitors, compositor.Niri)
+	before, _ := Sampler{Config: cfg, Font: treetest.Font(t), On: compositor.Niri}.Preview(AllMonitors)
 	if b := sampleButton(t, before, "battery"); !b.HasClass("icon-only") || b.LabelShown() || before.Edge() != widget.BarTop {
 		t.Fatalf("the default battery is icon-only %v with its label shown %v on edge %v, want its icon alone at rest on top", b.HasClass("icon-only"), b.LabelShown(), before.Edge())
 	}
 	cfg.Battery.Label = config.LabelAlways
-	always, _ := Preview(cfg, treetest.Font(t), AllMonitors, compositor.Niri)
+	always, _ := Sampler{Config: cfg, Font: treetest.Font(t), On: compositor.Niri}.Preview(AllMonitors)
 	if b := sampleButton(t, always, "battery"); b.HasClass("icon-only") || !b.LabelShown() {
 		t.Fatalf("label always: icon-only %v, label shown %v", b.HasClass("icon-only"), b.LabelShown())
 	}
 	cfg.Battery.Label = config.LabelNever
 	cfg.Bar.ButtonVariant = config.ButtonBlockPrefix
 	cfg.Bar.Location = config.LocationLeft
-	after, _ := Preview(cfg, treetest.Font(t), AllMonitors, compositor.Niri)
+	after, _ := Sampler{Config: cfg, Font: treetest.Font(t), On: compositor.Niri}.Preview(AllMonitors)
 	b := sampleButton(t, after, "battery")
 	if !b.HasClass("icon-only") || b.LabelShown() {
 		t.Errorf("label never: icon-only %v, label shown %v", b.HasClass("icon-only"), b.LabelShown())
@@ -98,15 +98,15 @@ func TestThePreviewFollowsTheConfig(t *testing.T) {
 func TestThereIsNoPreviewWhereTheConfigShowsNoBar(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Bar.Layout = []config.BarLayout{{Monitor: "DP-1", Show: true, Center: []config.BarItem{{Module: config.ModuleClock}}}}
-	if _, ok := Preview(cfg, treetest.Font(t), AllMonitors, compositor.Niri); ok {
+	if _, ok := (Sampler{Config: cfg, Font: treetest.Font(t), On: compositor.Niri}).Preview(AllMonitors); ok {
 		t.Error("a layout for DP-1 alone previews a bar on every monitor")
 	}
 	cfg.Bar.Layout = []config.BarLayout{{Monitor: AllMonitors, Show: false, Center: []config.BarItem{{Module: config.ModuleClock}}}}
-	if _, ok := Preview(cfg, treetest.Font(t), AllMonitors, compositor.Niri); ok {
+	if _, ok := (Sampler{Config: cfg, Font: treetest.Font(t), On: compositor.Niri}).Preview(AllMonitors); ok {
 		t.Error("a hidden layout previews a bar")
 	}
 	cfg.Bar.Layout = nil
-	if _, ok := Preview(cfg, treetest.Font(t), AllMonitors, compositor.Niri); ok {
+	if _, ok := (Sampler{Config: cfg, Font: treetest.Font(t), On: compositor.Niri}).Preview(AllMonitors); ok {
 		t.Error("no layout previews a bar")
 	}
 }
@@ -122,30 +122,30 @@ func stripLabels(s *WorkspaceStrip) []string {
 func TestTheWorkspaceSampleFollowsTheConfig(t *testing.T) {
 	cfg := config.Defaults()
 	font := treetest.Font(t)
-	if got := stripLabels(SampleWorkspaces(cfg, font, compositor.Niri)); !slices.Equal(got, []string{"web", "2"}) {
+	if got := stripLabels(Sampler{Config: cfg, Font: font, On: compositor.Niri}.workspaces()); !slices.Equal(got, []string{"web", "2"}) {
 		t.Errorf("the default sample shows %v, want web and 2 with the empty last workspace hidden", got)
 	}
-	if got := stripLabels(SampleWorkspaces(cfg, font, compositor.LysWM)); !slices.Equal(got, []string{"1", "2", "3"}) {
+	if got := stripLabels(Sampler{Config: cfg, Font: font, On: compositor.LysWM}.workspaces()); !slices.Equal(got, []string{"1", "2", "3"}) {
 		t.Errorf("lys-wm, which reads neither hide-trailing-empty nor label-strategy, shows %v, want 1, 2 and 3", got)
 	}
-	if s := SampleWorkspaces(cfg, font, compositor.Niri); !s.Segments().HasClass("workspaces") || s.Segments().Active() != 0 {
+	if s := (Sampler{Config: cfg, Font: font, On: compositor.Niri}).workspaces(); !s.Segments().HasClass("workspaces") || s.Segments().Active() != 0 {
 		t.Errorf("the sample strip has classes %v and active segment %d, want the workspaces row with the first active", s.Segments().Classes(), s.Segments().Active())
 	}
 	cfg.Workspaces.HideTrailingEmpty = false
 	cfg.Workspaces.LabelStrategy = config.LabelIndex
-	if got := stripLabels(SampleWorkspaces(cfg, font, compositor.Niri)); !slices.Equal(got, []string{"1", "2", "3"}) {
+	if got := stripLabels(Sampler{Config: cfg, Font: font, On: compositor.Niri}.workspaces()); !slices.Equal(got, []string{"1", "2", "3"}) {
 		t.Errorf("hide-trailing-empty off under index shows %v, want 1, 2 and 3", got)
 	}
 	cfg.Workspaces.AppIconsShow = true
-	s := SampleWorkspaces(cfg, font, compositor.Niri)
+	s := Sampler{Config: cfg, Font: font, On: compositor.Niri}.workspaces()
 	if icons := treetest.WithClass(s.Segments(), "workspace-icon"); len(icons) != 3 || len(treetest.WithClass(s.Segments(), "workspace-icon-empty")) != 1 {
 		t.Errorf("app-icons-show previews %d icons, want the first workspace's deduped icon, the second's and the empty one", len(icons))
 	}
 	cfg.Workspaces.WorkspaceMap = config.WorkspaceMap{"web": {Label: new("www")}}
-	if got := stripLabels(SampleWorkspaces(cfg, font, compositor.Niri)); len(got) == 0 || got[0] != "www" {
+	if got := stripLabels(Sampler{Config: cfg, Font: font, On: compositor.Niri}.workspaces()); len(got) == 0 || got[0] != "www" {
 		t.Errorf("a workspace-map label previews %v, want www first", got)
 	}
-	tags := SampleWorkspaces(cfg, font, compositor.Mango)
+	tags := Sampler{Config: cfg, Font: font, On: compositor.Mango}.workspaces()
 	if got := stripLabels(tags); !slices.Equal(got, []string{"1", "2", "3"}) || len(treetest.WithClass(tags.Segments(), "tag-1")) != 1 {
 		t.Errorf("mango previews tags %v, want its three numbered tags", got)
 	}
@@ -154,24 +154,24 @@ func TestTheWorkspaceSampleFollowsTheConfig(t *testing.T) {
 func TestTheHyprlandSampleNumbersItsWorkspacesAsHyprlandDoes(t *testing.T) {
 	cfg := config.Defaults()
 	font := treetest.Font(t)
-	if got := stripLabels(SampleWorkspaces(cfg, font, compositor.Hyprland)); !slices.Equal(got, []string{"4", "5", "6"}) {
+	if got := stripLabels(Sampler{Config: cfg, Font: font, On: compositor.Hyprland}.workspaces()); !slices.Equal(got, []string{"4", "5", "6"}) {
 		t.Errorf("absolute numbering previews %v, want the ids 4, 5 and 6", got)
 	}
 	cfg.Workspaces.Numbering = config.NumberingRelative
-	if got := stripLabels(SampleWorkspaces(cfg, font, compositor.Hyprland)); !slices.Equal(got, []string{"1", "2", "3"}) {
+	if got := stripLabels(Sampler{Config: cfg, Font: font, On: compositor.Hyprland}.workspaces()); !slices.Equal(got, []string{"1", "2", "3"}) {
 		t.Errorf("relative numbering previews %v, want 1, 2 and 3 on the monitor", got)
 	}
 	cfg.Workspaces.LabelUseName = true
-	if got := stripLabels(SampleWorkspaces(cfg, font, compositor.Hyprland)); !slices.Equal(got, []string{"web", "2", "3"}) {
+	if got := stripLabels(Sampler{Config: cfg, Font: font, On: compositor.Hyprland}.workspaces()); !slices.Equal(got, []string{"web", "2", "3"}) {
 		t.Errorf("label-use-name previews %v, want the named workspace by its name", got)
 	}
 	cfg.Workspaces.WorkspaceMap = config.WorkspaceMap{"5": {Label: new("mail")}}
-	if got := stripLabels(SampleWorkspaces(cfg, font, compositor.Hyprland)); !slices.Equal(got, []string{"web", "mail", "3"}) {
+	if got := stripLabels(Sampler{Config: cfg, Font: font, On: compositor.Hyprland}.workspaces()); !slices.Equal(got, []string{"web", "mail", "3"}) {
 		t.Errorf("a workspace-map label previews %v, want it over the number", got)
 	}
 	cfg.Workspaces.WorkspaceMap = nil
 	cfg.Workspaces.LabelUseName = false
-	if got := stripLabels(SampleWorkspaces(cfg, font, compositor.Niri)); !slices.Equal(got, []string{"web", "2"}) {
+	if got := stripLabels(Sampler{Config: cfg, Font: font, On: compositor.Niri}.workspaces()); !slices.Equal(got, []string{"web", "2"}) {
 		t.Errorf("Hyprland's numbering changes niri's sample to %v, want web and 2", got)
 	}
 }
@@ -180,16 +180,16 @@ func TestTheWorkspaceSampleLeavesOutWhatTheConfigHides(t *testing.T) {
 	cfg := config.Defaults()
 	font := treetest.Font(t)
 	cfg.Workspaces.LabelStrategy = config.LabelNameOnly
-	s := SampleWorkspaces(cfg, font, compositor.Niri)
+	s := Sampler{Config: cfg, Font: font, On: compositor.Niri}.workspaces()
 	if got := stripLabels(s); !slices.Equal(got, []string{"web"}) || s.Segments().Count() != 2 {
 		t.Errorf("name-only previews %v on %d segments, want the named workspace's label and a bare second segment", got, s.Segments().Count())
 	}
 	cfg.Workspaces.DisplayMode = config.DisplayModeNone
-	if got := stripLabels(SampleWorkspaces(cfg, font, compositor.Niri)); len(got) != 0 {
+	if got := stripLabels(Sampler{Config: cfg, Font: font, On: compositor.Niri}.workspaces()); len(got) != 0 {
 		t.Errorf("display-mode none previews labels %v", got)
 	}
 	cfg.Workspaces.WorkspaceIgnore = []string{"*"}
-	if s := SampleWorkspaces(cfg, font, compositor.Niri); s.Segments().Count() != 0 || s.Segments().Active() != -1 {
+	if s := (Sampler{Config: cfg, Font: font, On: compositor.Niri}).workspaces(); s.Segments().Count() != 0 || s.Segments().Active() != -1 {
 		t.Errorf("ignoring every workspace previews %d segments, active %d", s.Segments().Count(), s.Segments().Active())
 	}
 }
@@ -230,7 +230,7 @@ func TestTheWorldClockAndCustomModulesPreviewTheirFormats(t *testing.T) {
 	cfg.Custom = []config.CustomModuleDefinition{config.DefaultsCustomModuleDefinition()}
 	cfg.Custom[0].Id, cfg.Custom[0].Format = "temp", "{{ output }}°C"
 	layout := config.BarLayout{Monitor: AllMonitors, Show: true, Center: []config.BarItem{{Module: config.ModuleWorldClock}, {Module: config.CustomModule("temp")}}}
-	bar := SampleBar(cfg, treetest.Font(t), layout, compositor.LysWM)
+	bar := Sampler{Config: cfg, Font: treetest.Font(t), On: compositor.LysWM}.Bar(layout)
 	clock := sampleButton(t, bar, "world-clock")
 	if got := clock.Label().Text(); got != "TYO 18:41" || clock.HasClass(FailedClass) {
 		t.Errorf("the world clock previews %q (failed %v), want the sample time in Tokyo", got, clock.HasClass(FailedClass))
@@ -244,7 +244,7 @@ func TestAWorldClockFormatThatCannotRenderPreviewsAsTheFailedModule(t *testing.T
 	cfg := config.Defaults()
 	cfg.WorldClock.Format = "{{ tz('Mars/Olympus', '%H') }}"
 	layout := config.BarLayout{Monitor: AllMonitors, Show: true, Center: []config.BarItem{{Module: config.ModuleWorldClock}}}
-	clock := sampleButton(t, SampleBar(cfg, treetest.Font(t), layout, compositor.LysWM), "world-clock")
+	clock := sampleButton(t, Sampler{Config: cfg, Font: treetest.Font(t), On: compositor.LysWM}.Bar(layout), "world-clock")
 	if !clock.HasClass(FailedClass) || !strings.Contains(clock.TooltipText(), i18n.T("bar-world-clock-invalid-zone", i18n.Str("zone", "Mars/Olympus"))) {
 		t.Errorf("an unknown zone previews failed %v with tooltip %q", clock.HasClass(FailedClass), clock.TooltipText())
 	}
@@ -269,9 +269,7 @@ func TestAStateShowsItsModulesRealStateInPlaceOfTheSamples(t *testing.T) {
 	font := treetest.Font(t)
 	layout := config.BarLayout{Monitor: AllMonitors, Show: true, Center: []config.BarItem{{Module: config.ModuleKeybindMode}, {Module: config.ModuleKeyboardInput}}}
 	pressed := 0
-	bar := SampleBar(cfg, font, layout, compositor.LysWM,
-		KeybindModeState("move"),
-		KeyboardInputState("German", map[string]string{"German": "DE"}).OnPress(func() { pressed++ }))
+	bar := Sampler{Config: cfg, Font: font, On: compositor.LysWM, States: []State{KeybindModeState("move"), KeyboardInputState("German", map[string]string{"German": "DE"}).OnPress(func() { pressed++ })}}.Bar(layout)
 	if got := sampleButton(t, bar, "keybind-mode").Label().Text(); got != "[move]" {
 		t.Errorf("keybind-mode in move shows %q, want [move]", got)
 	}
@@ -283,7 +281,7 @@ func TestAStateShowsItsModulesRealStateInPlaceOfTheSamples(t *testing.T) {
 	if pressed != 1 {
 		t.Errorf("a press on the keyboard-input chip ran its state's press %d times, want once", pressed)
 	}
-	bar = SampleBar(cfg, font, layout, compositor.LysWM, KeybindModeState(""), KeyboardInputState("French", map[string]string{"German": "DE"}))
+	bar = Sampler{Config: cfg, Font: font, On: compositor.LysWM, States: []State{KeybindModeState(""), KeyboardInputState("French", map[string]string{"German": "DE"})}}.Bar(layout)
 	if got := sampleButton(t, bar, "keybind-mode").Label().Text(); got != "["+i18n.T("bar-keybind-mode-default")+"]" {
 		t.Errorf("keybind-mode in the default submap shows %q, want the default word", got)
 	}
@@ -312,7 +310,7 @@ func TestAModuleWithoutAStateKeepsItsSamples(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.KeybindMode.Format = "[{{ mode }}]"
 	layout := config.BarLayout{Monitor: AllMonitors, Show: true, Center: []config.BarItem{{Module: config.ModuleKeybindMode}}}
-	bar := SampleBar(cfg, treetest.Font(t), layout, compositor.LysWM, KeyboardInputState("German", nil))
+	bar := Sampler{Config: cfg, Font: treetest.Font(t), On: compositor.LysWM, States: []State{KeyboardInputState("German", nil)}}.Bar(layout)
 	if got, want := sampleButton(t, bar, "keybind-mode").Label().Text(), sampleFormatLabel(config.ModuleKeybindMode, "[{{ mode }}]"); got != want || got == "[move]" {
 		t.Errorf("keybind-mode with only a keyboard state shows %q, want its sample %q", got, want)
 	}

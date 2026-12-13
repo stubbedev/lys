@@ -34,7 +34,7 @@ func statusBar(t *testing.T, cfg *config.Config, alone ...config.BarModule) *wid
 	}
 	right = append(right, config.BarItem{Group: &config.BarGroup{Name: config.StatusGroupName, Modules: members}})
 	layout := config.BarLayout{Monitor: "*", Show: true, Left: []config.BarItem{{Module: config.ModuleClock}}, Right: right}
-	return SampleBar(cfg, treetest.Font(t), layout, compositor.Niri)
+	return Sampler{Config: cfg, Font: treetest.Font(t), On: compositor.Niri}.Bar(layout)
 }
 
 // layOut lays bar out at the status bar's size until its layout settles.
@@ -174,7 +174,7 @@ func TestAModuleOnItsOwnKeepsItsOwnSpacing(t *testing.T) {
 func statusLayout(t *testing.T, cfg *config.Config, right ...config.BarItem) *widget.Bar {
 	t.Helper()
 	layout := config.BarLayout{Monitor: AllMonitors, Show: true, Left: []config.BarItem{{Module: config.ModuleClock}}, Right: right}
-	return SampleBar(cfg, treetest.Font(t), layout, compositor.Niri)
+	return Sampler{Config: cfg, Font: treetest.Font(t), On: compositor.Niri}.Bar(layout)
 }
 
 // Status modules a section lists side by side form no group: each sits
