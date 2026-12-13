@@ -697,14 +697,17 @@ func (h *Host) start(r *read) {
 		return
 	}
 	h.reads[key] = r
-	sizes := h.wantedPixmapSizes()
-	follow := h.follows[key] == nil
+	reader := itemReader{conn: h.conn, sizes: h.wantedPixmapSizes()}
+	fetch := h.read
+	if h.follows[key] == nil {
+		fetch = h.followAndRead
+	}
 	base, known := h.store.Get(key)
 	if !known {
 		base, r.want = Item{Bus: bus, Path: path}, everyProperty
 	}
 	h.work.Go(func() {
-		res := h.read(r, base, sizes, follow)
+		res := fetch(r, base, reader)
 		select {
 		case h.results <- res:
 		case <-h.ctx.Done():
@@ -719,23 +722,28 @@ func (h *Host) start(r *read) {
 	})
 }
 
-// read follows the item's signals when follow says so, and fetches what
-// the read asks for of the item over base and the owner of its bus name,
-// which have the read's timeout to answer.
-func (h *Host) read(r *read, base Item, sizes []int, follow bool) reading {
+// followAndRead follows the item's signals, then reads it.
+func (h *Host) followAndRead(r *read, base Item, reader itemReader) reading {
+	follow, err := h.followItem(base.Bus, base.Path)
+	if err != nil {
+		return reading{of: r, bus: base.Bus, path: base.Path, owner: base.Bus, err: err}
+	}
+	res := h.read(r, base, reader)
+	res.follow = follow
+	return res
+}
+
+// read fetches what the read asks for of the item over base and the
+// owner of its bus name, which have the read's timeout to answer.
+func (h *Host) read(r *read, base Item, reader itemReader) reading {
 	bus, path := base.Bus, base.Path
 	res := reading{of: r, bus: bus, path: path, owner: bus}
-	if follow {
-		if res.follow, res.err = h.followItem(bus, path); res.err != nil {
-			return res
-		}
-	}
 	ctx, cancel := context.WithTimeout(h.ctx, r.timeout)
 	defer cancel()
 	if r.discovery {
-		res.item, res.answered, res.err = readServedItem(ctx, h.conn, bus, path, sizes)
+		res.item, res.answered, res.err = reader.servedItem(ctx, bus, path)
 	} else {
-		res.item, res.answered, res.err = readProperties(ctx, h.conn, base, r.want, sizes)
+		res.item, res.answered, res.err = reader.properties(ctx, base, r.want)
 	}
 	if res.err == nil && !strings.HasPrefix(bus, ":") {
 		res.owner, res.err = dbusx.NameOwner(ctx, h.conn, bus)

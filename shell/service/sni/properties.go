@@ -125,26 +125,34 @@ func changedProperties(c dbusx.ChangedProperties) properties {
 	return ps.named(c.Invalidated...)
 }
 
-func readItem(ctx context.Context, conn *dbus.Conn, bus, path string, sizes []int) (*Item, dbus.Sequence, error) {
-	props, answered, err := readAll(ctx, conn, bus, path)
+// itemReader reads items over conn, their icons' pixmaps decoded at
+// sizes.
+type itemReader struct {
+	conn  *dbus.Conn
+	sizes []int
+}
+
+// item reads the item at path on bus whole.
+func (rd itemReader) item(ctx context.Context, bus, path string) (*Item, dbus.Sequence, error) {
+	props, answered, err := readAll(ctx, rd.conn, bus, path)
 	if err != nil {
 		return nil, dbus.NoSequence, err
 	}
-	return itemFrom(bus, path, props, sizes), answered, nil
+	return itemFrom(bus, path, props, rd.sizes), answered, nil
 }
 
-// readServedItem reads the item at path whole, as the orphan scan reads
-// a name nothing has heard of: no more than an item answers its Id, and
+// servedItem reads the item at path whole, as the orphan scan reads a
+// name nothing has heard of: no more than an item answers its Id, and
 // an object that answers none serves no item at all.
-func readServedItem(ctx context.Context, conn *dbus.Conn, bus, path string, sizes []int) (*Item, dbus.Sequence, error) {
-	props, answered, err := readAll(ctx, conn, bus, path)
+func (rd itemReader) servedItem(ctx context.Context, bus, path string) (*Item, dbus.Sequence, error) {
+	props, answered, err := readAll(ctx, rd.conn, bus, path)
 	if err != nil {
 		return nil, dbus.NoSequence, err
 	}
 	if _, served := props[itemProperties[propertyID].name]; !served {
 		return nil, dbus.NoSequence, fmt.Errorf("%s at %s serves no %s", bus, path, ItemIface)
 	}
-	return itemFrom(bus, path, props, sizes), answered, nil
+	return itemFrom(bus, path, props, rd.sizes), answered, nil
 }
 
 // readAll reads every property the object at path holds of the item
@@ -169,11 +177,12 @@ func itemFrom(bus, path string, props map[string]dbus.Variant, sizes []int) *Ite
 	return it
 }
 
-func readProperties(ctx context.Context, conn *dbus.Conn, base Item, want properties, sizes []int) (it *Item, answered dbus.Sequence, err error) {
+// properties reads the wanted properties of the item over base.
+func (rd itemReader) properties(ctx context.Context, base Item, want properties) (it *Item, answered dbus.Sequence, err error) {
 	if want == everyProperty {
-		return readItem(ctx, conn, base.Bus, base.Path, sizes)
+		return rd.item(ctx, base.Bus, base.Path)
 	}
-	obj := conn.Object(base.Bus, dbus.ObjectPath(base.Path))
+	obj := rd.conn.Object(base.Bus, dbus.ObjectPath(base.Path))
 	it = &base
 	answered = dbus.NoSequence
 	for p := range want.each {
@@ -181,23 +190,23 @@ func readProperties(ctx context.Context, conn *dbus.Conn, base Item, want proper
 		call := obj.CallWithContext(ctx, dbusx.PropertiesInterface+".Get", 0, ItemIface, ip.name)
 		var v dbus.Variant
 		if err := call.Store(&v); err != nil && !absent(err) {
-			return readWhole(ctx, conn, base, sizes, fmt.Errorf("%s.Get %s: %w", dbusx.PropertiesInterface, ip.name, err))
+			return rd.whole(ctx, base, fmt.Errorf("%s.Get %s: %w", dbusx.PropertiesInterface, ip.name, err))
 		}
 		if answered == dbus.NoSequence {
 			answered = call.ResponseSequence
 		}
-		ip.set(it, v.Value(), sizes)
+		ip.set(it, v.Value(), rd.sizes)
 	}
 	return it, answered, nil
 }
 
-// readWhole reads the item through GetAll after one of its properties
+// whole reads the item through GetAll after one of its properties
 // failed to read on its own: Electron's items fail a Get of a property
 // they leave out of GetAll with org.freedesktop.DBus.Error.Failed
 // rather than UnknownProperty. Both failures are reported when GetAll
 // fails too.
-func readWhole(ctx context.Context, conn *dbus.Conn, base Item, sizes []int, getErr error) (*Item, dbus.Sequence, error) {
-	it, answered, err := readItem(ctx, conn, base.Bus, base.Path, sizes)
+func (rd itemReader) whole(ctx context.Context, base Item, getErr error) (*Item, dbus.Sequence, error) {
+	it, answered, err := rd.item(ctx, base.Bus, base.Path)
 	if err != nil {
 		return nil, dbus.NoSequence, errors.Join(getErr, err)
 	}

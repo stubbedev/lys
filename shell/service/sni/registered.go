@@ -29,7 +29,7 @@ func Registered(ctx context.Context, conn *dbus.Conn) ([]Item, error) {
 	var errs []error
 	for _, reg := range regs {
 		bus, path := ParseAddress(reg)
-		it, _, err := readItem(ctx, conn, bus, path, nil)
+		it, _, err := itemReader{conn: conn}.item(ctx, bus, path)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("read the tray item %s: %w", reg, err))
 			continue
