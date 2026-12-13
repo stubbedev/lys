@@ -112,13 +112,24 @@ func newJobs(f *Files) *jobs {
 	return &jobs{f: f, panel: panel}
 }
 
+// work is an operation to run: begin starts it as kind, about the
+// file name for the kinds whose messages name one; done hears what
+// undoes it once it succeeded, or stopped after doing some of it;
+// handled, when set, hears an error that was no cancel and says
+// whether it took care of it, else the failure is shown.
+type work struct {
+	kind    kind
+	name    string
+	begin   func(fileops.Observer) task
+	done    func(*fileops.Undo)
+	handled func(error) bool
+}
+
 // job is one operation running: its row in the panel, and what it
 // last reported off the loop.
 type job struct {
+	work
 	js       *jobs
-	kind     kind
-	name     string
-	handled  func(error) bool
 	j        task
 	row      *widget.Box
 	label    *widget.Label
@@ -135,17 +146,13 @@ type job struct {
 // start runs op as k, showing its progress until it ends; done hears
 // what undoes it once it succeeded, or stopped after doing some of it.
 func (js *jobs) start(k kind, op fileops.Op, done func(*fileops.Undo)) {
-	js.run(k, "", func(obs fileops.Observer) task { return fileops.Start(op, obs) }, done, nil)
+	js.run(work{kind: k, begin: func(obs fileops.Observer) task { return fileops.Start(op, obs) }, done: done})
 }
 
-// run runs the task begin starts as k, about the file name for the
-// kinds whose messages name one, showing its progress until it ends;
-// done hears what undoes it once it succeeded, or stopped after doing
-// some of it; handled, when set, hears an error that was no cancel and
-// says whether it took care of it, else the failure is shown.
-func (js *jobs) run(k kind, name string, begin func(fileops.Observer) task, done func(*fileops.Undo), handled func(error) bool) {
+// run runs w, showing its progress until it ends.
+func (js *jobs) run(w work) {
 	f := js.f
-	jb := &job{js: js, kind: k, name: name, handled: handled, stop: make(chan struct{})}
+	jb := &job{work: w, js: js, stop: make(chan struct{})}
 	jb.row = filebrowser.Section(widget.Row, "files-job")
 	jb.label = widget.NewLabel(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), jb.kind.progress(jb.name, fileops.Progress{}), 0)
 	jb.label.SetEllipsize(widget.EllipsizeEnd)
@@ -162,16 +169,16 @@ func (js *jobs) run(k kind, name string, begin func(fileops.Observer) task, done
 	js.panel.Append(jb.row, false)
 	js.panel.SetVisible(true)
 	js.running = append(js.running, jb)
-	jb.j = begin(jb)
+	jb.j = jb.begin(jb)
 	js.wg.Go(func() {
 		undo, err := jb.j.Wait()
-		f.cfg.Host.Invoke(func() { js.finish(jb, undo, err, done) })
+		f.cfg.Host.Invoke(func() { js.finish(jb, undo, err) })
 	})
 }
 
 // finish takes a job's row down and tells how it ended: an error that
 // was no cancel says so, and what can be undone is kept.
-func (js *jobs) finish(jb *job, undo *fileops.Undo, err error, done func(*fileops.Undo)) {
+func (js *jobs) finish(jb *job, undo *fileops.Undo, err error) {
 	jb.closeDialog()
 	js.panel.Remove(jb.row)
 	js.running = slices.DeleteFunc(js.running, func(r *job) bool { return r == jb })
@@ -180,8 +187,8 @@ func (js *jobs) finish(jb *job, undo *fileops.Undo, err error, done func(*fileop
 		log.Printf("files: %v", err)
 		js.f.cfg.Host.Toast(jb.kind.failed(jb.name, err), nil)
 	}
-	if done != nil && (err == nil || undo != nil) {
-		done(undo)
+	if jb.done != nil && (err == nil || undo != nil) {
+		jb.done(undo)
 	}
 }
 

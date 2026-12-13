@@ -117,16 +117,22 @@ func (f *Files) browseWith(a archiveFile) {
 	}
 	root := f.cfg.BrowseDir
 	var private browseFolder
-	f.jobs.run(browsing, a.name(), func(obs fileops.Observer) task {
-		return startTask(func(s *staged) error {
-			var err error
-			private, err = browseInto(s.ctx, root, a, reporter(obs))
-			return err
-		})
-	}, func(*fileops.Undo) {
-		f.browsed = append(f.browsed, private)
-		f.newTab(filepath.Join(private.dir, a.stem()), nil)
-	}, f.passwordRetry(a, f.browseWith))
+	f.jobs.run(work{
+		kind: browsing,
+		name: a.name(),
+		begin: func(obs fileops.Observer) task {
+			return startTask(func(s *staged) error {
+				var err error
+				private, err = browseInto(s.ctx, root, a, reporter(obs))
+				return err
+			})
+		},
+		done: func(*fileops.Undo) {
+			f.browsed = append(f.browsed, private)
+			f.newTab(filepath.Join(private.dir, a.stem()), nil)
+		},
+		handled: f.passwordRetry(a, f.browseWith),
+	})
 }
 
 // browseInto extracts the archive a into the folder of its stem in a
@@ -230,18 +236,23 @@ func (f *Files) extract(path, folder string) { f.extractWith(archiveFile{path: p
 // extracts again with what is given, whatever was written before
 // removed with the job's private folder.
 func (f *Files) extractWith(a archiveFile, folder string) {
-	f.jobs.run(extracting, a.name(), func(obs fileops.Observer) task {
-		return startStaged(filepath.Dir(a.path), obs, func(ctx context.Context, stage string, report func(archive.Progress)) ([]string, error) {
-			into, err := makeFolder(stage, folder)
-			if err != nil {
-				return nil, err
-			}
-			if err := a.extract(ctx, into, report); err != nil {
-				return nil, err
-			}
-			return entryNames(stage)
-		})
-	}, nil, f.passwordRetry(a, func(a archiveFile) { f.extractWith(a, folder) }))
+	f.jobs.run(work{
+		kind: extracting,
+		name: a.name(),
+		begin: func(obs fileops.Observer) task {
+			return startStaged(filepath.Dir(a.path), obs, func(ctx context.Context, stage string, report func(archive.Progress)) ([]string, error) {
+				into, err := makeFolder(stage, folder)
+				if err != nil {
+					return nil, err
+				}
+				if err := a.extract(ctx, into, report); err != nil {
+					return nil, err
+				}
+				return entryNames(stage)
+			})
+		},
+		handled: f.passwordRetry(a, func(a archiveFile) { f.extractWith(a, folder) }),
+	})
 }
 
 // passwordRetry is what an archive's job does on an error: when the
@@ -347,11 +358,11 @@ type compression struct {
 // compress writes the archive c; a name already taken in its folder
 // asks as a conflict.
 func (f *Files) compress(c compression) {
-	f.jobs.run(compressing, c.name, func(obs fileops.Observer) task {
+	f.jobs.run(work{kind: compressing, name: c.name, begin: func(obs fileops.Observer) task {
 		return startStaged(c.dir, obs, func(ctx context.Context, stage string, report func(archive.Progress)) ([]string, error) {
 			return []string{c.name}, c.write(ctx, filepath.Join(stage, c.name), report)
 		})
-	}, nil, nil)
+	}})
 }
 
 // write writes the archive at path.
