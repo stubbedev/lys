@@ -22,8 +22,7 @@ func (fileInfo) Sys() any           { return nil }
 // cache's size directories, in $XDG_CACHE_HOME when it is absolute, else
 // in ~/.cache.
 func TestTheCachePathIsTheMd5OfTheFileURI(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", "/cache")
-	tc, err := cacheFor("/home/user/Photos/me.png", fileInfo{size: 7})
+	tc, err := cacheFor(cacheRootOf(cacheEnv("/cache")), "/home/user/Photos/me.png", fileInfo{size: 7})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,10 +36,14 @@ func TestTheCachePathIsTheMd5OfTheFileURI(t *testing.T) {
 	if tc.mtime != "1700000000" || tc.size != "7" {
 		t.Errorf("Thumb::MTime %s, Thumb::Size %s", tc.mtime, tc.size)
 	}
-	t.Setenv("XDG_CACHE_HOME", "relative")
-	t.Setenv("HOME", "/home/u")
-	if tc, _ := cacheFor("/x.png", fileInfo{}); tc.root != "/home/u/.cache/thumbnails" {
-		t.Errorf("a relative cache home = %s", tc.root)
+	relative := func(name string) string {
+		return map[string]string{"XDG_CACHE_HOME": "relative", "HOME": "/home/u"}[name]
+	}
+	if root := cacheRootOf(relative); root != "/home/u/.cache/thumbnails" {
+		t.Errorf("a relative cache home = %s", root)
+	}
+	if root := cacheRootOf(cacheEnv("")); root != "" {
+		t.Errorf("no cache home = %q, want none", root)
 	}
 }
 

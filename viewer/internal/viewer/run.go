@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/transfer"
 	"github.com/stubbedev/lys/ui/widget"
@@ -65,7 +66,7 @@ func Run(paths []string) error {
 	face := app.FontFallback(typeface)
 	db := mime.System()
 	documents := dochelper.Opener("")
-	sources := preview.Sources{MIME: db, Thumbnails: thumbnail.New(thumbnail.Config{}), Pictures: preview.NewPictures(preview.PictureBudget), Documents: documents}
+	sources := preview.Sources{MIME: db, Thumbnails: thumbnail.New(thumbnail.Defaults(xdg.OS, db)), Pictures: preview.NewPictures(preview.PictureBudget), Documents: documents}
 	h := &host{app: application, db: db, apps: opener.Shared(), spawner: spawn.New(), face: face}
 	defer h.work.Wait()
 	v := New(Config{

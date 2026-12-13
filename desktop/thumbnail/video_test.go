@@ -68,7 +68,6 @@ func failRecorded(t *testing.T, root string) bool {
 // pixels the GPU reads back are the thumbnail's, within the budget,
 // which holds nothing after.
 func TestAGPUVideoIsThumbnailedByItsKeyframe(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	clip := mediaFixture("h264-aac.mp4")
 	src, err := media.OpenFile(clip)
 	if err != nil {
@@ -78,7 +77,7 @@ func TestAGPUVideoIsThumbnailedByItsKeyframe(t *testing.T) {
 	if err := src.Close(); err != nil {
 		t.Fatal(err)
 	}
-	th := New(Config{})
+	th := New(configIn(t.TempDir()))
 	var at time.Duration
 	frames := greenFrames(image.Pt(info.Width, info.Height), &at)
 	th.core.frames = frames
@@ -132,8 +131,7 @@ func TestAGPUVideoWithoutAKeyframeSaysWhy(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cache := t.TempDir()
-			t.Setenv("XDG_CACHE_HOME", cache)
-			th := New(Config{RunTimeout: 50 * time.Millisecond})
+			th := New(configIn(cache).timeout(50 * time.Millisecond))
 			th.core.frames = c.frames
 			_, err := square(t, th, clip, "video/mp4", NormalPx)
 			for _, want := range c.want {

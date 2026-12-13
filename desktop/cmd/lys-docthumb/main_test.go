@@ -16,9 +16,11 @@ import (
 
 	"github.com/stubbedev/lys/lib/buildtest"
 	"github.com/stubbedev/lys/lib/testhome"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 )
 
@@ -159,7 +161,7 @@ func TestTheHelperRefusesABadRequest(t *testing.T) {
 // EPUBs, and its failures reach the caller as their errors.
 func TestTheThumbnailerRunsTheHelper(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	th := thumbnail.New(thumbnail.Config{DocumentHelper: helperPath})
+	th := thumbnail.New(helperConfig())
 	for _, c := range []struct{ file, mimeType string }{{"cairo.pdf", "application/pdf"}, {"blocks.epub", "application/epub+zip"}} {
 		img, err := th.Image(context.Background(), fixture(c.file), c.mimeType, 128)
 		if err != nil {
@@ -338,7 +340,7 @@ func TestTheHelperDecodesAPhotoshopDocument(t *testing.T) {
 		t.Errorf("a damaged document = %v, want ErrDamaged", err)
 	}
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	th := thumbnail.New(thumbnail.Config{DocumentHelper: helperPath})
+	th := thumbnail.New(helperConfig())
 	thumb, err := th.Image(ctx, psd, "image/vnd.adobe.photoshop", 64)
 	if err != nil {
 		t.Fatalf("the thumbnail: %v", err)
@@ -414,7 +416,7 @@ func TestTheThumbnailerRunsTheHelperForAModel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	th := thumbnail.New(thumbnail.Config{DocumentHelper: helperPath})
+	th := thumbnail.New(helperConfig())
 	img, err := th.Image(context.Background(), tri, "model/obj", 64)
 	if err != nil {
 		t.Fatalf("the thumbnail of a model: %v", err)
@@ -425,4 +427,10 @@ func TestTheThumbnailerRunsTheHelperForAModel(t *testing.T) {
 	if _, err := th.Image(context.Background(), damaged, "model/obj", 64); !errors.Is(err, dochelper.ErrDamaged) {
 		t.Errorf("the thumbnail of a damaged model = %v, want ErrDamaged", err)
 	}
+}
+
+func helperConfig() thumbnail.Config {
+	cfg := thumbnail.Defaults(xdg.OS, mime.System())
+	cfg.DocumentHelper = helperPath
+	return cfg
 }

@@ -227,7 +227,7 @@ func TestCloseFreesThumbnailsMadeAfterTheLoopEnded(t *testing.T) {
 func holdBudget(t *testing.T, hs *harness) (budget *thumbnail.Budget, release func()) {
 	t.Helper()
 	budget = thumbnail.NewBudget(thumbnail.DecodeBudget)
-	hs.c.thumbnailer = thumbnail.New(thumbnail.Config{Budget: budget})
+	hs.c.thumbnailer = thumbnail.New(withBudget(hostThumbnails(), budget))
 	release, err := budget.Acquire(context.Background(), budget.Total())
 	if err != nil {
 		t.Fatal(err)
@@ -356,4 +356,9 @@ func TestScrollingThroughAFolderKeepsItsThumbnailsWithinTheBudget(t *testing.T) 
 	if got := hs.heldPictures(); got < shown || shown == 0 {
 		t.Errorf("back at the top %d rows draw a held thumbnail, want all %d in view", got, shown)
 	}
+}
+
+func withBudget(cfg thumbnail.Config, budget *thumbnail.Budget) thumbnail.Config {
+	cfg.Budget = budget
+	return cfg
 }

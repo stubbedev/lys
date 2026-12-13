@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/exif"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -234,7 +235,7 @@ func TestAVideoStopsDecodingWhenThePreviewCloses(t *testing.T) {
 func TestAFileFallsBackToItsThumbnailThenItsIcon(t *testing.T) {
 	h := newHarness(t)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: thumbnailtest.Helper(t, thumbnailtest.Page)})
+	h.src.Thumbnails = helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Page), mime.System())
 	dir := t.TempDir()
 	doc := writeFile(t, filepath.Join(dir, "paper.pdf"), []byte("%PDF-1.4"))
 	thing := writeFile(t, filepath.Join(dir, "blob.thing"), []byte{1, 2, 3})
@@ -596,4 +597,10 @@ func TestFitRefitsWhatShows(t *testing.T) {
 	if b := treetest.All[*widget.ImageView](v.Root())[0].Bounds(); b.W != 200 || b.H != 50 {
 		t.Errorf("the picture loaded after Fit shows at %dx%d, want 200x50", b.W, b.H)
 	}
+}
+
+func helperThumbnails(helper string, db *mime.Database) *thumbnail.Thumbnailer {
+	cfg := thumbnail.Defaults(xdg.OS, db)
+	cfg.DocumentHelper = helper
+	return thumbnail.New(cfg)
 }

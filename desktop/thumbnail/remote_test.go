@@ -14,8 +14,7 @@ import (
 // nothing fetched, until the file is modified; a fetch that fails is
 // no thumbnail and records no failure.
 func TestARemoteFileIsFetchedOnlyToMakeItsThumbnail(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	th := New(Config{})
+	th := New(configIn(t.TempDir()))
 	ctx := context.Background()
 	local := photo(t, 40, 20)
 	fetched := 0
@@ -58,7 +57,7 @@ func TestARemoteFileIsFetchedOnlyToMakeItsThumbnail(t *testing.T) {
 	if fetched != 3 {
 		t.Errorf("a failed fetch was recorded: %d fetches, want both tried", fetched)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(os.Getenv("XDG_CACHE_HOME"), "thumbnails", "fail", software)); len(entries) != 0 {
+	if entries, _ := os.ReadDir(filepath.Join(th.core.cacheRoot, "fail", software)); len(entries) != 0 {
 		t.Errorf("the failed fetches left %d fail records", len(entries))
 	}
 	if live := th.Live(); live != 0 {

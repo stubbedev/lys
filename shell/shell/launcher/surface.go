@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -248,7 +249,7 @@ func New(d Deps) *Surface {
 	if d.ShowItem == nil {
 		d.ShowItem = engine.ShowItem
 	}
-	s := &Surface{d: d, sel: -1, sources: search.NewSources(d.WatchFiles, d.Now), thumbs: thumbnail.New(thumbnail.Config{}), pictures: preview.NewPictures(preview.PictureBudget)}
+	s := &Surface{d: d, sel: -1, sources: search.NewSources(d.WatchFiles, d.Now), thumbs: thumbnail.New(thumbnail.Defaults(xdg.OS, mime.System())), pictures: preview.NewPictures(preview.PictureBudget)}
 	s.spawn = s.work.Go
 	s.lookWindows = d.QuickLook.On(s.lookOutput)
 	s.files.open, s.files.home, s.files.getenv = d.OpenFileIndex, d.Home, d.Getenv

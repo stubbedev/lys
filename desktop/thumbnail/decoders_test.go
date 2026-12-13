@@ -73,9 +73,8 @@ func isBlue(c color.RGBA) bool { return c.B > 150 && c.R < 100 }
 // a 40x20 picture stored turned a quarter (RightTop) shows 20x40, the
 // stored left half on top, and its shown size is the source's.
 func TestAPictureIsThumbnailedUpright(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	path := orientedPNG(t, 40, 20, exif.RightTop)
-	th := New(Config{})
+	th := New(configIn(t.TempDir()))
 	decodes := countDecodes(th)
 	got, size, err := th.Fit(context.Background(), path, "image/png", 128, 128)
 	if err != nil {
@@ -140,9 +139,8 @@ func y4mVideo(t *testing.T, w, h, frames int) string {
 // A video's thumbnail is a frame a tenth into it, decoded in process:
 // past the black first frame of a ten-frame clip, the red second.
 func TestAVideoIsThumbnailedByItsFrame(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	clip := y4mVideo(t, 64, 32, 10)
-	th := New(Config{})
+	th := New(configIn(t.TempDir()))
 	img, err := th.Image(context.Background(), clip, "video/x-yuv4mpeg", NormalPx)
 	if err != nil {
 		t.Fatal(err)
@@ -164,8 +162,7 @@ func TestAVideoIsThumbnailedByItsFrame(t *testing.T) {
 // nothing of.
 func TestNoDecoderIsADefinedReason(t *testing.T) {
 	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
-	th := New(Config{})
+	th := New(configIn(cache))
 	th.core.frames = failingFrames(fmt.Errorf("media: H.264 in clip.mp4: %w", gpu.ErrNoVideoDecoder))
 	for _, c := range []struct {
 		name, path, mimeType string

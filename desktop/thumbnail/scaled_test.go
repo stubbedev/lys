@@ -40,10 +40,9 @@ func bigPhoto(t *testing.T, w, h int) string {
 // fraction of the photo's pixels on the heap, frees what it decoded,
 // and the cached thumbnail fills its size and names the photo's own.
 func TestAJPEGThumbnailDecodesScaledOffTheHeap(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	const w, h = 4000, 3000
 	path := bigPhoto(t, w, h)
-	th := New(Config{})
+	th := New(configIn(t.TempDir()))
 	var got image.Point
 	var err error
 	heap := testbuild.Allocated(func() { got, err = square(t, th, path, "image/jpeg", 96) }).Bytes

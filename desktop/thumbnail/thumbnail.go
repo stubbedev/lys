@@ -80,19 +80,29 @@ type Raster struct {
 	pix   memory.Slice[byte]
 }
 
-// Config is what a Thumbnailer shares, how long lys-docthumb runs (and
-// a video's frame decodes on the GPU) and where it is installed. A nil
-// Budget is one of DecodeBudget bytes of its own, a zero RunTimeout
-// DefaultRunTimeout, and an empty DocumentHelper the running program's
-// lys-docthumb as dochelper.Beside finds it, next to the program or in
-// <prefix>/libexec/<program>/; a DocumentHelper must be an absolute
-// path to a file called dochelper.Program. MIME is the database whose
-// lineage says which types are documents, nil for the system's.
+// Config is what a Thumbnailer runs with: the decode budget it shares,
+// how long lys-docthumb runs (and a video's frame decodes on the GPU),
+// where lys-docthumb is installed, the database whose lineage says which
+// types are documents, and the environment whose cache home holds the
+// freedesktop thumbnail cache and whose GPU decodes video. An empty
+// DocumentHelper is the running program's lys-docthumb as
+// dochelper.Beside finds it, next to the program or in
+// <prefix>/libexec/<program>/; a set one must be an absolute path to a
+// file called dochelper.Program. Every other field must be set; Defaults
+// makes one.
 type Config struct {
 	Budget         *Budget
 	RunTimeout     time.Duration
 	DocumentHelper string
 	MIME           *mime.Database
+	Env            xdg.Env
+}
+
+// Defaults is the Config of a session with env and db: a budget of
+// DecodeBudget bytes of its own, DefaultRunTimeout, and the running
+// program's lys-docthumb.
+func Defaults(env xdg.Env, db *mime.Database) Config {
+	return Config{Budget: NewBudget(DecodeBudget), RunTimeout: DefaultRunTimeout, MIME: db, Env: env}
 }
 
 // Thumbnailer makes thumbnails off the loop: at most Workers at once,
@@ -116,27 +126,33 @@ type core struct {
 	store      func(path string, data []byte) error
 	runTimeout time.Duration
 	mime       *mime.Database
-	documents  func() (docHelper, error)
-	frames     keyframes
+	// cacheRoot is the freedesktop thumbnail cache, "" when the
+	// environment names no cache home.
+	cacheRoot string
+	documents func() (docHelper, error)
+	frames    keyframes
 }
 
 // New is a Thumbnailer as cfg says, finding lys-docthumb on first use.
 // Without it documents have no thumbnail (ErrNoHelper), and why is
-// logged once.
+// logged once. A cfg missing a field it must have panics.
 func New(cfg Config) *Thumbnailer {
-	if cfg.Budget == nil {
-		cfg.Budget = NewBudget(DecodeBudget)
+	switch {
+	case cfg.Budget == nil:
+		panic("thumbnail: a Thumbnailer needs a decode budget")
+	case cfg.RunTimeout <= 0:
+		panic(fmt.Sprintf("thumbnail: a Thumbnailer needs a positive run timeout, not %v", cfg.RunTimeout))
+	case cfg.MIME == nil:
+		panic("thumbnail: a Thumbnailer needs a MIME database")
+	case cfg.Env == nil:
+		panic("thumbnail: a Thumbnailer needs an environment")
 	}
-	if cfg.RunTimeout == 0 {
-		cfg.RunTimeout = DefaultRunTimeout
-	}
-	if cfg.MIME == nil {
-		cfg.MIME = mime.System()
-	}
+	env := cfg.Env
 	c := &core{
 		workers: make(chan struct{}, Workers), budget: cfg.Budget,
 		store: storeThumbnail, runTimeout: cfg.RunTimeout, mime: cfg.MIME,
-		frames: newGPUWorker(func() (*gpu.Device, error) { return gpu.Open(xdg.OS) }, gpuIdle),
+		cacheRoot: cacheRootOf(env),
+		frames:    newGPUWorker(func() (*gpu.Device, error) { return gpu.Open(env) }, gpuIdle),
 	}
 	c.decode = func(ctx context.Context, path string, side int) (imagedecode.Scaled, error) {
 		return imagedecode.OpenAtLeast(ctx, &c.decodes, path, side)
@@ -278,7 +294,7 @@ func (th *Thumbnailer) source(ctx context.Context, path, mimeType string, px int
 	if err != nil {
 		return source{}, err
 	}
-	tc, err := cacheFor(path, info)
+	tc, err := cacheFor(th.core.cacheRoot, path, info)
 	if err != nil {
 		return source{}, err
 	}
@@ -302,7 +318,7 @@ type Remote struct {
 func (th *Thumbnailer) SquareRemote(ctx context.Context, r Remote, mimeType string, px int) (Raster, error) {
 	var out Raster
 	err := th.withWorker(ctx, func() error {
-		src, err := th.sourceIn(ctx, cacheOf(r.URI, r.Modified, r.Size), mimeType, px, func() (string, os.FileInfo, error) {
+		src, err := th.sourceIn(ctx, cacheOf(th.core.cacheRoot, r.URI, r.Modified, r.Size), mimeType, px, func() (string, os.FileInfo, error) {
 			path, err := r.Fetch(ctx)
 			if err != nil {
 				return "", nil, err

@@ -15,7 +15,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
 	"github.com/stubbedev/lys/desktop/imagedecode/imagedecodetest"
-	"github.com/stubbedev/lys/desktop/thumbnail"
 )
 
 // A Photoshop document shows as a picture, its merged pixels decoded by
@@ -30,7 +29,7 @@ func TestAPhotoshopDocumentShowsAsAPictureTheHelperDecodes(t *testing.T) {
 	psd := writeFile(t, filepath.Join(dir, "art.psd"), imagedecodetest.PSD(img, imagedecodetest.PSDOptions{Mode: imagedecodetest.PSDRGB, Depth: 8, Compression: imagedecodetest.PSDRLE, Alpha: true}))
 	png := writeFile(t, filepath.Join(dir, "plain.png"), pngData(t, gradient(8, 8)))
 	damaged := writeFile(t, filepath.Join(dir, "damaged.psd"), []byte("8BPS\x00\x01 nothing more"))
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	v := h.view(nil)
 	h.show(v, psd)
 	if v.Renderer() != Image || v.Shape().Size != image.Pt(37, 11) {
@@ -82,7 +81,7 @@ func TestAPictureTheHelperDecodesLivesOffTheHeap(t *testing.T) {
 	conf.WriteString("</fontconfig>\n")
 	t.Setenv("FONTCONFIG_FILE", writeFile(t, filepath.Join(t.TempDir(), "fonts.conf"), []byte(conf.String())))
 	h := newHarness(t)
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	psd := writeFile(t, filepath.Join(t.TempDir(), "big.psd"), imagedecodetest.PSD(imagedecodetest.Gradient(1024, 1024), imagedecodetest.PSDOptions{Mode: imagedecodetest.PSDRGB, Depth: 8, Compression: imagedecodetest.PSDRLE}))
 	var c Content
 	got := testbuild.Allocated(func() { c = Load(context.Background(), h.src, Request{Path: psd}) }).Bytes
@@ -105,7 +104,7 @@ func TestAPictureTheHelperDecodesLivesOffTheHeap(t *testing.T) {
 // carries, which lys-docthumb finds and decodes.
 func TestACameraRawFileShowsAsItsPicture(t *testing.T) {
 	h := newHarness(t)
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	cr2 := writeFile(t, filepath.Join(t.TempDir(), "photo.cr2"), imagedecodetest.TIFFRaw("II*\x00", &imagedecodetest.RawIFD{
 		Compression: 6, Strip: imagedecodetest.JPEG(48, 32, color.NRGBA{200, 40, 40, 255}),
 		Next: &imagedecodetest.RawIFD{JPEG: imagedecodetest.JPEG(12, 8, color.NRGBA{40, 40, 200, 255})},
@@ -121,7 +120,7 @@ func TestACameraRawFileShowsAsItsPicture(t *testing.T) {
 // lys-docthumb decodes.
 func TestAnIconShowsItsLargestPicture(t *testing.T) {
 	h := newHarness(t)
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	dir := t.TempDir()
 	rgb, mask := imagedecodetest.ICNSRLE(imagedecodetest.Gradient(128, 128))
 	for name, data := range map[string][]byte{
@@ -144,7 +143,7 @@ func TestAnIconShowsItsLargestPicture(t *testing.T) {
 // lys-docthumb.
 func TestAHighDynamicRangePictureShows(t *testing.T) {
 	h := newHarness(t)
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	dir := t.TempDir()
 	light := make([]imagedecodetest.HDRPixel, 40*24)
 	for i := range light {
@@ -167,7 +166,7 @@ func TestAHighDynamicRangePictureShows(t *testing.T) {
 // lys-docthumb decodes.
 func TestAJPEG2000PictureShows(t *testing.T) {
 	h := newHarness(t)
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	dir := t.TempDir()
 	img := imagedecodetest.Gradient(40, 24)
 	comps := make([][]int, 3)
@@ -194,7 +193,7 @@ func TestAJPEG2000PictureShows(t *testing.T) {
 // lys-docthumb decodes.
 func TestADirectDrawSurfaceShows(t *testing.T) {
 	h := newHarness(t)
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	block := []byte{0, 0xf8, 0x1f, 0, 0x1b, 0x1b, 0x1b, 0x1b}
 	var blocks []byte
 	for range 10 * 6 {
@@ -213,7 +212,7 @@ func TestADirectDrawSurfaceShows(t *testing.T) {
 // not show as a picture.
 func TestAKhronosOrPowerVRTextureShows(t *testing.T) {
 	h := newHarness(t)
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	dir := t.TempDir()
 	block := []byte{0x82, 0x41, 0x23, 0x4f, 0x9a, 0xbc, 0xde, 0xf0}
 	var blocks []byte
@@ -242,7 +241,7 @@ func TestAKhronosOrPowerVRTextureShows(t *testing.T) {
 // ASTC and PVRTC textures in a PowerVR container.
 func TestAnASTCOrPVRTCTextureShows(t *testing.T) {
 	h := newHarness(t)
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	dir := t.TempDir()
 	void := []byte{0xfc, 0xfd, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x80, 0x00, 0x00, 0xff, 0xff}
 	var astc, pvrtc []byte
@@ -272,7 +271,7 @@ func TestAnASTCOrPVRTCTextureShows(t *testing.T) {
 // decodes: QOI, SGI, PCX, X pixmaps and X bitmaps.
 func TestASmallFormatPictureShows(t *testing.T) {
 	h := newHarness(t)
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	dir := t.TempDir()
 	img := imagedecodetest.Gradient(40, 24)
 	plane := make([]uint16, 40*24)
@@ -304,7 +303,7 @@ func TestASmallFormatPictureShows(t *testing.T) {
 // the smaller preview it carries.
 func TestADNGShowsItsDevelopedPicture(t *testing.T) {
 	h := newHarness(t)
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	samples := make([]uint16, 40*24)
 	for i := range samples {
 		samples[i] = uint16(256 + i%40*50)
@@ -336,7 +335,7 @@ func TestAPictureOfATableProfileShowsAsTheHelperConvertsIt(t *testing.T) {
 	tablePNG := writeFile(t, filepath.Join(dir, "table.png"), imagedecodetest.PNGWithICC(pic, icctest.Profile("RGB ", "Lab ", icctest.Tag{Sig: "A2B0", Body: table.Lut16()})))
 	c := icctest.SRGBColorants
 	matrixPNG := writeFile(t, filepath.Join(dir, "matrix.png"), imagedecodetest.PNGWithICC(pic, icctest.Profile("RGB ", "XYZ ", icctest.Shaper(c[0], c[1], c[2], icctest.Gamma(1.8))...)))
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	v := h.view(nil)
 	h.show(v, tablePNG)
 	if v.Renderer() != Image {
@@ -382,7 +381,7 @@ func TestPicturesOnlyTheHelperShowsShowThroughIt(t *testing.T) {
 	turned := writeFile(t, filepath.Join(dir, "turned.jpg"), imagedecodetest.AfterSOI(imagedecodetest.OrientedJPEG(t, pic, 6), imagedecodetest.ICCSegments(tableProfile, 1000)...))
 	c := icctest.SRGBColorants
 	damaged := writeFile(t, filepath.Join(dir, "damaged.png"), imagedecodetest.PNGWithICC(pic, icctest.Profile("RGB ", "XYZ ", icctest.Shaper(c[0], c[1], c[2], icctest.Gamma(1.8))...)[:200]))
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	v := h.view(func(c *Config) { c.Open = func(string) {} })
 	v.ShowPicture(Memory{Name: "copied", Read: func() ([]byte, error) { return tablePNG, nil }})
 	h.until("the picture in memory", func() bool { return v.Renderer() != Loading })

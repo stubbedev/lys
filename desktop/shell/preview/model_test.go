@@ -16,7 +16,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/desktop/dochelper/dochelpertest"
-	"github.com/stubbedev/lys/desktop/thumbnail"
 )
 
 // modelUSDA is a USDA layer of one red triangle, two units wide and one
@@ -76,7 +75,7 @@ func usdzOf(t *testing.T, name string, layer []byte) []byte {
 // the format or not.
 func TestA3DModelShowsAsThePictureTheHelperDraws(t *testing.T) {
 	h := newHarness(t)
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	dir := t.TempDir()
 	for name, data := range map[string][]byte{
 		"tri.obj":  []byte("v -1 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"),
@@ -105,7 +104,7 @@ func TestA3DModelShowsAsThePictureTheHelperDraws(t *testing.T) {
 // does not show.
 func TestA3DModelThatDoesNotReadSaysSo(t *testing.T) {
 	h := newHarness(t)
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	dir := t.TempDir()
 	for name, data := range map[string][]byte{
 		"broken.obj":  []byte("v 0 0 0\nf 1 2 3\n"),
@@ -142,7 +141,7 @@ func TestModelTypesShowAsPictures(t *testing.T) {
 // the bytes a model may be read from.
 func TestA3DModelPastTheHelpersLimitsSaysSo(t *testing.T) {
 	h := newHarness(t)
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	var b bytes.Buffer
 	z := zip.NewWriter(&b)
 	w, err := z.CreateRaw(&zip.FileHeader{Name: "huge.usda", Method: zip.Deflate, CompressedSize64: 4, UncompressedSize64: 3 << 30})
@@ -172,7 +171,7 @@ func TestA3DModelPastTheHelpersLimitsSaysSo(t *testing.T) {
 // picture that is no model.
 func TestA3DModelTurnsAsItIsDragged(t *testing.T) {
 	h := newHarness(t)
-	h.src.Thumbnails = thumbnail.New(thumbnail.Config{DocumentHelper: dochelpertest.Installed(t), MIME: h.src.MIME})
+	h.src.Thumbnails = helperThumbnails(dochelpertest.Installed(t), h.src.MIME)
 	var obj strings.Builder
 	for _, x := range []float64{-3, 3} {
 		for _, y := range []float64{-0.5, 0.5} {

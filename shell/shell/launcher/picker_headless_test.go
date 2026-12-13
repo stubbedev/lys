@@ -12,9 +12,11 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/app"
 
 	"github.com/stubbedev/lys/shell/internal/apptest"
@@ -69,7 +71,7 @@ func TestHeadlessPickerPreviewsAndReadsItsThumbnailsBack(t *testing.T) {
 		images = append(images, path)
 	}
 	t.Setenv("XDG_CACHE_HOME", dir)
-	walls := &headlessWalls{images: images, thumbs: thumbnail.New(thumbnail.Config{})}
+	walls := &headlessWalls{images: images, thumbs: thumbnail.New(thumbnail.Defaults(xdg.OS, mime.System()))}
 	cfg := config.Defaults()
 	sheet := apptheme.New(cfg).Sheet
 	a := apptest.Run(t)

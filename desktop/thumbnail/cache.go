@@ -56,27 +56,33 @@ type thumbCache struct {
 	root, name, uri, mtime, size string
 }
 
-// cacheFor is path's place in the cache as info describes it.
-func cacheFor(path string, info os.FileInfo) (thumbCache, error) {
+// cacheRootOf is the freedesktop thumbnail cache under env's cache
+// home, "" when it names none.
+func cacheRootOf(env xdg.Env) string {
+	cache, ok := env.CacheHome()
+	if !ok {
+		return ""
+	}
+	return filepath.Join(cache, "thumbnails")
+}
+
+// cacheFor is path's place in the cache at root as info describes it.
+func cacheFor(root, path string, info os.FileInfo) (thumbCache, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return thumbCache{}, err
 	}
-	return cacheOf(fileuri.FromPath(abs), info.ModTime(), info.Size()), nil
+	return cacheOf(root, fileuri.FromPath(abs), info.ModTime(), info.Size()), nil
 }
 
-// cacheOf is the place in the cache of the file at uri, modified at
-// mtime and size bytes long.
-func cacheOf(uri string, mtime time.Time, size int64) thumbCache {
+// cacheOf is the place in the cache at root of the file at uri,
+// modified at mtime and size bytes long.
+func cacheOf(root, uri string, mtime time.Time, size int64) thumbCache {
 	sum := md5.Sum([]byte(uri)) //nolint:gosec // the spec's naming, not a security use
-	tc := thumbCache{
-		name: hex.EncodeToString(sum[:]) + ".png", uri: uri,
+	return thumbCache{
+		root: root, name: hex.EncodeToString(sum[:]) + ".png", uri: uri,
 		mtime: strconv.FormatInt(mtime.Unix(), 10), size: strconv.FormatInt(size, 10),
 	}
-	if cache, ok := xdg.OS.CacheHome(); ok {
-		tc.root = filepath.Join(cache, "thumbnails")
-	}
-	return tc
 }
 
 // path is the thumbnail's path in the size directory dir.

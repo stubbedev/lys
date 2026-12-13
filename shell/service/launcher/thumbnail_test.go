@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // testTypes is a MIME database that knows PDFs by name.
@@ -59,7 +60,7 @@ func TestGenerateDecodesAPictureAndCaches(t *testing.T) {
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache)
 	file := writeTemp(t, "pic.png", pngOf(t, 40, 30))
-	thumbs := NewThumbnailer(thumbnail.New(thumbnail.Config{}), testTypes(t))
+	thumbs := NewThumbnailer(thumbnail.New(thumbnail.Defaults(xdg.OS, mime.System())), testTypes(t))
 	out, ok := thumbs.Generate(context.Background(), file)
 	if !ok || filepath.Dir(out) != filepath.Join(cache, "thumbnails", "normal") {
 		t.Fatalf("generate = %q %v", out, ok)
@@ -98,7 +99,7 @@ func TestGenerateDecodesAPictureAndCaches(t *testing.T) {
 func TestGenerateRunsTheDocumentHelper(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	doc := writeTemp(t, "paper.pdf", []byte("%PDF-1.4\x00\x01"))
-	files := thumbnail.New(thumbnail.Config{DocumentHelper: thumbnailtest.Helper(t, thumbnailtest.Page)})
+	files := helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Page))
 	out, ok := NewThumbnailer(files, testTypes(t)).Generate(ctx, doc)
 	if !ok {
 		t.Fatal("the PDF got no thumbnail from lys-docthumb")
@@ -107,7 +108,7 @@ func TestGenerateRunsTheDocumentHelper(t *testing.T) {
 		t.Errorf("the PDF's thumbnail is %v, want the helper's page fitted to %d", got, thumbnail.NormalPx)
 	}
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	if _, ok := NewThumbnailer(thumbnail.New(thumbnail.Config{}), testTypes(t)).Generate(ctx, doc); ok {
+	if _, ok := NewThumbnailer(thumbnail.New(thumbnail.Defaults(xdg.OS, mime.System())), testTypes(t)).Generate(ctx, doc); ok {
 		t.Error("a PDF got a thumbnail without lys-docthumb")
 	}
 }
@@ -118,14 +119,14 @@ func TestAFailedThumbnailIsNotRetried(t *testing.T) {
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache)
 	doc := writeTemp(t, "paper.pdf", []byte("%PDF-1.4\x00\x01"))
-	failing := thumbnail.New(thumbnail.Config{DocumentHelper: thumbnailtest.Helper(t, thumbnailtest.Fail)})
+	failing := helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Fail))
 	if _, ok := NewThumbnailer(failing, testTypes(t)).Generate(ctx, doc); ok {
 		t.Fatal("a failing helper made a thumbnail")
 	}
 	if failed, err := os.ReadDir(filepath.Join(cache, "thumbnails", "fail", "lys-shell")); err != nil || len(failed) != 1 {
 		t.Fatalf("the failing helper left %d fail records (%v), want one", len(failed), err)
 	}
-	working := thumbnail.New(thumbnail.Config{DocumentHelper: thumbnailtest.Helper(t, thumbnailtest.Page)})
+	working := helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Page))
 	if _, ok := NewThumbnailer(working, testTypes(t)).Generate(ctx, doc); ok {
 		t.Error("a file that failed ran the helper again")
 	}
@@ -135,4 +136,10 @@ func TestAFileWithNoThumbnailStillHasAnIconName(t *testing.T) {
 	if MimeIcon("/tmp/notes.txt") == "" {
 		t.Error("a mime icon must never be empty")
 	}
+}
+
+func helperThumbnails(helper string) *thumbnail.Thumbnailer {
+	cfg := thumbnail.Defaults(xdg.OS, mime.System())
+	cfg.DocumentHelper = helper
+	return thumbnail.New(cfg)
 }

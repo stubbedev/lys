@@ -60,12 +60,11 @@ func countDecodes(th *Thumbnailer) *atomic.Int32 {
 // lys-docthumb is the fake doing mode.
 func pdfWith(t *testing.T, mode string) (string, *Thumbnailer) {
 	t.Helper()
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	doc := filepath.Join(t.TempDir(), "paper.pdf")
 	if err := os.WriteFile(doc, []byte("%PDF-1.4"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return doc, New(Config{DocumentHelper: thumbnailtest.Helper(t, mode)})
+	return doc, New(configIn(t.TempDir()).helper(thumbnailtest.Helper(t, mode)))
 }
 
 // switchHelper makes the lys-docthumb th runs the fake doing mode.
@@ -93,7 +92,6 @@ func square(t *testing.T, th *Thumbnailer, path, mimeType string, px int) (image
 }
 
 func TestSquareIsACentreCroppedSquare(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	src := image.NewRGBA(image.Rect(0, 0, 16, 8))
 	for y := range 8 {
 		for x := range 16 {
@@ -106,7 +104,7 @@ func TestSquareIsACentreCroppedSquare(t *testing.T) {
 	}
 	path := filepath.Join(t.TempDir(), "t.png")
 	writeImage(t, path, src)
-	th := New(Config{})
+	th := New(configIn(t.TempDir()))
 	ctx := context.Background()
 	got, err := th.Square(ctx, path, "", 24)
 	if err != nil {
@@ -141,8 +139,7 @@ func TestSquareIsACentreCroppedSquare(t *testing.T) {
 // costs a stat); one at the size is decoded.
 func TestAnOversizedSourceIsRefused(t *testing.T) {
 	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
-	th := New(Config{})
+	th := New(configIn(cache))
 	decodes := countDecodes(th)
 	big := filepath.Join(t.TempDir(), "big.png")
 	if err := os.WriteFile(big, nil, 0o600); err != nil {
@@ -177,7 +174,6 @@ func TestAnOversizedSourceIsRefused(t *testing.T) {
 // decoded at a scale-down of its coefficients, it differs from the full
 // decode's by no more than the transform rounds.
 func TestSquareMatchesTheFullDecode(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	src := image.NewRGBA(image.Rect(0, 0, 600, 400))
 	for y := range 400 {
 		for x := range 600 {
@@ -199,7 +195,7 @@ func TestSquareMatchesTheFullDecode(t *testing.T) {
 	want := image.NewRGBA(image.Rect(0, 0, 96, 96))
 	draw.ApproxBiLinear.Scale(want, want.Bounds(), decoded, image.Rect(100, 0, 500, 400), draw.Src, nil)
 
-	th := New(Config{})
+	th := New(configIn(t.TempDir()))
 	got, err := th.Square(context.Background(), path, "", 96)
 	if err != nil {
 		t.Fatal(err)
@@ -255,9 +251,8 @@ func TestDecodesRasterImagesByExtension(t *testing.T) {
 // it is decoded and written anew.
 func TestACachedThumbnailIsReusedAndAnOutdatedOneRemade(t *testing.T) {
 	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
 	path := photo(t, 400, 300)
-	th := New(Config{})
+	th := New(configIn(cache))
 	decodes := countDecodes(th)
 	file, err := th.File(context.Background(), path, "", NormalPx)
 	if err != nil {
@@ -267,7 +262,7 @@ func TestACachedThumbnailIsReusedAndAnOutdatedOneRemade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tc, err := cacheFor(path, info)
+	tc, err := cacheFor(th.core.cacheRoot, path, info)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +330,6 @@ func TestACachedThumbnailIsReusedAndAnOutdatedOneRemade(t *testing.T) {
 // whatever made it; a stale one is no thumbnail.
 func TestThumbnailFromTheCache(t *testing.T) {
 	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
 	doc := filepath.Join(t.TempDir(), "report.pdf")
 	if err := os.WriteFile(doc, []byte("%PDF"), 0o600); err != nil {
 		t.Fatal(err)
@@ -344,7 +338,7 @@ func TestThumbnailFromTheCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tc, err := cacheFor(doc, info)
+	tc, err := cacheFor(cacheRootOf(cacheEnv(cache)), doc, info)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,7 +354,7 @@ func TestThumbnailFromTheCache(t *testing.T) {
 		}
 	}
 	put(info.ModTime().Unix())
-	th := New(Config{})
+	th := New(configIn(cache))
 	if size, err := square(t, th, doc, "", 48); err != nil || size.X != 48 {
 		t.Errorf("a cached thumbnail = %v, %v", size, err)
 	}
@@ -403,7 +397,7 @@ func TestAFailingHelperIsNotRetried(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			tc, err := cacheFor(doc, info)
+			tc, err := cacheFor(th.core.cacheRoot, doc, info)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -444,7 +438,7 @@ func TestNothingToThumbnailWithRecordsNoFailure(t *testing.T) {
 func TestHelperOutputWaitsForTheBudget(t *testing.T) {
 	doc, _ := pdfWith(t, thumbnailtest.Page)
 	budget := NewBudget(DecodeBudget)
-	th := New(Config{Budget: budget, DocumentHelper: thumbnailtest.Helper(t, thumbnailtest.Page)})
+	th := New(configIn(t.TempDir()).budget(budget).helper(thumbnailtest.Helper(t, thumbnailtest.Page)))
 	release, err := budget.Acquire(context.Background(), budget.Total())
 	if err != nil {
 		t.Fatal(err)
@@ -504,10 +498,8 @@ func TestFitKeepsTheAspect(t *testing.T) {
 // Without a cache directory a thumbnail is still made, but there is no
 // file holding it.
 func TestNoCacheDirectoryHoldsNoFile(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", "")
-	t.Setenv("HOME", "")
 	path := photo(t, 40, 30)
-	th := New(Config{})
+	th := New(configIn(""))
 	if _, err := th.File(context.Background(), path, "", NormalPx); !errors.Is(err, ErrNone) {
 		t.Errorf("a thumbnail file without a cache = %v, want ErrNone", err)
 	}

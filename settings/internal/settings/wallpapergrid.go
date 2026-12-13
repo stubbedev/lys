@@ -69,7 +69,7 @@ func newWallpaperGrid(k *kit, s slot) *wallpaperGrid {
 	pictures, unfound := wallpaper.PicturesDir(xdg.OS)
 	g := &wallpaperGrid{Box: widget.NewBox(widget.Row, 0, 0), k: k, slot: s, pictures: pictures, unfound: unfound}
 	g.AddClass("wallpaper-grid")
-	g.thumbs = newThumbCache(k, cachedThumb(thumbnail.New(thumbnail.Config{})), g.paintThumbs)
+	g.thumbs = newThumbCache(k, cachedThumb(thumbnail.New(thumbnail.Defaults(xdg.OS, mime.System()))), g.paintThumbs)
 	g.path = newFileEditor(k, s)
 	g.grid = widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyStart)
 	g.grid.SetAccessibleName(locale.T().Get("settings-wallpaper-grid"))

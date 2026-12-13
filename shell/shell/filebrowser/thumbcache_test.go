@@ -14,10 +14,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/desktop/thumbnail/thumbnailtest"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 func goroutineID() int64 {
@@ -147,7 +149,7 @@ func TestDecodedThumbnailsAreCached(t *testing.T) {
 func installThumbnailer(t *testing.T, hs *harness, mode string) {
 	t.Helper()
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	switchThumbnailer(t, hs, mode, thumbnail.Config{})
+	switchThumbnailer(t, hs, mode, hostThumbnails())
 }
 
 // switchThumbnailer gives hs a thumbnailer as cfg says, over the same
@@ -176,7 +178,7 @@ func TestThumbnailersMakeThumbnailsOnce(t *testing.T) {
 	if hs.openRows(t, filepath.Dir(doc), []string{doc}) != 1 {
 		t.Fatal("the PDF row got no thumbnail")
 	}
-	switchThumbnailer(t, hs, thumbnailtest.Fail, thumbnail.Config{})
+	switchThumbnailer(t, hs, thumbnailtest.Fail, hostThumbnails())
 	if hs.openRows(t, filepath.Dir(doc), []string{doc}) != 1 {
 		t.Error("the PDF row got no cached thumbnail")
 	}
@@ -189,11 +191,11 @@ func TestHangingThumbnailerFailsOnce(t *testing.T) {
 	hs := newHarness(t, "")
 	doc := pdfFile(t, hs)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	switchThumbnailer(t, hs, thumbnailtest.Hang, thumbnail.Config{RunTimeout: 500 * time.Millisecond})
+	switchThumbnailer(t, hs, thumbnailtest.Hang, withRunTimeout(hostThumbnails(), 500*time.Millisecond))
 	if hs.openRows(t, filepath.Dir(doc), []string{doc}) != 0 {
 		t.Error("a hung lys-docthumb made a thumbnail")
 	}
-	switchThumbnailer(t, hs, thumbnailtest.Page, thumbnail.Config{})
+	switchThumbnailer(t, hs, thumbnailtest.Page, hostThumbnails())
 	if hs.openRows(t, filepath.Dir(doc), []string{doc}) != 0 {
 		t.Error("a file that failed ran lys-docthumb again")
 	}
@@ -212,7 +214,7 @@ func TestNoHelperMakesNoDocumentThumbnail(t *testing.T) {
 	hs := newHarness(t, "")
 	doc := pdfFile(t, hs)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	hs.c.thumbnailer = thumbnail.New(thumbnail.Config{DocumentHelper: filepath.Join(t.TempDir(), "lys-docthumb")})
+	hs.c.thumbnailer = thumbnail.New(withHelper(hostThumbnails(), filepath.Join(t.TempDir(), "lys-docthumb")))
 	logged := logtest.Capture(t)
 	for range 2 {
 		if hs.openRows(t, filepath.Dir(doc), []string{doc}) != 0 {
@@ -222,4 +224,16 @@ func TestNoHelperMakesNoDocumentThumbnail(t *testing.T) {
 	if n := strings.Count(logged.String(), "documents have no thumbnails, as lys-docthumb is not run"); n != 1 {
 		t.Errorf("the missing helper was logged %d times, want once:\n%s", n, logged.String())
 	}
+}
+
+func hostThumbnails() thumbnail.Config { return thumbnail.Defaults(xdg.OS, mime.System()) }
+
+func withRunTimeout(cfg thumbnail.Config, d time.Duration) thumbnail.Config {
+	cfg.RunTimeout = d
+	return cfg
+}
+
+func withHelper(cfg thumbnail.Config, helper string) thumbnail.Config {
+	cfg.DocumentHelper = helper
+	return cfg
 }

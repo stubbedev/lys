@@ -31,7 +31,7 @@ type Picker struct {
 func (s *Shell) NewPicker(cfg func() *config.Config, setConfig func(path string, value any, done func(error))) *Picker {
 	return &Picker{
 		svc: s.svc, config: cfg, setConfig: setConfig, pictures: func() (string, error) { return wallpaper.PicturesDir(xdg.OS) },
-		thumbs: thumbnail.New(thumbnail.Config{}),
+		thumbs: thumbnail.New(thumbnail.Defaults(xdg.OS, mime.System())),
 	}
 }
 

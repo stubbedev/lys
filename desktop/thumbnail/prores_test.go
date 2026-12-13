@@ -49,8 +49,7 @@ func proresClip(t *testing.T) string {
 // A ProRes video, which no GPU decodes, is thumbnailed by its frame a
 // tenth into it, decoded on the CPU, and never asks the GPU for one.
 func TestAProResVideoIsThumbnailedOnTheCPU(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	th := New(Config{})
+	th := New(configIn(t.TempDir()))
 	gpu := failingFrames(errors.New("the GPU is not for ProRes"))
 	th.core.frames = gpu
 	img, err := th.Image(context.Background(), proresClip(t), "video/quicktime", NormalPx)

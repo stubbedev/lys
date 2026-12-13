@@ -31,7 +31,6 @@ const epubType = "application/epub+zip"
 // document is a file named name in a fresh directory, in a fresh cache.
 func document(t *testing.T, name string) string {
 	t.Helper()
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	path := filepath.Join(t.TempDir(), name)
 	if err := os.WriteFile(path, []byte("%PDF-1.4"), 0o600); err != nil {
 		t.Fatal(err)
@@ -40,13 +39,13 @@ func document(t *testing.T, name string) string {
 }
 
 // requireFailRecord fails t unless doc, as it is now, has a fail record.
-func requireFailRecord(t *testing.T, doc string) {
+func requireFailRecord(t *testing.T, th *Thumbnailer, doc string) {
 	t.Helper()
 	info, err := os.Stat(doc)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tc, err := cacheFor(doc, info)
+	tc, err := cacheFor(th.core.cacheRoot, doc, info)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +59,7 @@ func TestDocumentsAreThumbnailedByTheHelper(t *testing.T) {
 	for _, c := range []struct{ name, mimeType string }{{"paper.pdf", pdfType}, {"book.epub", epubType}} {
 		t.Run(c.mimeType, func(t *testing.T) {
 			doc := document(t, c.name)
-			th := New(Config{DocumentHelper: thumbnailtest.Helper(t, thumbnailtest.Page)})
+			th := New(configIn(t.TempDir()).helper(thumbnailtest.Helper(t, thumbnailtest.Page)))
 			size, err := square(t, th, doc, c.mimeType, 64)
 			if err != nil || size.X != 64 {
 				t.Fatalf("the %s's thumbnail = %v, %v, want lys-docthumb's", c.mimeType, size, err)
@@ -93,14 +92,14 @@ func TestDocumentSubtypesAreThumbnailedByTheHelper(t *testing.T) {
 		{"memo.dot", "application/msword-template"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			th := New(Config{DocumentHelper: thumbnailtest.Helper(t, thumbnailtest.Page), MIME: db})
+			th := New(configIn(t.TempDir()).helper(thumbnailtest.Helper(t, thumbnailtest.Page)).db(db))
 			size, err := square(t, th, document(t, c.name), c.mimeType, 64)
 			if err != nil || size.X != 64 {
 				t.Fatalf("the %s's thumbnail = %v, %v, want lys-docthumb's", c.mimeType, size, err)
 			}
 		})
 	}
-	th := New(Config{DocumentHelper: thumbnailtest.Helper(t, thumbnailtest.Page), MIME: db})
+	th := New(configIn(t.TempDir()).helper(thumbnailtest.Helper(t, thumbnailtest.Page)).db(db))
 	if _, err := square(t, th, document(t, "thing.zz"), "application/x-not-a-document", 64); !errors.Is(err, ErrNoDecoder) {
 		t.Errorf("a subtype of no document's thumbnails with %v, want ErrNoDecoder", err)
 	}
@@ -114,7 +113,7 @@ func TestDocumentSubtypesAreThumbnailedByTheHelper(t *testing.T) {
 func TestWithoutTheHelperDocumentsHaveNoThumbnail(t *testing.T) {
 	doc := document(t, "paper.pdf")
 	missing := filepath.Join(t.TempDir(), dochelper.Program)
-	th := New(Config{DocumentHelper: missing})
+	th := New(configIn(t.TempDir()).helper(missing))
 	logged := logtest.Capture(t)
 	for range 2 {
 		if _, err := square(t, th, doc, pdfType, 64); !errors.Is(err, ErrNoHelper) || !errors.Is(err, ErrNone) {
@@ -145,7 +144,7 @@ func TestOnlyLysDocthumbIsRun(t *testing.T) {
 	}
 	for _, path := range []string{"/bin/sh", exe, dochelper.Program, filepath.Join(".", dochelper.Program), filepath.Join(filepath.Dir(fake), "evince-thumbnailer")} {
 		doc := document(t, "paper.pdf")
-		th := New(Config{DocumentHelper: path})
+		th := New(configIn(t.TempDir()).helper(path))
 		logtest.Capture(t)
 		if _, err := square(t, th, doc, pdfType, 64); !errors.Is(err, ErrNoHelper) {
 			t.Errorf("a document helper of %s = %v, want ErrNoHelper with nothing run", path, err)
@@ -230,11 +229,11 @@ func TestNothingButTheHelperIsExecuted(t *testing.T) {
 // recorded as failed.
 func TestAHangingHelperFailsAtTheRunTimeout(t *testing.T) {
 	doc := document(t, "paper.pdf")
-	th := New(Config{DocumentHelper: thumbnailtest.Helper(t, thumbnailtest.Hang), RunTimeout: 100 * time.Millisecond})
+	th := New(configIn(t.TempDir()).helper(thumbnailtest.Helper(t, thumbnailtest.Hang)).timeout(100 * time.Millisecond))
 	if _, err := square(t, th, doc, pdfType, 64); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("a hanging helper = %v, want its deadline", err)
 	}
-	requireFailRecord(t, doc)
+	requireFailRecord(t, th, doc)
 }
 
 // A helper ended while it hangs is killed with its whole process
@@ -243,7 +242,7 @@ func TestAHangingHelperFailsAtTheRunTimeout(t *testing.T) {
 func TestAnEndedHelperIsKilledWithItsProcessGroup(t *testing.T) {
 	doc := document(t, "paper.pdf")
 	helper := thumbnailtest.Helper(t, thumbnailtest.Hang)
-	th := New(Config{DocumentHelper: helper, RunTimeout: time.Minute})
+	th := New(configIn(t.TempDir()).helper(helper).timeout(time.Minute))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ended := make(chan error, 1)
@@ -269,7 +268,7 @@ func TestAnEndedHelperIsKilledWithItsProcessGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tc, err := cacheFor(doc, info)
+	tc, err := cacheFor(th.core.cacheRoot, doc, info)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,12 +294,12 @@ func gone(pid int) bool {
 // is ErrTooLarge, and the document is recorded as failed.
 func TestAHelperPastItsMemoryFails(t *testing.T) {
 	doc := document(t, "paper.pdf")
-	th := New(Config{DocumentHelper: thumbnailtest.Helper(t, thumbnailtest.OverMemory)})
+	th := New(configIn(t.TempDir()).helper(thumbnailtest.Helper(t, thumbnailtest.OverMemory)))
 	_, err := square(t, th, doc, pdfType, 64)
 	if !errors.Is(err, dochelper.ErrTooLarge) || !strings.Contains(err.Error(), "out of memory") && !strings.Contains(err.Error(), "cannot allocate memory") {
 		t.Fatalf("a helper past its memory = %v, want ErrTooLarge saying it ran out of memory", err)
 	}
-	requireFailRecord(t, doc)
+	requireFailRecord(t, th, doc)
 }
 
 // The helper's exit status is the error the thumbnail fails with:
@@ -322,7 +321,7 @@ func TestTheHelpersExitStatusIsTheError(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			doc := document(t, "paper.pdf")
-			th := New(Config{DocumentHelper: thumbnailtest.Helper(t, thumbnailtest.Exit, c.status, c.message)})
+			th := New(configIn(t.TempDir()).helper(thumbnailtest.Helper(t, thumbnailtest.Exit, c.status, c.message)))
 			_, err := square(t, th, doc, pdfType, 64)
 			if err == nil || !strings.Contains(err.Error(), c.message) {
 				t.Fatalf("the helper exiting %s = %v, want a failure saying %q", c.status, err, c.message)
@@ -353,7 +352,7 @@ func TestTheThumbnailerLinksNoRenderer(t *testing.T) {
 // magic; a raster image is still decoded here, and is not confined.
 func TestAConfinedPictureIsThumbnailedByTheHelper(t *testing.T) {
 	db := mime.Load([]string{t.TempDir()})
-	th := New(Config{MIME: db})
+	th := New(configIn(t.TempDir()).db(db))
 	if !th.Makes("art.psd", "image/vnd.adobe.photoshop") || !IsConfined(db, "image/vnd.adobe.photoshop") || isRaster("art.psd") {
 		t.Error("a Photoshop document is not thumbnailed by the helper alone")
 	}
@@ -376,7 +375,7 @@ func TestAConfinedPictureIsThumbnailedByTheHelper(t *testing.T) {
 // where the MIME database has no type for it; a file of a model's type
 // and another name, or of a model's name and another type, is not.
 func TestAModelIsThumbnailedByTheHelper(t *testing.T) {
-	th := New(Config{MIME: mime.Load([]string{t.TempDir()})})
+	th := New(configIn(t.TempDir()).db(mime.Load([]string{t.TempDir()})))
 	for _, c := range []struct {
 		path, mimeType string
 		want           bool
