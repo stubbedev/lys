@@ -73,7 +73,7 @@ func TestSessionListsOnlyOnADirectoryChange(t *testing.T) {
 		t.Error("a repaint re-read the directory")
 	}
 	s.goTo(filepath.Join(root, "docs"))
-	s.step(true)
+	s.goBack()
 	if !slices.Contains(names(s.entries), "late.txt") {
 		t.Error("navigating back did not re-list")
 	}
@@ -85,15 +85,15 @@ func TestSessionHistoryForksOnFreshNavigation(t *testing.T) {
 	s := open(t, FilesAndFolders, root, nil)
 	s.goTo(docs)
 	s.goTo(pics)
-	if !s.step(true) || s.dir != docs {
+	if !s.goBack() || s.dir != docs {
 		t.Fatalf("back = %s, want %s", s.dir, docs)
 	}
-	if !s.step(false) || s.dir != pics {
+	if !s.goForward() || s.dir != pics {
 		t.Fatalf("forward = %s, want %s", s.dir, pics)
 	}
-	s.step(true)
+	s.goBack()
 	s.goTo(root)
-	if s.step(false) {
+	if s.goForward() {
 		t.Errorf("forward survived a fresh navigation (now %s)", s.dir)
 	}
 	// Going to the folder already shown records nothing.
@@ -103,7 +103,7 @@ func TestSessionHistoryForksOnFreshNavigation(t *testing.T) {
 		t.Error("a navigation to the same folder grew the history")
 	}
 	s.back = nil
-	if s.step(true) {
+	if s.goBack() {
 		t.Error("back past the start moved")
 	}
 }

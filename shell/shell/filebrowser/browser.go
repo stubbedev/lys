@@ -584,8 +584,8 @@ func (c *Browser) build() {
 	nav := widget.NewBox(widget.Row, th.Spacing, 0)
 	nav.AddClass("file-chooser-navbar")
 	moves := widget.NewBox(widget.Row, th.Spacing/4, 0)
-	u.back = c.iconButton("ld-arrow-left-symbolic", i18n.T("file-chooser-nav-back"), func() { c.step(true) })
-	u.forward = c.iconButton("ld-arrow-right-symbolic", i18n.T("file-chooser-nav-forward"), func() { c.step(false) })
+	u.back = c.iconButton("ld-arrow-left-symbolic", i18n.T("file-chooser-nav-back"), func() { c.goBack() })
+	u.forward = c.iconButton("ld-arrow-right-symbolic", i18n.T("file-chooser-nav-forward"), func() { c.goForward() })
 	u.up = c.iconButton("ld-arrow-up-symbolic", i18n.T("file-chooser-nav-up"), c.goUp)
 	for _, b := range []*widget.Button{u.back, u.forward, u.up} {
 		moves.Append(b, false)
@@ -715,9 +715,9 @@ func (c *Browser) Key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	case sym == xkb.KeyBackSpace && plain && !typing, sym == xkb.KeyUp && alt:
 		c.goUp()
 	case sym == xkb.KeyLeft && alt:
-		c.step(true)
+		c.goBack()
 	case sym == xkb.KeyRight && alt:
-		c.step(false)
+		c.goForward()
 	case sym == 'h' && ctrl:
 		c.flipHidden()
 	case sym == 'l' && ctrl:
@@ -746,9 +746,9 @@ func (c *Browser) Press(button uint32) {
 	}
 	switch button {
 	case btnBack:
-		c.step(true)
+		c.goBack()
 	case btnForward:
-		c.step(false)
+		c.goForward()
 	}
 }
 
@@ -1705,8 +1705,14 @@ func (c *Browser) goUp() {
 	}
 }
 
-func (c *Browser) step(back bool) {
-	if c.s.step(back) {
+func (c *Browser) goBack() {
+	if c.s.goBack() {
+		c.afterNavigate()
+	}
+}
+
+func (c *Browser) goForward() {
+	if c.s.goForward() {
 		c.afterNavigate()
 	}
 }

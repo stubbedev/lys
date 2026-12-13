@@ -367,12 +367,15 @@ func (s *session) goTo(dir string) {
 	s.refresh()
 }
 
-// step walks the history one way; false at its end.
-func (s *session) step(back bool) bool {
-	from, to := &s.forward, &s.back
-	if back {
-		from, to = &s.back, &s.forward
-	}
+// goBack goes to the folder before in the history; false at its start.
+func (s *session) goBack() bool { return s.walkHistory(&s.back, &s.forward) }
+
+// goForward goes to the folder after in the history; false at its end.
+func (s *session) goForward() bool { return s.walkHistory(&s.forward, &s.back) }
+
+// walkHistory goes to the last folder of from, keeping the one shown
+// on to.
+func (s *session) walkHistory(from, to *[]string) bool {
 	if len(*from) == 0 {
 		return false
 	}
