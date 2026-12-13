@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -194,7 +195,7 @@ func TestRunLoadForAnEndedSessionScansAndAsksNothing(t *testing.T) {
 	h := launcher.DeferHistory(func() (*launcher.History, error) {
 		opened = true
 		return nil, errors.New("the history of an ended session")
-	})
+	}, time.Now)
 	defer func() { _ = h.Close() }()
 	cfg := DefaultRunConfig(testSpawner(t))
 	cfg.ListCommand = "touch " + listed
@@ -224,7 +225,7 @@ func TestRecentCommandsOrderFirst(t *testing.T) {
 }
 
 func TestRunRecordsLaunchesUnlessIgnored(t *testing.T) {
-	h, err := launcher.OpenHistoryAt(":memory:")
+	h, err := launcher.OpenHistoryAt(":memory:", time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}

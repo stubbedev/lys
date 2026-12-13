@@ -9,6 +9,7 @@ import (
 	"log"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/launchermatch"
@@ -81,6 +82,8 @@ type setupDeps struct {
 	home string
 	// windows is the compositor's window IPC; nil without one.
 	windows modes.WindowBackend
+	// now stamps the launches the history counts.
+	now func() time.Time
 }
 
 // deref returns *p or fallback.
@@ -97,7 +100,7 @@ func buildSession(opts launcheripc.SessionOptions, cfg *config.Config, rows <-ch
 	l := cfg.Launcher
 	var history *engine.History
 	if l.History.Enable && deps.openHistory != nil {
-		history = engine.DeferHistory(deps.openHistory)
+		history = engine.DeferHistory(deps.openHistory, deps.now)
 	}
 	bindings := engine.EffectiveKeybindings(engine.MergeOverrides(l.Keybindings, opts.KbOverrides))
 

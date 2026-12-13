@@ -57,6 +57,8 @@ type Deps struct {
 	// Windows is the compositor's window IPC the window modes switch
 	// through (modes.WindowsOn); nil when there is none.
 	Windows modes.WindowBackend
+	// Now is the clock launches are stamped and rows' recency read by.
+	Now func() time.Time
 	// Invoke runs fn on the UI loop (app.Invoke).
 	Invoke func(fn func())
 	// After runs fn on the UI loop after d; the returned stop cancels.
@@ -246,7 +248,7 @@ func New(d Deps) *Surface {
 	if d.ShowItem == nil {
 		d.ShowItem = engine.ShowItem
 	}
-	s := &Surface{d: d, sel: -1, sources: search.NewSources(d.WatchFiles, time.Now), thumbs: thumbnail.New(thumbnail.Config{}), pictures: preview.NewPictures(preview.PictureBudget)}
+	s := &Surface{d: d, sel: -1, sources: search.NewSources(d.WatchFiles, d.Now), thumbs: thumbnail.New(thumbnail.Config{}), pictures: preview.NewPictures(preview.PictureBudget)}
 	s.spawn = s.work.Go
 	s.lookWindows = d.QuickLook.On(s.lookOutput)
 	s.files.open, s.files.home = d.OpenFileIndex, d.Home
@@ -349,7 +351,7 @@ func (s *Surface) openSession(sess *launcheripc.Session) {
 	setup := buildSession(sess.Options, cfg, sess.Rows, setupDeps{
 		clipboard: s.d.Clipboard, vault: s.d.Vault, openHistory: s.d.OpenHistory,
 		files: func() modes.FileIndex { return s.files.get(cfg.Launcher.Search) }, showItem: s.d.ShowItem,
-		spawner: s.d.Spawner, home: s.d.Home, windows: s.d.Windows,
+		spawner: s.d.Spawner, home: s.d.Home, windows: s.d.Windows, now: s.d.Now,
 	})
 	dialog := setup.ui.errorMessage != nil
 	var esess *engine.Session

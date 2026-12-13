@@ -22,6 +22,9 @@ const day = 86_400
 type History struct {
 	db       *sql.DB
 	deferred func() (*History, error)
+	// now stamps the launches Record counts and the moment Frecency
+	// weighs them at.
+	now func() time.Time
 
 	mu           sync.Mutex
 	used, closed bool
@@ -42,18 +45,19 @@ func DataDir() (string, error) {
 	return dir, nil
 }
 
-// OpenHistory opens (creating if needed) the launcher history database.
-func OpenHistory() (*History, error) {
+// OpenHistory opens (creating if needed) the launcher history database,
+// its launches stamped by now.
+func OpenHistory(now func() time.Time) (*History, error) {
 	dir, err := DataDir()
 	if err != nil {
 		return nil, err
 	}
-	return OpenHistoryAt(filepath.Join(dir, "launcher.db"))
+	return OpenHistoryAt(filepath.Join(dir, "launcher.db"), now)
 }
 
-// OpenHistoryAt opens a history database at an explicit path; tests
-// use ":memory:".
-func OpenHistoryAt(path string) (*History, error) {
+// OpenHistoryAt opens a history database at an explicit path, its
+// launches stamped by now; tests use ":memory:".
+func OpenHistoryAt(path string, now func() time.Time) (*History, error) {
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, fmt.Errorf("history database: %w", err)
@@ -73,14 +77,14 @@ func OpenHistoryAt(path string) (*History, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("history database: %w", err)
 	}
-	return &History{db: db}, nil
+	return &History{db: db, now: now}, nil
 }
 
 // DeferHistory is a history that opens through open on its first use, on the
 // goroutine that uses it, so whoever only holds it never touches the disk. A
-// failed open fails every use.
-func DeferHistory(open func() (*History, error)) *History {
-	return &History{deferred: sync.OnceValues(open)}
+// failed open fails every use. Its launches are stamped by now.
+func DeferHistory(open func() (*History, error), now func() time.Time) *History {
+	return &History{deferred: sync.OnceValues(open), now: now}
 }
 
 // conn is the database, opened now when the history was deferred.
@@ -121,7 +125,7 @@ func (h *History) Close() error {
 
 // Record counts one launch, pruning the mode's history beyond maxSize.
 func (h *History) Record(mode, entry string, maxSize uint32) error {
-	return h.RecordAt(mode, entry, time.Now().Unix(), maxSize)
+	return h.RecordAt(mode, entry, h.now().Unix(), maxSize)
 }
 
 // RecordAt is Record with an explicit timestamp.
@@ -170,7 +174,7 @@ func (h *History) Clear() error {
 // Frecency weights a mode's entries by uses x recency bucket; higher
 // ranks earlier (drun pre-orders its rows by it).
 func (h *History) Frecency(mode string) (map[string]float64, error) {
-	return h.FrecencyAt(mode, time.Now().Unix())
+	return h.FrecencyAt(mode, h.now().Unix())
 }
 
 // FrecencyAt is Frecency with an explicit "now".

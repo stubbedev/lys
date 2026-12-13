@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shlex"
@@ -145,7 +146,7 @@ func runLauncherLocal(local launcherLocal, stdout io.Writer) error {
 // clearLauncherHistory forgets every launch in the history the shell's
 // launcher ranks by.
 func clearLauncherHistory() (err error) {
-	h, err := launcher.OpenHistory()
+	h, err := launcher.OpenHistory(time.Now)
 	if err != nil {
 		return fmt.Errorf("clear the launcher history: %w", err)
 	}

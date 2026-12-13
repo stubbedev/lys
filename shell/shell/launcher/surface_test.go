@@ -153,6 +153,7 @@ func newHarness(t *testing.T) *harness {
 	// Surfaces close at once here; TestSurfacePlaysItsExit animates.
 	h.cfg.Animations.Enabled = false
 	h.s = New(Deps{
+		Now:    time.Now,
 		Invoke: h.loop.invoke,
 		After: func(d time.Duration, fn func()) func() {
 			tm := &fakeTimer{d: d, fn: fn}

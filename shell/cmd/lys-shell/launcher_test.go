@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
 	"github.com/stubbedev/lys/shell/service/launcher"
@@ -237,7 +238,7 @@ func TestLocalCommands(t *testing.T) {
 
 func TestClearHistoryForgetsEveryLaunch(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	h, err := launcher.OpenHistory()
+	h, err := launcher.OpenHistory(time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +249,7 @@ func TestClearHistoryForgetsEveryLaunch(t *testing.T) {
 	if code := runLauncher([]string{"-clear-history"}, nil, &out, &stderr); code != 0 || out.Len() != 0 || stderr.Len() != 0 {
 		t.Fatalf("clear-history = %d, stdout %q, stderr %q", code, out.String(), stderr.String())
 	}
-	h, err = launcher.OpenHistory()
+	h, err = launcher.OpenHistory(time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}

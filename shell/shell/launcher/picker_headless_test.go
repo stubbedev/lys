@@ -78,6 +78,7 @@ func TestHeadlessPickerPreviewsAndReadsItsThumbnailsBack(t *testing.T) {
 	}
 	var layers []*app.LayerWindow
 	s := New(Deps{
+		Now:    time.Now,
 		Invoke: a.Invoke,
 		After: func(d time.Duration, fn func()) func() {
 			tm := time.AfterFunc(d, func() { a.Invoke(fn) })

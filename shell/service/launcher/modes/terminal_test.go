@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
@@ -58,7 +59,7 @@ func terminalApp(t *testing.T) *Drun {
 
 func TestRunInATerminalWithoutOneStaysAndSaysSo(t *testing.T) {
 	launchertest.OnlyOnPath(t, "mytool")
-	h, err := launcher.OpenHistoryAt(":memory:")
+	h, err := launcher.OpenHistoryAt(":memory:", time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +93,7 @@ func TestRunInATerminalUsesTheConfiguredOne(t *testing.T) {
 
 func TestSSHWithoutATerminalStaysAndSaysSo(t *testing.T) {
 	launchertest.OnlyOnPath(t)
-	h, err := launcher.OpenHistoryAt(":memory:")
+	h, err := launcher.OpenHistoryAt(":memory:", time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,11 +6,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func memHistory(t *testing.T) *History {
 	t.Helper()
-	h, err := OpenHistoryAt(":memory:")
+	h, err := OpenHistoryAt(":memory:", time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +77,7 @@ func TestClearForgetsEveryModeAndRecordingStartsOver(t *testing.T) {
 }
 
 func TestClearingAClosedHistoryIsAnError(t *testing.T) {
-	h := DeferHistory(func() (*History, error) { return OpenHistoryAt(":memory:") })
+	h := DeferHistory(func() (*History, error) { return OpenHistoryAt(":memory:", time.Now) }, time.Now)
 	_ = h.Close()
 	if err := h.Clear(); !errors.Is(err, errHistoryClosed) {
 		t.Errorf("clearing a closed history = %v, want it refused", err)
@@ -97,14 +98,14 @@ func TestModesAreIsolated(t *testing.T) {
 
 func TestHistoryPersistsInItsFileLayout(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	h, err := OpenHistory()
+	h, err := OpenHistory(time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = h.RecordAt("ssh", "host", 5, 25)
 	_ = h.Close()
 	dir, _ := DataDir()
-	h2, err := OpenHistoryAt(filepath.Join(dir, "launcher.db"))
+	h2, err := OpenHistoryAt(filepath.Join(dir, "launcher.db"), time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +132,7 @@ func TestDataDirIgnoresARelativeXDGDataHome(t *testing.T) {
 }
 
 func TestAnUnopenableHistoryIsAnError(t *testing.T) {
-	if _, err := OpenHistoryAt(filepath.Join(t.TempDir(), "missing-dir", "x.db")); err == nil {
+	if _, err := OpenHistoryAt(filepath.Join(t.TempDir(), "missing-dir", "x.db"), time.Now); err == nil {
 		t.Error("a database in a missing directory must fail to open")
 	}
 }
@@ -140,8 +141,8 @@ func TestDeferredHistoryOpensOnFirstUse(t *testing.T) {
 	opens := 0
 	h := DeferHistory(func() (*History, error) {
 		opens++
-		return OpenHistoryAt(":memory:")
-	})
+		return OpenHistoryAt(":memory:", time.Now)
+	}, time.Now)
 	if opens != 0 {
 		t.Fatal("deferring the history opened it")
 	}
@@ -163,8 +164,8 @@ func TestDeferredHistoryNobodyUsedNeverOpens(t *testing.T) {
 	opens := 0
 	h := DeferHistory(func() (*History, error) {
 		opens++
-		return OpenHistoryAt(":memory:")
-	})
+		return OpenHistoryAt(":memory:", time.Now)
+	}, time.Now)
 	if err := h.Close(); err != nil {
 		t.Error(err)
 	}
@@ -173,5 +174,24 @@ func TestDeferredHistoryNobodyUsedNeverOpens(t *testing.T) {
 	}
 	if opens != 0 {
 		t.Errorf("closing an unused history opened it %d times", opens)
+	}
+}
+
+func TestALaunchIsStampedByTheHistorysClock(t *testing.T) {
+	at := time.Unix(1_700_000_000, 0)
+	h, err := OpenHistoryAt(":memory:", func() time.Time { return at })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = h.Close() }()
+	if err := h.Record("drun", "later", 10); err != nil {
+		t.Fatal(err)
+	}
+	at = at.Add(-time.Hour)
+	if err := h.Record("drun", "earlier", 10); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := h.Recent("drun"); err != nil || len(got) != 2 || got[0] != "later" {
+		t.Errorf("Recent = %v, %v; want the launch stamped later first", got, err)
 	}
 }

@@ -46,6 +46,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 	deps := launcher.Deps{
 		Home:          ui.home,
 		Windows:       modes.WindowsOn(detectCompositor()),
+		Now:           ui.clock.Now,
 		Spawner:       ctx.Spawner,
 		Invoke:        application.Invoke,
 		Wallpapers:    sh.wallpapers,
@@ -86,7 +87,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 		Paste:       typetext.Paste,
 		OpenFile:    quicklook.Opener(application),
 		QuickLook:   quicklook.Of(application, ui.sheet, func() *app.Output { return quicklook.FirstOutput(outputs()) }),
-		OpenHistory: engine.OpenHistory,
+		OpenHistory: func() (*engine.History, error) { return engine.OpenHistory(ui.clock.Now) },
 		OpenFrecency: func() (*search.Frecency, error) {
 			path, ok := search.FrecencyPath()
 			if !ok {
