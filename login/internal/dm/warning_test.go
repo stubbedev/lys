@@ -105,8 +105,9 @@ func TestDaemonWarnsOfNothingWhenTheKeyringUnlocks(t *testing.T) {
 func testSeat(warnings *log.Logger) *seat {
 	quiet := func(int) error { return nil }
 	return &seat{
-		ctx: context.Background(), o: testOptions(), owners: newSessionOwners(), warnings: warnings,
+		ctx: context.Background(), o: testOptions(), owners: newSessionOwners(),
 		c: console{
+			warnings: warnings,
 			activate: quiet, showText: func(int, bool) error { return nil }, stop: quiet,
 			say: func(int, string) error { return nil }, clearX: func(uint32) ([]int, error) { return nil, nil }, clock: systemClock, fbcon: &framebufferConsole{},
 		},

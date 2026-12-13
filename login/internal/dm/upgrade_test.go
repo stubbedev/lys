@@ -113,8 +113,9 @@ func fakeConsole(dir string) console {
 				return nil
 			},
 		},
-		clearX: func(uint32) ([]int, error) { return nil, nil },
-		clock:  systemClock,
+		clearX:   func(uint32) ([]int, error) { return nil, nil },
+		clock:    systemClock,
+		warnings: newWarningLogger(os.Stderr, os.Getenv(journalStreamEnv)),
 		cards: &heldCards{
 			glob: filepath.Join(dir, "card[0-9]*"),
 			open: func(path string) (openCard, error) {
@@ -1389,6 +1390,7 @@ func stoppedDaemon(t *testing.T, dir string, ready func() error) ([]int, error) 
 		cards:    newHeldCards(),
 		fbcon:    &framebufferConsole{},
 		stop:     func(worker int) error { stopped = append(stopped, worker); return nil },
+		warnings: newWarningLogger(os.Stderr, ""),
 	}
 	o := Options{UserDB: fakeGreeterAccount(t), RuntimeDir: dir, GreeterUser: fakeGreeterUser, HandOverDir: filepath.Join(dir, "handover"), Greeter: greeter.Options{ConfigPath: filepath.Join(dir, "config.yaml"), RuntimePath: filepath.Join(dir, "greeter", "runtime.yaml")}}
 	err := runDaemon(ctx, o, c, rootOnly, nil, ready)

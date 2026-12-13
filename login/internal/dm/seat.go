@@ -39,13 +39,12 @@ type greetResult struct {
 }
 
 type seat struct {
-	ctx      context.Context
-	o        Options
-	c        console
-	owners   *sessionOwners
-	warnings *log.Logger
-	u        *upgrader
-	splash   *splashQuit
+	ctx    context.Context
+	o      Options
+	c      console
+	owners *sessionOwners
+	u      *upgrader
+	splash *splashQuit
 
 	mu       sync.Mutex
 	sessions []*session
@@ -75,8 +74,7 @@ func runDaemon(ctx context.Context, o Options, c console, may func(uint32) bool,
 	}
 	d := &seat{
 		ctx: ctx, o: o, c: c, owners: newSessionOwners(),
-		warnings: newWarningLogger(os.Stderr, os.Getenv(journalStreamEnv)),
-		events:   make(chan sessionEvent), switches: make(chan struct{}), shown: make(chan struct{}),
+		events: make(chan sessionEvent), switches: make(chan struct{}), shown: make(chan struct{}),
 		splash: newSplashQuit(o.Splash),
 	}
 	var l *listeners
@@ -214,7 +212,7 @@ func (d *seat) run() {
 			}
 		case <-unseen:
 			d.greeter.unseen = nil
-			d.warnings.Printf("dm: the greeter on VT %d is not on screen %s after it started: its compositor presented none of its frames, so no login form shows", d.greeter.vt, greeterShowWait)
+			d.c.warnings.Printf("dm: the greeter on VT %d is not on screen %s after it started: its compositor presented none of its frames, so no login form shows", d.greeter.vt, greeterShowWait)
 		case req := <-requests:
 			d.upgrade(req)
 		case <-d.retry:
@@ -467,7 +465,7 @@ func (d *seat) handle(ev sessionEvent) {
 			log.Printf("dm: session %s of %s (uid %d) started on VT %d: %q", s.id, s.user, uid, s.vt, s.cmd)
 			return
 		case evKeyringLocked:
-			d.warnings.Print(ev.e.ev.Text)
+			d.c.warnings.Print(ev.e.ev.Text)
 			return
 		case evFailed:
 			log.Printf("dm: session: the session of %s did not start: %s", s.user, ev.e.ev.Text)

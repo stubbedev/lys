@@ -150,6 +150,7 @@ type console struct {
 	release  func(vt int) error
 	lock     func(session string) error
 	switchTo func(session string) error
+	warnings *log.Logger
 }
 
 func systemConsole() console {
@@ -157,6 +158,7 @@ func systemConsole() console {
 		activate: activateVT, showText: showVTText, say: sayOnVT, clearX: clearSharedX, clock: systemClock,
 		cards: newHeldCards(), fbcon: newFramebufferConsole(vtconsole.Dir), stop: stopWorker, freeVT: freeVT, release: disallocateVT,
 		lock: lockLogindSession, switchTo: activateLogindSession,
+		warnings: newWarningLogger(os.Stderr, os.Getenv(journalStreamEnv)),
 	}
 }
 
