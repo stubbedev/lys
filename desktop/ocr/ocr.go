@@ -57,7 +57,7 @@ type Reader struct {
 type setKey struct {
 	face *render.Typeface
 	px   float64
-	full bool
+	use  setUse
 }
 
 type faceRatios struct{ x, cap, asc float64 }
@@ -165,7 +165,7 @@ func (r *Reader) harmonize(l *labels, lns []line, ds []decoded) {
 		}
 		alt := decoded{fit: math.Inf(1)}
 		for _, px := range sizes[dominant] {
-			if a := decodeLine(l, lns[i], r.set(dominant, px, true)); a.fit < alt.fit {
+			if a := decodeLine(l, lns[i], r.set(dominant, px, readingSet)); a.fit < alt.fit {
 				alt = a
 			}
 		}
@@ -195,7 +195,7 @@ func (r *Reader) shortlist(l *labels, ln line) []*glyphSet {
 	out := make([]*glyphSet, 0, shortlistLen)
 	for _, s := range all[:min(shortlistLen, len(all))] {
 		if s.fit <= rejectSample {
-			out = append(out, r.set(s.gs.face, s.gs.px, true))
+			out = append(out, r.set(s.gs.face, s.gs.px, readingSet))
 		}
 	}
 	return out
@@ -203,7 +203,7 @@ func (r *Reader) shortlist(l *labels, ln line) []*glyphSet {
 
 func (r *Reader) bestSize(face *render.Typeface, ln line, samples []patch) (scored, bool) {
 	fit := func(px float64) scored {
-		gs := r.set(face, px, false)
+		gs := r.set(face, px, sizingSet)
 		return scored{gs, score(gs, samples, ln.baseline)}
 	}
 	best := scored{fit: math.Inf(1)}
@@ -277,16 +277,12 @@ func (r *Reader) shaped(face *render.Typeface) faceGlyphs {
 	return fg
 }
 
-func (r *Reader) set(face *render.Typeface, px float64, full bool) *glyphSet {
-	k := setKey{face, px, full}
+func (r *Reader) set(face *render.Typeface, px float64, use setUse) *glyphSet {
+	k := setKey{face, px, use}
 	if gs, ok := r.sets[k]; ok {
 		return gs
 	}
-	n := 1
-	if full {
-		n = phases
-	}
-	gs := newGlyphSet(face, r.shaped(face), px, n, !full)
+	gs := newGlyphSet(face, r.shaped(face), px, use)
 	r.sets[k] = gs
 	return gs
 }

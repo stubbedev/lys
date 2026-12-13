@@ -144,10 +144,32 @@ type glyphSet struct {
 	mono   bool
 }
 
-func newGlyphSet(face *render.Typeface, fg faceGlyphs, px float64, n int, coreOnly bool) *glyphSet {
+// setUse is what a glyph set is made for: sizing a line, from the core
+// glyphs at one phase, or reading it, from every glyph at every phase.
+type setUse uint8
+
+// The two uses of a glyph set.
+const (
+	sizingSet setUse = iota
+	readingSet
+)
+
+// phases is how many sub-pixel phases a set of the use renders.
+func (u setUse) phases() int {
+	if u == readingSet {
+		return phases
+	}
+	return 1
+}
+
+// includes reports whether a set of the use holds sg.
+func (u setUse) includes(sg shapedGlyph) bool { return u == readingSet || sg.core }
+
+func newGlyphSet(face *render.Typeface, fg faceGlyphs, px float64, use setUse) *glyphSet {
 	gs := &glyphSet{face: face, px: px, mono: face.IsMonospace(), space: fg.space * px}
+	n := use.phases()
 	for _, sg := range fg.glyphs {
-		if coreOnly && !sg.core {
+		if !use.includes(sg) {
 			continue
 		}
 		if g, ok := makeGlyph(face, sg, px, n); ok {
