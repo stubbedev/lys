@@ -265,8 +265,7 @@ type Output struct {
 	scanouts       uint64
 	shownRelease   func() error
 	queuedRelease  func() error
-	gammaSize      int
-	gamma          []uint16
+	luts           [backend.LUTCount]lut
 	hasCTM         bool
 	vrr            bool
 	ctm            backend.Matrix
@@ -276,8 +275,6 @@ type Output struct {
 	filled         bool
 	frameCap       int
 	hdrCommits     uint64
-	degammaSize    int
-	degamma        []uint16
 	colorSets      ColorSets
 	scannedAt      backend.Placement
 	overlay        backend.OverlayFlight[*backend.Overlay]
@@ -313,25 +310,36 @@ func (o *Output) Takeover() *soft.Buffer {
 	return o.takeover
 }
 
-func (o *Output) SetGammaSize(n int) {
-	o.gammaSize = n
+type lut struct {
+	size  int
+	ramps []uint16
+	sets  int
 }
 
-func (o *Output) GammaSize() int {
-	return o.gammaSize
-}
-
-func (o *Output) SetGamma(ramps []uint16) error {
-	if ramps != nil && len(ramps) != 3*o.gammaSize {
-		return fmt.Errorf("headless: %s takes 3 ramps of %d gamma entries, not %d entries", o.name, o.gammaSize, len(ramps))
+func (o *Output) setLUT(l backend.LUT, ramps []uint16) error {
+	t := &o.luts[l]
+	if err := l.CheckRamps(t.size, ramps); err != nil {
+		return fmt.Errorf("headless: %s %w", o.name, err)
 	}
-	o.gamma = slices.Clone(ramps)
-	o.colorSets.Gamma++
+	t.ramps = slices.Clone(ramps)
+	t.sets++
 	return nil
 }
 
+func (o *Output) SetGammaSize(n int) {
+	o.luts[backend.GammaLUT].size = n
+}
+
+func (o *Output) GammaSize() int {
+	return o.luts[backend.GammaLUT].size
+}
+
+func (o *Output) SetGamma(ramps []uint16) error {
+	return o.setLUT(backend.GammaLUT, ramps)
+}
+
 func (o *Output) Gamma() []uint16 {
-	return slices.Clone(o.gamma)
+	return slices.Clone(o.luts[backend.GammaLUT].ramps)
 }
 
 type ColorSets struct {
@@ -339,28 +347,25 @@ type ColorSets struct {
 }
 
 func (o *Output) ColorSets() ColorSets {
-	return o.colorSets
+	s := o.colorSets
+	s.Gamma, s.Degamma = o.luts[backend.GammaLUT].sets, o.luts[backend.DegammaLUT].sets
+	return s
 }
 
 func (o *Output) SetDegammaSize(n int) {
-	o.degammaSize = n
+	o.luts[backend.DegammaLUT].size = n
 }
 
 func (o *Output) DegammaSize() int {
-	return o.degammaSize
+	return o.luts[backend.DegammaLUT].size
 }
 
 func (o *Output) SetDegamma(ramps []uint16) error {
-	if ramps != nil && len(ramps) != 3*o.degammaSize {
-		return fmt.Errorf("headless: %s takes 3 ramps of %d degamma entries, not %d entries", o.name, o.degammaSize, len(ramps))
-	}
-	o.degamma = slices.Clone(ramps)
-	o.colorSets.Degamma++
-	return nil
+	return o.setLUT(backend.DegammaLUT, ramps)
 }
 
 func (o *Output) Degamma() []uint16 {
-	return slices.Clone(o.degamma)
+	return slices.Clone(o.luts[backend.DegammaLUT].ramps)
 }
 
 func (b *Backend) EnableAdaptiveSync() {

@@ -49,11 +49,28 @@ func (c *colorBlobs) dirty() bool {
 	return false
 }
 
-func (o *Output) GammaSize() int {
-	if _, ok := o.crtc.props[gammaLUT.String()]; !ok {
+var lutProps = [backend.LUTCount]colorProp{backend.GammaLUT: gammaLUT, backend.DegammaLUT: degammaLUT}
+
+func (o *Output) lutSize(l backend.LUT) int {
+	p := lutProps[l].String()
+	if _, ok := o.crtc.props[p]; !ok {
 		return 0
 	}
-	return int(o.crtc.props["GAMMA_LUT_SIZE"].Value) //nolint:gosec // a LUT size is a small count
+	return int(o.crtc.props[p+"_SIZE"].Value) //nolint:gosec // a LUT size is a small count
+}
+
+func (o *Output) setLUT(l backend.LUT, ramps []uint16) error {
+	if err := l.CheckRamps(o.lutSize(l), ramps); err != nil {
+		return fmt.Errorf("drm: %s %w", o.Name(), err)
+	}
+	if ramps == nil {
+		return o.setColor(lutProps[l], nil)
+	}
+	return o.setColor(lutProps[l], lut(ramps))
+}
+
+func (o *Output) GammaSize() int {
+	return o.lutSize(backend.GammaLUT)
 }
 
 func lut(ramps []uint16) []byte {
@@ -68,30 +85,15 @@ func lut(ramps []uint16) []byte {
 }
 
 func (o *Output) SetGamma(ramps []uint16) error {
-	if size := o.GammaSize(); ramps != nil && len(ramps) != 3*size {
-		return fmt.Errorf("drm: %s takes 3 ramps of %d gamma entries, not %d entries", o.Name(), size, len(ramps))
-	}
-	if ramps == nil {
-		return o.setColor(gammaLUT, nil)
-	}
-	return o.setColor(gammaLUT, lut(ramps))
+	return o.setLUT(backend.GammaLUT, ramps)
 }
 
 func (o *Output) DegammaSize() int {
-	if _, ok := o.crtc.props[degammaLUT.String()]; !ok {
-		return 0
-	}
-	return int(o.crtc.props["DEGAMMA_LUT_SIZE"].Value) //nolint:gosec // a LUT size is a small count
+	return o.lutSize(backend.DegammaLUT)
 }
 
 func (o *Output) SetDegamma(ramps []uint16) error {
-	if size := o.DegammaSize(); ramps != nil && len(ramps) != 3*size {
-		return fmt.Errorf("drm: %s takes 3 ramps of %d degamma entries, not %d entries", o.Name(), size, len(ramps))
-	}
-	if ramps == nil {
-		return o.setColor(degammaLUT, nil)
-	}
-	return o.setColor(degammaLUT, lut(ramps))
+	return o.setLUT(backend.DegammaLUT, ramps)
 }
 
 func (o *Output) HasColorTransform() bool {

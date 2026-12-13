@@ -279,6 +279,27 @@ type Latching interface {
 	LatchLead() time.Duration
 }
 
+type LUT uint8
+
+const (
+	GammaLUT LUT = iota
+	DegammaLUT
+	LUTCount
+)
+
+var lutNames = [LUTCount]string{GammaLUT: "gamma", DegammaLUT: "degamma"}
+
+func (l LUT) String() string {
+	return lutNames[l]
+}
+
+func (l LUT) CheckRamps(size int, ramps []uint16) error {
+	if ramps != nil && len(ramps) != 3*size {
+		return fmt.Errorf("takes 3 ramps of %d %v entries, not %d entries", size, l, len(ramps))
+	}
+	return nil
+}
+
 type Gamma interface {
 	GammaSize() int
 	SetGamma(ramps []uint16) error
