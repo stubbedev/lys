@@ -177,14 +177,10 @@ func TestPickingABrowserWritesItsThreeKeysAtOnceFromOneScan(t *testing.T) {
 	before := scanApps
 	scanApps = func(dirs, locales []string) []desktopentry.App { scans++; return before(dirs, locales) }
 	t.Cleanup(func() { scanApps = before })
-	var writes [][]string
-	beforeSet := setDefaults
-	setDefaults = func(r opener.Resolver, id string, types []string) error {
-		writes = append(writes, types)
-		return beforeSet(r, id, types)
-	}
-	t.Cleanup(func() { setDefaults = beforeSet })
-	w, f := defaultAppsWindow(t, "")
+	k := testKit(t, "")
+	recorded := &recordedDefaults{defaultsWriter: k.defaults}
+	k.defaults = recorded
+	w, f := defaultAppsWindowOf(k)
 	if scans != 1 {
 		t.Fatalf("%d scans of the applications for one page, want one", scans)
 	}
@@ -198,8 +194,8 @@ func TestPickingABrowserWritesItsThreeKeysAtOnceFromOneScan(t *testing.T) {
 	if offered := pickFromTile(t, w, f, "Web browser", "Chromium"); !slices.Equal(offered, []string{"Chromium", "Firefox"}) {
 		t.Fatalf("the web browser picker offered %q", offered)
 	}
-	if len(writes) != 1 || !slices.Equal(writes[0], []string{"x-scheme-handler/https", "x-scheme-handler/http", "text/html"}) {
-		t.Fatalf("writes %v, want the three browser types in one", writes)
+	if len(recorded.writes) != 1 || !slices.Equal(recorded.writes[0], []string{"x-scheme-handler/https", "x-scheme-handler/http", "text/html"}) {
+		t.Fatalf("writes %v, want the three browser types in one", recorded.writes)
 	}
 	got := fileText(t, filepath.Join(config, "mimeapps.list"))
 	if !strings.HasPrefix(got, "# mine\n[Added Associations]\nimage/png=chromium.desktop;\n") {
@@ -281,9 +277,28 @@ func TestTheTerminalIsATileWritingTheLaunchersTerminal(t *testing.T) {
 	}
 }
 
+type recordedDefaults struct {
+	defaultsWriter
+	writes [][]string
+}
+
+func (r *recordedDefaults) setDefaults(res opener.Resolver, id string, types []string) error {
+	r.writes = append(r.writes, types)
+	return r.defaultsWriter.setDefaults(res, id, types)
+}
+
+type refusedResets struct{ defaultsWriter }
+
+func (refusedResets) resetDefaults(opener.Resolver, []string) error {
+	return errors.New("the list is read-only")
+}
+
 func defaultAppsWindow(t *testing.T, config string) (*window, *fakePickers) {
 	t.Helper()
-	k := testKit(t, config)
+	return defaultAppsWindowOf(testKit(t, config))
+}
+
+func defaultAppsWindowOf(k *kit) (*window, *fakePickers) {
 	f := &fakePickers{}
 	k.pickers = f
 	w := newWindow(k, k.store.svc.Config(), func(_ time.Duration, fn func()) { fn() })
@@ -314,10 +329,9 @@ func TestResetGivesACategoryBackToTheSystemDefault(t *testing.T) {
 
 func TestAResetThatFailsIsSaid(t *testing.T) {
 	defaultAppsFixture(t)
-	before := resetDefaults
-	resetDefaults = func(opener.Resolver, []string) error { return errors.New("the list is read-only") }
-	t.Cleanup(func() { resetDefaults = before })
-	w, _ := defaultAppsWindow(t, "")
+	k := testKit(t, "")
+	k.defaults = refusedResets{k.defaults}
+	w, _ := defaultAppsWindowOf(k)
 	defaultResetButton(t, w.page, "Web browser").OnClick()
 	if labels := strings.Join(treetest.Labels(w.page), "|"); !strings.Contains(labels, "the list is read-only") {
 		t.Fatalf("a failed reset left the page reading %q", labels)

@@ -102,6 +102,7 @@ func Run(page, setting string) error {
 		keyring:           openKeyring,
 		userManager:       openUserManager,
 		fingers:           func() (int, error) { return fingersEnrolled(dialSystemBus) },
+		defaults:          portalDefaults{dial: dialSessionBus},
 		greeter:           greeterTarget{runtimeDir: dmsocket.DefaultRuntimeDir, run: wmconfig.Exec},
 		connectDisplays:   func(onHeads func([]displays.Head)) (displayManager, error) { return displays.Connect(onHeads) },
 		screenShares:      func() (shareSource, func(), error) { return followShares(dialSessionBus) },

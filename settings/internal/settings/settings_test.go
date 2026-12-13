@@ -110,6 +110,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 		greeter: greeterTarget{runtimeDir: t.TempDir(), run: func(context.Context, ...string) ([]byte, error) {
 			return nil, errors.New("no privileged runs in the tests")
 		}},
+		defaults:    portalDefaults{dial: dialSessionBus},
 		userManager: func() (userManager, func(), error) { return nil, nil, errors.New("no user manager in the tests") },
 		keyring: func(context.Context) (*client.Client, func(), error) {
 			return nil, nil, errors.New("no keyring daemon in the tests")

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/render"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
@@ -151,22 +152,29 @@ type defaultApps struct {
 	problem *inlineState
 }
 
-var (
-	setDefaults = func(r opener.Resolver, id string, types []string) error {
-		return withPortalChoices(func(ctx context.Context, s permissions.Store) error {
-			return r.SetDefaults(ctx, s, id, types, permissions.HostApp)
-		})
-	}
-	resetDefaults = func(r opener.Resolver, types []string) error {
-		return withPortalChoices(func(ctx context.Context, s permissions.Store) error { return r.ResetDefaults(ctx, s, types) })
-	}
-	readUserAssociations = desktopentry.ReadUserAssociations
-)
+type defaultsWriter interface {
+	setDefaults(r opener.Resolver, id string, types []string) error
+	resetDefaults(r opener.Resolver, types []string) error
+}
 
-// withPortalChoices runs write with the session bus's permission store,
-// where the portal remembers the choices a default changes.
-func withPortalChoices(write func(context.Context, permissions.Store) error) error {
-	conn, err := dialSessionBus()
+// portalDefaults writes defaults along with the choices the portal
+// remembers in the permission store on the session bus dial reaches.
+type portalDefaults struct {
+	dial func() (*dbus.Conn, error)
+}
+
+func (p portalDefaults) setDefaults(r opener.Resolver, id string, types []string) error {
+	return p.withChoices(func(ctx context.Context, s permissions.Store) error {
+		return r.SetDefaults(ctx, s, id, types, permissions.HostApp)
+	})
+}
+
+func (p portalDefaults) resetDefaults(r opener.Resolver, types []string) error {
+	return p.withChoices(func(ctx context.Context, s permissions.Store) error { return r.ResetDefaults(ctx, s, types) })
+}
+
+func (p portalDefaults) withChoices(write func(context.Context, permissions.Store) error) error {
+	conn, err := p.dial()
 	if err != nil {
 		return err
 	}
@@ -182,7 +190,7 @@ type indexedApps struct {
 }
 
 func withUserAssociations(ix appIndex) indexedApps {
-	user, err := readUserAssociations()
+	user, err := desktopentry.ReadUserAssociations()
 	ix.user = user
 	return indexedApps{ix, err}
 }
@@ -286,7 +294,7 @@ func (d *defaultApps) typesReset(types []string) func() {
 	if !d.ix.user.Overrides(types) {
 		return nil
 	}
-	return func() { d.write(func(r opener.Resolver) error { return resetDefaults(r, types) }) }
+	return func() { d.write(func(r opener.Resolver) error { return d.k.defaults.resetDefaults(r, types) }) }
 }
 
 func (d *defaultApps) categoryTile(title string, types []string) *appTile {
@@ -298,7 +306,7 @@ func (d *defaultApps) categoryTile(title string, types []string) *appTile {
 	}
 	pick := func(anchor widget.Widget) {
 		openAppPicker(d.k, anchor, apps, func(a desktopentry.App) {
-			d.write(func(r opener.Resolver) error { return setDefaults(r, a.ID, types) })
+			d.write(func(r opener.Resolver) error { return d.k.defaults.setDefaults(r, a.ID, types) })
 		})
 	}
 	current, mixed := d.ix.currentOf(types)
@@ -404,7 +412,7 @@ func (d *defaultApps) chooser(title string, types []string) widget.Widget {
 			return
 		}
 		id := apps[i-offset].ID
-		d.write(func(r opener.Resolver) error { return setDefaults(r, id, types) })
+		d.write(func(r opener.Resolver) error { return d.k.defaults.setDefaults(r, id, types) })
 	}
 	return row.withControl(dd)
 }
