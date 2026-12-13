@@ -18,11 +18,17 @@ const Dev = "dev"
 // Version is the release, without a leading v: the stamped one, else
 // the module version the Go toolchain recorded, else Dev.
 func Version() string {
-	if version != "" {
-		return version
+	info, _ := debug.ReadBuildInfo()
+	return versionOf(version, info)
+}
+
+// versionOf is the version of a binary stamped with stamp ("" for none)
+// whose toolchain recorded info (nil for none).
+func versionOf(stamp string, info *debug.BuildInfo) string {
+	if stamp != "" {
+		return stamp
 	}
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
+	if info == nil {
 		return Dev
 	}
 	return fromModule(info.Main.Version)

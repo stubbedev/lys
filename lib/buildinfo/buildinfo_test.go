@@ -1,13 +1,20 @@
 package buildinfo
 
-import "testing"
+import (
+	"runtime/debug"
+	"testing"
+)
 
 func TestAStampedVersionWins(t *testing.T) {
-	old := version
-	t.Cleanup(func() { version = old })
-	version = "0.5.0"
-	if got := Version(); got != "0.5.0" {
-		t.Fatalf("Version() = %q with a stamp, want 0.5.0", got)
+	recorded := &debug.BuildInfo{Main: debug.Module{Version: "v0.4.0"}}
+	if got := versionOf("0.5.0", recorded); got != "0.5.0" {
+		t.Fatalf("version with stamp 0.5.0 over module v0.4.0 = %q, want 0.5.0", got)
+	}
+	if got := versionOf("", recorded); got != "0.4.0" {
+		t.Fatalf("version without a stamp over module v0.4.0 = %q, want 0.4.0", got)
+	}
+	if got := versionOf("", nil); got != Dev {
+		t.Fatalf("version without a stamp or build info = %q, want %q", got, Dev)
 	}
 }
 
