@@ -30,8 +30,8 @@ var dndScheduleList = cardRowFor(func(k *kit) cardSpec {
 		title: func(item map[string]any, _ int) string { return scheduleTitle(k, item) },
 		fields: []cardField{
 			{key: "days", label: "settings-schedule-days", editor: func(k *kit, s slot) control { return newWeekdaysEditor(k, s) }},
-			scheduleTimeField("from", "to", "settings-schedule-from"),
-			scheduleTimeField("to", "from", "settings-schedule-to"),
+			scheduleTimeField(rangeFrom),
+			scheduleTimeField(rangeTo),
 		},
 		blank: func() map[string]any { return map[string]any{"from": scheduleFrom, "to": scheduleTo} },
 		keep: func(m map[string]any) bool {
@@ -48,14 +48,23 @@ var dndScheduleList = cardRowFor(func(k *kit) cardSpec {
 	}
 })
 
-func scheduleTimeField(key, other, label string) cardField {
-	return cardField{label: label, keys: []string{key}, item: func(k *kit, field func(key string) slot) control {
-		return clockTimeApart(k, field, key, other, label)
+// rangeEnd is one end of a range of clock times: its key, the other
+// end's, which it may not equal, and its label.
+type rangeEnd struct{ key, other, label string }
+
+var (
+	rangeFrom = rangeEnd{key: "from", other: "to", label: "settings-schedule-from"}
+	rangeTo   = rangeEnd{key: "to", other: "from", label: "settings-schedule-to"}
+)
+
+func scheduleTimeField(end rangeEnd) cardField {
+	return cardField{label: end.label, keys: []string{end.key}, item: func(k *kit, field func(key string) slot) control {
+		return clockTimeApart(k, field, end)
 	}}
 }
 
-func clockTimeApart(k *kit, field func(key string) slot, key, other, label string) *clockTimeEditor {
-	return newClockTimeEditor(k, field(key), locale.T().Get(label), everyFiveMinutes, clockTimeOf(field(other)))
+func clockTimeApart(k *kit, field func(key string) slot, end rangeEnd) *clockTimeEditor {
+	return newClockTimeEditor(k, field(end.key), locale.T().Get(end.label), everyFiveMinutes, clockTimeOf(field(end.other)))
 }
 
 func clockRangeRow(r *rowSpec) {
@@ -71,8 +80,8 @@ func newClockRange(k *kit, s slot) *clockRange {
 	field := func(key string) slot { return nestedSlot(s, []string{key}) }
 	c := &clockRange{
 		Box:  gapBox(widget.Row),
-		from: clockTimeApart(k, field, "from", "to", "settings-schedule-from"),
-		to:   clockTimeApart(k, field, "to", "from", "settings-schedule-to"),
+		from: clockTimeApart(k, field, rangeFrom),
+		to:   clockTimeApart(k, field, rangeTo),
 	}
 	c.AddClass("clock-range")
 	t := locale.T()
