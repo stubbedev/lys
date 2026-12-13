@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/wm/internal/dmabuf"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/output"
+	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
 	"github.com/stubbedev/lys/wm/internal/region"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/shm"
@@ -21,6 +22,7 @@ import (
 
 var (
 	captureFormats       = []render.Format{render.XRGB8888, render.ARGB8888}
+	copyFormats          = []render.Format{render.XRGB8888}
 	dmabufCaptureFormats = []fourcc.Format{fourcc.XRGB8888, fourcc.ARGB8888}
 )
 
@@ -428,6 +430,25 @@ var (
 	errConstraints = errors.New("the buffer breaks the capture's constraints")
 	errUndrawable  = fmt.Errorf("%w: the renderer cannot draw into this layout", errConstraints)
 )
+
+type bufferRules struct {
+	shmFormats []render.Format
+	scratch    *captureScratch
+	dmabufs    bool
+}
+
+func (c *Compositor) bufferTarget(wl *sw.WlBuffer, size image.Point, rules bufferRules) (captureTarget, error) {
+	switch b := wl.Handler().(type) {
+	case *shm.Buffer:
+		return shmTarget(b, size, rules.shmFormats, rules.scratch)
+	case *dmabuf.Buffer:
+		if !rules.dmabufs {
+			return nil, fmt.Errorf("%w: this frame offered no dmabufs", errConstraints)
+		}
+		return c.dmabufTarget(b, size)
+	}
+	return nil, fmt.Errorf("%w: neither a shared-memory nor a dmabuf buffer", errConstraints)
+}
 
 func shmTarget(b *shm.Buffer, size image.Point, formats []render.Format, scratch *captureScratch) (captureTarget, error) {
 	switch {

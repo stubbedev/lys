@@ -9,7 +9,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/fourcc"
 
-	"github.com/stubbedev/lys/wm/internal/dmabuf"
 	"github.com/stubbedev/lys/wm/internal/output"
 	shte "github.com/stubbedev/lys/wm/internal/protocol/server/hyprlandtoplevelexport"
 	sw "github.com/stubbedev/lys/wm/internal/protocol/server/wayland"
@@ -18,7 +17,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/region"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/server"
-	"github.com/stubbedev/lys/wm/internal/shm"
 	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/wire"
 	"github.com/stubbedev/lys/wm/internal/wm"
@@ -327,16 +325,7 @@ func (f *copyFrame) copy(wl *sw.WlBuffer, waitForDamage bool) error {
 }
 
 func (f *copyFrame) target(wl *sw.WlBuffer) (captureTarget, error) {
-	switch b := wl.Handler().(type) {
-	case *shm.Buffer:
-		return shmTarget(b, f.size, []render.Format{render.XRGB8888}, nil)
-	case *dmabuf.Buffer:
-		if !f.dmabufs {
-			return nil, fmt.Errorf("%w: this frame offered no dmabufs", errConstraints)
-		}
-		return f.c.dmabufTarget(b, f.size)
-	}
-	return nil, fmt.Errorf("%w: neither a shared-memory nor a dmabuf buffer", errConstraints)
+	return f.c.bufferTarget(wl, f.size, bufferRules{shmFormats: copyFormats, dmabufs: f.dmabufs})
 }
 
 func (c *Compositor) noteWindowCopies(s *surface.Surface, reshaped bool) error {

@@ -10,7 +10,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/fourcc"
 
-	"github.com/stubbedev/lys/wm/internal/dmabuf"
 	"github.com/stubbedev/lys/wm/internal/gpu"
 	"github.com/stubbedev/lys/wm/internal/output"
 	sefl "github.com/stubbedev/lys/wm/internal/protocol/server/extforeigntoplevellist"
@@ -20,7 +19,6 @@ import (
 	"github.com/stubbedev/lys/wm/internal/region"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/server"
-	"github.com/stubbedev/lys/wm/internal/shm"
 	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/wire"
 	"github.com/stubbedev/lys/wm/internal/wm"
@@ -655,13 +653,7 @@ func (f *captureFrame) ready(at time.Duration, damage []image.Rectangle) error {
 }
 
 func (f *captureFrame) target(size image.Point) (captureTarget, error) {
-	switch b := f.buffer.Handler().(type) {
-	case *shm.Buffer:
-		return shmTarget(b, size, captureFormats, &f.s.scratch)
-	case *dmabuf.Buffer:
-		return f.s.c.dmabufTarget(b, size)
-	}
-	return nil, fmt.Errorf("%w: neither a shared-memory nor a dmabuf buffer", errConstraints)
+	return f.s.c.bufferTarget(f.buffer, size, bufferRules{shmFormats: captureFormats, scratch: &f.s.scratch, dmabufs: true})
 }
 
 func (*captureFrame) Destroy(*seic.ExtImageCopyCaptureFrameV1) error {
