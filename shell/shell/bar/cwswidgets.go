@@ -74,7 +74,7 @@ func (m *cwsView) hoverSegment(i int, seg widget.Boundser, on bool) {
 	}
 	ws := m.strip.Shown()[i].WS
 	m.preview.hover(true, seg, func() ([]previewWindow, previewActions) {
-		return m.previewOf(ws), &compositorActions{backend: modes.DetectWindows()}
+		return m.previewOf(ws), &compositorActions{backend: modes.WindowsOn(detectCompositor())}
 	})
 }
 

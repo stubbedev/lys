@@ -45,6 +45,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 	ctx := live()
 	deps := launcher.Deps{
 		Home:          ui.home,
+		Windows:       modes.WindowsOn(detectCompositor()),
 		Spawner:       ctx.Spawner,
 		Invoke:        application.Invoke,
 		Wallpapers:    sh.wallpapers,
@@ -96,14 +97,20 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) (sto
 	}
 	var surface *launcher.Surface
 	var sessions inProcessSessions
-	openPicker := func() { surface.Open(sessions.open(launcher.WallpaperMode)) }
-	deps.Search = panelDeps(current, live, newBrowserIndex(ui.home), &deps, openPicker)
 	if ctx.Clipboard != nil {
 		deps.Clipboard = ctx.Clipboard
 	}
 	if ctx.Bitwarden != nil {
 		deps.Vault = func() engine.Mode { return newVaultMode(ctx.Bitwarden, application.Invoke, ui.clock.Now) }
 	}
+	extras := panelExtras{
+		browser: newBrowserIndex(ui.home), rates: newCurrencyRates(ui.clock.Now), windows: deps.Windows,
+		clipboard: deps.Clipboard, vault: deps.Vault,
+	}
+	if sh.wallpapers != nil {
+		extras.openWallpapers = func() { surface.Open(sessions.open(launcher.WallpaperMode)) }
+	}
+	deps.Search = panelDeps(current, live, extras)
 	surface = launcher.New(deps)
 	open = func() { surface.Open(sessions.open(launcher.SearchMode)) }
 	stop, err := launcheripc.NewServer(surface).Listen()
@@ -138,20 +145,17 @@ func newBrowserIndex(home string) *search.BrowserIndex {
 // panelDeps is what each search session draws on. It asks live each time,
 // on the UI loop as a session opens: a service that started after the
 // shell did is in the context by then.
-func panelDeps(current func() *config.Config, live func() ModuleContext, browser *search.BrowserIndex, deps *launcher.Deps, openPicker func()) func() search.Deps {
+func panelDeps(current func() *config.Config, live func() ModuleContext, extras panelExtras) func() search.Deps {
 	settingsPages := search.NewSettingsPages(settingspage.NewLister())
-	rates := newCurrencyRates(live().Clock.Now)
 	return func() search.Deps {
 		cfg := current()
 		ctx := live()
 		controls := controlSourcesOf(ctx)
-		if deps.Wallpapers != nil {
-			controls.wallpaper = openPicker
-		}
+		controls.wallpaper = extras.openWallpapers
 		d := search.Deps{
 			Env:           search.RealEnv(ctx.Spawner, opener.Shared().Wait, cfg.Launcher.Terminal, ctx.RunPower),
-			Windows:       modes.DetectWindows(),
-			Browser:       browser,
+			Windows:       extras.windows,
+			Browser:       extras.browser,
 			Toggles:       controls.toggles,
 			Media:         controls.mediaControls,
 			Capture:       controls.captureControls,
@@ -163,17 +167,26 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, browser
 				set(skinTonePath, string(search.SkinToneName(tone)), saved)
 			}
 		}
-		if cfg.Launcher.Search.CurrencyRates && rates != nil {
-			d.Rates = rates
+		if cfg.Launcher.Search.CurrencyRates && extras.rates != nil {
+			d.Rates = extras.rates
 		}
-		if deps.Clipboard != nil {
-			d.Clipboard = deps.Clipboard
-		}
-		if deps.Vault != nil {
-			d.Vault = deps.Vault
-		}
+		d.Clipboard, d.Vault = extras.clipboard, extras.vault
 		return d
 	}
+}
+
+// panelExtras is what the search panel draws on beyond the module
+// context: the browsers' bookmarks and history, the currency rates and
+// the compositor's windows (each nil without one), the clipboard history
+// and the vault mode (nil without them), and how to open the wallpaper
+// picker (nil without one).
+type panelExtras struct {
+	browser        *search.BrowserIndex
+	rates          *answer.Rates
+	windows        modes.WindowBackend
+	clipboard      modes.ClipboardHistory
+	vault          func() engine.Mode
+	openWallpapers func()
 }
 
 // skinTonePath is where a skin tone picked from an emoji's actions is kept.

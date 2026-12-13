@@ -14,7 +14,6 @@ import (
 	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/service/recorder"
-	"github.com/stubbedev/lys/shell/shell/launcher"
 )
 
 type fakeDND struct{ on bool }
@@ -278,7 +277,7 @@ func TestNoServicesOfferNoRows(t *testing.T) {
 func TestAServiceStartingAfterTheShellReachesTheNextSession(t *testing.T) {
 	var ctx ModuleContext
 	cfg := config.Defaults()
-	deps := panelDeps(func() *config.Config { return cfg }, func() ModuleContext { return ctx }, nil, &launcher.Deps{}, func() {})
+	deps := panelDeps(func() *config.Config { return cfg }, func() ModuleContext { return ctx }, panelExtras{})
 	if got := deps().Toggles(context.Background()); len(got) != 0 {
 		t.Fatalf("no service, rows %q", titlesOf(got))
 	}
@@ -304,17 +303,15 @@ func TestCancellingOrFailingToPickCopiesNothing(t *testing.T) {
 	deliverPickedColor(func() (string, bool, error) { return "#FFFFFF", false, errors.New("busy") }, copied)
 }
 
-type nopWallpapers struct{ launcher.Wallpapers }
-
 func TestTheWallpaperRowOpensThePickerOnceThePanelHasGone(t *testing.T) {
 	var ctx ModuleContext
 	cfg := config.Defaults()
 	opened := 0
-	deps := panelDeps(func() *config.Config { return cfg }, func() ModuleContext { return ctx }, nil, &launcher.Deps{}, func() { opened++ })
+	deps := panelDeps(func() *config.Config { return cfg }, func() ModuleContext { return ctx }, panelExtras{})
 	if got := titlesOf(deps().Toggles(context.Background())); slices.Contains(got, "Choose Wallpaper") {
 		t.Fatalf("a shell without a wallpaper service offers the picker: %q", got)
 	}
-	deps = panelDeps(func() *config.Config { return cfg }, func() ModuleContext { return ctx }, nil, &launcher.Deps{Wallpapers: nopWallpapers{}}, func() { opened++ })
+	deps = panelDeps(func() *config.Config { return cfg }, func() ModuleContext { return ctx }, panelExtras{openWallpapers: func() { opened++ }})
 	rows := deps().Toggles(context.Background())
 	i := slices.IndexFunc(rows, func(c search.Control) bool { return c.Title == "Choose Wallpaper" })
 	if i < 0 {
@@ -340,7 +337,7 @@ func TestAToneTypedFromTheActionsBecomesTheConfiguredDefault(t *testing.T) {
 	}}
 	cfg := config.Defaults()
 	cfg.Launcher.Emoji.SkinTone = config.SkinToneMediumLight
-	d := panelDeps(func() *config.Config { return cfg }, func() ModuleContext { return ctx }, nil, &launcher.Deps{}, func() {})()
+	d := panelDeps(func() *config.Config { return cfg }, func() ModuleContext { return ctx }, panelExtras{})()
 	if d.SkinTone != modes.ToneMediumLight {
 		t.Errorf("the session's tone = %d", d.SkinTone)
 	}
@@ -354,7 +351,7 @@ func TestAToneTypedFromTheActionsBecomesTheConfiguredDefault(t *testing.T) {
 	if len(heard) != 2 || heard[0] != nil || !errors.Is(heard[1], refused) {
 		t.Errorf("the saves heard %v, want nil then the refusal", heard)
 	}
-	if none := panelDeps(func() *config.Config { return cfg }, func() ModuleContext { return ModuleContext{} }, nil, &launcher.Deps{}, func() {})(); none.SetSkinTone != nil {
+	if none := panelDeps(func() *config.Config { return cfg }, func() ModuleContext { return ModuleContext{} }, panelExtras{})(); none.SetSkinTone != nil {
 		t.Error("a shell without a config service offers to keep a tone")
 	}
 	svc := config.Load(t.TempDir(), config.DiscardDiagnostics)

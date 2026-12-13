@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"image"
 	"log"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -53,6 +52,9 @@ type WindowConfig struct {
 	CloseOnDelete bool
 	// WindowCommand is the alt accept command, {window} substituted.
 	WindowCommand string
+	// Backend is the compositor's window IPC (WindowsOn); nil when
+	// there is none to talk to.
+	Backend WindowBackend
 }
 
 // DefaultWindowConfig is the window mode without any flag or config,
@@ -130,10 +132,10 @@ type WindowBackend interface {
 	Close(ctx context.Context, id string) error
 }
 
-// DetectWindows picks the compositor from the environment, nil when
-// none it can talk to is running.
-func DetectWindows() WindowBackend {
-	switch compositor.Detect(os.Getenv) {
+// WindowsOn is the window IPC of the compositor k, nil for one it
+// cannot talk to.
+func WindowsOn(k compositor.Kind) WindowBackend {
+	switch k {
 	case compositor.LysWM:
 		return lysWMBackend{}
 	case compositor.Hyprland:
@@ -174,16 +176,16 @@ func (currentWorkspace) name() string { return "windowcd" }
 
 func (currentWorkspace) shows(win WindowInfo) bool { return win.OnCurrentWorkspace }
 
-// NewWindow switches between the windows of every workspace; the
-// compositor is detected from the environment.
+// NewWindow switches between the windows of every workspace through
+// the config's backend.
 func NewWindow(cfg WindowConfig) *Window {
-	return &Window{cfg: cfg, scope: everyWorkspace{}, backend: DetectWindows()}
+	return &Window{cfg: cfg, scope: everyWorkspace{}, backend: cfg.Backend}
 }
 
 // NewCurrentWorkspaceWindow switches between the windows of the current
-// workspace; the compositor is detected from the environment.
+// workspace through the config's backend.
 func NewCurrentWorkspaceWindow(cfg WindowConfig) *Window {
-	return &Window{cfg: cfg, scope: currentWorkspace{}, backend: DetectWindows()}
+	return &Window{cfg: cfg, scope: currentWorkspace{}, backend: cfg.Backend}
 }
 
 // Name is window or windowcd.

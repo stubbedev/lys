@@ -79,6 +79,8 @@ type setupDeps struct {
 	spawner *spawn.Spawner
 	// home is what ~ stands for in the modes.
 	home string
+	// windows is the compositor's window IPC; nil without one.
+	windows modes.WindowBackend
 }
 
 // deref returns *p or fallback.
@@ -204,9 +206,9 @@ func buildMode(name string, opts launcheripc.SessionOptions, cfg *config.Config,
 	case "run":
 		return modes.NewRun(runConfig(opts, l, deps.spawner), history)
 	case "window":
-		return modes.NewWindow(windowConfig(opts, l, deps.spawner))
+		return modes.NewWindow(windowConfig(opts, l, deps))
 	case "windowcd":
-		return modes.NewCurrentWorkspaceWindow(windowConfig(opts, l, deps.spawner))
+		return modes.NewCurrentWorkspaceWindow(windowConfig(opts, l, deps))
 	case "ssh":
 		return modes.NewSSH(sshConfig(opts, l, deps), history)
 	case "filebrowser":
@@ -288,7 +290,7 @@ var windowFieldNames = map[string][]modes.WindowField{
 	"all":     {modes.WindowFieldTitle, modes.WindowFieldClass, modes.WindowFieldName, modes.WindowFieldRole, modes.WindowFieldDesktop},
 }
 
-func windowConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, sp *spawn.Spawner) modes.WindowConfig {
+func windowConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, deps setupDeps) modes.WindowConfig {
 	var fields []modes.WindowField
 	if opts.WindowMatchFields != nil {
 		for _, raw := range opts.WindowMatchFields {
@@ -300,7 +302,8 @@ func windowConfig(opts launcheripc.SessionOptions, l config.LauncherConfig, sp *
 		}
 	}
 	return modes.WindowConfig{
-		Spawner:       sp,
+		Spawner:       deps.spawner,
+		Backend:       deps.windows,
 		Format:        deref(opts.WindowFormat, l.Window.Format),
 		MatchFields:   fields,
 		HideActive:    deref(opts.HideActiveWindow, l.Window.HideActive),

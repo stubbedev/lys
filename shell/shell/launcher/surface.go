@@ -54,6 +54,9 @@ type Deps struct {
 	// Home is the user's home directory: what ~ stands for, and where
 	// the file modes and the file search start.
 	Home string
+	// Windows is the compositor's window IPC the window modes switch
+	// through (modes.WindowsOn); nil when there is none.
+	Windows modes.WindowBackend
 	// Invoke runs fn on the UI loop (app.Invoke).
 	Invoke func(fn func())
 	// After runs fn on the UI loop after d; the returned stop cancels.
@@ -346,7 +349,7 @@ func (s *Surface) openSession(sess *launcheripc.Session) {
 	setup := buildSession(sess.Options, cfg, sess.Rows, setupDeps{
 		clipboard: s.d.Clipboard, vault: s.d.Vault, openHistory: s.d.OpenHistory,
 		files: func() modes.FileIndex { return s.files.get(cfg.Launcher.Search) }, showItem: s.d.ShowItem,
-		spawner: s.d.Spawner, home: s.d.Home,
+		spawner: s.d.Spawner, home: s.d.Home, windows: s.d.Windows,
 	})
 	dialog := setup.ui.errorMessage != nil
 	var esess *engine.Session

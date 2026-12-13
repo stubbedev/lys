@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/compositor"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/apptheme"
 	"github.com/stubbedev/lys/desktop/shell/preview"
@@ -18,6 +19,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/keytest"
 	"github.com/stubbedev/lys/shell/internal/launcheripc"
+	"github.com/stubbedev/lys/shell/service/launcher/modes"
 	"github.com/stubbedev/lys/shell/service/launcher/search"
 	"github.com/stubbedev/lys/shell/shell/quicklook"
 )
@@ -74,8 +76,9 @@ func startHeadlessPreview(t *testing.T) *headlessPreview {
 	cfg.Launcher.Search.Providers = []config.LauncherSearchProvider{config.SearchFiles}
 	var layers []*app.LayerWindow
 	s := New(Deps{
-		Home:   home,
-		Invoke: a.Invoke,
+		Home:    home,
+		Windows: modes.WindowsOn(compositor.Detect(os.Getenv)),
+		Invoke:  a.Invoke,
 		After: func(d time.Duration, fn func()) func() {
 			tm := time.AfterFunc(d, func() { a.Invoke(fn) })
 			return func() { tm.Stop() }

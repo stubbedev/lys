@@ -266,7 +266,7 @@ func press(root widget.Widget, b *widget.Box, button uint32) {
 // each window captures through the compositor.
 func TestWindowPreviewFocusesAndCapturesOnLysWM(t *testing.T) {
 	lyswmtest.Headless(t)
-	backend := modes.DetectWindows()
+	backend := modes.WindowsOn(detectCompositor())
 	if backend == nil {
 		t.Fatal("lys-wm is not detected")
 	}

@@ -1,6 +1,7 @@
 package launcher
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -68,5 +69,27 @@ func TestCombiWithoutAFileIndexLeavesFilesOut(t *testing.T) {
 	cfg := config.Defaults()
 	if combiOf(t, cfg, setupDeps{files: func() modes.FileIndex { return nil }}).Restricts("files") {
 		t.Error("combi offers files with no index to search")
+	}
+}
+
+type listedWindows []modes.WindowInfo
+
+func (l listedWindows) List(context.Context) ([]modes.WindowInfo, error) { return l, nil }
+
+func (listedWindows) Focus(context.Context, string) error { return nil }
+
+func (listedWindows) Close(context.Context, string) error { return nil }
+
+func TestTheWindowModesSwitchThroughTheWindowsTheyAreGiven(t *testing.T) {
+	cfg := config.Defaults()
+	given := listedWindows{{ID: "1", Title: "given", OnCurrentWorkspace: true}}
+	for _, name := range []string{"window", "windowcd"} {
+		m := buildMode(name, launcheripc.SessionOptions{}, cfg, nil, nil, setupDeps{windows: given})
+		if items := m.Load(context.Background()).Items; len(items) != 1 {
+			t.Errorf("%s lists %d windows, want the one given", name, len(items))
+		}
+		if items := buildMode(name, launcheripc.SessionOptions{}, cfg, nil, nil, setupDeps{}).Load(context.Background()).Items; len(items) != 0 {
+			t.Errorf("%s without windows lists %d", name, len(items))
+		}
 	}
 }

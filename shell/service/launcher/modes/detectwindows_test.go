@@ -1,6 +1,7 @@
 package modes
 
 import (
+	"os"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/compositor"
@@ -25,7 +26,7 @@ func TestDetectWindowsFollowsTheBarsCompositorOrder(t *testing.T) {
 		for _, k := range tc.set {
 			t.Setenv(k, "/run/test-"+k)
 		}
-		if got := DetectWindows(); got != tc.want {
+		if got := WindowsOn(compositor.Detect(os.Getenv)); got != tc.want {
 			t.Errorf("%v: %T, want %T", tc.set, got, tc.want)
 		}
 	}

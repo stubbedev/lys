@@ -349,13 +349,12 @@ func TestTheCurrentWorkspaceWindowModeListsOnlyItsWindows(t *testing.T) {
 	}
 	cfg := DefaultWindowConfig(testSpawner(t))
 	cfg.MatchFields = []WindowField{WindowFieldTitle}
+	cfg.Backend = backend
 	current := NewCurrentWorkspaceWindow(cfg)
-	current.backend = backend
 	if got := titles(current); !slices.Equal(got, []string{"here"}) || current.Name() != "windowcd" {
 		t.Errorf("%s lists %v, want only the current workspace's window", current.Name(), got)
 	}
 	every := NewWindow(cfg)
-	every.backend = backend
 	if got := titles(every); len(got) != 2 || every.Name() != "window" {
 		t.Errorf("%s lists %v, want both windows", every.Name(), got)
 	}
