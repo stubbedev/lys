@@ -1,6 +1,7 @@
 {
   "ci/affected": {
     "imports": [
+      "ci/internal/gograph",
       "ci/internal/justfile",
       "lib/srcroot"
     ],
@@ -33,6 +34,7 @@
   },
   "ci/execsites": {
     "imports": [
+      "ci/internal/gograph",
       "lib/srcroot"
     ],
     "external": [
@@ -62,6 +64,7 @@
   },
   "ci/gopackages": {
     "imports": [
+      "ci/internal/gograph",
       "lib/atomicfile",
       "lib/srcroot"
     ],
@@ -87,6 +90,17 @@
       "reflect",
       "testing",
       "testing/fstest"
+    ]
+  },
+  "ci/internal/gograph": {
+    "external": [
+      "encoding/json",
+      "fmt",
+      "strings"
+    ],
+    "testExternal": [
+      "reflect",
+      "testing"
     ]
   },
   "ci/internal/justfile": {
