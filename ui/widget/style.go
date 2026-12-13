@@ -207,11 +207,17 @@ func startedGeneration() *atomic.Uint64 {
 // NewStylesheet parses css into a stylesheet at priority without
 // installing it: attach it to the widgets whose subtrees it styles.
 func NewStylesheet(css string, priority int) *Stylesheet {
-	return newStylesheet(ParseStylesheet(css).rules(), priority, false)
+	return newScopedSheet(ParseStylesheet(css).rules(), priority)
 }
 
-func newStylesheet(sheet *style.Sheet, priority int, live bool) *Stylesheet {
-	s := &Stylesheet{priority: priority, live: live, scoped: !live}
+func newScopedSheet(sheet *style.Sheet, priority int) *Stylesheet {
+	s := &Stylesheet{priority: priority, scoped: true}
+	s.sheet.Store(sheet)
+	return s
+}
+
+func newInstalledSheet(sheet *style.Sheet, priority int) *Stylesheet {
+	s := &Stylesheet{priority: priority, live: true}
 	s.sheet.Store(sheet)
 	return s
 }
@@ -228,7 +234,7 @@ func install(s *Stylesheet) {
 // event-loop goroutine, like SetTheme. Malformed rules are skipped with
 // a warning on the library logger — the valid remainder still applies.
 func AddStylesheet(css string, priority int) *Stylesheet {
-	s := newStylesheet(ParseStylesheet(css).rules(), priority, true)
+	s := newInstalledSheet(ParseStylesheet(css).rules(), priority)
 	install(s)
 	relayer()
 	return s
@@ -513,7 +519,7 @@ func LoadStylesheet(css string) {
 	cascadeMu.Lock()
 	app := appSheet
 	if app == nil && css != "" {
-		app = newStylesheet(ParseStylesheet(css).rules(), StylePriorityApplication, true)
+		app = newInstalledSheet(ParseStylesheet(css).rules(), StylePriorityApplication)
 		appSheet = app
 		sheets = append(sheets, app)
 		cascadeMu.Unlock()
@@ -858,7 +864,7 @@ func AddStylesheetFile(path string, priority int) (*Stylesheet, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := newStylesheet(sheet, priority, true)
+	s := newInstalledSheet(sheet, priority)
 	install(s)
 	watchSheet(s, f)
 	relayer()
@@ -876,7 +882,7 @@ func NewStylesheetFile(path string, priority int) (*Stylesheet, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := newStylesheet(sheet, priority, false)
+	s := newScopedSheet(sheet, priority)
 	watchSheet(s, f)
 	return s, nil
 }

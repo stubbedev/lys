@@ -77,7 +77,7 @@ func syncThemeSheetLocked(layer *ParsedStylesheet) {
 		ts.LoadParsed(layer)
 		return
 	}
-	ts := newStylesheet(layer.rules(), StylePriorityTheme, true)
+	ts := newInstalledSheet(layer.rules(), StylePriorityTheme)
 	cascadeMu.Lock()
 	sheets = slices.Insert(sheets, 0, ts)
 	cascadeMu.Unlock()
