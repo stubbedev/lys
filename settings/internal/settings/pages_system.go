@@ -145,20 +145,23 @@ var lockLinks = []pageLink{
 	{usersID, "settings-lock-link-users-detail"},
 }
 
+// greeterFooter is the action that applies the login screen's settings,
+// a row of its own card after the sections: titled by what it does,
+// described by what it sends, its status and its outcome under the
+// description, and Apply as its control on the control edge, as every
+// row that runs an action has it.
 type greeterFooter struct {
 	*widget.Box
 	k       *kit
+	row     *settingRow
 	status  *widget.Label
-	hint    *widget.Label
 	outcome *inlineState
 }
 
 func newGreeterFooter(k *kit) *greeterFooter {
 	t := locale.T()
-	f := &greeterFooter{Box: gapBox(widget.Column), k: k}
-	f.AddClass("settings-section")
+	f := &greeterFooter{k: k}
 	f.status = wrapped(k.label("", "settings-greeter-status", css.Caption))
-	f.hint = k.note(t.Get(greeterApplyHint), "settings-greeter-hint")
 	f.outcome = k.inlineState()
 	apply := func() {
 		async(k, func() error { return applyGreeter(k.store, loginRuntimeDir) }, func(err error) {
@@ -166,10 +169,10 @@ func newGreeterFooter(k *kit) *greeterFooter {
 			f.configChanged()
 		})
 	}
-	f.Append(f.status, false)
-	f.AppendAligned(k.primaryButton(t.Get(greeterApplyLabel), apply), false, widget.AlignStart)
-	f.Append(f.hint, false)
-	f.Append(f.outcome, false)
+	f.row = k.row(t.Get(greeterApplyLabel), t.Get(greeterApplyHint)).withControl(k.primaryButton(t.Get("settings-apply"), apply))
+	f.row.AddDetail(f.status)
+	f.row.AddDetail(f.outcome)
+	f.Box = sectionGroup(widget.NewItemGroup(f.row))
 	f.configChanged()
 	return f
 }
@@ -193,7 +196,7 @@ func (f *greeterFooter) configChanged() {
 // behind it in the closed detail.
 func (f *greeterFooter) showOutcome(err error) {
 	t := locale.T()
-	f.hint.SetVisible(false)
+	f.row.SetDescription("")
 	if err == nil {
 		f.outcome.Empty("", t.Get(greeterApplyDone))
 		return

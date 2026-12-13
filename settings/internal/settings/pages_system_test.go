@@ -135,16 +135,7 @@ func TestGreeterApplyCarriesTheImageNotItsPath(t *testing.T) {
 
 func greeterApplyButton(t *testing.T, footer *widget.Box) *widget.Button {
 	t.Helper()
-	var buttons []*widget.Button
-	for _, kid := range footer.Children() {
-		if b, ok := kid.(*widget.Button); ok {
-			buttons = append(buttons, b)
-		}
-	}
-	if len(buttons) != 1 {
-		t.Fatalf("footer has %d buttons, want the apply button alone", len(buttons))
-	}
-	return buttons[0]
+	return treetest.Button(t, footer, locale.T().Get("settings-apply"))
 }
 
 func clickGreeterApply(t *testing.T, runtimeDir string) *greeterFooter {
@@ -179,8 +170,8 @@ func TestGreeterApplyNamesWhatHappened(t *testing.T) {
 			dir, daemon := serveFakeDaemon(t, c.answer)
 			f := clickGreeterApply(t, dir)
 			daemon.request(t)
-			if f.status.Text() != tr.Get(c.status) || f.hint.Visible() {
-				t.Errorf("the footer says %q, hint shown %v", f.status.Text(), f.hint.Visible())
+			if f.status.Text() != tr.Get(c.status) || f.row.Description() != "" {
+				t.Errorf("the footer says %q, its description %q", f.status.Text(), f.row.Description())
 			}
 			if c.reason == "" {
 				if !f.outcome.Visible() || f.outcome.kind == stateError || f.outcome.Text() != tr.Get(c.want) {
@@ -300,8 +291,8 @@ func TestGreeterApplyFooterStartsWithWhatApplyingChanges(t *testing.T) {
 	tr := locale.T()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	f := newGreeterFooter(testKit(t, ""))
-	if f.status.Text() != tr.Get(greeterPending) || !f.hint.Visible() || f.hint.Text() != tr.Get(greeterApplyHint) || f.outcome.Visible() {
-		t.Errorf("the footer says %q, hint %q shown %v, outcome shown %v", f.status.Text(), f.hint.Text(), f.hint.Visible(), f.outcome.Visible())
+	if f.status.Text() != tr.Get(greeterPending) || f.row.Description() != tr.Get(greeterApplyHint) || f.outcome.Visible() {
+		t.Errorf("the footer says %q, its description %q, outcome shown %v", f.status.Text(), f.row.Description(), f.outcome.Visible())
 	}
 }
 
@@ -425,11 +416,46 @@ func TestGreeterApplyOutcomesReadApartInEveryLanguage(t *testing.T) {
 }
 
 // The hint under Apply to login screen read in the bright body style
-// while every other description on the page is dim and small. It reads
-// as a description.
+// while every other description on the page is dim and small. It is
+// the description of the action's row.
 func TestTheGreeterApplyHintReadsAsADescription(t *testing.T) {
 	f := newGreeterFooter(testKit(t, ""))
-	if !f.hint.HasClass(css.Caption) || !f.hint.HasClass(css.DimLabel) {
-		t.Errorf("the hint is styled %v, want a description's caption and dim label", f.hint.Classes())
+	if got := rowDescription(f.row).Text(); got != locale.T().Get(greeterApplyHint) {
+		t.Errorf("the row's description reads %q, want the hint", got)
+	}
+}
+
+// Apply to login screen was a caption, a primary button at the start of
+// the line and a hint, on no card. It is an action's row on a card of
+// its own: its button ends on the control edge with the page's switches.
+func TestApplyToLoginScreenIsAnActionsRowOnTheControlEdge(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	win := laidOutPage(t, "", "lock", sweepW)
+	f := treetest.First[*greeterFooter](t, win.page)
+	var shownButtons []*widget.Button
+	for _, b := range treetest.All[*widget.Button](f) {
+		if shown(b) {
+			shownButtons = append(shownButtons, b)
+		}
+	}
+	if len(shownButtons) != 1 {
+		t.Fatalf("the footer shows %d buttons, want Apply alone", len(shownButtons))
+	}
+	apply := shownButtons[0].Bounds()
+	edge := -1
+	for _, r := range win.page.rows {
+		if sw, ok := r.ctl.(*toggle); ok && shown(sw) {
+			edge = sw.Bounds().X + sw.Bounds().W
+			break
+		}
+	}
+	if edge < 0 {
+		t.Fatal("the lock page shows no switch row")
+	}
+	if end := apply.X + apply.W; end != edge {
+		t.Errorf("Apply ends at x=%d, the page's switches at %d", end, edge)
+	}
+	if !f.HasClass(css.Card) {
+		t.Error("the action stands on no card")
 	}
 }
