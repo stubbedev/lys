@@ -185,6 +185,7 @@ func newTouchGestures(k *kit, s slot, check func(items []any) func() error) *car
 	}
 	fingers := touchField(w, "fingers")
 	actions := touchField(w, "action").Actions
+	target := touchTargetSpec{actions: actions, drives: drives, driveNames: touchLabels("drive", drives), drivePics: driveCards}
 	start := touchStartSpec{
 		starts:     append(slices.Clone(edges), touchFingers),
 		startNames: append(touchLabels("edge", edges), locale.T().Get("wm-gestures-touch-fingers-anywhere")),
@@ -201,7 +202,7 @@ func newTouchGestures(k *kit, s slot, check func(items []any) func() error) *car
 				return newTouchStart(k, field, start)
 			}},
 			{label: "wm-gestures-touch-does", keys: []string{"action", "drive"}, fill: true, item: func(k *kit, field func(key string) slot) control {
-				return newTouchTarget(k, field("action"), field("drive"), actions, drives, touchLabels("drive", drives), driveCards)
+				return newTouchTarget(k, field, target)
 			}},
 		},
 		blank:  func() map[string]any { return map[string]any{} },
@@ -345,13 +346,21 @@ type touchTarget struct {
 	drives        *choiceCards
 }
 
-func newTouchTarget(k *kit, action, drive slot, actions []wmconfig.Action, drives, names []string, pics map[string]picture) *touchTarget {
+// touchTargetSpec is what a touch gesture can do: run one of actions, or
+// follow the finger driving one of drives, named and pictured.
+type touchTargetSpec struct {
+	actions            []wmconfig.Action
+	drives, driveNames []string
+	drivePics          map[string]picture
+}
+
+func newTouchTarget(k *kit, field func(key string) slot, spec touchTargetSpec) *touchTarget {
 	t := locale.T()
-	c := &touchTarget{Box: gapBox(widget.Column), action: action, drive: drive}
+	c := &touchTarget{Box: gapBox(widget.Column), action: field("action"), drive: field("drive")}
 	c.mode = newChoicePick(k, []string{t.Get("wm-gestures-touch-run"), t.Get("wm-gestures-touch-follow")}, touchRun)
 	c.mode.OnSelect = c.choose
-	c.run = newWMActionEditor(k, action, actions)
-	c.drives = newCards(k, drive, drives, names, pics)
+	c.run = newWMActionEditor(k, c.action, spec.actions)
+	c.drives = newCards(k, c.drive, spec.drives, spec.driveNames, spec.drivePics)
 	c.AppendAligned(c.mode, false, widget.AlignStart)
 	c.Append(c.run, false)
 	c.Append(c.drives, false)
