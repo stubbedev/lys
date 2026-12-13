@@ -43,6 +43,10 @@ func (c *Compositor) driveView() driven {
 	return &c.gesture.view
 }
 
+func (*viewDrive) followsPointer() bool {
+	return false
+}
+
 func (d *viewDrive) moved(by float64, _ time.Duration) error {
 	if !d.tracking || d.c.shell.Locked() {
 		return nil

@@ -356,6 +356,10 @@ func (d *overviewDrive) live() bool {
 	return d.c.overview == d.ov && d.ov.open && d.ov.progress.Tracking()
 }
 
+func (*overviewDrive) followsPointer() bool {
+	return false
+}
+
 func (d *overviewDrive) moved(delta float64, at time.Duration) error {
 	if !d.live() {
 		return nil

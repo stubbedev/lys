@@ -49,6 +49,7 @@ func (g Gestures) natural(d backend.Device) bool {
 type driven interface {
 	moved(by float64, at time.Duration) error
 	released(at time.Duration, cancelled bool) error
+	followsPointer() bool
 }
 
 type gestureInput struct {
@@ -169,6 +170,10 @@ func (c *Compositor) driveWindow(mode wm.DragMode, src gestureSource) (driven, e
 	return &windowDrive{c: c, by: src.by}, nil
 }
 
+func (*windowDrive) followsPointer() bool {
+	return true
+}
+
 func (d *windowDrive) moved(float64, time.Duration) error {
 	if !d.c.draggedBy(d.by) {
 		return nil
@@ -209,11 +214,11 @@ func (c *Compositor) swipeUpdate(e *backend.SwipeUpdate) error {
 	}
 	err := c.gestureStep(step, e.Time)
 	g := &c.gesture
-	_, window := g.drive.(*windowDrive)
-	if window {
+	follows := g.drive != nil && g.drive.followsPointer()
+	if follows {
 		g.dragAt = point{g.dragAt.X + e.DX, g.dragAt.Y + e.DY}
 	}
-	if g.drive == nil || (step.Travel == 0 && !window) {
+	if g.drive == nil || (step.Travel == 0 && !follows) {
 		return err
 	}
 	return errors.Join(err, g.drive.moved(step.Travel/c.gestures.Distance, e.Time))
@@ -291,6 +296,10 @@ func (c *Compositor) driveWorkspaces(at time.Duration, src gestureSource, slot *
 
 func (d *workspaceDrive) live() bool {
 	return d.c.switches[d.o] == d.sw && d.sw.pos.Tracking()
+}
+
+func (*workspaceDrive) followsPointer() bool {
+	return false
 }
 
 func (d *workspaceDrive) moved(delta float64, at time.Duration) error {

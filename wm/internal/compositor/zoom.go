@@ -117,6 +117,10 @@ func (c *Compositor) driveZoom() driven {
 	return &zoomDrive{c: c, o: o, from: c.zoomTarget(o)}
 }
 
+func (*zoomDrive) followsPointer() bool {
+	return false
+}
+
 func (d *zoomDrive) moved(scale float64, _ time.Duration) error {
 	return d.c.trackZoom(d.o, min(max(d.from*scale, 1), wm.MaxZoom))
 }

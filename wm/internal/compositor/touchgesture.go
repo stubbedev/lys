@@ -134,8 +134,7 @@ func (c *Compositor) touchGestureMoved(id int32, at time.Duration) (bool, error)
 	if tg.drive == nil {
 		return true, err
 	}
-	_, window := tg.drive.(*windowDrive)
-	if step.Travel == 0 && !window {
+	if step.Travel == 0 && !tg.drive.followsPointer() {
 		return true, err
 	}
 	extent := tg.area.Dy()
