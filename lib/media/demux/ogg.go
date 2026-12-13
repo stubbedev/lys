@@ -2,6 +2,7 @@ package demux
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -282,7 +283,12 @@ func (o *oggFile) header(s *oggStream, p []byte) error {
 			case flacstream.BlockPicture:
 				return o.meta.offerFLAC(body)
 			case flacstream.BlockVorbisComment:
-				return o.meta.offerComments(body)
+				if err := o.meta.offerComments(body); err != nil {
+					return err
+				}
+				mask, err := commentSpeakers(body)
+				s.info.Speakers = cmp.Or(s.info.Speakers, mask)
+				return err
 			}
 			return nil
 		})

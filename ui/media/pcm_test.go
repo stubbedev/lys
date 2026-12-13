@@ -1,6 +1,7 @@
 package media
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -179,5 +180,31 @@ func TestSteadyUncompressedSoundAllocatesNothing(t *testing.T) {
 		}
 	}); allocs != 0 {
 		t.Errorf("%v allocations per 10 ms of sound, want none", allocs)
+	}
+}
+
+// A FLAC file whose WAVEFORMATEXTENSIBLE_CHANNEL_MASK comment places its
+// channel plays it to that speaker, and one without plays it as mono.
+func TestAFLACFilePlaysToTheSpeakersItsChannelMaskNames(t *testing.T) {
+	tone, err := os.ReadFile(filepath.Join("testdata", "tone.flac"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	comment := "WAVEFORMATEXTENSIBLE_CHANNEL_MASK=0x0004"
+	body := binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, 0), 1), uint32(len(comment)))
+	body = append(body, comment...)
+	at := len("fLaC") + 4 + 34
+	masked := slices.Concat(tone[:at], []byte{4, 0, byte(len(body) >> 8), byte(len(body))}, body, tone[at:])
+	for name, c := range map[string]struct {
+		data []byte
+		want native.ChannelMap
+	}{
+		"masked.flac": {masked, native.ChannelMap{native.ChannelFrontCenter}},
+		"tone.flac":   {tone, native.ChannelMap{native.ChannelMono}},
+	} {
+		a := openSoundAt(t, writeSound(t, name, c.data, nil)).(Audible)
+		if got := a.AudioFormat().Layout; !slices.Equal(got, c.want) {
+			t.Errorf("%s plays to %v, want %v", name, got, c.want)
+		}
 	}
 }

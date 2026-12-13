@@ -102,7 +102,7 @@ func openSoundCodec(track demux.Track) (soundCodec, error) {
 		if err != nil {
 			return soundCodec{}, err
 		}
-		layout, err := waveLayout(d.Channels())
+		layout, err := speakerLayout(track.Speakers, d.Channels())
 		return soundCodec{codec: d, format: AudioFormat{Rate: d.SampleRate(), Layout: layout}}, err
 	case demux.MP3:
 		d, err := mp3.NewDecoder(track.SampleRate, track.Channels)
@@ -127,7 +127,7 @@ func openSoundCodec(track demux.Track) (soundCodec, error) {
 		if err != nil {
 			return soundCodec{}, err
 		}
-		layout, err := pcmLayout(track.Speakers, d.Channels())
+		layout, err := speakerLayout(track.Speakers, d.Channels())
 		return soundCodec{codec: d, format: AudioFormat{Rate: track.SampleRate, Layout: layout}}, err
 	}
 	return soundCodec{}, errNoSoundDecoder
@@ -229,10 +229,10 @@ func waveLayout(channels int) (native.ChannelMap, error) {
 	return waveLayouts[channels], nil
 }
 
-// pcmLayout is the speakers of a PCM stream's channels: those its
-// WAVE channel mask names, in the order of its bits, the channels past
-// them unnamed; with no mask, WAVE order.
-func pcmLayout(mask demux.Speakers, channels int) (native.ChannelMap, error) {
+// speakerLayout is the speakers of a FLAC or PCM stream's channels:
+// those its WAVE channel mask names, in the order of its bits, the
+// channels past them unnamed; with no mask, WAVE order.
+func speakerLayout(mask demux.Speakers, channels int) (native.ChannelMap, error) {
 	if mask == 0 {
 		return waveLayout(channels)
 	}

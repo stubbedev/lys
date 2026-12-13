@@ -1,6 +1,7 @@
 package demux
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"time"
@@ -43,6 +44,7 @@ func openFLAC(src *source) (*flacFile, error) {
 	f := &flacFile{src: src, end: src.size}
 	off := int64(len(flacMagic))
 	var streamInfo []byte
+	var speakers Speakers
 	for {
 		hb, err := src.view(off, flacstream.BlockHeaderSize)
 		if err != nil {
@@ -76,6 +78,11 @@ func openFLAC(src *source) (*flacFile, error) {
 			if err := f.meta.offerComments(b); err != nil {
 				return nil, fmt.Errorf("VORBIS_COMMENT at offset %d: %w", off, err)
 			}
+			mask, err := commentSpeakers(b)
+			if err != nil {
+				return nil, fmt.Errorf("VORBIS_COMMENT at offset %d: %w", off, err)
+			}
+			speakers = cmp.Or(speakers, mask)
 		}
 		off = body + int64(h.Size)
 		if h.Last {
@@ -100,7 +107,7 @@ func openFLAC(src *source) (*flacFile, error) {
 	}
 	f.info = []Track{{
 		Kind: Audio, Codec: FLAC, CodecName: "FLAC", Config: streamInfo,
-		SampleRate: info.SampleRate, Channels: info.Channels,
+		SampleRate: info.SampleRate, Channels: info.Channels, Speakers: speakers,
 		Duration: f.time(total),
 	}}
 	return f, nil

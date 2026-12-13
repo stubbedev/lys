@@ -502,6 +502,9 @@ func (t *mp4Track) parseSampleEntry(x box) error {
 			if err != nil {
 				return fmt.Errorf("dfLa: %w", err)
 			}
+			if t.info.Speakers, err = flacBlockSpeakers(y.payload[4:]); err != nil {
+				return fmt.Errorf("dfLa: %w", err)
+			}
 			t.info.Config = info
 		case y.typ == "dOps" && t.info.Codec == Opus:
 			return t.parseDOps(y.payload)

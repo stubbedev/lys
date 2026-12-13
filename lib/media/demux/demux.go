@@ -176,8 +176,9 @@ type Track struct {
 	// frame at a time; zero for any other codec.
 	Sample lpcm.Format
 	// Speakers places the channels of a WAV track whose
-	// WAVE_FORMAT_EXTENSIBLE header names their positions; zero where
-	// the file names none.
+	// WAVE_FORMAT_EXTENSIBLE header names their positions, or of a FLAC
+	// track whose WAVEFORMATEXTENSIBLE_CHANNEL_MASK comment does; zero
+	// where the file names none.
 	Speakers Speakers
 	// Duration is the track's length; zero when the file does not
 	// say.

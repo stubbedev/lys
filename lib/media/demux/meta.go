@@ -2,12 +2,17 @@ package demux
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/stubbedev/lys/lib/media/internal/flacstream"
 )
 
 const (
@@ -17,10 +22,13 @@ const (
 	// commentPicture is the Vorbis comment holding a FLAC PICTURE
 	// block in base64.
 	commentPicture = "METADATA_BLOCK_PICTURE="
-	id3v1Title     = 3
-	id3v1Artist    = 33
-	id3v1Album     = 63
-	id3v1FieldSize = 30
+	// commentChannelMask is the Vorbis comment holding a FLAC stream's
+	// WAVE channel mask.
+	commentChannelMask = "WAVEFORMATEXTENSIBLE_CHANNEL_MASK="
+	id3v1Title         = 3
+	id3v1Artist        = 33
+	id3v1Album         = 63
+	id3v1FieldSize     = 30
 )
 
 // Tags are the names a file gives its sound: the track's title, the
@@ -105,7 +113,11 @@ func (m *metadata) offerFLAC(b []byte) error {
 
 // offerComments takes the pictures and tags of a Vorbis comment block:
 // the vendor string and the comments after it, without a framing bit.
-func (m *metadata) offerComments(b []byte) error {
+func (m *metadata) offerComments(b []byte) error { return eachComment(b, m.offerComment) }
+
+// eachComment calls fn with each comment of a Vorbis comment block: the
+// vendor string and the comments after it, without a framing bit.
+func eachComment(b []byte, fn func(comment []byte) error) error {
 	malformed := func(what string) error {
 		return fmt.Errorf("the Vorbis comments of %d bytes: %s: %w", len(b), what, ErrMalformed)
 	}
@@ -132,11 +144,50 @@ func (m *metadata) offerComments(b []byte) error {
 		}
 		comment := b[4 : 4+n]
 		b = b[4+n:]
-		if err := m.offerComment(comment); err != nil {
+		if err := fn(comment); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// commentSpeakers is the speakers the WAVEFORMATEXTENSIBLE_CHANNEL_MASK
+// comment of a FLAC stream's Vorbis comment block places its channels
+// at, the first such comment's, zero where there is none.
+func commentSpeakers(b []byte) (Speakers, error) {
+	var speakers Speakers
+	found := false
+	err := eachComment(b, func(comment []byte) error {
+		value, ok := cutField(comment, commentChannelMask)
+		if !ok || found {
+			return nil
+		}
+		mask, err := strconv.ParseUint(string(value), 0, 32)
+		if err != nil {
+			return fmt.Errorf("%s%q: %w: %w", commentChannelMask, value, ErrMalformed, err)
+		}
+		speakers, found = Speakers(mask), true
+		return nil
+	})
+	return speakers, err
+}
+
+// flacBlockSpeakers is commentSpeakers of the VORBIS_COMMENT block among
+// a run of FLAC metadata blocks, zero where there is none.
+func flacBlockSpeakers(blocks []byte) (Speakers, error) {
+	var speakers Speakers
+	err := flacstream.EachBlock(blocks, func(typ int, body []byte) error {
+		if typ != flacstream.BlockVorbisComment {
+			return nil
+		}
+		mask, err := commentSpeakers(body)
+		speakers = cmp.Or(speakers, mask)
+		return err
+	})
+	if err != nil && !errors.Is(err, ErrMalformed) {
+		return 0, fmt.Errorf("%w: %w", ErrMalformed, err)
+	}
+	return speakers, err
 }
 
 // offerComment takes the picture or the tag one Vorbis comment holds.

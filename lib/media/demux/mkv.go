@@ -621,6 +621,9 @@ func (m *mkvFile) parseTrackEntry(b []byte) (*mkvTrack, error) {
 		if err != nil {
 			return nil, fmt.Errorf("FLAC CodecPrivate: %w", err)
 		}
+		if t.info.Speakers, err = flacBlockSpeakers(blocks); err != nil {
+			return nil, fmt.Errorf("FLAC CodecPrivate: %w", err)
+		}
 		t.info.Config = info
 	}
 	if t.info.Codec == AAC && len(t.info.Config) == 0 {
