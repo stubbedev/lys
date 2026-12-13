@@ -3155,6 +3155,9 @@
       "desktop/thumbnail/thumbnailtest",
       "lib/icc/icctest",
       "lib/logtest",
+      "lib/media/demux/demuxtest",
+      "lib/media/prores",
+      "lib/media/prores/prorestest",
       "lib/testbuild",
       "lib/testhome",
       "lib/waittest"
@@ -5248,6 +5251,7 @@
   "lib/media/demux/demuxtest": {
     "imports": [
       "lib/intconv",
+      "lib/internal/matroska",
       "lib/media/demux",
       "lib/media/lpcm",
       "lib/third_party/gomath"
@@ -5389,6 +5393,26 @@
     ],
     "testExternal": [
       "slices",
+      "testing"
+    ]
+  },
+  "lib/media/mjpeg": {
+    "external": [
+      "bytes",
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "image",
+      "image/draw",
+      "image/jpeg",
+      "slices",
+      "sync"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "image/color",
       "testing"
     ]
   },
@@ -16769,6 +16793,7 @@
       "lib/media/demux",
       "lib/media/flac",
       "lib/media/lpcm",
+      "lib/media/mjpeg",
       "lib/media/mp3",
       "lib/media/opus",
       "lib/media/prores",
@@ -16814,6 +16839,7 @@
       "lib/waittest"
     ],
     "testExternal": [
+      "image/jpeg",
       "math/big",
       "path/filepath",
       "runtime",
