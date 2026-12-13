@@ -312,6 +312,39 @@ type fakeFill struct {
 	wake   func()
 	starts int
 	stops  int
+	// others counts the other streams that read the capture.
+	others int
+}
+
+// share has others other streams read the capture.
+func (f *fakeFill) share(others int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.others = others
+}
+
+func (f *fakeFill) Alone() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.others == 0
+}
+
+// fakeClock is a time that moves when a test advances it.
+type fakeClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *fakeClock) time() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *fakeClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
 }
 
 // reads is how many times the capture's read began and ended.
@@ -762,5 +795,130 @@ func TestAStillSharedTargetSendsItsFrameAgainAtTheRefresh(t *testing.T) {
 	}
 	if len(alloc.uploaded) != uploads {
 		t.Fatalf("the refreshes uploaded %d rects into a buffer that holds the frame", len(alloc.uploaded)-uploads)
+	}
+}
+
+// sharedSource is a GPU stream on a target whose shared capture fill another
+// stream read when it took its buffers, so its own capture was refused: it
+// fills its one buffer by upload, its first frame went out, and its clock is a
+// test's. Its own session opens from here on unless refused.
+func sharedSource(t *testing.T, fill *fakeFill) (*gpuSource, *fakeSession, *fakeDevice, *fakeClock, pipewire.Dmabuf) {
+	t.Helper()
+	src, _ := claimedSource(t, fill)
+	src.refresh = time.Hour
+	clock := &fakeClock{now: time.Unix(1_000_000, 0).UTC()}
+	src.clock = clock.time
+	buf, err := src.AllocDmabuf()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(buf.Release)
+	if cycle(t, src, buf) || !cycle(t, src, buf) {
+		t.Fatal("the first frame did not go out with the second cycle")
+	}
+	if from := sourceOf(src); from != fromSharedCapture {
+		t.Fatalf("a refused stream's frames come from %d, want the shared capture", from)
+	}
+	sess := src.cap.(*fakeSession)
+	sess.refuse(nil)
+	return src, sess, src.dev.(*fakeDevice), clock, buf
+}
+
+// sharedChange has the target change, runs the copy that takes it, and
+// returns the frame that went out.
+func sharedChange(t *testing.T, src *gpuSource, fill *fakeFill, buf pipewire.Dmabuf) []pipewire.Rect {
+	t.Helper()
+	fill.change()
+	if cycle(t, src, buf) {
+		t.Fatal("the change went out before its copy ran")
+	}
+	damage, ok := src.FillDmabuf(buf)
+	if !ok {
+		t.Fatal("the change did not go out")
+	}
+	return damage
+}
+
+// A stream another stream's reader pushed onto the target's shared capture
+// goes back to its own session, zero-copy, once that reader left: at the first
+// change a refresh interval at least after it left its own capture, which the
+// session it opens sends once, with nothing uploaded and no buffer allocated.
+// A change before the interval is up goes out by upload.
+func TestASharedStreamReturnsToZeroCopyOnceTheOtherReaderLeaves(t *testing.T) {
+	fill := shmFill()
+	fill.share(1)
+	src, sess, dev, clock, buf := sharedSource(t, fill)
+	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	tries, opened := sess.opens()
+	fill.share(0)
+
+	upload := []pipewire.Rect{{X: 4, Y: 6, Width: 8, Height: 2}}
+	if damage := sharedChange(t, src, fill, buf); !slices.Equal(damage, upload) {
+		t.Fatalf("a change within the interval went out as %v, want the shared capture's %v", damage, upload)
+	}
+	if now, _ := sess.opens(); now != tries {
+		t.Fatalf("a change within the interval asked for the session %d times", now-tries)
+	}
+
+	uploads, allocs := len(alloc.uploaded), len(dev.sizes)
+	clock.advance(time.Hour)
+	fill.change()
+	if _, ok := src.FillDmabuf(buf); ok {
+		t.Fatal("the change went out before a copy took it")
+	}
+	sess.land(t, src, nil)
+	damage, ok := src.FillDmabuf(buf)
+	if want := []pipewire.Rect{{X: 1, Y: 2, Width: 3, Height: 4}}; !ok || !slices.Equal(damage, want) {
+		t.Fatalf("the change after the reader left went out as %v, %v; want the session's frame %v", damage, ok, want)
+	}
+	if from := sourceOf(src); from != fromOwnCapture {
+		t.Fatalf("after the reader left the frames come from %d, want the stream's own capture", from)
+	}
+	if _, now := sess.opens(); now != opened+1 {
+		t.Fatalf("the session opened %d times, want once more than the %d before", now, opened)
+	}
+	if starts, stops := fill.reads(); starts != 1 || stops != 1 {
+		t.Fatalf("the shared capture's read began %d times and ended %d, want once each", starts, stops)
+	}
+	if len(alloc.uploaded) != uploads || len(dev.sizes) != allocs {
+		t.Fatalf("the change uploaded %d rects and allocated %d buffers, want none", len(alloc.uploaded)-uploads, len(dev.sizes)-allocs)
+	}
+	if _, ok := src.FillDmabuf(buf); ok {
+		t.Fatal("the change went out twice")
+	}
+	waittest.For(t, sess.started, "the next copy to wait on the session")
+	if _, ok := src.FillDmabuf(buf); ok {
+		t.Fatal("a frame went out while the session waits for the target to change")
+	}
+}
+
+// While the other stream's reader stays, every change goes out by upload,
+// however long the stream has been off its own capture: nothing asks for the
+// session, reads the shared capture anew or allocates a buffer.
+func TestASharedStreamStaysOnTheSharedCaptureWhileTheOtherReaderStays(t *testing.T) {
+	fill := shmFill()
+	fill.share(1)
+	src, sess, dev, clock, buf := sharedSource(t, fill)
+	alloc := buf.(*streamBuffer).alloc.(*fakeAllocation)
+	tries, _ := sess.opens()
+	uploads, allocs := len(alloc.uploaded), len(dev.sizes)
+	upload := []pipewire.Rect{{X: 4, Y: 6, Width: 8, Height: 2}}
+	for i := range 3 {
+		clock.advance(time.Hour)
+		if damage := sharedChange(t, src, fill, buf); !slices.Equal(damage, upload) {
+			t.Fatalf("change %d went out as %v, want the shared capture's %v", i, damage, upload)
+		}
+	}
+	if now, _ := sess.opens(); now != tries {
+		t.Fatalf("three changes asked for the session %d times while another stream reads", now-tries)
+	}
+	if starts, stops := fill.reads(); starts != 1 || stops != 0 {
+		t.Fatalf("the shared capture's read began %d times and ended %d, want once and never", starts, stops)
+	}
+	if len(alloc.uploaded) != uploads+3 || len(dev.sizes) != allocs {
+		t.Fatalf("three changes uploaded %d rects and allocated %d buffers, want three and none", len(alloc.uploaded)-uploads, len(dev.sizes)-allocs)
+	}
+	if from := sourceOf(src); from != fromSharedCapture {
+		t.Fatalf("the frames come from %d, want the shared capture", from)
 	}
 }

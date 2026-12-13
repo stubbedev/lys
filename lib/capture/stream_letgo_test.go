@@ -49,6 +49,9 @@ func TestAStoppedFillLetsGoOfTheSource(t *testing.T) {
 	if err := claims.exclusive(s.key); !errors.Is(err, ErrSourceClaimed) {
 		t.Fatalf("a zero-copy claim on a window the fill reads = %v, want ErrSourceClaimed", err)
 	}
+	if !fill.Alone() {
+		t.Fatal("a fill that alone reads the capture is not alone")
+	}
 	opened, ended := f.sessionCounts()
 
 	fill.Stop()
@@ -105,6 +108,9 @@ func TestAStoppedFillLeavesACaptureOthersRead(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f, s, fill, dst := stillWindowFill(t)
 			stopOther := tc.other(s)
+			if fill.Alone() {
+				t.Fatal("a fill is alone on a capture another reads")
+			}
 			opened, ended := f.sessionCounts()
 			NewSharedFill(s).Stop()
 			fill.Stop()
@@ -119,6 +125,56 @@ func TestAStoppedFillLeavesACaptureOthersRead(t *testing.T) {
 				t.Fatal("the frame of a capture others read went stale")
 			}
 			stopOther()
+		})
+	}
+}
+
+// A fill whose fellow reader leaves is alone on the capture again: a Stream
+// that closes and a fill that stops drop their reads. A fill that does not read
+// is never alone.
+func TestAFillIsAloneOnceTheOtherReaderLeaves(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		other func(*testing.T, *Stream) (leave func())
+	}{
+		{"a stream that closes", func(t *testing.T, s *Stream) func() {
+			other, err := OpenToplevelStream("id-1", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if other.streamCapture != s.streamCapture {
+				t.Fatal("a second stream of the window opened a capture of its own")
+			}
+			other.Latest(&StreamFrame{})
+			return func() {
+				if err := other.Close(); err != nil {
+					t.Error(err)
+				}
+			}
+		}},
+		{"a fill that stops", func(_ *testing.T, s *Stream) func() {
+			other := NewSharedFill(s)
+			other.Start()
+			return other.Stop
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, s, fill, _ := stillWindowFill(t)
+			leave := tc.other(t, s)
+			if fill.Alone() {
+				t.Fatal("a fill is alone on a capture another reads")
+			}
+			leave()
+			if !fill.Alone() {
+				t.Fatal("a fill whose fellow reader left is not alone")
+			}
+			if idle := NewSharedFill(s); idle.Alone() {
+				t.Fatal("a fill that does not read is alone")
+			}
+			fill.Stop()
+			if fill.Alone() {
+				t.Fatal("a stopped fill is alone")
+			}
 		})
 	}
 }

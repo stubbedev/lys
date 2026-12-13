@@ -164,6 +164,62 @@ func TestHeadlessAStoppedFillFreesAStillWindowForTheNextSession(t *testing.T) {
 	}
 }
 
+// A fill that another stream's reader shared the window's capture with is
+// alone on it once that stream closes, and a Stop then frees the still window
+// for the next session opened on it, as when it read alone from the start: a
+// GPU stream that fell back to the shared capture goes back to its own session
+// at the window's next change.
+func TestHeadlessAFillLeftAloneFreesTheWindowWhenItStops(t *testing.T) {
+	wltest.Require(t)
+	const appID = "dev.stubbe.lys.ui.sharetest"
+	p := wltest.NewPainter(t)
+	p.Window(appID, "shared window", 200, 120, fillGreen)
+	p.Run()
+	c := captureClient(t)
+	if !c.HasToplevelCapture() {
+		t.Fatal("sway offers ext toplevel capture")
+	}
+	target := stillWindow(t, c, appID)
+	s, err := capture.OpenToplevelStream(target.Identifier, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	other, err := capture.OpenToplevelStream(target.Identifier, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frame capture.StreamFrame
+	wltest.Eventually(t, "the other stream's frame of the still window", func() error {
+		if !other.Latest(&frame) {
+			return errors.New("no frame yet")
+		}
+		return nil
+	})
+	fill := capture.NewSharedFill(s)
+	fill.Start()
+	info := s.Info()
+	dst := make([]byte, info.Stride*info.Height)
+	if _, ok := fill.Fill(dst); !ok {
+		t.Fatal("a fill joining a running capture found no frame")
+	}
+	if fill.Alone() {
+		t.Fatal("a fill is alone on a capture another stream reads")
+	}
+	if err := other.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !fill.Alone() {
+		t.Fatal("a fill whose fellow stream closed is not alone")
+	}
+	fill.Stop()
+	captured := make(chan error, 1)
+	go func() { captured <- captureOnItsOwnClient(appID) }()
+	if err := waittest.For(t, captured, "a session opened once the capture let go to get the still window's frame"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // captureOnItsOwnClient captures the window of appID once, through a session
 // on a client of its own, closed when the frame came.
 func captureOnItsOwnClient(appID string) error {

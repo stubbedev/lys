@@ -226,7 +226,10 @@ var errNoDmabuf = errors.New("screencast: no dmabuf path")
 // and reopens a session of its own, the target's only one, whose first frame
 // the compositor sends at once. So a stream leaves its own capture only after
 // stillRefresh without a change, and comes back with the next change: once
-// each way per refresh at most, with no frame sent twice and none skipped.
+// each way per refresh at most, with no frame sent twice and none skipped. A
+// stream that another stream of the target pushed onto the shared capture
+// comes back the same way, at the first change after that stream left and a
+// refresh interval at least after it left its own capture.
 
 // stillRefresh is how often a still source sends its frame again.
 const stillRefresh = time.Second
@@ -336,6 +339,8 @@ type sharedFiller interface {
 	// Changed reports whether the capture has a frame newer than the one the
 	// last Fill filled from.
 	Changed() bool
+	// Alone reports whether the stream's fill is all that reads the capture.
+	Alone() bool
 	// Notify has wake called, without blocking, whenever a Fill may find
 	// something new: a frame, or a move of the pointer it paints.
 	Notify(wake func())
@@ -353,8 +358,11 @@ const (
 	// frame to send until it changes, when the stream copies it zero-copy
 	// again.
 	fromStillRefresh
-	// fromSharedCapture uploads them for good: another stream of the target
-	// captures it, which refused or revoked the stream's own capture.
+	// fromSharedCapture uploads them while another stream of the target
+	// reads its shared capture, which refused or revoked the stream's own
+	// capture: the stream copies the target itself again at the first change
+	// after that stream left, a refresh interval at least after it left its
+	// own capture.
 	fromSharedCapture
 )
 
@@ -380,9 +388,15 @@ type gpuSource struct {
 	// takes no buffer of the stream's.
 	watch *vanishWatch
 
+	// clock is the time, when the stream left its own capture and when it may
+	// go back.
+	clock func() time.Time
+
 	mu sync.Mutex
-	// from is where the stream's frames come from now.
-	from frameSource
+	// from is where the stream's frames come from now, and leftOwn when they
+	// last stopped coming from the stream's own capture.
+	from    frameSource
+	leftOwn time.Time
 	// width and height are the session's buffer size; gpu is set once
 	// the consumer took the GPU buffers.
 	width, height uint32
@@ -490,7 +504,7 @@ func newGPUSource(shm shmSource, dev gpuAllocator, c gpuCapturer, offered captur
 		shm: shm, dev: dev, cap: c, format: offered.Fourcc, video: videoFormat(format),
 		width: width, height: height, watch: newVanishWatch(),
 		ready: map[*streamBuffer][]pipewire.Rect{}, orphaned: map[*streamBuffer]bool{},
-		refresh: stillRefresh,
+		refresh: stillRefresh, clock: time.Now,
 	}
 	modifier, layout, err := dmabufprobe.First(layouts, func(l dmabufprobe.Layout) (fourcc.Modifier, error) {
 		b, err := allocImported(dev, c, width, height, s.format, l)
@@ -708,24 +722,46 @@ func (s *gpuSource) copy(b *streamBuffer) (capture.FrameInfo, error) {
 }
 
 // source is where the next copy takes its frame from: the stream's own
-// capture again once the target changed after a still refresh went out.
+// capture again, once settleSource says so.
 func (s *gpuSource) source() (frameSource, error) {
 	s.mu.Lock()
-	from := s.from
-	changed := from == fromStillRefresh && s.sent && s.shared.Changed()
+	from, back := s.from, s.settleSource()
 	s.mu.Unlock()
-	if !changed {
+	if !back {
 		return from, nil
 	}
 	return s.returnToOwnCapture()
 }
 
+// settleSource reports whether the next copy goes back to the stream's own
+// capture: the target changed since a frame last went out by upload, the
+// stream has been off its own capture for a refresh interval at least — the
+// still refresh spends one before it starts — and its fill is all that reads
+// the shared capture, so its own session would be the target's only one. A
+// still refresh whose shared capture another stream reads is on that capture
+// from then on, as its session would be refused. So a stream leaves its own
+// capture and comes back at most once a refresh interval. s.mu is held.
+func (s *gpuSource) settleSource() bool {
+	if s.from == fromOwnCapture || !s.sent || !s.shared.Changed() {
+		return false
+	}
+	if s.from == fromSharedCapture && s.clock().Sub(s.leftOwn) < s.refresh {
+		return false
+	}
+	if !s.shared.Alone() {
+		s.from = fromSharedCapture
+		return false
+	}
+	return true
+}
+
 // returnToOwnCapture has the stream copy the target itself again: the target
-// changed since the still refresh, and the session the stream opens sends the
-// change at once, zero-copy, as the target's only one, since the stream's read
-// of the shared capture ends first. Another stream that reads the shared
-// capture keeps it on the target, which refuses the session: the stream then
-// uploads from that capture for good.
+// changed, and the session the stream opens sends the change at once,
+// zero-copy, as the target's only one, since the stream's read of the shared
+// capture ends first. A stream that began reading the shared capture
+// meanwhile keeps it on the target, which refuses the session: the stream
+// then uploads from that capture until settleSource finds it alone on it
+// again.
 func (s *gpuSource) returnToOwnCapture() (frameSource, error) {
 	s.shared.Stop()
 	s.mu.Lock()
@@ -739,7 +775,7 @@ func (s *gpuSource) returnToOwnCapture() (frameSource, error) {
 		s.from = fromOwnCapture
 		s.resize()
 	case errors.Is(err, capture.ErrSourceClaimed):
-		s.from = fromSharedCapture
+		s.from, s.leftOwn = fromSharedCapture, s.clock()
 		s.shared.Start()
 	default:
 		s.watch.end()
@@ -848,7 +884,7 @@ func (s *gpuSource) useFill(from frameSource) {
 		s.watch.end()
 		return
 	}
-	s.from = from
+	s.from, s.leftOwn = from, s.clock()
 	s.sent = false
 	s.resize()
 	if err := s.cap.Close(); err != nil {

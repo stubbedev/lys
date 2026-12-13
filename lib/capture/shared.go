@@ -68,6 +68,16 @@ func (f *SharedFill) Start() { f.stream.addRead(&f.reading) }
 // none until a Start and the capture's next frame.
 func (f *SharedFill) Stop() { f.stream.dropRead(&f.reading) }
 
+// Alone reports whether the fill is all that reads the capture: no Stream
+// reads its frames and no other fill fills from them, so a Stop now has the
+// capture let go of the source.
+func (f *SharedFill) Alone() bool {
+	sc := f.stream.streamCapture
+	sc.readMu.Lock()
+	defer sc.readMu.Unlock()
+	return f.reading && sc.readers == 1
+}
+
 // Changed reports whether the capture published a frame since the one the
 // last Fill filled a buffer from: the source changed since. It is false before
 // the first Fill.
