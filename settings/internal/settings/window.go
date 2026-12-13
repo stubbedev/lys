@@ -113,11 +113,7 @@ func newWindow(k *kit, cfg *config.Config, after func(time.Duration, func())) *w
 	closeBtn.SetMargin(render.Insets{Top: 2 * th.Padding, Right: 2 * th.Padding})
 	content := widget.NewOverlay().Append(w.stack).AppendAligned(closeBtn, widget.AlignEnd, widget.AlignStart)
 
-	w.sidebar = newSidebar(k, w.sections, first, content, w.search, w.navigate, w.highlight, func() {
-		if w.onResetAll != nil {
-			w.onResetAll()
-		}
-	})
+	w.sidebar = w.newSidebar(first, content)
 	w.sidebar.SetWidth(defaultSidebarWidth)
 	w.sidebar.SetResizable(minSidebarWidth, w.sidebarLimit())
 	w.root = widget.NewBox(widget.Column, 0, 0)
