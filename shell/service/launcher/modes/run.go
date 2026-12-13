@@ -94,24 +94,27 @@ func (*Run) Name() string { return "run" }
 
 func runVars(command string) map[string]string { return map[string]string{"cmd": command} }
 
-func (r *Run) execute(command string, inTerminal bool) error {
-	var rendered string
-	if inTerminal {
-		var err error
-		if rendered, err = launcher.RenderInTerminal(r.cfg.ShellCommand, r.cfg.Terminal, runVars(command)); err != nil {
-			return fmt.Errorf("run %q in a terminal: %w", command, err)
-		}
-	} else {
-		rendered = launcher.Render(r.cfg.RunCommand, launcher.Values(runVars(command)))
+// commandLine is command as the run command line, or, for the
+// alternate activation, as the shell command run in the terminal.
+func (r *Run) commandLine(command string, kind launcher.ActivateKind) (string, error) {
+	if _, alt := kind.(launcher.ActivateAlt); !alt {
+		return launcher.Render(r.cfg.RunCommand, launcher.Values(runVars(command))), nil
 	}
+	rendered, err := launcher.RenderInTerminal(r.cfg.ShellCommand, r.cfg.Terminal, runVars(command))
+	if err != nil {
+		return "", fmt.Errorf("run %q in a terminal: %w", command, err)
+	}
+	return rendered, nil
+}
+
+func (r *Run) execute(command, rendered string) {
 	launcher.RunShell(r.cfg.Spawner, rendered)
 	if IsIgnored(command, r.cfg.IgnoredPrefixes) || r.history == nil {
-		return nil
+		return
 	}
 	if err := r.history.Record("run", command, r.cfg.MaxHistory); err != nil {
 		log.Printf("launcher: run history record failed: %v", err)
 	}
-	return nil
 }
 
 // Load lists the $PATH executables (plus the list command's lines),
@@ -155,10 +158,11 @@ func (r *Run) Activate(ctx context.Context, target launcher.Target, kind launche
 	if strings.TrimSpace(command) == "" {
 		return launcher.ActionNothing{}
 	}
-	_, alt := kind.(launcher.ActivateAlt)
-	if err := r.execute(command, alt); err != nil {
+	rendered, err := r.commandLine(command, kind)
+	if err != nil {
 		return failed(r.Load(ctx), RanFailed(command, err), err)
 	}
+	r.execute(command, rendered)
 	return launcher.ActionClose{}
 }
 
