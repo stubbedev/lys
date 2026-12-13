@@ -9150,6 +9150,7 @@
     ],
     "external": [
       "context",
+      "crypto/rand",
       "errors",
       "flag",
       "fmt",
@@ -9394,7 +9395,6 @@
     ],
     "external": [
       "context",
-      "errors",
       "fmt",
       "time"
     ],
@@ -9403,6 +9403,7 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "errors",
       "strings",
       "sync",
       "testing"
@@ -9430,6 +9431,9 @@
       "errors",
       "fmt",
       "os"
+    ],
+    "testExternal": [
+      "testing"
     ]
   },
   "mail/mailbus": {
@@ -9449,12 +9453,10 @@
     ],
     "external": [
       "context",
-      "crypto/rand",
       "errors",
       "fmt",
       "io",
       "log",
-      "net/http",
       "net/mail",
       "os",
       "slices",
@@ -9475,9 +9477,11 @@
     ],
     "testExternal": [
       "bytes",
+      "crypto/rand",
       "encoding/xml",
       "github.com/emersion/go-imap/v2",
       "github.com/emersion/go-imap/v2/imapclient",
+      "net/http",
       "path/filepath",
       "testing"
     ]
@@ -9503,9 +9507,9 @@
   "mail/oauth": {
     "external": [
       "context",
-      "crypto/rand",
       "crypto/sha256",
       "crypto/subtle",
+      "encoding/base32",
       "encoding/base64",
       "encoding/json",
       "errors",
@@ -9526,7 +9530,9 @@
       "mail/oauth/oauthtest"
     ],
     "testExternal": [
-      "testing"
+      "crypto/rand",
+      "testing",
+      "testing/iotest"
     ]
   },
   "mail/oauth/oauthtest": {
@@ -9564,7 +9570,6 @@
       "net",
       "net/http",
       "net/netip",
-      "slices",
       "sync",
       "syscall",
       "time"
@@ -9580,6 +9585,9 @@
     ]
   },
   "mail/store": {
+    "imports": [
+      "mail/mailapi"
+    ],
     "external": [
       "cmp",
       "context",
