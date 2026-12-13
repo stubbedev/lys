@@ -107,19 +107,22 @@ func RequestFull(cfg config.Paths, now time.Time) error {
 	return nil
 }
 
-// recordDocked keeps the docked mark for the AC session: set once the
-// laptop is seen docked on AC, cleared on every AC edge after the unplug
-// it describes was recorded.
-func recordDocked(cfg config.Config, onAC, edge bool, state charge.Dock) error {
-	path := cfg.DockedPath()
-	if edge {
-		if _, err := removeIfExists(path); err != nil {
-			return fmt.Errorf("clearing the docked mark: %w", err)
-		}
+// clearDocked drops the docked mark on an AC edge, after the unplug it
+// describes was recorded.
+func clearDocked(cfg config.Config) error {
+	if _, err := removeIfExists(cfg.DockedPath()); err != nil {
+		return fmt.Errorf("clearing the docked mark: %w", err)
 	}
+	return nil
+}
+
+// markDocked sets the docked mark for the AC session once the laptop is
+// seen docked on AC.
+func markDocked(cfg config.Config, onAC bool, state charge.Dock) error {
 	if !onAC || state != charge.DockDocked {
 		return nil
 	}
+	path := cfg.DockedPath()
 	marked, err := exists(path)
 	if err != nil || marked {
 		return err

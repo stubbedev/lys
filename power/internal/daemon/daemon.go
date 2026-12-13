@@ -145,7 +145,12 @@ func Eval(cfg config.Config, log *slog.Logger, now time.Time, pc ProfileSetter) 
 		}
 		result.ClearedFullNow = cleared
 	}
-	if err := recordDocked(cfg, onAC, prev != cur, in.Dock); err != nil {
+	if prev != cur {
+		if err := clearDocked(cfg); err != nil {
+			return result, err
+		}
+	}
+	if err := markDocked(cfg, onAC, in.Dock); err != nil {
 		return result, err
 	}
 
