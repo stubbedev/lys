@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/remote"
 	"github.com/stubbedev/lys/mail/store"
+	"github.com/stubbedev/lys/mail/submit"
 )
 
 const busTimeout = 5 * time.Second
@@ -114,23 +115,28 @@ func run(o options) error {
 	httpClient := &http.Client{Timeout: oauth.RequestTimeout}
 	fetcher := remote.New(remote.Public)
 	defer fetcher.Close()
-	svc := mailbus.NewService(conn, st, parser, fetcher, logger, func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
-		e, err := imapsync.New(ctx, imapsync.Config{
-			Account:     a,
-			Dial:        imapsync.ServerDialer(a.IMAP),
-			Credentials: mailbus.Credentials(a, keyring, httpClient, time.Now),
-			Store:       st,
-			Excerpts:    parser,
-			Events:      events,
-			Backoff:     imapsync.DefaultBackoff,
-			IdleRefresh: imapsync.DefaultIdleRefresh,
-			Log:         logger,
-		})
-		if err != nil {
-			return nil, err
-		}
-		return e, nil
-	}, mailbus.SignInWith(keyring, httpClient, time.Now))
+	svc := mailbus.NewService(conn, mailbus.Config{
+		Store: st, Parser: parser, Remote: fetcher, Log: logger,
+		EngineFor: func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
+			e, err := imapsync.New(ctx, imapsync.Config{
+				Account:     a,
+				Dial:        imapsync.ServerDialer(a.IMAP),
+				Credentials: mailbus.Credentials(a, keyring, httpClient, time.Now),
+				Store:       st,
+				Excerpts:    parser,
+				Events:      events,
+				Backoff:     imapsync.DefaultBackoff,
+				IdleRefresh: imapsync.DefaultIdleRefresh,
+				Log:         logger,
+			})
+			if err != nil {
+				return nil, err
+			}
+			return e, nil
+		},
+		SignIn:    mailbus.SignInWith(keyring, httpClient, time.Now),
+		SenderFor: mailbus.SendersWith(keyring, httpClient, time.Now, submit.ServerDialer),
+	})
 	defer svc.Close()
 	release, err := mailbus.Serve(conn, svc)
 	if errors.Is(err, dbusx.ErrNameTaken) {

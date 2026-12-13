@@ -31,6 +31,8 @@ import (
 	"github.com/stubbedev/lys/mail/oauth"
 	"github.com/stubbedev/lys/mail/oauth/oauthtest"
 	"github.com/stubbedev/lys/mail/store"
+	"github.com/stubbedev/lys/mail/submit"
+	"github.com/stubbedev/lys/mail/submit/smtptest"
 )
 
 type logBuffer struct {
@@ -58,6 +60,7 @@ type followed struct {
 	keyring *oauthtest.Keyring
 	logs    *logBuffer
 	servers map[uint16]*imaptest.Server
+	smtp    *smtptest.Server
 	lists   chan []mailapi.Account
 }
 
@@ -65,7 +68,7 @@ func startService(t *testing.T, hc *http.Client, servers ...*imaptest.Server) *f
 	t.Helper()
 	f := &followed{
 		path: filepath.Join(t.TempDir(), "lys-mail", account.FileName), keyring: oauthtest.NewKeyring(), logs: &logBuffer{},
-		servers: map[uint16]*imaptest.Server{}, lists: make(chan []mailapi.Account, 16),
+		servers: map[uint16]*imaptest.Server{}, smtp: smtptest.Start(t, 0), lists: make(chan []mailapi.Account, 16),
 	}
 	for _, s := range servers {
 		f.servers[s.Port()] = s
@@ -82,7 +85,7 @@ func startService(t *testing.T, hc *http.Client, servers ...*imaptest.Server) *f
 	logger := log.New(f.logs, "", 0)
 	bus := dbustest.Start(t)
 	conn := bus.Conn(t)
-	f.svc = mailbus.NewService(conn, f.store, parser, nil, logger, func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
+	f.svc = mailbus.NewService(conn, mailbus.Config{Store: f.store, Parser: parser, Log: logger, SignIn: mailbus.SignInWith(f.keyring, hc, time.Now), SenderFor: mailbus.SendersWith(f.keyring, hc, time.Now, func(account.Server) submit.Dialer { return f.smtp.Dial }), EngineFor: func(ctx context.Context, a account.Account, events imapsync.Events) (mailbus.Engine, error) {
 		srv, ok := f.servers[a.IMAP.Port]
 		if !ok {
 			return nil, fmt.Errorf("account %s: no test server on port %d", a.ID, a.IMAP.Port)
@@ -98,7 +101,7 @@ func startService(t *testing.T, hc *http.Client, servers ...*imaptest.Server) *f
 			return nil, err
 		}
 		return e, nil
-	}, mailbus.SignInWith(f.keyring, hc, time.Now))
+	}})
 	release, err := mailbus.Serve(conn, f.svc)
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +145,7 @@ func startFollowing(t *testing.T, servers ...*imaptest.Server) *followed {
 func testAccount(id string, srv *imaptest.Server) account.Account {
 	return account.Account{
 		ID: account.ID(id), Identity: account.Identity{Address: imaptest.User},
-		IMAP: account.Server{Host: "127.0.0.1", Port: srv.Port()}, SMTP: account.Server{Host: "127.0.0.1"},
+		IMAP: account.Server{Host: "127.0.0.1", Port: srv.Port()}, SMTP: account.Server{Host: "127.0.0.1", Username: smtptest.User},
 		Watch: []string{account.Inbox}, InitialFetch: account.DefaultInitialFetch, Poll: account.DefaultPoll,
 	}
 }
@@ -151,6 +154,9 @@ func (f *followed) passwords(t *testing.T, accounts ...account.Account) {
 	t.Helper()
 	for _, a := range accounts {
 		if err := f.keyring.Store(context.Background(), "", account.Attributes(a.ID, account.IMAP), []byte(imaptest.Password)); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.keyring.Store(context.Background(), "", account.Attributes(a.ID, account.SMTP), []byte(smtptest.Password)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -364,10 +370,10 @@ func TestApplyDropsStoredAccountsNoLongerConfigured(t *testing.T) {
 		}
 	}
 	bus := dbustest.Start(t)
-	svc := mailbus.NewService(bus.Conn(t), st, nil, nil, log.New(io.Discard, "", 0), func(ctx context.Context, a account.Account, _ imapsync.Events) (mailbus.Engine, error) {
+	svc := mailbus.NewService(bus.Conn(t), mailbus.Config{Store: st, Log: log.New(io.Discard, "", 0), EngineFor: func(ctx context.Context, a account.Account, _ imapsync.Events) (mailbus.Engine, error) {
 		id, err := st.EnsureAccount(ctx, string(a.ID))
 		return &engine{id: id}, err
-	}, nil)
+	}})
 	t.Cleanup(svc.Close)
 	if err := svc.Apply(ctx, []account.Account{{ID: "work"}}); err != nil {
 		t.Fatal(err)

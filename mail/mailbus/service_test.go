@@ -136,6 +136,22 @@ func (e *engine) Delete(_ context.Context, locs []store.Location) error {
 	return e.record("delete", locs, false)
 }
 
+func (e *engine) Header(ctx context.Context, loc store.Location) ([]byte, error) {
+	return e.Raw(ctx, loc)
+}
+
+func (e *engine) SetAnswered(_ context.Context, locs []store.Location) error {
+	return e.record("answered", locs, false)
+}
+
+func (e *engine) Append(_ context.Context, role store.Role, _ []byte, _ store.Flags) (store.MessageID, error) {
+	return 0, e.record("append "+string(role), nil, false)
+}
+
+func (e *engine) Expunge(_ context.Context, locs []store.Location) error {
+	return e.record("expunge", locs, false)
+}
+
 func (e *engine) Raw(_ context.Context, loc store.Location) ([]byte, error) {
 	if err := e.record("raw", []store.Location{loc}, false); err != nil {
 		return nil, err
@@ -207,8 +223,10 @@ func newFixture(t *testing.T) *fixture {
 	server := bus.Conn(t)
 	eng := &engine{id: a, status: imapsync.Status{State: imapsync.StateOnline}}
 	work := account.Account{ID: "work", Name: "Work", Identity: account.Identity{Address: "ada@example.org"}}
-	svc := mailbus.NewService(server, st, parser, remoteFake{}, log.New(io.Discard, "", 0),
-		func(context.Context, account.Account, imapsync.Events) (mailbus.Engine, error) { return eng, nil }, nil)
+	svc := mailbus.NewService(server, mailbus.Config{
+		Store: st, Parser: parser, Remote: remoteFake{}, Log: log.New(io.Discard, "", 0),
+		EngineFor: func(context.Context, account.Account, imapsync.Events) (mailbus.Engine, error) { return eng, nil },
+	})
 	if err := svc.Apply(ctx, []account.Account{work}); err != nil {
 		t.Fatal(err)
 	}
@@ -393,7 +411,7 @@ func TestTheNameIsServedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	svc := mailbus.NewService(conn, st, nil, nil, log.New(io.Discard, "", 0), nil, nil)
+	svc := mailbus.NewService(conn, mailbus.Config{Store: st, Log: log.New(io.Discard, "", 0)})
 	release, err := mailbus.Serve(conn, svc)
 	if err != nil {
 		t.Fatal(err)
@@ -458,6 +476,10 @@ func TestTheInterfaceHasItsDocumentedSignatures(t *testing.T) {
 		"Delete":          "ax->",
 		"Sync":            "s->",
 		"SignIn":          "s->s",
+		"Identities":      "->a(ssss)",
+		"Send":            "(ssa(ss)a(ss)a(ss)ssxxa(xs)a(ssh))->as",
+		"SaveDraft":       "(ssa(ss)a(ss)a(ss)ssxxa(xs)a(ssh))->xa(xs)as",
+		"Draft":           "x->(ssa(ss)a(ss)a(ss)ssxxa(xs)a(ssh))a(sssx)",
 		"CountsChanged":   "ssu",
 		"NewMail":         "ssa(xxxssssas)",
 		"AccountChanged":  "sss",

@@ -37,6 +37,10 @@ type Engine interface {
 	Archive(ctx context.Context, locs []store.Location) error
 	Delete(ctx context.Context, locs []store.Location) error
 	Raw(ctx context.Context, loc store.Location) ([]byte, error)
+	Header(ctx context.Context, loc store.Location) ([]byte, error)
+	SetAnswered(ctx context.Context, locs []store.Location) error
+	Append(ctx context.Context, role store.Role, raw []byte, flags store.Flags) (store.MessageID, error)
+	Expunge(ctx context.Context, locs []store.Location) error
 }
 
 type Parser interface {
@@ -56,6 +60,16 @@ type entry struct {
 	done    <-chan struct{}
 }
 
+type Config struct {
+	Store     *store.Store
+	Parser    Parser
+	Remote    Fetcher
+	Log       *log.Logger
+	EngineFor EngineFor
+	SignIn    SignIn
+	SenderFor SenderFor
+}
+
 type Service struct {
 	conn      *dbus.Conn
 	store     *store.Store
@@ -64,6 +78,7 @@ type Service struct {
 	log       *log.Logger
 	engineFor EngineFor
 	signIn    SignIn
+	senderFor SenderFor
 	applying  sync.Mutex
 	accounts  atomic.Pointer[[]entry]
 	life      context.Context
@@ -76,8 +91,8 @@ type EngineFor func(ctx context.Context, a account.Account, events imapsync.Even
 
 type SignIn func(ctx context.Context, a account.Account) (url string, done <-chan error, err error)
 
-func NewService(conn *dbus.Conn, st *store.Store, parser Parser, remote Fetcher, logger *log.Logger, engineFor EngineFor, signIn SignIn) *Service {
-	s := &Service{conn: conn, store: st, parser: parser, remote: remote, log: logger, engineFor: engineFor, signIn: signIn}
+func NewService(conn *dbus.Conn, cfg Config) *Service {
+	s := &Service{conn: conn, store: cfg.Store, parser: cfg.Parser, remote: cfg.Remote, log: cfg.Log, engineFor: cfg.EngineFor, signIn: cfg.SignIn, senderFor: cfg.SenderFor}
 	s.life, s.end = context.WithCancel(context.Background())
 	s.accounts.Store(&[]entry{})
 	return s
@@ -279,6 +294,8 @@ func failed(err error) *dbus.Error {
 		return dbus.NewError(mailapi.ErrNoSuchMessage, []any{err.Error()})
 	case errors.Is(err, imapsync.ErrOffline):
 		return dbus.NewError(mailapi.ErrOffline, []any{err.Error()})
+	case errors.Is(err, imapsync.ErrNoRole):
+		return dbus.NewError(mailapi.ErrNoFolder, []any{err.Error()})
 	default:
 		return dbusx.Failed(err.Error())
 	}
