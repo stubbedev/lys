@@ -12,7 +12,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
-	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/spawn"
@@ -88,6 +87,9 @@ type Deps struct {
 	// terminal is looked for and the seat's keymap resolves its
 	// includes.
 	Getenv func(string) string
+	// Resolve is the installed apps the portal opens files and mail
+	// with, from the process's one app index (opener.Index.Wait).
+	Resolve func() opener.Resolver
 }
 
 // New builds the backend over d.
@@ -96,13 +98,16 @@ func New(d Deps) *Backend { return newBackend(d, shellAppearBound) }
 // newBackend builds the backend over d, waiting up to shellBound for the
 // shell to take a dialog.
 func newBackend(d Deps, shellBound time.Duration) *Backend {
+	if d.Resolve == nil {
+		panic("portal: Deps.Resolve is nil")
+	}
 	conn := d.Conn
 	r := requests{conn: conn, shellBound: shellBound}
 	b := &Backend{
 		requests: r, cfg: d.Config, sessions: newSessions(conn), spawner: d.Spawner, now: d.Now, getenv: d.Getenv,
 		settings: newSettings(d.Config, xdg.OS),
 		spawn:    detach, logind: &logind{}, notifier: newNotifier(conn),
-		account: useraccount.Current, resolve: opener.NewIndex(xdg.OS, mime.Load(xdg.OS.DataSearchPath())).Wait,
+		account: useraccount.Current, resolve: d.Resolve,
 	}
 	b.inhibitor = newInhibitor(conn, b.sessions, b.logind)
 	if dir, ok := xdg.OS.DataDir(identity.Name); ok {

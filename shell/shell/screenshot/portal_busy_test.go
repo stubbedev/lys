@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -39,7 +40,7 @@ func TestPortalAnswersARefusedRequestAsFailed(t *testing.T) {
 	if _, err := screenshot.NewDaemon(host).Export(bus.Conn(t)); err != nil {
 		t.Fatal(err)
 	}
-	stop, err := portal.New(portal.Deps{Conn: bus.Conn(t), Config: config.Load(t.TempDir(), config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: os.Getenv}).Serve()
+	stop, err := portal.New(portal.Deps{Conn: bus.Conn(t), Config: config.Load(t.TempDir(), config.DiscardDiagnostics), Spawner: spawn.New(), Now: time.Now, Getenv: os.Getenv, Resolve: func() opener.Resolver { return opener.Resolver{} }}).Serve()
 	if err != nil {
 		t.Fatal(err)
 	}

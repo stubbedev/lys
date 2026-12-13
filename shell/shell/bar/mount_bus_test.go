@@ -88,7 +88,7 @@ func TestMountMakesNoBlockingBusCallOnTheLoop(t *testing.T) {
 	t.Cleanup(func() { _ = session.Close() })
 	restoreWidgetTheme(t)
 	a := apptest.Run(t)
-	s := newShellStart(a, a.Session(), config.Defaults(), nil, session, testWall(t), launches{spawner: spawn.New(), apps: opener.NewIndex(xdg.OS, mime.Load(nil)), mime: mime.Load(nil)})
+	s := newShellStart(a, a.Session(), config.Defaults(), nil, session, testWall(t), launches{spawner: spawn.New(), apps: closedOnCleanup(t, opener.NewIndex(xdg.OS, mime.Load(nil))), mime: mime.Load(nil)})
 	s.forecasts = localWeather(t)
 	s.startServices(system)
 	t.Cleanup(func() {
@@ -178,7 +178,7 @@ func TestTheBarsMountWhileBlueZIsSilent(t *testing.T) {
 	}
 	restoreWidgetTheme(t)
 	a := apptest.Run(t)
-	s := newShellStart(a, a.Session(), config.Defaults(), nil, sessionBus.Conn(t), testWall(t), launches{spawner: spawn.New(), apps: opener.NewIndex(xdg.OS, mime.Load(nil)), mime: mime.Load(nil)})
+	s := newShellStart(a, a.Session(), config.Defaults(), nil, sessionBus.Conn(t), testWall(t), launches{spawner: spawn.New(), apps: closedOnCleanup(t, opener.NewIndex(xdg.OS, mime.Load(nil))), mime: mime.Load(nil)})
 	s.forecasts = localWeather(t)
 	t.Cleanup(func() {
 		released()
@@ -218,4 +218,10 @@ func TestTheBarsMountWhileBlueZIsSilent(t *testing.T) {
 	if !waittest.For(t, rebuilt, "the bars to rebuild around the bluetooth client") {
 		t.Error("the bars rebuilt without the bluetooth client")
 	}
+}
+
+func closedOnCleanup(t *testing.T, apps *opener.Index) *opener.Index {
+	t.Helper()
+	t.Cleanup(apps.Close)
+	return apps
 }

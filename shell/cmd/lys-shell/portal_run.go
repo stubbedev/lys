@@ -10,10 +10,13 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/gcpolicy"
+	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/service/lyswm"
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/shell/internal/cli"
 	"github.com/stubbedev/lys/shell/internal/dbuscli"
@@ -49,7 +52,9 @@ func runPortal(m *cli.Matches) error {
 	} else {
 		defer stopFollow()
 	}
-	stop, err := portal.New(portal.Deps{Conn: conn, Config: cfg, Spawner: spawn.New(), Now: time.Now, Getenv: os.Getenv}).Serve()
+	apps := opener.NewIndex(xdg.OS, mime.Load(xdg.OS.DataSearchPath()))
+	defer apps.Close()
+	stop, err := portal.New(portal.Deps{Conn: conn, Config: cfg, Spawner: spawn.New(), Now: time.Now, Getenv: os.Getenv, Resolve: apps.Wait}).Serve()
 	if err != nil {
 		return fail(err)
 	}
