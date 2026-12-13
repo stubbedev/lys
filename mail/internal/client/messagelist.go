@@ -90,7 +90,7 @@ func newMessageList(c *Client) *messageList {
 		do        func()
 	}{
 		{archiveIcon, "mail-archive", c.archive},
-		{trashIcon, "mail-trash", func() { c.trash(false) }},
+		{trashIcon, "mail-trash", c.trash},
 		{readIcon, "mail-toggle-read", c.toggleRead},
 		{flagIcon, "mail-toggle-flag", c.toggleFlag},
 		{moveIcon, "mail-move", c.moveTo},

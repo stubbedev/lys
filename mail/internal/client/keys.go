@@ -47,15 +47,15 @@ func (c *Client) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	case ctrl && sym == 'n':
 		c.compose(NewMessage(mailto.Mail{}))
 	case ctrl && sym == 'r':
-		c.reply(false)
+		c.answer(Reply)
 	case ctrlShift && sym == 'r':
-		c.reply(true)
+		c.answer(ReplyAll)
 	case ctrl && sym == 'l':
-		c.forward()
+		c.answer(Forward)
 	case plain && sym == xkb.KeyDelete:
-		c.trash(false)
+		c.trash()
 	case shift && sym == xkb.KeyDelete:
-		c.trash(true)
+		c.deleteForever()
 	case plain && sym == xkb.KeyF5:
 		c.sync()
 	case plain && sym == xkb.KeyF6, shift && sym == xkb.KeyF6:

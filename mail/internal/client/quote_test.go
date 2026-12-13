@@ -70,7 +70,11 @@ func TestRepliesGoToWhoShouldHearThem(t *testing.T) {
 		{"my own message", mailapi.Envelope{From: mailapi.Address{Addr: "me@x"}, To: []mailapi.Address{{Addr: "grace@y"}}}, false, "grace@y", ""},
 		{"a note to myself", mailapi.Envelope{From: mailapi.Address{Addr: "me@x"}, To: []mailapi.Address{{Addr: "me@x"}}}, false, "me@x", ""},
 	} {
-		to, cc := replyRecipients(c.env, mine, c.all)
+		to := replyTo(c.env, mine)
+		var cc []mailapi.Address
+		if c.all {
+			cc = replyCc(c.env, mine, to)
+		}
 		if addrs(to) != c.to || addrs(cc) != c.cc {
 			t.Errorf("%s: to %q cc %q, want %q and %q", c.name, addrs(to), addrs(cc), c.to, c.cc)
 		}

@@ -133,8 +133,7 @@ func without(list []mailapi.Address, drop func(mailapi.Address) bool) []mailapi.
 	return out
 }
 
-func replyRecipients(env mailapi.Envelope, mine func(addr string) bool, all bool) (to, cc []mailapi.Address) {
-	isMine := func(a mailapi.Address) bool { return mine(a.Addr) }
+func replyTo(env mailapi.Envelope, mine func(addr string) bool) []mailapi.Address {
 	primary := env.ReplyTo
 	if len(primary) == 0 {
 		primary = []mailapi.Address{env.From}
@@ -142,18 +141,18 @@ func replyRecipients(env mailapi.Envelope, mine func(addr string) bool, all bool
 	if mine(env.From.Addr) && len(env.ReplyTo) == 0 {
 		primary = env.To
 	}
-	to = without(primary, func(a mailapi.Address) bool { return a.Addr == "" || isMine(a) })
+	to := without(primary, func(a mailapi.Address) bool { return a.Addr == "" || mine(a.Addr) })
 	if len(to) == 0 {
 		to = without(primary, func(a mailapi.Address) bool { return a.Addr == "" })
 	}
-	if !all {
-		return to, nil
-	}
+	return to
+}
+
+func replyCc(env mailapi.Envelope, mine func(addr string) bool, to []mailapi.Address) []mailapi.Address {
 	inTo := func(a mailapi.Address) bool {
 		return slices.ContainsFunc(to, func(o mailapi.Address) bool { return sameAddress(o.Addr, a.Addr) })
 	}
-	cc = without(slices.Concat(env.To, env.Cc), func(a mailapi.Address) bool { return isMine(a) || inTo(a) })
-	return to, cc
+	return without(slices.Concat(env.To, env.Cc), func(a mailapi.Address) bool { return mine(a.Addr) || inTo(a) })
 }
 
 func identityFor(identities []mailapi.Identity, account string, addressed []mailapi.Address) (mailapi.Identity, bool) {

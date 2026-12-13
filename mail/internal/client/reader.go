@@ -60,7 +60,7 @@ func newReader(c *Client) *reader {
 	for _, a := range []struct {
 		key string
 		do  func()
-	}{{"mail-reply", func() { c.reply(false) }}, {"mail-reply-all", func() { c.reply(true) }}, {"mail-forward", c.forward}} {
+	}{{"mail-reply", func() { c.answer(Reply) }}, {"mail-reply-all", func() { c.answer(ReplyAll) }}, {"mail-forward", func() { c.answer(Forward) }}} {
 		b := widget.NewButton(widget.NewLabel(c.cfg.Font, widgets.TextPx(styling.Body, 1), locale.T().Get(a.key), 0), 0, 0)
 		b.AddClass(css.Flat)
 		b.SetTooltip(locale.T().Get(a.key + "-tooltip"))

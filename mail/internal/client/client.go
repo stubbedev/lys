@@ -305,15 +305,9 @@ func (c *Client) composed(text string) {
 	}
 }
 
-func (c *Client) reply(all bool) {
+func (c *Client) answer(seed func(id int64) Seed) {
 	if c.reader.current != 0 {
-		c.compose(Reply(c.reader.current, all))
-	}
-}
-
-func (c *Client) forward() {
-	if c.reader.current != 0 {
-		c.compose(Forward(c.reader.current))
+		c.compose(seed(c.reader.current))
 	}
 }
 

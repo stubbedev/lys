@@ -54,12 +54,9 @@ type Seed struct {
 
 func NewMessage(m mailto.Mail) Seed { return Seed{kind: seedNew, mail: m} }
 
-func Reply(id int64, all bool) Seed {
-	if all {
-		return Seed{kind: seedReplyAll, id: id}
-	}
-	return Seed{kind: seedReply, id: id}
-}
+func Reply(id int64) Seed { return Seed{kind: seedReply, id: id} }
+
+func ReplyAll(id int64) Seed { return Seed{kind: seedReplyAll, id: id} }
 
 func Forward(id int64) Seed { return Seed{kind: seedForward, id: id} }
 
@@ -130,7 +127,10 @@ func (s Seed) prepare(ctx context.Context, mail Mail, zone *time.Location) (prep
 			p.attached = partsOf(s.id, b.Attachments)
 			break
 		}
-		p.to, p.cc = replyRecipients(env, mine, s.kind == seedReplyAll)
+		p.to = replyTo(env, mine)
+		if s.kind == seedReplyAll {
+			p.cc = replyCc(env, mine, p.to)
+		}
 		p.subject, p.reply = replySubject(env.Subject), s.id
 		p.text = "\n\n" + attribution(env, zone) + "\n" + quoted(b.Text) + sig
 	case seedDraft:

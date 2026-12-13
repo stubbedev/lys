@@ -190,15 +190,25 @@ func (c *Client) toRole(role mailapi.Role, key string) {
 
 func (c *Client) archive() { c.toRole(mailapi.RoleArchive, "mail-archived") }
 
-func (c *Client) trash(permanently bool) {
+func (c *Client) trash() {
 	p, ok := c.picked()
 	if !ok {
 		return
 	}
-	if !permanently && c.folderRole(p.account, p.folder) != mailapi.RoleTrash {
-		c.toRole(mailapi.RoleTrash, "mail-trashed")
+	if c.folderRole(p.account, p.folder) == mailapi.RoleTrash {
+		c.confirmDelete(p)
 		return
 	}
+	c.toRole(mailapi.RoleTrash, "mail-trashed")
+}
+
+func (c *Client) deleteForever() {
+	if p, ok := c.picked(); ok {
+		c.confirmDelete(p)
+	}
+}
+
+func (c *Client) confirmDelete(p picked) {
 	t := locale.T()
 	c.cfg.Host.Confirm(Confirmation{
 		Title: t.Get("mail-delete-title", i18n.Int("count", int64(len(p.ids)))), Body: t.Get("mail-delete-body"), Verb: t.Get("mail-delete"),
