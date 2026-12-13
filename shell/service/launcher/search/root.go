@@ -15,7 +15,6 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/identity"
-	"github.com/stubbedev/lys/desktop/settingspage"
 	libi18n "github.com/stubbedev/lys/lib/i18n"
 	"github.com/stubbedev/lys/lib/recentfiles"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -35,7 +34,7 @@ type Deps struct {
 	// Vault builds a vault level; nil without a vault.
 	Vault func() launcher.Mode
 	// SettingsPages asks lys-settings for its pages.
-	SettingsPages func(context.Context) ([]settingspage.Page, error)
+	SettingsPages *SettingsPages
 	// Windows is the compositor's; nil where none is known.
 	Windows modes.WindowBackend
 	// Browser reads the browsers' bookmarks and history; nil offers neither.

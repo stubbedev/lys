@@ -5,14 +5,13 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/settingspage"
 	"github.com/stubbedev/lys/lib/logtest"
 )
 
-func settingsEntries(t *testing.T, pages func(context.Context) ([]settingspage.Page, error)) []Entry {
+func settingsEntries(t *testing.T, pages *SettingsPages) []Entry {
 	t.Helper()
 	var got []Entry
 	NewSettings(Env{}, pages).Load(context.Background(), func(e []Entry) { got = e })
@@ -22,9 +21,9 @@ func settingsEntries(t *testing.T, pages func(context.Context) ([]settingspage.P
 func TestSettingsOffersThePagesAndOpensTheOneChosen(t *testing.T) {
 	var spawned [][]string
 	env := Env{Spawn: func(argv []string) { spawned = append(spawned, argv) }}
-	p := NewSettings(env, func(context.Context) ([]settingspage.Page, error) {
+	p := NewSettings(env, NewSettingsPages(func(context.Context) ([]settingspage.Page, error) {
 		return []settingspage.Page{{ID: "wm-input", Title: "Input", Icon: "ld-keyboard-symbolic"}}, nil
-	})
+	}))
 	var got []Entry
 	p.Load(context.Background(), func(e []Entry) { got = e })
 	if len(got) != 1 || got[0].Title != "Input" || got[0].ID != "settings:wm-input" {
@@ -42,26 +41,30 @@ func TestSettingsOffersThePagesAndOpensTheOneChosen(t *testing.T) {
 
 func TestSettingsWithoutTheAppOffersNothingAndSaysSoOnce(t *testing.T) {
 	logged := logtest.Capture(t)
-	notInstalled = sync.Once{}
+	missing := func(context.Context) ([]settingspage.Page, error) { return nil, settingspage.ErrNotInstalled }
+	session := NewSettingsPages(missing)
 	for range 3 {
-		got := settingsEntries(t, func(context.Context) ([]settingspage.Page, error) {
-			return nil, settingspage.ErrNotInstalled
-		})
-		if got != nil {
+		if got := settingsEntries(t, session); got != nil {
 			t.Fatalf("%+v", got)
 		}
 	}
 	if n := strings.Count(logged.String(), "not installed"); n != 1 {
-		t.Fatalf("said %d times: %s", n, logged.String())
+		t.Fatalf("one session said %d times: %s", n, logged.String())
+	}
+	if got := settingsEntries(t, NewSettingsPages(missing)); got != nil {
+		t.Fatalf("%+v", got)
+	}
+	if n := strings.Count(logged.String(), "not installed"); n != 2 {
+		t.Fatalf("a second session said it %d times in all, want once more: %s", n, logged.String())
 	}
 }
 
 func TestSettingsReportsAnAppThatFailsEveryTime(t *testing.T) {
 	logged := logtest.Capture(t)
 	for range 2 {
-		got := settingsEntries(t, func(context.Context) ([]settingspage.Page, error) {
+		got := settingsEntries(t, NewSettingsPages(func(context.Context) ([]settingspage.Page, error) {
 			return nil, errors.New("the app broke")
-		})
+		}))
 		if got != nil {
 			t.Fatalf("%+v", got)
 		}
@@ -74,11 +77,11 @@ func TestSettingsReportsAnAppThatFailsEveryTime(t *testing.T) {
 func TestSettingsOffersEachSettingAndOpensItFocused(t *testing.T) {
 	var spawned [][]string
 	env := Env{Spawn: func(argv []string) { spawned = append(spawned, argv) }}
-	p := NewSettings(env, func(context.Context) ([]settingspage.Page, error) {
+	p := NewSettings(env, NewSettingsPages(func(context.Context) ([]settingspage.Page, error) {
 		return []settingspage.Page{{ID: "wm-input", Title: "Input", Icon: "ld-keyboard-symbolic", Settings: []settingspage.Setting{
 			{Path: "wm:input.touchpad.natural_scroll", Title: "Natural scroll", Keywords: []string{"reverse", "scrolling"}},
 		}}}, nil
-	})
+	}))
 	var got []Entry
 	p.Load(context.Background(), func(e []Entry) { got = e })
 	if len(got) != 2 {

@@ -140,7 +140,7 @@ func newBrowserIndex() *search.BrowserIndex {
 // on the UI loop as a session opens: a service that started after the
 // shell did is in the context by then.
 func panelDeps(current func() *config.Config, live func() ModuleContext, browser *search.BrowserIndex, deps *launcher.Deps, openPicker func()) func() search.Deps {
-	settingsPages := settingspage.NewLister()
+	settingsPages := search.NewSettingsPages(settingspage.NewLister())
 	rates := newCurrencyRates()
 	return func() search.Deps {
 		cfg := current()

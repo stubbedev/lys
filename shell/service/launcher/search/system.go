@@ -131,20 +131,29 @@ func (*fixedProvider) Actions(e Entry) []Action {
 	return []Action{a}
 }
 
+// SettingsPages asks lys-settings for its pages for a session, and says
+// once in it that lys-settings is missing, which every opening of the
+// launcher would otherwise repeat.
+type SettingsPages struct {
+	list    func(context.Context) ([]settingspage.Page, error)
+	missing sync.Once
+}
+
+// NewSettingsPages lists the session's pages through list.
+func NewSettingsPages(list func(context.Context) ([]settingspage.Page, error)) *SettingsPages {
+	return &SettingsPages{list: list}
+}
+
 // Settings offers lys-settings' pages.
 type Settings struct {
 	env   Env
-	pages func(context.Context) ([]settingspage.Page, error)
+	pages *SettingsPages
 }
 
 // NewSettings offers pages.
-func NewSettings(env Env, pages func(context.Context) ([]settingspage.Page, error)) *Settings {
+func NewSettings(env Env, pages *SettingsPages) *Settings {
 	return &Settings{env: env, pages: pages}
 }
-
-// notInstalled says once a session that lys-settings is missing, which every
-// opening of the launcher would otherwise repeat.
-var notInstalled sync.Once
 
 // Spec implements Provider.
 func (*Settings) Spec() Spec { return Spec{Section: SectionSettings, MinQuery: 2} }
@@ -154,10 +163,10 @@ func (*Settings) Whole() {}
 
 // Load implements Provider.
 func (s *Settings) Load(ctx context.Context, publish func([]Entry)) {
-	pages, err := s.pages(ctx)
+	pages, err := s.pages.list(ctx)
 	switch {
 	case errors.Is(err, settingspage.ErrNotInstalled):
-		notInstalled.Do(func() { log.Printf("launcher: no settings pages to offer: %v", err) })
+		s.pages.missing.Do(func() { log.Printf("launcher: no settings pages to offer: %v", err) })
 		return
 	case err != nil:
 		log.Printf("launcher: no settings pages to offer: %v", err)
