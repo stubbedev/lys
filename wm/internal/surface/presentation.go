@@ -60,26 +60,34 @@ func (s *Surface) FeedbackLatched() bool {
 	return len(s.latchedFeedbacks) > 0
 }
 
-func feedbackRefresh(refresh time.Duration, variable bool, version uint32) time.Duration {
-	if variable && version < 2 {
-		return 0
-	}
-	return refresh
+type Presentation struct {
+	At       time.Duration
+	Refresh  time.Duration
+	Variable bool
+	Seq      uint64
+	Kind     PresentationKind
 }
 
-func (s *Surface) Presented(outputs []*sw.WlOutput, at, refresh time.Duration, variable bool, seq uint64, kind PresentationKind) error {
+func (p Presentation) refreshFor(version uint32) time.Duration {
+	if p.Variable && version < 2 {
+		return 0
+	}
+	return p.Refresh
+}
+
+func (s *Surface) Presented(outputs []*sw.WlOutput, p Presentation) error {
 	feedbacks := s.latchedFeedbacks
 	s.latchedFeedbacks = feedbacks[:0]
 	defer clear(feedbacks)
-	ts := wire.TimespecOf(at)
-	seqHi, seqLo := wire.Halves(seq)
+	ts := wire.TimespecOf(p.At)
+	seqHi, seqLo := wire.Halves(p.Seq)
 	for _, fb := range feedbacks {
 		for _, o := range outputs {
 			if err := fb.SendSyncOutput(o); err != nil {
 				return err
 			}
 		}
-		if err := fb.SendPresented(ts.SecHi, ts.SecLo, ts.Nsec, uint32(feedbackRefresh(refresh, variable, fb.Base().Version()).Nanoseconds()), seqHi, seqLo, kind); err != nil { //nolint:gosec // a refresh period fits 32 bits of nanoseconds
+		if err := fb.SendPresented(ts.SecHi, ts.SecLo, ts.Nsec, uint32(p.refreshFor(fb.Base().Version()).Nanoseconds()), seqHi, seqLo, p.Kind); err != nil { //nolint:gosec // a refresh period fits 32 bits of nanoseconds
 			return err
 		}
 	}

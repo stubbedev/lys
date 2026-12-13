@@ -71,7 +71,7 @@ func (c *Compositor) presentsOn(s *surface.Surface, o *output.Output) bool {
 
 func (c *Compositor) presentSurface(s *surface.Surface, o *output.Output, p backend.Presentation, kind surface.PresentationKind) error {
 	c.outputResources = o.AppendResources(c.outputResources[:0], s.Client())
-	return s.Presented(c.outputResources, p.Time, outputRefresh(o.Backend(), p), p.Variable, p.Seq, kind)
+	return s.Presented(c.outputResources, surface.Presentation{At: p.Time, Refresh: outputRefresh(o.Backend(), p), Variable: p.Variable, Seq: p.Seq, Kind: kind})
 }
 
 func (c *Compositor) presentedOn(o *output.Output, s *surface.Surface, p backend.Presentation, kind surface.PresentationKind) (held bool, err error) {
