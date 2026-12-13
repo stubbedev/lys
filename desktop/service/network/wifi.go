@@ -336,7 +336,7 @@ func (w *Wifi) Connect(ctx context.Context, apPath dbus.ObjectPath, password str
 	if ap.Security == SecurityEnterprise && password != "" {
 		return "", fmt.Errorf("%w: %q", ErrEnterprisePassword, ap.Name())
 	}
-	return w.join(ctx, ap.SSID, apPath, newWifiProfile(ap), passwordSecurity(ap.Security, password))
+	return w.join(ctx, wifiTarget{ssid: ap.SSID, specific: apPath, profile: newWifiProfile(ap)}, passwordSecurity(ap.Security, password))
 }
 
 // MaxSSIDBytes is the longest SSID 802.11 carries.
@@ -391,31 +391,40 @@ func (w *Wifi) JoinHidden(ctx context.Context, net HiddenNetwork, password strin
 	case net.security.RequiresPassword() && password == "" && !saved:
 		return "", fmt.Errorf("%w: %q", ErrHiddenPasswordNeeded, net.Name())
 	}
-	return w.join(ctx, net.ssid, rootPath, hiddenWifiProfile(net), passwordSecurity(net.security, password))
+	return w.join(ctx, wifiTarget{ssid: net.ssid, specific: rootPath, profile: hiddenWifiProfile(net)}, passwordSecurity(net.security, password))
 }
 
 // join activates the saved profile for ssid, secured anew by secure
 // when that is not nil, or adds profile secured by secure and
 // activates it.
-func (w *Wifi) join(ctx context.Context, ssid []byte, specific dbus.ObjectPath, profile ConnectionDict, secure func(ConnectionDict)) (dbus.ObjectPath, error) {
-	if saved := w.settings.ForSSID(ssid); len(saved) > 0 {
+// wifiTarget is a network to join: its SSID, the access point NM is to
+// use (rootPath for a hidden network, which has none), and the profile
+// added for it when none is saved.
+type wifiTarget struct {
+	ssid     []byte
+	specific dbus.ObjectPath
+	profile  ConnectionDict
+}
+
+func (w *Wifi) join(ctx context.Context, t wifiTarget, secure func(ConnectionDict)) (dbus.ObjectPath, error) {
+	if saved := w.settings.ForSSID(t.ssid); len(saved) > 0 {
 		path := saved[0].Path
 		if secure != nil {
 			if err := w.resecure(ctx, path, secure); err != nil {
 				return "", err
 			}
 		}
-		active, err := w.nm.activate(ctx, path, w.Device, specific)
+		active, err := w.nm.activate(ctx, path, w.Device, t.specific)
 		if err != nil {
 			return "", fmt.Errorf("cannot activate existing connection: %w", err)
 		}
 		return active, nil
 	}
 	if secure != nil {
-		secure(profile)
+		secure(t.profile)
 	}
 	var settingsPath, active dbus.ObjectPath
-	if err := w.nm.manager().CallWithContext(ctx, networkmanager.Interface+".AddAndActivateConnection", 0, profile, w.Device, specific).Store(&settingsPath, &active); err != nil {
+	if err := w.nm.manager().CallWithContext(ctx, networkmanager.Interface+".AddAndActivateConnection", 0, t.profile, w.Device, t.specific).Store(&settingsPath, &active); err != nil {
 		return "", fmt.Errorf("cannot add and activate connection: %w", err)
 	}
 	return active, nil

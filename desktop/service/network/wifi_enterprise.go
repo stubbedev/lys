@@ -258,7 +258,7 @@ func (w *Wifi) ConnectEnterprise(ctx context.Context, apPath dbus.ObjectPath, ea
 	if ap.Security != SecurityEnterprise {
 		return "", fmt.Errorf("%w: %q is %v", ErrNotEnterprise, ap.Name(), ap.Security)
 	}
-	return w.join(ctx, ap.SSID, apPath, newWifiProfile(ap), eap.secure)
+	return w.join(ctx, wifiTarget{ssid: ap.SSID, specific: apPath, profile: newWifiProfile(ap)}, eap.secure)
 }
 
 // ConnectEnterpriseAndWait joins an enterprise access point and follows
@@ -278,7 +278,7 @@ func (w *Wifi) JoinHiddenEnterprise(ctx context.Context, net HiddenNetwork, eap 
 	if net.security != SecurityEnterprise {
 		return "", fmt.Errorf("%w: %q is %v", ErrNotEnterprise, net.Name(), net.security)
 	}
-	return w.join(ctx, net.ssid, rootPath, hiddenWifiProfile(net), eap.secure)
+	return w.join(ctx, wifiTarget{ssid: net.ssid, specific: rootPath, profile: hiddenWifiProfile(net)}, eap.secure)
 }
 
 // JoinHiddenEnterpriseAndWait joins a hidden enterprise network and
