@@ -299,7 +299,7 @@ func controlRules() [][2]string {
 		{"accordion .item", "border-bottom: 1px solid @borders;"},
 		{"accordion .item:last-child", "border-bottom: none;"},
 		{"accordion button.trigger", "background-color: transparent; padding: 16px 0px; border-radius: {r-2}; color: @window_fg_color;"},
-		{"accordion button.trigger:hover label", "text-decoration-line: underline;"},
+		{"accordion button.trigger:hover label.title", "text-decoration-line: underline;"},
 		{"accordion .chevron", "color: @muted_fg_color; transition: transform 200ms;"},
 		{"accordion .item:checked .chevron", "transform: rotate(180deg);"},
 		{"accordion .content", "padding-bottom: 16px;"},

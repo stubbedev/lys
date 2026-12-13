@@ -1,7 +1,10 @@
 package widget
 
 import (
+	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/anim"
 )
@@ -182,5 +185,61 @@ func TestAccordionTriggersReportExpansion(t *testing.T) {
 	}
 	if got := Describe(a.Items()[1]).Expansion; got != ExpansionNone {
 		t.Errorf("the item itself reports %v, want ExpansionNone: its trigger is the disclosure", got)
+	}
+}
+
+func triggerRow(it *AccordionItem) []Widget { return it.row.Children() }
+
+// The trigger holds a leading widget before the title and a trailing
+// one before the chevron; setting either again replaces it, nil removes
+// it, and the hover underline marks the title alone.
+func TestAccordionItemLeadingAndTrailing(t *testing.T) {
+	t.Cleanup(anim.SetInstant(true))
+	face := goldenFace(t)
+	a := NewAccordion(AccordionMultiple)
+	it := NewAccordionItem(face, "Work", NewLabel(face, 14, "body", 0))
+	a.Append(it)
+	plain := triggerRow(it)
+	icon, badge := NewSymbol(SymbolChevronDown, 16), NewLabel(face, 14, "3", 0)
+	it.SetLeading(icon)
+	it.SetTrailing(badge)
+	row := triggerRow(it)
+	if len(row) != 4 || row[0] != Widget(icon) || row[1] != Widget(it.title) || row[2] != Widget(badge) || row[3] != plain[1] {
+		t.Fatalf("trigger row = %v, want the icon, the title, the count, the chevron", row)
+	}
+	other := NewLabel(face, 14, "7", 0)
+	it.SetTrailing(other)
+	if row := triggerRow(it); len(row) != 4 || row[2] != Widget(other) || slices.Contains(row, Widget(badge)) {
+		t.Errorf("replacing the trailing widget left %v", row)
+	}
+	it.SetLeading(nil)
+	it.SetTrailing(nil)
+	if row := triggerRow(it); !slices.Equal(row, plain) {
+		t.Errorf("removing both left %v, want %v", row, plain)
+	}
+
+	it.SetTrailing(badge)
+	it.trigger.SetHovered(true)
+	arrangeTree(t, a, 300, 200)
+	if cssDecoration(it.title.style(it.title)).Lines&render.Underline == 0 {
+		t.Error("the hovered trigger's title is not underlined")
+	}
+	if cssDecoration(badge.style(badge)).Lines&render.Underline != 0 {
+		t.Error("the hovered trigger underlines its trailing label")
+	}
+}
+
+// An item opened before it is shown lands open at once under Finish,
+// and reveals over frames without it.
+func TestAccordionItemFinishLandsOpen(t *testing.T) {
+	face := goldenFace(t)
+	it := NewAccordionItem(face, "Work", NewLabel(face, 14, "body", 0))
+	it.SetOpen(true)
+	if it.reveal.Progress() >= 1 {
+		t.Fatal("an opened item showed its content before any frame without Finish")
+	}
+	it.Finish()
+	if !it.Open() || it.reveal.Progress() != 1 {
+		t.Errorf("after Finish open %v progress %v, want open and landed", it.Open(), it.reveal.Progress())
 	}
 }

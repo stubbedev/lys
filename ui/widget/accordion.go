@@ -24,8 +24,8 @@ const accordionDuration = defaultRevealDuration
 // SetCollapsible decides whether the open item may close leaving none
 // open. Up and Down move focus between the triggers, Home and End to
 // the first and last. It styles as the `accordion` element, each item
-// an .item (:checked while open) holding a button.trigger and its
-// .content.
+// an .item (:checked while open) holding a button.trigger, its title a
+// label.title, and its .content.
 type Accordion struct {
 	composite
 	column      *Box
@@ -37,11 +37,14 @@ type Accordion struct {
 // AccordionItem is one section of an Accordion (NewAccordionItem).
 type AccordionItem struct {
 	composite
-	owner   *Accordion
-	column  *Box
-	trigger *Button
-	title   *Label
-	reveal  *Revealer
+	owner    *Accordion
+	column   *Box
+	trigger  *Button
+	row      *Box
+	title    *Label
+	leading  Widget
+	trailing Widget
+	reveal   *Revealer
 
 	// OnToggled fires after every open-state change, including ones the
 	// accordion made to keep a single item open.
@@ -123,13 +126,14 @@ func NewAccordionItem(face render.Font, title string, content Widget) *Accordion
 	it := &AccordionItem{column: NewBox(Column, 0, 0)}
 	it.AddClass("item")
 	it.title = NewLabel(face, 14, title, 0)
+	it.title.AddClass("title")
 	chevron := NewBox(Column, 0, 0)
 	chevron.AddClass("chevron")
 	chevron.Append(NewSymbol(SymbolChevronDown, 16), true)
-	row := NewBox(Row, 16, 0)
-	row.AppendAligned(it.title, true, AlignCenter)
-	row.AppendAligned(chevron, false, AlignCenter)
-	it.trigger = NewButton(row, 0, 0)
+	it.row = NewBox(Row, 16, 0)
+	it.row.AppendAligned(it.title, true, AlignCenter)
+	it.row.AppendAligned(chevron, false, AlignCenter)
+	it.trigger = NewButton(it.row, 0, 0)
 	it.trigger.AddClass("trigger")
 	it.trigger.SetAccessibleExpansion(ExpansionCollapsed)
 	it.trigger.OnClick = func() { it.SetOpen(!it.Open()) }
@@ -189,3 +193,31 @@ func (it *AccordionItem) SetTitle(s string) { it.title.SetText(s) }
 
 // Title returns the trigger's title.
 func (it *AccordionItem) Title() string { return it.title.Text() }
+
+// SetLeading puts w on the trigger before the title, an icon; nil
+// removes it.
+func (it *AccordionItem) SetLeading(w Widget) {
+	if it.leading != nil {
+		it.row.Remove(it.leading)
+	}
+	it.leading = w
+	if w != nil {
+		it.row.InsertAligned(0, w, false, AlignCenter)
+	}
+}
+
+// SetTrailing puts w on the trigger after the title and before the
+// chevron, a count or a status; nil removes it.
+func (it *AccordionItem) SetTrailing(w Widget) {
+	if it.trailing != nil {
+		it.row.Remove(it.trailing)
+	}
+	it.trailing = w
+	if w != nil {
+		it.row.InsertAligned(len(it.row.Children())-1, w, false, AlignCenter)
+	}
+}
+
+// Finish lands the content at its open state at once, for an item
+// built open whose content should show without a reveal.
+func (it *AccordionItem) Finish() { it.reveal.Finish() }

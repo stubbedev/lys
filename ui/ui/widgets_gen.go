@@ -414,6 +414,12 @@ func (b *AccordionItemBuilder) Font(face render.Font, sizePx float64) *Accordion
 	return b
 }
 
+// Leading calls (*widget.AccordionItem).SetLeading.
+func (b *AccordionItemBuilder) Leading(child Node) *AccordionItemBuilder {
+	b.do(func(s *Scope, w *widget.AccordionItem) { w.SetLeading(build(s, child)) })
+	return b
+}
+
 // Open calls (*widget.AccordionItem).SetOpen.
 func (b *AccordionItemBuilder) Open(open bool) *AccordionItemBuilder {
 	b.do(func(s *Scope, w *widget.AccordionItem) { w.SetOpen(open) })
@@ -435,6 +441,12 @@ func (b *AccordionItemBuilder) Title(text string) *AccordionItemBuilder {
 // WatchTitle re-applies SetTitle with get's value after every update.
 func (b *AccordionItemBuilder) WatchTitle(get func() string) *AccordionItemBuilder {
 	b.watch(func(w *widget.AccordionItem) { w.SetTitle(get()) })
+	return b
+}
+
+// Trailing calls (*widget.AccordionItem).SetTrailing.
+func (b *AccordionItemBuilder) Trailing(child Node) *AccordionItemBuilder {
+	b.do(func(s *Scope, w *widget.AccordionItem) { w.SetTrailing(build(s, child)) })
 	return b
 }
 
