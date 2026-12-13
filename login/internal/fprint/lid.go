@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -50,7 +51,7 @@ func followLid(ctx context.Context, conn *dbus.Conn) (*lidFollowing, error) {
 
 func (l *lidFollowing) verify(ctx context.Context, conn *dbus.Conn, user string, onResult func(Result)) error {
 	defer func() {
-		if err := l.w.Stop(); err != nil && !errors.Is(err, logind.ErrDisconnected) {
+		if err := l.w.Stop(); err != nil && !errors.Is(err, dbusx.ErrDisconnected) {
 			log.Printf("fprint: stop following the lid: %v", err)
 		}
 	}()

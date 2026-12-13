@@ -112,7 +112,16 @@ const (
 	Unsupported
 )
 
-var availabilities = map[string]Availability{"yes": Available, "challenge": NeedsAuthentication, "no": Denied, "na": Unsupported}
+var availabilityAnswers = [...]string{Available: "yes", NeedsAuthentication: "challenge", Denied: "no", Unsupported: "na"}
+
+func availabilityOf(answer string) (Availability, bool) {
+	for a := Available; int(a) < len(availabilityAnswers); a++ {
+		if availabilityAnswers[a] == answer {
+			return a, true
+		}
+	}
+	return 0, false
+}
 
 // CanPower asks logind whether the caller may take action, through its
 // Can method for the action (CanSuspend, CanHibernate, ...); for
@@ -134,7 +143,7 @@ func (m Manager) canMethod(ctx context.Context, action PowerAction) (Availabilit
 	if err := m.obj.call(ctx, ManagerInterface, "Can"+method, []any{&answer}); err != nil {
 		return 0, err
 	}
-	a, ok := availabilities[answer]
+	a, ok := availabilityOf(answer)
 	if !ok {
 		return 0, fmt.Errorf("logind Manager.Can%s answered %q, not yes, challenge, no or na", method, answer)
 	}

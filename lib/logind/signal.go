@@ -144,10 +144,6 @@ func changedBool(path dbus.ObjectPath, name string, v dbus.Variant) (bool, error
 	return b, nil
 }
 
-// ErrDisconnected is what Watch.Stop reports when the watch ended
-// because its connection closed.
-var ErrDisconnected = dbusx.ErrDisconnected
-
 // Watch follows one logind object's signals until its context ends, it
 // is stopped, or its connection closes.
 type Watch struct {
@@ -286,7 +282,7 @@ func (f *lidFollow) answer(answered dbus.Sequence, onChange func(bool)) {
 func (w *Watch) Done() <-chan struct{} { return w.signals.Done() }
 
 // Stop ends the watch and returns once it has removed what it held:
-// with ErrDisconnected when its connection had closed, with the error
+// with dbusx.ErrDisconnected when its connection had closed, with the error
 // removing its match rules met, or nil. Calling it again waits for the
 // same end and reports the same error. Stop must not be called from the
 // watch's handler.
@@ -426,7 +422,7 @@ func (s Session) waitTrue(ctx context.Context, name string, read func(context.Co
 		return err
 	}
 	defer func() {
-		if stopErr := w.Stop(); stopErr != nil && !errors.Is(err, ErrDisconnected) {
+		if stopErr := w.Stop(); stopErr != nil && !errors.Is(err, dbusx.ErrDisconnected) {
 			err = errors.Join(err, stopErr)
 		}
 	}()
@@ -442,6 +438,6 @@ func (s Session) waitTrue(ctx context.Context, name string, read func(context.Co
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("logind: wait for %s of %s: %w", name, s.obj.path, err)
 		}
-		return fmt.Errorf("logind: wait for %s of %s: %w", name, s.obj.path, ErrDisconnected)
+		return fmt.Errorf("logind: wait for %s of %s: %w", name, s.obj.path, dbusx.ErrDisconnected)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/dbustest"
+	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/logind"
 	"github.com/stubbedev/lys/lib/logind/logindtest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -196,7 +197,7 @@ func TestAWatchEndsWithItsConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	waittest.For(t, w.Done(), "the watch to end with its connection")
-	if err := w.Stop(); !errors.Is(err, logind.ErrDisconnected) {
+	if err := w.Stop(); !errors.Is(err, dbusx.ErrDisconnected) {
 		t.Errorf("Stop = %v, want ErrDisconnected", err)
 	}
 }
