@@ -21,7 +21,7 @@
           "runners": ["x86_64"],
           "run": "nix develop .#lib -c go run ./ci/licenses -check",
           "shells": ["lib"],
-          "covers": ["desktop", "files", "lib", "login", "polkit", "power", "secrets", "settings", "shell", "splash", "ui", "viewer", "wm"]
+          "covers": ["desktop", "files", "lib", "login", "mail", "polkit", "power", "secrets", "settings", "shell", "splash", "ui", "viewer", "wm"]
         }
       ]
     },
@@ -972,6 +972,12 @@
       "gates": ["vet", "lint", "test", "build"],
       "race": true
     },
+    "mail": {
+      "depends": ["packaging"],
+      "package": true,
+      "gates": ["vet", "lint", "test", "build"],
+      "race": true
+    },
     "splash": {
       "depends": ["wm", "login"],
       "gates": ["vet", "lint", "no-fused", "test", "build"],
@@ -1028,7 +1034,7 @@
       ["wm/2:race"],
       ["ui/2:gates"],
       ["ui/3:gates"],
-      ["viewer", "login:race", "power"],
+      ["viewer", "login:race", "power", "mail"],
       ["shell/1:race", "shell/3:race"],
       ["shell/3:gates"],
       ["shell/4:gates"],
@@ -1039,7 +1045,7 @@
       ["wm"],
       ["lib", "polkit", "splash"],
       ["ui"],
-      ["settings", "login", "secrets", "power", "desktop", "viewer", "files"],
+      ["settings", "login", "secrets", "power", "desktop", "viewer", "files", "mail"],
       ["shell"]
     ]
   }

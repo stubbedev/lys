@@ -10,6 +10,7 @@
       lys-polkit = null;
       lys-power = null;
       lys-secrets = null;
+      lys-mail = null;
       lys-splash = null;
     };
 }

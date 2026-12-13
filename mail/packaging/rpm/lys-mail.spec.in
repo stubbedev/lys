@@ -1,0 +1,40 @@
+%global debug_package %{nil}
+%global _build_id_links none
+
+Name:           lys-mail
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Mail accounts, sync and store for the lys desktop
+License:        @LICENSE@
+URL:            https://github.com/stubbedev/lys/tree/main/mail
+Source0:        https://github.com/stubbedev/lys/releases/download/v%{version}/lys-mail-%{version}-%{_arch}-linux.tar.gz
+ExclusiveArch:  x86_64 aarch64
+
+BuildRequires:  systemd-rpm-macros
+Recommends:     lys-secrets
+
+%description
+lys-mail owns every mail account of a lys session: it syncs them over IMAP, keeps their envelopes in a local store with full-text search and serves them on the session bus as dev.stubbe.lys.Mail1. Passwords live in the Secret Service. Message bodies are parsed in a helper process of their own, lys-mail-body.
+
+%prep
+%setup -q -n lys-mail-%{version}-%{_arch}-linux
+
+%build
+
+%install
+install -D -m 0755 lys-mail %{buildroot}%{_bindir}/lys-mail
+install -D -m 0755 lys-mail-body %{buildroot}%{_libexecdir}/lys-mail/lys-mail-body
+install -D -m 0644 lys-mail.service %{buildroot}%{_userunitdir}/lys-mail.service
+install -D -m 0644 dev.stubbe.lys.Mail1.service %{buildroot}%{_datadir}/dbus-1/services/dev.stubbe.lys.Mail1.service
+
+%files
+%license LICENSE
+%{_bindir}/lys-mail
+%dir %{_libexecdir}/lys-mail
+%{_libexecdir}/lys-mail/lys-mail-body
+%{_userunitdir}/lys-mail.service
+%{_datadir}/dbus-1/services/dev.stubbe.lys.Mail1.service
+
+%changelog
+* @DATE@ @MAINTAINER@ - @VERSION@-1
+- Packaged upstream binary release

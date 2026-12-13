@@ -81,6 +81,10 @@
         ./secrets/nix/shell.nix
         ./secrets/nix/modules.nix
         (checks "secrets" ./secrets/nix/checks.nix)
+        ./mail/nix/package.nix
+        ./mail/nix/shell.nix
+        ./mail/nix/modules.nix
+        (checks "mail" ./mail/nix/checks.nix)
         ./splash/nix/package.nix
         ./splash/nix/shell.nix
         ./splash/nix/module.nix

@@ -1,0 +1,25 @@
+Source: lys-mail
+Section: mail
+Priority: optional
+Maintainer: @MAINTAINER@
+Build-Depends:
+ debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/stubbedev/lys/tree/main/mail
+Vcs-Git: https://github.com/stubbedev/lys.git
+Vcs-Browser: https://github.com/stubbedev/lys/tree/main/mail
+
+Package: lys-mail
+Architecture: amd64 arm64
+Depends:
+ ${misc:Depends}
+Recommends:
+ dbus-user-session,
+ lys-secrets
+Description: mail accounts, sync and store for the lys desktop
+ lys-mail owns every mail account of a lys session: it syncs them over
+ IMAP, keeps their envelopes in a local store with full-text search and
+ serves them on the session bus as dev.stubbe.lys.Mail1. Passwords live
+ in the Secret Service. Message bodies are parsed in a helper process of
+ their own, lys-mail-body.

@@ -1,0 +1,20 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_build:
+
+override_dh_dwz:
+
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym
+
+override_dh_installsystemduser:
+	dh_installsystemduser --no-enable
+
+override_dh_auto_install:
+	install -D -m 0755 lys-mail debian/lys-mail/usr/bin/lys-mail
+	install -D -m 0755 lys-mail-body debian/lys-mail/usr/libexec/lys-mail/lys-mail-body
+	install -D -m 0644 lys-mail.service debian/lys-mail/usr/lib/systemd/user/lys-mail.service
+	install -D -m 0644 dev.stubbe.lys.Mail1.service debian/lys-mail/usr/share/dbus-1/services/dev.stubbe.lys.Mail1.service

@@ -7307,6 +7307,7 @@
       "log",
       "os",
       "regexp",
+      "slices",
       "strconv",
       "strings"
     ],
@@ -7314,6 +7315,7 @@
       "lib/testbuild"
     ],
     "testExternal": [
+      "reflect",
       "testing"
     ]
   },
@@ -8964,6 +8966,237 @@
     ],
     "testExternal": [
       "strings",
+      "testing"
+    ]
+  },
+  "mail/account": {
+    "imports": [
+      "lib/intconv",
+      "lib/xdg"
+    ],
+    "external": [
+      "bytes",
+      "context",
+      "errors",
+      "fmt",
+      "go.yaml.in/yaml/v3",
+      "io",
+      "net",
+      "net/mail",
+      "os",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "strconv",
+      "strings",
+      "time"
+    ],
+    "testExternal": [
+      "maps",
+      "testing"
+    ]
+  },
+  "mail/body": {
+    "imports": [
+      "lib/intconv",
+      "mail/envelope"
+    ],
+    "external": [
+      "bufio",
+      "bytes",
+      "context",
+      "encoding/base64",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "golang.org/x/net/html",
+      "golang.org/x/net/html/atom",
+      "golang.org/x/sys/unix",
+      "golang.org/x/text/encoding/htmlindex",
+      "io",
+      "math",
+      "mime",
+      "mime/multipart",
+      "mime/quotedprintable",
+      "net/textproto",
+      "os",
+      "os/exec",
+      "path/filepath",
+      "runtime/debug",
+      "strconv",
+      "strings",
+      "syscall",
+      "time",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "lib/buildtest",
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
+  "mail/cmd/lys-mail": {
+    "imports": [
+      "lib/dbusx",
+      "lib/xdg",
+      "mail/account",
+      "mail/body",
+      "mail/imapsync",
+      "mail/mailbus",
+      "mail/store",
+      "secrets/client"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "flag",
+      "fmt",
+      "io",
+      "log",
+      "os",
+      "os/signal",
+      "path/filepath",
+      "slices",
+      "sync",
+      "syscall",
+      "time"
+    ],
+    "testImports": [
+      "lib/dbustest",
+      "lib/testhome",
+      "secrets/secretstest"
+    ],
+    "testExternal": [
+      "strings",
+      "testing"
+    ]
+  },
+  "mail/cmd/lys-mail-body": {
+    "imports": [
+      "mail/body"
+    ],
+    "external": [
+      "flag",
+      "fmt",
+      "io",
+      "os"
+    ],
+    "testExternal": [
+      "bytes",
+      "encoding/json",
+      "strings",
+      "testing"
+    ]
+  },
+  "mail/envelope": {
+    "imports": [
+      "mail/store"
+    ],
+    "external": [
+      "bytes",
+      "fmt",
+      "github.com/emersion/go-imap/v2",
+      "golang.org/x/text/encoding/htmlindex",
+      "io",
+      "mime",
+      "strings",
+      "time",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "slices",
+      "testing"
+    ]
+  },
+  "mail/imapsync": {
+    "imports": [
+      "lib/intconv",
+      "mail/account",
+      "mail/body",
+      "mail/envelope",
+      "mail/store"
+    ],
+    "external": [
+      "bytes",
+      "cmp",
+      "context",
+      "crypto/tls",
+      "errors",
+      "fmt",
+      "github.com/emersion/go-imap/v2",
+      "github.com/emersion/go-imap/v2/imapclient",
+      "log",
+      "net",
+      "slices",
+      "strings",
+      "sync",
+      "sync/atomic",
+      "time"
+    ],
+    "testImports": [
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "github.com/emersion/go-imap/v2/imapserver",
+      "github.com/emersion/go-imap/v2/imapserver/imapmemserver",
+      "io",
+      "path/filepath",
+      "testing"
+    ]
+  },
+  "mail/mailbus": {
+    "imports": [
+      "lib/dbusx",
+      "lib/third_party/godbus",
+      "mail/account",
+      "mail/body",
+      "mail/imapsync",
+      "mail/store"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "fmt",
+      "log",
+      "slices",
+      "time"
+    ],
+    "testImports": [
+      "lib/buildtest",
+      "lib/dbustest",
+      "lib/testhome",
+      "lib/third_party/godbus/introspect",
+      "lib/waittest"
+    ],
+    "testExternal": [
+      "encoding/xml",
+      "io",
+      "os",
+      "path/filepath",
+      "strings",
+      "sync",
+      "testing"
+    ]
+  },
+  "mail/store": {
+    "external": [
+      "context",
+      "database/sql",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "modernc.org/sqlite",
+      "net/url",
+      "os",
+      "path/filepath",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
