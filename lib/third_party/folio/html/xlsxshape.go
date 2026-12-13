@@ -22,8 +22,7 @@ func (c *xlsx) writeShape(b *strings.Builder, d string, sp *xnode, box xlsxBox) 
 	if inner.Len() == 0 {
 		return false
 	}
-	b.WriteString(`<div class="drawing" style="left:` + strconv.Itoa(box.x) + "px;top:" + strconv.Itoa(box.y) + "px;width:" + strconv.Itoa(box.w) +
-		"px;height:" + strconv.Itoa(box.h) + `px">` + inner.String() + "</div>")
+	b.WriteString(drawingDiv(box) + inner.String() + "</div>")
 	return true
 }
 

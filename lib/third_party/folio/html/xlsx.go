@@ -460,7 +460,7 @@ func (c *xlsx) sheetPart(part, name, path string) ([]byte, float32) {
 	}
 	b.WriteString("</table>")
 	grid := xlsxGridOf(l, rows)
-	c.writeDrawings(&b, path, anchors, grid)
+	c.writeDrawings(&b, path, anchors, grid, c.sheetSlicers(part))
 	c.writeControls(&b, controls)
 	b.WriteString("</div>")
 	writeNotes(&b, notes)

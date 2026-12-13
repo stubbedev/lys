@@ -161,27 +161,35 @@ func (g xlsxGrid) cellBox(from, to *xnode) xlsxBox {
 
 // writeDrawings places the drawings of the sheet at path, its anchors,
 // over its table: its pictures, each a link where it carries one, its
-// charts, shapes and diagrams; an anchor that draws nothing, its
-// fallback.
-func (c *xlsx) writeDrawings(b *strings.Builder, path string, anchors []xlsxAnchor, g xlsxGrid) {
+// charts, shapes, diagrams and slicers (of the sheet's slicers by
+// their names); an anchor that draws nothing, its fallback.
+func (c *xlsx) writeDrawings(b *strings.Builder, path string, anchors []xlsxAnchor, g xlsxGrid, slicers map[string]xlsxSlicer) {
 	for _, a := range anchors {
 		if c.o.full(b.Len()) {
 			return
 		}
 		box, ok := g.anchorBox(a.a)
-		if ok && c.writeDrawing(b, a.d, path, a.a, box) || a.fallback == nil {
+		if ok && c.writeDrawing(b, a.d, path, a.a, box, slicers) || a.fallback == nil {
 			continue
 		}
 		if box, ok := g.anchorBox(a.fallback); ok {
-			c.writeDrawing(b, a.d, path, a.fallback, box)
+			c.writeDrawing(b, a.d, path, a.fallback, box, slicers)
 		}
 	}
 }
 
 // writeDrawing writes what anchor a of the drawing part d holds at box,
-// and reports whether it wrote anything.
-func (c *xlsx) writeDrawing(b *strings.Builder, d, path string, a *xnode, box xlsxBox) bool {
+// a slicer from those of the sheet by their names, and reports whether
+// it wrote anything.
+func (c *xlsx) writeDrawing(b *strings.Builder, d, path string, a *xnode, box xlsxBox, slicers map[string]xlsxSlicer) bool {
 	if frame := a.child("graphicFrame"); frame != nil {
+		if sl := frame.child("graphic").child("graphicData").child("slicer"); sl != nil {
+			s, ok := slicers[sl.at("name")]
+			if ok {
+				c.writePicture(b, "slicer", []byte(s.svg(c.theme, box)), s.caption, box)
+			}
+			return ok
+		}
 		if tree := c.o.diagramDrawing(d, findChild(frame, "relIds", 0)); tree != nil {
 			return c.writeDiagram(b, d, tree, box)
 		}
@@ -206,9 +214,22 @@ func (c *xlsx) writeDrawing(b *strings.Builder, d, path string, a *xnode, box xl
 	if href := c.drawingLink(d, path, props.child("hlinkClick")); href != "" {
 		img = `<a href="` + esc(href) + `">` + img + "</a>"
 	}
-	b.WriteString(`<div class="drawing" style="left:` + strconv.Itoa(box.x) + "px;top:" + strconv.Itoa(box.y) + "px;width:" + strconv.Itoa(box.w) +
-		"px;height:" + strconv.Itoa(box.h) + `px">` + img + "</div>")
+	b.WriteString(drawingDiv(box) + img + "</div>")
 	return true
+}
+
+// drawingDiv opens the block a drawing lies in at box over the sheet.
+func drawingDiv(box xlsxBox) string {
+	return `<div class="drawing" style="left:` + strconv.Itoa(box.x) + "px;top:" + strconv.Itoa(box.y) + "px;width:" + strconv.Itoa(box.w) +
+		"px;height:" + strconv.Itoa(box.h) + `px">`
+}
+
+// writePicture writes the SVG picture svg at box as a page beside the
+// sheet's, named for its kind, its alternative text alt.
+func (c *xlsx) writePicture(b *strings.Builder, kind string, svg []byte, alt string, box xlsxBox) {
+	name := kind + strconv.Itoa(len(c.pages)) + ".svg"
+	c.pages[name] = svg
+	b.WriteString(drawingDiv(box) + `<img src="` + name + `" alt="` + esc(alt) + `" style="width:` + strconv.Itoa(box.w) + "px;height:" + strconv.Itoa(box.h) + `px"/></div>`)
 }
 
 // drawingLink is where a drawing's hlinkClick leads: out of the
@@ -240,11 +261,7 @@ func (c *xlsx) writeChart(b *strings.Builder, d string, frame *xnode, box xlsxBo
 	if !ok {
 		return false
 	}
-	name := "chart" + strconv.Itoa(len(c.pages)) + ".svg"
-	c.pages[name] = svg
-	b.WriteString(`<div class="drawing" style="left:` + strconv.Itoa(box.x) + "px;top:" + strconv.Itoa(box.y) + "px;width:" + strconv.Itoa(box.w) +
-		"px;height:" + strconv.Itoa(box.h) + `px"><img src="` + name + `" alt="` + esc(frame.child("nvGraphicFramePr").child("cNvPr").at("name")) +
-		`" style="width:` + strconv.Itoa(box.w) + "px;height:" + strconv.Itoa(box.h) + `px"/></div>`)
+	c.writePicture(b, "chart", svg, frame.child("nvGraphicFramePr").child("cNvPr").at("name"), box)
 	return true
 }
 

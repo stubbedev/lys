@@ -207,11 +207,7 @@ func (c *xlsx) writeControls(b *strings.Builder, controls []xlsxControl) {
 		if c.o.full(b.Len()) || k.box.w <= 0 || k.box.h <= 0 || k.box.w >= 1<<15 || k.box.h >= 1<<15 {
 			continue
 		}
-		name := "control" + strconv.Itoa(len(c.pages)) + ".svg"
-		c.pages[name] = []byte(k.svg())
-		b.WriteString(`<div class="drawing" style="left:` + strconv.Itoa(k.box.x) + "px;top:" + strconv.Itoa(k.box.y) + "px;width:" + strconv.Itoa(k.box.w) +
-			"px;height:" + strconv.Itoa(k.box.h) + `px"><img src="` + name + `" alt="` + esc(k.label) + `" style="width:` + strconv.Itoa(k.box.w) +
-			"px;height:" + strconv.Itoa(k.box.h) + `px"/></div>`)
+		c.writePicture(b, "control", []byte(k.svg()), k.label, k.box)
 	}
 }
 

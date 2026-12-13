@@ -191,6 +191,7 @@ func FuzzWorkbook(f *testing.F) {
 	f.Add(controlWorkbook(&testing.T{}))
 	f.Add(pivotWorkbook(&testing.T{}))
 	f.Add(pivotLinesWorkbook(&testing.T{}))
+	f.Add(slicerWorkbook(&testing.T{}, "SlicerStyleDark2", "7"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := Load(data)
 		if err != nil {
