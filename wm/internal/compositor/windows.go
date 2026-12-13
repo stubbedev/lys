@@ -89,8 +89,7 @@ func (c *Compositor) subject(w *window) wm.Subject {
 }
 
 func subjectOf(t toplevel, floating bool) wm.Subject {
-	_, x := t.(xToplevel)
-	return wm.Subject{AppID: t.AppID(), Title: t.Title(), Tag: t.Tag(), InitialAppID: t.AppID(), InitialTitle: t.Title(), XWayland: x, State: wm.WindowState{Floating: floating}}
+	return wm.Subject{AppID: t.AppID(), Title: t.Title(), Tag: t.Tag(), InitialAppID: t.AppID(), InitialTitle: t.Title(), XWayland: t.xwayland(), State: wm.WindowState{Floating: floating}}
 }
 
 func (c *Compositor) decision(w *window) *wm.Decision {
@@ -103,18 +102,14 @@ func (c *Compositor) decision(w *window) *wm.Decision {
 }
 
 func (c *Compositor) windowOrigin(w *window) origin {
-	if _, ok := w.top.(xToplevel); ok {
-		return c.xOrigin(c.toX(w.rect).Min)
-	}
-	return flat(w.rect.Min.Add(c.letterboxed(w)).Sub(w.top.Geometry().Min))
+	return w.top.origin(w.rect, c.letterboxed(w))
 }
 
 func (c *Compositor) letterboxed(w *window) image.Point {
 	if w.layer != wm.LayerFullscreen {
 		return image.Point{}
 	}
-	gap := w.rect.Size().Sub(w.top.Geometry().Size())
-	return image.Pt(max(gap.X, 0)/2, max(gap.Y, 0)/2)
+	return w.top.letterbox(w.rect.Size())
 }
 
 func (c *Compositor) firstOutput() *output.Output {
@@ -148,13 +143,7 @@ func (c *Compositor) live(w *window) bool {
 }
 
 func (c *Compositor) Toplevels() []*shell.Toplevel {
-	out := make([]*shell.Toplevel, 0, len(c.windows))
-	for _, w := range c.windows {
-		if t, ok := w.top.(xdgToplevel); ok {
-			out = append(out, t.Toplevel)
-		}
-	}
-	return out
+	return c.shell.Toplevels()
 }
 
 func (c *Compositor) outputAtRect(r image.Rectangle) *output.Output {
@@ -442,7 +431,7 @@ func (c *Compositor) ToplevelInitialCommit(st *shell.Toplevel) error {
 	return t.apply(goal)
 }
 
-func (c *Compositor) initialWant(t xdgToplevel) (want, error) {
+func (c *Compositor) initialWant(t toplevel) (want, error) {
 	s, err := c.mapped(t, c.nextWindow, false)
 	if err != nil {
 		return want{}, err
@@ -457,15 +446,14 @@ func (c *Compositor) initialWant(t xdgToplevel) (want, error) {
 }
 
 func (c *Compositor) reconfigureUnmapped(t toplevel) error {
-	x, ok := t.(xdgToplevel)
-	if !ok || x.Mapped() || !x.Configured() {
+	if !t.awaitingMap() {
 		return nil
 	}
-	goal, err := c.initialWant(x)
-	if err != nil || x.settled(goal) {
+	goal, err := c.initialWant(t)
+	if err != nil || t.settled(goal) {
 		return err
 	}
-	return x.apply(goal)
+	return t.apply(goal)
 }
 
 func (c *Compositor) mapped(t toplevel, id wm.WindowID, swallow bool) (wm.State, error) {

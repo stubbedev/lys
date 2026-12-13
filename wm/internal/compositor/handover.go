@@ -115,18 +115,18 @@ func (c *Compositor) HandoverState(t *handover.FDs, skip func(*server.Client) bo
 		}
 	}
 	for _, w := range c.windows {
-		x, ok := w.top.(xdgToplevel)
+		k, ok := w.top.handedOverAs()
 		if !ok {
 			if layout, err = layout.UnmapWindow(w.id); err != nil {
 				return nil, nil, fmt.Errorf("compositor: leave out the X11 window %d: %w", w.id, err)
 			}
 			continue
 		}
-		i, ok := kept[x.Surface().Client()]
+		i, ok := kept[k.client]
 		if !ok {
 			return nil, nil, fmt.Errorf("compositor: window %d belongs to a client that is not kept", w.id)
 		}
-		out.Windows = append(out.Windows, windowPlan{Client: i, Toplevel: x.ID(), ID: w.id, Urgent: w.urgent, Floated: w.floated})
+		out.Windows = append(out.Windows, windowPlan{Client: i, Toplevel: k.toplevel, ID: w.id, Urgent: w.urgent, Floated: w.floated})
 	}
 	if out.WM, err = layout.Save(); err != nil {
 		return nil, nil, fmt.Errorf("compositor: save the layout: %w", err)
@@ -152,15 +152,15 @@ func (c *Compositor) plannedWindow(t toplevel) (windowPlan, bool) {
 	if c.adopting == nil {
 		return windowPlan{}, false
 	}
-	x, ok := t.(xdgToplevel)
+	k, ok := t.handedOverAs()
 	if !ok {
 		return windowPlan{}, false
 	}
-	i := slices.Index(c.display.RestoredClients(), x.Surface().Client())
+	i := slices.Index(c.display.RestoredClients(), k.client)
 	if i < 0 {
 		return windowPlan{}, false
 	}
-	p, ok := c.adopting.plan[planKey{i, x.ID()}]
+	p, ok := c.adopting.plan[planKey{i, k.toplevel}]
 	return p, ok
 }
 

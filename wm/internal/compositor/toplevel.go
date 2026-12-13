@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/wm/internal/output"
 	sxdg "github.com/stubbedev/lys/wm/internal/protocol/server/xdgshell"
+	"github.com/stubbedev/lys/wm/internal/server"
 	"github.com/stubbedev/lys/wm/internal/shell"
 	"github.com/stubbedev/lys/wm/internal/surface"
 	"github.com/stubbedev/lys/wm/internal/wm"
@@ -52,6 +53,42 @@ type toplevel interface {
 	ping() error
 	decorated() bool
 	requestedDecoration() shell.DecorationMode
+	xwayland() bool
+	wraps(st *shell.Toplevel) bool
+	handedOverAs() (handoverKey, bool)
+	awaitingMap() bool
+	letterbox(frame image.Point) image.Point
+	origin(frame image.Rectangle, inset image.Point) origin
+}
+
+type handoverKey struct {
+	client   *server.Client
+	toplevel uint32
+}
+
+func (xdgToplevel) xwayland() bool {
+	return false
+}
+
+func (t xdgToplevel) wraps(st *shell.Toplevel) bool {
+	return t.Toplevel == st
+}
+
+func (t xdgToplevel) handedOverAs() (handoverKey, bool) {
+	return handoverKey{client: t.Surface().Client(), toplevel: t.ID()}, true
+}
+
+func (t xdgToplevel) awaitingMap() bool {
+	return !t.Mapped() && t.Configured()
+}
+
+func (t xdgToplevel) letterbox(frame image.Point) image.Point {
+	gap := frame.Sub(t.Geometry().Size())
+	return image.Pt(max(gap.X, 0)/2, max(gap.Y, 0)/2)
+}
+
+func (t xdgToplevel) origin(frame image.Rectangle, inset image.Point) origin {
+	return flat(frame.Min.Add(inset).Sub(t.Geometry().Min))
 }
 
 func (t xdgToplevel) decorated() bool {

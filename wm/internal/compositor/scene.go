@@ -420,7 +420,7 @@ func (c *Compositor) paintWindow(pass *frame, o *output.Output, w *window, at im
 		under := deviceRect(o, w.rect)
 		c.drawBlur(pass, o, glassDraw{surface: top, shape: c.sceneOf(o).blurs.one(under), extent: under, mask: mask, alpha: c.alphaOf(top), look: look, mica: mica, tiled: w.layer == wm.LayerTiled})
 	}
-	if _, x := w.top.(xToplevel); !x && c.letterboxed(w) != (image.Point{}) {
+	if c.letterboxed(w) != (image.Point{}) {
 		pass.FillRect(deviceRect(o, w.rect), letterbox)
 	}
 	tree := len(pass.ops)

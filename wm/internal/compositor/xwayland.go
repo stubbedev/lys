@@ -28,6 +28,30 @@ func (xToplevel) Popups() []*shell.Popup {
 	return nil
 }
 
+func (xToplevel) xwayland() bool {
+	return true
+}
+
+func (xToplevel) wraps(*shell.Toplevel) bool {
+	return false
+}
+
+func (xToplevel) handedOverAs() (handoverKey, bool) {
+	return handoverKey{}, false
+}
+
+func (xToplevel) awaitingMap() bool {
+	return false
+}
+
+func (xToplevel) letterbox(image.Point) image.Point {
+	return image.Point{}
+}
+
+func (t xToplevel) origin(frame image.Rectangle, _ image.Point) origin {
+	return t.c.xOrigin(t.c.toX(frame).Min)
+}
+
 func (t xToplevel) Geometry() image.Rectangle {
 	r := t.c.fromX(t.Rect())
 	return image.Rectangle{Max: r.Size()}

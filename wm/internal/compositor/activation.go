@@ -102,10 +102,8 @@ func (c *Compositor) activated(w *window, tok activationToken) error {
 }
 
 func (c *Compositor) launchToken(t toplevel) int {
-	if x, ok := t.(xdgToplevel); ok {
-		if i := slices.IndexFunc(c.tokens, func(tok activationToken) bool { return tok.claimant == x.Toplevel }); i >= 0 {
-			return i
-		}
+	if i := slices.IndexFunc(c.tokens, func(tok activationToken) bool { return t.wraps(tok.claimant) }); i >= 0 {
+		return i
 	}
 	if !slices.ContainsFunc(c.tokens, func(tok activationToken) bool { return tok.pid != 0 && tok.claimant == nil }) {
 		return -1

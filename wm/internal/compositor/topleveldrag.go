@@ -102,8 +102,7 @@ func (c *Compositor) activeToplevelDrag() *toplevelDrag {
 }
 
 func (c *Compositor) draggedToplevel(t toplevel) bool {
-	x, ok := t.(xdgToplevel)
-	return ok && slices.ContainsFunc(c.toplevelDrags, func(td *toplevelDrag) bool { return td.top == x.Toplevel && td.dragging() })
+	return slices.ContainsFunc(c.toplevelDrags, func(td *toplevelDrag) bool { return t.wraps(td.top) && td.dragging() })
 }
 
 func (c *Compositor) dragCarried() *window {
@@ -137,12 +136,8 @@ func (c *Compositor) followDrag() error {
 }
 
 func (c *Compositor) dropToplevelDrag(t toplevel) {
-	x, ok := t.(xdgToplevel)
-	if !ok {
-		return
-	}
 	for _, td := range c.toplevelDrags {
-		if td.top == x.Toplevel {
+		if t.wraps(td.top) {
 			td.top = nil
 		}
 	}
