@@ -244,7 +244,7 @@ func (h *Dialog) stash(appID string, p prepared) (uint32, error) {
 func (h *Dialog) Dismiss(handle string) {
 	h.d.Invoke(func() {
 		if h.queue.Dismiss(handle) {
-			h.finish(prepared{}, false)
+			h.cancel()
 		}
 	})
 }
@@ -333,9 +333,15 @@ func toFile(path string, document io.Reader) bool {
 	return true
 }
 
-// finish answers the request showing, plays the exit, and shows the
+// finish answers the request showing with p, plays the exit, and shows
+// the next request waiting.
+func (h *Dialog) finish(p prepared) { h.reply(func(answer func(prepared, bool)) { answer(p, true) }) }
+
+// cancel declines the request showing, plays the exit, and shows the
 // next request waiting.
-func (h *Dialog) finish(p prepared, ok bool) {
+func (h *Dialog) cancel() { h.reply(func(answer func(prepared, bool)) { answer(prepared{}, false) }) }
+
+func (h *Dialog) reply(send func(answer func(prepared, bool))) {
 	if h.answer == nil {
 		return
 	}
@@ -345,7 +351,7 @@ func (h *Dialog) finish(p prepared, ok bool) {
 		h.sheet.close()
 		h.sheet = nil
 	}
-	answer(p, ok)
+	send(answer)
 	h.hide()
 	h.queue.Done()
 }
@@ -459,13 +465,13 @@ func (h *Dialog) show(caller portaldialogs.Caller, card *widget.Card) {
 			ExclusiveZone: -1,
 			Keyboard:      app.KeyboardOnDemand,
 			Namespace:     layers.Print.Name(),
-			OnKey:         keys.OnEscape(h.d.KeySym, func() { h.finish(prepared{}, false) }),
+			OnKey:         keys.OnEscape(h.d.KeySym, func() { h.cancel() }),
 		},
-		Failed: func() { h.finish(prepared{}, false) },
+		Failed: func() { h.cancel() },
 	})
 	if err != nil {
 		log.Printf("print: cannot map the overlay: %v", err)
-		h.finish(prepared{}, false)
+		h.cancel()
 		return
 	}
 	h.win = win

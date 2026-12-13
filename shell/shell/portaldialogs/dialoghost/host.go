@@ -165,7 +165,7 @@ func (h *Dialogs) ask(c portaldialogs.Caller, build func(answer func(bool, strin
 		h.queue.Enqueue(c.Handle, func() {
 			h.answer = func(ok bool, choice string) { ch <- result{ok, choice} }
 			h.app, h.appIcon = who.name, who.icon
-			h.escape = func() { h.finish(false, "") }
+			h.escape = h.decline
 			h.show(c, build(h.finish))
 		}, func() { ch <- result{} })
 	})
@@ -179,13 +179,16 @@ func (h *Dialogs) ask(c portaldialogs.Caller, build func(answer func(bool, strin
 func (h *Dialogs) Dismiss(handle string) {
 	h.d.Invoke(func() {
 		if h.queue.Dismiss(handle) {
-			h.finish(false, "")
+			h.decline()
 		}
 	})
 }
 
-// finish answers the dialog showing, plays its exit, and shows the
-// next request waiting.
+// decline declines the dialog showing.
+func (h *Dialogs) decline() { h.finish(false, "") }
+
+// finish answers the dialog showing with its verdict and choice, plays
+// its exit, and shows the next request waiting.
 func (h *Dialogs) finish(ok bool, choice string) {
 	if h.answer == nil {
 		return
@@ -783,11 +786,11 @@ func (h *Dialogs) show(caller portaldialogs.Caller, card *widget.Card) {
 			OnKey:         keys.OnEscape(h.d.KeySym, func() { h.escape() }),
 			OnPresented:   func() { logAcceptPlacement(accepting) },
 		},
-		Failed: func() { h.finish(false, "") },
+		Failed: func() { h.decline() },
 	})
 	if err != nil {
 		log.Printf("portal dialogs: cannot map the overlay: %v", err)
-		h.finish(false, "")
+		h.decline()
 		return
 	}
 	h.win = win

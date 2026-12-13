@@ -223,7 +223,7 @@ func (h *Dialog) newSheet(c portaldialogs.Caller, r PrepareRequest) *sheet {
 
 	surface := widgets.DialogCard(h.d.Font, "Print", "print-surface", surfaceWidth)
 	surface.SetContent(widgets.DialogBody(printers, grid, reset, s.outputRow, s.replaceNote))
-	surface.AppendFooter(widgets.DialogButton(h.d.Font, "Cancel", "portal-dialog-cancel", css.Outline, func() { h.finish(prepared{}, false) }))
+	surface.AppendFooter(widgets.DialogButton(h.d.Font, "Cancel", "portal-dialog-cancel", css.Outline, func() { h.cancel() }))
 	surface.AppendFooter(widgets.DialogButton(h.d.Font, s.acceptLabel, "portal-dialog-confirm", css.SuggestedAction, s.confirm))
 	s.root = surface
 	return s
@@ -499,7 +499,7 @@ func (s *sheet) close() {
 func (s *sheet) confirm() {
 	q, ok := s.selected()
 	if !ok {
-		s.h.finish(prepared{}, false)
+		s.h.cancel()
 		return
 	}
 	f := s.form()
@@ -537,5 +537,5 @@ func (s *sheet) done(p prepared) {
 	if s.appID != "" {
 		s.h.presets.remember(s.appID, p.printer, p.form.settings(p.printer))
 	}
-	s.h.finish(p, true)
+	s.h.finish(p)
 }
