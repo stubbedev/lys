@@ -38,6 +38,10 @@ var (
 	arrangedKeys = []string{"match", "mode", "position", "scale", "disabled"}
 )
 
+func connectOutputs(onHeads func([]displays.Head)) (displayManager, error) {
+	return displays.Connect(onHeads)
+}
+
 type displayManager interface {
 	Test(settings []displays.Setting) error
 	Apply(settings []displays.Setting) error

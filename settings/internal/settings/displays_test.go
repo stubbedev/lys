@@ -61,6 +61,7 @@ func twoOutputs(t *testing.T) (*wmtest.Session, *kit, *loop) {
 	}
 	s.Display()
 	k := testKit(t, "")
+	k.connectDisplays = connectOutputs
 	l := &loop{t: t, queue: make(chan func(), 64)}
 	k.invoke = func(fn func()) { l.queue <- fn }
 	w, err := openWM(k, wmconfig.Exec)

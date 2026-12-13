@@ -97,6 +97,7 @@ func TestShots(t *testing.T) {
 	s := wmtest.Start(t, "xwayland:\n  enabled: false\ngaps:\n  inner: 0\n  outer: 0\n")
 	s.Display()
 	k := testKit(t, "")
+	k.connectDisplays = connectOutputs
 	shotFakes(t, k)
 	wm, err := openWM(k, wmconfig.Exec)
 	if err != nil {
