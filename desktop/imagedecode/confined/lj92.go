@@ -10,8 +10,8 @@ import (
 // lj92 is a lossless JPEG (ITU T.81's process 14, SOF3) decoded: rows
 // of cols samples of comps components each, interleaved.
 type lj92 struct {
-	rows, cols, comps int
-	samples           []uint16
+	rows, cols, comps, precision int
+	samples                      []uint16
 }
 
 // lj92Table is a Huffman table: the code of each length's first symbol
@@ -127,45 +127,83 @@ func (r *lj92Bits) restart() {
 	r.acc, r.n, r.stop, r.pad = 0, 0, false, 0
 }
 
+// lj92Segments calls fn with each segment of a lossless JPEG before its
+// scan, its marker, its payload and where the data after it begins,
+// until fn stops; a scan or the end before that is an error.
+func lj92Segments(data []byte, fn func(marker byte, seg []byte, next int) (bool, error)) error {
+	if len(data) < 4 || data[0] != 0xff || data[1] != 0xd8 {
+		return fmt.Errorf("%w: no lossless JPEG", ErrDamaged)
+	}
+	for at := 2; at+4 <= len(data); {
+		if data[at] != 0xff {
+			return fmt.Errorf("%w: a lossless JPEG out of step at %d", ErrDamaged, at)
+		}
+		marker := data[at+1]
+		length := int(binary.BigEndian.Uint16(data[at+2:]))
+		if length < 2 || at+2+length > len(data) {
+			return fmt.Errorf("%w: a segment of %d bytes past the data", ErrDamaged, length)
+		}
+		seg := data[at+4 : at+2+length]
+		at += 2 + length
+		stop, err := fn(marker, seg, at)
+		if err != nil || stop {
+			return err
+		}
+	}
+	return fmt.Errorf("%w: a lossless JPEG of no scan", ErrDamaged)
+}
+
+// readFrame reads a frame (SOF3) segment into j.
+func (j *lj92) readFrame(seg []byte) error {
+	be := binary.BigEndian
+	if len(seg) < 6 {
+		return fmt.Errorf("%w: a frame cut short", ErrDamaged)
+	}
+	j.precision, j.rows, j.cols, j.comps = int(seg[0]), int(be.Uint16(seg[1:])), int(be.Uint16(seg[3:])), int(seg[5])
+	if j.precision < 2 || j.precision > 16 || j.comps < 1 || j.comps > 4 || len(seg) < 6+3*j.comps {
+		return fmt.Errorf("%w: a frame of %d bits and %d components", ErrDamaged, j.precision, j.comps)
+	}
+	if j.rows < 1 || j.cols < 1 {
+		return fmt.Errorf("%w: a frame of %dx%d", ErrDamaged, j.cols, j.rows)
+	}
+	return nil
+}
+
+// lj92Frame is a lossless JPEG's frame: its rows, columns, components
+// and precision, read from its header alone.
+func lj92Frame(data []byte) (lj92, error) {
+	var j lj92
+	err := lj92Segments(data, func(marker byte, seg []byte, _ int) (bool, error) {
+		if marker != 0xc3 {
+			return false, nil
+		}
+		return true, j.readFrame(seg)
+	})
+	return j, err
+}
+
 // decodeLJ92 decodes a lossless JPEG of at most maxSamples samples: its
 // frame (SOF3), Huffman tables, restart interval and scan, each sample
 // its predictor's prediction from the samples left of, above and above
 // left of it plus a Huffman-coded difference.
 func decodeLJ92(data []byte, maxSamples int) (lj92, error) {
 	be := binary.BigEndian
-	if len(data) < 4 || data[0] != 0xff || data[1] != 0xd8 {
-		return lj92{}, fmt.Errorf("%w: no lossless JPEG", ErrDamaged)
-	}
 	var tables [4]lj92Table
-	var precision, restart int
+	var restart int
 	var out lj92
 	var compTable [4]int
-	at := 2
-	for at+4 <= len(data) {
-		if data[at] != 0xff {
-			return lj92{}, fmt.Errorf("%w: a lossless JPEG out of step at %d", ErrDamaged, at)
-		}
-		marker := data[at+1]
-		length := int(be.Uint16(data[at+2:]))
-		if length < 2 || at+2+length > len(data) {
-			return lj92{}, fmt.Errorf("%w: a segment of %d bytes past the data", ErrDamaged, length)
-		}
-		seg := data[at+4 : at+2+length]
-		at += 2 + length
+	scanned := false
+	err := lj92Segments(data, func(marker byte, seg []byte, next int) (bool, error) {
 		switch marker {
 		case 0xc3:
-			if len(seg) < 6 {
-				return lj92{}, fmt.Errorf("%w: a frame cut short", ErrDamaged)
+			if err := out.readFrame(seg); err != nil {
+				return false, err
 			}
-			precision, out.rows, out.cols, out.comps = int(seg[0]), int(be.Uint16(seg[1:])), int(be.Uint16(seg[3:])), int(seg[5])
-			if precision < 2 || precision > 16 || out.comps < 1 || out.comps > 4 || len(seg) < 6+3*out.comps {
-				return lj92{}, fmt.Errorf("%w: a frame of %d bits and %d components", ErrDamaged, precision, out.comps)
-			}
-			if out.rows < 1 || out.cols < 1 || out.rows*out.cols*out.comps > maxSamples {
-				return lj92{}, fmt.Errorf("%w: a frame of %dx%dx%d", ErrTooLarge, out.cols, out.rows, out.comps)
+			if out.rows*out.cols*out.comps > maxSamples {
+				return false, fmt.Errorf("%w: a frame of %dx%dx%d", ErrTooLarge, out.cols, out.rows, out.comps)
 			}
 		case 0xc0, 0xc1, 0xc2, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf:
-			return lj92{}, fmt.Errorf("%w: a JPEG frame of process %#x", ErrUnsupported, marker)
+			return false, fmt.Errorf("%w: a JPEG frame of process %#x", ErrUnsupported, marker)
 		case 0xc4:
 			for len(seg) >= 17 {
 				class := seg[0] & 0xf
@@ -174,34 +212,39 @@ func decodeLJ92(data []byte, maxSamples int) (lj92, error) {
 					n += int(c)
 				}
 				if class > 3 || len(seg) < 17+n {
-					return lj92{}, fmt.Errorf("%w: a Huffman table cut short", ErrDamaged)
+					return false, fmt.Errorf("%w: a Huffman table cut short", ErrDamaged)
 				}
 				tables[class] = newLJ92Table(seg[1:17], seg[17:17+n])
 				seg = seg[17+n:]
 			}
 		case 0xdd:
 			if len(seg) < 2 {
-				return lj92{}, fmt.Errorf("%w: a restart interval cut short", ErrDamaged)
+				return false, fmt.Errorf("%w: a restart interval cut short", ErrDamaged)
 			}
 			restart = int(be.Uint16(seg))
 		case 0xda:
 			if out.comps == 0 || len(seg) < 1+2*out.comps+3 || int(seg[0]) != out.comps {
-				return lj92{}, fmt.Errorf("%w: a scan of no frame, or not of every component", ErrDamaged)
+				return false, fmt.Errorf("%w: a scan of no frame, or not of every component", ErrDamaged)
 			}
 			for c := range out.comps {
 				compTable[c] = int(seg[2+2*c] >> 4 & 3)
 			}
 			predictor, pt := int(seg[1+2*out.comps]), int(seg[3+2*out.comps]&0xf)
-			if predictor < 1 || predictor > 7 || pt >= precision {
-				return lj92{}, fmt.Errorf("%w: predictor %d, point transform %d of %d bits", ErrDamaged, predictor, pt, precision)
+			if predictor < 1 || predictor > 7 || pt >= out.precision {
+				return false, fmt.Errorf("%w: predictor %d, point transform %d of %d bits", ErrDamaged, predictor, pt, out.precision)
 			}
-			if err := out.scan(data[at:], tables, compTable, precision, predictor, pt, restart); err != nil {
-				return lj92{}, err
-			}
-			return out, nil
+			scanned = true
+			return true, out.scan(data[next:], tables, compTable, out.precision, predictor, pt, restart)
 		}
+		return false, nil
+	})
+	if err != nil {
+		return lj92{}, err
 	}
-	return lj92{}, fmt.Errorf("%w: a lossless JPEG of no scan", ErrDamaged)
+	if !scanned {
+		return lj92{}, fmt.Errorf("%w: a lossless JPEG of no scan", ErrDamaged)
+	}
+	return out, nil
 }
 
 // scan decodes the scan's samples: the first of the image or of a

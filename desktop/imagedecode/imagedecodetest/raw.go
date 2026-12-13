@@ -45,12 +45,20 @@ type RawIFD struct {
 	Tags                     []TIFFTag
 	Sub                      []*RawIFD
 	Pointers                 []IFDPointer
+	MakerNotes               []MakerNote
 	Placed                   []PlacedData
 	Next                     *RawIFD
 }
 
 // IFDPointer is a tag (a LONG) holding the offset of an IFD.
 type IFDPointer struct {
+	Tag uint16
+	IFD *RawIFD
+}
+
+// MakerNote is an IFD written whole as an UNDEFINED tag's bytes, its
+// offsets the file's, as Canon's maker note is.
+type MakerNote struct {
 	Tag uint16
 	IFD *RawIFD
 }
@@ -117,6 +125,10 @@ func (w *tiffWriter) encode(t TIFFTag) []byte {
 // ifd writes d and what it points to, and is its offset.
 func (w *tiffWriter) ifd(d *RawIFD) uint32 {
 	tags := append([]TIFFTag{}, d.Tags...)
+	var notes []struct {
+		tag       uint16
+		off, size int
+	}
 	if d.Orientation != 0 {
 		tags = append(tags, TIFFTag{0x0112, 3, []float64{float64(d.Orientation)}})
 	}
@@ -148,6 +160,15 @@ func (w *tiffWriter) ifd(d *RawIFD) uint32 {
 	for _, p := range d.Pointers {
 		tags = append(tags, TIFFTag{p.Tag, 4, []float64{float64(w.ifd(p.IFD))}})
 	}
+	for _, m := range d.MakerNotes {
+		off := w.ifd(m.IFD)
+		size := w.b.Len() - int(off)
+		tags = append(tags, TIFFTag{m.Tag, 7, nil})
+		notes = append(notes, struct {
+			tag       uint16
+			off, size int
+		}{m.Tag, int(off), size})
+	}
 	for _, p := range d.Placed {
 		off := intconv.Must[uint32](w.b.Len())
 		data := p.Data(off)
@@ -176,6 +197,11 @@ func (w *tiffWriter) ifd(d *RawIFD) uint32 {
 		data, count := w.encode(t), len(t.Values)
 		if t.Tag == 0x002E && d.RW2 != nil {
 			data, count = d.RW2, len(d.RW2)
+		}
+		for _, n := range notes {
+			if n.tag == t.Tag && t.Type == 7 && t.Values == nil {
+				data, count = w.bo.AppendUint32(nil, intconv.Must[uint32](n.off)), n.size
+			}
 		}
 		entries = append(entries, entry{t.Tag, t.Type, intconv.Must[uint32](count), data})
 	}
