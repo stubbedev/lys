@@ -122,24 +122,41 @@ type call struct {
 	shellBound time.Duration
 }
 
-// begin mounts the Request for one call to the app's request at handle.
-// dismiss, when set, is the shell service's Dismiss: it takes the call's
-// dialog down should the app close the request mid-dialog, or ended
-// close: the end of the session the call runs on closes its Request.
-func (r requests) begin(handle dbus.ObjectPath, appID, parentWindow string, ended <-chan struct{}, outlives func() bool, dismiss func(ctx context.Context, handle string) error) (*call, error) {
+// requestAt is the app's request a call answers: its Request object's
+// handle, the app, and the window its dialog is parented to.
+type requestAt struct {
+	handle       dbus.ObjectPath
+	appID        string
+	parentWindow string
+}
+
+// requestLife is what ends a call's Request besides the app: ended
+// closing (the end of the session the call runs on), and outlives,
+// whether the interaction goes on once its app left the bus; either may
+// be nil.
+type requestLife struct {
+	ended    <-chan struct{}
+	outlives func() bool
+}
+
+// begin mounts the Request for one call to the app's request at. dismiss,
+// when set, is the shell service's Dismiss: it takes the call's dialog
+// down should the app close the request mid-dialog, or life end it.
+func (r requests) begin(at requestAt, life requestLife, dismiss func(ctx context.Context, handle string) error) (*call, error) {
 	conn := r.conn
-	req, err := mountRequest(conn, handle, outlives)
+	handle := at.handle
+	req, err := mountRequest(conn, handle, life.outlives)
 	if err != nil {
 		return nil, fmt.Errorf("mount the request at %s: %w", handle, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &call{
-		conn: conn, ctx: ctx, caller: portaldialogs.Caller{Handle: string(handle), AppID: appID, ParentWindow: parentWindow, Modal: true},
+		conn: conn, ctx: ctx, caller: portaldialogs.Caller{Handle: string(handle), AppID: at.appID, ParentWindow: at.parentWindow, Modal: true},
 		req: req, cancel: cancel, done: make(chan struct{}), shellBound: r.shellBound,
 	}
 	c.watching.Go(func() {
 		select {
-		case <-ended:
+		case <-life.ended:
 			req.cancel()
 		case <-req.Cancelled():
 		case <-c.done:
@@ -270,19 +287,19 @@ func (c *call) end() {
 // beginOr is begin for a method replying (u, a{sv}): a Request that
 // cannot be mounted fails the call with Other.
 func (r requests) beginOr(handle dbus.ObjectPath, appID, parentWindow string, dismiss func(context.Context, string) error) (*call, bool) {
-	return callOr(r.begin(handle, appID, parentWindow, nil, nil, dismiss))
+	return callOr(r.begin(requestAt{handle, appID, parentWindow}, requestLife{}, dismiss))
 }
 
 // beginOutlivingCaller is beginOr for an interaction that goes on once
 // its app has left the bus (outlivesItsCaller).
 func (r requests) beginOutlivingCaller(handle dbus.ObjectPath, appID, parentWindow string, dismiss func(context.Context, string) error) (*call, bool) {
-	return callOr(r.begin(handle, appID, parentWindow, nil, outlivesItsCaller(r.conn, handle), dismiss))
+	return callOr(r.begin(requestAt{handle, appID, parentWindow}, requestLife{outlives: outlivesItsCaller(r.conn, handle)}, dismiss))
 }
 
 // beginOnSession is beginOr for a call on session s: the session ending
 // mid-call closes the call's Request, and so dismisses its dialog.
 func (r requests) beginOnSession(handle dbus.ObjectPath, s *session, parentWindow string, dismiss func(context.Context, string) error) (*call, bool) {
-	return callOr(r.begin(handle, s.appID, parentWindow, s.ended, nil, dismiss))
+	return callOr(r.begin(requestAt{handle, s.appID, parentWindow}, requestLife{ended: s.ended}, dismiss))
 }
 
 func callOr(c *call, err error) (*call, bool) {
