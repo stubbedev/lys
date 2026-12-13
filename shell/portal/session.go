@@ -178,6 +178,13 @@ func (r *sessions) each(keep func(*session) bool) []*session {
 	return out
 }
 
+// sessionRequests is what a session-based interface serves its calls
+// with: the requests they make and the sessions they run on.
+type sessionRequests struct {
+	requests
+	sessions *sessions
+}
+
 // close ends a session on the backend's side, when it cannot go on (a
 // stream's source vanished, the compositor connection ended, shutdown):
 // the session ends and Closed, which the interface reserves for closes

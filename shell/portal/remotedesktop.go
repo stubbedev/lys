@@ -280,8 +280,7 @@ func (r *remoteState) started() bool { return r.input != nil }
 // remoteDesktop is the interface: its sessions' state lives on the
 // session records.
 type remoteDesktop struct {
-	requests
-	sessions *sessions
+	sessionRequests
 	// cast shares the session's screens and knows its streams.
 	cast *screenCast
 	// seat is where the sessions' devices come from (compositorSeat; a
@@ -289,8 +288,8 @@ type remoteDesktop struct {
 	seat virtualSeat
 }
 
-func newRemoteDesktop(r requests, s *sessions, cast *screenCast, seat virtualSeat) *remoteDesktop {
-	return &remoteDesktop{requests: r, sessions: s, cast: cast, seat: seat}
+func newRemoteDesktop(sr sessionRequests, cast *screenCast, seat virtualSeat) *remoteDesktop {
+	return &remoteDesktop{sessionRequests: sr, cast: cast, seat: seat}
 }
 
 // offered is the device types AvailableDeviceTypes names.

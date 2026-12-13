@@ -40,7 +40,7 @@ func lysWMOutput(t *testing.T, name string) (wmipc.Output, bool) {
 func TestScreenCastVirtualOnLysWM(t *testing.T) {
 	r := newRig(t, func(b *Backend) {
 		lyswmtest.Headless(t)
-		b.screenCast = newScreenCast(b.requests, b.sessions, b.castReminder(), screenStreams{openDevice: openVulkanAllocator, now: time.Now}.start, lysWMGeometry)
+		b.screenCast = newScreenCast(sessionRequestsOf(b), b.castReminder(), screenStreams{openDevice: openVulkanAllocator, now: time.Now}.start, lysWMGeometry)
 	})
 	pwtest.Start(t)
 	serveDialogs(t, r, true)

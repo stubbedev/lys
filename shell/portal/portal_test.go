@@ -46,6 +46,12 @@ var processDataHome = os.Getenv("XDG_DATA_HOME")
 // with it: a test that points it elsewhere keeps its own.
 var processConfigHome = os.Getenv("XDG_CONFIG_HOME")
 
+// sessionRequestsOf is b's requests and sessions, which a test builds an
+// interface of its own over.
+func sessionRequestsOf(b *Backend) sessionRequests {
+	return sessionRequests{requests: b.requests, sessions: b.sessions}
+}
+
 // noEnv is an empty environment.
 func noEnv(string) string { return "" }
 

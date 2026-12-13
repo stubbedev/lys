@@ -36,7 +36,7 @@ func shortcutsRig(t *testing.T, startErr error) (*rig, *fakeShortcuts, *fakeDial
 	f := &fakeShortcuts{}
 	store := filepath.Join(t.TempDir(), "portal-shortcuts.json")
 	r := newRig(t, func(b *Backend) {
-		b.shortcuts = newGlobalShortcuts(b.requests, b.sessions, store, func(events shortcutEvents) (shortcutBinding, error) {
+		b.shortcuts = newGlobalShortcuts(sessionRequestsOf(b), store, func(events shortcutEvents) (shortcutBinding, error) {
 			if startErr != nil {
 				return nil, startErr
 			}

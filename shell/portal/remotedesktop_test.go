@@ -114,7 +114,7 @@ func remoteRigStarts(t *testing.T, dialErr error, touch bool) (*rig, *fakeSink, 
 	starts := &fakeStarts{fail: map[string]bool{}}
 	r := newRig(t, func(b *Backend) {
 		b.screenCast = starts.screenCast(b)
-		b.remote = newRemoteDesktop(b.requests, b.sessions, b.screenCast, virtualSeat{
+		b.remote = newRemoteDesktop(sessionRequestsOf(b), b.screenCast, virtualSeat{
 			dial: func(touch bool) (inputSink, error) {
 				if dialErr != nil {
 					return nil, dialErr

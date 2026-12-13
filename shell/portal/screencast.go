@@ -47,8 +47,7 @@ type castState struct {
 // screenCast is the interface: its sessions' state lives on the
 // session records.
 type screenCast struct {
-	requests
-	sessions *sessions
+	sessionRequests
 	// start runs one stream (screenStreams.start; a fake in tests).
 	start func(target sharepicker.Target, cursor cursorMode, fps uint32) (screenStream, error)
 	// outputs is the outputs' logical geometry (the Wayland loop's; a
@@ -93,9 +92,9 @@ type startedStream struct {
 	stopped chan struct{}
 }
 
-func newScreenCast(r requests, s *sessions, reminder castReminder, start func(sharepicker.Target, cursorMode, uint32) (screenStream, error), outputs func() ([]outputGeometry, error)) *screenCast {
+func newScreenCast(sr sessionRequests, reminder castReminder, start func(sharepicker.Target, cursorMode, uint32) (screenStream, error), outputs func() ([]outputGeometry, error)) *screenCast {
 	return &screenCast{
-		requests: r, sessions: s, reminder: reminder, start: start, outputs: outputs, focused: lysWMFocusedOutput, windows: lyswm.Windows,
+		sessionRequests: sr, reminder: reminder, start: start, outputs: outputs, focused: lysWMFocusedOutput, windows: lyswm.Windows,
 		toplevels: listToplevels, displays: func() (map[string]displayID, error) { return readDisplays(drmconn.Dir) },
 		watchLysWM: watchLysWMOutputs, probeVirtual: lyswm.OffersVirtualOutputs, createVirtual: createLysWMOutput, removeVirtual: lyswm.RemoveOutput,
 		dynamicOffered: dynamicCaptureOffered,

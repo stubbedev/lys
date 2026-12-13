@@ -353,7 +353,7 @@ func (pattern) Fill(dst []byte) ([]pipewire.Rect, bool) {
 func TestFrontendScreenCastStreamsToARealConsumer(t *testing.T) {
 	daemon := pwtest.Start(t)
 	r := newRig(t, func(b *Backend) {
-		b.screenCast = newScreenCast(b.requests, b.sessions, b.castReminder(), func(sharepicker.Target, cursorMode, uint32) (screenStream, error) {
+		b.screenCast = newScreenCast(sessionRequestsOf(b), b.castReminder(), func(sharepicker.Target, cursorMode, uint32) (screenStream, error) {
 			return screenStreams{now: time.Now}.startProducer(producerGeometry{width: 64, height: 32, stride: 256, format: capture.FormatXRGB8888, fps: 30},
 				streamSource{source: pattern{}, ended: make(chan struct{}), release: func() {}}, nil)
 		}, (&fakeStarts{}).outputs)

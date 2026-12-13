@@ -111,14 +111,15 @@ func newBackend(d Deps, shellBound time.Duration) *Backend {
 	// One Wayland connection serves every interface that needs the
 	// compositor, started by the first of them.
 	loop := &waylandLoop{}
-	b.screenCast = newScreenCast(r, b.sessions, b.castReminder(), screenStreams{openDevice: openVulkanAllocator, now: d.Now}.start, loop.outputs)
-	b.remote = newRemoteDesktop(r, b.sessions, b.screenCast, compositorSeat(d.Getenv))
+	sr := sessionRequests{requests: r, sessions: b.sessions}
+	b.screenCast = newScreenCast(sr, b.castReminder(), screenStreams{openDevice: openVulkanAllocator, now: d.Now}.start, loop.outputs)
+	b.remote = newRemoteDesktop(sr, b.screenCast, compositorSeat(d.Getenv))
 	b.shares = newShares(conn, b.sessions)
 	b.clipboard = newClipboardBridge(conn, b.sessions, waylandClipboardStarter(loop))
-	b.shortcuts = newGlobalShortcuts(r, b.sessions, permissions.ShortcutsPath(), waylandShortcutsStarter(loop))
+	b.shortcuts = newGlobalShortcuts(sr, permissions.ShortcutsPath(), waylandShortcutsStarter(loop))
 	loop.onEnd(b.clipboard.loopEnded)
 	loop.onEnd(b.shortcuts.loopEnded)
-	b.input = offeredInputCapture(r, b.sessions, loop)
+	b.input = offeredInputCapture(sr, loop)
 	return b
 }
 

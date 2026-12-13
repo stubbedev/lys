@@ -108,8 +108,7 @@ type registration struct {
 // the shortcuts each app bound before, kept across sessions; each
 // session's binds live on its record.
 type globalShortcuts struct {
-	requests
-	sessions *sessions
+	sessionRequests
 	// start brings the device up on first use, reporting to events.
 	start func(events shortcutEvents) (shortcutBinding, error)
 	// now is the signals' millisecond clock (of an undefined base, as
@@ -129,11 +128,11 @@ type globalShortcuts struct {
 	idle    *sync.Cond
 }
 
-func newGlobalShortcuts(r requests, s *sessions, storePath string, start func(shortcutEvents) (shortcutBinding, error)) *globalShortcuts {
+func newGlobalShortcuts(sr sessionRequests, storePath string, start func(shortcutEvents) (shortcutBinding, error)) *globalShortcuts {
 	started := time.Now()
 	life, end := context.WithCancel(context.Background())
 	g := &globalShortcuts{
-		requests: r, sessions: s, start: start, storePath: storePath,
+		sessionRequests: sr, start: start, storePath: storePath,
 		now:  func() uint64 { return intconv.Clamp[uint64](time.Since(started).Milliseconds()) },
 		regs: map[string]*registration{},
 		life: life, end: end,

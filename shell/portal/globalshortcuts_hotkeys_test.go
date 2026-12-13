@@ -84,7 +84,7 @@ func hotkeysRig(t *testing.T) (*rig, *fakeHotkeys, *fakeDialogs, string) {
 	f := &fakeHotkeys{}
 	store := filepath.Join(t.TempDir(), "portal-shortcuts.json")
 	r := newRig(t, func(b *Backend) {
-		b.shortcuts = newGlobalShortcuts(b.requests, b.sessions, store, func(events shortcutEvents) (shortcutBinding, error) {
+		b.shortcuts = newGlobalShortcuts(sessionRequestsOf(b), store, func(events shortcutEvents) (shortcutBinding, error) {
 			f.events.Store(events)
 			return hotkeyBinding{dev: f}, nil
 		})
@@ -398,7 +398,7 @@ func TestConfigBindsStoreNoTrigger(t *testing.T) {
 	f := &fakeShortcuts{}
 	store := filepath.Join(t.TempDir(), "portal-shortcuts.json")
 	r := newRig(t, func(b *Backend) {
-		b.shortcuts = newGlobalShortcuts(b.requests, b.sessions, store, func(events shortcutEvents) (shortcutBinding, error) {
+		b.shortcuts = newGlobalShortcuts(sessionRequestsOf(b), store, func(events shortcutEvents) (shortcutBinding, error) {
 			f.onEvent.Store(events.pressed)
 			return configBinding{dev: f}, nil
 		})

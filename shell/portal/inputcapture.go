@@ -48,8 +48,7 @@ type captureSession struct {
 }
 
 type inputCapture struct {
-	requests
-	sessions     *sessions
+	sessionRequests
 	dial         func() (*lyswm.Capture, error)
 	outputs      func() ([]outputGeometry, error)
 	watchOutputs func() (ticks <-chan struct{}, stop func(), err error)
@@ -60,8 +59,8 @@ type inputCapture struct {
 	stopWatch func()
 }
 
-func newInputCapture(r requests, s *sessions, dial func() (*lyswm.Capture, error), outputs func() ([]outputGeometry, error), watchOutputs func() (<-chan struct{}, func(), error)) *inputCapture {
-	return &inputCapture{requests: r, sessions: s, dial: dial, outputs: outputs, watchOutputs: watchOutputs, live: map[dbus.ObjectPath]*captureSession{}}
+func newInputCapture(sr sessionRequests, dial func() (*lyswm.Capture, error), outputs func() ([]outputGeometry, error), watchOutputs func() (<-chan struct{}, func(), error)) *inputCapture {
+	return &inputCapture{sessionRequests: sr, dial: dial, outputs: outputs, watchOutputs: watchOutputs, live: map[dbus.ObjectPath]*captureSession{}}
 }
 
 func watchLysWMOutputs() (<-chan struct{}, func(), error) {
@@ -583,7 +582,7 @@ func (o inputCaptureObject) ConnectToEIS(session dbus.ObjectPath, appID string, 
 	return client, nil
 }
 
-func offeredInputCapture(r requests, s *sessions, loop *waylandLoop) *inputCapture {
+func offeredInputCapture(sr sessionRequests, loop *waylandLoop) *inputCapture {
 	offered, err := lyswm.OffersCapture()
 	if err != nil {
 		warnf("inputcapture: ask lys-wm whether it captures input: %v", err)
@@ -591,5 +590,5 @@ func offeredInputCapture(r requests, s *sessions, loop *waylandLoop) *inputCaptu
 	if !offered {
 		return nil
 	}
-	return newInputCapture(r, s, lyswm.OpenCapture, loop.syncedOutputs, watchLysWMOutputs)
+	return newInputCapture(sr, lyswm.OpenCapture, loop.syncedOutputs, watchLysWMOutputs)
 }
