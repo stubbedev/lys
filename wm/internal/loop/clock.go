@@ -39,3 +39,7 @@ func calibrateClock() (time.Time, time.Duration) {
 func Monotonic() time.Duration {
 	return clockOffset + time.Since(clockOrigin)
 }
+
+func Instant(d time.Duration) time.Time {
+	return time.Unix(0, 0).UTC().Add(d)
+}

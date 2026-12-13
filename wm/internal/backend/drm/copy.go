@@ -255,11 +255,11 @@ func secondaryAllocator(dev device, primary *Backend, stack *namedStack, canRend
 	if !ok {
 		return cpu, cpu.named(fmt.Sprintf("a CPU copy, since the primary renders with %T, which shares no buffers", primary.alloc))
 	}
-	own, how := ownBuffers(dev, p, cpu, stack, canRender)
+	own, how := ownBuffers(dev, blitFactory{primary: p, now: primary.now}, cpu, stack, canRender)
 	return linearFirstOr(dev, p, own, how)
 }
 
-func ownBuffers(dev device, p *gpuAllocator, cpu *copyAllocator, stack *namedStack, canRender bool) (allocator, string) {
+func ownBuffers(dev device, blits blitFactory, cpu *copyAllocator, stack *namedStack, canRender bool) (allocator, string) {
 	name := filepath.Base(dev.Path())
 	if !canRender {
 		return cpu, cpu.named("a CPU copy, since " + name + " has no render node")
@@ -271,7 +271,7 @@ func ownBuffers(dev device, p *gpuAllocator, cpu *copyAllocator, stack *namedSta
 	if err != nil {
 		return cpu, cpu.named(fmt.Sprintf("a CPU copy, since %s cannot render: %v", name, err))
 	}
-	a := &blitAllocator{primary: p, local: local}
+	a := blits.blit(local)
 	how := "a GPU blit with " + stack.name + " on " + name
 	direct := a.probe()
 	throughVulkan := direct != nil
@@ -286,7 +286,7 @@ func ownBuffers(dev device, p *gpuAllocator, cpu *copyAllocator, stack *namedSta
 		if err != nil {
 			return nil, err
 		}
-		b := &blitAllocator{primary: p, local: local}
+		b := blits.blit(local)
 		if throughVulkan {
 			if err := b.copyThroughVulkan(); err != nil {
 				return nil, errors.Join(err, local.close())

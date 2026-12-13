@@ -15,7 +15,7 @@ func TestASecondaryHoldsItsRenderStackOnlyWhileItDrivesAnOutput(t *testing.T) {
 	stack := func(dev *fakeDevice) *blitAllocator {
 		local := fakeStack(world, "local", true)
 		local.dev, local.closeGPU = device{kernel: dev}, func() error { closed++; return nil }
-		return &blitAllocator{primary: primary, local: local}
+		return blitFactory{primary: primary}.blit(local)
 	}
 	r := boot(t, func(dev *fakeDevice) allocator {
 		var err error
@@ -65,7 +65,7 @@ func bootRenderCapable(t *testing.T, refuseLinear bool) (*rig, *blitWorld, *int)
 		stack := func() *blitAllocator {
 			local := fakeStack(world, "local", true)
 			local.dev = device{kernel: dev}
-			return &blitAllocator{primary: primary, local: local}
+			return blitFactory{primary: primary}.blit(local)
 		}
 		lazy, err := newLazyBlit(stack(), func() (*blitAllocator, error) {
 			opened++
@@ -116,7 +116,7 @@ func TestAPoweredOffSecondaryClosesItsRenderStackAndOpensItForItsNextFrame(t *te
 	stack := func(dev *fakeDevice) *blitAllocator {
 		local := fakeStack(world, "local", true)
 		local.dev, local.closeGPU = device{kernel: dev}, func() error { closed++; return nil }
-		return &blitAllocator{primary: primary, local: local}
+		return blitFactory{primary: primary}.blit(local)
 	}
 	r := boot(t, func(dev *fakeDevice) allocator {
 		var err error

@@ -133,7 +133,7 @@ func blitThroughACopy(t *testing.T, open openStack, frames int) {
 	cards := cardNodes(t)
 	defer gpu.PinThread()()
 	primary, local := stackOn(t, cards[0], open), stackOn(t, cards[0], open)
-	a := &blitAllocator{primary: primary, local: local}
+	a := blitFactory{primary: primary}.blit(local)
 	t.Cleanup(func() {
 		if err := errors.Join(a.close(), primary.close()); err != nil {
 			t.Error(err)
@@ -229,7 +229,7 @@ func blitBetweenStacks(t *testing.T, node string, openPrimary, openLocal openSta
 	if !native {
 		local.gpu = finishOnly{local.gpu}
 	}
-	a := &blitAllocator{primary: primary, local: local}
+	a := blitFactory{primary: primary}.blit(local)
 	t.Cleanup(func() {
 		if err := errors.Join(a.close(), primary.close()); err != nil {
 			t.Error(err)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/stubbedev/lys/wm/internal/backend"
 	"github.com/stubbedev/lys/wm/internal/gpu"
+	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/render/vulkan"
 )
@@ -25,6 +26,16 @@ type blitAllocator struct {
 	copierLost   error
 	localLosses  lgpu.Losses
 	copierLosses lgpu.Losses
+	now          func() time.Duration
+}
+
+type blitFactory struct {
+	primary *gpuAllocator
+	now     func() time.Duration
+}
+
+func (f blitFactory) blit(local *gpuAllocator) *blitAllocator {
+	return &blitAllocator{primary: f.primary, local: local, now: f.now}
 }
 
 func (a *blitAllocator) copier() *lgpu.Device {
@@ -292,7 +303,7 @@ func (a *blitAllocator) blit(s *shared, dst render.Target, size image.Point) err
 func (a *blitAllocator) recoverDevices() error {
 	var errs []error
 	if lost := a.local.gpu.Lost(); lost != nil {
-		if !a.localLosses.Record(time.Now().UTC(), lost) {
+		if !a.localLosses.Record(loop.Instant(a.now()), lost) {
 			return fmt.Errorf("%w: the GPU of %s was reset %d times within %v: %w", backend.ErrDeviceLost, a.local.path, a.localLosses.Count(), lgpu.LossWindow, a.localLosses.Err())
 		}
 		if err := a.local.gpu.Recover(); err != nil {
@@ -302,7 +313,7 @@ func (a *blitAllocator) recoverDevices() error {
 	}
 	if lost := a.copierLost; lost != nil {
 		a.copierLost = nil
-		if !a.copierLosses.Record(time.Now().UTC(), lost) {
+		if !a.copierLosses.Record(loop.Instant(a.now()), lost) {
 			return fmt.Errorf("%w: the primary GPU's Vulkan copier was lost %d times within %v: %w", backend.ErrDeviceLost, a.copierLosses.Count(), lgpu.LossWindow, a.copierLosses.Err())
 		}
 		a.closeCopier()

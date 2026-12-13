@@ -4,11 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"time"
 
 	lgpu "github.com/stubbedev/lys/lib/gpu"
 
 	"github.com/stubbedev/lys/wm/internal/backend"
+	"github.com/stubbedev/lys/wm/internal/loop"
 	"github.com/stubbedev/lys/wm/internal/render"
 	"github.com/stubbedev/lys/wm/internal/shm"
 )
@@ -22,7 +22,7 @@ func (c *Compositor) checkGPU() error {
 }
 
 func (c *Compositor) recoverGPU(cause error) error {
-	if !c.gpuLosses.Record(time.Unix(0, 0).UTC().Add(c.clock()), cause) {
+	if !c.gpuLosses.Record(loop.Instant(c.clock()), cause) {
 		return fmt.Errorf("%w: the GPU was reset %d times within %v: %w", backend.ErrDeviceLost, c.gpuLosses.Count(), lgpu.LossWindow, c.gpuLosses.Err())
 	}
 	if err := c.renderer.Recover(); err != nil {

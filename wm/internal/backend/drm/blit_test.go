@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	kdrm "github.com/stubbedev/lys/lib/drm"
 	"github.com/stubbedev/lys/lib/fourcc"
@@ -134,7 +135,7 @@ func TestABlitShowsTheFrameThePrimaryDrewWhicheverRendererEachCardRuns(t *testin
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			world := &blitWorld{memory: map[int]*soft.Buffer{}}
-			a := &blitAllocator{primary: fakeStack(world, "primary", c.primary), local: fakeStack(world, "local", c.local)}
+			a := blitFactory{primary: fakeStack(world, "primary", c.primary)}.blit(fakeStack(world, "local", c.local))
 			if err := a.probe(); err != nil {
 				t.Fatal(err)
 			}
@@ -267,7 +268,8 @@ func TestAFileWhoseBuffersTheCardRefusesGivesWayToTheNext(t *testing.T) {
 func TestASecondaryGPUResetRebuildsItsRendererAndAFourthEndsTheSession(t *testing.T) {
 	size := image.Pt(16, 16)
 	world := &blitWorld{memory: map[int]*soft.Buffer{}}
-	a := &blitAllocator{primary: fakeStack(world, "primary", true), local: fakeStack(world, "local", true)}
+	var now time.Duration
+	a := blitFactory{primary: fakeStack(world, "primary", true), now: func() time.Duration { return now }}.blit(fakeStack(world, "local", true))
 	s, err := a.share(size, scanoutFormat)
 	if err != nil {
 		t.Fatal(err)
@@ -297,5 +299,29 @@ func TestASecondaryGPUResetRebuildsItsRendererAndAFourthEndsTheSession(t *testin
 	a.local.gpu.LoseDevice()
 	if err := a.blit(s, dst, size); !backend.Fatal(err) || strings.Count(err.Error(), "raised by LoseDevice") != lgpu.LossLimit+1 {
 		t.Fatalf("the fourth loss gave %v, want a fatal error naming all four", err)
+	}
+}
+
+func TestSecondaryGPUResetsSpreadWiderThanTheLossWindowNeverEndTheSession(t *testing.T) {
+	size := image.Pt(16, 16)
+	world := &blitWorld{memory: map[int]*soft.Buffer{}}
+	var now time.Duration
+	a := blitFactory{primary: fakeStack(world, "primary", true), now: func() time.Duration { return now }}.blit(fakeStack(world, "local", true))
+	s, err := a.share(size, scanoutFormat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.release(); err != nil {
+			t.Error(err)
+		}
+	})
+	dst := soft.NewBuffer(size.X, size.Y)
+	for i := range 2 * lgpu.LossLimit {
+		now += lgpu.LossWindow / lgpu.LossLimit
+		a.local.gpu.LoseDevice()
+		if err := a.blit(s, dst, size); backend.Fatal(err) || !strings.Contains(err.Error(), "renderer rebuilt") {
+			t.Fatalf("loss %d, one every %v: the blit gave %v, want a recovered reset", i, lgpu.LossWindow/lgpu.LossLimit, err)
+		}
 	}
 }
