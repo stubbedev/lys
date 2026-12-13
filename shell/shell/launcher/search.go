@@ -217,7 +217,7 @@ func (p *panel) results(f search.Frame) {
 			sel = at
 		}
 	}
-	p.setSelected(sel, true)
+	p.takeSelection(sel)
 	p.v.list.setRows(f.Rows, p.sel)
 	p.v.setHasPreview(hasPreview(f.Rows), p)
 	p.v.setFooter(p)
@@ -259,11 +259,28 @@ func hasPreview(rows []search.Row) bool {
 	return false
 }
 
-// setSelected moves the selection and refreshes what depends on it.
-func (p *panel) setSelected(i int, fresh bool) {
-	if i == p.sel && !fresh {
+// setSelected moves the selection to row i and refreshes what depends
+// on it.
+func (p *panel) setSelected(i int) {
+	if i == p.sel {
 		return
 	}
+	p.adoptSelection(i)
+	p.moved = true
+	p.v.list.setSelected(i)
+	p.v.setFooter(p)
+	p.followSelection()
+}
+
+// takeSelection selects row i of a frame that just arrived, which shows
+// it itself.
+func (p *panel) takeSelection(i int) {
+	p.adoptSelection(i)
+	p.followSelection()
+}
+
+// adoptSelection makes row i the selection, with its actions.
+func (p *panel) adoptSelection(i int) {
 	p.sel = i
 	var entry *search.Entry
 	if i >= 0 && i < len(p.frame.Rows) {
@@ -275,11 +292,10 @@ func (p *panel) setSelected(i int, fresh bool) {
 			p.actions = p.actionsOf(p.frame.Rows[i])
 		}
 	}
-	if !fresh {
-		p.moved = true
-		p.v.list.setSelected(i)
-		p.v.setFooter(p)
-	}
+}
+
+// followSelection brings the preview and Quick Look to the selection.
+func (p *panel) followSelection() {
 	p.schedulePreview()
 	if p.v.ql.shown() {
 		p.showQuickLook()
@@ -348,7 +364,7 @@ func (p *panel) move(delta int) {
 			}
 			at = next
 		}
-		p.setSelected(at, false)
+		p.setSelected(at)
 		return
 	}
 	for range n {
@@ -357,7 +373,7 @@ func (p *panel) move(delta int) {
 			break
 		}
 	}
-	p.setSelected(at, false)
+	p.setSelected(at)
 }
 
 // activate runs action number on the selected row, or holds it until
@@ -447,7 +463,7 @@ func (p *panel) keyCaptured(press app.Accel) bool {
 		p.activate(i)
 	case panelNumber:
 		if at := p.nthItem(k.n); at >= 0 {
-			p.setSelected(at, false)
+			p.setSelected(at)
 			p.activate(0)
 		}
 	}
@@ -474,7 +490,7 @@ func (p *panel) rowPressed(i int, button uint32) {
 	if i < 0 || i >= len(p.frame.Rows) || p.frame.Rows[i].Header != "" {
 		return
 	}
-	p.setSelected(i, false)
+	p.setSelected(i)
 	if button == widget.BTNRight {
 		p.eng.ShowActions(p.frame.Rows[i].Entry.ID)
 		return
