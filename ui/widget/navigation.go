@@ -42,14 +42,15 @@ type NavigationView struct {
 }
 
 // NewNavigationView returns a view showing root.
-func NewNavigationView(face render.Font, sizePx float64, root *NavigationPage) *NavigationView {
+func NewNavigationView(tf TextFace, root *NavigationPage) *NavigationView {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewNavigationView", face)
 	v := &NavigationView{face: face, sizePx: sizePx}
 	v.stack = NewStack()
 	v.stack.SetTransition(StackSlideLeftRight, navigationDuration)
 	v.back = NewButton(NewSymbol(SymbolChevronLeft, int(sizePx)), 8, 4)
 	v.back.OnClick = func() { v.Pop() }
-	v.title = NewLabel(face, sizePx, "", 0)
+	v.title = NewLabel(TextFace{Font: face, Px: sizePx}, "", 0)
 	v.bar = NewBox(Row, 6, 6)
 	v.bar.Append(v.back, false)
 	v.bar.Append(v.title, false)
@@ -211,12 +212,12 @@ type NavigationSplitView struct {
 
 // NewNavigationSplitView returns the split over sidebar and content,
 // collapsing at or below collapseWidth (420 when not positive).
-func NewNavigationSplitView(face render.Font, sizePx float64, sidebar, content *NavigationPage, collapseWidth int) *NavigationSplitView {
+func NewNavigationSplitView(tf TextFace, sidebar, content *NavigationPage, collapseWidth int) *NavigationSplitView {
 	s := &NavigationSplitView{content: content}
 	wide := NewBox(Row, 0, 0)
 	wide.AppendAligned(sidebar.W, false, AlignFill)
 	wide.Append(content.W, true)
-	s.nav = NewNavigationView(face, sizePx, sidebar)
+	s.nav = NewNavigationView(tf, sidebar)
 	s.init(s, wide, s.nav, collapseWidth, sidebar.W, content.W)
 	return s
 }

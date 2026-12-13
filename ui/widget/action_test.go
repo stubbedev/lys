@@ -106,7 +106,7 @@ func TestMenuRowsFollowTheirActions(t *testing.T) {
 	ran := 0
 	save := NewAction("save", func() { ran++ })
 	wrap := NewStateAction("wrap", false, nil)
-	m := NewMenu(testFace(t), 12, ActionItem("Save", save), CheckItem("Wrap", Toggle(wrap)))
+	m := NewMenu(TextFace{Font: testFace(t), Px: 12}, ActionItem("Save", save), CheckItem("Wrap", Toggle(wrap)))
 	save.SetEnabled(false)
 	if m.Items()[0].Enabled() || !m.Items()[0].inert() {
 		t.Error("a row with a disabled action is live")
@@ -128,7 +128,7 @@ func TestParamActionTargetsBindValues(t *testing.T) {
 	var opened []string
 	open := NewParamAction("open-file", func(path string) { opened = append(opened, path) })
 	a, b := open.Target("/a.txt"), open.Target("/b.txt")
-	m := NewMenu(testFace(t), 12, ActionItem("a.txt", a), ActionItem("b.txt", b))
+	m := NewMenu(TextFace{Font: testFace(t), Px: 12}, ActionItem("a.txt", a), ActionItem("b.txt", b))
 	m.activate(1)
 	a.Activate()
 	if len(opened) != 2 || opened[0] != "/b.txt" || opened[1] != "/a.txt" {

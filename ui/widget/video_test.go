@@ -87,7 +87,7 @@ func pixel(data []byte, stride, x, y int) render.Color {
 
 func TestVideoFitsTheFrameIntoItsBounds(t *testing.T) {
 	s := testStream(t, 1)
-	v := NewVideo(testFace(t), 13, s)
+	v := NewVideo(TextFace{Font: testFace(t), Px: 13}, s)
 	pumpUntil(t, func() bool { return s.Frame().RGBA != nil })
 	if got := SizeWithin(v, Size{W: 400, H: 400}); got.W < 4 || got.H < 2 {
 		t.Errorf("natural size %v, want at least the 4x2 frame", got)
@@ -117,7 +117,7 @@ func TestVideoFitsTheFrameIntoItsBounds(t *testing.T) {
 
 func TestVideoShowsItsControlsWhilePausedOrHovered(t *testing.T) {
 	s := testStream(t, 20)
-	v := NewVideo(testFace(t), 13, s)
+	v := NewVideo(TextFace{Font: testFace(t), Px: 13}, s)
 	SizeWithin(v, Size{W: 300, H: 200})
 	if !v.reveal.Revealed() {
 		t.Error("the controls of a paused video are hidden")
@@ -142,7 +142,7 @@ func TestVideoShowsItsControlsWhilePausedOrHovered(t *testing.T) {
 
 func TestMediaControlsDriveTheStream(t *testing.T) {
 	s := testStream(t, 20)
-	m := NewMediaControls(testFace(t), 13, s)
+	m := NewMediaControls(TextFace{Font: testFace(t), Px: 13}, s)
 	SizeWithin(m, Size{W: 600, H: 100})
 	pumpUntil(t, func() bool { return s.Frame().RGBA != nil })
 	if IsVisible(m.mute) || IsVisible(m.volume) {
@@ -189,7 +189,7 @@ func TestClockText(t *testing.T) {
 func TestAScaledLoopingAnimationResamplesEachFrameOnce(t *testing.T) {
 	const frames = 3
 	s := testStream(t, frames)
-	v := NewVideo(testFace(t), 13, s)
+	v := NewVideo(TextFace{Font: testFace(t), Px: 13}, s)
 	pumpUntil(t, func() bool { return s.Frame().RGBA != nil })
 	const w, h = 80, 80
 	cv := render.New(make([]byte, render.Stride(w)*h), render.Stride(w), w, h)
@@ -212,7 +212,7 @@ func TestAScaledLoopingAnimationResamplesEachFrameOnce(t *testing.T) {
 // window is not repainted for them, and catch up when they show.
 func TestHiddenControlsDoNotFollowAPlayingStream(t *testing.T) {
 	s := testStream(t, 20)
-	v := NewVideo(testFace(t), 13, s)
+	v := NewVideo(TextFace{Font: testFace(t), Px: 13}, s)
 	SizeWithin(v, Size{W: 300, H: 200})
 	pumpUntil(t, func() bool { return s.Frame().RGBA != nil })
 	v.SetAutoplay(true)
@@ -233,7 +233,7 @@ func TestAScaledStillFrameResamplesOffTheLoop(t *testing.T) {
 	pumpUntil(t, func() bool { return s.Frame().RGBA != nil })
 	f := newFakeInvoker(t)
 	release := occupyAssetWorkers(t)
-	v := NewVideo(testFace(t), 13, s)
+	v := NewVideo(TextFace{Font: testFace(t), Px: 13}, s)
 	const w, h = 80, 40
 	SizeWithin(v, Size{W: w, H: h})
 	v.view.Arrange(render.Rect{W: w, H: h})

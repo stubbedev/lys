@@ -13,9 +13,9 @@ import (
 func newTestSheet(t *testing.T, side SheetSide) (*Sheet, *Button, *Entry, *Button) {
 	t.Helper()
 	face := goldenFace(t)
-	behind := NewButton(NewLabel(face, 14, "Open", 0), 8, 8)
-	field := NewEntry(face, 14, 0)
-	save := NewButton(NewLabel(face, 14, "Save changes", 0), 8, 8)
+	behind := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Open", 0), 8, 8)
+	field := NewEntry(TextFace{Font: face, Px: 14}, 0)
+	save := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Save changes", 0), 8, 8)
 	save.AddClass(css.SuggestedAction)
 	s := NewSheet(NewBox(Column, 0, 24).Append(behind, false), NewField(face, "Name", field), side)
 	s.SetHeader(face, "Edit profile", "Make changes to your profile here.")

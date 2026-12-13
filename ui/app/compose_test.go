@@ -56,7 +56,7 @@ func TestRouteKeyCompose(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e := widget.NewEntry(face, 13, render.RGB(255, 255, 255))
+		e := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 		e.Arrange(render.Rect{X: 0, Y: 0, W: 200, H: 30})
 		r := &widget.Router{Root: e}
 		r.Press(widget.BTNLeft, widget.Point{X: 5, Y: 5}, 0, widget.NoInputTime)

@@ -42,7 +42,7 @@ type greeter struct {
 func (g *greeter) Init(cx *component.Context[msg, struct{}]) widget.Widget {
 	onAccent := widget.Current().OnAccent
 	return ui.Mount(cx, g.env, ui.Column(
-		ui.Label("").Font(nil, 16).WatchText(func() string { return widget.Tr("greeting") }),
+		ui.Label("").Font(widget.TextFace{Font: nil, Px: 16}).WatchText(func() string { return widget.Tr("greeting") }),
 		ui.Button(ui.Label("norsk / english").Ink(onAccent), 12, 6).
 			OnClick(func() { cx.Input(toggleLanguage) }),
 		ui.Button(ui.Label("").Ink(onAccent).WatchText(func() string {
@@ -50,7 +50,7 @@ func (g *greeter) Init(cx *component.Context[msg, struct{}]) widget.Widget {
 		}), 12, 6).OnClick(func() { cx.Input(click) }),
 		ui.Button(ui.Label("").Ink(onAccent).WatchText(func() string { return widget.Tr("question") }), 12, 6).
 			OnClick(g.ask),
-		ui.Label("").Font(nil, 12).Ink(widget.Current().TextMuted).
+		ui.Label("").Font(widget.TextFace{Font: nil, Px: 12}).Ink(widget.Current().TextMuted).
 			WatchText(func() string { return widget.Tr("the buttons and dialogs follow the catalog; Escape quits") }),
 	).Spacing(12).Padding(render.UniformInsets(24)))
 }

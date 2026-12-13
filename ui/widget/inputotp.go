@@ -75,7 +75,7 @@ func NewInputOTP(face render.Font, charset OTPCharset, groups ...int) *InputOTP 
 		}
 		group := NewBox(Row, 0, 0)
 		for range n {
-			label := NewLabel(face, 14, "", 0)
+			label := NewLabel(TextFace{Font: face, Px: 14}, "", 0)
 			label.SetAlignment(render.AlignCenter)
 			slot := NewBox(Column, 0, 0)
 			slot.AddClass("slot")

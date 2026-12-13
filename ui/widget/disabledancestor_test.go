@@ -23,8 +23,8 @@ func TestADropdownAndASpinInsideADisabledRowPaintDimmedAndIgnoreInput(t *testing
 	face := entryFace(t)
 	r := render.Rect{W: 160, H: 36}
 	build := func() (*Dropdown, *SpinButton) {
-		d := NewDropdown(face, 14, []string{"None", "Accent"}, 0)
-		s := NewSpinButton(face, 14, Current().Text, 0, 10, 1, 0)
+		d := NewDropdown(TextFace{Font: face, Px: 14}, []string{"None", "Accent"}, 0)
+		s := NewSpinButton(TextFace{Font: face, Px: 14}, Current().Text, 0, 10, 1, 0)
 		s.SetValue(5)
 		return d, s
 	}

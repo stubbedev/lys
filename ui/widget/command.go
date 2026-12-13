@@ -97,10 +97,11 @@ type Command struct {
 }
 
 // NewCommand returns a command over groups whose search entry shows
-// placeholder, its text painted with face at sizePx.
-func NewCommand(face render.Font, sizePx float64, placeholder string, groups ...CommandGroup) *Command {
+// placeholder, its text painted with tf.
+func NewCommand(tf TextFace, placeholder string, groups ...CommandGroup) *Command {
+	face, sizePx := tf.Font, tf.Px
 	c := &Command{face: requireFace("widget.NewCommand", face), sizePx: sizePx}
-	c.input = NewEntry(c.face, sizePx, 0)
+	c.input = NewEntry(TextFace{Font: c.face, Px: sizePx}, 0)
 	c.input.SetPlaceholder(placeholder)
 	c.input.OnChanged = func(string) { c.filter() }
 	search := NewBox(Row, 8, 0)
@@ -113,9 +114,10 @@ func NewCommand(face render.Font, sizePx float64, placeholder string, groups ...
 }
 
 // NewCommandList returns a command over groups with no search row, its
-// items painted with face at sizePx: a pick list, such as a dropdown's,
+// items painted with tf: a pick list, such as a dropdown's,
 // that is its own focus target and reads in its trigger's size.
-func NewCommandList(face render.Font, sizePx float64, groups ...CommandGroup) *Command {
+func NewCommandList(tf TextFace, groups ...CommandGroup) *Command {
+	face, sizePx := tf.Font, tf.Px
 	c := &Command{face: requireFace("widget.NewCommandList", face), sizePx: sizePx}
 	c.build(nil, groups)
 	return c
@@ -125,7 +127,7 @@ func NewCommandList(face render.Font, sizePx float64, groups ...CommandGroup) *C
 func (c *Command) build(search *Box, groups []CommandGroup) {
 	c.typeAhead.bind(c)
 	c.column, c.list = NewBox(Column, 0, 0), NewBox(Column, 0, 4)
-	c.empty = NewLabel(c.face, c.sizePx, "No results found.", 0)
+	c.empty = NewLabel(TextFace{Font: c.face, Px: c.sizePx}, "No results found.", 0)
 	c.empty.AddClass("empty")
 	c.empty.SetAlignment(render.AlignCenter)
 	c.scroll = NewScroll(c.list)
@@ -149,7 +151,7 @@ func (c *Command) elementName() (Widget, string) { return c, "command" }
 func (c *Command) SetGroups(groups ...CommandGroup) {
 	c.headings, c.rows = c.headings[:0], c.rows[:0]
 	for g, grp := range groups {
-		h := NewLabel(c.face, 12, grp.Heading, 0)
+		h := NewLabel(TextFace{Font: c.face, Px: 12}, grp.Heading, 0)
 		h.AddClass("heading")
 		c.headings = append(c.headings, h)
 		for _, it := range grp.Items {
@@ -171,9 +173,9 @@ func (c *Command) newRow(g int, it CommandItem) *commandRow {
 	if it.Icon != nil {
 		r.AppendAligned(it.Icon, false, AlignCenter)
 	}
-	r.AppendAligned(NewLabel(c.face, c.sizePx, it.Label, 0), true, AlignCenter)
+	r.AppendAligned(NewLabel(TextFace{Font: c.face, Px: c.sizePx}, it.Label, 0), true, AlignCenter)
 	if it.Shortcut != "" {
-		sc := NewLabel(c.face, 12, it.Shortcut, 0)
+		sc := NewLabel(TextFace{Font: c.face, Px: 12}, it.Shortcut, 0)
 		sc.AddClass("shortcut")
 		r.AppendAligned(sc, false, AlignCenter)
 	}

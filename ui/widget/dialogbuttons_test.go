@@ -10,7 +10,7 @@ import (
 // color ringed; a swatch picks, fires OnColorSet and closes; the
 // expanded chooser's edits fire it as they happen.
 func TestColorButtonOpensAPickerAndChooses(t *testing.T) {
-	b := NewColorButton(goldenFace(t), 14, render.RGB(1, 2, 3))
+	b := NewColorButton(TextFace{Font: goldenFace(t), Px: 14}, render.RGB(1, 2, 3))
 	b.Presets = []render.Color{render.RGB(1, 2, 3), render.RGB(4, 5, 6)}
 	host := &fakeSurfaceHost{}
 	SetSurfaceHost(b, host)
@@ -46,7 +46,7 @@ func TestColorButtonOpensAPickerAndChooses(t *testing.T) {
 // The Custom entry opens the full chooser in place, whose edits report
 // as they happen and move the ring; the custom row lists its colors.
 func TestSwatchPickerCustom(t *testing.T) {
-	p := NewSwatchPicker(goldenFace(t), 14, DefaultSwatches(), render.RGB(0xef, 0x44, 0x44))
+	p := NewSwatchPicker(TextFace{Font: goldenFace(t), Px: 14}, DefaultSwatches(), render.RGB(0xef, 0x44, 0x44))
 	p.SetCustom([]render.Color{render.RGB(1, 1, 1)})
 	var edits []render.Color
 	p.OnEdited = func(c render.Color) { edits = append(edits, c) }
@@ -91,7 +91,7 @@ func TestGoldenColorSwatches(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			SetTheme(tc.th)
 			defer SetTheme(nil)
-			p := NewSwatchPicker(goldenFace(t), 14, DefaultSwatches(), render.RGB(0x3b, 0x82, 0xf6))
+			p := NewSwatchPicker(TextFace{Font: goldenFace(t), Px: 14}, DefaultSwatches(), render.RGB(0x3b, 0x82, 0xf6))
 			p.SetCustom([]render.Color{render.RGBA(0x80, 0x10, 0x10, 0x80)})
 			frame := NewBox(Column, 0, 12)
 			frame.AppendAligned(p, false, AlignStart)
@@ -116,7 +116,7 @@ func swatchesOf(w Widget) []*ColorSwatch {
 func swatchButton(sw *ColorSwatch) *Button { return parentOf(sw).(*Button) }
 
 func TestFontButtonShowsAndChooses(t *testing.T) {
-	b := NewFontButton(testFace(t), 13, FontChoice{Family: "Inter", Size: 13})
+	b := NewFontButton(TextFace{Font: testFace(t), Px: 13}, FontChoice{Family: "Inter", Size: 13})
 	if b.label.Text() != "Inter 13" {
 		t.Errorf("label %q", b.label.Text())
 	}
@@ -130,10 +130,10 @@ func TestFontButtonShowsAndChooses(t *testing.T) {
 }
 
 func TestInscriptionSizesByCountsNotContent(t *testing.T) {
-	in := NewInscription(testFace(t), 12, "a very long line of text that would be wide\nsecond\nthird", 0)
+	in := NewInscription(TextFace{Font: testFace(t), Px: 12}, "a very long line of text that would be wide\nsecond\nthird", 0)
 	in.SetNatChars(5)
 	in.SetNatLines(2)
-	short := NewInscription(testFace(t), 12, "x", 0)
+	short := NewInscription(TextFace{Font: testFace(t), Px: 12}, "x", 0)
 	short.SetNatChars(5)
 	short.SetNatLines(2)
 	a := SizeWithin(in, Size{W: 1000, H: 1000})
@@ -152,7 +152,7 @@ func TestInscriptionSizesByCountsNotContent(t *testing.T) {
 // A ColorButton is a button to the stylesheet: an outline icon button
 // as tall as its 36 px peers, not a bare swatch.
 func TestColorButtonStylesAsAButton(t *testing.T) {
-	b := NewColorButton(goldenFace(t), 14, render.RGB(1, 2, 3))
+	b := NewColorButton(TextFace{Font: goldenFace(t), Px: 14}, render.RGB(1, 2, 3))
 	row := NewBox(Row, 8, 0)
 	row.AppendAligned(b, false, AlignStart)
 	arrangeTree(t, row, 200, 80)

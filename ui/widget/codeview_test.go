@@ -37,7 +37,7 @@ func inkIn(data []byte, stride int, r render.Rect, col render.Color) int {
 
 func TestTextAreaLineNumbers(t *testing.T) {
 	loadCSS(t, `textview { background-color: #000000; }`)
-	ta := NewTextArea(entryFace(t), 14, render.RGB(0xff, 0xff, 0xff))
+	ta := NewTextArea(TextFace{Font: entryFace(t), Px: 14}, render.RGB(0xff, 0xff, 0xff))
 	ta.SetText("one\ntwo\n" + string(make([]rune, 0)) + "three")
 	plain := ta.textRect()
 	ta.SetLineNumbers(true)
@@ -107,7 +107,7 @@ func (h *spanHL) Highlight(line []rune, state int) ([]TextSpan, int) {
 
 func TestTextAreaHighlights(t *testing.T) {
 	loadCSS(t, `textview { background-color: #000000; }`)
-	ta := NewTextArea(entryFace(t), 14, render.RGB(0xff, 0xff, 0xff))
+	ta := NewTextArea(TextFace{Font: entryFace(t), Px: 14}, render.RGB(0xff, 0xff, 0xff))
 	ta.SetText("MMMMMMMM")
 	red := render.RGB(0xff, 0, 0)
 	h := &spanHL{from: 0, to: 4, class: "def:keyword"}
@@ -341,7 +341,7 @@ func TestTextAreaCSSBoxAndTextNode(t *testing.T) {
 		textview.ed > text { padding-left: 5px; color: #ff0000; }
 		textview.ed > text > selection { background-color: #0000ff; color: #ffff00; }
 	`)
-	ta := NewTextArea(entryFace(t), 14, 0)
+	ta := NewTextArea(TextFace{Font: entryFace(t), Px: 14}, 0)
 	ta.AddClass("ed")
 	ta.SetText("MMMM")
 	if in := ta.textInsets(); in != (render.Insets{Top: 12, Right: 12, Bottom: 12, Left: 17}) {

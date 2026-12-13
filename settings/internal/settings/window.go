@@ -95,7 +95,7 @@ func newWindow(k *kit, cfg *config.Config, after func(time.Duration, func())) *w
 	first := firstPage(w.sections)
 
 	t := locale.T()
-	w.search = widget.NewSearchEntry(k.face, k.textPx(), t.Get("settings-search-placeholder"))
+	w.search = widget.NewSearchEntry(widget.TextFace{Font: k.face, Px: k.textPx()}, t.Get("settings-search-placeholder"))
 	w.search.AddClass("settings-search")
 	w.search.SetDelay(0)
 	w.search.OnSearchChanged = w.filter

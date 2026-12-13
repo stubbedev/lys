@@ -34,8 +34,8 @@ func newHiddenFrameTree(tb testing.TB, withSubtree bool) *hiddenFrameTree {
 	tb.Helper()
 	face := entryFace(tb)
 	t := &hiddenFrameTree{root: NewBox(Column, 4, 4)}
-	t.counter = NewLabel(face, 14, "0", 0)
-	t.toggled = NewLabel(face, 14, "toggled", 0)
+	t.counter = NewLabel(TextFace{Font: face, Px: 14}, "0", 0)
+	t.toggled = NewLabel(TextFace{Font: face, Px: 14}, "toggled", 0)
 	t.root.Append(t.counter, false)
 	t.root.Append(t.toggled, false)
 	t.subtree = NewBox(Column, 2, 0)
@@ -43,7 +43,7 @@ func newHiddenFrameTree(tb testing.TB, withSubtree bool) *hiddenFrameTree {
 		for i := range 16 {
 			row := NewBox(Row, 2, 0)
 			for j := range 8 {
-				l := NewLabel(face, 12, strconv.Itoa(i*8+j), 0)
+				l := NewLabel(TextFace{Font: face, Px: 12}, strconv.Itoa(i*8+j), 0)
 				l.AddClass("leaf")
 				row.Append(l, false)
 				t.nodes = append(t.nodes, l)

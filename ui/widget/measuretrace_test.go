@@ -137,9 +137,9 @@ func TestDamageReport(t *testing.T) {
 func TestAttachStylesheetRestylesOnlyItsSubtree(t *testing.T) {
 	face := testFace(t)
 	other := NewBox(Column, 0, 0)
-	other.Append(NewLabel(face, 14, "elsewhere", 0), false)
+	other.Append(NewLabel(TextFace{Font: face, Px: 14}, "elsewhere", 0), false)
 	arrangeTree(t, other, 200, 40)
-	label := NewLabel(face, 14, "popover", 0)
+	label := NewLabel(TextFace{Font: face, Px: 14}, "popover", 0)
 	inner := NewBox(Column, 0, 0)
 	inner.Append(label, false)
 	root := NewBox(Column, 0, 0)
@@ -161,7 +161,7 @@ func TestAttachStylesheetRestylesOnlyItsSubtree(t *testing.T) {
 	}
 
 	fresh := NewBox(Column, 0, 0)
-	fresh.Append(NewLabel(face, 14, "unstyled", 0), false)
+	fresh.Append(NewLabel(TextFace{Font: face, Px: 14}, "unstyled", 0), false)
 	attachSheet(t, fresh, NewStylesheet(`label { color: #00ff00; }`, StylePriorityUser))
 	if styleGen.Load() != gen {
 		t.Error("attaching a sheet to a root never styled bumped the style generation")
@@ -178,9 +178,9 @@ func TestRootStateFlipRestylesOnlyItsTree(t *testing.T) {
 	sheet := AddStylesheet(`.picked label { color: #ff0000; }`, StylePriorityUser)
 	t.Cleanup(sheet.Remove)
 	other := NewBox(Column, 0, 0)
-	other.Append(NewLabel(face, 14, "elsewhere", 0), false)
+	other.Append(NewLabel(TextFace{Font: face, Px: 14}, "elsewhere", 0), false)
 	arrangeTree(t, other, 200, 40)
-	label := NewLabel(face, 14, "popover", 0)
+	label := NewLabel(TextFace{Font: face, Px: 14}, "popover", 0)
 	root := NewBox(Column, 0, 0)
 	root.Append(label, false)
 	arrangeTree(t, root, 200, 40)
@@ -204,9 +204,9 @@ func TestRootStateFlipRestylesOnlyItsTree(t *testing.T) {
 // shown later paints with the sheet.
 func TestAttachStylesheetReachesHiddenPages(t *testing.T) {
 	face := testFace(t)
-	hidden := NewLabel(face, 14, "hidden", 0)
+	hidden := NewLabel(TextFace{Font: face, Px: 14}, "hidden", 0)
 	stack := NewStack()
-	stack.Add("shown", NewLabel(face, 14, "shown", 0))
+	stack.Add("shown", NewLabel(TextFace{Font: face, Px: 14}, "shown", 0))
 	stack.Add("hidden", hidden)
 	stack.Show("shown")
 	root := NewBox(Column, 0, 0)

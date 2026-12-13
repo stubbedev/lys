@@ -29,7 +29,7 @@ func TestDecoratingAnUnseenWidgetIsFree(t *testing.T) {
 // A shown widget still damages on a class change.
 func TestDecoratingAShownWidgetDamages(t *testing.T) {
 	box := NewBox(Column, 0, 0)
-	lbl := NewLabel(goldenFace(t), 14, "x", 0)
+	lbl := NewLabel(TextFace{Font: goldenFace(t), Px: 14}, "x", 0)
 	box.Append(lbl, false)
 	arrangeTree(t, box, 100, 40)
 	dmg := DamageGeneration()
@@ -45,7 +45,7 @@ func TestDropdownBuildsSlotIconsOnce(t *testing.T) {
 	built := 0
 	dot := func() Widget { built++; return testDot() }
 	rows := []DropdownRow{{Label: "a", Leading: NewDropdownIcon("dot", dot)}, {Label: "b", Leading: NewDropdownIcon("dot", dot)}}
-	d := NewDropdownRows(testFace(t), 13, rows, 0)
+	d := NewDropdownRows(TextFace{Font: testFace(t), Px: 13}, rows, 0)
 	for range 5 {
 		d.InvalidateLayout()
 		SizeWithin(d, Size{W: 300, H: 40})

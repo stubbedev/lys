@@ -13,7 +13,7 @@ import (
 func longEllipsizing(t *testing.T) (*Label, int) {
 	t.Helper()
 	face := goldenFace(t)
-	l := NewLabel(face, 14, strings.Repeat("a long description ", 30), 0)
+	l := NewLabel(TextFace{Font: face, Px: 14}, strings.Repeat("a long description ", 30), 0)
 	l.SetEllipsize(EllipsizeEnd)
 	return l, int(math.Ceil(face.Shape(render.Ellipsis, 14).Advance()))
 }
@@ -106,7 +106,7 @@ func TestWrappersPassTheirChildsMinimumThrough(t *testing.T) {
 // taller so the button stays inside the row, as GTK lays them out.
 func TestWrappingLabelGivesWayToASibling(t *testing.T) {
 	face := goldenFace(t)
-	l := NewLabel(face, 14, strings.Repeat("a notice that wraps ", 12), 0)
+	l := NewLabel(TextFace{Font: face, Px: 14}, strings.Repeat("a notice that wraps ", 12), 0)
 	l.SetWrap(true)
 	btn := NewButton(newStub(60, 20), 6, 4)
 	row := NewBox(Row, 8, 0)

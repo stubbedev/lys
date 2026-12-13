@@ -233,7 +233,7 @@ func (c *borderEditor) pickColour(k *kit, anchor widget.Widget, choose func(any)
 	if len(shown) > 0 {
 		current = shown[len(shown)-1]
 	}
-	p := widget.NewSwatchPicker(k.face, k.textPx(), widget.DefaultSwatches(), current)
+	p := widget.NewSwatchPicker(widget.TextFace{Font: k.face, Px: k.textPx()}, widget.DefaultSwatches(), current)
 	p.SetCustom(shown)
 	var closePicker func()
 	p.OnEdited = func(col render.Color) { choose(styling.HexRGBA(col)) }

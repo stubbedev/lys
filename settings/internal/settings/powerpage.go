@@ -366,7 +366,7 @@ func (p *powerPanel) limitRow() widget.Widget {
 	for i, l := range limits {
 		labels[i] = t.Get("settings-power-percent", i18n.Int("percent", int64(l.Percent())))
 	}
-	pick := widget.NewDropdown(p.k.face, p.k.textPx(), labels, slices.Index(limits, p.state.charge.Limit))
+	pick := widget.NewDropdown(widget.TextFace{Font: p.k.face, Px: p.k.textPx()}, labels, slices.Index(limits, p.state.charge.Limit))
 	pick.SetAccessibleName(t.Get("settings-power-charge-limit"))
 	pick.OnSelect = func(i int) {
 		limit := limits[i]

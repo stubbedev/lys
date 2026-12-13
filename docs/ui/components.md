@@ -78,7 +78,8 @@ anything else.
 
 `ui.Env` holds the typeface, text size and text colour builders use
 when a constructor needs them. A zero `Ink` leaves the colour to the
-cascade. `Font(face, size)` and `Ink(c)` override them per widget.
+cascade. `Font(widget.TextFace{Font: face, Px: size})` and `Ink(c)`
+override them per widget.
 
 - `ui.Mount(cx, env, node)` builds inside a component: watches refresh
   after updates and bindings (`BindText`, ...) unbind on shutdown.

@@ -130,7 +130,7 @@ func New(cfg Config) *Files {
 	f.view.OnSelect = func(*widget.TabPage) { f.selected() }
 	f.view.OnPageDetached = f.detached
 	f.view.OnClosePage = f.closing
-	bar := widget.NewTabBar(cfg.Browser.Font, widgets.TextPx(styling.Body, 1), f.view)
+	bar := widget.NewTabBar(widget.TextFace{Font: cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}, f.view)
 	add := widget.NewButton(widgets.Center(widget.NewThemeIcon("ld-plus-symbolic", tabIconPx)), 0, 0)
 	add.AddClass("files-new-tab", css.Ghost, css.Icon, css.Small)
 	add.SetTooltip(locale.T().Get("files-new-tab"))

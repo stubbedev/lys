@@ -75,7 +75,7 @@ func TestCascadeReaders(t *testing.T) {
 		.ring { border: 3px solid transparent; color: #00aaff; }
 		.ring.error { color: #ff0044; }
 	`, StylePriorityUser))
-	ring := NewLabel(face, 10, "", 0)
+	ring := NewLabel(TextFace{Font: face, Px: 10}, "", 0)
 	ring.AddClass("ring")
 	root.Append(ring, false)
 	SizeWithin(root, Size{W: 100, H: 100})

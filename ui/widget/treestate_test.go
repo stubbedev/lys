@@ -35,7 +35,7 @@ func newLaidTree(t *testing.T, at render.Rect, pads [2]int) *laidTree {
 	col := NewBox(Column, 0, 0)
 	rows := make([]*Label, 0, laidRows)
 	for i := range laidRows {
-		l := NewLabel(face, 14, fmt.Sprintf("row %d", i), 0)
+		l := NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d", i), 0)
 		rows = append(rows, l)
 		col.Append(l, false)
 	}
@@ -189,7 +189,7 @@ func TestOnlyAnArrangedTreeKeepsStyleComputeBuffers(t *testing.T) {
 	face := goldenFace(t)
 	LoadStylesheet(galleryCSS)
 	t.Cleanup(func() { LoadStylesheet("") })
-	lbl := NewLabel(face, 14, "detached", 0)
+	lbl := NewLabel(TextFace{Font: face, Px: 14}, "detached", 0)
 	lbl.AddClass("status")
 	lbl.Measure(Row, Unknown)
 	own := lbl.tree

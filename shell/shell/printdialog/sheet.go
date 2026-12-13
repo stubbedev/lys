@@ -113,7 +113,7 @@ func (h *Dialog) newSheet(c portaldialogs.Caller, r PrepareRequest) *sheet {
 	initial := initialForm(h.presets.withPreset(r, c.AppID, file.name), file.caps)
 	th := widget.Current()
 	px := widgets.TextPx(styling.Body, 1)
-	s.copies = widget.NewSpinButton(h.d.Font, px, 0, minCopies, maxCopies, 1, 0)
+	s.copies = widget.NewSpinButton(widget.TextFace{Font: h.d.Font, Px: px}, 0, minCopies, maxCopies, 1, 0)
 	s.copies.SetValue(float64(initial.copies))
 	pageKinds := []pagesKind{pagesAll}
 	if r.HasCurrentPage {
@@ -127,7 +127,7 @@ func (h *Dialog) newSheet(c portaldialogs.Caller, r PrepareRequest) *sheet {
 		return [...]string{"All pages", "Current page", "Selection", "Range"}[k]
 	}}
 	s.pagesDrop.refill(pageKinds, initial.pages)
-	s.ranges = widget.NewEntry(h.d.Font, px, 0)
+	s.ranges = widget.NewEntry(widget.TextFace{Font: h.d.Font, Px: px}, 0)
 	s.ranges.SetPlaceholder("e.g. 1-5, 8")
 	s.ranges.SetText(initial.ranges)
 	s.ranges.OnChanged = func(text string) {
@@ -150,7 +150,7 @@ func (h *Dialog) newSheet(c portaldialogs.Caller, r PrepareRequest) *sheet {
 	s.pageSetDrop.refill(allPageSets, initial.pageSet)
 	s.reverse = widget.NewCheckButton(initial.reverse)
 	s.collate = widget.NewCheckButton(initial.collate)
-	s.scale = widget.NewSpinButton(h.d.Font, px, 0, minScale, maxScale, 1, 0)
+	s.scale = widget.NewSpinButton(widget.TextFace{Font: h.d.Font, Px: px}, 0, minScale, maxScale, 1, 0)
 	s.scale.SetValue(float64(initial.scale))
 	s.scalingDrop = &choices[string]{drop: h.dropdown(nil), label: func(v string) string { return scalingLabels[v] }}
 	automatic := func(v string) string { return cmp.Or(keywordLabel(v), "Automatic") }

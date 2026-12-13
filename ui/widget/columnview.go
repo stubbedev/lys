@@ -90,7 +90,8 @@ func (s SliceModel[T]) Len() int { return len(s) }
 func (s SliceModel[T]) Row(i int) T { return s[i] }
 
 // NewColumnView returns a view over model with the given columns.
-func NewColumnView[T any](face render.Font, sizePx float64, model ColumnModel[T], cols []TableColumn[T]) *ColumnView[T] {
+func NewColumnView[T any](tf TextFace, model ColumnModel[T], cols []TableColumn[T]) *ColumnView[T] {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewColumnView", face)
 	v := &ColumnView[T]{
 		face: face, sizePx: sizePx,
@@ -265,7 +266,7 @@ func (v *ColumnView[T]) buildHeader() {
 			continue
 		}
 		title := NewBox(Row, 4, 0)
-		name := NewLabel(v.face, v.sizePx, col.Title, 0)
+		name := NewLabel(TextFace{Font: v.face, Px: v.sizePx}, col.Title, 0)
 		title.AppendAligned(name, false, AlignCenter)
 		if i == v.sortBy {
 			arrow := SymbolChevronDown
@@ -356,7 +357,7 @@ func (v *ColumnView[T]) buildRow(i int) Widget {
 	val := v.Row(i)
 	row := NewBox(Row, 0, 0)
 	for _, col := range v.cols {
-		var cell Widget = NewLabel(v.face, v.sizePx, "", 0)
+		var cell Widget = NewLabel(TextFace{Font: v.face, Px: v.sizePx}, "", 0)
 		if col.Cell != nil {
 			cell = col.Cell(val)
 		}

@@ -150,7 +150,7 @@ func launcherStyleNames(cfg *config.Config) []string {
 func launcherStyleChooser(k *kit, presets []string, state *launcherPreviewState) widget.Widget {
 	t := locale.T()
 	labels := append([]string{t.Get("settings-launcher-preview-no-style")}, presets...)
-	d := widget.NewDropdown(k.face, k.textPx(), labels, slices.Index(presets, state.style)+1)
+	d := widget.NewDropdown(widget.TextFace{Font: k.face, Px: k.textPx()}, labels, slices.Index(presets, state.style)+1)
 	d.SetAccessibleName(t.Get("settings-launcher-preview-style"))
 	d.OnSelect = func(i int) {
 		state.style = ""

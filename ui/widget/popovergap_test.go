@@ -35,7 +35,7 @@ func TestWidgetPopoversKeepTheirGap(t *testing.T) {
 // the root, inside the bar's padding, it overlapped the bar (#294).
 func TestMenusKeepTheirGapFromATrigger(t *testing.T) {
 	face := chromeFace(t)
-	bar := NewMenuBar(face, 14, MenuBarMenu{Label: "File", Items: []MenuItem{{Label: "New Tab", OnClick: func() {}}}},
+	bar := NewMenuBar(TextFace{Font: face, Px: 14}, MenuBarMenu{Label: "File", Items: []MenuItem{{Label: "New Tab", OnClick: func() {}}}},
 		MenuBarMenu{Label: "Edit", Items: []MenuItem{{Label: "Undo", OnClick: func() {}}}})
 	barHost := &fakeSurfaceHost{}
 	SetSurfaceHost(bar, barHost)

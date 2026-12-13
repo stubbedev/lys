@@ -76,15 +76,15 @@ type Dropdown struct {
 	OnSelect func(i int)
 }
 
-// NewDropdown returns a dropdown showing items, painted with face at
-// sizePx, with the selected index clamped into range (-1 when there
-// are no items). Face may be a render.Chain for mixed-script fallback.
-func NewDropdown(face render.Font, sizePx float64, items []string, selected int) *Dropdown {
+// NewDropdown returns a dropdown showing items, painted with tf,
+// with the selected index clamped into range (-1 when there
+// are no items). tf.Font may be a render.Chain for mixed-script fallback.
+func NewDropdown(tf TextFace, items []string, selected int) *Dropdown {
 	entries := make([]DropdownRow, len(items))
 	for i, label := range items {
 		entries[i] = DropdownRow{Label: label}
 	}
-	return buildDropdown("widget.NewDropdown", face, sizePx, entries, selected)
+	return buildDropdown("widget.NewDropdown", tf, entries, selected)
 }
 
 // DropdownRow is one row of a dropdown built with NewDropdownRows,
@@ -127,11 +127,12 @@ func (i DropdownIcon) Set() bool { return i.build != nil }
 // NewDropdownRows is NewDropdown over rich rows. A selected index on
 // a header moves to the nearest selectable row after it (before it at
 // the end).
-func NewDropdownRows(face render.Font, sizePx float64, items []DropdownRow, selected int) *Dropdown {
-	return buildDropdown("widget.NewDropdownRows", face, sizePx, items, selected)
+func NewDropdownRows(tf TextFace, items []DropdownRow, selected int) *Dropdown {
+	return buildDropdown("widget.NewDropdownRows", tf, items, selected)
 }
 
-func buildDropdown(ctor string, face render.Font, sizePx float64, entries []DropdownRow, selected int) *Dropdown {
+func buildDropdown(ctor string, tf TextFace, entries []DropdownRow, selected int) *Dropdown {
+	face, sizePx := tf.Font, tf.Px
 	d := &Dropdown{face: requireFace(ctor, face), sizePx: sizePx, entries: entries, selected: -1}
 	d.typeAhead.bind(d)
 	d.faceBtn.SetElement("button")
@@ -317,7 +318,7 @@ func (d *Dropdown) newList() *Command {
 		}
 		row++
 	}
-	list := NewCommandList(d.face, d.sizePx, groups...)
+	list := NewCommandList(TextFace{Font: d.face, Px: d.sizePx}, groups...)
 	list.highlightRow(highlight)
 	return list
 }
@@ -598,17 +599,18 @@ type DropdownOf[T any] struct {
 }
 
 // NewDropdownOf builds a typed dropdown from labeled values, painted
-// with face at sizePx, showing the selected index clamped into range.
-// Face may be a render.Chain for mixed-script fallback; a nil face
+// with tf, showing the selected index clamped into range.
+// tf.Font may be a render.Chain for mixed-script fallback; a nil tf.Font
 // panics here, naming the argument (see requireFace).
-func NewDropdownOf[T any](face render.Font, sizePx float64, items []DropdownItem[T], selected int) *DropdownOf[T] {
+func NewDropdownOf[T any](tf TextFace, items []DropdownItem[T], selected int) *DropdownOf[T] {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewDropdownOf", face)
 	labels := make([]string, len(items))
 	values := make([]T, len(items))
 	for i, it := range items {
 		labels[i], values[i] = it.Label, it.Value
 	}
-	d := &DropdownOf[T]{Dropdown: NewDropdown(face, sizePx, labels, selected), values: values}
+	d := &DropdownOf[T]{Dropdown: NewDropdown(TextFace{Font: face, Px: sizePx}, labels, selected), values: values}
 	d.Dropdown.OnSelect = func(i int) {
 		if d.OnSelect != nil && i >= 0 && i < len(d.values) {
 			d.OnSelect(i, d.values[i])

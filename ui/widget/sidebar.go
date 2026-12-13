@@ -177,7 +177,7 @@ func (s *Sidebar) SetFooter(w Widget) {
 func (s *Sidebar) AddGroup(label string, items ...SidebarItem) {
 	g := NewBox(Column, 2, 0)
 	if label != "" {
-		l := NewLabel(s.face, 12, label, 0)
+		l := NewLabel(TextFace{Font: s.face, Px: 12}, label, 0)
 		l.AddClass("group-label")
 		g.Append(l, false)
 		s.labels = append(s.labels, l)
@@ -211,7 +211,7 @@ func (s *Sidebar) AddCollapsibleGroup(label string, icon Widget, open bool, item
 	if icon != nil {
 		line.AppendAligned(icon, false, AlignCenter)
 	}
-	line.AppendAligned(NewLabel(s.face, 12, label, 0), true, AlignCenter)
+	line.AppendAligned(NewLabel(TextFace{Font: s.face, Px: 12}, label, 0), true, AlignCenter)
 	line.AppendAligned(chevron, false, AlignCenter)
 	head := NewButton(line, 0, 0)
 	head.AddClass("group-label")
@@ -238,14 +238,14 @@ func (s *Sidebar) item(it SidebarItem, parent *Box) Widget {
 	if id == "" {
 		id = it.Label
 	}
-	r := &sidebarRow{id: id, label: NewLabel(s.face, 14, it.Label, 0), parent: parent}
+	r := &sidebarRow{id: id, label: NewLabel(TextFace{Font: s.face, Px: 14}, it.Label, 0), parent: parent}
 	line := NewBox(Row, 8, 0)
 	if it.Icon != nil {
 		line.AppendAligned(it.Icon, false, AlignCenter)
 	}
 	line.AppendAligned(r.label, true, AlignCenter)
 	if it.Badge != "" {
-		r.badge = NewLabel(s.face, 12, it.Badge, 0)
+		r.badge = NewLabel(TextFace{Font: s.face, Px: 12}, it.Badge, 0)
 		r.badge.AddClass("badge")
 		line.AppendAligned(r.badge, false, AlignCenter)
 	}

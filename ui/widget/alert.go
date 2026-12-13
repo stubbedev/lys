@@ -38,10 +38,10 @@ type Alert struct {
 func NewAlert(face render.Font, title, description string) *Alert {
 	face = requireFace("widget.NewAlert", face)
 	a := &Alert{row: NewBox(Row, 12, 0), text: NewBox(Column, 4, 0)}
-	a.title = NewLabel(face, 14, title, 0)
+	a.title = NewLabel(TextFace{Font: face, Px: 14}, title, 0)
 	a.title.AddClass("title")
 	a.title.SetWrap(true)
-	a.desc = NewLabel(face, 14, description, 0)
+	a.desc = NewLabel(TextFace{Font: face, Px: 14}, description, 0)
 	a.desc.AddClass("description")
 	a.desc.SetWrap(true)
 	a.text.Append(a.title, false)

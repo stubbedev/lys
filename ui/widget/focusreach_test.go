@@ -30,9 +30,9 @@ func TestFocusOnTheRootRestylesOnlyWhatItsRulesMatch(t *testing.T) {
 	for k, rows := range [2]int{20, 400} {
 		root := focusRoot{NewBox(Column, 0, 0)}
 		root.AddClass("win")
-		title := NewLabel(face, 14, "Title", 0)
+		title := NewLabel(TextFace{Font: face, Px: 14}, "Title", 0)
 		title.AddClass("title")
-		hint := NewLabel(face, 14, "Hint", 0)
+		hint := NewLabel(TextFace{Font: face, Px: 14}, "Hint", 0)
 		hint.AddClass("hint")
 		root.Append(title, false)
 		root.Append(hint, false)
@@ -40,8 +40,8 @@ func TestFocusOnTheRootRestylesOnlyWhatItsRulesMatch(t *testing.T) {
 		for i := range rows {
 			row := NewBox(Row, 4, 0)
 			row.AddClass("row")
-			row.Append(NewLabel(face, 14, "Option "+strconv.Itoa(i), 0), true)
-			b := NewButton(NewLabel(face, 14, "Go", 0), 4, 2)
+			row.Append(NewLabel(TextFace{Font: face, Px: 14}, "Option "+strconv.Itoa(i), 0), true)
+			b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Go", 0), 4, 2)
 			if first == nil {
 				first = b
 			}

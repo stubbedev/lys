@@ -53,7 +53,7 @@ type prompt struct {
 func newPrompt(f *Files, t *tab) *prompt {
 	p := &prompt{f: f, t: t}
 	p.row = filebrowser.Section(widget.Row, "files-name-prompt")
-	p.entry = widget.NewEntry(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), 0)
+	p.entry = widget.NewEntry(widget.TextFace{Font: f.cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
 	p.entry.OnActivate = func(string) { p.create() }
 	p.entry.OnEscape = func() bool {
 		p.hide()
@@ -61,7 +61,7 @@ func newPrompt(f *Files, t *tab) *prompt {
 		return true
 	}
 	p.row.Append(p.entry, true)
-	create := widget.NewButton(widget.NewLabel(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), locale.T().Get("files-create"), 0), 0, 0)
+	create := widget.NewButton(widget.NewLabel(widget.TextFace{Font: f.cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}, locale.T().Get("files-create"), 0), 0, 0)
 	create.AddClass("files-create", css.SuggestedAction)
 	create.OnClick = p.create
 	p.row.AppendAligned(create, false, widget.AlignCenter)

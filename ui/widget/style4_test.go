@@ -18,8 +18,8 @@ func TestCSSAttributeSelectors(t *testing.T) {
 		[role="button"] { padding-top: 5px; }
 	`)
 	root := NewBox(Column, 0, 0)
-	b1 := NewButton(NewLabel(goldenFace(t), 14, "go", 0), 0, 0)
-	b2 := NewButton(NewLabel(goldenFace(t), 14, "stop", 0), 0, 0)
+	b1 := NewButton(NewLabel(TextFace{Font: goldenFace(t), Px: 14}, "go", 0), 0, 0)
+	b2 := NewButton(NewLabel(TextFace{Font: goldenFace(t), Px: 14}, "stop", 0), 0, 0)
 	root.Append(b1, false)
 	root.Append(b2, false)
 	arrangeTree(t, root, 200, 100)
@@ -59,7 +59,7 @@ func TestCSSPartPseudoElements(t *testing.T) {
 		entry::selection { background-color: #093333; }
 	`)
 	root := NewBox(Column, 0, 0)
-	e := NewEntry(face, 14, 0)
+	e := NewEntry(TextFace{Font: face, Px: 14}, 0)
 	e.SetPlaceholder("name")
 	root.Append(e, false)
 	arrangeTree(t, root, 200, 40)
@@ -85,7 +85,7 @@ func TestCSSPseudoElementContent(t *testing.T) {
 	root := NewBox(Column, 0, 0)
 	items := make([]*Label, 3)
 	for i := range items {
-		items[i] = NewLabel(face, 14, "row", 0)
+		items[i] = NewLabel(TextFace{Font: face, Px: 14}, "row", 0)
 		items[i].AddClass("item")
 		items[i].SetAttr("data-tag", "t")
 		root.Append(items[i], false)
@@ -123,10 +123,10 @@ func TestCSSHasRelational(t *testing.T) {
 	root := NewBox(Column, 0, 0)
 	holder := NewBox(Column, 0, 0)
 	holder.AddClass("holder")
-	child := NewLabel(face, 14, "x", 0)
+	child := NewLabel(TextFace{Font: face, Px: 14}, "x", 0)
 	holder.Append(child, false)
 	deep := NewBox(Column, 0, 0)
-	deep.Append(NewLabel(face, 14, "y", 0), false)
+	deep.Append(NewLabel(TextFace{Font: face, Px: 14}, "y", 0), false)
 	root.Append(holder, false)
 	root.Append(deep, false)
 	arrangeTree(t, root, 200, 100)
@@ -160,7 +160,7 @@ func TestCSSEntryStatePseudos(t *testing.T) {
 		entry:read-write { padding-left: 5px; }
 	`)
 	root := NewBox(Column, 0, 0)
-	e := NewEntry(face, 14, 0)
+	e := NewEntry(TextFace{Font: face, Px: 14}, 0)
 	root.Append(e, false)
 	arrangeTree(t, root, 200, 40)
 	if got := e.style(e).Padding.Left; got != 5 {

@@ -43,14 +43,14 @@ func newTable(font render.Font, px float64, t table, expand int) *widget.ColumnV
 				if i < len(row) {
 					cell = row[i]
 				}
-				l := widget.NewLabel(font, px, cell, 0)
+				l := widget.NewLabel(widget.TextFace{Font: font, Px: px}, cell, 0)
 				l.SetEllipsize(widget.EllipsizeEnd)
 				l.SetMaxWidthChars(columnMaxChars)
 				return l
 			},
 		}
 	}
-	v := widget.NewColumnView(font, px, widget.SliceModel[[]string](t.rows), cols)
+	v := widget.NewColumnView(widget.TextFace{Font: font, Px: px}, widget.SliceModel[[]string](t.rows), cols)
 	v.AddClass("preview-table")
 	return v
 }

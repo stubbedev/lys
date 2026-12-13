@@ -257,7 +257,7 @@ func TestRouterScrollBubbles(t *testing.T) {
 }
 
 func TestRouterFocusKeys(t *testing.T) {
-	e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 	e.SetText("hi")
 	box := NewBox(Row, 0, 0).Append(e, false)
 	SizeWithin(box, Size{W: 200, H: 100})

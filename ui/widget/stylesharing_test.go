@@ -37,9 +37,9 @@ func sharingRows(t *testing.T, n int) *Box {
 	for i := range n {
 		row := NewBox(Row, 4, 4)
 		row.AddClass("row")
-		name := NewLabel(face, 13, fmt.Sprintf("entry %d", i), 0)
+		name := NewLabel(TextFace{Font: face, Px: 13}, fmt.Sprintf("entry %d", i), 0)
 		name.AddClass("name")
-		size := NewLabel(face, 13, "4 kB", 0)
+		size := NewLabel(TextFace{Font: face, Px: 13}, "4 kB", 0)
 		size.AddClass("size")
 		row.Append(name, true)
 		row.Append(size, false)
@@ -158,7 +158,7 @@ func TestRowsUnderQueryContainersOfTwoSizesTakeEachTheirOwnStyle(t *testing.T) {
 		for range 3 {
 			row := NewBox(Row, 0, 0)
 			row.AddClass("row")
-			name := NewLabel(face, 13, "entry", 0)
+			name := NewLabel(TextFace{Font: face, Px: 13}, "entry", 0)
 			name.AddClass("name")
 			row.Append(name, false)
 			col.Append(row, false)

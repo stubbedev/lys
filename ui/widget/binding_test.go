@@ -86,13 +86,13 @@ func TestBindingTwoWayPingPongTerminates(t *testing.T) {
 // the binding, and unbind stops both.
 func TestBindingConnectorsTwoWay(t *testing.T) {
 	face := bindingFace(t)
-	entry := NewEntry(face, 14, render.RGB(255, 255, 255))
-	area := NewTextArea(face, 14, render.RGB(255, 255, 255))
+	entry := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
+	area := NewTextArea(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	sw := NewSwitch(false)
 	check := NewCheckButton(false)
 	slider := NewSlider(0, 100, 1, 0)
-	spin := NewSpinButton(face, 14, render.RGB(255, 255, 255), 0, 10, 1, 0)
-	drop := NewDropdown(face, 14, []string{"a", "b", "c"}, 0)
+	spin := NewSpinButton(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255), 0, 10, 1, 0)
+	drop := NewDropdown(TextFace{Font: face, Px: 14}, []string{"a", "b", "c"}, 0)
 
 	text := NewBinding("")
 	unbindEntry := entry.BindText(text)
@@ -199,7 +199,7 @@ func TestBindingConnectorsTwoWay(t *testing.T) {
 // the binding, and nothing exists to write back.
 func TestBindingLabelOneWay(t *testing.T) {
 	face := bindingFace(t)
-	label := NewLabel(face, 14, "start", render.RGB(255, 255, 255))
+	label := NewLabel(TextFace{Font: face, Px: 14}, "start", render.RGB(255, 255, 255))
 	text := NewBinding("start")
 	unbind := label.BindText(text)
 	text.Set("follows")
@@ -218,8 +218,8 @@ func TestBindingLabelOneWay(t *testing.T) {
 // an edit, and the wiring settles without a loop.
 func TestBindingTwoWidgetsOneValueNoEcho(t *testing.T) {
 	face := bindingFace(t)
-	one := NewEntry(face, 14, render.RGB(255, 255, 255))
-	two := NewEntry(face, 14, render.RGB(255, 255, 255))
+	one := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
+	two := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	text := NewBinding("")
 	defer one.BindText(text)()
 	defer two.BindText(text)()

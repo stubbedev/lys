@@ -90,7 +90,7 @@ func TestSettingsTextIsOnTheTypeScale(t *testing.T) {
 // A label sized in Go past the scale is caught, styled or not.
 func TestOffScaleCatchesAHardCodedSize(t *testing.T) {
 	k, w := styledWindow(t)
-	stray := widget.NewLabel(k.face, 13, "stray", 0)
+	stray := widget.NewLabel(widget.TextFace{Font: k.face, Px: 13}, "stray", 0)
 	w.root.Append(stray, false)
 	widget.SizeWithin(w.root, widget.Size{W: windowWidth, H: windowHeight})
 	w.root.Arrange(render.Rect{W: windowWidth, H: windowHeight})

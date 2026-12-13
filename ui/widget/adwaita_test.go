@@ -32,7 +32,7 @@ func TestThemeSheetParsesClean(t *testing.T) {
 func TestNamedColorsFollowTheme(t *testing.T) {
 	defer SetTheme(nil)
 	face := chromeFace(t)
-	btn := NewButton(NewLabel(face, 14, "go", DarkTheme().Text), 6, 4)
+	btn := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "go", DarkTheme().Text), 6, 4)
 	btn.AddClass(css.SuggestedAction)
 	root := NewBox(Row, 0, 0)
 	root.Append(btn, false)
@@ -62,7 +62,7 @@ func TestNamedColorsFollowTheme(t *testing.T) {
 func TestSystemColorsFollowTheme(t *testing.T) {
 	defer SetTheme(nil)
 	face := chromeFace(t)
-	lbl := NewLabel(face, 14, "x", DarkTheme().Text)
+	lbl := NewLabel(TextFace{Font: face, Px: 14}, "x", DarkTheme().Text)
 	root := NewBox(Row, 0, 0)
 	root.Append(lbl, false)
 	loadCSS(t, `label { background-color: Canvas; color: Highlight; }`)
@@ -135,7 +135,7 @@ func TestThemeRulesRoundFromRadius(t *testing.T) {
 	SetTheme(DarkTheme().WithRadius(12))
 	card := NewBox(Column, 0, 0)
 	card.AddClass(css.Card)
-	btn := NewButton(NewLabel(testFace(t), 14, "Outline", 0), 0, 0)
+	btn := NewButton(NewLabel(TextFace{Font: testFace(t), Px: 14}, "Outline", 0), 0, 0)
 	btn.AddClass(css.Outline)
 	badge := NewBadge(testFace(t), "New")
 	root := NewBox(Column, 0, 0)

@@ -46,9 +46,9 @@ func NewShortcutsView(face render.Font, sections []ShortcutSection) *ShortcutsVi
 	v := &ShortcutsView{PreferencesPage: NewPreferencesPage()}
 	v.SetElement("shortcuts")
 	for _, sec := range sections {
-		g := NewPreferencesGroup(face, 14, sec.Title)
+		g := NewPreferencesGroup(TextFace{Font: face, Px: 14}, sec.Title)
 		for _, it := range sec.Items {
-			row := NewActionRow(face, 14, it.Title, "")
+			row := NewActionRow(TextFace{Font: face, Px: 14}, it.Title, "")
 			row.PackEnd(NewShortcutLabel(face, it.Keys))
 			g.Add(row)
 		}

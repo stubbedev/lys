@@ -23,33 +23,33 @@ type nilContractCase struct {
 // first Shape deep in shaping.
 func nilContractCases() []nilContractCase {
 	return []nilContractCase{
-		{"NewMenu", "widget.NewMenu", func() { NewMenu(nil, 13, MenuItem{Label: "x"}) }},
-		{"NewEntry", "widget.NewEntry", func() { NewEntry(nil, 14, render.RGB(0, 0, 0)) }},
-		{"NewTextArea", "widget.NewTextArea", func() { NewTextArea(nil, 14, render.RGB(0, 0, 0)) }},
+		{"NewMenu", "widget.NewMenu", func() { NewMenu(TextFace{Font: nil, Px: 13}, MenuItem{Label: "x"}) }},
+		{"NewEntry", "widget.NewEntry", func() { NewEntry(TextFace{Font: nil, Px: 14}, render.RGB(0, 0, 0)) }},
+		{"NewTextArea", "widget.NewTextArea", func() { NewTextArea(TextFace{Font: nil, Px: 14}, render.RGB(0, 0, 0)) }},
 		{"NewToast", "widget.NewToast", func() { NewToast(nil, "hi", 0) }},
 		{"NewExpander", "widget.NewExpander", func() { NewExpander(nil, "hi", NewSpacer(0, 0)) }},
 		{"NewNotebook", "widget.NewNotebook", func() { NewNotebook(nil) }},
-		{"NewLabel", "widget.NewLabel", func() { NewLabel(nil, 14, "hi", render.RGB(0, 0, 0)) }},
-		{"NewRichLabel", "widget.NewRichLabel", func() { NewRichLabel(nil, 14, "hi", render.RGB(0, 0, 0)) }},
-		{"NewDropdown", "widget.NewDropdown", func() { NewDropdown(nil, 13, []string{"a"}, 0) }},
+		{"NewLabel", "widget.NewLabel", func() { NewLabel(TextFace{Font: nil, Px: 14}, "hi", render.RGB(0, 0, 0)) }},
+		{"NewRichLabel", "widget.NewRichLabel", func() { NewRichLabel(TextFace{Font: nil, Px: 14}, "hi", render.RGB(0, 0, 0)) }},
+		{"NewDropdown", "widget.NewDropdown", func() { NewDropdown(TextFace{Font: nil, Px: 13}, []string{"a"}, 0) }},
 		{"NewDropdownOf", "widget.NewDropdownOf", func() {
-			NewDropdownOf(nil, 13, []DropdownItem[string]{{Label: "a"}}, 0)
+			NewDropdownOf(TextFace{Font: nil, Px: 13}, []DropdownItem[string]{{Label: "a"}}, 0)
 		}},
 		{"typed-nil *render.Typeface into NewMenu", "widget.NewMenu", func() {
 			var f *render.Typeface
-			NewMenu(f, 13)
+			NewMenu(TextFace{Font: f, Px: 13})
 		}},
 		{"typed-nil *render.Chain into NewEntry", "widget.NewEntry", func() {
 			var f *render.Chain
-			NewEntry(f, 14, render.RGB(0, 0, 0))
+			NewEntry(TextFace{Font: f, Px: 14}, render.RGB(0, 0, 0))
 		}},
 		{"typed-nil *render.Typeface into NewTextArea", "widget.NewTextArea", func() {
 			var f *render.Typeface
-			NewTextArea(f, 14, render.RGB(0, 0, 0))
+			NewTextArea(TextFace{Font: f, Px: 14}, render.RGB(0, 0, 0))
 		}},
 		{"typed-nil *render.Typeface into NewLabel", "widget.NewLabel", func() {
 			var f *render.Typeface
-			NewLabel(f, 14, "hi", render.RGB(0, 0, 0))
+			NewLabel(TextFace{Font: f, Px: 14}, "hi", render.RGB(0, 0, 0))
 		}},
 	}
 }
@@ -102,13 +102,13 @@ func TestConstructorsAcceptRealFaces(t *testing.T) {
 	face := testFace(t)
 	chain := render.NewChain(face)
 
-	if m := NewMenu(face, 13, MenuItem{Label: "x"}); m == nil {
+	if m := NewMenu(TextFace{Font: face, Px: 13}, MenuItem{Label: "x"}); m == nil {
 		t.Fatal("NewMenu rejected a real face")
 	}
-	if e := NewEntry(chain, 14, render.RGB(0, 0, 0)); e == nil {
+	if e := NewEntry(TextFace{Font: chain, Px: 14}, render.RGB(0, 0, 0)); e == nil {
 		t.Fatal("NewEntry rejected a real chain")
 	}
-	if a := NewTextArea(face, 14, render.RGB(0, 0, 0)); a == nil {
+	if a := NewTextArea(TextFace{Font: face, Px: 14}, render.RGB(0, 0, 0)); a == nil {
 		t.Fatal("NewTextArea rejected a real face")
 	}
 	if o := NewToast(face, "hi", 0); o == nil {
@@ -120,16 +120,16 @@ func TestConstructorsAcceptRealFaces(t *testing.T) {
 	if n := NewNotebook(face); n == nil {
 		t.Fatal("NewNotebook rejected a real face")
 	}
-	if l := NewLabel(face, 14, "hi", render.RGB(0, 0, 0)); l == nil {
+	if l := NewLabel(TextFace{Font: face, Px: 14}, "hi", render.RGB(0, 0, 0)); l == nil {
 		t.Fatal("NewLabel rejected a real face")
 	}
-	if l := NewRichLabel(face, 14, "hi", render.RGB(0, 0, 0)); l == nil {
+	if l := NewRichLabel(TextFace{Font: face, Px: 14}, "hi", render.RGB(0, 0, 0)); l == nil {
 		t.Fatal("NewRichLabel rejected a real face")
 	}
-	if d := NewDropdown(face, 13, []string{"a", "b"}, 0); d == nil {
+	if d := NewDropdown(TextFace{Font: face, Px: 13}, []string{"a", "b"}, 0); d == nil {
 		t.Fatal("NewDropdown rejected a real face")
 	}
-	if d := NewDropdownOf(chain, 13, []DropdownItem[string]{{Label: "a"}}, 0); d == nil {
+	if d := NewDropdownOf(TextFace{Font: chain, Px: 13}, []DropdownItem[string]{{Label: "a"}}, 0); d == nil {
 		t.Fatal("NewDropdownOf rejected a real chain")
 	}
 }
@@ -142,19 +142,19 @@ func TestBoundsZeroRectBeforeArrange(t *testing.T) {
 	color := render.RGB(0, 0, 0)
 
 	widgets := map[string]Widget{
-		"label":     NewLabel(face, 14, "hi", color),
-		"rich":      NewRichLabel(face, 14, "hi", color),
-		"entry":     NewEntry(face, 14, color),
-		"textarea":  NewTextArea(face, 14, color),
-		"button":    NewButton(NewLabel(face, 14, "hi", color), 10, 8),
+		"label":     NewLabel(TextFace{Font: face, Px: 14}, "hi", color),
+		"rich":      NewRichLabel(TextFace{Font: face, Px: 14}, "hi", color),
+		"entry":     NewEntry(TextFace{Font: face, Px: 14}, color),
+		"textarea":  NewTextArea(TextFace{Font: face, Px: 14}, color),
+		"button":    NewButton(NewLabel(TextFace{Font: face, Px: 14}, "hi", color), 10, 8),
 		"box":       NewBox(Row, 4, 2),
 		"grid":      NewGrid(4, 4),
 		"stack":     NewStack(),
 		"overlay":   NewOverlay(),
-		"scroll":    NewScroll(NewLabel(face, 14, "hi", color)),
+		"scroll":    NewScroll(NewLabel(TextFace{Font: face, Px: 14}, "hi", color)),
 		"list":      NewList(newCountingModel(3), 20),
-		"menu":      NewMenu(face, 13),
-		"dropdown":  NewDropdown(face, 13, []string{"a"}, 0),
+		"menu":      NewMenu(TextFace{Font: face, Px: 13}),
+		"dropdown":  NewDropdown(TextFace{Font: face, Px: 13}, []string{"a"}, 0),
 		"notebook":  NewNotebook(face),
 		"expander":  NewExpander(face, "hi", NewSpacer(0, 0)),
 		"toast":     NewToast(face, "hi", 0),
@@ -184,25 +184,25 @@ func TestGetterSetterPairs(t *testing.T) {
 	face := testFace(t)
 	color := render.RGB(9, 9, 9)
 
-	l := NewLabel(face, 14, "x", color)
+	l := NewLabel(TextFace{Font: face, Px: 14}, "x", color)
 	l.SetAlignment(render.AlignCenter)
 	if l.Alignment() != render.AlignCenter {
 		t.Errorf("label alignment = %v, want center", l.Alignment())
 	}
 
-	r := NewRichLabel(face, 14, "x", color)
+	r := NewRichLabel(TextFace{Font: face, Px: 14}, "x", color)
 	r.SetAlignment(render.AlignEnd)
 	if r.Alignment() != render.AlignEnd {
 		t.Errorf("rich label alignment = %v, want end", r.Alignment())
 	}
 
-	e := NewEntry(face, 14, color)
+	e := NewEntry(TextFace{Font: face, Px: 14}, color)
 	e.SetPlaceholder("who?")
 	if e.Placeholder() != "who?" {
 		t.Errorf("entry placeholder = %q, want who?", e.Placeholder())
 	}
 
-	a := NewTextArea(face, 14, color)
+	a := NewTextArea(TextFace{Font: face, Px: 14}, color)
 	a.SetPlaceholder("note")
 	if a.Placeholder() != "note" {
 		t.Errorf("area placeholder = %q, want note", a.Placeholder())

@@ -80,7 +80,7 @@ func run() error {
 	}
 
 	root := widget.NewBox(widget.Column, 8, 10)
-	root.Append(widget.NewLabel(tf, 12, title, widget.Current().TextMuted), false)
+	root.Append(widget.NewLabel(widget.TextFace{Font: tf, Px: 12}, title, widget.Current().TextMuted), false)
 	root.Append(list, true)
 
 	var dialog *app.Dialog
@@ -156,7 +156,7 @@ type rowModel struct {
 func (m *rowModel) Len() int { return rows }
 
 func (m *rowModel) Row(i int) widget.Widget {
-	return widget.NewLabel(m.font, 13, "row "+strconv.Itoa(i), widget.Current().Text)
+	return widget.NewLabel(widget.TextFace{Font: m.font, Px: 13}, "row "+strconv.Itoa(i), widget.Current().Text)
 }
 
 // notice is the modal dialog's content as a component: its response
@@ -164,7 +164,7 @@ func (m *rowModel) Row(i int) widget.Widget {
 type notice struct{ face render.Font }
 
 func (n *notice) Init(*component.Context[struct{}, struct{}]) widget.Widget {
-	return widget.NewLabel(n.face, 13, "input to the parent window is blocked while I am open", widget.Current().Text)
+	return widget.NewLabel(widget.TextFace{Font: n.face, Px: 13}, "input to the parent window is blocked while I am open", widget.Current().Text)
 }
 
 func (n *notice) Update(*component.Context[struct{}, struct{}], struct{}) {}

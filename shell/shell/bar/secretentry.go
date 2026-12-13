@@ -23,7 +23,7 @@ type secretEntry struct {
 }
 
 func newSecretEntry(font render.Font, px float64) *secretEntry {
-	s := &secretEntry{entry: widget.NewEntry(font, px, 0), px: px}
+	s := &secretEntry{entry: widget.NewEntry(widget.TextFace{Font: font, Px: px}, 0), px: px}
 	s.entry.SetEcho(widget.EchoPassword)
 	s.entry.SetTrailingIcon(iconEyeOff, px, s.toggle)
 	return s

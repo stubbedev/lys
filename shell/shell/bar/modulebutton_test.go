@@ -455,7 +455,7 @@ func TestADigitChangeDamagesTheLabelAlone(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	button := newBarButton(ctx, nil, "99%")
 	button.configure("", config.ButtonConfig{IconShow: true, Label: config.LabelAlways}, config.ClickConfig{}, nil)
-	beside := widget.NewLabel(ctx.Font, 14, "beside", 0)
+	beside := widget.NewLabel(widget.TextFace{Font: ctx.Font, Px: 14}, "beside", 0)
 	root := widget.NewBox(widget.Row, 4, 0)
 	ctx.Theme.Attach(root)
 	root.Append(button, false)

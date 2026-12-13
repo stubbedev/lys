@@ -54,7 +54,7 @@ func TestAspectFrame(t *testing.T) {
 func TestSizeGroup(t *testing.T) {
 	face := chromeFace(t)
 	th := DarkTheme()
-	short, long := NewLabel(face, 14, "ab", th.Text), NewLabel(face, 14, "a much longer label", th.Text)
+	short, long := NewLabel(TextFace{Font: face, Px: 14}, "ab", th.Text), NewLabel(TextFace{Font: face, Px: 14}, "a much longer label", th.Text)
 	g := NewSizeGroup(SizeGroupHorizontal)
 	ws, wl := g.Add(short), g.Add(long)
 	r1, r2 := NewBox(Row, 0, 0), NewBox(Row, 0, 0)
@@ -88,7 +88,7 @@ func TestSizeGroup(t *testing.T) {
 func TestGoldenFrame(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	f := NewFrame(face, "Network", NewLabel(face, 14, "Wired connected", th.Text))
+	f := NewFrame(face, "Network", NewLabel(TextFace{Font: face, Px: 14}, "Wired connected", th.Text))
 	NewGolden(t, f, "frame", goldenTheme(th), goldenFrame(200, 90))
 }
 

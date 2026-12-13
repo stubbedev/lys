@@ -38,9 +38,9 @@ func NewCard(face render.Font, title string) *Card {
 		actionSlot:  NewBox(Column, 0, 0),
 		contentSlot: NewBox(Column, 0, 0),
 	}
-	c.title = NewLabel(face, th.TitleSize(), title, 0)
+	c.title = NewLabel(TextFace{Font: face, Px: th.TitleSize()}, title, 0)
 	c.title.SetWrap(true)
-	c.desc = NewLabel(face, th.TextSize, "", 0)
+	c.desc = NewLabel(TextFace{Font: face, Px: th.TextSize}, "", 0)
 	c.desc.SetWrap(true)
 	c.header.AddClass("card-header")
 	c.title.AddClass("card-title")

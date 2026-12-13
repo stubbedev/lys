@@ -15,7 +15,7 @@ func TestSubtreeEffectsShareScratchLayers(t *testing.T) {
 	loadCSS(t, `.faded { opacity: 0.5; }`)
 	col := NewBox(Column, 4, 4)
 	for range 20 {
-		b := NewButton(NewLabel(goldenFace(t), 14, "Reset", 0), 8, 4)
+		b := NewButton(NewLabel(TextFace{Font: goldenFace(t), Px: 14}, "Reset", 0), 8, 4)
 		b.AddClass("faded")
 		col.Append(b, false)
 	}

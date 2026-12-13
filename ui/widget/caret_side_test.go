@@ -21,10 +21,10 @@ func TestCaretSitsOnTheSideOfTheClusterPastIt(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			loadCSS(t, `entry, textview { caret-shape: `+tc.shape+`; }`)
-			e := NewEntry(testFace(t), 14, render.RGB(0xff, 0xff, 0xff))
+			e := NewEntry(TextFace{Font: testFace(t), Px: 14}, render.RGB(0xff, 0xff, 0xff))
 			e.SetDirection(tc.dir)
 			e.SetText(tc.text)
-			ta := NewTextArea(testFace(t), 14, render.RGB(0xff, 0xff, 0xff))
+			ta := NewTextArea(TextFace{Font: testFace(t), Px: 14}, render.RGB(0xff, 0xff, 0xff))
 			ta.SetDirection(tc.dir)
 			ta.SetText(tc.text)
 			root := NewBox(Column, 0, 0)

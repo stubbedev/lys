@@ -236,10 +236,11 @@ type menuRow struct {
 	hovered bool
 }
 
-// NewMenu returns a menu showing items, painted with face at sizePx.
-// Face may be a render.Chain for mixed-script fallback. A nil face
+// NewMenu returns a menu showing items, painted with tf.
+// tf.Font may be a render.Chain for mixed-script fallback. A nil tf.Font
 // panics here (see requireFace) instead of failing later, in shaping.
-func NewMenu(face render.Font, sizePx float64, items ...MenuItem) *Menu {
+func NewMenu(tf TextFace, items ...MenuItem) *Menu {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewMenu", face)
 	rows, runes := resolveMnemonics(items)
 	m := &Menu{

@@ -48,7 +48,7 @@ func TestDateArithmetic(t *testing.T) {
 // month's trailing days.
 func TestCalendarMonthLayout(t *testing.T) {
 	for _, m := range []Date{{2026, time.January, 1}, {2026, time.February, 1}, {2024, time.February, 1}, {2026, time.March, 1}} {
-		c := calFrame(NewCalendar(entryFace(t), 13, Date{}, m))
+		c := calFrame(NewCalendar(TextFace{Font: entryFace(t), Px: 13}, Date{}, m))
 		days := daysIn(m.Year, m.Month)
 		if c.firstOffset(m)+days > calendarCols*calendarRows {
 			t.Errorf("%v overflows the six rows", m)
@@ -72,7 +72,7 @@ func TestCalendarMonthLayout(t *testing.T) {
 // PageUp/PageDown (Shift: a year) clamp the day.
 func TestCalendarSelectionAndNavigation(t *testing.T) {
 	var picked []Date
-	c := NewCalendar(entryFace(t), 13, Date{}, Date{2026, time.November, 30})
+	c := NewCalendar(TextFace{Font: entryFace(t), Px: 13}, Date{}, Date{2026, time.November, 30})
 	c.OnSelect = func(d Date) { picked = append(picked, d) }
 	calFrame(c)
 
@@ -106,7 +106,7 @@ func TestCalendarSelectionAndNavigation(t *testing.T) {
 // The navigation buttons change the shown month, not the selection.
 func TestCalendarNavButtonsKeepTheSelection(t *testing.T) {
 	sel := Date{2026, time.May, 15}
-	c := calFrame(NewCalendar(entryFace(t), 13, Date{}, sel))
+	c := calFrame(NewCalendar(TextFace{Font: entryFace(t), Px: 13}, Date{}, sel))
 	c.nav[1].OnClick()
 	c.nav[1].OnClick()
 	c.nav[0].OnClick()
@@ -120,7 +120,7 @@ func TestCalendarNavButtonsKeepTheSelection(t *testing.T) {
 // outside day selects it and shows its month.
 func TestCalendarClickSelects(t *testing.T) {
 	var picked []Date
-	c := calFrame(NewCalendar(entryFace(t), 13, Date{}, Date{2026, time.May, 1}))
+	c := calFrame(NewCalendar(TextFace{Font: entryFace(t), Px: 13}, Date{}, Date{2026, time.May, 1}))
 	c.OnSelect = func(d Date) { picked = append(picked, d) }
 	c.ClickAt(center(t, c, Date{2026, time.May, 15}))
 	if c.Selection() != (Date{2026, time.May, 15}) || len(picked) != 1 {
@@ -142,7 +142,7 @@ func TestCalendarClickSelects(t *testing.T) {
 // starting), a third starts anew; the keyboard cursor picks on Enter.
 func TestCalendarRange(t *testing.T) {
 	var ranges [][2]Date
-	c := NewCalendar(entryFace(t), 13, Date{}, Date{2026, time.May, 1})
+	c := NewCalendar(TextFace{Font: entryFace(t), Px: 13}, Date{}, Date{2026, time.May, 1})
 	c.SetMode(CalendarRange)
 	c.SetMonths(2)
 	c.OnRangeSelect = func(from, to Date) { ranges = append(ranges, [2]Date{from, to}) }
@@ -176,7 +176,7 @@ func (mondayEN) FirstWeekday() time.Weekday { return time.Monday }
 // changes the first-weekday offset; nil restores en-US.
 func TestCalendarNamesSwap(t *testing.T) {
 	may := Date{2026, time.May, 1}
-	c := NewCalendar(entryFace(t), 13, Date{}, may)
+	c := NewCalendar(TextFace{Font: entryFace(t), Px: 13}, Date{}, may)
 	if got := c.firstOffset(may); got != 5 {
 		t.Fatalf("en-US offset = %d, want 5 (Friday, Sunday start)", got)
 	}
@@ -202,8 +202,8 @@ func TestGoldenCalendarRange(t *testing.T) {
 			SetTheme(tc.th)
 			defer SetTheme(nil)
 			today := Date{2026, time.September, 3}
-			single := NewCalendar(face, 14, today, Date{2026, time.September, 14})
-			rng := NewCalendar(face, 14, today, Date{})
+			single := NewCalendar(TextFace{Font: face, Px: 14}, today, Date{2026, time.September, 14})
+			rng := NewCalendar(TextFace{Font: face, Px: 14}, today, Date{})
 			rng.SetMode(CalendarRange)
 			rng.SetMonths(2)
 			rng.SetRange(Date{2026, time.September, 24}, Date{2026, time.October, 6})
@@ -218,7 +218,7 @@ func TestGoldenCalendarRange(t *testing.T) {
 // puts them (#264).
 func TestCalendarWeekStartAndWeekend(t *testing.T) {
 	face := goldenFace(t)
-	c := NewCalendar(face, 14, Date{}, DateOf(time.Date(2026, time.October, 14, 0, 0, 0, 0, time.UTC)))
+	c := NewCalendar(TextFace{Font: face, Px: 14}, Date{}, DateOf(time.Date(2026, time.October, 14, 0, 0, 0, 0, time.UTC)))
 	c.SetFirstWeekday(time.Monday)
 	if got := c.cellDate(0, 0, 0).Weekday(); got != time.Monday {
 		t.Errorf("first column is %v, want Monday", got)
@@ -253,7 +253,7 @@ func TestCalendarWeekStartAndWeekend(t *testing.T) {
 // calendar off the shown month.
 func TestCalendarSelectZeroClears(t *testing.T) {
 	day := DateOf(time.Date(2026, time.October, 14, 0, 0, 0, 0, time.UTC))
-	c := NewCalendar(goldenFace(t), 14, Date{}, day)
+	c := NewCalendar(TextFace{Font: goldenFace(t), Px: 14}, Date{}, day)
 	c.Select(Date{})
 	if !c.Selection().IsZero() || c.Shown() != day.FirstOfMonth() || c.cursor != day {
 		t.Errorf("after clearing: selection %v, shown %v, cursor %v; want none, October 2026, the 14th", c.Selection(), c.Shown(), c.cursor)
@@ -264,7 +264,7 @@ func TestCalendarSelectZeroClears(t *testing.T) {
 // and a point in the gap between two rows picks no day; the rows were
 // flush, packing the month into a block (#281).
 func TestCalendarWeekRowsAreSpaced(t *testing.T) {
-	c := NewCalendar(goldenFace(t), 14, Date{}, Date{2026, time.October, 25})
+	c := NewCalendar(TextFace{Font: goldenFace(t), Px: 14}, Date{}, Date{2026, time.October, 25})
 	arrangeTree(t, c, 400, 400)
 	first, second := c.cellRect(0, 0, 0), c.cellRect(0, 0, 1)
 	if gap := second.Y - (first.Y + first.H); gap != calendarRowGap {
@@ -283,7 +283,7 @@ func TestCalendarWeekRowsAreSpaced(t *testing.T) {
 // the wide column under it, and the selection keeps a day-sized square
 // centered in its column. At its natural size nothing moves (#324).
 func TestCalendarFillsItsWidth(t *testing.T) {
-	c := NewCalendar(goldenFace(t), 14, Date{}, Date{2026, time.September, 14})
+	c := NewCalendar(TextFace{Font: goldenFace(t), Px: 14}, Date{}, Date{2026, time.September, 14})
 	nat := SizeWithin(c, Size{W: 1000, H: 1000})
 	c.Arrange(render.Rect{W: nat.W, H: nat.H})
 	if c.col() != c.cell || c.padX != 0 {
@@ -325,12 +325,12 @@ func TestADateFormatsAnyYear(t *testing.T) {
 // shows that day's month; a zero today marks no day.
 func TestACalendarShowsTheMonthOfTheTodayItIsGiven(t *testing.T) {
 	today := Date{2031, time.March, 5}
-	c := NewCalendar(entryFace(t), 13, today, Date{})
+	c := NewCalendar(TextFace{Font: entryFace(t), Px: 13}, today, Date{})
 	if c.today != today || c.view != today.FirstOfMonth() || !c.sel.IsZero() {
 		t.Errorf("today %v, view %v, selection %v; want %v marked, its month shown, nothing selected", c.today, c.view, c.sel, today)
 	}
 	picked := Date{2026, time.May, 1}
-	c = NewCalendar(entryFace(t), 13, Date{}, picked)
+	c = NewCalendar(TextFace{Font: entryFace(t), Px: 13}, Date{}, picked)
 	if !c.today.IsZero() || c.view != picked.FirstOfMonth() {
 		t.Errorf("today %v, view %v; want no day marked and the selection's month shown", c.today, c.view)
 	}

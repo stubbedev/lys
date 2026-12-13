@@ -1,9 +1,5 @@
 package widget
 
-import (
-	"github.com/stubbedev/lys/lib/render"
-)
-
 // The control rows of #93 - libadwaita's settings vocabulary over
 // ActionRow and the existing controls. Each embeds its ActionRow
 // whole (geometry flows through the row's packs), adds its control to
@@ -18,8 +14,8 @@ type SwitchRow struct {
 
 // NewSwitchRow returns the row; on, when set, fires after flips,
 // whatever the source (GTK toggled).
-func NewSwitchRow(face render.Font, sizePx float64, title, subtitle string, on func(on bool)) *SwitchRow {
-	r := &SwitchRow{ActionRow: NewActionRow(face, sizePx, title, subtitle)}
+func NewSwitchRow(tf TextFace, title, subtitle string, on func(on bool)) *SwitchRow {
+	r := &SwitchRow{ActionRow: NewActionRow(tf, title, subtitle)}
 	r.sw = NewSwitch(false)
 	r.sw.OnChanged = on
 	r.PackEnd(r.sw)
@@ -43,9 +39,9 @@ type SpinRow struct {
 
 // NewSpinRow returns the row over [min, max] stepping by step with
 // digits decimals; on, when set, receives user-committed changes.
-func NewSpinRow(face render.Font, sizePx float64, title, subtitle string, min, max, step float64, digits int, on func(v float64)) *SpinRow {
-	r := &SpinRow{ActionRow: NewActionRow(face, sizePx, title, subtitle)}
-	r.spin = NewSpinButton(face, sizePx, Current().Text, min, max, step, digits)
+func NewSpinRow(tf TextFace, title, subtitle string, min, max, step float64, digits int, on func(v float64)) *SpinRow {
+	r := &SpinRow{ActionRow: NewActionRow(tf, title, subtitle)}
+	r.spin = NewSpinButton(tf, Current().Text, min, max, step, digits)
 	r.spin.OnValueChanged = on
 	r.PackEnd(r.spin)
 	return r
@@ -70,9 +66,9 @@ type ComboRow struct {
 
 // NewComboRow returns the row over items with selected picked; on,
 // when set, receives selection changes.
-func NewComboRow(face render.Font, sizePx float64, title, subtitle string, items []string, selected int, on func(i int)) *ComboRow {
-	r := &ComboRow{ActionRow: NewActionRow(face, sizePx, title, subtitle)}
-	r.drop = NewDropdown(face, sizePx, items, selected)
+func NewComboRow(tf TextFace, title, subtitle string, items []string, selected int, on func(i int)) *ComboRow {
+	r := &ComboRow{ActionRow: NewActionRow(tf, title, subtitle)}
+	r.drop = NewDropdown(tf, items, selected)
 	r.drop.OnSelect = on
 	r.PackEnd(r.drop)
 	return r
@@ -97,9 +93,9 @@ type EntryRow struct {
 
 // NewEntryRow returns the row with the field's text starting at
 // initial.
-func NewEntryRow(face render.Font, sizePx float64, title, initial string) *EntryRow {
-	r := &EntryRow{ActionRow: NewActionRow(face, sizePx, title, "")}
-	r.entry = NewEntry(face, sizePx, Current().Text)
+func NewEntryRow(tf TextFace, title, initial string) *EntryRow {
+	r := &EntryRow{ActionRow: NewActionRow(tf, title, "")}
+	r.entry = NewEntry(tf, Current().Text)
 	r.entry.SetText(initial)
 	r.entry.SetPlaceholder(title)
 	r.PackEnd(r.entry)
@@ -124,8 +120,8 @@ type ButtonRow struct {
 
 // NewButtonRow returns the activatable centered row; onClick is its
 // activation.
-func NewButtonRow(face render.Font, sizePx float64, title string, onClick func()) *ButtonRow {
-	r := &ButtonRow{ActionRow: NewActionRow(face, sizePx, title, "")}
+func NewButtonRow(tf TextFace, title string, onClick func()) *ButtonRow {
+	r := &ButtonRow{ActionRow: NewActionRow(tf, title, "")}
 	r.SetActivatable(true)
 	r.OnActivate = onClick
 	return r
@@ -141,8 +137,8 @@ type ExpanderRow struct {
 
 // NewExpanderRow returns a collapsed expander; Add appends into its
 // content.
-func NewExpanderRow(face render.Font, sizePx float64, title, subtitle string) *ExpanderRow {
-	r := &ExpanderRow{ActionRow: NewActionRow(face, sizePx, title, subtitle)}
+func NewExpanderRow(tf TextFace, title, subtitle string) *ExpanderRow {
+	r := &ExpanderRow{ActionRow: NewActionRow(tf, title, subtitle)}
 	r.content = NewBox(Column, 0, 0)
 	r.SetDisclosure(r.content)
 	r.ShowChevron(true)

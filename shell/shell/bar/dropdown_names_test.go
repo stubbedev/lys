@@ -59,7 +59,7 @@ func TestUnnamedControlsFindsBareIconsAndSwitches(t *testing.T) {
 	named.Append(iconButton(widget.NewThemeIcon("ld-x-symbolic", 16), "Close", nil), false)
 	named.Append(ghostIconButton(widget.NewThemeIcon("ld-x-symbolic", 16), "Close", nil), false)
 	named.Append(namedSwitch("WiFi", false), false)
-	named.Append(dropdownButton(widget.NewLabel(treetest.Font(t), 12, "Retry", 0), nil), false)
+	named.Append(dropdownButton(widget.NewLabel(widget.TextFace{Font: treetest.Font(t), Px: 12}, "Retry", 0), nil), false)
 	if got := unnamedControls(named); len(got) != 0 {
 		t.Fatalf("unnamed controls = %v, want none", got)
 	}

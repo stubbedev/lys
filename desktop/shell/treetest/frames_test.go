@@ -24,9 +24,9 @@ func framesTree(t *testing.T) (*Frames, *widget.Label, *widget.Box) {
 func framesTreeIn(t *testing.T, mode DrawMode) (*Frames, *widget.Label, *widget.Box) {
 	t.Helper()
 	root := widget.NewBox(widget.Column, 0, 0)
-	top := widget.NewLabel(Font(t), 14, "top", 0)
+	top := widget.NewLabel(widget.TextFace{Font: Font(t), Px: 14}, "top", 0)
 	root.Append(top, false)
-	root.Append(widget.NewLabel(Font(t), 14, "bottom", 0), false)
+	root.Append(widget.NewLabel(widget.TextFace{Font: Font(t), Px: 14}, "bottom", 0), false)
 	d := NewFrames(mode)
 	d.Start(t, root, 400, 200, 180, render.Color(0xff202020))
 	d.Settle(t, 2)

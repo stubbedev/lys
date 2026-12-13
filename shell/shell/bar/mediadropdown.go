@@ -248,7 +248,7 @@ func (v *mediaView) buildPlayer(font render.Font, px float64) {
 
 	v.sourceIcon = widget.NewThemeIcon("ld-music-symbolic", itemIconPx)
 	v.sourceIcon.AddClass("media-source-icon")
-	v.identity = widget.NewLabel(font, px, "", 0)
+	v.identity = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	v.identity.AddClass("media-source-name")
 	v.identity.SetEllipsize(widget.EllipsizeEnd)
 	source := widget.NewBox(widget.Row, th.Spacing/2, 0)
@@ -270,11 +270,11 @@ func (v *mediaView) buildPlayer(font render.Font, px float64) {
 
 	info := widget.NewBox(widget.Column, th.Spacing/2, 0)
 	info.AddClass("media-info")
-	v.title = widget.NewLabel(font, px, "", 0)
+	v.title = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	v.title.AddClass("media-title", css.LargeText)
-	v.artist = widget.NewLabel(font, px, "", 0)
+	v.artist = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	v.artist.AddClass("media-artist")
-	v.album = widget.NewLabel(font, px, "", 0)
+	v.album = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	v.album.AddClass("media-album", css.DimLabel)
 	// The info rows fill the panel and ellipsize at its edge, centered
 	// text (xalign 0.5).
@@ -290,8 +290,8 @@ func (v *mediaView) buildPlayer(font render.Font, px float64) {
 	v.seek.OnCommit = v.seekTo
 	times := widget.NewBox(widget.Row, 0, 0)
 	times.AddClass("media-progress-times")
-	v.position = widget.NewLabel(font, px, "0:00", 0)
-	v.length = widget.NewLabel(font, px, "0:00", 0)
+	v.position = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "0:00", 0)
+	v.length = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "0:00", 0)
 	for _, l := range []*widget.Label{v.position, v.length} {
 		l.AddClass("media-time", css.Caption, css.DimLabel, css.Numeric)
 	}
@@ -515,7 +515,7 @@ func (v *mediaView) buildPicker() {
 	header.AddClass("picker-header")
 	back := iconButton(widget.NewThemeIcon("ld-arrow-left-symbolic", itemIconPx), i18n.T("dropdown-media-back"), func() { v.mode = ""; v.refresh() }, "picker-back", css.Ghost, css.Icon, css.Small)
 	header.AppendAligned(back, false, widget.AlignCenter)
-	headerLabel := widget.NewLabel(font, px, i18n.T("dropdown-media-sources"), 0)
+	headerLabel := widget.NewLabel(widget.TextFace{Font: font, Px: px}, i18n.T("dropdown-media-sources"), 0)
 	headerLabel.AddClass("picker-title", css.Heading)
 	header.AppendAligned(headerLabel, true, widget.AlignCenter)
 	col.Append(header, false)

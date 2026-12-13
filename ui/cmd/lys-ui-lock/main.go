@@ -61,14 +61,14 @@ func run() error {
 	}
 	lock, err = application.LockSession(app.SessionLockConfig{
 		Surface: func(out *app.Output) app.LockSurface {
-			entry := widget.NewEntry(face, 15, theme.Text)
+			entry := widget.NewEntry(widget.TextFace{Font: face, Px: 15}, theme.Text)
 			entry.SetPlaceholder("password")
 			entry.OnActivate = submit(entry)
 			card := widget.NewBox(widget.Column, 10, 24)
 			card.Append(widget.NewThemeIcon("system-lock-screen", 32), false)
-			card.Append(widget.NewLabel(face, 17, "lys-ui", theme.Text), false)
+			card.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 17}, "lys-ui", theme.Text), false)
 			card.Append(entry, false)
-			card.Append(widget.NewLabel(face, 12, "type "+password+" and press Enter", theme.TextMuted), false)
+			card.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 12}, "type "+password+" and press Enter", theme.TextMuted), false)
 			centered := widget.NewCenterBox(nil, card, nil)
 			return app.LockSurface{
 				Root:       centered,

@@ -108,7 +108,7 @@ func TestInlineStyleCustomPropertiesAndPriority(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `label { color: var(--tint, #010101); } box { color: #020202; }`)
 	box := NewBox(Column, 0, 0)
-	lbl := NewLabel(face, 14, "x", 0)
+	lbl := NewLabel(TextFace{Font: face, Px: 14}, "x", 0)
 	box.Append(lbl, false)
 	arrangeTree(t, box, 100, 40)
 	if got := lbl.style(lbl).Color; got != render.RGB(1, 1, 1) {
@@ -166,7 +166,7 @@ func TestInlineStyleCustomPropertiesAndPriority(t *testing.T) {
 func TestHoverChainMatchesAncestors(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `.outer:hover label { color: #00ff00; } label { color: #ff0000; }`)
-	lbl := NewLabel(face, 14, "hi", 0)
+	lbl := NewLabel(TextFace{Font: face, Px: 14}, "hi", 0)
 	btn := NewButton(lbl, 4, 0)
 	outer := NewBox(Row, 0, 0)
 	outer.AddClass("outer")
@@ -201,7 +201,7 @@ func TestHoverChainMatchesAncestors(t *testing.T) {
 func TestFocusVisibleAndWithin(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `entry:focus-visible { min-width: 300px; } .form:focus-within { background-color: #123456; }`)
-	entry := NewEntry(face, 14, 0)
+	entry := NewEntry(TextFace{Font: face, Px: 14}, 0)
 	form := NewBox(Column, 0, 0)
 	form.AddClass("form")
 	form.Append(entry, false)
@@ -240,7 +240,7 @@ func TestFocusVisibleAndWithin(t *testing.T) {
 func TestSetStateChecked(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `button:checked { background-color: #0000ff; } switch:checked { min-width: 99px; }`)
-	b := NewButton(NewLabel(face, 14, "x", 0), 2, 0)
+	b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "x", 0), 2, 0)
 	arrangeTree(t, b, 100, 30)
 	if b.style(b).Has(style.PropBackgroundColor) || b.HasState(StateChecked) {
 		t.Fatal("checked before SetState")
@@ -335,8 +335,8 @@ func TestIconSizeAndTintFromStylesheet(t *testing.T) {
 func TestLabelTextTransform(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `.up { text-transform: uppercase; }`)
-	lbl := NewLabel(face, 14, "hello world", render.RGB(1, 1, 1))
-	upper := NewLabel(face, 14, "HELLO WORLD", render.RGB(1, 1, 1))
+	lbl := NewLabel(TextFace{Font: face, Px: 14}, "hello world", render.RGB(1, 1, 1))
+	upper := NewLabel(TextFace{Font: face, Px: 14}, "HELLO WORLD", render.RGB(1, 1, 1))
 	arrangeTree(t, lbl, 300, 30)
 	arrangeTree(t, upper, 300, 30)
 	plainW := SizeWithin(lbl, Size{W: 300, H: 30}).W
@@ -358,7 +358,7 @@ func TestLabelTextTransform(t *testing.T) {
 func TestOutlineAndShadowGrowDamage(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `button { outline: 2px solid #ff0000; outline-offset: 1px; box-shadow: 0 4px 0 #000000; }`)
-	b := NewButton(NewLabel(face, 14, "x", 0), 2, 0)
+	b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "x", 0), 2, 0)
 	root := NewBox(Row, 20, 20)
 	root.Append(b, false)
 	arrangeTree(t, root, 200, 100)
@@ -452,10 +452,10 @@ func TestAttachedStylesheetStylesItsSubtreeOnly(t *testing.T) {
 	face := goldenFace(t)
 	sheet := NewStylesheet(`* { padding: 0; } label { color: #00ff00; } .inner label { color: #0000ff; }`, StylePriorityUser)
 	a := NewBox(Column, 0, 5)
-	la := NewLabel(face, 14, "a", 0)
+	la := NewLabel(TextFace{Font: face, Px: 14}, "a", 0)
 	a.Append(la, false)
 	b := NewBox(Column, 0, 5)
-	lb := NewLabel(face, 14, "b", 0)
+	lb := NewLabel(TextFace{Font: face, Px: 14}, "b", 0)
 	b.Append(lb, false)
 	arrangeTree(t, a, 100, 40)
 	arrangeTree(t, b, 100, 40)
@@ -498,7 +498,7 @@ func TestInlineStyleInheritsWithoutAnyStylesheet(t *testing.T) {
 	face := goldenFace(t)
 	LoadStylesheet("")
 	box := NewBox(Column, 0, 0)
-	lbl := NewLabel(face, 14, "x", 0)
+	lbl := NewLabel(TextFace{Font: face, Px: 14}, "x", 0)
 	box.Append(lbl, false)
 	box.SetInlineStyle("color: #0a0a0a")
 	arrangeTree(t, box, 100, 40)
@@ -509,8 +509,8 @@ func TestInlineStyleInheritsWithoutAnyStylesheet(t *testing.T) {
 
 func TestOnHoverWithinFollowsTheChain(t *testing.T) {
 	face := goldenFace(t)
-	btn := NewButton(NewLabel(face, 14, "hi", 0), 4, 0)
-	inner := NewLabel(face, 14, "x", 0)
+	btn := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "hi", 0), 4, 0)
+	inner := NewLabel(TextFace{Font: face, Px: 14}, "x", 0)
 	row := NewBox(Row, 0, 0)
 	row.Append(btn, false)
 	row.Append(inner, false)
@@ -553,14 +553,14 @@ func TestFirstLayoutResolvesScopedStyles(t *testing.T) {
 	face := goldenFace(t)
 	root := NewBox(Column, 0, 0)
 	attachSheet(t, root, NewStylesheet(`label { font-size: 40px; }`, StylePriorityUser))
-	label := NewLabel(face, 10, "Big", render.RGBA(0, 0, 0, 255))
+	label := NewLabel(TextFace{Font: face, Px: 10}, "Big", render.RGBA(0, 0, 0, 255))
 	root.Append(label, false)
 	con := Size{W: 400, H: 400}
 	// The label is parented as it measures: the first measure is
 	// already styled, and one arrange settles the tree.
 	first := SizeWithin(root, con)
 	root.Arrange(render.Rect{W: 400, H: 400})
-	unstyled := SizeWithin(NewLabel(face, 10, "Big", render.RGBA(0, 0, 0, 255)), con)
+	unstyled := SizeWithin(NewLabel(TextFace{Font: face, Px: 10}, "Big", render.RGBA(0, 0, 0, 255)), con)
 	if first.H <= unstyled.H || label.Bounds().H != first.H {
 		t.Errorf("first %v (unstyled %v), label %v: the scoped font-size did not take on the first pass", first, unstyled, label.Bounds())
 	}
@@ -620,7 +620,7 @@ func (u *uncached) Children() []Widget      { return []Widget{u.child} }
 
 func TestInvalidationClimbsPastAnUncachedWidget(t *testing.T) {
 	face := goldenFace(t)
-	label := NewLabel(face, 10, "a", render.RGBA(0, 0, 0, 255))
+	label := NewLabel(TextFace{Font: face, Px: 10}, "a", render.RGBA(0, 0, 0, 255))
 	inner := NewBox(Column, 0, 0)
 	inner.Append(label, false)
 	root := NewBox(Column, 0, 0)
@@ -672,10 +672,10 @@ func TestLayoutPendingUnderAnUncachedTopSettles(t *testing.T) {
 // `margin: 0 12px 8px` used to run edge to edge.
 func TestEntryHonorsItsMargin(t *testing.T) {
 	face := testFace(t)
-	plain := NewEntry(face, 13, render.RGB(255, 255, 255))
+	plain := NewEntry(TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	base := SizeWithin(plain, Size{W: 500, H: 100})
 	loadCSS(t, `.m { margin: 1px 12px 8px 4px; }`)
-	e := NewEntry(face, 13, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	e.AddClass("m")
 	if got, want := SizeWithin(e, Size{W: 500, H: 100}), (Size{W: base.W + 16, H: base.H + 9}); got != want {
 		t.Errorf("measure = %+v, want %+v (the field plus its margin)", got, want)
@@ -838,7 +838,7 @@ func TestBackdropRegionAsksARootThatKnows(t *testing.T) {
 func TestAnAncestorOrSiblingChangedBetweenRestylesMatchesAfresh(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `label { color: #ff0000; } .on label { color: #00ff00; } .lead + .tail label { color: #0000ff; } :disabled .tail label { color: #777777; }`)
-	lbl := NewLabel(face, 14, "hi", 0)
+	lbl := NewLabel(TextFace{Font: face, Px: 14}, "hi", 0)
 	tail := NewBox(Row, 0, 0)
 	tail.AddClass("tail")
 	tail.Append(lbl, false)

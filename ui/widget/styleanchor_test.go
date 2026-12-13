@@ -22,14 +22,14 @@ func newAnchorFixture(t *testing.T) anchorFixture {
 		bar:   NewBox(Row, 0, 0),
 		item:  NewBox(Row, 0, 0),
 		pop:   NewBox(Column, 0, 0),
-		label: NewLabel(face, 14, "x", 0),
+		label: NewLabel(TextFace{Font: face, Px: 14}, "x", 0),
 	}
 	f.win.AddClass("win")
 	f.bar.AddClass("bar")
 	f.item.AddClass("item")
 	f.win.Append(f.bar, false)
 	f.bar.Append(f.item, false)
-	f.item.Append(NewLabel(face, 14, "anchor", 0), false)
+	f.item.Append(NewLabel(TextFace{Font: face, Px: 14}, "anchor", 0), false)
 	f.pop.Append(f.label, false)
 	arrangeTree(t, f.win, 200, 40)
 	arrangeTree(t, f.pop, 200, 40)

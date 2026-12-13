@@ -11,13 +11,13 @@ import (
 func TestGoldenCSSCaret(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	entry := NewEntry(face, 14, th.Text)
+	entry := NewEntry(TextFace{Font: face, Px: 14}, th.Text)
 	entry.SetText("caret here")
 	cssShot(t, `
 		entry { caret-color: #e05561; caret-shape: block; }
 	`, entry, "css-entry-caret-block", goldenTheme(th), goldenFrame(160, 30),
 		goldenAfterArrange(func() { entry.focused = true }))
-	bar := NewEntry(face, 14, th.Text)
+	bar := NewEntry(TextFace{Font: face, Px: 14}, th.Text)
 	bar.SetText("bar caret")
 	cssShot(t, `
 		entry { caret-color: #3fb68b; caret-shape: underscore; }

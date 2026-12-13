@@ -43,7 +43,7 @@ type Chip struct {
 func NewChip(face render.Font, text string) *Chip {
 	face = requireFace("widget.NewChip", face)
 	c := &Chip{row: NewBox(Row, Current().Spacing/2, 0)}
-	c.label = NewLabel(face, badgeTextPx, text, 0)
+	c.label = NewLabel(TextFace{Font: face, Px: badgeTextPx}, text, 0)
 	c.content = c.label
 	c.row.AppendAligned(c.label, false, AlignCenter)
 	c.dismiss = NewButton(NewSymbol(SymbolClose, chipDismissPx), 0, 0)

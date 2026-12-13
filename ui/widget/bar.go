@@ -177,7 +177,7 @@ func NewBarButton(face render.Font, icon Widget, label string) *BarButton {
 	row := NewBox(Row, 0, 0)
 	row.AddClass("bar-button-content")
 	b := &BarButton{Button: *NewButton(row, 0, 0), face: face, row: row, icon: icon}
-	b.label = NewLabel(face, Current().TextSize, label, 0)
+	b.label = NewLabel(TextFace{Font: face, Px: Current().TextSize}, label, 0)
 	b.AddClass("bar-button")
 	b.restack()
 	b.OnClick = b.toggle

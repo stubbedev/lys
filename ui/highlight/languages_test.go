@@ -231,7 +231,7 @@ func TestGoldenSchemes(t *testing.T) {
 	}{{"scheme-adwaita", widget.LightTheme()}, {"scheme-adwaita-dark", widget.DarkTheme()}} {
 		prev := widget.Current()
 		widget.SetTheme(tc.th)
-		ta := widget.NewTextArea(face, 13, tc.th.Text)
+		ta := widget.NewTextArea(widget.TextFace{Font: face, Px: 13}, tc.th.Text)
 		ta.SetText(strings.ReplaceAll(sample, "\t", "    "))
 		ta.SetHighlighter(Markdown{}, SchemeFor(tc.th))
 		const w, h = 360, 220

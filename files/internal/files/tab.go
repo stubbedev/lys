@@ -61,7 +61,7 @@ func (f *Files) insertTab(at int, dir string) *tab {
 		return f.cfg.Host.Focus(w)
 	})
 	t.prompt = newPrompt(f, t)
-	t.status = widget.NewLabel(f.cfg.Browser.Font, widgets.TextPx(styling.Caption, 1), "", 0)
+	t.status = widget.NewLabel(widget.TextFace{Font: f.cfg.Browser.Font, Px: widgets.TextPx(styling.Caption, 1)}, "", 0)
 	t.status.AddClass("files-status-label", css.Caption, css.DimLabel)
 	t.status.SetEllipsize(widget.EllipsizeEnd)
 	statusRow := filebrowser.Section(widget.Row, "files-status")
@@ -101,7 +101,7 @@ func (f *Files) insertTab(at int, dir string) *tab {
 // statusAction is a small text button of the status line, reading the
 // message id, that does do.
 func (f *Files) statusAction(id string, do func()) *widget.Button {
-	b := widget.NewButton(widget.NewLabel(f.cfg.Browser.Font, widgets.TextPx(styling.Caption, 1), locale.T().Get(id), 0), 0, 0)
+	b := widget.NewButton(widget.NewLabel(widget.TextFace{Font: f.cfg.Browser.Font, Px: widgets.TextPx(styling.Caption, 1)}, locale.T().Get(id), 0), 0, 0)
 	b.AddClass("files-status-action", css.Ghost, css.Small)
 	b.OnClick = do
 	return b

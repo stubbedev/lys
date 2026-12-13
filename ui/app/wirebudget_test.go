@@ -155,7 +155,7 @@ func TestAllocBudgetWithheldWindowTick(t *testing.T) {
 func TestAllocBudgetBlurredWindowTick(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	a := idleBudgetApp(t)
-	entry := widget.NewEntry(imeBudgetFace(t), 14, 0)
+	entry := widget.NewEntry(widget.TextFace{Font: imeBudgetFace(t), Px: 14}, 0)
 	entry.SetText("a field that lost the keyboard")
 	widget.SizeWithin(entry, widget.Size{W: 600, H: 40})
 	entry.Arrange(render.Rect{W: 600, H: 40})

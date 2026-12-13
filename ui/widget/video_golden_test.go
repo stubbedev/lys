@@ -54,7 +54,7 @@ func y4mStream(t *testing.T, w, h, frames int) *media.Stream {
 
 func TestGoldenVideoPaintsYUVFramesInTheWindow(t *testing.T) {
 	s := y4mStream(t, 32, 16, 1)
-	v := NewVideo(goldenFace(t), 13, s)
+	v := NewVideo(TextFace{Font: goldenFace(t), Px: 13}, s)
 	pumpUntil(t, func() bool { return s.Frame().RGBA != nil })
 	NewGolden(t, v, "video-yuv-window", goldenFrame(96, 64))
 }
@@ -65,7 +65,7 @@ func TestGoldenVideoRefusedASurfacePaintsAsBefore(t *testing.T) {
 	})
 	t.Cleanup(func() { SetVideoHost(nil) })
 	s := y4mStream(t, 32, 16, 1)
-	v := NewVideo(goldenFace(t), 13, s)
+	v := NewVideo(TextFace{Font: goldenFace(t), Px: 13}, s)
 	pumpUntil(t, func() bool { return s.Frame().RGBA != nil })
 	NewGolden(t, v, "video-yuv-window", goldenFrame(96, 64))
 	if v.OffloadErr() == nil {
@@ -75,14 +75,14 @@ func TestGoldenVideoRefusedASurfacePaintsAsBefore(t *testing.T) {
 
 func TestGoldenVideoScalesAPlayingFrameInTheWindow(t *testing.T) {
 	s := y4mStream(t, 32, 16, 3)
-	v := NewVideo(goldenFace(t), 13, s)
+	v := NewVideo(TextFace{Font: goldenFace(t), Px: 13}, s)
 	pumpUntil(t, func() bool { return s.Frame().RGBA != nil })
 	NewGolden(t, v, "video-yuv-window-scaled", goldenFrame(80, 64), goldenAfterArrange(func() { v.SetScale(ImageCover) }))
 }
 
 func TestAScaledVideoFrameDrawsTheFrameThroughAMap(t *testing.T) {
 	s := y4mStream(t, 32, 16, 3)
-	v := NewVideo(goldenFace(t), 13, s)
+	v := NewVideo(TextFace{Font: goldenFace(t), Px: 13}, s)
 	pumpUntil(t, func() bool { return s.Frame().RGBA != nil })
 	for _, tc := range []struct {
 		name         string

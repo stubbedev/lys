@@ -204,7 +204,7 @@ func (c *captureSection) row(title, subtitle, icon string) *widget.Item {
 }
 
 func (c *captureSection) button(label string, run func(), classes ...string) *widget.Button {
-	return dropdownButton(widget.NewLabel(c.font, c.px, label, 0), run, append(classes, css.Small)...)
+	return dropdownButton(widget.NewLabel(widget.TextFace{Font: c.font, Px: c.px}, label, 0), run, append(classes, css.Small)...)
 }
 
 // shareApp names the app sharing: its id, or "An app" for one outside a

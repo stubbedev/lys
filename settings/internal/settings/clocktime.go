@@ -96,9 +96,9 @@ type clockTimeEditor struct {
 func newClockTimeEditor(k *kit, s slot, name string, step int, avoid func() (daytime.Time, bool)) *clockTimeEditor {
 	t := locale.T()
 	e := &clockTimeEditor{Box: gapBox(widget.Column), slot: s, avoid: avoid, step: step, hourLabels: hourLabels(k)}
-	e.hour = widget.NewDropdown(k.face, k.textPx(), nil, -1)
+	e.hour = widget.NewDropdown(widget.TextFace{Font: k.face, Px: k.textPx()}, nil, -1)
 	e.hour.SetAccessibleName(t.Get("settings-clock-time-hour", i18n.Str("name", name)))
-	e.minute = widget.NewDropdown(k.face, k.textPx(), nil, -1)
+	e.minute = widget.NewDropdown(widget.TextFace{Font: k.face, Px: k.textPx()}, nil, -1)
 	e.minute.SetAccessibleName(t.Get("settings-clock-time-minute", i18n.Str("name", name)))
 	e.hour.OnSelect = func(int) { e.write() }
 	e.minute.OnSelect = func(int) { e.write() }

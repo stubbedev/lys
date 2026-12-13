@@ -996,7 +996,7 @@ func tabTo(t *testing.T, r *widget.Router, root widget.Widget, want widget.Widge
 func TestBtDeviceRowKeyboardFocusRevealsTheActions(t *testing.T) {
 	d, src := newTestBtDropdown(t, btWorld())
 	row := rowNamed(t, d, "Headset")
-	after := widget.NewButton(widget.NewLabel(d.font, d.px, "after", 0), 4, 2)
+	after := widget.NewButton(widget.NewLabel(widget.TextFace{Font: d.font, Px: d.px}, "after", 0), 4, 2)
 	list := widget.NewBox(widget.Column, 0, 0).Append(row, false).Append(after, false)
 	layoutForKeys(list)
 	router := &widget.Router{Root: list}
@@ -1020,7 +1020,7 @@ func TestBtDeviceRowKeyboardFocusRevealsTheActions(t *testing.T) {
 func TestBtDeviceRowShowsItsStatusWithNeitherPointerNorFocus(t *testing.T) {
 	d, _ := newTestBtDropdown(t, btWorld())
 	row := rowNamed(t, d, "Headset")
-	before := widget.NewButton(widget.NewLabel(d.font, d.px, "before", 0), 4, 2)
+	before := widget.NewButton(widget.NewLabel(widget.TextFace{Font: d.font, Px: d.px}, "before", 0), 4, 2)
 	clicked := rowNamed(t, d, "Mouse")
 	list := widget.NewBox(widget.Column, 0, 0).Append(before, false).Append(row, false).Append(clicked, false)
 	layoutForKeys(list)

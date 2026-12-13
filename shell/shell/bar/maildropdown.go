@@ -105,7 +105,7 @@ func mailDropdown(ctx ModuleContext) widget.Widget {
 func (v *mailView) errorPage() widget.Widget {
 	page := widgets.EmptyState(widgets.LabelFace{Font: v.font, Px: v.px}, "ld-mail-symbolic", i18n.T("dropdown-mail-error-title"), "")
 	page.AddClass("mail-dropdown-error")
-	v.errorText = widget.NewLabel(v.font, v.px, "", 0)
+	v.errorText = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, "", 0)
 	v.errorText.AddClass("error-text", css.DimLabel)
 	v.errorText.SetAlignment(render.AlignCenter)
 	v.errorText.SetWrap(true)
@@ -182,9 +182,9 @@ func (v *mailView) newSection(id string) *mailSection {
 	s.item.SetLeading(s.icon)
 	s.count = widget.NewBadge(v.font, "")
 	s.count.AddClass("mail-account-count")
-	s.state = widget.NewLabel(v.font, v.px, i18n.T("dropdown-mail-account-error"), 0)
+	s.state = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("dropdown-mail-account-error"), 0)
 	s.state.AddClass("error-text", css.Caption)
-	s.signIn = widget.NewLabel(v.font, v.px, i18n.T("dropdown-mail-sign-in"), 0)
+	s.signIn = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("dropdown-mail-sign-in"), 0)
 	s.signIn.AddClass("mail-sign-in", css.Caption, css.DimLabel)
 	s.status = widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 	s.item.SetTrailing(s.status)
@@ -261,7 +261,7 @@ func (v *mailView) failure(title string, err error) *widget.Alert {
 }
 
 func (v *mailView) note(text, class string) *widget.Label {
-	l := widget.NewLabel(v.font, v.px, text, 0)
+	l := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, text, 0)
 	l.AddClass(class, css.DimLabel)
 	l.SetWrap(true)
 	return l
@@ -275,10 +275,10 @@ func (v *mailView) messageRow(m mailapi.Summary) *widget.Item {
 	row.SetSmall(true)
 	row.SetEllipsize(true)
 	row.AddClass("mail-message")
-	at := widget.NewLabel(v.font, v.px, v.messageTime(m.Date), 0)
+	at := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, v.messageTime(m.Date), 0)
 	at.AddClass("mail-message-time", css.Caption, css.DimLabel)
 	if m.Snippet != "" {
-		snippet := widget.NewLabel(v.font, v.px, m.Snippet, 0)
+		snippet := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, m.Snippet, 0)
 		snippet.AddClass("mail-message-snippet", css.Caption, css.DimLabel)
 		snippet.SetEllipsize(widget.EllipsizeEnd)
 		row.AddDetail(snippet)

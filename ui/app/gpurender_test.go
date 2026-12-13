@@ -248,7 +248,7 @@ func TestGPUReusedBufferCopiesForward(t *testing.T) {
 	col := widget.NewBox(widget.Column, 6, 12)
 	var labels []*widget.Label
 	for i := range 20 {
-		l := widget.NewLabel(face, 14, fmt.Sprintf("row %d", i), 0)
+		l := widget.NewLabel(widget.TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d", i), 0)
 		labels = append(labels, l)
 		col.Append(l, false)
 	}

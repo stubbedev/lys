@@ -171,9 +171,9 @@ func New(cfg Config) *View {
 	v.visual = widget.NewBox(widget.Column, th.Spacing, 0)
 	v.visual.AddClass("preview-visual")
 	v.fade = widget.NewCrossfade(v.visual)
-	v.name = widget.NewLabel(cfg.Font, widgets.TextPx(styling.Body, 1), cfg.Placeholder, 0)
+	v.name = widget.NewLabel(widget.TextFace{Font: cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, cfg.Placeholder, 0)
 	v.name.AddClass("preview-name")
-	v.message = widget.NewLabel(cfg.Font, small, "", 0)
+	v.message = widget.NewLabel(widget.TextFace{Font: cfg.Font, Px: small}, "", 0)
 	v.message.AddClass("preview-message", css.Caption)
 	v.message.SetAlignment(render.AlignCenter)
 	v.message.SetWrap(true)
@@ -181,7 +181,7 @@ func New(cfg Config) *View {
 	v.code = widgets.NewCodeView(cfg.Font, small)
 	v.picture = widget.NewImageView(nil, exif.TopLeft)
 	v.picture.AddClass("preview-picture")
-	v.video = widget.NewVideo(cfg.Font, small, nil)
+	v.video = widget.NewVideo(widget.TextFace{Font: cfg.Font, Px: small}, nil)
 	v.video.SetAutoplay(cfg.Autoplay)
 	v.pages = newPages(cfg.Font, cfg.Invoke, cfg.Spawn, cfg.OpenURI, v.openAttachment)
 	v.pageIndicator = newPageIndicator(cfg.Font)
@@ -200,7 +200,7 @@ func New(cfg Config) *View {
 // body size, bold and italics in the family's own faces, and its code
 // colored as the code view colors code. Its links are inert.
 func newMarkdown(font render.Font) *uidoc.View {
-	md := uidoc.New(font, widgets.TextPx(styling.Body, 1), "preview-markdown")
+	md := uidoc.New(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Body, 1)}, "preview-markdown")
 	md.SetVariants(app.FontVariantsOf(font))
 	scheme := widgets.NewCodeScheme()
 	md.SetCodeScheme(scheme.Widget(), scheme.Read)
@@ -220,7 +220,7 @@ func (v *View) stack(small float64) {
 	v.name.SetAlignment(render.AlignCenter)
 	v.name.SetWrap(true)
 	v.name.SetMaxWidthChars(v.cfg.NameChars)
-	v.info = widget.NewLabel(v.cfg.Font, small, "", 0)
+	v.info = widget.NewLabel(widget.TextFace{Font: v.cfg.Font, Px: small}, "", 0)
 	v.info.AddClass("preview-info", css.Caption, css.DimLabel)
 	v.info.SetAlignment(render.AlignCenter)
 	v.info.SetWrap(true)
@@ -234,7 +234,7 @@ func (v *View) stack(small float64) {
 	if v.cfg.Open == nil {
 		return
 	}
-	label := widget.NewLabel(v.cfg.Font, widgets.TextPx(styling.Body, 1), i18n.T("preview-open"), 0)
+	label := widget.NewLabel(widget.TextFace{Font: v.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, i18n.T("preview-open"), 0)
 	label.SetAlignment(render.AlignCenter)
 	v.open = v.openButton(label)
 	v.open.AddClass(css.SuggestedAction)

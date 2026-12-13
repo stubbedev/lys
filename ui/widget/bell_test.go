@@ -15,7 +15,7 @@ func TestErrorBell(t *testing.T) {
 	t.Cleanup(func() { SetErrorBell(nil) })
 
 	face := testFace(t)
-	e := NewEntry(face, 14, render.RGB(0, 0, 0))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(0, 0, 0))
 	box := NewBox(Row, 0, 0)
 	box.Append(e, false)
 	SizeWithin(box, Size{W: 200, H: 100})
@@ -40,7 +40,7 @@ func TestErrorBell(t *testing.T) {
 	}
 
 	rang = nil
-	s := NewSpinButton(face, 14, render.RGB(0, 0, 0), 0, 10, 1, 0)
+	s := NewSpinButton(TextFace{Font: face, Px: 14}, render.RGB(0, 0, 0), 0, 10, 1, 0)
 	s.commit()
 	if len(rang) != 0 {
 		t.Fatalf("own value rang: %d", len(rang))

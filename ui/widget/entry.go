@@ -144,10 +144,11 @@ type Entry struct {
 	keys func(KeyAction, Mods) bool
 }
 
-// NewEntry returns an empty entry painted with face at sizePx. Face
-// may be a render.Chain for mixed-script fallback. A nil face panics
+// NewEntry returns an empty entry painted with tf. tf.Font
+// may be a render.Chain for mixed-script fallback. A nil tf.Font panics
 // here (see requireFace) instead of failing later, in shaping.
-func NewEntry(face render.Font, sizePx float64, color render.Color) *Entry {
+func NewEntry(tf TextFace, color render.Color) *Entry {
+	face, sizePx := tf.Font, tf.Px
 	e := &Entry{face: requireFace("widget.NewEntry", face), sizePx: sizePx, color: color}
 	e.blink.Bind(e, e.repaintCaret)
 	e.text.SetElement("text")

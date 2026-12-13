@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/stubbedev/lys/lib/debug"
-	"github.com/stubbedev/lys/lib/render"
 
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -23,7 +22,8 @@ type surfaceHost struct {
 func (p surfaceHost) Focus(w widget.Widget) error { return p.router.SetFocus(w) }
 
 // OpenMenu implements widget.SurfaceHost.
-func (p surfaceHost) OpenMenu(anchor widget.Boundser, face render.Font, sizePx float64, items []widget.MenuItem, opts widget.MenuOptions) {
+func (p surfaceHost) OpenMenu(anchor widget.Boundser, tf widget.TextFace, items []widget.MenuItem, opts widget.MenuOptions) {
+	face, sizePx := tf.Font, tf.Px
 	cfg := MenuPopoverConfig{Anchor: anchor, Face: face, SizePx: sizePx, Items: items, Parent: p.parent, OnClosed: opts.OnClosed, Gap: opts.Gap}
 	if _, err := p.a.OpenMenuPopover(p.host, cfg); err != nil {
 		p.a.reportPopup(fmt.Errorf("app: open a widget's menu: %w", err))

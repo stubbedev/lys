@@ -23,12 +23,12 @@ func inspectTree(t *testing.T) (widget.Widget, *widget.Router, *widget.Button) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inner := widget.NewLabel(face, 13, "save", render.RGB(255, 255, 255))
+	inner := widget.NewLabel(widget.TextFace{Font: face, Px: 13}, "save", render.RGB(255, 255, 255))
 	button := widget.NewButton(inner, 10, 4)
 	button.SetDebugName("toolbar:save")
 	button.SetTooltip("saves the thing")
-	hint := widget.NewLabel(face, 13, "hint", render.RGB(255, 255, 255))
-	entry := widget.NewEntry(face, 13, render.RGB(255, 255, 255))
+	hint := widget.NewLabel(widget.TextFace{Font: face, Px: 13}, "hint", render.RGB(255, 255, 255))
+	entry := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	entry.SetDebugName("search")
 	column := widget.NewBox(widget.Column, 8, 4).
 		Append(button, false).
@@ -315,7 +315,7 @@ func TestOverlayCarriesInvalidationsToTheWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	label := widget.NewLabel(face, 12, "a", render.RGBA(0, 0, 0, 255))
+	label := widget.NewLabel(widget.TextFace{Font: face, Px: 12}, "a", render.RGBA(0, 0, 0, 255))
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.Append(label, false)
 	ov := NewOverlay(root)
@@ -345,7 +345,7 @@ func TestStyleRootKeepsScopedRootVariables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	label := widget.NewLabel(face, 10, "Big", render.RGBA(0, 0, 0, 255))
+	label := widget.NewLabel(widget.TextFace{Font: face, Px: 10}, "Big", render.RGBA(0, 0, 0, 255))
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.Append(label, false)
 	root.AttachStylesheet(widget.NewStylesheet(`:root { --big: 40px; } label { font-size: var(--big); }`, widget.StylePriorityUser))

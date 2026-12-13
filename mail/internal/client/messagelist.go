@@ -80,7 +80,7 @@ func newMessageList(c *Client) *messageList {
 	m.empty = widget.NewBox(widget.Column, 0, 0)
 	bar := widget.NewBox(widget.Row, th.Spacing, th.Padding)
 	bar.AddClass("mail-list-bar", css.Toolbar)
-	m.search = widget.NewSearchEntry(c.cfg.Font, widgets.TextPx(styling.Body, 1), locale.T().Get("mail-search"))
+	m.search = widget.NewSearchEntry(widget.TextFace{Font: c.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, locale.T().Get("mail-search"))
 	m.search.AddClass("mail-search")
 	m.search.SetAccessibleName(locale.T().Get("mail-search"))
 	m.search.OnSearchChanged = c.search
@@ -366,22 +366,22 @@ func (m *messageList) row(r msgRow) widget.Widget {
 	}
 	who, what, when := sender(r.Summary), subject(r.Subject), m.when(r.Date)
 	top := widget.NewBox(widget.Row, th.Spacing, 0)
-	from := widget.NewLabel(font, body, who, 0)
+	from := widget.NewLabel(widget.TextFace{Font: font, Px: body}, who, 0)
 	from.SetEllipsize(widget.EllipsizeEnd)
-	date := widget.NewLabel(font, small, when, 0)
+	date := widget.NewLabel(widget.TextFace{Font: font, Px: small}, when, 0)
 	date.AddClass(css.Caption, css.DimLabel, css.Numeric)
 	top.AppendAligned(from, true, widget.AlignCenter)
 	parts := []string{who, what, when}
 	if r.thread() && !r.child {
-		count := widget.NewLabel(font, small, i18n.Shell().Integer(int64(r.count)), 0)
+		count := widget.NewLabel(widget.TextFace{Font: font, Px: small}, i18n.Shell().Integer(int64(r.count)), 0)
 		count.AddClass("mail-thread-count", css.Caption, css.Numeric)
 		top.AppendAligned(count, false, widget.AlignCenter)
 		parts = append(parts, locale.T().Get("mail-thread-count", i18n.Int("count", int64(r.count))))
 	}
 	top.AppendAligned(date, false, widget.AlignCenter)
-	subj := widget.NewLabel(font, body, what, 0)
+	subj := widget.NewLabel(widget.TextFace{Font: font, Px: body}, what, 0)
 	subj.SetEllipsize(widget.EllipsizeEnd)
-	snippet := widget.NewLabel(font, small, r.Snippet, 0)
+	snippet := widget.NewLabel(widget.TextFace{Font: font, Px: small}, r.Snippet, 0)
 	snippet.SetEllipsize(widget.EllipsizeEnd)
 	snippet.AddClass(css.Caption, css.DimLabel)
 	box := widget.NewBox(widget.Column, th.Spacing/4, 0)

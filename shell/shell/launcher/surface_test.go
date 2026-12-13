@@ -1035,7 +1035,7 @@ func TestMessageLineKeepsItsPadding(t *testing.T) {
 	cfg := config.Defaults()
 	v.root.AttachStylesheet(widget.NewStylesheet(styling.BundleCSS(cfg, cfg.Styling.ActivePalette(), styling.Default()), 200))
 	layout(v.root, 600, 400)
-	bare := widget.NewRichLabel(h.s.d.Font, launcherview.FontPx(), v.Message.Markup(), 0)
+	bare := widget.NewRichLabel(widget.TextFace{Font: h.s.d.Font, Px: launcherview.FontPx()}, v.Message.Markup(), 0)
 	natural := widget.SizeWithinAsChild(bare, widget.Size{W: 600, H: 400})
 	got := widget.SizeWithinAsChild(v.Message, widget.Size{W: 600, H: 400})
 	if got.W <= natural.W || got.H <= natural.H {

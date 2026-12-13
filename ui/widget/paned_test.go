@@ -286,7 +286,7 @@ func TestPanedPaintsItsPanes(t *testing.T) {
 func TestButtonContentRestylesWithItsButton(t *testing.T) {
 	loadCSS(t, `.b { color: #ff0000; } .b.hot { color: #00ff00; }`)
 	face := testFace(t)
-	label := NewLabel(face, 12, "x", 0)
+	label := NewLabel(TextFace{Font: face, Px: 12}, "x", 0)
 	type wrapped struct{ *Button }
 	btn := wrapped{NewButton(label, 0, 0)}
 	btn.AddClass("b")

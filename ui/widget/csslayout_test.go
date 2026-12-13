@@ -871,11 +871,11 @@ func TestHiddenWidgetsTakeNoFocus(t *testing.T) {
 func TestOnlyAQueryContainerResizeRestyles(t *testing.T) {
 	loadCSS(t, `.q { container-type: inline-size; } @container (min-width: 100px) { .x { color: #ff0000; } }`)
 	face := testFace(t)
-	other := NewLabel(face, 14, "elsewhere", 0)
+	other := NewLabel(TextFace{Font: face, Px: 14}, "elsewhere", 0)
 	settle(t, other, 200, 20)
 	CollectDamage(other)
 	plain := newStub(10, 10)
-	inside := NewLabel(face, 14, "inside", 0)
+	inside := NewLabel(TextFace{Font: face, Px: 14}, "inside", 0)
 	inside.AddClass("x")
 	query := NewBox(Column, 0, 0).Append(inside, false)
 	query.AddClass("q")

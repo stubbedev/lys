@@ -41,7 +41,7 @@ func touchFixture(root Widget, owner anim.Owner) *TouchTracker {
 // a cancelled contact never clicks.
 func TestTouchTapAndCancel(t *testing.T) {
 	face := goldenFace(t)
-	b := NewButton(NewLabel(face, 14, "Tap", DarkTheme().Text), 8, 4)
+	b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Tap", DarkTheme().Text), 8, 4)
 	clicks := 0
 	b.OnClick = func() { clicks++ }
 	tr := touchFixture(b, anim.NewClock(time.Now))
@@ -152,7 +152,7 @@ func TestTouchTwoFingerScroll(t *testing.T) {
 // A touchpad swipe pans a carousel and snaps.
 func TestCarouselSwipe(t *testing.T) {
 	face := goldenFace(t)
-	car := NewCarousel(face, 14)
+	car := NewCarousel(TextFace{Font: face, Px: 14})
 	for range 3 {
 		car.Append(NewSpacer(200, 100))
 	}
@@ -171,7 +171,7 @@ func TestCarouselSwipe(t *testing.T) {
 func TestATouchDownAllocatesNothing(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	c := pinAnimClock(t)
-	b := NewButton(NewLabel(goldenFace(t), 14, "Tap", DarkTheme().Text), 8, 4)
+	b := NewButton(NewLabel(TextFace{Font: goldenFace(t), Px: 14}, "Tap", DarkTheme().Text), 8, 4)
 	c.host(t, b)
 	tr := touchFixture(b, c.clock)
 	tap := func() {

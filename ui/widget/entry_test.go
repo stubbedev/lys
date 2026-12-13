@@ -8,7 +8,7 @@ import (
 
 func TestEntryClickToCaret(t *testing.T) {
 	face := entryFace(t)
-	e := NewEntry(face, 13, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	e.SetText("hello")
 	SizeWithin(e, Size{W: 200, H: 100})
 	e.Arrange(render.Rect{X: 0, Y: 0, W: 200, H: 30})
@@ -49,7 +49,7 @@ func TestEntryClickToCaret(t *testing.T) {
 func TestEntryOnChanged(t *testing.T) {
 	seen := ""
 	fired := 0
-	e := NewEntry(testFace(t), 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: testFace(t), Px: 14}, render.RGB(255, 255, 255))
 	e.OnChanged = func(s string) { fired++; seen = s }
 
 	t.Run("typing fires with the new contents", func(t *testing.T) {
@@ -92,10 +92,10 @@ func TestEntryOnChanged(t *testing.T) {
 // than the field.
 func TestAnEntryGivenTextBeforeLayoutStylesNothing(t *testing.T) {
 	face := entryFace(t)
-	e := NewEntry(face, 13, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	e.SetTrailingIcon("edit-clear-symbolic", 13, func() {})
 	e.SetText("a text far wider than the field it is shown in")
-	spin := NewSpinButton(face, 13, render.RGB(255, 255, 255), 0, 1000, 1, 2)
+	spin := NewSpinButton(TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255), 0, 1000, 1, 2)
 	spin.SetValue(512)
 	for _, w := range []Widget{e, spin} {
 		if got := RestyleCount(w); got != 0 {

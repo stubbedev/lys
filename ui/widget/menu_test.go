@@ -11,7 +11,7 @@ import (
 func TestMenu(t *testing.T) {
 	face := entryFace(t)
 	clicked := ""
-	menu := NewMenu(face, 14,
+	menu := NewMenu(TextFace{Font: face, Px: 14},
 		MenuItem{Label: "Cut", OnClick: func() { clicked = "cut" }},
 		MenuItem{Label: "Copy", OnClick: func() { clicked = "copy" }},
 		MenuItem{Label: "Disabled"},
@@ -89,7 +89,7 @@ func TestMenu(t *testing.T) {
 // label in the row's color.
 func TestMenuPopoverNodes(t *testing.T) {
 	loadCSS(t, `popover.menu { background-color: #010203; } popover.menu > contents { padding: 7; } popover.menu > contents modelbutton { color: #0a0b0c; } popover.menu > contents modelbutton:hover { background-color: #0d0e0f; } popover.menu > contents modelbutton:checked { color: #112233; } popover.menu > contents modelbutton:disabled { color: #445566; }`)
-	m := NewMenu(testFace(t), 13,
+	m := NewMenu(TextFace{Font: testFace(t), Px: 13},
 		MenuItem{Label: "one", OnClick: func() {}},
 		MenuItem{Label: "two"},
 		MenuItem{Label: "check", Kind: ItemCheck, Checked: true, OnClick: func() {}},
@@ -132,7 +132,7 @@ func TestMenuPopoverNodes(t *testing.T) {
 // gutter a compositor reports when the popup maps under a resting
 // cursor - and yields once the pointer selects a row.
 func TestMenuKeyboardHighlightSurvivesStrayPointer(t *testing.T) {
-	m := NewMenu(testFace(t), 13, MenuItem{Label: "a", OnClick: func() {}}, MenuItem{Label: "b", OnClick: func() {}})
+	m := NewMenu(TextFace{Font: testFace(t), Px: 13}, MenuItem{Label: "a", OnClick: func() {}}, MenuItem{Label: "b", OnClick: func() {}})
 	SizeWithin(m, Size{W: 200, H: 200})
 	m.Arrange(render.Rect{W: 200, H: 200})
 	m.KeyAction(KeyDown, 0)

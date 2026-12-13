@@ -751,7 +751,7 @@ func newNetActive(v *networkView) *netActive {
 }
 
 func (v *networkView) statusLabel() *widget.Label {
-	l := widget.NewLabel(v.font, v.px, i18n.T("dropdown-network-connected"), 0)
+	l := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("dropdown-network-connected"), 0)
 	l.AddClass("network-connection-status", css.Caption, css.DimLabel)
 	return l
 }
@@ -773,13 +773,13 @@ func (v *networkView) primaryText(text, class string, onClick func()) *widget.Bu
 }
 
 func (v *networkView) buttonLabel(text string) *widget.Label {
-	return widget.NewLabel(v.font, v.px, text, 0)
+	return widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, text, 0)
 }
 
 // errorLabel is a form's error line: wrapped, in lys-ui's error color,
 // hidden until there is something to say.
 func (v *networkView) errorLabel() *widget.Label {
-	l := widget.NewLabel(v.font, v.px, "", 0)
+	l := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, "", 0)
 	l.AddClass(css.Error)
 	l.SetWrap(true)
 	l.SetVisible(false)
@@ -1012,7 +1012,7 @@ func newNetSecretForm(font render.Font, px float64, agent secretAgent, keys form
 	f := &netSecretForm{font: font, px: px, agent: agent, keys: keys}
 	f.formCard = newFormCard(font, px, config.IconChoice{Name: "ld-lock-symbolic"}, cardAction{label: i18n.T("dropdown-network-cancel"), run: f.cancel}, "network-password-card", "network-secret-card")
 	f.head.SetDescription(i18n.T("dropdown-network-secret-title"))
-	f.message = widget.NewLabel(font, px, "", 0)
+	f.message = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	f.message.AddClass("network-secret-message", css.DimLabel)
 	f.message.SetWrap(true)
 	// The challenge must not drive the popover's width.
@@ -1021,8 +1021,8 @@ func newNetSecretForm(font render.Font, px float64, agent secretAgent, keys form
 	f.fields = widget.NewBox(widget.Column, widget.Current().Spacing, 0)
 	f.body.Append(f.fields, false)
 	f.body.Append(formActions(
-		dropdownButton(widget.NewLabel(font, px, i18n.T("dropdown-network-cancel"), 0), f.cancel, "network-password-cancel", css.Outline),
-		dropdownButton(widget.NewLabel(font, px, i18n.T("dropdown-network-secret-submit"), 0), f.submit, "network-password-connect", css.SuggestedAction),
+		dropdownButton(widget.NewLabel(widget.TextFace{Font: font, Px: px}, i18n.T("dropdown-network-cancel"), 0), f.cancel, "network-password-cancel", css.Outline),
+		dropdownButton(widget.NewLabel(widget.TextFace{Font: font, Px: px}, i18n.T("dropdown-network-secret-submit"), 0), f.submit, "network-password-connect", css.SuggestedAction),
 	), false)
 	f.SetVisible(false)
 	return f
@@ -1088,7 +1088,7 @@ func (f *netSecretForm) apply(req *secrets.Request) {
 		if field.Secret {
 			entry = newSecretEntry(f.font, f.px).entry
 		} else {
-			entry = widget.NewEntry(f.font, f.px, 0)
+			entry = widget.NewEntry(widget.TextFace{Font: f.font, Px: f.px}, 0)
 		}
 		entry.AddClass("network-password-input")
 		f.fields.Append(widget.NewField(f.font, secretFieldLabel(field), entry), false)

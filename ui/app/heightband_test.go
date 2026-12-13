@@ -29,7 +29,7 @@ func TestABoxWhoseHeightChangesRepaintsItsBottomBand(t *testing.T) {
 			panel := widget.NewBox(widget.Column, 4, 8)
 			panel.AddClass("panel")
 			for i := range 6 {
-				panel.Append(widget.NewLabel(face, 14, fmt.Sprintf("row %d", i), 0), false)
+				panel.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d", i), 0), false)
 			}
 			root := &placesPanel{panel: panel, h: 600}
 			root.AttachStylesheet(widget.NewStylesheet(".panel { "+c.bg+" border: 1px solid #505868; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }", 0))

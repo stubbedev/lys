@@ -17,7 +17,7 @@ func TestBackdropFilterUnderPartialDamage(t *testing.T) {
 	loadCSS(t, `.frost { background-color: rgba(255,255,255,0.3); backdrop-filter: blur(6px) saturate(1.5); border-radius: 12px; }`)
 	const w, h = 220, 120
 	build := func(text string) (Widget, *Label) {
-		lbl := NewLabel(face, 14, text, render.RGB(0xe0, 0x55, 0x61))
+		lbl := NewLabel(TextFace{Font: face, Px: 14}, text, render.RGB(0xe0, 0x55, 0x61))
 		backdrop := NewBox(Column, 0, 8)
 		backdrop.Append(lbl, false)
 		card := NewBox(Column, 0, 0)

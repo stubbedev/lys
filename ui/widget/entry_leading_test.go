@@ -12,7 +12,7 @@ import (
 func TestEntryLeadingIcon(t *testing.T) {
 	loadCSS(t, `entry { padding: 4; } entry > image { color: #010203; min-width: 12; min-height: 12; }`)
 	clicked := 0
-	e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 	e.SetLeadingIcon("tb-key-symbolic", 14, func() { clicked++ })
 	arrangeTree(t, e, 200, 32)
 	if e.LeadingIcon() == nil || e.TrailingIcon() != nil {
@@ -22,7 +22,7 @@ func TestEntryLeadingIcon(t *testing.T) {
 	if lr.Empty() || lr.X < e.Bounds().X || lr.X > e.Bounds().X+e.Bounds().W/2 {
 		t.Errorf("leading icon at %v, want inside the field's start half", lr)
 	}
-	plain := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+	plain := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 	arrangeTree(t, plain, 200, 32)
 	if got := plain.contentRect().W - e.contentRect().W; got < 12 {
 		t.Errorf("the leading icon only took %d px from the text area, want at least the icon's 12", got)
@@ -38,14 +38,14 @@ func TestEntryLeadingIcon(t *testing.T) {
 
 // Clearing the leading icon gives the width back and drops the child.
 func TestEntryLeadingIconClears(t *testing.T) {
-	e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 	e.SetLeadingIcon("tb-key-symbolic", 14, nil)
 	e.SetLeadingIcon("", 14, nil)
 	if e.LeadingIcon() != nil || len(styleKids(e)) != 1 {
 		t.Fatal("a cleared leading icon stayed")
 	}
 	arrangeTree(t, e, 200, 32)
-	plain := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+	plain := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 	arrangeTree(t, plain, 200, 32)
 	if e.contentRect().W != plain.contentRect().W {
 		t.Errorf("cleared leading icon still takes width: %d vs %d", e.contentRect().W, plain.contentRect().W)
@@ -54,7 +54,7 @@ func TestEntryLeadingIconClears(t *testing.T) {
 
 // The leading icon sits before the text area, never over it.
 func TestEntryLeadingIconClearsText(t *testing.T) {
-	e := NewEntry(goldenFace(t), 14, DarkTheme().Text)
+	e := NewEntry(TextFace{Font: goldenFace(t), Px: 14}, DarkTheme().Text)
 	e.SetLeadingIcon("system-search-symbolic", 14, nil)
 	e.SetText("query")
 	SizeWithin(e, Size{W: 200, H: 40})

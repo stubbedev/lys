@@ -18,7 +18,7 @@ import (
 // once the field loses focus (#387).
 func TestCaretBlinks(t *testing.T) {
 	clock := pinAnimClock(t)
-	e := NewEntry(testFace(t), 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: testFace(t), Px: 14}, render.RGB(255, 255, 255))
 	e.SetText("hello")
 	other := newFocusTarget()
 	root := NewBox(Column, 0, 0)
@@ -80,7 +80,7 @@ func TestCaretBlinks(t *testing.T) {
 
 // Reduced motion keeps the caret solid.
 func TestCaretDoesNotBlinkUnderReducedMotion(t *testing.T) {
-	e := NewEntry(testFace(t), 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: testFace(t), Px: 14}, render.RGB(255, 255, 255))
 	root := NewBox(Column, 0, 0)
 	root.Append(e, false)
 	t.Cleanup(Host(root, motionClock(anim.MotionReduced)))
@@ -98,7 +98,7 @@ func TestCaretDoesNotBlinkUnderReducedMotion(t *testing.T) {
 // is, nothing more; a drag repaints the rows its selection covers
 // (#400).
 func TestTextAreaClickRepaintsTheCaret(t *testing.T) {
-	ta := NewTextArea(testFace(t), 14, render.RGB(255, 255, 255))
+	ta := NewTextArea(TextFace{Font: testFace(t), Px: 14}, render.RGB(255, 255, 255))
 	lines := make([]string, 30)
 	for i := range lines {
 		lines[i] = "a line of text in the area"
@@ -137,8 +137,8 @@ func TestTextAreaClickRepaintsTheCaret(t *testing.T) {
 func TestDetachingATreeStopsItsCaret(t *testing.T) {
 	c := pinAnimClock(t)
 	for name, field := range map[string]Widget{
-		"entry":    NewEntry(testFace(t), 14, render.RGB(255, 255, 255)),
-		"textarea": NewTextArea(testFace(t), 14, render.RGB(255, 255, 255)),
+		"entry":    NewEntry(TextFace{Font: testFace(t), Px: 14}, render.RGB(255, 255, 255)),
+		"textarea": NewTextArea(TextFace{Font: testFace(t), Px: 14}, render.RGB(255, 255, 255)),
 	} {
 		root := NewBox(Column, 0, 0)
 		root.Append(NewBox(Column, 0, 0).Append(field, false), false)
@@ -161,7 +161,7 @@ func TestDetachingATreeStopsItsCaret(t *testing.T) {
 
 func TestTypingMovesTheNextFlipAndLaunchesNothing(t *testing.T) {
 	clock := pinAnimClock(t)
-	e := NewEntry(testFace(t), 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: testFace(t), Px: 14}, render.RGB(255, 255, 255))
 	e.SetText("hello")
 	root := NewBox(Column, 0, 0).Append(e, false)
 	clock.host(t, root)

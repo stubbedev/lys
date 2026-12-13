@@ -252,7 +252,7 @@ func (p *networkPanel) hiddenForm() widget.Widget {
 			labels[i] = t.Get("settings-wifi-security-none")
 		}
 	}
-	security := widget.NewDropdown(p.k.face, p.k.textPx(), labels, 0)
+	security := widget.NewDropdown(widget.TextFace{Font: p.k.face, Px: p.k.textPx()}, labels, 0)
 	security.SetAccessibleName(t.Get("settings-wifi-security"))
 	password := p.k.entry()
 	password.SetEcho(widget.EchoPassword)

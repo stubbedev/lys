@@ -141,11 +141,11 @@ func BenchmarkStyledWidgetsBuiltBeforeTheirTree(b *testing.B) {
 		col := NewBox(Column, 4, 0)
 		col.AddClass("toolbar")
 		for i := range 40 {
-			lbl := NewLabel(face, 14, "row", 0)
+			lbl := NewLabel(TextFace{Font: face, Px: 14}, "row", 0)
 			if i%3 == 0 {
 				lbl.AddClass("status")
 			}
-			btn := NewButton(NewLabel(face, 14, "go", 0), 4, 0)
+			btn := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "go", 0), 4, 0)
 			btn.AddClass("primary")
 			row := NewBox(Row, 4, 0)
 			row.Append(lbl, true)

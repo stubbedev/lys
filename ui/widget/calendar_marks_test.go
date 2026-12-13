@@ -13,7 +13,7 @@ import (
 func TestCalendarMarksAndDetail(t *testing.T) {
 	face := chromeFace(t)
 	day := func(d int) Date { return Date{2026, time.September, d} }
-	c := NewCalendar(face, 13, Date{}, day(14))
+	c := NewCalendar(TextFace{Font: face, Px: 13}, Date{}, day(14))
 	c.MarkDay(day(3))
 	c.MarkDay(day(20))
 	c.UnmarkDay(day(20))
@@ -49,7 +49,7 @@ func TestGoldenCalendarMarks(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
 	day := func(d int) Date { return Date{2026, time.September, d} }
-	cal := NewCalendar(face, 13, day(3), day(14))
+	cal := NewCalendar(TextFace{Font: face, Px: 13}, day(3), day(14))
 	for _, d := range []int{8, 14, 22} {
 		cal.MarkDay(day(d))
 	}
@@ -58,7 +58,7 @@ func TestGoldenCalendarMarks(t *testing.T) {
 
 func TestCalendarOnMonthFollowsTheView(t *testing.T) {
 	day := func(m time.Month, d int) Date { return Date{2026, m, d} }
-	c := NewCalendar(chromeFace(t), 13, Date{}, day(time.September, 14))
+	c := NewCalendar(TextFace{Font: chromeFace(t), Px: 13}, Date{}, day(time.September, 14))
 	var months []Date
 	c.OnMonth = func(first Date) { months = append(months, first) }
 

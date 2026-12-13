@@ -39,7 +39,7 @@ func TestRadioCheckButtons(t *testing.T) {
 func TestToggleButton(t *testing.T) {
 	face := chromeFace(t)
 	th := DarkTheme()
-	free := NewToggleButton(NewLabel(face, 14, "Bold", th.Text), 6, 4)
+	free := NewToggleButton(NewLabel(TextFace{Font: face, Px: 14}, "Bold", th.Text), 6, 4)
 	var flips []bool
 	free.OnToggled = func(on bool) { flips = append(flips, on) }
 	free.ClickAt(Point{})
@@ -48,8 +48,8 @@ func TestToggleButton(t *testing.T) {
 		t.Errorf("free toggle: active=%v flips=%v", free.Active(), flips)
 	}
 
-	left := NewToggleButton(NewLabel(face, 14, "L", th.Text), 6, 4)
-	right := NewToggleButton(NewLabel(face, 14, "R", th.Text), 6, 4)
+	left := NewToggleButton(NewLabel(TextFace{Font: face, Px: 14}, "L", th.Text), 6, 4)
+	right := NewToggleButton(NewLabel(TextFace{Font: face, Px: 14}, "R", th.Text), 6, 4)
 	right.SetGroup(left)
 	left.ClickAt(Point{})
 	right.ClickAt(Point{})
@@ -93,7 +93,7 @@ func TestToggleButtonCheckedFillAndA11y(t *testing.T) {
 		o := 15*stride + 2*4
 		return render.RGB(data[o+2], data[o+1], data[o])
 	}
-	tg := NewToggleButton(NewLabel(face, 14, "", th.Text), 6, 0)
+	tg := NewToggleButton(NewLabel(TextFace{Font: face, Px: 14}, "", th.Text), 6, 0)
 	if got := paintAt(tg); got != th.Surface {
 		t.Errorf("inactive fill %#08x, want the surface %#08x", got, th.Surface)
 	}

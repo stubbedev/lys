@@ -203,7 +203,7 @@ func (s *mailServers) newForm(editing *account.Account) *mailServerForm {
 		for i, sec := range securities {
 			items[i] = widget.DropdownItem[security.Security]{Label: t.Get("settings-mail-server-security-" + string(sec)), Value: sec}
 		}
-		sf.security = widget.NewDropdownOf(k.face, k.textPx(), items, 0)
+		sf.security = widget.NewDropdownOf(widget.TextFace{Font: k.face, Px: k.textPx()}, items, 0)
 		sf.security.SetAccessibleName(t.Get(prefix + "-security"))
 		rows.Append(dialogField(k.row(t.Get(prefix+"-security"), ""), sf.security))
 		return sf
@@ -215,7 +215,7 @@ func (s *mailServers) newForm(editing *account.Account) *mailServerForm {
 	for _, p := range oauth.All() {
 		auths = append(auths, widget.DropdownItem[string]{Label: p.Title, Value: p.Name})
 	}
-	f.auth = widget.NewDropdownOf(k.face, k.textPx(), auths, 0)
+	f.auth = widget.NewDropdownOf(widget.TextFace{Font: k.face, Px: k.textPx()}, auths, 0)
 	f.auth.SetAccessibleName(t.Get("settings-mail-server-auth"))
 	rows.Append(dialogField(k.row(t.Get("settings-mail-server-auth"), ""), f.auth))
 	f.imap = server("settings-mail-server-imap")

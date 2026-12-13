@@ -21,12 +21,12 @@ func TestALabelTickRepaintsTheGlyphsThatChanged(t *testing.T) {
 		t.Skip(err)
 	}
 	for _, frac := range []uint32{120, 180} {
-		clock := widget.NewLabel(face, 40, "12:58", 0)
+		clock := widget.NewLabel(widget.TextFace{Font: face, Px: 40}, "12:58", 0)
 		clock.SetAlignment(render.AlignCenter)
-		count := widget.NewLabel(face, 14, "7 items", 0)
-		pct := widget.NewLabel(face, 14, "9%", 0)
+		count := widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "7 items", 0)
+		pct := widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "9%", 0)
 		pct.SetAlignment(render.AlignEnd)
-		media := widget.NewLabel(face, 14, "0:58 / 3:20", 0)
+		media := widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "0:58 / 3:20", 0)
 		root := widget.NewBox(widget.Column, 4, 8).Append(clock, false).Append(count, false).Append(pct, false).Append(media, false)
 		h := newPaintHarness(root, 400, 200)
 		h.wnd.frac120 = frac

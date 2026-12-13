@@ -61,13 +61,13 @@ func hooksOf(t *testing.T, a *Application) widgetHooks {
 	}
 	frames := media.NewStream(a, yuv, "hooks")
 	t.Cleanup(frames.Close)
-	painted := widget.NewVideo(testFace(t), 13, frames)
+	painted := widget.NewVideo(widget.TextFace{Font: testFace(t), Px: 13}, frames)
 	painted.Arrange(box)
 	got.videoHost = painted.OffloadErr() == nil
 
 	textures := media.NewStream(a, media.Textures(UndecodedTextures{}), "hooks")
 	t.Cleanup(textures.Close)
-	widget.NewVideo(testFace(t), 13, textures).Arrange(box)
+	widget.NewVideo(widget.TextFace{Font: testFace(t), Px: 13}, textures).Arrange(box)
 	got.textureHost = textures.Err() == nil
 	return got
 }

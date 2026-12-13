@@ -59,7 +59,7 @@ func (s *sensor) Init(cx *component.Context[msg, struct{}]) widget.Widget {
 	})
 
 	return ui.Mount(cx, s.env, ui.Column(
-		ui.Label("").Font(nil, 18).WatchText(func() string {
+		ui.Label("").Font(widget.TextFace{Font: nil, Px: 18}).WatchText(func() string {
 			if s.reading == 0 {
 				return "sensor: -- mV"
 			}
@@ -71,7 +71,7 @@ func (s *sensor) Init(cx *component.Context[msg, struct{}]) widget.Widget {
 			}
 			return fmt.Sprintf("every: %d s on the loop goroutine", s.ticks)
 		}),
-		ui.Label("a spawned command feeds the top label; Escape quits").Font(nil, 12).Ink(widget.Current().TextMuted),
+		ui.Label("a spawned command feeds the top label; Escape quits").Font(widget.TextFace{Font: nil, Px: 12}).Ink(widget.Current().TextMuted),
 	).Spacing(10).Padding(render.UniformInsets(16)))
 }
 

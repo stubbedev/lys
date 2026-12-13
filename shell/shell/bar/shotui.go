@@ -232,7 +232,7 @@ func (u *shotUI) working(cancel func()) func() {
 	opened := make(chan *app.LayerWindow, 1)
 	u.app.Invoke(func() {
 		sizes := shotSizesOf(u.current().Styling)
-		label := widget.NewLabel(u.font, sizes.textPx, i18n.T("screenshot-reading-text"), 0)
+		label := widget.NewLabel(widget.TextFace{Font: u.font, Px: sizes.textPx}, i18n.T("screenshot-reading-text"), 0)
 		box := widget.NewBox(widget.Row, 0, sizes.padding)
 		box.SetElement("item")
 		box.Append(label, false)

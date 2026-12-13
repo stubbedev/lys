@@ -79,8 +79,8 @@ func TestRichLabelMeasure(t *testing.T) {
 	con := Size{W: 500, H: 100}
 
 	t.Run("plain markup measures like a Label", func(t *testing.T) {
-		plain := SizeWithin(NewLabel(face, richPx, "hello world", render.RGB(255, 255, 255)), con)
-		rich := SizeWithin(NewRichLabel(face, richPx, "hello world", render.RGB(255, 255, 255)), con)
+		plain := SizeWithin(NewLabel(TextFace{Font: face, Px: richPx}, "hello world", render.RGB(255, 255, 255)), con)
+		rich := SizeWithin(NewRichLabel(TextFace{Font: face, Px: richPx}, "hello world", render.RGB(255, 255, 255)), con)
 		if rich.W != plain.W || rich.H != plain.H {
 			t.Errorf("rich %v != plain label %v", rich, plain)
 		}
@@ -89,8 +89,8 @@ func TestRichLabelMeasure(t *testing.T) {
 	t.Run("downgraded bold measures like plain", func(t *testing.T) {
 		// The documented downgrade: without variants, <b> renders with
 		// the base face and cannot change the metrics.
-		plain := SizeWithin(NewLabel(face, richPx, "hello world", render.RGB(255, 255, 255)), con)
-		rich := SizeWithin(NewRichLabel(face, richPx, "<b>hello</b> world", render.RGB(255, 255, 255)), con)
+		plain := SizeWithin(NewLabel(TextFace{Font: face, Px: richPx}, "hello world", render.RGB(255, 255, 255)), con)
+		rich := SizeWithin(NewRichLabel(TextFace{Font: face, Px: richPx}, "<b>hello</b> world", render.RGB(255, 255, 255)), con)
 		if rich.W != plain.W || rich.H != plain.H {
 			t.Errorf("downgraded rich %v != plain %v", rich, plain)
 		}
@@ -98,7 +98,7 @@ func TestRichLabelMeasure(t *testing.T) {
 
 	t.Run("styled runs shape with their variant face", func(t *testing.T) {
 		bold := boldFace(t)
-		l := NewRichLabel(face, richPx, "ab<b>cd</b>", render.RGB(255, 255, 255))
+		l := NewRichLabel(TextFace{Font: face, Px: richPx}, "ab<b>cd</b>", render.RGB(255, 255, 255))
 		l.SetVariants(func(b, i bool) *render.Typeface {
 			if b {
 				return bold
@@ -112,8 +112,8 @@ func TestRichLabelMeasure(t *testing.T) {
 	})
 
 	t.Run("empty markup keeps the font line height", func(t *testing.T) {
-		plain := SizeWithin(NewLabel(face, richPx, "", render.RGB(255, 255, 255)), con)
-		rich := SizeWithin(NewRichLabel(face, richPx, "", render.RGB(255, 255, 255)), con)
+		plain := SizeWithin(NewLabel(TextFace{Font: face, Px: richPx}, "", render.RGB(255, 255, 255)), con)
+		rich := SizeWithin(NewRichLabel(TextFace{Font: face, Px: richPx}, "", render.RGB(255, 255, 255)), con)
 		if rich.W != 0 || rich.H != plain.H {
 			t.Errorf("empty rich = %v, want width 0 and the label height %v", rich, plain)
 		}
@@ -125,7 +125,7 @@ func TestRichLabelMeasure(t *testing.T) {
 // exactly where the pieces shape on their own.
 func TestRichLabelRunSplitting(t *testing.T) {
 	face := testFace(t)
-	l := NewRichLabel(face, richPx, "ab<b>cd</b>ef", render.RGB(255, 255, 255))
+	l := NewRichLabel(TextFace{Font: face, Px: richPx}, "ab<b>cd</b>ef", render.RGB(255, 255, 255))
 	con := Size{W: 500, H: 100}
 	SizeWithin(l, con)
 	l.Arrange(render.Rect{X: 4, Y: 2, W: l.natural.W, H: l.natural.H})
@@ -169,7 +169,7 @@ func TestRichLabelRunSplitting(t *testing.T) {
 // monotone across the run boundary.
 func TestRichLabelClustersAcrossRuns(t *testing.T) {
 	face := testFace(t)
-	l := NewRichLabel(face, richPx, "a\u0301<b>b</b>", render.RGB(255, 255, 255))
+	l := NewRichLabel(TextFace{Font: face, Px: richPx}, "a\u0301<b>b</b>", render.RGB(255, 255, 255))
 	con := Size{W: 500, H: 100}
 	SizeWithin(l, con)
 	l.Arrange(render.Rect{X: 0, Y: 0, W: l.natural.W, H: l.natural.H})
@@ -209,7 +209,7 @@ func TestRichLabelMixedMetrics(t *testing.T) {
 		t.Fatalf("tall face line height %d did not exceed %d", tallSh.LineHeight(), reg.LineHeight())
 	}
 
-	l := NewRichLabel(face, richPx, "<b>yg</b>yg", render.RGB(255, 255, 255))
+	l := NewRichLabel(TextFace{Font: face, Px: richPx}, "<b>yg</b>yg", render.RGB(255, 255, 255))
 	l.SetVariants(func(b, i bool) *render.Typeface {
 		if b {
 			return tall
@@ -221,7 +221,7 @@ func TestRichLabelMixedMetrics(t *testing.T) {
 	if got.H != wantH {
 		t.Errorf("mixed line height = %d, want max over runs %d", got.H, wantH)
 	}
-	if single := SizeWithin(NewLabel(face, richPx, "yg yg", render.RGB(255, 255, 255)), con); got.H <= single.H {
+	if single := SizeWithin(NewLabel(TextFace{Font: face, Px: richPx}, "yg yg", render.RGB(255, 255, 255)), con); got.H <= single.H {
 		t.Errorf("mixed height %d did not exceed the single-face height %d", got.H, single.H)
 	}
 	if sum := reg.LineHeight() + tallSh.LineHeight(); got.H >= sum {
@@ -261,7 +261,7 @@ func TestRichLabelMalformedRendersLiterally(t *testing.T) {
 	face := testFace(t)
 	con := Size{W: 500, H: 100}
 	for _, in := range []string{"<b>hi", "a < b & c", "&nbsp;", "<b><i>deep</b>"} {
-		l := NewRichLabel(face, richPx, in, render.RGB(255, 255, 255))
+		l := NewRichLabel(TextFace{Font: face, Px: richPx}, in, render.RGB(255, 255, 255))
 		if got := l.Text(); got != in {
 			t.Errorf("Text() = %q, want the literal input %q", got, in)
 		}
@@ -280,7 +280,7 @@ func TestRichLabelMalformedRendersLiterally(t *testing.T) {
 // full line box, and stay inside the aligned line.
 func TestRichLabelSelectionBands(t *testing.T) {
 	face := testFace(t)
-	l := NewRichLabel(face, richPx, "ab<b>cd</b>ef", render.RGB(255, 255, 255))
+	l := NewRichLabel(TextFace{Font: face, Px: richPx}, "ab<b>cd</b>ef", render.RGB(255, 255, 255))
 	con := Size{W: 500, H: 100}
 	size := SizeWithin(l, con)
 	box := render.Rect{X: 40, Y: 7, W: l.natural.W + 12, H: size.H}
@@ -349,7 +349,7 @@ func TestRichLabelSelectionPaint(t *testing.T) {
 	data := make([]byte, stride*32)
 	cv := render.New(data, stride, 200, 32)
 
-	l := NewRichLabel(face, richPx, "selected", render.RGB(255, 255, 255))
+	l := NewRichLabel(TextFace{Font: face, Px: richPx}, "selected", render.RGB(255, 255, 255))
 	con := Size{W: 500, H: 100}
 	size := SizeWithin(l, con)
 	l.Arrange(render.Rect{X: 3, Y: 2, W: size.W, H: size.H})
@@ -402,7 +402,7 @@ func countInk(data []byte, stride, w, h int) int {
 func TestRichLabelDamage(t *testing.T) {
 	face := testFace(t)
 	con := Size{W: 500, H: 100}
-	l := NewRichLabel(face, richPx, "before", Current().Text)
+	l := NewRichLabel(TextFace{Font: face, Px: richPx}, "before", Current().Text)
 	root := NewBox(Column, 4, 0).Append(l, false)
 	SizeWithin(root, con)
 	root.Arrange(render.Rect{X: 0, Y: 0, W: 200, H: 60})
@@ -434,7 +434,7 @@ func TestRichLabelDamage(t *testing.T) {
 func TestRichLabelLinks(t *testing.T) {
 	face := testFace(t)
 	con := Size{W: 500, H: 100}
-	l := NewRichLabel(face, richPx, `see <a href="https://example.com">here</a>!`, render.RGB(255, 255, 255))
+	l := NewRichLabel(TextFace{Font: face, Px: richPx}, `see <a href="https://example.com">here</a>!`, render.RGB(255, 255, 255))
 	size := SizeWithin(l, con)
 	l.Arrange(render.Rect{X: 10, Y: 5, W: size.W + 20, H: size.H})
 	_, baseline, ok := l.lineGeom()
@@ -483,7 +483,7 @@ func TestRichLabelLinks(t *testing.T) {
 
 func TestRichLabelA11yAndRole(t *testing.T) {
 	face := testFace(t)
-	l := NewRichLabel(face, richPx, "<b>hi</b>", render.RGB(255, 255, 255))
+	l := NewRichLabel(TextFace{Font: face, Px: richPx}, "<b>hi</b>", render.RGB(255, 255, 255))
 	if RoleOf(l) != RoleLabel {
 		t.Errorf("role = %v, want label", RoleOf(l))
 	}
@@ -499,7 +499,7 @@ func TestRichLabelDecorationRuns(t *testing.T) {
 	face := testFace(t)
 	white := render.RGB(255, 255, 255)
 	inkRows := func(markup string) map[int]bool {
-		l := NewRichLabel(face, richPx, markup, white)
+		l := NewRichLabel(TextFace{Font: face, Px: richPx}, markup, white)
 		size := SizeWithin(l, Size{W: 500, H: 100})
 		l.Arrange(render.Rect{W: size.W, H: size.H})
 		stride := render.Stride(size.W)
@@ -545,14 +545,14 @@ func TestRichLabelFollowsTheCSSFontSize(t *testing.T) {
 		arrangeTree(t, host, 600, 200)
 		return SizeWithin(w, Size{W: 600, H: 200})
 	}
-	plain := measure(NewRichLabel(face, 30, "Body text", 0))
-	if want := measure(NewLabel(face, 30, "Body text", 0)); plain != want {
+	plain := measure(NewRichLabel(TextFace{Font: face, Px: 30}, "Body text", 0))
+	if want := measure(NewLabel(TextFace{Font: face, Px: 30}, "Body text", 0)); plain != want {
 		t.Errorf("unstyled rich label %v, want the 30px label's %v", plain, want)
 	}
 	loadCSS(t, `.body { font-size: 12px; }`)
-	rich := NewRichLabel(face, 30, "Body text", 0)
+	rich := NewRichLabel(TextFace{Font: face, Px: 30}, "Body text", 0)
 	rich.AddClass("body")
-	label := NewLabel(face, 12, "Body text", 0)
+	label := NewLabel(TextFace{Font: face, Px: 12}, "Body text", 0)
 	if got, want := measure(rich), measure(label); got != want {
 		t.Errorf("rich label under font-size 12px %v, want the 12px label's %v", got, want)
 	}
@@ -576,14 +576,14 @@ func TestRichLabelCSSBox(t *testing.T) {
 		}
 		return -1
 	}
-	rl := NewRichLabel(face, 14, "Hello <b>x</b>", render.RGB(0xff, 0xff, 0xff))
+	rl := NewRichLabel(TextFace{Font: face, Px: 14}, "Hello <b>x</b>", render.RGB(0xff, 0xff, 0xff))
 	rl.AddClass("x")
-	l := NewLabel(face, 14, "Hello x", render.RGB(0xff, 0xff, 0xff))
+	l := NewLabel(TextFace{Font: face, Px: 14}, "Hello x", render.RGB(0xff, 0xff, 0xff))
 	l.AddClass("x")
 	if r, p := firstInk(rl), firstInk(l); r != p || r < 40 {
 		t.Errorf("rich label inks from x=%d, label from x=%d; want both inset by the 40px padding", r, p)
 	}
-	plain := NewRichLabel(face, 14, "Hello <b>x</b>", 0)
+	plain := NewRichLabel(TextFace{Font: face, Px: 14}, "Hello <b>x</b>", 0)
 	if got, want := naturalSize(rl).W, naturalSize(plain).W+80; got != want {
 		t.Errorf("padded rich label measures %d wide, want %d", got, want)
 	}

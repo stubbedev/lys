@@ -144,7 +144,7 @@ func (k *kit) linkButton(text string, onClick func()) *widget.Button {
 // contentButton is a button of role wearing lys-ui's icon-and-label
 // content, which it returns too so both can change in place.
 func (k *kit) contentButton(role buttonRole, icon, text string, onClick func()) (*widget.Button, *widget.ButtonContent) {
-	content := widget.NewButtonContent(k.face, k.textPx(), icon, text)
+	content := widget.NewButtonContent(widget.TextFace{Font: k.face, Px: k.textPx()}, icon, text)
 	return k.roleButton(role, content, onClick), content
 }
 

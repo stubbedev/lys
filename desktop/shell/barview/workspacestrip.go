@@ -126,7 +126,7 @@ func (s *WorkspaceStrip) measureCircle() int {
 }
 
 func (s *WorkspaceStrip) measureLabel(text string) widget.Size {
-	label := widget.NewLabel(s.face, s.sizes.label, text, 0)
+	label := widget.NewLabel(widget.TextFace{Font: s.face, Px: s.sizes.label}, text, 0)
 	width := label.Measure(widget.Row, widget.Unknown).Nat
 	return widget.Size{W: width, H: label.Measure(widget.Column, width).Nat}
 }
@@ -285,7 +285,7 @@ func (s *WorkspaceStrip) segmentContent(model WorkspaceButton, shown *segmentSho
 	if shown.showLabel || shown.showIcon || shown.showDivider {
 		identity := widget.NewBox(widget.Row, 0, 0)
 		if shown.showLabel {
-			label := widget.NewLabel(s.face, s.sizes.label, model.Label, 0)
+			label := widget.NewLabel(widget.TextFace{Font: s.face, Px: s.sizes.label}, model.Label, 0)
 			label.AddClass("workspace-label")
 			identity.Append(label, false)
 			fits = fits && s.measureLabel(model.Label).W <= s.circle
@@ -300,7 +300,7 @@ func (s *WorkspaceStrip) segmentContent(model WorkspaceButton, shown *segmentSho
 			identity.Append(icon, false)
 		}
 		if shown.showDivider {
-			divider := widget.NewLabel(s.face, s.sizes.label, cfg.Divider, 0)
+			divider := widget.NewLabel(widget.TextFace{Font: s.face, Px: s.sizes.label}, cfg.Divider, 0)
 			divider.AddClass("workspace-divider")
 			identity.Append(divider, false)
 		}

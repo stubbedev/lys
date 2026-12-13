@@ -154,7 +154,7 @@ func wholeSpin(lo, hi float64) spinRange { return spinRange{lo: lo, hi: hi, step
 
 // spinButton is a spin button over r.
 func (k *kit) spinButton(r spinRange) *widget.SpinButton {
-	return widget.NewSpinButton(k.face, k.textPx(), 0, r.lo, r.hi, r.step, r.digits)
+	return widget.NewSpinButton(widget.TextFace{Font: k.face, Px: k.textPx()}, 0, r.lo, r.hi, r.step, r.digits)
 }
 
 func newNumber(k *kit, s slot, r spinRange) *number {

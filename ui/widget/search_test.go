@@ -29,7 +29,7 @@ func searchFace(t *testing.T) render.Font {
 // text, an exact single match and an empty prefix never open.
 func TestEntryCompletionLifecycle(t *testing.T) {
 	face := searchFace(t)
-	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	hostStill(t, e)
 	all := []string{"apple", "apricot", "avocado"}
 	e.Completion = func(prefix string) []string {
@@ -105,7 +105,7 @@ var last string
 // only while the list is closed, and consuming stops the key.
 func TestEntryCompletionEscapeHook(t *testing.T) {
 	face := searchFace(t)
-	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	pressed := 0
 	e.SetText("start")
 	e.OnEscape = func() bool {
@@ -127,7 +127,7 @@ func TestEntryCompletionEscapeHook(t *testing.T) {
 // the list picks its row and never moves the caret.
 func TestEntryCompletionClickPick(t *testing.T) {
 	face := searchFace(t)
-	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	e.Completion = func(string) []string { return []string{"one", "two", "three"} }
 	e.SetText("t")
 	SizeWithin(e, Size{W: 200, H: 300})
@@ -150,7 +150,7 @@ func TestEntryCompletionClickPick(t *testing.T) {
 // signal firing once typing settles for its delay.
 func TestSearchEntry(t *testing.T) {
 	face := searchFace(t)
-	s := NewSearchEntry(face, 14, "find")
+	s := NewSearchEntry(TextFace{Font: face, Px: 14}, "find")
 	wait := hostSearch(t, s)
 	settle := func() { wait(searchDelay) }
 	if s.leading == nil {
@@ -203,7 +203,7 @@ func hostSearch(t *testing.T, s *SearchEntry) (wait func(d time.Duration)) {
 }
 
 func TestADelayedSearchWaitsItsDelayUnderInstantMotion(t *testing.T) {
-	s := NewSearchEntry(searchFace(t), 14, "find")
+	s := NewSearchEntry(TextFace{Font: searchFace(t), Px: 14}, "find")
 	wait := hostSearch(t, s)
 	s.AnimationClock().SetMotion(anim.MotionNone)
 	var seen []string
@@ -231,7 +231,7 @@ func TestADelayedSearchWaitsItsDelayUnderInstantMotion(t *testing.T) {
 }
 
 func TestZeroDelaySearchSettlesOncePerFrame(t *testing.T) {
-	s := NewSearchEntry(searchFace(t), 14, "find")
+	s := NewSearchEntry(TextFace{Font: searchFace(t), Px: 14}, "find")
 	s.SetDelay(0)
 	clock := anim.NewClock(time.Now)
 	t.Cleanup(Host(s, clock))
@@ -274,7 +274,7 @@ func TestZeroDelaySearchSettlesOncePerFrame(t *testing.T) {
 // search mode flips the reveal, the entry is reachable.
 func TestSearchBar(t *testing.T) {
 	face := searchFace(t)
-	b := NewSearchBar(face, 14)
+	b := NewSearchBar(TextFace{Font: face, Px: 14})
 	if b.SearchMode() {
 		t.Error("the bar starts revealed")
 	}
@@ -297,7 +297,7 @@ func TestSearchBar(t *testing.T) {
 // and unmatched free text stays.
 func TestComboEntry(t *testing.T) {
 	face := searchFace(t)
-	c := NewComboEntry(face, 14, []string{"Apple", "Apricot", "Banana"}, "Apple")
+	c := NewComboEntry(TextFace{Font: face, Px: 14}, []string{"Apple", "Apricot", "Banana"}, "Apple")
 	selected := ""
 	c.OnSelected = func(s string) { selected = s }
 
@@ -335,11 +335,11 @@ func TestComboEntry(t *testing.T) {
 func TestGoldenSearch(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	s := NewSearchEntry(face, 14, "search")
+	s := NewSearchEntry(TextFace{Font: face, Px: 14}, "search")
 	s.SetText("query")
 	NewGolden(t, s.Entry, "searchentry", goldenTheme(th), goldenFrame(200, 40))
 
-	e := NewEntry(face, 14, th.Text)
+	e := NewEntry(TextFace{Font: face, Px: 14}, th.Text)
 	e.Completion = func(string) []string { return []string{"apple", "apricot", "avocado"} }
 	e.SetText("ap")
 	if !e.completionOpen() {

@@ -16,7 +16,7 @@ import (
 // The rows carry class and their labels class+"-label".
 func ChoiceRows(font render.Font, choices []portaldialogs.Choice, class string) ([]widget.Widget, func() []portaldialogs.Selection) {
 	label := func(text string) *widget.Label {
-		l := widget.NewLabel(font, TextPx(styling.Body, 1), text, 0)
+		l := widget.NewLabel(widget.TextFace{Font: font, Px: TextPx(styling.Body, 1)}, text, 0)
 		l.AddClass(class + "-label")
 		return l
 	}
@@ -43,7 +43,7 @@ func ChoiceRows(font render.Font, choices []portaldialogs.Choice, class string) 
 				start = i
 			}
 		}
-		drop := widget.NewDropdown(font, TextPx(styling.Body, 1), labels, start)
+		drop := widget.NewDropdown(widget.TextFace{Font: font, Px: TextPx(styling.Body, 1)}, labels, start)
 		drop.AddClass(class)
 		row := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 		row.Append(label(c.Label), true)

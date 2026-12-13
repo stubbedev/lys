@@ -132,7 +132,7 @@ func TestNestingDesugars(t *testing.T) {
 	`)
 	card := NewBox(Column, 4, 4)
 	card.AddClass("card")
-	title := NewLabel(testFace(t), 12, "t", 0)
+	title := NewLabel(TextFace{Font: testFace(t), Px: 12}, "t", 0)
 	title.AddClass("title")
 	card.Append(title, false)
 	arrangeTree(t, card, 200, 200)

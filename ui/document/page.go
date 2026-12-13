@@ -136,7 +136,8 @@ type page struct {
 	top    []widget.Widget
 }
 
-func newPage(font render.Font, px float64, class string) *page {
+func newPage(tf widget.TextFace, class string) *page {
+	font, px := tf.Font, tf.Px
 	p := &page{font: font, px: px, class: class, width: -1, pending: -1, charW: font.Shape(meanOver, px).Advance() / float64(len(meanOver))}
 	th := widget.Current()
 	p.space = widget.NewBox(widget.Column, 0, 0)
@@ -145,11 +146,11 @@ func newPage(font render.Font, px float64, class string) *page {
 	p.list = widget.NewBox(widget.Row, 0, 0)
 	p.list.AddClass(class + "-list")
 	p.list.SetPadding(render.Insets{Left: int(math.Round(px * 1.5))})
-	p.text = widget.NewRichLabel(font, px, "", 0)
+	p.text = widget.NewRichLabel(tf, "", 0)
 	p.text.AddClass(class + "-paragraph")
 	p.text.SetRuns([]widget.MarkupRun{{Text: "Ag"}})
 	for i := range p.codeProbes {
-		p.codeSamples[i] = widget.NewCodeLines(font, px, widget.NewCodeText(sampleLines[:2*i+1], nil))
+		p.codeSamples[i] = widget.NewCodeLines(tf, widget.NewCodeText(sampleLines[:2*i+1], nil))
 		p.codeProbes[i] = p.plate(p.codeSamples[i])
 	}
 	for _, w := range []interface{ SetVisible(bool) }{p.space, p.list, p.text, p.codeProbes[0], p.codeProbes[1]} {
@@ -536,11 +537,11 @@ func (c textRow) layout(p *page, l *layout, quoted bool, x0, cw int) {
 }
 
 func (c sampleRow) layout(p *page, l *layout, _ bool, x0, cw int) {
-	l.addLabel(p.labelIn(c.face, c.px, c.runs, sampleText{dim: c.dim}, false), x0, cw, wholeSpan(runsText(c.runs)))
+	l.addLabel(p.labelIn(widget.TextFace{Font: c.face, Px: c.px}, c.runs, sampleText{dim: c.dim}, false), x0, cw, wholeSpan(runsText(c.runs)))
 }
 
 func (c codeRow) layout(p *page, l *layout, _ bool, x0, cw int) {
-	l.code = widget.NewCodeLines(p.font, p.px, c.text)
+	l.code = widget.NewCodeLines(widget.TextFace{Font: p.font, Px: p.px}, c.text)
 	l.code.SetScheme(p.scheme)
 	l.code.SetSelectionController(p)
 	l.plate = p.plate(l.code)
@@ -664,12 +665,12 @@ func (s sampleText) style(l *widget.RichLabel, class string) {
 // paragraph and the note as paragraphs. It sets in the page's font at
 // the size kind takes.
 func (p *page) label(runs []widget.MarkupRun, kind textKind, quoted bool) *widget.RichLabel {
-	return p.labelIn(p.font, p.px*kind.scale(), runs, kind, quoted)
+	return p.labelIn(widget.TextFace{Font: p.font, Px: p.px * kind.scale()}, runs, kind, quoted)
 }
 
-// labelIn is label set in face at px.
-func (p *page) labelIn(face render.Font, px float64, runs []widget.MarkupRun, kind textKind, quoted bool) *widget.RichLabel {
-	l := widget.NewRichLabel(face, px, "", 0)
+// labelIn is label set in tf.
+func (p *page) labelIn(tf widget.TextFace, runs []widget.MarkupRun, kind textKind, quoted bool) *widget.RichLabel {
+	l := widget.NewRichLabel(tf, "", 0)
 	l.SetSelectionController(p)
 	kind.style(l, p.class)
 	if quoted {

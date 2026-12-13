@@ -13,13 +13,13 @@ func newProjectCard(t *testing.T) (*Card, *Button) {
 	face := goldenFace(t)
 	c := NewCard(face, "Create project")
 	c.SetDescription("Deploy your new project in one click.")
-	deploy := NewButton(NewLabel(face, 14, "Deploy", 0), 0, 0)
+	deploy := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Deploy", 0), 0, 0)
 	deploy.AddClass(css.SuggestedAction)
-	cancel := NewButton(NewLabel(face, 14, "Cancel", 0), 0, 0)
+	cancel := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Cancel", 0), 0, 0)
 	cancel.AddClass(css.Outline)
 	c.AppendFooter(cancel)
 	c.AppendFooter(deploy)
-	entry := NewEntry(face, 14, 0)
+	entry := NewEntry(TextFace{Font: face, Px: 14}, 0)
 	entry.SetPlaceholder("Name of your project")
 	c.SetContent(entry)
 	return c, deploy
@@ -55,9 +55,9 @@ func TestCardOptionalParts(t *testing.T) {
 	if len(c.titles.Children()) != 1 || len(c.column.Children()) != 1 {
 		t.Fatal("a bare card lays out more than its title")
 	}
-	more := NewButton(NewLabel(face, 14, "More", 0), 0, 0)
+	more := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "More", 0), 0, 0)
 	c.SetAction(more)
-	c.SetContent(NewLabel(face, 14, "You have 3 unread messages.", 0))
+	c.SetContent(NewLabel(TextFace{Font: face, Px: 14}, "You have 3 unread messages.", 0))
 	if c.Action() != Widget(more) || len(c.header.Children()) != 2 || len(c.column.Children()) != 2 {
 		t.Fatalf("action %v, header %d, sections %d", c.Action(), len(c.header.Children()), len(c.column.Children()))
 	}
@@ -116,7 +116,7 @@ func TestCardActionKeepsItsWidthBesideWrappingText(t *testing.T) {
 	for _, ellipsize := range []bool{false, true} {
 		c := NewCard(face, "Screen sharing")
 		c.SetDescription("An application wants to share your screen. Choose what it can see and whether it may keep the selection.")
-		caption := NewLabel(face, 14, "An application", 0)
+		caption := NewLabel(TextFace{Font: face, Px: 14}, "An application", 0)
 		if ellipsize {
 			caption.SetEllipsize(EllipsizeEnd)
 		}

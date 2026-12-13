@@ -21,7 +21,7 @@ func newTestForm(t *testing.T) (*Form, *Router, []*Entry) {
 	form := NewForm()
 	var entries []*Entry
 	for i, name := range []string{"Name", "Email", "Notes"} {
-		e := NewEntry(face, 14, 0)
+		e := NewEntry(TextFace{Font: face, Px: 14}, 0)
 		entries = append(entries, e)
 		var validate func() string
 		if i < 2 {

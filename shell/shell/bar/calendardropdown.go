@@ -129,7 +129,7 @@ func calendarDropdown(ctx ModuleContext) widget.Widget {
 // label paints with the constructor ink unset (0): the cascade's
 // color — a classed rule, or the content box's default — supplies it.
 func (v *calendarView) label(text string, role styling.TextRole) *widget.Label {
-	return widget.NewLabel(v.font, v.px*role.Ratio(), text, 0)
+	return widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px * role.Ratio()}, text, 0)
 }
 
 // hero is the clock-hero: HH:MM[:SS][ AM] in the display size over
@@ -181,7 +181,7 @@ func (v *calendarView) calendar() widget.Widget {
 	header.Append(today, false)
 	col.Append(header, false)
 	v.today = widget.DateOf(v.ctx.Clock.Now())
-	v.cal = widget.NewCalendar(v.font, v.px, v.today, v.today)
+	v.cal = widget.NewCalendar(widget.TextFace{Font: v.font, Px: v.px}, v.today, v.today)
 	v.names = calendarNames{weekStart: v.ctx.Config.Clock.CalendarWeekdayStart.Weekday(v.ctx.Region.WeekStart)}
 	v.cal.SetNames(v.names)
 	v.cal.OnMonth = func(widget.Date) { v.markMonth() }

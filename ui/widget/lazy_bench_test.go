@@ -25,7 +25,7 @@ func lazyBenchPage(b *testing.B, n int) (*Scroll, *Box) {
 	for i := range n {
 		row := NewBox(Row, 0, 2)
 		row.AddClass("row")
-		title := NewLabel(face, 14, fmt.Sprintf("row %d", i), 0)
+		title := NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d", i), 0)
 		title.AddClass("title")
 		row.Append(title, true)
 		col.Append(row, false)

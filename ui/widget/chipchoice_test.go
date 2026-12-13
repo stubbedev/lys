@@ -14,7 +14,7 @@ func newChoiceChips(t *testing.T, mode ChoiceMode, texts ...string) (*ChoiceChip
 	t.Helper()
 	g := NewChoiceChips(mode)
 	for _, s := range texts {
-		g.Append(NewLabel(goldenFace(t), 14, s, 0))
+		g.Append(NewLabel(TextFace{Font: goldenFace(t), Px: 14}, s, 0))
 	}
 	var heard []choiceChange
 	g.OnChanged = func(i int, checked bool) { heard = append(heard, choiceChange{i, checked}) }
@@ -133,9 +133,9 @@ func TestArrowKeysOnlyMoveTheFocusInAMultiSelectRow(t *testing.T) {
 // and outlives Clear.
 func TestTheTrailingWidgetFollowsTheChips(t *testing.T) {
 	g, _ := newChoiceChips(t, ChooseOne, "a")
-	tail := NewLabel(goldenFace(t), 14, "tail", 0)
+	tail := NewLabel(TextFace{Font: goldenFace(t), Px: 14}, "tail", 0)
 	g.SetTrailing(tail)
-	g.Append(NewLabel(goldenFace(t), 14, "b", 0))
+	g.Append(NewLabel(TextFace{Font: goldenFace(t), Px: 14}, "b", 0))
 	if g.flow.Len() != 3 || g.flow.ChildAt(2).Child() != Widget(tail) || g.flow.ChildAt(1).Child() != Widget(g.Chip(1)) {
 		t.Fatal("a chip appended after the trailing widget went behind it")
 	}

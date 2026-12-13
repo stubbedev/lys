@@ -52,14 +52,15 @@ func (r *ActionRow) searchTerms() (title, subtitle string, ok bool) {
 
 // NewActionRow returns a row with a title and an optional subtitle
 // (empty hides the line).
-func NewActionRow(face render.Font, sizePx float64, title, subtitle string) *ActionRow {
+func NewActionRow(tf TextFace, title, subtitle string) *ActionRow {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewActionRow", face)
 	r := &ActionRow{face: face, sizePx: sizePx}
 	r.SetElement("row")
 	th := Current()
-	r.title = NewRichLabel(face, sizePx, title, th.Text)
+	r.title = NewRichLabel(TextFace{Font: face, Px: sizePx}, title, th.Text)
 	r.title.SetEllipsize(EllipsizeMiddle)
-	r.subtitle = NewRichLabel(face, sizePx-3, subtitle, th.TextMuted)
+	r.subtitle = NewRichLabel(TextFace{Font: face, Px: sizePx - 3}, subtitle, th.TextMuted)
 	r.subtitle.SetEllipsize(EllipsizeMiddle)
 	r.subtitle.SetVisible(subtitle != "")
 	r.middle = NewBox(Column, 1, 0)

@@ -101,7 +101,7 @@ func TestAllocBudgetSiblingRestyle(t *testing.T) {
 // of spliced and converted per read.
 func TestAllocBudgetComposingDisplay(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
-	e := NewEntry(entryFace(t), 14, 0)
+	e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, 0)
 	e.Insert("hello")
 	arrangeTree(t, e, 200, 32)
 	e.IMEPreedit("世界", 0, 6)

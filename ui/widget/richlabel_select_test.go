@@ -9,7 +9,7 @@ import (
 // the drag extends, SelectedText reads the range, and a plain click
 // drops it. Unselectable labels never select.
 func TestRichLabelSelectable(t *testing.T) {
-	l := NewRichLabel(entryFace(t), 14, "selectable public key readout", 0)
+	l := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, "selectable public key readout", 0)
 	l.SetSelectable(true)
 	if !l.Selectable() {
 		t.Fatal("selectable did not stick")
@@ -31,7 +31,7 @@ func TestRichLabelSelectable(t *testing.T) {
 		t.Error("a plain click kept the selection")
 	}
 
-	plain := NewRichLabel(entryFace(t), 14, "not selectable", 0)
+	plain := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, "not selectable", 0)
 	sz2 := SizeWithin(plain, Size{W: 400, H: 40})
 	arrangeTree(t, plain, sz2.W, sz2.H)
 	plain.PressAt(Point{X: plain.Bounds().X + 2, Y: plain.Bounds().Y + 2})
@@ -45,7 +45,7 @@ func TestRichLabelSelectable(t *testing.T) {
 // one band per row it covers, and RuneAt maps a wrapped row's start to
 // its rune in the whole text.
 func TestRichLabelSelectableWrappedBands(t *testing.T) {
-	l := NewRichLabel(entryFace(t), 14, "alpha bravo charlie delta echo foxtrot golf hotel", 0)
+	l := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, "alpha bravo charlie delta echo foxtrot golf hotel", 0)
 	l.SetSelectable(true)
 	l.SetWrap(true)
 	sz := SizeWithin(l, Size{W: 110, H: 200})
@@ -64,7 +64,7 @@ func TestRichLabelSelectableWrappedBands(t *testing.T) {
 
 // The selection maps runes on wrapped rows too.
 func TestRichLabelSelectableWrapped(t *testing.T) {
-	l := NewRichLabel(entryFace(t), 14, "alpha bravo charlie delta echo foxtrot golf hotel", 0)
+	l := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, "alpha bravo charlie delta echo foxtrot golf hotel", 0)
 	l.SetSelectable(true)
 	l.SetWrap(true)
 	sz := SizeWithin(l, Size{W: 110, H: 200})

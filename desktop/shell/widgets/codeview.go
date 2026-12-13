@@ -115,10 +115,10 @@ func NewCodeView(font render.Font, px float64) *CodeView {
 	c := &CodeView{font: font, px: px, next: -1}
 	c.AddClass("code-view")
 	c.scheme = NewCodeScheme()
-	c.gutter = widget.NewLabel(font, px, "", 0)
+	c.gutter = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	c.gutter.AddClass("code-view-gutter")
 	c.gutter.SetVisible(false)
-	c.more = widget.NewLabel(font, px, "", 0)
+	c.more = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	c.more.AddClass(css.Caption, css.DimLabel)
 	c.more.SetWrap(true)
 	widget.SetParents(c, c.more)
@@ -300,10 +300,10 @@ func appendEscapedRune(dst []byte, r rune) []byte {
 // stylesheet reaches it before it is first measured.
 func (c *CodeView) newRow() *codeRow {
 	r := &codeRow{line: -1}
-	r.num = widget.NewLabel(c.font, c.px, "", 0)
+	r.num = widget.NewLabel(widget.TextFace{Font: c.font, Px: c.px}, "", 0)
 	r.num.AddClass("code-view-gutter")
 	r.num.SetAlignment(render.AlignEnd)
-	r.code = widget.NewRichLabel(c.font, c.px, "", 0)
+	r.code = widget.NewRichLabel(widget.TextFace{Font: c.font, Px: c.px}, "", 0)
 	r.code.AddClass(CodeLineClass)
 	r.code.SetWrap(true)
 	widget.SetParents(c, r.num, r.code)

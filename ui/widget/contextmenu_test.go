@@ -5,7 +5,7 @@ import "testing"
 func newTestContextMenu(t *testing.T) (*ContextMenu, *Button, *fakeSurfaceHost) {
 	t.Helper()
 	face := goldenFace(t)
-	inner := NewButton(NewLabel(face, 14, "Right click here", 0), 8, 8)
+	inner := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Right click here", 0), 8, 8)
 	c := NewContextMenu(face, NewBox(Column, 0, 20).Append(inner, false),
 		MenuItem{Label: "Back", Accel: "<Alt>Left", OnClick: func() {}},
 		MenuItem{Label: "Reload", OnClick: func() {}})
@@ -42,7 +42,7 @@ func TestContextMenuOpens(t *testing.T) {
 // A widget whose pointer hook takes the right button keeps it.
 func TestContextMenuYieldsToPointerHooks(t *testing.T) {
 	face := goldenFace(t)
-	own := NewButton(NewLabel(face, 14, "mine", 0), 8, 8)
+	own := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "mine", 0), 8, 8)
 	var got []uint32
 	own.SetOnPointer(func(e PointerEvent) bool {
 		got = append(got, e.Button)
@@ -72,7 +72,7 @@ func TestGoldenMenu(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			SetTheme(tc.th)
 			defer SetTheme(nil)
-			m := NewMenu(face, 14,
+			m := NewMenu(TextFace{Font: face, Px: 14},
 				MenuItem{Label: "Back", Accel: "Alt+Left", OnClick: func() {}},
 				MenuItem{Label: "Forward", Accel: "Alt+Right", Disabled: true},
 				MenuItem{Label: "Reload", Accel: "Ctrl+R", OnClick: func() {}},

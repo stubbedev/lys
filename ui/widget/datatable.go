@@ -58,7 +58,7 @@ func NewDataTable[T any](face render.Font, model ColumnModel[T], cols []TableCol
 	t.headChk = NewCheckButton(false)
 	t.headChk.SetAccessibleName(Tr("Select all"))
 	t.headChk.OnChanged = t.selectPage
-	t.view = NewColumnView(face, 14, model, t.visibleColumns())
+	t.view = NewColumnView(TextFace{Font: face, Px: 14}, model, t.visibleColumns())
 	t.view.List().SetSelectionMode(SelectionMultiple)
 	t.view.List().OnSelectionChanged = t.listSelected
 	t.view.onChanged = t.refresh
@@ -67,7 +67,7 @@ func NewDataTable[T any](face render.Font, model ColumnModel[T], cols []TableCol
 	toolbar := NewBox(Row, 8, 0)
 	toolbar.AddClass("toolbar")
 	if match != nil {
-		t.query = NewEntry(face, 14, 0)
+		t.query = NewEntry(TextFace{Font: face, Px: 14}, 0)
 		t.query.SetPlaceholder(Tr("Filter..."))
 		t.query.SetWidthChars(24, 32)
 		t.query.OnChanged = func(q string) { t.filter(q) }
@@ -75,14 +75,14 @@ func NewDataTable[T any](face render.Font, model ColumnModel[T], cols []TableCol
 	}
 	toolbar.Append(NewSpacer(0, 0), true)
 	cline := NewBox(Row, 6, 0)
-	cline.AppendAligned(NewLabel(face, 14, Tr("Columns"), 0), false, AlignCenter)
+	cline.AppendAligned(NewLabel(TextFace{Font: face, Px: 14}, Tr("Columns"), 0), false, AlignCenter)
 	cline.AppendAligned(NewSymbol(SymbolChevronDown, 14), false, AlignCenter)
 	t.columns = NewButton(cline, 0, 0)
 	t.columns.AddClass(css.Outline)
 	t.columns.OnClick = t.openColumns
 	toolbar.AppendAligned(t.columns, false, AlignCenter)
 
-	t.status = NewLabel(face, 14, "", 0)
+	t.status = NewLabel(TextFace{Font: face, Px: 14}, "", 0)
 	t.status.AddClass(css.Muted)
 	t.pager = NewPagination(face, 1, 1)
 	t.pager.OnPageChanged = func(p int) { t.showPage(p) }
@@ -251,5 +251,5 @@ func (t *DataTable[T]) openColumns() {
 			t.SetColumnVisible(i, t.hidden[i])
 		}})
 	}
-	OpenMenu(t, t.columns, t.face, 14, items, MenuOptions{Gap: PopoverGap})
+	OpenMenu(t, t.columns, TextFace{Font: t.face, Px: 14}, items, MenuOptions{Gap: PopoverGap})
 }

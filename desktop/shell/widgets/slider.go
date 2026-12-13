@@ -223,7 +223,7 @@ type ValueText struct {
 }
 
 func newValueText(face LabelFace) *ValueText {
-	v := &ValueText{shown: widget.NewLabel(face.Font, face.Px, "", 0)}
+	v := &ValueText{shown: widget.NewLabel(widget.TextFace{Font: face.Font, Px: face.Px}, "", 0)}
 	v.shown.SetAlignment(render.AlignEnd)
 	return v
 }

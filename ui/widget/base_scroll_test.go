@@ -89,7 +89,7 @@ func offsetLabels(t *testing.T, n, k int) (*offsetRows, *markedSwatch) {
 			view.rows = append(view.rows, sw)
 			continue
 		}
-		view.rows = append(view.rows, NewLabel(face, 14, fmt.Sprintf("row %d of the long list", i), 0))
+		view.rows = append(view.rows, NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d of the long list", i), 0))
 	}
 	return view, sw
 }

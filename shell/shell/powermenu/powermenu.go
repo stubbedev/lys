@@ -224,7 +224,7 @@ func scaled(px int, scale float64) int { return int(math.Round(float64(px) * sca
 func (m *Menu) button(a Action, scale float64) *widget.Button {
 	icon := widget.NewThemeIcon(a.Icon(), scaled(iconPx, scale))
 	icon.AddClass("power-menu-icon")
-	label := widget.NewLabel(m.d.Font, widgets.TextPx(styling.Body, scale), a.Label(), 0)
+	label := widget.NewLabel(widget.TextFace{Font: m.d.Font, Px: widgets.TextPx(styling.Body, scale)}, a.Label(), 0)
 	label.AddClass("power-menu-label", css.DimLabel)
 	label.SetAlignment(render.AlignCenter)
 	label.SetEllipsize(widget.EllipsizeEnd)

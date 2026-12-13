@@ -64,7 +64,7 @@ type DatePicker struct {
 func NewDatePicker(face render.Font, placeholder string) *DatePicker {
 	face = requireFace("widget.NewDatePicker", face)
 	p := &DatePicker{face: face, placeholder: placeholder}
-	p.text = NewLabel(face, 14, "", 0)
+	p.text = NewLabel(TextFace{Font: face, Px: 14}, "", 0)
 	row := NewBox(Row, 8, 0)
 	row.AppendAligned(NewSymbol(SymbolCalendar, 16), false, AlignCenter)
 	row.AppendAligned(p.text, true, AlignCenter)
@@ -189,7 +189,7 @@ func (p *DatePicker) today() Date {
 // content builds the popover: the presets, and the calendar with the
 // time input under it.
 func (p *DatePicker) content() (Widget, *Calendar) {
-	cal := NewCalendar(p.face, 14, p.today(), Date{})
+	cal := NewCalendar(TextFace{Font: p.face, Px: 14}, p.today(), Date{})
 	cal.SetNames(p.names)
 	switch p.mode {
 	case CalendarSingle:
@@ -212,7 +212,7 @@ func (p *DatePicker) content() (Widget, *Calendar) {
 	if len(p.presets) > 0 {
 		list := NewBox(Column, 2, 0)
 		for _, pr := range p.presets {
-			b := NewButton(NewLabel(p.face, 14, pr.Label, 0), 0, 0)
+			b := NewButton(NewLabel(TextFace{Font: p.face, Px: 14}, pr.Label, 0), 0, 0)
 			b.AddClass(css.Ghost, css.Small)
 			b.OnClick = func() { p.pickPreset(pr) }
 			list.Append(b, false)
@@ -225,9 +225,9 @@ func (p *DatePicker) content() (Widget, *Calendar) {
 
 // timeRow is the hour and minute input.
 func (p *DatePicker) timeRow() Widget {
-	hour := NewSpinButton(p.face, 14, 0, 0, 23, 1, 0)
+	hour := NewSpinButton(TextFace{Font: p.face, Px: 14}, 0, 0, 23, 1, 0)
 	hour.SetValue(float64(p.time.Hour))
-	minute := NewSpinButton(p.face, 14, 0, 0, 59, 1, 0)
+	minute := NewSpinButton(TextFace{Font: p.face, Px: 14}, 0, 0, 59, 1, 0)
 	minute.SetValue(float64(p.time.Minute))
 	set := func() {
 		p.time = TimeOfDay{int(hour.Value()), int(minute.Value())}
@@ -239,9 +239,9 @@ func (p *DatePicker) timeRow() Widget {
 	hour.OnValueChanged = func(float64) { set() }
 	minute.OnValueChanged = func(float64) { set() }
 	row := NewBox(Row, 8, 0)
-	row.AppendAligned(NewLabel(p.face, 14, Tr("Time"), 0), true, AlignCenter)
+	row.AppendAligned(NewLabel(TextFace{Font: p.face, Px: 14}, Tr("Time"), 0), true, AlignCenter)
 	row.AppendAligned(hour, false, AlignCenter)
-	row.AppendAligned(NewLabel(p.face, 14, ":", 0), false, AlignCenter)
+	row.AppendAligned(NewLabel(TextFace{Font: p.face, Px: 14}, ":", 0), false, AlignCenter)
 	row.AppendAligned(minute, false, AlignCenter)
 	return row
 }

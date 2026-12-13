@@ -21,7 +21,7 @@ func TestMessageMarkupFallsBackToTheLiteral(t *testing.T) {
 }
 
 func TestApostropheInATitleIsMarkupTheLabelReads(t *testing.T) {
-	l := widget.NewRichLabel(treetest.Font(t), 14, string(AppendEscaped(nil, "it's")), 0)
+	l := widget.NewRichLabel(widget.TextFace{Font: treetest.Font(t), Px: 14}, string(AppendEscaped(nil, "it's")), 0)
 	if !strings.Contains(l.Text(), "it's") {
 		t.Errorf("label reads %q", l.Text())
 	}

@@ -293,7 +293,7 @@ func TestTheFontChoosersPreviewShowsTheSelectedFamilyWhole(t *testing.T) {
 	if preview == nil {
 		t.Fatal("no preview line")
 	}
-	want := widget.NewLabel(FontFallback(mono), size, preview.Text(), 0)
+	want := widget.NewLabel(widget.TextFace{Font: FontFallback(mono), Px: size}, preview.Text(), 0)
 	want.SetWrap(true)
 	want.Arrange(preview.Bounds())
 	ink := func(l *widget.Label) []bool {

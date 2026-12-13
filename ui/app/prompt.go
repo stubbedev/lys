@@ -29,11 +29,11 @@ func (a *Application) PromptDialog(parent *Window, cfg PromptConfig) (*Dialog, e
 
 func promptDialogConfig(face render.Font, cfg PromptConfig) DialogConfig {
 	th := widget.Current()
-	entry := widget.NewEntry(face, 14, th.Text)
+	entry := widget.NewEntry(widget.TextFace{Font: face, Px: 14}, th.Text)
 	entry.SetText(cfg.Initial)
 	body := widget.NewBox(widget.Column, 10, 4)
 	if cfg.Message != "" {
-		body.Append(widget.NewLabel(face, 14, cfg.Message, th.Text), false)
+		body.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, cfg.Message, th.Text), false)
 	}
 	body.Append(entry, true)
 	return DialogConfig{
@@ -101,7 +101,7 @@ func (a *Application) BusyDialog(parent *Window, title, text string, onCancel fu
 func workDialogConfig(face render.Font, title, text string, indicator widget.Widget, onCancel func()) DialogConfig {
 	body := widget.NewBox(widget.Column, 12, 4)
 	if text != "" {
-		body.Append(widget.NewLabel(face, 14, text, widget.Current().Text), false)
+		body.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, text, widget.Current().Text), false)
 	}
 	body.Append(indicator, false)
 	cfg := DialogConfig{

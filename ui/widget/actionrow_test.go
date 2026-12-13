@@ -22,7 +22,7 @@ func rowFace(t *testing.T) render.Font {
 // ones never do, and the selected/pressed states stick.
 func TestActionRowActivation(t *testing.T) {
 	face := rowFace(t)
-	r := NewActionRow(face, 14, "Notifications", "When they arrive")
+	r := NewActionRow(TextFace{Font: face, Px: 14}, "Notifications", "When they arrive")
 	activated := 0
 	r.OnActivate = func() { activated++ }
 	SizeWithin(r, Size{W: 320, H: 200})
@@ -59,14 +59,14 @@ func TestActionRowActivation(t *testing.T) {
 func TestActionRowPacksAndText(t *testing.T) {
 	face := rowFace(t)
 	th := DarkTheme()
-	r := NewActionRow(face, 14, "Title", "Sub")
+	r := NewActionRow(TextFace{Font: face, Px: 14}, "Title", "Sub")
 	r.SetTitle("Changed")
 	r.SetSubtitle("Also changed")
 	if r.Title() != "Changed" {
 		t.Errorf("title = %q", r.Title())
 	}
-	r.PackStart(NewLabel(face, 14, "s", th.Text))
-	r.PackEnd(NewLabel(face, 14, "e", th.Text))
+	r.PackStart(NewLabel(TextFace{Font: face, Px: 14}, "s", th.Text))
+	r.PackEnd(NewLabel(TextFace{Font: face, Px: 14}, "e", th.Text))
 	r.ShowChevron(true)
 	r.ShowChevron(true)
 	if got := len(r.start.Children()) + len(r.end.Children()); got != 3 {
@@ -83,9 +83,9 @@ func TestActionRowPacksAndText(t *testing.T) {
 func TestActionRowRTLMirroring(t *testing.T) {
 	face := rowFace(t)
 	th := DarkTheme()
-	r := NewActionRow(face, 14, "row", "")
-	r.PackStart(NewLabel(face, 14, "start", th.Text))
-	r.PackEnd(NewLabel(face, 14, "end", th.Text))
+	r := NewActionRow(TextFace{Font: face, Px: 14}, "row", "")
+	r.PackStart(NewLabel(TextFace{Font: face, Px: 14}, "start", th.Text))
+	r.PackEnd(NewLabel(TextFace{Font: face, Px: 14}, "end", th.Text))
 	SizeWithin(r, Size{W: 320, H: 100})
 	r.Arrange(render.Rect{X: 0, Y: 0, W: 320, H: 40})
 	start := r.start.Bounds()
@@ -110,7 +110,7 @@ func TestControlRows(t *testing.T) {
 	face := rowFace(t)
 
 	flips := 0
-	sw := NewSwitchRow(face, 14, "Dark mode", "", func(bool) { flips++ })
+	sw := NewSwitchRow(TextFace{Font: face, Px: 14}, "Dark mode", "", func(bool) { flips++ })
 	if sw.On() {
 		t.Error("switch starts on")
 	}
@@ -120,20 +120,20 @@ func TestControlRows(t *testing.T) {
 	}
 
 	values := 0
-	spin := NewSpinRow(face, 14, "Volume", "", 0, 100, 1, 0, func(float64) { values++ })
+	spin := NewSpinRow(TextFace{Font: face, Px: 14}, "Volume", "", 0, 100, 1, 0, func(float64) { values++ })
 	spin.SetValue(50)
 	if spin.Value() != 50 || values != 0 {
 		t.Errorf("programmatic set: value=%v fired=%d", spin.Value(), values)
 	}
 
 	choices := 0
-	combo := NewComboRow(face, 14, "Style", "", []string{"A", "B"}, 0, func(int) { choices++ })
+	combo := NewComboRow(TextFace{Font: face, Px: 14}, "Style", "", []string{"A", "B"}, 0, func(int) { choices++ })
 	combo.SetSelected(1)
 	if combo.Selected() != 1 || choices != 1 {
 		t.Errorf("selection: %d fired=%d", combo.Selected(), choices)
 	}
 
-	entry := NewEntryRow(face, 14, "Name", "Ada")
+	entry := NewEntryRow(TextFace{Font: face, Px: 14}, "Name", "Ada")
 	if entry.Text() != "Ada" {
 		t.Errorf("entry row text = %q", entry.Text())
 	}
@@ -143,7 +143,7 @@ func TestControlRows(t *testing.T) {
 	}
 
 	clicks := 0
-	btn := NewButtonRow(face, 14, "Reset", func() { clicks++ })
+	btn := NewButtonRow(TextFace{Font: face, Px: 14}, "Reset", func() { clicks++ })
 	btn.ClickAt(Point{X: 1, Y: 1})
 	if clicks != 1 {
 		t.Errorf("button row fired %d times", clicks)
@@ -155,9 +155,9 @@ func TestControlRows(t *testing.T) {
 func TestExpanderRow(t *testing.T) {
 	face := rowFace(t)
 	th := DarkTheme()
-	exp := NewExpanderRow(face, 14, "Advanced", "")
-	exp.Add(NewActionRow(face, 14, "Sub", ""))
-	exp.Add(NewLabel(face, 13, "tail", th.Text))
+	exp := NewExpanderRow(TextFace{Font: face, Px: 14}, "Advanced", "")
+	exp.Add(NewActionRow(TextFace{Font: face, Px: 14}, "Sub", ""))
+	exp.Add(NewLabel(TextFace{Font: face, Px: 13}, "tail", th.Text))
 	if exp.Expanded() {
 		t.Error("expander starts expanded")
 	}
@@ -175,10 +175,10 @@ func TestExpanderRow(t *testing.T) {
 // rows with the header slots, pages stack groups.
 func TestPreferencesGroupAndPage(t *testing.T) {
 	face := rowFace(t)
-	g := NewPreferencesGroup(face, 14, "General")
+	g := NewPreferencesGroup(TextFace{Font: face, Px: 14}, "General")
 	g.SetSuffix("3 of 5")
-	g.Add(NewActionRow(face, 14, "One", ""))
-	g.Add(NewActionRow(face, 14, "Two", ""))
+	g.Add(NewActionRow(TextFace{Font: face, Px: 14}, "One", ""))
+	g.Add(NewActionRow(TextFace{Font: face, Px: 14}, "Two", ""))
 	if got := len(g.rows.Children()); got != 2 {
 		t.Fatalf("group holds %d rows", got)
 	}
@@ -187,7 +187,7 @@ func TestPreferencesGroupAndPage(t *testing.T) {
 
 	p := NewPreferencesPage()
 	p.Add(g)
-	p.Add(NewPreferencesGroup(face, 14, "More"))
+	p.Add(NewPreferencesGroup(TextFace{Font: face, Px: 14}, "More"))
 	if got := len(p.column.Children()); got != 2 {
 		t.Errorf("page holds %d groups", got)
 	}
@@ -200,7 +200,7 @@ func TestPreferencesGroupAndPage(t *testing.T) {
 func TestGoldenRows(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	plain := NewActionRow(face, 14, "Notifications", "When they arrive")
+	plain := NewActionRow(TextFace{Font: face, Px: 14}, "Notifications", "When they arrive")
 	plain.SetActivatable(true)
 	plain.ShowChevron(true)
 	prev, callers := Current(), LightTheme()
@@ -211,11 +211,11 @@ func TestGoldenRows(t *testing.T) {
 	}
 	SetTheme(prev)
 
-	group := NewPreferencesGroup(face, 14, "General")
-	sw := NewSwitchRow(face, 14, "Dark style", "Follow the night", nil)
+	group := NewPreferencesGroup(TextFace{Font: face, Px: 14}, "General")
+	sw := NewSwitchRow(TextFace{Font: face, Px: 14}, "Dark style", "Follow the night", nil)
 	group.Add(sw)
-	exp := NewExpanderRow(face, 14, "Advanced", "")
-	exp.Add(NewActionRow(face, 14, "Inner", ""))
+	exp := NewExpanderRow(TextFace{Font: face, Px: 14}, "Advanced", "")
+	exp.Add(NewActionRow(TextFace{Font: face, Px: 14}, "Inner", ""))
 	group.Add(exp)
 	arrangeStill(t, group, 320, 240)
 	sw.Set(true)
@@ -227,7 +227,7 @@ func TestGoldenRows(t *testing.T) {
 // built from: a switch packed into an action row.
 func TestCompositeContentTakesFocus(t *testing.T) {
 	face := goldenFace(t)
-	row := NewActionRow(face, 14, "Wi-Fi", "")
+	row := NewActionRow(TextFace{Font: face, Px: 14}, "Wi-Fi", "")
 	sw := NewSwitch(false)
 	row.PackEnd(sw)
 	arrangeTree(t, row, 300, 60)
@@ -247,7 +247,7 @@ func TestCompositeContentTakesFocus(t *testing.T) {
 }
 
 func TestExpanderRowChevronAndExpansionFollowTheDisclosure(t *testing.T) {
-	exp := NewExpanderRow(rowFace(t), 14, "Advanced", "")
+	exp := NewExpanderRow(TextFace{Font: rowFace(t), Px: 14}, "Advanced", "")
 	check := func(when string, kind SymbolKind, x Expansion) {
 		t.Helper()
 		if got := exp.chevron.Kind(); got != kind {
@@ -269,7 +269,7 @@ func TestExpanderRowChevronAndExpansionFollowTheDisclosure(t *testing.T) {
 }
 
 func TestActionRowWithoutDisclosureReportsNoExpansion(t *testing.T) {
-	r := NewActionRow(rowFace(t), 14, "Notifications", "")
+	r := NewActionRow(TextFace{Font: rowFace(t), Px: 14}, "Notifications", "")
 	r.SetActivatable(true)
 	r.ShowChevron(true)
 	r.SetRevealed(true)

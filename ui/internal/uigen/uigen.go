@@ -23,6 +23,13 @@ import (
 
 const widgetPath = "github.com/stubbedev/lys/ui/widget"
 
+const (
+	faceArg     = "s.face(b.face)"
+	sizeArg     = "s.size(b.size)"
+	textFaceArg = "widget.TextFace{Font: " + faceArg + ", Px: " + sizeArg + "}"
+	inkArg      = "s.ink(b.ink)"
+)
+
 var mutators = []string{"Set", "Add", "Bind", "Attach", "Append", "Prepend", "Insert", "Pack", "Push", "Put"}
 
 var plumbing = map[string]bool{
@@ -451,16 +458,21 @@ func (g *gen) params(ft *ast.FuncType, imports map[string]string, tparams map[st
 func envParam(name string, t ast.Expr) string {
 	sel, ok := t.(*ast.SelectorExpr)
 	switch {
+	case isIdent(t, "TextFace"):
+		return textFaceArg
 	case name == "face" && ok && sel.Sel.Name == "Font":
-		return "s.face(b.face)"
-	case name == "sizePx":
-		if id, ok := t.(*ast.Ident); ok && id.Name == "float64" {
-			return "s.size(b.size)"
-		}
+		return faceArg
+	case name == "sizePx" && isIdent(t, "float64"):
+		return sizeArg
 	case name == "color" && ok && sel.Sel.Name == "Color":
-		return "s.ink(b.ink)"
+		return inkArg
 	}
 	return ""
+}
+
+func isIdent(t ast.Expr, name string) bool {
+	id, ok := t.(*ast.Ident)
+	return ok && id.Name == name
 }
 
 func (g *gen) emitNodeProps() {
@@ -570,11 +582,9 @@ func (g *gen) emitBuilder(name string) {
 		}
 		for _, p := range ps {
 			switch p.envArg {
-			case "s.face(b.face)":
+			case faceArg, sizeArg, textFaceArg:
 				needs["face"] = true
-			case "s.size(b.size)":
-				needs["size"] = true
-			case "s.ink(b.ink)":
+			case inkArg:
 				needs["ink"] = true
 			}
 		}
@@ -587,7 +597,7 @@ func (g *gen) emitBuilder(name string) {
 
 	fmt.Fprintf(&g.out, "// %sBuilder builds a widget.%s.\n", name, name)
 	fmt.Fprintf(&g.out, "type %sBuilder%s struct {\n\tbase[%s, *%s]\n", name, tp.decl, wt, bt)
-	if needs["face"] || needs["size"] {
+	if needs["face"] {
 		g.used["render"] = "github.com/stubbedev/lys/lib/render"
 		g.out.WriteString("\tface render.Font\n\tsize float64\n")
 	}
@@ -597,9 +607,9 @@ func (g *gen) emitBuilder(name string) {
 	}
 	g.out.WriteString("}\n\n")
 	g.out.Write(ctors.Bytes())
-	if needs["face"] || needs["size"] {
+	if needs["face"] {
 		fmt.Fprintf(&g.out, "// Font overrides the environment's typeface and size for this widget; zero values keep the environment's.\n")
-		fmt.Fprintf(&g.out, "func (b *%s) Font(face render.Font, sizePx float64) *%s {\n\tb.face, b.size = face, sizePx\n\treturn b\n}\n\n", bt, bt)
+		fmt.Fprintf(&g.out, "func (b *%s) Font(tf widget.TextFace) *%s {\n\tb.face, b.size = tf.Font, tf.Px\n\treturn b\n}\n\n", bt, bt)
 	}
 	if needs["ink"] {
 		fmt.Fprintf(&g.out, "// Ink overrides the environment's text color for this widget.\n")

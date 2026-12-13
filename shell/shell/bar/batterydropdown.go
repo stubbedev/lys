@@ -225,7 +225,7 @@ func batteryDropdown(ctx ModuleContext) widget.Widget {
 // label is an empty label at the dropdown's size; its classes (the
 // lys-ui typography among them) set the rest.
 func (v *batteryView) label(classes ...string) *widget.Label {
-	l := widget.NewLabel(v.font, v.px, "", 0)
+	l := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, "", 0)
 	l.AddClass(classes...)
 	return l
 }
@@ -286,7 +286,7 @@ func (v *batteryView) batterySection() widget.Widget {
 	v.charge = widget.NewItem(v.font, "", "")
 	v.charge.SetSmall(true)
 	v.charge.AddClass("charge-limit")
-	fullLabel := widget.NewLabel(v.font, v.px, i18n.T("dropdown-battery-charge-full"), 0)
+	fullLabel := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("dropdown-battery-charge-full"), 0)
 	v.chargeFull = dropdownButton(fullLabel, v.requestFull, "battery-charge-full", css.Small)
 	v.charge.AddAction(v.chargeFull)
 	v.chargeCard = widget.NewBox(widget.Column, 0, 0)
@@ -358,7 +358,7 @@ func (v *batteryView) profileSection() widget.Widget {
 	v.profileButtons = make(map[string]*widget.ToggleButton, len(batteryProfiles))
 	var first *widget.ToggleButton
 	for _, p := range batteryProfiles {
-		content := widget.NewLabel(v.font, v.px, i18n.T(p.label), 0)
+		content := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T(p.label), 0)
 		content.SetAlignment(render.AlignCenter)
 		name := p.name
 		// Grouped toggle buttons: activating one releases the

@@ -238,7 +238,7 @@ func TestBoxTransform(t *testing.T) {
 	root.SetPadding(render.Insets{Left: 20, Top: 15})
 	sw := NewBox(Row, 0, 0)
 	sw.AddClass("swatch")
-	root.Append(NewLabel(face, 10, "pad", render.RGBA(0, 0, 0, 255)), false)
+	root.Append(NewLabel(TextFace{Font: face, Px: 10}, "pad", render.RGBA(0, 0, 0, 255)), false)
 	root.Append(sw, false)
 	c.host(t, root)
 	sz := SizeWithin(root, Size{W: 200, H: 200})

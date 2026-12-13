@@ -96,7 +96,7 @@ func (h *fakeSurfaceHost) OpenPopover(_ Boundser, content Widget, opts PopoverOp
 	return func() { h.closed++ }
 }
 
-func (h *fakeSurfaceHost) OpenMenu(anchor Boundser, _ render.Font, _ float64, items []MenuItem, opts MenuOptions) {
+func (h *fakeSurfaceHost) OpenMenu(anchor Boundser, _ TextFace, items []MenuItem, opts MenuOptions) {
 	h.menus = append(h.menus, items)
 	h.menuAnchors = append(h.menuAnchors, anchor.Bounds())
 	h.menuAnchorers = append(h.menuAnchorers, anchor)
@@ -149,12 +149,12 @@ func TestOpenMenuWithoutHostPanics(t *testing.T) {
 		}
 	}()
 	b := NewButton(NewSpacer(0, 0), 0, 0)
-	OpenMenu(b, b, goldenFace(t), 14, nil, MenuOptions{})
+	OpenMenu(b, b, TextFace{Font: goldenFace(t), Px: 14}, nil, MenuOptions{})
 }
 
 // SetAccessibleName outranks the tooltip and the content's name.
 func TestAccessibleNameWins(t *testing.T) {
-	b := NewButton(NewLabel(goldenFace(t), 14, "3", 0), 0, 0)
+	b := NewButton(NewLabel(TextFace{Font: goldenFace(t), Px: 14}, "3", 0), 0, 0)
 	b.SetTooltip("tip")
 	b.SetAccessibleName("Go to page 3")
 	if got := Describe(b).Name; got != "Go to page 3" {

@@ -29,7 +29,7 @@ func TestRouteKey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e := widget.NewEntry(face, 13, render.RGB(255, 255, 255))
+		e := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 		e.Arrange(render.Rect{X: 0, Y: 0, W: 200, H: 30})
 		r := &widget.Router{Root: e}
 		r.Press(widget.BTNLeft, widget.Point{X: 5, Y: 5}, 0, widget.NoInputTime)
@@ -144,9 +144,9 @@ func TestSuperTabSkipsTheTabTrap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := widget.NewEntry(face, 13, render.RGB(255, 255, 255))
+	first := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	first.Arrange(render.Rect{X: 0, Y: 0, W: 200, H: 30})
-	second := widget.NewEntry(face, 13, render.RGB(255, 255, 255))
+	second := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	second.Arrange(render.Rect{X: 0, Y: 30, W: 200, H: 30})
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.Append(first, false)

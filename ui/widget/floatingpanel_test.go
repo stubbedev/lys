@@ -14,9 +14,9 @@ import (
 func newTestPanel(t *testing.T) (*FloatingPanel, *Button, *Router) {
 	t.Helper()
 	face := goldenFace(t)
-	closeBtn := NewButton(NewLabel(face, 14, "Close", 0), 4, 4)
+	closeBtn := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Close", 0), 4, 4)
 	header := NewBox(Row, 8, 8)
-	header.Append(NewLabel(face, 14, "Files", 0), true)
+	header.Append(NewLabel(TextFace{Font: face, Px: 14}, "Files", 0), true)
 	header.Append(closeBtn, false)
 	f := NewFloatingPanel(header, NewSpacer(200, 100))
 	arrangeTree(t, f, 800, 600)
@@ -217,9 +217,9 @@ func TestGoldenFloatingPanel(t *testing.T) {
 			defer SetTheme(nil)
 			face := goldenFace(t)
 			header := NewBox(Row, 8, 12)
-			header.Append(NewLabel(face, 14, "Open File", 0), true)
+			header.Append(NewLabel(TextFace{Font: face, Px: 14}, "Open File", 0), true)
 			body := NewBox(Column, 0, 12)
-			body.Append(NewLabel(face, 14, "Documents", 0), false)
+			body.Append(NewLabel(TextFace{Font: face, Px: 14}, "Documents", 0), false)
 			f := NewFloatingPanel(header, body)
 			f.SetPanelSize(220, 120)
 			NewGolden(t, f, "floatingpanel-"+tc.name, goldenTheme(tc.th), goldenFrame(300, 180))
@@ -288,7 +288,7 @@ func (d *dropTitle) HitTest(p Point) Widget {
 // A drag over the header reaches the drop target in it: the handle is
 // the hit leaf, and it swallowed every drag.
 func TestFloatingPanelHeaderTakesDrops(t *testing.T) {
-	title := &dropTitle{Label: NewLabel(goldenFace(t), 14, "Open File", 0)}
+	title := &dropTitle{Label: NewLabel(TextFace{Font: goldenFace(t), Px: 14}, "Open File", 0)}
 	header := NewBox(Row, 0, 8)
 	header.Append(title, true)
 	f := NewFloatingPanel(header, NewSpacer(200, 100))

@@ -42,7 +42,7 @@ const badgeTextPx = 12
 func NewBadge(face render.Font, text string) *Badge {
 	face = requireFace("widget.NewBadge", face)
 	b := &Badge{row: NewBox(Row, 4, 0)}
-	b.label = NewLabel(face, badgeTextPx, text, 0)
+	b.label = NewLabel(TextFace{Font: face, Px: badgeTextPx}, text, 0)
 	// A row short of room narrows the badge down to the ellipsis.
 	b.label.SetEllipsize(EllipsizeEnd)
 	b.row.AppendAligned(b.label, false, AlignCenter)
@@ -88,7 +88,7 @@ func (b *Badge) SetIcon(w Widget) {
 
 // NewKbd draws one key as a keycap: a .keycap label.
 func NewKbd(face render.Font, key string) *Label {
-	l := NewLabel(requireFace("widget.NewKbd", face), 12, key, 0)
+	l := NewLabel(TextFace{Font: requireFace("widget.NewKbd", face), Px: 12}, key, 0)
 	l.AddClass(css.Keycap)
 	l.SetAlignment(render.AlignCenter)
 	return l
@@ -116,14 +116,15 @@ func NewSkeleton(width, height int) *Box {
 
 // NewBulletList is a typography list: each item a wrapped label behind
 // a bullet, indented.
-func NewBulletList(face render.Font, sizePx float64, items ...string) *Box {
+func NewBulletList(tf TextFace, items ...string) *Box {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewBulletList", face)
 	list := NewBox(Column, 6, 0)
 	list.SetElement("bullets")
 	for _, it := range items {
 		row := NewBox(Row, 10, 0)
-		row.AppendAligned(NewLabel(face, sizePx, "•", 0), false, AlignStart)
-		item := NewLabel(face, sizePx, it, 0)
+		row.AppendAligned(NewLabel(TextFace{Font: face, Px: sizePx}, "•", 0), false, AlignStart)
+		item := NewLabel(TextFace{Font: face, Px: sizePx}, it, 0)
 		item.SetWrap(true)
 		row.Append(item, true)
 		list.Append(row, false)

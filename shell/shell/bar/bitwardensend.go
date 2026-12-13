@@ -70,10 +70,10 @@ func bwSendIcon(t vault.SendType) string {
 func (v *bitwardenView) buildSends() widget.Widget {
 	page := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
 	v.sendForm = widget.NewForm()
-	v.sendName = widget.NewEntry(v.font, v.px, 0)
+	v.sendName = widget.NewEntry(widget.TextFace{Font: v.font, Px: v.px}, 0)
 	v.sendName.SetPlaceholder(i18n.T("dropdown-bitwarden-send-name-placeholder"))
 	v.sendForm.Add(widget.NewField(v.font, i18n.T("dropdown-bitwarden-send-name"), v.sendName), required(v.sendName))
-	v.sendText = widget.NewTextArea(v.font, v.px, 0)
+	v.sendText = widget.NewTextArea(widget.TextFace{Font: v.font, Px: v.px}, 0)
 	v.sendText.SetWrap(true)
 	v.sendText.SetPlaceholder(i18n.T("dropdown-bitwarden-send-text-placeholder"))
 	v.sendForm.Add(widget.NewField(v.font, i18n.T("dropdown-bitwarden-send-text"), v.sendText), func() string {
@@ -86,9 +86,9 @@ func (v *bitwardenView) buildSends() widget.Widget {
 	for i, d := range bwSendLifetimes {
 		labels[i] = bwSendLifetimeLabel(d)
 	}
-	v.sendLife = widget.NewDropdown(v.font, v.px, labels, 2)
+	v.sendLife = widget.NewDropdown(widget.TextFace{Font: v.font, Px: v.px}, labels, 2)
 	v.sendForm.Add(widget.NewField(v.font, i18n.T("dropdown-bitwarden-send-deletion"), v.sendLife), nil)
-	v.sendMax = widget.NewSpinButton(v.font, v.px, 0, 0, bwSendMaxAccess, 1, 0)
+	v.sendMax = widget.NewSpinButton(widget.TextFace{Font: v.font, Px: v.px}, 0, 0, bwSendMaxAccess, 1, 0)
 	v.sendForm.Add(widget.NewField(v.font, i18n.T("dropdown-bitwarden-send-max-access"), v.sendMax), nil)
 	v.sendPw = newSecretEntry(v.font, v.px)
 	v.sendPw.entry.SetPlaceholder(i18n.T("dropdown-bitwarden-send-password-placeholder"))

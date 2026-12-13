@@ -115,8 +115,9 @@ type recorderButton struct {
 
 // NewShortcutRecorder returns a recorder at rest showing accel, in
 // the label form ("Ctrl+Alt+P"), its prompt and message painted with
-// face at sizePx; empty shows it unassigned.
-func NewShortcutRecorder(face render.Font, sizePx float64, accel string) *ShortcutRecorder {
+// tf; empty shows it unassigned.
+func NewShortcutRecorder(tf TextFace, accel string) *ShortcutRecorder {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewShortcutRecorder", face)
 	r := &ShortcutRecorder{face: face, sizePx: sizePx, box: NewBox(Column, 4, 0), row: NewBox(Row, 6, 0), display: NewBox(Row, 0, 0), value: accel, clearable: true}
 	r.button = &recorderButton{Button: NewButton(r.display, 0, 0), r: r}
@@ -135,7 +136,7 @@ func NewShortcutRecorder(face render.Font, sizePx float64, accel string) *Shortc
 		r.stop("")
 		r.commit("")
 	}
-	r.err = NewLabel(face, sizePx, "", 0)
+	r.err = NewLabel(TextFace{Font: face, Px: sizePx}, "", 0)
 	r.err.AddClass(css.Error)
 	r.err.SetWrap(true)
 	r.row.Append(r.button, true)
@@ -340,7 +341,7 @@ func (r *ShortcutRecorder) refresh() {
 // promptLabel is a prompt in place of keycaps, colored by class: dim
 // while unassigned, the accent while it listens.
 func (r *ShortcutRecorder) promptLabel(text, class string) *Label {
-	l := NewLabel(r.face, r.sizePx, text, 0)
+	l := NewLabel(TextFace{Font: r.face, Px: r.sizePx}, text, 0)
 	l.AddClass("prompt", class)
 	return l
 }

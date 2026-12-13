@@ -17,7 +17,7 @@ const modePx = 14
 // modeLineH is one row of a modePx label: the theme's line box.
 func modeLineH(t *testing.T, face render.Font) int {
 	t.Helper()
-	l := NewLabel(face, modePx, "x", 0)
+	l := NewLabel(TextFace{Font: face, Px: modePx}, "x", 0)
 	return l.lineBox(l.style(l))
 }
 
@@ -41,7 +41,7 @@ func TestLabelWrap(t *testing.T) {
 
 	t.Run("three rows with mixed word lengths", func(t *testing.T) {
 		w := widthForLines(t, face, mixed, 3)
-		l := NewLabel(face, modePx, mixed, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: modePx}, mixed, render.RGB(255, 255, 255))
 		l.SetWrap(true)
 		got := SizeWithin(l, Size{W: w, H: 400})
 		if got.W != w {
@@ -53,7 +53,7 @@ func TestLabelWrap(t *testing.T) {
 	})
 
 	t.Run("a wide constraint keeps one row", func(t *testing.T) {
-		l := NewLabel(face, modePx, mixed, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: modePx}, mixed, render.RGB(255, 255, 255))
 		l.SetWrap(true)
 		got := SizeWithin(l, Size{W: 4096, H: 400})
 		if got.H != lineH {
@@ -66,7 +66,7 @@ func TestLabelWrap(t *testing.T) {
 
 	t.Run("an unbreakable token keeps its own overflowing row", func(t *testing.T) {
 		token := strings.Repeat("x", 40)
-		l := NewLabel(face, modePx, token, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: modePx}, token, render.RGB(255, 255, 255))
 		l.SetWrap(true)
 		got := SizeWithin(l, Size{W: 50, H: 400})
 		if got.H != lineH {
@@ -78,7 +78,7 @@ func TestLabelWrap(t *testing.T) {
 	})
 
 	t.Run("hard newlines split rows", func(t *testing.T) {
-		l := NewLabel(face, modePx, "aa\nbb\nc", render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: modePx}, "aa\nbb\nc", render.RGB(255, 255, 255))
 		l.SetWrap(true)
 		got := SizeWithin(l, Size{W: 4096, H: 400})
 		if want := 3 * lineH; got.H != want {
@@ -88,7 +88,7 @@ func TestLabelWrap(t *testing.T) {
 
 	t.Run("paint puts ink on first and last rows", func(t *testing.T) {
 		w := widthForLines(t, face, mixed, 3)
-		l := NewLabel(face, modePx, mixed, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: modePx}, mixed, render.RGB(255, 255, 255))
 		l.SetWrap(true)
 		SizeWithin(l, Size{W: w, H: 3 * lineH})
 		const pad = 4
@@ -125,7 +125,7 @@ func TestLabelEllipsize(t *testing.T) {
 	text := "alphabetagammadeltaepsilon"
 
 	t.Run("fitting text is untouched", func(t *testing.T) {
-		l := NewLabel(face, modePx, text, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: modePx}, text, render.RGB(255, 255, 255))
 		l.SetEllipsize(EllipsizeEnd)
 		got := SizeWithin(l, Size{W: 4096, H: 100})
 		if got.W != textWidth(l) {
@@ -138,12 +138,12 @@ func TestLabelEllipsize(t *testing.T) {
 		fits := int(math.Ceil(adv)) // >= adv, so the whole text fits
 		short := fits - 1           // strictly below adv, so it cannot
 
-		full := NewLabel(face, modePx, text, render.RGB(255, 255, 255))
+		full := NewLabel(TextFace{Font: face, Px: modePx}, text, render.RGB(255, 255, 255))
 		full.SetEllipsize(EllipsizeEnd)
 		if got := SizeWithin(full, Size{W: fits, H: 100}); got.W != textWidth(full) {
 			t.Errorf("at the fitting width %d: width = %d, want natural %d", fits, got.W, textWidth(full))
 		}
-		cut := NewLabel(face, modePx, text, render.RGB(255, 255, 255))
+		cut := NewLabel(TextFace{Font: face, Px: modePx}, text, render.RGB(255, 255, 255))
 		cut.SetEllipsize(EllipsizeEnd)
 		got := SizeWithin(cut, Size{W: short, H: 100})
 		if got.W > short {
@@ -181,7 +181,7 @@ func TestLabelEllipsize(t *testing.T) {
 	t.Run("SetEllipsize reports the truncated advance", func(t *testing.T) {
 		adv := face.Shape(text, modePx).Advance()
 		w := int(adv) - 5
-		l := NewLabel(face, modePx, text, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: modePx}, text, render.RGB(255, 255, 255))
 		l.SetEllipsize(EllipsizeMiddle)
 		got := SizeWithin(l, Size{W: w, H: 100})
 		want := render.EllipsizeText(face, text, EllipsizeMiddle, float64(w), modePx)
@@ -206,7 +206,7 @@ func TestLabelWrapEllipsizeInteraction(t *testing.T) {
 	}
 
 	t.Run("the final row truncates, earlier rows wrap untouched", func(t *testing.T) {
-		l := NewLabel(face, modePx, text, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: modePx}, text, render.RGB(255, 255, 255))
 		l.SetWrap(true)
 		l.SetEllipsize(EllipsizeEnd)
 		rows := l.wrapped(w)
@@ -234,7 +234,7 @@ func TestLabelWrapEllipsizeInteraction(t *testing.T) {
 	})
 
 	t.Run("wrap without a mode keeps the overflowing token", func(t *testing.T) {
-		l := NewLabel(face, modePx, text, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: modePx}, text, render.RGB(255, 255, 255))
 		l.SetWrap(true)
 		rows := l.wrapped(w)
 		last := rows[len(rows)-1]
@@ -244,7 +244,7 @@ func TestLabelWrapEllipsizeInteraction(t *testing.T) {
 	})
 
 	t.Run("both modes off overflows a single clipped line", func(t *testing.T) {
-		l := NewLabel(face, modePx, text, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: modePx}, text, render.RGB(255, 255, 255))
 		got := SizeWithin(l, Size{W: w, H: 400})
 		if got.H != lineH {
 			t.Errorf("height = %d, want one line %d", got.H, lineH)
@@ -262,7 +262,7 @@ func TestLabelConstraintRemeasure(t *testing.T) {
 	w := widthForLines(t, face, mixed, 3)
 
 	t.Run("a narrower constraint re-wraps, a wider one reverts", func(t *testing.T) {
-		l := NewLabel(face, modePx, mixed, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: modePx}, mixed, render.RGB(255, 255, 255))
 		l.SetWrap(true)
 		if got := SizeWithin(l, Size{W: 4096, H: 400}); got.H != lineH {
 			t.Fatalf("wide height = %d, want one row", got.H)
@@ -276,7 +276,7 @@ func TestLabelConstraintRemeasure(t *testing.T) {
 	})
 
 	t.Run("mode changes drop the measure cache", func(t *testing.T) {
-		l := NewLabel(face, modePx, mixed, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: modePx}, mixed, render.RGB(255, 255, 255))
 		SizeWithin(l, Size{W: w, H: 400})
 		l.SetWrap(true)
 		if !l.measureDirty {
@@ -302,7 +302,7 @@ func TestLabelEllipsizeTooltipCombo(t *testing.T) {
 	// lives in the tooltip. The mode must shorten only what paints.
 	face := testFace(t)
 	full := "server-02.example.com: syncing 4096 blocks"
-	l := NewLabel(face, modePx, full, render.RGB(255, 255, 255))
+	l := NewLabel(TextFace{Font: face, Px: modePx}, full, render.RGB(255, 255, 255))
 	l.SetEllipsize(EllipsizeEnd)
 	l.SetTooltip(full)
 	got := SizeWithin(l, Size{W: 90, H: 100})
@@ -327,7 +327,7 @@ func TestLabelMaxWidthChars(t *testing.T) {
 	limit := int(math.Ceil(avg * 5))
 	wide := Size{W: 4096, H: 100}
 
-	long := NewLabel(face, modePx, "alphabetagammadeltaepsilon", white)
+	long := NewLabel(TextFace{Font: face, Px: modePx}, "alphabetagammadeltaepsilon", white)
 	long.SetEllipsize(EllipsizeEnd)
 	long.SetMaxWidthChars(5)
 	if got := SizeWithin(long, wide).W; got > limit || got == 0 {
@@ -337,7 +337,7 @@ func TestLabelMaxWidthChars(t *testing.T) {
 		t.Errorf("MaxWidthChars = %d", long.MaxWidthChars())
 	}
 
-	short := NewLabel(face, modePx, "ab", white)
+	short := NewLabel(TextFace{Font: face, Px: modePx}, "ab", white)
 	short.SetMaxWidthChars(5)
 	if got := SizeWithin(short, wide).W; got != textWidth(short) {
 		t.Errorf("short text = %d, want its natural %d", got, textWidth(short))
@@ -361,7 +361,7 @@ func TestLabelMaxLines(t *testing.T) {
 	w := widthForLines(t, face, text, 4)
 
 	t.Run("wrap and ellipsize fold the overflow into the last row", func(t *testing.T) {
-		l := NewLabel(face, modePx, text, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: modePx}, text, render.RGB(255, 255, 255))
 		l.SetWrap(true)
 		l.SetEllipsize(EllipsizeEnd)
 		l.SetMaxLines(2)
@@ -382,7 +382,7 @@ func TestLabelMaxLines(t *testing.T) {
 	})
 
 	t.Run("text within the limit is untouched", func(t *testing.T) {
-		l := NewLabel(face, modePx, text, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: modePx}, text, render.RGB(255, 255, 255))
 		l.SetWrap(true)
 		l.SetEllipsize(EllipsizeEnd)
 		l.SetMaxLines(9)
@@ -392,7 +392,7 @@ func TestLabelMaxLines(t *testing.T) {
 	})
 
 	t.Run("without ellipsize the limit has no effect, as in GTK", func(t *testing.T) {
-		l := NewLabel(face, modePx, text, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: modePx}, text, render.RGB(255, 255, 255))
 		l.SetWrap(true)
 		l.SetMaxLines(2)
 		if rows := l.wrapped(float64(w)); len(rows) != 4 {

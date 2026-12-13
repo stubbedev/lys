@@ -20,7 +20,7 @@ func TestAThemeChangeRepaintsOnlyTheWidgetsThatPaintFromIt(t *testing.T) {
 	sheet := AddStylesheet(`label { color: #ff0000; }`, StylePriorityUser)
 	t.Cleanup(sheet.Remove)
 	root := NewBox(Column, 0, 0)
-	plain := NewLabel(face, 14, "styled by the sheet", 0)
+	plain := NewLabel(TextFace{Font: face, Px: 14}, "styled by the sheet", 0)
 	reader := newAccentPainter()
 	root.Append(plain, false)
 	root.Append(reader, false)

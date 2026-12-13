@@ -374,7 +374,7 @@ func TestPopupInputHearsAPressAfterTheWidgetsTookIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := widget.NewEntry(face, 14, render.RGB(0, 0, 0))
+	entry := widget.NewEntry(widget.TextFace{Font: face, Px: 14}, render.RGB(0, 0, 0))
 	entry.Arrange(render.Rect{W: 100, H: 30})
 	router := &widget.Router{Root: entry}
 	var focused []widget.Widget

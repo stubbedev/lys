@@ -33,28 +33,28 @@ func tableColumns(tf *render.Typeface, theme *widget.Theme) []widget.TableColumn
 		{
 			Title: "Name", Width: 150, Expand: true,
 			Cell: func(r row) widget.Widget {
-				return widget.NewLabel(tf, 13, r.Name, theme.Text)
+				return widget.NewLabel(widget.TextFace{Font: tf, Px: 13}, r.Name, theme.Text)
 			},
 			Sort: func(a, b row) int { return strings.Compare(a.Name, b.Name) },
 		},
 		{
 			Title: "Kind", Width: 80,
 			Cell: func(r row) widget.Widget {
-				return widget.NewLabel(tf, 13, r.Kind, theme.TextMuted)
+				return widget.NewLabel(widget.TextFace{Font: tf, Px: 13}, r.Kind, theme.TextMuted)
 			},
 			Sort: func(a, b row) int { return strings.Compare(a.Kind, b.Kind) },
 		},
 		{
 			Title: "KiB", Width: 70,
 			Cell: func(r row) widget.Widget {
-				return widget.NewLabel(tf, 13, strconv.Itoa(r.Size/1024), theme.Text)
+				return widget.NewLabel(widget.TextFace{Font: tf, Px: 13}, strconv.Itoa(r.Size/1024), theme.Text)
 			},
 			Sort: func(a, b row) int { return a.Size - b.Size },
 		},
 		{
 			Title: "Rating", Width: 60,
 			Cell: func(r row) widget.Widget {
-				return widget.NewLabel(tf, 13, strings.Repeat("*", r.Rating), theme.Accent)
+				return widget.NewLabel(widget.TextFace{Font: tf, Px: 13}, strings.Repeat("*", r.Rating), theme.Accent)
 			},
 			Sort: func(a, b row) int { return a.Rating - b.Rating },
 		},
@@ -87,7 +87,7 @@ func run() error {
 	tabs.AppendTab("tree", buildTree(tf, theme))
 	tabs.AppendTab("reorder", buildReorder(tf, theme))
 
-	hint := widget.NewLabel(tf, 12, "click headers to sort, type to filter, drag rows in the last tab; Escape quits", theme.TextMuted)
+	hint := widget.NewLabel(widget.TextFace{Font: tf, Px: 12}, "click headers to sort, type to filter, drag rows in the last tab; Escape quits", theme.TextMuted)
 	root := widget.NewBox(widget.Column, 12, 16)
 	root.Append(hint, false)
 	root.Append(tabs, true)
@@ -124,10 +124,10 @@ func buildTable(tf *render.Typeface, theme *widget.Theme) widget.Widget {
 			Rating: rng.Intn(6),
 		}
 	}
-	v := widget.NewColumnView(tf, 13, rows, tableColumns(tf, theme))
+	v := widget.NewColumnView(widget.TextFace{Font: tf, Px: 13}, rows, tableColumns(tf, theme))
 	v.SortBy(0, widget.Ascending)
 
-	search := widget.NewEntry(tf, 13, theme.Text)
+	search := widget.NewEntry(widget.TextFace{Font: tf, Px: 13}, theme.Text)
 	search.SetPlaceholder("filter by name")
 	search.OnChanged = func(q string) {
 		q = strings.ToLower(strings.TrimSpace(q))
@@ -168,18 +168,18 @@ func buildTree(tf *render.Typeface, theme *widget.Theme) widget.Widget {
 				if r.Kind == "folder" {
 					color = theme.TextMuted
 				}
-				return widget.NewLabel(tf, 13, r.Name, color)
+				return widget.NewLabel(widget.TextFace{Font: tf, Px: 13}, r.Name, color)
 			}),
 		},
 		{
 			Title: "Kind", Width: 80,
 			Cell: func(r widget.FlatRow[row]) widget.Widget {
-				return widget.NewLabel(tf, 13, r.Value.Kind, theme.TextMuted)
+				return widget.NewLabel(widget.TextFace{Font: tf, Px: 13}, r.Value.Kind, theme.TextMuted)
 			},
 			Sort: func(a, b widget.FlatRow[row]) int { return strings.Compare(a.Value.Kind, b.Value.Kind) },
 		},
 	}
-	v := widget.NewColumnView(tf, 13, tree, cols)
+	v := widget.NewColumnView(widget.TextFace{Font: tf, Px: 13}, tree, cols)
 	tree.SetRefresh(v.List().Reset)
 	return v
 }
@@ -192,7 +192,7 @@ func buildReorder(tf *render.Typeface, theme *widget.Theme) widget.Widget {
 	for i := range 8 {
 		rows = append(rows, row{Name: "step " + strconv.Itoa(i+1), Kind: "task", Size: i * 1024, Rating: i % 6})
 	}
-	v := widget.NewColumnView(tf, 13, rows, tableColumns(tf, theme)[:2])
+	v := widget.NewColumnView(widget.TextFace{Font: tf, Px: 13}, rows, tableColumns(tf, theme)[:2])
 	v.EnableRowDrag(true)
 	v.OnRowReorder = func(from, to int) {
 		data := append(widget.SliceModel[row]{}, rows...)
@@ -202,7 +202,7 @@ func buildReorder(tf *render.Typeface, theme *widget.Theme) widget.Widget {
 		rows = data
 		v.SetModel(rows)
 	}
-	status := widget.NewLabel(tf, 12, "drag a row onto another to reorder", theme.TextMuted)
+	status := widget.NewLabel(widget.TextFace{Font: tf, Px: 12}, "drag a row onto another to reorder", theme.TextMuted)
 	box := widget.NewBox(widget.Column, 8, 0)
 	box.Append(v, true)
 	box.Append(status, false)

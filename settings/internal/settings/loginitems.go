@@ -377,7 +377,7 @@ func loginItemsLead(k *kit) widget.Widget {
 	l.Append(l.problem, false)
 	l.apps, l.appsState = widget.NewItemGroup(), k.cardState()
 	l.Append(newSection(k, "settings-section-login-apps", l.apps), false)
-	l.filter = widget.NewSearchEntry(k.face, k.textPx(), locale.T().Get("settings-login-services-filter"))
+	l.filter = widget.NewSearchEntry(widget.TextFace{Font: k.face, Px: k.textPx()}, locale.T().Get("settings-login-services-filter"))
 	l.filter.SetDelay(0)
 	l.filter.OnSearchChanged = func(string) { l.showServices(l.listing) }
 	l.filterRow = newInsetRow(l.filter)

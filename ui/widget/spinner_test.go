@@ -168,7 +168,7 @@ func TestHiddenIndicatorsScheduleNoFrames(t *testing.T) {
 		return p
 	}
 	animated := func() visibler {
-		l := NewLabel(testFace(t), 12, "x", 0)
+		l := NewLabel(TextFace{Font: testFace(t), Px: 12}, "x", 0)
 		l.AddClass("pulse")
 		return l
 	}
@@ -243,7 +243,7 @@ func TestDetachedIndicatorsScheduleNoFrames(t *testing.T) {
 			c := pinAnimClock(t)
 			s := NewSpinner(24)
 			s.SetSpinning(true)
-			l := NewLabel(testFace(t), 12, "x", 0)
+			l := NewLabel(TextFace{Font: testFace(t), Px: 12}, "x", 0)
 			l.AddClass("pulse")
 			card := NewBox(Column, 0, 0).Append(s, false).Append(l, false)
 			box := NewBox(Column, 0, 0).Append(card, false)
@@ -283,7 +283,7 @@ func TestUnhostedTreeSchedulesNoFrames(t *testing.T) {
 	c := pinAnimClock(t)
 	s := NewSpinner(24)
 	s.SetSpinning(true)
-	l := NewLabel(testFace(t), 12, "x", 0)
+	l := NewLabel(TextFace{Font: testFace(t), Px: 12}, "x", 0)
 	l.AddClass("pulse")
 	page := NewScroll(NewBox(Column, 0, 0).Append(s, false).Append(l, false))
 	layout(page, 200, 100)

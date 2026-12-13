@@ -34,7 +34,7 @@ type frameBorder struct{ composite }
 func NewFrame(face render.Font, label string, child Widget) *Frame {
 	face = requireFace("widget.NewFrame", face)
 	f := &Frame{column: NewBox(Column, 6, 0), inner: NewBox(Column, 0, framePad)}
-	f.label = NewLabel(face, 14, label, 0)
+	f.label = NewLabel(TextFace{Font: face, Px: 14}, label, 0)
 	f.label.AddClass(css.Heading)
 	f.border = &frameBorder{}
 	f.border.SetElement("border")

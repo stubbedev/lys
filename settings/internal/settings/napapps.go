@@ -85,7 +85,7 @@ func writeNapLevels(s slot, stored map[string]string) {
 // levelPick is app's level dropdown, writing the level picked.
 func (c *napApps) levelPick(list *appList, s slot, app string) *widget.Dropdown {
 	levels := config.NapLevels()
-	level := widget.NewDropdown(list.k.face, list.k.textPx(), napLevelLabels(), 0)
+	level := widget.NewDropdown(widget.TextFace{Font: list.k.face, Px: list.k.textPx()}, napLevelLabels(), 0)
 	level.SetAccessibleName(locale.T().Get("settings-modules-battery-app-nap"))
 	level.OnSelect = func(i int) {
 		if list.syncing || i < 0 || i >= len(levels) {

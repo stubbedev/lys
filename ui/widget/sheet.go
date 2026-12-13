@@ -97,12 +97,12 @@ func (s *Sheet) SetHeader(face render.Font, title, description string) {
 	if s.side == SheetBottom {
 		align = render.AlignCenter
 	}
-	t := NewLabel(face, 18, title, 0)
+	t := NewLabel(TextFace{Font: face, Px: 18}, title, 0)
 	t.AddClass("title")
 	t.SetAlignment(align)
 	s.head.Append(t, false)
 	if description != "" {
-		d := NewLabel(face, 14, description, 0)
+		d := NewLabel(TextFace{Font: face, Px: 14}, description, 0)
 		d.AddClass("description")
 		d.SetWrap(true)
 		d.SetAlignment(align)

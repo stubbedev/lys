@@ -7,7 +7,7 @@ import (
 )
 
 func TestEntrySteadyArrangeShapesNothing(t *testing.T) {
-	e := NewEntry(entryFace(t), 14, Current().Text)
+	e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, Current().Text)
 	e.SetText("a line long enough to pan inside a narrow field")
 	host := NewBox(Row, 0, 0).Append(e, true)
 	frame(t, host, 120, 40)

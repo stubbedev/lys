@@ -8,10 +8,10 @@ import (
 // start slot hugs the left edge, the end slot the right, the center
 // slot sits at the allocation's midpoint.
 func TestCenterBoxCenters(t *testing.T) {
-	left := NewLabel(entryFace(t), 10, "left", 0)
+	left := NewLabel(TextFace{Font: entryFace(t), Px: 10}, "left", 0)
 	mid := NewBox(Row, 0, 0)
-	mid.Append(NewLabel(entryFace(t), 10, "mid", 0), false)
-	right := NewLabel(entryFace(t), 10, "right!", 0)
+	mid.Append(NewLabel(TextFace{Font: entryFace(t), Px: 10}, "mid", 0), false)
+	right := NewLabel(TextFace{Font: entryFace(t), Px: 10}, "right!", 0)
 	cb := NewCenterBox(left, mid, right)
 	arrangeTree(t, cb, 200, 30)
 	lb, mb, rb := left.Bounds(), mid.Bounds(), right.Bounds()
@@ -29,7 +29,7 @@ func TestCenterBoxCenters(t *testing.T) {
 
 // Nil slots measure and arrange without incident.
 func TestCenterBoxNilSlots(t *testing.T) {
-	mid := NewLabel(entryFace(t), 10, "mid", 0)
+	mid := NewLabel(TextFace{Font: entryFace(t), Px: 10}, "mid", 0)
 	cb := NewCenterBox(nil, mid, nil)
 	arrangeTree(t, cb, 80, 20)
 	mb := mid.Bounds()
@@ -101,7 +101,7 @@ func TestCenterBoxCSSInsets(t *testing.T) {
 // A hidden slot takes no room: the box measures as if it were not
 // there, and the slot arranges to nothing, so its updates owe no repaint.
 func TestCenterBoxHiddenSlotsTakeNoRoom(t *testing.T) {
-	tall := NewLabel(entryFace(t), 24, "tall", 0)
+	tall := NewLabel(TextFace{Font: entryFace(t), Px: 24}, "tall", 0)
 	start := NewBox(Row, 0, 0)
 	start.Append(tall, false)
 	cb := NewCenterBox(start, nil, nil)
@@ -123,7 +123,7 @@ func TestCenterBoxHiddenSlotsTakeNoRoom(t *testing.T) {
 func TestBarMinThicknessFloorsTheExtentAcrossItsEdge(t *testing.T) {
 	for _, edge := range []BarEdge{BarTop, BarLeft} {
 		b := NewBar(edge)
-		b.Start().Append(NewLabel(entryFace(t), 10, "clock", 0), false)
+		b.Start().Append(NewLabel(TextFace{Font: entryFace(t), Px: 10}, "clock", 0), false)
 		across, along := Column, Row
 		if edge.Vertical() {
 			across, along = Row, Column

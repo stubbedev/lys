@@ -133,7 +133,7 @@ func TestScrollMaxContentHeight(t *testing.T) {
 func TestScrollVerticalOnly(t *testing.T) {
 	face := entryFace(t)
 	text := "a long sentence that cannot fit on one line of a narrow popover at all"
-	label := NewLabel(face, 12, text, render.RGB(255, 255, 255))
+	label := NewLabel(TextFace{Font: face, Px: 12}, text, render.RGB(255, 255, 255))
 	label.SetWrap(true)
 	s := NewScroll(label)
 	s.VerticalOnly, s.ShowBars = true, true
@@ -156,7 +156,7 @@ func TestScrollVerticalOnly(t *testing.T) {
 		t.Errorf("re-arranged label %v, want %dx%d", lb, 90-gutter, wrapped(90-gutter))
 	}
 
-	two := NewScroll(NewLabel(face, 12, text, render.RGB(255, 255, 255)))
+	two := NewScroll(NewLabel(TextFace{Font: face, Px: 12}, text, render.RGB(255, 255, 255)))
 	SizeWithin(two, Size{W: 120, H: 30})
 	two.Arrange(render.Rect{W: 120, H: 30})
 	if mx, _ := two.scrollMax(); mx == 0 {

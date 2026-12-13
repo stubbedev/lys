@@ -88,7 +88,7 @@ func TestCodeTextReadsAsLines(t *testing.T) {
 // selection reads back those runes however far the block pans.
 func TestAPointMapsToItsRuneAndSelectionKeepsItAcrossAPan(t *testing.T) {
 	text := NewCodeText("alpha\nbeta\ngamma", nil)
-	c := NewCodeLines(testFace(t), 14, text)
+	c := NewCodeLines(TextFace{Font: testFace(t), Px: 14}, text)
 	lineH := c.lineHeight()
 	c.Arrange(render.Rect{W: 400, H: 3 * lineH})
 	if got := c.RuneAt(Point{X: 1, Y: lineH / 2}); got != 0 {
@@ -118,7 +118,7 @@ func TestAPointMapsToItsRuneAndSelectionKeepsItAcrossAPan(t *testing.T) {
 // w by h: the lines a paint there reaches.
 func codeOn(t *testing.T, text *CodeText, y, w, h int) *CodeLines {
 	t.Helper()
-	c := NewCodeLines(testFace(t), 14, text)
+	c := NewCodeLines(TextFace{Font: testFace(t), Px: 14}, text)
 	height := c.Measure(Column, w).Nat
 	c.Arrange(render.Rect{Y: -y, W: w, H: height})
 	c.Paint(render.New(make([]byte, render.Stride(w)*h), render.Stride(w), w, h))
@@ -138,7 +138,7 @@ func TestABlockShapesOnlyTheLinesShown(t *testing.T) {
 	if h, line := long.Measure(Column, 400).Nat, long.lineHeight(); h != 2000*line {
 		t.Errorf("2,000 lines measure %d px tall, want %d", h, 2000*line)
 	}
-	empty := NewCodeLines(testFace(t), 14, NewCodeText("", nil))
+	empty := NewCodeLines(TextFace{Font: testFace(t), Px: 14}, NewCodeText("", nil))
 	if h := empty.Measure(Column, 400).Nat; h != empty.lineHeight() || h == 0 {
 		t.Errorf("an empty block measures %d px, want one line's %d", h, empty.lineHeight())
 	}
@@ -157,7 +157,7 @@ func TestHighlightingFarDownResumesFromAKeptState(t *testing.T) {
 	var calls int
 	handed := map[string]int{}
 	text.hl = stateHighlighter{calls: &calls, handed: handed}
-	c := NewCodeLines(testFace(t), 14, text)
+	c := NewCodeLines(TextFace{Font: testFace(t), Px: 14}, text)
 	line := c.lineHeight()
 	c.Arrange(render.Rect{Y: -1500 * line, W: 400, H: 2000 * line})
 	c.Paint(render.New(make([]byte, render.Stride(400)*line), render.Stride(400), 400, line))
@@ -179,7 +179,7 @@ func TestHighlightingFarDownResumesFromAKeptState(t *testing.T) {
 // width and pans sideways under a horizontal wheel, within its widest
 // line; a vertical wheel over it scrolls what holds it.
 func TestAWideLinePansAndTheWheelScrollsTheHolder(t *testing.T) {
-	c := NewCodeLines(testFace(t), 14, NewCodeText(strings.Repeat("x", 10_000)+"\n"+numbered(100), nil))
+	c := NewCodeLines(TextFace{Font: testFace(t), Px: 14}, NewCodeText(strings.Repeat("x", 10_000)+"\n"+numbered(100), nil))
 	if w := c.Measure(Row, Unknown).Nat; w != 0 {
 		t.Errorf("a 10,000-column line asks for %d px", w)
 	}
@@ -204,7 +204,7 @@ func TestAWideLinePansAndTheWheelScrollsTheHolder(t *testing.T) {
 	if c.Pan() != c.panMax() || c.panMax() <= 0 {
 		t.Errorf("panning past the widest line stops at %d, want its end %d", c.Pan(), c.panMax())
 	}
-	narrow := NewCodeLines(testFace(t), 14, NewCodeText("short", nil))
+	narrow := NewCodeLines(TextFace{Font: testFace(t), Px: 14}, NewCodeText("short", nil))
 	narrow.Arrange(render.Rect{W: 300, H: 40})
 	if narrow.ScrollBy(3, 0); narrow.Pan() != 0 {
 		t.Errorf("a block no wider than its lines pans to %d", narrow.Pan())

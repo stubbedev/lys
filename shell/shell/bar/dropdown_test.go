@@ -76,7 +76,7 @@ func TestDropdownOpenWithoutHostErrors(t *testing.T) {
 	r := newDropdownRegistry(nil, ctx, ctx.Style)
 	// No host attached and no app: the open is an error, not a panic,
 	// and the click path logs it.
-	anchor := widget.NewLabel(ctx.Font, 12, "anchor", 0xFF000000)
+	anchor := widget.NewLabel(widget.TextFace{Font: ctx.Font, Px: 12}, "anchor", 0xFF000000)
 	if err := r.open("DP-1", "calendar", anchor, openedByAnchor); err == nil {
 		t.Fatal("hostless open: want an error")
 	}
@@ -99,7 +99,7 @@ func TestDropdownToggleSemantics(t *testing.T) {
 	r.openPop["DP-1"] = nil
 	r.mu.Unlock()
 	// nil popover: the toggle branch does not fire (nil != non-nil).
-	anchor := widget.NewLabel(ctx.Font, 12, "anchor", 0xFF000000)
+	anchor := widget.NewLabel(widget.TextFace{Font: ctx.Font, Px: 12}, "anchor", 0xFF000000)
 	if err := r.open("DP-1", "calendar", anchor, openedByAnchor); err == nil {
 		t.Fatal("hostless open: want an error")
 	}
@@ -563,7 +563,7 @@ func (c focusingContent) dropdownFocus() widget.Widget { return c.choice }
 // asks for, so a click leaves the keys with the focused window; opened
 // from the keyboard it focuses the content's choice or its first control.
 func TestADropdownOpensFocusedOnlyOnAnInputUnlessOpenedFromTheKeyboard(t *testing.T) {
-	entry := widget.NewEntry(testFont(t), 12, 0)
+	entry := widget.NewEntry(widget.TextFace{Font: testFont(t), Px: 12}, 0)
 	button := widget.NewButton(widget.NewSpacer(60, 30), 0, 0)
 	withButton := widget.NewBox(widget.Column, 0, 0)
 	withButton.Append(button, false)

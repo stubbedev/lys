@@ -39,10 +39,10 @@ func run() error {
 	initA11y(application)
 	theme := widget.Current()
 
-	name := widget.NewEntry(face, 14, theme.Text)
+	name := widget.NewEntry(widget.TextFace{Font: face, Px: 14}, theme.Text)
 	name.SetPlaceholder("your name")
 	size := widget.NewBinding(14.0)
-	preview := widget.NewLabel(face, 13, "hello, stranger", theme.Text)
+	preview := widget.NewLabel(widget.TextFace{Font: face, Px: 13}, "hello, stranger", theme.Text)
 	greet := func() {
 		who := name.Text()
 		if who == "" {
@@ -53,16 +53,16 @@ func run() error {
 	size.Subscribe(func(float64) { greet() })
 	name.OnChanged = func(string) { greet() }
 
-	rows := widget.NewPreferencesGroup(face, 14, "Greeting")
-	nameRow := widget.NewActionRow(face, 14, "Name", "what the greeting says")
+	rows := widget.NewPreferencesGroup(widget.TextFace{Font: face, Px: 14}, "Greeting")
+	nameRow := widget.NewActionRow(widget.TextFace{Font: face, Px: 14}, "Name", "what the greeting says")
 	nameRow.PackEnd(name)
 	rows.Add(nameRow)
 	slider := widget.NewSlider(10, 30, 1, 14)
 	slider.BindValue(size)
-	sizeRow := widget.NewActionRow(face, 14, "Size", "greeting size in pixels")
+	sizeRow := widget.NewActionRow(widget.TextFace{Font: face, Px: 14}, "Size", "greeting size in pixels")
 	sizeRow.PackEnd(slider)
 	rows.Add(sizeRow)
-	hi := widget.NewButtonRow(face, 14, "Say it", greet)
+	hi := widget.NewButtonRow(widget.TextFace{Font: face, Px: 14}, "Say it", greet)
 	rows.Add(hi)
 
 	root := widget.NewBox(widget.Column, 12, 16)

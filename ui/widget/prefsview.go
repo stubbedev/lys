@@ -33,9 +33,10 @@ type PreferencesView struct {
 }
 
 // NewPreferencesView returns an empty preferences view.
-func NewPreferencesView(face render.Font, sizePx float64) *PreferencesView {
+func NewPreferencesView(tf TextFace) *PreferencesView {
+	face, sizePx := tf.Font, tf.Px
 	v := &PreferencesView{face: requireFace("widget.NewPreferencesView", face), sizePx: sizePx, stack: NewStack(), switcher: NewBox(Row, 0, 0), results: NewBox(Column, 4, 12)}
-	v.search = NewSearchEntry(face, sizePx, Tr("Search preferences"))
+	v.search = NewSearchEntry(tf, Tr("Search preferences"))
 	v.search.OnSearchChanged = v.filter
 	v.stack.Add("search", NewScroll(NewClamp(600, v.results)))
 	header := NewBox(Column, 6, 6)
@@ -44,7 +45,7 @@ func NewPreferencesView(face render.Font, sizePx float64) *PreferencesView {
 	body := NewBox(Column, 0, 0)
 	body.Append(header, false)
 	body.Append(v.stack, true)
-	v.nav = NewNavigationView(face, sizePx, &NavigationPage{Title: Tr("Preferences"), W: body})
+	v.nav = NewNavigationView(tf, &NavigationPage{Title: Tr("Preferences"), W: body})
 	v.initComposite(v, v.nav)
 	return v
 }
@@ -111,7 +112,7 @@ func (v *PreferencesView) syncSwitcher() {
 	for i, p := range v.pages {
 		titles[v.name(i)], icons[v.name(i)] = p.title, p.icon
 	}
-	v.switcher.AppendAligned(NewViewSwitcher(v.face, v.sizePx, v.stack, titles, icons), true, AlignCenter)
+	v.switcher.AppendAligned(NewViewSwitcher(TextFace{Font: v.face, Px: v.sizePx}, v.stack, titles, icons), true, AlignCenter)
 }
 
 func (v *PreferencesView) filter(text string) {
@@ -131,7 +132,7 @@ func (v *PreferencesView) filter(text string) {
 			if !strings.Contains(strings.ToLower(title), query) && !strings.Contains(strings.ToLower(subtitle), query) {
 				return
 			}
-			result := NewActionRow(v.face, v.sizePx, title, joinPath(p.title, subtitle))
+			result := NewActionRow(TextFace{Font: v.face, Px: v.sizePx}, title, joinPath(p.title, subtitle))
 			result.SetActivatable(true)
 			result.OnActivate = func() {
 				v.search.SetText("")
@@ -142,7 +143,7 @@ func (v *PreferencesView) filter(text string) {
 		})
 	}
 	if len(v.results.Children()) == 0 {
-		none := NewLabel(v.face, v.sizePx, Tr("No results found"), 0)
+		none := NewLabel(TextFace{Font: v.face, Px: v.sizePx}, Tr("No results found"), 0)
 		none.AddClass(css.DimLabel)
 		v.results.AppendAligned(none, false, AlignCenter)
 	}

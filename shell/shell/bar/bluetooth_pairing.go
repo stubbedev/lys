@@ -148,7 +148,7 @@ func newBtPairingCard(ctx ModuleContext) *btPairingCard {
 	col := card.body
 
 	message := func(key string) *widget.Label {
-		l := widget.NewLabel(font, px, btText(key), 0)
+		l := widget.NewLabel(widget.TextFace{Font: font, Px: px}, btText(key), 0)
 		l.SetWrap(true)
 		l.AddClass("bluetooth-pairing-message", css.DimLabel)
 		return l
@@ -159,7 +159,7 @@ func newBtPairingCard(ctx ModuleContext) *btPairingCard {
 		if labelKey != "" {
 			box.Append(message(labelKey), false)
 		}
-		code := widget.NewLabel(font, px*styling.Display.Ratio(), "", 0)
+		code := widget.NewLabel(widget.TextFace{Font: font, Px: px * styling.Display.Ratio()}, "", 0)
 		code.AddClass("bluetooth-pin-code", css.Title1, css.Monospace)
 		box.Append(code, false)
 		c.pinCode = append(c.pinCode, code)
@@ -190,26 +190,26 @@ func newBtPairingCard(ctx ModuleContext) *btPairingCard {
 	c.progress = message("dropdown-bluetooth-pairing-entering")
 	add(c.progress, variantDisplayPasskey)
 
-	c.serviceName = widget.NewLabel(font, px, "", 0)
+	c.serviceName = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	c.serviceName.AddClass("bluetooth-service-name", css.Heading)
 	add(c.serviceName, variantRequestServiceAuthorization)
 	add(message("dropdown-bluetooth-pairing-service-allow"), variantRequestServiceAuthorization)
 
 	add(message("dropdown-bluetooth-pairing-enter-legacy-pin"), variantRequestPinCode)
-	c.legacyPinEntry = widget.NewEntry(font, px, 0)
+	c.legacyPinEntry = widget.NewEntry(widget.TextFace{Font: font, Px: px}, 0)
 	c.legacyPinEntry.AddClass("bluetooth-legacy-pin-input")
 	c.legacyPinEntry.SetPlaceholder(btText("dropdown-bluetooth-pairing-pin-placeholder"))
 	c.legacyPinEntry.OnChanged = limitEntry(c.legacyPinEntry, 16, func(rune) bool { return true })
 	add(c.legacyPinEntry, variantRequestPinCode)
-	hint := widget.NewLabel(font, px, btText("dropdown-bluetooth-pairing-common-pins"), 0)
+	hint := widget.NewLabel(widget.TextFace{Font: font, Px: px}, btText("dropdown-bluetooth-pairing-common-pins"), 0)
 	hint.SetWrap(true)
 	hint.AddClass("bluetooth-pin-hint", css.Caption, css.DimLabel)
 	add(hint, variantRequestPinCode)
 
 	// The actions: reject or cancel, then the confirm.
-	c.leftLabel = widget.NewLabel(font, px, "", 0)
+	c.leftLabel = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	left := dropdownButton(c.leftLabel, func() { c.emit(c.rejectOutput()) }, css.Outline)
-	c.rightLabel = widget.NewLabel(font, px, "", 0)
+	c.rightLabel = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	c.right = dropdownButton(c.rightLabel, func() {
 		if out, ok := c.confirmOutput(); ok {
 			c.emit(out)

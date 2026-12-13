@@ -91,7 +91,7 @@ var rememberLabels = [...]string{
 
 // entry is a text field of the band.
 func (c *Browser) entry(class, placeholder string) *widget.Entry {
-	e := widget.NewEntry(c.d.Font, widgets.TextPx(styling.Body, 1), 0)
+	e := widget.NewEntry(widget.TextFace{Font: c.d.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
 	e.AddClass(class)
 	e.SetPlaceholder(placeholder)
 	return e

@@ -131,7 +131,7 @@ func newCalendarAgenda(font render.Font, px float64) *calendarAgenda {
 func (a *calendarAgenda) show(events []calendar.Occurrence, clock clockTimes, names strftime.Names) {
 	a.Clear()
 	if len(events) == 0 {
-		empty := widget.NewLabel(a.font, a.px, i18n.T("dropdown-calendar-no-events"), 0)
+		empty := widget.NewLabel(widget.TextFace{Font: a.font, Px: a.px}, i18n.T("dropdown-calendar-no-events"), 0)
 		empty.AddClass("cal-agenda-empty", css.DimLabel)
 		a.Append(empty, false)
 		return
@@ -145,15 +145,15 @@ func (a *calendarAgenda) show(events []calendar.Occurrence, clock clockTimes, na
 		stripe.SetInlineStyle("background-color: " + o.Color + ";")
 		stripe.SetSizeRequest(int(styling.RemBase/4), 0)
 		text := widget.NewBox(widget.Column, th.Spacing/4, 0)
-		when := widget.NewLabel(a.font, a.px*styling.Caption.Ratio(), eventTimeText(o, clock, names), 0)
+		when := widget.NewLabel(widget.TextFace{Font: a.font, Px: a.px * styling.Caption.Ratio()}, eventTimeText(o, clock, names), 0)
 		when.AddClass("cal-event-time", css.Caption, css.DimLabel, css.Numeric)
-		summary := widget.NewLabel(a.font, a.px, o.Summary, 0)
+		summary := widget.NewLabel(widget.TextFace{Font: a.font, Px: a.px}, o.Summary, 0)
 		summary.AddClass("cal-event-summary")
 		summary.SetWrap(true)
 		text.Append(when, false)
 		text.Append(summary, false)
 		if o.Location != "" {
-			place := widget.NewLabel(a.font, a.px*styling.Caption.Ratio(), o.Location, 0)
+			place := widget.NewLabel(widget.TextFace{Font: a.font, Px: a.px * styling.Caption.Ratio()}, o.Location, 0)
 			place.AddClass("cal-event-location", css.Caption, css.DimLabel)
 			place.SetEllipsize(widget.EllipsizeEnd)
 			text.Append(place, false)

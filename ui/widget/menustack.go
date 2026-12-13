@@ -40,8 +40,9 @@ type MenuStack struct {
 const BackLabelPrefix = "‹ "
 
 // NewMenuStack returns a stack showing items at its root, painted with
-// face at sizePx.
-func NewMenuStack(face render.Font, sizePx float64, items ...MenuItem) *MenuStack {
+// tf.
+func NewMenuStack(tf TextFace, items ...MenuItem) *MenuStack {
+	face, sizePx := tf.Font, tf.Px
 	s := &MenuStack{face: face, sizePx: sizePx}
 	s.SetItems(items...)
 	return s
@@ -70,7 +71,7 @@ func (s *MenuStack) level(items []MenuItem, parent string) *Menu {
 		rows = append(rows, MenuItem{Label: BackLabelPrefix + parent, OnClick: func() { s.popRequested = true }})
 		rows = append(rows, items...)
 	}
-	m := NewMenu(s.face, s.sizePx, rows...)
+	m := NewMenu(TextFace{Font: s.face, Px: s.sizePx}, rows...)
 	m.OnDismiss = func() { s.dismissed = true }
 	m.OnSubmenu = func(index int, sub []MenuItem) {
 		if open := m.items[index].OnOpen; open != nil {

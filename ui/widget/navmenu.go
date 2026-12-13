@@ -87,7 +87,7 @@ func NewNavigationMenu(face render.Font, items ...NavigationMenuItem) *Navigatio
 	m.viewport.AddClass("viewport")
 	for i, it := range items {
 		line := NewBox(Row, 4, 0)
-		line.AppendAligned(NewLabel(m.face, 14, it.Label, 0), false, AlignCenter)
+		line.AppendAligned(NewLabel(TextFace{Font: m.face, Px: 14}, it.Label, 0), false, AlignCenter)
 		chevron := NewBox(Column, 0, 0)
 		if it.Content != nil {
 			chevron.AddClass("chevron")
@@ -313,9 +313,9 @@ func NewNavigationLinks(face render.Font, cols int, links ...NavigationLink) *Gr
 	g := NewGrid(8, 8)
 	for i, l := range links {
 		col := NewBox(Column, 4, 0)
-		title := NewLabel(face, 14, l.Title, 0)
+		title := NewLabel(TextFace{Font: face, Px: 14}, l.Title, 0)
 		title.AddClass(css.Heading)
-		desc := NewLabel(face, 14, l.Description, 0)
+		desc := NewLabel(TextFace{Font: face, Px: 14}, l.Description, 0)
 		desc.AddClass(css.Muted)
 		desc.SetWrap(true)
 		col.Append(title, false).Append(desc, false)

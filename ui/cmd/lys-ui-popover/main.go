@@ -50,14 +50,14 @@ func run() error {
 	defer application.Close()
 	t := widget.Current()
 
-	button := widget.NewButton(widget.NewLabel(tf, 13, "open", t.Text), 8, 6)
-	menuButton := widget.NewButton(widget.NewLabel(tf, 13, "menu", t.Text), 8, 6)
+	button := widget.NewButton(widget.NewLabel(widget.TextFace{Font: tf, Px: 13}, "open", t.Text), 8, 6)
+	menuButton := widget.NewButton(widget.NewLabel(widget.TextFace{Font: tf, Px: 13}, "menu", t.Text), 8, 6)
 	root := widget.NewBox(widget.Column, 8, 10)
 	root.Append(button, false)
 	root.Append(menuButton, false)
-	dropButton := widget.NewButton(widget.NewLabel(tf, 13, "drop", t.Text), 8, 6)
+	dropButton := widget.NewButton(widget.NewLabel(widget.TextFace{Font: tf, Px: 13}, "drop", t.Text), 8, 6)
 	root.Append(dropButton, false)
-	peekButton := widget.NewButton(widget.NewLabel(tf, 13, "peek", t.Text), 8, 6)
+	peekButton := widget.NewButton(widget.NewLabel(widget.TextFace{Font: tf, Px: 13}, "peek", t.Text), 8, 6)
 	root.Append(peekButton, false)
 
 	// Popovers parent to layer surfaces (a bar's dropdowns): a top-left
@@ -95,7 +95,7 @@ func run() error {
 		tick.SetText("tick " + strconv.Itoa(ticks))
 	})
 	button.OnClick = func() {
-		entry := widget.NewEntry(tf, 13, t.Text)
+		entry := widget.NewEntry(widget.TextFace{Font: tf, Px: 13}, t.Text)
 		grown := false
 		entry.OnChanged = func(s string) {
 			app.Trace("demo", "popover text %s", s)
@@ -105,12 +105,12 @@ func run() error {
 			// a compositor of any speed.
 			if s == "hi" && !grown {
 				grown = true
-				content.Append(widget.NewLabel(tf, 12, "a row added while open", t.TextMuted), false)
+				content.Append(widget.NewLabel(widget.TextFace{Font: tf, Px: 12}, "a row added while open", t.TextMuted), false)
 				app.Trace("demo", "popover grew")
 			}
 		}
 		ticks = 0
-		tick = widget.NewLabel(tf, 12, "tick 0", t.TextMuted)
+		tick = widget.NewLabel(widget.TextFace{Font: tf, Px: 12}, "tick 0", t.TextMuted)
 		content = widget.NewBox(widget.Column, 6, 8)
 		content.Append(entry, false)
 		content.Append(tick, false)
@@ -130,11 +130,11 @@ func run() error {
 	// The dropdown: a click-away popover with an exit that takes a while,
 	// so the suite sees the keyboard stay with the focused window, a
 	// click into it take the keys, and every way out play the exit.
-	dropEntry := widget.NewEntry(tf, 13, t.Text)
+	dropEntry := widget.NewEntry(widget.TextFace{Font: tf, Px: 13}, t.Text)
 	dropEntry.OnChanged = func(s string) { app.Trace("demo", "dropdown text %s", s) }
 	dropBox := widget.NewBox(widget.Column, 6, 8)
 	dropBox.Append(dropEntry, false)
-	dropSub := widget.NewButton(widget.NewLabel(tf, 13, "more", t.Text), 8, 6)
+	dropSub := widget.NewButton(widget.NewLabel(widget.TextFace{Font: tf, Px: 13}, "more", t.Text), 8, 6)
 	dropSub.SetTooltip("opens the dropdown menu")
 	dropBox.Append(dropSub, false)
 	var drop *app.Popover
@@ -233,7 +233,7 @@ func run() error {
 		peek, err = application.OpenPopover(w, app.PopoverConfig{
 			Anchor:    peekButton,
 			Gravity:   app.GravityRight,
-			Content:   widget.NewLabel(tf, 13, "a peek", t.Text),
+			Content:   widget.NewLabel(widget.TextFace{Font: tf, Px: 13}, "a peek", t.Text),
 			Dismissal: app.PopoverPassive,
 			OnClosed:  func() { app.Trace("demo", "peek closed") },
 		})

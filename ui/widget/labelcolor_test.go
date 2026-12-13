@@ -9,7 +9,7 @@ import (
 func TestLabelSetColor(t *testing.T) {
 	blue := render.RGB(0, 0, 255)
 	red := render.RGB(255, 0, 0)
-	label := NewLabel(testFace(t), 14, "75%", blue)
+	label := NewLabel(TextFace{Font: testFace(t), Px: 14}, "75%", blue)
 	if label.Color() != blue {
 		t.Fatalf("constructor color = %#08x, want blue", label.Color())
 	}

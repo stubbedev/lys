@@ -182,7 +182,7 @@ func newScreen(init Init, font render.Font, sheet *widget.Stylesheet, d deps) *s
 			s.selected = i
 		}
 	}
-	s.drop = widget.NewDropdown(font, textPx, names, s.selected)
+	s.drop = widget.NewDropdown(widget.TextFace{Font: font, Px: textPx}, names, s.selected)
 	s.drop.AddClass("lock-session")
 	s.drop.SetCursorName("pointer")
 	s.drop.SetHAlign(widget.AlignCenter)

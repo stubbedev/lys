@@ -9,7 +9,7 @@ import (
 
 func TestEntryEcho(t *testing.T) {
 	newEntry := func() *Entry {
-		e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 		e.SetText("secret")
 		e.MoveHome()
 		return e
@@ -146,7 +146,7 @@ func TestEntryEcho(t *testing.T) {
 // (typing, splice, delete, word deletes, undo/redo, restore, IME
 // replace). A missed site would leave the paint reading stale text.
 func TestEntryDisplayTracksContents(t *testing.T) {
-	e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 	check := func(when string) {
 		t.Helper()
 		if string(e.runes) != e.disp {

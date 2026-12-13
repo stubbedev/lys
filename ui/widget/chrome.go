@@ -70,12 +70,13 @@ type HeaderBar struct {
 	OnDoubleClick func()
 }
 
-// NewHeaderBar returns a bar sized for face/sizePx content.
-func NewHeaderBar(face render.Font, sizePx float64) *HeaderBar {
+// NewHeaderBar returns a bar sized for tf content.
+func NewHeaderBar(tf TextFace) *HeaderBar {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewHeaderBar", face)
 	h := &HeaderBar{face: face, sizePx: sizePx}
-	h.title = NewLabel(face, sizePx, "", 0)
-	h.sub = NewLabel(face, sizePx-3, "", 0)
+	h.title = NewLabel(TextFace{Font: face, Px: sizePx}, "", 0)
+	h.sub = NewLabel(TextFace{Font: face, Px: sizePx - 3}, "", 0)
 	h.sub.AddClass(css.DimLabel)
 	h.title.SetElement("title")
 	h.sub.SetElement("subtitle")
@@ -113,7 +114,7 @@ func (h *HeaderBar) SetSubtitle(s string) { h.sub.SetText(s) }
 //	bar.Controls().OnClose = window.Close
 func (h *HeaderBar) Controls() *WindowControls {
 	if h.controls == nil {
-		h.controls = NewWindowControls(h.face, h.sizePx)
+		h.controls = NewWindowControls(TextFace{Font: h.face, Px: h.sizePx})
 		h.controlSlot.Append(h.controls, false)
 	}
 	return h.controls
@@ -174,7 +175,8 @@ type WindowControls struct {
 
 // NewWindowControls returns a controls cluster with every button
 // hidden; Show* turns them on.
-func NewWindowControls(face render.Font, sizePx float64) *WindowControls {
+func NewWindowControls(tf TextFace) *WindowControls {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewWindowControls", face)
 	c := &WindowControls{face: face, sizePx: sizePx}
 	c.row = NewBox(Row, 4, 0)

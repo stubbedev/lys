@@ -105,7 +105,7 @@ func TestDrivePopoversPaintsOnDamageAndReapsDestroyed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	label := widget.NewLabel(face, 14, "a", render.RGB(255, 255, 255))
+	label := widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "a", render.RGB(255, 255, 255))
 	op, surf, painter, closed := newLoopPopover(label)
 	op.keyRoot.Arrange(render.Rect{W: 100, H: 30})
 	widget.CollectDamage(op.keyRoot)
@@ -164,7 +164,7 @@ func TestPopoverKeysReachAFocusedEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := widget.NewEntry(face, 13, render.RGB(255, 255, 255))
+	entry := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	op, surf, _, _ := newLoopPopover(entry)
 	dismissed := 0
 	op.keyRoot.onDismiss = func() { dismissed++ }
@@ -206,7 +206,7 @@ func TestPopoverEscClearsAFocusedSearchFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	search := widget.NewSearchEntry(face, 13, "")
+	search := widget.NewSearchEntry(widget.TextFace{Font: face, Px: 13}, "")
 	op, _, _, _ := newLoopPopover(search)
 	dismissed := 0
 	op.keyRoot.onDismiss = func() { dismissed++ }
@@ -264,7 +264,7 @@ func TestPopoverSetFocusRoutesThroughItsRouter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, b := widget.NewEntry(face, 13, 0), widget.NewEntry(face, 13, 0)
+	a, b := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, 0), widget.NewEntry(widget.TextFace{Font: face, Px: 13}, 0)
 	content := widget.NewBox(widget.Column, 0, 0)
 	content.Append(a, false)
 	content.Append(b, false)
@@ -300,10 +300,10 @@ func TestPopoverClickReachesTheWidgetUnderThePointer(t *testing.T) {
 		t.Fatal(err)
 	}
 	clicks := 0
-	button := widget.NewButton(widget.NewLabel(face, 14, "go", render.RGB(255, 255, 255)), 4, 4)
+	button := widget.NewButton(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "go", render.RGB(255, 255, 255)), 4, 4)
 	button.OnClick = func() { clicks++ }
 	content := widget.NewBox(widget.Column, 0, 10)
-	content.Append(widget.NewLabel(face, 14, "title", render.RGB(255, 255, 255)), false)
+	content.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "title", render.RGB(255, 255, 255)), false)
 	content.Append(button, false)
 	op, _, _, _ := newLoopPopover(content)
 	widget.SizeWithin(op.keyRoot, widget.Size{W: 200, H: 200})
@@ -535,8 +535,8 @@ func TestAPopoverOpenedFromACloseHookSurvivesThePass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, surf, _, _ := newLoopPopover(widget.NewLabel(face, 14, "old", render.RGB(255, 255, 255)))
-	next, _, _, _ := newLoopPopover(widget.NewLabel(face, 14, "next", render.RGB(255, 255, 255)))
+	old, surf, _, _ := newLoopPopover(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "old", render.RGB(255, 255, 255)))
+	next, _, _, _ := newLoopPopover(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "next", render.RGB(255, 255, 255)))
 	a := &Application{anim: anim.NewClock(time.Now), openPopovers: []*openPopover{old}}
 	old.fireClosed = func() { a.openPopovers = append(a.openPopovers, next) }
 	surf.destroyed = true
@@ -558,7 +558,7 @@ func TestAllocBudgetDrivePopovers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	op, _, _, _ := newLoopPopover(widget.NewLabel(face, 14, "a", render.RGB(255, 255, 255)))
+	op, _, _, _ := newLoopPopover(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "a", render.RGB(255, 255, 255)))
 	op.keyRoot.Arrange(render.Rect{W: 100, H: 30})
 	op.painter = &quietPopPainter{}
 	a := &Application{anim: anim.NewClock(time.Now), openPopovers: []*openPopover{op}}

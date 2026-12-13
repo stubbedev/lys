@@ -85,7 +85,7 @@ func TestFocusTraversalScrollsTheFocusedIntoView(t *testing.T) {
 	col := NewBox(Column, 0, 0)
 	var entries []*Entry
 	for range 10 {
-		e := NewEntry(face, 14, 0)
+		e := NewEntry(TextFace{Font: face, Px: 14}, 0)
 		entries = append(entries, e)
 		col.Append(e, false)
 	}

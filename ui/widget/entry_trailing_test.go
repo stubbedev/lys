@@ -13,7 +13,7 @@ import (
 func TestEntryTrailingIcon(t *testing.T) {
 	loadCSS(t, `entry.network-password-input > image { color: #00ff00; -gtk-icon-size: 12px; }`)
 	face := goldenFace(t)
-	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	e.AddClass("network-password-input")
 	e.SetText("secret")
 	clicks := 0

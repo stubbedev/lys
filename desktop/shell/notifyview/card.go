@@ -149,7 +149,7 @@ func NewCard(cfg *config.Config, font render.Font, now time.Time, c Content, h H
 	k.Count.AddClass("notification-popup-count")
 	k.Count.SetVisible(false)
 	k.Head.AddAction(k.Count)
-	k.Time = widget.NewLabel(font, k.px, TimeLabel(RelativeTime(now, c.Added), "notification-popup"), 0)
+	k.Time = widget.NewLabel(widget.TextFace{Font: font, Px: k.px}, TimeLabel(RelativeTime(now, c.Added), "notification-popup"), 0)
 	k.Time.AddClass("notification-popup-time", css.Caption, css.DimLabel)
 	k.Head.AddAction(k.Time)
 	if look := LookButton(c.Attachment, h.Look, cardGlyphPx); look != nil {
@@ -164,13 +164,13 @@ func NewCard(cfg *config.Config, font render.Font, now time.Time, c Content, h H
 
 	k.content = widget.NewBox(widget.Column, th.Spacing, 0)
 	k.content.SetPadding(render.Insets{Left: 2 * th.Padding, Right: 2 * th.Padding, Bottom: 2 * th.Padding})
-	k.Summary = widget.NewLabel(font, k.px, c.Summary, 0)
+	k.Summary = widget.NewLabel(widget.TextFace{Font: font, Px: k.px}, c.Summary, 0)
 	k.Summary.AddClass("notification-popup-summary", css.Heading)
 	k.Summary.SetWrap(true)
 	k.Summary.SetEllipsize(widget.EllipsizeEnd)
 	k.Summary.SetVisible(c.Summary != "")
 	k.content.Append(k.Summary, false)
-	k.Body = widget.NewRichLabel(font, k.px, BodyMarkup(c.Body), 0)
+	k.Body = widget.NewRichLabel(widget.TextFace{Font: font, Px: k.px}, BodyMarkup(c.Body), 0)
 	k.Body.SetVariants(app.FontVariantsOf(font))
 	k.Body.AddClass("notification-popup-body", css.DimLabel)
 	k.Body.SetWrap(true)
@@ -285,7 +285,7 @@ func (k *Card) actionRows(actions []Action) *widget.Box {
 		row.AddClass("notification-popup-action-row")
 		row.SetHomogeneous(true)
 		for i := start; i < min(start+ActionsPerRow, len(actions)); i++ {
-			label := widget.NewLabel(k.font, k.px, actions[i].Label, 0)
+			label := widget.NewLabel(widget.TextFace{Font: k.font, Px: k.px}, actions[i].Label, 0)
 			label.SetAlignment(render.AlignCenter)
 			b := widget.NewButton(label, 0, 0)
 			b.AddClass("notification-popup-action-btn", css.Outline, css.Small)
@@ -303,7 +303,7 @@ func (k *Card) actionRows(actions []Action) *widget.Box {
 // replyEntry is the inline-reply field: Enter sends a non-empty reply,
 // Escape clears the field and sends nothing.
 func (k *Card) replyEntry(r Reply) *widget.Entry {
-	e := widget.NewEntry(k.font, k.px, 0)
+	e := widget.NewEntry(widget.TextFace{Font: k.font, Px: k.px}, 0)
 	e.AddClass("notification-popup-reply")
 	placeholder := r.Placeholder
 	if placeholder == "" {

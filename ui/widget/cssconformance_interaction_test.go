@@ -19,7 +19,7 @@ func uiAdvance(f *confFixture, d time.Duration) {
 // uiRich is a selectable RichLabel holding s.
 func uiRich(sel, s string) confNode {
 	return confNode{sel: sel, make: func(f *confFixture, _ []Widget) Widget {
-		l := NewRichLabel(f.face, confFaceSize, s, render.RGB(0, 0, 0))
+		l := NewRichLabel(TextFace{Font: f.face, Px: confFaceSize}, s, render.RGB(0, 0, 0))
 		l.SetSelectable(true)
 		return l
 	}}

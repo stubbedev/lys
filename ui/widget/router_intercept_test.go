@@ -11,7 +11,7 @@ import (
 // reaches the focused widget, an unconsumed one still does.
 func TestRouterKeyInterceptor(t *testing.T) {
 	intercepted := 0
-	box := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+	box := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 	hook := &interceptBox{Box: NewBox(Column, 0, 0), hook: func(target Widget, a KeyAction, mods Mods) bool {
 		if a == KeyBackspace {
 			intercepted++

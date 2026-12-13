@@ -126,7 +126,7 @@ func NewAccordionItem(face render.Font, title string, content Widget) *Accordion
 	face = requireFace("widget.NewAccordionItem", face)
 	it := &AccordionItem{column: NewBox(Column, 0, 0)}
 	it.AddClass("item")
-	it.title = NewLabel(face, 14, title, 0)
+	it.title = NewLabel(TextFace{Font: face, Px: 14}, title, 0)
 	it.title.AddClass("title")
 	chevron := NewBox(Column, 0, 0)
 	chevron.AddClass("chevron")

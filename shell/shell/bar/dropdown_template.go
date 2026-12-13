@@ -215,7 +215,7 @@ const itemIconPx = 16
 // sectionLabel is a heading over a dropdown section, lys-ui's muted
 // caption heading.
 func sectionLabel(font render.Font, text string) *widget.Label {
-	l := widget.NewLabel(font, sectionLabelPx(), text, 0)
+	l := widget.NewLabel(widget.TextFace{Font: font, Px: sectionLabelPx()}, text, 0)
 	l.AddClass("section-label", css.CaptionHeading, css.DimLabel)
 	return l
 }
@@ -490,7 +490,7 @@ const (
 // changed hearing the settled query; Esc clears a query before it
 // closes the dropdown.
 func dropdownSearch(font render.Font, px float64, placeholder string, changed func(query string)) *widget.SearchEntry {
-	s := widget.NewSearchEntry(font, px, placeholder)
+	s := widget.NewSearchEntry(widget.TextFace{Font: font, Px: px}, placeholder)
 	s.OnSearchChanged = changed
 	return s
 }

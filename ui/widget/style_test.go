@@ -202,8 +202,8 @@ func TestCSSElementNames(t *testing.T) {
 	}
 	// Calendar is listed only to pin its constructor-time name; the
 	// zero value probes the switch, not the constructor.
-	_ = NewCalendar(goldenFace(t), 12, Date{}, Date{2026, time.October, 2})
-	_ = NewColorChooser(goldenFace(t), 12, 0)
+	_ = NewCalendar(TextFace{Font: goldenFace(t), Px: 12}, Date{}, Date{2026, time.October, 2})
+	_ = NewColorChooser(TextFace{Font: goldenFace(t), Px: 12}, 0)
 	_ = NewGrid(0, 0)
 	_ = NewNotebook(goldenFace(t))
 }
@@ -211,7 +211,7 @@ func TestCSSElementNames(t *testing.T) {
 func TestStylesheetElementAndClassMatch(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `button { border-radius: 13; } button.destructive { border-width: 3; border-style: solid; } #save { border-color: #123456; }`)
-	b := NewButton(NewLabel(face, 14, "Save", 0), 8, 4)
+	b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Save", 0), 8, 4)
 	arrangeTree(t, b, 200, 50)
 	if got := b.style(b).Radius.TopLeft; got != 13 {
 		t.Fatalf("radius = %d, want the stylesheet's 13", got)
@@ -239,7 +239,7 @@ func TestCascadeOrigins(t *testing.T) {
 
 	// No stylesheet: constructor and theme values only, bit for bit.
 	loadCSS(t, "")
-	l := NewLabel(face, 14, "Save", th.Text)
+	l := NewLabel(TextFace{Font: face, Px: 14}, "Save", th.Text)
 	arrangeTree(t, l, 100, 30)
 	if _, px := l.effStyle(); px != 14 {
 		t.Errorf("no-stylesheet size = %v, want the constructor's", px)
@@ -248,12 +248,12 @@ func TestCascadeOrigins(t *testing.T) {
 	// Stylesheet over theme: font-size wins over the constructor
 	// default, color over the theme on an entry.
 	loadCSS(t, `label { font-size: 20; } entry { color: #abcdef; background-color: #0a0b0c; }`)
-	l = NewLabel(face, 14, "Save", th.Text)
+	l = NewLabel(TextFace{Font: face, Px: 14}, "Save", th.Text)
 	arrangeTree(t, l, 100, 30)
 	if _, px := l.effStyle(); px != 20 {
 		t.Errorf("font-size = %v, want the stylesheet's 20", px)
 	}
-	e := NewEntry(face, 14, th.Text)
+	e := NewEntry(TextFace{Font: face, Px: 14}, th.Text)
 	arrangeTree(t, e, 200, 32)
 	v := e.style(e)
 	if v.Color != render.RGB(0xab, 0xcd, 0xef) || v.Background != render.RGB(0x0a, 0x0b, 0x0c) {
@@ -262,7 +262,7 @@ func TestCascadeOrigins(t *testing.T) {
 
 	// Programmatic color above the stylesheet: the constructor color
 	// keeps the entry's ink.
-	e2 := NewEntry(face, 14, render.RGB(9, 9, 9))
+	e2 := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(9, 9, 9))
 	e2.style(e2)
 	if got := pickc(e2.color, e2.style(e2), style.PropColor, e2.color); got != render.RGB(9, 9, 9) {
 		t.Errorf("programmatic color lost: %v", got)
@@ -275,8 +275,8 @@ func TestInheritanceThroughTheTree(t *testing.T) {
 	box := NewBox(Column, 0, 0)
 	// A zero programmatic color inherits the box's cascade value; a set
 	// one stays.
-	child := NewLabel(face, 14, "inherited", 0)
-	own := NewLabel(face, 14, "own", render.RGB(1, 2, 3))
+	child := NewLabel(TextFace{Font: face, Px: 14}, "inherited", 0)
+	own := NewLabel(TextFace{Font: face, Px: 14}, "own", render.RGB(1, 2, 3))
 	box.Append(child, false)
 	box.Append(own, false)
 	arrangeTree(t, box, 200, 100)
@@ -302,7 +302,7 @@ func TestClassToggleInvalidatesSmallestSubtree(t *testing.T) {
 	// Non-inherited change: the box repaints, the label does not.
 	loadCSS(t, `.x { background-color: #101010; }`)
 	box := NewBox(Column, 0, 0)
-	lbl := NewLabel(face, 14, "x", render.RGB(1, 1, 1))
+	lbl := NewLabel(TextFace{Font: face, Px: 14}, "x", render.RGB(1, 1, 1))
 	box.Append(lbl, false)
 	arrangeTree(t, box, 100, 50)
 
@@ -342,7 +342,7 @@ func TestClassToggleInvalidatesSmallestSubtree(t *testing.T) {
 func TestStateToggleRestyles(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `button:hover { background-color: #334455; } button:disabled { background-color: #101010; }`)
-	b := NewButton(NewLabel(face, 14, "x", 0), 4, 4)
+	b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "x", 0), 4, 4)
 	arrangeTree(t, b, 100, 40)
 
 	b.SetHovered(true)
@@ -384,7 +384,7 @@ func TestStateToggleRestyles(t *testing.T) {
 func TestLayoutAffectingChangeRelayouts(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `button { padding: 4; }`)
-	b := NewButton(NewLabel(face, 14, "x", 0), 4, 4)
+	b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "x", 0), 4, 4)
 	box := NewBox(Column, 0, 0)
 	box.Append(b, false)
 	arrangeTree(t, box, 200, 60)
@@ -405,7 +405,7 @@ func TestLayoutAffectingChangeRelayouts(t *testing.T) {
 // to.
 func themeOnlyButtonSet(t *testing.T) style.PropSet {
 	t.Helper()
-	b := NewButton(NewLabel(goldenFace(t), 14, "x", 0), 4, 4)
+	b := NewButton(NewLabel(TextFace{Font: goldenFace(t), Px: 14}, "x", 0), 4, 4)
 	return b.style(b).Set
 }
 
@@ -420,7 +420,7 @@ func TestLoadStylesheetFileRoundTrip(t *testing.T) {
 	}
 	t.Cleanup(func() { LoadStylesheet("") })
 	face := goldenFace(t)
-	b := NewButton(NewLabel(face, 14, "x", 0), 4, 4)
+	b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "x", 0), 4, 4)
 	arrangeTree(t, b, 100, 40)
 	if got := b.style(b).Radius.TopLeft; got != 9 {
 		t.Fatalf("radius = %d, want the file's 9", got)
@@ -454,7 +454,7 @@ func TestStylesheetReloadRepaintsEverything(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, "")
 	root := NewBox(Column, 0, 0)
-	lbl := NewLabel(face, 14, "x", 0)
+	lbl := NewLabel(TextFace{Font: face, Px: 14}, "x", 0)
 	root.Append(lbl, false)
 	arrangeTree(t, root, 100, 50)
 
@@ -489,7 +489,7 @@ func TestAddStylesheetFilePriority(t *testing.T) {
 	}
 	t.Cleanup(theme.Remove)
 	face := goldenFace(t)
-	b := NewButton(NewLabel(face, 14, "x", 0), 4, 4)
+	b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "x", 0), 4, 4)
 	arrangeTree(t, b, 100, 40)
 	if got := b.style(b).Radius.TopLeft; got != 9 {
 		t.Fatalf("theme file radius = %d, want 9", got)
@@ -544,8 +544,8 @@ func TestNewStylesheetFile(t *testing.T) {
 	}
 	t.Cleanup(sheet.Remove)
 	face := goldenFace(t)
-	inside := NewButton(NewLabel(face, 14, "in", 0), 4, 4)
-	outside := NewButton(NewLabel(face, 14, "out", 0), 4, 4)
+	inside := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "in", 0), 4, 4)
+	outside := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "out", 0), 4, 4)
 	scope := NewBox(Row, 0, 0).Append(inside, false)
 	attachSheet(t, scope, sheet)
 	root := NewBox(Row, 0, 0).Append(scope, false).Append(outside, false)
@@ -610,7 +610,7 @@ func TestAddStylesheetFileParseError(t *testing.T) {
 		t.Errorf("error %q names neither the path nor the parse", err)
 	}
 	face := goldenFace(t)
-	b := NewButton(NewLabel(face, 14, "x", 0), 4, 4)
+	b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "x", 0), 4, 4)
 	arrangeTree(t, b, 100, 40)
 	if got := b.style(b).Radius.TopLeft; got != 0 {
 		t.Errorf("failed file left radius %d, want nothing applied", got)
@@ -675,7 +675,7 @@ func TestStylesheetFileHotReload(t *testing.T) {
 	}
 
 	face := goldenFace(t)
-	b := NewButton(NewLabel(face, 14, "x", 0), 4, 4)
+	b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "x", 0), 4, 4)
 	arrangeTree(t, b, 100, 40)
 	if got := b.style(b).Radius.TopLeft; got != 5 {
 		t.Fatalf("radius = %d, want 5", got)
@@ -766,7 +766,7 @@ func TestLoadStylesheetFileUsesTheFilePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	face := goldenFace(t)
-	b := NewButton(NewLabel(face, 14, "x", 0), 4, 4)
+	b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "x", 0), 4, 4)
 	arrangeTree(t, b, 100, 40)
 	if got := b.style(b).Radius.TopLeft; got != 9 {
 		t.Fatalf("radius = %d, want the file's 9", got)
@@ -809,8 +809,8 @@ func TestFocusBitFollowsTheRouter(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `entry:focus { border-width: 2; border-style: solid; border-color: #55aaff; }`)
 	r := &Router{}
-	entry := NewEntry(face, 14, 0)
-	other := NewButton(NewLabel(face, 14, "x", 0), 4, 4)
+	entry := NewEntry(TextFace{Font: face, Px: 14}, 0)
+	other := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "x", 0), 4, 4)
 	root := NewBox(Column, 4, 4)
 	root.Append(entry, false)
 	root.Append(other, false)

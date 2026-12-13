@@ -106,7 +106,7 @@ func nWrap(sel, s string) confNode { return confLabel(sel, s, true) }
 
 func confLabel(sel, s string, wrap bool) confNode {
 	return confNode{sel: sel, make: func(f *confFixture, _ []Widget) Widget {
-		l := NewLabel(f.face, confFaceSize, s, render.RGB(0, 0, 0))
+		l := NewLabel(TextFace{Font: f.face, Px: confFaceSize}, s, render.RGB(0, 0, 0))
 		l.SetWrap(wrap)
 		return l
 	}}
@@ -122,7 +122,7 @@ func nButton(sel string, kid confNode) confNode {
 // nEntry is a black-text Entry holding s.
 func nEntry(sel, s string) confNode {
 	return confNode{sel: sel, make: func(f *confFixture, _ []Widget) Widget {
-		e := NewEntry(f.face, confFaceSize, render.RGB(0, 0, 0))
+		e := NewEntry(TextFace{Font: f.face, Px: confFaceSize}, render.RGB(0, 0, 0))
 		e.SetText(s)
 		return e
 	}}

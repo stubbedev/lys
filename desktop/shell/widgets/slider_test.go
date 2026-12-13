@@ -349,7 +349,7 @@ func reading(d *DebouncedSlider) (render.Rect, int) {
 
 // measured is text's width in font at 12px.
 func measured(font render.Font, text string) int {
-	return widget.SizeWithin(widget.NewLabel(font, 12, text, 0), widget.Size{W: 1000, H: 100}).W
+	return widget.SizeWithin(widget.NewLabel(widget.TextFace{Font: font, Px: 12}, text, 0), widget.Size{W: 1000, H: 100}).W
 }
 
 // The value label reserves the width of the widest of its range's ends
@@ -398,7 +398,7 @@ func TestTheValueColumnHoldsStillAsTheValueChanges(t *testing.T) {
 // sit: the theme's spacing clear of the knob at its maximum, which
 // reaches past the slider's end, not of the slider's bounds (#262).
 func TestAFieldSliderReadsByItsField(t *testing.T) {
-	field := widget.NewSpinButton(testFont(t), 12, 0, 0, 5000, 1, 0)
+	field := widget.NewSpinButton(widget.TextFace{Font: testFont(t), Px: 12}, 0, 0, 5000, 1, 0)
 	d := NewFieldSlider(Range{Min: 0, Max: 1000}, 300, field, Loop{Invoke: func(fn func()) { fn() }, Clock: fakeclock.New()})
 	got, knobEnd := reading(d)
 	over := d.Knob.Overhang()
@@ -420,7 +420,7 @@ func TestAPlacedReadingTakesItsGroupsWidth(t *testing.T) {
 	group := widget.NewSizeGroup(widget.SizeGroupHorizontal)
 	short := NewRangedSlider(Range{Min: 0, Max: 1}, 0, LabelFace{Font: font, Px: 12}, Loop{Invoke: func(fn func()) { fn() }, Clock: fakeclock.New()})
 	short.SetFormat(func(v float64) string { return strconv.FormatFloat(v, 'f', 0, 64) })
-	wide := NewFieldSlider(Range{Min: 0, Max: 100}, 0, widget.NewLabel(font, 12, "a wide field", 0), Loop{Invoke: func(fn func()) { fn() }, Clock: fakeclock.New()})
+	wide := NewFieldSlider(Range{Min: 0, Max: 100}, 0, widget.NewLabel(widget.TextFace{Font: font, Px: 12}, "a wide field", 0), Loop{Invoke: func(fn func()) { fn() }, Clock: fakeclock.New()})
 	short.PlaceReading(group.Add)
 	wide.PlaceReading(group.Add)
 	got, knobEnd := reading(short)

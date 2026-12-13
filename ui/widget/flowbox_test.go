@@ -193,7 +193,7 @@ func TestFlowBoxWrapsInATightRow(t *testing.T) {
 		t.Errorf("shrinkable %d, want down to one 40px child", got)
 	}
 	face := entryFace(t)
-	e := NewEntry(face, 14, 0)
+	e := NewEntry(TextFace{Font: face, Px: 14}, 0)
 	e.SetTextWidth(GTKTextWidth)
 	row2 := NewBox(Row, 0, 0)
 	row2.Append(e, false)
@@ -210,7 +210,7 @@ func TestListShrinks(t *testing.T) {
 	face := entryFace(t)
 	rows := make([]Widget, 20)
 	for i := range rows {
-		rows[i] = NewLabel(face, 14, "row", 0)
+		rows[i] = NewLabel(TextFace{Font: face, Px: 14}, "row", 0)
 	}
 	l := NewList[Widget](staticRows(rows), 0)
 	col := NewBox(Column, 0, 0)

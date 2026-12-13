@@ -24,7 +24,7 @@ func TestGoldenControls(t *testing.T) {
 			SetTheme(tc.th)
 			defer SetTheme(nil)
 			button := func(label string, classes ...string) *Button {
-				b := NewButton(NewLabel(face, 14, label, 0), 6, 4)
+				b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, label, 0), 6, 4)
 				b.AddClass(classes...)
 				return b
 			}
@@ -43,13 +43,13 @@ func TestGoldenControls(t *testing.T) {
 			grid.Append(sizes, false)
 			NewGolden(t, grid, "buttons-"+tc.name, goldenTheme(tc.th))
 
-			entry := NewEntry(face, 14, tc.th.Text)
+			entry := NewEntry(TextFace{Font: face, Px: 14}, tc.th.Text)
 			entry.SetPlaceholder("Email")
-			focused := NewEntry(face, 14, tc.th.Text)
+			focused := NewEntry(TextFace{Font: face, Px: 14}, tc.th.Text)
 			focused.SetText("name@example.com")
 			inputs := NewBox(Column, 8, 0)
 			inputs.Append(entry, false).Append(focused, false).
-				Append(NewDropdown(face, 14, []string{"Apple", "Banana"}, 0), false)
+				Append(NewDropdown(TextFace{Font: face, Px: 14}, []string{"Apple", "Banana"}, 0), false)
 			toggles := NewBox(Row, 12, 0)
 			toggles.Append(NewCheckButton(false), false).Append(NewCheckButton(true), false).
 				Append(NewSwitch(false), false).Append(NewSwitch(true), false)
@@ -77,9 +77,9 @@ func TestGoldenUIFont(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		col.Append(NewLabel(face, 15, fmt.Sprintf("Geist %d - The quick brown fox", w), 0), false)
+		col.Append(NewLabel(TextFace{Font: face, Px: 15}, fmt.Sprintf("Geist %d - The quick brown fox", w), 0), false)
 	}
-	col.Append(NewLabel(mono, 14, "Geist Mono: func main() {}", 0), false)
+	col.Append(NewLabel(TextFace{Font: mono, Px: 14}, "Geist Mono: func main() {}", 0), false)
 	NewGolden(t, col, "ui-font")
 }
 
@@ -97,8 +97,8 @@ func TestGoldenGlass(t *testing.T) {
 			backdrop.AddClass("stripes")
 			card := NewBox(Column, 4, 16)
 			card.AddClass(css.Glass)
-			card.Append(NewLabel(face, 15, "Clear glass", 0), false).
-				Append(NewLabel(face, 13, "blurred, saturated backdrop", 0), false)
+			card.Append(NewLabel(TextFace{Font: face, Px: 15}, "Clear glass", 0), false).
+				Append(NewLabel(TextFace{Font: face, Px: 13}, "blurred, saturated backdrop", 0), false)
 			stage := NewOverlay().Append(backdrop).AppendAligned(card, AlignCenter, AlignCenter)
 			cssShot(t, `.stripes { background-image: repeating-linear-gradient(45deg, #e05561 0px, #e05561 10px, #3fb68b 10px, #3fb68b 20px, #4f7cff 20px, #4f7cff 30px); }`,
 				stage, "glass-"+tc.name, goldenTheme(tc.th), goldenFrame(260, 140))
@@ -176,8 +176,8 @@ func TestGoldenLiquidGlass(t *testing.T) {
 			backdrop.AddClass("stripes")
 			pill := NewBox(Column, 4, 18)
 			pill.AddClass(css.LiquidGlass)
-			pill.Append(NewLabel(face, 15, "Liquid glass", 0), false).
-				Append(NewLabel(face, 13, "the rim bends what is behind it", 0), false)
+			pill.Append(NewLabel(TextFace{Font: face, Px: 15}, "Liquid glass", 0), false).
+				Append(NewLabel(TextFace{Font: face, Px: 13}, "the rim bends what is behind it", 0), false)
 			stage := NewOverlay().Append(backdrop).AppendAligned(pill, AlignCenter, AlignCenter)
 			cssShot(t, `.stripes { background-image: repeating-linear-gradient(90deg, #e05561 0px, #e05561 10px, #3fb68b 10px, #3fb68b 20px, #4f7cff 20px, #4f7cff 30px); }`,
 				stage, "liquid-glass-"+tc.name, goldenTheme(tc.th), goldenFrame(300, 150))
@@ -198,8 +198,8 @@ func TestGoldenFrosted(t *testing.T) {
 			backdrop.AddClass("stripes")
 			card := NewBox(Column, 4, 16)
 			card.AddClass(css.Frosted)
-			card.Append(NewLabel(face, 15, "Frosted glass", 0), false).
-				Append(NewLabel(face, 13, "blur, tint and grain", 0), false)
+			card.Append(NewLabel(TextFace{Font: face, Px: 15}, "Frosted glass", 0), false).
+				Append(NewLabel(TextFace{Font: face, Px: 13}, "blur, tint and grain", 0), false)
 			stage := NewOverlay().Append(backdrop).AppendAligned(card, AlignCenter, AlignCenter)
 			cssShot(t, `.stripes { background-image: repeating-linear-gradient(45deg, #e05561 0px, #e05561 10px, #3fb68b 10px, #3fb68b 20px, #4f7cff 20px, #4f7cff 30px); }`,
 				stage, "frosted-"+tc.name, goldenTheme(tc.th), goldenFrame(260, 140))
@@ -213,7 +213,7 @@ func TestGoldenFrosted(t *testing.T) {
 func TestGoldenMorphMidEnter(t *testing.T) {
 	face := goldenFace(t)
 	box := NewBox(Column, 4, 10)
-	box.Append(NewLabel(face, 13, "Open", 0), false).Append(NewLabel(face, 13, "Save as...", 0), false).Append(NewLabel(face, 13, "Quit", 0), false)
+	box.Append(NewLabel(TextFace{Font: face, Px: 13}, "Open", 0), false).Append(NewLabel(TextFace{Font: face, Px: 13}, "Save as...", 0), false).Append(NewLabel(TextFace{Font: face, Px: 13}, "Quit", 0), false)
 	m := NewMorph(box)
 	m.SetOrigin(0.5, 0)
 	m.SetRadius(8)
@@ -257,11 +257,11 @@ func TestGoldenDisplay(t *testing.T) {
 			skel.Append(lines, false)
 			col.Append(skel, false)
 			for _, c := range []string{css.H1, css.H2, css.H3, css.H4, css.Lead, css.LargeText, css.SmallText, css.Muted, css.Blockquote, css.InlineCode} {
-				l := NewLabel(face, 14, "The "+c+" style", 0)
+				l := NewLabel(TextFace{Font: face, Px: 14}, "The "+c+" style", 0)
 				l.AddClass(c)
 				col.Append(l, false)
 			}
-			col.Append(NewBulletList(face, 14, "first item", "second item"), false)
+			col.Append(NewBulletList(TextFace{Font: face, Px: 14}, "first item", "second item"), false)
 			NewGolden(t, col, "display-"+tc.name, goldenTheme(tc.th))
 		})
 	}
@@ -290,7 +290,7 @@ func TestGoldenAlertEmpty(t *testing.T) {
 			col.Append(NewAlert(face, "Your session has expired.", ""), false)
 			empty := NewStatusPage(face, "", "No projects yet", "You haven't created any projects yet. Get started by creating your first project.")
 			empty.SetIcon(NewSymbol(SymbolMaximize, 24))
-			create := NewButton(NewLabel(face, 14, "Create project", 0), 0, 0)
+			create := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Create project", 0), 0, 0)
 			create.AddClass(css.SuggestedAction)
 			empty.SetChild(create)
 			col.Append(empty, true)

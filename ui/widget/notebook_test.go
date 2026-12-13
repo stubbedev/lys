@@ -168,10 +168,10 @@ func TestNotebookTabLabelsAndBoxes(t *testing.T) {
 	page := NewSpacer(20, 20)
 	n.AppendTab("one", page)
 	n.AppendTab("two", NewSpacer(20, 20))
-	label := NewLabel(face, 12, "One", 0)
+	label := NewLabel(TextFace{Font: face, Px: 12}, "One", 0)
 	label.AddClass("tl")
 	n.SetTabLabel("one", label)
-	n.SetTabLabel("nope", NewLabel(face, 12, "x", 0))
+	n.SetTabLabel("nope", NewLabel(TextFace{Font: face, Px: 12}, "x", 0))
 	if n.TabLabel("one") != Widget(label) || n.TabLabel("two") != nil || n.TabLabel("nope") != nil {
 		t.Errorf("TabLabel: one %v, two %v, nope %v", n.TabLabel("one"), n.TabLabel("two"), n.TabLabel("nope"))
 	}
@@ -232,7 +232,7 @@ func TestNotebookTabHoverAndCursor(t *testing.T) {
 	n := NewNotebook(face)
 	n.AppendTab("one", NewSpacer(20, 20))
 	n.AppendTab("two", NewSpacer(20, 20))
-	label := NewLabel(face, 12, "One", 0)
+	label := NewLabel(TextFace{Font: face, Px: 12}, "One", 0)
 	label.SetCursorName("pointer")
 	n.SetTabLabel("one", label)
 	frame(t, n, 300, 100)

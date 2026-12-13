@@ -46,11 +46,11 @@ func TestCSSCursorOf(t *testing.T) {
 		entry { cursor: pointer; }
 		box { cursor: crosshair; }
 	`)
-	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	if got := CSSCursorOf(e); got != "pointer" {
 		t.Errorf("entry css cursor = %q, want pointer", got)
 	}
-	inner := NewLabel(face, 14, "inherited", render.RGB(255, 255, 255))
+	inner := NewLabel(TextFace{Font: face, Px: 14}, "inherited", render.RGB(255, 255, 255))
 	box := NewBox(Row, 0, 0)
 	box.Append(inner, true)
 	SizeWithin(box, Size{W: 100, H: 30})
@@ -69,9 +69,9 @@ func TestCSSCursorOf(t *testing.T) {
 // through to whatever is behind.
 func TestPointerEventsNone(t *testing.T) {
 	face := entryFace(t)
-	ghost := NewButton(NewLabel(face, 12, "go", render.RGB(255, 255, 255)), 4, 4)
+	ghost := NewButton(NewLabel(TextFace{Font: face, Px: 12}, "go", render.RGB(255, 255, 255)), 4, 4)
 	ghost.AddClass("ghost")
-	behind := NewButton(NewLabel(face, 12, "ok", render.RGB(255, 255, 255)), 4, 4)
+	behind := NewButton(NewLabel(TextFace{Font: face, Px: 12}, "ok", render.RGB(255, 255, 255)), 4, 4)
 	root := NewStack()
 	root.Add("behind", behind)
 	root.Add("ghost", ghost)
@@ -100,7 +100,7 @@ func TestPointerEventsNone(t *testing.T) {
 // a drag a caret move, all selects everything on a press.
 func TestUserSelectEntry(t *testing.T) {
 	face := entryFace(t)
-	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	e.SetText("select me")
 	e.Arrange(render.Rect{W: 200, H: 30})
 	loadCSS(t, `entry { user-select: none; }`)
@@ -123,7 +123,7 @@ func TestUserSelectEntry(t *testing.T) {
 
 func TestUserSelectTextArea(t *testing.T) {
 	face := entryFace(t)
-	ta := NewTextArea(face, 14, render.RGB(255, 255, 255))
+	ta := NewTextArea(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	ta.SetText("two lines\nof text")
 	ta.Arrange(render.Rect{W: 200, H: 60})
 	loadCSS(t, `textview { user-select: none; }`)
@@ -141,7 +141,7 @@ func TestUserSelectTextArea(t *testing.T) {
 
 func TestUserSelectRichLabel(t *testing.T) {
 	face := entryFace(t)
-	l := NewRichLabel(face, 14, "rich text here", render.RGB(255, 255, 255))
+	l := NewRichLabel(TextFace{Font: face, Px: 14}, "rich text here", render.RGB(255, 255, 255))
 	l.SetSelectable(true)
 	l.Arrange(render.Rect{W: 200, H: 30})
 	loadCSS(t, `label { user-select: none; }`)

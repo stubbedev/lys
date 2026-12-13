@@ -21,7 +21,7 @@ import (
 // out of sync.
 func TestChildWalkMatchesChildren(t *testing.T) {
 	face := entryFace(t)
-	label := func(s string) *Label { return NewLabel(face, 12, s, Current().Text) }
+	label := func(s string) *Label { return NewLabel(TextFace{Font: face, Px: 12}, s, Current().Text) }
 
 	build := func() []Widget {
 		box := NewBox(Column, 2, 0)
@@ -56,9 +56,9 @@ func TestChildWalkMatchesChildren(t *testing.T) {
 		scrolled := NewScroll(box)
 		empty := NewScroll(nil)
 
-		cal := NewCalendar(face, 12, Date{}, Date{2026, 10, 2})
+		cal := NewCalendar(TextFace{Font: face, Px: 12}, Date{}, Date{2026, 10, 2})
 
-		chooser := NewColorChooser(face, 12, render.RGB(1, 2, 3))
+		chooser := NewColorChooser(TextFace{Font: face, Px: 12}, render.RGB(1, 2, 3))
 
 		elevation := NewElevation(label("e"))
 
@@ -193,7 +193,7 @@ func returnsWidgets(fn *ast.FuncType) bool {
 func TestTheInputRegionWalkOverACenterBoxAllocatesNothing(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
 	face := entryFace(t)
-	label := func(s string) *Label { return NewLabel(face, 12, s, Current().Text) }
+	label := func(s string) *Label { return NewLabel(TextFace{Font: face, Px: 12}, s, Current().Text) }
 	root := NewCenterBox(label("a"), label("b"), label("c"))
 	InputRegionOf(root)
 	if n := testbuild.Mallocs(func() { InputRegionOf(root) }); n != 0 {

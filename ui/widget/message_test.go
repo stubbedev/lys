@@ -46,7 +46,7 @@ func TestChooserLabelsFlowThroughCatalog(t *testing.T) {
 		"Recent files": "Nylige filer",
 	}))
 
-	c := NewFileChooser(face, 14, FileChooserConfig{Files: listing(func(string) ([]FileEntry, error) { return nil, nil }), Mode: FileModeOpen, StartDir: "/home"})
+	c := NewFileChooser(TextFace{Font: face, Px: 14}, FileChooserConfig{Files: listing(func(string) ([]FileEntry, error) { return nil, nil }), Mode: FileModeOpen, StartDir: "/home"})
 	c.navigate("")
 	if got := c.dirLabel(); got != "Nylige filer" {
 		t.Errorf("recents title = %q, want the catalog's", got)

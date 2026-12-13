@@ -22,7 +22,7 @@ func TestIsInteractive(t *testing.T) {
 	})
 
 	t.Run("a bare label is chrome", func(t *testing.T) {
-		l := NewLabel(face, 12, "chrome", render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: 12}, "chrome", render.RGB(255, 255, 255))
 		l.Arrange(render.Rect{X: 0, Y: 0, W: 50, H: 20})
 		if IsInteractive(l, Point{X: 5, Y: 5}) {
 			t.Error("bare label classified as interactive")
@@ -30,7 +30,7 @@ func TestIsInteractive(t *testing.T) {
 	})
 
 	t.Run("a label inside a button is interactive", func(t *testing.T) {
-		lbl := NewLabel(face, 15, "click me", render.RGB(255, 255, 255))
+		lbl := NewLabel(TextFace{Font: face, Px: 15}, "click me", render.RGB(255, 255, 255))
 		btn := NewButton(NewBox(Row, 8, 0).Append(lbl, false), 10, 8)
 		root := NewBox(Column, 0, 0).Append(btn, false)
 		SizeWithin(root, Size{W: 200, H: 100})
@@ -49,7 +49,7 @@ func TestIsInteractive(t *testing.T) {
 	t.Run("a row inside a scroll is interactive", func(t *testing.T) {
 		list := NewBox(Column, 4, 0)
 		for range 8 {
-			list.Append(NewLabel(face, 12, "server-01.example", render.RGB(255, 255, 255)), false)
+			list.Append(NewLabel(TextFace{Font: face, Px: 12}, "server-01.example", render.RGB(255, 255, 255)), false)
 		}
 		sc := NewScroll(list)
 		root := NewBox(Column, 0, 0).Append(sc, true)
@@ -155,8 +155,8 @@ func TestSelectableContainersLeaveEveryControlItsPress(t *testing.T) {
 	face := entryFace(t)
 	for _, host := range selectableHosts() {
 		t.Run(host.name+": a toggle button toggles", func(t *testing.T) {
-			tb := NewToggleButton(NewLabel(face, 12, "bold", render.RGB(255, 255, 255)), 4, 4)
-			root, selected := host.add(NewBox(Row, 4, 0).Append(NewLabel(face, 12, "row", render.RGB(255, 255, 255)), false).Append(tb, false))
+			tb := NewToggleButton(NewLabel(TextFace{Font: face, Px: 12}, "bold", render.RGB(255, 255, 255)), 4, 4)
+			root, selected := host.add(NewBox(Row, 4, 0).Append(NewLabel(TextFace{Font: face, Px: 12}, "row", render.RGB(255, 255, 255)), false).Append(tb, false))
 			clickAt(arrangedRouter(root), tb)
 			if !tb.Active() {
 				t.Error("the toggle button did not toggle")
@@ -166,8 +166,8 @@ func TestSelectableContainersLeaveEveryControlItsPress(t *testing.T) {
 			}
 		})
 		t.Run(host.name+": a spin button steps", func(t *testing.T) {
-			sp := NewSpinButton(face, 12, render.RGB(255, 255, 255), 0, 10, 1, 0)
-			root, selected := host.add(NewBox(Row, 4, 0).Append(NewLabel(face, 12, "row", render.RGB(255, 255, 255)), false).Append(sp, false))
+			sp := NewSpinButton(TextFace{Font: face, Px: 12}, render.RGB(255, 255, 255), 0, 10, 1, 0)
+			root, selected := host.add(NewBox(Row, 4, 0).Append(NewLabel(TextFace{Font: face, Px: 12}, "row", render.RGB(255, 255, 255)), false).Append(sp, false))
 			r := arrangedRouter(root)
 			up := sp.trailingRect()
 			p := Point{X: up.X + up.W/2, Y: up.Y + up.H/4}
@@ -183,8 +183,8 @@ func TestSelectableContainersLeaveEveryControlItsPress(t *testing.T) {
 		})
 		t.Run(host.name+": a calendar picks the day", func(t *testing.T) {
 			first, day := Date{2026, time.March, 1}, Date{2026, time.March, 18}
-			cal := NewCalendar(face, 13, Date{}, first)
-			root, selected := host.add(NewBox(Row, 4, 0).Append(NewLabel(face, 12, "row", render.RGB(255, 255, 255)), false).Append(cal, false))
+			cal := NewCalendar(TextFace{Font: face, Px: 13}, Date{}, first)
+			root, selected := host.add(NewBox(Row, 4, 0).Append(NewLabel(TextFace{Font: face, Px: 12}, "row", render.RGB(255, 255, 255)), false).Append(cal, false))
 			r := arrangedRouter(root)
 			p := center(t, cal, day)
 			r.Move(p)
@@ -199,7 +199,7 @@ func TestSelectableContainersLeaveEveryControlItsPress(t *testing.T) {
 		})
 		t.Run(host.name+": a custom clicker clicks", func(t *testing.T) {
 			c := &clickCounter{sz: Size{W: 20, H: 20}}
-			root, selected := host.add(NewBox(Row, 4, 0).Append(NewLabel(face, 12, "row", render.RGB(255, 255, 255)), false).Append(c, false))
+			root, selected := host.add(NewBox(Row, 4, 0).Append(NewLabel(TextFace{Font: face, Px: 12}, "row", render.RGB(255, 255, 255)), false).Append(c, false))
 			clickAt(arrangedRouter(root), c)
 			if c.clicks != 1 {
 				t.Errorf("clicks = %d, want 1", c.clicks)
@@ -210,7 +210,7 @@ func TestSelectableContainersLeaveEveryControlItsPress(t *testing.T) {
 		})
 		t.Run(host.name+": a custom pressable hears the press", func(t *testing.T) {
 			c := &pressCounter{sz: Size{W: 20, H: 20}}
-			root, selected := host.add(NewBox(Row, 4, 0).Append(NewLabel(face, 12, "row", render.RGB(255, 255, 255)), false).Append(c, false))
+			root, selected := host.add(NewBox(Row, 4, 0).Append(NewLabel(TextFace{Font: face, Px: 12}, "row", render.RGB(255, 255, 255)), false).Append(c, false))
 			clickAt(arrangedRouter(root), c)
 			if c.presses != 1 {
 				t.Errorf("presses = %d, want 1", c.presses)
@@ -238,13 +238,15 @@ func TestSelectableContainersSelectOverInertParts(t *testing.T) {
 			name string
 			make func() boundedWidget
 		}{
-			{"label", func() boundedWidget { return NewLabel(face, 12, "row", render.RGB(255, 255, 255)) }},
+			{"label", func() boundedWidget { return NewLabel(TextFace{Font: face, Px: 12}, "row", render.RGB(255, 255, 255)) }},
 			{"icon", func() boundedWidget { return NewSymbol(SymbolChevronUp, 16) }},
-			{"rich label", func() boundedWidget { return NewRichLabel(face, 12, "<b>row</b>", render.RGB(255, 255, 255)) }},
+			{"rich label", func() boundedWidget {
+				return NewRichLabel(TextFace{Font: face, Px: 12}, "<b>row</b>", render.RGB(255, 255, 255))
+			}},
 		} {
 			t.Run(host.name+": "+part.name, func(t *testing.T) {
 				w := part.make()
-				tb := NewToggleButton(NewLabel(face, 12, "bold", render.RGB(255, 255, 255)), 4, 4)
+				tb := NewToggleButton(NewLabel(TextFace{Font: face, Px: 12}, "bold", render.RGB(255, 255, 255)), 4, 4)
 				root, selected := host.add(NewBox(Row, 4, 0).Append(w, false).Append(tb, false))
 				clickAt(arrangedRouter(root), w)
 				if selected() != 0 {

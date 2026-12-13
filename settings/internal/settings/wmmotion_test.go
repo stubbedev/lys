@@ -247,7 +247,7 @@ const eventTableWidth = 680
 func widestChoice(k *kit, items []choice) int {
 	w := 0
 	for _, it := range items {
-		probe := widget.NewComboboxEntry(k.face, k.textPx())
+		probe := widget.NewComboboxEntry(widget.TextFace{Font: k.face, Px: k.textPx()})
 		probe.Entry().SetText(it.value)
 		w = max(w, widget.SizeWithin(probe, widget.Size{W: 2000, H: 400}).W)
 	}

@@ -361,7 +361,7 @@ func (a *Application) ColorChooserDialog(parent *Window, initial render.Color, o
 	if face == nil {
 		return nil, ErrNoDialogFace
 	}
-	chooser := widget.NewColorChooser(face, 13, initial)
+	chooser := widget.NewColorChooser(widget.TextFace{Font: face, Px: 13}, initial)
 	chooser.SetPaletteSource(func() []render.Color { return a.palette.colors }, a.palette.remember)
 	if a.eyedropperAvailable() {
 		chooser.SetEyedropper(func() { a.startEyedrop(chooser) })
@@ -422,7 +422,7 @@ func (m *fontRowModel) Len() int { return len(m.fams) }
 func (m *fontRowModel) Row(i int) widget.Widget {
 	row := widget.NewBox(widget.Row, 0, 0)
 	row.SetPadding(render.Insets{Left: widget.CardListRowInset, Right: widget.CardListRowInset})
-	return row.Append(widget.NewLabel(m.face, 13, sysfont.FamilyDisplay(m.fams[i]), 0), true)
+	return row.Append(widget.NewLabel(widget.TextFace{Font: m.face, Px: 13}, sysfont.FamilyDisplay(m.fams[i]), 0), true)
 }
 
 // FontChooserConfig declares a font chooser dialog.
@@ -493,12 +493,12 @@ func fontChooserDialog(face render.Font, families []string, best func(family str
 		list.Select(idx)
 	}
 
-	search := widget.NewEntry(face, 13, th.Text)
+	search := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, th.Text)
 	search.SetPlaceholder(widget.Tr("Search families"))
 	mono := widget.NewCheckButton(cfg.MonospaceOnly)
-	mono.SetChild(widget.NewLabel(face, 13, widget.Tr("Monospace"), 0))
+	mono.SetChild(widget.NewLabel(widget.TextFace{Font: face, Px: 13}, widget.Tr("Monospace"), 0))
 	mono.SetEnabled(!cfg.MonospaceOnly)
-	sizeEntry := widget.NewEntry(face, 13, th.Text)
+	sizeEntry := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, th.Text)
 	sizeEntry.SetText(strconv.FormatFloat(initialSize, 'f', -1, 64))
 	size := widget.NewSlider(6, 72, 1, initialSize)
 
@@ -507,7 +507,7 @@ func fontChooserDialog(face render.Font, families []string, best func(family str
 	// It names its family in its own style too, over the family the
 	// dialog's stylesheet hands its text, and wraps onto a second line
 	// inside the width the rest of the dialog sets.
-	preview := widget.NewLabel(face, initialSize, "The quick brown fox jumps over the lazy dog 0123", 0)
+	preview := widget.NewLabel(widget.TextFace{Font: face, Px: initialSize}, "The quick brown fox jumps over the lazy dog 0123", 0)
 	preview.SetWrap(true)
 	preview.SetEllipsize(widget.EllipsizeEnd)
 	preview.SetMaxLines(fontPreviewLines)
@@ -548,7 +548,7 @@ func fontChooserDialog(face render.Font, families []string, best func(family str
 	controls.Append(search, true)
 	controls.AppendAligned(mono, false, widget.AlignCenter)
 	sizeRow := widget.NewBox(widget.Row, 8, 0)
-	sizeLabel := widget.NewLabel(face, 12, widget.Tr("Size"), 0)
+	sizeLabel := widget.NewLabel(widget.TextFace{Font: face, Px: 12}, widget.Tr("Size"), 0)
 	sizeLabel.AddClass(css.DimLabel)
 	sizeRow.Append(sizeLabel, false)
 	sizeRow.Append(size, true)
@@ -607,7 +607,7 @@ func (a *Application) CalendarDialog(parent *Window, initial widget.Date, onSele
 	if face == nil {
 		return nil, ErrNoDialogFace
 	}
-	cal := widget.NewCalendar(face, 14, widget.DateOf(a.anim.Now()), initial)
+	cal := widget.NewCalendar(widget.TextFace{Font: face, Px: 14}, widget.DateOf(a.anim.Now()), initial)
 	var d *Dialog
 	cal.OnSelect = func(day widget.Date) {
 		if onSelect != nil {
@@ -718,7 +718,7 @@ func (a *Application) dialogRoot(cfg DialogConfig, respond func(string)) (dialog
 	footer.Append(widget.NewSpacer(0, 0), true)
 	for _, b := range cfg.Buttons {
 		resp := b.Response
-		btn := widget.NewButton(widget.NewLabel(face, 14, b.Label, 0), 0, 0)
+		btn := widget.NewButton(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, b.Label, 0), 0, 0)
 		btn.AddClass(b.Appearance.variant(resp == primary))
 		btn.OnClick = func() { respond(resp) }
 		footer.Append(btn, false)
@@ -727,12 +727,12 @@ func (a *Application) dialogRoot(cfg DialogConfig, respond func(string)) (dialog
 	header := widget.NewBox(widget.Column, 8, 0)
 	header.AddClass("header")
 	if cfg.Title != "" {
-		title := widget.NewLabel(face, 18, cfg.Title, 0)
+		title := widget.NewLabel(widget.TextFace{Font: face, Px: 18}, cfg.Title, 0)
 		title.AddClass("title")
 		header.Append(title, false)
 	}
 	if cfg.Description != "" {
-		desc := widget.NewLabel(face, 14, cfg.Description, 0)
+		desc := widget.NewLabel(widget.TextFace{Font: face, Px: 14}, cfg.Description, 0)
 		desc.SetWrap(true)
 		desc.AddClass(css.DimLabel, "description")
 		header.Append(desc, false)

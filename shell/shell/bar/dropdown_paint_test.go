@@ -43,7 +43,7 @@ func TestDropdownPanelsPaintFromTheStylesheet(t *testing.T) {
 		name.SetText("Speakers")
 		return paintLabel(name)
 	})
-	bare := widget.NewLabel(ctx.Font, ctx.Style.labelPx, "Speakers", 0)
+	bare := widget.NewLabel(widget.TextFace{Font: ctx.Font, Px: ctx.Style.labelPx}, "Speakers", 0)
 	withoutSheet := paintLabel(bare)
 	if string(withSheet) == string(withoutSheet) {
 		t.Error("the stylesheet did not reach the panel tree: the label painted the fallback ink")
@@ -187,7 +187,9 @@ func spanOf(data []byte, h int, want func(render.Color) bool) (minX, maxX int) {
 
 // fixtureLabel builds labels as the dashboard's label does.
 func fixtureLabel(ctx ModuleContext) func(string) *widget.Label {
-	return func(text string) *widget.Label { return widget.NewLabel(ctx.Font, 12, text, 0) }
+	return func(text string) *widget.Label {
+		return widget.NewLabel(widget.TextFace{Font: ctx.Font, Px: 12}, text, 0)
+	}
 }
 
 // The stylesheet sizes the dashboard ring to 4rem, past lys-ui's

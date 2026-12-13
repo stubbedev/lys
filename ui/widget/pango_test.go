@@ -132,8 +132,8 @@ func TestPangoDrunFormat(t *testing.T) {
 	if runs[1].Text != "(Terminal)" || !st.Italic || st.Weight != 300 || math.Abs(st.Scale-1/1.2) > 1e-9 {
 		t.Errorf("generic run %+v", runs[1])
 	}
-	l := NewRichLabel(testFace(t), 14, `<span size='small'>(Terminal)</span>`, 0)
-	full := NewRichLabel(testFace(t), 14, `(Terminal)`, 0)
+	l := NewRichLabel(TextFace{Font: testFace(t), Px: 14}, `<span size='small'>(Terminal)</span>`, 0)
+	full := NewRichLabel(TextFace{Font: testFace(t), Px: 14}, `(Terminal)`, 0)
 	if small, big := naturalSize(l).W, naturalSize(full).W; small >= big {
 		t.Errorf("a small run measures %d, not narrower than the full-size %d", small, big)
 	}
@@ -144,7 +144,7 @@ func TestPangoDrunFormat(t *testing.T) {
 func TestPangoRunPaint(t *testing.T) {
 	face := testFace(t)
 	ink := func(markup string, want func(render.Color) bool) (top int, found bool) {
-		l := NewRichLabel(face, 20, markup, render.RGB(0xff, 0xff, 0xff))
+		l := NewRichLabel(TextFace{Font: face, Px: 20}, markup, render.RGB(0xff, 0xff, 0xff))
 		buf := paintPixels(t, l, 120, 40)
 		for y := range 40 {
 			for x := range 120 {

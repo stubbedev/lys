@@ -63,14 +63,14 @@ func run() error {
 	}
 	theme := widget.Current()
 
-	status := widget.NewLabel(face, 13, "no dialog answered yet", theme.TextMuted)
+	status := widget.NewLabel(widget.TextFace{Font: face, Px: 13}, "no dialog answered yet", theme.TextMuted)
 	say := func(format string, args ...any) {
 		status.SetText(fmt.Sprintf(format, args...))
 	}
 
 	var w *app.Window
 	button := func(label string, fn func() error) *widget.Button {
-		b := widget.NewButton(widget.NewLabel(face, 13, label, theme.Text), 8, 6)
+		b := widget.NewButton(widget.NewLabel(widget.TextFace{Font: face, Px: 13}, label, theme.Text), 8, 6)
 		b.OnClick = func() {
 			if err := fn(); err != nil {
 				say("dialog error: %v", err)
@@ -129,7 +129,7 @@ func run() error {
 	}))
 	dialogs.Append(button("adaptive", func() error {
 		content := widget.NewBox(widget.Column, 8, 16)
-		content.Append(widget.NewLabel(face, 14, "narrow the window: this becomes a bottom sheet", theme.Text), false)
+		content.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "narrow the window: this becomes a bottom sheet", theme.Text), false)
 		_, err := application.AdaptiveDialog(w, app.AdaptiveDialogConfig{
 			Title:   "Adaptive dialog",
 			Content: content,
@@ -148,7 +148,7 @@ func run() error {
 		return err
 	}))
 
-	hint := widget.NewLabel(face, 12, "Escape cancels the preset dialogs; Enter picks their default", theme.TextMuted)
+	hint := widget.NewLabel(widget.TextFace{Font: face, Px: 12}, "Escape cancels the preset dialogs; Enter picks their default", theme.TextMuted)
 	root := widget.NewBox(widget.Column, 14, 16)
 	root.Append(hint, false)
 	root.Append(dialogs, true)

@@ -90,7 +90,7 @@ func textureVideo(t *testing.T, src *fakeTextureSource) (*Video, *media.Stream) 
 	t.Helper()
 	s := media.NewStream(pumpClock(t), media.Textures(src), "texture")
 	t.Cleanup(s.Close)
-	v := NewVideo(testFace(t), 13, s)
+	v := NewVideo(TextFace{Font: testFace(t), Px: 13}, s)
 	SizeWithin(v, Size{W: 80, H: 80})
 	return v, s
 }

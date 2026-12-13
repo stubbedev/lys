@@ -88,7 +88,7 @@ func newEAPForm(p *networkPanel) *eapForm {
 	for i, m := range network.EAPMethods {
 		methods[i] = widget.DropdownItem[network.EAPMethod]{Label: m.String(), Value: m}
 	}
-	f.method = widget.NewDropdownOf(k.face, k.textPx(), methods, 0)
+	f.method = widget.NewDropdownOf(widget.TextFace{Font: k.face, Px: k.textPx()}, methods, 0)
 	f.method.SetAccessibleName(i18n.T("dropdown-network-enterprise-method"))
 	f.method.OnSelect = func(int, network.EAPMethod) { f.syncMethod() }
 	f.Append(widget.NewField(k.face, i18n.T("dropdown-network-enterprise-method"), f.method), false)
@@ -100,7 +100,7 @@ func newEAPForm(p *networkPanel) *eapForm {
 		for i, a := range m.Phase2s() {
 			items[i] = widget.DropdownItem[network.Phase2Auth]{Label: a.String(), Value: a}
 		}
-		choice := widget.NewDropdownOf(k.face, k.textPx(), items, 0)
+		choice := widget.NewDropdownOf(widget.TextFace{Font: k.face, Px: k.textPx()}, items, 0)
 		choice.SetAccessibleName(i18n.T("dropdown-network-enterprise-phase2"))
 		field := widget.NewField(k.face, i18n.T("dropdown-network-enterprise-phase2"), choice)
 		f.Append(field, false)

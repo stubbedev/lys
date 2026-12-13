@@ -21,9 +21,9 @@ func TestNodeSizeBudget(t *testing.T) {
 // loaded, and the set goes when the rule does.
 func TestPseudoStylesOnlyWhereAddressed(t *testing.T) {
 	face := testFace(t)
-	marked := NewLabel(face, 14, "marked", 0)
+	marked := NewLabel(TextFace{Font: face, Px: 14}, "marked", 0)
 	marked.AddClass("mark")
-	plain := NewLabel(face, 14, "plain", 0)
+	plain := NewLabel(TextFace{Font: face, Px: 14}, "plain", 0)
 	root := NewBox(Column, 0, 0)
 	root.Append(marked, false).Append(plain, false)
 	loadCSS(t, `.mark::before { content: "*"; }`)

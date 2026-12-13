@@ -42,7 +42,7 @@ func newPrimaryEntry(t *testing.T) (*widget.Router, *widget.Entry) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := widget.NewEntry(face, 13, render.RGB(255, 255, 255))
+	e := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	e.Arrange(render.Rect{X: 0, Y: 0, W: 200, H: 30})
 	r := &widget.Router{Root: e}
 	r.FocusNext()
@@ -85,8 +85,8 @@ func TestPastePrimaryTargetsHoveredOverFocused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	left := widget.NewEntry(face, 13, render.RGB(255, 255, 255))
-	right := widget.NewEntry(face, 13, render.RGB(255, 255, 255))
+	left := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
+	right := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	root := widget.NewBox(widget.Row, 0, 0).Append(left, true).Append(right, true)
 	widget.SizeWithin(root, widget.Size{W: 200, H: 30})
 	root.Arrange(render.Rect{X: 0, Y: 0, W: 200, H: 30})

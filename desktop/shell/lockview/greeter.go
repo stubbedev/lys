@@ -99,7 +99,7 @@ func powerRow(font render.Font, act func(logind.PowerAction)) *widget.Box {
 		btn.AddClass("lock-power-button", css.Ghost, css.Icon, css.Large)
 		nameControl(btn, b.name)
 		btn.OnClick = func() { act(b.action) }
-		name := widget.NewLabel(font, widgets.TextPx(styling.Caption, 1), b.name, 0)
+		name := widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Caption, 1)}, b.name, 0)
 		name.AddClass("lock-power-name")
 		name.SetAlignment(render.AlignCenter)
 		col := widget.NewBox(widget.Column, th.Spacing/2, 0)

@@ -55,7 +55,7 @@ func openComboboxList[T comparable](l *comboboxList, from Widget, anchor Boundse
 		l.checks = append(l.checks, check)
 		item := CommandItem{Label: o.Label, Trailing: check, OnSelect: func() { pick(o.Value) }}
 		if o.Detail != "" {
-			detail := NewLabel(l.face, l.sizePx, o.Detail, 0)
+			detail := NewLabel(TextFace{Font: l.face, Px: l.sizePx}, o.Detail, 0)
 			detail.AddClass("detail")
 			trailing := NewBox(Row, 8, 0)
 			trailing.AppendAligned(detail, false, AlignCenter)
@@ -69,7 +69,7 @@ func openComboboxList[T comparable](l *comboboxList, from Widget, anchor Boundse
 		}
 		groups[at].Items = append(groups[at].Items, item)
 	}
-	list := NewCommand(l.face, l.sizePx, l.search, groups...)
+	list := NewCommand(TextFace{Font: l.face, Px: l.sizePx}, l.search, groups...)
 	l.close = OpenPopover(from, anchor, list, PopoverOptions{
 		Focus: list.FocusTarget(), Gap: PopoverGap, Align: PopoverHang, MinWidth: max(comboboxWidth, width),
 		OnClosed: func() { l.close = nil },
@@ -130,7 +130,7 @@ type Combobox[T comparable] struct {
 func NewCombobox[T comparable](face render.Font, placeholder string, options ...ComboboxOption[T]) *Combobox[T] {
 	face = requireFace("widget.NewCombobox", face)
 	c := &Combobox[T]{placeholder: placeholder, options: slices.Clone(options), list: comboboxList{face: face, sizePx: comboboxTextSize, search: comboboxSearch}}
-	c.text = NewLabel(face, comboboxTextSize, "", 0)
+	c.text = NewLabel(TextFace{Font: face, Px: comboboxTextSize}, "", 0)
 	row := NewBox(Row, 8, 0)
 	row.AppendAligned(c.text, true, AlignCenter)
 	row.AppendAligned(newDropdownArrow(), false, AlignCenter)
@@ -243,12 +243,13 @@ type ComboboxEntry struct {
 	OnPick func(value string)
 }
 
-// NewComboboxEntry returns an empty entry painted with face at sizePx
+// NewComboboxEntry returns an empty entry painted with tf
 // that offers options.
-func NewComboboxEntry(face render.Font, sizePx float64, options ...ComboboxOption[string]) *ComboboxEntry {
+func NewComboboxEntry(tf TextFace, options ...ComboboxOption[string]) *ComboboxEntry {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewComboboxEntry", face)
 	c := &ComboboxEntry{options: slices.Clone(options), list: comboboxList{face: face, sizePx: sizePx, search: comboboxSearch}}
-	c.entry = NewEntry(face, sizePx, 0)
+	c.entry = NewEntry(TextFace{Font: face, Px: sizePx}, 0)
 	c.entry.setSlots(c.entry.leading, c.entry.leadingClick, newDropdownArrow(), func(Point) { c.Open() })
 	c.entry.keys = func(a KeyAction, _ Mods) bool {
 		if a != KeyDown {

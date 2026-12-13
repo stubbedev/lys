@@ -10,7 +10,7 @@ import (
 
 func newTextArea(t *testing.T, s string) *TextArea {
 	t.Helper()
-	ta := NewTextArea(entryFace(t), 14, render.RGB(255, 255, 255))
+	ta := NewTextArea(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 	ta.SetText(s)
 	return ta
 }

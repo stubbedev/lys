@@ -171,7 +171,7 @@ func newBtDropdown(ctx ModuleContext, src bluetooth.Source) *btDropdown {
 	d.mySection = dropdownSection(sectionLabel(font, btText("dropdown-bluetooth-my-devices")), d.myCard)
 	col.Append(d.mySection, false)
 	d.availCard, d.availList = itemCard()
-	d.scanningHint = widget.NewLabel(font, px, btText("dropdown-bluetooth-no-new"), 0)
+	d.scanningHint = widget.NewLabel(widget.TextFace{Font: font, Px: px}, btText("dropdown-bluetooth-no-new"), 0)
 	d.scanningHint.AddClass(css.DimLabel)
 	d.availSection = dropdownSection(sectionLabel(font, btText("dropdown-bluetooth-available-devices")), d.availCard, d.scanningHint)
 	col.Append(d.availSection, false)
@@ -357,7 +357,7 @@ func (d *btDropdown) buildRow(s deviceSnapshot) *btDeviceRow {
 	}
 
 	if s.category != categoryAvailable || pending != 0 {
-		status := widget.NewLabel(font, px*styling.Caption.Ratio(), statusLabel(s, pending), 0)
+		status := widget.NewLabel(widget.TextFace{Font: font, Px: px * styling.Caption.Ratio()}, statusLabel(s, pending), 0)
 		status.AddClass("bluetooth-device-status", css.Caption, css.DimLabel)
 		row.statusShown = s.connected || s.paired || pending != 0
 		row.status = status

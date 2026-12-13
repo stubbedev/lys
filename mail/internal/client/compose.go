@@ -201,7 +201,7 @@ func Compose(cfg Config, s Seed, after func(text string)) {
 }
 
 func (m *composer) entry(name string, value []mailapi.Address) *widget.Entry {
-	e := widget.NewEntry(m.cfg.Font, widgets.TextPx(styling.Body, 1), 0)
+	e := widget.NewEntry(widget.TextFace{Font: m.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
 	e.SetAccessibleName(name)
 	e.SetText(mailto.Format(value))
 	e.OnChanged = func(string) { m.changed = true }
@@ -209,7 +209,7 @@ func (m *composer) entry(name string, value []mailapi.Address) *widget.Entry {
 }
 
 func (m *composer) button(icon, key string, do func()) *widget.Button {
-	b := widget.NewButton(widget.NewButtonContent(m.cfg.Font, widgets.TextPx(styling.Body, 1), icon, locale.T().Get(key)), 0, 0)
+	b := widget.NewButton(widget.NewButtonContent(widget.TextFace{Font: m.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, icon, locale.T().Get(key)), 0, 0)
 	b.AddClass(css.Flat)
 	b.SetTooltip(locale.T().Get(key + "-tooltip"))
 	b.SetAccessibleName(locale.T().Get(key))
@@ -231,18 +231,18 @@ func (m *composer) open(p prepared) {
 	for i, id := range p.identities {
 		labels[i] = identityLabel(id)
 	}
-	m.from = widget.NewDropdown(m.cfg.Font, px, labels, m.identity)
+	m.from = widget.NewDropdown(widget.TextFace{Font: m.cfg.Font, Px: px}, labels, m.identity)
 	m.from.SetAccessibleName(t.Get("mail-field-from"))
 	m.from.OnSelect = m.chooseIdentity
 	m.to, m.cc, m.bcc = m.entry(t.Get("mail-field-to"), p.to), m.entry(t.Get("mail-field-cc"), p.cc), m.entry(t.Get("mail-field-bcc"), p.bcc)
-	m.subject = widget.NewEntry(m.cfg.Font, px, 0)
+	m.subject = widget.NewEntry(widget.TextFace{Font: m.cfg.Font, Px: px}, 0)
 	m.subject.SetAccessibleName(t.Get("mail-field-subject"))
 	m.subject.SetText(p.subject)
 	m.subject.OnChanged = func(s string) {
 		m.changed = true
 		m.win.SetTitle(m.title())
 	}
-	m.text = widget.NewTextArea(m.cfg.Font, px, 0)
+	m.text = widget.NewTextArea(widget.TextFace{Font: m.cfg.Font, Px: px}, 0)
 	m.text.SetWrap(true)
 	m.text.SetAccessibleName(t.Get("mail-compose-text"))
 	m.text.SetText(p.text)
@@ -252,7 +252,7 @@ func (m *composer) open(p prepared) {
 		key     string
 		control widget.Widget
 	}{{"mail-field-from", m.from}, {"mail-field-to", m.to}, {"mail-field-cc", m.cc}, {"mail-field-bcc", m.bcc}, {"mail-field-subject", m.subject}} {
-		label := widget.NewLabel(m.cfg.Font, px, t.Get(f.key), 0)
+		label := widget.NewLabel(widget.TextFace{Font: m.cfg.Font, Px: px}, t.Get(f.key), 0)
 		label.AddClass(css.DimLabel)
 		fields.Attach(label, 0, row, 1, 1)
 		fields.Attach(f.control, 1, row, 1, 1)
@@ -327,7 +327,7 @@ func (m *composer) relistFiles() {
 		size := i18n.Shell().ByteSize(uint64(max(a.size, 0)))
 		row := widget.NewBox(widget.Row, widget.Current().Spacing/2, 0)
 		row.AppendAligned(widget.NewThemeIcon(attachmentIcon, iconPx), false, widget.AlignCenter)
-		label := widget.NewLabel(font, small, a.name+" ("+size+")", 0)
+		label := widget.NewLabel(widget.TextFace{Font: font, Px: small}, a.name+" ("+size+")", 0)
 		label.SetEllipsize(widget.EllipsizeMiddle)
 		label.SetMaxWidthChars(nameChars / 2)
 		row.AppendAligned(label, false, widget.AlignCenter)

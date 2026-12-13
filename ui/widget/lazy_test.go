@@ -34,7 +34,7 @@ func newLazyPage(t *testing.T, n int, lazy, hosted bool) *lazyPage {
 	p.layout()
 	for i := range n {
 		row := NewBox(Row, 0, 2)
-		row.Append(NewLabel(face, 14, fmt.Sprintf("row %d", i), 0), true)
+		row.Append(NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d", i), 0), true)
 		p.col.Append(row, false)
 		p.rows = append(p.rows, row)
 	}

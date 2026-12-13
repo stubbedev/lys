@@ -50,7 +50,7 @@ func newReader(c *Client) *reader {
 		Font: c.cfg.Font, Class: "mail-reader-view", NameChars: nameChars, Bare: true, Fill: true, Pages: true,
 		MIME: c.cfg.MIME, Invoke: c.cfg.Host.Invoke, Spawn: c.cfg.Host.Spawn, Load: c.cfg.Load, OpenURI: c.cfg.OpenURI,
 	})
-	r.banner = widget.NewBanner(c.cfg.Font, widgets.TextPx(styling.Body, 1), locale.T().Get("mail-remote-blocked"), locale.T().Get("mail-remote-show"))
+	r.banner = widget.NewBanner(widget.TextFace{Font: c.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, locale.T().Get("mail-remote-blocked"), locale.T().Get("mail-remote-show"))
 	r.banner.AddClass("mail-remote")
 	r.banner.OnButton = r.allowRemote
 	r.actions = widget.NewBox(widget.Row, th.Spacing, th.Padding)
@@ -59,7 +59,7 @@ func newReader(c *Client) *reader {
 		key string
 		do  func()
 	}{{"mail-reply", func() { c.answer(Reply) }}, {"mail-reply-all", func() { c.answer(ReplyAll) }}, {"mail-forward", func() { c.answer(Forward) }}} {
-		b := widget.NewButton(widget.NewLabel(c.cfg.Font, widgets.TextPx(styling.Body, 1), locale.T().Get(a.key), 0), 0, 0)
+		b := widget.NewButton(widget.NewLabel(widget.TextFace{Font: c.cfg.Font, Px: widgets.TextPx(styling.Body, 1)}, locale.T().Get(a.key), 0), 0, 0)
 		b.AddClass(css.Flat)
 		b.SetTooltip(locale.T().Get(a.key + "-tooltip"))
 		b.SetAccessibleName(locale.T().Get(a.key))
@@ -195,7 +195,7 @@ func (r *reader) attach(id int64, list []mailapi.Attachment) {
 		row := widget.NewBox(widget.Row, th.Spacing/2, 0)
 		label := widget.NewBox(widget.Row, th.Spacing/2, 0)
 		label.AppendAligned(widget.NewThemeIcon(attachmentIcon, iconPx), false, widget.AlignCenter)
-		text := widget.NewLabel(font, small, name+" ("+size+")", 0)
+		text := widget.NewLabel(widget.TextFace{Font: font, Px: small}, name+" ("+size+")", 0)
 		text.SetEllipsize(widget.EllipsizeMiddle)
 		text.SetMaxWidthChars(nameChars / 2)
 		label.AppendAligned(text, false, widget.AlignCenter)

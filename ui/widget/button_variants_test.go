@@ -34,7 +34,7 @@ func TestIconButtonSize(t *testing.T) {
 			t.Errorf("%v icon button %v, want %dx%d", tc.classes, got, tc.want, tc.want)
 		}
 	}
-	label := NewLabel(testFace(t), 14, "Archive", 0)
+	label := NewLabel(TextFace{Font: testFace(t), Px: 14}, "Archive", 0)
 	textW := naturalSize(label).W
 	if got := measure(label, css.Ghost); got.W != textW+32 {
 		t.Errorf("labelled ghost button %v wide, want the label %d plus 16px padding each side", got.W, textW)
@@ -47,7 +47,7 @@ func TestSecondaryButtonFill(t *testing.T) {
 	prev := Current()
 	t.Cleanup(func() { SetTheme(prev) })
 	fill := func() Color {
-		b := NewButton(NewLabel(testFace(t), 14, "Cancel", 0), 0, 0)
+		b := NewButton(NewLabel(TextFace{Font: testFace(t), Px: 14}, "Cancel", 0), 0, 0)
 		b.AddClass(css.Secondary)
 		arrangeTree(t, b, 200, 50)
 		return b.style(b).Background

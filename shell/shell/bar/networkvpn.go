@@ -246,7 +246,7 @@ func newNetVPNForm(v *networkView) *netVPNForm {
 	f.Append(f.head, false)
 
 	body := widget.NewBox(widget.Column, th.Spacing, 0)
-	f.name = widget.NewEntry(v.font, v.px, 0)
+	f.name = widget.NewEntry(widget.TextFace{Font: v.font, Px: v.px}, 0)
 	f.name.AddClass("network-password-input")
 	body.Append(widget.NewField(v.font, i18n.T("dropdown-network-vpn-name"), f.name), false)
 	f.kindSlot = widget.NewBox(widget.Column, 0, 0)
@@ -254,15 +254,15 @@ func newNetVPNForm(v *networkView) *netVPNForm {
 	body.Append(f.kindField, false)
 	f.fields = widget.NewBox(widget.Column, th.Spacing, 0)
 	body.Append(f.fields, false)
-	f.advLabel = widget.NewLabel(v.font, v.px, "", 0)
+	f.advLabel = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, "", 0)
 	f.advanced = dropdownButton(f.advLabel, f.toggleAdvanced, "network-vpn-advanced", css.Ghost, css.Small)
 	f.advanced.SetHAlign(widget.AlignStart)
 	body.Append(f.advanced, false)
-	f.rawHint = widget.NewLabel(v.font, v.px, "", 0)
+	f.rawHint = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, "", 0)
 	f.rawHint.AddClass(css.Caption, css.DimLabel)
 	f.rawHint.SetWrap(true)
 	body.Append(f.rawHint, false)
-	f.raw = widget.NewTextArea(monoFont(v.ctx, v.font, v.px), v.px, 0)
+	f.raw = widget.NewTextArea(widget.TextFace{Font: monoFont(v.ctx, v.font, v.px), Px: v.px}, 0)
 	f.raw.AddClass("network-vpn-raw")
 	body.Append(f.raw, false)
 	scroll := dropdownScroll(body, "network-vpn-form-scroll")
@@ -321,7 +321,7 @@ func (f *netVPNForm) open(uuid, name, kind string, values map[string]string) {
 	for i, k := range f.kinds {
 		labels[i] = k.Label
 	}
-	f.kindPicker = widget.NewDropdown(f.v.font, f.v.px, labels, f.selected)
+	f.kindPicker = widget.NewDropdown(widget.TextFace{Font: f.v.font, Px: f.v.px}, labels, f.selected)
 	f.kindPicker.OnSelect = f.kindSelected
 	f.kindSlot.Clear()
 	f.kindSlot.Append(f.kindPicker, false)
@@ -406,7 +406,7 @@ func (f *netVPNForm) picker(field network.VPNField, current string, has bool) *w
 	if i := slices.Index(values, current); has && i >= 0 {
 		selected = i
 	}
-	p := widget.NewDropdown(f.v.font, f.v.px, labels, selected)
+	p := widget.NewDropdown(widget.TextFace{Font: f.v.font, Px: f.v.px}, labels, selected)
 	f.pickers = append(f.pickers, vpnPicker{key: field.Key, picker: p, values: values})
 	return p
 }
@@ -419,7 +419,7 @@ func (f *netVPNForm) entry(kind network.VPNKind, field network.VPNField, current
 	if field.Secret {
 		entry = newSecretEntry(f.v.font, f.v.px).entry
 	} else {
-		entry = widget.NewEntry(f.v.font, f.v.px, 0)
+		entry = widget.NewEntry(widget.TextFace{Font: f.v.font, Px: f.v.px}, 0)
 	}
 	entry.AddClass("network-password-input")
 	input := widget.NewBox(widget.Column, widget.Current().Spacing/2, 0)
@@ -434,7 +434,7 @@ func (f *netVPNForm) entry(kind network.VPNKind, field network.VPNField, current
 		entry.SetLeadingIcon(iconGenerateKey, f.v.px, func() {
 			entry.SetText(network.GenerateKeyPair().Private)
 		})
-		readout = widget.NewRichLabel(f.v.font, f.v.px*styling.Caption.Ratio(), vpntext.PublicKey(current), 0)
+		readout = widget.NewRichLabel(widget.TextFace{Font: f.v.font, Px: f.v.px * styling.Caption.Ratio()}, vpntext.PublicKey(current), 0)
 		readout.SetVariants(app.FontVariantsOf(f.v.font))
 		readout.AddClass("network-vpn-public-key", css.Caption, css.DimLabel, css.Monospace)
 		readout.SetWrap(true)

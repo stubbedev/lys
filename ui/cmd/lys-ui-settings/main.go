@@ -44,7 +44,7 @@ func (p *prefs) Init(cx *component.Context[struct{}, struct{}]) widget.Widget {
 	face := p.env.Face
 	root := widget.NewBox(widget.Column, 12, 12)
 	root.Append(p.buildPages(face), true)
-	root.Append(widget.NewLabel(face, 12, "edits persist to "+path+"; restart to see them; Escape quits", widget.Current().TextMuted), false)
+	root.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 12}, "edits persist to "+path+"; restart to see them; Escape quits", widget.Current().TextMuted), false)
 	return ui.Mount(cx, p.env, ui.Use(root))
 }
 
@@ -77,18 +77,18 @@ func (p *prefs) buildPages(face render.Font) widget.Widget {
 	general := widget.NewPreferencesPage()
 	general.SetTitle("General")
 
-	identity := widget.NewPreferencesGroup(face, 14, "Identity")
-	name := widget.NewEntryRow(face, 14, "Name", nameKey.Get(p.settings))
+	identity := widget.NewPreferencesGroup(widget.TextFace{Font: face, Px: 14}, "Identity")
+	name := widget.NewEntryRow(widget.TextFace{Font: face, Px: 14}, "Name", nameKey.Get(p.settings))
 	name.Entry().OnChanged = func(s string) { nameKey.Set(p.settings, s) }
 	identity.Add(name)
 
-	sound := widget.NewPreferencesGroup(face, 14, "Sound & Notifications")
-	volume := widget.NewSpinRow(face, 14, "Volume", "", 0, 100, 5, 0, func(v float64) {
+	sound := widget.NewPreferencesGroup(widget.TextFace{Font: face, Px: 14}, "Sound & Notifications")
+	volume := widget.NewSpinRow(widget.TextFace{Font: face, Px: 14}, "Volume", "", 0, 100, 5, 0, func(v float64) {
 		volumeKey.Set(p.settings, v/100)
 	})
 	volume.SetValue(volumeKey.Get(p.settings) * 100)
 	sound.Add(volume)
-	notify := widget.NewSwitchRow(face, 14, "Notifications", "", func(on bool) {
+	notify := widget.NewSwitchRow(widget.TextFace{Font: face, Px: 14}, "Notifications", "", func(on bool) {
 		notifyKey.Set(p.settings, on)
 	})
 	notify.Set(notifyKey.Get(p.settings))
@@ -98,13 +98,13 @@ func (p *prefs) buildPages(face render.Font) widget.Widget {
 
 	appearance := widget.NewPreferencesPage()
 	appearance.SetTitle("Appearance")
-	colors := widget.NewPreferencesGroup(face, 14, "Accent")
-	accent := widget.NewComboRow(face, 14, "Accent color", "", accentList,
+	colors := widget.NewPreferencesGroup(widget.TextFace{Font: face, Px: 14}, "Accent")
+	accent := widget.NewComboRow(widget.TextFace{Font: face, Px: 14}, "Accent color", "", accentList,
 		max(slices.Index(accentList, accentKey.Get(p.settings)), 0), func(i int) {
 			accentKey.Set(p.settings, accentList[i])
 		})
 	colors.Add(accent)
-	rows := widget.NewPreferencesGroup(face, 14, "Rows")
+	rows := widget.NewPreferencesGroup(widget.TextFace{Font: face, Px: 14}, "Rows")
 	toggles := []struct {
 		key   app.Key[bool]
 		title string
@@ -114,14 +114,14 @@ func (p *prefs) buildPages(face render.Font) widget.Widget {
 		{denseKey, "Dense lists"},
 	}
 	for _, t := range toggles {
-		row := widget.NewSwitchRow(face, 14, t.title, "", func(on bool) { t.key.Set(p.settings, on) })
+		row := widget.NewSwitchRow(widget.TextFace{Font: face, Px: 14}, t.title, "", func(on bool) { t.key.Set(p.settings, on) })
 		row.Set(t.key.Get(p.settings))
 		rows.Add(row)
 	}
 	appearance.Add(colors)
 	appearance.Add(rows)
 
-	view := widget.NewPreferencesView(face, 14)
+	view := widget.NewPreferencesView(widget.TextFace{Font: face, Px: 14})
 	view.Add(general)
 	view.Add(appearance)
 	return view

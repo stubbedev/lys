@@ -71,7 +71,7 @@ func TestCheckButtonMarkContrastsTheFill(t *testing.T) {
 	for _, th := range []*Theme{DarkTheme(), LightTheme()} {
 		SetTheme(th)
 		c := NewCheckButton(true)
-		c.SetChild(NewLabel(testFace(t), 14, "Accept terms and conditions", 0))
+		c.SetChild(NewLabel(TextFace{Font: testFace(t), Px: 14}, "Accept terms and conditions", 0))
 		page := NewBox(Column, 0, 0)
 		page.AddClass(css.Background)
 		page.Append(c, false)
@@ -91,7 +91,7 @@ func TestCheckButtonChild(t *testing.T) {
 		checkbutton check { min-width: 16px; min-height: 16px; }
 		checkbutton label { margin-left: 6px; color: #123456; }`)
 	c := NewCheckButton(false)
-	l := NewLabel(testFace(t), 24, "Allow", 0)
+	l := NewLabel(TextFace{Font: testFace(t), Px: 24}, "Allow", 0)
 	c.SetChild(l)
 	host := NewBox(Row, 0, 0)
 	host.Append(c, false)
@@ -133,7 +133,7 @@ func TestCheckButtonChild(t *testing.T) {
 // is linked when the checkbox is built, not when it is arranged.
 func TestCheckButtonGapAndFirstMeasure(t *testing.T) {
 	c := NewCheckButton(false)
-	l := NewLabel(testFace(t), 14, "Accept", 0)
+	l := NewLabel(TextFace{Font: testFace(t), Px: 14}, "Accept", 0)
 	c.SetChild(l)
 	host := NewBox(Row, 0, 0)
 	host.Append(c, false)

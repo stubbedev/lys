@@ -76,10 +76,10 @@ func run() error {
 	grid := widget.NewFlowBox(12, 12)
 	grid.SetSingleClickActivate(true)
 	fillGrid(grid, face, theme, apps, launch)
-	search := widget.NewSearchEntry(face, 14, "type to filter")
+	search := widget.NewSearchEntry(widget.TextFace{Font: face, Px: 14}, "type to filter")
 	search.OnSearchChanged = func(q string) { fillGrid(grid, face, theme, filterApps(apps, q), launch) }
 
-	windowsLabel := widget.NewLabel(face, 12, "open windows", theme.TextMuted)
+	windowsLabel := widget.NewLabel(widget.TextFace{Font: face, Px: 12}, "open windows", theme.TextMuted)
 	windows := widget.NewFlowBox(8, 8)
 	body := widget.NewBox(widget.Column, 12, 16)
 	body.Append(search, false)
@@ -122,7 +122,7 @@ func fillGrid(grid *widget.FlowBox, face *render.Typeface, theme *widget.Theme, 
 	for _, a := range entries {
 		tile := widget.NewBox(widget.Column, 6, 4)
 		tile.Append(widget.NewThemeIcon(a.icon, 32), false)
-		tile.Append(widget.NewLabel(face, 12, a.name, theme.Text), false)
+		tile.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 12}, a.name, theme.Text), false)
 		grid.Append(tile)
 	}
 	grid.OnActivate = func(i int) {
@@ -161,7 +161,7 @@ func loadThumbnails(application *app.Application, face *render.Typeface, theme *
 			application.Invoke(func() {
 				tile := widget.NewBox(widget.Column, 4, 0)
 				tile.Append(widget.NewImage(thumb), false)
-				tile.Append(widget.NewLabel(face, 11, title, theme.TextMuted), false)
+				tile.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 11}, title, theme.TextMuted), false)
 				strip.Append(tile)
 			})
 		}

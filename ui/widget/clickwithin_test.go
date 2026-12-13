@@ -22,10 +22,10 @@ func clickAt(r *Router, w interface{ Bounds() render.Rect }) {
 func TestClickWithin(t *testing.T) {
 	face := entryFace(t)
 	white := render.RGB(255, 255, 255)
-	title := NewLabel(face, 12, "title", white)
-	inner := NewLabel(face, 12, "inner", white)
+	title := NewLabel(TextFace{Font: face, Px: 12}, "title", white)
+	inner := NewLabel(TextFace{Font: face, Px: 12}, "inner", white)
 	closes, cards, nested := 0, 0, 0
-	closeBtn := NewButton(NewLabel(face, 12, "x", white), 2, 2)
+	closeBtn := NewButton(NewLabel(TextFace{Font: face, Px: 12}, "x", white), 2, 2)
 	closeBtn.OnClick = func() { closes++ }
 	group := NewBox(Column, 0, 0)
 	group.Append(inner, false)
@@ -79,7 +79,7 @@ func TestClickWithin(t *testing.T) {
 // click, since a click drops its selection.
 func TestARichLabelPassesItsPlainClicksToTheHookAbove(t *testing.T) {
 	face := testFace(t)
-	body := NewRichLabel(face, richPx, `see <a href="https://example.com">here</a>!`, render.RGB(255, 255, 255))
+	body := NewRichLabel(TextFace{Font: face, Px: richPx}, `see <a href="https://example.com">here</a>!`, render.RGB(255, 255, 255))
 	var links []string
 	body.OnLinkClick = func(href string) { links = append(links, href) }
 	cards := 0

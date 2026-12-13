@@ -25,7 +25,7 @@ func newStopButtons[K comparable](ctx ModuleContext, module, class string, done 
 
 func (s *stopButtons[K]) button(label string, key K, failed string, stop func(context.Context) error) *widget.Button {
 	font, px := dropdownFont(s.ctx)
-	b := dropdownButton(widget.NewLabel(font, px, label, 0), nil, s.class, css.DestructiveAction, css.Small)
+	b := dropdownButton(widget.NewLabel(widget.TextFace{Font: font, Px: px}, label, 0), nil, s.class, css.DestructiveAction, css.Small)
 	_, running := s.pending[key]
 	b.SetEnabled(!running)
 	b.OnClick = func() {

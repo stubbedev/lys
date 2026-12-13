@@ -46,12 +46,12 @@ func TestSizeRequest(t *testing.T) {
 // a CSS size keeps it even with no content of its own.
 func TestFloorsHoldInASqueeze(t *testing.T) {
 	face := goldenFace(t)
-	long := NewLabel(face, 13, "a very long name that cannot possibly fit in this row at all", 0)
+	long := NewLabel(TextFace{Font: face, Px: 13}, "a very long name that cannot possibly fit in this row at all", 0)
 	long.SetEllipsize(EllipsizeEnd)
-	requested := NewLabel(face, 13, "requested cell text", 0)
+	requested := NewLabel(TextFace{Font: face, Px: 13}, "requested cell text", 0)
 	requested.SetEllipsize(EllipsizeEnd)
 	requested.SetSizeRequest(90, 0)
-	sized := NewLabel(face, 13, "css-sized cell text", 0)
+	sized := NewLabel(TextFace{Font: face, Px: 13}, "css-sized cell text", 0)
 	sized.SetEllipsize(EllipsizeEnd)
 	sized.SetInlineStyle("width: 80px;")
 	row := NewBox(Row, 0, 0)

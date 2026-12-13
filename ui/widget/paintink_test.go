@@ -153,7 +153,7 @@ func cullingTree(t *testing.T) (Widget, int, int) {
 	mk := func(class, text string) *Box {
 		b := NewBox(Column, 2, 2)
 		b.AddClass(class)
-		b.Append(NewLabel(face, 14, text, 0), false)
+		b.Append(NewLabel(TextFace{Font: face, Px: 14}, text, 0), false)
 		return b
 	}
 	root := NewBox(Column, 6, 6)
@@ -162,17 +162,17 @@ func cullingTree(t *testing.T) (Widget, int, int) {
 	}
 	squeezed := NewBox(Row, 0, 0)
 	squeezed.SetSizeRequest(30, 20)
-	long := NewLabel(face, 14, "a label much wider than the room it was given", 0)
+	long := NewLabel(TextFace{Font: face, Px: 14}, "a label much wider than the room it was given", 0)
 	squeezed.Append(long, false)
 	root.Append(squeezed, false)
-	shadowed := NewLabel(face, 14, "shadowed", 0)
+	shadowed := NewLabel(TextFace{Font: face, Px: 14}, "shadowed", 0)
 	shadowed.AddClass("loud")
 	root.Append(shadowed, false)
-	pseudo := NewLabel(face, 14, "pseudo", 0)
+	pseudo := NewLabel(TextFace{Font: face, Px: 14}, "pseudo", 0)
 	pseudo.AddClass("before")
 	root.Append(pseudo, false)
 	root.Append(NewSpinner(24), false)
-	root.Append(NewButton(NewLabel(face, 14, "button", 0), 4, 4), false)
+	root.Append(NewButton(NewLabel(TextFace{Font: face, Px: 14}, "button", 0), 4, 4), false)
 	root.Append(NewSeparator(Horizontal), false)
 	controls := NewBox(Row, 4, 0)
 	controls.Append(NewSwitch(true), false)
@@ -180,29 +180,29 @@ func cullingTree(t *testing.T) (Widget, int, int) {
 	controls.Append(NewColorSwatch(render.RGBA(200, 30, 30, 160)), false)
 	controls.Append(NewKbdGroup(face, "Ctrl", "Q"), false)
 	root.Append(controls, false)
-	root.Append(NewEntry(face, 14, 0), false)
-	root.Append(NewDropdown(face, 14, []string{"first choice", "second"}, 0), false)
-	root.Append(NewToggleButton(NewButtonContent(face, 14, "", "Toggle"), 4, 4), false)
-	root.Append(NewShortcutRecorder(face, 14, "<Super>q"), false)
+	root.Append(NewEntry(TextFace{Font: face, Px: 14}, 0), false)
+	root.Append(NewDropdown(TextFace{Font: face, Px: 14}, []string{"first choice", "second"}, 0), false)
+	root.Append(NewToggleButton(NewButtonContent(TextFace{Font: face, Px: 14}, "", "Toggle"), 4, 4), false)
+	root.Append(NewShortcutRecorder(TextFace{Font: face, Px: 14}, "<Super>q"), false)
 	root.Append(NewItem(face, "Item title", "An item's description"), false)
-	root.Append(NewOverlay().Append(NewLabel(face, 14, "overlaid", 0)), false)
+	root.Append(NewOverlay().Append(NewLabel(TextFace{Font: face, Px: 14}, "overlaid", 0)), false)
 	area := NewDrawingArea(60, 20)
 	area.OnDraw = func(cv *render.Canvas, r render.Rect) {
 		cv.FillRect(render.Rect{X: r.X - 20, Y: r.Y - 20, W: 100, H: 60}, render.RGB(0, 90, 200))
 	}
 	root.Append(area, false)
-	root.Append(NewCenterBox(NewLabel(face, 14, "start", 0), NewLabel(face, 14, "center", 0), NewLabel(face, 14, "end", 0)), false)
+	root.Append(NewCenterBox(NewLabel(TextFace{Font: face, Px: 14}, "start", 0), NewLabel(TextFace{Font: face, Px: 14}, "center", 0), NewLabel(TextFace{Font: face, Px: 14}, "end", 0)), false)
 	chips := NewChipBox()
 	chips.Append(NewChip(face, "first"))
 	chips.Append(NewChip(face, "second"))
 	root.Append(chips, false)
 	root.Append(NewSegmentIndicator(3), false)
-	shown := NewRevealer(NewLabel(face, 14, "revealed", 0))
+	shown := NewRevealer(NewLabel(TextFace{Font: face, Px: 14}, "revealed", 0))
 	shown.SetRevealed(true)
 	root.Append(shown, false)
-	root.Append(NewSheet(NewLabel(face, 14, "panel", 0), NewLabel(face, 14, "under a closed sheet", 0), SheetBottom), false)
-	root.Append(NewRichLabel(face, 14, "rich <b>bold</b> <i>slanted</i> <span background='#ff0'>marked</span> <u>under</u> x<sup>2</sup>", 0), false)
-	tight := NewRichLabel(face, 14, "a rich label far wider than its slot <big>BIG</big>", 0)
+	root.Append(NewSheet(NewLabel(TextFace{Font: face, Px: 14}, "panel", 0), NewLabel(TextFace{Font: face, Px: 14}, "under a closed sheet", 0), SheetBottom), false)
+	root.Append(NewRichLabel(TextFace{Font: face, Px: 14}, "rich <b>bold</b> <i>slanted</i> <span background='#ff0'>marked</span> <u>under</u> x<sup>2</sup>", 0), false)
+	tight := NewRichLabel(TextFace{Font: face, Px: 14}, "a rich label far wider than its slot <big>BIG</big>", 0)
 	tight.SetSizeRequest(40, 8)
 	squeezedRich := NewBox(Row, 0, 0)
 	squeezedRich.SetSizeRequest(40, 8)
@@ -290,7 +290,7 @@ func TestPlainLabelsLeaveTheirBoxBounded(t *testing.T) {
 	col := NewBox(Column, 4, 4)
 	var labels []*Label
 	for i := range 200 {
-		l := NewLabel(face, 14, fmt.Sprintf("row %d", i), 0)
+		l := NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d", i), 0)
 		labels = append(labels, l)
 		col.Append(l, false)
 	}
@@ -340,9 +340,9 @@ func TestATypeOnTopOfOneThatPaintsItselfIsNotTrusted(t *testing.T) {
 
 func TestAWrappedLabelIsBoundedWhileItsRowsFit(t *testing.T) {
 	face := entryFace(t)
-	fits := NewLabel(face, 14, "A description that wraps over a few rows of this narrow label.", 0)
+	fits := NewLabel(TextFace{Font: face, Px: 14}, "A description that wraps over a few rows of this narrow label.", 0)
 	fits.SetWrap(true)
-	long := NewLabel(face, 14, "Unbreakable_words_like_this_one_are_wider_than_the_label_itself.", 0)
+	long := NewLabel(TextFace{Font: face, Px: 14}, "Unbreakable_words_like_this_one_are_wider_than_the_label_itself.", 0)
 	long.SetWrap(true)
 	col := NewBox(Column, 4, 4).Append(fits, false).Append(long, false)
 	SizeWithin(col, Size{W: 160, H: 400})
@@ -369,34 +369,40 @@ func farColumn(t *testing.T, w Widget) *Box {
 
 func TestTheAuditedKitWidgetsAreBounded(t *testing.T) {
 	face := entryFace(t)
-	stack := NewStack().Add("a", NewLabel(face, 14, "page a", 0)).Add("b", NewLabel(face, 14, "page b", 0))
+	stack := NewStack().Add("a", NewLabel(TextFace{Font: face, Px: 14}, "page a", 0)).Add("b", NewLabel(TextFace{Font: face, Px: 14}, "page b", 0))
 	for name, mk := range map[string]func() Widget{
 		"switch":            func() Widget { return NewSwitch(true) },
-		"entry":             func() Widget { return NewEntry(face, 14, 0) },
-		"search entry":      func() Widget { return NewSearchEntry(face, 14, "find") },
-		"spin button":       func() Widget { return NewSpinButton(face, 14, 0, 0, 10, 1, 0) },
-		"closed dropdown":   func() Widget { return NewDropdown(face, 14, []string{"one", "two"}, 0) },
+		"entry":             func() Widget { return NewEntry(TextFace{Font: face, Px: 14}, 0) },
+		"search entry":      func() Widget { return NewSearchEntry(TextFace{Font: face, Px: 14}, "find") },
+		"spin button":       func() Widget { return NewSpinButton(TextFace{Font: face, Px: 14}, 0, 0, 10, 1, 0) },
+		"closed dropdown":   func() Widget { return NewDropdown(TextFace{Font: face, Px: 14}, []string{"one", "two"}, 0) },
 		"symbol":            func() Widget { return NewSymbol(SymbolChevronDown, 16) },
-		"button content":    func() Widget { return NewButtonContent(face, 14, "", "Apply") },
-		"toggle button":     func() Widget { return NewToggleButton(NewLabel(face, 14, "on", 0), 4, 4) },
-		"shortcut recorder": func() Widget { return NewShortcutRecorder(face, 14, "<Super>q") },
+		"button content":    func() Widget { return NewButtonContent(TextFace{Font: face, Px: 14}, "", "Apply") },
+		"toggle button":     func() Widget { return NewToggleButton(NewLabel(TextFace{Font: face, Px: 14}, "on", 0), 4, 4) },
+		"shortcut recorder": func() Widget { return NewShortcutRecorder(TextFace{Font: face, Px: 14}, "<Super>q") },
 		"keycaps":           func() Widget { return NewKbdGroup(face, "Ctrl", "Q") },
 		"item":              func() Widget { return NewItem(face, "Title", "A description") },
 		"item group":        func() Widget { return NewItemGroup(NewItem(face, "Title", "")) },
-		"overlay":           func() Widget { return NewOverlay().Append(NewLabel(face, 14, "over", 0)) },
+		"overlay":           func() Widget { return NewOverlay().Append(NewLabel(TextFace{Font: face, Px: 14}, "over", 0)) },
 		"stack":             func() Widget { return stack },
 		"drawing area":      func() Widget { return NewDrawingArea(40, 40) },
 		"color swatch":      func() Widget { return NewColorSwatch(render.RGB(10, 200, 30)) },
-		"center box":        func() Widget { return NewCenterBox(NewLabel(face, 14, "a", 0), NewLabel(face, 14, "b", 0), nil) },
+		"center box": func() Widget {
+			return NewCenterBox(NewLabel(TextFace{Font: face, Px: 14}, "a", 0), NewLabel(TextFace{Font: face, Px: 14}, "b", 0), nil)
+		},
 		"closed sheet": func() Widget {
-			return NewSheet(NewLabel(face, 14, "panel", 0), NewLabel(face, 14, "body", 0), SheetBottom)
+			return NewSheet(NewLabel(TextFace{Font: face, Px: 14}, "panel", 0), NewLabel(TextFace{Font: face, Px: 14}, "body", 0), SheetBottom)
 		},
 		"segment indicator": func() Widget { return NewSegmentIndicator(4) },
 		"chip box":          func() Widget { return NewChipBox() },
 		"rich label": func() Widget {
-			return NewRichLabel(face, 14, "plain <b>bold</b> <span background='#ff0'>marked</span>", 0)
+			return NewRichLabel(TextFace{Font: face, Px: 14}, "plain <b>bold</b> <span background='#ff0'>marked</span>", 0)
 		},
-		"revealer at rest": func() Widget { r := NewRevealer(NewLabel(face, 14, "shown", 0)); r.SetRevealed(true); return r },
+		"revealer at rest": func() Widget {
+			r := NewRevealer(NewLabel(TextFace{Font: face, Px: 14}, "shown", 0))
+			r.SetRevealed(true)
+			return r
+		},
 	} {
 		w := mk()
 		col := farColumn(t, w)
@@ -418,14 +424,14 @@ func clippedCanvas(clip render.Rect) *render.Canvas {
 
 func TestAKitWidgetPaintingBeyondItsFaceStaysUnbounded(t *testing.T) {
 	face := entryFace(t)
-	drop := NewDropdown(face, 14, []string{"one", "two"}, 0)
+	drop := NewDropdown(TextFace{Font: face, Px: 14}, []string{"one", "two"}, 0)
 	farColumn(t, drop)
-	drop.list = NewCommand(face, 14, "")
+	drop.list = NewCommand(TextFace{Font: face, Px: 14}, "")
 	drop.resettleInk()
 	if nodeOf(drop).inkClosed {
 		t.Error("a dropdown whose list is open is bounded by its face")
 	}
-	entry := NewEntry(face, 14, 0)
+	entry := NewEntry(TextFace{Font: face, Px: 14}, 0)
 	entry.Completion = func(string) []string { return []string{"alpha", "alphabet"} }
 	farColumn(t, entry)
 	entry.SetText("al")
@@ -437,7 +443,7 @@ func TestAKitWidgetPaintingBeyondItsFaceStaysUnbounded(t *testing.T) {
 		t.Error("an entry with its completion list hanging below is bounded by its field")
 	}
 	c := pinAnimClock(t)
-	sheet := NewSheet(NewLabel(face, 14, "panel", 0), NewLabel(face, 14, "body", 0), SheetBottom)
+	sheet := NewSheet(NewLabel(TextFace{Font: face, Px: 14}, "panel", 0), NewLabel(TextFace{Font: face, Px: 14}, "body", 0), SheetBottom)
 	sheetCol := farColumn(t, sheet)
 	c.hostTree(t, sheetCol)
 	sheet.SetOpen(true)
@@ -446,7 +452,7 @@ func TestAKitWidgetPaintingBeyondItsFaceStaysUnbounded(t *testing.T) {
 	if !sheet.showing() || sheet.inkClosed {
 		t.Error("a sheet whose panel slides in over its edge is bounded")
 	}
-	rev := NewRevealer(NewLabel(face, 14, "lifted", 0))
+	rev := NewRevealer(NewLabel(TextFace{Font: face, Px: 14}, "lifted", 0))
 	rev.SetTransition(RevealLift)
 	revCol := farColumn(t, rev)
 	c.hostTree(t, revCol)
@@ -520,7 +526,7 @@ type valueRow struct{ *Box }
 
 func TestAPartStyledFirstInPaintLeavesTheLayoutSettled(t *testing.T) {
 	face := entryFace(t)
-	drop := NewDropdown(face, 14, []string{"one", "two"}, 0)
+	drop := NewDropdown(TextFace{Font: face, Px: 14}, []string{"one", "two"}, 0)
 	col := farColumn(t, drop)
 	if col.relayout {
 		t.Fatal("the column owes a layout before the paint")

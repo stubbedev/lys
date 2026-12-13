@@ -16,7 +16,7 @@ func measureLabel(l *Label, w int) Size {
 }
 
 func TestCSSWhiteSpaceNowrapOverridesWrap(t *testing.T) {
-	l := NewLabel(testFace(t), 12, "one two three", render.RGB(0, 0, 0))
+	l := NewLabel(TextFace{Font: testFace(t), Px: 12}, "one two three", render.RGB(0, 0, 0))
 	l.SetWrap(true)
 	loadCSS(t, `label { white-space: nowrap; }`)
 	sz := measureLabel(l, 40)
@@ -26,7 +26,7 @@ func TestCSSWhiteSpaceNowrapOverridesWrap(t *testing.T) {
 }
 
 func TestCSSPreWrapWrapsWithoutCollapse(t *testing.T) {
-	l := NewLabel(testFace(t), 12, "aa bb", render.RGB(0, 0, 0))
+	l := NewLabel(TextFace{Font: testFace(t), Px: 12}, "aa bb", render.RGB(0, 0, 0))
 	l.SetWrap(true)
 	loadCSS(t, `label { white-space: pre-wrap; }`)
 	if rows := l.wrapped(200); len(rows) != 1 || rows[0] != "aa bb" {
@@ -35,7 +35,7 @@ func TestCSSPreWrapWrapsWithoutCollapse(t *testing.T) {
 }
 
 func TestCSSLineClampCapsRowsAndEllipsizes(t *testing.T) {
-	l := NewLabel(testFace(t), 12, "one two three four five six", render.RGB(0, 0, 0))
+	l := NewLabel(TextFace{Font: testFace(t), Px: 12}, "one two three four five six", render.RGB(0, 0, 0))
 	l.SetWrap(true)
 	loadCSS(t, `label { line-clamp: 2; }`)
 	sz := measureLabel(l, 60)
@@ -53,7 +53,7 @@ func endsWithEllipsis(s string) bool {
 }
 
 func TestCSSTextOverflowEllipsis(t *testing.T) {
-	l := NewLabel(testFace(t), 12, "a very long label", render.RGB(0, 0, 0))
+	l := NewLabel(TextFace{Font: testFace(t), Px: 12}, "a very long label", render.RGB(0, 0, 0))
 	wide := measureLabel(l, 1<<20).W
 	loadCSS(t, `label { text-overflow: ellipsis; }`)
 	sz := measureLabel(l, 60)
@@ -63,7 +63,7 @@ func TestCSSTextOverflowEllipsis(t *testing.T) {
 }
 
 func TestCSSDirectionForcesBase(t *testing.T) {
-	l := NewLabel(testFace(t), 12, "שלום hello", render.RGB(0, 0, 0))
+	l := NewLabel(TextFace{Font: testFace(t), Px: 12}, "שלום hello", render.RGB(0, 0, 0))
 	l.SetDirection(DirectionLTR)
 	loadCSS(t, `label { direction: rtl; }`)
 	if got := l.effDirection(l.style(l)); got != DirectionRTL {
@@ -72,7 +72,7 @@ func TestCSSDirectionForcesBase(t *testing.T) {
 }
 
 func TestCSSVerticalAlignShiftsBaseline(t *testing.T) {
-	l := NewLabel(testFace(t), 12, "x", render.RGB(0, 0, 0))
+	l := NewLabel(TextFace{Font: testFace(t), Px: 12}, "x", render.RGB(0, 0, 0))
 	arrangeTree(t, l, 100, 40)
 	base, ok := l.Baseline()
 	if !ok {
@@ -87,7 +87,7 @@ func TestCSSVerticalAlignShiftsBaseline(t *testing.T) {
 }
 
 func TestWrappedRowsFollowTextAndStyleChanges(t *testing.T) {
-	l := NewLabel(testFace(t), 12, "aa bb", render.RGB(0, 0, 0))
+	l := NewLabel(TextFace{Font: testFace(t), Px: 12}, "aa bb", render.RGB(0, 0, 0))
 	l.SetWrap(true)
 	if rows := l.wrapped(200); len(rows) != 1 {
 		t.Fatalf("rows = %q, want 1", rows)

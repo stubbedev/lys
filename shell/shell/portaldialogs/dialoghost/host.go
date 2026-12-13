@@ -240,7 +240,7 @@ func (h *Dialogs) Account(c portaldialogs.Caller, reason string, info portaldial
 			}
 		}
 		setImage(info.Image)
-		name := widget.NewEntry(h.d.Font, widgets.TextPx(styling.Body, 1), 0)
+		name := widget.NewEntry(widget.TextFace{Font: h.d.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
 		name.AddClass("portal-dialog-entry")
 		name.SetText(info.Name)
 		choose := widgets.DialogButton(h.d.Font, "Choose picture…", "portal-dialog-picture", css.Outline, func() {
@@ -326,7 +326,7 @@ func (h *Dialogs) Password(c portaldialogs.Caller, r portaldialogs.PasswordReque
 
 // passwordEntry is a masked dialog entry.
 func (h *Dialogs) passwordEntry(placeholder string) *widget.Entry {
-	e := widget.NewEntry(h.d.Font, widgets.TextPx(styling.Body, 1), 0)
+	e := widget.NewEntry(widget.TextFace{Font: h.d.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
 	e.AddClass("portal-dialog-entry")
 	e.SetEcho(widget.EchoPassword)
 	e.SetPlaceholder(placeholder)
@@ -391,7 +391,7 @@ func (h *Dialogs) BindShortcuts(c portaldialogs.Caller, r portaldialogs.Shortcut
 		recorders := make([]*widget.ShortcutRecorder, len(r.Rows))
 		rows := make([]widget.Widget, len(r.Rows))
 		for i, row := range r.Rows {
-			rec := widget.NewShortcutRecorder(h.d.Font, widgets.TextPx(styling.Body, 1), row.Trigger)
+			rec := widget.NewShortcutRecorder(widget.TextFace{Font: h.d.Font, Px: widgets.TextPx(styling.Body, 1)}, row.Trigger)
 			rec.AddClass("portal-dialog-shortcut")
 			rec.SetAccessibleName(row.Description)
 			rec.SetError(row.Refusal)
@@ -437,7 +437,7 @@ func (h *Dialogs) ConfirmInstall(c portaldialogs.Caller, r portaldialogs.Launche
 		var entry *widget.Entry
 		if r.EditableName {
 			title = "Install launcher?"
-			entry = widget.NewEntry(h.d.Font, widgets.TextPx(styling.Body, 1), 0)
+			entry = widget.NewEntry(widget.TextFace{Font: h.d.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
 			entry.AddClass("portal-dialog-entry")
 			entry.SetText(r.Name)
 			extra = append(extra, entry)
@@ -700,7 +700,7 @@ func (h *Dialogs) chooser(answer func(bool, string), ac *appChooser) *widget.Car
 	})
 	ac.refresh()
 	// The list filters on search-changed, after the default delay.
-	search := widget.NewSearchEntry(h.d.Font, widgets.TextPx(styling.Body, 1), "Search applications…")
+	search := widget.NewSearchEntry(widget.TextFace{Font: h.d.Font, Px: widgets.TextPx(styling.Body, 1)}, "Search applications…")
 	search.AddClass("portal-dialog-search")
 	h.focus = search
 	search.OnSearchChanged = func(q string) {

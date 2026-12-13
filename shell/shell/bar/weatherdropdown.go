@@ -171,7 +171,7 @@ func (v *weatherView) icon(name string, scale float64, classes ...string) *widge
 // label paints with the constructor ink unset (0): the classed rule
 // the class selects supplies the color.
 func (v *weatherView) label(text string, role styling.TextRole, class string) *widget.Label {
-	l := widget.NewLabel(v.font, v.px*role.Ratio(), text, 0)
+	l := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px * role.Ratio()}, text, 0)
 	l.AddClass(class)
 	return l
 }
@@ -213,7 +213,7 @@ func (v *weatherView) errorPage() widget.Widget {
 	v.errorText.AddClass(css.DimLabel)
 	v.errorText.SetAlignment(render.AlignCenter)
 	v.errorText.SetWrap(true)
-	retry := dropdownButton(widget.NewLabel(v.font, v.px, i18n.T("dropdown-weather-retry"), 0), v.svc.Refresh, "weather-retry-btn", css.Outline)
+	retry := dropdownButton(widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("dropdown-weather-retry"), 0), v.svc.Refresh, "weather-retry-btn", css.Outline)
 	child := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
 	child.Append(v.errorText, false)
 	child.AppendAligned(retry, false, widget.AlignCenter)

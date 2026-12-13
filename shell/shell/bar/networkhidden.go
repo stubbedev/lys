@@ -28,7 +28,7 @@ func newNetHiddenForm(v *networkView) *netHiddenForm {
 	f := &netHiddenForm{v: v}
 	f.formCard = newFormCard(v.font, v.px, config.IconChoice{Name: hiddenNetworkIcon}, cardAction{label: i18n.T("dropdown-network-cancel"), run: f.cancel}, "network-password-card", "network-hidden-card")
 	f.head.SetTitle(i18n.T("dropdown-network-hidden-title"))
-	f.name = widget.NewEntry(v.font, v.px, 0)
+	f.name = widget.NewEntry(widget.TextFace{Font: v.font, Px: v.px}, 0)
 	f.name.AddClass("network-hidden-name")
 	f.name.OnActivate = func(string) { f.join() }
 	f.body.Append(widget.NewField(v.font, i18n.T("dropdown-network-hidden-name"), f.name), false)
@@ -36,7 +36,7 @@ func newNetHiddenForm(v *networkView) *netHiddenForm {
 	for i, s := range hiddenSecurities {
 		items[i] = widget.DropdownItem[network.SecurityType]{Label: securityLabel(s), Value: s}
 	}
-	f.security = widget.NewDropdownOf(v.font, v.px, items, 0)
+	f.security = widget.NewDropdownOf(widget.TextFace{Font: v.font, Px: v.px}, items, 0)
 	f.security.OnSelect = func(int, network.SecurityType) { f.syncPassword() }
 	f.body.Append(widget.NewField(v.font, i18n.T("dropdown-network-hidden-security"), f.security), false)
 	f.password = newSecretEntry(v.font, v.px)

@@ -282,7 +282,7 @@ const answerExtract = "extract"
 func (f *Files) askPassword(a archiveFile, title string, retry func(archiveFile)) {
 	tr := locale.T()
 	name := a.name()
-	entry := widget.NewEntry(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), 0)
+	entry := widget.NewEntry(widget.TextFace{Font: f.cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
 	entry.SetEcho(widget.EchoPassword)
 	entry.SetPlaceholder(tr.Get("files-password"))
 	entry.AddClass("files-password")

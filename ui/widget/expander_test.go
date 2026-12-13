@@ -277,8 +277,8 @@ func TestGoldenExpander(t *testing.T) {
 	face := goldenFace(t)
 	for _, shot := range bothPalettes("expander") {
 		col := NewBox(Column, 8, 0)
-		closed := NewExpander(face, "@peduarte starred 3 repositories", NewLabel(face, 14, "@radix-ui/colors", 0))
-		open := NewExpander(face, "@peduarte starred 3 repositories", NewLabel(face, 14, "@radix-ui/colors", 0))
+		closed := NewExpander(face, "@peduarte starred 3 repositories", NewLabel(TextFace{Font: face, Px: 14}, "@radix-ui/colors", 0))
+		open := NewExpander(face, "@peduarte starred 3 repositories", NewLabel(TextFace{Font: face, Px: 14}, "@radix-ui/colors", 0))
 		open.Toggle()
 		col.Append(closed, false).Append(open, false)
 		NewGolden(t, col, shot.name, goldenTheme(shot.th), goldenFrame(320, 90))

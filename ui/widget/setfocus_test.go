@@ -161,8 +161,8 @@ func equalBools(a, b []bool) bool {
 // A text field paints its caret only while it holds keyboard focus.
 func TestCaretOnlyWhileFocused(t *testing.T) {
 	face := testFace(t)
-	e := NewEntry(face, 14, render.RGB(0xff, 0xff, 0xff))
-	ta := NewTextArea(face, 14, render.RGB(0xff, 0xff, 0xff))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(0xff, 0xff, 0xff))
+	ta := NewTextArea(TextFace{Font: face, Px: 14}, render.RGB(0xff, 0xff, 0xff))
 	other := newFocusTarget()
 	root := NewBox(Column, 0, 0)
 	root.Append(e, false).Append(ta, false).Append(other, false)
@@ -195,7 +195,7 @@ func TestCaretOnlyWhileFocused(t *testing.T) {
 func TestForgetKeepsFocusVisibility(t *testing.T) {
 	face := goldenFace(t)
 	for _, keyboard := range []bool{false, true} {
-		a, b := NewButton(NewLabel(face, 14, "a", 0), 4, 4), NewButton(NewLabel(face, 14, "b", 0), 4, 4)
+		a, b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "a", 0), 4, 4), NewButton(NewLabel(TextFace{Font: face, Px: 14}, "b", 0), 4, 4)
 		root := NewBox(Column, 0, 0)
 		root.Append(a, false)
 		root.Append(b, false)
@@ -296,7 +296,7 @@ func TestHitChildSkipsAHiddenWidget(t *testing.T) {
 func TestSetFocusLikeCarriesTheRing(t *testing.T) {
 	face := goldenFace(t)
 	for _, keyboard := range []bool{false, true} {
-		anchor := NewButton(NewLabel(face, 14, "anchor", 0), 4, 4)
+		anchor := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "anchor", 0), 4, 4)
 		bar := NewBox(Row, 0, 0)
 		bar.Append(anchor, false)
 		arrangeTree(t, bar, 100, 40)
@@ -308,7 +308,7 @@ func TestSetFocusLikeCarriesTheRing(t *testing.T) {
 			barRouter.Press(BTNLeft, p, 0, NoInputTime)
 			barRouter.Release(BTNLeft, p, NoInputTime)
 		}
-		first := NewButton(NewLabel(face, 14, "first", 0), 4, 4)
+		first := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "first", 0), 4, 4)
 		popover := NewBox(Column, 0, 0)
 		popover.Append(first, false)
 		arrangeTree(t, popover, 100, 40)

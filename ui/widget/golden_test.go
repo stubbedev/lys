@@ -195,8 +195,8 @@ func goldenFace(tb testing.TB) *render.Typeface {
 func TestGoldenLabel(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	NewGolden(t, NewLabel(face, 14, "Save", th.Text), "label-short", goldenTheme(th))
-	NewGolden(t, NewLabel(face, 14, "The quick brown fox jumps over the lazy dog while the compositor waits for a frame", th.Text), "label-long", goldenTheme(th))
+	NewGolden(t, NewLabel(TextFace{Font: face, Px: 14}, "Save", th.Text), "label-short", goldenTheme(th))
+	NewGolden(t, NewLabel(TextFace{Font: face, Px: 14}, "The quick brown fox jumps over the lazy dog while the compositor waits for a frame", th.Text), "label-long", goldenTheme(th))
 }
 
 // TestGoldenLabelWrapped covers wrapped text presentation through the
@@ -205,7 +205,7 @@ func TestGoldenLabel(t *testing.T) {
 func TestGoldenLabelWrapped(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	ta := NewTextArea(face, 14, th.Text)
+	ta := NewTextArea(TextFace{Font: face, Px: 14}, th.Text)
 	ta.SetWrap(true)
 	ta.SetText("Wrapped text breaks on spaces to fit the width it is given, " +
 		"so the same string lands on different rows as the field resizes.")
@@ -224,7 +224,7 @@ func TestGoldenLabelModes(t *testing.T) {
 	lineH := face.Shape("x", px).LineHeight()
 
 	ellipsize := func(mode EllipsizeMode, text, name string, th *Theme) {
-		l := NewLabel(face, px, text, th.Text)
+		l := NewLabel(TextFace{Font: face, Px: px}, text, th.Text)
 		l.SetEllipsize(mode)
 		NewGolden(t, l, name, goldenTheme(th), goldenFrame(150, lineH+3))
 	}
@@ -239,16 +239,14 @@ func TestGoldenLabelModes(t *testing.T) {
 		NewGolden(t, l, name, goldenTheme(dark),
 			goldenFrame(width, len(l.wrapped(float64(width)))*lineH))
 	}
-	wrapped := NewLabel(face,
-		px, "Settings panes and toast bodies wrap their description "+
-			"text to the width the panel offers", dark.Text)
+	wrapped := NewLabel(TextFace{Font: face, Px: px}, "Settings panes and toast bodies wrap their description "+
+		"text to the width the panel offers", dark.Text)
 
 	wrapped.SetWrap(true)
 	wrapShot(wrapped, "label-wrap-rows", 180)
 
-	both := NewLabel(face,
-		px, "wrap fills rows and the ellipsis lands only on the "+
-			"final row: unbreakabletokenthatcannotfitanywhere", dark.Text)
+	both := NewLabel(TextFace{Font: face, Px: px}, "wrap fills rows and the ellipsis lands only on the "+
+		"final row: unbreakabletokenthatcannotfitanywhere", dark.Text)
 
 	both.SetWrap(true)
 	both.SetEllipsize(EllipsizeEnd)
@@ -259,7 +257,7 @@ func TestGoldenButtonStates(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
 	newButton := func() *Button {
-		return NewButton(NewLabel(face, 14, "Open", th.Text), 10, 8)
+		return NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Open", th.Text), 10, 8)
 	}
 	NewGolden(t, newButton(), "button-idle", goldenTheme(th))
 	hover := newButton()
@@ -274,20 +272,20 @@ func TestGoldenEntry(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
 
-	empty := NewEntry(face, 14, th.Text)
+	empty := NewEntry(TextFace{Font: face, Px: 14}, th.Text)
 	empty.SetPlaceholder("Type here…")
 	NewGolden(t, empty, "entry-empty", goldenTheme(th), goldenFrame(140, 30))
 
-	text := NewEntry(face, 14, th.Text)
+	text := NewEntry(TextFace{Font: face, Px: 14}, th.Text)
 	text.SetText("deterministic metrics")
 	NewGolden(t, text, "entry-text", goldenTheme(th), goldenFrame(200, 30))
 
-	sel := NewEntry(face, 14, th.Text)
+	sel := NewEntry(TextFace{Font: face, Px: 14}, th.Text)
 	sel.SetText("deterministic metrics")
 	sel.SelectAll()
 	NewGolden(t, sel, "entry-selection", goldenTheme(th), goldenFrame(200, 30))
 
-	pan := NewEntry(face, 14, th.Text)
+	pan := NewEntry(TextFace{Font: face, Px: 14}, th.Text)
 	pan.SetText("a field too narrow for its text pans to follow the caret")
 	NewGolden(t, pan, "entry-pan", goldenTheme(th), goldenFrame(96, 30), goldenAfterArrange(pan.MoveEnd))
 }
@@ -295,7 +293,7 @@ func TestGoldenEntry(t *testing.T) {
 func TestGoldenTextAreaSelection(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	ta := NewTextArea(face, 14, th.Text)
+	ta := NewTextArea(TextFace{Font: face, Px: 14}, th.Text)
 	ta.SetText("Multi-line text areas wrap, select across rows,\n" +
 		"keep a caret on the visual row, and paint the\n" +
 		"accent band under the selection.")
@@ -330,9 +328,9 @@ func TestGoldenScrollBars(t *testing.T) {
 		for line := range strings.SplitSeq(
 			"Scrolling content taller and wider than its viewport draws the auto-hiding bars",
 			" ") {
-			content.Append(NewLabel(face, 14, line, th.Text), false)
+			content.Append(NewLabel(TextFace{Font: face, Px: 14}, line, th.Text), false)
 		}
-		content.Append(NewLabel(face, 14, "a-very-long-unbreakable-token-that-overflows-the-viewport", th.Text), false)
+		content.Append(NewLabel(TextFace{Font: face, Px: 14}, "a-very-long-unbreakable-token-that-overflows-the-viewport", th.Text), false)
 		sc := NewScroll(content)
 		sc.ShowBars = true
 		NewGolden(t, sc, shot.name, goldenTheme(th), goldenFrame(180, 120), goldenAfterArrange(func() {
@@ -345,7 +343,7 @@ func TestGoldenScrollBars(t *testing.T) {
 func TestGoldenMenuHover(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	m := NewMenu(face, 14,
+	m := NewMenu(TextFace{Font: face, Px: 14},
 		MenuItem{Label: "New file", Accel: "Ctrl+N"},
 		MenuItem{Label: "Save copy…", OnClick: func() {}},
 		MenuSeparator(),
@@ -364,7 +362,7 @@ func TestGoldenMenuHover(t *testing.T) {
 func TestGoldenMenuMnemonics(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	m := NewMenu(face, 14,
+	m := NewMenu(TextFace{Font: face, Px: 14},
 		MenuItem{Label: "New file", Accel: "Ctrl+N"},                     // auto: n
 		MenuItem{Label: "Save copy…", Mnemonic: 'c', OnClick: func() {}}, // explicit c
 		MenuItem{Label: "Save as", OnClick: func() {}},                   // auto: skips taken letters to a
@@ -389,7 +387,7 @@ func hoverMenuRow(m *Menu, i int) { m.HoverMove(rowCenter(m, i)) }
 func TestGoldenCalendar(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	cal := NewCalendar(face, 13, Date{}, Date{2026, time.September, 14})
+	cal := NewCalendar(TextFace{Font: face, Px: 13}, Date{}, Date{2026, time.September, 14})
 	cal.SetToday(Date{2026, time.September, 3})
 	NewGolden(t, cal, "calendar", goldenTheme(th))
 }
@@ -400,7 +398,7 @@ func TestGoldenCalendar(t *testing.T) {
 func TestGoldenColorChooser(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	chooser := NewColorChooser(face, 12, render.RGB(0x89, 0xB4, 0xFA))
+	chooser := NewColorChooser(TextFace{Font: face, Px: 12}, render.RGB(0x89, 0xB4, 0xFA))
 	chooser.SetPaletteSource(func() []render.Color {
 		return []render.Color{render.RGB(0xff, 0x55, 0x55), render.RGB(0x55, 0xff, 0x55)}
 	}, nil)
@@ -412,14 +410,14 @@ func TestGoldenPaned(t *testing.T) {
 	for i, shot := range bothPalettes("paned-row") {
 		th := shot.th
 		row := NewPaned(Row,
-			NewLabel(face, 13, "start pane", th.Text),
-			NewLabel(face, 13, "end pane", th.Text))
+			NewLabel(TextFace{Font: face, Px: 13}, "start pane", th.Text),
+			NewLabel(TextFace{Font: face, Px: 13}, "end pane", th.Text))
 		NewGolden(t, row, shot.name, goldenTheme(th), goldenFrame(220, 60),
 			goldenAfterArrange(func() { row.SetPosition(120) }))
 
 		col := NewPaned(Column,
-			NewLabel(face, 13, "top pane", th.Text),
-			NewLabel(face, 13, "bottom pane", th.Text))
+			NewLabel(TextFace{Font: face, Px: 13}, "top pane", th.Text),
+			NewLabel(TextFace{Font: face, Px: 13}, "bottom pane", th.Text))
 		NewGolden(t, col, bothPalettes("paned-column")[i].name, goldenTheme(th), goldenFrame(220, 90),
 			goldenAfterArrange(func() { col.SetPosition(40) }))
 	}
@@ -432,14 +430,14 @@ func TestGoldenPaned(t *testing.T) {
 func TestGoldenGridSqueeze(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	wrap := NewLabel(face, 12, "wide column words wrap here", th.Text)
+	wrap := NewLabel(TextFace{Font: face, Px: 12}, "wide column words wrap here", th.Text)
 	wrap.SetWrap(true)
 	grid := NewGrid(8, 8)
 	grid.Attach(wrap, 0, 0, 1, 1)
-	shrinks := NewLabel(face, 12, "shrinks freely", th.Text)
+	shrinks := NewLabel(TextFace{Font: face, Px: 12}, "shrinks freely", th.Text)
 	shrinks.SetEllipsize(EllipsizeEnd)
 	grid.Attach(shrinks, 1, 0, 1, 1)
-	grid.Attach(NewLabel(face, 12, "spans the squeezed run", th.Text), 0, 1, 2, 1)
+	grid.Attach(NewLabel(TextFace{Font: face, Px: 12}, "spans the squeezed run", th.Text), 0, 1, 2, 1)
 	NewGolden(t, grid, "grid-squeeze", goldenTheme(th), goldenFrame(150, 70))
 }
 
@@ -450,10 +448,10 @@ func TestGoldenProgressBar(t *testing.T) {
 func TestGoldenFocusRing(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	button := NewButton(NewLabel(face, 14, "Focused", th.Text), 10, 8)
+	button := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Focused", th.Text), 10, 8)
 	column := NewBox(Column, 10, 4).
 		Append(button, false).
-		Append(NewLabel(face, 14, "unfocused label", th.TextMuted), false)
+		Append(NewLabel(TextFace{Font: face, Px: 14}, "unfocused label", th.TextMuted), false)
 	NewGolden(t, column, "focus-ring", goldenTheme(th), goldenFocus(button))
 }
 
@@ -473,10 +471,10 @@ func TestGoldenLightTheme(t *testing.T) {
 	th := LightTheme()
 	light := goldenTheme(th)
 
-	NewGolden(t, NewLabel(face, 14, "Save", th.Text), "label-short-light", light)
+	NewGolden(t, NewLabel(TextFace{Font: face, Px: 14}, "Save", th.Text), "label-short-light", light)
 
 	newButton := func() *Button {
-		return NewButton(NewLabel(face, 14, "Open", th.Text), 10, 8)
+		return NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Open", th.Text), 10, 8)
 	}
 	NewGolden(t, newButton(), "button-idle-light", light)
 	hover := newButton()
@@ -486,11 +484,11 @@ func TestGoldenLightTheme(t *testing.T) {
 	pressed.Pressed = true
 	NewGolden(t, pressed, "button-pressed-light", light)
 
-	text := NewEntry(face, 14, th.Text)
+	text := NewEntry(TextFace{Font: face, Px: 14}, th.Text)
 	text.SetText("deterministic metrics")
 	NewGolden(t, text, "entry-text-light", light, goldenFrame(200, 30))
 
-	sel := NewEntry(face, 14, th.Text)
+	sel := NewEntry(TextFace{Font: face, Px: 14}, th.Text)
 	sel.SetText("deterministic metrics")
 	sel.SelectAll()
 	NewGolden(t, sel, "entry-selection-light", light, goldenFrame(200, 30))
@@ -503,7 +501,7 @@ func TestGoldenLightTheme(t *testing.T) {
 	slider.SetPressed(true)
 	NewGolden(t, slider, "slider-drag-light", light)
 
-	menu := NewMenu(face, 14,
+	menu := NewMenu(TextFace{Font: face, Px: 14},
 		MenuItem{Label: "New file", Accel: "Ctrl+N"},
 		MenuItem{Label: "Save copy…", OnClick: func() {}},
 		MenuSeparator(),
@@ -512,10 +510,10 @@ func TestGoldenLightTheme(t *testing.T) {
 	NewGolden(t, menu, "menu-hover-light", light,
 		goldenAfterArrange(func() { hoverMenuRow(menu, 1) }))
 
-	button := NewButton(NewLabel(face, 14, "Focused", th.Text), 10, 8)
+	button := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Focused", th.Text), 10, 8)
 	column := NewBox(Column, 10, 4).
 		Append(button, false).
-		Append(NewLabel(face, 14, "unfocused label", th.TextMuted), false)
+		Append(NewLabel(TextFace{Font: face, Px: 14}, "unfocused label", th.TextMuted), false)
 	NewGolden(t, column, "focus-ring-light", light, goldenFocus(button))
 }
 

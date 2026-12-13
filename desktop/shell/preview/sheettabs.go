@@ -43,7 +43,7 @@ func (t *sheetTabs) show(info dochelper.Info, goTo func(page int)) {
 				continue
 			}
 			page := o.Page
-			tab := widget.NewToggleButton(widget.NewLabel(t.font, widgets.TextPx(styling.Caption, 1), o.Title, 0), 0, 0)
+			tab := widget.NewToggleButton(widget.NewLabel(widget.TextFace{Font: t.font, Px: widgets.TextPx(styling.Caption, 1)}, o.Title, 0), 0, 0)
 			tab.AddClass(css.Flat, "preview-sheet")
 			tab.SetAccessibleName(o.Title)
 			tab.OnClick = func() { goTo(page) }

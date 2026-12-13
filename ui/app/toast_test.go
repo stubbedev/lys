@@ -296,7 +296,7 @@ func TestAScrolledViewBeneathAToastRepaintsWhole(t *testing.T) {
 	owed := func(over bool) (strip, view int) {
 		col := widget.NewBox(widget.Column, 0, 0)
 		for i := range 200 {
-			col.Append(widget.NewLabel(testFace(t), 14, fmt.Sprintf("row %d", i), 0), false)
+			col.Append(widget.NewLabel(widget.TextFace{Font: testFace(t), Px: 14}, fmt.Sprintf("row %d", i), 0), false)
 		}
 		sc := widget.NewScroll(col)
 		sc.SetMaxContentHeight(300)

@@ -21,11 +21,11 @@ func TestListBoxBuilderBuildsTheSameTree(t *testing.T) {
 		t.Fatalf("root = %T, want the list itself", root)
 	}
 	manual := widget.NewListBox()
-	manual.Append(widget.NewLabel(env(t).Face, env(t).Size, "one", widget.Current().Text))
-	manual.Insert(0, widget.NewLabel(env(t).Face, env(t).Size, "zero", widget.Current().Text))
+	manual.Append(widget.NewLabel(widget.TextFace{Font: env(t).Face, Px: env(t).Size}, "one", widget.Current().Text))
+	manual.Insert(0, widget.NewLabel(widget.TextFace{Font: env(t).Face, Px: env(t).Size}, "zero", widget.Current().Text))
 	manual.SetSelectionMode(widget.SelectionMultiple)
 	manual.SetSingleClickActivate(false)
-	manual.SetPlaceholder(widget.NewLabel(env(t).Face, env(t).Size, "empty", widget.Current().Text))
+	manual.SetPlaceholder(widget.NewLabel(widget.TextFace{Font: env(t).Face, Px: env(t).Size}, "empty", widget.Current().Text))
 	if built.Len() != manual.Len() || built.SelectionMode() != manual.SelectionMode() {
 		t.Fatalf("built len=%d mode=%v, want %d %v", built.Len(), built.SelectionMode(), manual.Len(), manual.SelectionMode())
 	}

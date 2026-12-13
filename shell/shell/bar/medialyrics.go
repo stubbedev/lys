@@ -40,7 +40,7 @@ func newLyricsPanel(ctx ModuleContext, font render.Font, px float64) *lyricsPane
 	l := &lyricsPanel{ctx: ctx, font: font, px: px, current: -1, after: afterFunc}
 	l.Stack = widget.NewStack()
 	l.AddClass("media-lyrics")
-	l.status = widget.NewLabel(font, px, "", 0)
+	l.status = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	l.status.AddClass("media-lyrics-status", css.DimLabel)
 	l.status.SetAlignment(render.AlignCenter)
 	l.status.SetWrap(true)
@@ -101,7 +101,7 @@ func (l *lyricsPanel) show(gen uint64, found lyrics.Lyrics, err error) {
 	l.lines.Clear()
 	l.rows = l.rows[:0]
 	for _, line := range found.Lines {
-		row := widget.NewLabel(l.font, l.px, line.Text, 0)
+		row := widget.NewLabel(widget.TextFace{Font: l.font, Px: l.px}, line.Text, 0)
 		row.AddClass("media-lyrics-line")
 		row.SetWrap(true)
 		row.SetAlignment(render.AlignCenter)

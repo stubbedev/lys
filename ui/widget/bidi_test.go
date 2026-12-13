@@ -36,7 +36,7 @@ func placeCursor(e *Entry, col int) {
 func TestEntryVisualArrows(t *testing.T) {
 	const mixed = "abc אבג 123"
 	newMixed := func() *Entry {
-		e := NewEntry(bidiFace(t), 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: bidiFace(t), Px: 14}, render.RGB(255, 255, 255))
 		e.SetText(mixed)
 		e.MoveHome()
 		return e
@@ -72,7 +72,7 @@ func TestEntryVisualArrows(t *testing.T) {
 		}
 	})
 	t.Run("an LTR-only line steps logically", func(t *testing.T) {
-		e := NewEntry(bidiFace(t), 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: bidiFace(t), Px: 14}, render.RGB(255, 255, 255))
 		e.SetText("abc def")
 		e.MoveHome()
 		e.KeyAction(KeyRight, 0)
@@ -100,7 +100,7 @@ func TestEntryVisualArrows(t *testing.T) {
 }
 
 func TestEntryWordMotionBidi(t *testing.T) {
-	e := NewEntry(bidiFace(t), 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: bidiFace(t), Px: 14}, render.RGB(255, 255, 255))
 	e.SetText("alpha אבג beta")
 	e.MoveHome()
 	e.KeyAction(KeyRight, ModCtrl)
@@ -125,7 +125,7 @@ func TestEntryWordMotionBidi(t *testing.T) {
 
 func TestEntryRTLDirection(t *testing.T) {
 	newRTL := func(text string) *Entry {
-		e := NewEntry(bidiFace(t), 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: bidiFace(t), Px: 14}, render.RGB(255, 255, 255))
 		e.SetText(text)
 		e.SetDirection(DirectionRTL)
 		e.MoveHome()
@@ -145,7 +145,7 @@ func TestEntryRTLDirection(t *testing.T) {
 		}
 	})
 	t.Run("auto keeps the same text left-hugging", func(t *testing.T) {
-		e := NewEntry(bidiFace(t), 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: bidiFace(t), Px: 14}, render.RGB(255, 255, 255))
 		e.SetText("hello")
 		SizeWithin(e, Size{W: 300, H: 40})
 		e.Arrange(render.Rect{X: 0, Y: 0, W: 300, H: 40})
@@ -182,7 +182,7 @@ func TestEntryRTLDirection(t *testing.T) {
 }
 
 func TestTextAreaVisualArrows(t *testing.T) {
-	ta := NewTextArea(bidiFace(t), 14, render.RGB(255, 255, 255))
+	ta := NewTextArea(TextFace{Font: bidiFace(t), Px: 14}, render.RGB(255, 255, 255))
 	ta.SetText("abc אבג 123")
 	ta.SetCursor(0, 4)
 	ta.KeyAction(KeyRight, 0)
@@ -205,7 +205,7 @@ func TestTextAreaVisualArrows(t *testing.T) {
 // previous line's end from the logical start side and the next line's
 // start from the other.
 func TestTextAreaRTLArrowsReachEveryPosition(t *testing.T) {
-	ta := NewTextArea(bidiFace(t), 14, render.RGB(255, 255, 255))
+	ta := NewTextArea(TextFace{Font: bidiFace(t), Px: 14}, render.RGB(255, 255, 255))
 	ta.SetDirection(DirectionRTL)
 	ta.SetText("first\nabc xyz אבג\nlast")
 	ta.SetCursor(1, 0)
@@ -234,7 +234,7 @@ func TestTextAreaRTLArrowsReachEveryPosition(t *testing.T) {
 // Left at column 0 moves to the previous line's end and Right at the
 // end to the next line's start; at the document's ends they stay put.
 func TestTextAreaLTRArrowsCrossLinesAtTheEnds(t *testing.T) {
-	ta := NewTextArea(bidiFace(t), 14, render.RGB(255, 255, 255))
+	ta := NewTextArea(TextFace{Font: bidiFace(t), Px: 14}, render.RGB(255, 255, 255))
 	ta.SetText("first\nabc xyz\nlast")
 	ta.SetCursor(1, 0)
 	ta.KeyAction(KeyLeft, 0)
@@ -263,7 +263,7 @@ func TestTextAreaLTRArrowsCrossLinesAtTheEnds(t *testing.T) {
 // change drops them; the steps after an edit walk the edited text's
 // runs.
 func TestTextAreaResolvesALinesRunsOnce(t *testing.T) {
-	ta := NewTextArea(bidiFace(t), 14, render.RGB(255, 255, 255))
+	ta := NewTextArea(TextFace{Font: bidiFace(t), Px: 14}, render.RGB(255, 255, 255))
 	ta.SetText("abc xyz\nsecond line")
 	ta.SetCursor(0, 4)
 	for range 3 {
@@ -311,7 +311,7 @@ func TestTextAreaResolvesALinesRunsOnce(t *testing.T) {
 // An arrow or word step on a 500,000-rune line, its runs resolved,
 // allocates nothing.
 func TestTextAreaStepOnALongLineAllocatesNothing(t *testing.T) {
-	ta := NewTextArea(bidiFace(t), 14, render.RGB(255, 255, 255))
+	ta := NewTextArea(TextFace{Font: bidiFace(t), Px: 14}, render.RGB(255, 255, 255))
 	half := strings.Repeat("word ", 50000)
 	ta.SetText(half + "אבג " + half)
 	mid := len(ta.lines[0]) / 2
@@ -354,7 +354,7 @@ func TestLabelDirection(t *testing.T) {
 
 	const hebrew = "אבג אבג"
 	t.Run("auto resolves right to left and hugs the right edge", func(t *testing.T) {
-		l := NewLabel(bidiFace(t), 14, hebrew, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: bidiFace(t), Px: 14}, hebrew, render.RGB(255, 255, 255))
 		if !text.RTL(l.Text(), l.Direction()) {
 			t.Fatalf("auto base = LTR, want RTL for %q", hebrew)
 		}
@@ -363,20 +363,20 @@ func TestLabelDirection(t *testing.T) {
 		}
 	})
 	t.Run("forced LTR keeps the same text left-hugging", func(t *testing.T) {
-		l := NewLabel(bidiFace(t), 14, hebrew, render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: bidiFace(t), Px: 14}, hebrew, render.RGB(255, 255, 255))
 		l.SetDirection(DirectionLTR)
 		if got := paintInkLeft(l, 300, 24); got > 4 {
 			t.Errorf("ink starts at %d, want the left edge", got)
 		}
 	})
 	t.Run("auto leaves Latin text left-hugging", func(t *testing.T) {
-		l := NewLabel(bidiFace(t), 14, "hello", render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: bidiFace(t), Px: 14}, "hello", render.RGB(255, 255, 255))
 		if got := paintInkLeft(l, 300, 24); got > 4 {
 			t.Errorf("ink starts at %d, want the left edge", got)
 		}
 	})
 	t.Run("explicit end alignment mirrors for RTL", func(t *testing.T) {
-		l := NewLabel(bidiFace(t), 14, "hello", render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: bidiFace(t), Px: 14}, "hello", render.RGB(255, 255, 255))
 		l.SetDirection(DirectionRTL)
 		l.SetAlignment(render.AlignEnd)
 		if got := paintInkLeft(l, 300, 24); got > 8 {
@@ -387,7 +387,7 @@ func TestLabelDirection(t *testing.T) {
 
 func TestRichLabelDirection(t *testing.T) {
 	t.Run("styled spans reorder with the line", func(t *testing.T) {
-		l := NewRichLabel(bidiFace(t), 14, "hello <b>אבג</b> 123", render.RGB(255, 255, 255))
+		l := NewRichLabel(TextFace{Font: bidiFace(t), Px: 14}, "hello <b>אבג</b> 123", render.RGB(255, 255, 255))
 		if l.Text() != "hello אבג 123" {
 			t.Fatalf("text = %q", l.Text())
 		}
@@ -439,16 +439,16 @@ func TestGoldenBidi(t *testing.T) {
 	th := DarkTheme()
 
 	t.Run("label", func(t *testing.T) {
-		l := NewLabel(chain, 14, "hello אבג 123!", th.Text)
+		l := NewLabel(TextFace{Font: chain, Px: 14}, "hello אבג 123!", th.Text)
 		NewGolden(t, l, "label-bidi", goldenTheme(th), goldenFrame(220, 24))
 	})
 	t.Run("label rtl", func(t *testing.T) {
-		l := NewLabel(chain, 14, "שלום, world — זהו RTL label", th.Text)
+		l := NewLabel(TextFace{Font: chain, Px: 14}, "שלום, world — זהו RTL label", th.Text)
 		l.SetDirection(DirectionRTL)
 		NewGolden(t, l, "label-bidi-rtl", goldenTheme(th), goldenFrame(260, 24))
 	})
 	t.Run("entry", func(t *testing.T) {
-		e := NewEntry(chain, 14, th.Text)
+		e := NewEntry(TextFace{Font: chain, Px: 14}, th.Text)
 		e.SetText("abc אבג 123")
 		NewGolden(t, e, "entry-bidi", goldenTheme(th), goldenFrame(220, 36),
 			goldenFocus(e), goldenAfterArrange(func() {
@@ -464,7 +464,7 @@ func TestGoldenBidi(t *testing.T) {
 // lands where an arrow step from the cursor's line heads, the start
 // when that step goes backward through the text.
 func TestTextAreaArrowsCollapseASelectionToItsVisualEdge(t *testing.T) {
-	ta := NewTextArea(bidiFace(t), 14, render.RGB(255, 255, 255))
+	ta := NewTextArea(TextFace{Font: bidiFace(t), Px: 14}, render.RGB(255, 255, 255))
 	ta.SetDirection(DirectionRTL)
 	ta.SetText("אבגדה\nוזחטי")
 	for _, c := range []struct {

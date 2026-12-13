@@ -22,7 +22,7 @@ func longScroll(t testing.TB, rows int) (*Scroll, []*Label) {
 	col := NewBox(Column, 0, 0)
 	ls := make([]*Label, 0, rows)
 	for i := range rows {
-		l := NewLabel(face, 14, fmt.Sprintf("row %d", i), 0)
+		l := NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d", i), 0)
 		ls = append(ls, l)
 		col.Append(l, false)
 	}
@@ -124,7 +124,7 @@ func TestCulledRowsAnswerWhereTheyAre(t *testing.T) {
 	var inner []*Label
 	var rows []*Box
 	for i := range 400 {
-		l := NewLabel(face, 14, fmt.Sprintf("row %d", i), 0)
+		l := NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d", i), 0)
 		inner = append(inner, l)
 		row := NewBox(Row, 0, 4).Append(l, false)
 		rows = append(rows, row)
@@ -171,7 +171,7 @@ type recycledRows struct {
 func (m recycledRows) Len() int { return 100000 }
 func (m recycledRows) Row(i int) *Label {
 	*m.made++
-	return NewLabel(m.face, 14, fmt.Sprintf("row %d", i), 0)
+	return NewLabel(TextFace{Font: m.face, Px: 14}, fmt.Sprintf("row %d", i), 0)
 }
 
 func TestListRebuildsNoRowItJustShowed(t *testing.T) {
@@ -386,8 +386,8 @@ func TestARestyleOverCulledRowsOwesTheViewNothing(t *testing.T) {
 	col := NewBox(Column, 0, 0)
 	for i := range 200 {
 		row := NewBox(Row, 4, 0)
-		row.Append(NewLabel(face, 14, fmt.Sprintf("row %d", i), 0), true)
-		row.Append(NewLabel(face, 14, "value", 0), false)
+		row.Append(NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d", i), 0), true)
+		row.Append(NewLabel(TextFace{Font: face, Px: 14}, "value", 0), false)
 		col.Append(row, false)
 	}
 	sc := NewScroll(col)

@@ -13,8 +13,8 @@ import (
 // reports its own failures.
 type SurfaceHost interface {
 	// OpenMenu opens items as a popup menu beside anchor, whose bounds
-	// are in the tree's coordinates, painted with face at sizePx.
-	OpenMenu(anchor Boundser, face render.Font, sizePx float64, items []MenuItem, opts MenuOptions)
+	// are in the tree's coordinates, painted with tf.
+	OpenMenu(anchor Boundser, tf TextFace, items []MenuItem, opts MenuOptions)
 	// OpenPopover opens content in a popover beside anchor, and returns
 	// what closes it.
 	OpenPopover(anchor Boundser, content Widget, opts PopoverOptions) (close func())
@@ -53,8 +53,8 @@ type MenuOptions struct {
 
 // OpenMenu opens items as a popup menu beside anchor through the host
 // of from's tree.
-func OpenMenu(from Widget, anchor Boundser, face render.Font, sizePx float64, items []MenuItem, opts MenuOptions) {
-	hostOf(from, "OpenMenu").OpenMenu(anchor, face, sizePx, items, opts)
+func OpenMenu(from Widget, anchor Boundser, tf TextFace, items []MenuItem, opts MenuOptions) {
+	hostOf(from, "OpenMenu").OpenMenu(anchor, tf, items, opts)
 }
 
 // PopoverOptions shape a widget-opened popover.

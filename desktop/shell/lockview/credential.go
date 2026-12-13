@@ -233,7 +233,7 @@ func newPrompt(o Options, onSubmit func(string)) *Prompt {
 }
 
 func newFingerprintPrompt(font render.Font, px float64, f Fingerprint, entry *widget.Entry) *FingerprintPrompt {
-	b := widget.NewButton(widget.NewButtonContent(font, px, fingerprintIcon, f.Text), 0, 0)
+	b := widget.NewButton(widget.NewButtonContent(widget.TextFace{Font: font, Px: px}, fingerprintIcon, f.Text), 0, 0)
 	b.AddClass("lock-fingerprint", css.Pill, css.Ghost)
 	b.SetAccessibleName(f.Text)
 	b.SetCursorName("pointer")
@@ -267,7 +267,7 @@ func (p *Prompt) FocusTarget() widget.Widget {
 // entry is one of the prompt's pill entries, showing placeholder while
 // empty.
 func entry(font render.Font, px float64, placeholder string) *widget.Entry {
-	e := widget.NewEntry(font, px, 0)
+	e := widget.NewEntry(widget.TextFace{Font: font, Px: px}, 0)
 	e.AddClass("lock-entry")
 	e.SetPlaceholder(placeholder)
 	e.SetAccessibleName(placeholder)
@@ -278,7 +278,7 @@ func entry(font render.Font, px float64, placeholder string) *widget.Entry {
 // label is a label in the column: it fills the row, its text
 // centered.
 func label(font render.Font, px float64, classes ...string) *widget.Label {
-	l := widget.NewLabel(font, px, "", 0)
+	l := widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	l.AddClass(classes...)
 	l.SetAlignment(render.AlignCenter)
 	return l

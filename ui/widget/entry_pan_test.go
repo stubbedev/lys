@@ -11,7 +11,7 @@ import (
 // so forty wide runes overflow it several times over.
 func newPanEntry(t *testing.T, s string) *Entry {
 	t.Helper()
-	e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 	e.SetText(s)
 	SizeWithin(e, Size{W: 5000, H: 100})
 	e.Arrange(render.Rect{X: 3, Y: 0, W: 80, H: 30})
@@ -177,7 +177,7 @@ func TestEntryResizeReclampsPan(t *testing.T) {
 func TestEntryPlaceholderNeverPans(t *testing.T) {
 	face := entryFace(t)
 	mk := func(ph string) *Entry {
-		e := NewEntry(face, 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 		if ph != "" {
 			e.SetPlaceholder(ph)
 		}
@@ -220,7 +220,7 @@ func TestEntryPlaceholderNeverPans(t *testing.T) {
 
 func TestEntryEchoPansByDisplayWidth(t *testing.T) {
 	face := entryFace(t)
-	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	e.SetEcho(EchoPassword)
 	e.SetText(strings.Repeat("M", 40))
 	SizeWithin(e, Size{W: 5000, H: 100})
@@ -280,7 +280,7 @@ func TestEntryMeasureCapsNaturalWidth(t *testing.T) {
 	paste := strings.Repeat("M", 500)
 
 	t.Run("uncapped, the paste widens the natural width", func(t *testing.T) {
-		e := NewEntry(face, 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 		e.SetText(paste)
 		if got := SizeWithin(e, Size{W: 5000, H: 100}); got.W < 1000 {
 			t.Errorf("natural width = %d, want the content-hugging width (large)", got.W)
@@ -288,7 +288,7 @@ func TestEntryMeasureCapsNaturalWidth(t *testing.T) {
 	})
 
 	t.Run("MaxWidth caps what Measure reports", func(t *testing.T) {
-		e := NewEntry(face, 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 		e.SetText(paste)
 		e.MaxWidth = 150
 		if got := SizeWithin(e, Size{W: 5000, H: 100}); got.W != 150 {
@@ -302,7 +302,7 @@ func TestEntryMeasureCapsNaturalWidth(t *testing.T) {
 // so the pan pushed the first runes out (an input group's "https://"
 // read "xample.com" after it, #281).
 func TestEntryNaturalWidthNeedsNoPan(t *testing.T) {
-	e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 	e.SetText("example.com")
 	size := SizeWithin(e, Size{W: 5000, H: 100})
 	e.Arrange(render.Rect{W: size.W, H: size.H})
@@ -316,7 +316,7 @@ func TestEntryNaturalWidthNeedsNoPan(t *testing.T) {
 func TestEntryTextWidthIsFixed(t *testing.T) {
 	face := entryFace(t)
 	con := Size{W: 5000, H: 100}
-	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	in := e.textInsets()
 	pad := in.Left + in.Right
 	hug := SizeWithin(e, con).W
@@ -357,10 +357,10 @@ func TestEntryWidthTextShowsItsSampleWhole(t *testing.T) {
 	face := entryFace(t)
 	con := Size{W: 5000, H: 100}
 	const sample = "ELECTRON_OZONE_PLATFORM_HINT"
-	hugging := NewEntry(face, 14, render.RGB(255, 255, 255))
+	hugging := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	hugging.SetText(sample)
 	want := SizeWithin(hugging, con).W
-	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	e.SetTextWidth(GTKTextWidth)
 	e.SetWidthText(sample)
 	if e.WidthText() != sample {

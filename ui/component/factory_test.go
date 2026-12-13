@@ -35,7 +35,7 @@ type row struct {
 
 func (r *row) Init(cx *component.Context[rowMsg, rowOut]) widget.Widget {
 	r.index = cx.Index()
-	r.label = widget.NewLabel(r.face, 12, "", widget.Current().Text)
+	r.label = widget.NewLabel(widget.TextFace{Font: r.face, Px: 12}, "", widget.Current().Text)
 	cx.Watch(func() { r.label.SetText(r.name + strconv.Itoa(r.n)) })
 	return r.label
 }

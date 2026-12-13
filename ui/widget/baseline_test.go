@@ -12,11 +12,11 @@ import (
 func TestBoxBaseline(t *testing.T) {
 	face := chromeFace(t)
 	th := DarkTheme()
-	small := NewLabel(face, 11, "small", th.Text)
-	large := NewLabel(face, 24, "Large", th.Text)
-	entry := NewEntry(face, 14, th.Text)
+	small := NewLabel(TextFace{Font: face, Px: 11}, "small", th.Text)
+	large := NewLabel(TextFace{Font: face, Px: 24}, "Large", th.Text)
+	entry := NewEntry(TextFace{Font: face, Px: 14}, th.Text)
 	entry.SetText("entry")
-	button := NewButton(NewLabel(face, 14, "Go", th.Text), 6, 4)
+	button := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Go", th.Text), 6, 4)
 	icon := NewSpacer(10, 40)
 	row := NewBox(Row, 6, 0)
 	for _, w := range []Widget{small, large, entry, button, icon} {
@@ -49,8 +49,8 @@ func TestGoldenBaseline(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
 	row := NewBox(Row, 8, 0)
-	row.AppendAligned(NewLabel(face, 11, "caption", th.TextMuted), false, AlignBaseline)
-	row.AppendAligned(NewLabel(face, 26, "Title", th.Text), false, AlignBaseline)
-	row.AppendAligned(NewButton(NewLabel(face, 14, "Action", th.Text), 6, 4), false, AlignBaseline)
+	row.AppendAligned(NewLabel(TextFace{Font: face, Px: 11}, "caption", th.TextMuted), false, AlignBaseline)
+	row.AppendAligned(NewLabel(TextFace{Font: face, Px: 26}, "Title", th.Text), false, AlignBaseline)
+	row.AppendAligned(NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Action", th.Text), 6, 4), false, AlignBaseline)
 	NewGolden(t, row, "baseline", goldenTheme(th))
 }

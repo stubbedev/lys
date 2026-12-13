@@ -69,7 +69,7 @@ func run(blurWindow, blurPopover bool) error {
 			if i == 0 {
 				size = 16
 			}
-			b.Append(widget.NewLabel(face, size, text, 0), false)
+			b.Append(widget.NewLabel(widget.TextFace{Font: face, Px: size}, text, 0), false)
 		}
 		b.SetInlineStyle(min)
 		return b
@@ -81,8 +81,8 @@ func run(blurWindow, blurPopover bool) error {
 	bar := panel("min-height: 40px;", "Playing - the bands keep moving underneath")
 	pill := widget.NewBox(widget.Column, 4, 18)
 	pill.AddClass(css.LiquidGlass)
-	pill.Append(widget.NewLabel(face, 16, "Liquid glass", 0), false).
-		Append(widget.NewLabel(face, 13, "the rim bends the bands behind it", 0), false)
+	pill.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 16}, "Liquid glass", 0), false).
+		Append(widget.NewLabel(widget.TextFace{Font: face, Px: 13}, "the rim bends the bands behind it", 0), false)
 
 	stage := widget.NewOverlay().
 		Append(backdrop).
@@ -137,8 +137,8 @@ func run(blurWindow, blurPopover bool) error {
 func openBlurred(application *app.Application, face render.Font, popover bool) error {
 	root := widget.NewBox(widget.Column, 8, 24)
 	root.AddClass(css.Glass)
-	status := widget.NewLabel(face, 14, "", 0)
-	root.Append(widget.NewLabel(face, 18, "Compositor blur", 0), false).Append(status, false)
+	status := widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "", 0)
+	root.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 18}, "Compositor blur", 0), false).Append(status, false)
 	stop := func() {}
 	w, err := application.NewWindow(app.WindowConfig{
 		Title:          "lys-ui glass - compositor blur",
@@ -175,7 +175,7 @@ func openBlurred(application *app.Application, face render.Font, popover bool) e
 func openBlurredPopover(application *app.Application, w *app.Window, face render.Font, anchor widget.Boundser) (*app.Popover, error) {
 	card := widget.NewBox(widget.Column, 8, 16)
 	card.AddClass(css.Glass)
-	card.Append(widget.NewLabel(face, 14, "A blurred popover", 0), false)
+	card.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "A blurred popover", 0), false)
 	return application.OpenPopover(w, app.PopoverConfig{
 		Anchor:         anchor,
 		Content:        card,

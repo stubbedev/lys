@@ -246,7 +246,7 @@ func newCardList(k *kit, s slot, spec cardSpec) *cardList {
 		c.filter = spec.filter
 	case spec.searchable:
 		c.ownFilter = true
-		c.filter = widget.NewSearchEntry(k.face, k.textPx(), locale.T().Get(cmp.Or(spec.filterKey, "settings-list-filter")))
+		c.filter = widget.NewSearchEntry(widget.TextFace{Font: k.face, Px: k.textPx()}, locale.T().Get(cmp.Or(spec.filterKey, "settings-list-filter")))
 		c.filter.SetDelay(0)
 		c.filter.OnSearchChanged = func(string) { c.applyFilter() }
 		c.Append(c.filter, false)

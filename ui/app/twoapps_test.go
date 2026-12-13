@@ -35,7 +35,7 @@ func newTwoAppWindow(t *testing.T, pads [2]int) *twoAppWindow {
 	col := widget.NewBox(widget.Column, 2, 4)
 	var last *widget.Label
 	for i := range 300 {
-		last = widget.NewLabel(face, 14, fmt.Sprintf("row %d of the long list", i), 0)
+		last = widget.NewLabel(widget.TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d of the long list", i), 0)
 		col.Append(last, false)
 	}
 	sc := widget.NewScroll(col)

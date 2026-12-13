@@ -156,13 +156,13 @@ func TestPanelWidthIsRequestOrContentWidth(t *testing.T) {
 	}
 	con := widget.Size{W: 2000, H: 2000}
 
-	wrapping := widget.NewLabel(face, 13, long, 0)
+	wrapping := widget.NewLabel(widget.TextFace{Font: face, Px: 13}, long, 0)
 	wrapping.SetWrap(true)
 	if w := widget.SizeWithin(panelWith(wrapping), con).W; w != 300 {
 		t.Errorf("a wrapping sentence widened the panel to %d, want the 300px width", w)
 	}
 
-	name := widget.NewLabel(face, 13, long, 0)
+	name := widget.NewLabel(widget.TextFace{Font: face, Px: 13}, long, 0)
 	name.SetEllipsize(widget.EllipsizeEnd)
 	nat := widget.SizeWithin(name, widget.Size{W: 2000, H: 100}).W
 	if w := widget.SizeWithin(panelWith(name), con).W; w != nat || w <= 300 {
@@ -190,7 +190,7 @@ func TestAPanelCapsItsWrappingLabelsAsTheyJoin(t *testing.T) {
 	face := treetest.Font(t)
 	long := strings.Repeat("worktree daemon ", 8)
 	wrapping := func() *widget.Label {
-		l := widget.NewLabel(face, 13, long, 0)
+		l := widget.NewLabel(widget.TextFace{Font: face, Px: 13}, long, 0)
 		l.SetWrap(true)
 		return l
 	}
@@ -227,7 +227,7 @@ func TestPanelHeightIsTheContentsAtItsWidth(t *testing.T) {
 	face := treetest.Font(t)
 	column := func() *widget.Box {
 		col := widget.NewBox(widget.Column, 0, 0)
-		text := widget.NewLabel(face, 13, strings.Repeat("worktree daemon ", 4), 0)
+		text := widget.NewLabel(widget.TextFace{Font: face, Px: 13}, strings.Repeat("worktree daemon ", 4), 0)
 		text.SetWrap(true)
 		col.Append(text, false)
 		return col

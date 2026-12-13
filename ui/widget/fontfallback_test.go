@@ -31,7 +31,7 @@ func TestALabelWithAnUncoveredRuneRelayersOnceItsFaceLands(t *testing.T) {
 	}, FontFallback)
 	var l *Label
 	onTime(t, "a label showing a rune no face of its own covers", func() {
-		l = NewLabel(chain, 14, "a你", 0)
+		l = NewLabel(TextFace{Font: chain, Px: 14}, "a你", 0)
 		l.Measure(Row, Unknown)
 		l.Arrange(render.Rect{W: 200, H: 30})
 		paintOnce(l, 200, 30)
@@ -55,10 +55,10 @@ func TestAFallbackSettlesInlineWithoutALoop(t *testing.T) {
 	SetInvoker(nil)
 	primary, other := fallbackFaces(t)
 	chain := render.NewChain(primary).WithResolver(func(rune) *render.Typeface { return other }, FontFallback)
-	if n := NewLabel(chain, 14, "a你", 0).run().Runs(); n != 2 {
+	if n := NewLabel(TextFace{Font: chain, Px: 14}, "a你", 0).run().Runs(); n != 2 {
 		t.Errorf("a label without a loop shaped %d runs, want its fallback's 2", n)
 	}
-	if n := NewRichLabel(chain, 14, "b好", 0).shaped[0].sh.Runs(); n != 2 {
+	if n := NewRichLabel(TextFace{Font: chain, Px: 14}, "b好", 0).shaped[0].sh.Runs(); n != 2 {
 		t.Errorf("a rich label without a loop shaped %d runs, want its fallback's 2", n)
 	}
 }
@@ -78,8 +78,8 @@ func missingFace(t *testing.T) (chain *render.Chain, release chan struct{}) {
 func TestALandedFaceRelaysOutOnlyTheLabelThatMissedIt(t *testing.T) {
 	f := newFakeInvoker(t)
 	chain, release := missingFace(t)
-	covered := NewLabel(chain, 14, "ab", 0)
-	missing := NewLabel(chain, 14, "a你", 0)
+	covered := NewLabel(TextFace{Font: chain, Px: 14}, "ab", 0)
+	missing := NewLabel(TextFace{Font: chain, Px: 14}, "a你", 0)
 	row := NewBox(Row, 0, 0)
 	row.Append(covered, false)
 	row.Append(missing, false)
@@ -116,7 +116,7 @@ func TestFallbackAnswersShareOnePass(t *testing.T) {
 	f := newFakeInvoker(t)
 	chain, release := missingFace(t)
 	close(release)
-	l := NewLabel(chain, 14, "a你", 0)
+	l := NewLabel(TextFace{Font: chain, Px: 14}, "a你", 0)
 	arrangeTree(t, l, 200, 30)
 	f.drain(t, 1)
 	FontFallback.FacesResolved()
@@ -130,7 +130,7 @@ func TestFallbackAnswersShareOnePass(t *testing.T) {
 func TestALandedFaceRepaintsAnEntryThatPaintedTheMiss(t *testing.T) {
 	f := newFakeInvoker(t)
 	chain, release := missingFace(t)
-	e := NewEntry(chain, 14, 0)
+	e := NewEntry(TextFace{Font: chain, Px: 14}, 0)
 	e.Insert("a你")
 	row := NewBox(Row, 0, 0)
 	row.Append(e, true)
@@ -251,7 +251,7 @@ func TestALandedFaceRelaysOutThePageWhoseThumbnailMissedIt(t *testing.T) {
 	v := NewTabView()
 	v.Append(missing, "missing")
 	v.Append(covered, "covered")
-	o := NewTabOverview(testFace(t), 12, v, v)
+	o := NewTabOverview(TextFace{Font: testFace(t), Px: 12}, v, v)
 	arrangeTree(t, o, 640, 480)
 	o.SetOpen(true)
 	missing.Measure(Row, Unknown)

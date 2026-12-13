@@ -213,7 +213,7 @@ func newBrightnessAutoCard(ctx ModuleContext, font render.Font, px float64, src 
 	c.item = widget.NewItem(font, i18n.T("dropdown-brightness-auto-title"), "")
 	c.item.SetSmall(true)
 	c.item.SetMedia(widget.NewThemeIcon(brightnessAutoIcon, itemIconPx), widget.MediaTile)
-	c.resume = dropdownButton(widget.NewLabel(font, px, i18n.T("dropdown-brightness-auto-resume"), 0), c.resumeAuto,
+	c.resume = dropdownButton(widget.NewLabel(widget.TextFace{Font: font, Px: px}, i18n.T("dropdown-brightness-auto-resume"), 0), c.resumeAuto,
 		"brightness-auto-resume", css.SuggestedAction, css.Small)
 	c.item.AddAction(c.resume)
 	group.Append(c.item)

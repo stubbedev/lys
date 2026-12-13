@@ -143,13 +143,13 @@ func TestDropdownFontIsTheBodySize(t *testing.T) {
 func TestDropdownButtonTextKeepsItsSize(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	font, px := dropdownFont(ctx)
-	label := widget.NewLabel(font, px, "Clear All", 0)
+	label := widget.NewLabel(widget.TextFace{Font: font, Px: px}, "Clear All", 0)
 	content := dropdownContent()
 	content.Append(dropdownButton(label, nil, css.Ghost, css.Small), false)
 	ctx.Theme.Attach(content)
 	widget.SizeWithin(content, availSize(400, 200))
 	content.Arrange(render.Rect{W: 400, H: 200})
-	bare := widget.NewLabel(font, px, "Clear All", 0)
+	bare := widget.NewLabel(widget.TextFace{Font: font, Px: px}, "Clear All", 0)
 	big := widget.Size{W: 400, H: 200}
 	if got, want := widget.SizeWithinAsChild(label, big).W, widget.SizeWithin(bare, big).W; got != want {
 		t.Errorf("the button's label measures %dpx wide, want its own %dpx", got, want)

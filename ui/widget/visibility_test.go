@@ -8,8 +8,8 @@ import (
 
 func TestBoxSkipsInvisibleChildren(t *testing.T) {
 	row := NewBox(Row, 0, 0)
-	a := NewLabel(testFace(t), 12, "aa", 0xFF000000)
-	b := NewLabel(testFace(t), 12, "bb", 0xFF000000)
+	a := NewLabel(TextFace{Font: testFace(t), Px: 12}, "aa", 0xFF000000)
+	b := NewLabel(TextFace{Font: testFace(t), Px: 12}, "bb", 0xFF000000)
 	row.Append(a, false)
 	row.Append(b, false)
 	SizeWithin(row, Size{W: 200, H: 40})
@@ -49,7 +49,7 @@ func TestBoxSkipsInvisibleChildren(t *testing.T) {
 func TestIsVisibleFoldsAncestors(t *testing.T) {
 	root := NewBox(Row, 0, 0)
 	inner := NewBox(Row, 0, 0)
-	leaf := NewLabel(testFace(t), 12, "x", 0xFF000000)
+	leaf := NewLabel(TextFace{Font: testFace(t), Px: 12}, "x", 0xFF000000)
 	root.Append(inner, false)
 	inner.Append(leaf, false)
 	SizeWithin(root, Size{W: 200, H: 40})

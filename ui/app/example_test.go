@@ -33,7 +33,7 @@ func run() error {
 	}
 
 	clicks := 0
-	count := widget.NewLabel(face, 15, "clicked 0 times", widget.Current().Text)
+	count := widget.NewLabel(widget.TextFace{Font: face, Px: 15}, "clicked 0 times", widget.Current().Text)
 	button := widget.NewButton(count, 10, 8)
 	button.OnClick = func() {
 		clicks++

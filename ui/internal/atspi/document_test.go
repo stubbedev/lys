@@ -38,13 +38,13 @@ func TestADocumentReadsAsADocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	label := func(text string, role widget.Role, level int) *widget.RichLabel {
-		l := widget.NewRichLabel(face, 14, text, 0)
+		l := widget.NewRichLabel(widget.TextFace{Font: face, Px: 14}, text, 0)
 		l.SetAccessibleRole(role, level)
 		return l
 	}
 	heading, body := label("Title", widget.RoleHeading, 2), label("Body", widget.RoleParagraph, 0)
 	box := widget.NewBox(widget.Column, 0, 0)
-	box.Append(widget.NewLabel(face, 14, "painted, not read", 0), false)
+	box.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "painted, not read", 0), false)
 	doc := &standUp{Box: box, kids: []widget.Widget{heading, body}}
 
 	b := &Bridge{ids: map[widget.Widget]int32{}, last: &tree{nodes: map[int32]*anode{}}}

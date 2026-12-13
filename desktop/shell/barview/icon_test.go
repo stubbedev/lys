@@ -77,7 +77,7 @@ func TestAModulesIconChangeStaysInsideItsModule(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		icon := bundledIcon(t, config.MicAnimatedIcon, config.MicOn)
 		button := NewButton(config.Defaults(), treetest.Font(t), icon, "")
-		beside := widget.NewLabel(treetest.Font(t), 14, "beside", 0)
+		beside := widget.NewLabel(widget.TextFace{Font: treetest.Font(t), Px: 14}, "beside", 0)
 		root := widget.NewBox(widget.Row, 8, 0)
 		root.Append(button, false)
 		root.Append(beside, false)

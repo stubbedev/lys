@@ -4,8 +4,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/ui/anim"
 )
 
@@ -37,9 +35,10 @@ type SearchEntry struct {
 }
 
 // NewSearchEntry returns a search field with an optional placeholder.
-func NewSearchEntry(face render.Font, sizePx float64, placeholder string) *SearchEntry {
+func NewSearchEntry(tf TextFace, placeholder string) *SearchEntry {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewSearchEntry", face)
-	s := &SearchEntry{Entry: NewEntry(face, sizePx, Current().Text), delay: searchDelay}
+	s := &SearchEntry{Entry: NewEntry(TextFace{Font: face, Px: sizePx}, Current().Text), delay: searchDelay}
 	s.SetPlaceholder(placeholder)
 	s.SetLeadingIcon("system-search", sizePx, nil)
 	s.OnEscape = func() bool {
@@ -96,10 +95,11 @@ type SearchBar struct {
 
 // NewSearchBar returns a hidden bar with an empty search field; call
 // Entry().SetPlaceholder on it for hint text.
-func NewSearchBar(face render.Font, sizePx float64) *SearchBar {
+func NewSearchBar(tf TextFace) *SearchBar {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewSearchBar", face)
 	b := &SearchBar{}
-	b.entry = NewSearchEntry(face, sizePx, "")
+	b.entry = NewSearchEntry(TextFace{Font: face, Px: sizePx}, "")
 	inner := NewBox(Row, 0, 8)
 	inner.Append(NewSpacer(0, 0), true)
 	inner.AppendAligned(b.entry, false, AlignCenter)
@@ -140,9 +140,10 @@ type ComboEntry struct {
 
 // NewComboEntry returns an editable dropdown over items, its text
 // starting at selected ("" for empty).
-func NewComboEntry(face render.Font, sizePx float64, items []string, selected string) *ComboEntry {
+func NewComboEntry(tf TextFace, items []string, selected string) *ComboEntry {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewComboEntry", face)
-	c := &ComboEntry{Entry: NewEntry(face, sizePx, Current().Text), items: items}
+	c := &ComboEntry{Entry: NewEntry(TextFace{Font: face, Px: sizePx}, Current().Text), items: items}
 	c.SetText(selected)
 	c.Completion = c.match
 	c.OnComplete = func(chosen string) {

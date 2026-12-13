@@ -26,7 +26,7 @@ func unseenCases() []unseenCase {
 			return s, func() { s.SetOffset(0, 760) }
 		}},
 		{name: "carousel page off to the side", build: func(t *testing.T, content Widget) (Widget, func()) {
-			c := NewCarousel(adaptiveFace(t), 14)
+			c := NewCarousel(TextFace{Font: adaptiveFace(t), Px: 14})
 			c.Append(newStub(300, 200))
 			c.Append(content)
 			return c, func() { c.SetPage(1) }

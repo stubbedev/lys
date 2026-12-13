@@ -38,7 +38,7 @@ type lastClick struct {
 }
 
 func (c *lastClick) Init(cx *component.Context[clickMsg, struct{}]) widget.Widget {
-	label := widget.NewLabel(c.face, 12, "", widget.Current().TextMuted)
+	label := widget.NewLabel(widget.TextFace{Font: c.face, Px: 12}, "", widget.Current().TextMuted)
 	cx.Watch(func() { label.SetText("last click: " + cmp.Or(c.window, "--")) })
 	return label
 }
@@ -107,15 +107,15 @@ func run() error {
 	clicks := component.Launch(application, &lastClick{face: tf, counter: counter})
 
 	window := func(title string, pingText string) *widget.Box {
-		count := widget.NewLabel(tf, 28, "0", theme.Text)
+		count := widget.NewLabel(widget.TextFace{Font: tf, Px: 28}, "0", theme.Text)
 		counter.Subscribe(func(n int) {
 			count.SetText(strconv.Itoa(n))
 		})
-		plus := widget.NewButton(widget.NewLabel(tf, 14, "increment", theme.OnAccent), 10, 6)
+		plus := widget.NewButton(widget.NewLabel(widget.TextFace{Font: tf, Px: 14}, "increment", theme.OnAccent), 10, 6)
 		plus.OnClick = func() { clicks.Send(clickMsg{window: title}) }
-		ping := widget.NewButton(widget.NewLabel(tf, 14, "ping both", theme.OnAccent), 10, 6)
+		ping := widget.NewButton(widget.NewLabel(widget.TextFace{Font: tf, Px: 14}, "ping both", theme.OnAccent), 10, 6)
 		ping.OnClick = func() { broker.Send(announceMsg{text: pingText}) }
-		hint := widget.NewLabel(tf, 12, "increments move both counters; a second run of this demo forwards here; Escape quits", theme.TextMuted)
+		hint := widget.NewLabel(widget.TextFace{Font: tf, Px: 12}, "increments move both counters; a second run of this demo forwards here; Escape quits", theme.TextMuted)
 		box := widget.NewBox(widget.Column, 10, 24)
 		box.Append(count, false)
 		box.Append(plus, false)

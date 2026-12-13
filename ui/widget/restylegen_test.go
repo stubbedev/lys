@@ -15,9 +15,9 @@ func restyleGenTree(t *testing.T, rows int) (root *Box, as, bs []*Label) {
 	root = NewBox(Column, 0, 0)
 	for i := range rows {
 		row := NewBox(Row, 4, 0)
-		a := NewLabel(face, 14, "Option "+strconv.Itoa(i), 0)
+		a := NewLabel(TextFace{Font: face, Px: 14}, "Option "+strconv.Itoa(i), 0)
 		a.AddClass("a")
-		b := NewLabel(face, 14, "a longer description of what the option does", 0)
+		b := NewLabel(TextFace{Font: face, Px: 14}, "a longer description of what the option does", 0)
 		b.AddClass("b")
 		row.Append(a, false)
 		row.Append(b, true)

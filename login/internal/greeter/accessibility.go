@@ -205,14 +205,14 @@ func (s *screen) a11yButton(font render.Font) *widget.Box {
 	m.content = widget.NewBox(widget.Column, th.Spacing/2, 0)
 	m.content.AddClass("lock-a11y-menu")
 	for o := range a11yOptions {
-		row := widget.NewSwitchRow(font, px, t(a11yFeatures[o].label), "", func(on bool) { s.setA11y(o, on) })
+		row := widget.NewSwitchRow(widget.TextFace{Font: font, Px: px}, t(a11yFeatures[o].label), "", func(on bool) { s.setA11y(o, on) })
 		row.SetAccessibleName(t(a11yFeatures[o].label))
 		row.Switch().SetAccessibleName(t(a11yFeatures[o].label))
 		row.SetVisible(m.available[o])
 		m.rows[o] = row
 		m.content.Append(row, false)
 	}
-	name := widget.NewLabel(font, widgets.TextPx(styling.Caption, 1), t("greeter-accessibility"), 0)
+	name := widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Caption, 1)}, t("greeter-accessibility"), 0)
 	name.AddClass("lock-power-name")
 	name.SetAlignment(render.AlignCenter)
 	col := widget.NewBox(widget.Column, th.Spacing/2, 0)

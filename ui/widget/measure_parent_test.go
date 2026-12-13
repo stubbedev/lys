@@ -6,7 +6,7 @@ func TestRemeasureBeforeArrangeSeesChanges(t *testing.T) {
 	face := testFace(t)
 	con := Size{W: 400, H: 400}
 
-	row := NewActionRow(face, 13, "Title", "")
+	row := NewActionRow(TextFace{Font: face, Px: 13}, "Title", "")
 	before := SizeWithin(row, con)
 	row.SetSubtitle("a subtitle line")
 	if after := SizeWithin(row, con); after.H <= before.H {

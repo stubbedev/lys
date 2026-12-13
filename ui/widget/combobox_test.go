@@ -129,7 +129,7 @@ func TestComboboxCheckTrailsTheOption(t *testing.T) {
 
 func newTestComboboxEntry(t *testing.T, options ...ComboboxOption[string]) (*ComboboxEntry, *fakeSurfaceHost) {
 	t.Helper()
-	c := NewComboboxEntry(goldenFace(t), 14, options...)
+	c := NewComboboxEntry(TextFace{Font: goldenFace(t), Px: 14}, options...)
 	host := &fakeSurfaceHost{}
 	SetSurfaceHost(c, host)
 	arrangeTree(t, c, 300, 40)
@@ -351,7 +351,7 @@ func TestComboboxEntryDisabledStaysClosed(t *testing.T) {
 
 func TestAComboboxEntrysEmptyValueReadsAsTextNotAsAHint(t *testing.T) {
 	loadCSS(t, `entry { background-color: #000000; } entry > text { color: #ff0000; } entry > text > placeholder { color: #00ff00; }`)
-	c := NewComboboxEntry(entryFace(t), 14)
+	c := NewComboboxEntry(TextFace{Font: entryFace(t), Px: 14})
 	c.SetEmpty("Default")
 	data, stride, sz := entryShot(t, c.Entry())
 	if _, n := inked(data, stride, sz, render.RGB(0xff, 0, 0)); n == 0 {
@@ -399,8 +399,8 @@ func TestAComboboxEntryEndsInADropdownsChevronAtADropdownsInsets(t *testing.T) {
 		wd.Arrange(render.Rect{W: w, H: h})
 		return paintTree(wd, w, h)
 	}
-	dd := NewDropdown(face, 14, []string{"Apple"}, 0)
-	c := NewComboboxEntry(face, 14)
+	dd := NewDropdown(TextFace{Font: face, Px: 14}, []string{"Apple"}, 0)
+	c := NewComboboxEntry(TextFace{Font: face, Px: 14})
 	c.Entry().SetText("Apple")
 	ddShot, cShot := shot(dd), shot(c.Entry())
 	ddText, _ := inkSpan(ddShot, w, h, 0, w/2)

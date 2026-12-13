@@ -107,7 +107,7 @@ func TestEntryPaintsCaretBeforePlaceholder(t *testing.T) {
 	}{{"normal", EchoNormal}, {"password", EchoPassword}} {
 		for _, d := range placeholderCaretDirs {
 			t.Run(echo.name+"/"+d.name, func(t *testing.T) {
-				e := NewEntry(testFace(t), 14, render.RGB(0xff, 0xff, 0xff))
+				e := NewEntry(TextFace{Font: testFace(t), Px: 14}, render.RGB(0xff, 0xff, 0xff))
 				e.SetEcho(echo.echo)
 				e.SetDirection(d.dir)
 				e.SetPlaceholder("Password")
@@ -125,7 +125,7 @@ func TestEntryPaintsCaretBeforePlaceholder(t *testing.T) {
 func TestTextAreaPaintsCaretBeforePlaceholder(t *testing.T) {
 	for _, d := range placeholderCaretDirs {
 		t.Run(d.name, func(t *testing.T) {
-			ta := NewTextArea(testFace(t), 14, render.RGB(0xff, 0xff, 0xff))
+			ta := NewTextArea(TextFace{Font: testFace(t), Px: 14}, render.RGB(0xff, 0xff, 0xff))
 			ta.SetDirection(d.dir)
 			ta.SetPlaceholder("Message")
 			assertPlaceholderCaret(t, placeholderCaretField{ta, ta.caretRect})

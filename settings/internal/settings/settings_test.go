@@ -865,7 +865,7 @@ type popoverHost struct {
 	closed int
 }
 
-func (h *popoverHost) OpenMenu(_ widget.Boundser, _ render.Font, _ float64, items []widget.MenuItem, _ widget.MenuOptions) {
+func (h *popoverHost) OpenMenu(_ widget.Boundser, _ widget.TextFace, items []widget.MenuItem, _ widget.MenuOptions) {
 	h.menus = append(h.menus, items)
 }
 
@@ -2479,7 +2479,7 @@ func TestColorEditorShowsItsColor(t *testing.T) {
 func TestPickerPopoverGap(t *testing.T) {
 	anchor := widget.NewBox(widget.Row, 0, 0)
 	content := widget.NewBox(widget.Column, 0, 0)
-	focus := widget.NewEntry(treetest.Font(t), 14, 0)
+	focus := widget.NewEntry(widget.TextFace{Font: treetest.Font(t), Px: 14}, 0)
 	content.Append(focus, false)
 	pc := pickerPopoverConfig(anchor, content, focus)
 	if pc.Gap != widget.PopoverGap || pc.Anchor != widget.Boundser(anchor) || pc.Content != widget.Widget(content) || pc.Focus != widget.Widget(focus) {

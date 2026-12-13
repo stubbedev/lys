@@ -245,7 +245,7 @@ func recorderDropdown(ctx ModuleContext) widget.Widget {
 	v.status = widget.NewBox(widget.Row, th.Spacing, 0)
 	v.status.AddClass("recorder-status")
 	v.statusDot = statusDot("recorder-status-dot")
-	v.time = widget.NewLabel(font, px, "", 0)
+	v.time = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	v.time.AddClass("recorder-status-time", css.Heading, css.Numeric)
 	v.status.AppendAligned(v.statusDot, false, widget.AlignCenter)
 	v.status.AppendAligned(v.time, false, widget.AlignCenter)
@@ -292,12 +292,12 @@ func recorderDropdown(ctx ModuleContext) widget.Widget {
 	replayCard.AddClass("recorder-card")
 	replay.Append(v.switchRow(i18n.T("dropdown-recorder-replay"), cfg.Replay.Enable, recorderPathReplay, nil))
 	memory := v.row(i18n.T("dropdown-recorder-replay-memory"))
-	v.replayMemory = widget.NewLabel(font, px, "", 0)
+	v.replayMemory = widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0)
 	v.replayMemory.AddClass("recorder-replay-memory", css.Numeric)
 	memory.AddAction(v.replayMemory)
 	replay.Append(memory)
 	content.Append(dropdownGroup(v.sectionHeader("ld-history-symbolic", i18n.T("dropdown-recorder-section-replay")), replayCard), false)
-	v.replaySave = dropdownButton(widget.NewButtonContent(font, px, "ld-history-symbolic", i18n.T("dropdown-recorder-replay-save")), v.saveReplay, "recorder-replay-save-button")
+	v.replaySave = dropdownButton(widget.NewButtonContent(widget.TextFace{Font: font, Px: px}, "ld-history-symbolic", i18n.T("dropdown-recorder-replay-save")), v.saveReplay, "recorder-replay-save-button")
 	content.Append(v.replaySave, false)
 	v.failure = writeAlert(font, "recorder-error")
 	content.Append(v.failure, false)
@@ -320,7 +320,7 @@ func (v *recorderView) positionPicker() *widget.Box {
 func (v *recorderView) controls() widget.Widget {
 	row := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 	row.AddClass("recorder-controls")
-	v.recordFace = widget.NewButtonContent(v.font, v.px, "ld-circle-dot-symbolic", "")
+	v.recordFace = widget.NewButtonContent(widget.TextFace{Font: v.font, Px: v.px}, "ld-circle-dot-symbolic", "")
 	v.record = dropdownButton(v.recordFace, func() {
 		if v.ctx.Recorder != nil {
 			v.ctx.Recorder.Toggle()
@@ -417,7 +417,7 @@ func (p *captureDevicePicker) setOn(on bool) {
 // picker is a device selector writing the chosen id; choices reads the
 // list current at selection time.
 func (v *recorderView) picker(list []devicechoice.DeviceChoice, saved, path string, choices func() []devicechoice.DeviceChoice) *widget.Dropdown {
-	d := widget.NewDropdown(v.font, v.px, devicechoice.ChoiceLabels(list), devicechoice.ChoiceIndex(list, saved))
+	d := widget.NewDropdown(widget.TextFace{Font: v.font, Px: v.px}, devicechoice.ChoiceLabels(list), devicechoice.ChoiceIndex(list, saved))
 	shown := d.Selected()
 	d.OnSelect = func(i int) {
 		if v.reverting {

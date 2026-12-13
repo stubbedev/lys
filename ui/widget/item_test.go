@@ -23,7 +23,7 @@ func TestGoldenItemButtonGroup(t *testing.T) {
 			SetTheme(tc.th)
 			defer SetTheme(nil)
 			button := func(text string) *Button {
-				b := NewButton(NewLabel(face, 14, text, 0), 0, 0)
+				b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, text, 0), 0, 0)
 				b.AddClass(css.Outline)
 				return b
 			}
@@ -110,7 +110,7 @@ func TestItemLive(t *testing.T) {
 	}
 	fired := 0
 	it.SetOnActivate(func() { fired++ })
-	action := NewButton(NewLabel(face, 14, "Forget", 0), 0, 0)
+	action := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Forget", 0), 0, 0)
 	clicked := 0
 	action.OnClick = func() { clicked++ }
 	it.AddAction(action)
@@ -141,7 +141,7 @@ func TestAnItemsDecorativeActionActivatesIt(t *testing.T) {
 	it := NewItem(face, "Output", "")
 	activations, clicks := 0, 0
 	it.SetOnActivate(func() { activations++ })
-	button := NewButton(NewLabel(face, 14, "Mute", 0), 0, 0)
+	button := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Mute", 0), 0, 0)
 	button.OnClick = func() { clicks++ }
 	chevron := NewThemeIcon("ld-chevron-right-symbolic", 16)
 	it.AddAction(button)
@@ -262,7 +262,7 @@ func TestCompositeTextFollowsTheRootSize(t *testing.T) {
 func TestItemEllipsize(t *testing.T) {
 	face := goldenFace(t)
 	it := NewItem(face, "WH-1000XM4-WIRELESS-NOISE-CANCELLING", "00:1B:66:A2:5C:3F:00:1B:66:A2")
-	it.AddAction(NewButton(NewLabel(face, 14, "Connect", 0), 0, 0))
+	it.AddAction(NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Connect", 0), 0, 0))
 	wrapped := minWidth(it)
 	it.SetEllipsize(true)
 	if got := minWidth(it); got >= wrapped {
@@ -320,12 +320,12 @@ func layOutItems(g Widget, w int) {
 // under the text instead of the column.
 func TestItemGroupControlsShareOneColumn(t *testing.T) {
 	face := chromeFace(t)
-	short := NewDropdown(face, 14, []string{"On"}, 0)
-	long := NewDropdown(face, 14, []string{"Inherit (default)", "A much longer choice than the rest"}, 0)
-	empty := NewDropdown(face, 14, nil, 0)
-	spin := NewSpinButton(face, 14, 0, 0, 10, 1, 0)
+	short := NewDropdown(TextFace{Font: face, Px: 14}, []string{"On"}, 0)
+	long := NewDropdown(TextFace{Font: face, Px: 14}, []string{"Inherit (default)", "A much longer choice than the rest"}, 0)
+	empty := NewDropdown(TextFace{Font: face, Px: 14}, nil, 0)
+	spin := NewSpinButton(TextFace{Font: face, Px: 14}, 0, 0, 10, 1, 0)
 	sw := NewSwitch(false)
-	wide := NewEntry(face, 14, 0)
+	wide := NewEntry(TextFace{Font: face, Px: 14}, 0)
 	g := NewItemGroup()
 	var items []*Item
 	for i, c := range []struct {
@@ -334,7 +334,7 @@ func TestItemGroupControlsShareOneColumn(t *testing.T) {
 	}{{short, ItemControlColumn}, {long, ItemControlColumn}, {empty, ItemControlColumn}, {spin, ItemControlColumn}, {sw, ItemControlNatural}, {wide, ItemControlWide}} {
 		it := NewItem(face, "Setting", "")
 		if i == 1 {
-			it.AddAction(NewButton(NewLabel(face, 14, "Reset", 0), 0, 0))
+			it.AddAction(NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Reset", 0), 0, 0))
 		}
 		it.SetControl(c.w, c.fit)
 		g.Append(it)
@@ -365,10 +365,10 @@ func TestItemGroupControlsShareOneColumn(t *testing.T) {
 // row's end.
 func TestItemTrailingActionsSitOutsideTheColumn(t *testing.T) {
 	face := chromeFace(t)
-	plain := NewEntry(face, 14, 0)
-	revealed := NewEntry(face, 14, 0)
+	plain := NewEntry(TextFace{Font: face, Px: 14}, 0)
+	revealed := NewEntry(TextFace{Font: face, Px: 14}, 0)
 	sw := NewSwitch(false)
-	reveal := NewButton(NewLabel(face, 14, "Show", 0), 0, 0)
+	reveal := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Show", 0), 0, 0)
 	g := NewItemGroup()
 	a, b, c := NewItem(face, "Password", ""), NewItem(face, "Confirm", ""), NewItem(face, "Remember", "")
 	a.SetControl(revealed, ItemControlColumn)
@@ -408,15 +408,15 @@ func TestItemTrailingActionsSitOutsideTheColumn(t *testing.T) {
 // and an item leaving its group leaves the group's column too.
 func TestItemColumnFloorsAndFollowsItsGroup(t *testing.T) {
 	face := chromeFace(t)
-	empty := NewDropdown(face, 14, nil, 0)
+	empty := NewDropdown(TextFace{Font: face, Px: 14}, nil, 0)
 	alone := NewItem(face, "Device", "")
 	alone.SetControl(empty, ItemControlColumn)
 	layOutItems(alone, 600)
 	if w := empty.Bounds().W; w != ItemColumnWidth {
 		t.Errorf("a lone empty dropdown is %dpx wide, want the column's %d", w, ItemColumnWidth)
 	}
-	small := NewDropdown(face, 14, nil, 0)
-	big := NewDropdown(face, 14, []string{"A choice far wider than the narrowest column is"}, 0)
+	small := NewDropdown(TextFace{Font: face, Px: 14}, nil, 0)
+	big := NewDropdown(TextFace{Font: face, Px: 14}, []string{"A choice far wider than the narrowest column is"}, 0)
 	g := NewItemGroup()
 	a, b := NewItem(face, "A", ""), NewItem(face, "B", "")
 	a.SetControl(small, ItemControlColumn)
@@ -443,7 +443,7 @@ func TestItemLinesCapTheDescription(t *testing.T) {
 	rows := func(it *Item) int {
 		layOutItems(it, 360)
 		row := it.desc.Measure(Column, it.desc.Bounds().W).Nat
-		one := NewLabel(face, 14, "x", 0).Measure(Column, Unknown).Nat
+		one := NewLabel(TextFace{Font: face, Px: 14}, "x", 0).Measure(Column, Unknown).Nat
 		return (row + one/2) / one
 	}
 	capped := NewItem(face, "Title", text)
@@ -474,7 +474,7 @@ func TestItemLinesCapTheDescription(t *testing.T) {
 func TestItemValuesShareOneWidthAcrossTheirGroup(t *testing.T) {
 	face := chromeFace(t)
 	reading := func(text string) (*ItemValue, *Slider, *Box) {
-		v := NewItemValue(NewLabel(face, 14, text, 0))
+		v := NewItemValue(NewLabel(TextFace{Font: face, Px: 14}, text, 0))
 		s := NewSlider(0, 1, 0, 0)
 		b := NewBox(Row, 8, 0)
 		b.Append(s, false)
@@ -497,7 +497,7 @@ func TestItemValuesShareOneWidthAcrossTheirGroup(t *testing.T) {
 		items = append(items, it)
 	}
 	layOutItems(g, 700)
-	want := SizeWithin(NewLabel(face, 14, "1000 ms", 0), Size{W: 700, H: 100}).W
+	want := SizeWithin(NewLabel(TextFace{Font: face, Px: 14}, "1000 ms", 0), Size{W: 700, H: 100}).W
 	for name, v := range map[string]*ItemValue{"2": short, "1000 ms": long, "5": pairA, "50": pairB} {
 		if w := v.Bounds().W; w != want {
 			t.Errorf("the reading %s is %dpx wide, want the widest reading's %d", name, w, want)
@@ -510,18 +510,18 @@ func TestItemValuesShareOneWidthAcrossTheirGroup(t *testing.T) {
 
 	loose, _, looseCtl := reading("2")
 	layOutItems(looseCtl, 400)
-	if w, own := loose.Bounds().W, SizeWithin(NewLabel(face, 14, "2", 0), Size{W: 400, H: 100}).W; w != own {
+	if w, own := loose.Bounds().W, SizeWithin(NewLabel(TextFace{Font: face, Px: 14}, "2", 0), Size{W: 400, H: 100}).W; w != own {
 		t.Errorf("a reading outside an item is %dpx wide, want its own %d", w, own)
 	}
 
 	g.Remove(items[1])
 	layOutItems(g, 700)
-	if w, two := short.Bounds().W, SizeWithin(NewLabel(face, 14, "50", 0), Size{W: 700, H: 100}).W; w != two {
+	if w, two := short.Bounds().W, SizeWithin(NewLabel(TextFace{Font: face, Px: 14}, "50", 0), Size{W: 700, H: 100}).W; w != two {
 		t.Errorf("after the widest reading's row left, a reading is %dpx wide, want the widest left's %d", w, two)
 	}
 	items[0].SetControl(nil, ItemControlNatural)
 	layOutItems(g, 700)
-	if w, own := pairA.Bounds().W, SizeWithin(NewLabel(face, 14, "50", 0), Size{W: 700, H: 100}).W; w != own {
+	if w, own := pairA.Bounds().W, SizeWithin(NewLabel(TextFace{Font: face, Px: 14}, "50", 0), Size{W: 700, H: 100}).W; w != own {
 		t.Errorf("after a control left, the pair's reading is %dpx wide, want %d", w, own)
 	}
 }
@@ -536,7 +536,7 @@ func TestAnItemsDetailLeavesItsMediaAndActionsBesideTheHead(t *testing.T) {
 	it.SetMedia(icon, MediaTile)
 	action := NewSpacer(24, 24)
 	it.AddAction(action)
-	detail := NewLabel(face, 14, "line one\nline two\nline three\nline four", 0)
+	detail := NewLabel(TextFace{Font: face, Px: 14}, "line one\nline two\nline three\nline four", 0)
 	detail.SetVisible(false)
 	it.AddDetail(detail)
 	lay := func() (media, act render.Rect) {
@@ -575,7 +575,7 @@ func TestAnItemsTextWrapsPretty(t *testing.T) {
 func TestItemGroupsSharingWidthsLineUpAcrossCards(t *testing.T) {
 	face := chromeFace(t)
 	card := func(text string, title string) (*ItemGroup, *ItemValue, *Slider) {
-		v := NewItemValue(NewLabel(face, 14, text, 0))
+		v := NewItemValue(NewLabel(TextFace{Font: face, Px: 14}, text, 0))
 		s := NewSlider(0, 1, 0, 0)
 		b := NewBox(Row, 8, 0)
 		b.Append(s, true)
@@ -596,7 +596,7 @@ func TestItemGroupsSharingWidthsLineUpAcrossCards(t *testing.T) {
 	if shortTrack.Bounds().X != longTrack.Bounds().X {
 		t.Errorf("shared: tracks start at x %d and %d, want one x", shortTrack.Bounds().X, longTrack.Bounds().X)
 	}
-	own := SizeWithin(NewLabel(face, 14, "42 px", 0), Size{W: 700, H: 100}).W
+	own := SizeWithin(NewLabel(TextFace{Font: face, Px: 14}, "42 px", 0), Size{W: 700, H: 100}).W
 	if short.Bounds().W != own || short.Bounds().W >= long.Bounds().W {
 		t.Errorf("shared: readings %d and %dpx wide, want the short one its own %d", short.Bounds().W, long.Bounds().W, own)
 	}
@@ -654,7 +654,7 @@ func TestAnItemsDescriptionRunsUnderItsActions(t *testing.T) {
 
 	bare := NewItem(face, "Window rules", itemLongDescription)
 	layOutItems(bare, w)
-	plain := NewLabel(face, 14, itemLongDescription, 0)
+	plain := NewLabel(TextFace{Font: face, Px: 14}, itemLongDescription, 0)
 	plain.SetWrap(true)
 	plain.SetPrettyWrap(true)
 	if got, want := bare.desc.wrapped(float64(bare.desc.Bounds().W)), plain.wrapped(float64(bare.desc.Bounds().W)); !slices.Equal(got, want) {
@@ -708,7 +708,7 @@ func TestATitleBadgeDoesNotGrowItsItem(t *testing.T) {
 // row's end (#403).
 func TestAnItemWrapsAControlThatWouldCutItsTitle(t *testing.T) {
 	face := testFace(t)
-	segment := func(text string) Widget { return NewLabel(face, 14, text, 0) }
+	segment := func(text string) Widget { return NewLabel(TextFace{Font: face, Px: 14}, text, 0) }
 	whole := func(l *Label) int { return SizeWithin(l, Size{W: 1 << 20, H: 1 << 20}).W }
 	for _, titleRows := range []int{0, 1} {
 		lay := func(width int) (*Item, *ToggleGroup) {

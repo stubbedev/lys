@@ -1,8 +1,6 @@
 package document
 
 import (
-	"github.com/stubbedev/lys/lib/render"
-
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -36,10 +34,10 @@ type View struct {
 	page   *page
 }
 
-// New is a view showing nothing, its text in font at px and its parts
+// New is a view showing nothing, its text in tf and its parts
 // styled under class.
-func New(font render.Font, px float64, class string) *View {
-	v := &View{page: newPage(font, px, class)}
+func New(tf widget.TextFace, class string) *View {
+	v := &View{page: newPage(tf, class)}
 	v.column = widget.NewBox(widget.Column, 0, 0)
 	v.column.Append(v.page, true)
 	v.scroll = widget.NewScroll(v.column)

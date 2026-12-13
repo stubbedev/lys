@@ -17,16 +17,16 @@ func varTree(t *testing.T, rows int) (root *Box, readers, inheritors, plain []*L
 	root.AddClass("col")
 	for i := range rows {
 		row := NewBox(Row, 4, 0)
-		p := NewLabel(face, 14, "Option "+strconv.Itoa(i), 0)
+		p := NewLabel(TextFace{Font: face, Px: 14}, "Option "+strconv.Itoa(i), 0)
 		p.AddClass("plain")
-		r := NewLabel(face, 14, "accent", 0)
+		r := NewLabel(TextFace{Font: face, Px: 14}, "accent", 0)
 		r.AddClass("reads")
 		row.Append(p, false)
 		row.Append(r, false)
 		if i%4 == 0 {
 			tint := NewBox(Row, 0, 0)
 			tint.AddClass("tint")
-			in := NewLabel(face, 14, "inherits", 0)
+			in := NewLabel(TextFace{Font: face, Px: 14}, "inherits", 0)
 			tint.Append(in, false)
 			row.Append(tint, false)
 			inheritors = append(inheritors, in)
@@ -78,7 +78,7 @@ func TestAVariableOnlyChangeRestylesOnlyWhatReadsIt(t *testing.T) {
 	if l := readers[len(readers)-1]; l.style(l).Color != green {
 		t.Error("a hidden row shown after the change kept the old accent")
 	}
-	added := NewLabel(testFace(t), 14, "late", 0)
+	added := NewLabel(TextFace{Font: testFace(t), Px: 14}, "late", 0)
 	added.AddClass("reads")
 	root.Append(added, false)
 	relaidOut(root, 600, rows*24+24)
@@ -109,7 +109,7 @@ func TestAnAccentChangeRestylesOnlyTheAccentsReaders(t *testing.T) {
 	t.Cleanup(func() { SetTheme(prev) })
 	const rows = 30
 	root, readers, _, _, _ := varTree(t, rows)
-	system := NewLabel(testFace(t), 14, "highlighted", 0)
+	system := NewLabel(TextFace{Font: testFace(t), Px: 14}, "highlighted", 0)
 	system.AddClass("system")
 	root.Append(system, false)
 	arrangeTree(t, root, 600, rows*24)

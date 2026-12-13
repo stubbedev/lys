@@ -247,7 +247,7 @@ func (c *Browser) newUnlockRow() *unlockRow {
 	u.box.AddClass("file-chooser-unlock")
 	u.title = c.Label("", "file-chooser-unlock-title", css.Caption)
 	u.title.SetWrap(true)
-	u.entry = widget.NewEntry(c.d.Font, widgets.TextPx(styling.Body, 1), 0)
+	u.entry = widget.NewEntry(widget.TextFace{Font: c.d.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
 	u.entry.AddClass("file-chooser-passphrase")
 	u.entry.SetEcho(widget.EchoPassword)
 	u.entry.SetPlaceholder(i18n.T("file-chooser-placeholder-passphrase"))

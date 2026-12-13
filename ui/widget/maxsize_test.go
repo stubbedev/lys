@@ -19,7 +19,7 @@ func (s *spill) Paint(cv *render.Canvas) {
 // under fill alignment and moving under center.
 func TestMaximumSizeCapsMeasureAndSlot(t *testing.T) {
 	face := goldenFace(t)
-	label := NewLabel(face, 14, strings.Repeat("wide ", 40), 0)
+	label := NewLabel(TextFace{Font: face, Px: 14}, strings.Repeat("wide ", 40), 0)
 	label.SetMaximumSize(50, 0)
 	if sz := SizeWithinAsChild(label, Size{W: 600, H: 100}); sz.W != 50 {
 		t.Errorf("measured %d wide, want the 50 cap", sz.W)

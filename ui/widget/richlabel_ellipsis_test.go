@@ -33,7 +33,7 @@ func TestRichLabelEllipsize(t *testing.T) {
 		{EllipsizeStart, "…", "everyone"},
 		{EllipsizeMiddle, "Fir", "one"},
 	} {
-		l := NewRichLabel(face, 13, markup, white)
+		l := NewRichLabel(TextFace{Font: face, Px: 13}, markup, white)
 		natural := SizeWithin(l, Size{W: 2000, H: 100})
 		l.SetEllipsize(tc.mode)
 		if got := SizeWithin(l, Size{W: 2000, H: 100}); got != natural {
@@ -58,7 +58,7 @@ func TestRichLabelEllipsize(t *testing.T) {
 	}
 
 	// The end ellipsis inside a bold run is bold.
-	l := NewRichLabel(face, 13, "<b>bold bold bold bold</b>", white)
+	l := NewRichLabel(TextFace{Font: face, Px: 13}, "<b>bold bold bold bold</b>", white)
 	l.SetEllipsize(EllipsizeEnd)
 	n := SizeWithin(l, Size{W: 2000, H: 100})
 	l.Arrange(render.Rect{W: n.W / 2, H: n.H})
@@ -67,7 +67,7 @@ func TestRichLabelEllipsize(t *testing.T) {
 	}
 
 	// Truncation off: the line overflows whole.
-	off := NewRichLabel(face, 13, markup, white)
+	off := NewRichLabel(TextFace{Font: face, Px: 13}, markup, white)
 	m := SizeWithin(off, Size{W: 2000, H: 100})
 	off.Arrange(render.Rect{W: m.W / 2, H: m.H})
 	if strings.Contains(shapedText(off), "…") {

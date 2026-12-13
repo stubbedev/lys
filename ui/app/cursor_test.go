@@ -145,7 +145,7 @@ func TestCursorForCSS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fixture face: %v", err)
 	}
-	e := widget.NewEntry(face, 14, render.RGB(255, 255, 255))
+	e := widget.NewEntry(widget.TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	if got := widget.HoverCursor(e); got != "xterm" {
 		t.Fatalf("entry cursor = %q, want its own xterm", got)
 	}

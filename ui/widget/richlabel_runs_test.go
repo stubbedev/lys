@@ -14,8 +14,8 @@ func TestRichLabelShowsRunsAsGiven(t *testing.T) {
 	face := testFace(t)
 	con := Size{W: 500, H: 100}
 	white := render.RGB(255, 255, 255)
-	parsed := NewRichLabel(face, richPx, `see <a href="https://example.com">here</a>`, white)
-	given := NewRichLabel(face, richPx, "", white)
+	parsed := NewRichLabel(TextFace{Font: face, Px: richPx}, `see <a href="https://example.com">here</a>`, white)
+	given := NewRichLabel(TextFace{Font: face, Px: richPx}, "", white)
 	runs, _ := ParseMarkup(`see <a href="https://example.com">here</a>`)
 	given.SetRuns(runs)
 	if given.Text() != parsed.Text() || given.Markup() != "" || SizeWithin(given, con) != SizeWithin(parsed, con) {

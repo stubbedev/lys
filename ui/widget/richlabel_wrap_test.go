@@ -12,7 +12,7 @@ import (
 // lays the rows out, and paint draws every row (smoke-checked through
 // the laid-out rows).
 func TestRichLabelWrap(t *testing.T) {
-	l := NewRichLabel(entryFace(t), 14, "the quick brown fox jumps over the lazy dog", 0)
+	l := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, "the quick brown fox jumps over the lazy dog", 0)
 	one := SizeWithin(l, Size{W: 600, H: 400})
 	l.SetWrap(true)
 	if !l.Wrap() {
@@ -55,7 +55,7 @@ func TestRichLabelWrap(t *testing.T) {
 
 // maxLines caps the rows and ellipsizes the merged last row.
 func TestRichLabelWrapMaxLines(t *testing.T) {
-	l := NewRichLabel(entryFace(t), 14, "one two three four five six seven eight nine ten", 0)
+	l := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, "one two three four five six seven eight nine ten", 0)
 	l.SetWrap(true)
 	l.SetEllipsize(EllipsizeEnd)
 	l.SetMaxLines(2)
@@ -79,7 +79,7 @@ func TestRichLabelWrapMaxLines(t *testing.T) {
 // Styling survives the wrap: a bold word carries its variant face onto
 // whichever row it lands.
 func TestRichLabelWrapKeepsStyles(t *testing.T) {
-	l := NewRichLabel(entryFace(t), 14, "plain <b>boldword</b> plain plain plain", 0)
+	l := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, "plain <b>boldword</b> plain plain plain", 0)
 	l.SetWrap(true)
 	sz := SizeWithin(l, Size{W: 90, H: 400})
 	arrangeTree(t, l, 90, sz.H)
@@ -100,7 +100,7 @@ func TestRichLabelWrapKeepsStyles(t *testing.T) {
 // wrapping text asks for its widest row wrapped at the cap, over more
 // rows; a short text keeps its own width; 0 removes the cap.
 func TestRichLabelMaxWidthChars(t *testing.T) {
-	long := NewRichLabel(entryFace(t), 14, "the quick brown fox jumps over the lazy dog again and again", 0)
+	long := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, "the quick brown fox jumps over the lazy dog again and again", 0)
 	long.SetWrap(true)
 	wide := SizeWithin(long, Size{W: 2000, H: 400})
 	long.SetMaxWidthChars(12)
@@ -116,7 +116,7 @@ func TestRichLabelMaxWidthChars(t *testing.T) {
 		t.Errorf("after clearing %v, want the free %v", got, wide)
 	}
 
-	short := NewRichLabel(entryFace(t), 14, "hi", 0)
+	short := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, "hi", 0)
 	bare := SizeWithin(short, Size{W: 400, H: 40}).W
 	short.SetMaxWidthChars(24)
 	if got := SizeWithin(short, Size{W: 400, H: 40}).W; got != bare {
@@ -125,7 +125,7 @@ func TestRichLabelMaxWidthChars(t *testing.T) {
 
 	// GTK's max-width-chars sizes a label that can narrow: a line that
 	// neither wraps nor ellipsizes keeps its width.
-	line := NewRichLabel(entryFace(t), 14, "a single line that runs past the cap", 0)
+	line := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, "a single line that runs past the cap", 0)
 	free := SizeWithin(line, Size{W: 2000, H: 40}).W
 	line.SetMaxWidthChars(6)
 	if got := SizeWithin(line, Size{W: 2000, H: 40}).W; got != free {
@@ -144,7 +144,7 @@ func TestRichLabelPaintsTheCascadeColor(t *testing.T) {
 	paint := func(color render.Color) bool {
 		root := NewBox(Column, 0, 0)
 		attachSheet(t, root, NewStylesheet(".body { color: #10c020; }", StylePriorityUser))
-		l := NewRichLabel(entryFace(t), 14, "inked text", color)
+		l := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, "inked text", color)
 		l.AddClass("body")
 		root.Append(l, false)
 		SetStyleRoot(root)
@@ -177,7 +177,7 @@ func TestRichLabelPaintsTheCascadeColor(t *testing.T) {
 // no row runs past the width.
 func TestRichLabelWrapsALongWordPerRow(t *testing.T) {
 	word := strings.Repeat("x", 2000)
-	l := NewRichLabel(entryFace(t), 14, "ab "+word+" cd", 0)
+	l := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, "ab "+word+" cd", 0)
 	l.SetWrap(true)
 	const w = 200
 	sz := SizeWithin(l, Size{W: w, H: 4000})
@@ -221,14 +221,14 @@ func TestRichLabelTakesTheCascadeFontFamily(t *testing.T) {
 	t.Cleanup(func() { SetFaceResolver(nil) })
 	root := NewBox(Column, 0, 0)
 	attachSheet(t, root, NewStylesheet(".other { font-family: Other; }", StylePriorityUser))
-	styled := NewRichLabel(entryFace(t), 14, "Wide words <b>here</b>", 0)
+	styled := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, "Wide words <b>here</b>", 0)
 	styled.AddClass("other")
-	plain := NewRichLabel(entryFace(t), 14, "Wide words <b>here</b>", 0)
+	plain := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, "Wide words <b>here</b>", 0)
 	root.Append(styled, false)
 	root.Append(plain, false)
 	SetStyleRoot(root)
 	SizeWithin(root, Size{W: 600, H: 100})
-	want := NewRichLabel(other, 14, "Wide words <b>here</b>", 0)
+	want := NewRichLabel(TextFace{Font: other, Px: 14}, "Wide words <b>here</b>", 0)
 	if got, w := styled.Measure(Row, -1).Nat, want.Measure(Row, -1).Nat; got != w {
 		t.Errorf("the styled label is %dpx wide, the family's own %dpx", got, w)
 	}

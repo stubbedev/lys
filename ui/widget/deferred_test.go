@@ -33,7 +33,7 @@ func newDeferredPage(t *testing.T, n int, lazy, hosted bool) (*lazyPage, *deferr
 		row := p.col.AppendDeferred(func() Widget {
 			d.built++
 			b := NewBox(Row, 0, 2)
-			b.Append(NewLabel(face, 14, fmt.Sprintf("row %d", i), 0), true)
+			b.Append(NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d", i), 0), true)
 			return b
 		})
 		d.places = append(d.places, row)
@@ -128,7 +128,7 @@ func TestMeasuringAPlaceBuildsNothing(t *testing.T) {
 	built := 0
 	d := NewDeferred(func() Widget {
 		built++
-		return NewLabel(entryFace(t), 14, "row", 0)
+		return NewLabel(TextFace{Font: entryFace(t), Px: 14}, "row", 0)
 	})
 	for _, axis := range []Axis{Row, Column} {
 		for _, forSize := range []int{Unknown, 0, 100, lazyW} {
@@ -222,7 +222,7 @@ func trackPage(t *testing.T, n int, lazy bool) (*lazyPage, []*Slider) {
 			s := NewSlider(0, 1, 0, 0)
 			b := NewBox(Row, 8, 0)
 			b.Append(s, true)
-			b.Append(NewItemValue(NewLabel(face, 14, fmt.Sprintf("%d ms", i), 0)), false)
+			b.Append(NewItemValue(NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("%d ms", i), 0)), false)
 			it := NewItem(face, "A setting whose title runs on a while", "")
 			it.SetControl(b, ItemControlColumn)
 			tracks[i] = s
@@ -258,11 +258,11 @@ func TestADeferredPlaceStylesWhatItBuildsOnce(t *testing.T) {
 	p.col.AppendDeferred(func() Widget {
 		part := NewBox(Column, 4, 0)
 		for _, text := range []string{"a", "a longer label", "mid label"} {
-			l := NewLabel(face, 14, text, 0)
+			l := NewLabel(TextFace{Font: face, Px: 14}, text, 0)
 			labels = append(labels, l)
 			row := NewBox(Row, 8, 0)
 			row.Append(widths.Add(l), false)
-			row.Append(NewLabel(face, 14, "value", 0), true)
+			row.Append(NewLabel(TextFace{Font: face, Px: 14}, "value", 0), true)
 			part.Append(row, false)
 		}
 		return part

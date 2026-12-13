@@ -64,7 +64,7 @@ func BenchmarkShowcasePaint(b *testing.B) {
 // the rasterization.
 func BenchmarkEntryPaint(b *testing.B) {
 	face := entryFace(b)
-	e := NewEntry(face, 14, Current().Text)
+	e := NewEntry(TextFace{Font: face, Px: 14}, Current().Text)
 	e.SetText("the quick brown fox jumps over the lazy dog")
 	e.MoveHome()
 	w, h := 320, 32

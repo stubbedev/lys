@@ -13,7 +13,7 @@ import (
 // whose tree a fake surface host serves.
 func newDropdown(t *testing.T, items ...string) (*Dropdown, *fakeSurfaceHost) {
 	t.Helper()
-	return hostDropdown(t, NewDropdown(entryFace(t), 14, items, 0))
+	return hostDropdown(t, NewDropdown(TextFace{Font: entryFace(t), Px: 14}, items, 0))
 }
 
 // hostDropdown attaches a fake surface host to dd and arranges it at
@@ -305,7 +305,7 @@ func TestDropdownOf(t *testing.T) {
 		{Label: "Dark", Value: "dark"},
 		{Label: "System", Value: "system"},
 	}
-	typed := NewDropdownOf(entryFace(t), 14, items, 0)
+	typed := NewDropdownOf(TextFace{Font: entryFace(t), Px: 14}, items, 0)
 	dd, host := hostDropdown(t, typed.Dropdown)
 
 	if got := typed.Value(); got != "light" {
@@ -389,7 +389,7 @@ func TestDropdownDamage(t *testing.T) {
 
 func TestDropdownPaintAndRole(t *testing.T) {
 	t.Run("dropdown with an empty item list paints and stays closed", func(t *testing.T) {
-		dd, host := hostDropdown(t, NewDropdown(entryFace(t), 14, nil, 0))
+		dd, host := hostDropdown(t, NewDropdown(TextFace{Font: entryFace(t), Px: 14}, nil, 0))
 		sz := dd.Bounds()
 		if sz.W <= 0 || sz.H <= 0 {
 			t.Fatalf("empty measure = %v", sz)
@@ -471,7 +471,7 @@ func TestDropdownRows(t *testing.T) {
 		{Label: "Greys", Header: true},
 		{Label: "Black"},
 	}
-	d, host := hostDropdown(t, NewDropdownRows(testFace(t), 13, rows, 0))
+	d, host := hostDropdown(t, NewDropdownRows(TextFace{Font: testFace(t), Px: 13}, rows, 0))
 	if d.Selected() != 1 {
 		t.Fatalf("selected %d, want the first row after the header", d.Selected())
 	}
@@ -526,7 +526,7 @@ func TestDropdownRows(t *testing.T) {
 	if d.iconSlot() <= dropdownIconGap {
 		t.Errorf("icon slot %d, want the icon width plus the gap", d.iconSlot())
 	}
-	only, onlyHost := hostDropdown(t, NewDropdownRows(testFace(t), 13, []DropdownRow{{Label: "h", Header: true}}, 0))
+	only, onlyHost := hostDropdown(t, NewDropdownRows(TextFace{Font: testFace(t), Px: 13}, []DropdownRow{{Label: "h", Header: true}}, 0))
 	if only.Selected() != -1 {
 		t.Errorf("all-header dropdown selected %d", only.Selected())
 	}
@@ -580,7 +580,7 @@ func TestDropdownSetItemsReplacesTheList(t *testing.T) {
 // box paints the face and the arrow's color the chevron strokes.
 func TestDropdownButtonAndArrowNodes(t *testing.T) {
 	loadCSS(t, `dropdown > button { background-color: #010203; border-radius: 5; } dropdown > button > arrow { color: #0a0b0c; }`)
-	d := NewDropdown(testFace(t), 13, []string{"a", "b"}, 0)
+	d := NewDropdown(TextFace{Font: testFace(t), Px: 13}, []string{"a", "b"}, 0)
 	host := NewBox(Column, 0, 0)
 	host.Append(d, false)
 	frame(t, host, 100, 60)
@@ -607,7 +607,7 @@ func TestGoldenDropdown(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			SetTheme(tc.th)
 			defer SetTheme(nil)
-			dd := NewDropdown(goldenFace(t), 14, []string{"Apple", "Banana", "Blueberry", "Grapes"}, 1)
+			dd := NewDropdown(TextFace{Font: goldenFace(t), Px: 14}, []string{"Apple", "Banana", "Blueberry", "Grapes"}, 1)
 			_, host := hostDropdown(t, dd)
 			dd.Open()
 			col := NewBox(Column, 12, 0)
@@ -623,14 +623,14 @@ func TestGoldenDropdown(t *testing.T) {
 // keeps its natural width (#321).
 func TestDropdownShrinksAndEllipsizes(t *testing.T) {
 	face := testFace(t)
-	long := NewDropdown(face, 14, []string{"Creative Live! Cam Sync 4K Analog Stereo"}, 0)
+	long := NewDropdown(TextFace{Font: face, Px: 14}, []string{"Creative Live! Cam Sync 4K Analog Stereo"}, 0)
 	it := NewItem(face, "Source", "")
 	it.AddAction(long)
 	h := SizeWithin(it, Size{W: 220, H: 200}).H
 	it.Arrange(render.Rect{W: 220, H: h})
 	content := it.line.Bounds()
 	db := long.Bounds()
-	solo := NewDropdown(face, 14, []string{"Creative Live! Cam Sync 4K Analog Stereo"}, 0)
+	solo := NewDropdown(TextFace{Font: face, Px: 14}, []string{"Creative Live! Cam Sync 4K Analog Stereo"}, 0)
 	natural := SizeWithin(solo, Size{W: 400, H: 100}).W
 	if db.X+db.W > content.X+content.W || db.W >= natural {
 		t.Fatalf("dropdown %v ends past the item's content %v (natural %d)", db, content, natural)
@@ -645,7 +645,7 @@ func TestDropdownShrinksAndEllipsizes(t *testing.T) {
 			}
 		}
 	}
-	short := NewDropdown(face, 14, []string{"Default"}, 0)
+	short := NewDropdown(TextFace{Font: face, Px: 14}, []string{"Default"}, 0)
 	row := NewBox(Row, 0, 0)
 	row.Append(short, false)
 	nat := SizeWithin(short, Size{W: 400, H: 100}).W
@@ -661,7 +661,7 @@ func TestDropdownShrinksAndEllipsizes(t *testing.T) {
 // is (#324).
 func TestADropdownsListReadsInItsSize(t *testing.T) {
 	for _, px := range []float64{12, 16} {
-		dd, host := hostDropdown(t, NewDropdown(testFace(t), px, []string{"Always show", "Only while recording"}, 0))
+		dd, host := hostDropdown(t, NewDropdown(TextFace{Font: testFace(t), Px: px}, []string{"Always show", "Only while recording"}, 0))
 		dd.Open()
 		var sizes []float64
 		walkTree(host.popovers[0], func(w Widget, _ int) {
@@ -694,7 +694,7 @@ func openedCard(t *testing.T, anchor Widget, host *fakeSurfaceHost) (card, list 
 // face's text; an item longer than the face widens the card, still
 // from that edge, and never the face (#271).
 func TestADropdownsListIsAsWideAsItsFace(t *testing.T) {
-	dd := NewDropdown(testFace(t), 14, []string{"Always show", "Only while recording"}, 0)
+	dd := NewDropdown(TextFace{Font: testFace(t), Px: 14}, []string{"Always show", "Only while recording"}, 0)
 	host := &fakeSurfaceHost{}
 	SetSurfaceHost(dd, host)
 	dd.Arrange(render.Rect{X: 10, Y: 20, W: 300, H: 36})
@@ -731,7 +731,7 @@ func TestADropdownsIconlessRowsLineUpInTheListAndTakeNoSlotOnTheFace(t *testing.
 	face := testFace(t)
 	swatch := func() Widget { return NewColorSwatch(render.RGB(0xff, 0, 0)) }
 	rows := []DropdownRow{{Label: "Auto"}, {Label: "Red", Leading: NewDropdownIcon("swatch", swatch)}, {Label: "Custom..."}}
-	dd, host := hostDropdown(t, NewDropdownRows(face, 14, rows, 0))
+	dd, host := hostDropdown(t, NewDropdownRows(TextFace{Font: face, Px: 14}, rows, 0))
 	dd.Open()
 	list := host.popovers[0]
 	arrangeTree(t, list, 300, 300)
@@ -746,7 +746,7 @@ func TestADropdownsIconlessRowsLineUpInTheListAndTakeNoSlotOnTheFace(t *testing.
 	}
 	dd.Close()
 
-	plain := NewDropdown(face, 14, []string{"Auto", "Red", "Custom..."}, 0)
+	plain := NewDropdown(TextFace{Font: face, Px: 14}, []string{"Auto", "Red", "Custom..."}, 0)
 	if got, want := SizeWithin(dd, Size{W: 400, H: 100}).W, SizeWithin(plain, Size{W: 400, H: 100}).W; got != want {
 		t.Errorf("face %dpx wide, the same labels without icons %dpx: the iconless widest row took a slot", got, want)
 	}
@@ -765,7 +765,7 @@ func TestADropdownsFaceIconIsLaidOutWhereTheDropdownArranges(t *testing.T) {
 	swatch := func(c render.Color) DropdownIcon {
 		return NewDropdownIcon("swatch", func() Widget { return NewColorSwatch(c) })
 	}
-	d := NewDropdownRows(entryFace(t), 14, []DropdownRow{
+	d := NewDropdownRows(TextFace{Font: entryFace(t), Px: 14}, []DropdownRow{
 		{Label: "Red", Leading: swatch(render.RGB(0xff, 0, 0))},
 		{Label: "Blue", Leading: swatch(render.RGB(0, 0, 0xff))},
 		{Label: "None"},
@@ -824,7 +824,7 @@ func TestADropdownsFaceIconIsLaidOutWhereTheDropdownArranges(t *testing.T) {
 // widest's when that is selected, and never under the least width with
 // nothing selected.
 func TestDropdownSelectionWidthFollowsTheSelection(t *testing.T) {
-	d := NewDropdown(entryFace(t), 14, []string{"Off", "Suspend, then hibernate if possible"}, 0)
+	d := NewDropdown(TextFace{Font: entryFace(t), Px: 14}, []string{"Off", "Suspend, then hibernate if possible"}, 0)
 	widest := d.Measure(Row, Unknown).Nat
 	short := d.SelectionWidth()
 	if short >= widest {
@@ -849,7 +849,7 @@ func TestADropdownAtItsSelectionWidthNeverEllipsizes(t *testing.T) {
 	for _, size := range []float64{12, 13, 14, 15.5} {
 		for _, leading := range []DropdownIcon{{}, swatch} {
 			for _, label := range labels {
-				d := NewDropdownRows(entryFace(t), size, []DropdownRow{{Label: label, Leading: leading}}, 0)
+				d := NewDropdownRows(TextFace{Font: entryFace(t), Px: size}, []DropdownRow{{Label: label, Leading: leading}}, 0)
 				w := d.SelectionWidth()
 				d.Arrange(render.Rect{W: w, H: 36})
 				if _, _, _, shown := d.faceLayout(); shown != label {
@@ -880,7 +880,7 @@ func TestADropdownsListHangsTowardTheMiddleOfItsWindow(t *testing.T) {
 		{"start", true, PopoverStart},
 		{"end", false, PopoverEnd},
 	} {
-		d := NewDropdown(entryFace(t), 14, []string{"Off", "Also turn the screen off sooner when nobody is there"}, 0)
+		d := NewDropdown(TextFace{Font: entryFace(t), Px: 14}, []string{"Off", "Also turn the screen off sooner when nobody is there"}, 0)
 		row := NewBox(Row, 0, 0)
 		if tc.atStart {
 			row.Append(d, false).Append(NewSpacer(0, 0), true)
@@ -914,7 +914,7 @@ func TestAClosedDropdownBuildsOneIconOfEachShape(t *testing.T) {
 	for i := range rows {
 		rows[i] = DropdownRow{Label: fmt.Sprintf("Colour %d", i), Leading: swatch}
 	}
-	d := NewDropdownRows(entryFace(t), 14, rows, 5)
+	d := NewDropdownRows(TextFace{Font: entryFace(t), Px: 14}, rows, 5)
 	root := NewBox(Column, 0, 0)
 	root.Append(d, false)
 	arrangeTree(t, root, 400, 100)
@@ -941,9 +941,9 @@ func TestAClosedDropdownBuildsOneIconOfEachShape(t *testing.T) {
 
 	dot := NewDropdownIcon("dot", func() Widget { return testDot() })
 	big := NewDropdownIcon("swatch", func() Widget { return NewColorSwatch(render.RGB(0, 0, 0xff)) })
-	mixed := NewDropdownRows(entryFace(t), 14, []DropdownRow{{Label: "Same label", Leading: dot}, {Label: "Same label", Leading: big}}, 0)
-	alone := NewDropdownRows(entryFace(t), 14, []DropdownRow{{Label: "Same label", Leading: big}}, 0)
-	if got, want := mixed.Measure(Row, Unknown).Nat, alone.Measure(Row, Unknown).Nat; got != want || mixed.iconSlot() <= NewDropdownRows(entryFace(t), 14, []DropdownRow{{Label: "Same label", Leading: dot}}, 0).iconSlot() {
+	mixed := NewDropdownRows(TextFace{Font: entryFace(t), Px: 14}, []DropdownRow{{Label: "Same label", Leading: dot}, {Label: "Same label", Leading: big}}, 0)
+	alone := NewDropdownRows(TextFace{Font: entryFace(t), Px: 14}, []DropdownRow{{Label: "Same label", Leading: big}}, 0)
+	if got, want := mixed.Measure(Row, Unknown).Nat, alone.Measure(Row, Unknown).Nat; got != want || mixed.iconSlot() <= NewDropdownRows(TextFace{Font: entryFace(t), Px: 14}, []DropdownRow{{Label: "Same label", Leading: dot}}, 0).iconSlot() {
 		t.Errorf("a dropdown of a dot row and a swatch row is %dpx wide, want the swatch row's %dpx", got, want)
 	}
 }

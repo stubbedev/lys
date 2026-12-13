@@ -81,7 +81,7 @@ func (b *Breadcrumb) rebuild() {
 		case i > from && i < to:
 			continue
 		case i == len(b.path)-1:
-			page := NewLabel(b.face, breadcrumbSize, name, 0)
+			page := NewLabel(TextFace{Font: b.face, Px: breadcrumbSize}, name, 0)
 			page.AddClass("page")
 			b.appendSeparated(page)
 		default:
@@ -103,7 +103,7 @@ func (b *Breadcrumb) appendSeparated(w Widget) {
 
 // crumb is the link to path[i].
 func (b *Breadcrumb) crumb(i int, name string) *Button {
-	link := NewButton(NewLabel(b.face, breadcrumbSize, name, 0), 0, 0)
+	link := NewButton(NewLabel(TextFace{Font: b.face, Px: breadcrumbSize}, name, 0), 0, 0)
 	link.AddClass("crumb")
 	link.OnClick = func() { b.navigate(i) }
 	return link
@@ -119,7 +119,7 @@ func (b *Breadcrumb) ellipsis(from, to int) *Button {
 		for i := from; i < to; i++ {
 			items = append(items, MenuItem{Label: b.path[i], OnClick: func() { b.navigate(i) }})
 		}
-		OpenMenu(more, more, b.face, breadcrumbSize, items, MenuOptions{Gap: PopoverGap})
+		OpenMenu(more, more, TextFace{Font: b.face, Px: breadcrumbSize}, items, MenuOptions{Gap: PopoverGap})
 	}
 	return more
 }

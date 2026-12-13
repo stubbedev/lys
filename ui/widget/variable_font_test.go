@@ -28,9 +28,9 @@ func TestCSSVariableWeight(t *testing.T) {
 	vf := loadVF(t)
 	loadCSS(t, `.bold { font-weight: 700; } .axis { font-weight: 700; font-variation-settings: "wght" 450; }`)
 	root := NewBox(Column, 0, 0)
-	bold := NewLabel(vf, 16, "Bold", DarkTheme().Text)
+	bold := NewLabel(TextFace{Font: vf, Px: 16}, "Bold", DarkTheme().Text)
 	bold.AddClass("bold")
-	axis := NewLabel(vf, 16, "Axis", DarkTheme().Text)
+	axis := NewLabel(TextFace{Font: vf, Px: 16}, "Axis", DarkTheme().Text)
 	axis.AddClass("axis")
 	root.Append(bold, false)
 	root.Append(axis, false)
@@ -54,7 +54,7 @@ func TestGoldenVariableWeights(t *testing.T) {
 	root := NewBox(Column, 4, 0)
 	attachSheet(t, root, NewStylesheet(`.w3 { font-weight: 300; } .w4 { font-weight: 400; } .w7 { font-variation-settings: "wght" 700; }`, StylePriorityUser))
 	for _, c := range []string{"w3", "w4", "w7"} {
-		l := NewLabel(vf, 20, "Variable "+c, DarkTheme().Text)
+		l := NewLabel(TextFace{Font: vf, Px: 20}, "Variable "+c, DarkTheme().Text)
 		l.AddClass(c)
 		root.Append(l, false)
 	}

@@ -38,7 +38,7 @@ func selElem(sel, element string) confNode {
 // selPlaceholder is an empty Entry showing the placeholder ph.
 func selPlaceholder(sel, ph string) confNode {
 	return confNode{sel: sel, make: func(f *confFixture, _ []Widget) Widget {
-		e := NewEntry(f.face, confFaceSize, render.RGB(0, 0, 0))
+		e := NewEntry(TextFace{Font: f.face, Px: confFaceSize}, render.RGB(0, 0, 0))
 		e.SetPlaceholder(ph)
 		return e
 	}}

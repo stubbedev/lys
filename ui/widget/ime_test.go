@@ -12,7 +12,7 @@ import (
 // the e and the first l.
 func newIMEEntry(t *testing.T) *Entry {
 	t.Helper()
-	e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 	e.SetText("hello")
 	e.MoveCursor(-3)
 	if e.Cursor() != 2 {
@@ -119,7 +119,7 @@ func TestEntryIMEPreedit(t *testing.T) {
 	})
 
 	t.Run("IME delete removes bytes around the caret", func(t *testing.T) {
-		e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 		e.SetText("héllo")
 		e.MoveHome()
 		e.MoveCursor(2) // after hé, 3 bytes in
@@ -133,7 +133,7 @@ func TestEntryIMEPreedit(t *testing.T) {
 	})
 
 	t.Run("surrounding text reports byte offsets and excludes composing", func(t *testing.T) {
-		e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 		e.SetText("héllo")
 		e.MoveHome()
 		e.MoveCursor(2) // after hé
@@ -174,7 +174,7 @@ func TestEntryIMEPreedit(t *testing.T) {
 func TestTextAreaIMEPreedit(t *testing.T) {
 	newArea := func(t *testing.T) *TextArea {
 		t.Helper()
-		a := NewTextArea(entryFace(t), 13, render.RGB(255, 255, 255))
+		a := NewTextArea(TextFace{Font: entryFace(t), Px: 13}, render.RGB(255, 255, 255))
 		a.SetText("hello\nworld")
 		a.SetCursor(0, 5)
 		return a
@@ -236,7 +236,7 @@ func TestTextAreaIMEPreedit(t *testing.T) {
 	})
 
 	t.Run("IME delete removes bytes across a line break", func(t *testing.T) {
-		a := NewTextArea(entryFace(t), 13, render.RGB(255, 255, 255))
+		a := NewTextArea(TextFace{Font: entryFace(t), Px: 13}, render.RGB(255, 255, 255))
 		a.SetText("ab\ncd")
 		a.SetCursor(1, 1) // end of the document, rune 4 in "ab\ncd"
 		a.IMEDelete(2, 0) // c and the line break
@@ -249,7 +249,7 @@ func TestTextAreaIMEPreedit(t *testing.T) {
 	})
 
 	t.Run("IME delete removes bytes forward across a line break", func(t *testing.T) {
-		a := NewTextArea(entryFace(t), 13, render.RGB(255, 255, 255))
+		a := NewTextArea(TextFace{Font: entryFace(t), Px: 13}, render.RGB(255, 255, 255))
 		a.SetText("ab\ncd")
 		a.SetCursor(0, 1)
 		a.IMEDelete(0, 2) // b and the line break
@@ -333,7 +333,7 @@ func TestIMESurroundingWindow(t *testing.T) {
 	face := entryFace(t)
 	const line = "the quick brown fox jumps over the lazy dog é世\n"
 	doc := strings.Repeat(line, 500)
-	a := NewTextArea(face, 14, render.RGB(255, 255, 255))
+	a := NewTextArea(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	a.SetText(doc)
 	a.SetCursor(250, 3)
 	want := 250*len(line) + 3
@@ -363,7 +363,7 @@ func TestIMESurroundingWindow(t *testing.T) {
 		t.Errorf("anchor before the window = %d, want its start", anchor)
 	}
 
-	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	e.SetText(strings.Repeat("世", 2000))
 	got, cursor, _ = e.IMESurrounding(4000)
 	if len(got) > 4000 || len(got)%3 != 0 || cursor != len(got) {
@@ -373,9 +373,9 @@ func TestIMESurroundingWindow(t *testing.T) {
 
 func TestIMERevisionFollowsEveryEdit(t *testing.T) {
 	face := entryFace(t)
-	a := NewTextArea(face, 14, render.RGB(255, 255, 255))
+	a := NewTextArea(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	a.SetText("one\ntwo\nthree")
-	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	e.SetText("hello world")
 	type tracked struct {
 		name string
@@ -428,7 +428,7 @@ func surroundingOf(tr IMETracker) surrounding {
 }
 
 func TestTextAreaIMEDeleteAcrossLineBreaks(t *testing.T) {
-	a := NewTextArea(entryFace(t), 14, render.RGB(255, 255, 255))
+	a := NewTextArea(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 	a.SetText("ab\ncd\nef")
 	a.SetCursor(1, 1)
 	a.IMEDelete(2, 2)

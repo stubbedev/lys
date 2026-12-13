@@ -171,7 +171,7 @@ func (v *controlCenterView) HitTest(pt widget.Point) widget.Widget { return v.ro
 // detail is the page holding content, the dropdown named name.
 func (v *controlCenterView) detail(name string, content widget.Widget) *controlCenterDetail {
 	d := &controlCenterDetail{name: name, content: content}
-	d.back = dropdownButton(widget.NewButtonContent(v.font, v.px, "ld-chevron-left-symbolic", i18n.T("dropdown-control-center-title")), v.back, "control-center-back", css.Ghost, css.Small)
+	d.back = dropdownButton(widget.NewButtonContent(widget.TextFace{Font: v.font, Px: v.px}, "ld-chevron-left-symbolic", i18n.T("dropdown-control-center-title")), v.back, "control-center-back", css.Ghost, css.Small)
 	in := dropdownInset()
 	bar := widget.NewBox(widget.Row, 0, 0)
 	bar.SetPadding(render.Insets{Left: in, Right: in, Top: in})

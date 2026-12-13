@@ -11,7 +11,7 @@ import (
 // label inside it, and a check row.
 func stackFixture(t *testing.T, fired *string) *MenuStack {
 	t.Helper()
-	return NewMenuStack(entryFace(t), 14,
+	return NewMenuStack(TextFace{Font: entryFace(t), Px: 14},
 		MenuItem{Label: "Open", OnClick: func() { *fired = "open" }},
 		MenuItem{Label: "Share", OnOpen: func() { *fired = "share opened" }, Items: []MenuItem{
 			{Label: "Mail", OnClick: func() { *fired = "mail" }},

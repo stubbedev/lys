@@ -91,7 +91,7 @@ func (a *authDialog) build() *widget.Card {
 	a.message = h.label("", "portal-dialog-auth-message")
 	a.details = widget.NewBox(widget.Column, 0, 0)
 	a.details.AddClass("portal-dialog-auth-details")
-	a.identity = widget.NewDropdown(h.d.Font, widgets.TextPx(styling.Body, 1), nil, 0)
+	a.identity = widget.NewDropdown(widget.TextFace{Font: h.d.Font, Px: widgets.TextPx(styling.Body, 1)}, nil, 0)
 	a.identity.AddClass("portal-dialog-auth-identity")
 	a.identity.OnSelect = func(i int) {
 		if uid := a.req.Identities[i].UID; uid != a.req.Selected {

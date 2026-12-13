@@ -20,7 +20,7 @@ func chooserFrame(c *ColorChooser) *ColorChooser {
 // premultiplied source-over into exactly the HSV arithmetic at every
 // sampled pixel center (half-pixel inset included).
 func TestColorChooserSVSquareIsExact(t *testing.T) {
-	c := NewColorChooser(entryFace(t), 13, render.RGB(0xff, 0, 0))
+	c := NewColorChooser(TextFace{Font: entryFace(t), Px: 13}, render.RGB(0xff, 0, 0))
 	chooserFrame(c)
 	c.hue = 0 // pure red hue
 	buf := make([]uint8, c.bounds.W*c.bounds.H*4)
@@ -62,7 +62,7 @@ func abs8(a, b byte) int {
 // geometry names, and OnChanged fires with the straight color.
 func TestColorChooserPickingProducesExactColors(t *testing.T) {
 	var got []render.Color
-	c := NewColorChooser(entryFace(t), 13, render.RGB(0x80, 0x80, 0x80))
+	c := NewColorChooser(TextFace{Font: entryFace(t), Px: 13}, render.RGB(0x80, 0x80, 0x80))
 	c.OnChanged = func(col render.Color) { got = append(got, col) }
 	chooserFrame(c)
 
@@ -100,7 +100,7 @@ func TestColorChooserPickingProducesExactColors(t *testing.T) {
 
 // TestColorChooserHexEntry pins the entry half: #RGB, #RRGGBB, and\n// #RRGGBBAA (with and without the #) apply, garbage does not, and the\n// mirrored text follows every non-entry change.
 func TestColorChooserHexEntry(t *testing.T) {
-	c := NewColorChooser(entryFace(t), 13, render.RGB(0, 0, 0))
+	c := NewColorChooser(TextFace{Font: entryFace(t), Px: 13}, render.RGB(0, 0, 0))
 	chooserFrame(c)
 
 	for _, tc := range []struct {
@@ -129,7 +129,7 @@ func TestColorChooserHexEntry(t *testing.T) {
 // saturation and value, shift+arrows the hue, PageUp/PageDown alpha,
 // and the entry stays reachable through Children for Tab.
 func TestColorChooserKeyboardOnly(t *testing.T) {
-	c := NewColorChooser(entryFace(t), 13, render.RGB(0xff, 0, 0))
+	c := NewColorChooser(TextFace{Font: entryFace(t), Px: 13}, render.RGB(0xff, 0, 0))
 	chooserFrame(c)
 
 	c.KeyAction(KeyRight, 0) // saturation 1 -> clamped at 1? red is sat 1: nudge left first
@@ -170,7 +170,7 @@ func TestColorChooserKeyboardOnly(t *testing.T) {
 // the selection ring marks the active swatch.
 func TestColorChooserPalette(t *testing.T) {
 	var picked []render.Color
-	c := NewColorChooser(entryFace(t), 13, render.RGB(0, 0, 0))
+	c := NewColorChooser(TextFace{Font: entryFace(t), Px: 13}, render.RGB(0, 0, 0))
 	custom := []render.Color{render.RGB(9, 9, 9)}
 	c.SetPaletteSource(func() []render.Color { return custom }, func(col render.Color) {
 		custom = append(custom, col)

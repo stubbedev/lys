@@ -8,16 +8,16 @@ import (
 
 func TestTheFocusedTextFieldIsEditable(t *testing.T) {
 	face, white := entryFace(t), render.RGB(255, 255, 255)
-	search := NewSearchEntry(face, 12, "find")
-	combo := NewComboEntry(face, 12, []string{"a", "b"}, "a")
-	spin := NewSpinButton(face, 12, white, 0, 10, 1, 0)
-	label := NewEditableLabel(face, 12, white, "name")
+	search := NewSearchEntry(TextFace{Font: face, Px: 12}, "find")
+	combo := NewComboEntry(TextFace{Font: face, Px: 12}, []string{"a", "b"}, "a")
+	spin := NewSpinButton(TextFace{Font: face, Px: 12}, white, 0, 10, 1, 0)
+	label := NewEditableLabel(TextFace{Font: face, Px: 12}, white, "name")
 	for _, tc := range []struct {
 		name  string
 		field Widget
 	}{
-		{"entry", NewEntry(face, 12, white)},
-		{"text area", NewTextArea(face, 12, white)},
+		{"entry", NewEntry(TextFace{Font: face, Px: 12}, white)},
+		{"text area", NewTextArea(TextFace{Font: face, Px: 12}, white)},
 		{"search entry", search},
 		{"search entry's entry", search.Entry},
 		{"combo entry", combo},
@@ -64,7 +64,7 @@ func TestWhatTakesNoTextIsNotEditable(t *testing.T) {
 	if Editable(r.Focused()) {
 		t.Error("a focused switch, which takes Space, is editable")
 	}
-	if Editable(NewLabel(entryFace(t), 12, "text", render.RGB(0, 0, 0))) {
+	if Editable(NewLabel(TextFace{Font: entryFace(t), Px: 12}, "text", render.RGB(0, 0, 0))) {
 		t.Error("a label is editable")
 	}
 }

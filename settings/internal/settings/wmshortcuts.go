@@ -181,7 +181,7 @@ func newShortcutTable(k *kit, binds slot) *shortcutTable {
 		Box: gapBox(widget.Column), k: k, binds: binds, modes: k.wm.slot(submapsKey),
 		names: &bindNames{actions: actions(bindsKey)}, inMode: &bindNames{actions: modeActions.Actions},
 	}
-	tb.filter = widget.NewSearchEntry(k.face, k.textPx(), t.Get("wm-binds-search"))
+	tb.filter = widget.NewSearchEntry(widget.TextFace{Font: k.face, Px: k.textPx()}, t.Get("wm-binds-search"))
 	tb.filter.SetDelay(0)
 	tb.filter.OnSearchChanged = func(string) { tb.applyFilter() }
 	tb.Append(tb.filter, false)

@@ -27,7 +27,7 @@ func newNestedStateTree(t *testing.T, state string, depth int) *nestedStateTree 
 	t.Helper()
 	face := goldenFace(t)
 	loadCSS(t, fmt.Sprintf(`button.trigger:%s label.title { color: #00ff00; } label, image { color: #ff0000; }`, state))
-	title := NewLabel(face, 14, "title", 0)
+	title := NewLabel(TextFace{Font: face, Px: 14}, "title", 0)
 	title.AddClass("title")
 	plain := NewSymbol(SymbolChevronDown, 16)
 	row := NewBox(Row, 0, 0)
@@ -40,10 +40,10 @@ func newNestedStateTree(t *testing.T, state string, depth int) *nestedStateTree 
 	}
 	btn := NewButton(content, 4, 0)
 	btn.AddClass("trigger")
-	sibTitle := NewLabel(face, 14, "elsewhere", 0)
+	sibTitle := NewLabel(TextFace{Font: face, Px: 14}, "elsewhere", 0)
 	sibTitle.AddClass("title")
 	sibling := NewBox(Row, 0, 0)
-	sibling.Append(sibTitle, false).Append(NewLabel(face, 14, "more", 0), false)
+	sibling.Append(sibTitle, false).Append(NewLabel(TextFace{Font: face, Px: 14}, "more", 0), false)
 	root := NewBox(Row, 0, 0)
 	root.Append(btn, false).Append(sibling, false)
 	arrangeTree(t, root, 400, 60)
@@ -132,7 +132,7 @@ func TestAncestorStateRestylesOnlyMatchedDescendants(t *testing.T) {
 func TestHoverChainRestylesNestedDescendant(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `.outer:hover label.title { color: #00ff00; } label { color: #ff0000; }`)
-	title := NewLabel(face, 14, "hi", 0)
+	title := NewLabel(TextFace{Font: face, Px: 14}, "hi", 0)
 	title.AddClass("title")
 	row := NewBox(Row, 0, 0)
 	row.Append(title, false)
@@ -167,7 +167,7 @@ func TestHoverChainRestylesNestedDescendant(t *testing.T) {
 func TestAccordionTriggerHoverUnderlinesTitle(t *testing.T) {
 	face := goldenFace(t)
 	a := NewAccordion(AccordionMultiple)
-	it := NewAccordionItem(face, "Work", NewLabel(face, 14, "body", 0))
+	it := NewAccordionItem(face, "Work", NewLabel(TextFace{Font: face, Px: 14}, "body", 0))
 	a.Append(it)
 	arrangeStill(t, a, 300, 200)
 	underlined := func() bool {

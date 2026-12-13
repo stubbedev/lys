@@ -86,7 +86,7 @@ func TestABaseScrollViewCopiesItsStep(t *testing.T) {
 		t.Run(fmt.Sprintf("scroll view %t", opted), func(t *testing.T) {
 			view := &offsetRows{rowH: 20, view: opted}
 			for i := range 200 {
-				view.rows = append(view.rows, widget.NewLabel(face, 14, fmt.Sprintf("row %d of the long list", i), 0))
+				view.rows = append(view.rows, widget.NewLabel(widget.TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d of the long list", i), 0))
 			}
 			host := &paintsChildren{kid: view}
 			host.SetPaintsOnlyChildren(true)

@@ -91,7 +91,7 @@ func (a *Application) fileDialog(parent *Window, mode widget.FileMode, defTitle,
 		title = widget.Tr(defTitle)
 	}
 	files := a.files()
-	chooser := widget.NewFileChooser(face, 14, widget.FileChooserConfig{Files: files, Mode: mode, StartDir: cfg.StartDir, Filters: cfg.Filters})
+	chooser := widget.NewFileChooser(widget.TextFace{Font: face, Px: 14}, widget.FileChooserConfig{Files: files, Mode: mode, StartDir: cfg.StartDir, Filters: cfg.Filters})
 	if cfg.StartName != "" && mode == widget.FileModeSave {
 		chooser.SetSaveName(cfg.StartName)
 	}
@@ -217,8 +217,8 @@ func (a *Application) confirmBody(name string) widget.Widget {
 	th := widget.Current()
 	named := strings.ReplaceAll(widget.Tr("A file named \"{name}\" already exists."), "{name}", name)
 	return widget.NewBox(widget.Column, 8, 16).
-		Append(widget.NewLabel(face, 14, named, 0), false).
-		Append(widget.NewLabel(face, 13, widget.Tr("Replacing it overwrites its contents."), th.TextMuted), false)
+		Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, named, 0), false).
+		Append(widget.NewLabel(widget.TextFace{Font: face, Px: 13}, widget.Tr("Replacing it overwrites its contents."), th.TextMuted), false)
 }
 
 const recentsStopTimeout = 3 * time.Second

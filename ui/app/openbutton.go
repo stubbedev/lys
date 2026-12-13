@@ -48,9 +48,9 @@ func (a *Application) NewOpenButton(parent *Window, cfg OpenButtonConfig) (*Open
 	if label == "" {
 		label = widget.Tr("Open")
 	}
-	btn := widget.NewButton(widget.NewLabel(face, 14, label, 0), 8, 6)
+	btn := widget.NewButton(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, label, 0), 8, 6)
 	btn.OnClick = ob.openDialog
-	ob.recents = widget.NewDropdown(face, 13, nil, -1)
+	ob.recents = widget.NewDropdown(widget.TextFace{Font: face, Px: 13}, nil, -1)
 	ob.recents.OnSelect = func(int) { ob.choose(ob.paths[ob.recents.Selected()]) }
 	ob.Widget = widget.NewBox(widget.Row, 6, 0).Append(btn, false).Append(ob.recents, false)
 	ob.RefreshRecents()

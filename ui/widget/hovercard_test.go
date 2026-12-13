@@ -9,8 +9,8 @@ func newTestHoverCard(t *testing.T) (*HoverCard, *Button, *fakeSurfaceHost, *ani
 	t.Helper()
 	c := pinAnimClock(t)
 	face := goldenFace(t)
-	trigger := NewButton(NewLabel(face, 14, "@nextjs", 0), 8, 8)
-	h := NewHoverCard(trigger, NewLabel(face, 14, "The React Framework", 0))
+	trigger := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "@nextjs", 0), 8, 8)
+	h := NewHoverCard(trigger, NewLabel(TextFace{Font: face, Px: 14}, "The React Framework", 0))
 	host := &fakeSurfaceHost{}
 	SetSurfaceHost(h, host)
 	c.arrangeTree(t, h, 200, 40)
@@ -74,7 +74,7 @@ func TestHoverCardPassingPointerOpensNothing(t *testing.T) {
 // closes it.
 func TestHoverCardOpensOnKeyboardFocus(t *testing.T) {
 	h, trigger, host, c := newTestHoverCard(t)
-	other := NewButton(NewLabel(goldenFace(t), 14, "other", 0), 8, 8)
+	other := NewButton(NewLabel(TextFace{Font: goldenFace(t), Px: 14}, "other", 0), 8, 8)
 	root := NewBox(Column, 0, 0).Append(h, false).Append(other, false)
 	c.arrangeTree(t, root, 200, 100)
 	r := &Router{Root: root}

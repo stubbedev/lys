@@ -89,7 +89,7 @@ func (a *Application) AboutDialog(parent *Window, cfg AboutConfig) (*Dialog, err
 		head.Append(widget.NewBox(widget.Row, 0, 8).Append(logo, false), false)
 	}
 	if cfg.Name != "" {
-		head.Append(widget.NewLabel(face, 20, cfg.Name, 0), false)
+		head.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 20}, cfg.Name, 0), false)
 	}
 	if cfg.Version != "" {
 		head.Append(aboutLabel(face, 13, widget.Tr("Version")+" "+cfg.Version, css.DimLabel), false)
@@ -107,7 +107,7 @@ func (a *Application) AboutDialog(parent *Window, cfg AboutConfig) (*Dialog, err
 	for _, s := range aboutSections(cfg) {
 		body.Append(aboutLabel(face, 12, strings.ToUpper(s.Heading), css.DimLabel), false)
 		for _, line := range s.Lines {
-			body.Append(widget.NewLabel(face, 13, line, 0), false)
+			body.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 13}, line, 0), false)
 		}
 	}
 
@@ -130,7 +130,7 @@ func (a *Application) AboutDialog(parent *Window, cfg AboutConfig) (*Dialog, err
 
 // aboutLabel is a line of the about dialog in the class's color.
 func aboutLabel(face *render.Typeface, sizePx float64, text, class string) *widget.Label {
-	l := widget.NewLabel(face, sizePx, text, 0)
+	l := widget.NewLabel(widget.TextFace{Font: face, Px: sizePx}, text, 0)
 	l.AddClass(class)
 	return l
 }

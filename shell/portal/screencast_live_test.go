@@ -51,7 +51,7 @@ func nextFrame(t *testing.T, src *extSource, unlike uint64) uint64 {
 
 func TestWindowShareFollowsTheWindowFromTheStart(t *testing.T) {
 	a := apptest.Run(t)
-	label := widget.NewLabel(treetest.Font(t), 14, "shared", render.RGBA(255, 255, 255, 255))
+	label := widget.NewLabel(widget.TextFace{Font: treetest.Font(t), Px: 14}, "shared", render.RGBA(255, 255, 255, 255))
 	id := sharedWindow(t, a, label)
 
 	still := windowShareSource(t, id)

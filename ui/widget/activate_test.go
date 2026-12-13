@@ -9,7 +9,7 @@ import (
 // TestEntryOnActivate: Enter fires OnActivate with the contents; a
 // disabled entry does not activate, and other keys never do.
 func TestEntryOnActivate(t *testing.T) {
-	e := NewEntry(testFace(t), 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: testFace(t), Px: 14}, render.RGB(255, 255, 255))
 	var got []string
 	e.OnActivate = func(s string) { got = append(got, s) }
 	e.SetText("hunter2")
@@ -23,6 +23,6 @@ func TestEntryOnActivate(t *testing.T) {
 	if len(got) != 1 {
 		t.Error("a disabled entry activated")
 	}
-	plain := NewEntry(testFace(t), 14, render.RGB(255, 255, 255))
+	plain := NewEntry(TextFace{Font: testFace(t), Px: 14}, render.RGB(255, 255, 255))
 	plain.KeyAction(KeyEnter, 0) // no hook: a no-op, no panic
 }

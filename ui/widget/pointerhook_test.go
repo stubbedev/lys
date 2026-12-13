@@ -127,8 +127,8 @@ func TestListScrollHook(t *testing.T) {
 // on a control, whose own hook sees its presses instead.
 func TestPointerHookStopsAtControls(t *testing.T) {
 	face := goldenFace(t)
-	btn := NewButton(NewLabel(face, 14, "button", 0), 8, 8)
-	plain := NewLabel(face, 14, "plain", 0)
+	btn := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "button", 0), 8, 8)
+	plain := NewLabel(TextFace{Font: face, Px: 14}, "plain", 0)
 	row := NewBox(Row, 0, 0)
 	row.Append(btn, false)
 	row.Append(plain, false)

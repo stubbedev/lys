@@ -17,14 +17,15 @@ type WindowTitle struct {
 	subtitle *Label
 }
 
-// NewWindowTitle returns the title pair in face at sizePx, the
+// NewWindowTitle returns the title pair in tf, the
 // subtitle a step smaller.
-func NewWindowTitle(face render.Font, sizePx float64, title, subtitle string) *WindowTitle {
+func NewWindowTitle(tf TextFace, title, subtitle string) *WindowTitle {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewWindowTitle", face)
 	w := &WindowTitle{
 		column:   NewBox(Column, 0, 0),
-		title:    NewLabel(face, sizePx, title, 0),
-		subtitle: NewLabel(face, sizePx*0.85, subtitle, 0),
+		title:    NewLabel(TextFace{Font: face, Px: sizePx}, title, 0),
+		subtitle: NewLabel(TextFace{Font: face, Px: sizePx * 0.85}, subtitle, 0),
 	}
 	w.subtitle.AddClass(css.DimLabel)
 	for _, l := range []*Label{w.title, w.subtitle} {

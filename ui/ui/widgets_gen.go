@@ -410,8 +410,8 @@ func AccordionItem(title string, content Node) *AccordionItemBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *AccordionItemBuilder) Font(face render.Font, sizePx float64) *AccordionItemBuilder {
-	b.face, b.size = face, sizePx
+func (b *AccordionItemBuilder) Font(tf widget.TextFace) *AccordionItemBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -492,14 +492,14 @@ type ActionRowBuilder struct {
 func ActionRow(title string, subtitle string) *ActionRowBuilder {
 	b := &ActionRowBuilder{}
 	b.init(b, func(s *Scope) *widget.ActionRow {
-		return widget.NewActionRow(s.face(b.face), s.size(b.size), title, subtitle)
+		return widget.NewActionRow(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, title, subtitle)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ActionRowBuilder) Font(face render.Font, sizePx float64) *ActionRowBuilder {
-	b.face, b.size = face, sizePx
+func (b *ActionRowBuilder) Font(tf widget.TextFace) *ActionRowBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -626,8 +626,8 @@ func Alert(title string, description string) *AlertBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *AlertBuilder) Font(face render.Font, sizePx float64) *AlertBuilder {
-	b.face, b.size = face, sizePx
+func (b *AlertBuilder) Font(tf widget.TextFace) *AlertBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -712,8 +712,8 @@ func Avatar(size int, name string) *AvatarBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *AvatarBuilder) Font(face render.Font, sizePx float64) *AvatarBuilder {
-	b.face, b.size = face, sizePx
+func (b *AvatarBuilder) Font(tf widget.TextFace) *AvatarBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -756,8 +756,8 @@ func Badge(text string) *BadgeBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *BadgeBuilder) Font(face render.Font, sizePx float64) *BadgeBuilder {
-	b.face, b.size = face, sizePx
+func (b *BadgeBuilder) Font(tf widget.TextFace) *BadgeBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -802,14 +802,14 @@ type BannerBuilder struct {
 func Banner(title string, buttonLabel string) *BannerBuilder {
 	b := &BannerBuilder{}
 	b.init(b, func(s *Scope) *widget.Banner {
-		return widget.NewBanner(s.face(b.face), s.size(b.size), title, buttonLabel)
+		return widget.NewBanner(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, title, buttonLabel)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *BannerBuilder) Font(face render.Font, sizePx float64) *BannerBuilder {
-	b.face, b.size = face, sizePx
+func (b *BannerBuilder) Font(tf widget.TextFace) *BannerBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -894,8 +894,8 @@ func BarButton(icon Node, label string) *BarButtonBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *BarButtonBuilder) Font(face render.Font, sizePx float64) *BarButtonBuilder {
-	b.face, b.size = face, sizePx
+func (b *BarButtonBuilder) Font(tf widget.TextFace) *BarButtonBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -1030,7 +1030,9 @@ func Box(axis widget.Axis, spacing int, padding int) *BoxBuilder {
 // BulletList builds a widget.Box with widget.NewBulletList.
 func BulletList(items ...string) *BoxBuilder {
 	b := &BoxBuilder{}
-	b.init(b, func(s *Scope) *widget.Box { return widget.NewBulletList(s.face(b.face), s.size(b.size), items...) })
+	b.init(b, func(s *Scope) *widget.Box {
+		return widget.NewBulletList(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, items...)
+	})
 	return b
 }
 
@@ -1077,8 +1079,8 @@ func TooltipCard(text string) *BoxBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *BoxBuilder) Font(face render.Font, sizePx float64) *BoxBuilder {
-	b.face, b.size = face, sizePx
+func (b *BoxBuilder) Font(tf widget.TextFace) *BoxBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -1199,8 +1201,8 @@ func Breadcrumb(path ...string) *BreadcrumbBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *BreadcrumbBuilder) Font(face render.Font, sizePx float64) *BreadcrumbBuilder {
-	b.face, b.size = face, sizePx
+func (b *BreadcrumbBuilder) Font(tf widget.TextFace) *BreadcrumbBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -1317,14 +1319,14 @@ type ButtonContentBuilder struct {
 func ButtonContent(iconName string, label string) *ButtonContentBuilder {
 	b := &ButtonContentBuilder{}
 	b.init(b, func(s *Scope) *widget.ButtonContent {
-		return widget.NewButtonContent(s.face(b.face), s.size(b.size), iconName, label)
+		return widget.NewButtonContent(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, iconName, label)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ButtonContentBuilder) Font(face render.Font, sizePx float64) *ButtonContentBuilder {
-	b.face, b.size = face, sizePx
+func (b *ButtonContentBuilder) Font(tf widget.TextFace) *ButtonContentBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -1393,14 +1395,14 @@ type ButtonRowBuilder struct {
 func ButtonRow(title string, onClick func()) *ButtonRowBuilder {
 	b := &ButtonRowBuilder{}
 	b.init(b, func(s *Scope) *widget.ButtonRow {
-		return widget.NewButtonRow(s.face(b.face), s.size(b.size), title, onClick)
+		return widget.NewButtonRow(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, title, onClick)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ButtonRowBuilder) Font(face render.Font, sizePx float64) *ButtonRowBuilder {
-	b.face, b.size = face, sizePx
+func (b *ButtonRowBuilder) Font(tf widget.TextFace) *ButtonRowBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -1523,14 +1525,14 @@ type CalendarBuilder struct {
 func Calendar(today widget.Date, initial widget.Date) *CalendarBuilder {
 	b := &CalendarBuilder{}
 	b.init(b, func(s *Scope) *widget.Calendar {
-		return widget.NewCalendar(s.face(b.face), s.size(b.size), today, initial)
+		return widget.NewCalendar(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, today, initial)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *CalendarBuilder) Font(face render.Font, sizePx float64) *CalendarBuilder {
-	b.face, b.size = face, sizePx
+func (b *CalendarBuilder) Font(tf widget.TextFace) *CalendarBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -1645,8 +1647,8 @@ func Card(title string) *CardBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *CardBuilder) Font(face render.Font, sizePx float64) *CardBuilder {
-	b.face, b.size = face, sizePx
+func (b *CardBuilder) Font(tf widget.TextFace) *CardBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -1714,13 +1716,15 @@ type CarouselBuilder struct {
 // Carousel builds a widget.Carousel with widget.NewCarousel.
 func Carousel() *CarouselBuilder {
 	b := &CarouselBuilder{}
-	b.init(b, func(s *Scope) *widget.Carousel { return widget.NewCarousel(s.face(b.face), s.size(b.size)) })
+	b.init(b, func(s *Scope) *widget.Carousel {
+		return widget.NewCarousel(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)})
+	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *CarouselBuilder) Font(face render.Font, sizePx float64) *CarouselBuilder {
-	b.face, b.size = face, sizePx
+func (b *CarouselBuilder) Font(tf widget.TextFace) *CarouselBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -1789,8 +1793,8 @@ func Chart(kind widget.ChartKind, labels []string, series ...widget.ChartSeries)
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ChartBuilder) Font(face render.Font, sizePx float64) *ChartBuilder {
-	b.face, b.size = face, sizePx
+func (b *ChartBuilder) Font(tf widget.TextFace) *ChartBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -1917,8 +1921,8 @@ func Chip(text string) *ChipBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ChipBuilder) Font(face render.Font, sizePx float64) *ChipBuilder {
-	b.face, b.size = face, sizePx
+func (b *ChipBuilder) Font(tf widget.TextFace) *ChipBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -2115,15 +2119,17 @@ type CodeLinesBuilder struct {
 }
 
 // CodeLines builds a widget.CodeLines with widget.NewCodeLines.
-func CodeLines(px float64, text *widget.CodeText) *CodeLinesBuilder {
+func CodeLines(text *widget.CodeText) *CodeLinesBuilder {
 	b := &CodeLinesBuilder{}
-	b.init(b, func(s *Scope) *widget.CodeLines { return widget.NewCodeLines(s.face(b.face), px, text) })
+	b.init(b, func(s *Scope) *widget.CodeLines {
+		return widget.NewCodeLines(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, text)
+	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *CodeLinesBuilder) Font(face render.Font, sizePx float64) *CodeLinesBuilder {
-	b.face, b.size = face, sizePx
+func (b *CodeLinesBuilder) Font(tf widget.TextFace) *CodeLinesBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -2179,13 +2185,15 @@ type ColorButtonBuilder struct {
 // ColorButton builds a widget.ColorButton with widget.NewColorButton.
 func ColorButton(c render.Color) *ColorButtonBuilder {
 	b := &ColorButtonBuilder{}
-	b.init(b, func(s *Scope) *widget.ColorButton { return widget.NewColorButton(s.face(b.face), s.size(b.size), c) })
+	b.init(b, func(s *Scope) *widget.ColorButton {
+		return widget.NewColorButton(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, c)
+	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ColorButtonBuilder) Font(face render.Font, sizePx float64) *ColorButtonBuilder {
-	b.face, b.size = face, sizePx
+func (b *ColorButtonBuilder) Font(tf widget.TextFace) *ColorButtonBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -2284,14 +2292,14 @@ type ColorChooserBuilder struct {
 func ColorChooser(initial render.Color) *ColorChooserBuilder {
 	b := &ColorChooserBuilder{}
 	b.init(b, func(s *Scope) *widget.ColorChooser {
-		return widget.NewColorChooser(s.face(b.face), s.size(b.size), initial)
+		return widget.NewColorChooser(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, initial)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ColorChooserBuilder) Font(face render.Font, sizePx float64) *ColorChooserBuilder {
-	b.face, b.size = face, sizePx
+func (b *ColorChooserBuilder) Font(tf widget.TextFace) *ColorChooserBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -2372,14 +2380,14 @@ type ColumnViewBuilder[T any] struct {
 func ColumnView[T any](model widget.ColumnModel[T], cols []widget.TableColumn[T]) *ColumnViewBuilder[T] {
 	b := &ColumnViewBuilder[T]{}
 	b.init(b, func(s *Scope) *widget.ColumnView[T] {
-		return widget.NewColumnView[T](s.face(b.face), s.size(b.size), model, cols)
+		return widget.NewColumnView[T](widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, model, cols)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ColumnViewBuilder[T]) Font(face render.Font, sizePx float64) *ColumnViewBuilder[T] {
-	b.face, b.size = face, sizePx
+func (b *ColumnViewBuilder[T]) Font(tf widget.TextFace) *ColumnViewBuilder[T] {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -2448,14 +2456,14 @@ type ComboEntryBuilder struct {
 func ComboEntry(items []string, selected string) *ComboEntryBuilder {
 	b := &ComboEntryBuilder{}
 	b.init(b, func(s *Scope) *widget.ComboEntry {
-		return widget.NewComboEntry(s.face(b.face), s.size(b.size), items, selected)
+		return widget.NewComboEntry(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, items, selected)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ComboEntryBuilder) Font(face render.Font, sizePx float64) *ComboEntryBuilder {
-	b.face, b.size = face, sizePx
+func (b *ComboEntryBuilder) Font(tf widget.TextFace) *ComboEntryBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -2686,14 +2694,14 @@ type ComboRowBuilder struct {
 func ComboRow(title string, subtitle string, items []string, selected int, on func(i int)) *ComboRowBuilder {
 	b := &ComboRowBuilder{}
 	b.init(b, func(s *Scope) *widget.ComboRow {
-		return widget.NewComboRow(s.face(b.face), s.size(b.size), title, subtitle, items, selected, on)
+		return widget.NewComboRow(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, title, subtitle, items, selected, on)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ComboRowBuilder) Font(face render.Font, sizePx float64) *ComboRowBuilder {
-	b.face, b.size = face, sizePx
+func (b *ComboRowBuilder) Font(tf widget.TextFace) *ComboRowBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -2822,8 +2830,8 @@ func Combobox[T comparable](placeholder string, options ...widget.ComboboxOption
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ComboboxBuilder[T]) Font(face render.Font, sizePx float64) *ComboboxBuilder[T] {
-	b.face, b.size = face, sizePx
+func (b *ComboboxBuilder[T]) Font(tf widget.TextFace) *ComboboxBuilder[T] {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -2874,14 +2882,14 @@ type ComboboxEntryBuilder struct {
 func ComboboxEntry(options ...widget.ComboboxOption[string]) *ComboboxEntryBuilder {
 	b := &ComboboxEntryBuilder{}
 	b.init(b, func(s *Scope) *widget.ComboboxEntry {
-		return widget.NewComboboxEntry(s.face(b.face), s.size(b.size), options...)
+		return widget.NewComboboxEntry(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, options...)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ComboboxEntryBuilder) Font(face render.Font, sizePx float64) *ComboboxEntryBuilder {
-	b.face, b.size = face, sizePx
+func (b *ComboboxEntryBuilder) Font(tf widget.TextFace) *ComboboxEntryBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -2938,7 +2946,7 @@ type CommandBuilder struct {
 func Command(placeholder string, groups ...widget.CommandGroup) *CommandBuilder {
 	b := &CommandBuilder{}
 	b.init(b, func(s *Scope) *widget.Command {
-		return widget.NewCommand(s.face(b.face), s.size(b.size), placeholder, groups...)
+		return widget.NewCommand(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, placeholder, groups...)
 	})
 	return b
 }
@@ -2947,14 +2955,14 @@ func Command(placeholder string, groups ...widget.CommandGroup) *CommandBuilder 
 func CommandList(groups ...widget.CommandGroup) *CommandBuilder {
 	b := &CommandBuilder{}
 	b.init(b, func(s *Scope) *widget.Command {
-		return widget.NewCommandList(s.face(b.face), s.size(b.size), groups...)
+		return widget.NewCommandList(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, groups...)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *CommandBuilder) Font(face render.Font, sizePx float64) *CommandBuilder {
-	b.face, b.size = face, sizePx
+func (b *CommandBuilder) Font(tf widget.TextFace) *CommandBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -3005,8 +3013,8 @@ func ContextMenu(child Node, items ...widget.MenuItem) *ContextMenuBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ContextMenuBuilder) Font(face render.Font, sizePx float64) *ContextMenuBuilder {
-	b.face, b.size = face, sizePx
+func (b *ContextMenuBuilder) Font(tf widget.TextFace) *ContextMenuBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -3043,8 +3051,8 @@ func DataTable[T any](model widget.ColumnModel[T], cols []widget.TableColumn[T],
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *DataTableBuilder[T]) Font(face render.Font, sizePx float64) *DataTableBuilder[T] {
-	b.face, b.size = face, sizePx
+func (b *DataTableBuilder[T]) Font(tf widget.TextFace) *DataTableBuilder[T] {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -3087,8 +3095,8 @@ func DatePicker(placeholder string) *DatePickerBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *DatePickerBuilder) Font(face render.Font, sizePx float64) *DatePickerBuilder {
-	b.face, b.size = face, sizePx
+func (b *DatePickerBuilder) Font(tf widget.TextFace) *DatePickerBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -3367,7 +3375,7 @@ type DropdownBuilder struct {
 func Dropdown(items []string, selected int) *DropdownBuilder {
 	b := &DropdownBuilder{}
 	b.init(b, func(s *Scope) *widget.Dropdown {
-		return widget.NewDropdown(s.face(b.face), s.size(b.size), items, selected)
+		return widget.NewDropdown(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, items, selected)
 	})
 	return b
 }
@@ -3376,14 +3384,14 @@ func Dropdown(items []string, selected int) *DropdownBuilder {
 func DropdownRows(items []widget.DropdownRow, selected int) *DropdownBuilder {
 	b := &DropdownBuilder{}
 	b.init(b, func(s *Scope) *widget.Dropdown {
-		return widget.NewDropdownRows(s.face(b.face), s.size(b.size), items, selected)
+		return widget.NewDropdownRows(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, items, selected)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *DropdownBuilder) Font(face render.Font, sizePx float64) *DropdownBuilder {
-	b.face, b.size = face, sizePx
+func (b *DropdownBuilder) Font(tf widget.TextFace) *DropdownBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -3446,14 +3454,14 @@ type DropdownOfBuilder[T any] struct {
 func DropdownOf[T any](items []widget.DropdownItem[T], selected int) *DropdownOfBuilder[T] {
 	b := &DropdownOfBuilder[T]{}
 	b.init(b, func(s *Scope) *widget.DropdownOf[T] {
-		return widget.NewDropdownOf[T](s.face(b.face), s.size(b.size), items, selected)
+		return widget.NewDropdownOf[T](widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, items, selected)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *DropdownOfBuilder[T]) Font(face render.Font, sizePx float64) *DropdownOfBuilder[T] {
-	b.face, b.size = face, sizePx
+func (b *DropdownOfBuilder[T]) Font(tf widget.TextFace) *DropdownOfBuilder[T] {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -3517,14 +3525,14 @@ type EditableLabelBuilder struct {
 func EditableLabel(text string) *EditableLabelBuilder {
 	b := &EditableLabelBuilder{}
 	b.init(b, func(s *Scope) *widget.EditableLabel {
-		return widget.NewEditableLabel(s.face(b.face), s.size(b.size), s.ink(b.ink), text)
+		return widget.NewEditableLabel(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, s.ink(b.ink), text)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *EditableLabelBuilder) Font(face render.Font, sizePx float64) *EditableLabelBuilder {
-	b.face, b.size = face, sizePx
+func (b *EditableLabelBuilder) Font(tf widget.TextFace) *EditableLabelBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -3755,13 +3763,15 @@ type EntryBuilder struct {
 // Entry builds a widget.Entry with widget.NewEntry.
 func Entry() *EntryBuilder {
 	b := &EntryBuilder{}
-	b.init(b, func(s *Scope) *widget.Entry { return widget.NewEntry(s.face(b.face), s.size(b.size), s.ink(b.ink)) })
+	b.init(b, func(s *Scope) *widget.Entry {
+		return widget.NewEntry(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, s.ink(b.ink))
+	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *EntryBuilder) Font(face render.Font, sizePx float64) *EntryBuilder {
-	b.face, b.size = face, sizePx
+func (b *EntryBuilder) Font(tf widget.TextFace) *EntryBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -3980,14 +3990,14 @@ type EntryRowBuilder struct {
 func EntryRow(title string, initial string) *EntryRowBuilder {
 	b := &EntryRowBuilder{}
 	b.init(b, func(s *Scope) *widget.EntryRow {
-		return widget.NewEntryRow(s.face(b.face), s.size(b.size), title, initial)
+		return widget.NewEntryRow(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, title, initial)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *EntryRowBuilder) Font(face render.Font, sizePx float64) *EntryRowBuilder {
-	b.face, b.size = face, sizePx
+func (b *EntryRowBuilder) Font(tf widget.TextFace) *EntryRowBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -4126,8 +4136,8 @@ func Expander(title string, child Node) *ExpanderBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ExpanderBuilder) Font(face render.Font, sizePx float64) *ExpanderBuilder {
-	b.face, b.size = face, sizePx
+func (b *ExpanderBuilder) Font(tf widget.TextFace) *ExpanderBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -4172,14 +4182,14 @@ type ExpanderRowBuilder struct {
 func ExpanderRow(title string, subtitle string) *ExpanderRowBuilder {
 	b := &ExpanderRowBuilder{}
 	b.init(b, func(s *Scope) *widget.ExpanderRow {
-		return widget.NewExpanderRow(s.face(b.face), s.size(b.size), title, subtitle)
+		return widget.NewExpanderRow(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, title, subtitle)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ExpanderRowBuilder) Font(face render.Font, sizePx float64) *ExpanderRowBuilder {
-	b.face, b.size = face, sizePx
+func (b *ExpanderRowBuilder) Font(tf widget.TextFace) *ExpanderRowBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -4336,8 +4346,8 @@ func Field(label string, control Node) *FieldBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *FieldBuilder) Font(face render.Font, sizePx float64) *FieldBuilder {
-	b.face, b.size = face, sizePx
+func (b *FieldBuilder) Font(tf widget.TextFace) *FieldBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -4404,8 +4414,8 @@ func FieldSet(legend string) *FieldSetBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *FieldSetBuilder) Font(face render.Font, sizePx float64) *FieldSetBuilder {
-	b.face, b.size = face, sizePx
+func (b *FieldSetBuilder) Font(tf widget.TextFace) *FieldSetBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -4437,13 +4447,15 @@ type FileChooserBuilder struct {
 // FileChooser builds a widget.FileChooser with widget.NewFileChooser.
 func FileChooser(cfg widget.FileChooserConfig) *FileChooserBuilder {
 	b := &FileChooserBuilder{}
-	b.init(b, func(s *Scope) *widget.FileChooser { return widget.NewFileChooser(s.face(b.face), s.size(b.size), cfg) })
+	b.init(b, func(s *Scope) *widget.FileChooser {
+		return widget.NewFileChooser(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, cfg)
+	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *FileChooserBuilder) Font(face render.Font, sizePx float64) *FileChooserBuilder {
-	b.face, b.size = face, sizePx
+func (b *FileChooserBuilder) Font(tf widget.TextFace) *FileChooserBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -4662,14 +4674,14 @@ type FontButtonBuilder struct {
 func FontButton(initial widget.FontChoice) *FontButtonBuilder {
 	b := &FontButtonBuilder{}
 	b.init(b, func(s *Scope) *widget.FontButton {
-		return widget.NewFontButton(s.face(b.face), s.size(b.size), initial)
+		return widget.NewFontButton(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, initial)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *FontButtonBuilder) Font(face render.Font, sizePx float64) *FontButtonBuilder {
-	b.face, b.size = face, sizePx
+func (b *FontButtonBuilder) Font(tf widget.TextFace) *FontButtonBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -4784,8 +4796,8 @@ func Frame(label string, child Node) *FrameBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *FrameBuilder) Font(face render.Font, sizePx float64) *FrameBuilder {
-	b.face, b.size = face, sizePx
+func (b *FrameBuilder) Font(tf widget.TextFace) *FrameBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -4847,8 +4859,8 @@ func NavigationLinks(cols int, links ...widget.NavigationLink) *GridBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *GridBuilder) Font(face render.Font, sizePx float64) *GridBuilder {
-	b.face, b.size = face, sizePx
+func (b *GridBuilder) Font(tf widget.TextFace) *GridBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -5078,13 +5090,15 @@ type HeaderBarBuilder struct {
 // HeaderBar builds a widget.HeaderBar with widget.NewHeaderBar.
 func HeaderBar() *HeaderBarBuilder {
 	b := &HeaderBarBuilder{}
-	b.init(b, func(s *Scope) *widget.HeaderBar { return widget.NewHeaderBar(s.face(b.face), s.size(b.size)) })
+	b.init(b, func(s *Scope) *widget.HeaderBar {
+		return widget.NewHeaderBar(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)})
+	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *HeaderBarBuilder) Font(face render.Font, sizePx float64) *HeaderBarBuilder {
-	b.face, b.size = face, sizePx
+func (b *HeaderBarBuilder) Font(tf widget.TextFace) *HeaderBarBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -5410,8 +5424,8 @@ func InputOTP(charset widget.OTPCharset, groups ...int) *InputOTPBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *InputOTPBuilder) Font(face render.Font, sizePx float64) *InputOTPBuilder {
-	b.face, b.size = face, sizePx
+func (b *InputOTPBuilder) Font(tf widget.TextFace) *InputOTPBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -5457,14 +5471,14 @@ type InscriptionBuilder struct {
 func Inscription(text string) *InscriptionBuilder {
 	b := &InscriptionBuilder{}
 	b.init(b, func(s *Scope) *widget.Inscription {
-		return widget.NewInscription(s.face(b.face), s.size(b.size), text, s.ink(b.ink))
+		return widget.NewInscription(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, text, s.ink(b.ink))
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *InscriptionBuilder) Font(face render.Font, sizePx float64) *InscriptionBuilder {
-	b.face, b.size = face, sizePx
+func (b *InscriptionBuilder) Font(tf widget.TextFace) *InscriptionBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -5573,8 +5587,8 @@ func Item(title string, description string) *ItemBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ItemBuilder) Font(face render.Font, sizePx float64) *ItemBuilder {
-	b.face, b.size = face, sizePx
+func (b *ItemBuilder) Font(tf widget.TextFace) *ItemBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -5783,14 +5797,14 @@ func Kbd(key string) *LabelBuilder {
 func Label(text string) *LabelBuilder {
 	b := &LabelBuilder{}
 	b.init(b, func(s *Scope) *widget.Label {
-		return widget.NewLabel(s.face(b.face), s.size(b.size), text, s.ink(b.ink))
+		return widget.NewLabel(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, text, s.ink(b.ink))
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *LabelBuilder) Font(face render.Font, sizePx float64) *LabelBuilder {
-	b.face, b.size = face, sizePx
+func (b *LabelBuilder) Font(tf widget.TextFace) *LabelBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -6230,14 +6244,14 @@ type MediaControlsBuilder struct {
 func MediaControls(stream *media.Stream) *MediaControlsBuilder {
 	b := &MediaControlsBuilder{}
 	b.init(b, func(s *Scope) *widget.MediaControls {
-		return widget.NewMediaControls(s.face(b.face), s.size(b.size), stream)
+		return widget.NewMediaControls(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, stream)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *MediaControlsBuilder) Font(face render.Font, sizePx float64) *MediaControlsBuilder {
-	b.face, b.size = face, sizePx
+func (b *MediaControlsBuilder) Font(tf widget.TextFace) *MediaControlsBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -6263,13 +6277,15 @@ type MenuBuilder struct {
 // Menu builds a widget.Menu with widget.NewMenu.
 func Menu(items ...widget.MenuItem) *MenuBuilder {
 	b := &MenuBuilder{}
-	b.init(b, func(s *Scope) *widget.Menu { return widget.NewMenu(s.face(b.face), s.size(b.size), items...) })
+	b.init(b, func(s *Scope) *widget.Menu {
+		return widget.NewMenu(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, items...)
+	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *MenuBuilder) Font(face render.Font, sizePx float64) *MenuBuilder {
-	b.face, b.size = face, sizePx
+func (b *MenuBuilder) Font(tf widget.TextFace) *MenuBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -6337,13 +6353,15 @@ type MenuBarBuilder struct {
 // MenuBar builds a widget.MenuBar with widget.NewMenuBar.
 func MenuBar(menus ...widget.MenuBarMenu) *MenuBarBuilder {
 	b := &MenuBarBuilder{}
-	b.init(b, func(s *Scope) *widget.MenuBar { return widget.NewMenuBar(s.face(b.face), s.size(b.size), menus...) })
+	b.init(b, func(s *Scope) *widget.MenuBar {
+		return widget.NewMenuBar(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, menus...)
+	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *MenuBarBuilder) Font(face render.Font, sizePx float64) *MenuBarBuilder {
-	b.face, b.size = face, sizePx
+func (b *MenuBarBuilder) Font(tf widget.TextFace) *MenuBarBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -6357,13 +6375,15 @@ type MenuStackBuilder struct {
 // MenuStack builds a widget.MenuStack with widget.NewMenuStack.
 func MenuStack(items ...widget.MenuItem) *MenuStackBuilder {
 	b := &MenuStackBuilder{}
-	b.init(b, func(s *Scope) *widget.MenuStack { return widget.NewMenuStack(s.face(b.face), s.size(b.size), items...) })
+	b.init(b, func(s *Scope) *widget.MenuStack {
+		return widget.NewMenuStack(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, items...)
+	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *MenuStackBuilder) Font(face render.Font, sizePx float64) *MenuStackBuilder {
-	b.face, b.size = face, sizePx
+func (b *MenuStackBuilder) Font(tf widget.TextFace) *MenuStackBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -6460,8 +6480,8 @@ func NavigationMenu(items ...widget.NavigationMenuItem) *NavigationMenuBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *NavigationMenuBuilder) Font(face render.Font, sizePx float64) *NavigationMenuBuilder {
-	b.face, b.size = face, sizePx
+func (b *NavigationMenuBuilder) Font(tf widget.TextFace) *NavigationMenuBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -6476,14 +6496,14 @@ type NavigationSplitViewBuilder struct {
 func NavigationSplitView(sidebar *widget.NavigationPage, content *widget.NavigationPage, collapseWidth int) *NavigationSplitViewBuilder {
 	b := &NavigationSplitViewBuilder{}
 	b.init(b, func(s *Scope) *widget.NavigationSplitView {
-		return widget.NewNavigationSplitView(s.face(b.face), s.size(b.size), sidebar, content, collapseWidth)
+		return widget.NewNavigationSplitView(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, sidebar, content, collapseWidth)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *NavigationSplitViewBuilder) Font(face render.Font, sizePx float64) *NavigationSplitViewBuilder {
-	b.face, b.size = face, sizePx
+func (b *NavigationSplitViewBuilder) Font(tf widget.TextFace) *NavigationSplitViewBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -6498,14 +6518,14 @@ type NavigationViewBuilder struct {
 func NavigationView(root *widget.NavigationPage) *NavigationViewBuilder {
 	b := &NavigationViewBuilder{}
 	b.init(b, func(s *Scope) *widget.NavigationView {
-		return widget.NewNavigationView(s.face(b.face), s.size(b.size), root)
+		return widget.NewNavigationView(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, root)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *NavigationViewBuilder) Font(face render.Font, sizePx float64) *NavigationViewBuilder {
-	b.face, b.size = face, sizePx
+func (b *NavigationViewBuilder) Font(tf widget.TextFace) *NavigationViewBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -6536,8 +6556,8 @@ func Notebook() *NotebookBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *NotebookBuilder) Font(face render.Font, sizePx float64) *NotebookBuilder {
-	b.face, b.size = face, sizePx
+func (b *NotebookBuilder) Font(tf widget.TextFace) *NotebookBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -6648,8 +6668,8 @@ func Pagination(count int, page int) *PaginationBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *PaginationBuilder) Font(face render.Font, sizePx float64) *PaginationBuilder {
-	b.face, b.size = face, sizePx
+func (b *PaginationBuilder) Font(tf widget.TextFace) *PaginationBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -6850,14 +6870,14 @@ type PreferencesGroupBuilder struct {
 func PreferencesGroup(title string) *PreferencesGroupBuilder {
 	b := &PreferencesGroupBuilder{}
 	b.init(b, func(s *Scope) *widget.PreferencesGroup {
-		return widget.NewPreferencesGroup(s.face(b.face), s.size(b.size), title)
+		return widget.NewPreferencesGroup(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, title)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *PreferencesGroupBuilder) Font(face render.Font, sizePx float64) *PreferencesGroupBuilder {
-	b.face, b.size = face, sizePx
+func (b *PreferencesGroupBuilder) Font(tf widget.TextFace) *PreferencesGroupBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -6944,14 +6964,14 @@ type PreferencesViewBuilder struct {
 func PreferencesView() *PreferencesViewBuilder {
 	b := &PreferencesViewBuilder{}
 	b.init(b, func(s *Scope) *widget.PreferencesView {
-		return widget.NewPreferencesView(s.face(b.face), s.size(b.size))
+		return widget.NewPreferencesView(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)})
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *PreferencesViewBuilder) Font(face render.Font, sizePx float64) *PreferencesViewBuilder {
-	b.face, b.size = face, sizePx
+func (b *PreferencesViewBuilder) Font(tf widget.TextFace) *PreferencesViewBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -7165,14 +7185,14 @@ type RichLabelBuilder struct {
 func RichLabel(markup string) *RichLabelBuilder {
 	b := &RichLabelBuilder{}
 	b.init(b, func(s *Scope) *widget.RichLabel {
-		return widget.NewRichLabel(s.face(b.face), s.size(b.size), markup, s.ink(b.ink))
+		return widget.NewRichLabel(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, markup, s.ink(b.ink))
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *RichLabelBuilder) Font(face render.Font, sizePx float64) *RichLabelBuilder {
-	b.face, b.size = face, sizePx
+func (b *RichLabelBuilder) Font(tf widget.TextFace) *RichLabelBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -7474,13 +7494,15 @@ type SearchBarBuilder struct {
 // SearchBar builds a widget.SearchBar with widget.NewSearchBar.
 func SearchBar() *SearchBarBuilder {
 	b := &SearchBarBuilder{}
-	b.init(b, func(s *Scope) *widget.SearchBar { return widget.NewSearchBar(s.face(b.face), s.size(b.size)) })
+	b.init(b, func(s *Scope) *widget.SearchBar {
+		return widget.NewSearchBar(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)})
+	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *SearchBarBuilder) Font(face render.Font, sizePx float64) *SearchBarBuilder {
-	b.face, b.size = face, sizePx
+func (b *SearchBarBuilder) Font(tf widget.TextFace) *SearchBarBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -7507,14 +7529,14 @@ type SearchEntryBuilder struct {
 func SearchEntry(placeholder string) *SearchEntryBuilder {
 	b := &SearchEntryBuilder{}
 	b.init(b, func(s *Scope) *widget.SearchEntry {
-		return widget.NewSearchEntry(s.face(b.face), s.size(b.size), placeholder)
+		return widget.NewSearchEntry(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, placeholder)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *SearchEntryBuilder) Font(face render.Font, sizePx float64) *SearchEntryBuilder {
-	b.face, b.size = face, sizePx
+func (b *SearchEntryBuilder) Font(tf widget.TextFace) *SearchEntryBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -7883,14 +7905,14 @@ type ShortcutRecorderBuilder struct {
 func ShortcutRecorder(accel string) *ShortcutRecorderBuilder {
 	b := &ShortcutRecorderBuilder{}
 	b.init(b, func(s *Scope) *widget.ShortcutRecorder {
-		return widget.NewShortcutRecorder(s.face(b.face), s.size(b.size), accel)
+		return widget.NewShortcutRecorder(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, accel)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ShortcutRecorderBuilder) Font(face render.Font, sizePx float64) *ShortcutRecorderBuilder {
-	b.face, b.size = face, sizePx
+func (b *ShortcutRecorderBuilder) Font(tf widget.TextFace) *ShortcutRecorderBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -7987,8 +8009,8 @@ func ShortcutsView(sections []widget.ShortcutSection) *ShortcutsViewBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ShortcutsViewBuilder) Font(face render.Font, sizePx float64) *ShortcutsViewBuilder {
-	b.face, b.size = face, sizePx
+func (b *ShortcutsViewBuilder) Font(tf widget.TextFace) *ShortcutsViewBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -8037,8 +8059,8 @@ func Sidebar(content Node) *SidebarBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *SidebarBuilder) Font(face render.Font, sizePx float64) *SidebarBuilder {
-	b.face, b.size = face, sizePx
+func (b *SidebarBuilder) Font(tf widget.TextFace) *SidebarBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -8234,14 +8256,14 @@ type SpinButtonBuilder struct {
 func SpinButton(min float64, max float64, step float64, digits int) *SpinButtonBuilder {
 	b := &SpinButtonBuilder{}
 	b.init(b, func(s *Scope) *widget.SpinButton {
-		return widget.NewSpinButton(s.face(b.face), s.size(b.size), s.ink(b.ink), min, max, step, digits)
+		return widget.NewSpinButton(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, s.ink(b.ink), min, max, step, digits)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *SpinButtonBuilder) Font(face render.Font, sizePx float64) *SpinButtonBuilder {
-	b.face, b.size = face, sizePx
+func (b *SpinButtonBuilder) Font(tf widget.TextFace) *SpinButtonBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -8538,14 +8560,14 @@ type SpinRowBuilder struct {
 func SpinRow(title string, subtitle string, min float64, max float64, step float64, digits int, on func(v float64)) *SpinRowBuilder {
 	b := &SpinRowBuilder{}
 	b.init(b, func(s *Scope) *widget.SpinRow {
-		return widget.NewSpinRow(s.face(b.face), s.size(b.size), title, subtitle, min, max, step, digits, on)
+		return widget.NewSpinRow(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, title, subtitle, min, max, step, digits, on)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *SpinRowBuilder) Font(face render.Font, sizePx float64) *SpinRowBuilder {
-	b.face, b.size = face, sizePx
+func (b *SpinRowBuilder) Font(tf widget.TextFace) *SpinRowBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -8708,8 +8730,8 @@ func SplitButton(content Node) *SplitButtonBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *SplitButtonBuilder) Font(face render.Font, sizePx float64) *SplitButtonBuilder {
-	b.face, b.size = face, sizePx
+func (b *SplitButtonBuilder) Font(tf widget.TextFace) *SplitButtonBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -8790,14 +8812,14 @@ type StackSwitcherBuilder struct {
 func StackSwitcher(stack Of[*widget.Stack], titles map[string]string) *StackSwitcherBuilder {
 	b := &StackSwitcherBuilder{}
 	b.init(b, func(s *Scope) *widget.StackSwitcher {
-		return widget.NewStackSwitcher(s.face(b.face), s.size(b.size), buildOf(s, stack), titles)
+		return widget.NewStackSwitcher(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, buildOf(s, stack), titles)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *StackSwitcherBuilder) Font(face render.Font, sizePx float64) *StackSwitcherBuilder {
-	b.face, b.size = face, sizePx
+func (b *StackSwitcherBuilder) Font(tf widget.TextFace) *StackSwitcherBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -8854,8 +8876,8 @@ func StatusPage(iconName string, title string, description string) *StatusPageBu
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *StatusPageBuilder) Font(face render.Font, sizePx float64) *StatusPageBuilder {
-	b.face, b.size = face, sizePx
+func (b *StatusPageBuilder) Font(tf widget.TextFace) *StatusPageBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -8882,14 +8904,14 @@ type SwatchPickerBuilder struct {
 func SwatchPicker(presets []render.Color, current render.Color) *SwatchPickerBuilder {
 	b := &SwatchPickerBuilder{}
 	b.init(b, func(s *Scope) *widget.SwatchPicker {
-		return widget.NewSwatchPicker(s.face(b.face), s.size(b.size), presets, current)
+		return widget.NewSwatchPicker(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, presets, current)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *SwatchPickerBuilder) Font(face render.Font, sizePx float64) *SwatchPickerBuilder {
-	b.face, b.size = face, sizePx
+func (b *SwatchPickerBuilder) Font(tf widget.TextFace) *SwatchPickerBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -9000,14 +9022,14 @@ type SwitchRowBuilder struct {
 func SwitchRow(title string, subtitle string, on func(on bool)) *SwitchRowBuilder {
 	b := &SwitchRowBuilder{}
 	b.init(b, func(s *Scope) *widget.SwitchRow {
-		return widget.NewSwitchRow(s.face(b.face), s.size(b.size), title, subtitle, on)
+		return widget.NewSwitchRow(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, title, subtitle, on)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *SwitchRowBuilder) Font(face render.Font, sizePx float64) *SwitchRowBuilder {
-	b.face, b.size = face, sizePx
+func (b *SwitchRowBuilder) Font(tf widget.TextFace) *SwitchRowBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -9154,14 +9176,14 @@ type TabBarBuilder struct {
 func TabBar(view Of[*widget.TabView]) *TabBarBuilder {
 	b := &TabBarBuilder{}
 	b.init(b, func(s *Scope) *widget.TabBar {
-		return widget.NewTabBar(s.face(b.face), s.size(b.size), buildOf(s, view))
+		return widget.NewTabBar(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, buildOf(s, view))
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *TabBarBuilder) Font(face render.Font, sizePx float64) *TabBarBuilder {
-	b.face, b.size = face, sizePx
+func (b *TabBarBuilder) Font(tf widget.TextFace) *TabBarBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -9176,14 +9198,14 @@ type TabOverviewBuilder struct {
 func TabOverview(view Of[*widget.TabView], child Node) *TabOverviewBuilder {
 	b := &TabOverviewBuilder{}
 	b.init(b, func(s *Scope) *widget.TabOverview {
-		return widget.NewTabOverview(s.face(b.face), s.size(b.size), buildOf(s, view), build(s, child))
+		return widget.NewTabOverview(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, buildOf(s, view), build(s, child))
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *TabOverviewBuilder) Font(face render.Font, sizePx float64) *TabOverviewBuilder {
-	b.face, b.size = face, sizePx
+func (b *TabOverviewBuilder) Font(tf widget.TextFace) *TabOverviewBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -9277,14 +9299,14 @@ type TextAreaBuilder struct {
 func TextArea() *TextAreaBuilder {
 	b := &TextAreaBuilder{}
 	b.init(b, func(s *Scope) *widget.TextArea {
-		return widget.NewTextArea(s.face(b.face), s.size(b.size), s.ink(b.ink))
+		return widget.NewTextArea(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, s.ink(b.ink))
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *TextAreaBuilder) Font(face render.Font, sizePx float64) *TextAreaBuilder {
-	b.face, b.size = face, sizePx
+func (b *TextAreaBuilder) Font(tf widget.TextFace) *TextAreaBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -9477,8 +9499,8 @@ func Toast(text string, timeout time.Duration) *ToastBuilder {
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ToastBuilder) Font(face render.Font, sizePx float64) *ToastBuilder {
-	b.face, b.size = face, sizePx
+func (b *ToastBuilder) Font(tf widget.TextFace) *ToastBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -10070,13 +10092,15 @@ type VideoBuilder struct {
 // Video builds a widget.Video with widget.NewVideo.
 func Video(stream *media.Stream) *VideoBuilder {
 	b := &VideoBuilder{}
-	b.init(b, func(s *Scope) *widget.Video { return widget.NewVideo(s.face(b.face), s.size(b.size), stream) })
+	b.init(b, func(s *Scope) *widget.Video {
+		return widget.NewVideo(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, stream)
+	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *VideoBuilder) Font(face render.Font, sizePx float64) *VideoBuilder {
-	b.face, b.size = face, sizePx
+func (b *VideoBuilder) Font(tf widget.TextFace) *VideoBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -10127,14 +10151,14 @@ type ViewSwitcherBuilder struct {
 func ViewSwitcher(stack Of[*widget.Stack], titles map[string]string, icons map[string]string) *ViewSwitcherBuilder {
 	b := &ViewSwitcherBuilder{}
 	b.init(b, func(s *Scope) *widget.ViewSwitcher {
-		return widget.NewViewSwitcher(s.face(b.face), s.size(b.size), buildOf(s, stack), titles, icons)
+		return widget.NewViewSwitcher(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, buildOf(s, stack), titles, icons)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *ViewSwitcherBuilder) Font(face render.Font, sizePx float64) *ViewSwitcherBuilder {
-	b.face, b.size = face, sizePx
+func (b *ViewSwitcherBuilder) Font(tf widget.TextFace) *ViewSwitcherBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -10184,13 +10208,15 @@ type WindowControlsBuilder struct {
 // WindowControls builds a widget.WindowControls with widget.NewWindowControls.
 func WindowControls() *WindowControlsBuilder {
 	b := &WindowControlsBuilder{}
-	b.init(b, func(s *Scope) *widget.WindowControls { return widget.NewWindowControls(s.face(b.face), s.size(b.size)) })
+	b.init(b, func(s *Scope) *widget.WindowControls {
+		return widget.NewWindowControls(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)})
+	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *WindowControlsBuilder) Font(face render.Font, sizePx float64) *WindowControlsBuilder {
-	b.face, b.size = face, sizePx
+func (b *WindowControlsBuilder) Font(tf widget.TextFace) *WindowControlsBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 
@@ -10223,14 +10249,14 @@ type WindowTitleBuilder struct {
 func WindowTitle(title string, subtitle string) *WindowTitleBuilder {
 	b := &WindowTitleBuilder{}
 	b.init(b, func(s *Scope) *widget.WindowTitle {
-		return widget.NewWindowTitle(s.face(b.face), s.size(b.size), title, subtitle)
+		return widget.NewWindowTitle(widget.TextFace{Font: s.face(b.face), Px: s.size(b.size)}, title, subtitle)
 	})
 	return b
 }
 
 // Font overrides the environment's typeface and size for this widget; zero values keep the environment's.
-func (b *WindowTitleBuilder) Font(face render.Font, sizePx float64) *WindowTitleBuilder {
-	b.face, b.size = face, sizePx
+func (b *WindowTitleBuilder) Font(tf widget.TextFace) *WindowTitleBuilder {
+	b.face, b.size = tf.Font, tf.Px
 	return b
 }
 

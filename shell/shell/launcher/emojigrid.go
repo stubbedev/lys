@@ -268,7 +268,7 @@ func (m emojiModel) Len() int { return len(m.g.shown) }
 
 func (m emojiModel) Row(pos int) widget.Widget {
 	g := m.g
-	label := widget.NewLabel(g.s.d.Font, g.glyphPx, g.emojis[g.shown[pos]].WithTone(g.tone), 0)
+	label := widget.NewLabel(widget.TextFace{Font: g.s.d.Font, Px: g.glyphPx}, g.emojis[g.shown[pos]].WithTone(g.tone), 0)
 	label.SetAlignment(render.AlignCenter)
 	label.AddClass("launcher-emoji-cell")
 	return label

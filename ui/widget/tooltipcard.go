@@ -8,12 +8,12 @@ const tooltipTextPx = 12
 // NewTooltipCard is a tooltip's card: text in the small size on the
 // primary fill. It styles as the `tooltip` element.
 func NewTooltipCard(face render.Font, text string) *Box {
-	return tooltipCard(NewLabel(requireFace("widget.NewTooltipCard", face), tooltipTextPx, text, 0))
+	return tooltipCard(NewLabel(TextFace{Font: requireFace("widget.NewTooltipCard", face), Px: tooltipTextPx}, text, 0))
 }
 
 // NewMarkupTooltipCard is NewTooltipCard over markup, rich text.
 func NewMarkupTooltipCard(face render.Font, markup string) *Box {
-	return tooltipCard(NewRichLabel(requireFace("widget.NewMarkupTooltipCard", face), tooltipTextPx, markup, 0))
+	return tooltipCard(NewRichLabel(TextFace{Font: requireFace("widget.NewMarkupTooltipCard", face), Px: tooltipTextPx}, markup, 0))
 }
 
 func tooltipCard(label Widget) *Box {

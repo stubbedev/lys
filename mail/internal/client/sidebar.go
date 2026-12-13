@@ -114,7 +114,7 @@ func (s *sidebar) row(row sideRow) widget.Widget {
 		box.SetPadding(render.Insets{Top: th.Padding / 2, Right: th.Padding, Bottom: th.Padding / 2, Left: 3 * th.Padding})
 	}
 	box.AppendAligned(widget.NewThemeIcon(icon, iconPx), false, widget.AlignCenter)
-	name := widget.NewLabel(font, px, text, 0)
+	name := widget.NewLabel(widget.TextFace{Font: font, Px: px}, text, 0)
 	name.SetEllipsize(widget.EllipsizeEnd)
 	if row.kind != sideFolder {
 		name.AddClass(css.Heading)
@@ -123,7 +123,7 @@ func (s *sidebar) row(row sideRow) widget.Widget {
 	parts := []string{text}
 	if row.kind == sideAccount {
 		if key, ok := stateNames[row.account.State]; ok {
-			state := widget.NewLabel(font, widgets.TextPx(styling.Caption, 1), locale.T().Get(key), 0)
+			state := widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Caption, 1)}, locale.T().Get(key), 0)
 			state.AddClass(css.Caption, css.DimLabel)
 			if row.account.Error != "" {
 				state.SetTooltip(row.account.Error)
@@ -133,7 +133,7 @@ func (s *sidebar) row(row sideRow) widget.Widget {
 		}
 	}
 	if row.unread > 0 {
-		badge := widget.NewLabel(font, widgets.TextPx(styling.Caption, 1), i18n.Shell().Integer(int64(row.unread)), 0)
+		badge := widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Caption, 1)}, i18n.Shell().Integer(int64(row.unread)), 0)
 		badge.AddClass("mail-unread-count", css.Numeric)
 		box.AppendAligned(badge, false, widget.AlignCenter)
 		parts = append(parts, locale.T().Get("mail-unread-count", i18n.Int("count", int64(row.unread))))

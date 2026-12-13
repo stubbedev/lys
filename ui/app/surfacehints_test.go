@@ -23,7 +23,7 @@ func TestAttachHeaderFollowsCapabilities(t *testing.T) {
 	}
 	a := accelApp()
 	win := &Window{app: a, win: &window.Window{}}
-	bar := widget.NewHeaderBar(face, 14)
+	bar := widget.NewHeaderBar(widget.TextFace{Font: face, Px: 14})
 	var heard int
 	win.OnCapabilities(func(WMCapabilities) { heard++ }) // a hook AttachHeader must keep
 	a.AttachHeader(win, bar)

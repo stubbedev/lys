@@ -42,7 +42,7 @@ func TestRealAtSpi2Core(t *testing.T) {
 	// Serve a window holding an entry; discovery goes through the
 	// launcher like on a desktop.
 	face := faceOf(t)
-	entry := widget.NewEntry(face, 13, render.RGB(0, 0, 0))
+	entry := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(0, 0, 0))
 	entry.SetText("hello")
 	picture := widget.NewImageView(image.NewRGBA(image.Rect(0, 0, 40, 20)), exif.TopLeft)
 	picture.SetAccessibleName("Holiday photo")

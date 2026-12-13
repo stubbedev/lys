@@ -52,7 +52,7 @@ const entryNodesCSS = `
 func TestEntryTextNodeInsetsAndColorsTheText(t *testing.T) {
 	loadCSS(t, entryNodesCSS)
 	face := entryFace(t)
-	e := NewEntry(face, 14, 0)
+	e := NewEntry(TextFace{Font: face, Px: 14}, 0)
 	e.SetText("abc")
 	if in := e.textInsets(); in != (render.Insets{Top: 5, Right: 16, Bottom: 5, Left: 16}) {
 		t.Errorf("text insets %+v, want border+padding+text box: 5 / 16", in)
@@ -80,7 +80,7 @@ func TestEntryTextNodeInsetsAndColorsTheText(t *testing.T) {
 		t.Errorf("placeholder in its green from x=%d (%d px), want from the 16px inset", phFirst, phN)
 	}
 	// It inks exactly where the same text typed would.
-	typed := NewEntry(face, 14, 0)
+	typed := NewEntry(TextFace{Font: face, Px: 14}, 0)
 	typed.SetText("hint")
 	typed.SetTextWidth(100)
 	tdata, tstride, tsz := entryShot(t, typed)
@@ -111,7 +111,7 @@ func TestEntryPartsStyleOnlyWhatTheirRulesName(t *testing.T) {
 	// text's color.
 	loadCSS(t, `entry { color: #ff0000; background-color: #000000; }`)
 	face := entryFace(t)
-	e := NewEntry(face, 14, 0)
+	e := NewEntry(TextFace{Font: face, Px: 14}, 0)
 	e.SetPlaceholder("hint")
 	data, stride, sz := entryShot(t, e)
 	if _, n := inked(data, stride, sz, render.RGB(0xff, 0, 0)); n != 0 {
@@ -134,11 +134,11 @@ func TestEntryPartsStyleOnlyWhatTheirRulesName(t *testing.T) {
 func TestSpinButtonTextNode(t *testing.T) {
 	loadCSS(t, `spinbutton > text { padding-left: 20px; } entry > text { padding-left: 1px; }`)
 	face := entryFace(t)
-	s := NewSpinButton(face, 14, 0, 0, 10, 1, 0)
+	s := NewSpinButton(TextFace{Font: face, Px: 14}, 0, 0, 10, 1, 0)
 	if in := s.textInsets(); in.Left != entryPad.Left+20 {
 		t.Errorf("spin text inset %d, want the spinbutton rule's 20 over the padding", in.Left)
 	}
-	e := NewEntry(face, 14, 0)
+	e := NewEntry(TextFace{Font: face, Px: 14}, 0)
 	if in := e.textInsets(); in.Left != entryPad.Left+1 {
 		t.Errorf("entry text inset %d, want its own rule's 1", in.Left)
 	}
@@ -146,12 +146,12 @@ func TestSpinButtonTextNode(t *testing.T) {
 
 func TestEntryTextMinHeightFloorsTheLine(t *testing.T) {
 	loadCSS(t, `entry { padding: 0px; } entry > text { min-height: 40px; }`)
-	e := NewEntry(entryFace(t), 14, 0)
+	e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, 0)
 	if h := SizeWithin(e, Size{W: 400, H: 100}).H; h != 40 {
 		t.Errorf("height %d, want the text node's 40px floor", h)
 	}
 	loadCSS(t, `entry { padding: 0px; min-height: 0px; } entry > text { min-height: 2px; }`)
-	e = NewEntry(entryFace(t), 14, 0)
+	e = NewEntry(TextFace{Font: entryFace(t), Px: 14}, 0)
 	lg := entryFace(t).Shape("lg", 14)
 	if h := SizeWithin(e, Size{W: 400, H: 100}).H; h != int(lg.Ascent()+lg.Descent()+0.5) {
 		t.Errorf("height %d, want the line over a smaller floor", h)
@@ -164,7 +164,7 @@ func TestEntryTextMinHeightFloorsTheLine(t *testing.T) {
 func TestEntriesShrinkInATightRow(t *testing.T) {
 	loadCSS(t, `entry.floor { min-width: 120px; }`)
 	face := entryFace(t)
-	a, b := NewEntry(face, 14, 0), NewEntry(face, 14, 0)
+	a, b := NewEntry(TextFace{Font: face, Px: 14}, 0), NewEntry(TextFace{Font: face, Px: 14}, 0)
 	a.SetTextWidth(GTKTextWidth)
 	b.SetTextWidth(GTKTextWidth)
 	row := NewBox(Row, 0, 0)
@@ -196,7 +196,7 @@ func TestEntriesShrinkInATightRow(t *testing.T) {
 func TestEntryWidthChars(t *testing.T) {
 	face := entryFace(t)
 	con := Size{W: 1000, H: 100}
-	e := NewEntry(face, 14, 0)
+	e := NewEntry(TextFace{Font: face, Px: 14}, 0)
 	in := e.textInsets()
 	pad := in.Left + in.Right
 	cp := e.charPx()
@@ -232,7 +232,7 @@ func TestEntryWidthChars(t *testing.T) {
 func TestEntrySetColorYieldsToTheStylesheetAtZero(t *testing.T) {
 	loadCSS(t, entryNodesCSS)
 	blue := render.RGB(0, 0, 0xff)
-	s := NewSearchEntry(entryFace(t), 14, "")
+	s := NewSearchEntry(TextFace{Font: entryFace(t), Px: 14}, "")
 	s.SetText("abc")
 	s.SetColor(blue)
 	if s.Color() != blue {
@@ -257,7 +257,7 @@ func TestEntrySetColorYieldsToTheStylesheetAtZero(t *testing.T) {
 func TestEntryEllipsizesAtRest(t *testing.T) {
 	face := testFace(t)
 	path := "/home/someone/projects/a/rather/deep/directory/tree/file.txt"
-	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	e.SetText(path)
 	e.SetEllipsize(EllipsizeMiddle)
 	other := newFocusTarget()
@@ -302,7 +302,7 @@ func TestEntryEllipsizesAtRest(t *testing.T) {
 // caret at the end without panning the first glyph out (#392).
 func TestWidthCharsLeavesRoomForTheCaret(t *testing.T) {
 	face := testFace(t)
-	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	e.SetWidthChars(4, 4)
 	cp := e.charPx()
 	text := ""
@@ -327,7 +327,7 @@ func TestWidthCharsLeavesRoomForTheCaret(t *testing.T) {
 // a hint placeholder stays in its own color (#357).
 func TestAnEntrysEmptyValueReadsAsText(t *testing.T) {
 	loadCSS(t, `entry { background-color: #000000; } entry > text { color: #ff0000; } entry > text > placeholder { color: #00ff00; }`)
-	e := NewEntry(entryFace(t), 14, 0)
+	e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, 0)
 	e.SetEmptyValue("Default")
 	data, stride, sz := entryShot(t, e)
 	if _, n := inked(data, stride, sz, render.RGB(0xff, 0, 0)); n == 0 {

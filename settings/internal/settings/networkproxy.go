@@ -184,7 +184,7 @@ func (f *proxyForm) manualForm() *widget.Box {
 		in.host.SetAccessibleName(t.Get(proxyServerLabels[kind]))
 		in.host.OnChanged = func(string) { in.field.SetError(""); f.problem.Clear() }
 		in.host.OnActivate = func(string) { f.apply() }
-		in.port = widget.NewSpinButton(k.face, k.textPx(), widget.Current().Text, 1, 65535, 1, 0)
+		in.port = widget.NewSpinButton(widget.TextFace{Font: k.face, Px: k.textPx()}, widget.Current().Text, 1, 65535, 1, 0)
 		in.port.SetAccessibleName(t.Get("settings-proxy-port"))
 		in.port.SetValue(float64(proxyDefaultPorts[kind]))
 		line := gapBox(widget.Row)

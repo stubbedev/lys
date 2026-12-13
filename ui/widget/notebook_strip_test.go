@@ -101,7 +101,7 @@ func TestNotebookTabExpand(t *testing.T) {
 		for i, e := range expand {
 			name := string(rune('a' + i))
 			nb.AppendTab(name, NewSpacer(10, 10))
-			l := NewLabel(face, 13, name, 0)
+			l := NewLabel(TextFace{Font: face, Px: 13}, name, 0)
 			l.SetHExpand(e)
 			nb.SetTabLabel(name, l)
 		}
@@ -135,8 +135,8 @@ func TestNotebookTabExpand(t *testing.T) {
 func TestNotebookNaturalWidthHoldsItsTabs(t *testing.T) {
 	face := goldenFace(t)
 	n := NewNotebook(face)
-	n.AppendTab("Account", NewLabel(face, 14, "x", 0))
-	n.AppendTab("Password", NewLabel(face, 14, "y", 0))
+	n.AppendTab("Account", NewLabel(TextFace{Font: face, Px: 14}, "x", 0))
+	n.AppendTab("Password", NewLabel(TextFace{Font: face, Px: 14}, "y", 0))
 	got := SizeWithin(n, Size{W: 1000, H: 400})
 	if strip := n.layoutStrip(render.Rect{W: 1000}); got.W < strip.total {
 		t.Errorf("natural width %d, narrower than its tabs' %d", got.W, strip.total)

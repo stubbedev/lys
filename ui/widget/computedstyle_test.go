@@ -9,8 +9,8 @@ import (
 func TestWidgetsWithEqualComputedStylesShareOne(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `label { color: #101010; } label.loud { color: #f00000; }`)
-	a, b := NewLabel(face, 14, "a", 0), NewLabel(face, 14, "b", 0)
-	loud := NewLabel(face, 14, "c", 0)
+	a, b := NewLabel(TextFace{Font: face, Px: 14}, "a", 0), NewLabel(TextFace{Font: face, Px: 14}, "b", 0)
+	loud := NewLabel(TextFace{Font: face, Px: 14}, "c", 0)
 	loud.AddClass("loud")
 	root := NewBox(Column, 0, 0)
 	root.Append(a, false)
@@ -70,7 +70,7 @@ func TestATransitionWritesOnlyItsOwnWidgetsStyle(t *testing.T) {
 
 func TestWidgetsWithTheSameInlineStyleShareItsParse(t *testing.T) {
 	face := goldenFace(t)
-	a, b, c := NewLabel(face, 14, "a", 0), NewLabel(face, 14, "b", 0), NewLabel(face, 14, "c", 0)
+	a, b, c := NewLabel(TextFace{Font: face, Px: 14}, "a", 0), NewLabel(TextFace{Font: face, Px: 14}, "b", 0), NewLabel(TextFace{Font: face, Px: 14}, "c", 0)
 	a.SetInlineStyle("color: #123456;")
 	b.SetInlineStyle("color: #123456;")
 	c.SetInlineStyle("color: #654321;")

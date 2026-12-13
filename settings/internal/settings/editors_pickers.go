@@ -249,7 +249,7 @@ func newSearchPicker(k *kit, names []string, spec pickerSpec, pick func(string))
 	root, contents := pickerFrame(spec.class)
 	p.root = root
 	if spec.searchEntry {
-		se := widget.NewSearchEntry(k.face, k.textPx(), locale.T().Get(spec.placeholder))
+		se := widget.NewSearchEntry(widget.TextFace{Font: k.face, Px: k.textPx()}, locale.T().Get(spec.placeholder))
 		// The stylesheet inks it, as k.entry's.
 		se.SetColor(0)
 		se.SetTextWidth(widget.GTKTextWidth)
@@ -357,7 +357,7 @@ func (c *hexColorEditor) refresh() {
 // colorButton is the editor before it read its value: the color-value
 // control shows it only over a hex.
 func colorButton(k *kit, s slot) *colorEditor {
-	c := &colorEditor{ColorButton: widget.NewColorButton(k.face, k.textPx(), 0), slot: s}
+	c := &colorEditor{ColorButton: widget.NewColorButton(widget.TextFace{Font: k.face, Px: k.textPx()}, 0), slot: s}
 	c.OnColorSet = func(col render.Color) { _ = c.slot.set(styling.HexRGBA(col)) }
 	return c
 }

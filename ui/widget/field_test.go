@@ -11,7 +11,7 @@ import (
 // the control.
 func TestField(t *testing.T) {
 	face := goldenFace(t)
-	e := NewEntry(face, 14, 0)
+	e := NewEntry(TextFace{Font: face, Px: 14}, 0)
 	f := NewField(face, "Email", e)
 	if got := len(f.box.Children()); got != 2 {
 		t.Fatalf("a bare field shows %d parts, want the label and the control", got)
@@ -65,10 +65,10 @@ func TestGoldenField(t *testing.T) {
 			defer SetTheme(nil)
 			set := NewFieldSet(face, "Profile")
 			set.SetDescription("This is how others see you.")
-			name := NewField(face, "Name", NewEntry(face, 14, 0))
+			name := NewField(face, "Name", NewEntry(TextFace{Font: face, Px: 14}, 0))
 			name.SetDescription("Your public display name.")
 			set.Add(name)
-			email := NewField(face, "Email", NewEntry(face, 14, 0))
+			email := NewField(face, "Email", NewEntry(TextFace{Font: face, Px: 14}, 0))
 			email.SetError("Enter a valid email address.")
 			set.Add(email)
 			news := NewField(face, "Newsletter", NewSwitch(true))
@@ -83,7 +83,7 @@ func TestGoldenField(t *testing.T) {
 // An error appearing on a focused field keeps its control focused.
 func TestFieldErrorKeepsFocus(t *testing.T) {
 	face := goldenFace(t)
-	e := NewEntry(face, 14, 0)
+	e := NewEntry(TextFace{Font: face, Px: 14}, 0)
 	f := NewField(face, "Email", e)
 	arrangeTree(t, f, 300, 200)
 	r := &Router{Root: f}

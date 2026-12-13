@@ -17,7 +17,7 @@ func newPointerLossTestInput(t *testing.T) (*surfaceInput, *widget.Button) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	btn := widget.NewButton(widget.NewLabel(face, 13, "drag me", render.RGB(255, 255, 255)), 8, 4)
+	btn := widget.NewButton(widget.NewLabel(widget.TextFace{Font: face, Px: 13}, "drag me", render.RGB(255, 255, 255)), 8, 4)
 	root := widget.NewBox(widget.Row, 0, 0).Append(btn, false)
 	widget.SizeWithin(root, widget.Size{W: 100, H: 100})
 	root.Arrange(render.Rect{X: 0, Y: 0, W: 100, H: 100})

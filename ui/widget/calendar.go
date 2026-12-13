@@ -212,7 +212,8 @@ type Calendar struct {
 // NewCalendar returns a single-mode calendar marking today, showing
 // initial's month with initial selected; a zero initial shows today's
 // month with no selection. A zero today marks no day.
-func NewCalendar(face render.Font, sizePx float64, today, initial Date) *Calendar {
+func NewCalendar(tf TextFace, today, initial Date) *Calendar {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewCalendar", face)
 	c := &Calendar{face: face, sizePx: sizePx, months: 1, today: today, sel: initial}
 	shown := initial

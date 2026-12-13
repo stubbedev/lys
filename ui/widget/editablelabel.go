@@ -22,8 +22,8 @@ type EditableLabel struct {
 }
 
 // NewEditableLabel returns a resting label showing s.
-func NewEditableLabel(face render.Font, sizePx float64, color render.Color, s string) *EditableLabel {
-	l := &EditableLabel{Entry: NewEntry(face, sizePx, color)}
+func NewEditableLabel(tf TextFace, color render.Color, s string) *EditableLabel {
+	l := &EditableLabel{Entry: NewEntry(tf, color)}
 	l.SetElement("editablelabel")
 	l.SetText(s)
 	l.OnActivate = func(string) { l.CommitEditing() }

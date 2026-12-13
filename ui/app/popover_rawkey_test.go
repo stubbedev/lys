@@ -36,7 +36,7 @@ func TestPopoverRawKeyAgreesWithRouteKey(t *testing.T) {
 	}
 
 	menuFired := 0
-	menu := widget.NewMenu(newAccelFixtureFace(t), 14,
+	menu := widget.NewMenu(widget.TextFace{Font: newAccelFixtureFace(t), Px: 14},
 		widget.MenuItem{Label: "Quit all", Mnemonic: 'q', OnClick: func() { menuFired++ }},
 	)
 	menu.OnDismiss = func() {}
@@ -95,7 +95,7 @@ func TestPopoverRawKeyMnemonicBeforeAccel(t *testing.T) {
 		t.Fatal(err)
 	}
 	menuFired := 0
-	menu := widget.NewMenu(newAccelFixtureFace(t), 14,
+	menu := widget.NewMenu(widget.TextFace{Font: newAccelFixtureFace(t), Px: 14},
 		widget.MenuItem{Label: "Open", Mnemonic: 'o', OnClick: func() { menuFired++ }},
 	)
 	menu.OnDismiss = func() {}

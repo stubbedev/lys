@@ -69,7 +69,7 @@ const (
 
 func newSwatchPicker(k *kit, s slot, names colorNames, unsettable bool) *swatchPicker {
 	c := &swatchPicker{Box: gapBox(widget.Row), k: k, slot: s, names: names, unsettable: unsettable}
-	c.drop = widget.NewDropdownRows(k.face, k.textPx(), nil, -1)
+	c.drop = widget.NewDropdownRows(widget.TextFace{Font: k.face, Px: k.textPx()}, nil, -1)
 	c.drop.OnSelect = c.picked
 	c.swatch = colorButton(k, s)
 	c.AppendAligned(c.drop, false, widget.AlignCenter)

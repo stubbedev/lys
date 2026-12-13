@@ -57,17 +57,17 @@ func (p *panel) Init(cx *component.Context[brightness, struct{}]) widget.Widget 
 }
 
 func (p *panel) view(send component.Sender[brightness]) ui.Node {
-	heading := func(text string) ui.Node { return ui.Label(text).Font(nil, 12).Ink(muted) }
+	heading := func(text string) ui.Node { return ui.Label(text).Font(widget.TextFace{Font: nil, Px: 12}).Ink(muted) }
 	servers := make([]string, 14)
 	for i := range servers {
 		servers[i] = fmt.Sprintf("server-%02d.example", i+1)
 	}
 	return ui.Column(
-		ui.Label("lys-ui panel").Font(nil, 17).Ink(accent),
+		ui.Label("lys-ui panel").Font(widget.TextFace{Font: nil, Px: 17}).Ink(accent),
 		heading("Brightness"),
 		ui.Slider(0, 100, 1, p.level*100).OnChanged(func(v float64) { send.Send(brightness(v / 100)) }),
 		ui.ProgressBar(p.level).WatchValue(func() float64 { return p.level }),
-		ui.Label("").Font(nil, 12).Ink(muted).WatchText(func() string { return fmt.Sprintf("%d%%", int(p.level*100)) }),
+		ui.Label("").Font(widget.TextFace{Font: nil, Px: 12}).Ink(muted).WatchText(func() string { return fmt.Sprintf("%d%%", int(p.level*100)) }),
 		heading("Preferences"),
 		ui.Row(ui.CheckButton(true), ui.Label("Enable notifications")).Spacing(8),
 		ui.Row(ui.Switch(false), ui.Label("Night light")).Spacing(8),

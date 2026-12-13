@@ -436,7 +436,7 @@ func (m pickerModel) Row(pos int) widget.Widget {
 	pic.SetScale(widget.ImageFit)
 	pic.SetSizeRequest(0, p.thumbPx)
 	pic.AddClass("launcher-wallpaper-thumbnail")
-	label := widget.NewLabel(p.s.d.Font, launcherview.SmallPx(), im.name, 0)
+	label := widget.NewLabel(widget.TextFace{Font: p.s.d.Font, Px: launcherview.SmallPx()}, im.name, 0)
 	label.SetEllipsize(widget.EllipsizeMiddle)
 	label.AddClass("launcher-wallpaper-name")
 	cell.Append(pic, true)

@@ -13,8 +13,8 @@ import (
 func TestCursorNames(t *testing.T) {
 	t.Run("text fields ask for the caret", func(t *testing.T) {
 		for _, w := range []CursorNamer{
-			NewEntry(entryFace(t), 14, render.RGB(255, 255, 255)),
-			NewTextArea(entryFace(t), 13, render.RGB(255, 255, 255)),
+			NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255)),
+			NewTextArea(TextFace{Font: entryFace(t), Px: 13}, render.RGB(255, 255, 255)),
 		} {
 			if got := w.CursorName(); got != "xterm" {
 				t.Errorf("%T cursor = %q, want xterm", w, got)
@@ -33,7 +33,7 @@ func TestCursorNames(t *testing.T) {
 	// every control.
 	t.Run("clickable primitives ask for the pointer", func(t *testing.T) {
 		for _, w := range []Widget{
-			NewButton(NewLabel(entryFace(t), 12, "go", render.RGB(255, 255, 255)), 4, 4),
+			NewButton(NewLabel(TextFace{Font: entryFace(t), Px: 12}, "go", render.RGB(255, 255, 255)), 4, 4),
 			NewSwitch(false),
 			NewCheckButton(false),
 			NewSlider(0, 1, 0, 0.5),
@@ -46,7 +46,7 @@ func TestCursorNames(t *testing.T) {
 }
 
 func TestHoverCursorFollowsWhereAClickLands(t *testing.T) {
-	label := func() *Label { return NewLabel(entryFace(t), 12, "x", render.RGB(255, 255, 255)) }
+	label := func() *Label { return NewLabel(TextFace{Font: entryFace(t), Px: 12}, "x", render.RGB(255, 255, 255)) }
 
 	t.Run("a leaf inside a click-within box asks for the hand", func(t *testing.T) {
 		leaf := label()
@@ -76,13 +76,13 @@ func TestHoverCursorFollowsWhereAClickLands(t *testing.T) {
 	})
 
 	t.Run("a clicker that names nothing asks for the hand", func(t *testing.T) {
-		if got := HoverCursor(NewDropdown(entryFace(t), 12, []string{"a"}, 0)); got != "pointer" {
+		if got := HoverCursor(NewDropdown(TextFace{Font: entryFace(t), Px: 12}, []string{"a"}, 0)); got != "pointer" {
 			t.Errorf("dropdown cursor = %q, want pointer", got)
 		}
 	})
 
 	t.Run("a clicker only clickable in part keeps the arrow", func(t *testing.T) {
-		for _, w := range []Widget{NewScroll(label()), NewItem(entryFace(t), "a", ""), NewActionRow(entryFace(t), 12, "a", "")} {
+		for _, w := range []Widget{NewScroll(label()), NewItem(entryFace(t), "a", ""), NewActionRow(TextFace{Font: entryFace(t), Px: 12}, "a", "")} {
 			if got := HoverCursor(w); got != "" {
 				t.Errorf("%T cursor = %q, want the arrow", w, got)
 			}
@@ -92,7 +92,7 @@ func TestHoverCursorFollowsWhereAClickLands(t *testing.T) {
 	t.Run("a writable field asks for the caret", func(t *testing.T) {
 		for _, w := range []Widget{
 			NewInputOTP(entryFace(t), OTPDigits, 6),
-			NewEditableLabel(entryFace(t), 12, render.RGB(255, 255, 255), "x"),
+			NewEditableLabel(TextFace{Font: entryFace(t), Px: 12}, render.RGB(255, 255, 255), "x"),
 		} {
 			if got := HoverCursor(w); got != "xterm" {
 				t.Errorf("%T cursor = %q, want xterm", w, got)
@@ -102,7 +102,7 @@ func TestHoverCursorFollowsWhereAClickLands(t *testing.T) {
 }
 
 func TestEntryIconAsksForTheHand(t *testing.T) {
-	e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 	arrangeTree(t, e, 200, 40)
 	if got := HoverCursor(e); got != "xterm" {
 		t.Errorf("field cursor = %q, want xterm", got)

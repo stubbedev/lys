@@ -162,7 +162,7 @@ func (p *Pagination) layout(items []int) {
 			p.row.AppendAligned(gap, false, AlignCenter)
 			continue
 		}
-		p.labels[i] = NewLabel(p.face, paginationSize, "", 0)
+		p.labels[i] = NewLabel(TextFace{Font: p.face, Px: paginationSize}, "", 0)
 		p.labels[i].SetAlignment(render.AlignCenter)
 		p.links[i] = NewButton(p.labels[i], 0, 0)
 		p.links[i].AddClass("page-link")
@@ -176,7 +176,7 @@ func (p *Pagination) layout(items []int) {
 func (p *Pagination) step(class string, icon SymbolKind, text, name string, delta int) *Button {
 	row := NewBox(Row, 4, 0)
 	chevron := NewSymbol(icon, 16)
-	label := NewLabel(p.face, paginationSize, text, 0)
+	label := NewLabel(TextFace{Font: p.face, Px: paginationSize}, text, 0)
 	if delta < 0 {
 		row.AppendAligned(chevron, false, AlignCenter).AppendAligned(label, false, AlignCenter)
 	} else {

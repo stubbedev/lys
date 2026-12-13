@@ -22,7 +22,7 @@ func adaptiveFace(t *testing.T) render.Font {
 func TestClamp(t *testing.T) {
 	face := adaptiveFace(t)
 	th := DarkTheme()
-	child := NewLabel(face, 14, "x", th.Text)
+	child := NewLabel(TextFace{Font: face, Px: 14}, "x", th.Text)
 	c := NewClamp(300, child)
 	SizeWithin(c, Size{W: 500, H: 40})
 	c.Arrange(render.Rect{X: 0, Y: 0, W: 500, H: 40})
@@ -41,7 +41,7 @@ func TestClamp(t *testing.T) {
 func TestBreakpointBin(t *testing.T) {
 	face := adaptiveFace(t)
 	th := DarkTheme()
-	child := NewLabel(face, 14, "x", th.Text)
+	child := NewLabel(TextFace{Font: face, Px: 14}, "x", th.Text)
 	b := NewBreakpointBin(child)
 	narrow, wide := 0, 0
 	b.Add(Breakpoint{
@@ -81,12 +81,12 @@ func TestBreakpointBin(t *testing.T) {
 func TestViewSwitcher(t *testing.T) {
 	face := adaptiveFace(t)
 	th := DarkTheme()
-	page := func(s string) Widget { return NewLabel(face, 14, s, th.Text) }
+	page := func(s string) Widget { return NewLabel(TextFace{Font: face, Px: 14}, s, th.Text) }
 	stack := NewStack()
 	stack.Add("one", page("one"))
 	stack.Add("two", page("two"))
 	stack.Add("three", page("three"))
-	v := NewViewSwitcher(face, 14, stack,
+	v := NewViewSwitcher(TextFace{Font: face, Px: 14}, stack,
 		map[string]string{"one": "First", "two": "Second"}, nil)
 	if len(v.buttons) != 3 {
 		t.Fatalf("buttons = %d", len(v.buttons))
@@ -113,10 +113,10 @@ func TestViewSwitcher(t *testing.T) {
 func TestCarousel(t *testing.T) {
 	face := adaptiveFace(t)
 	th := DarkTheme()
-	c := NewCarousel(face, 14)
+	c := NewCarousel(TextFace{Font: face, Px: 14})
 	hostStill(t, c)
 	for i := range 3 {
-		c.Append(NewLabel(face, 20, string(rune('A'+i)), th.Text))
+		c.Append(NewLabel(TextFace{Font: face, Px: 20}, string(rune('A'+i)), th.Text))
 	}
 	SizeWithin(c, Size{W: 200, H: 100})
 	c.Arrange(render.Rect{X: 0, Y: 0, W: 200, H: 100})
@@ -159,9 +159,9 @@ func TestCarousel(t *testing.T) {
 // pages and buttons are the carousel's children.
 func TestCarouselNav(t *testing.T) {
 	face := adaptiveFace(t)
-	c := NewCarousel(face, 14)
+	c := NewCarousel(TextFace{Font: face, Px: 14})
 	for i := range 3 {
-		c.Append(NewLabel(face, 20, string(rune('A'+i)), 0))
+		c.Append(NewLabel(TextFace{Font: face, Px: 20}, string(rune('A'+i)), 0))
 	}
 	arrangeStill(t, c, 300, 120)
 	prev, next := c.nav[0], c.nav[1]
@@ -196,9 +196,9 @@ func TestNavigationView(t *testing.T) {
 	face := adaptiveFace(t)
 	th := DarkTheme()
 	page := func(t2 string) *NavigationPage {
-		return &NavigationPage{Title: t2, W: NewLabel(face, 14, t2, th.Text)}
+		return &NavigationPage{Title: t2, W: NewLabel(TextFace{Font: face, Px: 14}, t2, th.Text)}
 	}
-	v := NewNavigationView(face, 14, page("root"))
+	v := NewNavigationView(TextFace{Font: face, Px: 14}, page("root"))
 	if v.Depth() != 1 || v.Page().Title != "root" {
 		t.Fatalf("root: depth=%d", v.Depth())
 	}
@@ -237,11 +237,11 @@ func TestNavigationSplitView(t *testing.T) {
 	face := adaptiveFace(t)
 	th := DarkTheme()
 	page := func(t2 string) *NavigationPage {
-		return &NavigationPage{Title: t2, W: NewLabel(face, 14, t2, th.Text)}
+		return &NavigationPage{Title: t2, W: NewLabel(TextFace{Font: face, Px: 14}, t2, th.Text)}
 	}
 	side := page("sidebar")
 	content := page("content")
-	s := NewNavigationSplitView(face, 14, side, content, 400)
+	s := NewNavigationSplitView(TextFace{Font: face, Px: 14}, side, content, 400)
 
 	SizeWithin(s, Size{W: 600, H: 300})
 	s.Arrange(render.Rect{X: 0, Y: 0, W: 600, H: 300})
@@ -270,8 +270,8 @@ func TestNavigationSplitView(t *testing.T) {
 func TestOverlaySplitView(t *testing.T) {
 	face := adaptiveFace(t)
 	th := DarkTheme()
-	side := NewLabel(face, 14, "side", th.Text)
-	content := NewLabel(face, 14, "main", th.Text)
+	side := NewLabel(TextFace{Font: face, Px: 14}, "side", th.Text)
+	content := NewLabel(TextFace{Font: face, Px: 14}, "main", th.Text)
 	s := NewOverlaySplitView(side, content, 400)
 
 	SizeWithin(s, Size{W: 600, H: 200})
@@ -301,19 +301,19 @@ func TestGoldenAdaptive(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
 	page := func(s string) Widget {
-		return NewLabel(face, 16, s, th.Text)
+		return NewLabel(TextFace{Font: face, Px: 16}, s, th.Text)
 	}
 	stack := NewStack()
 	stack.Add("one", page("One"))
 	stack.Add("two", page("Two"))
-	v := NewViewSwitcher(face, 14, stack, map[string]string{"one": "First", "two": "Second"}, nil)
+	v := NewViewSwitcher(TextFace{Font: face, Px: 14}, stack, map[string]string{"one": "First", "two": "Second"}, nil)
 	v.ReflectVisible()
 	NewGolden(t, v, "viewswitcher", goldenTheme(th), goldenFrame(220, 48))
 
 	for _, shot := range bothPalettes("carousel") {
-		c := NewCarousel(face, 14)
+		c := NewCarousel(TextFace{Font: face, Px: 14})
 		for _, s := range [...]string{"A", "B", "C"} {
-			c.Append(NewLabel(face, 16, s, shot.th.Text))
+			c.Append(NewLabel(TextFace{Font: face, Px: 16}, s, shot.th.Text))
 		}
 		NewGolden(t, c, shot.name, goldenTheme(shot.th), goldenFrame(220, 90))
 	}
@@ -327,9 +327,9 @@ func TestViewSwitcherCheckedFill(t *testing.T) {
 	face := adaptiveFace(t)
 	th := DarkTheme()
 	stack := NewStack()
-	stack.Add("a", NewLabel(face, 14, "a", th.Text))
-	stack.Add("b", NewLabel(face, 14, "b", th.Text))
-	v := NewViewSwitcher(face, 14, stack, nil, nil)
+	stack.Add("a", NewLabel(TextFace{Font: face, Px: 14}, "a", th.Text))
+	stack.Add("b", NewLabel(TextFace{Font: face, Px: 14}, "b", th.Text))
+	v := NewViewSwitcher(TextFace{Font: face, Px: 14}, stack, nil, nil)
 	if !v.buttons[0].HasState(StateChecked) || v.buttons[0].Bg != 0 || v.buttons[0].BgExplicit {
 		t.Fatal("the visible page's button is not marked by state alone")
 	}
@@ -349,9 +349,9 @@ func TestViewSwitcherCheckedFill(t *testing.T) {
 func TestSplitRehomesSharedPages(t *testing.T) {
 	face := adaptiveFace(t)
 	th := DarkTheme()
-	side := &NavigationPage{Title: "side", W: NewLabel(face, 14, "side", th.Text)}
-	content := &NavigationPage{Title: "content", W: NewLabel(face, 14, "content", th.Text)}
-	s := NewNavigationSplitView(face, 14, side, content, 400)
+	side := &NavigationPage{Title: "side", W: NewLabel(TextFace{Font: face, Px: 14}, "side", th.Text)}
+	content := &NavigationPage{Title: "content", W: NewLabel(TextFace{Font: face, Px: 14}, "content", th.Text)}
+	s := NewNavigationSplitView(TextFace{Font: face, Px: 14}, side, content, 400)
 	layout := func(w int) {
 		SizeWithin(s, Size{W: w, H: 200})
 		s.Arrange(render.Rect{W: w, H: 200})
@@ -379,9 +379,9 @@ func TestSplitRestylesRehomedPages(t *testing.T) {
 	loadCSS(t, `stack label { min-height: 50px; }`)
 	face := adaptiveFace(t)
 	th := DarkTheme()
-	side := &NavigationPage{Title: "side", W: NewLabel(face, 14, "side", th.Text)}
-	content := &NavigationPage{Title: "content", W: NewLabel(face, 14, "content", th.Text)}
-	s := NewNavigationSplitView(face, 14, side, content, 400)
+	side := &NavigationPage{Title: "side", W: NewLabel(TextFace{Font: face, Px: 14}, "side", th.Text)}
+	content := &NavigationPage{Title: "content", W: NewLabel(TextFace{Font: face, Px: 14}, "content", th.Text)}
+	s := NewNavigationSplitView(TextFace{Font: face, Px: 14}, side, content, 400)
 	height := func(w int) int {
 		SizeWithin(s, Size{W: w, H: 400})
 		s.Arrange(render.Rect{W: w, H: 400})

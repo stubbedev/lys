@@ -13,7 +13,7 @@ type boxRows struct{ face render.Font }
 
 func (m boxRows) Len() int { return 400 }
 func (m boxRows) Row(i int) *Box {
-	return NewBox(Row, 4, 2).Append(NewLabel(m.face, 14, fmt.Sprintf("file %d", i), 0), false)
+	return NewBox(Row, 4, 2).Append(NewLabel(TextFace{Font: m.face, Px: 14}, fmt.Sprintf("file %d", i), 0), false)
 }
 
 func TestAListStepBringingInNewRowsMovesItsPixels(t *testing.T) {

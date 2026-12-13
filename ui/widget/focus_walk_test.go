@@ -22,13 +22,13 @@ func TestATabStepTestsEachContainersVisibilityOnceWhateverItsDepth(t *testing.T)
 	parent := root
 	for range depth {
 		level := &visibilityCountingBox{Box: NewBox(Column, 0, 0), checks: &checks}
-		level.Append(NewButton(NewLabel(face, 14, "x", 0), 4, 2), false)
+		level.Append(NewButton(NewLabel(TextFace{Font: face, Px: 14}, "x", 0), 4, 2), false)
 		parent.Append(level, false)
 		parent = level.Box
 	}
 	hidden := &visibilityCountingBox{Box: NewBox(Column, 0, 0), checks: &checks}
 	for range depth {
-		hidden.Append(NewButton(NewLabel(face, 14, "hidden", 0), 4, 2), false)
+		hidden.Append(NewButton(NewLabel(TextFace{Font: face, Px: 14}, "hidden", 0), 4, 2), false)
 	}
 	hidden.SetVisible(false)
 	root.Append(hidden, false)

@@ -506,8 +506,9 @@ type CodeLines struct {
 	selCtl           SelectionController
 }
 
-// NewCodeLines shows text at px in face's monospace family.
-func NewCodeLines(face render.Font, px float64, text *CodeText) *CodeLines {
+// NewCodeLines shows text in tf's monospace family.
+func NewCodeLines(tf TextFace, text *CodeText) *CodeLines {
+	face, px := tf.Font, tf.Px
 	c := &CodeLines{face: requireFace("widget.NewCodeLines", face), sizePx: px}
 	c.SetText(text)
 	return c
@@ -612,7 +613,8 @@ func (c *CodeLines) panMax() int {
 
 // line is line i shaped and highlighted, from what the last paints kept
 // when it still holds.
-func (c *CodeLines) line(i int, face render.Font, px float64) *heldLine {
+func (c *CodeLines) line(i int, tf TextFace) *heldLine {
+	face, px := tf.Font, tf.Px
 	for k := range c.held {
 		if h := &c.held[k]; h.line == i && h.face == face && h.px == px {
 			return h
@@ -679,7 +681,7 @@ func (c *CodeLines) Paint(cv *render.Canvas) {
 		hl = render.RGBA(a.R(), a.G(), a.B(), 90)
 	}
 	for i := first; i <= last; i++ {
-		h := c.line(i, face, px)
+		h := c.line(i, TextFace{Font: face, Px: px})
 		y := box.Y + i*lineH
 		baseline := y + int(math.Round(float64(lineH-h.shaped.LineHeight())/2)) + int(math.Round(h.shaped.Ascent()))
 		if selOn {
@@ -866,7 +868,7 @@ func (c *CodeLines) RuneAt(p Point) int {
 		return 0
 	}
 	i := min(max((p.Y-box.Y)/lineH, 0), c.text.Lines()-1)
-	h := c.line(i, c.faceAt(0), c.px())
+	h := c.line(i, TextFace{Font: c.faceAt(0), Px: c.px()})
 	return c.lineStart(i) + caretIn(h.shaped, float64(box.X-c.panX), p.X)
 }
 

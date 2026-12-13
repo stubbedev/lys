@@ -30,7 +30,7 @@ func NewAccountTile(font render.Font, displayName string) *AccountTile {
 	th := widget.Current()
 	avatar := widget.NewAvatar(font, AvatarPx, displayName)
 	avatar.AddClass("lock-avatar")
-	name := widget.NewLabel(font, widgets.TextPx(styling.Subtitle, 1), displayName, 0)
+	name := widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Subtitle, 1)}, displayName, 0)
 	name.AddClass("lock-account-name")
 	name.SetEllipsize(widget.EllipsizeEnd)
 	name.SetMaxWidthChars(nameChars)

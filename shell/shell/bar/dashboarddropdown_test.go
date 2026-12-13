@@ -545,7 +545,7 @@ func TestDashboardQuickActionTiles(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
 	v := openView(t, ctx, noRadiosDashboard).(*dashboardView)
-	tile := quickActionTile(widget.NewThemeIcon("ld-wifi-symbolic", 16), widget.NewLabel(ctx.Font, 12, "Wifi", 0))
+	tile := quickActionTile(widget.NewThemeIcon("ld-wifi-symbolic", 16), widget.NewLabel(widget.TextFace{Font: ctx.Font, Px: 12}, "Wifi", 0))
 	if got := len(tile.Children()); got != 2 {
 		t.Fatalf("the tile children = %d, want the icon tile over the label", got)
 	}
@@ -591,7 +591,7 @@ func TestDashboardBatteryCardFollowsPresence(t *testing.T) {
 func TestDashboardQuickActionTileCenters(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	icon := widget.NewThemeIcon("ld-wifi-symbolic", 16)
-	label := widget.NewLabel(ctx.Font, 12, "WiFi", 0)
+	label := widget.NewLabel(widget.TextFace{Font: ctx.Font, Px: 12}, "WiFi", 0)
 	col := quickActionTile(icon, label)
 	b := dropdownButton(col, func() {}, "quick-action")
 	ctx.Theme.Attach(b)

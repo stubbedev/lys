@@ -27,12 +27,13 @@ type PreferencesGroup struct {
 
 // NewPreferencesGroup returns an empty group; title empty skips the
 // header line.
-func NewPreferencesGroup(face render.Font, sizePx float64, title string) *PreferencesGroup {
+func NewPreferencesGroup(tf TextFace, title string) *PreferencesGroup {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewPreferencesGroup", face)
 	g := &PreferencesGroup{}
-	g.title = NewLabel(face, sizePx-1, title, 0)
+	g.title = NewLabel(TextFace{Font: face, Px: sizePx - 1}, title, 0)
 	g.title.AddClass(css.DimLabel)
-	g.suffix = NewLabel(face, sizePx-1, "", 0)
+	g.suffix = NewLabel(TextFace{Font: face, Px: sizePx - 1}, "", 0)
 	g.suffix.AddClass(css.Accent)
 	g.head = NewBox(Row, 8, 0)
 	g.head.Append(NewSpacer(0, 0), true)

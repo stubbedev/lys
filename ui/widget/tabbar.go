@@ -86,7 +86,8 @@ func (t *tabWidget) DragContent() *DragContent {
 }
 
 // NewTabBar returns a bar presenting view's tabs.
-func NewTabBar(face render.Font, sizePx float64, view *TabView) *TabBar {
+func NewTabBar(tf TextFace, view *TabView) *TabBar {
+	face, sizePx := tf.Font, tf.Px
 	b := &TabBar{view: view, face: requireFace("widget.NewTabBar", face), sizePx: sizePx, row: NewBox(Row, 2, 0), strip: NewBox(Row, 2, 0)}
 	b.strip.SetHomogeneous(true)
 	b.initComposite(b, b.row)
@@ -158,12 +159,12 @@ func (b *TabBar) newTab(p *TabPage) *tabWidget {
 		content.AppendAligned(NewThemeIcon(p.icon, int(b.sizePx)), false, AlignCenter)
 	}
 	if !p.pinned {
-		title := NewLabel(b.face, b.sizePx, p.title, 0)
+		title := NewLabel(TextFace{Font: b.face, Px: b.sizePx}, p.title, 0)
 		title.SetEllipsize(EllipsizeEnd)
 		content.AppendAligned(title, true, AlignCenter)
 	}
 	if p.attention {
-		dot := NewLabel(b.face, b.sizePx, "•", 0)
+		dot := NewLabel(TextFace{Font: b.face, Px: b.sizePx}, "•", 0)
 		dot.AddClass(css.Accent)
 		dot.AddClass("needs-attention")
 		content.AppendAligned(dot, false, AlignCenter)
@@ -268,7 +269,8 @@ type TabOverview struct {
 
 // NewTabOverview returns an overview of view around child (usually the
 // window content holding the TabView).
-func NewTabOverview(face render.Font, sizePx float64, view *TabView, child Widget) *TabOverview {
+func NewTabOverview(tf TextFace, view *TabView, child Widget) *TabOverview {
+	face, sizePx := tf.Font, tf.Px
 	o := &TabOverview{view: view, face: requireFace("widget.NewTabOverview", face), sizePx: sizePx, child: child, stack: NewStack(), grid: NewFlowBox(12, 12)}
 	o.grid.SetMaxChildrenPerLine(4)
 	o.stack.Add("content", child).Add("overview", NewScroll(o.grid))
@@ -308,7 +310,7 @@ func (o *TabOverview) fillGrid() {
 		thumb.SetScale(ImageFit)
 		card := NewBox(Column, 4, 4)
 		card.Append(NewClamp(200, NewAspectFrame(thumb, float64(w)/float64(h))), false)
-		card.Append(NewLabel(o.face, o.sizePx, p.title, 0), false)
+		card.Append(NewLabel(TextFace{Font: o.face, Px: o.sizePx}, p.title, 0), false)
 		btn := NewButton(card, 4, 8)
 		btn.SetElement("tabthumbnail")
 		btn.SetState(StateSelected, p == o.view.selected)

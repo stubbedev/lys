@@ -86,7 +86,7 @@ func (s *Session) SetRows(n int) {
 func (s *Session) SetTabs(modes []string, names map[string]string, active int, pick func(int)) {
 	s.Tabs.Clear()
 	for i, mode := range modes {
-		b := widget.NewButton(widget.NewLabel(s.font, FontPx(), ModeName(mode, names), 0), 0, 0)
+		b := widget.NewButton(widget.NewLabel(widget.TextFace{Font: s.font, Px: FontPx()}, ModeName(mode, names), 0), 0, 0)
 		b.AddClass("launcher-tab")
 		if i == active {
 			b.AddClass("active")

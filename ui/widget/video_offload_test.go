@@ -51,7 +51,7 @@ func offloadedVideo(t *testing.T) (*Video, *fakeVideoSurface) {
 		fake.format, fake.wake = f, wake
 		return fake, nil
 	})
-	v := NewVideo(goldenFace(t), 13, s)
+	v := NewVideo(TextFace{Font: goldenFace(t), Px: 13}, s)
 	hostStill(t, v)
 	pumpUntil(t, func() bool { return s.FrameYUV() != nil })
 	SizeWithin(v, Size{W: 80, H: 80})
@@ -157,7 +157,7 @@ func TestAStreamWithoutYUVFramesPaintsIntoTheWindow(t *testing.T) {
 		return nil, nil
 	})
 	s := testStream(t, 2)
-	v := NewVideo(testFace(t), 13, s)
+	v := NewVideo(TextFace{Font: testFace(t), Px: 13}, s)
 	SizeWithin(v, Size{W: 80, H: 80})
 	v.Arrange(render.Rect{W: 80, H: 80})
 	if called || !errors.Is(v.OffloadErr(), errRGBAStream) {

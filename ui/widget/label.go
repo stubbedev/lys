@@ -130,12 +130,13 @@ type wrapMemo struct {
 	lines []string
 }
 
-// NewLabel returns a label that paints text with face at sizePx
-// pixels in color. Face may be a render.Chain for mixed-script
-// fallback. Constructor argument order is the toolkit-wide one: face,
-// then sizePx, then the content, then colors. A nil face panics here
+// NewLabel returns a label that paints text with tf
+// in color. tf.Font may be a render.Chain for mixed-script
+// fallback. Constructor argument order is the toolkit-wide one: tf,
+// then the content, then colors. A nil tf.Font panics here
 // (see requireFace) instead of failing later, in shaping.
-func NewLabel(face render.Font, sizePx float64, text string, color render.Color) *Label {
+func NewLabel(tf TextFace, text string, color render.Color) *Label {
+	face, sizePx := tf.Font, tf.Px
 	l := &Label{face: requireFace("widget.NewLabel", face), sizePx: sizePx, text: text, color: color}
 	l.retext()
 	return l
@@ -253,7 +254,7 @@ func (l *Label) plainLine() (textLine, bool) {
 	b := boxOf(v, render.Insets{})
 	content := b.padding.Shrink(b.border.Shrink(l.bounds))
 	face, px := l.effStyleIn(v)
-	tp := l.textPaint(v, face, px)
+	tp := l.textPaint(v, TextFace{Font: face, Px: px})
 	text, line, fl, ellipsized := l.singleLine(v, content, tp)
 	if fl != nil || ellipsized || line.H < tp.lineH {
 		return textLine{}, false
@@ -442,19 +443,20 @@ const approxCharSample = "abcdefghijklmnopqrstuvwxyz0123456789"
 // width-chars and max-width-chars unit.
 func (l *Label) charsWidth(n int) int {
 	face, px := l.effStyle()
-	return int(math.Ceil(approxCharPx(face, px) * float64(n)))
+	return int(math.Ceil(approxCharPx(TextFace{Font: face, Px: px}) * float64(n)))
 }
 
 // CharsWithin is how many approximate character widths fit in px, the
 // max-width-chars that holds the label's natural width to px.
 func (l *Label) CharsWithin(px int) int {
 	face, size := l.effStyle()
-	return int(float64(px) / approxCharPx(face, size))
+	return int(float64(px) / approxCharPx(TextFace{Font: face, Px: size}))
 }
 
-// approxCharPx is face's approximate character width at px: the mean
+// approxCharPx is tf.Font's approximate character width at tf.Px: the mean
 // advance of approxCharSample.
-func approxCharPx(face render.Font, px float64) float64 {
+func approxCharPx(tf TextFace) float64 {
+	face, px := tf.Font, tf.Px
 	return face.Shape(approxCharSample, px).Advance() / float64(len(approxCharSample))
 }
 
@@ -972,7 +974,7 @@ func (l *Label) Paint(cv *render.Canvas) {
 	paintPseudos(cv, l, nodeOf(l), v)
 	content := b.padding.Shrink(b.border.Shrink(l.bounds))
 	face, px := l.effStyleIn(v)
-	tp := l.textPaint(v, face, px)
+	tp := l.textPaint(v, TextFace{Font: face, Px: px})
 	if clip, ok := overflowClipOf(v, l.bounds); ok {
 		prev := cv.PushClip(clip)
 		l.paintText(cv, v, content, tp)
@@ -997,7 +999,7 @@ func (l *Label) PaintGlyphs(cv *render.Canvas, col render.Color, dx, dy int) {
 	content.X += dx
 	content.Y += dy
 	face, px := l.effStyleIn(v)
-	tp := l.textPaint(v, face, px)
+	tp := l.textPaint(v, TextFace{Font: face, Px: px})
 	tp.col, tp.deco, tp.shadows, tp.inkOnly = col, render.Decoration{}, &style.Shadows{}, true
 	l.paintText(cv, v, content, tp)
 }
@@ -1083,7 +1085,8 @@ type textPaint struct {
 }
 
 // textPaint gathers the label's draw parameters under v.
-func (l *Label) textPaint(v *style.Values, face render.Font, px float64) textPaint {
+func (l *Label) textPaint(v *style.Values, tf TextFace) textPaint {
+	face, px := tf.Font, tf.Px
 	return textPaint{
 		face: face, px: px, col: l.textColor(v), deco: cssDecoration(v), shadows: &v.TextShadow,
 		align: l.alignOf(v), dir: l.effDirection(v), lineH: l.lineBox(v),

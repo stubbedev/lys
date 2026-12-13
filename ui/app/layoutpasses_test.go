@@ -30,7 +30,7 @@ func TestAWindowArrangesItsTreeOnceAFrame(t *testing.T) {
 	root := &arrangeCounter{Box: widget.NewBox(widget.Column, 0, 0)}
 	root.Append(inner, true)
 	for range 8 {
-		inner.Append(widget.NewLabel(testFace(t), 13, "row", 0), false)
+		inner.Append(widget.NewLabel(widget.TextFace{Font: testFace(t), Px: 13}, "row", 0), false)
 	}
 	h := newPaintHarness(root, 320, 200)
 	h.frame()
@@ -38,7 +38,7 @@ func TestAWindowArrangesItsTreeOnceAFrame(t *testing.T) {
 		t.Errorf("the first frame arranged the tree %d times, want once", root.arranges)
 	}
 	root.arranges = 0
-	inner.Append(widget.NewLabel(testFace(t), 13, "new", 0), false)
+	inner.Append(widget.NewLabel(widget.TextFace{Font: testFace(t), Px: 13}, "new", 0), false)
 	h.frame()
 	if root.arranges != 1 {
 		t.Errorf("a frame bringing a new label arranged the tree %d times, want once", root.arranges)

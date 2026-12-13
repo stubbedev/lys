@@ -63,7 +63,7 @@ func (a *Application) EmojiChooser(host Host, onPick func(emoji string)) (*Popov
 			grid.SetMaxChildrenPerLine(9)
 			for _, e := range items {
 				item := e
-				btn := widget.NewButton(widget.NewLabel(glyph, 18, item.Glyph, 0), 6, 2)
+				btn := widget.NewButton(widget.NewLabel(widget.TextFace{Font: glyph, Px: 18}, item.Glyph, 0), 6, 2)
 				btn.OnClick = func() { pick(item.Glyph) }
 				grid.Append(btn)
 			}
@@ -77,7 +77,7 @@ func (a *Application) EmojiChooser(host Host, onPick func(emoji string)) (*Popov
 			if len(cat.Items) == 0 {
 				continue
 			}
-			name := widget.NewLabel(face, 12, cat.Name, 0)
+			name := widget.NewLabel(widget.TextFace{Font: face, Px: 12}, cat.Name, 0)
 			name.AddClass(css.DimLabel)
 			results.Append(name, false)
 			add(cat.Items)
@@ -86,7 +86,7 @@ func (a *Application) EmojiChooser(host Host, onPick func(emoji string)) (*Popov
 	}
 	rebuild("")
 
-	search := widget.NewSearchEntry(face, 13, "search emoji")
+	search := widget.NewSearchEntry(widget.TextFace{Font: face, Px: 13}, "search emoji")
 	search.SetDelay(0)
 	search.OnSearchChanged = func(q string) { rebuild(q) }
 

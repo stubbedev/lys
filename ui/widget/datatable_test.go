@@ -18,9 +18,9 @@ type payment struct {
 // paymentCols are the email and amount columns, the amount sortable.
 func paymentCols(face render.Font) []TableColumn[payment] {
 	return []TableColumn[payment]{
-		{Title: "Email", Width: 220, Expand: true, Cell: func(p payment) Widget { return NewLabel(face, 14, p.Email, 0) }},
+		{Title: "Email", Width: 220, Expand: true, Cell: func(p payment) Widget { return NewLabel(TextFace{Font: face, Px: 14}, p.Email, 0) }},
 		{
-			Title: "Amount", Width: 100, Cell: func(p payment) Widget { return NewLabel(face, 14, fmt.Sprintf("$%d", p.Amount), 0) },
+			Title: "Amount", Width: 100, Cell: func(p payment) Widget { return NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("$%d", p.Amount), 0) },
 			Sort: func(a, b payment) int { return a.Amount - b.Amount },
 		},
 	}

@@ -16,12 +16,12 @@ func focusRestyleTree(t *testing.T, rows int) (root *Box, labels []*Label) {
 	face := testFace(t)
 	root = NewBox(Column, 0, 0)
 	for i := range rows {
-		label := NewLabel(face, 14, "Option "+strconv.Itoa(i), 0)
+		label := NewLabel(TextFace{Font: face, Px: 14}, "Option "+strconv.Itoa(i), 0)
 		row := NewBox(Row, 4, 0)
 		row.AddClass("row")
 		row.Append(label, true)
 		for b := range focusRowButtons {
-			row.Append(NewButton(NewLabel(face, 14, strconv.Itoa(b), 0), 4, 2), false)
+			row.Append(NewButton(NewLabel(TextFace{Font: face, Px: 14}, strconv.Itoa(b), 0), 4, 2), false)
 		}
 		root.Append(row, false)
 		labels = append(labels, label)

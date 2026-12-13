@@ -10,7 +10,7 @@ func TestScrollHoverWithoutAStyleDamagesNothing(t *testing.T) {
 	face := entryFace(t)
 	col := NewBox(Column, 0, 0)
 	for i := range 40 {
-		col.Append(NewLabel(face, 14, string(rune('a'+i%26)), 0), false)
+		col.Append(NewLabel(TextFace{Font: face, Px: 14}, string(rune('a'+i%26)), 0), false)
 	}
 	sc := NewScroll(col)
 	r := render.Rect{W: 300, H: 160}

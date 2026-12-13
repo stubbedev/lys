@@ -15,7 +15,7 @@ func newTestAccordion(t *testing.T, mode AccordionMode) (*Accordion, []*Button) 
 	a := NewAccordion(mode)
 	var inner []*Button
 	for _, title := range []string{"One", "Two", "Three"} {
-		b := NewButton(NewLabel(face, 14, "Inside "+title, 0), 4, 4)
+		b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Inside "+title, 0), 4, 4)
 		inner = append(inner, b)
 		a.Append(NewAccordionItem(face, title, b))
 	}
@@ -124,7 +124,7 @@ func TestGoldenAccordion(t *testing.T) {
 				{"Is it styled?", "Yes. It comes with default styles that match the other components' aesthetic."},
 				{"Is it animated?", "Yes. It's animated by default, but you can disable it if you prefer."},
 			} {
-				body := NewLabel(face, 14, s[1], 0)
+				body := NewLabel(TextFace{Font: face, Px: 14}, s[1], 0)
 				body.SetWrap(true)
 				a.Append(NewAccordionItem(face, s[0], body))
 			}
@@ -142,7 +142,7 @@ func TestAccordionAppendOpen(t *testing.T) {
 	a := NewAccordion(AccordionSingle)
 	hostStill(t, a)
 	for range 2 {
-		it := NewAccordionItem(face, "x", NewLabel(face, 14, "y", 0))
+		it := NewAccordionItem(face, "x", NewLabel(TextFace{Font: face, Px: 14}, "y", 0))
 		it.SetOpen(true)
 		a.Append(it)
 	}
@@ -194,17 +194,17 @@ func TestAccordionItemLeadingAndTrailing(t *testing.T) {
 	face := goldenFace(t)
 	a := NewAccordion(AccordionMultiple)
 	hostStill(t, a)
-	it := NewAccordionItem(face, "Work", NewLabel(face, 14, "body", 0))
+	it := NewAccordionItem(face, "Work", NewLabel(TextFace{Font: face, Px: 14}, "body", 0))
 	a.Append(it)
 	plain := triggerRow(it)
-	icon, badge := NewSymbol(SymbolChevronDown, 16), NewLabel(face, 14, "3", 0)
+	icon, badge := NewSymbol(SymbolChevronDown, 16), NewLabel(TextFace{Font: face, Px: 14}, "3", 0)
 	it.SetLeading(icon)
 	it.SetTrailing(badge)
 	row := triggerRow(it)
 	if len(row) != 4 || row[0] != Widget(icon) || row[1] != Widget(it.title) || row[2] != Widget(badge) || row[3] != plain[1] {
 		t.Fatalf("trigger row = %v, want the icon, the title, the count, the chevron", row)
 	}
-	other := NewLabel(face, 14, "7", 0)
+	other := NewLabel(TextFace{Font: face, Px: 14}, "7", 0)
 	it.SetTrailing(other)
 	if row := triggerRow(it); len(row) != 4 || row[2] != Widget(other) || slices.Contains(row, Widget(badge)) {
 		t.Errorf("replacing the trailing widget left %v", row)
@@ -230,7 +230,7 @@ func TestAccordionItemLeadingAndTrailing(t *testing.T) {
 // and reveals over frames without it.
 func TestAccordionItemFinishLandsOpen(t *testing.T) {
 	face := goldenFace(t)
-	it := NewAccordionItem(face, "Work", NewLabel(face, 14, "body", 0))
+	it := NewAccordionItem(face, "Work", NewLabel(TextFace{Font: face, Px: 14}, "body", 0))
 	it.SetOpen(true)
 	if it.reveal.Progress() >= 1 {
 		t.Fatal("an opened item showed its content before any frame without Finish")

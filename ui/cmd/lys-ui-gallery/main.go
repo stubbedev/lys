@@ -106,7 +106,7 @@ func commandGroups(pick func()) []widget.CommandGroup {
 // that closes when an item is picked.
 func openCommandDialog(a *app.Application, parent *app.Window, face render.Font) error {
 	var d *app.Dialog
-	cmd := widget.NewCommand(face, 14, "Type a command or search...", commandGroups(func() { d.Close() })...)
+	cmd := widget.NewCommand(widget.TextFace{Font: face, Px: 14}, "Type a command or search...", commandGroups(func() { d.Close() })...)
 	var err error
 	d, err = a.NewDialog(parent, app.DialogConfig{Title: "Command", Width: 460, Height: 340, Content: cmd, Focus: cmd.FocusTarget(), Bare: true})
 	return err
@@ -254,7 +254,7 @@ func menubarMenus() []widget.MenuBarMenu {
 
 // dropdownMenu opens the Dropdown Menu demo under its button.
 func (g *gallery) dropdownMenu() {
-	widget.OpenMenu(g.menuButton, g.menuButton, g.env.Face, 14, demoMenu(), widget.MenuOptions{Gap: widget.PopoverGap})
+	widget.OpenMenu(g.menuButton, g.menuButton, widget.TextFace{Font: g.env.Face, Px: 14}, demoMenu(), widget.MenuOptions{Gap: widget.PopoverGap})
 }
 
 // popover opens the Popover demo under its button.
@@ -408,7 +408,7 @@ func (g *gallery) table() ui.Node {
 		{"INV004", "Paid", "Credit Card", "$450.00"},
 		{"INV005", "Paid", "PayPal", "$550.00"},
 	}
-	text := func(s string) widget.Widget { return widget.NewLabel(g.env.Face, 14, s, 0) }
+	text := func(s string) widget.Widget { return widget.NewLabel(widget.TextFace{Font: g.env.Face, Px: 14}, s, 0) }
 	cols := []widget.TableColumn[invoice]{
 		{Title: "Invoice", Width: 100, Cell: func(r invoice) widget.Widget { return text(r.id) }},
 		{Title: "Status", Width: 100, Cell: func(r invoice) widget.Widget { return text(r.status) }},
@@ -425,7 +425,7 @@ func (g *gallery) dataTable() ui.Node {
 		rows[i] = payment{status: statuses[i%len(statuses)], email: fmt.Sprintf("user%d@example.com", i), amount: (i*7919)%1000 + 10}
 	}
 	face := g.env.Face
-	text := func(s string) widget.Widget { return widget.NewLabel(face, 14, s, 0) }
+	text := func(s string) widget.Widget { return widget.NewLabel(widget.TextFace{Font: face, Px: 14}, s, 0) }
 	cols := []widget.TableColumn[payment]{
 		{Title: "Status", Width: 110, Cell: func(p payment) widget.Widget { return text(p.status) }},
 		{

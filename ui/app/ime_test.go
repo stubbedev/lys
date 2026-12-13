@@ -30,7 +30,7 @@ func imeRouter(t *testing.T) (*widget.Router, *widget.Entry) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := widget.NewEntry(face, 13, render.RGB(255, 255, 255))
+	e := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	e.SetText("ab")
 	e.Arrange(render.Rect{X: 0, Y: 0, W: 200, H: 30})
 	r := &widget.Router{Root: e}
@@ -95,9 +95,9 @@ func TestIMESync(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e := widget.NewEntry(face, 13, render.RGB(255, 255, 255))
+		e := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 		e.Arrange(render.Rect{X: 0, Y: 0, W: 100, H: 30})
-		b := widget.NewButton(widget.NewLabel(face, 13, "go", render.RGB(255, 255, 255)), 8, 4)
+		b := widget.NewButton(widget.NewLabel(widget.TextFace{Font: face, Px: 13}, "go", render.RGB(255, 255, 255)), 8, 4)
 		box := widget.NewBox(widget.Row, 4, 0).Append(e, true).Append(b, false)
 		widget.SizeWithin(box, widget.Size{W: 300, H: 60})
 		box.Arrange(render.Rect{X: 0, Y: 0, W: 300, H: 60})
@@ -252,7 +252,7 @@ func TestIMEFollowsPopover(t *testing.T) {
 	popRouter, popEntry := imeRouter(t)
 	op, surf, _, _ := newLoopPopover(popEntry)
 	op.router = popRouter
-	label := widget.NewLabel(testFace(t), 14, "w", render.RGB(255, 255, 255))
+	label := widget.NewLabel(widget.TextFace{Font: testFace(t), Px: 14}, "w", render.RGB(255, 255, 255))
 	win := &hostWindow{router: &widget.Router{Root: label}}
 	a := &Application{anim: anim.NewClock(time.Now), sess: wlsession.Unconnected(), ime: newIMEController(wire), windows: []*hostWindow{win}, openPopovers: []*openPopover{op}}
 

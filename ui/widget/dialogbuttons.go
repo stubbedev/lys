@@ -29,9 +29,9 @@ type ColorButton struct {
 	close func()
 }
 
-// NewColorButton returns a button showing c, its picker's text in face
-// at sizePx.
-func NewColorButton(face render.Font, sizePx float64, c render.Color) *ColorButton {
+// NewColorButton returns a button showing c, its picker's text in tf.
+func NewColorButton(tf TextFace, c render.Color) *ColorButton {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewColorButton", face)
 	sw := NewColorSwatch(c)
 	sw.SetHAlign(AlignCenter)
@@ -45,7 +45,7 @@ func NewColorButton(face render.Font, sizePx float64, c render.Color) *ColorButt
 
 // open shows the picker under the button.
 func (b *ColorButton) open() {
-	p := NewSwatchPicker(b.face, b.sizePx, b.Presets, b.swatch.color)
+	p := NewSwatchPicker(TextFace{Font: b.face, Px: b.sizePx}, b.Presets, b.swatch.color)
 	if b.Custom != nil {
 		p.SetCustom(b.Custom())
 	}
@@ -107,10 +107,9 @@ type FontButton struct {
 	OnFontSet func(f FontChoice)
 }
 
-// NewFontButton returns a button naming initial, its label in face at
-// sizePx.
-func NewFontButton(face render.Font, sizePx float64, initial FontChoice) *FontButton {
-	label := NewLabel(face, sizePx, initial.String(), 0)
+// NewFontButton returns a button naming initial, its label in tf.
+func NewFontButton(tf TextFace, initial FontChoice) *FontButton {
+	label := NewLabel(tf, initial.String(), 0)
 	b := &FontButton{Button: *NewButton(label, 6, 6), label: label, choice: initial}
 	b.SetElement("fontbutton")
 	b.OnClick = func() {

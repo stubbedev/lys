@@ -83,7 +83,7 @@ func newDropdownPick(k *kit, labels []string, selected int) *choicePick {
 
 // dropdownPick is the choice over labels as a dropdown.
 func dropdownPick(k *kit, labels []string, selected int) *choicePick {
-	p := &choicePick{Box: widget.NewBox(widget.Row, 0, 0), k: k, drop: widget.NewDropdown(k.face, k.textPx(), nil, -1)}
+	p := &choicePick{Box: widget.NewBox(widget.Row, 0, 0), k: k, drop: widget.NewDropdown(widget.TextFace{Font: k.face, Px: k.textPx()}, nil, -1)}
 	p.drop.OnSelect = p.picked
 	p.AppendAligned(p.drop, true, widget.AlignCenter)
 	p.setLabels(labels, selected)

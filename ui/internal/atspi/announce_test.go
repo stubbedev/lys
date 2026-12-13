@@ -113,7 +113,7 @@ func TestAnAnnouncementFromAWidgetNoWindowShowsIsNotSpoken(t *testing.T) {
 }
 
 func TestAnnounceWithoutAListenerDoesNothing(t *testing.T) {
-	lbl := widget.NewLabel(faceOf(t), 13, "x", render.RGB(0, 0, 0))
+	lbl := widget.NewLabel(widget.TextFace{Font: faceOf(t), Px: 13}, "x", render.RGB(0, 0, 0))
 	widget.SetLiveRegion(lbl, widget.Polite)
 	allocs := testing.AllocsPerRun(100, func() { widget.Announce(lbl, "unheard", widget.Assertive) })
 	lbl.SetText("changed")

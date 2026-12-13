@@ -45,10 +45,10 @@ func TestInvalidationBelowAHidingWidgetIsRepainted(t *testing.T) {
 }
 
 func TestInvalidationBelowACompositeIsRepainted(t *testing.T) {
-	label := NewLabel(testFace(t), 13, "a", render.RGB(0, 0, 0))
+	label := NewLabel(TextFace{Font: testFace(t), Px: 13}, "a", render.RGB(0, 0, 0))
 	row := NewBox(Row, 0, 0)
 	row.Append(label, false)
-	title := NewWindowTitle(testFace(t), 13, "t", "")
+	title := NewWindowTitle(TextFace{Font: testFace(t), Px: 13}, "t", "")
 	title.setRoot(row)
 	root := NewBox(Column, 0, 0)
 	root.Append(title, false)

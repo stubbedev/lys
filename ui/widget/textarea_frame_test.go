@@ -34,7 +34,7 @@ const areaFrameW, areaFrameH = 800, 600
 
 func newAreaFrames(t *testing.T, lines int, shape func(*TextArea, *Scroll)) *areaFrames {
 	t.Helper()
-	ta := NewTextArea(testFace(t), 14, render.RGB(255, 255, 255))
+	ta := NewTextArea(TextFace{Font: testFace(t), Px: 14}, render.RGB(255, 255, 255))
 	ta.SetText(longDocument(lines))
 	s := NewScroll(ta)
 	shape(ta, s)
@@ -199,7 +199,7 @@ func TestTextAreaPaintDrawsTheClippedRows(t *testing.T) {
 // A wrapping rich label paints the lines the clip reaches, with a line
 // of slack each side for ink past a line's box (#699).
 func TestRichLabelPaintDrawsTheClippedLines(t *testing.T) {
-	l := NewRichLabel(entryFace(t), 14, strings.Repeat("the quick <b>brown</b> fox jumps over the lazy dog ", 60), 0)
+	l := NewRichLabel(TextFace{Font: entryFace(t), Px: 14}, strings.Repeat("the quick <b>brown</b> fox jumps over the lazy dog ", 60), 0)
 	l.SetWrap(true)
 	size := SizeWithin(l, Size{W: 200, H: 1 << 20})
 	arrangeTree(t, l, 200, size.H)

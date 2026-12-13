@@ -12,9 +12,9 @@ import (
 // proportionally, and a floored column rests at its floor instead of
 // collapsing - the same one-relayout path every configure takes.
 func TestResizeSqueezesGrid(t *testing.T) {
-	floored := widget.NewLabel(testFace(t), 12, "keeps its widest token", widget.Current().Text)
+	floored := widget.NewLabel(widget.TextFace{Font: testFace(t), Px: 12}, "keeps its widest token", widget.Current().Text)
 	floored.SetWrap(true)
-	free := widget.NewLabel(testFace(t), 12, "shrinks", widget.Current().Text)
+	free := widget.NewLabel(widget.TextFace{Font: testFace(t), Px: 12}, "shrinks", widget.Current().Text)
 	free.SetEllipsize(widget.EllipsizeEnd)
 	grid := widget.NewGrid(8, 0)
 	grid.Attach(floored, 0, 0, 1, 1)

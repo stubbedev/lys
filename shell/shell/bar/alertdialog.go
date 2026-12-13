@@ -32,7 +32,7 @@ func alertDialog(ctx ModuleContext, spec alertSpec, answer func(accepted bool)) 
 	if ctx.Style != nil && ctx.Style.labelPx > 0 {
 		px = ctx.Style.labelPx
 	}
-	detail := widget.NewLabel(ctx.Font, px, spec.detail, 0)
+	detail := widget.NewLabel(widget.TextFace{Font: ctx.Font, Px: px}, spec.detail, 0)
 	detail.SetWrap(true)
 	detail.AddClass(css.DimLabel)
 	return app.DialogConfig{

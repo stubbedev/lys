@@ -433,7 +433,7 @@ func TestReusedBufferCopiesForward(t *testing.T) {
 	col := widget.NewBox(widget.Column, 6, 12)
 	var labels []*widget.Label
 	for i := range 20 {
-		l := widget.NewLabel(face, 14, fmt.Sprintf("row %d", i), 0)
+		l := widget.NewLabel(widget.TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d", i), 0)
 		labels = append(labels, l)
 		col.Append(l, false)
 	}
@@ -678,7 +678,7 @@ func scrollWindow(t *testing.T) (*paintHarness, *widget.Scroll, []*widget.Label)
 	col := widget.NewBox(widget.Column, 2, 4)
 	var labels []*widget.Label
 	for i := range 800 {
-		l := widget.NewLabel(face, 14, fmt.Sprintf("row %d of the long list", i), 0)
+		l := widget.NewLabel(widget.TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d of the long list", i), 0)
 		labels = append(labels, l)
 		col.Append(l, false)
 	}
@@ -851,7 +851,7 @@ func TestStyledScrollBlitMatchesAWholePaint(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			col := widget.NewBox(widget.Column, 2, 0)
 			for i := range 200 {
-				row := widget.NewBox(widget.Row, 4, 0).Append(widget.NewLabel(face, 14, fmt.Sprintf("row %d", i), 0), false)
+				row := widget.NewBox(widget.Row, 4, 0).Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d", i), 0), false)
 				decorate(i, row)
 				col.Append(row, false)
 			}
@@ -859,7 +859,7 @@ func TestStyledScrollBlitMatchesAWholePaint(t *testing.T) {
 			sc.ShowBars = true
 			panel := widget.NewBox(widget.Column, 4, 0)
 			panel.AddClass("panel")
-			panel.Append(widget.NewLabel(face, 14, "a header over the list", 0), false)
+			panel.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "a header over the list", 0), false)
 			panel.Append(sc, true)
 			panel.Append(widget.NewProgressBar(0.4), false)
 			h := newPaintHarness(panel, 360, 280)
@@ -1068,7 +1068,7 @@ func TestAScrollReachingAnOpaquePlatesCornersMatchesAWholePaint(t *testing.T) {
 	}
 	col := widget.NewBox(widget.Column, 0, 0)
 	for i := range 800 {
-		col.Append(widget.NewLabel(face, 14, fmt.Sprintf("row %d reaching the corner", i), 0), false)
+		col.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d reaching the corner", i), 0), false)
 	}
 	sc := widget.NewScroll(col)
 	m := widget.NewMorph(sc)
@@ -1099,11 +1099,11 @@ func TestAScrollHoldingStickyContentCopiesTheRestAndRepaintsTheStickyPart(t *tes
 	t.Cleanup(func() { widget.LoadStylesheet("") })
 	widget.LoadStylesheet(`.pinned { position: sticky; top: 0px; background-color: #203040; }`)
 	col := widget.NewBox(widget.Column, 2, 4)
-	header := widget.NewLabel(face, 14, "a header that sticks", 0)
+	header := widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "a header that sticks", 0)
 	header.AddClass("pinned")
 	col.Append(header, false)
 	for i := range 800 {
-		col.Append(widget.NewLabel(face, 14, fmt.Sprintf("row %d under the header", i), 0), false)
+		col.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d under the header", i), 0), false)
 	}
 	sc := widget.NewScroll(col)
 	h := newPaintHarness(widget.NewBox(widget.Column, 0, 8).Append(sc, true), 400, 300)
@@ -1135,11 +1135,11 @@ func TestAStickySectionHeaderThatCatchesTheViewMatchesAWholePaint(t *testing.T) 
 	col := widget.NewBox(widget.Column, 2, 4)
 	for section := range 4 {
 		box := widget.NewBox(widget.Column, 2, 0)
-		header := widget.NewLabel(face, 14, fmt.Sprintf("section %d", section), 0)
+		header := widget.NewLabel(widget.TextFace{Font: face, Px: 14}, fmt.Sprintf("section %d", section), 0)
 		header.AddClass("pinned")
 		box.Append(header, false)
 		for i := range 30 {
-			box.Append(widget.NewLabel(face, 14, fmt.Sprintf("section %d row %d", section, i), 0), false)
+			box.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, fmt.Sprintf("section %d row %d", section, i), 0), false)
 		}
 		col.Append(box, false)
 	}
@@ -1162,10 +1162,10 @@ func TestANonASCIILabelBesideAScrollKeepsItsBlit(t *testing.T) {
 	}
 	col := widget.NewBox(widget.Column, 2, 4)
 	for i := range 800 {
-		col.Append(widget.NewLabel(face, 14, fmt.Sprintf("row %d of the long list", i), 0), false)
+		col.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d of the long list", i), 0), false)
 	}
 	sc := widget.NewScroll(col)
-	title := widget.NewLabel(face, 14, "Åström över ÿ fjärden", 0)
+	title := widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "Åström över ÿ fjärden", 0)
 	h := newPaintHarness(widget.NewBox(widget.Column, 6, 8).Append(title, false).Append(sc, true), 400, 300)
 	h.frame()
 	y := 0
@@ -1193,7 +1193,7 @@ func TestAScrollInABoxWithABorderResetCopiesItsStep(t *testing.T) {
 	widget.LoadStylesheet(`.framed { border: 0 solid; }`)
 	col := widget.NewBox(widget.Column, 2, 4)
 	for i := range 400 {
-		col.Append(widget.NewLabel(face, 14, fmt.Sprintf("row %d of the framed list", i), 0), false)
+		col.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d of the framed list", i), 0), false)
 	}
 	sc := widget.NewScroll(col)
 	framed := widget.NewBox(widget.Column, 0, 0).Append(sc, true)
@@ -1228,7 +1228,7 @@ func TestAScrollInARoundedBoxCopiesClearOfItsCorners(t *testing.T) {
 	}{{"clear of the corners", true, 400 * 40}, {"into the corners", false, 1 << 30}} {
 		col := widget.NewBox(widget.Column, 2, 4)
 		for i := range 400 {
-			col.Append(widget.NewLabel(face, 14, fmt.Sprintf("row %d of the rounded list", i), 0), false)
+			col.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d of the rounded list", i), 0), false)
 		}
 		sc := widget.NewScroll(col)
 		rounded := widget.NewBox(widget.Column, 0, 0).Append(sc, true)

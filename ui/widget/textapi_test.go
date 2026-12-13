@@ -10,11 +10,11 @@ import (
 // offsets, and report per-character boxes that OffsetAt inverts.
 func TestTextSelectorAndGeometry(t *testing.T) {
 	face := testFace(t)
-	e := NewEntry(face, 14, render.RGB(0, 0, 0))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(0, 0, 0))
 	e.SetText("héllo")
 	SizeWithin(e, Size{W: 300, H: 40})
 	e.Arrange(render.Rect{W: 300, H: 40})
-	ta := NewTextArea(face, 14, render.RGB(0, 0, 0))
+	ta := NewTextArea(TextFace{Font: face, Px: 14}, render.RGB(0, 0, 0))
 	ta.SetText("ab\ncdé")
 	SizeWithin(ta, Size{W: 300, H: 200})
 	ta.Arrange(render.Rect{Y: 50, W: 300, H: 200})

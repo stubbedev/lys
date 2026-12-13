@@ -388,7 +388,7 @@ func legend(font render.Font, items ...legendItem) *widget.Box {
 		for _, k := range it.keys {
 			entry.AppendAligned(keycap(font, k, px), false, widget.AlignCenter)
 		}
-		label := widget.NewLabel(font, px, i18n.T(it.does), 0)
+		label := widget.NewLabel(widget.TextFace{Font: font, Px: px}, i18n.T(it.does), 0)
 		label.AddClass("region-overlay-legend-text")
 		entry.AppendAligned(label, false, widget.AlignCenter)
 		box.AppendAligned(entry, false, widget.AlignCenter)
@@ -403,7 +403,7 @@ func keycap(font render.Font, k keyCap, px float64) *widget.Box {
 		key.AppendAligned(widget.NewThemeIconFallback(k.icon, keyIconPx), false, widget.AlignCenter)
 		return key
 	}
-	label := widget.NewLabel(font, px, k.text, 0)
+	label := widget.NewLabel(widget.TextFace{Font: font, Px: px}, k.text, 0)
 	key.AppendAligned(label, false, widget.AlignCenter)
 	return key
 }

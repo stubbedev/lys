@@ -68,8 +68,8 @@ func TestSessionLockSetFocus(t *testing.T) {
 	if err != nil {
 		t.Skipf("no system font: %v", err)
 	}
-	entryA := widget.NewEntry(face, 14, render.RGB(255, 255, 255))
-	entryB := widget.NewEntry(face, 14, render.RGB(255, 255, 255))
+	entryA := widget.NewEntry(widget.TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
+	entryB := widget.NewEntry(widget.TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	a := &hostWindow{router: &widget.Router{Root: entryA}}
 	b := &hostWindow{router: &widget.Router{Root: entryB}}
 	l := &SessionLock{surfaces: map[*Output]*hostWindow{{}: a, {}: b}}
@@ -79,7 +79,7 @@ func TestSessionLockSetFocus(t *testing.T) {
 	if a.router.Focused() != nil || b.router.Focused() != entryB {
 		t.Errorf("focus: a=%v b=%v, want only b's entry", a.router.Focused(), b.router.Focused())
 	}
-	if err := l.SetFocus(widget.NewEntry(face, 14, 0)); !errors.Is(err, widget.ErrNotInTree) {
+	if err := l.SetFocus(widget.NewEntry(widget.TextFace{Font: face, Px: 14}, 0)); !errors.Is(err, widget.ErrNotInTree) {
 		t.Errorf("a widget no lock surface holds: err = %v, want ErrNotInTree", err)
 	}
 	entryA.SetEnabled(false)

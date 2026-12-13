@@ -146,7 +146,7 @@ func (m *MenuPopover) rows(items []widget.MenuItem) []widget.MenuItem {
 // newLevel builds the menu for one level; depth is its index in the
 // chain.
 func (m *MenuPopover) newLevel(depth int, items []widget.MenuItem) *menuLevel {
-	lvl := &menuLevel{menu: widget.NewMenu(m.cfg.Face, m.cfg.SizePx, m.rows(items)...), openRow: -1}
+	lvl := &menuLevel{menu: widget.NewMenu(widget.TextFace{Font: m.cfg.Face, Px: m.cfg.SizePx}, m.rows(items)...), openRow: -1}
 	lvl.menu.AccelLabel = m.cfg.AccelLabel
 	lvl.menu.OnDismiss = func() {
 		if lvl.pop != nil {

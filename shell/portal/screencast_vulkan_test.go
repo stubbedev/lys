@@ -261,7 +261,7 @@ func TestWindowStreamTakesTheGPUOrSaysWhyNot(t *testing.T) {
 	node, _, _ := vulkanNode(t)
 	a := apptest.Run(t, "WLR_RENDERER=vulkan", "WLR_RENDER_DRM_DEVICE="+node)
 	pwtest.Start(t)
-	window := sharepicker.Target{Kind: sharepicker.TargetWindow, Name: sharedWindow(t, a, widget.NewLabel(treetest.Font(t), 14, "shared", render.RGBA(255, 255, 255, 255)))}
+	window := sharepicker.Target{Kind: sharepicker.TargetWindow, Name: sharedWindow(t, a, widget.NewLabel(widget.TextFace{Font: treetest.Font(t), Px: 14}, "shared", render.RGBA(255, 255, 255, 255)))}
 
 	logged := logtest.Capture(t)
 	streams := screenStreams{openDevice: openVulkanAllocator, now: time.Now}
@@ -337,7 +337,7 @@ func windowGPUSource(t *testing.T, dev gpuAllocator, id string) *gpuSource {
 func TestWindowSessionCopiesIntoTheStreamsBuffers(t *testing.T) {
 	node, _, dev := vulkanNode(t)
 	a := apptest.Run(t, "WLR_RENDERER=vulkan", "WLR_RENDER_DRM_DEVICE="+node)
-	label := widget.NewLabel(treetest.Font(t), 14, "shared", render.RGBA(255, 255, 255, 255))
+	label := widget.NewLabel(widget.TextFace{Font: treetest.Font(t), Px: 14}, "shared", render.RGBA(255, 255, 255, 255))
 	src := windowGPUSource(t, dev, sharedWindow(t, a, label))
 	b, err := src.AllocDmabuf()
 	if err != nil {
@@ -369,7 +369,7 @@ func TestWindowSessionCopiesIntoTheStreamsBuffers(t *testing.T) {
 func TestAStillWindowStreamReturnsToZeroCopyWhenTheWindowChanges(t *testing.T) {
 	node, _, dev := vulkanNode(t)
 	a := apptest.Run(t, "WLR_RENDERER=vulkan", "WLR_RENDER_DRM_DEVICE="+node)
-	label := widget.NewLabel(treetest.Font(t), 14, "shared", render.RGBA(255, 255, 255, 255))
+	label := widget.NewLabel(widget.TextFace{Font: treetest.Font(t), Px: 14}, "shared", render.RGBA(255, 255, 255, 255))
 	src := windowGPUSource(t, dev, sharedWindow(t, a, label))
 	src.refresh = 100 * time.Millisecond
 	b, err := src.AllocDmabuf()

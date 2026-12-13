@@ -51,7 +51,7 @@ func TestADeviceSizedVideoFrameDrawsOneToOneAtAnyLogicalOrigin(t *testing.T) {
 		resetImageCache(t)
 		src := patternRGBA(gridDev, gridDev)
 		s := streamOf(t, src, 1)
-		v := NewVideo(testFace(t), 13, s)
+		v := NewVideo(TextFace{Font: testFace(t), Px: 13}, s)
 		pumpUntil(t, func() bool { return s.Frame().RGBA != nil })
 		_, before := cacheStats()
 		data := paintBoxAt(v, v.view.Paint, at[0], at[1])
@@ -66,7 +66,7 @@ func TestAVideoFrameOfAnotherSizeStillResamples(t *testing.T) {
 	for _, at := range [][2]int{{0, 0}, {1, 1}} {
 		resetImageCache(t)
 		s := streamOf(t, patternRGBA(gridDev+1, gridDev+1), 1)
-		v := NewVideo(testFace(t), 13, s)
+		v := NewVideo(TextFace{Font: testFace(t), Px: 13}, s)
 		pumpUntil(t, func() bool { return s.Frame().RGBA != nil })
 		_, before := cacheStats()
 		paintBoxAt(v, v.view.Paint, at[0], at[1])

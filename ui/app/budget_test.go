@@ -247,7 +247,7 @@ func TestAllocBudgetFocusedTextAreaTick(t *testing.T) {
 	a := idleBudgetApp(t)
 	wire := &fakeIMEWire{available: true}
 	a.ime = newIMEController(wire)
-	area := widget.NewTextArea(imeBudgetFace(t), 14, render.RGB(255, 255, 255))
+	area := widget.NewTextArea(widget.TextFace{Font: imeBudgetFace(t), Px: 14}, render.RGB(255, 255, 255))
 	area.SetText(strings.Repeat("the quick brown fox jumps over the lazy dog\n", 5000))
 	widget.SizeWithin(area, widget.Size{W: 600, H: 400})
 	area.Arrange(render.Rect{W: 600, H: 400})

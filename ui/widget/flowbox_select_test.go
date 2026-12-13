@@ -98,7 +98,7 @@ func TestGoldenFlowBoxSelection(t *testing.T) {
 	f := NewFlowBox(6, 6)
 	f.SetSelectionMode(SelectionMultiple)
 	for _, s := range []string{"Alpha", "Beta", "Gamma", "Delta", "Epsilon"} {
-		c := f.Append(NewLabel(face, 14, s, th.Text))
+		c := f.Append(NewLabel(TextFace{Font: face, Px: 14}, s, th.Text))
 		c.AddClass("pad")
 	}
 	f.toggle(1)

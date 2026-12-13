@@ -93,7 +93,7 @@ type player struct {
 func (p *player) view() ui.Node {
 	return ui.Column(
 		ui.Expand(ui.Video(p.stream).Autoplay(true)),
-		ui.Label("Space plays and pauses, Escape quits").Font(nil, 12).Ink(widget.Current().TextMuted),
+		ui.Label("Space plays and pauses, Escape quits").Font(widget.TextFace{Font: nil, Px: 12}).Ink(widget.Current().TextMuted),
 	).Spacing(8).Padding(render.UniformInsets(12))
 }
 

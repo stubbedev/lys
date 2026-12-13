@@ -10,7 +10,7 @@ import (
 func TestEntryWordEditing(t *testing.T) {
 	newWordEntry := func(t *testing.T, s string) *Entry {
 		t.Helper()
-		e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 		e.SetText(s)
 		return e
 	}

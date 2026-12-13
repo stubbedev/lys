@@ -7,7 +7,7 @@ import (
 )
 
 func TestAnOptionalSpinButtonHoldsNoValueUntilOneIsGiven(t *testing.T) {
-	s := NewSpinButton(testFace(t), 12, 0, 0, 100, 5, 0)
+	s := NewSpinButton(TextFace{Font: testFace(t), Px: 12}, 0, 0, 100, 5, 0)
 	s.SetOptional("Inherited")
 	s.SetValue(20)
 	s.Clear()
@@ -44,7 +44,7 @@ func TestAnOptionalSpinButtonHoldsNoValueUntilOneIsGiven(t *testing.T) {
 }
 
 func TestASpinButtonThatIsNotOptionalRevertsAnEmptyCommit(t *testing.T) {
-	s := NewSpinButton(testFace(t), 12, 0, 0, 100, 1, 0)
+	s := NewSpinButton(TextFace{Font: testFace(t), Px: 12}, 0, 0, 100, 1, 0)
 	s.SetValue(7)
 	s.Clear()
 	if s.Empty() || s.Text() != "7" {
@@ -59,7 +59,7 @@ func TestASpinButtonThatIsNotOptionalRevertsAnEmptyCommit(t *testing.T) {
 }
 
 func TestAnOptionalSpinButtonFitsItsPlaceholder(t *testing.T) {
-	s := NewSpinButton(testFace(t), 12, 0, 0, 9, 1, 0)
+	s := NewSpinButton(TextFace{Font: testFace(t), Px: 12}, 0, 0, 9, 1, 0)
 	before := s.widthChars
 	s.SetOptional("Inherited")
 	if s.widthChars != len("Inherited") || before >= s.widthChars {
@@ -73,7 +73,7 @@ func TestAnOptionalSpinButtonFitsItsPlaceholder(t *testing.T) {
 
 func TestAnOptionalSpinButtonReadsItsUnsetValueAsTextNotAsAHint(t *testing.T) {
 	loadCSS(t, `spinbutton { background-color: #000000; } spinbutton > text { color: #ff0000; } spinbutton > text > placeholder { color: #00ff00; }`)
-	s := NewSpinButton(entryFace(t), 14, 0, 0, 100, 1, 0)
+	s := NewSpinButton(TextFace{Font: entryFace(t), Px: 14}, 0, 0, 100, 1, 0)
 	s.SetOptional("Inherited")
 	s.Clear()
 	data, stride, sz := entryShot(t, s.Entry)

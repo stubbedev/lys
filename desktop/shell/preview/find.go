@@ -46,7 +46,7 @@ func newFinder(font render.Font, p *pages) *finder {
 	f := &finder{p: p, page: -1}
 	th := widget.Current()
 	body := widgets.TextPx(styling.Body, 1)
-	f.entry = widget.NewEntry(font, body, 0)
+	f.entry = widget.NewEntry(widget.TextFace{Font: font, Px: body}, 0)
 	f.entry.SetWidthChars(findChars, findChars)
 	f.entry.SetPlaceholder(i18n.T("preview-find-placeholder"))
 	f.entry.SetAccessibleName(i18n.T("preview-find"))
@@ -59,7 +59,7 @@ func newFinder(font render.Font, p *pages) *finder {
 			f.typing = max(f.typing-1, 0)
 		}
 	})
-	f.status = widget.NewLabel(font, body, "", 0)
+	f.status = widget.NewLabel(widget.TextFace{Font: font, Px: body}, "", 0)
 	f.status.AddClass(css.DimLabel)
 	f.bar = widget.NewBox(widget.Row, th.Spacing, th.Padding)
 	f.bar.AddClass(css.Toolbar, "preview-find")

@@ -31,7 +31,7 @@ func TestProgressRingSizesFromCSS(t *testing.T) {
 		t.Errorf("unstyled ring measures %v, want %d square", sz, progressRingSize)
 	}
 	loadCSS(t, `progressring { min-width: 48px; }`)
-	label := NewLabel(goldenFace(t), 12, "50%", 0)
+	label := NewLabel(TextFace{Font: goldenFace(t), Px: 12}, "50%", 0)
 	r.SetChild(label)
 	arrangeTree(t, NewBox(Column, 0, 0).Append(r, false), 200, 200)
 	if b := r.Bounds(); b.H != 48 {
@@ -57,7 +57,7 @@ func TestGoldenProgressRing(t *testing.T) {
 			row := NewBox(Row, 16, 0)
 			row.Append(NewProgressRing(0), false)
 			labelled := NewProgressRing(0.66)
-			labelled.SetChild(NewLabel(face, 11, "66%", 0))
+			labelled.SetChild(NewLabel(TextFace{Font: face, Px: 11}, "66%", 0))
 			row.Append(labelled, false)
 			row.Append(NewProgressRing(1), false)
 			for _, class := range []string{css.Success, css.Warning, css.Error} {

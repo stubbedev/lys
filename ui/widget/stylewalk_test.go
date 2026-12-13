@@ -15,7 +15,7 @@ func TestStyleWalkReachesEveryParentedWidget(t *testing.T) {
 	face := testFace(t)
 	leaves := map[string]Widget{}
 	leaf := func(name string) Widget {
-		l := NewLabel(face, 12, name, 0)
+		l := NewLabel(TextFace{Font: face, Px: 12}, name, 0)
 		leaves[name] = l
 		return l
 	}
@@ -28,7 +28,7 @@ func TestStyleWalkReachesEveryParentedWidget(t *testing.T) {
 	stack := NewStack()
 	stack.Add("p", leaf("stack page"))
 	stack.Show("p")
-	drop := NewDropdown(face, 12, []string{"a", "b"}, 0)
+	drop := NewDropdown(TextFace{Font: face, Px: 12}, []string{"a", "b"}, 0)
 	sw := NewSwitch(true)
 	leaves["switch knob"] = &sw.knob
 	root := NewBox(Column, 0, 0)
@@ -46,10 +46,10 @@ func TestStyleWalkReachesEveryParentedWidget(t *testing.T) {
 		NewElevation(leaf("elevation child")),
 		exp,
 		NewList[Widget](staticRows{leaf("list row")}, 0),
-		NewMenu(face, 12, MenuItem{Label: "m", Icon: icon}),
+		NewMenu(TextFace{Font: face, Px: 12}, MenuItem{Label: "m", Icon: icon}),
 		nb, grid, stack, drop, flow,
-		sw, NewCalendar(face, 12, Date{}, Date{2026, 10, 2}),
-		NewColorChooser(face, 12, render.RGB(1, 2, 3)), NewMenuStack(face, 12, MenuItem{Label: "s"}),
+		sw, NewCalendar(TextFace{Font: face, Px: 12}, Date{}, Date{2026, 10, 2}),
+		NewColorChooser(TextFace{Font: face, Px: 12}, render.RGB(1, 2, 3)), NewMenuStack(TextFace{Font: face, Px: 12}, MenuItem{Label: "s"}),
 	} {
 		root.Append(w, false)
 	}
@@ -79,8 +79,8 @@ func TestStyleWalkReachesEveryParentedWidget(t *testing.T) {
 func TestStyleWalkReachesComposites(t *testing.T) {
 	face := testFace(t)
 	root := NewBox(Column, 0, 0)
-	root.Append(NewCalendar(face, 12, Date{}, Date{2026, 10, 2}), false)
-	root.Append(NewColorChooser(face, 12, render.RGB(1, 2, 3)), false)
+	root.Append(NewCalendar(TextFace{Font: face, Px: 12}, Date{}, Date{2026, 10, 2}), false)
+	root.Append(NewColorChooser(TextFace{Font: face, Px: 12}, render.RGB(1, 2, 3)), false)
 	for range 2 {
 		SizeWithin(root, Size{W: 400, H: 1200})
 		root.Arrange(render.Rect{W: 400, H: 1200})

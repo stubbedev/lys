@@ -154,10 +154,10 @@ func (js *jobs) run(w work) {
 	f := js.f
 	jb := &job{work: w, js: js, stop: make(chan struct{})}
 	jb.row = filebrowser.Section(widget.Row, "files-job")
-	jb.label = widget.NewLabel(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), jb.kind.progress(jb.name, fileops.Progress{}), 0)
+	jb.label = widget.NewLabel(widget.TextFace{Font: f.cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}, jb.kind.progress(jb.name, fileops.Progress{}), 0)
 	jb.label.SetEllipsize(widget.EllipsizeEnd)
 	jb.bar = widget.NewProgressBar(0)
-	cancel := widget.NewButton(widget.NewLabel(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), locale.T().Get("files-cancel"), 0), 0, 0)
+	cancel := widget.NewButton(widget.NewLabel(widget.TextFace{Font: f.cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}, locale.T().Get("files-cancel"), 0), 0, 0)
 	cancel.AddClass("files-job-cancel", css.Ghost)
 	cancel.OnClick = func() {
 		jb.closeDialog()
@@ -265,7 +265,7 @@ func (jb *job) ask(c fileops.Conflict, answer chan<- fileops.Resolution) {
 	}
 	f := jb.js.f
 	all := widget.NewCheckButton(false)
-	all.SetChild(widget.NewLabel(f.cfg.Browser.Font, widgets.TextPx(styling.Body, 1), locale.T().Get("files-conflict-all"), 0))
+	all.SetChild(widget.NewLabel(widget.TextFace{Font: f.cfg.Browser.Font, Px: widgets.TextPx(styling.Body, 1)}, locale.T().Get("files-conflict-all"), 0))
 	all.AddClass("files-conflict-all")
 	body := "files-conflict-file"
 	if c.TargetIsDir {

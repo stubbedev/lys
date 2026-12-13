@@ -248,7 +248,7 @@ func TestListMeasuresEveryRowBeforeArranging(t *testing.T) {
 // label inherits the color a rule sets there.
 func TestListRowsTakeTheStylesheetAbove(t *testing.T) {
 	loadCSS(t, `.host { color: #ff0000; } .host row { padding: 4px; }`)
-	label := NewLabel(testFace(t), 12, "x", 0)
+	label := NewLabel(TextFace{Font: testFace(t), Px: 12}, "x", 0)
 	row := NewBox(Row, 0, 0)
 	row.Append(label, false)
 	l := NewList[Widget](staticRows{row}, 0)
@@ -300,7 +300,7 @@ func frameOn(t *testing.T, clock *anim.Clock, host Widget, w, h int) {
 func TestListRowIsGtkRowBox(t *testing.T) {
 	face := testFace(t)
 	loadCSS(t, `listview > row { padding: 4 8; background-color: #010203; border-radius: 7; }`)
-	label := NewLabel(face, 12, "x", 0)
+	label := NewLabel(TextFace{Font: face, Px: 12}, "x", 0)
 	row := NewBox(Row, 0, 0)
 	row.Append(label, false)
 	l := NewList[Widget](staticRows{row}, 0)
@@ -322,7 +322,7 @@ func TestListRowIsGtkRowBox(t *testing.T) {
 	if b := label.Bounds(); b.X != 8 || b.Y != 4 {
 		t.Errorf("label at (%d, %d), want inside the row's 4/8 padding", b.X, b.Y)
 	}
-	natural := SizeWithin(NewLabel(face, 12, "x", 0), Size{W: 100, H: 100})
+	natural := SizeWithin(NewLabel(TextFace{Font: face, Px: 12}, "x", 0), Size{W: 100, H: 100})
 	if l.rowH != natural.H+8 {
 		t.Errorf("row height %d, want the label's %d plus the padding", l.rowH, natural.H)
 	}
@@ -652,7 +652,7 @@ func labelRows(t *testing.T, n int) (*List, []*Label) {
 	labels := make([]*Label, n)
 	rows := make(staticRows, n)
 	for i := range rows {
-		labels[i] = NewLabel(face, 14, fmt.Sprintf("file %d", i), 0)
+		labels[i] = NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("file %d", i), 0)
 		rows[i] = NewBox(Row, 4, 2).Append(NewSpacer(200, 0), false).Append(labels[i], false)
 	}
 	l := NewList[Widget](rows, 24)

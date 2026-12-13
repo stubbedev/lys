@@ -346,7 +346,7 @@ func (v *treemanView) renderSummary(counts [treeman.BucketFailed + 1]uint32) {
 		chip := widget.NewBox(widget.Row, th.Spacing/2, 0)
 		chip.AddClass("treeman-stat")
 		chip.AppendAligned(statusDot(treemanLookOf(bucket).variant), false, widget.AlignCenter)
-		label := widget.NewLabel(v.font, v.px, strconv.FormatUint(uint64(n), 10)+" "+i18n.T(treemanLookOf(bucket).label), 0)
+		label := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, strconv.FormatUint(uint64(n), 10)+" "+i18n.T(treemanLookOf(bucket).label), 0)
 		label.AddClass("treeman-stat-label", css.Caption, css.DimLabel)
 		chip.AppendAligned(label, false, widget.AlignCenter)
 		v.summary.Append(chip, false)

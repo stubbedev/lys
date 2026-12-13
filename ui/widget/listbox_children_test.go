@@ -10,10 +10,10 @@ import (
 // inherits the stylesheet's color through the list.
 func TestListBoxChildren(t *testing.T) {
 	l := NewListBox()
-	a, b := NewLabel(goldenFace(t), 13, "a", 0), NewLabel(goldenFace(t), 13, "b", 0)
+	a, b := NewLabel(TextFace{Font: goldenFace(t), Px: 13}, "a", 0), NewLabel(TextFace{Font: goldenFace(t), Px: 13}, "b", 0)
 	l.Append(a)
 	l.Append(b)
-	ph := NewLabel(goldenFace(t), 13, "none", 0)
+	ph := NewLabel(TextFace{Font: goldenFace(t), Px: 13}, "none", 0)
 	l.SetPlaceholder(ph)
 	kids := l.Children()
 	if len(kids) != 3 || kids[2] != Widget(ph) {

@@ -24,7 +24,7 @@ func TestAWheelTickIntoAScrollAllocatesNothing(t *testing.T) {
 
 func TestASearchKeystrokeLaunchesNothing(t *testing.T) {
 	testbuild.SkipAllocBudget(t)
-	s := NewSearchEntry(searchFace(t), 14, "find")
+	s := NewSearchEntry(TextFace{Font: searchFace(t), Px: 14}, "find")
 	hostSearch(t, s)
 	if allocs := testing.AllocsPerRun(100, s.fireChanged); allocs != 0 {
 		t.Errorf("a keystroke's search settle allocates %v times, want 0", allocs)

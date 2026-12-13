@@ -185,7 +185,8 @@ type FileChooserConfig struct {
 
 // NewFileChooser returns a chooser browsing cfg.Files in cfg.Mode from
 // cfg.StartDir. A nil Files panics.
-func NewFileChooser(face render.Font, sizePx float64, cfg FileChooserConfig) *FileChooser {
+func NewFileChooser(tf TextFace, cfg FileChooserConfig) *FileChooser {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewFileChooser", face)
 	if cfg.Files == nil {
 		panic("widget.NewFileChooser: nil Files")
@@ -214,9 +215,9 @@ func NewFileChooser(face render.Font, sizePx float64, cfg FileChooserConfig) *Fi
 	}
 	c.list.OnSelect = func(int) { c.syncFromSelection() }
 	c.list.OnActivate = func(i int) { c.activate(i) }
-	c.path = NewLabel(face, sizePx, "", 0)
+	c.path = NewLabel(TextFace{Font: face, Px: sizePx}, "", 0)
 	c.path.AddClass(css.DimLabel)
-	c.status = NewLabel(face, sizePx-2, "", 0)
+	c.status = NewLabel(TextFace{Font: face, Px: sizePx - 2}, "", 0)
 	c.status.AddClass(css.Accent)
 	c.status.SetVisible(false)
 	c.buildPlaces()
@@ -225,9 +226,9 @@ func NewFileChooser(face render.Font, sizePx float64, cfg FileChooserConfig) *Fi
 	c.column.Append(c.path, false)
 	c.column.Append(c.list, true)
 	if mode == FileModeSave {
-		c.name = NewEntry(face, sizePx, th.Text)
+		c.name = NewEntry(TextFace{Font: face, Px: sizePx}, th.Text)
 		nameRow := NewBox(Row, 8, 0)
-		nameRow.Append(NewLabel(face, sizePx, Tr("Name:"), th.Text), false)
+		nameRow.Append(NewLabel(TextFace{Font: face, Px: sizePx}, Tr("Name:"), th.Text), false)
 		nameRow.Append(c.name, true)
 		c.column.Append(nameRow, false)
 	}
@@ -236,10 +237,10 @@ func NewFileChooser(face render.Font, sizePx float64, cfg FileChooserConfig) *Fi
 		for i, f := range filters {
 			names[i] = f.Name
 		}
-		c.filterDrop = NewDropdown(face, sizePx, names, 0)
+		c.filterDrop = NewDropdown(TextFace{Font: face, Px: sizePx}, names, 0)
 		c.filterDrop.OnSelect = func(i int) { c.setFilter(i) }
 		filterRow := NewBox(Row, 8, 0)
-		filterRow.Append(NewLabel(face, sizePx, Tr("Filter:"), th.Text), false)
+		filterRow.Append(NewLabel(TextFace{Font: face, Px: sizePx}, Tr("Filter:"), th.Text), false)
 		filterRow.Append(c.filterDrop, false)
 		c.column.Append(filterRow, false)
 	}
@@ -537,7 +538,7 @@ func (c *FileChooser) buildPlaces() {
 // placeButton is a place button reading text, an outline button framed
 // as the dialog's own buttons are, its frame on the column's edge.
 func (c *FileChooser) placeButton(text string, onClick func()) *Button {
-	b := NewButton(NewLabel(c.face, c.sizePx, text, Current().Text), 0, 0)
+	b := NewButton(NewLabel(TextFace{Font: c.face, Px: c.sizePx}, text, Current().Text), 0, 0)
 	b.AddClass(css.Outline, css.Small)
 	b.OnClick = onClick
 	return b
@@ -578,7 +579,7 @@ func (m *chooserModel) Row(i int) Widget {
 		row := NewBox(Row, 8, 0)
 		row.padding = render.Insets{Left: CardListRowInset, Right: CardListRowInset}
 		row.AppendAligned(NewSymbol(kind, 16), false, AlignCenter)
-		row.AppendAligned(NewLabel(m.face, m.sizePx, name, th.Text), true, AlignCenter)
+		row.AppendAligned(NewLabel(TextFace{Font: m.face, Px: m.sizePx}, name, th.Text), true, AlignCenter)
 		m.rows[i] = row
 	}
 	return m.rows[i]

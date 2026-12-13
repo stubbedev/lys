@@ -89,7 +89,7 @@ func notificationDropdown(ctx ModuleContext) widget.Widget {
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "notification-dropdown")
 
-	clearLabel := widget.NewLabel(font, px, i18n.T("notification-dropdown-clear-all"), 0)
+	clearLabel := widget.NewLabel(widget.TextFace{Font: font, Px: px}, i18n.T("notification-dropdown-clear-all"), 0)
 	v.clearAll = dropdownButton(clearLabel, v.dismissAll, "notification-dropdown-clear-all", css.Ghost, css.Small)
 	header, headerIcon := dropdownHeaderIcon(font, "ld-bell-symbolic", i18n.T("notification-dropdown-title"), v.clearAll)
 	v.headerIcon = headerIcon
@@ -384,7 +384,7 @@ func newNotifGroup(v *notificationView, data notifyui.Group) *notifGroup {
 	g.count.SetVariant(widget.BadgeSecondary)
 	g.count.AddClass("notification-dropdown-group-count")
 	g.head.AddAction(g.count)
-	clearLabel := widget.NewLabel(v.font, v.px, i18n.T("notification-dropdown-group-clear"), 0)
+	clearLabel := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("notification-dropdown-group-clear"), 0)
 	g.head.AddAction(dropdownButton(clearLabel, g.clear, "notification-dropdown-group-clear", css.Ghost, css.Small))
 	g.chevron = widget.NewThemeIcon("ld-chevron-up-symbolic", itemIconPx)
 	g.head.AddAction(g.chevron)
@@ -394,7 +394,7 @@ func newNotifGroup(v *notificationView, data notifyui.Group) *notifGroup {
 	g.itemsBox.AddClass("notification-dropdown-group-items")
 	g.list = widget.NewItemGroup()
 	g.itemsBox.Append(g.list, false)
-	g.moreLabel = widget.NewLabel(v.font, v.px, "", 0)
+	g.moreLabel = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, "", 0)
 	g.moreRow = itemBody()
 	g.moreRow.Append(dropdownButton(g.moreLabel, g.showAll, "notification-dropdown-group-more", css.Link, css.Small), false)
 	g.itemsBox.Append(g.moreRow, false)
@@ -544,7 +544,7 @@ func newNotifItem(v *notificationView, n *notifications.Notification) *notifItem
 		glyph.AddClass("file-icon")
 	}
 	it.main.SetMedia(glyph, frame)
-	it.time = widget.NewLabel(v.font, v.px, "", 0)
+	it.time = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, "", 0)
 	it.time.AddClass("notification-dropdown-item-time", css.Caption, css.DimLabel)
 	it.main.AddAction(it.time)
 	if look := notifyview.LookButton(notifyview.Attachment(icon, n.ImagePath), notifyview.Looker("notification dropdown", v.ctx.NotificationLook), itemIconPx); look != nil {
@@ -566,7 +566,7 @@ func newNotifItem(v *notificationView, n *notifications.Notification) *notifItem
 
 	body := itemBody()
 	if n.Body != "" {
-		text := widget.NewRichLabel(v.font, v.px, notifyview.BodyMarkup(n.Body), 0)
+		text := widget.NewRichLabel(widget.TextFace{Font: v.font, Px: v.px}, notifyview.BodyMarkup(n.Body), 0)
 		text.SetVariants(app.FontVariantsOf(v.font))
 		text.AddClass("notification-dropdown-item-body", css.DimLabel)
 		text.SetWrap(true)
@@ -609,7 +609,7 @@ func (it *notifItem) actionRows() widget.Widget {
 		row.SetColumnHomogeneous(true)
 		row.AddClass("notification-dropdown-item-action-row")
 		for i, a := range chunk {
-			label := widget.NewLabel(v.font, v.px, a.Label, 0)
+			label := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, a.Label, 0)
 			label.SetAlignment(render.AlignCenter)
 			key := a.ID
 			btn := dropdownButton(label, func() { it.invoke(key) }, "notification-dropdown-item-action-btn", css.Outline, css.Small)

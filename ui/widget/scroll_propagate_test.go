@@ -69,7 +69,7 @@ func TestScrollMaxContentHeightPropagates(t *testing.T) {
 // natural width.
 func TestScrollPropagateNaturalWidth(t *testing.T) {
 	build := func(propagate bool) *Scroll {
-		label := NewLabel(entryFace(t), 12, "a long line that would widen any panel it sits in", 0)
+		label := NewLabel(TextFace{Font: entryFace(t), Px: 12}, "a long line that would widen any panel it sits in", 0)
 		label.SetEllipsize(EllipsizeEnd)
 		sc := NewScroll(label)
 		sc.VerticalOnly = true
@@ -77,7 +77,7 @@ func TestScrollPropagateNaturalWidth(t *testing.T) {
 		return sc
 	}
 	con := Size{W: 2000, H: 300}
-	natural := SizeWithin(NewLabel(entryFace(t), 12, "a long line that would widen any panel it sits in", 0), con).W
+	natural := SizeWithin(NewLabel(TextFace{Font: entryFace(t), Px: 12}, "a long line that would widen any panel it sits in", 0), con).W
 	if w := SizeWithin(build(false), con).W; w >= natural/2 {
 		t.Errorf("never-policy scroll asks %dpx for a %dpx line, want its minimum", w, natural)
 	}
@@ -92,19 +92,19 @@ func TestScrollPropagateNaturalWidth(t *testing.T) {
 func TestWrappingRichLabelMinContent(t *testing.T) {
 	text := "words that wrap onto several lines when the panel is narrow"
 	con := Size{W: 2000, H: 300}
-	wrapping := NewRichLabel(entryFace(t), 12, text, 0)
+	wrapping := NewRichLabel(TextFace{Font: entryFace(t), Px: 12}, text, 0)
 	wrapping.SetWrap(true)
 	full := SizeWithin(wrapping, con).W
 	if got, want := widthGive(wrapping), full-minWidth(wrapping); got != want || got <= 0 {
 		t.Errorf("wrapping shrinkable %d, want %d down to the widest token", got, want)
 	}
-	single := NewRichLabel(entryFace(t), 12, text, 0)
+	single := NewRichLabel(TextFace{Font: entryFace(t), Px: 12}, text, 0)
 	SizeWithin(single, con)
 	if widthGive(single) != 0 {
 		t.Error("a single-line rich label offered to shrink")
 	}
 	col := NewBox(Column, 0, 0)
-	body := NewRichLabel(entryFace(t), 12, text, 0)
+	body := NewRichLabel(TextFace{Font: entryFace(t), Px: 12}, text, 0)
 	body.SetWrap(true)
 	col.Append(body, false)
 	sc := NewScroll(col)

@@ -114,7 +114,7 @@ func newPages(font render.Font, invoke, spawn func(func()), openURI func(string)
 	p.strip.bar.WatchRange(p.refresh)
 	p.indicator = newPageIndicator(font)
 	p.indicator.SetVisible(false)
-	p.notice = widget.NewLabel(font, widgets.TextPx(styling.Caption, 1), "", 0)
+	p.notice = widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Caption, 1)}, "", 0)
 	p.notice.AddClass(css.Toolbar, "preview-notice")
 	p.notice.SetWrap(true)
 	p.notice.SetVisible(false)
@@ -131,7 +131,7 @@ func newPages(font render.Font, invoke, spawn func(func()), openURI func(string)
 
 // newPageIndicator is the label saying which page of how many shows.
 func newPageIndicator(font render.Font) *widget.Label {
-	l := widget.NewLabel(font, widgets.TextPx(styling.Caption, 1), "", 0)
+	l := widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Caption, 1)}, "", 0)
 	l.AddClass(css.Toolbar, "preview-page-indicator")
 	return l
 }

@@ -80,7 +80,7 @@ func newVPNForm(p *networkPanel) *vpnForm {
 	f.AppendAligned(f.rawToggle, false, widget.AlignStart)
 	f.rawHint = k.note("")
 	f.Append(f.rawHint, false)
-	f.raw = widget.NewTextArea(k.mono, k.textPx(), 0)
+	f.raw = widget.NewTextArea(widget.TextFace{Font: k.mono, Px: k.textPx()}, 0)
 	f.raw.SetVariants(k.monoVariants)
 	f.raw.SetAccessibleName(i18n.T("dropdown-network-vpn-advanced-show"))
 	f.raw.AddClass("vpn-raw")
@@ -107,7 +107,7 @@ func (f *vpnForm) open(uuid, name string, prof vpnProfile) {
 	for i, k := range f.kinds {
 		labels[i] = k.Label
 	}
-	picker := widget.NewDropdown(f.p.k.face, f.p.k.textPx(), labels, f.selected)
+	picker := widget.NewDropdown(widget.TextFace{Font: f.p.k.face, Px: f.p.k.textPx()}, labels, f.selected)
 	picker.SetAccessibleName(i18n.T("dropdown-network-vpn-type"))
 	picker.OnSelect = f.kindSelected
 	f.kindSlot.Clear()
@@ -181,7 +181,7 @@ func (f *vpnForm) picker(field network.VPNField, current string, has bool) *widg
 	if i := slices.Index(values, current); has && i >= 0 {
 		selected = i
 	}
-	d := widget.NewDropdown(f.p.k.face, f.p.k.textPx(), labels, selected)
+	d := widget.NewDropdown(widget.TextFace{Font: f.p.k.face, Px: f.p.k.textPx()}, labels, selected)
 	d.SetAccessibleName(vpntext.FieldName(field))
 	f.pickers = append(f.pickers, vpnPicker{key: field.Key, picker: d, values: values})
 	return d

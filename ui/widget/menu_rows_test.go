@@ -30,7 +30,7 @@ func hexOf(c render.Color) string {
 func TestMenuDisabledRows(t *testing.T) {
 	face := entryFace(t)
 	fired := ""
-	menu := NewMenu(face, 14,
+	menu := NewMenu(TextFace{Font: face, Px: 14},
 		MenuItem{Label: "Open", OnClick: func() { fired = "open" }},
 		MenuItem{Label: "Save", OnClick: func() { fired = "save" }, Disabled: true},
 		MenuItem{Label: "Share", Items: []MenuItem{{Label: "Mail", OnClick: func() {}}}, Disabled: true},
@@ -87,7 +87,7 @@ func TestMenuDisabledRows(t *testing.T) {
 	})
 
 	t.Run("a disabled check row keeps its state", func(t *testing.T) {
-		check := NewMenu(face, 14, MenuItem{Label: "Wrap", Kind: ItemCheck, Checked: true, OnClick: func() {}, Disabled: true})
+		check := NewMenu(TextFace{Font: face, Px: 14}, MenuItem{Label: "Wrap", Kind: ItemCheck, Checked: true, OnClick: func() {}, Disabled: true})
 		csz := SizeWithin(check, Size{W: 300, H: 300})
 		check.Arrange(render.Rect{W: 160, H: csz.H})
 		check.ClickAt(Point{X: 40, Y: rowY(0)})
@@ -100,8 +100,8 @@ func TestMenuDisabledRows(t *testing.T) {
 func TestMenuRowIcons(t *testing.T) {
 	face := entryFace(t)
 	red := render.RGB(0xff, 0, 0)
-	plain := NewMenu(face, 14, MenuItem{Label: "Open", OnClick: func() {}}, MenuItem{Label: "Close", OnClick: func() {}})
-	iconic := NewMenu(face, 14,
+	plain := NewMenu(TextFace{Font: face, Px: 14}, MenuItem{Label: "Open", OnClick: func() {}}, MenuItem{Label: "Close", OnClick: func() {}})
+	iconic := NewMenu(TextFace{Font: face, Px: 14},
 		MenuItem{Label: "Open", OnClick: func() {}, Icon: solidIcon(t, 12, red)},
 		MenuItem{Label: "Close", OnClick: func() {}},
 	)
@@ -139,7 +139,7 @@ func TestMenuRowIcons(t *testing.T) {
 // the menu), and RowBounds is the row the pointer is over.
 func TestMenuHoverHookAndRowBounds(t *testing.T) {
 	face := entryFace(t)
-	m := NewMenu(face, 13, MenuItem{Label: "one"}, MenuItem{Label: "two"}, MenuItem{Label: "three"})
+	m := NewMenu(TextFace{Font: face, Px: 13}, MenuItem{Label: "one"}, MenuItem{Label: "two"}, MenuItem{Label: "three"})
 	SizeWithin(m, Size{W: 200, H: 400})
 	m.Arrange(render.Rect{X: 10, Y: 20, W: 120, H: 200})
 	var hovered []int
@@ -174,7 +174,7 @@ func TestMenuHoverHookAndRowBounds(t *testing.T) {
 // in every menu (#281). Hit-testing below it still lands on the row
 // drawn there, and the rows sit inside the menu's own border.
 func TestMenuSeparatorIsAThinRow(t *testing.T) {
-	m := NewMenu(entryFace(t), 13, MenuItem{Label: "one"}, MenuSeparator(), MenuItem{Label: "two"})
+	m := NewMenu(TextFace{Font: entryFace(t), Px: 13}, MenuItem{Label: "one"}, MenuSeparator(), MenuItem{Label: "two"})
 	size := SizeWithin(m, Size{W: 200, H: 400})
 	m.Arrange(render.Rect{X: 0, Y: 0, W: size.W, H: size.H})
 	one, sep, two := m.RowBounds(0), m.RowBounds(1), m.RowBounds(2)
@@ -193,7 +193,7 @@ func TestMenuSeparatorIsAThinRow(t *testing.T) {
 // reference's (-mx-1 under the p-1 contents) does; it stopped 8px short
 // of the row on each side (#281).
 func TestMenuSeparatorSpansTheMenu(t *testing.T) {
-	m := NewMenu(entryFace(t), 13, MenuItem{Label: "one", OnClick: func() {}}, MenuSeparator(), MenuItem{Label: "two", OnClick: func() {}})
+	m := NewMenu(TextFace{Font: entryFace(t), Px: 13}, MenuItem{Label: "one", OnClick: func() {}}, MenuSeparator(), MenuItem{Label: "two", OnClick: func() {}})
 	sz := SizeWithin(m, Size{W: 300, H: 300})
 	m.Arrange(render.Rect{W: sz.W, H: sz.H})
 	data := make([]byte, render.Stride(sz.W)*sz.H)

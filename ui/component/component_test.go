@@ -43,7 +43,7 @@ type counter struct {
 }
 
 func (c *counter) Init(cx *component.Context[counterMsg, counterOut]) widget.Widget {
-	c.label = widget.NewLabel(c.face, 12, "", widget.Current().Text)
+	c.label = widget.NewLabel(widget.TextFace{Font: c.face, Px: 12}, "", widget.Current().Text)
 	cx.Watch(func() { c.label.SetText(strconv.Itoa(c.n)) })
 	return c.label
 }

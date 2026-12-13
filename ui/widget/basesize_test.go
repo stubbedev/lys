@@ -26,9 +26,9 @@ func TestBaseStructBudget(t *testing.T) {
 // are saved per widget and not merely moved.
 func TestAPlainWidgetKeepsNoRareState(t *testing.T) {
 	face := goldenFace(t)
-	l := NewLabel(face, 14, "Name", 0)
+	l := NewLabel(TextFace{Font: face, Px: 14}, "Name", 0)
 	b := NewBox(Row, 0, 0)
-	btn := NewButton(NewLabel(face, 14, "Save", 0), 8, 6)
+	btn := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Save", 0), 8, 6)
 	b.Append(l, false)
 	b.Append(btn, false)
 	for _, w := range []Widget{l, b, btn} {

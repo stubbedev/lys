@@ -190,8 +190,8 @@ func TestPendingPasteLandsWhereItWasAsked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	asked := widget.NewEntry(face, 13, render.RGB(255, 255, 255))
-	other := widget.NewEntry(face, 13, render.RGB(255, 255, 255))
+	asked := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
+	other := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	root := widget.NewBox(widget.Row, 0, 0)
 	root.Append(asked, false)
 	root.Append(other, false)

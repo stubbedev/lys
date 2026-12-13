@@ -358,13 +358,13 @@ func (h *Dialog) reply(send func(answer func(prepared, bool))) {
 
 // label is a one-line label at the body size.
 func (h *Dialog) label(text string, classes ...string) *widget.Label {
-	l := widget.NewLabel(h.d.Font, widgets.TextPx(styling.Body, 1), text, 0)
+	l := widget.NewLabel(widget.TextFace{Font: h.d.Font, Px: widgets.TextPx(styling.Body, 1)}, text, 0)
 	l.AddClass(classes...)
 	return l
 }
 
 func (h *Dialog) dropdown(items []string) *widget.Dropdown {
-	return widget.NewDropdown(h.d.Font, widgets.TextPx(styling.Body, 1), items, 0)
+	return widget.NewDropdown(widget.TextFace{Font: h.d.Font, Px: widgets.TextPx(styling.Body, 1)}, items, 0)
 }
 
 // labelsOf is a choice list's labels.

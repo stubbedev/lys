@@ -31,7 +31,7 @@ var (
 func TestToggleGroup(t *testing.T) {
 	face := adaptiveFace(t)
 	th := DarkTheme()
-	g := NewToggleGroup(NewLabel(face, 14, "a", th.Text), NewLabel(face, 14, "b", th.Text), NewLabel(face, 14, "c", th.Text))
+	g := NewToggleGroup(NewLabel(TextFace{Font: face, Px: 14}, "a", th.Text), NewLabel(TextFace{Font: face, Px: 14}, "b", th.Text), NewLabel(TextFace{Font: face, Px: 14}, "c", th.Text))
 	var changes []int
 	g.OnChanged = func(i int) { changes = append(changes, i) }
 	if g.Active() != 0 || !g.buttons[0].HasState(StateChecked) {
@@ -59,7 +59,7 @@ func newKeyedToggleGroup(t *testing.T, n int) (*ToggleGroup, *Router, *[]int) {
 	face := adaptiveFace(t)
 	g := NewToggleGroup()
 	for i := range n {
-		g.Append(NewLabel(face, 14, string(rune('a'+i)), 0))
+		g.Append(NewLabel(TextFace{Font: face, Px: 14}, string(rune('a'+i)), 0))
 	}
 	var changes []int
 	g.OnChanged = func(i int) { changes = append(changes, i) }
@@ -132,7 +132,7 @@ func newToggleGroupBetweenStops(t *testing.T, n int) (root *Box, before, after *
 	face := adaptiveFace(t)
 	g = NewToggleGroup()
 	for i := range n {
-		g.Append(NewLabel(face, 14, string(rune('a'+i)), 0))
+		g.Append(NewLabel(TextFace{Font: face, Px: 14}, string(rune('a'+i)), 0))
 	}
 	before, after = newFocusTarget(), newFocusTarget()
 	root = NewBox(Column, 0, 0)
@@ -184,9 +184,9 @@ func TestTabFromASegmentOtherThanTheStopLeavesTheGroup(t *testing.T) {
 // as radio peers.
 func TestToggleButtonsOutsideAToggleGroupAreEachATabStop(t *testing.T) {
 	face := adaptiveFace(t)
-	a := NewToggleButton(NewLabel(face, 14, "a", 0), 6, 6)
-	b := NewToggleButton(NewLabel(face, 14, "b", 0), 6, 6)
-	c := NewToggleButton(NewLabel(face, 14, "c", 0), 6, 6)
+	a := NewToggleButton(NewLabel(TextFace{Font: face, Px: 14}, "a", 0), 6, 6)
+	b := NewToggleButton(NewLabel(TextFace{Font: face, Px: 14}, "b", 0), 6, 6)
+	c := NewToggleButton(NewLabel(TextFace{Font: face, Px: 14}, "c", 0), 6, 6)
 	c.SetGroup(b)
 	b.SetActive(true)
 	root := NewBox(Row, 0, 0)
@@ -203,9 +203,9 @@ func TestViewSwitcherIsOneTabStopWhoseKeysShowThePage(t *testing.T) {
 	face := adaptiveFace(t)
 	stack := NewStack()
 	for _, name := range []string{"a", "b", "c"} {
-		stack.Add(name, NewLabel(face, 14, name, 0))
+		stack.Add(name, NewLabel(TextFace{Font: face, Px: 14}, name, 0))
 	}
-	v := NewViewSwitcher(face, 14, stack, nil, nil)
+	v := NewViewSwitcher(TextFace{Font: face, Px: 14}, stack, nil, nil)
 	stack.Show("b")
 	v.ReflectVisible()
 	arrangeTree(t, v, 400, 40)
@@ -248,7 +248,7 @@ func TestAToggleGroupCentresEachSegmentsContent(t *testing.T) {
 	face := adaptiveFace(t)
 	th := DarkTheme()
 	for _, px := range []float64{14, 17.5, 28} {
-		labels := []*Label{NewLabel(face, px, "Top", th.Text), NewLabel(face, px, "Background", th.Text), NewLabel(face, px, "Left", th.Text)}
+		labels := []*Label{NewLabel(TextFace{Font: face, Px: px}, "Top", th.Text), NewLabel(TextFace{Font: face, Px: px}, "Background", th.Text), NewLabel(TextFace{Font: face, Px: px}, "Left", th.Text)}
 		g := NewToggleGroup(labels[0], labels[1], labels[2])
 		for i, b := range g.buttons {
 			w, h := b.Measure(Row, Unknown).Nat, b.Measure(Column, Unknown).Nat
@@ -267,11 +267,11 @@ func TestAToggleGroupCentresEachSegmentsContent(t *testing.T) {
 // TestButtonContent pins the halves: empty icon or label drops it.
 func TestButtonContent(t *testing.T) {
 	face := adaptiveFace(t)
-	both := NewButtonContent(face, 14, "document-open", "Open")
+	both := NewButtonContent(TextFace{Font: face, Px: 14}, "document-open", "Open")
 	if n := len(both.row.Children()); n != 2 {
 		t.Errorf("both halves: %d children", n)
 	}
-	label := NewButtonContent(face, 14, "", "Open")
+	label := NewButtonContent(TextFace{Font: face, Px: 14}, "", "Open")
 	if n := len(label.row.Children()); n != 1 {
 		t.Errorf("label only: %d children", n)
 	}
@@ -325,7 +325,7 @@ func TestAvatarWithoutInitialsShowsAPerson(t *testing.T) {
 // fires OnMenu with itself as the anchor.
 func TestSplitButton(t *testing.T) {
 	face := adaptiveFace(t)
-	s := NewSplitButton(NewLabel(face, 14, "Save", DarkTheme().Text), 14)
+	s := NewSplitButton(NewLabel(TextFace{Font: face, Px: 14}, "Save", DarkTheme().Text), 14)
 	clicks := 0
 	var anchor Boundser
 	s.OnClick = func() { clicks++ }
@@ -340,7 +340,7 @@ func TestSplitButton(t *testing.T) {
 // TestBannerAndStatusPage pin the two announcement widgets' state.
 func TestBannerAndStatusPage(t *testing.T) {
 	face := adaptiveFace(t)
-	b := NewBanner(face, 14, "Offline", "Retry")
+	b := NewBanner(TextFace{Font: face, Px: 14}, "Offline", "Retry")
 	pressed := 0
 	b.OnButton = func() { pressed++ }
 	if b.Revealed() {
@@ -351,19 +351,19 @@ func TestBannerAndStatusPage(t *testing.T) {
 	if !b.Revealed() || pressed != 1 {
 		t.Errorf("revealed=%v pressed=%d", b.Revealed(), pressed)
 	}
-	if NewBanner(face, 14, "No action", "").button != nil {
+	if NewBanner(TextFace{Font: face, Px: 14}, "No action", "").button != nil {
 		t.Error("an empty button label built a button")
 	}
 
 	p := NewStatusPage(face, "", "Nothing here", "Add something to get started.")
 	before := len(p.column.Children())
-	btn := NewButton(NewLabel(face, 14, "Add", DarkTheme().Text), 8, 4)
+	btn := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Add", DarkTheme().Text), 8, 4)
 	p.SetChild(btn)
 	kids := p.column.Children()
 	if len(kids) != before+1 || kids[len(kids)-2] != Widget(p.content) || p.content.Children()[0] != Widget(btn) {
 		t.Error("SetChild did not land in the content area above the trailing spacer")
 	}
-	p.SetChild(NewLabel(face, 14, "Learn more", 0))
+	p.SetChild(NewLabel(TextFace{Font: face, Px: 14}, "Learn more", 0))
 	if len(p.column.Children()) != before+1 || len(p.content.Children()) != 2 {
 		t.Error("a second child did not stack in the content area")
 	}
@@ -453,7 +453,7 @@ func TestWrapBoxJustifyEqual(t *testing.T) {
 func TestBottomSheet(t *testing.T) {
 	face := adaptiveFace(t)
 	th := DarkTheme()
-	content := NewLabel(face, 14, "content", th.Text)
+	content := NewLabel(TextFace{Font: face, Px: 14}, "content", th.Text)
 	body := NewBox(Column, 0, 0)
 	body.Append(NewSpacer(10, 120), false)
 	b := NewBottomSheet(content, body)
@@ -507,7 +507,7 @@ func TestBottomSheet(t *testing.T) {
 func TestGoldenAdw(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	g := NewToggleGroup(NewLabel(face, 14, "Day", th.Text), NewLabel(face, 14, "Week", th.Text), NewLabel(face, 14, "Month", th.Text))
+	g := NewToggleGroup(NewLabel(TextFace{Font: face, Px: 14}, "Day", th.Text), NewLabel(TextFace{Font: face, Px: 14}, "Week", th.Text), NewLabel(TextFace{Font: face, Px: 14}, "Month", th.Text))
 	g.SetActive(1)
 	NewGolden(t, g, "togglegroup", goldenTheme(th))
 
@@ -526,14 +526,14 @@ func TestGoldenAdw(t *testing.T) {
 
 	NewGolden(t, NewStatusPage(face, "", "No results", "Try a different search term or clear the filters."), "statuspage", goldenTheme(th), goldenFrame(320, 220))
 
-	b := NewBanner(face, 14, "You are offline", "Retry")
+	b := NewBanner(TextFace{Font: face, Px: 14}, "You are offline", "Retry")
 	arrangeStill(t, b, 320, 48)
 	b.SetRevealed(true)
 	NewGolden(t, b, "banner", goldenTheme(th), goldenFrame(320, 48))
 
-	NewGolden(t, NewSplitButton(NewLabel(face, 14, "Save", th.Text), 14), "splitbutton", goldenTheme(th))
+	NewGolden(t, NewSplitButton(NewLabel(TextFace{Font: face, Px: 14}, "Save", th.Text), 14), "splitbutton", goldenTheme(th))
 
-	sheet := NewBottomSheet(NewLabel(face, 14, "content", th.Text), NewLabel(face, 14, "Sheet body", th.Text))
+	sheet := NewBottomSheet(NewLabel(TextFace{Font: face, Px: 14}, "content", th.Text), NewLabel(TextFace{Font: face, Px: 14}, "Sheet body", th.Text))
 	arrangeStill(t, sheet, 240, 200)
 	sheet.SetOpen(true)
 	NewGolden(t, sheet, "bottomsheet", goldenTheme(th), goldenFrame(240, 200))
@@ -579,7 +579,7 @@ func TestAToggleGroupsActiveSegmentStandsOut(t *testing.T) {
 	for _, th := range []*Theme{DarkTheme(), LightTheme()} {
 		SetTheme(th)
 		face := goldenFace(t)
-		g := NewToggleGroup(NewLabel(face, 14, "By permission", 0), NewLabel(face, 14, "By app", 0))
+		g := NewToggleGroup(NewLabel(TextFace{Font: face, Px: 14}, "By permission", 0), NewLabel(TextFace{Font: face, Px: 14}, "By app", 0))
 		arrangeTree(t, g, 300, 40)
 		list := pickc(0, g.style(g), style.PropBackgroundColor, 0)
 		on := g.buttons[0].style(g.buttons[0])

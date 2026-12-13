@@ -180,7 +180,7 @@ func (p *displaysPanel) buildControls() {
 	}
 	p.primaryRow = k.keyRow("settings-displays-primary").withControl(p.primary)
 	rows.Append(p.primaryRow)
-	p.resolution = widget.NewDropdown(k.face, k.textPx(), nil, 0)
+	p.resolution = widget.NewDropdown(widget.TextFace{Font: k.face, Px: k.textPx()}, nil, 0)
 	p.resolution.SetAccessibleName(t.Get("settings-displays-resolution"))
 	p.resolution.OnSelect = func(i int) {
 		if !p.syncing && i < len(p.sizes) {
@@ -188,7 +188,7 @@ func (p *displaysPanel) buildControls() {
 		}
 	}
 	rows.Append(k.row(t.Get("settings-displays-resolution"), "").withControl(p.resolution))
-	p.refresh = widget.NewDropdown(k.face, k.textPx(), nil, 0)
+	p.refresh = widget.NewDropdown(widget.TextFace{Font: k.face, Px: k.textPx()}, nil, 0)
 	p.refresh.SetAccessibleName(t.Get("settings-displays-refresh"))
 	p.refresh.OnSelect = func(i int) {
 		if !p.syncing && i < len(p.rates) {

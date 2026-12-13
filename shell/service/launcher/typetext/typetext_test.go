@@ -74,7 +74,7 @@ func focusedEntry(t *testing.T, a *app.Application) *widget.Entry {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := widget.NewEntry(font, 14, 0)
+	entry := widget.NewEntry(widget.TextFace{Font: font, Px: 14}, 0)
 	if err := apptest.On(a, func() error {
 		a.SetClipboard(app.NewClipboard(a.Session()))
 		win, err := a.NewWindow(app.WindowConfig{Title: "typetext", Width: 300, Height: 80, Root: entry})

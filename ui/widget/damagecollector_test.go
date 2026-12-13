@@ -23,7 +23,7 @@ func newWalkedTree(t *testing.T, at render.Rect) walkedTree {
 	face := entryFace(t)
 	col := NewBox(Column, 0, 0)
 	for i := range 40 {
-		col.Append(NewLabel(face, 14, fmt.Sprintf("row %d", i), 0), false)
+		col.Append(NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d", i), 0), false)
 	}
 	label := col.Children()[0].(*Label)
 	sc := NewScroll(col)

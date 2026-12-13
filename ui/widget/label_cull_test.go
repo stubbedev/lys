@@ -9,7 +9,7 @@ import (
 
 func TestALabelFarFromTheClipPaintsNothing(t *testing.T) {
 	face := goldenFace(t)
-	label := NewLabel(face, 14, "far away", 0)
+	label := NewLabel(TextFace{Font: face, Px: 14}, "far away", 0)
 	SizeWithin(label, Size{W: 200, H: 40})
 	label.Arrange(render.Rect{W: 200, H: 40})
 	cv := render.New(make([]byte, render.Stride(400)*400), render.Stride(400), 400, 400)
@@ -38,7 +38,7 @@ func TestPartialRepaintMatchesAFullPaintAroundLabels(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			loadCSS(t, tc.css)
-			label := NewLabel(face, 14, tc.text, Current().Text)
+			label := NewLabel(TextFace{Font: face, Px: 14}, tc.text, Current().Text)
 			paint := func(cv *render.Canvas, clip render.Rect) {
 				prev := cv.PushClip(clip)
 				cv.Clear(clip, Current().Bg)
@@ -65,7 +65,7 @@ func TestPartialRepaintMatchesAFullPaintAroundLabels(t *testing.T) {
 }
 
 func TestCombiningMarksKeepALabelFromBeingCulled(t *testing.T) {
-	label := NewLabel(goldenFace(t), 14, "Z͑͑͑͑a", 0)
+	label := NewLabel(TextFace{Font: goldenFace(t), Px: 14}, "Z͑͑͑͑a", 0)
 	SizeWithin(label, Size{W: 200, H: 40})
 	label.Arrange(render.Rect{W: 200, H: 40})
 	cv := render.New(make([]byte, render.Stride(400)*400), render.Stride(400), 400, 400)

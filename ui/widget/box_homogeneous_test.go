@@ -7,8 +7,8 @@ import "testing"
 func TestBoxHomogeneousEqualizes(t *testing.T) {
 	b := NewBox(Row, 0, 0)
 	b.SetHomogeneous(true)
-	narrow := NewLabel(entryFace(t), 10, "ab", 0)
-	wide := NewLabel(entryFace(t), 10, "wide!", 0)
+	narrow := NewLabel(TextFace{Font: entryFace(t), Px: 10}, "ab", 0)
+	wide := NewLabel(TextFace{Font: entryFace(t), Px: 10}, "wide!", 0)
 	b.Append(narrow, false)
 	b.Append(wide, false)
 	sz := SizeWithin(b, Size{W: 400, H: 40})
@@ -33,8 +33,8 @@ func TestBoxHomogeneousEqualizes(t *testing.T) {
 // Homogeneous defaults off, and turning it off restores the naturals.
 func TestBoxHomogeneousDefaultsOff(t *testing.T) {
 	b := NewBox(Row, 0, 0)
-	narrow := NewLabel(entryFace(t), 10, "ab", 0)
-	wide := NewLabel(entryFace(t), 10, "wide!", 0)
+	narrow := NewLabel(TextFace{Font: entryFace(t), Px: 10}, "ab", 0)
+	wide := NewLabel(TextFace{Font: entryFace(t), Px: 10}, "wide!", 0)
 	b.Append(narrow, false)
 	b.Append(wide, false)
 	if b.Homogeneous() {

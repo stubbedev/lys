@@ -75,7 +75,7 @@ func (b *bar) view() ui.Node {
 		ui.Aligned(ui.Button(ui.Row(ui.Icon(b.logo), ui.Label("lys-ui").Ink(labelColor)).Spacing(6), 4, 6).
 			Bg(pillColor).BgHover(render.RGB(0x18, 0x18, 0x25)).BgPressed(render.RGB(0x0c, 0x0c, 0x14)), widget.AlignCenter),
 		ui.Expand(ui.Spacer(0, 0)),
-		ui.Aligned(ui.Label("").Font(nil, 17).WatchText(func() string { return b.now.Format("15:04") }), widget.AlignCenter),
+		ui.Aligned(ui.Label("").Font(widget.TextFace{Font: nil, Px: 17}).WatchText(func() string { return b.now.Format("15:04") }), widget.AlignCenter),
 		ui.Expand(ui.Spacer(0, 0)),
 		ui.Aligned(ui.LevelBar(0).WatchValue(func() float64 { return float64(b.now.Second()) / 59 }), widget.AlignCenter),
 	).Spacing(8).Padding(render.Insets{Left: 8, Right: 8})

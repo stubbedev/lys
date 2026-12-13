@@ -17,7 +17,7 @@ func testBar(t *testing.T, edge BarEdge) (*Bar, *BarButton, *BarSeparator, *Segm
 	segs.SetSegmentState(4, SegmentOccupied)
 	segs.SetSegmentUrgent(4, true)
 	b.Start().AppendAligned(segs, false, AlignCenter)
-	b.Center().Append(NewLabel(face, 14, "12:45", 0), false)
+	b.Center().Append(NewLabel(TextFace{Font: face, Px: 14}, "12:45", 0), false)
 	sep := NewBarSeparator()
 	vol := NewBarButton(face, NewSymbol(SymbolCheck, 16), "Volume 40%")
 	vol.SetBadge("2")
@@ -226,7 +226,7 @@ func TestBarSeparatorStylesFromCSS(t *testing.T) {
 func TestSegmentContentAndButtons(t *testing.T) {
 	face := goldenFace(t)
 	segs := NewSegmentIndicator(3)
-	segs.SetSegmentContent(1, NewLabel(face, 12, "web", 0))
+	segs.SetSegmentContent(1, NewLabel(TextFace{Font: face, Px: 12}, "web", 0))
 	var middle []int
 	for i := range segs.Count() {
 		segs.Segment(i).SetOnPointer(func(e PointerEvent) bool {
@@ -277,7 +277,7 @@ func TestSegmentUrgencyKeepsState(t *testing.T) {
 func TestSegmentsBoxAndCentredContent(t *testing.T) {
 	face := goldenFace(t)
 	segs := NewSegmentIndicator(2)
-	label := NewLabel(face, 12, "1", 0)
+	label := NewLabel(TextFace{Font: face, Px: 12}, "1", 0)
 	segs.SetSegmentContent(0, label)
 	loadCSS(t, `segments { background-color: #ff0000; } button.segment { min-width: 40px; min-height: 24px; }`)
 	row := NewBox(Row, 0, 0).Append(segs, false)

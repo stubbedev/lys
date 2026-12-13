@@ -105,7 +105,7 @@ type liveTextArea struct {
 func newLiveTextArea(k *kit, s slot, _ config.FieldMeta) control { return liveTextAreaOf(k, s) }
 
 func liveTextAreaOf(k *kit, s slot) *liveTextArea {
-	c := &liveTextArea{TextArea: widget.NewTextArea(k.face, k.textPx(), 0), slot: s}
+	c := &liveTextArea{TextArea: widget.NewTextArea(widget.TextFace{Font: k.face, Px: k.textPx()}, 0), slot: s}
 	c.SetWrap(true)
 	c.AddClass("live-text-area")
 	c.OnChanged = func() {

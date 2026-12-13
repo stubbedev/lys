@@ -137,9 +137,9 @@ type Video struct {
 }
 
 // NewVideo returns a video showing stream (nil for none), its controls
-// in face at sizePx.
-func NewVideo(face render.Font, sizePx float64, stream *media.Stream) *Video {
-	v := &Video{controls: NewMediaControls(face, sizePx, nil)}
+// in tf.
+func NewVideo(tf TextFace, stream *media.Stream) *Video {
+	v := &Video{controls: NewMediaControls(tf, nil)}
 	v.view = &videoView{video: v}
 	v.view.SetElement("picture")
 	v.controls.AddClass(css.OSD)

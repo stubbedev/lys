@@ -266,7 +266,8 @@ const (
 // NewViewSwitcher returns a strip driving stack; titles names the
 // pages (missing names fall back to the page names), icons is
 // optional.
-func NewViewSwitcher(face render.Font, sizePx float64, stack *Stack, titles, icons map[string]string) *ViewSwitcher {
+func NewViewSwitcher(tf TextFace, stack *Stack, titles, icons map[string]string) *ViewSwitcher {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewViewSwitcher", face)
 	v := &ViewSwitcher{ToggleGroup: NewToggleGroup(), stack: stack, face: face, sizePx: sizePx, titles: titles, icons: icons}
 	v.setSelf(v)
@@ -302,7 +303,7 @@ func (v *ViewSwitcher) Sync() {
 		case SwitcherText:
 			icon = ""
 		}
-		v.Append(NewButtonContent(v.face, v.sizePx, icon, title))
+		v.Append(NewButtonContent(TextFace{Font: v.face, Px: v.sizePx}, icon, title))
 	}
 	v.ReflectVisible()
 }
@@ -324,8 +325,8 @@ type StackSwitcher struct {
 }
 
 // NewStackSwitcher returns a tab strip driving stack.
-func NewStackSwitcher(face render.Font, sizePx float64, stack *Stack, titles map[string]string) *StackSwitcher {
-	s := &StackSwitcher{ViewSwitcher: NewViewSwitcher(face, sizePx, stack, titles, nil)}
+func NewStackSwitcher(tf TextFace, stack *Stack, titles map[string]string) *StackSwitcher {
+	s := &StackSwitcher{ViewSwitcher: NewViewSwitcher(tf, stack, titles, nil)}
 	s.setSelf(s)
 	s.SetPolicy(SwitcherText)
 	return s
@@ -363,7 +364,8 @@ type Carousel struct {
 }
 
 // NewCarousel returns an empty carousel.
-func NewCarousel(face render.Font, sizePx float64) *Carousel {
+func NewCarousel(tf TextFace) *Carousel {
+	face, sizePx := tf.Font, tf.Px
 	c := &Carousel{face: requireFace("widget.NewCarousel", face), sizePx: sizePx}
 	for i, kind := range [2]SymbolKind{SymbolArrowLeft, SymbolArrowRight} {
 		b := NewButton(NewSymbol(kind, 16), 0, 0)

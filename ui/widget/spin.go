@@ -42,11 +42,12 @@ type SpinButton struct {
 
 // NewSpinButton returns a spin button over [min, max] stepping by step
 // (a step ≤ 0 is 1), showing digits decimals, starting at min.
-func NewSpinButton(face render.Font, sizePx float64, color render.Color, min, max, step float64, digits int) *SpinButton {
+func NewSpinButton(tf TextFace, color render.Color, min, max, step float64, digits int) *SpinButton {
+	sizePx := tf.Px
 	if step <= 0 {
 		step = 1
 	}
-	s := &SpinButton{Entry: NewEntry(face, sizePx, color), min: min, max: max, step: step, digits: max0(digits)}
+	s := &SpinButton{Entry: NewEntry(tf, color), min: min, max: max, step: step, digits: max0(digits)}
 	s.SetElement("spinbutton")
 	s.value = s.clamp(min)
 	s.SetText(s.format(s.value))

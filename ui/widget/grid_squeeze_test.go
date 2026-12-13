@@ -120,7 +120,7 @@ func TestGridSqueezeHonorsFloors(t *testing.T) {
 // squeezes to nothing.
 func TestGridLabelFloor(t *testing.T) {
 	g := NewGrid(0, 0)
-	label := NewLabel(entryFace(t), 12, "alpha beta", render.RGB(0, 0, 0))
+	label := NewLabel(TextFace{Font: entryFace(t), Px: 12}, "alpha beta", render.RGB(0, 0, 0))
 	label.SetWrap(true)
 	plain := squeezable(100, 16)
 	g.Attach(label, 0, 0, 1, 1)

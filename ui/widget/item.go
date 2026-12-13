@@ -456,11 +456,11 @@ func NewItem(face render.Font, title, description string) *Item {
 	face = requireFace("widget.NewItem", face)
 	it := &Item{stack: NewBox(Column, itemGap, 0), details: NewBox(Column, itemTextGap, 0), actions: NewBox(Row, 8, 0)}
 	it.SetElement("item")
-	it.title = NewLabel(face, 14, title, 0)
+	it.title = NewLabel(TextFace{Font: face, Px: 14}, title, 0)
 	it.title.AddClass("title")
 	it.title.SetWrap(true)
 	it.title.SetPrettyWrap(true)
-	it.desc = NewLabel(face, 14, description, 0)
+	it.desc = NewLabel(TextFace{Font: face, Px: 14}, description, 0)
 	it.desc.AddClass("description")
 	it.desc.SetWrap(true)
 	it.desc.SetPrettyWrap(true)

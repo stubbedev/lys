@@ -27,7 +27,7 @@ func TestOffLoopMutationTripsHook(t *testing.T) {
 
 	unmark := MarkLoop()
 	defer unmark()
-	label := NewLabel(face, 14, "one", render.RGB(255, 255, 255))
+	label := NewLabel(TextFace{Font: face, Px: 14}, "one", render.RGB(255, 255, 255))
 	label.SetText("two")
 	box := NewBox(Column, 4, 4)
 	box.Append(label, false)
@@ -48,7 +48,7 @@ func TestOffLoopMutationTripsHook(t *testing.T) {
 
 	// A second off-loop widget (InvalidateRect path) is caught too.
 	before := hits.Load()
-	off := NewLabel(face, 14, "x", render.RGB(255, 255, 255))
+	off := NewLabel(TextFace{Font: face, Px: 14}, "x", render.RGB(255, 255, 255))
 	done2 := make(chan struct{})
 	go func() {
 		defer close(done2)
@@ -88,7 +88,7 @@ func TestMarkLoopReArms(t *testing.T) {
 		defer close(done)
 		defer MarkLoop()()
 		close(entered)
-		label := NewLabel(face, 12, "new loop owns the tree", render.RGB(255, 255, 255))
+		label := NewLabel(TextFace{Font: face, Px: 12}, "new loop owns the tree", render.RGB(255, 255, 255))
 		label.SetText("moved")
 	}()
 	<-entered

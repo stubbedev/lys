@@ -17,7 +17,7 @@ func settingsTree(tb testing.TB) Widget {
 	face := goldenFace(tb)
 	side := NewBox(Column, 4, 8)
 	for i := range 14 {
-		b := NewButton(NewLabel(face, 14, "Section "+strconv.Itoa(i), 0), 8, 6)
+		b := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Section "+strconv.Itoa(i), 0), 8, 6)
 		b.AddClass(css.Ghost)
 		side.Append(b, false)
 	}
@@ -29,8 +29,8 @@ func settingsTree(tb testing.TB) Widget {
 		for r := range 6 {
 			row := NewBox(Row, 12, 0)
 			text := NewBox(Column, 2, 0)
-			text.Append(NewLabel(face, 14, "Option "+strconv.Itoa(r), 0), false)
-			hint := NewLabel(face, 12, "What this option changes, in a sentence.", 0)
+			text.Append(NewLabel(TextFace{Font: face, Px: 14}, "Option "+strconv.Itoa(r), 0), false)
+			hint := NewLabel(TextFace{Font: face, Px: 12}, "What this option changes, in a sentence.", 0)
 			hint.AddClass(css.DimLabel)
 			text.Append(hint, false)
 			row.Append(text, true)
@@ -38,16 +38,16 @@ func settingsTree(tb testing.TB) Widget {
 			case 0:
 				row.AppendAligned(NewSwitch(r%2 == 0), false, AlignCenter)
 			case 1:
-				row.AppendAligned(NewDropdown(face, 14, []string{"Automatic", "Always", "Never"}, 0), false, AlignCenter)
+				row.AppendAligned(NewDropdown(TextFace{Font: face, Px: 14}, []string{"Automatic", "Always", "Never"}, 0), false, AlignCenter)
 			default:
-				e := NewEntry(face, 14, 0)
+				e := NewEntry(TextFace{Font: face, Px: 14}, 0)
 				e.SetText("value " + strconv.Itoa(r))
 				row.AppendAligned(e, false, AlignCenter)
 			}
 			rows.Append(row, false)
 		}
 		card.SetContent(rows)
-		save := NewButton(NewLabel(face, 14, "Apply", 0), 0, 0)
+		save := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Apply", 0), 0, 0)
 		save.AddClass(css.SuggestedAction)
 		card.AppendFooter(save)
 		pages.Append(card, false)
@@ -107,7 +107,7 @@ func BenchmarkAutosizedListFrame(b *testing.B) {
 	face := goldenFace(b)
 	rows := make(staticRows, 200)
 	for i := range rows {
-		rows[i] = NewLabel(face, 14, "row", 0)
+		rows[i] = NewLabel(TextFace{Font: face, Px: 14}, "row", 0)
 	}
 	host := NewBox(Column, 0, 0)
 	host.Append(NewList[Widget](rows, 0), true)

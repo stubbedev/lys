@@ -92,7 +92,7 @@ func newNetEnterpriseForm(v *networkView) *netEnterpriseForm {
 	for i, m := range network.EAPMethods {
 		methods[i] = widget.DropdownItem[network.EAPMethod]{Label: m.String(), Value: m}
 	}
-	f.method = widget.NewDropdownOf(v.font, v.px, methods, 0)
+	f.method = widget.NewDropdownOf(widget.TextFace{Font: v.font, Px: v.px}, methods, 0)
 	f.method.AddClass("network-enterprise-method")
 	f.method.OnSelect = func(int, network.EAPMethod) { f.syncMethod() }
 	f.body.Append(widget.NewField(v.font, i18n.T("dropdown-network-enterprise-method"), f.method), false)
@@ -104,7 +104,7 @@ func newNetEnterpriseForm(v *networkView) *netEnterpriseForm {
 		for _, p := range m.Phase2s() {
 			items = append(items, widget.DropdownItem[network.Phase2Auth]{Label: p.String(), Value: p})
 		}
-		dd := widget.NewDropdownOf(v.font, v.px, items, 0)
+		dd := widget.NewDropdownOf(widget.TextFace{Font: v.font, Px: v.px}, items, 0)
 		dd.AddClass("network-enterprise-phase2")
 		field := widget.NewField(v.font, i18n.T("dropdown-network-enterprise-phase2"), dd)
 		f.body.Append(field, false)
@@ -146,7 +146,7 @@ func newNetEnterpriseForm(v *networkView) *netEnterpriseForm {
 }
 
 func (f *netEnterpriseForm) textEntry(class string) *widget.Entry {
-	e := widget.NewEntry(f.v.font, f.v.px, 0)
+	e := widget.NewEntry(widget.TextFace{Font: f.v.font, Px: f.v.px}, 0)
 	e.AddClass(class)
 	e.OnActivate = func(string) { f.connect() }
 	return e

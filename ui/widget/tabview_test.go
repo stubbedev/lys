@@ -79,7 +79,7 @@ func TestTabBarFollowsItsViewAndDropsMovePages(t *testing.T) {
 	v := NewTabView()
 	a := v.Append(NewSpacer(10, 10), "a")
 	b := v.Append(NewSpacer(10, 10), "b")
-	bar := NewTabBar(face, 12, v)
+	bar := NewTabBar(TextFace{Font: face, Px: 12}, v)
 	SizeWithin(bar, Size{W: 400, H: 40})
 	bar.Arrange(render.Rect{W: 400, H: 40})
 	tabs := bar.Tabs()
@@ -116,7 +116,7 @@ func TestTabBarCloseButtonTakesItsClick(t *testing.T) {
 	v := NewTabView()
 	a := v.Append(NewSpacer(10, 10), "a")
 	b := v.Append(NewSpacer(10, 10), "b")
-	bar := NewTabBar(face, 12, v)
+	bar := NewTabBar(TextFace{Font: face, Px: 12}, v)
 	r := Router{Root: bar}
 	SizeWithin(bar, Size{W: 400, H: 40})
 	bar.Arrange(render.Rect{W: 400, H: 40})
@@ -146,7 +146,7 @@ func TestTabBarMiddleClickClosesATab(t *testing.T) {
 	a := v.Append(NewSpacer(10, 10), "a")
 	v.Append(NewSpacer(10, 10), "b")
 	v.SetPinned(pinned, true)
-	bar := NewTabBar(face, 12, v)
+	bar := NewTabBar(TextFace{Font: face, Px: 12}, v)
 	r := Router{Root: bar}
 	SizeWithin(bar, Size{W: 600, H: 40})
 	bar.Arrange(render.Rect{W: 600, H: 40})
@@ -174,7 +174,7 @@ func TestTabBarTabsShareAWidthUpToTheirMaximum(t *testing.T) {
 	v := NewTabView()
 	v.Append(NewSpacer(10, 10), "a")
 	v.Append(NewSpacer(10, 10), "a much longer title than the other")
-	bar := NewTabBar(face, 12, v)
+	bar := NewTabBar(TextFace{Font: face, Px: 12}, v)
 	widths := func(w int) []int {
 		SizeWithin(bar, Size{W: w, H: 40})
 		bar.Arrange(render.Rect{W: w, H: 40})
@@ -215,7 +215,7 @@ func TestTabOverviewSnapshotsPagesAndSelects(t *testing.T) {
 	v := NewTabView()
 	v.Append(NewSpacer(50, 50), "one")
 	two := v.Append(NewSpacer(50, 50), "two")
-	o := NewTabOverview(face, 12, v, v)
+	o := NewTabOverview(TextFace{Font: face, Px: 12}, v, v)
 	SizeWithin(o, Size{W: 640, H: 480})
 	o.Arrange(render.Rect{W: 640, H: 480})
 	o.SetOpen(true)
@@ -264,13 +264,13 @@ func TestATabDropsOnlyIntoAViewOfItsOwnApplication(t *testing.T) {
 	moving := src.Append(NewSpacer(10, 10), "moving")
 	payload := []byte(strconv.FormatUint(moving.id, 10))
 
-	foreignBar := NewTabBar(face, 12, foreign)
+	foreignBar := NewTabBar(TextFace{Font: face, Px: 12}, foreign)
 	foreignBar.Drop(TabMime, payload, Point{})
 	if moving.View() != src || foreign.NPages() != 0 {
 		t.Errorf("a tab dropped into another application's view moved there: view is src %v, foreign has %d pages", moving.View() == src, foreign.NPages())
 	}
 
-	siblingBar := NewTabBar(face, 12, sibling)
+	siblingBar := NewTabBar(TextFace{Font: face, Px: 12}, sibling)
 	siblingBar.Drop(TabMime, payload, Point{})
 	if moving.View() != sibling || sibling.Selected() != moving {
 		t.Errorf("a tab dropped into a view of its own application did not move: view is sibling %v", moving.View() == sibling)

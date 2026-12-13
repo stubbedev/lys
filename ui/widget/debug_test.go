@@ -22,13 +22,13 @@ type dumpFixture struct {
 func newDumpFixture(t *testing.T) *dumpFixture {
 	t.Helper()
 	face := entryFace(t)
-	header := NewLabel(face, 13, "demo", render.RGB(255, 255, 255))
+	header := NewLabel(TextFace{Font: face, Px: 13}, "demo", render.RGB(255, 255, 255))
 	header.SetTooltip("the page title")
-	inner := NewLabel(face, 13, "save", render.RGB(255, 255, 255))
+	inner := NewLabel(TextFace{Font: face, Px: 13}, "save", render.RGB(255, 255, 255))
 	button := NewButton(inner, 10, 4)
 	button.SetDebugName("toolbar:save")
 	button.SetTooltip("saves the thing")
-	entry := NewEntry(face, 13, render.RGB(255, 255, 255))
+	entry := NewEntry(TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	entry.SetText("type here")
 	slider := NewSlider(0, 1, 0.1, 0.5)
 	slider.SetDebugName("zoom")
@@ -98,7 +98,7 @@ func TestSetDebugNameSurvivesTextUpdates(t *testing.T) {
 	face := entryFace(t)
 
 	t.Run("label SetText keeps the name", func(t *testing.T) {
-		l := NewLabel(face, 13, "before", render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: 13}, "before", render.RGB(255, 255, 255))
 		l.SetDebugName("status:line")
 		l.SetText("after")
 		if l.Text() != "after" {
@@ -110,7 +110,7 @@ func TestSetDebugNameSurvivesTextUpdates(t *testing.T) {
 	})
 
 	t.Run("entry edits keep the name", func(t *testing.T) {
-		e := NewEntry(face, 13, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 		e.SetDebugName("search:field")
 		e.SetText("abc")
 		e.Insert("d")
@@ -120,7 +120,7 @@ func TestSetDebugNameSurvivesTextUpdates(t *testing.T) {
 	})
 
 	t.Run("empty name clears", func(t *testing.T) {
-		l := NewLabel(face, 13, "x", render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: 13}, "x", render.RGB(255, 255, 255))
 		l.SetDebugName("temp")
 		l.SetDebugName("")
 		if got := l.DebugName(); got != "" {

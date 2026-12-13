@@ -32,12 +32,14 @@ func tableCols(face render.Font) []TableColumn[tableRow] {
 	return []TableColumn[tableRow]{
 		{
 			Title: "Name", Width: 90, Expand: true,
-			Cell: func(r tableRow) Widget { return NewLabel(face, 14, r.Name, th.Text) },
+			Cell: func(r tableRow) Widget { return NewLabel(TextFace{Font: face, Px: 14}, r.Name, th.Text) },
 			Sort: func(a, b tableRow) int { return strings.Compare(a.Name, b.Name) },
 		},
 		{
 			Title: "Count", Width: 60,
-			Cell: func(r tableRow) Widget { return NewLabel(face, 14, strconv.Itoa(r.Count), th.TextMuted) },
+			Cell: func(r tableRow) Widget {
+				return NewLabel(TextFace{Font: face, Px: 14}, strconv.Itoa(r.Count), th.TextMuted)
+			},
 			Sort: func(a, b tableRow) int { return a.Count - b.Count },
 		},
 	}
@@ -50,7 +52,7 @@ func tableCols(face render.Font) []TableColumn[tableRow] {
 func TestColumnViewSortAndFilter(t *testing.T) {
 	face := viewFace(t)
 	data := SliceModel[tableRow]{{"bravo", 2}, {"alpha", 1}, {"alpine", 1}, {"charlie", 3}}
-	v := NewColumnView(face, 14, data, tableCols(face))
+	v := NewColumnView(TextFace{Font: face, Px: 14}, data, tableCols(face))
 
 	if v.Rows() != 4 {
 		t.Fatalf("rows = %d", v.Rows())
@@ -86,7 +88,7 @@ func TestColumnViewSortAndFilter(t *testing.T) {
 func TestColumnViewFilterStack(t *testing.T) {
 	face := viewFace(t)
 	data := SliceModel[tableRow]{{"a", 1}, {"b", 2}, {"ab", 1}, {"c", 3}}
-	v := NewColumnView(face, 14, data, tableCols(face))
+	v := NewColumnView(TextFace{Font: face, Px: 14}, data, tableCols(face))
 	v.SetFilter(func(r tableRow) bool { return r.Count != 3 })
 	if v.Rows() != 3 {
 		t.Fatalf("set filter left %d rows, want 3", v.Rows())
@@ -123,7 +125,7 @@ func TestColumnViewFilterStack(t *testing.T) {
 // cycles ascending, descending, off; a sortless column clears.
 func TestColumnViewCycleSort(t *testing.T) {
 	face := viewFace(t)
-	v := NewColumnView(face, 14, SliceModel[tableRow]{{"b", 2}, {"a", 1}}, tableCols(face))
+	v := NewColumnView(TextFace{Font: face, Px: 14}, SliceModel[tableRow]{{"b", 2}, {"a", 1}}, tableCols(face))
 
 	v.cycleSort(0)
 	if col, order := v.SortedBy(); col != 0 || order != Ascending {
@@ -153,7 +155,7 @@ func TestColumnViewVirtualizationBounds(t *testing.T) {
 	for i := range big {
 		big[i] = tableRow{Name: "row" + strconv.Itoa(i), Count: i}
 	}
-	v := NewColumnView(face, 14, big, tableCols(face))
+	v := NewColumnView(TextFace{Font: face, Px: 14}, big, tableCols(face))
 	if v.Rows() != 100_000 {
 		t.Fatalf("rows = %d", v.Rows())
 	}
@@ -272,7 +274,7 @@ func TestGoldenColumnView(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
 	data := SliceModel[tableRow]{{"bravo", 2}, {"alpha", 1}}
-	v := NewColumnView(face, 14, data, tableCols(face))
+	v := NewColumnView(TextFace{Font: face, Px: 14}, data, tableCols(face))
 	v.SortBy(0, Ascending)
 	NewGolden(t, v, "columnview-sorted", goldenTheme(th), goldenFrame(220, 120))
 
@@ -280,11 +282,11 @@ func TestGoldenColumnView(t *testing.T) {
 		{Value: "home", Children: []TreeRow[string]{{Value: "docs"}, {Value: "pics"}}},
 		{Value: "etc"},
 	})
-	tv := NewColumnView(face, 14, tree, []TableColumn[FlatRow[string]]{{
+	tv := NewColumnView(TextFace{Font: face, Px: 14}, tree, []TableColumn[FlatRow[string]]{{
 		Title:  "Name",
 		Expand: true,
 		Cell: TreeCell(tree, 14, func(s string) Widget {
-			return NewLabel(face, 14, s, th.Text)
+			return NewLabel(TextFace{Font: face, Px: 14}, s, th.Text)
 		}),
 	}})
 	NewGolden(t, tv, "columnview-tree", goldenTheme(th), goldenFrame(220, 150))
@@ -295,7 +297,7 @@ func TestGoldenColumnView(t *testing.T) {
 // fixed and expanding columns alike - the sized cell both use.
 func TestColumnViewHeaderAlignsWithRows(t *testing.T) {
 	face := viewFace(t)
-	v := NewColumnView(face, 14, SliceModel[tableRow]{{"alpha", 1}, {"bravo", 2}}, tableCols(face))
+	v := NewColumnView(TextFace{Font: face, Px: 14}, SliceModel[tableRow]{{"alpha", 1}, {"bravo", 2}}, tableCols(face))
 	SizeWithin(v, Size{W: 300, H: 200})
 	v.Arrange(render.Rect{W: 300, H: 200})
 	// List arranges its visible rows as it paints them.
@@ -322,7 +324,7 @@ func TestColumnViewHeaderAlignsWithRows(t *testing.T) {
 // where the reference heads its columns in the text color (#281).
 func TestColumnViewCellsAndTitles(t *testing.T) {
 	face := viewFace(t)
-	v := NewColumnView(face, 14, SliceModel[tableRow]{{"alpha", 1}}, tableCols(face))
+	v := NewColumnView(TextFace{Font: face, Px: 14}, SliceModel[tableRow]{{"alpha", 1}}, tableCols(face))
 	arrangeTree(t, v, 300, 200)
 	row := v.buildRow(0).(*Box)
 	cell := row.Children()[0].(*sizedCell).root.(*Box)
@@ -347,9 +349,9 @@ func TestColumnViewCellsAndTitles(t *testing.T) {
 // the rule under it.
 func TestColumnViewRowsFitTheirCells(t *testing.T) {
 	face := viewFace(t)
-	v := NewColumnView(face, 14, SliceModel[tableRow]{{"a", 1}, {"b", 2}}, tableCols(face))
+	v := NewColumnView(TextFace{Font: face, Px: 14}, SliceModel[tableRow]{{"a", 1}, {"b", 2}}, tableCols(face))
 	arrangeTree(t, v, 300, 200)
-	cell := SizeWithin(NewLabel(face, 14, "a", 0), Size{W: 300, H: 200})
+	cell := SizeWithin(NewLabel(TextFace{Font: face, Px: 14}, "a", 0), Size{W: 300, H: 200})
 	if want := cell.H + 2*cellInsetY + 1; v.list.rowH < want {
 		t.Errorf("rows are %d tall, want at least %d for the padded cell and its rule", v.list.rowH, want)
 	}
@@ -359,7 +361,7 @@ func TestColumnViewRowsFitTheirCells(t *testing.T) {
 // draws none: its rule ran across the table's rounded bottom border.
 func TestColumnViewLastRowHasNoRule(t *testing.T) {
 	face := viewFace(t)
-	v := NewColumnView(face, 14, SliceModel[tableRow]{{"a", 1}, {"b", 2}}, tableCols(face))
+	v := NewColumnView(TextFace{Font: face, Px: 14}, SliceModel[tableRow]{{"a", 1}, {"b", 2}}, tableCols(face))
 	arrangeTree(t, v, 300, 200)
 	paintTree(v, 300, 200)
 	first, last := v.list.rows[0], v.list.rows[1]

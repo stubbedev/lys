@@ -55,17 +55,18 @@ type ColorChooser struct {
 
 // NewColorChooser returns a chooser editing initial (its alpha comes
 // along), preset swatches derived from the current theme.
-func NewColorChooser(face render.Font, sizePx float64, initial render.Color) *ColorChooser {
+func NewColorChooser(tf TextFace, initial render.Color) *ColorChooser {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewColorChooser", face)
 	c := &ColorChooser{face: face, sizePx: sizePx}
 	c.hue, c.sat, c.val = hsvOf(initial)
 	c.alpha = float64(initial.A()) / 255
 	th := Current()
 	c.presets = []render.Color{th.Accent, th.Text, th.TextMuted, th.Border, th.Surface, th.Bg}
-	c.hex = NewEntry(face, sizePx, th.Text)
+	c.hex = NewEntry(TextFace{Font: face, Px: sizePx}, th.Text)
 	c.hex.SetText(c.hexText())
 	c.hex.OnChanged = func(s string) { c.applyHex(s) }
-	c.addTo = NewButton(NewLabel(face, sizePx, "+", 0), 6, 4)
+	c.addTo = NewButton(NewLabel(TextFace{Font: face, Px: sizePx}, "+", 0), 6, 4)
 	return c
 }
 

@@ -32,7 +32,7 @@ func TestHeldKeyRepeat(t *testing.T) {
 		box := widget.NewBox(widget.Column, 0, 0)
 		var fields []*widget.Entry
 		for range n {
-			e := widget.NewEntry(face, 13, render.RGB(255, 255, 255))
+			e := widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 			e.Arrange(render.Rect{X: 0, Y: 60 * len(fields), W: 200, H: 30})
 			fields = append(fields, e)
 			box.Append(e, false)

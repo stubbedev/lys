@@ -151,7 +151,7 @@ func (s *energySection) row(r energy.Report, a energy.App, windows []wmipc.Windo
 	row.AddClass("battery-energy-app")
 	if shown {
 		id := strconv.FormatUint(w.ID, 10)
-		show := dropdownButton(widget.NewLabel(v.font, v.px, i18n.T("dropdown-battery-energy-show"), 0), func() {
+		show := dropdownButton(widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("dropdown-battery-energy-show"), 0), func() {
 			serviceWrite(s.ctx, func(context.Context) error { return lyswm.Dispatch("focuswindow " + id) }, func(err error) {
 				if err != nil {
 					toastFailure(s.ctx.Toast, "energy", i18n.T("dropdown-battery-energy-show-failed", i18n.Str("app", name)), err)

@@ -38,7 +38,7 @@ func visitedColumn(t *testing.T, n int) (*Scroll, *Box, *rowVisits) {
 	face := entryFace(t)
 	col := NewBox(Column, 0, 0)
 	for i := range n {
-		col.Append(&visitedRow{Label: NewLabel(face, 14, fmt.Sprintf("row %d", i), 0), visits: visits}, false)
+		col.Append(&visitedRow{Label: NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d", i), 0), visits: visits}, false)
 	}
 	sc := NewScroll(col)
 	arrangeTree(t, sc, 800, 600)
@@ -255,7 +255,7 @@ func TestARowCarriedOutOfViewRepaintsWhereItStood(t *testing.T) {
 	tall.SetVisible(false)
 	col.Append(tall, false)
 	for i := range 200 {
-		col.Append(NewLabel(face, 14, fmt.Sprintf("row %d", i), 0), false)
+		col.Append(NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d", i), 0), false)
 	}
 	sc := NewScroll(col)
 	arrangeTree(t, sc, 800, 600)

@@ -60,7 +60,7 @@ type shown struct {
 
 func show(t *testing.T, blocks []Block) *shown {
 	t.Helper()
-	v := New(testFace(t), textPx, "doc")
+	v := New(widget.TextFace{Font: testFace(t), Px: textPx}, "doc")
 	v.SetDocument(Build(blocks))
 	s := &shown{t: t, v: v, p: v.page}
 	s.frame()

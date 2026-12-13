@@ -36,7 +36,7 @@ func yamlArea(t *testing.T) (*widget.TextArea, *countingHL, func()) {
 	for i := 6; i < 10; i++ {
 		lines[i] = "  indented text"
 	}
-	ta := widget.NewTextArea(face, 13, widget.Current().Text)
+	ta := widget.NewTextArea(widget.TextFace{Font: face, Px: 13}, widget.Current().Text)
 	ta.SetText(strings.Join(lines, "\n"))
 	hl := &countingHL{h: YAML{}}
 	ta.SetHighlighter(hl, SchemeFor(widget.Current()))

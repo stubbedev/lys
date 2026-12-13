@@ -146,7 +146,7 @@ func pageScroll(t *testing.T) (root Widget, sc *Scroll, stack *Stack, items []*I
 	stack.Add("page", sc)
 	stack.Add("other", NewBox(Column, 0, 0))
 	stack.Show("page")
-	close := NewButton(NewLabel(entryFace(t), 14, "x", 0), 4, 4)
+	close := NewButton(NewLabel(TextFace{Font: entryFace(t), Px: 14}, "x", 0), 4, 4)
 	return NewOverlay().Append(stack).AppendAligned(close, AlignEnd, AlignStart), sc, stack, items
 }
 

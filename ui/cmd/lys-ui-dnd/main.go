@@ -92,7 +92,7 @@ func run() error {
 	theme := widget.Current()
 
 	for i, title := range []string{"lys-ui dnd source", "lys-ui dnd target"} {
-		hint := widget.NewLabel(face, 12, "drag a swatch onto the other window; click cycles; Escape quits", theme.TextMuted)
+		hint := widget.NewLabel(widget.TextFace{Font: face, Px: 12}, "drag a swatch onto the other window; click cycles; Escape quits", theme.TextMuted)
 		row := widget.NewBox(widget.Row, 12, 12)
 		for _, col := range palette[i] {
 			row.Append(newSwatch(col), false)

@@ -8,7 +8,7 @@ import (
 
 func testSpin(t *testing.T, min, max, step float64, digits int) (*SpinButton, *[]float64) {
 	t.Helper()
-	s := NewSpinButton(testFace(t), 14, render.Color(0xff000000), min, max, step, digits)
+	s := NewSpinButton(TextFace{Font: testFace(t), Px: 14}, render.Color(0xff000000), min, max, step, digits)
 	var fired []float64
 	s.OnValueChanged = func(v float64) { fired = append(fired, v) }
 	return s, &fired
@@ -144,7 +144,7 @@ func TestSpinButtonStepAndDigitsChange(t *testing.T) {
 // steppers, and follows its range and digits.
 func TestSpinButtonFitsItsRange(t *testing.T) {
 	face := goldenFace(t)
-	s := NewSpinButton(face, 14, 0, 0, 23, 1, 0)
+	s := NewSpinButton(TextFace{Font: face, Px: 14}, 0, 0, 23, 1, 0)
 	if min, max := s.WidthChars(); min != 2 || max != 2 {
 		t.Errorf("0-23 sizes for %d-%d chars, want 2", min, max)
 	}
@@ -160,7 +160,7 @@ func TestSpinButtonFitsItsRange(t *testing.T) {
 // still takes a value past them.
 func TestSpinButtonSizesToItsFitRange(t *testing.T) {
 	face := goldenFace(t)
-	s := NewSpinButton(face, 14, 0, 0, 4294967295, 1, 0)
+	s := NewSpinButton(TextFace{Font: face, Px: 14}, 0, 0, 4294967295, 1, 0)
 	s.SetFitRange(0, 2000)
 	if min, max := s.WidthChars(); min != 4 || max != 4 {
 		t.Errorf("fit to 0-2000 sizes for %d-%d chars, want 4", min, max)

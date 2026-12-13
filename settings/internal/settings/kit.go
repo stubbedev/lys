@@ -211,7 +211,7 @@ func (k *kit) textPx() float64 {
 // label is a styled label; color, size and weight come from the
 // stylesheet.
 func (k *kit) label(text string, classes ...string) *widget.Label {
-	l := widget.NewLabel(k.face, k.textPx(), text, 0)
+	l := widget.NewLabel(widget.TextFace{Font: k.face, Px: k.textPx()}, text, 0)
 	l.AddClass(classes...)
 	return l
 }
@@ -232,7 +232,7 @@ func (k *kit) captioned(text string, body widget.Widget) *widget.Box {
 // entry is a text field sized the way a GtkEntry is: a fixed width
 // the text pans inside, whatever it holds.
 func (k *kit) entry() *widget.Entry {
-	e := widget.NewEntry(k.face, k.textPx(), 0)
+	e := widget.NewEntry(widget.TextFace{Font: k.face, Px: k.textPx()}, 0)
 	e.SetTextWidth(widget.GTKTextWidth)
 	return e
 }

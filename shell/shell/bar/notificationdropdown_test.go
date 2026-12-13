@@ -430,7 +430,7 @@ func TestPanelBoxForwardsThePopover(t *testing.T) {
 	pop := &fakePopover{}
 	newPanelBox(inner, 0, 0).attachPopover(pop)
 	inner.popdown()
-	entry := widget.NewEntry(testFont(t), 12, 0)
+	entry := widget.NewEntry(widget.TextFace{Font: testFont(t), Px: 12}, 0)
 	inner.focus(entry)
 	if pop.dismissed != 1 || pop.focused != entry {
 		t.Errorf("forwarded: dismissed %d focused %v", pop.dismissed, pop.focused)

@@ -39,7 +39,8 @@ type MediaControls struct {
 }
 
 // NewMediaControls returns controls for stream, which may be nil.
-func NewMediaControls(face render.Font, sizePx float64, stream *media.Stream) *MediaControls {
+func NewMediaControls(tf TextFace, stream *media.Stream) *MediaControls {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewMediaControls", face)
 	m := &MediaControls{face: face, sizePx: sizePx, row: NewBox(Row, 6, 4)}
 	icon := int(sizePx)
@@ -47,7 +48,7 @@ func NewMediaControls(face render.Font, sizePx float64, stream *media.Stream) *M
 	m.play = NewButton(m.playIcon, 4, 4)
 	m.play.AddClass("play")
 	m.play.OnClick = m.togglePlay
-	m.clock = NewLabel(face, sizePx, "", 0)
+	m.clock = NewLabel(TextFace{Font: face, Px: sizePx}, "", 0)
 	m.clock.AddClass("time", css.DimLabel)
 	m.muteIcon = NewThemeIcon("audio-volume-high-symbolic", icon)
 	m.mute = NewButton(m.muteIcon, 4, 4)

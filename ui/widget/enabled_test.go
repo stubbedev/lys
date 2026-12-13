@@ -21,7 +21,7 @@ func enabledRoot(t *testing.T, w Widget) *Box {
 func TestDisabledButtonSwallowsInput(t *testing.T) {
 	newButton := func() (*Button, *Router, Point, *int) {
 		clicks := 0
-		b := NewButton(NewLabel(entryFace(t), 12, "go", render.RGB(255, 255, 255)), 8, 4)
+		b := NewButton(NewLabel(TextFace{Font: entryFace(t), Px: 12}, "go", render.RGB(255, 255, 255)), 8, 4)
 		b.OnClick = func() { clicks++ }
 		r := &Router{Root: enabledRoot(t, b)}
 		bb := b.Bounds()
@@ -45,7 +45,7 @@ func TestDisabledButtonSwallowsInput(t *testing.T) {
 	t.Run("a press on a disabled widget leaves focus alone", func(t *testing.T) {
 		b, r, p, _ := newButton()
 		b.SetEnabled(false)
-		e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 		root := b.Parent()
 		box, ok := root.(*Box)
 		if !ok {
@@ -288,7 +288,7 @@ func TestDisabledTogglesSliderAndScroll(t *testing.T) {
 
 func TestDisabledMenuIsInert(t *testing.T) {
 	fired := 0
-	m := NewMenu(entryFace(t), 12,
+	m := NewMenu(TextFace{Font: entryFace(t), Px: 12},
 		MenuItem{Label: "one", OnClick: func() { fired++ }},
 		MenuItem{Label: "two", OnClick: func() { fired++ }})
 	enabledRoot(t, m)
@@ -311,7 +311,7 @@ func TestEntryReadOnly(t *testing.T) {
 	face := entryFace(t)
 	newEntry := func(t *testing.T) *Entry {
 		t.Helper()
-		e := NewEntry(face, 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 		e.MaxWidth = 60
 		e.SetText("secret-key-123")
 		e.SetReadOnly(true)
@@ -338,7 +338,7 @@ func TestEntryReadOnly(t *testing.T) {
 	})
 
 	t.Run("undo is blocked but the pre-existing stack waits", func(t *testing.T) {
-		e := NewEntry(face, 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 		e.SetText("one")
 		e.Insert(" two") // an edit to back out later
 		if e.Text() != "one two" {
@@ -412,7 +412,7 @@ func TestEntryReadOnly(t *testing.T) {
 
 func TestTextAreaReadOnly(t *testing.T) {
 	face := entryFace(t)
-	a := NewTextArea(face, 13, render.RGB(255, 255, 255))
+	a := NewTextArea(TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	a.MaxWidth = 400
 	a.SetText("alpha\nbeta")
 	a.SetReadOnly(true)
@@ -455,7 +455,7 @@ func TestTextAreaReadOnly(t *testing.T) {
 
 func TestDisabledTextWidgetIgnoresKeys(t *testing.T) {
 	face := entryFace(t)
-	e := NewEntry(face, 14, render.RGB(255, 255, 255))
+	e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 	e.SetText("hold")
 	e.SetEnabled(false)
 	enabledRoot(t, e)
@@ -467,7 +467,7 @@ func TestDisabledTextWidgetIgnoresKeys(t *testing.T) {
 		t.Errorf("text = %q cursor = %d, want hold at end", e.Text(), e.Cursor())
 	}
 
-	a := NewTextArea(face, 13, render.RGB(255, 255, 255))
+	a := NewTextArea(TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 	a.SetText("hold")
 	a.SetEnabled(false)
 	enabledRoot(t, a)
@@ -482,7 +482,7 @@ func TestDescribeEnabledAndReadOnly(t *testing.T) {
 	face := entryFace(t)
 
 	t.Run("an enabled editable entry", func(t *testing.T) {
-		st := Describe(NewEntry(face, 14, render.RGB(255, 255, 255)))
+		st := Describe(NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255)))
 		if !st.Enabled || !st.Editable || !st.Focusable {
 			t.Errorf("enabled = %v editable = %v focusable = %v, want all true",
 				st.Enabled, st.Editable, st.Focusable)
@@ -490,7 +490,7 @@ func TestDescribeEnabledAndReadOnly(t *testing.T) {
 	})
 
 	t.Run("read-only reports editable false, enabled true", func(t *testing.T) {
-		e := NewEntry(face, 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 		e.SetReadOnly(true)
 		st := Describe(e)
 		if !st.Enabled || st.Editable {
@@ -499,7 +499,7 @@ func TestDescribeEnabledAndReadOnly(t *testing.T) {
 	})
 
 	t.Run("disabled reports enabled, editable, focusable false", func(t *testing.T) {
-		e := NewEntry(face, 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 		e.SetEnabled(false)
 		st := Describe(e)
 		if st.Enabled || st.Editable || st.Focusable {
@@ -509,7 +509,7 @@ func TestDescribeEnabledAndReadOnly(t *testing.T) {
 	})
 
 	t.Run("disabling a container disables the subtree for a11y", func(t *testing.T) {
-		e := NewEntry(face, 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 		enabledRoot(t, e)
 		if st := Describe(e); !st.Enabled {
 			t.Fatal("setup: an entry in an enabled box reports enabled")
@@ -574,13 +574,13 @@ func TestDisabledPaintSmoke(t *testing.T) {
 	face := entryFace(t)
 	entries := []*Entry{
 		func() *Entry {
-			e := NewEntry(face, 14, render.RGB(255, 255, 255))
+			e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 			e.SetText("k")
 			e.SetEnabled(false)
 			return e
 		}(),
 		func() *Entry {
-			e := NewEntry(face, 14, render.RGB(255, 255, 255))
+			e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 			e.SetText("k")
 			e.SetReadOnly(true)
 			return e
@@ -588,19 +588,19 @@ func TestDisabledPaintSmoke(t *testing.T) {
 	}
 	areas := []*TextArea{
 		func() *TextArea {
-			a := NewTextArea(face, 13, render.RGB(255, 255, 255))
+			a := NewTextArea(TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 			a.SetText("k")
 			a.SetEnabled(false)
 			return a
 		}(),
 		func() *TextArea {
-			a := NewTextArea(face, 13, render.RGB(255, 255, 255))
+			a := NewTextArea(TextFace{Font: face, Px: 13}, render.RGB(255, 255, 255))
 			a.SetText("k")
 			a.SetReadOnly(true)
 			return a
 		}(),
 	}
-	dd := NewDropdown(face, 12, []string{"a"}, 0)
+	dd := NewDropdown(TextFace{Font: face, Px: 12}, []string{"a"}, 0)
 	dd.SetEnabled(false)
 	for _, w := range []Widget{
 		func() *Switch { s := NewSwitch(true); s.SetEnabled(false); return s }(),

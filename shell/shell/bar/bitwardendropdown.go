@@ -374,14 +374,14 @@ func (v *bitwardenView) showError(err error) {
 }
 
 func (v *bitwardenView) textButton(text, tooltip string, onClick func(), classes ...string) *widget.Button {
-	b := dropdownButton(widget.NewLabel(v.font, v.px*styling.Caption.Ratio(), text, 0), onClick, classes...)
+	b := dropdownButton(widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px * styling.Caption.Ratio()}, text, 0), onClick, classes...)
 	b.SetTooltip(tooltip)
 	return b
 }
 
 // caption is a wrapped secondary line, hidden while empty.
 func (v *bitwardenView) caption(classes ...string) *widget.Label {
-	l := widget.NewLabel(v.font, v.px*styling.Caption.Ratio(), "", 0)
+	l := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px * styling.Caption.Ratio()}, "", 0)
 	l.AddClass(classes...)
 	l.SetWrap(true)
 	l.SetVisible(false)
@@ -395,17 +395,17 @@ func setCaption(l *widget.Label, text string) {
 
 func (v *bitwardenView) buildLogin() widget.Widget {
 	page := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
-	v.server = widget.NewLabel(v.font, v.px*styling.Caption.Ratio(), "", 0)
+	v.server = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px * styling.Caption.Ratio()}, "", 0)
 	v.server.AddClass(css.DimLabel)
 	v.server.SetEllipsize(widget.EllipsizeEnd)
 	page.Append(v.server, false)
 	v.loginForm = widget.NewForm()
-	v.email = widget.NewEntry(v.font, v.px, 0)
+	v.email = widget.NewEntry(widget.TextFace{Font: v.font, Px: v.px}, 0)
 	v.email.SetPlaceholder(i18n.T("dropdown-bitwarden-email-placeholder"))
 	v.loginForm.Add(widget.NewField(v.font, i18n.T("dropdown-bitwarden-email"), v.email), required(v.email))
 	v.password = newSecretEntry(v.font, v.px)
 	v.loginForm.Add(widget.NewField(v.font, i18n.T("dropdown-bitwarden-master-password"), v.password.entry), required(v.password.entry))
-	v.clientIDIn = widget.NewEntry(v.font, v.px, 0)
+	v.clientIDIn = widget.NewEntry(widget.TextFace{Font: v.font, Px: v.px}, 0)
 	v.clientID = widget.NewField(v.font, i18n.T("dropdown-bitwarden-client-id"), v.clientIDIn)
 	v.loginForm.Add(v.clientID, func() string {
 		if !v.apiKey {
@@ -423,7 +423,7 @@ func (v *bitwardenView) buildLogin() widget.Widget {
 	})
 	v.loginForm.OnSubmit = v.login
 	page.Append(v.loginForm, false)
-	v.apiLabel = widget.NewLabel(v.font, v.px*styling.Caption.Ratio(), "", 0)
+	v.apiLabel = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px * styling.Caption.Ratio()}, "", 0)
 	v.apiBtn = dropdownButton(v.apiLabel, v.toggleAPIKey, css.Link)
 	page.Append(formActions(v.apiBtn, v.textButton(i18n.T("dropdown-bitwarden-login"), i18n.T("dropdown-bitwarden-login-tooltip"), v.loginForm.Submit, css.SuggestedAction)), false)
 	v.setAPIKey(false)
@@ -459,14 +459,14 @@ func (v *bitwardenView) setAPIKey(on bool) {
 
 func (v *bitwardenView) buildChallenge() widget.Widget {
 	page := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
-	v.codeTitle = widget.NewLabel(v.font, v.px, "", 0)
+	v.codeTitle = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, "", 0)
 	v.codeTitle.AddClass(css.Heading)
 	page.Append(v.codeTitle, false)
-	v.codeDesc = widget.NewLabel(v.font, v.px*styling.Caption.Ratio(), "", 0)
+	v.codeDesc = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px * styling.Caption.Ratio()}, "", 0)
 	v.codeDesc.AddClass(css.DimLabel)
 	v.codeDesc.SetWrap(true)
 	page.Append(v.codeDesc, false)
-	v.code = widget.NewEntry(v.font, v.px, 0)
+	v.code = widget.NewEntry(widget.TextFace{Font: v.font, Px: v.px}, 0)
 	v.code.SetPlaceholder(i18n.T("dropdown-bitwarden-code-placeholder"))
 	v.code.OnActivate = func(string) { v.submitCode() }
 	page.Append(v.code, false)
@@ -477,7 +477,7 @@ func (v *bitwardenView) buildChallenge() widget.Widget {
 
 func (v *bitwardenView) buildUnlock() widget.Widget {
 	page := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
-	v.account = widget.NewLabel(v.font, v.px*styling.Caption.Ratio(), "", 0)
+	v.account = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px * styling.Caption.Ratio()}, "", 0)
 	v.account.AddClass(css.DimLabel)
 	v.account.SetEllipsize(widget.EllipsizeEnd)
 	page.Append(v.account, false)
@@ -520,10 +520,10 @@ func (v *bitwardenView) buildVault() widget.Widget {
 
 func (v *bitwardenView) buildReprompt() widget.Widget {
 	page := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
-	title := widget.NewLabel(v.font, v.px, i18n.T("dropdown-bitwarden-reprompt-title"), 0)
+	title := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, i18n.T("dropdown-bitwarden-reprompt-title"), 0)
 	title.AddClass(css.Heading)
 	page.Append(title, false)
-	v.repromptDesc = widget.NewLabel(v.font, v.px*styling.Caption.Ratio(), "", 0)
+	v.repromptDesc = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px * styling.Caption.Ratio()}, "", 0)
 	v.repromptDesc.AddClass(css.DimLabel)
 	v.repromptDesc.SetWrap(true)
 	page.Append(v.repromptDesc, false)

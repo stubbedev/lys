@@ -22,16 +22,16 @@ func TestRoles(t *testing.T) {
 		w    Widget
 		want Role
 	}{
-		{"button", NewButton(NewLabel(face, 12, "go", render.RGB(0, 0, 0)), 4, 4), RoleButton},
-		{"label", NewLabel(face, 12, "go", render.RGB(0, 0, 0)), RoleLabel},
-		{"entry", NewEntry(face, 14, render.RGB(0, 0, 0)), RoleEntry},
-		{"text area", NewTextArea(face, 13, render.RGB(0, 0, 0)), RoleTextArea},
+		{"button", NewButton(NewLabel(TextFace{Font: face, Px: 12}, "go", render.RGB(0, 0, 0)), 4, 4), RoleButton},
+		{"label", NewLabel(TextFace{Font: face, Px: 12}, "go", render.RGB(0, 0, 0)), RoleLabel},
+		{"entry", NewEntry(TextFace{Font: face, Px: 14}, render.RGB(0, 0, 0)), RoleEntry},
+		{"text area", NewTextArea(TextFace{Font: face, Px: 13}, render.RGB(0, 0, 0)), RoleTextArea},
 		{"slider", NewSlider(0, 1, 0.1, 0), RoleSlider},
 		{"switch", NewSwitch(false), RoleSwitch},
 		{"checkbox", NewCheckButton(false), RoleCheckBox},
 		{"progress", NewProgressBar(0.5), RoleProgressBar},
-		{"scroll", NewScroll(NewLabel(face, 12, "row", render.RGB(0, 0, 0))), RoleScrollArea},
-		{"menu", NewMenu(face, 12, MenuItem{Label: "act"}), RoleMenu},
+		{"scroll", NewScroll(NewLabel(TextFace{Font: face, Px: 12}, "row", render.RGB(0, 0, 0))), RoleScrollArea},
+		{"menu", NewMenu(TextFace{Font: face, Px: 12}, MenuItem{Label: "act"}), RoleMenu},
 		{"notebook", NewNotebook(face), RoleTabList},
 	} {
 		if got := RoleOf(c.w); got != c.want {
@@ -83,7 +83,7 @@ func TestDescribeValueAndState(t *testing.T) {
 	})
 
 	t.Run("entry carries text, caret, and selection", func(t *testing.T) {
-		e := NewEntry(face, 14, render.RGB(0, 0, 0))
+		e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(0, 0, 0))
 		e.SetText("hello world")
 		e.SelectAll()
 		st := Describe(e)
@@ -106,7 +106,7 @@ func TestDescribeValueAndState(t *testing.T) {
 	})
 
 	t.Run("text area flattens caret and selection to rune offsets", func(t *testing.T) {
-		a := NewTextArea(face, 13, render.RGB(0, 0, 0))
+		a := NewTextArea(TextFace{Font: face, Px: 13}, render.RGB(0, 0, 0))
 		a.SetText("ab\ncd")
 		a.SetCursor(1, 1)
 		st := Describe(a)
@@ -129,7 +129,7 @@ func TestDescribeValueAndState(t *testing.T) {
 
 	t.Run("names come from tooltips then the wrapped label", func(t *testing.T) {
 		btn := NewButton(NewBox(Row, 4, 0).Append(
-			NewLabel(face, 12, "save file", render.RGB(0, 0, 0)), false), 8, 4)
+			NewLabel(TextFace{Font: face, Px: 12}, "save file", render.RGB(0, 0, 0)), false), 8, 4)
 		if got := Describe(btn).Name; got != "save file" {
 			t.Errorf("button name = %q, want the wrapped label text", got)
 		}
@@ -137,7 +137,7 @@ func TestDescribeValueAndState(t *testing.T) {
 		if got := Describe(btn).Name; got != "saves" {
 			t.Errorf("button name = %q, want the tooltip", got)
 		}
-		lbl := NewLabel(face, 12, "a caption", render.RGB(0, 0, 0))
+		lbl := NewLabel(TextFace{Font: face, Px: 12}, "a caption", render.RGB(0, 0, 0))
 		if got := Describe(lbl).Name; got != "a caption" {
 			t.Errorf("label name = %q, want the text", got)
 		}
@@ -146,7 +146,7 @@ func TestDescribeValueAndState(t *testing.T) {
 		type toggle struct{ *Button }
 		tg := toggle{NewButton(NewBox(Row, 0, 0).Append(
 			NewBox(Row, 0, 0), false).Append(
-			NewLabel(face, 12, "12:30", render.RGB(0, 0, 0)), false), 0, 0)}
+			NewLabel(TextFace{Font: face, Px: 12}, "12:30", render.RGB(0, 0, 0)), false), 0, 0)}
 		if got := Describe(tg).Name; got != "12:30" {
 			t.Errorf("embedded button name = %q, want the nested label text", got)
 		}
@@ -171,9 +171,9 @@ func TestDescribeValueAndState(t *testing.T) {
 			{"slider", NewSlider(0, 1, 0, 0), true},
 			{"switch", NewSwitch(false), true},
 			{"checkbox", NewCheckButton(false), true},
-			{"entry", NewEntry(face2, 14, render.RGB(0, 0, 0)), true},
-			{"text area", NewTextArea(face2, 13, render.RGB(0, 0, 0)), true},
-			{"label", NewLabel(face2, 12, "x", render.RGB(0, 0, 0)), false},
+			{"entry", NewEntry(TextFace{Font: face2, Px: 14}, render.RGB(0, 0, 0)), true},
+			{"text area", NewTextArea(TextFace{Font: face2, Px: 13}, render.RGB(0, 0, 0)), true},
+			{"label", NewLabel(TextFace{Font: face2, Px: 12}, "x", render.RGB(0, 0, 0)), false},
 			{"progress", NewProgressBar(0), false},
 			{"scroll", NewScroll(NewSpacer(4, 4)), false},
 		} {
@@ -243,7 +243,7 @@ func TestKeyboardActivation(t *testing.T) {
 
 	t.Run("the router routes enter to the focused control", func(t *testing.T) {
 		clicks := 0
-		b := NewButton(NewLabel(entryFace(t), 12, "go", render.RGB(0, 0, 0)), 4, 4)
+		b := NewButton(NewLabel(TextFace{Font: entryFace(t), Px: 12}, "go", render.RGB(0, 0, 0)), 4, 4)
 		b.OnClick = func() { clicks++ }
 		r := &Router{Root: a11yRoot(t, b)}
 		r.FocusNext()
@@ -260,9 +260,9 @@ func TestKeyboardActivation(t *testing.T) {
 
 func TestDescribeTree(t *testing.T) {
 	face := entryFace(t)
-	btn := NewButton(NewLabel(face, 12, "go", render.RGB(0, 0, 0)), 4, 4)
+	btn := NewButton(NewLabel(TextFace{Font: face, Px: 12}, "go", render.RGB(0, 0, 0)), 4, 4)
 	sw := NewSwitch(true)
-	lbl := NewLabel(face, 12, "hint", render.RGB(0, 0, 0))
+	lbl := NewLabel(TextFace{Font: face, Px: 12}, "hint", render.RGB(0, 0, 0))
 	root := NewBox(Column, 2, 0)
 	root.Append(btn, false)
 	root.Append(NewBox(Row, 2, 0).Append(lbl, false).Append(sw, false), false)
@@ -290,7 +290,7 @@ func TestDescribeTree(t *testing.T) {
 // A markup tooltip keeps its markup for the card and its plain text
 // as the accessible name; unparsable markup is plain text.
 func TestTooltipMarkup(t *testing.T) {
-	l := NewLabel(testFace(t), 13, "x", render.RGB(0, 0, 0))
+	l := NewLabel(TextFace{Font: testFace(t), Px: 13}, "x", render.RGB(0, 0, 0))
 	l.SetTooltipMarkup("<b>Save</b> the file")
 	if m, ok := l.TooltipMarkup(); !ok || m != "<b>Save</b> the file" || l.TooltipText() != "Save the file" {
 		t.Errorf("markup %q %v, text %q", m, ok, l.TooltipText())
@@ -333,7 +333,7 @@ func TestAnimationFramesLeaveTheA11yGeneration(t *testing.T) {
 	if A11yGeneration() != gen {
 		t.Errorf("thirty frames of a spinner and a fade moved the accessibility generation %d times", A11yGeneration()-gen)
 	}
-	l := NewLabel(entryFace(t), 14, "before", 0)
+	l := NewLabel(TextFace{Font: entryFace(t), Px: 14}, "before", 0)
 	root.Append(l, false)
 	c.frame(t, root, 50, 50)
 	gen = A11yGeneration()
@@ -348,11 +348,11 @@ func TestAnimationFramesLeaveTheA11yGeneration(t *testing.T) {
 // takes none.
 func TestEntryWrappersDescribeTheirText(t *testing.T) {
 	face := goldenFace(t)
-	search := NewSearchEntry(face, 14, "Search")
+	search := NewSearchEntry(TextFace{Font: face, Px: 14}, "Search")
 	search.SetText("lys")
-	spin := NewSpinButton(face, 14, render.RGB(0, 0, 0), 0, 10, 1, 0)
+	spin := NewSpinButton(TextFace{Font: face, Px: 14}, render.RGB(0, 0, 0), 0, 10, 1, 0)
 	spin.SetValue(7)
-	edit := NewEditableLabel(face, 14, render.RGB(0, 0, 0), "name")
+	edit := NewEditableLabel(TextFace{Font: face, Px: 14}, render.RGB(0, 0, 0), "name")
 	edit.StartEditing()
 	for _, c := range []struct {
 		name string
@@ -364,7 +364,7 @@ func TestEntryWrappersDescribeTheirText(t *testing.T) {
 			t.Errorf("%s: text %q editable %v caret %d, want %q editable with the caret at its end", c.name, st.Text, st.Editable, st.Caret, c.text)
 		}
 	}
-	if st := Describe(NewLabel(face, 14, "plain", 0)); st.Text != "plain" || st.Editable {
+	if st := Describe(NewLabel(TextFace{Font: face, Px: 14}, "plain", 0)); st.Text != "plain" || st.Editable {
 		t.Errorf("label: text %q editable %v, want its text and not editable", st.Text, st.Editable)
 	}
 }

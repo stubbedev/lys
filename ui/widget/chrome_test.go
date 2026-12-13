@@ -24,15 +24,15 @@ func chromeFace(t *testing.T) render.Font {
 func TestHeaderBarPacksAndControls(t *testing.T) {
 	face := chromeFace(t)
 	th := DarkTheme()
-	bar := NewHeaderBar(face, 14)
+	bar := NewHeaderBar(TextFace{Font: face, Px: 14})
 	bar.SetTitle("lys-ui")
 	bar.SetSubtitle("fourth pass")
 	if bar.title.Text() != "lys-ui" || bar.sub.Text() != "fourth pass" {
 		t.Fatalf("title/subtitle = %q/%q", bar.title.Text(), bar.sub.Text())
 	}
 
-	start := NewLabel(face, 14, "s", th.Text)
-	end := NewLabel(face, 14, "e", th.Text)
+	start := NewLabel(TextFace{Font: face, Px: 14}, "s", th.Text)
+	end := NewLabel(TextFace{Font: face, Px: 14}, "e", th.Text)
 	bar.PackStart(start)
 	bar.PackEnd(end)
 	if got := len(bar.start.Children()) + len(bar.end.Children()); got != 2 {
@@ -84,9 +84,9 @@ func TestHeaderBarPacksAndControls(t *testing.T) {
 func TestHeaderBarHitTestIsMoveSurfaceExceptButtons(t *testing.T) {
 	face := chromeFace(t)
 	th := DarkTheme()
-	bar := NewHeaderBar(face, 14)
+	bar := NewHeaderBar(TextFace{Font: face, Px: 14})
 	bar.SetTitle("win")
-	btn := NewButton(NewLabel(face, 14, "menu", th.Text), 8, 4)
+	btn := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "menu", th.Text), 8, 4)
 	bar.PackStart(btn)
 	SizeWithin(bar, Size{W: 400, H: 40})
 	bar.Arrange(render.Rect{X: 0, Y: 0, W: 400, H: 40})
@@ -108,8 +108,8 @@ func TestActionBarPacks(t *testing.T) {
 	face := chromeFace(t)
 	th := DarkTheme()
 	bar := NewActionBar()
-	bar.PackStart(NewLabel(face, 13, "a", th.Text))
-	bar.PackEnd(NewLabel(face, 13, "b", th.Text))
+	bar.PackStart(NewLabel(TextFace{Font: face, Px: 13}, "a", th.Text))
+	bar.PackEnd(NewLabel(TextFace{Font: face, Px: 13}, "b", th.Text))
 	bar.Arrange(render.Rect{X: 0, Y: 0, W: 300, H: 36})
 	if got := len(bar.start.Children()) + len(bar.end.Children()); got != 2 {
 		t.Errorf("packs hold %d children, want 2", got)
@@ -124,7 +124,7 @@ func TestMenuBarRootsAndKeyboard(t *testing.T) {
 	face := chromeFace(t)
 	file := []MenuItem{{Label: "New Tab", OnClick: func() {}}}
 	edit := []MenuItem{{Label: "Undo", OnClick: func() {}}}
-	bar := NewMenuBar(face, 14, MenuBarMenu{Label: "File", Items: file}, MenuBarMenu{Label: "Edit", Items: edit})
+	bar := NewMenuBar(TextFace{Font: face, Px: 14}, MenuBarMenu{Label: "File", Items: file}, MenuBarMenu{Label: "Edit", Items: edit})
 	host := &fakeSurfaceHost{}
 	SetSurfaceHost(bar, host)
 	if bar.Roots() != 2 || bar.Root(0) == nil || bar.Root(2) != nil {
@@ -150,7 +150,7 @@ func TestDescendsFrom(t *testing.T) {
 	th := DarkTheme()
 	outer := NewBox(Column, 0, 0)
 	inner := NewBox(Row, 0, 0)
-	label := NewLabel(face, 14, "x", th.Text)
+	label := NewLabel(TextFace{Font: face, Px: 14}, "x", th.Text)
 	outer.Append(inner, false)
 	inner.Append(label, false)
 	outer.Arrange(render.Rect{X: 0, Y: 0, W: 100, H: 50})
@@ -166,7 +166,7 @@ func TestDescendsFrom(t *testing.T) {
 func TestGoldenChrome(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	header := NewHeaderBar(face, 14)
+	header := NewHeaderBar(TextFace{Font: face, Px: 14})
 	header.SetTitle("lys-ui")
 	header.SetSubtitle("window chrome")
 	controls := header.Controls()
@@ -176,14 +176,14 @@ func TestGoldenChrome(t *testing.T) {
 	NewGolden(t, header, "headerbar", goldenTheme(th), goldenFrame(360, 44))
 
 	for _, shot := range bothPalettes("menubar") {
-		NewGolden(t, NewMenuBar(face, 13, MenuBarMenu{Label: "File"}, MenuBarMenu{Label: "Edit"}, MenuBarMenu{Label: "View"}), shot.name, goldenTheme(shot.th))
+		NewGolden(t, NewMenuBar(TextFace{Font: face, Px: 13}, MenuBarMenu{Label: "File"}, MenuBarMenu{Label: "Edit"}, MenuBarMenu{Label: "View"}), shot.name, goldenTheme(shot.th))
 	}
 }
 
 // Buttons hidden and shown again (capabilities changing at runtime)
 // keep close, minimize, maximize order.
 func TestWindowControlsKeepOrder(t *testing.T) {
-	c := NewWindowControls(testFace(t), 14)
+	c := NewWindowControls(TextFace{Font: testFace(t), Px: 14})
 	c.ShowMaximize(true)
 	c.ShowClose(true)
 	c.ShowMinimize(true)

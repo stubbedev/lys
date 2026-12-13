@@ -72,7 +72,7 @@ func newWebEngineEditor(k *kit, name, url slot) *webEngineEditor {
 	labels = append(labels, t.Get("settings-web-engine-custom"))
 	e := &webEngineEditor{Box: gapBox(widget.Column), k: k, name: name, url: url}
 	e.AddClass("web-engine-editor")
-	e.pick = widget.NewDropdown(k.face, k.textPx(), labels, 0)
+	e.pick = widget.NewDropdown(widget.TextFace{Font: k.face, Px: k.textPx()}, labels, 0)
 	e.pick.SetAccessibleName(t.Get("settings-web-engine-pick"))
 	e.pick.OnSelect = e.choose
 	e.custom = gapBox(widget.Column)

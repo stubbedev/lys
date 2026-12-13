@@ -29,7 +29,7 @@ type demo struct {
 func (d *demo) Init(cx *component.Context[struct{}, struct{}]) widget.Widget {
 	return ui.Mount(cx, d.env, ui.Overlay().
 		Append(ui.GPUArea().OnFrame(d.render).Ref(&d.area)).
-		AppendAligned(ui.Label("lys-ui draws over the GPU surface").Font(nil, 15).Margin(render.UniformInsets(10)),
+		AppendAligned(ui.Label("lys-ui draws over the GPU surface").Font(widget.TextFace{Font: nil, Px: 15}).Margin(render.UniformInsets(10)),
 			widget.AlignCenter, widget.AlignStart))
 }
 

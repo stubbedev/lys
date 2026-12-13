@@ -210,7 +210,7 @@ func (s *showcase) Init(cx *component.Context[showMsg, struct{}]) widget.Widget 
 		return func() { cx.Input(noted{text: fmt.Sprintf(format, args...)}) }
 	}
 	muted := widget.Current().TextMuted
-	caption := func(text string) ui.Node { return ui.Label(text).Font(nil, 11).Ink(muted) }
+	caption := func(text string) ui.Node { return ui.Label(text).Font(widget.TextFace{Font: nil, Px: 11}).Ink(muted) }
 
 	servers := make([]string, 48)
 	for i := range servers {
@@ -218,16 +218,16 @@ func (s *showcase) Init(cx *component.Context[showMsg, struct{}]) widget.Widget 
 	}
 
 	header := ui.Column(
-		ui.Label("lys-ui showcase").Font(nil, 18).Ink(widget.Current().Accent),
+		ui.Label("lys-ui showcase").Font(widget.TextFace{Font: nil, Px: 18}).Ink(widget.Current().Accent),
 		caption("every widget in one window; drag the header to move, esc closes"),
-		ui.Label("fallback check: 你好 world 😀 Привет").Font(nil, 13),
+		ui.Label("fallback check: 你好 world 😀 Привет").Font(widget.TextFace{Font: nil, Px: 13}),
 	).Spacing(2).Watch(func(w *widget.Box) { s.header = w })
 
 	controls := ui.Column(
-		ui.Button(ui.Row(ui.Label("click me").Font(nil, 15)).Spacing(8), 10, 8).Ref(&s.button).
+		ui.Button(ui.Row(ui.Label("click me").Font(widget.TextFace{Font: nil, Px: 15})).Spacing(8), 10, 8).Ref(&s.button).
 			OnClick(func() { cx.Input(bump{}) }).
 			Tooltip("increments the counter and animates the bar").DebugName("demo:increment"),
-		ui.Label("").Font(nil, 15).WatchText(func() string { return fmt.Sprintf("clicked %d times", s.count) }).
+		ui.Label("").Font(widget.TextFace{Font: nil, Px: 15}).WatchText(func() string { return fmt.Sprintf("clicked %d times", s.count) }).
 			Tooltip("your click total").DebugName("demo:count"),
 		ui.ProgressBar(0).Ref(&s.progress),
 		ui.Slider(0, 1, 0.05, 0).Ref(&s.slider).
@@ -252,12 +252,12 @@ func (s *showcase) Init(cx *component.Context[showMsg, struct{}]) widget.Widget 
 			OnChanged(func(text string) { note("entry: %q", text)() }).
 			Tooltip("single-line entry; double-click selects a word").DebugName("demo:entry"),
 		caption("text area"),
-		ui.TextArea().Font(nil, 13).Ref(&s.area).
+		ui.TextArea().Font(widget.TextFace{Font: nil, Px: 13}).Ref(&s.area).
 			Text("multi-line text area:\nenter splits, backspace joins,\nselection spans lines.").
 			Tooltip("multi-line editing"),
 		caption("list"),
 		ui.Scroll(ui.Column(ui.Each(slices.Values(servers), func(line string) ui.Node {
-			return ui.Label(line).Font(nil, 12)
+			return ui.Label(line).Font(widget.TextFace{Font: nil, Px: 12})
 		})...).Spacing(4)).Ref(&s.scrolled).MaxContentHeight(170).ShowBars(true).
 			OnScrolled(func(x, y int) { note("list scrolled to %d,%d", x, y)() }).
 			Tooltip("scrollable list").DebugName("demo:list"),
@@ -267,13 +267,13 @@ func (s *showcase) Init(cx *component.Context[showMsg, struct{}]) widget.Widget 
 	s.root = ui.Mount(cx, s.env, ui.Scroll(ui.Column(
 		header,
 		ui.Expand(ui.Row(ui.Expand(controls), ui.Expand(texts)).Spacing(24)),
-		ui.Label("").Font(nil, 12).Ink(muted).WatchText(func() string { return s.status }),
+		ui.Label("").Font(widget.TextFace{Font: nil, Px: 12}).Ink(muted).WatchText(func() string { return s.status }),
 		s.sixth(cx, caption),
 	).Spacing(12).Padding(render.UniformInsets(16))).
 		VerticalOnly(true).ShowBars(true).Ref(&s.rootScroll).
 		OnScrolled(func(x, y int) { app.Trace("demo", "root scrolled to %d,%d", x, y) }))
 	for _, name := range s.listNames {
-		s.listbox.Append(widget.NewLabel(s.env.Face, 12, name, widget.Current().Text))
+		s.listbox.Append(widget.NewLabel(widget.TextFace{Font: s.env.Face, Px: 12}, name, widget.Current().Text))
 	}
 	s.listbox.SetMinHeight(150)
 	s.fixedX = 96
@@ -294,7 +294,7 @@ func (s *showcase) sixth(cx *component.Context[showMsg, struct{}], caption func(
 	}
 	factory := widget.TypedFactory[string]{
 		Setup: func() widget.Widget {
-			return widget.NewLabel(s.env.Face, 12, "", widget.Current().Text)
+			return widget.NewLabel(widget.TextFace{Font: s.env.Face, Px: 12}, "", widget.Current().Text)
 		},
 		Bind: func(item string, row widget.Widget) {
 			if l, ok := row.(*widget.Label); ok {
@@ -313,21 +313,21 @@ func (s *showcase) sixth(cx *component.Context[showMsg, struct{}], caption func(
 	sortRows := func(a, b *widget.ListBoxRow) int {
 		return strings.Compare(s.listNames[a.Index()], s.listNames[b.Index()])
 	}
-	openNode := ui.Node(ui.Label("(open button needs a session)").Font(nil, 11).Ink(muted))
+	openNode := ui.Node(ui.Label("(open button needs a session)").Font(widget.TextFace{Font: nil, Px: 11}).Ink(muted))
 	if s.open != nil {
 		openNode = ui.Use(s.open.Widget)
 	}
 	left := ui.Column(
-		ui.Label("").Font(nil, 12).Ink(muted).Ref(&s.sixthHead).Classes("sixth-heading"),
+		ui.Label("").Font(widget.TextFace{Font: nil, Px: 12}).Ink(muted).Ref(&s.sixthHead).Classes("sixth-heading"),
 		caption("fixed"),
 		ui.Fixed().Ref(&s.fixed).
-			Put(ui.Button(ui.Label("move").Font(nil, 11), 4, 8).Ref(&s.fixedBtn).
+			Put(ui.Button(ui.Label("move").Font(widget.TextFace{Font: nil, Px: 11}), 4, 8).Ref(&s.fixedBtn).
 				OnClick(func() {
 					s.fixedX -= 20
 					s.fixed.Move(s.fixedLabel, s.fixedX, 6)
 					note("fixed moved to (%d,6)", s.fixedX)()
 				}).Tooltip("moves the fixed label 20px left").DebugName("demo:fixedbtn"), 4, 2).
-			Put(ui.Label("positioned").Font(nil, 11).Ink(muted).Ref(&s.fixedLabel), 96, 6),
+			Put(ui.Label("positioned").Font(widget.TextFace{Font: nil, Px: 11}).Ink(muted).Ref(&s.fixedLabel), 96, 6),
 		caption("listbox"),
 		ui.ListBox().Ref(&s.listbox).
 			OnSelectionChanged(func(rows []int) { note("listbox select %s", name(rows))() }).
@@ -336,11 +336,11 @@ func (s *showcase) sixth(cx *component.Context[showMsg, struct{}], caption func(
 				if r.Index() != 0 {
 					return nil
 				}
-				return widget.NewLabel(s.env.Face, 11, "servers", muted)
+				return widget.NewLabel(widget.TextFace{Font: s.env.Face, Px: 11}, "servers", muted)
 			}).
 			Tooltip("non-virtualized list with filter and sort").DebugName("demo:listbox"),
 		ui.Row(
-			ui.Button(ui.Label("filter").Font(nil, 11), 4, 8).Ref(&s.listFilter).
+			ui.Button(ui.Label("filter").Font(widget.TextFace{Font: nil, Px: 11}), 4, 8).Ref(&s.listFilter).
 				OnClick(func() {
 					s.listFiltered = !s.listFiltered
 					if s.listFiltered {
@@ -350,7 +350,7 @@ func (s *showcase) sixth(cx *component.Context[showMsg, struct{}], caption func(
 					}
 					note("listbox filter %v", s.listFiltered)()
 				}).Tooltip("hides the rows longer than five letters").DebugName("demo:listfilter"),
-			ui.Button(ui.Label("sort").Font(nil, 11), 4, 8).Ref(&s.listSort).
+			ui.Button(ui.Label("sort").Font(widget.TextFace{Font: nil, Px: 11}), 4, 8).Ref(&s.listSort).
 				OnClick(func() {
 					s.listSorted = !s.listSorted
 					if s.listSorted {
@@ -360,7 +360,7 @@ func (s *showcase) sixth(cx *component.Context[showMsg, struct{}], caption func(
 					}
 					note("listbox sort %v", s.listSorted)()
 				}).Tooltip("sorts the rows alphabetically").DebugName("demo:listsort"),
-			ui.Button(ui.Label("typed sort").Font(nil, 11), 4, 8).Ref(&s.typedSort).
+			ui.Button(ui.Label("typed sort").Font(widget.TextFace{Font: nil, Px: 11}), 4, 8).Ref(&s.typedSort).
 				OnClick(func() {
 					s.typedOn = !s.typedOn
 					if s.typedOn {

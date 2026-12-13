@@ -144,9 +144,9 @@ func (f *Files) showFacts(ft facts) {
 	grid := widget.NewGrid(2*th.Spacing, th.Spacing)
 	grid.AddClass("files-properties")
 	for i, row := range ft.rows(f.cfg.Browser.MIME) {
-		label := widget.NewLabel(f.cfg.Browser.Font, px, row[0], 0)
+		label := widget.NewLabel(widget.TextFace{Font: f.cfg.Browser.Font, Px: px}, row[0], 0)
 		label.AddClass(css.DimLabel)
-		value := widget.NewLabel(f.cfg.Browser.Font, px, row[1], 0)
+		value := widget.NewLabel(widget.TextFace{Font: f.cfg.Browser.Font, Px: px}, row[1], 0)
 		value.SetWrap(true)
 		value.AddClass("files-property-value")
 		grid.Attach(label, 0, i, 1, 1)

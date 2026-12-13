@@ -153,7 +153,8 @@ type SwatchPicker struct {
 }
 
 // NewSwatchPicker returns a picker over presets with current ringed.
-func NewSwatchPicker(face render.Font, sizePx float64, presets []render.Color, current render.Color) *SwatchPicker {
+func NewSwatchPicker(tf TextFace, presets []render.Color, current render.Color) *SwatchPicker {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewSwatchPicker", face)
 	th := Current()
 	p := &SwatchPicker{
@@ -162,7 +163,7 @@ func NewSwatchPicker(face render.Font, sizePx float64, presets []render.Color, c
 	}
 	p.fillGrid(p.presets, presets)
 	p.column.Append(p.presets, false)
-	label := NewLabel(face, sizePx, "Custom…", 0)
+	label := NewLabel(TextFace{Font: face, Px: sizePx}, "Custom…", 0)
 	p.more = NewButton(label, 0, 0)
 	p.more.AddClass(css.Ghost, css.Small)
 	p.more.OnClick = p.expand
@@ -246,7 +247,7 @@ func (p *SwatchPicker) expand() {
 	if p.chooser != nil {
 		return
 	}
-	p.chooser = NewColorChooser(p.face, p.sizePx, p.current)
+	p.chooser = NewColorChooser(TextFace{Font: p.face, Px: p.sizePx}, p.current)
 	p.chooser.OnChanged = func(c render.Color) {
 		p.SetColor(c)
 		if p.OnEdited != nil {

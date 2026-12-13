@@ -43,10 +43,10 @@ func TestASettledTreeArrangesNothing(t *testing.T) {
 func TestARepaintReArrangesOnlyItsOwnBranch(t *testing.T) {
 	face := goldenFace(t)
 	left, right := NewBox(Column, 0, 0), NewBox(Column, 0, 0)
-	changed := NewLabel(face, 14, "changed", 0)
+	changed := NewLabel(TextFace{Font: face, Px: 14}, "changed", 0)
 	left.Append(changed, false)
 	for range 20 {
-		right.Append(NewLabel(face, 14, "still", 0), false)
+		right.Append(NewLabel(TextFace{Font: face, Px: 14}, "still", 0), false)
 	}
 	root := NewBox(Row, 0, 0)
 	root.Append(left, true)
@@ -63,7 +63,7 @@ func TestARepaintReArrangesOnlyItsOwnBranch(t *testing.T) {
 func TestAMovedBoxStillPlacesItsChildren(t *testing.T) {
 	face := goldenFace(t)
 	inner := NewBox(Column, 0, 0)
-	label := NewLabel(face, 14, "moves", 0)
+	label := NewLabel(TextFace{Font: face, Px: 14}, "moves", 0)
 	inner.Append(label, false)
 	settleArrange(inner, render.Rect{W: 200, H: 100})
 	inner.Arrange(render.Rect{X: 30, Y: 40, W: 200, H: 100})
@@ -74,7 +74,7 @@ func TestAMovedBoxStillPlacesItsChildren(t *testing.T) {
 
 func TestALabelGrowingRePlacesItsSettledSiblings(t *testing.T) {
 	face := goldenFace(t)
-	first, second := NewLabel(face, 14, "a", 0), NewLabel(face, 14, "b", 0)
+	first, second := NewLabel(TextFace{Font: face, Px: 14}, "a", 0), NewLabel(TextFace{Font: face, Px: 14}, "b", 0)
 	row := NewBox(Row, 0, 0)
 	row.Append(first, false)
 	row.Append(second, false)
@@ -90,7 +90,7 @@ func TestALabelGrowingRePlacesItsSettledSiblings(t *testing.T) {
 
 func TestAStolenChildIsTakenBackBySettledBox(t *testing.T) {
 	face := goldenFace(t)
-	label := NewLabel(face, 14, "shared", 0)
+	label := NewLabel(TextFace{Font: face, Px: 14}, "shared", 0)
 	home, other := NewBox(Column, 0, 0), NewBox(Column, 0, 0)
 	home.Append(label, false)
 	r := render.Rect{W: 300, H: 100}
@@ -109,7 +109,7 @@ func TestAStolenChildIsTakenBackBySettledBox(t *testing.T) {
 func TestAnOutOfFlowChildFollowsAnAncestorThroughASettledBox(t *testing.T) {
 	loadCSS(t, `.anchor { position: relative; } .pin { position: absolute; right: 0; top: 0; width: 10px; height: 10px; }`)
 	face := goldenFace(t)
-	pin := NewLabel(face, 14, "", 0)
+	pin := NewLabel(TextFace{Font: face, Px: 14}, "", 0)
 	pin.AddClass("pin")
 	mid := NewBox(Column, 0, 0)
 	mid.SetSizeRequest(100, 50)
@@ -155,11 +155,11 @@ func TestASpinnerBackOnScreenResumesUnderASettledBox(t *testing.T) {
 
 func TestADamageWalkVisitsOnlyTheChangedBranch(t *testing.T) {
 	face := goldenFace(t)
-	changed := NewLabel(face, 14, "changed", 0)
+	changed := NewLabel(TextFace{Font: face, Px: 14}, "changed", 0)
 	root := NewBox(Row, 0, 0)
 	root.Append(changed, false)
 	for range 20 {
-		root.Append(NewLabel(face, 14, "still", 0), false)
+		root.Append(NewLabel(TextFace{Font: face, Px: 14}, "still", 0), false)
 	}
 	r := render.Rect{W: 800, H: 40}
 	SizeWithin(root, Size{W: r.W, H: r.H})
@@ -183,7 +183,7 @@ func TestABackdropFilterIsStillWidenedAfterASettledWalk(t *testing.T) {
 	glass := NewBox(Column, 0, 0)
 	glass.AddClass("glass")
 	glass.SetSizeRequest(40, 40)
-	under := NewLabel(face, 14, "under", 0)
+	under := NewLabel(TextFace{Font: face, Px: 14}, "under", 0)
 	holder := NewBox(Column, 0, 0)
 	holder.Append(glass, false)
 	root := NewFixed()
@@ -209,7 +209,7 @@ type nodelessWrapper struct {
 func (w *nodelessWrapper) Children() []Widget { return []Widget{w.content} }
 
 func TestDamageBelowAWrapperWithoutANodeStillSurfaces(t *testing.T) {
-	label := NewLabel(goldenFace(t), 14, "inside", 0)
+	label := NewLabel(TextFace{Font: goldenFace(t), Px: 14}, "inside", 0)
 	content := NewBox(Column, 0, 0)
 	content.Append(label, false)
 	morph := NewMorph(&nodelessWrapper{Widget: content, content: content})

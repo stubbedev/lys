@@ -12,7 +12,7 @@ import (
 
 func TestGoldenCSSFilterList(t *testing.T) {
 	face := goldenFace(t)
-	btn := NewButton(NewLabel(face, 14, "Filter", render.RGB(0xff, 0xff, 0xff)), 10, 6)
+	btn := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Filter", render.RGB(0xff, 0xff, 0xff)), 10, 6)
 	btn.AddClass("filtered")
 	cssShot(t, `
 		.filtered {
@@ -26,13 +26,13 @@ func TestGoldenCSSFilterList(t *testing.T) {
 func TestGoldenCSSBackdropFilter(t *testing.T) {
 	face := goldenFace(t)
 	card := NewBox(Column, 8, 8)
-	lbl := NewLabel(face, 14, "blurred behind", render.RGB(0x11, 0x11, 0x18))
+	lbl := NewLabel(TextFace{Font: face, Px: 14}, "blurred behind", render.RGB(0x11, 0x11, 0x18))
 	behind := NewBox(Column, 4, 4)
 	behind.Append(lbl, false)
 	root := NewBox(Column, 10, 10)
 	root.Append(behind, false)
 	root.Append(card, false)
-	card.Append(NewLabel(face, 14, "card", render.RGB(0xff, 0xff, 0xff)), false)
+	card.Append(NewLabel(TextFace{Font: face, Px: 14}, "card", render.RGB(0xff, 0xff, 0xff)), false)
 	card.AddClass("frost")
 	cssShot(t, `
 		.frost {
@@ -46,8 +46,8 @@ func TestGoldenCSSBackdropFilter(t *testing.T) {
 
 func TestGoldenCSSMixBlendMode(t *testing.T) {
 	face := goldenFace(t)
-	base := NewLabel(face, 20, "BIG", render.RGB(0xe0, 0x55, 0x61))
-	over := NewLabel(face, 20, "over", render.RGB(0x3f, 0xb6, 0x8b))
+	base := NewLabel(TextFace{Font: face, Px: 20}, "BIG", render.RGB(0xe0, 0x55, 0x61))
+	over := NewLabel(TextFace{Font: face, Px: 20}, "over", render.RGB(0x3f, 0xb6, 0x8b))
 	over.AddClass("blended")
 	root := NewBox(Column, 0, 0)
 	root.Append(base, false)
@@ -59,7 +59,7 @@ func TestGoldenCSSMixBlendMode(t *testing.T) {
 
 func TestGoldenCSSClipPath(t *testing.T) {
 	face := goldenFace(t)
-	btn := NewButton(NewLabel(face, 14, "Clip", render.RGB(0xff, 0xff, 0xff)), 12, 6)
+	btn := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Clip", render.RGB(0xff, 0xff, 0xff)), 12, 6)
 	btn.AddClass("clipped")
 	cssShot(t, `
 		.clipped {
@@ -72,7 +72,7 @@ func TestGoldenCSSClipPath(t *testing.T) {
 
 func TestGoldenCSSClipPathPolygon(t *testing.T) {
 	face := goldenFace(t)
-	btn := NewButton(NewLabel(face, 14, "Poly", render.RGB(0xff, 0xff, 0xff)), 12, 6)
+	btn := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Poly", render.RGB(0xff, 0xff, 0xff)), 12, 6)
 	btn.AddClass("poly")
 	cssShot(t, `
 		.poly {
@@ -84,7 +84,7 @@ func TestGoldenCSSClipPathPolygon(t *testing.T) {
 
 func TestGoldenCSSMaskGradient(t *testing.T) {
 	face := goldenFace(t)
-	lbl := NewLabel(face, 16, "fading away", render.RGB(0xff, 0xff, 0xff))
+	lbl := NewLabel(TextFace{Font: face, Px: 16}, "fading away", render.RGB(0xff, 0xff, 0xff))
 	lbl.AddClass("masked")
 	cssShot(t, `
 		.masked {
@@ -97,7 +97,7 @@ func TestGoldenCSSMaskGradient(t *testing.T) {
 
 func TestGoldenCSSPerspective(t *testing.T) {
 	face := goldenFace(t)
-	btn := NewButton(NewLabel(face, 14, "Tilt", render.RGB(0xff, 0xff, 0xff)), 12, 6)
+	btn := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Tilt", render.RGB(0xff, 0xff, 0xff)), 12, 6)
 	btn.AddClass("tilted")
 	cssShot(t, `
 		.tilted {

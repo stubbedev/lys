@@ -158,12 +158,13 @@ type ButtonContent struct {
 
 // NewButtonContent returns the pair; an empty icon name or label drops
 // that half.
-func NewButtonContent(face render.Font, sizePx float64, iconName, label string) *ButtonContent {
+func NewButtonContent(tf TextFace, iconName, label string) *ButtonContent {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewButtonContent", face)
 	c := &ButtonContent{face: face, size: sizePx}
 	c.row = NewBox(Row, 6, 0)
 	c.initComposite(c, c.row)
-	c.label = NewLabel(face, sizePx, label, 0)
+	c.label = NewLabel(TextFace{Font: face, Px: sizePx}, label, 0)
 	c.SetIconName(iconName)
 	return c
 }
@@ -222,11 +223,11 @@ func NewStatusPage(face render.Font, iconName, title, description string) *Statu
 	p.media = NewBox(Column, 0, 0)
 	p.media.AddClass("icon")
 	p.media.SetSizeRequest(40, 40)
-	p.title = NewLabel(face, 18, title, 0)
+	p.title = NewLabel(TextFace{Font: face, Px: 18}, title, 0)
 	p.title.AddClass("title")
 	p.title.SetAlignment(render.AlignCenter)
 	p.column.AppendAligned(p.title, false, AlignCenter)
-	p.desc = NewLabel(face, 14, description, 0)
+	p.desc = NewLabel(TextFace{Font: face, Px: 14}, description, 0)
 	p.desc.AddClass("description")
 	p.desc.SetWrap(true)
 	p.desc.SetAlignment(render.AlignCenter)
@@ -302,15 +303,16 @@ type Banner struct {
 
 // NewBanner returns a hidden banner; an empty button label shows no
 // button.
-func NewBanner(face render.Font, sizePx float64, title, buttonLabel string) *Banner {
+func NewBanner(tf TextFace, title, buttonLabel string) *Banner {
+	face, sizePx := tf.Font, tf.Px
 	face = requireFace("widget.NewBanner", face)
 	b := &Banner{}
-	b.title = NewLabel(face, sizePx, title, 0)
+	b.title = NewLabel(TextFace{Font: face, Px: sizePx}, title, 0)
 	row := NewBox(Row, 12, 6)
 	row.Append(NewSpacer(0, 0), true)
 	row.AppendAligned(b.title, false, AlignCenter)
 	if buttonLabel != "" {
-		b.button = NewButton(NewLabel(face, sizePx, buttonLabel, 0), 6, 4)
+		b.button = NewButton(NewLabel(TextFace{Font: face, Px: sizePx}, buttonLabel, 0), 6, 4)
 		b.button.OnClick = func() {
 			if b.OnButton != nil {
 				b.OnButton()

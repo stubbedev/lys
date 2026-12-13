@@ -76,7 +76,7 @@ func TestContainerQueryResize(t *testing.T) {
 	`)
 	root := NewBox(Column, 0, 0)
 	root.AddClass("card")
-	lbl := NewLabel(face, 14, "in the card", 0)
+	lbl := NewLabel(TextFace{Font: face, Px: 14}, "in the card", 0)
 	root.Append(lbl, false)
 	SetStyleRoot(root)
 	t.Cleanup(func() { SetMediaViewportFor(root, 0, 0) })
@@ -109,7 +109,7 @@ func TestContainerUnitResolutionWidget(t *testing.T) {
 	`)
 	root := NewBox(Column, 0, 0)
 	root.AddClass("card")
-	lbl := NewLabel(face, 14, "unit", 0)
+	lbl := NewLabel(TextFace{Font: face, Px: 14}, "unit", 0)
 	root.Append(lbl, false)
 	SetStyleRoot(root)
 	t.Cleanup(func() { SetMediaViewportFor(root, 0, 0) })
@@ -125,7 +125,7 @@ func TestContainerUnitResolutionWidget(t *testing.T) {
 func TestFirstLetterPseudo(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `label::first-letter { color: #040506; font-size: 20; }`)
-	lbl := NewLabel(face, 14, "Lead", 0)
+	lbl := NewLabel(TextFace{Font: face, Px: 14}, "Lead", 0)
 	fl := PseudoStyle(lbl, "first-letter")
 	if fl == nil || !fl.Has(style.PropColor) || fl.Color != render.RGB(0x04, 0x05, 0x06) || fl.FontSize != 20 {
 		t.Fatalf("::first-letter cascades: %+v", fl)
@@ -138,7 +138,7 @@ func TestFirstLetterPseudo(t *testing.T) {
 func TestContentURLPseudo(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `.tag::before { content: url("img.png"); }`)
-	lbl := NewLabel(face, 14, "tagged", 0)
+	lbl := NewLabel(TextFace{Font: face, Px: 14}, "tagged", 0)
 	lbl.AddClass("tag")
 	pv := PseudoStyle(lbl, "before")
 	if pv == nil || pv.ContentURL != "img.png" {

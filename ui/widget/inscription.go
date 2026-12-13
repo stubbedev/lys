@@ -30,7 +30,8 @@ type Inscription struct {
 
 // NewInscription returns an inscription of text: 3 characters minimum,
 // 10 natural, one line.
-func NewInscription(face render.Font, sizePx float64, text string, color render.Color) *Inscription {
+func NewInscription(tf TextFace, text string, color render.Color) *Inscription {
+	face, sizePx := tf.Font, tf.Px
 	requireFace("NewInscription", face)
 	in := &Inscription{face: face, sizePx: sizePx, text: text, color: color, minChars: 3, natChars: 10, minLines: 1, natLines: 1}
 	ref := face.Shape("m", sizePx)

@@ -26,7 +26,7 @@ func ExampleEntry() {
 	// An entry is an editing state machine: callbacks see every
 	// change, whatever produced it (typing, editing keys, clipboard,
 	// SetText).
-	name := widget.NewEntry(face(), 14, widget.Current().Text)
+	name := widget.NewEntry(widget.TextFace{Font: face(), Px: 14}, widget.Current().Text)
 	name.SetPlaceholder("who goes there?")
 	name.OnChanged = func(s string) { fmt.Println("changed:", s) }
 
@@ -43,7 +43,7 @@ func ExampleTextArea() {
 	// A text area holds logical lines and soft-wraps them at the
 	// offered width by default (SetWrap(false) restores one row per
 	// line). Editing stays in logical coordinates; Text reports them.
-	notes := widget.NewTextArea(face(), 14, widget.Current().Text)
+	notes := widget.NewTextArea(widget.TextFace{Font: face(), Px: 14}, widget.Current().Text)
 	notes.SetText("wrap me softly\nline two")
 
 	fmt.Println(notes.Text())
@@ -66,7 +66,7 @@ func ExampleMenu() {
 	// accelerator label (display-only), check and radio state, and
 	// separators that keyboard motion skips.
 	wrap := false
-	menu := widget.NewMenu(face(), 13,
+	menu := widget.NewMenu(widget.TextFace{Font: face(), Px: 13},
 		widget.MenuItem{Label: "Cut", Accel: "Ctrl+X", OnClick: func() { fmt.Println("cut") }},
 		widget.MenuItem{Label: "Copy", Accel: "Ctrl+C", OnClick: func() { fmt.Println("copy") }},
 		widget.MenuSeparator(),
@@ -89,7 +89,7 @@ func ExampleMenu() {
 // hands every popover's keys to the widget the popover focuses.
 type popoverHost struct{ focus widget.KeyActionHandler }
 
-func (h *popoverHost) OpenMenu(widget.Boundser, render.Font, float64, []widget.MenuItem, widget.MenuOptions) {
+func (h *popoverHost) OpenMenu(widget.Boundser, widget.TextFace, []widget.MenuItem, widget.MenuOptions) {
 }
 
 func (h *popoverHost) OpenPopover(_ widget.Boundser, _ widget.Widget, opts widget.PopoverOptions) func() {
@@ -106,7 +106,7 @@ func ExampleDropdown() {
 	// focus: arrows move the highlight and Enter picks. Here the list
 	// opens from the keyboard, Down walks to the second row, and Enter
 	// commits it exactly once.
-	dd := widget.NewDropdown(face(), 13, []string{"Light", "Dark", "System"}, 0)
+	dd := widget.NewDropdown(widget.TextFace{Font: face(), Px: 13}, []string{"Light", "Dark", "System"}, 0)
 	host := &popoverHost{}
 	widget.SetSurfaceHost(dd, host)
 
@@ -123,7 +123,7 @@ func ExampleDropdown() {
 		{Label: "eDP-1", Value: "/dev/drm0"},
 		{Label: "HDMI-A-1", Value: "/dev/drm1"},
 	}
-	selector := widget.NewDropdownOf(face(), 13, outputs, 0)
+	selector := widget.NewDropdownOf(widget.TextFace{Font: face(), Px: 13}, outputs, 0)
 	selector.OnSelect = func(i int, dev string) {
 		fmt.Println("output", i, "->", dev)
 	}

@@ -46,7 +46,7 @@ func TestVerticalSlider(t *testing.T) {
 // steps up, the lower half down, and a read-only spin ignores both.
 func TestSpinSteppers(t *testing.T) {
 	face := chromeFace(t)
-	s := NewSpinButton(face, 14, DarkTheme().Text, 0, 10, 1, 0)
+	s := NewSpinButton(TextFace{Font: face, Px: 14}, DarkTheme().Text, 0, 10, 1, 0)
 	SizeWithin(s, Size{W: 200, H: 100})
 	s.Arrange(render.Rect{W: 120, H: 30})
 	r := s.trailingRect()
@@ -74,7 +74,7 @@ func TestGoldenOrientation(t *testing.T) {
 	v := NewSlider(0, 100, 0, 30)
 	v.SetAxis(Column)
 	v.SetInverted(true)
-	spin := NewSpinButton(face, 14, th.Text, 0, 10, 1, 0)
+	spin := NewSpinButton(TextFace{Font: face, Px: 14}, th.Text, 0, 10, 1, 0)
 	spin.SetValue(7)
 	row := NewBox(Row, 12, 0)
 	row.Append(v, false)

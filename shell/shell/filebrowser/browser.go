@@ -532,7 +532,7 @@ func (c *Browser) failed(summary string, err error) {
 
 // Label is a one-line label at the body size.
 func (c *Browser) Label(text string, classes ...string) *widget.Label {
-	l := widget.NewLabel(c.d.Font, widgets.TextPx(styling.Body, 1), text, 0)
+	l := widget.NewLabel(widget.TextFace{Font: c.d.Font, Px: widgets.TextPx(styling.Body, 1)}, text, 0)
 	l.AddClass(classes...)
 	return l
 }
@@ -569,7 +569,7 @@ func (c *Browser) build() {
 	th := widget.Current()
 	header := Section(widget.Column, "file-chooser-header")
 	if o.Title != "" {
-		titleLabel := widget.NewLabel(c.d.Font, widgets.TextPx(styling.Subtitle, 1), o.Title, 0)
+		titleLabel := widget.NewLabel(widget.TextFace{Font: c.d.Font, Px: widgets.TextPx(styling.Subtitle, 1)}, o.Title, 0)
 		titleLabel.AddClass("file-chooser-title", css.Heading)
 		titleLabel.SetAlignment(render.AlignCenter)
 		titleLabel.SetEllipsize(widget.EllipsizeEnd)
@@ -591,7 +591,7 @@ func (c *Browser) build() {
 	u.crumbs = newCrumbTrail(th.Spacing / 4)
 	u.crumbs.AddClass("file-chooser-crumbs")
 	nav.AppendAligned(u.crumbs, true, widget.AlignCenter)
-	combo := widget.NewComboEntry(c.d.Font, widgets.TextPx(styling.Body, 1), nil, "")
+	combo := widget.NewComboEntry(widget.TextFace{Font: c.d.Font, Px: widgets.TextPx(styling.Body, 1)}, nil, "")
 	combo.SetTrailingIcon("", 0, nil)
 	u.location = &locationEntry{ComboEntry: combo, tab: c.tabLocation}
 	u.location.OnChanged = c.completeLocation
@@ -604,7 +604,7 @@ func (c *Browser) build() {
 	// No debounce: filtering the cached listing
 	// is an in-memory scan, and a recursive walk is cancelled by its
 	// generation instead.
-	u.search = widget.NewSearchEntry(c.d.Font, widgets.TextPx(styling.Body, 1), i18n.T("file-chooser-placeholder-search"))
+	u.search = widget.NewSearchEntry(widget.TextFace{Font: c.d.Font, Px: widgets.TextPx(styling.Body, 1)}, i18n.T("file-chooser-placeholder-search"))
 	u.search.AddClass("file-chooser-search")
 	u.search.SetDelay(0)
 	u.search.OnSearchChanged = c.setSearch
@@ -649,7 +649,7 @@ func (c *Browser) build() {
 	// The new folder row, a name and Create, with the separator under
 	// it.
 	newFolderRow := Section(widget.Row, "file-chooser-new-folder")
-	u.newFolderName = widget.NewEntry(c.d.Font, widgets.TextPx(styling.Body, 1), 0)
+	u.newFolderName = widget.NewEntry(widget.TextFace{Font: c.d.Font, Px: widgets.TextPx(styling.Body, 1)}, 0)
 	u.newFolderName.SetPlaceholder(i18n.T("file-chooser-placeholder-folder-name"))
 	u.newFolderName.OnActivate = func(string) { c.createFolder() }
 	u.newFolderName.OnEscape = func() bool { c.ui.newFolder.SetVisible(false); return true }
@@ -1276,7 +1276,7 @@ func (c *Browser) openContextMenu(from widget.Widget, at widget.Point) {
 	if len(items) == 0 {
 		return
 	}
-	widget.OpenMenu(from, pointAnchor{X: at.X, Y: at.Y, W: 1, H: 1}, c.d.Font, widgets.TextPx(styling.Body, 1), items, widget.MenuOptions{})
+	widget.OpenMenu(from, pointAnchor{X: at.X, Y: at.Y, W: 1, H: 1}, widget.TextFace{Font: c.d.Font, Px: widgets.TextPx(styling.Body, 1)}, items, widget.MenuOptions{})
 }
 
 // columnGap is the gap between the list's columns, header and rows

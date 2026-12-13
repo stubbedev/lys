@@ -13,8 +13,8 @@ func newTestSidebar(t *testing.T, width int) (*Sidebar, *[]string) {
 	face := goldenFace(t)
 	var picked []string
 	pick := func(s string) func() { return func() { picked = append(picked, s) } }
-	s := NewSidebar(face, NewLabel(face, 14, "Content", 0))
-	s.SetHeader(NewLabel(face, 14, "Acme Inc", 0))
+	s := NewSidebar(face, NewLabel(TextFace{Font: face, Px: 14}, "Content", 0))
+	s.SetHeader(NewLabel(TextFace{Font: face, Px: 14}, "Acme Inc", 0))
 	s.AddGroup("Platform",
 		SidebarItem{Label: "Home", Icon: NewSymbol(SymbolMaximize, 16), Active: true, OnActivate: pick("home")},
 		SidebarItem{Label: "Inbox", Icon: NewSymbol(SymbolSearch, 16), Badge: "24", OnActivate: pick("inbox")},
@@ -23,7 +23,7 @@ func newTestSidebar(t *testing.T, width int) (*Sidebar, *[]string) {
 			{Label: "Team", OnActivate: pick("team")},
 		}},
 	)
-	s.SetFooter(NewLabel(face, 14, "lys", 0))
+	s.SetFooter(NewLabel(TextFace{Font: face, Px: 14}, "lys", 0))
 	arrangeStill(t, s, width, 400)
 	arrangeStill(t, s, width, 400)
 	return s, &picked
@@ -190,7 +190,7 @@ func sidebarScroll(t *testing.T, s *Sidebar) *Scroll {
 func newGroupedSidebar(t *testing.T, n int, open bool, width, height int) (*Sidebar, []*Button) {
 	t.Helper()
 	face := goldenFace(t)
-	s := NewSidebar(face, NewLabel(face, 14, "Content", 0))
+	s := NewSidebar(face, NewLabel(TextFace{Font: face, Px: 14}, "Content", 0))
 	s.SetCollapse(SidebarNone)
 	heads := make([]*Button, 0, n)
 	for range n {
@@ -241,7 +241,7 @@ func TestSidebarFoldedGroupsSitAtTheTop(t *testing.T) {
 // is its label and chevron alone.
 func TestSidebarGroupIconLeadsItsHeader(t *testing.T) {
 	face := goldenFace(t)
-	s := NewSidebar(face, NewLabel(face, 14, "Content", 0))
+	s := NewSidebar(face, NewLabel(TextFace{Font: face, Px: 14}, "Content", 0))
 	hostStill(t, s)
 	icon := NewSymbol(SymbolSearch, 16)
 	s.AddCollapsibleGroup("With", icon, true, SidebarItem{Label: "One"})
@@ -264,7 +264,7 @@ func TestSidebarItemHighlightFollowsThePointerAndTheFocus(t *testing.T) {
 	tell := func(id string) func(bool) {
 		return func(on bool) { heard = append(heard, fmt.Sprintf("%s %v", id, on)) }
 	}
-	s := NewSidebar(face, NewLabel(face, 14, "Content", 0))
+	s := NewSidebar(face, NewLabel(TextFace{Font: face, Px: 14}, "Content", 0))
 	s.AddGroup("Platform",
 		SidebarItem{Label: "Home", OnActivate: func() {}, OnHighlight: tell("home")},
 		SidebarItem{Label: "Inbox", OnActivate: func() {}, OnHighlight: tell("inbox")},

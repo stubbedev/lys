@@ -203,7 +203,7 @@ func defaultAppsFooter(k *kit) widget.Widget {
 	d.Append(d.problem, false)
 	d.cats = gapBox(widget.Column)
 	d.Append(newSection(k, "settings-section-default-categories", d.cats), false)
-	d.filter = widget.NewSearchEntry(k.face, k.textPx(), locale.T().Get("settings-default-types-filter"))
+	d.filter = widget.NewSearchEntry(widget.TextFace{Font: k.face, Px: k.textPx()}, locale.T().Get("settings-default-types-filter"))
 	d.filter.SetDelay(0)
 	d.filter.OnSearchChanged = func(string) { d.showTypes() }
 	d.types = widget.NewItemGroup(newInsetRow(d.filter))
@@ -413,7 +413,7 @@ func (d *defaultApps) chooser(title string, types []string) widget.Widget {
 		items = append(items, widget.DropdownRow{Label: a.DisplayName(), Leading: appIconRow(a.Icon())})
 	}
 	offset := len(items) - len(apps)
-	dd := widget.NewDropdownRows(d.k.face, d.k.textPx(), items, selected)
+	dd := widget.NewDropdownRows(widget.TextFace{Font: d.k.face, Px: d.k.textPx()}, items, selected)
 	dd.SetAccessibleName(title)
 	dd.OnSelect = func(i int) {
 		if i < offset {

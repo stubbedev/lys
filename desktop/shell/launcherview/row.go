@@ -129,7 +129,7 @@ func NewRow(row Row, selected bool, st RowStyle) *RowView {
 		}
 	}
 	if row.Ballot != nil {
-		b := widget.NewLabel(st.Font, FontPx(), *row.Ballot, 0)
+		b := widget.NewLabel(widget.TextFace{Font: st.Font, Px: FontPx()}, *row.Ballot, 0)
 		b.AddClass("launcher-row-ballot")
 		content.Append(b, false)
 	}
@@ -161,7 +161,7 @@ func (r *RowView) ShowIcon(icon Icon) {
 func rowLabel(row Row, st RowStyle) widget.Widget {
 	shown := st.Display.shown(row.Text)
 	if !row.Markup {
-		l := widget.NewLabel(st.Font, FontPx(), shown, 0)
+		l := widget.NewLabel(widget.TextFace{Font: st.Font, Px: FontPx()}, shown, 0)
 		l.SetEllipsize(st.Display.mode())
 		l.AddClass("launcher-row-label")
 		return l
@@ -170,7 +170,7 @@ func rowLabel(row Row, st RowStyle) widget.Widget {
 	if !ok {
 		markup = pango.Escape(shown)
 	}
-	rl := widget.NewRichLabel(st.Font, FontPx(), markup, 0)
+	rl := widget.NewRichLabel(widget.TextFace{Font: st.Font, Px: FontPx()}, markup, 0)
 	rl.SetVariants(st.Variants)
 	rl.SetEllipsize(st.Display.mode())
 	rl.AddClass("launcher-row-label")
@@ -178,7 +178,7 @@ func rowLabel(row Row, st RowStyle) widget.Widget {
 }
 
 func secondaryLabel(text string, st RowStyle) *widget.Label {
-	l := widget.NewLabel(st.Font, SmallPx(), text, 0)
+	l := widget.NewLabel(widget.TextFace{Font: st.Font, Px: SmallPx()}, text, 0)
 	l.SetEllipsize(st.Display.mode())
 	l.AddClass("launcher-row-secondary", css.DimLabel)
 	return l

@@ -214,11 +214,14 @@ func (t *TextArea) Direction() Direction { return t.dir }
 // shapeLine shapes line rs under the area's base direction — the one
 // text path the caret, selection, and paint share. Rune-keyed in the
 // shaping cache, so it never converts the runes to a string per call.
-func (t *TextArea) shapeLine(rs []rune) *render.ShapedText { return t.shapeIn(t.font(), t.px(), rs) }
+func (t *TextArea) shapeLine(rs []rune) *render.ShapedText {
+	return t.shapeIn(TextFace{Font: t.font(), Px: t.px()}, rs)
+}
 
 // shapeIn is shapeLine with the face and size resolved once by the
 // caller, for a pass over many rows.
-func (t *TextArea) shapeIn(f render.Font, px float64, rs []rune) *render.ShapedText {
+func (t *TextArea) shapeIn(tf TextFace, rs []rune) *render.ShapedText {
+	f, px := tf.Font, tf.Px
 	return f.ShapeDirRunes(rs, px, t.dir)
 }
 
@@ -246,10 +249,11 @@ func (t *TextArea) TrapTab(bool) bool {
 	return true
 }
 
-// NewTextArea returns an empty area painted with face at sizePx. Face
-// may be a render.Chain for mixed-script fallback. A nil face panics
+// NewTextArea returns an empty area painted with tf. tf.Font
+// may be a render.Chain for mixed-script fallback. A nil tf.Font panics
 // here (see requireFace) instead of failing later, in shaping.
-func NewTextArea(face render.Font, sizePx float64, color render.Color) *TextArea {
+func NewTextArea(tf TextFace, color render.Color) *TextArea {
+	face, sizePx := tf.Font, tf.Px
 	t := &TextArea{
 		face:    requireFace("widget.NewTextArea", face),
 		sizePx:  sizePx,
@@ -687,7 +691,7 @@ func (t *TextArea) ensureRows(availW int) {
 	for l := range t.lines {
 		start := 0
 		if t.wrap {
-			for _, b := range t.lineBreaks(l, availW, f, px) {
+			for _, b := range t.lineBreaks(l, availW, TextFace{Font: f, Px: px}) {
 				t.rows = append(t.rows, visualRow{l, start, b})
 				start = b
 			}
@@ -717,7 +721,8 @@ func (t *TextArea) metricsFace() (render.Font, float64) {
 // lineWidth is line l's width on one row as the area lays it out: the
 // runes' advances summed as the wrap sums them, the shaped advance when
 // it does not wrap.
-func (t *TextArea) lineWidth(l int, f render.Font, px float64) float64 {
+func (t *TextArea) lineWidth(l int, tf TextFace) float64 {
+	f, px := tf.Font, tf.Px
 	m := &t.perLine[l].metrics
 	if m.sized {
 		return m.width
@@ -740,14 +745,15 @@ func (t *TextArea) lineWidth(l int, f render.Font, px float64) float64 {
 // unbreakable token wider than the viewport wraps one rune at a time
 // instead of disappearing. A line no wider than availW has none, read
 // off its width without a walk.
-func (t *TextArea) lineBreaks(l, availW int, f render.Font, px float64) []int {
+func (t *TextArea) lineBreaks(l, availW int, tf TextFace) []int {
+	f, px := tf.Font, tf.Px
 	m := &t.perLine[l].metrics
 	if m.wrapped && m.wrapW == availW {
 		return m.breaks
 	}
 	m.breaks = m.breaks[:0]
 	limit := float64(availW)
-	if t.lineWidth(l, f, px) > limit {
+	if t.lineWidth(l, tf) > limit {
 		t.lineLayouts++
 		start, x := 0, 0.0
 		for i, r := range t.displayLine(l) {
@@ -1141,7 +1147,7 @@ func (t *TextArea) Measure(axis Axis, forSize int) Sizes {
 	f, px := t.metricsFace()
 	w := 16
 	for l := range t.lines {
-		w = max(w, int(math.Ceil(t.lineWidth(l, f, px))))
+		w = max(w, int(math.Ceil(t.lineWidth(l, TextFace{Font: f, Px: px}))))
 	}
 	w += hIn
 	if t.MaxWidth > 0 {
@@ -1260,7 +1266,7 @@ func (t *TextArea) Paint(cv *render.Canvas) {
 			continue
 		}
 		t.rowPaints++
-		sh := t.shapeIn(face, px, line[r.startCol:r.endCol])
+		sh := t.shapeIn(TextFace{Font: face, Px: px}, line[r.startCol:r.endCol])
 		// The row's line origin: the text rect's left for LTR, slid by
 		// the pan; flush right minus the pan for RTL, so short rows hug
 		// the edge their reading starts at.
@@ -1316,7 +1322,7 @@ func (t *TextArea) Paint(cv *render.Canvas) {
 				continue
 			}
 			line := t.displayLine(r.line)
-			sh := t.shapeIn(face, px, line[r.startCol:r.endCol])
+			sh := t.shapeIn(TextFace{Font: face, Px: px}, line[r.startCol:r.endCol])
 			rowX := c.X - t.linePan(r.line)
 			if sh.RTL() {
 				rowX += c.W - int(sh.Advance()+0.5)

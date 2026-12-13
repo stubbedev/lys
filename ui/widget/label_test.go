@@ -23,14 +23,14 @@ func TestLabelMeasure(t *testing.T) {
 	face := testFace(t)
 
 	t.Run("nonempty text wants positive space", func(t *testing.T) {
-		got := SizeWithin(NewLabel(face, 14, "lys-ui", render.RGB(255, 255, 255)), Size{W: 500, H: 100})
+		got := SizeWithin(NewLabel(TextFace{Font: face, Px: 14}, "lys-ui", render.RGB(255, 255, 255)), Size{W: 500, H: 100})
 		if got.W <= 0 || got.H <= 0 {
 			t.Errorf("measure = %v, want positive", got)
 		}
 	})
 
 	t.Run("empty text keeps zero width and the font line height", func(t *testing.T) {
-		got := SizeWithin(NewLabel(face, 14, "", render.RGB(255, 255, 255)), Size{W: 500, H: 100})
+		got := SizeWithin(NewLabel(TextFace{Font: face, Px: 14}, "", render.RGB(255, 255, 255)), Size{W: 500, H: 100})
 		if got.W != 0 {
 			t.Errorf("empty label width = %d, want 0", got.W)
 		}
@@ -40,22 +40,22 @@ func TestLabelMeasure(t *testing.T) {
 	})
 
 	t.Run("wider text wants more width", func(t *testing.T) {
-		short := SizeWithin(NewLabel(face, 14, "g", render.RGB(255, 255, 255)), Size{W: 500, H: 100})
-		long := SizeWithin(NewLabel(face, 14, "lysland", render.RGB(255, 255, 255)), Size{W: 500, H: 100})
+		short := SizeWithin(NewLabel(TextFace{Font: face, Px: 14}, "g", render.RGB(255, 255, 255)), Size{W: 500, H: 100})
+		long := SizeWithin(NewLabel(TextFace{Font: face, Px: 14}, "lysland", render.RGB(255, 255, 255)), Size{W: 500, H: 100})
 		if long.W <= short.W {
 			t.Errorf("long %d <= short %d", long.W, short.W)
 		}
 	})
 
 	t.Run("overflows a smaller host rather than squeeze", func(t *testing.T) {
-		l := NewLabel(face, 14, "lys-ui is great", render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: 14}, "lys-ui is great", render.RGB(255, 255, 255))
 		if got, want := SizeWithin(l, Size{W: 20, H: 8}), naturalSize(l); got != want {
 			t.Errorf("measure = %v, want its natural %v", got, want)
 		}
 	})
 
 	t.Run("SetText retakes the measurement", func(t *testing.T) {
-		l := NewLabel(face, 14, "a", render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: 14}, "a", render.RGB(255, 255, 255))
 		before := SizeWithin(l, Size{W: 500, H: 100})
 		l.SetText("a much longer label")
 		after := SizeWithin(l, Size{W: 500, H: 100})
@@ -68,7 +68,7 @@ func TestLabelMeasure(t *testing.T) {
 	})
 
 	t.Run("SetText to the same value is a no-op", func(t *testing.T) {
-		l := NewLabel(face, 14, "same", render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: 14}, "same", render.RGB(255, 255, 255))
 		l.SetText("same")
 		if l.Text() != "same" {
 			t.Errorf("Text() = %q", l.Text())
@@ -82,7 +82,7 @@ func TestLabelPaint(t *testing.T) {
 	t.Run("text leaves ink in the arranged rect", func(t *testing.T) {
 		data := make([]byte, render.Stride(200)*32)
 		cv := render.New(data, render.Stride(200), 200, 32)
-		l := NewLabel(face, 16, "ink", render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: 16}, "ink", render.RGB(255, 255, 255))
 		SizeWithin(l, Size{W: 500, H: 100})
 		l.Arrange(render.Rect{X: 4, Y: 0, W: 100, H: 32})
 		l.Paint(cv)
@@ -108,7 +108,7 @@ func TestLabelNaturalHeightPaints(t *testing.T) {
 		// paint guard compared the exact float, so some sizes (13px
 		// DejaVu) measured a box their own painter rejected.
 		const px = 13.0
-		l := NewLabel(face, px, "server-01.example", render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: px}, "server-01.example", render.RGB(255, 255, 255))
 		got := SizeWithin(l, Size{W: 500, H: 100})
 		stride := render.Stride(200)
 		data := make([]byte, stride*40)
@@ -144,13 +144,13 @@ func TestLabelFitsItsNaturalWidth(t *testing.T) {
 				continue
 			}
 			checked++
-			l := NewLabel(face, px, text, render.RGB(255, 255, 255))
+			l := NewLabel(TextFace{Font: face, Px: px}, text, render.RGB(255, 255, 255))
 			l.SetEllipsize(EllipsizeEnd)
 			nat := SizeWithin(l, Size{W: 1000, H: 100})
 			if float64(nat.W) < adv {
 				t.Errorf("%q at %vpx: natural width %d is short of its %.2f advance", text, px, nat.W, adv)
 			}
-			w := NewLabel(face, px, text+" "+text, render.RGB(255, 255, 255))
+			w := NewLabel(TextFace{Font: face, Px: px}, text+" "+text, render.RGB(255, 255, 255))
 			w.SetWrap(true)
 			wn := SizeWithin(w, Size{W: 1000, H: 100})
 			if rows := w.wrapped(float64(wn.W)); len(rows) != 1 {
@@ -171,7 +171,7 @@ func TestLabelFitsItsNaturalWidth(t *testing.T) {
 func TestRowGivesWayToAnEllipsizingLabel(t *testing.T) {
 	face := testFace(t)
 	row := func(mode EllipsizeMode, wrap bool) (*Box, *Label, *stub) {
-		l := NewLabel(face, 13, "a rather long file name that will not fit.png", render.RGB(255, 255, 255))
+		l := NewLabel(TextFace{Font: face, Px: 13}, "a rather long file name that will not fit.png", render.RGB(255, 255, 255))
 		l.SetEllipsize(mode)
 		l.SetWrap(wrap)
 		cell := newStub(50, 10)
@@ -206,7 +206,7 @@ func TestRowGivesWayToAnEllipsizingLabel(t *testing.T) {
 			t.Errorf("a %s label gave way: label %d, cell at %d", c.name, l.Bounds().W, cell.rect.X)
 		}
 	}
-	wrapped := NewLabel(face, 13, "wraps instead", render.RGB(255, 255, 255))
+	wrapped := NewLabel(TextFace{Font: face, Px: 13}, "wraps instead", render.RGB(255, 255, 255))
 	wrapped.SetWrap(true)
 	wrapped.SetEllipsize(EllipsizeEnd)
 	SizeWithin(wrapped, Size{W: 1000, H: 100})
@@ -222,7 +222,7 @@ func TestRowGivesWayToAnEllipsizingLabel(t *testing.T) {
 func TestLabelWidthChars(t *testing.T) {
 	face := testFace(t)
 	nat := func(text string, chars int) int {
-		l := NewLabel(face, 13, text, 0)
+		l := NewLabel(TextFace{Font: face, Px: 13}, text, 0)
 		l.SetWidthChars(chars)
 		return SizeWithin(l, Size{W: 300, H: 40}).W
 	}
@@ -246,7 +246,7 @@ func TestLabelLineHeight(t *testing.T) {
 
 	root := NewBox(Column, 0, 0)
 	attachSheet(t, root, NewStylesheet(`label { line-height: 2; }`, StylePriorityUser))
-	l := NewLabel(face, px, "Hamburgefonstiv", render.RGBA(0, 0, 0, 255))
+	l := NewLabel(TextFace{Font: face, Px: px}, "Hamburgefonstiv", render.RGBA(0, 0, 0, 255))
 	root.Append(l, false)
 	got := SizeWithin(root, con)
 	// The unitless number scales the size the label paints at: its
@@ -257,7 +257,7 @@ func TestLabelLineHeight(t *testing.T) {
 	}
 
 	// The wrapped row pitch: two rows stand at one line box apart.
-	wrapped := NewLabel(face, px, "one two three four five six", render.RGBA(0, 0, 0, 255))
+	wrapped := NewLabel(TextFace{Font: face, Px: px}, "one two three four five six", render.RGBA(0, 0, 0, 255))
 	wrapped.SetWrap(true)
 	attachSheet(t, wrapped, NewStylesheet(`label { line-height: 40px; }`, StylePriorityUser))
 	sz := SizeWithin(wrapped, Size{W: 60, H: 400})
@@ -270,7 +270,7 @@ func TestLabelLineHeight(t *testing.T) {
 	}
 
 	// Unstyled labels keep the font's own box.
-	plain := NewLabel(face, px, "Hamburgefonstiv", render.RGBA(0, 0, 0, 255))
+	plain := NewLabel(TextFace{Font: face, Px: px}, "Hamburgefonstiv", render.RGBA(0, 0, 0, 255))
 	if got := SizeWithin(plain, con); got.H != natural {
 		t.Errorf("unstyled measured %v, want the natural %v", got.H, natural)
 	}
@@ -282,7 +282,7 @@ func TestLabelTabularFeature(t *testing.T) {
 	face := goldenFace(t)
 	root := NewBox(Column, 0, 0)
 	attachSheet(t, root, NewStylesheet(`label { font-feature-settings: "tnum"; }`, StylePriorityUser))
-	l := NewLabel(face, 14, "0123456789", render.RGBA(0, 0, 0, 255))
+	l := NewLabel(TextFace{Font: face, Px: 14}, "0123456789", render.RGBA(0, 0, 0, 255))
 	root.Append(l, false)
 	SizeWithin(root, Size{W: 400, H: 400})
 	if got, _ := l.effStyle(); got == render.Font(face) {
@@ -292,7 +292,7 @@ func TestLabelTabularFeature(t *testing.T) {
 		t.Error("the tabular twin is not distinct")
 	}
 
-	plain := NewLabel(face, 14, "0123456789", render.RGBA(0, 0, 0, 255))
+	plain := NewLabel(TextFace{Font: face, Px: 14}, "0123456789", render.RGBA(0, 0, 0, 255))
 	if got, _ := plain.effStyle(); got != render.Font(face) {
 		t.Error("an unstyled label does not shape with its own face")
 	}
@@ -306,12 +306,12 @@ func TestAPrettyWrappedLabelEndsInNoLoneWord(t *testing.T) {
 	face := testFace(t)
 	const text = "aaa bbb ccc ddd eee"
 	width := face.Shape("aaa bbb ccc ddd", 14).Advance() + 2
-	plain := NewLabel(face, 14, text, 0)
+	plain := NewLabel(TextFace{Font: face, Px: 14}, text, 0)
 	plain.SetWrap(true)
 	if got := plain.wrapped(width); !slices.Equal(got, []string{"aaa bbb ccc ddd", "eee"}) {
 		t.Fatalf("plain rows %q, want the orphan the test is about", got)
 	}
-	pretty := NewLabel(face, 14, text, 0)
+	pretty := NewLabel(TextFace{Font: face, Px: 14}, text, 0)
 	pretty.SetWrap(true)
 	pretty.SetPrettyWrap(true)
 	if got := pretty.wrapped(width); !slices.Equal(got, []string{"aaa bbb ccc", "ddd eee"}) {
@@ -328,7 +328,7 @@ func TestAPrettyWrappedLabelEndsInNoLoneWord(t *testing.T) {
 // it) owes no repaint; landing on another flow owes the label's.
 func TestALabelRepaintsOnlyForTheFlowItIsArrangedWith(t *testing.T) {
 	face := entryFace(t)
-	l := NewLabel(face, 14, "a description that wraps under the actions beside it and on", 0)
+	l := NewLabel(TextFace{Font: face, Px: 14}, "a description that wraps under the actions beside it and on", 0)
 	l.SetWrap(true)
 	r := render.Rect{W: 120, H: 200}
 	beside := labelFlow{cut: 40, rows: 1}
@@ -357,9 +357,9 @@ func TestALabelRepaintsOnlyForTheFlowItIsArrangedWith(t *testing.T) {
 // out again, and a label no layout measured yet is not styled by it.
 func TestALabelTextChangeWithinItsSizeLaysNothingOut(t *testing.T) {
 	face := testFace(t)
-	reading := NewLabel(face, 14, "42%", 0)
+	reading := NewLabel(TextFace{Font: face, Px: 14}, "42%", 0)
 	reading.SetReservedTexts("0%", "100%")
-	wrapping := NewLabel(face, 14, "a few words", 0)
+	wrapping := NewLabel(TextFace{Font: face, Px: 14}, "a few words", 0)
 	wrapping.SetWrap(true)
 	root := NewBox(Row, 0, 0).Append(reading, false).Append(wrapping, true)
 	arrangeTree(t, root, 300, 200)
@@ -399,7 +399,7 @@ func TestALabelTextChangeWithinItsSizeLaysNothingOut(t *testing.T) {
 		t.Error("a wrapping label's text change left the layout as it was")
 	}
 
-	fresh := NewLabel(face, 14, "x", 0)
+	fresh := NewLabel(TextFace{Font: face, Px: 14}, "x", 0)
 	fresh.SetText("y")
 	if fresh.cs != nil {
 		t.Error("a text change styled a label no layout has measured")
@@ -415,11 +415,11 @@ func TestWantsExpandWalksWithoutAllocating(t *testing.T) {
 	for range 8 {
 		row := NewBox(Row, 0, 0)
 		for range 4 {
-			row.Append(NewLabel(face, 12, "cell", 0), false)
+			row.Append(NewLabel(TextFace{Font: face, Px: 12}, "cell", 0), false)
 		}
 		root.Append(row, false)
 	}
-	tail := NewLabel(face, 12, "tail", 0)
+	tail := NewLabel(TextFace{Font: face, Px: 12}, "tail", 0)
 	tail.SetVExpand(true)
 	root.Append(tail, false)
 	settle := func() {

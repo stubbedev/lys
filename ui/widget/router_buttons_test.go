@@ -19,7 +19,7 @@ type moduleButton struct {
 
 func newModuleButton(t *testing.T) *moduleButton {
 	t.Helper()
-	m := &moduleButton{btn: NewButton(NewLabel(testFace(t), 12, "m", 0xFF000000), 0, 0)}
+	m := &moduleButton{btn: NewButton(NewLabel(TextFace{Font: testFace(t), Px: 12}, "m", 0xFF000000), 0, 0)}
 	m.SetOnPointer(func(e PointerEvent) bool {
 		switch e.Button {
 		case BTNMiddle:
@@ -113,8 +113,8 @@ func TestRouterScrollHookTakesPrecedence(t *testing.T) {
 // layout; it leaves a press in progress and an absent pointer alone.
 func TestRehoverFollowsTheTreeUnderARestingPointer(t *testing.T) {
 	face := testFace(t)
-	a := NewButton(NewLabel(face, 12, "a", 0), 0, 0)
-	b := NewButton(NewLabel(face, 12, "b", 0), 0, 0)
+	a := NewButton(NewLabel(TextFace{Font: face, Px: 12}, "a", 0), 0, 0)
+	b := NewButton(NewLabel(TextFace{Font: face, Px: 12}, "b", 0), 0, 0)
 	col := NewBox(Column, 0, 0)
 	col.Append(a, false)
 	col.Append(b, false)

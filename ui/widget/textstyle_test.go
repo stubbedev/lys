@@ -13,10 +13,10 @@ func TestCSSLetterSpacing(t *testing.T) {
 	face := goldenFace(t)
 	loadCSS(t, `.wide { letter-spacing: 2px; }`)
 	root := NewBox(Column, 0, 0)
-	plain := NewLabel(face, 14, "spacing", DarkTheme().Text)
-	wide := NewLabel(face, 14, "spacing", DarkTheme().Text)
+	plain := NewLabel(TextFace{Font: face, Px: 14}, "spacing", DarkTheme().Text)
+	wide := NewLabel(TextFace{Font: face, Px: 14}, "spacing", DarkTheme().Text)
 	wide.AddClass("wide")
-	e := NewEntry(face, 14, DarkTheme().Text)
+	e := NewEntry(TextFace{Font: face, Px: 14}, DarkTheme().Text)
 	e.SetText("abc")
 	e.AddClass("wide")
 	for _, w := range []Widget{plain, wide, e} {
@@ -48,14 +48,14 @@ func TestGoldenTextStyle(t *testing.T) {
 		.wavy  { text-decoration: wavy underline #f38ba8; }
 		.strike { text-decoration: line-through; }
 	`, StylePriorityUser))
-	wide := NewLabel(face, 15, "Spaced title", th.Text)
+	wide := NewLabel(TextFace{Font: face, Px: 15}, "Spaced title", th.Text)
 	wide.AddClass("wide")
-	wavy := NewLabel(face, 15, "Mispeled word", th.Text)
+	wavy := NewLabel(TextFace{Font: face, Px: 15}, "Mispeled word", th.Text)
 	wavy.AddClass("wavy")
-	e := NewEntry(face, 14, th.Text)
+	e := NewEntry(TextFace{Font: face, Px: 14}, th.Text)
 	e.SetText("Struck entry")
 	e.AddClass("strike")
-	rtl := NewRichLabel(render.NewChain(face, hb), 15, `שלום <a href="x">עולם</a>`, th.Text)
+	rtl := NewRichLabel(TextFace{Font: render.NewChain(face, hb), Px: 15}, `שלום <a href="x">עולם</a>`, th.Text)
 	rtl.SetDirection(DirectionRTL)
 	for _, w := range []Widget{wide, wavy, e, rtl} {
 		root.Append(w, false)

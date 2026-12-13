@@ -257,7 +257,7 @@ func (c *Chooser) matches() func(string) bool {
 func (c *Chooser) build(r request) (nameRow, footer widget.Widget, replace *widget.Button) {
 	font := c.d.Browser.Font
 	row := filebrowser.Section(widget.Row, "file-chooser-name-row")
-	c.name = widget.NewEntry(font, widgets.TextPx(styling.Body, 1), 0)
+	c.name = widget.NewEntry(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Body, 1)}, 0)
 	c.name.AddClass("file-chooser-name")
 	c.name.SetPlaceholder(i18n.T("file-chooser-placeholder-name"))
 	c.name.SetText(r.name)
@@ -276,7 +276,7 @@ func (c *Chooser) build(r request) (nameRow, footer widget.Widget, replace *widg
 	for i, f := range c.filters {
 		labels[i] = FilterLabel(f)
 	}
-	c.filter = widget.NewDropdown(font, widgets.TextPx(styling.Body, 1), labels, c.active)
+	c.filter = widget.NewDropdown(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Body, 1)}, labels, c.active)
 	c.filter.AddClass("file-chooser-filter")
 	c.filter.OnSelect = c.selectFilter
 	c.filter.SetVisible(len(c.filters) > 0)

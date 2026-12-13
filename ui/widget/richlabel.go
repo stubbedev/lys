@@ -129,13 +129,14 @@ type richRun struct {
 	start int // rune offset of the run's first rune within Text()
 }
 
-// NewRichLabel returns a rich label that paints markup with face at
-// sizePx pixels in color. Face may be a render.Chain for mixed-script
+// NewRichLabel returns a rich label that paints markup with tf
+// in color. tf.Font may be a render.Chain for mixed-script
 // fallback; it shapes every run until SetVariants provides real
 // variants. The argument order is the toolkit-wide constructor order:
-// face, then sizePx, then the content, then colors. A nil face panics
+// tf, then the content, then colors. A nil tf.Font panics
 // here (see requireFace) instead of failing later, in shaping.
-func NewRichLabel(face render.Font, sizePx float64, markup string, color render.Color) *RichLabel {
+func NewRichLabel(tf TextFace, markup string, color render.Color) *RichLabel {
+	face, sizePx := tf.Font, tf.Px
 	l := &RichLabel{base: requireFace("widget.NewRichLabel", face), markup: markup, sizePx: sizePx, color: color, fitW: -1}
 	l.retext()
 	return l
@@ -812,7 +813,7 @@ func (l *RichLabel) widthCap() int {
 	if l.maxChars <= 0 {
 		return 0
 	}
-	return int(math.Ceil(approxCharPx(l.faceFor(TextStyle{}), l.shapedPx) * float64(l.maxChars)))
+	return int(math.Ceil(approxCharPx(TextFace{Font: l.faceFor(TextStyle{}), Px: l.shapedPx}) * float64(l.maxChars)))
 }
 
 // CharsWithin is how many approximate character widths fit in px, the
@@ -821,7 +822,7 @@ func (l *RichLabel) CharsWithin(px int) int {
 	if l.px() != l.shapedPx {
 		l.retext()
 	}
-	return int(float64(px) / approxCharPx(l.faceFor(TextStyle{}), l.shapedPx))
+	return int(float64(px) / approxCharPx(TextFace{Font: l.faceFor(TextStyle{}), Px: l.shapedPx}))
 }
 
 // lineGeom resolves the aligned line origin and the runs' shared

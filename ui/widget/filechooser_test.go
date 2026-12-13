@@ -86,7 +86,7 @@ func browse(c *FileChooser, files ChooserFiles) {
 // newChooser builds a chooser over the fixture tree.
 func newChooser(t *testing.T, mode FileMode, filters []FileFilter) *FileChooser {
 	t.Helper()
-	return NewFileChooser(chooserFace(t), 14, FileChooserConfig{Files: listing(fixtureSource), Mode: mode, StartDir: "/home", Filters: filters})
+	return NewFileChooser(TextFace{Font: chooserFace(t), Px: 14}, FileChooserConfig{Files: listing(fixtureSource), Mode: mode, StartDir: "/home", Filters: filters})
 }
 
 // rowFor finds the index of a name in the current listing.
@@ -246,7 +246,7 @@ func TestFileChooserClimbAndPlaces(t *testing.T) {
 func TestFileChooserStartsAtItsFilesHome(t *testing.T) {
 	files := listing(fixtureSource)
 	files.home = "/home/Documents"
-	c := NewFileChooser(chooserFace(t), 14, FileChooserConfig{Files: files, Mode: FileModeOpen})
+	c := NewFileChooser(TextFace{Font: chooserFace(t), Px: 14}, FileChooserConfig{Files: files, Mode: FileModeOpen})
 	if c.Dir() != files.home {
 		t.Errorf("started in %q, want the files' home %q", c.Dir(), files.home)
 	}
@@ -277,7 +277,7 @@ func TestANilFilesPanics(t *testing.T) {
 			t.Error("NewFileChooser without Files did not panic")
 		}
 	}()
-	NewFileChooser(chooserFace(t), 14, FileChooserConfig{Mode: FileModeOpen, StartDir: "/home"})
+	NewFileChooser(TextFace{Font: chooserFace(t), Px: 14}, FileChooserConfig{Mode: FileModeOpen, StartDir: "/home"})
 }
 
 // TestFileChooserRecents covers the recents view: the place exists,
@@ -333,10 +333,10 @@ func TestFileChooserOsSourceOrder(t *testing.T) {
 func TestGoldenFileChooser(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	open := NewFileChooser(face, 14, FileChooserConfig{Files: listing(fixtureSource), Mode: FileModeOpen, StartDir: "/home/Documents", Filters: chooserFilters})
+	open := NewFileChooser(TextFace{Font: face, Px: 14}, FileChooserConfig{Files: listing(fixtureSource), Mode: FileModeOpen, StartDir: "/home/Documents", Filters: chooserFilters})
 	NewGolden(t, open, "filechooser-open", goldenTheme(th), goldenFrame(400, 300))
 
-	save := NewFileChooser(face, 14, FileChooserConfig{Files: listing(fixtureSource), Mode: FileModeSave, StartDir: "/home", Filters: chooserFilters})
+	save := NewFileChooser(TextFace{Font: face, Px: 14}, FileChooserConfig{Files: listing(fixtureSource), Mode: FileModeSave, StartDir: "/home", Filters: chooserFilters})
 	save.SetSaveName("report.pdf")
 	NewGolden(t, save, "filechooser-save", goldenTheme(th), goldenFrame(400, 320))
 }
@@ -395,7 +395,7 @@ func TestFileChooserReadsNothingOnTheLoop(t *testing.T) {
 	loop := installChooserLoop(t)
 	release := make(chan struct{})
 	src, reads, onLoop := countedSource(release)
-	c := NewFileChooser(chooserFace(t), 14, FileChooserConfig{Files: listing(src), Mode: FileModeOpen, StartDir: "/home", Filters: chooserFilters})
+	c := NewFileChooser(TextFace{Font: chooserFace(t), Px: 14}, FileChooserConfig{Files: listing(src), Mode: FileModeOpen, StartDir: "/home", Filters: chooserFilters})
 	c.navigate("/home/Documents")
 	if got := c.Dir(); got != "/home/Documents" {
 		t.Errorf("Dir = %q right after navigating", got)
@@ -492,7 +492,7 @@ func saveProbe(t *testing.T, name string) (exists bool, stats, onLoop int32) {
 	stat, statCount, onLoopCount := countedStat(release, map[string]bool{"/home/Documents/report.pdf": true})
 	files := listing(fixtureSource)
 	files.exists = stat
-	c := NewFileChooser(chooserFace(t), 14, FileChooserConfig{Files: files, Mode: FileModeSave, StartDir: "/home/Documents", Filters: chooserFilters})
+	c := NewFileChooser(TextFace{Font: chooserFace(t), Px: 14}, FileChooserConfig{Files: files, Mode: FileModeSave, StartDir: "/home/Documents", Filters: chooserFilters})
 	c.SetSaveName(name)
 	paths, ok := c.Apply()
 	if !ok || len(paths) != 1 {

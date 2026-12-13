@@ -100,12 +100,12 @@ func newDocument(font render.Font, host documentHost, open func(string) *dochelp
 	d.outlineToggle.OnToggled = func(on bool) { d.outline.SetVisible(on) }
 	d.previousPage = toolButton(previousPageIcon, "viewer-previous-page", func() { d.pageStep(-1) })
 	d.nextPage = toolButton(nextPageIcon, "viewer-next-page", func() { d.pageStep(1) })
-	d.pageEntry = widget.NewEntry(font, body, 0)
+	d.pageEntry = widget.NewEntry(widget.TextFace{Font: font, Px: body}, 0)
 	d.pageEntry.SetWidthChars(pageEntryChars, pageEntryChars)
 	d.pageEntry.SetAccessibleName(locale.T().Get("viewer-page"))
 	d.pageEntry.OnActivate = d.enterPage
 	d.typed(d.pageEntry)
-	d.pageCount = widget.NewLabel(font, body, "", 0)
+	d.pageCount = widget.NewLabel(widget.TextFace{Font: font, Px: body}, "", 0)
 	d.pageCount.AddClass(css.DimLabel)
 	search := toolButton(searchIcon, "viewer-search", func() { d.startSearch() })
 
@@ -120,7 +120,7 @@ func newDocument(font render.Font, host documentHost, open func(string) *dochelp
 	bar.Append(widget.NewSpacer(0, 0), true)
 	bar.Append(search, false)
 
-	d.searchEntry = widget.NewEntry(font, body, 0)
+	d.searchEntry = widget.NewEntry(widget.TextFace{Font: font, Px: body}, 0)
 	d.searchEntry.SetWidthChars(searchEntryChars, searchEntryChars)
 	d.searchEntry.SetPlaceholder(locale.T().Get("viewer-search-placeholder"))
 	d.searchEntry.SetAccessibleName(locale.T().Get("viewer-search"))
@@ -128,7 +128,7 @@ func newDocument(font render.Font, host documentHost, open func(string) *dochelp
 	d.searchEntry.OnActivate = func(string) { d.findNext(1) }
 	d.searchEntry.OnEscape = d.endSearch
 	d.typed(d.searchEntry)
-	d.searchStatus = widget.NewLabel(font, body, "", 0)
+	d.searchStatus = widget.NewLabel(widget.TextFace{Font: font, Px: body}, "", 0)
 	d.searchStatus.AddClass(css.DimLabel)
 	d.searchBar = widget.NewBox(widget.Row, th.Spacing, th.Padding)
 	d.searchBar.AddClass(css.Toolbar)
@@ -139,7 +139,7 @@ func newDocument(font render.Font, host documentHost, open func(string) *dochelp
 	d.searchBar.Append(toolButton(closeSearchIcon, "viewer-close-search", func() { d.endSearch() }), false)
 	d.searchBar.SetVisible(false)
 
-	d.message = widget.NewLabel(font, body, "", 0)
+	d.message = widget.NewLabel(widget.TextFace{Font: font, Px: body}, "", 0)
 	d.message.AddClass("viewer-document-message")
 	d.message.SetVisible(false)
 	d.area = newPageArea(d)
@@ -258,7 +258,7 @@ func (d *document) fillOutline() {
 	var add func(entries []dochelper.Outline, depth int)
 	add = func(entries []dochelper.Outline, depth int) {
 		for _, e := range entries {
-			title := widget.NewLabel(d.font, widgets.TextPx(styling.Body, 1), e.Title, 0)
+			title := widget.NewLabel(widget.TextFace{Font: d.font, Px: widgets.TextPx(styling.Body, 1)}, e.Title, 0)
 			title.SetEllipsize(widget.EllipsizeEnd)
 			b := widget.NewButton(title, 0, 0)
 			b.AddClass(css.Flat, "viewer-outline-entry")

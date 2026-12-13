@@ -184,7 +184,7 @@ func TestFocusKeysFollowTheFocusedWidget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := widget.NewEntry(face, 14, render.RGB(0, 0, 0))
+	entry := widget.NewEntry(widget.TextFace{Font: face, Px: 14}, render.RGB(0, 0, 0))
 	for _, rest := range []KeyboardMode{KeyboardNone, KeyboardOnDemand} {
 		if mode, ok := focusKeys(entry, rest); !ok || mode != KeyboardExclusive {
 			t.Errorf("focus on an entry (rest %v) holds %v, %v, want exclusive", rest, mode, ok)
@@ -192,7 +192,7 @@ func TestFocusKeysFollowTheFocusedWidget(t *testing.T) {
 		if mode, ok := focusKeys(nil, rest); !ok || mode != rest {
 			t.Errorf("no focus (rest %v) holds %v, %v, want the rest mode", rest, mode, ok)
 		}
-		button := widget.NewButton(widget.NewLabel(face, 14, "ok", render.RGB(0, 0, 0)), 4, 4)
+		button := widget.NewButton(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "ok", render.RGB(0, 0, 0)), 4, 4)
 		if mode, ok := focusKeys(button, rest); ok {
 			t.Errorf("focus on a button (rest %v) changes the keyboard to %v, want it left alone", rest, mode)
 		}
@@ -206,7 +206,7 @@ func TestSetFocusSettlesTheKeyboard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := widget.NewEntry(face, 14, render.RGB(0, 0, 0))
+	entry := widget.NewEntry(widget.TextFace{Font: face, Px: 14}, render.RGB(0, 0, 0))
 	refused := errors.New("refused")
 	var focused, settled []widget.Widget
 	var refuse error
@@ -312,11 +312,11 @@ func TestAClickAwayPopoverHoldsTheKeysOnlyForAnInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := clickAwayKeys(widget.NewEntry(face, 14, render.RGB(0, 0, 0))); got != KeyboardExclusive {
+	if got := clickAwayKeys(widget.NewEntry(widget.TextFace{Font: face, Px: 14}, render.RGB(0, 0, 0))); got != KeyboardExclusive {
 		t.Errorf("a press onto an entry holds %v, want exclusive", got)
 	}
 	for name, w := range map[string]widget.Widget{
-		"a button":  widget.NewButton(widget.NewLabel(face, 14, "ok", render.RGB(0, 0, 0)), 4, 4),
+		"a button":  widget.NewButton(widget.NewLabel(widget.TextFace{Font: face, Px: 14}, "ok", render.RGB(0, 0, 0)), 4, 4),
 		"a box":     widget.NewBox(widget.Row, 0, 0),
 		"no widget": nil,
 	} {

@@ -60,13 +60,13 @@ type Field struct {
 func NewField(face render.Font, label string, control Widget) *Field {
 	face = requireFace("widget.NewField", face)
 	f := &Field{box: NewBox(Column, 12, 0), content: NewBox(Column, 6, 0), control: control}
-	f.title = NewLabel(face, fieldTextSize, label, 0)
+	f.title = NewLabel(TextFace{Font: face, Px: fieldTextSize}, label, 0)
 	f.title.AddClass("title")
 	f.title.SetWrap(true)
-	f.desc = NewLabel(face, fieldTextSize, "", 0)
+	f.desc = NewLabel(TextFace{Font: face, Px: fieldTextSize}, "", 0)
 	f.desc.AddClass("description")
 	f.desc.SetWrap(true)
-	f.err = NewLabel(face, fieldTextSize, "", 0)
+	f.err = NewLabel(TextFace{Font: face, Px: fieldTextSize}, "", 0)
 	f.err.AddClass(css.Error)
 	f.err.SetWrap(true)
 	f.bps.add(Breakpoint{Min: fieldResponsiveMin, Apply: func() { f.setWide(true) }, Unapply: func() { f.setWide(false) }})
@@ -203,9 +203,9 @@ type FieldSet struct {
 func NewFieldSet(face render.Font, legend string) *FieldSet {
 	face = requireFace("widget.NewFieldSet", face)
 	s := &FieldSet{box: NewBox(Column, 8, 0), fields: NewFieldGroup()}
-	title := NewLabel(face, 16, legend, 0)
+	title := NewLabel(TextFace{Font: face, Px: 16}, legend, 0)
 	title.AddClass("legend")
-	s.desc = NewLabel(face, fieldTextSize, "", 0)
+	s.desc = NewLabel(TextFace{Font: face, Px: fieldTextSize}, "", 0)
 	s.desc.AddClass("description")
 	s.desc.SetWrap(true)
 	s.fields.SetPadding(render.Insets{Top: 16})

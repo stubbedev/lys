@@ -20,7 +20,7 @@ func entryFace(tb testing.TB) *render.Typeface {
 
 func TestEntryEditing(t *testing.T) {
 	newEntry := func() *Entry {
-		e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 		e.SetText("abc")
 		return e
 	}
@@ -106,7 +106,7 @@ func TestEntryEditing(t *testing.T) {
 	})
 
 	t.Run("insert works on an empty entry and with multibyte runes", func(t *testing.T) {
-		e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 		e.Insert("héllo")
 		if e.Text() != "héllo" {
 			t.Errorf("text = %q", e.Text())
@@ -121,7 +121,7 @@ func TestEntryMeasurePaint(t *testing.T) {
 	face := entryFace(t)
 
 	t.Run("placeholder gives an empty entry width", func(t *testing.T) {
-		e := NewEntry(face, 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 		e.SetPlaceholder("type here")
 		got := SizeWithin(e, Size{W: 500, H: 100})
 		if got.W <= 0 {
@@ -130,7 +130,7 @@ func TestEntryMeasurePaint(t *testing.T) {
 	})
 
 	t.Run("empty entry without placeholder wants only padding", func(t *testing.T) {
-		e := NewEntry(face, 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 		got := SizeWithin(e, Size{W: 500, H: 100})
 		if want := entryPad.Left + entryPad.Right; got.W != want {
 			t.Errorf("empty entry width = %d, want the padding %d", got.W, want)
@@ -138,7 +138,7 @@ func TestEntryMeasurePaint(t *testing.T) {
 	})
 
 	t.Run("painting an empty entry shows no text ink beyond the cursor", func(t *testing.T) {
-		e := NewEntry(face, 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(255, 255, 255))
 		SizeWithin(e, Size{W: 500, H: 100})
 		e.Arrange(render.Rect{X: 0, Y: 0, W: 200, H: 28})
 		cv := render.New(make([]byte, render.Stride(200)*28), render.Stride(200), 200, 28)
@@ -437,10 +437,10 @@ func TestScroll(t *testing.T) {
 		// Regression for the showcase: the scroll's unbounded natural
 		// width pushed the row's second column off the window.
 		face := entryFace(t)
-		lbl := NewLabel(face, 12, "side", render.RGB(255, 255, 255))
+		lbl := NewLabel(TextFace{Font: face, Px: 12}, "side", render.RGB(255, 255, 255))
 		list := NewBox(Column, 0, 0)
 		for range 24 {
-			list.Append(NewLabel(face, 12, "server-01.example", render.RGB(255, 255, 255)), false)
+			list.Append(NewLabel(TextFace{Font: face, Px: 12}, "server-01.example", render.RGB(255, 255, 255)), false)
 		}
 		row := NewBox(Row, 20, 0).
 			Append(NewBox(Column, 8, 0).Append(lbl, false), true).

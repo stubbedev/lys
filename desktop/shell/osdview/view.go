@@ -135,7 +135,7 @@ func (v *View) icon() *widget.Icon {
 }
 
 func (v *View) label(class string) *widget.Label {
-	l := widget.NewLabel(v.font, widgets.TextPx(styling.Body, v.scale), "", 0)
+	l := widget.NewLabel(widget.TextFace{Font: v.font, Px: widgets.TextPx(styling.Body, v.scale)}, "", 0)
 	l.AddClass(class)
 	l.SetVAlign(widget.AlignCenter)
 	return l

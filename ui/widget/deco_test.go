@@ -12,7 +12,7 @@ import (
 // keeps the text color.
 func TestCaretColor(t *testing.T) {
 	loadCSS(t, `entry { caret-color: #112233; }`)
-	e := NewEntry(testFace(t), 13, 0)
+	e := NewEntry(TextFace{Font: testFace(t), Px: 13}, 0)
 	arrangeTree(t, e, 100, 30)
 	v := e.style(e)
 	if !v.Has(style.PropCaretColor) || v.CaretColor != render.RGB(0x11, 0x22, 0x33) {
@@ -31,7 +31,7 @@ func TestLabelTextDecoration(t *testing.T) {
 	face := testFace(t)
 	paint := func(css string) []byte {
 		loadCSS(t, css)
-		l := NewLabel(face, 13, "link", 0)
+		l := NewLabel(TextFace{Font: face, Px: 13}, "link", 0)
 		host := NewBox(Column, 0, 0)
 		host.Append(l, false)
 		data := make([]byte, render.Stride(80)*30)

@@ -50,8 +50,8 @@ func NewMediaRow(font render.Font, onPlayPause, onNext func()) *MediaRow {
 	px := widgets.TextPx(styling.Body, 1)
 	m := &MediaRow{
 		art:      widget.NewFileImage(""),
-		Title:    widget.NewLabel(font, px, "", 0),
-		Artist:   widget.NewLabel(font, px, "", 0),
+		Title:    widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0),
+		Artist:   widget.NewLabel(widget.TextFace{Font: font, Px: px}, "", 0),
 		playIcon: widget.NewThemeIcon(playIcon, mediaControlPx),
 	}
 	m.art.AddClass("lock-media-art")
@@ -131,7 +131,7 @@ func NewBatteryChip(font render.Font, chargingIcon string) *BatteryChip {
 	th := widget.Current()
 	b := &BatteryChip{
 		Charging: widget.NewThemeIcon(chargingIcon, batteryIconPx),
-		Label:    widget.NewLabel(font, widgets.TextPx(styling.Body, 1), "", 0),
+		Label:    widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Body, 1)}, "", 0),
 	}
 	b.Charging.SetIconState(string(config.BatteryCharging))
 	b.Charging.SetAccessibleName(i18n.T("lock-battery-charging"))
@@ -156,7 +156,7 @@ func (b *BatteryChip) Set(l BatteryLevel, present bool) {
 
 // SwitchUserButton is the lock screen's footer offering another account.
 func SwitchUserButton(font render.Font, onClick func()) *widget.Button {
-	label := widget.NewLabel(font, widgets.TextPx(styling.Body, 1), i18n.T("lock-switch-user"), 0)
+	label := widget.NewLabel(widget.TextFace{Font: font, Px: widgets.TextPx(styling.Body, 1)}, i18n.T("lock-switch-user"), 0)
 	b := widget.NewButton(label, 0, 0)
 	b.AddClass("lock-switch-user", css.Pill, css.Ghost)
 	b.SetCursorName("pointer")

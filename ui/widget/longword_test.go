@@ -16,11 +16,11 @@ var longWord = "/home/user/Pictures/" + strings.Repeat("Screenshot_2026-10-25_16
 // path ran past its card, unwrapped and unellipsized.
 func TestWrappingLabelsBreakAnOverlongWord(t *testing.T) {
 	face := goldenFace(t)
-	plain := NewLabel(face, 14, longWord, 0xff000000)
+	plain := NewLabel(TextFace{Font: face, Px: 14}, longWord, 0xff000000)
 	plain.SetWrap(true)
 	plain.SetEllipsize(EllipsizeEnd)
 	plain.SetMaxLines(2)
-	rich := NewRichLabel(face, 14, longWord, 0xff000000)
+	rich := NewRichLabel(TextFace{Font: face, Px: 14}, longWord, 0xff000000)
 	rich.SetWrap(true)
 	rich.SetEllipsize(EllipsizeEnd)
 	rich.SetMaxLines(2)
@@ -56,7 +56,7 @@ func TestWrappingLabelsBreakAnOverlongWord(t *testing.T) {
 // where that line starts: the merge took the second line's end, minus
 // the spaces wrapping drops, so it showed "r five six" after "one two".
 func TestRichLabelLastLineStartsWhereItShould(t *testing.T) {
-	l := NewRichLabel(goldenFace(t), 14, "one two three four five six seven eight nine ten eleven", 0)
+	l := NewRichLabel(TextFace{Font: goldenFace(t), Px: 14}, "one two three four five six seven eight nine ten eleven", 0)
 	l.SetWrap(true)
 	l.SetEllipsize(EllipsizeEnd)
 	l.SetMaxLines(2)

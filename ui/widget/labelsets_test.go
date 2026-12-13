@@ -16,7 +16,7 @@ func TestASegmentedChoiceSetsItsLabelsOnce(t *testing.T) {
 	labels := []string{"Off", "On demand", "Always"}
 	const selected = 2
 
-	drop := NewDropdown(face, 14, nil, -1)
+	drop := NewDropdown(TextFace{Font: face, Px: 14}, nil, -1)
 	fill := func(labels []string) {
 		drop.SetItems(labels, -1)
 		drop.SetSelected(selected)
@@ -26,7 +26,7 @@ func TestASegmentedChoiceSetsItsLabelsOnce(t *testing.T) {
 	// The segments, built over the same labels, keep the dropdown hidden.
 	segments := NewToggleGroup()
 	for _, l := range labels {
-		segments.Append(NewLabel(face, 14, l, 0))
+		segments.Append(NewLabel(TextFace{Font: face, Px: 14}, l, 0))
 	}
 	drop.SetVisible(false)
 	fill(labels)
@@ -57,7 +57,7 @@ func TestASegmentedChoiceSetsItsLabelsOnce(t *testing.T) {
 // the one asked for and leaves the rows themselves alone.
 func TestRepeatedRowsKeepTheSelectedRow(t *testing.T) {
 	face := goldenFace(t)
-	d := NewDropdown(face, 14, []string{"a", "b", "c"}, 1)
+	d := NewDropdown(TextFace{Font: face, Px: 14}, []string{"a", "b", "c"}, 1)
 
 	d.SetItems([]string{"a", "b", "c"}, 2)
 	if got := d.Selected(); got != 2 {

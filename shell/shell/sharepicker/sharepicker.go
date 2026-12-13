@@ -637,7 +637,7 @@ func (p *Picker) build(toplevels []sharepreview.Toplevel, sources Sources, read 
 
 // label is a line at the body size, scaled.
 func (p *Picker) label(text string) *widget.Label {
-	return widget.NewLabel(p.d.Font, widgets.TextPx(styling.Body, p.scale), text, 0)
+	return widget.NewLabel(widget.TextFace{Font: p.d.Font, Px: widgets.TextPx(styling.Body, p.scale)}, text, 0)
 }
 
 // page is a notebook page: the content in a .share-picker-page scroll

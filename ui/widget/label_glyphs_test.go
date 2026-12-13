@@ -23,7 +23,7 @@ func TestPaintGlyphsDrawsOnlyTheGlyphsInOneColorShifted(t *testing.T) {
 	const w, h = 240, 80
 	loadCSS(t, "label { color: red; text-shadow: 0 0 6px blue; text-decoration: underline; background-color: green; }"+
 		"label::first-letter { color: yellow; }")
-	label := NewLabel(face, 24, "Glyphs", 0)
+	label := NewLabel(TextFace{Font: face, Px: 24}, "Glyphs", 0)
 	SizeWithin(label, Size{W: w, H: h})
 	label.Arrange(render.Rect{X: 100, Y: 50, W: 120, H: 40})
 
@@ -54,7 +54,7 @@ func TestPaintGlyphsDrawsOnlyTheGlyphsInOneColorShifted(t *testing.T) {
 }
 
 func TestPaintGlyphsOfAnEmptyLabelDrawsNothing(t *testing.T) {
-	label := NewLabel(goldenFace(t), 24, "", 0)
+	label := NewLabel(TextFace{Font: goldenFace(t), Px: 24}, "", 0)
 	SizeWithin(label, Size{W: 100, H: 40})
 	label.Arrange(render.Rect{W: 100, H: 40})
 	pix := make([]byte, render.Stride(100)*40)

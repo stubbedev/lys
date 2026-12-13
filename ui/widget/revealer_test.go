@@ -470,9 +470,9 @@ func TestRevealerCollapseLeavesOtherTransitionsTheirSlot(t *testing.T) {
 // Tab skips a hidden revealer's content and reaches a shown one's.
 func TestHiddenRevealerContentTakesNoFocus(t *testing.T) {
 	face := goldenFace(t)
-	before := NewButton(NewLabel(face, 14, "before", 0), 4, 4)
-	inner := NewButton(NewLabel(face, 14, "inner", 0), 4, 4)
-	after := NewButton(NewLabel(face, 14, "after", 0), 4, 4)
+	before := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "before", 0), 4, 4)
+	inner := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "inner", 0), 4, 4)
+	after := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "after", 0), 4, 4)
 	rv := NewRevealer(inner)
 	root := NewBox(Column, 0, 0).Append(before, false).Append(rv, false).Append(after, false)
 	arrangeStill(t, root, 200, 200)
@@ -1102,7 +1102,7 @@ func TestANestedRevealerStartedLaterTrailsByAFrame(t *testing.T) {
 // Laid out, it is styled once and bounded.
 func TestARevealerShownBeforeItsFirstLayoutStylesNothingYet(t *testing.T) {
 	face := entryFace(t)
-	r := NewRevealer(NewLabel(face, 14, "shown", 0))
+	r := NewRevealer(NewLabel(TextFace{Font: face, Px: 14}, "shown", 0))
 	part := NewBox(Row, 0, 0).Append(r, false)
 	SetParents(part, r)
 	r.SetDuration(0)

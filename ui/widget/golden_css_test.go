@@ -26,7 +26,7 @@ func TestGoldenCSSButtonProperties(t *testing.T) {
 	face := goldenFace(t)
 	// background-color, border-radius, padding, border-width,
 	// border-color in one rule on one consumer.
-	btn := NewButton(NewLabel(face, 14, "Save", render.RGB(0xff, 0xff, 0xff)), 10, 6)
+	btn := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Save", render.RGB(0xff, 0xff, 0xff)), 10, 6)
 	btn.AddClass("primary")
 	cssShot(t, `
 		.primary {
@@ -45,9 +45,9 @@ func TestGoldenCSSColorAndInheritance(t *testing.T) {
 	th := DarkTheme()
 	// color on a label directly, and color inherited from a styled box
 	// into a zero-color label — the inheritance half of the set.
-	direct := NewLabel(face, 14, "direct color", 0)
+	direct := NewLabel(TextFace{Font: face, Px: 14}, "direct color", 0)
 	inherited := NewBox(Column, 8, 8)
-	inherited.Append(NewLabel(face, 14, "inherited", 0), false)
+	inherited.Append(NewLabel(TextFace{Font: face, Px: 14}, "inherited", 0), false)
 	cssShot(t, `label { color: #e05561; }`, direct, "css-label-color", goldenTheme(th))
 	cssShot(t, `box { color: #3fb68b; }`, inherited, "css-label-color-inherited", goldenTheme(th))
 }
@@ -55,7 +55,7 @@ func TestGoldenCSSColorAndInheritance(t *testing.T) {
 func TestGoldenCSSFontSize(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	lbl := NewLabel(face, 12, "sized by the sheet", th.Text)
+	lbl := NewLabel(TextFace{Font: face, Px: 12}, "sized by the sheet", th.Text)
 	cssShot(t, `label { font-size: 20; }`, lbl, "css-label-font-size", goldenTheme(th))
 }
 
@@ -65,7 +65,7 @@ func TestGoldenCSSFontSize(t *testing.T) {
 func TestGoldenCSSPseudoElements(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	lbl := NewLabel(face, 14, "tagged", th.Text)
+	lbl := NewLabel(TextFace{Font: face, Px: 14}, "tagged", th.Text)
 	lbl.AddClass("tag")
 	cssShot(t, `
 		.tag::before { content: "» "; color: #e05561; }
@@ -101,7 +101,7 @@ func TestGoldenCSSFontFamily(t *testing.T) {
 	resolverCalls := installFixtureResolver(t)
 	// Cantarell covers no Hebrew: without the sheet the label is
 	// .notdef boxes; with font-family the resolver's face shapes it.
-	lbl := NewLabel(face, 20, "אבג home", render.RGB(0xff, 0xff, 0xff))
+	lbl := NewLabel(TextFace{Font: face, Px: 20}, "אבג home", render.RGB(0xff, 0xff, 0xff))
 	loadCSS(t, `label { font-family: "hebrew"; }`)
 	NewGolden(t, lbl, "css-label-font-family")
 	if len(*resolverCalls) == 0 || (*resolverCalls)[0] != "hebrew/0" {
@@ -112,7 +112,7 @@ func TestGoldenCSSFontFamily(t *testing.T) {
 func TestGoldenCSSFontWeight(t *testing.T) {
 	face := goldenFace(t)
 	resolverCalls := installFixtureResolver(t)
-	lbl := NewLabel(face, 20, "אבג home", render.RGB(0xff, 0xff, 0xff))
+	lbl := NewLabel(TextFace{Font: face, Px: 20}, "אבג home", render.RGB(0xff, 0xff, 0xff))
 	loadCSS(t, `label { font-weight: bold; }`)
 	NewGolden(t, lbl, "css-label-font-weight")
 	// No font-family in the cascade: the weight applies to the label's
@@ -128,7 +128,7 @@ func TestGoldenCSSEntryMinAndBorder(t *testing.T) {
 	// min-width floors the field well past its natural size, and the
 	// border-width/border-color ring strokes it; background-color
 	// fills between.
-	entry := NewEntry(face, 14, render.RGB(0xff, 0xff, 0xff))
+	entry := NewEntry(TextFace{Font: face, Px: 14}, render.RGB(0xff, 0xff, 0xff))
 	entry.SetText("typed")
 	cssShot(t, `
 		entry {
@@ -143,7 +143,7 @@ func TestGoldenCSSEntryMinAndBorder(t *testing.T) {
 
 func TestGoldenCSSTextAreaBackground(t *testing.T) {
 	face := goldenFace(t)
-	area := NewTextArea(face, 13, render.RGB(0xff, 0xff, 0xff))
+	area := NewTextArea(TextFace{Font: face, Px: 13}, render.RGB(0xff, 0xff, 0xff))
 	area.SetText("styled area\nsecond line")
 	cssShot(t, `textview { background-color: #123456; }`, area, "css-textarea-background")
 }
@@ -152,7 +152,7 @@ func TestGoldenCSSMediaQuery(t *testing.T) {
 	face := goldenFace(t)
 	SetMediaViewport(640, 480)
 	t.Cleanup(func() { SetMediaViewport(0, 0) })
-	btn := NewButton(NewLabel(face, 14, "responsive", render.RGB(0xff, 0xff, 0xff)), 10, 6)
+	btn := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "responsive", render.RGB(0xff, 0xff, 0xff)), 10, 6)
 	cssShot(t, `
 		@media (min-width: 500px) {
 			button { background-color: #4488cc; }
@@ -307,7 +307,7 @@ func TestGoldenCSSDialogCard(t *testing.T) {
 	face := goldenFace(t)
 	// The app-level surfaces name their card; dialog styles the
 	// elevation's shadow, plate, and radius.
-	card := NewElevation(NewLabel(face, 14, "dialog body", render.RGB(0xff, 0xff, 0xff))).
+	card := NewElevation(NewLabel(TextFace{Font: face, Px: 14}, "dialog body", render.RGB(0xff, 0xff, 0xff))).
 		WithRadius(6).
 		WithPlate(DarkTheme().Surface)
 	card.SetElement("dialog")

@@ -8,7 +8,7 @@ import "testing"
 // focus commits.
 func TestEditableLabel(t *testing.T) {
 	face := chromeFace(t)
-	l := NewEditableLabel(face, 14, DarkTheme().Text, "Title")
+	l := NewEditableLabel(TextFace{Font: face, Px: 14}, DarkTheme().Text, "Title")
 	var changes []string
 	l.OnChanged = func(s string) { changes = append(changes, s) }
 	l.InsertRune('x')
@@ -57,8 +57,8 @@ func TestEditableLabel(t *testing.T) {
 func TestGoldenEditableLabel(t *testing.T) {
 	face := goldenFace(t)
 	th := DarkTheme()
-	rest := NewEditableLabel(face, 14, th.Text, "Resting")
-	edit := NewEditableLabel(face, 14, th.Text, "Editing")
+	rest := NewEditableLabel(TextFace{Font: face, Px: 14}, th.Text, "Resting")
+	edit := NewEditableLabel(TextFace{Font: face, Px: 14}, th.Text, "Editing")
 	edit.StartEditing()
 	col := NewBox(Column, 8, 0)
 	col.Append(rest, false)

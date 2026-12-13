@@ -245,7 +245,7 @@ func (p *windowPreview) build(windows []previewWindow, actions previewActions, s
 		picture.AddClass("window-preview-thumbnail")
 		cell.Append(picture, true)
 		face, textPx := dropdownFont(p.ctx)
-		title := widget.NewLabel(face, textPx, w.title, 0)
+		title := widget.NewLabel(widget.TextFace{Font: face, Px: textPx}, w.title, 0)
 		title.SetEllipsize(widget.EllipsizeEnd)
 		caption := widget.NewBox(widget.Row, 4, 0)
 		icon := widget.NewThemeIconFallback(p.iconOf(w.appID), px(16))

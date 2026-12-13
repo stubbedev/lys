@@ -171,7 +171,7 @@ func (b *launcherBindings) keyRecorder(d config.LauncherBinding) (widget.Widget,
 
 // mousePick picks an action's first pointer binding from the buttons.
 func (b *launcherBindings) mousePick(d config.LauncherBinding) (widget.Widget, func(first string)) {
-	pick := widget.NewDropdown(b.k.face, b.k.textPx(), launcherMouseLabels(launcherMouseTokens), 0)
+	pick := widget.NewDropdown(widget.TextFace{Font: b.k.face, Px: b.k.textPx()}, launcherMouseLabels(launcherMouseTokens), 0)
 	pick.SetAccessibleName(launcherActionLabel(d.Action))
 	syncing := false
 	pick.OnSelect = func(i int) {

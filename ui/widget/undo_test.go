@@ -24,7 +24,7 @@ func (c *testClock) advance(d time.Duration) { c.at = c.at.Add(d) }
 func TestEntryUndo(t *testing.T) {
 	newUndoEntry := func(t *testing.T, c *testClock) *Entry {
 		t.Helper()
-		e := NewEntry(entryFace(t), 14, render.RGB(255, 255, 255))
+		e := NewEntry(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 		t.Cleanup(Host(e, anim.NewClock(c.Now)))
 		return e
 	}
@@ -245,7 +245,7 @@ func TestEntryUndo(t *testing.T) {
 func TestTextAreaUndo(t *testing.T) {
 	newUndoArea := func(t *testing.T, c *testClock, s string) *TextArea {
 		t.Helper()
-		ta := NewTextArea(entryFace(t), 14, render.RGB(255, 255, 255))
+		ta := NewTextArea(TextFace{Font: entryFace(t), Px: 14}, render.RGB(255, 255, 255))
 		t.Cleanup(Host(ta, anim.NewClock(c.Now)))
 		ta.SetText(s)
 		return ta

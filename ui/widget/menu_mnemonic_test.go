@@ -14,7 +14,7 @@ import (
 // Debug log, and unclaimed rows auto-resolve the first label letter no
 // earlier row took.
 func TestMenuMnemonicResolution(t *testing.T) {
-	m := NewMenu(entryFace(t), 14,
+	m := NewMenu(TextFace{Font: entryFace(t), Px: 14},
 		MenuItem{Label: "Save", Mnemonic: 'v'},             // explicit 'v'
 		MenuItem{Label: "Save as", OnClick: func() {}},     // auto: 's' taken? no - first 's'
 		MenuItem{Label: "Save a copy", OnClick: func() {}}, // auto: s,a(?) conflicts...
@@ -41,7 +41,7 @@ func TestMenuMnemonicResolution(t *testing.T) {
 
 	// The dropped duplicate logs Debug, naming the letter and the row.
 	logs := captureLog(t, slog.LevelDebug)
-	NewMenu(entryFace(t), 14,
+	NewMenu(TextFace{Font: entryFace(t), Px: 14},
 		MenuItem{Label: "Rename", Mnemonic: 'r'},
 		MenuItem{Label: "Reverse", Mnemonic: 'r'},
 	)
@@ -58,7 +58,7 @@ func TestMenuMnemonicActivation(t *testing.T) {
 	fired := 0
 	submenu := 0
 	dismissed := 0
-	m := NewMenu(entryFace(t), 14,
+	m := NewMenu(TextFace{Font: entryFace(t), Px: 14},
 		MenuItem{Label: "Alpha", OnClick: func() { fired++ }},
 		MenuItem{Label: "Beta", Mnemonic: 'b', OnClick: func() { fired++ }},
 		MenuItem{Label: "Gamma", Items: []MenuItem{{Label: "Nested", Mnemonic: 'n', OnClick: func() { fired++ }}}},
@@ -110,7 +110,7 @@ func TestMenuMnemonicActivation(t *testing.T) {
 
 	// The nested submenu's own mnemonics activate through the same
 	// walk: a child popup's menu consumes its letters.
-	nested := NewMenu(entryFace(t), 14, m.items[2].Items...)
+	nested := NewMenu(TextFace{Font: entryFace(t), Px: 14}, m.items[2].Items...)
 	nested.OnDismiss = func() {}
 	if !nested.RawKey(0, ModAlt, xkb.Keysym('n')) {
 		t.Error("the nested mnemonic was not consumed")
@@ -125,7 +125,7 @@ func TestMenuMnemonicActivation(t *testing.T) {
 // the content's other widgets.
 func TestActivateMnemonicWalksTheTree(t *testing.T) {
 	fired := 0
-	menu := NewMenu(entryFace(t), 14,
+	menu := NewMenu(TextFace{Font: entryFace(t), Px: 14},
 		MenuItem{Label: "Open", Mnemonic: 'o', OnClick: func() { fired++ }},
 	)
 	menu.OnDismiss = func() {}
@@ -147,7 +147,7 @@ func TestActivateMnemonicWalksTheTree(t *testing.T) {
 // the Alt-letters work either way.
 func TestMenuMnemonicsShowOnAlt(t *testing.T) {
 	fired := 0
-	m := NewMenu(goldenFace(t), 14, MenuItem{Label: "Open", OnClick: func() { fired++ }})
+	m := NewMenu(TextFace{Font: goldenFace(t), Px: 14}, MenuItem{Label: "Open", OnClick: func() { fired++ }})
 	if m.showMnemonics {
 		t.Fatal("a fresh menu shows its mnemonics")
 	}

@@ -32,7 +32,7 @@ func newBarStage(t *testing.T, ease time.Duration, tweak func(*config.Config)) *
 	}
 	ctx := styledContext(t, cfg)
 	b := buildRootOnHeadlessLoop(ctx, config.BarLayout{Monitor: "*"}, "DP-1")
-	b.Start().Append(widget.NewLabel(ctx.Font, 14, "12:00", 0), false)
+	b.Start().Append(widget.NewLabel(widget.TextFace{Font: ctx.Font, Px: 14}, "12:00", 0), false)
 	s := &barStage{w: &barWindow{bar: b}, ease: ease}
 	s.w.startSlide(dockview.Motion(cfg))
 	s.w.hide = &autoHide{mode: config.AutoHideAlways, apply: s.w.slide.apply, hovered: true}

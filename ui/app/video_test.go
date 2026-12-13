@@ -328,7 +328,7 @@ func showVideo(t *testing.T, c *videoCompositor, full bool) (*app.Application, *
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := widget.NewVideo(face, 13, stream)
+	v := widget.NewVideo(widget.TextFace{Font: face, Px: 13}, stream)
 	v.SetAutoplay(true)
 	if _, err := a.NewWindow(app.WindowConfig{Title: "video", Width: fakeSurfaceW, Height: fakeSurfaceH, Root: v}); err != nil {
 		t.Fatal(err)

@@ -302,7 +302,7 @@ func (e *Editor) toolbar() widget.Widget {
 	e.redo.SetEnabled(false)
 	bar.Append(e.undo, false)
 	bar.Append(e.redo, false)
-	e.status = widget.NewLabel(e.d.Font, e.d.Px, "", 0)
+	e.status = widget.NewLabel(widget.TextFace{Font: e.d.Font, Px: e.d.Px}, "", 0)
 	e.status.SetEllipsize(widget.EllipsizeEnd)
 	e.status.SetAlignment(render.AlignEnd)
 	bar.Append(e.status, true)

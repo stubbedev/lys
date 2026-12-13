@@ -357,7 +357,7 @@ func specialsByLabel(s slot, specials []string) slot {
 }
 
 func newChoiceEditor(k *kit, s slot, spec choiceSpec) *choiceEditor {
-	c := &choiceEditor{Box: gapBox(widget.Row), k: k, slot: s, spec: spec, combo: widget.NewComboboxEntry(k.face, k.textPx()), unknown: k.unknownBadge()}
+	c := &choiceEditor{Box: gapBox(widget.Row), k: k, slot: s, spec: spec, combo: widget.NewComboboxEntry(widget.TextFace{Font: k.face, Px: k.textPx()}), unknown: k.unknownBadge()}
 	c.combo.Entry().SetTextWidth(widget.GTKTextWidth)
 	c.combo.SetSearchPlaceholder(locale.T().Get("settings-choice-search"))
 	c.combo.OnPick = c.pick
@@ -753,7 +753,7 @@ type formatPreview struct {
 func (k *kit) formatPreview() *formatPreview {
 	p := &formatPreview{Box: widget.NewBox(widget.Column, 0, 0), sample: k.label("", "format-preview", css.Caption, css.DimLabel), invalid: k.inlineState()}
 	p.sample.SetEllipsize(widget.EllipsizeEnd)
-	p.styled = widget.NewRichLabel(k.face, k.textPx(), "", 0)
+	p.styled = widget.NewRichLabel(widget.TextFace{Font: k.face, Px: k.textPx()}, "", 0)
 	p.styled.AddClass("format-preview", css.Caption, css.DimLabel)
 	p.styled.SetVisible(false)
 	p.Append(p.sample, false)

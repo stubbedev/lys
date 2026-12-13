@@ -215,11 +215,11 @@ func newFixture(t *testing.T) *fixture {
 
 	face := faceOf(t)
 	f := &fixture{bus: bus, name: name, face: face}
-	f.btn = widget.NewButton(widget.NewLabel(face, 13, "press me", render.RGB(0, 0, 0)), 8, 4)
+	f.btn = widget.NewButton(widget.NewLabel(widget.TextFace{Font: face, Px: 13}, "press me", render.RGB(0, 0, 0)), 8, 4)
 	f.sw = widget.NewSwitch(false)
-	f.entry = widget.NewEntry(face, 13, render.RGB(0, 0, 0))
+	f.entry = widget.NewEntry(widget.TextFace{Font: face, Px: 13}, render.RGB(0, 0, 0))
 	f.entry.SetText("hello")
-	f.label = widget.NewLabel(face, 13, "just a label", render.RGB(0, 0, 0))
+	f.label = widget.NewLabel(widget.TextFace{Font: face, Px: 13}, "just a label", render.RGB(0, 0, 0))
 	f.slider = widget.NewSlider(0, 100, 5, 40)
 	f.box = widget.NewBox(widget.Column, 8, 8)
 	// The button expands, so the bounds-change pass has a widget whose
@@ -753,7 +753,7 @@ func TestEvents(t *testing.T) {
 	})
 
 	t.Run("tree updates fire ChildrenChanged", func(t *testing.T) {
-		added := widget.NewLabel(f.face, 13, "added", render.RGB(0, 0, 0))
+		added := widget.NewLabel(widget.TextFace{Font: f.face, Px: 13}, "added", render.RGB(0, 0, 0))
 		f.scene.Invoke(func() { f.box.Append(added, false) })
 		f.scene.Invoke(func() { arrange(t, f.root, 300, 400) })
 		f.br.Refresh()
@@ -909,7 +909,7 @@ func serveLabel(t *testing.T, scene *countingScene, emit func(event) error) (*Br
 func serveLabelOn(t *testing.T, scene *countingScene, emit func(event) error) (*Bridge, *widget.Label, string) {
 	t.Helper()
 	a11y := dbustest.Start(t)
-	lbl := widget.NewLabel(faceOf(t), 13, "before", render.RGB(0, 0, 0))
+	lbl := widget.NewLabel(widget.TextFace{Font: faceOf(t), Px: 13}, "before", render.RGB(0, 0, 0))
 	root := widget.NewBox(widget.Column, 0, 0)
 	root.Append(lbl, false)
 	arrange(t, root, 300, 100)
@@ -1050,7 +1050,7 @@ func labelRows(t *testing.T, scene *countingScene, rows, n int) {
 	for range rows {
 		row := widget.NewBox(widget.Row, 0, 0)
 		for range n {
-			row.Append(widget.NewLabel(faceOf(t), 13, "unchanged", render.RGB(0, 0, 0)), false)
+			row.Append(widget.NewLabel(widget.TextFace{Font: faceOf(t), Px: 13}, "unchanged", render.RGB(0, 0, 0)), false)
 		}
 		root.Append(row, false)
 	}
@@ -1137,7 +1137,7 @@ func TestAChildAddedOrRemovedReplacesItsParent(t *testing.T) {
 	br.Refresh()
 	root := scene.roots[0].(*widget.Box)
 	rootID := idOf(t, br, root)
-	kid := widget.NewLabel(faceOf(t), 13, "new", render.RGB(0, 0, 0))
+	kid := widget.NewLabel(widget.TextFace{Font: faceOf(t), Px: 13}, "new", render.RGB(0, 0, 0))
 	root.Append(kid, false)
 	arrange(t, root, 3000, 3000)
 	br.Refresh()
@@ -1201,7 +1201,7 @@ func TestRemovedWidgetsLeaveNothingBehind(t *testing.T) {
 	live := len(br.ids)
 	var last int32
 	for i := range 50 {
-		kid := widget.NewLabel(faceOf(t), 13, "churn", render.RGB(0, 0, 0))
+		kid := widget.NewLabel(widget.TextFace{Font: faceOf(t), Px: 13}, "churn", render.RGB(0, 0, 0))
 		root.Append(kid, false)
 		br.Refresh()
 		last = idOf(t, br, kid)

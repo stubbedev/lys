@@ -147,7 +147,7 @@ func (p *livePanel) read() panelReadings {
 // label builds the panel's labels at the dropdown's text size; their
 // classes ink and size them, so no color is set here.
 func (p *livePanel) label(text string) *widget.Label {
-	return widget.NewLabel(p.font, p.px, text, 0)
+	return widget.NewLabel(widget.TextFace{Font: p.font, Px: p.px}, text, 0)
 }
 
 // dashboardCard is a panel section's card: lys-ui's card, padded and

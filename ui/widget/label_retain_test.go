@@ -17,7 +17,7 @@ func TestAScrolledLabelKeepsItsShapedLine(t *testing.T) {
 	col := NewBox(Column, 0, 0)
 	labels := make([]*Label, 0, 60)
 	for i := range 60 {
-		l := NewLabel(face, 14, fmt.Sprintf("row %d of the page", i), 0)
+		l := NewLabel(TextFace{Font: face, Px: 14}, fmt.Sprintf("row %d of the page", i), 0)
 		labels = append(labels, l)
 		col.Append(l, false)
 	}
@@ -45,7 +45,7 @@ func TestAScrolledLabelKeepsItsShapedLine(t *testing.T) {
 	}
 	// The same text at the same face and size is one shaped line, however
 	// many rows show it: the cache, not the widget, holds it.
-	same := NewLabel(face, 14, "row 2 of the page", 0)
+	same := NewLabel(TextFace{Font: face, Px: 14}, "row 2 of the page", 0)
 	col.Append(same, false)
 	SizeWithin(sc, Size{W: 400, H: 200})
 	if same.run() != shaped {
