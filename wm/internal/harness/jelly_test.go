@@ -16,7 +16,7 @@ func TestAMorphingWindowReusesItsTargetUntilItOutgrowsTheRoom(t *testing.T) {
 		d := time.Second
 		off, on := false, true
 		morph := anim.Style{Kind: anim.Morph}
-		table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsMove: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &morph}})
+		table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsMove: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &morph}})
 		if len(errs) != 0 {
 			t.Fatal(errs)
 		}

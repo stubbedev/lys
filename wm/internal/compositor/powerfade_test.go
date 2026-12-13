@@ -26,7 +26,7 @@ func powerAnimations(t *testing.T, out, in anim.Shape) anim.Table {
 		}
 		settings[e] = anim.Setting{Shape: s}
 	}
-	table, errs := anim.Resolve(true, settings)
+	table, errs := anim.Resolve(anim.FullMotion, settings)
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -44,7 +44,9 @@ func (c heldCurve) Duration() time.Duration { return c.d }
 
 type heldShape struct{ c heldCurve }
 
-func (s heldShape) Timed(time.Duration, bool) (anim.Curve, error) { return s.c, nil }
+func (s heldShape) Timed(time.Duration) (anim.Curve, error) { return s.c, nil }
+
+func (s heldShape) Inherit(time.Duration) (anim.Curve, error) { return s.c, nil }
 
 func powerRig(t *testing.T, out, in anim.Shape) (*rig, *headless.Output) {
 	t.Helper()

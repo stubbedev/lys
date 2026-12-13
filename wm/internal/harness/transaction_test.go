@@ -1122,7 +1122,7 @@ func TestAnOpeningWindowShowsWithoutWaitingForItsNeighbours(t *testing.T) {
 func slowFadeOut(t *testing.T) func(*compositor.Config) {
 	t.Helper()
 	d, on, off := time.Minute, true, false
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.FadeOut: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.FadeOut: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

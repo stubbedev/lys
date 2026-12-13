@@ -108,7 +108,7 @@ func TestNewSpringRefusesSpringsThatNeverSettle(t *testing.T) {
 }
 
 func TestTweensRetargetFromWhatTheyShow(t *testing.T) {
-	c, err := Linear.Timed(100*time.Millisecond, true)
+	c, err := Linear.Timed(100 * time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestStylesParseAndDefaultPerEvent(t *testing.T) {
 		t.Errorf("windows_in defaults to %+v", s)
 	}
 	slide := Style{Kind: Slide}
-	table, errs := Resolve(true, map[Event]Setting{WindowsOut: {Style: &slide}, FadeIn: {Style: &slide}})
+	table, errs := Resolve(FullMotion, map[Event]Setting{WindowsOut: {Style: &slide}, FadeIn: {Style: &slide}})
 	if table.Style(WindowsOut) != slide || errs[FadeIn] == nil || errs[WindowsOut] != nil {
 		t.Errorf("windows_out %+v, errors %v", table.Style(WindowsOut), errs)
 	}
@@ -188,7 +188,7 @@ func TestLerpRectRoundsAndNeverInverts(t *testing.T) {
 func TestEventsInheritFromTheirParents(t *testing.T) {
 	ms := func(n int) *time.Duration { d := time.Duration(n) * time.Millisecond; return &d }
 	off := false
-	table, errs := Resolve(true, map[Event]Setting{
+	table, errs := Resolve(FullMotion, map[Event]Setting{
 		Global:  {Shape: Linear, Duration: ms(400)},
 		Windows: {Duration: ms(100)},
 	})
@@ -201,26 +201,26 @@ func TestEventsInheritFromTheirParents(t *testing.T) {
 	if got := table.Curve(WindowsMove).At(50 * time.Millisecond); got != 0.5 {
 		t.Errorf("windows_move inherits a curve at %v halfway, want global's linear", got)
 	}
-	table, errs = Resolve(true, map[Event]Setting{Windows: {Enabled: &off}})
+	table, errs = Resolve(FullMotion, map[Event]Setting{Windows: {Enabled: &off}})
 	if len(errs) != 0 || table.Curve(WindowsMove) != Instant || table.Curve(Global) == Instant {
 		t.Errorf("disabling windows: global %v, windows_move %v, errors %v", table.Curve(Global), table.Curve(WindowsMove), errs)
 	}
-	table, _ = Resolve(false, nil)
+	table, _ = Resolve(NoMotion, nil)
 	if table.Curve(Global) != Instant {
 		t.Error("the master switch off still animates")
 	}
 	if (Table{}).Curve(WindowsMove) != Instant {
 		t.Error("the zero table animates")
 	}
-	table, errs = Resolve(true, map[Event]Setting{Global: {Duration: ms(300)}, WindowsMove: {Shape: Smooth}})
+	table, errs = Resolve(FullMotion, map[Event]Setting{Global: {Duration: ms(300)}, WindowsMove: {Shape: Smooth}})
 	if len(errs) != 0 || table.Curve(WindowsMove) != Curve(Smooth) {
 		t.Errorf("a spring under an inherited duration: %v, %v", table.Curve(WindowsMove), errs)
 	}
-	_, errs = Resolve(true, map[Event]Setting{WindowsMove: {Shape: Smooth, Duration: ms(300)}})
+	_, errs = Resolve(FullMotion, map[Event]Setting{WindowsMove: {Shape: Smooth, Duration: ms(300)}})
 	if errs[WindowsMove] == nil {
 		t.Error("a spring with its own duration was accepted")
 	}
-	_, errs = Resolve(true, map[Event]Setting{Windows: {Duration: ms(0)}})
+	_, errs = Resolve(FullMotion, map[Event]Setting{Windows: {Duration: ms(0)}})
 	if errs[Windows] == nil {
 		t.Error("a bézier with no duration was accepted")
 	}
@@ -301,7 +301,7 @@ func TestRetargetingASpringAllocatesNothing(t *testing.T) {
 }
 
 func TestBezierMotionRetargetsFromWhereItIs(t *testing.T) {
-	c, err := Linear.Timed(time.Second, true)
+	c, err := Linear.Timed(time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +373,7 @@ func TestReducedMotionReachesEveryEvent(t *testing.T) {
 			}
 			settings[e] = s
 		}
-		table, errs := ResolveReduced(settings)
+		table, errs := Resolve(ReducedMotion, settings)
 		if len(errs) != 0 {
 			t.Fatal(errs)
 		}
@@ -410,7 +410,7 @@ func TestAnEventNamingNoReductionStaysStill(t *testing.T) {
 	if unnamed != still {
 		t.Fatal("the zero reduction must be still, or a new event would keep its motion under reduced motion")
 	}
-	table, errs := ResolveReduced(nil)
+	table, errs := Resolve(ReducedMotion, nil)
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -423,7 +423,7 @@ func TestAnEventNamingNoReductionStaysStill(t *testing.T) {
 
 func TestReducedMotionKeepsFadesAndDropsMotion(t *testing.T) {
 	d := 120 * time.Millisecond
-	table, errs := ResolveReduced(map[Event]Setting{Global: {Duration: &d}})
+	table, errs := Resolve(ReducedMotion, map[Event]Setting{Global: {Duration: &d}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -446,7 +446,7 @@ func TestReducedMotionKeepsFadesAndDropsMotion(t *testing.T) {
 
 func TestReducedMotionHonoursAnEventTurnedOff(t *testing.T) {
 	off := false
-	table, errs := ResolveReduced(map[Event]Setting{FadeIn: {Enabled: &off}})
+	table, errs := Resolve(ReducedMotion, map[Event]Setting{FadeIn: {Enabled: &off}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -469,24 +469,24 @@ func TestTheOverviewKeepsItsSpringWhenAConfigSetsTheGlobalCurve(t *testing.T) {
 
 func TestTheOverviewIsOnASpringUnlessToldOtherwise(t *testing.T) {
 	d := 300 * time.Millisecond
-	table, errs := Resolve(true, map[Event]Setting{Global: {Shape: Linear, Duration: &d}})
+	table, errs := Resolve(FullMotion, map[Event]Setting{Global: {Shape: Linear, Duration: &d}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
 	if _, ok := table.Curve(Overview).(Spring); !ok {
 		t.Errorf("the overview's curve is %T", table.Curve(Overview))
 	}
-	table, errs = Resolve(true, map[Event]Setting{Overview: {Shape: Linear, Duration: &d}})
+	table, errs = Resolve(FullMotion, map[Event]Setting{Overview: {Shape: Linear, Duration: &d}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
 	if _, ok := table.Curve(Overview).(Spring); ok {
 		t.Error("the overview ignored the curve given to it")
 	}
-	if table, _ = Resolve(false, nil); table.Curve(Overview) != Instant {
+	if table, _ = Resolve(NoMotion, nil); table.Curve(Overview) != Instant {
 		t.Errorf("animations off leave the overview %T", table.Curve(Overview))
 	}
-	if table, _ = ResolveReduced(nil); table.Curve(Overview) != Instant {
+	if table, _ = Resolve(ReducedMotion, nil); table.Curve(Overview) != Instant {
 		t.Errorf("reduced motion leaves the overview %T", table.Curve(Overview))
 	}
 }

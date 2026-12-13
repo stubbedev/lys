@@ -85,7 +85,7 @@ func TestAViewSwipeTracksTheFingersAndSettlesOnAColumnEdge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsMove: {Enabled: &on, Shape: spring}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsMove: {Enabled: &on, Shape: spring}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

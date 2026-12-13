@@ -15,7 +15,7 @@ func TestAClosingWindowKeepsItsFrost(t *testing.T) {
 	t.Parallel()
 	onEachConfiguredRenderer(t, func(t *testing.T, start gpuStarter) {
 		d := time.Second
-		table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Shape: anim.Linear, Duration: &d}})
+		table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Shape: anim.Linear, Duration: &d}})
 		if len(errs) != 0 {
 			t.Fatal(errs)
 		}

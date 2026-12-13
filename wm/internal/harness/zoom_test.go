@@ -118,7 +118,7 @@ func TestZoomSpringsAndSettlesThenCostsNoFrames(t *testing.T) {
 		t.Fatal(err)
 	}
 	off, on := false, true
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Zoom: {Enabled: &on, Shape: spring}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Zoom: {Enabled: &on, Shape: spring}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -158,7 +158,7 @@ func TestZoomSpringsAndSettlesThenCostsNoFrames(t *testing.T) {
 
 func TestReducedMotionZoomsAtOnce(t *testing.T) {
 	t.Parallel()
-	table, errs := anim.ResolveReduced(nil)
+	table, errs := anim.Resolve(anim.ReducedMotion, nil)
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

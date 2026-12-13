@@ -25,7 +25,7 @@ type groupScene struct {
 func startGroupScene(t *testing.T) groupScene {
 	t.Helper()
 	off := false
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

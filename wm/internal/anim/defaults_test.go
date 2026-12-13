@@ -55,7 +55,7 @@ func TestDefaultMotionIsTunedPerEvent(t *testing.T) {
 	if s := table.Style(LayersOut); s != (Style{Kind: Popin, Percent: 108}) || !s.Enlarges() {
 		t.Errorf("a layer surface leaves with %s, not by enlarging while it fades", s)
 	}
-	reduced, errs := ResolveReduced(DefaultMotion())
+	reduced, errs := Resolve(ReducedMotion, DefaultMotion())
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -82,7 +82,7 @@ func TestAConfigsKeysBeatTheDefaultMotionBelowThem(t *testing.T) {
 	}
 
 	only := Over(map[Event]Setting{Windows: {Duration: &d}}, DefaultMotion())
-	table, errs := Resolve(true, only)
+	table, errs := Resolve(FullMotion, only)
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

@@ -11,7 +11,7 @@ import (
 
 func TestWorkspaceSwitchStylesHalfway(t *testing.T) {
 	area := image.Rect(0, 0, 1000, 600)
-	c, err := anim.Linear.Timed(time.Second, true)
+	c, err := anim.Linear.Timed(time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

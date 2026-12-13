@@ -81,7 +81,7 @@ func TestMinimizeEventInheritsAndTakesGenie(t *testing.T) {
 		t.Errorf("parse genie: %v, %v", s, err)
 	}
 	off := false
-	table, errs := Resolve(true, map[Event]Setting{Windows: {Enabled: &off}})
+	table, errs := Resolve(FullMotion, map[Event]Setting{Windows: {Enabled: &off}})
 	if len(errs) != 0 || table.Curve(WindowsMinimize) != Instant {
 		t.Errorf("windows off leaves minimize at %v, errors %v", table.Curve(WindowsMinimize), errs)
 	}

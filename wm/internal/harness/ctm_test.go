@@ -223,7 +223,7 @@ func TestAClientLettingGoWhileTheCompositorLeavesKeepsItsColourTransform(t *test
 func startOverATintedPicture(t *testing.T, grace time.Duration) *Harness {
 	t.Helper()
 	off, on, fade := false, true, time.Second
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.FadeIn: {Enabled: &on, Shape: anim.Linear, Duration: &fade}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.FadeIn: {Enabled: &on, Shape: anim.Linear, Duration: &fade}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

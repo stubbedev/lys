@@ -61,7 +61,7 @@ func Over(set, motion map[Event]Setting) map[Event]Setting {
 }
 
 func MustResolve(motion map[Event]Setting) Table {
-	t, errs := Resolve(true, motion)
+	t, errs := Resolve(FullMotion, motion)
 	if len(errs) != 0 {
 		panic(errs)
 	}

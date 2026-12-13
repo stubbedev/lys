@@ -70,7 +70,7 @@ func BenchmarkLookAnimatedFrame(b *testing.B) {
 		s.configure = func(cfg *compositor.Config) {
 			cfg.Decor, cfg.WM = compositor.DefaultDecor(compositor.DefaultAccent), compositor.DefaultSettings()
 			off := false
-			table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Workspaces: {Enabled: new(true), Shape: anim.Linear, Duration: &slow}})
+			table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Workspaces: {Enabled: new(true), Shape: anim.Linear, Duration: &slow}})
 			if len(errs) != 0 {
 				b.Fatal(errs)
 			}

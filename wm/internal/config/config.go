@@ -447,6 +447,16 @@ type rawAnimations struct {
 	Events        map[string]At[rawEvent] `yaml:"events"`
 }
 
+func (r rawAnimations) policy() anim.MotionPolicy {
+	switch {
+	case r.Enabled != nil && !*r.Enabled:
+		return anim.NoMotion
+	case r.ReducedMotion != nil && *r.ReducedMotion:
+		return anim.ReducedMotion
+	}
+	return anim.FullMotion
+}
+
 type rawCurve struct {
 	Bezier *At[[]float64] `yaml:"bezier"`
 	Spring *rawSpring     `yaml:"spring"`
@@ -1027,14 +1037,7 @@ func (p *parser) animations(r rawAnimations, motion map[anim.Event]anim.Setting)
 		}
 		settings[e] = s
 	}
-	enabled := r.Enabled == nil || *r.Enabled
-	resolve := func(s map[anim.Event]anim.Setting) (anim.Table, map[anim.Event]error) {
-		return anim.Resolve(enabled, s)
-	}
-	if enabled && r.ReducedMotion != nil && *r.ReducedMotion {
-		resolve = anim.ResolveReduced
-	}
-	table, errs := resolve(anim.Over(settings, motion))
+	table, errs := anim.Resolve(r.policy(), anim.Over(settings, motion))
 	for _, e := range anim.Events() {
 		if err := errs[e]; err != nil {
 			p.fail(lines[e], "animations.events."+e.String(), "%v", err)

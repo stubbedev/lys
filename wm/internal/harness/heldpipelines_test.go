@@ -143,7 +143,7 @@ func TestAnInheritedFrameStaysWhileTheStartupPipelinesOfTheClientCoveringItAreHe
 	}
 	d := time.Hour
 	off, on := false, true
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.FadeIn: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.FadeIn: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

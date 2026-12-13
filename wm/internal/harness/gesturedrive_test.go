@@ -28,7 +28,7 @@ type swipeRig struct {
 func swipeConfig(t *testing.T, style anim.Style, extra func(*compositor.Config)) func(*compositor.Config) {
 	t.Helper()
 	off, on := false, true
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Workspaces: {Enabled: &on, Shape: anim.Smooth, Style: &style}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Workspaces: {Enabled: &on, Shape: anim.Smooth, Style: &style}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

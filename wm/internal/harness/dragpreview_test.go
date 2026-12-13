@@ -191,14 +191,11 @@ func TestThePreviewBlursWhatIsBehindItOnEveryRenderer(t *testing.T) {
 
 func TestThePreviewSpringsAndFadesAndUnderReducedMotionOnlyFades(t *testing.T) {
 	t.Parallel()
-	for name, build := range map[string]func(map[anim.Event]anim.Setting) (anim.Table, map[anim.Event]error){
-		"full":    func(s map[anim.Event]anim.Setting) (anim.Table, map[anim.Event]error) { return anim.Resolve(true, s) },
-		"reduced": anim.ResolveReduced,
-	} {
+	for name, policy := range map[string]anim.MotionPolicy{"full": anim.FullMotion, "reduced": anim.ReducedMotion} {
 		t.Run(name, func(t *testing.T) {
 			d := time.Second
 			off, on := false, true
-			table, errs := build(map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Snap: {Enabled: &on, Shape: anim.Linear, Duration: &d}, anim.FadeSnap: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
+			table, errs := anim.Resolve(policy, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Snap: {Enabled: &on, Shape: anim.Linear, Duration: &d}, anim.FadeSnap: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
 			if len(errs) != 0 {
 				t.Fatal(errs)
 			}

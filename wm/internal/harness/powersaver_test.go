@@ -92,7 +92,7 @@ func TestPowerSaverHalvesTheFrameRateOfA120HzOutput(t *testing.T) {
 
 func TestPowerSaverSlidesAWorkspaceInHalfTheFrames(t *testing.T) {
 	d, on := 300*time.Millisecond, true
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: new(false)}, anim.Workspaces: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: new(false)}, anim.Workspaces: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

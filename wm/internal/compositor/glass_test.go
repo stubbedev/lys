@@ -41,7 +41,7 @@ func TestRimStepsFollowThePointerAroundTheBox(t *testing.T) {
 func animatedTable(t *testing.T) anim.Table {
 	t.Helper()
 	d := time.Millisecond
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Shape: anim.Linear, Duration: &d}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Shape: anim.Linear, Duration: &d}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -49,7 +49,7 @@ func animatedTable(t *testing.T) anim.Table {
 }
 
 func TestUnderReducedMotionTheLightRests(t *testing.T) {
-	table, errs := anim.ResolveReduced(nil)
+	table, errs := anim.Resolve(anim.ReducedMotion, nil)
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

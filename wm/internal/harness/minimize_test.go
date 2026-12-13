@@ -20,7 +20,7 @@ import (
 func genieTable(t *testing.T, d time.Duration) anim.Table {
 	t.Helper()
 	off, on := false, true
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsMinimize: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsMinimize: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -276,7 +276,7 @@ func TestReversingAGenieMidwayKeepsItsPlace(t *testing.T) {
 func TestUnderReducedMotionAWindowMinimizesAsAFade(t *testing.T) {
 	t.Parallel()
 	d := 10 * time.Second
-	table, errs := anim.ResolveReduced(map[anim.Event]anim.Setting{anim.Global: {Shape: anim.Linear, Duration: &d}})
+	table, errs := anim.Resolve(anim.ReducedMotion, map[anim.Event]anim.Setting{anim.Global: {Shape: anim.Linear, Duration: &d}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

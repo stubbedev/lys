@@ -10,7 +10,7 @@ import (
 func lockAnimations(t *testing.T, in, out time.Duration) anim.Table {
 	t.Helper()
 	on := true
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{
 		anim.FadeIn:  {Enabled: &on, Shape: anim.Linear, Duration: &in},
 		anim.FadeOut: {Enabled: &on, Shape: anim.Linear, Duration: &out},
 	})
@@ -69,7 +69,7 @@ func TestTheUnlockDissolvesBackOutForTheFadeOut(t *testing.T) {
 
 func TestWithAnimationsOffTheLockAndTheUnlockAreInstant(t *testing.T) {
 	off := false
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

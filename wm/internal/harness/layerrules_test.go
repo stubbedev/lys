@@ -26,7 +26,7 @@ func TestLayerRulesPickEachLayersAnimation(t *testing.T) {
 	d := time.Second
 	off, on := false, true
 	fade := anim.Style{Kind: anim.FadeStyle}
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Layers: {Enabled: &on, Shape: anim.Linear, Duration: &d}, anim.LayersIn: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &fade}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Layers: {Enabled: &on, Shape: anim.Linear, Duration: &d}, anim.LayersIn: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &fade}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

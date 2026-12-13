@@ -56,7 +56,7 @@ func (h *Harness) frameNow() {
 func linearMoves(t *testing.T, d time.Duration) anim.Table {
 	t.Helper()
 	off, on := false, true
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsMove: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsMove: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -162,7 +162,7 @@ func TestWindowsPopInAndOutWhileTheyFade(t *testing.T) {
 func testWindowsPopInAndOutWhileTheyFade(t *testing.T, start gpuStarter) {
 	d := time.Second
 	half := anim.Style{Kind: anim.Popin, Percent: 50}
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{
 		anim.Global:     {Shape: anim.Linear, Duration: &d},
 		anim.WindowsIn:  {Style: &half},
 		anim.WindowsOut: {Style: &half},
@@ -224,7 +224,7 @@ func TestAWorkspaceSwitchSlidesBothWorkspaces(t *testing.T) {
 func testAWorkspaceSwitchSlidesBothWorkspaces(t *testing.T, start gpuStarter) {
 	d := time.Second
 	off, on := false, true
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Workspaces: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Workspaces: {Enabled: &on, Shape: anim.Linear, Duration: &d}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -261,7 +261,7 @@ func testALayerSurfaceLeavesByEnlargingWhileItFades(t *testing.T, start gpuStart
 	d := time.Second
 	off, on := false, true
 	fade, lift := anim.Style{Kind: anim.FadeStyle}, anim.Style{Kind: anim.Popin, Percent: 200}
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{
 		anim.Global:    {Enabled: &off},
 		anim.LayersOut: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &lift},
 		anim.LayersIn:  {Style: &fade},
@@ -304,7 +304,7 @@ func testLayerSurfacesSlideInAndFadeOut(t *testing.T, start gpuStarter) {
 	d := time.Second
 	off, on := false, true
 	fade := anim.Style{Kind: anim.FadeStyle}
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{
 		anim.Global:    {Enabled: &off},
 		anim.Layers:    {Enabled: &on, Shape: anim.Linear, Duration: &d},
 		anim.LayersOut: {Style: &fade},
@@ -349,7 +349,7 @@ func TestAFocusChangeFadesTheOpacityOfBothWindows(t *testing.T) {
 func testAFocusChangeFadesTheOpacityOfBothWindows(t *testing.T, start gpuStarter) {
 	d := time.Second
 	off, on := false, true
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Fade: {Enabled: &on, Shape: anim.Linear, Duration: &d}, anim.FadeIn: {Enabled: &off}, anim.FadeOut: {Enabled: &off}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Fade: {Enabled: &on, Shape: anim.Linear, Duration: &d}, anim.FadeIn: {Enabled: &off}, anim.FadeOut: {Enabled: &off}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -395,7 +395,7 @@ func testBorderColoursChangeAtOnceAndGradientsTurnOnlyTheRing(t *testing.T, star
 	d := time.Second
 	off, on := false, true
 	loop := anim.Style{Kind: anim.Loop}
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{
 		anim.Global:      {Enabled: &off},
 		anim.BorderAngle: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &loop},
 	})
@@ -461,7 +461,7 @@ var (
 
 func startBorderScene(t *testing.T, start gpuStarter, motion map[anim.Event]anim.Setting, rules ...wm.Rule) borderScene {
 	t.Helper()
-	table, errs := anim.Resolve(true, motion)
+	table, errs := anim.Resolve(anim.FullMotion, motion)
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -623,7 +623,7 @@ func testASpringDraggedWindowTrailsThePointer(t *testing.T, start gpuStarter) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsMove: {Enabled: &on, Shape: s}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsMove: {Enabled: &on, Shape: s}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -672,7 +672,7 @@ func testAMorphingMoveStretchesTheWindowsContentAheadOfIt(t *testing.T, start gp
 	d := time.Second
 	off, on := false, true
 	morph := anim.Style{Kind: anim.Morph}
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsMove: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &morph}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsMove: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &morph}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -705,7 +705,7 @@ func testAnElasticDragBendsTheWindowAndItSettlesFlat(t *testing.T, start gpuStar
 	off, on := false, true
 	elastic := anim.Style{Kind: anim.Elastic}
 	d := time.Second
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsMove: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &elastic}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsMove: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &elastic}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -752,7 +752,7 @@ func testAGooWorkspaceSwitchMeltsTheWindowsTogether(t *testing.T, start gpuStart
 	d := time.Second
 	off, on := false, true
 	goo := anim.Style{Kind: anim.Goo}
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Workspaces: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &goo}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Workspaces: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &goo}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -795,7 +795,7 @@ func testANewWindowBudsOffItsNeighbour(t *testing.T, start gpuStarter) {
 	d := time.Second
 	off, on := false, true
 	bud := anim.Style{Kind: anim.Bud}
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsIn: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &bud}, anim.WindowsOut: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &bud}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.WindowsIn: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &bud}, anim.WindowsOut: {Enabled: &on, Shape: anim.Linear, Duration: &d, Style: &bud}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

@@ -786,7 +786,7 @@ func TestAWindowOnAnotherWorkspaceIsLiveInItsThumbnail(t *testing.T) {
 func springTable(t testing.TB) anim.Table {
 	t.Helper()
 	off, on := false, true
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Overview: {Enabled: &on}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}, anim.Overview: {Enabled: &on}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

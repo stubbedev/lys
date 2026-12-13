@@ -114,7 +114,7 @@ func TestPowerControlFailsWhenItsOutputGoes(t *testing.T) {
 func fadingPower(t *testing.T, out time.Duration) func(*compositor.Config) {
 	return func(cfg *compositor.Config) {
 		on := true
-		table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{
+		table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{
 			anim.FadeOut: {Enabled: &on, Shape: anim.Linear, Duration: &out},
 		})
 		if len(errs) != 0 {

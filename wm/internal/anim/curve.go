@@ -27,7 +27,8 @@ func (instant) Duration() time.Duration { return 0 }
 var Instant Curve = instant{}
 
 type Shape interface {
-	Timed(d time.Duration, explicit bool) (Curve, error)
+	Timed(d time.Duration) (Curve, error)
+	Inherit(d time.Duration) (Curve, error)
 }
 
 type Bezier struct {
@@ -53,7 +54,11 @@ func (b Bezier) Ease(x float64) float64 {
 	return b.curve.Ease(x)
 }
 
-func (b Bezier) Timed(d time.Duration, _ bool) (Curve, error) {
+func (b Bezier) Inherit(d time.Duration) (Curve, error) {
+	return b.Timed(d)
+}
+
+func (b Bezier) Timed(d time.Duration) (Curve, error) {
 	if d <= 0 {
 		return nil, fmt.Errorf("anim: a bézier curve needs a positive duration, not %v", d)
 	}
@@ -107,10 +112,11 @@ func NewSpring(stiffness, damping, mass float64) (Spring, error) {
 	return s, nil
 }
 
-func (s Spring) Timed(_ time.Duration, explicit bool) (Curve, error) {
-	if explicit {
-		return nil, errors.New("anim: a spring settles in its own time and takes no duration")
-	}
+func (s Spring) Timed(time.Duration) (Curve, error) {
+	return nil, errors.New("anim: a spring settles in its own time and takes no duration")
+}
+
+func (s Spring) Inherit(time.Duration) (Curve, error) {
 	return s, nil
 }
 

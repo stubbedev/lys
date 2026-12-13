@@ -222,7 +222,7 @@ func presents(h *Harness) uint64 {
 func animated(t testing.TB) anim.Table {
 	t.Helper()
 	d := time.Millisecond
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Shape: anim.Linear, Duration: &d}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Shape: anim.Linear, Duration: &d}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -275,7 +275,7 @@ func TestTheRimFollowsThePointerAndRedrawsOnlyItself(t *testing.T) {
 func TestTheRimStaysStillWithAnimationsOff(t *testing.T) {
 	t.Parallel()
 	specularCases(t, func(t *testing.T, start gpuStarter) {
-		table, errs := anim.Resolve(false, nil)
+		table, errs := anim.Resolve(anim.NoMotion, nil)
 		if len(errs) != 0 {
 			t.Fatal(errs)
 		}

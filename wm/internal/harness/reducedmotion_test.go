@@ -15,7 +15,7 @@ func TestAClosingWindowWithItsMotionOffOnlyFades(t *testing.T) {
 	t.Parallel()
 	d := 10 * time.Second
 	off, on := false, true
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{
 		anim.Global:  {Enabled: &off},
 		anim.FadeOut: {Enabled: &on, Shape: anim.Linear, Duration: &d},
 	})
@@ -49,7 +49,7 @@ func TestAClosingWindowWithItsMotionOffOnlyFades(t *testing.T) {
 func TestUnderReducedMotionAReleasedSwipeOnlyCrossFades(t *testing.T) {
 	t.Parallel()
 	off := false
-	table, errs := anim.ResolveReduced(map[anim.Event]anim.Setting{anim.Fade: {Enabled: &off}})
+	table, errs := anim.Resolve(anim.ReducedMotion, map[anim.Event]anim.Setting{anim.Fade: {Enabled: &off}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

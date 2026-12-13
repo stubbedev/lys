@@ -24,7 +24,7 @@ type lockFadeRig struct {
 func lockFades(t *testing.T, d time.Duration) anim.Table {
 	t.Helper()
 	off, on := false, true
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{
 		anim.Global:  {Enabled: &off},
 		anim.FadeIn:  {Enabled: &on, Shape: anim.Linear, Duration: &d},
 		anim.FadeOut: {Enabled: &on, Shape: anim.Linear, Duration: &d},
@@ -159,7 +159,7 @@ func TestARelockDuringTheFadeOutStartsWhereItWas(t *testing.T) {
 func TestWithAnimationsOffTheLockAndUnlockAreInstant(t *testing.T) {
 	t.Parallel()
 	off := false
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}})
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{anim.Global: {Enabled: &off}})
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

@@ -88,7 +88,7 @@ func TestShowDesktopSlidesWindowsAsideWithoutConfiguringThem(t *testing.T) {
 
 func TestShowDesktopUnderReducedMotionIsInstant(t *testing.T) {
 	t.Parallel()
-	table, errs := anim.ResolveReduced(anim.DefaultMotion())
+	table, errs := anim.Resolve(anim.ReducedMotion, anim.DefaultMotion())
 	if len(errs) != 0 {
 		t.Fatal(errs)
 	}

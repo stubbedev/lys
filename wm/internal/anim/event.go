@@ -235,18 +235,26 @@ func Builtins() map[string]Shape {
 
 const DefaultDuration = 250 * time.Millisecond
 
+type MotionPolicy uint8
+
+const (
+	FullMotion MotionPolicy = iota
+	ReducedMotion
+	NoMotion
+)
+
 type Table struct {
-	curves  [eventCount]Curve
-	styles  [eventCount]Style
-	reduced bool
+	curves [eventCount]Curve
+	styles [eventCount]Style
+	policy MotionPolicy
 }
 
 func (t Table) Reduced() bool {
-	return t.reduced
+	return t.policy == ReducedMotion
 }
 
 func (t Table) Style(e Event) Style {
-	if t.reduced {
+	if t.Reduced() {
 		if events[e].reduced == crossFades {
 			return Style{Kind: FadeStyle}
 		}
@@ -265,16 +273,20 @@ func (t Table) Curve(e Event) Curve {
 	return Instant
 }
 
-func Resolve(enabled bool, settings map[Event]Setting) (Table, map[Event]error) {
-	return resolve(enabled, false, settings)
+func (p MotionPolicy) curve(e Event, c Curve, d time.Duration) Curve {
+	switch p {
+	case FullMotion:
+		return c
+	case ReducedMotion:
+		if events[e].reduced != still {
+			return eased{EaseOut, d}
+		}
+	}
+	return nil
 }
 
-func ResolveReduced(settings map[Event]Setting) (Table, map[Event]error) {
-	return resolve(true, true, settings)
-}
-
-func resolve(enabled, reduced bool, settings map[Event]Setting) (Table, map[Event]error) {
-	t := Table{reduced: reduced}
+func Resolve(policy MotionPolicy, settings map[Event]Setting) (Table, map[Event]error) {
+	t := Table{policy: policy}
 	var got [eventCount]resolved
 	errs := map[Event]error{}
 	for _, e := range Events() {
@@ -304,18 +316,21 @@ func resolve(enabled, reduced bool, settings map[Event]Setting) (Table, map[Even
 			}
 			t.styles[e] = *st
 		}
-		c, err := r.shape.Timed(r.duration, r.explicit)
+		c, err := r.curve()
 		if err != nil {
 			errs[e] = fmt.Errorf("event %s: %w", e, err)
 			continue
 		}
-		switch {
-		case !enabled || !r.enabled:
-		case !reduced:
-			t.curves[e] = c
-		case events[e].reduced != still:
-			t.curves[e] = eased{EaseOut, r.duration}
+		if r.enabled {
+			t.curves[e] = policy.curve(e, c, r.duration)
 		}
 	}
 	return t, errs
+}
+
+func (r resolved) curve() (Curve, error) {
+	if r.explicit {
+		return r.shape.Timed(r.duration)
+	}
+	return r.shape.Inherit(r.duration)
 }

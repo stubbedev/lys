@@ -253,7 +253,7 @@ func TestTouchesFollowAFingerOnTheLockScreen(t *testing.T) {
 func lockDissolves(t *testing.T, in, out, grace time.Duration) *Harness {
 	t.Helper()
 	off, on := false, true
-	table, errs := anim.Resolve(true, map[anim.Event]anim.Setting{
+	table, errs := anim.Resolve(anim.FullMotion, map[anim.Event]anim.Setting{
 		anim.Global:  {Enabled: &off},
 		anim.FadeIn:  {Enabled: &on, Shape: anim.Linear, Duration: &in},
 		anim.FadeOut: {Enabled: &on, Shape: anim.Linear, Duration: &out},
