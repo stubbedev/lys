@@ -537,7 +537,8 @@ func (c *Compositor) renderBlur(newTarget func(image.Point) (render.TextureTarge
 		return false, err
 	}
 	p.Clear(render.Color(0))
-	replayOps(below, p, area.Min, to, false, nil)
+	r := replayer{pass: p, origin: area.Min, to: to}
+	r.replay(below)
 	if err := p.End(); err != nil {
 		return false, err
 	}

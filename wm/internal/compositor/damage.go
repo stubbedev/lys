@@ -433,57 +433,75 @@ func (f *frame) replay(p render.Pass, to colorOut) {
 }
 
 func (f *frame) replayFrom(p render.Pass, origin image.Point, to colorOut) {
-	replayOps(f.ops, p, origin, to, false, nil)
+	r := replayer{pass: p, origin: origin, to: to}
+	r.replay(f.ops)
 }
 
 func (f *frame) replayWatched(p render.Pass, to colorOut, w *holeWatch) {
-	replayOps(f.ops, p, image.Point{}, to, false, w)
+	r := replayer{pass: p, to: to, watch: w}
+	r.replay(f.ops)
 }
 
 func (f *frame) replayOnPrimary(p render.Pass, to colorOut, w *holeWatch) {
-	replayOps(f.ops, p, image.Point{}, to, true, w)
+	r := replayer{pass: p, to: to, watch: w}
+	for i := range f.ops {
+		if !f.ops[i].overlay {
+			r.op(&f.ops[i])
+		}
+	}
+	r.end()
 }
 
-func replayOps(ops []drawOp, p render.Pass, origin image.Point, to colorOut, skipOverlay bool, w *holeWatch) {
-	var transform *render.ColorTransform
-	var last *colorspace.Description
-	settled := false
-	var cutTex render.Texture
-	var cut render.AlphaCut
-	active := to.to != nil || to.working != nil
+type replayer struct {
+	pass      render.Pass
+	origin    image.Point
+	to        colorOut
+	watch     *holeWatch
+	transform *render.ColorTransform
+	last      *colorspace.Description
+	settled   bool
+	cutTex    render.Texture
+	cut       render.AlphaCut
+}
+
+func (r *replayer) replay(ops []drawOp) {
 	for i := range ops {
-		op := &ops[i]
-		if skipOverlay && op.overlay {
-			continue
-		}
-		if active || op.space != last {
-			if src := to.source(op); !settled || src != last {
-				settled, last = true, src
-				if t := to.plan(src); t != transform {
-					p.SetColor(t)
-					transform = t
-				}
+		r.op(&ops[i])
+	}
+	r.end()
+}
+
+func (r *replayer) op(op *drawOp) {
+	if r.to.to != nil || r.to.working != nil || op.space != r.last {
+		if src := r.to.source(op); !r.settled || src != r.last {
+			r.settled, r.last = true, src
+			if t := r.to.plan(src); t != r.transform {
+				r.pass.SetColor(t)
+				r.transform = t
 			}
 		}
-		if c := shiftCut(op.cut, origin); op.cutTex != cutTex || op.cutTex != nil && c != cut {
-			if op.cutTex == nil {
-				p.ClearCut()
-			} else {
-				p.SetCut(op.cutTex, c)
-			}
-			cutTex, cut = op.cutTex, c
-		}
-		if op.hides() {
-			w.covering(func() { replayOp(p, op, origin) })
-			continue
-		}
-		replayOp(p, op, origin)
 	}
-	if transform != nil {
-		p.SetColor(nil)
+	if c := shiftCut(op.cut, r.origin); op.cutTex != r.cutTex || op.cutTex != nil && c != r.cut {
+		if op.cutTex == nil {
+			r.pass.ClearCut()
+		} else {
+			r.pass.SetCut(op.cutTex, c)
+		}
+		r.cutTex, r.cut = op.cutTex, c
 	}
-	if cutTex != nil {
-		p.ClearCut()
+	if op.hides() {
+		r.watch.covering(func() { replayOp(r.pass, op, r.origin) })
+		return
+	}
+	replayOp(r.pass, op, r.origin)
+}
+
+func (r *replayer) end() {
+	if r.transform != nil {
+		r.pass.SetColor(nil)
+	}
+	if r.cutTex != nil {
+		r.pass.ClearCut()
 	}
 }
 
