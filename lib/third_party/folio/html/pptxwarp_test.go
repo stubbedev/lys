@@ -1,6 +1,8 @@
 package html
 
 import (
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -26,10 +28,11 @@ func wordArtDeck(t *testing.T) []byte {
 		wordArtShape("5", "textInflate", "Puffy", 24, "7030A0", 320, 230, 140, 60), "", nil)
 }
 
-// A slide's WordArt lays its text along its warp's path, in its runs'
-// colours and outlines, shrunk to fit a path too short for it; a warp
-// that bends glyphs rather than lay them along a path draws its text
-// plain. The slide draws as its golden.
+// A slide's WordArt warps its text as its preset says: an arch and a
+// circle lay it along their path, in its runs' colours and outlines,
+// shrunk to fit a path too short for it; a wave and an inflated text bend
+// its outlines between their warps' two paths. The slide draws as its
+// golden.
 func TestASlidesWordArtFollowsItsWarp(t *testing.T) {
 	d, err := Load(wordArtDeck(t))
 	if err != nil {
@@ -39,29 +42,72 @@ func TestASlidesWordArtFollowsItsWarp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pics := map[string]string{}
+	var pics []string
 	for k := 1; k < 10; k++ {
-		pic, err := d.Read("shape" + itoa(k) + ".svg")
-		if err != nil {
-			continue
-		}
-		for _, text := range []string{"ARCHED TITLE", "Waving along", "ROUND AND ROUND AND ROUND AND ROUND"} {
-			if strings.Contains(string(pic), ">"+text+"<") {
-				pics[text] = string(pic)
-			}
+		if pic, err := d.Read("shape" + itoa(k) + ".svg"); err == nil {
+			pics = append(pics, string(pic))
 		}
 	}
-	for text, col := range map[string]string{"ARCHED TITLE": `fill="#c00000"`, "Waving along": `fill="#2e75b6"`, "ROUND AND ROUND AND ROUND AND ROUND": `fill="#548235"`} {
-		pic := pics[text]
-		if !strings.Contains(pic, `<textPath href="#warp"`) || !strings.Contains(pic, col) || !strings.Contains(pic, `stroke="#000000"`) {
-			t.Errorf("%s draws %q, want it along a path in %s outlined in black", text, pic, col)
+	if len(pics) != 4 {
+		t.Fatalf("the slide draws %d WordArt, want 4", len(pics))
+	}
+	for i, col := range []string{`fill="#c00000"`, `fill="#2e75b6"`, `fill="#548235"`, `fill="#7030a0"`} {
+		along := i == 0 || i == 2
+		if strings.Contains(pics[i], `<textPath href="#warp"`) != along || !strings.Contains(pics[i], col) || !strings.Contains(pics[i], `stroke="#000000"`) {
+			t.Errorf("WordArt %d draws %.300q, want it in %s outlined in black, along its path %v", i, pics[i], col, along)
 		}
 	}
-	if !strings.Contains(pics["ROUND AND ROUND AND ROUND AND ROUND"], "textLength=") || strings.Contains(pics["Waving along"], "textLength=") {
-		t.Error("the circle's text, too long for it, is not fitted to its path, or the wave's, which fits, is")
+	if !strings.Contains(pics[2], "textLength=") {
+		t.Error("the circle's text, too long for it, is not fitted to its path")
 	}
-	if page := string(b); !strings.Contains(page, ">Puffy</span>") || strings.Contains(page, ">ARCHED TITLE</span>") {
-		t.Errorf("the puffed text is not plain, or the arch is: %s", page)
+	for _, i := range []int{1, 3} {
+		if !strings.Contains(pics[i], `<path d="M`) {
+			t.Errorf("WordArt %d bends no outlines: %.300q", i, pics[i])
+		}
+	}
+	if page := string(b); strings.Contains(page, ">Puffy</span>") || strings.Contains(page, ">ARCHED TITLE</span>") {
+		t.Errorf("a WordArt draws as plain text: %s", page)
 	}
 	golden.Check(t, "testdata", "pptx-wordart", pageImage(t, d, 0), golden.Tolerance{})
+}
+
+// Every preset text warp draws: those of one path along it, the rest,
+// the envelopes, bending their text's outlines inside the box; a warp
+// that is none, or no preset, draws as plain text.
+func TestEveryPresetTextWarpDraws(t *testing.T) {
+	runs := []warpRun{{text: "Warped", size: 24, fill: "#000000", bold: true}}
+	n := 0
+	for name := range presetTextWarps() {
+		svg, ok := warpSVG(name, nil, runs, "sans-serif", 200, 100)
+		if !ok || !strings.Contains(svg, `<textPath`) && !strings.Contains(svg, `<path d="M`) {
+			t.Errorf("%s draws %.200q", name, svg)
+			continue
+		}
+		for _, p := range regexp.MustCompile(`[ML](-?[0-9.]+) (-?[0-9.]+)`).FindAllStringSubmatch(svg, -1) {
+			x, _ := strconv.ParseFloat(p[1], 64)
+			y, _ := strconv.ParseFloat(p[2], 64)
+			if x < -1 || x > 201 || y < -1 || y > 101 {
+				t.Errorf("%s draws at %g, %g, outside its box", name, x, y)
+				break
+			}
+		}
+		n++
+	}
+	if n < 40 {
+		t.Errorf("%d preset text warps draw, want every one", n)
+	}
+	for _, name := range []string{"textNoShape", "textNoSuchWarp", ""} {
+		if svg, ok := warpSVG(name, nil, runs, "sans-serif", 200, 100); ok {
+			t.Errorf("%q draws %.100q, want plain text", name, svg)
+		}
+	}
+	adj, err := parseXML([]byte(`<a:avLst xmlns:a="a"><a:gd name="adj" fmla="val 50000"/></a:avLst>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, _ := warpSVG("textInflate", nil, runs, "sans-serif", 200, 100)
+	puffed, _ := warpSVG("textInflate", adj, runs, "sans-serif", 200, 100)
+	if plain == puffed {
+		t.Error("an inflate's adjust value bends its text no further")
+	}
 }

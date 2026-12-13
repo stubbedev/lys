@@ -1,57 +1,60 @@
 package html
 
 import (
+	_ "embed"
+	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
+	"github.com/stubbedev/lys/lib/third_party/folio/raster"
 	"github.com/stubbedev/lys/lib/third_party/gomath"
 )
 
-// warpSamples is how many straight pieces a warp's path is drawn in.
-const warpSamples = 64
+// warpSamples is how many straight pieces each curve and arc of a
+// warp's paths is drawn in.
+const warpSamples = 96
 
-// textWarps are the preset text warps (a:prstTxWarp) drawn as a path
-// the text lies along, each a point of the path for t from 0 to 1 in a
-// box w by h, for text e pixels high, kept inside the box. The warps
-// that bend each glyph within an envelope rather than lay the text
-// along a line are drawn as plain text.
-var textWarps = map[string]func(t, w, h, e float64) (float64, float64){
-	"textPlain": func(t, w, h, e float64) (float64, float64) { return float64(t * w), h/2 + float64(e*0.35) },
-	"textArchUp": func(t, w, h, e float64) (float64, float64) {
-		return ellipseAt(math.Pi-float64(t*math.Pi), w, h, float64(e*0.8))
-	},
-	"textArchDown": func(t, w, h, e float64) (float64, float64) {
-		return ellipseAt(math.Pi+float64(t*math.Pi), w, h, float64(e*0.25))
-	},
-	"textCircle": func(t, w, h, e float64) (float64, float64) {
-		return ellipseAt(math.Pi-float64(t*2*math.Pi), w, h, float64(e*0.8))
-	},
-	"textWave1":       wave(1, 0),
-	"textWave2":       wave(1, math.Pi),
-	"textDoubleWave1": wave(2, 0),
-	"textSlantUp": func(t, w, h, e float64) (float64, float64) {
-		return float64(t * w), h - float64(e*0.25) - float64(t*(h-e))
-	},
-	"textSlantDown": func(t, w, h, e float64) (float64, float64) {
-		return float64(t * w), float64(e*0.75) + float64(t*(h-e))
-	},
-}
+// warpMaxChars bounds the characters of WordArt drawn.
+const warpMaxChars = 1 << 10
 
-// ellipseAt is the point at angle a, counter-clockwise from the right,
-// of the ellipse inset from the edges of a box w by h.
-func ellipseAt(a, w, h, inset float64) (float64, float64) {
-	rx, ry := max(w/2-inset, 1), max(h/2-inset, 1)
-	return w/2 + float64(rx*gomath.Cos(a)), h/2 - float64(ry*gomath.Sin(a))
-}
+// presetTextWarpsXML are DrawingML's preset text warps, each a custom
+// geometry of the paths its text follows (ECMA-376 Part 1,
+// presetTextWarpDefinitions.xml).
+//
+//go:embed textwarps.xml
+var presetTextWarpsXML []byte
 
-// wave is a warp of a sine wave of periods across the box, starting at
-// phase, swinging as far as the text's height leaves room for.
-func wave(periods, phase float64) func(t, w, h, e float64) (float64, float64) {
-	return func(t, w, h, e float64) (float64, float64) {
-		swing := max(h-e, 0) * 0.4
-		return float64(t * w), h/2 + float64(e*0.35) - float64(swing*gomath.Sin(float64(float64(t*2*math.Pi)*periods)+phase))
+// presetTextWarps are the preset text warps' geometries by name.
+var presetTextWarps = sync.OnceValue(func() map[string]*xnode {
+	root, err := parseXML(presetTextWarpsXML)
+	if err != nil {
+		panic(fmt.Errorf("parse the preset text warps: %w", err))
 	}
+	out := make(map[string]*xnode, len(root.kids))
+	for _, k := range root.kids {
+		out[k.name] = k
+	}
+	return out
+})
+
+// warpPaths are the paths of the preset warp prst, its adjust values
+// those of adj where it gives them, over a box w by h, as lines through
+// their points; false for no preset warp, or one of no path.
+func warpPaths(prst string, adj *xnode, w, h float64) ([][][2]float64, bool) {
+	geom, ok := presetTextWarps()[prst]
+	if !ok || prst == "textNoShape" {
+		return nil, false
+	}
+	var out [][][2]float64
+	for _, p := range customCommands(geom, adj, w, h) {
+		if line := p.polyline(warpSamples); len(line) > 1 {
+			out = append(out, line)
+		}
+	}
+	return out, len(out) > 0
 }
 
 // warpRun is a run of WordArt text: its text, its size in pixels, its
@@ -84,57 +87,206 @@ func (r warpRun) tspan() string {
 	return `<tspan` + attrs + `>` + esc(r.text) + `</tspan>`
 }
 
-// warpSVG is WordArt, its runs laid along the path of the preset warp
-// prst in a box w by h, as a picture: centred on the path and shrunk to
-// fit it, in family where a run names no typeface of its own; false for
-// a warp drawn as plain text, or no text.
-func warpSVG(prst string, runs []warpRun, family string, w, h float64) (string, bool) {
-	at, ok := textWarps[prst]
-	if !ok || w < 1 || h < 1 {
+// warpSVG is WordArt, its runs warped as the preset warp prst (adjusted
+// by adj) says in a box w by h, as a picture, in family where a run
+// names no typeface: a warp of one path lays the text along it, centred
+// and shrunk to fit it, inset for the text's height; a warp of more
+// bends the text's outlines between its first path and its last, the
+// text stretched from end to end of them. False for no warp, or no text.
+func warpSVG(prst string, adj *xnode, runs []warpRun, family string, w, h float64) (string, bool) {
+	if w < 1 || h < 1 || w >= 1<<15 || h >= 1<<15 {
 		return "", false
 	}
-	var spans strings.Builder
 	chars, largest := 0, 0.0
+	var kept []warpRun
 	for _, r := range runs {
-		if r.text == "" {
+		if r.text == "" || chars >= warpMaxChars {
 			continue
 		}
+		text := []rune(r.text)
+		text = text[:min(len(text), warpMaxChars-chars)]
+		r.text = string(text)
 		if chars > 0 {
 			r.text = " " + r.text
 		}
-		chars += len([]rune(r.text))
+		chars += len(text)
 		largest = max(largest, r.size)
-		spans.WriteString(r.tspan())
+		kept = append(kept, r)
 	}
 	if chars == 0 {
 		return "", false
 	}
-	var path strings.Builder
-	length := 0.0
-	px0, py0 := at(0, w, h, largest)
-	path.WriteString("M" + f2(px0) + " " + f2(py0))
-	for i := 1; i <= warpSamples; i++ {
-		x, y := at(float64(i)/warpSamples, w, h, largest)
-		length += gomath.Hypot(x-px0, y-py0)
-		path.WriteString("L" + f2(x) + " " + f2(y))
-		px0, py0 = x, y
-	}
-	fit := ""
-	if float64(float64(chars)*largest)*0.6 > length {
-		fit = ` textLength="` + f2(float64(length*0.98)) + `" lengthAdjust="spacingAndGlyphs"`
+	inset := math.Min(float64(largest*0.8), math.Min(w, h)/4)
+	paths, ok := warpPaths(prst, adj, w-2*inset, h-2*inset)
+	if !ok {
+		return "", false
 	}
 	sw, sh := f2(w), f2(h)
-	return `<svg xmlns="http://www.w3.org/2000/svg" width="` + sw + `" height="` + sh + `" viewBox="0 0 ` + sw + " " + sh + `">` +
-		`<path id="warp" d="` + path.String() + `" fill="none"/><text font-family="` + esc(family) + `">` +
-		`<textPath href="#warp" startOffset="50%" text-anchor="middle"` + fit + `>` + spans.String() + `</textPath></text></svg>`, true
+	var b strings.Builder
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + sw + `" height="` + sh + `" viewBox="0 0 ` + sw + " " + sh + `">`)
+	if len(paths) == 1 {
+		alongPath(&b, paths[0], kept, family, chars, largest, inset)
+	} else {
+		if paths, ok = warpPaths(prst, adj, w, h); !ok {
+			return "", false
+		}
+		envelope(&b, paths[0], paths[len(paths)-1], kept, family)
+	}
+	b.WriteString("</svg>")
+	return b.String(), true
+}
+
+// alongPath writes text runs along the line path, offset by inset, in
+// family where a run names no typeface, centred on the path, or, where
+// chars characters of the largest size are longer than it, fitted to it
+// from end to end.
+func alongPath(b *strings.Builder, path [][2]float64, runs []warpRun, family string, chars int, largest, inset float64) {
+	var d strings.Builder
+	length := 0.0
+	for i, p := range path {
+		if i == 0 {
+			d.WriteString("M")
+		} else {
+			d.WriteString("L")
+			length += gomath.Hypot(p[0]-path[i-1][0], p[1]-path[i-1][1])
+		}
+		d.WriteString(f2(p[0]+inset) + " " + f2(p[1]+inset))
+	}
+	fit, place := "", `startOffset="50%" text-anchor="middle"`
+	if float64(float64(chars)*largest)*0.6 > length {
+		fit, place = ` textLength="`+f2(float64(length*0.98))+`" lengthAdjust="spacingAndGlyphs"`, `startOffset="1%" text-anchor="start"`
+	}
+	b.WriteString(`<path id="warp" d="` + d.String() + `" fill="none"/><text font-family="` + esc(family) + `"` + fit + `><textPath href="#warp" ` + place + `>`)
+	for _, r := range runs {
+		b.WriteString(r.tspan())
+	}
+	b.WriteString(`</textPath></text>`)
+}
+
+// envelope writes text runs bent between the lines top and bottom, in
+// family where a run names no typeface: the runs' glyph outlines laid
+// out on one line, each point of them put as far along both lines as it
+// lies along the line of text, and as far from top to bottom as it lies
+// from the text's ascent to its descent.
+func envelope(b *strings.Builder, top, bottom [][2]float64, runs []warpRun, family string) {
+	type placed struct {
+		r     warpRun
+		f     face
+		x     float64
+		glyph []int
+		at    []float64
+	}
+	var line []placed
+	x, ascent, descent := 0.0, 0.0, 0.0
+	for _, r := range runs {
+		weight, slant := 400, StyleNormal
+		if r.bold {
+			weight = 700
+		}
+		if r.italic {
+			slant = StyleItalic
+		}
+		names := r.family
+		if names == "" {
+			names = family
+		}
+		f := styleFace(&Style{FontFamily: familyNames(names), FontWeight: weight, FontStyle: slant, FontSize: float32(r.size)}, nil)
+		p := placed{r: r, f: f, x: x}
+		for _, ch := range r.text {
+			p.glyph = append(p.glyph, f.gid(ch))
+			p.at = append(p.at, x)
+			x += float64(f.advance(ch))
+		}
+		ascent, descent = math.Max(ascent, float64(f.ascent())), math.Max(descent, float64(f.descent()))
+		line = append(line, p)
+	}
+	if x <= 0 || ascent+descent <= 0 {
+		return
+	}
+	topAt, bottomAt := alongLine(top), alongLine(bottom)
+	for _, p := range line {
+		bent := &bender{width: x, ascent: ascent, height: ascent + descent, top: topAt, bottom: bottomAt}
+		for i, gid := range p.glyph {
+			outline := p.f.prog.GlyphPath(gid)
+			if outline == nil {
+				continue
+			}
+			m := raster.Concat(p.f.prog.Matrix, raster.Matrix{A: p.f.size, D: -p.f.size, E: float32(p.at[i])})
+			outline.Flatten(m, 0.25, bent)
+		}
+		if bent.d.Len() == 0 {
+			continue
+		}
+		b.WriteString(`<path d="` + bent.d.String() + `" fill="` + p.r.fill + `"`)
+		if p.r.stroke != "" {
+			b.WriteString(` stroke="` + p.r.stroke + `" stroke-width="` + f2(p.r.strokeWidth) + `"`)
+		}
+		b.WriteString("/>")
+	}
+}
+
+// alongLine is the point a fraction of the way along line, by its
+// length.
+func alongLine(line [][2]float64) func(u float64) (float64, float64) {
+	lengths := make([]float64, len(line))
+	for i := 1; i < len(line); i++ {
+		lengths[i] = lengths[i-1] + gomath.Hypot(line[i][0]-line[i-1][0], line[i][1]-line[i-1][1])
+	}
+	total := lengths[len(lengths)-1]
+	return func(u float64) (float64, float64) {
+		at := math.Max(0, math.Min(1, u)) * total
+		i := max(1, sort.SearchFloat64s(lengths, at))
+		if i >= len(line) || total == 0 {
+			p := line[len(line)-1]
+			return p[0], p[1]
+		}
+		span := lengths[i] - lengths[i-1]
+		t := 0.0
+		if span > 0 {
+			t = (at - lengths[i-1]) / span
+		}
+		return line[i-1][0] + float64(t*(line[i][0]-line[i-1][0])), line[i-1][1] + float64(t*(line[i][1]-line[i-1][1]))
+	}
+}
+
+// bender writes flattened outlines in a line of text width wide, its
+// ascent above its baseline and height from top to bottom, as SVG path
+// data bent between the lines top and bottom.
+type bender struct {
+	width, ascent, height float64
+	top, bottom           func(float64) (float64, float64)
+	d                     strings.Builder
+}
+
+func (b *bender) at(x, y float32) string {
+	u, v := float64(x)/b.width, (float64(y)+b.ascent)/b.height
+	tx, ty := b.top(u)
+	bx, by := b.bottom(u)
+	return f2(tx+float64(v*(bx-tx))) + " " + f2(ty+float64(v*(by-ty)))
+}
+
+func (b *bender) MoveTo(x, y float32) { b.d.WriteString("M" + b.at(x, y)) }
+func (b *bender) LineTo(x, y float32) { b.d.WriteString("L" + b.at(x, y)) }
+func (b *bender) Close()              { b.d.WriteString("Z") }
+
+// familyNames are the families a CSS font-family value lists, unquoted.
+func familyNames(css string) []string {
+	var out []string
+	for _, f := range strings.Split(css, ",") {
+		if f = strings.Trim(strings.TrimSpace(f), `'"`); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // wordArt writes a shape's text that its body warps along a path (a
 // WordArt), as a picture of its frame f: its runs in their size,
-// weight, colour and outline along the warp (warpSVG); false for a body
-// that warps none, or as a warp drawn as plain text.
+// weight, colour and outline, warped (warpSVG); false for a body that
+// warps none.
 func (c *pptx) wordArt(b *strings.Builder, part string, sp *xnode, k pptxCascade, f pptxFrame) bool {
-	svg, ok := warpSVG(k.bodyChild("prstTxWarp").at("prst"), c.warpRuns(part, sp, k), c.th.family(c.th.minor), f.w, f.h)
+	warp := k.bodyChild("prstTxWarp")
+	svg, ok := warpSVG(warp.at("prst"), warp.child("avLst"), c.warpRuns(part, sp, k), c.th.family(c.th.minor), f.w, f.h)
 	if !ok {
 		return false
 	}

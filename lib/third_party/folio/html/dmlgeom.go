@@ -118,12 +118,32 @@ func (e *geomEnv) guides(list *xnode) {
 	}
 }
 
-// custom is a custom geometry's paths over a w by h box.
-func customPaths(geom *xnode, w, h float64) []geomPath {
+// geomCmd is a command of a geometry's path in box pixels: a move or a
+// line to pts[0], a cubic curve through pts[0] and pts[1] to pts[2], a
+// quadratic one through pts[0] to pts[1], an arc of radii wr and hr from
+// angle st sweeping sw, or a close.
+type geomCmd struct {
+	kind           string
+	pts            [3][2]float64
+	wr, hr, st, sw float64
+}
+
+// geomCmds is a path of a geometry: its commands, and whether it is
+// filled and stroked.
+type geomCmds struct {
+	cmds           []geomCmd
+	filled, stroke bool
+}
+
+// customCommands are a custom geometry's paths (ECMA-376 20.1.9) over a
+// w by h box, its guides evaluated, its adjust values those of adj where
+// it gives them, as commands in box pixels.
+func customCommands(geom, adj *xnode, w, h float64) []geomCmds {
 	e := newGeomEnv(w, h)
 	e.guides(geom.child("avLst"))
+	e.guides(adj)
 	e.guides(geom.child("gdLst"))
-	var out []geomPath
+	var out []geomCmds
 	for _, p := range geom.child("pathLst").all("path") {
 		pw, ph := w, h
 		if v, err := strconv.ParseFloat(p.at("w"), 64); err == nil && v > 0 {
@@ -133,53 +153,125 @@ func customPaths(geom *xnode, w, h float64) []geomPath {
 			ph = v
 		}
 		sx, sy := w/pw, h/ph
-		pt := func(n *xnode) (float64, float64) {
-			return float64(e.value(n.at("x")) * sx), float64(e.value(n.at("y")) * sy)
+		pt := func(n *xnode) [2]float64 {
+			return [2]float64{float64(e.value(n.at("x")) * sx), float64(e.value(n.at("y")) * sy)}
 		}
-		var b strings.Builder
-		var cx, cy float64
+		var cmds []geomCmd
 		for _, c := range p.kids {
 			pts := c.all("pt")
+			var cmd geomCmd
 			switch c.name {
 			case "moveTo", "lnTo":
 				if len(pts) == 0 {
 					continue
 				}
-				cx, cy = pt(pts[0])
-				b.WriteString(map[string]string{"moveTo": "M", "lnTo": "L"}[c.name] + f2(cx) + " " + f2(cy))
+				cmd = geomCmd{kind: map[string]string{"moveTo": "M", "lnTo": "L"}[c.name], pts: [3][2]float64{pt(pts[0])}}
 			case "cubicBezTo":
 				if len(pts) < 3 {
 					continue
 				}
-				b.WriteString("C")
-				for i, q := range pts[:3] {
-					x, y := pt(q)
-					if i > 0 {
-						b.WriteString(" ")
-					}
-					b.WriteString(f2(x) + " " + f2(y))
-					cx, cy = x, y
-				}
+				cmd = geomCmd{kind: "C", pts: [3][2]float64{pt(pts[0]), pt(pts[1]), pt(pts[2])}}
 			case "quadBezTo":
 				if len(pts) < 2 {
 					continue
 				}
-				x1, y1 := pt(pts[0])
-				cx, cy = pt(pts[1])
-				b.WriteString("Q" + f2(x1) + " " + f2(y1) + " " + f2(cx) + " " + f2(cy))
+				cmd = geomCmd{kind: "Q", pts: [3][2]float64{pt(pts[0]), pt(pts[1])}}
 			case "arcTo":
-				wr, hr := float64(e.value(c.at("wR"))*sx), float64(e.value(c.at("hR"))*sy)
-				st, sw := e.value(c.at("stAng")), e.value(c.at("swAng"))
-				var d string
-				d, cx, cy = arcTo(cx, cy, wr, hr, st, sw)
-				b.WriteString(d)
+				cmd = geomCmd{kind: "A", wr: float64(e.value(c.at("wR")) * sx), hr: float64(e.value(c.at("hR")) * sy), st: e.value(c.at("stAng")), sw: e.value(c.at("swAng"))}
 			case "close":
+				cmd = geomCmd{kind: "Z"}
+			default:
+				continue
+			}
+			cmds = append(cmds, cmd)
+		}
+		out = append(out, geomCmds{cmds: cmds, filled: p.at("fill") != "none", stroke: p.at("stroke") != "0" && p.at("stroke") != "false"})
+	}
+	return out
+}
+
+// custom is a custom geometry's paths over a w by h box.
+func customPaths(geom *xnode, w, h float64) []geomPath {
+	var out []geomPath
+	for _, p := range customCommands(geom, nil, w, h) {
+		var b strings.Builder
+		var cx, cy float64
+		for _, c := range p.cmds {
+			switch c.kind {
+			case "M", "L":
+				cx, cy = c.pts[0][0], c.pts[0][1]
+				b.WriteString(c.kind + f2(cx) + " " + f2(cy))
+			case "C":
+				b.WriteString("C" + f2(c.pts[0][0]) + " " + f2(c.pts[0][1]) + " " + f2(c.pts[1][0]) + " " + f2(c.pts[1][1]) + " " + f2(c.pts[2][0]) + " " + f2(c.pts[2][1]))
+				cx, cy = c.pts[2][0], c.pts[2][1]
+			case "Q":
+				b.WriteString("Q" + f2(c.pts[0][0]) + " " + f2(c.pts[0][1]) + " " + f2(c.pts[1][0]) + " " + f2(c.pts[1][1]))
+				cx, cy = c.pts[1][0], c.pts[1][1]
+			case "A":
+				var d string
+				d, cx, cy = arcTo(cx, cy, c.wr, c.hr, c.st, c.sw)
+				b.WriteString(d)
+			case "Z":
 				b.WriteString("Z")
 			}
 		}
-		out = append(out, geomPath{d: b.String(), filled: p.at("fill") != "none", stroke: p.at("stroke") != "0" && p.at("stroke") != "false"})
+		out = append(out, geomPath{d: b.String(), filled: p.filled, stroke: p.stroke})
 	}
 	return out
+}
+
+// polyline is a path's commands as the points of a line through them,
+// each curve and arc in n pieces; a close is left out.
+func (p geomCmds) polyline(n int) [][2]float64 {
+	var out [][2]float64
+	var cx, cy float64
+	for _, c := range p.cmds {
+		switch c.kind {
+		case "M", "L":
+			cx, cy = c.pts[0][0], c.pts[0][1]
+			out = append(out, [2]float64{cx, cy})
+		case "C", "Q":
+			p0 := [2]float64{cx, cy}
+			for i := 1; i <= n; i++ {
+				t := float64(i) / float64(n)
+				var x, y float64
+				if c.kind == "C" {
+					u := 1 - t
+					a, b2, c2, d := float64(u*u)*u, float64(3*u*u)*t, float64(3*u*t)*t, float64(t*t)*t
+					x = float64(a*p0[0]) + float64(b2*c.pts[0][0]) + float64(c2*c.pts[1][0]) + float64(d*c.pts[2][0])
+					y = float64(a*p0[1]) + float64(b2*c.pts[0][1]) + float64(c2*c.pts[1][1]) + float64(d*c.pts[2][1])
+				} else {
+					u := 1 - t
+					a, b2, d := float64(u*u), float64(2*u)*t, float64(t*t)
+					x = float64(a*p0[0]) + float64(b2*c.pts[0][0]) + float64(d*c.pts[1][0])
+					y = float64(a*p0[1]) + float64(b2*c.pts[0][1]) + float64(d*c.pts[1][1])
+				}
+				out = append(out, [2]float64{x, y})
+			}
+			cx, cy = out[len(out)-1][0], out[len(out)-1][1]
+		case "A":
+			if c.wr <= 0 || c.hr <= 0 {
+				continue
+			}
+			sx, sy := arcPoint(c.wr, c.hr, c.st)
+			ox, oy := cx-sx, cy-sy
+			for i := 1; i <= n; i++ {
+				x, y := arcPoint(c.wr, c.hr, c.st+float64(c.sw*float64(i))/float64(n))
+				out = append(out, [2]float64{ox + x, oy + y})
+			}
+			cx, cy = out[len(out)-1][0], out[len(out)-1][1]
+		}
+	}
+	return out
+}
+
+// arcPoint is the point at angle a (in 60000ths of a degree, as
+// DrawingML measures it) of the ellipse of radii wr and hr about its
+// centre.
+func arcPoint(wr, hr, a float64) (float64, float64) {
+	t := angle(a)
+	k := gomath.Atan2(float64(wr*gomath.Sin(t)), float64(hr*gomath.Cos(t)))
+	return float64(wr * gomath.Cos(k)), float64(hr * gomath.Sin(k))
 }
 
 // arcTo is the SVG for DrawingML's arcTo from the current point cx, cy:
@@ -189,12 +281,7 @@ func arcTo(cx, cy, wr, hr, st, sw float64) (string, float64, float64) {
 	if wr <= 0 || hr <= 0 {
 		return "", cx, cy
 	}
-	pa := func(a float64) (float64, float64) {
-		t := angle(a)
-		// the point at angle t of the ellipse, as DrawingML defines it
-		k := gomath.Atan2(float64(wr*gomath.Sin(t)), float64(hr*gomath.Cos(t)))
-		return float64(wr * gomath.Cos(k)), float64(hr * gomath.Sin(k))
-	}
+	pa := func(a float64) (float64, float64) { return arcPoint(wr, hr, a) }
 	sx, sy := pa(st)
 	ox, oy := cx-sx, cy-sy
 	ex, ey := pa(st + sw)

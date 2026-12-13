@@ -87,7 +87,8 @@ func drawingBox(inner string, text bool, w, h float64, style string) string {
 // its style's font by default; and whether it has a text box.
 func (c *docx) shapeContent(sp *xnode, w, h float64) (string, bool) {
 	box := sp.child("txbx").child("txbxContent")
-	if svg, ok := warpSVG(sp.child("bodyPr").child("prstTxWarp").at("prst"), c.warpRuns(box), c.bodyFamily(), w, h); ok {
+	warp := sp.child("bodyPr").child("prstTxWarp")
+	if svg, ok := warpSVG(warp.at("prst"), warp.child("avLst"), c.warpRuns(box), c.bodyFamily(), w, h); ok {
 		return `<img src="` + c.drawing("wordart", []byte(svg)) + `" style="position:absolute;left:0;top:0;width:` + px(round2(w)) + "px;height:" + px(round2(h)) + `px"/>`, false
 	}
 	var b strings.Builder
