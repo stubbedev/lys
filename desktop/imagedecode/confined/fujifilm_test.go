@@ -217,6 +217,24 @@ func TestARAFDevelops(t *testing.T) {
 	}
 }
 
+// A RAF asked for to fit a square no larger than its preview shows its
+// preview, the raw image not developed; asked for at its full size, or
+// to fit a larger square, it develops.
+func TestARAFFittedShowsALargeEnoughPreview(t *testing.T) {
+	o := rafOptions()
+	o.Preview = imagedecodetest.JPEG(64, 32, color.NRGBA{200, 10, 10, 255})
+	data := imagedecodetest.RAFBayer(o)
+	for _, c := range []struct {
+		side int
+		want image.Point
+	}{{48, image.Pt(64, 32)}, {64, image.Pt(64, 32)}, {80, image.Pt(88, 44)}, {0, image.Pt(88, 44)}} {
+		img, err := DecodeToFit(data, 1<<20, c.side)
+		if err != nil || img.Bounds().Size() != c.want {
+			t.Errorf("to fit %d: %v, %v; want %v", c.side, img, err, c.want)
+		}
+	}
+}
+
 // A RAF of an X-Trans sensor, a SuperCCD, packed or compressed samples,
 // or raw IFD black levels of other than one or four values, is
 // unsupported and shows its preview; one whose strip or directory lies

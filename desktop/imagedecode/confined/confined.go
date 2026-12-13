@@ -45,7 +45,7 @@ var decoders = []decoder{
 	{name: "profiled", is: isProfiled, decode: decodeProfiled},
 	{name: "psd", is: prefix("8BPS"), decode: decodePSD},
 	{name: "raw", is: isRawTIFF, decode: func(data []byte, maxPixels int) (image.Image, error) { return decodeTIFFRaw(data, maxPixels, 0) }, fitted: decodeTIFFRaw},
-	{name: "raf", is: prefix("FUJIFILMCCD-RAW"), decode: decodeRAF},
+	{name: "raf", is: prefix("FUJIFILMCCD-RAW"), decode: decodeRAF, fitted: decodeRAFFitted},
 	{name: "x3f", is: prefix("FOVb"), decode: decodeX3F},
 	{name: "cr3", is: func(head []byte) bool { return len(head) >= 12 && string(head[4:12]) == "ftypcrx " }, decode: decodeCR3},
 	{name: "exr", is: prefix("\x76\x2f\x31\x01"), decode: decodeEXR},
