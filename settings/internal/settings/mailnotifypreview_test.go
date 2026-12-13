@@ -66,7 +66,7 @@ func TestTheMailNotificationWearsTheFirstAccountsIcon(t *testing.T) {
 		t.Errorf("without accounts the notification wears %q, want the module's %q", got, m.IconName)
 	}
 	icon := "ld-briefcase-symbolic"
-	m.Accounts = []config.MailAccount{{Name: "Work", Query: "tag:work", Icon: &icon}, {Name: "Home", Query: "tag:home"}}
+	m.Accounts = []config.MailAccount{{ID: "work", Icon: &icon}, {ID: "home"}}
 	if got := mailNotificationContent(m).Icon.Name; got != "ld-briefcase-symbolic" {
 		t.Errorf("with accounts the notification wears %q, want the first account's", got)
 	}

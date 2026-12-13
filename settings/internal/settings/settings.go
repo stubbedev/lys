@@ -119,7 +119,7 @@ func Run(page, setting string) error {
 		openURI:           openWithDefaultApp,
 		i2c:               system.i2cAccess,
 		hibernation:       func() ([]hibernate.Blocker, error) { return hibernate.Blockers(os.DirFS("/")) },
-		mailCount:         countMail,
+		mailAccounts:      openMailAccounts,
 		barFont:           barview.Font,
 		familyFont:        loadFamily,
 		fontFile:          app.FontFile,

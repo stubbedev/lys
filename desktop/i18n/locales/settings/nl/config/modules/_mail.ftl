@@ -1,14 +1,11 @@
 settings-modules-mail-format = Formaat
     .description = Wat het label toont, opgebouwd uit de waarden van het item en eigen tekst
 
-settings-modules-mail-query = Zoekopdracht
-    .description = notmuch-zoekopdracht waarvan het aantal resultaten wordt getoond (bijv. tag:unread)
-
 settings-modules-mail-hide-when-zero = Verbergen bij nul
     .description = De module volledig verbergen zolang het aantal nul is
 
 settings-modules-mail-accounts = Accounts
-    .description = Overzicht van ongelezen berichten per account in het uitklapmenu; het aantal op de balk is hun som
+    .description = De getelde lys-mail-accounts, met hun mappen en pictogrammen; zonder account telt het postvak IN van elk account
 
 enum-mail-provider-generic = Algemeen
 enum-mail-provider-gmail = Gmail
@@ -78,13 +75,13 @@ settings-modules-mail-scroll-up = Omhoog scrollen
 settings-modules-mail-scroll-down = Omlaag scrollen
     .description = Shell-opdracht bij omlaag scrollen
 
-settings-modules-mail-format-placeholder-count = Aantal berichten dat aan de zoekopdracht voldoet
+settings-modules-mail-format-placeholder-count = Ongelezen berichten in de getelde mappen
 
 settings-modules-mail-notify-summary-placeholder-sender = Afzender van het bericht (naam of adres)
 
 settings-modules-mail-notify-summary-placeholder-subject = Onderwerp van het bericht
 
-settings-modules-mail-notify-summary-placeholder-count = Totaal aantal berichten dat aan de zoekopdracht voldoet
+settings-modules-mail-notify-summary-placeholder-count = Ongelezen berichten in de getelde mappen van het account
 
 settings-modules-mail-notify-summary-placeholder-new = Hoeveel er sinds de laatste telling zijn binnengekomen
 
@@ -92,8 +89,8 @@ settings-modules-mail-notify-body-placeholder-sender = Afzender van het bericht 
 
 settings-modules-mail-notify-body-placeholder-subject = Onderwerp van het bericht
 
-settings-modules-mail-notify-body-placeholder-count = Totaal aantal berichten dat aan de zoekopdracht voldoet
+settings-modules-mail-notify-body-placeholder-count = Ongelezen berichten in de getelde mappen van het account
 
 settings-modules-mail-notify-body-placeholder-new = Hoeveel er sinds de laatste telling zijn binnengekomen
 
-settings-modules-mail-notify-click-placeholder-thread = De notmuch-thread-id van het bericht
+settings-modules-mail-notify-click-placeholder-thread = De thread-id van het bericht in lys-mail

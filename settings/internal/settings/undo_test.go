@@ -468,19 +468,3 @@ func TestALabelPartRemovalIsUndoneWhileTheLabelIsUnchanged(t *testing.T) {
 		t.Errorf("an undo over a label changed since stored %v", v)
 	}
 }
-
-// A mail condition comes back on Undo where it stood.
-func TestAMailConditionRemovalIsUndoneInPlace(t *testing.T) {
-	const path = "modules.mail.query"
-	k := testKit(t, "modules:\n  mail:\n    query: \"tag:unread and not tag:spam and tag:inbox\"\n")
-	shown := undoToasts(k)
-	e := fieldControl(k, k.store, field(path, mailQueryRow)).(*mailQueryEditor)
-	e.removeTerm(1)
-	if v := k.store.value(path); v != "tag:unread and tag:inbox" {
-		t.Fatalf("removing a condition stored %v", v)
-	}
-	pressUndo(t, lastUndo(t, shown))
-	if v := k.store.value(path); v != "tag:unread and not tag:spam and tag:inbox" {
-		t.Fatalf("undo stored %v", v)
-	}
-}

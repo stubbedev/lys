@@ -1,69 +1,60 @@
-// Package mail is the unread-mail service: notmuch queries (one per
-// account, or the single query), re-run when the notmuch maildir
-// changes, with optional desktop notifications for newly-arrived
-// messages. The bar module and the dropdown both read one Service.
 package mail
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/feed"
-	"github.com/stubbedev/lys/desktop/fswatch"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/icons"
 	"github.com/stubbedev/lys/desktop/jinja"
+	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/mail/mailapi"
 )
 
-// Debounce coalesces a maildir-sync burst into one re-query.
-const Debounce = 500 * time.Millisecond
+const (
+	notifyMax   = 5
+	callTimeout = 10 * time.Second
+	eventQueue  = 64
+)
 
-// NotifyMax caps how many per-message notifications one arrival burst
-// fires, so a large sync cannot flood the notification daemon.
-const NotifyMax = 5
+var (
+	errNoAccount = errors.New("lys-mail serves no such account")
+	errStopped   = errors.New("lys-mail left the session bus")
+)
 
-// AccountUnread is one account's resolved icon and unread count; Err
-// is why the count could not be read, and Count is then 0.
-type AccountUnread struct {
-	Name  string
-	Icon  string
-	Count uint32
-	Err   error
-}
+// Event is what a Backend's watch reports.
+type Event interface{ isEvent() }
 
-// State is one published read: the per-account counts in config order
-// (empty without accounts), the total of the counts that were read, and
-// Err, every query that failed, nil when all were read.
-type State struct {
-	Accounts []AccountUnread
-	Total    uint32
-	Err      error
-}
+type (
+	countsChanged  mailapi.CountsEvent
+	mailArrived    mailapi.NewMailEvent
+	accountChanged mailapi.AccountEvent
+	started        struct{}
+	stopped        struct{}
+)
 
-// Message is one newest-first search hit.
-type Message struct {
-	Sender  string
-	Subject string
-	Thread  string
-}
+func (countsChanged) isEvent()  {}
+func (mailArrived) isEvent()    {}
+func (accountChanged) isEvent() {}
+func (started) isEvent()        {}
+func (stopped) isEvent()        {}
 
-// Notmuch is the query seam.
-type Notmuch interface {
-	// Count is `notmuch count <query>`.
-	Count(ctx context.Context, query string) (uint32, error)
-	// Newest returns up to limit newest matches.
-	Newest(ctx context.Context, query string, limit int) ([]Message, error)
-	// DatabasePath is `notmuch config get database.path`; ok=false
-	// when there is no database to watch.
-	DatabasePath(ctx context.Context) (string, bool)
+// Backend is lys-mail as the service reads it.
+type Backend interface {
+	Accounts(ctx context.Context) ([]mailapi.Account, error)
+	Folders(ctx context.Context, account string) ([]mailapi.Folder, error)
+	Watch(ctx context.Context, events chan<- Event) (stop func() error, err error)
 }
 
 // Notifier fires one desktop notification, fire-and-forget.
@@ -71,155 +62,242 @@ type Notifier interface {
 	Notify(summary, body, icon, click string)
 }
 
-// Service holds the counts and runs the watch loop.
+// AccountUnread is one counted account: its name and icon, and the unread
+// messages of its counted folders, or Err, why they cannot be counted.
+type AccountUnread struct {
+	ID    string
+	Name  string
+	Icon  string
+	Count uint32
+	Err   error
+}
+
+// State is the counted accounts in order, the total of those counted,
+// and Err, every failure, nil when everything was counted.
+type State struct {
+	Accounts []AccountUnread
+	Total    uint32
+	Err      error
+}
+
+type tracked struct {
+	id      string
+	name    string
+	icon    string
+	folders []string
+	unread  map[string]uint32
+	err     error
+}
+
+func (a tracked) count() uint32 {
+	var n uint32
+	for _, c := range a.unread {
+		n += c
+	}
+	return n
+}
+
+func (a tracked) counts(folder string) bool { return slices.Contains(a.folders, folder) }
+
+// Service follows lys-mail's counts for the bar module and the dropdown,
+// and notifies new mail.
 type Service struct {
 	cfg      config.MailConfig
-	notmuch  Notmuch
+	backend  Backend
 	notifier Notifier
 	messages *i18n.Loader
-	debounce time.Duration
 
-	mu    sync.Mutex
-	state State
-	ticks *feed.Tick
+	mu       sync.Mutex
+	accounts []tracked
+	err      error
+	ticks    *feed.Tick
 }
 
-// New builds a service; Run starts it. A nil notifier disables
-// notifications regardless of the notify key.
-func New(cfg config.MailConfig, notmuch Notmuch, notifier Notifier) *Service {
-	return &Service{
-		cfg:      cfg,
-		notmuch:  notmuch,
-		notifier: notifier,
-		messages: i18n.Shell(),
-		debounce: Debounce,
-		ticks:    feed.NewTick(),
-	}
+// New builds a service; Run starts it. A nil notifier never notifies.
+func New(cfg config.MailConfig, backend Backend, notifier Notifier) *Service {
+	return &Service{cfg: cfg, backend: backend, notifier: notifier, messages: i18n.Shell(), ticks: feed.NewTick()}
 }
 
-// State returns the latest counts.
+// State is the latest counts.
 func (s *Service) State() State {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return State{Accounts: append([]AccountUnread(nil), s.state.Accounts...), Total: s.state.Total, Err: s.state.Err}
+	st := State{Accounts: make([]AccountUnread, len(s.accounts))}
+	failures := []error{s.err}
+	for i, a := range s.accounts {
+		st.Accounts[i] = AccountUnread{ID: a.id, Name: a.name, Icon: a.icon, Err: a.err}
+		if a.err != nil {
+			failures = append(failures, a.err)
+			continue
+		}
+		st.Accounts[i].Count = a.count()
+		st.Total += st.Accounts[i].Count
+	}
+	st.Err = errors.Join(failures...)
+	return st
 }
 
-// PerAccount reports whether the accounts are counted, rather than the
-// single query.
-func (s *Service) PerAccount() bool { return len(s.cfg.Accounts) > 0 }
-
-// Subscribe ticks after every publish; stop unregisters.
+// Subscribe ticks after every change; stop unregisters.
 func (s *Service) Subscribe() (<-chan struct{}, func()) { return s.ticks.Subscribe() }
 
-// Run seeds the counts without notifying (existing unread mail at
-// startup is not "new"), then re-queries after each settled burst of
-// maildir changes until ctx ends. Without a notmuch database the seed
-// is all there is. The watch is armed before
-// the seed query so a change during it is not lost.
+// Run follows lys-mail until ctx ends: it reads the counts once the watch
+// is up, and again whenever lys-mail returns to the bus.
 func (s *Service) Run(ctx context.Context) {
-	watcher := s.watchMaildir(ctx)
-	s.recompute(ctx, false)
-	if watcher == nil {
+	events := make(chan Event, eventQueue)
+	stop, err := s.backend.Watch(ctx, events)
+	if err != nil {
+		s.publish(nil, fmt.Errorf("follow lys-mail: %w", err))
 		<-ctx.Done()
 		return
 	}
-	defer func() { _ = watcher.Close() }()
+	defer func() {
+		if err := stop(); err != nil {
+			log.Printf("mail: stop following lys-mail: %v", err)
+		}
+	}()
+	s.seed(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case _, open := <-watcher.Changed():
-			if !open {
-				<-ctx.Done()
-				return
-			}
+		case ev := <-events:
+			s.handle(ctx, ev)
 		}
-		// Settle the burst, then drain what queued before re-querying.
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(s.debounce):
-		}
-		select {
-		case <-watcher.Changed():
-		default:
-		}
-		s.recompute(ctx, true)
 	}
 }
 
-// watchMaildir arms a recursive watch on the notmuch database path;
-// nil when there is no database or it cannot be watched.
-func (s *Service) watchMaildir(ctx context.Context) *fswatch.Watcher {
-	path, ok := s.notmuch.DatabasePath(ctx)
-	if !ok {
-		return nil
+func (s *Service) handle(ctx context.Context, ev Event) {
+	switch ev := ev.(type) {
+	case started:
+		s.seed(ctx)
+	case stopped:
+		s.publish(nil, errStopped)
+	case countsChanged:
+		s.update(ev.Account, func(a *tracked) {
+			if a.counts(ev.Folder) {
+				a.unread[ev.Folder] = ev.Unread
+			}
+		})
+	case accountChanged:
+		if !s.update(ev.Account, func(a *tracked) { a.err = accountError(ev.Account, ev.State, ev.Error) }) && len(s.cfg.Accounts) == 0 {
+			s.seed(ctx)
+		}
+	case mailArrived:
+		s.notify(ev)
 	}
-	watcher, err := fswatch.New(fswatch.Changes, true)
-	if err != nil {
-		log.Printf("mail: cannot create maildir watcher: %v", err)
-		return nil
-	}
-	if err := watcher.Add(path); err != nil {
-		log.Printf("mail: cannot watch maildir %s: %v", path, err)
-		_ = watcher.Close()
-		return nil
-	}
-	return watcher
 }
 
-// recompute re-runs the queries and publishes; with notify (and the
-// notify key) set, every query whose count rose since its last read
-// fires its batch. A query that failed, now or on the read before,
-// notifies nothing.
-func (s *Service) recompute(ctx context.Context, notify bool) {
-	notify = notify && s.cfg.Notify && s.notifier != nil
-	previous := s.State()
-
-	var next State
-	var batch []newMail
-	var failures []error
-	if len(s.cfg.Accounts) == 0 {
-		count, err := s.notmuch.Count(ctx, s.cfg.Query)
-		next.Total = count
-		if err != nil {
-			failures = append(failures, err)
-		} else if notify && previous.Err == nil && count > previous.Total {
-			batch = s.buildBatch(ctx, s.cfg.Query, s.cfg.IconName, s.messages.Get("mail-notification-sender"), previous.Total, count)
-		}
-	} else {
-		prevCounts := make(map[string]uint32, len(previous.Accounts))
-		for _, account := range previous.Accounts {
-			if account.Err == nil {
-				prevCounts[account.Name] = account.Count
-			}
-		}
-		for _, account := range s.cfg.Accounts {
-			icon := account.ResolvedIcon()
-			count, err := s.notmuch.Count(ctx, account.Query)
-			if err != nil {
-				err = fmt.Errorf("account %s: %w", account.Name, err)
-				failures = append(failures, err)
-				next.Accounts = append(next.Accounts, AccountUnread{Name: account.Name, Icon: icon, Err: err})
-				continue
-			}
-			next.Total += count
-			if prev, read := prevCounts[account.Name]; notify && read && count > prev {
-				batch = append(batch, s.buildBatch(ctx, account.Query, icon, account.Name, prev, count)...)
-			}
-			next.Accounts = append(next.Accounts, AccountUnread{Name: account.Name, Icon: icon, Count: count})
-		}
-	}
-	next.Err = errors.Join(failures...)
-	if next.Err != nil {
-		log.Printf("mail: cannot count unread mail: %v", next.Err)
-	}
-
+func (s *Service) update(id string, change func(*tracked)) bool {
 	s.mu.Lock()
-	s.state = next
+	at := slices.IndexFunc(s.accounts, func(a tracked) bool { return a.id == id })
+	if at >= 0 {
+		change(&s.accounts[at])
+	}
 	s.mu.Unlock()
+	if at >= 0 {
+		feed.Notify(s.ticks)
+	}
+	return at >= 0
+}
 
-	for _, item := range batch {
+func (s *Service) publish(accounts []tracked, err error) {
+	if err != nil {
+		log.Printf("mail: %v", err)
+	}
+	s.mu.Lock()
+	s.accounts, s.err = accounts, err
+	s.mu.Unlock()
+	feed.Notify(s.ticks)
+}
+
+func accountError(id, state, msg string) error {
+	if state != mailapi.StateFailed {
+		return nil
+	}
+	return fmt.Errorf("account %s: %s", id, msg)
+}
+
+func (s *Service) seed(ctx context.Context) {
+	call, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	listed, err := s.backend.Accounts(call)
+	if err != nil {
+		s.publish(nil, err)
+		return
+	}
+	accounts := s.track(listed)
+	for i := range accounts {
+		a := &accounts[i]
+		if errors.Is(a.err, errNoAccount) {
+			continue
+		}
+		folders, err := s.backend.Folders(call, a.id)
+		if err != nil {
+			a.err = errors.Join(a.err, err)
+			continue
+		}
+		for _, f := range folders {
+			if a.counts(f.Name) {
+				a.unread[f.Name] = f.Unread
+			}
+		}
+	}
+	s.publish(accounts, nil)
+}
+
+func (s *Service) track(listed []mailapi.Account) []tracked {
+	byID := func(id string) (mailapi.Account, bool) {
+		at := slices.IndexFunc(listed, func(a mailapi.Account) bool { return a.ID == id })
+		if at < 0 {
+			return mailapi.Account{}, false
+		}
+		return listed[at], true
+	}
+	if len(s.cfg.Accounts) == 0 {
+		out := make([]tracked, len(listed))
+		for i, a := range listed {
+			out[i] = tracked{id: a.ID, name: a.Name, icon: s.cfg.IconName, folders: []string{mailapi.Inbox}, unread: map[string]uint32{}, err: accountError(a.ID, a.State, a.Error)}
+		}
+		return out
+	}
+	out := make([]tracked, len(s.cfg.Accounts))
+	for i, c := range s.cfg.Accounts {
+		out[i] = tracked{id: c.ID, name: c.ID, icon: c.ResolvedIcon(), folders: c.Folders, unread: map[string]uint32{}}
+		a, ok := byID(c.ID)
+		if !ok {
+			out[i].err = fmt.Errorf("account %s: %w", c.ID, errNoAccount)
+			continue
+		}
+		out[i].name, out[i].err = a.Name, accountError(a.ID, a.State, a.Error)
+	}
+	return out
+}
+
+type arrival struct {
+	icon    string
+	sender  string
+	subject string
+	thread  string
+	count   uint32
+	new     uint32
+}
+
+func (s *Service) notify(ev mailArrived) {
+	if !s.cfg.Notify || s.notifier == nil || len(ev.Messages) == 0 {
+		return
+	}
+	s.mu.Lock()
+	at := slices.IndexFunc(s.accounts, func(a tracked) bool { return a.id == ev.Account && a.counts(ev.Folder) })
+	var account tracked
+	if at >= 0 {
+		account = s.accounts[at]
+	}
+	total := account.count()
+	s.mu.Unlock()
+	if at < 0 {
+		return
+	}
+	for _, item := range s.batch(account, ev.Messages, total) {
 		s.notifier.Notify(
 			renderNotification(s.cfg.NotifySummary, item),
 			renderNotification(s.cfg.NotifyBody, item),
@@ -227,68 +305,50 @@ func (s *Service) recompute(ctx context.Context, notify bool) {
 			clickCommand(s.cfg.NotifyClick, item),
 		)
 	}
-
-	// Subscribers hear about a pass once it is complete.
-	feed.Notify(s.ticks)
 }
 
-// newMail is one arrived message rendered into a notification.
-type newMail struct {
-	icon    string
-	sender  string
-	subject string
-	thread  string
-	count   uint32 // total unread for the query after the arrival
-	new     uint32 // how many arrived in this burst
-}
-
-// buildBatch fetches up to NotifyMax of the newest matches, falling
-// back to one count-only entry when no details can be read.
-func (s *Service) buildBatch(ctx context.Context, query, icon, fallbackSender string, previous, total uint32) []newMail {
-	arrived := total - previous
-	messages, err := s.notmuch.Newest(ctx, query, min(int(arrived), NotifyMax))
-	if err != nil {
-		log.Printf("mail: cannot read the newest messages, notifying the count only: %v", err)
+func (s *Service) batch(account tracked, messages []mailapi.Summary, total uint32) []arrival {
+	newest := slices.SortedStableFunc(slices.Values(messages), func(a, b mailapi.Summary) int { return cmp.Compare(b.Date, a.Date) })
+	arrived := intconv.Clamp[uint32](len(newest))
+	shown := newest
+	if len(newest) > notifyMax {
+		shown = newest[:notifyMax-1]
 	}
-	if len(messages) == 0 {
-		return []newMail{{
-			icon:    icon,
-			sender:  fallbackSender,
-			subject: s.messages.Get("mail-notification-arrived", i18n.Int("new", int64(arrived)), i18n.Int("count", int64(total))),
+	out := make([]arrival, 0, notifyMax)
+	for _, m := range shown {
+		out = append(out, arrival{icon: account.icon, sender: cmp.Or(m.FromName, m.FromAddr), subject: m.Subject, thread: strconv.FormatInt(m.Thread, 10), count: total, new: arrived})
+	}
+	if rest := len(newest) - len(shown); rest > 0 {
+		more := intconv.Clamp[uint32](rest)
+		out = append(out, arrival{
+			icon:    account.icon,
+			sender:  account.name,
+			subject: s.messages.Get("mail-notification-arrived", i18n.Int("new", int64(more)), i18n.Int("count", int64(total))),
 			count:   total,
-			new:     arrived,
-		}}
+			new:     more,
+		})
 	}
-	batch := make([]newMail, 0, len(messages))
-	for _, m := range messages {
-		batch = append(batch, newMail{icon: icon, sender: m.Sender, subject: m.Subject, thread: m.Thread, count: total, new: arrived})
-	}
-	return batch
+	return out
 }
 
-// renderNotification substitutes {{ sender }}, {{ subject }},
-// {{ count }} and {{ new }}.
-func renderNotification(format string, m newMail) string {
+func renderNotification(format string, m arrival) string {
 	return jinja.ReplaceVars(format, notificationVars(m))
 }
 
-func clickCommand(format string, m newMail) string {
+func clickCommand(format string, m arrival) string {
 	if format == "" || m.thread == "" {
 		return ""
 	}
 	return jinja.ReplaceVars(format, map[string]string{"thread": m.thread})
 }
 
-func notificationVars(m newMail) map[string]string {
+func notificationVars(m arrival) map[string]string {
 	return map[string]string{
 		"sender": m.sender, "subject": m.subject,
 		"count": strconv.FormatUint(uint64(m.count), 10), "new": strconv.FormatUint(uint64(m.new), 10),
 	}
 }
 
-// notifyIconArg resolves an icon name to its SVG in lys-shell's icon
-// registry (notification daemons do not search lys-shell's private icon
-// dir by name), else the bare name for system-themed icons.
 func notifyIconArg(icon string) string {
 	registry, err := icons.NewRegistry()
 	if err != nil {

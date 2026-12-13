@@ -3,7 +3,7 @@ package bar
 import (
 	"context"
 	"errors"
-	"strconv"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,38 +11,46 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/service/mail"
 )
 
-// staticNotmuch answers every query with one count, or fails the
-// queries in fails, and has no database, so Run publishes the seed and
-// then idles.
-type staticNotmuch struct {
-	count uint32
-	fails map[string]error
+type staticMail struct {
+	accounts []mailapi.Account
+	unread   uint32
+	fails    map[string]error
+	err      error
 }
 
-func (n staticNotmuch) Count(_ context.Context, query string) (uint32, error) {
-	if err := n.fails[query]; err != nil {
-		return 0, err
+func (m staticMail) Accounts(context.Context) ([]mailapi.Account, error) {
+	return m.accounts, m.err
+}
+
+func (m staticMail) Folders(_ context.Context, account string) ([]mailapi.Folder, error) {
+	if err := m.fails[account]; err != nil {
+		return nil, err
 	}
-	return n.count, nil
+	return []mailapi.Folder{{Name: mailapi.Inbox, Role: "inbox", Unread: m.unread}}, nil
 }
 
-func (staticNotmuch) Newest(context.Context, string, int) ([]mail.Message, error) { return nil, nil }
-
-func (staticNotmuch) DatabasePath(context.Context) (string, bool) { return "", false }
-
-func seededMail(t *testing.T, cfg config.MailConfig, count uint32) *mail.Service {
-	t.Helper()
-	return seededMailWith(t, cfg, staticNotmuch{count: count})
+func (staticMail) Watch(context.Context, chan<- mail.Event) (func() error, error) {
+	return func() error { return nil }, nil
 }
 
-func seededMailWith(t *testing.T, cfg config.MailConfig, nm staticNotmuch) *mail.Service {
+func workAndHome(unread uint32) staticMail {
+	return staticMail{unread: unread, accounts: []mailapi.Account{{ID: "work", Name: "Work", State: mailapi.StateOnline}, {ID: "home", Name: "Home", State: mailapi.StateOnline}}}
+}
+
+func seededMail(t *testing.T, cfg config.MailConfig, unread uint32) *mail.Service {
 	t.Helper()
-	svc := mail.New(cfg, nm, nil)
+	return seededMailWith(t, cfg, staticMail{unread: unread, accounts: []mailapi.Account{{ID: "work", Name: "Work", State: mailapi.StateOnline}}})
+}
+
+func seededMailWith(t *testing.T, cfg config.MailConfig, backend staticMail) *mail.Service {
+	t.Helper()
+	svc := mail.New(cfg, backend, nil)
 	ticks, stop := svc.Subscribe()
 	defer stop()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -71,8 +79,6 @@ func TestMailModuleShowsTheServiceTotal(t *testing.T) {
 	}
 }
 
-// hide-when-zero collapses the module root at zero and only then; the
-// label keeps the count.
 func TestMailHidesWhenZero(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Mail.HideWhenZero = true
@@ -121,7 +127,7 @@ func TestMailLabel(t *testing.T) {
 
 func TestLoadFileAppliesMailAccounts(t *testing.T) {
 	path := t.TempDir() + "/config.yaml"
-	good := "modules:\n  mail:\n    accounts:\n      - name: Work\n        query: \"folder:work and tag:unread\"\n        provider: gmail\n    format: \"{{ count }} new\"\n    hide-when-zero: false\n"
+	good := "modules:\n  mail:\n    accounts:\n      - id: work\n        folders: [INBOX, Lists]\n        provider: gmail\n      - id: home\n    format: \"{{ count }} new\"\n    hide-when-zero: false\n"
 	if err := osWrite(path, good); err != nil {
 		t.Fatal(err)
 	}
@@ -129,20 +135,23 @@ func TestLoadFileAppliesMailAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadFile: %v", err)
 	}
-	if len(c.Mail.Accounts) != 1 {
+	if len(c.Mail.Accounts) != 2 {
 		t.Fatalf("accounts = %+v", c.Mail.Accounts)
 	}
-	account := c.Mail.Accounts[0]
-	if account.Name != "Work" || account.Query != "folder:work and tag:unread" || account.Provider != "gmail" {
-		t.Errorf("account = %+v", account)
+	work, home := c.Mail.Accounts[0], c.Mail.Accounts[1]
+	if work.ID != "work" || !slices.Equal(work.Folders, []string{"INBOX", "Lists"}) || work.Provider != "gmail" {
+		t.Errorf("work = %+v", work)
+	}
+	if home.ID != "home" || !slices.Equal(home.Folders, []string{mailapi.Inbox}) || home.Provider != config.MailProviderGeneric {
+		t.Errorf("home = %+v, want its inbox and the generic provider", home)
 	}
 	if c.Mail.Format != "{{ count }} new" || c.Mail.HideWhenZero {
 		t.Errorf("mail = %+v", c.Mail)
 	}
 
 	for _, bad := range []string{
-		"modules:\n  mail:\n    accounts:\n      - query: \"tag:unread\"\n",
-		"modules:\n  mail:\n    accounts:\n      - name: Work\n",
+		"modules:\n  mail:\n    accounts:\n      - folders: [INBOX]\n",
+		"modules:\n  mail:\n    accounts:\n      - id: work\n        query: \"tag:unread\"\n",
 	} {
 		if err := osWrite(path, bad); err != nil {
 			t.Fatal(err)
@@ -159,52 +168,47 @@ func TestMailDropdownRows(t *testing.T) {
 	if v := openView(t, ctx, mailDropdown).(*mailView); len(mailRows(v)) != 0 || v.pages.Visible() == "error" {
 		t.Fatalf("no service: page %q, %d rows; want nothing read and no error", v.pages.Visible(), len(mailRows(v)))
 	}
-	mc := cfg.Mail
-	mc.Accounts = []config.MailAccount{{Name: "Work", Query: "tag:work"}, {Name: "Home", Query: "tag:home"}}
-	ctx.Mail = seededMail(t, mc, 0)
+	ctx.Mail = seededMailWith(t, cfg.Mail, workAndHome(0))
 	v := openView(t, ctx, mailDropdown).(*mailView)
 	rows := mailRows(v)
 	if v.pages.Visible() != "accounts" || len(rows) != 2 {
 		t.Fatalf("page %q, rows = %d, want one per account", v.pages.Visible(), len(rows))
 	}
+	if itemText(rows[0], "title") != "Work" || itemText(rows[1], "title") != "Home" {
+		t.Errorf("rows read %q, %q, want lys-mail's names in its order", itemText(rows[0], "title"), itemText(rows[1], "title"))
+	}
 	count := treetest.First[*widget.Badge](t, rows[0])
 	if count.Text() != "0" || count.Variant() != widget.BadgeSecondary {
 		t.Errorf("zero count = %q variant %v, want the secondary badge", count.Text(), count.Variant())
 	}
-	ctx.Mail = seededMail(t, mc, 3)
+	ctx.Mail = seededMailWith(t, cfg.Mail, workAndHome(3))
 	v = openView(t, ctx, mailDropdown).(*mailView)
 	if count := treetest.First[*widget.Badge](t, mailRows(v)[0]); count.Text() != "3" || count.Variant() == widget.BadgeSecondary {
 		t.Errorf("unread count = %q variant %v, want the default badge", count.Text(), count.Variant())
 	}
 }
 
-func TestMailDropdownShowsAQueryOnlyTotalAsOneRow(t *testing.T) {
+func TestMailDropdownWithoutAccountsSaysSo(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
-	for _, n := range []uint32{0, 4} {
-		ctx.Mail = seededMail(t, cfg.Mail, n)
-		v := openView(t, ctx, mailDropdown).(*mailView)
-		rows := mailRows(v)
-		if v.pages.Visible() != "accounts" || len(rows) != 1 {
-			t.Fatalf("%d unread: page %q, %d rows, want the query's one row", n, v.pages.Visible(), len(rows))
-		}
-		if got := itemText(rows[0], "title"); got != i18n.T("dropdown-mail-unread") {
-			t.Errorf("the query row reads %q", got)
-		}
-		if got := treetest.First[*widget.Badge](t, rows[0]).Text(); got != strconv.FormatUint(uint64(n), 10) {
-			t.Errorf("the query row counts %q, want %d", got, n)
-		}
+	ctx.Mail = seededMailWith(t, cfg.Mail, staticMail{})
+	v := openView(t, ctx, mailDropdown).(*mailView)
+	if v.pages.Visible() != "empty" || len(mailRows(v)) != 0 {
+		t.Fatalf("no accounts: page %q, %d rows, want the empty page", v.pages.Visible(), len(mailRows(v)))
+	}
+	if got := itemText(v.pages, "title"); got != i18n.T("dropdown-mail-empty-title") {
+		t.Errorf("the empty page title reads %q", got)
 	}
 }
 
 func TestMailDropdownShowsTheErrorPage(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
-	broken := errors.New("notmuch count tag:unread: exit status 1: Error: no database")
-	ctx.Mail = seededMailWith(t, cfg.Mail, staticNotmuch{fails: map[string]error{cfg.Mail.Query: broken}})
+	broken := errors.New("dev.stubbe.lys.Mail1: list the accounts: The name is not activatable")
+	ctx.Mail = seededMailWith(t, cfg.Mail, staticMail{err: broken})
 	v := openView(t, ctx, mailDropdown).(*mailView)
 	if got := v.pages.Visible(); got != "error" {
-		t.Fatalf("a failed query shows page %q, want error", got)
+		t.Fatalf("an unreachable lys-mail shows page %q, want error", got)
 	}
 	if !strings.Contains(v.errorText.Text(), broken.Error()) {
 		t.Errorf("the error page says %q, want the failure", v.errorText.Text())
@@ -217,10 +221,10 @@ func TestMailDropdownShowsTheErrorPage(t *testing.T) {
 func TestMailDropdownMarksOnlyTheFailedAccount(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
-	mc := cfg.Mail
-	mc.Accounts = []config.MailAccount{{Name: "Work", Query: "tag:work"}, {Name: "Home", Query: "tag:home"}}
-	broken := errors.New("exit status 1")
-	ctx.Mail = seededMailWith(t, mc, staticNotmuch{count: 2, fails: map[string]error{"tag:work": broken}})
+	broken := errors.New("store locked")
+	backend := workAndHome(2)
+	backend.fails = map[string]error{"work": broken}
+	ctx.Mail = seededMailWith(t, cfg.Mail, backend)
 	v := openView(t, ctx, mailDropdown).(*mailView)
 	rows := mailRows(v)
 	if v.pages.Visible() != "accounts" || len(rows) != 2 {
@@ -233,7 +237,8 @@ func TestMailDropdownMarksOnlyTheFailedAccount(t *testing.T) {
 		t.Error("the healthy account is marked or lost its count")
 	}
 
-	ctx.Mail = seededMailWith(t, mc, staticNotmuch{fails: map[string]error{"tag:work": broken, "tag:home": broken}})
+	backend.fails = map[string]error{"work": broken, "home": broken}
+	ctx.Mail = seededMailWith(t, cfg.Mail, backend)
 	if got := openView(t, ctx, mailDropdown).(*mailView).pages.Visible(); got != "error" {
 		t.Errorf("every account failed: page %q, want error", got)
 	}
@@ -243,8 +248,7 @@ func TestFailedMailStaysShownUnderHideWhenZero(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Mail.HideWhenZero = true
 	ctx := newTestContext(t, cfg)
-	broken := errors.New("exit status 1")
-	ctx.Mail = seededMailWith(t, cfg.Mail, staticNotmuch{fails: map[string]error{cfg.Mail.Query: broken}})
+	ctx.Mail = seededMailWith(t, cfg.Mail, staticMail{err: errors.New("lys-mail is not running")})
 	m, err := newMail(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -271,7 +275,6 @@ func TestFailedMailStaysShownUnderHideWhenZero(t *testing.T) {
 	}
 }
 
-// mailRows is the dropdown's account rows in order.
 func mailRows(v *mailView) []*widget.Item {
 	return treetest.All[*widget.Item](v.list)
 }

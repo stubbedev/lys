@@ -158,8 +158,8 @@ func TestDeviceAndFormCardsShareOneDisclosureAndFillOnce(t *testing.T) {
 
 // Every mode toggle, "Edit as text" among them, reads as a link, the
 // accent ink on no fill, and starts its text where the editor holding it
-// starts, at the row's inset: the label-builder rows, Custom, Mail and
-// World Clock among them.
+// starts, at the row's inset: the label-builder rows, Custom and World
+// Clock among them.
 func modeTogglesAreInsetLinks(accent render.Color) pageCheck {
 	seen := map[string]bool{}
 	kind := func(above []widget.Widget) string {
@@ -167,8 +167,6 @@ func modeTogglesAreInsetLinks(accent render.Color) pageCheck {
 			switch a.(type) {
 			case *customModulesEditor:
 				return "custom"
-			case *mailQueryEditor:
-				return "mail"
 			case *worldClockEditor:
 				return "world clock"
 			case *labelBuilder:
@@ -199,7 +197,7 @@ func modeTogglesAreInsetLinks(accent render.Color) pageCheck {
 		})
 	}
 	return pageCheck{visit: visit, done: func(t *testing.T) {
-		for _, k := range []string{"custom", "mail", "world clock", "label builder"} {
+		for _, k := range []string{"custom", "world clock", "label builder"} {
 			if !seen[k] {
 				t.Errorf("no page showed the %s's mode toggle", k)
 			}

@@ -15,16 +15,11 @@ import (
 	"github.com/stubbedev/lys/shell/service/mail"
 )
 
-// startMail builds and runs the shared mail service, whether or not a
-// mail module is placed. Without a
-// session bus it still counts; it only cannot notify. The returned function
-// stops it.
 func startMail(ctx *ModuleContext, conn *dbus.Conn) func() {
-	var notifier mail.Notifier
-	if conn != nil {
-		notifier = mail.DesktopNotifier{Sender: desktopnotify.NewSender(conn)}
+	if conn == nil {
+		return func() {}
 	}
-	svc := mail.New(ctx.Config.Mail, mail.CLI{}, notifier)
+	svc := mail.New(ctx.Config.Mail, mail.NewBus(conn), mail.DesktopNotifier{Sender: desktopnotify.NewSender(conn)})
 	ctx.Mail = svc
 	runCtx, cancel := context.WithCancel(context.Background())
 	go svc.Run(runCtx)
@@ -69,7 +64,7 @@ type mailModule struct {
 	stop   func()
 }
 
-var errMailNoService = errors.New("mail: requires the shared mail service")
+var errMailNoService = errors.New("mail: requires the shared mail service, which needs the session bus")
 
 func newMail(ctx ModuleContext) (Module, error) {
 	if ctx.Mail == nil {

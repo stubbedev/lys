@@ -1,10 +1,10 @@
 ### Menu déroulant du courrier
 
 dropdown-mail-title = Courrier
-dropdown-mail-unread = Courrier non lu
+dropdown-mail-empty-title = Aucun compte de messagerie
+dropdown-mail-empty-description = Ajoutez-en un dans les Paramètres, sous Courrier
 dropdown-mail-error-title = Impossible de compter le courrier non lu
 dropdown-mail-account-error = Comptage impossible
-mail-notification-sender = Nouveau courrier
 mail-notification-arrived = { $new ->
     [one] { $new } nouveau message
     [many] { $new } de nouveaux messages

@@ -1062,21 +1062,22 @@ crashes (the compositor shows a solid color), unlike a layer-shell overlay.
 
 ## MailAccount {#mail-account}
 
-One mail account in the `modules.mail` per-account breakdown.
+One lys-mail account the mail module counts, by the id lys-mail's
+accounts file gives it.
 
-Each account has its own notmuch query; the dropdown shows the per-account
-unread counts and the bar shows their sum.
+The dropdown shows each account under the name lys-mail has for it, with
+the unread messages of its folders; the bar shows their sum.
 
 ### Example
 
 ```yaml
-modules: {mail: {accounts: [{name: Work, query: "folder:work/INBOX and tag:unread", provider: gmail}]}}
+modules: {mail: {accounts: [{id: work, folders: [INBOX, Lists], provider: gmail}]}}
 ```
 
 | Field | Description |
 |---|---|
-| `name` | Display name shown in the dropdown. |
-| `query` | notmuch query whose match count is this account's unread total. |
+| `id` | The account's id in lys-mail's accounts file. |
+| `folders` | Folders whose unread messages are counted. |
 | `provider` | Provider, selecting the default brand icon. |
 | `icon` | Optional icon override. Empty uses the provider's default icon. |
 

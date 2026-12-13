@@ -5,14 +5,11 @@
 settings-modules-mail-format = Format
     .description = What the label shows, built from the item's values and text of your own
 
-settings-modules-mail-query = Query
-    .description = notmuch search query whose match count is shown (e.g. tag:unread)
-
 settings-modules-mail-hide-when-zero = Hide When Zero
     .description = Hide the module entirely while the count is zero
 
 settings-modules-mail-accounts = Accounts
-    .description = Per-account unread breakdown shown in the dropdown; the bar count is their sum
+    .description = The lys-mail accounts counted, with their folders and icons; with none, every account's inbox is counted
 
 enum-mail-provider-generic = Generic
 enum-mail-provider-gmail = Gmail
@@ -84,13 +81,13 @@ settings-modules-mail-scroll-down = Scroll Down
 
 ## Format placeholders
 
-settings-modules-mail-format-placeholder-count = Number of messages matching the query
+settings-modules-mail-format-placeholder-count = Unread messages in the counted folders
 
 settings-modules-mail-notify-summary-placeholder-sender = Message sender (name or address)
 
 settings-modules-mail-notify-summary-placeholder-subject = Message subject
 
-settings-modules-mail-notify-summary-placeholder-count = Total messages matching the query
+settings-modules-mail-notify-summary-placeholder-count = Unread messages in the account's counted folders
 
 settings-modules-mail-notify-summary-placeholder-new = How many arrived since the last count
 
@@ -98,8 +95,8 @@ settings-modules-mail-notify-body-placeholder-sender = Message sender (name or a
 
 settings-modules-mail-notify-body-placeholder-subject = Message subject
 
-settings-modules-mail-notify-body-placeholder-count = Total messages matching the query
+settings-modules-mail-notify-body-placeholder-count = Unread messages in the account's counted folders
 
 settings-modules-mail-notify-body-placeholder-new = How many arrived since the last count
 
-settings-modules-mail-notify-click-placeholder-thread = The message's notmuch thread id
+settings-modules-mail-notify-click-placeholder-thread = The message's thread id in lys-mail

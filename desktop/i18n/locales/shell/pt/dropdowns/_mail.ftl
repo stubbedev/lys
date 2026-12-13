@@ -1,8 +1,8 @@
 dropdown-mail-title = Correio
-dropdown-mail-unread = Correio por ler
+dropdown-mail-empty-title = Sem contas de correio
+dropdown-mail-empty-description = Adicione uma nas Definições, em Correio
 dropdown-mail-error-title = Não foi possível contar o correio por ler
 dropdown-mail-account-error = Não foi possível contar
-mail-notification-sender = Correio novo
 mail-notification-arrived = { $new ->
     [one] { $new } mensagem nova
     [many] { $new } de mensagens novas

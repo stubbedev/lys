@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/desktop/service/recorder/devicechoice"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/secrets/vault"
 	"github.com/stubbedev/lys/ui/widget"
 
@@ -147,9 +148,7 @@ func dropdownFixtures() []dropdownFixture {
 			return openView(t, *ctx, dashboardDropdown)
 		}},
 		{"mail", "mail", func(t *testing.T, ctx *ModuleContext) widget.Widget {
-			mc := ctx.Config.Mail
-			mc.Accounts = []config.MailAccount{{Name: "Work", Query: "tag:work"}, {Name: "Personal", Query: "tag:me"}}
-			ctx.Mail = seededMail(t, mc, 3)
+			ctx.Mail = seededMailWith(t, ctx.Config.Mail, staticMail{unread: 3, accounts: []mailapi.Account{{ID: "work", Name: "Work"}, {ID: "personal", Name: "Personal"}}})
 			return openView(t, *ctx, mailDropdown)
 		}},
 		{"media", "media", func(t *testing.T, ctx *ModuleContext) widget.Widget {

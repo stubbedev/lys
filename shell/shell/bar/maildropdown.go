@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
@@ -15,10 +14,6 @@ import (
 	"github.com/stubbedev/lys/shell/service/mail"
 )
 
-// mailView is the mail dropdown: an item card of the accounts (each
-// one's icon, name, and unread count as a badge, secondary at zero), or
-// the single query's total as one row, and the error page when no count
-// could be read, rebuilt as the service changes while open.
 type mailView struct {
 	ctx  ModuleContext
 	font render.Font
@@ -46,6 +41,9 @@ func mailDropdown(ctx ModuleContext) widget.Widget {
 	v.pages = pageStack()
 	v.pages.Add("accounts", growingScroll(scrolledCard(card, "")))
 	v.pages.Add("error", v.errorPage())
+	empty := widgets.EmptyState(font, px, "ld-mail-symbolic", i18n.T("dropdown-mail-empty-title"), i18n.T("dropdown-mail-empty-description"))
+	empty.AddClass("mail-dropdown-empty")
+	v.pages.Add("empty", empty)
 	content := dropdownContent()
 	content.Append(v.pages, true)
 	v.Append(content, true)
@@ -63,16 +61,12 @@ func (v *mailView) errorPage() widget.Widget {
 	return page
 }
 
-func mailDropdownRows(perAccount bool, st mail.State, cfg config.MailConfig) []mail.AccountUnread {
-	if perAccount {
-		return st.Accounts
+func mailFailure(st mail.State) error {
+	if len(st.Accounts) == 0 {
+		return st.Err
 	}
-	return []mail.AccountUnread{{Name: i18n.T("dropdown-mail-unread"), Icon: cfg.IconName, Count: st.Total, Err: st.Err}}
-}
-
-func mailFailure(rows []mail.AccountUnread) error {
-	errs := make([]error, 0, len(rows))
-	for _, a := range rows {
+	errs := make([]error, 0, len(st.Accounts))
+	for _, a := range st.Accounts {
 		if a.Err == nil {
 			return nil
 		}
@@ -86,22 +80,22 @@ func (v *mailView) rebuild() {
 		return
 	}
 	v.list.Clear()
-	rows := mailDropdownRows(v.ctx.Mail.PerAccount(), v.ctx.Mail.State(), v.ctx.Config.Mail)
-	if err := mailFailure(rows); err != nil {
+	st := v.ctx.Mail.State()
+	if err := mailFailure(st); err != nil {
 		showFailureDetail(v.errorText, err)
 		v.pages.Show("error")
 		return
 	}
-	for _, a := range rows {
+	if len(st.Accounts) == 0 {
+		v.pages.Show("empty")
+		return
+	}
+	for _, a := range st.Accounts {
 		v.list.Append(v.row(a))
 	}
 	v.pages.Show("accounts")
 }
 
-// row is an account on lys-ui's Item: the provider icon as the
-// media, the account's name, and the unread count as a badge, the
-// secondary one at zero; an account whose count failed says so instead
-// of a count.
 func (v *mailView) row(a mail.AccountUnread) *widget.Item {
 	row := widget.NewItem(v.font, a.Name, "")
 	row.SetSmall(true)

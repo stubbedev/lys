@@ -28,8 +28,6 @@ var listFixtures = map[string][]choice{
 	listSSHClients:      {{value: "mosh", label: "mosh"}, {value: "ssh", label: "ssh"}},
 	listSoundNames:      {{value: "message-new-instant", label: "message-new-instant"}},
 	listMediaPlayers:    {{value: "*spotify*", label: "spotify"}, {value: "*firefox*", label: "firefox"}},
-	listMailTags:        {{value: "inbox", label: "inbox"}, {value: "spam", label: "spam"}, {value: "unread", label: "unread"}},
-	listMailFolders:     {{value: "work/INBOX", label: "work/INBOX"}},
 	listTimeZones:       {{value: "Local", label: "Local"}, {value: "UTC", label: "UTC"}, {value: "Asia/Tokyo", label: "Asia/Tokyo"}, {value: "America/New_York", label: "America/New_York"}},
 	"NetInterface":      {{value: "eth0", label: "eth0"}, {value: "wlan0", label: "wlan0"}},
 	"TempSensor":        {{value: "Tctl", label: "Tctl", group: "k10temp"}},

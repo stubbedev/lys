@@ -77,18 +77,17 @@ type kit struct {
 	onWMChange func()
 	// background runs blocking work off the loop (a D-Bus query);
 	// nil runs it in place, the tests' synchronous loop.
-	background func(func())
-	systemBus  func() (*dbus.Conn, error)
-	network    func() (netControl, error)
-	statuses   map[string]tileStatus
-	power      func() (powerControl, error)
-	pausing    func() (pauseControl, error)
-	battery    *batteryPresence
-	bluetooth  func() (btControl, error)
-	// mailCount is how many messages a notmuch query matches.
-	mailCount  func(query string) (uint32, error)
-	dnd        func() (dndControl, error)
-	nightlight func() (nightlightControl, error)
+	background   func(func())
+	systemBus    func() (*dbus.Conn, error)
+	network      func() (netControl, error)
+	statuses     map[string]tileStatus
+	power        func() (powerControl, error)
+	pausing      func() (pauseControl, error)
+	battery      *batteryPresence
+	bluetooth    func() (btControl, error)
+	mailAccounts func() (mailControl, func(), error)
+	dnd          func() (dndControl, error)
+	nightlight   func() (nightlightControl, error)
 	// nightLocation is the time zone's place the night light follows
 	// without a pinned one.
 	nightLocation func() (geo.Coordinates, error)

@@ -5,14 +5,11 @@
 settings-modules-mail-format = Format
     .description = Ce qu'affiche le libellé, composé des valeurs de l'élément et de texte libre
 
-settings-modules-mail-query = Requête
-    .description = Requête de recherche notmuch dont le nombre de correspondances est affiché (par ex. tag:unread)
-
 settings-modules-mail-hide-when-zero = Masquer si vide
     .description = Masquer entièrement le module lorsque le nombre est zéro
 
 settings-modules-mail-accounts = Comptes
-    .description = Répartition des non lus par compte affichée dans le menu ; le compteur de la barre en est la somme
+    .description = Les comptes lys-mail comptés, avec leurs dossiers et icônes ; sans aucun, la boîte de réception de chaque compte est comptée
 
 enum-mail-provider-generic = Générique
 enum-mail-provider-gmail = Gmail
@@ -84,13 +81,13 @@ settings-modules-mail-scroll-down = Défilement vers le bas
 
 ## Format placeholders
 
-settings-modules-mail-format-placeholder-count = Nombre de messages correspondant à la requête
+settings-modules-mail-format-placeholder-count = Messages non lus dans les dossiers comptés
 
 settings-modules-mail-notify-summary-placeholder-sender = Expéditeur du message (nom ou adresse)
 
 settings-modules-mail-notify-summary-placeholder-subject = Objet du message
 
-settings-modules-mail-notify-summary-placeholder-count = Nombre total de messages correspondant à la requête
+settings-modules-mail-notify-summary-placeholder-count = Messages non lus dans les dossiers comptés du compte
 
 settings-modules-mail-notify-summary-placeholder-new = Nombre de messages arrivés depuis le dernier décompte
 
@@ -98,8 +95,8 @@ settings-modules-mail-notify-body-placeholder-sender = Expéditeur du message (n
 
 settings-modules-mail-notify-body-placeholder-subject = Objet du message
 
-settings-modules-mail-notify-body-placeholder-count = Nombre total de messages correspondant à la requête
+settings-modules-mail-notify-body-placeholder-count = Messages non lus dans les dossiers comptés du compte
 
 settings-modules-mail-notify-body-placeholder-new = Nombre de messages arrivés depuis le dernier décompte
 
-settings-modules-mail-notify-click-placeholder-thread = L'identifiant du fil notmuch du message
+settings-modules-mail-notify-click-placeholder-thread = L'identifiant du fil du message dans lys-mail

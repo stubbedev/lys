@@ -81,7 +81,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 		openURI:           func(string) error { return errors.New("no default apps in the tests") },
 		i2c:               func() i2cAccess { return i2cAccess{} },
 		hibernation:       func() ([]hibernate.Blocker, error) { return nil, errors.New("no hibernation probe in the tests") },
-		mailCount:         func(string) (uint32, error) { return 0, errors.New("no notmuch in the tests") },
+		mailAccounts:      func() (mailControl, func(), error) { return nil, nil, errors.New("no lys-mail in the tests") },
 		copySecret:        func(string) error { return errors.New("no clipboard in the tests") },
 		copyText:          func(string) error { return errors.New("no clipboard in the tests") },
 		barFont:           barview.Font,
@@ -1744,50 +1744,6 @@ func TestTrayOverrideCards(t *testing.T) {
 	c.cards[1].identity.(*liveText).Insert("slack")
 	if got, _ := k.store.value(path).([]any); len(got) != 2 || got[1].(map[string]any)["name"] != "slack" {
 		t.Errorf("named override stored %v", got)
-	}
-}
-
-func TestMailAccountCards(t *testing.T) {
-	k := testKit(t, "")
-	path := "modules.mail.accounts"
-	c := cardListFor(t, k, k.store, field(path, mailAccountList))
-	c.local = append(c.local, c.spec.blank())
-	c.commit()
-	c.rebuild()
-	layOutCards(c)
-	if got, _ := k.store.value(path).([]any); len(got) != 0 {
-		t.Fatalf("a nameless account was stored: %v", got)
-	}
-	c.cards[0].identity.(*liveText).Insert("Work")
-	got, _ := k.store.value(path).([]any)
-	if len(got) != 1 {
-		t.Fatalf("named account stored %v", got)
-	}
-	m := got[0].(map[string]any)
-	if m["name"] != "Work" || m["query"] != "" || m["provider"] != "generic" {
-		t.Errorf("account %v, want the name with the default query and provider", m)
-	}
-	if _, has := m["icon"]; has {
-		t.Errorf("an empty icon was stored: %v", m)
-	}
-	provider := c.cards[0].controls[1].(*choiceControl)
-	pickChoice(provider.pick, slices.Index(shownValues(provider), "fastmail"))
-	q := c.cards[0].controls[0].(*mailQueryEditor)
-	q.terms = append(q.terms, queryTerm{field: "tag", value: "inbox"})
-	q.write()
-	got, _ = k.store.value(path).([]any)
-	if m := got[0].(map[string]any); m["provider"] != "fastmail" || m["query"] != "tag:inbox" {
-		t.Errorf("edited account %v", m)
-	}
-	_ = c.fieldSlot(0, "icon").set("ld-mail-symbolic")
-	_ = c.fieldSlot(0, "icon").set("")
-	got, _ = k.store.value(path).([]any)
-	if _, has := got[0].(map[string]any)["icon"]; has {
-		t.Errorf("a cleared icon was stored: %v", got[0])
-	}
-	cfg := k.store.svc.Config()
-	if len(cfg.Mail.Accounts) != 1 || cfg.Mail.Accounts[0].Provider != config.MailProviderFastmail || cfg.Mail.Accounts[0].Icon != nil {
-		t.Errorf("config accounts %+v", cfg.Mail.Accounts)
 	}
 }
 

@@ -1,5 +1,7 @@
 package config
 
+import "github.com/stubbedev/lys/mail/mailapi"
+
 // MailProvider is part of the mail module's configuration.
 //
 // Mail provider, used to pick a default brand icon for an account.
@@ -27,21 +29,22 @@ var _ = registerEnum(MailProviderGeneric, MailProviderGmail, MailProviderOutlook
 
 // MailAccount is part of the mail module's configuration.
 //
-// One mail account in the `modules.mail` per-account breakdown.
+// One lys-mail account the mail module counts, by the id lys-mail's
+// accounts file gives it.
 //
-// Each account has its own notmuch query; the dropdown shows the per-account
-// unread counts and the bar shows their sum.
+// The dropdown shows each account under the name lys-mail has for it, with
+// the unread messages of its folders; the bar shows their sum.
 //
 // ## Example
 //
 // ```yaml
-// modules: {mail: {accounts: [{name: Work, query: "folder:work/INBOX and tag:unread", provider: gmail}]}}
+// modules: {mail: {accounts: [{id: work, folders: [INBOX, Lists], provider: gmail}]}}
 // ```
 type MailAccount struct {
-	// Display name shown in the dropdown.
-	Name string `cfg:"name,required"`
-	// notmuch query whose match count is this account's unread total.
-	Query string `cfg:"query,required"`
+	// The account's id in lys-mail's accounts file.
+	ID string `cfg:"id,required"`
+	// Folders whose unread messages are counted.
+	Folders []string `cfg:"folders,default"`
 	// Provider, selecting the default brand icon.
 	Provider MailProvider `cfg:"provider,default"`
 	// Optional icon override. Empty uses the provider's default icon.
@@ -51,17 +54,18 @@ type MailAccount struct {
 // DefaultsMailAccount returns the schema defaults.
 func DefaultsMailAccount() MailAccount {
 	return MailAccount{
+		Folders:  []string{mailapi.Inbox},
 		Provider: MailProviderGeneric,
 	}
 }
 
 // MailConfig configures the mail module.
 //
-// Unread mail count, backed by a notmuch query.
+// Unread mail count, read from lys-mail.
 //
-// Runs `notmuch count <query>` and re-queries whenever the maildir changes
-// (event-driven via an inotify watch on the notmuch database path). Hidden
-// while the count is zero when `hide-when-zero` is set.
+// Counts the unread messages lys-mail holds and follows its signals, so
+// the count changes as mail arrives or is read. Hidden while the count is
+// zero when `hide-when-zero` is set.
 type MailConfig struct {
 	// Format string for the label.
 	//
@@ -69,34 +73,24 @@ type MailConfig struct {
 	//
 	// - `"{{ count }}"` - "3"
 	Format string `cfg:"format"`
-	// notmuch search query whose match count is shown.
-	//
-	// Any query `notmuch count` accepts, e.g. `tag:unread`,
-	// `tag:unread and tag:inbox`, `folder:work and tag:unread`.
-	//
-	// Ignored when `accounts` is non-empty — the bar count is then the sum of
-	// the per-account queries.
-	Query string `cfg:"query"`
-	// Per-account unread breakdown shown in the mail dropdown. Each account
-	// has its own notmuch query and a provider (for its icon). When set, the
-	// bar count/label is the sum across accounts and `query` is ignored.
+	// The lys-mail accounts counted, each with its folders and icon, in the
+	// order the dropdown lists them. Empty counts the INBOX of every account
+	// lys-mail serves, under the module icon.
 	Accounts []MailAccount `cfg:"accounts"`
 	// Hide the module entirely while the count is zero.
 	HideWhenZero bool `cfg:"hide-when-zero"`
 	// Fire a desktop notification when the unread count
-	// rises — i.e. new mail arrives. One notification per newly-arrived
-	// message (capped per burst), showing its sender and subject. With
-	// `accounts` configured, each notification uses that account's provider
-	// icon; otherwise the module icon is used.
+	// rises — i.e. new mail arrives in a counted folder. One notification per
+	// newly-arrived message (capped per burst), showing its sender and
+	// subject, with its account's icon.
 	Notify bool `cfg:"notify"`
 	// Notification summary when new mail arrives.
 	NotifySummary string `cfg:"notify-summary"`
 	// Notification body when new mail arrives.
 	NotifyBody string `cfg:"notify-body"`
 	// Shell command run when a new-mail notification is clicked, with the
-	// message's notmuch thread in `{{ thread }}` (e.g.
-	// `mail-open thread:{{ thread }}`). Empty: the notification takes no
-	// click action.
+	// message's lys-mail thread id in `{{ thread }}`. Empty: the notification
+	// takes no click action.
 	NotifyClick string `cfg:"notify-click"`
 	// Module icon.
 	IconName string `cfg:"icon-name"`
@@ -137,7 +131,6 @@ type MailConfig struct {
 func DefaultsMail() MailConfig {
 	return MailConfig{
 		Format:         "{{ count }}",
-		Query:          "tag:unread",
 		Accounts:       []MailAccount{},
 		HideWhenZero:   true,
 		Notify:         false,

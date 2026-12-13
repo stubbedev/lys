@@ -621,9 +621,9 @@ func mailPage(*config.Config) pageSpec {
 		sections: []sectionSpec{
 			{title: "settings-section-general", rows: []rowSpec{
 				field(m + ".format"),
-				field(m+".query", mailQueryRow),
 				field(m + ".hide-when-zero"),
 			}},
+			{title: "settings-section-mail-servers", rows: []rowSpec{mailServersRow()}},
 			{title: "settings-section-mail-notifications", preview: mailNotificationPreview, rows: []rowSpec{
 				field(m + ".notify"),
 				field(m+".notify-summary", enabledBy(m+".notify")),

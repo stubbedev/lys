@@ -5,14 +5,11 @@
 settings-modules-mail-format = Formato
     .description = Ciò che mostra l'etichetta, composto dai valori dell'elemento e da testo libero
 
-settings-modules-mail-query = Query
-    .description = Query di ricerca notmuch di cui viene mostrato il numero di corrispondenze (ad es. tag:unread)
-
 settings-modules-mail-hide-when-zero = Nascondi quando zero
     .description = Nasconde completamente il modulo mentre il conteggio è zero
 
 settings-modules-mail-accounts = Account
-    .description = Dettaglio dei non letti per account mostrato nel menu a discesa; il conteggio nella barra è la loro somma
+    .description = Gli account di lys-mail conteggiati, con le loro cartelle e icone; se vuoto, si conta la posta in arrivo di ogni account
 
 enum-mail-provider-generic = Generico
 enum-mail-provider-gmail = Gmail
@@ -84,13 +81,13 @@ settings-modules-mail-scroll-down = Scorrimento in basso
 
 ## Format placeholders
 
-settings-modules-mail-format-placeholder-count = Numero di messaggi corrispondenti alla query
+settings-modules-mail-format-placeholder-count = Messaggi non letti nelle cartelle conteggiate
 
 settings-modules-mail-notify-summary-placeholder-sender = Mittente del messaggio (nome o indirizzo)
 
 settings-modules-mail-notify-summary-placeholder-subject = Oggetto del messaggio
 
-settings-modules-mail-notify-summary-placeholder-count = Totale dei messaggi corrispondenti alla query
+settings-modules-mail-notify-summary-placeholder-count = Messaggi non letti nelle cartelle conteggiate dell'account
 
 settings-modules-mail-notify-summary-placeholder-new = Quanti ne sono arrivati dall'ultimo conteggio
 
@@ -98,8 +95,8 @@ settings-modules-mail-notify-body-placeholder-sender = Mittente del messaggio (n
 
 settings-modules-mail-notify-body-placeholder-subject = Oggetto del messaggio
 
-settings-modules-mail-notify-body-placeholder-count = Totale dei messaggi corrispondenti alla query
+settings-modules-mail-notify-body-placeholder-count = Messaggi non letti nelle cartelle conteggiate dell'account
 
 settings-modules-mail-notify-body-placeholder-new = Quanti ne sono arrivati dall'ultimo conteggio
 
-settings-modules-mail-notify-click-placeholder-thread = L'identificativo del thread notmuch del messaggio
+settings-modules-mail-notify-click-placeholder-thread = L'identificativo del thread del messaggio in lys-mail

@@ -28,7 +28,7 @@ Editor intellisense via JSON Schema. Install the [YAML extension](https://market
 | [`idle`](/shell/config/idle) | Built-in idle policy: keyboard backlight off, dim, lock, screens off, suspend, lock before sleep. |
 | [`launcher`](/shell/config/launcher) | Application launcher / dmenu (rofi replacement). |
 | [`login`](/shell/config/login) | Login screen: the greeter and the lock screen, one screen in two modes. |
-| [`mail-account`](/shell/config/mail-account) | One mail account in the `modules.mail` per-account breakdown. |
+| [`mail-account`](/shell/config/mail-account) | One lys-mail account the mail module counts, by the id lys-mail's accounts file gives it. |
 | [`osd`](/shell/config/osd) | On-screen display overlay for transient events like volume and brightness. |
 | [`passwords`](/shell/config/passwords) | The Passwords page over the keyring. |
 | [`portal`](/shell/config/portal) | Desktop-portal policy for sandboxed apps. |
@@ -60,7 +60,7 @@ Modules appear inside the `bar.layout` list. Each row links to the full referenc
 | [`idle-inhibit`](/shell/config/modules/idle-inhibit) | Toggle that prevents screen dim, lock, and suspend while active. |
 | [`keybind-mode`](/shell/config/modules/keybind-mode) | Current keybind-mode indicator for modal compositors. |
 | [`keyboard-input`](/shell/config/modules/keyboard-input) | Active keyboard layout indicator. |
-| [`mail`](/shell/config/modules/mail) | Unread mail count, backed by a notmuch query. |
+| [`mail`](/shell/config/modules/mail) | Unread mail count, read from lys-mail. |
 | [`media`](/shell/config/modules/media) | Now-playing title and playback controls for the active MPRIS player. |
 | [`microphone`](/shell/config/modules/microphone) | The microphone's volume and mute, and a capture indicator. |
 | [`minimized-windows`](/shell/config/modules/minimized-windows) | Minimized windows, like a dock. |

@@ -5365,8 +5365,18 @@
       "type": "object"
     },
     "MailAccount": {
-      "description": "One mail account in the `modules.mail` per-account breakdown.\n\nEach account has its own notmuch query; the dropdown shows the per-account\nunread counts and the bar shows their sum.\n\n## Example\n\n```yaml\nmodules: {mail: {accounts: [{name: Work, query: \"folder:work/INBOX and tag:unread\", provider: gmail}]}}\n```",
+      "description": "One lys-mail account the mail module counts, by the id lys-mail's\naccounts file gives it.\n\nThe dropdown shows each account under the name lys-mail has for it, with\nthe unread messages of its folders; the bar shows their sum.\n\n## Example\n\n```yaml\nmodules: {mail: {accounts: [{id: work, folders: [INBOX, Lists], provider: gmail}]}}\n```",
       "properties": {
+        "folders": {
+          "default": [
+            "INBOX"
+          ],
+          "description": "Folders whose unread messages are counted.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "icon": {
           "default": null,
           "description": "Optional icon override. Empty uses the provider's default icon.",
@@ -5375,33 +5385,28 @@
             "null"
           ]
         },
-        "name": {
-          "description": "Display name shown in the dropdown.",
+        "id": {
+          "description": "The account's id in lys-mail's accounts file.",
           "type": "string"
         },
         "provider": {
           "$ref": "#/$defs/MailProvider",
           "default": "generic",
           "description": "Provider, selecting the default brand icon."
-        },
-        "query": {
-          "description": "notmuch query whose match count is this account's unread total.",
-          "type": "string"
         }
       },
       "required": [
-        "name",
-        "query"
+        "id"
       ],
       "type": "object"
     },
     "MailConfig": {
-      "description": "Unread mail count, backed by a notmuch query.\n\nRuns `notmuch count <query>` and re-queries whenever the maildir changes\n(event-driven via an inotify watch on the notmuch database path). Hidden\nwhile the count is zero when `hide-when-zero` is set.",
+      "description": "Unread mail count, read from lys-mail.\n\nCounts the unread messages lys-mail holds and follows its signals, so\nthe count changes as mail arrives or is read. Hidden while the count is\nzero when `hide-when-zero` is set.",
       "properties": {
         "accounts": {
           "$ref": "#/$defs/Array_of_MailAccount",
           "default": [],
-          "description": "Per-account unread breakdown shown in the mail dropdown. Each account\nhas its own notmuch query and a provider (for its icon). When set, the\nbar count/label is the sum across accounts and `query` is ignored."
+          "description": "The lys-mail accounts counted, each with its folders and icon, in the\norder the dropdown lists them. Empty counts the INBOX of every account\nlys-mail serves, under the module icon."
         },
         "border-color": {
           "$ref": "#/$defs/ColorValue",
@@ -5421,10 +5426,10 @@
         "format": {
           "$ref": "#/$defs/string",
           "default": "{{ count }}",
-          "description": "Format string for the label.\n\n## Placeholders\n\n- `{{ count }}` - Number of messages matching the query\n\n## Examples\n\n- `\"{{ count }}\"` - \"3\"",
+          "description": "Format string for the label.\n\n## Placeholders\n\n- `{{ count }}` - Unread messages in the counted folders\n\n## Examples\n\n- `\"{{ count }}\"` - \"3\"",
           "x-placeholders": [
             {
-              "description": "Number of messages matching the query",
+              "description": "Unread messages in the counted folders",
               "name": "count",
               "sample": "3",
               "token": "{{ count }}"
@@ -5484,12 +5489,12 @@
         "notify": {
           "$ref": "#/$defs/boolean",
           "default": false,
-          "description": "Fire a desktop notification when the unread count\nrises — i.e. new mail arrives. One notification per newly-arrived\nmessage (capped per burst), showing its sender and subject. With\n`accounts` configured, each notification uses that account's provider\nicon; otherwise the module icon is used."
+          "description": "Fire a desktop notification when the unread count\nrises — i.e. new mail arrives in a counted folder. One notification per\nnewly-arrived message (capped per burst), showing its sender and\nsubject, with its account's icon."
         },
         "notify-body": {
           "$ref": "#/$defs/string",
           "default": "{{ subject }}",
-          "description": "Notification body when new mail arrives.\n\n## Placeholders\n\n- `{{ sender }}` - Message sender (name or address)\n- `{{ subject }}` - Message subject\n- `{{ count }}` - Total messages matching the query\n- `{{ new }}` - How many arrived since the last count",
+          "description": "Notification body when new mail arrives.\n\n## Placeholders\n\n- `{{ sender }}` - Message sender (name or address)\n- `{{ subject }}` - Message subject\n- `{{ count }}` - Unread messages in the account's counted folders\n- `{{ new }}` - How many arrived since the last count",
           "x-placeholders": [
             {
               "description": "Message sender (name or address)",
@@ -5504,7 +5509,7 @@
               "token": "{{ subject }}"
             },
             {
-              "description": "Total messages matching the query",
+              "description": "Unread messages in the account's counted folders",
               "name": "count",
               "sample": "3",
               "token": "{{ count }}"
@@ -5520,10 +5525,10 @@
         "notify-click": {
           "$ref": "#/$defs/string",
           "default": "",
-          "description": "Shell command run when a new-mail notification is clicked, with the\nmessage's notmuch thread in `{{ thread }}` (e.g.\n`mail-open thread:{{ thread }}`). Empty: the notification takes no\nclick action.\n\n## Placeholders\n\n- `{{ thread }}` - The message's notmuch thread id",
+          "description": "Shell command run when a new-mail notification is clicked, with the\nmessage's lys-mail thread id in `{{ thread }}`. Empty: the notification\ntakes no click action.\n\n## Placeholders\n\n- `{{ thread }}` - The message's thread id in lys-mail",
           "x-placeholders": [
             {
-              "description": "The message's notmuch thread id",
+              "description": "The message's thread id in lys-mail",
               "name": "thread",
               "sample": "0000000000003285",
               "token": "{{ thread }}"
@@ -5533,7 +5538,7 @@
         "notify-summary": {
           "$ref": "#/$defs/string",
           "default": "{{ sender }}",
-          "description": "Notification summary when new mail arrives.\n\n## Placeholders\n\n- `{{ sender }}` - Message sender (name or address)\n- `{{ subject }}` - Message subject\n- `{{ count }}` - Total messages matching the query\n- `{{ new }}` - How many arrived since the last count",
+          "description": "Notification summary when new mail arrives.\n\n## Placeholders\n\n- `{{ sender }}` - Message sender (name or address)\n- `{{ subject }}` - Message subject\n- `{{ count }}` - Unread messages in the account's counted folders\n- `{{ new }}` - How many arrived since the last count",
           "x-placeholders": [
             {
               "description": "Message sender (name or address)",
@@ -5548,7 +5553,7 @@
               "token": "{{ subject }}"
             },
             {
-              "description": "Total messages matching the query",
+              "description": "Unread messages in the account's counted folders",
               "name": "count",
               "sample": "3",
               "token": "{{ count }}"
@@ -5560,11 +5565,6 @@
               "token": "{{ new }}"
             }
           ]
-        },
-        "query": {
-          "$ref": "#/$defs/string",
-          "default": "tag:unread",
-          "description": "notmuch search query whose match count is shown.\n\nAny query `notmuch count` accepts, e.g. `tag:unread`,\n`tag:unread and tag:inbox`, `folder:work and tag:unread`.\n\nIgnored when `accounts` is non-empty — the bar count is then the sum of\nthe per-account queries."
         },
         "right-click": {
           "$ref": "#/$defs/ClickAction",
@@ -6449,7 +6449,6 @@
             "notify-body": "{{ subject }}",
             "notify-click": "",
             "notify-summary": "{{ sender }}",
-            "query": "tag:unread",
             "right-click": "",
             "scroll-down": "",
             "scroll-up": "",
@@ -12303,7 +12302,6 @@
           "notify-body": "{{ subject }}",
           "notify-click": "",
           "notify-summary": "{{ sender }}",
-          "query": "tag:unread",
           "right-click": "",
           "scroll-down": "",
           "scroll-up": "",

@@ -1,14 +1,11 @@
 settings-modules-mail-format = Formato
     .description = O que a etiqueta mostra, composto pelos valores do item e por texto próprio
 
-settings-modules-mail-query = Consulta
-    .description = Consulta de pesquisa do notmuch cujo número de resultados é mostrado (ex.: tag:unread)
-
 settings-modules-mail-hide-when-zero = Ocultar quando é zero
     .description = Ocultar totalmente o módulo enquanto a contagem for zero
 
 settings-modules-mail-accounts = Contas
-    .description = Discriminação de não lidas por conta mostrada no menu pendente; a contagem da barra é a sua soma
+    .description = As contas do lys-mail contadas, com as suas pastas e ícones; sem nenhuma, conta-se a caixa de entrada de cada conta
 
 enum-mail-provider-generic = Genérico
 enum-mail-provider-gmail = Gmail
@@ -78,13 +75,13 @@ settings-modules-mail-scroll-up = Deslocar para cima
 settings-modules-mail-scroll-down = Deslocar para baixo
     .description = Comando da shell ao deslocar para baixo
 
-settings-modules-mail-format-placeholder-count = Número de mensagens que correspondem à consulta
+settings-modules-mail-format-placeholder-count = Mensagens por ler nas pastas contadas
 
 settings-modules-mail-notify-summary-placeholder-sender = Remetente da mensagem (nome ou endereço)
 
 settings-modules-mail-notify-summary-placeholder-subject = Assunto da mensagem
 
-settings-modules-mail-notify-summary-placeholder-count = Total de mensagens que correspondem à consulta
+settings-modules-mail-notify-summary-placeholder-count = Mensagens por ler nas pastas contadas da conta
 
 settings-modules-mail-notify-summary-placeholder-new = Quantas chegaram desde a última contagem
 
@@ -92,8 +89,8 @@ settings-modules-mail-notify-body-placeholder-sender = Remetente da mensagem (no
 
 settings-modules-mail-notify-body-placeholder-subject = Assunto da mensagem
 
-settings-modules-mail-notify-body-placeholder-count = Total de mensagens que correspondem à consulta
+settings-modules-mail-notify-body-placeholder-count = Mensagens por ler nas pastas contadas da conta
 
 settings-modules-mail-notify-body-placeholder-new = Quantas chegaram desde a última contagem
 
-settings-modules-mail-notify-click-placeholder-thread = O identificador do fio do notmuch da mensagem
+settings-modules-mail-notify-click-placeholder-thread = O identificador do fio da mensagem no lys-mail

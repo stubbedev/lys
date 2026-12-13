@@ -2,6 +2,7 @@ package settings
 
 import (
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/mail/mailapi"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
 )
@@ -37,15 +38,13 @@ var calendarList = cardRow(cardSpec{
 	keep:     func(item map[string]any) bool { path, _ := item["path"].(string); return path != "" },
 })
 
-// mailAccountList edits the mail accounts: a card per account, its name in the header; a nameless account is not written,
-// an empty icon is unset (the provider's default).
 var mailAccountList = cardRow(cardSpec{
-	identity: &cardField{key: "name", label: "settings-mail-account-name", fill: true, editor: func(k *kit, s slot) control {
-		return newLiveText(k, s, "name")
+	identity: &cardField{key: "id", label: "settings-mail-account-id", fill: true, editor: func(k *kit, s slot) control {
+		return newLiveText(k, s, "id")
 	}},
 	fields: []cardField{
-		{key: "query", label: "settings-mail-account-query", fill: true, editor: func(k *kit, s slot) control {
-			return newMailQueryEditor(k, s, false)
+		{key: "folders", label: "settings-mail-account-folders", fill: true, editor: func(k *kit, s slot) control {
+			return newNameChips(k, s, mailFolderChips)
 		}},
 		{key: "provider", label: "settings-mail-account-provider", editor: func(k *kit, s slot) control {
 			return enumEditor(k, s, config.MetaOf[config.MailProvider]())
@@ -53,9 +52,9 @@ var mailAccountList = cardRow(cardSpec{
 		{key: "icon", label: "settings-mail-account-icon", editor: func(k *kit, s slot) control { return newIconEditor(k, s) }},
 	},
 	blank: func() map[string]any {
-		return map[string]any{"name": "", "query": ""}
+		return map[string]any{"id": "", "folders": []any{mailapi.Inbox}}
 	},
-	keep: func(item map[string]any) bool { name, _ := item["name"].(string); return name != "" },
+	keep: func(item map[string]any) bool { id, _ := item["id"].(string); return id != "" },
 	clean: func(item map[string]any) map[string]any {
 		if icon, _ := item["icon"].(string); icon == "" {
 			delete(item, "icon")

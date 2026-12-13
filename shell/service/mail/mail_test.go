@@ -11,72 +11,77 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	shelllocales "github.com/stubbedev/lys/desktop/i18n/locales/shell"
-	"github.com/stubbedev/lys/lib/fdtest"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/mail/mailapi"
 )
 
-// fakeNotmuch serves counts by query and records calls.
-type fakeNotmuch struct {
-	mu      sync.Mutex
-	counts  map[string]uint32
-	fails   map[string]error
-	newest  map[string][]Message
-	dbPath  string
-	counted int
+type fakeBackend struct {
+	mu          sync.Mutex
+	accounts    []mailapi.Account
+	folders     map[string][]mailapi.Folder
+	accountsErr error
+	foldersErr  map[string]error
+	watchErr    error
+	seeded      int
+	events      chan<- Event
+	stopped     bool
 }
 
-func (f *fakeNotmuch) fail(query string, err error) {
+func (f *fakeBackend) Accounts(context.Context) ([]mailapi.Account, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.fails == nil {
-		f.fails = map[string]error{}
+	f.seeded++
+	if f.accountsErr != nil {
+		return nil, f.accountsErr
 	}
-	if err == nil {
-		delete(f.fails, query)
-		return
+	return slices.Clone(f.accounts), nil
+}
+
+func (f *fakeBackend) Folders(_ context.Context, account string) ([]mailapi.Folder, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.foldersErr[account]; err != nil {
+		return nil, err
 	}
-	f.fails[query] = err
+	return slices.Clone(f.folders[account]), nil
 }
 
-func (f *fakeNotmuch) set(query string, n uint32) {
+func (f *fakeBackend) Watch(_ context.Context, events chan<- Event) (func() error, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.counts[query] = n
-}
-
-func (f *fakeNotmuch) setNewest(query string, messages []Message) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.newest[query] = messages
-}
-
-func (f *fakeNotmuch) Count(_ context.Context, query string) (uint32, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.counted++
-	if err := f.fails[query]; err != nil {
-		return 0, err
+	if f.watchErr != nil {
+		return nil, f.watchErr
 	}
-	return f.counts[query], nil
+	f.events = events
+	return func() error {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.stopped = true
+		return nil
+	}, nil
 }
 
-func (f *fakeNotmuch) Newest(_ context.Context, query string, limit int) ([]Message, error) {
+func (f *fakeBackend) set(change func(*fakeBackend)) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	all := f.newest[query]
-	if len(all) > limit {
-		all = all[:limit]
-	}
-	return all, nil
+	change(f)
 }
 
-func (f *fakeNotmuch) DatabasePath(context.Context) (string, bool) {
-	return f.dbPath, f.dbPath != ""
+func (f *fakeBackend) seeds() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.seeded
+}
+
+func (f *fakeBackend) send(ev Event) {
+	f.mu.Lock()
+	events := f.events
+	f.mu.Unlock()
+	events <- ev
 }
 
 type sent struct{ summary, body, icon, click string }
@@ -95,15 +100,26 @@ func (f *fakeNotifier) Notify(summary, body, icon, click string) {
 func (f *fakeNotifier) all() []sent {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]sent(nil), f.sent...)
+	return slices.Clone(f.sent)
 }
 
-func startService(t *testing.T, cfg config.MailConfig, nm *fakeNotmuch, notifier Notifier) (*Service, <-chan struct{}) {
+func twoAccounts() *fakeBackend {
+	return &fakeBackend{
+		accounts: []mailapi.Account{
+			{ID: "work", Name: "Work", Address: "ada@work.example", State: mailapi.StateOnline},
+			{ID: "home", Name: "Home", Address: "ada@home.example", State: mailapi.StateOnline},
+		},
+		folders: map[string][]mailapi.Folder{
+			"work": {{Name: mailapi.Inbox, Role: "inbox", Unread: 2}, {Name: "Lists", Unread: 7}},
+			"home": {{Name: mailapi.Inbox, Role: "inbox", Unread: 1}, {Name: "Archive", Role: "archive", Unread: 40}},
+		},
+	}
+}
+
+func startService(t *testing.T, cfg config.MailConfig, b *fakeBackend, notifier Notifier) (*Service, <-chan struct{}) {
 	t.Helper()
-	// Keep the host's installed icons out of the notification icons.
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	svc := New(cfg, nm, notifier)
-	svc.debounce = 20 * time.Millisecond
+	svc := New(cfg, b, notifier)
 	ticks, stop := svc.Subscribe()
 	t.Cleanup(stop)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -120,290 +136,244 @@ func startService(t *testing.T, cfg config.MailConfig, nm *fakeNotmuch, notifier
 	return svc, ticks
 }
 
-const quietWindow = 100 * time.Millisecond
-
-func touch(t *testing.T, dir, name string) {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func notifyConfig() config.MailConfig {
 	cfg := config.DefaultsMail()
 	cfg.Notify = true
 	return cfg
 }
 
-func TestSeedPublishesWithoutNotifying(t *testing.T) {
-	nm := &fakeNotmuch{counts: map[string]uint32{"tag:unread": 4}, newest: map[string][]Message{
-		"tag:unread": {{Sender: "Alice", Subject: "Hi"}},
-	}}
+func counted(svc *Service) map[string]uint32 {
+	out := map[string]uint32{}
+	for _, a := range svc.State().Accounts {
+		out[a.ID] = a.Count
+	}
+	return out
+}
+
+func TestWithoutAccountsEveryAccountsInboxIsCountedUnderTheModuleIcon(t *testing.T) {
 	notifier := &fakeNotifier{}
-	svc, _ := startService(t, notifyConfig(), nm, notifier)
-	if got := svc.State(); got.Total != 4 || len(got.Accounts) != 0 {
-		t.Errorf("state = %+v, want total 4 and no accounts", got)
+	svc, _ := startService(t, notifyConfig(), twoAccounts(), notifier)
+	icon := config.DefaultsMail().IconName
+	want := State{Accounts: []AccountUnread{{ID: "work", Name: "Work", Icon: icon, Count: 2}, {ID: "home", Name: "Home", Icon: icon, Count: 1}}, Total: 3}
+	if got := svc.State(); !reflect.DeepEqual(got, want) {
+		t.Errorf("state = %+v, want %+v", got, want)
 	}
 	if n := notifier.all(); len(n) != 0 {
-		t.Errorf("startup notified %v; unread mail at startup is not new", n)
+		t.Errorf("seeding notified %v; unread mail at startup is not new", n)
 	}
 }
 
-func TestMaildirChangeRequeriesAndNotifiesArrivals(t *testing.T) {
-	maildir := t.TempDir()
-	cur := filepath.Join(maildir, "INBOX", "cur")
-	if err := os.MkdirAll(cur, 0o700); err != nil {
-		t.Fatal(err)
+func TestConfiguredAccountsCountTheirFoldersInConfigOrder(t *testing.T) {
+	cfg := config.DefaultsMail()
+	cfg.Accounts = []config.MailAccount{
+		{ID: "home", Folders: []string{mailapi.Inbox, "Archive"}, Provider: config.MailProviderGmail},
+		{ID: "work", Folders: []string{"Lists"}, Icon: new("briefcase")},
 	}
-	nm := &fakeNotmuch{dbPath: maildir, counts: map[string]uint32{"tag:unread": 1}, newest: map[string][]Message{}}
+	svc, _ := startService(t, cfg, twoAccounts(), nil)
+	want := State{Accounts: []AccountUnread{{ID: "home", Name: "Home", Icon: "si-gmail-symbolic", Count: 41}, {ID: "work", Name: "Work", Icon: "briefcase", Count: 7}}, Total: 48}
+	if got := svc.State(); !reflect.DeepEqual(got, want) {
+		t.Errorf("state = %+v, want %+v", got, want)
+	}
+}
+
+func TestAnAccountLysMailDoesNotServeIsAnErrorAndTheOthersStillCount(t *testing.T) {
+	cfg := config.DefaultsMail()
+	cfg.Accounts = []config.MailAccount{{ID: "gone", Folders: []string{mailapi.Inbox}}, {ID: "home", Folders: []string{mailapi.Inbox}}}
+	b := twoAccounts()
+	broken := errors.New("no such folder list")
+	b.foldersErr = map[string]error{"work": broken}
+	svc, _ := startService(t, cfg, b, nil)
+	st := svc.State()
+	gone, home := st.Accounts[0], st.Accounts[1]
+	if !errors.Is(gone.Err, errNoAccount) || !strings.Contains(gone.Err.Error(), "gone") || gone.Count != 0 {
+		t.Errorf("gone = %+v, want errNoAccount naming it", gone)
+	}
+	if home.Err != nil || home.Count != 1 || st.Total != 1 || !errors.Is(st.Err, errNoAccount) {
+		t.Errorf("state = %+v, want home counted and the missing account's error", st)
+	}
+
+	all, _ := startService(t, config.DefaultsMail(), b, nil)
+	work := all.State().Accounts[0]
+	if !errors.Is(work.Err, broken) || !errors.Is(all.State().Err, broken) || all.State().Total != 1 {
+		t.Errorf("state = %+v, want the folders' error on work alone", all.State())
+	}
+}
+
+func TestAnUnreachableServiceIsAnErrorNotAnEmptyInbox(t *testing.T) {
+	unknown := errors.New("org.freedesktop.DBus.Error.ServiceUnknown")
+	svc, _ := startService(t, config.DefaultsMail(), &fakeBackend{accountsErr: unknown}, nil)
+	if st := svc.State(); !errors.Is(st.Err, unknown) || st.Total != 0 || len(st.Accounts) != 0 {
+		t.Errorf("state = %+v, want the call's error", st)
+	}
+	empty, _ := startService(t, config.DefaultsMail(), &fakeBackend{}, nil)
+	if st := empty.State(); st.Err != nil || st.Total != 0 || len(st.Accounts) != 0 {
+		t.Errorf("no accounts = %+v, want nothing and no error", st)
+	}
+}
+
+func TestAWatchThatCannotStartIsTheStatesError(t *testing.T) {
+	refused := errors.New("match rule refused")
+	b := twoAccounts()
+	b.watchErr = refused
+	svc, _ := startService(t, config.DefaultsMail(), b, nil)
+	if st := svc.State(); !errors.Is(st.Err, refused) || len(st.Accounts) != 0 {
+		t.Errorf("state = %+v, want the watch's error", st)
+	}
+	if n := b.seeds(); n != 0 {
+		t.Errorf("seeded %d times without a watch to keep the counts current", n)
+	}
+}
+
+func TestCountsChangedUpdatesOnlyCountedFolders(t *testing.T) {
+	b := twoAccounts()
+	svc, ticks := startService(t, config.DefaultsMail(), b, nil)
+	b.send(countsChanged{Account: "work", Folder: "Lists", Unread: 99})
+	b.send(countsChanged{Account: "nobody", Folder: mailapi.Inbox, Unread: 99})
+	b.send(countsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 5})
+	waittest.Until(t, func() bool { return counted(svc)["work"] == 5 }, "the inbox count")
+	if got := counted(svc); got["work"] != 5 || got["home"] != 1 || svc.State().Total != 6 {
+		t.Errorf("counts = %v, want work's inbox alone changed", got)
+	}
+	if len(svc.State().Accounts) != 2 {
+		t.Errorf("an unknown account's count added it: %+v", svc.State())
+	}
+	select {
+	case <-ticks:
+	default:
+		t.Error("a count change published no tick")
+	}
+}
+
+func TestAFailedAccountIsMarkedUntilItRecovers(t *testing.T) {
+	b := twoAccounts()
+	b.accounts[1].State, b.accounts[1].Error = mailapi.StateFailed, "log in: refused"
+	svc, _ := startService(t, config.DefaultsMail(), b, nil)
+	home := svc.State().Accounts[1]
+	if home.Err == nil || !strings.Contains(home.Err.Error(), "account home: log in: refused") {
+		t.Fatalf("home = %+v, want its sync error", home)
+	}
+	b.send(accountChanged{Account: "home", State: mailapi.StateOffline, Error: "connect: refused"})
+	waittest.Until(t, func() bool { return svc.State().Err == nil }, "the recovered account")
+	if st := svc.State(); st.Total != 3 {
+		t.Errorf("state = %+v: an account retrying offline still counts", st)
+	}
+	b.send(accountChanged{Account: "work", State: mailapi.StateFailed, Error: "certificate expired"})
+	waittest.Until(t, func() bool { return svc.State().Err != nil }, "the failed account")
+	if st := svc.State(); st.Total != 1 || !strings.Contains(st.Err.Error(), "account work: certificate expired") {
+		t.Errorf("state = %+v, want work failed and home counted", st)
+	}
+}
+
+func TestANewAccountIsReadWhenEveryAccountIsCounted(t *testing.T) {
+	b := twoAccounts()
+	svc, _ := startService(t, config.DefaultsMail(), b, nil)
+	b.set(func(f *fakeBackend) {
+		f.accounts = append(f.accounts, mailapi.Account{ID: "club", Name: "Club", State: mailapi.StateSyncing})
+		f.folders["club"] = []mailapi.Folder{{Name: mailapi.Inbox, Unread: 4}}
+	})
+	b.send(accountChanged{Account: "club", State: mailapi.StateSyncing})
+	waittest.Until(t, func() bool { return counted(svc)["club"] == 4 }, "the new account")
+
+	cfg := config.DefaultsMail()
+	cfg.Accounts = []config.MailAccount{{ID: "work", Folders: []string{mailapi.Inbox}}}
+	pinned := twoAccounts()
+	only, _ := startService(t, cfg, pinned, nil)
+	pinned.send(accountChanged{Account: "home", State: mailapi.StateOnline})
+	pinned.send(countsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 9})
+	waittest.Until(t, func() bool { return counted(only)["work"] == 9 }, "the marker count")
+	if n := pinned.seeds(); n != 1 || len(only.State().Accounts) != 1 {
+		t.Errorf("an account outside the configured ones was read: seeded %d, state %+v", n, only.State())
+	}
+}
+
+func TestLysMailLeavingIsAnErrorAndItsReturnIsReadAgain(t *testing.T) {
+	b := twoAccounts()
+	svc, _ := startService(t, config.DefaultsMail(), b, nil)
+	b.send(stopped{})
+	waittest.Until(t, func() bool { return errors.Is(svc.State().Err, errStopped) }, "the stopped state")
+	if st := svc.State(); len(st.Accounts) != 0 || st.Total != 0 {
+		t.Errorf("state = %+v, want no stale counts", st)
+	}
+	b.set(func(f *fakeBackend) { f.folders["work"][0].Unread = 6 })
+	b.send(started{})
+	waittest.Until(t, func() bool { return svc.State().Err == nil && counted(svc)["work"] == 6 }, "the counts read again")
+}
+
+func message(id int64, date int64, from, subject string) mailapi.Summary {
+	return mailapi.Summary{ID: id, Thread: id * 10, Date: date, FromName: from, Subject: subject}
+}
+
+func TestNewMailInACountedFolderNotifiesEachMessage(t *testing.T) {
+	b := twoAccounts()
 	notifier := &fakeNotifier{}
 	cfg := notifyConfig()
 	cfg.NotifySummary = "{{ new }} from {{ sender }}"
 	cfg.NotifyBody = "{{ subject }} ({{ count }})"
-	svc, ticks := startService(t, cfg, nm, notifier)
+	cfg.NotifyClick = "mail-open {{ thread }}"
+	cfg.Accounts = []config.MailAccount{{ID: "work", Folders: []string{mailapi.Inbox}, Provider: config.MailProviderGmail}}
+	svc, _ := startService(t, cfg, b, notifier)
 
-	nm.set("tag:unread", 3)
-	nm.setNewest("tag:unread", []Message{{Sender: "Alice", Subject: "Lunch"}, {Sender: "Bob", Subject: "Build"}})
-	touch(t, cur, "2:2,")
-	waittest.For(t, ticks, "the publish after a maildir write")
-
-	if got := svc.State().Total; got != 3 {
-		t.Errorf("total = %d, want 3", got)
-	}
+	b.send(mailArrived{Account: "work", Folder: "Lists", Messages: []mailapi.Summary{message(1, 1, "Eve", "uncounted")}})
+	b.send(mailArrived{Account: "home", Folder: mailapi.Inbox, Messages: []mailapi.Summary{message(2, 1, "Eve", "untracked")}})
+	b.send(countsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 4})
+	b.send(mailArrived{Account: "work", Folder: mailapi.Inbox, Messages: []mailapi.Summary{
+		message(3, 100, "Alice", "Lunch"),
+		{ID: 4, Thread: 40, Date: 200, FromAddr: "bob@example.org", Subject: "Build"},
+	}})
+	waittest.Until(t, func() bool { return len(notifier.all()) == 2 }, "two notifications")
 	want := []sent{
-		{"2 from Alice", "Lunch (3)", "ld-mail-symbolic", ""},
-		{"2 from Bob", "Build (3)", "ld-mail-symbolic", ""},
+		{"2 from bob@example.org", "Build (4)", "si-gmail-symbolic", "mail-open 40"},
+		{"2 from Alice", "Lunch (4)", "si-gmail-symbolic", "mail-open 30"},
 	}
 	if got := notifier.all(); !reflect.DeepEqual(got, want) {
 		t.Errorf("notifications = %+v, want %+v", got, want)
 	}
-
-	// A drop (mail read) re-queries but notifies nothing.
-	nm.set("tag:unread", 0)
-	touch(t, cur, "3:2,S")
-	waittest.For(t, ticks, "the publish after a read")
-	if got := svc.State().Total; got != 0 {
-		t.Errorf("total = %d, want 0", got)
-	}
-	if got := notifier.all(); len(got) != 2 {
-		t.Errorf("a falling count notified: %+v", got)
+	if svc.State().Total != 4 {
+		t.Errorf("total = %d", svc.State().Total)
 	}
 }
 
 func TestNotifyOffStaysQuiet(t *testing.T) {
-	maildir := t.TempDir()
-	nm := &fakeNotmuch{dbPath: maildir, counts: map[string]uint32{"tag:unread": 0}, newest: map[string][]Message{}}
+	b := twoAccounts()
 	notifier := &fakeNotifier{}
-	svc, ticks := startService(t, config.DefaultsMail(), nm, notifier)
-	nm.set("tag:unread", 9)
-	touch(t, maildir, "new")
-	waittest.For(t, ticks, "the publish after a write")
-	if svc.State().Total != 9 {
-		t.Errorf("total = %d, want 9", svc.State().Total)
-	}
+	svc, _ := startService(t, config.DefaultsMail(), b, notifier)
+	b.send(mailArrived{Account: "work", Folder: mailapi.Inbox, Messages: []mailapi.Summary{message(1, 1, "Eve", "hi")}})
+	b.send(countsChanged{Account: "work", Folder: mailapi.Inbox, Unread: 3})
+	waittest.Until(t, func() bool { return counted(svc)["work"] == 3 }, "the marker count")
 	if got := notifier.all(); len(got) != 0 {
 		t.Errorf("notify=false still notified: %+v", got)
 	}
 }
 
-func TestAccountsCountSeparatelyAndFallBackToACountOnlyNotification(t *testing.T) {
-	maildir := t.TempDir()
-	cfg := notifyConfig()
-	house := "house"
-	cfg.Accounts = []config.MailAccount{
-		{Name: "Work", Query: "folder:work", Provider: config.MailProviderGmail},
-		{Name: "Home", Query: "folder:home", Provider: config.MailProviderGeneric, Icon: &house},
-	}
-	nm := &fakeNotmuch{dbPath: maildir, counts: map[string]uint32{"folder:work": 2, "folder:home": 1}, newest: map[string][]Message{}}
+func TestABurstPastNotifyMaxEndsInOneCountOnlyNotification(t *testing.T) {
+	b := twoAccounts()
 	notifier := &fakeNotifier{}
-	svc, ticks := startService(t, cfg, nm, notifier)
-
-	state := svc.State()
-	wantAccounts := []AccountUnread{{Name: "Work", Icon: "si-gmail-symbolic", Count: 2}, {Name: "Home", Icon: "house", Count: 1}}
-	if state.Total != 3 || !reflect.DeepEqual(state.Accounts, wantAccounts) {
-		t.Fatalf("state = %+v", state)
+	_, _ = startService(t, notifyConfig(), b, notifier)
+	var many []mailapi.Summary
+	for i := range int64(9) {
+		many = append(many, message(i+1, i, "s", "x"))
 	}
-
-	// Work gains 8 with no readable details; Home is unchanged.
-	nm.set("folder:work", 10)
-	touch(t, maildir, "new")
-	waittest.For(t, ticks, "the publish after a write")
-	want := []sent{{"Work", i18n.T("mail-notification-arrived", i18n.Int("new", 8), i18n.Int("count", 10)), "si-gmail-symbolic", ""}}
-	if got := notifier.all(); !reflect.DeepEqual(got, want) {
-		t.Errorf("notifications = %+v, want %+v", got, want)
+	b.send(mailArrived{Account: "work", Folder: mailapi.Inbox, Messages: many})
+	waittest.Until(t, func() bool { return len(notifier.all()) == notifyMax }, "the capped burst")
+	got := notifier.all()
+	if got[0].click != "" || got[0].summary != "s" {
+		t.Errorf("first = %+v, want the newest message without a click", got[0])
 	}
-}
-
-func TestBurstIsCappedAtNotifyMax(t *testing.T) {
-	maildir := t.TempDir()
-	nm := &fakeNotmuch{dbPath: maildir, counts: map[string]uint32{"tag:unread": 0}, newest: map[string][]Message{}}
-	notifier := &fakeNotifier{}
-	_, ticks := startService(t, notifyConfig(), nm, notifier)
-	var many []Message
-	for range 20 {
-		many = append(many, Message{Sender: "s", Subject: "x"})
-	}
-	nm.setNewest("tag:unread", many)
-	nm.set("tag:unread", 20)
-	touch(t, maildir, "burst")
-	waittest.For(t, ticks, "the publish after a burst")
-	if got := len(notifier.all()); got != NotifyMax {
-		t.Errorf("notifications = %d, want the %d cap", got, NotifyMax)
+	rest := got[notifyMax-1]
+	if rest.summary != "Work" || rest.body != i18n.T("mail-notification-arrived", i18n.Int("new", 9-(notifyMax-1)), i18n.Int("count", 2)) {
+		t.Errorf("last = %+v, want the account and how many more arrived", rest)
 	}
 }
 
-func TestNoDatabaseMeansNoRequery(t *testing.T) {
-	nm := &fakeNotmuch{counts: map[string]uint32{"tag:unread": 1}, newest: map[string][]Message{}}
-	_, ticks := startService(t, config.DefaultsMail(), nm, nil)
-	select {
-	case <-ticks:
-		t.Fatal("re-queried without a database to watch")
-	case <-time.After(quietWindow):
+func TestBatchOrdersNewestFirst(t *testing.T) {
+	svc := New(notifyConfig(), &fakeBackend{}, nil)
+	got := svc.batch(tracked{name: "Work", icon: "i"}, []mailapi.Summary{message(1, 5, "old", "a"), message(2, 9, "new", "b"), message(3, 7, "mid", "c")}, 3)
+	var order []string
+	for _, m := range got {
+		order = append(order, m.sender)
 	}
-	nm.mu.Lock()
-	defer nm.mu.Unlock()
-	if nm.counted != 1 {
-		t.Errorf("count calls = %d, want the seed only", nm.counted)
-	}
-}
-
-func TestParseSearchTakesTheFirstMatchedAuthor(t *testing.T) {
-	out := []byte(`[
-		{"authors": "Alice Smith, Bob| Carol", "subject": " Lunch "},
-		{"authors": "", "subject": ""},
-		{"authors": "Dave", "subject": "Build"}
-	]`)
-	want := []Message{{Sender: "Alice Smith", Subject: "Lunch"}, {Sender: "Dave", Subject: "Build"}}
-	if got, err := parseSearch(out); err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("parse = %+v, %v, want %+v", got, err, want)
-	}
-	if got, err := parseSearch([]byte("not json")); err == nil || got != nil {
-		t.Errorf("bad json = %+v, %v, want an error", got, err)
-	}
-}
-
-func fakeNotmuchBinary(t *testing.T, script string) {
-	t.Helper()
-	dir := t.TempDir()
-	fdtest.WriteExecutable(t, filepath.Join(dir, "notmuch"), []byte("#!/bin/sh\n"+script))
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
-
-func TestCLIParsesAndReportsFailures(t *testing.T) {
-	fakeNotmuchBinary(t, `case "$1" in
-count) case "$2" in
-  tag:unread) echo 12 ;;
-  garbled) echo many ;;
-  *) echo "Error: bad query" >&2; exit 1 ;;
-  esac ;;
-config) echo "/home/me/Mail" ;;
-search) [ "$5" = "broken" ] && { echo "Error: no database" >&2; exit 1; }; echo '[{"authors":"Eve","subject":"'"$4"'"}]' ;;
-esac`)
-	ctx := context.Background()
-	if got, err := (CLI{}).Count(ctx, "tag:unread"); err != nil || got != 12 {
-		t.Errorf("count = %d, %v, want 12", got, err)
-	}
-	if _, err := (CLI{}).Count(ctx, "bad query"); err == nil || !strings.Contains(err.Error(), "bad query") || !strings.Contains(err.Error(), "Error: bad query") {
-		t.Errorf("failing count err = %v, want the query and notmuch's message", err)
-	}
-	if _, err := (CLI{}).Count(ctx, "garbled"); err == nil || !strings.Contains(err.Error(), `"many"`) {
-		t.Errorf("unparsable count err = %v, want the output named", err)
-	}
-	if path, ok := (CLI{}).DatabasePath(ctx); !ok || path != "/home/me/Mail" {
-		t.Errorf("database path = %q, %v", path, ok)
-	}
-	if got, err := (CLI{}).Newest(ctx, "tag:unread", 3); err != nil || len(got) != 1 || got[0].Subject != "--limit=3" {
-		t.Errorf("newest = %+v, %v, want the limit passed through", got, err)
-	}
-	if _, err := (CLI{}).Newest(ctx, "broken", 3); err == nil || !strings.Contains(err.Error(), "no database") {
-		t.Errorf("failing search err = %v, want notmuch's message", err)
-	}
-	if got, err := (CLI{}).Newest(ctx, "tag:unread", 0); err != nil || got != nil {
-		t.Errorf("limit 0 = %+v, %v, want no search", got, err)
-	}
-}
-
-func TestAFailedQueryIsAnErrorNotAnEmptyInbox(t *testing.T) {
-	broken := errors.New("notmuch count tag:unread: exit status 1")
-	nm := &fakeNotmuch{counts: map[string]uint32{"tag:unread": 4}, newest: map[string][]Message{}}
-	nm.fail("tag:unread", broken)
-	svc, _ := startService(t, config.DefaultsMail(), nm, nil)
-	if st := svc.State(); !errors.Is(st.Err, broken) || st.Total != 0 {
-		t.Errorf("state = %+v, want the count's error", st)
-	}
-	if svc.PerAccount() {
-		t.Error("a query-only setup counts per account")
-	}
-
-	healthy := &fakeNotmuch{counts: map[string]uint32{"tag:unread": 0}, newest: map[string][]Message{}}
-	empty, _ := startService(t, config.DefaultsMail(), healthy, nil)
-	if st := empty.State(); st.Err != nil || st.Total != 0 {
-		t.Errorf("an empty inbox = %+v, want zero and no error", st)
-	}
-}
-
-func TestAFailedAccountIsMarkedAndTheOthersStillCount(t *testing.T) {
-	cfg := config.DefaultsMail()
-	cfg.Accounts = []config.MailAccount{
-		{Name: "Work", Query: "folder:work", Provider: config.MailProviderGmail},
-		{Name: "Home", Query: "folder:home"},
-	}
-	broken := errors.New("exit status 1")
-	nm := &fakeNotmuch{counts: map[string]uint32{"folder:work": 2, "folder:home": 5}, newest: map[string][]Message{}}
-	nm.fail("folder:work", broken)
-	svc, _ := startService(t, cfg, nm, nil)
-	st := svc.State()
-	if !svc.PerAccount() || len(st.Accounts) != 2 {
-		t.Fatalf("state = %+v, want both accounts", st)
-	}
-	work, home := st.Accounts[0], st.Accounts[1]
-	if !errors.Is(work.Err, broken) || !strings.Contains(work.Err.Error(), "Work") || work.Count != 0 {
-		t.Errorf("work = %+v, want its error naming it", work)
-	}
-	if home.Err != nil || home.Count != 5 || st.Total != 5 {
-		t.Errorf("home = %+v total %d, want 5 read", home, st.Total)
-	}
-	if !errors.Is(st.Err, broken) {
-		t.Errorf("state err = %v, want the failed account's", st.Err)
-	}
-}
-
-func TestARecoveredQueryDoesNotNotifyItsBacklog(t *testing.T) {
-	maildir := t.TempDir()
-	nm := &fakeNotmuch{dbPath: maildir, counts: map[string]uint32{"tag:unread": 3}, newest: map[string][]Message{
-		"tag:unread": {{Sender: "Alice", Subject: "Hi"}},
-	}}
-	notifier := &fakeNotifier{}
-	svc, ticks := startService(t, notifyConfig(), nm, notifier)
-
-	nm.fail("tag:unread", errors.New("locked"))
-	touch(t, maildir, "a")
-	waittest.For(t, ticks, "the publish of the failed read")
-	if svc.State().Err == nil {
-		t.Fatal("the failed read published no error")
-	}
-	nm.fail("tag:unread", nil)
-	touch(t, maildir, "b")
-	waittest.For(t, ticks, "the publish of the recovered read")
-	if st := svc.State(); st.Err != nil || st.Total != 3 {
-		t.Errorf("recovered state = %+v", st)
-	}
-	if got := notifier.all(); len(got) != 0 {
-		t.Errorf("a recovery after a failure notified %+v as new mail", got)
-	}
-
-	nm.set("tag:unread", 4)
-	touch(t, maildir, "c")
-	waittest.For(t, ticks, "the publish of an arrival")
-	if got := notifier.all(); len(got) != 1 {
-		t.Errorf("an arrival after the recovery notified %d, want 1", len(got))
-	}
-}
-
-func TestCLIWithoutADatabase(t *testing.T) {
-	fakeNotmuchBinary(t, "exit 1\n")
-	if _, ok := (CLI{}).DatabasePath(context.Background()); ok {
-		t.Error("failing config get: want no database")
+	if !slices.Equal(order, []string{"new", "mid", "old"}) {
+		t.Errorf("order = %v", order)
 	}
 }
 
@@ -414,7 +384,9 @@ func TestNotifyIconArgPrefersTheRegistrySVG(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	touch(t, dir, "si-gmail-symbolic.svg")
+	if err := os.WriteFile(filepath.Join(dir, "si-gmail-symbolic.svg"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if got := notifyIconArg("si-gmail-symbolic"); got != filepath.Join(dir, "si-gmail-symbolic.svg") {
 		t.Errorf("installed icon = %q, want its path", got)
 	}
@@ -424,7 +396,7 @@ func TestNotifyIconArgPrefersTheRegistrySVG(t *testing.T) {
 }
 
 func TestNotificationsRenderExactlyTheirDeclaredPlaceholders(t *testing.T) {
-	rendered := slices.Sorted(maps.Keys(notificationVars(newMail{})))
+	rendered := slices.Sorted(maps.Keys(notificationVars(arrival{})))
 	for _, path := range []string{"modules.mail.notify-summary", "modules.mail.notify-body"} {
 		var declared []string
 		for _, p := range config.Placeholders(path) {
@@ -435,112 +407,69 @@ func TestNotificationsRenderExactlyTheirDeclaredPlaceholders(t *testing.T) {
 			t.Errorf("%s: the notification renders %v, declares %v", path, rendered, declared)
 		}
 	}
-	m := newMail{sender: "Ada", subject: "{{ count }}", count: 3, new: 1}
+	var clicks []string
+	for _, p := range config.Placeholders("modules.mail.notify-click") {
+		clicks = append(clicks, p.Name)
+	}
+	if !slices.Equal(clicks, []string{"thread"}) {
+		t.Errorf("notify-click declares %v, renders thread", clicks)
+	}
+	m := arrival{sender: "Ada", subject: "{{ count }}", count: 3, new: 1}
 	if got := renderNotification("{{ sender }}: {{ subject }} ({{ new }}/{{ count }}) {{ pending }}", m); got != "Ada: {{ count }} (1/3) {{ pending }}" {
 		t.Errorf("rendered %q: a value is substituted once and an undeclared placeholder stays literal", got)
 	}
 }
 
 func TestACountOnlyNotificationIsTranslatedWithItsPluralCategories(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	unisolated := strings.NewReplacer("\u2068", "", "\u2069", "")
 	cases := []struct {
-		lang            string
-		previous, total uint32
-		summary, body   string
+		lang  string
+		more  int
+		total uint32
+		body  string
 	}{
-		{"en-US", 0, 1, "New mail", "1 new message (1 unread)"},
-		{"en-US", 3, 5, "New mail", "2 new messages (5 unread)"},
-		{"fr", 0, 1, "Nouveau courrier", "1 nouveau message (1 non lu)"},
-		{"fr", 1, 3, "Nouveau courrier", "2 nouveaux messages (3 non lus)"},
-		{"fr", 0, 1_000_000, "Nouveau courrier", "1000000 de nouveaux messages (1000000 non lus)"},
-		{"pt", 4, 5, "Correio novo", "1 mensagem nova (5 por ler)"},
-		{"pt", 0, 2, "Correio novo", "2 mensagens novas (2 por ler)"},
-		{"pt", 1, 1_000_001, "Correio novo", "1000000 de mensagens novas (1000001 por ler)"},
-		{"it", 0, 1, "Nuova posta", "1 nuovo messaggio (1 non letto)"},
-		{"it", 0, 1_000_000, "Nuova posta", "1000000 di nuovi messaggi (1000000 non letti)"},
-		{"es", 0, 1_000_000, "Correo nuevo", "1000000 de mensajes nuevos (1000000 sin leer)"},
-		{"de", 0, 1, "Neue E-Mail", "1 neue Nachricht (1 ungelesen)"},
-		{"nl", 0, 2, "Nieuwe e-mail", "2 nieuwe berichten (2 ongelezen)"},
+		{"en-US", 2, 5, "2 new messages (5 unread)"},
+		{"en-US", 3, 1_000_000, "3 new messages (1000000 unread)"},
+		{"fr", 2, 3, "2 nouveaux messages (3 non lus)"},
+		{"fr", 2, 1_000_000, "2 nouveaux messages (1000000 non lus)"},
+		{"pt", 2, 2, "2 mensagens novas (2 por ler)"},
+		{"it", 2, 1_000_000, "2 nuovi messaggi (1000000 non letti)"},
+		{"de", 4, 4, "4 neue Nachrichten (4 ungelesen)"},
+		{"nl", 2, 2, "2 nieuwe berichten (2 ongelezen)"},
+		{"es", 2, 1_000_000, "2 mensajes nuevos (1000000 sin leer)"},
 	}
 	for _, c := range cases {
 		messages, err := i18n.Select(i18n.NewAssets(shelllocales.FS), []i18n.LangID{i18n.MustLangID(c.lang)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		nm := &fakeNotmuch{counts: map[string]uint32{"tag:unread": c.previous}, newest: map[string][]Message{}}
-		notifier := &fakeNotifier{}
-		cfg := notifyConfig()
-		cfg.NotifySummary = "{{ sender }}"
-		cfg.NotifyBody = "{{ subject }}"
-		svc := New(cfg, nm, notifier)
+		svc := New(notifyConfig(), &fakeBackend{}, nil)
 		svc.messages = messages
-		svc.recompute(t.Context(), false)
-		nm.set("tag:unread", c.total)
-		svc.recompute(t.Context(), true)
-		got := notifier.all()
-		if len(got) != 1 {
-			t.Errorf("%s %d->%d: notifications = %+v, want one count-only notification", c.lang, c.previous, c.total, got)
+		burst := make([]mailapi.Summary, notifyMax-1+c.more)
+		got := svc.batch(tracked{name: "Work"}, burst, c.total)
+		if len(got) != notifyMax {
+			t.Errorf("%s: %d notifications, want %d", c.lang, len(got), notifyMax)
 			continue
 		}
-		if summary, body := unisolated.Replace(got[0].summary), unisolated.Replace(got[0].body); summary != c.summary || body != c.body {
-			t.Errorf("%s %d->%d: notified %q / %q, want %q / %q", c.lang, c.previous, c.total, summary, body, c.summary, c.body)
+		last := got[len(got)-1]
+		if body := unisolated.Replace(last.subject); body != c.body || last.sender != "Work" {
+			t.Errorf("%s %d/%d: notified %q from %q, want %q from Work", c.lang, c.more, c.total, body, last.sender, c.body)
 		}
 	}
-}
-
-func TestANotificationWithReadableMessagesUsesThemNotTheCountText(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	nm := &fakeNotmuch{counts: map[string]uint32{"tag:unread": 0}, newest: map[string][]Message{
-		"tag:unread": {{Sender: "Alice", Subject: "Lunch"}},
-	}}
-	notifier := &fakeNotifier{}
-	cfg := notifyConfig()
-	cfg.NotifySummary = "{{ sender }}"
-	cfg.NotifyBody = "{{ subject }}"
-	svc := New(cfg, nm, notifier)
-	svc.recompute(t.Context(), false)
-	nm.set("tag:unread", 1)
-	svc.recompute(t.Context(), true)
-	if got, want := notifier.all(), []sent{{"Alice", "Lunch", "ld-mail-symbolic", ""}}; !reflect.DeepEqual(got, want) {
-		t.Errorf("notifications = %+v, want %+v", got, want)
-	}
-}
-
-func TestParseSearchKeepsTheThread(t *testing.T) {
-	got, err := parseSearch([]byte(`[{"thread": "0000000000003285", "authors": "Ann", "subject": "Hi"}]`))
-	want := []Message{{Sender: "Ann", Subject: "Hi", Thread: "0000000000003285"}}
-	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("parse = %+v, %v, want %+v", got, err, want)
-	}
-}
-
-func TestANotificationClickRunsTheCommandForItsThread(t *testing.T) {
-	maildir := t.TempDir()
-	cur := filepath.Join(maildir, "INBOX", "cur")
-	if err := os.MkdirAll(cur, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	nm := &fakeNotmuch{dbPath: maildir, counts: map[string]uint32{"tag:unread": 0}, newest: map[string][]Message{}}
-	notifier := &fakeNotifier{}
-	cfg := notifyConfig()
-	cfg.NotifyClick = "mail-open thread:{{ thread }}"
-	_, ticks := startService(t, cfg, nm, notifier)
-
-	nm.set("tag:unread", 1)
-	nm.setNewest("tag:unread", []Message{{Sender: "Alice", Subject: "Lunch", Thread: "00ab"}})
-	touch(t, cur, "1:2,")
-	waittest.For(t, ticks, "the publish after a maildir write")
-	if got := notifier.all(); len(got) != 1 || got[0].click != "mail-open thread:00ab" {
-		t.Fatalf("notifications = %+v, want one whose click opens thread 00ab", got)
+	svc := New(notifyConfig(), &fakeBackend{}, nil)
+	if got := svc.batch(tracked{name: "Work"}, make([]mailapi.Summary, notifyMax), 9); len(got) != notifyMax || got[notifyMax-1].sender == "Work" {
+		t.Errorf("a burst of exactly notifyMax = %+v, want every message shown", got)
 	}
 }
 
 func TestNoClickCommandWithoutTheSettingOrAThread(t *testing.T) {
-	if got := clickCommand("", newMail{thread: "00ab"}); got != "" {
+	if got := clickCommand("", arrival{thread: "40"}); got != "" {
 		t.Errorf("no notify-click gave the click %q", got)
 	}
-	if got := clickCommand("mail-open thread:{{ thread }}", newMail{}); got != "" {
-		t.Errorf("a count-only notification without a thread gave the click %q", got)
+	if got := clickCommand("mail-open {{ thread }}", arrival{}); got != "" {
+		t.Errorf("a count-only notification gave the click %q", got)
+	}
+	if got := clickCommand("mail-open {{ thread }}", arrival{thread: "40"}); got != "mail-open 40" {
+		t.Errorf("click = %q, want the thread substituted", got)
 	}
 }
