@@ -28,6 +28,7 @@ type texture interface {
 	scanoutBuffer() (*dmabuf.Buffer, bool)
 	reupload(c *Compositor, s *surface.Surface) error
 	readable() (render.Texture, bool)
+	upload() (uploaded, bool)
 }
 
 type surfaceDraw struct {
@@ -69,6 +70,8 @@ func (uploaded) scanoutBuffer() (*dmabuf.Buffer, bool) { return nil, false }
 
 func (t uploaded) readable() (render.Texture, bool) { return t.tex, true }
 
+func (t uploaded) upload() (uploaded, bool) { return t, true }
+
 func (t uploaded) reupload(c *Compositor, s *surface.Surface) error {
 	b, ok := s.Buffer().(*shm.Buffer)
 	if !ok || b.Format() != t.format || b.Size() != t.size {
@@ -91,6 +94,8 @@ func (t imported) scanoutBuffer() (*dmabuf.Buffer, bool) { return t.buffer, true
 
 func (t imported) readable() (render.Texture, bool) { return t.tex, true }
 
+func (imported) upload() (uploaded, bool) { return uploaded{}, false }
+
 func (imported) reupload(*Compositor, *surface.Surface) error { return nil }
 
 func (t imported) opaque() bool { return !t.buffer.DMABUF().Format.HasAlpha() }
@@ -110,6 +115,8 @@ func (t filled) alphaCut(cut render.AlphaCut) (render.Texture, render.AlphaCut, 
 func (filled) scanoutBuffer() (*dmabuf.Buffer, bool) { return nil, false }
 
 func (filled) readable() (render.Texture, bool) { return nil, false }
+
+func (filled) upload() (uploaded, bool) { return uploaded{}, false }
 
 func (filled) reupload(*Compositor, *surface.Surface) error { return nil }
 
@@ -369,7 +376,11 @@ func roomyTextureSide(n int) int {
 
 func (c *Compositor) upload(s *surface.Surface, b *shm.Buffer) error {
 	full := image.Rectangle{Max: b.Size()}
-	t, ok := c.textures[s].(uploaded)
+	var t uploaded
+	ok := false
+	if had, kept := c.textures[s]; kept {
+		t, ok = had.upload()
+	}
 	reusable := ok && t.format == b.Format() && textureHolds(t.tex.Size(), b.Size())
 	damageOnly := reusable && t.size == b.Size()
 	c.uploadRects = append(c.uploadRects[:0], full)
