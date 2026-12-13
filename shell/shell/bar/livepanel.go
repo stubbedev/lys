@@ -5,7 +5,6 @@ import (
 	"log"
 	"math"
 	"slices"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,10 +23,6 @@ import (
 
 	"github.com/stubbedev/lys/shell/service/brightness"
 )
-
-// dashboardArtInstances numbers the media art's per-instance class,
-// dashboard-media-art-instance-N.
-var dashboardArtInstances atomic.Uint64
 
 // panelRead is a service a live panel reads on each refresh, one bit
 // each: a panel reads, and follows, only the services its sections
@@ -299,7 +294,6 @@ func (p *livePanel) media() *widget.Box {
 	art := widget.NewBox(widget.Row, 0, 0)
 	widgets.Pin(art, artPx, artPx)
 	art.AddClass("dashboard-media-art")
-	art.AddClass("dashboard-media-art-instance-" + strconv.FormatUint(dashboardArtInstances.Add(1), 10))
 	artURL := "\x00"
 	title := p.cappedLabel("media-track", css.Heading)
 	artist := p.cappedLabel("media-artist", css.DimLabel)

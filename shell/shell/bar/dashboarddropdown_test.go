@@ -492,34 +492,14 @@ func TestDashboardBatteryDetailTakesTheThresholdColor(t *testing.T) {
 	}
 }
 
-// The art carries the per-instance class, and the track labels cap
-// their natural width.
+// The art box is there, and the track labels cap their natural width.
 func TestDashboardMediaArtAndLabels(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
 	ctx.Media = newFakeMedia(mpris.Player{BusName: "org.mpris.MediaPlayer2.x", Title: "A Very Long Song Title That Should Cap", Artist: "Band", State: mpris.StatePlaying})
 	v := openView(t, ctx, noRadiosDashboard).(*dashboardView)
-	var artClasses []string
-	walkTree(v, func(w widget.Widget) bool {
-		if h, ok := w.(interface {
-			HasClass(string) bool
-			Classes() []string
-		}); ok && h.HasClass("dashboard-media-art") {
-			artClasses = h.Classes()
-		}
-		return true
-	})
-	if artClasses == nil {
+	if findBox(v, "dashboard-media-art") == nil {
 		t.Fatal("no dashboard-media-art box")
-	}
-	instanced := false
-	for _, c := range artClasses {
-		if strings.HasPrefix(c, "dashboard-media-art-instance-") {
-			instanced = true
-		}
-	}
-	if !instanced {
-		t.Errorf("the art carries classes %v, want a dashboard-media-art-instance-N", artClasses)
 	}
 	var track, artist, aTime *widget.Label
 	walkTree(v, func(w widget.Widget) bool {
