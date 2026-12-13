@@ -1009,7 +1009,7 @@ func (p *pass) Kawase(t render.Texture, dst image.Rectangle, offset float32, ste
 	if !ok {
 		return
 	}
-	p.p.Kawase(tex.t, dst, offset, step == render.KawaseUp)
+	p.p.Kawase(tex.t, dst, offset, step)
 }
 
 func (p *pass) FillGradient(r image.Rectangle, g render.Gradient, m render.Mask) {

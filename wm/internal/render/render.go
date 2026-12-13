@@ -493,11 +493,11 @@ func CheckGradient(g Gradient, m Mask) error {
 	return nil
 }
 
-type KawaseStep uint8
+type KawaseStep = lgpu.KawaseStep
 
 const (
-	KawaseDown KawaseStep = iota
-	KawaseUp
+	KawaseDown = lgpu.KawaseDown
+	KawaseUp   = lgpu.KawaseUp
 )
 
 type Pass interface {

@@ -358,14 +358,23 @@ func (p *Pass) FillGoo(r image.Rectangle, c render.Color, g Goo) {
 	p.add(passOp{kind: opFill, dst: r, pipe: p.ct.goo, layout: p.d.comp.layout, dc: dc})
 }
 
+// KawaseStep is a dual Kawase blur pass's direction: down to a smaller
+// target or up to a larger one.
+type KawaseStep uint8
+
+const (
+	KawaseDown KawaseStep = iota
+	KawaseUp
+)
+
 // Kawase draws all of t scaled to dst through one pass of a dual
 // Kawase blur, sampling t linearly at offset source half-pixels from
-// each pixel: four diagonal taps around a centre weighted four (down,
-// for a target smaller than t) or eight taps around it (up, for a
+// each pixel: four diagonal taps around a centre weighted four (KawaseDown,
+// for a target smaller than t) or eight taps around it (KawaseUp, for a
 // larger one). KawaseAt mirrors it in Go. It replaces dst's pixels
 // rather than blending over them, so a level covering its whole target
 // needs no Clear and never reads what the target held.
-func (p *Pass) Kawase(t *Texture, dst image.Rectangle, offset float32, up bool) {
+func (p *Pass) Kawase(t *Texture, dst image.Rectangle, offset float32, step KawaseStep) {
 	if !p.open("Kawase") || dst.Empty() {
 		return
 	}
@@ -392,7 +401,7 @@ func (p *Pass) Kawase(t *Texture, dst image.Rectangle, offset float32, up bool) 
 		return
 	}
 	mode := float32(0)
-	if up {
+	if step == KawaseUp {
 		mode = 1
 	}
 	dc := drawConstants{target: [4]float32{2: 1}, extra: [2][4]float32{{0, 0, 1, 0}, {0, 1, 1, 1}}}

@@ -603,8 +603,7 @@ func (p *pass) Kawase(t render.Texture, dst image.Rectangle, offset float32, ste
 		p.kawaseFloat(tex, dst, offset, step)
 		return
 	}
-	up := step == render.KawaseUp
-	if !up && offset == 1 && tex.size == dst.Size().Mul(2) {
+	if step == render.KawaseDown && offset == 1 && tex.size == dst.Size().Mul(2) {
 		p.halve(tex, dst)
 		return
 	}
@@ -617,7 +616,7 @@ func (p *pass) Kawase(t render.Texture, dst image.Rectangle, offset float32, ste
 			for x := clip.Min.X; x < clip.Max.X; x++ {
 				u := (float32(x-dst.Min.X) + 0.5) / float32(dst.Dx())
 				v := (float32(y-dst.Min.Y) + 0.5) / float32(dst.Dy())
-				c := lgpu.KawaseAt(sample, up, u, v, hx, hy)
+				c := lgpu.KawaseAt(sample, step, u, v, hx, hy)
 				b := func(f float32) byte { return byte(min(max(math.Round(float64(f)), 0), 255)) }
 				write(row[x*4:x*4+4], bgra{b(c[0]), b(c[1]), b(c[2]), b(c[3])})
 			}

@@ -726,8 +726,12 @@ func TestAFrameOfPassesIsOneSubmission(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		step := KawaseDown
+		if tg.Size().X > chain[i].Size().X {
+			step = KawaseUp
+		}
 		runPass(t, d, tg, []image.Rectangle{{Max: tg.Size()}}, func(p *Pass) {
-			p.Kawase(tx, image.Rectangle{Max: tg.Size()}, 1, tg.Size().X > chain[i].Size().X)
+			p.Kawase(tx, image.Rectangle{Max: tg.Size()}, 1, step)
 		})
 	}
 	if n := d.Submissions() - before; n != 0 {

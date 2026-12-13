@@ -119,7 +119,7 @@ func Bilinear(pix []byte, stride, w, h int, u, v float32) [4]float32 {
 // KawaseAt is Kawase's colour at texture coordinate (u, v) of a
 // texture sample samples, with taps h source texels apart in texture
 // coordinates.
-func KawaseAt(sample func(u, v float32) [4]float32, up bool, u, v, hx, hy float32) [4]float32 {
+func KawaseAt(sample func(u, v float32) [4]float32, step KawaseStep, u, v, hx, hy float32) [4]float32 {
 	var sum [4]float32
 	add := func(du, dv, weight float32) {
 		s := sample(u+du, v+dv)
@@ -128,7 +128,7 @@ func KawaseAt(sample func(u, v float32) [4]float32, up bool, u, v, hx, hy float3
 		}
 	}
 	total := float32(8)
-	if up {
+	if step == KawaseUp {
 		total = 12
 		for _, t := range [8][3]float32{{-2 * hx, 0, 1}, {-hx, hy, 2}, {0, 2 * hy, 1}, {hx, hy, 2}, {2 * hx, 0, 1}, {hx, -hy, 2}, {0, -2 * hy, 1}, {-hx, -hy, 2}} {
 			add(t[0], t[1], t[2])

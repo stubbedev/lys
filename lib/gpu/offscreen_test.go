@@ -117,8 +117,8 @@ func TestKawasePassesMatchKawaseAt(t *testing.T) {
 	prev := src
 	for i, step := range []struct {
 		size image.Point
-		up   bool
-	}{{image.Pt(16, 12), false}, {image.Pt(8, 6), false}, {image.Pt(16, 12), true}, {image.Pt(32, 24), true}} {
+		step KawaseStep
+	}{{image.Pt(16, 12), KawaseDown}, {image.Pt(8, 6), KawaseDown}, {image.Pt(16, 12), KawaseUp}, {image.Pt(32, 24), KawaseUp}} {
 		tx, err := prev.Texture()
 		if err != nil {
 			t.Fatal(err)
@@ -131,7 +131,7 @@ func TestKawasePassesMatchKawaseAt(t *testing.T) {
 		defer next.Close()
 		runPass(t, d, next, []image.Rectangle{{Max: step.size}}, func(p *Pass) {
 			p.Clear(render.Color(0))
-			p.Kawase(tx, image.Rectangle{Max: step.size}, 1.5, step.up)
+			p.Kawase(tx, image.Rectangle{Max: step.size}, 1.5, step.step)
 		})
 		got := readTarget(t, next)
 		w, h := want.Rect.Dx(), want.Rect.Dy()
@@ -141,10 +141,10 @@ func TestKawasePassesMatchKawaseAt(t *testing.T) {
 		for y := range step.size.Y {
 			for x := range step.size.X {
 				u, v := (float32(x)+0.5)/float32(step.size.X), (float32(y)+0.5)/float32(step.size.Y)
-				c := KawaseAt(sample, step.up, u, v, hx, hy)
+				c := KawaseAt(sample, step.step, u, v, hx, hy)
 				exp := color.RGBA{uint8(c[2] + 0.5), uint8(c[1] + 0.5), uint8(c[0] + 0.5), uint8(c[3] + 0.5)}
 				if g := got.RGBAAt(x, y); !gputest.Within(g, exp, 3) {
-					t.Fatalf("pass %d (%v up %v) pixel %d,%d: %v, want %v", i, step.size, step.up, x, y, g, exp)
+					t.Fatalf("pass %d (%v step %v) pixel %d,%d: %v, want %v", i, step.size, step.step, x, y, g, exp)
 				}
 			}
 		}

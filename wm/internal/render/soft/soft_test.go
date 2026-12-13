@@ -428,7 +428,7 @@ func TestHalvingAtOffsetOneIsTheKawaseOfTheRest(t *testing.T) {
 		for x := dst.Min.X; x < dst.Max.X; x++ {
 			u := (float32(x-dst.Min.X) + 0.5) / float32(dst.Dx())
 			v := (float32(y-dst.Min.Y) + 0.5) / float32(dst.Dy())
-			want := lgpu.KawaseAt(sample, false, u, v, hx, hy)
+			want := lgpu.KawaseAt(sample, lgpu.KawaseDown, u, v, hx, hy)
 			got := at(b, x, y)
 			for k := range want {
 				if diff := math.Abs(float64(got[k]) - float64(want[k])); diff > 1 {

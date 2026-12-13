@@ -480,7 +480,7 @@ func TestAKawaseLevelOverwritesItsTargetWithoutClearOrLoad(t *testing.T) {
 			if c.clear {
 				p.Clear(render.Color(0))
 			}
-			p.Kawase(tx, image.Rectangle{Max: level.Size()}, 1, false)
+			p.Kawase(tx, image.Rectangle{Max: level.Size()}, 1, KawaseDown)
 		})
 		if err := d.Finish(); err != nil {
 			t.Fatal(err)

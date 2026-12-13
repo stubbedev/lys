@@ -58,7 +58,7 @@ func TestAfterPrepareNoPassBuildsAPipeline(t *testing.T) {
 			p.FillGradient(r, Gradient{Stops: stops, To: [2]float32{16, 0}, Alpha: 1}, Mask{})
 			p.DrawGlass(tex, FRect{W: 8, H: 8}.Source(), r, 1, Mask{}, Glass{Saturation: 1, Brightness: 1, Contrast: 1})
 			if !colored {
-				p.Kawase(tex, r, 1, false)
+				p.Kawase(tex, r, 1, KawaseDown)
 				p.FillGoo(r, render.Color(0xff000000), Goo{A: RoundRect{Rect: r}, B: RoundRect{Rect: r}})
 			}
 			p.SetCut(tex, AlphaCut{Src: FRect{W: 8, H: 8}, Dst: r, Threshold: 0.5})
@@ -165,7 +165,7 @@ func TestPrepareForBuildsWhatAnOffscreenTargetsDrawsTakeOnce(t *testing.T) {
 		r := image.Rect(0, 0, 8, 8)
 		p.FillRect(r, render.Color(0xffff0000), Mask{})
 		p.DrawTexture(tex, FRect{W: 8, H: 8}.Source(), r, TransformNormal, 1, Mask{})
-		p.Kawase(tex, r, 1, false)
+		p.Kawase(tex, r, 1, KawaseDown)
 		if p.Incomplete() {
 			t.Error("a pass into a target PrepareFor prepared skipped a draw")
 		}

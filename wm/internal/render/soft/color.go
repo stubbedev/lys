@@ -251,7 +251,6 @@ func (t *texture) bilinear(u, v float32) [4]float32 {
 }
 
 func (p *pass) kawaseFloat(tex *texture, dst image.Rectangle, offset float32, step render.KawaseStep) {
-	up := step == render.KawaseUp
 	hx, hy := 0.5/float32(tex.size.X)*offset, 0.5/float32(tex.size.Y)*offset
 	for _, d := range p.damage.Rects() {
 		clip := dst.Intersect(d)
@@ -259,7 +258,7 @@ func (p *pass) kawaseFloat(tex *texture, dst image.Rectangle, offset float32, st
 			for x := clip.Min.X; x < clip.Max.X; x++ {
 				u := (float32(x-dst.Min.X) + 0.5) / float32(dst.Dx())
 				v := (float32(y-dst.Min.Y) + 0.5) / float32(dst.Dy())
-				p.set(x, y, lgpu.KawaseAt(tex.bilinear, up, u, v, hx, hy))
+				p.set(x, y, lgpu.KawaseAt(tex.bilinear, step, u, v, hx, hy))
 			}
 		}
 	}
