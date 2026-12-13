@@ -1,11 +1,7 @@
 package devicechoice
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
 
 	"github.com/stubbedev/lys/lib/v4l2"
 )
@@ -53,20 +49,12 @@ func NoCameras() []DeviceChoice { return []DeviceChoice{{"", "Automatic"}} }
 // probes them in devDir (/dev).
 func cameras(sysDir, devDir string, probe func(path string) (string, bool)) []DeviceChoice {
 	choices := NoCameras()
-	entries, err := os.ReadDir(sysDir)
+	nodes, err := v4l2.Nodes(sysDir, devDir)
 	if err != nil {
 		return choices
 	}
-	var nodes []int
-	for _, e := range entries {
-		if n, err := strconv.Atoi(strings.TrimPrefix(e.Name(), "video")); err == nil && strings.HasPrefix(e.Name(), "video") {
-			nodes = append(nodes, n)
-		}
-	}
-	slices.Sort(nodes)
 	seen := map[string]bool{}
-	for _, n := range nodes {
-		path := filepath.Join(devDir, "video"+strconv.Itoa(n))
+	for _, path := range nodes {
 		card, ok := probe(path)
 		if !ok || seen[card] {
 			continue

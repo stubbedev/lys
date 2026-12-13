@@ -120,8 +120,24 @@ func (f *fakeMeter) Close() error {
 	return nil
 }
 
+// fakeDevices are capture nodes by path.
+type fakeDevices map[string]Meter
+
+func (d fakeDevices) Capture(path string) bool {
+	_, ok := d[path]
+	return ok
+}
+
+func (d fakeDevices) Open(path string) (Meter, error) {
+	m, ok := d[path]
+	if !ok {
+		return nil, fmt.Errorf("open %s: %w", path, os.ErrNotExist)
+	}
+	return m, nil
+}
+
 func (f *fakeMeter) camera() Camera {
-	return Camera{device: "/dev/video0", params: params, open: func(string) (meter, error) { return f, nil }}
+	return Camera{device: "/dev/video0", params: params, devices: fakeDevices{"/dev/video0": f}}
 }
 
 func (f *fakeMeter) requireRestored(t *testing.T) {
@@ -235,10 +251,10 @@ func TestFindWithoutCamerasIsErrNone(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "video0"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Find(dir, params); !errors.Is(err, ErrNone) {
+	if _, err := Find(dir, fakeDevices{}, params); !errors.Is(err, ErrNone) {
 		t.Errorf("a directory without capture nodes: %v, want ErrNone", err)
 	}
-	if _, err := Find(filepath.Join(dir, "missing"), params); err == nil || errors.Is(err, ErrNone) {
+	if _, err := Find(filepath.Join(dir, "missing"), fakeDevices{}, params); err == nil || errors.Is(err, ErrNone) {
 		t.Errorf("a missing directory: %v, want a listing error", err)
 	}
 }
@@ -250,7 +266,7 @@ func TestMeasuresNeedsBothControlsAndAColourCamera(t *testing.T) {
 		t.Errorf("a camera with exposure controls: %v, %v", ok, err)
 	}
 	none := &noExposure{fakeMeter: newFake(1)}
-	c := Camera{device: "/dev/video2", params: params, open: func(string) (meter, error) { return none, nil }}
+	c := Camera{device: "/dev/video2", params: params, devices: fakeDevices{"/dev/video2": none}}
 	ok, err = c.measures()
 	if err != nil || ok {
 		t.Errorf("a camera without exposure_absolute: %v, %v", ok, err)
@@ -276,4 +292,31 @@ func (n *noExposure) QueryControl(id v4l2.ControlID) (v4l2.ControlRange, error) 
 		return v4l2.ControlRange{}, fmt.Errorf("fake: %w", v4l2.ErrNoControl)
 	}
 	return n.fakeMeter.QueryControl(id)
+}
+
+func TestFindTakesTheFirstColourCaptureNodeWithExposureControls(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"video0", "video1", "video2", "video3", "video10"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := func(name string) string { return filepath.Join(dir, name) }
+	infrared := newFake(1)
+	infrared.infrared = true
+	devices := fakeDevices{
+		at("video1"):  infrared,
+		at("video2"):  &noExposure{fakeMeter: newFake(1)},
+		at("video3"):  newFake(1),
+		at("video10"): newFake(1),
+	}
+	c, err := Find(dir, devices, params)
+	if err != nil || c.String() != at("video3") {
+		t.Errorf("Find = %v, %v; want %s, past the non-capture, infrared and exposure-less nodes", c, err, at("video3"))
+	}
+	for name, m := range map[string]*fakeMeter{"infrared": infrared, "colour": devices[at("video3")].(*fakeMeter)} {
+		if m.started {
+			t.Errorf("Find switched the %s camera on", name)
+		}
+	}
 }

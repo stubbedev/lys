@@ -12,11 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/lib/v4l2"
@@ -41,8 +37,8 @@ type Params struct {
 	LuxScale      float64
 }
 
-// meter is the part of a v4l2.Meter a sample uses.
-type meter interface {
+// Meter is the part of a v4l2.Meter a sample uses.
+type Meter interface {
 	Infrared() (bool, error)
 	Start() error
 	QueryControl(id v4l2.ControlID) (v4l2.ControlRange, error)
@@ -52,38 +48,44 @@ type meter interface {
 	Close() error
 }
 
-// Camera samples one capture node.
-type Camera struct {
-	device string
-	params Params
-	open   func(device string) (meter, error)
+// Devices are the capture nodes a camera is found among and opened
+// from.
+type Devices interface {
+	Capture(path string) bool
+	Open(path string) (Meter, error)
 }
 
-func openMeter(device string) (meter, error) { return v4l2.OpenMeter(device) }
+// V4L2 is the cameras under /dev.
+type V4L2 struct{}
+
+func (V4L2) Capture(path string) bool {
+	_, ok := v4l2.CaptureCard(path)
+	return ok
+}
+
+func (V4L2) Open(path string) (Meter, error) { return v4l2.OpenMeter(path) }
+
+// Camera samples one capture node.
+type Camera struct {
+	device  string
+	params  Params
+	devices Devices
+}
 
 // Find returns the first capture node in dir, in number order, that has
 // manual exposure and is no infrared camera, whose frames show its own
 // illuminator rather than the room; ErrNone when there is none. It reads
 // formats and controls only, so no camera switches on.
-func Find(dir string, p Params) (Camera, error) {
-	entries, err := os.ReadDir(dir)
+func Find(dir string, devices Devices, p Params) (Camera, error) {
+	nodes, err := v4l2.Nodes(dir, dir)
 	if err != nil {
-		return Camera{}, fmt.Errorf("list camera nodes in %s: %w", dir, err)
+		return Camera{}, err
 	}
-	var nodes []int
-	for _, entry := range entries {
-		n, err := strconv.Atoi(strings.TrimPrefix(entry.Name(), "video"))
-		if err == nil && strings.HasPrefix(entry.Name(), "video") {
-			nodes = append(nodes, n)
-		}
-	}
-	slices.Sort(nodes)
-	for _, n := range nodes {
-		device := filepath.Join(dir, "video"+strconv.Itoa(n))
-		if _, ok := v4l2.CaptureCard(device); !ok {
+	for _, device := range nodes {
+		if !devices.Capture(device) {
 			continue
 		}
-		c := Camera{device: device, params: p, open: openMeter}
+		c := Camera{device: device, params: p, devices: devices}
 		ok, err := c.measures()
 		if err != nil {
 			return Camera{}, err
@@ -96,7 +98,7 @@ func Find(dir string, p Params) (Camera, error) {
 }
 
 func (c Camera) measures() (ok bool, err error) {
-	m, err := c.open(c.device)
+	m, err := c.devices.Open(c.device)
 	if err != nil {
 		return false, err
 	}
@@ -121,7 +123,7 @@ func (c Camera) String() string { return c.device }
 // it off. A camera another application streams is ambient.ErrNoSample,
 // its controls untouched.
 func (c Camera) Sample(ctx context.Context) (lux ambient.Lux, err error) {
-	m, err := c.open(c.device)
+	m, err := c.devices.Open(c.device)
 	if err != nil {
 		return 0, err
 	}
@@ -137,7 +139,7 @@ func (c Camera) Sample(ctx context.Context) (lux ambient.Lux, err error) {
 
 // measure brackets a streaming camera's exposure, restoring every
 // control it set in reverse order whatever the outcome.
-func (c Camera) measure(ctx context.Context, m meter) (lux ambient.Lux, err error) {
+func (c Camera) measure(ctx context.Context, m Meter) (lux ambient.Lux, err error) {
 	exposure, err := m.QueryControl(v4l2.ControlExposureAbsolute)
 	if err != nil {
 		return 0, err
@@ -215,7 +217,7 @@ func (c Camera) measure(ctx context.Context, m meter) (lux ambient.Lux, err erro
 }
 
 // frames drops n frames.
-func (c Camera) frames(ctx context.Context, m meter, n int) error {
+func (c Camera) frames(ctx context.Context, m Meter, n int) error {
 	for range n {
 		if err := ctx.Err(); err != nil {
 			return err

@@ -79,21 +79,12 @@ func (c Camera) String() string {
 }
 
 func Find(dir string, devices Devices, judge presence.Judge, p Params) ([]Camera, error) {
-	entries, err := os.ReadDir(dir)
+	nodes, err := v4l2.Nodes(dir, dir)
 	if err != nil {
-		return nil, fmt.Errorf("list camera nodes in %s: %w", dir, err)
+		return nil, err
 	}
-	var nodes []int
-	for _, entry := range entries {
-		digits, ok := strings.CutPrefix(entry.Name(), "video")
-		if n, err := strconv.Atoi(digits); ok && err == nil {
-			nodes = append(nodes, n)
-		}
-	}
-	slices.Sort(nodes)
 	var cameras []Camera
-	for _, n := range nodes {
-		path := filepath.Join(dir, "video"+strconv.Itoa(n))
+	for _, path := range nodes {
 		if !devices.Capture(path) {
 			continue
 		}

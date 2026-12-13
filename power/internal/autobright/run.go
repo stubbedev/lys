@@ -97,7 +97,7 @@ func findLight(cfg config.Paths, log *slog.Logger) (Light, time.Duration, error)
 	if !errors.Is(err, lightsensor.ErrNone) {
 		return nil, 0, err
 	}
-	camera, camErr := camlight.Find(cfg.DevDir, camlight.Params{
+	camera, camErr := camlight.Find(cfg.DevDir, camlight.V4L2{}, camlight.Params{
 		SettleFrames:  config.CameraSettleFrames,
 		DiscardFrames: config.CameraDiscardFrames,
 		Brackets:      config.CameraBrackets,
