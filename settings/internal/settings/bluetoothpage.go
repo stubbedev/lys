@@ -262,11 +262,9 @@ type bluetoothPanel struct {
 	status      *stateBox
 	request     *widget.Box
 	requestSec  *widget.Box
-	devices     *widget.ItemGroup
-	pairedState *cardState
+	devices     btCard
 	devicesSec  *widget.Box
-	found       *widget.ItemGroup
-	foundState  *cardState
+	found       btCard
 	nearbySec   *widget.Box
 	nameEntry   *widget.Entry
 	nameFrom    string
@@ -279,8 +277,8 @@ func newBluetoothPanel(k *kit) *bluetoothPanel {
 	p := &bluetoothPanel{
 		Box: sectionStack(), k: k, busy: map[dbus.ObjectPath]btBusy{},
 		status: k.stateBox(), request: gapBox(widget.Column),
-		devices: widget.NewItemGroup(), pairedState: k.cardState(),
-		found: widget.NewItemGroup(), foundState: k.cardState(),
+		devices: btCard{rows: widget.NewItemGroup(), state: k.cardState(), empty: "settings-bluetooth-no-devices"},
+		found:   btCard{rows: widget.NewItemGroup(), state: k.cardState(), empty: "settings-bluetooth-no-nearby"},
 	}
 	p.AddClass("bluetooth-panel")
 	p.problem = k.inlineState()
@@ -288,9 +286,9 @@ func newBluetoothPanel(k *kit) *bluetoothPanel {
 	p.requestSec = newSection(k, "settings-bluetooth-section-request", p.request)
 	p.Append(p.requestSec, false)
 	p.Append(newSection(k, "settings-bluetooth-section-adapter", p.status), false)
-	p.devicesSec = newSection(k, "settings-bluetooth-section-devices", p.devices)
+	p.devicesSec = newSection(k, "settings-bluetooth-section-devices", p.devices.rows)
 	p.Append(p.devicesSec, false)
-	p.nearbySec = newSection(k, "settings-bluetooth-section-nearby", p.found)
+	p.nearbySec = newSection(k, "settings-bluetooth-section-nearby", p.found.rows)
 	p.Append(p.nearbySec, false)
 	p.showSections(false, false)
 	p.status.state.Loading(locale.T().Get("settings-bluetooth-loading"))
@@ -450,8 +448,8 @@ func (p *bluetoothPanel) show() {
 	if !v.powered {
 		return
 	}
-	p.deviceList(p.devices, p.pairedState, v.paired, "settings-bluetooth-no-devices")
-	p.deviceList(p.found, p.foundState, v.nearby, "settings-bluetooth-no-nearby", p.searchRow(v.discovering))
+	p.deviceList(p.devices, v.paired)
+	p.deviceList(p.found, v.nearby, p.searchRow(v.discovering))
 }
 
 func (p *bluetoothPanel) adapterNameRow(alias string) widget.Widget {
@@ -491,22 +489,30 @@ func (p *bluetoothPanel) searchRow(discovering bool) widget.Widget {
 	return p.k.row(t.Get("settings-bluetooth-search-title"), detail).withControl(search)
 }
 
-// deviceList shows rows in list after head, a row of the same card
-// parted from them by its divider, or state saying the emptyKey message
-// when there are none.
-func (p *bluetoothPanel) deviceList(list *widget.ItemGroup, state *cardState, rows []btRow, emptyKey string, head ...widget.Widget) {
-	list.Clear()
+// btCard is a card of devices: its rows, and the state saying the
+// empty message when it lists none.
+type btCard struct {
+	rows  *widget.ItemGroup
+	state *cardState
+	empty string
+}
+
+// deviceList shows rows in the card after head, a row of the same card
+// parted from them by its divider, or its state saying its empty
+// message when there are none.
+func (p *bluetoothPanel) deviceList(card btCard, rows []btRow, head ...widget.Widget) {
+	card.rows.Clear()
 	for _, h := range head {
-		list.Append(h)
+		card.rows.Append(h)
 	}
-	list.Append(state)
+	card.rows.Append(card.state)
 	if len(rows) == 0 {
-		state.Empty("ld-bluetooth-symbolic", locale.T().Get(emptyKey))
+		card.state.Empty("ld-bluetooth-symbolic", locale.T().Get(card.empty))
 		return
 	}
-	state.Clear()
+	card.state.Clear()
 	for _, r := range rows {
-		list.Append(p.deviceRow(r))
+		card.rows.Append(p.deviceRow(r))
 	}
 }
 
