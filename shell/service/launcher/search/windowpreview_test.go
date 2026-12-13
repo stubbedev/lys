@@ -34,7 +34,7 @@ func (m *picturedMode) RowPreview(index uint32) (launcher.Preview, bool) {
 func modeEntries(t *testing.T, mode launcher.Mode) []Entry {
 	t.Helper()
 	var got []Entry
-	ModeLevel(mode, "mode").Providers[0].Load(context.Background(), func(e []Entry) { got = e })
+	ModeLevel(mode, "mode").Providers[0].(Loader).Load(context.Background(), func(e []Entry) { got = e })
 	return got
 }
 

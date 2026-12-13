@@ -85,11 +85,11 @@ func TestFilesRowsAreTheRecentThenTheIndexedOnce(t *testing.T) {
 // keptOver is a Files over idx kept by a Sources following the index:
 // the provider a session loads, and whether the rows kept are there and
 // current.
-func keptOver(idx FileIndex) (Provider, func() (kept []string, has, fresh bool)) {
+func keptOver(idx FileIndex) (Loader, func() (kept []string, has, fresh bool)) {
 	files := NewFiles(Env{}, FilesConfig{Index: idx, Home: "/home/x"})
 	p := NewSources(nil, time.Now).keep("files", stagedSource(files), keepSpec{changes: idx.Changes})
 	return p, func() ([]string, bool, bool) {
-		entries, has, fresh := p.(*kept).rows.snapshot(time.Now())
+		entries, has, fresh := p.(rowsKeeper).keptRows()
 		return entryTitles(entries), has, fresh
 	}
 }

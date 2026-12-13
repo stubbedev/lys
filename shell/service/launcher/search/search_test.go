@@ -785,7 +785,7 @@ func TestSystemConfirmsWhatEndsTheSession(t *testing.T) {
 		t.Fatalf("reboot must ask first: ran %v", ran)
 	}
 	var confirm []Entry
-	prov := push.Level.Providers[0]
+	prov := push.Level.Providers[0].(Loader)
 	prov.Load(context.Background(), func(e []Entry) { confirm = e })
 	prov.Actions(confirm[0])[0].Run(context.Background())
 	if !slices.Equal(ran, []string{"rebootit"}) {

@@ -122,6 +122,8 @@ type levelState struct {
 	sections []Section
 	cancel   context.CancelFunc
 	load     uint64
+	// actions marks a row's actions panel.
+	actions bool
 }
 
 // frameBox is a pooled frame with its delivery bound once, so delivering
@@ -368,13 +370,17 @@ func (st *levelState) start(ctx context.Context, e *Engine, loads *sync.WaitGrou
 	st.load++
 	load := st.load
 	for i, p := range st.level.Providers {
-		c := st.corpora[i]
-		if _, now := p.(Immediate); now {
-			p.Load(ctx, func(entries []Entry) { c.set(entries, e.boost) })
+		l, isLoader := p.(Loader)
+		if !isLoader {
 			continue
 		}
-		if k, ok := p.(*kept); ok {
-			entries, has, fresh := k.rows.snapshot(k.now())
+		c := st.corpora[i]
+		if _, now := p.(Immediate); now {
+			l.Load(ctx, func(entries []Entry) { c.set(entries, e.boost) })
+			continue
+		}
+		if k, ok := p.(rowsKeeper); ok {
+			entries, has, fresh := k.keptRows()
 			if has {
 				c.set(entries, e.boost)
 			}
@@ -383,7 +389,7 @@ func (st *levelState) start(ctx context.Context, e *Engine, loads *sync.WaitGrou
 			}
 		}
 		loads.Go(func() {
-			p.Load(ctx, func(entries []Entry) {
+			l.Load(ctx, func(entries []Entry) {
 				e.send(engineCmd{kind: cmdPublish, state: st, load: load, corpus: c, entries: entries})
 			})
 		})
@@ -488,6 +494,7 @@ func (e *Engine) pushActions(ctx context.Context, id string, loads *sync.WaitGro
 		Placeholder: i18n.T("launcher-actions-placeholder"),
 		Providers:   []Provider{&actionsProvider{actions: wrapped}},
 	}, loads)
+	e.top().actions = true
 	e.frame(frameOpts{setField: true})
 }
 
@@ -513,7 +520,7 @@ func (o Paste) apply(e *Engine, _ context.Context, _ *sync.WaitGroup)     { e.fi
 // apply searches again from the level that was searching: a query typed
 // in an actions panel belongs to that panel.
 func (o SetQuery) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) {
-	for len(e.stack) > 1 && isActionsLevel(e.top()) {
+	for len(e.stack) > 1 && e.top().actions {
 		e.top().cancel()
 		e.stack = e.stack[:len(e.stack)-1]
 	}
@@ -549,14 +556,6 @@ func (o Stay) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) {
 func (o Failed) apply(e *Engine, _ context.Context, _ *sync.WaitGroup) {
 	log.Printf("launcher: %s: %v", o.Summary, o.Err)
 	e.deliver(func() { e.sink.Notice(o.Summary) })
-}
-
-func isActionsLevel(st *levelState) bool {
-	if len(st.level.Providers) != 1 {
-		return false
-	}
-	_, ok := st.level.Providers[0].(*actionsProvider)
-	return ok
 }
 
 type frameOpts struct {

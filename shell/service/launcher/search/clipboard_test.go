@@ -65,7 +65,7 @@ func (f *fakeHistory) CopyForPaste(id uint64) bool {
 	return !f.refuse
 }
 
-func loaded(t *testing.T, p Provider) []Entry {
+func loaded(t *testing.T, p Loader) []Entry {
 	t.Helper()
 	var got []Entry
 	p.Load(context.Background(), func(e []Entry) { got = e })

@@ -27,7 +27,9 @@ func countingTable(n *atomic.Int32) func() (*charnames.Table, error) {
 func TestCharactersReadTheTableOnTheFirstSearchOnly(t *testing.T) {
 	var reads atomic.Int32
 	c := NewCharacters(countingTable(&reads))
-	c.Load(ctx, func([]Entry) { t.Error("characters published rows") })
+	if _, loads := Provider(c).(Loader); loads {
+		t.Error("characters load rows as the panel opens")
+	}
 	if reads.Load() != 0 {
 		t.Fatal("opening the panel read the table")
 	}

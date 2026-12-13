@@ -384,3 +384,25 @@ func TestARootWithoutASourceStopsItsWatch(t *testing.T) {
 		t.Errorf("stopped %d, want the apps' watch gone with the apps", w.stopped)
 	}
 }
+
+type answeringProvider struct{ fakeProvider }
+
+func (*answeringProvider) Answer(string) []Entry { return []Entry{{ID: "answer"}} }
+
+func TestAKeptSourceAnswersOnlyWhenItsSourceDoes(t *testing.T) {
+	src := NewSources((&fakeWatch{}).watch, time.Now)
+	if _, ok := src.keep("plain", wholeSource(&fakeProvider{}), keepSpec{}).(Answerer); ok {
+		t.Error("a kept source that does not answer claims to")
+	}
+	kept := src.keep("answering", wholeSource(&answeringProvider{}), keepSpec{})
+	a, ok := kept.(Answerer)
+	if !ok {
+		t.Fatal("a kept source that answers does not")
+	}
+	if got := a.Answer("q"); len(got) != 1 || got[0].ID != "answer" {
+		t.Errorf("kept answer %v, want its source's", got)
+	}
+	if _, ok := kept.(rowsKeeper); !ok {
+		t.Error("an answering kept source does not keep its rows")
+	}
+}

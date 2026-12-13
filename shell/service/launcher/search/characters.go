@@ -40,10 +40,6 @@ func (c *Characters) Spec() Spec {
 	return Spec{Section: SectionCharacters, MinQuery: 3, Weight: -24}
 }
 
-// Load implements Provider: the table is read on the first search, not
-// when the panel opens.
-func (*Characters) Load(context.Context, func([]Entry)) {}
-
 // Search implements Searcher.
 func (c *Characters) Search(q *launchermatch.FuzzyQuery, query string, limit int) []Found {
 	if c.searcher == nil {

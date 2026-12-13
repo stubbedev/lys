@@ -183,9 +183,6 @@ func NewWeb(env Env, name, template string) *Web {
 // Spec implements Provider.
 func (*Web) Spec() Spec { return Spec{Section: SectionWeb} }
 
-// Load implements Provider.
-func (*Web) Load(context.Context, func([]Entry)) {}
-
 // Answer implements Answerer.
 func (w *Web) Answer(query string) []Entry {
 	q := strings.TrimSpace(query)
@@ -224,9 +221,6 @@ func NewShell(env Env) *Shell { return &Shell{env: env} }
 
 // Spec implements Provider.
 func (*Shell) Spec() Spec { return Spec{Section: SectionAnswer} }
-
-// Load implements Provider.
-func (*Shell) Load(context.Context, func([]Entry)) {}
 
 // Answer implements Answerer.
 func (*Shell) Answer(query string) []Entry {

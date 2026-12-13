@@ -105,7 +105,7 @@ func NewRoot(cfg config.LauncherSearchConfig, power config.PowerConfig, d Deps, 
 	var keys []string
 	keep := func(key string, p source, spec keepSpec) Provider {
 		if d.Sources == nil {
-			return p.Provider
+			return p.Loader
 		}
 		keys = append(keys, key)
 		return d.Sources.keep(key, p, spec)

@@ -131,16 +131,16 @@ func (k *keptRows) store(gen uint64, entries []Entry, at time.Time, version any)
 // source is a provider a Sources keeps: loadWhole is its Load, reporting
 // whether the rows it published last are its whole list.
 type source struct {
-	Provider
+	Loader
 	loadWhole func(ctx context.Context, publish func([]Entry)) bool
 }
 
 // wholeSource is p as a source: whatever it published is its whole list.
 func wholeSource[P interface {
-	Provider
+	Loader
 	Whole
 }](p P) source {
-	return source{Provider: p, loadWhole: func(ctx context.Context, publish func([]Entry)) bool {
+	return source{Loader: p, loadWhole: func(ctx context.Context, publish func([]Entry)) bool {
 		p.Load(ctx, publish)
 		return true
 	}}
@@ -148,15 +148,15 @@ func wholeSource[P interface {
 
 // stagedSource is p as a source: its load says whether it was cut short.
 func stagedSource[P interface {
-	Provider
+	Loader
 	Staged
 }](p P) source {
-	return source{Provider: p, loadWhole: p.LoadStaged}
+	return source{Loader: p, loadWhole: p.LoadStaged}
 }
 
 // keep is p with its rows kept under key. A key no session asked for since
 // the last retain is dropped with its watch.
-func (s *Sources) keep(key string, p source, spec keepSpec) Provider {
+func (s *Sources) keep(key string, p source, spec keepSpec) Loader {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	k := s.kept[key]
@@ -180,12 +180,16 @@ func (s *Sources) keep(key string, p source, spec keepSpec) Provider {
 		}
 		s.kept[key] = k
 	}
-	if st, ok := p.Provider.(Stamped); ok {
+	if st, ok := p.Loader.(Stamped); ok {
 		k.mu.Lock()
 		k.stamp = st.Stamp
 		k.mu.Unlock()
 	}
-	return &kept{source: p, rows: k, now: s.now}
+	keeper := &kept{source: p, rows: k, now: s.now}
+	if a, ok := p.Loader.(Answerer); ok {
+		return keptAnswerer{keeper, a}
+	}
+	return keeper
 }
 
 // retain drops every kept source but keys, stopping their watches.
@@ -212,6 +216,8 @@ type kept struct {
 	now  func() time.Time
 }
 
+func (k *kept) keptRows() ([]Entry, bool, bool) { return k.rows.snapshot(k.now()) }
+
 // Load implements Provider.
 func (k *kept) Load(ctx context.Context, publish func([]Entry)) {
 	gen := k.rows.begin()
@@ -232,16 +238,14 @@ func (k *kept) Load(ctx context.Context, publish func([]Entry)) {
 
 // version is the source's version now, nil for one that names none.
 func (k *kept) version() any {
-	if st, ok := k.Provider.(Stamped); ok {
+	if st, ok := k.Loader.(Stamped); ok {
 		return st.Stamp()
 	}
 	return nil
 }
 
-// Answer implements Answerer for a provider that answers.
-func (k *kept) Answer(query string) []Entry {
-	if a, ok := k.Provider.(Answerer); ok {
-		return a.Answer(query)
-	}
-	return nil
+// keptAnswerer is a kept source that answers the query too.
+type keptAnswerer struct {
+	*kept
+	Answerer
 }

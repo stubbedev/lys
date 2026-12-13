@@ -237,22 +237,36 @@ type Spec struct {
 	Weight int
 }
 
-// Provider offers rows. Load runs once per level on its own goroutine:
-// it reads the disk or a socket and calls publish with the rows it has,
-// as often as it learns more, each call replacing the last; it returns
-// when done or ctx ends. Actions lists a row's actions, the first the
-// default; it must not wait for anything, as the panel calls it when the
-// selection moves.
+// Provider offers rows: through Load when it is a Loader, as answers to
+// the query when it is an Answerer, from its own table when it is a
+// Searcher. Actions lists a row's actions, the first the default; it
+// must not wait for anything, as the panel calls it when the selection
+// moves.
 type Provider interface {
 	Spec() Spec
-	Load(ctx context.Context, publish func([]Entry))
 	Actions(e Entry) []Action
+}
+
+// Loader is a provider with rows to publish. Load runs once per level on
+// its own goroutine: it reads the disk or a socket and calls publish with
+// the rows it has, as often as it learns more, each call replacing the
+// last; it returns when done or ctx ends.
+type Loader interface {
+	Provider
+	Load(ctx context.Context, publish func([]Entry))
 }
 
 // Immediate marks a provider whose rows are already in memory: its Load
 // runs as the level opens, so the level's first frame has them and the
 // panel does not change height a moment later.
 type Immediate interface{ Immediate() }
+
+// rowsKeeper is a provider holding the rows a Sources kept of it: what it
+// kept, whether it has any, and whether they are fresh enough to show
+// without loading again.
+type rowsKeeper interface {
+	keptRows() (entries []Entry, has, fresh bool)
+}
 
 // Whole marks a provider whose Load publishes once, every row it has: what
 // it published is its whole list even when the session ended before Load

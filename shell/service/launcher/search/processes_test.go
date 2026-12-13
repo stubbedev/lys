@@ -147,7 +147,7 @@ func TestEndingAProcessAsksFirst(t *testing.T) {
 	}
 	level := actions[0].Run(context.Background()).(Push).Level
 	var confirm []Entry
-	level.Providers[0].Load(context.Background(), func(e []Entry) { confirm = e })
+	level.Providers[0].(Loader).Load(context.Background(), func(e []Entry) { confirm = e })
 	if len(confirm) != 1 {
 		t.Fatalf("confirm rows = %d", len(confirm))
 	}
