@@ -36,7 +36,7 @@ import (
 )
 
 type options struct {
-	path, runtime   string
+	files           configFiles
 	systemd         bool
 	renderer        string
 	backend         string
@@ -56,8 +56,8 @@ type options struct {
 func parseOptions(args []string) (options, error) {
 	var o options
 	flags := flag.NewFlagSet("lys-wm", flag.ContinueOnError)
-	flags.StringVar(&o.path, "config", "", "config file (default: $XDG_CONFIG_HOME/lys-wm/config.yaml)")
-	flags.StringVar(&o.runtime, "runtime", "", "runtime overrides merged over the config, which must exist when given (default: "+config.RuntimeFile+" beside the config file, when it exists)")
+	flags.StringVar(&o.files.config, "config", "", "config file (default: $XDG_CONFIG_HOME/lys-wm/config.yaml)")
+	flags.StringVar(&o.files.runtime, "runtime", "", "runtime overrides merged over the config, which must exist when given (default: "+config.RuntimeFile+" beside the config file, when it exists)")
 	flags.BoolVar(&o.systemd, "systemd", false, "export the session environment to D-Bus activation and the systemd user manager, and run "+systemd.Target+" while lys-wm runs")
 	flags.StringVar(&o.renderer, "renderer", "", "vulkan, lavapipe or soft (default: $LYS_WM_RENDERER, else vulkan for the drm and nested backends, soft for headless; drm takes vulkan or lavapipe (Vulkan on the CPU, into buffers the card allocates, for a card without a Vulkan driver), nested and headless take vulkan or soft)")
 	flags.StringVar(&o.backend, "backend", "", "output and input backend: drm, nested or headless (default: nested when WAYLAND_DISPLAY is set, else drm)")
@@ -85,11 +85,11 @@ func (o options) answer(stdout io.Writer) (bool, error) {
 		_, err := stdout.Write(config.Schema())
 		return true, err
 	case o.checkConfig:
-		return true, checkConfigFile(o.path, o.runtime, os.Getenv)
+		return true, checkConfigFile(o.files, os.Getenv)
 	case o.effective:
-		return true, printEffectiveConfig(o.path, o.runtime, os.Getenv, stdout)
+		return true, printEffectiveConfig(o.files, os.Getenv, stdout)
 	case o.handoverInfo:
-		return true, printHandoverInfo(o.path, o.runtime, os.Getenv, stdout)
+		return true, printHandoverInfo(o.files, os.Getenv, stdout)
 	}
 	return false, nil
 }
@@ -183,7 +183,7 @@ func (r *startup) prepare() error {
 	r.started = time.Now()
 	reports := report.Start(os.Stderr, func() time.Duration { return time.Since(r.started) })
 	r.held(reports.Close)
-	src, err := newSource(r.opts.path, r.opts.runtime, os.Getenv, os.Stderr, reports.Report)
+	src, err := newSource(r.opts.files, os.Getenv, os.Stderr, reports.Report)
 	if err != nil {
 		return err
 	}
@@ -429,7 +429,7 @@ func (r *startup) beginSession() error {
 		return nil
 	})
 	args := slices.DeleteFunc(slices.Clone(r.args), func(a string) bool { return a == "--handover-fd" || a == strconv.Itoa(r.opts.handoverFD) })
-	u := &upgrader{loop: r.l, comp: r.s.comp, display: r.display, srv: r.srv, xw: r.xw, args: args, path: r.s.path, runtime: r.opts.runtime, holder: r.hold, spawner: r.spawner, opened: r.b}
+	u := &upgrader{loop: r.l, comp: r.s.comp, display: r.display, srv: r.srv, xw: r.xw, args: args, path: r.s.path, runtime: r.opts.files.runtime, holder: r.hold, spawner: r.spawner, opened: r.b}
 	r.srv.OnUpgrade(u.start)
 	if r.incoming == nil {
 		for _, command := range r.first.autostart {

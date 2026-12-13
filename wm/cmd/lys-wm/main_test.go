@@ -466,10 +466,10 @@ func TestCheckConfigAcceptsWhatAReloadWouldAndRefusesTheRest(t *testing.T) {
 	if err := os.WriteFile(good, []byte("gaps: {inner: 3}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkConfigFile(good, "", getenv); err != nil {
+	if err := checkConfigFile(configFiles{config: good}, getenv); err != nil {
 		t.Fatalf("a good file: %v", err)
 	}
-	if err := checkConfigFile("", "", getenv); err != nil {
+	if err := checkConfigFile(configFiles{}, getenv); err != nil {
 		t.Fatalf("no file falls back to the built-in config: %v", err)
 	}
 	for name, content := range map[string]string{
@@ -482,7 +482,7 @@ func TestCheckConfigAcceptsWhatAReloadWouldAndRefusesTheRest(t *testing.T) {
 		if err := os.WriteFile(bad, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		err := checkConfigFile(bad, "", getenv)
+		err := checkConfigFile(configFiles{config: bad}, getenv)
 		if err == nil {
 			t.Errorf("%s was accepted", name)
 			continue
@@ -491,7 +491,7 @@ func TestCheckConfigAcceptsWhatAReloadWouldAndRefusesTheRest(t *testing.T) {
 			t.Errorf("%s: the error names no file: %v", name, err)
 		}
 	}
-	if err := checkConfigFile(filepath.Join(dir, "absent.yaml"), "", getenv); !errors.Is(err, fs.ErrNotExist) {
+	if err := checkConfigFile(configFiles{config: filepath.Join(dir, "absent.yaml")}, getenv); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("a named file that is not there: %v", err)
 	}
 }
@@ -519,7 +519,7 @@ func TestCheckConfigWithACandidateOverrideJudgesItAsAReloadWould(t *testing.T) {
 		if err := os.WriteFile(candidate, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		err := checkConfigFile(main, candidate, getenv)
+		err := checkConfigFile(configFiles{main, candidate}, getenv)
 		if (err == nil) != accepted {
 			t.Errorf("%q: %v, want accepted %v", content, err, accepted)
 		}
@@ -531,7 +531,7 @@ func TestCheckConfigWithACandidateOverrideJudgesItAsAReloadWould(t *testing.T) {
 			t.Errorf("%q: a reload says %v, the check %v", content, reload, err)
 		}
 	}
-	if err := checkConfigFile(main, filepath.Join(dir, "absent.yaml"), getenv); !errors.Is(err, fs.ErrNotExist) {
+	if err := checkConfigFile(configFiles{main, filepath.Join(dir, "absent.yaml")}, getenv); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("a named override that is not there: %v", err)
 	}
 }
@@ -586,7 +586,7 @@ func TestEffectiveConfigNamesEachKeysLayer(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out strings.Builder
-	if err := printEffectiveConfig("", "", getenv, &out); err != nil {
+	if err := printEffectiveConfig(configFiles{}, getenv, &out); err != nil {
 		t.Fatal(err)
 	}
 	var got effectiveConfig
@@ -619,7 +619,7 @@ func TestCheckConfigPrintsNothingWhenItAcceptsTheBuiltInConfig(t *testing.T) {
 	}
 	stderr := os.Stderr
 	os.Stderr = w
-	err = checkConfigFile("", "", getenv)
+	err = checkConfigFile(configFiles{}, getenv)
 	os.Stderr = stderr
 	if cerr := w.Close(); cerr != nil {
 		t.Fatal(cerr)
@@ -632,7 +632,7 @@ func TestCheckConfigPrintsNothingWhenItAcceptsTheBuiltInConfig(t *testing.T) {
 		t.Fatalf("printed %q, %v", printed, err)
 	}
 	var notices strings.Builder
-	s, err := newSource("", "", getenv, &notices, testenv.Report(t))
+	s, err := newSource(configFiles{}, getenv, &notices, testenv.Report(t))
 	if err != nil {
 		t.Fatal(err)
 	}

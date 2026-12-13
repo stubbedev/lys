@@ -273,8 +273,12 @@ type source struct {
 	report          func(error)
 }
 
-func newSource(path, runtime string, getenv func(string) string, notices io.Writer, report func(error)) (source, error) {
-	s := source{path: path, explicit: path != "", runtime: runtime, runtimeExplicit: runtime != "", keymaps: xkb.NewCompiler(getenv), getenv: getenv, notices: notices, report: report}
+type configFiles struct {
+	config, runtime string
+}
+
+func newSource(files configFiles, getenv func(string) string, notices io.Writer, report func(error)) (source, error) {
+	s := source{path: files.config, explicit: files.config != "", runtime: files.runtime, runtimeExplicit: files.runtime != "", keymaps: xkb.NewCompiler(getenv), getenv: getenv, notices: notices, report: report}
 	if !s.explicit {
 		var err error
 		if s.path, err = configPath(getenv); err != nil {
@@ -349,9 +353,9 @@ func (s source) load(accent render.Straight) (loaded, error) {
 	return loaded{cfg: cfg, keymaps: keymaps, env: file.Env, autostart: file.Autostart, xwayland: file.Xwayland, zero: file.ZeroScaling, native: nativeOptions{input: file.Input, gpu: file.GPU, lid: file.Lid}, warnings: file.Warnings}, nil
 }
 
-func printHandoverInfo(path, runtime string, getenv func(string) string, out io.Writer) error {
+func printHandoverInfo(files configFiles, getenv func(string) string, out io.Writer) error {
 	info := preflightInfo{Format: handover.Format, Holder: session.HolderProtocol}
-	s, err := newSource(path, runtime, getenv, os.Stderr, report.Now(os.Stderr))
+	s, err := newSource(files, getenv, os.Stderr, report.Now(os.Stderr))
 	if err != nil {
 		return err
 	}
@@ -369,8 +373,8 @@ func printHandoverInfo(path, runtime string, getenv func(string) string, out io.
 	return json.NewEncoder(out).Encode(info)
 }
 
-func checkConfigFile(path, runtime string, getenv func(string) string) error {
-	s, err := newSource(path, runtime, getenv, io.Discard, report.Now(os.Stderr))
+func checkConfigFile(files configFiles, getenv func(string) string) error {
+	s, err := newSource(files, getenv, io.Discard, report.Now(os.Stderr))
 	if err != nil {
 		return err
 	}
@@ -391,8 +395,8 @@ type effectiveConfig struct {
 	Keys   []config.KeySource `json:"keys"`
 }
 
-func printEffectiveConfig(path, runtime string, getenv func(string) string, out io.Writer) error {
-	s, err := newSource(path, runtime, getenv, os.Stderr, report.Now(os.Stderr))
+func printEffectiveConfig(files configFiles, getenv func(string) string, out io.Writer) error {
+	s, err := newSource(files, getenv, os.Stderr, report.Now(os.Stderr))
 	if err != nil {
 		return err
 	}
