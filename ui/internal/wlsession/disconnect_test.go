@@ -203,14 +203,45 @@ func TestRunThroughProxyNilBounded(t *testing.T) {
 	})
 }
 
-// TestCloseArenasOnDeadSessionClose: the disconnect cleanup that
-// Session.Close runs must be safe on an already-dead connection and
-// idempotent — the app teardown calls it before the caller's own
-// deferred Close.
+// TestCloseIsIdempotent: the disconnect cleanup that Session.Close
+// runs must be safe on an already-dead connection and idempotent — the
+// app teardown calls it before the caller's own deferred Close.
 func TestCloseIsIdempotent(t *testing.T) {
 	s := deadSocketSession(t)
 	s.Close()
 	s.Close()
+}
+
+// Each session owns its shm arena: every buffer it hands out comes from
+// the one arena, another session's buffers never land in it, and Close
+// closes it, so a closed session refuses buffers instead of drawing
+// into a pool nobody shows.
+func TestEachSessionOwnsItsArena(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	s, other := &Session{}, &Session{}
+	t.Cleanup(other.Close)
+	first := s.Arena()
+	if s.Arena() != first {
+		t.Fatal("a session handed out two arenas")
+	}
+	if s.Arena() == other.Arena() {
+		t.Fatal("two sessions share one arena")
+	}
+	b, err := s.Arena().Acquire(8, 8, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Arena().Live() != 1 || other.Arena().Live() != 0 {
+		t.Errorf("live buffers %d in the session's arena and %d in the other's, want 1 and 0", s.Arena().Live(), other.Arena().Live())
+	}
+	b.Release()
+	s.Close()
+	if _, err := s.Arena().Acquire(8, 8, 1); err == nil {
+		t.Error("a closed session's arena handed out a buffer")
+	}
+	if _, err := other.Arena().Acquire(8, 8, 1); err != nil {
+		t.Errorf("closing one session closed the other's arena: %v", err)
+	}
 }
 
 // closedAfterVerdict connects a Session to a loopback compositor that,

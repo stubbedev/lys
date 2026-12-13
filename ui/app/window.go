@@ -646,7 +646,7 @@ func (w *hostWindow) create(ext buffer.Extent) (*buffer.Buffer, error) {
 		}
 		return w.renderer.newBufferIn(w.sess, ext, w.scale, mods, rejected)
 	}
-	return buffer.NewFileExtent(w.sess.Shm(), ext, w.scale)
+	return w.sess.Arena().AcquireExtent(ext, w.scale)
 }
 
 // content is the window's size in device pixels: what its buffers show.

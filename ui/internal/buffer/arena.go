@@ -13,7 +13,6 @@ import (
 	"math"
 	"os"
 	"slices"
-	"sync"
 	"unsafe"
 
 	"github.com/stubbedev/lys/lib/intconv"
@@ -69,74 +68,6 @@ type Arena struct {
 	lastFormat uint32
 
 	closed bool
-}
-
-// arenas maps a session's wl_shm to its shared arena, so NewFile callers
-// need no new plumbing: every buffer they request sub-allocates from the
-// one pool their session owns.
-var arenas = struct {
-	sync.Mutex
-	m map[*wl.Shm]*Arena
-}{m: make(map[*wl.Shm]*Arena)}
-
-// forShm returns the session's arena, creating it on first use.
-func forShm(shm *wl.Shm) *Arena {
-	arenas.Lock()
-	defer arenas.Unlock()
-	a, ok := arenas.m[shm]
-	if !ok {
-		a = NewArena(shm)
-		arenas.m[shm] = a
-	}
-	return a
-}
-
-// CloseArenas tears down the arena bound to shm, if any: it destroys the
-// pool proxy, unmaps, and closes the session's fd. Wire it to session
-// close so a reconnecting client does not hold a dead pool.
-func CloseArenas(shm *wl.Shm) {
-	arenas.Lock()
-	a, ok := arenas.m[shm]
-	delete(arenas.m, shm)
-	arenas.Unlock()
-	if ok {
-		_ = a.Close()
-	}
-}
-
-// Reclaimable reports whether a session arena holds freed slots a
-// TrimArenas would give back.
-func Reclaimable() bool {
-	arenas.Lock()
-	defer arenas.Unlock()
-	for _, a := range arenas.m {
-		if a.reclaimable() {
-			return true
-		}
-	}
-	return false
-}
-
-// TrimArenas gives every session arena's slots freed trimAge calls ago
-// back to the kernel. Call it only while no window resizes or animates:
-// a slot punched mid-drag faults its pages in again on the next step.
-func TrimArenas() {
-	arenas.Lock()
-	defer arenas.Unlock()
-	for _, a := range arenas.m {
-		a.Trim()
-	}
-}
-
-// PurgeArenas gives every session arena's free pages back to the kernel
-// now, however recently they were freed. Call it when a surface closed
-// and no window resizes or animates: no drag is about to take them back.
-func PurgeArenas() {
-	arenas.Lock()
-	defer arenas.Unlock()
-	for _, a := range arenas.m {
-		a.Purge()
-	}
 }
 
 // NewArena returns an empty arena over shm.
@@ -432,7 +363,9 @@ func (a *Arena) put(s slot) {
 	}
 }
 
-func (a *Arena) reclaimable() bool {
+// Reclaimable reports whether the arena holds freed slots whose pages
+// a Trim or a Purge would give back.
+func (a *Arena) Reclaimable() bool {
 	return slices.ContainsFunc(a.free, func(s slot) bool { return s.resident })
 }
 

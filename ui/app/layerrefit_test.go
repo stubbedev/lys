@@ -481,9 +481,11 @@ func TestACPULayerInATransitionReusesBuffers(t *testing.T) {
 	sc := &fakeScaleWire{viewport: true}
 	l.wnd.sc = sc
 	made := 0
+	arena := buffer.NewArena(nil)
+	t.Cleanup(func() { _ = arena.Close() })
 	l.wnd.newBuffer = func(ext buffer.Extent) (*buffer.Buffer, error) {
 		made++
-		b, err := buffer.NewFileExtent(nil, ext, 1)
+		b, err := arena.AcquireExtent(ext, 1)
 		if err == nil {
 			l.bufs = append(l.bufs, b)
 		}

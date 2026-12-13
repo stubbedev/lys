@@ -518,7 +518,7 @@ func TestIdleWindowFreesItsSpareBuffers(t *testing.T) {
 	for _, b := range h.bufs {
 		b.Release()
 	}
-	a := &Application{anim: anim.NewClock(time.Now), windows: []*hostWindow{h.wnd}}
+	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}, windows: []*hostWindow{h.wnd}}
 	a.armTrim()
 	if a.stopTrim == nil {
 		t.Fatal("a window holding spare buffers armed no trim")
@@ -1327,25 +1327,21 @@ func TestAGPUWindowPreparesASpareWhenThePointerEnters(t *testing.T) {
 }
 
 func TestTheArenaKeepsFreedPagesWhileAWindowResizes(t *testing.T) {
-	buffer.CloseArenas(nil)
-	t.Cleanup(func() { buffer.CloseArenas(nil) })
 	h, _, _, advance := spinnerHarness(t)
 	host := &fakeHost{w: 200, h: 100}
 	h.wnd.host = host
 	h.frame()
-	freed, err := buffer.NewFile(nil, 64, 64, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	buffer.Cancel(freed)
-	a := &Application{anim: anim.NewClock(time.Now), windows: []*hostWindow{h.wnd}, stopTrim: func() {}}
+	sess := &wlsession.Session{}
+	t.Cleanup(sess.Close)
+	freedArenaPages(t, sess)
+	a := &Application{anim: anim.NewClock(time.Now), sess: sess, windows: []*hostWindow{h.wnd}, stopTrim: func() {}}
 	host.resizeTo(210, 100)
 	h.wnd.syncSize()
 	for range 3 {
 		advance(bufferTrimInterval)
 		a.trimBuffers()
 	}
-	if !buffer.Reclaimable() {
+	if !sess.Arena().Reclaimable() {
 		t.Fatal("trims within spareKeep of a resize punched the freed pages a drag takes back")
 	}
 	if a.stopTrim == nil {
@@ -1355,7 +1351,7 @@ func TestTheArenaKeepsFreedPagesWhileAWindowResizes(t *testing.T) {
 	for range 2 {
 		a.trimBuffers()
 	}
-	if buffer.Reclaimable() {
+	if sess.Arena().Reclaimable() {
 		t.Error("two trims after the window settled left the freed pages resident")
 	}
 }

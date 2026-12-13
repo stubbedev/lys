@@ -56,7 +56,7 @@ func TestRetireLeavesTheFreedSlotForTrim(t *testing.T) {
 	if got := allocatedPages(t, a); got != 0 {
 		t.Errorf("allocated pages = %d after Trim, want 0: the freed slot stays resident", got)
 	}
-	if a.reclaimable() {
+	if a.Reclaimable() {
 		t.Error("a trimmed arena still reports a slot to reclaim")
 	}
 }
@@ -80,12 +80,12 @@ func TestResizeStepsPunchNothing(t *testing.T) {
 		t.Errorf("50 resize steps made %d fallocate calls, want 0", a.punches)
 	}
 	p.Close()
-	if !a.reclaimable() {
+	if !a.Reclaimable() {
 		t.Error("the freed slots are not left for Trim")
 	}
 	idle(a)
-	if a.punches == 0 || a.reclaimable() {
-		t.Errorf("Trim made %d fallocate calls, reclaimable %v: want the free ranges punched", a.punches, a.reclaimable())
+	if a.punches == 0 || a.Reclaimable() {
+		t.Errorf("Trim made %d fallocate calls, reclaimable %v: want the free ranges punched", a.punches, a.Reclaimable())
 	}
 }
 
@@ -190,7 +190,7 @@ func TestADragUnderTrimsTakesOnlyResidentSlots(t *testing.T) {
 	p.Close()
 }
 
-func TestTrimArenasPunchesOnlyWhatStayedFreeForTwoIntervals(t *testing.T) {
+func TestTrimPunchesOnlyWhatStayedFreeForTwoIntervals(t *testing.T) {
 	a := NewArena(nil)
 	t.Cleanup(func() { _ = a.Close() })
 	w := unix.Getpagesize() / 4
@@ -207,11 +207,11 @@ func TestTrimArenasPunchesOnlyWhatStayedFreeForTwoIntervals(t *testing.T) {
 	if a.punches != 1 {
 		t.Fatalf("a Trim punched %d ranges, want the one free for two intervals", a.punches)
 	}
-	if !a.reclaimable() {
+	if !a.Reclaimable() {
 		t.Error("a slot freed one interval ago was punched")
 	}
 	a.Trim()
-	if a.reclaimable() {
+	if a.Reclaimable() {
 		t.Error("a slot free for two intervals stayed resident")
 	}
 	live.refresh()
@@ -241,7 +241,7 @@ func TestTrimPunchesTheHeadroomAFinishedWorkerPopulated(t *testing.T) {
 	a, _ := grownUnjoined(t)
 	idle(a)
 	idle(a)
-	if a.reclaimable() {
+	if a.Reclaimable() {
 		t.Error("trims left the headroom resident")
 	}
 	if got := allocatedPages(t, a); got != 8 {
@@ -257,7 +257,7 @@ func TestPurgePunchesEveryFreeSlotAtOnce(t *testing.T) {
 	}
 	Cancel(b)
 	a.Purge()
-	if a.reclaimable() {
+	if a.Reclaimable() {
 		t.Error("a purge left free slots resident")
 	}
 	if got := allocatedPages(t, a); got != 8 {

@@ -264,7 +264,7 @@ func (s *gpuSurface) PresentImage(img *image.RGBA) error {
 // that size when the images changed size.
 func (s *gpuSurface) imageBuffer(size buffer.Size) (*buffer.Buffer, error) {
 	if s.images == nil || size != s.imageSize {
-		create := func() (*buffer.Buffer, error) { return buffer.NewFile(s.app.sess.Shm(), size.W, size.H, 1) }
+		create := func() (*buffer.Buffer, error) { return s.app.sess.Arena().Acquire(size.W, size.H, 1) }
 		if s.images == nil {
 			s.images = buffer.New(create, gpuImageBuffers)
 		} else {

@@ -396,3 +396,31 @@ func painted(t *testing.T, toast *widget.Toast, win render.Rect) render.Rect {
 	}
 	return box
 }
+
+// A toast plays its application's surface motion: one raised by an
+// application that turned surface motion off goes the moment it is
+// dismissed, while another application's toast in the same process
+// still fades out.
+func TestShowToastPlaysItsApplicationsSurfaceMotion(t *testing.T) {
+	face := testFace(t)
+	show := func(motion bool) *widget.Toast {
+		a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}}
+		a.SetSurfaceMotion(motion)
+		h := &fakeHost{w: 400, h: 300}
+		a.windows = []*hostWindow{{host: h, router: &widget.Router{Root: &spyRoot{}}, anim: a.anim}}
+		toast, err := a.ShowToast("saved", time.Minute, &ToastConfig{Face: face})
+		if err != nil {
+			t.Fatal(err)
+		}
+		widget.SizeWithin(toast, widget.Size{W: 400, H: 100})
+		toast.Arrange(render.Rect{W: 200, H: 32})
+		toast.Dismiss()
+		return toast
+	}
+	if still := show(false); !still.Closed() {
+		t.Error("a toast of an application with surface motion off is still fading out after Dismiss")
+	}
+	if moving := show(true); moving.Closed() {
+		t.Error("a toast of an application with surface motion on closed without its exit fade")
+	}
+}

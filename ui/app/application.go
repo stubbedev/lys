@@ -32,7 +32,6 @@ import (
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/gtksettings"
 	"github.com/stubbedev/lys/ui/internal/animclock"
-	"github.com/stubbedev/lys/ui/internal/buffer"
 	"github.com/stubbedev/lys/ui/internal/clipboard"
 	"github.com/stubbedev/lys/ui/internal/datacontrol"
 	"github.com/stubbedev/lys/ui/internal/dragdrop"
@@ -1292,7 +1291,7 @@ func (a *Application) armTrim() {
 	if a.stopTrim != nil {
 		return
 	}
-	if !slices.ContainsFunc(a.windows, func(w *hostWindow) bool { return w.pool.Spares(w.reserve()) }) && (a.gpu == nil || !a.gpu.drawn && a.gpu.dmabufs.Kept() == 0) && !buffer.Reclaimable() {
+	if !slices.ContainsFunc(a.windows, func(w *hostWindow) bool { return w.pool.Spares(w.reserve()) }) && (a.gpu == nil || !a.gpu.drawn && a.gpu.dmabufs.Kept() == 0) && !a.sess.Arena().Reclaimable() {
 		return
 	}
 	a.stopTrim = a.Every(bufferTrimInterval, a.trimBuffers)
@@ -1313,9 +1312,9 @@ func (a *Application) trimBuffers() {
 		spares = spares || w.pool.Spares(w.reserve())
 	}
 	if !a.anyActive() {
-		buffer.TrimArenas()
+		a.sess.Arena().Trim()
 	}
-	spares = spares || buffer.Reclaimable()
+	spares = spares || a.sess.Arena().Reclaimable()
 	if a.gpu != nil {
 		a.gpu.dmabufs.Expire(a.anim.Now())
 		spares = spares || a.gpu.dmabufs.Kept() > 0
@@ -1340,7 +1339,7 @@ func (a *Application) purgeArenas() {
 	if a.anyActive() {
 		return
 	}
-	buffer.PurgeArenas()
+	a.sess.Arena().Purge()
 }
 
 func (a *Application) anyActive() bool {

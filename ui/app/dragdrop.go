@@ -98,7 +98,7 @@ func renderDragIcon(sess *wlsession.Session, w widget.Widget, frac120 uint32) dr
 	if size.W <= 0 || size.H <= 0 {
 		return nil
 	}
-	b, err := buffer.NewFile(sess.Shm(),
+	b, err := sess.Arena().Acquire(
 		scale.DeviceSize(size.W, frac120), scale.DeviceSize(size.H, frac120),
 		scale.IntegerScale(frac120))
 	if err != nil {

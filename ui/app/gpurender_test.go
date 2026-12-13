@@ -338,7 +338,7 @@ func TestGPUTrimWaitsForAnIdleDevice(t *testing.T) {
 	if ok, err := r.Frame(b, 120, nil, func(cv *render.Canvas) { cv.Clear(cv.Rect(), render.RGB(1, 2, 3)) }); ok != buffer.FrameDrawn || err != nil {
 		t.Fatalf("frame: %v, %v", ok, err)
 	}
-	a := &Application{anim: anim.NewClock(time.Now), gpu: r}
+	a := &Application{anim: anim.NewClock(time.Now), sess: &wlsession.Session{}, gpu: r}
 	a.armTrim()
 	if a.stopTrim == nil {
 		t.Fatal("a GPU frame armed no trim")

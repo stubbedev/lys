@@ -158,7 +158,7 @@ func (pc *Painter) create() (*buffer.Buffer, error) {
 		ext = buffer.Bucketed(pc.content())
 	}
 	if pc.gpu == nil {
-		return buffer.NewFileExtent(pc.sess.Shm(), ext, s)
+		return pc.sess.Arena().AcquireExtent(ext, s)
 	}
 	return pc.gpu.NewBuffer(pc.sess, ext, s)
 }

@@ -170,24 +170,6 @@ func (b *Buffer) refresh() {
 	b.gen = b.arena.gen
 }
 
-// NewFile allocates a bufW x bufH buffer of buffer pixels at the given
-// integer output scale. The signature predates the session pool and is
-// kept for its callers: the buffer is no longer a fresh memfd plus a
-// throwaway wl_shm pool but a sub-allocation of shm's session arena, so
-// N windows and resizes still mean exactly one fd and one mapping.
-//
-// shm may be nil in wire-free tests: the arena then runs without the
-// wl_shm pool proxy and hands out buffers with a nil WL.
-func NewFile(shm *wl.Shm, bufW, bufH, scale int) (*Buffer, error) {
-	return forShm(shm).Acquire(bufW, bufH, scale)
-}
-
-// NewFileExtent is NewFile of a buffer holding ext, in storage that may
-// exceed its content (Bucketed).
-func NewFileExtent(shm *wl.Shm, ext Extent, scale int) (*Buffer, error) {
-	return forShm(shm).AcquireExtent(ext, scale)
-}
-
 // Cancel gives up a buffer whose commit never went out: the compositor
 // never saw it, no release can arrive, and the slot returns to the
 // arena immediately. Committed one-shot buffers need no call at all:

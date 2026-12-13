@@ -555,18 +555,20 @@ func TestPresentedEmptyRegionIsNoop(t *testing.T) {
 	}
 }
 
-func TestNewFileRejectsBadGeometry(t *testing.T) {
+func TestAcquireRejectsBadGeometry(t *testing.T) {
+	a := NewArena(nil)
+	t.Cleanup(func() { _ = a.Close() })
 	t.Run("zero and negative sizes", func(t *testing.T) {
-		if _, err := NewFile(nil, 0, 10, 1); err == nil {
+		if _, err := a.Acquire(0, 10, 1); err == nil {
 			t.Error("zero width must error before touching shm")
 		}
-		if _, err := NewFile(nil, 10, -5, 1); err == nil {
+		if _, err := a.Acquire(10, -5, 1); err == nil {
 			t.Error("negative height must error before touching shm")
 		}
 	})
 
 	t.Run("scale below one", func(t *testing.T) {
-		if _, err := NewFile(nil, 10, 10, 0); err == nil {
+		if _, err := a.Acquire(10, 10, 0); err == nil {
 			t.Error("scale 0 must error before touching shm")
 		}
 	})

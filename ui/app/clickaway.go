@@ -271,7 +271,7 @@ func newLayerCatcher(sess *wlsession.Session, out *wlsession.Output, press, rele
 	if c.sc, err = scale.Over(surf, c.viewport); err != nil {
 		return c, err
 	}
-	if c.buf, err = buffer.NewFile(sess.Shm(), 1, 1, 1); err != nil {
+	if c.buf, err = sess.Arena().Acquire(1, 1, 1); err != nil {
 		return c, fmt.Errorf("allocate pixel: %w", err)
 	}
 	clear(c.buf.Data)

@@ -123,7 +123,7 @@ func (a *Application) buildIcon(img image.Image) *postedIcon {
 		if size <= 0 || size > 512 {
 			continue
 		}
-		b, err := buffer.NewFile(a.sess.Shm(), size, size, 1)
+		b, err := a.sess.Arena().Acquire(size, size, 1)
 		if err != nil {
 			logutil.L().Warn("app: window icon: buffer", "size", size, "err", err)
 			continue

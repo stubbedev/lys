@@ -118,6 +118,8 @@ type Session struct {
 	registry      *wl.Registry
 	compositor    *wl.Compositor
 	shm           *wl.Shm
+	arena         *buffer.Arena
+	arenaMu       sync.Mutex
 	layerShell    *wlr.ZwlrLayerShellV1
 	viewporter    *wlr.WpViewporter
 	presentation  *wlr.WpPresentation
@@ -1497,6 +1499,19 @@ func (s *Session) Compositor() *wl.Compositor { return s.compositor }
 // Shm returns the bound wl_shm.
 func (s *Session) Shm() *wl.Shm { return s.shm }
 
+// Arena returns the session's shared shm buffer arena over its wl_shm:
+// every shm buffer of the session's surfaces sub-allocates from it, so
+// the session holds one fd and one mapping however many surfaces it
+// draws. After Close it is closed and refuses buffers.
+func (s *Session) Arena() *buffer.Arena {
+	s.arenaMu.Lock()
+	defer s.arenaMu.Unlock()
+	if s.arena == nil {
+		s.arena = buffer.NewArena(s.shm)
+	}
+	return s.arena
+}
+
 // LayerShell returns the bound zwlr_layer_shell_v1.
 func (s *Session) LayerShell() *wlr.ZwlrLayerShellV1 { return s.layerShell }
 
@@ -1863,7 +1878,9 @@ func (s *Session) closeWire() {
 		return // idempotent: the disconnect teardown and a deferred Close both run
 	}
 	s.stopCursorAnim()
-	buffer.CloseArenas(s.shm)
+	if err := s.Arena().Close(); err != nil {
+		logutil.L().Warn("wlsession: closing the shm buffer arena", "err", err)
+	}
 	if s.Display == nil {
 		return
 	}

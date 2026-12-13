@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/buffer"
+	"github.com/stubbedev/lys/ui/internal/wlsession"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -135,16 +136,14 @@ func TestLoopDropsAClosedWindowAndItsSurface(t *testing.T) {
 	}
 }
 
-func freedArenaPages(t *testing.T) {
+func freedArenaPages(t *testing.T, sess *wlsession.Session) {
 	t.Helper()
-	buffer.CloseArenas(nil)
-	t.Cleanup(func() { buffer.CloseArenas(nil) })
-	freed, err := buffer.NewFile(nil, 64, 64, 1)
+	freed, err := sess.Arena().Acquire(64, 64, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	buffer.Cancel(freed)
-	if !buffer.Reclaimable() {
+	if !sess.Arena().Reclaimable() {
 		t.Fatal("a cancelled buffer left no freed pages")
 	}
 }
@@ -158,17 +157,19 @@ func TestAClosedWindowGivesTheArenasFreedPagesBackOnceItsBuffersReturn(t *testin
 	if !h.wnd.draw() {
 		t.Fatal(h.wnd.drawErr)
 	}
-	freedArenaPages(t)
-	a := &Application{anim: anim.NewClock(time.Now)}
+	sess := &wlsession.Session{}
+	t.Cleanup(sess.Close)
+	freedArenaPages(t, sess)
+	a := &Application{anim: anim.NewClock(time.Now), sess: sess}
 	h.wnd.release(a.purgeArenas)
 	if answer == nil {
 		t.Fatal("the window closed holding a buffer sent no sync")
 	}
-	if !buffer.Reclaimable() {
+	if !sess.Arena().Reclaimable() {
 		t.Fatal("the freed pages went back while the closed window's buffer was still held")
 	}
 	answer()
-	if buffer.Reclaimable() {
+	if sess.Arena().Reclaimable() {
 		t.Error("the closed window's buffers came back and the freed pages stayed resident")
 	}
 }
@@ -181,10 +182,12 @@ func TestAClosedWindowKeepsTheArenasFreedPagesWhileAnotherWindowIsActive(t *test
 	}
 	other, _, _, _ := spinnerHarness(t)
 	other.wnd.activeAt = other.wnd.anim.Now()
-	freedArenaPages(t)
-	a := &Application{anim: anim.NewClock(time.Now), windows: []*hostWindow{other.wnd}}
+	sess := &wlsession.Session{}
+	t.Cleanup(sess.Close)
+	freedArenaPages(t, sess)
+	a := &Application{anim: anim.NewClock(time.Now), sess: sess, windows: []*hostWindow{other.wnd}}
 	h.wnd.release(a.purgeArenas)
-	if !buffer.Reclaimable() {
+	if !sess.Arena().Reclaimable() {
 		t.Error("a window closed while another resized gave back the freed pages a drag takes back")
 	}
 	a.windows = nil
@@ -194,7 +197,26 @@ func TestAClosedWindowKeepsTheArenasFreedPagesWhileAnotherWindowIsActive(t *test
 		b.Release()
 	}
 	h.wnd.release(a.purgeArenas)
-	if buffer.Reclaimable() {
+	if sess.Arena().Reclaimable() {
 		t.Error("a window closed with no other window active left the freed pages resident")
+	}
+}
+
+// Two applications in one process give back only their own session's
+// freed pages: one purging after a window closed leaves the other's
+// pages resident for its next drag.
+func TestAnApplicationPurgesOnlyItsOwnArena(t *testing.T) {
+	mine, theirs := &wlsession.Session{}, &wlsession.Session{}
+	t.Cleanup(mine.Close)
+	t.Cleanup(theirs.Close)
+	freedArenaPages(t, mine)
+	freedArenaPages(t, theirs)
+	a := &Application{anim: anim.NewClock(time.Now), sess: mine}
+	a.purgeArenas()
+	if mine.Arena().Reclaimable() {
+		t.Error("the application's purge left its own freed pages resident")
+	}
+	if !theirs.Arena().Reclaimable() {
+		t.Error("one application's purge gave back another application's freed pages")
 	}
 }

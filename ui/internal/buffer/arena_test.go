@@ -97,28 +97,26 @@ func TestCreateResizeCloseWindowsReturnsFds(t *testing.T) {
 	}
 }
 
-// TestNewFileRoutesThroughSessionPool pins the kept-API contract: every
-// NewFile call sub-allocates from one arena bound to the wl_shm, no
-// matter how many callers, windows, or resizes happen - and one-shot
-// buffers give their slots back. (With a nil shm the arena runs
-// wire-free; on the pre-pool code this same call panicked in
-// create_pool, which is exactly the churn the pool removed.)
-func TestNewFileRoutesThroughSessionPool(t *testing.T) {
+// TestOneShotsShareTheArenaPool pins the arena contract: every buffer
+// sub-allocates from the one pool its arena opened, no matter how many
+// callers, windows, or resizes happen - and one-shot buffers give
+// their slots back. (With a nil shm the arena runs wire-free.)
+func TestOneShotsShareTheArenaPool(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	a := NewArena(nil)
 
 	var oneShots []*Buffer
 	var pool fdtest.Watch
 	for i := range 8 { // eight windows' worth of buffers, one pool
-		b, err := NewFile(nil, 64, 16, 1)
+		b, err := a.Acquire(64, 16, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if i == 0 {
-			pool = watchPool(t, sessionArena(t))
+			pool = watchPool(t, a)
 		}
 		oneShots = append(oneShots, b)
 	}
-	a := sessionArena(t)
 	requireOnePool(t, a, pool, "eight one-shot buffers")
 	if a.Size() == 0 || a.Live() != 8 {
 		t.Errorf("arena size %d live %d, want the buffers sub-allocated", a.Size(), a.Live())
@@ -133,19 +131,10 @@ func TestNewFileRoutesThroughSessionPool(t *testing.T) {
 		t.Errorf("arena live = %d after all one-shots released, want 0", a.Live())
 	}
 	requireOnePool(t, a, pool, "freeing the one-shot buffers")
-	CloseArenas(nil)
-	requirePoolClosed(t, pool, "CloseArenas")
-}
-
-func sessionArena(t *testing.T) *Arena {
-	t.Helper()
-	arenas.Lock()
-	a := arenas.m[nil]
-	arenas.Unlock()
-	if a == nil {
-		t.Fatal("NewFile did not register a session arena")
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
 	}
-	return a
+	requirePoolClosed(t, pool, "Close")
 }
 
 // TestArenaGrowthReusesFreedSlots: release-then-acquire at the same size
@@ -362,23 +351,6 @@ func TestCancelPinsTheOneShotContract(t *testing.T) {
 	if arena.Live() != 0 {
 		t.Errorf("live = %d after close and release, want 0", arena.Live())
 	}
-}
-
-// TestCloseArenasDetachesSessionPool: session close removes the
-// registry entry, so a later NewFile starts a fresh arena.
-func TestCloseArenasDetachesSessionPool(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
-	if _, err := NewFile(nil, 8, 8, 1); err != nil {
-		t.Fatal(err)
-	}
-	CloseArenas(nil)
-	arenas.Lock()
-	_, ok := arenas.m[nil]
-	arenas.Unlock()
-	if ok {
-		t.Error("CloseArenas must remove the registry entry")
-	}
-	CloseArenas(nil) // idempotent
 }
 
 // TestTakeSplitsAndErrors pins the slot math directly: oversized slots
