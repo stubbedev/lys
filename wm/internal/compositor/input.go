@@ -446,7 +446,7 @@ func (c *Compositor) inputAxis(e backend.PointerAxis) error {
 			dir = binds.ScrollUp
 		}
 		if b, i, ok := c.match(binds.Scroll{Dir: dir}); ok {
-			c.fire(b, i, e.Time, binds.Scroll{Dir: dir}, wm.FocusOther)
+			c.fire(b, i, bindPress{trigger: binds.Scroll{Dir: dir}, at: e.Time, by: wm.FocusOther})
 			if !b.Flags.Pass {
 				return nil
 			}

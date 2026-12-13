@@ -102,13 +102,13 @@ func (c *Compositor) adoptBinds(m binds.Map) {
 	}
 }
 
-func (c *Compositor) fire(b binds.Bind, i int, at time.Duration, trigger binds.Trigger, by wm.FocusOrigin) {
+func (c *Compositor) fire(b binds.Bind, i int, p bindPress) {
 	f := &c.bindFired[i]
-	if cd := b.Flags.Cooldown; cd > 0 && f.fired && at-f.at < cd {
+	if cd := b.Flags.Cooldown; cd > 0 && f.fired && p.at-f.at < cd {
 		return
 	}
-	f.at, f.fired = at, true
-	c.run(b.Action, trigger, by)
+	f.at, f.fired = p.at, true
+	c.run(b.Action, p.trigger, p.by)
 }
 
 func (c *Compositor) releaseArmed(released binds.Trigger, at time.Duration, by wm.FocusOrigin) {
@@ -121,7 +121,7 @@ func (c *Compositor) releaseArmed(released binds.Trigger, at time.Duration, by w
 	if at-a.press.at < b.Flags.LongPress {
 		return
 	}
-	c.fire(b, a.bind, at, nil, by)
+	c.fire(b, a.bind, bindPress{at: at, by: by})
 }
 
 func (c *Compositor) pressBind(b binds.Bind, i int, p bindPress, held binds.Trigger) bool {
@@ -129,7 +129,7 @@ func (c *Compositor) pressBind(b binds.Bind, i int, p bindPress, held binds.Trig
 		c.armed = armedBind{press: p, bind: i}
 		return false
 	}
-	c.fire(b, i, p.at, held, p.by)
+	c.fire(b, i, bindPress{trigger: held, at: p.at, by: p.by})
 	return true
 }
 

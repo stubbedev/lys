@@ -336,7 +336,7 @@ type pendingBlur struct {
 func (f *frame) pendShared(p pendingBlur, ops []drawOp) int32 {
 	for i := range f.blurs {
 		if f.blurs[i].cache == p.cache {
-			return int32(i + 1) //nolint:gosec // one per drawn surface
+			return int32(i + 1)
 		}
 	}
 	return f.pend(p, ops)
