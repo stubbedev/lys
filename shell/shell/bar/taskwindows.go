@@ -172,24 +172,21 @@ func (t *taskWindows) owner() *rectOwner {
 // settle gives w the rectangle of its winning claim, or withdraws the
 // one it was given when nothing claims it, sending only a change.
 func (t *taskWindows) settle(w taskWindow) {
-	var (
-		best      rectClaim
-		bestOwner *rectOwner
-	)
+	var best ownedClaim
 	for o, c := range t.claims[w] {
-		if bestOwner == nil || claimBeats(w, c, o, best, bestOwner) {
-			best, bestOwner = c, o
+		if next := (ownedClaim{claim: c, owner: o}); best.owner == nil || next.beats(w, best) {
+			best = next
 		}
 	}
 	prev, had := t.sent[w]
-	if bestOwner == nil {
+	if best.owner == nil {
 		if had {
 			delete(t.sent, w)
 			w.SetRectangle(prev.host, render.Rect{})
 		}
 		return
 	}
-	next := sentRect{host: best.host, rect: best.rect}
+	next := sentRect{host: best.claim.host, rect: best.claim.rect}
 	if had && prev == next {
 		return
 	}
@@ -197,16 +194,22 @@ func (t *taskWindows) settle(w taskWindow) {
 	w.SetRectangle(next.host, next.rect)
 }
 
-// claimBeats orders claims: the higher priority, then the entry on the
+// ownedClaim is a claim on a window and the owner that made it.
+type ownedClaim struct {
+	claim rectClaim
+	owner *rectOwner
+}
+
+// beats orders claims on w: the higher priority, then the entry on the
 // window's own output, then the older owner.
-func claimBeats(w taskWindow, c rectClaim, co *rectOwner, best rectClaim, bo *rectOwner) bool {
-	if c.priority != best.priority {
-		return c.priority > best.priority
+func (c ownedClaim) beats(w taskWindow, other ownedClaim) bool {
+	if c.claim.priority != other.claim.priority {
+		return c.claim.priority > other.claim.priority
 	}
-	if on, bestOn := w.OnOutput(c.output), w.OnOutput(best.output); on != bestOn {
+	if on, otherOn := w.OnOutput(c.claim.output), w.OnOutput(other.claim.output); on != otherOn {
 		return on
 	}
-	return co.id < bo.id
+	return c.owner.id < other.owner.id
 }
 
 // rectOwner is one entry list's claims: what it names now, replaced as
