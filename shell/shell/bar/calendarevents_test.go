@@ -227,3 +227,12 @@ func TestTheAgendaTimeCarriesTheShellLanguagesPeriod(t *testing.T) {
 		t.Errorf("English 12-hour agenda time = %q, want %q", got, want)
 	}
 }
+
+func TestACalendarUnderTildeIsReadUnderTheHomeItIsGiven(t *testing.T) {
+	cfg := config.DefaultsClock()
+	cfg.Calendars = []config.CalendarSource{{Path: "~/cal"}, {Path: "/srv/cal"}, {Path: "~other/cal"}}
+	got := calendarSources(cfg, "/home/u")
+	if got[0].Dir != "/home/u/cal" || got[1].Dir != "/srv/cal" || got[2].Dir != "~other/cal" {
+		t.Errorf("sources %+v, want ~ as /home/u and the rest as written", got)
+	}
+}

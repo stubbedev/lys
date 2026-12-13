@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/strftime"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
 
@@ -19,17 +20,18 @@ import (
 	"github.com/stubbedev/lys/shell/service/calendar"
 )
 
-func calendarSources(cfg config.ClockConfig) []calendar.Source {
+// calendarSources are the configured calendars, ~ standing for home.
+func calendarSources(cfg config.ClockConfig, home string) []calendar.Source {
 	out := make([]calendar.Source, len(cfg.Calendars))
 	for i, c := range cfg.Calendars {
-		out[i] = calendar.Source{Dir: c.Path, Color: c.Color.ToCSS()}
+		out[i] = calendar.Source{Dir: xdg.ExpandHome(c.Path, home), Color: c.Color.ToCSS()}
 	}
 	return out
 }
 
-func startCalendar(cfg config.ClockConfig, current func() *config.Config, clk timeclock.Changing) (*calendar.Store, func()) {
+func startCalendar(cfg config.ClockConfig, current func() *config.Config, clk timeclock.Changing, home string) (*calendar.Store, func()) {
 	store := calendar.NewStore(clk, clk.Now().Location())
-	if err := store.Configure(calendarSources(cfg)); err != nil {
+	if err := store.Configure(calendarSources(cfg, home)); err != nil {
 		log.Print(err)
 	}
 	store.RunReminders(func(r calendar.Reminder) {
@@ -50,11 +52,11 @@ func startCalendar(cfg config.ClockConfig, current func() *config.Config, clk ti
 	}
 }
 
-func reconfigureCalendar(store *calendar.Store, old, next config.ClockConfig) {
+func reconfigureCalendar(store *calendar.Store, old, next config.ClockConfig, home string) {
 	if store == nil || sameCalendars(old.Calendars, next.Calendars) {
 		return
 	}
-	if err := store.Configure(calendarSources(next)); err != nil {
+	if err := store.Configure(calendarSources(next, home)); err != nil {
 		log.Print(err)
 	}
 }

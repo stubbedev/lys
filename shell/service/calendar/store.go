@@ -16,7 +16,6 @@ import (
 
 	"github.com/stubbedev/lys/desktop/feed"
 	"github.com/stubbedev/lys/desktop/fswatch"
-	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/shell/internal/clock"
 )
@@ -128,12 +127,7 @@ func (s *Store) Configure(sources []Source) error {
 	s.files = map[string]calFile{}
 	var errs []error
 	for i := range s.sources {
-		dir, err := expandHome(s.sources[i].Dir)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		s.sources[i].Dir = dir
+		dir := s.sources[i].Dir
 		if err := s.loadDirLocked(i); err != nil {
 			errs = append(errs, err)
 			continue
@@ -187,17 +181,6 @@ func (s *Store) Close() {
 		s.alarmStop = nil
 	}
 	s.alarmNotify = nil
-}
-
-func expandHome(dir string) (string, error) {
-	if _, ok := xdg.CutTilde(dir); !ok {
-		return dir, nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("calendar: expand %s: %w", dir, err)
-	}
-	return xdg.ExpandHome(dir, home), nil
 }
 
 func (s *Store) loadDirLocked(source int) error {

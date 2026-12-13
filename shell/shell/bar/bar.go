@@ -451,7 +451,7 @@ func (s *shellStart) startServices(system *dbus.Conn) {
 	} else {
 		log.Printf("media: %v", mediaErr)
 	}
-	calendarStore, stopCalendar := startCalendar(s.cfg.Clock, s.current.Load, s.ctx.Clock)
+	calendarStore, stopCalendar := startCalendar(s.cfg.Clock, s.current.Load, s.ctx.Clock, s.home)
 	s.ctx.Calendar = calendarStore
 	s.down.add(stopCalendar)
 	if dir, ok := xdg.OS.CacheDir(identity.Name); ok {
@@ -913,7 +913,7 @@ func (s *shellStart) mount() {
 				s.sounds.SetPolicy(next.Notification.SoundPolicy())
 			}
 			s.weatherSvc.Configure(weatherSettings(next.Weather))
-			reconfigureCalendar(baseCtx.Calendar, old.Clock, next.Clock)
+			reconfigureCalendar(baseCtx.Calendar, old.Clock, next.Clock, s.home)
 			if s.wall != nil {
 				s.wall.SetConfig(next)
 			}
