@@ -480,3 +480,36 @@ func TestCustomLetsGoWhenTheValueChangesUnderIt(t *testing.T) {
 		t.Errorf("a minute stored under Custom… shows chip %d, the input shown %v", p.active(), p.typed.Visible())
 	}
 }
+
+// The number a Custom… choice shows ("640 px") was its own width, wider
+// than the page's other number fields, which share one. Its field takes
+// the page's spins' width, without widening them.
+func TestACustomChoicesNumberTakesItsPagesSpinWidth(t *testing.T) {
+	win := laidOutPage(t, "share-picker:\n  resize-size: 640\n", "privacy", sweepW)
+	for _, d := range win.page.advanced {
+		d.setOpen(true)
+	}
+	layOut(win, sweepW)
+	var custom *number
+	for _, p := range treetest.All[*presetPicker[int64]](win.page) {
+		if shown(p.typed) {
+			custom = p.custom
+		}
+	}
+	if custom == nil {
+		t.Fatal("the privacy page shows no Custom… number")
+	}
+	others := 0
+	for _, n := range treetest.All[*unitNumber](win.page) {
+		if !shown(n) {
+			continue
+		}
+		others++
+		if got, want := custom.Bounds().W, n.spinButton().Bounds().W; got != want {
+			t.Errorf("the Custom… number is %dpx wide, the page's spins %dpx", got, want)
+		}
+	}
+	if others == 0 {
+		t.Fatal("the privacy page shows no other number field")
+	}
+}

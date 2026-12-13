@@ -252,8 +252,9 @@ func presetLabels[T presetValue](presets []preset[T]) []string {
 }
 
 // customNumber is the number input of a field's Custom… choice, with
-// the unit as its trailing addon: from the field's least value, the
-// unit's least where no preset is zero, to its greatest.
+// the unit as its trailing addon, as wide as its page's spins without
+// widening them (followSpin): from the field's least value, the unit's
+// least where no preset is zero, to its greatest.
 func customNumber[T presetValue](k *kit, s slot, meta config.FieldMeta, unit customUnit, presets []preset[T]) (*number, *widget.InputGroup) {
 	lo := meta.Min / unit.per
 	if !slices.ContainsFunc(presets, func(pr preset[T]) bool { return pr.value == 0 }) {
@@ -261,6 +262,7 @@ func customNumber[T presetValue](k *kit, s slot, meta config.FieldMeta, unit cus
 	}
 	n := newNumber(k, scaledSlot[T](unit, s), lo, meta.Max/unit.per, 1, unit.digits)
 	n.SetAccessibleName(locale.T().Get("settings-duration-custom"))
+	k.followSpin(n.SpinButton)
 	return n, k.inUnit(n, unit.unit)
 }
 

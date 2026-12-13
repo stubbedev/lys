@@ -55,9 +55,29 @@ func (g *spinWidths) addSpin(s *widget.SpinButton) {
 	}
 }
 
+// follow sizes s to the page's spins without widening them: s takes
+// their width, giving way down to its own, or its own where they are
+// narrower or the page has none.
+func (g *spinWidths) follow(s *widget.SpinButton) {
+	if _, ok := g.own[s]; ok {
+		return
+	}
+	least, _ := s.WidthChars()
+	g.own[s] = max(min(least, spinWidestChars), utf8.RuneCountInString(s.Placeholder()))
+	g.spins = append(g.spins, s)
+	g.hold(s)
+}
+
 // hold gives s, one of the page's spins, the page's width again after
-// something of its own (new digits) refitted it.
-func (g *spinWidths) hold(s *widget.SpinButton) { s.SetWidthChars(g.own[s], g.chars) }
+// something of its own (new digits) refitted it; a follower wider than
+// the page's spins gives way to their width.
+func (g *spinWidths) hold(s *widget.SpinButton) {
+	chars := g.chars
+	if chars == 0 {
+		chars = g.own[s]
+	}
+	s.SetWidthChars(min(g.own[s], chars), chars)
+}
 
 // unit is a unit after a spin, as wide as the page's widest.
 func (g *spinWidths) unit(label *widget.Label) widget.Widget { return g.units.Add(label) }
@@ -78,6 +98,15 @@ func (k *kit) spinOf(ctl widget.Widget) {
 func (k *kit) joinSpin(s *widget.SpinButton) {
 	if k.spins != nil {
 		k.spins.addSpin(s)
+	}
+}
+
+// followSpin sizes s to the page's spins without widening them while a
+// page is being built: a spin a page's spins should not grow for, a
+// Custom… choice's number of any range.
+func (k *kit) followSpin(s *widget.SpinButton) {
+	if k.spins != nil {
+		k.spins.follow(s)
 	}
 }
 
