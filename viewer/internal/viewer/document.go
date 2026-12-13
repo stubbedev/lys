@@ -36,7 +36,7 @@ const (
 )
 
 type document struct {
-	host Host
+	host documentHost
 	open func(path string) *dochelper.Client
 	font render.Font
 
@@ -90,7 +90,7 @@ const (
 	landLast
 )
 
-func newDocument(font render.Font, host Host, open func(string) *dochelper.Client) *document {
+func newDocument(font render.Font, host documentHost, open func(string) *dochelper.Client) *document {
 	d := &document{host: host, open: open, font: font, textPage: -1, match: -1}
 	th := widget.Current()
 	body := widgets.TextPx(styling.Body, 1)

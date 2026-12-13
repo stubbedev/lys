@@ -41,16 +41,20 @@ const (
 	trashIcon    = "ld-trash-2-symbolic"
 )
 
-type Host interface {
+type documentHost interface {
 	Invoke(fn func())
 	Spawn(fn func())
-	SetTitle(title string)
 	Toast(text string, undo func())
 	Copy(content transfer.Content) error
-	SetFullscreen(on bool)
-	OpenWith(anchor widget.Boundser, path string)
 	OpenURI(uri string)
 	Focus(w widget.Widget)
+}
+
+type Host interface {
+	documentHost
+	SetTitle(title string)
+	SetFullscreen(on bool)
+	OpenWith(anchor widget.Boundser, path string)
 }
 
 type Config struct {
