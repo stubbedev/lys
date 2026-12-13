@@ -326,7 +326,7 @@ func TestIconPlayerAnimationRepeats(t *testing.T) {
 func TestIconPlayerSettled(t *testing.T) {
 	icon := mustStateful(t, 24)
 	p := NewIconPlayer(icon, 0)
-	p.Settle()
+	p.SetSettled(true)
 	p.SetState(icon, 4, 0)
 	frames, moving := playerFrames(p, icon, time.Millisecond)
 	if moving {
@@ -397,7 +397,7 @@ func TestStatefulDrawStates(t *testing.T) {
 	icon := mustStateful(t, 24)
 	dst := image.NewRGBA(image.Rect(0, 0, 24, 24))
 	p := NewIconPlayer(icon, 0)
-	p.Settle()
+	p.SetSettled(true)
 	coverage := make([]int, 4)
 	for state := range coverage {
 		p.SetState(icon, state, 0)

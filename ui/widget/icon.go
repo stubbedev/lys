@@ -164,9 +164,9 @@ func (p *iconPlay) stop() {
 }
 
 func (r *iconRetint) draw(cv *render.Canvas, base *render.Icon, frac uint32, x, y int) {
-	num, denom := cv.DeviceScale()
-	if int(frac)*denom == num*iconScaleDenom {
-		cv.DrawImageDevice(r.drawn, floorDiv(x*num, denom), floorDiv(y*num, denom))
+	sc := cv.DeviceScale()
+	if int(frac)*sc.Denom == sc.Num*iconScaleDenom {
+		cv.DrawImageDevice(r.drawn, floorDiv(x*sc.Num, sc.Denom), floorDiv(y*sc.Num, sc.Denom))
 		return
 	}
 	w, h := base.LogicalSize()
@@ -469,7 +469,7 @@ func xformed(v *style.Values) bool {
 }
 
 func (i *Icon) paintState(cv *render.Canvas, x, y int, v *style.Values) {
-	i.play.player.Settle(!anim.MotionOf(i).Travels())
+	i.play.player.SetSettled(!anim.MotionOf(i).Travels())
 	dst := i.retint.target(i.base.Image().Rect)
 	i.play.moving = i.play.player.Draw(i.play.icon, dst, i.play.elapsed(i.AnimationClock()), i.resolvedTint)
 	i.retint.commit()
@@ -527,8 +527,8 @@ func (i *Icon) expire() {
 // resolveFor re-resolves the source when the last raster no longer
 // matches this canvas.
 func (i *Icon) resolveFor(cv *render.Canvas) {
-	num, denom := cv.DeviceScale()
-	frac := fracOf(num, denom)
+	sc := cv.DeviceScale()
+	frac := fracOf(sc.Num, sc.Denom)
 	tint := i.tint
 	if tint == 0 {
 		// The stylesheet's color recolors symbolic glyphs, GTK's rule;
