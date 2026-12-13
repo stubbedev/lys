@@ -69,14 +69,25 @@ type session struct {
 	back, forward []string
 }
 
-// newSession starts at folder, else home, else /. Nothing is listed
-// until the first refresh; listings are read at once until request is
-// replaced.
-func newSession(mounts *vfs.Mounts, kinds Kinds, folder string, files func(string) bool, home string, v view, cols columns) *session {
-	s := &session{mounts: mounts, kinds: kinds, files: files, view: v, kindCache: map[string]string{}, itemsCache: map[string]itemCount{}}
-	s.cols = columns{kind: func(e Entry) string { return s.kindOf(e, cols.kind) }, items: func(e Entry) (int, bool) { return s.itemsOf(e, cols.items) }}
+// browse is what a session browses: the kinds its listings hold, the
+// folder it starts in (else home, else /), the type filter a file
+// passes (nil passes every file), the view, and the Kind and Size
+// columns' readers.
+type browse struct {
+	kinds        Kinds
+	folder, home string
+	files        func(name string) bool
+	view         view
+	cols         columns
+}
+
+// newSession browses b on mounts. Nothing is listed until the first
+// refresh; listings are read at once until request is replaced.
+func newSession(mounts *vfs.Mounts, b browse) *session {
+	s := &session{mounts: mounts, kinds: b.kinds, files: b.files, view: b.view, kindCache: map[string]string{}, itemsCache: map[string]itemCount{}}
+	s.cols = columns{kind: func(e Entry) string { return s.kindOf(e, b.cols.kind) }, items: func(e Entry) (int, bool) { return s.itemsOf(e, b.cols.items) }}
 	s.request = func(dir string) { s.setListing(dir, s.read(dir)) }
-	s.dir = startDir(folder, home)
+	s.dir = startDir(b.folder, b.home)
 	return s
 }
 

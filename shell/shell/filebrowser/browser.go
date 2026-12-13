@@ -369,7 +369,10 @@ func offLoopOr[T any](c *Browser, check func() T, then, dropped func(T)) {
 func (c *Browser) Begin(o Options) {
 	c.o, c.active = o, true
 	c.items = newItemSet()
-	c.s = newSession(c.mounts, o.Kinds, o.Folder, o.Files, c.d.Home, c.view, columns{kind: c.kinds.kind, items: c.itemCount})
+	c.s = newSession(c.mounts, browse{
+		kinds: o.Kinds, folder: o.Folder, home: c.d.Home, files: o.Files, view: c.view,
+		cols: columns{kind: c.kinds.kind, items: c.itemCount},
+	})
 	c.thumbs = newThumbSet(c.s.dir, c.thumbBudget)
 	c.s.hidden, c.s.recursive, c.s.recentFile, c.s.trashDirs = c.hidden, c.recursive, c.d.RecentFile, c.d.TrashDirs
 	c.s.request = c.requestListing
