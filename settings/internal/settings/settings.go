@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/spawn"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/hibernate"
+	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/login/dmsocket"
 	"github.com/stubbedev/lys/shell/service/sysinfo"
@@ -91,6 +92,7 @@ func Run(page, setting string) error {
 		host:              system,
 		lists:             hostLists(system, wallClock{}),
 		scanApps:          desktopentry.AllApps,
+		iconCache:         icons.Default(),
 		region:            system.region,
 		brightness:        func() (brightnessControl, error) { return openBrightness(dialSessionBus) },
 		vault:             func() (vaultControl, error) { return openVault(dialSessionBus) },

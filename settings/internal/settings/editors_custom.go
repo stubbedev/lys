@@ -23,8 +23,8 @@ var (
 	customCards = customCardSpec()
 )
 
-func listOf(spec func() listSpec) func(k *kit, s slot, _ config.FieldMeta) control {
-	return func(k *kit, s slot, _ config.FieldMeta) control { return newListEditor(k, s, spec()) }
+func listOf(spec func(k *kit) listSpec) func(k *kit, s slot, _ config.FieldMeta) control {
+	return func(k *kit, s slot, _ config.FieldMeta) control { return newListEditor(k, s, spec(k)) }
 }
 
 // customItemKeys are a custom module definition's keys, as its Bar Item
@@ -60,7 +60,7 @@ func customCardSpec() cardSpec {
 		f.field("hide-if-empty"),
 		f.with("icon-name", iconEditorOf),
 		filled(f.with("icon-names", listOf(iconListSpec))),
-		filled(f.with("icon-map", listOf(iconMapSpec))),
+		filled(f.with("icon-map", listOf(func(*kit) listSpec { return iconMapSpec() }))),
 	}
 	for _, p := range barItemSectionParts(customItemKeys(f), func(host) []actionChoice { return nil }) {
 		fields = append(fields, p.cardField(f))

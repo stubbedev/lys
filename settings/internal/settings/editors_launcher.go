@@ -10,7 +10,7 @@ import (
 
 // launcherStylesRow is launcher.styles: a look per row, named as -style takes
 // it, its CSS in a text area of its own.
-var launcherStylesRow = listRow(func(config.FieldMeta) listSpec {
+var launcherStylesRow = listRow(func(*kit, config.FieldMeta) listSpec {
 	return mapSpec(func(k *kit, pair [2]string, changed func()) listItem {
 		t := locale.T()
 		row := mapItem{Box: gapBox(widget.Column), key: k.entry(), value: &pair[1]}

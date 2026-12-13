@@ -28,6 +28,7 @@ import (
 	"github.com/stubbedev/lys/desktop/tzdb"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/hibernate"
+	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logtest"
 	"github.com/stubbedev/lys/lib/render"
@@ -105,9 +106,10 @@ func testKit(t *testing.T, configYAML string) *kit {
 		connectDisplays: func(func([]displays.Head)) (displayManager, error) {
 			return nil, errors.New("no output manager in the tests")
 		},
-		scanApps: desktopentry.AllApps,
-		host:     osHost(),
-		lists:    fixedLists(),
+		scanApps:  desktopentry.AllApps,
+		iconCache: icons.Default(),
+		host:      osHost(),
+		lists:     fixedLists(),
 		greeter: greeterTarget{runtimeDir: t.TempDir(), run: func(context.Context, ...string) ([]byte, error) {
 			return nil, errors.New("no privileged runs in the tests")
 		}},

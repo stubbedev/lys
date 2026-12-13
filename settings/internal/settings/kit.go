@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/hibernate"
+	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/secrets/client"
@@ -109,6 +110,9 @@ type kit struct {
 	scanApps          appScanner
 	defaults          defaultsWriter
 	screenShares      func() (shareSource, func(), error)
+	// iconCache is the icon theme cache the window's icons are drawn
+	// from, which the icon editors ask whether an icon has states.
+	iconCache *icons.Cache
 	// i2c says which I2C buses there are and which this user may open.
 	i2c func() i2cAccess
 	// hibernation names what keeps the system from hibernating.

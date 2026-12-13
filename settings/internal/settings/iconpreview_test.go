@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/widget"
@@ -117,7 +118,7 @@ func TestThePickerOffersTheAnimatedIcons(t *testing.T) {
 		if !slices.Contains(c.picker.all, name) {
 			t.Errorf("the picker does not offer %s", name)
 		}
-		if stateful, err := iconHasStates(name); err != nil || !stateful {
+		if stateful, err := iconHasStates(icons.Default(), name); err != nil || !stateful {
 			t.Errorf("%s has states %v (%v), want it stateful", name, stateful, err)
 		}
 	}
@@ -126,8 +127,25 @@ func TestThePickerOffersTheAnimatedIcons(t *testing.T) {
 		t.Errorf("searching for animated shows %v, want %v", c.picker.shown, animatedIcons)
 	}
 	for _, name := range []string{"ld-wifi-symbolic", "no-such-icon-symbolic", ""} {
-		if stateful, err := iconHasStates(name); err != nil || stateful {
+		if stateful, err := iconHasStates(icons.Default(), name); err != nil || stateful {
 			t.Errorf("%q has states %v (%v), want it plain", name, stateful, err)
+		}
+	}
+}
+
+// Whether an icon has states is the answer of the icon cache the
+// settings are given: the bundled animated icons are stateful in the
+// cache serving them, and unknown to a cache over an empty directory.
+func TestIconStatesAreTheGivenCachesAnswer(t *testing.T) {
+	bundledIcons(t)
+	empty := icons.New(func(string) string { return "" }, icons.DefaultTheme)
+	empty.SetSearchPaths([]string{t.TempDir()})
+	for _, name := range animatedIcons {
+		if stateful, err := iconHasStates(empty, name); err != nil || stateful {
+			t.Errorf("an empty cache gives %s states %v (%v), want it plain", name, stateful, err)
+		}
+		if stateful, err := iconHasStates(icons.Default(), name); err != nil || !stateful {
+			t.Errorf("the bundled icons' cache gives %s states %v (%v), want it stateful", name, stateful, err)
 		}
 	}
 }
@@ -372,14 +390,14 @@ func TestChoosingAStatefulIconWritesItAlone(t *testing.T) {
 func TestSettleIconListKeepsTheChosenStatefulIcon(t *testing.T) {
 	bundledIcons(t)
 	stored := []any{config.WifiAnimatedIcon, "ld-wifi-low-symbolic"}
-	if got := settleIconList(stored, []any{config.WifiAnimatedIcon, config.BatteryAnimatedIcon}); !slices.Equal(got, []any{config.BatteryAnimatedIcon}) {
+	if got := settleIconList(icons.Default(), stored, []any{config.WifiAnimatedIcon, config.BatteryAnimatedIcon}); !slices.Equal(got, []any{config.BatteryAnimatedIcon}) {
 		t.Errorf("the list settled on %v, want the icon just chosen", got)
 	}
-	if got := settleIconList(stored, []any{config.WifiAnimatedIcon, "ld-wifi-high-symbolic"}); !slices.Equal(got, []any{config.WifiAnimatedIcon}) {
+	if got := settleIconList(icons.Default(), stored, []any{config.WifiAnimatedIcon, "ld-wifi-high-symbolic"}); !slices.Equal(got, []any{config.WifiAnimatedIcon}) {
 		t.Errorf("the list settled on %v, want the stateful icon it held", got)
 	}
 	plain := []any{"ld-wifi-low-symbolic", "ld-wifi-high-symbolic"}
-	if got := settleIconList(plain, plain); !slices.Equal(got, plain) {
+	if got := settleIconList(icons.Default(), plain, plain); !slices.Equal(got, plain) {
 		t.Errorf("a list of plain icons settled on %v", got)
 	}
 }

@@ -93,14 +93,14 @@ func (p *iconPreview) step() {
 	p.SetIconState(states[p.at])
 }
 
-// iconHasStates reports whether the icon theme resolves name to a
-// stateful GTK symbolic icon, which a module drives through its states
+// iconHasStates reports whether the icon theme cache resolves name to
+// a stateful GTK symbolic icon, which a module drives through its states
 // on its own; a name the theme does not resolve has none.
-func iconHasStates(name string) (bool, error) {
+func iconHasStates(cache *icons.Cache, name string) (bool, error) {
 	if name == "" {
 		return false, nil
 	}
-	ic, err := icons.Default().Icon(name, iconPreviewPx, 120)
+	ic, err := cache.Icon(name, iconPreviewPx, 120)
 	if errors.Is(err, icons.ErrNotFound) {
 		return false, nil
 	}

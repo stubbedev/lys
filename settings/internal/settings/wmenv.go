@@ -108,6 +108,6 @@ func knownVariableIndex(name string) int {
 	return slices.IndexFunc(knownVariables, func(v knownVariable) bool { return v.name == name })
 }
 
-var wmEnvRow = listRow(func(config.FieldMeta) listSpec {
+var wmEnvRow = listRow(func(*kit, config.FieldMeta) listSpec {
 	return mapSpec(func(k *kit, pair [2]string, changed func()) listItem { return newEnvItem(k, pair, changed) }, validVariableName)
 })

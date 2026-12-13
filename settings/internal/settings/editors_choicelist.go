@@ -205,7 +205,7 @@ func desktopCategories(k *kit) lister {
 var (
 	launcherModesRow     = choiceListRow(launcherModes, plainChoices)
 	desktopCategoriesRow = choiceListRow(desktopCategories, plainChoices)
-	scriptsRow           = listRow(func(config.FieldMeta) listSpec {
+	scriptsRow           = listRow(func(*kit, config.FieldMeta) listSpec {
 		return pairMapSpec("settings-map-mode-name-placeholder", true, func(k *kit, value *string, changed func()) widget.Widget {
 			return newFileEditor(k, stringSlot(value, changed))
 		})

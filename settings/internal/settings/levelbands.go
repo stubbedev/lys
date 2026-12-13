@@ -85,7 +85,7 @@ func (l *levelBands) refresh() {
 // bands are the icons the level list divides 0–100 % among: each name
 // in turn, or, for one stateful icon, that icon in each level state.
 func (l *levelBands) bands(names []any) []config.IconChoice {
-	if len(names) == 1 && statefulIconItem(names[0]) {
+	if len(names) == 1 && statefulIconItemIn(l.k.iconCache)(names[0]) {
 		name, _ := names[0].(string)
 		out := make([]config.IconChoice, len(l.scale.levels))
 		for i, level := range l.scale.levels {

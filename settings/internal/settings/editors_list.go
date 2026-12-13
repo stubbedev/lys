@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/icons"
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -231,11 +232,11 @@ func (c *listEditor) refresh() {
 }
 
 // listRow makes a full-width row with the list editor spec builds.
-func listRow(spec func(meta config.FieldMeta) listSpec) rowOpt {
+func listRow(spec func(k *kit, meta config.FieldMeta) listSpec) rowOpt {
 	return func(r *rowSpec) {
 		r.fullWidth = true
 		r.editor = func(k *kit, s slot, meta config.FieldMeta) control {
-			return newListEditor(k, s, spec(meta))
+			return newListEditor(k, s, spec(k, meta))
 		}
 	}
 }
@@ -246,7 +247,7 @@ type textItem struct{ *widget.Entry }
 func (t textItem) itemValue() any { return t.Text() }
 
 // stringList edits a list of strings.
-var stringList = listRow(func(config.FieldMeta) listSpec { return stringListSpec() })
+var stringList = listRow(func(*kit, config.FieldMeta) listSpec { return stringListSpec() })
 
 // stringListSpec is a list of words, an entry per item.
 func stringListSpec() listSpec { return textListSpec("") }
@@ -254,7 +255,7 @@ func stringListSpec() listSpec { return textListSpec("") }
 // hintedList is a list of words whose empty entries show the message
 // key's text, what an item holds.
 func hintedList(key string) rowOpt {
-	return listRow(func(config.FieldMeta) listSpec { return textListSpec(locale.T().Get(key)) })
+	return listRow(func(*kit, config.FieldMeta) listSpec { return textListSpec(locale.T().Get(key)) })
 }
 
 // textListSpec is a list of words, an entry per item showing
@@ -285,9 +286,10 @@ func (i iconItem) itemValue() any { return *i.value }
 // module steps a stateful icon through its states itself, so choosing
 // one makes it the whole list and the list takes no more until it is
 // changed back to a plain icon.
-var iconList = listRow(func(config.FieldMeta) listSpec { return iconListSpec() })
+var iconList = listRow(func(k *kit, _ config.FieldMeta) listSpec { return iconListSpec(k) })
 
-func iconListSpec() listSpec {
+func iconListSpec(k *kit) listSpec {
+	cache := k.iconCache
 	return listSpec{
 		addKey: "settings-list-add", rowClass: "string-list-row", reorder: true, blank: always(""),
 		item: func(k *kit, v any, changed func()) listItem {
@@ -295,21 +297,22 @@ func iconListSpec() listSpec {
 			value := &s
 			return iconItem{newIconEditor(k, stringSlot(value, changed)), value}
 		},
-		full:   func(listed []any) bool { return slices.ContainsFunc(listed, statefulIconItem) },
-		settle: settleIconList,
+		full:   func(listed []any) bool { return slices.ContainsFunc(listed, statefulIconItemIn(cache)) },
+		settle: func(stored, listed []any) []any { return settleIconList(cache, stored, listed) },
 	}
 }
 
-// settleIconList is the icon list the rows stand for: a stateful icon
-// alone, the one just chosen over one the list held before, else the
-// rows as they are.
-func settleIconList(stored, listed []any) []any {
+// settleIconList is the icon list the rows stand for, as cache
+// resolves its icons: a stateful icon alone, the one just chosen over
+// one the list held before, else the rows as they are.
+func settleIconList(cache *icons.Cache, stored, listed []any) []any {
 	if len(listed) < 2 {
 		return listed
 	}
-	i := slices.IndexFunc(listed, func(v any) bool { return !slices.Contains(stored, v) && statefulIconItem(v) })
+	stateful := statefulIconItemIn(cache)
+	i := slices.IndexFunc(listed, func(v any) bool { return !slices.Contains(stored, v) && stateful(v) })
 	if i < 0 {
-		i = slices.IndexFunc(listed, statefulIconItem)
+		i = slices.IndexFunc(listed, stateful)
 	}
 	if i < 0 {
 		return listed
@@ -317,16 +320,18 @@ func settleIconList(stored, listed []any) []any {
 	return listed[i : i+1]
 }
 
-// statefulIconItem reports whether an icon list item names a stateful
-// icon; one that cannot be loaded is logged and counts as plain, which
-// every list entry may be.
-func statefulIconItem(v any) bool {
-	name, _ := v.(string)
-	stateful, err := iconHasStates(name)
-	if err != nil {
-		log.Printf("settings: icon list: %v", err)
+// statefulIconItemIn reports whether an icon list item names an icon
+// cache resolves to a stateful one; one that cannot be loaded is logged
+// and counts as plain, which every list entry may be.
+func statefulIconItemIn(cache *icons.Cache) func(v any) bool {
+	return func(v any) bool {
+		name, _ := v.(string)
+		stateful, err := iconHasStates(cache, name)
+		if err != nil {
+			log.Printf("settings: icon list: %v", err)
+		}
+		return stateful
 	}
-	return stateful
 }
 
 // enumItem is an enum_list row: the variants' closed choice.
@@ -381,7 +386,7 @@ type mapItem struct {
 
 func (m mapItem) itemValue() any { return [2]string{m.key.Text(), *m.value} }
 
-var iconMap = listRow(func(config.FieldMeta) listSpec { return iconMapSpec() })
+var iconMap = listRow(func(*kit, config.FieldMeta) listSpec { return iconMapSpec() })
 
 func stringSlot(value *string, changed func()) slot {
 	return slot{

@@ -38,7 +38,7 @@ func (w workspaceStyleItem) itemValue() any {
 
 // workspaceStyleMap edits the workspace-map: styles keyed by a workspace's
 // name or number, numbers first in numeric order, an empty key dropped.
-var workspaceStyleMap = listRow(func(config.FieldMeta) listSpec {
+var workspaceStyleMap = listRow(func(*kit, config.FieldMeta) listSpec {
 	t := locale.T()
 	return listSpec{
 		addKey: "settings-map-add", rowClass: "string-map-row", blank: always(workspaceStyle{}),
