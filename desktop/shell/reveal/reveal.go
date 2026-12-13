@@ -52,25 +52,25 @@ func Transition(t config.AnimationType) widget.RevealTransition {
 	return widget.RevealFade
 }
 
-// Arm sets r up for surface s entering (exiting false) or exiting: the
-// resolved transition and duration, disabled animations snapping, with
-// both of s's transitions reserved.
-func Arm(r *widget.Revealer, anims config.AnimationsConfig, s config.AnimSurface, exiting bool) {
+// Arm sets r up for surface s animating in direction d: the resolved
+// transition and duration, disabled animations snapping, with both of
+// s's transitions reserved.
+func Arm(r *widget.Revealer, anims config.AnimationsConfig, s config.AnimSurface, d config.AnimDirection) {
 	Reserve(r, anims, s)
-	r.SetTransition(Transition(anims.TransitionFor(s, exiting)))
-	r.SetDuration(time.Duration(anims.DurationFor(s, exiting)) * time.Millisecond)
+	r.SetTransition(Transition(anims.TransitionFor(s, d)))
+	r.SetDuration(time.Duration(anims.DurationFor(s, d)) * time.Millisecond)
 }
 
 // Reserve tells r both transitions surface s plays, entering and
 // exiting, so the surface around r reserves room for either before it
 // starts.
 func Reserve(r *widget.Revealer, anims config.AnimationsConfig, s config.AnimSurface) {
-	r.ReserveTransitions(Transition(anims.TransitionFor(s, false)), Transition(anims.TransitionFor(s, true)))
+	r.ReserveTransitions(Transition(anims.TransitionFor(s, config.Entering)), Transition(anims.TransitionFor(s, config.Exiting)))
 }
 
 // Show arms r for entering s and reveals it.
 func Show(r *widget.Revealer, anims config.AnimationsConfig, s config.AnimSurface) {
-	Arm(r, anims, s, false)
+	Arm(r, anims, s, config.Entering)
 	r.SetRevealed(true)
 }
 
@@ -85,7 +85,7 @@ func Hide(r *widget.Revealer, anims config.AnimationsConfig, s config.AnimSurfac
 		}
 		return
 	}
-	Arm(r, anims, s, true)
+	Arm(r, anims, s, config.Exiting)
 	r.SetOnTransitionDone(func(revealed bool) {
 		r.SetOnTransitionDone(nil)
 		if !revealed && done != nil {

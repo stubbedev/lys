@@ -284,9 +284,9 @@ func springFor(d uint32, entering bool) anim.SpringParams {
 
 // open plays the enter.
 func (m *panelMotion) open(anims config.AnimationsConfig) {
-	t := anims.TransitionFor(config.AnimLauncher, false)
+	t := anims.TransitionFor(config.AnimLauncher, config.Entering)
 	m.style = panelStyleFor(t)
-	d := anims.DurationFor(config.AnimLauncher, false)
+	d := anims.DurationFor(config.AnimLauncher, config.Entering)
 	m.instant = t == config.AnimationNone || d == 0 || anim.NoFades()
 	if m.instant {
 		m.revS.Snap(1)
@@ -304,8 +304,8 @@ func (m *panelMotion) open(anims config.AnimationsConfig) {
 // close plays the exit, then runs done. Done runs at once when there is
 // nothing to play.
 func (m *panelMotion) close(anims config.AnimationsConfig, done func()) {
-	t := anims.TransitionFor(config.AnimLauncher, true)
-	d := anims.DurationFor(config.AnimLauncher, true)
+	t := anims.TransitionFor(config.AnimLauncher, config.Exiting)
+	d := anims.DurationFor(config.AnimLauncher, config.Exiting)
 	if t == config.AnimationNone || d == 0 || anim.NoFades() {
 		m.stop()
 		m.alive = false

@@ -652,7 +652,7 @@ func (s *screen) handOverDissolves() bool {
 	if s.splash != nil {
 		return s.splash.fadeDuration(s.init.Config.Animations) > 0
 	}
-	return s.init.Config.Animations.DurationFor(config.AnimLock, false) > 0
+	return s.init.Config.Animations.DurationFor(config.AnimLock, config.Entering) > 0
 }
 
 func (s *screen) leave(done func()) {

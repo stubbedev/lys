@@ -141,16 +141,16 @@ func followMotion(application *app.Application, cfg *config.Config, svc *config.
 // popoverMotion is animations.menu as lys-ui's popover motion: each
 // direction's duration, none for a `none` transition, and its visual.
 func popoverMotion(a config.AnimationsConfig) app.PopoverMotion {
-	direction := func(exiting bool) (time.Duration, anim.Visual) {
-		t := a.TransitionFor(config.AnimMenu, exiting)
+	direction := func(d config.AnimDirection) (time.Duration, anim.Visual) {
+		t := a.TransitionFor(config.AnimMenu, d)
 		if t == config.AnimationNone {
 			return 0, anim.VisualFade
 		}
-		return time.Duration(a.DurationFor(config.AnimMenu, exiting)) * time.Millisecond, popoverVisual(t)
+		return time.Duration(a.DurationFor(config.AnimMenu, d)) * time.Millisecond, popoverVisual(t)
 	}
 	m := app.PopoverMotion{}
-	m.Enter, m.EnterVisual = direction(false)
-	m.Exit, m.ExitVisual = direction(true)
+	m.Enter, m.EnterVisual = direction(config.Entering)
+	m.Exit, m.ExitVisual = direction(config.Exiting)
 	return m
 }
 

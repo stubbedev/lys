@@ -12,21 +12,21 @@ func TestReducedMotionTurnsEveryTransitionIntoAFade(t *testing.T) {
 	a.Transition = AnimationBounce
 	a.Launcher.Enter = &slide
 	a.Osd.Enter = &none
-	if got := a.TransitionFor(AnimLauncher, false); got != AnimationSlideUp {
+	if got := a.TransitionFor(AnimLauncher, Entering); got != AnimationSlideUp {
 		t.Fatalf("launcher without reduced motion: %v", got)
 	}
 	a.ReducedMotion = true
 	for _, s := range []AnimSurface{AnimNotifications, AnimDropdown, AnimLauncher, AnimPower} {
-		for _, exiting := range []bool{false, true} {
-			if got := a.TransitionFor(s, exiting); got != AnimationFade {
-				t.Errorf("surface %d exiting %v: %v", s, exiting, got)
+		for _, d := range []AnimDirection{Entering, Exiting} {
+			if got := a.TransitionFor(s, d); got != AnimationFade {
+				t.Errorf("surface %d %v: %v", s, d, got)
 			}
-			if a.DurationFor(s, exiting) == 0 {
-				t.Errorf("surface %d exiting %v has no fade", s, exiting)
+			if a.DurationFor(s, d) == 0 {
+				t.Errorf("surface %d %v has no fade", s, d)
 			}
 		}
 	}
-	if got := a.TransitionFor(AnimOsd, false); got != AnimationNone {
+	if got := a.TransitionFor(AnimOsd, Entering); got != AnimationNone {
 		t.Errorf("a surface set to none: %v", got)
 	}
 	if a.PagesSlide() {
@@ -36,7 +36,7 @@ func TestReducedMotionTurnsEveryTransitionIntoAFade(t *testing.T) {
 		t.Errorf("indicators should stop and colour fades stay: %s", css)
 	}
 	a.ReducedMotion, a.Enabled = true, false
-	if got := a.TransitionFor(AnimLauncher, false); got != AnimationNone {
+	if got := a.TransitionFor(AnimLauncher, Entering); got != AnimationNone {
 		t.Errorf("animations off: %v", got)
 	}
 }
@@ -110,24 +110,24 @@ func TestMenusAreInstantUnlessAnimationsMenuSaysOtherwise(t *testing.T) {
 	a.Duration = 900
 	long := AnimationMS(700)
 	a.EnterDuration, a.ExitDuration = &long, &long
-	for _, exiting := range []bool{false, true} {
-		if got := a.DurationFor(AnimMenu, exiting); got != 0 {
-			t.Errorf("menu exiting %v: %dms by default, want 0 whatever the global durations", exiting, got)
+	for _, d := range []AnimDirection{Entering, Exiting} {
+		if got := a.DurationFor(AnimMenu, d); got != 0 {
+			t.Errorf("menu %v: %dms by default, want 0 whatever the global durations", d, got)
 		}
-		if got := a.DurationFor(AnimDropdown, exiting); got != 700 {
-			t.Errorf("dropdown exiting %v: %dms, want the global 700", exiting, got)
+		if got := a.DurationFor(AnimDropdown, d); got != 700 {
+			t.Errorf("dropdown %v: %dms, want the global 700", d, got)
 		}
 	}
 	slide := AnimationSlideDown
 	a.Menu = SurfaceAnimation{EnterDuration: &long, Enter: &slide}
-	if got := a.DurationFor(AnimMenu, false); got != 700 {
+	if got := a.DurationFor(AnimMenu, Entering); got != 700 {
 		t.Errorf("a configured menu enter: %dms, want 700", got)
 	}
-	if got := a.TransitionFor(AnimMenu, false); got != AnimationSlideDown {
+	if got := a.TransitionFor(AnimMenu, Entering); got != AnimationSlideDown {
 		t.Errorf("a configured menu enter: %v, want slide-down", got)
 	}
 	a.Enabled = false
-	if got := a.DurationFor(AnimMenu, false); got != 0 {
+	if got := a.DurationFor(AnimMenu, Entering); got != 0 {
 		t.Errorf("animations off: a menu enter of %dms, want 0", got)
 	}
 }
@@ -144,7 +144,7 @@ func TestAnInvalidMenuAnimationFailsAndKeepsMenusInstant(t *testing.T) {
 		if !errors.As(err, &d) || !strings.HasPrefix(d.Field("Field"), "animations.menu") || !strings.Contains(d.Field("Error"), wantErr) {
 			t.Errorf("menu %s: error %v, want %q at animations.menu", raw, err, wantErr)
 		}
-		if got := cfg.Animations.DurationFor(AnimMenu, false); got != 0 {
+		if got := cfg.Animations.DurationFor(AnimMenu, Entering); got != 0 {
 			t.Errorf("menu %s: a rejected value left a %dms enter, want the instant default", raw, got)
 		}
 	}
@@ -179,29 +179,29 @@ func TestAnimationDurationFieldsCarryTheirRange(t *testing.T) {
 func TestTransientSurfacesLiftAwayByDefaultAndEnterAsBefore(t *testing.T) {
 	a := DefaultsAnimations()
 	for _, s := range []AnimSurface{AnimOsd, AnimDropdown, AnimSharePicker, AnimPower, AnimDialog, AnimFileChooser, AnimPrint, AnimLock, AnimLauncher, AnimMenu} {
-		if got := a.TransitionFor(s, true); got != AnimationLift {
+		if got := a.TransitionFor(s, Exiting); got != AnimationLift {
 			t.Errorf("surface %d leaves by %v, want lift", s, got)
 		}
-		if got := a.TransitionFor(s, false); got != AnimationFade {
+		if got := a.TransitionFor(s, Entering); got != AnimationFade {
 			t.Errorf("surface %d enters by %v, want fade", s, got)
 		}
 	}
 	// The popups hang off the right of the screen: a card moves in from
 	// the right edge at its full width, and leaves by the same lift as
 	// every other transient surface.
-	if got := a.TransitionFor(AnimNotifications, false); got != AnimationSlideLeft {
+	if got := a.TransitionFor(AnimNotifications, Entering); got != AnimationSlideLeft {
 		t.Errorf("a notification card enters by %v, want the slide from the right edge", got)
 	}
-	if got := a.TransitionFor(AnimNotifications, true); got != AnimationLift {
+	if got := a.TransitionFor(AnimNotifications, Exiting); got != AnimationLift {
 		t.Errorf("a notification card leaves by %v, want lift", got)
 	}
 	slide := AnimationSlideDown
 	a.Osd.Exit = &slide
-	if got := a.TransitionFor(AnimOsd, true); got != AnimationSlideDown {
+	if got := a.TransitionFor(AnimOsd, Exiting); got != AnimationSlideDown {
 		t.Errorf("an OSD exit set to slide-down leaves by %v", got)
 	}
 	a.ReducedMotion = true
-	if got := a.TransitionFor(AnimNotifications, true); got != AnimationFade {
+	if got := a.TransitionFor(AnimNotifications, Exiting); got != AnimationFade {
 		t.Errorf("under reduced motion a lift leaves by %v, want fade", got)
 	}
 }

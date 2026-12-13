@@ -185,16 +185,33 @@ func (a AnimationsConfig) surface(s AnimSurface) SurfaceAnimation {
 	return a.Notifications
 }
 
+// AnimDirection is which way a surface animates: Entering as it shows,
+// Exiting as it hides.
+type AnimDirection uint8
+
+// The two directions.
+const (
+	Entering AnimDirection = iota
+	Exiting
+)
+
+func (d AnimDirection) String() string {
+	if d == Exiting {
+		return "exiting"
+	}
+	return "entering"
+}
+
 // TransitionFor is the resolved transition for a surface and
 // direction: none when disabled, else the surface override, the
 // global enter/exit, then `transition`.
-func (a AnimationsConfig) TransitionFor(s AnimSurface, exiting bool) AnimationType {
+func (a AnimationsConfig) TransitionFor(s AnimSurface, d AnimDirection) AnimationType {
 	if !a.Enabled {
 		return AnimationNone
 	}
 	sa := a.surface(s)
 	perSurface, global := sa.Enter, a.Enter
-	if exiting {
+	if d == Exiting {
 		perSurface, global = sa.Exit, a.Exit
 	}
 	chosen := a.Transition
@@ -212,13 +229,13 @@ func (a AnimationsConfig) TransitionFor(s AnimSurface, exiting bool) AnimationTy
 
 // DurationFor is the resolved duration in ms for a surface and
 // direction; 0 when disabled.
-func (a AnimationsConfig) DurationFor(s AnimSurface, exiting bool) uint32 {
+func (a AnimationsConfig) DurationFor(s AnimSurface, d AnimDirection) uint32 {
 	if !a.Enabled {
 		return 0
 	}
 	sa := a.surface(s)
 	perSurface, global := sa.EnterDuration, a.EnterDuration
-	if exiting {
+	if d == Exiting {
 		perSurface, global = sa.ExitDuration, a.ExitDuration
 	}
 	switch {

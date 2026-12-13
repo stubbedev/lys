@@ -40,7 +40,7 @@ func framePopup(t *testing.T, mode treetest.DrawMode, num int) (*treetest.Frames
 	rev := widget.NewRevealer(card.Root)
 	rev.SetGenieEdge(reveal.GenieEdge(true))
 	list.Append(rev, false)
-	reveal.Arm(rev, cfg.Animations, config.AnimNotifications, false)
+	reveal.Arm(rev, cfg.Animations, config.AnimNotifications, config.Entering)
 	rev.Finish()
 	size := widget.SizeWithinAsChild(host, widget.Size{W: 1920, H: 1080})
 	d := treetest.NewFrames(mode)

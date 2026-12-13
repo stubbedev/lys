@@ -30,20 +30,20 @@ func TestArmResolvesTheCascade(t *testing.T) {
 	exit := config.AnimationZoom
 	anims.Osd.Exit = &exit
 	r := widget.NewRevealer(nil)
-	Arm(r, anims, config.AnimOsd, true)
+	Arm(r, anims, config.AnimOsd, config.Exiting)
 	if r.Transition() != widget.RevealZoom {
 		t.Errorf("osd exit = %v, want its own zoom", r.Transition())
 	}
-	Arm(r, anims, config.AnimOsd, false)
+	Arm(r, anims, config.AnimOsd, config.Entering)
 	if r.Transition() != widget.RevealFade {
 		t.Errorf("osd enter = %v, want the base fade", r.Transition())
 	}
-	Arm(r, anims, config.AnimNotifications, true)
+	Arm(r, anims, config.AnimNotifications, config.Exiting)
 	if r.Transition() != widget.RevealLift {
 		t.Errorf("notifications exit = %v, want the default lift", r.Transition())
 	}
 	anims.Enabled = false
-	Arm(r, anims, config.AnimOsd, true)
+	Arm(r, anims, config.AnimOsd, config.Exiting)
 	if r.Transition() != widget.RevealNone {
 		t.Errorf("disabled = %v, want none", r.Transition())
 	}

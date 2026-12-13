@@ -142,7 +142,7 @@ func TestTheGreetersUIFadesInOverTheSplashOnceShown(t *testing.T) {
 	if !r.s.over.fade.Revealed() {
 		t.Fatal("the greeter's UI did not start fading in once its first frame was presented")
 	}
-	if want := time.Duration(config.Defaults().Animations.DurationFor(config.AnimLock, false)) * time.Millisecond; want <= 0 {
+	if want := time.Duration(config.Defaults().Animations.DurationFor(config.AnimLock, config.Entering)) * time.Millisecond; want <= 0 {
 		t.Fatalf("the default lock reveal lasts %v", want)
 	}
 	r.s.over.fade.Finish()
@@ -449,7 +449,7 @@ func TestAnOutputThatAppearsLaterJoinsTheDissolveUnderWay(t *testing.T) {
 	r.s.markPresented()
 	painted(r, size)
 	widget.AttachAnimations(clock)
-	d := time.Duration(config.Defaults().Animations.DurationFor(config.AnimLock, false)) * time.Millisecond
+	d := time.Duration(config.Defaults().Animations.DurationFor(config.AnimLock, config.Entering)) * time.Millisecond
 	if d <= 0 {
 		t.Fatalf("the default lock fade lasts %v", d)
 	}

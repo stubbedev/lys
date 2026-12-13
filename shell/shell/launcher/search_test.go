@@ -944,7 +944,7 @@ func TestReducedMotionConfigKeyFadesThePanel(t *testing.T) {
 	h.cfg.Animations.ReducedMotion = true
 	zoom := config.AnimationZoom
 	h.cfg.Animations.Launcher.Enter = &zoom
-	if got := h.cfg.Animations.TransitionFor(config.AnimLauncher, false); got != config.AnimationFade {
+	if got := h.cfg.Animations.TransitionFor(config.AnimLauncher, config.Entering); got != config.AnimationFade {
 		t.Fatalf("transition %v, want the fade the key promises", got)
 	}
 	widget.SetReducedMotion(h.cfg.Animations.Reduced())

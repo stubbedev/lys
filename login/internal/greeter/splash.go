@@ -173,7 +173,7 @@ func (t *takeOver) fadeDuration(anims config.AnimationsConfig) time.Duration {
 	if t.frame.ReducedMotion {
 		return 0
 	}
-	return time.Duration(anims.DurationFor(config.AnimLock, false)) * time.Millisecond
+	return time.Duration(anims.DurationFor(config.AnimLock, config.Entering)) * time.Millisecond
 }
 
 // splashDissolve is the one moment every surface fades in over the splash's

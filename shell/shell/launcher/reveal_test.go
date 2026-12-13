@@ -22,7 +22,7 @@ func openingOpacities(t *testing.T, h *panelHarness) []float64 {
 	if len(got) == 0 {
 		t.Fatal("the panel committed no opacity")
 	}
-	params := springFor(h.cfg.Animations.DurationFor(config.AnimLauncher, false), true)
+	params := springFor(h.cfg.Animations.DurationFor(config.AnimLauncher, config.Entering), true)
 	omega := 2 * math.Pi / params.Response.Seconds()
 	x, v := m.reveal-1, 0.0
 	out := []float64{got[0]}

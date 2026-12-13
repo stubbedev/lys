@@ -1266,7 +1266,7 @@ func TestPanelRevealsAndHidesWithItsAnimation(t *testing.T) {
 	if !ok {
 		t.Fatalf("root %T, want the revealer around the panel", hs.cfg.Root)
 	}
-	want := reveal.Transition(hs.conf.Animations.TransitionFor(config.AnimFileChooser, false))
+	want := reveal.Transition(hs.conf.Animations.TransitionFor(config.AnimFileChooser, config.Entering))
 	if !rev.Revealed() || rev.Transition() != want {
 		t.Errorf("revealed %v with %v, want revealed with the file chooser's %v", rev.Revealed(), rev.Transition(), want)
 	}

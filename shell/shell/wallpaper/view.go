@@ -34,8 +34,8 @@ type Transition struct {
 // as the stack transition it can play.
 func transitionOf(a config.AnimationsConfig) Transition {
 	return Transition{
-		Kind:     stackTransition(a.TransitionFor(config.AnimWallpaper, false)),
-		Duration: time.Duration(a.DurationFor(config.AnimWallpaper, false)) * time.Millisecond,
+		Kind:     stackTransition(a.TransitionFor(config.AnimWallpaper, config.Entering)),
+		Duration: time.Duration(a.DurationFor(config.AnimWallpaper, config.Entering)) * time.Millisecond,
 	}
 }
 
