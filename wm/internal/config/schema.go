@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	gtext "github.com/stubbedev/lys/lib/render"
@@ -158,22 +159,17 @@ type schemaSpring struct {
 }
 
 func schemaCurves() []schemaCurve {
-	builtins := anim.Builtins()
-	out := make([]schemaCurve, 0, len(builtins))
-	for _, name := range slices.Sorted(maps.Keys(builtins)) {
-		c := schemaCurve{Name: name}
-		switch s := builtins[name].(type) {
-		case anim.Bezier:
-			points := s.Points()
-			c.Bezier = &points
-		case anim.Spring:
-			p := s.Params()
-			c.Spring = &schemaSpring{Stiffness: p.Stiffness, Damping: p.Damping, Mass: p.Mass}
-		default:
-			panic(fmt.Sprintf("config: the built-in curve %s is a %T, which the schema does not describe", name, s))
-		}
-		out = append(out, c)
+	beziers, springs := anim.BuiltinBeziers(), anim.BuiltinSprings()
+	out := make([]schemaCurve, 0, len(beziers)+len(springs))
+	for name, b := range beziers {
+		points := b.Points()
+		out = append(out, schemaCurve{Name: name, Bezier: &points})
 	}
+	for name, s := range springs {
+		p := s.Params()
+		out = append(out, schemaCurve{Name: name, Spring: &schemaSpring{Stiffness: p.Stiffness, Damping: p.Damping, Mass: p.Mass}})
+	}
+	slices.SortFunc(out, func(a, b schemaCurve) int { return strings.Compare(a.Name, b.Name) })
 	return out
 }
 

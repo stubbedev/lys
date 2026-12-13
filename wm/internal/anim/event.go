@@ -229,8 +229,24 @@ func mustSpring(stiffness, damping float64) Spring {
 	return s
 }
 
+func BuiltinBeziers() map[string]Bezier {
+	return map[string]Bezier{"linear": Linear, "ease": Ease, "ease_in": EaseIn, "ease_out": EaseOut, "ease_in_out": EaseInOut}
+}
+
+func BuiltinSprings() map[string]Spring {
+	return map[string]Spring{"spring": Smooth}
+}
+
 func Builtins() map[string]Shape {
-	return map[string]Shape{"linear": Linear, "ease": Ease, "ease_in": EaseIn, "ease_out": EaseOut, "ease_in_out": EaseInOut, "spring": Smooth}
+	beziers, springs := BuiltinBeziers(), BuiltinSprings()
+	out := make(map[string]Shape, len(beziers)+len(springs))
+	for name, b := range beziers {
+		out[name] = b
+	}
+	for name, s := range springs {
+		out[name] = s
+	}
+	return out
 }
 
 const DefaultDuration = 250 * time.Millisecond
