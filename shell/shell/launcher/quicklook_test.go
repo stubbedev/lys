@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/png"
 	"net/url"
@@ -317,13 +318,15 @@ func TestQuickLookKeys(t *testing.T) {
 		return a
 	}
 	toggles := []app.Accel{accel("F3")}
-	for spec, want := range map[string]quickLookKey{
-		"F3": quickLookClose, "space": quickLookClose, "Escape": quickLookClose,
-		"Up": quickLookPrevious, "Left": quickLookPrevious, "Down": quickLookNext, "Right": quickLookNext,
-		"Return": quickLookPass, "a": quickLookPass, "Control+space": quickLookPass, "Shift+Down": quickLookPass,
+	for spec, want := range map[string]string{
+		"F3": "close", "space": "close", "Escape": "close",
+		"Up": "step -1", "Left": "step -1", "Down": "step 1", "Right": "step 1",
+		"Return": "pass", "a": "pass", "Control+space": "pass", "Shift+Down": "pass",
 	} {
-		if got := quickLookKeyFor(accel(spec), toggles); got != want {
-			t.Errorf("%s does %d, want %d", spec, got, want)
+		did := "pass"
+		captured := quickLookCaptured(accel(spec), toggles, func() { did = "close" }, func(step int) { did = fmt.Sprintf("step %d", step) })
+		if did != want || captured != (want != "pass") {
+			t.Errorf("%s does %s (captured %v), want %s", spec, did, captured, want)
 		}
 	}
 	if accel("space") != spaceAccel {

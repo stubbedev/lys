@@ -303,19 +303,31 @@ func (p *picker) keyCaptured(press app.Accel) bool {
 	if p.closing {
 		return false
 	}
+	return pickerKeyCaptured(press, p.grid, pickerCommits{commit: func() { p.commit(p.monitor) }, commitAll: func() { p.commit("") }, cancel: p.dismiss})
+}
+
+// pickerCommits are what a picker view's own keys do.
+type pickerCommits struct {
+	commit, commitAll, cancel func()
+}
+
+// pickerKeyCaptured runs press's picker action: a grid motion moves
+// grid, the rest do one of commits. It reports false for a key that is
+// not a picker key, which goes to the field.
+func pickerKeyCaptured(press app.Accel, grid *widget.GridView, commits pickerCommits) bool {
 	action, ok := pickerKeys[press]
 	if !ok {
 		return false
 	}
 	switch action {
 	case pickerCommit:
-		p.commit(p.monitor)
+		commits.commit()
 	case pickerCommitAll:
-		p.commit("")
+		commits.commitAll()
 	case pickerCancel:
-		p.dismiss()
+		commits.cancel()
 	default:
-		p.grid.KeyAction(widget.KeyAction(action), 0)
+		grid.KeyAction(widget.KeyAction(action), 0)
 	}
 	return true
 }

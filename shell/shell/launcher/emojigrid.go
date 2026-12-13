@@ -188,21 +188,7 @@ func (g *emojiGrid) keyCaptured(press app.Accel) bool {
 	if g.closing {
 		return false
 	}
-	action, ok := pickerKeys[press]
-	if !ok {
-		return false
-	}
-	switch action {
-	case pickerCommit:
-		g.typeSelected()
-	case pickerCommitAll:
-		g.copySelected()
-	case pickerCancel:
-		g.dismiss()
-	default:
-		g.grid.KeyAction(widget.KeyAction(action), 0)
-	}
-	return true
+	return pickerKeyCaptured(press, g.grid, pickerCommits{commit: g.typeSelected, commitAll: g.copySelected, cancel: g.dismiss})
 }
 
 // close starts the grid's ending, false when it is ending already.

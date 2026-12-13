@@ -116,43 +116,29 @@ func (q *quickLook) closed() {
 // close takes Quick Look down and lets go of what it showed.
 func (q *quickLook) close() { q.look.Close() }
 
-// quickLookKey is what a key does while Quick Look shows.
-type quickLookKey uint8
-
-const (
-	quickLookPass quickLookKey = iota
-	quickLookClose
-	quickLookPrevious
-	quickLookNext
-)
-
-// quickLookKeyFor is what press does while Quick Look shows: Escape,
-// Space and the keys that open it close it, the arrows step the rows
-// underneath, and every other key is the session's as ever.
-func quickLookKeyFor(press app.Accel, toggles []app.Accel) quickLookKey {
+// quickLookCaptured is what press does while Quick Look shows: Escape,
+// Space and toggles, the keys that open it, close it through closeLook,
+// and the arrows step the rows underneath through move. It reports
+// false for every other key, which is the session's as ever.
+func quickLookCaptured(press app.Accel, toggles []app.Accel, closeLook func(), move func(step int)) bool {
 	if slices.Contains(toggles, press) {
-		return quickLookClose
+		closeLook()
+		return true
 	}
 	if press.Mods != 0 {
-		return quickLookPass
+		return false
 	}
 	switch press.Sym {
 	case xkb.KeyEscape, xkb.KeySpace:
-		return quickLookClose
+		closeLook()
 	case xkb.KeyUp, xkb.KeyLeft:
-		return quickLookPrevious
+		move(-1)
 	case xkb.KeyDown, xkb.KeyRight:
-		return quickLookNext
+		move(1)
+	default:
+		return false
 	}
-	return quickLookPass
-}
-
-// quickLookStep is the rows a step key moves.
-func quickLookStep(k quickLookKey) int {
-	if k == quickLookPrevious {
-		return -1
-	}
-	return 1
+	return true
 }
 
 // spaceAccel is a plain Space, which opens Quick Look in the search

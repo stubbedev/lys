@@ -849,15 +849,8 @@ func (s *Surface) keyCaptured(press app.Accel) bool {
 	if s.cur == nil {
 		return false
 	}
-	if s.cur.lookWanted {
-		switch k := quickLookKeyFor(press, s.cur.quickLook); k {
-		case quickLookClose:
-			s.closeQuickLook()
-			return true
-		case quickLookPrevious, quickLookNext:
-			s.moveSelection(quickLookStep(k))
-			return true
-		}
+	if s.cur.lookWanted && quickLookCaptured(press, s.cur.quickLook, s.closeQuickLook, s.moveSelection) {
+		return true
 	}
 	b, ok := lookupKey(s.cur.keys, press)
 	if !ok {

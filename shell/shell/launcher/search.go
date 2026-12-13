@@ -401,15 +401,8 @@ func (p *panel) keyCaptured(press app.Accel) bool {
 	if p.closing || p.eng == nil {
 		return false
 	}
-	if p.v.ql.shown() {
-		switch k := quickLookKeyFor(press, p.quickLook); k {
-		case quickLookClose:
-			p.v.ql.close()
-			return true
-		case quickLookPrevious, quickLookNext:
-			p.move(quickLookStep(k))
-			return true
-		}
+	if p.v.ql.shown() && quickLookCaptured(press, p.quickLook, p.v.ql.close, p.move) {
+		return true
 	}
 	if slices.Contains(p.quickLook, press) || (press == spaceAccel && p.v.Entry.Text() == "") {
 		if p.showQuickLook() {
