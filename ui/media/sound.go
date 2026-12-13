@@ -295,10 +295,9 @@ func openSound(path string, file *demux.File, track demux.Track) (*sound, error)
 // AudioFormat is the layout of the PCM the sound decodes to.
 func (s *sound) AudioFormat() AudioFormat { return s.codec.format }
 
-// OpenAudio returns the sound from t as PCM, closing the reader before.
-func (s *sound) OpenAudio(t time.Duration) (io.ReadCloser, error) { return s.open(t) }
-
-func (s *sound) open(t time.Duration) (*pcmReader, error) {
+// OpenAudio returns the sound from t as PCM, closing the reader before;
+// on an error the reader is nil.
+func (s *sound) OpenAudio(t time.Duration) (io.ReadCloser, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {

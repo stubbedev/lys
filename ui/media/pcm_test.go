@@ -208,3 +208,20 @@ func TestAFLACFilePlaysToTheSpeakersItsChannelMaskNames(t *testing.T) {
 		}
 	}
 }
+
+// Opening the sound of a closed file fails with no reader at all, not
+// a reader that is nil inside.
+func TestOpeningTheSoundOfAClosedFileGivesNoReader(t *testing.T) {
+	data, err := demuxtest.WAV(demuxtest.Sound{Coding: lpcm.S16LE, Rate: 8000, Channels: 1, Samples: demuxtest.Tone()})
+	src, err := OpenFile(writeSound(t, "tone.wav", data, err))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := src.Close(); err != nil {
+		t.Fatal(err)
+	}
+	pcm, err := src.(Audible).OpenAudio(0)
+	if !errors.Is(err, errClosed) || pcm != nil {
+		t.Errorf("the sound of a closed file: reader %#v, %v; want none and errClosed", pcm, err)
+	}
+}
