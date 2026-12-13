@@ -122,10 +122,10 @@ func TestAlphabetAvoidsAmbiguousCharacters(t *testing.T) {
 		Symbols:   "!@#$%^&*",
 	}
 	for c := range charsetCount {
-		if got := c.Alphabet(false); got != alphabets[c] || strings.ContainsAny(alphabets[c], ambiguous) == (c == Symbols) {
+		if got := c.Alphabet(); got != alphabets[c] || strings.ContainsAny(alphabets[c], ambiguous) == (c == Symbols) {
 			t.Errorf("%d: full alphabet %q", c, got)
 		}
-		if got := c.Alphabet(true); got != want[c] {
+		if got := c.Unambiguous(); got != want[c] {
 			t.Errorf("%d: unambiguous alphabet %q, want %q", c, got, want[c])
 		}
 	}

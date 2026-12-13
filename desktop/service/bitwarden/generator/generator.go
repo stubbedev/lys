@@ -53,12 +53,11 @@ var wordlist string
 
 var words = strings.Split(strings.TrimSuffix(wordlist, "\n"), "\n")
 
-// Alphabet is the characters c draws from, without the easily confused
-// ones when avoidAmbiguous is set.
-func (c Charset) Alphabet(avoidAmbiguous bool) string {
-	if !avoidAmbiguous {
-		return alphabets[c]
-	}
+// Alphabet is every character c draws from.
+func (c Charset) Alphabet() string { return alphabets[c] }
+
+// Unambiguous is c's Alphabet without the easily confused characters.
+func (c Charset) Unambiguous() string {
 	return strings.Map(func(r rune) rune {
 		if strings.ContainsRune(ambiguous, r) {
 			return -1
@@ -143,8 +142,12 @@ func (p Password) Generate(random io.Reader) (string, error) {
 	classes := p.Charsets.List()
 	alphabets := make([]string, len(classes))
 	var pool strings.Builder
+	alphabetOf := Charset.Alphabet
+	if p.AvoidAmbiguous {
+		alphabetOf = Charset.Unambiguous
+	}
 	for i, c := range classes {
-		alphabets[i] = c.Alphabet(p.AvoidAmbiguous)
+		alphabets[i] = alphabetOf(c)
 		pool.WriteString(alphabets[i])
 	}
 	all := pool.String()
