@@ -101,6 +101,15 @@ A Markdown file is shown laid out, as CommonMark with GitHub's tables, strikethr
 
 A CSV or TSV file shows as its rows under their first row, and a font as its specimen, its family's sample line at several sizes and the letters, digits and punctuation under them, set in the font itself. Only the rows near what shows are laid out, so a cut table opens as fast as a short one.
 
+These fonts get a specimen:
+
+| Format | Files |
+| --- | --- |
+| TrueType and OpenType | `.ttf`, `.otf` |
+| WOFF and WOFF2 | `.woff`, `.woff2` |
+| Collections, a page for each face | `.ttc`, `.otc`, and Mac suitcases (`.dfont`) |
+| PostScript Type 1 | `.pfa`, `.pfb` (not CID-keyed fonts) |
+
 The window and clipboard modes (`-show window`, `-show clipboard`) show the same pane. `launcher.search.previews: false` turns it off.
 
 <img src="/launcher-preview-window-mode.png" alt="The window mode previewing a window: its picture, title, app and workspace">
