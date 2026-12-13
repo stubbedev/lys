@@ -11,24 +11,17 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-)
 
-type Package struct {
-	Imports      []string `json:"imports,omitempty"`
-	External     []string `json:"external,omitempty"`
-	Embeds       []string `json:"embeds,omitempty"`
-	TestImports  []string `json:"testImports,omitempty"`
-	TestExternal []string `json:"testExternal,omitempty"`
-	TestEmbeds   []string `json:"testEmbeds,omitempty"`
-}
+	"github.com/stubbedev/lys/ci/internal/gograph"
+)
 
 type fileFacts struct {
 	imports []string
 	embeds  []string
 }
 
-func scan(fsys fs.FS, module string, tracked []string) (map[string]Package, error) {
-	packages := map[string]*Package{}
+func scan(fsys fs.FS, module string, tracked []string) (gograph.Graph, error) {
+	packages := map[string]*gograph.Package{}
 	var errs []error
 	for _, file := range tracked {
 		dir, name := path.Split(file)
@@ -47,7 +40,7 @@ func scan(fsys fs.FS, module string, tracked []string) (map[string]Package, erro
 		}
 		p := packages[dir]
 		if p == nil {
-			p = &Package{}
+			p = &gograph.Package{}
 			packages[dir] = p
 		}
 		imports, external := splitImports(module, dir, facts.imports)
@@ -61,7 +54,7 @@ func scan(fsys fs.FS, module string, tracked []string) (map[string]Package, erro
 			p.Embeds = append(p.Embeds, embeds...)
 		}
 	}
-	result := make(map[string]Package, len(packages))
+	result := make(gograph.Graph, len(packages))
 	for dir, p := range packages {
 		for _, imported := range slices.Concat(p.Imports, p.TestImports) {
 			if _, ok := packages[imported]; !ok {
@@ -69,7 +62,7 @@ func scan(fsys fs.FS, module string, tracked []string) (map[string]Package, erro
 			}
 		}
 		imports, external, embeds := sortedSet(p.Imports), sortedSet(p.External), sortedSet(p.Embeds)
-		result[dir] = Package{
+		result[dir] = gograph.Package{
 			Imports:      imports,
 			External:     external,
 			Embeds:       embeds,
@@ -93,7 +86,7 @@ func ignoredDir(dir string) bool {
 		return false
 	}
 	for elem := range strings.SplitSeq(dir, "/") {
-		if elem == "testdata" || elem == "vendor" || strings.HasPrefix(elem, ".") || strings.HasPrefix(elem, "_") {
+		if gograph.SkippedDir(elem) {
 			return true
 		}
 	}

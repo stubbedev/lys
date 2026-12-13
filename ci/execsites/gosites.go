@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/ci/internal/gograph"
 )
 
 const dynamic = "dynamic"
@@ -46,10 +48,6 @@ type site[K comparable] struct {
 	key  K
 }
 
-type goPackageGraph map[string]struct {
-	Imports []string `json:"imports"`
-}
-
 // goPackagesPath is the Go package graph the one component of
 // componentsFile that names one names.
 func goPackagesPath(fsys fs.FS) (string, error) {
@@ -78,7 +76,7 @@ func goPackagesPath(fsys fs.FS) (string, error) {
 	return paths[0], nil
 }
 
-func readGoPackages(fsys fs.FS) (string, goPackageGraph, error) {
+func readGoPackages(fsys fs.FS) (string, gograph.Graph, error) {
 	path, err := goPackagesPath(fsys)
 	if err != nil {
 		return "", nil, err
@@ -87,9 +85,9 @@ func readGoPackages(fsys fs.FS) (string, goPackageGraph, error) {
 	if err != nil {
 		return "", nil, fmt.Errorf("read the Go packages: %w", err)
 	}
-	var graph goPackageGraph
-	if err := json.Unmarshal(data, &graph); err != nil {
-		return "", nil, fmt.Errorf("parse %s: %w", path, err)
+	graph, err := gograph.Parse(path, data)
+	if err != nil {
+		return "", nil, err
 	}
 	return path, graph, nil
 }
@@ -98,7 +96,7 @@ type goTree struct {
 	fsys      fs.FS
 	module    string
 	graphPath string
-	graph     goPackageGraph
+	graph     gograph.Graph
 	contexts  []build.Context
 	fset      *token.FileSet
 	packages  map[string]*goPackage

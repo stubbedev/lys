@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"regexp"
 	"strings"
+
+	"github.com/stubbedev/lys/ci/internal/gograph"
 )
 
 var (
@@ -34,7 +36,7 @@ func packagingSites(fsys fs.FS, nix []*nixFile, lys map[string]bool) ([]site[pac
 			return err
 		}
 		if d.IsDir() {
-			if name != "." && skippedDir(d.Name()) {
+			if name != "." && gograph.SkippedDir(d.Name()) {
 				return fs.SkipDir
 			}
 			return nil
@@ -53,10 +55,6 @@ func packagingSites(fsys fs.FS, nix []*nixFile, lys map[string]bool) ([]site[pac
 		return nil, fmt.Errorf("walk the unit files: %w", err)
 	}
 	return sites, nil
-}
-
-func skippedDir(name string) bool {
-	return name == "testdata" || name == "vendor" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
 }
 
 func isUnitFile(name string) bool {

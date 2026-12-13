@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/ci/internal/gograph"
+
 	"github.com/stubbedev/lys/lib/srcroot"
 )
 
@@ -230,15 +232,12 @@ func componentImports(root string, components map[string]Component) (map[string]
 	return graph.componentImports()
 }
 
-type packageGraph map[string]struct {
-	Imports     []string `json:"imports"`
-	TestImports []string `json:"testImports"`
-}
+type packageGraph gograph.Graph
 
 func (g packageGraph) add(path string, data []byte) error {
-	var more packageGraph
-	if err := json.Unmarshal(data, &more); err != nil {
-		return fmt.Errorf("parse %s: %w", path, err)
+	more, err := gograph.Parse(path, data)
+	if err != nil {
+		return err
 	}
 	maps.Copy(g, more)
 	return nil

@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/stubbedev/lys/ci/internal/gograph"
+
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/srcroot"
 )
@@ -70,7 +72,7 @@ func trackedFiles(root string) ([]string, error) {
 	return strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00"), nil
 }
 
-func encode(packages map[string]Package) ([]byte, error) {
+func encode(packages gograph.Graph) ([]byte, error) {
 	data, err := json.MarshalIndent(packages, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("encode the Go packages: %w", err)

@@ -7,11 +7,13 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/stubbedev/lys/ci/internal/gograph"
 )
 
 const testModule = "example.com/m"
 
-func testScan(t *testing.T, files map[string]string) (map[string]Package, error) {
+func testScan(t *testing.T, files map[string]string) (gograph.Graph, error) {
 	t.Helper()
 	fsys := fstest.MapFS{}
 	for name, src := range files {
@@ -20,7 +22,7 @@ func testScan(t *testing.T, files map[string]string) (map[string]Package, error)
 	return scan(fsys, testModule, slices.Sorted(maps.Keys(files)))
 }
 
-func mustScan(t *testing.T, files map[string]string) map[string]Package {
+func mustScan(t *testing.T, files map[string]string) gograph.Graph {
 	t.Helper()
 	packages, err := testScan(t, files)
 	if err != nil {
@@ -39,7 +41,7 @@ func TestAPackageListsItsModuleImportsAndWhatItsTestsAdd(t *testing.T) {
 		"lib/d/d.go":       "package d\n",
 		"README.md":        "not Go\n",
 	})
-	want := map[string]Package{
+	want := gograph.Graph{
 		"lib/a": {Imports: []string{"lib/b", "lib/c"}, External: []string{"fmt"}, TestImports: []string{"lib/d"}, TestExternal: []string{"testing"}},
 		"lib/b": {},
 		"lib/c": {External: []string{"other.org/x"}},
@@ -63,7 +65,7 @@ func TestEmbedsNameTheLiteralPathTheirPatternsStartFrom(t *testing.T) {
 		"p/testdata/golden.png":       "",
 		"p/testdata/inner/ignored.go": "package ignored\nimport \"example.com/m/nowhere\"\n",
 	})
-	want := map[string]Package{"p": {
+	want := gograph.Graph{"p": {
 		External:   []string{"embed"},
 		Embeds:     []string{"p", "p/default.yaml", "p/icons/scalable", "p/quoted dir/x.txt"},
 		TestEmbeds: []string{"p/testdata/golden.png"},
@@ -95,7 +97,7 @@ func TestExternalImportsLeaveOutTheModuleAndCgo(t *testing.T) {
 		"a/a_test.go": "package a\nimport (\n\t\"os\"\n\t\"testing\"\n)\n",
 		"b/b.go":      "package b\nimport \"os\"\n",
 	})
-	want := map[string]Package{
+	want := gograph.Graph{
 		"a": {Imports: []string{"b"}, External: []string{"example.com/mod/x", "os"}, TestExternal: []string{"testing"}},
 		"b": {External: []string{"os"}},
 	}
