@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"slices"
 	"syscall"
 )
 
@@ -473,31 +474,31 @@ func (s *server) bind(caps uint64) error {
 		if caps&capText != 0 {
 			ifaces = append(ifaces, ifText)
 		}
-		if err := s.addDevice(s.seatName+"-keyboard", ifaces, false); err != nil {
+		if err := s.addDevice(s.seatName+"-keyboard", ifaces); err != nil {
 			return err
 		}
 	}
 	absolute := caps&capAbsolute != 0 && len(s.regions) > 0
 	if caps&capPointer != 0 || !absolute && caps&(capButton|capScroll) != 0 {
-		if err := s.addDevice(s.seatName+"-pointer", []string{ifPointer, ifButton, ifScroll}, false); err != nil {
+		if err := s.addDevice(s.seatName+"-pointer", []string{ifPointer, ifButton, ifScroll}); err != nil {
 			return err
 		}
 	}
 	if absolute {
-		if err := s.addDevice(s.seatName+"-absolute", []string{ifAbsolute, ifButton, ifScroll}, true); err != nil {
+		if err := s.addDevice(s.seatName+"-absolute", []string{ifAbsolute, ifButton, ifScroll}); err != nil {
 			return err
 		}
 	}
 	if caps&capTouch != 0 && len(s.regions) > 0 {
-		return s.addDevice(s.seatName+"-touchscreen", []string{ifTouch}, true)
+		return s.addDevice(s.seatName+"-touchscreen", []string{ifTouch})
 	}
 	return nil
 }
 
 // addDevice announces a device with the negotiated ones of ifaces and,
-// for an absolute device, the seat's regions, each after its mapping id
+// for an absolute or touch device, the seat's regions, each after its mapping id
 // when the client's ei_device has region_mapping_id (version 2).
-func (s *server) addDevice(name string, ifaces []string, absolute bool) error {
+func (s *server) addDevice(name string, ifaces []string) error {
 	v, ok := s.negotiated[ifDevice]
 	if !ok {
 		return nil
@@ -508,14 +509,13 @@ func (s *server) addDevice(name string, ifaces []string, absolute bool) error {
 		newMessage(dev.id, 1).str(name),
 		newMessage(dev.id, 2).u32(deviceTypeVirtual),
 	}
-	for _, r := range s.regions {
-		if !absolute {
-			break
+	if slices.ContainsFunc(ifaces, func(iface string) bool { return iface == ifAbsolute || iface == ifTouch }) {
+		for _, r := range s.regions {
+			if r.MappingID != "" && v >= 2 {
+				msgs = append(msgs, newMessage(dev.id, 12).str(r.MappingID))
+			}
+			msgs = append(msgs, newMessage(dev.id, 4).u32(r.X).u32(r.Y).u32(r.Width).u32(r.Height).f32(r.Scale))
 		}
-		if r.MappingID != "" && v >= 2 {
-			msgs = append(msgs, newMessage(dev.id, 12).str(r.MappingID))
-		}
-		msgs = append(msgs, newMessage(dev.id, 4).u32(r.X).u32(r.Y).u32(r.Width).u32(r.Height).f32(r.Scale))
 	}
 	for _, iface := range ifaces {
 		if iv, ok := s.negotiated[iface]; ok {

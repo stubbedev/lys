@@ -221,24 +221,38 @@ func (r *Receiver) live(err error) error {
 	return err
 }
 
-func (r *Receiver) emit(iface string, build func(id uint64) *writer, frame bool) error {
+// emit sends the event build makes to the device with iface.
+func (r *Receiver) emit(iface string, build func(id uint64) *writer) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	_, err := r.sendTo(iface, build)
+	return r.live(err)
+}
+
+// emitFramed is emit with the event in a frame of its own.
+func (r *Receiver) emitFramed(iface string, build func(id uint64) *writer) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	d, err := r.sendTo(iface, build)
+	if err == nil && d != nil {
+		err = r.frameDevice(*d)
+	}
+	return r.live(err)
+}
+
+// sendTo sends the event build makes to the first device with iface, with
+// r.mu held, and returns that device: nil when no device has iface.
+func (r *Receiver) sendTo(iface string, build func(id uint64) *writer) (*device, error) {
 	if !r.emulating {
-		return fmt.Errorf("eis: an %s event outside an emulation", iface)
+		return nil, fmt.Errorf("eis: an %s event outside an emulation", iface)
 	}
-	for _, d := range r.s.devices {
-		id, ok := d.ifaces[iface]
-		if !ok {
-			continue
+	for i := range r.s.devices {
+		d := &r.s.devices[i]
+		if id, ok := d.ifaces[iface]; ok {
+			return d, r.s.send(build(id))
 		}
-		err := r.s.send(build(id))
-		if err == nil && frame {
-			err = r.frameDevice(d)
-		}
-		return r.live(err)
 	}
-	return nil
+	return nil, nil
 }
 
 func (r *Receiver) frameDevice(d device) error {
@@ -252,27 +266,27 @@ func (r *Receiver) frameDevice(d device) error {
 
 // Motion is relative pointer motion in logical pixels.
 func (r *Receiver) Motion(dx, dy float64) error {
-	return r.emit(ifPointer, func(id uint64) *writer { return newMessage(id, 1).f32(float32(dx)).f32(float32(dy)) }, false)
+	return r.emit(ifPointer, func(id uint64) *writer { return newMessage(id, 1).f32(float32(dx)).f32(float32(dy)) })
 }
 
 // Button presses or releases the evdev button code.
 func (r *Receiver) Button(code uint32, pressed bool) error {
-	return r.emit(ifButton, func(id uint64) *writer { return newMessage(id, 1).u32(code).u32(boolArg(pressed)) }, false)
+	return r.emit(ifButton, func(id uint64) *writer { return newMessage(id, 1).u32(code).u32(boolArg(pressed)) })
 }
 
 // Scroll is smooth scrolling in logical pixels.
 func (r *Receiver) Scroll(dx, dy float64) error {
-	return r.emit(ifScroll, func(id uint64) *writer { return newMessage(id, 1).f32(float32(dx)).f32(float32(dy)) }, false)
+	return r.emit(ifScroll, func(id uint64) *writer { return newMessage(id, 1).f32(float32(dx)).f32(float32(dy)) })
 }
 
 // ScrollDiscrete is wheel scrolling in 120ths of a detent.
 func (r *Receiver) ScrollDiscrete(dx, dy int32) error {
-	return r.emit(ifScroll, func(id uint64) *writer { return newMessage(id, 2).i32(dx).i32(dy) }, false)
+	return r.emit(ifScroll, func(id uint64) *writer { return newMessage(id, 2).i32(dx).i32(dy) })
 }
 
 // ScrollStop ends smooth scrolling on the axes set.
 func (r *Receiver) ScrollStop(x, y bool) error {
-	return r.emit(ifScroll, func(id uint64) *writer { return newMessage(id, 3).u32(boolArg(x)).u32(boolArg(y)).u32(0) }, false)
+	return r.emit(ifScroll, func(id uint64) *writer { return newMessage(id, 3).u32(boolArg(x)).u32(boolArg(y)).u32(0) })
 }
 
 // PointerFrame ends a group of pointer events.
@@ -292,7 +306,7 @@ func (r *Receiver) PointerFrame() error {
 
 // Key presses or releases the evdev key code, in a frame of its own.
 func (r *Receiver) Key(code uint32, pressed bool) error {
-	return r.emit(ifKeyboard, func(id uint64) *writer { return newMessage(id, 2).u32(code).u32(boolArg(pressed)) }, true)
+	return r.emitFramed(ifKeyboard, func(id uint64) *writer { return newMessage(id, 2).u32(code).u32(boolArg(pressed)) })
 }
 
 // Modifiers is the keyboard's xkb modifier state and layout group.
@@ -336,7 +350,7 @@ func (r *Receiver) SetKeymap(text string) error {
 	d := r.s.devices[i]
 	r.s.devices = slices.Delete(r.s.devices, i, i+1)
 	ifaces := slices.Sorted(maps.Keys(d.ifaces))
-	err = errors.Join(err, r.removeDevice(d, ifaces), r.s.addDevice(d.name, ifaces, false), r.startNew())
+	err = errors.Join(err, r.removeDevice(d, ifaces), r.s.addDevice(d.name, ifaces), r.startNew())
 	return r.live(err)
 }
 
