@@ -166,7 +166,7 @@ in
     lib.optionalAttrs (options.programs ? lys-wm) {
       programs.lys-wm.clients = lib.mkIf config.programs.lys-wm.enable units;
     }
-    // lib.optionalAttrs (options.services ? lys-mail) {
+    // lib.optionalAttrs (lib.hasAttrByPath ["services" "lys-mail"] options) {
       services.lys-mail.enable = lib.mkIf usesMail (lib.mkDefault true);
     }
     // {
