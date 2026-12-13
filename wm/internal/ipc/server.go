@@ -80,10 +80,10 @@ type Server struct {
 }
 
 func Listen(l *loop.Loop, path string, h Handler, report func(error)) (*Server, error) {
-	return listen(l, path, h, report, ioTimeout)
+	return listen(path, &Server{loop: l, handler: h, report: report, readTimeout: ioTimeout})
 }
 
-func listen(l *loop.Loop, path string, h Handler, report func(error), readTimeout time.Duration) (*Server, error) {
+func listen(path string, s *Server) (*Server, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("ipc: create the socket directory: %w", err)
 	}
@@ -94,15 +94,15 @@ func listen(l *loop.Loop, path string, h Handler, report func(error), readTimeou
 	if err != nil {
 		return nil, fmt.Errorf("ipc: listen: %w", err)
 	}
-	s := newServer(l, ln, h, report, readTimeout)
+	s.listening(ln)
 	s.Start()
 	return s, nil
 }
 
-func newServer(l *loop.Loop, ln *net.UnixListener, h Handler, report func(error), readTimeout time.Duration) *Server {
+func (s *Server) listening(ln *net.UnixListener) *Server {
 	ln.SetUnlinkOnClose(true)
-	s := &Server{loop: l, handler: h, report: report, ln: ln, readTimeout: readTimeout, done: make(chan struct{}), conns: map[*net.UnixConn]struct{}{}, watching: map[*net.UnixConn]struct{}{}}
-	l.BeforeWait(s.publish)
+	s.ln, s.done, s.conns, s.watching = ln, make(chan struct{}), map[*net.UnixConn]struct{}{}, map[*net.UnixConn]struct{}{}
+	s.loop.BeforeWait(s.publish)
 	return s
 }
 
@@ -265,7 +265,7 @@ func Adopt(l *loop.Loop, file *os.File, h Handler, report func(error)) (*Server,
 	if !ok {
 		return nil, errors.Join(fmt.Errorf("ipc: adopted a %T listener", fl), fl.Close())
 	}
-	return newServer(l, ln, h, report, ioTimeout), nil
+	return (&Server{loop: l, handler: h, report: report, readTimeout: ioTimeout}).listening(ln), nil
 }
 
 func (s *Server) Start() {

@@ -110,7 +110,7 @@ func startReading(t *testing.T, readTimeout time.Duration) *rig {
 		t.Fatal(err)
 	}
 	r := &rig{t: t, loop: l, fake: &fake{}, path: filepath.Join(testenv.SocketDir(t), "lys-wm", "wayland-9.sock"), errs: make(chan error, 16)}
-	if r.server, err = listen(l, r.path, r.fake, func(err error) { r.errs <- err }, readTimeout); err != nil {
+	if r.server, err = listen(r.path, &Server{loop: l, handler: r.fake, report: func(err error) { r.errs <- err }, readTimeout: readTimeout}); err != nil {
 		t.Fatal(err)
 	}
 	r.fake.server = r.server
