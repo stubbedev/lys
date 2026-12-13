@@ -310,7 +310,7 @@ func (info *compatInfo) setInterpField(si *interpInfo, l lhs, value expr) error 
 func (info *compatInfo) parseInterpActions(value expr) ([]action, error) {
 	list, isList := value.(exprActionList)
 	if !isList {
-		a, err := info.defaults.parse(info.ctx.Context, info.format, &info.mods, value)
+		a, err := info.defaults.parse(info.ctx.Context, actionScope{info.format, &info.mods}, value)
 		if err != nil {
 			return nil, err
 		}
@@ -321,7 +321,7 @@ func (info *compatInfo) parseInterpActions(value expr) ([]action, error) {
 	}
 	var actions []action
 	for i := range list.actions {
-		a, err := info.defaults.parse(info.ctx.Context, info.format, &info.mods, &list.actions[i])
+		a, err := info.defaults.parse(info.ctx.Context, actionScope{info.format, &info.mods}, &list.actions[i])
 		if err != nil {
 			return nil, err
 		}
@@ -417,7 +417,7 @@ func (info *compatInfo) handleGlobalVar(v varDecl) error {
 		info.mergeLED(&info.defaultLED, &temp, true)
 		return nil
 	case l.elem != "":
-		return info.defaults.setField(info.format, &info.mods, l.elem, l.field, l.index, v.value, v.merge)
+		return info.defaults.setField(actionScope{info.format, &info.mods}, l, v.value, v.merge)
 	}
 	return codedf(codeUnknownDefault, "default defined for unknown field %q", l.field)
 }

@@ -154,6 +154,7 @@ type filterKind struct {
 // filterOf is the filter of action type k, as libxkbcommon's
 // filter_action_funcs table holds them; false for a type without one.
 func filterOf(k actionType) (filterKind, bool) {
+	//exhaustive:enforce
 	switch k {
 	case actModSet:
 		return filterKind{start: (*State).modSetNew, run: (*State).modSetFunc}, true
@@ -167,6 +168,8 @@ func filterOf(k actionType) (filterKind, bool) {
 		return filterKind{start: (*State).groupLatchNew, run: (*State).groupLatchFunc}, true
 	case actGroupLock:
 		return filterKind{start: (*State).groupLockNew, run: (*State).groupLockFunc}, true
+	case actNone, actVoid, actPtrMove, actPtrButton, actPtrLock, actPtrDefault, actTerminate, actSwitchVT,
+		actCtrlSet, actCtrlLock, actLegacy, actPrivate, actInternal:
 	}
 	return filterKind{}, false
 }

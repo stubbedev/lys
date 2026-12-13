@@ -479,7 +479,7 @@ func (info *symbolsInfo) addActions(k *keyInfo, index, value expr) error {
 		l := &g.levels[i]
 		var actions []action
 		for j := range list.actions {
-			a, err := info.defaults.parse(info.ctx.Context, info.keymap.format, &info.mods, &list.actions[j])
+			a, err := info.defaults.parse(info.ctx.Context, actionScope{info.keymap.format, &info.mods}, &list.actions[j])
 			if err != nil {
 				info.ctx.logError(coded(codeInvalidValue, fmt.Errorf("illegal action definition for <%s>: %w", k.name, err)))
 				a = action{typ: actNone}
@@ -641,7 +641,7 @@ func (info *symbolsInfo) handleGlobalVar(v varDecl) error {
 		return nil
 	}
 	if l.elem != "" {
-		return info.defaults.setField(info.keymap.format, &info.mods, l.elem, l.field, l.index, v.value, v.merge)
+		return info.defaults.setField(actionScope{info.keymap.format, &info.mods}, l, v.value, v.merge)
 	}
 	switch strings.ToLower(l.field) {
 	case "name", "groupname":

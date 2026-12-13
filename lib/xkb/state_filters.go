@@ -29,11 +29,14 @@ func (s *State) keyActions(k *flatKey) []action {
 }
 
 func breaksLatch(a *action, flag actionFlags, mask uint32) bool {
+	//exhaustive:enforce
 	switch a.typ {
 	case actNone, actVoid, actPtrButton, actPtrLock, actCtrlSet, actCtrlLock, actSwitchVT, actTerminate:
 		return true
 	case actInternal:
 		return a.flags&flag != 0 && a.mask&mask == mask
+	case actModSet, actModLatch, actModLock, actGroupSet, actGroupLatch, actGroupLock, actPtrMove, actPtrDefault,
+		actLegacy, actPrivate:
 	}
 	return false
 }

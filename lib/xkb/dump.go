@@ -185,6 +185,7 @@ func signPrefix(absolute bool, positive bool) string {
 
 func (d *dumper) actionText(a *action) string {
 	name := actionTypeText(a.typ)
+	//exhaustive:enforce
 	switch a.typ {
 	case actModSet, actModLatch, actModLock:
 		return d.modActionText(name, a)
@@ -216,6 +217,7 @@ func (d *dumper) actionText(a *action) string {
 		return "NoAction()"
 	case actVoid:
 		return d.voidText()
+	case actLegacy, actPrivate, actInternal:
 	}
 	p := a.privData
 	return fmt.Sprintf("%s(type=0x%02x,data[0]=0x%02x,data[1]=0x%02x,data[2]=0x%02x,data[3]=0x%02x,data[4]=0x%02x,data[5]=0x%02x,data[6]=0x%02x)",

@@ -199,17 +199,31 @@ func newActionDefaults() *actionDefaults {
 	return &d
 }
 
-func (d *actionDefaults) setField(format KeymapFormat, mods *modSet, elem, field string, index, value expr, merge mergeMode) error {
-	typ, ok := lookupName(actionTypeNames, elem)
+// actionScope is what an action's fields resolve against: the keymap's
+// text format and its modifiers.
+type actionScope struct {
+	format KeymapFormat
+	mods   *modSet
+}
+
+// fieldArg is one field an action sets: the field, its index (nil for
+// none) and its value.
+type fieldArg struct {
+	field        actionField
+	index, value expr
+}
+
+func (d *actionDefaults) setField(sc actionScope, l lhs, value expr, merge mergeMode) error {
+	typ, ok := lookupName(actionTypeNames, l.elem)
 	if !ok {
-		return codedf(codeUnknownAction, "unknown action %q", elem)
+		return codedf(codeUnknownAction, "unknown action %q", l.elem)
 	}
-	f, ok := lookupName(fieldNames, field)
+	f, ok := lookupName(fieldNames, l.field)
 	if !ok {
-		return codedf(codeActionField, "%q is not a legal action field", field)
+		return codedf(codeActionField, "%q is not a legal action field", l.field)
 	}
 	from := d[typ]
-	if err := setActionField(format, actionType(typ), mods, &from, actionField(f), index, value); err != nil { //nolint:gosec // the table's own values
+	if err := setActionField(sc, actionType(typ), &from, fieldArg{actionField(f), l.index, value}); err != nil { //nolint:gosec // the table's own values
 		return err
 	}
 	if merge != mergeAugment {
@@ -218,7 +232,7 @@ func (d *actionDefaults) setField(format KeymapFormat, mods *modSet, elem, field
 	return nil
 }
 
-func (d *actionDefaults) parse(c *Context, format KeymapFormat, mods *modSet, def expr) (action, error) {
+func (d *actionDefaults) parse(c *Context, sc actionScope, def expr) (action, error) {
 	call, ok := def.(*exprAction)
 	if !ok {
 		return action{}, fmt.Errorf("expected an action definition, found %T", def)
@@ -246,7 +260,7 @@ func (d *actionDefaults) parse(c *Context, format KeymapFormat, mods *modSet, de
 		if !ok {
 			return action{}, codedf(codeActionField, "action %s: unknown field %q", call.name, l.field)
 		}
-		if err := setActionField(format, handler, mods, &a, actionField(f), l.index, value); err != nil { //nolint:gosec // the table's own values
+		if err := setActionField(sc, handler, &a, fieldArg{actionField(f), l.index, value}); err != nil { //nolint:gosec // the table's own values
 			return action{}, fmt.Errorf("action %s: %w", call.name, err)
 		}
 	}
@@ -296,33 +310,36 @@ func setAffect(index, value expr, flags *actionFlags) error {
 	return nil
 }
 
-func setActionField(format KeymapFormat, handler actionType, mods *modSet, a *action, f actionField, index, value expr) error {
+func setActionField(sc actionScope, handler actionType, a *action, arg fieldArg) error {
+	//exhaustive:enforce
 	switch handler {
 	case actNone, actVoid, actTerminate:
 		return errors.New("this action takes no argument")
 	case actModSet, actModLatch, actModLock:
-		return setModsField(format, handler, mods, a, f, index, value)
+		return setModsField(sc, handler, a, arg)
 	case actGroupSet, actGroupLatch, actGroupLock:
-		return setGroupField(format, handler, a, f, index, value)
+		return setGroupField(sc.format, handler, a, arg)
 	case actPtrMove:
-		return setMovePtrField(a, f, index, value)
+		return setMovePtrField(a, arg)
 	case actPtrButton, actPtrLock:
-		return setPtrBtnField(handler, a, f, index, value)
+		return setPtrBtnField(handler, a, arg)
 	case actPtrDefault:
-		return setPtrDfltField(a, f, index, value)
+		return setPtrDfltField(a, arg)
 	case actSwitchVT:
-		return setSwitchField(a, f, index, value)
+		return setSwitchField(a, arg)
 	case actCtrlSet, actCtrlLock:
-		return setCtrlsField(handler, a, f, index, value)
+		return setCtrlsField(handler, a, arg)
 	case actLegacy:
 		return nil
 	case actPrivate:
-		return setPrivateField(a, f, index, value)
+		return setPrivateField(a, arg)
+	case actInternal:
 	}
 	return fmt.Errorf("no handler for action type %d", handler)
 }
 
-func setModsField(format KeymapFormat, handler actionType, mods *modSet, a *action, f actionField, index, value expr) error {
+func setModsField(sc actionScope, handler actionType, a *action, arg fieldArg) error {
+	format, mods, f, index, value := sc.format, sc.mods, arg.field, arg.index, arg.value
 	switch {
 	case f == fieldModifiers:
 		if index != nil {
@@ -362,7 +379,8 @@ func setModsField(format KeymapFormat, handler actionType, mods *modSet, a *acti
 	return codedf(codeActionField, "field %s is not defined for this action", lookupValue(fieldNames, uint32(f)))
 }
 
-func setGroupField(format KeymapFormat, handler actionType, a *action, f actionField, index, value expr) error {
+func setGroupField(format KeymapFormat, handler actionType, a *action, arg fieldArg) error {
+	f, index, value := arg.field, arg.index, arg.value
 	switch {
 	case f == fieldGroup:
 		if index != nil {
@@ -408,7 +426,8 @@ func isSigned(value expr) bool {
 	return ok && (u.op == tokMinus || u.op == tokPlus)
 }
 
-func setMovePtrField(a *action, f actionField, index, value expr) error {
+func setMovePtrField(a *action, arg fieldArg) error {
+	f, index, value := arg.field, arg.index, arg.value
 	switch f {
 	case fieldX, fieldY:
 		if index != nil {
@@ -440,7 +459,8 @@ func setMovePtrField(a *action, f actionField, index, value expr) error {
 	return codedf(codeActionField, "field %s is not defined for this action", lookupValue(fieldNames, uint32(f)))
 }
 
-func setPtrBtnField(handler actionType, a *action, f actionField, index, value expr) error {
+func setPtrBtnField(handler actionType, a *action, arg fieldArg) error {
+	f, index, value := arg.field, arg.index, arg.value
 	switch {
 	case f == fieldButton:
 		if index != nil {
@@ -474,7 +494,8 @@ func setPtrBtnField(handler actionType, a *action, f actionField, index, value e
 	return codedf(codeActionField, "field %s is not defined for this action", lookupValue(fieldNames, uint32(f)))
 }
 
-func setPtrDfltField(a *action, f actionField, index, value expr) error {
+func setPtrDfltField(a *action, arg fieldArg) error {
+	f, index, value := arg.field, arg.index, arg.value
 	switch f {
 	case fieldAffect:
 		if index != nil {
@@ -509,7 +530,8 @@ func setPtrDfltField(a *action, f actionField, index, value expr) error {
 	return codedf(codeActionField, "field %s is not defined for this action", lookupValue(fieldNames, uint32(f)))
 }
 
-func setSwitchField(a *action, f actionField, index, value expr) error {
+func setSwitchField(a *action, arg fieldArg) error {
+	f, index, value := arg.field, arg.index, arg.value
 	switch f {
 	case fieldScreen:
 		if index != nil {
@@ -540,7 +562,8 @@ func setSwitchField(a *action, f actionField, index, value expr) error {
 	return codedf(codeActionField, "field %s is not defined for this action", lookupValue(fieldNames, uint32(f)))
 }
 
-func setCtrlsField(handler actionType, a *action, f actionField, index, value expr) error {
+func setCtrlsField(handler actionType, a *action, arg fieldArg) error {
+	f, index, value := arg.field, arg.index, arg.value
 	switch {
 	case f == fieldControls:
 		if index != nil {
@@ -558,7 +581,8 @@ func setCtrlsField(handler actionType, a *action, f actionField, index, value ex
 	return codedf(codeActionField, "field %s is not defined for this action", lookupValue(fieldNames, uint32(f)))
 }
 
-func setPrivateField(a *action, f actionField, index, value expr) error {
+func setPrivateField(a *action, arg fieldArg) error {
+	f, index, value := arg.field, arg.index, arg.value
 	switch f {
 	case fieldType:
 		if index != nil {
