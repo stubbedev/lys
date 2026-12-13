@@ -268,7 +268,7 @@ func (v *VT) Write(b []byte) (int, error) {
 // terminal settings, then closes it, which also ends a blocked Read. Only
 // the first Restore or Leave acts.
 func (v *VT) Restore() error {
-	return v.release(true)
+	return v.release(v.restoreDisplayMode)
 }
 
 // Leave gives the keyboard and terminal settings back but keeps graphics
@@ -276,10 +276,17 @@ func (v *VT) Restore() error {
 // leaves on screen, and closes the VT. Only the first Restore or Leave
 // acts.
 func (v *VT) Leave() error {
-	return v.release(false)
+	return v.release(func() error { return nil })
 }
 
-func (v *VT) release(mode bool) error {
+func (v *VT) restoreDisplayMode() error {
+	if err := v.t.SetMode(v.mode); err != nil {
+		return v.fail(fmt.Sprintf("restore display mode %d", v.mode), err)
+	}
+	return nil
+}
+
+func (v *VT) release(displayMode func() error) error {
 	if v.restored {
 		return nil
 	}
@@ -291,10 +298,8 @@ func (v *VT) release(mode bool) error {
 	if err := v.t.SetKeyboardMode(v.kbMode); err != nil {
 		errs = append(errs, v.fail(fmt.Sprintf("restore keyboard mode %d", v.kbMode), err))
 	}
-	if mode {
-		if err := v.t.SetMode(v.mode); err != nil {
-			errs = append(errs, v.fail(fmt.Sprintf("restore display mode %d", v.mode), err))
-		}
+	if err := displayMode(); err != nil {
+		errs = append(errs, err)
 	}
 	if err := v.t.Close(); err != nil {
 		errs = append(errs, v.fail("close", err))
