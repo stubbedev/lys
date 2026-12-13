@@ -1472,6 +1472,7 @@
       "desktop/fswatch",
       "desktop/mime",
       "desktop/portal/permissions",
+      "desktop/spawn",
       "lib/fileuri",
       "lib/i18n",
       "lib/xdg"
@@ -1983,6 +1984,7 @@
     "testImports": [
       "desktop/opener",
       "desktop/service/network/openconnect/openconnecttest",
+      "desktop/spawn",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
       "lib/logind/logindtest",
@@ -2018,6 +2020,7 @@
       "desktop/desktopentry",
       "desktop/opener",
       "desktop/service/network/secrets",
+      "desktop/spawn",
       "lib/fileuri",
       "lib/third_party/godbus",
       "lib/xdg"
@@ -2867,7 +2870,6 @@
       "lib/xdg",
       "lib/xkb",
       "ui/anim",
-      "ui/anim/animtest",
       "ui/app",
       "ui/widget"
     ],
@@ -9425,6 +9427,7 @@
     ],
     "external": [
       "context",
+      "errors",
       "fmt",
       "os"
     ]
@@ -11726,7 +11729,6 @@
       "lib/waittest",
       "secrets/secretstest",
       "settings/internal/wmtest",
-      "ui/anim/animtest",
       "ui/transfer"
     ],
     "testExternal": [
@@ -11937,6 +11939,7 @@
       "desktop/service/pulse",
       "desktop/settingspage",
       "desktop/shlex",
+      "desktop/spawn",
       "lib/buildinfo",
       "lib/capture",
       "lib/dbusx",
@@ -12677,6 +12680,7 @@
       "desktop/portal/permissions",
       "desktop/service/lyswm",
       "desktop/settingspage",
+      "desktop/spawn",
       "desktop/styling",
       "desktop/terminal",
       "desktop/useraccount",
@@ -13292,7 +13296,6 @@
       "desktop/imagedecode/helped",
       "desktop/launchermatch",
       "desktop/mime",
-      "desktop/opener",
       "desktop/shlex",
       "desktop/spawn",
       "desktop/terminal",
@@ -13323,6 +13326,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "desktop/opener",
       "desktop/opener/openertest",
       "desktop/thumbnail/thumbnailtest",
       "lib/dbustest",
@@ -13422,6 +13426,7 @@
       "desktop/service/niri",
       "desktop/service/sway",
       "desktop/shlex",
+      "desktop/spawn",
       "desktop/terminal",
       "lib/i18n",
       "lib/intconv",
@@ -13495,6 +13500,7 @@
       "desktop/service/clipboard",
       "desktop/settingspage",
       "desktop/shlex",
+      "desktop/spawn",
       "lib/atomicfile",
       "lib/i18n",
       "lib/intconv",
@@ -13628,7 +13634,6 @@
       "desktop/i18n",
       "desktop/icons",
       "desktop/jinja",
-      "desktop/spawn",
       "lib/dbusx",
       "lib/intconv",
       "lib/logutil",
@@ -13652,6 +13657,8 @@
     "testImports": [
       "desktop/i18n/locales/shell",
       "lib/dbustest",
+      "lib/fdnotify",
+      "lib/logtest",
       "lib/testhome",
       "lib/waittest"
     ],
@@ -14146,6 +14153,7 @@
   },
   "shell/service/sysinfo": {
     "imports": [
+      "lib/intconv",
       "lib/procstat"
     ],
     "external": [
@@ -14883,6 +14891,7 @@
       "desktop/shell/preview",
       "desktop/shell/reveal",
       "desktop/shell/widgets",
+      "desktop/spawn",
       "desktop/styling",
       "desktop/thumbnail",
       "lib/render",
@@ -15013,6 +15022,7 @@
       "desktop/config",
       "desktop/opener",
       "desktop/shell/notifyview",
+      "desktop/spawn",
       "lib/fileuri",
       "shell/internal/appicons",
       "shell/service/launcher",
@@ -15088,6 +15098,7 @@
       "desktop/shell/notifyview",
       "desktop/shell/reveal",
       "desktop/shell/widgets",
+      "desktop/spawn",
       "desktop/styling",
       "lib/render",
       "shell/service/notifications",
@@ -15165,8 +15176,7 @@
       "shell/internal/apptest",
       "shell/internal/keytest",
       "shell/shell/dialogsurface/surfacetest",
-      "ui/anim",
-      "ui/anim/animtest"
+      "ui/anim"
     ],
     "testExternal": [
       "bytes",
@@ -15421,6 +15431,7 @@
     ],
     "testImports": [
       "desktop/i18n/locales/shell",
+      "desktop/spawn",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
       "lib/testhome",
@@ -15569,8 +15580,7 @@
       "desktop/imagedecode/imagedecodetest",
       "lib/exif",
       "lib/logtest",
-      "lib/waittest",
-      "ui/anim/animtest"
+      "lib/waittest"
     ],
     "testExternal": [
       "bytes",
@@ -15949,8 +15959,7 @@
   "ui/anim": {
     "imports": [
       "lib/motion",
-      "lib/third_party/gomath",
-      "ui/internal/animclock"
+      "lib/third_party/gomath"
     ],
     "external": [
       "math",
@@ -15968,22 +15977,6 @@
       "path/filepath",
       "strings",
       "testing"
-    ]
-  },
-  "ui/anim/animtest": {
-    "imports": [
-      "ui/internal/animclock"
-    ],
-    "external": [
-      "sync/atomic",
-      "testing",
-      "time"
-    ],
-    "testImports": [
-      "ui/anim"
-    ],
-    "testExternal": [
-      "fmt"
     ]
   },
   "ui/app": {
@@ -16700,7 +16693,6 @@
       "regexp",
       "slices",
       "strings",
-      "sync",
       "unicode",
       "unicode/utf8"
     ],
@@ -16716,7 +16708,6 @@
   },
   "ui/internal/animclock": {
     "external": [
-      "sync/atomic",
       "time"
     ],
     "testExternal": [
@@ -16797,8 +16788,7 @@
       "lib/render",
       "lib/third_party/wayland/wl",
       "lib/third_party/wayland/wlclient",
-      "lib/wlr",
-      "ui/internal/animclock"
+      "lib/wlr"
     ],
     "external": [
       "errors",
@@ -17120,7 +17110,6 @@
       "lib/third_party/wayland/xdg",
       "lib/wlr",
       "ui/anim",
-      "ui/internal/animclock",
       "ui/internal/blursync",
       "ui/internal/buffer",
       "ui/internal/framepace",
@@ -17155,7 +17144,6 @@
       "lib/debug",
       "lib/third_party/wayland/wl",
       "lib/wlr",
-      "ui/internal/animclock",
       "ui/internal/framepace",
       "ui/internal/wlsession"
     ],
@@ -17295,9 +17283,6 @@
     "external": [
       "sync",
       "time"
-    ],
-    "testImports": [
-      "ui/internal/animclock"
     ],
     "testExternal": [
       "fmt",
@@ -17511,7 +17496,6 @@
       "lib/third_party/gomath",
       "lib/xdg",
       "ui/anim",
-      "ui/internal/animclock",
       "ui/internal/worker"
     ],
     "external": [
@@ -17649,7 +17633,6 @@
       "lib/xdg",
       "lib/xkb",
       "ui/anim",
-      "ui/internal/animclock",
       "ui/internal/imgcache",
       "ui/internal/style",
       "ui/internal/surfx",
@@ -17699,8 +17682,7 @@
       "lib/media/demux",
       "lib/testbuild",
       "lib/testhome",
-      "lib/waittest",
-      "ui/anim/animtest"
+      "lib/waittest"
     ],
     "testExternal": [
       "context",
@@ -17781,6 +17763,7 @@
       "desktop/shell/apptheme",
       "desktop/shell/preview",
       "desktop/shell/widgets",
+      "desktop/spawn",
       "desktop/styling",
       "desktop/thumbnail",
       "lib/exif",
