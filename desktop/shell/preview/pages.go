@@ -336,23 +336,40 @@ func (p *pages) draw(page int) {
 	t := p.tile(page)
 	p.drawing = page
 	_, known := p.read[page]
-	gen, client, width, links := p.gen, p.doc.client, p.width, p.openURI != nil
+	gen, client, width, reach := p.gen, p.doc.client, p.width, p.reach()
 	p.spawn(func() {
 		img, err := client.Render(t)
 		var r *pageRead
 		if img != nil && !known {
-			read := readPage(client, page, links)
+			read := readPage(client, page, reach)
 			r = &read
 		}
-		p.invoke(func() { p.landed(gen, width, page, img, err, r) })
+		p.invoke(func() { p.landed(drawnPage{gen: gen, width: width, page: page, img: img, err: err, read: r}) })
 	})
 }
 
-// readPage reads page's text and links through client, the links out
-// of the document only when there is a way to follow them (out). What
-// cannot be read is logged and left out: the page still shows.
-func readPage(client *dochelper.Client, page int, out bool) pageRead {
-	return pageRead{text: readPageText(client, page), links: readPageLinks(client, page, out)}
+// linkReach is which of a page's links are kept: those within the
+// document (to its pages and the files it carries), or every one.
+type linkReach uint8
+
+const (
+	linksWithin linkReach = iota
+	linksAnywhere
+)
+
+// reach is the links p keeps: every one when it can open what lies
+// outside the document, else those within it.
+func (p *pages) reach() linkReach {
+	if p.openURI != nil {
+		return linksAnywhere
+	}
+	return linksWithin
+}
+
+// readPage reads page's text and the links reach keeps through client.
+// What cannot be read is logged and left out: the page still shows.
+func readPage(client *dochelper.Client, page int, reach linkReach) pageRead {
+	return pageRead{text: readPageText(client, page), links: readPageLinks(client, page, reach)}
 }
 
 // readPageText reads page's text through client, none when it cannot be
@@ -365,15 +382,14 @@ func readPageText(client *dochelper.Client, page int) pagetext.Page {
 	return pagetext.New(text)
 }
 
-// readPageLinks reads page's links through client, those out of the
-// document only when out (those to its pages and the files it carries
-// always), none when they cannot be read, which is logged.
-func readPageLinks(client *dochelper.Client, page int, out bool) []dochelper.Link {
+// readPageLinks reads the links of page that reach keeps through
+// client, none when they cannot be read, which is logged.
+func readPageLinks(client *dochelper.Client, page int, reach linkReach) []dochelper.Link {
 	links, err := client.Links(page)
 	if err != nil {
 		log.Printf("preview: reading the links of page %d: %v", page+1, err)
 	}
-	if out {
+	if reach == linksAnywhere {
 		return links
 	}
 	kept := links[:0]
@@ -455,10 +471,21 @@ func (p *pages) deviceScale() float64 {
 	return float64(num) / float64(denom)
 }
 
-// landed shows page drawn as img for the document shown at width,
-// unless another shows or the pages were laid out again since, and
-// keeps what was read off it.
-func (p *pages) landed(gen uint64, width, page int, img *image.RGBA, err error, r *pageRead) {
+// drawnPage is a page the helper drew: of the document shown as gen, at
+// width, as img or failing with err, and what was read off it (nil when
+// it was read before).
+type drawnPage struct {
+	gen         uint64
+	width, page int
+	img         *image.RGBA
+	err         error
+	read        *pageRead
+}
+
+// landed shows d's page, unless another document shows or the pages
+// were laid out again since, and keeps what was read off it.
+func (p *pages) landed(d drawnPage) {
+	gen, width, page, img, err, r := d.gen, d.width, d.page, d.img, d.err, d.read
 	if gen != p.gen {
 		return
 	}

@@ -26,9 +26,9 @@ type shownModel struct {
 // size is the drawing's, not the model's, so the detail line leaves it
 // out; a model past what the helper draws is ModelTooLarge.
 func loadModel(ctx context.Context, src Sources, path string, info Info, view dochelper.ModelView) Content {
-	c := loadHelped(ctx, src, path, info, exif.TopLeft, func(maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
+	c := loadHelped(ctx, src, helped{path: path, info: info, orient: exif.TopLeft, decode: func(maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
 		return src.Thumbnails.ModelPicture(ctx, path, view, maxPixels, alloc)
-	})
+	}})
 	c.picture.size = image.Point{}
 	if c.failure == TooLarge {
 		c.failure = ModelTooLarge

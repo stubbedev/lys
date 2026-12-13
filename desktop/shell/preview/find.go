@@ -153,7 +153,7 @@ func (f *finder) next(dir int) bool {
 		}
 	}
 	seq := f.seq.Add(1)
-	gen, client, pages, query, out := p.gen, p.doc.client, p.Pages(), f.query, p.openURI != nil
+	gen, client, pages, query, reach := p.gen, p.doc.client, p.Pages(), f.query, p.reach()
 	f.status.SetText(i18n.T("preview-find-searching"))
 	p.spawn(func() {
 		for i := 1; i <= pages; i++ {
@@ -165,7 +165,7 @@ func (f *finder) next(dir int) bool {
 			if len(text.Find(query)) == 0 {
 				continue
 			}
-			r := pageRead{text: text, links: readPageLinks(client, page, out)}
+			r := pageRead{text: text, links: readPageLinks(client, page, reach)}
 			p.invoke(func() { f.found(gen, seq, page, dir, &r) })
 			return
 		}

@@ -76,9 +76,9 @@ func (m *markdownPictures) load(destination string) (image.Image, image.Point) {
 	if err != nil {
 		return nil, image.Point{}
 	}
-	c := m.pics.hold(m.ctx, Info{Type: anyPicture}, path, need, func() exif.Orientation { return imagedecode.Orientation(path) }, func() (imagedecode.Decoded, error) {
+	c := m.pics.hold(m.ctx, decoding{info: Info{Type: anyPicture}, name: path, need: need, orient: func() exif.Orientation { return imagedecode.Orientation(path) }, decode: func() (imagedecode.Decoded, error) {
 		return imagedecode.OpenOffHeap(&m.pics.mem, path)
-	})
+	}})
 	if c.renderer != Image || c.picture.img == nil {
 		return nil, image.Point{}
 	}
@@ -131,22 +131,23 @@ func loadPicture(ctx context.Context, p *Pictures, path string, fit image.Point,
 		return failed(info, Unreadable, err)
 	}
 	if animated {
-		return p.hold(ctx, info, path, need+info.Size, orient, func() (imagedecode.Decoded, error) {
+		return p.hold(ctx, decoding{info: info, name: path, need: need + info.Size, orient: orient, decode: func() (imagedecode.Decoded, error) {
 			data, err := os.ReadFile(path) //nolint:gosec // the file being previewed
 			if err != nil {
 				return imagedecode.Decoded{}, err
 			}
 			return decodeAnimation(data)
-		})
+		}})
 	}
 	if need, err = imagedecode.DecodeBytes(path); err != nil {
 		return failed(info, Undecodable, err)
 	}
 	full := func() (imagedecode.Decoded, error) { return imagedecode.OpenOffHeap(&p.mem, path) }
-	if c, ok := p.holdStandIn(ctx, info, path, need, fit, orient, full); ok {
+	d := decoding{info: info, name: path, need: need, orient: orient, decode: full}
+	if c, ok := p.holdStandIn(ctx, d, fit); ok {
 		return c
 	}
-	return p.hold(ctx, info, path, need, orient, full)
+	return p.hold(ctx, d)
 }
 
 // loadConfined is the picture at path of a type decoded only in
@@ -156,16 +157,27 @@ func loadPicture(ctx context.Context, p *Pictures, path string, fit image.Point,
 // into a raster off the Go heap once the budget holds its bytes. Without
 // a thumbnailer, or a helper, it does not decode.
 func loadConfined(ctx context.Context, src Sources, path string, info Info, orient exif.Orientation) Content {
-	return loadHelped(ctx, src, path, info, orient, func(maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
+	return loadHelped(ctx, src, helped{path: path, info: info, orient: orient, decode: func(maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error) {
 		return src.Thumbnails.Picture(ctx, path, maxPixels, alloc)
-	})
+	}})
 }
 
-// loadHelped is the picture at path as decode has the helper make it, of
-// at most as many pixels as the budget holds, into a raster off the Go
-// heap once the budget holds its bytes, shown as orient says. Without a
-// thumbnailer to run the helper it does not decode.
-func loadHelped(ctx context.Context, src Sources, path string, info Info, orient exif.Orientation, decode func(maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error)) Content {
+// helped is a picture the helper makes: the file at path, what the view
+// says of it, how it is turned, and the decode that has the helper make
+// it, of at most maxPixels pixels, into the raster alloc makes.
+type helped struct {
+	path   string
+	info   Info
+	orient exif.Orientation
+	decode func(maxPixels int, alloc func(w, h int) (*image.RGBA, error)) (*image.RGBA, error)
+}
+
+// loadHelped is pic as the helper makes it, of at most as many pixels
+// as the budget holds, into a raster off the Go heap once the budget
+// holds its bytes, turned as pic says. Without a thumbnailer to run the
+// helper it does not decode.
+func loadHelped(ctx context.Context, src Sources, pic helped) Content {
+	path, info, orient, decode := pic.path, pic.info, pic.orient, pic.decode
 	if src.Thumbnails == nil {
 		return failed(info, Undecodable, fmt.Errorf("preview: %s is decoded by %s, which nothing runs here", path, dochelper.Program))
 	}
@@ -205,13 +217,14 @@ func loadHelped(ctx context.Context, src Sources, path string, info Info, orient
 	return Content{info: info, renderer: Image, picture: picture{img: img, orient: orient, size: image.Pt(w, h), free: free}}
 }
 
-// holdStandIn shows the picture at path first as a quick downscaled
-// decode (imagedecode.OpenStandIn) for a view fitting it into fit,
-// full decoding the picture itself once the stand-in shows; the budget
-// holds both. false when the picture has no quicker decode, or its
-// stand-in failed, and hold decodes it whole.
-func (p *Pictures) holdStandIn(ctx context.Context, info Info, name string, need int64, fit image.Point, orient func() exif.Orientation, full func() (imagedecode.Decoded, error)) (Content, bool) {
-	need += need / 4
+// holdStandIn shows the picture d names, a file, first as a quick
+// downscaled decode (imagedecode.OpenStandIn) for a view fitting it
+// into fit, d's decode decoding the picture itself once the stand-in
+// shows; the budget holds both. false when the picture has no quicker
+// decode, or its stand-in failed, and hold decodes it whole.
+func (p *Pictures) holdStandIn(ctx context.Context, d decoding, fit image.Point) (Content, bool) {
+	info, name, orient, full := d.info, d.name, d.orient, d.decode
+	need := d.need + d.need/4
 	if need > p.budget.Total() {
 		return Content{}, false
 	}
@@ -247,11 +260,11 @@ func loadMemory(ctx context.Context, src Sources, m Memory, page int) Content {
 		return failed(Info{Type: anyPicture}, Unreadable, fmt.Errorf("preview: reading the picture %q: %w", m.Name, err))
 	}
 	info := Info{Type: anyPicture, Size: int64(len(data))}
-	r := bytes.NewReader(data)
+	b := pictureBytes{name: m.Name, r: bytes.NewReader(data), size: info.Size}
 	if page > 0 {
-		return counted(loadPage(ctx, src, m.Name, r, info.Size, info, page), m.Name, r, info.Size)
+		return b.counted(b.loadPage(ctx, src, info, page))
 	}
-	return counted(loadWholeMemory(ctx, src, m.Name, data, info), m.Name, r, info.Size)
+	return b.counted(loadWholeMemory(ctx, src, m.Name, data, info))
 }
 
 // loadWholeMemory decodes the picture data holds, named name, whole, as
@@ -271,14 +284,14 @@ func loadWholeMemory(ctx context.Context, src Sources, name string, data []byte,
 		return failed(info, Undecodable, fmt.Errorf("preview: the picture %q: %w", name, err))
 	}
 	if animated {
-		return src.Pictures.hold(ctx, info, name, animation, orient, func() (imagedecode.Decoded, error) {
+		return src.Pictures.hold(ctx, decoding{info: info, name: name, need: animation, orient: orient, decode: func() (imagedecode.Decoded, error) {
 			return decodeAnimation(data)
-		})
+		}})
 	}
-	c := src.Pictures.hold(ctx, info, name, need, orient, func() (imagedecode.Decoded, error) {
+	c := src.Pictures.hold(ctx, decoding{info: info, name: name, need: need, orient: orient, decode: func() (imagedecode.Decoded, error) {
 		img, err := imagedecode.Decode(data)
 		return imagedecode.Decoded{Image: img}, err
-	})
+	}})
 	if errors.Is(c.err, imagedecode.ErrNeedsHelper) {
 		return loadWrittenConfined(ctx, src, bytes.NewReader(data), info, orient())
 	}
@@ -329,11 +342,23 @@ func decodeAnimation(data []byte) (imagedecode.Decoded, error) {
 	return imagedecode.Decoded{Image: img}, err
 }
 
-// hold decodes the picture name names once the need bytes its decode
-// takes are free in the budget, and shows it as orient says. A picture
-// past the whole budget is TooLarge, and one that does not decode
-// Undecodable; either holds nothing.
-func (p *Pictures) hold(ctx context.Context, info Info, name string, need int64, orient func() exif.Orientation, decode func() (imagedecode.Decoded, error)) Content {
+// decoding is one picture to decode within the budget: what the view
+// says of it, the name it goes by in messages, the bytes its decode
+// takes, how its file says it is turned, and the decode.
+type decoding struct {
+	info   Info
+	name   string
+	need   int64
+	orient func() exif.Orientation
+	decode func() (imagedecode.Decoded, error)
+}
+
+// hold decodes d once the bytes its decode takes are free in the
+// budget, and shows it turned as its file says. A picture past the
+// whole budget is TooLarge, and one that does not decode Undecodable;
+// either holds nothing.
+func (p *Pictures) hold(ctx context.Context, d decoding) Content {
+	info, name, need, orient, decode := d.info, d.name, d.need, d.orient, d.decode
 	if need > p.budget.Total() {
 		return failed(info, TooLarge, fmt.Errorf("preview: %s decodes to %d bytes, past the %d the budget holds", name, need, p.budget.Total()))
 	}

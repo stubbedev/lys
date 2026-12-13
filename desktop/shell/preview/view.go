@@ -688,7 +688,7 @@ func (v *View) apply(c Content) {
 	}
 	if c.docErr != nil {
 		log.Print(c.docErr)
-		v.message.SetText(pagesMessage(c.docErr, RendererFor(v.cfg.MIME, c.info.Type) == Font))
+		v.message.SetText(failureMessagesOf(RendererFor(v.cfg.MIME, c.info.Type)).say(c.docErr))
 		v.visual.Append(v.message, false)
 	}
 	v.setDetail(detail(name, c))
@@ -812,13 +812,17 @@ var (
 	}, failed: "preview-font-failed"}
 )
 
-// pagesMessage is what a view says of a document whose pages, or a font
-// whose specimen, do not show, for err.
-func pagesMessage(err error, font bool) string {
-	said := documentMessages
-	if font {
-		said = fontMessages
+// failureMessagesOf is what a view says of what r shows when its pages,
+// or a font's specimen, do not show.
+func failureMessagesOf(r Renderer) failureMessages {
+	if r == Font {
+		return fontMessages
 	}
+	return documentMessages
+}
+
+// say is the message for err.
+func (said failureMessages) say(err error) string {
 	for _, m := range said.by {
 		if errors.Is(err, m.err) {
 			return i18n.T(m.id)

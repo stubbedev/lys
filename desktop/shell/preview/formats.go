@@ -72,13 +72,13 @@ func loadSVG(ctx context.Context, p *Pictures, req Request, info Info) (Content,
 	}
 	scale := min(float64(req.Fit.X)/float64(w), float64(req.Fit.Y)/float64(h))
 	box := image.Pt(max(1, int(math.Round(float64(w)*scale))), max(1, int(math.Round(float64(h)*scale))))
-	c := p.hold(ctx, info, req.Path, int64(box.X)*int64(box.Y)*4, func() exif.Orientation { return exif.TopLeft }, func() (imagedecode.Decoded, error) {
+	c := p.hold(ctx, decoding{info: info, name: req.Path, need: int64(box.X) * int64(box.Y) * 4, orient: func() exif.Orientation { return exif.TopLeft }, decode: func() (imagedecode.Decoded, error) {
 		drawn, err := icons.DecodeImage(data, req.Path, box.X, box.Y, render.StrokeRegular)
 		if err != nil {
 			return imagedecode.Decoded{}, err
 		}
 		return imagedecode.Decoded{Image: drawn.Image()}, nil
-	})
+	}})
 	if c.renderer == Failed && c.failure == Undecodable {
 		return Content{}, false
 	}
