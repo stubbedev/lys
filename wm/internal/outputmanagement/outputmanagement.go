@@ -45,9 +45,16 @@ type HeadConfig struct {
 	AdaptiveSync *bool
 }
 
+type Commit uint8
+
+const (
+	Test Commit = iota
+	Apply
+)
+
 type Controller interface {
 	Heads() []Head
-	Configure(heads []HeadConfig, apply bool) error
+	Configure(heads []HeadConfig, commit Commit) error
 }
 
 var ErrRefused = errors.New("outputmanagement: refused")
@@ -355,18 +362,18 @@ func (cfg *configuration) DisableHead(obj *swom.ZwlrOutputConfigurationV1, head 
 }
 
 func (cfg *configuration) Apply(obj *swom.ZwlrOutputConfigurationV1) error {
-	return cfg.finish(obj, true)
+	return cfg.finish(obj, Apply)
 }
 
 func (cfg *configuration) Test(obj *swom.ZwlrOutputConfigurationV1) error {
-	return cfg.finish(obj, false)
+	return cfg.finish(obj, Test)
 }
 
 func (*configuration) Destroy(*swom.ZwlrOutputConfigurationV1) error {
 	return nil
 }
 
-func (cfg *configuration) finish(obj *swom.ZwlrOutputConfigurationV1, apply bool) error {
+func (cfg *configuration) finish(obj *swom.ZwlrOutputConfigurationV1, commit Commit) error {
 	if cfg.used {
 		return obj.ProtocolError(swom.ZwlrOutputConfigurationV1ErrorAlreadyUsed, "the configuration was already applied or tested")
 	}
@@ -381,7 +388,7 @@ func (cfg *configuration) finish(obj *swom.ZwlrOutputConfigurationV1, apply bool
 		}
 	}
 	m.configuring = true
-	err := cfg.configure(apply)
+	err := cfg.configure(commit)
 	m.configuring = false
 	send := cfg.res.SendSucceeded
 	if err != nil {
@@ -398,7 +405,7 @@ func (cfg *configuration) finish(obj *swom.ZwlrOutputConfigurationV1, apply bool
 	return errors.Join(sent, m.Changed())
 }
 
-func (cfg *configuration) configure(apply bool) error {
+func (cfg *configuration) configure(commit Commit) error {
 	heads := make([]HeadConfig, 0, len(cfg.heads))
 	for _, ch := range cfg.heads {
 		if len(ch.unsupported) > 0 {
@@ -406,7 +413,7 @@ func (cfg *configuration) configure(apply bool) error {
 		}
 		heads = append(heads, HeadConfig{Output: ch.head.out, Enabled: ch.enabled, Mode: ch.mode, Position: ch.position, Scale: ch.scale, Transform: ch.transform, AdaptiveSync: ch.adaptive})
 	}
-	return cfg.b.m.ctl.Configure(heads, apply)
+	return cfg.b.m.ctl.Configure(heads, commit)
 }
 
 func (ch *configHead) once(obj *swom.ZwlrOutputConfigurationHeadV1, set bool, what string) error {

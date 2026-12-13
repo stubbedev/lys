@@ -223,7 +223,7 @@ func TestALayerStaysOnItsOutputWhenTheOutputMoves(t *testing.T) {
 			return b.RemoveOutput(b.Outputs()[0])
 		}},
 		{"a configuration placing it", func(b *headless.Backend, c *compositor.Compositor) error {
-			return c.Configure([]outputmanagement.HeadConfig{{Output: b.Outputs()[1], Enabled: true, Position: &moved}}, true)
+			return c.Configure([]outputmanagement.HeadConfig{{Output: b.Outputs()[1], Enabled: true, Position: &moved}}, outputmanagement.Apply)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

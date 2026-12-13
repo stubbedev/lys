@@ -538,7 +538,7 @@ func (c *Compositor) Heads() []outputmanagement.Head {
 	return heads
 }
 
-func (c *Compositor) Configure(heads []outputmanagement.HeadConfig, apply bool) error {
+func (c *Compositor) Configure(heads []outputmanagement.HeadConfig, commit outputmanagement.Commit) error {
 	overrides := maps.Clone(c.outputOverrides)
 	if overrides == nil {
 		overrides = map[string]OutputRule{}
@@ -580,7 +580,7 @@ func (c *Compositor) Configure(heads []outputmanagement.HeadConfig, apply bool) 
 	if !lit {
 		return fmt.Errorf("%w: a configuration that turns off every output would leave nothing on screen", outputmanagement.ErrRefused)
 	}
-	if !apply {
+	if commit == outputmanagement.Test {
 		return nil
 	}
 	previous := c.outputOverrides
