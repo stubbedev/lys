@@ -123,7 +123,7 @@ func start(t *testing.T) *env {
 	wg.Go(func() { e.tracker.Run(ctx) })
 	served := make(chan error, 1)
 	go func() {
-		served <- polkit.Serve(ctx, system, polkit.Registration{Subject: subject, Locale: "C"}, agent{}, e.tracker.Refresh)
+		served <- polkit.Serve(ctx, system, polkit.Registration{Subject: subject, Locale: "C", Agent: agent{}, Changed: e.tracker.Refresh})
 	}()
 	t.Cleanup(func() {
 		cancel()

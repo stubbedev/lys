@@ -39,7 +39,8 @@ func serve(t *testing.T, conn *dbus.Conn, r polkit.Registration) served {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	s := served{cancel: cancel, done: make(chan error, 1)}
-	go func() { s.done <- polkit.Serve(ctx, conn, r, agent{}, func() {}) }()
+	r.Agent, r.Changed = agent{}, func() {}
+	go func() { s.done <- polkit.Serve(ctx, conn, r) }()
 	t.Cleanup(cancel)
 	return s
 }
@@ -127,7 +128,7 @@ func TestServeRefusedForASecondAgent(t *testing.T) {
 	auth.Preregister(subject)
 	auth.Serve(t, bus.Conn(t))
 
-	err := polkit.Serve(t.Context(), bus.Conn(t), polkit.Registration{Subject: subject, Locale: "C"}, agent{}, func() {})
+	err := polkit.Serve(t.Context(), bus.Conn(t), polkit.Registration{Subject: subject, Locale: "C", Agent: agent{}, Changed: func() {}})
 	var derr dbus.Error
 	if !errors.As(err, &derr) || derr.Name != libpolkit.ErrFailed || !strings.Contains(err.Error(), polkittest.AlreadyExists) {
 		t.Fatalf("Serve = %v, want polkit's %q", err, polkittest.AlreadyExists)
@@ -205,7 +206,7 @@ func TestServeReportsRegistrationsAndChanges(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
-		done <- polkit.Serve(ctx, conn, polkit.Registration{Subject: libpolkit.UnixSession{ID: "c2"}, Locale: "C"}, agent{}, func() { changes <- struct{}{} })
+		done <- polkit.Serve(ctx, conn, polkit.Registration{Subject: libpolkit.UnixSession{ID: "c2"}, Locale: "C", Agent: agent{}, Changed: func() { changes <- struct{}{} }})
 	}()
 	next(t, first)
 	waittest.For(t, changes, "a change reported after the registration")

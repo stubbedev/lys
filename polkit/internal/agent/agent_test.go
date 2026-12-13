@@ -155,7 +155,7 @@ func start(t *testing.T, s setup) *env {
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
 	go func() {
-		served <- polkit.Serve(ctx, agentConn, polkit.Registration{Subject: libpolkit.UnixSession{ID: "c2"}, Locale: "C"}, a, changed)
+		served <- polkit.Serve(ctx, agentConn, polkit.Registration{Subject: libpolkit.UnixSession{ID: "c2"}, Locale: "C", Agent: a, Changed: changed})
 	}()
 	t.Cleanup(func() {
 		cancel()

@@ -155,9 +155,9 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	r := polkit.Registration{Subject: subject, Locale: polkit.Locale(os.Getenv)}
-	actions := polkit.NewActions(system, r.Locale)
-	temporary := polkit.NewTemporary(system, r.Subject)
+	messages := polkit.Locale(os.Getenv)
+	actions := polkit.NewActions(system, messages)
+	temporary := polkit.NewTemporary(system, subject)
 	server, release, err := retained.Serve(session, temporary)
 	if err != nil {
 		return err
@@ -180,10 +180,10 @@ func run(ctx context.Context) error {
 		Authorized:  track.Refresh,
 	})
 	defer a.Close()
-	return polkit.Serve(ctx, system, r, a, func() {
+	return polkit.Serve(ctx, system, polkit.Registration{Subject: subject, Locale: messages, Agent: a, Changed: func() {
 		actions.Forget()
 		track.Refresh()
-	})
+	}})
 }
 
 const revokeTimeout = 15 * time.Second

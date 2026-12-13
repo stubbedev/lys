@@ -51,10 +51,14 @@ func Locale(getenv func(string) string) string {
 	return posixLocale
 }
 
-// Registration is what an agent registers with polkitd.
+// Registration is an agent registered with polkitd for Subject, its
+// messages in Locale; Changed runs after each registration and on each
+// of the Authority's Changed signals.
 type Registration struct {
 	Subject libpolkit.Subject
 	Locale  string
+	Agent   Agent
+	Changed func()
 }
 
 type Agent interface {
@@ -62,16 +66,15 @@ type Agent interface {
 	CancelAuthentication(cookie string) *dbus.Error
 }
 
-// Serve exports agent at AgentPath and registers it for
+// Serve exports r.Agent at AgentPath and registers it for
 // r.Subject, again each time org.freedesktop.PolicyKit1 gains a new
 // owner, until ctx ends; then it unregisters. A registration is not
 // cut short by the end of ctx, so an agent told to stop while
 // registering still unregisters what polkitd registered. Any refusal,
 // such as another agent already registered for the subject, ends Serve
-// with polkitd's error. changed runs on Serve's goroutine after each
-// registration and on each of the Authority's Changed signals.
-func Serve(ctx context.Context, conn *dbus.Conn, r Registration, agent Agent, changed func()) (err error) {
-	unexport, err := dbusx.Export(conn, AgentPath, dbusx.Interface{Name: libpolkit.AgentInterface, Methods: agent})
+// with polkitd's error. r.Changed runs on Serve's goroutine.
+func Serve(ctx context.Context, conn *dbus.Conn, r Registration) (err error) {
+	unexport, err := dbusx.Export(conn, AgentPath, dbusx.Interface{Name: libpolkit.AgentInterface, Methods: r.Agent})
 	if err != nil {
 		return fmt.Errorf("export polkit agent at %s: %w", AgentPath, err)
 	}
@@ -121,7 +124,7 @@ func Serve(ctx context.Context, conn *dbus.Conn, r Registration, agent Agent, ch
 	if err != nil {
 		return err
 	}
-	changed()
+	r.Changed()
 	for {
 		select {
 		case <-ctx.Done():
@@ -132,7 +135,7 @@ func Serve(ctx context.Context, conn *dbus.Conn, r Registration, agent Agent, ch
 			return fmt.Errorf("watch %s: %w", libpolkit.BusName, err)
 		case e := <-events:
 			if !e.appeared {
-				changed()
+				r.Changed()
 				continue
 			}
 			if e.announced <= registered {
@@ -141,7 +144,7 @@ func Serve(ctx context.Context, conn *dbus.Conn, r Registration, agent Agent, ch
 			if registered, err = authority.RegisterAuthenticationAgent(calls, r.Subject, r.Locale, AgentPath); err != nil {
 				return err
 			}
-			changed()
+			r.Changed()
 		}
 	}
 }
