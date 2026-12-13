@@ -199,7 +199,7 @@ func switchNamed(t *testing.T, root widget.Widget, name string) *widget.Switch {
 }
 
 func TestEachDateControlIsOneInteractiveCallAndARefusalRevertsIt(t *testing.T) {
-	h := host{root: t.TempDir()}
+	h := host{root: t.TempDir(), files: osFiles{}}
 	put(t, h.path("usr/share/zoneinfo", tzdb.ZoneTableName), "DK\t+5540+01235\tEurope/Copenhagen\n")
 	put(t, h.path("usr/share/zoneinfo", tzdb.CountryTableName), "DK\tDenmark\n")
 	bus := dbustest.Start(t)
@@ -338,7 +338,7 @@ func TestTheFormatsWriteLocaleConfAndChangeThePreview(t *testing.T) {
 	config := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", config)
 	put(t, filepath.Join(config, "locale.conf"), "# mine\nLC_NUMERIC=en_US.UTF-8\n")
-	h := host{root: t.TempDir()}
+	h := host{root: t.TempDir(), files: osFiles{}}
 	put(t, h.path("usr/share/kbd/keymaps/i386/qwerty/dk.map.gz"), "")
 	put(t, h.path("usr/share/kbd/keymaps/i386/qwerty/us.map.gz"), "")
 	k, l := systemKit(t, bus)
@@ -504,7 +504,7 @@ func TestWithoutAHomeTheFormatsSayWhyAndTouchNoRelativeLocaleConf(t *testing.T) 
 			t.Fatalf("the format %s is offered with no locale.conf to write it to", dd.AccessibleName())
 		}
 	}
-	if left := entries(cwd); len(left) != 0 {
+	if left, _ := os.ReadDir(cwd); len(left) != 0 {
 		t.Fatalf("the page left %s in the working directory", left[0].Name())
 	}
 }

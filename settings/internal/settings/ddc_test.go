@@ -24,10 +24,10 @@ func TestI2CAccessCountsTheBusesThisUserMayOpen(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := (host{root: root}).i2cAccess(); got != (i2cAccess{buses: 2, usable: 1}) {
+	if got := (host{root: root, files: osFiles{}}).i2cAccess(); got != (i2cAccess{buses: 2, usable: 1}) {
 		t.Errorf("access %+v, want 2 buses with 1 usable", got)
 	}
-	if got := (host{root: t.TempDir()}).i2cAccess(); got != (i2cAccess{}) {
+	if got := (host{root: t.TempDir(), files: osFiles{}}).i2cAccess(); got != (i2cAccess{}) {
 		t.Errorf("a system without /dev/i2c-* reads %+v", got)
 	}
 }

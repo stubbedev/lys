@@ -50,7 +50,8 @@ func Run(page, setting string) error {
 		// The running window was raised in this launch's stead.
 		return nil
 	}
-	installed := installedParts()
+	system := osHost()
+	installed := system.installedParts()
 	svc, err := config.Open(os.Getenv)
 	if err != nil {
 		return fmt.Errorf("cannot load config: %w", err)
@@ -73,7 +74,6 @@ func Run(page, setting string) error {
 		log.Printf("settings: monospace font: %v", err)
 		mono = face
 	}
-	system := osHost()
 	k := &kit{
 		face: app.FontFallback(face), mono: app.FontFallback(mono), monoVariants: app.FontVariants(mono),
 		store: store{svc}, invoke: application.Invoke, parts: installed,

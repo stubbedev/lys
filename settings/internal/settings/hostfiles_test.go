@@ -32,6 +32,8 @@ func (f *memFiles) Stat(name string) (fs.FileInfo, error) { return f.m.Stat(f.ke
 
 func (f *memFiles) Lstat(name string) (fs.FileInfo, error) { return f.m.Lstat(f.key(name)) }
 
+func (f *memFiles) Readlink(name string) (string, error) { return f.m.ReadLink(f.key(name)) }
+
 func (f *memFiles) MkdirAll(name string, perm fs.FileMode) error {
 	for dir := f.key(name); dir != "." && dir != ""; dir = path.Dir(dir) {
 		if file, ok := f.m[dir]; ok && !file.Mode.IsDir() {

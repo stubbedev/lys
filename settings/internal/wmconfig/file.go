@@ -23,7 +23,8 @@ import (
 )
 
 const (
-	compositor = "lys-wm"
+	// Program is lys-wm, which checks every change.
+	Program = "lys-wm"
 	// Control is the program that speaks to the running lys-wm.
 	Control    = "lys-wmctl"
 	notRunning = 3
@@ -31,13 +32,6 @@ const (
 	// A file edited by hand between the read and the write is read again.
 	maxAttempts = 3
 )
-
-// Installed reports whether lys-wm is on the path. Without it nothing can check
-// a change, so there is nothing to offer.
-func Installed() bool {
-	_, err := exec.LookPath(compositor)
-	return err == nil
-}
 
 // ToolError is a program that failed: what it was asked, and what it said.
 type ToolError struct {
@@ -124,7 +118,7 @@ type File struct {
 
 // Open names the files lys-wm reads under this environment.
 func Open(getenv func(string) string, run Runner) (*File, error) {
-	dir, ok := xdg.Env(getenv).ConfigDir(compositor)
+	dir, ok := xdg.Env(getenv).ConfigDir(Program)
 	if !ok {
 		return nil, errors.New("wmconfig: neither XDG_CONFIG_HOME nor HOME is an absolute path")
 	}
@@ -144,7 +138,7 @@ func (f *File) tool(argv ...string) ([]byte, error) {
 
 // BuiltIn is the config lys-wm runs without a config file.
 func (f *File) BuiltIn() ([]byte, error) {
-	out, err := f.tool(compositor, "--default-config")
+	out, err := f.tool(Program, "--default-config")
 	if err != nil {
 		return nil, fmt.Errorf("wmconfig: ask lys-wm for its built-in config: %w", err)
 	}
@@ -153,7 +147,7 @@ func (f *File) BuiltIn() ([]byte, error) {
 
 // Schema is the installed lys-wm's description of its config.
 func (f *File) Schema() (*Schema, error) {
-	out, err := f.tool(compositor, "--config-schema")
+	out, err := f.tool(Program, "--config-schema")
 	if err != nil {
 		return nil, fmt.Errorf("wmconfig: ask lys-wm for its config schema: %w", err)
 	}
@@ -390,7 +384,7 @@ func (f *File) check(t target, data []byte) error {
 	if err = errors.Join(err, tmp.Close()); err != nil {
 		return fmt.Errorf("wmconfig: write %s: %w", tmp.Name(), err)
 	}
-	argv := []string{compositor, "--check-config", "--runtime", tmp.Name()}
+	argv := []string{Program, "--check-config", "--runtime", tmp.Name()}
 	if _, err := os.Stat(f.path); err == nil {
 		argv = append(argv, "--config", f.path)
 	}

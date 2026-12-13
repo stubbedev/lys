@@ -15,6 +15,7 @@ type hostFiles interface {
 	ReadDir(path string) ([]fs.DirEntry, error)
 	Stat(path string) (fs.FileInfo, error)
 	Lstat(path string) (fs.FileInfo, error)
+	Readlink(path string) (string, error)
 	MkdirAll(path string, perm fs.FileMode) error
 	WriteFile(path string, data []byte, perm fs.FileMode) error
 	Remove(path string) error
@@ -31,6 +32,8 @@ func (osFiles) ReadDir(path string) ([]fs.DirEntry, error) { return os.ReadDir(p
 func (osFiles) Stat(path string) (fs.FileInfo, error) { return os.Stat(path) }
 
 func (osFiles) Lstat(path string) (fs.FileInfo, error) { return os.Lstat(path) }
+
+func (osFiles) Readlink(path string) (string, error) { return os.Readlink(path) }
 
 func (osFiles) MkdirAll(path string, perm fs.FileMode) error { return os.MkdirAll(path, perm) }
 

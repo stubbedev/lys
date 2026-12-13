@@ -12,7 +12,6 @@ import (
 	"image/png"
 	"io/fs"
 	"log"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +21,6 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 	"github.com/stubbedev/lys/desktop/useraccount"
-	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/pam"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -298,8 +296,7 @@ type accountsOpened struct {
 	userErr error
 }
 
-func readSelf(db accounts.Database) (accounts.Account, error) {
-	uid := intconv.Must[uint32](os.Getuid())
+func readSelf(db accounts.Database, uid uint32) (accounts.Account, error) {
 	self, ok := db.ByUID(uid)
 	if !ok {
 		return accounts.Account{}, fmt.Errorf("uid %d is in no entry of %s", uid, useraccount.PasswdPath)
@@ -313,7 +310,7 @@ func (p *usersPanel) load() {
 		o.conn, o.connErr = p.k.systemBus()
 		db, err := p.k.readAccounts()
 		if err == nil {
-			o.self, err = readSelf(db)
+			o.self, err = readSelf(db, p.k.host.uid)
 		}
 		if err != nil {
 			o.err = err

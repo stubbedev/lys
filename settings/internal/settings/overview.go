@@ -101,7 +101,7 @@ func accountStatus(_ context.Context, k *kit) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	self, err := readSelf(db)
+	self, err := readSelf(db, k.host.uid)
 	if err != nil {
 		return "", err
 	}

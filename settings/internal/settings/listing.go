@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"bufio"
 	"cmp"
 	"errors"
 	"io/fs"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/glibclocale"
+	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -37,10 +37,11 @@ type host struct {
 	locales  glibclocale.Source
 	files    hostFiles
 	lookPath func(program string) (string, error)
+	uid      uint32
 }
 
 func osHost() host {
-	return host{root: "/", env: xdg.OS, locales: glibclocale.System(xdg.OS), files: osFiles{}, lookPath: exec.LookPath}
+	return host{root: "/", env: xdg.OS, locales: glibclocale.System(xdg.OS), files: osFiles{}, lookPath: exec.LookPath, uid: intconv.Must[uint32](os.Getuid())}
 }
 
 var errNoConfigHome = errors.New("neither XDG_CONFIG_HOME nor HOME is an absolute path")
@@ -64,16 +65,16 @@ func sortedChoices(out []choice) []choice {
 	return slices.CompactFunc(out, func(a, b choice) bool { return a.value == b.value && a.group == b.group })
 }
 
-func readTrimmed(path string) string {
-	data, err := os.ReadFile(path) //nolint:gosec // a system file the listing names
+func (h host) readTrimmed(path string) string {
+	data, err := h.files.ReadFile(path)
 	if err != nil {
 		return ""
 	}
 	return strings.TrimSpace(string(data))
 }
 
-func entries(dir string) []fs.DirEntry {
-	out, err := os.ReadDir(dir)
+func (h host) entries(dir string) []fs.DirEntry {
+	out, err := h.files.ReadDir(dir)
 	if err != nil {
 		return nil
 	}
@@ -82,12 +83,12 @@ func entries(dir string) []fs.DirEntry {
 
 func (h host) outputs() []choice {
 	var out []choice
-	for _, e := range entries(h.path("sys", "class", "drm")) {
+	for _, e := range h.entries(h.path("sys", "class", "drm")) {
 		card, connector, ok := strings.Cut(e.Name(), "-")
 		if !ok || !strings.HasPrefix(card, "card") {
 			continue
 		}
-		if readTrimmed(h.path("sys", "class", "drm", e.Name(), "status")) == "connected" {
+		if h.readTrimmed(h.path("sys", "class", "drm", e.Name(), "status")) == "connected" {
 			out = append(out, choice{value: connector, label: connector})
 		}
 	}
@@ -96,13 +97,13 @@ func (h host) outputs() []choice {
 
 func (h host) drmDevices() []choice {
 	var out []choice
-	for _, e := range entries(h.path("dev", "dri")) {
+	for _, e := range h.entries(h.path("dev", "dri")) {
 		name := e.Name()
 		if !strings.HasPrefix(name, "card") {
 			continue
 		}
 		label := name
-		if driver, err := os.Readlink(h.path("sys", "class", "drm", name, "device", "driver")); err == nil {
+		if driver, err := h.files.Readlink(h.path("sys", "class", "drm", name, "device", "driver")); err == nil {
 			label = name + " (" + filepath.Base(driver) + ")"
 		}
 		out = append(out, choice{value: name, label: label})
@@ -112,11 +113,11 @@ func (h host) drmDevices() []choice {
 
 func (h host) interfaces() []choice {
 	var out []choice
-	for _, e := range entries(h.path("sys", "class", "net")) {
+	for _, e := range h.entries(h.path("sys", "class", "net")) {
 		if e.Name() == "lo" {
 			continue
 		}
-		state := readTrimmed(h.path("sys", "class", "net", e.Name(), "operstate"))
+		state := h.readTrimmed(h.path("sys", "class", "net", e.Name(), "operstate"))
 		out = append(out, choice{value: e.Name(), label: e.Name(), group: interfaceState(state)})
 	}
 	return sortedChoices(out)
@@ -144,16 +145,16 @@ func sensorReading(label, millidegrees string) string {
 func (h host) sensors() []choice {
 	var out []choice
 	base := h.path("sys", "class", "hwmon")
-	for _, chip := range entries(base) {
+	for _, chip := range h.entries(base) {
 		dir := filepath.Join(base, chip.Name())
-		name := readTrimmed(filepath.Join(dir, "name"))
-		for _, e := range entries(dir) {
+		name := h.readTrimmed(filepath.Join(dir, "name"))
+		for _, e := range h.entries(dir) {
 			sensor, ok := strings.CutSuffix(e.Name(), "_input")
 			if !ok || !strings.HasPrefix(sensor, "temp") {
 				continue
 			}
-			label := cmp.Or(readTrimmed(filepath.Join(dir, sensor+"_label")), sensor)
-			out = append(out, choice{value: label, label: sensorReading(label, readTrimmed(filepath.Join(dir, e.Name()))), group: name})
+			label := cmp.Or(h.readTrimmed(filepath.Join(dir, sensor+"_label")), sensor)
+			out = append(out, choice{value: label, label: sensorReading(label, h.readTrimmed(filepath.Join(dir, e.Name()))), group: name})
 		}
 	}
 	return sortedChoices(out)
@@ -161,7 +162,7 @@ func (h host) sensors() []choice {
 
 func (h host) pamServices() []choice {
 	var out []choice
-	for _, e := range entries(h.path("etc", "pam.d")) {
+	for _, e := range h.entries(h.path("etc", "pam.d")) {
 		if !e.IsDir() {
 			out = append(out, choice{value: e.Name(), label: e.Name()})
 		}
@@ -169,16 +170,14 @@ func (h host) pamServices() []choice {
 	return sortedChoices(out)
 }
 
-func iniValue(path, section, key string) string {
-	f, err := os.Open(path) //nolint:gosec // an index.theme or desktop entry the listing found
+func (h host) iniValue(path, section, key string) string {
+	data, err := h.files.ReadFile(path)
 	if err != nil {
 		return ""
 	}
-	defer func() { _ = f.Close() }()
 	in := false
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
+	for line := range strings.Lines(string(data)) {
+		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "[") {
 			in = line == "["+section+"]"
 			continue
@@ -193,35 +192,37 @@ func iniValue(path, section, key string) string {
 func (h host) themes(holds func(theme, index string) bool) []choice {
 	var out []choice
 	for _, dir := range xcursor.SearchPath(h.env) {
-		for _, e := range entries(dir) {
+		for _, e := range h.entries(dir) {
 			theme := filepath.Join(dir, e.Name())
 			index := filepath.Join(theme, "index.theme")
 			if !holds(theme, index) {
 				continue
 			}
-			label := cmp.Or(iniValue(index, "Icon Theme", "Name"), e.Name())
+			label := cmp.Or(h.iniValue(index, "Icon Theme", "Name"), e.Name())
 			out = append(out, choice{value: e.Name(), label: label})
 		}
 	}
 	return sortedChoices(out)
 }
 
-func (h host) iconThemes() []choice { return h.themes(holdsIcons) }
+func (h host) iconThemes() []choice { return h.themes(h.holdsIcons) }
 
-func (h host) cursorThemes() []choice { return h.themes(holdsCursors) }
+func (h host) cursorThemes() []choice { return h.themes(h.holdsCursors) }
 
-func holdsIcons(_, index string) bool { return iniValue(index, "Icon Theme", "Directories") != "" }
+func (h host) holdsIcons(_, index string) bool {
+	return h.iniValue(index, "Icon Theme", "Directories") != ""
+}
 
-func holdsCursors(theme, _ string) bool {
-	info, err := os.Stat(filepath.Join(theme, "cursors"))
+func (h host) holdsCursors(theme, _ string) bool {
+	info, err := h.files.Stat(filepath.Join(theme, "cursors"))
 	return err == nil && info.IsDir()
 }
 
 func (h host) programs() []choice {
 	var out []choice
 	for _, dir := range filepath.SplitList(h.env("PATH")) {
-		for _, e := range entries(dir) {
-			info, err := os.Stat(filepath.Join(dir, e.Name()))
+		for _, e := range h.entries(dir) {
+			info, err := h.files.Stat(filepath.Join(dir, e.Name()))
 			if err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0 {
 				out = append(out, choice{value: e.Name(), label: e.Name()})
 			}
@@ -233,19 +234,19 @@ func (h host) programs() []choice {
 const monitorCategory = "Monitor"
 
 func (h host) appsIn(category string) []choice {
-	return h.apps(func(entry string) bool { return slices.Contains(desktopEntryCategories(entry), category) })
+	return h.apps(func(entry string) bool { return slices.Contains(h.desktopEntryCategories(entry), category) })
 }
 
 // systemMonitors are the apps showing the system's load that open a
 // window: one run in a terminal cannot open from a click on the bar.
 func (h host) systemMonitors() []choice {
 	return h.apps(func(entry string) bool {
-		return slices.Contains(desktopEntryCategories(entry), monitorCategory) && iniValue(entry, "Desktop Entry", "Terminal") != "true"
+		return slices.Contains(h.desktopEntryCategories(entry), monitorCategory) && h.iniValue(entry, "Desktop Entry", "Terminal") != "true"
 	})
 }
 
-func desktopEntryCategories(entry string) []string {
-	return strings.Split(iniValue(entry, "Desktop Entry", "Categories"), ";")
+func (h host) desktopEntryCategories(entry string) []string {
+	return strings.Split(h.iniValue(entry, "Desktop Entry", "Categories"), ";")
 }
 
 // apps are the installed desktop entries keep keeps, by the program
@@ -254,7 +255,7 @@ func (h host) apps(keep func(entry string) bool) []choice {
 	var out []choice
 	for _, data := range h.env.DataSearchPath() {
 		dir := filepath.Join(data, "applications")
-		for _, e := range entries(dir) {
+		for _, e := range h.entries(dir) {
 			if !strings.HasSuffix(e.Name(), ".desktop") {
 				continue
 			}
@@ -262,11 +263,11 @@ func (h host) apps(keep func(entry string) bool) []choice {
 			if !keep(entry) {
 				continue
 			}
-			program, ok := execProgram(iniValue(entry, "Desktop Entry", "Exec"))
+			program, ok := execProgram(h.iniValue(entry, "Desktop Entry", "Exec"))
 			if !ok {
 				continue
 			}
-			out = append(out, choice{value: program, label: cmp.Or(iniValue(entry, "Desktop Entry", "Name"), program)})
+			out = append(out, choice{value: program, label: cmp.Or(h.iniValue(entry, "Desktop Entry", "Name"), program)})
 		}
 	}
 	return sortedChoices(out)
@@ -342,7 +343,7 @@ func (h host) xkb() xkbLists {
 	var out xkbLists
 	seen := map[string]bool{}
 	for _, dir := range xkb.NewContext(h.env, xkb.OSFiles{}).IncludePaths() {
-		for _, e := range entries(filepath.Join(dir, "rules")) {
+		for _, e := range h.entries(filepath.Join(dir, "rules")) {
 			name, ok := strings.CutSuffix(e.Name(), ".xml")
 			if ok && !strings.HasSuffix(name, ".extras") && !seen[name] {
 				seen[name] = true
@@ -381,8 +382,8 @@ func (h host) soundNames() []choice {
 	var out []choice
 	for _, data := range h.env.DataSearchPath() {
 		themes := filepath.Join(data, "sounds")
-		for _, theme := range entries(themes) {
-			for _, e := range entries(filepath.Join(themes, theme.Name(), "stereo")) {
+		for _, theme := range h.entries(themes) {
+			for _, e := range h.entries(filepath.Join(themes, theme.Name(), "stereo")) {
 				ext := filepath.Ext(e.Name())
 				if slices.Contains(soundExtensions, ext) {
 					name := strings.TrimSuffix(e.Name(), ext)

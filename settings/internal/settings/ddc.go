@@ -19,7 +19,7 @@ type i2cAccess struct{ buses, usable int }
 
 func (h host) i2cAccess() i2cAccess {
 	var a i2cAccess
-	for _, e := range entries(h.path("dev")) {
+	for _, e := range h.entries(h.path("dev")) {
 		if !strings.HasPrefix(e.Name(), "i2c-") {
 			continue
 		}

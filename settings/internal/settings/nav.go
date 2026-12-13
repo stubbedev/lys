@@ -3,7 +3,6 @@ package settings
 import (
 	"fmt"
 	"log"
-	"os/exec"
 	"slices"
 	"strings"
 
@@ -41,12 +40,12 @@ func (s navSection) tileIcon() string {
 // holds).
 type parts struct{ shell, wm, treeman bool }
 
-func installedParts() parts {
-	return parts{shell: onPath(identity.Name), wm: wmconfig.Installed(), treeman: onPath(treemanBinary)}
+func (h host) installedParts() parts {
+	return parts{shell: h.onPath(identity.Name), wm: h.onPath(wmconfig.Program), treeman: h.onPath(treemanBinary)}
 }
 
-func onPath(program string) bool {
-	_, err := exec.LookPath(program)
+func (h host) onPath(program string) bool {
+	_, err := h.lookPath(program)
 	return err == nil
 }
 
@@ -275,7 +274,7 @@ func pages(cfg *config.Config, installed parts) []settingspage.Page {
 
 // ListedPages is the page list for a launcher, without a session and without
 // touching the config: which pages exist does not depend on it.
-func ListedPages() []settingspage.Page { return pages(config.Defaults(), installedParts()) }
+func ListedPages() []settingspage.Page { return pages(config.Defaults(), osHost().installedParts()) }
 
 type launch struct {
 	page, setting string
@@ -297,7 +296,9 @@ func flagValue(args []string, flag string) string {
 	return ""
 }
 
-func CheckSetting(page, path string) error { return checkSetting(installedParts(), page, path) }
+func CheckSetting(page, path string) error {
+	return checkSetting(osHost().installedParts(), page, path)
+}
 
 func checkSetting(installed parts, page, path string) error {
 	hit, ok := findSetting(settingIndex(layout(config.Defaults(), installed)), path)

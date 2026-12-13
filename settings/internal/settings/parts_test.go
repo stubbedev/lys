@@ -1,14 +1,15 @@
 package settings
 
 import (
-	"path/filepath"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
-	"github.com/stubbedev/lys/lib/fdtest"
+
+	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
 
 func pageIDs(installed parts) []string {
@@ -101,14 +102,23 @@ func TestSearchAndSettingLinksFollowTheInstalledParts(t *testing.T) {
 }
 
 func TestTheInstalledPartsAreWhatThePathHolds(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("PATH", dir)
-	if got := installedParts(); got != (parts{}) {
+	on := map[string]bool{}
+	h := host{lookPath: func(program string) (string, error) {
+		if on[program] {
+			return "/bin/" + program, nil
+		}
+		return "", exec.ErrNotFound
+	}}
+	if got := h.installedParts(); got != (parts{}) {
 		t.Fatalf("an empty PATH: %+v", got)
 	}
-	fdtest.WriteExecutable(t, filepath.Join(dir, identity.Name), []byte("#!/bin/sh\n"))
-	if got := installedParts(); got != (parts{shell: true}) {
+	on[identity.Name] = true
+	if got := h.installedParts(); got != (parts{shell: true}) {
 		t.Fatalf("lys-shell on the PATH: %+v", got)
+	}
+	on[wmconfig.Program], on[treemanBinary] = true, true
+	if got := h.installedParts(); got != (parts{shell: true, wm: true, treeman: true}) {
+		t.Fatalf("every part on the PATH: %+v", got)
 	}
 }
 
