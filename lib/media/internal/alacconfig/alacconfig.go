@@ -22,8 +22,9 @@ const (
 	// MaxChannels is the most channels a stream carries.
 	MaxChannels = 8
 	// MaxFrameLength bounds the samples of a channel a packet holds:
-	// encoders write 4096.
-	MaxFrameLength = 1 << 16
+	// encoders write 4096, and the bound leaves room for the longest
+	// run of zeros the coding holds with samples on both sides of it.
+	MaxFrameLength = 1 << 17
 	// atomHeaderSize is the frma atom whole, or the header of the alac
 	// atom: its size, type and version.
 	atomHeaderSize = 12

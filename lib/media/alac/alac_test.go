@@ -1,6 +1,7 @@
 package alac
 
 import (
+	"encoding/binary"
 	"errors"
 	"math"
 	"math/rand/v2"
@@ -122,6 +123,36 @@ func TestDecodesEveryCodingBitForBit(t *testing.T) {
 	}
 }
 
+// The longest run of zeros the coding holds, followed by more samples,
+// ends with its bias reset: the zero after it is a value of its own and
+// the samples after that decode as coded; and a value of 0xffff after a
+// run, biased past the history's clamp, adapts the history unclamped,
+// where one past 0xffff clamps it.
+func TestTheCodingsEdgesDecodeBitForBit(t *testing.T) {
+	order0 := alactest.Coding{DenShift: 9, PBFactor: 4}
+	run := make([]int32, 1+maxZeroRun+3)
+	run[len(run)-2], run[len(run)-1] = 300, -7
+	clamp := []int32{0, 0, 0, 1 << 15, 9, -12, 0, 0, 1 << 15, 5, -3, 77, 0, 0, 0, 1 << 15, -1 << 15, 40}
+	for _, c := range []struct {
+		name    string
+		stream  alactest.Stream
+		samples []int32
+	}{
+		{"a run of 65535 and more", alactest.Stream{FrameLength: len(run), BitDepth: 16, Channels: 1, SampleRate: 8000}, run},
+		{"the history's clamp", alactest.Stream{FrameLength: len(clamp), BitDepth: 24, Channels: 1, SampleRate: 8000}, clamp},
+	} {
+		d := newDecoder(t, c.stream)
+		n, err := d.decode(encode(t, c.stream, order0, c.samples))
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := d.out[:n]; !slices.Equal(got, c.samples) {
+			i := firstDifference(got, c.samples)
+			t.Errorf("%s: sample %d is %d, want %d", c.name, i, got[i], c.samples[i])
+		}
+	}
+}
+
 func firstDifference(a, b []int32) int {
 	for i := range min(len(a), len(b)) {
 		if a[i] != b[i] {
@@ -231,7 +262,7 @@ func TestCookies(t *testing.T) {
 		"no channels":           patched(9, 0),
 		"9 channels":            patched(9, 9),
 		"frames of 0":           patched(0, 0, 0, 0, 0),
-		"frames past the bound": patched(0, 0, 1, 0, 1),
+		"frames past the bound": patched(0, binary.BigEndian.AppendUint32(nil, alacconfig.MaxFrameLength+1)...),
 		"a Rice limit of 0":     patched(8, 0),
 		"no rate":               patched(20, 0, 0, 0, 0),
 	} {
