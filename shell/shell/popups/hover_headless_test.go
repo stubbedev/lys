@@ -16,6 +16,7 @@ import (
 
 	"github.com/stubbedev/lys/shell/internal/apptest"
 	"github.com/stubbedev/lys/shell/internal/notifytest"
+	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 const headlessSettleFrames = 90
@@ -47,7 +48,7 @@ func openHeadlessStack(t *testing.T, position config.ScreenPosition) *headlessSt
 	apptest.On(a, func() struct{} {
 		h.p = New(Deps{App: a, Notifications: svc, Config: cfg, Font: testFont(t), Sheet: sheet, Outputs: func() []*app.Output { return a.Session().Outputs() }, Spawner: spawn.New(), Now: time.Now})
 		for i := range 3 {
-			svc.Notify("mail", 0, "", "Mail "+strconv.Itoa(i), "body of mail "+strconv.Itoa(i), []string{"default", "Open"}, -1)
+			svc.Receive(notifications.Request{AppName: "mail", Summary: "Mail " + strconv.Itoa(i), Body: "body of mail " + strconv.Itoa(i), Actions: []string{"default", "Open"}, ExpireTimeout: -1})
 		}
 		h.p.sync()
 		h.st = h.p.stacks[0]

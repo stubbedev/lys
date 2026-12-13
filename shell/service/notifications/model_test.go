@@ -148,11 +148,11 @@ func TestCacheImageRejectsUnsupported(t *testing.T) {
 
 func TestReplacesIDOnlyForTheOwner(t *testing.T) {
 	s := newTestService(t)
-	id := s.Notify("mail", 0, "", "First", "", nil, 0)
-	if again := s.Notify("mail", id, "", "Second", "", nil, 0); again != id {
+	id := s.Receive(Request{AppName: "mail", Summary: "First"})
+	if again := s.Receive(Request{AppName: "mail", ReplacesID: id, Summary: "Second"}); again != id {
 		t.Fatalf("owner replace = %d, want %d", again, id)
 	}
-	other := s.Notify("chat", id, "", "Hijack", "", nil, 0)
+	other := s.Receive(Request{AppName: "chat", ReplacesID: id, Summary: "Hijack"})
 	if other == id {
 		t.Fatal("another app replaced an id it does not own")
 	}
@@ -160,19 +160,19 @@ func TestReplacesIDOnlyForTheOwner(t *testing.T) {
 		t.Errorf("count = %d, want the replaced mail plus the chat", got)
 	}
 	// An unknown replaces_id is a fresh id too.
-	if fresh := s.Notify("mail", 999, "", "x", "", nil, 0); fresh == 999 {
+	if fresh := s.Receive(Request{AppName: "mail", ReplacesID: 999, Summary: "x"}); fresh == 999 {
 		t.Error("an unowned replaces_id was honored")
 	}
 }
 
 func TestHistoryNewestFirstAndTransientSkipsIt(t *testing.T) {
 	s := newTestService(t)
-	a := s.Notify("a", 0, "", "A", "", nil, 0)
-	b := s.Notify("b", 0, "", "B", "", nil, 0)
+	a := s.Receive(Request{AppName: "a", Summary: "A"})
+	b := s.Receive(Request{AppName: "b", Summary: "B"})
 	if got := history(t, s); len(got) != 2 || got[0].ID != b || got[1].ID != a {
 		t.Fatalf("history = %v, want newest first", got)
 	}
-	tr := s.NotifyHints("c", 0, "", "T", "", nil, map[string]dbus.Variant{"transient": dbus.MakeVariant(true)}, 0)
+	tr := s.Receive(Request{AppName: "c", Summary: "T", Hints: map[string]dbus.Variant{"transient": dbus.MakeVariant(true)}})
 	if s.Count() != 2 {
 		t.Error("a transient notification reached the history")
 	}
@@ -190,9 +190,8 @@ func TestInvokeActionResidentStays(t *testing.T) {
 			reasons = append(reasons, ClosedReason(args[1].(uint32)))
 		}
 	})
-	plain := s.Notify("app", 0, "", "plain", "", []string{"default", "Open"}, 0)
-	resident := s.NotifyHints("app", 0, "", "res", "", []string{"default", "Open"},
-		map[string]dbus.Variant{"resident": dbus.MakeVariant(true)}, 0)
+	plain := s.Receive(Request{AppName: "app", Summary: "plain", Actions: []string{"default", "Open"}})
+	resident := s.Receive(Request{AppName: "app", Summary: "res", Actions: []string{"default", "Open"}, Hints: map[string]dbus.Variant{"resident": dbus.MakeVariant(true)}})
 	collect(t, feed, 2)
 	s.InvokeAction(resident, "default", "")
 	if s.Count() != 2 || len(reasons) != 0 {

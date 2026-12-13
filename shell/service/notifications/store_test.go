@@ -49,17 +49,16 @@ func TestStoreRoundTrip(t *testing.T) {
 	st, _ := openTestStore(t)
 	svc := newStoredService(t, st)
 	sent := testClock(svc).Now()
-	id := svc.NotifyHints("mail", 0, "mail-icon", "Subject", "Body", []string{"default", "Open", "reply", "Reply"},
-		map[string]dbus.Variant{
-			"urgency":        dbus.MakeVariant(byte(2)),
-			"desktop-entry":  dbus.MakeVariant("org.mail"),
-			"sender-pid":     dbus.MakeVariant(int64(4242)),
-			"suppress-sound": dbus.MakeVariant(false),
-			"resident":       dbus.MakeVariant(true),
-			"image-path":     dbus.MakeVariant("/tmp/pic.png"),
-			"image-data":     dbus.MakeVariant([]any{int32(1), int32(1), int32(4), true, int32(8), int32(4), []byte{1, 2, 3, 4}}),
-			"x-list":         dbus.MakeVariant([]string{"a", "b"}),
-		}, 5000)
+	id := svc.Receive(Request{AppName: "mail", AppIcon: "mail-icon", Summary: "Subject", Body: "Body", Actions: []string{"default", "Open", "reply", "Reply"}, Hints: map[string]dbus.Variant{
+		"urgency":        dbus.MakeVariant(byte(2)),
+		"desktop-entry":  dbus.MakeVariant("org.mail"),
+		"sender-pid":     dbus.MakeVariant(int64(4242)),
+		"suppress-sound": dbus.MakeVariant(false),
+		"resident":       dbus.MakeVariant(true),
+		"image-path":     dbus.MakeVariant("/tmp/pic.png"),
+		"image-data":     dbus.MakeVariant([]any{int32(1), int32(1), int32(4), true, int32(8), int32(4), []byte{1, 2, 3, 4}}),
+		"x-list":         dbus.MakeVariant([]string{"a", "b"}),
+	}, ExpireTimeout: 5000})
 	settle(svc)
 
 	got, err := st.Page(nil, MaxPage)
@@ -118,7 +117,7 @@ func TestStoreFollowsAnExpiryRacingTheArrival(t *testing.T) {
 			t.Fatal(err)
 		}
 		var wg sync.WaitGroup
-		wg.Go(func() { svc.Notify("mail", 0, "", "soon", "", nil, 1) })
+		wg.Go(func() { svc.Receive(Request{AppName: "mail", Summary: "soon", ExpireTimeout: 1}) })
 		for svc.Count() == 0 {
 			runtime.Gosched()
 		}
@@ -300,7 +299,7 @@ func TestMemoryIsBoundedAndOlderEntriesPageIn(t *testing.T) {
 	settle(svc)
 	const sent = 37
 	for i := range sent {
-		svc.Notify("app"+strconv.Itoa(i%3), 0, "", "n"+strconv.Itoa(i), "", nil, 0)
+		svc.Receive(Request{AppName: "app" + strconv.Itoa(i%3), Summary: "n" + strconv.Itoa(i)})
 		settle(svc)
 		// Three arrivals share each millisecond: the id breaks the tie.
 		if i%3 == 2 {
@@ -349,7 +348,7 @@ func TestMemoryOnlyHistoryIsBounded(t *testing.T) {
 	svc.SetHistoryLimits(memory, notifypolicy.DefaultStoredLimit())
 	settle(svc)
 	for i := range 3 * notifypolicy.MinHistoryMemory {
-		svc.Notify("app", 0, "", "n"+strconv.Itoa(i), "", nil, 0)
+		svc.Receive(Request{AppName: "app", Summary: "n" + strconv.Itoa(i)})
 		settle(svc)
 	}
 	if svc.Count() != notifypolicy.MinHistoryMemory {
@@ -561,7 +560,7 @@ func TestRetentionDropsTheOldest(t *testing.T) {
 		t.Errorf("oldest kept %d, count %d; want 1235 and %d", got[len(got)-1].ID, svc.Count(), notifypolicy.MinHistoryStored)
 	}
 	// Each arrival past the limit drops the oldest in its own write.
-	id := svc.Notify("app", 0, "", "new", "", nil, 0)
+	id := svc.Receive(Request{AppName: "app", Summary: "new"})
 	settle(svc)
 	got = stored(t, st)
 	if len(got) != notifypolicy.MinHistoryStored || got[0].ID != id || got[len(got)-1].ID != 1236 || svc.Count() != notifypolicy.MinHistoryStored {
@@ -585,24 +584,24 @@ func TestStoredOnlyEntriesCloseReplaceAndInvoke(t *testing.T) {
 			invoked = append(invoked, args[0].(uint32))
 		}
 	})
-	old := svc.Notify("mail", 0, "", "old", "", []string{"default", "Open"}, 0)
+	old := svc.Receive(Request{AppName: "mail", Summary: "old", Actions: []string{"default", "Open"}})
 	settle(svc)
-	gone := svc.Notify("mail", 0, "", "to close", "", nil, 0)
+	gone := svc.Receive(Request{AppName: "mail", Summary: "to close"})
 	settle(svc)
 	for i := range notifypolicy.MinHistoryMemory {
 		advance(svc, time.Millisecond)
-		svc.Notify("chat", 0, "", "n"+strconv.Itoa(i), "", nil, 0)
+		svc.Receive(Request{AppName: "chat", Summary: "n" + strconv.Itoa(i)})
 		settle(svc)
 	}
 	total := svc.Count()
 
 	// The owner replaces an entry only on disk: same id, same count.
-	if id := svc.Notify("mail", old, "", "old again", "", []string{"default", "Open"}, 0); id != old || svc.Count() != total {
+	if id := svc.Receive(Request{AppName: "mail", ReplacesID: old, Summary: "old again", Actions: []string{"default", "Open"}}); id != old || svc.Count() != total {
 		settle(svc)
 		t.Errorf("replacing a stored entry: id %d (want %d), count %d (want %d)", id, old, svc.Count(), total)
 	}
 	// Another app cannot.
-	if id := svc.Notify("chat", gone, "", "hijack", "", nil, 0); id == gone {
+	if id := svc.Receive(Request{AppName: "chat", ReplacesID: gone, Summary: "hijack"}); id == gone {
 		settle(svc)
 		t.Error("another app replaced a stored entry it does not own")
 	}
@@ -622,7 +621,7 @@ func TestStoredOnlyEntriesCloseReplaceAndInvoke(t *testing.T) {
 
 	for i := range notifypolicy.MinHistoryMemory {
 		advance(svc, time.Millisecond)
-		svc.Notify("chat", 0, "", "m"+strconv.Itoa(i), "", nil, 0)
+		svc.Receive(Request{AppName: "chat", Summary: "m" + strconv.Itoa(i)})
 		settle(svc)
 	}
 	svc.InvokeAction(old, DefaultActionID, "")
@@ -642,13 +641,13 @@ func TestHintsAreParsedNotKept(t *testing.T) {
 	}
 	svc := newTestService(t)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	id := svc.NotifyHints("mail", 0, "", "s", "", []string{"default", "Open", "reply", "Reply"}, map[string]dbus.Variant{
+	id := svc.Receive(Request{AppName: "mail", Summary: "s", Actions: []string{"default", "Open", "reply", "Reply"}, Hints: map[string]dbus.Variant{
 		"urgency":       dbus.MakeVariant(byte(0)),
 		"desktop-entry": dbus.MakeVariant("org.mail"),
 		"resident":      dbus.MakeVariant(true),
 		"image-path":    dbus.MakeVariant("/tmp/pic.png"),
 		"category":      dbus.MakeVariant("email.arrived"),
-	}, 0)
+	}})
 	settle(svc)
 	n := history(t, svc)[0]
 	if n.ID != id || n.Urgency != notifymodel.UrgencyLow || n.DesktopEntry != "org.mail" || !n.Resident || n.Transient || n.ImagePath != "/tmp/pic.png" {
@@ -662,11 +661,11 @@ func TestHintsAreParsedNotKept(t *testing.T) {
 func TestServiceKeepsTheStoreInStep(t *testing.T) {
 	st, path := openTestStore(t)
 	svc := newStoredService(t, st)
-	a := svc.Notify("mail", 0, "", "A", "", nil, 0)
+	a := svc.Receive(Request{AppName: "mail", Summary: "A"})
 	settle(svc)
-	b := svc.Notify("chat", 0, "", "B", "", nil, 0)
+	b := svc.Receive(Request{AppName: "chat", Summary: "B"})
 	settle(svc)
-	svc.NotifyHints("tmp", 0, "", "Transient", "", nil, map[string]dbus.Variant{"transient": dbus.MakeVariant(true)}, 0)
+	svc.Receive(Request{AppName: "tmp", Summary: "Transient", Hints: map[string]dbus.Variant{"transient": dbus.MakeVariant(true)}})
 	settle(svc)
 	svc.Close(a, Dismissed)
 	settle(svc)
@@ -676,7 +675,7 @@ func TestServiceKeepsTheStoreInStep(t *testing.T) {
 	}
 
 	// A transient replacement takes the stored one off the disk too.
-	svc.NotifyHints("chat", b, "", "B again", "", nil, map[string]dbus.Variant{"transient": dbus.MakeVariant(true)}, 0)
+	svc.Receive(Request{AppName: "chat", ReplacesID: b, Summary: "B again", Hints: map[string]dbus.Variant{"transient": dbus.MakeVariant(true)}})
 	settle(svc)
 	if got, _ := st.Page(nil, MaxPage); len(got) != 0 {
 		t.Errorf("store after a transient replacement = %v", got)
@@ -684,7 +683,7 @@ func TestServiceKeepsTheStoreInStep(t *testing.T) {
 
 	// A restart: ids continue past the stored ones and their apps own
 	// them again.
-	c := svc.Notify("mail", 0, "", "C", "", nil, 0)
+	c := svc.Receive(Request{AppName: "mail", Summary: "C"})
 	settle(svc)
 	_ = st.Close()
 	st2, err := OpenStore(path)
@@ -699,11 +698,11 @@ func TestServiceKeepsTheStoreInStep(t *testing.T) {
 	if len(svc2.Popups()) != 0 {
 		t.Error("a restored notification popped up again")
 	}
-	if id := svc2.Notify("mail", c, "", "C updated", "", nil, 0); id != c {
+	if id := svc2.Receive(Request{AppName: "mail", ReplacesID: c, Summary: "C updated"}); id != c {
 		settle(svc2)
 		t.Errorf("the owner's replacement got id %d, want %d", id, c)
 	}
-	if id := svc2.Notify("other", c, "", "hijack", "", nil, 0); id <= c {
+	if id := svc2.Receive(Request{AppName: "other", ReplacesID: c, Summary: "hijack"}); id <= c {
 		settle(svc2)
 		t.Errorf("another app's replaces_id got %d, want a fresh id past %d", id, c)
 	}
@@ -738,18 +737,18 @@ func TestDismissClosesTheGivenNotifications(t *testing.T) {
 	memory, _ := notifypolicy.NewMemoryLimit(notifypolicy.MinHistoryMemory)
 	svc.SetHistoryLimits(memory, notifypolicy.DefaultStoredLimit())
 	settle(svc)
-	old := svc.Notify("mail", 0, "", "old", "", nil, 0)
+	old := svc.Receive(Request{AppName: "mail", Summary: "old"})
 	settle(svc)
 	for i := range notifypolicy.MinHistoryMemory {
 		advance(svc, time.Millisecond)
-		svc.Notify("chat", 0, "", "n"+strconv.Itoa(i), "", nil, 0)
+		svc.Receive(Request{AppName: "chat", Summary: "n" + strconv.Itoa(i)})
 		settle(svc)
 	}
-	a := svc.Notify("mail", 0, "", "A", "", nil, 0)
+	a := svc.Receive(Request{AppName: "mail", Summary: "A"})
 	settle(svc)
-	b := svc.Notify("mail", 0, "", "B", "", nil, 0)
+	b := svc.Receive(Request{AppName: "mail", Summary: "B"})
 	settle(svc)
-	keep := svc.Notify("chat", 0, "", "keep", "", nil, 0)
+	keep := svc.Receive(Request{AppName: "chat", Summary: "keep"})
 	settle(svc)
 	closed := closedSignals(svc)
 	total := svc.Count()
@@ -784,7 +783,7 @@ func TestDismissAllEmptiesThePopupsPastTheWindow(t *testing.T) {
 	settle(svc)
 	for i := range notifypolicy.MinHistoryMemory + 2 {
 		advance(svc, time.Millisecond)
-		svc.Notify("chat", 0, "", "n"+strconv.Itoa(i), "", nil, 0)
+		svc.Receive(Request{AppName: "chat", Summary: "n" + strconv.Itoa(i)})
 		settle(svc)
 	}
 	if got := len(svc.Popups()); got != notifypolicy.MinHistoryMemory+2 {
@@ -797,7 +796,7 @@ func TestDismissAllEmptiesThePopupsPastTheWindow(t *testing.T) {
 		t.Errorf("dismiss all left count %d, history %d, store %d, popups %d", svc.Count(), len(history(t, svc)), len(stored(t, st)), len(svc.Popups()))
 	}
 
-	next := svc.Notify("chat", 0, "", "after", "", nil, 0)
+	next := svc.Receive(Request{AppName: "chat", Summary: "after"})
 	settle(svc)
 	if svc.Count() != 1 || !storedIDs(t, st)[next] || !popupIDs(svc)[next] {
 		t.Errorf("a notification after dismiss all: count %d", svc.Count())
@@ -808,7 +807,7 @@ func TestClosingAPopupOutsideTheHistoryUpdatesThePopups(t *testing.T) {
 	st, _ := openTestStore(t)
 	svc := newStoredService(t, st)
 	feed, _ := svc.Subscribe()
-	id := svc.NotifyHints("tmp", 0, "", "Transient", "", nil, map[string]dbus.Variant{"transient": dbus.MakeVariant(true)}, 0)
+	id := svc.Receive(Request{AppName: "tmp", Summary: "Transient", Hints: map[string]dbus.Variant{"transient": dbus.MakeVariant(true)}})
 	settle(svc)
 	collect(t, feed, 1)
 	closed := closedSignals(svc)
@@ -929,7 +928,7 @@ func TestServiceCallsReturnWhileTheStoreHolds(t *testing.T) {
 	if err := s.AttachStore(st); err != nil {
 		t.Fatal(err)
 	}
-	id := s.Notify("app", 0, "", "a", "", nil, -1)
+	id := s.Receive(Request{AppName: "app", Summary: "a", ExpireTimeout: -1})
 	release := make(chan struct{})
 	started := make(chan struct{})
 	s.mu.Lock()
@@ -972,14 +971,14 @@ func TestShutdownLandsTheWritesAndClosesTheStore(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	st, path := openTestStore(t)
 	svc := newStoredService(t, st)
-	svc.Notify("mail", 0, "", "Kept", "", nil, 0)
+	svc.Receive(Request{AppName: "mail", Summary: "Kept"})
 	if err := svc.Shutdown(10 * time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.Count(); err == nil {
 		t.Error("the store answers after Shutdown, want it closed")
 	}
-	svc.Notify("mail", 0, "", "Memory only", "", nil, 0)
+	svc.Receive(Request{AppName: "mail", Summary: "Memory only"})
 	if got := svc.Count(); got != 2 {
 		t.Errorf("the history holds %d after Shutdown, want both in memory", got)
 	}
@@ -1007,11 +1006,11 @@ func TestEveryNotificationHasItsOwnKey(t *testing.T) {
 	memory, _ := notifypolicy.NewMemoryLimit(notifypolicy.MinHistoryMemory)
 	svc.SetHistoryLimits(memory, notifypolicy.DefaultStoredLimit())
 	now := testClock(svc).Now()
-	first := svc.Notify("mail", 0, "", "first", "", nil, 0)
+	first := svc.Receive(Request{AppName: "mail", Summary: "first"})
 	for i := range notifypolicy.MinHistoryMemory {
-		svc.Notify("chat", 0, "", "burst "+strconv.Itoa(i), "", nil, 0)
+		svc.Receive(Request{AppName: "chat", Summary: "burst " + strconv.Itoa(i)})
 	}
-	replaced := svc.Notify("mail", first, "", "first again", "", nil, 0)
+	replaced := svc.Receive(Request{AppName: "mail", ReplacesID: first, Summary: "first again"})
 	settle(svc)
 	if replaced != first {
 		t.Fatalf("the replacement took id %d, want %d", replaced, first)
@@ -1048,14 +1047,14 @@ func TestEveryNotificationHasItsOwnKey(t *testing.T) {
 	if err := restored.AttachStore(again); err != nil {
 		t.Fatal(err)
 	}
-	id := restored.Notify("mail", 0, "", "after the restore", "", nil, 0)
+	id := restored.Receive(Request{AppName: "mail", Summary: "after the restore"})
 	if n := findIn(restored, id); n == nil || n.Key().Stamp != newest+1 {
 		t.Errorf("a notification after a restore of newer stamps is %+v, want it stamped %d", n, newest+1)
 	}
 
 	advance(svc, time.Hour)
 	later := testClock(svc).Now()
-	id = svc.Notify("mail", 0, "", "an hour on", "", nil, 0)
+	id = svc.Receive(Request{AppName: "mail", Summary: "an hour on"})
 	if n := findIn(svc, id); n == nil || !n.Added.Equal(later) {
 		t.Errorf("a notification past the newest stamp is %+v, want it added at %v", n, later)
 	}

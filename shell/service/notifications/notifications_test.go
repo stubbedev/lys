@@ -50,7 +50,7 @@ func advance(s *Service, d time.Duration) { testClock(s).Advance(d) }
 func TestNotifyStoresAndEmits(t *testing.T) {
 	s := newTestService(t)
 	feed, _ := s.Subscribe()
-	id := s.Notify("mail", 0, "", "New mail", "hello", nil, 0)
+	id := s.Receive(Request{AppName: "mail", Summary: "New mail", Body: "hello"})
 	if id == 0 {
 		t.Fatal("ids start at one")
 	}
@@ -62,7 +62,7 @@ func TestNotifyStoresAndEmits(t *testing.T) {
 		t.Fatalf("count = %d", got)
 	}
 	// IDs increment without reuse.
-	if id2 := s.Notify("mail", 0, "", "Second", "", nil, 0); id2 != id+1 {
+	if id2 := s.Receive(Request{AppName: "mail", Summary: "Second"}); id2 != id+1 {
 		t.Fatalf("second id = %d, want %d", id2, id+1)
 	}
 }
@@ -70,9 +70,9 @@ func TestNotifyStoresAndEmits(t *testing.T) {
 func TestReplacesID(t *testing.T) {
 	s := newTestService(t)
 	feed, _ := s.Subscribe()
-	id := s.Notify("app", 0, "", "First", "", nil, 0)
+	id := s.Receive(Request{AppName: "app", Summary: "First"})
 	collect(t, feed, 1)
-	again := s.Notify("app", id, "", "Second", "", nil, 0)
+	again := s.Receive(Request{AppName: "app", ReplacesID: id, Summary: "Second"})
 	if again != id {
 		t.Fatalf("replaces returned %d, want %d", again, id)
 	}
@@ -86,7 +86,7 @@ func TestBlocklistConsumes(t *testing.T) {
 	s := newTestService(t)
 	feed, _ := s.Subscribe()
 	s.SetBlocklist([]string{"noisy*"})
-	id := s.Notify("noisy-app", 0, "", "spam", "", nil, 0)
+	id := s.Receive(Request{AppName: "noisy-app", Summary: "spam"})
 	if id == 0 {
 		t.Fatal("blocked notifications still return an id")
 	}
@@ -103,7 +103,7 @@ func TestBlocklistConsumes(t *testing.T) {
 func TestDNDSuppressesPopups(t *testing.T) {
 	s := newTestService(t)
 	feed, _ := s.Subscribe()
-	s.Notify("app", 0, "", "ping", "", nil, 0)
+	s.Receive(Request{AppName: "app", Summary: "ping"})
 	<-feed
 	if len(s.Popups()) != 1 {
 		t.Fatal("no dnd: the notification should be a popup")
@@ -118,7 +118,7 @@ func TestDNDSuppressesPopups(t *testing.T) {
 	}
 	// A popup already up stays; DND keeps new ones off the list while
 	// the history still takes them.
-	s.Notify("app", 0, "", "quiet", "", nil, 0)
+	s.Receive(Request{AppName: "app", Summary: "quiet"})
 	<-feed
 	if got := len(s.Popups()); got != 1 {
 		t.Fatalf("popups under dnd = %d, want only the one shown before", got)
@@ -131,7 +131,7 @@ func TestDNDSuppressesPopups(t *testing.T) {
 func TestExpiryRemoves(t *testing.T) {
 	s := newTestService(t)
 	feed, _ := s.Subscribe()
-	s.Notify("app", 0, "", "flash", "", nil, 30)
+	s.Receive(Request{AppName: "app", Summary: "flash", ExpireTimeout: 30})
 	<-feed
 	advance(s, 29*time.Millisecond)
 	if got := s.Count(); got != 1 {
@@ -155,7 +155,7 @@ func TestExpiryRemoves(t *testing.T) {
 func TestZeroTimeoutNeverExpires(t *testing.T) {
 	s := newTestService(t)
 	feed, _ := s.Subscribe()
-	s.Notify("app", 0, "", "sticky", "", nil, 0)
+	s.Receive(Request{AppName: "app", Summary: "sticky"})
 	<-feed
 	advance(s, 24*time.Hour)
 	if got := s.Count(); got != 1 {
@@ -166,8 +166,8 @@ func TestZeroTimeoutNeverExpires(t *testing.T) {
 func TestDismissAll(t *testing.T) {
 	s := newTestService(t)
 	feed, _ := s.Subscribe()
-	s.Notify("app", 0, "", "one", "", nil, 0)
-	s.Notify("app", 0, "", "two", "", nil, 0)
+	s.Receive(Request{AppName: "app", Summary: "one"})
+	s.Receive(Request{AppName: "app", Summary: "two"})
 	collect(t, feed, 2)
 	s.DismissAll()
 	settle(s)
@@ -182,7 +182,7 @@ func TestInvokeAction(t *testing.T) {
 	feed, _ := s.Subscribe()
 	var signals []string
 	s.SetEmitter(func(signal string, args ...any) { signals = append(signals, sprint(signal, args)) })
-	id := s.Notify("app", 0, "", "hi", "", []string{"reply", "Reply"}, 0)
+	id := s.Receive(Request{AppName: "app", Summary: "hi", Actions: []string{"reply", "Reply"}})
 	<-feed
 	s.InvokeAction(id, "reply", "tok-1")
 	want := []string{
@@ -193,7 +193,7 @@ func TestInvokeAction(t *testing.T) {
 		t.Fatalf("signals = %v, want %v first", signals, want)
 	}
 	signals = nil
-	other := s.Notify("app", 0, "", "again", "", []string{"reply", "Reply"}, 0)
+	other := s.Receive(Request{AppName: "app", Summary: "again", Actions: []string{"reply", "Reply"}})
 	<-feed
 	s.InvokeAction(other, "reply", "")
 	if len(signals) == 0 || signals[0] != sprint(fdnotify.Interface+".ActionInvoked", []any{other, "reply"}) {
@@ -276,7 +276,7 @@ func TestDismissIsOneRemoval(t *testing.T) {
 	s := newTestService(t)
 	var ids, kept []uint32
 	for i := range 80 {
-		id := s.Notify("app", 0, "", "n", "", nil, 0)
+		id := s.Receive(Request{AppName: "app", Summary: "n"})
 		if i%2 == 0 {
 			ids = append(ids, id)
 		} else {
@@ -316,8 +316,8 @@ func TestDismissIsOneRemoval(t *testing.T) {
 // Dismissing popups stops their countdowns and only theirs.
 func TestDismissStopsOnlyItsPopupTimers(t *testing.T) {
 	s := newTestService(t)
-	gone := s.Notify("app", 0, "", "gone", "", nil, -1)
-	stays := s.Notify("app", 0, "", "stays", "", nil, -1)
+	gone := s.Receive(Request{AppName: "app", Summary: "gone", ExpireTimeout: -1})
+	stays := s.Receive(Request{AppName: "app", Summary: "stays", ExpireTimeout: -1})
 	s.Dismiss([]uint32{gone})
 	if _, armed := s.timers[gone]; armed {
 		t.Error("a dismissed popup kept its countdown")
@@ -344,7 +344,7 @@ func TestDismissAllIsOneRemoval(t *testing.T) {
 	var ids []uint32
 	for range 2 * notifypolicy.MinHistoryMemory {
 		advance(s, time.Millisecond)
-		ids = append(ids, s.Notify("app", 0, "", "n", "", nil, 0))
+		ids = append(ids, s.Receive(Request{AppName: "app", Summary: "n"}))
 	}
 	window := ids[notifypolicy.MinHistoryMemory:]
 	feed, _ := s.Subscribe()
@@ -368,7 +368,7 @@ func TestDismissAllIsOneRemoval(t *testing.T) {
 
 	for range 2 * notifypolicy.MinHistoryMemory {
 		advance(s, time.Millisecond)
-		s.Notify("app", 0, "", "n", "", nil, 0)
+		s.Receive(Request{AppName: "app", Summary: "n"})
 	}
 	collect(t, feed, 2*notifypolicy.MinHistoryMemory)
 	inWindow := history(t, s)[:notifypolicy.MinHistoryMemory]
@@ -393,7 +393,7 @@ func TestDismissAllIsOneRemoval(t *testing.T) {
 // signals, and the service stays usable meanwhile.
 func TestClosedSignalsDoNotHoldTheService(t *testing.T) {
 	s := newTestService(t)
-	ids := []uint32{s.Notify("app", 0, "", "a", "", nil, 0), s.Notify("app", 0, "", "b", "", nil, 0)}
+	ids := []uint32{s.Receive(Request{AppName: "app", Summary: "a"}), s.Receive(Request{AppName: "app", Summary: "b"})}
 	feed, _ := s.Subscribe()
 	release := make(chan struct{})
 	var sent []uint32
@@ -426,7 +426,7 @@ func TestHistoryChangesSurviveAFullFeed(t *testing.T) {
 	const popups = 40
 	var ids []uint32
 	for range popups {
-		ids = append(ids, s.Notify("app", 0, "", "n", "", nil, 0))
+		ids = append(ids, s.Receive(Request{AppName: "app", Summary: "n"}))
 	}
 	feed, _ := s.Subscribe()
 	history, _ := s.HistoryChanges()
@@ -472,7 +472,7 @@ func BenchmarkDismiss(b *testing.B) {
 				}
 				ids := make([]uint32, 0, n)
 				for range n {
-					ids = append(ids, s.Notify("app", 0, "", "n", "", nil, 0))
+					ids = append(ids, s.Receive(Request{AppName: "app", Summary: "n"}))
 				}
 				b.StartTimer()
 				s.Dismiss(ids)

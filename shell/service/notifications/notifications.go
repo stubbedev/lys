@@ -424,37 +424,47 @@ func (s *Service) SetBlocklist(patterns []string) {
 	s.mu.Unlock()
 }
 
-// Notify receives a notification without hints; see NotifyHints.
-func (s *Service) Notify(appName string, replacesID uint32, appIcon, summary, body string, actions []string, expireTimeout int32) uint32 {
-	return s.NotifyHints(appName, replacesID, appIcon, summary, body, actions, nil, expireTimeout)
+// Request is one Notify call's arguments: who sends it, the id it
+// replaces (0 for none), what it shows, its actions as the spec's flat
+// key/label list, its raw hints and its expiry in milliseconds (-1 for
+// the server's default, 0 for never).
+type Request struct {
+	AppName       string
+	ReplacesID    uint32
+	AppIcon       string
+	Summary       string
+	Body          string
+	Actions       []string
+	Hints         map[string]dbus.Variant
+	ExpireTimeout int32
 }
 
-// NotifyHints receives a notification (the D-Bus Notify call). An app
-// may only replace an id it owns, in memory or in the store; any other
-// replaces_id gets a new id. A blocked app name consumes
-// the notification and still returns an id. A transient notification
-// pops up but skips the history. The hints
-// are parsed into the typed fields and not kept.
-func (s *Service) NotifyHints(appName string, replacesID uint32, appIcon, summary, body string, actions []string, rawHints map[string]dbus.Variant, expireTimeout int32) uint32 {
-	h := decodeHints(rawHints, s.cacheImage)
-	stored, onDisk := s.storedOwner(replacesID)
+// Receive takes a notification (the D-Bus Notify call). An app may
+// only replace an id it owns, in memory or in the store; any other
+// replaces_id gets a new id. A blocked app name consumes the
+// notification and still returns an id. A transient notification pops
+// up but skips the history. The hints are parsed into the typed fields
+// and not kept.
+func (s *Service) Receive(r Request) uint32 {
+	h := decodeHints(r.Hints, s.cacheImage)
+	stored, onDisk := s.storedOwner(r.ReplacesID)
 	s.mu.Lock()
-	id := replacesID
+	id := r.ReplacesID
 	if id == 0 && h.stackTag != "" {
-		id = s.taggedLocked(appName, h.stackTag)
+		id = s.taggedLocked(r.AppName, h.stackTag)
 	}
 	owner, inMemory := s.owners[id]
 	if !inMemory && onDisk {
 		owner = stored
 	}
-	reused := id != 0 && owner == appName
+	reused := id != 0 && owner == r.AppName
 	if !reused {
 		s.next++
 		id = s.next
 		onDisk = false
 	}
 	for _, pattern := range s.block {
-		if globMatch(pattern, appName) {
+		if globMatch(pattern, r.AppName) {
 			s.mu.Unlock()
 			return id
 		}
@@ -462,19 +472,19 @@ func (s *Service) NotifyHints(appName string, replacesID uint32, appIcon, summar
 	replaced := len(s.removeHistoryLocked(map[uint32]bool{id: true})) > 0 || onDisk
 	n := &Notification{
 		ID:               id,
-		AppName:          appName,
-		AppIcon:          appIcon,
-		Summary:          summary,
-		Body:             body,
-		Actions:          withPurposes(ParseActions(actions), h.purposes),
-		ExpireMS:         expireTimeout,
+		AppName:          r.AppName,
+		AppIcon:          r.AppIcon,
+		Summary:          r.Summary,
+		Body:             r.Body,
+		Actions:          withPurposes(ParseActions(r.Actions), h.purposes),
+		ExpireMS:         r.ExpireTimeout,
 		Added:            s.stampLocked(),
 		Urgency:          h.urgency,
 		ImagePath:        h.imagePath,
 		DesktopEntry:     h.desktopEntry,
 		Transient:        h.transient,
 		Resident:         h.resident,
-		ReplacesID:       replacesID,
+		ReplacesID:       r.ReplacesID,
 		Progress:         h.progress,
 		StackTag:         h.stackTag,
 		ReplyPlaceholder: h.replyPlaceholder,
@@ -482,8 +492,8 @@ func (s *Service) NotifyHints(appName string, replacesID uint32, appIcon, summar
 		SoundName:        h.soundName,
 		SuppressSound:    h.suppressSound,
 	}
-	if expireTimeout > 0 {
-		n.Expires = n.Added.Add(time.Duration(expireTimeout) * time.Millisecond)
+	if r.ExpireTimeout > 0 {
+		n.Expires = n.Added.Add(time.Duration(r.ExpireTimeout) * time.Millisecond)
 	}
 	prune := 0
 	switch {
@@ -498,9 +508,9 @@ func (s *Service) NotifyHints(appName string, replacesID uint32, appIcon, summar
 		}
 	case replaced:
 		s.total--
-		s.owners[n.ID] = appName
+		s.owners[n.ID] = r.AppName
 	default:
-		s.owners[n.ID] = appName
+		s.owners[n.ID] = r.AppName
 	}
 	s.addPopupLocked(n)
 	s.persistUnlock(func(st *Store) {

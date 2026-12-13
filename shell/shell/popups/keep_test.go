@@ -7,6 +7,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/notifyview"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 type fakeWindow struct{ closed bool }
@@ -31,7 +33,7 @@ func mappedPopups(t *testing.T) (*Popups, func() []app.LayerConfig, func() []*fa
 
 func TestAPopupAfterTheLastWentMapsOverTheKeptTree(t *testing.T) {
 	p, opened, wins := mappedPopups(t)
-	id := p.svc.Notify("app", 0, "", "One", "", nil, 0)
+	id := p.svc.Receive(notifications.Request{AppName: "app", Summary: "One"})
 	p.sync()
 	st := p.stacks[0]
 	p.svc.DismissPopup(id)
@@ -42,7 +44,7 @@ func TestAPopupAfterTheLastWentMapsOverTheKeptTree(t *testing.T) {
 	if n := len(p.list.Children()); n != 0 {
 		t.Errorf("the kept list holds %d stacks, want none", n)
 	}
-	p.svc.Notify("other", 0, "", "Two", "", nil, 0)
+	p.svc.Receive(notifications.Request{AppName: "other", Summary: "Two"})
 	p.sync()
 	if len(opened()) != 2 {
 		t.Fatalf("%d surfaces, want a new one for the new card", len(opened()))
@@ -73,7 +75,7 @@ func TestASurfaceMapsWithItsStacksInIt(t *testing.T) {
 		width = widget.SizeWithin(c.Root, widget.Size{W: 1920, H: 1080}).W
 		return &fakeWindow{}, nil
 	}
-	p.svc.Notify("app", 0, "", "One", "", nil, 0)
+	p.svc.Receive(notifications.Request{AppName: "app", Summary: "One"})
 	p.sync()
 	if !inTree {
 		t.Error("the surface mapped without its stack: it opens empty and grows into the popup")
@@ -85,14 +87,14 @@ func TestASurfaceMapsWithItsStacksInIt(t *testing.T) {
 
 func TestAReloadDropsTheKeptTree(t *testing.T) {
 	p, opened, _ := mappedPopups(t)
-	id := p.svc.Notify("app", 0, "", "One", "", nil, 0)
+	id := p.svc.Receive(notifications.Request{AppName: "app", Summary: "One"})
 	p.sync()
 	p.svc.DismissPopup(id)
 	p.sync()
 	next := config.Defaults()
 	next.Animations.Enabled = false
 	p.SetConfig(next)
-	p.svc.Notify("app", 0, "", "Two", "", nil, 0)
+	p.svc.Receive(notifications.Request{AppName: "app", Summary: "Two"})
 	p.sync()
 	if len(opened()) != 2 || opened()[1].Root == opened()[0].Root {
 		t.Error("a tree built for the old config showed under the new one")
@@ -104,7 +106,7 @@ func TestAReloadDropsTheKeptTree(t *testing.T) {
 
 func TestADetachedOutputClosesTheOldSurfaceBeforeTheTreeMovesOn(t *testing.T) {
 	p, opened, wins := mappedPopups(t)
-	p.svc.Notify("app", 0, "", "One", "", nil, 0)
+	p.svc.Receive(notifications.Request{AppName: "app", Summary: "One"})
 	p.sync()
 	outs := []*app.Output{{Name: "HDMI-A-1"}}
 	p.outputs = func() []*app.Output { return outs }

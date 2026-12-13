@@ -8,6 +8,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 // A popup whose icon is the picture it attaches has a look button that
@@ -22,7 +24,7 @@ func TestAPopupLooksAtItsAttachment(t *testing.T) {
 		return nil
 	}
 	const pic = "/tmp/attached.png"
-	attached := s.svc.NotifyHints("chat", 0, "", "Photo", "a picture", []string{"default", "Open"}, map[string]dbus.Variant{"image-path": dbus.MakeVariant(pic)}, -1)
+	attached := s.svc.Receive(notifications.Request{AppName: "chat", Summary: "Photo", Body: "a picture", Actions: []string{"default", "Open"}, Hints: map[string]dbus.Variant{"image-path": dbus.MakeVariant(pic)}, ExpireTimeout: -1})
 	plain := s.notify("mail", "Hello")
 	s.sync()
 
@@ -45,7 +47,7 @@ func TestAPopupLooksAtItsAttachment(t *testing.T) {
 // Without Quick Look a popup draws no look button.
 func TestWithoutQuickLookAPopupHasNoLookButton(t *testing.T) {
 	s := newSurface(t, config.Defaults().Notification)
-	id := s.svc.NotifyHints("chat", 0, "", "Photo", "a picture", nil, map[string]dbus.Variant{"image-path": dbus.MakeVariant("/tmp/attached.png")}, -1)
+	id := s.svc.Receive(notifications.Request{AppName: "chat", Summary: "Photo", Body: "a picture", Hints: map[string]dbus.Variant{"image-path": dbus.MakeVariant("/tmp/attached.png")}, ExpireTimeout: -1})
 	s.sync()
 	if n := len(treetest.WithClass(s.card(id).Root, "notification-look")); n != 0 {
 		t.Errorf("%d look buttons without Quick Look", n)

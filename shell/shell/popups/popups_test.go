@@ -122,7 +122,7 @@ func (s *surface) mount() {
 // order the burst.
 func (s *surface) notify(appName, summary string, actions ...string) uint32 {
 	s.clock.Advance(time.Millisecond)
-	return s.svc.Notify(appName, 0, "", summary, "body of "+summary, actions, -1)
+	return s.svc.Receive(notifications.Request{AppName: appName, Summary: summary, Body: "body of " + summary, Actions: actions, ExpireTimeout: -1})
 }
 
 func (s *surface) sync() {
@@ -846,14 +846,14 @@ func TestClearAllDoesNotWaitForTheBus(t *testing.T) {
 
 func TestSyncTracksPopupSet(t *testing.T) {
 	p, svc := newTestPopups(t, config.DefaultsNotification())
-	svc.Notify("app", 0, "", "One", "body", nil, 0)
+	svc.Receive(notifications.Request{AppName: "app", Summary: "One", Body: "body"})
 	p.sync()
 	if got := p.Visible(); got != 1 {
 		t.Fatalf("visible = %d, want 1", got)
 	}
 	// DND keeps new cards off; the one already up stays.
 	svc.SetDND(true)
-	svc.Notify("app", 0, "", "Two", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: "app", Summary: "Two"})
 	p.sync()
 	if got := p.Visible(); got != 1 {
 		t.Fatalf("under dnd = %d, want only the card shown before", got)
@@ -873,9 +873,9 @@ func TestSyncCapsAtMaxVisible(t *testing.T) {
 	cfg := config.DefaultsNotification()
 	cfg.PopupMaxVisible = 2
 	p, svc := newTestPopups(t, cfg)
-	svc.Notify("app", 0, "", "One", "", nil, 0)
-	b := svc.Notify("other", 0, "", "Two", "", nil, 0)
-	c := svc.Notify("app", 0, "", "Three", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: "app", Summary: "One"})
+	b := svc.Receive(notifications.Request{AppName: "other", Summary: "Two"})
+	c := svc.Receive(notifications.Request{AppName: "app", Summary: "Three"})
 	p.sync()
 	if got := p.Visible(); got != 2 {
 		t.Fatalf("visible = %d, want the 2 cap", got)
@@ -891,8 +891,8 @@ func TestSyncCapsAtMaxVisible(t *testing.T) {
 // animations off at once.
 func TestCardsPlayTheirExit(t *testing.T) {
 	p, svc := newTestPopups(t, config.DefaultsNotification())
-	a := svc.Notify("app", 0, "", "First", "", nil, 0)
-	b := svc.Notify("app", 0, "", "Second", "", nil, 0)
+	a := svc.Receive(notifications.Request{AppName: "app", Summary: "First"})
+	b := svc.Receive(notifications.Request{AppName: "app", Summary: "Second"})
 	p.sync()
 	if rev := cardOf(t, p, b).rev; !rev.Revealed() || rev.Transition() != widget.RevealSlideLeft {
 		t.Errorf("a new card: revealed %v, transition %v; want entering with the configured slide from the right", rev.Revealed(), rev.Transition())
@@ -933,7 +933,7 @@ func TestCardTransitionFollowsConfig(t *testing.T) {
 	enter, exit := config.AnimationGenie, config.AnimationSlideRight
 	p.cfg.Animations.Notifications.Enter = &enter
 	p.cfg.Animations.Notifications.Exit = &exit
-	id := svc.Notify("app", 0, "", "One", "", nil, 0)
+	id := svc.Receive(notifications.Request{AppName: "app", Summary: "One"})
 	p.sync()
 	rev := cardOf(t, p, id).rev
 	if rev.Transition() != widget.RevealGenie {
@@ -1005,9 +1005,8 @@ func TestCardContent(t *testing.T) {
 	cfg.IconSource = config.IconSourceMapped
 	cfg.PopupUrgencyBar = config.UrgencyBarThresholdCritical
 	p, svc, _ := newPopupsAhead(t, cfg, 5*time.Minute+time.Second)
-	full := svc.NotifyHints("firefox", 0, "", "Download done", "a &amp; <b>b</b>", nil,
-		map[string]dbus.Variant{"urgency": dbus.MakeVariant(byte(2))}, 0)
-	bare := svc.Notify("", 0, "", "No app", "", nil, 0)
+	full := svc.Receive(notifications.Request{AppName: "firefox", Summary: "Download done", Body: "a &amp; <b>b</b>", Hints: map[string]dbus.Variant{"urgency": dbus.MakeVariant(byte(2))}})
+	bare := svc.Receive(notifications.Request{Summary: "No app"})
 	p.sync()
 	c := cardOf(t, p, full)
 	if c.appLabel().Text() != "firefox" || c.Summary.Text() != "Download done" || c.Body.Text() != "a & b" || !c.Body.Visible() {
@@ -1060,7 +1059,7 @@ func TestCardCloseBehavior(t *testing.T) {
 		cfg := config.DefaultsNotification()
 		cfg.PopupCloseBehavior = tc.behavior
 		s := newSurface(t, cfg)
-		id := s.svc.Notify("app", 0, "", "Close me", "", []string{"default", "Open"}, 0)
+		id := s.svc.Receive(notifications.Request{AppName: "app", Summary: "Close me", Actions: []string{"default", "Open"}})
 		var sig signals
 		s.svc.SetEmitter(sig.emit)
 		s.sync()
@@ -1078,7 +1077,7 @@ func TestCardCloseBehavior(t *testing.T) {
 		}
 		// The default action reaches the app under either behavior: it is
 		// invoked before the close can take the notification away.
-		open := s.svc.Notify("app", 0, "", "Open me", "", []string{"default", "Open"}, 0)
+		open := s.svc.Receive(notifications.Request{AppName: "app", Summary: "Open me", Actions: []string{"default", "Open"}})
 		s.sync()
 		s.click(s.card(open).Summary)
 		if sig.count("ActionInvoked"+fmt.Sprint(open, notifications.DefaultActionID)) != 1 {
@@ -1089,10 +1088,10 @@ func TestCardCloseBehavior(t *testing.T) {
 
 func TestCardActionsAndDefault(t *testing.T) {
 	p, svc := newTestPopups(t, config.DefaultsNotification())
-	id := svc.Notify("chat", 0, "", "Ping", "", []string{
+	id := svc.Receive(notifications.Request{AppName: "chat", Summary: "Ping", Actions: []string{
 		"default", "Open", "a", "One", "b", "Two", "c", "Three", "d", "Four",
-	}, 0)
-	plain := svc.Notify("chat", 0, "", "No default", "", nil, 0)
+	}})
+	plain := svc.Receive(notifications.Request{AppName: "chat", Summary: "No default"})
 	var sig signals
 	svc.SetEmitter(sig.emit)
 	p.sync()
@@ -1114,7 +1113,7 @@ func TestCardActionsAndDefault(t *testing.T) {
 	}
 
 	// An action button invokes its action and dismisses.
-	other := svc.Notify("chat", 0, "", "Reply", "", []string{"reply", "Reply"}, 0)
+	other := svc.Receive(notifications.Request{AppName: "chat", Summary: "Reply", Actions: []string{"reply", "Reply"}})
 	p.sync()
 	oc := cardOf(t, p, other)
 	btn := oc.Actions.Children()[0].(*widget.Box).Children()[0].(*widget.Button)
@@ -1133,8 +1132,8 @@ func TestCardActionsAndDefault(t *testing.T) {
 // no default action it opens nothing.
 func TestACardOpensFromAClickOnItsBody(t *testing.T) {
 	p, svc := newTestPopups(t, config.DefaultsNotification())
-	id := svc.Notify("chat", 0, "", "Ping", "are you there?", []string{"default", "Open"}, 0)
-	plain := svc.Notify("chat", 0, "", "No default", "nothing to open", nil, 0)
+	id := svc.Receive(notifications.Request{AppName: "chat", Summary: "Ping", Body: "are you there?", Actions: []string{"default", "Open"}})
+	plain := svc.Receive(notifications.Request{AppName: "chat", Summary: "No default", Body: "nothing to open"})
 	var sig signals
 	svc.SetEmitter(sig.emit)
 	p.sync()
@@ -1166,11 +1165,11 @@ func TestActionPressesCarryTheirToken(t *testing.T) {
 	p.minter = tokenMinter{token: "tok-9"}
 	var sig signals
 	svc.SetEmitter(sig.emit)
-	id := svc.Notify("chat", 0, "", "Ping", "", []string{"default", "Open", "reply", "Reply"}, 0)
+	id := svc.Receive(notifications.Request{AppName: "chat", Summary: "Ping", Actions: []string{"default", "Open", "reply", "Reply"}})
 	p.sync()
 	c := cardOf(t, p, id)
 	click(c, c.Summary)
-	other := svc.Notify("chat", 0, "", "Again", "", []string{"reply", "Reply"}, 0)
+	other := svc.Receive(notifications.Request{AppName: "chat", Summary: "Again", Actions: []string{"reply", "Reply"}})
 	p.sync()
 	oc := cardOf(t, p, other)
 	click(oc, oc.Actions.Children()[0].(*widget.Box).Children()[0].(*widget.Button))
@@ -1186,7 +1185,7 @@ func TestActionPressesCarryTheirToken(t *testing.T) {
 	}
 
 	p.minter = tokenMinter{err: app.ErrActivationUnavailable}
-	last := svc.Notify("chat", 0, "", "Last", "", []string{"default", "Open"}, 0)
+	last := svc.Receive(notifications.Request{AppName: "chat", Summary: "Last", Actions: []string{"default", "Open"}})
 	p.sync()
 	lc := cardOf(t, p, last)
 	click(lc, lc.Summary)
@@ -1217,7 +1216,7 @@ func TestZeroPopupDurationSticks(t *testing.T) {
 	cfg := config.DefaultsNotification()
 	cfg.PopupDuration = 0
 	p, svc := newTestPopups(t, cfg)
-	svc.Notify("app", 0, "", "Sticky", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: "app", Summary: "Sticky"})
 	p.sync()
 	if got := p.Visible(); got != 1 {
 		t.Fatalf("visible = %d", got)
@@ -1228,7 +1227,7 @@ func TestSetConfigRebuildsTheStacksWithTheNewLimits(t *testing.T) {
 	cfg := config.DefaultsNotification()
 	p, svc := newTestPopups(t, cfg)
 	for range 3 {
-		svc.Notify("app", 0, "", "hi", "", nil, 0)
+		svc.Receive(notifications.Request{AppName: "app", Summary: "hi"})
 	}
 	p.sync()
 	if got := p.Visible(); got != 3 {
@@ -1259,8 +1258,8 @@ const testCardWidth = 380
 // from the stylesheet, and only a default action brings the pointer.
 func TestCardIsAnItemInACard(t *testing.T) {
 	p, svc := newTestPopups(t, config.DefaultsNotification())
-	plain := svc.Notify("app", 0, "", "Plain", "", nil, 0)
-	acting := svc.Notify("app", 0, "", "Acting", "body", []string{"default", "Open", "a", "A", "b", "B"}, 0)
+	plain := svc.Receive(notifications.Request{AppName: "app", Summary: "Plain"})
+	acting := svc.Receive(notifications.Request{AppName: "app", Summary: "Acting", Body: "body", Actions: []string{"default", "Open", "a", "A", "b", "B"}})
 	p.sync()
 	c := cardOf(t, p, acting)
 	if !c.Root.HasClass(css.Card) {
@@ -1296,7 +1295,7 @@ func (c *card) appLabel() *widget.Label {
 // offers: the Items inside fill only their cards.
 func TestStackKeepsItsWidth(t *testing.T) {
 	p, svc := newTestPopups(t, config.DefaultsNotification())
-	id := svc.Notify("app", 0, "", "Ping", "body", nil, 0)
+	id := svc.Receive(notifications.Request{AppName: "app", Summary: "Ping", Body: "body"})
 	p.sync()
 	st := p.stacks[0]
 	sz := widget.SizeWithinAsChild(st.root, widget.Size{W: 1920, H: 1080})
@@ -1324,7 +1323,7 @@ func TestABurstOfEventsSyncsOnce(t *testing.T) {
 	post := func(fn func()) { posted = append(posted, fn) }
 	burst := make(chan notifications.Event, 20)
 	for i := range 20 {
-		id := svc.Notify("app", 0, "", fmt.Sprintf("Ping %d", i), "body", nil, 0)
+		id := svc.Receive(notifications.Request{AppName: "app", Summary: fmt.Sprintf("Ping %d", i), Body: "body"})
 		burst <- notifications.Event{Kind: notifications.EventAdd, ID: id}
 	}
 	close(burst)

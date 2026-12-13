@@ -65,7 +65,7 @@ func newRig(t *testing.T, policy soundpolicy.Policy) *rig {
 }
 
 func (r *rig) notify(app string, hints map[string]dbus.Variant) {
-	id := r.svc.NotifyHints(app, 0, "", "summary", "", nil, hints, 0)
+	id := r.svc.Receive(notifications.Request{AppName: app, Summary: "summary", Hints: hints})
 	for _, n := range r.svc.Popups() {
 		if n.ID == id {
 			r.a.Announce(n)

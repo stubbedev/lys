@@ -46,8 +46,8 @@ func TestCriticalPassesDoNotDisturbOnlyWhenAllowed(t *testing.T) {
 		s := newTestService(t)
 		s.SetFocusRules(notifypolicy.FocusRules{AllowCritical: allow})
 		s.SetDND(true)
-		alarm := s.NotifyHints("battery", 0, "", "Battery at 3%", "", nil, critical(), 0)
-		chat := s.Notify("chat", 0, "", "hi", "", nil, 0)
+		alarm := s.Receive(Request{AppName: "battery", Summary: "Battery at 3%", Hints: critical()})
+		chat := s.Receive(Request{AppName: "chat", Summary: "hi"})
 		if popped(s, alarm) != allow {
 			t.Errorf("allow-critical %v: critical popped up %v", allow, popped(s, alarm))
 		}
@@ -64,9 +64,9 @@ func TestAnAllowedAppPopsUpThroughDoNotDisturb(t *testing.T) {
 	s := newTestService(t)
 	s.SetFocusRules(notifypolicy.FocusRules{AllowApps: []string{"org.gnome.Calendar", "*alarm*"}})
 	s.SetDND(true)
-	cal := s.Notify("org.gnome.Calendar", 0, "", "Standup", "", nil, 0)
-	clock := s.NotifyHints("Clocks", 0, "", "Wake up", "", nil, map[string]dbus.Variant{"desktop-entry": dbus.MakeVariant("org.gnome.alarm-clock")}, 0)
-	other := s.Notify("chat", 0, "", "hi", "", nil, 0)
+	cal := s.Receive(Request{AppName: "org.gnome.Calendar", Summary: "Standup"})
+	clock := s.Receive(Request{AppName: "Clocks", Summary: "Wake up", Hints: map[string]dbus.Variant{"desktop-entry": dbus.MakeVariant("org.gnome.alarm-clock")}})
+	other := s.Receive(Request{AppName: "chat", Summary: "hi"})
 	if !popped(s, cal) || !popped(s, clock) {
 		t.Errorf("allowed apps: calendar %v, alarm desktop entry %v", popped(s, cal), popped(s, clock))
 	}
@@ -74,7 +74,7 @@ func TestAnAllowedAppPopsUpThroughDoNotDisturb(t *testing.T) {
 		t.Error("an app no glob matches popped up")
 	}
 	s.SetFocusRules(notifypolicy.FocusRules{AllowApps: []string{"*nothing-matches*"}})
-	if popped(s, s.Notify("chat", 0, "", "again", "", nil, 0)) || !s.DND() {
+	if popped(s, s.Receive(Request{AppName: "chat", Summary: "again"})) || !s.DND() {
 		t.Error("a glob matching no app changed do-not-disturb")
 	}
 }

@@ -29,7 +29,7 @@ func progress(percent int32, tag string) map[string]dbus.Variant {
 
 func TestAProgressReplacementUpdatesOneBarWithoutALayout(t *testing.T) {
 	s := newSurface(t, config.DefaultsNotification())
-	id := s.svc.NotifyHints("files", 0, "", "Copying", "photos", nil, progress(40, "copy"), -1)
+	id := s.svc.Receive(notifications.Request{AppName: "files", Summary: "Copying", Body: "photos", Hints: progress(40, "copy"), ExpireTimeout: -1})
 	s.sync()
 	c := s.p.cards[id]
 	if !c.Progress.Visible() || c.Progress.Value() != 0.4 {
@@ -38,7 +38,7 @@ func TestAProgressReplacementUpdatesOneBarWithoutALayout(t *testing.T) {
 	if n := s.layoutPasses(); n == 4 {
 		t.Fatal("the surface never settled")
 	}
-	again := s.svc.NotifyHints("files", 0, "", "Copying", "photos", nil, progress(80, "copy"), -1)
+	again := s.svc.Receive(notifications.Request{AppName: "files", Summary: "Copying", Body: "photos", Hints: progress(80, "copy"), ExpireTimeout: -1})
 	s.p.sync()
 	if again != id || len(s.p.cards) != 1 || s.p.cards[id] != c {
 		t.Fatalf("the replacement made another card: ids %d %d, %d cards", id, again, len(s.p.cards))
@@ -49,7 +49,7 @@ func TestAProgressReplacementUpdatesOneBarWithoutALayout(t *testing.T) {
 	if n := s.layoutPasses(); n != 0 {
 		t.Errorf("a progress-only replacement laid the stack out again: %d passes", n)
 	}
-	s.svc.NotifyHints("files", 0, "", "Copied", "photos", nil, progress(100, "copy"), -1)
+	s.svc.Receive(notifications.Request{AppName: "files", Summary: "Copied", Body: "photos", Hints: progress(100, "copy"), ExpireTimeout: -1})
 	s.p.sync()
 	if n := s.layoutPasses(); n == 0 || c.Summary.Text() != "Copied" {
 		t.Errorf("a new summary: %q after %d layout passes; want the text laid out", c.Summary.Text(), n)
@@ -70,8 +70,7 @@ func replyCard(t *testing.T) (*surface, *card, *signals) {
 	s := newSurface(t, config.DefaultsNotification())
 	sig := &signals{}
 	s.svc.SetEmitter(sig.emit)
-	id := s.svc.NotifyHints("chat", 0, "", "Ada", "lunch?", []string{notifications.InlineReplyActionID, "Reply"},
-		map[string]dbus.Variant{"x-kde-reply-placeholder-text": dbus.MakeVariant("Reply to Ada")}, -1)
+	id := s.svc.Receive(notifications.Request{AppName: "chat", Summary: "Ada", Body: "lunch?", Actions: []string{notifications.InlineReplyActionID, "Reply"}, Hints: map[string]dbus.Variant{"x-kde-reply-placeholder-text": dbus.MakeVariant("Reply to Ada")}, ExpireTimeout: -1})
 	s.sync()
 	c := s.p.cards[id]
 	if c.Reply == nil {
@@ -112,7 +111,7 @@ func TestOnlyWebAndMailLinksOpen(t *testing.T) {
 	s := newSurface(t, config.DefaultsNotification())
 	var opened []string
 	s.p.launch = func(uri, _ string) error { opened = append(opened, uri); return nil }
-	id := s.svc.Notify("chat", 0, "", "Link", `see <a href="https://example.com/a">this</a>`, nil, -1)
+	id := s.svc.Receive(notifications.Request{AppName: "chat", Summary: "Link", Body: `see <a href="https://example.com/a">this</a>`, ExpireTimeout: -1})
 	s.sync()
 	c := s.p.cards[id]
 	for _, href := range []string{"https://example.com/a", "file:///etc/passwd", "javascript:alert(1)", "mailto:ada@example.com"} {
@@ -126,8 +125,7 @@ func TestOnlyWebAndMailLinksOpen(t *testing.T) {
 func TestCallButtonsAreStyledByTheirPurpose(t *testing.T) {
 	s := newSurface(t, config.DefaultsNotification())
 	purposes := map[string]string{"accept": "call.accept", "decline": "call.decline"}
-	id := s.svc.NotifyHints("chat", 0, "", "Ada calling", "", []string{"accept", "Accept", "decline", "Decline", "later", "Later"},
-		map[string]dbus.Variant{notifications.ActionPurposesHint: dbus.MakeVariant(purposes)}, 0)
+	id := s.svc.Receive(notifications.Request{AppName: "chat", Summary: "Ada calling", Actions: []string{"accept", "Accept", "decline", "Decline", "later", "Later"}, Hints: map[string]dbus.Variant{notifications.ActionPurposesHint: dbus.MakeVariant(purposes)}})
 	s.sync()
 	c := s.p.cards[id]
 	var classes [][]string

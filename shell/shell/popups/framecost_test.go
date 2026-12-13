@@ -7,6 +7,8 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 // framed is the surface after a burst from three apps, three settled
@@ -47,7 +49,7 @@ func TestPopupsRepaintOnlyWhatChanged(t *testing.T) {
 	}
 	front := s.p.stacks[0].front()
 	s.clock.Advance(1)
-	s.svc.Notify(front.shown.AppName, front.id, "", "Replaced summary", "body of "+front.shown.Summary, nil, -1)
+	s.svc.Receive(notifications.Request{AppName: front.shown.AppName, ReplacesID: front.id, Summary: "Replaced summary", Body: "body of " + front.shown.Summary, ExpireTimeout: -1})
 	s.p.sync()
 	if s.p.stacks[0].front() != front || front.shown.Summary != "Replaced summary" {
 		t.Fatal("the replacement did not update the front card in place")

@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 
 	"github.com/stubbedev/lys/shell/internal/apptest"
+	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 // headlessTallStack is how many cards the headless overflow test
@@ -28,7 +29,7 @@ func (h *headlessStack) grow(n int) {
 	apptest.On(h.a, func() struct{} {
 		h.p.cfg.Notification.PopupMaxVisible = uint32(n)
 		for i := len(h.st.cards); i < n; i++ {
-			h.p.svc.Notify("mail", 0, "", "Mail "+strconv.Itoa(i), "body of mail "+strconv.Itoa(i), []string{"default", "Open"}, -1)
+			h.p.svc.Receive(notifications.Request{AppName: "mail", Summary: "Mail " + strconv.Itoa(i), Body: "body of mail " + strconv.Itoa(i), Actions: []string{"default", "Open"}, ExpireTimeout: -1})
 		}
 		h.p.sync()
 		return struct{}{}

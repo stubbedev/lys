@@ -58,10 +58,10 @@ func TestTheValueHintIsAProgressFromZeroToAHundred(t *testing.T) {
 func TestAStackTagReplacesTheSameAppsNotification(t *testing.T) {
 	for _, key := range []string{stackTagDunst, stackTagCanonical} {
 		s := newTestService(t)
-		first := s.NotifyHints("volume", 0, "", "Volume 40%", "", nil, hint(key, "vol"), 0)
-		second := s.NotifyHints("volume", 0, "", "Volume 50%", "", nil, hint(key, "vol"), 0)
-		other := s.NotifyHints("brightness", 0, "", "Brightness 50%", "", nil, hint(key, "vol"), 0)
-		untagged := s.Notify("volume", 0, "", "Muted", "", nil, 0)
+		first := s.Receive(Request{AppName: "volume", Summary: "Volume 40%", Hints: hint(key, "vol")})
+		second := s.Receive(Request{AppName: "volume", Summary: "Volume 50%", Hints: hint(key, "vol")})
+		other := s.Receive(Request{AppName: "brightness", Summary: "Brightness 50%", Hints: hint(key, "vol")})
+		untagged := s.Receive(Request{AppName: "volume", Summary: "Muted"})
 		if first != second {
 			t.Errorf("%s: the same tag from the same app got ids %d and %d", key, first, second)
 		}
@@ -86,7 +86,7 @@ func TestAStackTagSurvivesTheStore(t *testing.T) {
 	}
 	h := hint(stackTagDunst, "dl")
 	h["value"] = dbus.MakeVariant(int32(30))
-	id := s.NotifyHints("files", 0, "", "Copying", "", nil, h, 0)
+	id := s.Receive(Request{AppName: "files", Summary: "Copying", Hints: h})
 	s.FlushWrites(5 * time.Second)
 	n, ok, err := st.Find(id)
 	if err != nil || !ok {
@@ -164,7 +164,7 @@ func TestTheDoNotDisturbStateIsAnnouncedWhenItChanges(t *testing.T) {
 	if err := watcher.Object(LysShellName, LysShellPath).StoreProperty(LysShellName+".Dnd", &on); err != nil || !on {
 		t.Fatalf("Dnd reads %v (%v) after it was announced on", on, err)
 	}
-	svc.Notify("app", 0, "", "ping", "", nil, 0)
+	svc.Receive(Request{AppName: "app", Summary: "ping"})
 	svc.SetDND(false)
 	changed, err = dbusx.PropertiesChanged.Decode(waittest.For(t, signals, "the do-not-disturb change"))
 	if err != nil {

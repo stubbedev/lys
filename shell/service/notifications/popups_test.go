@@ -11,7 +11,7 @@ func TestPopupTimesOutButStaysInHistory(t *testing.T) {
 	s := newTestService(t)
 	s.SetPopupDuration(30 * time.Millisecond)
 	feed, _ := s.Subscribe()
-	s.Notify("app", 0, "", "one", "", nil, -1)
+	s.Receive(Request{AppName: "app", Summary: "one", ExpireTimeout: -1})
 	advance(s, 29*time.Millisecond)
 	if got := len(s.Popups()); got != 1 {
 		t.Fatalf("popups before the duration = %d, want 1", got)
@@ -36,12 +36,12 @@ func TestPopupTimesOutButStaysInHistory(t *testing.T) {
 
 func TestPopupNewestFirstAndReplacementMovesUp(t *testing.T) {
 	s := newTestService(t)
-	first := s.Notify("app", 0, "", "one", "", nil, 0)
-	second := s.Notify("app", 0, "", "two", "", nil, 0)
+	first := s.Receive(Request{AppName: "app", Summary: "one"})
+	second := s.Receive(Request{AppName: "app", Summary: "two"})
 	if got := s.Popups(); len(got) != 2 || got[0].ID != second || got[1].ID != first {
 		t.Fatalf("popups = %v, want newest first", got)
 	}
-	s.Notify("app", first, "", "one again", "", nil, 0)
+	s.Receive(Request{AppName: "app", ReplacesID: first, Summary: "one again"})
 	if got := s.Popups(); len(got) != 2 || got[0].ID != first || got[0].Summary != "one again" {
 		t.Fatalf("popups = %v, want the replacement on top", got)
 	}
@@ -51,9 +51,9 @@ func TestPopupDurationRules(t *testing.T) {
 	s := newTestService(t)
 	s.SetPopupDuration(time.Hour)
 	// A positive expire_timeout shorter than the duration caps it.
-	s.Notify("app", 0, "", "short", "", nil, 20)
+	s.Receive(Request{AppName: "app", Summary: "short", ExpireTimeout: 20})
 	// Zero never times out.
-	sticky := s.Notify("app", 0, "", "sticky", "", nil, 0)
+	sticky := s.Receive(Request{AppName: "app", Summary: "sticky"})
 	advance(s, 20*time.Millisecond)
 	if got := len(s.Popups()); got != 1 {
 		t.Fatalf("popups = %d, want only the sticky one left", got)
@@ -73,7 +73,7 @@ func TestPopupDurationRules(t *testing.T) {
 func TestHoverPauseHoldsThePopup(t *testing.T) {
 	s := newTestService(t)
 	s.SetPopupDuration(40 * time.Millisecond)
-	id := s.Notify("app", 0, "", "hover me", "", nil, -1)
+	id := s.Receive(Request{AppName: "app", Summary: "hover me", ExpireTimeout: -1})
 	advance(s, 10*time.Millisecond)
 	s.InhibitPopup(id)
 	advance(s, time.Hour)
@@ -101,7 +101,7 @@ func TestHoverPauseHoldsThePopup(t *testing.T) {
 func TestReleaseWithNoTimeLeftDropsAtOnce(t *testing.T) {
 	s := newTestService(t)
 	s.SetPopupDuration(time.Hour)
-	id := s.Notify("app", 0, "", "gone", "", nil, -1)
+	id := s.Receive(Request{AppName: "app", Summary: "gone", ExpireTimeout: -1})
 	s.InhibitPopup(id)
 	s.mu.Lock()
 	s.timers[id].duration = 0
@@ -115,7 +115,7 @@ func TestReleaseWithNoTimeLeftDropsAtOnce(t *testing.T) {
 func TestReleaseOnARunningCountdownIsIgnored(t *testing.T) {
 	s := newTestService(t)
 	s.SetPopupDuration(time.Hour)
-	id := s.Notify("app", 0, "", "running", "", nil, -1)
+	id := s.Receive(Request{AppName: "app", Summary: "running", ExpireTimeout: -1})
 	s.mu.Lock()
 	before := s.timers[id]
 	s.mu.Unlock()
@@ -135,7 +135,7 @@ func TestReleaseOnARunningCountdownIsIgnored(t *testing.T) {
 
 func TestDismissPopupKeepsHistory(t *testing.T) {
 	s := newTestService(t)
-	id := s.Notify("app", 0, "", "one", "", nil, 0)
+	id := s.Receive(Request{AppName: "app", Summary: "one"})
 	s.DismissPopup(id)
 	if got := len(s.Popups()); got != 0 {
 		t.Fatalf("popups = %d after dismiss", got)
@@ -147,14 +147,14 @@ func TestDismissPopupKeepsHistory(t *testing.T) {
 
 func TestCloseDropsThePopupExceptOnExpiry(t *testing.T) {
 	s := newTestService(t)
-	id := s.Notify("app", 0, "", "one", "", nil, 0)
+	id := s.Receive(Request{AppName: "app", Summary: "one"})
 	s.Close(id, ClosedCall)
 	if got := len(s.Popups()); got != 0 {
 		t.Fatalf("popups = %d after close", got)
 	}
 	// Expired only removes the history entry; the popup has its own
 	// countdown.
-	id = s.Notify("app", 0, "", "two", "", nil, 0)
+	id = s.Receive(Request{AppName: "app", Summary: "two"})
 	s.Close(id, Expired)
 	if got := len(s.Popups()); got != 1 {
 		t.Fatalf("popups = %d after an expiry close, want the popup kept", got)
@@ -164,7 +164,7 @@ func TestCloseDropsThePopupExceptOnExpiry(t *testing.T) {
 func TestRemoveExpiredOffKeepsHistory(t *testing.T) {
 	s := newTestService(t)
 	s.SetRemoveExpired(false)
-	s.Notify("app", 0, "", "flash", "", nil, 20)
+	s.Receive(Request{AppName: "app", Summary: "flash", ExpireTimeout: 20})
 	advance(s, time.Hour)
 	if got := s.Count(); got != 1 {
 		t.Fatalf("history = %d, want expired entries kept with remove-expired off", got)
@@ -175,7 +175,7 @@ func TestEverySubscriberSeesEveryEvent(t *testing.T) {
 	s := newTestService(t)
 	a, _ := s.Subscribe()
 	b, _ := s.Subscribe()
-	s.Notify("app", 0, "", "one", "", nil, 0)
+	s.Receive(Request{AppName: "app", Summary: "one"})
 	for name, feed := range map[string]<-chan Event{"a": a, "b": b} {
 		if ev := waittest.For(t, feed, "subscriber "+name+"'s event"); ev.Kind != EventAdd {
 			t.Errorf("%s: event = %+v", name, ev)
