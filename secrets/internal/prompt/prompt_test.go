@@ -119,3 +119,20 @@ func TestGetPinShowsGpgAgentsDialog(t *testing.T) {
 		t.Errorf("mnemonicFree = %q", got)
 	}
 }
+
+func TestAMessageOffersCloseAndAConfirmGpgAgentsCancel(t *testing.T) {
+	bus := dbustest.Session(t)
+	d := New(bus.Conn(t))
+	host := &dialogtest.Host{Access: func(portaldialogs.AccessRequest) (bool, []portaldialogs.Selection) { return false, nil }}
+	dialogtest.Serve(t, bus.Conn(t), host)
+	if err := d.Message(t.Context(), pinentry.Request{Description: "Key expired", Cancel: "_Enter new"}); err != nil {
+		t.Fatalf("a message closed with its one button = %v", err)
+	}
+	if yes, err := d.Confirm(t.Context(), pinentry.Request{Description: "Take it?", Cancel: "_Enter new"}); err != nil || yes {
+		t.Fatalf("a refused Confirm = %v, %v", yes, err)
+	}
+	_, asked := host.Asked()
+	if len(asked) != 2 || asked[0].DenyLabel != "Close" || asked[1].DenyLabel != "Enter new" || asked[0].Body != "Key expired" {
+		t.Errorf("the dialogs showed %+v, want Close on the message and gpg-agent's cancel on the question", asked)
+	}
+}

@@ -44,8 +44,10 @@ type UI interface {
 	// GetPin asks for a passphrase; ok is false when the user cancelled,
 	// and remember says they asked to keep it.
 	GetPin(ctx context.Context, r Request) (pin []byte, remember, ok bool, err error)
-	// Confirm asks a yes or no question; oneButton only tells something.
-	Confirm(ctx context.Context, r Request, oneButton bool) (bool, error)
+	// Confirm asks a yes or no question.
+	Confirm(ctx context.Context, r Request) (bool, error)
+	// Message tells something, with one button to close it.
+	Message(ctx context.Context, r Request) error
 }
 
 // Cache keeps passphrases by gpg-agent's key info.
@@ -198,9 +200,12 @@ func (sv *server) command(ctx context.Context, cmd, arg string) error {
 	case "GETPIN":
 		return sv.getPin(ctx)
 	case "CONFIRM":
-		return sv.confirm(ctx, strings.TrimSpace(arg) == "--one-button")
+		if strings.TrimSpace(arg) == "--one-button" {
+			return sv.message(ctx)
+		}
+		return sv.confirm(ctx)
 	case "MESSAGE":
-		return sv.confirm(ctx, true)
+		return sv.message(ctx)
 	default:
 		return sv.fail(errUnknownCmd, "Unknown IPC command")
 	}
@@ -299,16 +304,27 @@ func (sv *server) keep(ctx context.Context, pin []byte, remember bool) {
 	}
 }
 
-func (sv *server) confirm(ctx context.Context, oneButton bool) error {
+func (sv *server) confirm(ctx context.Context) error {
 	dctx, cancel := sv.dialog(ctx)
 	defer cancel()
-	yes, err := sv.ui.Confirm(dctx, sv.s.req, oneButton)
+	yes, err := sv.ui.Confirm(dctx, sv.s.req)
 	sv.s.req.Error = ""
 	if err != nil {
 		return sv.dialogFailed(dctx, err)
 	}
-	if !yes && !oneButton {
+	if !yes {
 		return sv.fail(errCanceled, "Operation cancelled")
+	}
+	return sv.ok()
+}
+
+func (sv *server) message(ctx context.Context) error {
+	dctx, cancel := sv.dialog(ctx)
+	defer cancel()
+	err := sv.ui.Message(dctx, sv.s.req)
+	sv.s.req.Error = ""
+	if err != nil {
+		return sv.dialogFailed(dctx, err)
 	}
 	return sv.ok()
 }

@@ -24,6 +24,7 @@ type fakeUI struct {
 	block    bool
 	pins     []Request
 	confirms []Request
+	messages []Request
 }
 
 func (f *fakeUI) GetPin(ctx context.Context, r Request) ([]byte, bool, bool, error) {
@@ -41,9 +42,14 @@ func (f *fakeUI) GetPin(ctx context.Context, r Request) ([]byte, bool, bool, err
 	return []byte(f.pin), f.remember, true, nil
 }
 
-func (f *fakeUI) Confirm(_ context.Context, r Request, _ bool) (bool, error) {
+func (f *fakeUI) Confirm(_ context.Context, r Request) (bool, error) {
 	f.confirms = append(f.confirms, r)
 	return f.yes, f.err
+}
+
+func (f *fakeUI) Message(_ context.Context, r Request) error {
+	f.messages = append(f.messages, r)
+	return f.err
 }
 
 type fakeCache struct {
@@ -267,5 +273,28 @@ func TestLongDataIsSplitAndEscaped(t *testing.T) {
 	}
 	if joined.String() != pin || len(lines) < 4 {
 		t.Errorf("%d lines carry %d bytes", len(lines), joined.Len())
+	}
+}
+
+func TestAMessageHasOneButtonAndAnswersOK(t *testing.T) {
+	for _, command := range []string{"MESSAGE", "CONFIRM --one-button"} {
+		t.Run(command, func(t *testing.T) {
+			ui := &fakeUI{}
+			got := answers(t, converse(t, ui, nil, "SETDESC Key expired\n"+command+"\n"))
+			if len(ui.messages) != 1 || ui.messages[0].Description != "Key expired" || len(ui.confirms) != 0 {
+				t.Errorf("%s showed messages %+v and asked %+v, want the one message", command, ui.messages, ui.confirms)
+			}
+			if len(got) != 2 || got[1][0] != "OK" {
+				t.Errorf("%s answered %q, want OK", command, got)
+			}
+		})
+	}
+}
+
+func TestAMessageWithoutADialogHostEndsThePinentry(t *testing.T) {
+	ui := &fakeUI{err: ErrNoDialogHost}
+	got := answers(t, converse(t, ui, nil, "MESSAGE\nGETINFO pid\n"))
+	if len(got) != 1 || !strings.HasPrefix(got[0][0], "ERR 83886165 ") {
+		t.Errorf("a message with no dialog host answered %q, want No pinentry and the end", got)
 	}
 }

@@ -235,17 +235,24 @@ func (d *Dialogs) GetPin(ctx context.Context, r pinentry.Request) ([]byte, bool,
 	return pin, remembered(picked), ok, err
 }
 
-// Confirm asks gpg-agent's question; a message only has its OK.
-func (d *Dialogs) Confirm(ctx context.Context, r pinentry.Request, oneButton bool) (bool, error) {
+// Confirm asks gpg-agent's question.
+func (d *Dialogs) Confirm(ctx context.Context, r pinentry.Request) (bool, error) {
+	return d.gpgAccess(ctx, r, cmp.Or(mnemonicFree(r.Cancel), "Cancel"))
+}
+
+// Message tells gpg-agent's message; whichever button closes it is the
+// same answer.
+func (d *Dialogs) Message(ctx context.Context, r pinentry.Request) error {
+	_, err := d.gpgAccess(ctx, r, "Close")
+	return err
+}
+
+func (d *Dialogs) gpgAccess(ctx context.Context, r pinentry.Request, deny string) (bool, error) {
 	if err := d.present(ctx); err != nil {
 		return false, err
 	}
 	caller, done := d.caller(ctx)
 	defer done()
-	deny := cmp.Or(mnemonicFree(r.Cancel), "Cancel")
-	if oneButton {
-		deny = "Close"
-	}
 	granted, _, err := d.client.Access(ctx, caller, portaldialogs.AccessRequest{
 		Title:      cmp.Or(r.Title, "GnuPG"),
 		Body:       strings.Join(nonEmpty(r.Error, r.Description), "\n\n"),

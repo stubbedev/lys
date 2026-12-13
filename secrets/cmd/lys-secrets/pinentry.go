@@ -45,8 +45,12 @@ func (noDialogHost) GetPin(context.Context, pinentry.Request) ([]byte, bool, boo
 	return nil, false, false, pinentry.ErrNoDialogHost
 }
 
-func (noDialogHost) Confirm(context.Context, pinentry.Request, bool) (bool, error) {
+func (noDialogHost) Confirm(context.Context, pinentry.Request) (bool, error) {
 	return false, pinentry.ErrNoDialogHost
+}
+
+func (noDialogHost) Message(context.Context, pinentry.Request) error {
+	return pinentry.ErrNoDialogHost
 }
 
 // secretCache keeps GnuPG passphrases in the Secret Service as
