@@ -214,3 +214,25 @@ func TestPileBuriedCardsPaintNothingAtRest(t *testing.T) {
 		t.Errorf("past the front, buried cards change the pile: %#08x, want %#08x", uint32(with), uint32(without))
 	}
 }
+
+// Painting a settled pile and hit testing it, collapsed and expanded,
+// allocate nothing: the cards taking part are listed in a buffer the
+// pile keeps, not a slice a call.
+func TestPilePaintAndHitTestAllocateNothing(t *testing.T) {
+	p, cards := pileOf(t, 40, 60, 30, 50)
+	cv := render.New(make([]byte, render.Stride(200)*300), render.Stride(200), 200, 300)
+	at := Point{X: 100, Y: 20}
+	for _, expanded := range []bool{false, true} {
+		p.SetExpanded(expanded)
+		settle(t, p, 200, 300)
+		if p.HitTest(at) != Widget(cards[0]) {
+			t.Fatalf("expanded %v: the front card does not take the pointer", expanded)
+		}
+		if got := testing.AllocsPerRun(20, func() { p.Paint(cv) }); got != 0 {
+			t.Errorf("expanded %v: a paint allocates %.0f times, want none", expanded, got)
+		}
+		if got := testing.AllocsPerRun(20, func() { p.HitTest(at) }); got != 0 {
+			t.Errorf("expanded %v: a hit test allocates %.0f times, want none", expanded, got)
+		}
+	}
+}

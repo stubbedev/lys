@@ -50,6 +50,9 @@ type Pile struct {
 	opacity  float32
 	spacing  int
 	edge     Edge
+	// shown is the buffer visible fills, kept between calls so a frame
+	// painting or hit testing the pile allocates nothing.
+	shown []Widget
 }
 
 // NewPile returns an empty, collapsed pile peeking two cards past its
@@ -166,20 +169,22 @@ func (p *Pile) SetPeekEdge(e Edge) {
 	}
 }
 
-// shownPeeks is how many cards peek behind the front, collapsed.
-func (p *Pile) shownPeeks() int {
-	return max(0, min(p.peek, len(p.visible())-1))
+// shownPeeks is how many cards peek behind the front, collapsed, of
+// visible cards shown.
+func (p *Pile) shownPeeks(visible int) int {
+	return max(0, min(p.peek, visible-1))
 }
 
-// visible are the children that take part in layout, front first.
+// visible are the children that take part in layout, front first, in
+// the pile's buffer: valid until the next call.
 func (p *Pile) visible() []Widget {
-	out := make([]Widget, 0, len(p.kids))
+	p.shown = p.shown[:0]
 	for _, w := range p.kids {
 		if IsVisible(w) {
-			out = append(out, w)
+			p.shown = append(p.shown, w)
 		}
 	}
-	return out
+	return p.shown
 }
 
 // restack owes the cards a relayout in their new order or state.
@@ -193,7 +198,7 @@ func (p *Pile) restack() {
 // peek count and buried past it.
 func (p *Pile) syncClasses() {
 	p.SetClass(pileOpenClass, p.expanded)
-	peeks, d := p.shownPeeks(), 0
+	peeks, d := p.shownPeeks(len(p.visible())), 0
 	for _, w := range p.kids {
 		c, ok := w.(interface{ SetClass(string, bool) })
 		shown := IsVisible(w)
@@ -230,7 +235,7 @@ func (p *Pile) Measure(axis Axis, forSize int) Sizes {
 			}
 		}
 		if axis == Column && !p.expanded && len(vis) > 0 {
-			req = req.grow(p.shownPeeks() * p.offset)
+			req = req.grow(p.shownPeeks(len(vis)) * p.offset)
 		}
 		return req
 	}))
@@ -267,7 +272,7 @@ func (p *Pile) Arrange(r render.Rect) {
 		}
 		return
 	}
-	peeks := p.shownPeeks()
+	peeks := p.shownPeeks(len(vis))
 	front := render.Rect{X: inner.X, Y: inner.Y, W: inner.W, H: height(vis[0])}
 	step := p.offset
 	if p.edge == EdgeTop {
@@ -300,7 +305,7 @@ func (p *Pile) Paint(cv *render.Canvas) {
 		}
 		return
 	}
-	peeks := p.shownPeeks()
+	peeks := p.shownPeeks(len(vis))
 	for i := len(vis) - 1; i > 0; i-- {
 		w := vis[i]
 		n := nodeOf(w)
