@@ -1,6 +1,10 @@
 package render
 
-import "github.com/stubbedev/lys/lib/text"
+import (
+	"fmt"
+
+	"github.com/stubbedev/lys/lib/text"
+)
 
 // Spacing is CSS letter-spacing and word-spacing in px: shaping adds
 // Letter after every cluster and Word after every word separator, to
@@ -23,30 +27,31 @@ type spaced struct {
 }
 
 // WithSpacing returns f shaping under sp, replacing any spacing f
-// already shapes under. A zero sp returns f unspaced.
+// already shapes under. A zero sp returns f unspaced, a font of any other
+// kind as it is. A nonzero sp spaces a *Typeface, a *Chain, or the font
+// of a font WithSpacing returned; anything else panics, as it has no
+// shaping of render's to space.
 func WithSpacing(f Font, sp Spacing) Font {
-	base, _ := f.unspaced()
+	base, _ := SpacingOf(f)
 	if sp == (Spacing{}) {
 		return base
 	}
-	return spaced{font: base, sp: sp}
+	s, ok := base.(spaceable)
+	if !ok {
+		panic(fmt.Sprintf("render.WithSpacing: %T is no *Typeface or *Chain", base))
+	}
+	return spaced{font: s, sp: sp}
 }
 
 // SpacingOf returns the font f shapes with and the spacing it adds: f
-// itself and zero spacing for a font WithSpacing did not return, nil
-// for nil.
+// itself and zero spacing for a font WithSpacing did not return, a font
+// wrapping another included, and nil for nil.
 func SpacingOf(f Font) (Font, Spacing) {
-	if f == nil {
-		return nil, Spacing{}
+	if s, ok := f.(spaced); ok {
+		return s.font, s.sp
 	}
-	return f.unspaced()
+	return f, Spacing{}
 }
-
-func (t *Typeface) unspaced() (spaceable, Spacing) { return t, Spacing{} }
-
-func (c *Chain) unspaced() (spaceable, Spacing) { return c, Spacing{} }
-
-func (f spaced) unspaced() (spaceable, Spacing) { return f.font, f.sp }
 
 // fontKey is f's identity in the shaping caches' keys: its font's and
 // its spacing.

@@ -56,7 +56,6 @@ type Font interface {
 	DrawAligned(cv *Canvas, s string, box Rect, px float64, col Color, h Alignment) *ShapedText
 	// DrawAlignedDir is DrawAligned under an explicit base direction.
 	DrawAlignedDir(cv *Canvas, s string, box Rect, px float64, col Color, h Alignment, d text.Direction) *ShapedText
-	unspaced() (spaceable, Spacing)
 	fallbackGeneration() uint64
 }
 

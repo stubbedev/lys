@@ -89,3 +89,26 @@ func TestNoFontHasNoSpacingAndNoFallback(t *testing.T) {
 		t.Errorf("a spaced chain without a fallback store is at generation %d, want 0", g)
 	}
 }
+
+type wrappedFont struct{ Font }
+
+func TestAFontWrappingAnotherKeepsItsIdentityUnspaced(t *testing.T) {
+	for _, inner := range []Font{testTypeface(t), NewChain(testTypeface(t))} {
+		w := wrappedFont{inner}
+		if got, sp := SpacingOf(w); got != w || sp != (Spacing{}) {
+			t.Errorf("SpacingOf(a wrapper of %T) = %T, %v; want the wrapper itself and no spacing", inner, got, sp)
+		}
+		if got := WithSpacing(w, Spacing{}); got != w {
+			t.Errorf("WithSpacing(a wrapper of %T, no spacing) = %T, want the wrapper itself", inner, got)
+		}
+	}
+}
+
+func TestSpacingAFontWrappingAnotherPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("WithSpacing spaced a wrapper of a typeface it has no shaping of its own for, want a panic")
+		}
+	}()
+	WithSpacing(wrappedFont{testTypeface(t)}, Spacing{Letter: 2})
+}
