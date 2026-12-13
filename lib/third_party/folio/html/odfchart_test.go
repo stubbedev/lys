@@ -270,6 +270,60 @@ func TestAnODFChartItCannotReadSaysWhy(t *testing.T) {
 	}
 }
 
+// odfTitle is an axis's or a chart's title of text.
+func odfTitle(text string) string {
+	return `<chart:title><text:p>` + text + `</text:p></chart:title>`
+}
+
+// titledSpec is barSpec with its category axis titled Quarter and its
+// value axis Units.
+func titledSpec() odfChartSpec {
+	s := barSpec()
+	s.axes = `<chart:axis chart:dimension="x" chart:name="primary-x">` + odfTitle("Quarter") + `<chart:categories table:cell-range-address="` + column(0, 2, 5) + `"/></chart:axis>` +
+		`<chart:axis chart:dimension="y" chart:name="primary-y" chart:style-name="yax">` + odfTitle("Units") + `<chart:grid chart:class="major"/></chart:axis>`
+	return s
+}
+
+// An OpenDocument chart's axes read their titles: the x axis's as the
+// category axis's, the y axis's as the value axis's, a secondary y
+// axis's as its own, the z axis's as the series axis's; an axis with no
+// title reads none.
+func TestAnODFChartReadsItsAxisTitles(t *testing.T) {
+	s := titledSpec()
+	s.axes += `<chart:axis chart:dimension="y" chart:name="secondary-y">` + odfTitle("Share") + `</chart:axis>` +
+		`<chart:axis chart:dimension="z" chart:name="primary-z">` + odfTitle("Depth") + `</chart:axis>`
+	s.series = odfSeries(1, 4, "north", "") + strings.Replace(odfSeries(2, 4, "", ""), "<chart:series ", `<chart:series chart:attached-axis="secondary-y" `, 1)
+	c, err := readSpec(t, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.catTitle != "Quarter" || c.axis.title != "Units" || c.secondary == nil || c.secondary.title != "Share" || c.serTitle != "Depth" {
+		t.Errorf("the axes read titles %q, %q, %v and %q", c.catTitle, c.axis.title, c.secondary, c.serTitle)
+	}
+	c, err = readSpec(t, barSpec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.catTitle != "" || c.axis.title != "" || c.serTitle != "" {
+		t.Errorf("untitled axes read titles %q, %q and %q", c.catTitle, c.axis.title, c.serTitle)
+	}
+}
+
+// OpenDocument charts draw as their goldens: columns with their value
+// axis titled on the left and their category axis below.
+func TestODFChartsDrawAsTheirGoldens(t *testing.T) {
+	for _, g := range []struct {
+		name string
+		spec odfChartSpec
+	}{{"odfchart-axis-titles", titledSpec()}} {
+		c, err := readSpec(t, g.spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkChartGolden(t, g.name, c.svg(360, 240))
+	}
+}
+
 // barHeights are the heights of the bars an SVG drawing paints in col,
 // left to right, but for its legend's swatch.
 func barHeights(svg, col string) []float64 {

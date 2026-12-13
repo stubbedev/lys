@@ -149,6 +149,7 @@ func readODFChart(el *xnode, styles *odfStyles) (chart, error) {
 		switch {
 		case a.at("dimension") == "x":
 			c.axis.catDeleted = r.prop("chart", style, "display-label") == "false"
+			c.catTitle = odfText(a.child("title"))
 			if cr := a.child("categories"); cr != nil {
 				cats = r.texts(cr.at("cell-range-address"))
 			}
@@ -157,6 +158,8 @@ func readODFChart(el *xnode, styles *odfStyles) (chart, error) {
 			c.secondary, secondary = &axis, "secondary-y"
 		case a.at("dimension") == "y":
 			c.axis = r.axis(a)
+		case a.at("dimension") == "z":
+			c.serTitle = odfText(a.child("title"))
 		}
 	}
 	if cats == nil {
@@ -236,10 +239,10 @@ func (c *odfStyles) prop(family, name, attr string) string {
 }
 
 // axis reads a value axis: its fixed bounds, its gridlines, whether it
-// is logarithmic and whether its labels show.
+// is logarithmic, whether its labels show, and its title.
 func (r *odfChart) axis(a *xnode) chartAxis {
 	style := a.at("style-name")
-	out := chartAxis{deleted: r.prop("chart", style, "display-label") == "false"}
+	out := chartAxis{deleted: r.prop("chart", style, "display-label") == "false", title: odfText(a.child("title"))}
 	for _, g := range a.all("grid") {
 		if cl := g.at("class"); cl == "" || cl == "major" {
 			out.gridlines = true

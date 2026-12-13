@@ -99,6 +99,7 @@ func chartexSVG(root *xnode, theme ooxmlTheme, w, h int) string {
 			c.legend = "t"
 		}
 	}
+	c.readChartexAxes(ch.child("plotArea"))
 	data := readChartexData(root)
 	var series []chartexSeries
 	for i, s := range ch.child("plotArea").child("plotAreaRegion").all("series") {
@@ -120,6 +121,26 @@ func chartexSVG(root *xnode, theme ooxmlTheme, w, h int) string {
 	d.chartex(series)
 	d.b.WriteString("</svg>")
 	return d.b.String()
+}
+
+// readChartexAxes reads the titles of a chartex plot area's axes: its
+// category axis's, and its value axes', the second (a Pareto line's
+// percentages) on the far side.
+func (c *chart) readChartexAxes(area *xnode) {
+	values := 0
+	for _, a := range area.all("axis") {
+		title := chartexTitle(a.child("title"))
+		switch {
+		case a.child("catScaling") != nil && c.catTitle == "":
+			c.catTitle = title
+		case a.child("valScaling") != nil && values == 0:
+			c.axis.title = title
+			values++
+		case a.child("valScaling") != nil && values == 1:
+			c.secondary = &chartAxis{title: title}
+			values++
+		}
+	}
 }
 
 // chartexTitle is a chartex title's text.
@@ -190,8 +211,8 @@ func (d *chartDraw) chartex(series []chartexSeries) {
 }
 
 // columnFrame is a frame of category bands under a value axis from lo
-// to hi, its gridlines and labels drawn, its far side kept for a
-// second axis's labels of width far.
+// to hi, its gridlines, labels and axis titles drawn, its far side kept
+// for a second axis's labels of width far.
 func (d *chartDraw) columnFrame(cats []string, lo, hi, far float64, format string) (*chartAxes, bool) {
 	ticks := niceTicks(math.Min(lo, 0), math.Max(hi, 0))
 	axis := chartAxis{gridlines: true, format: format}
@@ -199,10 +220,17 @@ func (d *chartDraw) columnFrame(cats []string, lo, hi, far float64, format strin
 	for _, t := range ticks {
 		labelW = math.Max(labelW, textWidth(d.axisNumber(t, axis)))
 	}
-	a := &chartAxes{x: d.x + labelW + 6, y: d.y, w: d.pw - labelW - 6 - far, h: d.ph - chartFontPx - 6, n: len(cats), lo: ticks[0], hi: ticks[len(ticks)-1]}
+	titles := axisTitles{left: d.c.axis.title, bottom: d.c.catTitle}
+	if far > 0 && d.c.secondary != nil {
+		titles.right = d.c.secondary.title
+	}
+	box := d.plotBox()
+	in := titles.inset(box)
+	a := &chartAxes{x: in.x + labelW + 6, y: in.y, w: in.w - labelW - 6 - far, h: in.h - chartFontPx - 6, n: len(cats), lo: ticks[0], hi: ticks[len(ticks)-1]}
 	if a.w <= 0 || a.h <= 0 || a.n == 0 {
 		return nil, false
 	}
+	d.axisTitles(titles, box, chartBox{a.x, a.y, a.w, a.h})
 	d.grid(a, ticks, cats, axis)
 	return a, true
 }
@@ -453,14 +481,21 @@ func (d *chartDraw) funnel(s chartexSeries) {
 	for _, c := range cats {
 		labelW = math.Max(labelW, textWidth(c))
 	}
-	x0, w := d.x+labelW+8, d.pw-labelW-8
-	row := d.ph / float64(len(vals))
+	titles := axisTitles{left: d.c.catTitle}
+	box := d.plotBox()
+	in := titles.inset(box)
+	x0, w := in.x+labelW+8, in.w-labelW-8
+	if w <= 0 {
+		return
+	}
+	d.axisTitles(titles, box, in)
+	row := in.h / float64(len(vals))
 	for i, v := range vals {
 		if math.IsNaN(v) || v < 0 {
 			continue
 		}
 		bw := float64(v / hi * w)
-		y := d.y + float64(float64(i)*row)
+		y := in.y + float64(float64(i)*row)
 		d.rect(x0+float64((w-bw)/2), y+float64(row*0.1), bw, float64(row*0.8), s.color, 1)
 		d.text(x0+float64(w/2), y+float64(row/2)+4, d.number(v, s.data.format), "middle", chartFontPx, "#ffffff")
 		if i < len(cats) {

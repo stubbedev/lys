@@ -143,6 +143,38 @@ var goldenCharts = map[string]string{
 		`</c:scatterChart><c:valAx><c:majorGridlines/></c:valAx><c:valAx/>`, ""),
 	"chart-doughnut": chartPart("", `<c:doughnutChart><c:varyColors val="1"/>`+
 		series(0, "Share", []string{"One", "Two"}, []float64{3, 1}, "")+`<c:holeSize val="60"/></c:doughnutChart>`, "b"),
+	"chart-axis-titles": chartPart("", `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>`+
+		series(0, "Revenue", quarters, []float64{120, 150, 90, 180}, "")+`<c:axId val="1"/><c:axId val="2"/></c:barChart>`+
+		`<c:lineChart><c:grouping val="standard"/>`+series(1, "Margin", quarters, []float64{0.12, 0.18, 0.08, 0.22}, "")+
+		`<c:marker val="1"/><c:axId val="3"/><c:axId val="4"/></c:lineChart>`+
+		`<c:catAx><c:axId val="1"/><c:axPos val="b"/>`+axisTitle("Quarter")+`</c:catAx><c:valAx><c:axId val="2"/><c:axPos val="l"/>`+axisTitle("Revenue (k)")+`<c:majorGridlines/></c:valAx>`+
+		`<c:catAx><c:axId val="3"/><c:delete val="1"/><c:axPos val="b"/></c:catAx><c:valAx><c:axId val="4"/><c:axPos val="r"/>`+axisTitle("Margin")+`<c:numFmt formatCode="0%" sourceLinked="0"/></c:valAx>`, ""),
+}
+
+// axisTitle is an axis's title of text.
+func axisTitle(text string) string {
+	return `<c:title><c:tx><c:rich><a:p><a:r><a:t>` + text + `</a:t></a:r></a:p></c:rich></c:tx></c:title>`
+}
+
+// checkChartGolden rasterises a chart's SVG drawing and compares it with
+// the golden of name.
+func checkChartGolden(t *testing.T, name, drawing string) {
+	t.Helper()
+	doc, err := svg.Load([]byte(drawing))
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	p, err := doc.Page(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := p.ImageDPI(96)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := image.NewNRGBA(img.Bounds())
+	draw.Draw(out, out.Bounds(), img, img.Bounds().Min, draw.Src)
+	golden.Check(t, "testdata", name, out, golden.Tolerance{})
 }
 
 // Each kind of chart draws from its cached values as its golden: bars
@@ -155,7 +187,9 @@ var goldenCharts = map[string]string{
 // position and by value, a surface seen from above, linear and
 // polynomial trendlines (the axes widened for their reach), a
 // logarithmic axis and a date axis with a moving average, error bars by
-// percentage, custom amounts, fixed values and standard errors, with their titles, axes, gridlines and legends.
+// percentage, custom amounts, fixed values and standard errors, and
+// titled category, value and secondary axes, with their titles, axes,
+// gridlines and legends.
 func TestChartsDrawAsTheirGoldens(t *testing.T) {
 	theme := ooxmlTheme{colors: map[string]string{}}
 	for _, name := range slices.Sorted(func(yield func(string) bool) {
@@ -169,21 +203,50 @@ func TestChartsDrawAsTheirGoldens(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		doc, err := svg.Load([]byte(chartSVG(root, theme, 360, 240)))
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		p, err := doc.Page(0)
+		checkChartGolden(t, name, chartSVG(root, theme, 360, 240))
+	}
+}
+
+// An axis's title is read from its axis and drawn by the side of the
+// plot it stands on: a column chart's value axis on the left and its
+// category axis below, a bar chart's the other way round, a secondary
+// axis's on the far side, and a scatter's y and x axes on the left and
+// below, whichever order they come in; an axis with no title draws none.
+func TestAxisTitlesStandBesideTheirAxes(t *testing.T) {
+	titled := func(pos, title string) string {
+		return `<c:valAx><c:axPos val="` + pos + `"/>` + title + `</c:valAx>`
+	}
+	for _, c := range []struct {
+		name, part  string
+		left, below string
+		far         string
+	}{
+		{"columns", chartPart("", columnChart+series(0, "S", quarters, []float64{1, 2, 3, 4}, "")+`</c:barChart><c:catAx>`+axisTitle("Cat")+`</c:catAx>`+titled("l", axisTitle("Val")), ""), "Val", "Cat", ""},
+		{"bars", chartPart("", `<c:barChart><c:barDir val="bar"/>`+series(0, "S", quarters, []float64{1, 2, 3, 4}, "")+`</c:barChart><c:catAx>`+axisTitle("Cat")+`</c:catAx>`+titled("b", axisTitle("Val")), ""), "Cat", "Val", ""},
+		{"secondary", goldenCharts["chart-axis-titles"], "Revenue (k)", "Quarter", "Margin"},
+		{"scatter", chartPart("", `<c:scatterChart>`+xySeries(0, "S", []float64{1, 2}, []float64{3, 4}, nil, "")+`</c:scatterChart>`+titled("b", axisTitle("X"))+titled("l", axisTitle("Y")), ""), "Y", "X", ""},
+		{"untitled", chartPart("", columnChart+series(0, "S", quarters, []float64{1, 2, 3, 4}, "")+`</c:barChart><c:catAx/><c:valAx/>`, ""), "", "", ""},
+	} {
+		root, err := parseXML([]byte(c.part))
 		if err != nil {
 			t.Fatal(err)
 		}
-		img, err := p.ImageDPI(96)
-		if err != nil {
-			t.Fatal(err)
+		drawing := chartSVG(root, ooxmlTheme{}, 360, 240)
+		turned := regexp.MustCompile(`transform="rotate\(-90 [^"]*"[^>]*>([^<]*)<`).FindAllStringSubmatch(drawing, -1)
+		var got []string
+		for _, m := range turned {
+			got = append(got, m[1])
 		}
-		out := image.NewNRGBA(img.Bounds())
-		draw.Draw(out, out.Bounds(), img, img.Bounds().Min, draw.Src)
-		golden.Check(t, "testdata", name, out, golden.Tolerance{})
+		want := slices.DeleteFunc([]string{c.left, c.far}, func(s string) bool { return s == "" })
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: the titles turned upright are %q, want %q", c.name, got, want)
+		}
+		if c.below != "" && !strings.Contains(drawing, `fill="#595959">`+esc(c.below)+`</text>`) {
+			t.Errorf("%s: no title %q below the plot", c.name, c.below)
+		}
+		if c.left == "" && strings.Contains(drawing, "rotate") {
+			t.Errorf("%s: an untitled chart draws a title", c.name)
+		}
 	}
 }
 

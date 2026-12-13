@@ -2,16 +2,11 @@ package html
 
 import (
 	"fmt"
-	"image"
-	"image/draw"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/stubbedev/lys/lib/golden"
-	"github.com/stubbedev/lys/lib/third_party/folio/svg"
 )
 
 const chartexNS = `xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"`
@@ -52,6 +47,11 @@ func chartexPart(title string, cats [][]string, vals []float64, legend string, s
 		strings.Join(series, "") + `</cx:plotAreaRegion></cx:plotArea>` + l + `</cx:chart></cx:chartSpace>`
 }
 
+// cxTitle is a chartex title of text.
+func cxTitle(text string) string {
+	return `<cx:title><cx:tx><cx:txData><cx:v>` + text + `</cx:v></cx:txData></cx:tx></cx:title>`
+}
+
 // cxSeries is a chartex series of layout over data set 0.
 func cxSeries(layout, name, pr string) string {
 	return `<cx:series layoutId="` + layout + `"><cx:tx><cx:txData><cx:v>` + name + `</cx:v></cx:txData></cx:tx><cx:dataId val="0"/><cx:layoutPr>` + pr + `</cx:layoutPr></cx:series>`
@@ -68,6 +68,10 @@ var goldenChartex = map[string]string{
 		cxSeries("clusteredColumn", "Count", ""), `<cx:series layoutId="paretoLine" ownerIdx="0"><cx:axisId val="2"/></cx:series>`),
 	"chartex-funnel": chartexPart("", [][]string{{"Visits", "Signups", "Trials", "Buys"}}, []float64{1000, 420, 180, 75}, "",
 		cxSeries("funnel", "Stages", "")),
+	"chartex-axis-titles": strings.Replace(chartexPart("Defects", [][]string{{"Scratch", "Dent", "Crack", "Stain", "Other"}}, []float64{12, 40, 7, 25, 3}, "",
+		cxSeries("clusteredColumn", "Count", ""), `<cx:series layoutId="paretoLine" ownerIdx="0"><cx:axisId val="2"/></cx:series>`),
+		`</cx:plotAreaRegion>`, `</cx:plotAreaRegion><cx:axis id="0"><cx:catScaling/>`+cxTitle("Defect")+`</cx:axis><cx:axis id="1"><cx:valScaling/>`+cxTitle("Count")+
+			`</cx:axis><cx:axis id="2"><cx:valScaling/>`+cxTitle("Share")+`</cx:axis>`, 1),
 	"chartex-box": chartexPart("", [][]string{{"A", "A", "A", "A", "A", "A", "A", "B", "B", "B", "B", "B", "B", "B"}},
 		[]float64{3, 5, 6, 7, 8, 9, 25, 10, 12, 13, 15, 16, 18, 19}, "", cxSeries("boxWhisker", "Runs", `<cx:statistics quartileMethod="exclusive"/>`)),
 	"chartex-treemap": chartexPart("", [][]string{{"Apples", "Pears", "Kale", "Leeks", "Peas", "Rice"}, {"Fruit", "Fruit", "Veg", "Veg", "Veg", "Grain"}},
@@ -78,8 +82,9 @@ var goldenChartex = map[string]string{
 
 // Each chartex chart draws from the data its part keeps as its golden:
 // a waterfall with its subtotals, a histogram binned by size, a Pareto
-// chart sorted under its cumulative line, a funnel, box and whiskers
-// with an outlier, a treemap and a sunburst.
+// chart sorted under its cumulative line, one with its category, count
+// and percentage axes titled, a funnel, box and whiskers with an
+// outlier, a treemap and a sunburst.
 func TestChartexChartsDrawAsTheirGoldens(t *testing.T) {
 	for _, name := range slices.Sorted(func(yield func(string) bool) {
 		for k := range goldenChartex {
@@ -92,21 +97,7 @@ func TestChartexChartsDrawAsTheirGoldens(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		doc, err := svg.Load([]byte(chartexSVG(root, ooxmlTheme{colors: map[string]string{}}, 360, 240)))
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		p, err := doc.Page(0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		img, err := p.ImageDPI(96)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out := image.NewNRGBA(img.Bounds())
-		draw.Draw(out, out.Bounds(), img, img.Bounds().Min, draw.Src)
-		golden.Check(t, "testdata", name, out, golden.Tolerance{})
+		checkChartGolden(t, name, chartexSVG(root, ooxmlTheme{colors: map[string]string{}}, 360, 240))
 	}
 }
 

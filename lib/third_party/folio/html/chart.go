@@ -91,16 +91,20 @@ type chart struct {
 	// secondary is the value axis on the far side the plots on it are
 	// measured by, nil for none.
 	secondary *chartAxis
-	theme     ooxmlTheme
+	// catTitle is the title of the category axis (a scatter's x axis),
+	// and serTitle that of the series axis, "" for none.
+	catTitle, serTitle string
+	theme              ooxmlTheme
 	// epoch is the day the chart's serial dates count from.
 	epoch time.Time
 }
 
 // chartAxis is what a chart's value axis says: its bounds if it fixes
-// them, its number format, whether it draws gridlines, and whether it
-// is deleted.
+// them, its number format, whether it draws gridlines, whether it is
+// deleted, and its title.
 type chartAxis struct {
 	min, max   *float64
+	title      string
 	format     string
 	gridlines  bool
 	deleted    bool
@@ -175,18 +179,26 @@ func readLabels(d *xnode) chartLabels {
 	return chartLabels{value: on(d.child("showVal")), percent: on(d.child("showPercent")), category: on(d.child("showCatName"))}
 }
 
-// readAxes reads the plot area's value axes: the first on the near
-// side (left, or bottom for horizontal bars) is the primary, a second
-// one the secondary, which the plots naming it are measured by.
+// readAxes reads the plot area's axes. Of its value axes the first on
+// the near side (left, or bottom for horizontal bars; left or right for
+// a scatter's y axis) is the primary, and the next one titled a
+// scatter's x axis; another one is the secondary, which the plots
+// naming it are measured by.
 func (c *chart) readAxes(area *xnode) {
+	c.serTitle = chartTitle(area.child("serAx"))
 	vals := area.all("valAx")
 	if len(vals) == 0 {
 		c.readCategoryAxis(area)
 		return
 	}
+	xy := slices.ContainsFunc(c.plots, func(p chartPlot) bool { return p.kind == "scatter" || p.kind == "bubble" })
+	near := "b"
+	if xy {
+		near = "r"
+	}
 	first := 0
 	for i, v := range vals {
-		if pos := v.child("axPos").at("val"); pos == "l" || pos == "b" {
+		if pos := v.child("axPos").at("val"); pos == "l" || pos == near {
 			first = i
 			break
 		}
@@ -196,6 +208,9 @@ func (c *chart) readAxes(area *xnode) {
 	for i, v := range vals {
 		if i == first {
 			continue
+		}
+		if xy && c.catTitle == "" {
+			c.catTitle = chartTitle(v)
 		}
 		id := v.child("axId").at("val")
 		for k := range c.plots {
@@ -211,7 +226,8 @@ func (c *chart) readAxes(area *xnode) {
 }
 
 // readCategoryAxis reads the category axis, a date axis among them:
-// whether it is deleted, and the format a date axis writes its dates in.
+// whether it is deleted, its title, and the format a date axis writes
+// its dates in.
 func (c *chart) readCategoryAxis(area *xnode) {
 	cat := area.child("catAx")
 	if d := area.child("dateAx"); d != nil {
@@ -222,11 +238,12 @@ func (c *chart) readCategoryAxis(area *xnode) {
 		}
 	}
 	c.axis.catDeleted = on(cat.child("delete"))
+	c.catTitle = chartTitle(cat)
 }
 
 func readAxis(v *xnode) chartAxis {
 	a := chartAxis{format: v.child("numFmt").at("formatCode"), gridlines: v.child("majorGridlines") != nil, deleted: on(v.child("delete")),
-		onEdges: v.child("crossBetween").at("val") == "midCat"}
+		onEdges: v.child("crossBetween").at("val") == "midCat", title: chartTitle(v)}
 	if f, ok := chartNumber(v.child("scaling").child("min").at("val")); ok {
 		a.min = &f
 	}
@@ -239,8 +256,8 @@ func readAxis(v *xnode) chartAxis {
 	return a
 }
 
-// chartTitle is the text of a chart's title: its rich text, else, for
-// a title without text, nothing to say it with.
+// chartTitle is the text of a chart's or an axis's title: its rich
+// text, else, for a title without text, nothing to say it with.
 func chartTitle(ch *xnode) string {
 	t := ch.child("title")
 	if t == nil || on(ch.child("autoTitleDeleted")) && t.child("tx") == nil {
@@ -568,6 +585,63 @@ func (d *chartDraw) legend() {
 	}
 }
 
+// chartBox is a rectangle of a chart's drawing.
+type chartBox struct{ x, y, w, h float64 }
+
+// plotBox is what the title and legend leave of the drawing.
+func (d *chartDraw) plotBox() chartBox { return chartBox{d.x, d.y, d.pw, d.ph} }
+
+// axisTitles are the titles of a plot's axes by the side of the plot
+// they stand on, "" for none.
+type axisTitles struct{ left, bottom, right, top string }
+
+// axisTitleRoom is how much of the plot box an axis title takes.
+const axisTitleRoom = chartFontPx + 6
+
+// inset is what the titles leave of box b.
+func (t axisTitles) inset(b chartBox) chartBox {
+	if t.left != "" {
+		b.x += axisTitleRoom
+		b.w -= axisTitleRoom
+	}
+	if t.right != "" {
+		b.w -= axisTitleRoom
+	}
+	if t.top != "" {
+		b.y += axisTitleRoom
+		b.h -= axisTitleRoom
+	}
+	if t.bottom != "" {
+		b.h -= axisTitleRoom
+	}
+	return b
+}
+
+// axisTitles draws the titles in the room they take of box b, each
+// centred on the side of the plot frame it stands by, those on the left
+// and right turned to read upwards.
+func (d *chartDraw) axisTitles(t axisTitles, b, frame chartBox) {
+	midX, midY := frame.x+frame.w/2, frame.y+frame.h/2
+	if t.left != "" {
+		d.turnedText(b.x+chartFontPx, midY, t.left)
+	}
+	if t.right != "" {
+		d.turnedText(b.x+b.w-2, midY, t.right)
+	}
+	if t.top != "" {
+		d.text(midX, b.y+chartFontPx, oneLine(t.top), "middle", chartFontPx, "#595959")
+	}
+	if t.bottom != "" {
+		d.text(midX, b.y+b.h-3, oneLine(t.bottom), "middle", chartFontPx, "#595959")
+	}
+}
+
+// turnedText writes s centred on x, y, turned a quarter to read upwards.
+func (d *chartDraw) turnedText(x, y float64, s string) {
+	d.b.WriteString(`<text x="` + f2(x) + `" y="` + f2(y) + `" transform="rotate(-90 ` + f2(x) + " " + f2(y) + `)" text-anchor="middle" font-size="` +
+		strconv.Itoa(chartFontPx) + `" fill="#595959">` + esc(oneLine(s)) + "</text>")
+}
+
 func (d *chartDraw) swatch(x, y float64, col string) {
 	d.b.WriteString(`<rect x="` + f2(x) + `" y="` + f2(y) + `" width="8" height="8" fill="` + col + `"/>`)
 }
@@ -739,7 +813,16 @@ func (d *chartDraw) cartesian() {
 	if d.c.axis.catDeleted {
 		catH = 0
 	}
-	frame := chartAxes{x: d.x, y: d.y, w: d.pw, h: d.ph, n: ncats, horiz: horiz, onEdges: d.c.axis.onEdges && !horiz}
+	titles := axisTitles{left: axes[0].title, bottom: d.c.catTitle}
+	if ticks[1] != nil {
+		titles.right = axes[1].title
+	}
+	if horiz {
+		titles = axisTitles{left: titles.bottom, bottom: titles.left, top: titles.right}
+	}
+	box := d.plotBox()
+	in := titles.inset(box)
+	frame := chartAxes{x: in.x, y: in.y, w: in.w, h: in.h, n: ncats, horiz: horiz, onEdges: d.c.axis.onEdges && !horiz}
 	if horiz {
 		catW := 0.0
 		for _, c := range cats {
@@ -763,6 +846,7 @@ func (d *chartDraw) cartesian() {
 	if frame.w <= 0 || frame.h <= 0 {
 		return
 	}
+	d.axisTitles(titles, box, chartBox{frame.x, frame.y, frame.w, frame.h})
 	var frames [2]*chartAxes
 	for side := range frames {
 		if ticks[side] == nil {
@@ -1310,11 +1394,15 @@ func (d *chartDraw) xy() {
 	for _, t := range yt {
 		labelW = math.Max(labelW, textWidth(d.number(t, "")))
 	}
-	x0, y0 := d.x+labelW+6, d.y
-	w, h := d.pw-labelW-6, d.ph-float64(chartFontPx+6)
+	titles := axisTitles{left: d.c.axis.title, bottom: d.c.catTitle}
+	box := d.plotBox()
+	in := titles.inset(box)
+	x0, y0 := in.x+labelW+6, in.y
+	w, h := in.w-labelW-6, in.h-float64(chartFontPx+6)
 	if w <= 0 || h <= 0 {
 		return
 	}
+	d.axisTitles(titles, box, chartBox{x0, y0, w, h})
 	px := func(v float64) float64 { return x0 + float64((v-xt[0])/(xt[len(xt)-1]-xt[0])*w) }
 	py := func(v float64) float64 { return y0 + h - float64((v-yt[0])/(yt[len(yt)-1]-yt[0])*h) }
 	for _, t := range yt {
@@ -1622,7 +1710,14 @@ func (d *chartDraw) surface(p chartPlot) {
 	for _, s := range p.series {
 		cols = max(cols, len(s.vals))
 	}
-	w, h := d.pw/float64(cols), d.ph/float64(len(p.series))
+	titles := axisTitles{left: d.c.serTitle, bottom: d.c.catTitle}
+	box := d.plotBox()
+	in := titles.inset(box)
+	if in.w <= 0 || in.h <= 0 {
+		return
+	}
+	d.axisTitles(titles, box, in)
+	w, h := in.w/float64(cols), in.h/float64(len(p.series))
 	for r, s := range p.series {
 		for c, v := range s.vals {
 			if math.IsNaN(v) {
@@ -1634,7 +1729,7 @@ func (d *chartDraw) surface(p chartPlot) {
 					band = k
 				}
 			}
-			d.rect(d.x+float64(float64(c)*w), d.y+d.ph-float64(float64(r+1)*h), w, h, d.c.theme.accent(band), 1)
+			d.rect(in.x+float64(float64(c)*w), in.y+in.h-float64(float64(r+1)*h), w, h, d.c.theme.accent(band), 1)
 		}
 	}
 }
