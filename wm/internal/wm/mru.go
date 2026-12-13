@@ -11,6 +11,17 @@ var stepNames = []string{StepNext: "next", StepPrev: "prev"}
 
 func (s Step) String() string { return enumName(stepNames, s, "Step") }
 
+func stepBySign(v float64) Step {
+	if v < 0 {
+		return StepPrev
+	}
+	return StepNext
+}
+
+func parseStep(s string) (Step, bool) {
+	return parseEnum[Step](stepNames, s)
+}
+
 func (s Step) Delta() int {
 	if s == StepPrev {
 		return -1
@@ -68,7 +79,7 @@ func parseStepAndScope(spec ActionSpec, args []string, scopes ...MRUScope) (Step
 	if len(args) == 0 || len(args) > 2 {
 		return 0, 0, badArgs(spec, "needs next or prev and an optional scope")
 	}
-	step, ok := parseEnum[Step](stepNames, args[0])
+	step, ok := parseStep(args[0])
 	if !ok {
 		return 0, 0, badArgs(spec, "%q is not next or prev", args[0])
 	}

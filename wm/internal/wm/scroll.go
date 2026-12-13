@@ -242,10 +242,7 @@ type (
 )
 
 func (p PresetStep) String() string {
-	if p < 0 {
-		return "preset prev"
-	}
-	return "preset next"
+	return "preset " + stepBySign(float64(p)).String()
 }
 
 func (p PresetStep) next(current ColumnWidth, area, inner int, presets []ColumnWidth) (ColumnWidth, bool) {
@@ -571,11 +568,8 @@ func relative(arg string) bool { return arg != "" && (arg[0] == '+' || arg[0] ==
 
 func parseColumnWidth(spec ActionSpec, args []string, _ string) (Action, error) {
 	if len(args) == 2 && args[0] == "preset" {
-		switch args[1] {
-		case "next":
-			return ColumnWidthAction{Change: PresetStep(1)}, nil
-		case "prev":
-			return ColumnWidthAction{Change: PresetStep(-1)}, nil
+		if step, ok := parseStep(args[1]); ok {
+			return ColumnWidthAction{Change: PresetStep(step.Delta())}, nil
 		}
 		return nil, badArgs(spec, "%q is not next or prev", args[1])
 	}

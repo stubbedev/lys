@@ -318,10 +318,7 @@ func (a NextLayoutAction) apply(s State, _ Settings) (State, []Effect, error) {
 }
 
 func (a StickyKeysAction) String() string {
-	if a.On {
-		return "stickykeys on"
-	}
-	return "stickykeys off"
+	return "stickykeys " + switchTo(a.On).String()
 }
 
 func (a StickyKeysAction) apply(s State, _ Settings) (State, []Effect, error) {

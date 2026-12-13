@@ -45,7 +45,7 @@ func (s State) SwipeWorkspace(output string, from WorkspaceID, at, delta float64
 	sw := WorkspaceSwipe{From: from}
 	target := at + delta
 	for {
-		to, ok := s.Neighbour(output, sw.From, stepToward(target))
+		to, ok := s.Neighbour(output, sw.From, stepBySign(target))
 		if !ok {
 			if (at >= 0) != (target >= 0) || sw.Shift != 0 {
 				at, delta = 0, target
@@ -77,11 +77,4 @@ func (sw WorkspaceSwipe) Rest(projected float64) (float64, WorkspaceID) {
 		return sign, sw.To
 	}
 	return 0, sw.From
-}
-
-func stepToward(target float64) Step {
-	if target < 0 {
-		return StepPrev
-	}
-	return StepNext
 }

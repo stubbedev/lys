@@ -282,11 +282,8 @@ var Actions = []ActionSpec{
 			if err := exactly(spec, args, 1); err != nil {
 				return nil, err
 			}
-			switch args[0] {
-			case "on":
-				return StickyKeysAction{On: true}, nil
-			case "off":
-				return StickyKeysAction{}, nil
+			if sw, ok := ParseSwitch(args[0]); ok && sw != SwitchToggle {
+				return StickyKeysAction{On: sw == SwitchOn}, nil
 			}
 			return nil, badArgs(spec, "%q is not on or off", args[0])
 		},

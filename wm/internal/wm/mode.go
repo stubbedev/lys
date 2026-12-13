@@ -73,6 +73,13 @@ func (s Switch) From(current bool) bool {
 	return !current
 }
 
+func switchTo(on bool) Switch {
+	if on {
+		return SwitchOn
+	}
+	return SwitchOff
+}
+
 func ParseSwitch(text string) (Switch, bool) {
 	return parseEnum[Switch](switches, text)
 }

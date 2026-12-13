@@ -186,10 +186,7 @@ type TabStep struct {
 type TabIndex int
 
 func (s TabStep) String() string {
-	name := "next"
-	if s.By < 0 {
-		name = "prev"
-	}
+	name := stepBySign(float64(s.By)).String()
 	if s.Wrap {
 		return name + " wrap"
 	}
@@ -560,9 +557,8 @@ func parseFocusTab(spec ActionSpec, args []string, _ string) (Action, error) {
 	if len(args) == 0 || len(args) > 2 {
 		return nil, badArgs(spec, "takes a tab and an optional wrap, not %d arguments", len(args))
 	}
-	steps := map[string]int{"prev": -1, "next": 1}
-	if by, ok := steps[args[0]]; ok {
-		step := TabStep{By: by}
+	if by, ok := parseStep(args[0]); ok {
+		step := TabStep{By: by.Delta()}
 		if len(args) == 2 {
 			if args[1] != "wrap" {
 				return nil, badArgs(spec, "%q after %q is not wrap", args[1], args[0])
