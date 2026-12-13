@@ -2,7 +2,8 @@
 // cards on one output, following the notification service's feed,
 // auto-dismissing after the configured duration, hidden while DND.
 // A stack shows its newest card in front of the older ones and fans
-// out into a list while the pointer is over it.
+// out into a list while the pointer is over it. Stacks taller than
+// the output scroll within it.
 package popups
 
 import (
@@ -68,10 +69,16 @@ type Popups struct {
 	// winOut is the output win is on.
 	winOut *app.Output
 	root   *widget.Box
-	// host and list are the surface's tree, kept while no surface shows
-	// it; idle are stacks whose last card went, kept for the next.
+	// host, scroll and list are the surface's tree, kept while no
+	// surface shows it: the list of stacks scrolls within the output's
+	// height. idle are stacks whose last card went, kept for the next.
 	host, list *widget.Box
+	scroll     *widget.Scroll
 	idle       []*stack
+	// hoverHeld is whether the list scrolled under a resting pointer
+	// since it last moved: what the scroll brought under the pointer
+	// takes its hover at its next motion, not before.
+	hoverHeld bool
 	// cards are the live popups by id; stacks are every stack on
 	// screen top to bottom, those whose cards are all still playing
 	// their exit included.
@@ -148,18 +155,8 @@ func (p *Popups) DetachOutput(name string) {
 	win := p.win
 	p.win, p.winOut, p.root = nil, nil, nil
 	win.Close()
-	p.unhover()
+	p.leaveSurface()
 	p.layout()
-}
-
-// unhover collapses every hovered stack, as when the pointer leaves it,
-// resuming the countdowns the hover paused.
-func (p *Popups) unhover() {
-	for _, st := range p.stacks {
-		if st.hovered {
-			p.setHovered(st, false)
-		}
-	}
 }
 
 // SetConfig applies a reloaded config on the loop goroutine: the
@@ -168,11 +165,11 @@ func (p *Popups) unhover() {
 // stack paused resume, as the pointer leaves with the surface.
 func (p *Popups) SetConfig(cfg *config.Config) {
 	p.svc.SetPopupDuration(time.Duration(cfg.Notification.PopupDuration) * time.Millisecond)
-	p.unhover()
+	p.leaveSurface()
 	p.cfg = cfg
 	win := p.win
 	p.win, p.winOut, p.root = nil, nil, nil
-	p.host, p.list, p.idle = nil, nil, nil
+	p.host, p.scroll, p.list, p.idle = nil, nil, nil, nil
 	p.cards = make(map[uint32]*card)
 	p.stacks = nil
 	if win != nil {
@@ -398,13 +395,73 @@ func pileChildren(p *widget.Pile) notifyui.Children {
 	}
 }
 
-// hoverStack expands the stack while the pointer is over it and
-// collapses it when the pointer leaves; under popup-hover-pause the
-// countdowns of its cards pause meanwhile and resume with the time
-// they had left.
+// hoverStack hears the pointer enter (on) or leave the stack. Entering
+// expands it and collapses the stack expanded before; under
+// popup-hover-pause the countdowns of its cards pause meanwhile and
+// resume with the time they had left. Leaving it for elsewhere on the
+// surface, a gap, the list's edge or its scrollbar, keeps it expanded:
+// it collapses when the pointer leaves the surface (leaveSurface) or
+// enters another stack. While the list scrolled under a resting
+// pointer neither counts (hoverHeld).
 func (p *Popups) hoverStack(st *stack, on bool) {
-	if st.hovered != on {
-		p.setHovered(st, on)
+	if !on || st.hovered || p.hoverHeld {
+		return
+	}
+	for _, other := range p.stacks {
+		if other.hovered {
+			p.setHovered(other, false)
+		}
+	}
+	p.setHovered(st, true)
+}
+
+// leaveSurface collapses every hovered stack as the pointer leaves the
+// surface, resuming the countdowns the hover paused.
+func (p *Popups) leaveSurface() {
+	p.hoverHeld = false
+	for _, st := range p.stacks {
+		if st.hovered {
+			p.setHovered(st, false)
+		}
+	}
+}
+
+// scrolled holds the stacks' hover where it is as the list moves under
+// the pointer.
+func (p *Popups) scrolled(int, int) { p.hoverHeld = true }
+
+// pointerMoved is the pointer's motion over the surface: after a scroll
+// the stack now under it, if one is, takes the hover.
+func (p *Popups) pointerMoved() {
+	if !p.hoverHeld {
+		return
+	}
+	p.hoverHeld = false
+	for _, st := range p.stacks {
+		if st.root.HoverWithin() {
+			p.hoverStack(st, true)
+			return
+		}
+	}
+}
+
+// keepHoveredInView scrolls the card under the pointer in the hovered
+// stack back into view once the next layout placed it, as a stack
+// above it collapsing, or cards leaving, move it.
+func (p *Popups) keepHoveredInView() {
+	if p.scroll == nil {
+		return
+	}
+	for _, st := range p.stacks {
+		if !st.hovered {
+			continue
+		}
+		for _, c := range st.cards {
+			if !c.leaving && c.swipe.HoverWithin() {
+				p.scroll.RevealLaidOut(c.swipe)
+				return
+			}
+		}
 	}
 }
 
@@ -412,6 +469,7 @@ func (p *Popups) hoverStack(st *stack, on bool) {
 func (p *Popups) setHovered(st *stack, on bool) {
 	st.hovered = on
 	p.refreshStack(st)
+	p.keepHoveredInView()
 	if !p.cfg.Notification.PopupHoverPause {
 		return
 	}
@@ -597,7 +655,22 @@ func (p *Popups) layout() {
 		// popup state without a surface.
 		return
 	}
+	if p.winOut != nil {
+		p.capList(p.winOut)
+	}
 	p.placeStacks(p.root)
+	p.keepHoveredInView()
+}
+
+// capList caps the list at the height of out less popup-margin-y at
+// either end, past which it scrolls; an output that reports no size
+// yet leaves it uncapped.
+func (p *Popups) capList(out *app.Output) {
+	limit := 0
+	if out.LogicalH > 0 {
+		limit = max(1, int(out.LogicalH)-2*int(popupMarginY(p.cfg.Notification, float64(p.cfg.Styling.Scale))))
+	}
+	p.scroll.SetMaxContentHeight(limit)
 }
 
 // placeStacks makes b, the surface's list, hold the stacks in order.
@@ -627,6 +700,7 @@ func (p *Popups) ensureWindow(out *app.Output) (window, *widget.Box, error) {
 	if p.host == nil {
 		p.host, p.list = p.newHost()
 	}
+	p.capList(out)
 	p.placeStacks(p.list)
 	win, err := p.open(app.LayerConfig{
 		Output:         out,
@@ -637,6 +711,7 @@ func (p *Popups) ensureWindow(out *app.Output) (window, *widget.Box, error) {
 		Keyboard:       app.KeyboardOnDemand,
 		Root:           p.host,
 		BackgroundBlur: p.cfg.Styling.Translucent(),
+		OnPointerMove:  func(float64, float64) { p.pointerMoved() },
 	})
 	return win, p.list, err
 }
@@ -644,18 +719,33 @@ func (p *Popups) ensureWindow(out *app.Output) (window, *widget.Box, error) {
 // newHost builds the surface's widget tree: the transparent host
 // carrying the stylesheet, around the list that spaces the stacks by
 // popup-gap and keeps that same gap from every edge of the surface,
-// room the cards' shadows paint into.
+// room the cards' shadows paint into. Between them the scroll (kept as
+// p.scroll) is as tall as the list up to its cap (capList) and scrolls
+// it past that; it is an overlay scroll, so a list that fits lies and
+// paints as it would without it, and a scrolling one keeps its width,
+// its bar over the list's edge. Leaving the host is leaving the
+// surface.
 func (p *Popups) newHost() (host, list *widget.Box) {
 	gap := int(p.cfg.Notification.PopupGap.ResolvePx(popupGapBasePx, float64(p.cfg.Styling.Scale)))
 	list = widget.NewBox(widget.Column, gap, gap)
 	list.AddClass("notification-popup-list")
+	p.scroll = widget.NewScroll(list)
+	p.scroll.AddClass("notification-popup-scroll")
+	p.scroll.VerticalOnly, p.scroll.PropagateNaturalWidth, p.scroll.PropagateNaturalHeight = true, true, true
+	p.scroll.ShowBars, p.scroll.Overlay = true, true
+	p.scroll.OnScrolled = p.scrolled
 	host = widget.NewBox(widget.Column, 0, 0)
 	host.SetElement("window")
 	host.AddClass("background", "notification-popup-host")
 	if p.sheet != nil {
 		host.AttachStylesheet(p.sheet)
 	}
-	host.Append(list, false)
+	host.Append(p.scroll, false)
+	host.SetOnHoverWithin(func(on bool) {
+		if !on {
+			p.leaveSurface()
+		}
+	})
 	return host, list
 }
 
@@ -664,7 +754,7 @@ func (p *Popups) newHost() (host, list *widget.Box) {
 // truncated toward zero.
 func popupMargins(cfg config.NotificationConfig, scale float64) app.Margins {
 	mx := int32(cfg.PopupMarginX.ResolvePx(popupMarginBasePx, scale))
-	my := int32(cfg.PopupMarginY.ResolvePx(popupMarginBasePx, scale))
+	my := popupMarginY(cfg, scale)
 	var m app.Margins
 	anchors := layering.ScreenAnchors(cfg.PopupPosition)
 	if anchors&app.AnchorTop != 0 {
@@ -680,6 +770,11 @@ func popupMargins(cfg config.NotificationConfig, scale float64) app.Margins {
 		m.Right = mx
 	}
 	return m
+}
+
+// popupMarginY is popup-margin-y in pixels, truncated toward zero.
+func popupMarginY(cfg config.NotificationConfig, scale float64) int32 {
+	return int32(cfg.PopupMarginY.ResolvePx(popupMarginBasePx, scale))
 }
 
 // Visible reports the card count (tests).
