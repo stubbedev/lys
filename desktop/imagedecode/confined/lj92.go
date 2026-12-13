@@ -45,29 +45,37 @@ func newLJ92Table(counts []byte, values []byte) lj92Table {
 }
 
 // lj92Bits reads entropy-coded bits, skipping the zero byte stuffed
-// after 0xff and stopping at a marker.
+// after 0xff and stopping at a marker; past it, it reads zeros and
+// notes, in over, that the data ran short.
 type lj92Bits struct {
 	b    []byte
 	at   int
 	acc  uint64
 	n    int
 	stop bool
+	// pad is how many of the cache's last bits are zeros past the data.
+	pad  int
+	over bool
 }
 
 func (r *lj92Bits) fill() {
 	for r.n <= 56 {
 		var c byte
+		data := false
 		if !r.stop && r.at < len(r.b) {
-			c = r.b[r.at]
+			c, data = r.b[r.at], true
 			if c == 0xff {
 				if r.at+1 < len(r.b) && r.b[r.at+1] == 0 {
 					r.at += 2
 				} else {
-					r.stop, c = true, 0
+					r.stop, c, data = true, 0, false
 				}
 			} else {
 				r.at++
 			}
+		}
+		if !data {
+			r.pad += 8
 		}
 		r.acc |= uint64(c) << (56 - r.n)
 		r.n += 8
@@ -84,6 +92,7 @@ func (r *lj92Bits) bits(n int) int {
 	v := intconv.Must[int](r.acc >> (64 - n))
 	r.acc <<= n
 	r.n -= n
+	r.over = r.over || r.pad > r.n
 	return v
 }
 
@@ -112,7 +121,10 @@ func (r *lj92Bits) restart() {
 	if r.at+1 < len(r.b) {
 		r.at += 2
 	}
-	r.acc, r.n, r.stop = 0, 0, false
+	if r.pad > r.n {
+		r.over = true
+	}
+	r.acc, r.n, r.stop, r.pad = 0, 0, false, 0
 }
 
 // decodeLJ92 decodes a lossless JPEG of at most maxSamples samples: its
@@ -262,6 +274,9 @@ func (j *lj92) scan(data []byte, tables [4]lj92Table, compTable [4]int, precisio
 			}
 		}
 		firstLine = false
+	}
+	if r.over {
+		return fmt.Errorf("%w: a lossless JPEG's scan runs past its data", ErrDamaged)
 	}
 	if pt > 0 {
 		for i, v := range j.samples {
