@@ -321,15 +321,16 @@ func TestOriginal(t *testing.T) {
 }
 
 func TestTrashCandidates(t *testing.T) {
+	b := Bin{DataHome: "/h", UID: 7}
 	home := Volume{Dev: 1, Top: "/"}
-	if got := trashCandidates(Volume{Dev: 1, Top: "/"}, home, "/h/Trash", true, 7); !slices.Equal(got, []trashCandidate{{dir: "/h/Trash"}}) {
+	if got := b.trashCandidates(Volume{Dev: 1, Top: "/"}, home, true); !slices.Equal(got, []trashCandidate{{dir: "/h/Trash"}}) {
 		t.Errorf("a file on the home volume goes to %+v", got)
 	}
 	usb := Volume{Dev: 2, Top: "/media/usb"}
-	if got := trashCandidates(usb, home, "/h/Trash", true, 7); !slices.Equal(got, []trashCandidate{{"/media/usb/.Trash/7", "/media/usb"}, {"/media/usb/.Trash-7", "/media/usb"}}) {
+	if got := b.trashCandidates(usb, home, true); !slices.Equal(got, []trashCandidate{{"/media/usb/.Trash/7", "/media/usb"}, {"/media/usb/.Trash-7", "/media/usb"}}) {
 		t.Errorf("a file on a volume with a shared trash goes to %+v", got)
 	}
-	if got := trashCandidates(usb, home, "/h/Trash", false, 7); !slices.Equal(got, []trashCandidate{{"/media/usb/.Trash-7", "/media/usb"}}) {
+	if got := b.trashCandidates(usb, home, false); !slices.Equal(got, []trashCandidate{{"/media/usb/.Trash-7", "/media/usb"}}) {
 		t.Errorf("a file on a volume without a shared trash goes to %+v", got)
 	}
 }

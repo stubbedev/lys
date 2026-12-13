@@ -242,10 +242,14 @@ func original(dir, p string) (string, bool) {
 // its info's Path is relative to ("" to record it absolute).
 type trashCandidate struct{ dir, top string }
 
+// homeTrash is the user's home trash directory.
+func (b Bin) homeTrash() string { return filepath.Join(b.DataHome, "Trash") }
+
 // trashCandidates are where the spec puts a file on volume file: the
 // home trash for one on the home trash's volume, else the volume's own
 // trashes in order.
-func trashCandidates(file, home Volume, homeTrash string, shared bool, uid int) []trashCandidate {
+func (b Bin) trashCandidates(file, home Volume, shared bool) []trashCandidate {
+	homeTrash, uid := b.homeTrash(), b.UID
 	if file.Dev == home.Dev {
 		return []trashCandidate{{dir: homeTrash}}
 	}
@@ -308,7 +312,7 @@ func (b Bin) trash(path string) (Item, error) {
 	if err != nil {
 		return Item{}, fmt.Errorf("trash %s: %w", path, err)
 	}
-	homeTrash := filepath.Join(b.DataHome, "Trash")
+	homeTrash := b.homeTrash()
 	if err := makeHomeTrash(homeTrash); err != nil {
 		return Item{}, fmt.Errorf("trash %s: %w", path, err)
 	}
@@ -318,7 +322,7 @@ func (b Bin) trash(path string) (Item, error) {
 	}
 	shared := file.Dev != home.Dev && sharedTrashUsable(file.Top)
 	var errs []error
-	for _, c := range trashCandidates(file, home, homeTrash, shared, b.UID) {
+	for _, c := range b.trashCandidates(file, home, shared) {
 		if err := c.make(b.UID); err != nil {
 			errs = append(errs, err)
 			continue
