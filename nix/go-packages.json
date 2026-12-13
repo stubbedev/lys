@@ -13042,7 +13042,6 @@
     "imports": [
       "desktop/feed",
       "desktop/fswatch",
-      "lib/xdg",
       "shell/internal/clock"
     ],
     "external": [
@@ -14935,6 +14934,7 @@
       "time"
     ],
     "testImports": [
+      "desktop/compositor",
       "desktop/desktopentry",
       "desktop/icons",
       "desktop/resources",
@@ -15029,12 +15029,11 @@
   "shell/shell/notifyui": {
     "imports": [
       "desktop/config",
+      "desktop/desktopentry",
       "desktop/opener",
       "desktop/shell/notifyview",
-      "desktop/spawn",
       "lib/fileuri",
       "shell/internal/appicons",
-      "shell/service/launcher",
       "shell/service/notifications",
       "ui/app",
       "ui/widget"
@@ -15051,9 +15050,12 @@
       "desktop/i18n",
       "desktop/identity",
       "desktop/opener/openertest",
-      "lib/testhome"
+      "desktop/spawn",
+      "lib/testhome",
+      "shell/service/launcher"
     ],
     "testExternal": [
+      "os",
       "testing",
       "time"
     ]
@@ -15110,6 +15112,7 @@
       "desktop/spawn",
       "desktop/styling",
       "lib/render",
+      "shell/service/launcher",
       "shell/service/notifications",
       "shell/shell/layering",
       "shell/shell/notifyui",
