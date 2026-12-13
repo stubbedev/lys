@@ -80,7 +80,7 @@ func DoctorFrom(info wlsession.InspectInfo, opts DoctorOptions) string {
 
 	b.WriteString("fonts: " + describeFonts(opts) + "\n")
 	b.WriteString("buffer: ")
-	b.WriteString(buffer.FormatName)
+	b.WriteString(buffer.FormatName())
 	b.WriteByte('\n')
 	if info.FractionalScale {
 		b.WriteString("fractional scale: yes (wp_viewporter + wp_fractional_scale_v1)\n")

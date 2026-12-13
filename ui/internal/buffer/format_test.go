@@ -8,6 +8,7 @@
 package buffer
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -78,5 +79,15 @@ func TestByteLayoutIsLittleEndianArgb(t *testing.T) {
 				t.Fatalf("pixel (%d,%d) bytes = %v, want %v (little-endian B,G,R,A)", x, y, got, want)
 			}
 		}
+	}
+}
+
+func TestFormatNameQuotesTheWireFormat(t *testing.T) {
+	name := FormatName()
+	if want := "(wl_shm format 0x0)"; !strings.HasSuffix(name, want) || !strings.HasPrefix(name, "ARGB8888 premultiplied") {
+		t.Errorf("FormatName() = %q, want ARGB8888 premultiplied ending %q", name, want)
+	}
+	if strings.Contains(name, "0x1)") {
+		t.Errorf("FormatName() = %q names XRGB8888's code", name)
 	}
 }

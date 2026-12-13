@@ -4,15 +4,12 @@
 // the wire truth instead of restating it.
 package buffer
 
-import (
-	"strconv"
-
-	"github.com/stubbedev/lys/lib/third_party/wayland/wl"
-)
+import "strconv"
 
 // FormatName describes the shm pixel format every lys-ui buffer uses:
 // ARGB8888 premultiplied, byte order B, G, R, A - the format
-// wl_shm.format advertises as wl.ShmFormatArgb8888 and the only one
-// the session requires (see wlsession.Connect).
-var FormatName = "ARGB8888 premultiplied (wl_shm format 0x" +
-	strconv.FormatUint(uint64(wl.ShmFormatArgb8888), 16) + ")"
+// wl_shm.format advertises as Format and the only one the session
+// requires (see wlsession.Connect).
+func FormatName() string {
+	return "ARGB8888 premultiplied (wl_shm format 0x" + strconv.FormatUint(uint64(Format), 16) + ")"
+}
