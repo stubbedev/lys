@@ -204,6 +204,87 @@ func TestANotifyingSourceIsNotPolled(t *testing.T) {
 	}
 }
 
+// changes is a source with a number of changes still to send, one a fill.
+type changes struct {
+	fills  atomic.Int32
+	unsent atomic.Int32
+}
+
+func (c *changes) Fill(dst []byte) ([]Rect, bool) {
+	c.fills.Add(1)
+	return nil, c.unsent.Add(-1) >= 0
+}
+
+// notifyingRig is a driving rig with a follower and a source that says when it
+// has a frame, every buffer held by the consumer.
+func notifyingRig(t *testing.T, src Source) (*cycleRig, *Producer) {
+	t.Helper()
+	r := newCycleRig(t, src)
+	r.driving(t)
+	r.follower(t, 9, rigNode, activationFinished, 0)
+	p := r.n.h.(*Producer)
+	p.notifies, p.useDmabuf = true, true
+	p.interval = time.Millisecond
+	for i := range r.n.buffers {
+		r.n.buffers[i].busy.count.Store(1)
+	}
+	return r, p
+}
+
+// wakeAt runs the drive loop's turn at a wake or at the time it asked to look
+// again, past the pacing.
+func wakeAt(t *testing.T, p *Producer, n *node) time.Duration {
+	t.Helper()
+	p.next = time.Time{}
+	wait, err := p.driveLocked(n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wait
+}
+
+// A change that wakes the producer while the consumer holds every buffer goes
+// out once the consumer returns one, with no wake of its own, and once only.
+func TestAChangeWaitsForAReturnedBuffer(t *testing.T) {
+	src := &changes{}
+	r, p := notifyingRig(t, src)
+	src.unsent.Store(1)
+	wait := wakeAt(t, p, r.n)
+	if r.pos.clock.cycle.Load() != 0 || wait <= 0 {
+		t.Fatalf("every buffer held: cycle %d, look again in %v", r.pos.clock.cycle.Load(), wait)
+	}
+	wait = wakeAt(t, p, r.n)
+	if r.pos.clock.cycle.Load() != 0 || wait <= 0 {
+		t.Fatalf("still held: cycle %d, look again in %v", r.pos.clock.cycle.Load(), wait)
+	}
+	r.n.buffers[1].busy.count.Store(0)
+	wakeAt(t, p, r.n)
+	if r.pos.clock.cycle.Load() != 1 || src.fills.Load() != 1 {
+		t.Fatalf("a buffer returned: cycle %d, %d fills", r.pos.clock.cycle.Load(), src.fills.Load())
+	}
+	if got := loadIO(&r.io[directionOutput]); got.status != statusHaveData || got.id != 1 {
+		t.Errorf("the slot holds %+v, want the returned buffer", got)
+	}
+	r.n.buffers[0].busy.count.Store(0)
+	if wait := wakeAt(t, p, r.n); wait != 0 || r.pos.clock.cycle.Load() != 1 {
+		t.Errorf("no further change: cycle %d, look again in %v", r.pos.clock.cycle.Load(), wait)
+	}
+}
+
+// A wake with nothing new while the consumer holds every buffer sends nothing
+// when one comes back, and the producer then waits for a wake again.
+func TestAReturnedBufferWithNothingNewSendsNothing(t *testing.T) {
+	src := &changes{}
+	r, p := notifyingRig(t, src)
+	if wait := wakeAt(t, p, r.n); wait <= 0 {
+		t.Fatalf("every buffer held: look again in %v", wait)
+	}
+	r.n.buffers[0].busy.count.Store(0)
+	if wait := wakeAt(t, p, r.n); wait != 0 || r.pos.clock.cycle.Load() != 0 || src.fills.Load() != 1 {
+		t.Errorf("a buffer returned: cycle %d, %d fills, look again in %v", r.pos.clock.cycle.Load(), src.fills.Load(), wait)
+	}
+}
+
 // Before 1.2 a cycle has no driver ids or cycle count to touch, and every peer
 // wakes.
 func TestAVersion0CycleWakesItsPeers(t *testing.T) {

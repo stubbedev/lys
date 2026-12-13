@@ -140,6 +140,10 @@ type Producer struct {
 	// pending is the buffer a fill did not finish: it stays this
 	// producer's until it goes out, as a source may be filling it.
 	pending *buffer
+	// starved is whether the last look for a frame or the pointer's news found
+	// no free buffer to carry it: the consumer hands one back without a word,
+	// so the drive loop looks again a frame interval on.
+	starved bool
 
 	// kick wakes the drive loop; driven closes when it has ended.
 	kick   chan struct{}
@@ -479,7 +483,7 @@ func (p *Producer) driveLocked(n *node) (time.Duration, error) {
 	}
 	b := p.frame(n, now)
 	if b == nil {
-		if p.notifies && p.useDmabuf {
+		if p.notifies && p.useDmabuf && !p.starved {
 			return 0, nil
 		}
 		return p.interval, nil
@@ -514,7 +518,7 @@ func (p *Producer) process(n *node) int32 {
 
 // frame fills the buffer an earlier fill did not finish, else the next free
 // one, unless it is too early or the source's size is being renegotiated. Nil
-// is no frame.
+// is no frame; starved says whether it was for want of a buffer.
 func (p *Producer) frame(n *node, now time.Time) *buffer {
 	if p.early(now) > 0 || !p.sizeSettled(n) {
 		return nil
@@ -523,6 +527,7 @@ func (p *Producer) frame(n *node, now time.Time) *buffer {
 	if b == nil {
 		b = n.dequeue()
 	}
+	p.starved = b == nil
 	if b == nil {
 		return nil
 	}
@@ -550,6 +555,7 @@ func (p *Producer) cursorOnly(n *node, now time.Time) *buffer {
 		return nil
 	}
 	b := n.dequeue()
+	p.starved = b == nil
 	if b == nil {
 		return nil
 	}
