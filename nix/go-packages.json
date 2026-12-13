@@ -2217,7 +2217,8 @@
       "lib/dbusx",
       "lib/intconv",
       "lib/pulse/native",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "lib/xdg"
     ],
     "external": [
       "cmp",
@@ -17122,6 +17123,7 @@
       "lib/pulse/native",
       "lib/render",
       "lib/third_party/gomath",
+      "lib/xdg",
       "ui/anim",
       "ui/internal/animclock",
       "ui/internal/worker"
