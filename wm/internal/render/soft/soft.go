@@ -555,22 +555,30 @@ func (p *pass) FillGoo(r image.Rectangle, c render.Color, g render.Goo) {
 	}
 }
 
-func (p *pass) Kawase(t render.Texture, dst image.Rectangle, offset float32, step render.KawaseStep) {
-	p.owner.counts.Filters++
+func (p *pass) source(op string, t render.Texture) (*texture, bool) {
 	tex, ok := t.(*texture)
 	switch {
 	case !p.active:
-		p.fail(errors.New("soft: Kawase outside a pass"))
-		return
+		p.fail(fmt.Errorf("soft: %s outside a pass", op))
 	case !ok || tex.owner != p.owner:
-		p.fail(fmt.Errorf("soft: texture %T belongs to another renderer", t))
-		return
+		p.fail(fmt.Errorf("soft: %s of texture %T, which belongs to another renderer", op, t))
 	case !tex.alive():
-		p.fail(errors.New("soft: texture used after Destroy"))
-		return
+		p.fail(fmt.Errorf("soft: %s of a texture used after Destroy", op))
 	case tex.owned(p):
-		p.fail(errors.New("soft: Kawase of the pass's own target"))
+		p.fail(fmt.Errorf("soft: %s of the pass's own target", op))
+	default:
+		return tex, true
+	}
+	return nil, false
+}
+
+func (p *pass) Kawase(t render.Texture, dst image.Rectangle, offset float32, step render.KawaseStep) {
+	p.owner.counts.Filters++
+	tex, ok := p.source("Kawase", t)
+	if !ok {
 		return
+	}
+	switch {
 	case !(offset >= 0) || math.IsInf(float64(offset), 0):
 		p.fail(fmt.Errorf("soft: Kawase offset %v is not zero or more", offset))
 		return
@@ -718,19 +726,8 @@ func shadeByte(v float32) byte {
 }
 
 func (p *pass) FillGradient(r image.Rectangle, g render.Gradient, m render.Mask) {
-	tex, ok := g.Stops.(*texture)
-	switch {
-	case !p.active:
-		p.fail(errors.New("soft: FillGradient outside a pass"))
-		return
-	case !ok || tex.owner != p.owner:
-		p.fail(fmt.Errorf("soft: gradient stops %T belong to another renderer", g.Stops))
-		return
-	case !tex.alive():
-		p.fail(errors.New("soft: gradient stops used after Destroy"))
-		return
-	case tex.owned(p):
-		p.fail(errors.New("soft: FillGradient with the pass's own target as stops"))
+	tex, ok := p.source("FillGradient", g.Stops)
+	if !ok {
 		return
 	}
 	if err := render.CheckGradient(g, m); err != nil {
@@ -765,21 +762,11 @@ func (p *pass) FillGradient(r image.Rectangle, g render.Gradient, m render.Mask)
 }
 
 func (p *pass) DrawTexture(t render.Texture, src render.Source, dst image.Rectangle, transform render.Transform, alpha float32, m render.Mask) {
-	tex, ok := t.(*texture)
-	switch {
-	case !p.active:
-		p.fail(errors.New("soft: DrawTexture outside a pass"))
+	tex, ok := p.source("DrawTexture", t)
+	if !ok {
 		return
-	case !ok || tex.owner != p.owner:
-		p.fail(fmt.Errorf("soft: texture %T belongs to another renderer", t))
-		return
-	case !tex.alive():
-		p.fail(errors.New("soft: texture used after Destroy"))
-		return
-	case tex.owned(p):
-		p.fail(errors.New("soft: DrawTexture of the pass's own target"))
-		return
-	case dst.Empty():
+	}
+	if dst.Empty() {
 		return
 	}
 	if err := render.CheckDraw(tex.size, src, transform, alpha, m); err != nil {
@@ -846,21 +833,11 @@ func drawRow(out, src []byte, cols []int, from, to, origin int) {
 }
 
 func (p *pass) DrawGlass(t render.Texture, src render.Source, dst image.Rectangle, alpha float32, m render.Mask, g render.Glass) {
-	tex, ok := t.(*texture)
-	switch {
-	case !p.active:
-		p.fail(errors.New("soft: DrawGlass outside a pass"))
+	tex, ok := p.source("DrawGlass", t)
+	if !ok {
 		return
-	case !ok || tex.owner != p.owner:
-		p.fail(fmt.Errorf("soft: texture %T belongs to another renderer", t))
-		return
-	case !tex.alive():
-		p.fail(errors.New("soft: texture used after Destroy"))
-		return
-	case tex.owned(p):
-		p.fail(errors.New("soft: DrawGlass of the pass's own target"))
-		return
-	case dst.Empty():
+	}
+	if dst.Empty() {
 		return
 	}
 	if err := render.CheckGlass(tex.size, src, alpha, m, g); err != nil {
@@ -943,21 +920,11 @@ func within(src render.Source) func(x, y float32) (float32, float32) {
 }
 
 func (p *pass) SetCut(t render.Texture, c render.AlphaCut) {
-	tex, ok := t.(*texture)
-	switch {
-	case !p.active:
-		p.fail(errors.New("soft: SetCut outside a pass"))
+	tex, ok := p.source("SetCut", t)
+	if !ok {
 		return
-	case !ok || tex.owner != p.owner:
-		p.fail(fmt.Errorf("soft: a cut over a texture %T of another renderer", t))
-		return
-	case !tex.alive():
-		p.fail(errors.New("soft: a cut over a texture used after Destroy"))
-		return
-	case tex.owned(p):
-		p.fail(errors.New("soft: a cut over the pass's own target"))
-		return
-	case tex.float != nil:
+	}
+	if tex.float != nil {
 		p.fail(errors.New("soft: a cut over a working target's texture"))
 		return
 	}

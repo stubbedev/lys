@@ -967,10 +967,21 @@ func (p *pass) SetColor(t *render.ColorTransform) {
 	p.p.SetColor(t)
 }
 
-func (p *pass) SetCut(t render.Texture, c render.AlphaCut) {
+func (p *pass) source(what string, t render.Texture) (*texture, bool) {
 	tex, ok := t.(*texture)
-	if !ok || tex.r != p.r {
-		p.fail(fmt.Errorf("vulkan: a cut over a texture of another renderer (%T)", t))
+	switch {
+	case !ok || tex.r != p.r:
+		p.fail(fmt.Errorf("vulkan: %s of another renderer (%T)", what, t))
+		return nil, false
+	case p.err != nil:
+		return nil, false
+	}
+	return tex, true
+}
+
+func (p *pass) SetCut(t render.Texture, c render.AlphaCut) {
+	tex, ok := p.source("a cut over a texture", t)
+	if !ok {
 		return
 	}
 	p.p.SetCut(tex.t, c)
@@ -995,24 +1006,16 @@ func (p *pass) FillGoo(r image.Rectangle, c render.Color, g render.Goo) {
 
 func (p *pass) Kawase(t render.Texture, dst image.Rectangle, offset float32, step render.KawaseStep) {
 	p.r.counts.Filters++
-	tex, ok := t.(*texture)
-	switch {
-	case !ok || tex.r != p.r:
-		p.fail(fmt.Errorf("vulkan: a texture of another renderer (%T)", t))
-		return
-	case p.err != nil:
+	tex, ok := p.source("a texture", t)
+	if !ok {
 		return
 	}
 	p.p.Kawase(tex.t, dst, offset, step == render.KawaseUp)
 }
 
 func (p *pass) FillGradient(r image.Rectangle, g render.Gradient, m render.Mask) {
-	tex, ok := g.Stops.(*texture)
-	switch {
-	case !ok || tex.r != p.r:
-		p.fail(fmt.Errorf("vulkan: gradient stops of another renderer (%T)", g.Stops))
-		return
-	case p.err != nil:
+	tex, ok := p.source("gradient stops", g.Stops)
+	if !ok {
 		return
 	}
 	if err := render.CheckGradient(g, m); err != nil {
@@ -1023,12 +1026,8 @@ func (p *pass) FillGradient(r image.Rectangle, g render.Gradient, m render.Mask)
 }
 
 func (p *pass) DrawTexture(t render.Texture, src render.Source, dst image.Rectangle, transform render.Transform, alpha float32, m render.Mask) {
-	tex, ok := t.(*texture)
-	switch {
-	case !ok || tex.r != p.r:
-		p.fail(fmt.Errorf("vulkan: a texture of another renderer (%T)", t))
-		return
-	case p.err != nil:
+	tex, ok := p.source("a texture", t)
+	if !ok {
 		return
 	}
 	if err := render.CheckDraw(tex.Size(), src, transform, alpha, m); err != nil {
@@ -1100,27 +1099,20 @@ func (s *screenShader) Destroy() error {
 
 func (p *pass) DrawScreenShader(s render.ScreenShader, t render.Texture, dst image.Rectangle, seconds float32) {
 	sh, ok := s.(*screenShader)
-	tex, texOK := t.(*texture)
-	switch {
-	case !ok || sh.r != p.r:
+	if !ok || sh.r != p.r {
 		p.fail(fmt.Errorf("vulkan: a screen shader of another renderer (%T)", s))
 		return
-	case !texOK || tex.r != p.r:
-		p.fail(fmt.Errorf("vulkan: a texture of another renderer (%T)", t))
-		return
-	case p.err != nil:
+	}
+	tex, ok := p.source("a texture", t)
+	if !ok {
 		return
 	}
 	p.p.DrawFragmentShader(sh.s, tex.t, dst, [4]float32{seconds, float32(dst.Dx()), float32(dst.Dy())})
 }
 
 func (p *pass) DrawGlass(t render.Texture, src render.Source, dst image.Rectangle, alpha float32, m render.Mask, g render.Glass) {
-	tex, ok := t.(*texture)
-	switch {
-	case !ok || tex.r != p.r:
-		p.fail(fmt.Errorf("vulkan: a texture of another renderer (%T)", t))
-		return
-	case p.err != nil:
+	tex, ok := p.source("a texture", t)
+	if !ok {
 		return
 	}
 	if err := render.CheckGlass(tex.Size(), src, alpha, m, g); err != nil {
