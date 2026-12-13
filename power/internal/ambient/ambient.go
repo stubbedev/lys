@@ -50,7 +50,7 @@ func (c Curve) Percent(l Lux) float64 {
 		return c.ceiling
 	}
 	share := math.Log(float64(l/c.dark)) / math.Log(float64(c.bright/c.dark))
-	return c.floor + share*(c.ceiling-c.floor)
+	return c.floor + float64(share*(c.ceiling-c.floor))
 }
 
 // Dim is the share of the curve's level the backlight keeps while the
@@ -123,7 +123,7 @@ func (s Smoother) Add(l Lux, at time.Time) Smoother {
 	}
 	dt := max(at.Sub(s.at), 0)
 	alpha := 1 - math.Exp(-float64(dt)/float64(s.tau))
-	s.log += alpha * (v - s.log)
+	s.log += float64(alpha * (v - s.log))
 	s.at = at
 	return s
 }
