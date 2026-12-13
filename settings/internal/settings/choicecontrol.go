@@ -287,6 +287,12 @@ func (c *choiceControl) unknownToTitle(place func(widget.Widget)) {
 	moveUnknown(c.Box, c.unknown, place)
 }
 
+// valueWidth is the width the control reads its value in, the pick at
+// its value's width and the unknown badge while it shows.
+func (c *choiceControl) valueWidth() int {
+	return widget.MeasureAsChild(c.Box, widget.Row, widget.Unknown).Nat
+}
+
 // filling stretches the control's dropdown over the width it is given,
 // so the entries of a list, one under another, start and end at one x
 // whatever each one shows.

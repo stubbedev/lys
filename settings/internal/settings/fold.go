@@ -278,7 +278,7 @@ func (t *foldTable) sizes() (standing, folded widget.Sizes) {
 			if tile.cell == nil {
 				continue
 			}
-			s = widestOf(s, widget.MeasureAsChild(tile.cell, widget.Row, widget.Unknown))
+			s = widestOf(s, cellSizes(tile.cell))
 			folded = widestOf(folded, widestOf(s, widget.MeasureAsChild(tile.caption, widget.Row, widget.Unknown)))
 		}
 		cols = widget.Sizes{Min: cols.Min + s.Min, Nat: cols.Nat + s.Nat}
@@ -289,6 +289,19 @@ func (t *foldTable) sizes() (standing, folded widget.Sizes) {
 		return widestOf(heads, cols), folded
 	}
 	return widget.Sizes{Min: heads.Min + t.gap + cols.Min, Nat: heads.Nat + t.gap + cols.Nat}, folded
+}
+
+// cellSizes is what a table's cell asks for across: a cell that reads a
+// value (valueWidth: a closed choice, a colour picker) never gives way
+// below the width that value takes, so a column never cuts a value it
+// shows; any other cell (a field whose text pans) gives way to its
+// least.
+func cellSizes(cell widget.Widget) widget.Sizes {
+	s := widget.MeasureAsChild(cell, widget.Row, widget.Unknown)
+	if v, ok := cell.(interface{ valueWidth() int }); ok {
+		s.Min = min(s.Nat, max(s.Min, v.valueWidth()))
+	}
+	return s
 }
 
 func widestOf(a, b widget.Sizes) widget.Sizes {
@@ -316,10 +329,10 @@ func (t *foldTable) Arrange(r render.Rect) {
 // holdColumns sizes the headings and every row's cells to one width in
 // a standing table of width w: the columns' natural width, or what the
 // rows' headings at their natural width leave them where w is narrower,
-// down to the columns' least, past which the headings give way. The
-// header and every row split that width alike, their columns one size
-// group each. A stacked or folded table lets its lines take their own
-// widths.
+// down to the columns' least (cellSizes: never under a value a cell
+// shows), past which the headings give way. The header and every row
+// split that width alike, their columns one size group each. A stacked
+// or folded table lets its lines take their own widths.
 func (t *foldTable) holdColumns(w int, standing widget.Sizes) {
 	block := 0
 	if !t.above && !t.folded {

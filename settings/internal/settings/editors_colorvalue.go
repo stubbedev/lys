@@ -84,6 +84,16 @@ func (c *swatchPicker) atControlEdge() {
 	c.InvalidateLayout()
 }
 
+// valueWidth is the width the picker reads its colour in: the dropdown
+// as wide as the chosen name, and the colour button while it shows.
+func (c *swatchPicker) valueWidth() int {
+	w := c.drop.SelectionWidth()
+	if c.swatch.Visible() {
+		w += c.Spacing() + widget.MeasureAsChild(c.swatch, widget.Row, widget.Unknown).Nat
+	}
+	return w
+}
+
 func (c *swatchPicker) Measure(axis widget.Axis, forSize int) widget.Sizes {
 	s := c.Box.Measure(axis, forSize)
 	if axis != widget.Row || !c.edge || c.swatch.Visible() {
