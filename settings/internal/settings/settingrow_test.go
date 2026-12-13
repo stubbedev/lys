@@ -425,11 +425,9 @@ func TestALevelledDevicesFailureLeavesTheControlColumnItsWidth(t *testing.T) {
 		t.Fatal("a working level shows a failure")
 	}
 
-	before := openPulse
 	unreachable := errors.New("no sound server answered on any of the sockets this test points at, which makes for a long line of text")
-	openPulse = func(context.Context) (*pulse.Service, error) { return nil, unreachable }
-	t.Cleanup(func() { openPulse = before })
 	k := testKit(t, "")
+	k.sound = func(context.Context) (*pulse.Service, error) { return nil, unreachable }
 	failing := fieldControl(k, k.store, field(path, microphoneDevice)).(*levelledDevice)
 	t.Cleanup(failing.close)
 	column, entry := layOut(k, failing)

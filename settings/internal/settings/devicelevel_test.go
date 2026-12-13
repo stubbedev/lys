@@ -15,8 +15,8 @@ import (
 
 func levelledRow(t *testing.T, srv *pulsetest.Server, config, path string, opts ...rowOpt) (*levelledDevice, *kit, *loop) {
 	t.Helper()
-	useSoundServer(t, srv)
 	k := testKit(t, config)
+	useSoundServer(k, srv)
 	l := &loop{t: t, queue: make(chan func(), 64)}
 	k.invoke = func(fn func()) { l.queue <- fn }
 	c := fieldControl(k, k.store, field(path, opts...)).(*levelledDevice)
@@ -81,10 +81,8 @@ func TestCavasSourceShowsTheLevelOfWhatCavaRecords(t *testing.T) {
 }
 
 func TestADeviceLevelWithoutASoundServerSaysSo(t *testing.T) {
-	before := openPulse
-	openPulse = func(context.Context) (*pulse.Service, error) { return nil, errors.New("no server in the test") }
-	t.Cleanup(func() { openPulse = before })
 	k := testKit(t, "")
+	k.sound = func(context.Context) (*pulse.Service, error) { return nil, errors.New("no server in the test") }
 	c := fieldControl(k, k.store, field("modules.recorder.microphone-device", microphoneDevice)).(*levelledDevice)
 	t.Cleanup(c.close)
 	if st := c.level.state; st.kind != stateUnavailable || st.Text() != locale.T().Get("settings-sound-unreachable") || st.detail.Text() != "no server in the test" || c.level.meter.Visible() {

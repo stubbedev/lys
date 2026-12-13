@@ -27,7 +27,7 @@ func soundNameRow(r *rowSpec) {
 	}
 }
 
-var lookupAlertSound = func(name string) (string, error) {
+func themeAlertSound(name string) (string, error) {
 	gtk, err := gtksettings.Load(xdg.OS)
 	if err != nil {
 		return "", fmt.Errorf("read the sound theme setting: %w", err)
@@ -150,7 +150,7 @@ func (e *alertSoundList) choose(name string) {
 
 func (e *alertSoundList) preview(name string) {
 	volume := e.k.store.svc.Config().Notification.SoundPolicy().Volume
-	async(e.k, func() error { return playAlertSound(name, volume) }, func(err error) {
+	async(e.k, func() error { return playAlertSound(e.k, name, volume) }, func(err error) {
 		if err != nil {
 			log.Printf("settings: play the alert sound %q: %v", name, err)
 		}
@@ -158,14 +158,14 @@ func (e *alertSoundList) preview(name string) {
 	})
 }
 
-func playAlertSound(name string, volume float64) error {
-	path, err := lookupAlertSound(name)
+func playAlertSound(k *kit, name string, volume float64) error {
+	path, err := k.alertSound(name)
 	if err != nil {
 		return fmt.Errorf("find the sound %q: %w", name, err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), soundTimeout)
 	defer cancel()
-	svc, err := openPulse(ctx)
+	svc, err := k.sound(ctx)
 	if err != nil {
 		return fmt.Errorf("%s: %w", locale.T().Get("settings-sound-unreachable"), err)
 	}

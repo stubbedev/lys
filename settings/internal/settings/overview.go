@@ -136,8 +136,8 @@ func displaysStatus(context.Context, *kit) (string, error) {
 	return locale.T().Get("settings-overview-displays", i18n.Int("count", int64(n))), nil
 }
 
-func soundStatus(ctx context.Context, _ *kit) (string, error) {
-	svc, err := openPulse(ctx)
+func soundStatus(ctx context.Context, k *kit) (string, error) {
+	svc, err := k.sound(ctx)
 	if err != nil {
 		return "", err
 	}

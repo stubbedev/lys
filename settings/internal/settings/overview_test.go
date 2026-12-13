@@ -120,13 +120,14 @@ func TestTheAppearanceTileNamesTheAppearanceAndTheProvider(t *testing.T) {
 
 func TestTheSoundTileNamesTheOutputAndItsVolume(t *testing.T) {
 	srv := soundServer(t)
-	useSoundServer(t, srv)
-	got, err := soundStatus(t.Context(), testKit(t, ""))
+	k := testKit(t, "")
+	useSoundServer(k, srv)
+	got, err := soundStatus(t.Context(), k)
 	if err != nil || !strings.Contains(got, "%") {
 		t.Fatalf("%q, %v", got, err)
 	}
-	openPulse = func(context.Context) (*pulse.Service, error) { return nil, errors.New("no sound server") }
-	if _, err := soundStatus(t.Context(), testKit(t, "")); err == nil {
+	k.sound = func(context.Context) (*pulse.Service, error) { return nil, errors.New("no sound server") }
+	if _, err := soundStatus(t.Context(), k); err == nil {
 		t.Error("a missing sound server gave a status")
 	}
 }

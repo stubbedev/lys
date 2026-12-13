@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/geo"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/region"
+	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/useraccount"
@@ -93,6 +94,8 @@ type kit struct {
 	brightness   func() (brightnessControl, error)
 	vault        func() (vaultControl, error)
 	cameras      func() (cameraSource, func(), error)
+	sound        func(ctx context.Context) (*pulse.Service, error)
+	alertSound   func(name string) (path string, err error)
 	screenShares func() (shareSource, func(), error)
 	// i2c says which I2C buses there are and which this user may open.
 	i2c func() i2cAccess

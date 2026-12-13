@@ -68,11 +68,8 @@ func soundServer(t *testing.T) *pulsetest.Server {
 	return srv
 }
 
-func useSoundServer(t *testing.T, srv *pulsetest.Server) {
-	t.Helper()
-	before := openPulse
-	openPulse = func(ctx context.Context) (*pulse.Service, error) { return pulse.Connect(ctx, srv.Addr()) }
-	t.Cleanup(func() { openPulse = before })
+func useSoundServer(k *kit, srv *pulsetest.Server) {
+	k.sound = func(ctx context.Context) (*pulse.Service, error) { return pulse.Connect(ctx, srv.Addr()) }
 }
 
 type soundRig struct {
@@ -88,8 +85,8 @@ func startSound(t *testing.T) *soundRig {
 
 func startSoundOn(t *testing.T, srv *pulsetest.Server) *soundRig {
 	t.Helper()
-	useSoundServer(t, srv)
 	k := testKit(t, "")
+	useSoundServer(k, srv)
 	l := &loop{t: t, queue: make(chan func(), 64)}
 	k.invoke = func(fn func()) { l.queue <- fn }
 	p := soundLead(k).(*soundPanel)
@@ -200,8 +197,8 @@ func TestAHeadsetSwitchedToHFPAppearsInTheInputList(t *testing.T) {
 
 func TestTheLevelMeterRecordsOnlyWhileThePageIsShown(t *testing.T) {
 	srv := soundServer(t)
-	useSoundServer(t, srv)
 	k := testKit(t, "")
+	useSoundServer(k, srv)
 	l := &loop{t: t, queue: make(chan func(), 64)}
 	k.invoke = func(fn func()) { l.queue <- fn }
 	w := soundWindow(t, k)
@@ -382,8 +379,8 @@ func shownControls(root widget.Widget) []widget.Widget {
 
 func TestTabReachesEverySoundControl(t *testing.T) {
 	srv := soundServer(t)
-	useSoundServer(t, srv)
 	k := testKit(t, "")
+	useSoundServer(k, srv)
 	l := &loop{t: t, queue: make(chan func(), 64)}
 	k.invoke = func(fn func()) { l.queue <- fn }
 	cfg := k.store.svc.Config()

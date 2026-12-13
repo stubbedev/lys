@@ -60,8 +60,8 @@ func startInUse(t *testing.T, cameras []privacy.CameraUser, shares []screenshare
 	t.Helper()
 	srv := soundServer(t)
 	srv.PutSourceOutput(recorder(60, 10, "Recorder"))
-	useSoundServer(t, srv)
 	k := testKit(t, "")
+	useSoundServer(k, srv)
 	l := &loop{t: t, queue: make(chan func(), 64)}
 	k.invoke = func(fn func()) { l.queue <- fn }
 	r := &inUseRig{srv: srv, k: k, l: l, cameras: &fakeCameras{users: cameras, changes: feed.NewTick()}, shares: &fakeShares{shares: shares, changes: feed.NewTick()}}

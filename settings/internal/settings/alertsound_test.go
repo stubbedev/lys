@@ -39,12 +39,6 @@ func writeWAV(t *testing.T, frames int) string {
 	return path
 }
 
-func useAlertSounds(t *testing.T, lookup func(string) (string, error)) {
-	t.Helper()
-	before := lookupAlertSound
-	lookupAlertSound = lookup
-	t.Cleanup(func() { lookupAlertSound = before })
-}
 
 const soundDefaultPath = "modules.notifications.sound-default"
 
@@ -131,14 +125,14 @@ func TestASoundNoThemeHoldsKeepsItsOwnCheckedRow(t *testing.T) {
 
 func TestPlayPreviewsTheChosenAlertSoundAtTheAlertVolume(t *testing.T) {
 	srv := soundServer(t)
-	useSoundServer(t, srv)
 	wav := writeWAV(t, 800)
 	var asked []string
-	useAlertSounds(t, func(name string) (string, error) {
+	k := testKit(t, "modules:\n  notifications:\n    sound-default: bell\n    sound-volume: 50\n")
+	useSoundServer(k, srv)
+	k.alertSound = func(name string) (string, error) {
 		asked = append(asked, name)
 		return wav, nil
-	})
-	k := testKit(t, "modules:\n  notifications:\n    sound-default: bell\n    sound-volume: 50\n")
+	}
 	e := alertList(t, k, "bell", "complete")
 	e.sound(t, "complete").play.OnClick()
 	plays := srv.Plays()
@@ -158,9 +152,9 @@ func TestPlayPreviewsTheChosenAlertSoundAtTheAlertVolume(t *testing.T) {
 
 func TestASoundTheThemeLacksSaysWhyAndPlaysNothing(t *testing.T) {
 	srv := soundServer(t)
-	useSoundServer(t, srv)
-	useAlertSounds(t, func(string) (string, error) { return "", sounds.ErrNoSound })
 	k := testKit(t, "modules:\n  notifications:\n    sound-default: missing\n")
+	useSoundServer(k, srv)
+	k.alertSound = func(string) (string, error) { return "", sounds.ErrNoSound }
 	e := alertList(t, k, "bell")
 	e.sound(t, "missing").play.OnClick()
 	if !e.problem.Visible() || e.problem.kind != stateError || e.problem.Text() != locale.T().Get("settings-sound-alert-play-failed") || !strings.Contains(e.problem.detail.Text(), sounds.ErrNoSound.Error()) || e.problem.detail.Visible() {

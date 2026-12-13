@@ -28,7 +28,7 @@ const (
 	balanceRange = 100
 )
 
-var openPulse = func(ctx context.Context) (*pulse.Service, error) { return pulse.Connect(ctx, "") }
+func connectSound(ctx context.Context) (*pulse.Service, error) { return pulse.Connect(ctx, "") }
 
 func soundPage(*config.Config) pageSpec {
 	return pageSpec{
@@ -108,7 +108,7 @@ func (p *soundPanel) connect() {
 	asyncAlways(p.k, func() soundConnection {
 		ctx, cancel := context.WithTimeout(context.Background(), soundTimeout)
 		defer cancel()
-		svc, err := openPulse(ctx)
+		svc, err := p.k.sound(ctx)
 		return soundConnection{svc, err}
 	}, func(c soundConnection) {
 		if p.closed {

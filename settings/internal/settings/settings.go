@@ -86,6 +86,8 @@ func Run(page, setting string) error {
 		brightness:     func() (brightnessControl, error) { return openBrightness(dialSessionBus) },
 		vault:          func() (vaultControl, error) { return openVault(dialSessionBus) },
 		cameras:        watchCameras,
+		sound:          connectSound,
+		alertSound:     themeAlertSound,
 		screenShares:   func() (shareSource, func(), error) { return followShares(dialSessionBus) },
 		notify:         sendNotification,
 		shellCommand:   runShellCommand,

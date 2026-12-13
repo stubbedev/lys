@@ -81,7 +81,7 @@ func openCaptureSources(k *kit) captureSources {
 	var s captureSources
 	ctx, cancel := context.WithTimeout(context.Background(), soundTimeout)
 	defer cancel()
-	if svc, err := openPulse(ctx); err != nil {
+	if svc, err := k.sound(ctx); err != nil {
 		s.miss("settings-privacy-in-use-no-microphone", err)
 	} else {
 		s.svc = svc

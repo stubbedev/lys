@@ -37,7 +37,7 @@ func newDeviceLevel(k *kit) *deviceLevel {
 	asyncAlways(k, func() soundConnection {
 		ctx, cancel := context.WithTimeout(context.Background(), soundTimeout)
 		defer cancel()
-		svc, err := openPulse(ctx)
+		svc, err := k.sound(ctx)
 		return soundConnection{svc, err}
 	}, func(c soundConnection) {
 		if d.closed {
