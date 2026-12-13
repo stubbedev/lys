@@ -1021,17 +1021,24 @@ func (b *Backend) Resume() error {
 }
 
 func (b *Backend) Unplug() error {
-	return b.shutdown(false)
-}
-
-func (b *Backend) Close() error {
-	return b.shutdown(true)
-}
-
-func (b *Backend) shutdown(leave bool) error {
 	if b.closed {
 		return nil
 	}
+	return b.shutdown(func(*Output) error { return nil })
+}
+
+func (b *Backend) Close() error {
+	if b.closed {
+		return nil
+	}
+	err := b.shutdown((*Output).leaveOnScreen)
+	for key := range b.clientFBs {
+		b.forget(key)
+	}
+	return err
+}
+
+func (b *Backend) shutdown(leave func(*Output) error) error {
 	b.closed = true
 	b.probes.Wait()
 	var errs []error
@@ -1041,15 +1048,7 @@ func (b *Backend) shutdown(leave bool) error {
 		if b.handler != nil {
 			errs = append(errs, b.handler.OutputRemoved(o))
 		}
-		if leave {
-			errs = append(errs, o.leaveOnScreen())
-		}
-		errs = append(errs, o.release())
-	}
-	if leave {
-		for key := range b.clientFBs {
-			b.forget(key)
-		}
+		errs = append(errs, leave(o), o.release())
 	}
 	if b.src != nil {
 		errs = append(errs, b.src.Remove())
@@ -1652,7 +1651,7 @@ func (o *Output) powerOff() error {
 		r.Reset()
 		o.crtc.set(&o.b.req, "ACTIVE", 0)
 		o.detach()
-		o.detachTiles(r, false)
+		o.detachTiles(r)
 		err := o.b.dev.Commit(r, kdrm.AtomicAllowModeset|kdrm.AtomicNonblock, 0)
 		if errors.Is(err, unix.EBUSY) && o.b.flipsPending() {
 			o.power, o.busy = offAfterBusy, nil
@@ -1702,7 +1701,7 @@ func (o *Output) disable() error {
 	o.crtc.set(&o.b.req, "ACTIVE", 0)
 	o.crtc.set(&o.b.req, "MODE_ID", 0)
 	o.detach()
-	o.detachTiles(r, true)
+	o.disableTiles(r)
 	if err := o.commitDisable(r); err != nil {
 		return fmt.Errorf("drm: disable %s: %w", o.Name(), err)
 	}
@@ -2219,7 +2218,7 @@ func (o *Output) Scanout(key backend.ScanoutKey, d gpu.DMABUF, at backend.Placem
 		flags |= kdrm.AtomicPageFlipAsync
 	} else {
 		o.frame(s, -1)
-		if o.verify(cf.fb, flags, true) != nil {
+		if o.verify(cf.fb, flags, decidedByTheFB) != nil {
 			o.spare = append(o.spare, s)
 			return false, nil
 		}
@@ -2311,7 +2310,15 @@ func (o *Output) planeKey(fb, flags uint32) planeKey {
 	return k
 }
 
-func (o *Output) verify(fb, flags uint32, keepRefusal bool) error {
+func passed(err error) bool {
+	return err == nil
+}
+
+func decidedByTheFB(err error) bool {
+	return err == nil || refused(err)
+}
+
+func (o *Output) verify(fb, flags uint32, remembered func(error) bool) error {
 	key := o.planeKey(fb, flags)
 	if ok, seen := o.tested[key]; seen && o.kms == kmsFlip && !o.color.dirty() {
 		if ok {
@@ -2320,7 +2327,7 @@ func (o *Output) verify(fb, flags uint32, keepRefusal bool) error {
 		return fmt.Errorf("drm: %s refused framebuffer %d before: %w", o.Name(), fb, unix.EINVAL)
 	}
 	err := o.test(flags)
-	if err == nil || keepRefusal && refused(err) {
+	if remembered(err) {
 		o.remember(key, err == nil)
 	}
 	return err
@@ -2341,7 +2348,7 @@ func (b *Backend) forgetTests(fb uint32) {
 
 func (o *Output) submit(s *scanout, fence backend.Fence, flags uint32) error {
 	o.frame(s, fence)
-	err := o.verify(s.fb, flags, false)
+	err := o.verify(s.fb, flags, passed)
 	cursorAtFault := err != nil
 	if err == nil {
 		err = o.commitFrame(flags)
@@ -2625,18 +2632,18 @@ func (o *Output) sendPlanes(update planeUpdate) error {
 	case planesLegacyMove:
 		return o.moveCursorAsync()
 	}
-	return o.commitPlaneUpdate(update == planesCursor)
+	return o.commitPlaneUpdate(update)
 }
 
-func (o *Output) commitPlaneUpdate(cursor bool) error {
+func (o *Output) commitPlaneUpdate(update planeUpdate) error {
 	c := o.cursor
-	err := o.commitPlanes(cursor)
-	if cursor && err != nil && o.cursorRefused(err) {
-		c.refused, c.visible, cursor = fmt.Errorf("drm: the cursor plane of %s refuses the cursor at %v: %w", o.Name(), c.at, err), false, false
+	err := o.commitPlanes(update)
+	if update == planesCursor && err != nil && o.cursorRefused(err) {
+		c.refused, c.visible, update = fmt.Errorf("drm: the cursor plane of %s refuses the cursor at %v: %w", o.Name(), c.at, err), false, planesColor
 		if !o.color.dirty() {
 			return nil
 		}
-		err = o.commitPlanes(false)
+		err = o.commitPlanes(update)
 	}
 	if errors.Is(err, unix.EBUSY) && o.b.flipsPending() {
 		o.planesBusy = true
@@ -2648,7 +2655,7 @@ func (o *Output) commitPlaneUpdate(cursor bool) error {
 	o.planesFailing = false
 	o.commitTook()
 	o.inflight, o.extraFlips = kernelFlip, len(o.tiles)
-	if cursor {
+	if update == planesCursor {
 		c.sent()
 	}
 	return o.colorSent()
@@ -2666,11 +2673,11 @@ func (o *Output) frameCarriesPlanes() bool {
 	return o.clock.Due() < next
 }
 
-func (o *Output) commitPlanes(cursor bool) error {
+func (o *Output) commitPlanes(update planeUpdate) error {
 	r := &o.b.req
 	r.Reset()
-	o.flightCursor = cursor
-	if cursor {
+	o.flightCursor = update == planesCursor
+	if o.flightCursor {
 		o.cursor.add()
 	}
 	o.addColor()

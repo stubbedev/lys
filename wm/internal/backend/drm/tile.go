@@ -308,18 +308,24 @@ func (o *Output) flipTiles(fb uint32, fence backend.Fence) {
 	}
 }
 
-func (o *Output) detachTiles(r *kdrm.Request, crtcs bool) {
+func (o *Output) detachTiles(r *kdrm.Request) {
 	for _, t := range o.tiles {
 		if !t.bound() {
 			continue
 		}
 		t.primary.set(r, "FB_ID", 0)
 		t.primary.set(r, "CRTC_ID", 0)
-		if crtcs {
+		t.crtc.set(r, "ACTIVE", 0)
+	}
+}
+
+func (o *Output) disableTiles(r *kdrm.Request) {
+	o.detachTiles(r)
+	for _, t := range o.tiles {
+		if t.bound() {
 			t.connector.set(r, "CRTC_ID", 0)
 			t.crtc.set(r, "MODE_ID", 0)
 		}
-		t.crtc.set(r, "ACTIVE", 0)
 	}
 }
 
