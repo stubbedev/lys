@@ -151,7 +151,7 @@ func (d *Device) Begin(t *Target, damage []image.Rectangle, carry ...Carry) (*Pa
 	case d.active != nil:
 		return nil, errors.New("gpu: Begin while a pass is open")
 	}
-	d.reap(false)
+	d.reapFinished()
 	d.adoptTargets()
 	if err := d.publishPipelines(); err != nil {
 		return nil, err

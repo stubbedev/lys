@@ -89,7 +89,7 @@ func TestAFencePollFindingALostDeviceFailsTheNextSubmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	loseDevice(t, d, "getFenceStatus")
-	d.reap(false)
+	d.reapFinished()
 	p, err := d.Begin(tg, []image.Rectangle{{Max: tg.Size()}})
 	if err != nil {
 		t.Fatal(err)

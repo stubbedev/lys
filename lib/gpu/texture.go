@@ -277,7 +277,7 @@ func (d *Device) reserveUpload(n int) (int, error) {
 	if err := d.flushBatch(); err != nil {
 		return 0, err
 	}
-	d.reap(false)
+	d.reapFinished()
 	for {
 		if at, ok := d.uploads.reserve(n); ok {
 			return at, nil

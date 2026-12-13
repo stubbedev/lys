@@ -305,12 +305,15 @@ func (c *h265Decoder) picture(v *VideoDecoder, p demux.Packet) error {
 	boundary := pic.irap() && pic.noRaslOutput
 	if !pic.output() {
 		if boundary {
-			v.pending.drain(v.present)
+			v.Flush()
 		}
 		frame.free(0)
 		return nil
 	}
-	v.queue(frame, pic.poc, boundary, boundary && c.hdr.NoOutputOfPriorPics)
+	if boundary {
+		v.restartOrder(c.hdr.NoOutputOfPriorPics)
+	}
+	v.queue(frame, pic.poc)
 	return nil
 }
 

@@ -91,7 +91,7 @@ func (c *vp9Decoder) frame(v *VideoDecoder, p demux.Packet, b []byte) error {
 			return err
 		}
 		f.pts, f.duration = p.PTS, p.Duration
-		v.queue(f, 0, false, false)
+		v.queue(f, 0)
 		return nil
 	}
 	reset, apart := c.contextReset()
@@ -157,7 +157,7 @@ func (c *vp9Decoder) frame(v *VideoDecoder, p demux.Packet, b []byte) error {
 	c.stream.Update(h)
 	if h.ShowFrame {
 		frame.pts, frame.duration = p.PTS, p.Duration
-		v.queue(frame, 0, false, false)
+		v.queue(frame, 0)
 	} else {
 		c.keep(setup, frame, true)
 	}

@@ -400,7 +400,7 @@ func (c *h264Decoder) picture(v *VideoDecoder, p demux.Packet, slices []h264Unit
 	}
 	c.state.finish(&pic)
 	if pic.idr || pic.mmco5 {
-		v.drain(pic.idr && c.hdr.NoOutputOfPriorPics)
+		v.restartOrder(pic.idr && c.hdr.NoOutputOfPriorPics)
 	}
 	switch {
 	case !completes:
@@ -421,7 +421,7 @@ func (c *h264Decoder) picture(v *VideoDecoder, p demux.Packet, slices []h264Unit
 	default:
 		frame.fields = TopFieldFirst
 	}
-	v.queue(frame, held.order(), false, false)
+	v.queue(frame, held.order())
 	return nil
 }
 

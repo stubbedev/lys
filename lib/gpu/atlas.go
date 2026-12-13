@@ -190,7 +190,7 @@ func (f *frame) slot(a *atlas, key imageKey, w, h int, fill func(out []byte)) (i
 		return image.Point{}, false
 	}
 	flush := func() bool {
-		f.err = f.flush(false)
+		f.err = f.flushSegment()
 		return f.err == nil
 	}
 	at, ok := a.place(key, w, h, flush)

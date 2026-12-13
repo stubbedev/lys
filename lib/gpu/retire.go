@@ -35,7 +35,7 @@ func (d *Device) nextSubmission() uint64 { return d.submitted + 1 }
 
 func (d *Device) discard(item destroyer) {
 	if !d.framing && d.active == nil {
-		d.reap(false)
+		d.reapFinished()
 	}
 	d.retire(item)
 }

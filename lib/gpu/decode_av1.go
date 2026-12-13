@@ -303,7 +303,7 @@ func (c *av1Decoder) picture(v *VideoDecoder, p demux.Packet, data []byte) error
 	c.stream.Update(h)
 	if h.ShowFrame {
 		frame.pts, frame.duration = p.PTS, p.Duration
-		v.queue(frame, 0, false, false)
+		v.queue(frame, 0)
 	} else {
 		c.keep(setup, frame, h.ShowableFrame)
 	}
@@ -336,7 +336,7 @@ func (c *av1Decoder) showExisting(v *VideoDecoder, p demux.Packet) error {
 		}
 	}
 	f.pts, f.duration = p.PTS, p.Duration
-	v.queue(f, 0, false, false)
+	v.queue(f, 0)
 	c.refresh(slot, h.RefreshFrameFlags)
 	c.stream.Update(h)
 	return nil

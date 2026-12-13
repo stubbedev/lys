@@ -313,42 +313,63 @@ func (ls *layerSurface) Holds(w, h int, region render.Rect) bool {
 	return ls.s.memory != 0 && ls.w == w && ls.h == h && (region.Empty() || ls.area.Intersect(region) == region)
 }
 
-// takeLayer backs l with a surface of at least w x h: for a scratch
-// layer, a live scratch surface with region free in it, else the
-// smallest that fits in its pool, the latest pooled of equals, so the
-// frame's scratch layers in turn draw into one surface; for a kept
-// layer, the smallest a freed kept layer left that fits it, so a page
-// switch's layer takes the one the page it left freed; else a new one,
-// 1.5 times what have or the pool it replaces held along a side that
-// grows, so a resize makes a logarithmic number of them. Pooled scratch
-// surfaces that no longer fit go: the new one serves all they served.
-func (d *Device) takeLayer(l *render.Layer, w, h int, have image.Point, scratch bool, region render.Rect) (*layerSurface, error) {
-	if scratch {
-		for _, sh := range d.shares {
-			if sh.owner.s.w >= w && sh.owner.s.h >= h && sh.room(region) {
-				sh.live = append(sh.live, region)
-				ls := d.guest()
-				ls.s, ls.share = sh.owner.s, sh
-				l.SetBacking(ls)
-				return ls, nil
-			}
-		}
-		if i := d.freeLayers.smallest(w, h, false); i >= 0 {
-			ls := d.freeLayers.take(i)
-			d.adopt(l, ls, scratch, region)
+// takeScratchLayer backs the scratch layer l with a surface of at least
+// size: a live scratch surface with region free in it, else the smallest
+// that fits in its pool, the latest pooled of equals, so the frame's
+// scratch layers in turn draw into one surface; else a new one, grown
+// from have and the pooled surfaces, which go: the new one serves all
+// they served.
+func (d *Device) takeScratchLayer(l *render.Layer, size, have image.Point, region render.Rect) (*layerSurface, error) {
+	for _, sh := range d.shares {
+		if sh.owner.s.w >= size.X && sh.owner.s.h >= size.Y && sh.room(region) {
+			sh.live = append(sh.live, region)
+			ls := d.guest()
+			ls.s, ls.share = sh.owner.s, sh
+			l.SetBacking(ls)
 			return ls, nil
 		}
-		for _, ls := range d.freeLayers {
-			have = image.Pt(max(have.X, ls.s.w), max(have.Y, ls.s.h))
-			d.dropLayer(ls)
-		}
-		d.freeLayers = d.freeLayers[:0]
-	} else if i := d.freeKept.smallest(w, h, true); i >= 0 {
-		ls := d.freeKept.take(i)
-		d.adopt(l, ls, scratch, region)
+	}
+	if i := d.freeLayers.smallest(size); i >= 0 {
+		ls := d.freeLayers.take(i)
+		d.adoptScratch(l, ls, region)
 		return ls, nil
 	}
-	s, err := d.newSurface(d.grown(have.X, w), d.grown(have.Y, h))
+	for _, ls := range d.freeLayers {
+		have = image.Pt(max(have.X, ls.s.w), max(have.Y, ls.s.h))
+		d.dropLayer(ls)
+	}
+	d.freeLayers = d.freeLayers[:0]
+	ls, err := d.newLayerSurface(size, have)
+	if err != nil {
+		return nil, err
+	}
+	d.adoptScratch(l, ls, region)
+	return ls, nil
+}
+
+// takeKeptLayer backs the kept layer l with a surface of at least size:
+// the smallest a freed kept layer left that fits it, so a page switch's
+// layer takes the one the page it left freed; else a new one.
+func (d *Device) takeKeptLayer(l *render.Layer, size, have image.Point) (*layerSurface, error) {
+	var ls *layerSurface
+	if i := d.freeKept.smallestFitting(size); i >= 0 {
+		ls = d.freeKept.take(i)
+	} else {
+		var err error
+		if ls, err = d.newLayerSurface(size, have); err != nil {
+			return nil, err
+		}
+	}
+	ls.cleanup = runtime.AddCleanup(l, d.dead.put, ls)
+	l.SetBacking(ls)
+	return ls, nil
+}
+
+// newLayerSurface is a new layer surface of at least size, 1.5 times what
+// have held along a side that grows, so a resize makes a logarithmic
+// number of them.
+func (d *Device) newLayerSurface(size, have image.Point) (*layerSurface, error) {
+	s, err := d.newSurface(d.grown(have.X, size.X), d.grown(have.Y, size.Y))
 	if err != nil {
 		return nil, err
 	}
@@ -357,30 +378,35 @@ func (d *Device) takeLayer(l *render.Layer, w, h int, have image.Point, scratch 
 		d.layers = map[*layerSurface]struct{}{}
 	}
 	d.layers[ls] = struct{}{}
-	d.adopt(l, ls, scratch, region)
 	return ls, nil
 }
 
-// adopt makes ls l's backing: a scratch layer's, region in use in it, or
-// a kept layer's, pooled again when l is freed or collected.
-func (d *Device) adopt(l *render.Layer, ls *layerSurface, scratch bool, region render.Rect) {
-	if scratch {
-		d.share(ls, region)
-	} else {
-		ls.cleanup = runtime.AddCleanup(l, d.dead.put, ls)
-	}
+// adoptScratch makes ls the scratch layer l's backing, region in use in
+// it.
+func (d *Device) adoptScratch(l *render.Layer, ls *layerSurface, region render.Rect) {
+	d.share(ls, region)
 	l.SetBacking(ls)
 }
 
 // layerPool is layer surfaces no layer holds, for the next to take.
 type layerPool []*layerSurface
 
-// smallest is the index of the smallest surface of at least w x h, the
-// latest pooled of equals, within fits' waste when bounded; -1 for none.
-func (p layerPool) smallest(w, h int, bounded bool) int {
+// smallest is the index of the smallest surface of at least size, the
+// latest pooled of equals; -1 for none.
+func (p layerPool) smallest(size image.Point) int {
+	return p.smallestWhere(size, func(*layerSurface) bool { return true })
+}
+
+// smallestFitting is smallest among the surfaces whose waste over size is
+// within fits'.
+func (p layerPool) smallestFitting(size image.Point) int {
+	return p.smallestWhere(size, func(ls *layerSurface) bool { return ls.fits(size.X, size.Y) })
+}
+
+func (p layerPool) smallestWhere(size image.Point, ok func(*layerSurface) bool) int {
 	best := -1
 	for i, ls := range p {
-		if ls.s.w < w || ls.s.h < h || bounded && !ls.fits(w, h) {
+		if ls.s.w < size.X || ls.s.h < size.Y || !ok(ls) {
 			continue
 		}
 		if best < 0 || ls.s.w*ls.s.h <= p[best].s.w*p[best].s.h {

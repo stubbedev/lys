@@ -21,16 +21,19 @@ func (d *Device) setLayout(cb vk.CommandBuffer, layout *vk.ImageLayout, to vk.Im
 	*layout = to
 }
 
-// settleLayouts forgets the layout changes cb carries: kept once it was
-// submitted or is recorded afresh, rolled back, newest first, when it
-// was dropped unsubmitted.
-func (d *Device) settleLayouts(cb vk.CommandBuffer, ran bool) {
-	if !ran {
-		for _, c := range slices.Backward(d.layoutChanges) {
-			if c.cb == cb {
-				*c.layout = c.was
-			}
+// keepLayouts forgets the layout changes cb carries, kept: cb was
+// submitted or is recorded afresh.
+func (d *Device) keepLayouts(cb vk.CommandBuffer) {
+	d.layoutChanges = slices.DeleteFunc(d.layoutChanges, func(c layoutChange) bool { return c.cb == cb })
+}
+
+// rollBackLayouts undoes the layout changes cb carries, newest first, and
+// forgets them: cb was dropped unsubmitted.
+func (d *Device) rollBackLayouts(cb vk.CommandBuffer) {
+	for _, c := range slices.Backward(d.layoutChanges) {
+		if c.cb == cb {
+			*c.layout = c.was
 		}
 	}
-	d.layoutChanges = slices.DeleteFunc(d.layoutChanges, func(c layoutChange) bool { return c.cb == cb })
+	d.keepLayouts(cb)
 }

@@ -637,7 +637,7 @@ func (d *Device) submit1(cb vk.CommandBuffer, signal vk.Semaphore, sub submissio
 		return err
 	}
 	if len(d.inflight) >= queryRing {
-		d.reap(false)
+		d.reapFinished()
 	}
 	for len(d.inflight) >= queryRing {
 		if err := d.waitOldest(); err != nil {
@@ -706,7 +706,7 @@ func (d *Device) submit1(cb vk.CommandBuffer, signal vk.Semaphore, sub submissio
 		return err
 	}
 	d.submitted++
-	d.settleLayouts(cb, true)
+	d.keepLayouts(cb)
 	f := inflight{seq: d.submitted, fence: fence, cb: cb, sems: len(d.waits), query: -1}
 	if pass {
 		d.passes++
@@ -862,7 +862,7 @@ func (d *Device) Flush() error { return d.flushBatch() }
 // carried, their staging bytes free again, and what the submission was
 // to wait for and signal.
 func (d *Device) dropBatch(cb vk.CommandBuffer) {
-	d.settleLayouts(cb, false)
+	d.rollBackLayouts(cb)
 	d.dropWaits()
 	d.spareBuffers = append(d.spareBuffers, cb)
 	d.batchOps, d.batchPass = 0, false
@@ -971,7 +971,7 @@ func (d *Device) waitOldest() error {
 	if err := d.waitFence(d.inflight[0].fence); err != nil {
 		return err
 	}
-	d.reap(false)
+	d.reapFinished()
 	return d.checkLost()
 }
 
@@ -979,7 +979,7 @@ func (d *Device) waitOldest() error {
 // has finished; an error for a device found lost.
 func (d *Device) reached(seq uint64) (bool, error) {
 	if seq > d.completed {
-		d.reap(false)
+		d.reapFinished()
 	}
 	return seq <= d.completed, d.checkLost()
 }
@@ -1023,12 +1023,14 @@ func (d *Device) checkLost() error {
 	return nil
 }
 
-func (d *Device) reap(all bool) {
+// reapFinished retires the submissions the GPU has finished.
+func (d *Device) reapFinished() { d.reapFirst(d.finished()) }
+
+// reapAll retires every submission, for a caller that waited on the last.
+func (d *Device) reapAll() { d.reapFirst(len(d.inflight)) }
+
+func (d *Device) reapFirst(n int) {
 	d.reaps++
-	n := len(d.inflight)
-	if !all {
-		n = d.finished()
-	}
 	if n == 0 {
 		return
 	}
@@ -1075,7 +1077,7 @@ func (d *Device) idle() error {
 	if err := d.waitFence(d.inflight[len(d.inflight)-1].fence); err != nil {
 		return err
 	}
-	d.reap(true)
+	d.reapAll()
 	d.buryAll()
 	return d.checkLost()
 }
@@ -1088,28 +1090,33 @@ func (d *Device) frameTime(query int) (time.Duration, error) {
 	if r := d.cmds.GetQueryPoolResults(d.device, d.queries, intconv.Must[uint32](query), 1, 8, unsafe.Pointer(&a.timestamp), 8, vk.QueryResultFlags(vk.QueryResult64Bit)); r != vk.Success {
 		return 0, fmt.Errorf("gpu: vkGetQueryPoolResults (timestamp): %w", resultError(r))
 	}
-	if err := d.calibrate(false); err != nil {
+	if err := d.calibrateStale(); err != nil {
 		return 0, err
 	}
 	at, near := d.clocks.monotonic(a.timestamp, d.validBits, d.period)
 	if near {
 		return at, nil
 	}
-	if err := d.calibrate(true); err != nil {
+	if err := d.calibrate(time.Now()); err != nil {
 		return 0, err
 	}
 	at, _ = d.clocks.monotonic(a.timestamp, d.validBits, d.period)
 	return at, nil
 }
 
-// calibrate samples the device and monotonic clocks together, unless a
-// sample is still fresh: the call enters the kernel on some drivers and
-// the clocks drift far less than a frame between samples.
-func (d *Device) calibrate(force bool) error {
+// calibrateStale calibrates unless a sample is still fresh: the call
+// enters the kernel on some drivers and the clocks drift far less than a
+// frame between samples.
+func (d *Device) calibrateStale() error {
 	now := time.Now()
-	if !force && !d.clocksAt.IsZero() && now.Sub(d.clocksAt) < clockSampleEvery {
+	if !d.clocksAt.IsZero() && now.Sub(d.clocksAt) < clockSampleEvery {
 		return nil
 	}
+	return d.calibrate(now)
+}
+
+// calibrate samples the device and monotonic clocks together at now.
+func (d *Device) calibrate(now time.Time) error {
 	a := &d.args
 	a.infos = [2]vk.CalibratedTimestampInfoKHR{
 		{SType: vk.StructureTypeCalibratedTimestampInfoKhr, TimeDomain: vk.TimeDomainDeviceKhr},
@@ -1136,7 +1143,7 @@ func (d *Device) FrameDone() (time.Duration, bool, error) {
 			return 0, false, err
 		}
 	}
-	d.reap(false)
+	d.reapFinished()
 	if err := d.checkLost(); err != nil {
 		return 0, false, err
 	}
@@ -1151,7 +1158,7 @@ func (d *Device) FrameDone() (time.Duration, bool, error) {
 }
 
 func (d *Device) closeTiming() {
-	d.reap(true)
+	d.reapAll()
 	d.batch = 0
 	d.buryAll()
 	for _, f := range d.spareFences {

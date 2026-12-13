@@ -293,7 +293,7 @@ func (v *VideoDecoder) Reset() error {
 	if err := v.idle(); err != nil {
 		return err
 	}
-	v.pending.drain(func(f *VideoFrame) { f.free(0) })
+	v.dropPending()
 	for _, f := range v.ready {
 		f.free(0)
 	}
@@ -844,7 +844,7 @@ func (v *VideoDecoder) frame() (*VideoFrame, error) {
 	if f := pick(); f != nil {
 		return f, nil
 	}
-	d.reap(false)
+	d.reapFinished()
 	if f := pick(); f != nil {
 		return f, nil
 	}
@@ -1277,23 +1277,25 @@ func (v *VideoDecoder) copyOut(cb vk.CommandBuffer, slot int, f *VideoFrame) {
 }
 
 // queue puts f, decoded, among the frames waiting for presentation
-// order at order, after a boundary (an IDR) what drain does.
-func (v *VideoDecoder) queue(f *VideoFrame, order int32, boundary, discard bool) {
-	if boundary {
-		v.drain(discard)
-	}
+// order at order.
+func (v *VideoDecoder) queue(f *VideoFrame, order int32) {
 	v.pending.add(f, order, v.present)
 }
 
-// drain hands every frame waiting for presentation order to Next, or
-// with discard drops them: what a picture the order starts again at (an
-// IDR) does to the frames before it.
-func (v *VideoDecoder) drain(discard bool) {
-	if discard {
-		v.pending.drain(func(f *VideoFrame) { f.free(0) })
+// restartOrder is what a picture the presentation order starts again at
+// (an IDR) does to the frames waiting before it: hands them to Next, or
+// drops them when the stream says no output of prior pictures.
+func (v *VideoDecoder) restartOrder(noOutputOfPriorPics bool) {
+	if noOutputOfPriorPics {
+		v.dropPending()
 		return
 	}
-	v.pending.drain(v.present)
+	v.Flush()
+}
+
+// dropPending frees every frame waiting for presentation order.
+func (v *VideoDecoder) dropPending() {
+	v.pending.drain(func(f *VideoFrame) { f.free(0) })
 }
 
 // present hands f to Next.

@@ -114,7 +114,7 @@ func (h handout) passEnd(t testing.TB) (end, slack time.Duration, timed bool) {
 	if r := d.cmds.GetQueryPoolResults(d.device, d.queries, intconv.Must[uint32](h.query), 1, 8, unsafe.Pointer(&stamp), 8, vk.QueryResultFlags(vk.QueryResult64Bit|vk.QueryResultWaitBit)); r != vk.Success {
 		t.Fatalf("waiting for the timestamp of the pass handed out with sync_file %d: %v", h.fd, resultError(r))
 	}
-	if err := d.calibrate(true); err != nil {
+	if err := d.calibrate(time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	end, err := d.frameTime(h.query)

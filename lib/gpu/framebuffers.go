@@ -72,7 +72,7 @@ func (d *Device) takeFrameBuffers() error {
 		return nil
 	}
 	if len(d.spareFrameBuffers) == 0 && d.frameBufferCount >= maxFrameBuffers {
-		d.reap(false)
+		d.reapFinished()
 	}
 	for len(d.spareFrameBuffers) == 0 && d.frameBufferCount >= maxFrameBuffers {
 		if err := d.waitOldest(); err != nil {
@@ -122,7 +122,7 @@ func (d *Device) retireFrameBuffers(fb *frameBuffers) {
 // window makes for its frame callback, for a caller with none to wait
 // on after ErrBusy.
 func (d *Device) AwaitRoom() error {
-	d.reap(false)
+	d.reapFinished()
 	for d.framesBusy() {
 		if len(d.inflight) == 0 {
 			return fmt.Errorf("gpu: frames are at their bound (%d segments, %d spare) with none in flight", d.frameBufferCount, len(d.spareFrameBuffers))

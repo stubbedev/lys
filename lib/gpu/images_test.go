@@ -411,7 +411,7 @@ func TestAFullAtlasGivesUpItsLeastRecentlyDrawnShelf(t *testing.T) {
 	for _, m := range masks[4:16] {
 		f.maskSlot(m)
 	}
-	if err := f.flush(false); err != nil {
+	if err := f.flushSegment(); err != nil {
 		t.Fatal(err)
 	}
 	for _, m := range masks[4:16] {
@@ -435,7 +435,7 @@ func TestAFullAtlasGivesUpItsLeastRecentlyDrawnShelf(t *testing.T) {
 	if d.masks.resets != 0 || d.masks.evictions != 1 {
 		t.Errorf("%d resets and %d evictions, want 0 and 1", d.masks.resets, d.masks.evictions)
 	}
-	if err := f.flush(true); err != nil {
+	if err := f.flushFinal(); err != nil {
 		t.Fatal(err)
 	}
 }

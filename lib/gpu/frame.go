@@ -84,7 +84,7 @@ type frame struct {
 	uploads     []upload
 	carries     []Carry
 	filterSteps []render.FilterStep
-	explicit    bool
+	fencing     fencing
 	syncFile    int
 	cpuCanvases []*render.Canvas
 	pathScratch render.PathScratch
@@ -113,8 +113,17 @@ type frame struct {
 // done, means the GPU is too far behind for one more frame. carry is copied into t first, in
 // the frame's own submission.
 func (d *Device) Render(l *render.List, t *Target, carry ...Carry) error {
-	return d.render(l, t, false, carry)
+	return d.render(l, t, implicitFence, carry)
 }
+
+// fencing is how a frame tells its consumer it is done: through the
+// target's implicit fence, or through a sync_file the caller takes.
+type fencing uint8
+
+const (
+	implicitFence fencing = iota
+	explicitFence
+)
 
 // RenderExplicit is Render for a consumer that takes its fence explicitly,
 // never waiting for the GPU: the sync_file it returns, the caller's to close,
@@ -125,7 +134,7 @@ func (d *Device) RenderExplicit(l *render.List, t *Target, carry ...Carry) (int,
 	if !d.syncFiles {
 		return -1, ErrNoSyncFile
 	}
-	if err := d.render(l, t, true, carry); err != nil {
+	if err := d.render(l, t, explicitFence, carry); err != nil {
 		return -1, err
 	}
 	fd := d.frame.syncFile
@@ -133,14 +142,14 @@ func (d *Device) RenderExplicit(l *render.List, t *Target, carry ...Carry) (int,
 	return fd, nil
 }
 
-func (d *Device) render(l *render.List, t *Target, explicit bool, carry []Carry) error {
+func (d *Device) render(l *render.List, t *Target, fence fencing, carry []Carry) error {
 	if t.s.vf != surfaceFormat {
 		return fmt.Errorf("gpu: Render draws into ARGB8888 and XRGB8888 targets, not %s", t.buf.Format)
 	}
 	if err := d.checkCarries(t, carry); err != nil {
 		return err
 	}
-	d.reap(false)
+	d.reapFinished()
 	d.adoptTargets()
 	if err := d.checkLost(); err != nil {
 		return err
@@ -168,7 +177,7 @@ func (d *Device) render(l *render.List, t *Target, explicit bool, carry []Carry)
 	}
 	num, denom := l.Scale()
 	f := &d.frame
-	f.d, f.target, f.num, f.denom, f.err, f.explicit = d, t, num, denom, nil, explicit
+	f.d, f.target, f.num, f.denom, f.err, f.fencing = d, t, num, denom, nil, fence
 	f.clear()
 	f.mapSegment()
 	f.carries = append(f.carries[:0], carry...)
@@ -182,7 +191,7 @@ func (d *Device) render(l *render.List, t *Target, explicit bool, carry []Carry)
 	}
 	f.stats.prims += len(f.prims)
 	f.drawHeldMasks()
-	err := f.flush(true)
+	err := f.flushFinal()
 	f.stats.memoryAllocations = int(d.memoryAllocations.Load() - allocated)
 	if debug.Enabled {
 		debug.Log("gpu", "frame %dx%d: %d prims, %d drawn, %d segments, %d readbacks, %d texture uploads, sprite pixels %v", t.s.w, t.s.h, f.stats.prims, f.stats.drawn, f.stats.segments, f.stats.readbacks, f.stats.textureUploads, f.stats.sprites)
@@ -487,7 +496,7 @@ func (f *frame) pageSlot(w, h int) (image.Point, bool) {
 	if ok {
 		return at, true
 	}
-	if f.err = f.flush(false); f.err != nil {
+	if f.err = f.flushSegment(); f.err != nil {
 		return image.Point{}, false
 	}
 	at, _ = f.place(w, h)
@@ -531,7 +540,7 @@ func (f *frame) cpu(region render.Rect, surfaces []*surface, fn func(cvs []*rend
 	}
 	f.stats.readbacks++
 	f.stats.prims += len(f.prims)
-	if f.err = f.flush(false); f.err != nil {
+	if f.err = f.flushSegment(); f.err != nil {
 		return
 	}
 	if f.err = f.d.idle(); f.err != nil {
@@ -562,10 +571,50 @@ func (f *frame) cpu(region render.Rect, surfaces []*surface, fn func(cvs []*rend
 	}
 }
 
-// flush submits the recorded segment, without waiting for it, with the
-// buffers it read handed to its submission; final hands the target back
-// to its consumer.
-func (f *frame) flush(final bool) error {
+// flushSegment submits the recorded segment of a frame that goes on,
+// without waiting for it, and starts the next.
+func (f *frame) flushSegment() error {
+	if err := f.submit(f.record, submission{}); err != nil {
+		return err
+	}
+	f.steps, f.uploads, f.staged = f.steps[:0], f.uploads[:0], 0
+	f.px, f.py, f.shelf, f.downloads = 0, 0, 0, 0
+	if err := f.d.takeFrameBuffers(); err != nil {
+		return err
+	}
+	f.mapSegment()
+	return nil
+}
+
+// flushFinal submits the frame's last segment, without waiting for it,
+// and hands the target back to its consumer.
+func (f *frame) flushFinal() error {
+	d := f.d
+	publishes := f.fencing == explicitFence || d.publishes(f.target)
+	err := f.submit(func(cb vk.CommandBuffer) {
+		f.record(cb)
+		f.target.release(cb)
+	}, submission{signals: publishes})
+	if err != nil {
+		return err
+	}
+	if f.fencing == implicitFence {
+		return d.publish(f.target, publishes)
+	}
+	fd, err := d.exportFrameSignal()
+	if err != nil {
+		return err
+	}
+	if fd < 0 {
+		err = d.idle()
+	}
+	f.syncFile = fd
+	return err
+}
+
+// submit submits the recorded segment through record, with the buffers
+// it read handed to its submission.
+func (f *frame) submit(record func(cb vk.CommandBuffer), sub submission) error {
 	d, fb := f.d, f.d.current
 	f.steps = occlude(f.steps, func(st *step) bool { return st.covers }, f.targetReach)
 	var err error
@@ -576,32 +625,13 @@ func (f *frame) flush(final bool) error {
 	d.masks.segment++
 	d.stills.segment++
 	fb.staged = f.staged
-	publishes := final && (f.explicit || d.publishes(f.target))
-	err = d.submitAsync(func(cb vk.CommandBuffer) { f.record(cb, final) }, submission{signals: publishes})
+	err = d.submitAsync(record, sub)
 	f.clear()
 	if err != nil {
 		return err
 	}
 	d.inflight[len(d.inflight)-1].buffers = fb
 	d.current = nil
-	if final && f.explicit {
-		fd, err := d.exportFrameSignal()
-		if err != nil {
-			return err
-		}
-		if fd < 0 {
-			err = d.idle()
-		}
-		f.syncFile = fd
-		return err
-	}
-	if final {
-		return d.publish(f.target, publishes)
-	}
-	if err := d.takeFrameBuffers(); err != nil {
-		return err
-	}
-	f.mapSegment()
 	return nil
 }
 
@@ -658,7 +688,7 @@ func (f *frame) clear() {
 
 // record records the segment: its uploads, then its steps, draws
 // sharing a surface in one render pass.
-func (f *frame) record(cb vk.CommandBuffer, final bool) {
+func (f *frame) record(cb vk.CommandBuffer) {
 	d := f.d
 	f.target.acquire(cb, dmabuf.Write)
 	d.carrier.start(d, f.target)
@@ -746,9 +776,6 @@ func (f *frame) record(cb vk.CommandBuffer, final bool) {
 		}
 	}
 	end()
-	if final {
-		f.target.release(cb)
-	}
 }
 
 // schedule joins steps into one surface that other steps split apart,
@@ -1383,27 +1410,36 @@ func (f *frame) rasterGlyph(s render.State, col render.Color, r render.GlyphRast
 }
 
 func (f *frame) Layer(s render.State, l *render.Layer, region render.Rect) {
-	f.readyLayer(l, region, false)
+	f.readyLayer(l, region, keptLayer)
 }
 
 func (f *frame) ScratchLayer(s render.State, l *render.Layer, region render.Rect) {
-	f.readyLayer(l, region, true)
+	f.readyLayer(l, region, scratchLayer)
 }
 
+// layerUse is what a layer's surface serves: one kept layer, or the
+// frame's scratch layers, which share one target-sized surface.
+type layerUse uint8
+
+const (
+	keptLayer layerUse = iota
+	scratchLayer
+)
+
 // readyLayer backs l with a surface, its own when it fits, else a
-// pooled one (scratch) or a new one, and clears region: a kept layer's
+// pooled one or a new one, and clears region: a kept layer's
 // is the size of region and stands where region does; a scratch layer's
 // is the target's, where the frame's scratch layers stand apart in one
 // surface and share its passes. A surface another device made is that
 // device's to free.
-func (f *frame) readyLayer(l *render.Layer, region render.Rect, scratch bool) {
+func (f *frame) readyLayer(l *render.Layer, region render.Rect, use layerUse) {
 	if f.err != nil {
 		return
 	}
 	area := region.Intersect(f.bounds())
-	at, w, h := image.Pt(area.X, area.Y), max(area.W, 1), max(area.H, 1)
-	if scratch {
-		at, w, h = image.Point{}, f.target.s.w, f.target.s.h
+	at, size := image.Pt(area.X, area.Y), image.Pt(max(area.W, 1), max(area.H, 1))
+	if use == scratchLayer {
+		at, size = image.Point{}, image.Pt(f.target.s.w, f.target.s.h)
 	}
 	ls, _ := l.Backing().(*layerSurface)
 	if ls != nil && ls.s.d != f.d {
@@ -1412,14 +1448,19 @@ func (f *frame) readyLayer(l *render.Layer, region render.Rect, scratch bool) {
 	if ls != nil {
 		f.drawMask(ls)
 	}
-	if ls == nil || !ls.fits(w, h) {
+	if ls == nil || !ls.fits(size.X, size.Y) {
 		var have image.Point
 		if ls != nil {
 			have = image.Pt(ls.s.w, ls.s.h)
 			f.d.dropLayer(ls)
 		}
 		var err error
-		if ls, err = f.d.takeLayer(l, w, h, have, scratch, area); err != nil {
+		if use == scratchLayer {
+			ls, err = f.d.takeScratchLayer(l, size, have, area)
+		} else {
+			ls, err = f.d.takeKeptLayer(l, size, have)
+		}
+		if err != nil {
 			f.fail(err)
 			return
 		}
@@ -1740,7 +1781,7 @@ func (f *frame) filterRoom(w, h int) bool {
 	if f.err != nil || w > d.maxDim || h > d.maxDim {
 		return false
 	}
-	if f.err = f.flush(false); f.err != nil {
+	if f.err = f.flushSegment(); f.err != nil {
 		return false
 	}
 	f.err = d.fitFilters(w, h)
