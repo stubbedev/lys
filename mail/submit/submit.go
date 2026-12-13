@@ -12,6 +12,7 @@ import (
 	"github.com/emersion/go-smtp"
 
 	"github.com/stubbedev/lys/mail/account"
+	"github.com/stubbedev/lys/mail/internal/tlsdial"
 	"github.com/stubbedev/lys/mail/oauth"
 )
 
@@ -31,30 +32,14 @@ type Dialer func(ctx context.Context) (*smtp.Client, error)
 
 func ServerDialer(s account.Server) Dialer {
 	return func(ctx context.Context) (*smtp.Client, error) {
-		d := net.Dialer{Timeout: dialTimeout}
-		conn, err := d.DialContext(ctx, "tcp", s.Address())
-		if err != nil {
-			return nil, fmt.Errorf("connect to %s: %w", s.Address(), err)
-		}
-		tlsConfig := &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}
-		if s.Security == account.StartTLS {
-			stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
-			defer stop()
-			c, err := smtp.NewClientStartTLS(conn, tlsConfig)
-			if err != nil {
-				_ = conn.Close()
-				return nil, fmt.Errorf("STARTTLS with %s: %w", s.Address(), err)
-			}
-			return c, nil
-		}
-		tc := tls.Client(conn, tlsConfig)
-		hctx, cancel := context.WithTimeout(ctx, dialTimeout)
-		defer cancel()
-		if err := tc.HandshakeContext(hctx); err != nil {
-			_ = conn.Close()
-			return nil, fmt.Errorf("TLS with %s: %w", s.Address(), err)
-		}
-		return smtp.NewClient(tc), nil
+		return tlsdial.Dial(ctx, s, net.Dialer{Timeout: dialTimeout}, tlsdial.Client[*smtp.Client]{
+			StartTLS: func(ctx context.Context, conn net.Conn, cfg *tls.Config) (*smtp.Client, error) {
+				stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+				defer stop()
+				return smtp.NewClientStartTLS(conn, cfg)
+			},
+			TLS: smtp.NewClient,
+		})
 	}
 }
 
