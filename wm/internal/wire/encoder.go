@@ -178,7 +178,7 @@ func (e *Encoder) End() error {
 	size := len(c.out) - e.start
 	binary.NativeEndian.PutUint32(c.out[e.start+4:], uint32(size)<<16|uint32(e.opcode))
 	if c.tracer != nil {
-		c.tracer(false, e.object, e.opcode, c.out[e.start+headerSize:])
+		c.tracer(Traced{Direction: Outgoing, ID: e.object, Opcode: e.opcode, Body: c.out[e.start+headerSize:]})
 	}
 	return nil
 }

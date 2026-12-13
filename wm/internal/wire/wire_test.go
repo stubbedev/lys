@@ -526,14 +526,14 @@ func TestBackPressure(t *testing.T) {
 func TestTracerSeesBothDirections(t *testing.T) {
 	a, b := pair(t)
 	type seen struct {
-		incoming bool
-		id       ObjectID
-		opcode   Opcode
-		body     string
+		direction Direction
+		id        ObjectID
+		opcode    Opcode
+		body      string
 	}
 	var got []seen
-	record := func(incoming bool, id ObjectID, opcode Opcode, body []byte) {
-		got = append(got, seen{incoming, id, opcode, string(body)})
+	record := func(m Traced) {
+		got = append(got, seen{m.Direction, m.ID, m.Opcode, string(m.Body)})
 	}
 	a.SetTracer(record)
 	b.SetTracer(record)
@@ -541,7 +541,7 @@ func TestTracerSeesBothDirections(t *testing.T) {
 	m := receive(t, b)
 	m.Uint()
 	finish(t, m)
-	want := []seen{{false, 4, 2, string(u32(7))}, {true, 4, 2, string(u32(7))}}
+	want := []seen{{Outgoing, 4, 2, string(u32(7))}, {Incoming, 4, 2, string(u32(7))}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("traced %v, want %v", got, want)
 	}

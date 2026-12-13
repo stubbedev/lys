@@ -16,14 +16,24 @@ const (
 	recordedBody     = 128
 )
 
+type tracedMessage struct {
+	at    time.Duration
+	iface *wire.Interface
+	wire.Traced
+}
+
 type recordedMessage struct {
-	at       time.Duration
-	iface    *wire.Interface
-	id       wire.ObjectID
-	opcode   wire.Opcode
-	incoming bool
-	size     uint8
-	body     [recordedBody]byte
+	at        time.Duration
+	iface     *wire.Interface
+	id        wire.ObjectID
+	opcode    wire.Opcode
+	direction wire.Direction
+	size      uint8
+	body      [recordedBody]byte
+}
+
+func (r *recordedMessage) message() tracedMessage {
+	return tracedMessage{at: r.at, iface: r.iface, Direction: r.direction, ID: r.id, Opcode: r.opcode, Body: r.body[:r.size]}
 }
 
 type protocolRing struct {
@@ -36,10 +46,10 @@ func newProtocolRing() *protocolRing {
 	return &protocolRing{messages: make([]recordedMessage, recordedMessages)}
 }
 
-func (r *protocolRing) record(at time.Duration, incoming bool, iface *wire.Interface, id wire.ObjectID, opcode wire.Opcode, body []byte) {
+func (r *protocolRing) record(msg tracedMessage) {
 	m := &r.messages[r.next]
-	m.at, m.iface, m.id, m.opcode, m.incoming = at, iface, id, opcode, incoming
-	m.size = uint8(copy(m.body[:], body)) //nolint:gosec // copy stops at recordedBody, which fits a byte
+	m.at, m.iface, m.id, m.opcode, m.direction = msg.at, msg.iface, msg.ID, msg.Opcode, msg.Direction
+	m.size = uint8(copy(m.body[:], msg.Body)) //nolint:gosec // copy stops at recordedBody, which fits a byte
 	if r.next++; r.next == len(r.messages) {
 		r.next, r.wrapped = 0, true
 	}
@@ -62,38 +72,37 @@ func (r *protocolRing) all() iter.Seq[*recordedMessage] {
 	}
 }
 
-func appendMessage(b []byte, at time.Duration, c *Client, incoming bool, iface *wire.Interface, id wire.ObjectID, opcode wire.Opcode, body []byte) []byte {
-	b = fmt.Appendf(b, "[%10.3f] {%d/%d} ", float64(at.Microseconds())/1000, c.creds.PID, c.serial)
-	if !incoming {
+func appendMessage(b []byte, c *Client, m tracedMessage) []byte {
+	b = fmt.Appendf(b, "[%10.3f] {%d/%d} ", float64(m.at.Microseconds())/1000, c.creds.PID, c.serial)
+	if m.Direction == wire.Outgoing {
 		b = append(b, " -> "...)
 	}
-	if iface == nil {
-		return fmt.Appendf(b, "unknown@%d.%d(?)\n", id, opcode)
+	if m.iface == nil {
+		return fmt.Appendf(b, "unknown@%d.%d(?)\n", m.ID, m.Opcode)
 	}
-	specs := iface.Requests
-	if !incoming {
-		specs = iface.Events
+	specs := m.iface.Requests
+	if m.Direction == wire.Outgoing {
+		specs = m.iface.Events
 	}
-	if int(opcode) >= len(specs) {
-		return fmt.Appendf(b, "%s@%d.%d(?)\n", iface.Name, id, opcode)
+	if int(m.Opcode) >= len(specs) {
+		return fmt.Appendf(b, "%s@%d.%d(?)\n", m.iface.Name, m.ID, m.Opcode)
 	}
-	b = fmt.Appendf(b, "%s@%d.%s(", iface.Name, id, specs[opcode].Name)
-	b = wire.AppendArgs(b, specs[opcode].Args, body)
+	b = fmt.Appendf(b, "%s@%d.%s(", m.iface.Name, m.ID, specs[m.Opcode].Name)
+	b = wire.AppendArgs(b, specs[m.Opcode].Args, m.Body)
 	return append(b, ")\n"...)
 }
 
-func (c *Client) observe(incoming bool, id wire.ObjectID, opcode wire.Opcode, body []byte) {
+func (c *Client) observe(t wire.Traced) {
 	d := c.display
-	at := d.now().Sub(d.start)
-	var iface *wire.Interface
-	if r, ok := c.objects[id]; ok {
-		iface = r.Base().Interface()
+	m := tracedMessage{at: d.now().Sub(d.start), Traced: t}
+	if r, ok := c.objects[t.ID]; ok {
+		m.iface = r.Base().Interface()
 	}
 	if c.recorded != nil {
-		c.recorded.record(at, incoming, iface, id, opcode, body)
+		c.recorded.record(m)
 	}
 	if d.trace != nil {
-		d.traceBuf = appendMessage(d.traceBuf[:0], at, c, incoming, iface, id, opcode, body)
+		d.traceBuf = appendMessage(d.traceBuf[:0], c, m)
 		_, _ = d.trace.Write(d.traceBuf)
 	}
 }
@@ -142,8 +151,7 @@ func (d *Display) AppendProtocol(b []byte) ([]byte, error) {
 	slices.SortStableFunc(lines, func(x, y line) int { return cmp.Compare(x.m.at, y.m.at) })
 	b = fmt.Appendf(b, "# lys-wm protocol record of %d clients; [ms] counts from %s\n", len(d.clients), d.start.UTC().Format(time.RFC3339Nano))
 	for _, l := range lines {
-		m := l.m
-		b = appendMessage(b, m.at, l.c, m.incoming, m.iface, m.id, m.opcode, m.body[:m.size])
+		b = appendMessage(b, l.c, l.m.message())
 	}
 	return b, nil
 }

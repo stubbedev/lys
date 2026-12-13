@@ -30,7 +30,21 @@ type Conn struct {
 	muted  bool
 }
 
-type Tracer func(incoming bool, id ObjectID, opcode Opcode, body []byte)
+type Direction uint8
+
+const (
+	Incoming Direction = iota
+	Outgoing
+)
+
+type Traced struct {
+	Direction Direction
+	ID        ObjectID
+	Opcode    Opcode
+	Body      []byte
+}
+
+type Tracer func(Traced)
 
 func (c *Conn) SetTracer(t Tracer) {
 	c.tracer = t
@@ -185,7 +199,7 @@ func (c *Conn) Next() (*Message, error) {
 	}
 	c.r += size
 	if c.tracer != nil {
-		c.tracer(true, object, opcode, c.msg.data[headerSize:])
+		c.tracer(Traced{Direction: Incoming, ID: object, Opcode: opcode, Body: c.msg.data[headerSize:]})
 	}
 	return &c.msg, nil
 }
