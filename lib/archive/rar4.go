@@ -82,13 +82,13 @@ func rar4Coded(version int) bool {
 // as rarVolume does; true when another volume follows: as the end block
 // says, or, in a volume of RAR 1.5 or 2.x, which end with none, when a
 // file continues past it.
-func rar4Volume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile, keys *rarKeys) (bool, error) {
+func rar4Volume(at io.ReaderAt, vol int, c *rarCollector, keys *rarKeys) (bool, error) {
 	off := int64(len(rar4Signature))
 	encrypted, solid, volume := false, false, false
 	for {
 		head, headLen, err := readRar4Header(at, off, encrypted, keys)
 		if errors.Is(err, io.EOF) {
-			return volume && *open != nil, nil
+			return volume && c.open != nil, nil
 		}
 		if err != nil {
 			return false, err
@@ -115,10 +115,10 @@ func rar4Volume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile, keys
 				return false, err
 			}
 			if f.file.version < rar4Version20 {
-				f.file.solid = (len(*files) > 0 || *open != nil) && solid
+				f.file.solid = c.started() && solid
 			}
 			data = int64(f.packed) //nolint:gosec // 64 bits from two halves of 32
-			if err := addRarFile(files, open, f.file, rarSection{vol: vol, off: dataOff, n: data}, flags&rar4SplitAfter != 0); err != nil {
+			if err := c.add(f.file, rarSection{vol: vol, off: dataOff, n: data}, flags&rar4SplitAfter != 0); err != nil {
 				return false, err
 			}
 		}

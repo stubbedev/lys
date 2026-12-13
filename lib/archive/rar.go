@@ -352,8 +352,7 @@ func (c *rarContents) finish() error {
 // rarFiles reads the file blocks of every volume, a file split across
 // them joined into one.
 func rarFiles(ctx context.Context, vols *rarVolumes, keys *rarKeys) ([]*rarFile, error) {
-	var files []*rarFile
-	var open *rarFile
+	var c rarCollector
 	for vol := 0; ; vol++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -365,15 +364,15 @@ func rarFiles(ctx context.Context, vols *rarVolumes, keys *rarKeys) ([]*rarFile,
 		if err != nil {
 			return nil, err
 		}
-		more, err := rarVolume(at, vol, &files, &open, keys)
+		more, err := rarVolume(at, vol, &c, keys)
 		if err != nil {
 			return nil, err
 		}
 		if !more {
-			if open != nil {
-				return nil, fmt.Errorf("%w: %s continues past the last volume", ErrCorrupt, open.entry.Name)
+			if c.open != nil {
+				return nil, fmt.Errorf("%w: %s continues past the last volume", ErrCorrupt, c.open.entry.Name)
 			}
-			return files, nil
+			return c.files, nil
 		}
 	}
 }
@@ -381,14 +380,14 @@ func rarFiles(ctx context.Context, vols *rarVolumes, keys *rarKeys) ([]*rarFile,
 // rarVolume reads the blocks of the volume vol, adding its files, the
 // one split into the next volume left open; true when another volume
 // follows.
-func rarVolume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile, keys *rarKeys) (bool, error) {
+func rarVolume(at io.ReaderAt, vol int, c *rarCollector, keys *rarKeys) (bool, error) {
 	var sig [len(rar5Signature)]byte
 	if _, err := at.ReadAt(sig[:], 0); err != nil {
 		return false, corrupt(fmt.Errorf("a RAR signature: %w", unexpectedEOF(err)))
 	}
 	switch {
 	case string(sig[:len(rar4Signature)]) == rar4Signature:
-		return rar4Volume(at, vol, files, open, keys)
+		return rar4Volume(at, vol, c, keys)
 	case string(sig[:]) != rar5Signature:
 		return false, fmt.Errorf("%w: no RAR 5 signature", ErrCorrupt)
 	}
@@ -413,7 +412,7 @@ func rarVolume(at io.ReaderAt, vol int, files *[]*rarFile, open **rarFile, keys 
 			return volume && b.endFlags&rarEndMore != 0, nil
 		case rarHeadFile:
 			section := rarSection{vol: vol, off: dataOff, n: int64(b.dataSize)} //nolint:gosec // bounded by readRarBlock
-			if err := addRarFile(files, open, b.file, section, b.flags&rarFlagSplitAfter != 0); err != nil {
+			if err := c.add(b.file, section, b.flags&rarFlagSplitAfter != 0); err != nil {
 				return false, err
 			}
 		}
@@ -688,23 +687,33 @@ func (p *rarParser) uint64() uint64 {
 	return binary.LittleEndian.Uint64(b)
 }
 
-// addRarFile adds f's packed data at section: to the file left open
-// by the volume before, which it continues, or as a file of its own;
-// the file stays open when it continues in the next volume.
-func addRarFile(files *[]*rarFile, open **rarFile, f rarFile, section rarSection, splitAfter bool) error {
-	if *open != nil {
-		if f.entry.Name != (*open).entry.Name {
-			return fmt.Errorf("%w: %s continued as %s", ErrCorrupt, (*open).entry.Name, f.entry.Name)
+// rarCollector gathers the files of an archive's volumes in order, open
+// the one the volume read last left to continue in the next.
+type rarCollector struct {
+	files []*rarFile
+	open  *rarFile
+}
+
+// started reports a collector that has seen a file.
+func (c *rarCollector) started() bool { return len(c.files) > 0 || c.open != nil }
+
+// add adds f's packed data at section: to the file left open by the
+// volume before, which it continues, or as a file of its own; the file
+// stays open when splitAfter says it continues in the next volume.
+func (c *rarCollector) add(f rarFile, section rarSection, splitAfter bool) error {
+	if c.open != nil {
+		if f.entry.Name != c.open.entry.Name {
+			return fmt.Errorf("%w: %s continued as %s", ErrCorrupt, c.open.entry.Name, f.entry.Name)
 		}
-		(*open).sections = append((*open).sections, section)
-		(*open).crc, (*open).hasCRC = f.crc, f.hasCRC
+		c.open.sections = append(c.open.sections, section)
+		c.open.crc, c.open.hasCRC = f.crc, f.hasCRC
 	} else {
 		f.sections = []rarSection{section}
-		*files = append(*files, &f)
-		*open = &f
+		c.files = append(c.files, &f)
+		c.open = &f
 	}
 	if !splitAfter {
-		*open = nil
+		c.open = nil
 	}
 	return nil
 }
