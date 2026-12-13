@@ -76,7 +76,7 @@ func start(ctx context.Context, conn *dbus.Conn, deps startDeps) (*Service, erro
 		return fail(err)
 	}
 	held.push(stopAgent)
-	vpn, stopVPN, err := newVPNService(life, n, settings, svc.Agent, deps.signIn, deps.timing)
+	vpn, stopVPN, err := newVPNService(life, n, vpnDeps{settings: settings, agent: svc.Agent, signIn: deps.signIn, timing: deps.timing})
 	if err != nil {
 		return fail(err)
 	}

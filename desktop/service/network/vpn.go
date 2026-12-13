@@ -135,15 +135,24 @@ type VPNService struct {
 	stateChanges feed.Tick
 }
 
+// vpnDeps are what the VPNs run on beside NM: the saved profiles, the
+// secret agent, the native sign-in and the resume pacing.
+type vpnDeps struct {
+	settings *Settings
+	agent    *Agent
+	signIn   SignIn
+	timing   resumeTiming
+}
+
 // newVPNService builds the rows from NM's current profiles and starts
 // watching until ctx ends; stop takes its watch off the connection.
-func newVPNService(ctx context.Context, n nm, settings *Settings, agent *Agent, signIn SignIn, timing resumeTiming) (*VPNService, func() error, error) {
+func newVPNService(ctx context.Context, n nm, d vpnDeps) (*VPNService, func() error, error) {
 	s := &VPNService{
 		nm:       n,
-		settings: settings,
-		agent:    agent,
-		signIn:   signIn,
-		timing:   timing,
+		settings: d.settings,
+		agent:    d.agent,
+		signIn:   d.signIn,
+		timing:   d.timing,
 		watched:  make(map[dbus.ObjectPath]*vpnEntry),
 	}
 	sleep := &sleepResume{vpn: s}
@@ -175,11 +184,13 @@ func newVPNService(ctx context.Context, n nm, settings *Settings, agent *Agent, 
 		return nil, nil, errors.Join(fmt.Errorf("network: watch sleep for VPNs: %w", err), nmWatch.Stop())
 	}
 	s.managerState = n.managerState(ctx)
-	profiles := settings.Changes(ctx)
-	failures := agent.Failures(ctx)
+	in := vpnInbox{events: events, profiles: d.settings.Changes(ctx), failures: d.agent.Failures(ctx)}
 	s.rebuild()
 	s.resync(ctx)
-	go s.run(ctx, events, profiles, failures, sleep, restart)
+	go s.run(ctx, in, func() {
+		sleep.cancel()
+		restart.cancel()
+	})
 	go s.watchUnderlay(ctx)
 	return s, func() error { return errors.Join(nmWatch.Stop(), sleepWatch.Stop()) }, nil
 }
@@ -598,19 +609,25 @@ func (s *VPNService) applyFailure() {
 // failures, and what the watches post, in the order each watch heard
 // it: the active list, per-connection transitions, and the two resume
 // triggers.
-func (s *VPNService) run(ctx context.Context, events <-chan func(), profiles, failures <-chan struct{}, sleep *sleepResume, restart *restartResume) {
+// vpnInbox is what the VPN loop takes in: the signal handlers' events,
+// and ticks of the saved profiles and of the agent's failures.
+type vpnInbox struct {
+	events             <-chan func()
+	profiles, failures <-chan struct{}
+}
+
+func (s *VPNService) run(ctx context.Context, in vpnInbox, stopResumes func()) {
 	for {
 		select {
 		case <-ctx.Done():
-			sleep.cancel()
-			restart.cancel()
+			stopResumes()
 			return
-		case <-profiles:
+		case <-in.profiles:
 			s.rebuild()
 			s.resync(ctx)
-		case <-failures:
+		case <-in.failures:
 			s.applyFailure()
-		case event := <-events:
+		case event := <-in.events:
 			event()
 		}
 	}
