@@ -116,7 +116,8 @@ func (w *watcher) readDisplay(ctx context.Context) {
 	cur := FromDevice(dev)
 	cfg := w.config()
 	if level, ok := Next(w.display, cur, cfg.ChargedAt); ok && cfg.Notify {
-		w.send(call, displaySummary(level), displayBody(level, cur), displayIcon(level))
+		d := levelDisplays[level]
+		w.send(call, i18n.T(d.summary), i18n.T(d.body, percentArg(cur)), d.icon)
 	}
 	w.display = cur
 	w.stepSaver(call, cfg.SaverAt, cur)
@@ -197,7 +198,8 @@ func (w *watcher) readPeripherals(ctx context.Context) {
 		cur := FromPeripheral(p)
 		if level, ok := Next(w.peripherals[p.Name], cur, 0); ok && notify {
 			name := i18n.Str("device", PeripheralName(p))
-			w.send(call, i18n.T(peripheralSummaryIDs[level], name), remaining(cur), PeripheralIcon(p))
+			d := levelDisplays[level]
+			w.send(call, i18n.T(d.peripheralSummary, name), i18n.T(d.body, percentArg(cur)), PeripheralIcon(p))
 		}
 		seen[p.Name] = cur
 	}
@@ -210,39 +212,17 @@ func (w *watcher) send(ctx context.Context, summary, body, icon string) {
 	}
 }
 
-var peripheralSummaryIDs = map[Level]string{
-	LevelLow:      "battery-alert-device-low",
-	LevelCritical: "battery-alert-device-critical",
+// levelDisplay is how an alert level reads: the battery's summary and
+// body, a peripheral's summary, and the icon.
+type levelDisplay struct {
+	summary, body, peripheralSummary, icon string
 }
 
-func displaySummary(level Level) string {
-	switch level {
-	case LevelLow:
-		return i18n.T("battery-alert-low")
-	case LevelCritical:
-		return i18n.T("battery-alert-critical")
-	}
-	return i18n.T("battery-alert-charged")
+var levelDisplays = map[Level]levelDisplay{
+	LevelLow:      {"battery-alert-low", "battery-alert-remaining", "battery-alert-device-low", "ld-battery-low-symbolic"},
+	LevelCritical: {"battery-alert-critical", "battery-alert-remaining", "battery-alert-device-critical", "ld-battery-warning-symbolic"},
+	LevelCharged:  {"battery-alert-charged", "battery-alert-charged-body", "", "ld-battery-full-symbolic"},
 }
-
-func displayBody(level Level, cur Reading) string {
-	if level == LevelCharged {
-		return i18n.T("battery-alert-charged-body", percentArg(cur))
-	}
-	return remaining(cur)
-}
-
-func displayIcon(level Level) string {
-	switch level {
-	case LevelLow:
-		return "ld-battery-low-symbolic"
-	case LevelCritical:
-		return "ld-battery-warning-symbolic"
-	}
-	return "ld-battery-full-symbolic"
-}
-
-func remaining(cur Reading) string { return i18n.T("battery-alert-remaining", percentArg(cur)) }
 
 func percentArg(cur Reading) i18n.Arg {
 	return i18n.Str("percent", strconv.FormatInt(int64(math.Round(cur.Percentage)), 10))
