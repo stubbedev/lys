@@ -20,6 +20,7 @@ func (h host) region() (region.Prefs, error) { return region.Read(h.locales, h.e
 // followsRegion says under the row, while its field holds regional,
 // what the session's region makes of it.
 func followsRegion(regional string, words func(host, region.Prefs) (string, error)) rowOpt {
+	follow := regionFollow{regional: regional, words: words}
 	return func(r *rowSpec) {
 		inner, path := r.editor, r.path
 		r.editor = func(k *kit, s slot, meta config.FieldMeta) control {
@@ -33,25 +34,31 @@ func followsRegion(regional string, words func(host, region.Prefs) (string, erro
 					return ctl
 				}
 			}
-			return newRegionHint(k, s, c(k, s, meta), regional, words)
+			return newRegionHint(k, s, c(k, s, meta), follow)
 		}
 	}
+}
+
+// regionFollow is a field's value that follows the region, and what the
+// region makes of it.
+type regionFollow struct {
+	regional string
+	words    func(host, region.Prefs) (string, error)
 }
 
 // regionHint is a field's control with what the region resolves it to
 // below it while the field follows the region.
 type regionHint struct {
 	*widget.Box
-	k        *kit
-	slot     slot
-	inner    control
-	hint     *inlineState
-	regional string
-	words    func(host, region.Prefs) (string, error)
+	k      *kit
+	slot   slot
+	inner  control
+	hint   *inlineState
+	follow regionFollow
 }
 
-func newRegionHint(k *kit, s slot, inner control, regional string, words func(host, region.Prefs) (string, error)) *regionHint {
-	h := &regionHint{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k, slot: s, inner: inner, regional: regional, words: words}
+func newRegionHint(k *kit, s slot, inner control, follow regionFollow) *regionHint {
+	h := &regionHint{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k, slot: s, inner: inner, follow: follow}
 	h.hint = k.inlineState()
 	h.Append(inner, false)
 	h.Append(h.hint, false)
@@ -65,7 +72,7 @@ func (h *regionHint) refresh() {
 }
 
 func (h *regionHint) show() {
-	if v, _ := h.slot.get().(string); v != h.regional {
+	if v, _ := h.slot.get().(string); v != h.follow.regional {
 		h.hint.Clear()
 		return
 	}
@@ -81,7 +88,7 @@ func (h *regionHint) regionWords() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return h.words(h.k.host, prefs)
+	return h.follow.words(h.k.host, prefs)
 }
 
 func regionTemperature(_ host, p region.Prefs) (string, error) {
