@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/power/internal/profiles"
 	"github.com/stubbedev/lys/power/internal/statefile"
 	"github.com/stubbedev/lys/power/internal/supply"
+	"github.com/stubbedev/lys/power/internal/sysfs"
 	"github.com/stubbedev/lys/power/profile"
 )
 
@@ -49,7 +50,7 @@ type PowerProfile struct {
 // when none was, over the knobs under cfg's sysfs; nil when there are
 // none.
 func LoadProfile(cfg config.Config, onAC bool) (*PowerProfile, error) {
-	knobs, err := profiles.Find(cfg.SysDir)
+	knobs, err := profiles.Find(cfg.SysDir, sysfs.Write)
 	if err != nil || knobs.Empty() {
 		return nil, err
 	}

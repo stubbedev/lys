@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/lib/testhome"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
+	"github.com/stubbedev/lys/power/internal/sysfs"
 	"github.com/stubbedev/lys/power/profile"
 )
 
@@ -70,7 +71,12 @@ func (tr tree) policy(n, current, choices string) {
 
 func (tr tree) knobs() Knobs {
 	tr.t.Helper()
-	k, err := Find(tr.sys)
+	return tr.knobsWriting(sysfs.Write)
+}
+
+func (tr tree) knobsWriting(write Writer) Knobs {
+	tr.t.Helper()
+	k, err := Find(tr.sys, write)
 	if err != nil {
 		tr.t.Fatal(err)
 	}
@@ -142,15 +148,12 @@ func TestAWriteFailureIsReported(t *testing.T) {
 	tr.platform("balanced", platformChoices)
 	tr.policy("0", "default", eppChoices)
 	busy := syscall.EBUSY
-	orig := writeAttr
-	writeAttr = func(path, value string) error {
+	_, err := tr.knobsWriting(func(path, value string) error {
 		if strings.HasSuffix(path, "energy_performance_preference") {
 			return busy
 		}
-		return orig(path, value)
-	}
-	t.Cleanup(func() { writeAttr = orig })
-	_, err := tr.knobs().Apply(profile.PowerSaver)
+		return sysfs.Write(path, value)
+	}).Apply(profile.PowerSaver)
 	if !errors.Is(err, busy) || !strings.Contains(err.Error(), policy("0")) {
 		t.Errorf("Apply = %v, want %v naming %s", err, busy, policy("0"))
 	}
@@ -163,28 +166,24 @@ func TestAKnobAlreadyThereIsNotWritten(t *testing.T) {
 	tr := newTree(t)
 	tr.platform("low-power", platformChoices)
 	tr.policy("0", "power", eppChoices)
-	orig := writeAttr
-	writeAttr = func(path, _ string) error { return errors.New("wrote " + path) }
-	t.Cleanup(func() { writeAttr = orig })
-	if written, err := tr.knobs().Apply(profile.PowerSaver); err != nil || len(written) != 0 {
+	refuse := func(path, _ string) error { return errors.New("wrote " + path) }
+	if written, err := tr.knobsWriting(refuse).Apply(profile.PowerSaver); err != nil || len(written) != 0 {
 		t.Errorf("Apply = %v, %v; want nothing written", written, err)
 	}
 }
 
-func recordWrites(t *testing.T, then func(path string)) *[]string {
-	t.Helper()
-	var paths []string
-	orig := writeAttr
-	writeAttr = func(path, value string) error {
-		paths = append(paths, path)
-		if err := orig(path, value); err != nil {
-			return err
-		}
-		then(path)
-		return nil
+type recorder struct {
+	paths []string
+	then  func(path string)
+}
+
+func (r *recorder) write(path, value string) error {
+	r.paths = append(r.paths, path)
+	if err := sysfs.Write(path, value); err != nil {
+		return err
 	}
-	t.Cleanup(func() { writeAttr = orig })
-	return &paths
+	r.then(path)
+	return nil
 }
 
 func TestThePlatformProfileIsWrittenBeforeTheEnergyPreferences(t *testing.T) {
@@ -192,14 +191,14 @@ func TestThePlatformProfileIsWrittenBeforeTheEnergyPreferences(t *testing.T) {
 	tr.platform("balanced", platformChoices)
 	tr.policy("0", "default", eppChoices)
 	tr.policy("4", "default", eppChoices)
-	writes := recordWrites(t, func(string) {})
-	written, err := tr.knobs().Apply(profile.Performance)
+	writes := &recorder{then: func(string) {}}
+	written, err := tr.knobsWriting(writes.write).Apply(profile.Performance)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []string{filepath.Join(tr.sys, platform), filepath.Join(tr.sys, policy("0")), filepath.Join(tr.sys, policy("4"))}
-	if !slices.Equal(*writes, want) || !slices.Equal(written, want) {
-		t.Errorf("wrote %v, reported %v; want %v in that order", *writes, written, want)
+	if !slices.Equal(writes.paths, want) || !slices.Equal(written, want) {
+		t.Errorf("wrote %v, reported %v; want %v in that order", writes.paths, written, want)
 	}
 }
 
@@ -207,12 +206,12 @@ func TestAKnobTheKernelDoesNotKeepIsTheDefinedError(t *testing.T) {
 	tr := newTree(t)
 	tr.platform("balanced", platformChoices)
 	tr.policy("0", "default", eppChoices)
-	recordWrites(t, func(path string) {
+	moves := &recorder{then: func(path string) {
 		if path == filepath.Join(tr.sys, policy("0")) {
 			tr.write(policy("0"), "balance_performance")
 		}
-	})
-	written, err := tr.knobs().Apply(profile.Performance)
+	}}
+	written, err := tr.knobsWriting(moves.write).Apply(profile.Performance)
 	if !errors.Is(err, ErrNotKept) || !strings.Contains(err.Error(), policy("0")) || !strings.Contains(err.Error(), "balance_performance") {
 		t.Fatalf("Apply = %v, want %v naming %s and what it reads", err, ErrNotKept, policy("0"))
 	}
@@ -229,21 +228,22 @@ func TestAKnobMovedSinceIsWrittenBackAndAStableOneIsLeftAlone(t *testing.T) {
 	tr.platform("balanced", platformChoices)
 	tr.policy("0", "default", eppChoices)
 	tr.policy("4", "default", eppChoices)
-	k := tr.knobs()
+	writes := &recorder{then: func(string) {}}
+	k := tr.knobsWriting(writes.write)
 	if _, err := k.Apply(profile.Performance); err != nil {
 		t.Fatal(err)
 	}
-	writes := recordWrites(t, func(string) {})
-	if written, err := k.Apply(profile.Performance); err != nil || len(written) != 0 || len(*writes) != 0 {
-		t.Fatalf("a second apply over knobs that stayed reported %v, %v and wrote %v; want nothing", written, err, *writes)
+	writes.paths = nil
+	if written, err := k.Apply(profile.Performance); err != nil || len(written) != 0 || len(writes.paths) != 0 {
+		t.Fatalf("a second apply over knobs that stayed reported %v, %v and wrote %v; want nothing", written, err, writes.paths)
 	}
 	tr.write(policy("4"), "balance_performance")
 	written, err := k.Apply(profile.Performance)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{filepath.Join(tr.sys, policy("4"))}; !slices.Equal(written, want) || !slices.Equal(*writes, want) {
-		t.Errorf("after policy4 moved, wrote %v and reported %v; want %v alone", *writes, written, want)
+	if want := []string{filepath.Join(tr.sys, policy("4"))}; !slices.Equal(written, want) || !slices.Equal(writes.paths, want) {
+		t.Errorf("after policy4 moved, wrote %v and reported %v; want %v alone", writes.paths, written, want)
 	}
 	if got := tr.read(policy("4")); got != "performance" {
 		t.Errorf("policy4 reads %q, want performance back", got)

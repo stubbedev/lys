@@ -17,7 +17,6 @@ import (
 
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 
-	"github.com/stubbedev/lys/power/internal/sysfs"
 	"github.com/stubbedev/lys/power/profile"
 )
 
@@ -51,14 +50,19 @@ type knob struct {
 	nearest       map[profile.Profile][]string
 }
 
+// Writer stores value in the existing attribute at path, as sysfs.Write
+// does.
+type Writer func(path, value string) error
+
 // Knobs are the profile knobs under a sysfs root.
 type Knobs struct {
 	knobs []knob
+	write Writer
 }
 
-// Find lists the knobs under sys, the sysfs root.
-func Find(sys string) (Knobs, error) {
-	var k Knobs
+// Find lists the knobs under sys, the sysfs root, which write sets.
+func Find(sys string, write Writer) (Knobs, error) {
+	k := Knobs{write: write}
 	platform := filepath.Join(sys, "firmware", "acpi", "platform_profile")
 	switch _, err := os.Stat(platform); {
 	case err == nil:
@@ -90,7 +94,7 @@ func (k Knobs) Apply(p profile.Profile) ([]string, error) {
 	var written []string
 	errs := make([]error, 0, len(k.knobs))
 	for _, kn := range k.knobs {
-		wrote, err := kn.apply(p)
+		wrote, err := kn.apply(p, k.write)
 		if wrote {
 			written = append(written, kn.path)
 		}
@@ -99,7 +103,7 @@ func (k Knobs) Apply(p profile.Profile) ([]string, error) {
 	return written, errors.Join(errs...)
 }
 
-func (kn knob) apply(p profile.Profile) (wrote bool, err error) {
+func (kn knob) apply(p profile.Profile, write Writer) (wrote bool, err error) {
 	choices, err := readFields(kn.choices)
 	if err != nil {
 		return false, err
@@ -115,7 +119,7 @@ func (kn knob) apply(p profile.Profile) (wrote bool, err error) {
 	if slices.Equal(current, []string{want}) {
 		return false, nil
 	}
-	if err := writeAttr(kn.path, want); err != nil {
+	if err := write(kn.path, want); err != nil {
 		return false, fmt.Errorf("profiles: write %s to %s for %s: %w", want, kn.path, p, err)
 	}
 	kept, err := readFields(kn.path)
@@ -137,9 +141,6 @@ func choose(nearest, offered []string) (string, bool) {
 	}
 	return "", false
 }
-
-// writeAttr writes a sysfs attribute; a var so tests can fail it.
-var writeAttr = sysfs.Write
 
 func readFields(path string) ([]string, error) {
 	raw, err := os.ReadFile(path)
