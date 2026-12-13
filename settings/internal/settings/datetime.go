@@ -793,11 +793,10 @@ func regionFooter(k *kit) widget.Widget {
 	}, func(extra any) {
 		lists, _ := extra.(regionLists)
 		locales, keymaps := lists.locales, lists.keymaps
-		language := widget.NewDropdown(k.face, k.textPx(), locales.labels, max(locales.index(lang()), 0))
+		language := newDropdownPick(k, locales.labels, max(locales.index(lang()), 0))
 		language.SetAccessibleName(t.Get("settings-region-language"))
-		syncing := false
 		language.OnSelect = func(i int) {
-			if !syncing && i >= 0 && i < len(locales.names) {
+			if i >= 0 && i < len(locales.names) {
 				p.do("SetLocale", []string{"LANG=" + locales.names[i]}, interactive)
 			}
 		}
@@ -821,10 +820,8 @@ func regionFooter(k *kit) widget.Widget {
 		rows.Append(k.keyRow("settings-region-keymap").withControl(keymap))
 		rows.Append(k.keyRow("settings-region-layout").withActions(layout).withControl(copyLayout))
 		refresh := func() {
-			syncing = true
-			defer func() { syncing = false }()
 			if i := locales.index(lang()); i >= 0 && language.Selected() != i {
-				language.SetSelected(i)
+				language.show(i)
 			}
 			keymap.refresh()
 			layout.SetText(strings.Join(slices.DeleteFunc([]string{p.props.str("X11Layout"), p.props.str("X11Variant"), p.props.str("X11Options")}, func(s string) bool { return s == "" }), " · "))

@@ -829,3 +829,61 @@ func TestTheFormatsDropdownsAreAsWideAsTheirValues(t *testing.T) {
 		t.Errorf("the formats' dropdowns end at x=%d and %d", a, b)
 	}
 }
+
+// The region page's language was a raw dropdown: as wide as the longest
+// locale's name, and on a system with no locale data a dropdown of
+// nothing that still took clicks. It is the window's closed choice, as
+// the formats are: as wide as its value, ending on the control edge, and
+// disabled with nothing to choose.
+func TestTheRegionLanguageIsTheClosedChoice(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		source  func(t *testing.T) glibclocale.Source
+		choices bool
+	}{
+		{"locales", func(t *testing.T) glibclocale.Source { return glibclocale.NewSource("", glibclocaletest.Dirs(t)) }, true},
+		{"none", func(t *testing.T) glibclocale.Source {
+			none := filepath.Join(t.TempDir(), "none")
+			return glibclocale.NewSource(filepath.Join(none, "locale-archive"), none)
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := dbustest.Start(t)
+			lc := &fakeSys{props: map[string]any{"Locale": []string{"LANG=en_US.UTF-8"}, "VConsoleKeymap": "us", "X11Layout": "us", "X11Model": "", "X11Variant": "", "X11Options": ""}}
+			serveFake(t, bus, localeName, localePath, lc, fakeLocaled{lc})
+			useLocales(t, tc.source(t))
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			useHostRoot(t)
+			k, l := systemKit(t, bus)
+			footer := regionFooter(k).(*closingBox)
+			t.Cleanup(footer.close)
+			untilFormats(t, l, footer)
+			name := locale.T().Get("settings-region-language")
+			var pick *choicePick
+			for _, p := range treetest.All[*choicePick](footer) {
+				if dropdownName(p.drop) == name {
+					pick = p
+				}
+			}
+			if pick == nil {
+				t.Fatal("the language is no closed choice")
+			}
+			if widget.IsEnabled(pick) != tc.choices {
+				t.Errorf("with choices %v the language is enabled %v", tc.choices, widget.IsEnabled(pick))
+			}
+			if !tc.choices {
+				return
+			}
+			listed, err := k.locales().get()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := pick.Selected(), listed.index("en_US.UTF-8"); got != want || want < 0 {
+				t.Errorf("the language selects %d, want en_US at %d", got, want)
+			}
+			if w, widest := pick.drop.Bounds().W, pick.drop.Measure(widget.Row, widget.Unknown).Nat; w >= widest {
+				t.Errorf("the language's dropdown is %dpx wide, as wide as its longest locale (%dpx)", w, widest)
+			}
+		})
+	}
+}

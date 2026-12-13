@@ -171,7 +171,9 @@ func (p *choicePick) show(i int) {
 }
 
 // setLabels replaces the labels, selected the one shown, without
-// OnSelect hearing it.
+// OnSelect hearing it. No labels leave nothing to choose: the pick shows
+// none, disabled, as a field with nothing to offer is (a city list not
+// read yet), and selected is not read; labels given again enable it.
 func (p *choicePick) setLabels(labels []string, selected int) {
 	p.labels = slices.Clone(labels)
 	p.showing = true
@@ -183,6 +185,11 @@ func (p *choicePick) setLabels(labels []string, selected int) {
 		}
 	}
 	p.showing = false
+	p.SetEnabled(len(labels) > 0)
+	if len(labels) == 0 {
+		p.InvalidateLayout()
+		return
+	}
 	p.show(selected)
 }
 

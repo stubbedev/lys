@@ -187,3 +187,32 @@ func TestAPageWithAFillingDropdownComesToRest(t *testing.T) {
 		}
 	}
 }
+
+// A closed choice over no labels panicked as it was built, its selection
+// out of range of nothing (the region page's language on a system with
+// no locale data). With nothing to choose it shows none and is
+// disabled, and a pick of nothing is not heard; labels given later make
+// it a choice again.
+func TestAClosedChoiceOverNothingIsDisabledAndEmpty(t *testing.T) {
+	k := testKit(t, "")
+	for _, p := range []*choicePick{newChoicePick(k, nil, 0), newDropdownPick(k, nil, 3)} {
+		heard := 0
+		p.OnSelect = func(int) { heard++ }
+		laidOut(p)
+		if widget.IsEnabled(p) || p.Selected() >= 0 || len(p.Items()) != 0 {
+			t.Errorf("over nothing the choice is enabled %v, selects %d of %q", widget.IsEnabled(p), p.Selected(), p.Items())
+		}
+		p.drop.SetSelected(0)
+		if heard != 0 {
+			t.Errorf("a pick of nothing was heard %d times", heard)
+		}
+		p.setLabels([]string{"One", "Two"}, 1)
+		if !widget.IsEnabled(p) || p.Selected() != 1 {
+			t.Errorf("given labels the choice is enabled %v, selects %d", widget.IsEnabled(p), p.Selected())
+		}
+		pickChoice(p, 0)
+		if heard != 1 {
+			t.Errorf("a pick among labels was heard %d times", heard)
+		}
+	}
+}
