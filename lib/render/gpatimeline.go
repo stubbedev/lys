@@ -243,7 +243,7 @@ func (p *IconPlayer) Rest(state int, now time.Duration) {
 
 // Settle makes every later frame the resting one: transitions finished,
 // automatic animations at rest - reduced motion.
-func (p *IconPlayer) Settle(on bool) { p.settled = on }
+func (p *IconPlayer) Settle() { p.settled = true }
 
 func (icon *StatefulIcon) leaveSpan(from, to int) time.Duration {
 	var span time.Duration

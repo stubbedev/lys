@@ -169,7 +169,7 @@ func TestIconPlayerBlendsPoses(t *testing.T) {
 func TestIconPlayerSettledLandsInThePose(t *testing.T) {
 	icon := mustPosed(t, posedSVG, 32, StrokeRegular)
 	p := NewIconPlayer(icon, 0)
-	p.Settle(true)
+	p.Settle()
 	p.SetState(icon, 1, 0)
 	frames, moving := playerFrames(p, icon, time.Millisecond)
 	if moving || frames[posedBar].kind != gpaMaskFull || frames[posedBar].pose != 1 {

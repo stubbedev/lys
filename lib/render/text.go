@@ -1297,7 +1297,9 @@ func (c *Chain) Prewarm(rs ...rune) {
 		}
 		changed = c.fallback.settle(r) || changed
 	}
-	c.fallback.resolved(changed)
+	if changed {
+		c.fallback.resolved()
+	}
 }
 
 // Face returns the face rune r shapes with: the diagnostic view of

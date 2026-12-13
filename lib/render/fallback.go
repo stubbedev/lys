@@ -66,7 +66,9 @@ func (w *fallbackFaces) run() {
 		if len(w.queue) == 0 {
 			w.running = false
 			w.mu.Unlock()
-			w.resolved(changed)
+			if changed {
+				w.resolved()
+			}
 			return
 		}
 		r := w.queue[0]
@@ -98,8 +100,8 @@ func (w *fallbackFaces) settle(r rune) bool {
 }
 
 // resolved tells the listener the shaping changed.
-func (w *fallbackFaces) resolved(changed bool) {
-	if changed && w.listener != nil {
+func (w *fallbackFaces) resolved() {
+	if w.listener != nil {
 		w.listener.FacesResolved()
 	}
 }

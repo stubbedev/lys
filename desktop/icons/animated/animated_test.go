@@ -85,7 +85,7 @@ func everyStateDrawsItsOwnPicture(t *testing.T, f Family, data []byte, px int, w
 		t.Fatalf("declared states = %v, want %v", got, f.States)
 	}
 	p := render.NewIconPlayer(st, 0)
-	p.Settle(true)
+	p.Settle()
 	dst := image.NewRGBA(image.Rect(0, 0, px, px))
 	var pictures [][]byte
 	for i, s := range f.States {
