@@ -21,9 +21,13 @@ import (
 // parsed onto the Go heap for each signature, since the standard library
 // signs only with keys of its own.
 type privateKey struct {
-	mem     *lockedmem.Buf
-	ed25519 bool
+	mem  *lockedmem.Buf
+	sign signing
 }
+
+// signing signs data with key, the locked bytes of a key; algorithm "" is
+// the key's own.
+type signing func(key, data []byte, algorithm string) (*ssh.Signature, error)
 
 // lockKey moves a parsed private key into locked memory and clears what of
 // the parsed key it can reach.
@@ -40,7 +44,7 @@ func lockKey(raw any) (*privateKey, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &privateKey{mem: mem, ed25519: true}, nil
+		return &privateKey{mem: mem, sign: signEd25519Key}, nil
 	case *rsa.PrivateKey, *ecdsa.PrivateKey:
 		defer wipe(k)
 		der, err := x509.MarshalPKCS8PrivateKey(k)
@@ -52,25 +56,30 @@ func lockKey(raw any) (*privateKey, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &privateKey{mem: mem}, nil
+		return &privateKey{mem: mem, sign: signPKCS8}, nil
 	default:
 		return nil, fmt.Errorf("keys of type %T are not supported", raw)
 	}
 }
 
-// sign signs data with the key; algorithm "" is the key's own.
-func (k *privateKey) sign(data []byte, algorithm string) (*ssh.Signature, error) {
+// signWith signs data with the key; algorithm "" is the key's own.
+func (k *privateKey) signWith(data []byte, algorithm string) (*ssh.Signature, error) {
 	if k.mem.Destroyed() {
 		return nil, errors.New("the key was dropped")
 	}
-	if k.ed25519 {
-		sig, err := signEd25519(k.mem.Bytes(), data)
-		if err != nil {
-			return nil, err
-		}
-		return &ssh.Signature{Format: ssh.KeyAlgoED25519, Blob: sig}, nil
+	return k.sign(k.mem.Bytes(), data, algorithm)
+}
+
+func signEd25519Key(key, data []byte, _ string) (*ssh.Signature, error) {
+	sig, err := signEd25519(key, data)
+	if err != nil {
+		return nil, err
 	}
-	raw, err := x509.ParsePKCS8PrivateKey(k.mem.Bytes())
+	return &ssh.Signature{Format: ssh.KeyAlgoED25519, Blob: sig}, nil
+}
+
+func signPKCS8(key, data []byte, algorithm string) (*ssh.Signature, error) {
+	raw, err := x509.ParsePKCS8PrivateKey(key)
 	if err != nil {
 		return nil, fmt.Errorf("read the key: %w", err)
 	}

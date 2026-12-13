@@ -377,15 +377,15 @@ func TestADecryptedKeyLivesOffTheHeap(t *testing.T) {
 	if !bytes.Equal(parsed, make([]byte, len(parsed))) {
 		t.Error("the parsed key was left on the heap")
 	}
-	if !k.ed25519 || !k.mem.Holds(k.mem.Bytes()) || !bytes.Equal(k.mem.Bytes(), priv) {
+	if !k.mem.Holds(k.mem.Bytes()) || !bytes.Equal(k.mem.Bytes(), priv) {
 		t.Fatal("the key is not in locked memory")
 	}
-	sig, err := k.sign([]byte("data"), "")
+	sig, err := k.signWith([]byte("data"), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !ed25519.Verify(public, []byte("data"), sig.Blob) {
-		t.Error("the signature from locked memory does not verify")
+	if sig.Format != ssh.KeyAlgoED25519 || !ed25519.Verify(public, []byte("data"), sig.Blob) {
+		t.Errorf("the %s signature from locked memory does not verify as Ed25519", sig.Format)
 	}
 	message := bytes.Repeat([]byte("m"), 200)
 	if got, want := mustSignEd25519(t, k.mem.Bytes(), message), ed25519.Sign(priv, message); !bytes.Equal(got, want) {
@@ -396,7 +396,7 @@ func TestADecryptedKeyLivesOffTheHeap(t *testing.T) {
 		t.Errorf("a signature allocates %v times on the heap, want only the signature and its challenge hash", allocs)
 	}
 	k.destroy()
-	if _, err := k.sign([]byte("data"), ""); err == nil {
+	if _, err := k.signWith([]byte("data"), ""); err == nil {
 		t.Error("a destroyed key signed")
 	}
 }

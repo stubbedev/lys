@@ -246,7 +246,7 @@ func (a *Agent) signAdded(want, data []byte, algorithm string) (*ssh.Signature, 
 	defer a.mu.Unlock()
 	for _, k := range a.added {
 		if bytes.Equal(k.public.Marshal(), want) {
-			return k.key.sign(data, algorithm)
+			return k.key.signWith(data, algorithm)
 		}
 	}
 	return nil, errors.New("the key was removed")
@@ -275,7 +275,7 @@ func (a *Agent) signFile(f fileKey, data []byte, algorithm string) (*ssh.Signatu
 	defer a.mu.Unlock()
 	a.held[f.path].destroy()
 	a.held[f.path] = k
-	return k.sign(data, algorithm)
+	return k.signWith(data, algorithm)
 }
 
 func (a *Agent) signHeld(path string, data []byte, algorithm string) (*ssh.Signature, bool, error) {
@@ -285,7 +285,7 @@ func (a *Agent) signHeld(path string, data []byte, algorithm string) (*ssh.Signa
 	if !ok {
 		return nil, false, nil
 	}
-	sig, err := k.sign(data, algorithm)
+	sig, err := k.signWith(data, algorithm)
 	return sig, true, err
 }
 
