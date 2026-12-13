@@ -54,6 +54,7 @@ type installedLocales struct {
 // which every editor listing them reads: the listing, the interface's
 // language its labels read as, and how many listings it ran.
 type listedLocales struct {
+	src   glibclocale.Source
 	mu    sync.Mutex
 	lang  language.Tag
 	list  installedLocales
@@ -70,7 +71,7 @@ func (c *listedLocales) get() (installedLocales, error) {
 	if c.ok && c.lang == lang {
 		return c.list, nil
 	}
-	list, err := readInstalledLocales()
+	list, err := readInstalledLocales(c.src)
 	if err != nil {
 		return installedLocales{}, err
 	}
@@ -81,15 +82,15 @@ func (c *listedLocales) get() (installedLocales, error) {
 // locales is the window's one listing of the installed locales.
 func (k *kit) locales() *listedLocales {
 	if k.listed == nil {
-		k.listed = &listedLocales{}
+		k.listed = &listedLocales{src: k.host.locales}
 	}
 	return k.listed
 }
 
 // readInstalledLocales lists and labels the system's locales, work for
 // the background: each label is a lookup in the language display tables.
-func readInstalledLocales() (installedLocales, error) {
-	names, err := listLocales()
+func readInstalledLocales(src glibclocale.Source) (installedLocales, error) {
+	names, err := listLocales(src)
 	if err != nil {
 		return installedLocales{}, err
 	}

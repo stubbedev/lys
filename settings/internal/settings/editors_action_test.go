@@ -233,10 +233,8 @@ func TestTheMemoryModuleOffersToOpenEachSystemMonitor(t *testing.T) {
 	if got := hostActionChoices(h, config.ModuleCPU); got != nil {
 		t.Errorf("the CPU module got host presets %+v", got)
 	}
-	before := systemHost
-	systemHost = h
-	t.Cleanup(func() { systemHost = before })
 	k := testKit(t, "")
+	k.host = h
 	m, ok := fieldControl(k, k.store, pageRow(t, "ram", ramPath+".left-click")).(*mouseActions)
 	if !ok {
 		t.Fatal("the RAM page has no mouse actions")

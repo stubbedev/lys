@@ -72,6 +72,7 @@ func Run(page, setting string) error {
 		log.Printf("settings: monospace font: %v", err)
 		mono = face
 	}
+	system := osHost()
 	k := &kit{
 		face: app.FontFallback(face), mono: app.FontFallback(mono), monoVariants: app.FontVariants(mono),
 		store: store{svc}, invoke: application.Invoke, parts: installed,
@@ -86,7 +87,8 @@ func Run(page, setting string) error {
 		dnd:               func() (dndControl, error) { return openDND(dialSessionBus) },
 		nightlight:        func() (nightlightControl, error) { return openNightlight(dialSessionBus) },
 		nightLocation:     timeZonePlace,
-		region:            sessionRegion,
+		host:              system,
+		region:            system.region,
 		brightness:        func() (brightnessControl, error) { return openBrightness(dialSessionBus) },
 		vault:             func() (vaultControl, error) { return openVault(dialSessionBus) },
 		cameras:           watchCameras,
@@ -113,7 +115,7 @@ func Run(page, setting string) error {
 		changeAccount:     changeAccountOver(dialSystemBus),
 		currentAccount:    useraccount.Current,
 		openURI:           openWithDefaultApp,
-		i2c:               systemHost.i2cAccess,
+		i2c:               system.i2cAccess,
 		hibernation:       func() ([]hibernate.Blocker, error) { return hibernate.Blockers(os.DirFS("/")) },
 		mailCount:         countMail,
 		barFont:           barview.Font,

@@ -217,7 +217,7 @@ func (e *filenameEditor) refresh() {
 	e.custom.SetVisible(!simple || e.toggle.isOn())
 	name, err := renderScreenshotName(format)
 	e.path.SetVisible(err == nil)
-	full := filepath.Join(config.ScreenshotDirectory(e.dir.text(), systemHost.env), name)
+	full := filepath.Join(config.ScreenshotDirectory(e.dir.text(), e.k.host.env), name)
 	key := "settings-filename-path"
 	switch {
 	case strings.Contains(format, config.ScreenshotCounter):

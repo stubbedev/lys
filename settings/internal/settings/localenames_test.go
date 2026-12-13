@@ -101,8 +101,8 @@ func localeDirs(t *testing.T, names []string) string {
 
 func TestTheRegionPageLabelsItsLocalesOffTheWindowsThread(t *testing.T) {
 	names := manyLocales(400)
-	useLocales(t, glibclocale.NewSource("", localeDirs(t, names)))
 	k := testKit(t, "")
+	k.host.locales = glibclocale.NewSource("", localeDirs(t, names))
 	var background, window []func()
 	k.background = func(fn func()) { background = append(background, fn) }
 	k.invoke = func(fn func()) { window = append(window, fn) }

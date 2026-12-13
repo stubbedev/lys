@@ -118,7 +118,7 @@ func nightDay(k *kit, cfg config.NightlightConfig, now time.Time) (string, []ren
 	case nightlight.PhaseNight:
 		return t.Get("settings-nightlight-day-polar-night"), tints, through, nil
 	}
-	names := sessionTimeLocale()
+	names := k.host.timeLocale()
 	start, err := timeOfDayText(names, k.store, day.Start, now)
 	if err != nil {
 		return t.Get("settings-nightlight-day-failed"), nil, 0, fmt.Errorf("the night light's day: %w", err)

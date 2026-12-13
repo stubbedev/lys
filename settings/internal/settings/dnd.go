@@ -137,7 +137,7 @@ func dndStatusText(k *kit, st dndState, now time.Time) (string, error) {
 	var at string
 	var err error
 	if !st.until.IsZero() {
-		at, err = shownTimeOfDay(k.store, st.until, now)
+		at, err = shownTimeOfDay(k.host.timeLocale(), k.store, st.until, now)
 	}
 	return locale.T().Get("settings-dnd-status", i18n.Str("status", string(st.status())), i18n.Str("time", at)), err
 }

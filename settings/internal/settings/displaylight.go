@@ -237,7 +237,7 @@ func nightlightWords(k *kit, on bool, now time.Time) (string, error) {
 	if !end.After(now) {
 		end = morning.On(now.AddDate(0, 0, 1))
 	}
-	at, err := shownTimeOfDay(k.store, end, now)
+	at, err := shownTimeOfDay(k.host.timeLocale(), k.store, end, now)
 	if on {
 		return t.Get("settings-nightlight-on-until", i18n.Str("time", at)), err
 	}

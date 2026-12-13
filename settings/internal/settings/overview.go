@@ -128,8 +128,8 @@ func appearanceStatus(_ context.Context, k *kit) (string, error) {
 		i18n.Str("provider", enumLabel("styling.theme-provider", string(st.ColorExtractor.ThemeProvider)))), nil
 }
 
-func displaysStatus(context.Context, *kit) (string, error) {
-	n := len(systemHost.outputs())
+func displaysStatus(_ context.Context, k *kit) (string, error) {
+	n := len(k.host.outputs())
 	if n == 0 {
 		return "", errNoStatus
 	}

@@ -377,7 +377,7 @@ func loginItemsLead(k *kit) widget.Widget {
 }
 
 func (l *loginItems) openApps() {
-	dirs, err := systemHost.autostartDirs()
+	dirs, err := l.k.host.autostartDirs()
 	if err != nil {
 		l.showApps(autostartListing{err: err})
 		return
@@ -563,7 +563,7 @@ func commandList(r *rowSpec) {
 	r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
 		spec := stringListSpec()
 		spec.pick = func(anchor widget.Widget, choose func(any)) {
-			programs := systemHost.programs()
+			programs := k.host.programs()
 			names := make([]string, len(programs))
 			for i, p := range programs {
 				names[i] = p.value

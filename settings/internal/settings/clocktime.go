@@ -43,7 +43,7 @@ func clockCycle(k *kit) strftime.HourCycle {
 func hourLabels(k *kit) []string {
 	labels := make([]string, hoursPerDay)
 	format := clockHourFormat(clockCycle(k))
-	names := sessionTimeLocale()
+	names := k.host.timeLocale()
 	for h := range hoursPerDay {
 		at := time.Date(2000, time.January, 1, h, 0, 0, 0, time.UTC)
 		text, err := names.Format(format, at)
@@ -60,7 +60,7 @@ func hourLabels(k *kit) []string {
 // session's locale: "10:00 PM" on a 12-hour clock, "22:00" on a 24-hour
 // one, as the hour pickers read it.
 func clockTimeLabel(k *kit, at daytime.Time) string {
-	text, err := sessionTimeLocale().Format(clockTimeFormat(clockCycle(k)), at.On(time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)))
+	text, err := k.host.timeLocale().Format(clockTimeFormat(clockCycle(k)), at.On(time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)))
 	if err != nil {
 		log.Printf("settings: %s as the clock shows it, showing it as HH:MM: %v", at, err)
 		return at.String()

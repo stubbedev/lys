@@ -316,7 +316,7 @@ func (m *staticManager) setEnabled(_ context.Context, name string, on bool) erro
 }
 
 func TestTestsNeverReadTheHostsAutostartEntries(t *testing.T) {
-	dirs, err := systemHost.autostartDirs()
+	dirs, err := osHost().autostartDirs()
 	if err != nil {
 		t.Fatal(err)
 	}

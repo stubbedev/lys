@@ -341,7 +341,7 @@ func dateTimeLead(k *kit) widget.Widget {
 		if err := svc.store(ctx, "ListTimezones", &zones); err != nil {
 			return nil, err
 		}
-		return systemHost.zoneCatalog(zones, now)
+		return k.host.zoneCatalog(zones, now)
 	}, func(extra any) {
 		catalog, _ := extra.(zoneCatalog)
 		ntp := widget.NewSwitch(p.props.flag("NTP"))
@@ -421,19 +421,19 @@ func newClockCard(k *kit) *clockCard {
 	for _, w := range []widget.Widget{c.clock, c.date, c.problem, c.zone, c.zoneProblem, c.sync} {
 		c.Append(w, false)
 	}
-	c.names = sessionTimeLocale()
+	c.names = k.host.timeLocale()
 	c.tick()
 	return c
 }
 
-// sessionTimeLocale is the LC_TIME of the session's time locale, C's as
-// glibc falls back to when it cannot be read, which is logged.
-func sessionTimeLocale() *glibclocale.Time {
-	name := glibclocale.CategoryLocale(systemHost.env, glibclocale.CategoryTime)
-	names, err := localeSource.Time(name)
+// timeLocale is the LC_TIME of the session's time locale, C's as glibc
+// falls back to when it cannot be read, which is logged.
+func (h host) timeLocale() *glibclocale.Time {
+	name := glibclocale.CategoryLocale(h.env, glibclocale.CategoryTime)
+	names, err := h.locales.Time(name)
 	if err != nil {
 		log.Printf("settings: the time locale %s, using C's as glibc does: %v", name, err)
-		names, _ = localeSource.Time("C")
+		names, _ = h.locales.Time("C")
 	}
 	return names
 }
@@ -484,8 +484,8 @@ func timeOfDayText(names *glibclocale.Time, s store, at, now time.Time) (string,
 
 // shownTimeOfDay is at as the clock shows it, or, with the error why it
 // cannot, as a 24-hour time.
-func shownTimeOfDay(s store, at, now time.Time) (string, error) {
-	text, err := timeOfDayText(sessionTimeLocale(), s, at, now)
+func shownTimeOfDay(names *glibclocale.Time, s store, at, now time.Time) (string, error) {
+	text, err := timeOfDayText(names, s, at, now)
 	if err != nil {
 		return at.Format("15:04"), err
 	}
@@ -566,10 +566,8 @@ func fixedChoices(items []choice) lister {
 	return func() []choice { return slices.Clone(items) }
 }
 
-var localeSource = glibclocale.System(systemHost.env)
-
-func listLocales() ([]string, error) {
-	names, err := localeSource.List()
+func listLocales(src glibclocale.Source) ([]string, error) {
+	names, err := src.List()
 	if err != nil {
 		return nil, err
 	}
@@ -614,20 +612,20 @@ func measurementName(m glibclocale.Measurement) string {
 	return locale.T().Get("settings-region-measurement-metric")
 }
 
-func previewUnits(measurementLocale, paperLocale string) (string, error) {
-	m, err := localeSource.Measurement(measurementLocale)
+func previewUnits(src glibclocale.Source, measurementLocale, paperLocale string) (string, error) {
+	m, err := src.Measurement(measurementLocale)
 	if err != nil {
 		return "", err
 	}
-	p, err := localeSource.Paper(paperLocale)
+	p, err := src.Paper(paperLocale)
 	if err != nil {
 		return "", err
 	}
 	return locale.T().Get("settings-region-preview-units", i18n.Str("measurement", measurementName(m)), i18n.Str("paper", paperName(p.Millimetres()))), nil
 }
 
-func previewFormats(l formatLocales, at time.Time) (formatsPreview, error) {
-	lt, err := localeSource.Time(l.time)
+func previewFormats(src glibclocale.Source, l formatLocales, at time.Time) (formatsPreview, error) {
+	lt, err := src.Time(l.time)
 	if err != nil {
 		return formatsPreview{}, err
 	}
@@ -635,15 +633,15 @@ func previewFormats(l formatLocales, at time.Time) (formatsPreview, error) {
 	if err != nil {
 		return formatsPreview{}, err
 	}
-	numeric, err := localeSource.Numeric(l.numeric)
+	numeric, err := src.Numeric(l.numeric)
 	if err != nil {
 		return formatsPreview{}, err
 	}
-	monetary, err := localeSource.Monetary(l.monetary)
+	monetary, err := src.Monetary(l.monetary)
 	if err != nil {
 		return formatsPreview{}, err
 	}
-	units, err := previewUnits(l.measurement, l.paper)
+	units, err := previewUnits(src, l.measurement, l.paper)
 	if err != nil {
 		return formatsPreview{}, err
 	}
@@ -710,7 +708,7 @@ func writeLocaleConf(path, key, value string) error {
 func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 	t := locale.T()
 	state := k.cardState()
-	conf, err := localeConfPath(systemHost)
+	conf, err := localeConfPath(k.host)
 	if err != nil {
 		state.Unavailable("ld-globe-symbolic", t.Get("settings-region-formats-unreadable"), err)
 		return state.lone(), func() {}
@@ -732,7 +730,7 @@ func regionFormats(k *kit, lang func() string) (widget.Widget, func()) {
 			return
 		}
 		pick := func(key string) string { return cmp.Or(values[key], lang(), "C") }
-		pv, err := previewFormats(formatLocales{pick("LC_TIME"), pick("LC_NUMERIC"), pick("LC_MONETARY"), pick("LC_MEASUREMENT"), pick("LC_PAPER")}, time.Now())
+		pv, err := previewFormats(k.host.locales, formatLocales{pick("LC_TIME"), pick("LC_NUMERIC"), pick("LC_MONETARY"), pick("LC_MEASUREMENT"), pick("LC_PAPER")}, time.Now())
 		head.SetVisible(err == nil)
 		if err != nil {
 			state.Error(t.Get("settings-region-preview-failed"), err, nil)
@@ -789,7 +787,7 @@ func regionFooter(k *kit) widget.Widget {
 	formats, showPreview := regionFormats(k, lang)
 	p.open(func(context.Context, sysService) (any, error) {
 		locales, err := k.locales().get()
-		return regionLists{locales: locales, keymaps: systemHost.consoleKeymaps()}, err
+		return regionLists{locales: locales, keymaps: k.host.consoleKeymaps()}, err
 	}, func(extra any) {
 		lists, _ := extra.(regionLists)
 		locales, keymaps := lists.locales, lists.keymaps

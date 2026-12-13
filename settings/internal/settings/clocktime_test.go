@@ -53,7 +53,7 @@ func TestAClockTimeOffTheFiveMinuteStepsKeepsItsMinute(t *testing.T) {
 func TestATwelveHourClockNamesTheHoursSo(t *testing.T) {
 	for locale, want := range map[string]string{"en_US.utf8": "10 PM", "C": "10 PM"} {
 		k := testKit(t, "modules:\n  clock:\n    format: \"%I:%M %p\"\n")
-		useLocales(t, glibclocale.NewSource("", glibclocaletest.Dirs(t)))
+		k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
 		t.Setenv("LC_ALL", locale)
 		var held any = "22:00"
 		e := newClockTimeEditor(k, memorySlot(&held, nil), "From", everyFiveMinutes, anyClockTime)
@@ -68,7 +68,7 @@ func TestATwelveHourClockNamesTheHoursSo(t *testing.T) {
 
 func TestATwentyFourHourClockNamesTheHoursAsDigits(t *testing.T) {
 	k := testKit(t, "modules:\n  clock:\n    format: \"%H:%M\"\n")
-	useLocales(t, glibclocale.NewSource("", glibclocaletest.Dirs(t)))
+	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
 	t.Setenv("LC_ALL", "en_US.utf8")
 	var held any = "22:00"
 	e := newClockTimeEditor(k, memorySlot(&held, nil), "From", everyFiveMinutes, anyClockTime)
@@ -99,7 +99,7 @@ func TestAClockTimeThatIsNotOneSaysSo(t *testing.T) {
 func TestAScheduleWindowSaysWhenItRunsIntoTheNextDay(t *testing.T) {
 	tr := locale.T()
 	k := testKit(t, "modules:\n  clock:\n    format: \"%H:%M\"\n")
-	useLocales(t, glibclocale.NewSource("", glibclocaletest.Dirs(t)))
+	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
 	t.Setenv("LC_ALL", "en_US.utf8")
 	overnight := scheduleTitle(k, map[string]any{"from": "22:00", "to": "07:00"})
 	if want := tr.Get("settings-schedule-range", i18n.Str("from", "22:00"), i18n.Str("to", "07:00"), i18n.Str("overnight", "true")); overnight != want {
@@ -121,7 +121,7 @@ func TestAScheduleWindowSaysWhenItRunsIntoTheNextDay(t *testing.T) {
 // 12-hour clock titles a window as its pickers read it.
 func TestAScheduleWindowReadsItsTimesAsTheClockDoes(t *testing.T) {
 	k := testKit(t, "modules:\n  clock:\n    format: \"%I:%M %p\"\n")
-	useLocales(t, glibclocale.NewSource("", glibclocaletest.Dirs(t)))
+	k.host.locales = glibclocale.NewSource("", glibclocaletest.Dirs(t))
 	t.Setenv("LC_ALL", "en_US.utf8")
 	got := scheduleTitle(k, map[string]any{"from": "22:00", "to": "07:00"})
 	want := locale.T().Get("settings-schedule-range", i18n.Str("from", "10:00 PM"), i18n.Str("to", "7:00 AM"), i18n.Str("overnight", "true"))

@@ -66,7 +66,7 @@ type barItemPart struct {
 // has: its toggles, its colours, and its mouse actions offering choices.
 // Several colours share a strip of captioned pickers; a lone colour is a
 // row of its own, its picker on the control edge as every colour row's.
-func barItemSectionParts(keys barItemKeys, choices func() []actionChoice) []barItemPart {
+func barItemSectionParts(keys barItemKeys, choices func(host) []actionChoice) []barItemPart {
 	var parts []barItemPart
 	for _, key := range barItemToggles {
 		if keys.has(key) {
@@ -91,7 +91,7 @@ func barItemSectionParts(keys barItemKeys, choices func() []actionChoice) []barI
 	}
 	if keys.has(mouseButtons[0]) {
 		parts = append(parts, barItemPart{label: "settings-bar-item-mouse", keys: mouseButtons, build: func(k *kit, slots []slot) control {
-			return newMouseActions(k, slots, choices())
+			return newMouseActions(k, slots, choices(k.host))
 		}})
 	}
 	return parts
@@ -133,8 +133,8 @@ func (p barItemPart) cardField(f itemForm[config.CustomModuleDefinition]) cardFi
 // colours and mouse actions, for the keys it has.
 func barItemSection(module config.BarModule) sectionSpec {
 	section := moduleSection(module)
-	parts := barItemSectionParts(moduleKeys(section), func() []actionChoice {
-		return append(actionChoices(module), hostActionChoices(systemHost, module)...)
+	parts := barItemSectionParts(moduleKeys(section), func(h host) []actionChoice {
+		return append(actionChoices(module), hostActionChoices(h, module)...)
 	})
 	rows := make([]rowSpec, len(parts))
 	for i, p := range parts {

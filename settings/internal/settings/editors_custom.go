@@ -62,7 +62,7 @@ func customCardSpec() cardSpec {
 		filled(f.with("icon-names", listOf(iconListSpec))),
 		filled(f.with("icon-map", listOf(iconMapSpec))),
 	}
-	for _, p := range barItemSectionParts(customItemKeys(f), func() []actionChoice { return nil }) {
+	for _, p := range barItemSectionParts(customItemKeys(f), func(host) []actionChoice { return nil }) {
 		fields = append(fields, p.cardField(f))
 	}
 	return cardSpec{

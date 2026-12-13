@@ -29,7 +29,7 @@ func locationRow(choice locationChoice) rowOpt {
 	return func(r *rowSpec) {
 		r.fullWidth = true
 		r.editor = func(k *kit, s slot, _ config.FieldMeta) control {
-			return newLocationPicker(k, s, choice, systemHost.zonePlaces)
+			return newLocationPicker(k, s, choice, k.host.zonePlaces)
 		}
 	}
 }

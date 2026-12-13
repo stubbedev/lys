@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/lib/glibclocale"
 	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -30,11 +31,16 @@ type choice struct {
 type lister func() []choice
 
 type host struct {
-	root string
-	env  xdg.Env
+	root    string
+	env     xdg.Env
+	locales glibclocale.Source
 }
 
-var systemHost = host{root: "/", env: xdg.OS}
+func osHost() host {
+	return host{root: "/", env: xdg.OS, locales: glibclocale.System(xdg.OS)}
+}
+
+var systemHost = osHost()
 
 var errNoConfigHome = errors.New("neither XDG_CONFIG_HOME nor HOME is an absolute path")
 

@@ -107,6 +107,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 		connectDisplays: func(func([]displays.Head)) (displayManager, error) {
 			return nil, errors.New("no output manager in the tests")
 		},
+		host: osHost(),
 		greeter: greeterTarget{runtimeDir: t.TempDir(), run: func(context.Context, ...string) ([]byte, error) {
 			return nil, errors.New("no privileged runs in the tests")
 		}},

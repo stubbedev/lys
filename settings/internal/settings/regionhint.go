@@ -15,11 +15,11 @@ import (
 
 // sessionRegion is the region of the session's locale, as lys-shell
 // reads it for the fields that follow it.
-func sessionRegion() (region.Prefs, error) { return region.Read(localeSource, systemHost.env) }
+func (h host) region() (region.Prefs, error) { return region.Read(h.locales, h.env) }
 
 // followsRegion says under the row, while its field holds regional,
 // what the session's region makes of it.
-func followsRegion(regional string, words func(region.Prefs) (string, error)) rowOpt {
+func followsRegion(regional string, words func(host, region.Prefs) (string, error)) rowOpt {
 	return func(r *rowSpec) {
 		inner, path := r.editor, r.path
 		r.editor = func(k *kit, s slot, meta config.FieldMeta) control {
@@ -47,10 +47,10 @@ type regionHint struct {
 	inner    control
 	hint     *inlineState
 	regional string
-	words    func(region.Prefs) (string, error)
+	words    func(host, region.Prefs) (string, error)
 }
 
-func newRegionHint(k *kit, s slot, inner control, regional string, words func(region.Prefs) (string, error)) *regionHint {
+func newRegionHint(k *kit, s slot, inner control, regional string, words func(host, region.Prefs) (string, error)) *regionHint {
 	h := &regionHint{Box: widget.NewBox(widget.Column, widget.Current().Spacing/2, 0), k: k, slot: s, inner: inner, regional: regional, words: words}
 	h.hint = k.inlineState()
 	h.Append(inner, false)
@@ -81,17 +81,17 @@ func (h *regionHint) regionWords() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return h.words(prefs)
+	return h.words(h.k.host, prefs)
 }
 
-func regionTemperature(p region.Prefs) (string, error) {
+func regionTemperature(_ host, p region.Prefs) (string, error) {
 	if p.Imperial {
 		return locale.T().Get("settings-region-follows-fahrenheit"), nil
 	}
 	return locale.T().Get("settings-region-follows-celsius"), nil
 }
 
-func regionClock(p region.Prefs) (string, error) {
+func regionClock(_ host, p region.Prefs) (string, error) {
 	if p.TwelveHour {
 		return locale.T().Get("settings-region-follows-12h"), nil
 	}
@@ -101,8 +101,8 @@ func regionClock(p region.Prefs) (string, error) {
 // aSunday is a Sunday, the day the days of a week are counted from.
 var aSunday = time.Date(2024, time.January, 7, 12, 0, 0, 0, time.UTC)
 
-func regionWeek(p region.Prefs) (string, error) {
-	day, err := sessionTimeLocale().Format("%A", aSunday.AddDate(0, 0, int(p.WeekStart)))
+func regionWeek(h host, p region.Prefs) (string, error) {
+	day, err := h.timeLocale().Format("%A", aSunday.AddDate(0, 0, int(p.WeekStart)))
 	if err != nil {
 		return "", fmt.Errorf("name the region's first weekday %s: %w", p.WeekStart, err)
 	}
