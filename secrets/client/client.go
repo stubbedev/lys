@@ -55,39 +55,54 @@ func (c *Client) Close() {
 // unlocking its collection through a prompt when it is locked. found is
 // false when no item matches.
 func (c *Client) Lookup(ctx context.Context, attrs map[string]string) (value []byte, found bool, err error) {
-	return c.lookup(ctx, attrs, true)
+	unlocked, locked, err := c.search(ctx, attrs)
+	switch {
+	case err != nil:
+		return nil, false, err
+	case len(unlocked) > 0:
+		return c.read(ctx, unlocked[0])
+	case len(locked) == 0:
+		return nil, false, nil
+	}
+	if err := c.unlock(ctx, locked[0]); err != nil {
+		return nil, false, err
+	}
+	return c.read(ctx, locked[0])
 }
 
 // Find finds the first unlocked item holding attrs and returns its secret,
 // asking nothing; found is false when no unlocked item matches.
 func (c *Client) Find(ctx context.Context, attrs map[string]string) (value []byte, found bool, err error) {
-	return c.lookup(ctx, attrs, false)
+	unlocked, _, err := c.search(ctx, attrs)
+	if err != nil || len(unlocked) == 0 {
+		return nil, false, err
+	}
+	return c.read(ctx, unlocked[0])
 }
 
-func (c *Client) lookup(ctx context.Context, attrs map[string]string, unlock bool) (value []byte, found bool, err error) {
-	var unlocked, locked []dbus.ObjectPath
+func (c *Client) search(ctx context.Context, attrs map[string]string) (unlocked, locked []dbus.ObjectPath, err error) {
 	if err := c.svc.CallWithContext(ctx, secretbus.ServiceInterface+".SearchItems", 0, attrs).Store(&unlocked, &locked); err != nil {
-		return nil, false, fmt.Errorf("secrets: search: %w", err)
+		return nil, nil, fmt.Errorf("secrets: search: %w", err)
 	}
-	var item dbus.ObjectPath
-	switch {
-	case len(unlocked) > 0:
-		item = unlocked[0]
-	case unlock && len(locked) > 0:
-		item = locked[0]
-		var done []dbus.ObjectPath
-		var prompt dbus.ObjectPath
-		if err := c.svc.CallWithContext(ctx, secretbus.ServiceInterface+".Unlock", 0, []dbus.ObjectPath{item}).Store(&done, &prompt); err != nil {
-			return nil, false, fmt.Errorf("secrets: unlock: %w", err)
-		}
-		if prompt != secretbus.NoObject {
-			if _, err := c.prompt(ctx, prompt); err != nil {
-				return nil, false, fmt.Errorf("secrets: unlock: %w", err)
-			}
-		}
-	default:
-		return nil, false, nil
+	return unlocked, locked, nil
+}
+
+func (c *Client) unlock(ctx context.Context, item dbus.ObjectPath) error {
+	var done []dbus.ObjectPath
+	var prompt dbus.ObjectPath
+	if err := c.svc.CallWithContext(ctx, secretbus.ServiceInterface+".Unlock", 0, []dbus.ObjectPath{item}).Store(&done, &prompt); err != nil {
+		return fmt.Errorf("secrets: unlock: %w", err)
 	}
+	if prompt == secretbus.NoObject {
+		return nil
+	}
+	if _, err := c.prompt(ctx, prompt); err != nil {
+		return fmt.Errorf("secrets: unlock: %w", err)
+	}
+	return nil
+}
+
+func (c *Client) read(ctx context.Context, item dbus.ObjectPath) (value []byte, found bool, err error) {
 	var secrets map[dbus.ObjectPath]secret
 	if err := c.svc.CallWithContext(ctx, secretbus.ServiceInterface+".GetSecrets", 0, []dbus.ObjectPath{item}, c.session).Store(&secrets); err != nil {
 		return nil, false, fmt.Errorf("secrets: read %s: %w", item, err)
@@ -164,9 +179,9 @@ func (c *Client) storeIn(ctx context.Context, coll dbus.ObjectPath, label string
 }
 
 func (c *Client) Delete(ctx context.Context, attrs map[string]string) error {
-	var unlocked, locked []dbus.ObjectPath
-	if err := c.svc.CallWithContext(ctx, secretbus.ServiceInterface+".SearchItems", 0, attrs).Store(&unlocked, &locked); err != nil {
-		return fmt.Errorf("secrets: search: %w", err)
+	unlocked, locked, err := c.search(ctx, attrs)
+	if err != nil {
+		return err
 	}
 	for _, item := range append(unlocked, locked...) {
 		var prompt dbus.ObjectPath
