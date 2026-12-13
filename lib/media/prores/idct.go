@@ -36,13 +36,13 @@ func idct8(b *[64]float32, at, step int) {
 		}
 		return
 	}
-	e0, e1 := c4*(f0+f4), c4*(f0-f4)
-	e2, e3 := c2*f2+c6*f6, c6*f2-c2*f6
+	e0, e1 := float32(c4*(f0+f4)), float32(c4*(f0-f4))
+	e2, e3 := float32(c2*f2)+float32(c6*f6), float32(c6*f2)-float32(c2*f6)
 	a0, a1, a2, a3 := e0+e2, e1+e3, e1-e3, e0-e2
-	o0 := c1*f1 + c3*f3 + c5*f5 + c7*f7
-	o1 := c3*f1 - c7*f3 - c1*f5 - c5*f7
-	o2 := c5*f1 - c1*f3 + c7*f5 + c3*f7
-	o3 := c7*f1 - c5*f3 + c3*f5 - c1*f7
+	o0 := float32(c1*f1) + float32(c3*f3) + float32(c5*f5) + float32(c7*f7)
+	o1 := float32(c3*f1) - float32(c7*f3) - float32(c1*f5) - float32(c5*f7)
+	o2 := float32(c5*f1) - float32(c1*f3) + float32(c7*f5) + float32(c3*f7)
+	o3 := float32(c7*f1) - float32(c5*f3) + float32(c3*f5) - float32(c1*f7)
 	b[at], b[at+7*step] = a0+o0, a0-o0
 	b[at+step], b[at+6*step] = a1+o1, a1-o1
 	b[at+2*step], b[at+5*step] = a2+o2, a2-o2

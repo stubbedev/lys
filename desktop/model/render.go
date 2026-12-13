@@ -144,10 +144,10 @@ func frame(m *Mesh, longSide int, view dochelper.ModelView) (camera, error) {
 	}
 	long := float64(longSide)
 	c.scale = long * (1 - 2*frameMargin) / math.Max(w, h)
-	c.size = image.Pt(max(int(w*c.scale+2*frameMargin*long+0.5), longSide/8, 1), max(int(h*c.scale+2*frameMargin*long+0.5), longSide/8, 1))
+	c.size = image.Pt(max(int(float64(w*c.scale)+float64(2*frameMargin*long)+0.5), longSide/8, 1), max(int(float64(h*c.scale)+float64(2*frameMargin*long)+0.5), longSide/8, 1))
 	c.size = image.Pt(min(c.size.X, longSide), min(c.size.Y, longSide))
-	c.ox = (float64(c.size.X)-w*c.scale)/2 - minX*c.scale
-	c.oy = (float64(c.size.Y)-h*c.scale)/2 - minY*c.scale
+	c.ox = float64((float64(c.size.X)-float64(w*c.scale))/2) - float64(minX*c.scale)
+	c.oy = float64((float64(c.size.Y)-float64(h*c.scale))/2) - float64(minY*c.scale)
 	return c, nil
 }
 
@@ -188,8 +188,8 @@ type screenVertex struct {
 func (c camera) screen(m *Mesh, i int) screenVertex {
 	x, y, z := c.project(v64(m.pos[i]))
 	return screenVertex{
-		x:    int64(math.Round((x*c.scale + c.ox) * samples * (1 << subBits))),
-		y:    int64(math.Round((float64(c.size.Y) - (y*c.scale + c.oy)) * samples * (1 << subBits))),
+		x:    int64(math.Round((float64(x*c.scale) + c.ox) * samples * (1 << subBits))),
+		y:    int64(math.Round((float64(c.size.Y) - (float64(y*c.scale) + c.oy)) * samples * (1 << subBits))),
 		invZ: 1 / z,
 		n:    f32(c.upFix.normal(v64(m.normal[i]))),
 	}
@@ -240,7 +240,7 @@ func (c *canvas) draw(m *Mesh, cam camera, seen []screenVertex, t triangle, rowL
 				continue
 			}
 			b := [3]float64{float64(w0) / float64(area), float64(w1) / float64(area), float64(w2) / float64(area)}
-			invZ := b[0]*cs[0].invZ + b[1]*cs[1].invZ + b[2]*cs[2].invZ
+			invZ := float64(b[0]*cs[0].invZ) + float64(b[1]*cs[1].invZ) + float64(b[2]*cs[2].invZ)
 			i := sy*c.w + sx
 			if float32(invZ) <= c.depth[i] {
 				continue
@@ -256,14 +256,14 @@ func (c *canvas) draw(m *Mesh, cam camera, seen []screenVertex, t triangle, rowL
 			if n.dot(toEye) < 0 {
 				n = n.scale(-1)
 			}
-			light := ambientLight + keyShare*math.Max(0, n.dot(cam.key)) + fillShare*math.Max(0, n.dot(cam.fill))
+			light := ambientLight + float64(keyShare*math.Max(0, n.dot(cam.key))) + float64(fillShare*math.Max(0, n.dot(cam.fill)))
 			col := mat.color
 			for k := range 3 {
-				col[k] *= float32(b[0])*cs[0].col[k] + float32(b[1])*cs[1].col[k] + float32(b[2])*cs[2].col[k]
+				col[k] *= float32(float32(b[0])*cs[0].col[k]) + float32(float32(b[1])*cs[1].col[k]) + float32(float32(b[2])*cs[2].col[k])
 			}
 			if tex != nil {
-				u := float64(cs[0].uv[0])*b[0] + float64(cs[1].uv[0])*b[1] + float64(cs[2].uv[0])*b[2]
-				v := float64(cs[0].uv[1])*b[0] + float64(cs[1].uv[1])*b[1] + float64(cs[2].uv[1])*b[2]
+				u := float64(float64(cs[0].uv[0])*b[0]) + float64(float64(cs[1].uv[0])*b[1]) + float64(float64(cs[2].uv[0])*b[2])
+				v := float64(float64(cs[0].uv[1])*b[0]) + float64(float64(cs[1].uv[1])*b[1]) + float64(float64(cs[2].uv[1])*b[2])
 				s := sample(tex, u, v)
 				for k := range 3 {
 					col[k] *= s[k]
@@ -331,7 +331,7 @@ var encodeTable = func() [4096]uint8 {
 		if v <= 0.0031308 {
 			v *= 12.92
 		} else {
-			v = 1.055*gomath.Pow(v, 1/2.4) - 0.055
+			v = float64(1.055*gomath.Pow(v, 1/2.4)) - 0.055
 		}
 		t[i] = uint8(math.Round(v * 255))
 	}
@@ -346,7 +346,7 @@ func encode(v float64) uint8 {
 	case v >= 1:
 		return 255
 	}
-	return encodeTable[int(v*4095+0.5)]
+	return encodeTable[int(float64(v*4095)+0.5)]
 }
 
 // decodeTable is an sRGB byte as linear light.
@@ -362,8 +362,8 @@ var decodeTable = func() [256]float32 {
 // repeated past its edges, filtered bilinearly, as linear light.
 func sample(tex *image.NRGBA, u, v float64) rgb {
 	w, h := tex.Rect.Dx(), tex.Rect.Dy()
-	x := (u-math.Floor(u))*float64(w) - 0.5
-	y := (v-math.Floor(v))*float64(h) - 0.5
+	x := float64((u-math.Floor(u))*float64(w)) - 0.5
+	y := float64((v-math.Floor(v))*float64(h)) - 0.5
 	if math.IsNaN(x) || math.IsNaN(y) || math.IsInf(x, 0) || math.IsInf(y, 0) {
 		return white
 	}
@@ -378,9 +378,9 @@ func sample(tex *image.NRGBA, u, v float64) rgb {
 	a, b, c, d := at(ix, iy), at(ix+1, iy), at(ix, iy+1), at(ix+1, iy+1)
 	var out rgb
 	for k := range out {
-		top := a[k] + (b[k]-a[k])*fx
-		bottom := c[k] + (d[k]-c[k])*fx
-		out[k] = top + (bottom-top)*fy
+		top := a[k] + float32((b[k]-a[k])*fx)
+		bottom := c[k] + float32((d[k]-c[k])*fx)
+		out[k] = top + float32((bottom-top)*fy)
 	}
 	return out
 }

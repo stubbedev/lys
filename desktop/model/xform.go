@@ -32,7 +32,7 @@ func (a xform) mul(b xform) xform {
 		for c := range 4 {
 			var s float64
 			for k := range 4 {
-				s += a[r*4+k] * b[k*4+c]
+				s += float64(a[r*4+k] * b[k*4+c])
 			}
 			x[r*4+c] = s
 		}
@@ -42,9 +42,9 @@ func (a xform) mul(b xform) xform {
 
 func (a xform) point(p vec3) vec3 {
 	return vec3{
-		a[0]*p[0] + a[1]*p[1] + a[2]*p[2] + a[3],
-		a[4]*p[0] + a[5]*p[1] + a[6]*p[2] + a[7],
-		a[8]*p[0] + a[9]*p[1] + a[10]*p[2] + a[11],
+		float64(a[0]*p[0]) + float64(a[1]*p[1]) + float64(a[2]*p[2]) + a[3],
+		float64(a[4]*p[0]) + float64(a[5]*p[1]) + float64(a[6]*p[2]) + a[7],
+		float64(a[8]*p[0]) + float64(a[9]*p[1]) + float64(a[10]*p[2]) + a[11],
 	}
 }
 
@@ -56,15 +56,15 @@ func (a xform) normal(n vec3) vec3 {
 		return n
 	}
 	c := [9]float64{
-		a[5]*a[10] - a[6]*a[9], a[6]*a[8] - a[4]*a[10], a[4]*a[9] - a[5]*a[8],
-		a[2]*a[9] - a[1]*a[10], a[0]*a[10] - a[2]*a[8], a[1]*a[8] - a[0]*a[9],
-		a[1]*a[6] - a[2]*a[5], a[2]*a[4] - a[0]*a[6], a[0]*a[5] - a[1]*a[4],
+		float64(a[5]*a[10]) - float64(a[6]*a[9]), float64(a[6]*a[8]) - float64(a[4]*a[10]), float64(a[4]*a[9]) - float64(a[5]*a[8]),
+		float64(a[2]*a[9]) - float64(a[1]*a[10]), float64(a[0]*a[10]) - float64(a[2]*a[8]), float64(a[1]*a[8]) - float64(a[0]*a[9]),
+		float64(a[1]*a[6]) - float64(a[2]*a[5]), float64(a[2]*a[4]) - float64(a[0]*a[6]), float64(a[0]*a[5]) - float64(a[1]*a[4]),
 	}
-	det := a[0]*c[0] + a[1]*c[1] + a[2]*c[2]
+	det := float64(a[0]*c[0]) + float64(a[1]*c[1]) + float64(a[2]*c[2])
 	out := vec3{
-		c[0]*n[0] + c[1]*n[1] + c[2]*n[2],
-		c[3]*n[0] + c[4]*n[1] + c[5]*n[2],
-		c[6]*n[0] + c[7]*n[1] + c[8]*n[2],
+		float64(c[0]*n[0]) + float64(c[1]*n[1]) + float64(c[2]*n[2]),
+		float64(c[3]*n[0]) + float64(c[4]*n[1]) + float64(c[5]*n[2]),
+		float64(c[6]*n[0]) + float64(c[7]*n[1]) + float64(c[8]*n[2]),
 	}
 	if det < 0 {
 		out = out.scale(-1)
@@ -93,9 +93,9 @@ func scaling(s vec3) xform {
 // rotation turns by the unit quaternion x, y, z, w.
 func rotation(x, y, z, w float64) xform {
 	return xform{
-		1 - 2*(y*y+z*z), 2 * (x*y - z*w), 2 * (x*z + y*w), 0,
-		2 * (x*y + z*w), 1 - 2*(x*x+z*z), 2 * (y*z - x*w), 0,
-		2 * (x*z - y*w), 2 * (y*z + x*w), 1 - 2*(x*x+y*y), 0,
+		1 - float64(2*(float64(y*y)+float64(z*z))), 2 * (float64(x*y) - float64(z*w)), 2 * (float64(x*z) + float64(y*w)), 0,
+		2 * (float64(x*y) + float64(z*w)), 1 - float64(2*(float64(x*x)+float64(z*z))), 2 * (float64(y*z) - float64(x*w)), 0,
+		2 * (float64(x*z) - float64(y*w)), 2 * (float64(y*z) + float64(x*w)), 1 - float64(2*(float64(x*x)+float64(y*y))), 0,
 		0, 0, 0, 1,
 	}
 }
@@ -115,23 +115,23 @@ func turn(axis int, degrees float64) xform {
 // inverse is the matrix undoing a, false for one that cannot be undone.
 func (a xform) inverse() (xform, bool) {
 	var inv xform
-	inv[0] = a[5]*a[10]*a[15] - a[5]*a[11]*a[14] - a[9]*a[6]*a[15] + a[9]*a[7]*a[14] + a[13]*a[6]*a[11] - a[13]*a[7]*a[10]
-	inv[4] = -a[4]*a[10]*a[15] + a[4]*a[11]*a[14] + a[8]*a[6]*a[15] - a[8]*a[7]*a[14] - a[12]*a[6]*a[11] + a[12]*a[7]*a[10]
-	inv[8] = a[4]*a[9]*a[15] - a[4]*a[11]*a[13] - a[8]*a[5]*a[15] + a[8]*a[7]*a[13] + a[12]*a[5]*a[11] - a[12]*a[7]*a[9]
-	inv[12] = -a[4]*a[9]*a[14] + a[4]*a[10]*a[13] + a[8]*a[5]*a[14] - a[8]*a[6]*a[13] - a[12]*a[5]*a[10] + a[12]*a[6]*a[9]
-	inv[1] = -a[1]*a[10]*a[15] + a[1]*a[11]*a[14] + a[9]*a[2]*a[15] - a[9]*a[3]*a[14] - a[13]*a[2]*a[11] + a[13]*a[3]*a[10]
-	inv[5] = a[0]*a[10]*a[15] - a[0]*a[11]*a[14] - a[8]*a[2]*a[15] + a[8]*a[3]*a[14] + a[12]*a[2]*a[11] - a[12]*a[3]*a[10]
-	inv[9] = -a[0]*a[9]*a[15] + a[0]*a[11]*a[13] + a[8]*a[1]*a[15] - a[8]*a[3]*a[13] - a[12]*a[1]*a[11] + a[12]*a[3]*a[9]
-	inv[13] = a[0]*a[9]*a[14] - a[0]*a[10]*a[13] - a[8]*a[1]*a[14] + a[8]*a[2]*a[13] + a[12]*a[1]*a[10] - a[12]*a[2]*a[9]
-	inv[2] = a[1]*a[6]*a[15] - a[1]*a[7]*a[14] - a[5]*a[2]*a[15] + a[5]*a[3]*a[14] + a[13]*a[2]*a[7] - a[13]*a[3]*a[6]
-	inv[6] = -a[0]*a[6]*a[15] + a[0]*a[7]*a[14] + a[4]*a[2]*a[15] - a[4]*a[3]*a[14] - a[12]*a[2]*a[7] + a[12]*a[3]*a[6]
-	inv[10] = a[0]*a[5]*a[15] - a[0]*a[7]*a[13] - a[4]*a[1]*a[15] + a[4]*a[3]*a[13] + a[12]*a[1]*a[7] - a[12]*a[3]*a[5]
-	inv[14] = -a[0]*a[5]*a[14] + a[0]*a[6]*a[13] + a[4]*a[1]*a[14] - a[4]*a[2]*a[13] - a[12]*a[1]*a[6] + a[12]*a[2]*a[5]
-	inv[3] = -a[1]*a[6]*a[11] + a[1]*a[7]*a[10] + a[5]*a[2]*a[11] - a[5]*a[3]*a[10] - a[9]*a[2]*a[7] + a[9]*a[3]*a[6]
-	inv[7] = a[0]*a[6]*a[11] - a[0]*a[7]*a[10] - a[4]*a[2]*a[11] + a[4]*a[3]*a[10] + a[8]*a[2]*a[7] - a[8]*a[3]*a[6]
-	inv[11] = -a[0]*a[5]*a[11] + a[0]*a[7]*a[9] + a[4]*a[1]*a[11] - a[4]*a[3]*a[9] - a[8]*a[1]*a[7] + a[8]*a[3]*a[5]
-	inv[15] = a[0]*a[5]*a[10] - a[0]*a[6]*a[9] - a[4]*a[1]*a[10] + a[4]*a[2]*a[9] + a[8]*a[1]*a[6] - a[8]*a[2]*a[5]
-	det := a[0]*inv[0] + a[1]*inv[4] + a[2]*inv[8] + a[3]*inv[12]
+	inv[0] = float64(a[5]*a[10]*a[15]) - float64(a[5]*a[11]*a[14]) - float64(a[9]*a[6]*a[15]) + float64(a[9]*a[7]*a[14]) + float64(a[13]*a[6]*a[11]) - float64(a[13]*a[7]*a[10])
+	inv[4] = float64(-a[4]*a[10]*a[15]) + float64(a[4]*a[11]*a[14]) + float64(a[8]*a[6]*a[15]) - float64(a[8]*a[7]*a[14]) - float64(a[12]*a[6]*a[11]) + float64(a[12]*a[7]*a[10])
+	inv[8] = float64(a[4]*a[9]*a[15]) - float64(a[4]*a[11]*a[13]) - float64(a[8]*a[5]*a[15]) + float64(a[8]*a[7]*a[13]) + float64(a[12]*a[5]*a[11]) - float64(a[12]*a[7]*a[9])
+	inv[12] = float64(-a[4]*a[9]*a[14]) + float64(a[4]*a[10]*a[13]) + float64(a[8]*a[5]*a[14]) - float64(a[8]*a[6]*a[13]) - float64(a[12]*a[5]*a[10]) + float64(a[12]*a[6]*a[9])
+	inv[1] = float64(-a[1]*a[10]*a[15]) + float64(a[1]*a[11]*a[14]) + float64(a[9]*a[2]*a[15]) - float64(a[9]*a[3]*a[14]) - float64(a[13]*a[2]*a[11]) + float64(a[13]*a[3]*a[10])
+	inv[5] = float64(a[0]*a[10]*a[15]) - float64(a[0]*a[11]*a[14]) - float64(a[8]*a[2]*a[15]) + float64(a[8]*a[3]*a[14]) + float64(a[12]*a[2]*a[11]) - float64(a[12]*a[3]*a[10])
+	inv[9] = float64(-a[0]*a[9]*a[15]) + float64(a[0]*a[11]*a[13]) + float64(a[8]*a[1]*a[15]) - float64(a[8]*a[3]*a[13]) - float64(a[12]*a[1]*a[11]) + float64(a[12]*a[3]*a[9])
+	inv[13] = float64(a[0]*a[9]*a[14]) - float64(a[0]*a[10]*a[13]) - float64(a[8]*a[1]*a[14]) + float64(a[8]*a[2]*a[13]) + float64(a[12]*a[1]*a[10]) - float64(a[12]*a[2]*a[9])
+	inv[2] = float64(a[1]*a[6]*a[15]) - float64(a[1]*a[7]*a[14]) - float64(a[5]*a[2]*a[15]) + float64(a[5]*a[3]*a[14]) + float64(a[13]*a[2]*a[7]) - float64(a[13]*a[3]*a[6])
+	inv[6] = float64(-a[0]*a[6]*a[15]) + float64(a[0]*a[7]*a[14]) + float64(a[4]*a[2]*a[15]) - float64(a[4]*a[3]*a[14]) - float64(a[12]*a[2]*a[7]) + float64(a[12]*a[3]*a[6])
+	inv[10] = float64(a[0]*a[5]*a[15]) - float64(a[0]*a[7]*a[13]) - float64(a[4]*a[1]*a[15]) + float64(a[4]*a[3]*a[13]) + float64(a[12]*a[1]*a[7]) - float64(a[12]*a[3]*a[5])
+	inv[14] = float64(-a[0]*a[5]*a[14]) + float64(a[0]*a[6]*a[13]) + float64(a[4]*a[1]*a[14]) - float64(a[4]*a[2]*a[13]) - float64(a[12]*a[1]*a[6]) + float64(a[12]*a[2]*a[5])
+	inv[3] = float64(-a[1]*a[6]*a[11]) + float64(a[1]*a[7]*a[10]) + float64(a[5]*a[2]*a[11]) - float64(a[5]*a[3]*a[10]) - float64(a[9]*a[2]*a[7]) + float64(a[9]*a[3]*a[6])
+	inv[7] = float64(a[0]*a[6]*a[11]) - float64(a[0]*a[7]*a[10]) - float64(a[4]*a[2]*a[11]) + float64(a[4]*a[3]*a[10]) + float64(a[8]*a[2]*a[7]) - float64(a[8]*a[3]*a[6])
+	inv[11] = float64(-a[0]*a[5]*a[11]) + float64(a[0]*a[7]*a[9]) + float64(a[4]*a[1]*a[11]) - float64(a[4]*a[3]*a[9]) - float64(a[8]*a[1]*a[7]) + float64(a[8]*a[3]*a[5])
+	inv[15] = float64(a[0]*a[5]*a[10]) - float64(a[0]*a[6]*a[9]) - float64(a[4]*a[1]*a[10]) + float64(a[4]*a[2]*a[9]) + float64(a[8]*a[1]*a[6]) - float64(a[8]*a[2]*a[5])
+	det := float64(a[0]*inv[0]) + float64(a[1]*inv[4]) + float64(a[2]*inv[8]) + float64(a[3]*inv[12])
 	if det == 0 || math.IsNaN(det) || math.IsInf(det, 0) {
 		return xform{}, false
 	}

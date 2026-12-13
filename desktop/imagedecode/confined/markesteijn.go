@@ -365,10 +365,10 @@ func (t *xtransTile) greens(x *xtransImage, top, left, mrow, mcol int) {
 			own := func(o hexOffset, k int) float32 { return x.channel(row+k*o.dy, col+k*o.dx, f) }
 			self := x.channel(row, col, f)
 			var est [4]float32
-			est[0] = 174*(g(hex[1], 1)+g(hex[0], 1)) - 46*(g(hex[1], 2)+g(hex[0], 2))
-			est[1] = 223*g(hex[3], 1) + 33*g(hex[2], 1) + 92*(self-own(hex[2], -1))
+			est[0] = float32(174*(g(hex[1], 1)+g(hex[0], 1))) - float32(46*(g(hex[1], 2)+g(hex[0], 2)))
+			est[1] = float32(223*g(hex[3], 1)) + float32(33*g(hex[2], 1)) + float32(92*(self-own(hex[2], -1)))
 			for k := range 2 {
-				est[2+k] = 164*g(hex[4+k], 1) + 92*g(hex[4+k], -2) + 33*(2*self-own(hex[4+k], 3)-own(hex[4+k], -3))
+				est[2+k] = float32(164*g(hex[4+k], 1)) + float32(92*g(hex[4+k], -2)) + float32(33*(2*self-own(hex[4+k], 3)-own(hex[4+k], -3)))
 			}
 			lo, hi := x.gmin[row*x.p.w+col], x.gmax[row*x.p.w+col]
 			for k := range 4 {
@@ -402,7 +402,7 @@ func (t *xtransTile) solitary(x *xtransImage, top, left, mrow, mcol int) {
 					colour[hh][d] = g + buf[p+hh] + buf[m+hh]
 					if d > 1 {
 						e := buf[p+1] - buf[m+1] - buf[p+hh] + buf[m+hh]
-						diff[d] += e*e + g*g
+						diff[d] += float32(e*e) + float32(g*g)
 					}
 					hh ^= 2
 				}
@@ -474,7 +474,7 @@ func (t *xtransTile) blocks(x *xtransImage, top, left, mrow, mcol int) {
 				pa, pb := t.at3(r+a.dy, c+a.dx, 0), t.at3(r+b.dy, c+b.dx, 0)
 				g0 := buf[t.at3(r, c, 1)]
 				if a.dx+b.dx != 0 || a.dy+b.dy != 0 {
-					g := 3*g0 - 2*buf[pa+1] - buf[pb+1]
+					g := float32(3*g0) - 2*buf[pa+1] - buf[pb+1]
 					for _, k := range []int{0, 2} {
 						buf[t.at3(r, c, k)] = clip1((g + 2*buf[pa+k] + buf[pb+k]) / 3)
 					}
@@ -509,7 +509,7 @@ func (t *xtransTile) homogeneity(mrow, mcol int) {
 				g := 2*t.lab[o] - t.lab[p] - t.lab[m]
 				a := 2*t.lab[o+1] - t.lab[p+1] - t.lab[m+1] + g*500/232
 				b := 2*t.lab[o+2] - t.lab[p+2] - t.lab[m+2] - g*500/580
-				t.drv[d][row*t.side+col] = g*g + a*a + b*b
+				t.drv[d][row*t.side+col] = float32(g*g) + float32(a*a) + float32(b*b)
 			}
 		}
 	}
@@ -552,7 +552,7 @@ var cielabTable = sync.OnceValue(func() []float32 {
 		if v > 0.008856 {
 			t[i] = float32(gomath.Cbrt(v))
 		} else {
-			t[i] = float32(7.787*v + 16.0/116)
+			t[i] = float32(float64(7.787*v) + 16.0/116)
 		}
 	}
 	return t
@@ -568,7 +568,7 @@ func (t *xtransTile) cielab(rgb, lab []float32) {
 	for k := range 3 {
 		f[k] = float64(table[int(min(max(xyz[k]/pcsWhite[k], 0), 1)*cielabSteps)])
 	}
-	lab[0] = float32(116*f[1] - 16)
+	lab[0] = float32(float64(116*f[1]) - 16)
 	lab[1] = float32(500 * (f[0] - f[1]))
 	lab[2] = float32(200 * (f[1] - f[2]))
 }

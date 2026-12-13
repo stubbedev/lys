@@ -68,7 +68,7 @@ func (s *usdScene) gprim(p *usdPrim, xf xform, bound string) error {
 			[]profilePoint{{r, -h / 2, 1, 0}, {r, h / 2, 1, 0}},
 			[]profilePoint{{r, h / 2, 0, 1}, {0, h / 2, 0, 1}})
 	case "Cone":
-		l := math.Sqrt(h*h + r*r)
+		l := math.Sqrt(float64(h*h) + float64(r*r))
 		return s.lathe(xf, col, mat,
 			[]profilePoint{{0, -h / 2, 0, -1}, {r, -h / 2, 0, -1}},
 			[]profilePoint{{r, -h / 2, h / l, r / l}, {0, h / 2, h / l, r / l}})
@@ -84,7 +84,7 @@ func hemisphere(r, z, dir float64) []profilePoint {
 	out := make([]profilePoint, rings+1)
 	for i := range out {
 		sin, cos := gomath.Sincos(math.Pi / 2 * float64(i) / float64(rings))
-		out[i] = profilePoint{r * cos, z + dir*r*sin, cos, dir * sin}
+		out[i] = profilePoint{r * cos, z + float64(dir*r*sin), cos, dir * sin}
 	}
 	if dir < 0 {
 		for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {

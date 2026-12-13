@@ -568,7 +568,7 @@ func decimal128(b []byte) float64 {
 	var mantissa float64
 	scale := 1.0
 	for i := range 7 {
-		mantissa += scale * float64(binary.LittleEndian.Uint16(b[2*i:]))
+		mantissa += float64(scale * float64(binary.LittleEndian.Uint16(b[2*i:])))
 		scale *= 65536
 	}
 	e := binary.LittleEndian.Uint16(b[14:])

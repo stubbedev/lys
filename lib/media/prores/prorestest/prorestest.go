@@ -273,7 +273,7 @@ func FDCT(px [64]float64) (out [64]float64) {
 			var sum float64
 			for y := range blockSize {
 				for x := range blockSize {
-					sum += px[y*blockSize+x] * basis(u, x) * basis(v, y)
+					sum += float64(px[y*blockSize+x] * basis(u, x) * basis(v, y))
 				}
 			}
 			out[v*blockSize+u] = sum
@@ -291,7 +291,7 @@ func IDCT(coef [64]float64) (out [64]float64) {
 			var sum float64
 			for v := range blockSize {
 				for u := range blockSize {
-					sum += coef[v*blockSize+u] * basis(u, x) * basis(v, y)
+					sum += float64(coef[v*blockSize+u] * basis(u, x) * basis(v, y))
 				}
 			}
 			out[y*blockSize+x] = sum

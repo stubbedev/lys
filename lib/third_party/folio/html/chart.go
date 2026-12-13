@@ -491,7 +491,7 @@ func (d *chartDraw) title() {
 	}
 	d.text(float64(d.w/2), d.y+chartTitlePx, d.c.title, "middle", chartTitlePx, "#404040")
 	lines := float64(strings.Count(d.c.title, "\n"))
-	room := chartTitlePx + lines*(chartTitlePx+2) + 8
+	room := chartTitlePx + float64(lines*(chartTitlePx+2)) + 8
 	d.y += room
 	d.ph -= room
 }
@@ -636,7 +636,7 @@ func (t axisTitles) inset(b chartBox) chartBox {
 // centred on the side of the plot frame it stands by, those on the left
 // and right turned to read upwards.
 func (d *chartDraw) axisTitles(t axisTitles, b, frame chartBox) {
-	midX, midY := frame.x+frame.w/2, frame.y+frame.h/2
+	midX, midY := frame.x+float64(frame.w/2), frame.y+float64(frame.h/2)
 	if t.left != "" {
 		d.turnedText(b.x+chartFontPx, midY, t.left)
 	}

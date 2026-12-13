@@ -200,8 +200,8 @@ func (s *modelSlot) DragMove(at widget.Point) {
 		return
 	}
 	s.v.setModelView(dochelper.ModelView{
-		Yaw:   r.at.Yaw - float64(at.X-r.from.X)*dragDegrees,
-		Pitch: r.at.Pitch + float64(at.Y-r.from.Y)*dragDegrees,
+		Yaw:   r.at.Yaw - float64(float64(at.X-r.from.X)*dragDegrees),
+		Pitch: r.at.Pitch + float64(float64(at.Y-r.from.Y)*dragDegrees),
 	})
 }
 

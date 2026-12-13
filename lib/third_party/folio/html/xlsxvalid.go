@@ -42,9 +42,9 @@ func drawDropDown(b *strings.Builder, w, h int) {
 	if side < 6 {
 		return
 	}
-	x, y := float64(w-side-1), float64(h-side)/2
+	x, y := float64(w-side-1), float64(float64(h-side)/2)
 	s := float64(side)
 	b.WriteString(`<rect x="` + f2(x) + `" y="` + f2(y) + `" width="` + f2(s) + `" height="` + f2(s) + `" fill="#f0f0f0" stroke="#a6a6a6" stroke-width="0.75"/>`)
-	cx, cy, r := x+s/2, y+s/2, s/4
-	b.WriteString(`<path d="M` + f2(cx-r) + " " + f2(cy-r/2) + "L" + f2(cx+r) + " " + f2(cy-r/2) + "L" + f2(cx) + " " + f2(cy+r/2) + `Z" fill="#404040"/>`)
+	cx, cy, r := x+float64(s/2), y+float64(s/2), float64(s/4)
+	b.WriteString(`<path d="M` + f2(cx-r) + " " + f2(cy-float64(r/2)) + "L" + f2(cx+r) + " " + f2(cy-float64(r/2)) + "L" + f2(cx) + " " + f2(cy+float64(r/2)) + `Z" fill="#404040"/>`)
 }

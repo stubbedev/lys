@@ -202,20 +202,20 @@ type affine [6]float64
 var identityAffine = affine{1, 0, 0, 1, 0, 0}
 
 func (m affine) apply(x, y float64) (float64, float64) {
-	return m[0]*x + m[2]*y + m[4], m[1]*x + m[3]*y + m[5]
+	return float64(m[0]*x) + float64(m[2]*y) + m[4], float64(m[1]*x) + float64(m[3]*y) + m[5]
 }
 
 // vector is m applied to the direction (x, y), its move left out.
 func (m affine) vector(x, y float64) (float64, float64) {
-	return m[0]*x + m[2]*y, m[1]*x + m[3]*y
+	return float64(m[0]*x) + float64(m[2]*y), float64(m[1]*x) + float64(m[3]*y)
 }
 
 // mul is m after n.
 func (m affine) mul(n affine) affine {
 	return affine{
-		m[0]*n[0] + m[2]*n[1], m[1]*n[0] + m[3]*n[1],
-		m[0]*n[2] + m[2]*n[3], m[1]*n[2] + m[3]*n[3],
-		m[0]*n[4] + m[2]*n[5] + m[4], m[1]*n[4] + m[3]*n[5] + m[5],
+		float64(m[0]*n[0]) + float64(m[2]*n[1]), float64(m[1]*n[0]) + float64(m[3]*n[1]),
+		float64(m[0]*n[2]) + float64(m[2]*n[3]), float64(m[1]*n[2]) + float64(m[3]*n[3]),
+		float64(m[0]*n[4]) + float64(m[2]*n[5]) + m[4], float64(m[1]*n[4]) + float64(m[3]*n[5]) + m[5],
 	}
 }
 
@@ -231,7 +231,7 @@ func frameAffine(r Rect) affine {
 		flip = affine{-1, 0, 0, 1, 0, 0}
 	}
 	toCentre := affine{1, 0, 0, 1, -w / 2, -h / 2}
-	place := affine{1, 0, 0, 1, float64(r.X) + w/2, float64(r.Y) + h/2}
+	place := affine{1, 0, 0, 1, float64(r.X) + float64(w/2), float64(r.Y) + float64(h/2)}
 	return place.mul(turn).mul(flip).mul(toCentre)
 }
 
@@ -257,7 +257,7 @@ func groupAffine(r, natural Rect) affine {
 // mirrors. A side m skews stays as long as it lies, square to the one
 // across.
 func (m affine) place(f Rect) Rect {
-	cx, cy := m.apply(float64(f.X+f.W/2), float64(f.Y+f.H/2))
+	cx, cy := m.apply(float64(f.X+float32(f.W/2)), float64(f.Y+float32(f.H/2)))
 	sin, cos := gomath.Sincos(float64(f.Angle) * math.Pi / 180)
 	across := 1.0
 	if f.FlipH {
@@ -265,13 +265,13 @@ func (m affine) place(f Rect) Rect {
 	}
 	ux, uy := m.vector(across*cos, across*sin)
 	vx, vy := m.vector(-sin, cos)
-	f.FlipH = f.FlipH != (m[0]*m[3]-m[1]*m[2] < 0)
+	f.FlipH = f.FlipH != (float64(m[0]*m[3])-float64(m[1]*m[2]) < 0)
 	if f.FlipH {
 		ux, uy = -ux, -uy
 	}
 	f.Angle = float32(math.Mod(gomath.Atan2(uy, ux)*180/math.Pi+360, 360))
-	f.W, f.H = f.W*float32(math.Sqrt(ux*ux+uy*uy)), f.H*float32(math.Sqrt(vx*vx+vy*vy))
-	f.X, f.Y = float32(cx)-f.W/2, float32(cy)-f.H/2
+	f.W, f.H = f.W*float32(math.Sqrt(float64(ux*ux)+float64(uy*uy))), f.H*float32(math.Sqrt(float64(vx*vx)+float64(vy*vy)))
+	f.X, f.Y = float32(cx)-float32(f.W/2), float32(cy)-float32(f.H/2)
 	return f
 }
 

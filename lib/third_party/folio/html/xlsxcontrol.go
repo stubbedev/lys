@@ -337,9 +337,9 @@ func (k xlsxControl) svg() string {
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + f2(w) + `" height="` + f2(h) + `" viewBox="0 0 ` + f2(w) + " " + f2(h) +
 		`" font-family="Calibri, sans-serif" font-size="12">`)
 	label := func(x float64) {
-		b.WriteString(`<text x="` + f2(x) + `" y="` + f2(h/2+4) + `" fill="#000000">` + k.label.tspans() + `</text>`)
+		b.WriteString(`<text x="` + f2(x) + `" y="` + f2(float64(h/2)+4) + `" fill="#000000">` + k.label.tspans() + `</text>`)
 	}
-	mid := h / 2
+	mid := float64(h / 2)
 	item := func(i int) string {
 		if i >= 1 && i <= len(k.items) {
 			return k.items[i-1]
@@ -391,7 +391,7 @@ func (k xlsxControl) svg() string {
 	case "Spin", "Scroll":
 		b.WriteString(`<rect x="0.5" y="0.5" width="` + f2(w-1) + `" height="` + f2(h-1) + `" fill="#f0f0f0" stroke="#a6a6a6"/>`)
 		if k.kind == "Spin" || h > w {
-			b.WriteString(`<path d="M` + f2(w/2-4) + ` 9L` + f2(w/2+4) + ` 9L` + f2(w/2) + ` 4Z" fill="#404040"/><path d="M` + f2(w/2-4) + " " + f2(h-9) + `L` + f2(w/2+4) + " " + f2(h-9) + `L` + f2(w/2) + " " + f2(h-4) + `Z" fill="#404040"/>`)
+			b.WriteString(`<path d="M` + f2(float64(w/2)-4) + ` 9L` + f2(float64(w/2)+4) + ` 9L` + f2(w/2) + ` 4Z" fill="#404040"/><path d="M` + f2(float64(w/2)-4) + " " + f2(h-9) + `L` + f2(float64(w/2)+4) + " " + f2(h-9) + `L` + f2(w/2) + " " + f2(h-4) + `Z" fill="#404040"/>`)
 		} else {
 			b.WriteString(`<path d="M9 ` + f2(mid-4) + `L9 ` + f2(mid+4) + `L4 ` + f2(mid) + `Z" fill="#404040"/><path d="M` + f2(w-9) + " " + f2(mid-4) + `L` + f2(w-9) + " " + f2(mid+4) + `L` + f2(w-4) + " " + f2(mid) + `Z" fill="#404040"/>`)
 		}

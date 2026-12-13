@@ -246,7 +246,7 @@ func alongLine(line [][2]float64) func(u float64) (float64, float64) {
 	}
 	total := lengths[len(lengths)-1]
 	return func(u float64) (float64, float64) {
-		at := math.Max(0, math.Min(1, u)) * total
+		at := float64(math.Max(0, math.Min(1, u)) * total)
 		i := max(1, sort.SearchFloat64s(lengths, at))
 		if i >= len(line) || total == 0 {
 			p := line[len(line)-1]

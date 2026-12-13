@@ -254,7 +254,7 @@ func (s *xlsxSparkline) draw(b *strings.Builder, w, h int) {
 	}
 	y := func(v float64) float64 {
 		if hi <= lo {
-			return top + height/2
+			return top + float64(height/2)
 		}
 		v = math.Max(lo, math.Min(hi, v))
 		return top + float64(height*(hi-v)/(hi-lo))
@@ -279,7 +279,7 @@ func (s *xlsxSparkline) draw(b *strings.Builder, w, h int) {
 	if s.g.kind == "line" {
 		x := func(i int) float64 {
 			if n == 1 {
-				return left + width/2
+				return left + float64(width/2)
 			}
 			return left + float64(width*float64(i)/float64(n-1))
 		}
@@ -339,7 +339,7 @@ func (s *xlsxSparkline) draw(b *strings.Builder, w, h int) {
 			y0 = y1 - 1
 		}
 		col := colorOf(i, s.vals[i])
-		b.WriteString(`<rect x="` + f2(left+float64(slot*float64(i))+(slot-bw)/2) + `" y="` + f2(y0) + `" width="` + f2(bw) + `" height="` + f2(y1-y0) + `" fill="` + col + `"/>`)
+		b.WriteString(`<rect x="` + f2(left+float64(slot*float64(i))+float64((slot-bw)/2)) + `" y="` + f2(y0) + `" width="` + f2(bw) + `" height="` + f2(y1-y0) + `" fill="` + col + `"/>`)
 	}
 	s.axisLine(b, w, y, lo, hi)
 }

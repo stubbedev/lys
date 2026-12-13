@@ -210,7 +210,7 @@ func (p *usdPrim) xformOp(op string) (xform, error) {
 		return scaling(vec3{v[0], v[1], v[2]}), nil
 	case "orient":
 		q := vec3{v[1], v[2], v[3]}
-		l := q.dot(q) + v[0]*v[0]
+		l := q.dot(q) + float64(v[0]*v[0])
 		if l == 0 {
 			return identity, nil
 		}

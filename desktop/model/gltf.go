@@ -332,7 +332,7 @@ func (n gltfNode) local() xform {
 	}
 	if q := n.Rotation; q != nil {
 		v := vec3{q[0], q[1], q[2]}
-		l := math.Sqrt(v.dot(v) + q[3]*q[3])
+		l := math.Sqrt(v.dot(v) + float64(q[3]*q[3]))
 		if l > 0 {
 			xf = xf.mul(rotation(q[0]/l, q[1]/l, q[2]/l, q[3]/l))
 		}

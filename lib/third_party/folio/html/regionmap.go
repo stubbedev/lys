@@ -101,7 +101,7 @@ func project(lat, lon float64, miller bool) (float64, float64) {
 	if miller {
 		return lon, float64(1.25*gomath.Log(gomath.Tan(math.Pi/4+float64(0.4*phi)))) * 180 / math.Pi
 	}
-	return lon, gomath.Log(gomath.Tan(math.Pi/4+phi/2)) * 180 / math.Pi
+	return lon, gomath.Log(gomath.Tan(math.Pi/4+float64(phi/2))) * 180 / math.Pi
 }
 
 // regionMap draws a region map (a choropleth) from its data and the
@@ -157,7 +157,7 @@ func (d *chartDraw) regionMap(s chartexSeries) bool {
 		d.pw -= 60
 	}
 	k := math.Min(d.pw/math.Max(x1-x0, 1e-9), d.ph/math.Max(y1-y0, 1e-9))
-	ox, oy := d.x+(d.pw-float64((x1-x0)*k))/2, d.y+(d.ph-float64((y1-y0)*k))/2
+	ox, oy := d.x+float64((d.pw-float64((x1-x0)*k))/2), d.y+float64((d.ph-float64((y1-y0)*k))/2)
 	for i, e := range entities {
 		fill, stroke := "#f2f2f2", "#bfbfbf"
 		if !math.IsNaN(values[i]) {
@@ -183,7 +183,7 @@ func (d *chartDraw) regionMap(s chartexSeries) bool {
 		d.b.WriteString(`<path d="` + path.String() + `" fill="` + fill + `" fill-rule="evenodd" stroke="` + stroke + `" stroke-width="0.75"/>`)
 	}
 	if d.c.legend != "" && !math.IsInf(lo, 0) {
-		lx, top, h := d.x+d.pw+16, d.y+d.ph/4, d.ph/2
+		lx, top, h := d.x+d.pw+16, d.y+float64(d.ph/4), float64(d.ph/2)
 		d.b.WriteString(`<defs><linearGradient id="regionScale" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="` + scale(0) +
 			`"/><stop offset="0.5" stop-color="` + scale(0.5) + `"/><stop offset="1" stop-color="` + scale(1) + `"/></linearGradient></defs>`)
 		d.rect(lx, top, 12, h, "url(#regionScale)", 1)

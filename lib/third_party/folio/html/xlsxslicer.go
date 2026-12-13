@@ -214,14 +214,14 @@ func (s xlsxSlicer) svg(th ooxmlTheme, box xlsxBox) string {
 		top = captionH
 	}
 	cols := float64(s.columns)
-	bw := (w - 2*pad - gap*(cols-1)) / cols
+	bw := (w - 2*pad - float64(gap*(cols-1))) / cols
 	if bw <= 0 {
 		b.WriteString("</svg>")
 		return b.String()
 	}
 	for i, it := range s.items[s.start:] {
-		x := pad + float64(i%s.columns)*(bw+gap)
-		y := top + float64(i/s.columns)*(s.rowHeight+gap)
+		x := pad + float64(float64(i%s.columns)*(bw+gap))
+		y := top + float64(float64(i/s.columns)*(s.rowHeight+gap))
 		if y+s.rowHeight > h-pad {
 			break
 		}
@@ -234,7 +234,7 @@ func (s xlsxSlicer) svg(th ooxmlTheme, box xlsxBox) string {
 		}
 		b.WriteString(`<svg x="` + f2(x) + `" y="` + f2(y) + `" width="` + f2(bw) + `" height="` + f2(s.rowHeight) + `">` +
 			`<rect x="0.5" y="0.5" width="` + f2(bw-1) + `" height="` + f2(s.rowHeight-1) + `" rx="2" fill="` + fill + `" stroke="` + line + `"/>` +
-			`<text x="6" y="` + f2(s.rowHeight/2+5) + `" fill="` + text + `">` + esc(it.name) + `</text></svg>`)
+			`<text x="6" y="` + f2(float64(s.rowHeight/2)+5) + `" fill="` + text + `">` + esc(it.name) + `</text></svg>`)
 	}
 	b.WriteString("</svg>")
 	return b.String()

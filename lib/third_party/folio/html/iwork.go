@@ -131,7 +131,7 @@ func iworkCharCSS(s iwa.CharStyle) string {
 	return xmlAttr(strings.Join(css, ";"))
 }
 
-func iworkByte(v float32) int { return int(v*255 + 0.5) }
+func iworkByte(v float32) int { return int(float32(v*255) + 0.5) }
 
 // iworkPages lays out a Pages document's body on its page.
 func iworkPages(d *iwa.Document) (*Document, error) {
@@ -214,7 +214,7 @@ func iworkWorksheet(t iwa.Table, styles *iworkStyles) string {
 	}
 	for row, h := range t.RowHeights {
 		if h > 0 {
-			g.row(row, gridRow{twips: int(float64(h)*20 + 0.5), sized: true})
+			g.row(row, gridRow{twips: int(float64(float64(h)*20) + 0.5), sized: true})
 		}
 	}
 	for _, c := range t.Cells {
@@ -473,7 +473,7 @@ func iworkShapeSVG(s iwa.Shape) (string, [4]float64) {
 	}
 	turn := dmlTurn{rot: float64(s.Frame.Angle), flipH: s.Frame.FlipH}
 	dx, dy, bw, bh := turn.bounds(w, h)
-	box := [4]float64{dx - width/2, dy - width/2, bw + width, bh + width}
+	box := [4]float64{dx - float64(width/2), dy - float64(width/2), bw + width, bh + width}
 	var b strings.Builder
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + f2(box[2]) + `" height="` + f2(box[3]) + `" viewBox="` + f2(box[0]) + " " + f2(box[1]) + " " + f2(box[2]) + " " + f2(box[3]) + `">` + turn.group(w, h))
 	for _, p := range paths {
@@ -510,7 +510,7 @@ func iworkRegular(n int, inner, w, h float64) []geomPath {
 		} else {
 			d.WriteString("L")
 		}
-		d.WriteString(f2(w/2+w/2*r*sin) + " " + f2(h/2-h/2*r*cos))
+		d.WriteString(f2(float64(w/2)+float64(w/2*r*sin)) + " " + f2(float64(h/2)-float64(h/2*r*cos)))
 	}
 	d.WriteString("Z")
 	return []geomPath{{d: d.String(), filled: true, stroke: true}}
