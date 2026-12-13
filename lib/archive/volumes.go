@@ -9,8 +9,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
+	"strings"
 )
 
 // An archive split into volumes: "name.001", "name.002"… are its
@@ -19,10 +19,48 @@ import (
 // counted from its own start. Opening any volume opens them all.
 const maxVolumes = 999
 
-var (
-	numberedPart = regexp.MustCompile(`^(.+)\.(\d{3})$`)
-	zipPart      = regexp.MustCompile(`^(.+)\.(?:z(\d{2})|zip)$`)
-)
+// numberedStem is the name base is a numbered volume of, "name" for
+// "name.001"; false for a base that numbers none.
+func numberedStem(base string) (string, bool) {
+	stem, n, ok := splitExtension(base)
+	return stem, ok && len(n) == 3 && allDigits(n)
+}
+
+// zipStem is the name base is a part of a zip of: "name" for "name.z01",
+// a split part, or for "name.zip", which may end a split one; false for
+// a base that is neither.
+func zipStem(base string) (stem string, split, ok bool) {
+	stem, ext, ok := splitExtension(base)
+	switch {
+	case !ok:
+		return "", false, false
+	case ext == "zip":
+		return stem, false, true
+	case len(ext) == 3 && ext[0] == 'z' && allDigits(ext[1:]):
+		return stem, true, true
+	}
+	return "", false, false
+}
+
+// splitExtension splits base at its last dot into a stem that is not
+// empty and the extension; false without either.
+func splitExtension(base string) (stem, ext string, ok bool) {
+	i := strings.LastIndexByte(base, '.')
+	if i <= 0 {
+		return "", "", false
+	}
+	return base[:i], base[i+1:], true
+}
+
+// allDigits reports a string of ASCII digits alone, true for "".
+func allDigits(s string) bool {
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
 
 // volumeSet is what an archive is read from: one file, or its volumes
 // put together, and the name it goes by.
@@ -45,12 +83,12 @@ func (s *volumeSet) close() error {
 // is one of.
 func openSource(path string) (_ *volumeSet, err error) {
 	base := filepath.Base(path)
-	if m := numberedPart.FindStringSubmatch(base); m != nil {
-		return openNumbered(filepath.Join(filepath.Dir(path), m[1]))
+	if stem, ok := numberedStem(base); ok {
+		return openNumbered(filepath.Join(filepath.Dir(path), stem))
 	}
-	m := zipPart.FindStringSubmatch(base)
-	if m != nil && m[2] != "" {
-		return openSplitZip(filepath.Join(filepath.Dir(path), m[1]))
+	zip, split, isZip := zipStem(base)
+	if isZip && split {
+		return openSplitZip(filepath.Join(filepath.Dir(path), zip))
 	}
 	f, err := openVolume(path)
 	if err != nil {
@@ -60,12 +98,12 @@ func openSource(path string) (_ *volumeSet, err error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("archive: reading %s: %w", path, err), f.Close())
 	}
-	if m != nil {
+	if isZip {
 		if e, err := readEOCD(f, info.Size()); err == nil && e.disks > 0 {
 			if err := f.Close(); err != nil {
 				return nil, fmt.Errorf("archive: closing %s: %w", path, err)
 			}
-			return openSplitZip(filepath.Join(filepath.Dir(path), m[1]))
+			return openSplitZip(filepath.Join(filepath.Dir(path), zip))
 		}
 	}
 	return &volumeSet{r: f, size: info.Size(), files: []*os.File{f}, name: base}, nil

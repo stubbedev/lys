@@ -13,8 +13,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -123,37 +123,58 @@ func (v *rarVolumes) close() {
 	}
 }
 
-// partName matches a volume's name: its stem, the digits of its
-// number, and the extension.
-var partName = regexp.MustCompile(`^(.*\.part)(\d+)(\.rar)$`)
+// partName splits a volume's name, "name.part07.rar", into the stem up
+// to its number ("name.part") and the digits of the number; false for a
+// name that numbers no part.
+func partName(base string) (stem, digits string, ok bool) {
+	rest, ok := strings.CutSuffix(base, ".rar")
+	if !ok {
+		return "", "", false
+	}
+	i := len(rest)
+	for i > 0 && rest[i-1] >= '0' && rest[i-1] <= '9' {
+		i--
+	}
+	if i == len(rest) || !strings.HasSuffix(rest[:i], ".part") {
+		return "", "", false
+	}
+	return rest[:i], rest[i:], true
+}
 
 // volumePaths are the paths of the volumes of the archive at path, the
 // first first, as far as rarMaxVolumes: its own alone when its name
 // numbers no part.
 func volumePaths(path string) []string {
-	m := partName.FindStringSubmatch(filepath.Base(path))
-	if m == nil {
+	stem, digits, ok := partName(filepath.Base(path))
+	if !ok {
 		return oldVolumePaths(path)
 	}
 	paths := make([]string, rarMaxVolumes)
 	for i := range paths {
-		paths[i] = filepath.Join(filepath.Dir(path), fmt.Sprintf("%s%0*d%s", m[1], len(m[2]), i+1, m[3]))
+		paths[i] = filepath.Join(filepath.Dir(path), fmt.Sprintf("%s%0*d.rar", stem, len(digits), i+1))
 	}
 	return paths
 }
 
-// oldName matches a volume's name in RAR's old numbering: name.rar,
-// then name.r00 to name.r99, then name.s00 on.
-var oldName = regexp.MustCompile(`^(.*)\.(rar|[r-z]\d\d)$`)
+// oldName is the stem of a volume's name in RAR's old numbering:
+// name.rar, then name.r00 to name.r99, then name.s00 on; false for a
+// name in none.
+func oldName(base string) (string, bool) {
+	stem, ext, found := strings.CutLast(base, ".")
+	if found && (ext == "rar" || len(ext) == 3 && ext[0] >= 'r' && ext[0] <= 'z' && allDigits(ext[1:])) {
+		return stem, true
+	}
+	return "", false
+}
 
 // oldVolumePaths are the volumes of path in the old numbering, path
 // alone when it is named in none.
 func oldVolumePaths(path string) []string {
-	m := oldName.FindStringSubmatch(filepath.Base(path))
-	if m == nil {
+	name, ok := oldName(filepath.Base(path))
+	if !ok {
 		return []string{path}
 	}
-	stem := filepath.Join(filepath.Dir(path), m[1])
+	stem := filepath.Join(filepath.Dir(path), name)
 	paths := []string{stem + ".rar"}
 	for c := 'r'; c <= 'z'; c++ {
 		for i := range 100 {

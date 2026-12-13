@@ -26,7 +26,7 @@ import (
 )
 
 // stamp is when every entry the tests write was modified.
-var stamp = time.Date(2026, time.March, 14, 9, 26, 0, 0, time.UTC)
+func stamp() time.Time { return time.Date(2026, time.March, 14, 9, 26, 0, 0, time.UTC) }
 
 // longSum is the SHA-256 of long.txt, the 37000 bytes of words the
 // fixtures made by 7-Zip compress.
@@ -49,19 +49,19 @@ type tarEntry struct {
 }
 
 func file(name, body string) tarEntry {
-	return tarEntry{h: tar.Header{Name: name, Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(body)), ModTime: stamp}, body: body}
+	return tarEntry{h: tar.Header{Name: name, Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(body)), ModTime: stamp()}, body: body}
 }
 
 func folder(name string) tarEntry {
-	return tarEntry{h: tar.Header{Name: name, Typeflag: tar.TypeDir, Mode: 0o755, ModTime: stamp}}
+	return tarEntry{h: tar.Header{Name: name, Typeflag: tar.TypeDir, Mode: 0o755, ModTime: stamp()}}
 }
 
 func symlink(name, target string) tarEntry {
-	return tarEntry{h: tar.Header{Name: name, Typeflag: tar.TypeSymlink, Linkname: target, Mode: 0o777, ModTime: stamp}}
+	return tarEntry{h: tar.Header{Name: name, Typeflag: tar.TypeSymlink, Linkname: target, Mode: 0o777, ModTime: stamp()}}
 }
 
 func hardlink(name, target string) tarEntry {
-	return tarEntry{h: tar.Header{Name: name, Typeflag: tar.TypeLink, Linkname: target, Mode: 0o644, ModTime: stamp}}
+	return tarEntry{h: tar.Header{Name: name, Typeflag: tar.TypeLink, Linkname: target, Mode: 0o644, ModTime: stamp()}}
 }
 
 func tarOf(t *testing.T, entries ...tarEntry) []byte {
@@ -128,7 +128,7 @@ func zipOf(t *testing.T, entries ...zipEntry) []byte {
 	for _, e := range entries {
 		h := e.h
 		if h.Modified.IsZero() {
-			h.Modified = stamp
+			h.Modified = stamp()
 		}
 		var w io.Writer
 		var err error
@@ -296,14 +296,16 @@ func sample() []tarEntry {
 	}
 }
 
-var sampleTree = map[string]string{
-	"top":           "dir -rwxr-xr-x",
-	"top/a.txt":     "-rw-r--r-- alpha\n",
-	"top/sub":       "dir -rwxr-xr-x",
-	"top/sub/b.txt": "-rw-r--r-- " + strings.Repeat("bravo ", 1000),
-	"top/empty":     "-rw-r--r-- ",
-	"top/link":      "link sub/b.txt",
-	"top/hard":      "-rw-r--r-- alpha\n",
+func sampleTree() map[string]string {
+	return map[string]string{
+		"top":           "dir -rwxr-xr-x",
+		"top/a.txt":     "-rw-r--r-- alpha\n",
+		"top/sub":       "dir -rwxr-xr-x",
+		"top/sub/b.txt": "-rw-r--r-- " + strings.Repeat("bravo ", 1000),
+		"top/empty":     "-rw-r--r-- ",
+		"top/link":      "link sub/b.txt",
+		"top/hard":      "-rw-r--r-- alpha\n",
+	}
 }
 
 func TestExtractWritesEveryTarCodecsTree(t *testing.T) {
@@ -315,20 +317,20 @@ func TestExtractWritesEveryTarCodecsTree(t *testing.T) {
 				body = compressed(t, c, data)
 			}
 			dir := extractAll(t, put(t, "sample."+Kind{Format: Tar, Codec: c}.String(), body))
-			sameTree(t, treeOf(t, dir), sampleTree)
+			sameTree(t, treeOf(t, dir), sampleTree())
 			info, err := os.Lstat(filepath.Join(dir, "top/sub/b.txt"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !info.ModTime().Equal(stamp) {
-				t.Errorf("modified %v, want %v", info.ModTime(), stamp)
+			if !info.ModTime().Equal(stamp()) {
+				t.Errorf("modified %v, want %v", info.ModTime(), stamp())
 			}
 			link, err := os.Lstat(filepath.Join(dir, "top/link"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !link.ModTime().Equal(stamp) {
-				t.Errorf("the link modified %v, want %v", link.ModTime(), stamp)
+			if !link.ModTime().Equal(stamp()) {
+				t.Errorf("the link modified %v, want %v", link.ModTime(), stamp())
 			}
 		})
 	}
@@ -814,7 +816,7 @@ func TestExtractWritesASevenZipArchive(t *testing.T) {
 		t.Errorf("extracted %v", got)
 	}
 	info, err := os.Stat(filepath.Join(dir, "words.txt"))
-	if err != nil || !info.ModTime().Equal(stamp) {
+	if err != nil || !info.ModTime().Equal(stamp()) {
 		t.Errorf("words.txt: %v, %v", info, err)
 	}
 }
@@ -900,12 +902,14 @@ func flip(data []byte, i int) []byte {
 
 // tier2Tree is the tree the cpio, ar and ISO 9660 fixtures hold, as
 // cpio, ar and xorriso stored it.
-var tier2Tree = map[string]string{
-	"sub":           "dir -rwxr-xr-x",
-	"sub/hello.txt": "-rw-r--r-- hello, tier two\n",
-	"top.txt":       "-rw-r--r-- top\n",
-	"hard.txt":      "-rw-r--r-- top\n",
-	"link":          "link sub/hello.txt",
+func tier2Tree() map[string]string {
+	return map[string]string{
+		"sub":           "dir -rwxr-xr-x",
+		"sub/hello.txt": "-rw-r--r-- hello, tier two\n",
+		"top.txt":       "-rw-r--r-- top\n",
+		"hard.txt":      "-rw-r--r-- top\n",
+		"link":          "link sub/hello.txt",
+	}
 }
 
 func TestExtractReadsEveryCpioFormat(t *testing.T) {
@@ -919,7 +923,7 @@ func TestExtractReadsEveryCpioFormat(t *testing.T) {
 				t.Errorf("%v, want cpio", a.Kind())
 			}
 			_ = a.Close()
-			sameTree(t, treeOf(t, extractAll(t, filepath.Join("testdata", name))), tier2Tree)
+			sameTree(t, treeOf(t, extractAll(t, filepath.Join("testdata", name))), tier2Tree())
 		})
 	}
 }
@@ -938,7 +942,7 @@ func TestACpioArchiveCompressedIsOneToo(t *testing.T) {
 		t.Errorf("%v, want cpio.gz", a.Kind())
 	}
 	_ = a.Close()
-	sameTree(t, treeOf(t, extractAll(t, path)), tier2Tree)
+	sameTree(t, treeOf(t, extractAll(t, path)), tier2Tree())
 }
 
 func TestADamagedCpioArchiveFails(t *testing.T) {
@@ -963,7 +967,7 @@ func arOf(mode, body string) []byte {
 	if len(d)%2 == 1 {
 		d = append(d, '\n')
 	}
-	h := fmt.Sprintf("%-16s%-12d%-6d%-6d%-8s%-10d`\n", "member.txt/", stamp.Unix(), 0, 0, mode, len(body))
+	h := fmt.Sprintf("%-16s%-12d%-6d%-6d%-8s%-10d`\n", "member.txt/", stamp().Unix(), 0, 0, mode, len(body))
 	return append(append([]byte(arMagic), h...), d...)
 }
 
@@ -1039,9 +1043,9 @@ func TestExtractReadsISO9660Images(t *testing.T) {
 		}
 		_ = a.Close()
 		dir := extractAll(t, path)
-		sameTree(t, treeOf(t, dir), tier2Tree)
+		sameTree(t, treeOf(t, dir), tier2Tree())
 		info, err := os.Stat(filepath.Join(dir, "top.txt"))
-		if err != nil || !info.ModTime().Equal(stamp) {
+		if err != nil || !info.ModTime().Equal(stamp()) {
 			t.Errorf("top.txt: %v, %v", info, err)
 		}
 	})
@@ -1479,5 +1483,54 @@ func TestASplitZipOpensFromAnyOfItsDisks(t *testing.T) {
 	}
 	if _, err := extract(t, filepath.Join(missing, "split.zip"), 1<<40, DefaultLimits); !errors.Is(err, ErrMissingVolume) || !strings.Contains(err.Error(), "split.z01") {
 		t.Errorf("a disk missing: %v, want ErrMissingVolume naming split.z01", err)
+	}
+}
+
+func TestArchiveTypesAreSortedAndOneEach(t *testing.T) {
+	for i := 1; i < len(archiveTypes); i++ {
+		if archiveTypes[i-1].name >= archiveTypes[i].name {
+			t.Fatalf("%q sorts at or after %q", archiveTypes[i-1].name, archiveTypes[i].name)
+		}
+	}
+	for _, e := range archiveTypes {
+		if got, ok := KindOfType(e.name); !ok || got != e.kind {
+			t.Errorf("KindOfType(%q) = %v, %v; want %v", e.name, got, ok, e.kind)
+		}
+		if OpensAsArchive(e.name) == e.ownApp {
+			t.Errorf("OpensAsArchive(%q) = %v, want %v", e.name, !e.ownApp, !e.ownApp)
+		}
+	}
+	if _, ok := KindOfType("text/plain"); ok {
+		t.Error("text/plain names an archive kind")
+	}
+	if OpensAsArchive("text/plain") {
+		t.Error("text/plain opens as an archive")
+	}
+}
+
+func TestVolumeNamesParseAsTheirNumberingSays(t *testing.T) {
+	for base, want := range map[string]string{"a.001": "a", "a.b.999": "a.b", "a.01": "", "a.0011": "", ".001": "", "a.0x1": ""} {
+		if got, ok := numberedStem(base); ok != (want != "") || got != want && ok {
+			t.Errorf("numberedStem(%q) = %q, %v; want %q", base, got, ok, want)
+		}
+	}
+	for base, want := range map[string][2]string{"a.z01": {"a", "split"}, "a.zip": {"a", "whole"}, "a.z1": {}, "a.Zip": {}, ".zip": {}, "a.z0x": {}} {
+		got, split, ok := zipStem(base)
+		kind := map[bool]string{true: "split", false: "whole"}[split]
+		if ok != (want[0] != "") || ok && (got != want[0] || kind != want[1]) {
+			t.Errorf("zipStem(%q) = %q, %v, %v; want %v", base, got, split, ok, want)
+		}
+	}
+	for base, want := range map[string][2]string{"a.part1.rar": {"a.part", "1"}, "a.part1.part07.rar": {"a.part1.part", "07"}, "a.part.rar": {}, "a1.rar": {}, "a.part1.zip": {}} {
+		stem, digits, ok := partName(base)
+		if ok != (want[0] != "") || ok && (stem != want[0] || digits != want[1]) {
+			t.Errorf("partName(%q) = %q, %q, %v; want %v", base, stem, digits, ok, want)
+		}
+	}
+	for base, want := range map[string]string{"a.rar": "a", "a.r00": "a", "a.z99": "a", ".rar": "", "a.q00": "-", "a.r0": "-", "a.r0x": "-"} {
+		got, ok := oldName(base)
+		if ok != (want != "-") || ok && got != want {
+			t.Errorf("oldName(%q) = %q, %v; want %q", base, got, ok, want)
+		}
 	}
 }

@@ -33,22 +33,20 @@ var (
 	rar29LBits    = [28]uint{0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5}
 	rar29SDDecode = [8]uint64{0, 4, 8, 16, 32, 64, 128, 192}
 	rar29SDBits   = [8]uint{2, 2, 3, 4, 5, 6, 6, 6}
-	rar29DDecode  [rar29DC]uint64
-	rar29DBits    [rar29DC]uint
-)
-
-func init() {
-	counts := []int{4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 14, 0, 12}
-	var dist uint64
-	slot := 0
-	for bits, n := range counts {
-		for range n {
-			rar29DDecode[slot], rar29DBits[slot] = dist, uint(bits)
-			dist += 1 << bits
-			slot++
-		}
+	// rar29DDecode and rar29DBits are each distance slot's base and extra
+	// bits: slots of 0 bits 4 times, of 1 to 15 bits twice each, of 16 bits
+	// 14 times and of 18 bits 12 times, each base the last plus its span.
+	rar29DDecode = [rar29DC]uint64{
+		0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768,
+		1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384, 24576, 32768, 49152, 65536, 98304, 131072, 196608,
+		262144, 327680, 393216, 458752, 524288, 589824, 655360, 720896, 786432, 851968, 917504, 983040,
+		1048576, 1310720, 1572864, 1835008, 2097152, 2359296, 2621440, 2883584, 3145728, 3407872, 3670016, 3932160,
 	}
-}
+	rar29DBits = [rar29DC]uint{
+		0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15,
+		16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18,
+	}
+)
 
 // The standard filters, by the length and CRC32 of their VM code.
 type rar29Filter uint8
@@ -62,9 +60,29 @@ const (
 	rar29Audio
 )
 
-var rar29Standard = map[[2]uint32]rar29Filter{
-	{53, 0xad576887}: rar29E8, {57, 0x3cd7e57e}: rar29E8E9, {120, 0x3769893f}: rar29Itanium,
-	{29, 0x0e06077d}: rar29Delta, {149, 0x1c2c5dc8}: rar29RGB, {216, 0xbc85e701}: rar29Audio,
+// rar29Standard are the standard filters by the length and CRC32 of
+// their VM code.
+var rar29Standard = [...]struct {
+	size, crc uint32
+	filter    rar29Filter
+}{
+	{53, 0xad576887, rar29E8},
+	{57, 0x3cd7e57e, rar29E8E9},
+	{120, 0x3769893f, rar29Itanium},
+	{29, 0x0e06077d, rar29Delta},
+	{149, 0x1c2c5dc8, rar29RGB},
+	{216, 0xbc85e701, rar29Audio},
+}
+
+// rar29StandardFilter is the standard filter whose VM code is size bytes
+// with the CRC32 crc; false for code of its own.
+func rar29StandardFilter(size, crc uint32) (rar29Filter, bool) {
+	for _, f := range rar29Standard {
+		if f.size == size && f.crc == crc {
+			return f.filter, true
+		}
+	}
+	return 0, false
 }
 
 // rar29Program is a filter's code as last given, and the length of the
@@ -401,7 +419,7 @@ func (d *rar29Decoder) addVMCode(code []byte) error {
 		for i := range prog {
 			prog[i] = byte(r.take(8)) //nolint:gosec // eight bits
 		}
-		typ, ok := rar29Standard[[2]uint32{size, crc32.ChecksumIEEE(prog)}]
+		typ, ok := rar29StandardFilter(size, crc32.ChecksumIEEE(prog))
 		if !ok {
 			return fmt.Errorf("%w: a RAR filter of its own code", ErrUnsupported)
 		}

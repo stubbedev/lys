@@ -1,80 +1,85 @@
 package archive
 
-// mimeKinds are the shared-mime-info types of the archives lys reads,
-// by the kind each names. A type is a hint for what a file holds;
-// [Open] tells by the content.
-var mimeKinds = map[string]Kind{
-	"application/zip":                         {Format: Zip},
-	"application/java-archive":                {Format: Zip},
-	"application/vnd.android.package-archive": {Format: Zip},
-	"application/x-xpinstall":                 {Format: Zip},
-	"application/x-wheel+zip":                 {Format: Zip},
-	"application/epub+zip":                    {Format: Zip},
-	"application/vnd.comicbook+zip":           {Format: Zip},
-	"application/x-tar":                       {Format: Tar},
-	"application/x-compressed-tar":            {Format: Tar, Codec: Gzip},
-	"application/x-bzip2-compressed-tar":      {Format: Tar, Codec: Bzip2},
-	"application/x-bzip-compressed-tar":       {Format: Tar, Codec: Bzip2},
-	"application/x-xz-compressed-tar":         {Format: Tar, Codec: Xz},
-	"application/x-lzma-compressed-tar":       {Format: Tar, Codec: Lzma},
-	"application/x-zstd-compressed-tar":       {Format: Tar, Codec: Zstd},
-	"application/x-lzip-compressed-tar":       {Format: Tar, Codec: Lzip},
-	"application/x-lz4-compressed-tar":        {Format: Tar, Codec: Lz4},
-	"application/x-brotli-compressed-tar":     {Format: Tar, Codec: Brotli},
-	"application/x-brotli":                    {Format: Stream, Codec: Brotli},
-	"application/x-tarz":                      {Format: Tar, Codec: Compress},
-	"application/gzip":                        {Format: Stream, Codec: Gzip},
-	"application/x-bzip2":                     {Format: Stream, Codec: Bzip2},
-	"application/x-bzip":                      {Format: Stream, Codec: Bzip2},
-	"application/x-xz":                        {Format: Stream, Codec: Xz},
-	"application/x-lzma":                      {Format: Stream, Codec: Lzma},
-	"application/zstd":                        {Format: Stream, Codec: Zstd},
-	"application/x-lzip":                      {Format: Stream, Codec: Lzip},
-	"application/x-lz4":                       {Format: Stream, Codec: Lz4},
-	"application/x-compress":                  {Format: Stream, Codec: Compress},
-	"application/x-7z-compressed":             {Format: SevenZip},
-	"application/vnd.rar":                     {Format: Rar},
-	"application/vnd.comicbook-rar":           {Format: Rar},
-	"application/x-cpio":                      {Format: Cpio},
-	"application/x-archive":                   {Format: Ar},
-	"application/vnd.debian.binary-package":   {Format: Ar},
-	"application/x-rpm":                       {Format: Rpm},
-	"application/x-cd-image":                  {Format: ISO},
-	"application/vnd.efi.iso":                 {Format: ISO},
-	"application/x-cpio-compressed":           {Format: Cpio, Codec: Gzip},
+import (
+	"slices"
+	"strings"
+)
+
+// archiveType is a shared-mime-info type of an archive lys reads: the kind
+// it names, and whether it is a document or package of its own, which an
+// app of its own opens rather than an archiver.
+type archiveType struct {
+	name   string
+	kind   Kind
+	ownApp bool
 }
 
-// ownApps are the archive types that are documents or packages of
-// their own, which an app of their own opens rather than an archiver.
-var ownApps = map[string]bool{
-	"application/java-archive":                true,
-	"application/vnd.android.package-archive": true,
-	"application/x-xpinstall":                 true,
-	"application/x-wheel+zip":                 true,
-	"application/epub+zip":                    true,
-	"application/vnd.comicbook+zip":           true,
-	"application/vnd.comicbook-rar":           true,
-	"application/vnd.debian.binary-package":   true,
-	"application/x-rpm":                       true,
-	"application/x-cd-image":                  true,
-	"application/vnd.efi.iso":                 true,
+// archiveTypes are the archive types lys reads, sorted by type for
+// typeEntry's binary search. A type is a hint for what a file holds;
+// [Open] tells by the content.
+var archiveTypes = [...]archiveType{
+	{name: "application/epub+zip", kind: Kind{Format: Zip}, ownApp: true},
+	{name: "application/gzip", kind: Kind{Format: Stream, Codec: Gzip}},
+	{name: "application/java-archive", kind: Kind{Format: Zip}, ownApp: true},
+	{name: "application/vnd.android.package-archive", kind: Kind{Format: Zip}, ownApp: true},
+	{name: "application/vnd.comicbook+zip", kind: Kind{Format: Zip}, ownApp: true},
+	{name: "application/vnd.comicbook-rar", kind: Kind{Format: Rar}, ownApp: true},
+	{name: "application/vnd.debian.binary-package", kind: Kind{Format: Ar}, ownApp: true},
+	{name: "application/vnd.efi.iso", kind: Kind{Format: ISO}, ownApp: true},
+	{name: "application/vnd.rar", kind: Kind{Format: Rar}},
+	{name: "application/x-7z-compressed", kind: Kind{Format: SevenZip}},
+	{name: "application/x-archive", kind: Kind{Format: Ar}},
+	{name: "application/x-brotli", kind: Kind{Format: Stream, Codec: Brotli}},
+	{name: "application/x-brotli-compressed-tar", kind: Kind{Format: Tar, Codec: Brotli}},
+	{name: "application/x-bzip", kind: Kind{Format: Stream, Codec: Bzip2}},
+	{name: "application/x-bzip-compressed-tar", kind: Kind{Format: Tar, Codec: Bzip2}},
+	{name: "application/x-bzip2", kind: Kind{Format: Stream, Codec: Bzip2}},
+	{name: "application/x-bzip2-compressed-tar", kind: Kind{Format: Tar, Codec: Bzip2}},
+	{name: "application/x-cd-image", kind: Kind{Format: ISO}, ownApp: true},
+	{name: "application/x-compress", kind: Kind{Format: Stream, Codec: Compress}},
+	{name: "application/x-compressed-tar", kind: Kind{Format: Tar, Codec: Gzip}},
+	{name: "application/x-cpio", kind: Kind{Format: Cpio}},
+	{name: "application/x-cpio-compressed", kind: Kind{Format: Cpio, Codec: Gzip}},
+	{name: "application/x-lz4", kind: Kind{Format: Stream, Codec: Lz4}},
+	{name: "application/x-lz4-compressed-tar", kind: Kind{Format: Tar, Codec: Lz4}},
+	{name: "application/x-lzip", kind: Kind{Format: Stream, Codec: Lzip}},
+	{name: "application/x-lzip-compressed-tar", kind: Kind{Format: Tar, Codec: Lzip}},
+	{name: "application/x-lzma", kind: Kind{Format: Stream, Codec: Lzma}},
+	{name: "application/x-lzma-compressed-tar", kind: Kind{Format: Tar, Codec: Lzma}},
+	{name: "application/x-rpm", kind: Kind{Format: Rpm}, ownApp: true},
+	{name: "application/x-tar", kind: Kind{Format: Tar}},
+	{name: "application/x-tarz", kind: Kind{Format: Tar, Codec: Compress}},
+	{name: "application/x-wheel+zip", kind: Kind{Format: Zip}, ownApp: true},
+	{name: "application/x-xpinstall", kind: Kind{Format: Zip}, ownApp: true},
+	{name: "application/x-xz", kind: Kind{Format: Stream, Codec: Xz}},
+	{name: "application/x-xz-compressed-tar", kind: Kind{Format: Tar, Codec: Xz}},
+	{name: "application/x-zstd-compressed-tar", kind: Kind{Format: Tar, Codec: Zstd}},
+	{name: "application/zip", kind: Kind{Format: Zip}},
+	{name: "application/zstd", kind: Kind{Format: Stream, Codec: Zstd}},
+}
+
+// typeEntry is archiveTypes' entry for t, false for a type lys reads no
+// archive of.
+func typeEntry(t string) (archiveType, bool) {
+	i, ok := slices.BinarySearchFunc(archiveTypes[:], t, func(e archiveType, t string) int { return strings.Compare(e.name, t) })
+	if !ok {
+		return archiveType{}, false
+	}
+	return archiveTypes[i], true
 }
 
 // OpensAsArchive reports whether a file of the type mimeType opens as
 // an archive: lys reads it, and it is no document or package an app of
 // its own opens.
 func OpensAsArchive(mimeType string) bool {
-	_, ok := KindOfType(mimeType)
-	return ok && !ownApps[mimeType]
+	e, ok := typeEntry(mimeType)
+	return ok && !e.ownApp
 }
 
 // KindOfType is the kind of archive the shared-mime-info type mimeType
 // names, its aliases resolved by the caller; false for a type that
 // names none lys reads.
 func KindOfType(mimeType string) (Kind, bool) {
-	k, ok := mimeKinds[mimeType]
-	return k, ok && readable(k)
+	e, ok := typeEntry(mimeType)
+	return e.kind, ok
 }
-
-// readable reports whether lys reads archives of k.
-func readable(Kind) bool { return true }

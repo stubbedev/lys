@@ -87,8 +87,7 @@ func (a *Archive) wholeSevenZip(head []byte, path string) error {
 	if end <= uint64(a.size) { //nolint:gosec // size is non-negative
 		return nil
 	}
-	m := numberedPart.FindStringSubmatch(filepath.Base(path))
-	if m == nil {
+	if _, ok := numberedStem(filepath.Base(path)); !ok {
 		return nil
 	}
 	return fmt.Errorf("%w: %s.%03d", ErrMissingVolume, a.name, len(a.src.files)+1)
