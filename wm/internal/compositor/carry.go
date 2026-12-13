@@ -107,7 +107,17 @@ func (cp *carryPlan) reset() {
 	cp.rects = cp.rects[:0]
 }
 
-func (cp *carryPlan) pair(prev, cur []drawOp, start, prevEnd, curEnd int, d image.Point) {
+type opDiff struct {
+	prev, cur              []drawOp
+	start, prevEnd, curEnd int
+}
+
+func (o opDiff) changed() bool {
+	return o.start < max(o.prevEnd, o.curEnd)
+}
+
+func (cp *carryPlan) pair(o opDiff, d image.Point) {
+	prev, cur, start, prevEnd, curEnd := o.prev, o.cur, o.start, o.prevEnd, o.curEnd
 	cp.prevOf = slices.Grow(cp.prevOf[:0], len(prev))[:len(prev)]
 	cp.curOf = slices.Grow(cp.curOf[:0], len(cur))[:len(cur)]
 	for i := range cp.prevOf {
@@ -168,17 +178,17 @@ func (cp *carryPlan) addVisible(r image.Rectangle, shift image.Point, except ima
 	}
 }
 
-func (cp *carryPlan) plan(prev, cur []drawOp, start, prevEnd, curEnd int, bounds image.Rectangle) bool {
+func (cp *carryPlan) plan(o opDiff, bounds image.Rectangle) bool {
 	cp.reset()
-	d, ok := moveOf(prev[start:prevEnd], cur[start:curEnd])
+	d, ok := moveOf(o.prev[o.start:o.prevEnd], o.cur[o.start:o.curEnd])
 	if !ok {
 		return false
 	}
 	cp.offset, cp.area = image.Point{}.Sub(d), bounds.Intersect(bounds.Add(d))
 	cp.unsafe, cp.spilled = cp.unsafe[:0], false
-	cp.pair(prev, cur, start, prevEnd, curEnd, d)
-	cp.addUnsafe(cur, cp.curOf, prev, image.Point{}, d)
-	cp.addUnsafe(prev, cp.prevOf, cur, d, cp.offset)
+	cp.pair(o, d)
+	cp.addUnsafe(o.cur, cp.curOf, o.prev, image.Point{}, d)
+	cp.addUnsafe(o.prev, cp.prevOf, o.cur, d, cp.offset)
 	return true
 }
 

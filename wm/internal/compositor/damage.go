@@ -653,8 +653,7 @@ func (sc *scene) diff(bounds image.Rectangle) *region.Set {
 }
 
 func (sc *scene) diffCarrying(bounds image.Rectangle) *region.Set {
-	start, prevEnd, curEnd := sc.diffBegin(bounds)
-	if start < max(prevEnd, curEnd) && sc.carry.plan(sc.prev.sceneOps(), sc.cur.sceneOps(), start, prevEnd, curEnd, bounds) {
+	if o := sc.diffBegin(bounds); o.changed() && sc.carry.plan(o, bounds) {
 		sc.contentDamage(sc.cur.ops, bounds, sc.carry.unsafeAdd)
 		for _, r := range sc.blurDamage.Rects() {
 			sc.carry.unsafeAdd(r)
@@ -664,19 +663,19 @@ func (sc *scene) diffCarrying(bounds image.Rectangle) *region.Set {
 	return sc.diffEnd(bounds)
 }
 
-func (sc *scene) diffBegin(bounds image.Rectangle) (start, prevEnd, curEnd int) {
+func (sc *scene) diffBegin(bounds image.Rectangle) opDiff {
 	sc.damage.Reset()
 	sc.carry.reset()
 	sc.cursorOnly = sc.drawn && sc.onlyCursorChanged()
 	sc.blurClean = sc.blurDamage.Empty()
 	if !sc.drawn {
 		sc.damage.Add(bounds)
-		return 0, 0, 0
+		return opDiff{}
 	}
-	start, prevEnd, curEnd = sc.diffOps()
+	o := sc.diffOps()
 	sc.addContentDamage()
 	sc.damage.AddSet(&sc.blurDamage)
-	return start, prevEnd, curEnd
+	return o
 }
 
 func (sc *scene) diffEnd(bounds image.Rectangle) *region.Set {
@@ -699,19 +698,21 @@ func (sc *scene) onlyCursorChanged() bool {
 		!sc.contentPending() && sc.blurDamage.Empty()
 }
 
-func (sc *scene) diffOps() (start, prevEnd, curEnd int) {
+func (sc *scene) diffOps() opDiff {
 	prev, cur := sc.prev.sceneOps(), sc.cur.sceneOps()
+	start := 0
 	shared := min(len(prev), len(cur))
 	for start < shared && prev[start] == cur[start] {
 		start++
 	}
-	prevEnd, curEnd = len(prev), len(cur)
+	prevEnd, curEnd := len(prev), len(cur)
 	for prevEnd > start && curEnd > start && prev[prevEnd-1] == cur[curEnd-1] {
 		prevEnd--
 		curEnd--
 	}
+	whole := opDiff{prev: prev, cur: cur, start: start, prevEnd: prevEnd, curEnd: curEnd}
 	if start == prevEnd && start == curEnd {
-		return start, prevEnd, curEnd
+		return whole
 	}
 	prev, cur = prev[start:prevEnd], cur[start:curEnd]
 	sc.prev.groups = appendGroups(sc.prev.groups[:0], prev)
@@ -733,7 +734,7 @@ func (sc *scene) diffOps() (start, prevEnd, curEnd int) {
 	}
 	sc.addGroups(prev, pg[i:])
 	sc.addGroups(cur, cg[j:])
-	return start, prevEnd, curEnd
+	return whole
 }
 
 const (
