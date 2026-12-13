@@ -132,7 +132,14 @@ func (r subsurfaceRequests) SetPosition(_ *sw.WlSubsurface, x, y int32) error {
 	return nil
 }
 
-func (r subsurfaceRequests) place(obj *sw.WlSubsurface, sibling *sw.WlSurface, above bool) error {
+type side int
+
+const (
+	below side = iota
+	above
+)
+
+func (r subsurfaceRequests) place(obj *sw.WlSubsurface, sibling *sw.WlSurface, at side) error {
 	sub := r.sub
 	p := sub.parent
 	if p == nil {
@@ -146,20 +153,16 @@ func (r subsurfaceRequests) place(obj *sw.WlSubsurface, sibling *sw.WlSurface, a
 		return obj.ProtocolError(sw.WlSubsurfaceErrorBadSurface, "wl_surface@%d is neither the parent nor a sibling", sibling.Base().ID())
 	}
 	order := slices.DeleteFunc(p.pendingOrder, func(s *Surface) bool { return s == sub.surface })
-	i := slices.Index(order, ref)
-	if above {
-		i++
-	}
-	p.pendingOrder = slices.Insert(order, i, sub.surface)
+	p.pendingOrder = slices.Insert(order, slices.Index(order, ref)+int(at), sub.surface)
 	return nil
 }
 
 func (r subsurfaceRequests) PlaceAbove(obj *sw.WlSubsurface, sibling *sw.WlSurface) error {
-	return r.place(obj, sibling, true)
+	return r.place(obj, sibling, above)
 }
 
 func (r subsurfaceRequests) PlaceBelow(obj *sw.WlSubsurface, sibling *sw.WlSurface) error {
-	return r.place(obj, sibling, false)
+	return r.place(obj, sibling, below)
 }
 
 func (r subsurfaceRequests) SetSync(*sw.WlSubsurface) error {
