@@ -118,6 +118,7 @@ func (r *reader) show(id int64, subj string) {
 		r.view.Show(o.path)
 		r.banner.SetRevealed(len(o.remote) > 0 && !remote)
 		r.attach(id, o.attachments)
+		r.c.markRead(id)
 	})
 }
 

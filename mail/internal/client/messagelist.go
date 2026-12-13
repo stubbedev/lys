@@ -21,6 +21,11 @@ const (
 	threadedIcon = "ld-list-ordered-symbolic"
 	flatIcon     = "ld-list-symbolic"
 	syncIcon     = "ld-refresh-cw-symbolic"
+	archiveIcon  = "ld-file-archive-symbolic"
+	trashIcon    = "ld-trash-2-symbolic"
+	readIcon     = "ld-mail-symbolic"
+	flagIcon     = "ld-bookmark-symbolic"
+	moveIcon     = "ld-folder-open-symbolic"
 )
 
 type listState uint8
@@ -39,6 +44,7 @@ type messageList struct {
 	scroll  *widget.Scroll
 	empty   *widget.Box
 	toggle  *widget.Button
+	search  *widget.SearchEntry
 	icon    *widget.Icon
 	cur     *listing
 	view    View
@@ -73,7 +79,28 @@ func newMessageList(c *Client) *messageList {
 	m.empty = widget.NewBox(widget.Column, 0, 0)
 	bar := widget.NewBox(widget.Row, th.Spacing, th.Padding)
 	bar.AddClass("mail-list-bar", css.Toolbar)
-	bar.Append(widget.NewSpacer(0, 0), true)
+	m.search = widget.NewSearchEntry(c.cfg.Font, widgets.TextPx(styling.Body, 1), locale.T().Get("mail-search"))
+	m.search.AddClass("mail-search")
+	m.search.SetAccessibleName(locale.T().Get("mail-search"))
+	m.search.OnSearchChanged = c.search
+	bar.AppendAligned(m.search, true, widget.AlignCenter)
+	for _, a := range []struct {
+		icon, key string
+		do        func()
+	}{
+		{archiveIcon, "mail-archive", c.archive},
+		{trashIcon, "mail-trash", func() { c.trash(false) }},
+		{readIcon, "mail-toggle-read", c.toggleRead},
+		{flagIcon, "mail-toggle-flag", c.toggleFlag},
+		{moveIcon, "mail-move", c.moveTo},
+	} {
+		b := widget.NewButton(widget.NewThemeIcon(a.icon, iconPx), 0, 0)
+		b.AddClass(css.Ghost, css.Icon, css.Small)
+		b.SetTooltip(locale.T().Get(a.key))
+		b.SetAccessibleName(locale.T().Get(a.key))
+		b.OnClick = a.do
+		bar.AppendAligned(b, false, widget.AlignCenter)
+	}
 	m.icon = widget.NewThemeIcon(threadedIcon, iconPx)
 	m.toggle = widget.NewButton(m.icon, 0, 0)
 	m.toggle.AddClass(css.Ghost, css.Icon, css.Small)
@@ -165,6 +192,9 @@ func (m *messageList) reveal(id int64) { m.want = id }
 
 func (m *messageList) fetch(ctx context.Context, l *listing) ([]mailapi.Summary, error) {
 	mail := m.c.cfg.Mail
+	if terms, ok := l.source.Terms(); ok {
+		return mail.Search(ctx, terms, l.before(), pageSize)
+	}
 	if l.source.Unified() {
 		return mail.Inboxes(ctx, l.cursor(), pageSize)
 	}
@@ -233,6 +263,17 @@ func (m *messageList) selected(i int) {
 	r := m.rows[i]
 	m.want = 0
 	m.c.reader.later(r.ID, r.Subject)
+}
+
+func (m *messageList) away(ids []int64) {
+	at := m.list.Selected()
+	m.cur.drop(ids)
+	m.rows = m.cur.rows(m.view)
+	m.list.Changed()
+	m.settle()
+	if len(m.rows) > 0 {
+		m.list.Select(min(max(at, 0), len(m.rows)-1))
+	}
 }
 
 func (m *messageList) activated(i int) {

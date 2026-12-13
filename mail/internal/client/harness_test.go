@@ -207,6 +207,12 @@ func summary(id, thread int64, hoursAgo int, from, subj string, flags ...string)
 	return mailapi.Summary{ID: id, Thread: thread, Date: now.Add(-time.Duration(hoursAgo) * time.Hour).Unix(), FromName: from, FromAddr: strings.ToLower(from) + "@example.org", Subject: subj, Snippet: "about " + subj, Flags: flags}
 }
 
+type choice struct {
+	title   string
+	options []string
+	chose   func(int)
+}
+
 type harness struct {
 	t       *testing.T
 	c       *Client
@@ -215,6 +221,9 @@ type harness struct {
 	focus   widget.Widget
 	title   string
 	toasts  []string
+	undo    func()
+	asked   []Confirmation
+	choice  *choice
 	opened  []string
 	looked  []string
 	loaded  []string
@@ -308,7 +317,16 @@ func (hs *harness) Focus(w widget.Widget) error {
 
 func (hs *harness) SetTitle(title string) { hs.title = title }
 
-func (hs *harness) Toast(text string) { hs.toasts = append(hs.toasts, text) }
+func (hs *harness) Toast(text string, undo func()) {
+	hs.toasts = append(hs.toasts, text)
+	hs.undo = undo
+}
+
+func (hs *harness) Confirm(q Confirmation) { hs.asked = append(hs.asked, q) }
+
+func (hs *harness) Choose(title string, options []string, chose func(int)) {
+	hs.choice = &choice{title: title, options: options, chose: chose}
+}
 
 func (hs *harness) OpenFile(path string) { hs.opened = append(hs.opened, path) }
 
@@ -398,4 +416,138 @@ func (hs *harness) key(focus widget.Widget, sym xkb.Keysym, mods app.Mods) {
 		}
 		hs.c.OnKey()(r, treetest.Code(sym), mods)
 	})
+}
+
+func (f *fakeMail) locate(id int64) (Source, int, bool) {
+	for src, list := range f.lists {
+		if at := slices.IndexFunc(list, func(m mailapi.Summary) bool { return m.ID == id }); at >= 0 {
+			return src, at, true
+		}
+	}
+	return Source{}, 0, false
+}
+
+func (f *fakeMail) eachID(ids []int64, fn func(src Source, at int)) error {
+	for _, id := range ids {
+		src, at, ok := f.locate(id)
+		if !ok {
+			return fmt.Errorf("message %d: %w", id, dbus.Error{Name: mailapi.ErrNoSuchMessage, Body: []any{"gone"}})
+		}
+		fn(src, at)
+	}
+	return nil
+}
+
+func (f *fakeMail) Envelope(_ context.Context, id int64) (mailapi.Envelope, error) {
+	if err := f.record("Envelope %d", id); err != nil {
+		return mailapi.Envelope{}, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	src, at, ok := f.locate(id)
+	if !ok {
+		return mailapi.Envelope{}, dbus.Error{Name: mailapi.ErrNoSuchMessage, Body: []any{"gone"}}
+	}
+	m := f.lists[src][at]
+	return mailapi.Envelope{ID: id, Account: src.Account(), Folder: src.Folder(), Subject: m.Subject}, nil
+}
+
+func (f *fakeMail) Search(_ context.Context, terms string, before int64, limit uint32) ([]mailapi.Summary, error) {
+	if err := f.record("Search %s %d", terms, before); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var all []mailapi.Summary
+	for _, list := range f.lists {
+		for _, m := range list {
+			if strings.Contains(strings.ToLower(m.Subject), strings.ToLower(terms)) && (before == 0 || m.ID < before) {
+				all = append(all, m)
+			}
+		}
+	}
+	slices.SortFunc(all, func(a, b mailapi.Summary) int { return cmp.Compare(b.ID, a.ID) })
+	return all[:min(len(all), int(limit))], nil
+}
+
+func (f *fakeMail) setFlag(ids []int64, flag string, set bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.eachID(ids, func(src Source, at int) {
+		m := &f.lists[src][at]
+		m.Flags = withFlag(m.Flags, flag, set)
+	})
+}
+
+func (f *fakeMail) MarkRead(_ context.Context, ids []int64, read bool) error {
+	if err := f.record("MarkRead %v %t", ids, read); err != nil {
+		return err
+	}
+	return f.setFlag(ids, flagSeen, read)
+}
+
+func (f *fakeMail) Flag(_ context.Context, ids []int64, flagged bool) error {
+	if err := f.record("Flag %v %t", ids, flagged); err != nil {
+		return err
+	}
+	return f.setFlag(ids, flagFlagged, flagged)
+}
+
+func (f *fakeMail) move(ids []int64, dest func(account string) (string, bool)) ([]mailapi.Moved, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []mailapi.Moved
+	for _, id := range ids {
+		src, at, ok := f.locate(id)
+		if !ok {
+			return nil, fmt.Errorf("message %d: %w", id, dbus.Error{Name: mailapi.ErrNoSuchMessage, Body: []any{"gone"}})
+		}
+		to, ok := dest(src.Account())
+		if !ok {
+			return nil, fmt.Errorf("account %s has no such folder", src.Account())
+		}
+		if to == src.Folder() {
+			continue
+		}
+		m := f.lists[src][at]
+		f.lists[src] = slices.Delete(f.lists[src], at, at+1)
+		m.ID += 1000
+		f.lists[FolderOf(src.Account(), to)] = append(f.lists[FolderOf(src.Account(), to)], m)
+		out = append(out, mailapi.Moved{ID: m.ID, From: src.Folder()})
+	}
+	return out, nil
+}
+
+func (f *fakeMail) Move(_ context.Context, ids []int64, folder string) ([]mailapi.Moved, error) {
+	if err := f.record("Move %v %s", ids, folder); err != nil {
+		return nil, err
+	}
+	return f.move(ids, func(string) (string, bool) { return folder, true })
+}
+
+func (f *fakeMail) MoveTo(_ context.Context, ids []int64, role string) ([]mailapi.Moved, error) {
+	if err := f.record("MoveTo %v %s", ids, role); err != nil {
+		return nil, err
+	}
+	return f.move(ids, func(account string) (string, bool) {
+		at := slices.IndexFunc(f.folders[account], func(fo mailapi.Folder) bool { return fo.Role == role })
+		if at < 0 {
+			return "", false
+		}
+		return f.folders[account][at].Name, true
+	})
+}
+
+func (f *fakeMail) Delete(_ context.Context, ids []int64) error {
+	if err := f.record("Delete %v", ids); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, id := range ids {
+		if src, at, ok := f.locate(id); ok {
+			f.lists[src] = slices.Delete(f.lists[src], at, at+1)
+		}
+	}
+	return nil
 }

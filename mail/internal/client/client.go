@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/preview"
 	"github.com/stubbedev/lys/lib/render"
@@ -33,6 +34,18 @@ type Mail interface {
 	Display(ctx context.Context, id int64, remote bool) (mailapi.Shown, error)
 	Attachment(ctx context.Context, id int64, part string) (*os.File, error)
 	Sync(ctx context.Context, account string) error
+	Envelope(ctx context.Context, id int64) (mailapi.Envelope, error)
+	Search(ctx context.Context, terms string, before int64, limit uint32) ([]mailapi.Summary, error)
+	MarkRead(ctx context.Context, ids []int64, read bool) error
+	Flag(ctx context.Context, ids []int64, flagged bool) error
+	Move(ctx context.Context, ids []int64, folder string) ([]mailapi.Moved, error)
+	MoveTo(ctx context.Context, ids []int64, role string) ([]mailapi.Moved, error)
+	Delete(ctx context.Context, ids []int64) error
+}
+
+type Confirmation struct {
+	Title, Body, Verb string
+	Yes               func()
 }
 
 type Host interface {
@@ -41,7 +54,9 @@ type Host interface {
 	After(d time.Duration, fn func()) (stop func())
 	Focus(w widget.Widget) error
 	SetTitle(title string)
-	Toast(text string)
+	Toast(text string, undo func())
+	Confirm(q Confirmation)
+	Choose(title string, options []string, chose func(i int))
 	OpenFile(path string)
 	QuickLook(path string)
 }
@@ -70,6 +85,7 @@ type Client struct {
 	reader   *reader
 	accounts []mailapi.Account
 	folders  map[string][]mailapi.Folder
+	undos    []*undoable
 }
 
 func New(cfg Config) *Client {
@@ -113,7 +129,7 @@ func off[T any](c *Client, work func(ctx context.Context) (T, error), then func(
 
 func (c *Client) fail(what string, err error) {
 	log.Printf("mail: %v", err)
-	c.cfg.Host.Toast(what)
+	c.cfg.Host.Toast(what, nil)
 }
 
 type mailbox struct {
@@ -235,4 +251,13 @@ func (c *Client) sync() {
 				}
 			})
 	}
+}
+
+func (c *Client) search(text string) {
+	if text == "" {
+		c.open(c.side.cur)
+		return
+	}
+	c.messages.load(Search(text))
+	c.cfg.Host.SetTitle(locale.T().Get("mail-search-title", i18n.Str("terms", text)))
 }

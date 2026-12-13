@@ -47,3 +47,54 @@ mail-attachments = Anexos
 mail-attachment-open = Abrir { $name } ({ $size })
 mail-attachment-look = Vista rápida de { $name }
 mail-attachment-failed = Não foi possível abrir { $name }
+
+mail-action-failed = A ação falhou
+mail-undo-failed = Não foi possível anular a ação
+mail-marked-read = { $count ->
+    [one] Uma mensagem marcada como lida
+   *[other] { $count } mensagens marcadas como lidas
+}
+mail-marked-unread = { $count ->
+    [one] Uma mensagem marcada como por ler
+   *[other] { $count } mensagens marcadas como por ler
+}
+mail-flagged-done = { $count ->
+    [one] Uma mensagem sinalizada
+   *[other] { $count } mensagens sinalizadas
+}
+mail-unflagged-done = { $count ->
+    [one] Retirada a sinalização de uma mensagem
+   *[other] Retirada a sinalização de { $count } mensagens
+}
+mail-archived = { $count ->
+    [one] Uma mensagem arquivada
+   *[other] { $count } mensagens arquivadas
+}
+mail-trashed = { $count ->
+    [one] Uma mensagem movida para a reciclagem
+   *[other] { $count } mensagens movidas para a reciclagem
+}
+mail-moved = { $count ->
+    [one] Uma mensagem movida
+   *[other] { $count } mensagens movidas
+}
+mail-deleted = { $count ->
+    [one] Uma mensagem eliminada
+   *[other] { $count } mensagens eliminadas
+}
+mail-delete-title = { $count ->
+    [one] Eliminar esta mensagem de vez?
+   *[other] Eliminar { $count } mensagens de vez?
+}
+mail-delete-body = São retiradas do servidor e não podem ser recuperadas.
+mail-delete = Eliminar
+mail-move-title = Mover para uma pasta
+mail-cancel = Cancelar
+mail-undo = Anular
+mail-search = Pesquisar no correio
+mail-search-title = Pesquisa: { $terms }
+mail-archive = Arquivar
+mail-trash = Mover para a reciclagem
+mail-toggle-read = Marcar como lida ou por ler
+mail-toggle-flag = Sinalizar ou retirar a sinalização
+mail-move = Mover para uma pasta…

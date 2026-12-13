@@ -47,3 +47,54 @@ mail-attachments = Adjuntos
 mail-attachment-open = Abrir { $name } ({ $size })
 mail-attachment-look = Vista rápida de { $name }
 mail-attachment-failed = No se pudo abrir { $name }
+
+mail-action-failed = La acción ha fallado
+mail-undo-failed = No se pudo deshacer la acción
+mail-marked-read = { $count ->
+    [one] Un mensaje marcado como leído
+   *[other] { $count } mensajes marcados como leídos
+}
+mail-marked-unread = { $count ->
+    [one] Un mensaje marcado como no leído
+   *[other] { $count } mensajes marcados como no leídos
+}
+mail-flagged-done = { $count ->
+    [one] Un mensaje marcado
+   *[other] { $count } mensajes marcados
+}
+mail-unflagged-done = { $count ->
+    [one] Un mensaje desmarcado
+   *[other] { $count } mensajes desmarcados
+}
+mail-archived = { $count ->
+    [one] Un mensaje archivado
+   *[other] { $count } mensajes archivados
+}
+mail-trashed = { $count ->
+    [one] Un mensaje movido a la papelera
+   *[other] { $count } mensajes movidos a la papelera
+}
+mail-moved = { $count ->
+    [one] Un mensaje movido
+   *[other] { $count } mensajes movidos
+}
+mail-deleted = { $count ->
+    [one] Un mensaje eliminado
+   *[other] { $count } mensajes eliminados
+}
+mail-delete-title = { $count ->
+    [one] ¿Eliminar este mensaje para siempre?
+   *[other] ¿Eliminar { $count } mensajes para siempre?
+}
+mail-delete-body = Se quitan del servidor y no se pueden recuperar.
+mail-delete = Eliminar
+mail-move-title = Mover a una carpeta
+mail-cancel = Cancelar
+mail-undo = Deshacer
+mail-search = Buscar en el correo
+mail-search-title = Búsqueda: { $terms }
+mail-archive = Archivar
+mail-trash = Mover a la papelera
+mail-toggle-read = Marcar como leído o no leído
+mail-toggle-flag = Marcar o desmarcar
+mail-move = Mover a una carpeta…

@@ -47,3 +47,54 @@ mail-attachments = Pièces jointes
 mail-attachment-open = Ouvrir { $name } ({ $size })
 mail-attachment-look = Coup d’œil sur { $name }
 mail-attachment-failed = { $name } n’a pas pu être ouvert
+
+mail-action-failed = L’action a échoué
+mail-undo-failed = L’action n’a pas pu être annulée
+mail-marked-read = { $count ->
+    [one] Un message marqué comme lu
+   *[other] { $count } messages marqués comme lus
+}
+mail-marked-unread = { $count ->
+    [one] Un message marqué comme non lu
+   *[other] { $count } messages marqués comme non lus
+}
+mail-flagged-done = { $count ->
+    [one] Un message suivi
+   *[other] { $count } messages suivis
+}
+mail-unflagged-done = { $count ->
+    [one] Un message n’est plus suivi
+   *[other] { $count } messages ne sont plus suivis
+}
+mail-archived = { $count ->
+    [one] Un message archivé
+   *[other] { $count } messages archivés
+}
+mail-trashed = { $count ->
+    [one] Un message mis à la corbeille
+   *[other] { $count } messages mis à la corbeille
+}
+mail-moved = { $count ->
+    [one] Un message déplacé
+   *[other] { $count } messages déplacés
+}
+mail-deleted = { $count ->
+    [one] Un message supprimé
+   *[other] { $count } messages supprimés
+}
+mail-delete-title = { $count ->
+    [one] Supprimer ce message définitivement ?
+   *[other] Supprimer { $count } messages définitivement ?
+}
+mail-delete-body = Ils sont retirés du serveur et ne pourront pas être récupérés.
+mail-delete = Supprimer
+mail-move-title = Déplacer vers un dossier
+mail-cancel = Annuler
+mail-undo = Annuler
+mail-search = Rechercher dans le courrier
+mail-search-title = Recherche : { $terms }
+mail-archive = Archiver
+mail-trash = Mettre à la corbeille
+mail-toggle-read = Marquer comme lu ou non lu
+mail-toggle-flag = Suivre ou ne plus suivre
+mail-move = Déplacer vers un dossier…

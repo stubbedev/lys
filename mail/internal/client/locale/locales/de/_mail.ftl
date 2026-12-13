@@ -47,3 +47,54 @@ mail-attachments = Anhänge
 mail-attachment-open = { $name } öffnen ({ $size })
 mail-attachment-look = Übersicht von { $name }
 mail-attachment-failed = { $name } konnte nicht geöffnet werden
+
+mail-action-failed = Die Aktion ist fehlgeschlagen
+mail-undo-failed = Die Aktion konnte nicht rückgängig gemacht werden
+mail-marked-read = { $count ->
+    [one] Eine Nachricht als gelesen markiert
+   *[other] { $count } Nachrichten als gelesen markiert
+}
+mail-marked-unread = { $count ->
+    [one] Eine Nachricht als ungelesen markiert
+   *[other] { $count } Nachrichten als ungelesen markiert
+}
+mail-flagged-done = { $count ->
+    [one] Eine Nachricht markiert
+   *[other] { $count } Nachrichten markiert
+}
+mail-unflagged-done = { $count ->
+    [one] Markierung einer Nachricht entfernt
+   *[other] Markierung von { $count } Nachrichten entfernt
+}
+mail-archived = { $count ->
+    [one] Eine Nachricht archiviert
+   *[other] { $count } Nachrichten archiviert
+}
+mail-trashed = { $count ->
+    [one] Eine Nachricht in den Papierkorb verschoben
+   *[other] { $count } Nachrichten in den Papierkorb verschoben
+}
+mail-moved = { $count ->
+    [one] Eine Nachricht verschoben
+   *[other] { $count } Nachrichten verschoben
+}
+mail-deleted = { $count ->
+    [one] Eine Nachricht gelöscht
+   *[other] { $count } Nachrichten gelöscht
+}
+mail-delete-title = { $count ->
+    [one] Diese Nachricht endgültig löschen?
+   *[other] { $count } Nachrichten endgültig löschen?
+}
+mail-delete-body = Sie werden vom Server entfernt und lassen sich nicht zurückholen.
+mail-delete = Löschen
+mail-move-title = In Ordner verschieben
+mail-cancel = Abbrechen
+mail-undo = Rückgängig
+mail-search = Mail durchsuchen
+mail-search-title = Suche: { $terms }
+mail-archive = Archivieren
+mail-trash = In den Papierkorb
+mail-toggle-read = Als gelesen oder ungelesen markieren
+mail-toggle-flag = Markieren oder Markierung entfernen
+mail-move = In Ordner verschieben …

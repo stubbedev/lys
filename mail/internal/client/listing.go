@@ -32,6 +32,13 @@ func newListing(s Source) *listing {
 	return &listing{source: s, expanded: map[int64][]mailapi.Summary{}}
 }
 
+func (l *listing) before() int64 {
+	if len(l.items) == 0 {
+		return 0
+	}
+	return l.items[len(l.items)-1].ID
+}
+
 func (l *listing) cursor() mailapi.Cursor {
 	if len(l.items) == 0 {
 		return mailapi.Cursor{}
@@ -80,4 +87,56 @@ func (l *listing) rows(v View) []msgRow {
 		}
 	}
 	return out
+}
+
+func withFlag(flags []string, flag string, set bool) []string {
+	out := slices.DeleteFunc(slices.Clone(flags), func(f string) bool { return f == flag })
+	if set {
+		out = append(out, flag)
+	}
+	return out
+}
+
+func (l *listing) each(ids []int64, fn func(m *mailapi.Summary)) {
+	for i := range l.items {
+		if slices.Contains(ids, l.items[i].ID) {
+			fn(&l.items[i])
+		}
+	}
+	for t, list := range l.expanded {
+		for i := range list {
+			if slices.Contains(ids, list[i].ID) {
+				fn(&l.expanded[t][i])
+			}
+		}
+	}
+}
+
+func (l *listing) setFlag(ids []int64, flag string, set bool) {
+	l.each(ids, func(m *mailapi.Summary) { m.Flags = withFlag(m.Flags, flag, set) })
+}
+
+func (l *listing) drop(ids []int64) {
+	gone := func(m mailapi.Summary) bool { return slices.Contains(ids, m.ID) }
+	l.items = slices.DeleteFunc(l.items, gone)
+	for t, list := range l.expanded {
+		l.expanded[t] = slices.DeleteFunc(list, gone)
+	}
+}
+
+func (l *listing) thread(thread int64) []int64 {
+	var out []int64
+	for _, m := range l.items {
+		if m.Thread == thread {
+			out = append(out, m.ID)
+		}
+	}
+	return out
+}
+
+func (l *listing) summary(id int64) (mailapi.Summary, bool) {
+	var out mailapi.Summary
+	found := false
+	l.each([]int64{id}, func(m *mailapi.Summary) { out, found = *m, true })
+	return out, found
 }

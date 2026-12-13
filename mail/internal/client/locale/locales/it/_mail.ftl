@@ -47,3 +47,54 @@ mail-attachments = Allegati
 mail-attachment-open = Apri { $name } ({ $size })
 mail-attachment-look = Anteprima di { $name }
 mail-attachment-failed = Non è stato possibile aprire { $name }
+
+mail-action-failed = L’azione non è riuscita
+mail-undo-failed = Non è stato possibile annullare l’azione
+mail-marked-read = { $count ->
+    [one] Un messaggio segnato come letto
+   *[other] { $count } messaggi segnati come letti
+}
+mail-marked-unread = { $count ->
+    [one] Un messaggio segnato come non letto
+   *[other] { $count } messaggi segnati come non letti
+}
+mail-flagged-done = { $count ->
+    [one] Un messaggio contrassegnato
+   *[other] { $count } messaggi contrassegnati
+}
+mail-unflagged-done = { $count ->
+    [one] Tolto il contrassegno a un messaggio
+   *[other] Tolto il contrassegno a { $count } messaggi
+}
+mail-archived = { $count ->
+    [one] Un messaggio archiviato
+   *[other] { $count } messaggi archiviati
+}
+mail-trashed = { $count ->
+    [one] Un messaggio spostato nel cestino
+   *[other] { $count } messaggi spostati nel cestino
+}
+mail-moved = { $count ->
+    [one] Un messaggio spostato
+   *[other] { $count } messaggi spostati
+}
+mail-deleted = { $count ->
+    [one] Un messaggio eliminato
+   *[other] { $count } messaggi eliminati
+}
+mail-delete-title = { $count ->
+    [one] Eliminare definitivamente questo messaggio?
+   *[other] Eliminare definitivamente { $count } messaggi?
+}
+mail-delete-body = Vengono tolti dal server e non si possono recuperare.
+mail-delete = Elimina
+mail-move-title = Sposta in una cartella
+mail-cancel = Annulla
+mail-undo = Annulla
+mail-search = Cerca nella posta
+mail-search-title = Ricerca: { $terms }
+mail-archive = Archivia
+mail-trash = Sposta nel cestino
+mail-toggle-read = Segna come letto o non letto
+mail-toggle-flag = Contrassegna o togli il contrassegno
+mail-move = Sposta in una cartella…

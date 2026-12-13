@@ -8,14 +8,18 @@ import (
 )
 
 type Source struct {
-	account, folder string
+	account, folder, search string
 }
 
 func Unified() Source { return Source{} }
 
 func FolderOf(account, folder string) Source { return Source{account: account, folder: folder} }
 
-func (s Source) Unified() bool { return s.account == "" }
+func Search(terms string) Source { return Source{search: terms} }
+
+func (s Source) Unified() bool { return s.account == "" && s.search == "" }
+
+func (s Source) Terms() (string, bool) { return s.search, s.search != "" }
 
 func (s Source) Account() string { return s.account }
 

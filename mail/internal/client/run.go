@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -267,17 +268,65 @@ func (h *host) output() *app.Output {
 	return quicklook.FirstOutput(h.win.Outputs())
 }
 
-func (h *host) Toast(text string) {
-	if _, err := h.app.ShowToast(text, toastLife, &app.ToastConfig{Host: h.win, CloseOnPress: true}); err != nil {
+func (h *host) Toast(text string, undo func()) {
+	toast, err := h.app.ShowToast(text, toastLife, &app.ToastConfig{Host: h.win, CloseOnPress: true})
+	if err != nil {
 		log.Printf("mail: toast %q: %v", text, err)
+		return
 	}
+	if undo != nil {
+		toast.SetAction(locale.T().Get("mail-undo"), undo)
+	}
+}
+
+const (
+	answerYes    = "yes"
+	answerCancel = "cancel"
+)
+
+func (h *host) dialog(cfg app.DialogConfig) {
+	cfg.Modal = true
+	if _, err := h.app.NewDialog(h.win, cfg); err != nil {
+		log.Printf("mail: dialog %q: %v", cfg.Title, err)
+	}
+}
+
+func (h *host) Confirm(q Confirmation) {
+	h.dialog(app.DialogConfig{
+		Title: q.Title, Description: q.Body, DefaultResponse: answerCancel, CancelResponse: answerCancel,
+		Buttons: []app.DialogButton{
+			{Label: locale.T().Get("mail-cancel"), Response: answerCancel, Role: app.ButtonRoleCancel},
+			{Label: q.Verb, Response: answerYes, Appearance: app.AppearanceDestructive},
+		},
+		OnResponse: func(response string) {
+			if response == answerYes {
+				q.Yes()
+			}
+		},
+	})
+}
+
+func (h *host) Choose(title string, options []string, chose func(i int)) {
+	buttons := make([]app.DialogButton, 0, len(options)+1)
+	buttons = append(buttons, app.DialogButton{Label: locale.T().Get("mail-cancel"), Response: answerCancel, Role: app.ButtonRoleCancel})
+	for i, o := range options {
+		buttons = append(buttons, app.DialogButton{Label: o, Response: strconv.Itoa(i)})
+	}
+	h.dialog(app.DialogConfig{
+		Title: title, CancelResponse: answerCancel, Buttons: buttons,
+		OnResponse: func(response string) {
+			if i, err := strconv.Atoi(response); err == nil && i >= 0 && i < len(options) {
+				chose(i)
+			}
+		},
+	})
 }
 
 func (h *host) OpenFile(path string) {
 	h.app.OpenPath(path, func(err error) {
 		if err != nil {
 			log.Printf("mail: open %s: %v", path, err)
-			h.Toast(locale.T().Get("mail-attachment-failed", i18n.Str("name", filepath.Base(path))))
+			h.Toast(locale.T().Get("mail-attachment-failed", i18n.Str("name", filepath.Base(path))), nil)
 		}
 	})
 }

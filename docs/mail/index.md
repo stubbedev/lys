@@ -40,6 +40,15 @@ on the public internet, never the local network or the machine itself, and
 sends no cookies. The pictures a message carries itself, by `cid:`, always
 show.
 
+A message shown is marked read. The buttons over the list, and their keys
+below, act on the message picked, or on every message of the conversation
+picked: archive, move to the trash or another folder, mark read or unread,
+flag. Each says what it did in a toast with **Undo**, and Ctrl+Z undoes the
+last; an archived or moved message goes back to the folder it came from.
+Deleting for good, from the trash or with Shift+Delete, asks first and cannot
+be undone. The search field finds mail in every account by sender, subject and
+text, newest first; clearing it goes back to the folder.
+
 Its attachments are listed over it, each with its size: a click opens one in
 its default app, and the eye beside it shows it in Quick Look. An attachment
 and the message shown are copied, while they are needed, into a folder of the
@@ -53,6 +62,14 @@ closes.
 | Right, Left | open and fold the conversation picked |
 | Space, Shift+Space | page the message shown down and up |
 | Ctrl+T | conversations, or messages one by one |
+| Ctrl+F | search every account's mail |
+| Ctrl+E | archive the message or conversation picked |
+| Delete | move it to the trash; in the trash, delete it for good, once asked |
+| Shift+Delete | delete it for good, once asked |
+| Ctrl+U | mark it read, or unread when it is read |
+| Ctrl+K | flag it, or unflag it when it is flagged |
+| Ctrl+M | move it to another folder of its account |
+| Ctrl+Z | undo the last action |
 | F5 | check the accounts shown for new mail |
 | F6 | move between the folders and the messages |
 

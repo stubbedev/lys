@@ -29,6 +29,22 @@ func (c *Client) key(r *widget.Router, sym xkb.Keysym, mods app.Mods) {
 	case typing(r):
 	case ctrl && sym == 't':
 		c.messages.flip()
+	case ctrl && sym == 'f':
+		c.focus(c.messages.search)
+	case ctrl && sym == 'z':
+		c.undo()
+	case ctrl && sym == 'e':
+		c.archive()
+	case ctrl && sym == 'u':
+		c.toggleRead()
+	case ctrl && sym == 'k':
+		c.toggleFlag()
+	case ctrl && sym == 'm':
+		c.moveTo()
+	case plain && sym == xkb.KeyDelete:
+		c.trash(false)
+	case shift && sym == xkb.KeyDelete:
+		c.trash(true)
 	case plain && sym == xkb.KeyF5:
 		c.sync()
 	case plain && sym == xkb.KeyF6, shift && sym == xkb.KeyF6:
@@ -49,7 +65,11 @@ func (c *Client) cycleFocus(inList bool) {
 	if inList {
 		target = c.side.list
 	}
-	if err := c.cfg.Host.Focus(target); err != nil {
+	c.focus(target)
+}
+
+func (c *Client) focus(w widget.Widget) {
+	if err := c.cfg.Host.Focus(w); err != nil {
 		log.Printf("mail: move the keyboard focus: %v", err)
 	}
 }

@@ -47,3 +47,54 @@ mail-attachments = Attachments
 mail-attachment-open = Open { $name } ({ $size })
 mail-attachment-look = Quick Look at { $name }
 mail-attachment-failed = { $name } could not be opened
+
+mail-action-failed = The action failed
+mail-undo-failed = The action could not be undone
+mail-marked-read = { $count ->
+    [one] Marked one message read
+   *[other] Marked { $count } messages read
+}
+mail-marked-unread = { $count ->
+    [one] Marked one message unread
+   *[other] Marked { $count } messages unread
+}
+mail-flagged-done = { $count ->
+    [one] Flagged one message
+   *[other] Flagged { $count } messages
+}
+mail-unflagged-done = { $count ->
+    [one] Unflagged one message
+   *[other] Unflagged { $count } messages
+}
+mail-archived = { $count ->
+    [one] Archived one message
+   *[other] Archived { $count } messages
+}
+mail-trashed = { $count ->
+    [one] Moved one message to the trash
+   *[other] Moved { $count } messages to the trash
+}
+mail-moved = { $count ->
+    [one] Moved one message
+   *[other] Moved { $count } messages
+}
+mail-deleted = { $count ->
+    [one] Deleted one message
+   *[other] Deleted { $count } messages
+}
+mail-delete-title = { $count ->
+    [one] Delete this message for good?
+   *[other] Delete { $count } messages for good?
+}
+mail-delete-body = They are removed from the server and cannot be brought back.
+mail-delete = Delete
+mail-move-title = Move to Folder
+mail-cancel = Cancel
+mail-undo = Undo
+mail-search = Search mail
+mail-search-title = Search: { $terms }
+mail-archive = Archive
+mail-trash = Move to Trash
+mail-toggle-read = Mark Read or Unread
+mail-toggle-flag = Flag or Unflag
+mail-move = Move to Folder…

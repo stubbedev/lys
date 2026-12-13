@@ -47,3 +47,54 @@ mail-attachments = Bijlagen
 mail-attachment-open = { $name } openen ({ $size })
 mail-attachment-look = Snel bekijken: { $name }
 mail-attachment-failed = { $name } kon niet worden geopend
+
+mail-action-failed = De actie is mislukt
+mail-undo-failed = De actie kon niet ongedaan worden gemaakt
+mail-marked-read = { $count ->
+    [one] Eén bericht als gelezen gemarkeerd
+   *[other] { $count } berichten als gelezen gemarkeerd
+}
+mail-marked-unread = { $count ->
+    [one] Eén bericht als ongelezen gemarkeerd
+   *[other] { $count } berichten als ongelezen gemarkeerd
+}
+mail-flagged-done = { $count ->
+    [one] Eén bericht gemarkeerd
+   *[other] { $count } berichten gemarkeerd
+}
+mail-unflagged-done = { $count ->
+    [one] Markering van één bericht verwijderd
+   *[other] Markering van { $count } berichten verwijderd
+}
+mail-archived = { $count ->
+    [one] Eén bericht gearchiveerd
+   *[other] { $count } berichten gearchiveerd
+}
+mail-trashed = { $count ->
+    [one] Eén bericht naar de prullenbak verplaatst
+   *[other] { $count } berichten naar de prullenbak verplaatst
+}
+mail-moved = { $count ->
+    [one] Eén bericht verplaatst
+   *[other] { $count } berichten verplaatst
+}
+mail-deleted = { $count ->
+    [one] Eén bericht verwijderd
+   *[other] { $count } berichten verwijderd
+}
+mail-delete-title = { $count ->
+    [one] Dit bericht definitief verwijderen?
+   *[other] { $count } berichten definitief verwijderen?
+}
+mail-delete-body = Ze worden van de server verwijderd en zijn niet terug te halen.
+mail-delete = Verwijderen
+mail-move-title = Naar map verplaatsen
+mail-cancel = Annuleren
+mail-undo = Ongedaan maken
+mail-search = Mail doorzoeken
+mail-search-title = Zoeken: { $terms }
+mail-archive = Archiveren
+mail-trash = Naar prullenbak
+mail-toggle-read = Als gelezen of ongelezen markeren
+mail-toggle-flag = Markeren of markering verwijderen
+mail-move = Naar map verplaatsen…
