@@ -16,56 +16,75 @@ import (
 )
 
 // target is the device-pixel box a wallpaper is prepared for and the
-// output's device scale (device px per logical px).
+// output's device scale (device px per logical px); the zero target is
+// an output whose size is not reported yet.
 type target struct {
 	w, h  int
 	scale float64
+}
+
+// reported is whether the output's size is known.
+func (t target) reported() bool { return t.w > 0 && t.h > 0 }
+
+// fitPolicy is how a fit lands on a monitor: placed in its box by
+// place, at its natural size instead while that fits when natural is
+// set, and drawn by shown when the image could not be prepared for the
+// box (its size is unknown), the closest live equivalent.
+type fitPolicy struct {
+	place   render.ImageScale
+	natural bool
+	shown   widget.ImageScale
+}
+
+// fitPolicies follow GTK's ContentFit: Fill is Cover, Fit is Contain,
+// Stretch is Fill, and Center is ScaleDown with the natural size in
+// logical pixels.
+var fitPolicies = map[wallpaper.FitMode]fitPolicy{
+	wallpaper.FitFill:    {place: render.ImageCover, shown: widget.ImageCover},
+	wallpaper.FitFit:     {place: render.ImageFit, shown: widget.ImageFit},
+	wallpaper.FitStretch: {place: render.ImageStretch, shown: widget.ImageStretch},
+	wallpaper.FitCenter:  {place: render.ImageFit, natural: true, shown: widget.ImageScaleDown},
+}
+
+func policyOf(fit wallpaper.FitMode) fitPolicy {
+	p, ok := fitPolicies[fit]
+	if !ok {
+		panic("wallpaper: unknown fit mode " + string(fit))
+	}
+	return p
 }
 
 // plan is where a wallpaper of bounds b lands on its monitor: the
 // source rect and the size it is resampled to, so the surface blits it
 // 1:1 instead of rescaling a multi-megapixel source on the frame path.
 // It is shown with ImageScaleDown, which draws it at its natural size
-// once it fits the box. The fits follow GTK's ContentFit: Fill is
-// Cover, Fit is Contain, Stretch is Fill, and Center is ScaleDown with
-// the natural size in logical pixels.
+// once it fits the box; the fit's policy places it (fitPolicies).
 func plan(b image.Rectangle, fit wallpaper.FitMode, box target) (image.Rectangle, image.Point) {
 	sw, sh := b.Dx(), b.Dy()
-	if sw <= 0 || sh <= 0 || box.w <= 0 || box.h <= 0 {
+	if sw <= 0 || sh <= 0 || !box.reported() {
 		return b, b.Size()
 	}
-	var (
-		src image.Rectangle
-		dst render.Rect
-	)
-	switch fit {
-	case wallpaper.FitFit:
-		src, dst = render.PlaceImage(sw, sh, box.w, box.h, render.ImageFit, render.ImageCentered)
-	case wallpaper.FitStretch:
-		src, dst = render.PlaceImage(sw, sh, box.w, box.h, render.ImageStretch, render.ImageCentered)
-	case wallpaper.FitCenter:
+	p := policyOf(fit)
+	if p.natural {
 		nw := int(math.Round(float64(sw) * box.scale))
 		nh := int(math.Round(float64(sh) * box.scale))
 		if nw <= box.w && nh <= box.h {
-			src, dst = image.Rect(0, 0, sw, sh), render.Rect{W: nw, H: nh}
-		} else {
-			src, dst = render.PlaceImage(sw, sh, box.w, box.h, render.ImageFit, render.ImageCentered)
+			return b, image.Pt(nw, nh)
 		}
-	default: // FitFill
-		src, dst = render.PlaceImage(sw, sh, box.w, box.h, render.ImageCover, render.ImageCentered)
 	}
+	src, dst := render.PlaceImage(sw, sh, box.w, box.h, p.place, render.ImageCentered)
 	return src.Add(b.Min), image.Pt(dst.W, dst.H)
 }
 
 // rasterize makes the raster img is shown as on a monitor of box (the
-// whole image, drawn by the fit's widget policy, when known is false
-// because the output's size is not reported yet) in mem: resampled from
+// whole image, drawn by the fit's widget policy, while the output's
+// size is not reported) in mem: resampled from
 // img's rows straight into it, or converted as it is when no resample
 // is needed, with no image-sized copy on the Go heap.
-func rasterize(mem *memory.Shared, img image.Image, fit wallpaper.FitMode, box target, known bool) (*raster, error) {
+func rasterize(mem *memory.Shared, img image.Image, fit wallpaper.FitMode, box target) (*raster, error) {
 	b := img.Bounds()
-	src, size, scale := b, b.Size(), widgetScale(fit)
-	if known {
+	src, size, scale := b, b.Size(), policyOf(fit).shown
+	if box.reported() {
 		src, size = plan(b, fit, box)
 		scale = widget.ImageScaleDown
 	}
@@ -79,18 +98,4 @@ func rasterize(mem *memory.Shared, img image.Image, fit wallpaper.FitMode, box t
 		return nil, errors.Join(fmt.Errorf("wallpaper: resample %v to %dx%d: %w", src, size.X, size.Y, err), offheap.Free(mem, pix))
 	}
 	return &raster{image: render.NewStillImage(dst), scale: scale, pix: pix}, nil
-}
-
-// widgetScale is the lys-ui policy for an image that could not be
-// prepared (the output size is unknown): the closest live equivalent.
-func widgetScale(fit wallpaper.FitMode) widget.ImageScale {
-	switch fit {
-	case wallpaper.FitFit:
-		return widget.ImageFit
-	case wallpaper.FitStretch:
-		return widget.ImageStretch
-	case wallpaper.FitCenter:
-		return widget.ImageScaleDown
-	}
-	return widget.ImageCover
 }

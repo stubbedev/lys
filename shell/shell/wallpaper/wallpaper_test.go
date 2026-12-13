@@ -69,7 +69,7 @@ func TestWidgetScaleFallback(t *testing.T) {
 		wallpaper.FitFill: widget.ImageCover, wallpaper.FitFit: widget.ImageFit,
 		wallpaper.FitStretch: widget.ImageStretch, wallpaper.FitCenter: widget.ImageScaleDown,
 	} {
-		if got := widgetScale(fit); got != want {
+		if got := policyOf(fit).shown; got != want {
 			t.Errorf("%v -> %v, want %v", fit, got, want)
 		}
 	}
@@ -77,14 +77,14 @@ func TestWidgetScaleFallback(t *testing.T) {
 
 func TestOutputTarget(t *testing.T) {
 	out := &app.Output{ModeW: 3840, ModeH: 2160, Scale: 2, LogicalW: 2560, LogicalH: 1440}
-	if got, ok := outputTarget(out); !ok || got.w != 3840 || got.h != 2160 || got.scale != 1.5 {
-		t.Errorf("fractional = %+v %v, want 3840x2160 at 1.5", got, ok)
+	if got := outputTarget(out); !got.reported() || got.w != 3840 || got.h != 2160 || got.scale != 1.5 {
+		t.Errorf("fractional = %+v, want 3840x2160 at 1.5", got)
 	}
 	rotated := &app.Output{ModeW: 1920, ModeH: 1080, Transform: 1, Scale: 1}
-	if got, _ := outputTarget(rotated); got.w != 1080 || got.h != 1920 || got.scale != 1 {
+	if got := outputTarget(rotated); got.w != 1080 || got.h != 1920 || got.scale != 1 {
 		t.Errorf("rotated = %+v, want 1080x1920", got)
 	}
-	if _, ok := outputTarget(&app.Output{}); ok {
+	if outputTarget(&app.Output{}).reported() {
 		t.Error("an output without a mode has a target")
 	}
 }

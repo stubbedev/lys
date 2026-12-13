@@ -70,7 +70,7 @@ func TestRasterPixelsMatchTheHeapPipeline(t *testing.T) {
 		{target{w: 640, h: 360, scale: 1}, wallpaper.FitStretch, "d246f14ef685efb962b6614638269199fa80224bce2d40f3fd25277f2b7d51e2"},
 	} {
 		var mem memory.Shared
-		r, err := rasterize(&mem, src, tc.fit, tc.box, true)
+		r, err := rasterize(&mem, src, tc.fit, tc.box)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,7 +92,7 @@ func TestRasterPixelsMatchTheHeapPipeline(t *testing.T) {
 // the fit's widget policy, still off the heap.
 func TestRasterUnknownOutputKeepsTheSourceSize(t *testing.T) {
 	var mem memory.Shared
-	r, err := rasterize(&mem, photo(30, 20), wallpaper.FitFit, target{}, false)
+	r, err := rasterize(&mem, photo(30, 20), wallpaper.FitFit, target{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,8 +288,8 @@ func (h *harness) current(name string) render.ImageID {
 	if surf == nil || surf.view.cur == nil {
 		h.t.Fatalf("%s shows nothing", name)
 	}
-	box, known := outputTarget(surf.out)
-	r, ok := h.s.rasters.live[rasterKey{path: surf.path, fit: surf.fit, box: box, known: known}]
+	box := outputTarget(surf.out)
+	r, ok := h.s.rasters.live[rasterKey{path: surf.path, fit: surf.fit, box: box}]
 	if !ok {
 		h.t.Fatalf("%s shows no live raster", name)
 	}
@@ -563,8 +563,8 @@ func TestTurnedPhotoShowsUpright(t *testing.T) {
 	h.settle()
 	h.show("b.png")
 	surf := h.s.surfaces["DP-1"]
-	box, known := outputTarget(surf.out)
-	r, ok := h.s.rasters.live[rasterKey{path: h.path("b.png"), fit: surf.fit, box: box, known: known}]
+	box := outputTarget(surf.out)
+	r, ok := h.s.rasters.live[rasterKey{path: h.path("b.png"), fit: surf.fit, box: box}]
 	if !ok {
 		t.Fatal("the turned photo has no live raster")
 	}

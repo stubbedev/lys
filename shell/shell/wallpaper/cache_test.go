@@ -150,14 +150,14 @@ func rewrite(t *testing.T, dir string, damage func([]byte) []byte) {
 }
 
 func TestOtherOutputSizeAndFitAreCachedApart(t *testing.T) {
-	base := rasterKey{path: "/a", fit: "fill", box: target{w: 64, h: 36, scale: 1}, known: true}
+	base := rasterKey{path: "/a", fit: "fill", box: target{w: 64, h: 36, scale: 1}}
 	seen := map[string]bool{fmt.Sprint(cacheKey(base)): true}
 	for _, k := range []rasterKey{
-		{path: "/b", fit: "fill", box: base.box, known: true},
-		{path: "/a", fit: "fit", box: base.box, known: true},
-		{path: "/a", fit: "fill", box: target{w: 65, h: 36, scale: 1}, known: true},
-		{path: "/a", fit: "fill", box: target{w: 64, h: 37, scale: 1}, known: true},
-		{path: "/a", fit: "fill", box: target{w: 64, h: 36, scale: 2}, known: true},
+		{path: "/b", fit: "fill", box: base.box},
+		{path: "/a", fit: "fit", box: base.box},
+		{path: "/a", fit: "fill", box: target{w: 65, h: 36, scale: 1}},
+		{path: "/a", fit: "fill", box: target{w: 64, h: 37, scale: 1}},
+		{path: "/a", fit: "fill", box: target{w: 64, h: 36, scale: 2}},
 	} {
 		if f := fmt.Sprint(cacheKey(k)); seen[f] {
 			t.Errorf("%+v shares a key", k)

@@ -33,8 +33,8 @@ func (r *firstFrameRun) await(out *app.Output) (cancel func()) {
 func (h *harness) liveBuiltin(name string) render.ImageID {
 	h.t.Helper()
 	surf := h.s.surfaces[name]
-	box, known := outputTarget(surf.out)
-	raster, ok := h.s.rasters.live[rasterKey{path: builtinWallpaper, fit: surf.fit, box: box, known: known}]
+	box := outputTarget(surf.out)
+	raster, ok := h.s.rasters.live[rasterKey{path: builtinWallpaper, fit: surf.fit, box: box}]
 	if !ok {
 		h.t.Fatalf("%s has no live built-in raster", name)
 	}
@@ -91,8 +91,8 @@ func TestACachedImageShowsWithoutTheBuiltin(t *testing.T) {
 	second.useFile(t, source)
 	second.plug("DP-1", 64, 36)
 	second.run()
-	box, known := outputTarget(second.s.surfaces["DP-1"].out)
-	if _, ok := second.s.rasters.live[rasterKey{path: builtinWallpaper, box: box, known: known}]; ok || len(second.forgotten) != 0 {
+	box := outputTarget(second.s.surfaces["DP-1"].out)
+	if _, ok := second.s.rasters.live[rasterKey{path: builtinWallpaper, box: box}]; ok || len(second.forgotten) != 0 {
 		t.Errorf("a cached image went through the built-in wallpaper: forgot %v", second.forgotten)
 	}
 	if second.opened["DP-1"] != 1 || second.s.surfaces["DP-1"].view.cur == nil {

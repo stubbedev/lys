@@ -101,10 +101,10 @@ func paintBuiltin(img *image.RGBA) {
 
 // builtinRaster draws the wallpaper at the monitor's size, so no resample
 // averages its dither away.
-func builtinRaster(mem *memory.Shared, box target, known bool) (*raster, error) {
+func builtinRaster(mem *memory.Shared, box target) (*raster, error) {
 	size := builtinFallback
 	scale := widget.ImageCover
-	if known {
+	if box.reported() {
 		size, scale = image.Pt(box.w, box.h), widget.ImageScaleDown
 	}
 	dst, pix, err := offheap.NewRGBA(mem, size.X, size.Y)

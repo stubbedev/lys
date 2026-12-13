@@ -23,9 +23,6 @@ type rasterKey struct {
 	path string
 	fit  wallpaper.FitMode
 	box  target
-	// known is false while the output's size is unreported: the whole
-	// image, scaled by the widget.
-	known bool
 }
 
 // raster is a wallpaper ready to draw, its pixels off the Go heap, and
@@ -111,10 +108,10 @@ func (rs *rasters) acquire(key rasterKey, ready func(*raster), failed, decoding 
 	}
 	rs.waiting[key] = []waiter{w}
 	if key.path == builtinWallpaper {
-		rs.work.Go(rs.d.spawn, func() { rs.deliver(key, func() (*raster, error) { return builtinRaster(&rs.mem, key.box, key.known) }) })
+		rs.work.Go(rs.d.spawn, func() { rs.deliver(key, func() (*raster, error) { return builtinRaster(&rs.mem, key.box) }) })
 		return
 	}
-	if rs.d.cache == nil || !key.known {
+	if rs.d.cache == nil || !key.box.reported() {
 		rs.decode(key)
 		return
 	}
@@ -216,8 +213,8 @@ func freeSource(path string, src imagedecode.Decoded) {
 // made once the rasters are closing.
 func (rs *rasters) make(key rasterKey, img image.Image, source *rastercache.Source) {
 	rs.deliver(key, func() (*raster, error) {
-		r, err := rasterize(&rs.mem, img, key.fit, key.box, key.known)
-		if err == nil && key.known {
+		r, err := rasterize(&rs.mem, img, key.fit, key.box)
+		if err == nil && key.box.reported() {
 			r.unsaved = source
 		}
 		return r, err

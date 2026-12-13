@@ -365,12 +365,11 @@ type surface struct {
 	// closeLayer closes the layer surface; nil until it opens.
 	closeLayer func()
 	view       *view
-	// path, fit, box and known are what was last asked for; gen
+	// path, fit and box are what was last asked for; gen
 	// invalidates a decode that a newer request overtook.
 	path     string
 	fit      wallpaper.FitMode
 	box      target
-	known    bool
 	gen      uint64
 	stopAnim anim.Cancel
 	falling  bool
@@ -442,9 +441,9 @@ func (surf *surface) fallback() {
 		return
 	}
 	surf.falling = true
-	box, known := outputTarget(surf.out)
+	box := outputTarget(surf.out)
 	rs := surf.shell.rasters
-	rs.acquire(rasterKey{path: builtinWallpaper, fit: surf.fit, box: box, known: known}, func(r *raster) {
+	rs.acquire(rasterKey{path: builtinWallpaper, fit: surf.fit, box: box}, func(r *raster) {
 		if surf.dropped || surf.view.cur != nil {
 			rs.release(r)
 			return
@@ -453,18 +452,18 @@ func (surf *surface) fallback() {
 	}, func() {}, func() {})
 }
 
-// outputTarget is the output's device-pixel size and scale; false when
-// the compositor has not reported them yet.
-func outputTarget(out *app.Output) (target, bool) {
+// outputTarget is the output's device-pixel size and scale; the zero
+// target while the compositor has not reported them yet.
+func outputTarget(out *app.Output) target {
 	size, ok := outputsize.Device(out)
 	if !ok {
-		return target{}, false
+		return target{}
 	}
 	scale := float64(max(out.Scale, 1))
 	if out.LogicalW > 0 {
 		scale = float64(size.X) / float64(out.LogicalW)
 	}
-	return target{w: size.X, h: size.Y, scale: scale}, true
+	return target{w: size.X, h: size.Y, scale: scale}
 }
 
 // render asks for path's raster at fit for the output's current device
@@ -472,16 +471,16 @@ func outputTarget(out *app.Output) (target, bool) {
 // current request on an unchanged output is a no-op; a fit or output
 // change alone re-renders without a transition.
 func (surf *surface) render(path string, fit wallpaper.FitMode) {
-	box, known := outputTarget(surf.out)
-	if path == surf.path && fit == surf.fit && box == surf.box && known == surf.known {
+	box := outputTarget(surf.out)
+	if path == surf.path && fit == surf.fit && box == surf.box {
 		return
 	}
 	animate := path != surf.path
-	surf.path, surf.fit, surf.box, surf.known = path, fit, box, known
+	surf.path, surf.fit, surf.box = path, fit, box
 	surf.gen++
 	gen := surf.gen
 	rs := surf.shell.rasters
-	rs.acquire(rasterKey{path: path, fit: fit, box: box, known: known}, func(r *raster) {
+	rs.acquire(rasterKey{path: path, fit: fit, box: box}, func(r *raster) {
 		if gen != surf.gen {
 			rs.release(r)
 			return

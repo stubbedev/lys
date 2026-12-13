@@ -63,7 +63,7 @@ func TestBuiltinWallpaperDithersItsSlopes(t *testing.T) {
 
 func TestBuiltinRasterFitsTheMonitorItIsMadeFor(t *testing.T) {
 	var mem memory.Shared
-	r, err := builtinRaster(&mem, target{w: 320, h: 200, scale: 1}, true)
+	r, err := builtinRaster(&mem, target{w: 320, h: 200, scale: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestBuiltinRasterFitsTheMonitorItIsMadeFor(t *testing.T) {
 	if err := offheap.Free(&mem, r.pix); err != nil {
 		t.Fatal(err)
 	}
-	if r, err = builtinRaster(&mem, target{}, false); err != nil {
+	if r, err = builtinRaster(&mem, target{}); err != nil {
 		t.Fatal(err)
 	}
 	if r.size() != builtinFallback {

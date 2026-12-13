@@ -22,7 +22,7 @@ func (h *harness) wantRaster(name string, box target, why string) {
 	if surf == nil || surf.view.cur == nil {
 		h.t.Fatalf("%s: %s shows nothing", why, name)
 	}
-	if _, ok := h.s.rasters.live[rasterKey{path: surf.path, fit: surf.fit, box: box, known: true}]; !ok {
+	if _, ok := h.s.rasters.live[rasterKey{path: surf.path, fit: surf.fit, box: box}]; !ok {
 		h.t.Fatalf("%s: %s has no raster for %+v", why, name, box)
 	}
 	if got, want := surf.view.cur.size, image.Pt(box.w, box.h); got != want {

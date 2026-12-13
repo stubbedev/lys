@@ -42,9 +42,9 @@ func (s *Shell) sampleOnLoop(monitor string, done func([]material.ARGB, error)) 
 		return
 	}
 	path, fit := resolve(s.cfg, monitor, st)
-	box, known := outputTarget(out)
+	box := outputTarget(out)
 	rs := s.rasters
-	rs.acquire(rasterKey{path: path, fit: fit, box: box, known: known}, func(r *raster) {
+	rs.acquire(rasterKey{path: path, fit: fit, box: box}, func(r *raster) {
 		pixels := material.Sample(r.image.RGBA, extract.SampleSide)
 		rs.release(r)
 		done(pixels, nil)
