@@ -207,3 +207,29 @@ func FuzzCR2(f *testing.F) {
 		}
 	})
 }
+
+// A CR2 of sRAW or mRAW, its lossless JPEG's luma sampled twice its
+// chroma, is not developed: its preview shows, the log saying why, and
+// without one it is unsupported.
+func TestACR2SRAWShowsItsPreview(t *testing.T) {
+	o := cr2Options()
+	o.Preview = imagedecodetest.JPEG(16, 8, color.NRGBA{10, 200, 10, 255})
+	sraw := imagedecodetest.CR2(o)
+	sof := strings.Index(string(sraw), "\xff\xc3")
+	sraw[sof+11] = 0x21
+	logged := logtest.Capture(t)
+	img, err := Decode(sraw, 1<<20)
+	if err != nil || img.Bounds().Size() != image.Pt(16, 8) {
+		t.Errorf("an sRAW CR2 shows %v, %v; want its 16x8 preview", img, err)
+	}
+	if !strings.Contains(logged.String(), "sRAW") {
+		t.Errorf("the log says %q", logged.String())
+	}
+	o.Preview = nil
+	bare := imagedecodetest.CR2(o)
+	sof = strings.Index(string(bare), "\xff\xc3")
+	bare[sof+11] = 0x21
+	if _, err := Decode(bare, 1<<20); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("an sRAW CR2 without a preview is %v, want unsupported", err)
+	}
+}

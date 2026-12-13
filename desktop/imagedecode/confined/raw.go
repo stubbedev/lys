@@ -273,10 +273,12 @@ func decodeTIFFRaw(data []byte, maxPixels, side int) (image.Image, error) {
 		return nil, err
 	default:
 		full, err := src.size()
-		if err != nil {
+		switch {
+		case errors.Is(err, ErrUnsupported) && preview.index >= 0:
+			log.Printf("its raw image is not developed, its preview shows: %v", err)
+		case err != nil:
 			return nil, err
-		}
-		if !preview.fits(full, side) {
+		case !preview.fits(full, side):
 			img, err := src.develop(maxPixels)
 			if !errors.Is(err, ErrUnsupported) {
 				return img, err

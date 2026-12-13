@@ -166,6 +166,11 @@ func (j *lj92) readFrame(seg []byte) error {
 	if j.rows < 1 || j.cols < 1 {
 		return fmt.Errorf("%w: a frame of %dx%d", ErrDamaged, j.cols, j.rows)
 	}
+	for c := range j.comps {
+		if sampling := seg[6+3*c+1]; sampling != 0x11 {
+			return fmt.Errorf("%w: a lossless JPEG of component %d sampled %#x (as Canon's sRAW and mRAW are)", ErrUnsupported, c, sampling)
+		}
+	}
 	return nil
 }
 
