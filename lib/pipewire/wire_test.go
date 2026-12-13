@@ -143,10 +143,8 @@ func TestRemotePathsFollowLibpipewire(t *testing.T) {
 		"absolute":       {"/srv/pw.sock", "/tmp/pw", "", []string{"/srv/pw.sock"}},
 		"abstract":       {"@pw", "/tmp/pw", "", []string{"@pw"}},
 	} {
-		t.Setenv("PIPEWIRE_REMOTE", tc.remote)
-		t.Setenv("PIPEWIRE_RUNTIME_DIR", tc.pwDir)
-		t.Setenv("XDG_RUNTIME_DIR", tc.xdgDir)
-		if got := remotePaths(); !slices.Equal(got, tc.want) {
+		env := map[string]string{"PIPEWIRE_REMOTE": tc.remote, "PIPEWIRE_RUNTIME_DIR": tc.pwDir, "XDG_RUNTIME_DIR": tc.xdgDir}
+		if got := remotePaths(func(name string) string { return env[name] }); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: %q, want %q", name, got, tc.want)
 		}
 	}

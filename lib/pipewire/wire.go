@@ -4,12 +4,13 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // The native protocol's framing (module-protocol-native/connection.c):
@@ -74,12 +75,12 @@ type conn struct {
 	oob   []byte
 }
 
-// remotePaths are the sockets to try, in libpipewire's order:
+// remotePaths are the sockets to try, in libpipewire's order: env's
 // $PIPEWIRE_REMOTE (a name, an absolute path, or @ for an abstract
 // socket) or pipewire-0, under $PIPEWIRE_RUNTIME_DIR or
 // $XDG_RUNTIME_DIR and then the system daemon's directory.
-func remotePaths() []string {
-	name := os.Getenv("PIPEWIRE_REMOTE")
+func remotePaths(env xdg.Env) []string {
+	name := env("PIPEWIRE_REMOTE")
 	if name == "" {
 		name = defaultRemote
 	}
@@ -87,19 +88,19 @@ func remotePaths() []string {
 		return []string{name}
 	}
 	var paths []string
-	if dir := os.Getenv("PIPEWIRE_RUNTIME_DIR"); dir != "" {
+	if dir := env("PIPEWIRE_RUNTIME_DIR"); dir != "" {
 		paths = append(paths, filepath.Join(dir, name))
-	} else if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
+	} else if dir := env("XDG_RUNTIME_DIR"); dir != "" {
 		paths = append(paths, filepath.Join(dir, name))
 	}
 	return append(paths, filepath.Join(systemRuntimeDir, name))
 }
 
-// dial connects to the first remote socket that accepts, joining every
-// failure when none does.
-func dial() (*conn, error) {
+// dial connects to the first remote socket of env that accepts,
+// joining every failure when none does.
+func dial(env xdg.Env) (*conn, error) {
 	var errs []error
-	for _, path := range remotePaths() {
+	for _, path := range remotePaths(env) {
 		c, err := dialPath(path)
 		if err == nil {
 			return c, nil

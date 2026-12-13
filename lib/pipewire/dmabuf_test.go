@@ -3,6 +3,7 @@ package pipewire
 import (
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -83,8 +84,8 @@ func (g *gpuSource) FillDmabuf(Dmabuf) ([]Rect, bool) {
 // format) and returns the first non-empty buffer it received.
 func streamTo(t *testing.T, src Source, modifier *fourcc.Modifier) (consumed, *Producer) {
 	t.Helper()
-	pwtest.Start(t)
-	p, err := Start(Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 30, Source: src})
+	daemon := pwtest.Start(t)
+	p, err := Start(daemon.Env(), time.Now, Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 30, Source: src})
 	if err != nil {
 		t.Fatal(err)
 	}

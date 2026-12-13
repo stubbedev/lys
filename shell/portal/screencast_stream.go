@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/lib/dmabufprobe"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/pipewire"
+	"github.com/stubbedev/lys/lib/xdg"
 
 	"github.com/stubbedev/lys/shell/shell/sharepicker"
 )
@@ -230,7 +231,7 @@ func startProducer(g producerGeometry, src pipewire.Source, pointer *castPointer
 			pointer.close()
 		}
 	}
-	p, err := pipewire.Start(cfg)
+	p, err := pipewire.Start(xdg.OS, time.Now, cfg)
 	if err != nil {
 		closeSource()
 		return nil, err

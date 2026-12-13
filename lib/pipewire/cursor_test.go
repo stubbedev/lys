@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/pipewire/pwtest"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -78,8 +79,8 @@ func (s *still) Restart() { s.sent.Store(false) }
 // reference consumer.
 func cursorStream(t *testing.T, src Source, cur Cursor) *consumer {
 	t.Helper()
-	pwtest.Start(t)
-	p, err := Start(Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 240, Source: src, Cursor: cur})
+	daemon := pwtest.Start(t)
+	p, err := Start(daemon.Env(), time.Now, Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 240, Source: src, Cursor: cur})
 	if err != nil {
 		t.Fatal(err)
 	}

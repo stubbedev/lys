@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/sockdir"
 	"github.com/stubbedev/lys/lib/waittest"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // fakeServer is the server end of one connection, scripted by a test:
@@ -28,13 +29,13 @@ type fakeServer struct {
 	clientProps, nodeProps []dictItem
 }
 
-// serveFake listens where the client connects and returns the server
-// end of the first connection, accepted while start runs.
-func serveFake(t *testing.T, start func()) *fakeServer {
+// serveFake listens and returns the server end of the first
+// connection, accepted while start runs, told the environment that
+// names where it listens.
+func serveFake(t *testing.T, start func(env xdg.Env)) *fakeServer {
 	t.Helper()
 	dir := sockdir.Dir(t)
-	t.Setenv("PIPEWIRE_RUNTIME_DIR", dir)
-	t.Setenv("PIPEWIRE_REMOTE", "pipewire-0")
+	env := map[string]string{"PIPEWIRE_RUNTIME_DIR": dir, "PIPEWIRE_REMOTE": "pipewire-0"}
 	ln, err := unix.Socket(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +51,7 @@ func serveFake(t *testing.T, start func()) *fakeServer {
 	if err := unix.SetsockoptTimeval(ln, unix.SOL_SOCKET, unix.SO_RCVTIMEO, &timeout); err != nil {
 		t.Fatal(err)
 	}
-	go start()
+	go start(func(name string) string { return env[name] })
 	fd, _, err := unix.Accept4(ln, unix.SOCK_CLOEXEC)
 	if err != nil {
 		t.Fatalf("accept: %v", err)
@@ -192,8 +193,8 @@ type started struct {
 func startAgainst(t *testing.T, script func(*fakeServer)) (*fakeServer, started) {
 	t.Helper()
 	result := make(chan started, 1)
-	s := serveFake(t, func() {
-		p, err := Start(Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 30, Source: solid{1}})
+	s := serveFake(t, func(env xdg.Env) {
+		p, err := Start(env, time.Now, Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 30, Source: solid{1}})
 		result <- started{p, err}
 	})
 	script(s)

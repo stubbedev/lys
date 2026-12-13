@@ -185,6 +185,27 @@ func TestAStuckFollowerDoesNotStopTheStream(t *testing.T) {
 	}
 }
 
+// The drive loop looks again when the next frame is due by the stream's
+// own clock: a frame interval after a frame, the rest of it later on.
+func TestTheDriveLoopWaitsForTheNextFrameByTheStreamsClock(t *testing.T) {
+	src := &counted{}
+	src.ready.Store(true)
+	r := newCycleRig(t, src)
+	r.driving(t)
+	r.follower(t, 9, rigNode, activationFinished, 0)
+	p := r.n.h.(*Producer)
+	at := time.Unix(1000, 0)
+	p.now = func() time.Time { return at }
+	p.interval = 10 * time.Millisecond
+	if wait, err := p.driveLocked(r.n); err != nil || wait != p.interval {
+		t.Fatalf("after a frame: wait %v, %v; want the frame interval", wait, err)
+	}
+	at = at.Add(4 * time.Millisecond)
+	if wait, err := p.driveLocked(r.n); err != nil || wait != 6*time.Millisecond-paceSlack {
+		t.Fatalf("4 ms on: wait %v, %v; want the rest of the interval", wait, err)
+	}
+}
+
 // A source that says when it has a frame is asked then, and not on a timer.
 func TestANotifyingSourceIsNotPolled(t *testing.T) {
 	src := &counted{}
@@ -380,8 +401,8 @@ func TestAStreamHoldsItsRateWhateverTheSourcesCadence(t *testing.T) {
 // On a real server a stream's rate is its source's, not one frame per the
 // graph's quantum: 1024 samples at 48 kHz would hold it to 46.9 a second.
 func TestAStreamIsNotHeldToTheQuantum(t *testing.T) {
-	pwtest.Start(t)
-	p, err := Start(Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 240, Source: solid{1}})
+	daemon := pwtest.Start(t)
+	p, err := Start(daemon.Env(), time.Now, Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 240, Source: solid{1}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,8 +434,8 @@ func (o *oneFrame) Fill(dst []byte) ([]Rect, bool) {
 // A still source's only frame reaches the consumer, and after it the graph
 // does not run.
 func TestAStillSourceLeavesTheGraphIdle(t *testing.T) {
-	pwtest.Start(t)
-	p, err := Start(Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 240, Source: &oneFrame{}})
+	daemon := pwtest.Start(t)
+	p, err := Start(daemon.Env(), time.Now, Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 240, Source: &oneFrame{}})
 	if err != nil {
 		t.Fatal(err)
 	}

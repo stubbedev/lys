@@ -3,6 +3,7 @@ package pwtest_test
 import (
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/pipewire"
 	"github.com/stubbedev/lys/lib/pipewire/pwtest"
@@ -51,9 +52,9 @@ func (a *arrow) moveTo(x, y int32) {
 // The reference consumer asks for the cursor meta and reports it: the
 // bitmap with the first frame, then a move in a buffer without a frame.
 func TestTheConsumerReadsTheCursorMeta(t *testing.T) {
-	pwtest.Start(t)
+	daemon := pwtest.Start(t)
 	cur := &arrow{state: pipewire.CursorState{Visible: true, X: 4, Y: 5, HotspotX: 1, Shape: 1}}
-	p, err := pipewire.Start(pipewire.Config{
+	p, err := pipewire.Start(daemon.Env(), time.Now, pipewire.Config{
 		Application: "pwtest", Name: "pwtest-producer", Width: 64, Height: 32, Stride: 256,
 		Format: pipewire.VideoBGRx, FPS: 120, Source: &once{}, Cursor: cur,
 	})

@@ -18,6 +18,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/fourcc"
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // Rect is a damaged region in buffer pixels.
@@ -151,6 +152,7 @@ type Producer struct {
 	// notifies is whether the source tells when its GPU frames land.
 	notifies bool
 
+	now   func() time.Time
 	start time.Time
 	// interval is the time between frames at the negotiated rate, and next
 	// when the next one is due: frames that land early wait for it, and a late
@@ -165,14 +167,15 @@ type Producer struct {
 // connectTimeout bounds each wait on the server while starting.
 const connectTimeout = 5 * time.Second
 
-// Start exports the stream's node and returns once the server has
-// registered it, so a consumer can link to NodeID.
-func Start(cfg Config) (*Producer, error) {
+// Start exports the stream's node on the server env names and returns
+// once the server has registered it, so a consumer can link to NodeID.
+// The stream paces and stamps its frames by now.
+func Start(env xdg.Env, now func() time.Time, cfg Config) (*Producer, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
 	p := &Producer{
-		cfg: cfg, done: make(chan struct{}), closing: make(chan struct{}), start: time.Now(),
+		cfg: cfg, done: make(chan struct{}), closing: make(chan struct{}), now: now, start: now(),
 		kick: make(chan struct{}, 1), driven: make(chan struct{}),
 		damage: make([]Rect, 0, maxDamageRegions),
 	}
@@ -187,7 +190,7 @@ func Start(cfg Config) (*Producer, error) {
 	}
 	p.dmabuf, _ = cfg.Source.(DmabufSource)
 	p.resizable, _ = cfg.Source.(Resizable)
-	k, err := connectCore(connectTimeout, cfg.Application, p.stopped)
+	k, err := connectCore(env, connectTimeout, cfg.Application, p.stopped)
 	if err != nil {
 		return nil, err
 	}
@@ -473,7 +476,7 @@ func (p *Producer) driveLocked(n *node) (time.Duration, error) {
 	if !n.followed() {
 		return p.interval, nil
 	}
-	now := time.Now()
+	now := p.now()
 	if early := p.early(now); early > 0 {
 		return early, nil
 	}
@@ -494,7 +497,7 @@ func (p *Producer) driveLocked(n *node) (time.Duration, error) {
 	if p.notifies && p.useDmabuf {
 		return 0, err
 	}
-	return max(time.Until(p.next), time.Nanosecond), err
+	return max(p.next.Sub(p.now()), time.Nanosecond), err
 }
 
 // process is one cycle of the stream when another node drives its graph.
@@ -506,7 +509,7 @@ func (p *Producer) process(n *node) int32 {
 	if n.unread(slot) {
 		p.resend()
 	}
-	b := p.frame(n, time.Now())
+	b := p.frame(n, p.now())
 	if b == nil {
 		n.idle(slot)
 		return statusNeedData

@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/lib/intconv"
+	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // The objects a connection talks to: the core and the client are the
@@ -155,10 +156,10 @@ type core struct {
 	abi      activationABI
 }
 
-// connectCore dials the server, says hello as application and checks
-// its version.
-func connectCore(timeout time.Duration, application string, onStop func(error)) (*core, error) {
-	c, err := dial()
+// connectCore dials the server env names, says hello as application
+// and checks its version.
+func connectCore(env xdg.Env, timeout time.Duration, application string, onStop func(error)) (*core, error) {
+	c, err := dial(env)
 	if err != nil {
 		return nil, err
 	}

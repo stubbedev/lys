@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -54,6 +55,7 @@ func newCycleRig(t testing.TB, src Source) *cycleRig {
 	act.status.Store(activationFinished)
 	p := &Producer{
 		cfg:    Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 30, Transform: 3, Source: src},
+		now:    time.Now,
 		damage: make([]Rect, 0, maxDamageRegions),
 	}
 	pos, err := view[ioPosition](shared(unsafe.Sizeof(ioPosition{})), 0)

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -26,8 +27,8 @@ func (s solid) Fill(dst []byte) ([]Rect, bool) {
 }
 
 func TestProducerExportsANode(t *testing.T) {
-	pwtest.Start(t)
-	p, err := Start(Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 30, Source: solid{0x7f}})
+	daemon := pwtest.Start(t)
+	p, err := Start(daemon.Env(), time.Now, Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 30, Source: solid{0x7f}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,8 +198,8 @@ func (damaged) Fill(dst []byte) ([]Rect, bool) {
 }
 
 func TestProducerFeedsALinkedConsumer(t *testing.T) {
-	pwtest.Start(t)
-	p, err := Start(Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 30, Transform: 3, Source: damaged{}})
+	daemon := pwtest.Start(t)
+	p, err := Start(daemon.Env(), time.Now, Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 30, Transform: 3, Source: damaged{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,9 +282,9 @@ func (g *growing) Fill(dst []byte) ([]Rect, bool) {
 // A source that changes size renegotiates the stream: the consumer gets
 // frames of the new size, and none of the old size's layout after it.
 func TestProducerRenegotiatesAResizedSource(t *testing.T) {
-	pwtest.Start(t)
+	daemon := pwtest.Start(t)
 	src := &growing{width: 64, height: 32, stride: 256, fill: 0x11}
-	p, err := Start(Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 30, Source: src})
+	p, err := Start(daemon.Env(), time.Now, Config{Application: testApplication, Name: testNode, Width: 64, Height: 32, Stride: 256, Format: VideoBGRx, FPS: 30, Source: src})
 	if err != nil {
 		t.Fatal(err)
 	}
