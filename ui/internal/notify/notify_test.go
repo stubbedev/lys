@@ -8,12 +8,37 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/fdnotify"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/waittest"
 )
+
+var started = time.Date(2026, 3, 4, 5, 6, 7, 8, time.FixedZone("UTC+9", 9*60*60))
+
+func TestNotificationIDsAreStampedInUTCAndCounted(t *testing.T) {
+	n := NewWithDial(func() (Bus, error) { return nil, errors.New("no bus") }, started)
+	defer n.Shutdown()
+	first, second := n.Notify(Notification{Title: "a"}), n.Notify(Notification{Title: "b"})
+	if want := "lys-ui-20260303T200607.000000008-1"; first != want {
+		t.Errorf("first id %q, want %q", first, want)
+	}
+	if want := "lys-ui-20260303T200607.000000008-2"; second != want {
+		t.Errorf("second id %q, want %q", second, want)
+	}
+}
+
+func TestNotifiersStartedApartShareNoID(t *testing.T) {
+	noBus := func() (Bus, error) { return nil, errors.New("no bus") }
+	a, b := NewWithDial(noBus, started), NewWithDial(noBus, started.Add(time.Nanosecond))
+	defer a.Shutdown()
+	defer b.Shutdown()
+	if idA, idB := a.Notify(Notification{Title: "t"}), b.Notify(Notification{Title: "t"}); idA == idB {
+		t.Errorf("notifiers started apart both issued %q", idA)
+	}
+}
 
 func goroutine() string {
 	buf := make([]byte, 64)
@@ -88,7 +113,7 @@ func TestNotifyMakesNoBusCallOnTheCaller(t *testing.T) {
 	n := NewWithDial(func() (Bus, error) {
 		dials++
 		return f, nil
-	})
+	}, started)
 	defer n.Shutdown()
 	id := n.Notify(Notification{Title: "t", Body: "b"})
 	if id == "" {
@@ -115,7 +140,7 @@ func TestNotifyMakesNoBusCallOnTheCaller(t *testing.T) {
 
 func TestCloseFollowsItsNotify(t *testing.T) {
 	f := &fakeBus{owned: fdnotify.Interface, classic: 42}
-	n := NewWithDial(func() (Bus, error) { return f, nil })
+	n := NewWithDial(func() (Bus, error) { return f, nil }, started)
 	defer n.Shutdown()
 	id := n.Notify(Notification{Title: "t"})
 	n.Close(id)
@@ -127,7 +152,7 @@ func TestCloseFollowsItsNotify(t *testing.T) {
 
 func TestStuckDaemonDropsPastTheQueue(t *testing.T) {
 	f := &fakeBus{owned: portalDesktopName, release: make(chan struct{})}
-	n := NewWithDial(func() (Bus, error) { return f, nil })
+	n := NewWithDial(func() (Bus, error) { return f, nil }, started)
 	for range 2 * queueDepth {
 		n.Notify(Notification{Title: "t"})
 	}
@@ -146,7 +171,7 @@ func TestStuckDaemonDropsPastTheQueue(t *testing.T) {
 
 func TestShutdownSendsWhatIsQueued(t *testing.T) {
 	f := &fakeBus{owned: portalDesktopName}
-	n := NewWithDial(func() (Bus, error) { return f, nil })
+	n := NewWithDial(func() (Bus, error) { return f, nil }, started)
 	n.Notify(Notification{Title: "t"})
 	n.Shutdown()
 	if got := f.seen(); len(got) == 0 || got[len(got)-1] != portalAdd {
@@ -170,7 +195,7 @@ func TestNoBusIsInert(t *testing.T) {
 	n := NewWithDial(func() (Bus, error) {
 		dials++
 		return nil, errors.New("no bus")
-	})
+	}, started)
 	if n.Notify(Notification{Title: "t"}) == "" {
 		t.Error("no id without a bus")
 	}
@@ -183,7 +208,7 @@ func TestNoBusIsInert(t *testing.T) {
 
 func TestNeitherNameOwnedIsInert(t *testing.T) {
 	f := &fakeBus{}
-	n := NewWithDial(func() (Bus, error) { return f, nil })
+	n := NewWithDial(func() (Bus, error) { return f, nil }, started)
 	n.Notify(Notification{Title: "t"})
 	n.Shutdown()
 	if got := f.seen(); len(got) != 2 {

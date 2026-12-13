@@ -92,7 +92,7 @@ func TestPortalBroadcastSignalsArrive(t *testing.T) {
 
 func TestClosedClassicNotificationIsForgotten(t *testing.T) {
 	f := &fakeBus{owned: fdnotify.Interface, classic: 9}
-	n := NewWithDial(func() (Bus, error) { return f, nil })
+	n := NewWithDial(func() (Bus, error) { return f, nil }, started)
 	defer n.Shutdown()
 	id := n.Notify(Notification{Title: "t"})
 	n.Close(id)

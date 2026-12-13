@@ -136,7 +136,7 @@ func TestNotifyOnLoopSurvivesAStuckDaemon(t *testing.T) {
 				t.Error("the dial ran on the loop")
 			}
 			return f, nil
-		}))
+		}, time.Unix(0, 0)))
 	})
 	defer a.closeNotifier()
 	defer close(f.release)

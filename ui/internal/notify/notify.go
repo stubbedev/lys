@@ -135,6 +135,7 @@ type Notifier struct {
 	bus     Bus
 	unwatch func() error
 	mode    transport
+	idStamp string
 	nextID  atomic.Int64
 	closed  bool
 	// classicIDs maps the classic daemon's numeric ids to lys-ui's
@@ -180,13 +181,19 @@ const (
 // the desktop portal owns its name, the classic spec when its daemon
 // does, and inert otherwise.
 func New() *Notifier {
-	return NewWithDial(dialSession)
+	return NewWithDial(dialSession, time.Now())
 }
 
-// NewWithDial is New over another bus.
-func NewWithDial(dial func() (Bus, error)) *Notifier {
+// NewWithDial is New over another bus, its ids stamped with started.
+func NewWithDial(dial func() (Bus, error), started time.Time) *Notifier {
 	base, cancel := context.WithCancel(context.Background())
-	return &Notifier{dial: dial, queue: worker.New(queueDepth), base: base, cancel: cancel}
+	return &Notifier{
+		dial:    dial,
+		queue:   worker.New(queueDepth),
+		base:    base,
+		cancel:  cancel,
+		idStamp: "lys-ui-" + started.UTC().Format("20060102T150405.000000000") + "-",
+	}
 }
 
 func dialSession() (Bus, error) {
@@ -310,7 +317,7 @@ func (n *Notifier) release(bus Bus, unwatch func() error) {
 // here, stable across transports, safe to hand to Close. The body is
 // capped at maxBodyRunes runes.
 func (n *Notifier) Notify(nf Notification) string {
-	id := "lys-ui-" + time.Now().Format("20060102T150405.000000000") + "-" + strconv.FormatInt(n.nextID.Add(1), 10)
+	id := n.idStamp + strconv.FormatInt(n.nextID.Add(1), 10)
 	nf.Body = capBody(nf.Body)
 	if !n.queue.Post(func() { n.send(id, nf) }) {
 		logutil.L().Debug("notify: dropped a notification, the worker is stuck or stopped", "id", id)
