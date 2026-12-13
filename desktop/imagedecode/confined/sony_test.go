@@ -108,7 +108,7 @@ func TestTheSR2BlockGivesLevelsAndBalance(t *testing.T) {
 	if l.black != [4]float64{512, 510, 511, 513} || l.white != 16300 {
 		t.Errorf("the levels are %+v, want black 512 510 511 513 and white 16300", l)
 	}
-	if wb, ok := sr2.balance(); !ok || wb != [3]float64{2600, 1024, 1700} {
+	if wb, ok := splitBalance(sr2.balance()); !ok || wb != [3]float64{2600, 1024, 1700} {
 		t.Errorf("the balance is %v, %v", wb, ok)
 	}
 	if got := sonyDecrypt(imagedecodetest.SonyEncrypt([]byte("lys-sony-sr2-key"), 7), 7); string(got) != "lys-sony-sr2-key" {

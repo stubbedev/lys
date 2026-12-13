@@ -200,8 +200,7 @@ func (s olympusSource) develop(maxPixels int) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	wb, asShot := s.balance()
-	return developCamera(plane, c, cam, wb, asShot, s.crop(raw.w, raw.h), orientationOf(s.t, s.ifd0))
+	return developCamera(plane, cam, s.balance(), rendering{cfa: &c, crop: s.crop(raw.w, raw.h), orientation: orientationOf(s.t, s.ifd0)})
 }
 
 // cfa is the Exif IFD's CFA pattern where it is one of 2x2 cells of
@@ -289,16 +288,16 @@ func (s olympusSource) levels(cam libraw.Camera) (rawLevels, error) {
 
 // balance is the white balance as shot: the image processing IFD's red
 // and blue multipliers, in 256ths of green; false for none.
-func (s olympusSource) balance() ([3]float64, bool) {
+func (s olympusSource) balance() shotBalance {
 	e, ok := s.processing[tagOlympusWB]
 	if !ok {
-		return [3]float64{}, false
+		return shotBalance{}
 	}
 	v, err := s.note.uints(e)
 	if err != nil || len(v) < 2 || v[0] == 0 || v[1] == 0 {
-		return [3]float64{}, false
+		return shotBalance{}
 	}
-	return [3]float64{float64(v[0]) / 256, 1, float64(v[1]) / 256}, true
+	return recordedBalance([3]float64{float64(v[0]) / 256, 1, float64(v[1]) / 256})
 }
 
 // params reads the coding's parameters; ErrUnsupported where the image

@@ -248,8 +248,8 @@ func TestTheRAFGivesLevelsAndBalance(t *testing.T) {
 		}
 	}
 	r := rafOf(t, imagedecodetest.RAFRaw(rafOptions()))
-	if !r.hasWB || r.wb != [3]float64{500, 302, 400} {
-		t.Errorf("the balance is %v, %v", r.wb, r.hasWB)
+	if r.wb != recordedBalance([3]float64{500, 302, 400}) {
+		t.Errorf("the balance is %+v", r.wb)
 	}
 	if r := rafOf(t, imagedecodetest.RAFRaw(fourOdd)); r.model != "S5Pro" {
 		t.Errorf("the model is named %q, want S5Pro", r.model)
@@ -567,3 +567,5 @@ func FuzzRAF(f *testing.F) {
 		}
 	})
 }
+
+func splitBalance(b shotBalance) ([3]float64, bool) { return b.mult, b.recorded }

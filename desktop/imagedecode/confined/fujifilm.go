@@ -125,8 +125,7 @@ type rafRaw struct {
 	black       [4]int
 	hasBlack    bool
 	levels      []uint32
-	wb          [3]float64
-	hasWB       bool
+	wb          shotBalance
 }
 
 // rafSource is a RAF's raw image, read from its header, its preview's
@@ -272,7 +271,7 @@ func (r *rafRaw) readDir(off uint32) error {
 					grgb[i] = (grgb[i] + short(4+i)) / 2
 				}
 			}
-			r.wb, r.hasWB = [3]float64{float64(grgb[1]), float64(grgb[0]), float64(grgb[3])}, true
+			r.wb = recordedBalance([3]float64{float64(grgb[1]), float64(grgb[0]), float64(grgb[3])})
 		case tagFujiBlack:
 			if size != 8 && size != 16 {
 				continue
@@ -399,7 +398,7 @@ func (r *rafRaw) readBlock(off uint32) error {
 			return err
 		}
 		if len(v) >= 3 {
-			r.wb, r.hasWB = [3]float64{float64(v[1]), float64(v[0]), float64(v[2])}, true
+			r.wb = recordedBalance([3]float64{float64(v[1]), float64(v[0]), float64(v[2])})
 		}
 	}
 	return nil
@@ -614,7 +613,7 @@ func (r rafRaw) develop(maxPixels int) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	return developCamera(plane, area.cfa, cam, r.wb, r.hasWB && r.wb[0] > 0 && r.wb[1] > 0 && r.wb[2] > 0, area.rect, exif.TopLeft)
+	return developCamera(plane, cam, r.wb.positive(), rendering{cfa: &area.cfa, crop: area.rect, orientation: exif.TopLeft})
 }
 
 // samples are the raw image's samples: 16 bits each in the byte order

@@ -109,15 +109,15 @@ func TestTheRW2GivesLevelsAndBalance(t *testing.T) {
 		}
 	}
 	o := rw2Options(imagedecodetest.RW2Bitstream, 12, 140)
-	if wb, ok := panasonicOf(t, rw2(o)).balance(); !ok || wb != [3]float64{500, 256, 400} {
+	if wb, ok := splitBalance(panasonicOf(t, rw2(o)).balance()); !ok || wb != [3]float64{500, 256, 400} {
 		t.Errorf("the balance levels are %v, %v", wb, ok)
 	}
 	o.WB, o.RedBlue = nil, []uint16{600, 300}
-	if wb, ok := panasonicOf(t, rw2(o)).balance(); !ok || wb != [3]float64{600.0 / 256, 1, 300.0 / 256} {
+	if wb, ok := splitBalance(panasonicOf(t, rw2(o)).balance()); !ok || wb != [3]float64{600.0 / 256, 1, 300.0 / 256} {
 		t.Errorf("the red and blue balance is %v, %v", wb, ok)
 	}
 	o.RedBlue = nil
-	if wb, ok := panasonicOf(t, rw2(o)).balance(); ok {
+	if wb, ok := splitBalance(panasonicOf(t, rw2(o)).balance()); ok {
 		t.Errorf("no balance is %v", wb)
 	}
 }

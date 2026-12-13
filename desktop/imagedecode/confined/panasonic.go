@@ -156,8 +156,7 @@ func (s panasonicSource) develop(maxPixels int) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	wb, asShot := s.balance()
-	return developCamera(plane, c, cam, wb, asShot, area, orientationOf(s.t, s.ifd0))
+	return developCamera(plane, cam, s.balance(), rendering{cfa: &c, crop: area, orientation: orientationOf(s.t, s.ifd0)})
 }
 
 // cfa is the CFA pattern the CFA tag names, its value less one a
@@ -237,7 +236,7 @@ func (s panasonicSource) levels(cam libraw.Camera) (rawLevels, error) {
 // balance is the white balance as shot: the white balance levels (red,
 // green and blue), else the red and blue balance in 256ths of green;
 // false for none.
-func (s panasonicSource) balance() ([3]float64, bool) {
+func (s panasonicSource) balance() shotBalance {
 	wb := [3]float64{float64(s.value(tagPanaRed)) / 256, 1, float64(s.value(tagPanaBlue)) / 256}
 	for i := range 3 {
 		if _, ok := s.ifd0[tagPanaWBLevels+uint16(i)]; ok {
@@ -245,9 +244,9 @@ func (s panasonicSource) balance() ([3]float64, bool) {
 		}
 	}
 	if wb[0] > 0 && wb[1] > 0 && wb[2] > 0 {
-		return wb, true
+		return recordedBalance(wb)
 	}
-	return [3]float64{}, false
+	return shotBalance{}
 }
 
 // samples reads the raw image by its storage, its data from where tag

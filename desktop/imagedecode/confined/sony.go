@@ -120,8 +120,7 @@ func (s sonySource) develop(maxPixels int) (image.Image, error) {
 			return nil, err
 		}
 	}
-	wb, asShot := sr2.balance()
-	return developCamera(plane, c, cam, wb, asShot, crop, orientationOf(s.t, s.ifd0))
+	return developCamera(plane, cam, sr2.balance(), rendering{cfa: &c, crop: crop, orientation: orientationOf(s.t, s.ifd0)})
 }
 
 // samples reads the raw image's samples by its compression: cRAW (a
@@ -374,14 +373,14 @@ func readSR2(block []byte, base uint32, bo binary.ByteOrder) (sr2Block, error) {
 
 // balance is the white balance as shot, red, green and blue
 // multipliers: tag 0x7313's (RGGB) or 0x7303's (GRBG); false for none.
-func (b sr2Block) balance() ([3]float64, bool) {
+func (b sr2Block) balance() shotBalance {
 	if v := b[tagSR2WBRGGB]; len(v) == 4 && v[0] > 0 && v[1] > 0 && v[3] > 0 {
-		return [3]float64{float64(v[0]), float64(v[1]), float64(v[3])}, true
+		return recordedBalance([3]float64{float64(v[0]), float64(v[1]), float64(v[3])})
 	}
 	if v := b[tagSR2WBGRBG]; len(v) == 4 && v[0] > 0 && v[1] > 0 && v[2] > 0 {
-		return [3]float64{float64(v[1]), float64(v[0]), float64(v[2])}, true
+		return recordedBalance([3]float64{float64(v[1]), float64(v[0]), float64(v[2])})
 	}
-	return [3]float64{}, false
+	return shotBalance{}
 }
 
 // rawLevels are a raw image's black level by colour, red, green on

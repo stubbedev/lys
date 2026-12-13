@@ -92,7 +92,7 @@ func TestTheORFMakerNoteGivesLevelsBalanceAndPattern(t *testing.T) {
 		if err != nil || l.black != c.black || l.white != c.white {
 			t.Errorf("%d bits: levels %+v, %v; want black %v white %v", c.bits, l, err, c.black, c.white)
 		}
-		if wb, ok := s.balance(); !ok || wb != [3]float64{500.0 / 256, 1, 400.0 / 256} {
+		if wb, ok := splitBalance(s.balance()); !ok || wb != [3]float64{500.0 / 256, 1, 400.0 / 256} {
 			t.Errorf("%d bits: the balance is %v, %v", c.bits, wb, ok)
 		}
 		if s.model != "E-M1 Mark II" {

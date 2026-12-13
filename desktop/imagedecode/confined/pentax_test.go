@@ -102,7 +102,7 @@ func TestThePEFGivesLevelsBalanceAndPattern(t *testing.T) {
 		if err != nil || l.black != [4]float64{510, 511, 512, 513} || l.white != c.white {
 			t.Errorf("%d bits: levels %+v, %v", c.bits, l, err)
 		}
-		if wb, ok := s.balance(); !ok || wb != [3]float64{17000, 8192, 12000} {
+		if wb, ok := splitBalance(s.balance()); !ok || wb != [3]float64{17000, 8192, 12000} {
 			t.Errorf("the balance is %v, %v", wb, ok)
 		}
 		if s.model != "K-5" {

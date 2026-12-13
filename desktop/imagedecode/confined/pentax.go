@@ -207,8 +207,7 @@ func (s pentaxSource) develop(maxPixels int) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	wb, asShot := s.balance()
-	return developCamera(plane, c, cam, wb, asShot, area, orientationOf(s.t, s.ifd0))
+	return developCamera(plane, cam, s.balance(), rendering{cfa: &c, crop: area, orientation: orientationOf(s.t, s.ifd0)})
 }
 
 // levels are the raw image's levels: the maker note's black levels
@@ -240,16 +239,16 @@ func (s pentaxSource) levels(cam libraw.Camera, bits int) (rawLevels, error) {
 
 // balance is the white balance as shot: the maker note's RGGB levels;
 // false for none.
-func (s pentaxSource) balance() ([3]float64, bool) {
+func (s pentaxSource) balance() shotBalance {
 	e, ok := s.tags[tagPentaxWB]
 	if !ok {
-		return [3]float64{}, false
+		return shotBalance{}
 	}
 	v, err := s.note.uints(e)
 	if err != nil || len(v) != 4 || v[0] == 0 || v[1] == 0 || v[3] == 0 {
-		return [3]float64{}, false
+		return shotBalance{}
 	}
-	return [3]float64{float64(v[0]), float64(v[1]), float64(v[3])}, true
+	return recordedBalance([3]float64{float64(v[0]), float64(v[1]), float64(v[3])})
 }
 
 // samples reads the raw image by its compression: Pentax's Huffman

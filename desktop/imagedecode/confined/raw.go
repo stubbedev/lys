@@ -366,26 +366,45 @@ func (t rawTIFF) text(ifd map[uint16]ifdEntry, tag uint16) string {
 	return strings.TrimRight(string(b), "\x00 ")
 }
 
-// developCamera renders a camera maker's raw image, linear and through
-// its CFA pattern c: through the camera's matrix of LibRaw's colour
-// table to sRGB, white balanced as shot where asShot (wb its red, green
-// and blue multipliers), with Adobe's tone curve, cropped to crop,
-// turned to orientation.
-func developCamera(plane samplePlane, c cfa, cam libraw.Camera, wb [3]float64, asShot bool, crop image.Rectangle, orientation exif.Orientation) (image.Image, error) {
+// shotBalance is the white balance a camera recorded as shot, its red,
+// green and blue multipliers; the zero one is none recorded.
+type shotBalance struct {
+	mult     [3]float64
+	recorded bool
+}
+
+// recordedBalance is the balance of the multipliers mult.
+func recordedBalance(mult [3]float64) shotBalance { return shotBalance{mult: mult, recorded: true} }
+
+// positive is b where every multiplier is positive, else none.
+func (b shotBalance) positive() shotBalance {
+	if b.mult[0] > 0 && b.mult[1] > 0 && b.mult[2] > 0 {
+		return b
+	}
+	return shotBalance{}
+}
+
+// developCamera renders a camera maker's raw image as view frames it,
+// linear and through view's CFA pattern: through the camera's matrix
+// of LibRaw's colour table to sRGB, white balanced as shot where wb was
+// recorded, with Adobe's tone curve.
+func developCamera(plane samplePlane, cam libraw.Camera, wb shotBalance, view rendering) (image.Image, error) {
 	var matrix mat3
 	for i := range matrix {
 		matrix[i] = float64(cam.XYZ[i]) / 10000
 	}
 	spec := colourSpec{shadows: 5, curve: acr3At, cm: [2]mat3{matrix}, cc: [2]mat3{identity3, identity3}, ab: [3]float64{1, 1, 1}}
-	if asShot {
-		top := max(1/wb[0], 1/wb[1], 1/wb[2])
-		spec.neutral = []float64{1 / wb[0] / top, 1 / wb[1] / top, 1 / wb[2] / top}
+	if wb.recorded {
+		m := wb.mult
+		top := max(1/m[0], 1/m[1], 1/m[2])
+		spec.neutral = []float64{1 / m[0] / top, 1 / m[1] / top, 1 / m[2] / top}
 	}
 	colour, err := spec.colour()
 	if err != nil {
 		return nil, err
 	}
-	return render(plane, rendering{cfa: &c, crop: crop, colour: colour, orientation: orientation})
+	view.colour = colour
+	return render(plane, view)
 }
 
 // bayerPatterns are the 2x2 CFA patterns of red, green and blue, row by

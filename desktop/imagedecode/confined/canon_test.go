@@ -99,12 +99,12 @@ func TestTheCR2MakerNoteGivesAreaLevelsAndBalance(t *testing.T) {
 	}
 	for _, count := range []int{582, 653, 1250, 5120, 2024, 3973} {
 		o.WB, o.ColorDataCount = []uint16{2000, 1024, 1024, 1500}, count
-		if wb, ok := canonOf(t, imagedecodetest.CR2(o)).balance(); !ok || wb != [3]float64{2000, 1024, 1500} {
+		if wb, ok := splitBalance(canonOf(t, imagedecodetest.CR2(o)).balance()); !ok || wb != [3]float64{2000, 1024, 1500} {
 			t.Errorf("colour data of %d values: a balance of %v, %v", count, wb, ok)
 		}
 	}
 	o.ColorDataCount = 999
-	if _, ok := canonOf(t, imagedecodetest.CR2(o)).balance(); ok {
+	if _, ok := splitBalance(canonOf(t, imagedecodetest.CR2(o)).balance()); ok {
 		t.Error("colour data of an unknown version gave a balance")
 	}
 	o.Right = 0

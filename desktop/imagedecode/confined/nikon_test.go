@@ -121,7 +121,7 @@ func TestTheNEFMakerNoteGivesLevelsAndBalance(t *testing.T) {
 		if err != nil || l.black != want || l.white != 4095 {
 			t.Errorf("%d bits: levels %+v, %v; want black %v", bits, l, err, want)
 		}
-		if wb, ok := s.balance(); !ok || wb != [3]float64{2.25, 1, 1.5} {
+		if wb, ok := splitBalance(s.balance()); !ok || wb != [3]float64{2.25, 1, 1.5} {
 			t.Errorf("%d bits: the balance is %v, %v", bits, wb, ok)
 		}
 	}

@@ -270,8 +270,7 @@ func (s canonSource) develop(maxPixels int) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	wb, asShot := s.balance()
-	return developCamera(plane, c, cam, wb, asShot, visible, orientationOf(s.t, s.ifd0))
+	return developCamera(plane, cam, s.balance(), rendering{cfa: &c, crop: visible, orientation: orientationOf(s.t, s.ifd0)})
 }
 
 // maskedBlack is the black level of the masked columns left of visible,
@@ -308,20 +307,20 @@ func maskedBlack(raw dngRaw, c cfa, visible image.Rectangle) rawLevels {
 // balance is the white balance as shot: the RGGB levels Canon's colour
 // data holds where its length names a version of known layout; false
 // for none.
-func (s canonSource) balance() ([3]float64, bool) {
+func (s canonSource) balance() shotBalance {
 	e, ok := s.note[tagCanonColorData]
 	if !ok {
-		return [3]float64{}, false
+		return shotBalance{}
 	}
 	v, err := s.t.uints(e)
 	if err != nil {
-		return [3]float64{}, false
+		return shotBalance{}
 	}
 	at := colorDataAsShot(len(v))
 	if at < 0 || at+4 > len(v) || v[at] == 0 || v[at+1] == 0 || v[at+3] == 0 {
-		return [3]float64{}, false
+		return shotBalance{}
 	}
-	return [3]float64{float64(v[at]), float64(v[at+1]), float64(v[at+3])}, true
+	return recordedBalance([3]float64{float64(v[at]), float64(v[at+1]), float64(v[at+3])})
 }
 
 // colorDataAsShot is where Canon's colour data of count values holds the

@@ -146,8 +146,7 @@ func (s nikonSource) develop(maxPixels int) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	wb, asShot := s.balance()
-	return developCamera(plane, c, cam, wb, asShot, crop, orientationOf(s.t, s.ifd0))
+	return developCamera(plane, cam, s.balance(), rendering{cfa: &c, crop: crop, orientation: orientationOf(s.t, s.ifd0)})
 }
 
 // levels are the raw image's levels: the colour table's black where it
@@ -184,16 +183,16 @@ func (s nikonSource) levels(cam libraw.Camera, top float64) (rawLevels, error) {
 
 // balance is the white balance as shot: the maker note's red and blue
 // multipliers, green 1; false for none.
-func (s nikonSource) balance() ([3]float64, bool) {
+func (s nikonSource) balance() shotBalance {
 	e, ok := s.tags[tagNikonWB]
 	if !ok {
-		return [3]float64{}, false
+		return shotBalance{}
 	}
 	v, err := s.note.floats(e)
 	if err != nil || len(v) < 2 || !(v[0] > 0) || !(v[1] > 0) {
-		return [3]float64{}, false
+		return shotBalance{}
 	}
-	return [3]float64{v[0], 1, v[1]}, true
+	return recordedBalance([3]float64{v[0], 1, v[1]})
 }
 
 // samples reads the raw image's samples by its compression: 16 bits a
