@@ -430,7 +430,7 @@ func TestTheThumbnailerRunsTheHelperForAModel(t *testing.T) {
 }
 
 func helperConfig() thumbnail.Config {
-	cfg := thumbnail.Defaults(xdg.OS, mime.System())
+	cfg := thumbnail.Defaults(xdg.OS, mime.Load(xdg.OS.DataSearchPath()))
 	cfg.DocumentHelper = helperPath
 	return cfg
 }

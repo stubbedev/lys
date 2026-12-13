@@ -310,7 +310,7 @@ func asciiLower(s string) string {
 func entryItem(e listed, name string) launcher.Item {
 	var icon launcher.Icon = launcher.IconName("ld-folder-symbolic")
 	if !e.isDir {
-		icon = launcher.IconThumbnail{Path: e.path, Fallback: launcher.MimeIcon(e.path)}
+		icon = launcher.FileThumbnail(e.path)
 	}
 	return launcher.Item{Display: name, MatchText: name, Icon: icon}
 }

@@ -235,7 +235,7 @@ func TestAVideoStopsDecodingWhenThePreviewCloses(t *testing.T) {
 func TestAFileFallsBackToItsThumbnailThenItsIcon(t *testing.T) {
 	h := newHarness(t)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	h.src.Thumbnails = helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Page), mime.System())
+	h.src.Thumbnails = helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Page), h.src.MIME)
 	dir := t.TempDir()
 	doc := writeFile(t, filepath.Join(dir, "paper.pdf"), []byte("%PDF-1.4"))
 	thing := writeFile(t, filepath.Join(dir, "blob.thing"), []byte{1, 2, 3})

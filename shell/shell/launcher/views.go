@@ -82,7 +82,7 @@ func (s *Surface) buildViews(a *active) *views {
 func (s *Surface) makeRow(a *active, pos int, st launcherview.RowStyle) widget.Widget {
 	it, _ := s.model.item(pos)
 	index, _ := s.model.itemIndex(pos)
-	row := launcherview.NewRow(viewRow(it, s.multi.ballot(index)), pos == s.sel, st)
+	row := launcherview.NewRow(viewRow(it, s.multi.ballot(index), s.d.MIME), pos == s.sel, st)
 	row.SetOnPointer(func(e widget.PointerEvent) bool {
 		s.rowPressed(pos, gdkButton(e.Button), e.Clicks, mouseMods(e.Mods))
 		return true

@@ -168,7 +168,7 @@ func (f *Files) entry(d *fileData, row fileRow, icons map[string]launcher.Icon) 
 	ext := e.Title[max(strings.LastIndexByte(e.Title, '.'), 0):]
 	icon, ok := icons[ext]
 	if !ok {
-		icon = launcher.IconName(launcher.MimeIcon(path))
+		icon = launcher.IconMime(path)
 		if icons != nil && strings.HasPrefix(ext, ".") {
 			icons[ext] = icon
 		}

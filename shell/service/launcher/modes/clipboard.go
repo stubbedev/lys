@@ -160,13 +160,13 @@ func (*Clipboard) AllowsCustom() bool { return false }
 // iconFor is a row's icon: one copied file is pictured by a thumbnail
 // of itself; everything else, a multi-file copy included, gets a name.
 func iconFor(e clipboard.Entry) launcher.Icon {
-	name := KindIcon(e.Kind())
+	name := launcher.IconName(KindIcon(e.Kind()))
 	if e.Kind() == clipboard.KindFiles {
 		if paths := e.Paths(); len(paths) == 1 {
 			return launcher.IconThumbnail{Path: paths[0], Fallback: name}
 		}
 	}
-	return launcher.IconName(name)
+	return name
 }
 
 // kindView is how the launcher shows one clipboard.Kind: its icon, its

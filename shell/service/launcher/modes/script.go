@@ -319,7 +319,7 @@ func parseRow(entry string) parsedRow {
 // path, or a theme name.
 func ParseIcon(value string) launcher.Icon {
 	if file, ok := strings.CutPrefix(value, launcher.ThumbnailScheme); ok {
-		return launcher.IconThumbnail{Path: file, Fallback: launcher.MimeIcon(file)}
+		return launcher.FileThumbnail(file)
 	}
 	if strings.HasPrefix(value, "/") {
 		return launcher.IconFile(value)

@@ -18,7 +18,9 @@ func cacheEnv(cache string) xdg.Env {
 	}
 }
 
-func configIn(cache string) Config { return Defaults(cacheEnv(cache), mime.System()) }
+func configIn(cache string) Config {
+	return Defaults(cacheEnv(cache), mime.Load(xdg.OS.DataSearchPath()))
+}
 
 func (c Config) helper(path string) Config { c.DocumentHelper = path; return c }
 

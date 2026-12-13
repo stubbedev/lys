@@ -43,9 +43,8 @@ func TestIconValues(t *testing.T) {
 	if got := ParseIcon("firefox"); got != launcher.IconName("firefox") {
 		t.Errorf("name = %#v", got)
 	}
-	th, ok := ParseIcon("thumbnail:///tmp/a.png").(launcher.IconThumbnail)
-	if !ok || th.Path != "/tmp/a.png" || th.Fallback == "" {
-		t.Errorf("thumbnail = %#v", th)
+	if got := ParseIcon("thumbnail:///tmp/a.png"); got != launcher.FileThumbnail("/tmp/a.png") {
+		t.Errorf("thumbnail = %#v", got)
 	}
 	// Comma-separated values are fallbacks; the first wins.
 	if parseRow("x\x00icon\x1fa,b").item.Icon != launcher.IconName("a") {

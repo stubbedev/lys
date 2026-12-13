@@ -53,10 +53,3 @@ func (t Thumbnailer) Generate(ctx context.Context, file string) (string, bool) {
 	}
 	return made, true
 }
-
-// MimeIcon is the icon-theme name for a file with no thumbnail: its
-// mimetype's file glyph.
-func MimeIcon(file string) string {
-	db := mime.System()
-	return db.FileIcon(db.TypeByName(file))
-}

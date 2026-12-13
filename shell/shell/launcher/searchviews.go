@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/launchermatch"
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
@@ -34,6 +35,7 @@ type panelViews struct {
 	pane    *previewPane
 	ql      *quickLook
 	font    render.Font
+	types   *mime.Database
 	scale   float64
 	lines   int
 	hintBuf []launcherview.FooterHint
@@ -46,7 +48,7 @@ func newPanelViews(d Deps, windows *quicklook.Windows, cfg *config.Config, spawn
 	scale := float64(cfg.Styling.Scale)
 	px := launcherview.ScaledPx(cfg)
 	v := &panelViews{
-		cfg: cfg, font: d.Font, scale: scale, lines: max(int(cfg.Launcher.Lines), 1),
+		cfg: cfg, font: d.Font, types: d.MIME, scale: scale, lines: max(int(cfg.Launcher.Lines), 1),
 		baseW: launcherview.WidthPx(cfg),
 	}
 	v.Chrome = launcherview.NewChrome(d.Font, d.Variants, cfg, func(text string) {
@@ -220,7 +222,7 @@ func (v *panelViews) showPreview(c engine.PreviewContent, err error, entry *sear
 	if v.pane.show(facts, c, err) || entry == nil {
 		return
 	}
-	v.pane.showSummary(v.list.bindAsync, rowSays{icon: iconSource(entry.Icon), glyph: entry.Glyph, title: entry.Title, subtitle: entry.Subtitle})
+	v.pane.showSummary(v.list.bindAsync, rowSays{icon: iconSource(entry.Icon, v.types), glyph: entry.Glyph, title: entry.Title, subtitle: entry.Subtitle})
 }
 
 // searchList is the virtualized result list: a fixed height per row kind,
@@ -230,6 +232,7 @@ type searchList struct {
 	widget.Base
 	v        *panelViews
 	font     render.Font
+	types    *mime.Database
 	variants widget.VariantFunc
 	rowH     int
 	headerH  int
@@ -267,7 +270,7 @@ func newSearchList(v *panelViews, variants widget.VariantFunc) *searchList {
 	px := launcherview.ScaledPx(v.cfg)
 	rowH := px(launcherview.SearchRowHeight)
 	l := &searchList{
-		v: v, font: v.font, variants: variants, rowH: rowH, headerH: px(launcherview.HeaderRowHeight), margin: launcherview.RowMargin(px),
+		v: v, font: v.font, types: v.types, variants: variants, rowH: rowH, headerH: px(launcherview.HeaderRowHeight), margin: launcherview.RowMargin(px),
 		iconSize: px(launcherview.SearchIconSize), icons: v.cfg.Launcher.ShowIcons, selected: -1, bound: map[int]*searchRow{},
 	}
 	l.SetElement("listview")
@@ -616,18 +619,19 @@ func (r *searchRow) bind(i int, row search.Row, selected bool, number int) {
 		r.glyph.SetText(e.Glyph)
 		return
 	}
-	r.l.bindAsync(r.icon, iconSource(e.Icon))
+	r.l.bindAsync(r.icon, iconSource(e.Icon, r.l.types))
 }
 
 // numberHints are the rows' shortcut labels.
 var numberHints = [...]string{"Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5", "Ctrl+6", "Ctrl+7", "Ctrl+8", "Ctrl+9"}
 
-// iconSource is what names an entry's icon: a theme name or a file.
-func iconSource(icon engine.Icon) string {
+// iconSource is what names an entry's icon: a theme name or a file, a
+// file's type found in types.
+func iconSource(icon engine.Icon, types *mime.Database) string {
 	if icon == nil {
 		return ""
 	}
-	return icon.Source()
+	return icon.Source(types)
 }
 
 // highlightTag is the highlight's markup for the theme's accent, built

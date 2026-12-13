@@ -902,7 +902,7 @@ func TestClipboardKindsHaveTheirOwnIcons(t *testing.T) {
 		t.Errorf("two kinds share an icon: %v", seen)
 	}
 	one := iconFor(entries[0])
-	if th, ok := one.(launcher.IconThumbnail); !ok || th.Path != "/tmp/a.png" || th.Fallback != KindIcon(clipboard.KindFiles) {
+	if th, ok := one.(launcher.IconThumbnail); !ok || th.Path != "/tmp/a.png" || th.Fallback != launcher.IconName(KindIcon(clipboard.KindFiles)) {
 		t.Errorf("one copied file is pictured: %#v", one)
 	}
 }

@@ -16,14 +16,14 @@ import (
 	"github.com/stubbedev/lys/lib/xdg"
 )
 
-// testTypes is a MIME database that knows PDFs by name.
+// testTypes is a MIME database that knows PDFs and plain text by name.
 func testTypes(t *testing.T) *mime.Database {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "mime"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "mime", "globs2"), []byte("50:application/pdf:*.pdf\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "mime", "globs2"), []byte("50:application/pdf:*.pdf\n50:text/plain:*.txt\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return mime.Load([]string{dir})
@@ -60,7 +60,8 @@ func TestGenerateDecodesAPictureAndCaches(t *testing.T) {
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache)
 	file := writeTemp(t, "pic.png", pngOf(t, 40, 30))
-	thumbs := NewThumbnailer(thumbnail.New(thumbnail.Defaults(xdg.OS, mime.System())), testTypes(t))
+	types := testTypes(t)
+	thumbs := NewThumbnailer(thumbnail.New(thumbnail.Defaults(xdg.OS, types)), types)
 	out, ok := thumbs.Generate(context.Background(), file)
 	if !ok || filepath.Dir(out) != filepath.Join(cache, "thumbnails", "normal") {
 		t.Fatalf("generate = %q %v", out, ok)
@@ -99,8 +100,9 @@ func TestGenerateDecodesAPictureAndCaches(t *testing.T) {
 func TestGenerateRunsTheDocumentHelper(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	doc := writeTemp(t, "paper.pdf", []byte("%PDF-1.4\x00\x01"))
-	files := helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Page))
-	out, ok := NewThumbnailer(files, testTypes(t)).Generate(ctx, doc)
+	types := testTypes(t)
+	files := helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Page), types)
+	out, ok := NewThumbnailer(files, types).Generate(ctx, doc)
 	if !ok {
 		t.Fatal("the PDF got no thumbnail from lys-docthumb")
 	}
@@ -108,7 +110,7 @@ func TestGenerateRunsTheDocumentHelper(t *testing.T) {
 		t.Errorf("the PDF's thumbnail is %v, want the helper's page fitted to %d", got, thumbnail.NormalPx)
 	}
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	if _, ok := NewThumbnailer(thumbnail.New(thumbnail.Defaults(xdg.OS, mime.System())), testTypes(t)).Generate(ctx, doc); ok {
+	if _, ok := NewThumbnailer(thumbnail.New(thumbnail.Defaults(xdg.OS, types)), types).Generate(ctx, doc); ok {
 		t.Error("a PDF got a thumbnail without lys-docthumb")
 	}
 }
@@ -119,27 +121,42 @@ func TestAFailedThumbnailIsNotRetried(t *testing.T) {
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache)
 	doc := writeTemp(t, "paper.pdf", []byte("%PDF-1.4\x00\x01"))
-	failing := helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Fail))
-	if _, ok := NewThumbnailer(failing, testTypes(t)).Generate(ctx, doc); ok {
+	types := testTypes(t)
+	failing := helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Fail), types)
+	if _, ok := NewThumbnailer(failing, types).Generate(ctx, doc); ok {
 		t.Fatal("a failing helper made a thumbnail")
 	}
 	if failed, err := os.ReadDir(filepath.Join(cache, "thumbnails", "fail", "lys-shell")); err != nil || len(failed) != 1 {
 		t.Fatalf("the failing helper left %d fail records (%v), want one", len(failed), err)
 	}
-	working := helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Page))
-	if _, ok := NewThumbnailer(working, testTypes(t)).Generate(ctx, doc); ok {
+	working := helperThumbnails(thumbnailtest.Helper(t, thumbnailtest.Page), types)
+	if _, ok := NewThumbnailer(working, types).Generate(ctx, doc); ok {
 		t.Error("a file that failed ran the helper again")
 	}
 }
 
-func TestAFileWithNoThumbnailStillHasAnIconName(t *testing.T) {
-	if MimeIcon("/tmp/notes.txt") == "" {
-		t.Error("a mime icon must never be empty")
+// A file's thumbnail shows its type's glyph until it exists, the type
+// found in the database the row is drawn with; a type that database
+// does not know shows the plain file glyph, never no icon.
+func TestAFileThumbnailFallsBackToItsTypesGlyph(t *testing.T) {
+	types := testTypes(t)
+	icon := FileThumbnail("/tmp/notes.txt")
+	if icon.Path != "/tmp/notes.txt" || icon.Thumbnail() != "/tmp/notes.txt" {
+		t.Errorf("the thumbnail of notes.txt pictures %q (%q)", icon.Path, icon.Thumbnail())
+	}
+	if got := icon.Source(types); got != "ld-file-text-symbolic" {
+		t.Errorf("notes.txt shows %q until its thumbnail exists, want the text glyph", got)
+	}
+	if got := icon.Source(mime.Load(nil)); got != "ld-file-symbolic" {
+		t.Errorf("notes.txt in a database without text shows %q, want the plain file glyph", got)
+	}
+	if got := IconMime("/tmp/blob.thing").Source(types); got != "ld-file-symbolic" {
+		t.Errorf("a file of no known type shows %q, want the plain file glyph", got)
 	}
 }
 
-func helperThumbnails(helper string) *thumbnail.Thumbnailer {
-	cfg := thumbnail.Defaults(xdg.OS, mime.System())
+func helperThumbnails(helper string, types *mime.Database) *thumbnail.Thumbnailer {
+	cfg := thumbnail.Defaults(xdg.OS, types)
 	cfg.DocumentHelper = helper
 	return thumbnail.New(cfg)
 }

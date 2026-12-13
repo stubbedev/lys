@@ -15,8 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-
-	"github.com/stubbedev/lys/lib/xdg"
 )
 
 // Unknown is what a name no glob claims guesses as.
@@ -46,18 +44,6 @@ type Database struct {
 	comments  sync.Map
 	magicOnce sync.Once
 	magic     magicTable
-}
-
-var (
-	systemOnce sync.Once
-	system     *Database
-)
-
-// System loads the database from the XDG data directories, once. A
-// missing database guesses Unknown for everything.
-func System() *Database {
-	systemOnce.Do(func() { system = Load(xdg.OS.DataSearchPath()) })
-	return system
 }
 
 // Load reads mime/globs2, generic-icons, aliases and subclasses from

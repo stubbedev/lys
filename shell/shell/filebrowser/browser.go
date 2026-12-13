@@ -322,7 +322,7 @@ func New(d Deps, setFocus func(widget.Widget) error) *Browser {
 		panic(fmt.Sprintf("filebrowser: Deps.QuickLook: %v", err))
 	}
 	c := &Browser{
-		d: d, setFocus: setFocus, view: defaultView, columns: defaultColumns, thumbnailer: thumbnail.New(thumbnail.Defaults(xdg.OS, mime.System())), thumbs: newThumbSet("", defaultThumbBudget), thumbBudget: defaultThumbBudget,
+		d: d, setFocus: setFocus, view: defaultView, columns: defaultColumns, thumbnailer: thumbnail.New(thumbnail.Defaults(xdg.OS, d.MIME)), thumbs: newThumbSet("", defaultThumbBudget), thumbBudget: defaultThumbBudget,
 		mounts: d.Mounts, viewFile: statefile.File{Path: d.ViewFile}, pictures: preview.NewPictures(preview.PictureBudget),
 		kinds: newKindNamer(d.MIME), items: newItemSet(), countSlots: make(chan struct{}, countWorkers),
 	}

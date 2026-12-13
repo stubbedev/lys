@@ -6,6 +6,8 @@
 // are in service/launcher/modes.
 package launcher
 
+import "github.com/stubbedev/lys/desktop/mime"
+
 // ItemFlags is a row's presentation and behavior bits (rofi row
 // metadata).
 type ItemFlags uint8
@@ -24,12 +26,12 @@ const (
 	FlagMarkup
 )
 
-// Icon is where a row icon comes from: an IconName, an IconFile, or an
-// IconThumbnail. A nil Icon is no icon.
+// Icon is where a row icon comes from: an IconName, an IconFile, an
+// IconMime, or an IconThumbnail. A nil Icon is no icon.
 type Icon interface {
 	// Source is the icon-theme name or the image file the row shows at
-	// once.
-	Source() string
+	// once, a file's type found in types.
+	Source(types *mime.Database) string
 	// Thumbnail is the file the row's final icon is a thumbnail of, ""
 	// when Source is final.
 	Thumbnail() string
@@ -41,6 +43,10 @@ type IconName string
 // IconFile is an image file on disk.
 type IconFile string
 
+// IconMime is the icon-theme glyph of a file's mimetype, the file
+// named, its type found when the row is drawn.
+type IconMime string
+
 // IconThumbnail is a thumbnail of Path, generated on demand (rofi
 // thumbnail://). It carries its own Fallback because a
 // file nothing can thumbnail still has to show something, and the row
@@ -48,25 +54,39 @@ type IconFile string
 type IconThumbnail struct {
 	// Path is the file to picture.
 	Path string
-	// Fallback is the icon-theme name shown until (or instead of) the
-	// thumbnail.
-	Fallback string
+	// Fallback is the icon-theme icon shown until (or instead of) the
+	// thumbnail: an IconName or an IconMime.
+	Fallback Icon
+}
+
+// FileThumbnail is a thumbnail of file, its mimetype glyph until (or
+// instead of) the thumbnail.
+func FileThumbnail(file string) IconThumbnail {
+	return IconThumbnail{Path: file, Fallback: IconMime(file)}
 }
 
 // Source implements Icon.
-func (i IconName) Source() string { return string(i) }
+func (i IconName) Source(*mime.Database) string { return string(i) }
 
 // Thumbnail implements Icon.
 func (IconName) Thumbnail() string { return "" }
 
 // Source implements Icon.
-func (i IconFile) Source() string { return string(i) }
+func (i IconFile) Source(*mime.Database) string { return string(i) }
 
 // Thumbnail implements Icon.
 func (IconFile) Thumbnail() string { return "" }
 
+// Source implements Icon: the glyph of the file's type in types.
+func (i IconMime) Source(types *mime.Database) string {
+	return types.FileIcon(types.TypeByName(string(i)))
+}
+
+// Thumbnail implements Icon.
+func (IconMime) Thumbnail() string { return "" }
+
 // Source implements Icon: the fallback, until the thumbnail exists.
-func (i IconThumbnail) Source() string { return i.Fallback }
+func (i IconThumbnail) Source(types *mime.Database) string { return i.Fallback.Source(types) }
 
 // Thumbnail implements Icon.
 func (i IconThumbnail) Thumbnail() string { return i.Path }

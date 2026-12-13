@@ -226,7 +226,9 @@ func TestNoHelperMakesNoDocumentThumbnail(t *testing.T) {
 	}
 }
 
-func hostThumbnails() thumbnail.Config { return thumbnail.Defaults(xdg.OS, mime.System()) }
+func hostThumbnails() thumbnail.Config {
+	return thumbnail.Defaults(xdg.OS, mime.Load(xdg.OS.DataSearchPath()))
+}
 
 func withRunTimeout(cfg thumbnail.Config, d time.Duration) thumbnail.Config {
 	cfg.RunTimeout = d

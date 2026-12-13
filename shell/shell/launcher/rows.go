@@ -1,6 +1,7 @@
 package launcher
 
 import (
+	"github.com/stubbedev/lys/desktop/mime"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 
 	engine "github.com/stubbedev/lys/shell/service/launcher"
@@ -26,25 +27,29 @@ func (m *multiSelect) ballot(index uint32) *string {
 	return &m.ballotUnselected
 }
 
-// viewRow is how the list shows an item with ballot.
-func viewRow(it engine.Item, ballot *string) launcherview.Row {
+// viewRow is how the list shows an item with ballot, a file's type
+// found in types.
+func viewRow(it engine.Item, ballot *string, types *mime.Database) launcherview.Row {
 	return launcherview.Row{
-		Text: it.Display, Markup: it.Flags.Has(engine.FlagMarkup), Secondary: it.Secondary, Icon: viewIcon(it.Icon),
+		Text: it.Display, Markup: it.Flags.Has(engine.FlagMarkup), Secondary: it.Secondary, Icon: viewIcon(it.Icon, types),
 		Urgent: it.Flags.Has(engine.FlagUrgent), Active: it.Flags.Has(engine.FlagActive),
 		Unselectable: it.Flags.Has(engine.FlagNonselectable), Ballot: ballot,
 	}
 }
 
 // viewIcon is the icon a row shows right away: a thumbnail shows its
-// fallback until thumbnailPending's file is ready.
-func viewIcon(icon engine.Icon) launcherview.Icon {
+// fallback until thumbnailPending's file is ready; a mimetype glyph is
+// the type's in types.
+func viewIcon(icon engine.Icon, types *mime.Database) launcherview.Icon {
 	switch ic := icon.(type) {
 	case engine.IconName:
 		return launcherview.IconName(ic)
 	case engine.IconFile:
 		return launcherview.IconFile(ic)
+	case engine.IconMime:
+		return launcherview.IconName(ic.Source(types))
 	case engine.IconThumbnail:
-		return launcherview.IconName(ic.Fallback)
+		return viewIcon(ic.Fallback, types)
 	}
 	return nil
 }

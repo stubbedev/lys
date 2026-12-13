@@ -116,7 +116,7 @@ func (f *Files) state() launcher.ModeState {
 func (f *Files) item(h fileindex.Hit) launcher.Item {
 	var icon launcher.Icon = launcher.IconName("ld-folder-symbolic")
 	if !h.Dir {
-		icon = launcher.IconThumbnail{Path: h.Path, Fallback: launcher.MimeIcon(h.Path)}
+		icon = launcher.FileThumbnail(h.Path)
 	}
 	return launcher.Item{Display: h.Name, Secondary: f.folder(h.Path), MatchText: h.Name, Icon: icon, Info: &h.Path}
 }

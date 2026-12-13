@@ -74,7 +74,7 @@ func TestFilesFindRecentFilesFirstWithTheirFolderAndThumbnail(t *testing.T) {
 	if row.Display != "budget.ods" || row.Secondary != "~" || row.MatchText != "budget.ods" || row.Flags.Has(launcher.FlagMarkup) {
 		t.Errorf("a file row = %+v, want its name over its folder as secondary text", row)
 	}
-	if icon, ok := row.Icon.(launcher.IconThumbnail); !ok || icon.Path != home+"/budget.ods" || icon.Fallback == "" {
+	if icon, ok := row.Icon.(launcher.IconThumbnail); !ok || icon.Path != home+"/budget.ods" || icon.Fallback != launcher.IconMime(home+"/budget.ods") {
 		t.Errorf("a file row's icon = %#v, want its thumbnail over a type icon", row.Icon)
 	}
 	if st.Items[2].Secondary != "~/notes" || strings.Contains(st.Items[2].Display, "notes") {
