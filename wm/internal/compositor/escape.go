@@ -146,7 +146,7 @@ func (v *virtualKeyboard) takeEscape(code uint32, pressed bool) (bool, error) {
 	}
 	if v.c.overviewHolds() && v.c.seat.Focus() == nil {
 		if sym, ok := v.c.seat.VirtualBareKeysym(v.kb, code); ok {
-			taken, err := v.c.overviewSym(sym, code)
+			taken, err := v.c.overviewChord(overviewChord{overviewPlain, sym}, code)
 			if taken {
 				v.taken = append(v.taken, code)
 				return true, err

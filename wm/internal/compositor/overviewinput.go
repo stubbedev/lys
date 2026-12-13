@@ -381,20 +381,6 @@ func (c *Compositor) overviewStep(d wm.Direction) error {
 	return nil
 }
 
-func arrowOf(sym uint32) (wm.Direction, bool) {
-	switch sym {
-	case keysymLeft:
-		return wm.Left, true
-	case keysymRight:
-		return wm.Right, true
-	case keysymUp:
-		return wm.Up, true
-	case keysymDown:
-		return wm.Down, true
-	}
-	return 0, false
-}
-
 func (c *Compositor) repeatOverview(code uint32, d wm.Direction) error {
 	return c.repeatKey(code, func() {
 		var err error
@@ -421,6 +407,65 @@ func (c *Compositor) overviewTouching(id int32) bool {
 	return pr != nil && pr.by == touchInput{id}
 }
 
+type overviewKeyMods uint8
+
+const (
+	overviewPlain overviewKeyMods = iota
+	overviewShifted
+	overviewAlted
+)
+
+func (m overviewKeyMods) types() bool {
+	return m != overviewAlted
+}
+
+type overviewChord struct {
+	mods overviewKeyMods
+	sym  uint32
+}
+
+var overviewKeys = func() map[overviewChord]func(c *Compositor, code uint32) error {
+	arrow := func(d wm.Direction) func(*Compositor, uint32) error {
+		return func(c *Compositor, code uint32) error {
+			return errors.Join(c.overviewStep(d), c.repeatOverview(code, d))
+		}
+	}
+	move := func(d wm.Direction) func(*Compositor, uint32) error {
+		return func(c *Compositor, _ uint32) error { return c.overviewMoveSelected(d) }
+	}
+	cycle := func(by int) func(*Compositor, uint32) error {
+		return func(c *Compositor, _ uint32) error { return c.overviewCycle(by) }
+	}
+	activate := func(c *Compositor, _ uint32) error { return c.overviewActivate(c.overview.selected) }
+	closeSelected := func(c *Compositor, _ uint32) error { return c.overviewCloseSelected() }
+	keys := map[overviewChord]func(*Compositor, uint32) error{
+		{overviewPlain, keysymLeft}:      arrow(wm.Left),
+		{overviewPlain, keysymRight}:     arrow(wm.Right),
+		{overviewPlain, keysymUp}:        arrow(wm.Up),
+		{overviewPlain, keysymDown}:      arrow(wm.Down),
+		{overviewPlain, keysymEscape}:    func(c *Compositor, _ uint32) error { return c.overviewEscape() },
+		{overviewPlain, keysymBackSpace}: func(c *Compositor, _ uint32) error { return c.overviewErase() },
+		{overviewPlain, keysymReturn}:    activate,
+		{overviewPlain, keysymKPEnter}:   activate,
+		{overviewPlain, keysymTab}:       cycle(1),
+		{overviewPlain, keysymBackTab}:   cycle(-1),
+		{overviewPlain, keysymDelete}:    closeSelected,
+		{overviewShifted, keysymBackTab}: cycle(-1),
+		{overviewShifted, keysymLeft}:    move(wm.Left),
+		{overviewShifted, keysymRight}:   move(wm.Right),
+		{overviewAlted, keysymSpace}:     activate,
+		{overviewAlted, keysymX}:         closeSelected,
+	}
+	for sym := uint32(keysym0); sym <= keysym9; sym++ {
+		id := wm.WorkspaceID(sym - keysym0)
+		if id == 0 {
+			id = 10
+		}
+		keys[overviewChord{overviewAlted, sym}] = func(c *Compositor, _ uint32) error { return c.overviewGoToSpace(c.wm.FocusedOutput(), id) }
+	}
+	return keys
+}()
+
 func (c *Compositor) overviewKey(code uint32) (bool, error) {
 	if c.seat.Focus() != nil {
 		return false, nil
@@ -434,17 +479,21 @@ func (c *Compositor) overviewKey(code uint32) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("compositor: the overview's Alt: %w", err)
 	}
-	sym := c.seat.Keysym(code)
-	var taken bool
+	var mods overviewKeyMods
 	switch c.binds.Held(c.seat.DepressedModifiers()) {
 	case 0:
-		if taken, err = c.overviewSym(sym, code); !taken {
-			taken, err = c.overviewType(sym)
-		}
+		mods = overviewPlain
 	case shift:
-		taken, err = c.overviewShiftSym(sym)
+		mods = overviewShifted
 	case alt:
-		taken, err = c.overviewAltSym(sym)
+		mods = overviewAlted
+	default:
+		return false, nil
+	}
+	sym := c.seat.Keysym(code)
+	taken, err := c.overviewChord(overviewChord{mods, sym}, code)
+	if !taken && mods.types() {
+		taken, err = c.overviewType(sym)
 	}
 	if taken {
 		c.held = append(c.held, code)
@@ -452,62 +501,28 @@ func (c *Compositor) overviewKey(code uint32) (bool, error) {
 	return taken, err
 }
 
-func (c *Compositor) overviewSym(sym, code uint32) (bool, error) {
-	if d, ok := arrowOf(sym); ok {
-		return true, errors.Join(c.overviewStep(d), c.repeatOverview(code, d))
+func (c *Compositor) overviewChord(chord overviewChord, code uint32) (bool, error) {
+	act, ok := overviewKeys[chord]
+	if !ok {
+		return false, nil
 	}
-	switch sym {
-	case keysymEscape:
-		if c.overview.query != "" {
-			return true, c.setOverviewQuery("")
-		}
-		return true, c.closeOverview()
-	case keysymBackSpace:
-		q := c.overview.query
-		if q == "" {
-			return true, nil
-		}
-		_, size := utf8.DecodeLastRuneInString(q)
-		return true, c.setOverviewQuery(q[:len(q)-size])
-	case keysymReturn, keysymKPEnter:
-		return true, c.overviewActivate(c.overview.selected)
-	case keysymTab:
-		return true, c.overviewCycle(1)
-	case keysymBackTab:
-		return true, c.overviewCycle(-1)
-	case keysymDelete:
-		return true, c.overviewCloseSelected()
-	}
-	return false, nil
+	return true, act(c, code)
 }
 
-func (c *Compositor) overviewShiftSym(sym uint32) (bool, error) {
-	switch sym {
-	case keysymBackTab:
-		return true, c.overviewCycle(-1)
-	case keysymLeft:
-		return true, c.overviewMoveSelected(wm.Left)
-	case keysymRight:
-		return true, c.overviewMoveSelected(wm.Right)
+func (c *Compositor) overviewEscape() error {
+	if c.overview.query != "" {
+		return c.setOverviewQuery("")
 	}
-	return c.overviewType(sym)
+	return c.closeOverview()
 }
 
-func (c *Compositor) overviewAltSym(sym uint32) (bool, error) {
-	if sym >= keysym0 && sym <= keysym9 {
-		id := wm.WorkspaceID(sym - keysym0)
-		if id == 0 {
-			id = 10
-		}
-		return true, c.overviewGoToSpace(c.wm.FocusedOutput(), id)
+func (c *Compositor) overviewErase() error {
+	q := c.overview.query
+	if q == "" {
+		return nil
 	}
-	switch sym {
-	case keysymSpace:
-		return true, c.overviewActivate(c.overview.selected)
-	case keysymX:
-		return true, c.overviewCloseSelected()
-	}
-	return false, nil
+	_, size := utf8.DecodeLastRuneInString(q)
+	return c.setOverviewQuery(q[:len(q)-size])
 }
 
 func (c *Compositor) overviewType(sym uint32) (bool, error) {
