@@ -68,26 +68,41 @@ func (e *Engine) counts(ctx context.Context, folder store.FolderID) error {
 }
 
 func (e *Engine) SetSeen(ctx context.Context, locs []store.Location, seen bool) error {
+	what := "mark unread"
+	if seen {
+		what = "mark read"
+	}
+	return e.setFlag(ctx, locs, imap.FlagSeen, store.FlagSeen, seen, what)
+}
+
+func (e *Engine) SetFlagged(ctx context.Context, locs []store.Location, flagged bool) error {
+	what := "unflag"
+	if flagged {
+		what = "flag"
+	}
+	return e.setFlag(ctx, locs, imap.FlagFlagged, store.FlagFlagged, flagged, what)
+}
+
+func (e *Engine) setFlag(ctx context.Context, locs []store.Location, flag imap.Flag, local store.Flags, set bool, what string) error {
 	groups, err := e.groups(locs)
 	if err != nil {
 		return err
 	}
 	op := imap.StoreFlagsDel
-	what := "mark unread"
-	if seen {
-		op, what = imap.StoreFlagsAdd, "mark read"
+	if set {
+		op = imap.StoreFlagsAdd
 	}
 	return e.do(ctx, what, func(ctx context.Context, c *conn) error {
 		for _, g := range groups {
 			if _, err := c.selectFolder(g.name, false); err != nil {
 				return err
 			}
-			if err := c.c.Store(g.uids(), &imap.StoreFlags{Op: op, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}, nil).Close(); err != nil {
+			if err := c.c.Store(g.uids(), &imap.StoreFlags{Op: op, Silent: true, Flags: []imap.Flag{flag}}, nil).Close(); err != nil {
 				return e.fail(g.name, what, err)
 			}
 			updates := make([]store.FlagUpdate, len(g.locs))
 			for i, l := range g.locs {
-				updates[i] = store.FlagUpdate{UID: l.UID, Flags: l.Flags.With(store.FlagSeen, seen)}
+				updates[i] = store.FlagUpdate{UID: l.UID, Flags: l.Flags.With(local, set)}
 			}
 			if err := e.cfg.Store.SetFlags(ctx, g.folder, updates); err != nil {
 				return e.fail(g.name, what, err)
@@ -220,4 +235,121 @@ func (e *Engine) Raw(ctx context.Context, loc store.Location) ([]byte, error) {
 		return nil
 	})
 	return raw, err
+}
+
+type Destination struct {
+	role store.Role
+	name string
+}
+
+func ToRole(r store.Role) Destination { return Destination{role: r} }
+
+func ToFolder(name string) Destination { return Destination{name: name} }
+
+func (d Destination) String() string {
+	if d.name != "" {
+		return fmt.Sprintf("folder %q", d.name)
+	}
+	return fmt.Sprintf("the %s folder", d.role)
+}
+
+type Moved struct {
+	ID   store.MessageID
+	From string
+}
+
+func (e *Engine) destination(ctx context.Context, to Destination) (store.Folder, error) {
+	if to.name != "" {
+		f, err := e.cfg.Store.FolderByName(ctx, e.id, to.name)
+		if errors.Is(err, store.ErrNotFound) {
+			return store.Folder{}, &Error{Account: e.cfg.Account.ID, Folder: to.name, Op: "move", Err: ErrNoFolder}
+		}
+		if err != nil {
+			return store.Folder{}, e.fail(to.name, "move", err)
+		}
+		return f, nil
+	}
+	f, ok, err := e.folderWithRole(ctx, to.role)
+	if err != nil {
+		return store.Folder{}, err
+	}
+	if !ok {
+		return store.Folder{}, &Error{Account: e.cfg.Account.ID, Op: "move", Err: fmt.Errorf("%w: %s", ErrNoRole, to.role)}
+	}
+	return f, nil
+}
+
+func uidList(set imap.NumSet) []store.UID {
+	uids, ok := set.(imap.UIDSet)
+	if !ok {
+		return nil
+	}
+	var out []store.UID
+	for _, r := range uids {
+		for u := r.Start; u <= r.Stop && u != 0; u++ {
+			out = append(out, store.UID(u))
+		}
+	}
+	return out
+}
+
+func (e *Engine) Move(ctx context.Context, locs []store.Location, to Destination) ([]Moved, error) {
+	groups, err := e.groups(locs)
+	if err != nil {
+		return nil, err
+	}
+	dest, err := e.destination(ctx, to)
+	if err != nil {
+		return nil, err
+	}
+	var moved []Moved
+	err = e.do(ctx, "move to "+to.String(), func(ctx context.Context, c *conn) error {
+		var landed []store.UID
+		var from []string
+		for _, g := range groups {
+			if g.folder == dest.ID {
+				continue
+			}
+			if _, err := c.selectFolder(g.name, false); err != nil {
+				return err
+			}
+			data, err := c.c.Move(g.uids(), dest.Name).Wait()
+			if err != nil {
+				return e.fail(g.name, fmt.Sprintf("move to %q", dest.Name), err)
+			}
+			if err := e.cfg.Store.RemoveUIDs(ctx, g.folder, g.storeUIDs()); err != nil {
+				return e.fail(g.name, "move", err)
+			}
+			if err := e.counts(ctx, g.folder); err != nil {
+				return err
+			}
+			if data == nil {
+				continue
+			}
+			for _, u := range uidList(data.DestUIDs) {
+				landed, from = append(landed, u), append(from, g.name)
+			}
+		}
+		f, added, err := c.pull(ctx, dest.ID)
+		if err != nil {
+			return err
+		}
+		ids, err := e.cfg.Store.IDsByUID(ctx, dest.ID, landed)
+		if err != nil {
+			return e.fail(dest.Name, "find the messages moved", err)
+		}
+		mine := make(map[store.MessageID]bool, len(ids))
+		for i, u := range landed {
+			if id, ok := ids[u]; ok {
+				moved = append(moved, Moved{ID: id, From: from[i]})
+				mine[id] = true
+			}
+		}
+		added = slices.DeleteFunc(added, func(m store.Summary) bool { return mine[m.ID] })
+		if len(added) > 0 {
+			e.cfg.Events.NewMail(e.cfg.Account.ID, f.Name, added)
+		}
+		return nil
+	})
+	return moved, err
 }

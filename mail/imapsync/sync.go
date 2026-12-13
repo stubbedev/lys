@@ -74,20 +74,31 @@ func (c *conn) selectFolder(name string, readOnly bool) (*imap.SelectData, error
 }
 
 func (c *conn) sync(ctx context.Context, id store.FolderID) error {
+	f, added, err := c.pull(ctx, id)
+	if err != nil {
+		return err
+	}
+	if len(added) > 0 {
+		c.e.cfg.Events.NewMail(c.e.cfg.Account.ID, f.Name, added)
+	}
+	return nil
+}
+
+func (c *conn) pull(ctx context.Context, id store.FolderID) (store.Folder, []store.Summary, error) {
 	e := c.e
 	f, err := e.cfg.Store.Folder(ctx, id)
 	if err != nil {
-		return e.fail("", "read the folder", err)
+		return store.Folder{}, nil, e.fail("", "read the folder", err)
 	}
 	sel, err := c.selectFolder(f.Name, false)
 	if err != nil {
-		return err
+		return store.Folder{}, nil, err
 	}
 	initial := f.State.UIDValidity != sel.UIDValidity
 	if initial && f.State.UIDValidity != 0 {
 		e.cfg.Log.Printf("lys-mail: account %s: folder %q: UIDVALIDITY changed from %d to %d; fetching it again", e.cfg.Account.ID, f.Name, f.State.UIDValidity, sel.UIDValidity)
 		if err := e.cfg.Store.ResetFolder(ctx, f.ID, store.FolderState{}); err != nil {
-			return e.fail(f.Name, "forget the folder's old messages", err)
+			return store.Folder{}, nil, e.fail(f.Name, "forget the folder's old messages", err)
 		}
 	}
 	var added []store.Summary
@@ -97,7 +108,7 @@ func (c *conn) sync(ctx context.Context, id store.FolderID) error {
 		added, err = c.incremental(ctx, f, sel)
 	}
 	if err != nil {
-		return err
+		return store.Folder{}, nil, err
 	}
 	state := store.FolderState{UIDValidity: sel.UIDValidity, UIDNext: store.UID(sel.UIDNext)}
 	if c.caps().Has(imap.CapCondStore) {
@@ -105,25 +116,22 @@ func (c *conn) sync(ctx context.Context, id store.FolderID) error {
 	}
 	if state.UIDNext == 0 {
 		if _, hi, ok, err := e.cfg.Store.UIDBounds(ctx, f.ID); err != nil {
-			return e.fail(f.Name, "read the highest uid", err)
+			return store.Folder{}, nil, e.fail(f.Name, "read the highest uid", err)
 		} else if ok {
 			state.UIDNext = hi + 1
 		}
 	}
 	if err := e.cfg.Store.SetFolderState(ctx, f.ID, state); err != nil {
-		return e.fail(f.Name, "store the folder state", err)
+		return store.Folder{}, nil, e.fail(f.Name, "store the folder state", err)
 	}
 	after, err := e.cfg.Store.Folder(ctx, f.ID)
 	if err != nil {
-		return e.fail(f.Name, "read the folder", err)
+		return store.Folder{}, nil, e.fail(f.Name, "read the folder", err)
 	}
 	if initial || after.Unread != f.Unread {
 		e.cfg.Events.Counts(e.cfg.Account.ID, f.Name, after.Unread)
 	}
-	if len(added) > 0 {
-		e.cfg.Events.NewMail(e.cfg.Account.ID, f.Name, added)
-	}
-	return nil
+	return after, added, nil
 }
 
 func newestFirst(uids []imap.UID, limit int) []imap.UID {
@@ -275,6 +283,9 @@ func (c *conn) reconcile(ctx context.Context, f store.Folder, sel *imap.SelectDa
 	slices.Sort(present)
 	var gone []store.UID
 	for _, l := range local {
+		if l.UID < lo || l.UID > hi {
+			continue
+		}
 		if _, found := slices.BinarySearch(present, imap.UID(l.UID)); !found {
 			gone = append(gone, l.UID)
 		}
