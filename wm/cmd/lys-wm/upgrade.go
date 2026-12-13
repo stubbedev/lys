@@ -289,8 +289,12 @@ func runsBinary(binary string) (bool, error) {
 func (u *upgrader) quiesce(binary string, conn *os.File, finish func(error)) {
 	resume := func(cause error) {
 		var unpark error
-		if u.opened.native != nil {
-			unpark = u.opened.native.unpark(u.spawned)
+		switch {
+		case u.opened.native == nil:
+		case u.spawned:
+			unpark = u.opened.native.reclaim()
+		default:
+			unpark = u.opened.native.unpark()
 		}
 		u.spawned = false
 		for _, f := range u.held {

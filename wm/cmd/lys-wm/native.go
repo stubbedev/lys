@@ -529,14 +529,18 @@ func (n *native) displayDevices() []displayDevice {
 	return devices
 }
 
-func (n *native) unpark(touched bool) error {
-	var errs []error
+func (n *native) unpark() error {
+	return n.resume((*drmbackend.Backend).Unpark)
+}
+
+func (n *native) reclaim() error {
+	return n.resume((*drmbackend.Backend).Reclaim)
+}
+
+func (n *native) resume(card func(*drmbackend.Backend) error) error {
+	errs := make([]error, 0, len(n.cards)+1)
 	for _, c := range n.cards {
-		if touched {
-			errs = append(errs, c.backend.Reclaim())
-			continue
-		}
-		errs = append(errs, c.backend.Unpark())
+		errs = append(errs, card(c.backend))
 	}
 	if n.input != nil {
 		errs = append(errs, n.input.Unpark())
