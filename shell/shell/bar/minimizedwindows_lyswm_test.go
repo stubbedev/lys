@@ -316,7 +316,7 @@ func TestTheDockOnLysWM(t *testing.T) {
 		hub.followGeometry(geometry, geometry.Ticks(), a.Invoke)
 		ctx.Tasks = hub
 		d = newDock(ctx, cfg, out, loopAfter(a))
-		layer, err := a.NewLayer(app.LayerConfig{Output: out, Layer: app.LayerTop, Anchor: dockAnchor(cfg.Edge), Keyboard: app.KeyboardNone, Namespace: "lys-shell-test-dock", Root: d.surface})
+		layer, err := a.NewLayer(app.LayerConfig{Output: out, Layer: app.LayerTop, Anchor: dockSideOf(cfg.Edge).anchor, Keyboard: app.KeyboardNone, Namespace: "lys-shell-test-dock", Root: d.surface})
 		d.attach(layer)
 		return err
 	})

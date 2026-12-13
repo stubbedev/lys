@@ -111,32 +111,39 @@ func (a dockApp) target() taskWindow {
 	return a.windows[0]
 }
 
-// dockAnchor is the layer anchor of a dock on edge: that edge alone, so
-// the compositor centers it along the edge.
-func dockAnchor(edge config.DockEdge) app.Anchor {
-	switch edge {
-	case config.DockEdgeBottom:
-		return app.AnchorBottom
-	case config.DockEdgeLeft:
-		return app.AnchorLeft
-	case config.DockEdgeRight:
-		return app.AnchorRight
-	}
-	panic(fmt.Sprintf("dock: edge %q has no anchor", edge))
+// dockSide is a dock edge's geometry: the layer anchor (that edge alone,
+// so the compositor centers the dock along it), the slide that hides the
+// entries toward it, and the corner of a dock of size on an output at
+// out, in the compositor's global logical pixels.
+type dockSide struct {
+	anchor app.Anchor
+	slide  widget.RevealTransition
+	corner func(out wmipc.Rect, size widget.Size) (x, y int)
 }
 
-// dockArea is where a dock of size sits on an output at out, in the
-// compositor's global logical pixels: centered along its edge.
-func dockArea(edge config.DockEdge, out wmipc.Rect, size widget.Size) wmipc.Rect {
-	r := wmipc.Rect{Width: size.W, Height: size.H}
+func dockSideOf(edge config.DockEdge) dockSide {
 	switch edge {
 	case config.DockEdgeBottom:
-		r.X, r.Y = out.X+(out.Width-size.W)/2, out.Y+out.Height-size.H
+		return dockSide{anchor: app.AnchorBottom, slide: widget.RevealSlideUp, corner: func(out wmipc.Rect, size widget.Size) (int, int) {
+			return out.X + (out.Width-size.W)/2, out.Y + out.Height - size.H
+		}}
 	case config.DockEdgeLeft:
-		r.X, r.Y = out.X, out.Y+(out.Height-size.H)/2
+		return dockSide{anchor: app.AnchorLeft, slide: widget.RevealSlideRight, corner: func(out wmipc.Rect, size widget.Size) (int, int) {
+			return out.X, out.Y + (out.Height-size.H)/2
+		}}
 	case config.DockEdgeRight:
-		r.X, r.Y = out.X+out.Width-size.W, out.Y+(out.Height-size.H)/2
+		return dockSide{anchor: app.AnchorRight, slide: widget.RevealSlideLeft, corner: func(out wmipc.Rect, size widget.Size) (int, int) {
+			return out.X + out.Width - size.W, out.Y + (out.Height-size.H)/2
+		}}
 	}
+	panic(fmt.Sprintf("dock: edge %q has no side", edge))
+}
+
+// dockArea is where a dock of size sits on an output at out: centered
+// along its edge.
+func dockArea(edge config.DockEdge, out wmipc.Rect, size widget.Size) wmipc.Rect {
+	r := wmipc.Rect{Width: size.W, Height: size.H}
+	r.X, r.Y = dockSideOf(edge).corner(out, size)
 	return r
 }
 
@@ -239,7 +246,7 @@ func newDock(ctx ModuleContext, cfg config.DockConfig, output *app.Output, after
 	d.slot.Append(d.panel, true)
 	d.fold = widget.NewRevealer(d.slot)
 	dockview.Seat(d.fold, cfg.Edge)
-	d.fold.SetTransition(dockSlide(cfg.Edge))
+	d.fold.SetTransition(dockSideOf(cfg.Edge).slide)
 	d.slide = newEdgeSlide(d.fold, dockview.Motion(ctx.Config), d.setFolded, d.claim)
 	d.surface.AddClass("dock-surface")
 	d.surface.Append(d.fold, true)
@@ -487,19 +494,6 @@ func (d *dock) setFolded(folded bool) {
 // folded reports whether the dock rests at its reveal strip.
 func (d *dock) folded() bool { return d.slide.folded }
 
-// dockSlide is the slide that brings a dock on edge in from it.
-func dockSlide(edge config.DockEdge) widget.RevealTransition {
-	switch edge {
-	case config.DockEdgeBottom:
-		return widget.RevealSlideUp
-	case config.DockEdgeLeft:
-		return widget.RevealSlideRight
-	case config.DockEdgeRight:
-		return widget.RevealSlideLeft
-	}
-	panic(fmt.Sprintf("dock: edge %q has no slide", edge))
-}
-
 // hoverEntry zooms around the app whose entry the pointer entered, and
 // back once it left without entering another.
 func (d *dock) hoverEntry(appID string, on bool) {
@@ -611,7 +605,7 @@ func (h *dockHost) open(output *app.Output, cfg config.DockConfig) (surfaceLayer
 	layer, err := h.app.NewLayer(app.LayerConfig{
 		Output:    output,
 		Layer:     layering.For(ctx.Config.General, config.LayerTop),
-		Anchor:    dockAnchor(cfg.Edge),
+		Anchor:    dockSideOf(cfg.Edge).anchor,
 		Keyboard:  app.KeyboardNone,
 		Namespace: layers.Dock.On(output.Name),
 		Root:      w.root,
@@ -672,7 +666,7 @@ func (w *dockWindow) reserve() {
 // new edge.
 func (w *dockWindow) Rebuild(cfg config.DockConfig) error {
 	if cfg.Edge != w.cfg.Edge {
-		if err := w.layer.SetAnchor(dockAnchor(cfg.Edge)); err != nil {
+		if err := w.layer.SetAnchor(dockSideOf(cfg.Edge).anchor); err != nil {
 			return fmt.Errorf("move to %s: %w", cfg.Edge, err)
 		}
 	}
