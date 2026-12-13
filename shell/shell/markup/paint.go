@@ -114,19 +114,22 @@ func ellipseRing(v View, r image.Rectangle, width float64) *render.Path {
 	rx, ry := float64((x1-x0)/2), float64((y1-y0)/2)
 	var p render.Path
 	half := float64(width / 2)
-	ellipse(&p, cx, cy, rx+half, ry+half, false)
+	ellipse(&p, oval{cx, cy, rx + half, ry + half})
 	if irx, iry := rx-half, ry-half; irx > 0 && iry > 0 {
-		ellipse(&p, cx, cy, irx, iry, true)
+		ellipse(&p, oval{cx, cy, irx, -iry})
 	}
 	return &p
 }
 
-func ellipse(p *render.Path, cx, cy, rx, ry float64, reverse bool) {
+// oval is an ellipse's centre and radii; a negative ry traces it the
+// other way round, which cuts a hole in what the forward one fills.
+type oval struct {
+	cx, cy, rx, ry float64
+}
+
+func ellipse(p *render.Path, o oval) {
+	cx, cy, rx, ry := o.cx, o.cy, o.rx, o.ry
 	kx, ky := float64(rx*ellipseK), float64(ry*ellipseK)
-	if reverse {
-		ky = -ky
-		ry = -ry
-	}
 	p.MoveTo(cx+rx, cy)
 	p.CubeTo(cx+rx, cy+ky, cx+kx, cy+ry, cx, cy+ry)
 	p.CubeTo(cx-kx, cy+ry, cx-rx, cy+ky, cx-rx, cy)
