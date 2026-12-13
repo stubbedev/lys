@@ -18,6 +18,7 @@ const (
 	cafEditCountSize = 4
 	cafFloat         = 1
 	cafLittleEndian  = 2
+	cafALAC          = "alac"
 )
 
 // cafInfoTags are the info chunk's keys naming each tag.
@@ -94,9 +95,10 @@ func (d cafDesc) rateHz() int {
 }
 
 // openCAF reads a Core Audio Format file: its desc chunk, which comes
-// first, its data chunk, and the tags of its info chunk. A data chunk
-// of size -1, the last, runs to the file's end.
-func openCAF(src *source) (*pcmFile, error) {
+// first, its data chunk, and the tags of its info chunk, and for Apple
+// Lossless its magic cookie and packet table. A data chunk of size -1,
+// the last, runs to the file's end.
+func openCAF(src *source) (container, error) {
 	head, err := src.view(0, cafFileHeader)
 	if err != nil {
 		return nil, err
@@ -107,6 +109,7 @@ func openCAF(src *source) (*pcmFile, error) {
 	var meta metadata
 	var desc *cafDesc
 	var data *riffChunk
+	var kuki, pakt []byte
 	for off := int64(cafFileHeader); off < src.size; {
 		h, err := src.view(off, cafChunkHeader)
 		if err != nil {
@@ -146,11 +149,22 @@ func openCAF(src *source) (*pcmFile, error) {
 			if err := meta.offerCAFInfo(b); err != nil {
 				return nil, err
 			}
+		case "kuki":
+			if kuki, err = src.load(c.data, c.size, "kuki chunk"); err != nil {
+				return nil, err
+			}
+		case "pakt":
+			if pakt, err = src.load(c.data, c.size, "pakt chunk"); err != nil {
+				return nil, err
+			}
 		}
 		off = c.data + c.size
 	}
 	if desc == nil || data == nil {
 		return nil, fmt.Errorf("a CAF file without its desc and data chunks: %w", ErrMalformed)
+	}
+	if desc.format == cafALAC {
+		return openCAFPackets(src, *desc, *data, kuki, pakt, meta)
 	}
 	return newPCMFile(src, pcmStream{
 		codecName: desc.format,

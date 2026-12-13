@@ -2663,6 +2663,7 @@
       "desktop/config",
       "desktop/dochelper/dochelpertest",
       "desktop/docrender",
+      "desktop/i18n/locales/shell",
       "desktop/imagedecode/imagedecodetest",
       "desktop/shell/apptheme",
       "desktop/shell/treetest",
@@ -2673,6 +2674,7 @@
       "lib/inter",
       "lib/iwa/iwatest",
       "lib/logtest",
+      "lib/media/alac/alactest",
       "lib/media/demux/demuxtest",
       "lib/media/lpcm",
       "lib/metafile/metafiletest",
@@ -5066,11 +5068,44 @@
       "time"
     ]
   },
+  "lib/media/alac": {
+    "imports": [
+      "lib/media/internal/alacconfig"
+    ],
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "math/bits",
+      "slices"
+    ],
+    "testImports": [
+      "lib/media/alac/alactest",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "math",
+      "math/rand/v2",
+      "strings",
+      "testing"
+    ]
+  },
+  "lib/media/alac/alactest": {
+    "imports": [
+      "lib/intconv"
+    ],
+    "external": [
+      "encoding/binary",
+      "fmt",
+      "math/bits"
+    ]
+  },
   "lib/media/demux": {
     "imports": [
       "lib/intconv",
       "lib/internal/isobmff",
       "lib/internal/matroska",
+      "lib/media/internal/alacconfig",
       "lib/media/internal/flacstream",
       "lib/media/internal/mp4audio",
       "lib/media/internal/mpa",
@@ -5080,6 +5115,7 @@
     ],
     "external": [
       "bytes",
+      "cmp",
       "compress/zlib",
       "encoding/base64",
       "encoding/binary",
@@ -5097,6 +5133,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "lib/media/alac/alactest",
       "lib/media/demux/demuxtest",
       "lib/media/mux",
       "lib/testbuild"
@@ -5119,10 +5156,12 @@
       "lib/third_party/gomath"
     ],
     "external": [
+      "bytes",
       "encoding/binary",
       "fmt",
       "math",
-      "math/bits"
+      "math/bits",
+      "slices"
     ]
   },
   "lib/media/flac": {
@@ -5146,6 +5185,20 @@
       "encoding/hex",
       "io",
       "path/filepath",
+      "testing"
+    ]
+  },
+  "lib/media/internal/alacconfig": {
+    "external": [
+      "encoding/binary",
+      "errors",
+      "fmt",
+      "slices"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -16558,6 +16611,7 @@
       "lib/gpu",
       "lib/intconv",
       "lib/media/aac",
+      "lib/media/alac",
       "lib/media/demux",
       "lib/media/flac",
       "lib/media/lpcm",
@@ -16596,6 +16650,7 @@
     ],
     "testImports": [
       "lib/gputest",
+      "lib/media/alac/alactest",
       "lib/media/demux/demuxtest",
       "lib/pulse/pulsetest",
       "lib/testbuild",

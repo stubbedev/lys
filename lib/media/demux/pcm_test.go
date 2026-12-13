@@ -184,14 +184,14 @@ func TestAnUnknownCodingIsNamedNotRead(t *testing.T) {
 	wav := build(t, soundBuilders[0], demuxtest.Sound{Coding: lpcm.S16LE, Rate: 8000, Channels: 1, Samples: tone})
 	binary.LittleEndian.PutUint16(wav[20:], 0x0002)
 	caf := build(t, soundBuilders[2], demuxtest.Sound{Coding: lpcm.S16BE, Rate: 8000, Channels: 1, Samples: tone})
-	copy(caf[8+12+8:], "alac")
+	copy(caf[8+12+8:], "ima4")
 	aifc := build(t, soundBuilders[1], demuxtest.Sound{Coding: lpcm.ULaw, Rate: 8000, Channels: 1, Samples: tone})
 	at := bytes.Index(aifc, []byte("ulaw"))
 	copy(aifc[at:], "ima4")
 	for _, c := range []struct {
 		data []byte
 		name string
-	}{{wav, "WAVE format 0x0002"}, {caf, "alac"}, {aifc, "ima4"}} {
+	}{{wav, "WAVE format 0x0002"}, {caf, "ima4"}, {aifc, "ima4"}} {
 		f := open(t, c.data, c.name)
 		tr := f.Tracks()
 		if len(tr) != 1 || tr[0].Codec != demux.Unknown || tr[0].CodecName != c.name || tr[0].Sample != 0 {

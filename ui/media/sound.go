@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/media/aac"
+	"github.com/stubbedev/lys/lib/media/alac"
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/media/flac"
 	"github.com/stubbedev/lys/lib/media/lpcm"
@@ -31,7 +32,7 @@ const (
 )
 
 // audioCodec decodes one track's packets to interleaved 16-bit PCM:
-// the aac, opus, vorbis, flac, mp3 and lpcm decoders all are one.
+// the aac, opus, vorbis, flac, mp3, alac and lpcm decoders all are one.
 type audioCodec interface {
 	Decode(dst []int16, packet []byte) ([]int16, error)
 	Reset()
@@ -52,7 +53,7 @@ type soundCodec struct {
 var errNoSoundDecoder = errors.New("no decoder for the codec")
 
 // openSoundCodec opens the decoder of track, an AAC, Opus, Vorbis,
-// FLAC, MP3 or PCM track.
+// FLAC, MP3, ALAC or PCM track.
 func openSoundCodec(track demux.Track) (soundCodec, error) {
 	switch track.Codec {
 	case demux.AAC:
@@ -114,6 +115,13 @@ func openSoundCodec(track demux.Track) (soundCodec, error) {
 			format:  AudioFormat{Rate: d.SampleRate(), Layout: layout},
 			preRoll: samplesAt(mp3SeekPreRoll, d.SampleRate()) - track.SeekPreRoll,
 		}, err
+	case demux.ALAC:
+		d, err := alac.NewDecoder(track.Config)
+		if err != nil {
+			return soundCodec{}, err
+		}
+		layout, err := alacLayout(d.Channels())
+		return soundCodec{codec: d, format: AudioFormat{Rate: d.SampleRate(), Layout: layout}}, err
 	case demux.PCM:
 		d, err := lpcm.NewDecoder(track.Sample, track.Channels)
 		if err != nil {
@@ -158,6 +166,12 @@ var (
 			native.ChannelRearLeft, native.ChannelRearRight, native.ChannelSideLeft, native.ChannelSideRight,
 		},
 	}
+	// alacSixOne is ALAC's 6.1 layout, the one of its layouts AAC has
+	// none of.
+	alacSixOne = native.ChannelMap{
+		native.ChannelFrontCenter, native.ChannelFrontLeft, native.ChannelFrontRight, native.ChannelRearLeft,
+		native.ChannelRearRight, native.ChannelRearCenter, native.ChannelLFE,
+	}
 	// waveSpeakers are the speakers of the bits of a WAVE channel mask,
 	// lowest first.
 	waveSpeakers = [...]native.ChannelPosition{
@@ -194,6 +208,16 @@ func aacLayout(channels int) (native.ChannelMap, error) {
 		return nil, fmt.Errorf("no speaker layout for %d AAC channels", channels)
 	}
 	return l, nil
+}
+
+// alacLayout is the speakers of an ALAC stream's channels, in the order
+// of its elements: AAC's, and for 6.1 front centre, the front pair, the
+// surround pair, back centre and LFE.
+func alacLayout(channels int) (native.ChannelMap, error) {
+	if channels == len(alacSixOne) {
+		return alacSixOne, nil
+	}
+	return aacLayout(channels)
 }
 
 // waveLayout is the speakers of a FLAC, MP3 or PCM stream's channels,

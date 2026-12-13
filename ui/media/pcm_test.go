@@ -143,12 +143,12 @@ func TestUncompressedSoundThatCannotPlayFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	copy(caf[8+12+8:], "alac")
-	path := writeSound(t, "alac.caf", caf, nil)
+	copy(caf[8+12+8:], "ima4")
+	path := writeSound(t, "ima4.caf", caf, nil)
 	_, err = OpenFile(path)
 	var unsupported *demux.UnsupportedCodecError
-	if !errors.As(err, &unsupported) || unsupported.Codec != "alac" || unsupported.File != path {
-		t.Errorf("ALAC in CAF: %v, want the codec unsupported", err)
+	if !errors.As(err, &unsupported) || unsupported.Codec != "ima4" || unsupported.File != path {
+		t.Errorf("IMA ADPCM in CAF: %v, want the codec unsupported", err)
 	}
 	wav, err := demuxtest.WAV(demuxtest.Sound{Coding: lpcm.S16LE, Rate: 8000, Channels: 1, Samples: demuxtest.Tone()})
 	path = writeSound(t, "cut.wav", wav[:len(wav)/2], err)

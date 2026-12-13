@@ -332,27 +332,41 @@ func CAF(s Sound) ([]byte, error) {
 	case lpcm.S16LE, lpcm.S24LE, lpcm.S32LE:
 		flags = 2
 	}
-	desc := binary.BigEndian.AppendUint64(nil, math.Float64bits(float64(s.Rate)))
+	f := cafHead(cafDesc(s.Rate, format, flags, size*s.Channels, 1, s.Channels, 8*size))
+	f = append(f, cafInfo(s.Tags)...)
+	return append(f, cafChunk("data", append(make([]byte, 4), Encode(s.Coding, s.Samples)...))...), nil
+}
+
+// cafHead is a CAF file's header and its desc chunk.
+func cafHead(desc []byte) []byte {
+	return append([]byte("caff\x00\x01\x00\x00"), cafChunk("desc", desc)...)
+}
+
+// cafDesc is a CAF desc chunk's payload.
+func cafDesc(rate int, format string, flags uint32, bytesPerPacket, framesPerPacket, channels, bits int) []byte {
+	desc := binary.BigEndian.AppendUint64(nil, math.Float64bits(float64(rate)))
 	desc = append(desc, format...)
 	desc = binary.BigEndian.AppendUint32(desc, flags)
-	desc = binary.BigEndian.AppendUint32(desc, intconv.Must[uint32](size*s.Channels))
-	desc = binary.BigEndian.AppendUint32(desc, 1)
-	desc = binary.BigEndian.AppendUint32(desc, intconv.Must[uint32](s.Channels))
-	desc = binary.BigEndian.AppendUint32(desc, intconv.Must[uint32](8*size))
-	f := []byte("caff\x00\x01\x00\x00")
-	f = append(f, cafChunk("desc", desc)...)
-	if s.Tags != (demux.Tags{}) {
-		var info []byte
-		n := uint32(0)
-		for _, e := range [...]struct{ key, value string }{{"title", s.Tags.Title}, {"artist", s.Tags.Artist}, {"album", s.Tags.Album}} {
-			if e.value != "" {
-				info = append(append(append(append(info, e.key...), 0), e.value...), 0)
-				n++
-			}
-		}
-		f = append(f, cafChunk("info", append(binary.BigEndian.AppendUint32(nil, n), info...))...)
+	for _, v := range [...]int{bytesPerPacket, framesPerPacket, channels, bits} {
+		desc = binary.BigEndian.AppendUint32(desc, intconv.Must[uint32](v))
 	}
-	return append(f, cafChunk("data", append(make([]byte, 4), Encode(s.Coding, s.Samples)...))...), nil
+	return desc
+}
+
+// cafInfo is a CAF info chunk naming tags, nothing for no tags.
+func cafInfo(tags demux.Tags) []byte {
+	if tags == (demux.Tags{}) {
+		return nil
+	}
+	var info []byte
+	n := uint32(0)
+	for _, e := range [...]struct{ key, value string }{{"title", tags.Title}, {"artist", tags.Artist}, {"album", tags.Album}} {
+		if e.value != "" {
+			info = append(append(append(append(info, e.key...), 0), e.value...), 0)
+			n++
+		}
+	}
+	return cafChunk("info", append(binary.BigEndian.AppendUint32(nil, n), info...))
 }
 
 func cafChunk(id string, b []byte) []byte {

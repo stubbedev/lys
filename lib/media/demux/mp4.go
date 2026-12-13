@@ -436,6 +436,8 @@ func mp4Codec(sampleEntry string) Codec {
 		return FLAC
 	case ".mp3":
 		return MP3
+	case "alac":
+		return ALAC
 	}
 	return Unknown
 }
@@ -443,6 +445,7 @@ func mp4Codec(sampleEntry string) Codec {
 const (
 	visualEntryBytes = 78
 	audioEntryBytes  = 28
+	fullBoxHeader    = 4
 )
 
 func (t *mp4Track) parseSampleEntry(x box) error {
@@ -504,9 +507,27 @@ func (t *mp4Track) parseSampleEntry(x box) error {
 			return t.parseDOps(y.payload)
 		case y.typ == "esds" && t.info.Codec == AAC:
 			return t.parseESDS(y.payload)
+		case y.typ == "alac" && t.info.Codec == ALAC:
+			return t.parseALAC(y.payload)
+		case y.typ == "wave" && t.info.Codec == ALAC:
+			alac, err := child(y.payload, "alac")
+			if err != nil || alac == nil {
+				return err
+			}
+			return t.parseALAC(alac)
 		}
 		return nil
 	})
+}
+
+// parseALAC takes the magic cookie of an alac box, a full box holding
+// the ALACSpecificConfig, and the rate and channels it gives, which the
+// sample entry cannot hold past 65535 Hz.
+func (t *mp4Track) parseALAC(b []byte) error {
+	if len(b) < fullBoxHeader {
+		return fmt.Errorf("alac box of %d bytes: %w", len(b), ErrMalformed)
+	}
+	return t.info.takeALACCookie(b[fullBoxHeader:])
 }
 
 // trimQuickTimeEnd drops the four zero bytes QuickTime may end a

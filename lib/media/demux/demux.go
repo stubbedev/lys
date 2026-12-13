@@ -1,7 +1,7 @@
 // Package demux reads the tracks and packets of MP4 (ISO BMFF),
 // Matroska/WebM and Ogg files, native FLAC streams, MPEG audio (MP3)
-// files and the WAV (RIFF, RF64 and BW64), AIFF/AIFF-C and CAF files of
-// uncompressed sound, in pure Go.
+// files, the WAV (RIFF, RF64 and BW64), AIFF/AIFF-C and CAF files of
+// uncompressed sound and the CAF files of Apple Lossless, in pure Go.
 //
 // Open sniffs the container, enumerates its tracks (codec, frame size
 // or sample rate and channels, the codec's configuration record) and
@@ -11,8 +11,9 @@
 // A Matroska file without Cues for the track seeks through an index
 // built by scanning its clusters once, on the first seek, as an Ogg
 // file does through its pages and an MP3 file through its frames; a
-// FLAC stream bisects the file for the frame, and a file of
-// uncompressed sound starts at the frame itself. Cover returns the
+// FLAC stream bisects the file for the frame, a file of uncompressed
+// sound starts at the frame itself, and a CAF file of Apple Lossless at
+// the packet its packet table places the frame in. Cover returns the
 // picture a file embeds as its cover art, Tags the title, artist and
 // album it names.
 //
@@ -120,6 +121,8 @@ const (
 	// PCM is uncompressed sound, its samples coded as the track's
 	// Sample says.
 	PCM
+	// ALAC is Apple Lossless.
+	ALAC
 )
 
 var codecNames = [...]string{
@@ -135,6 +138,7 @@ var codecNames = [...]string{
 	FLAC:    "FLAC",
 	MP3:     "MP3",
 	PCM:     "PCM",
+	ALAC:    "ALAC",
 }
 
 func (c Codec) String() string {
@@ -159,8 +163,10 @@ type Track struct {
 	// hvcC for H.265, av1C for AV1, vpcC for VP9 in MP4 (empty in
 	// Matroska), an OpusHead for Opus (built from dOps in MP4), the
 	// Xiph-laced identification, comment and setup headers for Vorbis
-	// (see XiphHeaders), the AudioSpecificConfig for AAC and the body
-	// of the STREAMINFO block for FLAC.
+	// (see XiphHeaders), the AudioSpecificConfig for AAC, the body
+	// of the STREAMINFO block for FLAC and the magic cookie for ALAC
+	// (the ALACSpecificConfig, which a CAF file may put after frma and
+	// alac atoms).
 	Config []byte
 	// Width and Height are a video track's coded frame size.
 	Width, Height int
