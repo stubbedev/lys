@@ -41,21 +41,16 @@ func checkShardPackages(dir, name string, c Component) []error {
 	var errs []error
 	for i, shard := range c.Shards {
 		for _, e := range shard {
-			if e.Rest {
-				has, err := holdsTests(filepath.Join(dir, e.Package))
-				if err != nil {
-					errs = append(errs, fmt.Errorf("%s shard %d runs the rest of %s: %w", name, i+1, e.Package, err))
-				} else if !has {
-					errs = append(errs, fmt.Errorf("%s shard %d runs the rest of %s, which holds no test", name, i+1, e.Package))
+			if e.Rest || len(e.Tests) == 0 {
+				what := "names"
+				if e.Rest {
+					what = "runs the rest of"
 				}
-				continue
-			}
-			if len(e.Tests) == 0 {
 				has, err := holdsTests(filepath.Join(dir, e.Package))
 				if err != nil {
-					errs = append(errs, fmt.Errorf("%s shard %d names %s: %w", name, i+1, e.Package, err))
+					errs = append(errs, fmt.Errorf("%s shard %d %s %s: %w", name, i+1, what, e.Package, err))
 				} else if !has {
-					errs = append(errs, fmt.Errorf("%s shard %d names %s, which holds no test", name, i+1, e.Package))
+					errs = append(errs, fmt.Errorf("%s shard %d %s %s, which holds no test", name, i+1, what, e.Package))
 				}
 				continue
 			}
