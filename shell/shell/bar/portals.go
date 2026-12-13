@@ -4,7 +4,6 @@ import (
 	"context"
 	"log"
 	"os"
-	"os/user"
 	"path/filepath"
 	"time"
 
@@ -88,7 +87,7 @@ func servePortalHosts(conn *dbus.Conn, ui shellUI, focused func() (string, bool)
 		return func() {}
 	}
 	application, outputs, current, font, sheet := ui.app, ui.outputs, ui.config, ui.font, ui.sheet
-	home, user := ui.home, currentUser()
+	home, user := ui.home, filebrowser.CurrentUser()
 	viewFile, presetsFile := "", ""
 	var device func(context.Context, string) (ipp.Printer, error)
 	if dir, ok := xdg.OS.StateDir(identity.Name); ok {
@@ -300,17 +299,6 @@ func pickOutput(application *app.Application, chooser *filechooser.Chooser, sugg
 			application.Invoke(func() { chosen(path) })
 		}
 	}()
-}
-
-// currentUser names print jobs' owner: $USER, else the account.
-func currentUser() string {
-	if u := os.Getenv("USER"); u != "" {
-		return u
-	}
-	if u, err := user.Current(); err == nil {
-		return u.Username
-	}
-	return ""
 }
 
 // dialogOpener maps a host's dialog (dialogsurface.Open) as its own Window

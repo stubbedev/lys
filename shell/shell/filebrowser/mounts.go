@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"os/user"
 
 	"github.com/stubbedev/lys/desktop/fileops"
 	"github.com/stubbedev/lys/lib/intconv"
@@ -99,4 +100,16 @@ func readMounts() io.Reader {
 		return nil
 	}
 	return bytes.NewReader(data)
+}
+
+// CurrentUser is the user the mount places are seen by: $USER, else the
+// account the process runs as, else empty.
+func CurrentUser() string {
+	if u := os.Getenv("USER"); u != "" {
+		return u
+	}
+	if u, err := user.Current(); err == nil {
+		return u.Username
+	}
+	return ""
 }

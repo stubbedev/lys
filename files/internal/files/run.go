@@ -136,7 +136,7 @@ func Run(paths []string, mode Mode) error {
 			MIME:           h.db,
 			Home:           home,
 			Places:         func() []filebrowser.Place { return userPlaces(home) },
-			Locations:      filebrowser.SystemLocations(home),
+			Locations:      filebrowser.SystemLocations(home, filebrowser.CurrentUser()),
 			WatchLocations: filebrowser.WatchMounts,
 			Drives: func() *udisks.Client {
 				if system == nil {
@@ -147,7 +147,7 @@ func Run(paths []string, mode Mode) error {
 			ViewFile:      stateFile("view"),
 			BookmarksFile: filebrowser.BookmarksFile(xdg.OS),
 			RecentFile:    filebrowser.RecentFile(),
-			TrashDirs:     filebrowser.SystemTrashDirs(home),
+			TrashDirs:     filebrowser.SystemTrashDirs(home, filebrowser.CurrentUser()),
 			ForgetImage:   application.ForgetImage,
 			QuickLook:     quicklook.Of(application, theme.Sheet, h.output),
 			Documents:     dochelper.Opener(""),

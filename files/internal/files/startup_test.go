@@ -97,7 +97,7 @@ func startupWork(home, icons string) func(t *testing.T) func() {
 				d.MIME = mime.System()
 				d.Home = home
 				d.Places = func() []filebrowser.Place { return userPlaces(home) }
-				d.Locations = filebrowser.SystemLocations(home)
+				d.Locations = filebrowser.SystemLocations(home, filebrowser.CurrentUser())
 				d.Devices = devices(make(chan struct{}), mtpfs.USB)
 			})
 			frames := treetest.NewFrames(treetest.DrawRaster)
