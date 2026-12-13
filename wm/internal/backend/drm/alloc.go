@@ -117,27 +117,33 @@ func addFB2Modifiers(dev device) (modifierSupport, error) {
 	return implicitLayouts, nil
 }
 
+type gbmStack struct {
+	filesOf func(device) ([]func() (*kdrm.Device, error), error)
+	drawer  drawer
+	open    func(card uint64) (*vulkan.Renderer, error)
+}
+
 func newVulkanAllocator(dev device, paths gpu.Paths) (*gpuAllocator, error) {
-	return newGBMAllocator(dev, paths, renderFiles, gbmDeviceDraws, func(card uint64) (*vulkan.Renderer, error) {
+	return newGBMAllocator(dev, paths, gbmStack{filesOf: renderFiles, drawer: gbmDeviceDraws, open: func(card uint64) (*vulkan.Renderer, error) {
 		r, err := vulkan.Open(card)
 		if err != nil {
 			return nil, vulkanOpenError(dev.Path(), err)
 		}
 		return r, nil
-	})
+	}})
 }
 
 func newLavapipeAllocator(dev device, paths gpu.Paths) (*gpuAllocator, error) {
-	return newGBMAllocator(dev, paths, cardFilesFirst, cpuDraws, func(card uint64) (*vulkan.Renderer, error) {
+	return newGBMAllocator(dev, paths, gbmStack{filesOf: cardFilesFirst, drawer: cpuDraws, open: func(card uint64) (*vulkan.Renderer, error) {
 		r, err := vulkan.OpenCPU(card)
 		if err != nil {
 			return nil, lavapipeOpenError(dev.Path(), err)
 		}
 		return r, nil
-	})
+	}})
 }
 
-func newGBMAllocator(dev device, paths gpu.Paths, filesOf func(device) ([]func() (*kdrm.Device, error), error), drawer drawer, open func(card uint64) (*vulkan.Renderer, error)) (*gpuAllocator, error) {
+func newGBMAllocator(dev device, paths gpu.Paths, stack gbmStack) (*gpuAllocator, error) {
 	modifiers, err := addFB2Modifiers(dev)
 	if err != nil {
 		return nil, err
@@ -146,16 +152,16 @@ func newGBMAllocator(dev device, paths gpu.Paths, filesOf func(device) ([]func()
 	if err != nil {
 		return nil, fmt.Errorf("drm: the device number of %s: %w", dev.Path(), err)
 	}
-	files, err := filesOf(dev)
+	files, err := stack.filesOf(dev)
 	if err != nil {
 		return nil, err
 	}
-	r, err := open(number)
+	r, err := stack.open(number)
 	if err != nil {
 		return nil, err
 	}
 	allocator := func(s gbmFile) *gpuAllocator {
-		return &gpuAllocator{dev: dev, path: dev.Path(), modifiers: modifiers, mem: gbmMemory{gbm: s.gbm, gpu: r, drawer: drawer}, gpu: r, vk: r, closeGPU: func() error { return errors.Join(r.Close(), s.close()) }}
+		return &gpuAllocator{dev: dev, path: dev.Path(), modifiers: modifiers, mem: gbmMemory{gbm: s.gbm, gpu: r, drawer: stack.drawer}, gpu: r, vk: r, closeGPU: func() error { return errors.Join(r.Close(), s.close()) }}
 	}
 	s, err := openGBMOnFile(files, func(fd int) (gbmFile, error) { return gbmOn(fd, paths) }, func(s gbmFile) error { return allocator(s).probe() })
 	if err != nil {
