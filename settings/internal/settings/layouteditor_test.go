@@ -75,8 +75,11 @@ func TestTheBarLayoutsGroupsAreHeadedCards(t *testing.T) {
 
 // The layout's Show switch stood between Start from and the remove
 // button with nothing saying what it showed, to a screen reader or under
-// the pointer. It is named, and its tooltip reads its name.
-func TestTheBarLayoutsShowSwitchIsNamed(t *testing.T) {
+// the pointer, and a visible label pushed the header past a narrow
+// window. It is named and read by a label before it, as Display and
+// Start from read theirs; a header too narrow for its parts side by
+// side stacks them, each label over its control.
+func TestTheBarLayoutsShowSwitchIsNamedAndLabelled(t *testing.T) {
 	win := laidOutPage(t, "", "bar", sweepW)
 	c := treetest.First[*layoutEditor](t, win.page)
 	want := locale.T().Get("settings-layout-show-label")
@@ -84,8 +87,23 @@ func TestTheBarLayoutsShowSwitchIsNamed(t *testing.T) {
 	if len(switches) != 1 {
 		t.Fatalf("the layout header holds %d switches", len(switches))
 	}
-	if show := switches[0]; show.AccessibleName() != want || show.TooltipText() != want {
-		t.Errorf("the Show switch is named %q, its tooltip %q; want %q", show.AccessibleName(), show.TooltipText(), want)
+	show := switches[0]
+	if show.AccessibleName() != want {
+		t.Errorf("the Show switch is named %q, want %q", show.AccessibleName(), want)
+	}
+	label := treetest.LabelReading(t, c.header, want)
+	l, sw := label.Bounds(), show.Bounds()
+	if l.X+l.W > sw.X || l.Y+l.H/2 < sw.Y || l.Y+l.H/2 > sw.Y+sw.H {
+		t.Errorf("the label at %v does not read the switch at %v from before it on its line", l, sw)
+	}
+	header := c.header.Bounds()
+	narrow := c.header.Measure(widget.Row, widget.Unknown).Min
+	if narrow >= header.W {
+		t.Fatalf("the header needs %dpx at least, as much as it has (%d)", narrow, header.W)
+	}
+	layOutAt(c.header, narrow)
+	if l, sw := label.Bounds(), show.Bounds(); l.Y+l.H > sw.Y {
+		t.Errorf("stacked in %dpx, the label at %v stands beside the switch at %v, not over it", narrow, l, sw)
 	}
 }
 

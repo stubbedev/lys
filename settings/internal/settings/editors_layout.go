@@ -43,7 +43,7 @@ type layoutEditor struct {
 	slot    slot
 	tabs    *widget.ToggleGroup
 	at      int
-	header  *widget.Box
+	header  *reflow
 	preview *livePreview
 	body    *reflow
 	layouts []config.BarLayout
@@ -129,7 +129,7 @@ func newLayoutEditor(k *kit, s slot) *layoutEditor {
 	tabRow := gapBox(widget.Row)
 	tabRow.AppendAligned(c.tabs, false, widget.AlignFill)
 	tabRow.AppendAligned(add, false, widget.AlignCenter)
-	c.header = gapBox(widget.Row)
+	c.header = newReflow(widget.Current().Spacing)
 	c.header.AddClass("layout-card-header")
 	c.preview = newLivePreview(k, "settings-bar-preview", func(k *kit, cfg *config.Config, font render.Font) widget.Widget {
 		return drawBarOnScreen(k, cfg, font, c.shownMonitor())
@@ -213,7 +213,7 @@ func (c *layoutEditor) show(i int) {
 }
 
 func (c *layoutEditor) showCard() {
-	c.header.Clear()
+	c.header.clear()
 	c.body.clear()
 	c.zones = map[*widget.ChipBox]*zoneView{}
 	c.groups = map[*widget.ChipBox]*config.BarGroup{}
@@ -225,6 +225,11 @@ func (c *layoutEditor) showCard() {
 	c.fillBody(c.at)
 }
 
+// fillHeader heads layout i's card: its display, the layout it starts
+// from and whether it shows, each read by its label, then its removal;
+// the start's choice takes the line's spare width, so Show and the
+// removal end on the card's edge. A card too narrow for them side by
+// side stacks them, each label over its control, as a form's row does.
 func (c *layoutEditor) fillHeader(i int) {
 	t := locale.T()
 	l := &c.layouts[i]
@@ -251,7 +256,6 @@ func (c *layoutEditor) fillHeader(i int) {
 	show := widget.NewSwitch(l.Show)
 	show.AddClass("layout-show-toggle")
 	show.SetAccessibleName(t.Get("settings-layout-show-label"))
-	show.SetTooltip(t.Get("settings-layout-show-label"))
 	show.OnChanged = func(on bool) {
 		if c.layouts[i].Show != on {
 			c.layouts[i].Show = on
@@ -260,13 +264,14 @@ func (c *layoutEditor) fillHeader(i int) {
 		}
 	}
 	remove := c.k.removeButton("settings-list-remove", func() { c.removeLayout(i) })
-	c.header.AppendAligned(c.k.label(t.Get("settings-layout-monitor-label"), "layout-extends-label", css.DimLabel), false, widget.AlignCenter)
-	c.header.AppendAligned(monitor, false, widget.AlignCenter)
-	c.header.AppendAligned(c.k.label(t.Get("settings-layout-extends-label"), "layout-extends-label", css.DimLabel), false, widget.AlignCenter)
-	c.header.AppendAligned(extends, false, widget.AlignCenter)
-	c.header.Append(widget.NewSpacer(0, 0), true)
-	c.header.AppendAligned(show, false, widget.AlignCenter)
-	c.header.AppendAligned(remove, false, widget.AlignCenter)
+	label := func(key string) aligned { return c.k.label(t.Get(key), "layout-extends-label", css.DimLabel) }
+	c.header.add(label("settings-layout-monitor-label"), false, widget.AlignCenter)
+	c.header.add(monitor, false, widget.AlignCenter)
+	c.header.add(label("settings-layout-extends-label"), false, widget.AlignCenter)
+	c.header.add(extends, true, widget.AlignCenter)
+	c.header.add(label("settings-layout-show-label"), false, widget.AlignCenter)
+	c.header.add(show, false, widget.AlignCenter)
+	c.header.add(remove, false, widget.AlignCenter)
 }
 
 func (c *layoutEditor) fillBody(i int) {
@@ -384,7 +389,9 @@ func (c *layoutEditor) zoneColumn(at zoneRef) *widget.Box {
 
 // syncGather gives the zone's head the gather button while the zone
 // lists a status module on its own and no other zone of its layout holds
-// the status group, whose name, its CSS ID, is the layout's one.
+// the status group, whose name, its CSS ID, is the layout's one. It
+// stands after the zone's name, ahead of the add buttons, so they end on
+// the zone's edge in every zone whether it shows or not.
 func (c *layoutEditor) syncGather(box *widget.ChipBox) {
 	v := c.zones[box]
 	gathers := slices.ContainsFunc(*c.zone(v.at.card, v.at.zone), loneStatus)
@@ -402,7 +409,7 @@ func (c *layoutEditor) syncGather(box *widget.ChipBox) {
 			c.commit()
 			c.showCard()
 		})
-		v.head.AppendAligned(v.gather, false, widget.AlignCenter)
+		v.head.InsertAligned(1, v.gather, false, widget.AlignCenter)
 	case !gathers && v.gather != nil:
 		v.head.Remove(v.gather)
 		v.gather = nil

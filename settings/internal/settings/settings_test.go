@@ -1850,7 +1850,7 @@ func TestLayoutEditorTabs(t *testing.T) {
 	if len(c.layouts) != 1 || c.tabs.Len() != 1 {
 		t.Fatalf("%d layouts, %d tabs", len(c.layouts), c.tabs.Len())
 	}
-	header := func(i int) *widget.Box {
+	header := func(i int) *reflow {
 		c.tabs.SetActive(i)
 		return c.header
 	}
@@ -2023,7 +2023,7 @@ func TestLayoutEditorModulesAndGroups(t *testing.T) {
 		t.Errorf("the left zone shows %v after the remove", got)
 	}
 	head := c.body.Children()[zoneRight].(*widget.Box).Children()[0].(*widget.Box)
-	click(root, head.Children()[2].(*widget.Button))
+	click(root, treetest.Button(t, head, locale.T().Get("settings-layout-add-group")))
 	if got := storedLayouts(k)[0].Right; len(got) != 3 || got[2].Group == nil || got[2].Group.Name != locale.T().Get("settings-layout-default-group") {
 		t.Errorf("right after add group: %+v", got)
 	}
