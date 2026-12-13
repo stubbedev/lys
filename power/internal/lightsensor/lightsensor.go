@@ -24,13 +24,14 @@ const devicePrefix = "iio:device"
 // ErrNone is an IIO bus without an ambient light sensor, or no IIO bus.
 var ErrNone = errors.New("no IIO ambient light sensor")
 
-// Sensor is one IIO ambient light sensor.
+// Sensor is one IIO ambient light sensor: its illuminance is the channel
+// it reads, plus offset, times scale.
 type Sensor struct {
-	name   string
-	dir    string
-	input  bool
-	scale  float64
-	offset float64
+	name    string
+	dir     string
+	channel string
+	scale   float64
+	offset  float64
 }
 
 // Find returns the first IIO device under root, in name order, that
@@ -61,14 +62,14 @@ func Find(root string) (Sensor, error) {
 // probe reads dir as a light sensor; false when it has no illuminance
 // channel.
 func probe(dir string) (Sensor, bool, error) {
-	s := Sensor{dir: dir, input: true, scale: 1}
+	s := Sensor{dir: dir, channel: "in_illuminance_input", scale: 1}
 	if _, err := s.Sample(context.Background()); err == nil {
 		return s.named()
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return Sensor{}, false, err
 	}
-	s.input = false
-	if _, err := readNumber(filepath.Join(dir, "in_illuminance_raw")); errors.Is(err, fs.ErrNotExist) {
+	s.channel = "in_illuminance_raw"
+	if _, err := s.Sample(context.Background()); errors.Is(err, fs.ErrNotExist) {
 		return Sensor{}, false, nil
 	} else if err != nil {
 		return Sensor{}, false, err
@@ -98,11 +99,7 @@ func (s Sensor) String() string { return fmt.Sprintf("%s (%s)", s.name, s.dir) }
 
 // Sample reads the illuminance.
 func (s Sensor) Sample(context.Context) (ambient.Lux, error) {
-	if s.input {
-		v, err := readNumber(filepath.Join(s.dir, "in_illuminance_input"))
-		return ambient.Lux(v), err
-	}
-	raw, err := readNumber(filepath.Join(s.dir, "in_illuminance_raw"))
+	raw, err := readNumber(filepath.Join(s.dir, s.channel))
 	if err != nil {
 		return 0, err
 	}
