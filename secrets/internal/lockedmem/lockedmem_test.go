@@ -83,12 +83,10 @@ func TestDestroyZeroesBeforeUnmapping(t *testing.T) {
 		t.Fatal(err)
 	}
 	var seen []byte
-	unmap = func(page []byte) error {
+	b.release(func(page []byte) error {
 		seen = append(seen, page...)
 		return unix.Munmap(page)
-	}
-	t.Cleanup(func() { unmap = unix.Munmap })
-	b.Destroy()
+	})
 	if len(seen) == 0 || bytes.ContainsFunc(seen, func(r rune) bool { return r != 0 }) {
 		t.Errorf("the page held %q as it was unmapped", bytes.TrimRight(seen, "\x00"))
 	}

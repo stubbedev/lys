@@ -31,10 +31,7 @@ type swapGuard struct {
 	warned sync.Once
 }
 
-var (
-	pages = swapGuard{mlock: unix.Mlock, limit: memlockLimit, logf: log.Printf}
-	unmap = unix.Munmap
-)
+var pages = swapGuard{mlock: unix.Mlock, limit: memlockLimit, logf: log.Printf}
 
 func memlockLimit() (uint64, error) {
 	var lim unix.Rlimit
@@ -106,7 +103,9 @@ func (b *Buf) Holds(p []byte) bool {
 func (b *Buf) Destroyed() bool { return b == nil || b.page == nil }
 
 // Destroy zeroes and unmaps the buffer. It is safe to call more than once.
-func (b *Buf) Destroy() {
+func (b *Buf) Destroy() { b.release(unix.Munmap) }
+
+func (b *Buf) release(unmap func([]byte) error) {
 	if b == nil || b.page == nil {
 		return
 	}
