@@ -246,16 +246,16 @@ func (v *weatherView) refresh() {
 		return
 	}
 	cfg := v.ctx.Config.Weather
-	imperial := cfg.Units.Imperial(v.ctx.Region.Imperial)
+	units := weatherUnitsIn(v.ctx)
 	twelveHour := cfg.TimeFormat.TwelveHour(v.ctx.Region.TwelveHour)
 	v.loaded.Clear()
 	if weatherStale(st, w) {
 		v.loaded.Append(v.staleAlert(st), false)
 	}
-	v.loaded.Append(v.currentHeader(w, imperial), false)
-	v.loaded.Append(v.statsGrid(w, imperial), false)
-	v.loaded.Append(v.hourly(w, imperial, twelveHour), false)
-	v.loaded.Append(v.daily(w, imperial), false)
+	v.loaded.Append(v.currentHeader(w, units), false)
+	v.loaded.Append(v.statsGrid(w, units), false)
+	v.loaded.Append(v.hourly(w, units, twelveHour), false)
+	v.loaded.Append(v.daily(w, units), false)
 	v.loaded.Append(v.sunTimes(w, twelveHour), false)
 }
 
@@ -275,7 +275,7 @@ func (v *weatherView) condIcon(c weather.Condition, isDay bool, scale float64) *
 // currentHeader is the condition icon, the
 // temperature in the display size over the condition, and the place
 // and the data's age on the right.
-func (v *weatherView) currentHeader(w *weather.Weather, imperial bool) widget.Widget {
+func (v *weatherView) currentHeader(w *weather.Weather, units weatherUnits) widget.Widget {
 	th := widget.Current()
 	c := w.Current
 	row := widget.NewBox(widget.Row, 2*th.Spacing, 0)
@@ -283,8 +283,8 @@ func (v *weatherView) currentHeader(w *weather.Weather, imperial bool) widget.Wi
 	row.AppendAligned(v.condIcon(c.Condition, c.IsDay, 3), false, widget.AlignCenter)
 	temps := widget.NewBox(widget.Column, 0, 0)
 	temp := widget.NewBox(widget.Row, th.Spacing/4, 0)
-	temp.AppendAligned(v.label(weatherTemp(c.Temperature, imperial), styling.Display, "weather-temp"), false, widget.AlignBaseline)
-	unit := v.label(weatherUnitSymbol(imperial), styling.Body, "weather-temp-unit")
+	temp.AppendAligned(v.label(units.temperature(c.Temperature), styling.Display, "weather-temp"), false, widget.AlignBaseline)
+	unit := v.label(units.degreeSign, styling.Body, "weather-temp-unit")
 	unit.AddClass(css.DimLabel)
 	temp.AppendAligned(unit, false, widget.AlignBaseline)
 	temps.Append(temp, false)
@@ -340,7 +340,7 @@ func tile(class string, parts ...widget.Widget) *widget.Box {
 }
 
 // statsGrid: humidity, wind, UV, and today's rain chance.
-func (v *weatherView) statsGrid(w *weather.Weather, imperial bool) widget.Widget {
+func (v *weatherView) statsGrid(w *weather.Weather, units weatherUnits) widget.Widget {
 	rain := "--"
 	if len(w.Daily) > 0 {
 		rain = strconv.Itoa(int(w.Daily[0].RainChance)) + "%"
@@ -349,7 +349,7 @@ func (v *weatherView) statsGrid(w *weather.Weather, imperial bool) widget.Widget
 		icon, value, label, class string
 	}{
 		{"ld-droplets-symbolic", strconv.Itoa(int(w.Current.Humidity)) + "%", "dropdown-weather-humidity", "humidity"},
-		{"ld-wind-symbolic", weatherSpeed(w.Current.WindSpeed, imperial), "dropdown-weather-wind", "wind"},
+		{"ld-wind-symbolic", units.windSpeed(w.Current.WindSpeed), "dropdown-weather-wind", "wind"},
 		{"ld-sun-symbolic", strconv.Itoa(int(w.Current.UVIndex)), "dropdown-weather-uv", "uv"},
 		{"ld-cloud-rain-symbolic", rain, "dropdown-weather-rain", "rain"},
 	}
@@ -365,7 +365,7 @@ func (v *weatherView) statsGrid(w *weather.Weather, imperial bool) widget.Widget
 }
 
 // hourly is "Now" then the next four hours.
-func (v *weatherView) hourly(w *weather.Weather, imperial, twelveHour bool) widget.Widget {
+func (v *weatherView) hourly(w *weather.Weather, units weatherUnits, twelveHour bool) widget.Widget {
 	var cells []widget.Widget
 	for i, h := range w.Hourly[:min(len(w.Hourly), weatherHourlyItems)] {
 		when := i18n.T("dropdown-weather-now")
@@ -374,7 +374,7 @@ func (v *weatherView) hourly(w *weather.Weather, imperial, twelveHour bool) widg
 		}
 		at := v.label(when, styling.Body, "hourly-time")
 		at.AddClass(css.Caption, css.DimLabel)
-		temp := v.label(weatherTemp(h.Temperature, imperial), styling.Body, "hourly-temp")
+		temp := v.label(units.temperature(h.Temperature), styling.Body, "hourly-temp")
 		temp.AddClass(css.Heading)
 		cells = append(cells, tile("hourly-item", at, v.condIcon(h.Condition, h.IsDay, 1.4), temp))
 	}
@@ -386,7 +386,7 @@ func (v *weatherView) hourly(w *weather.Weather, imperial, twelveHour bool) widg
 // the week's temperature range and its high and low. The span is a
 // .daily-bar track with a .daily-bar-fill the stylesheet paints; the
 // fill's offset and width are per-day geometry.
-func (v *weatherView) daily(w *weather.Weather, imperial bool) widget.Widget {
+func (v *weatherView) daily(w *weather.Weather, units weatherUnits) widget.Widget {
 	card, list := itemCard()
 	card.AddClass("daily-forecast")
 	days := w.Daily[:min(len(w.Daily), weatherDailyDays)]
@@ -417,9 +417,9 @@ func (v *weatherView) daily(w *weather.Weather, imperial bool) widget.Widget {
 		fill.SetSizeRequest(fillPx, weatherBarPx)
 		bar.Append(fill, false)
 		row.AddAction(bar)
-		high := v.label(weatherTemp(d.TempHigh, imperial), styling.Body, "daily-high")
+		high := v.label(units.temperature(d.TempHigh), styling.Body, "daily-high")
 		high.AddClass(css.Heading, css.Numeric)
-		low := v.label(weatherTemp(d.TempLow, imperial), styling.Body, "daily-low")
+		low := v.label(units.temperature(d.TempLow), styling.Body, "daily-low")
 		low.AddClass(css.DimLabel, css.Numeric)
 		row.AddAction(high)
 		row.AddAction(low)

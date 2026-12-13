@@ -104,50 +104,53 @@ func weatherConditionClass(c weather.Condition) string {
 	return "cloudy"
 }
 
-// weatherTemp: whole degrees in the unit system
-// ({:.0} of the f32).
-func weatherTemp(t weather.Temperature, imperial bool) string {
-	v := t.Celsius()
-	if imperial {
-		v = t.Fahrenheit()
-	}
-	return strconv.FormatFloat(float64(v), 'f', 0, 32)
+// weatherUnits is the unit system the weather reads in: its degrees
+// and their sign, and its wind speed and its unit.
+type weatherUnits struct {
+	degrees    func(weather.Temperature) float32
+	degreeSign string
+	speed      func(weather.Speed) float32
+	speedUnit  string
 }
 
-func weatherUnitSymbol(imperial bool) string {
-	if imperial {
-		return "°F"
+// weatherUnitsIn is the unit system the weather config picks, the
+// region's where it follows the region.
+func weatherUnitsIn(ctx ModuleContext) weatherUnits {
+	if ctx.Config.Weather.Units.Imperial(ctx.Region.Imperial) {
+		return weatherUnits{degrees: weather.Temperature.Fahrenheit, degreeSign: "°F", speed: weather.Speed.Mph, speedUnit: " mph"}
 	}
-	return "°C"
+	return weatherUnits{degrees: weather.Temperature.Celsius, degreeSign: "°C", speed: weather.Speed.Kmh, speedUnit: " km/h"}
 }
 
-func weatherSpeed(s weather.Speed, imperial bool) string {
-	if imperial {
-		return strconv.FormatFloat(float64(s.Mph()), 'f', 0, 32) + " mph"
-	}
-	return strconv.FormatFloat(float64(s.Kmh()), 'f', 0, 32) + " km/h"
+// temperature is whole degrees ({:.0} of the f32).
+func (u weatherUnits) temperature(t weather.Temperature) string {
+	return strconv.FormatFloat(float64(u.degrees(t)), 'f', 0, 32)
+}
+
+func (u weatherUnits) windSpeed(s weather.Speed) string {
+	return strconv.FormatFloat(float64(u.speed(s)), 'f', 0, 32) + u.speedUnit
 }
 
 // weatherFormatLabel renders format over the schema's
 // nine placeholders; today's high and low render empty without a
 // daily forecast.
-func weatherFormatLabel(format string, w *weather.Weather, imperial bool) string {
-	return jinja.RenderOr(format, weatherVars(w, imperial))
+func weatherFormatLabel(format string, w *weather.Weather, units weatherUnits) string {
+	return jinja.RenderOr(format, weatherVars(w, units))
 }
 
-func weatherVars(w *weather.Weather, imperial bool) map[string]any {
+func weatherVars(w *weather.Weather, units weatherUnits) map[string]any {
 	c := w.Current
 	high, low := "", ""
 	if len(w.Daily) > 0 {
-		high, low = weatherTemp(w.Daily[0].TempHigh, imperial), weatherTemp(w.Daily[0].TempLow, imperial)
+		high, low = units.temperature(w.Daily[0].TempHigh), units.temperature(w.Daily[0].TempLow)
 	}
 	return map[string]any{
-		"temp":       weatherTemp(c.Temperature, imperial),
-		"temp_unit":  weatherUnitSymbol(imperial),
-		"feels_like": weatherTemp(c.FeelsLike, imperial),
+		"temp":       units.temperature(c.Temperature),
+		"temp_unit":  units.degreeSign,
+		"feels_like": units.temperature(c.FeelsLike),
 		"condition":  weatherConditionLabel(c.Condition),
 		"humidity":   strconv.Itoa(int(c.Humidity)) + "%",
-		"wind_speed": weatherSpeed(c.WindSpeed, imperial),
+		"wind_speed": units.windSpeed(c.WindSpeed),
 		"wind_dir":   c.WindDirection.Cardinal(),
 		"high":       high,
 		"low":        low,
@@ -220,7 +223,7 @@ func (m *weatherModule) render() {
 		m.btn.SetDescription(weatherFailure(st))
 		return
 	}
-	label := weatherFormatLabel(cfg.Format, w, cfg.Units.Imperial(m.ctx.Region.Imperial))
+	label := weatherFormatLabel(cfg.Format, w, weatherUnitsIn(m.ctx))
 	m.btn.SetLabel(label)
 	m.setIcon(weatherConditionIcon(w.Current.Condition, w.Current.IsDay))
 	detail := ""

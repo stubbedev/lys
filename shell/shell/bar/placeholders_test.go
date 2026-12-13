@@ -57,7 +57,7 @@ func TestEveryModuleRendersExactlyItsDeclaredPlaceholders(t *testing.T) {
 		"modules.power-profiles.format": renderedNames(powerProfilesVars("balanced")),
 		"modules.recorder.format":       renderedNames(recorderVars(recorder.Change{})),
 		"modules.treeman.format":        renderedNames(treemanVars(&treeman.Status{})),
-		"modules.weather.format":        renderedNames(weatherVars(&weather.Weather{}, false)),
+		"modules.weather.format":        renderedNames(weatherVars(&weather.Weather{}, weatherUnitsOf(config.TemperatureUnitMetric))),
 		"modules.window-title.format":   renderedNames(windowTitleVars("", "")),
 	} {
 		if want := declaredNames(t, path); !slices.Equal(names, want) {

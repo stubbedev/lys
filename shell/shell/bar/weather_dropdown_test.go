@@ -544,7 +544,7 @@ func TestWeatherTodayIsTheLocations(t *testing.T) {
 	}
 	ctx := newTestContext(t, config.Defaults())
 	v := openView(t, ctx, weatherDropdown).(*weatherView)
-	days := treetest.WithClass(onLoopOf(ctx, func() widget.Widget { return v.daily(w, false) }), "daily-item")
+	days := treetest.WithClass(onLoopOf(ctx, func() widget.Widget { return v.daily(w, weatherUnitsOf(config.TemperatureUnitMetric)) }), "daily-item")
 	for i, d := range w.Daily {
 		got := itemText(days[i], "title")
 		isToday := d.Date.Equal(locToday)
