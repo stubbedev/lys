@@ -86,13 +86,15 @@ const (
 // rafStoring is how a RAF stores its raw samples, as LibRaw tells them
 // apart: bit-packed (the raw IFD's tag 0xF006), 16
 // bits each (a strip of two bytes a sample), 14 bits each packed (of
-// seven bytes for four samples), or another way lys does not read.
+// seven bytes for four samples), compressed (a strip of neither, led by
+// a compressed header), or another way lys does not read.
 type rafStoring int
 
 const (
 	rafBitPacked rafStoring = iota
 	rafUnpacked
 	rafPacked14
+	rafCompressed
 	rafOther
 )
 
@@ -108,6 +110,7 @@ type rafRaw struct {
 	bits        int
 	strip       []byte
 	storing     rafStoring
+	compressed  fujiHeader
 	width       int
 	height      int
 	insetTop    int
@@ -351,12 +354,18 @@ func (r *rafRaw) readBlock(off uint32) error {
 	if w > rafMaxSide || h > rafMaxSide {
 		return fmt.Errorf("%w: a Fujifilm raw image of %dx%d", ErrDamaged, w, h)
 	}
-	if r.strip, ok = t.span(at, n); !ok {
-		return fmt.Errorf("%w: a raw strip of %d bytes at %d past the file", ErrDamaged, n, at)
-	}
 	r.rawW, r.rawH, r.bits = int(w), int(h), int(bits)
 	_, packed := ifd[tagFujiPacked]
+	if r.strip, ok = t.span(at, n); !ok {
+		return r.readMisSizedStrip(block, at, n)
+	}
 	r.storing = rafStoringOf(packed, len(r.strip), r.rawW, r.rawH)
+	if r.storing == rafOther {
+		r.compressed, ok = fujiHeaderOf(r.strip)
+		if ok {
+			r.storing = rafCompressed
+		}
+	}
 	if e, ok := ifd[tagFujiLevels]; ok {
 		if r.levels, err = t.uints(e); err != nil {
 			return err
@@ -372,6 +381,20 @@ func (r *rafRaw) readBlock(off uint32) error {
 		}
 	}
 	return nil
+}
+
+// readMisSizedStrip reads a strip of n bytes at at of the raw block
+// that reaches past the file: the X-H2S's, whose strip of two bytes a
+// sample may be compressed, as LibRaw reads it, its compressed header
+// from at to the file's end; else damaged.
+func (r *rafRaw) readMisSizedStrip(block []byte, at, n uint32) error {
+	if r.model == "X-H2S" && int64(n) == 2*int64(r.rawW)*int64(r.rawH) && int64(at) < int64(len(block)) {
+		if h, ok := fujiHeaderOf(block[at:]); ok {
+			r.strip, r.storing, r.compressed = block[at:], rafCompressed, h
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: a raw strip of %d bytes at %d past the file", ErrDamaged, n, at)
 }
 
 // rafStoringOf is how a strip of n bytes stores a w x h raw image, as
@@ -483,9 +506,12 @@ func (r rafRaw) size() (image.Point, error) {
 
 // supported is ErrUnsupported for a raw image lys does not develop: an
 // X-Trans sensor's, a SuperCCD's (its layout's second byte lacking bit
-// 3, or its first's top bit set), bit-packed or compressed samples.
+// 3, or its first's top bit set), bit-packed or lossy compressed
+// samples, or compressed samples of another size than the raw IFD's;
+// ErrDamaged for compressed samples of another layout than the
+// directory's.
 func (r rafRaw) supported() error {
-	switch {
+	switch c := r.compressed; {
 	case r.xtrans:
 		return fmt.Errorf("%w: an X-Trans raw image", ErrUnsupported)
 	case r.sensorFlags[0]>>7 != 0 || r.sensorFlags[1]&8 == 0:
@@ -494,6 +520,13 @@ func (r rafRaw) supported() error {
 		return fmt.Errorf("%w: a Fujifilm raw image of bit-packed samples", ErrUnsupported)
 	case r.storing == rafOther:
 		return fmt.Errorf("%w: a Fujifilm raw image of %d bytes for %dx%d", ErrUnsupported, len(r.strip), r.rawW, r.rawH)
+	case r.storing != rafCompressed:
+	case !c.lossless:
+		return fmt.Errorf("%w: a lossy compressed Fujifilm raw image", ErrUnsupported)
+	case c.w != r.rawW || c.h != r.rawH:
+		return fmt.Errorf("%w: a compressed Fujifilm raw image of %dx%d for %dx%d", ErrUnsupported, c.w, c.h, r.rawW, r.rawH)
+	case c.xtrans != r.xtrans:
+		return fmt.Errorf("%w: a compressed Fujifilm raw image of another layout than its directory's", ErrDamaged)
 	}
 	return nil
 }
@@ -535,7 +568,9 @@ func (r rafRaw) develop(maxPixels int) (image.Image, error) {
 }
 
 // samples are the raw image's samples: 16 bits each in the byte order
-// of the preview's EXIF block, or 14 bits each packed (fuji14Bit).
+// of the preview's EXIF block, 14 bits each packed (fuji14Bit), or
+// compressed (fujiDecompress), its pixels' colours by the CFA pattern
+// LibRaw anchors at the visible area.
 func (r rafRaw) samples(maxPixels int) (dngRaw, error) {
 	if err := r.supported(); err != nil {
 		return dngRaw{}, err
@@ -547,6 +582,14 @@ func (r rafRaw) samples(maxPixels int) (dngRaw, error) {
 	switch r.storing {
 	case rafPacked14:
 		fuji14Bit(raw.samples, r.strip, r.rawW, r.rawH)
+	case rafCompressed:
+		_, anchor, crop, err := r.area()
+		if err != nil {
+			return dngRaw{}, err
+		}
+		if err := fujiDecompress(raw.samples, r.strip, r.compressed, fujiBayer{rafCFA(crop, anchor)}); err != nil {
+			return dngRaw{}, err
+		}
 	default:
 		for i := range raw.samples {
 			raw.samples[i] = r.order.Uint16(r.strip[2*i:])

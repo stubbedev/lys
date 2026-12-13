@@ -15,12 +15,15 @@ const (
 
 // The ways a RAF stores its raw samples.
 const (
-	RAFUnpacked = iota // 16 bits each, in the preview's EXIF byte order
-	RAF14Bit           // 14 bits each, as Fujifilm packs them
+	RAFUnpacked   = iota // 16 bits each, in the preview's EXIF byte order
+	RAF14Bit             // 14 bits each, as Fujifilm packs them
+	RAFCompressed        // Fujifilm's lossless compression (FujiCompressed)
 )
 
 // RAFOptions describe a Fujifilm RAF file of a Bayer sensor: its model,
-// its raw image's size, bits, samples and their storing, the image size and crop its directory gives (0 for
+// its raw image's size, bits, samples and their storing (compressed, by
+// Pattern, the colours of its 2x2 CFA pattern from the raw image's
+// origin, row by row; nil RGGB), the image size and crop its directory gives (0 for
 // none), its RAFData, its black levels (GRGB order; nil none) and as-shot
 // white balance (GRGB; nil none), its raw IFD's black levels (tag
 // 0xF00A; nil none), its EXIF CFA pattern (nil none) and
@@ -32,6 +35,7 @@ type RAFOptions struct {
 	RawW, RawH, Bits int
 	Values           []uint16
 	Storing          int
+	Pattern          []int
 	W, H             int
 	CropTop          int
 	CropLeft         int
@@ -124,6 +128,12 @@ func RAFBayer(o RAFOptions) []byte {
 	switch o.Storing {
 	case RAF14Bit:
 		strip = fuji14Bit(o.Values, o.RawW, o.RawH)
+	case RAFCompressed:
+		pattern := o.Pattern
+		if pattern == nil {
+			pattern = []int{0, 1, 1, 2}
+		}
+		strip = FujiCompressed(o.Values, o.RawW, o.RawH, o.Bits, func(x, y int) int { return pattern[(y&1)*2+x&1] })
 	default:
 		for _, v := range o.Values {
 			strip = sampleOrder.AppendUint16(strip, v)
