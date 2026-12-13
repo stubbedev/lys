@@ -234,13 +234,13 @@ func (c *Compositor) drawGenie(pass *frame, o *output.Output, g *genie, tex rend
 		pass.ops = append(pass.ops, drawOp{tex: tex, src: render.FRect{W: float64(size.X), H: float64(size.Y)}.Source(), dst: from, alpha: alpha, version: version})
 		return
 	}
-	strips, alongX := anim.GenieLayout(c.genieStrips[:0], from, to, g.progress.At(c.frameTime))
+	strips := anim.GenieLayout(c.genieStrips[:0], from, to, g.progress.At(c.frameTime))
 	c.genieStrips = strips
 	for _, s := range strips {
 		if s.Rect.Empty() {
 			continue
 		}
-		x, y, w, h := s.Source(size, alongX)
+		x, y, w, h := s.Source(size)
 		pass.ops = append(pass.ops, drawOp{tex: tex, src: render.Source{Rect: render.FRect{X: x, Y: y, W: w, H: h}, Content: render.FRect{W: float64(size.X), H: float64(size.Y)}}, dst: s.Rect, alpha: 1, version: version})
 	}
 }
