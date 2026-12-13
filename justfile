@@ -118,11 +118,11 @@ build-shells +components:
 # build, so a commit that changes go.mod pays the cold path once here and every
 # build on its outputs only links. The layers are the ones the packages'
 # derivations take, `just cold-path-check` holds the two to each other. They are
-# many and small, one derivation per imported package, and their cold path is
-# Nix overhead rather than compiling: 718 of them rebuilt in 11m13s at four
-# jobs on eight cores, in 6m58s at sixteen jobs on all eight, and in 2m56s at
-# sixteen jobs of one core each. The caches job therefore runs more of them at
-# once than it has cores, where a lane build's few packages want the opposite.
+# many and small, and their cold path is Nix overhead rather than compiling:
+# 718 of them rebuilt in 11m13s at four jobs on eight cores, in 6m58s at sixteen
+# jobs on all eight, and in 2m56s at sixteen jobs of one core each. The caches
+# job therefore runs more of them at once than it has cores, where a lane
+# build's few packages want the opposite.
 [script("bash")]
 build-caches:
     set -euo pipefail

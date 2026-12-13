@@ -118,6 +118,24 @@
     });
   isLibrary = dir: libraries ? ${dir};
   importPath = dir: "${modulePath}/${dir}";
+  importersBy = field: lib.zipAttrs (lib.concatMap (dir: map (imported: {${imported} = dir;}) (goPackages.${dir}.${field} or [])) goPackageDirs);
+  importers = importersBy "imports";
+  testImporters = importersBy "testImports";
+  layerParent = dir: let
+    by = importers.${dir} or [];
+  in
+    if lib.length by == 1 && !(testImporters ? ${dir}) && isLibrary (lib.head by)
+    then lib.head by
+    else null;
+  layerChildren = lib.zipAttrs (lib.concatMap (dir: let
+    parent = layerParent dir;
+  in
+    lib.optional (parent != null) {${parent} = dir;}) (lib.attrNames libraries));
+  layerMembers = dir: [dir] ++ lib.concatMap layerMembers (layerChildren.${dir} or []);
+  layerTops = dirs: let
+    present = lib.genAttrs dirs (_: true);
+  in
+    lib.filter (dir: isLibrary dir && (let parent = layerParent dir; in parent == null || !(present ? ${parent}))) dirs;
 
   componentsImporting = target:
     lib.unique (map (dir: lib.head (lib.splitString "/" dir)) (lib.filter (
@@ -190,6 +208,15 @@ in {
         exit 1
       fi
     '';
+    compiledPackages = "$TMPDIR/compiled-packages";
+    requireCompiledOnly = ''
+      compiled=$(awk 'NR == FNR { built[$0]; next } !($0 in built)' "$importPathsPath" "${compiledPackages}")
+      if [[ -n "$compiled" ]]; then
+        echo "lysGo: the Go build cache layers miss these packages, which this layer compiled again:" >&2
+        echo "$compiled" >&2
+        exit 1
+      fi
+    '';
     buildCacheLayer = {
       name,
       config,
@@ -203,11 +230,13 @@ in {
           importPaths = lib.concatLines packages;
           passAsFile = ["importPaths"];
           postConfigure = configure;
+          dontUpdateAutotoolsGnuConfigScripts = true;
           buildPhase = ''
             runHook preBuild
-            mapfile -t buildable < <(xargs go list -e -f '{{if and (not .Error) (not .DepsErrors) .GoFiles}}{{.ImportPath}}{{end}}' < "$importPathsPath")
-            if (( ''${#buildable[@]} > 0 )); then
-              go build -p "$NIX_BUILD_CORES" "''${buildable[@]}"
+            mapfile -t packages < "$importPathsPath"
+            if ! go build -v -p "$NIX_BUILD_CORES" "''${packages[@]}" 2> "${compiledPackages}"; then
+              cat "${compiledPackages}" >&2
+              exit 1
             fi
             runHook postBuild
           '';
@@ -248,9 +277,11 @@ in {
         packages = externalImports;
         configure = seedBuildCache [std];
       };
-      lysPackages = lib.mapAttrs (dir: _: let
-        dependencies = lib.remove dir (importClosure dir [dir]);
+      dependencies = dir: let
+        members = layerMembers dir;
       in
+        lib.subtractLists members (importClosure dir members);
+      lysPackage = dir: layers:
         buildCacheLayer {
           name = "${lib.replaceStrings ["/"] ["-"] dir}${suffix}";
           config =
@@ -258,18 +289,19 @@ in {
             // {
               inherit env;
               postUnpack = ''
-                cp -r --no-preserve=mode ${lib.concatMapStringsSep " " (dir: "${libraries.${dir}}/.") ([dir] ++ dependencies)} "$sourceRoot"
+                cp -r --no-preserve=mode --preserve=timestamps ${lib.concatMapStringsSep " " (dir: "${libraries.${dir}}/.") (layerMembers dir ++ dependencies dir)} "$sourceRoot"
               '';
+              postBuild = requireCompiledOnly;
             };
-          packages = [(importPath dir)];
-          configure = configure dependencies;
-        })
-      libraries;
-      seeded = dirs: [std thirdParty] ++ map (dir: lysPackages.${dir}) (lib.filter isLibrary dirs);
+          packages = map importPath (layerMembers dir);
+          configure = seedBuildCache layers;
+        };
+      lysPackages = lib.mapAttrs (dir: _: lysPackage dir (seeded (dependencies dir))) libraries;
+      seeded = dirs: [std thirdParty] ++ map (dir: lysPackages.${dir}) (layerTops dirs);
       layered = dirs: cached: seedBuildCache (seeded dirs) + requireCached cached;
       configure = dirs: layered dirs (lib.filter isLibrary dirs);
     in {
-      inherit layered configure seeded requireImported;
+      inherit layered configure seeded requireImported lysPackage;
     };
     sharedCaches = buildCaches goEnv.env;
     installCompletions = lib.concatMapStrings (bin: ''
@@ -314,13 +346,23 @@ in {
           postConfigure = sharedCaches.layered [] (lib.filter isLibrary built);
           doCheck = false;
         }));
+      unlayeredLayer = pkgs.testers.testBuildFailure (sharedCaches.lysPackage "lib/upower" (sharedCaches.seeded []));
+      expectFailure = what: failure: messages:
+        lib.concatMapStrings (message: ''
+          grep -qF ${lib.escapeShellArg message} ${failure}/testBuildFailure.log || {
+            echo ${lib.escapeShellArg "${what} failed without printing: ${message}"} >&2
+            cat ${failure}/testBuildFailure.log >&2
+            exit 1
+          }
+        '')
+        messages;
     in
       pkgs.runCommand "repository-go-build-cache-guard" {} ''
-        grep -qF 'lysGo: the Go build cache layers miss these lys packages' ${unlayered}/testBuildFailure.log || {
-          echo "a build without its lys packages' cache layers failed for another reason:" >&2
-          cat ${unlayered}/testBuildFailure.log >&2
-          exit 1
-        }
+        ${expectFailure "a build without its lys packages' cache layers" unlayered ["lysGo: the Go build cache layers miss these lys packages"]}
+        ${expectFailure "lib/upower's layer without the layers of the lys packages it imports" unlayeredLayer [
+          "lysGo: the Go build cache layers miss these packages, which this layer compiled again:"
+          (importPath "lib/dbusx")
+        ]}
         touch "$out"
       '';
     _module.args = {

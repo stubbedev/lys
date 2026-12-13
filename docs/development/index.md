@@ -61,19 +61,25 @@ nothing (keyed on the set of third-party packages lys imported, folio's first
 import of `golang.org/x/text/encoding/htmlindex` rebuilt it and every Go
 package of every lane cold, past the lane builds' 6 minutes); and one
 `lys-go-build-cache-<dir>` per lys package another package imports, which
-compiles that package alone from its own source and its dependencies'
-layers, so a change rebuilds its package's layer, the layers of the packages
-that import it and the programs on them, and nothing else. Every build after
+compiles that package from its own source and its dependencies' layers,
+so a change rebuilds its package's layer, the layers of the packages that
+import it and the programs on them, and nothing else. A package that one
+other lys package imports and no test does compiles in its importer's
+layer instead of one of its own: a change to it rebuilds that layer
+anyway, and every layer is a derivation whose Nix overhead outweighs
+compiling a small package, so the 739 layers of run 49097938233 are 550. Every build after
 the standard library's reads the modules from `lys-go-module-cache`, the
 modules `go.mod` requires extracted once from the `vendorHash` download, read
 only. A program's build links the layers of its packages into its `GOCACHE`
 and compiles only its `main` packages and tests before it links: lys-shell's
 build phase took 4 s on its layers on twelve x86_64 cores, where compiling its
-380 packages itself had taken 3 to 4 minutes on four CI cores. Every layer and program first asks `go list`
-whether a lys package it builds on is stale, and fails naming the packages
-when one is, so a missing layer cannot turn into a silent recompile;
-`repository-go-build-cache-guard` builds lys-polkit without its layers and
-expects that failure. The modules layer asks the same of every external
+380 packages itself had taken 3 to 4 minutes on four CI cores. Every program first asks `go list`
+whether a lys package it builds on is stale, and every layer compiles with
+`go build -v` and lists what it compiled beyond its own packages; each
+fails naming those packages, so a missing layer cannot turn into a silent
+recompile. `repository-go-build-cache-guard` builds lys-polkit, and
+lib/upower's layer, without the layers they take and expects those
+failures. The modules layer asks the same of every external
 package the tree imports, so narrowing it to those cannot leave a lane
 compiling one cold either. `packages.lys-go-build-caches` is every layer the
 packages take, and the caches job of a run builds them all before the others
@@ -324,7 +330,11 @@ another lane's build:
    ran past the six-minute build step (372 s and 366 s against 27-53 s warm,
    run 47936369312). Its entries get nine minutes rather than six, from the
    layers' measured cold path: 2m56s to 6m58s on eight cores depending on how
-   many build at once, against the 6 the other entries take.
+   many build at once, against the 6 the other entries take. At 739 layers
+   the x86_64 cold path outgrew them (run 49097938233: 8m47s of layers, timed
+   out); layers only for packages that more than one package or a test imports,
+   each compiled with one `go` command instead of three, brought it to 550
+   layers and two thirds of the time on the same machine.
 3. **Shared build**, per architecture: every other component with Go suites
    or `checks` there builds in one job, `just build-stage lib ui ...`, its
    packages and non-VM checks. Building a check is running it, so a component
