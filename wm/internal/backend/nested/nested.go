@@ -277,12 +277,7 @@ func (b *Backend) Outputs() []*Output {
 func (b *Backend) AddOutput() (_ *Output, err error) {
 	b.next++
 	o := &Output{backend: b, name: fmt.Sprintf("NESTED-%d", b.next)}
-	o.clock = backend.NewFrameClock(b.loop.Compose, o.frameReady, o.runFrame, &backend.Latch{
-		Now:  b.loop.Now,
-		Wait: o.latchWait,
-		Wake: func(after time.Duration) error { return o.latch.ArmFrame(after) },
-	})
-	if o.latch, err = b.loop.AddTimer(o.clock.Woke); err != nil {
+	if o.clock, o.latch, err = backend.NewLatchedFrameClock(b.loop, o.frameReady, o.runFrame, o.latchWait); err != nil {
 		return nil, err
 	}
 	defer func() {

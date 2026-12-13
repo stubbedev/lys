@@ -7,6 +7,16 @@ import (
 	"github.com/stubbedev/lys/wm/internal/loop"
 )
 
+func NewLatchedFrameClock(l *loop.Loop, ready func() bool, frame func() error, wait func() time.Duration) (*FrameClock, *loop.Timer, error) {
+	var latch *loop.Timer
+	clock := NewFrameClock(l.Compose, ready, frame, &Latch{Now: l.Now, Wait: wait, Wake: func(after time.Duration) error { return latch.ArmFrame(after) }})
+	latch, err := l.AddTimer(clock.Woke)
+	if err != nil {
+		return nil, nil, fmt.Errorf("backend: add a frame latch timer: %w", err)
+	}
+	return clock, latch, nil
+}
+
 type VblankTimer struct {
 	timer   *loop.Timer
 	now     func() time.Duration

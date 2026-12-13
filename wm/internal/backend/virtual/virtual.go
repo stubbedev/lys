@@ -69,22 +69,19 @@ func New(l *loop.Loop, r render.Renderer, h Handler, name string, m backend.Mode
 	}
 	m.Preferred = true
 	o := &Output{name: name, mode: m, state: backend.OutputState{Mode: m}, renderer: r, handler: h, now: l.Now}
-	o.clock = backend.NewFrameClock(l.Compose, o.frameReady, o.runFrame, &backend.Latch{
-		Now: o.now,
-		Wait: func() time.Duration {
-			now := o.now()
-			return o.budget.Deadline(o.pacing(), now) - now
-		},
-		Wake: func(after time.Duration) error { return o.latch.ArmFrame(after) },
-	})
 	var err error
-	if o.vblanks, err = backend.NewVblankTimer(l, o.vblank); err != nil {
+	if o.clock, o.latch, err = backend.NewLatchedFrameClock(l, o.frameReady, o.runFrame, o.latchWait); err != nil {
 		return nil, fmt.Errorf("virtual: %s: %w", name, err)
 	}
-	if o.latch, err = l.AddTimer(o.clock.Woke); err != nil {
-		return nil, errors.Join(fmt.Errorf("virtual: %s: %w", name, err), o.vblanks.Remove())
+	if o.vblanks, err = backend.NewVblankTimer(l, o.vblank); err != nil {
+		return nil, errors.Join(fmt.Errorf("virtual: %s: %w", name, err), o.latch.Remove())
 	}
 	return o, nil
+}
+
+func (o *Output) latchWait() time.Duration {
+	now := o.now()
+	return o.budget.Deadline(o.pacing(), now) - now
 }
 
 func (o *Output) Close() error {

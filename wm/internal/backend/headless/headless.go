@@ -185,17 +185,6 @@ func (b *Backend) AddNamedOutput(name string, modes ...backend.Mode) (*Output, e
 		renderFence: backend.NoFence,
 		timing:      timingOf(b.loop),
 	}
-	o.clock = backend.NewFrameClock(b.loop.Compose, o.frameReady, o.runFrame, &backend.Latch{
-		Now: b.loop.Now,
-		Wait: func() time.Duration {
-			now := b.loop.Now()
-			if o.vrr && o.frameCap > 0 && o.lastShown != 0 {
-				return max(o.lastShown+o.paceInterval()-now, 0)
-			}
-			return o.budget.Deadline(o.pacing(), now) - now
-		},
-		Wake: func(after time.Duration) error { return o.latch.ArmFrame(after) },
-	})
 	if err := o.resize(current.Size); err != nil {
 		return nil, err
 	}
@@ -203,11 +192,11 @@ func (b *Backend) AddNamedOutput(name string, modes ...backend.Mode) (*Output, e
 		o.cursor = &Cursor{o: o}
 	}
 	var err error
-	if o.vblanks, err = backend.NewVblankTimer(b.loop, o.vblank); err != nil {
+	if o.clock, o.latch, err = backend.NewLatchedFrameClock(b.loop, o.frameReady, o.runFrame, o.latchWait); err != nil {
 		return nil, errors.Join(fmt.Errorf("headless: %s: %w", o.name, err), o.freeSlots())
 	}
-	if o.latch, err = b.loop.AddTimer(o.clock.Woke); err != nil {
-		return nil, errors.Join(err, o.vblanks.Remove(), o.freeSlots())
+	if o.vblanks, err = backend.NewVblankTimer(b.loop, o.vblank); err != nil {
+		return nil, errors.Join(fmt.Errorf("headless: %s: %w", o.name, err), o.latch.Remove(), o.freeSlots())
 	}
 	b.outputs = append(b.outputs, o)
 	if b.handler != nil {
@@ -541,6 +530,14 @@ func (o *Output) ScheduleFrame() error {
 
 func (o *Output) frameReady() bool {
 	return o.backend.handler != nil && !o.presentPending && o.empties < backend.EmptyFramesPerRefresh && !o.inFrame && !o.removed && o.state.Lit()
+}
+
+func (o *Output) latchWait() time.Duration {
+	now := o.backend.loop.Now()
+	if o.vrr && o.frameCap > 0 && o.lastShown != 0 {
+		return max(o.lastShown+o.paceInterval()-now, 0)
+	}
+	return o.budget.Deadline(o.pacing(), now) - now
 }
 
 func (o *Output) runFrame() error {
