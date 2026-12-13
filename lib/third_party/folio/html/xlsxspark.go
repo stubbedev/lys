@@ -15,23 +15,28 @@ const (
 )
 
 // xlsxMark is what a sheet marks a cell with beside its value: a note's
-// marker and a sparkline.
+// marker, a list's drop-down button and a sparkline.
 type xlsxMark struct {
-	note  bool
-	spark *xlsxSparkline
+	note, list bool
+	spark      *xlsxSparkline
 }
 
 // none reports a cell with no mark.
-func (m xlsxMark) none() bool { return !m.note && m.spark == nil }
+func (m xlsxMark) none() bool { return !m.note && !m.list && m.spark == nil }
 
 // sheetMarks are the marks on the cells of the sheet at root, whose
-// rows hold vals: its notes' and its sparklines.
+// rows hold vals: its notes', its lists' and its sparklines.
 func (c *xlsx) sheetMarks(root *xnode, notes []xlsxNote, vals map[[2]int]xlsxValue) map[[2]int]xlsxMark {
 	marks := make(map[[2]int]xlsxMark, len(notes))
 	for _, n := range notes {
 		m := marks[[2]int{n.x, n.y}]
 		m.note = true
 		marks[[2]int{n.x, n.y}] = m
+	}
+	for _, at := range listCells(root, vals) {
+		m := marks[at]
+		m.list = true
+		marks[at] = m
 	}
 	for at, s := range c.sparklines(root, vals) {
 		m := marks[at]

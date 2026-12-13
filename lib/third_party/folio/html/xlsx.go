@@ -540,6 +540,9 @@ func (c *xlsx) cell(b *strings.Builder, cell *xnode, span xlsxSpan, href string,
 		css = append(css, "color:"+color)
 	}
 	css = append(css, cf.font)
+	if mark.list {
+		css = append(css, "padding-right:"+strconv.Itoa(xlsxListButton+3)+"px")
+	}
 	if v := joinCSS(css...); v != "" {
 		b.WriteString(` style="` + esc(v) + `"`)
 	}

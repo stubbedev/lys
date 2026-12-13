@@ -429,8 +429,9 @@ func (c *xlsx) border(b *xnode) xlsxBorder {
 }
 
 // cellPicture is a w by h pixel cell's background as an SVG drawing:
-// its fill, a data bar's, its sparkline, its diagonals over them, and
-// a note's marker in its top right corner, each if it has one.
+// its fill, a data bar's, its sparkline, its diagonals over them, a
+// list's drop-down button at its right, and a note's marker in its top
+// right corner, each if it has one.
 func cellPicture(f xlsxFill, d *xlsxDiagonal, mark xlsxMark, cf xlsxCF, w, h int) string {
 	var b strings.Builder
 	sw, sh := strconv.Itoa(w), strconv.Itoa(h)
@@ -464,6 +465,9 @@ func cellPicture(f xlsxFill, d *xlsxDiagonal, mark xlsxMark, cf xlsxCF, w, h int
 		if d.up {
 			b.WriteString(`<line x1="0" y1="` + sh + `" x2="` + sw + `" y2="0` + stroke + "/>")
 		}
+	}
+	if mark.list {
+		drawListButton(&b, w, h)
 	}
 	if mark.note {
 		m := min(xlsxNoteMarker, w, h)
