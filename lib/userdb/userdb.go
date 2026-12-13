@@ -201,7 +201,7 @@ func (c *Conn) user(ctx context.Context, key string, params map[string]any) (Use
 	var reply struct {
 		Record *User `json:"record"`
 	}
-	if err := c.one(ctx, MethodGetUserRecord, key, params, &reply); err != nil {
+	if err := c.one(ctx, query{method: MethodGetUserRecord, key: key, params: params}, &reply); err != nil {
 		return User{}, err
 	}
 	if reply.Record == nil {
@@ -233,7 +233,7 @@ func (c *Conn) group(ctx context.Context, key string, params map[string]any) (Gr
 	var reply struct {
 		Record *Group `json:"record"`
 	}
-	if err := c.one(ctx, MethodGetGroupRecord, key, params, &reply); err != nil {
+	if err := c.one(ctx, query{method: MethodGetGroupRecord, key: key, params: params}, &reply); err != nil {
 		return Group{}, err
 	}
 	if reply.Record == nil {
@@ -248,7 +248,7 @@ func (c *Conn) group(ctx context.Context, key string, params map[string]any) (Gr
 func (c *Conn) Memberships(ctx context.Context, user string) ([]string, error) {
 	key := "userName=" + user
 	var groups []string
-	err := c.call(ctx, MethodGetMemberships, key, map[string]any{"userName": user}, true, func(params json.RawMessage) error {
+	err := c.each(ctx, query{method: MethodGetMemberships, key: key, params: map[string]any{"userName": user}}, func(params json.RawMessage) error {
 		var m struct {
 			UserName  string `json:"userName"`
 			GroupName string `json:"groupName"`
@@ -268,8 +268,29 @@ func (c *Conn) Memberships(ctx context.Context, user string) ([]string, error) {
 	return groups, err
 }
 
-func (c *Conn) one(ctx context.Context, method, key string, params map[string]any, into any) error {
-	return c.call(ctx, method, key, params, false, func(raw json.RawMessage) error { return json.Unmarshal(raw, into) })
+// query is one varlink call: its method, the record key it names in
+// errors, and its parameters.
+type query struct {
+	method, key string
+	params      map[string]any
+}
+
+// replies is how many replies a call asks for.
+type replies uint8
+
+const (
+	oneReply replies = iota
+	moreReplies
+)
+
+// one makes q and decodes its one reply into into.
+func (c *Conn) one(ctx context.Context, q query, into any) error {
+	return c.call(ctx, q, oneReply, func(raw json.RawMessage) error { return json.Unmarshal(raw, into) })
+}
+
+// each makes q asking for more replies and hands each to visit.
+func (c *Conn) each(ctx context.Context, q query, visit func(json.RawMessage) error) error {
+	return c.call(ctx, q, moreReplies, visit)
 }
 
 type request struct {
@@ -284,7 +305,7 @@ type reply struct {
 	Error      ErrorName       `json:"error"`
 }
 
-func (c *Conn) call(ctx context.Context, method, key string, params map[string]any, more bool, each func(json.RawMessage) error) error {
+func (c *Conn) call(ctx context.Context, q query, want replies, each func(json.RawMessage) error) error {
 	ctx, cancel := context.WithTimeout(ctx, CallTimeout)
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { _ = c.conn.SetDeadline(time.Unix(1, 0)) })
@@ -293,10 +314,10 @@ func (c *Conn) call(ctx context.Context, method, key string, params map[string]a
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			err = ctxErr
 		}
-		return fmt.Errorf("userdb %s %s on %s: %w", method, key, c.path, err)
+		return fmt.Errorf("userdb %s %s on %s: %w", q.method, q.key, c.path, err)
 	}
-	params["service"] = Service
-	msg, err := json.Marshal(request{Method: method, Parameters: params, More: more})
+	q.params["service"] = Service
+	msg, err := json.Marshal(request{Method: q.method, Parameters: q.params, More: want == moreReplies})
 	if err != nil {
 		return fail(err)
 	}
@@ -313,12 +334,12 @@ func (c *Conn) call(ctx context.Context, method, key string, params map[string]a
 			return fail(fmt.Errorf("malformed reply %q: %w", frame, err))
 		}
 		if r.Error != "" {
-			return &CallError{Method: method, Key: key, Name: r.Error}
+			return &CallError{Method: q.method, Key: q.key, Name: r.Error}
 		}
 		if err := each(r.Parameters); err != nil {
 			return fail(fmt.Errorf("malformed reply %q: %w", frame, err))
 		}
-		if !more || !r.Continues {
+		if want == oneReply || !r.Continues {
 			return nil
 		}
 	}
