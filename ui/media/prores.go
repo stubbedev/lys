@@ -1,11 +1,8 @@
 package media
 
 import (
-	"errors"
 	"fmt"
 	"image"
-	"io"
-	"time"
 
 	"github.com/stubbedev/lys/lib/media/demux"
 	"github.com/stubbedev/lys/lib/media/prores"
@@ -37,54 +34,28 @@ func proresMatrix(code uint8) yuvMatrix {
 	return bt709Limited10
 }
 
-// proresFile is a media file's ProRes video, decoded in Go a frame at a
-// time into the Stream's RGBA buffers.
-type proresFile struct {
-	path  string
-	demux *demux.File
-	info  Info
-	dec   *prores.Decoder
+// proresCodec decodes ProRes up to the decoder's bounds.
+var proresCodec = cpuCodec{
+	open:      func(demux.Track) (packetDecoder, error) { return proresDecoder{prores.NewDecoder()}, nil },
+	maxWidth:  prores.MaxWidth,
+	maxHeight: prores.MaxHeight,
+	maxPixels: prores.MaxPixels,
 }
 
-func (f *proresFile) Info() Info { return f.info }
+// proresDecoder decodes ProRes frames, every one a keyframe.
+type proresDecoder struct{ *prores.Decoder }
 
-// ReadFrame decodes the next frame into dst. Every ProRes frame is a
-// keyframe, and the frames come in presentation order.
-func (f *proresFile) ReadFrame(dst *image.RGBA) (time.Duration, error) {
-	p, err := f.demux.ReadPacket()
-	if errors.Is(err, io.EOF) {
-		return 0, io.EOF
-	}
+func (d proresDecoder) decode(dst *image.RGBA, packet []byte) error {
+	fr, err := d.Decode(packet)
 	if err != nil {
-		return 0, fmt.Errorf("media: %w", err)
+		return err
 	}
-	fr, err := f.dec.Decode(p.Data)
-	if err != nil {
-		return 0, fmt.Errorf("media: %s: the frame at %v: %w", f.path, p.PTS, err)
-	}
-	if fr.Width != f.info.Width || fr.Height != f.info.Height {
-		return 0, fmt.Errorf("media: %s: a %dx%d frame at %v in a %dx%d track: %w", f.path, fr.Width, fr.Height, p.PTS, f.info.Width, f.info.Height, prores.ErrInvalidFrame)
+	if fr.Width != dst.Rect.Dx() || fr.Height != dst.Rect.Dy() {
+		return fmt.Errorf("a %dx%d frame in a %v track: %w", fr.Width, fr.Height, dst.Rect.Size(), prores.ErrInvalidFrame)
 	}
 	proresToRGBA(dst, fr)
-	return p.PTS, nil
-}
-
-func (f *proresFile) Seek(t time.Duration) error {
-	if _, err := f.demux.Seek(t); err != nil {
-		return fmt.Errorf("media: %w", err)
-	}
 	return nil
 }
-
-func (f *proresFile) Close() error { return f.demux.Close() }
-
-// audibleProRes is a file's ProRes video and its sound.
-type audibleProRes struct {
-	*proresFile
-	*sound
-}
-
-func (f *audibleProRes) Close() error { return errors.Join(f.proresFile.Close(), f.close()) }
 
 // proresToRGBA converts a decoded frame to dst, of its size: its matrix
 // applied, a 4:2:2 frame's chroma interpolated between the samples

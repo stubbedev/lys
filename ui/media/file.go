@@ -10,7 +10,6 @@ import (
 
 	"github.com/stubbedev/lys/lib/gpu"
 	"github.com/stubbedev/lys/lib/media/demux"
-	"github.com/stubbedev/lys/lib/media/prores"
 )
 
 // soundCodecs are the audio codecs OpenFile decodes.
@@ -23,8 +22,8 @@ const y4mMagic = "YUV4MPEG2 "
 // read seekable as NewY4M reads one, else a file demuxed in process:
 // MP4, Matroska/WebM, Ogg, native FLAC, MPEG audio (MP3), WAV, AIFF or
 // CAF. Its first video track decodes on the GPU of the Video showing it
-// (a TextureSource), but for Apple ProRes, which decodes in Go to RGBA
-// (a FrameSource and Seeker), and its first sound track in AAC-LC, Opus, Vorbis,
+// (a TextureSource), but for the codecs no GPU decodes, Apple ProRes,
+// which decode in Go to RGBA (a FrameSource and Seeker), and its first sound track in AAC-LC, Opus, Vorbis,
 // FLAC, MP3, Apple Lossless or uncompressed PCM, μ-law or A-law decodes
 // in Go, so the source is Audible exactly when the file has sound. A
 // file of sound alone plays with its cover art for a picture, a neutral
@@ -131,12 +130,17 @@ func newFile(path string, f *demux.File) (Source, error) {
 			return nil, errors.Join(err, audio.Close())
 		}
 	}
-	if video.Codec == demux.ProRes {
-		src := &proresFile{path: path, demux: f, info: info, dec: prores.NewDecoder()}
-		if snd == nil {
+	if codec, ok := cpuCodecOf(video.Codec); ok {
+		src, err := newCPUFile(path, f, video, info, codec)
+		switch {
+		case err != nil && snd != nil:
+			return nil, errors.Join(err, snd.close())
+		case err != nil:
+			return nil, err
+		case snd == nil:
 			return src, nil
 		}
-		return &audibleProRes{proresFile: src, sound: snd}, nil
+		return &audibleCPU{cpuFile: src, sound: snd}, nil
 	}
 	src := &file{path: path, demux: f, video: video, unsupported: f.Unsupported(vi), info: info}
 	if snd == nil {

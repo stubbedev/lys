@@ -197,3 +197,19 @@ func TestAProResMatroskaFilePlays(t *testing.T) {
 		}
 	}
 }
+
+// A ProRes track claiming a frame past what the decoder decodes fails to
+// open as unsupported, before a Stream could allocate buffers for it.
+func TestAProResTrackPastTheBoundFailsToOpen(t *testing.T) {
+	frames, _ := proresClip(t, false)
+	for _, size := range []image.Point{{60000, 32}, {48, 60000}, {8192, 8192}, {0, 32}} {
+		path := writeSound(t, "huge.mov", demuxtest.MOV(demuxtest.Video{Codec: "apch", Width: size.X, Height: size.Y, Frames: frames, Duration: 1, Timescale: 25}), nil)
+		src, err := OpenFile(path)
+		if err == nil {
+			_ = src.Close()
+		}
+		if !errors.Is(err, errors.ErrUnsupported) {
+			t.Errorf("a %v ProRes track: %v, want ErrUnsupported", size, err)
+		}
+	}
+}
