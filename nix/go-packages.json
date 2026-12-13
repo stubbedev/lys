@@ -1981,6 +1981,7 @@
       "unicode"
     ],
     "testImports": [
+      "desktop/opener",
       "desktop/service/network/openconnect/openconnecttest",
       "lib/dbustest",
       "lib/dbusx/dbusxtest",
@@ -2018,7 +2019,8 @@
       "desktop/opener",
       "desktop/service/network/secrets",
       "lib/fileuri",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "lib/xdg"
     ],
     "external": [
       "bufio",
@@ -3290,7 +3292,8 @@
     ],
     "testExternal": [
       "slices",
-      "testing"
+      "testing",
+      "testing/fstest"
     ]
   },
   "desktop/vfs": {
@@ -14229,6 +14232,7 @@
       "desktop/service/mpris",
       "desktop/service/network",
       "desktop/service/network/eaptext",
+      "desktop/service/network/openconnect",
       "desktop/service/network/secrets",
       "desktop/service/network/vpntext",
       "desktop/service/niri",
