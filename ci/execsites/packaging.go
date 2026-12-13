@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/ci/internal/gograph"
+	"github.com/stubbedev/lys/ci/internal/nix"
 )
 
 var (
@@ -18,7 +19,7 @@ var (
 	unitFileSuffix = []string{".service", ".service.in"}
 )
 
-func packagingSites(fsys fs.FS, nix []*nixFile, lys map[string]bool) ([]site[packagingKey], error) {
+func packagingSites(fsys fs.FS, nixFiles []*nix.File, lys map[string]bool) ([]site[packagingKey], error) {
 	var sites []site[packagingKey]
 	add := func(file string, line int, what, program string) {
 		if lys[program] {
@@ -26,7 +27,7 @@ func packagingSites(fsys fs.FS, nix []*nixFile, lys map[string]bool) ([]site[pac
 		}
 		sites = append(sites, site[packagingKey]{at: position{file, line}, what: what, key: packagingKey{file, program}})
 	}
-	for _, f := range nix {
+	for _, f := range nixFiles {
 		if err := nixSites(f, add); err != nil {
 			return nil, err
 		}
@@ -68,84 +69,73 @@ func isUnitFile(name string) bool {
 
 type addSite func(file string, line int, what, program string)
 
-func nixSites(f *nixFile, add addSite) error {
-	bindings, err := f.bindings()
+func nixSites(f *nix.File, add addSite) error {
+	bindings, err := f.Bindings()
 	if err != nil {
 		return err
 	}
 	for _, b := range bindings {
-		last := b.key[strings.LastIndexByte(b.key, '.')+1:]
-		value := f.text(b.valueStart, b.valueEnd)
+		last := b.Key[strings.LastIndexByte(b.Key, '.')+1:]
+		value := f.Text(b.ValueStart, b.ValueEnd)
 		switch {
-		case last == "systemPackages" || b.key == "home.packages" || strings.HasSuffix(b.key, ".home.packages"):
-			add(f.path, f.line(b.at), b.key+" installs", value)
+		case last == "systemPackages" || b.Key == "home.packages" || strings.HasSuffix(b.Key, ".home.packages"):
+			add(f.Path, f.Line(b.At), b.Key+" installs", value)
 		case last == "path" && strings.HasPrefix(value, "["):
-			add(f.path, f.line(b.at), "a unit's path adds", value)
+			add(f.Path, f.Line(b.At), "a unit's path adds", value)
 		case execKey.MatchString(last):
-			add(f.path, f.line(b.at), last+" runs", f.execProgram(b))
+			add(f.Path, f.Line(b.At), last+" runs", execProgram(f, b))
 		}
 	}
-	for i := range len(f.src) {
-		if !f.code(i) || !f.wordStart(i) || f.word(i) != "makeBinPath" {
+	for i := range len(f.Src) {
+		if !f.Code(i) || !f.WordStart(i) || f.Word(i) != "makeBinPath" {
 			continue
 		}
-		open := f.skipSpace(i + len("makeBinPath"))
-		if open >= len(f.src) || f.src[open] != '[' {
-			return fmt.Errorf("%s:%d: makeBinPath takes no literal list", f.path, f.line(i))
+		open := f.SkipSpace(i + len("makeBinPath"))
+		if open >= len(f.Src) || f.Src[open] != '[' {
+			return fmt.Errorf("%s:%d: makeBinPath takes no literal list", f.Path, f.Line(i))
 		}
-		end, err := f.expressionEnd(open + 1)
+		end, err := f.ExpressionEnd(open + 1)
 		if err != nil {
 			return err
 		}
-		add(f.path, f.line(i), "makeBinPath puts on PATH", f.text(open+1, end))
+		add(f.Path, f.Line(i), "makeBinPath puts on PATH", f.Text(open+1, end))
 	}
-	for _, s := range f.outerStrings() {
-		f.stringSites(s, add)
+	for _, s := range f.OuterStrings() {
+		stringSites(f, s, add)
 	}
 	return nil
 }
 
-func (f *nixFile) execProgram(b nixBinding) string {
-	raw := f.src[b.valueStart:b.valueEnd]
+func execProgram(f *nix.File, b nix.Binding) string {
+	raw := f.Src[b.ValueStart:b.ValueEnd]
 	if m := getExeNamed.FindSubmatch(raw); m != nil {
 		return string(m[1])
 	}
-	for _, s := range f.outerStrings() {
-		if s.start < b.valueStart || s.end > b.valueEnd {
+	for _, s := range f.OuterStrings() {
+		if s.Start < b.ValueStart || s.End > b.ValueEnd {
 			continue
 		}
-		if head := commandHead(string(f.src[s.start:s.end])); head != "" {
+		if head := commandHead(string(f.Src[s.Start:s.End])); head != "" {
 			return head
 		}
 	}
-	return f.text(b.valueStart, b.valueEnd)
+	return f.Text(b.ValueStart, b.ValueEnd)
 }
 
-func (f *nixFile) outerStrings() []span {
-	var out []span
-	for _, s := range f.strings {
-		if len(out) > 0 && s.start < out[len(out)-1].end {
-			continue
-		}
-		out = append(out, s)
-	}
-	return out
-}
-
-func (f *nixFile) stringSites(s span, add addSite) {
-	offset := s.start
-	for line := range strings.Lines(string(f.src[s.start:s.end])) {
+func stringSites(f *nix.File, s nix.Span, add addSite) {
+	offset := s.Start
+	for line := range strings.Lines(string(f.Src[s.Start:s.End])) {
 		text := strings.TrimRight(line, "\r\n")
-		at := f.line(offset)
+		at := f.Line(offset)
 		offset += len(line)
 		if m := unitExecLine.FindStringSubmatch(text); m != nil {
 			if head := commandHead(m[2]); head != "" {
-				add(f.path, at, m[1]+" runs", head)
+				add(f.Path, at, m[1]+" runs", head)
 			}
 			continue
 		}
 		if m := pathOption.FindStringSubmatch(text); m != nil && !strings.Contains(m[1], "makeBinPath") {
-			add(f.path, at, "a wrapper's PATH adds", m[1])
+			add(f.Path, at, "a wrapper's PATH adds", m[1])
 		}
 	}
 }

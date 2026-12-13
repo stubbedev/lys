@@ -10,6 +10,8 @@ import (
 	"path"
 	"slices"
 
+	"github.com/stubbedev/lys/ci/internal/nix"
+
 	"github.com/stubbedev/lys/lib/srcroot"
 )
 
@@ -57,11 +59,11 @@ type tree struct {
 }
 
 func scanTree(fsys fs.FS, module string) (tree, error) {
-	nix, err := runtimeNix(fsys)
+	nixFiles, err := runtimeNix(fsys)
 	if err != nil {
 		return tree{}, err
 	}
-	patterns, err := subPackages(nix)
+	patterns, err := nix.SubPackages(nixFiles)
 	if err != nil {
 		return tree{}, err
 	}
@@ -88,7 +90,7 @@ func scanTree(fsys fs.FS, module string) (tree, error) {
 	for _, dir := range mains {
 		lys[path.Base(dir)] = true
 	}
-	pkgSites, err := packagingSites(fsys, nix, lys)
+	pkgSites, err := packagingSites(fsys, nixFiles, lys)
 	if err != nil {
 		return tree{}, err
 	}

@@ -29,6 +29,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/ci/internal/justfile"
+	"github.com/stubbedev/lys/ci/internal/nix"
 
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/srcroot"
@@ -174,28 +175,23 @@ func plan(root, module string) (map[string][]byte, error) {
 	return out, nil
 }
 
-// subPackages is a Nix package's subPackages list.
-var subPackages = regexp.MustCompile(`subPackages\s*=\s*\[([^\]]*)\]`)
-
-var quoted = regexp.MustCompile(`"([^"]+)"`)
-
 // nixSubPackages are the Go packages the Nix package file builds, its
 // subPackages.
 func nixSubPackages(root, module, file string) ([]string, error) {
-	data, err := os.ReadFile(filepath.Join(root, file)) //nolint:gosec // a Nix file of the tree the registry names
+	f, err := nix.Read(os.DirFS(root), file)
 	if err != nil {
 		return nil, err
 	}
-	m := subPackages.FindSubmatch(data)
-	if m == nil {
-		return nil, fmt.Errorf("%s names no subPackages", file)
+	dirs, err := nix.SubPackages([]*nix.File{f})
+	if err != nil {
+		return nil, err
 	}
-	var out []string
-	for _, q := range quoted.FindAllSubmatch(m[1], -1) {
-		out = append(out, module+"/"+string(q[1]))
-	}
-	if len(out) == 0 {
+	if len(dirs) == 0 {
 		return nil, fmt.Errorf("%s builds no subPackages", file)
+	}
+	out := make([]string, len(dirs))
+	for i, d := range dirs {
+		out[i] = module + "/" + d
 	}
 	return out, nil
 }
