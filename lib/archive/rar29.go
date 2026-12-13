@@ -448,6 +448,7 @@ func vmData(r *rarBits) uint32 {
 // rar29Apply runs the standard filter typ, its registers regs, over
 // data, a range at offset in its file, and returns the result.
 func rar29Apply(typ rar29Filter, regs [7]uint32, data []byte, offset uint32) []byte {
+	//exhaustive:enforce
 	switch typ {
 	case rar29E8, rar29E8E9:
 		return e8(data, offset, typ == rar29E8E9)
@@ -457,8 +458,10 @@ func rar29Apply(typ rar29Filter, regs [7]uint32, data []byte, offset uint32) []b
 		return rar5Apply(rar5FilterDelta, int(min(max(regs[0], 1), rar29MaxChannels)), data, offset)
 	case rar29RGB:
 		return rgb(data, int(regs[0])-3, int(regs[1]))
+	case rar29Audio:
+		return audio(data, int(min(max(regs[0], 1), rar29MaxChannels)))
 	}
-	return audio(data, int(min(max(regs[0], 1), rar29MaxChannels)))
+	panic(fmt.Sprintf("archive: RAR 2.9 standard filter %d", typ))
 }
 
 // e8 undoes the x86 filter of RAR 2.9: the targets of CALLs, and of

@@ -243,6 +243,7 @@ func (c *creator) body(out io.Writer, s source) (err error) {
 
 // encoder compresses what is written to it with codec into w.
 func encoder(codec Codec, w io.Writer) (io.WriteCloser, error) {
+	//exhaustive:enforce
 	switch codec {
 	case Gzip:
 		return gzip.NewWriterLevel(w, gzip.DefaultCompression)
@@ -250,6 +251,7 @@ func encoder(codec Codec, w io.Writer) (io.WriteCloser, error) {
 		return zstd.NewWriter(w)
 	case Xz:
 		return xz.NewWriter(w)
+	case NoCodec, Bzip2, Lzma, Lzip, Lz4, Brotli, Compress:
 	}
 	return nil, fmt.Errorf("%w: compressing with %s", ErrUnsupported, codecNames[codec])
 }

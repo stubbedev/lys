@@ -18,6 +18,7 @@ const Window = 256 << 20
 
 // decoder reads what r decompresses to with c.
 func decoder(c Codec, r io.Reader) (io.ReadCloser, error) {
+	//exhaustive:enforce
 	switch c {
 	case NoCodec:
 		return io.NopCloser(r), nil
