@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 
 	"github.com/stubbedev/lys/shell/internal/notifytest"
+	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 func TestNotificationLabel(t *testing.T) {
@@ -58,7 +59,7 @@ func TestNotificationModuleFollowsService(t *testing.T) {
 	icon := tm.icon
 
 	// A notification flips the count and the icon.
-	ctx.Notifications.Notify("app", 0, "", "hello", "", nil, 0)
+	ctx.Notifications.Receive(notifications.Request{AppName: "app", Summary: "hello"})
 	waitForText(t, label, "1")
 	if got := icon.Name(); got != cfg.Notification.IconUnread {
 		t.Errorf("unread icon = %q", got)

@@ -10,6 +10,8 @@ import (
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/ui/widget"
+
+	"github.com/stubbedev/lys/shell/service/notifications"
 )
 
 // An item whose icon is the picture it attaches has a look button that
@@ -20,8 +22,8 @@ func TestANotificationItemLooksAtItsAttachment(t *testing.T) {
 	const pic = "/tmp/attached.png"
 	for _, quickLook := range []bool{true, false} {
 		svc := newNotifTestService(t)
-		attached := svc.NotifyHints("chat", 0, "", "Photo", "a picture", []string{"default", "Open"}, map[string]dbus.Variant{"image-path": dbus.MakeVariant(pic)}, 0)
-		svc.Notify("mail", 0, "", "Hello", "no picture", nil, 0)
+		attached := svc.Receive(notifications.Request{AppName: "chat", Summary: "Photo", Body: "a picture", Actions: []string{"default", "Open"}, Hints: map[string]dbus.Variant{"image-path": dbus.MakeVariant(pic)}})
+		svc.Receive(notifications.Request{AppName: "mail", Summary: "Hello", Body: "no picture"})
 		var invoked []string
 		svc.SetEmitter(func(member string, args ...any) {
 			if strings.HasSuffix(member, ".ActionInvoked") {

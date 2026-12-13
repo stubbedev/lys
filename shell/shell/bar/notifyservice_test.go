@@ -29,7 +29,7 @@ func TestNotificationServiceRunsOnlyWhenEnabled(t *testing.T) {
 		t.Fatal("an enabled [modules.notification] has no service")
 	}
 	shutDownAtEnd(t, svc)
-	svc.Notify("noisy-app", 0, "", "spam", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: "noisy-app", Summary: "spam"})
 	if got := svc.Count(); got != 0 {
 		t.Fatalf("count = %d; the startup blocklist did not apply", got)
 	}
@@ -37,7 +37,7 @@ func TestNotificationServiceRunsOnlyWhenEnabled(t *testing.T) {
 	// A reload replaces the blocklist.
 	cfg.Blocklist = nil
 	applyNotificationConfig(svc, cfg)
-	svc.Notify("noisy-app", 0, "", "now allowed", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: "noisy-app", Summary: "now allowed"})
 	if got := svc.Count(); got != 1 {
 		t.Fatalf("count = %d after the blocklist was cleared, want 1", got)
 	}
@@ -53,7 +53,7 @@ func TestNotificationHistorySurvivesARestart(t *testing.T) {
 	cfg := config.Defaults().Notification
 	cfg.Enabled = true
 	first := startNotifications(cfg, testWall(t))
-	first.Notify("mail", 0, "", "Kept", "body", nil, 0)
+	first.Receive(notifications.Request{AppName: "mail", Summary: "Kept", Body: "body"})
 	if err := first.Shutdown(10 * time.Second); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestNotificationHistorySurvivesARestart(t *testing.T) {
 
 	svc := notifytest.NewService(t)
 	attachNotificationStore(svc, func() (string, error) { return "", errors.New("no home") })
-	svc.Notify("mail", 0, "", "Memory only", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: "mail", Summary: "Memory only"})
 	if svc.Count() != 1 {
 		t.Error("a missing store stopped the history")
 	}

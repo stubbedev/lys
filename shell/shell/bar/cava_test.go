@@ -178,7 +178,7 @@ func (f *fakeCavaInput) Stop()                 { close(f.stopped) }
 // ticker runs while the bar generation lives and, once it retires,
 // the ticker and the capture stop on the loop.
 func TestCavaModuleEndsWithItsGeneration(t *testing.T) {
-	plan, err := analyzer.NewPlan(10, 44100, 1, 0.77, true, 50, 10000)
+	plan, err := analyzer.NewPlan(analyzer.Layout{Bars: 10, Rate: 44100, Channels: 1, NoiseReduction: 0.77, LowCutoff: 50, HighCutoff: 10000})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func (l *cavaLoop) every(_ time.Duration, fn func()) func() {
 
 func newLoopedCava(t *testing.T) (*cavaModule, *fakeCavaInput, *cavaLoop) {
 	t.Helper()
-	plan, err := analyzer.NewPlan(10, 44100, 1, 0.77, true, 50, 10000)
+	plan, err := analyzer.NewPlan(analyzer.Layout{Bars: 10, Rate: 44100, Channels: 1, NoiseReduction: 0.77, LowCutoff: 50, HighCutoff: 10000})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestCavaFallsToRestBeforeParking(t *testing.T) {
 }
 
 func TestCavaStaysStoppedWhenSoundFollowsItsGeneration(t *testing.T) {
-	plan, err := analyzer.NewPlan(10, 44100, 1, 0.77, true, 50, 10000)
+	plan, err := analyzer.NewPlan(analyzer.Layout{Bars: 10, Rate: 44100, Channels: 1, NoiseReduction: 0.77, LowCutoff: 50, HighCutoff: 10000})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +296,7 @@ func TestCavaStaysStoppedWhenSoundFollowsItsGeneration(t *testing.T) {
 }
 
 func TestCavaOneCaptureAndAnalyzerForTwoBars(t *testing.T) {
-	plan, err := analyzer.NewPlan(10, 44100, 1, 0.77, true, 50, 10000)
+	plan, err := analyzer.NewPlan(analyzer.Layout{Bars: 10, Rate: 44100, Channels: 1, NoiseReduction: 0.77, LowCutoff: 50, HighCutoff: 10000})
 	if err != nil {
 		t.Fatal(err)
 	}

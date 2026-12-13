@@ -110,8 +110,8 @@ func TestNotifyCommands(t *testing.T) {
 	}
 	defer func() { _ = server.Release() }()
 	runSteps(t, []step{{[]string{"notify", "list"}, "No notifications\n"}})
-	id := svc.Notify("mail", 0, "", "New message", "Hello there", nil, -1)
-	svc.Notify("chat", 0, "", "Ping", "", nil, -1)
+	id := svc.Receive(notifications.Request{AppName: "mail", Summary: "New message", Body: "Hello there", ExpireTimeout: -1})
+	svc.Receive(notifications.Request{AppName: "chat", Summary: "Ping", ExpireTimeout: -1})
 	runSteps(t, []step{
 		{[]string{"notify", "list"}, "Notifications:\n  [2] chat: Ping\n  [1] mail: New message\n      Hello there\n"},
 		{[]string{"notify", "status"}, "Notifications: 2\nActive popups: 2\nDo Not Disturb: disabled\nPopup duration: 5000ms\n"},
@@ -143,7 +143,7 @@ func TestNotifyListPagesTheWholeHistory(t *testing.T) {
 	defer func() { _ = server.Release() }()
 	const sent = 2 * notifications.MaxPage
 	for i := 1; i <= sent; i++ {
-		svc.Notify("app", 0, "", "s"+strconv.Itoa(i), "", nil, 0)
+		svc.Receive(notifications.Request{AppName: "app", Summary: "s" + strconv.Itoa(i)})
 	}
 	var want strings.Builder
 	want.WriteString("Notifications:\n")

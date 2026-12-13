@@ -143,7 +143,7 @@ func notifFrameDropdown(t *testing.T, mode treetest.DrawMode, num int) *frameDro
 	svc := newNotifTestService(t)
 	for i := range notifScrollCount {
 		app := "app" + strconv.Itoa(i%notifScrollApps)
-		svc.Notify(app, 0, "", "Summary "+strconv.Itoa(i), "A body of a few words, <b>some</b> of them bold, wrapping onto a second line", nil, 0)
+		svc.Receive(notifications.Request{AppName: app, Summary: "Summary " + strconv.Itoa(i), Body: "A body of a few words, <b>some</b> of them bold, wrapping onto a second line"})
 	}
 	ctx := styledContext(t, config.Defaults())
 	ctx.Notifications = svc
@@ -360,7 +360,7 @@ func TestNotificationCentreReconcilesItsList(t *testing.T) {
 	})
 	before = items()
 	front := onLoopOf(f.ctx, func() string { return v.groups[0].app })
-	svc.Notify(front, 0, "", "Arrived", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: front, Summary: "Arrived"})
 	waittest.Until(t, func() bool {
 		return onLoopOf(f.ctx, func() bool { return v.groups[0].items[0].n.Summary == "Arrived" })
 	}, "the arrival shown")
@@ -385,7 +385,7 @@ func TestNotificationCentreReconcilesItsList(t *testing.T) {
 	}
 
 	id := onLoopOf(f.ctx, func() uint32 { return v.groups[0].items[0].n.ID })
-	svc.Notify(front, id, "", "Replaced", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: front, ReplacesID: id, Summary: "Replaced"})
 	waittest.Until(t, func() bool {
 		return onLoopOf(f.ctx, func() bool {
 			it := v.groups[0].items[0]
@@ -409,7 +409,7 @@ func TestNotificationCentreReconcilesItsList(t *testing.T) {
 
 	groups := onLoopOf(f.ctx, func() []*notifGroup { return slices.Clone(v.groups) })
 	before = after
-	svc.Notify("newapp", 0, "", "First", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: "newapp", Summary: "First"})
 	waittest.Until(t, func() bool { return onLoopOf(f.ctx, func() bool { return v.groups[0].app == "newapp" }) }, "the new app's group shown")
 	if got := onLoopOf(f.ctx, func() []*notifGroup { return slices.Clone(v.groups[1:]) }); !slices.Equal(got, groups) {
 		t.Errorf("a new app changed the other groups: %d groups after %d", len(got), len(groups))
@@ -446,7 +446,7 @@ func TestAnArrivalBelowTheTopMeasuresOnlyItsGroup(t *testing.T) {
 		})
 	}
 	before := measures()
-	f.ctx.Notifications.Notify(moved.app, 0, "", "Arrived", "", nil, 0)
+	f.ctx.Notifications.Receive(notifications.Request{AppName: moved.app, Summary: "Arrived"})
 	waittest.Until(t, func() bool { return onLoopOf(f.ctx, func() bool { return v.groups[0] == moved }) }, "the arrival's group moved to the front")
 	f.frame(t)
 	after := measures()

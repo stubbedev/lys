@@ -24,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/shell/internal/notifytest"
 	"github.com/stubbedev/lys/shell/service/brightness"
 	"github.com/stubbedev/lys/shell/service/idleinhibit"
+	"github.com/stubbedev/lys/shell/service/notifications"
 	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/shell/shell/powermenu"
 )
@@ -223,8 +224,8 @@ func dropdownFixtures() []dropdownFixture {
 		}},
 		{"notification", "notification", func(t *testing.T, ctx *ModuleContext) widget.Widget {
 			svc := newNotifTestService(t)
-			svc.Notify("mail", 0, "", "Mail", "<b>body</b> text", nil, 0)
-			svc.Notify("chat", 0, "", "Ping", "are you there?", []string{"reply", "Reply", "default", "Open"}, 0)
+			svc.Receive(notifications.Request{AppName: "mail", Summary: "Mail", Body: "<b>body</b> text"})
+			svc.Receive(notifications.Request{AppName: "chat", Summary: "Ping", Body: "are you there?", Actions: []string{"reply", "Reply", "default", "Open"}})
 			ctx.Notifications = svc
 			return openView(t, *ctx, notificationDropdown)
 		}},

@@ -206,7 +206,7 @@ func newCava(ctx ModuleContext) (Module, error) {
 	// monstercat and waves only affect libcava's output stage, which the
 	// analyzer does not run, so they change nothing.
 	bars, channels := cavaview.Bars(cfg)
-	plan, err := analyzer.NewPlan(bars/channels, cavaRate, channels, float64(cfg.NoiseReduction), true, int(cfg.LowCutoff), int(cfg.HighCutoff))
+	plan, err := analyzer.NewPlan(analyzer.Layout{Bars: bars / channels, Rate: cavaRate, Channels: channels, NoiseReduction: float64(cfg.NoiseReduction), LowCutoff: int(cfg.LowCutoff), HighCutoff: int(cfg.HighCutoff)})
 	if err != nil {
 		return nil, err
 	}

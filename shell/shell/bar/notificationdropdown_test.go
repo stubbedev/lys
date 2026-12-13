@@ -90,9 +90,9 @@ func TestNotificationDropdownEmptyAndDND(t *testing.T) {
 func TestNotificationDropdownGroups(t *testing.T) {
 	svc := newNotifTestService(t)
 	for range 5 {
-		svc.Notify("mail", 0, "", "Mail", "<b>body</b> text", nil, 0)
+		svc.Receive(notifications.Request{AppName: "mail", Summary: "Mail", Body: "<b>body</b> text"})
 	}
-	chat := svc.Notify("chat", 0, "", "Ping", "", []string{"reply", "Reply", "default", "Open"}, 0)
+	chat := svc.Receive(notifications.Request{AppName: "chat", Summary: "Ping", Actions: []string{"reply", "Reply", "default", "Open"}})
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Notifications = svc
 	v := openView(t, ctx, notificationDropdown).(*notificationView)
@@ -127,7 +127,7 @@ func TestNotificationDropdownGroups(t *testing.T) {
 
 	// A new mail updates the group in place, keeping its widget, and
 	// moves it to the top.
-	svc.Notify("mail", 0, "", "Newest", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: "mail", Summary: "Newest"})
 	waitHeadless(t, "the regroup", func() bool { return len(v.groups) == 2 && v.groups[0] == mail })
 	if mail.items[0].n.Summary != "Newest" || mail.count.Text() != "6" {
 		t.Errorf("updated mail group: first %q count %q", mail.items[0].n.Summary, mail.count.Text())
@@ -170,9 +170,8 @@ func TestNotificationDropdownGroups(t *testing.T) {
 
 func TestNotificationItemBodyIconAndUrgency(t *testing.T) {
 	svc := newNotifTestService(t)
-	svc.NotifyHints("firefox", 0, "", "Download", "a &amp; <b>b</b>", nil,
-		map[string]dbus.Variant{"urgency": dbus.MakeVariant(byte(2))}, 0)
-	svc.Notify("plain", 0, "", "No body", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: "firefox", Summary: "Download", Body: "a &amp; <b>b</b>", Hints: map[string]dbus.Variant{"urgency": dbus.MakeVariant(byte(2))}})
+	svc.Receive(notifications.Request{AppName: "plain", Summary: "No body"})
 	cfg := config.Defaults()
 	cfg.Notification.IconSource = config.IconSourceMapped
 	ctx := newTestContext(t, cfg)
@@ -220,7 +219,7 @@ func TestNotificationItemBodyIconAndUrgency(t *testing.T) {
 func TestNotificationGroupHeaderClickTargets(t *testing.T) {
 	svc := newNotifTestService(t)
 	for range 5 {
-		svc.Notify("mail", 0, "", "Mail", "", nil, 0)
+		svc.Receive(notifications.Request{AppName: "mail", Summary: "Mail"})
 	}
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Notifications = svc
@@ -253,10 +252,10 @@ func clearableDropdown(t *testing.T) (*notificationView, *notifications.Service,
 	svc := newNotifTestService(t)
 	st := notifytest.AttachStore(t, svc)
 	for i := range 3 {
-		svc.Notify("mail", 0, "", "Mail "+strconv.Itoa(i), "", nil, 0)
+		svc.Receive(notifications.Request{AppName: "mail", Summary: "Mail " + strconv.Itoa(i)})
 	}
 	for i := range 2 {
-		svc.Notify("chat", 0, "", "Chat "+strconv.Itoa(i), "", nil, 0)
+		svc.Receive(notifications.Request{AppName: "chat", Summary: "Chat " + strconv.Itoa(i)})
 	}
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Notifications = svc
@@ -326,7 +325,7 @@ func TestNotificationGroupClearRemovesOnlyItsApp(t *testing.T) {
 func TestNotificationMoreRowShowsAll(t *testing.T) {
 	svc := newNotifTestService(t)
 	for range 5 {
-		svc.Notify("mail", 0, "", "Mail", "", nil, 0)
+		svc.Receive(notifications.Request{AppName: "mail", Summary: "Mail"})
 	}
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Notifications = svc
@@ -352,8 +351,8 @@ func TestNotificationMoreRowShowsAll(t *testing.T) {
 // row.
 func TestNotificationItemCursor(t *testing.T) {
 	svc := newNotifTestService(t)
-	svc.Notify("chat", 0, "", "Ping", "", []string{"default", "Open", "reply", "Reply"}, 0)
-	svc.Notify("plain", 0, "", "Quiet", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: "chat", Summary: "Ping", Actions: []string{"default", "Open", "reply", "Reply"}})
+	svc.Receive(notifications.Request{AppName: "plain", Summary: "Quiet"})
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Notifications = svc
 	v := openView(t, ctx, notificationDropdown).(*notificationView)
@@ -394,8 +393,8 @@ func TestNotificationItemFileIconFallsBack(t *testing.T) {
 		t.Fatalf("write: %v", err)
 	}
 	svc := newNotifTestService(t)
-	svc.NotifyHints("a", 0, "", "Gone", "", nil, map[string]dbus.Variant{"image-path": dbus.MakeVariant(gone)}, 0)
-	svc.NotifyHints("b", 0, "", "Kept", "", nil, map[string]dbus.Variant{"image-path": dbus.MakeVariant(kept)}, 0)
+	svc.Receive(notifications.Request{AppName: "a", Summary: "Gone", Hints: map[string]dbus.Variant{"image-path": dbus.MakeVariant(gone)}})
+	svc.Receive(notifications.Request{AppName: "b", Summary: "Kept", Hints: map[string]dbus.Variant{"image-path": dbus.MakeVariant(kept)}})
 	cfg := config.Defaults()
 	cfg.Notification.IconSource = config.IconSourceAutomatic
 	ctx := newTestContext(t, cfg)
@@ -455,7 +454,7 @@ func TestPanelBoxForwardsThePopover(t *testing.T) {
 // could never be clicked.
 func TestNotificationItemDismissInsideADefaultActionRow(t *testing.T) {
 	svc := newNotifTestService(t)
-	svc.Notify("chat", 0, "", "Ping", "", []string{"default", "Open"}, 0)
+	svc.Receive(notifications.Request{AppName: "chat", Summary: "Ping", Actions: []string{"default", "Open"}})
 	var invoked []string
 	svc.SetEmitter(func(member string, args ...any) {
 		if strings.HasSuffix(member, ".ActionInvoked") {
@@ -485,8 +484,8 @@ func TestNotificationItemDismissInsideADefaultActionRow(t *testing.T) {
 // without a default action opens nothing from its body.
 func TestANotificationItemOpensFromAClickOnItsBody(t *testing.T) {
 	svc := newNotifTestService(t)
-	svc.Notify("plain", 0, "", "No default", "nothing to open", nil, 0)
-	open := svc.Notify("chat", 0, "", "Ping", "are you there?", []string{"default", "Open"}, 0)
+	svc.Receive(notifications.Request{AppName: "plain", Summary: "No default", Body: "nothing to open"})
+	open := svc.Receive(notifications.Request{AppName: "chat", Summary: "Ping", Body: "are you there?", Actions: []string{"default", "Open"}})
 	var invoked []string
 	svc.SetEmitter(func(member string, args ...any) {
 		if strings.HasSuffix(member, ".ActionInvoked") {
@@ -546,7 +545,7 @@ func TestNotificationItemActionCarriesItsToken(t *testing.T) {
 			seen = append(seen, strings.TrimPrefix(member, fdnotify.Interface+".")+fmt.Sprint(args...))
 		}
 	})
-	first := svc.Notify("chat", 0, "", "Ping", "", []string{"reply", "Reply"}, 0)
+	first := svc.Receive(notifications.Request{AppName: "chat", Summary: "Ping", Actions: []string{"reply", "Reply"}})
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Notifications = svc
 	v := openView(t, ctx, notificationDropdown).(*notificationView)
@@ -560,7 +559,7 @@ func TestNotificationItemActionCarriesItsToken(t *testing.T) {
 	}
 
 	seen = nil
-	second := svc.Notify("chat", 0, "", "Again", "", []string{"reply", "Reply"}, 0)
+	second := svc.Receive(notifications.Request{AppName: "chat", Summary: "Again", Actions: []string{"reply", "Reply"}})
 	waitHeadless(t, "the new item", func() bool {
 		return len(v.groups) == 1 && len(v.groups[0].items) == 1 && v.groups[0].items[0].n.ID == second
 	})
@@ -579,7 +578,7 @@ func TestNotificationLongBodyStaysInItsItem(t *testing.T) {
 	ctx := styledContext(t, config.Defaults())
 	svc := newNotifTestService(t)
 	ctx.Notifications = svc
-	svc.Notify("shot", 0, "", "Screenshot saved", "/home/stubbe/Pictures/Screenshot_2026-10-25_16-04-33_with_a_long_unbroken_name.png", nil, 0)
+	svc.Receive(notifications.Request{AppName: "shot", Summary: "Screenshot saved", Body: "/home/stubbe/Pictures/Screenshot_2026-10-25_16-04-33_with_a_long_unbroken_name.png"})
 	v := openView(t, ctx, notificationDropdown).(*notificationView)
 	waitHeadless(t, "the item", func() bool { return v.scroll.Visible() })
 	checkOnLoopOf(t, ctx, func() error {
@@ -632,7 +631,7 @@ func TestNotificationDropdownPagesTheHistory(t *testing.T) {
 	svc.SetHistoryLimits(memory, notifypolicy.DefaultStoredLimit())
 	const sent = 2*notifPageSize + 20
 	for i := range sent {
-		svc.Notify("app"+strconv.Itoa(i%4), 0, "", "n", "", nil, 0)
+		svc.Receive(notifications.Request{AppName: "app" + strconv.Itoa(i%4), Summary: "n"})
 	}
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Notifications = svc
@@ -671,7 +670,7 @@ func TestNotificationDropdownPagesTheHistory(t *testing.T) {
 	if len(v.notifs) != sent {
 		t.Errorf("past the end read %d", len(v.notifs))
 	}
-	svc.Notify("app0", 0, "", "new", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: "app0", Summary: "new"})
 	waitHeadless(t, "the same depth reread from the newest", func() bool {
 		return len(v.notifs) == sent && v.notifs[0].ID == sent+1 && v.more
 	})
@@ -692,7 +691,7 @@ func TestNotificationCentreRereadsStoredEntriesWithoutBuilding(t *testing.T) {
 	const apps, sent = 10, 30
 	ids := make([]uint32, sent)
 	for i := range sent {
-		ids[i] = svc.Notify("app"+strconv.Itoa(i%apps), 0, "", "n"+strconv.Itoa(i), "", nil, 0)
+		ids[i] = svc.Receive(notifications.Request{AppName: "app" + strconv.Itoa(i%apps), Summary: "n" + strconv.Itoa(i)})
 	}
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Notifications = svc
@@ -713,7 +712,7 @@ func TestNotificationCentreRereadsStoredEntriesWithoutBuilding(t *testing.T) {
 	}
 
 	stored := ids[0]
-	svc.Notify("app0", stored, "", "replaced", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: "app0", ReplacesID: stored, Summary: "replaced"})
 	waitHeadless(t, "the replacement shown", func() bool {
 		for it := range shownItems(v) {
 			if it.n.ID == stored {
@@ -799,7 +798,7 @@ func TestNotificationDropdownRereadsOnlyTheHistory(t *testing.T) {
 	waitHeadless(t, "the reread", func() bool { return len(v.notifs) == 4 })
 
 	closeView(v.ctx, v)
-	svc.Notify("mail", 0, "", "after", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: "mail", Summary: "after"})
 	time.Sleep(quietWindow)
 	if got := onHeadlessLoop(func() int { return len(v.notifs) }); got != 4 {
 		t.Errorf("a closed dropdown reread the history: %d notifications", got)
@@ -809,7 +808,7 @@ func TestNotificationDropdownRereadsOnlyTheHistory(t *testing.T) {
 func TestNotificationDropdownReadsTheHistoryOffTheLoop(t *testing.T) {
 	ctx, a := loopContext(t)
 	svc := newNotifTestService(t)
-	svc.Notify("app", 0, "", "one", "", nil, -1)
+	svc.Receive(notifications.Request{AppName: "app", Summary: "one", ExpireTimeout: -1})
 	ctx.Notifications = svc
 	release := make(chan struct{})
 	t.Cleanup(sync.OnceFunc(func() { close(release) }))
@@ -870,7 +869,7 @@ func TestReadNotifPagesReportsTheFailure(t *testing.T) {
 
 func TestNotificationDropdownShowsAFailedRead(t *testing.T) {
 	svc := newNotifTestService(t)
-	svc.Notify("mail", 0, "", "Mail", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: "mail", Summary: "Mail"})
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Notifications = svc
 	v := openView(t, ctx, notificationDropdown).(*notificationView)
@@ -902,7 +901,7 @@ func TestNotificationDropdownShowsAFailedRead(t *testing.T) {
 
 func TestNotificationDropdownKeepsWhatItReadOverAFailedPage(t *testing.T) {
 	svc := newNotifTestService(t)
-	svc.Notify("mail", 0, "", "Mail", "", nil, 0)
+	svc.Receive(notifications.Request{AppName: "mail", Summary: "Mail"})
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Notifications = svc
 	v := openView(t, ctx, notificationDropdown).(*notificationView)
